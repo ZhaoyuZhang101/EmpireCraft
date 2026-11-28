@@ -89,6 +89,8 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
 
         // 去处：一张卡一行一项(群友 10-30 "王国界面要美化一下，这个太丑了"：以前一个个原版大红按钮叠着、各自一张金角框)
         var links = rail.BeginRailMenu(LM.Get("kov_links"));
+        // 国史条目(帝国中央国即帝国的条目，见 NationWikiWindow)
+        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("nation_wiki_open"), () => NationWikiWindow.Open(kingdom));
         links.AddRailLink(SpriteTextureLoader.getSprite("TabMilitary"), LM.Get("kingdom_military"), () => KingdomMilitaryWindow.Open(kingdom));
         links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/diplomacy"), LM.Get("diplomacy_window"),
             () => DiplomacyWindow.Open(kingdom));

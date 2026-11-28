@@ -177,6 +177,7 @@ internal static class MainTab
         KingdomMilitaryWindow.CreateAndInit(nameof(KingdomMilitaryWindow), new Vector2(480f, 380f));
         // 国情(帝国图层上点不属于帝国的国家时打开)
         KingdomOverviewWindow.CreateAndInit(nameof(KingdomOverviewWindow), new Vector2(480f, 380f));
+        NationWikiWindow.CreateAndInit(nameof(NationWikiWindow), new Vector2(480f, 380f));
         // 一国的律法(国情窗口"去处"打开；帝国治下的国家转到帝国窗口的律法页)
         KingdomLawWindow.CreateAndInit(nameof(KingdomLawWindow), new Vector2(480f, 380f));
         // 一国的国务(决议、开源节流、内帑；帝国中央转到帝国窗口的天平页)
@@ -223,6 +224,7 @@ internal static class MainTab
             [nameof(RegimeWindow)] = "iconBooks",
             [nameof(KingdomMilitaryWindow)] = "iconWar",
             [nameof(KingdomOverviewWindow)] = "iconKingdom",
+            [nameof(NationWikiWindow)] = "iconBooks",
             [nameof(KingdomLawWindow)] = "iconWorldLaws",
             [nameof(KingdomAffairsWindow)] = "iconMoney",
             [nameof(FamousTalentWindow)] = "iconKings",

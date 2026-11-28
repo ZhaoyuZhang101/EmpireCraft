@@ -215,7 +215,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 string line = $"{founded} · {LM.Get("empire_core_history_duration")} {Mathf.Max(1, record.years)}{LM.Get("Year")}";
                 if (!string.IsNullOrWhiteSpace(record.last_ruler))
                     line += $" · {LM.Get("empire_list_last_ruler")} {record.last_ruler}";
-                card.AddListRow(PageWidth, i, tablet, record.name, line, () => OpenFallenHistory(record));
+                // 点开国史条目(条目参见里有史书原文)
+                card.AddListRow(PageWidth, i, tablet, record.name, line, () => NationWikiWindow.Open(record));
             }
         }
 

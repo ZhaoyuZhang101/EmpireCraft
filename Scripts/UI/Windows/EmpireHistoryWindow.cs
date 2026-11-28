@@ -142,6 +142,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             if (string.IsNullOrWhiteSpace(title)) title = LM.Get("label_none");
             list.AddRailText(title.ColorString("#F3C34A"), 9, 13f);
             list.AddRailText(string.Format(LM.Get("lineage_chip_total"), _histories.Count).ColorString("#8FA0A8"), 6, 9f);
+            AddWikiLink(list);
             int start = _page * PageSize;
             int end = Mathf.Min(_histories.Count, start + PageSize);
             for (int i = start; i < end; i++) AddRulerRow(list, _histories[i], i - start);
@@ -159,6 +160,23 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 if (_page + 1 < pages) { _page++; _expandedHistory = null; ShowPersonalHistory(); }
             }, size: new Vector2(20f, 13f));
+        }
+
+        // 国史条目(见 NationWikiWindow)：活着的按帝国，已亡的按名录里收着这部史书的那一条
+        private void AddWikiLink(AutoVertLayoutGroup list)
+        {
+            Empire empire = _empire;
+            if (empire?.data != null && !empire.isRekt() && !empire.IsArchived())
+            {
+                list.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("nation_wiki_open"), () => NationWikiWindow.Open(empire));
+                return;
+            }
+            EmpireCraftHistory any = _archivedHistories?.FirstOrDefault(history => history != null);
+            if (any == null) return;
+            FallenEmpireRecord record = FallenEmpireRecords.Records.FirstOrDefault(item => item != null &&
+                ModClass.ALL_HISTORY_DATA.TryGetValue(item.id, out List<EmpireCraftHistory> kept) && kept != null && kept.Contains(any));
+            if (record != null)
+                list.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("nation_wiki_open"), () => NationWikiWindow.Open(record));
         }
 
         private void AddRulerRow(AutoVertLayoutGroup list, EmpireCraftHistory history, int index)
