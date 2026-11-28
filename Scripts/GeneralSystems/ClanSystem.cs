@@ -1793,7 +1793,9 @@ public class PersonalClanIdentity
             }
         }
 
-        if (identity.is_main&&identity.is_alive)
+        // 父辈是虚拟族人(族谱里有、地图上没有人物)时 identity._actor 为空：不能照它的宗族改，
+        // 以前在这里抛空引用，日志报"继承帝国信息失败"(独立游戏移植时发现)
+        if (identity.is_main&&identity.is_alive&&identity._actor!=null&&_actor!=null)
         {
             _actor.setClan(identity._actor.clan);
         }
