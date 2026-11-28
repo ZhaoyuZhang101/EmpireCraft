@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -101,10 +102,11 @@ public static class NationWiki
         // 年代：立国(王国立国时刻；帝国按称帝时刻，没有就取王国)到亡国或今天
         double founded = kingdom?.data != null ? kingdom.data.created_time : -1d;
         double proclaimed = empire?.data != null ? empire.data.timestamp_established_time : fallen?.established_at ?? -1d;
-        double start = founded > 0d ? founded : proclaimed;
+        // 开局就有的国立国时刻是 0，也算知道
+        double start = kingdom?.data != null ? founded : proclaimed;
         string startText = YearLabel(start, article.Reigns);
         string endText = fallen != null ? fallen.fallen_at >= 0d ? Year(fallen.fallen_at) : LastToldYear(article.Reigns) : "";
-        int years = fallen != null ? fallen.years : start > 0d ? Date.getYearsSince(start) + 1 : article.Reigns.Sum(r => r.total_time);
+        int years = fallen != null ? fallen.years : start >= 0d ? Date.getYearsSince(start) + 1 : article.Reigns.Sum(r => r.total_time);
         if (years < 1) years = 1;
         article.Span = fallen != null ? $"{startText} — {endText}" : $"{startText} — {LM.Get("nation_wiki_present")}";
 
@@ -124,7 +126,7 @@ public static class NationWiki
         if (!string.IsNullOrWhiteSpace(people)) lead.Add(string.Format(LM.Get("nation_wiki_lead_identity"), article.Title, people, article.Kind));
         if (!string.IsNullOrWhiteSpace(founder)) lead.Add(string.Format(LM.Get("nation_wiki_lead_founded_by"), startText, founder));
         else if (!string.IsNullOrWhiteSpace(startText)) lead.Add(string.Format(LM.Get("nation_wiki_lead_founded"), startText));
-        if (empire != null && founded > 0d && proclaimed > 0d && Date.getYear(proclaimed) > Date.getYear(founded))
+        if (empire != null && kingdom?.data != null && proclaimed > 0d && Date.getYear(proclaimed) > Date.getYear(founded))
             lead.Add(string.Format(LM.Get("nation_wiki_lead_empire"), Year(proclaimed), article.Title));
         if (rulers > 0)
             lead.Add(string.Format(LM.Get(fallen != null ? "nation_wiki_lead_rulers_fallen" : "nation_wiki_lead_rulers_alive"), years, rulers));
@@ -167,7 +169,7 @@ public static class NationWiki
                 string.Join(LM.Get("nation_wiki_list_sep"), first.initial_cities.Take(6))));
         if (empire != null && proclaimed > 0d)
             founding.Paragraphs.Add(string.Format(LM.Get("nation_wiki_lead_empire"), Year(proclaimed), article.Title));
-        double foundingEnd = start > 0d ? start + FoundingYears * 60d : double.MaxValue;
+        double foundingEnd = start >= 0d ? start + FoundingYears * YearTime : double.MaxValue;
         AddEvents(founding, told.Where(e => e.kind == WorldChronicle.Realm && e.t <= foundingEnd), FoundingEvents, oldest: true);
 
         // 二 历代君主
@@ -210,7 +212,7 @@ public static class NationWiki
             fall.Paragraphs.Add(FallSentence(fallen, endText));
             if (!string.IsNullOrWhiteSpace(fallen.last_ruler))
                 fall.Paragraphs.Add(string.Format(LM.Get("nation_wiki_fall_last"), fallen.last_ruler));
-            if (end >= 0d) AddEvents(fall, told.Where(e => e.major && e.t >= end - 60d && e.t <= end + 1d), FallEvents);
+            if (end >= 0d) AddEvents(fall, told.Where(e => e.major && e.t >= end - YearTime && e.t <= end + 1d), FallEvents);
         }
         return article;
     }
@@ -256,8 +258,8 @@ public static class NationWiki
             LeaderEntry entry = past[i];
             bool current = kingdom.king != null && entry.id == kingdom.king.getID() && i == past.Count - 1;
             double stop = entry.timestamp_end > 0d ? entry.timestamp_end : i + 1 < past.Count ? past[i + 1].timestamp_ago : -1d;
-            int span = stop > 0d && entry.timestamp_ago > 0d ? Math.Max(1, (int)((stop - entry.timestamp_ago) / 60d)) : 0;
-            string from = entry.timestamp_ago > 0d ? Year(entry.timestamp_ago) : "?";
+            int span = stop > 0d && entry.timestamp_ago >= 0d ? Math.Max(1, (int)((stop - entry.timestamp_ago) / YearTime)) : 0;
+            string from = entry.timestamp_ago >= 0d ? Year(entry.timestamp_ago) : "?";
             section.Rows.Add(new NationRow
             {
                 Name = entry.name ?? "",
@@ -472,6 +474,9 @@ public static class NationWiki
         if (!string.IsNullOrWhiteSpace(value)) article.Facts.Add((LM.Get(key), value));
     }
 
+    // 一年的世界时长(原版一月 5 秒)
+    private static double YearTime => Date.getMonthTime() * 12d;
+
     private static string Year(double time) => time >= 0d ? HistoryDateFormatter.GetYear(time) : "";
 
     // 立国那年：剧本写进史册的(没有时刻)照史册，否则按时刻
@@ -479,7 +484,7 @@ public static class NationWiki
     {
         HistoryDescription told = reigns.FirstOrDefault()?.descriptions?.FirstOrDefault(item => item != null);
         if (told != null && told.timestamp < 0d && !string.IsNullOrWhiteSpace(told.time)) return HistoryDateFormatter.GetYear(-1d, Strip(told.time));
-        if (at > 0d) return Year(at);
+        if (at >= 0d) return Year(at);
         return told == null ? "" : HistoryDateFormatter.GetYear(told.timestamp, Strip(told.time ?? ""));
     }
 
@@ -491,7 +496,10 @@ public static class NationWiki
 
     private static string Bare(string text) => (text ?? "").Replace(" ", "").Replace("　", "");
 
-    private static string Strip(string text) => text == null ? null : Terminal.TerminalIntel.Strip(text);
+    // 去掉颜色等富文本标记
+    private static readonly Regex Tags = new("<[^<>]+>");
+
+    private static string Strip(string text) => text == null ? null : Tags.Replace(text, "");
 
     private static string Safe(Func<string> get)
     {
