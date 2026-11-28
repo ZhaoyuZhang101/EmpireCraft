@@ -285,10 +285,29 @@ public class KingdomPatch : GamePatch
         return true;
     }
 
-    public static void emperor_left(Kingdom __instance)
+    // 正在走 removeKing 前缀(先君交接)的国。前缀跑完原版才把 king 置空，这期间任何地方调 hasKing()
+    // 都会因为先君已死再进 removeKing，又进一遍继承，互相调用停不下来
+    private static readonly HashSet<Kingdom> _kingLeaving = new();
+
+    public static bool emperor_left(Kingdom __instance)
     {
-        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
-        if (ModClass.IS_CLEAR) return;
+        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
+        if (ModClass.IS_CLEAR) return true;
+        // 同一国交接途中再进来：整个跳过(连原版本体)，hasKing() 照样返回 false，外层这次走完再移除先君
+        if (!_kingLeaving.Add(__instance)) return false;
+        try
+        {
+            KingLeft(__instance);
+        }
+        finally
+        {
+            _kingLeaving.Remove(__instance);
+        }
+        return true;
+    }
+
+    private static void KingLeft(Kingdom __instance)
+    {
         Actor king = __instance.king;
         if (king != null)
         {

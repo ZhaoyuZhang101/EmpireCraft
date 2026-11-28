@@ -3091,7 +3091,9 @@ public static class KingdomExtension
         // The realm owns its established main title. Succession changes the
         // personal holder, while relocation or loss of the de jure capital does
         // not silently erase the realm's title and name.
-        Actor ruler = k.hasKing() ? k.king : null;
+        // 只读查询不用原版 hasKing()：它见君主已死会当场 removeKing，把这里变成继承入口
+        // (继承途中取国名又查回来就停不下来，见 KingdomPatch.emperor_left)
+        Actor ruler = k.king != null && k.king.isAlive() ? k.king : null;
         if (ruler != null && title.owner != ruler)
         {
             title.owner?.GetOwnedTitle()?.Remove(title.id);
