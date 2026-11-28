@@ -117,7 +117,7 @@
           <label class="field">政体文件夹名<input id="folderName" value="CustomRegimeTemplate" /><span class="field-hint">写到 Scripts/Regimes/Configs/ 下的这个目录</span></label>
           <label class="field">政体键名<input id="regimeKey" value="CustomRegimeTemplate" /><span class="field-hint">代码里 RegimeType 的名字，只能用英文字母、数字和下划线</span></label>
           <label class="field">默认国家类别 <span class="key-hint">default_kingdom</span><select data-meta="default_kingdom"></select><span class="field-hint">独立国家用它；没有类别条件满足时也用它</span></label>
-          <div></div>
+          <label class="field">行为同 <span class="key-hint">base</span><select data-meta="base"></select><span class="field-hint">变体政体：代码里的规则照这个已有政体走，名字、官职、称呼读本目录的配置。国家、城市类别键要用它已有的类别名(如 Arabic_sultanate)，自己的叫法写进 OfficialType.csv 的「键名_后缀」。不选就是代码里已有的政体</span></label>
         </div>
         <details class="adv"><summary>高级：图标地址(默认留空)</summary>
           <label class="field">图标地址 <span class="key-hint">icon_url</span><input data-meta="icon_url" placeholder="默认留空" /></label>
@@ -268,6 +268,7 @@
     </div>
     <label class="field" style="margin-top:10px">从哪个模板开始<select id="nrTemplate"></select></label>
     <div class="note" id="nrTemplateDesc"></div>
+    <label class="field" style="margin-top:10px">行为同(变体政体)<select id="nrBase"></select><span class="field-hint">选一个已有政体：代码里的规则照它走，名字、官职、称呼用新政体自己的。以它为模板时类别键原样保留、只换译名。数据目录(独立游戏)没有源码，必须选</span></label>
     <details class="adv" id="nrDerived"><summary id="nrDerivedSummary">自动生成：</summary>
       <div class="grid three">
         <label class="field">繁體名称<input id="nrNameCh" /></label>
@@ -368,6 +369,7 @@
     const NUM_OPS=[[">=","大于等于"],[">","大于"],["<=","小于等于"],["<","小于"],["=","等于"],["==","等于(==)"]];
     // SystemConfig.json 里 Regime 的字段(RegimeSystem.cs 的 Regime 类)；[字段, 类型, 不写时游戏取的值]
     const REGIME_FIELDS=[
+      ["base","string",""],
       ["description","string",""],["icon_url","string",""],["era_name","bool",false],["has_cabinet","bool",false],
       ["is_monarchy","bool",false],["allows_landlord_class","bool",true],["cabinet_is_electoral_college","bool",false],
       ["cabinet_number","int",0],["leader_select_method","enum","Succession"],["default_kingdom","string",""],
@@ -378,6 +380,10 @@
       ["enfeoff_only_royal","bool",false],["enfeoff_virtual_only","bool",false],["enfeoff_virtual_can_use_empire_titles","bool",false],
       ["enable_auto_honorary_peerages","bool",false],["virtual_peerages","list",[]],["virtual_peerage_names","list",[]],["virtual_honorary_peerages","list",[]]
     ];
+    // 代码里已有的政体(RegimeType)：变体政体的「行为同」从这里选(用户 2026-11-28 定"变体政体"：新政体写 base，
+    // 代码里按政体分的规则都照它走，名字、官职、称呼读自己的配置；独立游戏的数据目录没有源码，新政体只能这样建)
+    const BUILTIN_REGIMES=["LvLing","Feudalism","ZhouFeudalism","Modern","Arabic","YouMu","Republic","Origin","ClassicalRepublic","Bakufu","HuaxiaOrigin","NomadFeudalism","Transmigrant","Colonial","Company","OriginFeudalism"];
+    function baseOptions(blankLabel){return `<option value="">${esc(blankLabel)}</option>`+BUILTIN_REGIMES.map(k=>`<option value="${esc(k)}">${esc(regimeDisplayName(k))} ${esc(k)}</option>`).join("")}
     const REGIME_CANON=[...REGIME_FIELDS.map(f=>f[0]),"laws","Factions","options","bureau_config"];
     const REGIME_RUNTIME=new Set(["type","religion_point","CentreMind","PlayerFactions","FactionChangeBlockUntil"]);
     const BUREAU_CANON=["cores","division","harems","kingdoms","cities","armies"];
@@ -954,6 +960,8 @@
     }
     function metaFromRaw(raw){const m={};for(const [k,type,def] of REGIME_FIELDS) m[k]=readField(raw?.[k],type,def);return m}
     function writeMetaToDom(m){
+      const baseSel=document.querySelector('[data-meta="base"]');
+      if(baseSel&&!baseSel.options.length) baseSel.innerHTML=baseOptions("不设(代码里已有的政体)");
       for(const [k,type] of REGIME_FIELDS){
         if(type==="list"){state.metaLists[k]=[...(m[k]||[])];continue}
         const el=document.querySelector(`[data-meta="${k}"]`);
@@ -983,6 +991,7 @@
         if(raw&&deepEqual(meta[k],state.metaLoaded[k])) continue;
         setOrdered(out,k,meta[k],REGIME_CANON);
       }
+      if(!meta.base) delete out.base;
       const laws=uniqNumbers(state.laws);
       if(!raw||!deepEqual(laws,state.lawsLoaded)) setOrdered(out,"laws",laws,REGIME_CANON);
       const facs=state.factions.map(f=>buildFaction(f,useSrc));
@@ -1137,6 +1146,11 @@
       const known=new Set(FACTION_TYPES);
       for(const f of state.factions) if(!known.has(f.Type)) errors.push(`派系「${f.Name}」的类型 ${f.Type} 游戏不认识，整个政体会读取失败。`);
       for(const def of OPTION_DEFS) if(!hasOwn(state.options,def.key)&&def.key!=="option_succession_law") warnings.push(`开局选项缺少 ${def.key}(${def.label})，游戏读到这一项时会出错。`);
+      if(meta.base){
+        const foreign=[...state.offices.kingdoms,...state.offices.cities].map(fullCategoryKey).filter(k=>k&&!k.startsWith(meta.base+"_"));
+        if(foreign.length) warnings.push(`变体政体的国家、城市类别键要用基础政体 ${meta.base} 已有的类别名，${uniqStr(foreign).join("、")} 游戏不认识会被略过。自己的叫法写进 OfficialType.csv 的「${meta.regimeKey}_后缀」。`);
+        if(meta.base===meta.regimeKey) errors.push("「行为同」不能选自己。");
+      }
       const missing=missingEnumMembers();
       if(missing.length) warnings.push(`代码枚举里还没有：${missing.join("、")}。写入时会自动同步代码枚举，之后要重新编译模组，否则游戏读不了这个政体。`);
       return {errors,warnings};
@@ -1145,6 +1159,7 @@
       const enums=state.enumMembers;
       if(!enums||state.csvOnly) return [];
       const meta=collectMeta();
+      if(meta.base) return [];
       const missing=[];
       const need=(name,values)=>{if(!enums[name]) return;for(const v of uniqStr(values)) if(!enums[name].has(v)) missing.push(`${name}.${v}`)};
       need("RegimeType",[meta.regimeKey]);
@@ -1691,7 +1706,7 @@
       return {raw:o.regime,locs};
     }
     // 以模组里现有的政体为模板：照搬整套配置，原政体键名开头的类别名、译名换成新键名开头，原目录不动
-    async function instantiateBuiltin(folder,oldKey,newKey){
+    async function instantiateBuiltin(folder,oldKey,newKey,variant=false){
       const dir=`${CONFIGS_DIR}/${folder}`;
       const [sys,csv]=await Promise.all([desktopApi.readText(`${dir}/SystemConfig.json`),desktopApi.readText(`${dir}/OfficialType.csv`)]);
       if(!sys.exists) throw new Error(`${folder} 里没有 SystemConfig.json`);
@@ -1699,22 +1714,24 @@
       if(!isObj(raw)) throw new Error(`${folder} 里没有政体 ${oldKey}`);
       const pfx=oldKey+"_";
       const ren=k=>typeof k==="string"&&k.startsWith(pfx)?`${newKey}_${k.slice(pfx.length)}`:k;
+      // 变体政体：类别键保留基础政体的(游戏只认这些)，只把译名换成新键名开头
+      const renCat=variant?(k=>k):ren;
       const bc=isObj(raw.bureau_config)?raw.bureau_config:{};
       for(const scope of SCOPES){
-        if(dictScopes.has(scope)&&isObj(bc[scope])) bc[scope]=Object.fromEntries(Object.entries(bc[scope]).map(([k,v])=>[ren(k),v]));
+        if(dictScopes.has(scope)&&isObj(bc[scope])) bc[scope]=Object.fromEntries(Object.entries(bc[scope]).map(([k,v])=>[renCat(k),v]));
         for(const o of Object.values(bc[scope]||{})){
           if(!isObj(o)) continue;
-          if(typeof o.pre==="string") o.pre=ren(o.pre);
-          if(typeof o.city_type==="string") o.city_type=ren(o.city_type);
+          if(typeof o.pre==="string") o.pre=renCat(o.pre);
+          if(typeof o.city_type==="string") o.city_type=renCat(o.city_type);
         }
       }
-      if(typeof raw.default_kingdom==="string") raw.default_kingdom=ren(raw.default_kingdom);
-      for(const k of ["secede_member_types","direct_member_types"]) if(Array.isArray(raw[k])) raw[k]=raw[k].map(ren);
+      if(typeof raw.default_kingdom==="string") raw.default_kingdom=renCat(raw.default_kingdom);
+      for(const k of ["secede_member_types","direct_member_types"]) if(Array.isArray(raw[k])) raw[k]=raw[k].map(renCat);
       const locs=new Map();
       if(csv.exists) for(const [k,v] of RC.toMap(csv.text)) if(k.startsWith(pfx)) locs.set(ren(k),{...v});
       return {raw,locs};
     }
-    async function createRegime({template,key,folder,names}){
+    async function createRegime({template,key,folder,names,base}){
       let inst,label;
       if(template==="blank"){inst=instantiatePlaceholder(BLANK_TEMPLATE,key);label="空白模板"}
       else if(template.startsWith("arch:")){
@@ -1723,8 +1740,10 @@
         inst=instantiatePlaceholder(t,key);label=t.name.cz;
       }else if(template.startsWith("copy:")){
         const [f,k]=template.slice(5).split("|");
-        inst=await instantiateBuiltin(f,k,key);label=`以${regimeDisplayName(k)}为模板`;
+        const copied=state.regimeList.find(x=>x.folder===f&&x.key===k);
+        inst=await instantiateBuiltin(f,k,key,!!base&&(base===k||base===copied?.base));label=`以${regimeDisplayName(k)}为模板`;
       }else throw new Error("没有选模板");
+      if(base) inst.raw.base=base;else delete inst.raw.base;
       for(const f of inst.raw.Factions||[]) if(isObj(f)) f._id=guid();
       state.csvOnly=false;
       resetLoc("",[...inst.locs]);
@@ -1793,6 +1812,14 @@
       }
       return "";
     }
+    // 以现有政体为模板时，「行为同」默认就是那个政体(或它的基础政体)
+    function syncNrBase(){
+      const v=nrEl("nrTemplate").value;
+      if(!v.startsWith("copy:")){if(!state.enumMembers&&!nrEl("nrBase").value) nrEl("nrBase").value="LvLing";return}
+      const [f,k]=v.slice(5).split("|");const it=state.regimeList.find(x=>x.folder===f&&x.key===k);
+      const b=it?.base||(BUILTIN_REGIMES.includes(k)?k:"");
+      if(b) nrEl("nrBase").value=b;
+    }
     function updateNewRegimeDerived(){
       if(!nr.keyTouched) nrEl("nrKey").value=deriveRegimeKey(nrEl("nrNameEn").value);
       if(!nr.folderTouched) nrEl("nrFolder").value=nrEl("nrKey").value;
@@ -1810,12 +1837,15 @@
       if(taken.has(key.toLowerCase())) return `键名 ${key} 已经有了，换一个。`;
       if(!folder||/[<>:"/\\|?*]/.test(folder)) return "文件夹名不能为空，也不能有 < > : \" / \\ | ? *。";
       if(state.regimeList.some(it=>it.folder.toLowerCase()===folder.toLowerCase())) return `文件夹 ${folder} 已经有了，换一个，免得覆盖原有政体。`;
+      if(!state.enumMembers&&!nrEl("nrBase").value) return "这是数据目录(没有源码)，新政体只能做成变体：请在「行为同」里选一个已有政体。";
       return "";
     }
     async function openNewRegimeDialog(){
       if(!confirmDiscard()) return;
       if(isDesktopApp()&&!state.regimeList.length) await refreshRegimeList().catch(()=>{});
       fillTemplatePicker();
+      nrEl("nrBase").innerHTML=baseOptions(state.enumMembers?"不设：新政体进代码枚举(要重新编译)":"请选一个");
+      syncNrBase();
       nr.keyTouched=false;nr.folderTouched=false;
       state.autoFill.delete("nr|cz");state.autoFill.delete("nr|ch");
       for(const id of ["nrNameCz","nrNameEn","nrNameCh"]){nrEl(id).value="";nrEl(id).dataset.prev=""}
@@ -1879,7 +1909,7 @@
         try{
           const value=RJ.parse(sys.text).value||{};
           for(const [k,r] of Object.entries(value)){
-            items.push({folder:d,key:k,description:String(r?.description||"")});
+            items.push({folder:d,key:k,description:String(r?.description||""),base:typeof r?.base==="string"?r.base:""});
             for(const scope of ["kingdoms","cities","armies"]) for(const ck of Object.keys(r?.bureau_config?.[scope]||{})) known[scope].add(ck);
           }
         }catch(e){items.push({folder:d,key:"",error:e.message})}
@@ -2411,7 +2441,8 @@
       }
       if(t.dataset.cultureCheck){const c=state.cultures.find(x=>x.id===t.dataset.cultureCheck);if(c) c.selected=t.checked;return}
       if(t.id==="regimeKey"){onRegimeKeyCommitted();renderOffices();renderMetaSelectors();renderLocTable();refreshPreview();return}
-      if(t.id==="nrTemplate"){updateNewRegimeDerived();return}
+      if(t.id==="nrTemplate"){syncNrBase();updateNewRegimeDerived();return}
+      if(t.id==="nrBase"){updateNewRegimeDerived();return}
       if(t.matches("[data-meta]")){refreshPreview();return}
     });
     function tagValues(kind,path,scope,id){
@@ -2602,7 +2633,7 @@
       const names={cz:nrEl("nrNameCz").value.trim(),ch:nrEl("nrNameCh").value.trim(),en:nrEl("nrNameEn").value.trim()};
       const key=nrEl("nrKey").value.trim(),folder=nrEl("nrFolder").value.trim();
       try{
-        await createRegime({template:nrEl("nrTemplate").value,key,folder,names});
+        await createRegime({template:nrEl("nrTemplate").value,key,folder,names,base:nrEl("nrBase").value});
         nrEl("newRegimeDialog").close();openSection("meta");
         setStatus(`已新建「${names.cz}」：键名 ${key}、文件夹 ${folder}。改好后点“写入政体目录”才会存进模组`);
       }catch(err2){nrEl("nrError").hidden=false;nrEl("nrError").textContent=`新建失败：${err2.message}`}
