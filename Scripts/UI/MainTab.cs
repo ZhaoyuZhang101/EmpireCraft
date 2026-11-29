@@ -465,7 +465,9 @@ internal static class MainTab
                      SettlementPowers.Raze, SettlementPowers.Assign })
             AddButton(SETTLEMENT_GROUP, SettlementButton(id));
 
-        // ---- 厂区：小、中、大 ----
+        // ---- 厂区：公司(点城、点厂区打开公司窗口，见 CompanyPower)，小、中、大厂区 ----
+        CompanyPower.Init();
+        AddButton(FACTORY_GROUP, Power(CompanyPower.Id, "ui/icons/godpowers/" + CompanyPower.Id, setTip: true));
         foreach (string id in new[] { SettlementPowers.FactorySmall, SettlementPowers.FactoryMedium, SettlementPowers.FactoryLarge })
             AddButton(FACTORY_GROUP, SettlementButton(id));
 

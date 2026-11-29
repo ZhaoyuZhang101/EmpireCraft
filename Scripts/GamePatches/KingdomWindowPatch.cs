@@ -126,6 +126,15 @@ public class KingdomWindowPatch: GamePatch
         if (EmpireCraft.Scripts.GeneralSystems.SchismSystem.StatusText(metaObject) is string schismStatus)
             __instance.showStatRow("schism_member_status", schismStatus, "#FF5555", pIconPath: "iconKings");
         __instance.showStatRow("ruler_money", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(metaObject.GetTreasuryBalance()), "#43FF43", pIconPath: "iconMoney");
+        // 本国(帝国成员算所在帝国)的商号、公司：几家、头号；点数值进公司窗口(见 CompanyWindow)
+        if (EmpireCraft.Scripts.GeneralSystems.CompanySystem.RealmLine(EmpireCraft.Scripts.GeneralSystems.CompanyRealm.Of(metaObject)) is string companyLine)
+        {
+            Kingdom companyKingdom = metaObject;
+            KeyValueField companyRow = __instance.showStatRow("kingdom_companies", companyLine + "  ›", "#F3C34A", pIconPath: "iconMoney");
+#if !EC_SERVER
+            if (companyRow != null) companyRow.on_click_value = () => CompanyWindow.OpenRealm(companyKingdom);
+#endif
+        }
         if (EmpireCraft.Scripts.GeneralSystems.TreasurySystem.Enabled(metaObject))
         {
             var fiscal = EmpireCraft.Scripts.GeneralSystems.TreasurySystem.Report(metaObject);

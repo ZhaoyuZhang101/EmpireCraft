@@ -59,8 +59,10 @@ public static partial class CourtSystem
         int officials = faction.AllMembers.Count(actor => actor != null && !actor.isRekt() && actor.IsOnOffice());
         float income = 3f + seats * 3f + Mathf.Min(8f, officials * 0.5f) + faction.CentralRatio / 10f +
                        Mathf.Clamp(faction.ClassPower / 20f, 0f, 3f);
-        data.capital = Mathf.Min(100f, data.capital + income);
-        data.favor += (50f - data.favor) * 0.1f;
+        // 背后大家族的门第(见 GentrySystem.Backing)
+        (float gentryCapital, float gentryFavor) = GentrySystem.Backing(empire, faction);
+        data.capital = Mathf.Min(100f, data.capital + income + gentryCapital);
+        data.favor += (50f - data.favor) * 0.1f + gentryFavor;
         data.grievance = Mathf.Clamp(data.grievance + CourtCrisisRules.GrievanceChange(empire.Legitimacy,
             IsBoycotting(data), data.favor), 0f, 100f);
         data.obstruction = 0f;

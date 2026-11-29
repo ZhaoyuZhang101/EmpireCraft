@@ -367,5 +367,30 @@
     "antitrust_cooldown_years": 15,
     "scandal_chance": 0.15,
     "bailout_share": 0.15
+  },
+  "capital": {
+    "dividend_years": 4,
+    "dividend_floor": 200,
+    "dividend_share": 0.5,
+    "tax_rate": 0.15,
+    "tax_reference": 0.3,
+    "invest_cover": 1.5,
+    "invest_chance": 0.5,
+    "branch_chance": 0.3,
+    "invests_per_realm": 3,
+    "lend_share": 0.5,
+    "war_order_share": 0.5,
+    "war_order_budget": 0.1,
+    "war_need_per_soldier": 0.02,
+    "war_firepower": 0.1,
+    "war_reinforce": 0.25,
+    "donate_chance": 0.3,
+    "donate_share": 0.3,
+    "donate_min": 150,
+    "donate_years": 10,
+    "confiscate_chance": 0.05,
+    "confiscate_fear": 10,
+    "marry_chance": 0.1,
+    "patron_years": 30
   }
 }

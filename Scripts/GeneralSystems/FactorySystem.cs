@@ -386,7 +386,7 @@ public static class FactorySystem
                 List<string> missing = preferred.Where(type => !old.site.units.Exists(unit => unit.type == type)).ToList();
                 List<string> choices = missing.Count > 0 ? missing : preferred;
                 string type = PickByMarket(city, choices);
-                if (EnterpriseSystem.FundOwned(city, UnitCost(type, 1), old.site.state)) Rebuild(old.site, old.index, type);
+                if (FundSite(city, old.site, UnitCost(type, 1))) Rebuild(old.site, old.index, type);
                 return;
             }
         }
@@ -399,7 +399,7 @@ public static class FactorySystem
             // 能建的产品都过剩、卖不出价：这一年不添
             if (pool.Max(type => CommodityMarketSystem.FactoryAppeal(city, type)) < GlutAppeal) return;
             string type = PickByMarket(city, pool);
-            if (EnterpriseSystem.FundOwned(city, UnitCost(type, 1), open.state)) AddUnit(open, type);
+            if (FundSite(city, open, UnitCost(type, 1))) AddUnit(open, type);
             return;
         }
         // 给一座厂升一级：产品缺得多、卖得贵的优先
@@ -417,7 +417,7 @@ public static class FactorySystem
                 break;
             }
             if (CommodityMarketSystem.FactoryAppeal(city, pick.unit.type) < GlutAppeal) return;
-            if (EnterpriseSystem.FundOwned(city, UnitCost(pick.unit.type, pick.unit.level + 1), pick.site.state))
+            if (FundSite(city, pick.site, UnitCost(pick.unit.type, pick.unit.level + 1)))
                 SetLevel(pick.site, pick.index, pick.unit.level + 1);
             return;
         }
@@ -425,7 +425,7 @@ public static class FactorySystem
         if (sites.Count >= wanted)
         {
             FactorySite small = sites.Where(site => site.size < MaxSize && site.size < tier - 1).OrderBy(site => site.size).FirstOrDefault();
-            if (small != null && EnterpriseSystem.FundOwned(city, ExpandCostPerSize * (small.size + 1), small.state))
+            if (small != null && FundSite(city, small, ExpandCostPerSize * (small.size + 1)))
                 Resize(small, small.size + 1);
             return;
         }
@@ -448,6 +448,108 @@ public static class FactorySystem
             return;
         }
     }
+
+    // 已有厂区的添厂、改建、升级、扩建：私营的先看经营它的公司出不出得起(见 CompanySystem.FundSite)，
+    // 出不起照旧——官营的国库出，民营的民间资本出(见 EnterpriseSystem.FundOwned)
+    private static bool FundSite(City city, FactorySite site, int cost) =>
+        CompanySystem.FundSite(city, site, cost) || EnterpriseSystem.FundOwned(city, cost, site.state);
+
+    // 公司出钱扩产(用户 2026-11-29 "公司真的作用不大"，问答选"公司出钱建厂"，见 CompanySystem.Invest)：
+    // 先在自家厂区添一座本行的厂，再升一座、扩建一片，都办不了又碰上机会就去本国别的城开一片新厂区(分厂)。
+    // budget 是这回肯花的钱；返回花了多少(0 = 没办成)，site 是办在哪片厂区，founded 为新开的厂区(调用方记归属)
+    internal static int CompanyInvest(string type, List<FactorySite> own, List<City> cities, float budget, float branchChance,
+        out FactorySite site, out bool founded)
+    {
+        site = null;
+        founded = false;
+        if (TypeIndex(type) < 0 || own == null || budget <= 0f || RuralSettlementSystem.Fixed) return 0;
+        // 够开一片新厂区又碰上机会：先去别的城开分厂，不然自家厂区总有可添可升的，分厂永远轮不到
+        int siteCost = SiteCost + Capacity(1) * UnitCost(type, 1);
+        bool branchFirst = cities != null && budget >= siteCost && UnityEngine.Random.value < branchChance;
+        if (branchFirst && Branch(type, own, cities, out site))
+        {
+            founded = true;
+            return siteCost;
+        }
+        // 1. 自家厂区里添一座本行的厂(产品过剩、本城没解锁的不添)
+        foreach (FactorySite held in own.OrderBy(item => item.units.Count))
+        {
+            City city = CityOf(held);
+            if (city == null || held.units.Count >= Capacity(held.size) || !Buildable(city, type)) continue;
+            int cost = UnitCost(type, 1);
+            if (cost > budget || AddUnit(held, type) != null) continue;
+            site = held;
+            return cost;
+        }
+        // 2. 升一座(等级低的先)
+        var up = own.SelectMany(held => held.units.Select((unit, index) => (held, unit, index)))
+            .Where(entry => entry.unit.level < MaxLevel && CityOf(entry.held) is { } where &&
+                            CommodityMarketSystem.FactoryAppeal(where, entry.unit.type) >= GlutAppeal)
+            .OrderBy(entry => entry.unit.level).FirstOrDefault();
+        if (up.held != null)
+        {
+            int cost = UnitCost(up.unit.type, up.unit.level + 1);
+            if (cost <= budget)
+            {
+                SetLevel(up.held, up.index, up.unit.level + 1);
+                site = up.held;
+                return cost;
+            }
+        }
+        // 3. 扩建一片(城够大才扩)
+        FactorySite small = own.Where(held => held.size < MaxSize && CityOf(held) is { } where && held.size < where.GetOrCreate().urban_tier - 1)
+            .OrderBy(held => held.size).FirstOrDefault();
+        if (small != null)
+        {
+            int cost = ExpandCostPerSize * (small.size + 1);
+            if (cost <= budget && Resize(small, small.size + 1) == null)
+            {
+                site = small;
+                return cost;
+            }
+        }
+        // 4. 自家扩不动了，碰上机会就去别的城开分厂
+        if (branchFirst || cities == null || siteCost > budget || UnityEngine.Random.value >= branchChance) return 0;
+        if (!Branch(type, own, cities, out site)) return 0;
+        founded = true;
+        return siteCost;
+    }
+
+    // 大家族在郡望开自家的作坊、商号(见 CompanySystem.FoundEstate)：挑本城解锁了、卖得上价的门类里最缺的，
+    // 花得起就新建一片小厂区(民营)；cost 是花费(含两座厂)，放不下、花不起返回 null
+    internal static FactorySite FoundEstate(City city, float budget, out int cost)
+    {
+        cost = 0;
+        if (!PureMapMode.Enabled || city?.data == null || RuralSettlementSystem.Fixed) return null;
+        List<string> pool = Unlocked(city).Where(type => Buildable(city, type)).ToList();
+        if (pool.Count == 0) return null;
+        string type = pool.OrderByDescending(item => CommodityMarketSystem.FactoryAppeal(city, item)).First();
+        int price = SiteCost + Capacity(1) * UnitCost(type, 1);
+        if (price > budget) return null;
+        FactorySite site = FoundBranch(city, type);
+        if (site == null) return null;
+        cost = price;
+        return site;
+    }
+
+    // 去本国别的城开一片新厂区：本行产品在那里卖得上价、还没有自家厂区、不在打仗的城，挑最缺的
+    private static bool Branch(string type, List<FactorySite> own, List<City> cities, out FactorySite site)
+    {
+        site = null;
+        var mine = new HashSet<long>(own.Select(CityOf).Where(city => city != null).Select(city => city.id));
+        foreach (City city in cities.Where(city => city?.data != null && !city.isRekt() && !mine.Contains(city.id) && city.kingdom != null &&
+                                                   !city.kingdom.hasEnemies() && city.GetOrCreate().urban_tier >= 2 && Buildable(city, type))
+                     .OrderByDescending(city => CommodityMarketSystem.FactoryAppeal(city, type)).Take(3).ToList())
+        {
+            site = FoundBranch(city, type);
+            if (site != null) return true;
+        }
+        return false;
+    }
+
+    // 这座城能不能添这一行的厂：本城解锁了、营地只建近代厂、产品卖得上价
+    private static bool Buildable(City city, string type) =>
+        Unlocked(city).Contains(type) && (!Camp(city) || IsModern(type)) && CommodityMarketSystem.FactoryAppeal(city, type) >= GlutAppeal;
 
     #endregion
 

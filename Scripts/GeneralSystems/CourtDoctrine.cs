@@ -127,6 +127,10 @@ public static class CourtDoctrine
     // 朝堂上有利义之分的议题(算派系之间相近与否)
     private static readonly T[] KeyIssues = Interests.Values.Concat(Doctrines.Values).SelectMany(table => table.Keys).Distinct().ToArray();
 
+    // 门阀世族对一条议题的利害(-10 ~ 10，见 GentrySystem 上天平)；表里没有的为 0
+    public static int GreatClansInterest(T issue) =>
+        Interests.TryGetValue(PartyIdeology.GreatClans, out Dictionary<T, int> table) && table.TryGetValue(issue, out int value) ? value : 0;
+
     // 阶级派系算利、学说朋党算义；其余派系(没有朋党的文化、近代政党)为 null
     public static int? Weigh(FixedFaction faction, T issue)
     {

@@ -8,6 +8,7 @@ using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
+using NeoModLoader.services;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -74,7 +75,7 @@ public static partial class CompanySystem
 
     private static CompanyBook _book = new();
     private static readonly Dictionary<int, CompanyData> Index = new();
-    // 帝国编号 → 行业 → 加价(负 = 价格战)；每年重算，不随存档(读档后头一年按不加价)
+    // 政权(CompanyRealm.Key) → 行业 → 加价(负 = 价格战)；每年重算，不随存档(读档后头一年按不加价)
     private static readonly Dictionary<long, Dictionary<string, float>> Markups = new();
 
     #region 存取
@@ -112,15 +113,30 @@ public static partial class CompanySystem
         return city?.data == null || city.isRekt() ? null : city;
     }
 
-    // 公司的国籍：总部那座城眼下归谁；特许公司算宗主国的
-    public static Empire RealmOf(CompanyData company)
+    // 公司的东家政权：总部那座城眼下归谁(帝国，或不在帝国里的王国，见 CompanyRealm)；特许公司算宗主国的
+    public static CompanyRealm HostOf(CompanyData company)
     {
         if (company == null) return null;
-        if (company.charter_kingdom_id >= 0) return ColonySystem.MetropoleOf(CharterColony(company))?.GetEmpire();
-        return Home(company)?.kingdom?.GetEmpire();
+        if (company.charter_kingdom_id >= 0) return CompanyRealm.Of(ColonySystem.MetropoleOf(CharterColony(company)));
+        return CompanyRealm.Of(Home(company));
     }
 
+    // 公司的国籍(帝国)：不在帝国里的王国的公司为空(财阀、外资、终端只看帝国)
+    public static Empire RealmOf(CompanyData company) => HostOf(company)?.Empire;
+
     public static bool IsCharter(CompanyData company) => company != null && company.charter_kingdom_id >= 0;
+
+    // 一国的公司一行字"8 家 · 头号 恒裕窑 38%"(按规模算；王国窗口、国情窗口的入口用)，没有公司时为空
+    public static string RealmLine(CompanyRealm realm)
+    {
+        if (realm == null || _book.companies.Count == 0) return null;
+        List<CompanyData> own = _book.companies.Where(company => !IsCharter(company) && HostOf(company) == realm).ToList();
+        if (own.Count == 0) return null;
+        int total = own.Sum(company => company.scale);
+        CompanyData top = own.OrderByDescending(company => company.scale).First();
+        return string.Format(LM.Get("city_companies_value"), own.Count, top.short_name,
+            Mathf.RoundToInt(total <= 0 ? 0f : top.scale * 100f / total));
+    }
 
     private static Empire Living(long id)
     {
@@ -133,9 +149,9 @@ public static partial class CompanySystem
     public static List<FactorySite> Sites(CompanyData company)
     {
         var list = new List<FactorySite>();
-        Empire realm = IsCharter(company) ? null : RealmOf(company);
+        CompanyRealm realm = IsCharter(company) ? null : HostOf(company);
         if (realm == null) return list;
-        foreach (City city in ClaimPolicySystem.Cities(realm))
+        foreach (City city in realm.Cities)
             foreach (FactorySite site in FactorySystem.InCity(city))
                 if (site.company_id == company.id) list.Add(site);
         return list;
@@ -201,39 +217,46 @@ public static partial class CompanySystem
 
     #region 年度
 
-    private static int Era(Empire empire) => TechnologySystem.GetEraTier(InstitutionSystem.GetPrimaryCulture(empire));
-
-    // 办得了商号、公司的国家：穿越政权自有一套经济(见 TransmigrantSystem)；时代够了(min_era，默认从头就有)
-    private static bool Commercial(Empire empire) =>
-        empire?.CoreKingdom != null && !empire.isRekt() && !TransmigrantSystem.Governs(empire) && Era(empire) >= N.min_era;
+    // 办得了商号、公司的政权：穿越政权自有一套经济(见 TransmigrantSystem)；时代够了(min_era，默认从头就有)
+    private static bool Commercial(CompanyRealm realm) =>
+        realm != null && realm.IsAlive && realm.HasLedger && !realm.Transmigrant && realm.Era >= N.min_era;
 
     // 一国眼下的企业形态(界面里"商号"还是"公司"的叫法跟它走)
-    public static CompanyForm RealmForm(Empire empire) => CompanyRules.Form(CompanyRules.RealmForm(empire == null ? 0 : Era(empire)));
+    public static CompanyForm RealmForm(CompanyRealm realm) => CompanyRules.Form(CompanyRules.RealmForm(realm?.Era ?? 0));
+    public static CompanyForm RealmForm(Empire empire) => RealmForm(CompanyRealm.Of(empire));
 
-    // 每年(ConstitutionalEconomySystem，先于财阀)
+    // 每年：帝国在 ConstitutionalEconomySystem 里(先于财阀)，不在帝国里的王国在 TickKingdoms 里
     public static void Update(Empire empire, ConstitutionalEconomyState state)
     {
         if (empire?.CoreKingdom == null || state == null) return;
         state.cartel_sectors ??= new List<string>();
         state.foreign_control ??= new Dictionary<long, float>();
         state.seizures ??= new Dictionary<long, double>();
+        Update(CompanyRealm.Of(empire));
+    }
+
+    private static void Update(CompanyRealm realm)
+    {
+        if (realm == null || !realm.IsAlive) return;
         double now = World.world.getCurWorldTime();
         // 特许公司(宗主国的公司，经营的是殖民地不是厂区)：先对一遍账
-        List<CompanyData> charters = SyncCharters(empire, now);
-        if (!Commercial(empire))
+        List<CompanyData> charters = SyncCharters(realm, now);
+        if (!Commercial(realm))
         {
-            if (charters.Count > 0) StockMarketSystem.Update(empire, state, charters, now);
+            if (charters.Count > 0) StockMarketSystem.Update(realm, charters, now);
             return;
         }
-        int era = Era(empire);
-        Reform(empire, state, era);
-        List<CompanyData> own = _book.companies.Where(company => !IsCharter(company) && RealmOf(company) == empire).ToList();
+        Empire empire = realm.Empire;
+        ConstitutionalEconomyState state = empire?.data?.constitutional_economy;
+        int era = realm.Era;
+        Reform(realm, era);
+        List<CompanyData> own = _book.companies.Where(company => !IsCharter(company) && HostOf(company) == realm).ToList();
         // 财阀没了(拆了、垮了、绝了)的旗下公司各自独立；控股的外国亡了的回到本地资本
         foreach (CompanyData company in own)
         {
-            if (company.group_clan_id >= 0 && state.conglomerates?.Any(house => house.clan_id == company.group_clan_id) != true)
+            if (company.group_clan_id >= 0 && !realm.Conglomerates.Any(house => house.clan_id == company.group_clan_id))
                 company.group_clan_id = -1L;
-            if (company.foreign_empire_id >= 0 && (ForeignOwner(company) == null || ForeignOwner(company) == empire))
+            if (company.foreign_empire_id >= 0 && (ForeignOwner(company) == null || ForeignOwner(company) == empire || empire == null))
             {
                 company.foreign_empire_id = -1L;
                 company.foreign_company_id = 0;
@@ -241,16 +264,16 @@ public static partial class CompanySystem
         }
         var used = new HashSet<string>(own.Select(company => company.short_name));
         var sites = new Dictionary<int, List<FactorySite>>();
-        foreach (City city in ClaimPolicySystem.Cities(empire).ToList())
+        foreach (City city in realm.Cities.ToList())
             foreach (FactorySite site in FactorySystem.InCity(city))
             {
                 // 有厂的厂区都有东家：古代的手工工场归商号、官局，近代厂归公司
                 if (site.units.Count == 0) continue;
                 // 国有化的国家没有民营的厂
-                if (state.nationalization >= ModernPolicySystem.Nationalized) site.state = true;
+                if (realm.Nationalization >= ModernPolicySystem.Nationalized) site.state = true;
                 CompanyData company = Of(site);
                 if (company == null || company.state != site.state || !own.Contains(company))
-                    company = Assign(empire, state, city, site, company, own, used, now, era);
+                    company = Assign(realm, city, site, company, own, used, now, era);
                 if (!sites.TryGetValue(company.id, out List<FactorySite> list)) sites[company.id] = list = new List<FactorySite>();
                 list.Add(site);
             }
@@ -262,36 +285,94 @@ public static partial class CompanySystem
         }
         if (own.Count == 0)
         {
-            state.price_gouging = 0f;
-            state.foreign_control.Clear();
-            Markups.Remove(empire.id);
-            if (charters.Count > 0) StockMarketSystem.Update(empire, state, charters, now);
+            realm.PriceGouging = 0f;
+            realm.ForeignControl?.Clear();
+            Markups.Remove(realm.Key);
+            if (charters.Count > 0) StockMarketSystem.Update(realm, charters, now);
             return;
         }
-        foreach (CompanyData company in own) Account(empire, state, company, sites[company.id]);
+        // 没定下行业的(早先只认近代厂，古代工坊的主营记成了空)：按厂区补上，没改过名的重起名号
+        foreach (CompanyData company in own.Where(company => string.IsNullOrEmpty(company.sector)).ToList())
+        {
+            company.sector = MainSector(sites[company.id][0]);
+            if (company.renamed) continue;
+            used.Remove(company.short_name);
+            company.head = company.state ? "" : company.head;
+            CompanyNaming.Name(company, Home(company)?.GetCityName() ?? "", realm.Crowned, used, company.id * 17L);
+            used.Add(company.short_name);
+            Relabel(company);
+        }
+        foreach (CompanyData company in own) Account(realm, company, sites[company.id]);
         // 随时代改组(字号留着、名号换格式)
-        bool crowned = !RepublicSystem.IsRepublic(empire);
+        bool crowned = realm.Crowned;
         foreach (CompanyData company in own) Refit(company, era, crowned, used);
-        Compete(empire, state, own, sites, era, now);
-        Licenses(empire, own, now);
-        if (era >= TrustEra)
+        Compete(realm, own, sites, era, now);
+        Licenses(realm, own, now);
+        // 财阀跨行业收购、外资：只在帝国之间
+        if (era >= TrustEra && state != null)
         {
             GroupBuys(empire, state, own);
             BidAbroad(empire, own, now);
         }
-        StateStakes(empire, state, own);
-        ControlLedger(state, own);
-        StockMarketSystem.Update(empire, state, charters.Count == 0 ? own : own.Concat(charters).ToList(), now);
+        StateStakes(realm, own);
+        // 东家、出钱建厂、军需订单、没收敌产、捐纳、抄没、攀亲(见 CompanySystem.Capital.cs)
+        Capital(realm, own, sites, now);
+        if (state != null) ControlLedger(state, own);
+        StockMarketSystem.Update(realm, charters.Count == 0 ? own : own.Concat(charters).ToList(), now);
     }
 
-    // 本国进到新的一档企业形态：记一笔(商号改称公司、颁行公司法、改组集团)；头一回看到的只记下不报
-    private static void Reform(Empire empire, ConstitutionalEconomyState state, int era)
+    #region 不在帝国里的王国
+
+    private static int _tickYear = int.MinValue;
+    private static object _tickWorld;
+    private static readonly Queue<Kingdom> PendingKingdoms = new();
+    private const int KingdomsPerFrame = 4;
+
+    // 每年一遍(分帧，见 EmpireCraftStrategicScheduler)：帝国在 ConstitutionalEconomySystem 里对账，这里管不在帝国里的王国；
+    // 年初顺手清掉总部那座城没了的公司(厂区下一回对账另找东家)
+    public static void TickKingdoms()
     {
-        int current = CompanyRules.RealmForm(era), before = CompanyRules.IndexOf(state.company_form);
-        state.company_form = CompanyRules.Form(current).id;
+        if (World.world?.kingdoms == null) return;
+        int year = Date.getCurrentYear();
+        if (!ReferenceEquals(_tickWorld, World.world))
+        {
+            _tickWorld = World.world;
+            _tickYear = year;
+            PendingKingdoms.Clear();
+            return;
+        }
+        if (year != _tickYear)
+        {
+            _tickYear = year;
+            foreach (CompanyData lost in _book.companies.Where(company => !IsCharter(company) && Home(company) == null).ToList()) Remove(lost);
+            foreach (Kingdom kingdom in World.world.kingdoms.list)
+                if (kingdom?.data != null && !kingdom.isRekt() && !kingdom.IsInEmpire() && !kingdom.IsEmpire()) PendingKingdoms.Enqueue(kingdom);
+        }
+        for (int i = 0; i < KingdomsPerFrame && PendingKingdoms.Count > 0; i++)
+        {
+            Kingdom kingdom = PendingKingdoms.Dequeue();
+            try
+            {
+                CompanyRealm realm = CompanyRealm.Of(kingdom);
+                if (realm != null && !realm.IsEmpire) Update(realm);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][公司] {kingdom.GetKingdomName()} 年度结算失败: {exception.Message}");
+            }
+        }
+    }
+
+    #endregion
+
+    // 本国进到新的一档企业形态：记一笔(商号改称公司、颁行公司法、改组集团)；头一回看到的只记下不报
+    private static void Reform(CompanyRealm realm, int era)
+    {
+        int current = CompanyRules.RealmForm(era), before = CompanyRules.IndexOf(realm.FormId);
+        realm.FormId = CompanyRules.Form(current).id;
         if (before < 0 || current <= before) return;
         string text = WorldMap.WorldMapData.PickParts(CompanyRules.Form(current).reform);
-        if (!string.IsNullOrEmpty(text)) EventRecorder.RecordRoutine(empire, text.Replace("{realm}", empire.GetEmpireFullName()));
+        if (!string.IsNullOrEmpty(text)) realm.Record(text.Replace("{realm}", realm.Name));
     }
 
     // 改组：形态只往上走(时代倒退、规模缩了照旧)；旧档的公司头一回只定下形态与字号，名字照旧；改过名的不换名
@@ -325,27 +406,32 @@ public static partial class CompanySystem
     public static void Reassign(FactorySite site)
     {
         City city = FactorySystem.CityOf(site);
-        Empire empire = city?.kingdom?.GetEmpire();
-        ConstitutionalEconomyState state = empire?.data?.constitutional_economy;
-        if (state == null || !Commercial(empire) || site.units.Count == 0) return;
-        state.seizures ??= new Dictionary<long, double>();
-        state.foreign_control ??= new Dictionary<long, float>();
-        List<CompanyData> own = _book.companies.Where(company => !IsCharter(company) && RealmOf(company) == empire).ToList();
-        Assign(empire, state, city, site, Of(site), own, new HashSet<string>(own.Select(company => company.short_name)),
-            World.world.getCurWorldTime(), Era(empire));
+        CompanyRealm realm = CompanyRealm.Of(city);
+        if (!Commercial(realm) || site.units.Count == 0) return;
+        if (realm.Empire?.data?.constitutional_economy is { } state)
+        {
+            state.seizures ??= new Dictionary<long, double>();
+            state.foreign_control ??= new Dictionary<long, float>();
+        }
+        List<CompanyData> own = _book.companies.Where(company => !IsCharter(company) && HostOf(company) == realm).ToList();
+        Assign(realm, city, site, Of(site), own, new HashSet<string>(own.Select(company => company.short_name)),
+            World.world.getCurWorldTime(), realm.Era);
     }
 
-    private static string MainSector(FactorySite site) => site.units.Where(unit => FactorySystem.IsModern(unit.type))
-        .OrderByDescending(FactorySystem.ValueOf).Select(unit => unit.type).FirstOrDefault() ?? "";
+    // 主营：近代厂里产值最大的那种，只有古代工坊的按工坊
+    private static string MainSector(FactorySite site) =>
+        (site.units.Where(unit => FactorySystem.IsModern(unit.type)).OrderByDescending(FactorySystem.ValueOf).FirstOrDefault() ??
+         site.units.OrderByDescending(FactorySystem.ValueOf).FirstOrDefault())?.type ?? "";
 
     // 这片厂区归哪家公司：国企并进本国同业的那一家，私企另立一家
-    private static CompanyData Assign(Empire empire, ConstitutionalEconomyState state, City city, FactorySite site, CompanyData previous,
+    private static CompanyData Assign(CompanyRealm realm, City city, FactorySite site, CompanyData previous,
         List<CompanyData> own, HashSet<string> used, double now, int era)
     {
         string sector = MainSector(site);
         // 外资的厂被收归国有：没收(见 Seize)
-        if (previous != null && site.state && !previous.state && previous.foreign_empire_id >= 0 && own.Contains(previous))
-            Seize(empire, state, previous, now);
+        if (previous != null && site.state && !previous.state && previous.foreign_empire_id >= 0 && own.Contains(previous) &&
+            realm.Empire?.data?.constitutional_economy is { } state)
+            Seize(realm.Empire, state, previous, now);
         CompanyData company = site.state ? own.FirstOrDefault(other => other.state && other.sector == sector) : null;
         if (company == null)
         {
@@ -359,15 +445,16 @@ public static partial class CompanySystem
             };
             if (!site.state)
             {
-                SpecificClan clan = PickOwner(empire, city, seed);
+                SpecificClan clan = PickOwner(realm, city, seed);
                 company.clan_id = clan?.id ?? -1L;
                 company.owner = Surname(clan);
             }
-            CompanyNaming.Name(company, city.GetCityName(), !RepublicSystem.IsRepublic(empire), used, seed);
+            CompanyNaming.Name(company, city.GetCityName(), realm.Crowned, used, seed);
             used.Add(company.short_name);
             _book.companies.Add(company);
             Index[company.id] = company;
             own.Add(company);
+            EnsureOwner(company, city, founding: true);
             Note(company, string.Format(LM.Get(site.state ? "company_note_founded_state" : "company_note_founded"), city.GetCityName()));
         }
         site.company_id = company.id;
@@ -378,11 +465,13 @@ public static partial class CompanySystem
     public static string Surname(SpecificClan clan) =>
         clan == null ? "" : !string.IsNullOrEmpty(clan.shi) ? clan.shi.TrimEnd('氏') : clan.name ?? "";
 
-    // 东家：祖籍在这座城的宗族里挑一家(皇室不算)，没有就看城主的宗族
+    // 东家：郡望在这座城的世家先挑(按门第加权，七成机会；世家有地有官有钱，商号多半是他们开的，见 GentrySystem)，
+    // 再从祖籍在这座城的宗族里挑一家(皇室不算)，没有就看城主的宗族
     private static readonly Dictionary<long, List<SpecificClan>> ClansByCity = new();
+    private const float GentryOwnerChance = 0.7f;
     private static int _clansYear = int.MinValue;
 
-    private static SpecificClan PickOwner(Empire empire, City city, long seed)
+    private static SpecificClan PickOwner(CompanyRealm realm, City city, long seed)
     {
         int year = Date.getCurrentYear();
         if (year != _clansYear)
@@ -397,7 +486,18 @@ public static partial class CompanySystem
                 list.Add(clan);
             }
         }
-        long royal = empire.Emperor != null && !RepublicSystem.IsRepublic(empire) ? empire.Emperor.GetSpecificClan()?.id ?? -1L : -1L;
+        long royal = realm.RoyalClan;
+        List<SpecificClan> gentry = GentrySystem.SeatedIn(city).Where(clan => clan.id != royal).ToList();
+        if (gentry.Count > 0 && Math.Abs(seed * 31L) % 100 < GentryOwnerChance * 100f)
+        {
+            float roll = Math.Abs(seed * 7L) % 1000 / 1000f * gentry.Sum(clan => clan.gentry_pedigree);
+            foreach (SpecificClan clan in gentry)
+            {
+                roll -= clan.gentry_pedigree;
+                if (roll <= 0f) return clan;
+            }
+            return gentry[gentry.Count - 1];
+        }
         if (ClansByCity.TryGetValue(city.id, out List<SpecificClan> local))
         {
             List<SpecificClan> fit = local.Where(clan => clan.id != royal).ToList();
@@ -422,15 +522,15 @@ public static partial class CompanySystem
     }
 
     // 一年的账：规模、产值、盈利、资本、声誉
-    private static void Account(Empire empire, ConstitutionalEconomyState state, CompanyData company, List<FactorySite> sites)
+    private static void Account(CompanyRealm realm, CompanyData company, List<FactorySite> sites)
     {
         company.scale = sites.Sum(ScaleOf);
         company.value = sites.Sum(ValueOf);
         // 总部那座城不再有它的厂：挪到厂最大的那座城
         if (!sites.Any(site => FactorySystem.CityOf(site)?.id == company.city_id) &&
             FactorySystem.CityOf(sites.OrderByDescending(ScaleOf).First()) is { } seat) company.city_id = seat.id;
-        bool crisis = state.cycle_phase is EconomicCycleSystem.Panic or EconomicCycleSystem.Depression;
-        float cycle = state.cycle_phase switch
+        bool crisis = realm.CyclePhase is EconomicCycleSystem.Panic or EconomicCycleSystem.Depression;
+        float cycle = realm.CyclePhase switch
         {
             EconomicCycleSystem.Boom => 1.1f,
             EconomicCycleSystem.Overheat => 1.2f,
@@ -439,28 +539,35 @@ public static partial class CompanySystem
             _ => 1f
         };
         // 皇商专营多得几成价
-        float gouge = Markup(empire.id, company.sector) + (Licensed(company) ? G.license_markup : 0f);
+        float gouge = Markup(realm, company.sector) + (Licensed(company) ? G.license_markup : 0f);
         company.profit = company.value * Margin * cycle * (1f + 2f * gouge) * (0.6f + 0.8f * company.reputation / 100f);
         if (company.state) company.capital = 0f;
-        else if (ById(company.foreign_company_id) is { } parent && company.profit > 0f)
+        else
         {
-            // 外资：利润四成汇回母公司
-            parent.capital += company.profit * ForeignRemit;
-            company.capital += company.profit * (1f - ForeignRemit);
+            // 盈利是真钱：从厂子所在城的民间现金里留存(见 CompanySystem.Capital.cs Retain)；亏了只记在账上
+            float kept = company.profit > 0f ? Retain(sites, company.profit) : company.profit;
+            if (ById(company.foreign_company_id) is { } parent && kept > 0f)
+            {
+                // 外资：利润四成汇回母公司
+                parent.capital += kept * ForeignRemit;
+                company.capital += kept * (1f - ForeignRemit);
+            }
+            else company.capital += kept;
         }
-        else company.capital += company.profit;
         // 皇商：每年把盈利的几成交官府
-        if (Licensed(company) && company.profit > 0f && empire.CoreKingdom != null)
+        if (Licensed(company) && company.profit > 0f && realm.Core != null)
         {
             int fee = Mathf.RoundToInt(company.profit * G.license_fee);
             if (fee > 0)
             {
-                empire.CoreKingdom.AddMoney(fee, TreasuryCategory.CommercialTax);
+                realm.Core.AddMoney(fee, TreasuryCategory.CommercialTax);
                 company.capital -= fee;
             }
         }
+        // 商税、分红(见 CompanySystem.Capital.cs)
+        Settle(realm, company);
         float gain = company.state ? 1.5f : 3f;
-        if (state.cycle_phase is EconomicCycleSystem.Boom or EconomicCycleSystem.Overheat) gain += 2f;
+        if (realm.CyclePhase is EconomicCycleSystem.Boom or EconomicCycleSystem.Overheat) gain += 2f;
         if (crisis && !company.state) gain = -6f;
         company.reputation = Mathf.Clamp(company.reputation + gain, 5f, 100f);
     }
@@ -484,12 +591,13 @@ public static partial class CompanySystem
     }
 
     // 行业里的较量：哄抬、价格战、倒闭、并购
-    private static void Compete(Empire empire, ConstitutionalEconomyState state, List<CompanyData> own,
+    private static void Compete(CompanyRealm realm, List<CompanyData> own,
         Dictionary<int, List<FactorySite>> sites, int era, double now)
     {
         var markups = new Dictionary<string, float>();
-        bool crisis = state.cycle_phase is EconomicCycleSystem.Panic or EconomicCycleSystem.Depression;
-        bool cooled = state.antitrust_at >= 0d && Date.getYearsSince(state.antitrust_at) < 10;
+        bool crisis = realm.CyclePhase is EconomicCycleSystem.Panic or EconomicCycleSystem.Depression;
+        bool cooled = realm.AntitrustAt >= 0d && Date.getYearsSince(realm.AntitrustAt) < 10;
+        List<string> cartels = realm.CartelSectors;
         float weighted = 0f, weight = 0f;
         foreach (IGrouping<string, CompanyData> trade in own.GroupBy(company => company.sector).ToList())
         {
@@ -501,7 +609,7 @@ public static partial class CompanySystem
             // 商号的年代：不并购、不打价格战，同业结行会定价、皇商挤占(见 Guild)
             if (firms.Count > 0 && CompanyRules.FormOf(firms[0]).guild)
             {
-                gouge = Guild(empire, firms, sites, own, crisis);
+                gouge = Guild(realm, firms, sites, own, crisis);
                 markups[trade.Key] = gouge;
                 weighted += gouge * total;
                 weight += total;
@@ -513,15 +621,15 @@ public static partial class CompanySystem
                 float top = lead.Sum(company => company.scale) / (float)total;
                 if (top >= GougeFrom) gouge = Mathf.Min(MaxGouge, GougeBase + (top - GougeFrom) * GougePerShare);
                 CompanyData boss = lead.OrderByDescending(company => company.scale).First();
-                if (gouge >= 0.1f && !state.cartel_sectors.Contains(trade.Key))
+                if (gouge >= 0.1f && !cartels.Contains(trade.Key))
                 {
-                    state.cartel_sectors.Add(trade.Key);
-                    string text = string.Format(LM.Get("company_gouging_history"), boss.name, empire.GetEmpireFullName(),
+                    cartels.Add(trade.Key);
+                    string text = string.Format(LM.Get("company_gouging_history"), boss.name, realm.Name,
                         CompanyNaming.SectorName(trade.Key), ProductName(trade.Key));
                     Note(boss, text);
-                    EventRecorder.RecordRoutine(empire, text);
+                    realm.Record(text);
                 }
-                else if (gouge < 0.05f) state.cartel_sectors.Remove(trade.Key);
+                else if (gouge < 0.05f) cartels.Remove(trade.Key);
             }
             // 价格战：头两名规模相近，各有各的东家
             if (gouge <= 0f && firms.Count >= 2 && firms[1].scale >= firms[0].scale * 0.6f &&
@@ -531,17 +639,18 @@ public static partial class CompanySystem
                 CompanyData a = firms[0], b = firms[1];
                 foreach (CompanyData side in new[] { a, b })
                 {
-                    side.capital -= side.value * 0.1f;
+                    // 压价让利：钱落到买货的本城百姓手里
+                    Release(side, Home(side), side.value * 0.1f, wages: false);
                     side.reputation = Mathf.Max(5f, side.reputation - 3f);
                 }
                 string text = string.Format(LM.Get("company_price_war_history"), a.name, b.name, ProductName(trade.Key));
                 Note(a, text);
                 Note(b, text);
-                EventRecorder.RecordRoutine(empire, text);
+                realm.Record(text);
                 CompanyData loser = a.capital <= b.capital ? a : b, winner = loser == a ? b : a;
                 if (loser.capital < 0f && era >= TrustEra && Independent(loser))
                 {
-                    Merge(empire, winner, loser, sites, "company_merged_price_war_history");
+                    Merge(realm, winner, loser, sites, "company_merged_price_war_history");
                     own.Remove(loser);
                     firms.Remove(loser);
                 }
@@ -557,11 +666,11 @@ public static partial class CompanySystem
                     : null;
                 if (rescuer != null)
                 {
-                    Merge(empire, rescuer, firm, sites, "company_merged_bankrupt_history");
+                    Merge(realm, rescuer, firm, sites, "company_merged_bankrupt_history");
                     own.Remove(firm);
                     firms.Remove(firm);
                 }
-                else Reorganize(empire, firm, sites[firm.id], own);
+                else Reorganize(realm, firm, sites[firm.id], own);
             }
             // 并购：最大的一家拿资本买下最小的独立私企
             firms = firms.OrderByDescending(company => company.scale).ToList();
@@ -570,14 +679,15 @@ public static partial class CompanySystem
                 CompanyData buyer = firms[0];
                 CompanyData target = firms.Where(other => other != buyer && Independent(other)).OrderBy(other => other.scale).FirstOrDefault();
                 float chance = (era >= TrustEra ? MergeChance : EarlyMergeChance) * (crisis ? 2f : 1f) *
-                               (state.finance_policy > 0 ? 1.5f : 1f) * (cooled ? 0.3f : 1f);
+                               (realm.FinancePolicy > 0 ? 1.5f : 1f) * (cooled ? 0.3f : 1f);
                 if (target != null && buyer.foreign_empire_id < 0)
                 {
                     float price = Worth(target) * 1.3f;
                     if (buyer.capital >= price && UnityEngine.Random.value < chance)
                     {
-                        buyer.capital -= price;
-                        Merge(empire, buyer, target, sites, "company_merged_history");
+                        // 买价付给被并那家的东家(总部那座城)
+                        Release(buyer, Home(target), price, wages: false);
+                        Merge(realm, buyer, target, sites, "company_merged_history");
                         own.Remove(target);
                     }
                 }
@@ -586,12 +696,12 @@ public static partial class CompanySystem
             weighted += gouge * total;
             weight += total;
         }
-        Markups[empire.id] = markups;
-        state.price_gouging = weight > 0f ? weighted / weight : 0f;
+        Markups[realm.Key] = markups;
+        realm.PriceGouging = weight > 0f ? weighted / weight : 0f;
     }
 
     // 并购：被并的厂区、家底归买家，名号就此消失
-    private static void Merge(Empire empire, CompanyData buyer, CompanyData target, Dictionary<int, List<FactorySite>> sites, string key)
+    private static void Merge(CompanyRealm realm, CompanyData buyer, CompanyData target, Dictionary<int, List<FactorySite>> sites, string key)
     {
         if (sites.TryGetValue(target.id, out List<FactorySite> moved))
         {
@@ -612,17 +722,19 @@ public static partial class CompanySystem
         string text = string.Format(LM.Get(key), buyer.name, target.name);
         Note(buyer, text);
         Remove(target);
-        EventRecorder.RecordRoutine(empire, text);
+        realm.Record(text);
     }
 
     // 自由竞争的年代倒闭：厂子易主，另起名号
-    private static void Reorganize(Empire empire, CompanyData company, List<FactorySite> sites, List<CompanyData> own)
+    private static void Reorganize(CompanyRealm realm, CompanyData company, List<FactorySite> sites, List<CompanyData> own)
     {
         City city = Home(company);
         if (city == null) return;
         string old = company.name;
+        // 东家本族是大家族的，商号倒闭记进家族的兴衰
+        GentrySystem.OnFirmLost(company.clan_id, old);
         long seed = company.id * 104729L + (long)World.world.getCurWorldTime();
-        SpecificClan clan = PickOwner(empire, city, seed);
+        SpecificClan clan = PickOwner(realm, city, seed);
         company.clan_id = clan?.id ?? -1L;
         company.owner = Surname(clan);
         var used = new HashSet<string>(own.Where(other => other != company).Select(other => other.short_name));
@@ -630,14 +742,14 @@ public static partial class CompanySystem
         company.head = "";
         company.renamed = false;
         company.licensed_at = -1d;
-        CompanyNaming.Name(company, city.GetCityName(), !RepublicSystem.IsRepublic(empire), used, seed);
+        CompanyNaming.Name(company, city.GetCityName(), realm.Crowned, used, seed);
         company.reputation = 20f;
         company.capital = 0f;
         company.listed = false;
         company.prices?.Clear();
         string text = string.Format(LM.Get("company_bankrupt_history"), old, company.name);
         Note(company, text);
-        EventRecorder.RecordRoutine(empire, text);
+        realm.Record(text);
         foreach (FactorySite site in sites)
             if (FactorySystem.CityOf(site) is { } where) RelabelCity(where.id);
     }
@@ -651,7 +763,7 @@ public static partial class CompanySystem
     public static bool Licensed(CompanyData company) => company != null && company.licensed_at >= 0d;
 
     // 一个行业里商号的较量：同业到几家结行会定价；有皇商的，别家每年声誉受挤；赔光了本的易主另起字号(不并购)。返回这一行的加价
-    private static float Guild(Empire empire, List<CompanyData> firms, Dictionary<int, List<FactorySite>> sites, List<CompanyData> own, bool crisis)
+    private static float Guild(CompanyRealm realm, List<CompanyData> firms, Dictionary<int, List<FactorySite>> sites, List<CompanyData> own, bool crisis)
     {
         CompanyData licensee = firms.FirstOrDefault(Licensed);
         if (licensee != null)
@@ -661,60 +773,61 @@ public static partial class CompanySystem
         {
             if (!Independent(firm)) continue;
             bool broke = firm.capital < -firm.value * 0.3f || crisis && firm.reputation < 30f && UnityEngine.Random.value < FailChance;
-            if (broke && sites.TryGetValue(firm.id, out List<FactorySite> held)) Reorganize(empire, firm, held, own);
+            if (broke && sites.TryGetValue(firm.id, out List<FactorySite> held)) Reorganize(realm, firm, held, own);
         }
         return firms.Count(Independent) >= G.guild_min_firms ? G.guild_markup : 0f;
     }
 
     // 一个行业里的行会：同业到几家才有(界面用)
-    public static bool HasGuild(Empire empire, string sector) =>
+    public static bool HasGuild(CompanyRealm realm, string sector) =>
         _book.companies.Count(company => !company.state && company.sector == sector && Independent(company) &&
-                                         CompanyRules.FormOf(company).guild && RealmOf(company) == empire) >= G.guild_min_firms;
+                                         CompanyRules.FormOf(company).guild && HostOf(company) == realm) >= G.guild_min_firms;
 
     // 每年：皇商到期、改组成公司、收归官办的撤销；有机会把一个两家以上商号、还没有皇商的行业特许给最大的一家
-    private static void Licenses(Empire empire, List<CompanyData> own, double now)
+    private static void Licenses(CompanyRealm realm, List<CompanyData> own, double now)
     {
         foreach (CompanyData company in own)
         {
             if (!Licensed(company)) continue;
             // 改组成公司(不再有皇商)、收归官办的随之撤销；期满的撤销
-            if (company.state || !CompanyRules.FormOf(company).license) Unlicense(empire, company, "company_license_ended_history");
-            else if (Date.getYearsSince(company.licensed_at) >= G.license_years) Unlicense(empire, company, "company_license_lapsed_history");
+            if (company.state || !CompanyRules.FormOf(company).license) Unlicense(realm, company, "company_license_ended_history");
+            else if (Date.getYearsSince(company.licensed_at) >= G.license_years) Unlicense(realm, company, "company_license_lapsed_history");
         }
         if (UnityEngine.Random.value >= G.license_chance) return;
         CompanyData pick = own.Where(company => !company.state && CompanyRules.FormOf(company).license)
             .GroupBy(company => company.sector).Where(trade => trade.Count() >= 2 && !trade.Any(Licensed))
-            .Select(trade => trade.OrderByDescending(company => company.scale).First())
+            // 有靠山(攀上亲的大臣)的先给
+            .Select(trade => trade.OrderByDescending(company => Protected(company) ? 1 : 0).ThenByDescending(company => company.scale).First())
             .OrderByDescending(company => company.scale).FirstOrDefault();
-        if (pick != null) Grant(empire, pick, now);
+        if (pick != null) Grant(realm, pick, now);
     }
 
-    private static void Grant(Empire empire, CompanyData company, double now)
+    private static void Grant(CompanyRealm realm, CompanyData company, double now)
     {
         company.licensed_at = now;
-        string text = string.Format(LM.Get("company_license_granted_history"), empire.GetEmpireFullName(), company.name,
+        string text = string.Format(LM.Get("company_license_granted_history"), realm.Name, company.name,
             CompanyNaming.SectorName(company.sector));
         Note(company, text);
-        EventRecorder.RecordRoutine(empire, text);
+        realm.Record(text);
     }
 
-    private static void Unlicense(Empire empire, CompanyData company, string key)
+    private static void Unlicense(CompanyRealm realm, CompanyData company, string key)
     {
         company.licensed_at = -1d;
-        string text = string.Format(LM.Get(key), empire.GetEmpireFullName(), company.name);
+        string text = string.Format(LM.Get(key), realm.Name, company.name);
         Note(company, text);
-        EventRecorder.RecordRoutine(empire, text);
+        realm.Record(text);
     }
 
     // 界面：特许这家商号当皇商(同行原来的皇商撤销)；办不成返回原因键
     public static string GrantLicense(CompanyData company)
     {
-        Empire realm = RealmOf(company);
+        CompanyRealm realm = HostOf(company);
         if (company == null || realm == null || company.state || IsCharter(company)) return "diplomacy_reason_invalid";
         if (!CompanyRules.FormOf(company).license) return "company_license_era";
         if (Licensed(company)) return "company_license_already";
         foreach (CompanyData other in _book.companies.Where(other => other != company && Licensed(other) && other.sector == company.sector &&
-                                                                     RealmOf(other) == realm).ToList())
+                                                                     HostOf(other) == realm).ToList())
             Unlicense(realm, other, "company_license_revoked_history");
         Grant(realm, company, World.world.getCurWorldTime());
         return null;
@@ -722,7 +835,7 @@ public static partial class CompanySystem
 
     public static string RevokeLicense(CompanyData company)
     {
-        Empire realm = RealmOf(company);
+        CompanyRealm realm = HostOf(company);
         if (company == null || realm == null || !Licensed(company)) return "diplomacy_reason_invalid";
         Unlicense(realm, company, "company_license_revoked_history");
         return null;
@@ -749,10 +862,12 @@ public static partial class CompanySystem
     }
 
     // 财阀起家的那家公司：规模最大、有东家的独立私企(见 ConglomerateSystem.Found)
+    // 起财阀的旗舰：东家是大家族的优先(门第每 10 分折一成规模，见 GentrySystem 近代转财阀)
     public static CompanyData FlagshipCandidate(Empire empire, ICollection<long> taken, long royal) =>
         _book.companies.Where(company => Independent(company) && company.clan_id >= 0 && company.clan_id != royal &&
                                          !taken.Contains(company.clan_id) && company.scale >= MinGroupScale && RealmOf(company) == empire)
-            .OrderByDescending(company => company.scale).FirstOrDefault();
+            .OrderByDescending(company => company.scale * (1f + GentrySystem.Pedigree(SpecificClanManager.Get(company.clan_id)) / 100f))
+            .FirstOrDefault();
 
     // 世家出资办实业：买下最大的一家独立私企
     public static CompanyData LargestIndependent(Empire empire) =>
@@ -793,7 +908,7 @@ public static partial class CompanySystem
             float price = Worth(target) * 1.3f, purse = held.Sum(company => Mathf.Max(0f, company.capital));
             if (purse < price) continue;
             foreach (CompanyData company in held)
-                if (company.capital > 0f) company.capital -= price * company.capital / purse;
+                if (company.capital > 0f) Release(company, Home(target), price * company.capital / purse, wages: false);
             JoinGroup(target, house.clan_id, house.name);
             EventRecorder.RecordRoutine(empire, string.Format(LM.Get("company_group_bought_history"), house.name, target.name));
         }
@@ -840,7 +955,7 @@ public static partial class CompanySystem
         Empire seat = RealmOf(best);
         // 东道国国库出手入股，挡下这笔收购
         if (Defend(seat, best, empire)) return;
-        buyer.capital -= bestPrice;
+        Release(buyer, Home(best), bestPrice, wages: false);
         best.foreign_empire_id = empire.id;
         best.foreign_company_id = buyer.id;
         best.foreign_since = now;
@@ -861,7 +976,8 @@ public static partial class CompanySystem
             {
                 FactorySite site = FactorySystem.FoundBranch(city, buyer.sector);
                 if (site == null) continue;
-                buyer.capital -= price;
+                // 设厂的钱付给那座城的工匠
+                Release(buyer, city, price, wages: true);
                 var branch = new CompanyData
                 {
                     id = _book.next_id++, sector = buyer.sector, culture = buyer.culture, city_id = city.id, founded = now,
@@ -972,8 +1088,8 @@ public static partial class CompanySystem
     public static string BuyStake(CompanyData company, float share = -1f)
     {
         if (share <= 0f) share = StakeStep;
-        Empire realm = RealmOf(company);
-        if (company == null || realm?.CoreKingdom == null) return "diplomacy_reason_invalid";
+        CompanyRealm realm = HostOf(company);
+        if (company == null || realm?.Core == null) return "diplomacy_reason_invalid";
         if (company.state) return "company_stake_state";
         if (IsCharter(company)) return "company_stake_charter";
         // 商号这类形态国库不入股
@@ -981,8 +1097,8 @@ public static partial class CompanySystem
         if (company.foreign_empire_id >= 0) return "company_stake_foreign";
         if (company.state_share + share > MaxStake + 0.001f) return "company_stake_max";
         int price = StakePrice(company, share);
-        if (realm.CoreKingdom.GetMoney() < price) return "company_stake_no_money";
-        realm.CoreKingdom.SubMoney(price, TreasuryCategory.PublicEnterprise);
+        if (realm.Core.GetMoney() < price) return "company_stake_no_money";
+        realm.Core.SubMoney(price, TreasuryCategory.PublicEnterprise);
         if (Home(company) is { } home) EnterpriseSystem.ReturnToLocal(home, price);
         company.capital += price;
         company.state_share = Mathf.Min(MaxStake, company.state_share + share);
@@ -994,14 +1110,14 @@ public static partial class CompanySystem
     public static string SellStake(CompanyData company, float share = -1f)
     {
         if (share <= 0f) share = StakeStep;
-        Empire realm = RealmOf(company);
-        if (company == null || realm?.CoreKingdom == null) return "diplomacy_reason_invalid";
+        CompanyRealm realm = HostOf(company);
+        if (company == null || realm?.Core == null) return "diplomacy_reason_invalid";
         if (company.state_share <= 0.001f) return "company_stake_none";
         share = Mathf.Min(share, company.state_share);
         int price = StakePrice(company, share);
         CityPopulationData people = Home(company) is { } home ? CityPopulationSystem.Get(home) : null;
         long got = people == null ? 0L : EnterpriseSystem.TakeCash(people, price);
-        if (got > 0) realm.CoreKingdom.AddMoney((int)Math.Min(got, int.MaxValue), TreasuryCategory.PublicEnterprise);
+        if (got > 0) realm.Core.AddMoney((int)Math.Min(got, int.MaxValue), TreasuryCategory.PublicEnterprise);
         company.state_share = Mathf.Max(0f, company.state_share - share);
         Note(company, string.Format(LM.Get("company_note_stake_sold"), Mathf.RoundToInt(company.state_share * 100f)));
         return null;
@@ -1021,20 +1137,20 @@ public static partial class CompanySystem
     }
 
     // 每年：萧条里以兴办工程为对策的救一家赔了本的私企；定了私有化的减持
-    private static void StateStakes(Empire empire, ConstitutionalEconomyState state, List<CompanyData> own)
+    private static void StateStakes(CompanyRealm realm, List<CompanyData> own)
     {
-        if (state.nationalization <= ModernPolicySystem.Privatized)
+        if (realm.Nationalization <= ModernPolicySystem.Privatized)
         {
             foreach (CompanyData company in own)
                 if (company.state_share > 0f) SellStake(company);
             return;
         }
-        if (state.cycle_phase != EconomicCycleSystem.Depression || state.cycle_response != EconomicCycleSystem.Stimulus) return;
+        if (realm.CyclePhase != EconomicCycleSystem.Depression || realm.CycleResponse != EconomicCycleSystem.Stimulus) return;
         CompanyData failing = own.Where(company => !company.state && company.foreign_empire_id < 0 && company.capital < 0f &&
                                                    company.state_share < ControlStake && CompanyRules.FormOf(company).stake)
             .OrderByDescending(company => company.scale).FirstOrDefault();
-        if (failing == null || empire.CoreKingdom.GetMoney() < StakePrice(failing, StakeStep) * 3 || BuyStake(failing) != null) return;
-        EventRecorder.RecordRoutine(empire, string.Format(LM.Get("company_stake_rescue_history"), empire.GetEmpireFullName(), failing.name));
+        if (failing == null || realm.Core.GetMoney() < StakePrice(failing, StakeStep) * 3 || BuyStake(failing) != null) return;
+        realm.Record(string.Format(LM.Get("company_stake_rescue_history"), realm.Name, failing.name));
     }
 
     // 这座城的私营厂区里国家的股份折成几份官营(见 EnterpriseSystem.TakePublicProfit)
@@ -1051,8 +1167,12 @@ public static partial class CompanySystem
 
     #region 效果
 
-    public static float Markup(long empireId, string sector) =>
-        Markups.TryGetValue(empireId, out Dictionary<string, float> table) && table.TryGetValue(sector ?? "", out float value) ? value : 0f;
+    // 某政权某行业眼下的加价(负 = 价格战)；按帝国编号取的(终端用)
+    public static float Markup(CompanyRealm realm, string sector) => realm == null ? 0f : MarkupOf(realm.Key, sector);
+    public static float Markup(long empireId, string sector) => MarkupOf(CompanyRealm.EmpireKey(empireId), sector);
+
+    private static float MarkupOf(long key, string sector) =>
+        Markups.TryGetValue(key, out Dictionary<string, float> table) && table.TryGetValue(sector ?? "", out float value) ? value : 0f;
 
     // 一座厂的产值(见 FactorySystem.Produce)：公司的声誉、垄断加价或价格战、外资把利润汇走
     public static float OutputFactor(City city, FactorySite site, string type)
@@ -1062,8 +1182,8 @@ public static partial class CompanySystem
         float factor = 1f + (company.state ? 0.06f : 0.12f) * company.reputation / 100f;
         if (company.foreign_empire_id >= 0) factor *= 0.9f;
         if (Licensed(company)) factor *= 1f + G.license_markup;
-        Empire empire = city?.kingdom?.GetEmpire();
-        return empire == null ? factor : factor * (1f + Markup(empire.id, type));
+        CompanyRealm realm = CompanyRealm.Of(city);
+        return realm == null ? factor : factor * (1f + Markup(realm, type));
     }
 
     // 阶层怨气的目标值加减(见 InstitutionSystem)：垄断抬价；命脉操于外人之手

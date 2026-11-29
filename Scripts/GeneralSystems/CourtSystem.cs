@@ -363,6 +363,12 @@ public static partial class CourtSystem
                     return;
                 }
             }
+            // 门阀专权：议程官出身大家族，伤及大家族的奏议按把持度压下(见 GentrySystem.DraftBlockChance)
+            if (Random.value < GentrySystem.DraftBlockChance(empire, setter, claim.type))
+            {
+                Reject(empire, state, memorial, proposer, "court_log_gentry_blocked", 6f, 2, setter.getName());
+                return;
+            }
             memorial.drafted_by_ally = setterFaction != null && setterFaction.GetID() == data.ally;
         }
         // 票拟过了、廷议之前：私下串联(收人情、换票，见 CourtSystem.Bargain)
@@ -601,6 +607,7 @@ public static partial class CourtSystem
                 Add("court_scale_decider_stance", CourtIssues.StanceLevel(deciderFaction, issue) * 0.2f, deciderFaction.Name);
             Add("court_scale_lobby", Lobbying(memorial), bid);
             Add("court_scale_malady", -MaladySystem.ApprovalMalus(empire));
+            AddGentry();
             foreach (CourtScaleFactor divine in memorial?.god_factors ?? new List<CourtScaleFactor>())
                 if (divine != null) Add(divine.key, divine.value, divine.arg);
             return factors;
@@ -636,8 +643,16 @@ public static partial class CourtSystem
         // 党争(见 MaladySystem)
         Add("court_scale_malady", -MaladySystem.ApprovalMalus(empire));
         Add("court_scale_lobby", Lobbying(memorial), bid);
+        AddGentry();
         AddDivine();
         return factors;
+
+        // 在朝大家族的利害与门阀把持(见 GentrySystem.Politics)
+        void AddGentry()
+        {
+            Add("court_scale_gentry", GentrySystem.CourtLean(empire, issue, out string gentryArg), gentryArg);
+            Add("court_scale_gentry_grip", GentrySystem.GripPullOn(empire, issue, out string gripArg), gripArg);
+        }
 
         // 神意砝码(见 CourtSystem.Divine)
         void AddDivine()
@@ -676,6 +691,9 @@ public static partial class CourtSystem
                 arg = setter.getName() + "|" + setterFaction.Name
             });
         }
+        float gentryBlock = GentrySystem.DraftBlockChance(empire, setter, claim.type);
+        if (gentryBlock > 0f)
+            lines.Add(new CourtScaleFactor { key = "court_scale_draft_gentry", value = 1f - gentryBlock, arg = setter.getName() });
         return lines;
     }
 

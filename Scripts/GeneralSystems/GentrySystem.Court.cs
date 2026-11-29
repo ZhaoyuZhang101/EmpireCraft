@@ -64,6 +64,8 @@ public static partial class GentrySystem
             else if (empire.data.gentry_favor <= FavorLow) empire.AddMandate(-sway);
             TryFeud(empire, clans);
             TryConsort(empire, clans);
+            // 门阀的势头：专权时皇权旁落，换了档记史(见 GentrySystem.Politics)
+            YearlyGrip(empire);
         }
     }
 

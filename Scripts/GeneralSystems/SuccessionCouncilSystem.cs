@@ -283,6 +283,8 @@ public static class SuccessionCouncilSystem
             council.weights[faction.GetID()] = weights.TryGetValue(faction, out float weight) ? weight : 0f;
             items.Add(string.Format(LM.Get("court_succession_debate_item"), faction.Name, council.candidates[best].name));
         }
+        // 在朝的大家族也拥立一人(见 GentrySystem.BackSuccession)
+        GentrySystem.BackSuccession(empire, council, items);
         council.stage = 1;
         council.stage_time = now;
         if (items.Count > 0)
@@ -417,6 +419,8 @@ public static class SuccessionCouncilSystem
                 ? PrinceStruggleSystem.NoteAcclaimed : PrinceStruggleSystem.NoteCourtChoice);
             string text = string.Format(LM.Get("court_succession_decided_" + role), council.decider, actor.getName());
             Publish(empire, state, text);
+            // 大家族拥立的人选立了有拥立之功(见 GentrySystem.OnEnthroned)
+            GentrySystem.OnEnthroned(empire, council);
             // 劝进外姓：直接即位(以前立为继承人等王位检查，外姓重臣常常登不了基，皇位一直空着)
             if (council.outsider && candidate.basis != Cadet && empire.InstallHeadOfState(actor))
             {

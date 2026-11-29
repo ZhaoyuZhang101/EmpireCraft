@@ -75,6 +75,9 @@ public static class CourtPanel
             if (council.stage < 1) continue;
             var backers = factions.Where(faction => council.backing.TryGetValue(faction.GetID(), out int backed) && backed == i)
                 .Select(faction => faction.Name.ColorString(pColor: FactionColor(faction))).ToList();
+            // 大家族的拥立(见 GentrySystem.BackSuccession)
+            if (council.backing.TryGetValue(GentrySystem.GentryBackerKey, out int gentryBacked) && gentryBacked == i)
+                backers.Add(GentrySystem.Term("empire_gentry", empire).ColorString("#F3C34A"));
             string line = backers.Count == 0 ? L("court_succession_nobody")
                 : string.Format(L("court_succession_backers"), string.Join("、", backers),
                     Mathf.RoundToInt(SuccessionCouncilSystem.Support(council, i)));
@@ -225,6 +228,16 @@ public static class CourtPanel
         if (state.crisis_years > 0)
             AddLine(card, inner, string.Format(L("court_crisis_status"), state.crisis_years,
                 Mathf.RoundToInt(CourtSystem.BoycottShare(empire))).ColorString("#E05A4F"), 6);
+        // 门阀：中枢几席出自大家族、把持度(见 GentrySystem.Politics)
+        GentrySystem.CourtPicture gentry = GentrySystem.Picture(empire);
+        if (gentry.gentrySeats > 0)
+        {
+            int level = GentrySystem.GripLevel(empire);
+            SimpleText gripLine = AddLine(card, inner, string.Format(LM.Get("court_gentry_status"), GentrySystem.Term("empire_gentry", empire),
+                gentry.gentrySeats, gentry.seats, Mathf.RoundToInt(GentrySystem.Grip(empire) * 100f), LM.Get("gentry_grip_" + level))
+                .ColorString(level == 2 ? "#E05A4F" : level == 1 ? "#E9A85B" : "#8FA0A8"), 6);
+            UIHelper.AttachTextTooltip(gripLine.gameObject, "court_gentry_" + empire.data.id, LM.Get("gentry_court_title"), LM.Get("gentry_court_hint"));
+        }
         float[] columns = { 58f, 28f, 54f, 54f, 26f };
         float actionWidth = inner - columns.Sum() - 2f * columns.Length;
         var head = card.BeginHoriGroup(new Vector2(inner, 9f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));

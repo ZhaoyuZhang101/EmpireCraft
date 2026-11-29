@@ -96,6 +96,10 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
             () => DiplomacyWindow.Open(kingdom));
         links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/market_layer"), LM.Get("market_window"),
             () => MarketWindow.Open(kingdom));
+        // 公司、商号(帝国成员看所在帝国的，见 CompanyWindow)
+        if (CompanySystem.RealmLine(CompanyRealm.Of(kingdom)) != null)
+            links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/companies"), LM.Get("company_landscape_button"),
+                () => CompanyWindow.OpenRealm(kingdom));
         links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("kov_open_regime"), () =>
         {
             SelectedMetas.selected_kingdom = kingdom;

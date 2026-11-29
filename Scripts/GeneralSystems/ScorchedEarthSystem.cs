@@ -60,6 +60,8 @@ public static class ScorchedEarthSystem
 
     public static void OnCityCaptured(City city, Kingdom oldKingdom, Kingdom conqueror)
     {
+        // 郡望在这座城的大家族遭兵、落入外族之手的衣冠南渡(见 GentrySystem.Commerce)
+        GentrySystem.OnSeatCaptured(city, oldKingdom, conqueror);
         if (!CityPopulationSystem.AbstractPopulationEnabled || city?.data == null || oldKingdom == null ||
             conqueror == null || oldKingdom == conqueror || oldKingdom.wild || conqueror.wild) return;
         try

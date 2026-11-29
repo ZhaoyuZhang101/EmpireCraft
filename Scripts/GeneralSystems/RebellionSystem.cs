@@ -135,6 +135,8 @@ public static class RebellionSystem
     public static void Record(Kingdom rebel, War war, RebellionCauseData cause)
     {
         if (rebel == null || cause == null) return;
+        // 郡望在起兵之地的大家族出钱扶持(见 GentrySystem.Commerce)
+        GentrySystem.OnRebellion(rebel);
         rebel.GetOrCreate().last_rebellion_cause = cause;
         if (war != null) war.GetOrCreate().rebellion_cause = cause;
         string reason = LM.Get(cause.reason_key);

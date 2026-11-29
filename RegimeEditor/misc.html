@@ -2692,7 +2692,7 @@
     // 游戏读法见 Scripts/GeneralSystems/CompanyRules.cs：Newtonsoft 整份读——缺的键按代码默认，不认识的键忽略；
     // 值的类型不对(整数写成小数、该是列表的写成别的)整份读不进、按默认(日志记 [公司])。forms / families / names / tables 写了就整项替换代码默认。
     // 显示的名字都是"简体|English|繁體"三段(同剧本地名，WorldMapData.PickParts)：只写一段三种语言都用它，English、繁體 空着用简体。
-    const CO_KNOWN = ["_about", "forms", "families", "default_family", "names", "tables", "company", "guild", "charter", "stock", "conglomerate"];
+    const CO_KNOWN = ["_about", "forms", "families", "default_family", "names", "tables", "company", "guild", "charter", "stock", "conglomerate", "capital"];
     // 厂区种类(公司的行业)；charter 是特许公司(CompanyRules.CharterSector)
     const CO_SECTORS = ["kiln", "mint", "paper_mill", "print_shop", "iron_foundry", "wooden_shipyard", "gunpowder_mill", "steel_mill", "light_factory",
       "light_shipyard", "heavy_factory", "heavy_shipyard", "light_aircraft_factory", "heavy_aircraft_factory", "chemical_plant", "electrical_works", "motor_works", "charter"];
@@ -2718,7 +2718,8 @@
       ["guild", "行会与皇商", "企业形态勾了「结行会」「皇商特许」的才有：同业商号够数结行会定价；官府把一个行业特许给最大的商号专营。"],
       ["charter", "特许公司", "东印度公司这类殖民地政权：特许状到期续约，国库与大股东分股、分红，做大了收归国有。"],
       ["stock", "股市", "研究出所需科技、本国能上市的私企够数的国家开一所证券交易所；年产值、声誉够的私企上市。"],
-      ["conglomerate", "财阀与政治世家", "工业够了规模，宗族起家办成财阀，逐年坐大、给政党献金、干政；同一宗族出过几位政府首脑即称政治世家。"]
+      ["conglomerate", "财阀与政治世家", "工业够了规模，宗族起家办成财阀，逐年坐大、给政党献金、干政；同一宗族出过几位政府首脑即称政治世家。"],
+      ["capital", "公司的钱与东家", "盈利是真钱(纯净地图从厂子所在城的民间现金里留存)：交商税、分红给东家、出钱添厂开分厂、借给国家；打仗时军工接订单、供得足火力高补员快；商号的年代捐纳助饷、抄没巨商；最富的几家攀亲朝中大臣。"]
     ];
     const CO_NUM_INFO = {
       company: {
@@ -2764,13 +2765,27 @@
         output_per_monopoly: ["垄断加产值", "工厂产值 ×(1 + 这个数 × 垄断程度)"], house_terms: ["政治世家门槛", "同一宗族出过这么多位政府首脑称政治世家"],
         scandal_years: ["丑闻间隔年数", "一次丑闻后这么多年内不再案发"], antitrust_cooldown_years: ["反托拉斯冷却年数", "拆过之后这么多年内不再提"],
         scandal_chance: ["丑闻机会", ""], bailout_share: ["救市门槛份额", "份额到这么多的财阀，崩盘那年国库得出手救"]
+      },
+      capital: {
+        dividend_years: ["留几年盈利", "资本超过这么多年盈利的部分才分红"], dividend_floor: ["留底资本", "至少留这么多不分"],
+        dividend_share: ["分红比例", "超出部分每年分这么多给东家(回总部那座城)"],
+        tax_rate: ["商税率", "盈利的这么多交商税(皇商交特许费，不另交)"], tax_reference: ["基准税率", "本国税率等于它时照商税率收，税重税轻跟着浮动"],
+        invest_cover: ["出资倍数", "资本够花费的这么多倍才出钱建厂"], invest_chance: ["出资机会", "资本够的私企每年动手扩产的机会"],
+        branch_chance: ["开分厂机会", "自家厂区扩不动时去本国别的城开新厂区的机会"], invests_per_realm: ["一国一年几家", "一国一年至多几家公司动手扩产"],
+        lend_share: ["可借比例", "国家举债时公司资本的这么多可借"],
+        war_order_share: ["军需订单比例", "打仗时军工订单 = 军工年产值 × 这个数"], war_order_budget: ["订单占国库", "订单至多花国库可支配的这么多"],
+        war_need_per_soldier: ["每兵军需", "每个兵一年要这么多订单才算供得足"], war_firepower: ["供足加火力", ""], war_reinforce: ["供足加补员", ""],
+        donate_chance: ["捐纳机会", "商号的年代国库吃紧或打仗时每年的机会"], donate_share: ["捐纳比例", "捐出资本的这么多"],
+        donate_min: ["捐纳门槛", "资本至少这么多的商号才捐"], donate_years: ["捐纳间隔", "同一家几年一回"],
+        confiscate_chance: ["抄没机会", "国库亏空、欠饷时每年的机会(昏君暴君加倍)"], confiscate_fear: ["别家掉声誉", "抄没一家，别的商号掉这么多点声誉"],
+        marry_chance: ["攀亲机会", "帝国里最富的几家每年把女儿嫁给朝中大臣的机会"], patron_years: ["靠山年数", "攀亲后这么多年抄不得、皇商先给"]
       }
     };
     // 读不出 CompanyRules.cs 时用的代码默认：照 2026-11-28 的代码原样抄的类(代码改了这里不会跟着变，页面上会提示)
     const CO_FALLBACK_CS = `
       class CompanyRulesConfig { public List<CompanyForm> forms = X; public Dictionary<string, List<string>> families = X; public string default_family = "west";
         public Dictionary<string, Dictionary<string, CompanyFormNames>> names = X; public Dictionary<string, string> tables = X;
-        public CompanyNumbers company = new(); public GuildNumbers guild = new(); public CharterNumbers charter = new(); public StockNumbers stock = new(); public ConglomerateNumbers conglomerate = new(); }
+        public CompanyNumbers company = new(); public GuildNumbers guild = new(); public CharterNumbers charter = new(); public StockNumbers stock = new(); public ConglomerateNumbers conglomerate = new(); public CapitalNumbers capital = new(); }
       class CompanyNumbers { public int min_era = 0, trust_era = 8; public float margin = 0.1f, start_reputation = 25f;
         public float merge_chance = 0.25f, early_merge_chance = 0.05f, price_war_chance = 0.15f, fail_chance = 0.2f, group_buy_chance = 0.15f;
         public float gouge_from = 0.5f, gouge_per_share = 0.6f, gouge_base = 0.05f, max_gouge = 0.3f, price_war_cut = -0.08f;
@@ -2787,7 +2802,12 @@
       class ConglomerateNumbers { public int min_industry = 6, industry_per_house = 12, max_houses = 4;
         public float found_chance = 0.25f, start_share = 0.08f, growth = 0.02f, max_share = 0.35f, max_monopoly = 0.8f;
         public float donation_scale = 300f, house_vote = 1.08f, output_per_monopoly = 0.15f; public int house_terms = 3, scandal_years = 8, antitrust_cooldown_years = 15;
-        public float scandal_chance = 0.15f, bailout_share = 0.15f; }`;
+        public float scandal_chance = 0.15f, bailout_share = 0.15f; }
+      class CapitalNumbers { public float dividend_years = 4f, dividend_floor = 200f, dividend_share = 0.5f; public float tax_rate = 0.15f, tax_reference = 0.3f;
+        public float invest_cover = 1.5f, invest_chance = 0.5f, branch_chance = 0.3f; public int invests_per_realm = 3; public float lend_share = 0.5f;
+        public float war_order_share = 0.5f, war_order_budget = 0.1f, war_need_per_soldier = 0.02f; public float war_firepower = 0.1f, war_reinforce = 0.25f;
+        public float donate_chance = 0.3f, donate_share = 0.3f, donate_min = 150f; public int donate_years = 10;
+        public float confiscate_chance = 0.05f, confiscate_fear = 10f; public float marry_chance = 0.1f; public int patron_years = 30; }`;
     S.co = { fromCode: false, groups: {}, top: null, defFamilies: null, techs: [], cultures: [], asked: new Set() };
 
     // C# 里 class 名 { … } 的正文

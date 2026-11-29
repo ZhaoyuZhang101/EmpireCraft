@@ -40,30 +40,44 @@ public static class StockMarketSystem
     public static StockExchangeData ExchangeOf(Empire empire) =>
         empire == null ? null : CompanySystem.Book.exchanges.FirstOrDefault(exchange => exchange.empire_id == empire.id);
 
-    private static float PE(ConstitutionalEconomyState state) => state.cycle_phase switch
+    // 帝国的按帝国找，不在帝国里的王国按王国找
+    public static StockExchangeData ExchangeOf(CompanyRealm realm) =>
+        realm == null ? null
+        : realm.Empire != null ? ExchangeOf(realm.Empire)
+        : CompanySystem.Book.exchanges.FirstOrDefault(exchange => exchange.empire_id < 0 && exchange.kingdom_id == realm.Kingdom.id);
+
+    // 交易所开在哪个政权：王国后来并进了帝国的，那所交易所就停了(返回空)
+    public static CompanyRealm HostOf(StockExchangeData exchange)
+    {
+        if (exchange == null) return null;
+        if (exchange.empire_id >= 0) return CompanyRealm.Of(ModClass.EMPIRE_MANAGER?.get(exchange.empire_id));
+        CompanyRealm realm = exchange.kingdom_id < 0 ? null : CompanyRealm.Of(World.world?.kingdoms?.get(exchange.kingdom_id));
+        return realm != null && !realm.IsEmpire && realm.Kingdom.id == exchange.kingdom_id ? realm : null;
+    }
+
+    private static float PE(CompanyRealm realm) => realm.CyclePhase switch
     {
         EconomicCycleSystem.Panic => 5f,
         EconomicCycleSystem.Depression => 6.5f,
-        _ => 8f + state.cycle_heat * 0.16f
+        _ => 8f + realm.CycleHeat * 0.16f
     };
 
-    private static float Fair(CompanyData company, ConstitutionalEconomyState state) => Mathf.Max(0.5f,
-        (Mathf.Max(0f, company.profit) * PE(state) + Mathf.Max(0f, company.capital) * 0.5f + company.value * 0.3f) / Shares);
+    private static float Fair(CompanyData company, CompanyRealm realm) => Mathf.Max(0.5f,
+        (Mathf.Max(0f, company.profit) * PE(realm) + Mathf.Max(0f, company.capital) * 0.5f + company.value * 0.3f) / Shares);
 
-    internal static void Update(Empire empire, ConstitutionalEconomyState state, List<CompanyData> own, double now)
+    internal static void Update(CompanyRealm realm, List<CompanyData> own, double now)
     {
-        StockExchangeData exchange = ExchangeOf(empire);
+        StockExchangeData exchange = ExchangeOf(realm);
         if (exchange == null)
         {
             // 国有化的国家不开交易所
-            if (state.nationalization >= ModernPolicySystem.Nationalized ||
+            if (realm.Nationalization >= ModernPolicySystem.Nationalized ||
                 own.Count(company => !company.state && (CompanyRules.FormOf(company).listed || CompanySystem.IsCharter(company))) < MinFirms &&
                 !own.Any(CompanySystem.IsCharter) ||
-                !TechnologySystem.HasTech(InstitutionSystem.GetPrimaryCulture(empire), ExchangeTech)) return;
-            exchange = new StockExchangeData { empire_id = empire.id, since = now };
+                !realm.HasTech(ExchangeTech)) return;
+            exchange = new StockExchangeData { empire_id = realm.Empire?.id ?? -1L, kingdom_id = realm.Kingdom?.id ?? -1L, since = now };
             CompanySystem.Book.exchanges.Add(exchange);
-            EventRecorder.RecordRoutine(empire, string.Format(LM.Get("stock_exchange_opened_history"), empire.GetEmpireFullName(),
-                empire.CoreKingdom.capital?.GetCityName() ?? ""));
+            realm.Record(string.Format(LM.Get("stock_exchange_opened_history"), realm.Name, realm.Core.capital?.GetCityName() ?? ""));
         }
         foreach (CompanyData company in own)
         {
@@ -78,18 +92,18 @@ public static class StockMarketSystem
                                                 company.reputation < ListReputation)) continue;
             company.listed = true;
             company.listed_at = now;
-            company.price = Fair(company, state);
+            company.price = Fair(company, realm);
             company.prices = new List<float>();
             if (!charter) company.capital += company.price * Shares * IpoRaise;
             // 上市的多，只记进公司自己的大事记
-            CompanySystem.Note(company, string.Format(LM.Get("stock_listed_history"), company.name, empire.GetEmpireFullName()));
+            CompanySystem.Note(company, string.Format(LM.Get("stock_listed_history"), company.name, realm.Name));
         }
         float weighted = 0f, weight = 0f;
         foreach (CompanyData company in own.Where(company => company.listed))
         {
             company.prices ??= new List<float>();
             float before = company.prices.Count > 0 ? company.price : 0f;
-            company.price = Mathf.Max(0.1f, Mathf.Lerp(company.price, Fair(company, state), 0.6f) * UnityEngine.Random.Range(0.92f, 1.08f));
+            company.price = Mathf.Max(0.1f, Mathf.Lerp(company.price, Fair(company, realm), 0.6f) * UnityEngine.Random.Range(0.92f, 1.08f));
             company.prices.Add(company.price);
             while (company.prices.Count > Years) company.prices.RemoveAt(0);
             if (before <= 0f) continue;
@@ -116,6 +130,8 @@ public static class StockMarketSystem
     {
         public long clanId;
         public string name;
+        // 东家所在的政权；realm 是其中的帝国(不在帝国里的王国为空，终端只看帝国)
+        public CompanyRealm host;
         public Empire realm;
         public float wealth;
         public int companies;
@@ -123,7 +139,7 @@ public static class StockMarketSystem
     }
 
     public static List<CompanyData> TopCompanies(int top) =>
-        CompanySystem.All.Where(company => CompanySystem.RealmOf(company) != null)
+        CompanySystem.All.Where(company => CompanySystem.HostOf(company) != null)
             .OrderByDescending(CompanySystem.Worth).Take(top).ToList();
 
     // 富豪：按东家的宗族(财阀旗下的并到财阀名下)
@@ -135,14 +151,17 @@ public static class StockMarketSystem
             long clan = holder.group_clan_id >= 0 ? holder.group_clan_id : holder.clan_id;
             if (clan < 0 || wealth <= 0f) return;
             if (!fortunes.TryGetValue(clan, out Fortune fortune))
-                fortunes[clan] = fortune = new Fortune { clanId = clan, realm = CompanySystem.RealmOf(holder), group = holder.group_clan_id >= 0 };
+                fortunes[clan] = fortune = new Fortune
+                {
+                    clanId = clan, host = CompanySystem.HostOf(holder), realm = CompanySystem.RealmOf(holder), group = holder.group_clan_id >= 0
+                };
             fortune.wealth += wealth;
             fortune.companies++;
             if (string.IsNullOrEmpty(fortune.name) || holder.clan_id == clan) fortune.name = holder.clan_id == clan ? holder.owner : fortune.name;
         }
         foreach (CompanyData company in CompanySystem.All)
         {
-            if (company.state || CompanySystem.RealmOf(company) == null) continue;
+            if (company.state || CompanySystem.HostOf(company) == null) continue;
             // 特许公司：各家大股东照股份算
             if (CompanySystem.IsCharter(company))
             {
@@ -150,7 +169,10 @@ public static class StockMarketSystem
                 {
                     if (big.clan_id < 0 || big.share <= 0f) continue;
                     if (!fortunes.TryGetValue(big.clan_id, out Fortune held))
-                        fortunes[big.clan_id] = held = new Fortune { clanId = big.clan_id, realm = CompanySystem.RealmOf(company), name = big.owner };
+                        fortunes[big.clan_id] = held = new Fortune
+                        {
+                            clanId = big.clan_id, host = CompanySystem.HostOf(company), realm = CompanySystem.RealmOf(company), name = big.owner
+                        };
                     held.wealth += CompanySystem.Worth(company) * big.share;
                     held.companies++;
                     if (string.IsNullOrEmpty(held.name)) held.name = big.owner;

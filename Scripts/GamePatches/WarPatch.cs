@@ -538,6 +538,8 @@ public class WarPatch: GamePatch
             if (!contained) RoyalMarriageSystem.OnWarStarted(__result);
             // 保护约：原帝国攻打被保护者时保护人加入守方(见 HolyRomanSystem.Decline)
             if (!contained) EmpireCraft.Scripts.GeneralSystems.HolyRomanSystem.OnWarStarted(__result);
+            // 两边各自没收对方在本国的公司(见 CompanySystem.OnWarStarted)
+            CompanySystem.OnWarStarted(__result);
             SmoothBorders.RefreshWar(__result);
         }
         catch (Exception exception)

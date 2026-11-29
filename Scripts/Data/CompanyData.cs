@@ -56,6 +56,31 @@ public sealed class CompanyData
     // 特许公司(东印度公司这类殖民地政权，见 CompanySystem 特许公司一段)：那个殖民地国的编号(-1 = 不是)；各家大股东(余下是散户)
     public long charter_kingdom_id = -1L;
     public List<CompanyHolder> holders = new();
+    // 东家其人(族谱里的人 PersonalClanIdentity.id，-1 = 还没定)与名字(人没了也留着显示，见 CompanySystem 东家一段)
+    public long owner_person_id = -1L;
+    public string owner_name = "";
+    // 靠山：攀上亲的朝中大臣(Actor.id，-1 = 没有)、名字、攀亲的时间(管 CompanyRules.capital.patron_years 年，见 CompanySystem 攀亲)
+    public long patron_id = -1L;
+    public string patron_name = "";
+    public double patron_since = -1d;
+    // 去年交的商税、分的红、接的军需订单(界面看)；上回捐纳助饷的时间
+    public float tax_paid;
+    public float dividend;
+    public float war_orders;
+    public double donated_at = -1d;
+    // 承办这家官办厂的世家(官督商办，宗族编号，-1 = 没有)、接手的时间、去年拨给它的分成(见 CompanySystem.Contracts)
+    public long contractor_clan_id = -1L;
+    public double contract_since = -1d;
+    public float contract_paid;
+}
+
+// 不在帝国里的王国(独立王国、部落、附庸、殖民地、军阀)的公司轻账(见 GeneralSystems.CompanyRealm)：
+// 已经记过"把持行业"的行业、本国眼下的企业形态、各行业加价按规模加权的平均
+public sealed class CompanyLedger
+{
+    public List<string> cartel_sectors = new();
+    public string company_form = "";
+    public float price_gouging;
 }
 
 // 一家大股东：宗族与几成股份
@@ -69,7 +94,9 @@ public sealed class CompanyHolder
 // 一国的证券交易所：开业时间、股指(开业那年为 100)与近三十年的年末指数
 public sealed class StockExchangeData
 {
+    // 开在哪个帝国；不在帝国里的王国开的记王国(见 CompanyRealm)
     public long empire_id = -1L;
+    public long kingdom_id = -1L;
     public double since = -1d;
     public float index = 100f;
     public float base_cap;

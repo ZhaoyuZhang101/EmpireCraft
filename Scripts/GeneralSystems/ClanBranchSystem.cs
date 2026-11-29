@@ -258,6 +258,8 @@ public static class ClanBranchSystem
         City seat, string shiSource = null)
     {
         if (members.Count == 0) return null;
+        // 分家析产：记下时间，那一年本宗田产少了记作分家(见 GentrySystem.OnSplit)
+        GentrySystem.OnSplit(parent);
         Actor founderActor = vanillaFounder?.is_virtual == false ? vanillaFounder._actor : null;
         if (founderActor == null || founderActor.isRekt())
             founderActor = members.Where(identity => !identity.is_virtual).Select(identity => identity._actor)

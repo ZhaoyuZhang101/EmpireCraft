@@ -85,6 +85,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_foreign_capital_seized",
             calc = EmpireCraft.Scripts.GeneralSystems.CompanySystem.OpinionOf
         });
+        // 大家族的跨国联姻、跨境分号：联姻每对 +5、分号每家 +3，至多 +15(见 GentrySystem.OpinionOf)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_gentry_ties",
+            translation_key = "opinion_gentry_ties",
+            translation_key_negative = "opinion_gentry_ties",
+            calc = EmpireCraft.Scripts.GeneralSystems.GentrySystem.OpinionOf
+        });
         // 移民积怨：抽走本国人口 −25、往本国驱逐人口 −40，十年(见 MigrationRelations)
         opl.add(new OpinionAsset
         {

@@ -104,6 +104,32 @@ public sealed class ConglomerateNumbers
     public float scandal_chance = 0.15f, bailout_share = 0.15f;
 }
 
+// 公司的钱与人(用户 2026-11-29 "公司真的作用不大"，问答四项都要：出钱建厂、交税与借贷、军需与战争、东家是真人)
+public sealed class CapitalNumbers
+{
+    // 分红：资本超过几年盈利(至少 dividend_floor)的部分，每年分出几成给东家(回总部那座城的民间现金)
+    public float dividend_years = 4f, dividend_floor = 200f, dividend_share = 0.5f;
+    // 商税：盈利的几成；本国税率等于 tax_reference 时照这个数，税重税轻跟着浮动(三成到两倍)。皇商交特许费，不另交
+    public float tax_rate = 0.15f, tax_reference = 0.3f;
+    // 出钱建厂：资本够花费的几倍才动；每年几成机会；一国一年至多几家动手；资本够时去本国别的城开分厂的机会
+    public float invest_cover = 1.5f, invest_chance = 0.5f, branch_chance = 0.3f;
+    public int invests_per_realm = 3;
+    // 借给国家：资本的几成可借(同百姓的闲钱一起算进国债额度)
+    public float lend_share = 0.5f;
+    // 军需：打仗时军工行业接官府订单，订单 = 军工年产值的几成，至多花国库可支配的几成(记战争开支)；
+    // 每个兵一年要多少订单才算供得足；供足时火力加几成、补员快几成
+    public float war_order_share = 0.5f, war_order_budget = 0.1f, war_need_per_soldier = 0.02f;
+    public float war_firepower = 0.1f, war_reinforce = 0.25f;
+    // 捐纳助饷(商号的年代)：国库不到安全储备或打仗时，每年几成机会，资本至少多少的最富商号捐出几成，东家授官或得虚衔；几年一回
+    public float donate_chance = 0.3f, donate_share = 0.3f, donate_min = 150f;
+    public int donate_years = 10;
+    // 抄没巨商(商号的年代)：国库亏空、欠饷时每年几成机会(昏君、暴君加倍)；别的商号声誉掉几点
+    public float confiscate_chance = 0.05f, confiscate_fear = 10f;
+    // 攀亲：帝国里最富的几家每年几成机会把女儿嫁给朝中大臣，靠山管几年(有靠山的抄不得、皇商先给它)
+    public float marry_chance = 0.1f;
+    public int patron_years = 30;
+}
+
 public sealed class CompanyRulesConfig
 {
     [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
@@ -120,6 +146,7 @@ public sealed class CompanyRulesConfig
     public CharterNumbers charter = new();
     public StockNumbers stock = new();
     public ConglomerateNumbers conglomerate = new();
+    public CapitalNumbers capital = new();
 }
 
 public static class CompanyRules
@@ -159,6 +186,7 @@ public static class CompanyRules
     public static CharterNumbers Charter => Config.charter;
     public static StockNumbers Stock => Config.stock;
     public static ConglomerateNumbers Houses => Config.conglomerate;
+    public static CapitalNumbers Capital => Config.capital;
 
     private static void Normalize(CompanyRulesConfig config)
     {
@@ -174,6 +202,7 @@ public static class CompanyRules
         config.charter ??= new CharterNumbers();
         config.stock ??= new StockNumbers();
         config.conglomerate ??= new ConglomerateNumbers();
+        config.capital ??= new CapitalNumbers();
         if (config.stock.shares <= 0) config.stock.shares = 100;
         if (string.IsNullOrEmpty(config.default_family)) config.default_family = "west";
     }

@@ -376,7 +376,7 @@ public static class MapLabelOverlay
         FactorySite factory = FactorySystem.At(clicked);
         if (factory != null)
         {
-            if (CompanySystem.Of(factory) is { } company && CompanySystem.RealmOf(company) != null)
+            if (CompanySystem.Of(factory) is { } company && CompanySystem.HostOf(company) != null)
                 EmpireCraft.Scripts.UI.Windows.CompanyWindow.Open(company);
             else EmpireCraft.Scripts.UI.Windows.FactoryWindow.Open(factory);
             return;

@@ -1050,8 +1050,9 @@ public static class CorpsSystem
                 // 分出去的渡海先遣军算在本军名下(补员、裁撤按两者合计)，免得一边分兵一边补满、兵越分越多
                 awayByParent.TryGetValue(corps.id, out float away);
                 if (corps.strength + away < corps.full && corps.supply >= 0.5f && !corps.embarked && !unpaid)
-                    Reinforce(kingdom, corps, Mathf.Min(corps.full * ReinforceShare * _span * FormationSystem.RaiseFactor(corps) * corps.supply,
-                        corps.full - away - corps.strength));
+                    // 军工订单供得足的补员快(见 CompanySystem.MunitionsReinforce)
+                    Reinforce(kingdom, corps, Mathf.Min(corps.full * ReinforceShare * _span * FormationSystem.RaiseFactor(corps) * corps.supply *
+                                                        CompanySystem.MunitionsReinforce(kingdom), corps.full - away - corps.strength));
                 // 裁撤按现有兵力的成数：以前按满编的成数，养不起时满编缩到几百，几千欠饷的兵每月只裁几十，
                 // 明的各布政使司开局编了五六千兵，军费系数掉到 0.01 后好几年还养着
                 else if ((!war || cut || over) && corps.strength + away > corps.full)
@@ -1068,7 +1069,8 @@ public static class CorpsSystem
         if (!unpaid)
             foreach (CorpsData corps in list.Where(corps => corps.manual && !corps.embarked && corps.supply >= 0.5f &&
                                                             Deficit(kingdom, corps) >= 1f).ToList())
-                Reinforce(kingdom, corps, corps.full * ReinforceShare * _span * FormationSystem.RaiseFactor(corps) * corps.supply);
+                Reinforce(kingdom, corps, corps.full * ReinforceShare * _span * FormationSystem.RaiseFactor(corps) * corps.supply *
+                                          CompanySystem.MunitionsReinforce(kingdom));
         // 义军：仗打完就地解散
         if (!war)
             foreach (CorpsData corps in list.Where(corps => corps.militia).ToList()) Disband(kingdom, corps);

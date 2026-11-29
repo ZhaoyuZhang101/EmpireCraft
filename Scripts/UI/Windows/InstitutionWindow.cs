@@ -359,6 +359,10 @@ public class InstitutionWindow : AbstractWideWindow<InstitutionWindow>
         note.AddRailText(LM.Get("institution_tagline").ColorString("#9FB0B6"), 6, 30f, wrap: true);
         if (_realm == null || _realm.IsEmpire) return;
         note.AddRailText(LM.Get("realm_court_ruler_decides_desc").ColorString("#9FB0B6"), 6, 30f, wrap: true);
+        // 本国的商号、公司(帝国的在产业卡里，见 CompanyWindow)
+        Kingdom own = _realm.Kingdom;
+        if (CompanySystem.All.Any(company => CompanySystem.HostOf(company)?.Kingdom == own))
+            _rail.AddRailButton("company_landscape_button", LM.Get("company_landscape_button"), () => CompanyWindow.OpenRealm(own));
         // 附庸只能看；王国改革在设置里关了也只能看(浏览别的文化另有上面那张卡说明)
         if (_readOnly && !_browsing)
         {

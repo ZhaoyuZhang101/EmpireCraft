@@ -3,6 +3,7 @@ using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
@@ -53,6 +54,7 @@ public partial class SpecificClanWindow
             LM.Get("clan_card_lineage_more"), "ui/icons/iconFamily"));
 
         DrawTrendCard(page);
+        if (_sc.gentry) DrawCourtCard(page);
 
         var middle = page.BeginColumns(PageWidth);
         var land = middle.BeginColumnCard(UIHelper.PageColumnWidth, LM.Get("clan_card_land"), WideKit.Gold,
@@ -116,6 +118,15 @@ public partial class SpecificClanWindow
             ColorUtility.TryParseHtmlString(WideKit.Orange, out Color orange);
             UIHelper.AddBarRow(card, width - 12f, LM.Get("clan_pedigree_score").ColorString(WideKit.Muted),
                 Mathf.RoundToInt(pedigree).ToString().ColorString(WideKit.Orange), pedigree / 100f, orange);
+            // 官·田·商三足(见 GentrySystem.Legs)：门第里官爵先世、田产、家资各占几分，悬停看全部分项
+            if (_sc.gentry_parts != null)
+            {
+                (float office, float land, float wealth) = GentrySystem.Legs(_sc);
+                var legs = card.AddValueRow(width, index++, LM.Get("gentry_legs_title"),
+                    string.Format(LM.Get("gentry_legs_value"), office.ToString("0"), land.ToString("0"), wealth.ToString("0")), WideKit.Cyan);
+                UIHelper.AttachTextTooltip(legs.gameObject, "clan_parts_" + _sc.id, LM.Get("gentry_parts_title"),
+                    string.Join("\n", GentrySystem.PartIds.Select((id, i) => $"{GentrySystem.Term("gentry_part_" + id, _sc)} {GentrySystem.Part(_sc, i):0.#}")));
+            }
             if (_sc.gentry) DrawGentryReach(card, width, ref index);
         }
         Empire patron = _sc.gentry_patron_empire_id >= 0 ? ModClass.EMPIRE_MANAGER?.get(_sc.gentry_patron_empire_id) : null;
@@ -125,6 +136,41 @@ public partial class SpecificClanWindow
             card.AddValueRow(width, index++, LM.Get("clan_pedigree_empire"), _sc.empire_name, WideKit.Red);
         if (!_sc.gentry_assessed || _ruling != null)
             card.AddParagraph(width, LM.Get("clan_pedigree_unassessed_hint"), 6, WideKit.Muted);
+    }
+
+    // 在朝(见 GentrySystem.Politics)：本族在中枢的人与官、依附的派系、对朝廷的态度；神力拉拢(补官)、打压(贬斥)
+    private void DrawCourtCard(AutoVertLayoutGroup page)
+    {
+        Empire empire = GentrySystem.Seat(_sc)?.kingdom?.GetEmpire();
+        GentrySystem.CourtPicture picture = empire == null ? null : GentrySystem.Picture(empire);
+        var held = picture != null && picture.byClan.TryGetValue(_sc.id, out var list) ? list : new List<(Actor actor, string office)>();
+        var card = page.BeginCard(PageWidth, LM.Get("clan_card_court"), WideKit.Gold,
+            string.Format(LM.Get("clan_court_chip"), held.Count), "ui/icons/company/patron");
+        int index = 0;
+        if (held.Count == 0) card.AddParagraph(PageWidth, LM.Get("clan_court_none"), 6, WideKit.Muted);
+        foreach ((Actor actor, string office) in held.Take(6))
+        {
+            Actor target = actor;
+            card.AddValueRow(PageWidth, index++, office, actor.getName(), WideKit.Gold, () => UIHelper.actorClick(target));
+        }
+        FixedFaction faction = GentrySystem.Faction(_sc);
+        card.AddValueRow(PageWidth, index++, LM.Get("clan_court_faction"), faction?.Name ?? "—", WideKit.Value);
+        if (empire != null)
+        {
+            int stance = GentrySystem.Stance(_sc, empire);
+            card.AddValueRow(PageWidth, index++, LM.Get("clan_court_stance"), LM.Get("gentry_stance_" + (stance > 0 ? "loyal" : stance < 0 ? "estranged" : "neutral")),
+                stance > 0 ? WideKit.Green : stance < 0 ? WideKit.Orange : WideKit.Value);
+            card.AddButtonRow(PageWidth,
+                ("clan_court_win", LM.Get("clan_court_win"), () => CourtAct(GentrySystem.Court(_sc))),
+                ("clan_court_suppress", LM.Get("clan_court_suppress"), () => CourtAct(GentrySystem.Suppress(_sc))));
+        }
+        card.AddParagraph(PageWidth, LM.Get("clan_court_hint"), 6, WideKit.Muted);
+    }
+
+    private void CourtAct(string error)
+    {
+        if (error != null) WorldTip.showNow(LM.Get(error), false, "top", 3f);
+        Refresh();
     }
 
     // 世家的声势(见 GentrySystem.Kin)：族众与上限、势力、荫户、部曲、坞堡
@@ -137,6 +183,11 @@ public partial class SpecificClanWindow
                 UIHelper.ShortCount(cap)), WideKit.Green);
         card.AddValueRow(width, index++, LM.Get("clan_pedigree_influence"),
             Mathf.RoundToInt(GentrySystem.Influence(_sc)).ToString(), WideKit.Gold);
+        // 产业：家资合计(商号、庄园积蓄、庄园作价、承办分成)、自家作坊商号几处、承办官办厂几处(见 GentrySystem.Wealth)
+        int firms = CompanySystem.All.Count(company => company.clan_id == _sc.id && !company.state);
+        int contracts = CompanySystem.All.Count(company => company.state && company.contractor_clan_id == _sc.id);
+        card.AddValueRow(width, index++, LM.Get("clan_pedigree_estate"), string.Format(LM.Get("clan_pedigree_estate_value"),
+            UIHelper.ShortCount((long)GentrySystem.Wealth(_sc)), UIHelper.ShortCount((long)_sc.gentry_purse), firms, contracts), WideKit.Cyan);
         int sheltered = GentrySystem.ShelteredBy(_sc);
         if (sheltered > 0)
             card.AddValueRow(width, index++, LM.Get("clan_pedigree_sheltered"),

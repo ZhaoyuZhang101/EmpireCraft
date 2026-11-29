@@ -50,7 +50,7 @@ public static partial class CompanySystem
         id < 0 ? null : SpecificClanManager._specificClans.FirstOrDefault(clan => clan != null && clan.id == id);
 
     // 每年(宗主国对账时)：给本国的特许公司立账、对账；收归国有了、亡了的散掉
-    private static List<CompanyData> SyncCharters(Empire empire, double now)
+    private static List<CompanyData> SyncCharters(CompanyRealm realm, double now)
     {
         var list = new List<CompanyData>();
         foreach (CompanyData gone in _book.companies.Where(company => company.charter_kingdom_id >= 0 && CharterColony(company) == null).ToList())
@@ -60,8 +60,8 @@ public static partial class CompanySystem
         {
             if (colony?.data == null || colony.isRekt() || ColonySystem.Of(colony)?.kind != ColonyState.Company) continue;
             Kingdom metropole = ColonySystem.MetropoleOf(colony);
-            if (metropole == null || metropole.GetEmpire() != empire) continue;
-            CompanyData company = ByCharter(colony.id) ?? Charter(empire, colony, metropole, now);
+            if (metropole == null || CompanyRealm.Of(metropole) != realm) continue;
+            CompanyData company = ByCharter(colony.id) ?? Charter(realm, colony, metropole, now);
             company.name = colony.GetKingdomFullName();
             company.short_name = CompanyNaming.Brief(company.name);
             company.city_id = colony.capital?.id ?? -1L;
@@ -75,7 +75,7 @@ public static partial class CompanySystem
         return list;
     }
 
-    private static CompanyData Charter(Empire realm, Kingdom colony, Kingdom metropole, double now)
+    private static CompanyData Charter(CompanyRealm realm, Kingdom colony, Kingdom metropole, double now)
     {
         var company = new CompanyData
         {
@@ -93,7 +93,7 @@ public static partial class CompanySystem
     }
 
     // 大股东：头一家是宗主国最大的财阀，没有就从都城的宗族里挑；第二家另挑一家都城的宗族
-    private static void SeedHolders(CompanyData company, Empire realm, Kingdom metropole)
+    private static void SeedHolders(CompanyData company, CompanyRealm realm, Kingdom metropole)
     {
         company.holders = new List<CompanyHolder>();
         City seat = metropole.capital;
@@ -102,7 +102,7 @@ public static partial class CompanySystem
             if (clan == null || share <= 0f || company.holders.Any(holder => holder.clan_id == clan.id)) return;
             company.holders.Add(new CompanyHolder { clan_id = clan.id, owner = Surname(clan), share = share });
         }
-        ConglomerateData house = ConglomerateSystem.Of(realm).OrderByDescending(item => item.share).FirstOrDefault();
+        ConglomerateData house = realm.Conglomerates.OrderByDescending(item => item.share).FirstOrDefault();
         Add(house != null ? ClanById(house.clan_id) : seat == null ? null : PickOwner(realm, seat, company.id * 13L), C.first_holder);
         for (int attempt = 0; attempt < 4 && company.holders.Count < 2 && seat != null; attempt++)
             Add(PickOwner(realm, seat, company.id * 29L + attempt * 7L), C.second_holder);
@@ -174,7 +174,7 @@ public static partial class CompanySystem
         state.charter_renewals++;
         string text = string.Format(LM.Get("company_charter_renewed_history"), metropole.GetKingdomFullName(), colony.GetKingdomFullName(), C.years, fee);
         if (ByCharter(colony.id) is { } company) Note(company, text);
-        EventRecorder.RecordRoutine(metropole.GetEmpire(), text);
+        CompanyRealm.Of(metropole)?.Record(text);
         return null;
     }
 

@@ -52,7 +52,10 @@ public static class OfficeSelector
         switch (method)
         {
             case LeaderSelectMethod.Exam:
-                actor = TryGetExamOfficer(office, pKingdom)??TryGetClanOfficer(pKingdom, office)??TryGetProfessionOfficer(pKingdom, office);
+                // 科举之下世家子弟仍有恩荫补官的机会(见 GentrySystem.Monopoly)
+                actor = GentrySystem.Candidate(pKingdom, unit => unit.isUnitFitToRule() && unit.CanServeOffice(pKingdom) &&
+                                                                 IsPreferredOfficeCandidate(unit, pKingdom) && office.Accepts(unit))
+                        ?? TryGetExamOfficer(office, pKingdom)??TryGetClanOfficer(pKingdom, office)??TryGetProfessionOfficer(pKingdom, office);
                 break;
             case LeaderSelectMethod.Succession:
                 // 世家子弟入仕(九品中正、察举、世卿世禄，见 GentrySystem)

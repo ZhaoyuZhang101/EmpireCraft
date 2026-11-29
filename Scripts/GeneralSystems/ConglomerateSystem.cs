@@ -180,7 +180,10 @@ public static class ConglomerateSystem
         };
         state.conglomerates.Add(house);
         if (flagship != null) CompanySystem.JoinGroup(flagship, pick.id, house.name);
-        EventRecorder.RecordRoutine(empire, founder != null
+        // 东家本是大家族：世家改组为财阀(用户 2026-11-29 问答选"转型财阀政治世家"，见 GentrySystem.Commerce)
+        EventRecorder.RecordRoutine(empire, founder != null && GentrySystem.IsGentry(founder)
+            ? string.Format(LM.Get("conglomerate_founded_gentry_firm_history"), GentrySystem.JunWang(founder), flagship.name, house.name)
+            : founder != null
             ? string.Format(LM.Get("conglomerate_founded_company_history"), flagship.name, surname, house.name)
             : string.Format(LM.Get(gentry ? "conglomerate_founded_gentry_history" : "conglomerate_founded_history"),
                 gentry ? GentrySystem.JunWang(pick) : surname, seat?.GetCityName() ?? empire.GetEmpireFullName(), house.name));
@@ -372,12 +375,16 @@ public static class ConglomerateSystem
         EventRecorder.RecordRoutine(empire, string.Format(LM.Get("political_house_history"), surname, terms, empire.GetEmpireFullName()), head);
     }
 
+    // 政治世家：出过几位政府首脑的宗族；门第甲乙等的大家族进了议会时代也算(累世公卿转成政治世家，见 GentrySystem.Commerce)
+    public const float GentryHousePedigree = 55f;
+
     public static bool IsPoliticalHouse(Empire empire, Actor actor) =>
-        actor?.GetSpecificClan() is { } clan && State(empire)?.political_houses?.Contains(clan.id) == true;
+        actor?.GetSpecificClan() is { } clan && (State(empire)?.political_houses?.Contains(clan.id) == true ||
+                                                 GentrySystem.IsGentry(clan) && clan.gentry_pedigree >= GentryHousePedigree);
 
     // 党魁出自政治世家的党多得一点票(见 PartyFinanceSystem.VoteFactor)
     public static float VoteFactor(Empire empire, FixedFaction party) =>
-        State(empire)?.political_houses?.Count > 0 && IsPoliticalHouse(empire, party?.GetLeader()) ? HouseVote : 1f;
+        IsPoliticalHouse(empire, party?.GetLeader()) ? HouseVote : 1f;
 
     // 界面用：各政治世家的姓氏与出过几位首脑
     public static List<(string name, int terms)> Houses(Empire empire)

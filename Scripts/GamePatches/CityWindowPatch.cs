@@ -137,9 +137,16 @@ public class CityWindowPatch : GamePatch
         __instance.showStatRow("city_job_sources",
             string.Format(LM.Get("city_job_sources_format"), employment.Buildings, employment.Merchants,
                 employment.RecentVoyages, employment.Factories), "#B8C6CC", pIconPath: "iconMoney");
-        // 本城的商号、公司：几家、头号是谁占几成(见 CompanyWindow 城市页)
+        // 本城的商号、公司：几家、头号是谁占几成；点数值进公司窗口的城市页并选好本城(见 CompanyWindow 城市页)。
+        // 原版每次 setMetaForTooltip、行隐藏时都清掉 on_click_value，复用的行不会串
         if (CompanyCityLine(metaObject) is string companies)
-            __instance.showStatRow("city_companies", companies, "#F3C34A", pIconPath: "iconMoney");
+        {
+            City city = metaObject;
+            KeyValueField companyRow = __instance.showStatRow("city_companies", companies + "  ›", "#F3C34A", pIconPath: "iconMoney");
+#if !EC_SERVER
+            if (companyRow != null) companyRow.on_click_value = () => CompanyWindow.OpenCity(city);
+#endif
+        }
         __instance.showStatRow("city_worker_population", employment.Workers.ToString(), "#7FD8EA",
             pIconPath: "iconChildren");
         __instance.showStatRow("city_job_seekers", employment.AvailableResidents.ToString(), "#B8C6CC",

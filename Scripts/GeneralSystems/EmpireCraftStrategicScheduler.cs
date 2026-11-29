@@ -99,6 +99,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("穿越政体", FrameJobs.Priority.Low, TransmigrantSystem.Tick);
         // 殖民：海外城编入殖民地、总督任期、解送分红、离心独立、殖民船(每年一次分帧，见 ColonySystem)
         FrameJobs.Run("殖民", FrameJobs.Priority.Low, ColonySystem.Tick);
+        // 商号、公司：不在帝国里的王国每年对一遍账(帝国的在 ConstitutionalEconomySystem 里，见 CompanySystem.TickKingdoms)
+        FrameJobs.Run("商号", FrameJobs.Priority.Low, CompanySystem.TickKingdoms);
         // 商品市场：各城记账、市场结算、市场间贸易、关税同盟(每年一次分帧，见 CommodityMarketSystem)
         FrameJobs.Run("商品市场", FrameJobs.Priority.Low, CommodityMarketSystem.Tick);
         FrameJobs.Run("帝国改划", FrameJobs.Priority.Low, AdministrationReorganizationSystem.Tick);

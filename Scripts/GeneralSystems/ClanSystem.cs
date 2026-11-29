@@ -133,6 +133,23 @@ public class SpecificClan
     // 宗族一级的大事(列为世家、门第升降一等、家道中落)，族人生平里查不到，留最近 40 条(见 GentrySystem、宗族窗口大事记)
     public List<PersonalHistoryRecord> clan_history { get; set; }
     public bool ShouldSerializeclan_history() => clan_history != null && clan_history.Count > 0;
+    // 门第分项(官爵、先世、田产、名望、族大、年深、联姻、家资，见 GentrySystem.Part*)：上一年评的，界面画官·田·商三足，年年比较记兴衰缘由
+    public List<float> gentry_parts { get; set; }
+    public bool ShouldSerializegentry_parts() => gentry_parts != null && gentry_parts.Count > 0;
+    // 郡望陷于外人、携族众南渡(衣冠南渡，见 GentrySystem.Commerce)：寄居之城与南渡的时间，寄居期间郡望按这座城算
+    public long gentry_exile_city_id { get; set; } = -1L;
+    public bool ShouldSerializegentry_exile_city_id() => gentry_exile_city_id >= 0;
+    public double gentry_exile_at { get; set; } = -1d;
+    public bool ShouldSerializegentry_exile_at() => gentry_exile_at >= 0d;
+    // 上回分家析产的时间(见 ClanBranchSystem.Split)：那一年田产少了记作分家析产
+    public double gentry_split_at { get; set; } = -1d;
+    public bool ShouldSerializegentry_split_at() => gentry_split_at >= 0d;
+    // 上回出钱出人扶持起兵的国家与时间(见 GentrySystem.OnRebellion)
+    public long gentry_backed_kingdom_id { get; set; } = -1L;
+    public bool ShouldSerializegentry_backed_kingdom_id() => gentry_backed_kingdom_id >= 0;
+    // 庄园积蓄(真钱：田租、承办官办厂的分成；花在开作坊、置田、本地奢靡上，见 GentrySystem.Estate)
+    public float gentry_purse { get; set; }
+    public bool ShouldSerializegentry_purse() => gentry_purse > 0f;
 
     // 姓氏体系(华夏，用户 2026-10-16 选定"姓—氏两层")：始祖宗族是"姓"(姬姓)，支脉是"氏"(鲁氏)，原版氏族是每个氏的实体；
     // 姓氏合一(郡县)以后，有氏的支脉升为新的姓(鲁氏宗族，出自姬姓)，再往下分的是郡望、房支。见 PrehistoricClanSystem

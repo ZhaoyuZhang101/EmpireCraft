@@ -192,7 +192,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             SetTab("empire_papacy", PapacySystem.IsWestern(_empire));
             SetTab("empire_diet", _empire.CoreKingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Feudalism &&
                                   !PapacySystem.IsHolySee(_empire));
-            SetTab("empire_gentry", InstitutionSystem.GetCultureLine(CultureService.GetInstitutionCulture(_empire.CoreKingdom)) == "Huaxia" ||
+            // 各文明各有一套大家族(世家、名门、名家、望族、贵种，见 GentrySystem.Lines)
+            SetTab("empire_gentry", GentrySystem.Lines.Contains(InstitutionSystem.GetCultureLine(CultureService.GetInstitutionCulture(_empire.CoreKingdom)) ?? "") ||
                                     GentrySystem.Of(_empire).Count > 0);
             SetTab("empire_constitution", ConstitutionSystem.Get(_empire) != null);
         }
@@ -1022,6 +1023,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             CourtActionsPanel.RenderLevers(parent, core, MainWidth, () => ShowFinance(pArg0));
             CourtActionsPanel.RenderPurse(parent, core, MainWidth, () => ShowFinance(pArg0));
             AddStateDebt(parent, core);
+            AddCompanies(parent, _empire);
 
             // 构成里列了央地拨款，标题的合计也算上它，和下面的条目对得上
             var columns = parent.BeginColumns(MainWidth);
@@ -1175,6 +1177,33 @@ namespace EmpireCraft.Scripts.UI.Windows
         }
 
         // 国债(见 StateDebtSystem)：本金、平均年息、一年的利息、相当于几年经常收入；一年内违约过标红
+        // 工商(用户 2026-11-29 "之前你不都给出这个了我还以为你做了呢""结果我找半天没有")：本国公司、商号几家、头号是谁，
+        // 去年交的商税、借给国库的国债、军需订单与供应，三个按钮直达公司窗口(见 CompanyWindow、CompanySystem.Capital.cs)
+        private static void AddCompanies(AutoVertLayoutGroup parent, Empire empire)
+        {
+            CompanyRealm realm = CompanyRealm.Of(empire);
+            string line = CompanySystem.RealmLine(realm);
+            if (line == null) return;
+            List<CompanyData> own = CompanySystem.All.Where(company => !CompanySystem.IsCharter(company) && CompanySystem.HostOf(company) == realm).ToList();
+            Kingdom core = empire.CoreKingdom;
+            long lent = 0L;
+            foreach (StateBond bond in StateDebtSystem.Bonds(core) ?? new List<StateBond>())
+                if (bond.company_id > 0) lent += Math.Max(0L, bond.principal);
+            float tax = own.Sum(company => company.tax_paid), orders = own.Sum(company => company.war_orders);
+            float supply = CompanySystem.Munition(core);
+            var card = parent.BeginCard(MainWidth, LM.Get(CompanySystem.RealmForm(realm).guild ? "empire_company_card_shop" : "empire_company_card"),
+                "#F3C34A", line, "ui/icons/citydev/factory", "ui/icons/iconMoney");
+            card.AddMetricRow(MainWidth,
+                (LM.Get("company_kpi_tax"), MoneyDisplay.Format((long)tax), "#65D66E"),
+                (LM.Get("company_kpi_lent"), MoneyDisplay.Format(lent), lent > 0 ? "#E9A85B" : "#8FA0A8"),
+                (LM.Get("company_kpi_orders"), MoneyDisplay.Format((long)orders), orders > 0f ? "#FF6666" : "#8FA0A8"),
+                (LM.Get("company_kpi_supply"), Mathf.RoundToInt(supply * 100f) + "%", supply > 0f ? "#7FD8EA" : "#8FA0A8"));
+            card.AddButtonRow(MainWidth,
+                ("company_landscape_button", LM.Get("company_landscape_button"), () => CompanyWindow.OpenRealm(empire, 4)),
+                ("company_page_rich", LM.Get("company_page_rich"), () => CompanyWindow.OpenRealm(empire, 2)),
+                ("company_page_stocks", LM.Get("company_page_stocks"), () => CompanyWindow.OpenRealm(empire, 3)));
+        }
+
         private static void AddStateDebt(AutoVertLayoutGroup parent, Kingdom core)
         {
             long debt = StateDebtSystem.Outstanding(core);
