@@ -62,6 +62,9 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
         identity.AddRailText(kingdom.GetKingdomFullName().ColorString(kingdom.getColor().color_text), 10, 26f, wrap: true);
         identity.AddRailText(LM.Get(kingdom.GetKingdomTypeDisplayKey()).ColorString(WideKit.Cyan), 7, 10f);
         identity.AddRailText(Standing(kingdom).ColorString(WideKit.Muted), 6, 9f);
+        // 国旗与旗帜框里的圆徽(见 KingdomFlagSystem)
+        identity.AddFlagPair(UIHelper.RailWidth, KingdomFlagSystem.FlagPicture(kingdom), KingdomFlagSystem.BadgePicture(kingdom),
+            LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 8f);
 
         var stats = rail.BeginRailCard();
         float width = UIHelper.RailWidth - 8f;

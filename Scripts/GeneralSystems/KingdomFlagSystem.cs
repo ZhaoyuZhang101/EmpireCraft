@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.Flags;
 using EmpireCraft.Scripts.Regimes;
 using UnityEngine;
 
@@ -16,13 +17,257 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 旗帜框里挂的是圆形徽章(用户 10-29 "这个国旗的大小太突兀了，建议都改成圆形徽章，图案不变""直接就切成圆形吗")：
 // 不是把成品旗切圆，而是 Tools/IconForge/badge_forge.py 用同一面旗的画法重新排进圆里(旗面底色与纹样照旧，方边框换成联珠环)，
 // 出图 ui/flags/badge_<旗名>；穿越政权的星拳旗(元老院旗)、启明星旗(国旗)也有徽章(badge_aosong_*)，按它旗帜框里挂的纹样取
+// 11-29 起华夏、游牧(含满洲)、罗马、埃及、日本、西方(法兰克、日耳曼、维京、斯拉夫)、阿拉伯的国旗改为游戏里按国生成
+// (用户："能帮我把这一套逻辑用在模组吗"，选"游戏里实时生成""按新旗重排一枚圆徽")：规则见 Scripts/GeneralSystems/Flags，
+// 同文化各国各不相同；换王朝(古代整面重抽、华夏五德相生)、进入工业时代(华夏三辰旗、龙旗)、改近代政体、换执政理念，旗都跟着变。
+// 别的文化照旧挂上面的静态旗。
 public static class KingdomFlagSystem
 {
     private const string Folder = "ui/flags/";
     private const string SenateIcon = "ui/banners/aosong_senate";
     private static readonly Dictionary<string, Sprite> Sprites = new();
+    private static readonly Dictionary<string, Sprite> Generated = new();
+    // 各国本王朝古代旗的签名(同文化错开用)：国编号 → (文明, 签名)
+    private static readonly Dictionary<long, (string civ, string[] sig)> Signatures = new();
 
-    public static Sprite FlagOf(Kingdom kingdom) => FlagName(kingdom) is string name ? Load(name) : null;
+    public static Sprite FlagOf(Kingdom kingdom)
+    {
+        if (SpecOf(kingdom) is FlagSpec spec && Make(spec, false) is Sprite made) return made;
+        return FlagName(kingdom) is string name ? Load(name) : null;
+    }
+
+    // 模组文化 → 国旗规则里的文明；没有对应的照静态旗
+    private static string CivOf(string culture) => culture switch
+    {
+        "Huaxia" or "China" or "Shanhai" => "华夏",
+        "Youmu" or "Manzhou" => "游牧",
+        "Roma" => "罗马",
+        "Egypt" => "埃及",
+        "Japan" => "日本",
+        "Western" or "Frankish" or "Germanic" or "Viking" or "Slavonic" => "西方",
+        "Arab" => "伊斯兰",
+        _ => null,
+    };
+
+    private static readonly Dictionary<PartyIdeology, string> IdeologyNames = new()
+    {
+        [PartyIdeology.Anarchism] = "自由意志", [PartyIdeology.SocialDemocracy] = "社会民主", [PartyIdeology.Libertarianism] = "自由意志",
+        [PartyIdeology.SocialLiberalism] = "社会自由", [PartyIdeology.Capitalism] = "资本主义", [PartyIdeology.ConservativeLiberalism] = "保守自由",
+        [PartyIdeology.Centrism] = "中间派", [PartyIdeology.Socialism] = "社会主义", [PartyIdeology.Communism] = "共产主义",
+        [PartyIdeology.ReligiousDemocracy] = "宗教民主", [PartyIdeology.Authoritarianism] = "威权主义", [PartyIdeology.Conservatism] = "保守主义",
+        [PartyIdeology.Fascism] = "军国主义",
+    };
+
+    // 这国的旗按哪一组参数生成；不生成(原始政体、部落、穿越政权、没有对应文明)的返回 null
+    private static FlagSpec SpecOf(Kingdom kingdom)
+    {
+        if (!Flies(kingdom) || TransmigrantSystem.IsTransmigrant(kingdom)) return null;
+        Kingdom realm = kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        if (realm?.data == null || TribalFissionService.IsTribal(kingdom) || RegimeManager.IsPrimitive(realm.GetRegime()?.type)) return null;
+        string civ = CivOf(CultureService.GetRealmCulture(realm));
+        if (civ == null || !EnsureKit()) return null;
+        Data.FlagState state = realm.GetOrCreate().flag_state ??= new Data.FlagState();
+        long realmSeed = realm.data.id;
+        if (state.virtue < 0) state.virtue = (int)(realmSeed % 5);
+        long clan = realm.data.royal_clan_id;
+        bool newDynasty = clan > 0 && clan != state.dynasty;
+        if (newDynasty)
+        {
+            if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
+            state.dynasty = clan;
+        }
+        FlagSpec spec = new()
+        {
+            Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = realm.data.name ?? "", Virtue = state.virtue, Shift = state.shift,
+        };
+        if (ModernStability.IsModern(kingdom))
+        {
+            spec.Stage = FlagStage.Modern;
+            spec.Ideology = IdeologyNames.TryGetValue(IdeologyFamilies.StateIdeology(realm), out string name) ? name : "中间派";
+        }
+        else if (civ == "华夏" && EmpireLaw.EmpireLawSystem.GetEraTier(realm) >= 7) spec.Stage = FlagStage.Transition;   // 工业时代起
+        else spec.Stage = FlagStage.Ancient;
+        if (spec.Stage == FlagStage.Ancient && (newDynasty || !Signatures.ContainsKey(realmSeed))) Separate(spec, state, newDynasty);
+        Note(state, spec);
+        return spec;
+    }
+
+    // ───────── 旗帜沿革 ─────────
+    private const int FlagHistoryCap = 24;
+
+    // 挂的旗变了(换王朝、进入过渡期或近代、换执政理念、改国号)就记一条；王朝换了但旗没变(近代)不记
+    private static void Note(Data.FlagState state, FlagSpec spec)
+    {
+        state.history ??= new List<Data.FlagEntry>();
+        Data.FlagEntry last = state.history.Count > 0 ? state.history[state.history.Count - 1] : null;
+        if (last != null && Same(last, spec)) return;
+        string reason = last == null ? "founded"
+            : last.stage != (int)spec.Stage ? (spec.Stage == FlagStage.Modern ? "modern" : spec.Stage == FlagStage.Transition ? "transition" : "restored")
+            : spec.Stage == FlagStage.Modern && last.ideology != spec.Ideology ? "ideology"
+            : last.dynasty != spec.Dynasty ? "dynasty"
+            : last.name != spec.Name ? "rename" : "changed";
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        // 立国时刻：开局就有的国记在立国那年
+        if (last == null && state.history.Count == 0) now = Kingdoms(spec.Realm)?.data?.created_time ?? now;
+        state.history.Add(new Data.FlagEntry
+        {
+            at = now, reason = reason, civ = spec.Civ, stage = (int)spec.Stage, realm = spec.Realm, dynasty = spec.Dynasty, name = spec.Name,
+            ideology = spec.Ideology, virtue = spec.Virtue, shift = spec.Shift,
+        });
+        if (state.history.Count > FlagHistoryCap) state.history.RemoveAt(1);   // 头一面(立国)留着
+    }
+
+    // 同一面旗：近代看理念不看王朝，古代、过渡看王朝与五德
+    private static bool Same(Data.FlagEntry e, FlagSpec s)
+    {
+        if (e.civ != s.Civ || e.stage != (int)s.Stage || e.shift != s.Shift) return false;
+        if (s.Stage == FlagStage.Modern) return e.ideology == s.Ideology;
+        return e.dynasty == s.Dynasty && e.virtue == s.Virtue && (s.Civ != "华夏" || e.name == s.Name);
+    }
+
+    private static Kingdom Kingdoms(long id) => World.world?.kingdoms?.get(id);
+
+    private static FlagSpec SpecFrom(Data.FlagEntry e) => new()
+    {
+        Civ = e.civ, Stage = (FlagStage)e.stage, Realm = e.realm, Dynasty = e.dynasty, Name = e.name ?? "", Ideology = e.ideology ?? "中间派",
+        Virtue = e.virtue, Shift = e.shift,
+    };
+
+    // 原版换王族时(Kingdom.trySetRoyalClan)当场记下换旗，沿革里的年份就是改朝那年
+    public static void Observe(Kingdom kingdom) => SpecOf(kingdom);
+
+    // 这国(帝国按中央国)挂过的旗，早的在前
+    public static List<Data.FlagEntry> History(Kingdom kingdom)
+    {
+        SpecOf(kingdom);
+        Kingdom realm = kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
+        return realm?.data == null ? new List<Data.FlagEntry>() : realm.GetOrCreate().flag_state?.history ?? new List<Data.FlagEntry>();
+    }
+
+    // 帝国灭亡记进名录时抄一份(见 FallenEmpireRecords)
+    public static List<Data.FlagEntry> HistoryCopy(Kingdom core)
+    {
+        if (core?.data == null || core.isRekt()) return null;
+        List<Data.FlagEntry> list = History(core);
+        return list.Count == 0 ? null : new List<Data.FlagEntry>(list);
+    }
+
+    // 沿革里一面旗的整旗/圆徽图(界面用，已裁掉透明边)
+    public static Sprite PictureOf(Data.FlagEntry entry, bool badge) =>
+        entry == null || !EnsureKit() ? null : Cropped(Make(SpecFrom(entry), badge), badge);
+
+    // 一国当前的整旗/圆徽图(界面用，已裁掉透明边；生成旗与静态旗都行)
+    public static Sprite FlagPicture(Kingdom kingdom) => Cropped(FlagOf(kingdom), false);
+    public static Sprite BadgePicture(Kingdom kingdom) => Cropped(BadgeOf(kingdom), true);
+
+    // 一条沿革的说明：某年 · 因何 · 哪种旗
+    public static string Describe(Data.FlagEntry e)
+    {
+        string kind = (FlagStage)e.stage switch
+        {
+            FlagStage.Modern => NeoModLoader.General.LM.Get("flag_kind_modern") + " · " + IdeologyLabel(e.ideology),
+            FlagStage.Transition => NeoModLoader.General.LM.Get("flag_kind_transition"),
+            _ => NeoModLoader.General.LM.Get("flag_kind_ancient"),
+        };
+        if (e.civ == "华夏" && (FlagStage)e.stage != FlagStage.Modern && e.virtue >= 0 && e.virtue < 5)
+            kind += " · " + NeoModLoader.General.LM.Get("flag_virtue_" + e.virtue);
+        return NeoModLoader.General.LM.Get("flag_reason_" + e.reason) + " · " + kind;
+    }
+
+    // 旗规则里的理念名 → 界面上的理念名
+    private static string IdeologyLabel(string name)
+    {
+        foreach (KeyValuePair<PartyIdeology, string> pair in IdeologyNames)
+            if (pair.Value == name) return NeoModLoader.General.LM.Get("party_ideology_" + pair.Key);
+        return name ?? "";
+    }
+
+    private static readonly Dictionary<Sprite, Sprite> Crops = new();
+
+    // 旗图都是 120×120 的画布：整旗占中间 120×86，圆徽占中间 92×92
+    private static Sprite Cropped(Sprite full, bool badge)
+    {
+        if (full?.texture == null) return null;
+        if (Crops.TryGetValue(full, out Sprite cut) && cut != null) return cut;
+        Rect r = full.rect;
+        Rect box = badge ? new Rect(r.x + r.width * 14f / 120f, r.y + r.height * 14f / 120f, r.width * 92f / 120f, r.height * 92f / 120f)
+                         : new Rect(r.x, r.y + r.height * 17f / 120f, r.width, r.height * 86f / 120f);
+        cut = Sprite.Create(full.texture, box, new Vector2(0.5f, 0.5f), full.pixelsPerUnit);
+        Crops[full] = cut;
+        return cut;
+    }
+
+    // 同文化两国的古代旗至少两处不同：新王朝定号时往后错开，与别国撞了换下一个(至多试八个)
+    private static void Separate(FlagSpec spec, Data.FlagState state, bool choose)
+    {
+        if (choose)
+        {
+            List<string[]> taken = new();
+            foreach (KeyValuePair<long, (string civ, string[] sig)> other in Signatures)
+                if (other.Key != spec.Realm && other.Value.civ == spec.Civ && other.Value.sig != null) taken.Add(other.Value.sig);
+            for (int shift = 0; shift < 8; shift++)
+            {
+                spec.Shift = shift;
+                if (FlagAncient.Distinct(FlagForge.Signature(spec) ?? new[] { "", "", "", "" }, taken)) break;
+            }
+            state.shift = spec.Shift;
+        }
+        Signatures[spec.Realm] = (spec.Civ, FlagForge.Signature(spec));
+    }
+
+    private static bool kitTried;
+
+    private static bool EnsureKit()
+    {
+        if (!kitTried)
+        {
+            kitTried = true;
+            FlagKit.FilePath = global::System.IO.Path.Combine(ModClass._declare.FolderPath, "GameResources", "flagkit", "FlagKit.bin");
+        }
+        return FlagKit.Ready;
+    }
+
+    // 生成的旗、徽转成贴图(最近邻显示)，同一组参数只画一次
+    private static Sprite Make(FlagSpec spec, bool badge)
+    {
+        string key = (badge ? "b|" : "f|") + spec.Key;
+        if (Generated.TryGetValue(key, out Sprite cached)) return cached;
+        if (Generated.Count > 400)
+        {
+            foreach (Sprite old in Generated.Values)
+                if (old != null) Object.Destroy(old.texture);
+            Generated.Clear();
+            Crops.Clear();
+        }
+        Sprite sprite = null;
+        try
+        {
+            FlagImage img = badge ? FlagForge.Badge(spec) : FlagForge.Flag(spec);
+            if (img != null) sprite = ToSprite(img);
+        }
+        catch (global::System.Exception e)
+        {
+            Debug.LogWarning("[EmpireCraft] flag " + spec.Key + ": " + e.Message);
+        }
+        Generated[key] = sprite;
+        return sprite;
+    }
+
+    private static Sprite ToSprite(FlagImage img)
+    {
+        Texture2D tex = new(img.Width, img.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Color32[] px = new Color32[img.Width * img.Height];
+        for (int y = 0; y < img.Height; y++)
+            for (int x = 0; x < img.Width; x++)
+            {
+                int o = ((img.Height - 1 - y) * img.Width + x) * 4;   // 贴图自下而上
+                px[y * img.Width + x] = new Color32(img.Rgba[o], img.Rgba[o + 1], img.Rgba[o + 2], img.Rgba[o + 3]);
+            }
+        tex.SetPixels32(px);
+        tex.Apply(false, true);
+        float ppu = Load("culture_Huaxia")?.pixelsPerUnit ?? 100f;
+        return Sprite.Create(tex, new Rect(0, 0, img.Width, img.Height), new Vector2(0.5f, 0.5f), ppu);
+    }
 
     // 旗名(culture_<文化>、ideology_<理念>)；原始政体、部落、穿越政权等没有国旗的返回 null
     private static string FlagName(Kingdom kingdom)
@@ -48,6 +293,7 @@ public static class KingdomFlagSystem
     {
         if (Flies(kingdom) && TransmigrantSystem.IsTransmigrant(kingdom))
             return Load(FliesSenateFlag(kingdom) ? "badge_aosong_senate" : "badge_aosong_national");
+        if (SpecOf(kingdom) is FlagSpec spec && Make(spec, true) is Sprite made) return made;
         string name = FlagName(kingdom);
         return name == null ? null : Load("badge_" + name) ?? Load(name);
     }

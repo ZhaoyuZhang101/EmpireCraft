@@ -16,7 +16,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 
 // 国史条目窗口(「卷册」宽窗口，仿百科条目)：条目内容由 NationWiki 归纳，这里只画。
 //   · 左栏：国名、类别与存亡 → 目录(概述与各节，点了跳到那一节) → 参见(史书原文、世系图、国情、前朝、后继)；
-//   · 右栏：页头(国名、起讫) → 概述(导言) → 信息框 → 各节(段落、君主表、编年摘录)。
+//   · 右栏：页头(国名、起讫) → 概述(导言) → 信息框(上头整面国旗与圆徽) → 各节(段落、君主表、编年摘录) → 旗帜沿革(挂过的每面旗)。
 public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
 {
     private static NationLink _pending;
@@ -24,7 +24,9 @@ public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
     private NationArticle _article;
     // 目录跳转用：各节卡片(只读字段不进返回状态，每次重画重记)
     private readonly Dictionary<string, RectTransform> _anchors = new();
-    private const string Overview = "overview";
+    private const string Overview = "overview", Flags = "flags";
+    // 这一国挂过的旗(早的在前)；没有生成旗的国家为空(只读字段不进返回状态，每次重画重取)
+    private readonly List<FlagEntry> _flags = new();
 
     public static void Open(Kingdom kingdom)
     {
@@ -68,6 +70,23 @@ public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
             _article = null;
             NeoModLoader.services.LogService.LogError($"国史条目归纳失败: {exception}");
         }
+        _flags.Clear();
+        _flags.AddRange(FlagsOf(_article));
+    }
+
+    // 活着的国按中央国现记的沿革，亡了的按名录里抄下的
+    private static List<FlagEntry> FlagsOf(NationArticle article)
+    {
+        if (article == null) return new List<FlagEntry>();
+        try
+        {
+            if (article.Alive) return KingdomFlagSystem.History(article.Kingdom).ToList();
+            return article.Fallen?.flags?.Where(entry => entry != null).ToList() ?? new List<FlagEntry>();
+        }
+        catch (global::System.Exception)
+        {
+            return new List<FlagEntry>();
+        }
     }
 
     // ───────── 左栏 ─────────
@@ -90,6 +109,8 @@ public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
             string count = section.Rows.Count > 0 ? section.Rows.Count.ToString() : section.Events.Count > 0 ? (section.Events.Count + section.More).ToString() : null;
             contents.AddRailOption(null, $"{numeral} {section.Title}", count, false, () => JumpTo(key), index++);
         }
+        if (_flags.Count > 0)
+            contents.AddRailOption(null, LM.Get("nation_wiki_sec_flags"), _flags.Count.ToString(), false, () => JumpTo(Flags), index);
 
         var links = rail.BeginRailMenu(LM.Get("nation_wiki_sec_see_also"));
         Empire empire = article.Empire;
@@ -155,9 +176,21 @@ public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
         if (!string.IsNullOrWhiteSpace(article.Lead)) lead.AddParagraph(PageWidth, article.Lead);
         else lead.AddParagraph(PageWidth, LM.Get("nation_wiki_none"), hex: WideKit.Muted);
 
-        if (article.Facts.Count > 0)
+        Sprite flag = null, badge = null;
+        if (article.Alive)
+        {
+            flag = KingdomFlagSystem.FlagPicture(article.Kingdom);
+            badge = KingdomFlagSystem.BadgePicture(article.Kingdom);
+        }
+        else if (_flags.Count > 0)
+        {
+            flag = KingdomFlagSystem.PictureOf(_flags[_flags.Count - 1], false);
+            badge = KingdomFlagSystem.PictureOf(_flags[_flags.Count - 1], true);
+        }
+        if (article.Facts.Count > 0 || flag != null || badge != null)
         {
             var facts = page.BeginCard(PageWidth, "nation_wiki_infobox");
+            facts.AddFlagPair(PageWidth, flag, badge, LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"));
             for (int i = 0; i < article.Facts.Count; i++)
                 facts.AddValueRow(PageWidth, i, article.Facts[i].label, article.Facts[i].value);
         }
@@ -171,6 +204,18 @@ public class NationWikiWindow : WideScrollWindow<NationWikiWindow>
             var card = page.BeginCard(PageWidth, $"{numeral} {section.Title}");
             _anchors[section.Key] = card.GetComponent<RectTransform>();
             DrawSection(card, section);
+        }
+        if (_flags.Count > 0)
+        {
+            var card = page.BeginCard(PageWidth, LM.Get("nation_wiki_sec_flags"));
+            _anchors[Flags] = card.GetComponent<RectTransform>();
+            for (int i = 0; i < _flags.Count; i++)
+            {
+                FlagEntry entry = _flags[i];
+                string year = entry.at >= 0d ? HistoryDateFormatter.GetYear(entry.at) : "";
+                card.AddFlagHistoryRow(PageWidth, i, KingdomFlagSystem.PictureOf(entry, false), year, KingdomFlagSystem.Describe(entry),
+                    i == _flags.Count - 1 && article.Alive);
+            }
         }
         page.AddParagraph(PageWidth, LM.Get("nation_wiki_footnote"), 6, WideKit.Muted);
     }

@@ -272,6 +272,9 @@ public static class KingdomExtension
         // 穿越政体(见 TransmigrantSystem)：元老院席位、执委会主席任期、阶段与出版指导小组；别的国家为空
         public EmpireCraft.Scripts.Data.TransmigrantState transmigrant;
         public bool ShouldSerializetransmigrant() => transmigrant != null;
+        // 国旗的王朝、五德与错开号(见 KingdomFlagSystem)；没挂过生成旗的国家为空
+        public EmpireCraft.Scripts.Data.FlagState flag_state;
+        public bool ShouldSerializeflag_state() => flag_state != null;
         // 殖民地(见 ColonySystem)：宗主国、总督府还是特许公司、总督、离心；不是殖民地的为空
         public EmpireCraft.Scripts.Data.ColonyState colony;
         public bool ShouldSerializecolony() => colony != null;

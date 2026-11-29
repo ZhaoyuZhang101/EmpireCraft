@@ -23,6 +23,8 @@ public class FallenEmpireRecord
     public string capital { get; set; } = "";
     public string fallen_by { get; set; } = "";
     public string remnant { get; set; } = "";
+    // 旗帜沿革(中央国挂过的旗，见 KingdomFlagSystem)；旧档、没有生成旗的为空
+    public List<EmpireCraft.Scripts.Data.FlagEntry> flags { get; set; }
 }
 
 public static class FallenEmpireRecords
@@ -75,6 +77,14 @@ public static class FallenEmpireRecords
             last_ruler = ruler
         };
         if (known) NoteEnd(empire, record);
+        try
+        {
+            record.flags = EmpireCraft.Scripts.GeneralSystems.KingdomFlagSystem.HistoryCopy(empire.CoreKingdom);
+        }
+        catch (Exception)
+        {
+            // 取不到旗就不记沿革
+        }
         Records.Add(record);
     }
 
