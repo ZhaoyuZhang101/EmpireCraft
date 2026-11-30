@@ -17,6 +17,7 @@ using EmpireCraft.Scripts.UI;
 using EmpireCraft.Scripts.UI.Components;
 using UnityEngine.UI;
 using NeoModLoader.api;
+using EmpireCraft.Scripts.GeneralSystems;
 namespace EmpireCraft.Scripts.UI.Windows
 {
     public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>
@@ -402,7 +403,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 cityChangeText.RefreshAutoHeight(16, 4);
             }
             Actor actor = desc.actor_id > 0 ? World.world.units.get(desc.actor_id) : null;
-            Kingdom kingdom = actor == null && desc.kingdom_id > 0 ? World.world.kingdoms.get(desc.kingdom_id) : null;
+            // 实体没了的(虚拟族人、故人)：人物表里有的照样画头像(见 PersonView)
+            PersonView stored = actor == null && desc.actor_id > 0 ? PersonView.Of(desc.actor_id, -1L) : default;
+            Kingdom kingdom = actor == null && stored.Record == null && desc.kingdom_id > 0 ? World.world.kingdoms.get(desc.kingdom_id) : null;
             string monthDay = HistoryDateFormatter.GetMonthDay(desc.timestamp);
             var markers = new List<HistoryEventRowMarker>();
             if (actor != null)
@@ -413,6 +416,21 @@ namespace EmpireCraft.Scripts.UI.Windows
                         pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
                     var avatar = UIHelper.CreateAvatarView(actor.id, () => UIHelper.actorClick(actor),
                         pIsAlive: actor.isAlive());
+                    avatar.GetComponent<RectTransform>().sizeDelta = new Vector2(24, 24);
+                    avatarLayout.AddChild(avatar.gameObject);
+                    avatarLayout.transform.localPosition = Vector3.zero;
+                }));
+            }
+            else if (stored.Record != null)
+            {
+                markers.Add(new HistoryEventRowMarker(24f, eventCard =>
+                {
+                    var avatarLayout = eventCard.BeginVertGroup(new Vector2(24, 24), pSpacing: 0,
+                        pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
+                    PersonalClanIdentity identity = stored.Identity;
+                    var avatar = UIHelper.CreateAvatarView(desc.actor_id,
+                        identity != null ? () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Biography) : null,
+                        pIsAlive: stored.Alive, pIdentity: identity);
                     avatar.GetComponent<RectTransform>().sizeDelta = new Vector2(24, 24);
                     avatarLayout.AddChild(avatar.gameObject);
                     avatarLayout.transform.localPosition = Vector3.zero;

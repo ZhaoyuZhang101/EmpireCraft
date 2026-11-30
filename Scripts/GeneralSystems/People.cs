@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using EmpireCraft.Scripts.Compatibility;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
 using NeoModLoader.services;
 using UnityEngine;
@@ -298,6 +299,8 @@ public static class People
         person.phenotype = data.phenotype_index;
         person.shade = data.phenotype_shade;
         person.dressed = true;
+        person.bodied = true;
+        if (person.kingdom > 0 && kingdom?.getColor()?.id is string color) person.color = color;
     }
 
     // 亲属的人物编号：族谱身份对得上人物表的优先，其次原版记下的单位编号
@@ -343,6 +346,7 @@ public static class People
             IdentityRound.Clear();
             IdentityRound.AddRange(SpecificClanManager._globalPersonLookup.Values);
             _identityCursor = 0;
+            CollectReigned();
             if (IdentityRound.Count == 0) return;
         }
         double now = world.getCurWorldTime();
@@ -401,7 +405,7 @@ public static class People
             if (age >= 0) person.birth = now - age * 60d;
         }
         else person.death = 0d;
-        Inherit(person, identity);
+        Roll(person, identity);
         Put(person);
         return person;
     }
@@ -419,23 +423,70 @@ public static class People
         if (identity.is_alive && identity.is_virtual)
         {
             if (identity.virtual_city_id > 0) person.city = identity.virtual_city_id;
-            person.renown = identity.virtual_renown;
+            person.renown = VirtualGenealogySystem.VirtualRenown(identity);
         }
-        // 建条目时父母还没进表、长相没随上的，这回再随
-        if (!person.dressed) Inherit(person, identity);
+        // 凭空的人：掷法换过版本、或建条目时父母还没进表随不上的，这回再掷(种子不变，掷出来的肤色深浅不变)
+        if (!person.bodied && (person.looks < LooksVersion || !person.dressed)) Roll(person, identity);
+        if (!person.bodied && string.IsNullOrEmpty(person.color)) person.color = ClanColor(identity);
+        if (!person.ruled && (!string.IsNullOrWhiteSpace(identity.posthumous_name) ||
+                              identity.actor_id > 0 && Reigned.Contains(identity.actor_id)))
+            person.ruled = true;
     }
 
-    // 没有实体的人的长相：随父或随母(同一种族的)，其次随同族在世的人——表型、肤色与变异皮；头型按编号散列(同原版)。
-    // 都没有就先按种族的样子，等父母、族人进了表再随
-    private static void Inherit(Person person, PersonalClanIdentity identity)
+    // 本族所在的国的国色(本族都城、郡望所在城现在的主人)：凭空的人衣服按它
+    private static string ClanColor(PersonalClanIdentity identity)
     {
+        SpecificClan clan = identity._specificClan;
+        if (clan == null || World.world?.cities == null) return null;
+        foreach (long cityId in new[] { clan.capital_city_id, clan.ancestral_city_id })
+        {
+            City city = cityId > 0 ? World.world.cities.get(cityId) : null;
+            Kingdom kingdom = city?.data != null && !city.isRekt() ? city.kingdom : null;
+            if (kingdom?.data != null && !kingdom.wild && kingdom.getColor()?.id is string color) return color;
+        }
+        return null;
+    }
+
+    // 帝王纪里记过的君主(在世帝国的历代与已亡帝国归档，按单位编号)：每轮族谱对账前收一遍
+    private static readonly HashSet<long> Reigned = new();
+
+    private static void CollectReigned()
+    {
+        Reigned.Clear();
+        if (ModClass.EMPIRE_MANAGER != null)
+            foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+                if (empire?.data?.history != null)
+                    foreach (EmpireCraftHistory record in empire.data.history)
+                        if (record != null && record.id > 0) Reigned.Add(record.id);
+        if (ModClass.ALL_HISTORY_DATA != null)
+            foreach (List<EmpireCraftHistory> list in ModClass.ALL_HISTORY_DATA.Values)
+                if (list != null)
+                    foreach (EmpireCraftHistory record in list)
+                        if (record != null && record.id > 0) Reigned.Add(record.id);
+    }
+
+    // 凭空的人(族谱先祖、从没落成过的虚拟族人)的长相，按自己的种子掷，掷法见 LooksVersion：
+    //   · 表型与变异皮随父或随母(同一种族的，先随哪边按种子)，其次随同族在世的人；
+    //   · 肤色深浅一半随父母，一半按原版出生时的掷法(0~3，Actor.getRandomPhenotypeShade)；
+    //   · 头型按种子散列(同原版按编号散列)。
+    // 父母族人都还没进表时表型先按种族的样子，等进了表再掷(种子不变，肤色深浅不变)
+    private const int LooksVersion = 1;
+
+    private static void Roll(Person person, PersonalClanIdentity identity)
+    {
+        var dice = new global::System.Random(unchecked((int)(person.Seed ^ (person.Seed >> 32)) ^ 0x2C1B3C6D));
+        bool fatherFirst = dice.Next(2) == 0;
+        Person parent = fatherFirst
+            ? Parent(identity.father, person.species) ?? Parent(identity.mother, person.species)
+            : Parent(identity.mother, person.species) ?? Parent(identity.father, person.species);
+        Person source = parent ?? Kinsman(identity, person.species);
         person.head = -1;
-        Person source = Parent(identity.father, person.species) ?? Parent(identity.mother, person.species) ??
-                        Kinsman(identity, person.species);
+        int rolledShade = dice.Next(0, 4);
+        person.shade = parent != null && dice.Next(2) == 0 ? parent.shade : rolledShade;
+        person.looks = LooksVersion;
         if (source == null) return;
         person.species ??= source.species;
         person.phenotype = source.phenotype;
-        person.shade = source.shade;
         person.skin = source.skin;
         person.dressed = true;
     }

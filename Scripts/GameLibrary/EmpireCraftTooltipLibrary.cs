@@ -991,6 +991,8 @@ public static class EmpireCraftTooltipLibrary
         AddTooltipLine(pTooltip, "empirecraft_actor_full_name", actorName, color);
         AddTooltipLine(pTooltip, "empirecraft_actor_age", GetActorAge(actor, identity), "#FFD34E", true);
         AddTooltipLine(pTooltip, "empirecraft_actor_gender", GetActorGender(actor, identity), "#FF9CB9", true);
+        PersonView view = actor != null ? PersonView.Of(actor) : PersonView.Of(identity);
+        if (view.Alive) AddTooltipLine(pTooltip, "empirecraft_actor_renown", view.Renown.ToString(), "#FFD34E", true);
         AddTooltipLine(pTooltip, "empirecraft_actor_realm", GetRealmName(actor, identity), "#8FE7FF");
         AddTooltipLine(pTooltip, "empirecraft_actor_titles", GetOwnedTitleNames(actor, identity), "#FFD34E", true);
         AddTooltipLine(pTooltip, "empirecraft_actor_office", GetFullOfficeName(actor, identity), "#76E6C2");

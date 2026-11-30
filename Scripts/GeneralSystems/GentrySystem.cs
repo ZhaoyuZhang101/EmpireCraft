@@ -792,7 +792,7 @@ public static partial class GentrySystem
             !landed.isRekt()) return landed;
         City ancestral = clan.ancestral_city_id > 0 ? World.world.cities.get(clan.ancestral_city_id) : null;
         if (ancestral?.data != null && !ancestral.isRekt()) return ancestral;
-        long cityId = living.Select(person => person.is_virtual ? person.virtual_city_id : person._actor?.city?.data?.id ?? -1L)
+        long cityId = living.Select(person => PersonView.Of(person).City?.data?.id ?? -1L)
             .Where(cityIdOf => cityIdOf > 0).GroupBy(cityIdOf => cityIdOf).OrderByDescending(group => group.Count())
             .Select(group => group.Key).FirstOrDefault();
         City common = cityId > 0 ? World.world.cities.get(cityId) : null;

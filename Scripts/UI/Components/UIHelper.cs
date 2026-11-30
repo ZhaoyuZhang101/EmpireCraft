@@ -282,8 +282,8 @@ public static class UIHelper
             storedDrawn = true;
             unitLoader._actor_image.gameObject.SetActive(true);
             FitAvatar(unitLoader);
-            // 故人压暗一点，一眼看出不在世
-            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.55f, 0.55f, 0.55f, 1f);
+            // 故人褪一点色(以前压暗到五成多，小头像里谁都一个样)
+            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.8f, 0.8f, 0.8f, 0.85f);
         }
         else
         {

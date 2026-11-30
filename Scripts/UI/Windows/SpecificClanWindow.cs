@@ -183,12 +183,13 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         string[] parts = (text ?? "").SplitNameParts();
         if (_sc == null || parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0]) || parts[0] == _sc.name) return;
         _sc.name = parts[0];
-        foreach (PersonalClanIdentity member in _sc.SnapshotPeople().Where(member => member != null && member.is_alive && member._actor != null))
+        // 在世的族人都改(虚拟族人改族谱里记的名字，见 PersonView.SetSurname)；在地图上的连原版氏族名一起改
+        foreach (PersonalClanIdentity member in _sc.SnapshotPeople().Where(member => member != null && member.is_alive))
         {
-            member._actor.GetModName().familyName = parts[0];
-            member._actor.GetModName().SetName(member._actor);
-            if (member._actor.hasClan())
-                member._actor.clan.data.name = OverallHelperFunc.JoinNameParts(parts[0], LM.Get("Clan"));
+            PersonView view = PersonView.Of(member);
+            view.SetSurname(parts[0]);
+            if (view.Body != null && view.Body.hasClan())
+                view.Body.clan.data.name = OverallHelperFunc.JoinNameParts(parts[0], LM.Get("Clan"));
         }
         LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + parts[0]);
         if (gameObject.activeInHierarchy) StartCoroutine(RefreshNextFrame());
@@ -270,19 +271,11 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         return string.IsNullOrWhiteSpace(year) ? date : year.Replace(",", "");
     }
 
-    internal static bool OnOffice(PersonalClanIdentity person)
-    {
-        if (person == null || !person.is_alive) return false;
-        Actor actor = person.is_virtual ? null : person._actor;
-        if (actor?.data != null && !actor.isRekt()) return actor.IsOnOffice() || actor.isKing() || actor.isCityLeader();
-        return !string.IsNullOrWhiteSpace(person.officeName);
-    }
+    internal static bool OnOffice(PersonalClanIdentity person) => person != null && PersonView.Of(person).OnOffice;
 
-    private static int Renown(PersonalClanIdentity person)
-    {
-        Actor actor = person.is_virtual || !person.is_alive ? null : person._actor;
-        return actor?.data != null && !actor.isRekt() ? actor.renown : -1;
-    }
+    // 排序用的名望：在世的(虚拟族人按衰减后的名望)；故人排最后
+    private static int Renown(PersonalClanIdentity person) =>
+        person == null || !person.is_alive ? -1 : PersonView.Of(person).Renown;
 
     // 第几世：按与开族始祖的辈分差
     private int GenerationOf(PersonalClanIdentity person)

@@ -20,7 +20,9 @@ public static class PersonAvatar
         try
         {
             SubspeciesTrait skin = string.IsNullOrEmpty(person.skin) ? null : AssetManager.subspecies_traits.get(person.skin);
-            ColorAsset color = (person.kingdom > 0 ? World.world?.kingdoms?.get(person.kingdom)?.getColor() : null) ?? Neutral();
+            // 衣服：记下的国色(国亡了也还在)，其次现在所属的国，都没有用最素的那种国色
+            ColorAsset color = (!string.IsNullOrEmpty(person.color) ? AssetManager.kingdom_colors_library?.get(person.color) : null) ??
+                               (person.kingdom > 0 ? World.world?.kingdoms?.get(person.kingdom)?.getColor() : null) ?? Neutral();
             var data = new ActorAvatarData();
             data.setData(asset, skin, person.sex, person.Seed, person.head, null, person.phenotype, person.shade, color,
                 pIsEgg: false, pIsKing: person.ruled, pIsWarrior: false, pIsWise: person.traits?.Contains("wise") == true,
@@ -55,14 +57,22 @@ public static class PersonAvatar
 
     private static ColorAsset _neutral;
 
+    // 最素的国色：饱和度最低的那种(以前取表里头一种，是红色，故人一律穿红)
     private static ColorAsset Neutral()
     {
         if (_neutral != null) return _neutral;
         var colors = AssetManager.kingdom_colors_library?.list;
         if (colors == null || colors.Count == 0) return null;
+        float best = float.MaxValue;
         foreach (ColorAsset color in colors)
-            if (color?.id != null && color.id.Contains("gray"))
-                return _neutral = color;
-        return _neutral = colors[0];
+        {
+            if (color == null || string.IsNullOrEmpty(color.color_main)) continue;
+            if (!ColorUtility.TryParseHtmlString(color.color_main, out Color main)) continue;
+            Color.RGBToHSV(main, out _, out float saturation, out _);
+            if (saturation >= best) continue;
+            best = saturation;
+            _neutral = color;
+        }
+        return _neutral ??= colors[0];
     }
 }

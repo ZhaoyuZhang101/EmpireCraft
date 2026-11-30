@@ -122,19 +122,10 @@ public static partial class TerminalHost
         return string.IsNullOrWhiteSpace(year) ? date : year.Replace(",", "");
     }
 
-    private static bool ClanOnOffice(PersonalClanIdentity person)
-    {
-        if (person == null || !person.is_alive) return false;
-        Actor actor = person.is_virtual ? null : person._actor;
-        if (actor?.data != null && !actor.isRekt()) return actor.IsOnOffice() || actor.isKing() || actor.isCityLeader();
-        return !string.IsNullOrWhiteSpace(person.officeName);
-    }
+    private static bool ClanOnOffice(PersonalClanIdentity person) => person != null && PersonView.Of(person).OnOffice;
 
-    private static int ClanRenown(PersonalClanIdentity person)
-    {
-        Actor actor = person.is_virtual || !person.is_alive ? null : person._actor;
-        return actor?.data != null && !actor.isRekt() ? actor.renown : -1;
-    }
+    private static int ClanRenown(PersonalClanIdentity person) =>
+        person == null || !person.is_alive ? -1 : PersonView.Of(person).Renown;
 
     private static int ClanGeneration(SpecificClan clan, PersonalClanIdentity person)
     {

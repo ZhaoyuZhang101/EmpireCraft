@@ -326,9 +326,7 @@ public static class ClanBranchSystem
 
     private static void Announce(SpecificClan branch, Kingdom kingdom, string content, PersonalClanIdentity person)
     {
-        Actor actor = person?.is_virtual == false ? person._actor : null;
-        if (actor != null && !actor.isRekt()) actor.RecordPersonalHistory(content, "clan_branch");
-        else person?.RecordPersonalHistory(content, eventKey: "clan_branch");
+        if (person != null) PersonView.Of(person).Note(content, "clan_branch");
         TranslateHelper.LogEventMessage(content, kingdom);
     }
 
@@ -343,14 +341,7 @@ public static class ClanBranchSystem
             .ToList();
 
     // 族人所在的城：有实体看实体，虚拟族人看族谱记的城
-    private static City CityOf(PersonalClanIdentity identity)
-    {
-        if (identity == null) return null;
-        City city = identity.is_virtual
-            ? identity.virtual_city_id > 0 ? World.world.cities.get(identity.virtual_city_id) : null
-            : identity._actor?.city;
-        return city?.data != null && !city.isRekt() ? city : null;
-    }
+    private static City CityOf(PersonalClanIdentity identity) => identity == null ? null : PersonView.Of(identity).City;
 
     // 宗子 = 原版氏族族长；取本宗族在世成员所在的原版氏族。整族虚拟(没有原版氏族)时取辈分最高、最年长的正支族人
     private static PersonalClanIdentity GetChief(SpecificClan clan, List<PersonalClanIdentity> living)

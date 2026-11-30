@@ -123,13 +123,22 @@ public static class FamousTalentSystem
     public static TalentRecord OfActorId(long actorId) =>
         actorId >= 0 && ByActor.TryGetValue(actorId, out TalentRecord record) && record.rank >= TalentRank.Fine ? record : null;
 
+    // 在地图上的实体(不落成：转成了虚拟族人的读人物视图，见 ViewOf)
     public static Actor ActorOf(TalentRecord record)
     {
         if (record == null || !record.alive || World.world == null) return null;
-        return Rebind(record, record.rank >= TalentRank.Fine);
+        return Rebind(record, false);
     }
 
-    // 按族谱找回记着的人(见 PersonRef)：已成名的转成了虚拟族人就落成一次(之后名将名臣留在地图上)，改记新编号
+    // 这个人(在世的；地图上有没有实体都行，见 PersonView)
+    public static PersonView ViewOf(TalentRecord record)
+    {
+        if (record == null || World.world == null) return default;
+        Rebind(record, false);
+        return PersonView.Of(record.actor_id, record.identity_id);
+    }
+
+    // 按族谱找回记着的人(见 PersonRef)，改记新编号；realize 为真时转成了虚拟族人的落成一次(现在都不落成，见 ActorOf、Assess)
     private static Actor Rebind(TalentRecord record, bool realize)
     {
         long actorId = record.actor_id, identityId = record.identity_id;
@@ -242,12 +251,15 @@ public static class FamousTalentSystem
 
     #region 势力
 
-    private static void RefreshRealm(TalentRecord record, Actor actor)
+    private static void RefreshRealm(TalentRecord record, Actor actor) =>
+        RefreshRealm(record, actor?.kingdom, actor?.getName(), actor);
+
+    // 势力与官职快照；actor 为空(虚拟族人)时官职快照不动
+    private static void RefreshRealm(TalentRecord record, Kingdom kingdom, string name, Actor actor)
     {
-        Kingdom kingdom = actor?.kingdom;
         if (kingdom?.data == null || kingdom.isRekt()) return;
         Empire empire = kingdom.IsInEmpire() ? kingdom.GetEmpire() : null;
-        record.name = actor.getName();
+        if (!string.IsNullOrEmpty(name)) record.name = name;
         record.kingdom_id = kingdom.id;
         record.empire_id = empire?.id ?? -1L;
         record.realm_name = empire != null ? empire.GetEmpireFullName() : kingdom.GetKingdomFullName();
@@ -257,7 +269,7 @@ public static class FamousTalentSystem
             record.realm_color = "#" + ColorUtility.ToHtmlStringRGB(color.getColorMain());
             record.realm_text_color = "#" + ColorUtility.ToHtmlStringRGB(color._color_text);
         }
-        record.post = PostOf(actor, kingdom);
+        if (actor != null) record.post = PostOf(actor, kingdom);
     }
 
     // 官职/职务：统领写军名，战争统帅写统帅官名，名臣取在任官职
@@ -344,13 +356,20 @@ public static class FamousTalentSystem
         foreach (TalentRecord record in Records.ToList())
         {
             if (!record.alive) continue;
-            Actor actor = Rebind(record, record.rank >= TalentRank.Fine);
+            // 不落成：转成了虚拟族人的名将名臣不参加年评(年结只管地图上的人，见 PersonView)
+            Actor actor = Rebind(record, false);
             if (actor == null)
             {
                 // 实体没了：候选直接清掉；已成名的按族谱看——真死了才记"亡故"，人还在世(并回了人口又落成不了)
                 // 这一年先不判(以前人一并回人口就记成亡故，名册上的名将名臣成批"陨落")
                 if (record.rank < TalentRank.Fine) Remove(record);
                 else if (PersonRef.Person(record.actor_id, record.identity_id)?.is_alive != true) Fall(record, null, TalentFall.Other);
+                else
+                {
+                    // 转成了虚拟族人：不记功(年结只管地图上的人)，势力按所在城现在的国记，免得一直占着旧势力的名额
+                    PersonView view = PersonView.Of(record.actor_id, record.identity_id);
+                    if (view.Alive) RefreshRealm(record, view.Kingdom, view.Name, null);
+                }
                 continue;
             }
             RefreshRealm(record, actor);

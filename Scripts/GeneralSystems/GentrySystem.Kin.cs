@@ -49,14 +49,7 @@ public static partial class GentrySystem
     // 族众已经包含入谱在世族人；未逐人入谱的部分不能重复相加。
     public static int UnrecordedMembers(SpecificClan clan, int named) => Mathf.Max(0, Members(clan, named) - named);
 
-    public static City MemberCity(PersonalClanIdentity person)
-    {
-        if (person == null) return null;
-        City city = person.is_virtual
-            ? person.virtual_city_id > 0 ? World.world?.cities?.get(person.virtual_city_id) : null
-            : person._actor?.city;
-        return city?.data == null || city.isRekt() ? null : city;
-    }
+    public static City MemberCity(PersonalClanIdentity person) => person == null ? null : PersonView.Of(person).City;
 
     // 逐人记录的按现居城市；未逐人记谱的族众按郡望计。无有效地点的保留在未详行，不丢数。
     public static List<(City city, int recorded, int unrecorded)> PopulationPlaces(SpecificClan clan,

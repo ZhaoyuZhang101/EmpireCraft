@@ -69,23 +69,15 @@ public static class KinRoster
         return Virtual(person) && (fitPerson == null || fitPerson(person));
     }
 
-    public static bool Adult(PersonalClanIdentity person) =>
-        OnMap(person) ? person._actor.isAdult() : person != null && person.age >= AdultAge;
+    // 成年、性别、所在城国：按人物视图(见 PersonView)——地图上的看单位，虚拟族人看族谱与人物表
+    public static bool Adult(PersonalClanIdentity person) => person != null && PersonView.Of(person).Adult;
 
-    public static bool Male(PersonalClanIdentity person) =>
-        OnMap(person) ? person._actor.isSexMale() : person?.sex == ActorSex.Male;
+    public static bool Male(PersonalClanIdentity person) => person != null && PersonView.Of(person).Male;
 
-    // 所在的城：地图上的看单位，虚拟族人看记下的城(城没了为空)
-    public static City CityOf(PersonalClanIdentity person)
-    {
-        if (person == null) return null;
-        if (OnMap(person)) return person._actor.city;
-        City city = person.virtual_city_id > 0 ? World.world?.cities?.get(person.virtual_city_id) : null;
-        return city?.data == null || city.isRekt() ? null : city;
-    }
+    // 所在的城：地图上的看单位，虚拟族人看记下的城(城没了、故人为空)
+    public static City CityOf(PersonalClanIdentity person) => person == null ? null : PersonView.Of(person).City;
 
-    public static Kingdom KingdomOf(PersonalClanIdentity person) =>
-        OnMap(person) ? person._actor.kingdom : CityOf(person)?.kingdom;
+    public static Kingdom KingdomOf(PersonalClanIdentity person) => person == null ? null : PersonView.Of(person).Kingdom;
 
     // 落成：地图上的直接取单位，虚拟族人落成后再用 fitActor 复核，不合格的并回人口
     public static List<Actor> Realize(IEnumerable<PersonalClanIdentity> people, Func<Actor, bool> fitActor) =>

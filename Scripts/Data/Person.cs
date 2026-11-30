@@ -44,6 +44,11 @@ public class Person
     public int phenotype, shade;
     // 长相定下来了没有(有过实体的、随上了父母族人的)；没有的等父母族人进了表再随
     public bool dressed;
+    // 有过实体(长相照实体，不再掷)；凭空的人(族谱先祖、从没落成过的虚拟族人)按自己的种子掷长相，looks 是掷法的版本
+    public bool bodied;
+    public int looks;
+    // 衣服的国色(ColorAsset id)：有实体时按所属国记下，国亡了还在；凭空的人按本族所在的国
+    public string color;
 
     [JsonIgnore] public bool Alive => death < 0d;
     // 画头像按的种子(没记的就是编号)
@@ -63,6 +68,9 @@ public class Person
     public bool ShouldSerializeruled() => ruled;
     public bool ShouldSerializeserved() => served;
     public bool ShouldSerializedressed() => dressed;
+    public bool ShouldSerializebodied() => bodied;
+    public bool ShouldSerializelooks() => looks != 0;
+    public bool ShouldSerializecolor() => !string.IsNullOrEmpty(color);
     public bool ShouldSerializerenown() => renown != 0;
     public bool ShouldSerializemoney() => money != 0;
     public bool ShouldSerializeloot() => loot != 0;

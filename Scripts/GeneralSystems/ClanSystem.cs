@@ -1805,8 +1805,11 @@ public class PersonalClanIdentity
                 string childName = _actor?.GetModName()?.has_whole_name(_actor) == true
                     ? _actor.getName()
                     : UnresolvedChildNameMarker;
-                identity._actor?.RecordPersonalHistory(string.Format(LM.Get("personal_history_child_born"), childName),
-                    "personal_history_child_born", _actor?.id ?? -1L, id);
+                // 父母是虚拟族人的也记(以前只记在地图上的父母，见 PersonView)
+                PersonView parent = PersonView.Of(identity);
+                if (parent.Alive)
+                    parent.Note(string.Format(LM.Get("personal_history_child_born"), childName),
+                        "personal_history_child_born", _actor?.id ?? -1L, id);
             }
         }
 
@@ -1830,9 +1833,10 @@ public class PersonalClanIdentity
         name = childName;
         foreach (long parentId in pending_child_birth_history_parents.ToList())
         {
-            SpecificClanManager.getPerson(parentId)?._actor?.RecordPersonalHistory(
-                string.Format(LM.Get("personal_history_child_born"), childName), "personal_history_child_born",
-                _actor?.id ?? -1L, id);
+            PersonView parent = PersonView.Of(SpecificClanManager.getPerson(parentId));
+            if (parent.Alive)
+                parent.Note(string.Format(LM.Get("personal_history_child_born"), childName), "personal_history_child_born",
+                    _actor?.id ?? -1L, id);
         }
         pending_child_birth_history_parents.Clear();
     }

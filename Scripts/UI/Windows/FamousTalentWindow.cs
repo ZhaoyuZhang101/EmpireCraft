@@ -9,6 +9,7 @@ using NeoModLoader.General;
 using NeoModLoader.General.UI.Window.Layout;
 using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
@@ -244,12 +245,21 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
     // 在世者卡：势力色条 → 头像、称号、姓名与档位、官职 → 功业/年龄/成名年数 → 特质属性
     private void AddAliveCard(AutoHoriLayoutGroup row, float width, TalentRecord record)
     {
-        Actor actor = FamousTalentSystem.ActorOf(record);
+        PersonView view = FamousTalentSystem.ViewOf(record);
+        Actor actor = view.Body;
         var card = row.BeginColumnCard(width);
         card.AddColorStrip(width, ParseColor(record.realm_color, Color.gray));
         string caption = FamousTalentSystem.TitleText(record).ColorString(FamousTalentSystem.KindHex(record.kind));
         string name = $"{record.name} {FamousTalentSystem.RankName(record.rank).ColorString(FamousTalentSystem.RankHex(record.rank))}";
-        card.AddPersonRow(width, actor, caption, name, FamousTalentSystem.PostText(record));
+        // 转成了虚拟族人的：头像按人物表画，点了去族谱列传(没有实体打不开原版人物窗)
+        UnityAction open = actor != null ? () => UIHelper.actorClick(actor)
+            : view.Identity != null ? () => SpecificClanWindow.ShowFor(view.Identity, SpecificClanWindow.Page.Biography)
+            : null;
+        if (actor == null && view.Identity != null)
+            card.AddIdentityRow(width, view.Identity,
+                $"{caption} {FamousTalentSystem.RankName(record.rank).ColorString(FamousTalentSystem.RankHex(record.rank))}",
+                FamousTalentSystem.PostText(record), open);
+        else card.AddPersonRow(width, actor, caption, name, FamousTalentSystem.PostText(record));
         card.AddMetricRow(width,
             (LM.Get("talent_metric_fame"), Mathf.RoundToInt(record.fame).ToString(), WideKit.Gold),
             (LM.Get("talent_metric_age"), Age(record).ToString(), WideKit.Value),
@@ -258,7 +268,7 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
         if (!string.IsNullOrEmpty(effect))
             card.AddTextIntoVertLayout(effect.ColorString(WideKit.Green), true, TextAnchor.MiddleLeft,
                 new Vector2(width - 12f, 10f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        if (actor != null) UIHelper.MakeClickable(card.gameObject, () => UIHelper.actorClick(actor));
+        if (open != null) UIHelper.MakeClickable(card.gameObject, open);
     }
 
     // 青史：一张卡，一行一人
@@ -280,8 +290,8 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
 
     private static int Age(TalentRecord record)
     {
-        Actor actor = FamousTalentSystem.ActorOf(record);
-        return actor != null ? Mathf.Max(0, Mathf.RoundToInt(actor.getAge())) : record.died_age;
+        PersonView view = record.alive ? FamousTalentSystem.ViewOf(record) : default;
+        return view.Alive ? Mathf.Max(0, view.Age) : record.died_age;
     }
 
     private static Sprite Icon(string name) => SpriteTextureLoader.getSprite(TraitIconPath + name);
