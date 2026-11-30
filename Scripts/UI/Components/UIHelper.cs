@@ -172,6 +172,23 @@ public static class UIHelper
 
     private static bool LoadAvatar(UnitAvatarLoader loader, Actor actor)
     {
+        // 虚拟族人落成的新实体：头型没定的按人物表记的种子画(落成前后是同一张脸，见 Person.seed)
+        EmpireCraft.Scripts.Data.Person person = EmpireCraft.Scripts.GeneralSystems.People.Of(actor);
+        if (person != null && person.Seed != actor.data.id && actor.data.head < 0)
+        {
+            try
+            {
+                var seeded = new ActorAvatarData();
+                seeded.setData(actor);
+                seeded.actor_id = person.Seed;
+                loader.load(seeded, true);
+                return true;
+            }
+            catch (Exception)
+            {
+                // 照原样再载
+            }
+        }
         try
         {
             loader.load(actor);
@@ -227,6 +244,9 @@ public static class UIHelper
 
         Actor actor = World.world.units.get(actor_id);
         if (actor?.data == null || actor.isRekt()) actor = null;
+        // 没有实体的(虚拟族人、故人)：人物表里记着长相的照原版画(见 PersonAvatar)
+        EmpireCraft.Scripts.Data.Person stored =
+            actor == null ? EmpireCraft.Scripts.GeneralSystems.PersonRef.Look(actor_id, pIdentity?.id ?? -1L) : null;
         if (action == null)
         {
             clickFrame.Setup(() => actorClick(actor), SpriteTextureLoader.getSprite(""), pSize: new Vector2(30, 30));
@@ -250,20 +270,29 @@ public static class UIHelper
             });
             clickFrame.Button.OnHoverOut(Tooltip.hideTooltip);
         }
-        bool avatarLoaded = true;
+        bool avatarLoaded = true, storedDrawn = false;
         if (actor != null)
         {
             unitLoader._actor_image.gameObject.SetActive(true);
             avatarLoaded = LoadAvatar(unitLoader, actor);
             FitAvatar(unitLoader);
         }
+        else if (stored != null && PersonAvatar.Load(unitLoader, stored))
+        {
+            storedDrawn = true;
+            unitLoader._actor_image.gameObject.SetActive(true);
+            FitAvatar(unitLoader);
+            // 故人压暗一点，一眼看出不在世
+            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.55f, 0.55f, 0.55f, 1f);
+        }
         else
         {
             unitLoader._actor_image.gameObject.SetActive(false);
         }
-        // 虚拟族人(无小人模式：在世但没有实体单位)用通用小人图标；头像实在载不出来的同样用它
-        bool virtualPerson = pIsAlive && (!avatarLoaded || actor == null && pIdentity is { is_virtual: true, is_alive: true });
-        if (!pIsAlive || virtualPerson)
+        // 虚拟族人(无小人模式：在世但没有实体单位)人物表里没记长相的用通用小人图标；头像实在载不出来的同样用它
+        bool virtualPerson = pIsAlive && !storedDrawn &&
+                             (!avatarLoaded || actor == null && pIdentity is { is_virtual: true, is_alive: true });
+        if (!pIsAlive && !storedDrawn || virtualPerson)
         {
             unitLoader._actor_image.sprite = SpriteTextureLoader.getSprite(virtualPerson ? "ui/virtualPersonIcon" : "ui/deadIcon");
             unitLoader._actor_image.transform.localScale = new Vector2(1, 1);

@@ -9,7 +9,7 @@
 //# hand LoadingScreen: startTransition
 //# hand WorldLaws: init updateCaches
 //# hand WorldLawAsset: isEnabled toggle
-//# hand MapStats: initNewWorld
+//# hand MapStats: initNewWorld getNextId
 //# hand TileIsland: getTileCount goodForDocks
 using System;
 using System.Collections.Generic;
@@ -426,6 +426,19 @@ public partial class MapStats
 {
     public void initNewWorld()
     {
+    }
+
+    // 下一个编号(原版各类对象各一个计数)：人物接到人物管理器的编号上，跟新建的人物同一个池子，
+    // 模组凭空造的人(人物表，见 People.NewId)不会和以后新建的人物重号；别的类型各记各的
+    private readonly Dictionary<string, long> _nextIds = new();
+
+    public long getNextId(string pType)
+    {
+        if (pType == "unit" && World.world?.units != null) return World.world.units.ShimTakeId();
+        _nextIds.TryGetValue(pType ?? "", out long next);
+        next = Math.Max(next, 1L);
+        _nextIds[pType ?? ""] = next + 1;
+        return next;
     }
 }
 

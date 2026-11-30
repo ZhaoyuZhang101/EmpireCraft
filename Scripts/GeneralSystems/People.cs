@@ -1,0 +1,460 @@
+using System;
+using System.Collections.Generic;
+using EmpireCraft.Scripts.Compatibility;
+using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.System;
+using NeoModLoader.services;
+using UnityEngine;
+
+namespace EmpireCraft.Scripts.GeneralSystems;
+
+// 人物表(2026-12-01，朝堂人物纯数据化第 1 期；方案见 Docs/virtual-people-phase1-2026-12-01.md)：
+// 模组自己的"人"(Data/Person)，字段对齐独立仓库的 Person，另加外貌与族谱身份；族谱(PersonalClanIdentity)只管宗族亲属与生平。
+//   · 编号用原版人物的编号池：地图上有实体的人，人物编号 = 实体编号；凭空造的人从原版编号池取号(NewId)，永不重号——
+//     模组里记着"单位编号"的数据(官职、名将名臣、帝王纪、内阁……)以后不用改就能按编号找回人；
+//   · 谁进表：地图上的朝堂人物(有族谱身份的、君主、城主、在任官员、名将名臣)按实体每几秒同步一轮；
+//     族谱里没有实体的人(虚拟族人、故人)也建条目，外貌随父母(没有就按种族、编号散列)定下来，以后不变；
+//     虚拟族人落成新实体时，条目挪到新实体的编号下，长相套到实体上(长相不变)；
+//   · 死者：留有身份的(族谱里的人、做过君主的、任过官的、名将名臣)，只留名字外貌等；普通人死了就删；
+//   · 本期只立表、存档、画头像(见 UI/Components/PersonAvatar)，各系统还照旧读原版人物对象；改读人物表是第 2~6 期。
+public static class People
+{
+    private static readonly Dictionary<long, Person> ById = new();
+    // 族谱身份 → 人物编号
+    private static readonly Dictionary<long, long> ByIdentity = new();
+    // 地图上有实体的人(运行时)：一轮同步下来没再见到的，就是实体没了(并回人口成虚拟族人，或死了)
+    private static readonly HashSet<long> OnMap = new();
+
+    public static int Count => ById.Count;
+    public static IEnumerable<Person> All => ById.Values;
+
+    public static Person Get(long id) => id > 0 && ById.TryGetValue(id, out Person person) ? person : null;
+
+    public static Person OfIdentity(long identityId) =>
+        identityId > 0 && ByIdentity.TryGetValue(identityId, out long id) ? Get(id) : null;
+
+    public static Person Of(Actor actor) => actor?.data == null ? null : Get(actor.data.id);
+
+    // 这个人此刻在地图上的实体(没有为空)
+    public static Actor Body(Person person)
+    {
+        if (person == null || World.world?.units == null) return null;
+        Actor actor = World.world.units.get(person.id);
+        return actor?.data != null && !actor.isRekt() && actor.isAlive() ? actor : null;
+    }
+
+    #region 存读档
+
+    public static void ResetWorldState()
+    {
+        ById.Clear();
+        ByIdentity.Clear();
+        OnMap.Clear();
+        ActorRound.Clear();
+        IdentityRound.Clear();
+        Seen.Clear();
+        _actorCursor = _identityCursor = 0;
+        _actorRoundAt = _identityRoundAt = 0f;
+        _maxId = 0;
+        ClanFace.Clear();
+    }
+
+    public static List<Person> Save() => new(ById.Values);
+
+    public static void Load(List<Person> people)
+    {
+        ResetWorldState();
+        if (people == null) return;
+        foreach (Person person in people)
+        {
+            if (person == null || person.id <= 0 || ById.ContainsKey(person.id)) continue;
+            // 存档里种子等于编号的不写：读回来补上，以后改了编号脸也不变
+            if (person.seed <= 0) person.seed = person.id;
+            Put(person);
+        }
+        LogService.LogInfo($"[EmpireCraft][人物表] 读入 {ById.Count} 人");
+    }
+
+    private static void Put(Person person)
+    {
+        ById[person.id] = person;
+        if (person.identity > 0) ByIdentity[person.identity] = person.id;
+        if (person.id > _maxId) _maxId = person.id;
+    }
+
+    private static void Remove(Person person)
+    {
+        ById.Remove(person.id);
+        OnMap.Remove(person.id);
+        if (person.identity > 0 && ByIdentity.TryGetValue(person.identity, out long id) && id == person.id)
+            ByIdentity.Remove(person.identity);
+    }
+
+    private static long _maxId;
+
+    // 表里最大的人物编号(交给独立核心时，核心发新人物编号要从它往后，见 CoreSaveExport)
+    public static long MaxId => _maxId;
+
+    // 新编号：原版人物的编号池(游戏里是 MapStats.getNextId，独立核心的替身层接到人物管理器的编号上)；
+    // 给出的号被占了就再要一个(编号池也跟着往前走)，编号池取不到才接着表里最大的往后数
+    public static long NewId()
+    {
+        long id = -1L;
+        for (int guard = 0; guard < 64; guard++)
+        {
+            try { id = World.world?.map_stats?.getNextId("unit") ?? -1L; }
+            catch { id = -1L; }
+            if (id <= 0) break;
+            if (!ById.ContainsKey(id) && World.world?.units?.get(id) == null) break;
+        }
+        for (int guard = 0; guard < 64 && (id <= 0 || ById.ContainsKey(id) || World.world?.units?.get(id) != null); guard++)
+            id = Math.Max(id + 1, _maxId + 1);
+        if (id > _maxId) _maxId = id;
+        return id;
+    }
+
+    #endregion
+
+    #region 同步
+
+    // 地图上的人：每轮至少隔几秒(真实时间)，每帧至多几个；族谱：每轮至少隔几秒，每帧至多几个
+    private const float ActorSeconds = 3f, IdentitySeconds = 20f;
+    private const int ActorsPerFrame = 300, IdentitiesPerFrame = 600;
+    private static readonly List<Actor> ActorRound = new();
+    private static readonly List<PersonalClanIdentity> IdentityRound = new();
+    private static readonly HashSet<long> Seen = new();
+    private static readonly List<long> Missing = new();
+    private static int _actorCursor, _identityCursor;
+    private static float _actorRoundAt, _identityRoundAt, _warnAt;
+
+    // 每帧(ModClass.Update)：读档、开局完了才走；暂停时也走(只是对账，不动世界)
+    public static void Tick()
+    {
+        MapBox world = World.world;
+        if (world?.units == null || !Config.game_loaded || SmoothLoader.isLoading()) return;
+        using var timing = FrameProfiler.Measure("后台·人物表");
+        try
+        {
+            StepActors(world);
+            StepIdentities(world);
+        }
+        catch (Exception exception)
+        {
+            if (Time.unscaledTime < _warnAt) return;
+            _warnAt = Time.unscaledTime + 30f;
+            LogService.LogWarning($"[EmpireCraft][人物表] 同步出错: {exception}");
+        }
+    }
+
+    private static void StepActors(MapBox world)
+    {
+        float clock = Time.unscaledTime;
+        if (_actorCursor >= ActorRound.Count)
+        {
+            if (ActorRound.Count > 0) FinishActorRound(world);
+            if (clock < _actorRoundAt && _actorRoundAt - clock <= ActorSeconds) return;
+            _actorRoundAt = clock + ActorSeconds;
+            ActorRound.Clear();
+            ActorRound.AddRange(world.units.getSimpleList());
+            Seen.Clear();
+            _actorCursor = 0;
+            if (ActorRound.Count == 0) return;
+        }
+        for (int done = 0; done < ActorsPerFrame && _actorCursor < ActorRound.Count; done++)
+        {
+            Actor actor = ActorRound[_actorCursor++];
+            if (!Follows(actor)) continue;
+            Sync(actor);
+            Seen.Add(actor.data.id);
+        }
+    }
+
+    // 一轮同步完：上轮在地图上、这轮没再见到的人，实体没了
+    private static void FinishActorRound(MapBox world)
+    {
+        Missing.Clear();
+        foreach (long id in OnMap)
+            if (!Seen.Contains(id)) Missing.Add(id);
+        foreach (long id in Missing)
+        {
+            Actor actor = world.units.get(id);
+            bool alive = actor?.data != null && !actor.isRekt() && actor.isAlive();
+            if (alive && Follows(actor)) continue;
+            OnMap.Remove(id);
+            Person person = Get(id);
+            if (person == null) continue;
+            // 人还在、只是不再是朝堂人物(卸了官、没有族谱身份，也没做过君主、官)：删掉——不当成死了
+            if (alive)
+            {
+                Remove(person);
+                continue;
+            }
+            Vanished(person, world.getCurWorldTime());
+        }
+        ActorRound.Clear();
+        _actorCursor = 0;
+    }
+
+    // 要同步的：朝堂人物，连同表里做过君主、任过官、名将名臣的(离了朝堂也接着看，死了才记卒年)
+    private static bool Follows(Actor actor) =>
+        Tracked(actor) || Get(actor.data.id) is Person person && (person.ruled || person.served) && actor.isAlive() &&
+        !actor.isRekt();
+
+    // 朝堂人物：有族谱身份的、君主、城主、在任官员、名将名臣(纯净地图下地图上剩下的基本都是)
+    private static bool Tracked(Actor actor) =>
+        actor?.data != null && actor.asset != null && actor.asset.civ && !actor.asset.is_boat && !actor.isRekt() &&
+        actor.isAlive() && !AncientWarfareCompatibility.OwnsObject(actor) &&
+        (actor.GetPersonalIdentity() != null || actor.isKing() || actor.isCityLeader() || actor.IsOnOffice() ||
+         FamousTalentSystem.IsFamous(actor));
+
+    // 按实体同步一个人；族谱里这个人以前记在别的编号下(虚拟族人这回落成了新实体)的，条目挪到实体编号，长相套到实体上
+    private static void Sync(Actor actor)
+    {
+        long id = actor.data.id;
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        Person person = Get(id);
+        long identityId = identity?.id ?? -1L;
+        if (person != null && person.identity > 0 && person.identity != identityId)
+        {
+            if (!OnMap.Contains(id))
+            {
+                // 撞号：这个编号上记着的是另一个不在地图上的人(虚拟族人、故人)——把他挪到新号上，不拿实体的覆盖他
+                ById.Remove(id);
+                person.id = NewId();
+                Put(person);
+                person = null;
+            }
+            else if (ByIdentity.TryGetValue(person.identity, out long mapped) && mapped == id)
+                // 同一个实体换了族谱身份(或没了)：旧身份不再指着这个人
+                ByIdentity.Remove(person.identity);
+        }
+        if (identity != null && ByIdentity.TryGetValue(identity.id, out long previous) && previous != id)
+        {
+            Person prior = Get(previous);
+            if (prior != null && Body(prior) == null)
+            {
+                ById.Remove(previous);
+                OnMap.Remove(previous);
+                if (person == null)
+                {
+                    Wear(actor, prior);
+                    prior.id = id;
+                    prior.death = -1d;
+                    person = prior;
+                }
+            }
+        }
+        person ??= new Person { id = id, seed = id };
+        Fill(person, actor, identity);
+        Put(person);
+        OnMap.Add(id);
+        if (person.clan > 0) ClanFace[person.clan] = id;
+    }
+
+    // 宗族 → 族里一个在地图上的人(按实体同步时记下)：没有父母可随的族人随他的长相
+    private static readonly Dictionary<long, long> ClanFace = new();
+
+    private static void Fill(Person person, Actor actor, PersonalClanIdentity identity)
+    {
+        ActorData data = actor.data;
+        double now = World.world.getCurWorldTime();
+        person.name = actor.getName() ?? person.name ?? "";
+        if (!string.IsNullOrEmpty(identity?.given_name)) person.given = identity.given_name;
+        person.sex = data.sex;
+        // 生年按显示的岁数倒推(模组的真实年龄、开局给的岁数都在 getAge 里)；岁数整数跳动，差一年以上才改
+        double birth = now - actor.getAge() * 60d;
+        if (person.birth < 0d || Math.Abs(person.birth - birth) > 60d) person.birth = birth;
+        person.death = -1d;
+        person.identity = identity?.id ?? -1L;
+        person.clan = identity?.specific_clan_id ?? -1L;
+        person.father = Relative(identity?.father ?? -1L, data.parent_id_1);
+        person.mother = Relative(identity?.mother ?? -1L, data.parent_id_2);
+        person.spouse = Relative(identity?.lover.identity ?? -1L, data.lover);
+        person.city = actor.city?.id ?? data.cityID;
+        Kingdom kingdom = actor.kingdom;
+        person.kingdom = kingdom != null && !kingdom.wild ? kingdom.id : -1L;
+        if (actor.isKing()) person.ruled = true;
+        if (actor.IsOnOffice()) person.served = true;
+        person.renown = data.renown;
+        person.money = data.money;
+        person.loot = data.loot;
+        if (actor.stats != null)
+        {
+            person.stewardship = (int)actor.stats["stewardship"];
+            person.warfare = (int)actor.stats["warfare"];
+            person.intelligence = (int)actor.stats["intelligence"];
+            person.diplomacy = (int)actor.stats["diplomacy"];
+        }
+        person.traits ??= new List<string>();
+        person.traits.Clear();
+        foreach (ActorTrait trait in actor.getTraits())
+            if (trait?.id != null) person.traits.Add(trait.id);
+        person.religion = data.religion;
+        person.culture = data.culture;
+        person.species = actor.asset.id;
+        person.skin = actor.subspecies?.mutation_skin_asset?.id;
+        person.head = data.head;
+        person.phenotype = data.phenotype_index;
+        person.shade = data.phenotype_shade;
+        person.dressed = true;
+    }
+
+    // 亲属的人物编号：族谱身份对得上人物表的优先，其次原版记下的单位编号
+    private static long Relative(long identityId, long actorId)
+    {
+        Person person = OfIdentity(identityId);
+        if (person != null) return person.id;
+        return actorId > 0 ? actorId : -1L;
+    }
+
+    // 落成的新实体套上人物表里记的长相(同一种族才套)
+    private static void Wear(Actor actor, Person person)
+    {
+        if (actor?.data == null || person == null || actor.asset?.id != person.species) return;
+        if (person.head >= 0) actor.data.head = person.head;
+        actor.data.phenotype_index = person.phenotype;
+        actor.data.phenotype_shade = person.shade;
+        actor.dirty_sprite_head = true;
+    }
+
+    // 实体没了：族谱里还在世的是并回人口成了虚拟族人，人照旧在；否则死了——有身份的留着，普通人删掉
+    private static void Vanished(Person person, double now)
+    {
+        PersonalClanIdentity identity = person.identity > 0 ? SpecificClanManager.getPerson(person.identity) : null;
+        if (identity != null && identity.is_alive) return;
+        if (person.death < 0d) person.death = now;
+        if (!Keeps(person, identity)) Remove(person);
+    }
+
+    // 有身份的死者：族谱里的人、做过君主的、任过官的、名将名臣
+    private static bool Keeps(Person person, PersonalClanIdentity identity) =>
+        identity != null || person.ruled || person.served || FamousTalentSystem.OfActorId(person.id) != null;
+
+    // 族谱里没有实体的人(虚拟族人、故人)：建条目、对上生死与所在；外貌随父母
+    private static void StepIdentities(MapBox world)
+    {
+        float clock = Time.unscaledTime;
+        if (_identityCursor >= IdentityRound.Count)
+        {
+            if (IdentityRound.Count > 0) FinishIdentityRound();
+            if (clock < _identityRoundAt && _identityRoundAt - clock <= IdentitySeconds) return;
+            _identityRoundAt = clock + IdentitySeconds;
+            IdentityRound.Clear();
+            IdentityRound.AddRange(SpecificClanManager._globalPersonLookup.Values);
+            _identityCursor = 0;
+            if (IdentityRound.Count == 0) return;
+        }
+        double now = world.getCurWorldTime();
+        for (int done = 0; done < IdentitiesPerFrame && _identityCursor < IdentityRound.Count; done++)
+        {
+            PersonalClanIdentity identity = IdentityRound[_identityCursor++];
+            if (identity == null || identity.id <= 0) continue;
+            Person person = OfIdentity(identity.id);
+            if (person != null && OnMap.Contains(person.id)) continue;
+            if (person == null)
+            {
+                // 地图上有实体的交给按实体同步
+                Actor body = identity.actor_id > 0 ? world.units.get(identity.actor_id) : null;
+                if (body?.data != null && !body.isRekt() && body.isAlive()) continue;
+                person = Create(identity, now);
+                if (person == null) continue;
+            }
+            Refresh(person, identity, now);
+        }
+    }
+
+    // 一轮族谱对完：族谱瘦身(见 VirtualGenealogySystem)删掉的人，条目跟着删——做过君主、任过官、名将名臣的留着
+    private static readonly List<Person> Pruned = new();
+
+    private static void FinishIdentityRound()
+    {
+        IdentityRound.Clear();
+        _identityCursor = 0;
+        Pruned.Clear();
+        foreach (Person person in ById.Values)
+            if (person.identity > 0 && !OnMap.Contains(person.id) && !person.ruled && !person.served &&
+                SpecificClanManager.getPerson(person.identity) == null && FamousTalentSystem.OfActorId(person.id) == null)
+                Pruned.Add(person);
+        foreach (Person person in Pruned) Remove(person);
+        Pruned.Clear();
+    }
+
+    private static Person Create(PersonalClanIdentity identity, double now)
+    {
+        // 以前在地图上有过实体的(并回人口、死了)沿用那个编号；从没有过的从原版编号池取号
+        long id = identity.actor_id > 0 && !ById.ContainsKey(identity.actor_id) &&
+                  World.world.units.get(identity.actor_id) == null
+            ? identity.actor_id
+            : NewId();
+        var person = new Person
+        {
+            id = id,
+            seed = id,
+            identity = identity.id,
+            sex = identity.sex,
+            species = string.IsNullOrEmpty(identity.species) ? null : identity.species
+        };
+        if (identity.is_alive)
+        {
+            int age = identity.age;
+            if (age >= 0) person.birth = now - age * 60d;
+        }
+        else person.death = 0d;
+        Inherit(person, identity);
+        Put(person);
+        return person;
+    }
+
+    // 不在地图上的人按族谱对上：名字、生死、宗族、亲属、虚拟族人的所在城与名望
+    private static void Refresh(Person person, PersonalClanIdentity identity, double now)
+    {
+        if (!string.IsNullOrEmpty(identity.name)) person.name = identity.name;
+        if (!string.IsNullOrEmpty(identity.given_name)) person.given = identity.given_name;
+        person.clan = identity.specific_clan_id;
+        if (person.Alive && !identity.is_alive) person.death = now;
+        person.father = OfIdentity(identity.father)?.id ?? person.father;
+        person.mother = OfIdentity(identity.mother)?.id ?? person.mother;
+        person.spouse = OfIdentity(identity.lover.identity)?.id ?? person.spouse;
+        if (identity.is_alive && identity.is_virtual)
+        {
+            if (identity.virtual_city_id > 0) person.city = identity.virtual_city_id;
+            person.renown = identity.virtual_renown;
+        }
+        // 建条目时父母还没进表、长相没随上的，这回再随
+        if (!person.dressed) Inherit(person, identity);
+    }
+
+    // 没有实体的人的长相：随父或随母(同一种族的)，其次随同族在世的人——表型、肤色与变异皮；头型按编号散列(同原版)。
+    // 都没有就先按种族的样子，等父母、族人进了表再随
+    private static void Inherit(Person person, PersonalClanIdentity identity)
+    {
+        person.head = -1;
+        Person source = Parent(identity.father, person.species) ?? Parent(identity.mother, person.species) ??
+                        Kinsman(identity, person.species);
+        if (source == null) return;
+        person.species ??= source.species;
+        person.phenotype = source.phenotype;
+        person.shade = source.shade;
+        person.skin = source.skin;
+        person.dressed = true;
+    }
+
+    private static Person Kinsman(PersonalClanIdentity identity, string species)
+    {
+        if (!ClanFace.TryGetValue(identity.specific_clan_id, out long faceId)) return null;
+        Person other = Get(faceId);
+        if (other == null || !OnMap.Contains(other.id) || other.identity == identity.id || !other.dressed ||
+            string.IsNullOrEmpty(other.species)) return null;
+        return species == null || other.species == species ? other : null;
+    }
+
+    private static Person Parent(long identityId, string species)
+    {
+        Person parent = OfIdentity(identityId);
+        if (parent == null || !parent.dressed || string.IsNullOrEmpty(parent.species)) return null;
+        return species == null || parent.species == species ? parent : null;
+    }
+
+    #endregion
+}

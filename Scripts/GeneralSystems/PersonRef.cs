@@ -40,6 +40,18 @@ public static class PersonRef
         return actor;
     }
 
+    // 人物视图(人物表第 1 期的双轨，见 People)：按单位编号、族谱编号找人物表里的这个人，不落成实体。
+    // 地图上有实体的人，人物表按实体同步着；没有实体的(虚拟族人、故人)就是人物表里记的。没进表的返回空
+    public static EmpireCraft.Scripts.Data.Person Look(long actorId, long identityId)
+    {
+        // 给了族谱身份的先按身份认(两个族谱人记着同一个旧单位编号时，单位编号会认错人)
+        EmpireCraft.Scripts.Data.Person person = identityId > 0 ? People.OfIdentity(identityId) : null;
+        if (person != null) return person;
+        person = actorId > 0 ? People.Get(actorId) : null;
+        if (person != null && (identityId <= 0 || person.identity <= 0 || person.identity == identityId)) return person;
+        return actorId > 0 ? People.OfIdentity(SpecificClanManager.PersonByActorId(actorId)?.id ?? -1L) : null;
+    }
+
     // 族谱里在世的人：在地图上的直接取，虚拟族人落成
     public static Actor Present(PersonalClanIdentity person)
     {

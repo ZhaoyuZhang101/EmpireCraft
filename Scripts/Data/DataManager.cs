@@ -349,6 +349,8 @@ public static class DataManager
         Guarded("文化数据迁移", CultureService.MigrateWorldCultureData);
         SpecificClanManager._specificClans = saveData.specificClans;
         SpecificClanManager.RebuildCache();
+        // 人物表(旧档没有：进世界后从实体与族谱补建，见 People)
+        People.Load(saveData.people);
         Guarded("补回历代君主", ReignRecordSystem.RecoverMissingAccessions);
         // Run after culture bindings, extra data and genealogy links are restored.
         foreach (Actor actor in World.world.units)
@@ -643,6 +645,7 @@ public static class DataManager
         saveData.core_game_id = EmpireCraft.Scripts.Terminal.CoreGameId.Value;
         saveData.world_chronicle = WorldChronicle.Save();
         saveData.specificClans = SpecificClanManager._specificClans;
+        saveData.people = People.Save();
         saveData.switch_real_num = ModClass.REAL_NUM_SWITCH;
         saveData.world_map_zone_km = EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapScale.ZoneKm;
         saveData.world_map_wild = EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapWilderness.Save();
@@ -695,6 +698,7 @@ public static class DataManager
         saveData.all_history ??= new Dictionary<long, List<EmpireCraftHistory>>();
         saveData.specificClans = saveData.specificClans?.Where(sc => sc != null).ToList() ?? new List<SpecificClan>();
         saveData.officeObjects ??= new Dictionary<long, OfficeObject>();
+        saveData.people = saveData.people?.FindAll(person => person != null) ?? new List<Person>();
         foreach (EmpireData empireData in saveData.empireDatas)
         {
             NormalizeEmpireData(empireData);

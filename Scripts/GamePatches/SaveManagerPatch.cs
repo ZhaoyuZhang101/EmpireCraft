@@ -234,6 +234,8 @@ public class SaveManagerPatch : GamePatch
     private static void ClearPersistentWorldState()
     {
         DataManager.ResetCurrentSaveDataPath();
+        // 人物表随模组存档(见 People)
+        EmpireCraft.Scripts.GeneralSystems.People.ResetWorldState();
         // 在办的决议随模组存档(见 DecisionSystem)
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.PrivyPurse.ResetWorldState();

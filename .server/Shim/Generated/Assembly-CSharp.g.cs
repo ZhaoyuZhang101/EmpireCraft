@@ -31,6 +31,7 @@ public partial class Actor : global::BaseSimObject, global::ILoadable<global::Ac
     public global::ActorData data;
     public global::DecisionAsset[] decisions;
     public global::System.Boolean dirty_current_tile;
+    public global::System.Boolean dirty_sprite_head;
     public global::ActorEquipment equipment;
     public global::Family family;
     public global::System.Boolean has_attack_target;
@@ -306,6 +307,7 @@ public partial class ActorData : global::BaseObjectData
     public global::System.Int64 clan { get; set; } = -1L;
     public global::System.Int64 culture { get; set; } = -1L;
     public global::System.Int64 family { get; set; } = -1L;
+    public global::System.Int32 head { get; set; } = (global::System.Int32)(-1);
     public global::System.Int64 language { get; set; } = -1L;
     public global::System.Int32 level { get; set; } = (global::System.Int32)(1);
     public global::System.Int32 loot { get; set; }
@@ -2775,6 +2777,7 @@ public partial class MapStats
     public global::System.Int64 citiesConquered;
     public global::System.Int64 citiesRebelled;
     public global::System.Single current_age_progress;
+    public global::System.Int64 id_unit = 1L;
     public global::System.String name = "WorldBox";
     public global::System.Int64 peacesMade;
     public global::System.Int64 population;

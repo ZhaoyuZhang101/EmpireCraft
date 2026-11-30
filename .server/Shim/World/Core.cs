@@ -174,6 +174,9 @@ public partial class SystemManager<TObject, TData>
         set => _nextId = Math.Max(_nextId, value);
     }
 
+    // 取走一个编号不建对象(模组凭空造的人占一个人物编号，见 MapStats.getNextId)
+    internal long ShimTakeId() => _nextId++;
+
     public virtual void addObject(TObject pObject)
     {
         if (pObject != null) _byId[pObject.id] = pObject;

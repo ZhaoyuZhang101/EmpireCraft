@@ -86,6 +86,8 @@ public class SaveData
     public bool switch_simple_nameplate = false;
     public bool switch_empire_show_alliance = false;
     public List<SpecificClan> specificClans = new List<SpecificClan>();
+    // 人物表(见 People)：朝堂人物、虚拟族人、有身份的故人。旧档没有，读档后从实体与族谱补建
+    public List<Person> people = new List<Person>();
     public Dictionary<long, OfficeObject>  officeObjects = new Dictionary<long, OfficeObject>();
     public int mod_version = 0;
     // 世界地图一块区块合多少公里(见 WorldMapScale；不是世界地图为 0)

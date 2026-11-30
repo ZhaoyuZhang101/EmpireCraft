@@ -117,6 +117,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
             EmpireCraft.Scripts.GamePatches.PureMapPatch.HeadlessTick();
         using (FrameProfiler.Measure("后台·原生植被")) EmpireCraft.Scripts.GeneralSystems.NativeVegetationScheduler.Tick();
         using (FrameProfiler.Measure("后台·纯净地图")) EmpireCraft.Scripts.GeneralSystems.PureMapMode.Tick();
+        // 人物表：朝堂人物按实体同步、族谱里没有实体的人建条目(见 People)
+        EmpireCraft.Scripts.GeneralSystems.People.Tick();
         EmpireCraft.Scripts.GeneralSystems.MapWallSystem.Tick();
         // 无人区：加载完头一帧划区、改过地形停手后重划(暂停时也做，见 WildernessSystem.Tick)
         EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();

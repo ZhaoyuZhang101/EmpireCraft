@@ -222,7 +222,7 @@ public static partial class CoreSaveExport
         json.WritePropertyName("next");
         new JObject
         {
-            ["kingdoms"] = NextOf(kingdoms), ["cities"] = NextOf(cities), ["units"] = NextOf(world.units.Where(Alive)), ["wars"] = NextOf(wars),
+            ["kingdoms"] = NextOf(kingdoms), ["cities"] = NextOf(cities), ["units"] = Math.Max(NextOf(world.units.Where(Alive)), Math.Max(world.map_stats.id_unit, EmpireCraft.Scripts.GeneralSystems.People.MaxId + 1L)), ["wars"] = NextOf(wars),
             ["alliances"] = NextOf(alliances), ["clans"] = NextOf(clans), ["cultures"] = NextOf(cultures), ["religions"] = NextOf(religions),
             ["languages"] = NextOf(languages), ["families"] = NextOf(families), ["relations"] = NextOf(world.diplomacy.Where(relation => relation?.data != null))
         }.WriteTo(json);

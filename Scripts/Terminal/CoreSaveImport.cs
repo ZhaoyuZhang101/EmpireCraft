@@ -147,6 +147,9 @@ public static partial class CoreSaveExport
         // 世界统计、时间、法则
         if (root["map_stats"] is JObject stats) Json.Populate(stats.CreateReader(), map.mapStats);
         map.mapStats.world_time = (double?)root["world_time"] ?? map.mapStats.world_time;
+        // 人物编号池：核心里新建的人、人物表凭空造的人占过的号，回到游戏后原版别再发一遍
+        long nextUnit = (long?)root["next"]?["units"] ?? 0L;
+        if (nextUnit > map.mapStats.id_unit) map.mapStats.id_unit = nextUnit;
         if (root["laws"] is JObject laws)
             foreach (JProperty law in laws.Properties())
             {
