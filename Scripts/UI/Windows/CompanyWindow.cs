@@ -14,8 +14,9 @@ using NeoModLoader.General.UI.Window;
 using NeoModLoader.General.UI.Window.Layout;
 using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
-using Cell = EmpireCraft.Scripts.UI.Components.WideKit.Cell;
+using Cell =EmpireCraft.Scripts.UI.Components.WideKit.Cell;
 using Tone = EmpireCraft.Scripts.UI.Components.WideKit.ButtonTone;
 
 namespace EmpireCraft.Scripts.UI.Windows;
@@ -27,7 +28,8 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //     页签(图标 + 右侧计数)；
 //   · 产业格局：四格主指标；行业卡两栏(卡头行业图标、集中程度与行情小标；叠色占比条 + 图例；头三家的表；外资占比的提醒)；
 //   · 势力：四格主指标；财阀卡两栏(经济份额条、旗下、捐助、在朝、游说、大而不倒、旗下公司、拆分)；特许公司卡；皇商；外国资本表；国家资本；
-//   · 城市：左栏各城表(点选)，右栏选中那座城(四格、叠色条、各家的表、在地图上看厂区、城市窗口)；
+//   · 城市：上面本国简图(各城按产值/官办占/商号数上色，点城；12-01 代替原来的各城表)，下面选中那座城整宽
+//     (四格、叠色条、各家的表、在地图上看厂区、城市窗口)；
 //   · 公司详情：主指标、概况(各项一行一行在 DrawCompanyFacts，按钮在 DrawCompanyActions)、份额、股价、经营业务、大事记；
 //     特许公司另一套：治下各城、特许状、股东与分红、收归国有、董事会、股价；
 //   · 公司名录(可只看某家财阀旗下)、财富榜、股市(特许公司标「特许」)。
@@ -113,6 +115,9 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
 
     protected override void OnOpen()
     {
+        // 城市页的简图：打开时重新取样，不接着上回看的那一片
+        RealmMiniMap.Invalidate();
+        ClaimTargetMap.ForgetViews();
         if (_pendingPage < 0) return;
         _page = (Page)_pendingPage;
         _companyId = _pendingCompany;
@@ -820,6 +825,17 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
     }
 
     // ───────── 城市 ─────────
+    // 上面本国简图(点城)，下面选中那座城的详情(整宽)
+    private const float CityMapWidth = PageWidth - 12f, CityMapHeight = 180f;
+    // 上色分几档；图上至多标几座城(放得够大，一格不超过两块地时多标些)
+    private const int CityMapSteps = 5, CityMapLabels = 12, CityMapLabelsNear = 24;
+    private static readonly Color32 MapValueLow = new(104, 96, 54, 255), MapValueHigh = new(243, 195, 74, 255), MapStateLow = new(58, 82, 86, 255),
+        MapEmpty = new(66, 68, 54, 255), MapMarker = new(242, 238, 226, 255);
+    private static readonly Color MapLabel = new(0.95f, 0.93f, 0.89f);
+    // 简图上色：0 产值、1 官办(国企)占、2 商号(公司)数
+    private int _cityMapMode;
+    private SimpleText _cityMapHover;
+
     private void DrawCities(AutoVertLayoutGroup page)
     {
         if (NoRealm(page, LM.Get("company_page_cities"))) return;
@@ -831,36 +847,207 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
         }
         CityBook chosen = _books.FirstOrDefault(book => book.city.id == _cityId) ?? _books[0];
         _cityId = chosen.city.id;
-        const float listWidth = 122f;
-        float detailWidth = PageWidth - listWidth - UIHelper.CardGap;
-        var columns = page.BeginColumns(PageWidth);
-        DrawCityList(columns.BeginPanel(listWidth), listWidth, chosen);
-        DrawCityDetail(columns.BeginPanel(detailWidth, true), detailWidth, chosen);
+        DrawCityMap(page, chosen);
+        DrawCityDetail(page.BeginPanel(PageWidth, true), PageWidth, chosen);
     }
 
-    // 各城一览：按产值排，点选
-    private void DrawCityList(AutoVertLayoutGroup card, float width, CityBook chosen)
+    // 本国简图(用户 2026-12-01 "这里的各城能换成地图吗"，代替原来左栏的各城表)：底图、缩放拖动同外交、选目标那张(RealmMiniMap +
+    // ClaimTargetMap)；本国各城按产值、官办(国企)占、商号(公司)数上色，越亮越多，选中的城描白框；产值(或所选那一项)前几的城标点写名，
+    // 放大后多写几个；指着一座城，图下那一行换成它的数，点一下下面的详情改看它。图停在哪一片按本国记着，换上色、换城都不跳
+    private void DrawCityMap(AutoVertLayoutGroup page, CityBook chosen)
     {
-        card.AddCardHead(width, CoIcon("page_cities"), LM.Get("company_card_city_list"));
-        var table = card.BeginInset(width);
-        const float sites = 13f, firms = 13f, value = 26f;
-        table.AddLedgerHeader(LM.Get("company_col_city"), Cell.Text(LM.Get("company_col_sites"), null, sites),
-            Cell.Text(Word("company_col_count"), null, firms), Cell.Text(LM.Get("company_col_output"), null, value));
-        Sprite icon = CoIcon("page_cities");
-        int row = 0;
-        foreach (CityBook book in _books.Take(40))
+        var card = page.BeginPanel(PageWidth);
+        card.AddCardHead(PageWidth, CoIcon("page_cities"), Word("company_card_city_map"), WideKit.Gold,
+            string.Format(LM.Get("company_city_map_note"), _books.Count));
+        var realmCities = new HashSet<long>();
+        var realmKingdoms = new HashSet<Kingdom>();
+        foreach (City city in _realm.Cities)
         {
-            long cityId = book.city.id;
-            table.AddLedgerRow(row++, null, icon, book.city.GetCityName(), WideKit.Value, book == chosen, () =>
-                {
-                    _cityId = cityId;
-                    Refresh();
-                },
-                Cell.Text(book.firms.Values.Sum(held => held.sites).ToString(), WideKit.Value, sites),
-                Cell.Text(book.firms.Count.ToString(), WideKit.Value, firms), Cell.Text(Money(book.total), WideKit.Gold, value));
+            realmCities.Add(city.id);
+            if (city.kingdom?.data != null) realmKingdoms.Add(city.kingdom);
         }
-        if (_books.Count > 40) card.AddParagraph(width, string.Format(LM.Get("company_more_cities"), _books.Count - 40), 6, WideKit.Muted);
-        card.AddParagraph(width, "· " + LM.Get("company_city_list_hint"), 6, WideKit.Muted);
+        RectInt home;
+        try
+        {
+            RealmMiniMap.MapData full = RealmMiniMap.Snapshot();
+            home = RealmMiniMap.Region(full, realmKingdoms, CityMapWidth / CityMapHeight);
+        }
+        catch (Exception exception)
+        {
+            NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][公司] 城市简图没画成: {exception.Message}");
+            return;
+        }
+        ClaimTargetMap view = null;
+        card.AddChipRow(CityMapWidth,
+            (LM.Get("company_city_map_value"), _cityMapMode == 0, (UnityAction)(() => SetCityMapMode(0))),
+            (Word("company_kpi_state_short"), _cityMapMode == 1, (UnityAction)(() => SetCityMapMode(1))),
+            (Word("company_kpi_count"), _cityMapMode == 2, (UnityAction)(() => SetCityMapMode(2))),
+            (LM.Get("mini_map_home"), false, (UnityAction)(() => view?.Home())),
+            (LM.Get("mini_map_whole"), false, (UnityAction)(() => view?.Whole())));
+
+        Dictionary<long, CityBook> byCity = _books.ToDictionary(book => book.city.id);
+        int mode = _cityMapMode;
+        float Measure(CityBook book) => mode == 1 ? StateShare(book) : mode == 2 ? book.firms.Count : book.total;
+        float top = mode == 1 ? 1f : Mathf.Max(1f, _books.Max(Measure));
+        Color32 low = mode == 1 ? MapStateLow : MapValueLow, high = mode == 1 ? RealmMiniMap.Cyan : MapValueHigh;
+        string legend = CityMapLegend();
+        long chosenId = chosen.city.id;
+        _cityMapHover = null;
+
+        // 按图上现在看的这一片(地块坐标)画一帧
+        ClaimTargetMap.Frame Draw(RectInt tiles)
+        {
+            RealmMiniMap.MapData map = RealmMiniMap.Snapshot(tiles);
+            int kingdoms = map.Kingdoms.Count, cities = map.Cities.Count;
+            // 各国：本国(连同帝国里的成员国)没城的地按"没有工坊"压暗，别国淡淡带点国色
+            var ownKingdom = new bool[kingdoms];
+            var kingdomColor = new Color32[kingdoms];
+            for (int i = 0; i < kingdoms; i++)
+            {
+                ownKingdom[i] = realmKingdoms.Contains(map.Kingdoms[i]);
+                kingdomColor[i] = ownKingdom[i] ? MapEmpty : RealmMiniMap.Mix(RealmMiniMap.KingdomColor(map.Kingdoms[i]), RealmMiniMap.Grey, 0.8f);
+            }
+            // 各城：本国有工坊的按所选那一项分五档上色
+            var books = new CityBook[cities];
+            var own = new bool[cities];
+            var cityColor = new Color32[cities];
+            int chosenAt = -1;
+            for (int i = 0; i < cities; i++)
+            {
+                long id = map.Cities[i].id;
+                if (id == chosenId) chosenAt = i;
+                own[i] = realmCities.Contains(id);
+                if (!own[i] || !byCity.TryGetValue(id, out CityBook book)) continue;
+                books[i] = book;
+                int step = Mathf.Clamp(Mathf.RoundToInt(Measure(book) / top * CityMapSteps), 0, CityMapSteps);
+                cityColor[i] = RealmMiniMap.Mix(low, high, step / (float)CityMapSteps);
+            }
+
+            int width = map.Width, height = map.Height;
+            var pixels = new Color32[width * height];
+            var cell = new int[width * height];   // 画边线用的分组：水 -2、无主 -1、本国的城按城(国数 + 城)、其余按国
+            var inside = new bool[width * height];
+            for (int at = 0; at < pixels.Length; at++)
+            {
+                int owner = map.Owner[at];
+                if (owner < 0)
+                {
+                    pixels[at] = owner == -2 ? RealmMiniMap.Water : RealmMiniMap.Wild;
+                    cell[at] = owner;
+                    continue;
+                }
+                int city = map.City[at];
+                if (city >= 0 && own[city])
+                {
+                    pixels[at] = books[city] != null ? cityColor[city] : MapEmpty;
+                    cell[at] = kingdoms + city;
+                    inside[at] = true;
+                    continue;
+                }
+                pixels[at] = kingdomColor[owner];
+                cell[at] = owner;
+                inside[at] = ownKingdom[owner];
+            }
+            // 边线：城与城之间淡、本国外沿深，选中的城描白框
+            int chosenCell = chosenAt >= 0 ? kingdoms + chosenAt : int.MinValue;
+            var lit = new bool[pixels.Length];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int at = y * width + x, g = cell[at];
+                for (int side = 0; side < 2; side++)
+                {
+                    int other = side == 0 ? (x + 1 < width ? at + 1 : -1) : (y + 1 < height ? at + width : -1);
+                    if (other < 0 || cell[other] == g) continue;
+                    int h = cell[other];
+                    if (g == chosenCell || h == chosenCell)
+                    {
+                        pixels[at] = pixels[other] = RealmMiniMap.White;
+                        lit[at] = lit[other] = true;
+                    }
+                    else if ((g >= 0 || h >= 0) && !lit[at])
+                        pixels[at] = RealmMiniMap.Mix(pixels[at], RealmMiniMap.Ink, inside[at] != inside[other] ? 0.8f : 0.5f);
+                }
+            }
+
+            var frame = new ClaimTargetMap.Frame { Width = width, Height = height, Pixels = pixels };
+            // 城标与城名：选中的必标，其余按所选那一项从大到小取前几个(放大后多些)
+            int limit = map.Step <= 2 ? CityMapLabelsNear : CityMapLabels, named = 0;
+            foreach (int i in Enumerable.Range(0, cities).Where(i => books[i] != null)
+                         .OrderByDescending(i => i == chosenAt).ThenByDescending(i => Measure(books[i])))
+            {
+                if (i != chosenAt && named >= limit) break;
+                WorldTile tile = map.Cities[i].getTile();
+                if (tile == null || tile.x < map.X0 || tile.y < map.Y0) continue;
+                int mx = (tile.x - map.X0) / map.Step, my = (tile.y - map.Y0) / map.Step;
+                if (mx >= width || my >= height) continue;
+                if (i != chosenAt) named++;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int px = mx + dx, py = my + dy;
+                    if (px < 0 || py < 0 || px >= width || py >= height) continue;
+                    pixels[py * width + px] = dx == 0 && dy == 0 ? i == chosenAt ? RealmMiniMap.White : MapMarker : RealmMiniMap.Ink;
+                }
+                frame.AddLabel(mx, my + 4, map.Cities[i].GetCityName(), i == chosenAt ? Color.white : MapLabel, i == chosenAt ? 7 : 6);
+            }
+
+            frame.OnClick = (x, y) =>
+            {
+                int city = map.City[y * width + x];
+                if (city < 0 || books[city] == null || map.Cities[city].id == _cityId) return;
+                _cityId = map.Cities[city].id;
+                Refresh();
+            };
+            frame.OnHover = (x, y) =>
+            {
+                if (_cityMapHover?.text == null) return;
+                _cityMapHover.text.text = (x < 0 ? null : CityMapHover(map, books, own, ownKingdom, x, y)) ?? legend;
+            };
+            if (_cityMapHover?.text != null) _cityMapHover.text.text = legend;
+            return frame;
+        }
+
+        view = ClaimTargetMap.Create(card.transform, CityMapWidth, CityMapHeight, home, Draw, "company:" + _realm.Key);
+        _cityMapHover = card.AddParagraph(PageWidth, legend, 6, WideKit.Soft);
+    }
+
+    private void SetCityMapMode(int mode)
+    {
+        if (_cityMapMode == mode) return;
+        _cityMapMode = mode;
+        Refresh();
+    }
+
+    // 本城工坊产值里官办(国企)占几成
+    private static float StateShare(CityBook book) =>
+        book.total <= 0f ? 0f : book.firms.Where(pair => pair.Key.state).Sum(pair => pair.Value.value) / book.total;
+
+    // 图例(字色即图上的颜色)
+    private string CityMapLegend() => string.Join("  ",
+        Word(_cityMapMode == 1 ? "company_city_map_legend_state" : _cityMapMode == 2 ? "company_city_map_legend_count" : "company_city_map_legend_value")
+            .ColorString(_cityMapMode == 1 ? WideKit.Cyan : WideKit.Gold),
+        Word("company_city_map_legend_empty").ColorString("#8C8E78"),
+        LM.Get("company_city_map_legend_other").ColorString("#8A8F80"),
+        LM.Get("company_city_map_legend_picked").ColorString("#FFFFFF"),
+        LM.Get("mini_map_zoom_hint").ColorString(WideKit.Muted));
+
+    // 指着图上哪一格：本国有工坊的城写产值、厂区、几家、官办占；没工坊的写"没有工坊"；别国只写国名
+    private string CityMapHover(RealmMiniMap.MapData map, CityBook[] books, bool[] own, bool[] ownKingdom, int x, int y)
+    {
+        int at = y * map.Width + x, owner = map.Owner[at];
+        if (owner < 0) return null;
+        int city = map.City[at];
+        if (city < 0 || !own[city])
+            return map.Kingdoms[owner].GetKingdomName().ColorString(WideKit.Soft) + "  " +
+                   (ownKingdom[owner] ? Word("company_city_map_empty") : LM.Get("company_city_map_other")).ColorString(WideKit.Muted);
+        string name = map.Cities[city].GetCityName().ColorString(WideKit.Gold);
+        CityBook book = books[city];
+        if (book == null) return name + "  " + Word("company_city_map_empty").ColorString(WideKit.Muted);
+        string numbers = string.Format(Word("company_city_map_hover"), Money(book.total), book.firms.Values.Sum(held => held.sites),
+            book.firms.Count, Pct(StateShare(book)));
+        return name + "  " + numbers.ColorString(WideKit.Value) +
+               (book.city.id == _cityId ? "" : "  " + LM.Get("company_city_map_click").ColorString(WideKit.Muted));
     }
 
     // 选中的城：四格、各家占本城产值几成、各家的厂区与用工
