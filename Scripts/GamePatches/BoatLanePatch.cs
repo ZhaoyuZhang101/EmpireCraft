@@ -12,6 +12,7 @@ namespace EmpireCraft.Scripts.GamePatches;
 // 按 RoadNetwork.SeaPath 在地块上寻路(航线上的海面代价低，所以会并到航线上)，与画出来的航线同样削角平滑后落到格子上，
 // 走在航线上的那段就与虚线重合；平滑后切到岸上的几格就地绕开(小范围广度优先)，绕不开就照旧用原版的路。
 // 近处(打渔、进出港)照原版。
+// 纯净地图的虚拟船(船队账，见 BoatLedger)也走这套路径(见 WaterPath)。
 public class BoatLanePatch : GamePatch
 {
     public ModDeclare declare { get; set; }
@@ -46,7 +47,7 @@ public class BoatLanePatch : GamePatch
         using var timing = FrameProfiler.Measure("航线·船只改道");
         try
         {
-            List<TileZone> zones = Zones(start.zone, pTileTarget.zone);
+            List<TileZone> zones = Zones(start.zone, pTileTarget.zone, out _);
             if (zones == null || zones.Count < 3) return;
             Smooth(zones, start, pTileTarget);
             if (!Follow(start, pTileTarget, Points) || Path.Count == 0) return;
@@ -61,9 +62,45 @@ public class BoatLanePatch : GamePatch
         }
     }
 
-    // 海上路线：同一对地块半分钟内复用；每帧至多新算两条，超出的这次照原版的路
-    private static List<TileZone> Zones(TileZone from, TileZone to)
+    // 虚拟船从 start 到 end 的水上路径，追加进 path(不含 start、含 end)：远航沿航线(同上面实体船的改道)，
+    // 近处或航线不成时在水面上广度优先找(至多展开 searchLimit 格)。
+    // deferred：这一帧新算航线的名额用完了，下一帧再来(不算找不到)
+    public static bool WaterPath(WorldTile start, WorldTile end, List<WorldTile> path, int searchLimit, out bool deferred)
     {
+        deferred = false;
+        if (start?.zone == null || end?.zone == null || path == null || !end.isGoodForBoat()) return false;
+        if (start == end) return true;
+        if (Mathf.Abs(start.x - end.x) + Mathf.Abs(start.y - end.y) >= MinTiles)
+        {
+            List<TileZone> zones = Zones(start.zone, end.zone, out deferred);
+            if (deferred) return false;
+            if (zones != null && zones.Count >= 3)
+            {
+                Smooth(zones, start, end);
+                if (Follow(start, end, Points) && Path.Count > 0)
+                {
+                    path.AddRange(Path);
+                    return true;
+                }
+            }
+        }
+        return SearchWater(start, end, path, searchLimit);
+    }
+
+    // 只在水面上广度优先找(近处用：不并航线、不占每帧名额)，追加进 path(不含 start、含 end)
+    public static bool SearchWater(WorldTile start, WorldTile end, List<WorldTile> path, int searchLimit)
+    {
+        if (start == null || end == null || path == null || !end.isGoodForBoat()) return false;
+        if (start == end) return true;
+        if (!Bridge(start, end, path, searchLimit)) return false;
+        path.Add(end);
+        return true;
+    }
+
+    // 海上路线：同一对地块半分钟内复用；每帧至多新算两条，超出的这次照原版的路(deferred 为真)
+    private static List<TileZone> Zones(TileZone from, TileZone to, out bool deferred)
+    {
+        deferred = false;
         float now = Time.unscaledTime;
         var key = (from.id, to.id);
         if (Cache.TryGetValue(key, out var cached) && now >= cached.at && now - cached.at < CacheSeconds) return cached.zones;
@@ -72,7 +109,11 @@ public class BoatLanePatch : GamePatch
             _frame = Time.frameCount;
             _computed = 0;
         }
-        if (_computed >= MaxPerFrame) return null;
+        if (_computed >= MaxPerFrame)
+        {
+            deferred = true;
+            return null;
+        }
         _computed++;
         if (Cache.Count > 2000) Cache.Clear();
         List<TileZone> zones = RoadNetwork.SeaPath(from, to);
@@ -122,14 +163,14 @@ public class BoatLanePatch : GamePatch
                 gap = true;
                 continue;
             }
-            if ((gap || !Adjacent(last, tile)) && !Bridge(last, tile, path)) return false;
+            if ((gap || !Adjacent(last, tile)) && !Bridge(last, tile, path, BridgeSearch)) return false;
             gap = false;
             path.Add(tile);
             last = tile;
         }
         if (last != end)
         {
-            if (!Adjacent(last, end) && !Bridge(last, end, path)) return false;
+            if (!Adjacent(last, end) && !Bridge(last, end, path, BridgeSearch)) return false;
             path.Add(end);
         }
         return true;
@@ -161,8 +202,8 @@ public class BoatLanePatch : GamePatch
 
     private static bool Adjacent(WorldTile a, WorldTile b) => Math.Abs(a.x - b.x) <= 1 && Math.Abs(a.y - b.y) <= 1;
 
-    // 两格之间在海面上广度优先找一段(不含两端)接进路径
-    private static bool Bridge(WorldTile from, WorldTile to, List<WorldTile> path)
+    // 两格之间在海面上广度优先找一段(不含两端)接进路径；至多展开 limit 格
+    private static bool Bridge(WorldTile from, WorldTile to, List<WorldTile> path, int limit)
     {
         Dictionary<WorldTile, WorldTile> previous = Previous;
         Queue<WorldTile> queue = Frontier;
@@ -170,7 +211,7 @@ public class BoatLanePatch : GamePatch
         queue.Clear();
         previous[from] = null;
         queue.Enqueue(from);
-        while (queue.Count > 0 && previous.Count < BridgeSearch)
+        while (queue.Count > 0 && previous.Count < limit)
         {
             WorldTile tile = queue.Dequeue();
             if (tile == to) break;

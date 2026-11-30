@@ -188,6 +188,8 @@ public static class EmpireCraftQuantumSpriteLibrary
             render_map = true,
             add_camera_zoom_multiplier = false
         });
+        // 纯净地图船队账的船标(见 BoatLedger)
+        EmpireCraft.Scripts.UI.Components.BoatMarkerRenderer.Init();
     }
     private static void DrawCapturingZones(QuantumSpriteAsset pAsset)
     {

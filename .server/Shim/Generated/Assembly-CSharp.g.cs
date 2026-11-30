@@ -223,6 +223,7 @@ public partial class ActorAsset : global::BaseUnlockableAsset
     public global::System.Boolean show_on_meta_layer = true;
     public global::System.String[] skin_warrior;
     public global::ActorTextureSubAsset texture_asset;
+    public global::System.Collections.Generic.HashSet<global::Actor> units = new();
     public global::System.String zombie_color_hex = "#3B8130";
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void addClanTrait(global::System.String pTrait) { global::EmpireCraft.Server.Shim.Miss("ActorAsset::addClanTrait"); }
@@ -1008,6 +1009,8 @@ public partial class Building : global::BaseSimObject, global::ILoadable<global:
     public global::System.Int32 getResourcesAmount(global::System.String pResourceID) { return global::EmpireCraft.Server.Shim.Miss<global::System.Int32>("Building::getResourcesAmount"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean hasResourcesToCollect() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Building::hasResourcesToCollect"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isAbandoned() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Building::isAbandoned"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isNormal() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Building::isNormal"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -1957,7 +1960,11 @@ public partial class Docks : global::BaseBuildingComponent
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Int32 countBoatTypes(global::System.String pType) { return global::EmpireCraft.Server.Shim.Miss<global::System.Int32>("Docks::countBoatTypes"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean hasOceanTiles() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Docks::hasOceanTiles"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean ifStayingOnGround() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Docks::ifStayingOnGround"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isDockGood() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Docks::isDockGood"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void recalculateOceanTiles() { global::EmpireCraft.Server.Shim.Miss("Docks::recalculateOceanTiles"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -1995,6 +2002,8 @@ public partial class EffectsLibrary : global::AssetLibrary<global::EffectAsset>
 {
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static global::BaseEffect spawn(global::System.String pID, global::WorldTile pTile = null, global::System.String pParam1 = null, global::System.String pParam2 = null, global::System.Single pFloatParam1 = 0f, global::System.Single pX = -1f, global::System.Single pY = -1f, global::Actor pActor = null) { return global::EmpireCraft.Server.Shim.Miss<global::BaseEffect>("EffectsLibrary::spawn"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::BaseEffect spawnAtTile(global::System.String pID, global::WorldTile pTile, global::System.Single pScale) { return global::EmpireCraft.Server.Shim.Miss<global::BaseEffect>("EffectsLibrary::spawnAtTile"); }
     public EffectsLibrary() { }
 }
 public partial class EquipmentAsset : global::ItemAsset
@@ -2758,6 +2767,7 @@ public partial class MapRegion
     public global::MapChunk chunk;
     public global::TileIsland island;
     public global::System.Collections.Generic.List<global::MapRegion> neighbours = new();
+    public global::System.Collections.Generic.List<global::WorldTile> tiles = new();
     public MapRegion() { }
 }
 public partial class MapStats
@@ -3458,6 +3468,8 @@ public static partial class QuantumSpriteManager
 public delegate void QuantumSpriteUpdater(global::QuantumSpriteAsset pAsset);
 public static partial class Randy
 {
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::UnityEngine.Vector2 randomPointOnCircle(global::System.Single pRadiusMinInclusive, global::System.Single pRadiusMaxExclusive) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Vector2>("Randy::randomPointOnCircle"); }
 }
 public partial class RegionPathFinder
 {
@@ -3829,6 +3841,7 @@ public partial class TerraformOptions : global::Asset
 }
 public partial class TileIsland
 {
+    public global::ListPool<global::Docks> docks;
     public TileIsland() { }
 }
 public partial class TileLibrary : global::TileLibraryMain<global::TileType>

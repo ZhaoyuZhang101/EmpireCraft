@@ -284,6 +284,9 @@ public static class CityExtension
         // 建筑台账(见 CityLedger)：纯净地图下民居、仓库、市集等只记账、不落成原版建筑；null = 没有
         public CityWorks works;
         public bool ShouldSerializeworks() => works != null && (works.lots.Count > 0 || works.building != null);
+        // 船队账(见 BoatLedger)：纯净地图下港口的商船、渔船只记几艘，不生成原版船；null = 没有
+        public PortBoats boats;
+        public bool ShouldSerializeboats() => boats != null && boats.Total > 0;
     }
     
     private static int GetZoneId(TileZone zone)

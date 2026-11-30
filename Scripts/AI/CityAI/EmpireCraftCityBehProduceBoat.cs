@@ -8,7 +8,8 @@ namespace EmpireCraft.Scripts.AI.CityAI;
 // 造船：沿用原版码头造船(渔船、商船、运输船)，但运输船要本城文化研究了远洋航海才造，之前改造渔船——
 // 早期不能乘运输船跨海殖民(群友反馈"铜器时代跨州殖民")。
 // 留在原版"produce_boat"任务里(InPlace)：并进模组大任务时排在"城市参与叛乱"后面，那一步对帝国都城、无主城返回 Stop，
-// 这些城就永远轮不到造船。仓里金子不够时缺的由城库付(见 BoatFunding)
+// 这些城就永远轮不到造船。仓里金子不够时缺的由城库付(见 BoatFunding)。
+// 纯净地图下不生成原版船，只在港口的船队账上加一艘(见 BoatLedger.TryBuild)
 public class EmpireCraftBehCheckBoat: GameAICityBase
 {
     public override bool InPlace => true;
@@ -31,6 +32,12 @@ public class EmpireCraftBehCheckBoat: GameAICityBase
         Building buildingOfType = pCity.getBuildingOfType("type_docks", pCountOnlyFinished: true, pRandom: true);
         if (buildingOfType == null)
         {
+            return BehResult.Continue;
+        }
+        // 纯净地图：船只记在港口的船队账上，不生成原版船(见 BoatLedger)
+        if (EmpireCraft.Scripts.GeneralSystems.BoatLedger.Uses(pCity))
+        {
+            if (EmpireCraft.Scripts.GeneralSystems.BoatLedger.TryBuild(pCity, buildingOfType)) pCity.timer_build_boat = 10f;
             return BehResult.Continue;
         }
         Actor actor = BuildBoatFromHere(buildingOfType.component_docks, pCity);

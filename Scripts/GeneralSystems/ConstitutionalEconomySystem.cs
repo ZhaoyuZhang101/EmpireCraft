@@ -134,6 +134,25 @@ public static class ConstitutionalEconomySystem
         PruneTrade(state);
     }
 
+    // 船队账的商船回港卸货(纯净地图，见 BoatLedger)：同原版商船回港时记的那笔(见 AfterUnload)
+    public static void RecordVoyage(City origin, City destination, bool foreign, int gold)
+    {
+        if (origin == null || destination == null || origin == destination || World.world == null || gold <= 0 ||
+            origin.isRekt() || destination.isRekt()) return;
+        Empire empire = origin.kingdom?.GetEmpire();
+        ConstitutionalEconomyState state = Ensure(empire);
+        if (state == null || empire.IsArchived() || empire.isRekt()) return;
+        state.recent_trade.Add(new CompletedTradeVoyage
+        {
+            timestamp = World.world.getCurWorldTime(),
+            origin_city_id = origin.id,
+            destination_city_id = destination.id,
+            foreign_kingdom = foreign,
+            delivered_gold = Math.Min(Config.max_gold_per_voyage, gold)
+        });
+        PruneTrade(state);
+    }
+
     // 市场交换(无小人模式，见 MarketSystem)：记作一次商队往来，城市就业的"近期航运"、资本主义萌芽都会计入
     public static void RecordTrade(City origin, City destination, bool foreign, int gold)
     {

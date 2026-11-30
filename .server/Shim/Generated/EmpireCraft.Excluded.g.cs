@@ -163,6 +163,13 @@ namespace EmpireCraft.Scripts.UI.Components
     {
         public AdvancedButton() { }
     }
+    public static partial class BoatMarkerRenderer
+    {
+        public const global::System.String GameplayId = "ec_virtual_boats";
+        public const global::System.String MapId = "ec_virtual_boat_marks";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Init() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.BoatMarkerRenderer::Init"); }
+    }
     public static partial class BundledTerritoryFonts
     {
         public const global::System.String Seal = "Jingfeng_ZSKSS";

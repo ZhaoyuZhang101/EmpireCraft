@@ -22,7 +22,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     且运输船的总运力装得下派去登陆的军；每艘运力按时代：楼船 200 人、远洋帆船 400、蒸汽运兵船 1500、现代运兵船 3000
 //     (以前每艘 1500 × 舰种倍数，现代两艘就运 1.2 万人)；
 //   · 封锁：港口外的海区被敌方控制，港口的海上商路中断、跨海建城暂停，海外登陆部队断了补给。
-//   · 旗舰：开着「军团统领实体」时每支舰队一艘旗舰(原版运兵船，挂在母港码头)跟着兵牌走；关掉就只有兵牌。
+//   · 旗舰：开着「军团统领实体」时每支舰队一艘旗舰(原版运兵船，挂在母港码头)跟着兵牌走；关掉就只有兵牌；纯净地图下没有旗舰。
 //   · 澳宋(见 AosongNavyRules、TransmigrantSystem.NavalState)：全军一支海军，大区、殖民地都按澳洲人的海军科技算，按阶段定额造舰。
 public static class NavySystem
 {
@@ -781,8 +781,8 @@ public static class NavySystem
     // beats：这一趟结几拍(世界过了几秒，见 CorpsSystem.Update)；每支舰队连走几拍，清单与旗舰只过一回
     public static void SecondTick(int beats = 1)
     {
-        // 纯净地图模式关掉了统领实体，但船保留
-        bool flagships = CorpsSystem.GeneralUnits || PureMapMode.Enabled;
+        // 纯净地图模式下船都是虚拟的(见 BoatLedger)：旗舰不下水，已有的撤编，海上只看舰队兵牌
+        bool flagships = CorpsSystem.GeneralUnits && !PureMapMode.Enabled;
         foreach ((Kingdom kingdom, FleetData fleet) in All().ToList())
         {
             for (int beat = 0; beat < beats; beat++) StepZone(fleet);
