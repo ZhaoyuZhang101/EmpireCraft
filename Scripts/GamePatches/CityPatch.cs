@@ -772,6 +772,9 @@ public class CityPatch : GamePatch
 
         bool reachedThird = occupiedCities * 3 >= totalCities;
         if (!hitEmpireCapital && !reachedThird) return false;
+        // 迫降要攻城一方在两国的仗里真占上风。以前不看战况：国库一时见底(+35)、都城一失(+25)就近乎必降，
+        // 打着胜仗的帝国也会把核心国连同各行省整个交出去
+        if (!CapturerAhead(attackerKingdom, defenderEmpire.CoreKingdom, defenderKingdom)) return false;
 
         int surrenderChance = CalculateEmpirePressureSurrenderChance(defenderEmpire, hitEmpireCapital, reachedThird);
         if (surrenderChance <= 0) return false;
@@ -796,10 +799,41 @@ public class CityPatch : GamePatch
             cityOnly = true;
         }
 
-        defenderEmpire.CoreKingdom.EndWarWith(attackerEmpire.CoreKingdom);
-        defenderKingdom.EndWarWith(attackerEmpire.CoreKingdom);
+        // 投降的一方认输。以前写成 defender.EndWarWith(attacker)：EndWarWith 判的是后一国输，
+        // 迫降以后整场仗反倒记成攻城一方战败、由它向投降的一方求和赔款
+        SurrenderWars(defenderEmpire.CoreKingdom, attackerEmpire.CoreKingdom);
+        SurrenderWars(defenderKingdom, attackerEmpire.CoreKingdom);
         TranslateHelper.LogEmpirePressureSurrender(attackerEmpire, defenderEmpire, targetName, cityOnly);
         return true;
+    }
+
+    // 攻城一方在与守方(帝国核心或丢城那国)交战的各场仗里合计所得多于所失。所得、所失同战争窗口(见 WarGoalSystem.Gains)：
+    // 对方少了的城加己方占了大半的对方城。这座城刚清掉占领进度、还没易主，另算一座
+    internal static bool CapturerAhead(Kingdom capturer, Kingdom core, Kingdom owner)
+    {
+        if (capturer == null) return false;
+        int gained = 1, lost = 0;
+        bool any = false;
+        foreach (War war in capturer.getWars().ToList())
+        {
+            if (!IsWarRelevantToCapture(war, capturer, capturer, core) && !IsWarRelevantToCapture(war, capturer, capturer, owner))
+                continue;
+            (int attackerGain, int defenderGain) = WarGoalSystem.Gains(war);
+            bool attacking = IsKingdomRepresentedOnWarSide(war, capturer, true);
+            gained += attacking ? attackerGain : defenderGain;
+            lost += attacking ? defenderGain : attackerGain;
+            any = true;
+        }
+        return any && gained > lost;
+    }
+
+    // loser 在与 victor(连同各自帝国)交战的各场仗里认输：主攻、主守认输即整场以对方胜收场，盟国认输只退出
+    internal static void SurrenderWars(Kingdom loser, Kingdom victor)
+    {
+        if (loser?.data == null || victor == null || loser == victor) return;
+        foreach (War war in loser.getWars().ToList())
+            if (war != null && war.isAlive() && !war.hasEnded() && AreKingdomsOpposingInWar(war, loser, victor))
+                war.lostWar(loser);
     }
 
     private static int CalculateEmpirePressureSurrenderChance(Empire defenderEmpire, bool hitEmpireCapital, bool reachedThird)
@@ -865,7 +899,7 @@ public class CityPatch : GamePatch
         foreach (var kingdom in surrenderedKingdoms)
         {
             ForceSurrenderKingdomTo(kingdom, occupier, capturedCity);
-            kingdom.EndWarWith(occupier);
+            SurrenderWars(kingdom, occupier);
         }
     }
     public static bool countWarriors(City __instance, ref int __result)
