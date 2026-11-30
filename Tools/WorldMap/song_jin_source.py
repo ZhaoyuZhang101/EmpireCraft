@@ -16,8 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from preset_tools import T, death, event, famous, load_era, person, polity, rel_step, relation, update_cities, write_era  # noqa: E402
 
 ALTS = {
-    # 颍昌府(1105~金改许州)，岳飞颍昌之战在此
-    "xuchang": ["-200|许|Xu", "580|许昌|Xuchang", "1105|许州|Xuzhou", "1141|颍昌|Yingchang"],
+    # 颍昌府(1105~金改许州)，岳飞颍昌之战在此。城表的旧称是各剧本脚本共用的整列，这里要写全：
+    # 少写一条，重跑就会把别的脚本加的删掉(1912 许州是日军侵华剧本 sino_japanese_source.py 加的)
+    "xuchang": ["-200|许|Xu", "580|许昌|Xuchang", "1105|许州|Xuzhou", "1141|颍昌|Yingchang", "1912|许州|Xuzhou"],
 }
 
 # 1190 年以后才有的国，或 1140 年已经没了的
