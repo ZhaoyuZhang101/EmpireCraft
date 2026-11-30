@@ -57,6 +57,28 @@ public static class FlagPlate
             .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
     }
 
+    // 卡片标题条(同 UIHelper.AddCardTitle)，头上的图标换成本国小圆徽(见 KingdomFlagSystem.BadgeIcon)；没有圆徽的(原始部落)不挂图标
+    public static AutoHoriLayoutGroup AddBadgeTitle(this AutoVertLayoutGroup card, float width, Sprite badge, string title, string titleHex,
+        string headerValue)
+    {
+        float inner = width - 12f;
+        var bar = card.BeginHoriGroup(new Vector2(inner, 14f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
+        UIHelper.AddLayoutIcon(bar.transform, badge, 11f);
+        float room = inner - (badge != null ? 14f : 0f) - 3f * 2f;
+        float valueWidth = string.IsNullOrEmpty(headerValue) ? 0f
+            : Mathf.Min(room * 0.6f, Mathf.Max(room - UIHelper.EstimateTextWidth(title ?? "", 9) - 4f, room * 0.35f));
+        bar.AddTextIntoHoriLayout((title ?? "").ColorString(titleHex), true, TextAnchor.MiddleLeft, new Vector2(room - valueWidth, 13f))
+            .UseFixedFontSize(9, HorizontalWrapMode.Overflow);
+        if (valueWidth > 0f)
+        {
+            var value = bar.AddTextIntoHoriLayout(headerValue.ColorString("#C8C2B4"), true, TextAnchor.MiddleRight, new Vector2(valueWidth, 13f));
+            value.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+            HoverMarqueeText.Attach(value);
+        }
+        card.AddTextIntoVertLayout("", false, TextAnchor.MiddleCenter, new Vector2(inner, 2f));
+        return bar;
+    }
+
     // 沿革一行：小旗、年份、说明，隔行垫底
     public static AutoHoriLayoutGroup AddFlagHistoryRow(this AutoVertLayoutGroup card, float cardWidth, int index, Sprite flag, string date,
         string text, bool current)

@@ -64,7 +64,10 @@ public class TempFac_谋求统一 : TemporaryFaction
         return result;
     }
 
-    // 打得的各家，照朝堂自己挑的先后(同一家可能出现两回)
+    // 打得的各家，照朝堂自己挑的先后(同一家可能出现两回)：先打本朝都城所在天下里的，同一档按离都城远近，最后才轮到只因据有
+    // 四分之一的城才算天下一家的外天下(用户 2026-11-30 明清剧本"清朝不南下""北方领土太大"：清占着大片草原，整个草原天下直到
+    // 伏尔加都算它的统一范围，以前按全图国家的排列取第一家，屡屡挑中京城够不着的俄罗斯边疆伯爵领、同一家连打六回，
+    // 打不下的远战占着开战名额，中原的割据各国一直没去打)
     private static IEnumerable<Kingdom> Targets(Empire empire)
     {
         Kingdom core = empire.CoreKingdom;
@@ -85,6 +88,14 @@ public class TempFac_谋求统一 : TemporaryFaction
         if (realmLead != null && TianxiaSystem.BarsContender(realmLead, core)) yield break;
         HashSet<Kingdom> occupiers = Occupiers(realmLead, core);
         double ours = WarSituation.Power(empire);
+        WorldTile home = core.capital?.getTile();
+        var found = new List<(Kingdom target, int tier, float distance)>();
+        void Add(Kingdom target)
+        {
+            WorldTile there = target.capital?.getTile();
+            found.Add((target, TianxiaSystem.LeadOf(target.capital) == realmLead ? 0 : 1,
+                home == null || there == null ? float.MaxValue : Toolbox.SquaredDistTile(home, there)));
+        }
         // 接壤的、同种族的别家帝国成员(按国一次算好；以前每看一国就重算一遍邻国)
         var memberNeighbours = new HashSet<Kingdom>(empire.GetKingdomNeighbours()
             .Where(k => k != null && k.IsInEmpire() && k.getSpecies() == core.getSpecies()));
@@ -108,7 +119,7 @@ public class TempFac_谋求统一 : TemporaryFaction
                     if (rival != null && Allowed(rival.CoreKingdom) && ours >= WarSituation.Power(rival) &&
                         rival.kingdoms_list.Any(member => member != null && !member.isRekt() && WarReach.WarNear(core, member)))
                     {
-                        yield return rival.CoreKingdom;
+                        Add(rival.CoreKingdom);
                         continue;
                     }
                 }
@@ -118,7 +129,7 @@ public class TempFac_谋求统一 : TemporaryFaction
                 Empire theirs = kingdom.GetEmpire();
                 if (Allowed(theirs.CoreKingdom) && ours > WarSituation.Power(theirs))
                 {
-                    yield return theirs.CoreKingdom;
+                    Add(theirs.CoreKingdom);
                     continue;
                 }
             }
@@ -127,8 +138,9 @@ public class TempFac_谋求统一 : TemporaryFaction
             // 以前只认原版邻城(地块相接，Empire.IsNeighbourWith)，隔着无人区的天下各家朝廷提不出统一；真接壤却走不通的开战闸本来也拦
             if (WarReach.WarNear(core, kingdom) && kingdom.species_id == core.species_id &&
                 !kingdom.isInWarWith(core) && Allowed(kingdom) && ours > WarSituation.Power(kingdom))
-                yield return kingdom;
+                Add(kingdom);
         }
+        foreach (var entry in found.OrderBy(entry => entry.tier).ThenBy(entry => entry.distance)) yield return entry.target;
     }
 
     // 占着本朝天下里的城的外国(本帝国成员、野生国不算)。只打同一天下(SameRealm)以后，都城在天下外、

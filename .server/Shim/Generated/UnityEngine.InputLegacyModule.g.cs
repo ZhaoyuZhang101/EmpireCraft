@@ -4,6 +4,7 @@ namespace UnityEngine
 {
     public partial class Input
     {
+        public static global::System.Boolean anyKey { get; set; }
         public static global::UnityEngine.Vector3 mousePosition { get; set; }
         public static global::UnityEngine.Vector2 mouseScrollDelta { get; set; }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

@@ -1,36 +1,36 @@
-Assembly-CSharp  CoreSystemObject`1  refs=6430
-      6369  TData data
+Assembly-CSharp  CoreSystemObject`1  refs=6734
+      6669  TData data
         24  Boolean updateColor(ColorAsset pColor)
-        15  Int32 getAge()
+        19  Int32 getAge()
         14  Void loadData(TData pData)
          4  Boolean isFavorite()
          2  Void save()
          2  String getFoundedDate()
          0  Void Dispose()
          0  String name { }
-Assembly-CSharp  Kingdom  refs=4416
-      1024  City capital
-       849  List`1 cities
-       848  Actor king
-       198  Religion religion
-       196  Boolean isInWarWith(Kingdom pKingdom)
-       181  Boolean wild
-       161  Boolean hasKing()
-       136  IEnumerable`1 getWars(Boolean pRandom)
-       125  Boolean hasEnemies()
+Assembly-CSharp  Kingdom  refs=4551
+      1061  City capital
+       881  List`1 cities
+       863  Actor king
+       207  Boolean isInWarWith(Kingdom pKingdom)
+       200  Religion religion
+       185  Boolean wild
+       167  Boolean hasKing()
+       145  IEnumerable`1 getWars(Boolean pRandom)
+       133  Boolean hasEnemies()
         81  Int32 countTotalWarriors()
         74  Boolean hasAlliance()
         74  Alliance getAlliance()
         66  Boolean hasReligion()
         39  Boolean hasCapital()
-        37  Boolean isCiv()
+        39  Boolean isCiv()
+        37  Boolean isEnemy(Kingdom pKingdomTarget)
         30  Boolean isNeutral()
-        29  Boolean isEnemy(Kingdom pKingdomTarget)
         27  Void setKing(Actor pActor, Boolean pFromLoad)
         23  Void removeKing()
         21  Boolean isOpinionTowardsKingdomGood(Kingdom pKingdom)
+        21  Int32 countCities()
         21  Void setCapital(City pCity)
-        20  Int32 countCities()
         17  Boolean isInWarOnSameSide(Kingdom pKingdom)
         16  Void setReligion(Religion pReligion)
         15  Culture culture
@@ -70,17 +70,18 @@ Assembly-CSharp  Kingdom  refs=4416
          1  Boolean hasLanguage()
          1  Int32 countUnhappyCities()
          1  Religion getReligion()
+         0  Void trySetRoyalClan()
          0  Void Dispose()
          0  Void newCivKingdom(Actor pActor)
          0  Void loadData(KingdomData pData)
          0  Int32 getPopulationPeople()
          0  ColorAsset getColor()
-Assembly-CSharp  NanoObject  refs=4007
-      2423  Int64 id { }
-       643  Boolean isAlive()
-       321  Int64 getID()
+Assembly-CSharp  NanoObject  refs=4199
+      2580  Int64 id { }
+       667  Boolean isAlive()
+       331  Int64 getID()
        295  ColorAsset getColor()
-       284  String name { }
+       285  String name { }
         19  Void setName(String pName, Boolean pTrack)
         12  MetaType meta_type { }
          3  Void setHash(Int32 pHash)
@@ -88,27 +89,27 @@ Assembly-CSharp  NanoObject  refs=4007
          2  Void Dispose()
          2  Boolean hasDied()
          0  Void setDefaultValues()
-Assembly-CSharp  Actor  refs=3975
-       775  ActorData data
-       628  String getName()
-       295  City city
-       270  Boolean isKing()
-       172  Boolean isAdult()
+Assembly-CSharp  Actor  refs=4055
+       788  ActorData data
+       651  String getName()
+       309  City city
+       272  Boolean isKing()
+       179  Boolean isAdult()
        157  Boolean hasTrait(String pTraitID)
-       127  ActorAsset asset
-       110  Int32 renown { }
-        95  Int32 getAge()
+       129  ActorAsset asset
+       112  Int32 renown { }
+        97  Int32 getAge()
         84  Plot plot
         81  Clan clan
-        73  Boolean isCityLeader()
-        68  Void joinCity(City pCity)
+        75  Boolean isCityLeader()
+        71  Void joinCity(City pCity)
         67  Int32 money { }
         48  Culture culture
         48  Boolean isWarrior()
-        43  Boolean isUnitFitToRule()
+        45  Boolean isUnitFitToRule()
         40  Actor lover
         38  Family family
-        37  Boolean isSexMale()
+        38  Boolean isSexMale()
         30  Boolean addTrait(String pTraitID, Boolean pRemoveOpposites)
         29  Int32 stewardship { }
         28  IEnumerable`1 getParents()
@@ -121,8 +122,8 @@ Assembly-CSharp  Actor  refs=3975
         21  Boolean hasCulture()
         21  Void removeTrait(String pTraitID)
         20  Boolean hasClan()
+        19  Void joinKingdom(Kingdom pKingdom)
         19  Void addMoney(Int32 pValue)
-        16  Void joinKingdom(Kingdom pKingdom)
         15  ExecuteEvent goTo(WorldTile pTile, Boolean pPathOnWater, Boolean pWalkOnBlocks, Boolean pWalkOnLava, Int32 pLimitPathfindingRegions)
         14  Void setKingdom(Kingdom pKingdomToSet)
         14  Boolean isFavorite()
@@ -136,6 +137,7 @@ Assembly-CSharp  Actor  refs=3975
         11  Boolean isCameraFollowingUnit()
         10  Boolean isSapient()
         10  Boolean hasPlot()
+         9  Void setLover(Actor pActor)
          9  ActorEquipment equipment
          8  Int32 diplomacy { }
          8  Boolean hasLover()
@@ -148,7 +150,6 @@ Assembly-CSharp  Actor  refs=3975
          6  Int32 age { }
          6  Void stopBeingWarrior()
          5  Void setCity(City pCity)
-         5  Void setLover(Actor pActor)
          4  Int32 level { }
          4  ProfessionAsset profession_asset
          4  Void setTask(String pTaskId, Boolean pClean, Boolean pCleanJob, Boolean pForceAction)
@@ -250,6 +251,7 @@ Assembly-CSharp  Actor  refs=3975
          0  Void u1_checkInside(Single pElapsed)
          0  Void checkAnimationContainer()
          0  Sprite calculateMainSprite()
+         0  Void updatePathMovement()
          0  Boolean isPlacePrivateForBreeding()
          0  Void updateRotations(Single pElapsed)
          0  Void updateChangeScale(Single pElapsed)
@@ -261,25 +263,25 @@ Assembly-CSharp  Actor  refs=3975
          0  static Single FIND_TILE_SQ_DIST
          0  static Single CUR_SQ_DIST
          0  static Single NEW_SQ_DIST
-Assembly-CSharp  City  refs=3874
-      1734  Kingdom kingdom
-       355  List`1 zones
-       315  WorldTile getTile(Boolean pForceRecalc)
+Assembly-CSharp  City  refs=3941
+      1780  Kingdom kingdom
+       360  List`1 zones
+       320  WorldTile getTile(Boolean pForceRecalc)
        198  Vector2 city_center
-       122  Actor leader
-       109  HashSet`1 neighbours_cities
-       101  Religion religion
+       126  Actor leader
+       111  HashSet`1 neighbours_cities
+       102  Religion religion
         77  List`1 buildings
         76  Void joinAnotherKingdom(Kingdom pNewSetKingdom, Boolean pCaptured, Boolean pRebellion)
         55  CityStatus status
         54  Int32 getResourcesAmount(String pResourceID)
         42  Boolean isCapitalCity()
-        35  Boolean hasReligion()
+        36  Boolean hasReligion()
         34  HashSet`1 neighbours_kingdoms
-        31  Kingdom makeOwnKingdom(Actor pActor, Boolean pRebellion, Boolean pFellApart)
+        32  Kingdom makeOwnKingdom(Actor pActor, Boolean pRebellion, Boolean pFellApart)
+        25  Void removeLeader()
         24  Boolean hasLeader()
         24  Void addZone(TileZone pZone)
-        23  Void removeLeader()
         19  WorldTile _city_tile
         18  Void takeResource(String pResourceID, Int32 pAmount)
         17  Int32 countBuildingsType(String pBuildingTypeID, Boolean pCountOnlyFinished)
@@ -401,29 +403,29 @@ Assembly-CSharp  City  refs=3874
          0  Boolean planAllowsToPlaceBuildingInZone(TileZone pZone, TileZone pCenterZone)
          0  Void updateAge()
          0  Boolean hasAnyFood()
-Assembly-CSharp  NanoObjectExtensions  refs=3539
-      3539  static Boolean isRekt(NanoObject pObject)
-Assembly-CSharp  World  refs=3399
-      3391  static MapBox world { }
-         8  static WorldAgeAsset world_era { }
-[hand] NeoModLoader  NeoModLoader.General.LM  refs=3191
-      3104  static String Get(String key)
-        63  static Boolean Has(String key, String lang)
+[hand] NeoModLoader  NeoModLoader.General.LM  refs=3667
+      3576  static String Get(String key)
+        67  static Boolean Has(String key, String lang)
         17  static Void LoadLocales(String pFilePath, Char pSep)
          4  static Void AddToCurrentLocale(String key, String value)
          3  static Void ApplyLocale(Boolean pUpdateTexts)
-Assembly-CSharp  MapBox  refs=3127
-       889  Double getCurWorldTime()
-       553  KingdomManager kingdoms
-       481  CityManager cities
-       227  ActorManager units
-       159  ZoneCalculator zone_calculator
+Assembly-CSharp  NanoObjectExtensions  refs=3650
+      3650  static Boolean isRekt(NanoObject pObject)
+Assembly-CSharp  World  refs=3505
+      3497  static MapBox world { }
+         8  static WorldAgeAsset world_era { }
+Assembly-CSharp  MapBox  refs=3237
+       934  Double getCurWorldTime()
+       572  KingdomManager kingdoms
+       492  CityManager cities
+       230  ActorManager units
+       166  ZoneCalculator zone_calculator
        106  WorldTile GetTile(Int32 pX, Int32 pY)
-        96  WarManager wars
-        93  DiplomacyManager diplomacy
-        63  static Int32 width
+       102  WarManager wars
+        97  DiplomacyManager diplomacy
+        65  static Int32 width
         62  ReligionManager religions
-        57  static Int32 height
+        59  static Int32 height
         36  PlotManager plots
         32  AllianceManager alliances
         29  MetaTypeAsset getCachedMapMetaAsset()
@@ -434,21 +436,22 @@ Assembly-CSharp  MapBox  refs=3127
         18  BuildingManager buildings
         14  MapStats map_stats
         14  BookManager books
+         9  Boolean isPaused()
          8  WorldTile getMouseTilePosCachedFrame()
          7  GameStats game_stats
          6  Camera camera { }
          6  MapChunkManager map_chunk_manager
+         6  Single elapsed
          6  Boolean isBusyWithUI()
          6  Boolean isSelectedPower(String pPower)
-         5  Boolean isPaused()
          5  WorldLaws world_laws
          5  MoveCamera move_camera { }
          5  Double getCurSessionTime()
          5  Vector2 getMousePos()
+         4  Boolean isAnyPowerSelected()
          3  LanguageManager languages
          3  FamilyManager families
          3  CityZoneHelper city_zone_helper
-         3  Boolean isAnyPowerSelected()
          3  ArmyManager armies
          2  SaveManager save_manager
          2  Void loopWithBrush(WorldTile pCenterTile, BrushData pBrush, PowerAction pAction, GodPower pPower)
@@ -485,42 +488,44 @@ Assembly-CSharp  MapBox  refs=3127
          0  Void checkEventBuildingsDestroy()
          0  Void startTheGame(Boolean pForceGenerate)
          0  Void clearWorld()
+         0  Void checkMainSimulationUpdate()
+         0  Void updateSimulation(Single pElapsed)
          0  Single calculateCurElapsed()
          0  static Single TRANSITION_EFFECT_ALPHA
          0  static Single TRANSITION_EFFECT_ALPHA_SPEED
-[hand] UnityEngine.CoreModule  UnityEngine.Mathf  refs=2959
-       438  static Single Max(Single a, Single b)
-       403  static Int32 RoundToInt(Single f)
-       343  static Int32 Max(Int32 a, Int32 b)
-       292  static Single Min(Single a, Single b)
-       182  static Single Clamp01(Single value)
-       181  static Single Clamp(Single value, Single min, Single max)
-       171  static Int32 Min(Int32 a, Int32 b)
-       156  static Int32 FloorToInt(Single f)
-       141  static Int32 Clamp(Int32 value, Int32 min, Int32 max)
-       135  static Single Abs(Single f)
+[hand] UnityEngine.CoreModule  UnityEngine.Mathf  refs=3197
+       500  static Single Max(Single a, Single b)
+       446  static Int32 RoundToInt(Single f)
+       359  static Int32 Max(Int32 a, Int32 b)
+       326  static Single Min(Single a, Single b)
+       199  static Single Clamp01(Single value)
+       199  static Single Clamp(Single value, Single min, Single max)
+       178  static Int32 Min(Int32 a, Int32 b)
+       166  static Int32 FloorToInt(Single f)
+       157  static Int32 Clamp(Int32 value, Int32 min, Int32 max)
+       138  static Single Abs(Single f)
+       113  static Int32 CeilToInt(Single f)
        110  static Int32 Abs(Int32 value)
-       109  static Int32 CeilToInt(Single f)
         75  static Single Sqrt(Single f)
         50  static Single Cos(Single f)
         46  static Single Sin(Single f)
-        34  static Single Lerp(Single a, Single b, Single t)
+        38  static Single Lerp(Single a, Single b, Single t)
         16  static Single Pow(Single f, Single p)
+        10  static Single Round(Single f)
         10  static Single Atan2(Single y, Single x)
-         9  static Single Round(Single f)
+         9  static Single Floor(Single f)
          8  static Single MoveTowards(Single current, Single target, Single maxDelta)
          8  static Single Exp(Single power)
          7  static Boolean Approximately(Single a, Single b)
-         7  static Single Floor(Single f)
          6  static Single DeltaAngle(Single current, Single target)
          5  static Single Log10(Single f)
          4  static Int32 Max(Int32[] values)
          4  static Single Log(Single f)
+         2  static Single Min(Single[] values)
          2  static Single InverseLerp(Single a, Single b, Single value)
          2  static Single Ceil(Single f)
          1  static Single Atan(Single f)
          1  static Single Log(Single f, Single p)
-         1  static Single Min(Single[] values)
          1  static Int32 Min(Int32[] values)
          1  static Single Sign(Single f)
          0  static Single PI
@@ -529,12 +534,12 @@ Assembly-CSharp  MapBox  refs=3127
          0  static Single Deg2Rad
          0  static Single Rad2Deg
          0  static Int32 kMaxDecimals
-Assembly-CSharp  TileZone  refs=2578
-       937  Int32 id
-       499  City city
+Assembly-CSharp  TileZone  refs=2595
+       945  Int32 id
+       500  City city
        218  Int32 y
        216  Int32 x
-       177  WorldTile centerTile
+       185  WorldTile centerTile
        126  WorldTile[] tiles
        124  TileZone[] neighbours_all
         74  TileZone[] neighbours
@@ -561,11 +566,11 @@ Assembly-CSharp  TileZone  refs=2578
          1  Boolean hasCity()
          0  Boolean checkShouldReRender(Int32 pHashCode, Int32 pID, Int32 pColorAssetID, Boolean pLastAnimated)
          0  static Int32 MAX_BUILDING_COLLECTIONS
-Assembly-CSharp  WorldTile  refs=1720
-       506  TileZone zone
+Assembly-CSharp  WorldTile  refs=1729
+       509  TileZone zone
        284  TileTypeBase Type { }
-       227  Int32 x
-       223  Int32 y
+       230  Int32 x
+       226  Int32 y
         87  WorldTileData data
         61  TileType main_type
         44  Boolean isSameIsland(WorldTile pTile)
@@ -602,34 +607,35 @@ Assembly-CSharp  WorldTile  refs=1720
          0  Void setTopTileType(TopTileType pTopTile, Boolean pUpdateStats)
          0  Void setTileType(TileType pType, Boolean pSetDirty)
          0  static Int32 DEFAULT_HEALTH
-[hand] NeoModLoader  NeoModLoader.services.LogService  refs=1403
-       713  static Void LogInfo(String message)
-       642  static Void LogWarning(String message)
-        48  static Void LogError(String message)
+[hand] NeoModLoader  NeoModLoader.services.LogService  refs=1445
+       727  static Void LogInfo(String message)
+       669  static Void LogWarning(String message)
+        49  static Void LogError(String message)
          0  static Int32 pool_size
-Assembly-CSharp  BaseSystemData  refs=1248
-       628  String name { }
-       546  Int64 id { }
-        45  Double created_time { }
+Assembly-CSharp  BaseSystemData  refs=1298
+       637  String name { }
+       581  Int64 id { }
+        49  Double created_time { }
         10  CustomDataContainer`1 custom_data_bool
          8  Single Item { }
          3  Double died_time { }
          3  CustomDataContainer`1 custom_data_string
          2  Boolean custom_name { }
+         2  List`1 past_names
          1  Void get(String pKey, Int32& pResult, Int32 pDefault)
          1  Void get(String pKey, Int64& pResult, Int64 pDefault)
          1  Void get(String pKey, Single& pResult, Single pDefault)
-Assembly-CSharp  BaseSimObject  refs=1130
-       852  Kingdom kingdom
+Assembly-CSharp  BaseSimObject  refs=1147
+       866  Kingdom kingdom
        133  WorldTile current_tile
         33  BaseStats stats
         25  Boolean hasCity()
         23  Boolean hasKingdom()
+         9  Vector2 current_position
          9  Actor a
          7  Boolean isActor()
          7  Boolean isKingdomCiv()
          6  Int32 getHealth()
-         6  Vector2 current_position
          5  Void setHealth(Int32 pValue, Boolean pClamp)
          5  Boolean hasStatus(String pID)
          5  TileZone current_zone { }
@@ -645,30 +651,31 @@ Assembly-CSharp  BaseSimObject  refs=1130
          0  Void updateStats()
          0  Void getHit(Single pDamage, Boolean pFlash, AttackType pAttackType, BaseSimObject pAttacker, Boolean pSkipIfShake, Boolean pMetallicWeapon, Boolean pCheckDamageReduction)
          0  Boolean canAttackTarget(BaseSimObject pTarget, Boolean pCheckForFactions, Boolean pAttackBuildings)
-Assembly-CSharp  War  refs=974
-       185  Boolean hasEnded()
-       127  Kingdom main_attacker { }
-       123  Kingdom main_defender { }
-        81  List`1 _list_attackers
-        77  Boolean isAttacker(Kingdom pKingdom)
-        65  List`1 _list_defenders
-        62  Boolean isDefender(Kingdom pKingdom)
-        57  Kingdom getMainAttacker()
-        41  Boolean hasKingdom(Kingdom pKingdom)
-        40  Kingdom getMainDefender()
-        27  Void joinAttackers(Kingdom pKingdom)
-        26  Void joinDefenders(Kingdom pKingdom)
-        12  WarTypeAsset getAsset()
+Assembly-CSharp  War  refs=1038
+       196  Boolean hasEnded()
+       133  Kingdom main_attacker { }
+       125  Kingdom main_defender { }
+        85  List`1 _list_attackers
+        78  Boolean isAttacker(Kingdom pKingdom)
+        70  List`1 _list_defenders
+        68  Kingdom getMainAttacker()
+        64  Boolean isDefender(Kingdom pKingdom)
+        46  Kingdom getMainDefender()
+        45  Boolean hasKingdom(Kingdom pKingdom)
+        28  Void joinDefenders(Kingdom pKingdom)
+        28  Void joinAttackers(Kingdom pKingdom)
+        14  WarTypeAsset getAsset()
         10  Void lostWar(Kingdom pKingdom)
          9  Boolean isTotalWar()
-         7  IEnumerable`1 getAttackers()
+         8  IEnumerable`1 getAttackers()
+         7  IEnumerable`1 getDefenders()
          6  Void leaveWar(Kingdom pKingdom)
-         5  IEnumerable`1 getDefenders()
+         4  Boolean isMainAttacker(Kingdom pKingdom)
          3  Int32 getDuration()
          2  Boolean isInWarWith(Kingdom pKingdom, Kingdom pTarget)
          2  Boolean isMainDefender(Kingdom pKingdom)
          1  Boolean isSameAs(War pWar)
-         1  Boolean isMainAttacker(Kingdom pKingdom)
+         1  Void prepare()
          1  Int32 getDeadDefenders()
          1  Int32 getDeadAttackers()
          1  Void setWinner(WarWinner pWinner)
@@ -677,36 +684,36 @@ Assembly-CSharp  War  refs=974
          0  Void removeFromWar(Kingdom pKingdom, Boolean pInPeace)
          0  Void Dispose()
          0  Void update()
-Assembly-CSharp  SystemManager`2  refs=829
-       811  TObject get(Int64 pID)
+Assembly-CSharp  SystemManager`2  refs=853
+       835  TObject get(Int64 pID)
          8  Void update(Single pElapsed)
          4  Void removeObject(TObject pObject)
          2  String type_id
          2  Void addObject(TObject pObject)
          2  TObject newObjectFromID(Int64 pID)
          0  Void clear()
-Assembly-CSharp  Date  refs=766
-       515  static Int32 getYearsSince(Double pFrom)
-       143  static Int32 getMonthsSince(Double pFrom)
-        48  static Int32 getCurrentYear()
+Assembly-CSharp  Date  refs=832
+       563  static Int32 getYearsSince(Double pFrom)
+       146  static Int32 getMonthsSince(Double pFrom)
+        56  static Int32 getCurrentYear()
         28  static String getDate(Double pTime)
+        16  static Single getMonthTime()
         12  static Int32 getCurrentMonth()
-        11  static Single getMonthTime()
+         6  static Int32 getYear(Double pTime)
          5  static Int32 getMonth(Double pTimestamp)
-         4  static Int32 getYear(Double pTime)
-[hand] UnityEngine.CoreModule  UnityEngine.Vector2  refs=742
-       186  Void .ctor(Single x, Single y)
-       133  Single y
-       128  Single x
+[hand] UnityEngine.CoreModule  UnityEngine.Vector2  refs=757
+       190  Void .ctor(Single x, Single y)
+       136  Single y
+       131  Single x
+        52  static Vector2 op_Subtraction(Vector2 a, Vector2 b)
         51  static Single Distance(Vector2 a, Vector2 b)
-        50  static Vector2 op_Subtraction(Vector2 a, Vector2 b)
         36  static Vector3 op_Implicit(Vector2 v)
         29  static Vector2 zero { }
-        25  Single sqrMagnitude { }
+        26  Single sqrMagnitude { }
         20  static Vector2 op_Implicit(Vector3 v)
         17  static Vector2 op_Addition(Vector2 a, Vector2 b)
         12  Single magnitude { }
-         9  static Vector2 Lerp(Vector2 a, Vector2 b, Single t)
+        10  static Vector2 Lerp(Vector2 a, Vector2 b, Single t)
          9  static Vector2 op_Division(Vector2 a, Single d)
          8  static Vector2 one { }
          8  static Single Dot(Vector2 lhs, Vector2 rhs)
@@ -715,11 +722,11 @@ Assembly-CSharp  Date  refs=766
          3  static Single SqrMagnitude(Vector2 a)
          3  Vector2 normalized { }
          3  static Vector2 right { }
-         1  static Boolean op_Inequality(Vector2 lhs, Vector2 rhs)
+         2  static Boolean op_Inequality(Vector2 lhs, Vector2 rhs)
          0  static Single kEpsilon
          0  static Single kEpsilonNormalSqrt
-Assembly-CSharp  AssetLibrary`1  refs=732
-       301  T add(T pAsset)
+Assembly-CSharp  AssetLibrary`1  refs=737
+       306  T add(T pAsset)
        195  T t
        115  T get(String pID)
         62  List`1 list
@@ -727,6 +734,11 @@ Assembly-CSharp  AssetLibrary`1  refs=732
         10  T clone(String pNew, String pFrom)
          2  Boolean has(String pID)
          2  static TA[] a(TA[] pArgs)
+Assembly-CSharp  Asset  refs=666
+       657  String id
+         7  Void create()
+         2  Int32 _index
+         0  static String DEFAULT_ASSET_ID
 Assembly-CSharp  PlotAsset  refs=662
         79  PlotCheckerDelegate check_is_possible
         70  PlotAction action
@@ -758,15 +770,24 @@ Assembly-CSharp  PlotAsset  refs=662
          2  Boolean check_target_city
          1  Boolean check_target_alliance
          0  Boolean checkIsPossible(Actor pActor, Boolean pWorldLawsCheck)
-Assembly-CSharp  Asset  refs=660
-       651  String id
-         7  Void create()
-         2  Int32 _index
-         0  static String DEFAULT_ASSET_ID
-Assembly-CSharp  MetaObject`1  refs=583
+[hand] UnityEngine.CoreModule  UnityEngine.Object  refs=630
+       397  static Boolean op_Equality(Object x, Object y)
+       172  static Boolean op_Inequality(Object x, Object y)
+        23  String name { }
+        14  static Void Destroy(Object obj)
+        14  static T Instantiate(T original)
+         3  static Void DontDestroyOnLoad(Object target)
+         2  HideFlags hideFlags { }
+         2  Int32 GetInstanceID()
+         1  static T[] FindObjectsOfType()
+         1  static T Instantiate(T original, Transform parent)
+         1  static Void DestroyImmediate(Object obj)
+         0  static String objectIsNullMessage
+         0  static String cloneDestroyedMessage
+Assembly-CSharp  MetaObject`1  refs=588
        285  List`1 units { }
-        60  IEnumerable`1 getCities()
-        57  Int32 getPopulationPeople()
+        61  Int32 getPopulationPeople()
+        61  IEnumerable`1 getCities()
         38  IEnumerable`1 getUnits()
         24  ColorAsset _cached_color
         20  ActorAsset getActorAsset()
@@ -808,29 +829,19 @@ Assembly-CSharp  MetaObject`1  refs=583
          1  Void addRenown(Int32 pAmount)
          0  Void Dispose()
          0  Boolean isReadyForRemoval()
-[hand] UnityEngine.CoreModule  UnityEngine.Object  refs=576
-       378  static Boolean op_Equality(Object x, Object y)
-       144  static Boolean op_Inequality(Object x, Object y)
-        21  String name { }
-        14  static T Instantiate(T original)
-        10  static Void Destroy(Object obj)
-         3  static Void DontDestroyOnLoad(Object target)
-         2  Int32 GetInstanceID()
-         1  static T[] FindObjectsOfType()
-         1  HideFlags hideFlags { }
-         1  static T Instantiate(T original, Transform parent)
-         1  static Void DestroyImmediate(Object obj)
-         0  static String objectIsNullMessage
-         0  static String cloneDestroyedMessage
-[hand] UnityEngine.CoreModule  UnityEngine.Color32  refs=533
-       259  Void .ctor(Byte r, Byte g, Byte b, Byte a)
-        66  Byte a
-        65  Byte r
-        64  Byte g
-        64  Byte b
+[hand] UnityEngine.CoreModule  UnityEngine.Color32  refs=547
+       265  Void .ctor(Byte r, Byte g, Byte b, Byte a)
+        68  Byte a
+        67  Byte r
+        66  Byte g
+        66  Byte b
          7  static Color op_Implicit(Color32 c)
          5  static Color32 Lerp(Color32 a, Color32 b, Single t)
          3  static Color32 op_Implicit(Color c)
+[hand] UnityEngine.CoreModule  UnityEngine.Random  refs=531
+       458  static Single value { }
+        58  static Int32 Range(Int32 minInclusive, Int32 maxExclusive)
+        15  static Single Range(Single minInclusive, Single maxInclusive)
 Assembly-CSharp  WorldLogAsset  refs=491
         99  WorldLogTextFormatter text_replacer
         98  Color color
@@ -840,13 +851,9 @@ Assembly-CSharp  WorldLogAsset  refs=491
          2  Int32 random_ids
          1  String getLocaleID(Int32 pIndex)
          1  String getLocaleID()
-[hand] UnityEngine.CoreModule  UnityEngine.Random  refs=466
-       399  static Single value { }
-        56  static Int32 Range(Int32 minInclusive, Int32 maxExclusive)
-        11  static Single Range(Single minInclusive, Single maxInclusive)
-Assembly-CSharp  CoreSystemManager`2  refs=451
-       234  List`1 list
-       214  IEnumerator`1 GetEnumerator()
+Assembly-CSharp  CoreSystemManager`2  refs=464
+       242  List`1 list
+       219  IEnumerator`1 GetEnumerator()
          2  Void removeObject(TObject pObject)
          1  Void clear()
          0  Void addObject(TObject pObject)
@@ -977,16 +984,16 @@ Assembly-CSharp  TileTypeBase  refs=412
          0  static Int32 BURNED_STAGES
          0  static Int32 EXPLOSION_STAGES
          0  static Int32 MAX_HEIGHT
-[hand] UnityEngine.CoreModule  UnityEngine.Time  refs=372
-       180  static Single unscaledTime { }
-       105  static Int32 frameCount { }
-        75  static Single realtimeSinceStartup { }
-        10  static Single unscaledDeltaTime { }
+[hand] UnityEngine.CoreModule  UnityEngine.Time  refs=388
+       185  static Single unscaledTime { }
+       114  static Int32 frameCount { }
+        76  static Single realtimeSinceStartup { }
+        11  static Single unscaledDeltaTime { }
          1  static Single smoothDeltaTime { }
          1  static Single timeScale { }
-Assembly-CSharp  ZoneCalculator  refs=335
-        45  List`1 zones
-        45  TileZone getZone(Int32 pX, Int32 pY)
+Assembly-CSharp  ZoneCalculator  refs=346
+        48  List`1 zones
+        46  TileZone getZone(Int32 pX, Int32 pY)
         36  TileZone getZoneByID(Int32 pID)
         23  Void dirtyAndClear()
         22  Void drawBegin()
@@ -995,15 +1002,16 @@ Assembly-CSharp  ZoneCalculator  refs=335
         17  Void setDrawnZonesDirty()
         12  Void setDirty()
         11  MetaTypeAsset _mode_asset
-         8  Int32 zones_total_x
-         7  Int32 zones_total_y
+         9  Int32 zones_total_x
+         8  Int32 zones_total_y
          7  Dictionary`2 _zones_dict_id
+         7  NanoObject _selected_nano_object
          6  HashSetTileZone _current_drawn_zones
          6  Void clearAllRedrawTimers()
          6  Single _redraw_timer
          5  Boolean _cached_should_be_clear_color
-         5  NanoObject _selected_nano_object
-         4  Boolean _cached_check_animation
+         5  Boolean _cached_check_animation
+         4  Boolean _dirty
          4  Boolean isBorderColor_cities(TileZone pZone, City pCityMain, Boolean pCheckFriendly)
          3  Void drawZoneMeta(TileZone pZone, MetaTypeAsset pMetaTypeAsset, MetaZoneGetMetaSimple pZoneGetDelegate)
          3  Void drawZoneClear(TileZone pZone)
@@ -1011,7 +1019,6 @@ Assembly-CSharp  ZoneCalculator  refs=335
          3  Boolean shouldShowSelectionFor(IMetaObject pNanoObject)
          3  Boolean _selection_changed_dirty
          2  Boolean checkShouldDrawObject(Boolean pMetaFavorite)
-         2  Boolean _dirty
          1  Boolean _cached_ony_favorited_meta
          1  Single _night_multiplier
          1  Void redrawZones()
@@ -1151,8 +1158,8 @@ Assembly-CSharp  Building  refs=294
          0  Void updateStats()
          0  Void getHit(Single pDamage, Boolean pFlash, AttackType pAttackType, BaseSimObject pAttacker, Boolean pSkipIfShake, Boolean pMetallicWeapon, Boolean pCheckDamageReduction)
          0  Void setBuilding(WorldTile pTile, BuildingAsset pAsset, BuildingData pData)
-Assembly-CSharp  NameplateText  refs=286
-        48  KingdomBanner _banner_kingdoms
+Assembly-CSharp  NameplateText  refs=290
+        52  KingdomBanner _banner_kingdoms
         42  Text _text_name
         19  Image _background_image
         17  CityBanner _banner_city
@@ -1212,15 +1219,24 @@ Assembly-CSharp  NameplateText  refs=286
          0  Void showTextClanCity(Clan pMetaObject, City pCity)
 Assembly-CSharp  WorldLogLibrary  refs=238
        238  Void updateText(String& pText, WorldLogMessage pMessage, String pKey, Int32 pSpecialId)
-[hand] UnityEngine.CoreModule  UnityEngine.GameObject  refs=225
-        81  Void SetActive(Boolean value)
-        65  Transform transform { }
+[hand] UnityEngine.CoreModule  UnityEngine.GameObject  refs=235
+        83  Void SetActive(Boolean value)
+        69  Transform transform { }
         25  T GetComponent()
         23  Void .ctor(String name, Type[] components)
         20  Boolean activeSelf { }
-         9  T AddComponent()
-         1  Void .ctor(String name)
+        10  T AddComponent()
+         2  Void .ctor(String name)
+         2  Boolean activeInHierarchy { }
          1  T GetComponentInParent()
+[hand] UnityEngine.CoreModule  UnityEngine.Component  refs=220
+       114  GameObject gameObject { }
+        82  Transform transform { }
+        17  T GetComponent()
+         3  T GetComponentInParent(Boolean includeInactive)
+         2  T GetComponentInChildren(Boolean includeInactive)
+         1  T[] GetComponents()
+         1  T[] GetComponentsInChildren()
 [hand] UnityEngine.CoreModule  UnityEngine.Vector2Int  refs=220
         73  Int32 x { }
         73  Int32 y { }
@@ -1233,16 +1249,8 @@ Assembly-CSharp  WorldLogLibrary  refs=238
          2  static Vector2Int RoundToInt(Vector2 v)
          1  static Vector2Int zero { }
          1  Single magnitude { }
-[hand] UnityEngine.CoreModule  UnityEngine.Component  refs=217
-       112  GameObject gameObject { }
-        81  Transform transform { }
-        17  T GetComponent()
-         3  T GetComponentInParent(Boolean includeInactive)
-         2  T GetComponentInChildren(Boolean includeInactive)
-         1  T[] GetComponents()
-         1  T[] GetComponentsInChildren()
-Assembly-CSharp  Tooltip  refs=216
-       101  Void addLineText(String pID, String pValue, String pColor, Boolean pPercent, Boolean pLocalize, Int32 pLimitValue)
+Assembly-CSharp  Tooltip  refs=217
+       102  Void addLineText(String pID, String pValue, String pColor, Boolean pPercent, Boolean pLocalize, Int32 pLimitValue)
         23  Void setTitle(String pMainText, String pSubText, String pColorHex)
         19  static Void show(Object pObject, String pType, TooltipData pData)
         17  Void clear()
@@ -1258,10 +1266,10 @@ Assembly-CSharp  Tooltip  refs=216
          1  Text name
          0  static Int32 TOOLTIP_WIDTH
          0  static Int32 CURSOR_MARGIN
-Assembly-CSharp  ActorAsset  refs=213
+Assembly-CSharp  ActorAsset  refs=214
         26  Boolean civ
         25  Void addSubspeciesTrait(String pTrait)
-        20  Boolean is_boat
+        21  Boolean is_boat
         18  Void addCultureTrait(String pTrait)
         10  String build_order_template_id
          9  String banner_id
@@ -1376,10 +1384,26 @@ Assembly-CSharp  Plot  refs=164
          0  Boolean updateProgressTarget(Actor pActor, Single pIntelligence)
          0  Void updateProgress(Single pElapsed)
          0  Void save()
+[hand] UnityEngine.CoreModule  UnityEngine.Vector3  refs=162
+        49  Single y
+        44  Single x
+        25  static Vector3 one { }
+        17  static Vector3 zero { }
+         6  static Vector3 op_Multiply(Vector3 a, Single d)
+         6  Void .ctor(Single x, Single y, Single z)
+         5  Single z
+         5  static Vector3 Lerp(Vector3 a, Vector3 b, Single t)
+         1  static Vector3 op_Division(Vector3 a, Single d)
+         1  static Single Distance(Vector3 a, Vector3 b)
+         1  static Vector3 op_Subtraction(Vector3 a, Vector3 b)
+         1  Single sqrMagnitude { }
+         1  Void .ctor(Single x, Single y)
+         0  static Single kEpsilon
+         0  static Single kEpsilonNormalSqrt
 [hand] UnityEngine.CoreModule  UnityEngine.Color  refs=158
         50  Void .ctor(Single r, Single g, Single b)
-        28  Void .ctor(Single r, Single g, Single b, Single a)
-        24  static Color white { }
+        29  Void .ctor(Single r, Single g, Single b, Single a)
+        23  static Color white { }
          9  Single r
          9  Single g
          9  Single b
@@ -1393,29 +1417,13 @@ Assembly-CSharp  Plot  refs=164
          1  static Color gray { }
          1  static Color clear { }
          1  static Color yellow { }
-[hand] UnityEngine.CoreModule  UnityEngine.Vector3  refs=156
-        47  Single y
-        42  Single x
-        24  static Vector3 one { }
-        16  static Vector3 zero { }
-         6  static Vector3 op_Multiply(Vector3 a, Single d)
-         6  Void .ctor(Single x, Single y, Single z)
-         5  Single z
-         5  static Vector3 Lerp(Vector3 a, Vector3 b, Single t)
-         1  static Vector3 op_Division(Vector3 a, Single d)
-         1  static Single Distance(Vector3 a, Vector3 b)
-         1  static Vector3 op_Subtraction(Vector3 a, Vector3 b)
-         1  Single sqrMagnitude { }
-         1  Void .ctor(Single x, Single y)
-         0  static Single kEpsilon
-         0  static Single kEpsilonNormalSqrt
 Assembly-CSharp  PlotCheckerDelegate  refs=153
        136  Void .ctor(Object object, IntPtr method)
         17  Boolean Invoke(Actor pActor)
-Assembly-CSharp  Toolbox  refs=144
+Assembly-CSharp  Toolbox  refs=149
         76  static Color color_log_good
+        32  static Int32 SquaredDistTile(WorldTile pT1, WorldTile pT2)
         28  static Color color_log_warning
-        27  static Int32 SquaredDistTile(WorldTile pT1, WorldTile pT2)
          4  static Single SquaredDist(Single x1, Single y1, Single x2, Single y2)
          2  static Single DistVec2Float(Vector2 pT1, Vector2 pT2)
          2  static Int32 loopIndex(Int32 pIndex, Int32 pLength)
@@ -1456,17 +1464,8 @@ Assembly-CSharp  TooltipData  refs=134
          7  String tip_description { }
          4  String tip_name { }
          3  Religion religion
-UnityEngine.CoreModule  UnityEngine.RectTransform  refs=123
-        31  Vector2 anchoredPosition { }
-        22  Vector2 anchorMin { }
-        22  Vector2 anchorMax { }
-        22  Vector2 sizeDelta { }
-        13  Vector2 pivot { }
-         6  Vector2 offsetMax { }
-         6  Vector2 offsetMin { }
-         1  Rect rect { }
-Assembly-CSharp  StatsWindow  refs=122
-       100  KeyValueField showStatRow(String pId, Object pValue, String pColor, MetaType pMetaType, Int64 pMetaId, Boolean pColorText, String pIconPath, String pTooltipId, TooltipDataGetter pTooltipData, Boolean pLocalize)
+Assembly-CSharp  StatsWindow  refs=124
+       102  KeyValueField showStatRow(String pId, Object pValue, String pColor, MetaType pMetaType, Int64 pMetaId, Boolean pColorText, String pIconPath, String pTooltipId, TooltipDataGetter pTooltipData, Boolean pLocalize)
         12  KeyValueField showStatRow(String pId, Object pValue, MetaType pMetaType, Int64 pMetaId, String pIconPath, String pTooltipId, TooltipDataGetter pTooltipData)
          5  Void tryToShowActor(String pTitle, Int64 pID, String pName, Actor pObject, String pIconPath)
          2  Void tryToShowMetaSpecies(String pTitle, String pId)
@@ -1476,6 +1475,15 @@ Assembly-CSharp  StatsWindow  refs=122
          0  Void showStatsRows()
          0  Void OnEnable()
          0  static String EMPTY_META_OBJECT_STRING
+UnityEngine.CoreModule  UnityEngine.RectTransform  refs=123
+        31  Vector2 anchoredPosition { }
+        22  Vector2 anchorMin { }
+        22  Vector2 anchorMax { }
+        22  Vector2 sizeDelta { }
+        13  Vector2 pivot { }
+         6  Vector2 offsetMax { }
+         6  Vector2 offsetMin { }
+         1  Rect rect { }
 Assembly-CSharp  BaseAugmentationAsset  refs=121
        113  String group_id
          8  WorldActionTrait action_on_augmentation_add
@@ -1485,22 +1493,28 @@ Assembly-CSharp  BaseUnlockableAsset  refs=116
          2  Boolean unlocked_with_achievement
          1  Sprite cached_sprite
          1  Boolean show_for_unlockables_ui
-[hand] UnityEngine.CoreModule  UnityEngine.Transform  refs=105
-        26  Vector3 localScale { }
-        21  Void SetParent(Transform parent, Boolean worldPositionStays)
+[hand] UnityEngine.CoreModule  UnityEngine.Transform  refs=109
+        27  Vector3 localScale { }
+        22  Void SetParent(Transform parent, Boolean worldPositionStays)
         11  Transform parent { }
-        10  Vector3 localPosition { }
+        11  Vector3 localPosition { }
          8  Vector3 position { }
          6  Void SetAsLastSibling()
          6  Transform Find(String n)
          4  Void SetAsFirstSibling()
          3  Void SetParent(Transform p)
          3  IEnumerator GetEnumerator()
+         2  Quaternion localRotation { }
          2  Vector3 lossyScale { }
          2  Int32 childCount { }
          1  Void SetSiblingIndex(Int32 index)
-         1  Quaternion localRotation { }
          1  Transform GetChild(Int32 index)
+Assembly-CSharp  OpinionAsset  refs=108
+        33  Void .ctor()
+        33  OpinionDelegateCalc calc
+        22  String translation_key
+        19  String translation_key_negative
+         1  String getTranslationKey(Int32 pValue)
 Assembly-CSharp  SpriteTextureLoader  refs=100
         94  static Sprite getSprite(String pPath)
          5  static Sprite[] getSpriteList(String pPath, Boolean pSkipIfEmpty)
@@ -1515,6 +1529,11 @@ Assembly-CSharp  NameplateAsset  refs=100
          7  Int32 padding_top
          6  Int32 max_nameplate_count
          1  Single banner_only_mode_scale
+Assembly-CSharp  WarTypeLibrary  refs=99
+        71  static WarTypeAsset normal
+        26  static WarTypeAsset rebellion
+         1  static WarTypeAsset inspire
+         1  static WarTypeAsset whisper_of_war
 UnityEngine.UI  UnityEngine.UI.Text  refs=98
         46  String text { }
         12  Int32 fontSize { }
@@ -1529,17 +1548,22 @@ UnityEngine.UI  UnityEngine.UI.Text  refs=98
          1  Int32 resizeTextMinSize { }
          1  Boolean resizeTextForBestFit { }
          0  Void UpdateGeometry()
-Assembly-CSharp  Config  refs=97
+Assembly-CSharp  DiplomacyManager  refs=97
+        55  War startWar(Kingdom pAttacker, Kingdom pDefender, WarTypeAsset pAsset, Boolean pLog)
+        28  KingdomOpinion getOpinion(Kingdom k1, Kingdom k2)
+        12  DiplomacyRelation getRelation(Kingdom pK1, Kingdom pK2)
+         2  static Kingdom kingdom_supreme
+Assembly-CSharp  Config  refs=96
         51  static Boolean game_loaded
-        21  static Boolean paused { }
-         7  static WorldTimeScaleAsset time_scale_asset
+        20  static Boolean paused { }
+         8  static WorldTimeScaleAsset time_scale_asset
          3  static Boolean parallel_jobs_updater
          2  static Boolean isEditor
-         2  static Boolean fps_lock_30
          2  static String current_brush { }
          2  static Kingdom whisper_A
          2  static Kingdom whisper_B
          1  static Void setWorldSpeed(WorldTimeScaleAsset pAsset, Boolean pUpdateDebug)
+         1  static Boolean fps_lock_30
          1  static Boolean disable_db
          1  static Int32 ZONE_AMOUNT_X
          1  static Int32 ZONE_AMOUNT_Y
@@ -1559,26 +1583,10 @@ Assembly-CSharp  Config  refs=97
 Assembly-CSharp  WorldLogTextFormatter  refs=96
         95  Void .ctor(Object object, IntPtr method)
          1  Void Invoke(WorldLogMessage pMessage, String& pText)
-Assembly-CSharp  DiplomacyManager  refs=93
-        54  War startWar(Kingdom pAttacker, Kingdom pDefender, WarTypeAsset pAsset, Boolean pLog)
-        25  KingdomOpinion getOpinion(Kingdom k1, Kingdom k2)
-        12  DiplomacyRelation getRelation(Kingdom pK1, Kingdom pK2)
-         2  static Kingdom kingdom_supreme
-Assembly-CSharp  WarTypeLibrary  refs=93
-        68  static WarTypeAsset normal
-        23  static WarTypeAsset rebellion
-         1  static WarTypeAsset inspire
-         1  static WarTypeAsset whisper_of_war
 Assembly-CSharp  TooltipAsset  refs=92
         31  Void .ctor()
         31  TooltipShowAction callback
         30  String prefab_id
-Assembly-CSharp  OpinionAsset  refs=89
-        28  Void .ctor()
-        28  OpinionDelegateCalc calc
-        18  String translation_key
-        14  String translation_key_negative
-         1  String getTranslationKey(Int32 pValue)
 Assembly-CSharp  QuantumSpriteAsset  refs=88
         19  Color color
         15  Single base_scale
@@ -1592,23 +1600,33 @@ Assembly-CSharp  QuantumSpriteAsset  refs=88
          1  Boolean selected_city_scale
          1  Int32 default_amount
          1  QuantumSpriteGroupSystem group_system
-Assembly-CSharp  WarManager  refs=74
-        43  Void endWar(War pWar, WarWinner pWinner)
-        21  War newWar(Kingdom pAttacker, Kingdom pDefender, WarTypeAsset pType)
-         3  Boolean hasWars(Kingdom pKingdom)
+Assembly-CSharp  MapLayer  refs=80
+        44  Color32[] pixels
+        14  SpriteRenderer sprRnd
+        10  Texture2D texture
+         4  Void updatePixels()
+         3  HashSetWorldTile pixels_to_update
+         2  Single timer
+         1  Void draw(Single pElapsed)
+         1  Int32 colors_amount
+         1  Void checkAutoDisable()
+Assembly-CSharp  WarManager  refs=78
+        44  Void endWar(War pWar, WarWinner pWinner)
+        22  War newWar(Kingdom pAttacker, Kingdom pDefender, WarTypeAsset pType)
+         5  Boolean hasWars(Kingdom pKingdom)
          3  ListPool`1 getNeutralKingdoms(Kingdom pKingdom, Boolean pOnlyWithoutWars, Boolean pOnlyWithoutAlliances)
          2  IEnumerable`1 getWars(Kingdom pKingdom, Boolean pRandom)
          1  Void warStateChanged()
          1  Boolean hasWars(Alliance pAlliance)
+NeoModLoader  NeoModLoader.api.ModDeclare  refs=74
+        71  String FolderPath { }
+         3  String UID { }
 [hand] Assembly-CSharp  BaseStats  refs=74
         69  Single Item { }
          2  Boolean hasStat(String pID)
          1  Boolean hasStats()
          1  Single get(String pID)
          1  Void .ctor()
-NeoModLoader  NeoModLoader.api.ModDeclare  refs=71
-        68  String FolderPath { }
-         3  String UID { }
 Assembly-CSharp  PlotAction  refs=68
         62  Void .ctor(Object object, IntPtr method)
          6  Boolean Invoke(Actor pActor)
@@ -1625,16 +1643,6 @@ Assembly-CSharp  Alliance  refs=64
          1  Boolean hasSupremeKingdom()
          1  Int32 power
          1  Boolean hasSharedBordersWithKingdom(Kingdom pKingdom)
-Assembly-CSharp  MapLayer  refs=64
-        43  Color32[] pixels
-         6  SpriteRenderer sprRnd
-         4  Texture2D texture
-         3  Void updatePixels()
-         3  HashSetWorldTile pixels_to_update
-         2  Single timer
-         1  Void draw(Single pElapsed)
-         1  Int32 colors_amount
-         1  Void checkAutoDisable()
 Assembly-CSharp  WorldTileData  refs=62
         62  Int32 tile_id
 UnityEngine.UI  UnityEngine.UI.Graphic  refs=60
@@ -1649,6 +1657,39 @@ Assembly-CSharp  SmoothLoader  refs=59
          2  static List`1 _actions
          0  static Single DEFAULT_TIMER_VALUE
          0  static Int32 MAX_LOG_LENGTH
+[hand] UnityEngine.CoreModule  UnityEngine.Rect  refs=59
+         9  Void .ctor(Single x, Single y, Single width, Single height)
+         7  Single xMin { }
+         7  Single yMin { }
+         7  Single xMax { }
+         7  Single yMax { }
+         5  Single height { }
+         4  Single width { }
+         3  Single x { }
+         3  Single y { }
+         2  static Rect MinMaxRect(Single xmin, Single ymin, Single xmax, Single ymax)
+         2  Vector2 center { }
+         1  Vector2 size { }
+         1  Boolean Overlaps(Rect other)
+         1  Boolean Contains(Vector2 point)
+Assembly-CSharp  KingdomData  refs=58
+         9  Int32 banner_icon_id { }
+         7  Int32 banner_background_id { }
+         6  Double timestamp_king_rule
+         6  List`1 past_rulers
+         6  String original_actor_asset { }
+         5  Int64 royal_clan_id { }
+         5  Double timestamp_alliance
+         3  Double timestamp_last_war
+         3  Int32 total_kings
+         1  List`1 saved_traits
+         1  Int64 id_culture { }
+         1  Int64 id_language { }
+         1  Int64 id_religion { }
+         1  Int64 kingID { }
+         1  Int64 capitalID { }
+         1  Double timestamp_new_conquest
+         1  Single timer_new_king
 Assembly-CSharp  ListExtensions  refs=57
         20  static T GetRandom(List`1 list)
         17  static Boolean Any(List`1 list)
@@ -1665,6 +1706,14 @@ Assembly-CSharp  MetaObjectData  refs=51
          9  Void setColorID(Int32 pColorID)
          4  Int32 renown { }
          3  Void .ctor()
+Assembly-CSharp  BaseSystemManager  refs=51
+        40  Int32 Count { }
+         6  static Int32 _latest_hash
+         3  Void checkLists()
+         1  Boolean isLocked()
+         1  Boolean hasAny()
+         0  Void startCollectHistoryData()
+         0  Void clear()
 Assembly-CSharp  GodPower  refs=51
         14  Void .ctor()
         14  String name
@@ -1675,31 +1724,17 @@ Assembly-CSharp  GodPower  refs=51
          2  PowerAction click_power_action
          2  PowerAction click_power_brush_action
          1  PowerToggleAction toggle_action
-Assembly-CSharp  KingdomData  refs=50
-         9  Int32 banner_icon_id { }
-         7  Int32 banner_background_id { }
-         6  Double timestamp_king_rule
-         6  String original_actor_asset { }
-         5  Double timestamp_alliance
-         4  List`1 past_rulers
-         3  Double timestamp_last_war
-         2  Int64 royal_clan_id { }
-         1  List`1 saved_traits
-         1  Int64 id_culture { }
-         1  Int64 id_language { }
-         1  Int64 id_religion { }
-         1  Int64 kingID { }
-         1  Int64 capitalID { }
-         1  Double timestamp_new_conquest
-         1  Single timer_new_king
-Assembly-CSharp  BaseSystemManager  refs=49
-        38  Int32 Count { }
-         6  static Int32 _latest_hash
-         3  Void checkLists()
-         1  Boolean isLocked()
-         1  Boolean hasAny()
-         0  Void startCollectHistoryData()
-         0  Void clear()
+UnityEngine.CoreModule  UnityEngine.Texture2D  refs=49
+        18  Void SetPixels32(Color32[] colors)
+        13  Void Apply(Boolean updateMipmaps)
+        10  Void .ctor(Int32 width, Int32 height, TextureFormat textureFormat, Boolean mipChain)
+         4  Void Apply()
+         1  Void Apply(Boolean updateMipmaps, Boolean makeNoLongerReadable)
+         1  Void .ctor(Int32 width, Int32 height, TextureFormat textureFormat, Boolean mipChain, Boolean linear)
+         1  Color32[] GetPixels32()
+         1  Color GetPixel(Int32 x, Int32 y)
+         0  static Int32 streamingMipmapsPriorityMin
+         0  static Int32 streamingMipmapsPriorityMax
 EmpireCraft  EmpireCraft.Scripts.UI.Components.TerritoryLabelRenderer  refs=48
         10  static Void SubmitCities(String id, String text, IEnumerable`1 cities, TerritoryLabelStyle style, Boolean fullyOpaque, Boolean ignoreOverlap, Boolean showCultureLock, Sprite icon, Boolean sealFont, Boolean withWilderness, Boolean followWilderness)
          9  static Void HideAll()
@@ -1744,8 +1779,25 @@ Assembly-CSharp  CityStatus  refs=47
          3  Int32 housing_occupied
          1  Int32 population_children
          1  Int32 population_adults
-Assembly-CSharp  ArrayExtensions  refs=40
-        23  static Boolean Contains(T[] pArray, T pValue)
+Assembly-CSharp  WarData  refs=42
+         5  List`1 list_attackers
+         5  List`1 list_defenders
+         5  String war_type { }
+         4  Int64 main_defender { }
+         4  Int64 main_attacker { }
+         3  List`1 past_attackers
+         3  List`1 past_defenders
+         2  List`1 died_defenders
+         2  List`1 died_attackers
+         2  Int32 dead_defenders { }
+         2  Int32 dead_attackers { }
+         1  WarWinner winner
+         1  Int64 started_by_kingdom_id { }
+         1  String started_by_kingdom_name { }
+         1  Int64 started_by_actor_id { }
+         1  String started_by_actor_name { }
+Assembly-CSharp  ArrayExtensions  refs=41
+        24  static Boolean Contains(T[] pArray, T pValue)
         12  static T Last(T[] pArray)
          3  static T First(T[] pArray)
          1  static Int32 IndexOf(T[] pArray, T pValue)
@@ -1771,6 +1823,17 @@ Assembly-CSharp  SavedMap  refs=39
          1  List`1 relations
          1  List`1 plots
          1  List`1 armies
+Assembly-CSharp  Army  refs=39
+        14  Actor _captain
+        11  City _city
+         5  Kingdom _kingdom
+         4  Kingdom getKingdom()
+         2  Actor getCaptain()
+         1  Void disband()
+         1  Boolean hasCaptain()
+         1  WorldTile _prev_captain_position
+         0  Void save()
+         0  Void loadDataCaptains()
 Assembly-CSharp  QuantumSpriteLibrary  refs=39
         14  static Void colorZones(QuantumSpriteAsset pAsset, List`1 pZones, Color pColor)
          8  static QuantumSpriteArrows drawArrowQuantumSprite(QuantumSpriteAsset pAsset, Vector3 pStart, Vector3 pEnd, Color& pColor, City pCity)
@@ -1798,17 +1861,6 @@ Assembly-CSharp  QuantumSpriteLibrary  refs=39
          0  static Single STOCKPILE_COLUMN_OFFSET
          0  static Single STOCKPILE_OFFSET_Z
          0  static Int32 MAX_SLOTS
-Assembly-CSharp  Army  refs=38
-        14  Actor _captain
-        11  City _city
-         5  Kingdom _kingdom
-         3  Kingdom getKingdom()
-         2  Actor getCaptain()
-         1  Void disband()
-         1  Boolean hasCaptain()
-         1  WorldTile _prev_captain_position
-         0  Void save()
-         0  Void loadDataCaptains()
 [hand] Assembly-CSharp  ListPool`1  refs=38
         15  Enumerator GetEnumerator()
          9  Void .ctor()
@@ -1818,19 +1870,13 @@ Assembly-CSharp  Army  refs=38
          2  Void .ctor(ICollection`1 collection)
          1  Boolean Contains(T item)
          0  static Int32 MinimumCapacity
-[hand] UnityEngine.CoreModule  UnityEngine.Rect  refs=37
-         6  Single xMin { }
-         6  Single yMin { }
-         6  Single xMax { }
-         6  Single yMax { }
-         4  Void .ctor(Single x, Single y, Single width, Single height)
-         2  static Rect MinMaxRect(Single xmin, Single ymin, Single xmax, Single ymax)
-         2  Vector2 center { }
-         1  Vector2 size { }
-         1  Boolean Overlaps(Rect other)
-         1  Boolean Contains(Vector2 point)
-         1  Single x { }
-         1  Single y { }
+Assembly-CSharp  DiplomacyHelpers  refs=37
+        28  static WarManager wars { }
+         4  static DiplomacyManager diplomacy { }
+         2  static Boolean areKingdomsClose(Kingdom pMain, Kingdom pTarget)
+         2  static Boolean isWarNeeded(Kingdom pKingdom)
+         1  static Kingdom getWarTarget(Kingdom pInitiatorKingdom)
+         0  static Kingdom getAllianceTarget(Kingdom pKingdomStarter)
 [hand] Assembly-CSharp  OnomasticsData  refs=36
         23  String generateName(ActorSex pSex, Int32 pCalls, Nullable`1 pSeed)
          5  Dictionary`2 groups
@@ -1845,13 +1891,6 @@ Assembly-CSharp  Army  refs=38
          0  static Char SEPARATOR_PART_CONTAINER
          0  static Int32 MAX_NAME_LENGTH
          0  static String DEFAULT_NAME_FAILED
-Assembly-CSharp  DiplomacyHelpers  refs=36
-        27  static WarManager wars { }
-         4  static DiplomacyManager diplomacy { }
-         2  static Boolean areKingdomsClose(Kingdom pMain, Kingdom pTarget)
-         2  static Boolean isWarNeeded(Kingdom pKingdom)
-         1  static Kingdom getWarTarget(Kingdom pInitiatorKingdom)
-         0  static Kingdom getAllianceTarget(Kingdom pKingdomStarter)
 Assembly-CSharp  MetaObjectWithTraits`2  refs=34
         17  String species_id { }
         11  Boolean hasTrait(String pTrait)
@@ -1859,6 +1898,20 @@ Assembly-CSharp  MetaObjectWithTraits`2  refs=34
          1  Boolean addTrait(String pTraitID, Boolean pRemoveOpposites)
          0  Void Dispose()
          0  Void loadData(TData pData)
+Assembly-CSharp  OpinionDelegateCalc  refs=33
+        33  Void .ctor(Object object, IntPtr method)
+UnityEngine.CoreModule  UnityEngine.Sprite  refs=32
+        12  Texture2D texture { }
+         5  Rect rect { }
+         5  Single pixelsPerUnit { }
+         3  static Sprite Create(Texture2D texture, Rect rect, Vector2 pivot, Single pixelsPerUnit)
+         3  Vector2 pivot { }
+         2  static Sprite Create(Texture2D texture, Rect rect, Vector2 pivot, Single pixelsPerUnit, UInt32 extrude, SpriteMeshType meshType, Vector4 border)
+         1  static Sprite Create(Texture2D texture, Rect rect, Vector2 pivot, Single pixelsPerUnit, UInt32 extrude, SpriteMeshType meshType)
+         1  Rect textureRect { }
+Assembly-CSharp  KingdomOpinion  refs=32
+        28  Int32 total
+         4  Dictionary`2 results
 Assembly-CSharp  WorldLogMessageExtensions  refs=32
         31  static Void add(WorldLogMessage pMessage)
          1  static WorldLogAsset getAsset(WorldLogMessage pMessage)
@@ -1892,17 +1945,27 @@ Assembly-CSharp  NameplateManager  refs=31
          1  NanoObject _selected_nano_object
          0  Void updateOverlappingPosition()
          0  MetaType getCurrentMode()
+UnityEngine.CoreModule  UnityEngine.Texture  refs=30
+        12  FilterMode filterMode { }
+         7  TextureWrapMode wrapMode { }
+         6  Int32 height { }
+         5  Int32 width { }
 Assembly-CSharp  ListPool`1.Enumerator  refs=30
         15  T& Current { }
         15  Boolean MoveNext()
+Assembly-CSharp  KingdomBanner  refs=30
+         9  Image background
+         9  Image icon
+         3  Image dead_image
+         3  Image left_image
+         3  Image winner_image
+         3  Image loser_image
+         0  Void setupBanner()
 Assembly-CSharp  PlayerOptionData  refs=29
         16  Boolean boolVal
         11  String stringVal
          1  Void .ctor(String pName)
          1  Int32 intVal
-Assembly-CSharp  KingdomOpinion  refs=29
-        25  Int32 total
-         4  Dictionary`2 results
 Assembly-CSharp  LoyaltyAsset  refs=29
         12  LoyaltyDelegateCalc calc
          9  String translation_key
@@ -1940,8 +2003,15 @@ UnityEngine.UI  UnityEngine.UI.LayoutElement  refs=28
          7  Single minWidth { }
          7  Single preferredHeight { }
          7  Single minHeight { }
-Assembly-CSharp  OpinionDelegateCalc  refs=28
-        28  Void .ctor(Object object, IntPtr method)
+UnityEngine.CoreModule  UnityEngine.Application  refs=27
+         8  static Boolean isMobilePlatform { }
+         8  static Int32 targetFrameRate { }
+         3  static String persistentDataPath { }
+         3  static Boolean runInBackground { }
+         2  static RuntimePlatform platform { }
+         1  static Void OpenURL(String url)
+         1  static Void Quit()
+         1  static String dataPath { }
 UnityEngine.CoreModule  UnityEngine.Camera  refs=27
         13  Single orthographicSize { }
          3  Int32 cullingMask { }
@@ -1965,22 +2035,6 @@ Assembly-CSharp  AnimationContainerUnit  refs=26
          2  Dictionary`2 sprites
          1  Boolean has_idle
          1  Boolean has_walking
-Assembly-CSharp  KingdomBanner  refs=26
-         7  Image background
-         7  Image icon
-         3  Image dead_image
-         3  Image left_image
-         3  Image winner_image
-         3  Image loser_image
-         0  Void setupBanner()
-UnityEngine.CoreModule  UnityEngine.Application  refs=25
-         8  static Boolean isMobilePlatform { }
-         8  static Int32 targetFrameRate { }
-         3  static String persistentDataPath { }
-         3  static Boolean runInBackground { }
-         1  static Void OpenURL(String url)
-         1  static Void Quit()
-         1  static String dataPath { }
 Assembly-CSharp  MapRegion  refs=25
         22  TileIsland island
          2  MapChunk chunk
@@ -2008,15 +2062,10 @@ Assembly-CSharp  BehaviourTaskBase`1  refs=25
 Assembly-CSharp  MetaZoneGetMetaSimple  refs=24
         16  Void .ctor(Object object, IntPtr method)
          8  IMetaObject Invoke(TileZone pZone)
-UnityEngine.CoreModule  UnityEngine.Texture2D  refs=24
-         8  Void .ctor(Int32 width, Int32 height, TextureFormat textureFormat, Boolean mipChain)
-         7  Void SetPixels32(Color32[] colors)
-         4  Void Apply(Boolean updateMipmaps)
-         3  Void Apply()
-         1  Color32[] GetPixels32()
-         1  Color GetPixel(Int32 x, Int32 y)
-         0  static Int32 streamingMipmapsPriorityMin
-         0  static Int32 streamingMipmapsPriorityMax
+Assembly-CSharp  SimSystemManager`2  refs=24
+        15  IEnumerator`1 GetEnumerator()
+         8  List`1 getSimpleList()
+         1  TObject[] getSimpleArray()
 Assembly-CSharp  SimGlobalAsset  refs=24
         10  Int32 minimum_years_between_wars
          4  Int32 diplomacy_years_war_min_warriors
@@ -2057,10 +2106,6 @@ Assembly-CSharp  SelectedMetas  refs=23
          7  static City selected_city
          3  static War selected_war
          2  static Religion selected_religion
-Assembly-CSharp  SimSystemManager`2  refs=23
-        15  IEnumerator`1 GetEnumerator()
-         7  List`1 getSimpleList()
-         1  TObject[] getSimpleArray()
 Assembly-CSharp  MoveCamera  refs=23
          9  static MoveCamera instance
          6  Single orthographic_size_max
@@ -2112,6 +2157,19 @@ Assembly-CSharp  NameplateLibrary  refs=22
          7  NameplateAsset _plate_city
          3  NameplateAsset _plate_kingdom
          0  static Int32 OFFSET_UNIT_Y
+Assembly-CSharp  WorldTip  refs=21
+        17  static Void showNow(String pText, Boolean pTranslate, String pPosition, Single pTime, String pColor)
+         2  static WorldTip instance
+         1  Void setText(String pText, Boolean pAddSKip)
+         1  Void showToolbarText(GodPower pPower, Boolean pShowOnComputer)
+UnityEngine.InputLegacyModule  UnityEngine.Input  refs=21
+         6  static Boolean GetMouseButton(Int32 button)
+         4  static Vector3 mousePosition { }
+         4  static Boolean GetKey(KeyCode key)
+         3  static Boolean GetKeyDown(KeyCode key)
+         2  static Boolean GetMouseButtonDown(Int32 button)
+         1  static Vector2 mouseScrollDelta { }
+         1  static Boolean anyKey { }
 Assembly-CSharp  WorldLawLibrary  refs=21
          5  static WorldLawAsset world_law_civ_army
          5  static WorldLawAsset world_law_kingdom_expansion
@@ -2145,16 +2203,12 @@ Assembly-CSharp  ai.behaviours.CityBehBuild  refs=20
          1  static WorldTile tryToBuildInZones(List`1 pList, BuildingAsset pBuildingAsset, City pCity, Boolean pForceCenterZone)
          0  BehResult execute(City pCity)
          0  static Boolean isGoodTileForBuilding(WorldTile pTile, BuildingAsset pAsset, City pCity)
-Assembly-CSharp  WorldTip  refs=19
-        15  static Void showNow(String pText, Boolean pTranslate, String pPosition, Single pTime, String pColor)
-         2  static WorldTip instance
-         1  Void setText(String pText, Boolean pAddSKip)
-         1  Void showToolbarText(GodPower pPower, Boolean pShowOnComputer)
-UnityEngine.CoreModule  UnityEngine.Texture  refs=19
-         9  FilterMode filterMode { }
-         4  TextureWrapMode wrapMode { }
-         3  Int32 width { }
-         3  Int32 height { }
+UnityEngine.CoreModule  UnityEngine.Renderer  refs=20
+         8  Boolean enabled { }
+         5  Int32 sortingOrder { }
+         3  Int32 sortingLayerID { }
+         2  Material sharedMaterial { }
+         2  String sortingLayerName { }
 Assembly-CSharp  BehaviourActionBase`1  refs=19
         11  static MapBox world { }
          8  BehResult execute(T pObject)
@@ -2171,6 +2225,8 @@ Assembly-CSharp  TabbedWindow  refs=19
 Assembly-CSharp  MetaZoneGetMeta  refs=18
         12  IMetaObject Invoke(TileZone pZone, Int32 pZoneOption)
          6  Void .ctor(Object object, IntPtr method)
+UnityEngine.CoreModule  UnityEngine.Events.UnityAction  refs=18
+        18  Void .ctor(Object object, IntPtr method)
 Assembly-CSharp  AllianceManager  refs=18
          8  Void dissolveAlliance(Alliance pAlliance)
          5  Alliance newAlliance(Kingdom pKingdom, Kingdom pKingdom2)
@@ -2178,19 +2234,17 @@ Assembly-CSharp  AllianceManager  refs=18
          1  Sprite[] getIconsList()
          1  Boolean forceAlliance(Kingdom pKingdom1, Kingdom pKingdom2)
          1  Boolean anyAlliances()
-Assembly-CSharp  WarData  refs=18
-         5  String war_type { }
-         3  List`1 list_attackers
-         3  List`1 list_defenders
-         2  Int64 main_attacker { }
-         2  Int64 main_defender { }
-         1  List`1 past_attackers
-         1  List`1 past_defenders
-         1  WarWinner winner
 Assembly-CSharp  DiplomacyRelationData  refs=18
         12  Double timestamp_last_war_ended
          3  Int64 kingdom1_id
          3  Int64 kingdom2_id
+Assembly-CSharp  LeaderEntry  refs=18
+         6  Double timestamp_ago
+         4  String name
+         3  Int64 id
+         3  Double timestamp_end
+         1  Void .ctor()
+         1  Int32 color_id
 Assembly-CSharp  PlotManager  refs=18
         17  Plot newPlot(Actor pAuthor, PlotAsset pAsset, Boolean pForced)
          1  Boolean isPlotTypeAlreadyRunning(Actor pActor, PlotAsset pPlotAsset)
@@ -2200,22 +2254,6 @@ Assembly-CSharp  PlotsLibrary  refs=17
          6  List`1 basic_plots
          6  static PlotAsset alliance_create
          5  static PlotAsset new_war
-UnityEngine.CoreModule  UnityEngine.Sprite  refs=16
-         8  Texture2D texture { }
-         2  Rect rect { }
-         2  Single pixelsPerUnit { }
-         2  static Sprite Create(Texture2D texture, Rect rect, Vector2 pivot, Single pixelsPerUnit, UInt32 extrude, SpriteMeshType meshType, Vector4 border)
-         1  Rect textureRect { }
-         1  Vector2 pivot { }
-UnityEngine.CoreModule  UnityEngine.Events.UnityAction  refs=16
-        16  Void .ctor(Object object, IntPtr method)
-UnityEngine.InputLegacyModule  UnityEngine.Input  refs=16
-         4  static Vector3 mousePosition { }
-         4  static Boolean GetMouseButton(Int32 button)
-         4  static Boolean GetKey(KeyCode key)
-         2  static Boolean GetMouseButtonDown(Int32 button)
-         1  static Vector2 mouseScrollDelta { }
-         1  static Boolean GetKeyDown(KeyCode key)
 [hand] UnityEngine.CoreModule  UnityEngine.ColorUtility  refs=16
          9  static String ToHtmlStringRGB(Color color)
          6  static Boolean TryParseHtmlString(String htmlString, Color& color)
@@ -2245,6 +2283,11 @@ Assembly-CSharp  Docks  refs=15
          1  Boolean ifStayingOnGround()
          1  Int32 countBoatTypes(String pType)
          1  Void update(Single pElapsed)
+UnityEngine.CoreModule  UnityEngine.Material  refs=15
+         7  Void SetVector(String name, Vector4 value)
+         6  Void SetTexture(String name, Texture value)
+         1  Shader shader { }
+         1  Void .ctor(Shader shader)
 Assembly-CSharp  DecisionAsset  refs=15
         15  DecisionAction action_check_launch
 NeoModLoader  NeoModLoader.General.UI.Prefabs.APrefab`1  refs=15
@@ -2297,6 +2340,18 @@ Assembly-CSharp  CityBuildOrderAsset  refs=13
 Assembly-CSharp  QuantumSpriteUpdater  refs=13
         11  Void .ctor(Object object, IntPtr method)
          2  Void Invoke(QuantumSpriteAsset pAsset)
+EmpireCraft  EmpireCraft.Scripts.UI.Components.ZoneFlipOverlay  refs=13
+         7  static Void Hide(Boolean release)
+         3  static Rect CameraView()
+         1  static Void Begin()
+         1  static Void Card(TileZone zone, Color32[] oldPixels, Color32[] newPixels, Single progress, Boolean vertical, Single lift)
+         1  static Void End()
+         0  static Int32 Zone
+         0  static Int32 AtlasSize
+         0  static Int32 SlotsPerRow
+         0  static Int32 MaxSlots
+         0  static Single Perspective
+         0  static Single SideShade
 Assembly-CSharp  BaseCategoryAsset  refs=13
          6  String name
          6  String color
@@ -2320,18 +2375,6 @@ Assembly-CSharp  BuildingManager  refs=12
          4  Boolean canBuildFrom(WorldTile pTile, BuildingAsset pNewBuildingAsset, City pCity, BuildPlacingType pType, Boolean pFloraGrowth)
          1  Building addBuilding(String pID, WorldTile pTile, Boolean pCheckForBuild, Boolean pSfx, BuildPlacingType pType)
          1  Int32 countVisibleBuildings()
-EmpireCraft  EmpireCraft.Scripts.UI.Components.ZoneFlipOverlay  refs=12
-         7  static Void Hide(Boolean release)
-         2  static Rect CameraView()
-         1  static Void Begin()
-         1  static Void Card(TileZone zone, Color32[] oldPixels, Color32[] newPixels, Single progress, Boolean vertical, Single lift)
-         1  static Void End()
-         0  static Int32 Zone
-         0  static Int32 AtlasSize
-         0  static Int32 SlotsPerRow
-         0  static Int32 MaxSlots
-         0  static Single Perspective
-         0  static Single SideShade
 Assembly-CSharp  HistoryDataAsset  refs=12
          2  Void .ctor()
          2  String statistics_asset
@@ -2380,8 +2423,25 @@ Assembly-CSharp  SelectedUnit  refs=11
          5  static Actor unit { }
          3  static Boolean isSet()
          3  static Actor _unit_main
+EmpireCraft  EmpireCraft.Scripts.Diagnostics.PerformanceTraceFile  refs=10
+         9  static Void Record(String message)
+         1  static Void Configure(String folder)
+         0  static Int32 MaximumPending
+         0  static Int64 MaximumBytes
 Assembly-CSharp  ReligionManager  refs=10
         10  Religion newReligion(Actor pFounder, Boolean pAddDefaultTraits)
+EmpireCraft  EmpireCraft.Scripts.UI.Components.WildernessOverlay  refs=10
+         5  static Void MarkAround(TileZone zone)
+         2  static Void MarkZone(TileZone zone)
+         1  static Boolean TipShown(TileZone zone)
+         1  static Void CanvasRebuilt()
+         1  static Void Update()
+         0  static Int32 ChunkTiles
+         0  static Double BuildBudgetMs
+         0  static Int32 SweepPerFrame
+         0  static Single FillShare
+         0  static Byte MarkAlpha
+         0  static String TooltipType
 UnityEngine.CoreModule  UnityEngine.Resources  refs=10
          4  static T GetBuiltinResource(String path)
          3  static T[] FindObjectsOfTypeAll()
@@ -2451,6 +2511,11 @@ Assembly-CSharp  WindowMetaGeneric`2  refs=10
 Assembly-CSharp  DecisionAction  refs=10
          5  Void .ctor(Object object, IntPtr method)
          5  Boolean Invoke(Actor pActor)
+Assembly-CSharp  BannerGeneric`2  refs=10
+         4  TMetaObject meta_object
+         3  Image part_background
+         3  Image part_icon
+         0  Void setupBanner()
 Assembly-CSharp  WorldTilemap  refs=10
          4  HashSet`1 _dirty_zones
          2  Void prepareToDraw()
@@ -2462,11 +2527,6 @@ Assembly-CSharp  WorldTilemap  refs=10
          0  static Single WATER_RUNUP_SPEED_CHANGE
          0  static Single COLOR_WATER_RUNUP_ALPHA_BOUND_MIN
          0  static Single COLOR_WATER_RUNUP_ALPHA_BOUND_M
-UnityEngine.CoreModule  UnityEngine.Renderer  refs=10
-         4  Boolean enabled { }
-         3  Int32 sortingOrder { }
-         2  String sortingLayerName { }
-         1  Int32 sortingLayerID { }
 Assembly-CSharp  WorldTileZoneBorder  refs=10
          2  Boolean border
          2  Boolean border_up
@@ -2479,28 +2539,14 @@ Assembly-CSharp  HotkeyAsset  refs=10
          2  Boolean check_window_not_active
          2  Boolean check_controls_locked
          2  HotkeyAction just_pressed_action
-EmpireCraft  EmpireCraft.Scripts.Diagnostics.PerformanceTraceFile  refs=9
-         8  static Void Record(String message)
-         1  static Void Configure(String folder)
-         0  static Int32 MaximumPending
-         0  static Int64 MaximumBytes
 Assembly-CSharp  KingdomManager  refs=9
          5  Kingdom makeNewCivKingdom(Actor pActor, String pID, Boolean pLog)
          3  Void beginChecksCities()
          1  Void setDirtyCities()
          0  Void removeObject(Kingdom pKingdom)
-EmpireCraft  EmpireCraft.Scripts.UI.Components.WildernessOverlay  refs=9
-         5  static Void MarkAround(TileZone zone)
-         1  static Boolean TipShown(TileZone zone)
-         1  static Void CanvasRebuilt()
-         1  static Void MarkZone(TileZone zone)
-         1  static Void Update()
-         0  static Int32 ChunkTiles
-         0  static Double BuildBudgetMs
-         0  static Int32 SweepPerFrame
-         0  static Single FillShare
-         0  static Byte MarkAlpha
-         0  static String TooltipType
+UnityEngine.CoreModule  UnityEngine.Vector4  refs=9
+         9  Void .ctor(Single x, Single y, Single z, Single w)
+         0  static Single kEpsilon
 Assembly-CSharp  TileLibrary  refs=9
          4  static TileType hills
          2  static TileType mountains
@@ -2528,6 +2574,13 @@ Assembly-CSharp  MapAction  refs=9
          1  static Void terraformTile(WorldTile pTile, TileType pNewTypeMain, TopTileType pTopType, TerraformOptions pOptions, Boolean pSkipTerraform)
          1  static Void decreaseTile(WorldTile pTile, Boolean pDamage, String pTerraformOption)
          0  static Void makeRoadBetween(WorldTile pTile1, WorldTile pTile2, City pCity, Boolean pForceFinished)
+[hand] UnityEngine.CoreModule  UnityEngine.Debug  refs=9
+         4  static Void LogWarning(Object message)
+         4  static Void Log(Object message)
+         1  static Void LogError(Object message)
+UnityEngine.CoreModule  UnityEngine.SpriteRenderer  refs=9
+         6  Sprite sprite { }
+         3  Color color { }
 EmpireCraft  EmpireCraft.Scripts.UI.Components.CorpsMapRenderer  refs=9
          2  static Boolean Hovering { }
          1  static Void ClearLocate()
@@ -2599,13 +2652,12 @@ Assembly-CSharp  MetaCheckUnitWindowAction  refs=9
          9  Void .ctor(Object object, IntPtr method)
 Assembly-CSharp  MetaUnitSetMetaForWindow  refs=9
          9  Void .ctor(Object object, IntPtr method)
-Assembly-CSharp  LeaderEntry  refs=8
-         2  Int64 id
-         2  String name
-         1  Void .ctor()
-         1  Int32 color_id
-         1  Double timestamp_ago
-         1  Double timestamp_end
+Assembly-CSharp  ActorManager  refs=8
+         5  Actor createNewUnit(String pStatsID, WorldTile pTile, Boolean pMiracleSpawn, Single pSpawnHeight, Subspecies pSubspecies, Subspecies pSubspeciesMutateFrom, Boolean pSpawnWithItems, Boolean pAdultAge, Boolean pGiveOwnerlessItems, Boolean pSapientSubspecies)
+         2  ActorVisibleDataArray visible_units
+         1  ActorRenderData render_data
+         0  Void calculateVisibleActors()
+         0  Void checkNewSpecies(ActorAsset pAsset, WorldTile pTile, Actor pActor, Actor& pClosestActor, Boolean pGlobalSearch, Boolean pLookForSapientSubspecies, Subspecies pSubspeciesMutateFrom)
 Assembly-CSharp  ItemAsset  refs=8
          3  String material
          1  String translation_key
@@ -2629,10 +2681,6 @@ UnityEngine.UI  UnityEngine.UI.InputField  refs=8
          0  static String kEmailSpecialCharacters
          0  static String kOculusQuestDeviceModel
          0  static Int32 k_MaxTextLength
-[hand] UnityEngine.CoreModule  UnityEngine.Debug  refs=8
-         4  static Void Log(Object message)
-         3  static Void LogWarning(Object message)
-         1  static Void LogError(Object message)
 Assembly-CSharp  BannerBase  refs=8
          8  Void load(NanoObject pObject)
 Assembly-CSharp  GroupSpriteObject  refs=8
@@ -2734,11 +2782,6 @@ Assembly-CSharp  ActorAnimation  refs=6
 Assembly-CSharp  WildKingdomsManager  refs=6
          6  static Kingdom neutral
          0  Void beginChecksBuildings()
-Assembly-CSharp  BannerGeneric`2  refs=6
-         3  Image part_background
-         2  Image part_icon
-         1  TMetaObject meta_object
-         0  Void setupBanner()
 Assembly-CSharp  BaseAssetLibrary  refs=6
          3  Void linkAssets()
          3  IEnumerable`1 getList()
@@ -2764,10 +2807,6 @@ EmpireCraft  EmpireCraft.Scripts.Diagnostics.EmpireCraftUpdateService  refs=5
          0  static String PendingSwapFileName
          0  static Int32 SwapAttempts
          0  static String CoreManifestName
-Assembly-CSharp  ActorManager  refs=5
-         5  Actor createNewUnit(String pStatsID, WorldTile pTile, Boolean pMiracleSpawn, Single pSpawnHeight, Subspecies pSubspecies, Subspecies pSubspeciesMutateFrom, Boolean pSpawnWithItems, Boolean pAdultAge, Boolean pGiveOwnerlessItems, Boolean pSapientSubspecies)
-         0  Void calculateVisibleActors()
-         0  Void checkNewSpecies(ActorAsset pAsset, WorldTile pTile, Actor pActor, Actor& pClosestActor, Boolean pGlobalSearch, Boolean pLookForSapientSubspecies, Subspecies pSubspeciesMutateFrom)
 Assembly-CSharp  SaveManager  refs=5
          1  static SavedMap saveMapData(String pFolder, Boolean pCompress)
          1  static String folderPath(String pFolder)
@@ -2817,6 +2856,9 @@ Assembly-CSharp  MapGenTemplate  refs=5
 Assembly-CSharp  MapChunkManager  refs=5
          3  Void allDirty()
          2  Void update(Single pElapsed, Boolean pForce)
+Assembly-CSharp  KeyValueField  refs=5
+         4  UnityAction on_click_value
+         1  Text value
 Assembly-CSharp  TooltipDataGetter  refs=5
          5  Void .ctor(Object object, IntPtr method)
 Assembly-CSharp  WorldLayerEdges  refs=5
@@ -2938,6 +2980,9 @@ EmpireCraft  EmpireCraft.Scripts.UI.Components.EmperorMarkerRenderer  refs=4
          0  static String PopeCrown
          0  static String RomaSet
          0  static String Plain
+Assembly-CSharp  ActorRenderData  refs=4
+         2  Vector3[] positions
+         2  Vector3[] shadow_position
 Assembly-CSharp  ActorTraitGroupAsset  refs=4
          4  Void .ctor()
 Assembly-CSharp  ai.behaviours.BehaviourTaskActor  refs=4
@@ -3040,9 +3085,6 @@ Assembly-CSharp  LocalizedText  refs=3
          3  Void setKeyAndUpdate(String pKey)
          0  static String DEFAULT_KEY
          0  static Char LINE_ENDING
-Assembly-CSharp  KeyValueField  refs=3
-         2  UnityAction on_click_value
-         1  Text value
 Assembly-CSharp  StatisticsAsset  refs=3
          3  StatisticsLongAction long_action
 EmpireCraft  EmpireCraft.Scripts.UI.Components.CityDetailOverlay  refs=3
@@ -3093,8 +3135,9 @@ UnityEngine.UI  UnityEngine.UI.RawImage  refs=2
          2  Texture texture { }
 UnityEngine.UIModule  UnityEngine.RectTransformUtility  refs=2
          2  static Boolean RectangleContainsScreenPoint(RectTransform rect, Vector2 screenPoint, Camera cam)
-UnityEngine.CoreModule  UnityEngine.Vector4  refs=2
-         2  Void .ctor(Single x, Single y, Single z, Single w)
+UnityEngine.CoreModule  UnityEngine.Quaternion  refs=2
+         1  static Quaternion Euler(Single x, Single y, Single z)
+         1  static Quaternion identity { }
          0  static Single kEpsilon
 Assembly-CSharp  Clan  refs=2
          2  Actor getChief()
@@ -3239,6 +3282,22 @@ EmpireCraft  EmpireCraft.Scripts.UI.Components.MapWallOverlay  refs=2
          1  static Color32 StoneAt(Int32 x, Int32 y)
          1  static Void Update()
          0  static Int32 TowerSpacing
+EmpireCraft  EmpireCraft.Scripts.UI.Components.MapLabelOverlay  refs=2
+         1  static Void Invalidate(Int64 cityId)
+         1  static Void Update()
+         0  static Int32 MaxCities
+         0  static Int32 MaxLabels
+         0  static Single HouseZoom
+         0  static Single StreetSize
+         0  static Single BuildingSize
+         0  static Single HouseSize
+         0  static Single CitySize
+         0  static Single TownSize
+         0  static Single VillageSize
+         0  static Single StreetPixels
+         0  static Single MinPixels
+         0  static Single BackgroundPaddingX
+         0  static Single BackgroundPaddingY
 Assembly-CSharp  Wheat  refs=2
          2  Boolean isMaxLevel()
 Assembly-CSharp  BuildingSprites  refs=2
@@ -3256,6 +3315,8 @@ EmpireCraft  EmpireCraft.Scripts.Diagnostics.NativeBenchmarkSnapshot  refs=2
 Assembly-CSharp  GenomePart  refs=2
          1  String id
          1  Single value
+UnityEngine.CoreModule  UnityEngine.Graphics  refs=2
+         2  static Void CopyTexture(Texture src, Int32 srcElement, Int32 srcMip, Int32 srcX, Int32 srcY, Int32 srcWidth, Int32 srcHeight, Texture dst, Int32 dstElement, Int32 dstMip, Int32 dstX, Int32 dstY)
 Assembly-CSharp  WorldAgeManager  refs=2
          1  Void setDefaultAges()
          1  Boolean shouldShowLights()
@@ -3273,6 +3334,10 @@ Assembly-CSharp  CityPlaceFinder  refs=2
          1  Void setDirty()
 NeoModLoader  NeoModLoader.api.attributes.HotfixableAttribute  refs=2
          2  Void .ctor()
+EmpireCraft  EmpireCraft.Scripts.UI.Windows.CompanyWindow  refs=2
+         1  static Void OpenCity(City city)
+         1  static Void OpenRealm(Kingdom kingdom, Int32 page)
+         0  static String Rest
 EmpireCraft  EmpireCraft.Scripts.UI.Windows.CultureInfoWindow  refs=2
          2  static Void Open(String culture)
          0  static Single PanelWidth
@@ -3303,9 +3368,6 @@ Assembly-CSharp  LogHandler  refs=2
 Assembly-CSharp  UnitLayer  refs=2
          1  List`1 prevTiles
          1  Single interval
-UnityEngine.CoreModule  UnityEngine.SpriteRenderer  refs=2
-         1  Sprite sprite { }
-         1  Color color { }
 Assembly-CSharp  ZoneCamera  refs=2
          2  List`1 getVisibleZones()
 Assembly-CSharp  WorldAgeEffects  refs=2
@@ -3324,6 +3386,9 @@ Assembly-CSharp  RegionPathFinder  refs=2
          1  Void clearRegions()
          1  List`1 last_globalPath
          0  PathFinderResult getGlobalPath(WorldTile pFrom, WorldTile pTarget, Boolean pBoat)
+Assembly-CSharp  ActorVisibleDataArray  refs=2
+         1  Int32 count
+         1  Actor[] array
 Assembly-CSharp  QuantumSpriteArrows  refs=2
          2  SpriteRenderer spriteArrowMiddle
 Assembly-CSharp  ButtonExtensions  refs=2
@@ -3355,6 +3420,8 @@ Assembly-CSharp  LibraryMaterials  refs=2
 Assembly-CSharp  PlotCategoryAsset  refs=2
          1  Void .ctor()
          1  PlotRetryAction plot_retry_action
+EmpireCraft  EmpireCraft.Scripts.Diagnostics.FramePhaseProbe  refs=1
+         1  static Void Ensure()
 EmpireCraft  EmpireCraft.Scripts.UI.Components.HiResIconFilter  refs=1
          1  static Void Apply()
          0  static Int32 MinSize
@@ -3386,9 +3453,6 @@ EmpireCraft  EmpireCraft.Scripts.UI.MainTab  refs=1
          0  static String RESOURCE_BRUSH_GROUP
          0  static String IDEOLOGY_GROUP
          0  static String IDEOLOGY_SEED_GROUP
-UnityEngine.CoreModule  UnityEngine.Quaternion  refs=1
-         1  static Quaternion Euler(Single x, Single y, Single z)
-         0  static Single kEpsilon
 Assembly-CSharp  AllianceData  refs=1
          1  List`1 kingdoms
 Assembly-CSharp  PhenotypeLibrary  refs=1
@@ -3479,6 +3543,8 @@ Assembly-CSharp  BiomeAsset  refs=1
          1  String tile_high
 Assembly-CSharp  StorageBooks  refs=1
          1  List`1 list_books
+Assembly-CSharp  NameEntry  refs=1
+         1  String name
 Assembly-CSharp  MapGenValues  refs=1
          1  Boolean remove_mountains
 Assembly-CSharp  HashSetWorldTile  refs=1
@@ -3488,11 +3554,11 @@ EmpireCraft  EmpireCraft.Scripts.UI.Windows.PureMapNoticeWindow  refs=1
          0  static String HiddenKey
          0  static Single DelaySeconds
          0  static Single Width
+UnityEngine.CoreModule  UnityEngine.Shader  refs=1
+         1  Boolean isSupported { }
 UnityEngine.CoreModule  UnityEngine.SystemInfo  refs=1
          1  static CopyTextureSupport copyTextureSupport { }
          0  static String unsupportedIdentifier
-UnityEngine.CoreModule  UnityEngine.Graphics  refs=1
-         1  static Void CopyTexture(Texture src, Int32 srcElement, Int32 srcMip, Int32 srcX, Int32 srcY, Int32 srcWidth, Int32 srcHeight, Texture dst, Int32 dstElement, Int32 dstMip, Int32 dstX, Int32 dstY)
 EmpireCraft  EmpireCraft.Scripts.GodPowers.SwitchBattleSoundButton  refs=1
          1  static Boolean On { }
          0  static String Option
@@ -3578,21 +3644,8 @@ Assembly-CSharp  WorldBehaviourActionLava  refs=1
          0  static Int32 CHUNK_MOD_AMOUNT
 Assembly-CSharp  ColorArray  refs=1
          1  List`1 colors
-EmpireCraft  EmpireCraft.Scripts.UI.Components.MapLabelOverlay  refs=1
-         1  static Void Update()
-         0  static Int32 MaxCities
-         0  static Int32 MaxLabels
-         0  static Single HouseZoom
-         0  static Single StreetSize
-         0  static Single BuildingSize
-         0  static Single HouseSize
-         0  static Single CitySize
-         0  static Single TownSize
-         0  static Single VillageSize
-         0  static Single StreetPixels
-         0  static Single MinPixels
-         0  static Single BackgroundPaddingX
-         0  static Single BackgroundPaddingY
+Assembly-CSharp  ai.behaviours.BehaviourActionActor  refs=1
+         1  Void .ctor()
 EmpireCraft  EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow  refs=1
          1  static Void Open(Religion religion, Page page)
          0  static Int32 MaxStates
@@ -3632,8 +3685,6 @@ UnityEngine.CoreModule  UnityEngine.Events.UnityEventBase  refs=1
 Assembly-CSharp  BaseTrait`1  refs=1
          1  String special_locale_description
 Assembly-CSharp  BehaviourTaskCity  refs=1
-         1  Void .ctor()
-Assembly-CSharp  ai.behaviours.BehaviourActionActor  refs=1
          1  Void .ctor()
 Assembly-CSharp  ai.behaviours.CityBehRandomWait  refs=1
          1  Void .ctor(Single pMin, Single pMax)
@@ -3819,8 +3870,9 @@ Assembly-CSharp  BuildingFruitGrowth  refs=0
 Assembly-CSharp  BiomeTag  refs=0
 Assembly-CSharp  LoyaltyLibrary  refs=0
 Assembly-CSharp  HashSetTileZone  refs=0
-UnityEngine.CoreModule  UnityEngine.Rendering.CopyTextureSupport  refs=0
+UnityEngine.CoreModule  UnityEngine.RuntimePlatform  refs=0
 UnityEngine.CoreModule  UnityEngine.HideFlags  refs=0
+UnityEngine.CoreModule  UnityEngine.Rendering.CopyTextureSupport  refs=0
 Assembly-CSharp  MapChunk  refs=0
          0  static Int32 MAX_TILE_TYPES
 Assembly-CSharp  FloraType  refs=0
@@ -3867,6 +3919,10 @@ Assembly-CSharp  FamilyWindow  refs=0
          0  Void showStatsRows()
 Assembly-CSharp  SaveConverter  refs=0
          0  static Void convert(SavedMap pData)
+Assembly-CSharp  CityBanner  refs=0
+         0  Void setupBanner()
+Assembly-CSharp  ArmyBanner  refs=0
+         0  Void setupBanner()
 Assembly-CSharp  KingdomLibrary  refs=0
          0  static String TEMPLATE_MOB
          0  static String TEMPLATE_MOB_GOOD
@@ -3881,7 +3937,6 @@ Assembly-CSharp  KingdomLibrary  refs=0
 Assembly-CSharp  LightRenderer  refs=0
 UnityEngine.CoreModule  UnityEngine.LogType  refs=0
 Assembly-CSharp  NameplateRenderingType  refs=0
-Assembly-CSharp  CityBanner  refs=0
 Assembly-CSharp  PixelFlashEffects  refs=0
 Assembly-CSharp  WorldBehaviourActionBiomes  refs=0
 Assembly-CSharp  QuantumSpriteManager  refs=0
@@ -3890,6 +3945,7 @@ Assembly-CSharp  BatchActors  refs=0
          0  Void b6_0_updateDecision()
          0  Void updateVisibility()
 Assembly-CSharp  WorldLayer  refs=0
+Assembly-CSharp  DecisionHelper  refs=0
 Assembly-CSharp  WorldBehaviourActions  refs=0
          0  static Void updateFarmDecay()
          0  static Void updateUnitSpawn()
@@ -3961,14 +4017,12 @@ Assembly-CSharp  ReligionBanner  refs=0
 Assembly-CSharp  CultureBanner  refs=0
 Assembly-CSharp  ClanBanner  refs=0
 Assembly-CSharp  AllianceBanner  refs=0
-Assembly-CSharp  ArmyBanner  refs=0
 Assembly-CSharp  FamilyBanner  refs=0
 Assembly-CSharp  SubspeciesBanner  refs=0
 Assembly-CSharp  LanguageBanner  refs=0
 Assembly-CSharp  CultureBannerLibrary  refs=0
 UnityEngine.UI  UnityEngine.UI.HorizontalLayoutGroup  refs=0
 Assembly-CSharp  QuantumSpriteGroupSystem  refs=0
-UnityEngine.CoreModule  UnityEngine.Material  refs=0
 Assembly-CSharp  TooltipKingdomTraitsRow  refs=0
 Assembly-CSharp  ActorGetSprite  refs=0
 Assembly-CSharp  ActorGetSprites  refs=0
@@ -4018,6 +4072,14 @@ EmpireCraft  EmpireCraft.Scripts.UI.Components.WideKit  refs=0
          0  static String Soft
          0  static Single CardPadding
          0  static Single SettingControlWidth
+         0  static String Edge
+         0  static String InsetBack
+         0  static String InsetDark
+         0  static String InsetLight
+         0  static String StripeRow
+         0  static String TrackBack
+         0  static String TagBack
+         0  static String DashHex
 Assembly-CSharp  ILoadable`1  refs=0
 EmpireCraft  EmpireCraft.Scripts.UI.Components.WideScrollWindow`1  refs=0
          0  static Single PageWidth

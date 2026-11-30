@@ -125,6 +125,18 @@ public static partial class PapacySystem
         return holy != null && Papacy(religion) == core && core.capital == holy;
     }
 
+    // 剧本世界里教宗国不称帝(用户 2026-11-30 选拦住：明清鼎革开局一两年乌尔班八世就以「诸侯推戴」称帝成「罗马圣座帝国」，不合史实)。
+    // 教宗国 = 教皇国，或握着教宗之教(ReligionFaith.IsPapal，不含哈里发座等别的圣地)的圣地、都城就在圣地的奉本教之国；
+    // 随机世界照旧可成圣座帝国(见 NameHolySee)
+    public static bool ScenarioSeeBarred(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || TechnologySystem.ExportCalendar() == null) return false;
+        if (kingdom.GetKingdomType() == KingdomType.Feudalism_papal_state) return true;
+        Religion religion = kingdom.religion;
+        City holy = HolyCity(religion);
+        return holy != null && ReligionFaith.IsPapal(religion) && Papacy(religion) == kingdom && kingdom.capital == holy;
+    }
+
     public static float Authority(Religion religion) => religion?.data == null ? 0f : religion.GetOrCreate().PapalAuthority;
 
     public static void AddAuthority(Religion religion, float delta)

@@ -181,8 +181,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 var card = row.BeginColumnCard(width);
                 card.AddColorStrip(width, kingdom.getColor()?.getColorMain() ?? Color.gray);
                 string name = empire != null ? empire.GetEmpireFullName() : kingdom.GetKingdomName();
-                UIHelper.AddCardTitle(card, width, name, WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white),
-                    kingdom == _holder ? LM.Get("tianxia_holder_mark") : "", 0f);
+                card.AddBadgeTitle(width, KingdomFlagSystem.BadgeIcon(kingdom), name, WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white),
+                    kingdom == _holder ? LM.Get("tianxia_holder_mark") : "");
                 Actor ruler = kingdom.king;
                 bool living = ruler != null && ruler.isAlive();
                 card.AddPersonRow(width, living ? ruler : null, LM.Get(empire != null ? "tianxia_house_emperor" : "tianxia_house_king"),
@@ -238,7 +238,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             foreach (Kingdom kingdom in tributaries)
             {
                 Kingdom target = kingdom;
-                card.AddListRow(PageWidth, index++, null, kingdom.GetKingdomName(),
+                card.AddListRow(PageWidth, index++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(),
                     string.Format(LM.Get("tianxia_tributary_detail"), kingdom.cities?.Count ?? 0), () => OpenHouse(target),
                     WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white));
             }

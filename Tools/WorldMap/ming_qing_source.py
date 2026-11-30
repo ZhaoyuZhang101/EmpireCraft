@@ -3,6 +3,8 @@
 版图照通行的 1638 年明朝全图：清有辽东、白山黑水、漠南(皇太极 1636 称帝、1637 降朝鲜)，明守关宁一线；
 卫拉特分准噶尔一带的厄鲁特与青海的和硕特(固始汗 1637 据青海)，叶尔羌在塔里木，藏巴汗据卫藏，索伦在黑龙江上游。
 事件走到甲申之变、清军入关与南明三帝：南明君臣的结局看城丢没丢，不按年写死，清军没到就不会死；别的 1644 之后交给 AI。
+欧洲照 1638 年(三十年战争)拆开：神圣罗马诸侯、自由市、教会选侯作帝国成员，奥斯曼的北非三摄政国、汉志、巴士拉作藩属，
+也门独立、亚速归顿河哥萨克(见 HRE_PRINCES、OTTOMAN_SUBJECTS)。葡萄牙开局仍归西班牙(1640 葡萄牙复国事件要它在西班牙手里)。
 
 新城 from 写 1629：锦州、宁远、山海关实际早有，只是临高剧本(1628)没带这几座城，开局版图和存档都不动它；
 要给临高也加，把 from 改成真实年份，再把它们点名给明(不然辽东两城会归后金)。
@@ -23,12 +25,14 @@ NEW_CITIES = [
     {"id": "hobok", "zh": "和布克赛尔", "en": "Hobok Sair", "x": 85.73, "y": 46.79, "r": "dzungaria", "k": 2, "from": 1629},
     {"id": "kokonor", "zh": "察罕托罗亥", "en": "Chaghan Tolgoi", "x": 100.2, "y": 37.2, "r": "qinghai", "k": 2, "from": 1629},
     {"id": "yaksa", "zh": "雅克萨", "en": "Albazin", "x": 124.2, "y": 53.4, "r": "manchuria", "k": 2, "from": 1629},
-    {"id": "ninguta", "zh": "宁古塔", "en": "Ninguta", "x": 129.46, "y": 44.33, "r": "manchuria", "k": 2, "from": 1629},
+    # 城表后来改成今名宁安、1909 年以前叫宁古塔(见 ALTS)：这里照城表现状写，免得跑本脚本把城表改回去
+    {"id": "ninguta", "zh": "宁安", "en": "Ning'an", "x": 129.46, "y": 44.33, "r": "manchuria", "k": 2, "from": 1629},
 ]
-# 1634 年盛京、兴京定名
+# 1634 年盛京、兴京定名；沈阳后面几段(奉天、沈阳、奉天)是 1937 剧本加的，照城表现状写全，不然跑本脚本会把它们删掉
 ALTS = {
-    "shenyang": ["1633|沈阳|Shenyang", "1911|盛京|Mukden"],
+    "shenyang": ["1633|沈阳|Shenyang", "1911|盛京|Mukden", "1928|奉天|Fengtian", "1931|沈阳|Shenyang", "1945|奉天|Mukden"],
     "hetuala": ["1633|赫图阿拉|Hetu Ala", "1911|兴京|Xingjing"],
+    "ninguta": ["1909|宁古塔|Ninguta"],
 }
 
 MING_FAMOUS = [
@@ -91,6 +95,73 @@ INNER_ASIA = [
     polity("solon", "索伦", "Solon", "Youmu", "yaksa",
            ruler=person("", "博穆博果尔|Bombogor", 30)),
 ]
+
+# 1638 年的欧洲：三十年战争打到第二十年，邦国林立。临高底稿里神圣罗马(hre)连莱茵兰、日耳曼尼亚整块是一国，奥斯曼连北非三摄政国、
+# 汉志、也门都算直辖，开局欧洲五个大国占了七成多的城(用户 2026-11-30 要照史实拆开)。城表上有城的地方照 1638 年的领主拆，没城的
+# (普法尔茨、黑森、符腾堡、不伦瑞克、瑞士、洛林、帕尔马、摩德纳……)写不出来，也不为它们往城表里加城。
+#
+# 神圣罗马诸侯写 of: hre(开局即帝国成员，诸侯在帝国里不互相开战，随皇帝应征)。hre 留哈布斯堡家领：奥地利、波希米亚(1620 年以后
+# 王位在皇帝手里)、西里西亚、王室匈牙利。自由市、主教领的身份剧本没有字段可写(由神罗体制开局后自己授，见 HolyRomanSystem.Members)，
+# 开局先是普通诸侯，名字照城写。选侯、诸侯写 r 认领所在地区，补空的城归离得近的诸侯；自由市、主教领不写 r，只守本城
+HRE_PRINCES = [
+    polity("salzburg", "萨尔茨堡", "Salzburg", "Germanic", "salzburg", cities=["salzburg"], of="hre", tw="薩爾茨堡",
+           ruler=person("", "帕里斯·洛德龙|Paris Lodron", 52)),
+    polity("regensburg", "雷根斯堡", "Regensburg", "Germanic", "regensburg", cities=["regensburg"], of="hre", tw="雷根斯堡"),
+    polity("augsburg", "奥格斯堡", "Augsburg", "Germanic", "augsburg", cities=["augsburg"], of="hre", tw="奧格斯堡"),
+    # 马格德堡大主教区：布拉格和约(1635)归萨克森选侯之子奥古斯特管领
+    polity("magdeburg", "马格德堡", "Magdeburg", "Germanic", "magdeburg", cities=["magdeburg"], of="hre", tw="馬格德堡",
+           ruler=person("韦廷|Wettin", "奥古斯特|August", 24)),
+    polity("hamburg", "汉堡", "Hamburg", "Germanic", "hamburg", cities=["hamburg"], of="hre", tw="漢堡"),
+    polity("lubeck", "吕贝克", "Lübeck", "Germanic", "lubeck", cities=["lubeck"], of="hre", tw="呂貝克"),
+    # 科隆选侯巴伐利亚的斐迪南(马克西米利安之弟)同时是帕德博恩、明斯特诸主教，帕德博恩另是一国
+    polity("cologne", "科隆", "Cologne", "Germanic", "cologne", r=["rhine"], cities=["cologne"], of="hre", tw="科隆",
+           ruler=person("维特尔斯巴赫|Wittelsbach", "斐迪南|Ferdinand", 61)),
+    polity("paderborn", "帕德博恩", "Paderborn", "Germanic", "paderborn", cities=["paderborn"], of="hre", tw="帕德博恩"),
+    # 埃尔福特是美因茨选侯国在图林根的飞地(1631 年起瑞典驻军，名分仍属美因茨)
+    polity("mainz", "美因茨", "Mainz", "Germanic", "mainz", r=["rhine"], cities=["mainz", "erfurt"], of="hre", tw="美因茨",
+           ruler=person("", "安塞尔姆·卡西米尔|Anselm Casimir Wambolt von Umstadt", 59)),
+    # 特里尔选侯泽特恩 1635 年起被西班牙人囚禁，选侯国照旧在
+    polity("trier", "特里尔", "Trier", "Germanic", "trier", r=["rhine"], cities=["trier"], of="hre", tw="特里爾",
+           ruler=person("", "菲利普·克里斯托夫·冯·泽特恩|Philipp Christoph von Sötern", 71)),
+    polity("aachen", "亚琛", "Aachen", "Germanic", "aachen", cities=["aachen"], of="hre", tw="亞琛"),
+    polity("strasbourg", "斯特拉斯堡", "Strasbourg", "Germanic", "strasbourg", cities=["strasbourg"], of="hre", tw="斯特拉斯堡"),
+]
+HRE_CORE = {"cities": ["prague", "wroclaw", "pozsony", "nitra"], "r": ["bavaria", "bohemia"]}
+# 底稿里已有的诸侯：萨克森交出马格德堡、埃尔福特，选侯与公爵认领所在地区
+HRE_OLD = {
+    "bavaria": {"r": ["bavaria"]},
+    "saxony": {"cities": ["dresden"], "r": ["germania"]},
+    "brandenburg": {"r": ["germania"]},
+}
+
+# 奥斯曼的藩属(of: ottoman)：北非三摄政国由当地的帕夏、贝伊与禁卫军自治，汉志归麦加谢里夫，巴士拉是阿夫拉西亚卜家世袭的帕夏
+OTTOMAN_SUBJECTS = [
+    polity("algiers", "阿尔及尔", "Algiers", "Arab", "algiers", r=["numidia"], cities=["algiers", "cirta", "hippo", "tahert", "tlemcen"],
+           of="ottoman", tw="阿爾及爾"),
+    polity("tunis", "突尼斯", "Tunis", "Arab", "carthage", r=["africa"], cities=["carthage", "kairouan"], of="ottoman", tw="突尼斯"),
+    polity("tripoli", "的黎波里", "Tripoli", "Arab", "tripoli", r=["africa", "cyrenaica"], cities=["tripoli", "barqa"], of="ottoman", tw="的黎波里"),
+    polity("hejaz", "汉志", "Hejaz", "Arab", "mecca", cities=["mecca", "medina"], of="ottoman", tw="漢志"),
+    polity("basra", "巴士拉", "Basra", "Arab", "basra", cities=["basra"], of="ottoman", tw="巴士拉"),
+]
+OTTOMAN_DROP_REGIONS = {"numidia", "africa", "cyrenaica"}
+# 也门：宰德派伊玛目 1635 年把奥斯曼人逐出也门。亚速：1637 年顿河哥萨克夺城据守，1642 年奉沙皇之命弃城(见事件)
+YEMEN = polity("yemen", "也门", "Yemen", "Arab", "sanaa", cities=["sanaa", "aden"], tw="也門",
+               ruler=person("", "穆艾耶德·穆罕默德|al-Mu'ayyad Muhammad", 56))
+DON_COSSACKS = polity("don_cossacks", "顿河哥萨克", "Don Cossacks", "Slavonic", "azov", cities=["azov"], tw="頓河哥薩克")
+# 新国都城是城表 k=3 的小城：最小一档地图也要留下(见 administrative_defaults_source.py)
+EUROPE_RANKS = {"salzburg": 2, "lubeck": 2, "strasbourg": 2, "azov": 2}
+
+
+def take_cities(realm, moved):
+    """把分给别国的城从底稿国家的点名城与行政区里拿掉，空了的行政区整个删掉。"""
+    realm["cities"] = [cid for cid in realm.get("cities", []) if cid not in moved]
+    if "divisions" in realm:
+        divisions = []
+        for division in realm["divisions"]:
+            division["cities"] = [cid for cid in division["cities"] if cid not in moved]
+            if division["cities"]:
+                divisions.append(division)
+        realm["divisions"] = divisions
 
 # 其余各国十年间换了人的：整份换人物；只老了十岁的也在这里写明，别让死人上场
 PEOPLE = {
@@ -240,6 +311,10 @@ RELATIONS = [
     relation("kandy", "dutch", "alliance"),
     relation("kandy", "spain", "feud", value=40),
     relation("aceh", "spain", "feud", value=40),
+    relation("yemen", "ottoman", "feud", value=40),
+    relation("don_cossacks", "crimea", "feud", value=50),
+    relation("don_cossacks", "ottoman", "feud", value=40),
+    relation("don_cossacks", "russia", "friend", value=30),
 ]
 
 
@@ -417,6 +492,11 @@ EVENTS = [
     death("李定国之死", ("晋王李定国闻永历帝死讯，忧愤病逝于景线", "Li Dingguo, Prince of Jin, hears of the Yongli emperor's death and dies of grief at Jingxian"), 24, "xi", "李定国", ("忧愤病逝于景线", "died of grief at Jingxian")),
     death("洪承畴之死", ("洪承畴病逝于北京", "Hong Chengchou dies at Beijing"), 27, "qing", "洪承畴", ("病逝于北京", "died of illness at Beijing")),
     death("吴三桂之死", ("平西王吴三桂病死于衡州", "Wu Sangui, Prince Pingxi, dies at Hengzhou"), 40, "qing", "吴三桂", ("病死于衡州", "died of illness at Hengzhou")),
+    # 亚速围城(1641)以后，哥萨克奉沙皇之命于 1642 年弃城北归，奥斯曼收回亚速；哥萨克没了城就散了
+    event("哥萨克弃守亚速", T("顿河哥萨克据守亚速五年，奉沙皇之命弃城北归，奥斯曼军复入亚速",
+                         "After five years in Azov the Don Cossacks abandon it on the tsar's orders, and the Ottomans march back in"), 4,
+          [{"kind": "holds_city", "a": "don_cossacks", "city": "azov"}, {"kind": "alive", "a": "ottoman"}, {"kind": "before", "value": 8}],
+          [{"kind": "cede", "a": "don_cossacks", "b": "ottoman", "city": "azov"}]),
     event("威斯特伐利亚和约", T("威斯特伐利亚诸约签订，三十年战争结束", "The Peace of Westphalia ends the Thirty Years' War"), 10,
           [{"kind": "alive", "a": "hre"}],
           [rel_step("france", "hre", "truce"), rel_step("sweden", "hre", "truce"), rel_step("dutch", "spain", "truce")]),
@@ -428,6 +508,8 @@ WILD_EXTRA = {
     "stanovoy": "solon", "altai": "oirat", "dzungarian_alatau": "oirat", "gurbantunggut": "oirat", "bogda": "yarkent",
     "qilian": "khoshut", "qaidam": "khoshut", "altun": "khoshut", "kumtag": "khoshut", "badain_jaran": "khoshut", "tengger": "khoshut",
     "helan": "ming",
+    # 奥斯曼拆出的藩属：阿特拉斯山地归阿尔及尔，汉志山地归汉志
+    "aures": "algiers", "tell_atlas": "algiers", "sarawat": "hejaz",
 }
 
 
@@ -454,6 +536,7 @@ def main():
     for cid in ("lingao", "chaghan", "shenyang"):
         ranks.pop(cid, None)
     ranks.update(shenyang=1, chaghan=2, shanhaiguan=2, jinzhou=2, ava=1, kandahar=2, dunhuang=2)
+    ranks.update(EUROPE_RANKS)
     era["ranks"] = ranks
 
     realms = {p["id"]: p for p in era["polities"]}
@@ -497,6 +580,14 @@ def main():
     mughal["divisions"].append({"name": "德干|Deccan", "cities": ["devagiri", "ahmednagar", "paithan"]})
     realms["khalkha"]["cities"] = []
 
+    # 欧洲照 1638 年拆开(见 HRE_PRINCES、OTTOMAN_SUBJECTS)：hre 只留哈布斯堡家领，奥斯曼交出藩属与已失之地
+    realms["hre"].update(copy.deepcopy(HRE_CORE))
+    for pid, change in HRE_OLD.items():
+        realms[pid].update(copy.deepcopy(change))
+    ottoman = realms["ottoman"]
+    take_cities(ottoman, {cid for item in OTTOMAN_SUBJECTS + [YEMEN, DON_COSSACKS] for cid in item["cities"]})
+    ottoman["r"] = [rid for rid in ottoman["r"] if rid not in OTTOMAN_DROP_REGIONS]
+
     polities = []
     for item in era["polities"]:
         pid = item["id"]
@@ -510,6 +601,10 @@ def main():
         polities.append(item)
         if pid == "khalkha":
             polities.extend(INNER_ASIA)
+        elif pid == "transylvania":
+            polities.extend(OTTOMAN_SUBJECTS + [YEMEN, DON_COSSACKS])
+        elif pid == "brandenburg":
+            polities.extend(HRE_PRINCES)
     era["polities"] = polities
     era["relations"] = RELATIONS
     era["events"] = EVENTS

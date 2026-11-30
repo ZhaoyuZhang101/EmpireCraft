@@ -328,6 +328,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 identity.AddTextIntoVertLayout("format_past_emperor".LocalFormat(_empire?.data?.history_emperrors?.Count ?? 0)
                     .ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(inner, 9f))
                     .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            // 国旗与旗帜框里的圆徽(按帝国中央，见 KingdomFlagSystem)
+            identity.AddFlagPair(RailWidth, KingdomFlagSystem.FlagPicture(_empire.CoreKingdom), KingdomFlagSystem.BadgePicture(_empire.CoreKingdom),
+                LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 10f);
 
             // 人物卡：头像或职位取不到时不连累下面两张卡(以前这里抛错，左栏就只剩国号和元首)
             int peopleRows = 1;

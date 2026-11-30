@@ -239,7 +239,8 @@ public static partial class RealmNamingSystem
         // 绝罚暂废、悔罪恢复常常来回好几次，照旧只按帝国大小上屏；真失了普世之名是改国号的大事
         if (suspend) EventRecorder.Record(empire, text);
         else RecordRename(empire, text);
-        // 神圣依附于普世之名，一并去掉(见 PapacySystem.HolyBlocker)
+        // 神圣依附于普世之名，一并去掉(见 PapacySystem.HolyBlocker)；绝罚暂废的记下，解除时一并复称
+        state.holy_suspended = suspend && PapacySystem.HasHolyName(empire);
         if (PapacySystem.HasHolyName(empire)) PapacySystem.RevokeHoly(empire);
         LogService.LogInfo($"[EmpireCraft][普世之名] {before} 失普世之名({reasonKey}{(suspend ? "，暂停" : "")})，称 {empire.GetEmpireFullName()}");
     }
@@ -262,6 +263,11 @@ public static partial class RealmNamingSystem
         empire.data.name_source = SourceTianxia;
         empire.SetEmpireName(baseName, preserveEmpireType: true);
         state.universal_name = empire.data.core_name ?? "";
+        if (state.holy_suspended)
+        {
+            state.holy_suspended = false;
+            PapacySystem.RestoreHoly(empire);
+        }
         EventRecorder.Record(empire, string.Format(LM.Get("realm_universal_resumed_history"), before, empire.GetEmpireFullName()));
     }
 

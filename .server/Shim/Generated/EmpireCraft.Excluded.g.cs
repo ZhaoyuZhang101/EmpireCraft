@@ -49,6 +49,12 @@ namespace EmpireCraft.Scripts.Diagnostics
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Tick() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.Diagnostics.EmpireLossDiagnostics::Tick"); }
     }
+    public partial class FramePhaseProbe : global::UnityEngine.MonoBehaviour
+    {
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Ensure() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.Diagnostics.FramePhaseProbe::Ensure"); }
+        public FramePhaseProbe() { }
+    }
     public static partial class NativeBenchmarkSnapshot
     {
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -291,6 +297,8 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Single TownSize = 1f;
         public const global::System.Single VillageSize = 0.8f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Invalidate(global::System.Int64 cityId) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.MapLabelOverlay::Invalidate"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Update() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.MapLabelOverlay::Update"); }
     }
     public static partial class MapWallOverlay
@@ -410,13 +418,21 @@ namespace EmpireCraft.Scripts.UI.Components
     {
         public const global::System.Single CardPadding = 12f;
         public const global::System.String Cyan = "#7FD8EA";
+        public const global::System.String DashHex = "#6C745C";
+        public const global::System.String Edge = "#14160F";
         public const global::System.String Gold = "#F3C34A";
         public const global::System.String Green = "#65D66E";
+        public const global::System.String InsetBack = "#1D2019";
+        public const global::System.String InsetDark = "#0B0C08";
+        public const global::System.String InsetLight = "#4A5040";
         public const global::System.String Muted = "#8FA0A8";
         public const global::System.String Orange = "#E9A85B";
         public const global::System.String Red = "#FF6666";
         public const global::System.Single SettingControlWidth = 80f;
         public const global::System.String Soft = "#C8C2B4";
+        public const global::System.String StripeRow = "#262A21";
+        public const global::System.String TagBack = "#22261F";
+        public const global::System.String TrackBack = "#11130D";
         public const global::System.String Value = "#F2EEE2";
     }
     public partial class WideScrollWindow<T> : global::NeoModLoader.api.AbstractWideWindow<T> where T : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<T>
@@ -523,6 +539,15 @@ namespace EmpireCraft.Scripts.UI.Windows
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CityStyleWindow::Open"); }
         public CityStyleWindow() { }
+    }
+    public partial class CompanyWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.CompanyWindow>
+    {
+        public const global::System.String Rest = "#5D6450";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void OpenCity(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CompanyWindow::OpenCity"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void OpenRealm(global::Kingdom kingdom, global::System.Int32 page = (global::System.Int32)(4)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CompanyWindow::OpenRealm"); }
+        public CompanyWindow() { }
     }
     public partial class CultureInfoWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.CultureInfoWindow>
     {

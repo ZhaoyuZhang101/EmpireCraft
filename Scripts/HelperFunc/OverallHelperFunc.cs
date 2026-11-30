@@ -311,6 +311,10 @@ namespace EmpireCraft.Scripts.HelperFunc
                 // 文化专属称谓(印度不称哈里发国……见 DynastyNaming.CultureVariant)
                 key = EmpireCraft.Scripts.GeneralSystems.DynastyNaming.CultureVariant(coreKingdom, key) ?? key;
             }
+            // 多元帝国称帝国(用户 2026-11-30，见 DynastyNaming.MultiethnicStyled)：哈里发国、汗国、至高王国、朝廷都改称帝国
+            if (key != null && !key.StartsWith("Origin_empire", StringComparison.Ordinal) &&
+                EmpireCraft.Scripts.GeneralSystems.DynastyNaming.MultiethnicStyled(coreKingdom))
+                key = EmpireCraft.Scripts.GeneralSystems.DynastyNaming.MultiethnicEmpireKey;
 
             if (string.IsNullOrWhiteSpace(key)) return "EmpireText";
             string translated = LM.Get(key);

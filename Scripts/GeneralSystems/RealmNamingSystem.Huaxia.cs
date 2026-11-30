@@ -272,6 +272,7 @@ public static partial class RealmNamingSystem
             if (Enabled) YearlyContest(empire);
             if (Enabled) YearlyUniversal(empire);
             YearlyModern(empire);
+            DynastyNaming.YearlyMultiethnic(empire);
             MultiCapitalSystem.Yearly(empire);
             SyncCoercionClaim(empire);
         }

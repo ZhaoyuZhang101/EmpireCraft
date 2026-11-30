@@ -595,7 +595,10 @@ public static class KingdomExtension
         public long petty_rebel_origin = -1L;
         public double petty_rebel_since = -1d;
         public int empire_formation_stronger_rivals = 0;
-        // 最近一次称帝失败的时间(十年冷却)与最近一次战败的时间(筹备期间战败即失败)。
+        // 筹备开始时的城数与都城(兵败失威只算丢了都城或三成以上的城，见 EmpireFormationService.OnWarLost)
+        public int empire_formation_start_cities = 0;
+        public long empire_formation_start_capital = -1L;
+        // 最近一次称帝失败的时间(五年冷却)与最近一次大败的时间(筹备期间大败即失败)。
         public double empire_formation_failed_timestamp = -1d;
         public double empire_formation_lost_war_timestamp = -1d;
         // 对某个新帝国称帝不服而记仇：好感下降量随时间在二十年内线性恢复。

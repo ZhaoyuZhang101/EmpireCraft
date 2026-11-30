@@ -156,6 +156,8 @@ public static class WorldMapReligion
                 CaliphateFaith.MarkScenarioFaith(empire, religion);
             }
         }
+        // 各天下的正教按刚立的教重算(建世界时算过一回空账，不重算要等一年，见 ReligionSphere.RefreshNow)
+        ReligionSphere.RefreshNow();
         LogService.LogInfo($"[EmpireCraft][世界地图] 开局宗教：{string.Join("、", made.Values.Select(religion => religion.data.name))}");
     }
 

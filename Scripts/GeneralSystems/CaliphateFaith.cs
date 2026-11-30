@@ -126,6 +126,13 @@ public static class CaliphateFaith
             if (empire.Religion != null && empire.Religion != current) empire.Religion = current;
             return;
         }
+        // 世界地图剧本里后来才称帝、奉着别教的(明清剧本的埃塞俄比亚奉科普特教会，称帝当年就率国改奉伊斯兰；
+        // 用户 2026-11-30)：同开局就奉别教的古帝国，不强改、称帝国皇帝(见 MarkScenarioFaith)；日后自己皈依了伊斯兰再称哈里发国
+        if (current != null && TechnologySystem.ExportCalendar() != null)
+        {
+            SetPreIslamic(empire, true);
+            return;
+        }
         Actor ruler = core.king;
         City capital = core.capital;
         // 君主、都城一时空缺：下一年再补

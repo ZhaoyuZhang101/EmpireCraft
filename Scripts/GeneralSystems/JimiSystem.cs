@@ -48,8 +48,13 @@ public static class JimiSystem
         if (core != null && kingdom.species_id != core.species_id) return true;
         string empireCulture = CultureService.GetEmpireDefaultCulture(empire);
         string realmCulture = CultureService.GetRealmCulture(kingdom);
-        return CultureService.IsValidCulture(empireCulture) && CultureService.IsValidCulture(realmCulture) &&
-               !CultureService.SameKin(empireCulture, realmCulture);
+        if (!CultureService.IsValidCulture(empireCulture) || !CultureService.IsValidCulture(realmCulture) ||
+            CultureService.SameKin(empireCulture, realmCulture)) return false;
+        // 征服王朝采用了属地的制度(兼用、从俗：清、元的朝廷用华夏律令，见 CompositeEmpireService.GetCourtCulture)：与朝廷制度
+        // 同一天下的属地照朝廷直辖，设行省不设羁縻(用户 2026-11-30 明清剧本"南边全是羁縻"：大清的大同、太原、开封都成了宣慰司，
+        // 以前只比本族文化，女真之外都算异族)；蒙古、西藏这些与朝廷制度也不同的照旧羁縻
+        string court = InstitutionSystem.GetPrimaryCulture(empire);
+        return !CultureService.IsValidCulture(court) || !CultureService.SameKin(court, realmCulture);
     }
 
     // 当前实际是羁縻政区(都护府或羁縻州)

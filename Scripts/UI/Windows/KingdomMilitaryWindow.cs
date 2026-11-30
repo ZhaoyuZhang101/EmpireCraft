@@ -102,6 +102,8 @@ public class KingdomMilitaryWindow : AbstractWideWindow<KingdomMilitaryWindow>
         Empire empire = kingdom.GetEmpire();
         if (empire != null)
             identity.AddRailText(empire.GetEmpireFullName().ColorString("#8FA0A8"), 6, 9f);
+        identity.AddFlagPair(UIHelper.RailWidth, KingdomFlagSystem.FlagPicture(kingdom), KingdomFlagSystem.BadgePicture(kingdom),
+            LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 8f);
 
         var stats = _rail.BeginRailCard();
         float rowWidth = UIHelper.RailWidth - 8f;

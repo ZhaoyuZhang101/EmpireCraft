@@ -37,6 +37,11 @@ public static class ReligionSphere
         _refreshedAt = -1d;
     }
 
+    // 马上按眼下各城的信仰重算正教(剧本开局立教以后、本土立教的年度结算之前)：平时一年才重算一次，
+    // 开局建世界时先算过一回(那时各城还没立教，各天下都没有正教)，这一年里就一直当西方没有正教，
+    // 本土立教把天主教会"复兴"到西方人口最多的巴黎(用户 2026-11-30"为什么每次法兰西都变成教宗国""教宗不应该在罗马吗")
+    public static void RefreshNow() => Refresh(true);
+
     private static bool Alive(Religion religion) => religion?.data != null && !religion.isRekt();
 
     public static string SphereOfCulture(string culture) =>

@@ -41,6 +41,11 @@ namespace UnityEngine
         {
         }
 
+        // 模组生成国旗贴图时传完就丢掉内存副本(Apply(false, true))；服务器不画图，像素照留
+        public void Apply(bool updateMipmaps, bool makeNoLongerReadable)
+        {
+        }
+
         public Color32[] GetPixels32() => Pixels;
         public Color GetPixel(int x, int y) => x < 0 || y < 0 || x >= width || y >= height ? default(Color) : (Color)Pixels[y * width + x];
 

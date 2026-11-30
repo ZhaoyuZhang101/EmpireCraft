@@ -147,7 +147,9 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
             rail.AddRailTitle(LM.Get("diplomacy_window"), LM.Get("diplomacy_pick_hint"));
             return;
         }
-        rail.AddRailTitle(_focus.GetKingdomFullName(), DiplomacyLedger.Standing(_focus));
+        var head = rail.AddRailTitle(_focus.GetKingdomFullName(), DiplomacyLedger.Standing(_focus));
+        head.AddFlagPair(UIHelper.RailWidth, KingdomFlagSystem.FlagPicture(_focus), KingdomFlagSystem.BadgePicture(_focus),
+            LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 8f);
 
         var pages = rail.BeginRailMenu();
         int index = 0;
@@ -186,7 +188,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
         else if (_page is Page.Bilateral or Page.Actions && _other != null)
         {
             var pair = rail.BeginRailMenu(LM.Get("diplomacy_counterpart"));
-            pair.AddRailOption(null, _other.GetKingdomFullName(), null, true, () => Go(Page.Bilateral), 0);
+            pair.AddRailOption(KingdomFlagSystem.BadgeIcon(_other), _other.GetKingdomFullName(), null, true, () => Go(Page.Bilateral), 0);
             rail.AddRailButton("diplomacy_swap", LM.Get("diplomacy_swap"), () => Focus(_other));
         }
     }
@@ -276,7 +278,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
             int opinion = DiplomacyLedger.Opinion(_focus, kingdom);
             string tags = string.Join(" · ", DiplomacyLedger.Ties(_focus, kingdom).Select(tie => tie.text.ColorString(tie.hex)));
             string detail = $"{OpinionText(opinion)}  {tags}";
-            card.AddListRow(PageWidth, index++, null, Name(kingdom), detail, () => Go(Page.Bilateral, target), WideKit.Value, 96f);
+            card.AddListRow(PageWidth, index++, KingdomFlagSystem.BadgeIcon(kingdom), Name(kingdom), detail, () => Go(Page.Bilateral, target), WideKit.Value, 96f);
         }
     }
 
@@ -450,7 +452,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
         foreach (Kingdom member in market.members.Where(Alive).Take(14))
         {
             Kingdom target = member;
-            members.AddListRow(HalfWidth, index++, null, member.GetKingdomName(), DiplomacyLedger.MarketRole(member, market.leader),
+            members.AddListRow(HalfWidth, index++, KingdomFlagSystem.BadgeIcon(member), member.GetKingdomName(), DiplomacyLedger.MarketRole(member, market.leader),
                 () => Go(Page.Bilateral, target), member == market.leader ? WideKit.Gold : WideKit.Value, 64f);
         }
         if (market.members.Count > 14)
@@ -511,7 +513,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
                      .OrderByDescending(other => other.power).Take(10))
         {
             Kingdom leader = other.leader;
-            markets.AddListRow(PageWidth, index++, null, leader.GetKingdomName(),
+            markets.AddListRow(PageWidth, index++, KingdomFlagSystem.BadgeIcon(leader), leader.GetKingdomName(),
                 string.Format(LM.Get("diplomacy_markets_line"), other.members.Count, UIHelper.ShortCount((long)other.trade_value),
                     LM.Get(other.great ? "diplomacy_market_great" : "diplomacy_market_minor")),
                 () => MarketWindow.Open(leader, false), other == market ? WideKit.Gold : WideKit.Value, 96f);
@@ -550,7 +552,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
                          .OrderByDescending(member => member == leader).ThenByDescending(member => member.GetNationalPower()).Take(10))
             {
                 Kingdom target = member.CoreKingdom;
-                card.AddListRow(PageWidth, row++, null, member.GetEmpireFullName(),
+                card.AddListRow(PageWidth, row++, KingdomFlagSystem.BadgeIcon(target), member.GetEmpireFullName(),
                     member == leader ? LM.Get("world_bloc_leader") : PartySystem.GetIdeologyName(WarlordEraSystem.GovernmentIdeology(member)),
                     () => Focus(target), member == leader ? WideKit.Gold : WideKit.Value, 150f);
             }
@@ -618,7 +620,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
                              .OrderByDescending(member => member.GetNationalPower()).Take(5))
                 {
                     Kingdom target = member.CoreKingdom;
-                    card.AddListRow(PageWidth, row++, null, member.GetEmpireFullName(), LM.Get("world_league_council"),
+                    card.AddListRow(PageWidth, row++, KingdomFlagSystem.BadgeIcon(target), member.GetEmpireFullName(), LM.Get("world_league_council"),
                         () => Focus(target), WideKit.Value, 150f);
                 }
             foreach (SanctionData sanction in WorldOrderSystem.Sanctions)
@@ -626,7 +628,7 @@ public partial class DiplomacyWindow : WideScrollWindow<DiplomacyWindow>
                 Empire target = Find(sanction.target_id);
                 if (target == null) continue;
                 Kingdom core = target.CoreKingdom;
-                card.AddListRow(PageWidth, row++, null, target.GetEmpireFullName(), string.Format(LM.Get("world_sanction_row"),
+                card.AddListRow(PageWidth, row++, KingdomFlagSystem.BadgeIcon(core), target.GetEmpireFullName(), string.Format(LM.Get("world_sanction_row"),
                         Mathf.Max(0, sanction.years - Date.getYearsSince(sanction.since))), () => Focus(core), WideKit.Red, 150f);
             }
         }

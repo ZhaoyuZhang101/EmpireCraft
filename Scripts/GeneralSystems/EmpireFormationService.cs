@@ -43,7 +43,8 @@ public static class EmpireFormationService
     // 亡国后至少这么多年才能复国(乱世最短时长，见 MeetsRestoration)
     private const int RestorationMinYears = 20;
     private const float HegemonyRatio = 2f;
-    private const int FailureCooldownYears = 10;
+    // 筹备失败后几年内不再图帝业、大败与被超越的门槛(见 EmpireFormationRules)
+    private const int FailureCooldownYears = EmpireFormationRules.FailureCooldownYears;
     private const int FailureRenownPenalty = 30;
     private const int AllyJoinOpinion = 50;
     private const int GrudgeYears = 20;
@@ -81,10 +82,18 @@ public static class EmpireFormationService
         kingdom.GetRegime()?.SetAllowDiplomacy(true);
         // 此方法的法理承接规则不限定现代政体：须控制法理首府且可以合法不战而得，不抢现存国家的主法理。
         if (ModernStateFormationSystem.TryClaimSeatTitle(kingdom)) return true;
-        // 首府根本未立过法理时，达到通常称帝规模的国家可先立首府头衔，再照常筹备；不覆盖既有法理。
-        if (kingdom.capital.hasTitle() || Population(kingdom) < MinimumPopulation || kingdom.cities.Count < MinimumCities ||
+        // 自动补主法理(用户 2026-11-30 选：核心里两城以上的独立国卡在"没有主法理"的最多——都城挂在别国法理下、承袭不来，
+        // 以前到此为止，一辈子称不了帝)：先认本国握着首府、能不战而得的别的法理(不抢现存国家的主法理)
+        if (ClaimHeldSeat(kingdom)) return true;
+        // 达到通常称帝规模的国家另立头衔：首府没立过法理就立在首府，否则立在本国最大的一座还没立法理的城；不覆盖既有法理
+        if (Population(kingdom) < MinimumPopulation || kingdom.cities.Count < MinimumCities ||
             ModClass.KINGDOM_TITLE_MANAGER == null || EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return false;
-        KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(kingdom.capital);
+        City seat = !kingdom.capital.hasTitle() ? kingdom.capital
+            : kingdom.cities.Where(city => city?.data != null && !city.isRekt() && !city.hasTitle() &&
+                                           !Compatibility.AncientWarfareCompatibility.OwnsObject(city))
+                .OrderByDescending(CityPopulationSystem.GetBackgroundTotal).FirstOrDefault();
+        if (seat == null) return false;
+        KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(seat);
         if (title == null) return false;
         title.owner = kingdom.king;
         kingdom.king.AddOwnedTitle(title);
@@ -93,6 +102,19 @@ public static class EmpireFormationService
         // 同"立法理"谋划：本国其余无法理的城一并收进来，否则称帝后帝国法理只有都城一座
         KingdomTitleManager.AddUntitledCities(title, kingdom);
         return kingdom.HasMainTitle();
+    }
+
+    // 本国握着首府、能不战而得的法理(都城所在那片之外的)，认来作主法理
+    private static bool ClaimHeldSeat(Kingdom kingdom)
+    {
+        foreach (City city in kingdom.cities.ToList())
+        {
+            KingdomTitle title = city?.data == null || city.isRekt() || !city.hasTitle() ? null : city.GetTitle();
+            if (title?.title_capital != city || !kingdom.CanAcquireDeJureTitleWithoutWar(title)) continue;
+            kingdom.InheritRealmTitles(title.FindRealmTitleHolder(), new[] { title.id });
+            if (kingdom.HasMainTitle()) return true;
+        }
+        return false;
     }
 
     public static bool IsInFailureCooldown(Kingdom kingdom)
@@ -337,12 +359,15 @@ public static class EmpireFormationService
         data.empire_formation_route = route;
         data.empire_formation_started_timestamp = World.world.getCurWorldTime();
         data.empire_formation_stronger_rivals = CountStrongerRivals(kingdom);
+        data.empire_formation_start_cities = kingdom.cities?.Count ?? 0;
+        data.empire_formation_start_capital = kingdom.capital?.data?.id ?? -1L;
     }
 
-    private static int CountStrongerRivals(Kingdom kingdom)
+    // 同文化独立国里国力超过本国 margin 倍的有几家
+    private static int CountStrongerRivals(Kingdom kingdom, float margin = 1f)
     {
         string culture = CultureService.GetRealmCulture(kingdom);
-        double power = GetBlocPower(kingdom);
+        double power = GetBlocPower(kingdom) * margin;
         return GetSameCultureIndependents(kingdom, culture).Count(other => GetBlocPower(other) > power);
     }
 
@@ -361,7 +386,8 @@ public static class EmpireFormationService
             reason = "empire_formation_fail_war";
         else if (kingdom.GetMoney() < 0)
             reason = "empire_formation_fail_money";
-        else if (CountStrongerRivals(kingdom) > data.empire_formation_stronger_rivals)
+        // 被超越：开筹时比本国强的不算，新冒出来、强出两成的才算(以前强一点点就算，打仗时国力来回起落，屡屡判败)
+        else if (CountStrongerRivals(kingdom, EmpireFormationRules.SurpassMargin) > data.empire_formation_stronger_rivals)
             reason = "empire_formation_fail_surpassed";
         else if (GetBestRoute(kingdom) == EmpireFormationRoute.None)
             reason = "empire_formation_fail_route";
@@ -385,12 +411,15 @@ public static class EmpireFormationService
         LogService.LogInfo(content);
     }
 
-    // 战争结束时对战败方调用：正在筹备称帝的国家会因此失败
+    // 战争结束时对战败方调用：正在筹备称帝的国家大败(丢了都城，或比开筹时少了三成以上的城)才因此失败。
+    // 以前输一场仗就算兵败失威，边境小仗、被拖进盟友的仗输了也算(用户 2026-11-30 选"筹备放宽")
     public static void OnWarLost(Kingdom kingdom)
     {
         if (kingdom == null || kingdom.isRekt()) return;
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
-        if (data.empire_formation_started_timestamp >= 0)
+        if (data.empire_formation_started_timestamp < 0) return;
+        bool lostCapital = data.empire_formation_start_capital >= 0 && kingdom.capital?.data?.id != data.empire_formation_start_capital;
+        if (lostCapital || EmpireFormationRules.MajorDefeat(data.empire_formation_start_cities, kingdom.cities?.Count ?? 0))
             data.empire_formation_lost_war_timestamp = World.world.getCurWorldTime();
     }
 
@@ -462,6 +491,7 @@ public static class EmpireFormationService
         if (kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return "现代政体(不称帝，走组建政府)";
         if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return "周制：本文化已有周王朝";
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return "万世一系：同一天下已有天皇在位(只能当将军)";
+        if (PapacySystem.ScenarioSeeBarred(kingdom)) return "剧本里教宗国不称帝";
         if (kingdom.king.kingdom != kingdom) return "君主兼领、本国另在别处";
         if (Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return "古战兼容不许称帝";
         if (ZhouEraSystem.IsDetachedVassal(kingdom)) return "战国周诸侯(只称王)";

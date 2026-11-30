@@ -165,6 +165,11 @@ public class EmpireData : MetaObjectData
     public double partial_grant_at = -1d;
     // 世界地图开局就奉别教的阿拉伯一线帝国(那时还没有伊斯兰)：不强改国教，自己皈依伊斯兰后去掉(见 CaliphateFaith)
     public bool pre_caliphate_faith;
+    // 剧本定下的君主称谓样式(见 WorldMapPolity.style)：sultan 苏丹、shah 沙阿。中央的国号后缀、君主称号与更替之乱等史书文字
+    // 改用带 "_<样式>" 的译文键(奥斯曼帝国、苏丹，不称哈里发国、哈里发)，没有那个译文的照文化(见 DynastyNaming.CultureVariant)
+    public string title_style = "";
+    // 多元帝国称帝国(见 MultiethnicTitleRules、DynastyNaming.YearlyMultiethnic)：每年重定，改了就重取国号后缀
+    public bool multiethnic_title;
     // 大分裂冷却(见 UpheavalGuard，用户 2026-10-21 选)：最近一次大分裂(汗位/哈里发/苏丹更替之乱、雄主身后分裂、应仁之乱、
     // 土崩瓦解、宗室另立)真走掉成员的时间；-1 没有(旧档读进来也是 -1)
     public double last_upheaval_at = -1d;

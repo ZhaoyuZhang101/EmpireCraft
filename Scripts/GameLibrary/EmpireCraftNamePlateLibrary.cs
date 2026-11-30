@@ -2087,12 +2087,17 @@ public static class EmpireCraftNamePlateLibrary
                     
                     nameplateText._banner_kingdoms.enabled = true;
                     nameplateText._banner_kingdoms.gameObject.SetActive(true);
-                    nameplateText._banner_kingdoms.background.sprite = title.getElementBackground();
-                    nameplateText._banner_kingdoms.icon.sprite = title.getElementIcon();
-                    var color = title.kingdomColor.getColorBanner();
-                    color = new Color(color.r, color.g, color.b, 0.5f);
-                    nameplateText._banner_kingdoms.background.color = color;
-                    nameplateText._banner_kingdoms.icon.color = color;
+                    // 法理铭牌挂持有之国的圆徽(见 KingdomFlagSystem.TitleBadge)；原始部落、无主之地照原版半透明旗
+                    if (!EmpireCraft.Scripts.GeneralSystems.KingdomFlagSystem.Dress(nameplateText._banner_kingdoms.background, nameplateText._banner_kingdoms.icon,
+                            EmpireCraft.Scripts.GeneralSystems.KingdomFlagSystem.TitleBadge(title), 0.85f))
+                    {
+                        nameplateText._banner_kingdoms.background.sprite = title.getElementBackground();
+                        nameplateText._banner_kingdoms.icon.sprite = title.getElementIcon();
+                        var color = title.kingdomColor.getColorBanner();
+                        color = new Color(color.r, color.g, color.b, 0.5f);
+                        nameplateText._banner_kingdoms.background.color = color;
+                        nameplateText._banner_kingdoms.icon.color = color;
+                    }
                     nameplateText._banner_kingdoms.gameObject.transform.localPosition = Vector3.zero;
                     nameplateText._banner_kingdoms.gameObject.transform.localScale = Vector3.one * 1.5f;
                     

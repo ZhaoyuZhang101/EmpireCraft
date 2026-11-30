@@ -61,8 +61,16 @@ public static partial class CompositeEmpireService
     {
         if (empire?.data == null) return false;
         if (empire.data.composite_integration_stage >= CompositeEmpireIntegrationStage.CompositeEmpire) return true;
+        (int total, int foreign) = ForeignCities(empire);
+        return total > 0 && foreign * 4 >= total;
+    }
+
+    // 治下有文化的城、其中异族(不同天下的文化)的城(多元帝国称帝国也按它，见 MultiethnicTitleRules)
+    public static (int total, int foreign) ForeignCities(Empire empire)
+    {
+        if (empire?.data == null) return (0, 0);
         string ruling = GetRulingCulture(empire);
-        if (!CultureService.IsValidCulture(ruling)) return false;
+        if (!CultureService.IsValidCulture(ruling)) return (0, 0);
         int total = 0, foreign = 0;
         foreach (Kingdom kingdom in empire.kingdoms_list ?? new List<Kingdom>())
         {
@@ -75,7 +83,7 @@ public static partial class CompositeEmpireService
                 if (!CultureService.SameKin(main, ruling)) foreign++;
             }
         }
-        return total > 0 && foreign * 4 >= total;
+        return (total, foreign);
     }
 
     public static bool IsComposite(Empire empire)

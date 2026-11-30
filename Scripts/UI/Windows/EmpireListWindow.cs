@@ -176,8 +176,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             string regime = detached > 0
                 ? RegimeLabel(empire) + " · " + string.Format(LM.Get("dependency_chip_zhou"), detached)
                 : RegimeLabel(empire);
-            UIHelper.AddCardTitle(card, width, empire.GetEmpireFullName(),
-                WideKit.Hex(empire.getColor()?._color_text ?? Color.white), regime, 0f);
+            card.AddBadgeTitle(width, KingdomFlagSystem.BadgeIcon(empire.CoreKingdom), empire.GetEmpireFullName(),
+                WideKit.Hex(empire.getColor()?._color_text ?? Color.white), regime);
 
             bool republic = RepublicSystem.IsRepublic(empire);
             Actor head = empire.Emperor;
@@ -216,7 +216,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 if (!string.IsNullOrWhiteSpace(record.last_ruler))
                     line += $" · {LM.Get("empire_list_last_ruler")} {record.last_ruler}";
                 // 点开国史条目(条目参见里有史书原文)
-                card.AddListRow(PageWidth, i, tablet, record.name, line, () => NationWikiWindow.Open(record));
+                // 亡国照最后一面旗的小圆徽(见 FallenEmpireRecord.flags)，没记下旗的照石碑
+                Sprite badge = record.flags is { Count: > 0 } flags ? KingdomFlagSystem.EntryIcon(flags[flags.Count - 1]) : null;
+                card.AddListRow(PageWidth, i, badge ?? tablet, record.name, line, () => NationWikiWindow.Open(record));
             }
         }
 

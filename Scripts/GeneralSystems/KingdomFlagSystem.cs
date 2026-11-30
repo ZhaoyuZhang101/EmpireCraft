@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems.Flags;
+using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using UnityEngine;
 
@@ -32,21 +33,35 @@ public static class KingdomFlagSystem
 
     public static Sprite FlagOf(Kingdom kingdom)
     {
-        if (SpecOf(kingdom) is FlagSpec spec && Make(spec, false) is Sprite made) return made;
+        if ((SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec && Make(spec, false) is Sprite made) return made;
         return FlagName(kingdom) is string name ? Load(name) : null;
     }
 
-    // 模组文化 → 国旗规则里的文明；没有对应的照静态旗
+    // 模组文化 → 国旗规则里的文明。除原始政体、部落外各国一律挂生成旗，不再落回原版随机旗(用户 2026-11-30
+    // "原版的旗帜全部去除""除非是原始部落")：没有自己旗规则的文化借相近的一种，配置里新加的文化按制度线归，线也认不出的照西方纹章
     private static string CivOf(string culture) => culture switch
     {
-        "Huaxia" or "China" or "Shanhai" => "华夏",
-        "Youmu" or "Manzhou" => "游牧",
-        "Roma" => "罗马",
+        "Huaxia" or "China" or "Shanhai" or "Aosong" => "华夏",
+        "Youmu" or "Manzhou" or "Xizang" => "游牧",
+        "Roma" or "Emperor" => "罗马",
         "Egypt" => "埃及",
         "Japan" => "日本",
-        "Western" or "Frankish" or "Germanic" or "Viking" or "Slavonic" => "西方",
-        "Arab" => "伊斯兰",
-        _ => null,
+        "Western" or "Frankish" or "Germanic" or "Viking" or "Slavonic" or "Kosher" or "Corporate" or "ElfFancy" => "西方",
+        "Arab" or "Persepolis" or "Swahili" => "伊斯兰",
+        // 原生文明(Origins 线)：阿兹特克、印度、班图、祖鲁借埃及(日轮、鹰翼、红白黑金)，奥吉布瓦借游牧(天蓝、纹饰带)
+        "Aztec" or "India" or "Bantu" or "Zulu" => "埃及",
+        "Ojibwe" => "游牧",
+        _ => LineCiv(culture),
+    };
+
+    private static string LineCiv(string culture) => InstitutionSystem.GetCultureLine(culture ?? "") switch
+    {
+        "Huaxia" or "Aosong" => "华夏",
+        "Youmu" => "游牧",
+        "Japan" => "日本",
+        "Arabic" => "伊斯兰",
+        "Origins" => "埃及",
+        _ => "西方",
     };
 
     private static readonly Dictionary<PartyIdeology, string> IdeologyNames = new()
@@ -89,7 +104,85 @@ public static class KingdomFlagSystem
         else spec.Stage = FlagStage.Ancient;
         if (spec.Stage == FlagStage.Ancient && (newDynasty || !Signatures.ContainsKey(realmSeed))) Separate(spec, state, newDynasty);
         Note(state, spec);
+        if (LastSpecs.Count > 4000) LastSpecs.Clear();
+        LastSpecs[kingdom.data.id] = spec;
         return spec;
+    }
+
+    // ───────── 常走的路：铭牌、城旗军旗、列表小图标、法理铭牌 ─────────
+    // 亡了的国照亡前最后一面旗(本局见过的)：国的存档数据随亡国清掉，读档以后就只能照原版
+    private static readonly Dictionary<long, FlagSpec> LastSpecs = new();
+    // 铭牌、城旗军旗时时重设：一国一秒内只算一回
+    private static readonly Dictionary<long, (Sprite sprite, float at)> Recent = new();
+
+    private static FlagSpec Fallen(Kingdom kingdom) =>
+        kingdom?.data != null && kingdom.isRekt() && LastSpecs.TryGetValue(kingdom.data.id, out FlagSpec spec) ? spec : null;
+
+    public static Sprite RecentBadge(Kingdom kingdom)
+    {
+        long id = kingdom?.data?.id ?? -1L;
+        if (id < 0) return null;
+        float now = Time.unscaledTime;
+        if (Recent.TryGetValue(id, out (Sprite sprite, float at) hit) && now - hit.at < 1f && (hit.sprite == null || hit.sprite.texture != null))
+            return hit.sprite;
+        if (Recent.Count > 4000) Recent.Clear();
+        Sprite badge = BadgeOf(kingdom);
+        Recent[id] = (badge, now);
+        return badge;
+    }
+
+    // 旗帜框(KingdomBanner、城旗、军旗、法理铭牌的底纹两层)改挂圆徽：底层换圆徽、不再乘国家颜色，纹样层隐去
+    public static bool Dress(UnityEngine.UI.Image background, UnityEngine.UI.Image icon, Sprite badge, float alpha = 1f)
+    {
+        if (badge == null || background == null) return false;
+        background.sprite = badge;
+        background.color = new Color(1f, 1f, 1f, alpha);
+        if (icon != null) icon.color = Color.clear;
+        return true;
+    }
+
+    // 法理图层铭牌：挂持有这个法理之国的圆徽，没人持有挂占着首府的国；原始部落、无主之地照原版
+    public static Sprite TitleBadge(KingdomTitle title)
+    {
+        Kingdom holder = title?.main_kingdom;
+        if (holder?.data == null || holder.isRekt()) holder = title?.owner?.kingdom;
+        if (holder?.data == null || holder.isRekt()) holder = title?.title_capital?.kingdom;
+        return holder?.data == null || holder.isRekt() ? null : RecentBadge(holder);
+    }
+
+    // 列表行里的小圆徽(十来格高)：92 格的圆徽直接缩这么小，最近邻会掉格成锯齿，生成时另合一张一半大的(2×2 并一格)平滑显示
+    public static Sprite BadgeIcon(Kingdom kingdom)
+    {
+        FlagSpec spec = SpecOf(kingdom) ?? Fallen(kingdom);
+        if (spec != null && Make(spec, true) != null && Generated.TryGetValue("i|" + spec.Key, out Sprite icon) && icon != null)
+            return icon;
+        return BadgePicture(kingdom);
+    }
+
+    // 沿革里一面旗的小圆徽(亡国名录的列表行用)
+    public static Sprite EntryIcon(Data.FlagEntry entry)
+    {
+        if (entry == null || !EnsureKit()) return null;
+        FlagSpec spec = SpecFrom(entry);
+        return Make(spec, true) != null && Generated.TryGetValue("i|" + spec.Key, out Sprite icon) && icon != null ? icon : null;
+    }
+
+    // 一半大的圆徽(见 FlagIcon.HalfBadge)，平滑显示
+    private static Sprite HalfBadge(FlagImage img)
+    {
+        byte[] rgba = FlagIcon.HalfBadge(img.Rgba, img.Width, img.Height, out int size);
+        if (rgba == null) return null;
+        Texture2D tex = new(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        Color32[] px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int o = (y * size + x) * 4;   // 贴图自下而上
+                px[(size - 1 - y) * size + x] = new Color32(rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]);
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
     // ───────── 旗帜沿革 ─────────
@@ -232,18 +325,20 @@ public static class KingdomFlagSystem
     {
         string key = (badge ? "b|" : "f|") + spec.Key;
         if (Generated.TryGetValue(key, out Sprite cached)) return cached;
-        if (Generated.Count > 400)
+        if (Generated.Count > 1200)
         {
             foreach (Sprite old in Generated.Values)
                 if (old != null) Object.Destroy(old.texture);
             Generated.Clear();
             Crops.Clear();
+            Recent.Clear();
         }
         Sprite sprite = null;
         try
         {
             FlagImage img = badge ? FlagForge.Badge(spec) : FlagForge.Flag(spec);
             if (img != null) sprite = ToSprite(img);
+            if (badge && img != null) Generated["i|" + spec.Key] = HalfBadge(img);
         }
         catch (global::System.Exception e)
         {
@@ -293,7 +388,7 @@ public static class KingdomFlagSystem
     {
         if (Flies(kingdom) && TransmigrantSystem.IsTransmigrant(kingdom))
             return Load(FliesSenateFlag(kingdom) ? "badge_aosong_senate" : "badge_aosong_national");
-        if (SpecOf(kingdom) is FlagSpec spec && Make(spec, true) is Sprite made) return made;
+        if ((SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec && Make(spec, true) is Sprite made) return made;
         string name = FlagName(kingdom);
         return name == null ? null : Load("badge_" + name) ?? Load(name);
     }

@@ -43,6 +43,8 @@ public static class NativeFaithSystem
     public static void YearlyPass()
     {
         if (World.world?.cities == null || ModClass.IS_CLEAR) return;
+        // 立教、复兴前按眼下的信仰重算正教，不用一年前的旧账(见 ReligionSphere.RefreshNow)
+        ReligionSphere.RefreshNow();
         Dictionary<string, List<City>> bySphere = CitiesBySphere();
         foreach (KeyValuePair<string, List<City>> pair in bySphere.OrderByDescending(pair => pair.Value.Count))
         {
@@ -133,12 +135,20 @@ public static class NativeFaithSystem
     }
 
     // 本天下以前立过、如今没有城奉的本土宗教
+    // (还有城奉着的不算：以前没查，正教账目一过时，奉者遍地的天主教会也被当成断了香火"复兴"到别处)
     private static Religion Dormant(string sphere)
     {
         foreach (Religion religion in World.world.religions.list)
             if (religion?.data != null && !religion.isRekt() && ReligionSphere.IsNative(religion) &&
-                ReligionSphere.SphereOf(religion) == sphere) return religion;
+                ReligionSphere.SphereOf(religion) == sphere && !Followed(religion)) return religion;
         return null;
+    }
+
+    private static bool Followed(Religion religion)
+    {
+        foreach (City city in World.world.cities.list)
+            if (city?.data != null && !city.isRekt() && city.hasReligion() && city.religion == religion) return true;
+        return false;
     }
 
     // asType：立古神时按民间型立(创教时 ReligionPatch 按文化定成了教会/伊斯兰，这里改回并按古神名库取名)

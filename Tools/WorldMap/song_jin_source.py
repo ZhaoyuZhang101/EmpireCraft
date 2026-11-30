@@ -45,7 +45,7 @@ REPLACE = {
                ruler=person("", "穆罕默德|Melik Muhammad", 40)),
     ],
     "seljuk": [
-        polity("great_seljuk", "大塞尔柱", "Great Seljuk", "Persepolis", "merv", r=["khorasan", "bactria"], emp=True, dynasty="seljuk",
+        polity("great_seljuk", "大塞尔柱", "Great Seljuk", "Persepolis", "merv", style="sultan", r=["khorasan", "bactria"], emp=True, dynasty="seljuk",
                ruler=person("塞尔柱|Seljuk", "桑贾尔|Sanjar", 54)),
     ],
     "england": [

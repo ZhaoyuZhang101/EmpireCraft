@@ -54,6 +54,8 @@ public class KingdomLawWindow : WideScrollWindow<KingdomLawWindow>
         var identity = rail.BeginRailCard("FactionFrame_dominate");
         identity.AddRailText(kingdom.GetKingdomFullName().ColorString(kingdom.getColor().color_text), 10, 26f, wrap: true);
         identity.AddRailText(LM.Get(kingdom.GetKingdomTypeDisplayKey()).ColorString(WideKit.Cyan), 7, 10f);
+        identity.AddFlagPair(UIHelper.RailWidth, KingdomFlagSystem.FlagPicture(kingdom), KingdomFlagSystem.BadgePicture(kingdom),
+            LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 8f);
 
         var stats = rail.BeginRailCard();
         float width = UIHelper.RailWidth - 8f;

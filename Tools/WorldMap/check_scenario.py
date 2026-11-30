@@ -15,8 +15,10 @@ TOP = {"id", "year", "focus", "order", "zh", "en", "tw", "dzh", "den", "dtw", "a
 POLITY = {"id", "zh", "en", "tw", "c", "cap", "r", "cities", "seats", "boundary", "of", "emp", "banner", "hero", "court", "shogun", "core", "zhou", "king", "ruler", "kin",
           "era_name", "dynasty", "era_year", "grand", "holy", "old_capital", "divisions", "colonies", "famous", "conquest",
           "conquest_city", "decline", "modern", "autonomy", "exile", "colony_of", "company", "dependency", "place", "lessor",
-          "lease_years", "title", "abbr", "species"}
+          "lease_years", "title", "abbr", "species", "style"}
 DEPENDENCIES = {"governorate", "company", "protectorate", "dominion", "mandate", "lease"}
+# 君主称谓样式(见 WorldMapPolity.style)：Arabic/OfficialType.csv 里有 _sultan、_shah 译文
+STYLES = {"sultan", "shah"}
 MODERN = {"regime", "ideology", "party", "one_party", "parties"}
 REGIMES = {"republic", "constitutional", "monarchy"}
 IDEOLOGIES = {"Anarchism", "SocialDemocracy", "Libertarianism", "SocialLiberalism", "Capitalism", "ConservativeLiberalism", "Centrism",
@@ -252,6 +254,8 @@ def main():
                 err("国 %s：dependency=%s 只能是 %s" % (p.get("id"), p["dependency"], "、".join(sorted(DEPENDENCIES))))
             if not p.get("colony_of"):
                 err("国 %s：dependency 要和 colony_of 一起写" % p.get("id"))
+        if p.get("style") and p["style"] not in STYLES:
+            err("国 %s：style=%s 只能是 %s" % (p.get("id"), p["style"], "、".join(sorted(STYLES))))
         if p.get("dependency") == "lease" and p.get("lessor") not in by_id:
             err("国 %s：租借地的出租国 lessor=%s 不是本剧本的国" % (p.get("id"), p.get("lessor")))
         if p.get("lease_years") is not None and (not isinstance(p["lease_years"], int) or p["lease_years"] < 0):

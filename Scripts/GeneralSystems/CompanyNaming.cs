@@ -17,10 +17,15 @@ public static class CompanyNaming
 {
     public static string Family(string culture) => CompanyRules.Family(culture);
 
+    // 行业还没定下(11-28 以前古代工坊开的商号、官局行业记成了空，年结时才按厂区补上)或认不出的叫"百工"，
+    // 不露语言键(用户 2026-11-30 截图：行业栏、商号名都成了"factory_type_"，如"咸阳官factory_type_局")
     public static string SectorName(string sector)
     {
+        if (string.IsNullOrEmpty(sector)) return LM.Get("company_sector_unknown");
         string name = LM.Get("company_sector_" + sector);
-        return string.IsNullOrEmpty(name) || name == "company_sector_" + sector ? FactorySystem.TypeName(sector) : name;
+        if (!string.IsNullOrEmpty(name) && name != "company_sector_" + sector) return name;
+        name = FactorySystem.TypeName(sector);
+        return string.IsNullOrEmpty(name) || name == "factory_type_" + sector ? LM.Get("company_sector_unknown") : name;
     }
 
     private static string Pick(string[] table, long seed) => table.Length == 0 ? "" : table[(int)(Math.Abs(seed) % table.Length)];

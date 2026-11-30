@@ -270,6 +270,8 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
         if (pKingdom.HasTakenAlliance()) return false;
         // 万世一系：已有天皇在位，别家不另立天皇
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(pKingdom)) return false;
+        // 剧本世界里教宗国不称帝(见 PapacySystem.ScenarioSeeBarred)
+        if (PapacySystem.ScenarioSeeBarred(pKingdom)) return false;
         if (repairMainTitle && pKingdom.hasKing() && !pKingdom.HasMainTitle() &&
             !pKingdom.IsEmpire() && !pKingdom.IsInEmpire())
         {

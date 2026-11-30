@@ -60,6 +60,9 @@ public sealed class PapalRelationState
     public double papal_clash_at = -1d;
     // 神圣之名(见 PapacySystem.GrantHoly)：授名前国号原有的前缀(方位、"大"等)，去掉神圣之名时还原
     public string holy_previous_prefix = "";
+    // 绝罚暂废普世之名时神圣之名跟着去了：绝罚解除、复称本天下之名时一并复称神圣(用户 2026-11-30"神圣罗马帝国呢"：
+    // 以前解了绝罚只复称"罗马帝国"，神圣再不回来)
+    public bool holy_suspended;
     // 西方大分裂(见 PapacySystem.Antipope)：这次加冕出自对立教宗；这次绝罚出自对立教宗(换了服从、公会议弥合时作废)
     public bool crowned_by_rival;
     public bool banned_by_rival;

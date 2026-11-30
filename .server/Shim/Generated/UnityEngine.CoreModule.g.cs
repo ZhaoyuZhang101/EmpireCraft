@@ -7,6 +7,7 @@ namespace UnityEngine
         public static global::System.String dataPath { get; set; }
         public static global::System.Boolean isMobilePlatform { get; set; }
         public static global::System.String persistentDataPath { get; set; }
+        public static global::UnityEngine.RuntimePlatform platform { get; set; }
         public static global::System.Boolean runInBackground { get; set; }
         public static global::System.Int32 targetFrameRate { get; set; }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -411,6 +412,12 @@ namespace UnityEngine
     }
     public partial class Material : global::UnityEngine.Object
     {
+        public global::UnityEngine.Shader shader { get; set; }
+        public Material(global::UnityEngine.Shader shader) { }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public void SetTexture(global::System.String name, global::UnityEngine.Texture value) { global::EmpireCraft.Server.Shim.Miss("UnityEngine.Material::SetTexture"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public void SetVector(global::System.String name, global::UnityEngine.Vector4 value) { global::EmpireCraft.Server.Shim.Miss("UnityEngine.Material::SetVector"); }
         public Material() { }
     }
     public partial class MonoBehaviour : global::UnityEngine.Behaviour
@@ -425,6 +432,7 @@ namespace UnityEngine
     public partial struct Quaternion
     {
         public const global::System.Single kEpsilon = 1E-06f;
+        public static global::UnityEngine.Quaternion identity { get; set; }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static global::UnityEngine.Quaternion Euler(global::System.Single x, global::System.Single y, global::System.Single z) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Quaternion>("UnityEngine.Quaternion::Euler"); }
     }
@@ -466,6 +474,7 @@ namespace UnityEngine
     public partial class Renderer : global::UnityEngine.Component
     {
         public global::System.Boolean enabled { get; set; }
+        public global::UnityEngine.Material sharedMaterial { get; set; }
         public global::System.Int32 sortingLayerID { get; set; }
         public global::System.String sortingLayerName { get; set; }
         public global::System.Int32 sortingOrder { get; set; }
@@ -483,11 +492,71 @@ namespace UnityEngine
         public static T[] LoadAll<T>(global::System.String path) where T : global::UnityEngine.Object { return global::EmpireCraft.Server.Shim.Miss<T[]>("UnityEngine.Resources::LoadAll"); }
         public Resources() { }
     }
+    public enum RuntimePlatform : global::System.Int32
+    {
+        OSXEditor = 0,
+        OSXPlayer = 1,
+        WindowsPlayer = 2,
+        OSXWebPlayer = 3,
+        OSXDashboardPlayer = 4,
+        WindowsWebPlayer = 5,
+        WindowsEditor = 7,
+        IPhonePlayer = 8,
+        XBOX360 = 10,
+        PS3 = 9,
+        Android = 11,
+        NaCl = 12,
+        FlashPlayer = 15,
+        LinuxPlayer = 13,
+        LinuxEditor = 16,
+        WebGLPlayer = 17,
+        MetroPlayerX86 = 18,
+        WSAPlayerX86 = 18,
+        MetroPlayerX64 = 19,
+        WSAPlayerX64 = 19,
+        MetroPlayerARM = 20,
+        WSAPlayerARM = 20,
+        WP8Player = 21,
+        BlackBerryPlayer = 22,
+        TizenPlayer = 23,
+        PSP2 = 24,
+        PS4 = 25,
+        PSM = 26,
+        XboxOne = 27,
+        SamsungTVPlayer = 28,
+        WiiU = 30,
+        tvOS = 31,
+        Switch = 32,
+        Lumin = 33,
+        Stadia = 34,
+        CloudRendering = 35,
+        GameCoreScarlett = -1,
+        GameCoreXboxSeries = 36,
+        GameCoreXboxOne = 37,
+        PS5 = 38,
+        EmbeddedLinuxArm64 = 39,
+        EmbeddedLinuxArm32 = 40,
+        EmbeddedLinuxX64 = 41,
+        EmbeddedLinuxX86 = 42,
+        LinuxServer = 43,
+        WindowsServer = 44,
+        OSXServer = 45,
+        QNXArm32 = 46,
+        QNXArm64 = 47,
+        QNXX64 = 48,
+        QNXX86 = 49,
+        VisionOS = 50,
+    }
     public partial class Screen
     {
         public static global::System.Int32 height { get; set; }
         public static global::System.Int32 width { get; set; }
         public Screen() { }
+    }
+    public partial class Shader : global::UnityEngine.Object
+    {
+        public global::System.Boolean isSupported { get; set; }
+        public Shader() { }
     }
     public partial struct SortingLayer
     {
@@ -501,6 +570,10 @@ namespace UnityEngine
         public global::UnityEngine.Rect rect { get; set; }
         public global::UnityEngine.Texture2D texture { get; set; }
         public global::UnityEngine.Rect textureRect { get; set; }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static global::UnityEngine.Sprite Create(global::UnityEngine.Texture2D texture, global::UnityEngine.Rect rect, global::UnityEngine.Vector2 pivot, global::System.Single pixelsPerUnit) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Sprite>("UnityEngine.Sprite::Create"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static global::UnityEngine.Sprite Create(global::UnityEngine.Texture2D texture, global::UnityEngine.Rect rect, global::UnityEngine.Vector2 pivot, global::System.Single pixelsPerUnit, global::System.UInt32 extrude, global::UnityEngine.SpriteMeshType meshType) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Sprite>("UnityEngine.Sprite::Create"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static global::UnityEngine.Sprite Create(global::UnityEngine.Texture2D texture, global::UnityEngine.Rect rect, global::UnityEngine.Vector2 pivot, global::System.Single pixelsPerUnit, global::System.UInt32 extrude, global::UnityEngine.SpriteMeshType meshType, global::UnityEngine.Vector4 border) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Sprite>("UnityEngine.Sprite::Create"); }
         public Sprite() { }

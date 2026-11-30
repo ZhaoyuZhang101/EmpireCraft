@@ -596,8 +596,7 @@ public static class CityPopulationSystem
         // 虚拟族人的年度身故：关掉无小人模式后已有的虚拟族人仍会老去
         _foldsFirst = !_foldsFirst;
         if (AbstractPopulationEnabled && _foldsFirst) TickFolds(world, now);
-        if (SimulationFrameBudget.HasTime) VirtualGenealogySystem.Tick();
-        if (SimulationFrameBudget.HasTime) GentrySystem.Tick();
+        TickLineages();
         if (AbstractPopulationEnabled)
         {
             // 预算用完也照样推进(TickFolds 里每帧至少一步)：并入普通人是减负的活，不能被慢帧饿着
@@ -1379,6 +1378,39 @@ public static class CityPopulationSystem
         if (world?.cities == null || !Config.game_loaded || Config.paused || SmoothLoader.isLoading() ||
             !ReferenceEquals(_world, world) || !AbstractPopulationEnabled) return;
         TickFolds(world, world.getCurWorldTime());
+        TickLineages();
+    }
+
+    // 虚拟族谱、世家门第的年结(见 VirtualGenealogySystem、GentrySystem)。以前排在人口这档最后、各看一眼预算：慢帧时前面的
+    // 军团战线、战略调度总把每帧预算用光，人口这档靠顺延到头硬跑才轮得上，硬跑时预算早没了，这两项一步也走不动——
+    // 用户 2026-11-30 明清剧本(7 帧)119 年没评过一家世家、没记过一个宗族绝嗣。现在月结没轮上的帧也来；预算用光时
+    // 借一点保底时间(上一帧的 1%，0.5~2 毫秒：7 帧时一帧 140 毫秒，借 1.4 毫秒)，两项都没轮上就隔帧轮流借(见 FrameGrantRules)
+    private static int _lineageFrame = -1;
+    private static bool _lineageTurn;
+
+    private static void TickLineages()
+    {
+        if (_lineageFrame == Time.frameCount) return;
+        _lineageFrame = Time.frameCount;
+        bool genealogy = false, gentry = false;
+        if (SimulationFrameBudget.HasTime)
+        {
+            VirtualGenealogySystem.Tick();
+            genealogy = true;
+        }
+        if (SimulationFrameBudget.HasTime)
+        {
+            GentrySystem.Tick();
+            gentry = true;
+        }
+        if (genealogy && gentry) return;
+        _lineageTurn = !_lineageTurn;
+        int to = FrameGrantRules.GrantTo(genealogy, gentry, _lineageTurn);
+        using (SimulationFrameBudget.Grant(FrameGrantRules.LineageGrant(Time.unscaledDeltaTime * 1000d)))
+        {
+            if (to == FrameGrantRules.GrantGentry) GentrySystem.Tick();
+            else VirtualGenealogySystem.Tick();
+        }
     }
 
     private static void EnqueuePriorityFolds(double now)

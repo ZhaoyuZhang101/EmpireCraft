@@ -27,6 +27,8 @@ public static class SimulationFrameBudget
     private static long _started;
     private static double _budget;
     private static double _spent;
+    // 这一帧借出的保底时间(见 Grant)
+    private static double _grant;
     private static int _depth;
     private static int _sampleFrames, _slowFrames;
     private static double _sampleSeconds, _worstFrame;
@@ -51,6 +53,7 @@ public static class SimulationFrameBudget
         if (_frame == Time.frameCount) return;
         _frame = Time.frameCount;
         _spent = 0d;
+        _grant = 0d;
         _depth = 0;
         double frameMilliseconds = Math.Max(0d, Time.unscaledDeltaTime * 1000d);
         double basic = ResolveMilliseconds(frameMilliseconds);
@@ -94,7 +97,7 @@ public static class SimulationFrameBudget
         if (!Enabled) return true;
         BeginFrame();
         double running = _depth > 0 ? (Stopwatch.GetTimestamp() - _started) * 1000d / Stopwatch.Frequency : 0d;
-        return _spent + running < _budget * share;
+        return _spent + running < _budget * share + _grant;
     }
 
     public static bool HasTime
@@ -104,7 +107,38 @@ public static class SimulationFrameBudget
             if (!Enabled) return true;
             BeginFrame();
             double running = _depth > 0 ? (Stopwatch.GetTimestamp() - _started) * 1000d / Stopwatch.Frequency : 0d;
-            return _spent + running < _budget;
+            return _spent + running < _budget + _grant;
+        }
+    }
+
+    // 保底借时(防饿死)：这一帧预算已用光时，再借 milliseconds 毫秒给这一段里头的活——里头照常按 HasTime 分帧，
+    // 用掉的照记进本帧，出了这一段就收回。给排在最后、慢帧时永远轮不上的年结用(见 CityPopulationSystem.TickLineages)
+    public static GrantScope Grant(double milliseconds)
+    {
+        if (!Enabled || milliseconds <= 0d) return default;
+        BeginFrame();
+        double running = _depth > 0 ? (Stopwatch.GetTimestamp() - _started) * 1000d / Stopwatch.Frequency : 0d;
+        double previous = _grant;
+        _grant = FrameGrantRules.Granted(_grant, _spent + running, milliseconds, _budget);
+        return new GrantScope(previous, _frame);
+    }
+
+    public readonly struct GrantScope : IDisposable
+    {
+        private readonly double _previous;
+        private readonly int _frameOf;
+        private readonly bool _active;
+
+        internal GrantScope(double previous, int frame)
+        {
+            _previous = previous;
+            _frameOf = frame;
+            _active = true;
+        }
+
+        public void Dispose()
+        {
+            if (_active && _frame == _frameOf) _grant = _previous;
         }
     }
 
@@ -113,6 +147,7 @@ public static class SimulationFrameBudget
         _frame = -1;
         _depth = 0;
         _spent = 0d;
+        _grant = 0d;
         _sampleSeconds = _worstFrame = LastMeasuredFramesPerSecond = 0d;
         _sampleFrames = _slowFrames = 0;
         _sampleCursor = _storedSamples = 0;

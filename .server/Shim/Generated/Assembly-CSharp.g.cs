@@ -155,6 +155,8 @@ public partial class Actor : global::BaseSimObject, global::ILoadable<global::Ac
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void updateMovement(global::System.Single pElapsed, global::System.Single pWalkedDistance = 0f) { global::EmpireCraft.Server.Shim.Miss("Actor::updateMovement"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public virtual void updatePathMovement() { global::EmpireCraft.Server.Shim.Miss("Actor::updatePathMovement"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void updateRotations(global::System.Single pElapsed) { global::EmpireCraft.Server.Shim.Miss("Actor::updateRotations"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public override void updateStats() { global::EmpireCraft.Server.Shim.Miss("Actor::updateStats"); base.updateStats(); }
@@ -352,6 +354,8 @@ public partial class ActorJobLibrary : global::AssetLibrary<global::ActorJob>
 }
 public partial class ActorManager : global::SimSystemManager<global::Actor, global::ActorData>
 {
+    public global::ActorRenderData render_data;
+    public global::ActorVisibleDataArray visible_units;
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void calculateVisibleActors() { global::EmpireCraft.Server.Shim.Miss("ActorManager::calculateVisibleActors"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -363,6 +367,12 @@ public partial class ActorMove
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static global::ai.ExecuteEvent goTo(global::Actor pActor, global::WorldTile pTileTarget, global::System.Boolean pPathOnLiquid = false, global::System.Boolean pWalkOnBlocks = false, global::System.Boolean pPathOnLava = false, global::System.Int32 pLimitPathfindingRegions = (global::System.Int32)(0)) { return global::EmpireCraft.Server.Shim.Miss<global::ai.ExecuteEvent>("ActorMove::goTo"); }
     public ActorMove() { }
+}
+public partial class ActorRenderData
+{
+    public global::UnityEngine.Vector3[] positions;
+    public global::UnityEngine.Vector3[] shadow_position;
+    public ActorRenderData() { }
 }
 public enum ActorSex : global::System.Int32
 {
@@ -411,6 +421,12 @@ public partial class ActorTraitLibrary : global::BaseTraitLibrary<global::ActorT
 {
     public const global::System.Int32 COMBAT_SKILLS_AMOUNT = (global::System.Int32)(5);
     public ActorTraitLibrary() { }
+}
+public partial class ActorVisibleDataArray
+{
+    public global::Actor[] array;
+    public global::System.Int32 count;
+    public ActorVisibleDataArray() { }
 }
 public partial class AiSystemKingdom : global::AiSystem<global::Kingdom, global::KingdomJob, global::BehaviourTaskKingdom, global::BehaviourActionKingdom, global::BehaviourKingdomCondition>
 {
@@ -489,6 +505,8 @@ public partial class Army : global::MetaObject<global::ArmyData>
 }
 public partial class ArmyBanner : global::BannerGeneric<global::Army, global::ArmyData>
 {
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public override void setupBanner() { global::EmpireCraft.Server.Shim.Miss("ArmyBanner::setupBanner"); base.setupBanner(); }
     public ArmyBanner() { }
 }
 public partial class ArmyData : global::MetaObjectData
@@ -722,6 +740,7 @@ public partial class BaseSystemData : global::System.IDisposable
 {
     public global::CustomDataContainer<global::System.Boolean> custom_data_bool = new();
     public global::CustomDataContainer<global::System.String> custom_data_string = new();
+    public global::System.Collections.Generic.List<global::NameEntry> past_names = new();
     public global::System.Single this[global::System.String pKey] { get { return global::EmpireCraft.Server.Shim.Miss<global::System.Single>("BaseSystemData::Item"); } set { } }
     public global::System.Double created_time { get; set; }
     public global::System.Boolean custom_name { get; set; }
@@ -1381,6 +1400,8 @@ public partial class City : global::MetaObject<global::CityData>
 }
 public partial class CityBanner : global::BannerGeneric<global::City, global::CityData>
 {
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public override void setupBanner() { global::EmpireCraft.Server.Shim.Miss("CityBanner::setupBanner"); base.setupBanner(); }
     public CityBanner() { }
 }
 public partial class CityBehBorderShrink : global::BehaviourActionCity
@@ -1876,6 +1897,10 @@ public partial class DecisionAsset : global::Asset
 {
     public global::DecisionAction action_check_launch;
     public DecisionAsset() { }
+}
+public partial class DecisionHelper
+{
+    public DecisionHelper() { }
 }
 public partial class DecisionsLibrary : global::AssetLibrary<global::DecisionAsset>
 {
@@ -2394,6 +2419,8 @@ public partial class Kingdom : global::MetaObjectWithTraits<global::KingdomData,
     public override void loadData(global::KingdomData pData) { global::EmpireCraft.Server.Shim.Miss("Kingdom::loadData"); base.loadData(pData); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void newCivKingdom(global::Actor pActor) { global::EmpireCraft.Server.Shim.Miss("Kingdom::newCivKingdom"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void trySetRoyalClan() { global::EmpireCraft.Server.Shim.Miss("Kingdom::trySetRoyalClan"); }
     public Kingdom() { }
 }
 public partial class KingdomAsset : global::Asset
@@ -2441,6 +2468,7 @@ public partial class KingdomData : global::MetaObjectData
     public global::System.Double timestamp_king_rule = -1d;
     public global::System.Double timestamp_last_war = -1d;
     public global::System.Double timestamp_new_conquest = -1d;
+    public global::System.Int32 total_kings;
     public global::System.Int32 banner_background_id { get; set; }
     public global::System.Int32 banner_icon_id { get; set; }
     public global::System.Int64 capitalID { get; set; } = -1L;
@@ -2634,6 +2662,7 @@ public partial class MapBox : global::UnityEngine.MonoBehaviour
     public global::CultureManager cultures;
     public static global::System.Int32 current_world_seed_id;
     public global::DiplomacyManager diplomacy;
+    public global::System.Single elapsed;
     public global::WorldAgeManager era_manager;
     public global::FamilyManager families;
     public global::GameStats game_stats;
@@ -2662,7 +2691,11 @@ public partial class MapBox : global::UnityEngine.MonoBehaviour
     public global::MoveCamera move_camera { get; set; }
     public global::ZoneCamera zone_camera { get; set; }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void checkMainSimulationUpdate() { global::EmpireCraft.Server.Shim.Miss("MapBox::checkMainSimulationUpdate"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void loopWithBrush(global::WorldTile pCenterTile, global::BrushData pBrush, global::PowerAction pAction, global::GodPower pPower = null) { global::EmpireCraft.Server.Shim.Miss("MapBox::loopWithBrush"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void updateSimulation(global::System.Single pElapsed) { global::EmpireCraft.Server.Shim.Miss("MapBox::updateSimulation"); }
 }
 public partial class MapChunk : global::System.IDisposable
 {
@@ -2907,6 +2940,10 @@ public partial class MusicBox : global::UnityEngine.MonoBehaviour
     public static global::System.Boolean music_on = true;
     public static global::System.Boolean sounds_on = true;
     public MusicBox() { }
+}
+public partial struct NameEntry
+{
+    public global::System.String name;
 }
 public partial class NameGenerator
 {
@@ -4064,18 +4101,28 @@ public partial class War : global::MetaObject<global::WarData>
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void lostWar(global::Kingdom pKingdom) { global::EmpireCraft.Server.Shim.Miss("War::lostWar"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void prepare() { global::EmpireCraft.Server.Shim.Miss("War::prepare"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void update() { global::EmpireCraft.Server.Shim.Miss("War::update"); }
     public War() { }
 }
 public partial class WarData : global::MetaObjectData
 {
+    public global::System.Collections.Generic.List<global::System.Int64> died_attackers = new();
+    public global::System.Collections.Generic.List<global::System.Int64> died_defenders = new();
     public global::System.Collections.Generic.List<global::System.Int64> list_attackers = new();
     public global::System.Collections.Generic.List<global::System.Int64> list_defenders = new();
     public global::System.Collections.Generic.List<global::System.Int64> past_attackers = new();
     public global::System.Collections.Generic.List<global::System.Int64> past_defenders = new();
     public global::WarWinner winner;
+    public global::System.Int32 dead_attackers { get; set; }
+    public global::System.Int32 dead_defenders { get; set; }
     public global::System.Int64 main_attacker { get; set; } = -1L;
     public global::System.Int64 main_defender { get; set; } = -1L;
+    public global::System.Int64 started_by_actor_id { get; set; } = -1L;
+    public global::System.String started_by_actor_name { get; set; }
+    public global::System.Int64 started_by_kingdom_id { get; set; } = -1L;
+    public global::System.String started_by_kingdom_name { get; set; }
     public global::System.String war_type { get; set; } = "normal";
     public WarData() { }
 }

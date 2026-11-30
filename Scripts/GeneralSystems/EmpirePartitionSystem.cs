@@ -361,6 +361,7 @@ public static class EmpirePartitionSystem
         twin.data.TaxRate = source.data.TaxRate;
         twin.data.Religion = source.data.Religion;
         twin.data.pre_caliphate_faith = source.data.pre_caliphate_faith;
+        twin.data.title_style = source.data.title_style;
         twin.data.heir_type = source.data.heir_type;
         twin.data.long_posthumous = source.data.long_posthumous;
         twin.data.show_long_posthumous = source.data.show_long_posthumous;

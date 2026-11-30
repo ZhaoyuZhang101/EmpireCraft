@@ -37,6 +37,8 @@ public static class ImperialLegitimacyChallengeService
         if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return false;
         // 万世一系：已有天皇在位，别家不另立天皇争正统
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return false;
+        // 剧本世界里教宗国不僭越称帝(见 PapacySystem.ScenarioSeeBarred)
+        if (PapacySystem.ScenarioSeeBarred(kingdom)) return false;
         if (!kingdom.HasMainTitle() && !kingdom.GetControlledTitle().Any()) return false;
 
         string culture = CultureService.GetRealmCulture(kingdom);

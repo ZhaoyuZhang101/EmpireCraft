@@ -204,6 +204,17 @@ public static partial class PapacySystem
         MonarchyLegitimacy.Invalidate(empire);
     }
 
+    // 绝罚解除、复称本天下之名时复称神圣(见 PapalRelationState.holy_suspended)：不另记自称神圣，复称的那条大事记写全称
+    public static void RestoreHoly(Empire empire)
+    {
+        if (empire?.data == null || HasHolyName(empire)) return;
+        PapalRelationState state = State(empire);
+        if (state != null) state.holy_previous_prefix = empire.data.directPre ?? "";
+        empire.data.directPre = OverallHelperFunc.HolyPrefixKey;
+        empire.SetEmpireName(empire.GetEmpireName());
+        MonarchyLegitimacy.Invalidate(empire);
+    }
+
     // 绝罚、解除绝罚做不了的缘由(同 CrownBlocker)
     public static string BanBlocker(Empire empire) =>
         !Applies(empire) ? "papacy_block_regime" : IsHolySee(empire) ? "papacy_block_holy_see" : null;

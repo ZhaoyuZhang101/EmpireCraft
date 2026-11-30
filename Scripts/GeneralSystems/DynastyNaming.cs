@@ -101,7 +101,56 @@ public static class DynastyNaming
         if (kingdom?.data == null || kingdom.isRekt()) return null;
         // 剧本开局奉别教的古帝国，奉伊斯兰之前不称哈里发国、哈里发(见 CaliphateFaith)
         if (CaliphateFaith.PreIslamic(kingdom) && LM.Has(key + CaliphateFaith.PreIslamicSuffix)) return key + CaliphateFaith.PreIslamicSuffix;
+        // 剧本定下的称谓样式(奥斯曼称帝国、苏丹，萨法维称沙阿，见 EmpireData.title_style)
+        if (TitleStyle(kingdom) is string style && LM.Has(key + style)) return key + style;
         return CultureVariant(key, CultureService.GetRealmCulture(kingdom));
+    }
+
+    // 多元帝国称帝国(见 MultiethnicTitleRules)：本称不是帝国的君主制各线——哈里发国、汗国、至高王国、日本的朝廷；
+    // 华夏(本族或朝廷照华夏制度，称朝)、共和、原始部落、幕府、穿越、殖民、公司不在此列，封建制本来就称帝国
+    public const string MultiethnicEmpireKey = "multiethnic_empire";
+
+    private static bool MultiethnicRegime(RegimeType? type) =>
+        type is RegimeType.Arabic or RegimeType.YouMu or RegimeType.NomadFeudalism or RegimeType.OriginFeudalism or RegimeType.LvLing;
+
+    // 帝国年度结算(RealmNamingSystem.Yearly)：重定多元称帝国的记号，改了就重取国号后缀
+    public static void YearlyMultiethnic(Empire empire)
+    {
+        if (empire?.data == null || empire.CoreKingdom == null || empire.CoreKingdom.isRekt()) return;
+        bool was = empire.data.multiethnic_title, next = false;
+        if (MultiethnicEligible(empire))
+        {
+            (int total, int foreign) = CompositeEmpireService.ForeignCities(empire);
+            next = MultiethnicTitleRules.Styled(was,
+                empire.data.composite_integration_stage >= CompositeEmpireIntegrationStage.CompositeEmpire, total, foreign);
+        }
+        if (next == was) return;
+        empire.data.multiethnic_title = next;
+        empire.data.empire_type_key = "";
+    }
+
+    private static bool MultiethnicEligible(Empire empire)
+    {
+        Kingdom core = empire.CoreKingdom;
+        if (!MultiethnicRegime(core.GetRegime()?.type) || RepublicSystem.IsRepublic(empire)) return false;
+        if (InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(core)) == "Huaxia") return false;
+        string court = InstitutionSystem.GetPrimaryCulture(empire);
+        return !CultureService.IsValidCulture(court) || InstitutionSystem.GetCultureLine(court) != "Huaxia";
+    }
+
+    // 这个国家是称帝国的多元帝国的中央(政体改了的等年度结算重定，这里先按政体拦)
+    public static bool MultiethnicStyled(Kingdom core)
+    {
+        Empire empire = core?.GetEmpire();
+        return empire?.data?.multiethnic_title == true && empire.CoreKingdom == core && MultiethnicRegime(core.GetRegime()?.type);
+    }
+
+    // 帝国中央的称谓样式后缀("_sultan")；成员与没定样式的为 null(称号只有中央有)
+    public static string TitleStyle(Kingdom kingdom)
+    {
+        Empire empire = kingdom?.GetEmpire();
+        string style = empire?.data?.title_style;
+        return string.IsNullOrWhiteSpace(style) || empire.CoreKingdom != kingdom ? null : "_" + style;
     }
 
     // 帝国名按部落、部落联盟称的原始政体：华夏，连同从部落起步的游牧、阿拉伯
@@ -129,6 +178,8 @@ public static class DynastyNaming
         if (type == KingdomType.ClassicalRepublic_centre && kingdom?.GetEmpire() is Empire principate &&
             principate.CoreKingdom == kingdom && principate.IsPrincipate() && LM.Has(type + "_principate"))
             return CultureVariant(kingdom, type + "_principate") ?? type + "_principate";
+        // 多元帝国：国号后缀照中央的类别取的各线(阿拉伯、游牧)，中央自己的类别也称帝国(见 MultiethnicStyled)
+        if (MultiethnicStyled(kingdom) && kingdom.GetRegime()?.centre_empire_separate == false) return MultiethnicEmpireKey;
         if (CultureVariant(kingdom, type.ToString()) is string cultureKey) return cultureKey;
         if (LineSuffix(kingdom) is string lineSuffix && LM.Has(type + lineSuffix)) return type + lineSuffix;
         if (type is KingdomType.Origin_centre or KingdomType.Origin_kingdom && HuaxiaOrigin(kingdom) &&

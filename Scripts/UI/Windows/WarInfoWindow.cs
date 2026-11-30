@@ -123,8 +123,9 @@ namespace EmpireCraft.Scripts.UI.Windows
             string caption = string.Format(LM.Get(attackers ? "war_rail_attackers" : "war_rail_defenders"), count);
             card.AddRailText(caption.ColorString(WideKit.Muted), 6, 9f);
             string name = kingdom?.data != null ? kingdom.GetKingdomName() : "—";
-            var row = card.AddListRow(cardWidth, 1, null, name, null, kingdom?.data != null ? () => OpenKingdom(kingdom) : null,
-                attackers ? WarDisplay.AttackText : WarDisplay.DefendText, UIHelper.RailWidth - 14f);
+            Sprite badge = KingdomFlagSystem.BadgeIcon(kingdom);
+            var row = card.AddListRow(cardWidth, 1, badge, name, null, kingdom?.data != null ? () => OpenKingdom(kingdom) : null,
+                attackers ? WarDisplay.AttackText : WarDisplay.DefendText, UIHelper.RailWidth - 14f - (badge != null ? 13f : 0f));
         }
 
         private static Sprite Icon(params string[] names) => UIHelper.FirstSprite(names.Select(name => "ui/icons/" + name).ToArray());
@@ -714,14 +715,14 @@ namespace EmpireCraft.Scripts.UI.Windows
             foreach (Kingdom kingdom in kingdoms.Take(MaxParties))
             {
                 Kingdom target = kingdom;
-                card.AddListRow(ColumnWidth, row++, null, kingdom.GetKingdomName(),
+                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(),
                     string.Format(LM.Get("war_party_detail"), WarDisplay.Role(war, kingdom, attackers), kingdom.cities?.Count ?? 0),
                     () => OpenKingdom(target), WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white), 70f);
             }
             foreach (Kingdom kingdom in (attackers ? war.getPastAttackers() : war.getPastDefenders()).Where(k => k?.data != null).Take(3))
-                card.AddListRow(ColumnWidth, row++, null, kingdom.GetKingdomName(), LM.Get("war_party_left"), null, WideKit.Muted, 70f);
+                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(), LM.Get("war_party_left"), null, WideKit.Muted, 70f);
             foreach (Kingdom kingdom in (attackers ? war.getDiedAttackers() : war.getDiedDefenders()).Where(k => k?.data != null).Take(3))
-                card.AddListRow(ColumnWidth, row++, null, kingdom.data.name, LM.Get("war_party_died"), null, WideKit.Red, 70f);
+                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.data.name, LM.Get("war_party_died"), null, WideKit.Red, 70f);
         }
 
         // 战报

@@ -2294,6 +2294,12 @@ public static class WorldMapScenario
                     if (polity.empire.data.currentHistory is { is_republic: true } term)
                         term.office_title = RepublicSystem.GetHeadOfStateTitle(polity.empire);
                 }
+                // 君主称谓样式(奥斯曼称帝国、苏丹)：国号后缀按样式重取(见 DynastyNaming.TitleStyle)
+                if (!string.IsNullOrWhiteSpace(polity.data.style) && polity.empire?.data != null)
+                {
+                    polity.empire.data.title_style = polity.data.style.Trim().ToLowerInvariant();
+                    polity.empire.data.empire_type_key = "";
+                }
                 AnchorCapital(polity);
                 // 华夏年号：开局即是年号的第几年(一年 60 秒)
                 if (!string.IsNullOrEmpty(polity.data.eraName))

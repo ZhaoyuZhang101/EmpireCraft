@@ -35,6 +35,7 @@ Actor::updateAge
 Actor::updateChangeScale
 Actor::updateFlipRotation
 Actor::updateMovement
+Actor::updatePathMovement
 Actor::updateRotations
 Actor::updateStats
 Actor::updateWalkJump
@@ -47,6 +48,7 @@ ActorTextureSubAsset::getUnitTexturePath
 Alliance::canJoin
 Army::loadDataCaptains
 Army::save
+ArmyBanner::setupBanner
 ArmyManager::update
 BabyHelper::applyParentsMeta
 BabyHelper::canMakeBabies
@@ -113,6 +115,7 @@ City::updateCityCenter
 City::updateCityStatus
 City::updateConquest
 City::useInspire
+CityBanner::setupBanner
 CityBehBorderShrink::execute
 CityBehCheckLoyalty::execute
 CityManager::buildNewCity
@@ -148,6 +151,7 @@ Kingdom::newCivKingdom
 Kingdom::removeKing
 Kingdom::setCapital
 Kingdom::setKing
+Kingdom::trySetRoyalClan
 KingdomBanner::setupBanner
 KingdomBannerLibrary::get
 KingdomCustomizeWindow::onBannerChange
@@ -162,6 +166,7 @@ MapAction::terraformTile
 MapBox::Update
 MapBox::calculateCurElapsed
 MapBox::checkEventBuildingsDestroy
+MapBox::checkMainSimulationUpdate
 MapBox::clearWorld
 MapBox::getActorNearCursor
 MapBox::getCivWorldPopulation
@@ -170,8 +175,10 @@ MapBox::redrawMiniMap
 MapBox::startTheGame
 MapBox::updateBuildings
 MapBox::updateMapLayers
+MapBox::updateSimulation
 MapGenerator::prepare
 MapLayer::draw
+MapLayer::updatePixels
 MetaObject`1::countUnits
 MetaObject`1::getPopulationPeople
 MetaObject`1::isReadyForRemoval
