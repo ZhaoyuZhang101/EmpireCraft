@@ -280,11 +280,8 @@ public static class ClaimAgendaSystem
         if (core == null || empire.data == null) return 0f;
         float urgency = Mathf.Max(0f, 0.2f - empire.data.TaxRate) * 100f;
         if (EmpireBankruptcySystem.IsBankrupt(empire)) return urgency + 20f;
-        if (TreasurySystem.Enabled(core))
-        {
-            TreasuryReport report = TreasurySystem.Report(core);
-            if (report.months >= 6 && report.operating_balance < 0) urgency += 10f;
-        }
+        // 入不敷出：亏得越多越急(亏空占开支的比例，10~25)
+        if (FiscalAdjustment.InDeficit(empire)) urgency += 10f + Mathf.Min(15f, FiscalAdjustment.DeficitRatio(empire) * 50f);
         return urgency;
     }
 

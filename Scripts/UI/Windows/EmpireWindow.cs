@@ -285,12 +285,15 @@ namespace EmpireCraft.Scripts.UI.Windows
                 true, TextAnchor.MiddleLeft, new Vector2(inner, 9f));
             regimeLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             HoverMarqueeText.Attach(regimeLine);
+            // 身份卡实际画了多高(内边距 + 国号 + 政体行，下面每加一行累加)，国势卡据此算放几行
+            float identityUsed = 4f + 5f + nameHeight + 9f;
             // 傀儡政权(伪满)：标明扶植者，悬停看傀儡的约束(见 PuppetStateSystem)
             if (PuppetStateSystem.StandingLine(_empire.CoreKingdom) is string puppetLine)
             {
                 var line = identity.AddTextIntoVertLayout(puppetLine.ColorString("#F08A4B"), true, TextAnchor.MiddleLeft,
                     new Vector2(inner, 9f));
                 line.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+                identityUsed += 9f;
                 UIHelper.AttachTextTooltip(line.gameObject, $"puppet_standing_{_empire.CoreKingdom.id}",
                     LM.Get("puppet_standing_tip_title"), PuppetStateSystem.StandingTooltip(_empire.CoreKingdom));
             }
@@ -300,6 +303,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 var legacyLine = identity.AddTextIntoVertLayout(LegacyInstitutionSystem.Label(legacy).ColorString("#E9A85B"),
                     true, TextAnchor.MiddleLeft, new Vector2(inner, 9f));
                 legacyLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+                identityUsed += 9f;
                 UIHelper.AttachTextTooltip(legacyLine.gameObject, $"legacy_institution_{_empire.CoreKingdom.id}",
                     LM.Get("legacy_institution_tip_title"), LegacyInstitutionSystem.Tooltip(_empire.CoreKingdom, legacy));
             }
@@ -316,6 +320,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     new Vector2(inner, 9f));
                 realmLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
                 HoverMarqueeText.Attach(realmLine);
+                identityUsed += 9f;
             }
             // 共和国显示其选定的纪年方式
             string yearText = republic ? RepublicSystem.GetCalendarText(_empire)
@@ -323,14 +328,20 @@ namespace EmpireCraft.Scripts.UI.Windows
                 : _empire.GetYearNameWithTime();
             identity.AddTextIntoVertLayout(yearText.ColorString(pColor: _empire.getColor()._color_text), true,
                 TextAnchor.MiddleLeft, new Vector2(inner, 11f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
+            identityUsed += 11f;
             // 君主国再标历代君主数(共和国的纪年行已经是"共和 N 年"，不重复)
             if (!republic && !transmigrant)
+            {
                 identity.AddTextIntoVertLayout("format_past_emperor".LocalFormat(_empire?.data?.history_emperrors?.Count ?? 0)
                     .ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(inner, 9f))
                     .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-            // 国旗与旗帜框里的圆徽(按帝国中央，见 KingdomFlagSystem)
-            identity.AddFlagPair(RailWidth, KingdomFlagSystem.FlagPicture(_empire.CoreKingdom), KingdomFlagSystem.BadgePicture(_empire.CoreKingdom),
-                LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 10f);
+                identityUsed += 9f;
+            }
+            // 国旗与旗帜框里的圆徽(按帝国中央，见 KingdomFlagSystem)；这一行高 38+12，以前没算进左栏高度，国势放多了把左栏撑出窗口
+            Sprite railFlag = KingdomFlagSystem.FlagPicture(_empire.CoreKingdom);
+            Sprite railBadge = KingdomFlagSystem.BadgePicture(_empire.CoreKingdom);
+            identity.AddFlagPair(RailWidth, railFlag, railBadge, LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 10f);
+            if (railFlag != null || railBadge != null) identityUsed += 38f + 12f;
 
             // 人物卡：头像或职位取不到时不连累下面两张卡(以前这里抛错，左栏就只剩国号和元首)
             int peopleRows = 1;
@@ -459,7 +470,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             if (!string.IsNullOrWhiteSpace(alliance)) stateItems.Add((LM.Get("empire_rail_alliance"), alliance, "#7FD8EA"));
             // 左栏可用高度 = 窗口高 - 上下边距；前三张卡按固定行高估算
             float available = ((RectTransform)BackgroundTransform).sizeDelta.y - (UIHelper.WideWindowTopMargin + 3f) - 10f;
-            float used = (9f + nameHeight + 9f + 11f + (republic ? 0f : 9f))
+            float used = identityUsed
                          + (8f + peopleRows * 32f + Mathf.Max(0, peopleRows - 1) * 2f)
                          + (8f + statRows * RailRowHeight + Mathf.Max(0, statRows - 1))
                          + 3 * 4f;

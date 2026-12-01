@@ -256,6 +256,8 @@ public static class ConstitutionalEconomySystem
         // 市面兴衰(景气、崩盘、萧条与对策)与工会工潮：先于苛政、革命形势、民意(见 EconomicCycleSystem、LabourSystem)
         EconomicCycleSystem.Update(empire, state);
         LabourSystem.Update(empire, state);
+        // 度支按国库调税：连年亏空加赋一档、府库充盈而苛政重减赋一档(见 FiscalAdjustment)
+        FiscalAdjustment.Yearly(empire);
         // 苛政：前现代官逼民反，现代街头抗争逐级升级(先于民意结算，抗争推高异见)
         HarshRuleSystem.Update(empire);
         // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)

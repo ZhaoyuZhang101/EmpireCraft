@@ -32,7 +32,9 @@ public class TempFac_降低赋税 : TemporaryFaction
     {
         Empire empire = GetEmpire();
         if (empire == null) return false;
+        // 国库入不敷出、或已经亏空欠饷时提不出减赋(见 FiscalAdjustment)
         return empire.data != null && empire.data.TaxRate > Empire.MinimumTaxRate &&
-               ConstitutionalEconomySystem.CanChangeTax(empire);
+               ConstitutionalEconomySystem.CanChangeTax(empire) &&
+               !FiscalAdjustment.InDeficit(empire) && !EmpireBankruptcySystem.IsBankrupt(empire);
     }
 }

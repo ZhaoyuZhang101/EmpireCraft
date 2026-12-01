@@ -168,7 +168,7 @@ public static class CourtActionsPanel
         bool canTax = empire != null && ConstitutionalEconomySystem.CanChangeTax(empire);
         if (empire != null)
         {
-        card.AddValueRow(width, 0, string.Format(LM.Get("fiscal_tax_rate"), Math.Round(empire.data.TaxRate * 100f)),
+        card.AddValueRow(width, 0, FiscalAdjustment.RateLabel(empire),
             canTax ? "" : LM.Get("fiscal_tax_locked"), canTax ? WideKit.Value : WideKit.Orange);
         card.AddActionRow(width - CardPadding,
             (LM.Get("fiscal_tax_up") + " · " + LM.Get("fiscal_tax_up_note"), WideKit.Orange, canTax, () =>

@@ -63,7 +63,7 @@ public static partial class TerminalHost
             bool can = ConstitutionalEconomySystem.CanChangeTax(empire);
             var tax = new JObject
             {
-                ["label"] = string.Format(LM.Get("fiscal_tax_rate"), Math.Round(empire.data.TaxRate * 100f)),
+                ["label"] = FiscalAdjustment.RateLabel(empire),
                 ["acts"] = new JArray(
                     new JObject { ["id"] = "fiscal:tax_up", ["label"] = LM.Get("fiscal_tax_up"), ["note"] = LM.Get("fiscal_tax_up_note") },
                     new JObject { ["id"] = "fiscal:tax_down", ["label"] = LM.Get("fiscal_tax_down"), ["note"] = LM.Get("fiscal_tax_down_note") })
