@@ -661,7 +661,10 @@ public class ActorPatch : GamePatch
     // 在 Dispose 之前先记下年纪与身后的生平
     public static void beforeDispose(Actor __instance)
     {
-        if (__instance?.data == null || ModClass.IS_CLEAR) return;
+        if (__instance?.data == null) return;
+        // Dispose 会把 data 置空：先记下人物编号，removeData 里判宗族、交官身还要按它取扩展数据(见 PersonExtras)
+        if (!EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) PersonExtras.BeginDispose(__instance);
+        if (ModClass.IS_CLEAR) return;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance) || !__instance.HasSpecificClan()) return;
         PersonalClanIdentity pci = __instance.GetPersonalIdentity();
         if (pci == null) return;
@@ -695,7 +698,9 @@ public class ActorPatch : GamePatch
                 pci._specificClan?.checkDispose();
             }
         }
+        // 并回人口成了虚拟族人的留下官身，别的删掉(见 PersonExtras)
         __instance.RemoveExtraData<Actor, ActorExtraData>();
+        PersonExtras.OnRemoved(__instance);
     }
 
     public static void set_actor_peerages(Actor __instance)

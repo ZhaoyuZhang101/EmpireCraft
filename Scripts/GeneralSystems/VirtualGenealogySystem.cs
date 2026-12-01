@@ -351,6 +351,8 @@ public static partial class VirtualGenealogySystem
         long previousActorId = person.actor_id;
         int renown = VirtualRenown(person);
         actor.SetPersonalIdentity(person);
+        // 官身跟人走：并回人口时留着的品级、功勋政绩、科名接回来(见 PersonExtras)
+        PersonExtras.Inherit(previousActorId, actor);
         if (!string.IsNullOrWhiteSpace(person.given_name) && !string.IsNullOrWhiteSpace(person.surname))
         {
             if (string.IsNullOrWhiteSpace(person.name)) actor.GetModName().SetName(actor);
@@ -1561,22 +1563,45 @@ public static partial class VirtualGenealogySystem
 
     private static void Die(PersonalClanIdentity person)
     {
-        SettleStoredEstate(person);
         bool titled = person.ownedTitleNames?.Count > 0 || !string.IsNullOrWhiteSpace(person.officeName);
         float roll = UnityEngine.Random.value;
         float assassination = AssassinationChance * (titled ? 2f : 1f);
         string cause = roll < assassination ? "assassinated" : roll < assassination + IllnessChance ? "illness" : "natural";
+        Bury(person, $"virtual_person_death_{cause}", null, cause == "assassinated");
+    }
+
+    // 按族谱处死虚拟族人(族诛、遇刺……地图上没有实体，不用落成，见 EmpireLawSystem、PersonalTieSystem)：
+    // 死因写进生平，同实体被杀一样补享年(death_custom)；下手的人(监斩的君主、刺客的主使)记在死因记录上，
+    // 同实体死于人手(血债宗室按它回查，见 EmpireLawSystem.RoyalBloodDebt)；身后事同寿终
+    public static void Kill(PersonalClanIdentity person, string causeText, bool violent = true, PersonView killer = default)
+    {
+        if (person == null || !person.is_alive || !person.is_virtual || World.world == null) return;
+        long killerActorId = killer.Body != null ? killer.Body.id
+            : killer.Identity != null && killer.Identity.actor_id > 0 ? killer.Identity.actor_id : killer.Id;
+        Bury(person, "death_custom", causeText, violent, killer.Exists ? killerActorId : -1L, killer.Identity?.id ?? -1L);
+    }
+
+    // 身后事：分家产、记死、藩王定谥、生平、背景人口里扣掉、整理宗族。key 是写进生平的词条(带享年；有 causeText 的放在享年前)
+    private static void Bury(PersonalClanIdentity person, string key, string causeText, bool violent,
+        long killerActorId = -1L, long killerIdentityId = -1L)
+    {
+        SettleStoredEstate(person);
+        // 留着的精简官身(并回人口时，见 PersonExtras)跟着人走到头
+        PersonExtras.Remove(person.actor_id);
         person.recordedAge = person.age;
         person.is_alive = false;
         person.is_virtual = false;
         person.deathday = Date.getDate(World.world.getCurWorldTime());
-        // 虚拟族人里的藩王身后定谥(遇刺算死于非命)
-        PrinceLineage.OnPrinceDied(person, cause == "assassinated");
+        // 虚拟族人里的藩王身后定谥(遇刺、被诛算死于非命)
+        PrinceLineage.OnPrinceDied(person, violent);
         if (!person.death_history_recorded)
         {
             person.death_history_recorded = true;
-            person.RecordPersonalHistory(string.Format(LM.Get($"virtual_person_death_{cause}"), person.recordedAge),
-                eventKey: BiographySystem.DeathKey, major: true);
+            string text = causeText == null
+                ? string.Format(LM.Get(key), person.recordedAge)
+                : string.Format(LM.Get(key), causeText, person.recordedAge);
+            person.RecordPersonalHistory(text, eventKey: BiographySystem.DeathKey, relatedActorId: killerActorId,
+                relatedPersonalIdentityId: killerIdentityId, major: true);
         }
         VirtualIds.Remove(person.id);
         // 这个人原本算在所在城的背景人口里

@@ -140,11 +140,11 @@ public static class DataManager
         LogService.LogInfo("准备各项数据");
         OfficeManager.Offices = saveData.officeObjects;
         // 批量同步
+        // 人物扩展数据按人物编号放(见 PersonExtras)：地图上的人、族谱里的虚拟族人都接回来
         foreach (var entry in saveData.actorsExtraData)
         {
-            if (entry == null) continue;
-            if (unitById.TryGetValue(entry.id, out Actor actor))
-                actor.SyncData(entry);
+            if (entry == null || entry.id <= 0) continue;
+            PersonExtras.Set(entry.id, entry);
         }
         LogService.LogInfo("Sync Actor Data");
         Lap("人物");
@@ -551,7 +551,8 @@ public static class DataManager
         var saveTimer = global::System.Diagnostics.Stopwatch.StartNew();
         CultureService.MigrateWorldCultureData();
         SaveData saveData = new SaveData();
-        saveData.actorsExtraData = World.world.units.Select(a=>a.GetExtraData<Actor, ActorExtraData>(true)).Where(ed=>ed!=null).ToList();
+        // 地图上在世的人 + 族谱里在世的虚拟族人(官身跟人走，见 PersonExtras)
+        saveData.actorsExtraData = PersonExtras.ForSave();
         saveData.cityExtraData = World.world.cities.Select(a => a.GetExtraData<City, CityExtraData>(true)).Where(ed => ed != null).ToList();
         saveData.religionExtraData = World.world.religions.Select(a => a.GetExtraData<Religion, ReligionExtension.ReligionExtraData>(true)).Where(ed => ed != null).ToList();
         // 派系与政党随王国一起存(政体对象本身不存，见 KingdomExtraData.saved_factions)；

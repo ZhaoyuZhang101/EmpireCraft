@@ -373,6 +373,25 @@ public static class LawEvents
         Record(actor, regicide ? LawType.谋反 : LawType.杀人);
     }
 
+    // 同上，按人物(虚拟族人遣刺客，见 PersonalTieSystem)：记在族谱上
+    public static void Assassinated(PersonView actor, Kingdom victimKingdom, bool regicide)
+    {
+        if (actor.Body != null)
+        {
+            Assassinated(actor.Body, victimKingdom, regicide);
+            return;
+        }
+        if (!EmpireLawSystem.Enabled || !actor.Alive || !Within(victimKingdom, actor.Kingdom)) return;
+        try
+        {
+            EmpireLawSystem.RecordCrime(actor, regicide ? LawType.谋反 : LawType.杀人);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[律法][实事] 给 {actor.Name} 记罪失败: {exception.Message}");
+        }
+    }
+
     // 世家兼并郡望之田(GentrySystem.Annex 实际占到了地)：在任官员、城主的族人仗势占田，暗中记非法侵占土地
     public static void ClanAnnexed(SpecificClan clan, City seat)
     {

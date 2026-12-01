@@ -248,7 +248,15 @@ public abstract class TemporaryFaction
             foreach (ClaimTargetOption option in ClaimTargetRules.Options(this))
             {
                 if (!option.Selectable || option.Type != DesignatedType || option.Id != DesignatedID) continue;
-                ApplyTarget(option);
+                // 指定的人后来又并回了人口：真要交付时落成他(复核不过的并回人口、不换人)，指定改记新编号
+                ClaimTargetOption target = option;
+                if (option.Unrealized && !ClaimTargetRules.Previewing)
+                {
+                    target = ClaimTargetRules.Deliver(option, null);
+                    if (target == null) return false;
+                    Designate(target);
+                }
+                ApplyTarget(target);
                 return true;
             }
             return false;
@@ -264,7 +272,16 @@ public abstract class TemporaryFaction
     {
         if (option.Type == MetaType.Kingdom) SetKingdomTarget(option.Kingdom);
         else if (option.Type == MetaType.City) SetCityTarget(option.City);
-        else if (option.Type == MetaType.Unit) SetActorTarget(option.Actor);
+        else if (option.Type == MetaType.Unit)
+        {
+            // 只是看看(ClaimTargetRules.Preview)时挑中还没落成的族谱人：记下他的编号，算有目标(见 PreviewingUnrealized)
+            if (option.Unrealized && ClaimTargetRules.Previewing)
+            {
+                TargetType = MetaType.Unit;
+                TargetID = option.Id;
+            }
+            else SetActorTarget(option.Actor);
+        }
         else if (option.Type == MetaType.Religion) SetReligionTarget(option.Religion);
         else SetTitleTarget(option.Title);
     }
@@ -307,7 +324,9 @@ public abstract class TemporaryFaction
     {
         MetaType.Kingdom => GetKingdomTarget()?.GetKingdomName(),
         MetaType.City => GetCityTarget()?.GetCityName(),
-        MetaType.Unit => GetActorTarget()?.getName(),
+        // 还没落成的族谱人(只是看看时朝廷挑中的，见 PreviewingUnrealized)写族谱上的名字
+        MetaType.Unit => GetActorTarget()?.getName() ?? (TargetID > 0 && PersonView.Of(TargetID, -1L).Virtual
+            ? PersonView.Of(TargetID, -1L).Name : null),
         MetaType.Religion => GetReligionTarget()?.data?.name,
         _ => TargetType == MetaTypeExtension.KingdomTitle ? GetTitleTarget()?.data?.name : null
     };
@@ -849,12 +868,17 @@ public abstract class TemporaryFaction
         return progressRate;
     }
 
+    // 只是看看(界面判能不能发起、朝廷会挑谁，见 ClaimTargetRules.Preview)时，挑中的是族谱里在世、还没落成的人也算有目标；
+    // 真发起、真交付时不包这一层，照旧落成后用实体判(见 ClaimTargetRules.Deliver)
+    // 目标编号是候选的编号(人物表编号，族谱里新添的虚拟皇子没有旧单位编号)：按人物视图认
+    private bool PreviewingUnrealized() => ClaimTargetRules.Previewing && TargetID > 0 && PersonView.Of(TargetID, -1L).Virtual;
+
     public bool CheckTarget()
     {
         bool exists = TargetType switch
         {
             MetaType.None => !RequireCrimeTarget,
-            MetaType.Unit => GetActorTarget() != null && !GetActorTarget().isRekt(),
+            MetaType.Unit => GetActorTarget() != null && !GetActorTarget().isRekt() || PreviewingUnrealized(),
             MetaType.Kingdom => GetKingdomTarget() != null && !GetKingdomTarget().isRekt(),
             MetaType.City => GetCityTarget() != null && !GetCityTarget().isRekt(),
             MetaType.Religion => GetReligionTarget() != null && !GetReligionTarget().isRekt(),

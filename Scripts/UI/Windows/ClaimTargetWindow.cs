@@ -7,6 +7,7 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.Regimes.TemporaryFactions;
+using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
 using NeoModLoader.General.UI.Window.Layout;
@@ -87,7 +88,8 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         Resolve();
         if (_claim == null) return;
         _options = _claim.TargetOptions() ?? new List<ClaimTargetOption>();
-        ClaimTargetOption auto = _claim.AutoTarget();
+        // 只是标出朝廷会挑谁：挑中的是还没落成的族谱人也不落成(见 ClaimTargetRules.Preview)
+        ClaimTargetOption auto = ClaimTargetRules.Preview(() => _claim.AutoTarget());
         _autoId = auto?.Id ?? -1L;
         _autoType = auto?.Type ?? MetaType.None;
         MetaType type = auto?.Type ?? _options.FirstOrDefault(option => option.Selectable)?.Type ?? _options.FirstOrDefault()?.Type ?? MetaType.Kingdom;
@@ -111,7 +113,9 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
     {
         Resolve();
         _options ??= _claim?.TargetOptions() ?? new List<ClaimTargetOption>();
-        _blocked = _claim == null ? "court_god_propose_invalid" : CourtSystem.CannotGodPropose(_empire, _faction, _claim);
+        // 判能不能递上去会让朝廷自己挑一遍目标：只是看看，挑中还没落成的族谱人也不落成(见 ClaimTargetRules.Preview)
+        _blocked = _claim == null ? "court_god_propose_invalid"
+            : ClaimTargetRules.Preview(() => CourtSystem.CannotGodPropose(_empire, _faction, _claim));
         // 朝廷自己挑不出、而神力能指定的不算拦着
         if (_blocked == "court_god_propose_condition" && _options.Any(option => option.Selectable)) _blocked = null;
         _hoverText = null;
@@ -278,12 +282,11 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
             card.AddRailRow(width, LM.Get("claim_target_level_religion"), selected.Name, WideKit.Gold, row++);
         else
         {
-            Actor actor = selected.Actor;
             card.AddRailRow(width, LM.Get("claim_target_level_actor"), selected.Name, WideKit.Gold, row++);
-            card.AddRailRow(width, LM.Get("claim_target_group_clan"), ClanOf(actor), WideKit.Soft, row++);
-            card.AddRailRow(width, LM.Get("claim_target_group_office"), OfficeOf(actor), WideKit.Soft, row++);
-            card.AddRailRow(width, LM.Get("claim_target_group_faction"), FactionOf(actor),
-                actor.GetFaction() == _faction ? WideKit.Green : WideKit.Soft, row++);
+            card.AddRailRow(width, LM.Get("claim_target_group_clan"), ClanOf(selected), WideKit.Soft, row++);
+            card.AddRailRow(width, LM.Get("claim_target_group_office"), OfficeOf(selected), WideKit.Soft, row++);
+            card.AddRailRow(width, LM.Get("claim_target_group_faction"), FactionOf(selected),
+                !selected.Unrealized && selected.Actor.GetFaction() == _faction ? WideKit.Green : WideKit.Soft, row++);
         }
         if (!string.IsNullOrEmpty(selected.Figure))
             card.AddRailRow(width, LM.Get(FigureKey(_level)), selected.Figure, selected.FigureHex, row++);
@@ -349,7 +352,9 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         page.AddActionRow(PageWidth,
             (ready ? string.Format(LM.Get("claim_target_confirm"), name) : LM.Get("claim_target_confirm_none"), WideKit.Gold, ready, () =>
             {
-                if (CourtSystem.GodPropose(_empire, _faction, _claim, selected)) ScrollWindow.getCurrentWindow()?.clickBack();
+                // 选的是还没落成的族谱人：这时才落成他一位(复核不过的并回人口，照名单往下换一位)；地图上的人原样
+                ClaimTargetOption target = selected.Unrealized ? RealizeSelected(selected) : selected;
+                if (target != null && CourtSystem.GodPropose(_empire, _faction, _claim, target)) ScrollWindow.getCurrentWindow()?.clickBack();
                 else
                 {
                     ActionLibrary.showWhisperTip("claim_target_failed");
@@ -368,6 +373,17 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
                 }
             }),
             (LM.Get("claim_target_cancel"), WideKit.Red, true, () => ScrollWindow.getCurrentWindow()?.clickBack()));
+    }
+
+    // 落成选中的族谱人(点确定时)：经费不够递不上去的不落成；名单可能是一阵子前列的，重列一遍(列名单不落成)。
+    // 点名的就是这一位：复核不过的并回人口、不换人(返回 null，提示递不上去)
+    private ClaimTargetOption RealizeSelected(ClaimTargetOption selected)
+    {
+        if (_claim == null || !_claim.CanAffordBudget()) return null;
+        _options = _claim.TargetOptions() ?? new List<ClaimTargetOption>();
+        ClaimTargetOption fresh = Find(MetaType.Unit, selected.Id);
+        if (fresh == null || !fresh.Selectable) return null;
+        return ClaimTargetRules.Deliver(fresh, null);
     }
 
     // 可选名单：名字 · 中间一列(国力比、城数、人口) · 缘由；不可选的并成一行写原因
@@ -754,6 +770,53 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         _ => IdentityOf(actor)
     };
 
+    // 候选人物：地图上的照旧读实体；还没落成的族谱人(虚拟族人)读族谱与人物表(PersonView)，不落成
+    private string OfficeOf(ClaimTargetOption option)
+    {
+        if (!option.Unrealized) return OfficeOf(option.Actor);
+        PersonalClanIdentity person = option.Identity;
+        return PersonView.Of(person).OnOffice ? person.officeName : LM.Get("claim_target_no_office");
+    }
+
+    // 族谱人并回人口时离了派系
+    private string FactionOf(ClaimTargetOption option) =>
+        option.Unrealized ? LM.Get("claim_target_no_faction") : FactionOf(option.Actor);
+
+    private static string ClanOf(ClaimTargetOption option) =>
+        option.Unrealized ? option.Identity._specificClan?.name ?? LM.Get("claim_target_no_clan") : ClanOf(option.Actor);
+
+    // 族谱人的身份按族谱父母认亲(储君是地图上的人，族谱人不会是)
+    private string IdentityOf(ClaimTargetOption option)
+    {
+        if (!option.Unrealized) return IdentityOf(option.Actor);
+        PersonalClanIdentity person = option.Identity;
+        PersonView view = PersonView.Of(person);
+        PersonalClanIdentity emperor = _empire.Emperor?.GetPersonalIdentity();
+        if (emperor != null)
+        {
+            if (person.father == emperor.id || person.mother == emperor.id)
+                return LM.Get(view.Male ? "claim_target_identity_prince" : "claim_target_identity_princess");
+            long father = emperor.father, mother = emperor.mother;
+            if (father > 0 && (person.father == father || person.mother == father) ||
+                mother > 0 && (person.father == mother || person.mother == mother))
+                return LM.Get("claim_target_identity_sibling");
+            if (ClanOf(option) == ClanOf(_empire.Emperor)) return LM.Get("claim_target_identity_royal");
+        }
+        return LM.Get(view.OnOffice ? "claim_target_identity_official" : "claim_target_identity_other");
+    }
+
+    private string GroupOf(ClaimTargetOption option)
+    {
+        if (!option.Unrealized) return GroupOf(option.Actor);
+        return _grouping switch
+        {
+            1 => OfficeOf(option),
+            2 => ClanOf(option),
+            3 => FactionOf(option),
+            _ => IdentityOf(option)
+        };
+    }
+
     private void DrawActors(AutoVertLayoutGroup page, List<ClaimTargetOption> listed)
     {
         var bar = page.BeginCard(PageWidth, "claim_target_card_grouping", WideKit.Cyan, LM.Get("claim_target_grouping_hint"));
@@ -767,8 +830,9 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         var groups = new List<(string name, List<ClaimTargetOption> people)>();
         foreach (ClaimTargetOption option in listed)
         {
-            if (option.Actor?.data == null || option.Actor.isRekt()) continue;
-            string name = GroupOf(option.Actor);
+            // 还没落成的族谱人照常列(看族谱：别处落成了或已故的不列，等下回重列)
+            if (option.Unrealized ? !KinRoster.Virtual(option.Identity) : option.Actor?.data == null || option.Actor.isRekt()) continue;
+            string name = GroupOf(option);
             int at = groups.FindIndex(group => group.name == name);
             if (at < 0)
             {
@@ -802,11 +866,50 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
                 tags.Add(string.Format(LM.Get("claim_target_sides"), pro, con).ColorString(pro >= con ? WideKit.Green : WideKit.Red) + " " +
                          string.Format(LM.Get("claim_target_chance"), Mathf.RoundToInt(chance * 100f)).ColorString(ChanceHex(chance)));
         }
-        string detail = string.Format(LM.Get("claim_target_person_detail"), actor.getAge(), OfficeOf(actor), FactionOf(actor), actor.renown);
-        var row = card.AddPersonRow(PageWidth, actor, string.Join("  ", tags), (selected ? "› " : "") + actor.getName(), detail);
-        if (selected || index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(PageWidth - Pad, 32f));
         long id = option.Id;
+        AutoHoriLayoutGroup row;
+        if (option.Unrealized)
+        {
+            // 还没落成的族谱人：年岁、名望看族谱与人物表，头像按人物表画(点头像也是选他)
+            PersonView view = PersonView.Of(option.Identity);
+            string virtualDetail = string.Format(LM.Get("claim_target_person_detail"), view.Age, OfficeOf(option), FactionOf(option), view.Renown);
+            row = AddVirtualPersonRow(card, option.Identity, string.Join("  ", tags), (selected ? "› " : "") + option.Name, virtualDetail,
+                () => Select(Level.Actor, id));
+        }
+        else
+        {
+            string detail = string.Format(LM.Get("claim_target_person_detail"), actor.getAge(), OfficeOf(actor), FactionOf(actor), actor.renown);
+            row = card.AddPersonRow(PageWidth, actor, string.Join("  ", tags), (selected ? "› " : "") + actor.getName(), detail);
+        }
+        if (selected || index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(PageWidth - Pad, 32f));
         UIHelper.MakeClickable(row.gameObject, () => Select(Level.Actor, id));
+    }
+
+    // 同 WideKit.AddPersonRow，头像换成族谱头像(UIHelper.CreateAvatarView 给族谱身份，没有实体按人物表画)
+    private static AutoHoriLayoutGroup AddVirtualPersonRow(AutoVertLayoutGroup card, PersonalClanIdentity person, string caption, string name,
+        string detail, UnityAction click)
+    {
+        float inner = PageWidth - Pad;
+        var row = card.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 4, new RectOffset(0, 0, 0, 0));
+        row.AddIdentityAvatar(person, click);
+        float textWidth = inner - 36f;
+        var lines = row.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
+            pPadding: new RectOffset(0, 0, 0, 0));
+        if (!string.IsNullOrEmpty(caption))
+            lines.AddTextIntoVertLayout(caption.ColorString(WideKit.Muted), true, TextAnchor.MiddleLeft, new Vector2(textWidth, 9f))
+                .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+        var nameText = lines.AddTextIntoVertLayout((name ?? "").ColorString(WideKit.Gold), true, TextAnchor.MiddleLeft,
+            new Vector2(textWidth, 12f));
+        nameText.UseFixedFontSize(9, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(nameText);
+        if (!string.IsNullOrEmpty(detail))
+        {
+            var detailText = lines.AddTextIntoVertLayout(detail.ColorString(WideKit.Soft), true, TextAnchor.MiddleLeft,
+                new Vector2(textWidth, 9f));
+            detailText.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            HoverMarqueeText.Attach(detailText);
+        }
+        return row;
     }
 
     #endregion

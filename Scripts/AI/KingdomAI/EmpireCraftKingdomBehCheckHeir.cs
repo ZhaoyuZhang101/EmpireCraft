@@ -328,6 +328,15 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return result;
     }
 
+    // 储君候选里还没落成的虚拟皇子(只列不落成，筛法同上面 realize 时)：诉求挑目标列名单用，选中了才落成(见 ClaimTargetRules)
+    public static List<PersonalClanIdentity> VirtualHeirCandidates(Kingdom kingdom)
+    {
+        PersonalClanIdentity parent = PredecessorOf(kingdom);
+        if (parent == null) return new List<PersonalClanIdentity>();
+        bool maleOnly = MaleOnlyThrone(kingdom);
+        return ChildrenOf(parent).Where(person => KinRoster.Virtual(person) && VirtualHeirFit(person, parent, maleOnly)).ToList();
+    }
+
     // 册立储君的候选连虚拟皇子一共几人(不落成)；adultOnly 只数成年的
     public static int HeirCandidateCount(Kingdom kingdom, bool adultOnly = false)
     {

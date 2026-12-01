@@ -449,44 +449,50 @@ public static class LawPanel
 
     // 人物生平的「量刑天平」卡(用户 2026-11-10 选"人物页加天平卡")：在世、受律法管的人才画。
     // 页头写"若论罪：减三等"；指标行罪责 · 情面 · 天平；两栏表列两边的砝码；末尾写十恶、暴君、宗人府的规矩。
-    // 预览按寻常罪名(不是十恶)、未发之罪的赃额、没有告发者算(见 EmpireLawSystem.GetScale)
+    // 预览按寻常罪名(不是十恶)、未发之罪的赃额、没有告发者算(见 EmpireLawSystem.GetScale)。
+    // 地图上没有实体、族谱在世的虚拟族人也画(2026-12-01 用户定"神力判罪也能判虚拟族人")：砝码从族谱、扩展数据取(见 GetScale(PersonView))
     public static void RenderScale(AutoVertLayoutGroup page, PersonalClanIdentity person, float width, Action refresh = null)
     {
         Actor actor = person?._actor;
-        if (page == null || actor?.data == null || actor.isRekt() || !actor.isAlive() || !EmpireLawSystem.Enabled) return;
-        Kingdom kingdom = actor.kingdom;
+        if (page == null || !EmpireLawSystem.Enabled) return;
+        PersonView view;
+        if (actor?.data != null && !actor.isRekt() && actor.isAlive()) view = PersonView.Of(actor);
+        else if (KinRoster.Virtual(person)) view = PersonView.Of(person);
+        else return;
+        Kingdom kingdom = view.Kingdom;
         if (kingdom?.data == null || kingdom.isRekt() || EmpireLawSystem.RealmKingdom(kingdom) == null) return;
-        if (EmpireLawSystem.RealmRuler(kingdom) == actor)
+        if (view.Body != null && EmpireLawSystem.RealmRuler(kingdom) == view.Body)
         {
             page.BeginCard(width, "law_scale_card", WideKit.Gold, LM.Get("law_scale_ruler_exempt"), "ui/icons/iconWorldLaws")
                 .AddParagraph(width, LM.Get("law_scale_ruler_note"), 7, WideKit.Muted);
             return;
         }
-        SentencingScaleInfo info = EmpireLawSystem.GetScale(actor, kingdom);
+        SentencingScaleInfo info = EmpireLawSystem.GetScale(view, kingdom);
         var card = page.BeginCard(width, "law_scale_card", WideKit.Gold,
             string.Format(LM.Get("law_scale_if_tried"), EmpireLawSystem.ShiftText(info.Shift)), "ui/icons/iconWorldLaws");
         DrawScaleBody(card, width, info.Guilt, info.Mercy, info.GuiltWeight, info.MercyWeight, info.Shift, info.MercyIgnored);
-        // 名望(影响力砝码的来源)：现名望、每年按身份记多少(见 RenownSystem)
+        // 名望(影响力砝码的来源)：现名望、每年按身份记多少(见 RenownSystem)。虚拟族人没有身份年入，
+        // 名望按并回人口时的逐年衰减(见 PersonView.Renown)，年入写 0
         var parts = new List<(string key, int value)>();
-        int income = RenownSystem.Income(actor, parts);
+        int income = view.Body != null ? RenownSystem.Income(view.Body, parts) : 0;
         string sources = parts.Count == 0 ? LM.Get("renown_income_none")
             : string.Join(Separator, parts.Select(part => $"{LM.Get(part.key)} {part.value}"));
-        card.AddParagraph(width, string.Format(LM.Get("renown_income_line"), actor.renown, income, sources), 6, WideKit.Soft);
+        card.AddParagraph(width, string.Format(LM.Get("renown_income_line"), view.Renown, income, sources), 6, WideKit.Soft);
         var rules = new List<string>();
         if (info.Tyrant) rules.Add(LM.Get("law_scale_rule_tyrant"));
         if (info.Royal) rules.Add(LM.Get(info.Heir ? "law_scale_rule_heir" : "law_scale_rule_royal"));
         rules.Add(LM.Get("law_scale_rule_general"));
         card.AddParagraph(width, string.Join("\n", rules), 6, WideKit.Muted);
-        RenderDivine(page, actor, width, refresh);
+        RenderDivine(page, view, width, refresh);
     }
 
     private static bool _addingCrime;
 
     // 神力添加(用户 2026-11-10 "量刑玩家也要能添加，比如添加罪名、添加保释条件什么的"，见 EmpireLawSystem.Divine)：
-    // 添罪名、保释、自定砝码、当场开审；点完 refresh 重画
-    private static void RenderDivine(AutoVertLayoutGroup page, Actor actor, float width, Action refresh)
+    // 添罪名、保释、自定砝码、当场开审；点完 refresh 重画。按人物：有实体的照实体，虚拟族人按族谱(见 EmpireLawSystem 的按人物重载)
+    private static void RenderDivine(AutoVertLayoutGroup page, PersonView person, float width, Action refresh)
     {
-        List<CrimeRecord> pending = EmpireLawSystem.PendingCrimes(actor);
+        List<CrimeRecord> pending = EmpireLawSystem.PendingCrimes(person);
         var card = page.BeginCard(width, "law_divine_title", WideKit.Gold,
             string.Format(LM.Get("law_divine_pending"), pending.Count), "ui/icons/iconWorldLaws");
         card.AddParagraph(width, LM.Get("law_divine_hint"), 6, WideKit.Muted);
@@ -501,56 +507,56 @@ public static class LawPanel
             }),
             (string.Format(LM.Get("law_divine_trial"), pending.Count), WideKit.Red, pending.Count > 0, () =>
             {
-                EmpireLawSystem.GodTrial(actor);
+                EmpireLawSystem.GodTrial(person);
                 refresh?.Invoke();
             }));
         if (_addingCrime)
         {
             card.AddParagraph(width, LM.Get("law_divine_crime_pick"), 6, WideKit.Muted);
-            List<LawType> crimes = EmpireLawSystem.AddableCrimes(actor);
+            List<LawType> crimes = EmpireLawSystem.AddableCrimes(person);
             for (int start = 0; start < crimes.Count; start += 6)
                 card.AddChipRow(width - CardPadding, crimes.Skip(start).Take(6).Select(type =>
                     (EmpireLawSystem.GetLawName(type), pending.Any(record => record.law_type == (int)type), (UnityAction)(() =>
                     {
-                        EmpireLawSystem.GodAddCrime(actor, type);
+                        EmpireLawSystem.GodAddCrime(person, type);
                         refresh?.Invoke();
                     }))).ToArray());
         }
 
         // 保释
-        LawBail bail = actor.GetPersonalIdentity()?.law_bail;
+        LawBail bail = person.Identity?.law_bail;
         string state = bail == null ? LM.Get("law_divine_bail_none") : bail.revoked ? LM.Get("law_divine_bail_revoked")
-            : string.Join(Separator, bail.conditions.Select(condition => BailText(actor, bail, condition)));
+            : string.Join(Separator, bail.conditions.Select(condition => BailText(person, bail, condition)));
         card.AddValueRow(width, 0, LM.Get("law_divine_bail"), state, bail?.revoked == true ? WideKit.Red : WideKit.Soft);
         var bailChips = EmpireLawSystem.BailConditions.Select(condition =>
         {
             bool on = bail?.conditions?.Contains(condition) == true;
-            string reason = on ? null : EmpireLawSystem.CannotBail(actor, condition);
-            string label = BailText(actor, bail, condition) + (reason == null ? "" : $"({LM.Get(reason)})");
+            string reason = on ? null : EmpireLawSystem.CannotBail(person, condition);
+            string label = BailText(person, bail, condition) + (reason == null ? "" : $"({LM.Get(reason)})");
             return (label, on, (UnityAction)(() =>
             {
-                EmpireLawSystem.GodBail(actor, condition);
+                EmpireLawSystem.GodBail(person, condition);
                 refresh?.Invoke();
             }));
         }).ToList();
         if (bail != null)
             bailChips.Add((LM.Get("law_bail_revoke"), false, (UnityAction)(() =>
             {
-                EmpireLawSystem.GodRevokeBail(actor);
+                EmpireLawSystem.GodRevokeBail(person);
                 refresh?.Invoke();
             })));
         card.AddChipRow(width - CardPadding, bailChips.ToArray());
 
         // 自定砝码：点一下换一档(×1.25 → ×1.5 → ×2 → 去掉)
         card.AddParagraph(width, LM.Get("law_divine_custom"), 6, WideKit.Muted);
-        card.AddChipRow(width - CardPadding, CustomChips(actor, EmpireLawSystem.CustomGuiltKeys, true, refresh));
-        card.AddChipRow(width - CardPadding, CustomChips(actor, EmpireLawSystem.CustomMercyKeys, false, refresh));
+        card.AddChipRow(width - CardPadding, CustomChips(person, EmpireLawSystem.CustomGuiltKeys, true, refresh));
+        card.AddChipRow(width - CardPadding, CustomChips(person, EmpireLawSystem.CustomMercyKeys, false, refresh));
     }
 
-    private static (string label, bool on, UnityAction action)[] CustomChips(Actor actor, string[] keys, bool guilt, Action refresh) =>
+    private static (string label, bool on, UnityAction action)[] CustomChips(PersonView person, string[] keys, bool guilt, Action refresh) =>
         keys.Select(key =>
         {
-            float current = EmpireLawSystem.CustomWeight(actor, key);
+            float current = EmpireLawSystem.CustomWeight(person, key);
             bool on = Mathf.Abs(current - 1f) > 0.001f;
             string label = LM.Get("law_custom_" + key) + (on ? $" ×{current:0.##}" : "");
             return (label, on, (UnityAction)(() =>
@@ -559,17 +565,17 @@ public static class LawPanel
                 int index = Array.FindIndex(tiers, tier => Mathf.Abs(tier - current) < 0.001f);
                 // 没加的上第一档，已到最高档的再点去掉(同一档再点即去掉)
                 float next = index < 0 ? tiers[0] : index + 1 < tiers.Length ? tiers[index + 1] : current;
-                EmpireLawSystem.GodCustomWeight(actor, key, guilt, next);
+                EmpireLawSystem.GodCustomWeight(person, key, guilt, next);
                 refresh?.Invoke();
             }));
         }).ToArray();
 
-    private static string BailText(Actor actor, LawBail bail, string condition) => condition switch
+    private static string BailText(PersonView person, LawBail bail, string condition) => condition switch
     {
         "bond" => string.Format(LM.Get("law_bail_bond"), bail?.bond > 0 ? bail.bond : EmpireLawSystem.BailBond),
         "guarantor" => string.Format(LM.Get("law_bail_guarantor"), bail != null && bail.guarantor >= 0
             ? SpecificClanManager.getPerson(bail.guarantor)?.name ?? ""
-            : EmpireLawSystem.FindGuarantor(actor)?.name ?? ""),
+            : EmpireLawSystem.FindGuarantor(person)?.name ?? ""),
         _ => LM.Get("law_bail_" + condition)
     };
 
@@ -611,7 +617,8 @@ public static class LawPanel
     }
 
     // 律法的「量刑天平」页(用户 2026-11-10 选"律法页加天平分页")：本朝要人——储君、宗室、藩王、在朝的官、宠臣、有爵封的——
-    // 各自若论寻常罪名的天平读数，情面最重(最动不得)的在前；点人打开，悬停看两边的砝码
+    // 各自若论寻常罪名的天平读数，情面最重(最动不得)的在前；点人打开，悬停看两边的砝码。
+    // 2026-12-01 起也列辖内有未发之罪或在押的虚拟族人(地图上没有实体，点开族谱生平，那里能看天平、动神力)
     public static void RenderScaleBoard(AutoVertLayoutGroup page, Kingdom kingdom, float width)
     {
         Kingdom realm = EmpireLawSystem.RealmKingdom(kingdom);
@@ -626,7 +633,7 @@ public static class LawPanel
         intro.AddParagraph(width, LM.Get("law_scale_rule_general") + "\n" + LM.Get("law_scale_rule_royal") + "\n" +
                                   LM.Get("law_scale_rule_heir"), 6, WideKit.Muted);
 
-        List<(Actor actor, string role, SentencingScaleInfo info)> people = ScaleBoardPeople(realm);
+        List<(PersonView person, string role, SentencingScaleInfo info)> people = ScaleBoardPeople(realm);
         var card = page.BeginCard(width, "law_scale_board_people", WideKit.Gold,
             string.Format(LM.Get("law_people_count"), people.Count), "ui/icons/iconPopulation");
         if (people.Count == 0)
@@ -642,25 +649,27 @@ public static class LawPanel
             (LM.Get("law_scale_verdict"), null, VerdictWidth, TextAnchor.MiddleRight));
         for (int i = 0; i < people.Count; i++)
         {
-            (Actor actor, string role, SentencingScaleInfo info) = people[i];
-            var row = AddColumnsRow(card, width, i, (actor.getName(), WideKit.Gold, 0f, TextAnchor.MiddleLeft),
+            (PersonView person, string role, SentencingScaleInfo info) = people[i];
+            string name = person.Name;
+            var row = AddColumnsRow(card, width, i, (name, WideKit.Gold, 0f, TextAnchor.MiddleLeft),
                 (role, WideKit.Soft, RoleWidth, TextAnchor.MiddleLeft),
                 ($"×{info.GuiltWeight:0.00}", info.GuiltWeight > 1.001f ? WideKit.Red : WideKit.Value, WeightWidth, TextAnchor.MiddleRight),
                 ($"×{info.MercyWeight:0.00}", info.MercyIgnored ? WideKit.Muted : info.MercyWeight > 1.001f ? WideKit.Green : WideKit.Value,
                     WeightWidth, TextAnchor.MiddleRight),
                 (EmpireLawSystem.ShiftText(info.Shift), info.Shift > 0 ? WideKit.Red : info.Shift < 0 ? WideKit.Green : WideKit.Value,
                     VerdictWidth, TextAnchor.MiddleRight));
-            Actor captured = actor;
-            UIHelper.MakeClickable(row.gameObject, () => OpenActor(captured));
-            Tip(row.gameObject, $"law_scale_row_{realm.id}_{i}", $"{actor.getName()} · {role}",
+            UnityAction open = OpenPerson(person);
+            if (open != null) UIHelper.MakeClickable(row.gameObject, open);
+            Tip(row.gameObject, $"law_scale_row_{realm.id}_{i}", $"{name} · {role}",
                 ScaleTipText(info.Guilt, info.Mercy, info.GuiltWeight, info.MercyWeight, info.Shift, info.MercyIgnored));
         }
     }
 
-    // 要人：本朝(帝国连同成员国)在世的成年人里，储君、宗室、藩王与成员国君主、在任官员、城主、宠臣、有爵封的；君主本人不论
-    private static List<(Actor actor, string role, SentencingScaleInfo info)> ScaleBoardPeople(Kingdom realm)
+    // 要人：本朝(帝国连同成员国)在世的成年人里，储君、宗室、藩王与成员国君主、在任官员、城主、宠臣、有爵封的；君主本人不论。
+    // 再加辖内有未发之罪或在押的虚拟族人(见 AddVirtualSuspects)
+    private static List<(PersonView person, string role, SentencingScaleInfo info)> ScaleBoardPeople(Kingdom realm)
     {
-        var result = new List<(Actor actor, string role, SentencingScaleInfo info)>();
+        var result = new List<(PersonView person, string role, SentencingScaleInfo info)>();
         if (World.world?.units == null) return result;
         Empire empire = EmpireLawSystem.RealmEmpire(realm);
         var kingdoms = new HashSet<Kingdom> { realm };
@@ -684,10 +693,35 @@ public static class LawPanel
                 : actor.HasTitle() || actor.GetPeeragesLevel() != PeeragesLevel.peerages_6 ? LM.Get("law_scale_role_noble")
                 : null;
             if (role == null) continue;
-            result.Add((actor, role, EmpireLawSystem.GetScale(actor, actor.kingdom)));
+            result.Add((PersonView.Of(actor), role, EmpireLawSystem.GetScale(actor, actor.kingdom)));
         }
+        AddVirtualSuspects(result, realm, kingdoms);
         return result.OrderByDescending(item => item.info.MercyWeight / Mathf.Max(0.01f, item.info.GuiltWeight))
-            .ThenByDescending(item => item.actor.renown).Take(MaxScaleRows).ToList();
+            .ThenByDescending(item => item.person.Renown).Take(MaxScaleRows).ToList();
+    }
+
+    // 虚拟族人(族谱在世、地图上没有实体)里辖内有未发之罪或在押的成年人。身份照族谱判：宗室；有官名快照的算官员；
+    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。储君、宠臣、封君、城主都是地图上的人，虚拟族人当不上
+    private static void AddVirtualSuspects(List<(PersonView person, string role, SentencingScaleInfo info)> result, Kingdom realm,
+        HashSet<Kingdom> kingdoms)
+    {
+        foreach (PersonalClanIdentity identity in SpecificClanManager._globalPersonLookup.Values)
+        {
+            if (identity == null || !identity.is_alive || !identity.is_virtual) continue;
+            bool imprisoned = EmpireLawSystem.IsImprisoned(identity);
+            if (!imprisoned && (identity.crime_records == null || identity.crime_records.Count == 0)) continue;
+            if (!KinRoster.Virtual(identity)) continue;
+            PersonView person = PersonView.Of(identity);
+            Kingdom kingdom = person.Kingdom;
+            if (kingdom == null || !kingdoms.Contains(kingdom) || !person.Adult) continue;
+            if (!imprisoned && EmpireLawSystem.PendingCrimes(person).Count == 0) continue;
+            string role = EmpireLawSystem.IsRoyalKin(person, realm) ? LM.Get("law_scale_royal_kin")
+                : !string.IsNullOrWhiteSpace(identity.officeName) ? LM.Get("law_scale_role_official")
+                : EmpireLawSystem.VirtualPeerage(identity) != PeeragesLevel.peerages_6 || EmpireLawSystem.VirtualHasTitle(identity)
+                    ? LM.Get("law_scale_role_noble")
+                : LM.Get(imprisoned ? "law_person_imprisoned_tag" : "clan_no_post");
+            result.Add((person, role, EmpireLawSystem.GetScale(person, kingdom)));
+        }
     }
 
     // 悬停：两边的砝码各一段，末行天平
@@ -761,6 +795,16 @@ public static class LawPanel
         Actor actor = actorId >= 0L ? World.world?.units?.get(actorId) : null;
         if (actor?.data != null && !actor.isRekt() && actor.isAlive()) return () => OpenActor(actor);
         PersonalClanIdentity identity = identityId >= 0L ? SpecificClanManager.getPerson(identityId) : null;
+        if (identity?._specificClan == null) return null;
+        return () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Biography);
+    }
+
+    // 点人(按人物)：地图上的打开人物窗口，虚拟族人打开族谱生平(那里有量刑天平与神力)
+    private static UnityAction OpenPerson(PersonView person)
+    {
+        Actor body = person.Body;
+        if (body != null) return () => OpenActor(body);
+        PersonalClanIdentity identity = person.Identity;
         if (identity?._specificClan == null) return null;
         return () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Biography);
     }

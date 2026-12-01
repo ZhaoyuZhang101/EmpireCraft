@@ -649,10 +649,11 @@ public partial class FactionDetailWindow
         for (int start = 0; start < chips.Count; start += perRow)
             card.AddChipRow(width - Pad, chips.Skip(start).Take(perRow).ToArray());
 
-        string blocked = CourtSystem.CannotGodPropose(empire, _faction, claim);
+        // 只是判按钮亮不亮：朝廷挑中还没落成的族谱人也不落成(见 ClaimTargetRules.Preview)，点了发起再落成
+        string blocked = ClaimTargetRules.Preview(() => CourtSystem.CannotGodPropose(empire, _faction, claim));
         // 目标规则写在数据里的决议(ClaimRules.json 的 target，见 ClaimTargetRules)：点发起先开选目标的窗口(ClaimTargetWindow)，
         // 可以指定，也可以让朝廷自己挑(用户 2026-11-11 "这里在发起诉求时应该给个目标")
-        bool pick = CourtSystem.CanPickTarget(empire, _faction, claim);
+        bool pick = ClaimTargetRules.Preview(() => CourtSystem.CanPickTarget(empire, _faction, claim));
         card.AddActionRow(width - Pad,
             (LM.Get(pick ? "faction_claim_propose_pick" : parliament ? "faction_claim_propose_bill" : "faction_claim_propose"), WideKit.Green,
                 blocked == null || pick, () =>

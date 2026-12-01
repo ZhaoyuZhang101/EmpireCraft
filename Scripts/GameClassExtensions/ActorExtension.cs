@@ -1907,9 +1907,17 @@ public static class ActorExtension
         a.GetOrCreate().empire_id = empire.data.id;
     }
 
+    // 按人物编号取(跟人走，见 PersonExtras)。原版 Dispose 先把 data 置空(a.id 跟着取不得)：销毁过程中按销毁前记下的编号取
+    // (PersonExtras.DisposingId)；销毁完了的、还没有编号的实体(刚建、未接上数据)按对象挂(同以前销毁后读到空数据)
     public static ActorExtraData GetOrCreate(this Actor a, bool isSave=false)
     {
-        return a.GetOrCreate<Actor, ActorExtraData>(isSave); ; 
+        if (a == null) return null;
+        // 深递归探针(见 StackGuard)：同 ExtensionManager，模组逻辑几乎每层都经过这里
+        EmpireCraft.Scripts.Diagnostics.StackGuard.Probe();
+        long id = a.data != null ? a.data.id : EmpireCraft.Scripts.GeneralSystems.PersonExtras.DisposingId(a);
+        if (id <= 0) return a.GetOrCreate<Actor, ActorExtraData>(isSave);
+        return isSave ? EmpireCraft.Scripts.GeneralSystems.PersonExtras.Get(id)
+            : EmpireCraft.Scripts.GeneralSystems.PersonExtras.GetOrCreate(id);
     }
     public static PeeragesLevel GetPeeragesLevel(this Actor a)
         => GetOrCreate(a).peeragesLevel;

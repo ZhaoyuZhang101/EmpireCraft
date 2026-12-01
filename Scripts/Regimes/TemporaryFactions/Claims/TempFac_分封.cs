@@ -60,6 +60,15 @@ public class TempFac_分封 : TemporaryFaction
     // 朝廷自己挑：皇帝的兄弟里按长幼取一位够资格的(族谱里的虚拟兄弟会落成实体，见 EnfeoffmentHelper)
     protected override bool PickBuiltinTarget()
     {
+        // 选目标窗口里只是看看(标朝廷会挑谁、判能不能递上去)：不落成，照目标名单取头一位能选的——地图上的兄弟与下面挑的是同一位；
+        // 虚拟兄弟记名单上的编号(没有实体，递不上去)，真交付时走下面再落成(见 ClaimTargetRules.Previewing)
+        if (GeneralSystems.ClaimTargetRules.Previewing)
+        {
+            GeneralSystems.ClaimTargetOption first = GeneralSystems.ClaimTargetRules.Options(this).FirstOrDefault(option => option.Selectable);
+            if (first == null || first.Unrealized && !GeneralSystems.CityPopulationSystem.AbstractPopulationEnabled) return false;
+            SwapTarget(first);
+            return true;
+        }
         Actor candidate = EnfeoffmentHelper.FindEnfeoffmentCandidate(GetEmpire());
         if (candidate == null) return false;
         SetActorTarget(candidate);

@@ -180,9 +180,11 @@ public static partial class EmpireLawSystem
     }
 
     // 自定砝码：同名目点同一档去掉，点别的档换档
-    public static void GodCustomWeight(Actor actor, string key, bool guilt, float factor)
+    public static void GodCustomWeight(Actor actor, string key, bool guilt, float factor) =>
+        SetCustomWeight(actor?.GetPersonalIdentity(), key, guilt, factor);
+
+    private static void SetCustomWeight(PersonalClanIdentity identity, string key, bool guilt, float factor)
     {
-        PersonalClanIdentity identity = actor?.GetPersonalIdentity();
         if (identity == null) return;
         identity.law_custom_weights ??= new List<LawCustomWeight>();
         LawCustomWeight existing = identity.law_custom_weights.FirstOrDefault(weight => weight.key == key);
@@ -224,6 +226,152 @@ public static partial class EmpireLawSystem
             identity.law_custom_weights = null;
             if (kingdom != null)
                 TranslateHelper.LogEventOnly(string.Format(LM.Get("law_divine_trial_log"), actor.getName(), tried), kingdom);
+        }
+        return tried;
+    }
+
+    #endregion
+
+    #region 神力(按人物)
+
+    // 按人物(2026-12-01 用户定"神力判罪也能判虚拟族人")：有实体的照实体(上面那些)；虚拟族人(族谱在世、地图上没有实体)
+    // 按族谱——罪、保释、自定砝码本来就记在族谱上，管辖按所在城现在的国，钱从钱包出，开审走 ExecuteVirtual
+
+    public static List<CrimeRecord> PendingCrimes(PersonView person)
+    {
+        if (person.Body != null) return PendingCrimes(person.Body);
+        PersonalClanIdentity identity = person.Identity;
+        Kingdom kingdom = person.Kingdom;
+        if (!IsVirtualSubject(person) || identity?.crime_records == null || kingdom == null) return new List<CrimeRecord>();
+        return identity.crime_records.Where(record => record != null && !record.resolved && InJurisdiction(record, kingdom)).ToList();
+    }
+
+    public static List<LawType> AddableCrimes(PersonView person)
+    {
+        if (person.Body != null) return AddableCrimes(person.Body);
+        Kingdom kingdom = person.Kingdom;
+        if (!IsVirtualSubject(person) || kingdom == null || !CanEnforceLawInEmpireScope(person, kingdom)) return new List<LawType>();
+        return Enum.GetValues(typeof(LawType)).Cast<LawType>().Where(type => type != LawType.过于强大 && kingdom.HasLaw(type)).ToList();
+    }
+
+    public static bool GodAddCrime(PersonView person, LawType type)
+    {
+        if (person.Body != null) return GodAddCrime(person.Body, type);
+        if (!AddableCrimes(person).Contains(type)) return false;
+        RecordCrime(person, type, DefaultLoot(type));
+        return PendingCrimes(person).Any(record => record.law_type == (int)type);
+    }
+
+    // 担保人：虚拟族人不在派系里，由父亲担保(在世、不在押、不是本人)
+    public static PersonalClanIdentity FindGuarantor(PersonView person)
+    {
+        if (person.Body != null) return FindGuarantor(person.Body);
+        PersonalClanIdentity self = person.Identity;
+        PersonalClanIdentity candidate = self != null && self.father >= 0 ? SpecificClanManager.getPerson(self.father) : null;
+        if (candidate == null || !candidate.is_alive || IsImprisoned(candidate)) return null;
+        return candidate == self ? null : candidate;
+    }
+
+    public static string CannotBail(PersonView person, string condition)
+    {
+        if (person.Body != null) return CannotBail(person.Body, condition);
+        PersonalClanIdentity identity = person.Identity;
+        if (identity == null) return "law_divine_no_identity";
+        if (identity.law_bail?.revoked == true) return "law_divine_bail_revoked";
+        return condition switch
+        {
+            "bond" => person.Money < BailBond ? "law_divine_bail_no_money" : null,
+            "guarantor" => FindGuarantor(person) == null ? "law_divine_bail_no_guarantor" : null,
+            _ => null
+        };
+    }
+
+    // 加或去掉一项保释条件(同 GodBail)：保金从钱包出；加上时在押的当即出狱
+    public static bool GodBail(PersonView person, string condition)
+    {
+        if (person.Body != null) return GodBail(person.Body, condition);
+        PersonalClanIdentity identity = person.Identity;
+        if (!IsVirtualSubject(person) || !BailConditions.Contains(condition)) return false;
+        LawBail bail = identity.law_bail;
+        if (bail?.conditions != null && bail.conditions.Contains(condition))
+        {
+            bail.conditions.Remove(condition);
+            if (bail.conditions.Count == 0 && !bail.revoked) identity.law_bail = null;
+            return true;
+        }
+        if (CannotBail(person, condition) != null) return false;
+        identity.law_bail = bail ??= new LawBail { since = World.world?.getCurWorldTime() ?? 0d };
+        bail.conditions ??= new List<string>();
+        switch (condition)
+        {
+            case "bond":
+                person.AddMoney(-BailBond);
+                bail.bond = BailBond;
+                break;
+            case "guarantor":
+                bail.guarantor = FindGuarantor(person)?.id ?? -1L;
+                break;
+        }
+        bail.conditions.Add(condition);
+        if (IsImprisoned(identity))
+        {
+            identity.law_imprisonment = null;
+            Kingdom kingdom = person.Kingdom;
+            if (kingdom != null)
+                TranslateHelper.LogEventOnly(string.Format(LM.Get("law_bail_released_log"), person.Name), kingdom);
+        }
+        return true;
+    }
+
+    public static void GodRevokeBail(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            GodRevokeBail(person.Body);
+            return;
+        }
+        if (person.Identity != null) person.Identity.law_bail = null;
+    }
+
+    public static void GodCustomWeight(PersonView person, string key, bool guilt, float factor)
+    {
+        if (person.Body != null) GodCustomWeight(person.Body, key, guilt, factor);
+        else SetCustomWeight(person.Identity, key, guilt, factor);
+    }
+
+    public static float CustomWeight(PersonView person, string key) => person.Body != null
+        ? CustomWeight(person.Body, key)
+        : person.Identity?.law_custom_weights?.FirstOrDefault(weight => weight.key == key)?.factor ?? 1f;
+
+    // 当场开审(同 GodTrial)：未发之罪逐桩按律论处(走完整的量刑天平)，了结后保释与自定砝码清掉。返回审了几桩
+    public static int GodTrial(PersonView person)
+    {
+        if (person.Body != null) return GodTrial(person.Body);
+        if (!IsVirtualSubject(person)) return 0;
+        PersonalClanIdentity identity = person.Identity;
+        Kingdom kingdom = person.Kingdom;
+        string name = person.Name;
+        int tried = 0;
+        foreach (CrimeRecord record in PendingCrimes(person))
+        {
+            if (!identity.is_alive) break;
+            // 过于强大是拥兵的封国君主的罪(见 CanResolveCrimeRecord)，虚拟族人不领兵，不论
+            if (record.law_type == (int)LawType.过于强大 || !CanEnforceLawInEmpireScope(person, kingdom)) continue;
+            record.discovered = true;
+            record.discovered_timestamp = World.world.getCurWorldTime();
+            record.discovered_date = Date.getDate(record.discovered_timestamp);
+            LawEnforcementContext context = TryEnforceLaw(PersonView.Of(identity), (LawType)record.law_type, kingdom,
+                ApplyRecordedOptionalPunishments, record.crime_date, record.amount);
+            if (context == null) continue;
+            record.resolved = true;
+            tried++;
+        }
+        if (tried > 0)
+        {
+            identity.law_bail = null;
+            identity.law_custom_weights = null;
+            if (kingdom != null)
+                TranslateHelper.LogEventOnly(string.Format(LM.Get("law_divine_trial_log"), name, tried), kingdom);
         }
         return tried;
     }

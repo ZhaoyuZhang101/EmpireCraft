@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using NCMS.Extensions;
@@ -42,14 +43,25 @@ public static class ExamSystem
     {
         City city = (City)nano;
         Dictionary<Actor, double> MarksData = new Dictionary<Actor, double>();
-        // 无小人模式：城里几乎没有平民实体，从人口里召集几位读书人赴考(识字人口越多、有藏书处的城越多)；
-        // 落榜的下次并入时回到人口数据里，中举的有了功名就一直保留为实体(见 CityPopulationSystem.IsNotable)
+        // 无小人模式：城里几乎没有平民实体，从人口里召集几位读书人赴考(识字人口越多、有藏书处的城越多)。
+        // 考生只在数据里应考，不现造实体(2026-12-01 朝堂人物纯数据化第 3 期)：智力照同城同种族的人取样，
+        // 与城里原有的人一起排名，中了举的才落成实体(CityPopulationSystem.RealizeScholar)，落第的照旧是背景人口
+        var scholars = new List<(PopGroup group, double mark)>();
         if (CityPopulationSystem.AbstractPopulationEnabled)
         {
             int examinees = UnityEngine.Mathf.Clamp(1 + CityPopulationSystem.LiterateHouseholds(city) / 3 +
                                                     (city.hasBookSlots() ? 1 : 0), 1, 6);
-            for (int i = 0; i < examinees; i++)
-                if (CityPopulationSystem.SpawnScholar(city) == null) break;
+            // 抽组不扣人口：同一组抽到的人数不超过它的背景人口(中举的才从里面落成)
+            var drawn = new Dictionary<PopGroup, int>();
+            for (int attempt = 0; attempt < examinees * 3 && scholars.Count < examinees; attempt++)
+            {
+                PopGroup group = CityPopulationSystem.DrawScholarGroup(city);
+                if (group == null) break;
+                drawn.TryGetValue(group, out int used);
+                if (group.Background < used + 1) continue;
+                drawn[group] = used + 1;
+                scholars.Add((group, ScholarMark(city, group.species)));
+            }
         }
         foreach(Actor actor in city.units.ToList())
         {
@@ -68,7 +80,11 @@ public static class ExamSystem
                 MarksData.Add(actor, mark);
             }
         }
-        var sorted = MarksData.OrderByDescending(kv=>kv.Value).ToList();
+        // 城里原有的人与数据考生一起按分排名
+        var sorted = MarksData.Select(kv => (actor: kv.Key, group: (PopGroup)null, mark: kv.Value))
+            .Concat(scholars.Where(scholar => scholar.mark > 0)
+                .Select(scholar => (actor: (Actor)null, group: scholar.group, mark: scholar.mark)))
+            .OrderByDescending(entry => entry.mark).ToList();
         int takeNum = 3;
         if (city.GetExamPassPersonIDs().Count()< takeNum)
         {
@@ -77,33 +93,50 @@ public static class ExamSystem
         {
             takeNum = 1;
         }
-        if (sorted.Count> takeNum)
+        int admitted = 0;
+        foreach (var entry in sorted)
         {
-            sorted.Take(takeNum).ForEach(item=>
+            if (admitted >= takeNum) break;
+            // 中举的数据考生这才落成实体；落成不了的名额照名次往下补
+            Actor passed = entry.actor ?? CityPopulationSystem.RealizeScholar(city, entry.group);
+            if (passed?.data == null) continue;
+            admitted++;
+            passed.addTrait("juren");
+            passed.RecordPersonalHistory(PassedText(passed, "city"));
+            OfficeIdentity identity = new OfficeIdentity
             {
-                item.Key.addTrait("juren");
-                item.Key.RecordPersonalHistory(PassedText(item.Key, "city"));
-                OfficeIdentity identity = new OfficeIdentity
-                {
-                    actor_id = item.Key.getID()
-                };
-                item.Key.SetIdentity(identity, true);
-                identity.TotalPerformance += 100;
-            });
-        } else
-        {
-            sorted.ForEach(item =>
-            {
-                item.Key.addTrait("juren");
-                item.Key.RecordPersonalHistory(PassedText(item.Key, "city"));
-                OfficeIdentity identity = new OfficeIdentity
-                {
-                    actor_id = item.Key.getID()
-                };
-                item.Key.SetIdentity(identity, true);
-                identity.TotalPerformance += 100;
-            });
+                actor_id = passed.getID()
+            };
+            passed.SetIdentity(identity, true);
+            identity.TotalPerformance += 100;
         }
+    }
+
+    // 数据考生的分(乡试按智力，同实体考生 startCityExam)：照同种族在世成年人里随机挑一位的分，上下浮一成五
+    // (同一地方人的才智大致这个范围)。先看本城，再看本国；同种族的没有看随便哪个人的；全国都没有人的给保底分，
+    // 免得整城无人中举(以前现造的考生总有智力)
+    private const double ScholarFloorMark = 1d;
+
+    private static double ScholarMark(City city, string species)
+    {
+        double basis = SampleMark(city.units, species);
+        if (basis <= 0d && city.kingdom?.units != null) basis = SampleMark(city.kingdom.units, species);
+        if (basis <= 0d) basis = ScholarFloorMark;
+        return basis * UnityEngine.Random.Range(0.85f, 1.15f);
+    }
+
+    private static double SampleMark(IEnumerable<Actor> units, string species)
+    {
+        var same = new List<Actor>();
+        var any = new List<Actor>();
+        foreach (Actor actor in units)
+        {
+            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult()) continue;
+            any.Add(actor);
+            if (actor.asset?.id == species) same.Add(actor);
+        }
+        List<Actor> pool = same.Count > 0 ? same : any;
+        return pool.Count == 0 ? 0d : pool[UnityEngine.Random.Range(0, pool.Count)].startCityExam();
     }
     public static void provinceExamPrepare(NanoObject nano)
     {

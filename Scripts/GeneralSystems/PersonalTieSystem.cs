@@ -68,10 +68,14 @@ public static class PersonalTieSystem
     }
 
     // 要人被杀：死者在世的子与兄弟(至多三人)与凶手结下杀亲之仇
-    public static void OnKinKilled(Actor victim, Actor killer)
+    public static void OnKinKilled(Actor victim, Actor killer) =>
+        OnKinKilled(victim?.GetPersonalIdentity(), victim?.getName(), killer?.GetPersonalIdentity(), killer?.getName(),
+            killer?.data != null ? killer.id : -1L);
+
+    // 同上，按族谱(下手的是虚拟族人，见 RevengeAsData)
+    public static void OnKinKilled(PersonalClanIdentity dead, string victimName, PersonalClanIdentity murderer, string killerName,
+        long killerActorId)
     {
-        PersonalClanIdentity dead = victim?.GetPersonalIdentity();
-        PersonalClanIdentity murderer = killer?.GetPersonalIdentity();
         if (dead == null || murderer == null || World.world == null) return;
         IEnumerable<PersonalClanIdentity> kin = SpecificClanManager.getChildren(dead).Select(pair => pair.Item2)
             .Concat(SpecificClanManager.GetSiblingsWithRelation(dead).Select(pair => pair.Item2));
@@ -82,8 +86,8 @@ public static class PersonalTieSystem
             if (relative == null || !relative.is_alive || relative.id == murderer.id || relative.age < 12) continue;
             Add(relative, murderer, Rival, CauseKinKilled);
             Add(murderer, relative, Rival, CauseKinKilled);
-            relative.RecordPersonalHistory(string.Format(LM.Get("bio_tie_kin_killed"), victim.getName(), killer.getName()),
-                eventKey: "tie", relatedActorId: killer.id, major: true);
+            relative.RecordPersonalHistory(string.Format(LM.Get("bio_tie_kin_killed"), victimName, killerName),
+                eventKey: "tie", relatedActorId: killerActorId, major: true);
             count++;
         }
     }
@@ -164,16 +168,14 @@ public static class PersonalTieSystem
             }
             // 在地图上的照上面的年结走
             if (!KinRoster.Virtual(avenger) || avenger.age < 16 || UnityEngine.Random.value >= RevengeChance) continue;
-            Actor actor = PersonRef.Present(avenger), rival = actor == null ? null : PersonRef.Present(target);
-            if (actor == null || rival == null) continue;
             budget--;
             try
             {
-                Revenge(actor, rival);
+                RevengeAsData(avenger, target);
             }
             catch (Exception exception)
             {
-                LogService.LogWarning($"[EmpireCraft][恩怨] {actor.getName()} 报仇失败: {exception.Message}");
+                LogService.LogWarning($"[EmpireCraft][恩怨] {avenger.name} 报仇失败: {exception.Message}");
             }
         }
     }
@@ -229,6 +231,47 @@ public static class PersonalTieSystem
             BiographySystem.Note(rival, string.Format(LM.Get("bio_tie_survived_assassin"), actor.getName()), actor);
         }
         return true;
+    }
+
+    // 虚拟族人遣刺客(地图上没有实体，不落成)：按数据了结——同 Revenge 的胜算与记罪，
+    // 仇家在地图上的照常被杀，仇家是虚拟族人的按族谱处死(见 VirtualGenealogySystem.Kill)
+    private static void RevengeAsData(PersonalClanIdentity avengerIdentity, PersonalClanIdentity targetIdentity)
+    {
+        PersonView actor = PersonView.Of(avengerIdentity), rival = PersonView.Of(targetIdentity);
+        if (!actor.Alive || !rival.Alive) return;
+        long rivalId = rival.Id, actorId = actor.Id;
+        float chance = RevengeSuccess * (rival.IsKing ? 0.5f : 1f);
+        if (UnityEngine.Random.value < chance)
+        {
+            // 死前判定(同 Revenge)：同国(同一帝国)的记杀人，刺杀本国君主记谋反
+            LawEvents.Assassinated(actor, rival.Kingdom, rival.IsKing && rival.Kingdom == actor.Kingdom);
+            string text = string.Format(LM.Get("tie_revenge_history"), actor.Name, rival.Name);
+            actor.Note(string.Format(LM.Get("bio_tie_revenge"), rival.Name), relatedActorId: rivalId,
+                relatedIdentityId: targetIdentity.id, major: true);
+            Record(rival.Kingdom, text, rival.Body);
+            string cause = string.Format(LM.Get("death_cause_revenge"), actor.Name);
+            if (rival.Body != null)
+            {
+                // 同 BiographySystem.RecordKiller：死的是要人，下手的人记一笔，死者的子与兄弟与他结下杀亲之仇
+                bool notable = BiographySystem.Notable(rival.Body);
+                BiographySystem.Kill(rival.Body, cause);
+                if (notable)
+                {
+                    actor.Note(string.Format(LM.Get("death_killer_record"), rival.Name), relatedActorId: rivalId,
+                        relatedIdentityId: targetIdentity.id, major: true);
+                    OnKinKilled(targetIdentity, rival.Name, avengerIdentity, actor.Name,
+                        avengerIdentity.actor_id > 0 ? avengerIdentity.actor_id : actorId);
+                }
+            }
+            else VirtualGenealogySystem.Kill(targetIdentity, cause, killer: actor);
+        }
+        else
+        {
+            actor.Note(string.Format(LM.Get("bio_tie_revenge_failed"), rival.Name), relatedActorId: rivalId,
+                relatedIdentityId: targetIdentity.id, major: true);
+            rival.Note(string.Format(LM.Get("bio_tie_survived_assassin"), actor.Name), relatedActorId: actorId,
+                relatedIdentityId: avengerIdentity.id, major: true);
+        }
     }
 
     // 投敌：与本国君主有仇，投奔正与本国交战的敌国

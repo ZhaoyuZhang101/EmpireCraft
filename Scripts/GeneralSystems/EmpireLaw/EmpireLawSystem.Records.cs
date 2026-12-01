@@ -62,15 +62,22 @@ public static partial class EmpireLawSystem
     private static void RecordSentenceHistory(LawEnforcementContext context)
     {
         Actor actor = context?.Actor;
-        if (actor == null || actor.isRekt()) return;
+        // 虚拟族人记进族谱(见 PersonView.Note)
+        bool virtualPerson = context?.Virtual == true && KinRoster.Virtual(context.Identity);
+        if (!virtualPerson && (actor == null || actor.isRekt())) return;
         string punishments = context.Sentence != null && context.Sentence.Count > 0
             ? GetPunishmentsText(context.Sentence)
             : LM.Get("law_outcome_no_punishment");
         if (context.RansomPaid > 0)
             punishments = string.Format(LM.Get("law_history_ransomed"), punishments, context.RansomPaid);
         bool major = context.Sentence != null && context.Sentence.Any(p => IsLethal(p) || p == PunishmentLevel.流放);
-        actor.RecordPersonalHistory(string.Format(LM.Get("personal_history_law_convicted"), context.LawName, punishments),
-            relatedActorId: context.Accuser?.id ?? -1L, major: major);
+        string text = string.Format(LM.Get("personal_history_law_convicted"), context.LawName, punishments);
+        if (virtualPerson)
+        {
+            context.Person.Note(text, relatedActorId: context.Accuser?.id ?? -1L, major: major);
+            return;
+        }
+        actor.RecordPersonalHistory(text, relatedActorId: context.Accuser?.id ?? -1L, major: major);
     }
 
     // 定下结果，记卷宗与前科(同一案只记一次)。揭发罪行的计谋自己施刑，在写日志时补记(见 TranslateHelper.LogLawEnforcement)
@@ -167,6 +174,12 @@ public static partial class EmpireLawSystem
     // 收押(由 ApplyImprisonment 调)。封国国君、天子下狱只去官，不收押(收押会让他失去君位)
     private static void Imprison(LawEnforcementContext context)
     {
+        // 虚拟族人照族谱收押(见 EmpireLawSystem.ApplyVirtualPunishment)
+        if (context?.Virtual == true)
+        {
+            if (KinRoster.Virtual(context.Identity) && context.Kingdom != null && World.world != null) Lockup(context, context.Identity);
+            return;
+        }
         Actor actor = context?.Actor;
         if (actor == null || actor.isRekt() || actor.isKing() || context.Kingdom == null || World.world == null) return;
         PersonalClanIdentity identity = context.Identity ?? actor.GetPersonalIdentity();
@@ -177,6 +190,12 @@ public static partial class EmpireLawSystem
             context.Identity = identity;
         }
         if (identity == null) return;
+        Lockup(context, identity);
+    }
+
+    // 收押记在族谱身份上，并记进本国狱中名册
+    private static void Lockup(LawEnforcementContext context, PersonalClanIdentity identity)
+    {
         int years = context.PrisonYears > 0 ? context.PrisonYears : BasePrisonYears(OrderedPunishments(context.Law?.Punishments));
         identity.law_imprisonment = new LawImprisonment
         {

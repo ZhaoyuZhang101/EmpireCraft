@@ -2392,16 +2392,25 @@ public static class CityPopulationSystem
     // 执笔的读书人(无小人模式)：写书不需要实体居民，但书要有作者。城里没有合适的实体单位时，
     // 从人口里请一位读书人(优先官僚、市民、商人、贵族、地主这些识字阶层)落成实体执笔，书署他的名字；
     // 写完他照常是普通人，下次并入时回到人口数据里
-    public static Actor SpawnScholar(City city)
+    public static Actor SpawnScholar(City city) => RealizeScholar(city, DrawScholarGroup(city));
+
+    // 读书人从哪组背景人口里出：官僚、市民、商人、贵族、地主优先(科举考生只在数据里应考，见 ExamSystem)
+    public static PopGroup DrawScholarGroup(City city)
     {
         if (!AbstractPopulationEnabled || city?.data == null || city.isRekt() || city.kingdom == null) return null;
-        PopGroup group = DrawBackground(city, candidate => candidate.Background >= 1f &&
-                                                           !string.IsNullOrEmpty(candidate.species) &&
-                                                           candidate.social_class is SocialClass.Officer or SocialClass.Citizen or
-                                                               SocialClass.Merchant or SocialClass.Noble or SocialClass.Landlord)
-                         ?? DrawBackground(city, candidate => candidate.Background >= 1f &&
-                                                              !string.IsNullOrEmpty(candidate.species));
-        if (group == null) return null;
+        return DrawBackground(city, candidate => candidate.Background >= 1f &&
+                                                 !string.IsNullOrEmpty(candidate.species) &&
+                                                 candidate.social_class is SocialClass.Officer or SocialClass.Citizen or
+                                                     SocialClass.Merchant or SocialClass.Noble or SocialClass.Landlord)
+               ?? DrawBackground(city, candidate => candidate.Background >= 1f &&
+                                                    !string.IsNullOrEmpty(candidate.species));
+    }
+
+    // 这组人口里的一位读书人落成实体(中了举的考生，见 ExamSystem)，从背景人口里扣掉
+    public static Actor RealizeScholar(City city, PopGroup group)
+    {
+        if (!AbstractPopulationEnabled || city?.data == null || city.isRekt() || city.kingdom == null) return null;
+        if (group == null || group.Background < 1f) return null;
         Actor actor = SpawnFromGroup(city, group, soldier: false);
         if (actor == null) return null;
         RemoveBackground(group, 1f);

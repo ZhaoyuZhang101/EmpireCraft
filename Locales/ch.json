@@ -6361,6 +6361,7 @@
   "claim_target_share": "{0:0}%",
   "claim_target_tag_convert_to": "可定為{0}文化",
   "claim_target_tag_appointed": "朝廷任命",
+  "claim_target_tag_recheck": "選定時再核",
   "claim_target_fail_army_share_min": "兵力不到本朝的 {0:0%}",
   "claim_target_fail_army_share_max": "兵力超過本朝的 {0:0%}",
   "claim_target_fail_war_reach": "走不到，也不隔海相望",

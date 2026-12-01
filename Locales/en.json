@@ -6470,6 +6470,7 @@
   "claim_target_share": "{0:0}%",
   "claim_target_tag_convert_to": "may adopt {0} culture",
   "claim_target_tag_appointed": "court-appointed",
+  "claim_target_tag_recheck": "rechecked when chosen",
   "claim_target_fail_army_share_min": "its army is below {0:0%} of ours",
   "claim_target_fail_army_share_max": "its army exceeds {0:0%} of ours",
   "claim_target_fail_war_reach": "out of reach by land or strait",

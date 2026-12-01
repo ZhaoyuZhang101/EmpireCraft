@@ -162,7 +162,9 @@ public static partial class TerminalHost
                 {
                     if (court.Count >= MaxClaims) break;
                     string type = claim.type.ToString();
-                    if (!seen.Add(type) || CourtSystem.CannotGodPropose(empire, faction, claim) != null) continue;
+                    // 只是列出能发起的：朝廷挑中还没落成的族谱人也不落成(见 ClaimTargetRules.Preview)
+                    if (!seen.Add(type) ||
+                        ClaimTargetRules.Preview(() => CourtSystem.CannotGodPropose(empire, faction, claim)) != null) continue;
                     court.Add(new JObject { ["id"] = "court:" + type, ["name"] = TerminalIntel.Strip(CourtSystem.IssueName(claim.type, empire)) });
                 }
             }
@@ -625,7 +627,9 @@ public static partial class TerminalHost
     {
         foreach (FixedFaction faction in CourtSystem.Factions(empire))
         foreach (TemporaryFaction claim in faction.TemporaryFactions)
-            if (claim.type.ToString() == type && CourtSystem.CannotGodPropose(empire, faction, claim) == null)
+            // 找出要发起的那条：只是看看，真发起(GodPropose)时再挑目标、落成
+            if (claim.type.ToString() == type &&
+                ClaimTargetRules.Preview(() => CourtSystem.CannotGodPropose(empire, faction, claim)) == null)
                 return (faction, claim);
         return default;
     }

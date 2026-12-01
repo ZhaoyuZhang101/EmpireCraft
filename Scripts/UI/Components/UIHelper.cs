@@ -1843,8 +1843,12 @@ public static class UIHelper
             else
             {
                 bool ready;
-                try { ready = tempFac.CheckCondition() && tempFac.CheckTarget(); }
+                // 提示框只是看看：朝廷挑中还没落成的族谱人也不落成(见 ClaimTargetRules.Preview)；
+                // 判完把目标还原——奏议中、还没施行的诉求，目标是递奏时定下的，不能让提示框改掉
+                (long id, MetaType type) savedTarget = (tempFac.TargetID, tempFac.TargetType);
+                try { ready = ClaimTargetRules.Preview(() => tempFac.CheckCondition() && tempFac.CheckTarget()); }
                 catch { ready = false; }
+                finally { tempFac.RestoreTarget(savedTarget); }
                 claimLines.Add(ready
                     ? (label + $"({LM.Get("faction_claim_ready")})").ColorString("#65D66E")
                     : label.ColorString("#B8B8B8"));
