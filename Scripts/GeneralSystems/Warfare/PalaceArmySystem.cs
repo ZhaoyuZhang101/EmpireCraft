@@ -59,14 +59,16 @@ public static class PalaceArmySystem
         foreach (CorpsData corps in palace)
         {
             corps.phantom = Mathf.MoveTowards(corps.phantom, phantomTarget, PhantomDrift * Mathf.Max(0.01f, Mathf.Abs(phantomTarget - corps.phantom)) + 0.002f);
-            if (corps.general_id != corps.commander_seen)
+            // 统领按人认(统领实体记单位编号，挂名的记族谱身份，见 CorpsSystem.GeneralKey)
+            long commander = CorpsSystem.GeneralKey(corps);
+            if (commander != corps.commander_seen)
             {
-                corps.commander_seen = corps.general_id;
+                corps.commander_seen = commander;
                 corps.commander_since = now;
             }
             // 武人一派独大，禁军跋扈(见 FactionBalanceSystem)
             float target = baseTarget - FactionBalanceSystem.PalaceUnrest(empire);
-            if (corps.general_id >= 0 && corps.commander_since >= 0d && Date.getYearsSince(corps.commander_since) >= PrivateArmyYears)
+            if (commander >= 0 && corps.commander_since >= 0d && Date.getYearsSince(corps.commander_since) >= PrivateArmyYears)
                 target -= 15f;
             corps.loyalty = Mathf.Clamp(Mathf.MoveTowards(corps.loyalty, Mathf.Clamp(target, 0f, 100f), LoyaltyDrift), 0f, 100f);
             corps.refusing = corps.loyalty < RefuseLine && UnityEngine.Random.value < (RefuseLine - corps.loyalty) / RefuseLine;
@@ -130,10 +132,11 @@ public static class PalaceArmySystem
     {
         Actor former = empire.Emperor;
         CorpsData biggest = palace.OrderByDescending(corps => corps.strength).First();
-        Actor commander = biggest.general_id >= 0 ? World.world.units.get(biggest.general_id) : null;
-        Actor leader = empire.GetPowerfulMinister() ?? commander;
+        // 禁军统领按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)
+        PersonView commander = CorpsSystem.GeneralView(biggest);
+        Actor minister = empire.GetPowerfulMinister();
         Actor successor = Successor(empire, former);
-        string leaderName = leader?.getName() ?? LM.Get("palace_army_mutineers");
+        string leaderName = minister?.getName() ?? (commander.Alive ? commander.Name : null) ?? LM.Get("palace_army_mutineers");
         if (successor != null)
         {
             state.last_coup_at = World.world.getCurWorldTime();
@@ -155,8 +158,8 @@ public static class PalaceArmySystem
             TranslateHelper.LogEventMessage(text, core);
             return;
         }
-        // 宗室无人可立：禁军统领自立(照兵变易姓)
-        if (commander?.data != null && commander.isAlive() && commander.isAdult())
+        // 宗室无人可立：禁军统领自立(照兵变易姓；没有实体的统领登基那一刻才落成，见 MilitaryCoupSystem.Seize)
+        if (commander.Alive && commander.Adult)
             MilitaryCoupSystem.PalaceSeize(empire, state, commander, CorpsSystem.Home(biggest));
     }
 

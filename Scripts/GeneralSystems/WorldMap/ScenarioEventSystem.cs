@@ -590,8 +590,8 @@ public static class ScenarioEventSystem
         foreach ((Kingdom kingdom, CorpsData entry) in CorpsSystem.All().ToList())
         {
             if (!Ours(kingdom) || entry.militia || entry.order_id >= 0) continue;
-            Actor general = entry.general_id < 0 ? null : World.world.units.get(entry.general_id);
-            if (people.Contains(general) || seats.Contains(CorpsSystem.Home(entry))) corps.Add((kingdom, entry));
+            // 统领按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)
+            if (Commands(people, CorpsSystem.GeneralView(entry)) || seats.Contains(CorpsSystem.Home(entry))) corps.Add((kingdom, entry));
         }
         Kingdom rebel;
         if (leader.isKing())
@@ -635,8 +635,8 @@ public static class ScenarioEventSystem
         foreach ((Kingdom from, CorpsData entry) in corps)
         {
             // 统这支军的不是起兵的人(朝廷派来的将领)：卸去兵权留在本朝，军照样改投
-            Actor general = entry.general_id < 0 ? null : World.world.units.get(entry.general_id);
-            if (general?.data != null && general.kingdom != rebel) CorpsSystem.LoseGeneral(general);
+            PersonView general = CorpsSystem.GeneralView(entry);
+            if (general.Alive && general.Kingdom != rebel) CorpsSystem.LoseGeneral(general);
             City home = CorpsSystem.Home(entry);
             CorpsSystem.Transfer(entry, from, rebel, home != null && home.kingdom == rebel ? home : seat);
         }
@@ -644,7 +644,7 @@ public static class ScenarioEventSystem
         else RebellionStartupService.RaiseUprisingMilitia(rebel, 1f);
         foreach (Actor follower in people.Where(actor => actor != leader && actor.kingdom == rebel && !CorpsSystem.IsGeneral(actor)))
         {
-            CorpsData free = CorpsSystem.Of(rebel).Where(entry => entry.general_id < 0 && !entry.militia)
+            CorpsData free = CorpsSystem.Of(rebel).Where(entry => !CorpsSystem.HasGeneral(entry) && !entry.militia)
                 .OrderByDescending(entry => entry.strength).FirstOrDefault();
             if (free != null) CorpsSystem.AssignGeneral(rebel, free, follower);
         }
@@ -942,8 +942,7 @@ public static class ScenarioEventSystem
         foreach ((Kingdom kingdom, CorpsData entry) in CorpsSystem.All().ToList())
         {
             if (!Ours(kingdom) || entry.militia || entry.order_id >= 0) continue;
-            Actor general = entry.general_id < 0 ? null : World.world.units.get(entry.general_id);
-            if (people.Contains(general) || cities.Contains(CorpsSystem.Home(entry))) corps.Add((kingdom, entry));
+            if (Commands(people, CorpsSystem.GeneralView(entry)) || cities.Contains(CorpsSystem.Home(entry))) corps.Add((kingdom, entry));
         }
         foreach (City city in cities) city.joinAnotherKingdom(to);
         City seat = cities.FirstOrDefault(city => city.kingdom == to) ?? to.capital;
@@ -963,8 +962,8 @@ public static class ScenarioEventSystem
         }
         foreach ((Kingdom from, CorpsData entry) in corps)
         {
-            Actor general = entry.general_id < 0 ? null : World.world.units.get(entry.general_id);
-            if (general?.data != null && general.kingdom != to) CorpsSystem.LoseGeneral(general);
+            PersonView general = CorpsSystem.GeneralView(entry);
+            if (general.Alive && general.Kingdom != to) CorpsSystem.LoseGeneral(general);
             City home = CorpsSystem.Home(entry);
             City station = home != null && home.kingdom == to ? home : seat;
             if (station != null) CorpsSystem.Transfer(entry, from, to, station);
@@ -988,6 +987,11 @@ public static class ScenarioEventSystem
         }
         return null;
     }
+
+    // 这几个人里有没有这支军的统领(地图上的比实体，没有实体的比族谱身份)
+    private static bool Commands(List<Actor> people, PersonView general) =>
+        general.Alive && people.Any(actor => actor == general.Body ||
+                                             general.Identity != null && actor?.GetPersonalIdentity()?.id == general.Identity.id);
 
     // 卸去本国官职、城主之位(改投新国前)
     private static void Leave(Actor actor)

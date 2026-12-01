@@ -618,7 +618,7 @@ public static class WorldMapScenario
                         }
                         case "general":
                         {
-                            CorpsData corps = CorpsSystem.Of(kingdom).Where(entry => entry.general_id < 0 && !entry.militia && entry.order_id < 0)
+                            CorpsData corps = CorpsSystem.Of(kingdom).Where(entry => !CorpsSystem.HasGeneral(entry) && !entry.militia && entry.order_id < 0)
                                 .OrderByDescending(entry => entry.strength).FirstOrDefault();
                             if (corps != null) CorpsSystem.AssignGeneral(kingdom, corps, actor);
                             break;

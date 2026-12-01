@@ -34,8 +34,10 @@ public static partial class TerminalHost
         Empire empire = OwnEmpire(seat);
         if (empire?.data == null) return null;
         List<FixedFaction> factions = CourtSystem.Factions(empire).OrderByDescending(faction => faction.CentralRatio).ToList();
-        Actor minister = empire.GetPowerfulMinister();
-        if (factions.Count == 0 && minister == null) return null;
+        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、长相；安抚、削权要他本人在地图上(月结要他接着专权时落成)
+        PersonView ministerPerson = empire.GetPowerfulMinisterPerson();
+        Actor minister = ministerPerson.Body;
+        if (factions.Count == 0 && !ministerPerson.Alive) return null;
         var cards = new List<JObject>();
 
         JObject power = XCard(LM.Get("terminal_court_power_card"), "g_court");
@@ -65,7 +67,20 @@ public static partial class TerminalHost
             power.XAdd(XGauge(LM.Get("terminal_court_decay"), decay, 100f, Mathf.RoundToInt(decay).ToString(), "b"));
         cards.Add(power);
 
-        if (minister != null)
+        if (ministerPerson.Alive && minister == null)
+        {
+            JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
+            float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
+            card.XAdd(new JObject
+            {
+                ["t"] = "who", ["look"] = Look(ministerPerson, empire.CoreKingdom), ["name"] = ministerPerson.Name,
+                ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b", ["tone"] = "b",
+                ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
+                ["note"] = TerminalIntel.Strip(empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · ")
+            });
+            cards.Add(card);
+        }
+        else if (minister != null)
         {
             JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
             var weights = new List<ScaleWeight>();

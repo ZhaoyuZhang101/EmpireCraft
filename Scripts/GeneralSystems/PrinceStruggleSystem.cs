@@ -81,9 +81,11 @@ public static class PrinceStruggleSystem
             : actor.renown + (CorpsSystem.IsGeneral(actor) ? 60f : 0f) + (actor.GetOwnedTitle()?.Count ?? 0) * 30f +
               Mathf.Min(actor.getAge(), 60) * 0.5f;
 
-    // 人物视图的实力：有实体的同上；虚拟族人没有统兵、封地，只算名望(按并回人口时记下的折算)与年纪
+    // 人物视图的实力：有实体的同上；虚拟族人没有封地，算名望(按并回人口时记下的折算)、年纪，挂名统着军的同样加握兵的一份
+    // (见 CorpsSystem.Generals)
     private static float PersonStrength(PersonView person) =>
-        person.Body != null ? Strength(person.Body) : !person.Alive ? 0f : person.Renown + Mathf.Min(person.Age, 60) * 0.5f;
+        person.Body != null ? Strength(person.Body)
+            : !person.Alive ? 0f : person.Renown + (CorpsSystem.IsGeneral(person) ? 60f : 0f) + Mathf.Min(person.Age, 60) * 0.5f;
 
     // 成年：同虚拟族人的口径(族谱十六岁，见 KinRoster.AdultAge)。原版 isAdult 按亚种的成年年龄，与族谱对不上时
     // 十六七岁的虚拟皇子按族谱算成年、落成后复核又不算，落成→并回来回空转
@@ -126,7 +128,7 @@ public static class PrinceStruggleSystem
         bool coupRolled = emperor.getAge() >= 45 && coupRoll < CoupChance * (mood > 1f ? 2f : 1f);
         bool deposeRolled = deposeRoll < DeposeChance * mood * (emperor.getAge() >= 50 ? 1.5f : 1f);
         if (!coupRolled && !deposeRolled) return;
-        // 掷中了也只按人物视图比，不把皇子全部落成(2026-12-01)：太子、皇子按族谱认，实力按人物视图算(虚拟族人没有统兵、封地)。
+        // 掷中了也只按人物视图比，不把皇子全部落成(2026-12-01)：太子、皇子按族谱认，实力按人物视图算(虚拟族人没有封地，挂名统军的照样算握兵)。
         // 废太子用不着实体(改立的储君没有实体也立得上，生平记进族谱)；宫门之变只落成起兵的那一位，落成后照实体复核，
         // 不合格的当场并回人口、作罢——以前掷中就把成年皇子全部落成，比完都留在地图上
         List<PersonView> princes = people.Select(person => PersonView.Of(person)).Where(prince => prince.Alive).ToList();
@@ -135,7 +137,7 @@ public static class PrinceStruggleSystem
         PersonView rival = princes.Where(prince => prince.Identity?.id != heirIdentity).OrderByDescending(PersonStrength).First();
         float ratio = PersonStrength(rival) / Mathf.Max(1f, PersonStrength(heir));
         // 兵变夺位(宫门之变)：起兵的皇子这时才落成
-        if (coupRolled && (rival.Body != null && CorpsSystem.IsGeneral(rival.Body) || ratio >= 1.5f))
+        if (coupRolled && (CorpsSystem.IsGeneral(rival) || ratio >= 1.5f))
         {
             Actor rebel = rival.Body ?? KinRoster.RealizeFirst(new[] { rival.Identity }, son => IsPrince(son, empire), 1);
             if (rebel != null) GateCoup(empire, core, emperor, heir, rebel);

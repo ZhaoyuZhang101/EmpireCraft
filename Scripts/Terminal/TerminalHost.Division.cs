@@ -157,7 +157,8 @@ public static partial class TerminalHost
         var seen = new HashSet<long>();
         foreach (CorpsData corps in realm.GetOrCreate().corps ?? new List<CorpsData>())
         {
-            Actor general = corps.general_id < 0 ? null : World.world.units.get(corps.general_id);
+            // 统领按人认(统领实体，或挂名的人在地图上)；没有实体的挂名统领授不了军府(立国要实体)，不列
+            Actor general = CorpsSystem.GeneralView(corps).Body;
             if (!Grantable(seat, general) || generals.Count >= 12 || !seen.Add(general.getID())) continue;
             generals.Add(new JObject { ["id"] = general.getID().ToString(), ["name"] = general.getName(), ["sub"] = TerminalIntel.Strip(CorpsSystem.Name(corps)), ["look"] = Look(general) });
         }

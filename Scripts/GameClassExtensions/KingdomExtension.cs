@@ -449,6 +449,9 @@ public static class KingdomExtension
         public double forewarned_at = -1d;
         // 质子(见 HostageSystem)：送去为质的人、在哪一国为质、哪年送的、质子回国即位的时间
         public long hostage_actor_id = -1L;
+        // 质子的族谱身份编号(2026-12-01 质子按人认)：送质不落成，没有实体的储君、子女也能入质；人并回人口照样在质。
+        // 旧档只记了单位编号(hostage_actor_id)，读质子时按编号认回补上(见 HostageSystem.Hostage)
+        public long hostage_identity = -1L;
         public long hostage_holder_id = -1L;
         public double hostage_since = -1d;
         public double hostage_crowned_at = -1d;
@@ -633,12 +636,18 @@ public static class KingdomExtension
         // 封建共主去世后，按长幼分给这个王国的继承人(分割继承)。
         public long union_leader_kingdom_id = -1L;
         public long union_partition_heir_id = -1L;
+        // 共主继承人按族谱身份记(2026-12-01 第 5 期)：君主去世时只记人、不落成，即位那一刻才落成复核(见 PersonalUnionService)；
+        // 旧档与即位检查只记了单位编号的照单位编号认
+        public long union_partition_heir_identity = -1L;
+        // 记下继承人的那位先君(族谱身份)：记下的继承人即位时落成复核不过，按他的子女长幼顺延
+        public long union_heir_parent_identity = -1L;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();
         // 移民的积怨(见 MigrationRelations)：哪国(帝国按核心)抽走本国人口、往本国驱逐人口，何时
         public Dictionary<long, double> migration_drained = new();
         public Dictionary<long, double> migration_expelled = new();
         public long union_city_state_heir_id = -1L;
+        public long union_city_state_heir_identity = -1L;
         public bool union_city_state_local_succession;
         public long union_alliance_leader_kingdom_id = -1L;
         public long feudal_overlord_kingdom_id = -1L;

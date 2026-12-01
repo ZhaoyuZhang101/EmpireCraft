@@ -22,6 +22,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 发动：大将入主都城登基(照常走易姓的后果：旧宗室诸侯起兵、新朝开国)，
 //     以大将驻地(所统最大军团的驻城)的法理名号为新国号，没有就沿用旧号；
 //     王朝积弊、六弊减半(改朝换代三档之"减半"，用户 2026-10-26，见 DynasticCycleSystem)。
+// 大将按人认(人物视图)：挂名的统领(没有实体，见 CorpsSystem.Generals)照样算兵权、照样拥立；要登基的那一刻才落成，
+// 按实体复核(成年、在本国、不是宗室)，不合格当场并回人口、作罢。
 public static class MilitaryCoupSystem
 {
     private const int LegitimacyLine = 50;
@@ -52,19 +54,19 @@ public static class MilitaryCoupSystem
                 return;
             int legitimacy = empire.Legitimacy;
             if (legitimacy >= LegitimacyLine || !RebellionSystem.CanAttempt(empire.CoreKingdom)) return;
-            (Actor general, float share, City seat) = Strongest(empire);
-            if (general == null || share < PowerLine) return;
+            (PersonView general, float share, City seat) = Strongest(empire);
+            if (!general.Alive || share < PowerLine) return;
             Actor emperor = empire.Emperor;
             bool minor = RealisticAgeSystem.IsMinor(emperor);
             // 由头：主少国疑、欠饷军心浮动、将领功高震主，至少占两条
             int pretexts = (minor ? 1 : 0) + (!CorpsSystem.WellPaid(empire.CoreKingdom) ? 1 : 0) +
-                           (emperor == null || general.renown > emperor.renown ? 1 : 0);
+                           (emperor == null || general.Renown > emperor.renown ? 1 : 0);
             if (pretexts < 2) return;
             float chance = (LegitimacyLine - legitimacy) / (float)LegitimacyLine * (share - PowerLine) / (1f - PowerLine) * BaseChance;
             if (minor) chance *= 2f;
-            if (general.hasTrait("ambitious") || general.hasTrait("evil")) chance *= 1.5f;
+            if (general.HasTrait("ambitious") || general.HasTrait("evil")) chance *= 1.5f;
             if (UnityEngine.Random.value >= chance) return;
-            Execute(empire, state, general, seat);
+            Seize(empire, state, general, seat);
         }
         catch (Exception exception)
         {
@@ -73,10 +75,27 @@ public static class MilitaryCoupSystem
     }
 
     // 宫廷政变而宗室无人可立：禁军统领自立(见 PalaceArmySystem)
-    internal static void PalaceSeize(Empire empire, ConstitutionalEconomyState state, Actor general, City seat)
+    internal static void PalaceSeize(Empire empire, ConstitutionalEconomyState state, PersonView general, City seat)
     {
-        if (!Applies(empire) || general?.data == null || !Eligible(empire, general)) return;
-        Execute(empire, state, general, seat);
+        if (!Applies(empire) || !Eligible(empire, general)) return;
+        Seize(empire, state, general, seat);
+    }
+
+    // 登基：地图上的直接拥立；没有实体的(挂名的统领)这时才落成，按实体复核，不合格当场并回人口、作罢；
+    // 落成了而易姓没成(没当上君主)的也并回
+    private static void Seize(Empire empire, ConstitutionalEconomyState state, PersonView general, City seat)
+    {
+        Actor actor = general.Body;
+        if (actor != null)
+        {
+            if (Eligible(empire, actor)) Execute(empire, state, actor, seat);
+            return;
+        }
+        if (general.Identity == null) return;
+        actor = KinRoster.RealizeFirst(new[] { general.Identity }, candidate => Eligible(empire, candidate), 1);
+        if (actor == null) return;
+        Execute(empire, state, actor, seat);
+        if (!actor.isKing()) VirtualGenealogySystem.Unrealize(actor);
     }
 
     private static bool Eligible(Empire empire, Actor actor) =>
@@ -84,31 +103,40 @@ public static class MilitaryCoupSystem
         actor.kingdom == empire.CoreKingdom &&
         !SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan);
 
-    // 兵权最重的大将、他的兵权占比、驻地
-    private static (Actor general, float share, City seat) Strongest(Empire empire)
+    // 按人(没有实体的按族谱)：成年、不是君主、在中央、不是皇族世系
+    private static bool Eligible(Empire empire, PersonView person)
+    {
+        if (person.Body != null) return Eligible(empire, person.Body);
+        return person.Alive && person.Identity != null && person.Adult && person.Kingdom == empire.CoreKingdom &&
+               !SpecificClanManager.SameLineage(person.Identity._specificClan, empire.EmpireSpecificClan);
+    }
+
+    // 兵权最重的大将、他的兵权占比、驻地。大将按人认(统领实体，或挂名的人)
+    private static (PersonView general, float share, City seat) Strongest(Empire empire)
     {
         Kingdom core = empire.CoreKingdom;
         List<CorpsData> corps = CorpsSystem.Of(core);
         float total = corps.Sum(item => Mathf.Max(0f, item.strength));
-        var commanded = new Dictionary<long, (float strength, CorpsData biggest)>();
+        var commanded = new Dictionary<long, (float strength, CorpsData biggest, PersonView person)>();
         foreach (CorpsData item in corps)
         {
-            if (item.general_id < 0) continue;
-            commanded.TryGetValue(item.general_id, out var entry);
+            PersonView general = CorpsSystem.GeneralView(item);
+            long key = CorpsSystem.GeneralKey(item);
+            if (!general.Alive || key < 0) continue;
+            commanded.TryGetValue(key, out var entry);
             float strength = Mathf.Max(0f, item.strength);
-            commanded[item.general_id] = (entry.strength + strength,
-                entry.biggest == null || strength > entry.biggest.strength ? item : entry.biggest);
+            commanded[key] = (entry.strength + strength,
+                entry.biggest == null || strength > entry.biggest.strength ? item : entry.biggest, general);
         }
-        Actor best = null;
+        PersonView best = default;
         float bestShare = 0f;
         City seat = null;
         foreach (var pair in commanded)
         {
-            Actor actor = World.world.units.get(pair.Key);
-            if (!Eligible(empire, actor) || total <= 0f) continue;
+            if (!Eligible(empire, pair.Value.person) || total <= 0f) continue;
             float share = pair.Value.strength / total;
             if (share <= bestShare) continue;
-            best = actor;
+            best = pair.Value.person;
             bestShare = share;
             seat = CorpsSystem.Home(pair.Value.biggest);
         }
@@ -116,11 +144,14 @@ public static class MilitaryCoupSystem
         Actor commander = WarCommandSystem.Commander(core);
         if (Eligible(empire, commander))
         {
-            float share = commanded.TryGetValue(commander.id, out var own) && total > 0f ? own.strength / total : 0f;
+            (float strength, CorpsData biggest, PersonView person) own = default;
+            foreach (var entry in commanded.Values)
+                if (entry.person.Body == commander) own = entry;
+            float share = own.biggest != null && total > 0f ? own.strength / total : 0f;
             share = Mathf.Max(share, CommanderShare);
             if (share > bestShare)
             {
-                best = commander;
+                best = PersonView.Of(commander);
                 bestShare = share;
                 seat = own.biggest != null ? CorpsSystem.Home(own.biggest) : commander.city;
             }

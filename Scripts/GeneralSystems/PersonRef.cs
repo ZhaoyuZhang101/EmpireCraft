@@ -1,3 +1,4 @@
+using System;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
@@ -6,7 +7,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 按族谱认人：存着的单位编号会失效——人被并回人口转成虚拟族人后实体没了，再落成时又换了新编号——
 // 权臣、名将名臣这类记着"某个人"的数据就把在世的人当成死了(用户 2026-11-18 选"改存族谱 id")。
-// 这里按族谱身份找回这个人：在地图上的直接取；转成了虚拟族人的，要用时落成一次并改记新编号。
+// 这里按族谱身份找回这个人：在地图上的直接取；转成了虚拟族人的，真要他本人做事时才落成一次并改记新编号
+// (只读、显示的地方传 realize: false 或用 PersonView.Of；2026-12-01 第 5 期：以前读权臣也落成，界面一读就把他落成了)。
 // 另外这些要角留在地图上不并回人口(Keeps，见 CityPopulationSystem.IsNotable)：并回人口会丢名望、政绩，落成回来只是个白身
 public static class PersonRef
 {
@@ -20,7 +22,8 @@ public static class PersonRef
     }
 
     // 找回存着的人。actorId、identityId 就地改成最新的(落成换了编号、旧档没记族谱身份的都补上)。
-    // realize 为假时只认地图上的(虚拟族人返回空，人在不在世看 Person(..).is_alive)
+    // realize 为假时只认地图上的(虚拟族人返回空，人在不在世看 Person(..).is_alive，读名字等看 PersonView.Of)；
+    // 为真时转成了虚拟族人的落成——只给真要他本人做事的地方用(权臣月结、幕府天皇复位)，只读、显示的传假
     public static Actor Resolve(ref long actorId, ref long identityId, bool realize = true)
     {
         if (actorId <= 0 && identityId <= 0 || World.world == null) return null;
@@ -60,6 +63,26 @@ public static class PersonRef
         if (!person.is_virtual) return null;
         Actor actor = person.Realize();
         return Alive(actor) ? actor : null;
+    }
+
+    // 真要用这个人了才取实体(2026-12-01 第 5 期，列候选按族谱判、真用人才落成)：地图上的照 fit 判；
+    // 虚拟族人这时落成、照 fit 复核，不合格的当场并回人口。fresh 为真表示实体是为这件事刚落成的——
+    // 事没办成(立国、即位、成婚没成)要交给 Release 并回人口
+    public static Actor Take(PersonalClanIdentity person, Func<Actor, bool> fit, out bool fresh)
+    {
+        fresh = false;
+        if (person == null || !person.is_alive) return null;
+        if (KinRoster.OnMap(person)) return fit == null || fit(person._actor) ? person._actor : null;
+        if (!person.is_virtual) return null;
+        Actor actor = KinRoster.RealizeFirst(new[] { person }, fit, 1);
+        fresh = Alive(actor);
+        return fresh ? actor : null;
+    }
+
+    // 为某件事刚落成、事又没办成的人当场并回人口；地图上本来就有的人(fresh 为假)不动。君主、城主不并(见 VirtualGenealogySystem.Unrealize)
+    public static void Release(Actor actor, bool fresh)
+    {
+        if (fresh) VirtualGenealogySystem.Unrealize(actor);
     }
 
     // 记着族谱身份的要角留在地图上：名将名臣、权臣、君主(储君)的生父母与配偶妃嫔、先君遗孀(太后)

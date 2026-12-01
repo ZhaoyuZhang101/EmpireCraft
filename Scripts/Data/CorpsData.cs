@@ -32,6 +32,9 @@ public sealed class CorpsData
     public float entrench;
     // 统领实体(开关打开时才有)
     public long general_id = -1L;
+    // 挂名的统领(关了「军团统领实体」时，纯净地图强制关)：族谱身份(PersonalClanIdentity.id)，按人认、不生成实体；-1 = 没有。
+    // 旧档只有 general_id，照读(见 CorpsSystem.GeneralView)
+    public long general_identity_id = -1L;
     public double raised_at = -1d;
     // 手动组建的军(军事页"组建新军"，见 CorpsSystem.RaiseManual)：不按军制兵额自动增减、裁撤，照常补员，可手动解散
     public bool manual;

@@ -721,12 +721,20 @@ public static partial class CompanySystem
                                                                                        person.age <= 30 && !person.is_concubine &&
                                                                                        person.IsFreeToMarry(-2L));
             if (candidate == null) return;
-            Actor bride = candidate.is_virtual ? candidate.Realize() : candidate._actor;
-            if (bride?.data == null || bride.isRekt() || !bride.isAlive() || KinshipRules.AreCloseKin(bride, groom)) continue;
+            // 新郎是在任的大臣(地图上的实体)，按族谱结亲(VirtualGenealogySystem.Wed，两边都没有实体才用)用不上：
+            // 近亲按族谱先判，免得落成了又结不成；新娘是虚拟族人的这才落成复核，亲事没成的当场并回人口(2026-12-01 第 5 期)
+            if (KinshipRules.AreCloseKin(candidate, head)) continue;
+            Actor bride = PersonRef.Take(candidate, actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
+                                                             !KinshipRules.AreCloseKin(actor, groom), out bool fresh);
+            if (bride == null) continue;
             // 鳏居的先清掉已故正室的记录(同 GentrySystem.Wed)
             if (head.hasLover() && head.IsFreeToMarry(-2L)) head.lover = (-1L, -1L);
             head.setLover(bride);
-            if (!head.hasLover()) continue;
+            if (!head.hasLover())
+            {
+                PersonRef.Release(bride, fresh);
+                continue;
+            }
             groom.setLover(bride);
             bride.setLover(groom);
             if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();

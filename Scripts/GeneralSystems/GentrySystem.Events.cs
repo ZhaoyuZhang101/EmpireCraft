@@ -26,6 +26,9 @@ public static partial class GentrySystem
 
     public static float FameFactor(Actor actor) => IsGentry(actor) ? FameBonus : 1f;
 
+    // 按宗族(没有实体的人，见 FamousTalentSystem)
+    public static float FameFactor(SpecificClan clan) => IsGentry(clan) ? FameBonus : 1f;
+
     // 世家女入宫(每年，见 YearlyCourt)：皇帝没有正室为后，储君没有正室为妃
     private static void TryConsort(Empire empire, List<SpecificClan> clans)
     {

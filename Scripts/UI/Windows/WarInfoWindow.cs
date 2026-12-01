@@ -695,10 +695,11 @@ namespace EmpireCraft.Scripts.UI.Windows
                          .Concat(WarDisplay.Realms(war, false).SelectMany(CorpsSystem.Of).Select(item => (item, false)))
                          .OrderByDescending(pair => pair.item.strength).Take(MaxCorps))
             {
-                Actor general = item.general_id >= 0 ? World.world.units.get(item.general_id) : null;
+                // 统领按人物视图(统领实体，或挂名的人)
+                string general = CorpsSystem.GeneralName(item);
                 City sector = item.sector_city_id >= 0 ? World.world.cities.get(item.sector_city_id) : null;
                 string task = LM.Get("corps_task_" + item.task) + (sector != null ? " " + sector.GetCityName() : "") +
-                              (general != null ? " · " + general.getName() : "");
+                              (!string.IsNullOrEmpty(general) ? " · " + general : "");
                 corps.AddTableRow(PageWidth, row++, null, CorpsSystem.Name(item).ColorString(attack ? WarDisplay.AttackText : WarDisplay.DefendText),
                     90f, (CorpsArmSystem.Name(CorpsArmSystem.Of(item)), WideKit.Soft),
                     ($"{WarDisplay.Count(item.strength)} / {WarDisplay.Count(item.full)}", WideKit.Value), (task, WideKit.Muted));

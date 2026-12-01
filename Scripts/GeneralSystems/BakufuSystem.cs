@@ -26,7 +26,7 @@ public static class BakufuSystem
         if (empire?.data == null || empire.CoreKingdom == null || previous == current) return;
         try
         {
-            if (current == RegimeType.Bakufu) MilitaryRegency.Refresh(empire);
+            if (current == RegimeType.Bakufu) empire.TendMilitaryRegency(refresh: true);
             else if (previous == RegimeType.Bakufu)
             {
                 // 旧档(将军坐在君位上)先请天皇家复位
@@ -90,7 +90,7 @@ public static class BakufuSystem
         if (empire?.data == null || empire.data.court_clan_id < 0) return null;
         // 记着的天皇按族谱找回(并回人口、落成换了编号的，见 PersonRef；之后作天皇留在地图上)
         long recordedId = empire.data.court_emperor_id, recordedIdentity = -1L;
-        Actor recorded = recordedId > 0 ? PersonRef.Resolve(ref recordedId, ref recordedIdentity) : null;
+        Actor recorded = recordedId > 0 ? PersonRef.Resolve(ref recordedId, ref recordedIdentity, realize: true) : null;
         if (recorded != null)
         {
             empire.data.court_emperor_id = recorded.getID();

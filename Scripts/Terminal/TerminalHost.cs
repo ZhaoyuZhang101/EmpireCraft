@@ -1368,7 +1368,9 @@ public static partial class TerminalHost
         try
         {
             Kingdom kingdom = person.Kingdom ?? realm;
-            string role = realm != null && realm.IsHeir(person.Identity) ? "heir" : person.OnOffice ? "minister" : "commoner";
+            // 挂名统领(纯净地图下没有实体，见 CorpsSystem.Generals)照统领穿戴
+            string role = realm != null && realm.IsHeir(person.Identity) ? "heir"
+                : CorpsSystem.IsGeneral(person) ? "general" : person.OnOffice ? "minister" : "commoner";
             return LookText(person.Male, person.Age, role, kingdom);
         }
         catch (Exception)

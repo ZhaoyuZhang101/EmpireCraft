@@ -188,11 +188,12 @@ public static class ExileGovernmentSystem
             .Take(ExileRules.MaxEntourage).Select(entry => entry.actor).ToList();
     }
 
+    // 随员出城：地图上的人编进流亡政府。没有实体的储君、元首子女兄弟按人认、不落成(2026-12-01 第 5 期)——
+    // 族谱照记在沦陷的旧城，元首死了按族谱接班，接班的那一位才落成复核(见 Succeed)；
+    // 以前流亡时就把储君与至多 4 名成年近亲落成带走
     private static void Evacuate(Kingdom exile, City leaving, Kingdom host)
     {
         WorldTile at = host?.capital?.getTile();
-        BringRoyalKin(exile, leaving);
-        BringHeir(exile, leaving);
         foreach (Actor actor in Entourage(exile))
         {
             try
@@ -208,48 +209,41 @@ public static class ExileGovernmentSystem
         }
     }
 
-    // 储君随行：没有实体的储君(立储不落成)在本国或刚丢的那座城的，这时落成、编进流亡政府(元首死了由他接任，见 Succeed)；
-    // 落成复核不过的储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
-    private static void BringHeir(Kingdom exile, City leaving)
+    // 编进流亡政府：离开所在的城(城已不属本国)、归本国，住到东道国都城外(接班时才落成的储君、宗亲，
+    // 别的途径即位、落成在沦陷旧城里的元首)
+    private static void Join(Kingdom exile, Actor actor)
     {
-        PersonView heir = exile.GetHeirPerson();
-        if (!heir.Virtual || heir.Kingdom != exile && (leaving == null || heir.City != leaving)) return;
-        Actor actor = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(exile);
-        if (actor == null || actor.kingdom == exile) return;
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive()) return;
         try
         {
-            actor.setKingdom(exile);
+            if (actor.city != null) actor.joinCity(null);
+            if (actor.kingdom != exile) actor.setKingdom(exile);
+            WorldTile at = Host(exile)?.capital?.getTile();
+            if (at != null) actor.setCurrentTilePosition(at);
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"[EmpireCraft][流亡政府] 储君 {actor.getName()} 随行失败: {exception.Message}");
+            LogService.LogWarning($"[EmpireCraft][流亡政府] {actor.getName()} 随行失败: {exception.Message}");
         }
     }
 
-    // 元首的子女、兄弟随行：纯净地图下多是虚拟族人，以前留在沦陷的城里(族谱记着那座城)，元首死了由外人接任。
-    // 落在本国或刚丢的那座城的成年近亲落成，编进流亡政府，至多 RoyalKinFollow 人
-    private const int RoyalKinFollow = 4;
-
-    private static void BringRoyalKin(Kingdom exile, City leaving)
+    // 没有实体的人算不算跟着流亡政府：族谱记的城在本国，或是待收复的旧城(流亡时留在沦陷的城里)
+    private static bool Follows(Kingdom exile, PersonView person)
     {
-        PersonalClanIdentity ruler = exile?.king?.GetPersonalIdentity();
-        if (ruler == null) return;
-        var kin = KinRoster.Children(ruler).Concat(KinRoster.Siblings(ruler))
-            .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.is_concubine &&
-                             (KinRoster.KingdomOf(person) == exile || leaving != null && KinRoster.CityOf(person) == leaving))
-            .OrderBy(person => person.rank).Take(RoyalKinFollow).ToList();
-        foreach (Actor actor in KinRoster.Realize(kin, actor => actor.isAlive() && !actor.isKing()))
-        {
-            try
-            {
-                if (actor.kingdom != exile) actor.setKingdom(exile);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][流亡政府] {actor.getName()} 随行失败: {exception.Message}");
-            }
-        }
+        if (!person.Virtual) return false;
+        if (person.Kingdom == exile) return true;
+        City city = person.City;
+        List<long> claims = exile.GetOrCreate().exile_city_ids;
+        return city?.data != null && claims != null && claims.Contains(city.data.id);
     }
+
+    // 先君留下的没有实体的成年近亲(子女、兄弟)，跟着流亡政府的(见 Follows)
+    private static IEnumerable<PersonView> VirtualKin(Kingdom exile, PersonalClanIdentity ruler) =>
+        ruler == null ? Enumerable.Empty<PersonView>()
+            : KinRoster.Children(ruler).Concat(KinRoster.Siblings(ruler))
+                .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.is_concubine)
+                .GroupBy(person => person.id).Select(group => PersonView.Of(group.First()))
+                .Where(person => Follows(exile, person));
 
     #endregion
 
@@ -314,6 +308,12 @@ public static class ExileGovernmentSystem
             Dissolve(exile, data, "exile_dissolved_leaderless_history");
             return;
         }
+        // 元首随流亡政府住在东道国都城外：别的途径即位、落成在沦陷旧城里的(储君按人认，即位才落成)这时接过来；
+        // 兼领别国的(共主)不动
+        Actor king = exile.king;
+        if (king?.data != null && !king.isRekt() && king.isAlive() && (king.city != null || king.kingdom != exile) &&
+            !(king.kingdom != null && king.kingdom != exile && king.kingdom.king == king))
+            Join(exile, king);
         if (ExileRules.Expired(Date.getYearsSince(data.exile_since)))
         {
             Dissolve(exile, data, "exile_dissolved_expired_history");
@@ -338,20 +338,70 @@ public static class ExileGovernmentSystem
         Liberate(exile, data);
     }
 
-    // 元首死了：随员里的储君、年长的要人接任
+    // 元首死了：储君、年长的要人接任。储君、宗亲按族谱也能接班(2026-12-01 第 5 期)：流亡时不再把没有实体的储君、近亲
+    // 落成带走，接班时才落成复核那一位，不合格的当场并回人口、换下一位
+    private const int SucceedRealizeTries = 3;
+
     private static bool Succeed(Kingdom exile)
     {
-        SpecificClan royal = SpecificClanManager.getPerson(exile.GetOrCreate().last_ruler_identity_id)?._specificClan;
-        Actor heir = exile.GetHeir();
-        Actor next = heir != null && heir.isAlive() && heir.kingdom == exile && heir.isAdult() ? heir
-            : exile.units.Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                         actor.asset?.civ == true && !actor.asset.is_boat && actor.kingdom == exile)
-                // 宗室在先(随行的近亲，见 BringRoyalKin)，以前只按声望，元首一死常由外人接任
-                .OrderByDescending(actor => royal != null && SpecificClanManager.SameLineage(actor.GetSpecificClan(), royal))
-                .ThenByDescending(actor => actor.renown).FirstOrDefault();
+        PersonalClanIdentity last = SpecificClanManager.getPerson(exile.GetOrCreate().last_ruler_identity_id);
+        SpecificClan royal = last?._specificClan;
+        Actor next = null;
+        bool fresh = false;
+        long skipIdentity = -1L;
+        // 储君：随流亡政府在地图上的照旧；没有实体、留在本国或沦陷旧城的，这时落成复核(不合格的储位另立，见 HeirBody)
+        PersonView heir = exile.GetHeirPerson();
+        if (heir.Body != null)
+        {
+            if (heir.Body.isAlive() && heir.Body.kingdom == exile && heir.Body.isAdult()) next = heir.Body;
+        }
+        else if (heir.Adult && Follows(exile, heir))
+        {
+            next = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(exile);
+            fresh = next != null;
+            if (next != null && !next.isAdult())
+            {
+                // 族谱算成年、落成后照原版还不算成年的：不接班，并回人口(储位照旧，见 GetHeirPerson)
+                VirtualGenealogySystem.Unrealize(next);
+                next = null;
+                fresh = false;
+            }
+            // 储君这一步没成：下面的宗亲名单里不再落成他一次
+            if (next == null) skipIdentity = heir.Identity?.id ?? -1L;
+        }
+        if (next == null)
+        {
+            // 随员(地图上的无城之人)与留在旧城的宗亲(没有实体的子女、兄弟)：宗室在先(以前只按声望，元首一死常由外人接任)，再按声望
+            SpecificClan ClanOf(PersonView person) => person.Body != null ? person.Body.GetSpecificClan() : person.Identity?._specificClan;
+            IEnumerable<PersonView> pool = exile.units
+                .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                                actor.asset?.civ == true && !actor.asset.is_boat && actor.kingdom == exile)
+                .Select(PersonView.Of).Concat(VirtualKin(exile, last).Where(person => person.Identity?.id != skipIdentity))
+                .OrderByDescending(person => royal != null && SpecificClanManager.SameLineage(ClanOf(person), royal))
+                .ThenByDescending(person => person.Renown);
+            int tries = 0;
+            foreach (PersonView person in pool)
+            {
+                if (person.Body != null)
+                {
+                    next = person.Body;
+                    break;
+                }
+                if (tries++ >= SucceedRealizeTries) continue;
+                next = PersonRef.Take(person.Identity, actor => actor.isAlive() && actor.isAdult() && !actor.isKing(), out fresh);
+                if (next != null) break;
+            }
+        }
         if (next == null) return false;
         exile.setKing(next);
-        return exile.hasKing();
+        if (!exile.hasKing() || exile.king != next)
+        {
+            // 没即位成：为接班刚落成的当场并回人口(还在所在的城里，先即位后才接进流亡政府)
+            PersonRef.Release(next, fresh);
+            return false;
+        }
+        if (next.city != null || next.kingdom != exile) Join(exile, next);
+        return true;
     }
 
     // 待收复的旧城落在东道国、盟国、与占领者交战的国家手里：交还

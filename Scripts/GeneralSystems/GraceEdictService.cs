@@ -50,13 +50,17 @@ public static class GraceEdictService
 
         PersonalClanIdentity lastKing = SpecificClanManager.getPerson(lastKingIdentityId);
         if (lastKing == null) return false;
-        List<Actor> sons = VirtualGenealogySystem.RealizeAll(SpecificClanManager.getChildren(lastKing)
-                .Select(item => item.Item2)
-                .Where(identity => identity != null && identity.CanHeir())
-                .OrderBy(identity => identity.rank),
-            actor => !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom?.GetEmpire() == empire);
+        // 诸子按族谱判、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱(在世、可承嗣、所在的城属本帝国)；
+        // 真要承袭、分城时才按长幼落成复核，不合格的当场并回人口。以前一上来全部落成，不拆分、子多城少时用不上的都留在地图上
+        bool Fit(Actor actor) => !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom?.GetEmpire() == empire;
+        List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(lastKing)
+            .Select(item => item.Item2)
+            .Where(identity => identity != null && identity.CanHeir() &&
+                               KinRoster.Counts(identity, person => KinRoster.KingdomOf(person)?.GetEmpire() == empire, Fit))
+            .Distinct().OrderBy(identity => identity.rank).ToList();
 
-        if (sons.Count == 0)
+        // 绝嗣：除国为郡(推恩令、郡国并行)，或并为行省(附庸王国、亲王封地、兀鲁思)
+        bool Extinct()
         {
             if (!graceEdict && !commanderyKingdom && !partialGrant) return false;
             string fiefName = fief.GetKingdomName();
@@ -68,7 +72,9 @@ public static class GraceEdictService
                     division?.GetKingdomFullName() ?? empire.CoreKingdom.GetKingdomName());
             return true;
         }
-        // 只有郡国并行、没有推恩令时，有子嗣就照常继承，不拆分
+
+        if (sons.Count == 0) return Extinct();
+        // 只有郡国并行、没有推恩令时，有子嗣就照常继承，不拆分(不落成，即位时再落成)
         if (!graceEdict && !partible) return false;
 
         List<City> otherCities = (fief.cities ?? new List<City>())
@@ -77,12 +83,30 @@ public static class GraceEdictService
             .ToList();
         if (sons.Count < 2 || otherCities.Count == 0) return false;
 
-        Actor eldest = sons[0];
+        // 嫡长子承袭、其余诸子各得一城(城多于子时多出的归嫡长子)：要几位落成几位
+        var heirs = new List<(Actor son, bool fresh)>();
+        foreach (PersonalClanIdentity identity in sons)
+        {
+            if (heirs.Count > otherCities.Count) break;
+            Actor actor = PersonRef.Take(identity, Fit, out bool fresh);
+            if (actor != null && heirs.All(entry => entry.son != actor)) heirs.Add((actor, fresh));
+        }
+        // 族谱上的子嗣一个都落成不了：同绝嗣(以前落成不了的也不算子嗣)
+        if (heirs.Count == 0) return Extinct();
+        if (heirs.Count < 2)
+        {
+            // 落成复核下来不到两位：不拆分，照常继承(刚落成的并回人口，即位时再落成)
+            foreach ((Actor son, bool fresh) in heirs) PersonRef.Release(son, fresh);
+            return false;
+        }
+
+        Actor eldest = heirs[0].son;
         var granted = new List<string>();
-        foreach ((Actor son, City city) in sons.Skip(1).Zip(otherCities, (son, city) => (son, city)))
+        foreach (var ((son, fresh), city) in heirs.Skip(1).Zip(otherCities, (entry, city) => (entry, city)))
         {
             if (CreateCityFief(empire, regime, city, son))
                 granted.Add($"{son.getName()}({city.GetCityName()})");
+            else PersonRef.Release(son, fresh);
         }
         Crown(fief, eldest);
 

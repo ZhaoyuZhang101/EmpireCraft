@@ -38,8 +38,17 @@ public static class CourtActionsPanel
         if (crisis > 0) intro.AddParagraph(width, string.Format(LM.Get("court_lbl_crisis"), crisis), 7, WideKit.Red);
 
         var ministerCard = page.BeginCard(width, "court_lbl_minister", WideKit.Red);
-        Actor minister = empire.GetPowerfulMinister();
-        if (minister == null) ministerCard.AddParagraph(width, LM.Get("court_lbl_no_minister"), 7, WideKit.Muted);
+        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、进度；安抚、削权要他本人在地图上(月结要他接着专权时落成)
+        PersonView ministerPerson = empire.GetPowerfulMinisterPerson();
+        Actor minister = ministerPerson.Body;
+        if (!ministerPerson.Alive) ministerCard.AddParagraph(width, LM.Get("court_lbl_no_minister"), 7, WideKit.Muted);
+        else if (minister == null)
+        {
+            ministerCard.AddValueRow(width, 0, ministerPerson.Name, (empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · "),
+                WideKit.Value);
+            ministerCard.AddBarRow(width, 1, LM.Get("court_lbl_minister"), empire.data.powerful_minister_progress / 100f,
+                empire.data.powerful_minister_progress + "%", WideKit.Red, WideKit.Red, "#3A3F44");
+        }
         else
         {
             var weights = new List<ScaleWeight>();

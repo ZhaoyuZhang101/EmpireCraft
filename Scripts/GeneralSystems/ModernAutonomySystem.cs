@@ -80,24 +80,49 @@ public static class ModernAutonomySystem
     // 派系军阀的接班人(见 TryHandleVacancy)：军阀是个人和家族的派系，不是谁兵多谁上——
     // 先看本家(子嗣、兄弟、族人，见 VirtualGenealogySystem.RealizeHeir)，没有成年合格的再由统兵最多的部将接手，再没有就认一位族中远支；
     // 都没有返回 null，照常推举(以前一换人就从当地百姓里随便挑一位，青马、新疆的首领换成了外族人，派系就此没了)
-    public static Actor CliqueSuccessor(Kingdom kingdom, OfficeObject office)
+    public static Actor CliqueSuccessor(Kingdom kingdom, OfficeObject office) => CliqueSuccessor(kingdom, office, out _);
+
+    // realized：接班人是这回刚落成的(没当上君主要并回人口，见 TryHandleVacancy)
+    private static Actor CliqueSuccessor(Kingdom kingdom, OfficeObject office, out bool realized)
     {
+        realized = false;
         if (!IsClique(kingdom)) return null;
         bool Fit(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.isUnitFitToRule() &&
                                  !actor.isKing() && actor.CanServeOffice(kingdom) && office.Accepts(actor);
-        Actor heir = VirtualGenealogySystem.RealizeHeir(kingdom);
-        if (Fit(heir) && heir.kingdom == kingdom) return heir;
+        // 本家：只挑族谱上成年的落成，按实体复核，不合格当场并回人口(以前落成了不复核也不并回；没有成年的就挑个孩子落成)
+        Actor heir = VirtualGenealogySystem.RealizeHeir(kingdom, actor => Fit(actor) && actor.kingdom == kingdom);
+        if (heir != null)
+        {
+            realized = true;
+            return heir;
+        }
+        // 部将按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)：没有实体的先按族谱看(成年、在本国)，
+        // 接班那一刻才落成，按实体复核，不合格当场并回、换下一位
         foreach (CorpsData corps in CorpsSystem.Of(kingdom).OrderByDescending(corps => corps?.strength ?? 0f))
         {
-            Actor general = corps == null || corps.general_id < 0 ? null : World.world.units.get(corps.general_id);
-            if (Fit(general) && general.kingdom == kingdom) return general;
+            PersonView general = CorpsSystem.GeneralView(corps);
+            if (!general.Alive) continue;
+            if (general.Body != null)
+            {
+                if (Fit(general.Body) && general.Body.kingdom == kingdom) return general.Body;
+                continue;
+            }
+            if (general.Identity == null || !general.Adult || general.Kingdom != kingdom) continue;
+            Actor body = KinRoster.RealizeFirst(new[] { general.Identity }, actor => Fit(actor) && actor.kingdom == kingdom, 1);
+            if (body == null) continue;
+            realized = true;
+            return body;
         }
         // 本家没有成年的、部将里也没人：从都城人口里认一位族中远支，改用本家的姓(见 VirtualGenealogySystem.SpawnCadet)，派系不就此易姓
         SpecificClan clan = SpecificClanManager.getPerson(kingdom.GetOrCreate().last_ruler_identity_id)?._specificClan;
         if (clan != null && CityPopulationSystem.AbstractPopulationEnabled)
         {
             Actor cadet = VirtualGenealogySystem.SpawnCadet(kingdom, clan);
-            if (Fit(cadet)) return cadet;
+            if (Fit(cadet))
+            {
+                realized = true;
+                return cadet;
+            }
         }
         return null;
     }
@@ -107,11 +132,14 @@ public static class ModernAutonomySystem
     {
         if (kingdom == null || kingdom.hasKing() || !IsClique(kingdom)) return false;
         OfficeObject office = kingdom.GetOffice();
-        Actor successor = office == null ? null : CliqueSuccessor(kingdom, office);
+        bool realized = false;
+        Actor successor = office == null ? null : CliqueSuccessor(kingdom, office, out realized);
         if (successor == null) return false;
         office.is_local = true;
         office.meta_object = kingdom;
         office.SetActor(successor);
+        // 刚落成的人没当上(任命没成)：当场并回人口
+        if (realized && kingdom.king != successor) VirtualGenealogySystem.Unrealize(successor);
         return kingdom.hasKing();
     }
 

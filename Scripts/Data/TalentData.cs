@@ -60,6 +60,8 @@ public sealed class TalentRecord
     // 君主的猜忌(功高震主，见 ThroneSuspicion)：满一百有个了断；记着是哪位君主的猜忌，换了君主减半
     public float suspicion;
     public long suspicion_ruler_id = -1L;
+    // 功高震主被罢官、告老后，到这个世界时间之前不再起用为军团统领(见 ThroneSuspicion、CorpsSystem.Generals)；-1 = 没有
+    public double command_barred_until = -1d;
     public double died_at = -1d;
     public int died_age;
     public TalentFall fall;

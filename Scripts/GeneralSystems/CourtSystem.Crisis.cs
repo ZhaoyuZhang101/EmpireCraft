@@ -95,8 +95,9 @@ public static partial class CourtSystem
         List<Actor> council = Council(empire);
         List<CorpsData> palace = PalaceArmySystem.Palace(core).ToList();
         float troops = palace.Sum(corps => Mathf.Max(0f, corps.strength));
-        float backing = palace.Where(corps => corps.loyalty < 40f && corps.general_id >= 0 &&
-                supporters.Contains(World.world.units.get(corps.general_id)?.GetFaction()))
+        // 禁军统领按人认(挂名的统领在地图上才有派系，见 CorpsSystem.Generals)
+        float backing = palace.Where(corps => corps.loyalty < 40f && CorpsSystem.HasGeneral(corps) &&
+                supporters.Contains(CorpsSystem.GeneralView(corps).Body?.GetFaction()))
             .Sum(corps => Mathf.Max(0f, corps.strength));
         bool controlsCourt = council.Count > 0 && council.Count(actor => supporters.Contains(actor.GetFaction())) * 2 >= council.Count;
         bool controlsMinister = empire.GetPowerfulMinister() is Actor minister && supporters.Contains(minister.GetFaction());

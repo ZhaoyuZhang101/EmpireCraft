@@ -107,7 +107,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     TextAnchor.MiddleLeft, new Vector2(mainWidth - 4f, 12f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
 
             var table = parent.BeginCard(mainWidth, "corps_table_title", "#F3C34A",
-                string.Format(LM.Get("corps_table_header"), all.Count(entry => entry.corps.general_id >= 0)),
+                string.Format(LM.Get("corps_table_header"), all.Count(entry => CorpsSystem.HasGeneral(entry.corps))),
                 "ui/icons/iconWar");
             float inner = mainWidth - 12f;
             AddCorpsHeader(table, inner);
@@ -271,13 +271,14 @@ namespace EmpireCraft.Scripts.UI.Windows
             var row = card.BeginHoriGroup(new Vector2(width, 12f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
             if (focus) AddRowHighlight(row.transform);
             float W(int i) => width * CorpsColumns[i] - 2f;
-            Actor general = corps.general_id >= 0 ? World.world.units.get(corps.general_id) : null;
+            // 统领按人物视图(统领实体，或挂名的人)
+            string general = CorpsSystem.GeneralName(corps);
             string name = CorpsSystem.Name(corps);
             if (focus) name = name.ColorString("#F3C34A");
             // 老兵(见 CorpsVeterancy)：老练以上才标；被围的标红(见 EncirclementSystem)
             if (CorpsVeterancy.Tier(corps) > 0) name += $" · {CorpsVeterancy.TierName(corps)}".ColorString(CorpsVeterancy.TierHex(corps));
             if (corps.pocket_months > 0) name += $" · {string.Format(LM.Get("corps_tip_pocket_format"), corps.pocket_months)}".ColorString("#E8584F");
-            if (general?.data != null && !general.isRekt()) name += $" · {general.getName()}".ColorString("#C8C2B4");
+            if (!string.IsNullOrEmpty(general)) name += $" · {general}".ColorString("#C8C2B4");
             var nameText = row.AddTextIntoHoriLayout(name, true, TextAnchor.MiddleLeft, new Vector2(W(0), 12f));
             nameText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
             HoverMarqueeText.Attach(nameText);

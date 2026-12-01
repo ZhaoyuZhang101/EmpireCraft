@@ -369,11 +369,22 @@ public static class WarGoalSystem
 
     private static bool Install(Kingdom attacker, Kingdom defender)
     {
-        Actor candidate = InstallCandidate(defender, realize: true);
+        // 地图上有人可扶立的先用；没有才从虚拟族人里落成一位，扶立不成的当场并回人口(2026-12-01 第 5 期)
+        Actor candidate = InstallCandidate(defender);
+        bool fresh = false;
+        if (candidate == null)
+        {
+            candidate = InstallCandidate(defender, realize: true);
+            fresh = candidate != null;
+        }
         if (candidate == null) return false;
         Actor former = defender.king;
         GraceEdictService.Crown(defender, candidate);
-        if (defender.king != candidate) return false;
+        if (defender.king != candidate)
+        {
+            PersonRef.Release(candidate, fresh);
+            return false;
+        }
         var extra = defender.GetOrCreate();
         extra.installed_by_kingdom_id = attacker.id;
         extra.installed_at = World.world.getCurWorldTime();

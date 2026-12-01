@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -15,25 +16,46 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 质子身故、宗属关系没了(宗主亡国、被放、改换门庭)：质约作废，不再补送——质子只管得住一代人。
 //   质子只是记在这一国的数据里(谁、在谁那里、哪年送的)，人不搬家：纯净地图下人物本来就不在地图上，
 //   搬了反倒牵动继承(储君要在本国才立得上)。
+//   质子按人认(2026-12-01 第 5 期，用户定)：记族谱身份(hostage_identity)，送质不落成——没有实体的储君、子女照样入质，
+//   人并回人口(转成虚拟族人)不作废，质子身故才作废；名字、生平按人物视图(PersonView)读写。
+//   旧档只记了单位编号的按编号认回族谱身份补上
 public static class HostageSystem
 {
     public const int AmityYears = 10;
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
 
-    private static Actor Living(long id)
-    {
-        Actor actor = id >= 0 ? World.world?.units?.get(id) : null;
-        return actor?.data != null && !actor.isRekt() && actor.isAlive() ? actor : null;
-    }
-
     // 眼下的宗主：封建附庸的领主，或朝贡的那个帝国的中央
     private static Kingdom Lord(Kingdom subject) =>
         FeudalVassalService.GetOverlord(subject) ?? subject.GetTakenAllianceEmpire()?.CoreKingdom;
 
-    // 在别国为质的这个人是谁的质子(界面、个人提示用)；不是为 null
-    public static Actor HostageOf(Kingdom subject) =>
-        Alive(subject) ? Living(subject.GetOrCreate().hostage_actor_id) : null;
+    // 质子(人物视图，没有实体的也算)：族谱身份优先；旧档只记了单位编号的按编号认回，补记族谱身份。
+    // 人不在世了返回的视图 Alive 为假
+    private static PersonView Hostage(KingdomExtension.KingdomExtraData data)
+    {
+        if (data.hostage_identity <= 0 && data.hostage_actor_id < 0) return default;
+        PersonView person = PersonView.Of(data.hostage_actor_id, data.hostage_identity);
+        if (data.hostage_identity <= 0 && person.Identity != null) data.hostage_identity = person.Identity.id;
+        return person;
+    }
+
+    // 在世：有实体的，或族谱里的虚拟族人；族谱记着在世、实体却没了又不是虚拟族人的(悬空)不算。没有族谱身份的看人物表
+    private static bool Living(PersonView person) =>
+        person.Identity != null ? person.Body != null || KinRoster.Virtual(person.Identity) : person.Alive;
+
+    // 是不是这个人：有族谱身份的比族谱身份(落成、并回人口换了单位编号还是这个人)，没有的比实体
+    private static bool Same(PersonView person, Actor actor) =>
+        actor?.data != null && (person.Identity != null
+            ? actor.GetPersonalIdentity()?.id == person.Identity.id
+            : person.Body != null && person.Body == actor);
+
+    // 在别国为质的这个人是谁的质子(界面、个人提示用)；没有或已不在世为空的视图(Alive 为假)
+    public static PersonView HostageOf(Kingdom subject)
+    {
+        if (!Alive(subject)) return default;
+        PersonView person = Hostage(subject.GetOrCreate());
+        return Living(person) ? person : default;
+    }
 
     // 质约还管着这一国：质子在宗主那里，或质子回国即位不满 AmityYears 年
     public static bool Binds(Kingdom subject)
@@ -41,10 +63,27 @@ public static class HostageSystem
         if (!Alive(subject) || World.world == null) return false;
         var data = subject.GetOrCreate();
         if (data.hostage_holder_id < 0L || Lord(subject)?.id != data.hostage_holder_id) return false;
-        Actor hostage = Living(data.hostage_actor_id);
-        if (hostage != null && hostage != subject.king) return true;
+        PersonView hostage = Hostage(data);
+        if (Living(hostage) && !Same(hostage, subject.king)) return true;
         double crowned = data.hostage_crowned_at;
         return crowned >= 0d && World.world.getCurWorldTime() >= crowned && Date.getYearsSince(crowned) < AmityYears;
+    }
+
+    // 入质的人：储君(没有实体的也算，不落成)；没立储的送君主最年长的子女(连族谱里的虚拟族人一起挑，不看成年——
+    // 人不搬家、不落成，同储君一样不论年岁)；都不是君主本人
+    private static PersonView Candidate(Kingdom subject)
+    {
+        Actor king = subject.king;
+        PersonView heir = subject.GetHeirPerson();
+        if (Living(heir) && !Same(heir, king)) return heir;
+        if (king?.data == null) return default;
+        IEnumerable<PersonView> children = KinRoster.Children(king).Select(PersonView.Of)
+            // 地图上没有族谱身份的子女(旧档)照原版亲子关系补上
+            .Concat((king.getChildren(false) ?? Enumerable.Empty<Actor>())
+                .Where(child => child?.data != null && !child.isRekt() && child.isAlive() && child.GetPersonalIdentity() == null)
+                .Select(PersonView.Of));
+        return children.Where(child => Living(child) && !Same(child, king))
+            .OrderByDescending(child => child.Age).FirstOrDefault();
     }
 
     // 称臣时送质子；送成了返回 true
@@ -52,30 +91,28 @@ public static class HostageSystem
     {
         if (!Alive(lord) || !Alive(subject) || lord == subject || World.world == null) return false;
         var data = subject.GetOrCreate();
-        if (Living(data.hostage_actor_id) != null && data.hostage_holder_id == lord.id) return false;
-        Actor king = subject.king;
-        // 储君入质：没有实体的储君(立储不落成)这时落成，落成复核不过的储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
-        Actor hostage = subject.HasHeir() ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(subject) : null;
-        if (hostage?.data == null || hostage.isRekt() || !hostage.isAlive() || hostage == king)
-            hostage = king?.getChildren(false)?.Where(child => child?.data != null && !child.isRekt() && child.isAlive() && child != king)
-                .OrderByDescending(child => child.getAge()).FirstOrDefault();
-        if (hostage == null) return false;
-        data.hostage_actor_id = hostage.id;
+        if (Living(Hostage(data)) && data.hostage_holder_id == lord.id) return false;
+        // 储君、子女按人认，不落成(人不搬家，只记名字与生平)
+        PersonView hostage = Candidate(subject);
+        if (!Living(hostage)) return false;
+        data.hostage_identity = hostage.Identity?.id ?? -1L;
+        data.hostage_actor_id = hostage.Body?.data != null ? hostage.Body.id : -1L;
         data.hostage_holder_id = lord.id;
         data.hostage_since = World.world.getCurWorldTime();
         data.hostage_crowned_at = -1d;
         string lordName = lord.GetEmpire()?.GetEmpireName() ?? lord.GetKingdomName();
         string seat = lord.capital?.GetCityName() ?? lordName;
-        string text = string.Format(LM.Get("hostage_sent_history"), subject.GetKingdomName(), hostage.getName(), lordName, seat);
+        string text = string.Format(LM.Get("hostage_sent_history"), subject.GetKingdomName(), hostage.Name, lordName, seat);
         EventRecorder.Record(lord, text);
-        hostage.RecordPersonalHistory(string.Format(LM.Get("personal_history_hostage_sent"), lordName, seat));
-        LogService.LogInfo($"[EmpireCraft][质子] {subject.GetKingdomName()} 送 {hostage.getName()} 入质 {lordName}");
+        hostage.Note(string.Format(LM.Get("personal_history_hostage_sent"), lordName, seat));
+        LogService.LogInfo($"[EmpireCraft][质子] {subject.GetKingdomName()} 送 {hostage.Name}{(hostage.OnMap ? "" : "(族谱)")} 入质 {lordName}");
         return true;
     }
 
     private static void Clear(KingdomExtension.KingdomExtraData data)
     {
         data.hostage_actor_id = -1L;
+        data.hostage_identity = -1L;
         data.hostage_holder_id = -1L;
         data.hostage_since = -1d;
         data.hostage_crowned_at = -1d;
@@ -93,11 +130,11 @@ public static class HostageSystem
             try
             {
                 Kingdom lord = Lord(subject);
-                Actor hostage = Living(data.hostage_actor_id);
+                PersonView hostage = Hostage(data);
                 if (lord == null || lord.id != data.hostage_holder_id)
                 {
                     // 宗属关系没了：放归
-                    hostage?.RecordPersonalHistory(LM.Get("personal_history_hostage_released"));
+                    if (Living(hostage)) hostage.Note(LM.Get("personal_history_hostage_released"));
                     Clear(data);
                     continue;
                 }
@@ -107,17 +144,18 @@ public static class HostageSystem
                         Clear(data);
                     continue;
                 }
-                if (hostage == null)
+                // 质子身故才作废(并回人口、转成虚拟族人的照样在质；族谱悬空的算不在了)
+                if (!Living(hostage))
                 {
                     Clear(data);
                     continue;
                 }
-                if (hostage != subject.king) continue;
+                if (!Same(hostage, subject.king)) continue;
                 // 质子回国即位
                 data.hostage_crowned_at = World.world.getCurWorldTime();
                 string lordName = lord.GetEmpire()?.GetEmpireName() ?? lord.GetKingdomName();
-                EventRecorder.Record(lord, string.Format(LM.Get("hostage_crowned_history"), hostage.getName(), lordName, subject.GetKingdomName()));
-                hostage.RecordPersonalHistory(string.Format(LM.Get("personal_history_hostage_crowned"), lordName));
+                EventRecorder.Record(lord, string.Format(LM.Get("hostage_crowned_history"), hostage.Name, lordName, subject.GetKingdomName()));
+                hostage.Note(string.Format(LM.Get("personal_history_hostage_crowned"), lordName));
             }
             catch (Exception exception)
             {

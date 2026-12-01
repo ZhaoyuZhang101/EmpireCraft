@@ -158,7 +158,7 @@ public static class ShogunateDramaSystem
             // 另立不成：武家直接再开幕府(下个月由 MilitaryRegency 择一家将军)
             data.shogunate_stage = StageNormal;
             data.shogunate_stage_at = World.world.getCurWorldTime();
-            MilitaryRegency.Refresh(empire);
+            empire.TendMilitaryRegency(refresh: true);
             Record(empire, string.Format(LM.Get("shogunate_reopened_history"), name), major: false);
             LogService.LogInfo($"{Tag} {name} 公家新政失武士之心，另立不成，再开幕府");
             return;

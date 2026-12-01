@@ -58,6 +58,23 @@ public static class PersonalTieSystem
         BiographySystem.Note(b, string.Format(LM.Get("bio_tie_rival"), a.getName(), text), a);
     }
 
+    // 按人结仇(一方没有实体，如挂名的统领被俘，见 BattleDrama)：两边都在地图上的照上；不然按族谱记，生平记进人物视图
+    public static void MakeRivals(PersonView a, PersonView b, string cause)
+    {
+        if (a.Body != null && b.Body != null)
+        {
+            MakeRivals(a.Body, b.Body, cause);
+            return;
+        }
+        PersonalClanIdentity ia = a.Identity, ib = b.Identity;
+        if (!a.Alive || !b.Alive || ia == null || ib == null || ia.id == ib.id || TieOf(ia, ib.id)?.kind == Rival) return;
+        Add(ia, ib, Rival, cause);
+        Add(ib, ia, Rival, cause);
+        string text = LM.Get("tie_cause_" + cause);
+        a.Note(string.Format(LM.Get("bio_tie_rival"), b.Name, text), relatedActorId: b.Id, relatedIdentityId: ib.id, major: true);
+        b.Note(string.Format(LM.Get("bio_tie_rival"), a.Name, text), relatedActorId: a.Id, relatedIdentityId: ia.id, major: true);
+    }
+
     public static void MakePatron(Actor protege, Actor patron, string cause)
     {
         PersonalClanIdentity ip = protege?.GetPersonalIdentity(), ia = patron?.GetPersonalIdentity();

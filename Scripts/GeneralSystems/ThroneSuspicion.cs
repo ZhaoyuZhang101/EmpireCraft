@@ -20,17 +20,27 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     · 昏君、荒淫：罢官五成、赐死三成、自立两成；暴君：赐死六成、自立三成、罢官一成；
 //     志在篡位或有野心(ambitious)的，自立的分量加倍；自立只给手握军团、驻地不是都城的名将，做不到改为罢官。
 //   赐死的记"伏诛"，子与兄弟与君主结下杀亲之仇(见 PersonalTieSystem)；罢官的与君主结怨；自立的以驻地据城称王，带走所统之军，与旧主开战。
+// 按人认(人物视图)：挂名的统领(没有实体，见 CorpsSystem.Generals)同样累积猜忌、同样了断——赐死按族谱处死，
+// 自立要当王的那一刻才落成，按实体复核，不合格当场并回人口、改为罢官。
 public static class ThroneSuspicion
 {
     private const float Full = 100f;
+    // 告老、罢官以后几年内不再起用为军团统领(挂名统领按名将优先挑人，不然转头又被挂回去，见 CorpsSystem.Generals)
+    private const int RetireBarYears = 30, DismissBarYears = 10;
 
     public static void Yearly(TalentRecord record, Actor actor)
     {
-        if (record == null || actor?.data == null || record.rank < TalentRank.Famous || actor.isKing()) return;
-        Kingdom kingdom = actor.kingdom;
+        if (actor?.data == null) return;
+        Yearly(record, PersonView.Of(actor));
+    }
+
+    public static void Yearly(TalentRecord record, PersonView actor)
+    {
+        if (record == null || !actor.Alive || record.rank < TalentRank.Famous || actor.IsKing) return;
+        Kingdom kingdom = actor.Kingdom;
         Empire empire = kingdom?.GetEmpire();
         Actor ruler = empire?.Emperor ?? kingdom?.king;
-        if (ruler?.data == null || !ruler.isAlive() || ruler == actor || kingdom.HasHeir() && kingdom.GetHeir() == actor) return;
+        if (ruler?.data == null || !ruler.isAlive() || ruler == actor.Body || IsHeir(kingdom, actor)) return;
         if (record.suspicion_ruler_id != ruler.id)
         {
             record.suspicion *= 0.5f;
@@ -38,7 +48,7 @@ public static class ThroneSuspicion
         }
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);
         float gain = (record.rank == TalentRank.Pillar ? 8f : 4f) *
-                     Mathf.Clamp(actor.renown / Mathf.Max(1f, ruler.renown), 0.5f, 3f) *
+                     Mathf.Clamp(actor.Renown / Mathf.Max(1f, ruler.renown), 0.5f, 3f) *
                      grade switch
                      {
                          RulerQualitySystem.Grade.Wise => 0.4f,
@@ -53,15 +63,19 @@ public static class ThroneSuspicion
         record.suspicion = 0f;
         try
         {
-            Resolve(actor, ruler, kingdom, empire, grade);
+            Resolve(record, actor, ruler, kingdom, empire, grade);
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"[EmpireCraft][功高震主] {actor.getName()} 结算失败: {exception.Message}");
+            LogService.LogWarning($"[EmpireCraft][功高震主] {actor.Name} 结算失败: {exception.Message}");
         }
     }
 
-    private static void Resolve(Actor actor, Actor ruler, Kingdom kingdom, Empire empire, RulerQualitySystem.Grade grade)
+    private static bool IsHeir(Kingdom kingdom, PersonView person) =>
+        person.Body != null ? kingdom.HasHeir() && kingdom.GetHeir() == person.Body : kingdom.IsHeir(person.Identity);
+
+    private static void Resolve(TalentRecord record, PersonView actor, Actor ruler, Kingdom kingdom, Empire empire,
+        RulerQualitySystem.Grade grade)
     {
         (float retire, float dismiss, float execute, float rebel) = grade switch
         {
@@ -70,48 +84,103 @@ public static class ThroneSuspicion
             RulerQualitySystem.Grade.Tyrant => (0f, 0.1f, 0.6f, 0.3f),
             _ => (0.3f, 0.5f, 0.1f, 0.1f)
         };
-        if (AmbitionSystem.Wants(actor, AmbitionSystem.Throne) || actor.hasTrait("ambitious")) rebel *= 2f;
+        if (Wants(actor, AmbitionSystem.Throne) || actor.HasTrait("ambitious")) rebel *= 2f;
         float roll = UnityEngine.Random.value * (retire + dismiss + execute + rebel);
-        string name = actor.getName(), rulerName = ruler.getName();
+        string name = actor.Name, rulerName = ruler.getName();
+        PersonView lord = PersonView.Of(ruler);
         if (roll < retire)
         {
-            Step(actor);
-            Report(kingdom, empire, string.Format(LM.Get("overshadow_retire_history"), name, rulerName), actor);
-            BiographySystem.Note(actor, string.Format(LM.Get("bio_overshadow_retire"), rulerName), ruler);
+            Step(record, actor, RetireBarYears);
+            Report(kingdom, empire, string.Format(LM.Get("overshadow_retire_history"), name, rulerName), actor.Body);
+            Note(actor, string.Format(LM.Get("bio_overshadow_retire"), rulerName), ruler);
             return;
         }
         roll -= retire;
         if (roll < dismiss || roll >= dismiss + execute && !Rebel(actor, ruler, kingdom, empire))
         {
-            Step(actor);
-            Report(kingdom, empire, string.Format(LM.Get("overshadow_dismissed_history"), name, rulerName), actor);
-            BiographySystem.Note(actor, string.Format(LM.Get("bio_overshadow_dismissed"), rulerName), ruler);
-            PersonalTieSystem.MakeRivals(actor, ruler, PersonalTieSystem.CauseDismissed);
+            Step(record, actor, DismissBarYears);
+            Report(kingdom, empire, string.Format(LM.Get("overshadow_dismissed_history"), name, rulerName), actor.Body);
+            Note(actor, string.Format(LM.Get("bio_overshadow_dismissed"), rulerName), ruler);
+            PersonalTieSystem.MakeRivals(actor, lord, PersonalTieSystem.CauseDismissed);
             return;
         }
         if (roll < dismiss + execute)
         {
-            Report(kingdom, empire, string.Format(LM.Get("overshadow_executed_history"), name, rulerName), actor);
-            BiographySystem.Note(ruler, string.Format(LM.Get("bio_overshadow_ordered_death"), name), actor);
-            BiographySystem.Kill(actor, string.Format(LM.Get("death_cause_overshadow"), rulerName), ruler, executed: true);
+            Report(kingdom, empire, string.Format(LM.Get("overshadow_executed_history"), name, rulerName), actor.Body);
+            string order = string.Format(LM.Get("bio_overshadow_ordered_death"), name);
+            if (actor.Body != null) BiographySystem.Note(ruler, order, actor.Body);
+            else if (ruler.GetPersonalIdentity() != null)
+                ruler.RecordPersonalHistory(order, relatedActorId: actor.Id, relatedPersonalIdentityId: actor.Identity?.id ?? -1L, major: true);
+            string cause = string.Format(LM.Get("death_cause_overshadow"), rulerName);
+            if (actor.Body != null) BiographySystem.Kill(actor.Body, cause, ruler, executed: true);
+            else if (actor.Identity != null)
+            {
+                // 没有实体的(挂名的统领)：按族谱赐死，监斩的君主记在死因上，名册记"伏诛"；统领出缺同阵亡收尾(见 CorpsSystem.Generals)
+                VirtualGenealogySystem.Kill(actor.Identity, cause, violent: true, killer: lord, executed: true);
+            }
         }
     }
 
-    // 卸去官职与兵权
-    private static void Step(Actor actor)
+    private static bool Wants(PersonView person, string ambition) =>
+        person.Body != null ? AmbitionSystem.Wants(person.Body, ambition)
+            : person.Identity is { ambition_done: false } identity && identity.ambition == ambition;
+
+    // 一句生平(大事)，相关的人是君主
+    private static void Note(PersonView person, string text, Actor ruler)
     {
-        CorpsSystem.LoseGeneral(actor);
-        actor.GetOffice()?.RemoveActor();
+        if (person.Body != null)
+        {
+            BiographySystem.Note(person.Body, text, ruler);
+            return;
+        }
+        if (person.Identity != null) person.Note(text, relatedActorId: ruler?.data != null ? ruler.id : -1L, major: true);
     }
 
-    // 拥兵自立：以所统之军的驻地据城称王，带走这支军，与旧主开战；驻地是都城、不在本国、没有兵权的做不到
-    private static bool Rebel(Actor actor, Actor ruler, Kingdom kingdom, Empire empire)
+    // 卸去官职与兵权；几年内不再起用为统领(冷却记在名册条目上，随名册存档)
+    private static void Step(TalentRecord record, PersonView actor, int barYears)
     {
-        CorpsData corps = CorpsSystem.CorpsOf(actor);
+        CorpsSystem.LoseGeneral(actor);
+        actor.Body?.GetOffice()?.RemoveActor();
+        if (record != null && World.world != null)
+            record.command_barred_until = Math.Max(record.command_barred_until, World.world.getCurWorldTime() + barYears * 60d);
+    }
+
+    // 据城自立前卸去本国官职、城主之位，入驻地(同剧本起兵，见 ScenarioEventSystem.Leave)
+    private static void Leave(Actor actor, City seat)
+    {
+        if (actor.IsOnOffice())
+        {
+            actor.GetOffice()?.RemoveActor();
+            actor.EndOffice();
+        }
+        if (actor.isCityLeader() && actor.city != null && actor.city != seat) actor.city.removeLeader();
+        if (actor.city != seat) actor.joinCity(seat);
+    }
+
+    // 拥兵自立：以所统之军的驻地据城称王，带走这支军，与旧主开战；驻地是都城、不在本国、没有兵权的做不到。
+    // 没有实体的(挂名的统领)要当王的那一刻才落成，按实体复核(能建国、仍在本国)，不合格当场并回人口、作罢
+    private static bool Rebel(PersonView person, Actor ruler, Kingdom kingdom, Empire empire)
+    {
+        CorpsData corps = CorpsSystem.CorpsOf(person);
         City seat = corps == null ? null : CorpsSystem.Home(corps);
-        if (seat == null || seat.kingdom != kingdom || seat == kingdom.capital || !actor.CanFoundCivKingdom()) return false;
+        if (seat == null || seat.kingdom != kingdom || seat == kingdom.capital) return false;
+        Actor actor = person.Body;
+        bool realized = false;
+        if (actor == null)
+        {
+            if (person.Identity == null) return false;
+            actor = KinRoster.RealizeFirst(new[] { person.Identity },
+                candidate => candidate.CanFoundCivKingdom() && !candidate.isKing() && candidate.kingdom == kingdom, 1);
+            realized = actor != null;
+        }
+        if (actor == null || !actor.CanFoundCivKingdom()) return false;
+        Leave(actor, seat);
         Kingdom rebel = seat.makeOwnKingdom(actor);
-        if (rebel == null) return false;
+        if (rebel == null)
+        {
+            if (realized) VirtualGenealogySystem.Unrealize(actor);
+            return false;
+        }
         CultureService.ApplyLocalCulture(rebel, seat);
         rebel.ClearAdministrativeTitle();
         rebel.SetKingdomType(KingdomType.default_country_post);

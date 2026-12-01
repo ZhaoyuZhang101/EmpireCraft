@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 军镇(中央/军区/军府，见 CityPopulationSystem 军制)按兵额折合：每 LegionsPerCorps 个旧制军团编一支军；
 //   · 城市治安的守兵(CityStabilitySystem 出钱养的兵额)照旧是实体，留在城里不出征；
 //   · 原版计兵数(City.countWarriors)把军团折算进去，战争 AI、投降、叛乱判定照常可用。
-public static class CorpsSystem
+public static partial class CorpsSystem
 {
     public const int LegionsPerCorps = 8;
     // 每月补员上限(满编的比例)、和平时每月退伍上限
@@ -89,10 +89,10 @@ public static class CorpsSystem
     public static int GeneralsAt(City city) =>
         city != null && GeneralsByCity.TryGetValue(city.id, out int count) ? count : 0;
 
-    public static bool IsGeneral(Actor actor) => actor?.data != null && GeneralIndex.ContainsKey(actor.id);
+    // 统领：统领实体，或挂名的统领本人在地图上(见 CorpsSystem.Generals)
+    public static bool IsGeneral(Actor actor) => actor?.data != null && (GeneralIndex.ContainsKey(actor.id) || NamedOf(actor) > 0);
 
-    public static CorpsData CommandOf(Actor general) =>
-        general?.data != null && GeneralIndex.TryGetValue(general.id, out var key) ? Find(World.world?.kingdoms?.get(key.kingdom), key.corps) : null;
+    public static CorpsData CommandOf(Actor general) => CorpsOf(general);
 
     public static float LeviedAt(City city)
     {
@@ -108,10 +108,14 @@ public static class CorpsSystem
         EquivalentsByCity.Clear();
         GeneralsByCity.Clear();
         GeneralIndex.Clear();
+        NamedIndex.Clear();
+        _namedIndexReady = true;
         foreach ((Kingdom kingdom, CorpsData corps) in All())
         {
             EquivalentsByCity.TryGetValue(corps.home_city_id, out int count);
             EquivalentsByCity[corps.home_city_id] = count + Equivalent(corps);
+            // 挂名的统领没有实体，不算进城里的计兵数
+            if (corps.general_identity_id > 0) NamedIndex[corps.general_identity_id] = (kingdom.id, corps.id);
             if (corps.general_id < 0) continue;
             GeneralIndex[corps.general_id] = (kingdom.id, corps.id);
             GeneralsByCity.TryGetValue(corps.home_city_id, out int generals);
@@ -125,6 +129,7 @@ public static class CorpsSystem
         EquivalentsByCity.Clear();
         GeneralsByCity.Clear();
         GeneralIndex.Clear();
+        ResetNamed();
         _lastSecond = _lastMonth = -1d;
         _monthStartFrame = -1;
         _framesPerMonth = 30f;
@@ -864,6 +869,7 @@ public static class CorpsSystem
                 corps.org = Mathf.Min(corps.org, 50f);
                 corps.entrench = 0f;
                 corps.general_id = -1L;
+                ReleaseNamed(corps);
                 Transfer(corps, kingdom, captor, home);
                 LogService.LogInfo($"[EmpireCraft][绿营] {kingdom.data.name} 驻 {home.data.name} 的 {before:0} 人降 {captor.data.name}，" +
                                    $"{corps.strength:0} 人编为绿营");
@@ -1530,6 +1536,7 @@ public static class CorpsSystem
         part.population.Clear();
         part.strength = 0f;
         RemoveGeneral(part);
+        ReleaseNamed(part);
         Paths.Remove(part.id);
         PathFailures.Remove(part.id);
         EmbarkRetry.Remove(part.id);
@@ -1586,6 +1593,7 @@ public static class CorpsSystem
         if (corps == null) return;
         if (kingdom?.data != null && !kingdom.isRekt()) Demobilize(kingdom, corps, corps.strength);
         RemoveGeneral(corps);
+        ReleaseNamed(corps);
         Of(kingdom).Remove(corps);
     }
 
@@ -1802,10 +1810,17 @@ public static class CorpsSystem
 #else
         _pathScale = 1;
 #endif
+        // 关了统领实体：统领改由族谱里的人挂名(见 CorpsSystem.Generals)；读档后先把挂名的人登记好，免得一人统两军
+        if (!generals && !_namedIndexReady) RebuildIndex();
+        _namedPicks = 0;
         foreach ((Kingdom kingdom, CorpsData corps) in All().ToList())
         {
-            if (generals) EnsureGeneral(kingdom, corps);
-            else RemoveGeneral(corps);
+            if (generals)
+            {
+                ReleaseNamed(corps);
+                EnsureGeneral(kingdom, corps);
+            }
+            else TendNamed(kingdom, corps);
             MarchBeat(corps, beats);
             MoveGeneral(corps);
         }
@@ -1902,6 +1917,8 @@ public static class CorpsSystem
         if (EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(general)) return false;
         if (kingdom == null || corps == null || general?.data == null || general.isRekt() || !general.isAlive() ||
             general.kingdom != kingdom || IsGeneral(general)) return false;
+        // 关了统领实体：按族谱身份挂名(以前照样记成统领实体，下一秒就被卸下、并回人口)
+        if (!GeneralUnits) return AssignNamed(kingdom, corps, general);
         RemoveGeneral(corps);
         corps.general_id = general.id;
         GeneralIndex[general.id] = (kingdom.id, corps.id);
@@ -1927,10 +1944,11 @@ public static class CorpsSystem
         if (home != null) CityPopulationSystem.DisbandIntoPopulation(general, home);
     }
 
-    // 这人统领的军(不是统领返回空)
+    // 这人统领的军(不是统领返回空)：统领实体，或挂名的统领本人在地图上
     public static CorpsData CorpsOf(Actor actor)
     {
-        if (actor?.data == null || !GeneralIndex.TryGetValue(actor.id, out var key)) return null;
+        if (actor?.data == null) return null;
+        if (!GeneralIndex.TryGetValue(actor.id, out var key)) return NamedCorps(NamedOf(actor));
         Kingdom kingdom = World.world.kingdoms.get(key.kingdom);
         return kingdom == null ? null : Find(kingdom, key.corps);
     }
@@ -1941,6 +1959,7 @@ public static class CorpsSystem
     {
         if (corps == null || from == null || captor?.data == null) return;
         RemoveGeneral(corps);
+        ReleaseNamed(corps);
         corps.full = corps.strength;
         corps.org = 30f;
         corps.veterancy *= 0.5f;
@@ -1969,7 +1988,13 @@ public static class CorpsSystem
     // 统领被俘归降(见 BattleDrama)：不再统领这支军，组织度大挫，下个月补任
     public static void LoseGeneral(Actor actor)
     {
-        if (actor?.data == null || !GeneralIndex.TryGetValue(actor.id, out var key)) return;
+        if (actor?.data == null) return;
+        if (!GeneralIndex.TryGetValue(actor.id, out var key))
+        {
+            // 挂名的统领本人在地图上(名将实体等)
+            if (NamedOf(actor) > 0) LoseGeneral(PersonView.Of(actor));
+            return;
+        }
         GeneralIndex.Remove(actor.id);
         Kingdom kingdom = World.world.kingdoms.get(key.kingdom);
         CorpsData corps = kingdom == null ? null : Find(kingdom, key.corps);
@@ -1981,7 +2006,14 @@ public static class CorpsSystem
     // 统领阵亡：组织度大挫，下个月补任
     public static void OnGeneralDied(Actor actor)
     {
-        if (actor?.data == null || !GeneralIndex.TryGetValue(actor.id, out var key)) return;
+        if (actor?.data == null) return;
+        if (!GeneralIndex.TryGetValue(actor.id, out var key))
+        {
+            // 挂名的统领本人在地图上、死了(并回人口转虚拟时族谱先改成虚拟族人，不算死，见 NamedOf)
+            long named = NamedOf(actor);
+            if (named > 0) NamedDied(named, actor.getName());
+            return;
+        }
         GeneralIndex.Remove(actor.id);
         Kingdom kingdom = World.world.kingdoms.get(key.kingdom);
         CorpsData corps = kingdom == null ? null : Find(kingdom, key.corps);

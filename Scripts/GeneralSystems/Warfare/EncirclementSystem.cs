@@ -139,8 +139,9 @@ public static class EncirclementSystem
     private static bool TryBreakout(Kingdom kingdom, CorpsData corps, TileZone zone)
     {
         if (corps.org < BreakoutOrg) return false;
-        Actor general = corps.general_id >= 0 ? World.world.units.get(corps.general_id) : null;
-        float chance = BreakoutChance + (general != null && FamousTalentSystem.IsFamous(general) ? FamousBonus : 0f);
+        // 统领按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)
+        PersonView general = CorpsSystem.GeneralView(corps);
+        float chance = BreakoutChance + (general.Alive && FamousTalentSystem.IsFamous(general) ? FamousBonus : 0f);
         if (UnityEngine.Random.value >= chance) return false;
         TileZone exit = NearestFriendly(kingdom, zone);
         if (exit == null) return false;

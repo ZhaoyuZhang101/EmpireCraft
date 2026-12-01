@@ -2052,7 +2052,7 @@ public class Empire : MetaObject<EmpireData>
             // 哈里发弱时埃米尔世袭坐大
             if (regime?.type == RegimeType.Arabic) EmirateSystem.Tick(this);
             // 幕府将军、苏丹以权臣执政(见 MilitaryRegency)；别的非律令政体不设权臣
-            if (regime?.type is RegimeType.Bakufu or RegimeType.Arabic) MilitaryRegency.Maintain(this);
+            if (regime?.type is RegimeType.Bakufu or RegimeType.Arabic) TendMilitaryRegency();
             else if (regime != null && data.powerful_minister_id > 0) ClearPowerfulMinister();
         }
         // 现代国家不再运行传统封爵、恩赏爵位或爵位承袭流程。
@@ -3511,21 +3511,54 @@ public class Empire : MetaObject<EmpireData>
             holder.GetOrCreate().virtual_enfeoff_title_id == titleId ? holder : null;
     }
 
+    // 权臣(地图上的实体)：只读、不落成(2026-12-01 第 5 期)——以前一读就落成，界面、朝议、谋划一问，转成了虚拟族人的权臣
+    // 就落成留在地图上。转成了虚拟族人的这里为空，月结要他本人接着专权、执政时才落成(见 UpdatePowerfulMinister、Update 里的幕府苏丹)
     public Actor GetPowerfulMinister()
     {
         Actor actor = ResolvePowerfulMinister();
         return actor != null && actor.kingdom?.GetEmpire() == this ? actor : null;
     }
 
-    // 按族谱找回权臣(见 PersonRef)：以前只按单位编号找，权臣被并回人口、落成换了编号就当没了，专权进度无声中断
-    private Actor ResolvePowerfulMinister()
+    // 按族谱找回权臣(见 PersonRef)：以前只按单位编号找，权臣被并回人口、落成换了编号就当没了，专权进度无声中断。
+    // realize 为真时转成了虚拟族人的落成(只给月结用)
+    private Actor ResolvePowerfulMinister(bool realize = false)
     {
         if (data == null || data.powerful_minister_id <= 0 || World.world == null) return null;
         long actorId = data.powerful_minister_id, identityId = data.powerful_minister_identity_id;
-        Actor actor = PersonRef.Resolve(ref actorId, ref identityId);
+        Actor actor = PersonRef.Resolve(ref actorId, ref identityId, realize);
         data.powerful_minister_id = actorId;
         data.powerful_minister_identity_id = identityId;
         return actor;
+    }
+
+    // 幕府将军、苏丹执政(见 MilitaryRegency)：在任的将军、苏丹就是在执政——记着的人转成了虚拟族人、族谱记的城还在帝国里的，
+    // 先落成(读权臣不落成，见 GetPowerfulMinister)，不然 MilitaryRegency 当他下台另择一家；落成了却被换下(另择一家)的当场并回人口。
+    // refresh：立即检查一次(开幕、再开幕府，见 BakufuSystem、ShogunateDramaSystem)
+    public void TendMilitaryRegency(bool refresh = false)
+    {
+        Actor revived = null;
+        if (MilitaryRegency.Active(this) && data.powerful_minister_id > 0)
+        {
+            PersonalClanIdentity regent = PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id);
+            if (KinRoster.Virtual(regent) && PersonView.Of(regent).Kingdom?.GetEmpire() == this)
+                revived = ResolvePowerfulMinister(realize: true);
+        }
+        if (refresh) MilitaryRegency.Refresh(this);
+        else MilitaryRegency.Maintain(this);
+        if (revived != null && data.powerful_minister_id != revived.id) VirtualGenealogySystem.Unrealize(revived);
+    }
+
+    // 权臣的人物视图(界面、终端显示用，不落成)：地图上的读实体；转成了虚拟族人的读族谱与人物表(月结前也照样显示名字、头像)。
+    // 同 GetPowerfulMinister 只认帝国里的人(虚拟族人看族谱记的城归谁)，不在世、没有权臣为空
+    public PersonView GetPowerfulMinisterPerson()
+    {
+        Actor body = GetPowerfulMinister();
+        if (body != null) return PersonView.Of(body);
+        if (data == null || data.powerful_minister_id <= 0 || World.world == null) return default;
+        PersonalClanIdentity person = PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id);
+        if (!KinRoster.Virtual(person)) return default;
+        PersonView view = PersonView.Of(person);
+        return view.Kingdom?.GetEmpire() == this ? view : default;
     }
 
     public bool IsCurrentPowerfulMinister(Actor actor)
@@ -3535,8 +3568,10 @@ public class Empire : MetaObject<EmpireData>
 
     public string GetPowerfulMinisterStatusText()
     {
-        Actor minister = GetPowerfulMinister();
-        if (minister == null) return "";
+        // 按人物视图读(没有实体的权臣也显示进度)；封王封公的爵名要实体，虚拟族人只显示进度
+        PersonView ministerPerson = GetPowerfulMinisterPerson();
+        if (!ministerPerson.Alive) return "";
+        Actor minister = ministerPerson.Body;
         string statusKey = data.powerful_minister_is_empress_dowager
             ? "powerful_minister_status_dowager"
             : data.powerful_minister_is_regent ? "powerful_minister_status_regent" : "powerful_minister_status_progress";
@@ -3544,7 +3579,7 @@ public class Empire : MetaObject<EmpireData>
             data.powerful_minister_progress);
         return data.powerful_minister_stage switch
         {
-            PowerfulMinisterStageKing or PowerfulMinisterStageDuke => minister.GetPeerageDisplayName() + "\n" + progress,
+            PowerfulMinisterStageKing or PowerfulMinisterStageDuke when minister != null => minister.GetPeerageDisplayName() + "\n" + progress,
             PowerfulMinisterStageDominant when data.is_been_controlled => LM.Get("powerful_minister_status_dominant") + "\n" + progress,
             _ => progress
         };
@@ -3795,6 +3830,12 @@ public class Empire : MetaObject<EmpireData>
     {
         Actor emperor = Emperor;
         if (currentRegime?.type != RegimeType.LvLing) { ClearPowerfulMinister(); return; }
+        // 记着的权臣转成了虚拟族人(并回人口)：月结要他本人接着专权，这时落成(读权臣不落成，见 GetPowerfulMinister)；
+        // 帝位虚悬时也先落成(继承廷议里权臣要出面，见 SuccessionCouncilSystem)。落成了却没再选上的，下面当场并回人口
+        Actor revived = null;
+        if (data.powerful_minister_id > 0 &&
+            KinRoster.Virtual(PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id)))
+            revived = ResolvePowerfulMinister(realize: true);
         if (emperor == null || emperor.isRekt())
         {
             data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
@@ -3814,6 +3855,7 @@ public class Empire : MetaObject<EmpireData>
             Actor previous = ResolvePowerfulMinister();
             if (previous != null && !previous.isRekt()) RecordMinisterTransition(previous, "history_minister_lost_control");
         }
+        if (revived != null && revived != candidate) VirtualGenealogySystem.Unrealize(revived);
         if (candidate == null)
         {
             ClearPowerfulMinister();

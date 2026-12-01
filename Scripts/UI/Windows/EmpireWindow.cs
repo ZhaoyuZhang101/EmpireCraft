@@ -528,9 +528,10 @@ namespace EmpireCraft.Scripts.UI.Windows
                 }
                 else
                 {
-                    // 太后、后宫干政(女子掌权)、权臣
+                    // 太后、后宫干政(女子掌权)、权臣；权臣按人物视图认(转成了虚拟族人的不落成，照族谱显示名字、头像)
+                    PersonView minister = _empire.GetPowerfulMinisterPerson();
                     string role = LM.Get(_empire.data.powerful_minister_is_empress_dowager ? "empress_dowager_title"
-                        : _empire.IsHaremPower(_empire.GetPowerfulMinister()) ? "harem_power_title"
+                        : minister.Alive && minister.Sex == ActorSex.Female ? "harem_power_title"
                         : MilitaryRegency.Active(_empire)
                             ? DynastyNaming.CultureVariant(MilitaryRegency.TitleKey(_empire),
                                   CultureService.GetRealmCulture(_empire.CoreKingdom)) ?? MilitaryRegency.TitleKey(_empire)
@@ -538,7 +539,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     string status = _empire.GetPowerfulMinisterStatusText();
                     if (!string.IsNullOrWhiteSpace(status)) role += " · " + status;
                     // 将军已排在最上
-                    if (shogun == null && AddPersonRow(people, _empire.GetPowerfulMinister(), role, "#FF8C1A")) peopleRows++;
+                    if (shogun == null && AddPersonRow(people, minister, role, "#FF8C1A")) peopleRows++;
                 }
                 Actor lover = _empire.Emperor?.lover;
                 if (AddPersonRow(people, lover, LM.Get(lover?.isSexFemale() == false ? "empire_lover_B" : "empire_lover_G"), "#FF4D94")) peopleRows++;

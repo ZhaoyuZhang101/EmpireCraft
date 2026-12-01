@@ -83,7 +83,9 @@ public static class NomadAppanageSystem
     {
         int total = kingdom.cities.Count;
         int keep = (total + 1) / 2;
-        Queue<Actor> brothers = new(Brothers(kingdom, khan));
+        Queue<PersonView> brothers = new(Brothers(kingdom, khan));
+        // 有兄弟可分帐的，帐都由兄弟领；兄弟都落成不了就不再分。一开始就没有兄弟的才交当地首领自立
+        bool hasBrothers = brothers.Count > 0;
         int splits = Mathf.Min(MaxSplits, Mathf.Max(1, brothers.Count), total - keep);
         if (splits <= 0) return;
         int share = Mathf.Max(1, total / (splits + 1));
@@ -98,10 +100,16 @@ public static class NomadAppanageSystem
             if (seed == null) break;
             int room = Mathf.Min(share, kingdom.cities.Count - keep);
             List<City> cluster = Cluster(kingdom, seed, seat, room);
-            Actor brother = brothers.Count > 0 ? brothers.Dequeue() : null;
+            Actor brother = NextBrother(kingdom, brothers, out bool fresh);
+            if (brother == null && hasBrothers) break;
             Kingdom tent = brother != null ? Found(kingdom, cluster, brother)
                 : AdministrativeControlSystem.ReleaseToLocal(kingdom, cluster, _ => "independent", out _);
-            if (tent == null) break;
+            if (tent == null)
+            {
+                // 帐没立成：为领帐刚落成的兄弟当场并回人口
+                PersonRef.Release(brother, fresh);
+                break;
+            }
             if (regime.HasValue && tent.GetRegime()?.type != regime.Value)
             {
                 tent.SetRegimeType(regime.Value);
@@ -120,23 +128,40 @@ public static class NomadAppanageSystem
                            $"{string.Join("、", made.Select(tent => $"{tent.GetKingdomName()}({tent.cities?.Count ?? 0}城)"))}，汗帐剩 {kingdom.cities.Count}/{total} 城");
     }
 
-    // 新汗的兄弟(先汗诸子)：成年、不是君主、在本国，年长的在前
-    private static List<Actor> Brothers(Kingdom kingdom, Actor khan)
+    private static bool FitBrother(Kingdom kingdom, Actor actor) =>
+        actor?.data != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom == kingdom &&
+        !RealisticAgeSystem.IsMinor(actor) && actor.isUnitFitToRule();
+
+    // 新汗的兄弟(先汗诸子)：成年、不是君主、在本国，年长的在前。纯净地图下兄弟多是虚拟族人(以前地图上没有就交给当地首领立国)：
+    // 按族谱一起列、不落成(成年、没被废、所在的城属本国)，领帐时才落成复核(见 NextBrother；2026-12-01 第 5 期：
+    // 以前掷中就按帐数落成，帐没分成的兄弟都留在地图上)
+    private static List<PersonView> Brothers(Kingdom kingdom, Actor khan)
     {
         PersonalClanIdentity identity = khan.GetPersonalIdentity();
-        if (identity == null) return new List<Actor>();
-        bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom == kingdom &&
-                                 !RealisticAgeSystem.IsMinor(actor) && actor.isUnitFitToRule();
-        List<PersonalClanIdentity> siblings = KinRoster.Siblings(identity);
-        List<Actor> result = siblings.Where(KinRoster.OnMap).Select(person => person._actor).Where(Fit).Distinct().ToList();
-        // 已经掷中要分帐了：纯净地图下兄弟多是虚拟族人，按长幼落成成年的补够帐数(以前地图上没有就交给当地首领立国)
-        int wanted = MaxSplits - result.Count;
-        if (wanted > 0)
-            result.AddRange(KinRoster.Realize(siblings.Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge &&
-                                                                       !person.disinherited && KinRoster.KingdomOf(person) == kingdom)
-                    .OrderByDescending(person => person.age).Take(wanted), Fit)
-                .Where(actor => !result.Contains(actor)));
-        return result.OrderByDescending(actor => actor.getAge()).ToList();
+        if (identity == null) return new List<PersonView>();
+        return KinRoster.Siblings(identity)
+            .Where(person => KinRoster.Counts(person,
+                sibling => sibling.age >= KinRoster.AdultAge && !sibling.disinherited && KinRoster.KingdomOf(sibling) == kingdom,
+                actor => FitBrother(kingdom, actor)))
+            .Select(PersonView.Of).OrderByDescending(person => person.Age).ToList();
+    }
+
+    // 轮到领帐的兄弟：地图上的照旧复核；虚拟族人这时落成复核，不合格的当场并回人口、换下一位。fresh 为真是刚落成的
+    private static Actor NextBrother(Kingdom kingdom, Queue<PersonView> brothers, out bool fresh)
+    {
+        fresh = false;
+        while (brothers.Count > 0)
+        {
+            PersonView next = brothers.Dequeue();
+            if (next.Body != null)
+            {
+                if (FitBrother(kingdom, next.Body)) return next.Body;
+                continue;
+            }
+            Actor actor = PersonRef.Take(next.Identity, candidate => FitBrother(kingdom, candidate), out fresh);
+            if (actor != null) return actor;
+        }
+        return null;
     }
 
     // 帐：seed 连同挨着的本国城，至多 room 座，不带汗帐的都城

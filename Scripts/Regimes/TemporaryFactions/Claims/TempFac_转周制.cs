@@ -1,4 +1,5 @@
 using EmpireCraft.Scripts.System;
+using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -28,14 +29,13 @@ public class TempFac_转周制 : TemporaryFaction
         Empire empire = GetEmpire();
         var members = GetFaction().Members.ToList();
         // 分封的皇子连族谱里的虚拟族人一起算(纯净地图下皇子多不在地图上，以前一个也封不出去)：
-        // 地图上的在前，不够分的按长幼落成成年的，至多每个要分的封国一位
-        int fiefs = empire.kingdoms_list.Count(kingdom => !kingdom.IsEmpire());
-        var princes = (empire.Emperor.getChildren() ?? Enumerable.Empty<Actor>()).Where(child => child != null).ToList();
-        if (princes.Count(child => !child.isKing()) < fiefs)
-            princes.AddRange(KinRoster.Realize(KinRoster.Children(empire.Emperor)
-                    .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
-                    .OrderBy(person => person.rank).Take(fiefs - princes.Count(child => !child.isKing())),
-                child => child.isAlive() && child.isAdult()).Where(child => !princes.Contains(child)));
+        // 地图上的在前，虚拟族人(成年的)按长幼排在后面、不落成，真封到哪一国时才落成复核，不合格的当场并回人口、换下一位
+        // (2026-12-01 第 5 期：以前按封国数先落成一批，封国之君本是宗室的用不上，都留在地图上)
+        Actor emperor = empire.Emperor;
+        var princes = new Queue<PersonView>((emperor?.getChildren() ?? Enumerable.Empty<Actor>())
+            .Where(child => child != null && !child.isRekt() && child.isAlive() && !child.isKing()).Select(PersonView.Of)
+            .Concat(KinRoster.Children(emperor).Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
+                .OrderBy(person => person.rank).Select(PersonView.Of)));
         foreach (Kingdom kingdom in empire.kingdoms_list)
         {
             kingdom.SetRegimeType(RegimeType.ZhouFeudalism);
@@ -53,19 +53,15 @@ public class TempFac_转周制 : TemporaryFaction
             }
             if (kingdom.IsEmpire()) continue;
             var flag1 = false;
-            if (princes.Any())
+            if (princes.Count > 0 &&
+                (kingdom.king == null || !SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan)))
             {
-                foreach (var child in princes)
+                Actor child = NextPrince(princes);
+                if (child != null)
                 {
-                    if (!child.isKing())
-                    {
-                        if (!SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan))
-                        {
-                            kingdom.setKing(child);
-                            child.setCity(kingdom.capital);
-                            flag1 = true;
-                        }
-                    }
+                    kingdom.setKing(child);
+                    child.setCity(kingdom.capital);
+                    flag1 = true;
                 }
             }
             if (!flag1)
@@ -105,6 +101,23 @@ public class TempFac_转周制 : TemporaryFaction
         // 免得科技树跟实际政体对不上。
         InstitutionSystem.SyncEnactedNodeForRegime(empire, RegimeType.ZhouFeudalism);
         End();
+    }
+
+    // 轮到受封的皇子：地图上的还不是君主就用；虚拟族人这时落成复核(在世、成年)，不合格的当场并回人口、换下一位
+    private static Actor NextPrince(Queue<PersonView> princes)
+    {
+        while (princes.Count > 0)
+        {
+            PersonView next = princes.Dequeue();
+            if (next.Body != null)
+            {
+                if (!next.Body.isRekt() && next.Body.isAlive() && !next.Body.isKing()) return next.Body;
+                continue;
+            }
+            Actor child = PersonRef.Take(next.Identity, actor => actor.isAlive() && actor.isAdult(), out _);
+            if (child != null) return child;
+        }
+        return null;
     }
 
     public override bool CheckCondition()

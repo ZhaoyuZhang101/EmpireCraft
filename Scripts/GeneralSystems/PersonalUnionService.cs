@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Enums;
@@ -111,22 +112,28 @@ public static class PersonalUnionService
         {
             bool partitionUnlocked = SuccessionLawSystem.IsSuccessionLawUnlocked(cityHome,
                 SuccessionLawType.分割继承法);
-            Actor qualifiedChild = null;
+            PersonalClanIdentity qualifiedChild = null;
             // 续任共主的影响力门槛 500 → 200：以前子嗣多半够不着，城邦共主一代就散(用户 2026-10-21 选"减少碎片")
+            // 按族谱挑、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人按族谱的名望；即位那一刻才落成复核(见 TryHandleVacancy)
             if (!partitionUnlocked && ruler.GetPersonalIdentity() is PersonalClanIdentity cityIdentity)
-                qualifiedChild = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.getChildren(cityIdentity)
-                        .Select(item => item.Item2)
-                        .Where(person => person != null && person.is_alive)
-                        .OrderBy(person => person.rank),
-                    child => !child.isRekt() && child.isAlive() && child.isUnitFitToRule() &&
-                             (child.data?.renown ?? 0) >= 200);
+                qualifiedChild = SpecificClanManager.getChildren(cityIdentity)
+                    .Select(item => item.Item2)
+                    .Where(person => person != null && person.is_alive && KinRoster.Counts(person,
+                        virtualPerson => PersonView.Of(virtualPerson).Renown >= 200,
+                        child => !child.isRekt() && child.isAlive() && child.isUnitFitToRule() && (child.data?.renown ?? 0) >= 200))
+                    .OrderBy(person => person.rank).FirstOrDefault();
 
             if (!partitionUnlocked && qualifiedChild == null)
                 DissolveCityStateUnion(cityRealms);
             else
             {
                 if (qualifiedChild != null)
-                    cityHome.GetOrCreate().union_city_state_heir_id = qualifiedChild.id;
+                {
+                    KingdomExtension.KingdomExtraData homeData = cityHome.GetOrCreate();
+                    homeData.union_city_state_heir_identity = qualifiedChild.id;
+                    homeData.union_city_state_heir_id = KinRoster.OnMap(qualifiedChild) ? qualifiedChild._actor.id : -1L;
+                    homeData.union_heir_parent_identity = ruler.GetPersonalIdentity()?.id ?? -1L;
+                }
                 foreach (Kingdom realm in cityRealms.Where(realm => realm != cityHome))
                     realm.GetOrCreate().union_leader_kingdom_id = cityHome.id;
             }
@@ -141,14 +148,71 @@ public static class PersonalUnionService
         if (feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return;
         PersonalClanIdentity identity = ruler.GetPersonalIdentity();
         if (identity == null) return;
-        List<Actor> children = VirtualGenealogySystem.RealizeAll(SpecificClanManager.getChildren(identity)
-                .Select(item => item.Item2)
-                .Where(person => person != null && person.is_alive)
-                .OrderBy(person => person.rank),
-            actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule());
+        // 各国的继承人按族谱记、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱；
+        // 即位那一刻才落成复核，没即位的当场并回人口(见 TryHandleVacancy)。以前子女全部落成、只用前几位，余下的都留在地图上
+        List<PersonalClanIdentity> children = SpecificClanManager.getChildren(identity)
+            .Select(item => item.Item2)
+            .Where(person => person != null && person.is_alive &&
+                             KinRoster.Counts(person, null, actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule()))
+            .Distinct().OrderBy(person => person.rank).Take(feudalRealms.Count).ToList();
         if (children.Count == 0) return;
         for (int i = 0; i < feudalRealms.Count; i++)
-            feudalRealms[i].GetOrCreate().union_partition_heir_id = (i < children.Count ? children[i] : children[0]).id;
+        {
+            PersonalClanIdentity heir = i < children.Count ? children[i] : children[0];
+            KingdomExtension.KingdomExtraData realmData = feudalRealms[i].GetOrCreate();
+            realmData.union_partition_heir_identity = heir.id;
+            realmData.union_partition_heir_id = KinRoster.OnMap(heir) ? heir._actor.id : -1L;
+            realmData.union_heir_parent_identity = identity.id;
+        }
+    }
+
+    // 记下的继承人即位不成(落成复核不过、已不在世)：按先君(union_heir_parent_identity)的子女长幼顺延——
+    // 地图上的照 fit 判，虚拟族人按族谱名望先筛、落成复核，至多再试 SuccessorTries 位虚拟族人。
+    // minRenown：城邦续任共主要名望 200(同君主去世时挑人)，分割继承不看
+    private const int SuccessorTries = 3;
+
+    private static Actor TakeUnionSuccessor(KingdomExtension.KingdomExtraData data, ref long actorId, ref long identityId,
+        Func<Actor, bool> fit, int minRenown, out bool fresh)
+    {
+        PersonalClanIdentity tried = identityId > 0 ? SpecificClanManager.getPerson(identityId)
+            : actorId >= 0 ? SpecificClanManager.PersonByActorId(actorId) : null;
+        Actor heir = TakeUnionHeir(ref actorId, ref identityId, fit, out fresh);
+        if (heir != null)
+        {
+            data.union_heir_parent_identity = -1L;
+            return heir;
+        }
+        PersonalClanIdentity parent = data.union_heir_parent_identity > 0 ? SpecificClanManager.getPerson(data.union_heir_parent_identity) : null;
+        // 用过即清(免得日后即位检查另记的继承人落成不成时，按早年哪位先君的子女顺延)
+        data.union_heir_parent_identity = -1L;
+        if (parent == null) return null;
+        bool FitNext(Actor actor) => fit(actor) && (actor.data?.renown ?? 0) >= minRenown;
+        int tries = 0;
+        foreach (PersonalClanIdentity child in SpecificClanManager.getChildren(parent).Select(item => item.Item2)
+                     .Where(person => person != null && person.is_alive && person.id != tried?.id &&
+                                      KinRoster.Counts(person, virtualPerson => PersonView.Of(virtualPerson).Renown >= minRenown, FitNext))
+                     .Distinct().OrderBy(person => person.rank).ToList())
+        {
+            if (!KinRoster.OnMap(child) && tries++ >= SuccessorTries) continue;
+            heir = PersonRef.Take(child, FitNext, out fresh);
+            if (heir != null) return heir;
+        }
+        return null;
+    }
+
+    // 记下的共主继承人(取出即清空)：族谱身份优先，旧档与即位检查只记了单位编号的按编号认回族谱身份。
+    // 地图上的照 fit 判；虚拟族人即位这一刻才落成复核，不合格的当场并回人口。fresh 为真是刚落成的(没即位要并回，见 PersonRef.Release)
+    private static Actor TakeUnionHeir(ref long actorId, ref long identityId, Func<Actor, bool> fit, out bool fresh)
+    {
+        fresh = false;
+        long storedActor = actorId, storedIdentity = identityId;
+        actorId = -1L;
+        identityId = -1L;
+        PersonalClanIdentity person = storedIdentity > 0 ? SpecificClanManager.getPerson(storedIdentity)
+            : storedActor >= 0 ? SpecificClanManager.PersonByActorId(storedActor) : null;
+        if (person != null) return PersonRef.Take(person, fit, out fresh);
+        Actor actor = storedActor >= 0 ? World.world.units.get(storedActor) : null;
+        return actor?.data != null && !actor.isRekt() && fit(actor) ? actor : null;
     }
 
     // 由 EmpireCraftKingdomBehCheckKing 在王国没有在世国王时调用；返回 true 表示已处理(或需等待)。
@@ -166,15 +230,16 @@ public static class PersonalUnionService
             return true;
         }
 
-        if (data.union_city_state_heir_id >= 0)
+        if (data.union_city_state_heir_id >= 0 || data.union_city_state_heir_identity > 0)
         {
-            Actor heir = World.world.units.get(data.union_city_state_heir_id);
-            data.union_city_state_heir_id = -1L;
-            if (heir != null && !heir.isRekt() && heir.isAlive() && heir.isUnitFitToRule())
+            Actor heir = TakeUnionSuccessor(data, ref data.union_city_state_heir_id, ref data.union_city_state_heir_identity,
+                actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule(), 200, out bool fresh);
+            if (heir != null)
             {
                 if (heir.isKing()) CrownInUnion(kingdom, heir);
                 else GraceEdictService.Crown(kingdom, heir);
                 if (kingdom.king == heir) return true;
+                PersonRef.Release(heir, fresh);
             }
             DissolveCityStateUnion(World.world.kingdoms.Where(realm => realm == kingdom ||
                 realm != null && !realm.isRekt() && realm.GetOrCreate().union_leader_kingdom_id == kingdom.id));
@@ -183,21 +248,26 @@ public static class PersonalUnionService
             return true;
         }
 
-        if (data.union_partition_heir_id >= 0)
+        if (data.union_partition_heir_id >= 0 || data.union_partition_heir_identity > 0)
         {
-            Actor heir = World.world.units.get(data.union_partition_heir_id);
-            data.union_partition_heir_id = -1L;
-            if (heir != null && !heir.isRekt() && heir.isAlive())
+            long parentId = data.union_heir_parent_identity;
+            Actor heir = TakeUnionSuccessor(data, ref data.union_partition_heir_id, ref data.union_partition_heir_identity,
+                actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule(), 0, out bool fresh);
+            if (heir != null)
             {
                 if (IsFeudal(kingdom) && heir.isKing() && IsAtFeudalRealmLimit(heir))
                 {
                     if (CrownLocalVassal(kingdom, heir.kingdom)) return true;
                     data.union_partition_heir_id = heir.id;
+                    data.union_partition_heir_identity = heir.GetPersonalIdentity()?.id ?? -1L;
+                    data.union_heir_parent_identity = parentId;
                     return true;
                 }
                 if (heir.isKing()) CrownInUnion(kingdom, heir);
                 else GraceEdictService.Crown(kingdom, heir);
-                return kingdom.king == heir;
+                if (kingdom.king == heir) return true;
+                PersonRef.Release(heir, fresh);
+                return false;
             }
         }
 
@@ -228,6 +298,7 @@ public static class PersonalUnionService
             KingdomExtension.KingdomExtraData data = realm.GetOrCreate();
             data.union_leader_kingdom_id = -1L;
             data.union_city_state_heir_id = -1L;
+            data.union_city_state_heir_identity = -1L;
             data.union_city_state_local_succession = true;
             data.union_alliance_leader_kingdom_id = -1L;
         }

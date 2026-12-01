@@ -210,8 +210,9 @@ public static partial class TerminalHost
                 CorpsData corps = payer.GetOrCreate().corps?.FirstOrDefault(found => found.id == term.RefId);
                 City home = taker.capital;
                 if (!Spare(corps) || home?.data == null || home.isRekt()) return;
-                Actor general = corps.general_id < 0 ? null : World.world.units.get(corps.general_id);
-                if (general?.data != null && general.kingdom != taker) CorpsSystem.LoseGeneral(general);
+                // 统领按人认(纯净地图下是挂名的人)：不归对方的卸任
+                PersonView general = CorpsSystem.GeneralView(corps);
+                if (general.Alive && general.Kingdom != taker) CorpsSystem.LoseGeneral(general);
                 CorpsDirectOrders.Clear(corps);
                 CorpsSystem.Transfer(corps, payer, taker, home);
                 // 不占对方的兵额(免得一到就被裁)；移驻对方都城

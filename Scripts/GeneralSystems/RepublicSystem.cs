@@ -737,7 +737,7 @@ public static class RepublicSystem
         if (winner == WarWinner.Attackers && rebelKingdom != null && !rebelKingdom.isRekt())
         {
             Actor formerMonarch = empire.Emperor;
-            List<Actor> royalFamily = SnapshotImmediateRoyalFamily(formerMonarch);
+            List<PersonView> royalFamily = SnapshotImmediateRoyalFamily(formerMonarch);
             float revolutionaryGrievance = party == null ? RevolutionGrievance : GetCoreGrievance(empire, party);
             if (snapshot.republic_revolution_split_realm)
                 empire.join(rebelKingdom, pForce: true, pLegitimacyTransfer: true);
@@ -934,20 +934,34 @@ public static class RepublicSystem
         if (alliance != null && alliance.isAlive()) World.world.alliances.dissolveAlliance(alliance);
     }
 
-    private static List<Actor> SnapshotImmediateRoyalFamily(Actor monarch)
+    // 王室近亲(革命后处置的名单)：君主、配偶、子女。子女是虚拟族人的(纯净地图下多是这样)按族谱一起算、不落成——
+    // 以前为此把虚拟子女全部落成留在地图上(以前更早只数地图上的，王室子女全都漏掉、族谱上照旧是王子公主)；
+    // 王室一并处决时虚拟族人按族谱处死(见 ExecuteRevolutionaryVictim)
+    private static List<PersonView> SnapshotImmediateRoyalFamily(Actor monarch)
     {
-        if (monarch == null || monarch.isRekt()) return new List<Actor>();
-        // 子女是虚拟族人的(纯净地图下多是这样)落成后一起算，以前革命后王室子女全都漏掉、族谱上照旧是王子公主
-        IEnumerable<Actor> family = new[] { monarch }
-            .Concat(monarch.lover == null ? Enumerable.Empty<Actor>() : new[] { monarch.lover })
-            .Concat(monarch.getChildren() ?? Enumerable.Empty<Actor>())
-            .Concat(KinRoster.Realize(KinRoster.Children(monarch).Where(KinRoster.Virtual), actor => actor.isAlive()));
-        return family.Where(actor => actor != null && !actor.isRekt() && actor.isAlive())
-            .GroupBy(actor => actor.id).Select(group => group.First()).ToList();
+        var family = new List<PersonView>();
+        if (monarch == null || monarch.isRekt()) return family;
+        var seenBodies = new HashSet<long>();
+        var seenPeople = new HashSet<long>();
+        void Add(PersonView person)
+        {
+            if (!person.Alive) return;
+            if (person.Identity != null && !seenPeople.Add(person.Identity.id)) return;
+            if (person.Body != null && !seenBodies.Add(person.Body.id)) return;
+            family.Add(person);
+        }
+        foreach (Actor actor in new[] { monarch, monarch.lover }.Concat(monarch.getChildren() ?? Enumerable.Empty<Actor>()))
+            if (actor != null && !actor.isRekt() && actor.isAlive()) Add(PersonView.Of(actor));
+        foreach (PersonalClanIdentity child in KinRoster.Children(monarch).Where(KinRoster.Virtual)) Add(PersonView.Of(child));
+        return family;
     }
 
+    // 名单记下以后人还在不在世(有实体的看实体，虚拟族人看族谱)
+    private static PersonView Current(PersonView person) =>
+        person.Body != null ? PersonView.Of(person.Body) : person.Identity != null ? PersonView.Of(person.Identity) : default;
+
     private static void ResolveRevolutionaryRoyalFate(Empire republic, Actor formerMonarch,
-        List<Actor> royalFamily, PartyIdeology ideology, float grievance, Actor revolutionaryLeader)
+        List<PersonView> royalFamily, PartyIdeology ideology, float grievance, Actor revolutionaryLeader)
     {
         if (republic?.CoreKingdom == null || formerMonarch == null || formerMonarch.isRekt() ||
             !formerMonarch.isAlive()) return;
@@ -977,21 +991,21 @@ public static class RepublicSystem
 
         if (royalFamily.Count > 1 && UnityEngine.Random.value < familyChance)
         {
-            List<Actor> victims = royalFamily.Where(actor => actor != revolutionaryLeader && actor.isAlive())
-                .ToList();
+            List<PersonView> victims = royalFamily.Select(Current)
+                .Where(person => person.Alive && (person.Body == null || person.Body != revolutionaryLeader)).ToList();
             if (victims.Count == 0) return;
             string text = string.Format(LM.Get("republic_royal_family_executed_history"),
                 formerMonarch.getName(), victims.Count, republic.GetEmpireFullName(),
                 PartySystem.GetIdeologyName(ideology));
             RecordRevolutionaryFate(republic, text, formerMonarch);
-            foreach (Actor victim in victims) ExecuteRevolutionaryVictim(victim, text, revolutionaryLeader);
+            foreach (PersonView victim in victims) ExecuteRevolutionaryVictim(victim, text, revolutionaryLeader);
             return;
         }
         if (UnityEngine.Random.value >= executeChance) return;
         string execution = string.Format(LM.Get("republic_monarch_executed_history"),
             formerMonarch.getName(), republic.GetEmpireFullName(), PartySystem.GetIdeologyName(ideology));
         RecordRevolutionaryFate(republic, execution, formerMonarch);
-        ExecuteRevolutionaryVictim(formerMonarch, execution, revolutionaryLeader);
+        ExecuteRevolutionaryVictim(PersonView.Of(formerMonarch), execution, revolutionaryLeader);
     }
 
     private static void RecordRevolutionaryFate(Empire republic, string history, Actor subject)
@@ -1001,9 +1015,19 @@ public static class RepublicSystem
         TranslateHelper.LogEventMessage(history, republic.CoreKingdom);
     }
 
-    private static void ExecuteRevolutionaryVictim(Actor victim, string history, Actor revolutionaryLeader)
+    private static void ExecuteRevolutionaryVictim(PersonView person, string history, Actor revolutionaryLeader)
     {
-        if (victim == null || victim.isRekt() || !victim.isAlive()) return;
+        // 没有实体的王室子女按族谱处死(不落成)：死因、下手的人照记
+        if (person.Body == null)
+        {
+            if (!KinRoster.Virtual(person.Identity)) return;
+            person.Note(history, "revolution_execution", revolutionaryLeader?.id ?? -1L);
+            VirtualGenealogySystem.Kill(person.Identity, LM.Get("death_cause_revolution"), killer: PersonView.Of(revolutionaryLeader),
+                executed: true);
+            return;
+        }
+        Actor victim = person.Body;
+        if (victim.isRekt() || !victim.isAlive()) return;
         victim.RecordPersonalHistory(history, "revolution_execution", revolutionaryLeader?.id ?? -1L);
         BiographySystem.NoteDeath(victim, LM.Get("death_cause_revolution"), revolutionaryLeader, executed: true);
         victim.addTrait("death_mark");

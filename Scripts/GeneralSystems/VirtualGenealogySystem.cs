@@ -943,9 +943,20 @@ public static partial class VirtualGenealogySystem
         new[] { ClanRelation.SSGB, ClanRelation.SSGG }
     };
 
-    public static Actor RealizeHeir(Kingdom kingdom)
+    public static Actor RealizeHeir(Kingdom kingdom) => FindVirtualHeir(kingdom, null)?.Realize();
+
+    // 同上，只挑族谱上成年的；落成后按 accept 复核，不合格当场并回人口(军阀接班，见 ModernAutonomySystem.CliqueSuccessor)。
+    // 以前没有成年的虚拟族人就挑个孩子落成、复核不过又并回，每轮出缺都来一遍
+    public static Actor RealizeHeir(Kingdom kingdom, Func<Actor, bool> accept)
+    {
+        PersonalClanIdentity heir = FindVirtualHeir(kingdom, person => person.age >= KinRoster.AdultAge);
+        return heir == null ? null : RealizeFirst(new[] { heir }, accept, 1);
+    }
+
+    private static PersonalClanIdentity FindVirtualHeir(Kingdom kingdom, Func<PersonalClanIdentity, bool> filter)
     {
         if (!CityPopulationSystem.AbstractPopulationEnabled || kingdom?.data == null || kingdom.isRekt()) return null;
+        filter ??= _ => true;
         PersonalClanIdentity last = SpecificClanManager.getPerson(kingdom.GetOrCreate().last_ruler_identity_id);
         SpecificClan clan = (kingdom.IsEmpire() ? kingdom.GetEmpire()?.EmpireSpecificClan : null) ?? last?._specificClan;
         PersonalClanIdentity heir = null;
@@ -956,18 +967,19 @@ public static partial class VirtualGenealogySystem
             List<(ClanRelation rel, PersonalClanIdentity id)> relations = SpecificClanManager.FindAllRelations(last);
             foreach (ClanRelation[] group in HeirPriority)
             {
-                heir = PickHeir(relations.Where(pair => group.Contains(pair.rel)).Select(pair => pair.id), last, maleOnly);
+                heir = PickHeir(relations.Where(pair => group.Contains(pair.rel)).Select(pair => pair.id).Where(filter), last, maleOnly);
                 if (heir != null) break;
             }
-            heir ??= PickHeir(relations.Select(pair => pair.id), last, maleOnly);
+            heir ??= PickHeir(relations.Select(pair => pair.id).Where(filter), last, maleOnly);
         }
         // 整个世系里找：藩王一系优先(见 PrinceLineage)
         if (heir == null && clan != null)
         {
-            List<PersonalClanIdentity> lineage = SpecificClanManager.LineageClans(clan).SelectMany(member => member.SnapshotPeople()).ToList();
+            List<PersonalClanIdentity> lineage = SpecificClanManager.LineageClans(clan).SelectMany(member => member.SnapshotPeople())
+                .Where(filter).ToList();
             heir = PickHeir(lineage.Where(PrinceLineage.InLine), null, maleOnly) ?? PickHeir(lineage, null, maleOnly);
         }
-        return heir?.Realize();
+        return heir;
     }
 
     // 宗室旁支入继：从都城人口中认一位宗室远支，编入皇族、改用皇族的姓
@@ -1200,15 +1212,18 @@ public static partial class VirtualGenealogySystem
         bool rulingLineage = ruling || IsRulingLineage(clan);
         if (clan.head_lost_to_calamity && !rulingLineage)
         {
-            Disperse(clan, virtuals);
+            // 挂名统着军的、名将名臣不销户(他们还在任上，见 CorpsSystem.Generals)
+            List<PersonalClanIdentity> dispersed = virtuals.Where(person => !Serving(person)).ToList();
+            if (dispersed.Count > 0) Disperse(clan, dispersed);
             return;
         }
-        // 平民宗族：不落成族长；整族虚拟沉寂太久就销户(族人编入所在城的普通百姓)。地方豪强照常落成族长
+        // 平民宗族：不落成族长；整族虚拟沉寂太久就销户(族人编入所在城的普通百姓)。地方豪强照常落成族长。
+        // 族中有人挂名统着军、或是名将名臣，不算沉寂(兵出身的统领多是一人一家，以前正中销户、按死了算)
         if (!ruling && !IsMagnate(clan))
         {
             if (rulingLineage) return;
             double now = World.world.getCurWorldTime();
-            if (clan.virtual_since < 0d || now < clan.virtual_since) clan.virtual_since = now;
+            if (clan.virtual_since < 0d || now < clan.virtual_since || virtuals.Any(Serving)) clan.virtual_since = now;
             else if (Date.getYearsSince(clan.virtual_since) >= DormantYears) Disperse(clan, virtuals, dormant: true);
             return;
         }
@@ -1218,6 +1233,10 @@ public static partial class VirtualGenealogySystem
         Actor head = heir?.Realize();
         if (head != null) ClanHeads[clan.id] = heir.id;
     }
+
+    // 还在任上的虚拟族人：挂名统着军团(见 CorpsSystem.Generals)，或是在世的名将名臣(名册按人物编号认)
+    private static bool Serving(PersonalClanIdentity person) =>
+        CorpsSystem.IsNamedGeneral(person.id) || person.actor_id > 0 && FamousTalentSystem.OfActorId(person.actor_id)?.alive == true;
 
     private static void Disperse(SpecificClan clan, List<PersonalClanIdentity> virtuals, bool dormant = false)
     {
@@ -1666,13 +1685,18 @@ public static partial class VirtualGenealogySystem
     // 按族谱处死虚拟族人(族诛、遇刺……地图上没有实体，不用落成，见 EmpireLawSystem、PersonalTieSystem)：
     // 死因写进生平，同实体被杀一样补享年(death_custom)；下手的人(监斩的君主、刺客的主使)记在死因记录上，
     // 同实体死于人手(血债宗室按它回查，见 EmpireLawSystem.RoyalBloodDebt)；身后事同寿终
-    public static void Kill(PersonalClanIdentity person, string causeText, bool violent = true, PersonView killer = default)
+    // executed：伏诛(赐死、处决、革命处刑)——名将名臣的名册记"伏诛"(地图上的人按 BiographySystem.WasExecuted 认，
+    // 没有实体的人在这里记，见 FamousTalentSystem.OnPersonDied)
+    public static void Kill(PersonalClanIdentity person, string causeText, bool violent = true, PersonView killer = default,
+        bool executed = false)
     {
         if (person == null || !person.is_alive || !person.is_virtual || World.world == null) return;
+        PersonView victim = PersonView.Of(person);
         long killerActorId = killer.Body != null ? killer.Body.id
             : killer.Identity != null && killer.Identity.actor_id > 0 ? killer.Identity.actor_id : killer.Id;
         Bury(person, "death_custom", causeText, violent, killer.Exists ? killerActorId : -1L, killer.Identity?.id ?? -1L);
         NoteHeirDeath(person);
+        if (executed) FamousTalentSystem.OnPersonDied(victim, TalentFall.Executed);
     }
 
     // 身后事：分家产、记死、藩王定谥、生平、背景人口里扣掉、整理宗族。key 是写进生平的词条(带享年；有 causeText 的放在享年前)

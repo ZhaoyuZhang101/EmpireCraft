@@ -251,6 +251,44 @@ public static class OfficialRankSystem
         identity.honoraryOfficial = OfficialRankRules.Ratchet(identity.honoraryOfficial, OfficialRankRules.GeneralFloor(Config, rankForm, corps.full));
     }
 
+    // 卸下军团(按人，挂名的统领见 CorpsSystem.Generals)：地图上的照实体；没有实体的记在跟人走的官身上
+    // (按族谱记着的人物编号存，落成时接回实体，见 PersonExtras)，没有官身的按武职新立一份。
+    // 族谱里从没有过实体的人(族谱添的丁，没有人物编号)按人物表的编号记，并记回族谱。
+    // 定下的品级另记进族谱(称谓键，同故人的品级显示)：阵亡、伏诛时跟人走的官身随身后事删掉，族谱上还留着
+    public static void OnCommandEnded(PersonView general, CorpsData corps)
+    {
+        if (general.Body != null)
+        {
+            OnCommandEnded(general.Body, corps);
+            return;
+        }
+        var person = general.Identity;
+        Kingdom kingdom = general.Kingdom;
+        if (person == null || !person.is_alive || !person.is_virtual || corps == null || kingdom == null ||
+            UsesPerformanceLadder(kingdom)) return;
+        long id = person.actor_id > 0 ? person.actor_id : general.Id;
+        if (id <= 0) return;
+        if (person.actor_id <= 0)
+        {
+            person.actor_id = id;
+            EmpireCraft.Scripts.System.SpecificClanManager._actorToPersonLookup[id] = person;
+        }
+        ActorExtension.ActorExtraData extra = PersonExtras.GetOrCreate(id);
+        if (extra.personal_identity <= 0) extra.personal_identity = person.id;
+        OfficeIdentity identity = extra.officeIdentity ??= new OfficeIdentity
+        {
+            actor_id = id,
+            honoraryOfficial = OfficialRankRules.Bottom,
+            meritLevel = 10,
+            peerageType = PeerageType.Military
+        };
+        string set = SetFor(kingdom, FormOf(kingdom), true, out string labelKey, out string rankForm, out string civilization);
+        identity.honoraryOfficial = OfficialRankRules.Ratchet(identity.honoraryOfficial, OfficialRankRules.GeneralFloor(Config, rankForm, corps.full));
+        if (string.IsNullOrEmpty(set)) return;
+        OfficialRank rank = Build(rankForm, civilization, set, labelKey, OfficialRankRules.Clamp(identity.honoraryOfficial), true);
+        if (!string.IsNullOrEmpty(rank.Key)) person.honoraryOfficial = rank.Key;
+    }
+
     // 换岗时身份重建：律令制以外不掉级
     public static void CarryOver(OfficeIdentity previous, OfficeIdentity next, Actor actor)
     {

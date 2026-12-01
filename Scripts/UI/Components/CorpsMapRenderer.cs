@@ -1442,9 +1442,10 @@ public static class CorpsMapRenderer
             CorpsData corps = list[0];
             tooltip.addLineText(LM.Get("corps_col_task"), TaskLine(corps), TaskHex(corps.task), pPercent: false,
                 pLocalize: false, pLimitValue: 40);
-            Actor general = corps.general_id >= 0 ? World.world.units.get(corps.general_id) : null;
-            if (general?.data != null && !general.isRekt())
-                tooltip.addLineText(LM.Get("corps_tip_general"), general.getName(), "#F3C34A", pPercent: false,
+            // 统领按人认(纯净地图下是没有实体的挂名统领，见 CorpsSystem.GeneralName)
+            string general = CorpsSystem.GeneralName(corps);
+            if (!string.IsNullOrEmpty(general))
+                tooltip.addLineText(LM.Get("corps_tip_general"), general, "#F3C34A", pPercent: false,
                     pLocalize: false, pLimitValue: 40);
             City home = CorpsSystem.Home(corps);
             if (home != null)
@@ -1464,8 +1465,8 @@ public static class CorpsMapRenderer
         {
             string name = CorpsSystem.Name(corps);
             if (mixed) name = $"{owners[corps].GetKingdomName()} {name}";
-            Actor general = corps.general_id >= 0 ? World.world.units.get(corps.general_id) : null;
-            if (general?.data != null && !general.isRekt()) name += " · " + general.getName();
+            string general = CorpsSystem.GeneralName(corps);
+            if (!string.IsNullOrEmpty(general)) name += " · " + general;
             string value = $"{CorpsArmSystem.Name(CorpsArmSystem.Of(corps))} · {CorpsSystem.ShortStrength(corps.strength)} · " +
                            $"{Mathf.RoundToInt(corps.org)} · " + LM.Get("corps_task_" + corps.task);
             tooltip.addLineText(name, value, TaskHex(corps.task), pPercent: false, pLocalize: false, pLimitValue: 40);

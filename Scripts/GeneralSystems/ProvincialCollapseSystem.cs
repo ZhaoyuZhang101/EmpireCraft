@@ -237,7 +237,7 @@ public static class ProvincialCollapseSystem
     private static bool MilitaryProvince(Empire empire, Kingdom province) =>
         empire.IsPrincipate() && province.GetKingdomType() == KingdomType.ClassicalRepublic_province &&
         (empire.Legitimacy < GateLegitimacy || !CorpsSystem.WellPaid(province)) &&
-        CorpsSystem.Of(province).Any(corps => !corps.militia && corps.strength > 0f && corps.general_id >= 0);
+        CorpsSystem.Of(province).Any(corps => !corps.militia && corps.strength > 0f && CorpsSystem.HasGeneral(corps));
 
     // 每年(ConstitutionalEconomySystem 年度结算)：首义
     public static void Yearly(Empire empire)
