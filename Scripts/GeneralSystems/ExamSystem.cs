@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using NCMS.Extensions;
 using NeoModLoader.General;
 using NeoModLoader.services;
@@ -97,6 +99,12 @@ public static class ExamSystem
         foreach (var entry in sorted)
         {
             if (admitted >= takeNum) break;
+            // 纯净地图(2026-12-01 第 7 期)：中举的数据考生不落成，记一位新人入谱(智谋按考分)，科名、官身记在人物视图上
+            if (entry.actor == null && PureMapMode.Enabled)
+            {
+                if (PassDataScholar(city, entry.mark, entry.group)) admitted++;
+                continue;
+            }
             // 中举的数据考生这才落成实体；落成不了的名额照名次往下补
             Actor passed = entry.actor ?? CityPopulationSystem.RealizeScholar(city, entry.group);
             if (passed?.data == null) continue;
@@ -110,6 +118,80 @@ public static class ExamSystem
             passed.SetIdentity(identity, true);
             identity.TotalPerformance += 100;
         }
+    }
+
+    // 纯净地图的中举者：从应考的那组背景人口记一位读书人入谱(不生成实体，见 OfficePeople.Recruit；种族文化与考分一致)，
+    // 智谋就是这回的考分；记举人、名望 +5(同实体"举人"特质的动作)、生平、官身(同实体中举那份，政绩 +100)
+    private static bool PassDataScholar(City city, double mark, PopGroup group)
+    {
+        PersonView passed = OfficePeople.Recruit(city, PersonRecruit.Kind.Scholar, (int)Math.Round(mark), group);
+        if (!passed.Exists) return false;
+        passed.AddTrait("juren");
+        passed.AddRenown(5);
+        passed.Note(PassedText(city.kingdom, "city"));
+        OfficeIdentity identity = OfficePeople.EnsureIdentity(passed);
+        if (identity != null) identity.TotalPerformance += 100;
+        return true;
+    }
+
+    private static string PassedText(Kingdom kingdom, string level)
+    {
+        bool modern = kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern;
+        return LM.Get(modern ? $"personal_history_civil_exam_{level}_passed" : $"personal_history_exam_{level}_passed");
+    }
+
+    // 没有实体的举人、贡士(纯净地图)：本国(会试)或这些国(殿试)里在世、没有实体、有这个科名的人，考分按人物表的才干
+    private static List<(PersonView person, double mark)> DataExaminees(IEnumerable<Kingdom> kingdoms, string trait, bool empire)
+    {
+        var result = new List<(PersonView, double)>();
+        if (!PureMapMode.Enabled) return result;
+        // 已有更高科名的不再应考(实体的科名特质动作会去掉低一级的科名，见 PassHigher)
+        string higher = trait == "juren" ? "gongshi" : "jingshi";
+        foreach (PersonView person in HelperFunc.OfficeCandidateRoster.DataPeople(kingdoms))
+        {
+            if (!person.Adult || !person.HasTrait(trait) || person.HasTrait(higher) || person.HasTrait("jingshi")) continue;
+            double mark = person.Stat("intelligence") + person.Stat("diplomacy") + (empire ? person.Stat("stewardship") : 0);
+            result.Add((person, mark));
+        }
+        return result;
+    }
+
+    // 会试中式、殿试及第的人(地图上的照实体写法)：记科名、生平、世家声势、官身政绩
+    private static void PassHigher(PersonView person, string trait, string level, bool jinshi, double performance,
+        PersonView examiner = default)
+    {
+        if (person.Body != null) return;
+        bool newlyPassed = !person.HasTrait(trait);
+        person.AddTrait(trait);
+        if (newlyPassed)
+        {
+            // 同实体科名特质的动作(EmpireCraftActorTraitLibrary.pass_province_exam / pass_empire_exam)：去掉低一级的科名、名望 +5，
+            // 进士上世界提示、记国史
+            person.RemoveTrait(jinshi ? "gongshi" : "juren");
+            person.AddRenown(5);
+            if (jinshi) AnnounceJinshi(person);
+            person.Note(PassedText(person.Kingdom, level));
+            GentrySystem.OnExamPassed(person, jinshi);
+            // 殿试及第拜当朝首辅为座主
+            if (examiner.Alive && examiner.Id != person.Id)
+                PersonalTieSystem.MakePatron(person, examiner, PersonalTieSystem.CauseExam);
+        }
+        OfficeIdentity identity = OfficePeople.EnsureIdentity(person);
+        if (identity != null) identity.TotalPerformance += performance;
+    }
+
+    // 新科进士的世界提示与国史(同 TranslateHelper.LogNewJingShi，按人)：现代国家的公务员考试不发
+    private static void AnnounceJinshi(PersonView person)
+    {
+        Empire empire = person.Kingdom?.GetEmpire();
+        if (empire?.CoreKingdom == null || empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern) return;
+        var log = new WorldLogMessage(GameLibrary.EmpireCraftWorldLogLibrary.new_jingshi_log, empire.data.name, person.Name)
+        {
+            color_special1 = empire.CoreKingdom.getColor()._color_text,
+            color_special2 = empire.CoreKingdom.getColor()._color_text
+        };
+        log.add();
+        EmpireCraft.Scripts.System.HistoryRecordSystem.RecordHistory(empire, directContent: HelperFunc.TranslateHelper.GetEmpireHistoryFormatedText(log), actorId: person.Id);
     }
 
     // 数据考生的分(乡试按智力，同实体考生 startCityExam)：照同种族在世成年人里随机挑一位的分，上下浮一成五
@@ -151,6 +233,20 @@ public static class ExamSystem
                 MarksData[actor] = mark;
             }
         }
+        // 纯净地图：没有实体的举人一起应考(见 DataExaminees)，名额照旧
+        List<(PersonView person, double mark)> data = DataExaminees(new[] { province }, "juren", empire: false);
+        if (data.Count > 0)
+        {
+            var merged = MarksData.Select(kv => (actor: kv.Key, person: default(PersonView), mark: kv.Value))
+                .Concat(data.Select(item => (actor: (Actor)null, person: item.person, mark: item.mark)))
+                .OrderByDescending(item => item.mark).ToList();
+            if (merged.Count > 0 && merged[0].actor == null)
+            {
+                PassHigher(merged[0].person, "gongshi", "province", jinshi: false, 200);
+                return;
+            }
+            MarksData = merged.Where(item => item.actor != null).ToDictionary(item => item.actor, item => item.mark);
+        }
         var sorted = MarksData.OrderByDescending(kv => kv.Value).ToList();
         int takeNum = 1;
         if (sorted.Count() > takeNum)
@@ -191,8 +287,8 @@ public static class ExamSystem
         Empire empire = (Empire)nano;
         Dictionary<Actor, double> MarksData = new Dictionary<Actor, double>();
         if (empire == null || empire.isRekt()) return;
-        // 殿试及第者以当朝首辅为座主(见 PersonalTieSystem)
-        Actor examiner = empire.GetCabinetLeader();
+        // 殿试及第者以当朝首辅为座主(见 PersonalTieSystem)。首辅按人认(纯净地图下多半没有实体)
+        PersonView examiner = empire.GetCabinetLeaderPerson();
         foreach (Kingdom province in empire.kingdoms_hashset.Where(province => province != null && !province.isRekt()))
         {
             foreach (Actor actor in province.AllGongshi().Where(actor => actor != null && !actor.isRekt()))
@@ -205,19 +301,34 @@ public static class ExamSystem
                 }
             }
         }
+        // 纯净地图：没有实体的贡士一起殿试(见 DataExaminees)，名额照旧；及第的数据考生按族谱拜座主
+        List<(PersonView person, double mark)> data = DataExaminees(
+            empire.kingdoms_hashset.Where(province => province != null && !province.isRekt()), "gongshi", empire: true);
+        if (data.Count > 0)
+        {
+            var merged = MarksData.Select(kv => (actor: kv.Key, person: default(PersonView), mark: kv.Value))
+                .Concat(data.Select(item => (actor: (Actor)null, person: item.person, mark: item.mark)))
+                .OrderByDescending(item => item.mark).ToList();
+            if (merged.Count > 0 && merged[0].actor == null)
+            {
+                PassHigher(merged[0].person, "jingshi", "empire", jinshi: true, 300, examiner);
+                return;
+            }
+            MarksData = merged.Where(item => item.actor != null).ToDictionary(item => item.actor, item => item.mark);
+        }
         var sorted = MarksData.OrderByDescending(kv => kv.Value).ToList();
         int takeNum = 1;
         if (sorted.Count() > takeNum)
         {
-            sorted.Take(takeNum).ForEach(item => { 
+            sorted.Take(takeNum).ForEach(item => {
                 bool newlyPassed = !item.Key.hasTrait("jingshi");
                 item.Key.addTrait("jingshi");
                 if (newlyPassed)
                 {
                     item.Key.RecordPersonalHistory(PassedText(item.Key, "empire"));
                     GentrySystem.OnExamPassed(item.Key, true);
-                    if (examiner != null && examiner.isAlive() && examiner != item.Key)
-                        PersonalTieSystem.MakePatron(item.Key, examiner, PersonalTieSystem.CauseExam);
+                    if (examiner.Alive && examiner.Id != item.Key.id)
+                        PersonalTieSystem.MakePatron(PersonView.Of(item.Key), examiner, PersonalTieSystem.CauseExam);
                 }
                 OfficeIdentity identity = EnsureExamIdentity(item.Key);
                 identity.TotalPerformance += 300;
@@ -232,8 +343,8 @@ public static class ExamSystem
                 {
                     item.Key.RecordPersonalHistory(PassedText(item.Key, "empire"));
                     GentrySystem.OnExamPassed(item.Key, true);
-                    if (examiner != null && examiner.isAlive() && examiner != item.Key)
-                        PersonalTieSystem.MakePatron(item.Key, examiner, PersonalTieSystem.CauseExam);
+                    if (examiner.Alive && examiner.Id != item.Key.id)
+                        PersonalTieSystem.MakePatron(PersonView.Of(item.Key), examiner, PersonalTieSystem.CauseExam);
                 }
                 OfficeIdentity identity = EnsureExamIdentity(item.Key);
                 identity.TotalPerformance += 300;

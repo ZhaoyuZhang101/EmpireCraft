@@ -531,11 +531,11 @@ namespace EmpireCraft.Scripts.UI.Windows
                     // 议会存续期间，权臣的位置改由议会选出的总理大臣占据
                     ParliamentView parliament = ParliamentSystem.GetView(_empire);
                     string role = LM.Get("prime_minister_title");
-                    if (parliament.PrimeMinister != null && !string.IsNullOrWhiteSpace(parliament.GovernmentType))
+                    if (parliament.PrimeMinisterPerson.Exists && !string.IsNullOrWhiteSpace(parliament.GovernmentType))
                         role += " · " + string.Format(LM.Get("prime_minister_status"),
                             LM.Get($"parliament_government_{parliament.GovernmentType}"),
                             parliament.GovernmentSeats, parliament.TotalSeats);
-                    if (AddPersonRow(people, parliament.PrimeMinister, role, "#59D9FF")) peopleRows++;
+                    if (AddPersonRow(people, parliament.PrimeMinisterPerson, role, "#59D9FF")) peopleRows++;
                 }
                 else
                 {

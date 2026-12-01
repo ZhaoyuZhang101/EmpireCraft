@@ -31,6 +31,8 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
     TextInput textInput;
     private OfficerPowerType _currentSortPower = OfficerPowerType.审核;
     List<Actor> _actors = new();
+    // 纯净地图下没有实体的候选(候补的数据官员、有科名的人，见 OfficeCandidateRoster.DataPeople)：与地图上的人一起排、一起列
+    List<GeneralSystems.PersonView> _people = new();
     protected override void Init()
     {
         layout.padding = new RectOffset(0,0,70,0);
@@ -65,9 +67,11 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
             }
             textInput.text.text = LM.Get("input_name_for_unit");
             _actors = actorsPool;
+            _people = DataCandidates(null);
             StartCoroutine(ShowUnitGroup());
             return;
         }
+        _people = DataCandidates(content);
         foreach (Kingdom kingdom in _empire.kingdoms_list)
         {
             foreach (Actor actor in kingdom.units)
@@ -146,7 +150,35 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
             }
         }
         _actors = listActor;
+        _people = DataCandidates(null);
         StartCoroutine(ShowUnitGroup());
+    }
+
+    // 没有实体的候选(纯净地图)：帝国各国在世、成年、能出任这个官位、不在任的。不搜的时候同地图上的人只列贡士、进士；
+    // content 不为空时按名字、岁数、科名、所在国筛。至多列 DataShown 人(候补的举人、前任官员可能成千，排序要逐人算权能)
+    private const int DataShown = 120;
+
+    private List<GeneralSystems.PersonView> DataCandidates(string content)
+    {
+        var result = new List<GeneralSystems.PersonView>();
+        if (!GeneralSystems.PureMapMode.Enabled || _empire == null || _office == null) return result;
+        foreach (GeneralSystems.PersonView person in OfficeCandidateRoster.DataPeople(_empire.kingdoms_list))
+        {
+            if (result.Count >= DataShown) break;
+            if (string.IsNullOrEmpty(content) && !person.HasTrait("jingshi") && !person.HasTrait("gongshi")) continue;
+            if (person.InOffice || !_office.Accepts(person)) continue;
+            if (!string.IsNullOrEmpty(content))
+            {
+                string exam = string.Join("/", new[] { "jingshi", "gongshi", "juren" }.Where(person.HasTrait)
+                    .Select(trait => LM.Get("trait_" + trait)));
+                string kingdomName = person.Kingdom?.GetKingdomFullName() ?? "";
+                bool matched = (person.Name ?? "").Contains(content) || exam.Contains(content) || kingdomName.Contains(content) ||
+                               int.TryParse(content, out int num) && num >= person.Age;
+                if (!matched) continue;
+            }
+            result.Add(person);
+        }
+        return result;
     }
     public void InitTopPart()
     {
@@ -169,15 +201,19 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
 
     public IEnumerator ShowUnitGroup()
     {
-        _actors = _actors.OrderByDescending(a=>a.CalcPower(_currentSortPower, _empire).addition[_currentSortPower]).ToList();
+        // 地图上的人与没有实体的人一起按这项权能排(没有实体的按人物才干，见 OfficePeople.CalcPower)
+        List<GeneralSystems.PersonView> candidates = _actors.Where(actor => !actor.isRekt())
+            .Select(actor => GeneralSystems.PersonView.Of(actor)).Where(person => person.Exists).Concat(_people)
+            .OrderByDescending(person => OfficePeople.CalcPower(person, _currentSortPower, _empire).addition[_currentSortPower])
+            .ToList();
         var count = 0;
         var actorSpace = this.BeginVertGroup();
         actorSpace.AddTextIntoVertLayout("候选官员列表", hideBackground: true, anchor: TextAnchor.MiddleCenter,
             size: new Vector2(45, 18));
         AutoHoriLayoutGroup currentAutoHoriLayout = null;
-        foreach (var actor in _actors.Take(30))
+        foreach (var person in candidates.Take(30))
         {
-            if (actor.isRekt()) continue;
+            if (person.Body != null && person.Body.isRekt()) continue;
             count = (count + 1) % 2;
             if (count == 1)
             {
@@ -186,11 +222,38 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
 
             if (currentAutoHoriLayout != null)
             {
-                actor.ShowActorPowerCard(_currentSortPower, currentAutoHoriLayout, _empire, () => ChangeAvatar(actor));
+                Actor actor = person.Body;
+                if (actor != null) actor.ShowActorPowerCard(_currentSortPower, currentAutoHoriLayout, _empire, () => ChangeAvatar(actor));
+                else ShowPersonPowerCard(person, currentAutoHoriLayout);
                 yield return CoroutineHelper.wait_for_next_frame;
             }
         }
         _listPool.Add(actorSpace.gameObject);
+    }
+
+    // 没有实体的候选的卡片(同 UIHelper.ShowActorPowerCard：名字、头像、任命按钮、现任官职、这项权能)
+    private void ShowPersonPowerCard(GeneralSystems.PersonView person, AutoHoriLayoutGroup parent)
+    {
+        var contentSpace = parent.BeginVertGroup(pAlignment: TextAnchor.MiddleCenter);
+        contentSpace.AddTextIntoVertLayout(person.Name, hideBackground: true, TextAnchor.MiddleCenter);
+        var actorSpace = contentSpace.BeginHoriGroup(pAlignment: TextAnchor.MiddleCenter);
+        actorSpace.AddPersonViewIntoHoriLayout(person);
+        actorSpace.AddButtonIntoHoriLayout("add_member", "", action: () => ChangePerson(person), SpriteTextureLoader.getSprite("ui/setOfficer"),
+            size: new Vector2(8, 8));
+        contentSpace.AddTextIntoVertLayout(person.CurrentOffice?.GetName() ?? LM.Get("label_none"), hideBackground: true,
+            TextAnchor.MiddleCenter);
+        int value = OfficePeople.CalcPower(person, _currentSortPower, _empire).addition[_currentSortPower];
+        contentSpace.AddTextIntoVertLayout($"{_currentSortPower}: {value.ToString().ColorString(pColor: value >= 0 ? Color.green : Color.red)}",
+            anchor: TextAnchor.MiddleCenter, size: new Vector2(80, 15));
+        contentSpace.transform.AddStretchBackground("FactionFrame", size: new Vector2(85, 90));
+    }
+
+    // 任命没有实体的候选(见 OfficeObject.SetPerson)
+    private void ChangePerson(GeneralSystems.PersonView person)
+    {
+        if (_office == null || !_office.Accepts(person)) return;
+        _office.SetPerson(person);
+        ScrollWindow.getCurrentWindow().clickBack();
     }
 
 

@@ -779,6 +779,8 @@
   "corps_log_general_died": "Commander {1} of {0} has died; the corps awaits a new commander",
   "bio_corps_command": "Took command of {0}.",
   "bio_corps_recruit": "Rose from the ranks at {0}.",
+  "bio_person_recruit_scholar": "Entered service as a scholar of {0}.",
+  "bio_person_recruit_eunuch": "A native of {0}, entered the palace as a eunuch.",
   "battle_wounded": "Wounded in the battle of {0}.",
   "corps_reorganize_button": "Reorganize {0} as {1}",
   "corps_reorganize_title": "Reorganize",

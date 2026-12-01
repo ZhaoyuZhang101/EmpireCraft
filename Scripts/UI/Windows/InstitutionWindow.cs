@@ -630,9 +630,9 @@ public class InstitutionWindow : AbstractWideWindow<InstitutionWindow>
         }
         if (parliament.Exists)
         {
-            string government = parliament.PrimeMinister == null
+            string government = !parliament.PrimeMinisterPerson.Exists
                 ? LM.Get("prime_minister_vacant")
-                : string.Format(LM.Get("parliament_summary_line"), parliament.PrimeMinister.getName(),
+                : string.Format(LM.Get("parliament_summary_line"), parliament.PrimeMinisterPerson.Name,
                     parliament.PrimeMinisterFaction?.Name ?? LM.Get("label_none"),
                     LM.Get($"parliament_government_{parliament.GovernmentType}"),
                     parliament.GovernmentSeats, parliament.TotalSeats);

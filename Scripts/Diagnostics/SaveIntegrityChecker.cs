@@ -145,7 +145,7 @@ public static class SaveIntegrityChecker
         if (!parliament.Exists) return;
         int orphanSeats = parliament.Seats.Count(seat => seat.Faction == null);
         if (orphanSeats > 0) issues.Add($"{name}: 议会有 {orphanSeats} 个议席属于已不存在的派系");
-        if (parliament.TotalSeats > 0 && parliament.PrimeMinister == null)
+        if (parliament.TotalSeats > 0 && !parliament.PrimeMinisterPerson.Exists)
             issues.Add($"{name}: 议会存在但没有总理大臣");
     }
 

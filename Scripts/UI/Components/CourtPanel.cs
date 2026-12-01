@@ -167,10 +167,11 @@ public static class CourtPanel
     private static void RenderDecider(AutoVertLayoutGroup card, Empire empire, CourtState state, CourtMemorial memorial,
         FixedFaction proposer, float inner, Action refresh)
     {
-        (Actor decider, string role) = CourtSystem.Decider(empire);
+        // 批红者按人认(纯净地图下权臣、议程官多半没有实体)：有实体的照原控件，没有的头像照人物表画
+        (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
         var row = card.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
         row.transform.localPosition = Vector3.zero;
-        row.AddActorViewIntoHoriLayout(decider?.data != null && !decider.isRekt() ? decider : null);
+        row.AddPersonViewIntoHoriLayout(decider.Alive ? decider : default);
         float textWidth = inner - 34f;
         var text = row.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
@@ -179,15 +180,15 @@ public static class CourtPanel
         string roleName = role == "emperor" && GeneralSystems.TransmigrantSystem.Governs(empire)
             ? L(GeneralSystems.DynastyNaming.RankKey(Regimes.RegimeType.Transmigrant, 0, empire.CoreKingdom))
             : role == "emperor"
-            ? L(decider?.isSexFemale() == true ? "actor_emperor_G" : "actor_emperor_B")
+            ? L(decider.Alive && decider.Sex == ActorSex.Female ? "actor_emperor_G" : "actor_emperor_B")
             : L("court_decider_" + role);
-        string name = decider?.getName() ?? L("label_none");
+        string name = decider.Alive ? decider.Name : L("label_none");
         AddLine(text, textWidth, $"{roleName.ColorString("#FFCC00")} {name}", 7);
         string strategy = string.IsNullOrEmpty(state.strategy) ? "" : L("court_strategy_" + state.strategy);
         string target = CourtSystem.FindFaction(empire, state.strategy_target)?.Name;
         if (!string.IsNullOrEmpty(target)) strategy += $"({target})";
         // 权臣、太后代批时显示的是辅政者的权势(挟制进度)，不是皇帝的威权
-        bool regency = role == "minister" && empire.GetPowerfulMinister() is Actor minister && minister == decider;
+        bool regency = role == "minister" && decider.Alive && CourtSystem.MinisterPerson(empire).Id == decider.Id;
         SimpleText strategyLine = AddLine(text, textWidth, string.Format(L(regency ? "court_decider_line_minister" : "court_decider_line"),
             strategy, regency ? empire.data.powerful_minister_progress : empire.Legitimacy).ColorString("#C8C2B4"), 6);
         if (!string.IsNullOrEmpty(state.strategy))
@@ -300,7 +301,7 @@ public static class CourtPanel
             $"{CourtSystem.IssueName(issue, empire)}{StanceMark(CourtIssues.StanceLevel(faction, issue))}")));
         FixedFaction ally = CourtSystem.FindFaction(empire, data.ally);
         if (ally != null) lines.Add(string.Format(L("court_ally_mark"), ally.Name));
-        int seats = CourtSystem.Council(empire).Count(actor => actor.GetFaction() == faction);
+        int seats = CourtSystem.Seats(empire, faction);
         if (seats > 0) lines.Add(string.Format(L("court_council_seats"), seats));
         UIHelper.AttachTextTooltip(target, $"court_faction_{faction.GetID()}", faction.Name, string.Join("\n", lines));
     }

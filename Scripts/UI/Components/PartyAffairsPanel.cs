@@ -78,11 +78,12 @@ public static class PartyAffairsPanel
 
     private static void RenderInner(AutoVertLayoutGroup page, Empire empire, FixedFaction party, float width)
     {
-        Actor leader = party.GetLeader();
-        bool elected = leader != null && party.ElectedLeaderId == leader.id && party.LeaderElectedAt >= 0d;
-        string leaderText = leader == null ? LM.Get("label_none")
-            : elected ? string.Format(LM.Get("party_affairs_leader_elected"), leader.getName(), Date.getYearsSince(party.LeaderElectedAt))
-            : string.Format(LM.Get("party_affairs_leader_interim"), leader.getName());
+        // 党魁按人认(纯净地图下多半没有实体)
+        PersonView leader = party.GetLeaderPerson();
+        bool elected = leader.Exists && party.ElectedLeaderId == leader.Id && party.LeaderElectedAt >= 0d;
+        string leaderText = !leader.Exists ? LM.Get("label_none")
+            : elected ? string.Format(LM.Get("party_affairs_leader_elected"), leader.Name, Date.getYearsSince(party.LeaderElectedAt))
+            : string.Format(LM.Get("party_affairs_leader_interim"), leader.Name);
         int nextCongress = elected ? Math.Max(0, PartyInnerSystem.CongressYears - Date.getYearsSince(party.LeaderElectedAt)) : 0;
         var card = page.BeginCard(width, "party_affairs_inner", WideKit.Gold, leaderText, "ui/icons/iconKings");
         string wingName = Enum.TryParse(party.WingIdeology, out PartyIdeology wing) ? PartySystem.GetIdeologyName(wing) : LM.Get("label_none");

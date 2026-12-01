@@ -145,27 +145,27 @@ public static partial class TerminalHost
             Notify(seat, LM.Get("terminal_books_wait"));
             return false;
         }
-        Actor official = long.TryParse(choice, out long officialId)
-            ? Notables(seat).Select(person => person.actor).FirstOrDefault(actor => actor.getID() == officialId) : null;
-        if (official == null) return false;
+        // 主持的人按人认(纯净地图下中枢官员是纯数据)
+        PersonView official = long.TryParse(choice, out long officialId) ? Notable(seat, officialId) : default;
+        if (!official.Alive) return false;
         made.Kind = "books_open";
         made.Arg = officialId.ToString();
         made.Due = month + HomeMonths(seat) + BooksSealMonths;
-        made.Text = string.Format(LM.Get("terminal_order_books"), official.getName());
+        made.Text = string.Format(LM.Get("terminal_order_books"), official.Name);
         return true;
     }
 
     // 账册封存好了：定下各册的账面数与真亏空
     private static string BooksExecute(Seat seat, Kingdom realm, Order order)
     {
-        Actor official = long.TryParse(order.Arg, out long officialId) ? World.world.units.get(officialId) : null;
-        if (official == null || !official.isAlive()) return LM.Get("terminal_fail_audit_dead");
+        PersonView official = long.TryParse(order.Arg, out long officialId) ? FactionPeople.Of(officialId) : default;
+        if (!Serving(official)) return LM.Get("terminal_fail_audit_dead");
         int month = MonthNow(), half = month / 6;
         float skill = AuditSkill(official);
-        double bribe = Math.Min(0.8d, seat.Corruption * (official.hasTrait("greedy") ? 1.2d : official.hasTrait("honest") ? 0.15d : 0.6d));
+        double bribe = BribeChance(official, seat.Corruption);
         var books = new BookCase
         {
-            Official = official.getName(), Skill = skill, Peeks = 2 + Mathf.RoundToInt(skill * 3f), Blames = BookBlames, Until = month + BooksOpenMonths,
+            Official = official.Name, Skill = skill, Peeks = 2 + Mathf.RoundToInt(skill * 3f), Blames = BookBlames, Until = month + BooksOpenMonths,
             Bought = TerminalIntel.Unit(TerminalIntel.Hash(order.Id, realm.getID(), 61)) < bribe
         };
         // 户部总账：账面是报上来的半年支出，亏空是其中被贪掉的
@@ -307,14 +307,15 @@ public static partial class TerminalHost
             Empire court = seat.Realm.GetEmpire();
             if (court == null) return text;
             City city = row.CityId == 0 ? null : World.world.cities.get(row.CityId);
-            Actor wronged = row.CityId == 0 ? CourtSystem.AgendaSetter(court) : city?.leader;
-            if (wronged == null || !wronged.isAlive() || wronged == ruler) return text;
+            // 户部总账冤的是首辅(议程官，按人认：纯净地图下多半没有实体)；各地冤的是那座城的长官
+            PersonView wronged = row.CityId == 0 ? CourtSystem.AgendaSetterPerson(court) : PersonView.Of(city?.leader);
+            if (!Serving(wronged) || wronged.Id == ruler.data.id) return text;
             if (row.CityId == 0) Mark(seat, wronged, "wronged");
             FixedFaction faction = FactionOf(court, wronged);
             if (faction == null) return text;
             CourtSystem.AdjustFaction(court, faction, "favor", -WrongFavor);
             CourtSystem.AdjustFaction(court, faction, "grievance", WrongGrievance);
-            text += string.Format(LM.Get("terminal_books_wrong_faction"), wronged.getName(), TerminalIntel.Strip(faction.Name ?? ""));
+            text += string.Format(LM.Get("terminal_books_wrong_faction"), wronged.Name, TerminalIntel.Strip(faction.Name ?? ""));
         }
         catch (Exception exception)
         {

@@ -110,12 +110,15 @@ namespace EmpireCraft.Scripts.UI.Windows
             string levelHex = level == 2 ? WideKit.Red : level == 1 ? WideKit.Orange : WideKit.Green;
             var card = page.BeginCard(MainWidth, "gentry_court_title", WideKit.Gold,
                 LM.Get("gentry_grip_" + level).ColorString(levelHex), "ui/icons/company/patron");
-            Actor setter = CourtSystem.AgendaSetter(empire);
-            string setterText = setter == null ? "—" : setter.getName() + (GentrySystem.IsGentry(setter) ? LM.Get("gentry_setter_gentry") : "");
+            // 议程官按人认(纯净地图下多半没有实体，宗族看族谱)
+            PersonView setter = CourtSystem.AgendaSetterPerson(empire);
+            bool setterGentry = setter.Alive && (setter.Body != null ? GentrySystem.IsGentry(setter.Body)
+                : GentrySystem.IsGentry(EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(setter)));
+            string setterText = !setter.Alive ? "—" : setter.Name + (setterGentry ? LM.Get("gentry_setter_gentry") : "");
             card.AddMetricRow(MainWidth,
                 (LM.Get("gentry_court_seats"), $"{picture.gentrySeats}/{picture.seats}", levelHex),
                 (LM.Get("gentry_court_grip"), Mathf.RoundToInt(GentrySystem.Grip(empire) * 100f) + "%", levelHex),
-                (LM.Get("gentry_court_setter"), setterText, setter != null && GentrySystem.IsGentry(setter) ? WideKit.Orange : WideKit.Value),
+                (LM.Get("gentry_court_setter"), setterText, setterGentry ? WideKit.Orange : WideKit.Value),
                 (LM.Get("gentry_kpi_favor"), FavorLabel(GentrySystem.Favor(empire)), FavorHex(GentrySystem.Favor(empire))));
             // 正在议的奏议：大家族的利害
             CourtState state = CourtSystem.State(empire);

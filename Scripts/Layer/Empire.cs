@@ -1499,57 +1499,77 @@ public class Empire : MetaObject<EmpireData>
         if (data.currentHistory != null) data.currentHistory.year_name = data.year_name;
     }
 
-    public bool AddCabinetMember(Actor actor)
+    // 内阁成员按人认(2026-12-01 朝堂人物纯数据化第 7 期第 1 步，见 Docs/virtual-people-phase7-2026-12-01.md)：
+    // CabinetMembers 记的是人物编号(有实体的就是单位编号)。纯净地图下阁员可以没有实体，只剔死人与不能任官的人(族谱判在世)；
+    // 有小人的模式照旧只认地图上的人(见 CourtSystem.Present)。官身(阁员标记)按人物编号存在扩展数据里(PersonExtras)。
+    // 封建内阁(选帝侯)是君主城主，照旧是实体
+    public bool AddCabinetMember(Actor actor) => actor != null && AddCabinetMember(PersonView.Of(actor));
+
+    public bool AddCabinetMember(PersonView person)
     {
-        if (actor == null || !actor.CanServeOffice(CoreKingdom)) return false;
-        if (!actor.HasOfficeIdentity()) return false;
-        OfficeIdentity identity = actor.GetIdentity();
-        if (identity.IsCabinet()) return false;
-        if (data.CabinetMembers.Contains(actor.id)) return false;
+        if (!CabinetFit(person)) return false;
+        OfficeIdentity identity = person.GetIdentity();
+        if (identity == null || identity.IsCabinet()) return false;
+        if (data.CabinetMembers.Contains(person.Id)) return false;
         identity.EnterCabinet();
-        data.CabinetMembers.Add(actor.id);
-        actor.RecordPersonalHistory(LM.Get("personal_history_joined_cabinet"));
+        data.CabinetMembers.Add(person.Id);
+        person.Note(LM.Get("personal_history_joined_cabinet"));
         return true;
     }
 
-    public bool SetCabinetLeader(Actor actor)
+    public bool SetCabinetLeader(Actor actor) => actor != null && SetCabinetLeader(PersonView.Of(actor));
+
+    public bool SetCabinetLeader(PersonView person)
     {
-        if (actor == null || !actor.CanServeOffice(CoreKingdom)) return false;
-        if (!actor.HasOfficeIdentity()) return false;
-        if (GetCabinetLeader()?.id == actor.id) return false;
-        OfficeIdentity identity = actor.GetIdentity();
-        bool wasCabinetMember = data.CabinetMembers.Contains(actor.id);
-        RemoveCabinetMember(actor);
-        data.CabinetMembers.Insert(0, actor.id);
+        if (!CabinetFit(person)) return false;
+        OfficeIdentity identity = person.GetIdentity();
+        if (identity == null) return false;
+        if (GetCabinetLeaderPerson().Id == person.Id) return false;
+        bool wasCabinetMember = data.CabinetMembers.Contains(person.Id);
+        RemoveCabinetMember(person);
+        data.CabinetMembers.Insert(0, person.Id);
         identity.EnterCabinet();
         if (!wasCabinetMember)
         {
-            actor.RecordPersonalHistory(LM.Get("personal_history_joined_cabinet"));
+            person.Note(LM.Get("personal_history_joined_cabinet"));
         }
-        actor.RecordPersonalHistory(LM.Get("personal_history_became_cabinet_leader"));
+        person.Note(LM.Get("personal_history_became_cabinet_leader"));
         return true;
     }
 
-    public Actor GetCabinetLeader()
-    {
-        return GetCabinetMembers().FirstOrDefault();
-    }
+    // 能不能在阁：在朝(纯净地图下没有实体的也算)、能任官
+    private bool CabinetFit(PersonView person) =>
+        person.Alive && person.Id > 0 && CourtSystem.Present(person) && person.CanServeOffice(CoreKingdom);
 
-    public List<Actor> GetCabinetMembers()
+    // 首辅的实体(首辅没有实体时为空，要名字、派系的用 GetCabinetLeaderPerson)
+    public Actor GetCabinetLeader() => GetCabinetLeaderPerson().Body;
+
+    public PersonView GetCabinetLeaderPerson() => GetCabinetPeople().FirstOrDefault();
+
+    // 首辅所属派系(按人认)
+    public FixedFaction GetCabinetLeaderFaction() => CourtSystem.FactionOf(this, GetCabinetLeaderPerson());
+
+    // 地图上有实体的阁员(选帝侯、元老都是实体；律令内阁纯净地图下多半没有实体，要全体的用 GetCabinetPeople)
+    public List<Actor> GetCabinetMembers() =>
+        GetCabinetPeople().Where(person => person.Body != null).Select(person => person.Body).ToList();
+
+    // 全体阁员(人物视图，首辅在前)：顺手剔掉死了、不能任官的人；落成换了编号的改记新编号
+    public List<PersonView> GetCabinetPeople()
     {
         List<long> validIds = new List<long>();
-        List<Actor> members = new List<Actor>();
-        foreach (long actorId in data.CabinetMembers ?? new List<long>())
+        List<PersonView> members = new List<PersonView>();
+        foreach (long storedId in data.CabinetMembers ?? new List<long>())
         {
-            Actor actor = World.world.units.get(actorId);
-            if (actor == null || !actor.CanServeOffice(CoreKingdom))
+            PersonView person = storedId > 0 ? PersonView.Of(storedId, -1L) : default;
+            if (!CabinetFit(person))
             {
-                actor?.GetIdentity()?.ExitCabinet();
+                if (storedId > 0) PersonExtras.Get(storedId)?.officeIdentity?.ExitCabinet();
                 continue;
             }
-            if (validIds.Contains(actorId)) continue;
-            validIds.Add(actorId);
-            members.Add(actor);
+            long id = person.Id;
+            if (validIds.Contains(id)) continue;
+            validIds.Add(id);
+            members.Add(person);
         }
         if (data.CabinetMembers == null || !data.CabinetMembers.SequenceEqual(validIds))
             data.CabinetMembers = validIds;
@@ -1558,12 +1578,28 @@ public class Empire : MetaObject<EmpireData>
 
     public bool RemoveCabinetMember(Actor actor)
     {
+        if (actor == null) return false;
         if (actor.HasOfficeIdentity())
         {
             OfficeIdentity identity = actor.GetIdentity();
             identity.ExitCabinet();
         }
         data.CabinetMembers.Remove(actor.id);
+        return true;
+    }
+
+    public bool RemoveCabinetMember(PersonView person)
+    {
+        if (person.Body != null) return RemoveCabinetMember(person.Body);
+        return RemoveCabinetMember(person.Id);
+    }
+
+    // 按人物编号出阁(没有实体的阁员；官身里的阁员标记一并去掉)
+    public bool RemoveCabinetMember(long personId)
+    {
+        if (personId <= 0) return false;
+        PersonExtras.Get(personId)?.officeIdentity?.ExitCabinet();
+        data.CabinetMembers.Remove(personId);
         return true;
     }
 
@@ -3727,12 +3763,36 @@ public class Empire : MetaObject<EmpireData>
         PersonalClanIdentity person = PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id);
         if (!KinRoster.Virtual(person)) return default;
         PersonView view = PersonView.Of(person);
-        return view.Kingdom?.GetEmpire() == this ? view : default;
+        // 归哪朝按官职所属认(中枢官看所在朝廷)，不在任的(太后、外戚)看族谱记的城(见 FactionPeople.EmpireOf)
+        return FactionPeople.EmpireOf(view) == this ? view : default;
     }
 
     public bool IsCurrentPowerfulMinister(Actor actor)
     {
         return actor != null && GetPowerfulMinister()?.id == actor.id;
+    }
+
+    // 真要权臣本人办事(挂帅出征、据京称帝)：转成了虚拟族人的这时落成，权臣记新编号(见 ResolvePowerfulMinister)；
+    // 只读、判身份用 GetPowerfulMinisterPerson / CourtSystem.MinisterPerson
+    public Actor TakePowerfulMinister()
+    {
+        bool wasVirtual = data != null && data.powerful_minister_id > 0 &&
+                          KinRoster.Virtual(PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id));
+        Actor actor = ResolvePowerfulMinister(realize: true);
+        if (wasVirtual) SeatMinisterAtCourt(actor);
+        return actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom?.GetEmpire() == this ? actor : null;
+    }
+
+    // 为办事刚落成的权臣落在籍贯城(见 VirtualGenealogySystem.Realize)，人不在京城就不算中枢大臣、挂不了帅：迁到核心国都城。
+    // 君主、城主不动(他们本来就是实体，不会是为这件事落成的)
+    public void SeatMinisterAtCourt(Actor actor)
+    {
+        Kingdom core = CoreKingdom;
+        City capital = core?.capital;
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || actor.isCityLeader() ||
+            capital?.data == null || capital.isRekt()) return;
+        if (actor.city != capital) actor.joinCity(capital);
+        if (actor.kingdom != core) actor.setKingdom(core);
     }
 
     public string GetPowerfulMinisterStatusText()
@@ -3754,18 +3814,27 @@ public class Empire : MetaObject<EmpireData>
         };
     }
 
-    private bool IsCentralMinister(Actor actor)
+    // 中枢大臣：在核心国中央任官、成年、不是君主、不是皇族。按人认(2026-12-01 第 7 期)：纯净地图下有没有实体同一口径——
+    // 归属按官职认(中枢官职挂在核心国就是本朝中枢，见 FactionPeople.EmpireOf)，不看人住在哪(落成的人落在籍贯城，以前就此不算中枢、
+    // 权臣锁定了却起不了图谋)；有小人的模式照旧还要人在核心国
+    private bool IsCentralMinister(Actor actor) => IsCentralMinister(PersonView.Of(actor));
+
+    private bool IsCentralMinister(PersonView person)
     {
-        if (actor == null || actor.isRekt() || actor.isKing() || !actor.isAdult() ||
-            actor.kingdom != CoreKingdom || SpecificClanManager.SameLineage(actor.GetSpecificClan(), EmpireSpecificClan)) return false;
-        OfficeObject office = actor.GetOffice();
-        return office != null && !office.is_local && office.actor_id == actor.id && office.meta_object == CoreKingdom;
+        if (!person.Alive || person.IsKing || !person.Adult) return false;
+        if (!PureMapMode.Enabled && (person.Body == null || person.Body.kingdom != CoreKingdom)) return false;
+        if (SpecificClanManager.SameLineage(FactionPeople.ClanOf(person), EmpireSpecificClan)) return false;
+        OfficeObject office = person.GetOffice();
+        return office != null && !office.is_local && office.meta_object == CoreKingdom;
     }
 
-    private bool HasCentralMinisterSupport(Actor actor, Regime currentRegime)
+    private bool HasCentralMinisterSupport(Actor actor, Regime currentRegime) =>
+        HasCentralMinisterSupport(PersonView.Of(actor), currentRegime);
+
+    private bool HasCentralMinisterSupport(PersonView person, Regime currentRegime)
     {
         FixedFaction dominant = currentRegime?.GetDominateFaction();
-        return dominant != null && dominant.TotalPower > 0 && actor?.GetFaction() == dominant;
+        return dominant != null && dominant.TotalPower > 0 && person.Alive && CourtSystem.FactionOf(this, person) == dominant;
     }
 
     // 太后与皇帝生母按人物视图认，不落成(2026-12-01)：以前转成了虚拟族人的一问就落成(每月挑权臣、每回议立、
@@ -3809,7 +3878,7 @@ public class Empire : MetaObject<EmpireData>
     // 太后能不能辅政(同 IsValidRegencyCandidate；没有实体的按人物视图：成年、在本帝国)
     private bool ValidRegency(PersonView person) =>
         person.Body != null ? IsValidRegencyCandidate(person.Body)
-            : person.Alive && person.Adult && person.Kingdom?.GetEmpire() == this;
+            : person.Alive && person.Adult && FactionPeople.EmpireOf(person) == this;
 
     // 议立新君的定策者：皇位空缺时先帝的皇后即太后(见 SuccessionCouncilSystem)；不落成
     public PersonView EmpressDowagerForCouncil() => PreviousEmperorWifePerson();
@@ -3842,28 +3911,42 @@ public class Empire : MetaObject<EmpireData>
                data.powerful_minister_id == actor.id;
     }
 
+    private bool IsEmpressDowager(PersonView person) =>
+        person.Alive && data.powerful_minister_is_empress_dowager && data.powerful_minister_id == person.Id;
+
     private bool IsValidRegencyCandidate(Actor actor)
     {
         return actor != null && !actor.isRekt() && actor.isAdult() && actor != Emperor &&
                actor.kingdom?.GetEmpire() == this;
     }
 
-    private bool HasPowerfulMinisterSupport(Actor actor, Regime currentRegime)
+    // 记着的权臣是不是这个人：有实体的同 IsCurrentPowerfulMinister(Actor)；纯净地图下没有实体的看权臣的人物视图
+    private bool IsCurrentPowerfulMinister(PersonView person)
     {
-        return IsEmpressDowager(actor) ||
-               (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(actor) && ConsortKinSystem.Backed(this)) ||
-               (data.powerful_minister_is_regent && RealisticAgeSystem.IsMinor(Emperor) &&
-                IsCurrentPowerfulMinister(actor)) || HasCentralMinisterSupport(actor, currentRegime);
+        if (!person.Alive || person.Id <= 0) return false;
+        if (person.Body != null) return IsCurrentPowerfulMinister(person.Body);
+        return PureMapMode.Enabled && GetPowerfulMinisterPerson().Id == person.Id;
     }
 
-    private bool IsValidPowerfulMinister(Actor actor)
+    private bool HasPowerfulMinisterSupport(Actor actor, Regime currentRegime) =>
+        HasPowerfulMinisterSupport(PersonView.Of(actor), currentRegime);
+
+    private bool HasPowerfulMinisterSupport(PersonView person, Regime currentRegime)
     {
-        if (IsCentralMinister(actor)) return true;
+        return IsEmpressDowager(person) ||
+               (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(person) && ConsortKinSystem.Backed(this)) ||
+               (data.powerful_minister_is_regent && RealisticAgeSystem.IsMinor(Emperor) &&
+                IsCurrentPowerfulMinister(person)) || HasCentralMinisterSupport(person, currentRegime);
+    }
+
+    private bool IsValidPowerfulMinister(PersonView person)
+    {
+        if (IsCentralMinister(person)) return true;
         // 外戚专权不必身居中枢
-        if (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(actor) && IsValidRegencyCandidate(actor) &&
+        if (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(person) && ValidRegency(person) &&
             ConsortKinSystem.Backed(this)) return true;
         return data.powerful_minister_is_regent && RealisticAgeSystem.IsMinor(Emperor) &&
-               IsCurrentPowerfulMinister(actor) && IsValidRegencyCandidate(actor);
+               IsCurrentPowerfulMinister(person) && ValidRegency(person);
     }
 
     private bool HasStrongEmperor()
@@ -3887,28 +3970,51 @@ public class Empire : MetaObject<EmpireData>
             Date.getMonthsSince(data.powerful_minister_regency_end_timestamp) < PowerfulMinisterRules.RegencyRecoveryMonths;
     }
 
-    private bool IsEligiblePowerBase(Actor actor, Regime currentRegime, bool requireInitialInfluence,
+    private bool IsEligiblePowerBase(PersonView person, Regime currentRegime, bool requireInitialInfluence,
         out bool isRegent)
     {
         isRegent = false;
-        if (!IsCentralMinister(actor) || currentRegime?.type != RegimeType.LvLing) return false;
-        Actor cabinetLeader = GetCabinetLeader();
+        if (!IsCentralMinister(person) || currentRegime?.type != RegimeType.LvLing) return false;
+        long cabinetLeader = GetCabinetLeaderPerson().Id;
         isRegent = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor) &&
-            cabinetLeader?.id == actor.id;
+            cabinetLeader == person.Id;
         if (isRegent) return true;
-        bool isFactionLeader = actor.GetFaction()?.GetLeader()?.id == actor.id;
-        bool isShangshu = actor.GetOffice()?.officeType == 4;
-        if (cabinetLeader?.id != actor.id && !isFactionLeader && !isShangshu) return false;
-        return !requireInitialInfluence || actor.renown >= PowerfulMinisterRules.EntryInfluence;
+        // 派系首领按人认(FixedFaction.GetLeaderPerson：纯净地图下首领可以没有实体)
+        bool isFactionLeader = (CourtSystem.FactionOf(this, person)?.GetLeaderPerson() ?? default).Id == person.Id;
+        bool isShangshu = person.GetOffice()?.officeType == 4;
+        if (cabinetLeader != person.Id && !isFactionLeader && !isShangshu) return false;
+        return !requireInitialInfluence || person.Renown >= PowerfulMinisterRules.EntryInfluence;
     }
 
-    private Actor FindPowerfulMinisterCandidate(Regime currentRegime, out bool isRegent,
+    // 记着的权臣(不落成)：有小人的模式只认地图上的(同以前)；纯净地图下没有实体的按族谱认
+    private PersonView StoredMinister()
+    {
+        Actor body = ResolvePowerfulMinister();
+        if (body != null || !PureMapMode.Enabled) return PersonView.Of(body);
+        if (data.powerful_minister_id <= 0) return default;
+        PersonalClanIdentity person = PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id);
+        return KinRoster.Virtual(person) ? PersonView.Of(person) : default;
+    }
+
+    private static List<PersonView> DistinctPeople(IEnumerable<PersonView> people)
+    {
+        var seen = new HashSet<long>();
+        var result = new List<PersonView>();
+        foreach (PersonView person in people)
+            if (person.Alive && person.Id > 0 && seen.Add(person.Id)) result.Add(person);
+        return result;
+    }
+
+    // 权臣人选按人认(2026-12-01 第 7 期)：纯净地图下中枢官员(官职表任上者)、太后、外戚首领、辅政大臣都可以没有实体，
+    // 挑人不落成；有小人的模式同以前(太后临朝、外戚辅政时落成)
+    private PersonView FindPowerfulMinisterCandidate(Regime currentRegime, out bool isRegent,
         out bool isEmpressDowager, out bool isFormerEmpress)
     {
         isRegent = false;
         isEmpressDowager = false;
         isFormerEmpress = false;
-        Actor current = GetPowerfulMinister();
+        bool pure = PureMapMode.Enabled;
+        PersonView current = pure ? GetPowerfulMinisterPerson() : PersonView.Of(GetPowerfulMinister());
 
         // Once powerful-minister progress is above 70%, the current holder is
         // protected from replacement. Resolve the stored actor directly so
@@ -3917,93 +4023,147 @@ public class Empire : MetaObject<EmpireData>
         // or is otherwise removed from the world.
         if (data.powerful_minister_progress > 70 && data.powerful_minister_id > 0)
         {
-            Actor lockedCurrent = ResolvePowerfulMinister();
-            if (lockedCurrent != null && !lockedCurrent.isRekt())
+            PersonView lockedCurrent = StoredMinister();
+            if (lockedCurrent.Alive)
             {
                 isRegent = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor);
                 isEmpressDowager = data.powerful_minister_is_empress_dowager;
                 isFormerEmpress = data.powerful_minister_is_former_empress ||
-                    (isEmpressDowager && PreviousEmperorWifePerson().Body == lockedCurrent);
+                    (isEmpressDowager && PreviousEmperorWifePerson().Id == lockedCurrent.Id);
                 return lockedCurrent;
             }
         }
 
-        Actor cabinetLeader = GetCabinetLeader();
+        long cabinetLeader = GetCabinetLeaderPerson().Id;
         bool minorEmperor = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor);
-        var centralCandidates = data.centerOffice == null ? new List<Actor>() :
-            data.centerOffice.CoreOffices.Concat(data.centerOffice.Divisions).Concat(data.centerOffice.Harems)
-            .Distinct()
-            .Select(id => OfficeManager.Offices.TryGetValue(id, out var office) ? office.GetActor() : null)
-            .Where(IsCentralMinister).Distinct().ToList();
-        Actor normalCandidate;
+        List<PersonView> centralCandidates = data.centerOffice == null ? new List<PersonView>() :
+            DistinctPeople(data.centerOffice.CoreOffices.Concat(data.centerOffice.Divisions).Concat(data.centerOffice.Harems)
+                .Distinct()
+                .Select(id => OfficeManager.Offices.TryGetValue(id, out var office) ? CourtSystem.HolderOf(office) : default)
+                .Where(person => IsCentralMinister(person)));
         if (minorEmperor)
         {
             // A child emperor always receives an available adult regent. Office rank and the
             // ordinary 300-influence entry gate only determine preference, never eligibility.
-            // 太后按人物视图认，不落成；真由她临朝时才落成(见 PresentDowager)
+            // 太后按人物视图认，不落成；有小人的模式真由她临朝时才落成(见 PresentDowager)，纯净地图下临朝也不落成
             PersonView dowagerPerson = PreferredEmpressDowager(out bool dowagerIsFormerEmpress);
-            Actor dowager = dowagerPerson.Body;
-            normalCandidate = centralCandidates.Where(actor => actor?.id != dowager?.id)
-                .OrderByDescending(actor => actor.id == current?.id)
-                .ThenByDescending(actor => actor.id == cabinetLeader?.id)
-                .ThenByDescending(actor => HasCentralMinisterSupport(actor, currentRegime))
-                .ThenByDescending(actor => actor.renown)
-                .ThenByDescending(actor => actor.GetOrCreate().officeIdentity?.TotalPerformance ?? 0)
+            long dowagerId = pure ? (dowagerPerson.Alive ? dowagerPerson.Id : -1L) : (dowagerPerson.Body?.data?.id ?? -1L);
+            PersonView normalCandidate = centralCandidates.Where(person => person.Id != dowagerId)
+                .OrderByDescending(person => person.Id == current.Id)
+                .ThenByDescending(person => person.Id == cabinetLeader)
+                .ThenByDescending(person => HasCentralMinisterSupport(person, currentRegime))
+                .ThenByDescending(person => person.Renown)
+                .ThenByDescending(FactionPeople.Performance)
                 .FirstOrDefault();
-            normalCandidate ??= getUnits().Where(actor => IsValidRegencyCandidate(actor) &&
-                    actor.id != dowager?.id && actor.kingdom == CoreKingdom &&
-                    !SpecificClanManager.SameLineage(actor.GetSpecificClan(), EmpireSpecificClan))
-                .OrderByDescending(actor => actor.id == current?.id)
-                .ThenByDescending(actor => actor.renown).ThenBy(actor => actor.id).FirstOrDefault();
-            normalCandidate ??= getUnits().Where(actor => IsValidRegencyCandidate(actor) &&
-                    actor.id != dowager?.id && actor.kingdom == CoreKingdom)
-                .OrderByDescending(actor => actor.id == current?.id)
-                .ThenByDescending(actor => actor.renown).ThenBy(actor => actor.id).FirstOrDefault();
+            if (!normalCandidate.Alive) normalCandidate = RegencyFallback(current, dowagerId, outsiders: true);
+            if (!normalCandidate.Alive) normalCandidate = RegencyFallback(current, dowagerId, outsiders: false);
             // 外戚：外戚首领以大将军辅政，优先于朝臣与太后本人(见 ConsortKinSystem)
-            Actor consortRegent = ConsortKinSystem.RegentFor(this, normalCandidate);
-            if (consortRegent != null)
+            PersonView consortRegent = pure ? ConsortRegentPerson(normalCandidate)
+                : PersonView.Of(ConsortKinSystem.RegentFor(this, normalCandidate.Body));
+            if (consortRegent.Alive)
             {
                 isRegent = true;
                 return consortRegent;
             }
             if (PowerfulMinisterRules.ShouldPreferEmpressDowager(true, dowagerPerson.Alive,
-                    dowagerPerson.Alive ? dowagerPerson.Renown : 0, normalCandidate != null, normalCandidate?.renown ?? 0) &&
-                PresentDowager(dowagerPerson) is Actor regentDowager)
+                    dowagerPerson.Alive ? dowagerPerson.Renown : 0, normalCandidate.Alive,
+                    normalCandidate.Alive ? normalCandidate.Renown : 0))
             {
-                isRegent = true;
-                isEmpressDowager = true;
-                isFormerEmpress = dowagerIsFormerEmpress;
-                return regentDowager;
+                PersonView regentDowager = pure ? dowagerPerson : PersonView.Of(PresentDowager(dowagerPerson));
+                if (regentDowager.Alive)
+                {
+                    isRegent = true;
+                    isEmpressDowager = true;
+                    isFormerEmpress = dowagerIsFormerEmpress;
+                    return regentDowager;
+                }
             }
-            if (normalCandidate != null)
+            if (normalCandidate.Alive)
             {
                 isRegent = true;
                 return normalCandidate;
             }
-            return null;
+            return default;
         }
         if (IsCentralMinister(current)) return current;
         // 外戚专权不必身居中枢：已在专权的照旧；皇帝庸弱昏聩、或年轻而有太后撑腰时外戚首领可以专权
-        if (current != null && data.powerful_minister_is_consort_kin && IsValidRegencyCandidate(current) &&
+        if (current.Alive && data.powerful_minister_is_consort_kin && ValidRegency(current) &&
             ConsortKinSystem.Backed(this)) return current;
-        Actor consort = ConsortKinSystem.DominantFor(this, PowerfulMinisterRules.EntryInfluence);
-        if (consort != null) return consort;
-        return centralCandidates.Where(actor => IsEligiblePowerBase(actor, currentRegime, true, out _))
-            .OrderByDescending(actor => actor.id == cabinetLeader?.id)
-            .ThenByDescending(actor => HasCentralMinisterSupport(actor, currentRegime))
-            .ThenByDescending(actor => actor.renown)
-            .ThenByDescending(actor => actor.GetOrCreate().officeIdentity?.TotalPerformance ?? 0)
+        PersonView consort = pure ? ConsortDominantPerson()
+            : PersonView.Of(ConsortKinSystem.DominantFor(this, PowerfulMinisterRules.EntryInfluence));
+        if (consort.Alive) return consort;
+        return centralCandidates.Where(person => IsEligiblePowerBase(person, currentRegime, true, out _))
+            .OrderByDescending(person => person.Id == cabinetLeader)
+            .ThenByDescending(person => HasCentralMinisterSupport(person, currentRegime))
+            .ThenByDescending(person => person.Renown)
+            .ThenByDescending(FactionPeople.Performance)
             .FirstOrDefault();
     }
 
+    // 幼主辅政的兜底人选：核心国里成年的人，outsiders 只要皇族以外的。纯净地图下另加核心国官职表上的任上者，
+    // 不限皇族那一轮再加宗室里的成年男子(按人认，不落成)
+    private PersonView RegencyFallback(PersonView current, long dowagerId, bool outsiders)
+    {
+        bool Outside(PersonView person) =>
+            !outsiders || !SpecificClanManager.SameLineage(FactionPeople.ClanOf(person), EmpireSpecificClan);
+        IEnumerable<PersonView> pool = getUnits()
+            .Where(actor => IsValidRegencyCandidate(actor) && actor.id != dowagerId && actor.kingdom == CoreKingdom &&
+                            (!outsiders || !SpecificClanManager.SameLineage(actor.GetSpecificClan(), EmpireSpecificClan)))
+            .Select(actor => PersonView.Of(actor));
+        if (PureMapMode.Enabled)
+        {
+            IEnumerable<PersonView> extra = CourtSystem.CoreOfficeHolders(CoreKingdom);
+            if (!outsiders) extra = extra.Concat(VirtualDynastMen(Emperor?.id ?? -1L).Select(person => PersonView.Of(person)));
+            pool = pool.Concat(extra.Where(person => person.Body == null && person.Id != dowagerId && ValidRegency(person) &&
+                                                     person.Kingdom == CoreKingdom && Outside(person)));
+        }
+        return pool.Where(person => person.Alive)
+            .OrderByDescending(person => person.Id == current.Id)
+            .ThenByDescending(person => person.Renown).ThenBy(person => person.Id).FirstOrDefault();
+    }
+
+    // 外戚首领以大将军辅政(同 ConsortKinSystem.RegentFor：名望不低于朝中辅政人选的一半)，按人物视图判，不落成
+    private PersonView ConsortRegentPerson(PersonView courtCandidate)
+    {
+        float need = (courtCandidate.Alive ? courtCandidate.Renown : 0) * 0.5f;
+        PersonView chief = ConsortKinSystem.ChiefPerson(this);
+        return chief.Alive && chief.Renown >= need ? chief : default;
+    }
+
+    // 外戚首领专权(同 ConsortKinSystem.DominantFor)，按人物视图判，不落成
+    private PersonView ConsortDominantPerson()
+    {
+        if (!ConsortKinSystem.Backed(this)) return default;
+        PersonView chief = ConsortKinSystem.ChiefPerson(this);
+        return chief.Alive && chief.Renown >= PowerfulMinisterRules.EntryInfluence ? chief : default;
+    }
+
+    // 封了虚封(公、王)的爵：官身、爵位按人物编号存在扩展数据里，有没有实体都这样读
+    private bool HasVirtualEnfeoff(PersonView person)
+    {
+        ActorExtension.ActorExtraData extra = person.Alive && person.Id > 0 ? PersonExtras.Get(person.Id) : null;
+        return extra != null && data != null && extra.virtual_enfeoff && extra.virtual_enfeoff_empire_id == data.id;
+    }
+
+    private long VirtualEnfeoffTitle(PersonView person) =>
+        person.Id > 0 ? PersonExtras.Get(person.Id)?.virtual_enfeoff_title_id ?? -1L : -1L;
+
     private void UpdatePowerfulMinister(Regime currentRegime)
+    {
+        UpdatePowerfulMinisterProgress(currentRegime);
+        // 纯净地图下权臣平时是纯数据；到了要图谋(废立、篡位、加九锡、封公)时才落成，交给原版谋划(见 PresentMinisterForPlot)
+        if (PureMapMode.Enabled && currentRegime?.type == RegimeType.LvLing) PresentMinisterForPlot();
+    }
+
+    private void UpdatePowerfulMinisterProgress(Regime currentRegime)
     {
         Actor emperor = Emperor;
         if (currentRegime?.type != RegimeType.LvLing) { ClearPowerfulMinister(); return; }
-        // 记着的权臣转成了虚拟族人(并回人口)：月结要他本人接着专权，这时落成(读权臣不落成，见 GetPowerfulMinister)；
-        // 帝位虚悬时也先落成(继承廷议里权臣要出面，见 SuccessionCouncilSystem)。落成了却没再选上的，下面当场并回人口
+        // 有小人的模式：记着的权臣转成了虚拟族人(并回人口)，月结要他本人接着专权，这时落成(读权臣不落成，见 GetPowerfulMinister)；
+        // 帝位虚悬时也先落成(继承廷议里权臣要出面，见 SuccessionCouncilSystem)。落成了却没再选上的，下面当场并回人口。
+        // 纯净地图下不为月结落成(2026-12-01 第 7 期)：挑人、专权进度、名望、生平都按人物视图读写
         Actor revived = null;
-        if (data.powerful_minister_id > 0 &&
+        if (!PureMapMode.Enabled && data.powerful_minister_id > 0 &&
             KinRoster.Virtual(PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id)))
             revived = ResolvePowerfulMinister(realize: true);
         if (emperor == null || emperor.isRekt())
@@ -4011,41 +4171,42 @@ public class Empire : MetaObject<EmpireData>
             data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
             return;
         }
-        Actor candidate = FindPowerfulMinisterCandidate(currentRegime, out bool isRegent,
+        PersonView candidate = FindPowerfulMinisterCandidate(currentRegime, out bool isRegent,
             out bool isEmpressDowager, out bool isFormerEmpress);
+        long candidateId = candidate.Alive ? candidate.Id : -1L;
         EmpireCraftDebugProbe.Observe("powerful_minister.candidate", id.ToString(),
-            $"{emperor.id}:{candidate?.id ?? -1L}:{isRegent}:{isEmpressDowager}:{isFormerEmpress}", () =>
+            $"{emperor.id}:{candidateId}:{isRegent}:{isEmpressDowager}:{isFormerEmpress}", () =>
                 $"empire={GetEmpireFullName()}({id}), emperor={emperor.getName()}({emperor.id}), " +
                 $"emperorRenown={emperor.renown}, emperorAdult={emperor.isAdult()}, " +
-                $"candidate={candidate?.getName() ?? "none"}({candidate?.id ?? -1L}), " +
-                $"candidateRenown={candidate?.renown ?? 0}, regent={isRegent}, " +
+                $"candidate={(candidate.Alive ? candidate.Name : "none")}({candidateId}), " +
+                $"candidateRenown={(candidate.Alive ? candidate.Renown : 0)}, regent={isRegent}, " +
                 $"empressDowager={isEmpressDowager}, formerEmpress={isFormerEmpress}, regime={currentRegime.type}");
-        if (candidate?.id != data.powerful_minister_id && data.is_been_controlled)
+        if (candidateId != data.powerful_minister_id && data.is_been_controlled)
         {
-            Actor previous = ResolvePowerfulMinister();
-            if (previous != null && !previous.isRekt()) RecordMinisterTransition(previous, "history_minister_lost_control");
+            PersonView previous = StoredMinister();
+            if (previous.Alive) RecordMinisterTransition(previous, "history_minister_lost_control");
         }
-        if (revived != null && revived != candidate) VirtualGenealogySystem.Unrealize(revived);
-        if (candidate == null)
+        if (revived != null && revived.id != candidateId) VirtualGenealogySystem.Unrealize(revived);
+        if (!candidate.Alive)
         {
             ClearPowerfulMinister();
             return;
         }
-        if (data.powerful_minister_id != candidate.id)
+        if (data.powerful_minister_id != candidate.Id)
         {
             ClearPowerfulMinister();
-            data.powerful_minister_id = candidate.id;
-            data.powerful_minister_identity_id = candidate.GetPersonalIdentity()?.id ?? -1L;
+            data.powerful_minister_id = candidate.Id;
+            data.powerful_minister_identity_id = candidate.Identity?.id ?? -1L;
             data.powerful_minister_progress = 0;
             data.powerful_minister_is_regent = isRegent;
             data.powerful_minister_is_empress_dowager = isEmpressDowager;
             data.powerful_minister_is_former_empress = isFormerEmpress;
-            data.powerful_minister_is_consort_kin = !isEmpressDowager && ConsortKinSystem.IsConsortKin(this, candidate);
+            data.powerful_minister_is_consort_kin = !isEmpressDowager && CourtSystem.IsConsortKin(this, candidate);
             data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
             data.powerful_minister_emperor_id = emperor.id;
-            if (candidate.HasVirtualEnfeoff(this))
+            if (HasVirtualEnfeoff(candidate))
             {
-                var titleData = candidate.GetOrCreate();
+                ActorExtension.ActorExtraData titleData = PersonExtras.Get(candidate.Id);
                 data.powerful_minister_title_id = titleData.virtual_enfeoff_title_id;
                 data.powerful_minister_stage = titleData.virtual_enfeoff_peerage_key == "default_peerages_2"
                     ? PowerfulMinisterStageKing : PowerfulMinisterStageDuke;
@@ -4095,28 +4256,29 @@ public class Empire : MetaObject<EmpireData>
         if (elapsedMonths < 1) return;
         data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
         bool hasSupport = HasPowerfulMinisterSupport(candidate, currentRegime);
-        bool chiefAndLeader = GetCabinetLeader()?.id == candidate.id &&
-            hasSupport && candidate.GetFaction()?.GetLeader()?.id == candidate.id;
+        bool chiefAndLeader = GetCabinetLeaderPerson().Id == candidate.Id &&
+            hasSupport && (CourtSystem.FactionOf(this, candidate)?.GetLeaderPerson() ?? default).Id == candidate.Id;
         int monthlyChange = PowerfulMinisterRules.MonthlyChange(isRegent, chiefAndLeader, hasSupport,
             HasStrongEmperor(), IsRegencyEnding(), HasVulnerableNewEmperor(),
             PowerfulMinisterRules.IsMandateCollapsed(Mandate));
         // 庸弱、昏聩、荒淫之君在位，权臣(外戚)坐大更快(见 RulerQualitySystem)
         if (monthlyChange > 0) monthlyChange += RulerQualitySystem.MinisterBonus(emperor);
         // 一派独大(文臣专权、外戚干政等)，这一派的人做权臣更快，强势皇帝也压不太住(见 FactionBalanceSystem)
-        monthlyChange += FactionBalanceSystem.MinisterBonus(this, candidate);
+        monthlyChange += MinisterImbalanceBonus(candidate);
         monthlyChange = PowerfulMinisterRules.ApplyMandate(monthlyChange, Mandate);
         monthlyChange = PowerfulMinisterRules.ApplyEmpressDowagerRate(monthlyChange, isEmpressDowager);
         // 军机处：成年皇帝亲裁，权臣坐大慢到三分之一(见 LateImperialSystem)
         monthlyChange = LateImperialSystem.MinisterGrowth(this, monthlyChange, isRegent || isEmpressDowager);
         int previousProgress = data.powerful_minister_progress;
         data.powerful_minister_progress = PowerfulMinisterRules.Advance(data.powerful_minister_progress,
-            candidate.renown, elapsedMonths, monthlyChange, out int cost);
-        candidate.data.renown -= cost;
+            candidate.Renown, elapsedMonths, monthlyChange, out int cost);
+        // 专权耗名望：没有实体的按人物视图记(虚拟名望)
+        candidate.AddRenown(-cost);
         EmpireCraftDebugProbe.Hit("powerful_minister.progress", () =>
             $"empire={GetEmpireFullName()}({id}), emperor={emperor.getName()}({emperor.id}), " +
-            $"minister={candidate.getName()}({candidate.id}), progress={previousProgress}->" +
+            $"minister={candidate.Name}({candidate.Id}), progress={previousProgress}->" +
             $"{data.powerful_minister_progress}, elapsedMonths={elapsedMonths}, monthlyChange={monthlyChange}, " +
-            $"renownCost={cost}, remainingRenown={candidate.renown}, mandate={Mandate}, " +
+            $"renownCost={cost}, remainingRenown={candidate.Renown}, mandate={Mandate}, " +
             $"support={hasSupport}, chiefAndLeader={chiefAndLeader}, regent={isRegent}, " +
             $"empressDowager={isEmpressDowager}");
         if (data.is_been_controlled && data.powerful_minister_progress < PowerfulMinisterRules.ReleaseControlBelow)
@@ -4130,21 +4292,66 @@ public class Empire : MetaObject<EmpireData>
             data.powerful_minister_stage = PowerfulMinisterStageDominant;
         data.powerful_minister_stage_timestamp = World.world.getCurWorldTime();
         data.is_been_controlled = true;
-        TranslateHelper.LogPowerfulMinisterControlsCourt(candidate, this);
+        LogMinisterControlsCourt(candidate);
         this.RecordHistory(directContent: string.Format(LM.Get("history_powerful_minister_controls_court"),
-            candidate.getName(), emperor?.getName() ?? ""), actorId: candidate.id);
-        candidate.RecordPersonalHistory(string.Format(LM.Get("personal_history_powerful_minister_controls_court"),
+            candidate.Name, emperor?.getName() ?? ""), actorId: candidate.Id);
+        candidate.Note(string.Format(LM.Get("personal_history_powerful_minister_controls_court"),
             GetEmpireName()), relatedActorId: emperor?.id ?? -1L);
         emperor?.RecordPersonalHistory(string.Format(LM.Get("personal_history_became_puppet"),
-            candidate.getName()), relatedActorId: candidate.id);
+            candidate.Name), relatedActorId: candidate.Id);
     }
 
-    private void RecordMinisterTransition(Actor minister, string key)
+    // 一派独大时这一派(或外戚)的人做权臣更快(同 FactionBalanceSystem.MinisterBonus，派系、外家按人认)
+    private int MinisterImbalanceBonus(PersonView candidate)
     {
-        string content = string.Format(LM.Get(key), minister.getName(), Emperor?.getName() ?? "", GetEmpireFullName());
-        this.RecordHistory(directContent: content, actorId: minister.id);
-        minister.RecordPersonalHistory(content, relatedActorId: Emperor?.id ?? -1L);
-        Emperor?.RecordPersonalHistory(content, relatedActorId: minister.id);
+        if (candidate.Body != null) return FactionBalanceSystem.MinisterBonus(this, candidate.Body);
+        if (!candidate.Alive) return 0;
+        FactionBalanceSystem.Direction direction = FactionBalanceSystem.Current(this);
+        if (direction is FactionBalanceSystem.Direction.None or FactionBalanceSystem.Direction.Military or
+            FactionBalanceSystem.Direction.Regional) return 0;
+        bool ours = CourtSystem.FactionOf(this, candidate)?.GetID() == data.faction_imbalance_id ||
+                    direction == FactionBalanceSystem.Direction.Consort && CourtSystem.IsConsortKin(this, candidate);
+        return ours ? Mathf.Clamp(Mathf.RoundToInt(FactionBalanceSystem.Imbalance(this) / 33f), 1, 3) : 0;
+    }
+
+    // 权臣挟制朝廷的世界纪事：有实体的照原版写；没有实体的颜色用他所在国(找不到用本朝)的
+    private void LogMinisterControlsCourt(PersonView minister)
+    {
+        if (minister.Body != null)
+        {
+            TranslateHelper.LogPowerfulMinisterControlsCourt(minister.Body, this);
+            return;
+        }
+        Kingdom home = minister.Kingdom ?? CoreKingdom;
+        new WorldLogMessage(EmpireCraftWorldLogLibrary.powerful_minister_controls_court_log,
+            minister.Name, Emperor?.getName() ?? "", GetEmpireName())
+        {
+            color_special1 = home?.getColor()?._color_text ?? getColor()._color_text,
+            color_special2 = getColor()._color_text,
+            color_special3 = getColor()._color_text
+        }.add();
+    }
+
+    // 纯净地图下权臣是纯数据：要图谋(废立、篡位、加九锡、封公，条件都按人物视图判)时才落成，交给原版谋划
+    // (见 EmpireCraftKingdomBehCheckPlots.CheckPowerfulMinisterPlot)；落成后作权臣留在地图上(见 PersonRef.Keeps)
+    private void PresentMinisterForPlot()
+    {
+        PersonView minister = GetPowerfulMinisterPerson();
+        if (!minister.Virtual || !MinisterPlotDue(minister)) return;
+        SeatMinisterAtCourt(ResolvePowerfulMinister(realize: true));
+    }
+
+    private bool MinisterPlotDue(PersonView minister) =>
+        CanEmpressDowagerInstallSon(minister) || CanPowerfulMinisterUsurp(minister) ||
+        CanPowerfulMinisterReceiveNineBestowments(minister) || CanPowerfulMinisterSeekDukedom(minister);
+
+    // 权臣进退记进帝国纪事与各人生平(没有实体的权臣记进族谱)
+    private void RecordMinisterTransition(PersonView minister, string key)
+    {
+        string content = string.Format(LM.Get(key), minister.Name, Emperor?.getName() ?? "", GetEmpireFullName());
+        this.RecordHistory(directContent: content, actorId: minister.Id);
+        minister.Note(content, relatedActorId: Emperor?.id ?? -1L);
+        Emperor?.RecordPersonalHistory(content, relatedActorId: minister.Id);
     }
 
     // 外戚(见 ConsortKinSystem)用到的太后(人物视图，不落成)与重置权臣
@@ -4169,18 +4376,20 @@ public class Empire : MetaObject<EmpireData>
         data.is_been_controlled = false;
     }
 
-    private bool CanAdvanceMinisterPlot(Actor actor)
+    // 权臣图谋的各项条件按人认(2026-12-01 第 7 期)：纯净地图下权臣平时没有实体，先按人物视图判够不够图谋，够了才落成
+    // (见 PresentMinisterForPlot)；有实体的照旧
+    private bool CanAdvanceMinisterPlot(PersonView minister)
     {
         if (ConstitutionalSuccessionSystem.ThroneBound(this)) return false;
         Regime currentRegime = CoreKingdom?.GetRegime();
-        if (!IsCurrentPowerfulMinister(actor) || !IsValidPowerfulMinister(actor) ||
+        if (!IsCurrentPowerfulMinister(minister) || !IsValidPowerfulMinister(minister) ||
             currentRegime?.type != RegimeType.LvLing || Emperor == null || Emperor.isRekt() ||
             data.powerful_minister_emperor_id != Emperor.id ||
             data.powerful_minister_stage_timestamp < 0) return false;
         bool regencyEnding = IsRegencyEnding() || (data.powerful_minister_is_regent && !RealisticAgeSystem.IsMinor(Emperor));
         return PowerfulMinisterRules.CanAdvance(data.is_been_controlled, data.powerful_minister_progress,
-            HasPowerfulMinisterSupport(actor, currentRegime), HasStrongEmperor(), regencyEnding,
-            HasUsurpingDisposition(actor), Date.getMonthsSince(data.powerful_minister_stage_timestamp),
+            HasPowerfulMinisterSupport(minister, currentRegime), HasStrongEmperor(), regencyEnding,
+            HasUsurpingDisposition(minister), Date.getMonthsSince(data.powerful_minister_stage_timestamp),
             data.powerful_minister_stage == PowerfulMinisterStageKing,
             PowerfulMinisterRules.IsMandateCollapsed(Mandate));
     }
@@ -4228,9 +4437,11 @@ public class Empire : MetaObject<EmpireData>
     // 废掉当今皇帝，另立皇族的人(先立亲子，没有就挑宗室里的成年男子)
     public bool IsHaremPower(Actor actor) => actor?.data != null && actor.isSexFemale();
 
-    private bool HaremBarred(Actor actor)
+    private bool HaremBarred(Actor actor) => actor?.data != null && HaremBarred(PersonView.Of(actor));
+
+    private bool HaremBarred(PersonView person)
     {
-        if (!IsHaremPower(actor) || CoreKingdom == null) return false;
+        if (!person.Alive || person.Sex != ActorSex.Female || CoreKingdom == null) return false;
         try
         {
             return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(CoreKingdom)) == "Huaxia";
@@ -4277,11 +4488,32 @@ public class Empire : MetaObject<EmpireData>
                VirtualDynastMen(Emperor?.id ?? -1L).Any();
     }
 
-    public bool CanEmpressDowagerInstallSon(Actor actor)
+    // 没有实体的太后(女主)有没有可另立的人：亲子(地图上的、族谱里的)，华夏女主另看宗室成年男子(不落成)
+    private bool HasDepositionHeir(PersonView person)
     {
-        return (data.powerful_minister_is_former_empress && IsEmpressDowager(actor) || HaremBarred(actor)) &&
+        if (person.Body != null) return HasDepositionHeir(person.Body);
+        PersonalClanIdentity identity = person.Identity;
+        if (identity == null) return false;
+        long emperorId = Emperor?.id ?? -1L;
+        if (KinRoster.Children(identity).Any(child => child != null && child.sex == ActorSex.Male && child.mother == identity.id &&
+                                                      KinRoster.OnMap(child) && child._actor.isSexMale() &&
+                                                      child._actor.id != emperorId && child._actor.kingdom?.GetEmpire() == this))
+            return true;
+        if (VirtualDowagerSons(identity).Any()) return true;
+        if (!HaremBarred(person)) return false;
+        return getUnits().Any(unit => unit != null && !unit.isRekt() && unit.isAlive() && unit.isSexMale() && unit.isAdult() &&
+                                      unit.id != emperorId && unit.kingdom?.GetEmpire() == this &&
+                                      SpecificClanManager.SameLineage(unit.GetSpecificClan(), EmpireSpecificClan)) ||
+               VirtualDynastMen(emperorId).Any();
+    }
+
+    public bool CanEmpressDowagerInstallSon(Actor actor) => actor?.data != null && CanEmpressDowagerInstallSon(PersonView.Of(actor));
+
+    private bool CanEmpressDowagerInstallSon(PersonView person)
+    {
+        return (data.powerful_minister_is_former_empress && IsEmpressDowager(person) || HaremBarred(person)) &&
             data.powerful_minister_stage == PowerfulMinisterStageDominant &&
-            CanAdvanceMinisterPlot(actor) && HasDepositionHeir(actor);
+            CanAdvanceMinisterPlot(person) && HasDepositionHeir(person);
     }
 
     public bool CompleteEmpressDowagerInstallSon(Actor dowager)
@@ -4384,10 +4616,13 @@ public class Empire : MetaObject<EmpireData>
         return null;
     }
 
-    public bool CanPowerfulMinisterSeekDukedom(Actor actor)
+    public bool CanPowerfulMinisterSeekDukedom(Actor actor) =>
+        actor?.data != null && CanPowerfulMinisterSeekDukedom(PersonView.Of(actor));
+
+    private bool CanPowerfulMinisterSeekDukedom(PersonView minister)
     {
-        return !data.powerful_minister_is_former_empress && !HaremBarred(actor) && CanAdvanceMinisterPlot(actor) &&
-            data.powerful_minister_stage == PowerfulMinisterStageDominant && !actor.HasVirtualEnfeoff(this) &&
+        return !data.powerful_minister_is_former_empress && !HaremBarred(minister) && CanAdvanceMinisterPlot(minister) &&
+            data.powerful_minister_stage == PowerfulMinisterStageDominant && !HasVirtualEnfeoff(minister) &&
             FindMinisterDukedomTarget() != null;
     }
 
@@ -4470,11 +4705,14 @@ public class Empire : MetaObject<EmpireData>
         return true;
     }
 
-    public bool CanPowerfulMinisterReceiveNineBestowments(Actor actor)
+    public bool CanPowerfulMinisterReceiveNineBestowments(Actor actor) =>
+        actor?.data != null && CanPowerfulMinisterReceiveNineBestowments(PersonView.Of(actor));
+
+    private bool CanPowerfulMinisterReceiveNineBestowments(PersonView minister)
     {
-        return !data.powerful_minister_is_former_empress && !HaremBarred(actor) && CanAdvanceMinisterPlot(actor) &&
+        return !data.powerful_minister_is_former_empress && !HaremBarred(minister) && CanAdvanceMinisterPlot(minister) &&
             data.powerful_minister_stage == PowerfulMinisterStageDuke &&
-            actor.HasVirtualEnfeoff(this) && actor.GetOrCreate().virtual_enfeoff_title_id == data.powerful_minister_title_id;
+            HasVirtualEnfeoff(minister) && VirtualEnfeoffTitle(minister) == data.powerful_minister_title_id;
     }
 
     public bool GrantPowerfulMinisterNineBestowments(Actor actor)
@@ -4497,28 +4735,31 @@ public class Empire : MetaObject<EmpireData>
         return true;
     }
 
-    private static bool HasUsurpingDisposition(Actor actor)
-    {
-        return actor != null && (actor.hasTrait("evil") || actor.hasTrait("ambitious"));
-    }
+    // 有篡逆之心：邪恶、野心(特质按人物视图读，没有实体的读人物表)
+    private static bool HasUsurpingDisposition(PersonView person) =>
+        person.Alive && (person.HasTrait("evil") || person.HasTrait("ambitious"));
 
-    public bool CanPowerfulMinisterUsurp(Actor actor)
+    public bool CanPowerfulMinisterUsurp(Actor actor) => actor?.data != null && CanPowerfulMinisterUsurp(PersonView.Of(actor));
+
+    private bool CanPowerfulMinisterUsurp(PersonView minister)
     {
         // 开国气象(统一战争期间、统一后三十年)权臣不篡位(见 UnificationSystem)
         if (EmpireCraft.Scripts.GeneralSystems.UnificationSystem.InGrace(CoreKingdom)) return false;
-        if (data.powerful_minister_is_former_empress || HaremBarred(actor) || !CanAdvanceMinisterPlot(actor) ||
+        if (data.powerful_minister_is_former_empress || HaremBarred(minister) || !CanAdvanceMinisterPlot(minister) ||
             data.powerful_minister_stage != PowerfulMinisterStageKing ||
             data.powerful_minister_title_id <= 0) return false;
-        return actor.HasVirtualEnfeoff(this) &&
-            actor.GetOrCreate().virtual_enfeoff_title_id == data.powerful_minister_title_id;
+        return HasVirtualEnfeoff(minister) && VirtualEnfeoffTitle(minister) == data.powerful_minister_title_id;
     }
 
+    // 权臣称王后诸侯起兵反对的门槛：按权臣(人物视图，纯净地图下多半没有实体)的名望
     public int GetMinisterOppositionPenalty()
     {
-        Actor minister = data.minister_usurper_id == Emperor?.id ? Emperor :
-            data.is_been_controlled && data.powerful_minister_stage == PowerfulMinisterStageKing
-                ? GetPowerfulMinister() : null;
-        return minister == null || minister.isRekt() ? 0 : PowerfulMinisterRules.OppositionPenalty(minister.renown);
+        Actor emperor = Emperor;
+        if (emperor != null && data.minister_usurper_id == emperor.id)
+            return emperor.isRekt() ? 0 : PowerfulMinisterRules.OppositionPenalty(emperor.renown);
+        PersonView minister = data.is_been_controlled && data.powerful_minister_stage == PowerfulMinisterStageKing
+            ? CourtSystem.MinisterPerson(this) : default;
+        return minister.Alive ? PowerfulMinisterRules.OppositionPenalty(minister.Renown) : 0;
     }
 
     private City GetMinisterOpponentPowerBase(Actor actor)

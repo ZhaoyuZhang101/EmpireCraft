@@ -1285,7 +1285,7 @@ function booksStart(){
   var au=state.decrees&&state.decrees.audit||{people:[]};
   openSheet({title:t("bk_pick"),prefix:t("bk_title")+"：",note:t("bk_pick_note"),empty:t("au_none"),sent:"au_sent",
     items:(au.people||[]).map(function(pp){
-      return{label:pp.name,icon:"i_office",look:pp.look,pid:pp.id,sub:(pp.post?pp.post+" · ":"")+t("au_skill",pp.skill)+(pp.hits?" · "+t("rv_hits",pp.hits):""),payload:{id:"books_open",choice:pp.id}}})});
+      return{label:pp.name,icon:"i_office",look:pp.look,pid:pp.pid||pp.id,sub:(pp.post?pp.post+" · ":"")+t("au_skill",pp.skill)+(pp.hits?" · "+t("rv_hits",pp.hits):""),payload:{id:"books_open",choice:pp.id}}})});
 }
 function booksSheet(){
   bkSel=null;bkArm=null;
@@ -1999,7 +1999,7 @@ function renderReview(){
     if(reviewDown(p))tags.appendChild(el("span","tag amber",t("rv_down")));
     if(p.mark)tags.appendChild(el("span","tag "+(p.mark.kind==="found"?"red":p.mark.kind==="clean"?"green":"cyan"),t("rv_mark_"+p.mark.kind)));
     var row=li(p.name,p.post+(p.fac?" · "+p.fac:""),tags,function(){reviewSheet(p)});
-    row.insertBefore(p.look!=null&&PORTRAIT?portrait(p.look,p.id,30):ic(p.city?"i_city":"i_office",22),row.firstChild);box.appendChild(row);
+    row.insertBefore(p.look!=null&&PORTRAIT?portrait(p.look,p.pid||p.id,30):ic(p.city?"i_city":"i_office",22),row.firstChild);box.appendChild(row);
   });
   if(rows.length>6){
     var more=el("button","act more",rvOpen?t("rv_less"):t("rv_more",rows.length-6));
@@ -2009,7 +2009,7 @@ function renderReview(){
 function reviewSheet(p){
   openSheet({title:p.name+" · "+p.post,note:t("rv_sheet_note"),items:[],custom:function(box){
     function line(label,value,sub){box.appendChild(li(label,sub||null,value,null))}
-    if(p.look!=null&&PORTRAIT){var face=el("div","face");face.appendChild(portrait(p.look,p.id,80));box.appendChild(face)}
+    if(p.look!=null&&PORTRAIT){var face=el("div","face");face.appendChild(portrait(p.look,p.pid||p.id,80));box.appendChild(face)}
     line(t("rv_fac"),p.fac||t("rv_nofac"));
     line(t("rv_age"),t("d_age",p.age));
     line(t("rv_years"),t("rv_years_v",p.years));
@@ -2184,7 +2184,7 @@ function auditSheet(cityId,cityName){
   var au=state&&state.decrees&&state.decrees.audit||{people:[]};
   openSheet({title:t("au_title",cityName),prefix:cityName+"：",note:t("au_note",au.work||2),empty:t("au_none"),sent:"au_sent",
     items:(au.people||[]).map(function(pp){
-      return{label:pp.name,icon:"i_office",look:pp.look,pid:pp.id,sub:(pp.post?pp.post+" · ":"")+t("au_skill",pp.skill)+(pp.hits?" · "+t("rv_hits",pp.hits):""),payload:{id:"audit",target:cityId,choice:pp.id}}})});
+      return{label:pp.name,icon:"i_office",look:pp.look,pid:pp.pid||pp.id,sub:(pp.post?pp.post+" · ":"")+t("au_skill",pp.skill)+(pp.hits?" · "+t("rv_hits",pp.hits):""),payload:{id:"audit",target:cityId,choice:pp.id}}})});
 }
 // 行政区划(用户 2026-11-12 "玩家作为皇帝可以在手机端撤销行政区、建立行政区、规划行政区")：
 //   新设——从直辖各城里点几座，头一座点的作治所；撤销——各城收归直辖；改隶——一座城在直辖与各行政区之间挪。
@@ -3126,7 +3126,7 @@ function renderDecrees(){
         }
       });
     }else if(g.id==="staff"){
-      var people=function(make){return g.people.map(function(pp){return{label:pp.name,sub:t("d_age",pp.age)+(pp.faction?" · "+pp.faction:""),payload:make(pp)}})};
+      var people=function(make){return g.people.map(function(pp){return{label:pp.name,look:pp.look,pid:pp.pid||pp.id,sub:t("d_age",pp.age)+(pp.faction?" · "+pp.faction:""),payload:make(pp)}})};
       rowIcon="i_chief";add(li(t("st_chief_l"),null,g.chief||el("span","tag amber",t("st_vacant")),function(){
         openSheet({title:t("st_make_chief"),prefix:t("st_make_chief")+"：",note:t("sh_chief_note"),items:people(function(pp){return{id:"chief",target:pp.id}})})}));
       rowIcon="i_seal";add(liAct(t("st_seal"),t(g.delegated?"st_delegated":"st_direct"),
@@ -3149,7 +3149,7 @@ function renderDecrees(){
     }else if(g.id==="law"){
       // 降罪：先点人，再定罪名
       add(li(t("law_charge"),g.people.length?null:t("law_nobody"),null,function(){openSheet({title:t("law_charge"),note:t("law_note"),empty:t("law_nobody"),
-        items:g.people.map(function(pp){return{label:pp.name,look:pp.look,pid:pp.id,sub:pp.post,next:function(){
+        items:g.people.map(function(pp){return{label:pp.name,look:pp.look,pid:pp.pid||pp.id,sub:pp.post,next:function(){
           openSheet({title:t("law_pick_charge",pp.name),prefix:pp.name+"：",
             items:g.charges.map(function(c){return{label:c.name,payload:{id:"charge",target:pp.id,choice:c.id}}})});
         }}})})},!g.people.length));

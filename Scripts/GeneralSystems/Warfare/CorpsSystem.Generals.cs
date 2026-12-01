@@ -70,6 +70,8 @@ public static partial class CorpsSystem
         _fallingInBattle = false;
         FormerGenerals.Clear();
         RecruitClans.Clear();
+        // 补官、补宦官的新人入谱(见 PersonRecruit)：换世界时一并忘掉各城的人家
+        PersonRecruit.ResetWorldState();
         _formerScanned = false;
     }
 
@@ -261,6 +263,20 @@ public static partial class CorpsSystem
     }
 
     // 地图上现成的人改统这支军(宦官掌兵、剧本起事的部将等，见 AssignGeneral)：按族谱身份挂名，没有族谱身份的先入谱
+    // 改由某人统领这支军(按人认，宦官掌兵等)：地图上的照 AssignGeneral(Actor)；没有实体的关了统领实体时挂名、不落成，
+    // 开着统领实体时这时落成(真要他本人带兵)
+    public static bool AssignGeneral(Kingdom kingdom, CorpsData corps, PersonView general)
+    {
+        if (general.Body != null) return AssignGeneral(kingdom, corps, general.Body);
+        if (kingdom == null || corps == null || !KinRoster.Virtual(general.Identity) || IsGeneral(general) ||
+            EmpireCraft.Scripts.Regimes.FactionPeople.KingdomOf(general) != kingdom) return false;
+        if (!GeneralUnits) return AssignNamed(kingdom, corps, general);
+        Actor body = PersonRef.Take(general.Identity, actor => actor.kingdom == kingdom, out bool fresh);
+        if (body != null && AssignGeneral(kingdom, corps, body)) return true;
+        PersonRef.Release(body, fresh);
+        return false;
+    }
+
     private static bool AssignNamed(Kingdom kingdom, CorpsData corps, Actor actor)
     {
         if (actor.GetPersonalIdentity() == null) actor.CheckSpecificClan(false);
@@ -369,8 +385,9 @@ public static partial class CorpsSystem
         foreach (OfficeObject office in OfficeManager.Offices.Values.ToList())
         {
             if (office == null || office.peerageType != PeerageType.Military || office.actor_id < 0) continue;
-            Actor actor = office.GetActor();
-            if (actor?.data != null && actor.kingdom == kingdom) Consider(PersonView.Of(actor));
+            // 任上的人按人认(纯净地图下的数据官员没有实体)
+            PersonView holder = office.GetHolder();
+            if (holder.Alive && holder.Kingdom == kingdom) Consider(holder);
         }
         // 卸了任的旧统领(带过兵的优先，见排序)
         var veterans = new HashSet<long>();
@@ -409,6 +426,7 @@ public static partial class CorpsSystem
     private static bool MilitaryOfficer(PersonView person)
     {
         if (person.Body != null) return person.Body.IsOnOffice() && person.Body.GetOffice()?.peerageType == PeerageType.Military;
+        if (person.CurrentOffice?.peerageType == PeerageType.Military) return true;
         long id = person.Identity?.actor_id ?? -1L;
         return id > 0 && PersonExtras.Get(id)?.officeIdentity?.peerageType == PeerageType.Military;
     }
@@ -426,6 +444,9 @@ public static partial class CorpsSystem
                 EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(person.Body)) return false;
             if (person.Body.IsOnOffice() && person.Body.GetOffice()?.peerageType != PeerageType.Military) return false;
         }
+        // 没有实体的在任文官(纯净地图的数据官员)同样不挑；等着起事的剧本人物按族谱身份认
+        else if (person.CurrentOffice is OfficeObject office && office.peerageType != PeerageType.Military ||
+                 EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(person)) return false;
         Kingdom realm = person.Kingdom;
         if (realm == null || realm != kingdom && !(empireWide && realm.IsInSameEmpire(kingdom))) return false;
         if (EmpireLawSystem.IsImprisoned(identity) || Barred(person)) return false;

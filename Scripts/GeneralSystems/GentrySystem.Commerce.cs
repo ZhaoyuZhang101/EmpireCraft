@@ -109,6 +109,19 @@ public static partial class GentrySystem
         Jolt(clan, jinshi ? "gentry_cause_jinshi" : "gentry_cause_juren", jinshi ? 2f : 1f, actor.getName());
     }
 
+    // 按人(纯净地图下中式的数据考生，见 ExamSystem)：同上，宗族按族谱认
+    public static void OnExamPassed(PersonView person, bool jinshi)
+    {
+        if (person.Body != null)
+        {
+            OnExamPassed(person.Body, jinshi);
+            return;
+        }
+        SpecificClan clan = person.Identity?._specificClan;
+        if (clan == null || !clan.gentry) return;
+        Jolt(clan, jinshi ? "gentry_cause_jinshi" : "gentry_cause_juren", jinshi ? 2f : 1f, person.Name);
+    }
+
     // 本族商号被抄没(见 CompanySystem.Confiscate)：承办的官办厂一并收回
     public static void OnFortuneSeized(long clanId, string company, int seized)
     {

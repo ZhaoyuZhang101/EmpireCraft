@@ -94,7 +94,7 @@ public static class PalaceArmySystem
             RulerQualitySystem.Grade.Tyrant => -20f,
             _ => 0f
         };
-        if (empire.data.is_been_controlled || empire.data.powerful_minister_is_consort_kin && empire.GetPowerfulMinister() != null)
+        if (empire.data.is_been_controlled || empire.data.powerful_minister_is_consort_kin && CourtSystem.MinisterPerson(empire).Alive)
             target -= 15f;
         target -= Mathf.Clamp01(core.GetOrCreate().corps_pay_shortfall) * 40f;
         return target;
@@ -134,9 +134,10 @@ public static class PalaceArmySystem
         CorpsData biggest = palace.OrderByDescending(corps => corps.strength).First();
         // 禁军统领按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)
         PersonView commander = CorpsSystem.GeneralView(biggest);
-        Actor minister = empire.GetPowerfulMinister();
+        // 权臣按人认(纯净地图下多半没有实体，只取名字)
+        PersonView minister = CourtSystem.MinisterPerson(empire);
         Actor successor = Successor(empire, former);
-        string leaderName = minister?.getName() ?? (commander.Alive ? commander.Name : null) ?? LM.Get("palace_army_mutineers");
+        string leaderName = minister.Alive ? minister.Name : commander.Alive ? commander.Name : LM.Get("palace_army_mutineers");
         if (successor != null)
         {
             state.last_coup_at = World.world.getCurWorldTime();

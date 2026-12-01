@@ -515,24 +515,24 @@ public static class HarshRuleSystem
         }
         if (!resolved && governing != null)
         {
-            Actor old = governing.GetLeader();
-            Actor successor = governing.AllMembers
-                .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                actor != old && actor.kingdom?.GetEmpire() == empire)
-                .OrderByDescending(actor => actor.renown).FirstOrDefault();
-            // 无小人模式：党内实体很少，推举一位本党理念的读书人接任
-            if (successor == null && CityPopulationSystem.AbstractPopulationEnabled)
+            // 党魁、党员按人认(纯净地图下多半没有实体)：党代会选出的数据党魁也认得，不再被新生成的实体顶掉
+            PersonView old = governing.GetLeaderPerson();
+            PersonView successor = PartyPeople.LivingMembers(governing)
+                .Where(person => person.Adult && (!old.Exists || person.Id != old.Id) && FactionPeople.EmpireOf(person) == empire)
+                .OrderByDescending(person => person.Renown).FirstOrDefault();
+            // 无小人模式：党内没人可接，推举一位本党理念的读书人接任(纯净地图下记一位新人入谱，不生成实体)
+            if (!successor.Exists && CityPopulationSystem.AbstractPopulationEnabled)
             {
-                successor = PartySystem.SpawnFounder(empire, governing.Ideology);
-                if (successor != null) governing.AddMember(successor);
+                successor = PartySystem.FounderPerson(empire, governing.Ideology);
+                if (successor.Exists) governing.AddMember(successor);
             }
-            if (successor != null)
+            if (successor.Exists)
             {
                 governing.SetLeader(successor);
                 RepublicSystem.UpdateHeadOfState(empire);
                 ParliamentSystem.ReelectGovernment(empire);
-                EventRecorder.Record(empire, string.Format(LM.Get("street_leader_resigned_log"), country,
-                    old?.getName() ?? LM.Get("label_none"), successor.getName()), successor);
+                PartyPeople.Record(empire, string.Format(LM.Get("street_leader_resigned_log"), country,
+                    old.Exists ? old.Name : LM.Get("label_none"), successor.Name), successor);
                 resolved = true;
             }
         }

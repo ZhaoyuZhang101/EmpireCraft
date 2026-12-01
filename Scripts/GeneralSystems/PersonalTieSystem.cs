@@ -84,6 +84,22 @@ public static class PersonalTieSystem
         BiographySystem.Note(protege, string.Format(LM.Get("bio_tie_patron"), patron.getName()), patron);
     }
 
+    // 按人拜座主(一方没有实体，如纯净地图下的首辅、数据考生)：两边都在地图上的照上；不然按族谱记，生平记进人物视图
+    public static void MakePatron(PersonView protege, PersonView patron, string cause)
+    {
+        if (protege.Body != null && patron.Body != null)
+        {
+            MakePatron(protege.Body, patron.Body, cause);
+            return;
+        }
+        PersonalClanIdentity ip = protege.Identity, ia = patron.Identity;
+        if (!protege.Alive || !patron.Alive || ip == null || ia == null || ip.id == ia.id || TieOf(ip, ia.id) != null) return;
+        Add(ip, ia, Patron, cause);
+        Add(ia, ip, Protege, cause);
+        protege.Note(string.Format(LM.Get("bio_tie_patron"), patron.Name), relatedActorId: patron.Id, relatedIdentityId: ia.id,
+            major: true);
+    }
+
     // 要人被杀：死者在世的子与兄弟(至多三人)与凶手结下杀亲之仇
     public static void OnKinKilled(Actor victim, Actor killer) =>
         OnKinKilled(victim?.GetPersonalIdentity(), victim?.getName(), killer?.GetPersonalIdentity(), killer?.getName(),
@@ -116,17 +132,34 @@ public static class PersonalTieSystem
         TieOf(a?.GetPersonalIdentity(), b?.GetPersonalIdentity()?.id ?? -1L)?.kind == Rival;
 
     // 在朝为官、在世的门生人数
-    public static int ProtegesInOffice(Actor patron)
+    public static int ProtegesInOffice(Actor patron) =>
+        patron == null ? 0 : CountProteges(patron.GetPersonalIdentity(), patron.kingdom?.GetEmpire());
+
+    // 按人(座主没有实体，如纯净地图下的数据阁臣)：同一朝按官职所属认(见 FactionPeople.EmpireOf)
+    public static int ProtegesInOffice(PersonView patron)
     {
-        PersonalClanIdentity identity = patron?.GetPersonalIdentity();
+        if (patron.Body != null) return ProtegesInOffice(patron.Body);
+        return patron.Alive ? CountProteges(patron.Identity, FactionPeople.EmpireOf(patron)) : 0;
+    }
+
+    // 在 court 这一朝在任的门生：地图上的照实体；纯净地图下没有实体的数据官员按扩展数据记的在任、官职所属的朝廷
+    private static int CountProteges(PersonalClanIdentity identity, Empire court)
+    {
         if (identity?.ties == null) return 0;
         int count = 0;
         foreach (PersonalTie tie in identity.ties)
         {
             if (tie?.kind != Protege) continue;
-            Actor actor = SpecificClanManager.getPerson(tie.other)?._actor;
-            if (actor?.data != null && actor.isAlive() && actor.IsOnOffice() && actor.kingdom?.GetEmpire() == patron.kingdom?.GetEmpire())
-                count++;
+            PersonalClanIdentity other = SpecificClanManager.getPerson(tie.other);
+            Actor actor = other?._actor;
+            if (actor?.data != null && actor.isAlive())
+            {
+                if (actor.IsOnOffice() && actor.kingdom?.GetEmpire() == court) count++;
+                continue;
+            }
+            if (!PureMapMode.Enabled) continue;
+            PersonView protege = PersonView.Of(other);
+            if (protege.Virtual && protege.IsOnOffice() && FactionPeople.EmpireOf(protege) == court) count++;
         }
         return count;
     }

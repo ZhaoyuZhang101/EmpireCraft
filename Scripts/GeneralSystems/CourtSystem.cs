@@ -95,35 +95,41 @@ public static partial class CourtSystem
         };
     }
 
-    // 议事会：内阁 / 选帝侯 / 元老；周、汉、唐是中央各官职的长官
-    public static List<Actor> Council(Empire empire) => CouncilKind(empire) switch
+    // 议事会：内阁 / 选帝侯 / 元老；周、汉、唐是中央各官职的长官。按人认(纯净地图下阁员、长官多半没有实体，见 CourtSystem.People)
+    public static List<PersonView> CouncilPeople(Empire empire) => CouncilKind(empire) switch
     {
-        CourtCouncilKind.None => new List<Actor>(),
-        CourtCouncilKind.Zhou or CourtCouncilKind.Han or CourtCouncilKind.ThreeDepartments => CentralHolders(empire),
-        _ => empire.GetCabinetMembers()
+        CourtCouncilKind.None => new List<PersonView>(),
+        CourtCouncilKind.Zhou or CourtCouncilKind.Han or CourtCouncilKind.ThreeDepartments => CentralHolderPeople(empire),
+        _ => empire.GetCabinetPeople()
     };
 
+    // 议事会里地图上有实体的人(给只认实体的地方用)
+    public static List<Actor> Council(Empire empire) => Bodies(CouncilPeople(empire));
+
     // 议程官：首辅 / 中书令 / 丞相 / 首席选帝侯 / 首席元老；周天子临朝，诸臣直陈，没有议程官
-    public static Actor AgendaSetter(Empire empire) => CouncilKind(empire) switch
+    public static PersonView AgendaSetterPerson(Empire empire) => CouncilKind(empire) switch
     {
-        CourtCouncilKind.Zhou => null,
-        CourtCouncilKind.Han => DepartmentHead(empire, ChancellorOffice),
-        CourtCouncilKind.ThreeDepartments => DepartmentHead(empire, ZhongshuOffice),
-        _ => Council(empire).FirstOrDefault()
+        CourtCouncilKind.Zhou => default,
+        CourtCouncilKind.Han => DepartmentHeadPerson(empire, ChancellorOffice),
+        CourtCouncilKind.ThreeDepartments => DepartmentHeadPerson(empire, ZhongshuOffice),
+        _ => CouncilPeople(empire).FirstOrDefault()
     };
+
+    // 议程官的实体(没有实体的为空)
+    public static Actor AgendaSetter(Empire empire) => AgendaSetterPerson(empire).Body;
 
     public static bool IsBoycotting(CourtFactionState state) => state != null && state.grievance >= 60f;
 
     // 廷议权重：派系势力；有议事会时一半看议事会席位
     public static Dictionary<FixedFaction, float> Weights(Empire empire, List<FixedFaction> factions)
     {
-        List<Actor> council = Council(empire);
+        List<PersonView> council = CouncilPeople(empire);
         var result = new Dictionary<FixedFaction, float>();
         foreach (FixedFaction faction in factions)
         {
             float ratio = Mathf.Max(0, faction.CentralRatio);
             if (council.Count == 0) { result[faction] = ratio; continue; }
-            int seats = council.Count(actor => actor.GetFaction() == faction);
+            int seats = council.Count(person => FactionOf(empire, person) == faction);
             result[faction] = ratio * 0.5f + 100f * seats / council.Count * 0.5f;
         }
         return result;
@@ -163,10 +169,10 @@ public static partial class CourtSystem
     {
         if (!Applies(empire) || !IsMemorialClaim(empire, claim)) return 1f;
         CourtState state = State(empire);
-        List<Actor> council = Council(empire);
+        List<PersonView> council = CouncilPeople(empire);
         float councilSupport = council.Count == 0
             ? Mathf.Clamp01(state.memorial.support / 100f)
-            : council.Count(actor => Supports(state.memorial, actor.GetFaction())) / (float)council.Count;
+            : council.Count(person => Supports(state.memorial, FactionOf(empire, person))) / (float)council.Count;
         float obstruction = state.memorial.stances.Where(pair => pair.Value < 0)
             .Sum(pair => state.factions.TryGetValue(pair.Key, out CourtFactionState data) ? data.obstruction : 0f);
         float backing = 0.6f + 0.9f * councilSupport, drag = 1f - Mathf.Min(0.6f, obstruction);
@@ -291,9 +297,10 @@ public static partial class CourtSystem
             if (faction.CentralRatio < top - ContestGap) continue;
             CourtFactionState data = FactionState(empire, faction);
             float capital = Mathf.Min(MaxCapitalBid, Mathf.Max(0f, data.capital - ProposalCost)) * Random.Range(0.5f, 1f);
-            Actor leader = faction.GetLeader();
-            int money = leader?.data == null || leader.isRekt() ? 0
-                : Mathf.Max(0, Mathf.FloorToInt(leader.money * MaxMoneyShare * Random.Range(0.3f, 1f)));
+            // 首领打点的钱按人物视图取(没有实体的看族谱钱包)
+            PersonView leader = faction.GetLeaderPerson();
+            int money = !leader.Alive ? 0
+                : Mathf.Max(0, Mathf.FloorToInt(leader.Money * MaxMoneyShare * Random.Range(0.3f, 1f)));
             float weight = 5f + capital + money / MoneyPerPoint + Mathf.Max(0f, data.favor - 50f) / 5f + faction.CentralRatio * 0.2f;
             entrants.Add((faction, claim, capital, money, weight));
         }
@@ -313,7 +320,7 @@ public static partial class CourtSystem
         }
         CourtFactionState winnerData = FactionState(empire, winner.faction);
         winnerData.capital -= ProposalCost + winner.capital;
-        if (winner.money > 0) winner.faction.GetLeader()?.addMoney(-winner.money);
+        if (winner.money > 0) winner.faction.GetLeaderPerson().AddMoney(-winner.money);
         state.memorial = new CourtMemorial
         {
             claim = winner.claim.type.ToString(), proposer = winner.faction.GetID(), stage = 0, stage_time = now,
@@ -335,19 +342,19 @@ public static partial class CourtSystem
         FixedFaction proposer, double now)
     {
         CourtFactionState data = FactionState(empire, proposer);
-        List<Actor> council = Council(empire);
-        Actor setter = AgendaSetter(empire);
+        List<PersonView> council = CouncilPeople(empire);
+        PersonView setter = AgendaSetterPerson(empire);
         if (council.Count > 0 && CouncilKind(empire) != CourtCouncilKind.Zhou)
         {
             // 不在议事会又没有盟友坐席：走言路，未必上达
-            bool seated = council.Any(actor => actor.GetFaction() == proposer ||
-                                               (!string.IsNullOrEmpty(data.ally) && actor.GetFaction()?.GetID() == data.ally));
+            bool seated = council.Any(person => FactionOf(empire, person) == proposer ||
+                                                (!string.IsNullOrEmpty(data.ally) && FactionOf(empire, person)?.GetID() == data.ally));
             if (!seated && Random.value > 0.6f)
             {
                 Reject(empire, state, memorial, proposer, "court_log_unheard", 4f, 1);
                 return;
             }
-            FixedFaction setterFaction = setter?.GetFaction();
+            FixedFaction setterFaction = FactionOf(empire, setter);
             if (setterFaction != null && setterFaction != proposer && setterFaction.GetID() != data.ally &&
                 CourtIssues.StanceLevel(setterFaction, claim) < 0)
             {
@@ -355,18 +362,18 @@ public static partial class CourtSystem
                 if (data.capital >= LobbyCost && Random.value < 0.5f)
                 {
                     data.capital -= LobbyCost;
-                    Log(state, "court_log_lobbied", proposer.Name, setter.getName(), IssueName(claim.type, empire));
+                    Log(state, "court_log_lobbied", proposer.Name, setter.Name, IssueName(claim.type, empire));
                 }
                 else
                 {
-                    Reject(empire, state, memorial, proposer, "court_log_blocked", 6f, 2, setter.getName());
+                    Reject(empire, state, memorial, proposer, "court_log_blocked", 6f, 2, setter.Name);
                     return;
                 }
             }
             // 门阀专权：议程官出身大家族，伤及大家族的奏议按把持度压下(见 GentrySystem.DraftBlockChance)
-            if (Random.value < GentrySystem.DraftBlockChance(empire, setter, claim.type))
+            if (Random.value < GentryDraftBlock(empire, setter, claim.type))
             {
-                Reject(empire, state, memorial, proposer, "court_log_gentry_blocked", 6f, 2, setter.getName());
+                Reject(empire, state, memorial, proposer, "court_log_gentry_blocked", 6f, 2, setter.Name);
                 return;
             }
             memorial.drafted_by_ally = setterFaction != null && setterFaction.GetID() == data.ally;
@@ -441,7 +448,7 @@ public static partial class CourtSystem
     private static void Decide(Empire empire, CourtState state, CourtMemorial memorial, TemporaryFaction claim,
         FixedFaction proposer, double now, string godDecision)
     {
-        (Actor decider, string role) = Decider(empire);
+        (PersonView decider, string role) = DeciderPerson(empire);
         memorial.decider = role;
         // 已准奏、只是在等别的诉求办完的，不再重新裁决
         string decision = godDecision ?? (memorial.decision == "approve" ? "approve" : null);
@@ -453,7 +460,7 @@ public static partial class CourtSystem
             float roll = Random.value;
             memorial.approval = approve;
             memorial.roll = roll;
-            memorial.decider_name = decider?.getName() ?? "";
+            memorial.decider_name = decider.Alive ? decider.Name : "";
             decision = roll < approve ? "approve"
                 : !memorial.shelved_once && Random.value < 0.35f ? "shelve" : "reject";
         }
@@ -463,14 +470,14 @@ public static partial class CourtSystem
             memorial.roll = -1f;
             memorial.decider_name = "";
         }
-        string who = decider?.getName() ?? ModernWording.Get(empire, "court_decider_" + role);
+        string who = decider.Alive ? decider.Name : ModernWording.Get(empire, "court_decider_" + role);
         // 三省六部：皇帝画敕后门下省审核，门下侍中所属派系反对时可能封驳，奏议退回重议(只封驳一次；神力直批不受封驳)
         if (decision == "approve" && godDecision == null && !memorial.reviewed &&
             CouncilKind(empire) == CourtCouncilKind.ThreeDepartments)
         {
             memorial.reviewed = true;
-            Actor reviewer = DepartmentHead(empire, MenxiaOffice);
-            FixedFaction reviewerFaction = reviewer?.GetFaction();
+            PersonView reviewer = DepartmentHeadPerson(empire, MenxiaOffice);
+            FixedFaction reviewerFaction = FactionOf(empire, reviewer);
             CourtFactionState proposerState = FactionState(empire, proposer);
             if (reviewerFaction != null && reviewerFaction != proposer && reviewerFaction.GetID() != proposerState.ally &&
                 CourtIssues.StanceLevel(reviewerFaction, claim) < 0 && Random.value < 0.6f)
@@ -479,7 +486,7 @@ public static partial class CourtSystem
                 memorial.stage = 2;
                 memorial.stage_time = now;
                 proposerState.grievance = Mathf.Min(100f, proposerState.grievance + 3f);
-                Log(state, "court_log_fengbo", reviewer.getName(), IssueName(claim.type, empire));
+                Log(state, "court_log_fengbo", reviewer.Name, IssueName(claim.type, empire));
                 return;
             }
         }
@@ -561,17 +568,32 @@ public static partial class CourtSystem
         return true;
     }
 
-    // 批红者：成年、未被挟制、不怠政(昏聩，见 RulerQualitySystem)的皇帝亲批；否则权臣代批，再没有就由议程官代批
-    public static (Actor decider, string role) Decider(Empire empire)
+    // 批红者：成年、未被挟制、不怠政(昏聩，见 RulerQualitySystem)的皇帝亲批；否则权臣代批，再没有就由议程官代批。
+    // 按人认：纯净地图下权臣、议程官没有实体也照样代批(有小人的模式权臣只认地图上的，同以前)
+    public static (PersonView decider, string role) DeciderPerson(Empire empire)
     {
         Actor emperor = empire?.Emperor;
         bool emperorRules = emperor?.data != null && !emperor.isRekt() && emperor.isAlive() && !RealisticAgeSystem.IsMinor(emperor) &&
                             !empire.data.is_been_controlled && !RulerQualitySystem.Neglects(emperor);
-        if (emperorRules) return (emperor, "emperor");
-        Actor minister = empire?.GetPowerfulMinister();
-        if (minister != null) return (minister, "minister");
-        Actor setter = AgendaSetter(empire);
-        return setter != null ? (setter, "regent") : (null, "regent");
+        if (emperorRules) return (PersonView.Of(emperor), "emperor");
+        PersonView minister = MinisterPerson(empire);
+        if (minister.Alive) return (minister, "minister");
+        PersonView setter = AgendaSetterPerson(empire);
+        return setter.Alive ? (setter, "regent") : (default, "regent");
+    }
+
+    // 批红者的实体(没有实体的为空，role 照旧)
+    public static (Actor decider, string role) Decider(Empire empire)
+    {
+        (PersonView decider, string role) = DeciderPerson(empire);
+        return (decider.Body, role);
+    }
+
+    // 权臣(人物视图)：纯净地图下没有实体的权臣也算；有小人的模式只认地图上的(同以前 GetPowerfulMinister)
+    public static PersonView MinisterPerson(Empire empire)
+    {
+        if (empire?.data == null) return default;
+        return PureMapMode.Enabled ? empire.GetPowerfulMinisterPerson() : PersonView.Of(empire.GetPowerfulMinister());
     }
 
     public static float ApprovalChance(Empire empire, CourtMemorial memorial, TemporaryFactionType issue,
@@ -596,10 +618,10 @@ public static partial class CourtSystem
         float support = Mathf.Clamp(memorial.support < 0f ? 50f : memorial.support, 0f, 100f) / 100f;
         string supportText = Mathf.RoundToInt(support * 100f).ToString();
         string bid = Mathf.RoundToInt(Mathf.Max(0f, memorial?.bid ?? 0f)).ToString();
-        (Actor decider, string role) = Decider(empire);
+        (PersonView decider, string role) = DeciderPerson(empire);
         if (role != "emperor")
         {
-            FixedFaction deciderFaction = decider?.GetFaction();
+            FixedFaction deciderFaction = FactionOf(empire, decider);
             Add("court_scale_base", 0.2f, always: true);
             Add("court_scale_support", support * 0.5f, supportText, true);
             if (deciderFaction == proposer) Add("court_scale_decider_own", 0.35f, deciderFaction?.Name);
@@ -621,7 +643,7 @@ public static partial class CourtSystem
         // 秦汉相权：丞相所属派系的立场牵制皇帝的制可
         if (CouncilKind(empire) == CourtCouncilKind.Han)
         {
-            FixedFaction chancellorFaction = DepartmentHead(empire, ChancellorOffice)?.GetFaction();
+            FixedFaction chancellorFaction = FactionOf(empire, DepartmentHeadPerson(empire, ChancellorOffice));
             if (chancellorFaction == proposer) Add("court_scale_chancellor", 0.15f, chancellorFaction.Name);
             else if (chancellorFaction != null)
                 Add("court_scale_chancellor", CourtIssues.StanceLevel(chancellorFaction, issue) * 0.15f, chancellorFaction.Name);
@@ -670,17 +692,17 @@ public static partial class CourtSystem
         var lines = new List<CourtScaleFactor>();
         if (memorial == null || claim == null || proposer == null) return lines;
         CourtFactionState data = FactionState(empire, proposer);
-        List<Actor> council = Council(empire);
+        List<PersonView> council = CouncilPeople(empire);
         if (council.Count == 0 || CouncilKind(empire) == CourtCouncilKind.Zhou)
         {
             lines.Add(new CourtScaleFactor { key = "court_scale_draft_direct", value = 1f });
             return lines;
         }
-        bool seated = council.Any(actor => actor.GetFaction() == proposer ||
-                                           (!string.IsNullOrEmpty(data.ally) && actor.GetFaction()?.GetID() == data.ally));
+        bool seated = council.Any(person => FactionOf(empire, person) == proposer ||
+                                            (!string.IsNullOrEmpty(data.ally) && FactionOf(empire, person)?.GetID() == data.ally));
         lines.Add(new CourtScaleFactor { key = seated ? "court_scale_draft_seated" : "court_scale_draft_unseated", value = seated ? 1f : 0.6f });
-        Actor setter = AgendaSetter(empire);
-        FixedFaction setterFaction = setter?.GetFaction();
+        PersonView setter = AgendaSetterPerson(empire);
+        FixedFaction setterFaction = FactionOf(empire, setter);
         if (setterFaction != null && setterFaction != proposer && setterFaction.GetID() != data.ally &&
             CourtIssues.StanceLevel(setterFaction, claim) < 0)
         {
@@ -688,12 +710,12 @@ public static partial class CourtSystem
             lines.Add(new CourtScaleFactor
             {
                 key = canLobby ? "court_scale_draft_setter_lobby" : "court_scale_draft_setter_block", value = canLobby ? 0.5f : 0f,
-                arg = setter.getName() + "|" + setterFaction.Name
+                arg = setter.Name + "|" + setterFaction.Name
             });
         }
-        float gentryBlock = GentrySystem.DraftBlockChance(empire, setter, claim.type);
+        float gentryBlock = GentryDraftBlock(empire, setter, claim.type);
         if (gentryBlock > 0f)
-            lines.Add(new CourtScaleFactor { key = "court_scale_draft_gentry", value = 1f - gentryBlock, arg = setter.getName() });
+            lines.Add(new CourtScaleFactor { key = "court_scale_draft_gentry", value = 1f - gentryBlock, arg = setter.Name });
         return lines;
     }
 

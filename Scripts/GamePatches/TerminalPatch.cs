@@ -40,9 +40,18 @@ public class TerminalPatch : GamePatch
             var harmony = new Harmony(nameof(TerminalPatch) + "Decrees");
             harmony.Patch(AccessTools.Method(typeof(EmpireCraft.Scripts.GeneralSystems.CourtSystem), "Decide"),
                 prefix: new HarmonyMethod(typeof(TerminalPatch), nameof(BeforeDecide)));
+            // Prosecute 有实体、人物两个重载：实体那个照旧拦；人物版有实体的转给实体那个(那边拦)，没有实体的(纯净地图下的数据官员、
+            // 挂名统领)在人物版这里按人拦
             harmony.Patch(AccessTools.Method(typeof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem),
-                    nameof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.Prosecute)),
+                    nameof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.Prosecute),
+                    new[] { typeof(Actor), typeof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.LawType), typeof(Kingdom),
+                        typeof(string), typeof(Actor), typeof(EmpireCraft.Scripts.GeneralSystems.PersonView) }),
                 prefix: new HarmonyMethod(typeof(TerminalPatch), nameof(BeforeProsecute)));
+            harmony.Patch(AccessTools.Method(typeof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem),
+                    nameof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.Prosecute),
+                    new[] { typeof(EmpireCraft.Scripts.GeneralSystems.PersonView), typeof(EmpireCraft.Scripts.GeneralSystems.EmpireLaw.LawType),
+                        typeof(Kingdom), typeof(string), typeof(Actor), typeof(EmpireCraft.Scripts.GeneralSystems.PersonView) }),
+                prefix: new HarmonyMethod(typeof(TerminalPatch), nameof(BeforeProsecutePerson)));
         }
         catch (Exception exception)
         {
@@ -58,6 +67,15 @@ public class TerminalPatch : GamePatch
         Actor accuser, ref EmpireCraft.Scripts.GeneralSystems.EmpireLaw.LawEnforcementContext __result)
     {
         if (!TerminalHost.HoldsCase(actor, type, kingdom, reasonKey, accuser)) return true;
+        __result = null;
+        return false;
+    }
+
+    public static bool BeforeProsecutePerson(EmpireCraft.Scripts.GeneralSystems.PersonView person,
+        EmpireCraft.Scripts.GeneralSystems.EmpireLaw.LawType type, Kingdom kingdom, string reasonKey, Actor accuser,
+        ref EmpireCraft.Scripts.GeneralSystems.EmpireLaw.LawEnforcementContext __result)
+    {
+        if (person.Body != null || !TerminalHost.HoldsCase(person, type, kingdom, reasonKey, accuser)) return true;
         __result = null;
         return false;
     }

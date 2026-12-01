@@ -868,7 +868,8 @@ public static class KingdomExtension
         List<(FixedFaction faction, Actor leader, int influence)> activeFactions = configuredFactions
             .Where(faction => !faction.Ban)
             .Select(faction => (faction, leader: faction.GetLeader(),
-                influence: Mathf.Max(0, faction.GetLeader()?.data?.renown ?? 0)))
+                // 首领名望按人物视图读(纯净地图下首领可以没有实体)
+                influence: Mathf.Max(0, faction.GetLeaderPerson().Renown)))
             .OrderBy(entry => entry.influence)
             .ThenBy(entry => entry.faction.GetID())
             .ToList();

@@ -164,18 +164,30 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         foreach (string peerage in regime.virtual_honorary_peerages ?? new List<string>())
         {
             Actor holder = honoraryHolders.FirstOrDefault(a => a.GetOrCreate().honorary_peerage_key == peerage);
-            SetVirtualPeerageView(holder, null, peerage, true, false, ref honoraryGroup);
+            // 地图上没有持爵人的：帝国登记的持爵人没有实体(纯净地图)也照人物视图显示
+            SetVirtualPeerageView(holder, null, peerage, true, false, ref honoraryGroup,
+                holder == null ? HonoraryDataHolder(peerage) : default);
         }
         virtualPeeragesSpace.AddChild(honoraryGroup.gameObject);
         _root.AddChild(virtualPeeragesSpace.gameObject);
     }
 
-    private void SetVirtualPeerageView(Actor actor, KingdomTitle title, string peerageKey, bool honorary,
-        bool hasLandedFief, ref AutoGridLayoutGroup parent)
+    // 帝国登记的荣衔持有人里没有实体、还在世、扩展数据记着这个荣衔的人
+    private GeneralSystems.PersonView HonoraryDataHolder(string peerage)
     {
-        string fief = title?.data?.name ?? actor?.city?.GetCityName() ?? LM.Get("label_none");
-        bool isVacant = actor == null;
-        if (!honorary && !isVacant && string.IsNullOrWhiteSpace(peerageKey))
+        if (_empire.data.honorary_peerage_holders == null ||
+            !_empire.data.honorary_peerage_holders.TryGetValue(peerage, out long id) || id <= 0) return default;
+        GeneralSystems.PersonView person = GeneralSystems.PersonView.Of(id, -1L);
+        return person.Virtual && person.OfficeExtras()?.honorary_peerage_key == peerage ? person : default;
+    }
+
+    // dataHolder：地图上没有持爵人时，没有实体的持爵人(只给荣衔用)
+    private void SetVirtualPeerageView(Actor actor, KingdomTitle title, string peerageKey, bool honorary,
+        bool hasLandedFief, ref AutoGridLayoutGroup parent, GeneralSystems.PersonView dataHolder = default)
+    {
+        string fief = title?.data?.name ?? actor?.city?.GetCityName() ?? dataHolder.City?.GetCityName() ?? LM.Get("label_none");
+        bool isVacant = actor == null && !dataHolder.Exists;
+        if (!honorary && actor != null && string.IsNullOrWhiteSpace(peerageKey))
         {
             if (hasLandedFief)
             {
@@ -193,7 +205,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         string displayName = isVacant
             ? honorary ? $"{peerage} ({LM.Get("label_vacant")})" : $"{fief} ({LM.Get("label_peerage_pending")})"
             : honorary ? peerage : FormatVirtualPeerageName(fief, peerage);
-        string holderName = actor?.getName() ?? LM.Get("label_vacant");
+        string holderName = actor?.getName() ?? (dataHolder.Exists ? dataHolder.Name : LM.Get("label_vacant"));
         string fiefText = honorary ? LM.Get("label_honorary") : fief;
         string titleHex = isVacant ? "#8FA0A8" : honorary ? "#FFBF33" : "#5AD9FF";
         var lines = new List<string>
@@ -205,7 +217,8 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         if (!honorary)
             lines.Add((hasLandedFief ? LM.Get("label_landed_fief") : LM.Get("label_unlanded_fief"))
                 .ColorString(hasLandedFief ? "#65D66E" : "#8FA0A8"));
-        AddPersonCard(parent, displayName.ColorString(titleHex), "", actor, lines, null);
+        if (actor == null && dataHolder.Exists) AddPersonCard(parent, displayName.ColorString(titleHex), "", dataHolder, lines, null);
+        else AddPersonCard(parent, displayName.ColorString(titleHex), "", actor, lines, null);
     }
 
     private static string FormatVirtualPeerageName(string fief, string peerage)
@@ -235,19 +248,25 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
 
     // 人物行：头像 + 职位 / 姓名 / 补充一行(派系、政府类型)
     private static void AddPersonCell(AutoVertLayoutGroup parent, float width, Actor actor, string role, string roleHex,
-        string detail)
+        string detail) =>
+        AddPersonCell(parent, width, actor?.data != null && !actor.isRekt() ? GeneralSystems.PersonView.Of(actor) : default,
+            role, roleHex, detail);
+
+    // 按人(纯净地图下的数据官员没有实体：名字、头像照人物视图)
+    private static void AddPersonCell(AutoVertLayoutGroup parent, float width, GeneralSystems.PersonView person, string role,
+        string roleHex, string detail)
     {
-        bool alive = actor?.data != null && !actor.isRekt();
+        bool alive = person.Alive;
         var row = parent.BeginHoriGroup(new Vector2(width, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
         row.transform.localPosition = Vector3.zero;
-        row.AddActorViewIntoHoriLayout(alive ? actor : null);
+        row.AddPersonViewIntoHoriLayout(alive ? person : default);
         float textWidth = width - 34f;
         var text = row.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
         text.transform.localPosition = Vector3.zero;
         text.AddTextIntoVertLayout(role.ColorString(roleHex), true, TextAnchor.MiddleLeft, new Vector2(textWidth, 9f))
             .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        text.AddTextIntoVertLayout((alive ? actor.getName() : LM.Get("label_none")).ColorString(alive ? "#F2EEE2" : "#8FA0A8"),
+        text.AddTextIntoVertLayout((alive ? person.Name : LM.Get("label_none")).ColorString(alive ? "#F2EEE2" : "#8FA0A8"),
             true, TextAnchor.MiddleLeft, new Vector2(textWidth, 11f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
         if (string.IsNullOrEmpty(detail)) return;
         SimpleText detailText = text.AddTextIntoVertLayout(detail, true, TextAnchor.MiddleLeft, new Vector2(textWidth, 9f));
@@ -549,16 +568,16 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         if (card != null) parent.AddChild(card);
     }
 
-    // 旧的网格卡片(SetOfficeView 仍在用)
+    // 旧的网格卡片(SetOfficeView 仍在用)。任上的人按人认(GetHolder)：纯净地图下的数据官员没有实体，名字、头像照人物视图
     private GameObject BuildOfficeCard(long oid, NanoObject o = null)
     {
         //寻找存在的官制
         if (!OfficeManager.Offices.TryGetValue(oid, out var officeObject)) return null;
-        Actor officer = officeObject.GetActor();
-        bool vacant = officer == null;
+        GeneralSystems.PersonView officer = officeObject.GetHolder();
+        bool vacant = !officer.Exists;
         var lines = new List<string>
         {
-            vacant ? LM.Get("office_vacant").ColorString("#8FA0A8") : officer.data.name.ColorString("#E6E0CF"),
+            vacant ? LM.Get("office_vacant").ColorString("#8FA0A8") : officer.Name.ColorString("#E6E0CF"),
             officeObject.GetName(o).ColorString("#65D6C4")
         };
         // 空缺时 GetOnTime() 是 -1，不显示这一行
@@ -574,8 +593,8 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
     private GameObject BuildOfficeNode(long oid, string titleHex, NanoObject o = null)
     {
         if (!OfficeManager.Offices.TryGetValue(oid, out var officeObject)) return null;
-        Actor officer = officeObject.GetActor();
-        bool vacant = officer == null;
+        GeneralSystems.PersonView officer = officeObject.GetHolder();
+        bool vacant = !officer.Exists;
         string officeName = officeObject.GetOfficeName(o);
         string rank = officeObject.GetName(o);
         List<string> powers = GetPowerEntries(officeObject, officer);
@@ -585,7 +604,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
 
         var tip = new List<string>
         {
-            vacant ? LM.Get("office_vacant") : officer.data.name,
+            vacant ? LM.Get("office_vacant") : officer.Name,
             $"{LM.Get("OfficialLevel")}: {rank}"
         };
         if (!vacant) tip.Add($"{LM.Get("i_on_office_time")}: {officeObject.GetOnTime()}");
@@ -614,7 +633,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         }
         else if (!vacant && titleHex != HaremTitleHex && GeneralSystems.PartySystem.IsActive(_empire))
         {
-            FixedFaction party = officer.GetFaction();
+            FixedFaction party = FactionPeople.FactionOf(officer);
             bool member = party != null && party.IsParty;
             string partyName = member ? party.Name : LM.Get("party_label_none");
             rankLine += " " + partyName.ColorString(member ? "#C9A7E8" : "#8FA0A8");
@@ -637,7 +656,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         }
 
         return BuildNode(officeName, titleHex, officer,
-            (vacant ? LM.Get("office_vacant") : officer.data.name).ColorString(vacant ? "#8FA0A8" : "#F2EEE2"),
+            (vacant ? LM.Get("office_vacant") : officer.Name).ColorString(vacant ? "#8FA0A8" : "#F2EEE2"),
             rankLine, footer, $"office_{oid}", string.Join("\n", tip),
             () => ChangeOfficer(officeObject), highlight: false, onClick: openKingdom, warOf: province);
     }
@@ -659,13 +678,14 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
             $"{name}\n{_empire.GetEmpireName()}", null, highlight: true);
     }
 
-    private List<string> GetPowerEntries(OfficeObject officeObject, Actor officer) =>
+    // 现任官员在各项权能上的加成(没有实体的按人物才干，见 OfficePeople.CalcPower)；空缺记 0
+    private List<string> GetPowerEntries(OfficeObject officeObject, GeneralSystems.PersonView officer) =>
         officeObject.powers.Select(power => OfficeManager.AllPower.Contains(power)
-            ? $"{power}{officer?.CalcPower(power, _empire).addition[power] ?? 0}"
+            ? $"{power}{(officer.Exists ? OfficePeople.CalcPower(officer, power, _empire).addition[power] : 0)}"
             : power.ToString()).ToList();
 
     // "权能 人事5 · 军事10"：权能名 + 现任官员在这项上的加成；没有权能就写"无"。
-    private string BuildPowerLine(OfficeObject officeObject, Actor officer)
+    private string BuildPowerLine(OfficeObject officeObject, GeneralSystems.PersonView officer)
     {
         string label = LM.Get("office_powers").ColorString("#A8B8BE");
         List<string> powers = GetPowerEntries(officeObject, officer);
@@ -681,10 +701,16 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
     private void AddPersonCard(AutoGridLayoutGroup parent, string title, string badge, Actor actor,
         List<string> lines, UnityAction onChange)
     {
-        parent.AddChild(BuildPersonCard(title, badge, actor, lines, onChange));
+        parent.AddChild(BuildPersonCard(title, badge, GeneralSystems.PersonView.Of(actor), lines, onChange));
     }
 
-    private GameObject BuildPersonCard(string title, string badge, Actor actor, List<string> lines,
+    private void AddPersonCard(AutoGridLayoutGroup parent, string title, string badge, GeneralSystems.PersonView person,
+        List<string> lines, UnityAction onChange)
+    {
+        parent.AddChild(BuildPersonCard(title, badge, person, lines, onChange));
+    }
+
+    private GameObject BuildPersonCard(string title, string badge, GeneralSystems.PersonView person, List<string> lines,
         UnityAction onChange)
     {
         var card = _root.BeginVertGroup(new Vector2(CardWidth, CardHeight), pSpacing: 1,
@@ -700,7 +726,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
                 SpriteTextureLoader.getSprite("ui/changeOfficer"), size: new Vector2(9, 9), showTip: true);
 
         var body = card.BeginHoriGroup(new Vector2(CardWidth - 10f, CardHeight - 18f), TextAnchor.MiddleLeft, 2);
-        body.AddActorViewIntoHoriLayout(actor);
+        body.AddPersonViewIntoHoriLayout(person);
         var info = body.BeginVertGroup(new Vector2(CardWidth - 44f, CardHeight - 18f), pSpacing: 0,
             pAlignment: TextAnchor.MiddleLeft);
         for (int i = 0; i < lines.Count; i++)
@@ -848,6 +874,13 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
     // 用绝对坐标摆放，不走布局组——布局组在这么小的卡片里总是把文字挤到一角。
     private GameObject BuildNode(string title, string titleHex, Actor actor, string nameLine, string rankLine,
         string footerLine, string tipKey, string tipBody, UnityAction onChange, bool highlight,
+        UnityAction onClick = null, Kingdom warOf = null) =>
+        BuildNode(title, titleHex, GeneralSystems.PersonView.Of(actor), nameLine, rankLine, footerLine, tipKey, tipBody, onChange,
+            highlight, onClick, warOf);
+
+    // 按人(纯净地图下的数据官员没有实体：头像照人物表画)
+    private GameObject BuildNode(string title, string titleHex, GeneralSystems.PersonView person, string nameLine, string rankLine,
+        string footerLine, string tipKey, string tipBody, UnityAction onChange, bool highlight,
         UnityAction onClick = null, Kingdom warOf = null)
     {
         var root = new GameObject("OfficeNode", typeof(RectTransform), typeof(CanvasGroup));
@@ -859,7 +892,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         root.transform.AddStretchBackground(highlight ? "FactionFrame_dominate" : "FactionFrame",
             new Vector2(NodeWidth, NodeHeight));
         // 空缺的官位整体压暗
-        root.GetComponent<CanvasGroup>().alpha = actor == null ? 0.7f : 1f;
+        root.GetComponent<CanvasGroup>().alpha = !person.Exists ? 0.7f : 1f;
 
         SimpleText titleBar = Instantiate(SimpleText.Prefab, rect);
         titleBar.Setup(title.ColorString(titleHex), TextAnchor.MiddleCenter, new Vector2(NodeWidth - 12f, 11f));
@@ -869,7 +902,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         foreach (Graphic graphic in titleBar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
 
         var avatar = _root.BeginHoriGroup(new Vector2(30f, 30f), TextAnchor.MiddleCenter, 0);
-        avatar.AddActorViewIntoHoriLayout(actor);
+        avatar.AddPersonViewIntoHoriLayout(person);
         PlaceChild(avatar.GetComponent<RectTransform>(), new Vector2(0f, 9f), rect);
 
         CreateNodeText(rect, nameLine, -13f, 6, FontStyle.Bold);

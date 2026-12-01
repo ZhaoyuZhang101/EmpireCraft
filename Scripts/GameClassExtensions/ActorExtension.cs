@@ -271,6 +271,27 @@ public class OfficeIdentity
         this.officeID = oid;
     }
 
+    // 没有实体的人任官(纯净地图下的数据官员，见 OfficeObject.SetPerson)：绩效事件按人物视图的特质算
+    public void SetOfficeId(long oid, PersonView person)
+    {
+        performanceEvents = new PerformanceEvents();
+        performanceEvents.init(person);
+        this.officeID = oid;
+    }
+
+    // 没有实体的人改官阶(同 ChangeOfficialLevel，绩效事件按人物视图算)
+    public void ChangeOfficialLevel(int level, PersonView person)
+    {
+        officialLevel = level;
+        if (level == -1)
+        {
+            performanceEvents = null;
+            return;
+        }
+        performanceEvents = new PerformanceEvents();
+        performanceEvents.init(person);
+    }
+
     public bool HasOffice()
     {
         return officeID != -1L;
@@ -1347,6 +1368,75 @@ public static class ActorExtension
     {
         return a?.GetOrCreate().officeIdentity != null;
     }
+
+    #region 人物版的官身读取(2026-12-01 朝堂人物纯数据化第 7 期)
+    // 纯净地图下在任官员是纯数据：官身、在任、官职编号都在按人物编号放的扩展数据里(PersonExtras；地图上的人 actor.GetOrCreate() 就是同一份)。
+    // 有实体的照实体的读法；没有实体的按扩展数据读，不新建。供"判一个人是不是官员"的地方以后改用
+
+    // 这个人的扩展数据(没有为空，不新建)
+    public static ActorExtraData OfficeExtras(this PersonView person) =>
+        person.Body != null ? person.Body.GetOrCreate() : person.Id > 0 ? PersonExtras.Get(person.Id) : null;
+
+    // 官身(没有为空)：有实体的同 actor.GetIdentity()
+    public static OfficeIdentity GetIdentity(this PersonView person) =>
+        person.Body != null ? person.Body.GetIdentity() : person.OfficeExtras()?.officeIdentity;
+
+    public static bool HasOfficeIdentity(this PersonView person) => person.GetIdentity() != null;
+
+    // 在任(同 actor.IsOnOffice：扩展数据记着在任、官职还在、官职上挂的就是这个人)
+    public static bool IsOnOffice(this PersonView person) =>
+        person.Body != null ? person.Body.IsOnOffice() : person.InOffice;
+
+    // 任上的官职(不在任为空)
+    public static OfficeObject GetOffice(this PersonView person) =>
+        person.Body != null ? person.Body.IsOnOffice() ? person.Body.GetOffice() : null : person.CurrentOffice;
+
+    // 做官的人(官身有官阶，同 actor.isOfficer)
+    public static bool IsOfficer(this PersonView person) => person.GetIdentity() is OfficeIdentity identity && identity.officialLevel != -1;
+
+    // 能不能出任官职(同 actor.CanServeOffice)：没有实体的按族谱判——在世、不在押；不在帝国里的国家按本国株连禁锢查本人与祖上，
+    // 帝国里按本帝国的禁锢查本人与祖上(扩展数据与族谱上记的都算)
+    public static bool CanServeOffice(this PersonView person, Kingdom kingdom)
+    {
+        if (person.Body != null) return person.Body.CanServeOffice(kingdom);
+        PersonalClanIdentity identity = person.Identity;
+        if (!person.Alive || identity == null) return false;
+        if (EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(identity)) return false;
+        if (kingdom?.data == null || kingdom.isRekt()) return true;
+        if (!kingdom.IsInEmpire())
+        {
+            if (kingdom.GetOrCreate().law_state?.descendant_bans != true) return true;
+            List<long> bans = person.OfficeExtras()?.banned_office_kingdom_ids;
+            return !(bans != null && bans.Contains(kingdom.getID())) && !OfficeBans.Banned(identity, kingdom.getID(), kingdom: true);
+        }
+        long empireId = kingdom.GetEmpireID();
+        return empireId < 0 || !person.IsBannedFromOffice(empireId);
+    }
+
+    // 禁锢(同 actor.BanFromOffice)：没有实体的记进扩展数据与族谱(族谱上的子孙一并查得到)
+    public static void BanFromOffice(this PersonView person, long empireId)
+    {
+        if (person.Body != null)
+        {
+            person.Body.BanFromOffice(empireId);
+            return;
+        }
+        if (empireId < 0 || person.Id <= 0) return;
+        ActorExtraData data = PersonExtras.GetOrCreate(person.Id);
+        data.banned_office_empire_ids ??= new List<long>();
+        if (!data.banned_office_empire_ids.Contains(empireId)) data.banned_office_empire_ids.Add(empireId);
+        OfficeBans.Add(person.Identity, empireId, kingdom: false);
+    }
+
+    // 本人或祖上在这个帝国被禁锢(同 actor.IsBannedFromOffice)
+    public static bool IsBannedFromOffice(this PersonView person, long empireId)
+    {
+        if (person.Body != null) return person.Body.IsBannedFromOffice(empireId);
+        if (empireId < 0) return false;
+        List<long> bans = person.OfficeExtras()?.banned_office_empire_ids;
+        return bans != null && bans.Contains(empireId) || OfficeBans.Banned(person.Identity, empireId, kingdom: false);
+    }
+    #endregion
     public static OfficeIdentity GetIdentity( this Actor a)
     {
         if (!a.HasOfficeIdentity()) return null;

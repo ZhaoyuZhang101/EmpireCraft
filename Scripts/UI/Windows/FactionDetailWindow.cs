@@ -83,14 +83,15 @@ public partial class FactionDetailWindow : AbstractWideWindow<FactionDetailWindo
         var leaderRow = identity.BeginHoriGroup(new Vector2(UIHelper.RailWidth - 8f, 32f), TextAnchor.MiddleLeft, 3,
             new RectOffset(0, 0, 0, 0));
         leaderRow.transform.localPosition = Vector3.zero;
-        Actor leader = _faction.GetLeader();
-        leaderRow.AddActorViewIntoHoriLayout(leader);
+        // 首领按人物视图(纯净地图下可以没有实体)
+        PersonView leader = _faction.GetLeaderPerson();
+        leaderRow.AddPersonViewIntoHoriLayout(leader);
         var leaderText = leaderRow.BeginVertGroup(new Vector2(UIHelper.RailWidth - 42f, 28f), pSpacing: 0,
             pAlignment: TextAnchor.MiddleLeft, pPadding: new RectOffset(0, 0, 0, 0));
         leaderText.transform.localPosition = Vector3.zero;
         leaderText.AddTextIntoVertLayout(LM.Get("faction_leader").ColorString("#FFCC00"), true, TextAnchor.MiddleLeft,
             new Vector2(UIHelper.RailWidth - 42f, 10f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        leaderText.AddTextIntoVertLayout((leader?.getName() ?? LM.Get("label_none")).ColorString("#F2EEE2"), true,
+        leaderText.AddTextIntoVertLayout((leader.Exists ? leader.Name : LM.Get("label_none")).ColorString("#F2EEE2"), true,
             TextAnchor.MiddleLeft, new Vector2(UIHelper.RailWidth - 42f, 12f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
         var actions = identity.BeginHoriGroup(new Vector2(UIHelper.RailWidth - 8f, 16f), TextAnchor.MiddleCenter, 6,
             new RectOffset(0, 0, 0, 0));

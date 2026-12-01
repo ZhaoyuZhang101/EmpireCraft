@@ -34,9 +34,10 @@ public static partial class TerminalHost
         Empire empire = OwnEmpire(seat);
         if (empire?.data == null) return null;
         List<FixedFaction> factions = CourtSystem.Factions(empire).OrderByDescending(faction => faction.CentralRatio).ToList();
-        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、长相；安抚、削权要他本人在地图上(月结要他接着专权时落成)
+        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、长相。安抚、削权按人办(2026-12-01 第 7 期，见 CourtActions)：
+        // 纯净地图下没有实体的权臣也能安抚削权；有小人的模式权臣并回了人口的只显示、不给筹码(同 CourtSystem.MinisterPerson)
         PersonView ministerPerson = empire.GetPowerfulMinisterPerson();
-        Actor minister = ministerPerson.Body;
+        bool actionable = CourtSystem.MinisterPerson(empire).Alive;
         if (factions.Count == 0 && !ministerPerson.Alive) return null;
         var cards = new List<JObject>();
 
@@ -67,7 +68,7 @@ public static partial class TerminalHost
             power.XAdd(XGauge(LM.Get("terminal_court_decay"), decay, 100f, Mathf.RoundToInt(decay).ToString(), "b"));
         cards.Add(power);
 
-        if (ministerPerson.Alive && minister == null)
+        if (ministerPerson.Alive && !actionable)
         {
             JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
             float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
@@ -80,8 +81,9 @@ public static partial class TerminalHost
             });
             cards.Add(card);
         }
-        else if (minister != null)
+        else if (actionable)
         {
+            PersonView minister = CourtSystem.MinisterPerson(empire);
             JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
             var weights = new List<ScaleWeight>();
             float ratio = CourtActions.CurbScale(empire, weights);
@@ -90,7 +92,7 @@ public static partial class TerminalHost
             float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
             card.XAdd(new JObject
             {
-                ["t"] = "who", ["look"] = Look(minister), ["pid"] = Pid(PersonView.Of(minister)), ["name"] = minister.getName(),
+                ["t"] = "who", ["look"] = Look(minister, empire.CoreKingdom), ["pid"] = Pid(minister), ["name"] = minister.Name,
                 ["sub"] = side == null ? null : TerminalIntel.Strip(side.Name ?? ""), ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b",
                 ["tone"] = "b",
                 ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
@@ -115,8 +117,9 @@ public static partial class TerminalHost
             {
                 CourtFactionState state = CourtSystem.FactionState(empire, faction);
                 string id = faction.GetID();
-                Actor leader = faction.GetLeader();
-                bool alive = leader != null && leader.isAlive();
+                // 首领按人认(纯净地图下首领多半没有实体)：名字、长相照人物视图
+                PersonView leader = faction.GetLeaderPerson();
+                bool alive = leader.Alive;
                 var chips = new JArray();
                 foreach (string kind in FactionActs)
                 {
@@ -135,8 +138,8 @@ public static partial class TerminalHost
                     notes.Add(LM.Has("court_action_" + state.last_action) ? LM.Get("court_action_" + state.last_action) : state.last_action);
                 card.XAdd(new JObject
                 {
-                    ["t"] = "who", ["look"] = alive ? Look(leader) : null, ["pid"] = alive ? Pid(PersonView.Of(leader)) : null, ["icon"] = "g_court",
-                    ["name"] = TerminalIntel.Strip(faction.Name ?? ""), ["sub"] = alive ? LM.Get("court_lbl_leader") + " " + leader.getName() : null,
+                    ["t"] = "who", ["look"] = alive ? Look(leader, empire.CoreKingdom) : null, ["pid"] = alive ? Pid(leader) : null, ["icon"] = "g_court",
+                    ["name"] = TerminalIntel.Strip(faction.Name ?? ""), ["sub"] = alive ? LM.Get("court_lbl_leader") + " " + leader.Name : null,
                     ["tag"] = Mathf.RoundToInt(Convert.ToSingle(faction.CentralRatio)) + "%", ["tagTone"] = "o",
                     ["tone"] = state.grievance >= 60f ? "b" : null,
                     ["bars"] = new JArray(
@@ -168,12 +171,14 @@ public static partial class TerminalHost
         }
         if (id == "minister:appease" || id == "minister:curb")
         {
-            Actor minister = empire.GetPowerfulMinister();
-            if (minister == null) return false;
+            // 权臣按人认：记人物编号(有实体的就是单位编号)，另记族谱身份(待办期间落成换了编号也认得出，见 CourtExecute)
+            PersonView minister = CourtSystem.MinisterPerson(empire);
+            if (!minister.Alive || minister.Id <= 0) return false;
             made.Kind = "minister";
             made.Arg = id.Substring(9);
-            made.Target = minister.getID();
-            made.Text = string.Format(LM.Get("terminal_order_minister_" + made.Arg), minister.getName());
+            made.Target = minister.Id;
+            made.Extra = (minister.Identity?.id ?? empire.data.powerful_minister_identity_id).ToString();
+            made.Text = string.Format(LM.Get("terminal_order_minister_" + made.Arg), minister.Name);
             return true;
         }
         return false;
@@ -199,7 +204,12 @@ public static partial class TerminalHost
             };
             return failed == null ? null : LM.Get(failed);
         }
-        if (empire.GetPowerfulMinister()?.getID() != order.Target) return LM.Get("court_act_no_minister");
+        // 还是下令时那位权臣：编号对得上，或族谱身份对得上(待办期间落成换了编号，见 Empire.ResolvePowerfulMinister)
+        PersonView current = CourtSystem.MinisterPerson(empire);
+        bool same = current.Alive && (current.Id == order.Target ||
+                                      long.TryParse(order.Extra, out long identityId) && identityId > 0 &&
+                                      (current.Identity?.id == identityId || empire.data.powerful_minister_identity_id == identityId));
+        if (!same) return LM.Get("court_act_no_minister");
         if (order.Arg == "appease") failed = CourtActions.Appease(empire);
         else
         {

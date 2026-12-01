@@ -59,6 +59,8 @@ public static class People
         _actorRoundAt = _identityRoundAt = 0f;
         _maxId = 0;
         ClanFace.Clear();
+        // 没有实体的候补官员索引随人物表换世界、读档一起清(读档后头一回取用时按人物表重扫)
+        EmpireCraft.Scripts.HelperFunc.OfficeCandidateRoster.ResetData();
     }
 
     public static List<Person> Save() => new(ById.Values);
@@ -368,6 +370,22 @@ public static class People
         }
     }
 
+    // 凭空入谱的人当场建条目(不等下一轮族谱对账，见 PersonRecruit)：要马上给他记特质、名望的地方用(如阉党首领的"宦官"特质，
+    // 见 CliqueSystem)。已有条目的直接返回；地图上有实体的交给按实体同步(返回空)
+    public static Person Track(PersonalClanIdentity identity)
+    {
+        MapBox world = World.world;
+        if (identity == null || identity.id <= 0 || world?.units == null) return null;
+        Person person = OfIdentity(identity.id);
+        if (person != null) return person;
+        Actor body = identity.actor_id > 0 ? world.units.get(identity.actor_id) : null;
+        if (body?.data != null && !body.isRekt() && body.isAlive()) return null;
+        double now = world.getCurWorldTime();
+        person = Create(identity, now);
+        if (person != null) Refresh(person, identity, now);
+        return person;
+    }
+
     // 一轮族谱对完：族谱瘦身(见 VirtualGenealogySystem)删掉的人，条目跟着删——做过君主、任过官、名将名臣的留着
     private static readonly List<Person> Pruned = new();
 
@@ -407,8 +425,59 @@ public static class People
         else person.death = 0d;
         Roll(person, identity);
         Put(person);
+        // 在世、还没有人物编号的族谱人(族谱里添的丁、剧本记的族人，actor_id 为 -1)：人物编号写回族谱、登记单位编号表——
+        // 任官、入派、入阁记下的扩展数据按人物编号放，存档要族谱的 actor_id 对得上才留(PersonExtras.ForSave)，落成时也要按它接到新实体
+        // (PersonExtras.Inherit)。同挂名统领卸任定品级的写法(OfficialRankSystem.OnCommandEnded)。故人不写(旧档按名字认故人的地方看 actor_id 为空)
+        if (identity.is_alive && identity.actor_id <= 0)
+        {
+            identity.actor_id = id;
+            SpecificClanManager._actorToPersonLookup[id] = identity;
+        }
         return person;
     }
+
+    #region 才干
+
+    // 从没有过实体的人(族谱添的丁、凭空入谱的人)的才干：建条目时只定长相，治事、武略、智谋、外交都是 0——
+    // 当官、入阁、带兵都按 0 算(阁员才干远低、内阁效率为负)。在世、没有实体、四项都没记的按所在城补上：
+    // 照城里同种族在世成年人(君主、城主除外，他们有在位加成)随便一位的上下浮一成五；城里没有这样的人按人物种子定一份 2~8
+    // (原版各族底数多在 2~5，同 LateImperialSystem.InnateStat)，同一个人每回都一样
+    public static void FillStats(Person person, City city)
+    {
+        if (person == null || person.bodied || !person.Alive) return;
+        if (person.stewardship != 0 || person.warfare != 0 || person.intelligence != 0 || person.diplomacy != 0) return;
+        Actor sample = Sample(city, person.species);
+        float spread = UnityEngine.Random.Range(0.85f, 1.15f);
+        person.stewardship = StatOf(person, sample, "stewardship", 1, spread);
+        person.warfare = StatOf(person, sample, "warfare", 2, spread);
+        person.intelligence = StatOf(person, sample, "intelligence", 3, spread);
+        person.diplomacy = StatOf(person, sample, "diplomacy", 4, spread);
+    }
+
+    private static Actor Sample(City city, string species)
+    {
+        if (city?.units == null || city.isRekt()) return null;
+        var pool = new List<Actor>();
+        foreach (Actor actor in city.units)
+        {
+            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.stats == null) continue;
+            if (actor.isKing() || actor.isCityLeader() || species != null && actor.asset?.id != species) continue;
+            pool.Add(actor);
+        }
+        return pool.Count == 0 ? null : pool[UnityEngine.Random.Range(0, pool.Count)];
+    }
+
+    private static int StatOf(Person person, Actor sample, string key, int salt, float spread)
+    {
+        if (sample != null) return Math.Max(1, (int)Math.Round(sample.stats[key] * spread));
+        ulong seed = unchecked((ulong)person.Seed * 0x9E3779B97F4A7C15UL + (ulong)salt * 0xBF58476D1CE4E5B9UL);
+        seed ^= seed >> 31;
+        seed *= 0x94D049BB133111EBUL;
+        seed ^= seed >> 29;
+        return 2 + (int)(seed % 7UL);
+    }
+
+    #endregion
 
     // 不在地图上的人按族谱对上：名字、生死、宗族、亲属、虚拟族人的所在城与名望
     private static void Refresh(Person person, PersonalClanIdentity identity, double now)
@@ -424,6 +493,9 @@ public static class People
         {
             if (identity.virtual_city_id > 0) person.city = identity.virtual_city_id;
             person.renown = VirtualGenealogySystem.VirtualRenown(identity);
+            // 从没有过实体、才干没记的按所在城补上(见 FillStats)
+            if (!person.bodied && person.stewardship == 0 && person.warfare == 0 && person.intelligence == 0 && person.diplomacy == 0)
+                FillStats(person, identity.virtual_city_id > 0 ? World.world?.cities?.get(identity.virtual_city_id) : null);
         }
         // 凭空的人：掷法换过版本、或建条目时父母还没进表随不上的，这回再掷(种子不变，掷出来的肤色深浅不变)
         if (!person.bodied && (person.looks < LooksVersion || !person.dressed)) Roll(person, identity);

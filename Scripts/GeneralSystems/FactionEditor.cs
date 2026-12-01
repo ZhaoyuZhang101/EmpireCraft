@@ -267,13 +267,13 @@ public static class FactionEditor
         return label;
     }
 
-    // 魁首之姓："严党"；没有姓的用全名
+    // 魁首之姓："严党"；没有姓的用全名(魁首按人物视图读，纯净地图下可以没有实体)
     public static string LeaderName(FixedFaction faction)
     {
-        Actor leader = faction?.GetLeader();
-        if (leader == null) return null;
-        string surname = SurnameInheritanceSystem.FamilyNameOf(leader);
-        if (string.IsNullOrWhiteSpace(surname)) surname = leader.getName();
+        PersonView leader = faction?.GetLeaderPerson() ?? default;
+        if (!leader.Exists) return null;
+        string surname = FactionPeople.Surname(leader);
+        if (string.IsNullOrWhiteSpace(surname)) surname = leader.Name;
         return string.IsNullOrWhiteSpace(surname) ? null : string.Format(LM.Get("clique_name_party"), surname);
     }
 

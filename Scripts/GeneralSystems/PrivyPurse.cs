@@ -211,8 +211,8 @@ public static class PrivyPurse
             // 后宫的位分、君主本人的位子不卖
             if (office == null || office.leader_select_method == LeaderSelectMethod.Harem ||
                 office.meta_object is Kingdom ruled && ruled.GetOffice() == office) continue;
-            Actor holder = office.GetActor();
-            if (holder == null || !holder.isAlive()) list.Add((i, office));
+            // 任上的人按人认(纯净地图下的数据官员没有实体，不算空缺)
+            if (!office.GetHolder().Alive) list.Add((i, office));
         }
         return list;
     }
@@ -223,20 +223,21 @@ public static class PrivyPurse
         Kingdom realm = empire?.CoreKingdom;
         List<OfficeObject> all = empire?.data?.centerOffice?.GetAllOffices(empire);
         if (realm?.king == null || all == null || slot < 0 || slot >= all.Count || all[slot] == null) return "purse_fail";
-        Actor holder = all[slot].GetActor();
-        if (holder != null && holder.isAlive()) return "purse_office_taken";
+        if (all[slot].GetHolder().Alive) return "purse_office_taken";
         OfficeObject office = all[slot];
         if (VacantOffices(empire).All(found => found.slot != slot)) return "purse_fail";
-        Actor pick = CourtSystem.CabinetCandidates(empire).Where(office.Accepts).OrderByDescending(actor => actor.money).FirstOrDefault();
-        if (pick == null) return "purse_no_buyer";
+        // 买官的人按人认(纯净地图下入阁人选多半没有实体，钱看族谱钱包)
+        PersonView pick = CourtSystem.CabinetCandidatePeople(empire).Where(office.Accepts)
+            .OrderByDescending(person => person.Money).FirstOrDefault();
+        if (!pick.Alive) return "purse_no_buyer";
         int price = OfficePrice(realm);
-        office.SetActor(pick);
-        if (office.GetActor() != pick) return "purse_no_buyer";
-        pick.spendMoney(Math.Min(pick.money, price));
+        office.SetPerson(pick);
+        if (office.GetHolder().Id != pick.Id) return "purse_no_buyer";
+        pick.AddMoney(-(int)Math.Min(pick.Money, price));
         Credit(realm, Offices, price);
         realm.AddCorruptionRate(0.02d);
         foreach (FixedFaction faction in CourtSystem.Factions(empire)) CourtSystem.AdjustFaction(empire, faction, "grievance", 3f);
-        buyer = pick.getName();
+        buyer = pick.Name;
         return null;
     }
 

@@ -48,24 +48,29 @@ public static partial class TerminalHost
     // 君主能直接点的罪名(本朝没有这条律的办不了)
     private static readonly LawType[] Charges = { LawType.贪污, LawType.受贿, LawType.滥用职权, LawType.玩忽职守, LawType.私通敌国, LawType.谋反 };
 
-    // 本国的要人：中枢各官职的现任、各城的长官
-    private static List<(Actor actor, string post)> Notables(Seat seat)
+    // 本国的要人：中枢各官职的现任、各城的长官。按人认(2026-12-01 第 7 期)：纯净地图下中枢官员是纯数据，
+    // 照官职表上的任上者列(OfficeObject.GetHolder)，编号是人物编号；城主仍是实体
+    private static List<(PersonView person, string post)> Notables(Seat seat)
     {
-        var found = new List<(Actor, string)>();
+        var found = new List<(PersonView, string)>();
         var seen = new HashSet<long>();
-        void Take(Actor actor, string post)
+        long ruler = seat.Ruler?.data?.id ?? -1L;
+        void Take(PersonView person, string post)
         {
-            if (actor == null || !actor.isAlive() || actor == seat.Ruler || found.Count >= MaxNotables || !seen.Add(actor.getID())) return;
-            found.Add((actor, post));
+            if (!Serving(person) || person.Id == ruler || found.Count >= MaxNotables || !seen.Add(person.Id)) return;
+            found.Add((person, post));
         }
         Empire empire = OwnEmpire(seat);
         if (empire != null)
             foreach (OfficeObject office in empire.data.centerOffice?.GetAllOffices(empire) ?? new List<OfficeObject>())
-                if (office != null) Take(office.GetActor(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""));
+                if (office != null) Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""));
         foreach (City city in seat.Realm.cities ?? new List<City>())
-            if (city?.data != null && !city.isRekt()) Take(city.leader, city.data.name);
+            if (city?.data != null && !city.isRekt()) Take(PersonView.Of(city.leader), city.data.name);
         return found;
     }
+
+    // 从要人里按编号挑一位(没挑着给空)
+    private static PersonView Notable(Seat seat, long id) => Notables(seat).Select(found => found.person).FirstOrDefault(person => person.Id == id);
 
     // 政令清单里这几样：降罪、暗探，以及拿获的暗探(待批)
     private static void AddIntrigue(Seat seat, JArray groups, JArray pending)
@@ -74,8 +79,11 @@ public static partial class TerminalHost
         int month = MonthNow();
 
         var people = new JArray();
-        foreach ((Actor actor, string post) in Notables(seat))
-            people.Add(new JObject { ["id"] = actor.getID().ToString(), ["name"] = actor.getName(), ["post"] = post, ["look"] = Look(actor) });
+        foreach ((PersonView person, string post) in Notables(seat))
+            people.Add(new JObject
+            {
+                ["id"] = person.Id.ToString(), ["name"] = person.Name, ["post"] = post, ["look"] = Look(person, realm), ["pid"] = Pid(person)
+            });
         var charges = new JArray();
         foreach (LawType charge in Charges)
             charges.Add(new JObject { ["id"] = charge.ToString(), ["name"] = TerminalIntel.Strip(EmpireLawSystem.GetLawName(charge)) });
@@ -142,14 +150,16 @@ public static partial class TerminalHost
         if (id == "charge")
         {
             if (!long.TryParse(target, out long accusedId) || !Enum.TryParse(choice, out LawType charge) || !Charges.Contains(charge)) return true;
-            Actor accused = Notables(seat).Select(person => person.actor).FirstOrDefault(actor => actor.getID() == accusedId);
-            if (accused == null) return true;
-            string name = accused.getName(), law = TerminalIntel.Strip(EmpireLawSystem.GetLawName(charge));
+            // 按人降罪：有实体的照 Prosecute；没有实体的(纯净地图下的数据官员)按族谱论处，同一套量刑(见 Sentence)
+            PersonView accused = Notable(seat, accusedId);
+            if (!accused.Alive) return true;
+            string name = accused.Name, law = TerminalIntel.Strip(EmpireLawSystem.GetLawName(charge));
             LawEnforcementContext context;
             _passCase = true;
             try
             {
-                context = EmpireLawSystem.Prosecute(accused, charge, accused.kingdom ?? realm, "terminal_reason_decree", seat.Ruler);
+                // 管辖按官职所属(中枢官看所在朝廷)，不在任的看所在城(见 FactionPeople.KingdomOf)
+                context = Sentence(accused, charge, FactionPeople.KingdomOf(accused) ?? realm, "terminal_reason_decree", seat.Ruler);
             }
             finally
             {

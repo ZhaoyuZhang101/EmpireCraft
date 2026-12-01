@@ -86,20 +86,21 @@ public partial class FactionDetailWindow
 
     #region 成员
 
-    // 成员页：概况一张卡(人数、在朝、绩效、名望)，在朝、在野各一张卡
+    // 成员页：概况一张卡(人数、在朝、绩效、名望)，在朝、在野各一张卡。
+    // 成员按人物视图列(2026-12-01 第 7 期：纯净地图下成员、首领可以没有实体，读族谱、人物表与扩展数据)
     public IEnumerator ShowMembers(WindowMetaTab window = null)
     {
         Clear();
         InitialTopPart();
         if (_faction == null) yield break;
-        Actor leader = _faction.GetLeader();
-        List<Actor> members = _faction.AllMembers.Where(actor => actor.isAlive())
-            .OrderByDescending(actor => actor == leader).ThenByDescending(actor => actor.renown).ToList();
+        PersonView leader = _faction.GetLeaderPerson();
+        List<PersonView> members = _faction.MemberViews.Where(person => person.Alive)
+            .OrderByDescending(person => IsLeader(person, leader)).ThenByDescending(person => person.Renown).ToList();
         var page = BeginContent("faction_page_members", string.Format(LM.Get("faction_members_count"), members.Count));
-        List<Actor> inOffice = members.Where(actor => actor.IsOnOffice()).ToList();
-        List<Actor> idle = members.Where(actor => !actor.IsOnOffice()).ToList();
-        float performance = members.Sum(actor => actor.HasOfficeIdentity() ? (float)actor.GetIdentity().TotalPerformance : 0f);
-        float renown = members.Sum(actor => (float)actor.renown);
+        List<PersonView> inOffice = members.Where(person => person.IsOnOffice()).ToList();
+        List<PersonView> idle = members.Where(person => !person.IsOnOffice()).ToList();
+        float performance = members.Sum(person => (float)FactionPeople.Performance(person));
+        float renown = members.Sum(person => (float)person.Renown);
         var overview = page.BeginCard(ContentWidth, "faction_card_member_overview", WideKit.Gold, null, "ui/icons/iconPopulation");
         overview.AddMetricRow(ContentWidth,
             (LM.Get("label_member_count"), members.Count.ToString(), WideKit.Value),
@@ -115,58 +116,68 @@ public partial class FactionDetailWindow
         }));
     }
 
-    private void DrawMemberCard(AutoVertLayoutGroup page, string key, List<Actor> list, Actor leader, string icon)
+    private static bool IsLeader(PersonView person, PersonView leader) => leader.Exists && person.Id == leader.Id;
+
+    private void DrawMemberCard(AutoVertLayoutGroup page, string key, List<PersonView> list, PersonView leader, string icon)
     {
         if (list.Count == 0) return;
         var card = page.BeginCard(ContentWidth, string.Format(LM.Get(key), list.Count), WideKit.Gold, LM.Get("faction_members_sort_hint"), icon);
         for (int i = 0; i < list.Count; i++) DrawMember(card, list[i], leader, i);
     }
 
-    // 一名成员：头像(点开人物) + 姓名、官职、绩效、名望、品级 + 加减绩效、立为领袖、移出
-    private void DrawMember(AutoVertLayoutGroup card, Actor actor, Actor leader, int index)
+    // 一名成员：头像(点开人物；没有实体的开宗族窗口本人概览) + 姓名、官职、绩效、名望、品级 + 加减绩效、立为领袖、移出
+    private void DrawMember(AutoVertLayoutGroup card, PersonView person, PersonView leader, int index)
     {
         float inner = ContentWidth - Pad;
+        Actor actor = person.Body;
         var row = card.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 4, new RectOffset(2, 2, 0, 0));
         if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, 32f));
-        row.AddActorViewIntoHoriLayout(actor);
-        OfficeIdentity identity = actor.HasOfficeIdentity() ? actor.GetIdentity() : null;
+        row.AddPersonViewIntoHoriLayout(person);
+        OfficeIdentity identity = person.GetIdentity();
         const float buttons = 4 * 34f + 3 * 4f;
         float textWidth = inner - 36f - buttons - 12f;
         var lines = row.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
-        string name = actor.getName() + (actor == leader ? " " + LM.Get("faction_member_leader").ColorString(WideKit.Orange) : "");
+        bool isLeader = IsLeader(person, leader);
+        string name = person.Name + (isLeader ? " " + LM.Get("faction_member_leader").ColorString(WideKit.Orange) : "");
         var nameText = lines.AddTextIntoVertLayout(name.ColorString(WideKit.Gold), true, TextAnchor.MiddleLeft, new Vector2(textWidth, 12f));
         nameText.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        string office = actor.IsOnOffice() ? actor.GetOffice().GetOfficeName() : LM.Get("label_none");
-        string rank = identity == null ? "" : $"{OfficialRankSystem.PanelLabel(actor)} {identity.GetHonoraryOfficialName()}";
-        string detail = string.Format(LM.Get("faction_member_detail"), office, (int)(identity?.TotalPerformance ?? 0), actor.renown, rank);
+        string office = person.IsOnOffice() ? person.GetOffice()?.GetOfficeName() ?? LM.Get("label_none")
+            : LM.Get("label_none");
+        // 品级称呼按实体所在国的规矩(见 OfficialRankSystem)；没有实体的写通称
+        string rankLabel = actor != null ? OfficialRankSystem.PanelLabel(actor) : LM.Get("label_rank");
+        string rank = identity == null ? "" : $"{rankLabel} {identity.GetHonoraryOfficialName()}";
+        string detail = string.Format(LM.Get("faction_member_detail"), office, (int)(identity?.TotalPerformance ?? 0), person.Renown, rank);
         var detailText = lines.AddTextIntoVertLayout(detail.ColorString(WideKit.Soft), true, TextAnchor.MiddleLeft, new Vector2(textWidth, 10f));
         detailText.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(detailText);
         if (identity != null)
         {
+            // 加减绩效：有实体的当场按绩效升降品级；没有实体的只改绩效，品级等年度考评
             row.AddButtonIntoHoriLayout("faction_member_perf_up", LM.Get("faction_member_perf_up"), () =>
             {
                 identity.TotalPerformance += 100;
-                actor.JudgeOfficeLevel();
+                if (actor?.data != null && !actor.isRekt()) actor.JudgeOfficeLevel();
                 StartCoroutine(ShowMembers());
             }, size: new Vector2(34f, 12f));
             row.AddButtonIntoHoriLayout("faction_member_perf_down", LM.Get("faction_member_perf_down"), () =>
             {
                 identity.TotalPerformance = Math.Max(0, identity.TotalPerformance - 100);
-                actor.JudgeOfficeLevel();
+                if (actor?.data != null && !actor.isRekt()) actor.JudgeOfficeLevel();
                 StartCoroutine(ShowMembers());
             }, size: new Vector2(34f, 12f));
         }
-        if (actor != leader)
+        if (!isLeader)
             row.AddButtonIntoHoriLayout("faction_member_lead", LM.Get("faction_member_lead"), () =>
             {
-                _faction.SetLeader(actor);
+                _faction.SetLeader(person);
                 StartCoroutine(ShowMembers());
             }, size: new Vector2(34f, 12f));
         row.AddButtonIntoHoriLayout("faction_member_remove", LM.Get("faction_member_remove"), () =>
         {
-            _faction.RemoveMember(actor);
+            // 名单剔掉，有没有实体都清掉本派的记号(以前实体成员只剔名单，扩展数据还记着本派，FactionOf 照样认他是本派的)
+            _faction.RemoveMember(person.Id);
+            if (FactionPeople.FactionOf(person) == _faction) FactionPeople.Leave(person);
             StartCoroutine(ShowMembers());
         }, size: new Vector2(34f, 12f));
     }
@@ -1419,7 +1430,7 @@ public partial class FactionDetailWindow
         var middle = page.BeginColumns(ContentWidth);
         var allyCard = middle.BeginColumnCard(half, LM.Get("faction_card_court_ally"), WideKit.Cyan);
         FixedFaction ally = CourtSystem.FindFaction(empire, data.ally);
-        int seats = CourtSystem.Council(empire).Count(actor => actor.GetFaction() == _faction);
+        int seats = CourtSystem.Seats(empire, _faction);
         string action = string.IsNullOrEmpty(data.last_action) ? LM.Get("label_none") : LM.Get("court_action_" + data.last_action);
         if (!string.IsNullOrEmpty(data.last_action_detail)) action += " " + data.last_action_detail;
         allyCard.AddValueRow(half, 0, LM.Get("faction_affairs_ally"), ally?.Name ?? LM.Get("label_none"), WideKit.Cyan);

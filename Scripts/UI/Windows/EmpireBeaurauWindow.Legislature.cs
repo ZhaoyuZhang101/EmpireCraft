@@ -109,6 +109,13 @@ public partial class EmpireBeaurauWindow
         return string.IsNullOrWhiteSpace(name) ? LM.Get("label_none").ColorString("#8FA0A8") : name.ColorString("#C9A7E8");
     }
 
+    // 按人(没有实体的按扩展数据记的派系，见 FactionPeople.FactionOf)
+    private static string PartyOf(GeneralSystems.PersonView person)
+    {
+        string name = person.Alive ? FactionPeople.FactionOf(person)?.Name : null;
+        return string.IsNullOrWhiteSpace(name) ? LM.Get("label_none").ColorString("#8FA0A8") : name.ColorString("#C9A7E8");
+    }
+
     private static string GovernmentDetail(ParliamentView view)
     {
         string government = string.IsNullOrWhiteSpace(view.GovernmentType)
@@ -174,13 +181,14 @@ public partial class EmpireBeaurauWindow
             : PartyOf(head);
         AddPersonCell(left, column, head, $"{HeadTitle()} · {LM.Get("legislature_head_of_state")}", "#FFCC00", headDetail);
         OfficeObject executive = FindOffice(offices, ExecutiveOfficeKeys);
+        // 任上的人按人认(纯净地图下的数据官员没有实体)
         if (executive != null)
-            AddPersonCell(left, column, executive.GetActor(), executive.GetOfficeName(null), "#59D9FF",
-                JoinDetail(executive.GetName(null).ColorString("#C8C2B4"), PartyOf(executive.GetActor())));
+            AddPersonCell(left, column, executive.GetHolder(), executive.GetOfficeName(null), "#59D9FF",
+                JoinDetail(executive.GetName(null).ColorString("#C8C2B4"), PartyOf(executive.GetHolder())));
         OfficeObject legislature = FindOffice(offices, LegislatureOfficeKeys);
         if (legislature != null)
-            AddPersonCell(left, column, legislature.GetActor(), legislature.GetOfficeName(null), "#C9A7E8",
-                JoinDetail(legislature.GetName(null).ColorString("#C8C2B4"), PartyOf(legislature.GetActor())));
+            AddPersonCell(left, column, legislature.GetHolder(), legislature.GetOfficeName(null), "#C9A7E8",
+                JoinDetail(legislature.GetName(null).ColorString("#C8C2B4"), PartyOf(legislature.GetHolder())));
 
         // 会堂方阵：领导党居中，其余党派按人数轮流分到两侧
         var center = new List<HemicycleChart.Seat>();
@@ -233,7 +241,7 @@ public partial class EmpireBeaurauWindow
         AddPersonCell(left, column, head, $"{HeadTitle()} · {LM.Get("legislature_ceremonial_head")}", "#FFCC00",
             string.Format(LM.Get("legislature_elected_by_parliament"), TermsText(head)).TrimEnd(' ', '·')
                 .ColorString("#C8C2B4"));
-        AddPersonCell(left, column, view.PrimeMinister, LM.Get("legislature_premier"), "#59D9FF", GovernmentDetail(view));
+        AddPersonCell(left, column, view.PrimeMinisterPerson, LM.Get("legislature_premier"), "#59D9FF", GovernmentDetail(view));
         AddHemicycle(left, column, view, ordered, colors, name);
 
         AddColumnLabel(right, column, LM.Get("parliament_seat_distribution"));
@@ -333,7 +341,7 @@ public partial class EmpireBeaurauWindow
                               LM.Get(responsible ? "legislature_monarch_reigns" : "legislature_monarch_rules");
         AddPersonCell(left, column, monarch, monarchTitle, "#FFCC00",
             LM.Get("legislature_monarch_hereditary").ColorString("#C8C2B4"));
-        AddPersonCell(left, column, view.PrimeMinister, LM.Get("prime_minister_title"), "#59D9FF", GovernmentDetail(view));
+        AddPersonCell(left, column, view.PrimeMinisterPerson, LM.Get("prime_minister_title"), "#59D9FF", GovernmentDetail(view));
         Actor opposition = RepublicSystem.GetOppositionLeader(_empire);
         if (Serving(opposition))
             AddPersonCell(left, column, opposition, LM.Get("legislature_opposition_leader"), "#E9A85B", PartyOf(opposition));
@@ -530,7 +538,7 @@ public partial class EmpireBeaurauWindow
         Dictionary<string, Color> colors) =>
         view.Seats.Where(seat => seat.Faction == faction.Faction).Select(seat => new HemicycleChart.Seat
         {
-            Color = colors[faction.Faction.GetID()], Governing = faction.Governing, Vacant = seat.Representative == null
+            Color = colors[faction.Faction.GetID()], Governing = faction.Governing, Vacant = !seat.RepresentativePerson.Exists
         });
 
     private void AddHemicycle(AutoVertLayoutGroup column, float width, ParliamentView view,

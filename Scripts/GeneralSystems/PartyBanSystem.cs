@@ -206,8 +206,8 @@ public static class PartyBanSystem
             ? state.parliament_seats.Count(seat => seat.faction_id == party.GetID()) / (float)seats
             : party.CentralRatio / 100f;
         float authority = Mathf.Clamp01(-PartySystem.GetPosition(party.Ideology).y / 75f);
-        Actor leader = party.GetLeader();
-        bool personalRule = leader != null && empire.Emperor != null && leader.id == empire.Emperor.id;
+        PersonView leader = party.GetLeaderPerson();
+        bool personalRule = leader.Exists && empire.Emperor != null && leader.Id == empire.Emperor.id;
         float years = state.ruling_streak_party_id == party.GetID() && state.ruling_streak_since >= 0d
             ? Mathf.Min(20f, Date.getYearsSince(state.ruling_streak_since))
             : 0f;
@@ -323,8 +323,8 @@ public static class PartyBanSystem
         // 党禁由政变、独裁等途径改变：宪法里手定的政党制度随之失效(宪法页修改时会重新手定)
         ConstitutionSystem.ReleaseLock(empire, ConstitutionSystem.ClausePartySystem);
         string allyNames = allowed.Count == 0 ? LM.Get("label_none") : string.Join("、", allowed.Select(ally => ally.Name));
-        EventRecorder.Record(empire, string.Format(LM.Get(historyKey), empire.GetEmpireFullName(), leader.Name, allyNames),
-            leader.GetLeader());
+        PartyPeople.Record(empire, string.Format(LM.Get(historyKey), empire.GetEmpireFullName(), leader.Name, allyNames),
+            leader.GetLeaderPerson());
     }
 
     public static void Open(Empire empire, string historyKey)

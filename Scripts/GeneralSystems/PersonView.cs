@@ -52,6 +52,8 @@ public readonly struct PersonView
         if (person == null) return default;
         Actor body = People.Body(person);
         PersonalClanIdentity identity = person.identity > 0 ? SpecificClanManager.getPerson(person.identity) : null;
+        // 刚落成、人物表还没挪到新编号的：族谱已不是虚拟族人、记着的实体活着，取那个实体(不然成了"没有实体又在世"的幽灵)
+        if (body == null && identity != null && identity.is_alive && !identity.is_virtual) body = Live(identity._actor);
         return new PersonView(body, identity ?? body?.GetPersonalIdentity(), person);
     }
 
@@ -188,14 +190,42 @@ public readonly struct PersonView
     public bool IsKing => Body != null && Body.isKing();
     public bool IsCityLeader => Body != null && Body.isCityLeader();
 
-    // 在朝(在任官员、君主、城主)：有实体的看实体；虚拟族人看族谱记下的官名
+    // 在朝(在任官员、君主、城主)：有实体的看实体；虚拟族人看扩展数据记的在任(纯净地图下的数据官员)，再看族谱记下的官名
     public bool OnOffice
     {
         get
         {
             if (!Alive) return false;
             if (Body != null) return Body.IsOnOffice() || Body.isKing() || Body.isCityLeader();
-            return !string.IsNullOrWhiteSpace(Identity?.officeName);
+            // 有扩展数据的(当过官、中过举、数据官员)只看在任：族谱记的官名卸任后不清(是生平快照)；没有扩展数据的旧档看官名
+            if (InOffice) return true;
+            return (Id <= 0 || PersonExtras.Get(Id) == null) && !string.IsNullOrWhiteSpace(Identity?.officeName);
+        }
+    }
+
+    // 在任官员(2026-12-01 朝堂人物纯数据化第 7 期：纯净地图下官员是纯数据)：有实体的同 actor.IsOnOffice；
+    // 没有实体的看按人物编号放的扩展数据(PersonExtras)——记着在任、官职还在、官职上挂的就是这个人
+    public bool InOffice
+    {
+        get
+        {
+            if (!Alive) return false;
+            if (Body != null) return Body.IsOnOffice();
+            return CurrentOffice != null;
+        }
+    }
+
+    // 没有实体的人任上的官职(不在任为空；有实体的用 actor.GetOffice)
+    public EmpireCraft.Scripts.Regimes.OfficeObject CurrentOffice
+    {
+        get
+        {
+            if (Body != null || !Alive || Id <= 0) return null;
+            ActorExtension.ActorExtraData data = PersonExtras.Get(Id);
+            if (data == null || !data.is_on_office ||
+                !EmpireCraft.Scripts.Regimes.OfficeManager.Offices.TryGetValue(data.OfficeId,
+                    out EmpireCraft.Scripts.Regimes.OfficeObject office)) return null;
+            return office != null && office.actor_id == Id ? office : null;
         }
     }
 

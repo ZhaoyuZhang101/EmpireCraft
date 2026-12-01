@@ -25,23 +25,24 @@ public class TempFac_宦官掌兵 : TemporaryFaction
     {
         LogService.LogInfo($"执行{this.type}");
         Empire empire = GetEmpire();
-        Actor leader = GetFaction()?.GetLeader();
+        // 阉党首领按人认(纯净地图下多半没有实体：关了统领实体时挂名统领，不落成)
+        PersonView leader = GetFaction()?.GetLeaderPerson() ?? default;
         CorpsData corps = Target(empire, leader);
         if (corps != null && CorpsSystem.AssignGeneral(empire.CoreKingdom, corps, leader))
-            CompletionOutcome = string.Format(LM.Get("claim_outcome_宦官掌兵_command"), leader.getName(), CorpsSystem.Name(corps));
+            CompletionOutcome = string.Format(LM.Get("claim_outcome_宦官掌兵_command"), leader.Name, CorpsSystem.Name(corps));
         End();
     }
 
     public override bool CheckCondition()
     {
         Empire empire = GetEmpire();
-        Actor leader = GetFaction()?.GetLeader();
+        PersonView leader = GetFaction()?.GetLeaderPerson() ?? default;
         return CliqueSystem.IsEunuch(leader) && Target(empire, leader) != null;
     }
 
-    private static CorpsData Target(Empire empire, Actor leader)
+    private static CorpsData Target(Empire empire, PersonView leader)
     {
-        if (empire?.CoreKingdom == null || leader?.data == null || !leader.isAlive() || CorpsSystem.IsGeneral(leader)) return null;
+        if (empire?.CoreKingdom == null || !leader.Alive || CorpsSystem.IsGeneral(leader)) return null;
         return PalaceArmySystem.Palace(empire.CoreKingdom).OrderByDescending(corps => corps.strength).FirstOrDefault();
     }
 }

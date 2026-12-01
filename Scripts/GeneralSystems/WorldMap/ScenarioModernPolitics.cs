@@ -156,7 +156,13 @@ public static class ScenarioModernPolitics
         if (ideology == null) return "理念不对";
         Empire empire = kingdom?.GetEmpire();
         if (empire == null || empire.isRekt() || empire.CoreKingdom != kingdom) return "不是政府";
-        Actor leader = ParliamentSystem.GetPrimeMinister(empire) ?? kingdom.king;
+        // 首相按人认：纯净地图下没有实体的首相这时落成(立党、组阁要实体)，落不成的才由君主当党魁
+        PersonView primeMinister = ParliamentSystem.GetPrimeMinisterPerson(empire);
+        Actor leader = primeMinister.Exists
+            ? PartyPeople.Embody(primeMinister, actor => actor?.data != null && !actor.isRekt() && actor.isAlive(), out _,
+                kingdom.capital)
+            : null;
+        leader ??= kingdom.king;
         FixedFaction ruling = PartySystem.ScenarioFoundParty(empire, ideology.Value, leader, party);
         if (ruling == null) return "立不了党";
         if (RepublicSystem.IsRepublic(empire)) RepublicSystem.SetFoundingIdeology(empire, ideology.Value);

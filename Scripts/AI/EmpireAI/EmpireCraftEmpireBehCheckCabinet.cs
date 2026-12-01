@@ -92,10 +92,12 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         if (regime == null || empire == null) return false;
         if (ParliamentSystem.HasParliament(empire)) return ParliamentSystem.HasWorkingMajority(empire);
         var dominate = regime.GetDominateFaction();
-        List<Actor> members = empire.GetCabinetMembers();
-        return members != null && members.All(m=>m?.GetFaction()?.GetID()==dominate?.GetID());
+        // 阁员按人认(纯净地图下多半没有实体，见 Empire.GetCabinetPeople)
+        List<PersonView> members = empire.GetCabinetPeople();
+        return members.All(m => CourtSystem.FactionOf(empire, m)?.GetID() == dominate?.GetID());
     }
 
+    // 主导派系的人入阁(朝堂博弈不适用时：幕府三席、旧式律令)。派系成员按人物编号取人，纯净地图下没有实体的也能入阁
     public void SetCabinetForLvLing(Empire empire)
     {
         Regime regime = empire.CoreKingdom.GetRegime();
@@ -107,32 +109,35 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         if (S < 3) S = 0; if (S > 15) S = 15;      // 手动 clamp
         int cabinetSize = 1 + (S * regime.cabinet_number-1) / 15;        // 线性映射到 1..5，最多 5 个
 
-        Actor cabinetLeader = dominateFaction.Members
-            .Select(id => world.units.get(id))
-            .Where(actor => actor != null && !actor.isRekt() && actor.HasOfficeIdentity())
-            .OrderByDescending(actor => OfficeSelector.IsPreferredOfficeCandidate(actor, empire.CoreKingdom))
-            .ThenByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? double.MinValue)
+        PersonView cabinetLeader = dominateFaction.Members.ToList()
+            .Select(id => PersonView.Of(id, -1L))
+            .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null)
+            .OrderByDescending(person => FactionPeople.Preferred(person, empire.CoreKingdom))
+            .ThenByDescending(person => person.GetIdentity()?.TotalPerformance ?? double.MinValue)
             .FirstOrDefault();
-        if (cabinetLeader != null && cabinetLeader.id != empire.GetCabinetLeader()?.id)
+        if (cabinetLeader.Alive && cabinetLeader.Id != empire.GetCabinetLeaderPerson().Id)
         {
             empire.SetCabinetLeader(cabinetLeader);
         }
 
         if (empire.data.CabinetMembers.Count > cabinetSize)
         {
-            empire.data.CabinetMembers.Remove(empire.data.CabinetMembers.Last());
+            empire.RemoveCabinetMember(empire.data.CabinetMembers.Last());
         }
         else if  (empire.data.CabinetMembers.Count < cabinetSize)
         {
-            Actor newFactionMember = regime.GetAllFactionMembers()
-                .Where(actor => actor != null && !actor.isRekt() && actor.HasOfficeIdentity() &&
-                                !empire.data.CabinetMembers.Contains(actor.id))
-                .OrderByDescending(actor => OfficeSelector.IsPreferredOfficeCandidate(actor, empire.CoreKingdom))
-                .ThenByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? double.MinValue)
+            PersonView newFactionMember = regime.GetPlayerFactions()
+                .Where(faction => faction?.Members != null)
+                .SelectMany(faction => faction.Members.ToList())
+                .Select(id => PersonView.Of(id, -1L))
+                .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null &&
+                                 !empire.data.CabinetMembers.Contains(person.Id))
+                .OrderByDescending(person => FactionPeople.Preferred(person, empire.CoreKingdom))
+                .ThenByDescending(person => person.GetIdentity()?.TotalPerformance ?? double.MinValue)
                 .FirstOrDefault();
-            if (newFactionMember != null) empire.AddCabinetMember(newFactionMember);
+            if (newFactionMember.Alive) empire.AddCabinetMember(newFactionMember);
         }
-        
+
     }
 
     public void SetCabinetForFeudalism(Empire empire)

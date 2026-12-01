@@ -157,12 +157,33 @@ public static class SuccessionCouncilSystem
             // 皇族绝嗣、天下无主：京城由权臣重臣(没有就京城官员)据而称帝，各地散伙(见 InterregnumSystem)
             CourtSuccessionCandidate first = council.candidates.FirstOrDefault(candidate => candidate.basis != Commoner) ??
                                              council.candidates.FirstOrDefault();
-            Actor strongman = first == null ? null : first.basis == Commoner ? Enthrone(empire, core, first) : CandidateActor(first);
+            // 权臣重臣没有实体的(纯净地图)：京城要由他据而称帝，这时落成。先判裂不裂得了土(政体、不许自立)，裂得了才落成；
+            // 落成了却没裂成(京城立不上)的当场并回人口，不带着官职白留在地图上(以前先落成后判)
+            Actor strongman = null;
+            bool fresh = false;
+            if (first != null && MayFracture(empire) && !SecessionGate.Forbids())
+            {
+                if (first.basis == Commoner)
+                {
+                    strongman = Enthrone(empire, core, first);
+                    fresh = strongman != null;
+                }
+                else
+                {
+                    strongman = CandidateActor(first);
+                    if (strongman == null)
+                    {
+                        strongman = CandidateActor(first, realize: true, actor => actor?.data != null && !actor.isRekt() && actor.isAlive());
+                        fresh = strongman != null;
+                    }
+                }
+            }
             if (InterregnumSystem.TryFracture(empire, predecessor, strongman))
             {
                 state.succession = null;
                 return;
             }
+            PersonRef.Release(strongman, fresh);
         }
         // 分治的另一朝皇帝同出一宗：可迎立他兼承大统，两朝复归一统(见 EmpirePartitionSystem)
         if (EmpirePartitionSystem.CanUnite(empire, out Empire twin))
@@ -178,12 +199,26 @@ public static class SuccessionCouncilSystem
         }
         council.stage = 0;
         council.stage_time = now;
-        Actor setter = CourtSystem.AgendaSetter(empire) ?? empire.GetPowerfulMinister();
-        string convener = setter?.getName() ?? LM.Get("court_succession_convener");
+        // 召集人按人认(纯净地图下议程官、权臣多半没有实体)
+        PersonView setter = CourtSystem.AgendaSetterPerson(empire);
+        if (!setter.Alive) setter = CourtSystem.MinisterPerson(empire);
+        string convener = setter.Alive ? setter.Name : LM.Get("court_succession_convener");
         string names = string.Join("、", council.candidates.Select(Describe));
         string text = string.Format(LM.Get(council.outsider ? "court_succession_open_acclaim" : "court_succession_open"),
             convener, names);
         Publish(empire, state, text);
+    }
+
+    // 绝嗣裂土适不适用(同 InterregnumSystem.Applies，那边是私有的)：君主制、不是共和与禅让推举、不是周制与原始政体、
+    // 没有可迎立的分治同宗。只用来决定要不要为据京称帝落成人，裂不裂仍由 InterregnumSystem.TryFracture 定
+    private static bool MayFracture(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core == null || core.isRekt() || RepublicSystem.IsRepublic(empire) || ShanrangSystem.Elective(empire)) return false;
+        RegimeType? type = core.GetRegime()?.type;
+        if (type == null || type == RegimeType.ZhouFeudalism || RegimeManager.IsPrimitive(type) || !RegimeManager.IsMonarchy(type))
+            return false;
+        return !EmpirePartitionSystem.CanUnite(empire, out _);
     }
 
     // 宗室人选：立亲、立长、立贤、立幼各一位(同一人不重复)
@@ -230,22 +265,25 @@ public static class SuccessionCouncilSystem
     private static void NominateOutsiders(Empire empire, Kingdom core, List<CourtSuccessionCandidate> result)
     {
         var used = new HashSet<long>();
-        void Add(Actor actor, string basis)
+        // 外姓人选按人认：有实体的记单位编号；纯净地图下没有实体的权臣、阁员记族谱身份，迎立时才落成(见 Enthrone)
+        void Add(PersonView person, string basis)
         {
-            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() ||
-                EmpireCraftKingdomBehCheckHeir.BarredBySex(core, actor) || !used.Add(actor.id)) return;
+            if (!person.Alive || !person.Adult || person.Id <= 0 || BarredBySex(core, person) || !used.Add(person.Id)) return;
+            bool body = person.Body != null;
+            if (!body && person.Identity == null) return;
             result.Add(new CourtSuccessionCandidate
             {
-                actor = actor.id, name = actor.getName(), basis = basis, age = actor.getAge(), kinship = 99
+                actor = body ? person.Id : -1L, identity = body ? -1L : person.Identity.id, name = person.Name, basis = basis,
+                age = person.Age, kinship = 99
             });
         }
-        Add(empire.GetPowerfulMinister(), Minister);
-        foreach (Actor actor in CourtSystem.Council(empire).Concat(empire.GetCabinetMembers())
-                     .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult())
-                     .OrderByDescending(actor => actor.renown).Take(4))
+        Add(CourtSystem.MinisterPerson(empire), Minister);
+        foreach (PersonView person in CourtSystem.CouncilPeople(empire).Concat(empire.GetCabinetPeople())
+                     .Where(person => person.Alive && person.Adult)
+                     .OrderByDescending(person => person.Renown).Take(4))
         {
             if (result.Count(candidate => candidate.basis == Acclaim) >= 2) break;
-            Add(actor, Acclaim);
+            Add(person, Acclaim);
         }
         // 不再从都城百姓里认一位"宗室远支"：宗室人选只从世系里真实的支脉开列(见 Nominate)，那里都没人就是真的绝嗣
         if (result.Count == 0 && core.capital != null)
@@ -263,7 +301,7 @@ public static class SuccessionCouncilSystem
     {
         List<FixedFaction> factions = CourtSystem.Factions(empire);
         Dictionary<FixedFaction, float> weights = CourtSystem.Weights(empire, factions);
-        Actor minister = empire.GetPowerfulMinister();
+        PersonView minister = CourtSystem.MinisterPerson(empire);
         council.backing.Clear();
         council.weights.Clear();
         var items = new List<string>();
@@ -291,12 +329,13 @@ public static class SuccessionCouncilSystem
             Publish(empire, state, string.Format(LM.Get("court_succession_debate"), string.Join("，", items)));
     }
 
-    private static float Backing(FixedFaction faction, CourtSuccessionCandidate candidate, Actor minister, bool council_outsider)
+    // 人选、权臣按人认(纯净地图下没有实体的权臣、阁员也算派系、名望)
+    private static float Backing(FixedFaction faction, CourtSuccessionCandidate candidate, PersonView minister, bool council_outsider)
     {
-        Actor actor = CandidateActor(candidate);
+        PersonView person = CandidateView(candidate);
         bool legitimist = faction.Type is FactionType.尊王 or FactionType.血脉;
         float score = Random.Range(0f, 8f);
-        if (actor?.data != null && actor.GetFaction() == faction) score += 25f;
+        if (person.Alive && FactionPeople.FactionOf(person) == faction) score += 25f;
         switch (candidate.basis)
         {
             case Union:
@@ -309,13 +348,13 @@ public static class SuccessionCouncilSystem
             case Minister:
             case Acclaim:
                 if (legitimist) score -= 20f;
-                if (actor != null && CorpsSystem.IsGeneral(actor) && faction.Type is FactionType.攘夷 or FactionType.僭主) score += 20f;
-                if (candidate.basis == Minister && minister?.GetFaction() == faction) score += 30f;
-                return score + (actor?.renown ?? 0) * 0.05f;
+                if (person.Alive && CorpsSystem.IsGeneral(person) && faction.Type is FactionType.攘夷 or FactionType.僭主) score += 20f;
+                if (candidate.basis == Minister && minister.Alive && FactionPeople.FactionOf(minister) == faction) score += 30f;
+                return score + (person.Alive ? person.Renown : 0) * 0.05f;
         }
         score -= Mathf.Min(candidate.kinship, 12) * (legitimist ? 12f : 6f);
         bool adult = candidate.age >= AdultAge;
-        bool regencyFaction = minister?.data != null && minister.GetFaction() == faction;
+        bool regencyFaction = minister.Alive && FactionPeople.FactionOf(minister) == faction;
         if (adult)
             score += faction.Type switch
             {
@@ -341,10 +380,11 @@ public static class SuccessionCouncilSystem
     {
         PersonView dowager = empire != null ? empire.EmpressDowagerForCouncil() : default;
         if (dowager.Alive) return (dowager, "dowager");
-        Actor minister = empire?.GetPowerfulMinister();
-        if (minister?.data != null && !minister.isRekt() && minister.isAlive()) return (PersonView.Of(minister), "minister");
-        Actor setter = CourtSystem.AgendaSetter(empire);
-        return setter?.data != null && !setter.isRekt() && setter.isAlive() ? (PersonView.Of(setter), "regent") : (default, "court");
+        // 权臣、议程官按人认(纯净地图下没有实体的也定得了策；有小人的模式只认地图上的，同以前)
+        PersonView minister = empire != null ? CourtSystem.MinisterPerson(empire) : default;
+        if (minister.Alive) return (minister, "minister");
+        PersonView setter = empire != null ? CourtSystem.AgendaSetterPerson(empire) : default;
+        return setter.Alive ? (setter, "regent") : (default, "court");
     }
 
     // 各人选的廷议支持率(0~100)
@@ -363,10 +403,10 @@ public static class SuccessionCouncilSystem
         PersonView decider = default;
         string role = "god";
         if (forced < 0) (decider, role) = Decider(empire);
-        Actor minister = empire.GetPowerfulMinister();
-        bool ambitious = minister != null && (empire.data.powerful_minister_progress >= 20 || Random.value < 0.5f);
+        bool ambitious = CourtSystem.MinisterPerson(empire).Alive &&
+                         (empire.data.powerful_minister_progress >= 20 || Random.value < 0.5f);
         bool benevolent = role == "dowager" && Random.value < 0.3f;
-        string deciderFaction = decider.Body?.GetFaction()?.GetID();
+        string deciderFaction = decider.Alive ? FactionPeople.FactionOf(decider)?.GetID() : null;
         var order = Enumerable.Range(0, council.candidates.Count).OrderByDescending(index =>
         {
             if (forced >= 0) return index == forced ? 1f : 0f;
@@ -382,12 +422,12 @@ public static class SuccessionCouncilSystem
                     break;
                 case "minister":
                     if (ambitious && young) score += 35f;
-                    if (decider.Body != null && candidate.actor == decider.Body.id) score += 60f;
+                    if (IsCandidate(candidate, decider)) score += 60f;
                     break;
                 case "regent":
                     if (deciderFaction != null && council.backing.TryGetValue(deciderFaction, out int backed) && backed == index)
                         score += 20f;
-                    if (decider.Body != null && candidate.actor == decider.Body.id) score += 30f;
+                    if (IsCandidate(candidate, decider)) score += 30f;
                     break;
             }
             return score;
@@ -456,6 +496,32 @@ public static class SuccessionCouncilSystem
         return CandidateActor(candidate, realize: true,
             actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(core, actor));
     }
+
+    // 人选的人物视图(不落成)：外姓有实体的按单位编号，宗室与没有实体的外姓按族谱身份
+    private static PersonView CandidateView(CourtSuccessionCandidate candidate)
+    {
+        if (candidate == null) return default;
+        if (candidate.actor > 0)
+        {
+            Actor actor = World.world.units.get(candidate.actor);
+            return actor?.data != null && !actor.isRekt() ? PersonView.Of(actor) : default;
+        }
+        PersonalClanIdentity person = candidate.identity > 0 ? SpecificClanManager.getPerson(candidate.identity) : null;
+        return person == null ? default : PersonView.Of(person);
+    }
+
+    // 人选是不是这个人(定策者自立)
+    private static bool IsCandidate(CourtSuccessionCandidate candidate, PersonView person)
+    {
+        if (!person.Alive || candidate == null) return false;
+        if (candidate.actor > 0) return candidate.actor == person.Id;
+        return candidate.identity > 0 && person.Identity != null && candidate.identity == person.Identity.id;
+    }
+
+    // 不立女主的国不迎立女子(按人认：没有实体的看族谱性别)
+    private static bool BarredBySex(Kingdom core, PersonView person) =>
+        person.Body != null ? EmpireCraftKingdomBehCheckHeir.BarredBySex(core, person.Body)
+            : EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(core) && !person.Male;
 
     private static Actor CandidateActor(CourtSuccessionCandidate candidate, bool realize = false,
         global::System.Func<Actor, bool> fit = null)

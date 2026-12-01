@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using static EmpireCraft.Scripts.GameClassExtensions.ActorExtension;
 
@@ -88,10 +90,41 @@ public static class PersonExtras
         if (id <= 0 || !ById.TryGetValue(id, out ActorExtraData data)) return;
         // 转虚拟时已断开扩展数据里的族谱编号(RemovePersonalIdentity)：按族谱认人
         PersonalClanIdentity person = data == null ? null : VirtualPerson(id, fast: true);
-        ActorExtraData kept = person != null ? Slim(data, person.id) : null;
+        bool court = person != null && StaysAtCourt(data, id);
+        ActorExtraData kept = person == null ? null : court ? AtCourt(data, person.id) : Slim(data, person.id);
         if (kept != null) ById[id] = kept;
         else ById.TryRemove(id, out _);
+        // 留着官身的成了没有实体的候补官员(纯净地图下选官从这里挑，见 OfficeCandidateRoster)
+        if (kept?.officeIdentity != null) EmpireCraft.Scripts.HelperFunc.OfficeCandidateRoster.RememberId(id);
+        if (court) FactionPeople.InvalidateHolders();
     }
+
+    // 纯净地图下在朝的人并回人口(多是为用人试着落成、没用上又退回的数据官员，见 VirtualGenealogySystem.RealizeFirst、PersonRef.Release)：
+    // 不卸任——任着不要实体的官位(中枢、后宫、军职)或在阁的，照旧是纯数据的官员(2026-12-01 第 7 期)，扩展数据里在朝的几项整份留着。
+    // 君主、城主之位要实体，照旧卸任；有小人的模式照旧卸任
+    private static bool StaysAtCourt(ActorExtraData data, long id) =>
+        PureMapMode.Enabled && data != null && (InCabinet(id) || ServesWithoutBody(data, id));
+
+    // 任着不要实体的官位(官职表上挂的就是他)
+    private static bool ServesWithoutBody(ActorExtraData data, long id) =>
+        data.is_on_office && OfficeManager.Offices.TryGetValue(data.OfficeId, out OfficeObject office) && office != null &&
+        office.actor_id == id && !office.RequiresBody;
+
+    // 在朝的几项：官身整份(任上的官职、阁员标记是私有字段)、在任(只留不要实体的官位)、派系、学说、阶层、禁锢、贪墨案底
+    private static ActorExtraData AtCourt(ActorExtraData data, long personId) => new()
+    {
+        id = data.id,
+        personal_identity = personId,
+        officeIdentity = data.officeIdentity,
+        OfficeId = ServesWithoutBody(data, data.id) ? data.OfficeId : -1L,
+        is_on_office = ServesWithoutBody(data, data.id),
+        factionID = data.factionID,
+        personal_ideology = data.personal_ideology,
+        socialClass = data.socialClass,
+        banned_office_empire_ids = data.banned_office_empire_ids,
+        banned_office_kingdom_ids = data.banned_office_kingdom_ids,
+        last_fiscal_corruption_crime_timestamp = data.last_fiscal_corruption_crime_timestamp
+    };
 
     // 并回人口：卸任、离派、交出封爵、不再是阁员(都不带)；只留一份精简的官身——品级、功勋、荣衔、政绩、违纪、科举等级。
     // 没有官身的(多数人)不留：族人几乎人人都并回过人口，整份扩展数据(名字、军团人口、经商纳税……)全留会撑大存档
@@ -119,23 +152,116 @@ public static class PersonExtras
         actor_id = old.actor_id
     };
 
-    // 虚拟族人落成新实体(见 VirtualGenealogySystem.Realize)：旧编号下留着的官身接到新实体上，科名特质加回
+    // 虚拟族人落成新实体(见 VirtualGenealogySystem.Realize)：旧编号下留着的官身接到新实体上，科名、宦官特质加回。
+    // 纯净地图下的数据官员(2026-12-01 第 7 期：任官、入派、入阁都不落成，扩展数据是整份的)落成时官职、派系、学说、禁锢一起跟过去，
+    // 官职表、派系名单与首领、内阁、宠臣、权臣、议会这些记着旧编号的地方改记新编号(见 Remap)
     public static void Inherit(long previousId, Actor actor)
     {
         if (actor?.data == null || previousId <= 0 || previousId == actor.data.id) return;
-        if (ById.TryRemove(previousId, out ActorExtraData kept) && kept?.officeIdentity != null)
+        long now = actor.data.id;
+        bool serving = false;
+        if (ById.TryRemove(previousId, out ActorExtraData kept) && kept != null)
         {
-            OfficeIdentity identity = Kept(kept.officeIdentity);
-            identity.actor_id = actor.data.id;
-            actor.GetOrCreate().officeIdentity = identity;
+            ActorExtraData data = actor.GetOrCreate();
+            // 在任：扩展数据记着在任、官职表上挂的还是旧编号
+            OfficeObject office = kept.is_on_office && OfficeManager.Offices.TryGetValue(kept.OfficeId, out OfficeObject found) &&
+                                  found != null && found.actor_id == previousId ? found : null;
+            serving = office != null;
+            if (kept.officeIdentity != null)
+            {
+                // 在任、在阁的官身整份接过去(任上的官职、阁员标记是私有字段)；别的只接跟人走的几项
+                OfficeIdentity identity = serving || InCabinet(previousId) ? kept.officeIdentity : Kept(kept.officeIdentity);
+                identity.actor_id = now;
+                data.officeIdentity = identity;
+            }
+            if (serving)
+            {
+                data.OfficeId = office.OfficeID;
+                data.is_on_office = true;
+                office.actor_id = now;
+            }
+            if (!string.IsNullOrEmpty(kept.factionID)) data.factionID = kept.factionID;
+            if (!string.IsNullOrEmpty(kept.personal_ideology)) data.personal_ideology = kept.personal_ideology;
+            if (kept.last_fiscal_corruption_crime_timestamp > data.last_fiscal_corruption_crime_timestamp)
+                data.last_fiscal_corruption_crime_timestamp = kept.last_fiscal_corruption_crime_timestamp;
+            Merge(ref data.banned_office_empire_ids, kept.banned_office_empire_ids);
+            Merge(ref data.banned_office_kingdom_ids, kept.banned_office_kingdom_ids);
         }
+        Remap(previousId, actor);
+        // 任上者换了编号：派系那边按帧缓存的没有实体的任上者作废(见 FactionPeople.VirtualHolders)
+        if (serving) FactionPeople.InvalidateHolders();
         EmpireCraft.Scripts.Data.Person person = People.Get(previousId);
         if (person?.traits == null) return;
         foreach (string trait in person.traits)
         {
             if (string.IsNullOrEmpty(trait) || actor.hasTrait(trait)) continue;
             ActorTrait asset = AssetManager.traits?.get(trait);
-            if (asset?.group_id == "EmpireExam") actor.addTrait(trait);
+            if (asset == null) continue;
+            // 科名、宦官跟人走；任上的人带着"officer"(同实体任官)
+            if (asset.group_id == "EmpireExam" || trait == CliqueSystem.EunuchTrait || serving && trait == "officer")
+                actor.addTrait(trait);
+        }
+    }
+
+    private static void Merge(ref List<long> into, List<long> from)
+    {
+        if (from == null || from.Count == 0) return;
+        into ??= new List<long>();
+        foreach (long id in from)
+            if (!into.Contains(id)) into.Add(id);
+    }
+
+    private static bool InCabinet(long id)
+    {
+        if (ModClass.EMPIRE_MANAGER == null) return false;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+            if (empire?.data?.CabinetMembers?.Contains(id) == true) return true;
+        return false;
+    }
+
+    // 落成换了编号：记着旧编号的地方改记新编号——派系名单与首领(党代会选出的党魁)、各朝内阁、宠臣、权臣、议席、首相、元首任期
+    private static void Remap(long previousId, Actor actor)
+    {
+        long now = actor.data.id;
+        FixedFaction faction = actor.GetFaction();
+        if (faction?.Members != null)
+        {
+            int index = faction.Members.IndexOf(previousId);
+            if (index >= 0)
+            {
+                if (faction.Members.Contains(now)) faction.Members.RemoveAt(index);
+                else faction.Members[index] = now;
+            }
+            if (faction.Leader == previousId) faction.Leader = now;
+            if (faction.ElectedLeaderId == previousId) faction.ElectedLeaderId = now;
+        }
+        if (ModClass.EMPIRE_MANAGER == null) return;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        {
+            EmpireData data = empire?.data;
+            if (data == null) continue;
+            if (data.CabinetMembers != null)
+            {
+                int index = data.CabinetMembers.IndexOf(previousId);
+                if (index >= 0)
+                {
+                    if (data.CabinetMembers.Contains(now)) data.CabinetMembers.RemoveAt(index);
+                    else data.CabinetMembers[index] = now;
+                }
+            }
+            if (data.favourite_id == previousId) data.favourite_id = now;
+            if (data.powerful_minister_id == previousId) data.powerful_minister_id = now;
+            EmpireCraft.Scripts.Data.ConstitutionalEconomyState state = data.constitutional_economy;
+            if (state == null) continue;
+            if (state.parliament_seats != null)
+                foreach (EmpireCraft.Scripts.Data.ParliamentSeat seat in state.parliament_seats)
+                    if (seat != null && seat.actor_id == previousId) seat.actor_id = now;
+            if (state.prime_minister_id == previousId) state.prime_minister_id = now;
+            if (state.head_terms != null && state.head_terms.TryGetValue(previousId, out int terms))
+            {
+                state.head_terms.Remove(previousId);
+                state.head_terms[now] = (state.head_terms.TryGetValue(now, out int served) ? served : 0) + terms;
+            }
         }
     }
 }

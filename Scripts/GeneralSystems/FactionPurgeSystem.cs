@@ -67,8 +67,10 @@ public static class FactionPurgeSystem
             return;
         }
         war.SetEmpireWarType(EmpireWarType.清君侧, belongingFaction: rebels);
-        Actor villain = top.GetLeader();
-        war.data.name = string.Format(LM.Get("purge_war_name"), rebels.Name, villain?.getName() ?? top.Name);
+        // 独大派系的首领按人认(纯净地图下多半没有实体)
+        PersonView villain = top.GetLeaderPerson();
+        string villainName = villain.Alive ? villain.Name : top.Name;
+        war.data.name = string.Format(LM.Get("purge_war_name"), rebels.Name, villainName);
         var data = war.GetOrCreate();
         data.purge_faction_id = rebels.GetID();
         data.purge_target_faction_id = top.GetID();
@@ -81,7 +83,7 @@ public static class FactionPurgeSystem
         // 郡县多不许养兵，起兵各省就地武装义军
         foreach (Kingdom province in provinces) RebellionStartupService.RaiseUprisingMilitia(province, grievance / 100f);
         RebellionSystem.Record(leader, war, cause);
-        string text = string.Format(LM.Get("history_purge_raised"), rebels.Name, villain?.getName() ?? top.Name,
+        string text = string.Format(LM.Get("history_purge_raised"), rebels.Name, villainName,
             string.Join("、", provinces.Select(province => province.GetKingdomName())));
         empire.RecordHistory(directContent: text, actorId: leader.king?.id ?? -1L, kingdomId: core.id);
         TranslateHelper.LogEventMessage(text, core);
@@ -145,22 +147,23 @@ public static class FactionPurgeSystem
         string text;
         if (winner == WarWinner.Attackers)
         {
-            Actor villain = target.GetLeader();
-            string villainName = villain?.getName() ?? target.Name;
-            Actor minister = empire.GetPowerfulMinister();
-            if (minister?.data != null && minister.GetFaction() == target)
+            // 首领、权臣按人认(纯净地图下多半没有实体：伏诛按族谱，不落成)
+            PersonView villain = target.GetLeaderPerson();
+            string villainName = villain.Alive ? villain.Name : target.Name;
+            PersonView minister = CourtSystem.MinisterPerson(empire);
+            if (minister.Alive && FactionPeople.FactionOf(minister) == target)
             {
                 empire.ResetPowerfulMinister();
                 empire.data.is_been_controlled = false;
             }
-            if (villain?.data != null && villain.isAlive() && villain != empire.Emperor)
+            PersonView avenger = rebels.GetLeaderPerson();
+            if (villain.Alive && villain.Id != (empire.Emperor?.data?.id ?? -1L))
             {
-                Actor avenger = rebels.GetLeader();
-                BiographySystem.Note(avenger, BiographySystem.Format("bio_purge_leader", villainName), villain);
-                BiographySystem.Kill(villain, BiographySystem.Format("death_cause_purge", rebels.Name), avenger, executed: true);
+                if (avenger.Alive) FactionPeople.Bio(avenger, BiographySystem.Format("bio_purge_leader", villainName), villain);
+                FactionPeople.Execute(villain, BiographySystem.Format("death_cause_purge", rebels.Name), avenger);
             }
             // 宠臣一并被诛(见 FavouriteSystem)
-            FavouriteSystem.OnPurge(empire, rebels.GetLeader());
+            FavouriteSystem.OnPurge(empire, avenger);
             core.TryIncreaseFactionRatio(rebels, RatioTransfer);
             empire.data.faction_imbalance *= 0.3f;
             empire.data.faction_imbalance_warned = false;

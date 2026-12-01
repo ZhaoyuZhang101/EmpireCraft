@@ -297,12 +297,13 @@ public class Regime
             PlayerFactions.OrderByDescending(faction => faction.CentralRatio).First();
     }
 
-    public List<Actor> GetAllFactionMembers()
+    // 全体派系成员(人物视图)：纯净地图下成员多半没有实体(见 FixedFaction.MemberViews)
+    public List<EmpireCraft.Scripts.GeneralSystems.PersonView> GetAllFactionMembers()
     {
-        var res = new List<Actor>();
+        var res = new List<EmpireCraft.Scripts.GeneralSystems.PersonView>();
         foreach (var f in PlayerFactions)
         {
-            res.AddRange(f.Members.Select(a=>World.world.units.get(a)));
+            if (f != null) res.AddRange(f.MemberViews);
         }
         return res;
     }

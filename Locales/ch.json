@@ -781,6 +781,8 @@
   "corps_log_general_died": "{0}統領{1}身故，全軍易帥",
   "bio_corps_command": "受命統領{0}。",
   "bio_corps_recruit": "起於{0}行伍。",
+  "bio_person_recruit_scholar": "以{0}士人出仕。",
+  "bio_person_recruit_eunuch": "籍出{0}，入宮為宦。",
   "battle_wounded": "{0}之戰負傷。",
   "corps_reorganize_button": "{0}整編為{1}",
   "corps_reorganize_title": "整編",

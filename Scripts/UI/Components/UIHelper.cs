@@ -884,6 +884,17 @@ public static class UIHelper
         avatarLayoutGroup.transform.localPosition = Vector3.zero;
         return avatarLayoutGroup;
     }
+    // 人物视图的头像(2026-12-01 第 7 期：纯净地图下派系成员、首领、宠臣可以没有实体)：有实体的同 AddActorViewIntoHoriLayout；
+    // 没有实体的按人物表画，点开宗族窗口的本人概览(见 CreateAvatarView)
+    public static AutoVertLayoutGroup AddPersonViewIntoHoriLayout(this AutoHoriLayoutGroup layout, PersonView person)
+    {
+        if (person.Body != null || !person.Exists) return layout.AddActorViewIntoHoriLayout(person.Body);
+        AutoVertLayoutGroup avatarLayoutGroup = layout.BeginVertGroup(new Vector2(30, 30), pSpacing:15, pAlignment: TextAnchor.MiddleCenter);
+        SimpleButton clickFrame = CreateAvatarView(person.Id, pIsAlive: person.Alive, pIdentity: person.Identity);
+        avatarLayoutGroup.AddChild(clickFrame.gameObject);
+        avatarLayoutGroup.transform.localPosition = Vector3.zero;
+        return avatarLayoutGroup;
+    }
     public static SimpleText AddTextIntoVertLayout(this AutoVertLayoutGroup layout, string text, bool hideBackground=false, TextAnchor anchor=TextAnchor.MiddleLeft, Vector2 size=default, bool ignorePosition=false, HorizontalWrapMode mode= HorizontalWrapMode.Overflow)
     {
         SimpleText timeText = Object.Instantiate(SimpleText.Prefab, layout.transform);
@@ -1397,7 +1408,7 @@ public static class UIHelper
         // 朋党：阶级派系没人领头时"蛰伏"；学说朋党标出投靠哪个阶级派系
         if (faction.IsClique && empire != null)
         {
-            if (CliqueSystem.IsClassClique(faction) && faction.GetLeader() == null)
+            if (CliqueSystem.IsClassClique(faction) && !faction.HasLeader)
                 ideologyLabel += " · " + LM.Get("faction_dormant").ColorString("#8FA0A8");
             else if (!CliqueSystem.IsClassClique(faction))
             {
@@ -1555,7 +1566,7 @@ public static class UIHelper
         var badge = row.BeginVertGroup(new Vector2(15, FactionCardHeight - 4f), pSpacing: 0, pAlignment: TextAnchor.MiddleCenter);
         AddLayoutIcon(badge.transform,
             SpriteTextureLoader.getSprite(EmpireCraft.Scripts.GameLibrary.IdeologyTraitIcons.Path(ideology, FactionEditor.CultureOf(kingdom))), 15f);
-        row.AddActorViewIntoHoriLayout(faction.GetLeader());
+        row.AddPersonViewIntoHoriLayout(faction.GetLeaderPerson());
 
         // 政党行多一个"合并"按钮，按钮栏加宽一格、信息栏让出来
         bool partyRow = faction.IsParty && !readOnly && !addMode;

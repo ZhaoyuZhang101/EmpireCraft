@@ -31,7 +31,8 @@ public static partial class GentrySystem
     public sealed class CourtPicture
     {
         public int seats, gentrySeats;
-        public readonly Dictionary<long, List<(Actor actor, string office)>> byClan = new();
+        // 本族在中枢的人与官(按人：纯净地图下的数据官员没有实体)
+        public readonly Dictionary<long, List<(PersonView person, string office)>> byClan = new();
         public float Share => seats <= 0 ? 0f : gentrySeats / (float)seats;
     }
 
@@ -48,13 +49,14 @@ public static partial class GentrySystem
         {
             foreach (OfficeObject office in CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)).Distinct())
             {
-                Actor holder = office?.GetActor();
-                if (holder?.data == null || holder.isRekt() || !holder.isAlive()) continue;
+                // 任上的人按人认(纯净地图下的数据官员没有实体，宗族看族谱)
+                PersonView holder = office?.GetHolder() ?? default;
+                if (!holder.Alive) continue;
                 picture.seats++;
-                SpecificClan clan = holder.GetSpecificClan();
+                SpecificClan clan = holder.Identity?._specificClan;
                 if (clan == null || !clan.gentry) continue;
                 picture.gentrySeats++;
-                if (!picture.byClan.TryGetValue(clan.id, out var list)) picture.byClan[clan.id] = list = new List<(Actor, string)>();
+                if (!picture.byClan.TryGetValue(clan.id, out var list)) picture.byClan[clan.id] = list = new List<(PersonView, string)>();
                 list.Add((holder, office.GetName()));
             }
         }
@@ -243,16 +245,17 @@ public static partial class GentrySystem
         if (clan == null || !clan.gentry || empire?.data == null) return "gentry_act_not_gentry";
         List<(int slot, OfficeObject office)> vacant = PrivyPurse.VacantOffices(empire);
         if (vacant.Count == 0) return "gentry_act_no_vacancy";
-        foreach (Actor actor in clan.LivingPeople.Select(person => person.is_virtual ? null : person._actor)
-                     .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsOnOffice()))
+        // 纯净地图下没有实体的族人也能补(纯数据官员，见 OfficeObject.SetPerson)；有小人的模式只挑地图上的人
+        foreach (PersonView person in clan.LivingPeople.Select(member => PersonView.Of(member))
+                     .Where(person => (person.Body != null || PureMapMode.Enabled && person.Virtual) && person.Adult && !person.InOffice))
             foreach ((int _, OfficeObject office) in vacant)
             {
-                if (office == null || !office.Accepts(actor)) continue;
-                office.SetActor(actor);
-                if (office.GetActor() != actor) continue;
+                if (office == null || !office.Accepts(person)) continue;
+                office.SetPerson(person);
+                if (office.GetHolder().Id != person.Id) continue;
                 ShiftFavor(empire, 3f);
                 Pictures.Remove(empire.data.id);
-                NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_courted_history"), JunWang(clan), actor.getName(), office.GetName()));
+                NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_courted_history"), JunWang(clan), person.Name, office.GetName()));
                 return null;
             }
         return "gentry_act_no_candidate";
@@ -265,10 +268,12 @@ public static partial class GentrySystem
         if (clan == null || !clan.gentry || empire?.data == null) return "gentry_act_not_gentry";
         foreach (OfficeObject office in CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)))
         {
-            Actor holder = office?.GetActor();
-            if (holder?.data == null || holder.GetSpecificClan() != clan) continue;
-            string name = holder.getName(), title = office.GetName();
-            office.RemoveActor();
+            // 任上的人按人认(纯净地图下的数据官员没有实体)
+            PersonView holder = office?.GetHolder() ?? default;
+            if (!holder.Alive || holder.Identity?._specificClan != clan) continue;
+            string name = holder.Name, title = office.GetName();
+            if (holder.Body != null) office.RemoveActor();
+            else office.ReleaseVirtualHolder();
             ShiftFavor(empire, -3f);
             Pictures.Remove(empire.data.id);
             Implicate(clan);

@@ -435,6 +435,12 @@ public static class PartySystem
         (100f - Distance(IdeologyPopulationSystem.Get(actor), party.Ideology) * 0.9f) * 0.75f +
         GetAffinity(party.Ideology, ClassOf(actor)) * 0.25f;
 
+    // 同上，按人认(纯净地图下没有实体的党员、数据官员：立场、阶层见 PartyPeople)
+    private static float MemberAffinity(PersonView person, FixedFaction party) =>
+        person.Body != null ? MemberAffinity(person.Body, party)
+            : (100f - Distance(PartyPeople.IdeologyOf(person), party.Ideology) * 0.9f) * 0.75f +
+              GetAffinity(party.Ideology, PartyPeople.ClassOf(person)) * 0.25f;
+
     #endregion
 
     #region 年度更新(由 ParliamentSystem.Update 在议会存续时调用)
@@ -471,7 +477,8 @@ public static class PartySystem
             RepublicSystem.UpdateHeadOfState(empire);
             return;
         }
-        List<Actor> citizens = GetCitizens(empire);
+        // 组党、拉人、党员流动按人认：纯净地图下数据官员与没有实体的党员也算(见 PartyPeople.Politicals)
+        List<PersonView> citizens = PartyPeople.Politicals(empire, GetCitizens(empire));
         TryMerge(empire, regime, state);
         TryDissolveDefunct(empire, state);
         TryFoundParty(empire, regime, citizens);
@@ -576,7 +583,7 @@ public static class PartySystem
     }
 
     // A new party needs a real social base and an ideology already available to the culture.
-    private static void TryFoundParty(Empire empire, Regime regime, List<Actor> citizens)
+    private static void TryFoundParty(Empire empire, Regime regime, List<PersonView> citizens)
     {
         List<FixedFaction> parties = GetParties(empire);
         if (parties.Count >= MaxParties || Random.value > FoundChance) return;
@@ -587,34 +594,35 @@ public static class PartySystem
         int population = counts.Values.Sum();
         if (population == 0) return;
         float share = FoundingShare(parties.Count);
-        Actor founder = citizens
-            .Where(actor => actor.GetFaction()?.GetLeader() != actor)
-            .Where(actor => !represented.Contains(IdeologyPopulationSystem.Get(actor)) &&
-                            IsIdeologyUnlocked(empire, IdeologyPopulationSystem.Get(actor)) &&
-                            counts.TryGetValue(IdeologyPopulationSystem.Get(actor), out int supporters) &&
-                            supporters >= population * share)
-            .OrderByDescending(actor => actor.renown).FirstOrDefault();
-        if (founder == null && CityPopulationSystem.AbstractPopulationEnabled)
+        PersonView founder = citizens
+            .Where(person => !PartyPeople.LeadsFaction(person))
+            .Where(person => !represented.Contains(PartyPeople.IdeologyOf(person)) &&
+                             IsIdeologyUnlocked(empire, PartyPeople.IdeologyOf(person)) &&
+                             counts.TryGetValue(PartyPeople.IdeologyOf(person), out int supporters) &&
+                             supporters >= population * share)
+            .OrderByDescending(person => person.Renown).FirstOrDefault();
+        if (!founder.Exists && CityPopulationSystem.AbstractPopulationEnabled)
         {
             // 无小人模式：取支持率达到组党门槛、还没有政党代表的理念里支持者最多的一个，从京师推举发起人
             PartyIdeology? candidate = counts
                 .Where(pair => !represented.Contains(pair.Key) && IsIdeologyUnlocked(empire, pair.Key) &&
                                pair.Value >= population * share)
                 .OrderByDescending(pair => pair.Value).Select(pair => (PartyIdeology?)pair.Key).FirstOrDefault();
-            if (candidate.HasValue) founder = SpawnFounder(empire, candidate.Value);
+            if (candidate.HasValue) founder = FounderPerson(empire, candidate.Value);
         }
-        if (founder == null) return;
-        PartyIdeology ideology = IdeologyPopulationSystem.Get(founder);
+        if (!founder.Exists) return;
+        PartyIdeology ideology = PartyPeople.IdeologyOf(founder);
         FixedFaction party = CreateParty(empire, regime, ideology, founder);
         if (state != null) state.party_founded_at = World.world.getCurWorldTime();
         Recruit(party, citizens, FoundRecruits +
             (InstitutionSystem.GetFeature(InstitutionSystem.GetPrimaryCulture(empire),
                 IdeologyInstitutionPaths.StageFeature(ideology, 2)) > 0f ? 2 : 0));
-        Record(empire, string.Format(LM.Get("party_founded_history"), founder.getName(), party.Name,
+        Record(empire, string.Format(LM.Get("party_founded_history"), founder.Name, party.Name,
             GetIdeologyName(ideology)), founder);
     }
 
-    private static FixedFaction CreateParty(Empire empire, Regime regime, PartyIdeology ideology, Actor founder)
+    // 发起人按人认(纯净地图下可以没有实体)
+    private static FixedFaction CreateParty(Empire empire, Regime regime, PartyIdeology ideology, PersonView founder)
     {
         var party = new FixedFaction
         {
@@ -624,52 +632,52 @@ public static class PartySystem
             TemporaryFactions = new List<TemporaryFaction>(),
             TemporaryFactionTypesRecord = new List<TemporaryFactionType>(),
             ClaimCatalogVersion = FixedFaction.CurrentClaimCatalogVersion,
-            PartyFounderId = founder?.id ?? -1L
+            PartyFounderId = founder.Exists ? founder.Id : -1L
         };
         ConvertToParty(empire, party, ideology, NewPartyName(empire, ideology));
         regime.GetPlayerFactions().Add(party);
         empire.CoreKingdom.ReconcileFactionRatios(regime.GetPlayerFactions());
-        if (founder != null)
+        if (founder.Exists)
         {
-            founder.SetFaction(party);
+            FactionPeople.Join(founder, party);
             party.SetLeader(founder);
         }
         return party;
     }
 
-    // 把立场离新党明显更近的人拉过来
-    private static void Recruit(FixedFaction party, List<Actor> citizens, int limit)
+    // 把立场离新党明显更近的人拉过来(按人认，纯净地图下没有实体的也拉)
+    private static void Recruit(FixedFaction party, List<PersonView> citizens, int limit)
     {
-        foreach (Actor actor in citizens.Where(actor => actor.GetFaction() != party)
-                     .OrderByDescending(actor => actor.renown).ToList())
+        foreach (PersonView person in citizens.Where(person => FactionPeople.FactionOf(person) != party)
+                     .OrderByDescending(person => person.Renown).ToList())
         {
             if (limit <= 0) break;
-            FixedFaction current = actor.GetFaction();
-            if (current != null && current.GetLeader() == actor) continue;
-            float here = MemberAffinity(actor, party);
-            float there = current?.IsParty == true ? MemberAffinity(actor, current) : -100f;
+            FixedFaction current = FactionPeople.FactionOf(person);
+            if (PartyPeople.IsLeader(current, person)) continue;
+            float here = MemberAffinity(person, party);
+            float there = current?.IsParty == true ? MemberAffinity(person, current) : -100f;
             if (here - there < SwitchMargin) continue;
-            actor.SetFaction(party);
+            FactionPeople.Join(person, party);
             limit--;
         }
     }
 
     // 党员流向离自己阶层立场更近的党(党魁不走)
-    private static void DriftMembers(Empire empire, List<Actor> citizens)
+    private static void DriftMembers(Empire empire, List<PersonView> citizens)
     {
         List<FixedFaction> parties = GetParties(empire);
         if (parties.Count < 2) return;
         int switches = 0;
-        foreach (Actor actor in citizens.OrderBy(_ => Random.value))
+        foreach (PersonView person in citizens.OrderBy(_ => Random.value))
         {
             if (switches >= MaxSwitchesPerYear) break;
-            FixedFaction current = actor.GetFaction();
-            if (current == null || !current.IsParty || current.GetLeader() == actor) continue;
-            FixedFaction best = parties.OrderByDescending(party => MemberAffinity(actor, party)).First();
-            if (best == current || MemberAffinity(actor, best) - MemberAffinity(actor, current) < SwitchMargin)
+            FixedFaction current = FactionPeople.FactionOf(person);
+            if (current == null || !current.IsParty || PartyPeople.IsLeader(current, person)) continue;
+            FixedFaction best = parties.OrderByDescending(party => MemberAffinity(person, party)).First();
+            if (best == current || MemberAffinity(person, best) - MemberAffinity(person, current) < SwitchMargin)
                 continue;
             if (Random.value > SwitchChance) continue;
-            actor.SetFaction(best);
+            FactionPeople.Join(person, best);
             switches++;
         }
     }
@@ -719,7 +727,7 @@ public static class PartySystem
                 seat.faction_id = target.GetID();
             empire.CoreKingdom.ClampFactionRatio();
             if (governing) ParliamentSystem.ReelectGovernment(empire);
-            Record(empire, string.Format(LM.Get("party_merged_history"), small.Name, target.Name), target.GetLeader());
+            Record(empire, string.Format(LM.Get("party_merged_history"), small.Name, target.Name), target.GetLeaderPerson());
             return;
         }
     }
@@ -755,8 +763,8 @@ public static class PartySystem
 
     private static void Absorb(Empire empire, Regime regime, FixedFaction target, FixedFaction absorbed)
     {
-        foreach (Actor member in absorbed.AllMembers.Where(actor => actor != null && !actor.isRekt()).ToList())
-            member.SetFaction(target);
+        foreach (PersonView member in PartyPeople.LivingMembers(absorbed))
+            FactionPeople.Join(member, target);
         Dictionary<FixedFaction, int> ratios = empire.CoreKingdom.GetOrCreate().FactionRatio;
         if (ratios != null && ratios.TryGetValue(absorbed, out int ratio))
             ratios[target] = (ratios.TryGetValue(target, out int current) ? current : 0) + ratio;
@@ -773,30 +781,30 @@ public static class PartySystem
         if (big == null) return;
         // 党内一翼坐大、大选失利、党纪松弛都更易分裂；出走的多是那一翼的人(见 PartyInnerSystem)
         if (Random.value > SplitChance * PartyInnerSystem.SplitFactor(big)) return;
-        Actor rebel = big.AllMembers
-            .Where(actor => actor != null && !actor.isRekt() && actor != big.GetLeader())
-            .Where(actor => IdeologyPopulationSystem.Get(actor) != big.Ideology &&
-                            Distance(IdeologyPopulationSystem.Get(actor), big.Ideology) >= SplitDistance)
-            .OrderByDescending(actor => IdeologyPopulationSystem.Get(actor).ToString() == big.WingIdeology)
-            .ThenByDescending(actor => actor.renown).FirstOrDefault();
-        if (rebel == null) return;
-        PartyIdeology ideology = IdeologyPopulationSystem.Get(rebel);
+        PersonView rebel = PartyPeople.LivingMembers(big)
+            .Where(person => !PartyPeople.IsLeader(big, person))
+            .Where(person => PartyPeople.IdeologyOf(person) != big.Ideology &&
+                             Distance(PartyPeople.IdeologyOf(person), big.Ideology) >= SplitDistance)
+            .OrderByDescending(person => PartyPeople.IdeologyOf(person).ToString() == big.WingIdeology)
+            .ThenByDescending(person => person.Renown).FirstOrDefault();
+        if (!rebel.Exists) return;
+        PartyIdeology ideology = PartyPeople.IdeologyOf(rebel);
         if (parties.Any(party => party.Ideology == ideology)) return;
         if (IdeologyPopulationSystem.GetEmpireShare(empire, ideology) <
             IdeologyPopulationSystem.PartyFoundingShare) return;
         FixedFaction party = CreateParty(empire, regime, ideology, rebel);
         // 带走党内立场离新党更近的人
-        foreach (Actor member in big.AllMembers.Where(actor => actor != null && !actor.isRekt() && actor != big.GetLeader()).ToList())
+        foreach (PersonView member in PartyPeople.LivingMembers(big).Where(person => !PartyPeople.IsLeader(big, person)))
         {
-            if (MemberAffinity(member, party) > MemberAffinity(member, big)) member.SetFaction(party);
+            if (MemberAffinity(member, party) > MemberAffinity(member, big)) FactionPeople.Join(member, party);
         }
         // 出走的议员带着议席走(跨党)，不留给原党补选
         bool governing = ParliamentSystem.IsGoverningFaction(empire, big.GetID());
         foreach (ParliamentSeat seat in state.parliament_seats.Where(seat => seat.faction_id == big.GetID() && seat.actor_id > 0))
-            if (World.world.units.get(seat.actor_id)?.GetFaction() == party) seat.faction_id = party.GetID();
+            if (FactionPeople.FactionOf(PartyPeople.Person(seat.actor_id)) == party) seat.faction_id = party.GetID();
         // 执政党分裂：重新确认政府(多数可能已经不保，需要重新组阁)
         if (governing) ParliamentSystem.ReelectGovernment(empire);
-        Record(empire, string.Format(LM.Get("party_split_history"), rebel.getName(), big.Name, party.Name,
+        Record(empire, string.Format(LM.Get("party_split_history"), rebel.Name, big.Name, party.Name,
             GetIdeologyName(ideology)), rebel);
     }
 
@@ -807,11 +815,11 @@ public static class PartySystem
     internal const int PlayerMaxParties = 10;
 
     // The founder must share the ideology of the prospective party.
-    private static Actor FindFounder(Empire empire, PartyIdeology ideology) =>
-        GetCitizens(empire)
-            .Where(actor => actor.GetFaction()?.GetLeader() != actor &&
-                            IdeologyPopulationSystem.Get(actor) == ideology)
-            .OrderByDescending(actor => actor.renown).FirstOrDefault();
+    // 按人认：纯净地图下数据官员、没有实体的党员也能发起组党
+    private static PersonView FindFounder(Empire empire, PartyIdeology ideology) =>
+        PartyPeople.Politicals(empire, GetCitizens(empire))
+            .Where(person => !PartyPeople.LeadsFaction(person) && PartyPeople.IdeologyOf(person) == ideology)
+            .OrderByDescending(person => person.Renown).FirstOrDefault();
 
     public static bool CanPlayerFound(Empire empire, PartyIdeology ideology, out string reason)
     {
@@ -822,7 +830,7 @@ public static class PartySystem
         if (IdeologyPopulationSystem.GetEmpireShare(empire, ideology) < FoundingShare(GetParties(empire).Count))
         { reason = "party_found_insufficient_support"; return false; }
         if (GetParties(empire).Count >= PlayerMaxParties) { reason = "party_found_too_many"; return false; }
-        if (FindFounder(empire, ideology) == null && !CityPopulationSystem.AbstractPopulationEnabled)
+        if (!FindFounder(empire, ideology).Exists && !CityPopulationSystem.AbstractPopulationEnabled)
         { reason = "party_found_no_founder"; return false; }
         return true;
     }
@@ -830,14 +838,15 @@ public static class PartySystem
     public static FixedFaction PlayerFoundParty(Empire empire, PartyIdeology ideology)
     {
         if (!CanPlayerFound(empire, ideology, out _)) return null;
-        Actor founder = FindFounder(empire, ideology) ?? SpawnFounder(empire, ideology);
-        if (founder == null) return null;
+        PersonView founder = FindFounder(empire, ideology);
+        if (!founder.Exists) founder = FounderPerson(empire, ideology);
+        if (!founder.Exists) return null;
         Regime regime = empire.CoreKingdom.GetRegime();
         FixedFaction party = CreateParty(empire, regime, ideology, founder);
-        Recruit(party, GetCitizens(empire), FoundRecruits +
+        Recruit(party, PartyPeople.Politicals(empire, GetCitizens(empire)), FoundRecruits +
             (InstitutionSystem.GetFeature(InstitutionSystem.GetPrimaryCulture(empire),
                 IdeologyInstitutionPaths.StageFeature(ideology, 2)) > 0f ? 2 : 0));
-        Record(empire, string.Format(LM.Get("party_founded_history"), founder.getName(), party.Name,
+        Record(empire, string.Format(LM.Get("party_founded_history"), founder.Name, party.Name,
             GetIdeologyName(ideology)), founder);
         return party;
     }
@@ -851,9 +860,10 @@ public static class PartySystem
         FixedFaction party = GetParties(empire).FirstOrDefault(candidate => candidate.Ideology == ideology);
         if (party == null)
         {
-            Actor founder = leader ?? FindFounder(empire, ideology) ?? SpawnFounder(empire, ideology);
+            PersonView founder = leader != null ? PersonView.Of(leader) : FindFounder(empire, ideology);
+            if (!founder.Exists) founder = FounderPerson(empire, ideology);
             party = CreateParty(empire, regime, ideology, founder);
-            Recruit(party, GetCitizens(empire), FoundRecruits);
+            Recruit(party, PartyPeople.Politicals(empire, GetCitizens(empire)), FoundRecruits);
         }
         else if (leader != null && party.GetLeader() != leader)
         {
@@ -899,7 +909,7 @@ public static class PartySystem
                 seat.faction_id = target.GetID();
         empire.CoreKingdom.ClampFactionRatio();
         if (governing) ParliamentSystem.ReelectGovernment(empire);
-        Record(empire, string.Format(LM.Get("party_merged_history"), absorbedName, target.Name), target.GetLeader());
+        Record(empire, string.Format(LM.Get("party_merged_history"), absorbedName, target.Name), target.GetLeaderPerson());
         return true;
     }
 
@@ -915,19 +925,19 @@ public static class PartySystem
         List<FixedFaction> others = GetParties(empire).Where(other => other != party).ToList();
         var received = others.ToDictionary(other => other, _ => 0);
         var movedTo = new Dictionary<long, FixedFaction>();
-        foreach (Actor member in party.AllMembers.Where(actor => actor != null && !actor.isRekt()).ToList())
+        foreach (PersonView member in PartyPeople.LivingMembers(party))
         {
-            SocialClass socialClass = ClassOf(member);
+            SocialClass socialClass = PartyPeople.ClassOf(member);
             FixedFaction best = others.OrderByDescending(other => other.ClassAffinities[socialClass]).First();
             if (best.ClassAffinities[socialClass] < 0f)
             {
-                party.RemoveMember(member);
-                member.RemoveFaction();
+                party.RemoveMember(member.Id);
+                FactionPeople.Leave(member);
                 continue;
             }
-            member.SetFaction(best);
+            FactionPeople.Join(member, best);
             received[best]++;
-            movedTo[member.id] = best;
+            movedTo[member.Id] = best;
         }
         ConstitutionalEconomyState state = empire.data.constitutional_economy;
         bool wasGoverning = state != null && ParliamentSystem.IsGoverningFaction(empire, party.GetID());
@@ -1063,7 +1073,8 @@ public static class PartySystem
 
     public static float OrganizationSize(Empire empire, FixedFaction party)
     {
-        float members = party.AllMembers.Count(actor => actor != null && !actor.isRekt() && actor.isAlive());
+        // 党员按人认(纯净地图下连没有实体的)
+        float members = PartyPeople.LivingMembers(party).Count;
         if (!CityPopulationSystem.AbstractPopulationEnabled || empire == null) return members;
         float supporters = 0f;
         foreach (City city in CityPopulationSystem.CitiesOf(empire.kingdoms_list))
@@ -1086,6 +1097,15 @@ public static class PartySystem
         Actor founder = capital == null ? null : CityPopulationSystem.SpawnScholar(capital);
         if (founder != null) IdeologyPopulationSystem.Set(founder, ideology);
         return founder;
+    }
+
+    // 同上，按人：纯净地图下从京师背景人口记一位该理念的读书人入谱(不生成实体，见 PartyPeople.RecruitScholar)，
+    // 别的无小人模式照 SpawnFounder
+    public static PersonView FounderPerson(Empire empire, PartyIdeology ideology)
+    {
+        if (!CityPopulationSystem.AbstractPopulationEnabled) return default;
+        if (PureMapMode.Enabled) return PartyPeople.RecruitScholar(empire?.CoreKingdom?.capital, ideology);
+        return PersonView.Of(SpawnFounder(empire, ideology));
     }
 
     // 普选后按行政区选举：每个行政区(帝国内的一国)按人口分得议席(至少 1 席)，区内按得票用顿特法分给各党。
@@ -1210,9 +1230,9 @@ public static class PartySystem
         if (!state.parties_reorganized) IdeologyPopulationSystem.SeedNewPartyPolitics(empire);
         foreach (FixedFaction faction in regime.GetPlayerFactions().Where(faction => faction != null && !faction.IsParty && faction != ruling).ToList())
         {
-            List<Actor> members = faction.Members.Select(id => World.world.units.get(id)).Where(actor => actor != null && !actor.isRekt()).ToList();
+            List<PersonView> members = PartyPeople.LivingMembers(faction);
             RemoveParty(empire, regime, faction, ruling);
-            foreach (Actor actor in members) actor.SetFaction(ruling);
+            foreach (PersonView member in members) FactionPeople.Join(member, ruling);
         }
         state.parties_reorganized = true;
         state.last_party_update = World.world.getCurWorldTime();
@@ -1221,8 +1241,9 @@ public static class PartySystem
     // successor：并入的目标党(一党制下领导党被并入时由它接任领导党)
     private static void RemoveParty(Empire empire, Regime regime, FixedFaction party, FixedFaction successor = null)
     {
+        // 清掉党员身上记的党(没有实体的党员清扩展数据，见 ClearMemberFaction)
         foreach (long memberId in party.Members.ToList())
-            World.world.units.get(memberId)?.RemoveFaction();
+            party.ClearMemberFaction(memberId);
         party.Members.Clear();
         regime.GetPlayerFactions().Remove(party);
         empire.CoreKingdom.ReconcileFactionRatios(regime.GetPlayerFactions());
@@ -1247,6 +1268,21 @@ public static class PartySystem
         empire.RecordHistory(directContent: content, actorId: actor?.id ?? empire.Emperor?.id ?? -1L,
             kingdomId: empire.CoreKingdom.id);
         actor?.RecordPersonalHistory(content, "party_politics");
+        if (EventRecorder.ShowRoutine(empire)) TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
+    }
+
+    // 同上，按人(没有实体的人记进族谱生平)
+    private static void Record(Empire empire, string content, PersonView person)
+    {
+        if (person.Body != null)
+        {
+            Record(empire, content, person.Body);
+            return;
+        }
+        bool known = person.Exists && person.Id > 0;
+        empire.RecordHistory(directContent: content, actorId: known ? person.Id : empire.Emperor?.id ?? -1L,
+            kingdomId: empire.CoreKingdom.id);
+        if (known) person.Note(content, "party_politics");
         if (EventRecorder.ShowRoutine(empire)) TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
     }
 

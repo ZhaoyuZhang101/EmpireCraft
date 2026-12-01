@@ -103,8 +103,9 @@ public static partial class TerminalHost
 
     private static bool RulesInPerson(Seat seat, Empire empire)
     {
-        (Actor decider, string role) = CourtSystem.Decider(empire);
-        return role == "emperor" && decider == seat.Ruler;
+        // 批红的人按人认(纯净地图下代批的首辅、权臣多半没有实体)；亲自批红的只会是皇帝本人(实体)
+        (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
+        return role == "emperor" && decider.Body != null && decider.Body == seat.Ruler;
     }
 
     // ───────── 给手机的清单 ─────────
@@ -171,7 +172,8 @@ public static partial class TerminalHost
             groups.Add(new JObject { ["id"] = "court", ["busy"] = memorial != null, ["items"] = court });
         }
 
-        // 人事：中枢官职任免、立首辅、委首辅代批(用户 2026-11-11 "皇帝可以封小人虚官，让某个人升值，成为自己的首辅，替自己批阅奏折")
+        // 人事：中枢官职任免、立首辅、委首辅代批(用户 2026-11-11 "皇帝可以封小人虚官，让某个人升值，成为自己的首辅，替自己批阅奏折")。
+        // 任上的人、人选、首辅都按人认(2026-12-01 第 7 期：纯净地图下官员是纯数据)：没有实体的也列，编号记人物编号
         if (empire != null)
         {
             var offices = new JArray();
@@ -179,22 +181,30 @@ public static partial class TerminalHost
             for (int i = 0; i < all.Count && offices.Count < MaxOffices; i++)
             {
                 if (all[i] == null) continue;
-                Actor holder = all[i].GetActor();
+                PersonView holder = all[i].GetHolder();
                 var office = new JObject { ["id"] = i.ToString(), ["name"] = TerminalIntel.Strip(all[i].GetOfficeName(all[i].meta_object) ?? "") };
-                if (holder != null && holder.isAlive()) office["holder"] = holder.getName();
+                if (holder.Alive)
+                {
+                    office["holder"] = holder.Name;
+                    office["pid"] = Pid(holder);
+                }
                 offices.Add(office);
             }
             var people = new JArray();
-            foreach (Actor candidate in CourtSystem.CabinetCandidates(empire).Take(MaxCandidates))
+            foreach (PersonView candidate in CourtSystem.CabinetCandidatePeople(empire).Take(MaxCandidates))
             {
-                var person = new JObject { ["id"] = candidate.getID().ToString(), ["name"] = candidate.getName(), ["age"] = candidate.getAge() };
+                var person = new JObject
+                {
+                    ["id"] = candidate.Id.ToString(), ["name"] = candidate.Name, ["age"] = candidate.Age, ["look"] = Look(candidate, empire.CoreKingdom),
+                    ["pid"] = Pid(candidate)
+                };
                 FixedFaction side = FactionOf(empire, candidate);
                 if (side != null) person["faction"] = TerminalIntel.Strip(side.Name ?? "");
                 people.Add(person);
             }
             var staff = new JObject { ["id"] = "staff", ["offices"] = offices, ["people"] = people, ["delegated"] = seat.Delegated };
-            Actor chief = CourtSystem.AgendaSetter(empire);
-            if (chief != null && chief.isAlive()) staff["chief"] = chief.getName();
+            PersonView chief = CourtSystem.AgendaSetterPerson(empire);
+            if (chief.Alive) staff["chief"] = chief.Name;
             groups.Add(staff);
         }
 
@@ -561,23 +571,24 @@ public static partial class TerminalHost
         {
             Empire court = OwnEmpire(seat);
             string[] parts = target.Split(':');
-            Actor person = null;
+            // 按人认：编号是人物编号(有实体的就是单位编号)，纯净地图下没有实体的官员、人选也任得
+            PersonView person = default;
             if (id != "dismiss")
             {
                 if (!long.TryParse(parts[parts.Length - 1], out long personId)) return;
-                person = World.world.units.get(personId);
-                if (person == null || !person.isAlive()) return;
-                made.Target = personId;
+                person = FactionPeople.Of(personId);
+                if (!Serving(person)) return;
+                made.Target = person.Id;
             }
             made.Kind = id;
-            if (id == "chief") made.Text = string.Format(LM.Get("terminal_order_chief"), person.getName());
+            if (id == "chief") made.Text = string.Format(LM.Get("terminal_order_chief"), person.Name);
             else
             {
                 List<OfficeObject> all = court.data.centerOffice?.GetAllOffices(court);
                 if (all == null || !int.TryParse(parts[0], out int slot) || slot < 0 || slot >= all.Count || all[slot] == null) return;
                 made.Arg = slot.ToString();
                 string office = TerminalIntel.Strip(all[slot].GetOfficeName(all[slot].meta_object) ?? "");
-                made.Text = id == "appoint" ? string.Format(LM.Get("terminal_order_appoint"), person.getName(), office)
+                made.Text = id == "appoint" ? string.Format(LM.Get("terminal_order_appoint"), person.Name, office)
                     : string.Format(LM.Get("terminal_order_dismiss"), office);
             }
         }
@@ -665,8 +676,8 @@ public static partial class TerminalHost
         {
             seat.DelegateMonth = month;
             Empire court = OwnEmpire(seat);
-            Actor chief = court == null ? null : CourtSystem.AgendaSetter(court);
-            FixedFaction side = chief == null ? null : FactionOf(court, chief);
+            PersonView chief = court == null ? default : CourtSystem.AgendaSetterPerson(court);
+            FixedFaction side = chief.Alive ? FactionOf(court, chief) : null;
             if (side != null) CourtSystem.AdjustFaction(court, side, "capital", DelegateCapital);
         }
         for (int index = 0; index < seat.Orders.Count; index++)
@@ -714,10 +725,48 @@ public static partial class TerminalHost
     private const int MaxOffices = 24, MaxCandidates = 16;
     private const float DelegateCapital = 1f;
 
-    private static FixedFaction FactionOf(Empire empire, Actor actor)
+    // 所在的派系(按人认)：派系名单记的是人物编号(有实体的就是单位编号)，没有实体的成员一样认得出
+    private static FixedFaction FactionOf(Empire empire, PersonView person) => person.Id > 0 ? FactionOf(empire, person.Id) : null;
+
+    private static FixedFaction FactionOf(Empire empire, long id) =>
+        CourtSystem.Factions(empire).FirstOrDefault(faction => faction.Members != null && faction.Members.Contains(id));
+
+    // 在朝能用的人：地图上的；纯净地图下族谱里在世的虚拟族人也算(有小人的模式只认实体，同 CourtSystem.Present)
+    private static bool Serving(PersonView person) => person.Id > 0 && FactionPeople.Living(person) && CourtSystem.Present(person);
+
+    private const string AnleTitle = "tang_honorary_anle_gong";
+
+    // 授一个虚衔(筹码"封官")：有实体的照 GrantHonoraryPeerage，取本朝恩赏爵位里头一个没人占的；
+    // 没有实体的(纯净地图下的数据官员)照失位之君封安乐公的写法只记在他名下，落成时爵位接回他身上(见 Empire.ReattachHonoraryPeerages)——
+    // 本朝得有人管这一爵的承袭(KeepsHonoraryPeerage)，安乐公留给失位之君，已持一爵的不再给
+    private static bool GrantTitle(Empire empire, PersonView person)
     {
-        long id = actor.getID();
-        return CourtSystem.Factions(empire).FirstOrDefault(faction => faction.Members != null && faction.Members.Contains(id));
+        Regime regime = empire?.CoreKingdom?.GetRegime();
+        List<string> titles = regime?.virtual_honorary_peerages;
+        if (titles == null) return false;
+        if (person.Body != null)
+        {
+            string title = titles.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));
+            return title != null && person.Body.GrantHonoraryPeerage(empire, title);
+        }
+        if (regime.type == RegimeType.Modern || !KinRoster.Virtual(person.Identity) || HoldsTitle(person)) return false;
+        string granted = titles.FirstOrDefault(key => key != AnleTitle && empire.KeepsHonoraryPeerage(key) && !empire.IsHonoraryPeerageReserved(key));
+        if (granted == null) return false;
+        empire.RememberHonoraryPeerageHolder(granted, person);
+        person.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), LM.Get(granted)),
+            relatedActorId: empire.Emperor?.data?.id ?? -1L);
+        return true;
+    }
+
+    // 没有实体的人已持恩赏爵位：扩展数据里记着，或哪个帝国的持爵名单记着他的族谱身份
+    private static bool HoldsTitle(PersonView person)
+    {
+        if (!string.IsNullOrEmpty(PersonExtras.Get(person.Id)?.honorary_peerage_key)) return true;
+        long identity = person.Identity?.id ?? -1L;
+        if (identity <= 0 || ModClass.EMPIRE_MANAGER == null) return false;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+            if (empire?.data?.honorary_peerage_holder_identities?.ContainsValue(identity) == true) return true;
+        return false;
     }
 
     private static void UseChip(Seat seat, Empire empire, string factionId, string kind)
@@ -737,9 +786,9 @@ public static partial class TerminalHost
         {
             case "grant":
             {
-                Actor leader = faction.GetLeader();
-                string title = empire.CoreKingdom.GetRegime()?.virtual_honorary_peerages?.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));
-                worked = leader != null && leader.isAlive() && title != null && leader.GrantHonoraryPeerage(empire, title);
+                // 首领按人认：有实体的照 GrantHonoraryPeerage；纯净地图下没有实体的首领只记在他名下(见 GrantTitle)
+                PersonView leader = faction.GetLeaderPerson();
+                worked = leader.Alive && GrantTitle(empire, leader);
                 if (worked) CourtSystem.AdjustFaction(empire, faction, "favor", 5f);
                 break;
             }
@@ -947,19 +996,21 @@ public static partial class TerminalHost
                     return LM.Get("terminal_fail_generic");
                 if (order.Kind == "dismiss")
                 {
+                    // 罢官(同 FactionPeople.Dismiss)：纯数据的官员 RemoveActor 也照实体的写法记历任、生平，扩展数据记不在任，官身留着
                     all[slot].RemoveActor();
                     return null;
                 }
-                Actor person = World.world.units.get(order.Target);
-                if (person == null || !person.isAlive() || !all[slot].Accepts(person)) return LM.Get("terminal_fail_office");
-                all[slot].SetActor(person);
-                return null;
+                // 按人任官：有实体的照 SetActor，没有实体的只任不要实体的官位(中枢、后宫都是)，官身记进扩展数据
+                PersonView person = FactionPeople.Of(order.Target);
+                if (!Serving(person) || !all[slot].Accepts(person)) return LM.Get("terminal_fail_office");
+                all[slot].SetPerson(person);
+                return all[slot].actor_id == person.Id ? null : LM.Get("terminal_fail_office");
             }
             case "chief":
             {
                 Empire court = OwnEmpire(seat);
-                Actor person = World.world.units.get(order.Target);
-                if (court == null || person == null || !person.isAlive()) return LM.Get("terminal_fail_generic");
+                PersonView person = FactionPeople.Of(order.Target);
+                if (court == null || !Serving(person)) return LM.Get("terminal_fail_generic");
                 return court.SetCabinetLeader(person) ? null : LM.Get("terminal_fail_chief");
             }
             case "recruit":
@@ -1016,24 +1067,34 @@ public static partial class TerminalHost
     private static bool _passCase;
 
     // TerminalPatch 拦 EmpireLawSystem.Prosecute 时问这里：真 = 这案子终端接了(待批，或刚批过不再提)，原流程不走
-    public static bool HoldsCase(Actor actor, LawType type, Kingdom kingdom, string reasonKey, Actor accuser)
+    public static bool HoldsCase(Actor actor, LawType type, Kingdom kingdom, string reasonKey, Actor accuser) =>
+        actor != null && HoldsCase(default, actor, type, kingdom, reasonKey, accuser);
+
+    // 按人拦(人物版 Prosecute 没有实体的那一支：纯净地图下的数据官员、挂名统领)，同实体那一路，也守 _passCase
+    public static bool HoldsCase(PersonView person, LawType type, Kingdom kingdom, string reasonKey, Actor accuser) =>
+        HoldsCase(person, person.Body, type, kingdom, reasonKey, accuser);
+
+    private static bool HoldsCase(PersonView person, Actor actor, LawType type, Kingdom kingdom, string reasonKey, Actor accuser)
     {
-        if (_passCase || !Enabled || !_anyRuler || actor == null || kingdom == null) return false;
+        if (_passCase || !Enabled || !_anyRuler || kingdom == null || actor == null && !person.Alive) return false;
         if (type != LawType.临阵脱逃 && type != LawType.违抗军令) return false;
+        long id = actor != null ? actor.getID() : person.Id;
+        if (id <= 0) return false;
         foreach (Seat seat in SeatByToken.Values)
         {
-            if (seat.Ruler == null || actor == seat.Ruler) continue;
+            if (seat.Ruler == null || actor == seat.Ruler || actor == null && seat.Ruler.getID() == id) continue;
             Empire empire = OwnEmpire(seat);
             if (seat.Realm != kingdom && (empire == null || kingdom.GetEmpire() != empire)) continue;
-            if (seat.Delegated || seat.Away != null || !TranslateHelper.ShouldBroadcastLawActor(actor)) return false;
-            long id = actor.getID();
+            bool notable = actor != null ? TranslateHelper.ShouldBroadcastLawActor(actor) : EmpireLawSystem.ShouldBroadcast(person);
+            if (seat.Delegated || seat.Away != null || !notable) return false;
             if (seat.Cases.Any(held => held.ActorId == id)) return true;
             if (seat.Judged.TryGetValue(id, out int month) && MonthNow() - month < CaseQuietMonths) return true;
             if (seat.Cases.Count >= MaxCases) return false;
+            string name = actor != null ? TranslateHelper.GetActorFullLogName(actor) : person.Name;
             seat.Cases.Add(new Case
             {
                 Id = ++_seq, ActorId = id, AccuserId = accuser?.getID() ?? -1, KingdomId = kingdom.getID(), Type = type, ReasonKey = reasonKey,
-                Name = TerminalIntel.Strip(TranslateHelper.GetActorFullLogName(actor)), LawName = TerminalIntel.Strip(EmpireLawSystem.GetLawName(type)),
+                Name = TerminalIntel.Strip(name), LawName = TerminalIntel.Strip(EmpireLawSystem.GetLawName(type)),
                 Reason = string.IsNullOrEmpty(reasonKey) ? "" : Words(reasonKey), Since = Time.realtimeSinceStartup
             });
             seat.NextDecrees = seat.NextState = 0f;
@@ -1053,14 +1114,16 @@ public static partial class TerminalHost
         seat.Cases.Remove(held);
         seat.Judged[held.ActorId] = MonthNow();
         seat.NextDecrees = seat.NextState = 0f;
-        Actor actor = World.world.units.get(held.ActorId);
+        // 按人认：案子记的是人物编号；待批期间并回了人口的(纯净地图下官员、将领多是纯数据)照族谱论处
+        PersonView person = FactionPeople.Of(held.ActorId);
         Kingdom kingdom = World.world.kingdoms.get(held.KingdomId);
-        if (actor == null || !actor.isAlive() || kingdom?.data == null || kingdom.isRekt())
+        if (!Serving(person) || kingdom?.data == null || kingdom.isRekt())
         {
             Notify(seat, string.Format(LM.Get("terminal_case_void"), held.Name));
             return;
         }
         Empire empire = kingdom.GetEmpire();
+        Actor accuser = held.AccuserId >= 0 ? World.world.units.get(held.AccuserId) : null;
         switch (choice)
         {
             case "redeem":
@@ -1071,14 +1134,14 @@ public static partial class TerminalHost
                 break;
             case "death":
             {
-                LawEnforcementContext context = EmpireLawSystem.PrepareEnforcement(actor, held.Type, kingdom);
+                LawEnforcementContext context = EmpireLawSystem.PrepareEnforcement(person, held.Type, kingdom);
                 if (context == null || !EmpireLawSystem.ApplyPunishment(context, PunishmentLevel.死刑))
                 {
                     Notify(seat, string.Format(LM.Get("terminal_case_void"), held.Name));
                     break;
                 }
                 if (!context.Grave) seat.Ruler.AddTyrantValue(3);
-                if (empire != null && EmpireLawSystem.IsRoyalKin(actor, kingdom)) empire.AddMandate(-2);
+                if (empire != null && EmpireLawSystem.IsRoyalKin(person, kingdom)) empire.AddMandate(-2);
                 Notify(seat, string.Format(LM.Get("terminal_case_death"), held.Name));
                 break;
             }
@@ -1086,8 +1149,7 @@ public static partial class TerminalHost
                 _passCase = true;
                 try
                 {
-                    Actor accuser = held.AccuserId >= 0 ? World.world.units.get(held.AccuserId) : null;
-                    EmpireLawSystem.Prosecute(actor, held.Type, kingdom, held.ReasonKey, accuser);
+                    Sentence(person, held.Type, kingdom, held.ReasonKey, accuser);
                 }
                 finally
                 {
@@ -1096,5 +1158,13 @@ public static partial class TerminalHost
                 Notify(seat, string.Format(LM.Get("terminal_case_law"), held.Name));
                 break;
         }
+    }
+
+    // 交律法论处(按人，EmpireLawSystem.Prosecute 的人物版)：有实体的照原版当场拿获、按律论处；没有实体的(纯净地图下的数据官员)
+    // 按族谱同一套量刑——案由、告发者进生平、天平、卷宗，同名罪的未发旧案一并了结
+    private static LawEnforcementContext Sentence(PersonView person, LawType type, Kingdom kingdom, string reasonKey, Actor accuser)
+    {
+        if (person.Body == null && !Serving(person)) return null;
+        return EmpireLawSystem.Prosecute(person, type, kingdom, reasonKey, accuser);
     }
 }

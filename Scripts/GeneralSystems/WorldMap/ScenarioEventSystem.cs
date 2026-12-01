@@ -244,6 +244,15 @@ public static class ScenarioEventSystem
         return identity > 0 && _reservedNow.Contains(identity);
     }
 
+    // 按人(2026-12-01 第 7 期：纯净地图选官、挑统领会挑到没有实体的人)：有实体的同上；没有实体的按族谱身份认
+    public static bool IsReserved(PersonView person)
+    {
+        if (person.Body != null) return IsReserved(person.Body);
+        if (_reservedNow.Count == 0 && _reservedActors.Count == 0) return false;
+        if (person.Id > 0 && _reservedActors.Contains(person.Id)) return true;
+        return person.Identity != null && _reservedNow.Contains(person.Identity.id);
+    }
+
     // 起了事(起兵、投奔、立傀儡)的人这件事里就不再算等着(部将当场能统兵；整件事做完照进度重算)
     private static void Unreserve(PersonView person)
     {

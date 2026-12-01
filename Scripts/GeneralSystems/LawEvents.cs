@@ -73,7 +73,7 @@ public static class LawEvents
     }
 
     // 按人论处：地图上的照实体当场拿获；没有实体的人(并回了人口的叛首、挂名的统领)照族谱当场按律论处
-    // (同发觉旧案的量刑，见 EmpireLawSystem.TryEnforceLaw(PersonView))，论处不成的记一笔未发之罪(EmpireLawSystem.RecordCrime(PersonView))
+    // (EmpireLawSystem.Prosecute(PersonView)，同一套量刑)，立不了案的记一笔未发之罪(EmpireLawSystem.RecordCrime(PersonView))
     private static bool Prosecute(PersonView person, LawType law, Kingdom court, string reasonKey)
     {
         if (person.Body != null) return Prosecute(person.Body, law, court, reasonKey);
@@ -81,14 +81,17 @@ public static class LawEvents
         string name = person.Name;
         try
         {
-            if (EmpireLawSystem.TryEnforceLaw(person, law, court, null, null) != null)
+            // 立不了案(律法关了、本政体无此律、不归这国管)的只记一笔未发之罪，不算论处(调用方据此记"两年内不再追究败将")
+            if (EmpireLawSystem.PrepareEnforcement(person, law, court) == null)
             {
-                LogService.LogInfo($"[律法][实事] {court.GetKingdomName()} 以{law}论处 {name}({reasonKey}，族谱)");
-                return true;
+                EmpireLawSystem.RecordCrime(person, law);
+                return false;
             }
-            // 只记了一笔未发之罪，不算论处(调用方据此记"两年内不再追究败将")
-            EmpireLawSystem.RecordCrime(person, law);
-            return false;
+            // 当场拿获走人物版 Prosecute(同实体那一路：案由进卷宗、要人上公屏、终端拦军中案，见 TerminalPatch.BeforeProsecutePerson)；
+            // 终端接了案子待批的返回空，不另记罪
+            if (EmpireLawSystem.Prosecute(person, law, court, reasonKey) == null) return false;
+            LogService.LogInfo($"[律法][实事] {court.GetKingdomName()} 以{law}论处 {name}({reasonKey}，族谱)");
+            return true;
         }
         catch (Exception exception)
         {

@@ -143,15 +143,20 @@ public partial class SpecificClanWindow
     {
         Empire empire = GentrySystem.Seat(_sc)?.kingdom?.GetEmpire();
         GentrySystem.CourtPicture picture = empire == null ? null : GentrySystem.Picture(empire);
-        var held = picture != null && picture.byClan.TryGetValue(_sc.id, out var list) ? list : new List<(Actor actor, string office)>();
+        var held = picture != null && picture.byClan.TryGetValue(_sc.id, out var list) ? list : new List<(PersonView person, string office)>();
         var card = page.BeginCard(PageWidth, LM.Get("clan_card_court"), WideKit.Gold,
             string.Format(LM.Get("clan_court_chip"), held.Count), "ui/icons/company/patron");
         int index = 0;
         if (held.Count == 0) card.AddParagraph(PageWidth, LM.Get("clan_court_none"), 6, WideKit.Muted);
-        foreach ((Actor actor, string office) in held.Take(6))
+        // 在中枢的族人按人认(纯净地图下的数据官员没有实体：点开宗族窗的本人概览)
+        foreach ((PersonView person, string office) in held.Take(6))
         {
-            Actor target = actor;
-            card.AddValueRow(PageWidth, index++, office, actor.getName(), WideKit.Gold, () => UIHelper.actorClick(target));
+            PersonView target = person;
+            card.AddValueRow(PageWidth, index++, office, person.Name, WideKit.Gold, () =>
+            {
+                if (target.Body != null) UIHelper.actorClick(target.Body);
+                else if (target.Identity != null) ShowFor(target.Identity, Page.Profile);
+            });
         }
         FixedFaction faction = GentrySystem.Faction(_sc);
         card.AddValueRow(PageWidth, index++, LM.Get("clan_court_faction"), faction?.Name ?? "—", WideKit.Value);

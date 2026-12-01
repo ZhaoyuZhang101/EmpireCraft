@@ -74,10 +74,10 @@ public static partial class EmpireLawSystem
         string text = string.Format(LM.Get("personal_history_law_convicted"), context.LawName, punishments);
         if (virtualPerson)
         {
-            context.Person.Note(text, relatedActorId: context.Accuser?.id ?? -1L, major: major);
+            context.Person.Note(text, relatedActorId: AccuserId(context), major: major);
             return;
         }
-        actor.RecordPersonalHistory(text, relatedActorId: context.Accuser?.id ?? -1L, major: major);
+        actor.RecordPersonalHistory(text, relatedActorId: AccuserId(context), major: major);
     }
 
     // 定下结果，记卷宗与前科(同一案只记一次)。揭发罪行的计谋自己施刑，在写日志时补记(见 TranslateHelper.LogLawEnforcement)
@@ -112,8 +112,8 @@ public static partial class EmpireLawSystem
             outcome = context.Outcome,
             reason_key = context.ReasonKey ?? "",
             notes = notes,
-            accuser_id = context.Accuser?.data != null ? context.Accuser.id : -1L,
-            accuser_name = context.Accuser?.getName() ?? "",
+            accuser_id = AccuserId(context),
+            accuser_name = context.Accuser?.getName() ?? (context.AccuserPerson.Alive ? context.AccuserPerson.Name : ""),
             // 量刑天平两边的砝码(卷宗悬停分两栏列，见 LawPanel.DrawCases)
             scale_guilt = ScaleEntries(context.Scale?.Guilt),
             scale_mercy = ScaleEntries(context.Scale?.Mercy),

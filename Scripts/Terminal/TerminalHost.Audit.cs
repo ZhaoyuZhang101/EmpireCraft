@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.EmpireLaw;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using Newtonsoft.Json.Linq;
@@ -69,18 +70,22 @@ public static partial class TerminalHost
         foreach (KeyValuePair<long, long> entry in now) seat.CityIncome[entry.Key] = entry.Value;
     }
 
-    // 查账的本事(0~1)：看才智与理政
-    private static float AuditSkill(Actor official)
+    // 查账的本事(0~1)：看才智与理政(按人物视图：没有实体的照人物表记的才干)
+    private static float AuditSkill(PersonView official)
     {
         try
         {
-            return Mathf.Clamp01((official.stats["intelligence"] + official.stats["stewardship"]) / 40f);
+            return Mathf.Clamp01((official.Stat("intelligence") + official.Stat("stewardship")) / 40f);
         }
         catch (Exception)
         {
             return 0.5f;
         }
     }
+
+    // 被派去查账的人收不收钱(0~0.8)：底子越烂越舍得拿钱堵嘴；贪的人容易收，廉的人难收
+    private static double BribeChance(PersonView official, double corruption) =>
+        Math.Min(0.8d, corruption * (official.HasTrait("greedy") ? 1.2d : official.HasTrait("honest") ? 0.15d : 0.6d));
 
     // 从都城到那座城要走几个月(同手令的走法)
     private static int TravelMonths(Seat seat, City city)
@@ -96,12 +101,12 @@ public static partial class TerminalHost
     private static JObject AuditJson(Seat seat)
     {
         var people = new JArray();
-        foreach ((Actor actor, string post) in Notables(seat))
+        foreach ((PersonView person, string post) in Notables(seat))
             people.Add(new JObject
             {
-                ["id"] = actor.getID().ToString(), ["name"] = actor.getName(), ["post"] = post, ["skill"] = Mathf.RoundToInt(AuditSkill(actor) * 100f),
+                ["id"] = person.Id.ToString(), ["name"] = person.Name, ["post"] = post, ["skill"] = Mathf.RoundToInt(AuditSkill(person) * 100f),
                 // 近三年被参过几回(挑人时好掂量，见 TerminalHost.Review)
-                ["hits"] = Hits(seat, actor.getID()), ["look"] = Look(actor)
+                ["hits"] = Hits(seat, person.Id), ["look"] = Look(person, seat.Realm), ["pid"] = Pid(person)
             });
         return new JObject { ["people"] = people, ["work"] = AuditWorkMonths };
     }
@@ -111,10 +116,9 @@ public static partial class TerminalHost
     {
         City city = long.TryParse(target, out long cityId) ? World.world.cities.get(cityId) : null;
         if (city?.data == null || city.isRekt() || !AuditCities(seat).Contains(city)) return false;
-        Actor official = long.TryParse(choice, out long officialId)
-            ? Notables(seat).Select(person => person.actor).FirstOrDefault(actor => actor.getID() == officialId) : null;
+        PersonView official = long.TryParse(choice, out long officialId) ? Notable(seat, officialId) : default;
         // 自己查自己不算
-        if (official == null || official == city.leader) return false;
+        if (!official.Alive || city.leader != null && official.Id == city.leader.getID()) return false;
         if (seat.Orders.Any(order => order.Kind == "audit" && order.Target == cityId && order.State == "sent"))
         {
             Notify(seat, string.Format(LM.Get("terminal_audit_busy"), city.data.name));
@@ -124,7 +128,7 @@ public static partial class TerminalHost
         made.Target = cityId;
         made.Arg = officialId.ToString();
         made.Due = MonthNow() + TravelMonths(seat, city) + AuditWorkMonths;
-        made.Text = string.Format(LM.Get("terminal_order_audit"), official.getName(), city.data.name);
+        made.Text = string.Format(LM.Get("terminal_order_audit"), official.Name, city.data.name);
         return true;
     }
 
@@ -133,13 +137,14 @@ public static partial class TerminalHost
     {
         City city = World.world.cities.get(order.Target);
         if (city?.data == null || city.isRekt() || !AuditCities(seat).Contains(city)) return LM.Get("terminal_fail_gone");
-        Actor official = long.TryParse(order.Arg, out long officialId) ? World.world.units.get(officialId) : null;
-        if (official == null || !official.isAlive()) return LM.Get("terminal_fail_audit_dead");
-        string name = official.getName(), place = city.data.name;
+        // 按人认：派出去的人记人物编号，没有实体的官员一样查得了账
+        PersonView official = long.TryParse(order.Arg, out long officialId) ? FactionPeople.Of(officialId) : default;
+        if (!Serving(official)) return LM.Get("terminal_fail_audit_dead");
+        string name = official.Name, place = city.data.name;
         double corruption = CorruptionRules.Bound(city.GetCorruptionRate());
         float skill = AuditSkill(official);
         // 积弊越重越舍得拿钱堵嘴；贪的人容易收，廉的人难收
-        double bribe = Math.Min(0.8d, corruption * (official.hasTrait("greedy") ? 1.2d : official.hasTrait("honest") ? 0.15d : 0.6d));
+        double bribe = BribeChance(official, corruption);
         bool bought = TerminalIntel.Unit(TerminalIntel.Hash(order.Id, city.getID(), 31)) < bribe;
         if (bought || corruption < AuditCleanBelow)
         {
@@ -166,11 +171,12 @@ public static partial class TerminalHost
         string text = string.Format(LM.Get("terminal_audit_found"), name, place, Mathf.RoundToInt((float)drop * 100f), recovered);
         // 积弊重的：长官照贪污交付问罪
         Actor head = city.leader;
-        if (corruption >= AuditChargeAbove && head != null && head.isAlive() && head != seat.Ruler && head != official)
+        if (corruption >= AuditChargeAbove && head != null && head.isAlive() && head != seat.Ruler && head.getID() != official.Id)
         {
             try
             {
-                if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.kingdom ?? realm, "terminal_reason_decree", official) != null)
+                // 告发者是查账的人(没有实体的按人记，见 LawEnforcementContext.AccuserPerson)
+                if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.kingdom ?? realm, "terminal_reason_decree", official.Body, official) != null)
                     text += string.Format(LM.Get("terminal_audit_charged"), head.getName());
             }
             catch (Exception exception)

@@ -233,12 +233,12 @@ public static partial class EmpireLawSystem
             foreach (OfficeObject office in CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)))
             {
                 if (office?.powers == null || !office.powers.Contains(OfficerPowerType.司法)) continue;
-                Actor holder = office.GetActor();
-                if (holder?.data == null || holder.isRekt() || !holder.isAlive()) holder = null;
-                float score = holder != null ? JusticeScore(holder) : 0f;
-                info.Offices.Add(new JudicialOfficeInfo { Office = office, Holder = holder, Score = score });
+                // 在任者按人认(纯净地图下司法官多半没有实体，见 CourtSystem.HolderOf)
+                PersonView holder = CourtSystem.HolderOf(office);
+                float score = holder.Alive ? JusticeScore(holder) : 0f;
+                info.Offices.Add(new JudicialOfficeInfo { Office = office, Holder = holder.Body, Person = holder, Score = score });
                 info.Total++;
-                if (holder != null) info.Filled++;
+                if (holder.Alive) info.Filled++;
             }
         }
         if (info.Total > 0)
@@ -260,6 +260,18 @@ public static partial class EmpireLawSystem
     // 才干：智力与管理之和，30 为满
     private static float Ability(Actor actor) =>
         actor == null ? 0f : Mathf.Clamp01((Mathf.Max(0, actor.intelligence) + Mathf.Max(0, actor.stewardship)) / 30f);
+
+    // 司法官的得分(按人：没有实体的读人物表记的才干与特质)
+    public static float JusticeScore(PersonView holder)
+    {
+        if (holder.Body != null) return JusticeScore(holder.Body);
+        if (!holder.Alive) return 0f;
+        float ability = Mathf.Clamp01((Mathf.Max(0, holder.Stat("intelligence")) + Mathf.Max(0, holder.Stat("stewardship"))) / 30f);
+        float score = 0.4f + 0.6f * ability;
+        if (holder.HasTrait("honest")) score += 0.15f;
+        if (holder.HasTrait("greedy") || holder.HasTrait("deceitful")) score -= 0.25f;
+        return Mathf.Clamp01(score);
+    }
 
     // 司法官的得分(0~1)
     public static float JusticeScore(Actor holder)
@@ -659,7 +671,7 @@ public static partial class EmpireLawSystem
     //   爵位、封号：扩展数据，没有的看族谱快照(VirtualPeerage、VirtualHasTitle)；
     //   功勋、政绩：扩展数据里跟人走的官身(并回人口时品级、功勋、政绩留着，见 PersonExtras.Shed)，没有按没有；
     //   宿怨：君主那边的恩怨记着他的族谱编号；血债宗室：死者死因里记的凶手是他的旧单位编号(族谱 actor_id)；
-    //   宠臣：宠臣是地图上的人，虚拟族人不算。
+    //   宠臣：按人认(纯净地图下宠臣可以没有实体，见 FavouriteSystem.Is)。
     // 前科、叛逆、赃额、神力砝码与保释本来就记在族谱上(Identity)，两边一样
     private sealed class ScaleSubject
     {
@@ -685,7 +697,7 @@ public static partial class EmpireLawSystem
             ? Actor.GetOrCreate().officeIdentity
             : PersonExtras.Get(Person.Identity?.actor_id ?? -1L)?.officeIdentity;
 
-        public bool IsFavourite(Empire empire) => Actor != null && FavouriteSystem.Of(empire) == Actor;
+        public bool IsFavourite(Empire empire) => FavouriteSystem.Is(empire, Actor != null ? PersonView.Of(Actor) : Person);
     }
 
     private static SentencingScaleInfo WeighScale(ScaleSubject subject, Kingdom kingdom, LawEnforcementContext context)
@@ -712,6 +724,10 @@ public static partial class EmpireLawSystem
         Actor accuser = context?.Accuser;
         if (accuser?.data != null && !accuser.isRekt())
             Weigh(info.Guilt, "law_scale_accuser", SentencingScale.AccuserFactor(accuser.renown, subject.Renown), accuser.getName());
+        // 没有实体的告发者按人物视图的名望(见 LawEnforcementContext.AccuserPerson)
+        else if (context != null && context.AccuserPerson.Alive)
+            Weigh(info.Guilt, "law_scale_accuser", SentencingScale.AccuserFactor(context.AccuserPerson.Renown, subject.Renown),
+                context.AccuserPerson.Name);
         Weigh(info.Guilt, "law_scale_harsh", SentencingScale.HarshFactor(stance.Severity));
         if (ruler != null && !subject.IsRuler(ruler) && subject.RivalOf(ruler))
             Weigh(info.Guilt, "law_scale_rival", SentencingScale.RulerRival, ruler.getName());
@@ -782,7 +798,9 @@ public static partial class EmpireLawSystem
             : GetScale(context.Actor, context.Kingdom, context);
         context.Scale = info;
         context.RoyalKin = info.Royal;
-        context.Faction = context.Actor?.GetFaction();
+        // 所属派系按人认(纯净地图下的数据官员按扩展数据记的派系，见 FactionPeople.FactionOf)
+        context.Faction = context.Virtual ? FactionPeople.FactionOf(context.Person, context.Kingdom?.GetEmpire())
+            : context.Actor?.GetFaction();
         int shift = info.Shift;
         int applied = 0;
         if (shift > 0 && Escalate(sentence, grades, context)) applied = 1;

@@ -645,9 +645,10 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
         table.AddLedgerPair(line++, LM.Get("company_house_donate"), party == null ? LM.Get("company_house_donate_none")
             : string.Format(LM.Get("company_house_donate_line"), party.Name, Money(house.share * CompanyRules.Houses.donation_scale)),
             party == null ? WideKit.Muted : WideKit.Value, label);
-        Actor head = ParliamentSystem.GetHeadOfGovernment(empire);
-        bool office = head != null && !head.isRekt() && head.GetSpecificClan()?.id == house.clan_id;
-        table.AddLedgerPair(line++, LM.Get("company_house_office"), office ? string.Format(LM.Get("company_house_office_line"), head.getName())
+        // 政府首脑按人认(纯净地图下多半没有实体，看族谱上的宗族)
+        PersonView head = ParliamentSystem.GetHeadOfGovernmentPerson(empire);
+        bool office = head.Exists && FactionPeople.ClanOf(head)?.id == house.clan_id;
+        table.AddLedgerPair(line++, LM.Get("company_house_office"), office ? string.Format(LM.Get("company_house_office_line"), head.Name)
             : LM.Get("company_house_office_none"), office ? WideKit.Orange : WideKit.Muted, label);
         table.AddLedgerPair(line, LM.Get("company_house_lobby_short"), LobbyLine(empire), WideKit.Cyan, label);
         var buttons = card.BeginButtonStrip(width);

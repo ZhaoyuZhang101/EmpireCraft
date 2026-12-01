@@ -795,22 +795,23 @@ public static class EmpirePartitionSystem
     {
         if (!Eligible(empire)) return;
         Actor emperor = empire.Emperor;
-        Actor minister = empire.GetPowerfulMinister();
+        // 权臣按人认(纯净地图下多半没有实体；反杀、废立不落成，宗室无人可立要他据京称帝时才落成，见 Depose)
+        PersonView minister = CourtSystem.MinisterPerson(empire);
         Kingdom core = empire.CoreKingdom;
-        if (emperor?.data == null || !emperor.isAlive() || minister?.data == null || !minister.isAlive() ||
+        if (emperor?.data == null || !emperor.isAlive() || !minister.Alive ||
             !empire.data.is_been_controlled && empire.data.powerful_minister_progress < 50) return;
         List<City> cities = Cities(empire);
         if (cities.Count < 8) return;
         float span = Span(cities, out _);
         float total = empire.kingdoms_list.Sum(Might);
         City capital = core.capital;
-        FixedFaction ministerFaction = minister.GetFaction();
+        FixedFaction ministerFaction = FactionPeople.FactionOf(minister);
         // 强藩：远方、兵多(或带兵的统帅、节度使、都护、世袭的埃米尔)、不与权臣同派的成员国君主；
         // 苏丹挟制哈里发时，远方世袭的埃米尔也会拥立宗室另立一朝(见 EmirateSystem)
         Kingdom bastion = empire.kingdoms_list
             .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != core && kingdom.capital != null &&
                               kingdom.king?.data != null && kingdom.king.isAlive() && kingdom.king.isAdult() &&
-                              kingdom.king != minister && (ministerFaction == null || kingdom.king.GetFaction() != ministerFaction) &&
+                              kingdom.king.id != minister.Id && (ministerFaction == null || kingdom.king.GetFaction() != ministerFaction) &&
                               Vector2.Distance(kingdom.capital.city_center, capital.city_center) >= span * StrongmanDistanceShare &&
                               (Might(kingdom) >= total * StrongmanMightShare || CorpsSystem.IsGeneral(kingdom.king) ||
                                kingdom.GetKingdomType() is KingdomType.LvLing_jiedushi or KingdomType.LvLing_duhufu ||
@@ -847,7 +848,7 @@ public static class EmpirePartitionSystem
                     AfterMinisterSplit(empire, twin, strongman, emperor,
                         RulerQualitySystem.Of(emperor) is RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous
                             ? ControlledProgress : HostProgress);
-                    Publish(empire, twin, string.Format(LM.Get("partition_flee_history"), emperorName, minister.getName(),
+                    Publish(empire, twin, string.Format(LM.Get("partition_flee_history"), emperorName, minister.Name,
                         seat.GetCityName(), strongman.getName(), puppet.getName(), empire.GetEmpireFullName(),
                         twin.GetEmpireFullName()), emperor);
                 }
@@ -868,7 +869,7 @@ public static class EmpirePartitionSystem
         EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.NoteDefiance(strongman, true);
         AfterMinisterSplit(empire, rival, strongman, royal, ControlledProgress);
         Publish(empire, rival, string.Format(LM.Get("partition_raise_history"), strongman.getName(), seat.GetCityName(),
-            royal.getName(), minister.getName(), empire.GetEmpireFullName(), rival.GetEmpireFullName()), royal);
+            royal.getName(), minister.Name, empire.GetEmpireFullName(), rival.GetEmpireFullName()), royal);
     }
 
     // 强藩把持新朝(权臣)；两朝互争正统、开战
@@ -897,37 +898,36 @@ public static class EmpirePartitionSystem
     }
 
     // 反杀：皇帝与近臣谋诛权臣，抄没家产，亲政
-    private static void Counter(Empire empire, Actor emperor, Actor minister)
+    private static void Counter(Empire empire, Actor emperor, PersonView minister)
     {
         Kingdom core = empire.CoreKingdom;
-        string ministerName = minister.getName();
-        int fortune = Mathf.Max(0, minister.money);
-        if (fortune > 0)
-        {
-            minister.data.money = 0;
-            core.AddMoney(fortune, TreasuryCategory.RecoveredFunds);
-        }
+        string ministerName = minister.Name;
+        int fortune = FactionPeople.Confiscate(minister);
+        if (fortune > 0) core.AddMoney(fortune, TreasuryCategory.RecoveredFunds);
         empire.ResetPowerfulMinister();
         empire.AddMandate(5);
         string text = string.Format(LM.Get("partition_counter_history"), emperor.getName(), ministerName);
-        emperor.RecordPersonalHistory(text, relatedActorId: minister.id);
-        minister.RecordPersonalHistory(text, relatedActorId: emperor.id);
-        BiographySystem.Kill(minister, BiographySystem.Format("death_cause_executed_by", emperor.getName()), emperor,
-            executed: true, destroy: true, countDeath: false);
+        emperor.RecordPersonalHistory(text, relatedActorId: minister.Id);
+        minister.Note(text, relatedActorId: emperor.id);
+        FactionPeople.Execute(minister, BiographySystem.Format("death_cause_executed_by", emperor.getName()), PersonView.Of(emperor),
+            destroy: true, countDeath: false);
         empire.RecordHistory(directContent: text, actorId: emperor.id);
         TranslateHelper.LogEventMessage(text, core);
     }
 
     // 事泄被废：权臣废帝，另立宗室幼主；宗室无人可立就天下散伙(见 InterregnumSystem)
-    private static void Depose(Empire empire, Actor emperor, Actor minister)
+    private static void Depose(Empire empire, Actor emperor, PersonView minister)
     {
         Kingdom core = empire.CoreKingdom;
-        string emperorName = emperor.getName(), ministerName = minister.getName();
+        string emperorName = emperor.getName(), ministerName = minister.Name;
         Actor puppet = PickRoyal(empire, emperor, preferYoung: true, out _);
         if (puppet == null)
         {
-            InterregnumSystem.TryFracture(empire, emperor.GetPersonalIdentity(), minister,
-                string.Format(LM.Get("interregnum_deposed_opening"), emperorName, ministerName));
+            // 宗室无人可立：权臣据京称帝，这时才落成(见 Empire.TakePowerfulMinister)
+            Actor seizer = minister.Body ?? empire.TakePowerfulMinister();
+            if (seizer != null)
+                InterregnumSystem.TryFracture(empire, emperor.GetPersonalIdentity(), seizer,
+                    string.Format(LM.Get("interregnum_deposed_opening"), emperorName, ministerName));
             return;
         }
         core.removeKing();
@@ -936,8 +936,8 @@ public static class EmpirePartitionSystem
         empire.data.powerful_minister_emperor_id = puppet.id;
         empire.data.is_been_controlled = true;
         string text = string.Format(LM.Get("partition_deposed_history"), emperorName, ministerName, puppet.getName());
-        emperor.RecordPersonalHistory(text, relatedActorId: minister.id);
-        puppet.RecordPersonalHistory(text, relatedActorId: minister.id);
+        emperor.RecordPersonalHistory(text, relatedActorId: minister.Id);
+        puppet.RecordPersonalHistory(text, relatedActorId: minister.Id);
         empire.RecordHistory(directContent: text, actorId: puppet.id);
         TranslateHelper.LogEventMessage(text, core);
     }

@@ -207,9 +207,9 @@ public static class ClaimScalePanel
                         refresh();
                     }));
                 }).ToArray());
-            (Actor decider, string role) = CourtSystem.Decider(empire);
+            (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
             card.AddParagraph(width, string.Format(L("claim_scale_decider"), L("court_decider_" + role),
-                decider?.getName() ?? L("label_none")), 6, WideKit.Muted);
+                decider.Alive ? decider.Name : L("label_none")), 6, WideKit.Muted);
             if (memorial.stage == 3 && memorial.roll >= 0f)
                 card.AddParagraph(width, RollText(memorial.approval, memorial.roll, memorial.decision), 6, WideKit.Soft);
         }
@@ -383,9 +383,10 @@ public static class ClaimScalePanel
     {
         if (!CourtSystem.CanBargain(empire, out CourtMemorial memorial, out TemporaryFaction claim, out FixedFaction proposer)) return;
         CourtFactionState mine = CourtSystem.FactionState(empire, proposer);
-        Actor leader = proposer.GetLeader();
+        // 首领的钱按人认(没有实体的首领看族谱钱包，同交换台扣钱)
+        PersonView leader = proposer.GetLeaderPerson();
         var card = page.BeginCard(width, "claim_scale_table", WideKit.Gold,
-            string.Format(L("claim_scale_table_header"), proposer.Name, Mathf.RoundToInt(mine.capital), leader?.money ?? 0,
+            string.Format(L("claim_scale_table_header"), proposer.Name, Mathf.RoundToInt(mine.capital), leader.Exists ? leader.Money : 0L,
                 mine.owed.Values.Sum(), CourtSystem.MaxPromises), "ui/icons/iconFamily");
         card.AddParagraph(width, L("claim_scale_table_rule"), 6, WideKit.Muted);
         var ledger = CourtSystem.Ledger(empire);

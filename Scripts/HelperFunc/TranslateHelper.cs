@@ -358,13 +358,17 @@ namespace EmpireCraft.Scripts.HelperFunc
 
             Actor actor = context.Actor;
             Kingdom kingdom = context.Kingdom;
-            if (actor == null || kingdom == null || kingdom.isRekt()) return;
+            // 没有实体的犯人(纯净地图下的数据官员等，见 EmpireLawSystem.ExecuteVirtual)：名号、上不上公屏立案时已记下
+            bool virtualSubject = actor == null && context.Virtual;
+            if (actor == null && !virtualSubject || kingdom == null || kingdom.isRekt()) return;
             Empire empire = kingdom.GetEmpire();
             // 立案时没记(旧的调用方自己拼的案情)就按现在的身份判断
-            bool broadcast = string.IsNullOrEmpty(context.ActorLogName) ? ShouldBroadcastLawActor(actor) : context.Broadcast;
+            bool broadcast = virtualSubject ? context.Broadcast
+                : string.IsNullOrEmpty(context.ActorLogName) ? ShouldBroadcastLawActor(actor) : context.Broadcast;
             if (!broadcast) return;
 
-            string actorName = !string.IsNullOrEmpty(context.ActorLogName) ? context.ActorLogName : GetActorFullLogName(actor);
+            string actorName = !string.IsNullOrEmpty(context.ActorLogName) ? context.ActorLogName
+                : virtualSubject ? context.ActorName ?? "" : GetActorFullLogName(actor);
             string crimeDetailText = GetLawCrimeDetailText(context.LawName, context.CrimeDate);
             string reason = EmpireLawSystem.GetReasonText(context.ReasonKey);
             if (!string.IsNullOrEmpty(reason)) crimeDetailText = string.Format(LM.Get("empire_law_crime_with_reason"), crimeDetailText, reason);
@@ -381,7 +385,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special3 = kingdomColor
             };
 
-            if (empire != null && ShouldRecordLawEnforcementHistory(actor, empire))
+            if (empire != null && !virtualSubject && ShouldRecordLawEnforcementHistory(actor, empire))
             {
                 worldLog.RecordIntoEmpire(empire);
                 return;
@@ -862,10 +866,14 @@ namespace EmpireCraft.Scripts.HelperFunc
             }.RecordIntoEmpire(empire);
         }
         
-        public static void LogOfficerBecomeFactionLeader(Actor pActor, FixedFaction faction)
+        public static void LogOfficerBecomeFactionLeader(Actor pActor, FixedFaction faction) =>
+            LogOfficerBecomeFactionLeader(pActor.getName(), faction);
+
+        // 按名字记(纯净地图下首领可以没有实体，见 FixedFaction.SetLeader(PersonView))
+        public static void LogOfficerBecomeFactionLeader(string name, FixedFaction faction)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.officer_become_faction_leader,
-                pActor.getName(),
+                name,
                 faction.Name
             )
             {

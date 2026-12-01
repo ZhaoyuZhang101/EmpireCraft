@@ -413,6 +413,18 @@ public abstract class TemporaryFaction
         this.TargetID = pActor?.data == null || pActor.isRekt() ? -1L : pActor.getID();
     }
 
+    // 人物目标按人认：地图上的记实体；没有实体的记人物编号(施行时才落成的决议用，见 DefersUnitTarget)
+    protected void SetPersonTarget(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            SetActorTarget(person.Body);
+            return;
+        }
+        TargetType = MetaType.Unit;
+        TargetID = person.Alive ? person.Id : -1L;
+    }
+
     protected Actor GetActorTarget()
     {
         if (TargetType == MetaType.Unit)
@@ -625,17 +637,11 @@ public abstract class TemporaryFaction
         if (totalWarriors > 0 && (totalWarriors >= empire.countWarriors() - totalWarriors ||
             empire.CoreKingdom.GetMoney() < 0))
         {
-            var leader = targetFaction?.GetLeader()??kingdom?.king;
-            var royalMembers = targetFaction?.Members?
-                .Select(id => World.world.units.get(id))
-                .Where(actor => actor != null && !actor.isRekt() && SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan))
-                .ToList();
-            if (royalMembers?.Any()??false)
-            {
-                leader = royalMembers?.OrderByDescending(a => a.age).First();
-            }
-
-            if (leader != null)
+            // 要有人领头：派系首领(按人认，纯净地图下没有实体的也算)、本国君主，或派系里的宗室
+            bool led = targetFaction?.HasLeader == true || kingdom?.king != null ||
+                       targetFaction?.MemberViews.Any(person =>
+                           SpecificClanManager.SameLineage(FactionPeople.ClanOf(person), empire.EmpireSpecificClan)) == true;
+            if (led)
             {
                 var cause = RebellionSystem.Capture(kingdom, kingdom.capital, "rebellion_reason_faction",
                     targetFaction?.Name ?? kingdom.GetOffice()?.GetName() ?? kingdom.GetKingdomName());
@@ -833,7 +839,7 @@ public abstract class TemporaryFaction
             {
                 if (GetEmpire().CoreKingdom.GetRegime().type != RegimeType.Feudalism)
                 {
-                    if (GetEmpire().GetCabinetLeader()?.GetFaction()?.GetID() != factionID)
+                    if (GetEmpire().GetCabinetLeaderFaction()?.GetID() != factionID)
                     {
                         End();
                         return;

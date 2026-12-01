@@ -117,9 +117,24 @@ public static class WarCommandSystem
         bool sidelined = RealisticAgeSystem.IsMinor(king) || empire?.CoreKingdom == kingdom && empire.data.is_been_controlled;
         if (king?.data != null && !king.isRekt() && king.isAlive() && !sidelined &&
             (pick == null || king.warfare >= pick.warfare)) pick = king;
-        Actor regent = sidelined && empire?.CoreKingdom == kingdom ? empire.GetPowerfulMinister() : null;
-        if (regent?.data != null && !regent.isRekt() && regent.isAlive() && regent.kingdom == kingdom && !RealisticAgeSystem.IsMinor(regent) &&
-            (pick == null || regent.warfare >= pick.warfare)) pick = regent;
+        // 辅政权臣按人认(纯净地图下多半没有实体)：兵略够、真由他挂帅时才落成(见 Empire.TakePowerfulMinister)
+        // 在不在朝按官职所属认(中枢官挂在核心国就算，同 Empire.IsCentralMinister)；有小人的模式照旧看人在哪
+        PersonView regentView = sidelined && empire?.CoreKingdom == kingdom ? CourtSystem.MinisterPerson(empire) : default;
+        bool atCourt = regentView.Body != null && !PureMapMode.Enabled
+            ? regentView.Body.kingdom == kingdom
+            : EmpireCraft.Scripts.Regimes.FactionPeople.KingdomOf(regentView) == kingdom || regentView.GetOffice()?.meta_object == kingdom;
+        bool grown = regentView.Body != null ? !RealisticAgeSystem.IsMinor(regentView.Body) : regentView.Adult;
+        if (regentView.Alive && atCourt && grown &&
+            (pick == null || (regentView.Body != null ? regentView.Body.warfare : regentView.Stat("warfare")) >= pick.warfare))
+        {
+            // 没有实体的这时落成并迁到京城(见 Empire.TakePowerfulMinister)；纯净地图下住在别处的也迁来挂帅
+            bool fresh = regentView.Body == null;
+            Actor regent = regentView.Body ?? empire.TakePowerfulMinister();
+            if (PureMapMode.Enabled && !fresh) empire.SeatMinisterAtCourt(regent);
+            if (regent?.data != null && regent.kingdom == kingdom) pick = regent;
+            // 落成了却挂不了帅(迁不进京城)：当场并回人口，不白留在地图上
+            else PersonRef.Release(regent, fresh);
+        }
         if (pick == null) return;
         var data = kingdom.GetOrCreate();
         data.war_commander_id = pick.id;

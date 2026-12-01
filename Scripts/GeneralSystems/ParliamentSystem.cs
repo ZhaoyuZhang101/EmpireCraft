@@ -13,7 +13,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class ParliamentSeatView
 {
     public FixedFaction Faction;
+    // 议员的实体(没有实体的议员为空，判空缺、读名字用 RepresentativePerson)
     public Actor Representative;
+    // 议员(人物视图，2026-12-01 第 7 期：纯净地图下议员可以没有实体)；空缺为 default
+    public PersonView RepresentativePerson;
     public bool Constitutionalist;
     public bool Governing;
     // 普选后的选区(行政区所在国 id)；-1 = 全国统一分配
@@ -41,7 +44,9 @@ public sealed class ParliamentView
     public int Term;
     public int TotalSeats;
     public int YearsUntilElection;
+    // 首相的实体(没有实体的首相为空，判有无、读名字用 PrimeMinisterPerson)
     public Actor PrimeMinister;
+    public PersonView PrimeMinisterPerson;
     public FixedFaction PrimeMinisterFaction;
     public string GovernmentType = "";
     public int GovernmentSeats;
@@ -60,6 +65,8 @@ public sealed class ParliamentView
 //   · 总理大臣由议会选举(组阁见 ParliamentSystem.Government.cs)：单一派系议席过半 → 单独组阁；
 //     否则第一大党(不成再由第二大党)拉拢理念最接近的派系凑够过半 → 联合政府；谈判破裂 → 少数派政府。
 //   · 皇帝照旧按继承法在位；总理占据原"权臣"的位置，议会存续期间不再产生权臣。
+//   · 议员、首相按人认(2026-12-01 朝堂人物纯数据化第 7 期)：议席、首相记人物编号，纯净地图下可以是没有实体的人
+//     (党员里的数据官员、凭空入谱的读书人，见 PartyPeople)；有小人的模式只认地图上的人，同以前。
 public static partial class ParliamentSystem
 {
     // 议会改选周期：有宪法时按宪法的任期条款，没有宪法时按 InstitutionTrees/Settings.json 的 parliament_term_years
@@ -107,13 +114,17 @@ public static partial class ParliamentSystem
 
     #region 查询
 
-    public static Actor GetPrimeMinister(Empire empire)
+    // 首相(人物视图)：纯净地图下首相可以没有实体；有小人的模式只认地图上的人(同以前)
+    public static PersonView GetPrimeMinisterPerson(Empire empire)
     {
-        if (!HasParliament(empire)) return null;
+        if (!HasParliament(empire)) return default;
         ConstitutionalEconomyState state = GetState(empire);
-        Actor actor = state.prime_minister_id > 0 ? World.world?.units?.get(state.prime_minister_id) : null;
-        return IsValidMember(empire, actor) ? actor : null;
+        PersonView person = PartyPeople.Person(state.prime_minister_id);
+        return IsValidMember(empire, person) ? person : default;
     }
+
+    // 首相的实体(没有实体的首相为空；判有没有首相、读名字派系用 GetPrimeMinisterPerson)
+    public static Actor GetPrimeMinister(Empire empire) => GetPrimeMinisterPerson(empire).Body;
 
     // 是否属于执政一方：多数/少数派政府为总理所属派系；联合政府为整个宪政联盟
     // （在议会中有议席、且支持宪制的全部派系）。责任政府下只有执政一方能推动派系诉求。
@@ -136,20 +147,28 @@ public static partial class ParliamentSystem
         if (!HasParliament(empire)) return false;
         ConstitutionalEconomyState state = GetState(empire);
         return (state.government_type == GovernmentMajority || state.government_type == GovernmentCoalition) &&
-               GetPrimeMinister(empire) != null;
+               GetPrimeMinisterPerson(empire).Exists;
     }
 
-    // 政府首脑：有议会时为总理大臣，否则为内阁首辅
-    public static Actor GetHeadOfGovernment(Empire empire) =>
-        HasParliament(empire) ? GetPrimeMinister(empire) : empire?.GetCabinetLeader();
+    // 政府首脑：有议会时为总理大臣，否则为内阁首辅(按人认，纯净地图下可以没有实体)
+    public static PersonView GetHeadOfGovernmentPerson(Empire empire) =>
+        HasParliament(empire) ? GetPrimeMinisterPerson(empire) : empire?.GetCabinetLeaderPerson() ?? default;
 
-    public static List<Actor> GetRepresentatives(Empire empire)
+    // 政府首脑的实体(没有实体的为空)
+    public static Actor GetHeadOfGovernment(Empire empire) => GetHeadOfGovernmentPerson(empire).Body;
+
+    // 在任议员(人物视图，纯净地图下连没有实体的)
+    public static List<PersonView> GetRepresentativePeople(Empire empire)
     {
-        if (!HasParliament(empire)) return new List<Actor>();
+        if (!HasParliament(empire)) return new List<PersonView>();
         return GetState(empire).parliament_seats
-            .Select(seat => seat.actor_id > 0 ? World.world.units.get(seat.actor_id) : null)
-            .Where(actor => IsValidMember(empire, actor)).ToList();
+            .Select(seat => PartyPeople.Person(seat.actor_id))
+            .Where(person => IsValidMember(empire, person)).ToList();
     }
+
+    // 地图上有实体的议员
+    public static List<Actor> GetRepresentatives(Empire empire) =>
+        GetRepresentativePeople(empire).Where(person => person.Body != null).Select(person => person.Body).ToList();
 
     public static ParliamentView GetView(Empire empire)
     {
@@ -164,7 +183,8 @@ public static partial class ParliamentSystem
         view.YearsUntilElection = state.last_parliament_election < 0
             ? 0
             : Math.Max(0, TermYears(empire) - Date.getYearsSince(state.last_parliament_election));
-        view.PrimeMinister = GetPrimeMinister(empire);
+        view.PrimeMinisterPerson = GetPrimeMinisterPerson(empire);
+        view.PrimeMinister = view.PrimeMinisterPerson.Body;
         view.PrimeMinisterFaction = GetGoverningFaction(empire);
         view.GovernmentType = state.government_type;
         view.GovernmentSeats = state.government_seats;
@@ -174,11 +194,13 @@ public static partial class ParliamentSystem
         foreach (ParliamentSeat seat in state.parliament_seats)
         {
             FixedFaction faction = FindFaction(empire, seat.faction_id);
-            Actor actor = seat.actor_id > 0 ? World.world.units.get(seat.actor_id) : null;
+            PersonView person = PartyPeople.Person(seat.actor_id);
+            if (!IsValidMember(empire, person)) person = default;
             view.Seats.Add(new ParliamentSeatView
             {
                 Faction = faction,
-                Representative = IsValidMember(empire, actor) ? actor : null,
+                Representative = person.Body,
+                RepresentativePerson = person,
                 Constitutionalist = faction != null && ConstitutionalEconomySystem.IsConstitutionalist(faction, budding),
                 Governing = governing.Contains(seat.faction_id),
                 District = seat.district_kingdom_id
@@ -284,7 +306,7 @@ public static partial class ParliamentSystem
             state.last_parliament_by_election = World.world.getCurWorldTime();
             if (FillVacancies(empire, state)) ElectPrimeMinister(empire, state);
         }
-        if (GetPrimeMinister(empire) == null) ElectPrimeMinister(empire, state);
+        if (!GetPrimeMinisterPerson(empire).Exists) ElectPrimeMinister(empire, state);
         if (state.last_government_review < 0 || Date.getYearsSince(state.last_government_review) >= 1)
         {
             state.last_government_review = World.world.getCurWorldTime();
@@ -300,7 +322,8 @@ public static partial class ParliamentSystem
         {
             Actor member = World.world.units.get(memberId);
             if (member != null && !member.isRekt()) empire.RemoveCabinetMember(member);
-            else empire.data.CabinetMembers.Remove(memberId);
+            // 没有实体的阁员(纯净地图)：按人物编号出阁，官身里的阁员标记一并去掉
+            else empire.RemoveCabinetMember(memberId);
         }
     }
 
@@ -368,10 +391,10 @@ public static partial class ParliamentSystem
         var used = new HashSet<long>();
         foreach ((FixedFaction faction, long district) in slots)
         {
-            Actor actor = PickCandidate(empire, faction, district, used);
-            if (actor != null) used.Add(actor.id);
+            PersonView person = PickCandidate(empire, faction, district, used);
+            if (person.Exists) used.Add(person.Id);
             state.parliament_seats.Add(new ParliamentSeat
-                { faction_id = faction.GetID(), actor_id = actor?.id ?? -1L, district_kingdom_id = district });
+                { faction_id = faction.GetID(), actor_id = person.Exists ? person.Id : -1L, district_kingdom_id = district });
         }
         float voteTotal = votes?.Values.Sum() ?? factions.Sum(faction => Math.Max(0, faction.CentralRatio));
         state.vote_shares = factions.ToDictionary(faction => faction.GetID(), faction => voteTotal <= 0f ? 0f :
@@ -393,11 +416,11 @@ public static partial class ParliamentSystem
         {
             if (IsSeatHolderValid(empire, seat)) continue;
             FixedFaction faction = FindFaction(empire, seat.faction_id);
-            Actor replacement = faction == null ? null : PickCandidate(empire, faction, seat.district_kingdom_id, used);
-            long newId = replacement?.id ?? -1L;
+            PersonView replacement = faction == null ? default : PickCandidate(empire, faction, seat.district_kingdom_id, used);
+            long newId = replacement.Exists ? replacement.Id : -1L;
             if (newId == seat.actor_id) continue;
             seat.actor_id = newId;
-            if (replacement != null) used.Add(replacement.id);
+            if (replacement.Exists) used.Add(replacement.Id);
             changed = true;
         }
         return changed;
@@ -422,12 +445,12 @@ public static partial class ParliamentSystem
             .FirstOrDefault();
         foreach (ParliamentSeat seat in orphans)
         {
-            Actor holder = seat.actor_id > 0 ? World.world.units.get(seat.actor_id) : null;
-            FixedFaction current = IsValidMember(empire, holder) ? holder.GetFaction() : null;
+            PersonView holder = PartyPeople.Person(seat.actor_id);
+            FixedFaction current = IsValidMember(empire, holder) ? FactionPeople.FactionOf(holder) : null;
             if (current != null && FindFaction(empire, current.GetID()) != null)
             {
                 seat.faction_id = current.GetID();
-                used.Add(holder.id);
+                used.Add(holder.Id);
                 continue;
             }
             if (fallback == null)
@@ -436,9 +459,9 @@ public static partial class ParliamentSystem
                 continue;
             }
             seat.faction_id = fallback.GetID();
-            Actor replacement = PickCandidate(empire, fallback, seat.district_kingdom_id, used);
-            seat.actor_id = replacement?.id ?? -1L;
-            if (replacement != null) used.Add(replacement.id);
+            PersonView replacement = PickCandidate(empire, fallback, seat.district_kingdom_id, used);
+            seat.actor_id = replacement.Exists ? replacement.Id : -1L;
+            if (replacement.Exists) used.Add(replacement.Id);
         }
         return true;
     }
@@ -446,8 +469,8 @@ public static partial class ParliamentSystem
     private static bool IsSeatHolderValid(Empire empire, ParliamentSeat seat)
     {
         if (seat.actor_id <= 0) return false;
-        Actor actor = World.world.units.get(seat.actor_id);
-        return IsValidMember(empire, actor) && actor.GetFaction()?.GetID() == seat.faction_id;
+        PersonView person = PartyPeople.Person(seat.actor_id);
+        return IsValidMember(empire, person) && FactionPeople.FactionOf(person)?.GetID() == seat.faction_id;
     }
 
     // 执政党解散等情况下立即重新组阁
@@ -459,34 +482,36 @@ public static partial class ParliamentSystem
     }
 
     // 派系领袖优先（须是本届议员或至少是本派合格成员），否则取本派排名最高的议员。
-    // termLimited：大选后组阁时按宪法"最多 N 届"条款，已做满的人不能再出任(共和国)
-    private static Actor FindPartyLeader(Empire empire, ConstitutionalEconomyState state, FixedFaction faction,
+    // termLimited：大选后组阁时按宪法"最多 N 届"条款，已做满的人不能再出任(共和国)。按人认(纯净地图下党魁、议员可以没有实体)
+    private static PersonView FindPartyLeader(Empire empire, ConstitutionalEconomyState state, FixedFaction faction,
         bool termLimited = false)
     {
-        bool Eligible(Actor actor) => IsValidMember(empire, actor) && (!termLimited || !HasReachedTermLimit(empire, state, actor));
-        Actor leader = faction.GetLeader();
+        bool Eligible(PersonView person) => IsValidMember(empire, person) && (!termLimited || !HasReachedTermLimit(empire, state, person));
+        PersonView leader = faction.GetLeaderPerson();
         if (Eligible(leader)) return leader;
         string factionId = faction.GetID();
         return state.parliament_seats
             .Where(seat => seat.faction_id == factionId && seat.actor_id > 0)
-            .Select(seat => World.world.units.get(seat.actor_id))
+            .Select(seat => PartyPeople.Person(seat.actor_id))
             .FirstOrDefault(Eligible);
     }
 
     // 宪法任期限制：共和国里以执政党领袖身份赢得大选的届数达到"最多 N 届"后不能再出任总理(兼元首)
-    private static bool HasReachedTermLimit(Empire empire, ConstitutionalEconomyState state, Actor actor)
+    private static bool HasReachedTermLimit(Empire empire, ConstitutionalEconomyState state, PersonView person)
     {
         // 只有总统制(元首兼总理)的总理受任期限制；议会制限的是虚位元首(见 RepublicSystem.UpdateCeremonialHead)
-        if (actor == null || !RepublicSystem.IsPresidentialRepublic(empire)) return false;
+        if (!person.Exists || !RepublicSystem.IsPresidentialRepublic(empire)) return false;
         int limit = ConstitutionSystem.GetClauses(empire)?.max_terms ?? 0;
-        return limit > 0 && state.head_terms != null && state.head_terms.TryGetValue(actor.id, out int served) &&
+        return limit > 0 && state.head_terms != null && state.head_terms.TryGetValue(person.Id, out int served) &&
                served >= limit;
     }
 
-    public static int GetServedTerms(Empire empire, Actor actor)
+    public static int GetServedTerms(Empire empire, Actor actor) => GetServedTerms(empire, PersonView.Of(actor));
+
+    public static int GetServedTerms(Empire empire, PersonView person)
     {
         ConstitutionalEconomyState state = GetState(empire);
-        return actor != null && state?.head_terms != null && state.head_terms.TryGetValue(actor.id, out int served)
+        return person.Exists && state?.head_terms != null && state.head_terms.TryGetValue(person.Id, out int served)
             ? served : 0;
     }
 
@@ -525,28 +550,39 @@ public static partial class ParliamentSystem
         return result;
     }
 
-    // 派系推举议员的顺序：有官职者优先，其次政绩，再次声望
-    private static IEnumerable<Actor> RankCandidates(Empire empire, FixedFaction faction, HashSet<long> exclude) =>
-        faction.AllMembers
-            .Where(actor => IsValidMember(empire, actor) && !exclude.Contains(actor.id))
-            .OrderByDescending(actor => actor.HasOfficeIdentity())
-            .ThenByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
-            .ThenByDescending(actor => actor.renown);
+    // 派系推举议员的顺序：有官职者优先，其次政绩，再次声望(按人认，纯净地图下连没有实体的党员)
+    private static IEnumerable<PersonView> RankCandidates(Empire empire, FixedFaction faction, HashSet<long> exclude) =>
+        PartyPeople.LivingMembers(faction)
+            .Where(person => IsValidMember(empire, person) && !exclude.Contains(person.Id))
+            .OrderByDescending(person => person.HasOfficeIdentity())
+            .ThenByDescending(FactionPeople.Performance)
+            .ThenByDescending(person => person.Renown);
 
     // 有选区时优先选本区住民，没有合适的再从全党挑
-    private static Actor PickCandidate(Empire empire, FixedFaction faction, long district, HashSet<long> exclude)
+    private static PersonView PickCandidate(Empire empire, FixedFaction faction, long district, HashSet<long> exclude)
     {
-        List<Actor> ranked = RankCandidates(empire, faction, exclude).ToList();
-        Actor chosen = (district > 0 ? ranked.FirstOrDefault(actor => actor.kingdom?.id == district) : null) ??
-                       ranked.FirstOrDefault();
-        if (chosen != null || !CityPopulationSystem.AbstractPopulationEnabled) return chosen;
-        // 无小人模式：党员实体很少，从选区(没有选区就是京师)人口里推举一位读书人入党出任议员
+        List<PersonView> ranked = RankCandidates(empire, faction, exclude).ToList();
+        PersonView chosen = district > 0 ? ranked.FirstOrDefault(person => FactionPeople.KingdomOf(person)?.id == district) : default;
+        if (!chosen.Exists) chosen = ranked.FirstOrDefault();
+        if (chosen.Exists || !CityPopulationSystem.AbstractPopulationEnabled) return chosen;
+        // 无小人模式：党员实体很少，从选区(没有选区就是京师)人口里推举一位读书人入党出任议员；
+        // 纯净地图下记一位新人入谱(不生成实体，见 PartyPeople.RecruitScholar)
         City city = (district > 0 ? World.world.kingdoms.get(district)?.capital : null) ?? empire.CoreKingdom?.capital;
-        Actor scholar = city == null ? null : CityPopulationSystem.SpawnScholar(city);
-        if (scholar == null || !IsValidMember(empire, scholar)) return null;
+        if (city == null) return default;
+        if (PureMapMode.Enabled)
+        {
+            // 先看与人无关的条件：那座城在本帝国(新人算城里的人)，不合的不记新人入谱(免得入谱后用不上，成了无着落的人)
+            if (city.kingdom?.GetEmpire() != empire) return default;
+            PersonView recruit = PartyPeople.RecruitScholar(city, faction.Ideology);
+            if (!IsValidMember(empire, recruit)) return default;
+            faction.AddMember(recruit);
+            return recruit;
+        }
+        Actor scholar = CityPopulationSystem.SpawnScholar(city);
+        if (scholar == null || !IsValidMember(empire, scholar)) return default;
         faction.AddMember(scholar);
         IdeologyPopulationSystem.Set(scholar, faction.Ideology);
-        return scholar;
+        return PersonView.Of(scholar);
     }
 
     // 议员与总理的资格：在世、成年、身在本帝国；君主国的皇帝本人不能当议员和总理。
@@ -556,6 +592,14 @@ public static partial class ParliamentSystem
         actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsWarMachine() &&
         actor.kingdom?.GetEmpire() == empire &&
         (actor.id != empire.Emperor?.id || RepublicSystem.IsRepublic(empire) && !RepublicSystem.IsParliamentaryRepublic(empire));
+
+    // 同上，按人认：有实体的照实体判；没有实体的(只纯净地图)要在世、成年、算本帝国的人(在任官员看官职所属，见 FactionPeople.EmpireOf)
+    private static bool IsValidMember(Empire empire, PersonView person)
+    {
+        if (person.Body != null) return IsValidMember(empire, person.Body);
+        return PureMapMode.Enabled && person.Exists && person.Id > 0 && FactionPeople.Living(person) && person.Adult &&
+               FactionPeople.EmpireOf(person) == empire;
+    }
 
     private static FixedFaction FindFaction(Empire empire, string factionId) =>
         string.IsNullOrWhiteSpace(factionId)

@@ -185,17 +185,19 @@ public static partial class CourtSystem
             case "capital":
                 return term.amount + rest.Where(other => other.kind == "capital").Sum(other => other.amount) > mine.capital ? "deal_no_capital" : null;
             case "money":
-                Actor leader = proposer.GetLeader();
-                return leader?.data == null || leader.isRekt() ||
-                       term.amount + rest.Where(other => other.kind == "money").Sum(other => other.amount) > leader.money ? "deal_no_money" : null;
+                // 首领的钱按人物视图(没有实体的看族谱钱包)
+                PersonView leader = proposer.GetLeaderPerson();
+                return !leader.Alive ||
+                       term.amount + rest.Where(other => other.kind == "money").Sum(other => other.amount) > leader.Money ? "deal_no_money" : null;
             case "promise":
                 return mine.owed.Values.Sum() + 1 + rest.Count(other => other.kind == "promise") > MaxPromises ? "deal_too_many_promises" : null;
             case "ally":
                 return !string.IsNullOrEmpty(mine.ally) || !string.IsNullOrEmpty(FactionState(empire, partner).ally) ? "deal_ally_taken"
                     : proposer.CentralRatio > 55 || partner.CentralRatio > 55 ? "deal_ally_too_big" : null;
             case "office":
-                return OfficeManager.Offices.TryGetValue(term.office, out OfficeObject office) && office.GetActor()?.GetFaction() == proposer &&
-                       Successor(partner, office) != null ? null : "deal_no_office";
+                return OfficeManager.Offices.TryGetValue(term.office, out OfficeObject office) &&
+                       FactionOf(empire, HolderOf(office)) == proposer &&
+                       Successor(partner, office).Alive ? null : "deal_no_office";
             case "withdraw":
                 TemporaryFaction own = WithdrawableClaim(empire, proposer, (TemporaryFactionType)term.amount);
                 return own == null ? "deal_no_withdraw" : null;
@@ -203,10 +205,13 @@ public static partial class CourtSystem
         return "deal_unknown";
     }
 
-    // 对方顶这个官的人：它的成员里够得上这个官、名望最高的
-    private static Actor Successor(FixedFaction partner, OfficeObject office) =>
-        partner.AllMembers.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && office.GetActor() != actor && office.Accepts(actor))
-            .OrderByDescending(actor => actor.renown).FirstOrDefault();
+    // 对方顶这个官的人：它的成员里够得上这个官、名望最高的。按人认(纯净地图下成员多半没有实体，不落成)
+    private static PersonView Successor(FixedFaction partner, OfficeObject office)
+    {
+        long holder = office.GetHolder().Id;
+        return partner.MemberViews.Where(person => person.Alive && Present(person) && person.Id != holder && office.Accepts(person))
+            .OrderByDescending(person => person.Renown).FirstOrDefault();
+    }
 
     // 上奏一派能拿出来的筹码(交换台的"加筹码")：本派在中枢的官、各档资本与钱、人情、结盟
     public static List<(CourtTerm term, string reason)> Options(Empire empire, FixedFaction proposer, FixedFaction partner, IEnumerable<CourtTerm> onTable)
@@ -224,7 +229,7 @@ public static partial class CourtSystem
                 Add(new CourtTerm { kind = "withdraw", amount = (int)own.type });
         foreach (long id in CentralOffices(empire))
         {
-            if (!OfficeManager.Offices.TryGetValue(id, out OfficeObject office) || office.GetActor()?.GetFaction() != proposer) continue;
+            if (!OfficeManager.Offices.TryGetValue(id, out OfficeObject office) || FactionOf(empire, HolderOf(office)) != proposer) continue;
             Add(new CourtTerm { kind = "office", office = id });
         }
         return result;
@@ -253,8 +258,8 @@ public static partial class CourtSystem
                     theirs.capital = Mathf.Min(100f, theirs.capital + term.amount);
                     break;
                 case "money":
-                    proposer.GetLeader()?.addMoney(-term.amount);
-                    partner.GetLeader()?.addMoney(term.amount);
+                    proposer.GetLeaderPerson().AddMoney(-term.amount);
+                    partner.GetLeaderPerson().AddMoney(term.amount);
                     break;
                 case "promise":
                     mine.owed[partner.GetID()] = (mine.owed.TryGetValue(partner.GetID(), out int count) ? count : 0) + 1;
@@ -270,10 +275,10 @@ public static partial class CourtSystem
                     break;
                 case "office":
                     if (!OfficeManager.Offices.TryGetValue(term.office, out OfficeObject office)) break;
-                    Actor successor = Successor(partner, office);
-                    if (successor == null) break;
+                    PersonView successor = Successor(partner, office);
+                    if (!successor.Alive) break;
                     office.RemoveActor();
-                    office.SetActor(successor);
+                    office.SetPerson(successor);
                     break;
             }
         }

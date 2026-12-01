@@ -391,8 +391,28 @@ public class FixedFaction
     public Dictionary<SocialClass, float> ClassSupport = new();
     public Dictionary<SocialClass, string> ClassFavorSources = new();
     [JsonIgnore] public float ClassPower;
+    // 成员与首领记人物编号(有实体的 = 单位编号，凭空入谱的 = 族谱身份 actor_id，见 FactionPeople)。
+    // 纯净地图下成员可以没有实体(2026-12-01 第 7 期)：AllMembers 仍只给地图上的实体；按人读用 MemberViews
     [JsonIgnore] public List<Actor> AllMembers => Members.Select(id => World.world.units.get(id))
         .Where(actor => actor != null && !actor.isRekt()).ToList();
+    // 在世的成员(人物视图)：有小人的模式同 AllMembers；纯净地图下连没有实体的成员(族谱里在世的虚拟族人)一起
+    [JsonIgnore]
+    public List<PersonView> MemberViews
+    {
+        get
+        {
+            if (!PureMapMode.Enabled) return AllMembers.Select(PersonView.Of).Where(member => member.Exists).ToList();
+            var result = new List<PersonView>();
+            var seen = new HashSet<long>();
+            foreach (long id in Members ?? new List<long>())
+            {
+                PersonView member = FactionPeople.Of(id);
+                if (!member.Exists || !FactionPeople.Living(member) || !seen.Add(member.Id)) continue;
+                result.Add(member);
+            }
+            return result;
+        }
+    }
     [JsonIgnore]
     public int Count => Members.Count;
     [JsonIgnore]
@@ -750,15 +770,85 @@ public class FixedFaction
         }
         return prob;
     }
+
+    // 同上，按人物视图(没有实体的按人物表记的特质)
+    public float CalcPossibility(PersonView person, float minProb = 0.5f, float maxProb = 0.95f)
+    {
+        if (person.Body != null) return CalcPossibility(person.Body, minProb, maxProb);
+        int required = RequiredTraits?.Count ?? 0;
+        if (required <= 0) { LastJoinProb = minProb; return LastJoinProb; }
+        int matched = RequiredTraits.Count(person.HasTrait);
+        LastJoinProb = minProb + (maxProb - minProb) * matched / required;
+        return only_king && !person.IsKing ? 0 : LastJoinProb;
+    }
+
     public void AddMember(Actor pActor)
     {
         if (pActor == null || pActor.isRekt() || pActor.IsWarMachine()) return;
         pActor.GetOrCreate().factionID = GetID();
         if (!Members.Contains(pActor.id)) Members.Add(pActor.id);
-        if (GetLeader() == null)
+        if (!HasLeader)
         {
             SetLeader(pActor);
         }
+    }
+
+    // 按人物视图入派(没有实体的人：派系编号记进扩展数据)
+    public void AddMember(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            AddMember(person.Body);
+            return;
+        }
+        if (!FactionPeople.Living(person) || person.Id <= 0) return;
+        Enlist(person);
+        // 没有首领就由他领头：直接记首领，不再经 SetLeader → FactionPeople.Join → AddMember 绕一圈
+        // (派系还没挂进朝廷时 FactionOf 认不出本派，会来回调用到栈溢出)
+        if (!HasLeader && IsEligibleLeader(person)) BecomeLeader(person);
+    }
+
+    // 记入名单、扩展数据记本派(没有实体的人)
+    private void Enlist(PersonView person)
+    {
+        FactionPeople.Extras(person, create: true).factionID = GetID();
+        Members ??= new List<long>();
+        if (!Members.Contains(person.Id)) Members.Add(person.Id);
+    }
+
+    // 立为首领(没有实体的人)：记首领、按魁首之姓改名、记日志与生平
+    private void BecomeLeader(PersonView person)
+    {
+        long id = person.Id;
+        Leader = id;
+        Members ??= new List<long>();
+        if (!Members.Contains(id)) Members.Add(id);
+        FactionEditor.FollowLeaderName(this);
+        TranslateHelper.LogOfficerBecomeFactionLeader(person.Name, this);
+        person.Note(string.Format(LM.Get("personal_history_became_faction_leader"), Name));
+    }
+
+    // 同一个人换了人物编号(虚拟族人落成新实体、为某事落成的又并回人口)：名单、首领、党代会党魁、建党人跟到新编号；
+    // 编号没变也补：扩展数据补记本派(落成、并回时扩展数据只接官身，派系编号没带过去)。不在名单里的人不管
+    public void Remap(long oldId, PersonView person)
+    {
+        long now = person.Id;
+        if (now <= 0 || Members == null) return;
+        if (oldId > 0 && oldId != now)
+        {
+            int index = Members.IndexOf(oldId);
+            if (index >= 0)
+            {
+                if (Members.Contains(now)) Members.RemoveAt(index);
+                else Members[index] = now;
+            }
+            if (Leader == oldId) Leader = now;
+            if (ElectedLeaderId == oldId) ElectedLeaderId = now;
+            if (PartyFounderId == oldId) PartyFounderId = now;
+        }
+        if (!Members.Contains(now)) return;
+        ActorExtension.ActorExtraData data = FactionPeople.Extras(person, create: true);
+        if (data != null && string.IsNullOrEmpty(data.factionID)) data.factionID = GetID();
     }
 
     public void Update()
@@ -766,6 +856,11 @@ public class FixedFaction
         if (Ban || Empire == null || Empire.isRekt() || Empire.IsArchived()) return;
         FactionClassSystem.EnsureProfile(this);
         Members ??= new List<long>();
+        if (PureMapMode.Enabled)
+        {
+            UpdatePeople();
+            return;
+        }
         Members.RemoveAll(id =>
         {
             Actor member = World.world.units.get(id);
@@ -809,12 +904,98 @@ public class FixedFaction
         FactionEditor.FollowLeaderName(this);
     }
 
+    // 纯净地图的年度整理(2026-12-01 第 7 期)：成员可以没有实体——只剔死人、真正失效的人(族谱说在世、实体却没了)、
+    // 出了本帝国的、扩展数据里已不记本派的；虚拟族人落成换了新编号的跟到新编号。首领按人物视图挑：
+    // 在任、有官身、合乎任官讲究的成员优先，其次本朝还没入派的任上者(官职表里没有实体的也算)，再次地图上的人
+    private void UpdatePeople()
+    {
+        for (int i = 0; i < Members.Count; i++)
+        {
+            long id = Members[i];
+            PersonView member = FactionPeople.Of(id);
+            // 落成换了编号(落成时扩展数据只接官身，派系编号没带过去)：改记新编号、补上派系编号
+            if (member.Body == null && member.Identity != null && KinRoster.OnMap(member.Identity))
+                member = PersonView.Of(member.Identity._actor);
+            if (member.Body == null || member.Body.data.id == id) continue;
+            Remap(id, member);
+            // Remap 可能因新编号已在名单里而删掉一格：这一格重看
+            if (i < Members.Count && Members[i] != member.Body.data.id) i--;
+        }
+        var seen = new HashSet<long>();
+        var dropped = new List<long>();
+        Members.RemoveAll(id =>
+        {
+            if (!seen.Add(id)) return true;
+            PersonView member = FactionPeople.Of(id);
+            bool drop = !member.Exists || member.Id != id || !FactionPeople.Living(member) ||
+                        member.Body != null && (member.Body.isRekt() || !member.Body.isAlive()) ||
+                        FactionPeople.EmpireOf(member) != Empire || FactionPeople.FactionOf(member) != this;
+            if (drop) dropped.Add(id);
+            return drop;
+        });
+        // 剔出名单的人扩展数据还记着本派的清掉(出了本帝国的、名单与扩展数据对不上的)：不然 FactionOf 跨帝国找回本派，
+        // 这人以后哪一派都入不了
+        foreach (long id in dropped) ForgetMember(id);
+        if (Leader > 0 && !Members.Contains(Leader)) Leader = -1L;
+
+        Kingdom core = Empire.CoreKingdom;
+        PersonView current = GetLeaderPerson();
+        if (current.Exists)
+        {
+            // 党代会选出的党魁任内不因官职高低被换掉，等下届党代会(见 PartyInnerSystem)
+            if (IsParty && ElectedLeaderId == current.Id) return;
+            if (!FactionPeople.Preferred(current, core))
+            {
+                PersonView preferred = MemberViews
+                    .Where(person => IsEligibleLeader(person) && person.IsOnOffice() &&
+                                     person.GetIdentity() != null && FactionPeople.Preferred(person, core))
+                    .OrderByDescending(person => person.Renown)
+                    .ThenByDescending(FactionPeople.Performance)
+                    .FirstOrDefault();
+                if (preferred.Exists) SetLeader(preferred);
+            }
+            return;
+        }
+        PersonView candidate = MemberViews.Where(IsEligibleLeader)
+            .OrderByDescending(person => FactionPeople.Preferred(person, core))
+            .ThenByDescending(person => person.Renown)
+            .ThenByDescending(FactionPeople.Performance)
+            .FirstOrDefault();
+        if (!candidate.Exists)
+            candidate = FactionPeople.OfficeHolders(Empire)
+                .Where(person => IsEligibleLeader(person) && FactionPeople.FactionOf(person) == null &&
+                                 person.GetIdentity() != null &&
+                                 (person.Body == null || !person.Body.HasFaction()))
+                .OrderByDescending(person => FactionPeople.Preferred(person, core))
+                .ThenByDescending(person => person.Renown).FirstOrDefault();
+        if (!candidate.Exists)
+        {
+            Actor actor = Empire.getUnits().Where(unit => IsEligibleLeader(unit) && !unit.HasFaction())
+                .OrderByDescending(unit => OfficeSelector.IsPreferredOfficeCandidate(unit, core))
+                .ThenByDescending(unit => unit.data?.renown ?? 0).FirstOrDefault();
+            if (actor != null) candidate = PersonView.Of(actor);
+        }
+        if (!candidate.Exists) return;
+        if (FactionPeople.FactionOf(candidate) != this) FactionPeople.Join(candidate, this);
+        else SetLeader(candidate);
+        FactionEditor.FollowLeaderName(this);
+    }
+
     private bool IsEligibleLeader(Actor actor)
     {
         return actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                !actor.IsWarMachine() && actor != Empire?.Emperor && actor.kingdom?.GetEmpire() == Empire;
     }
 
+    // 同上，按人物视图：没有实体的要是族谱里在世的虚拟族人、成年、算本帝国的人(在任官员看官职所属)
+    private bool IsEligibleLeader(PersonView person)
+    {
+        if (person.Body != null) return IsEligibleLeader(person.Body);
+        return KinRoster.Virtual(person.Identity) && person.Adult && person.Id > 0 &&
+               person.Id != (Empire?.Emperor?.data?.id ?? -1L) && FactionPeople.EmpireOf(person) == Empire;
+    }
+
+    // 首领的实体(没有实体的首领为空)：要他本人做事(原版谋划、花钱、处死)的地方用；读名字、判有没有首领用 GetLeaderPerson / HasLeader
     public Actor GetLeader()
     {
         Actor leader = World.world.units.get(Leader);
@@ -825,15 +1006,56 @@ public class FixedFaction
         return leader;
     }
 
+    // 首领(人物视图)：纯净地图下首领可以没有实体；有小人的模式同 GetLeader
+    public PersonView GetLeaderPerson()
+    {
+        if (!PureMapMode.Enabled)
+        {
+            Actor body = GetLeader();
+            return body != null ? PersonView.Of(body) : default;
+        }
+        if (Leader <= 0 || Members?.Contains(Leader) != true) return default;
+        PersonView leader = FactionPeople.Of(Leader);
+        if (!leader.Exists || leader.Id != Leader || !IsEligibleLeader(leader) || FactionPeople.FactionOf(leader) != this)
+            return default;
+        return leader;
+    }
+
+    // 有没有首领(没有实体的首领也算)：蛰伏、能否上奏这些判断用它，别用 GetLeader() == null
+    [JsonIgnore]
+    public bool HasLeader => PureMapMode.Enabled ? GetLeaderPerson().Exists : GetLeader() != null;
+
+    public bool IsMember(long personId) => personId > 0 && Members?.Contains(personId) == true;
+
     public void BanFaction()
     {
         Ban = true;
         if (Members.Count > 0)
         {
-            Members.ForEach(a=>World.world.units.get(a)?.RemoveFaction());
+            Members.ForEach(ClearMemberFaction);
         }
         Members.Clear();
         Leader = -1L;
+    }
+
+    // 扩展数据还记着本派的才清(有没有实体都按人物编号取，同一份)：年度整理剔掉的人用
+    private void ForgetMember(long id)
+    {
+        ActorExtension.ActorExtraData data = PersonExtras.Get(id);
+        if (data != null && data.factionID == GetID()) data.factionID = "";
+    }
+
+    // 清掉一名成员身上记的派系：有实体的照 RemoveFaction；没有实体的扩展数据还记着本派才清(派系解散、党锢、并派用)
+    public void ClearMemberFaction(long id)
+    {
+        Actor actor = World.world.units.get(id);
+        if (actor != null)
+        {
+            actor.RemoveFaction();
+            return;
+        }
+        ActorExtension.ActorExtraData data = PersonExtras.Get(id);
+        if (data != null && data.factionID == GetID()) data.factionID = "";
     }
 
     public void RemoveMember(Actor pActor)
@@ -848,6 +1070,13 @@ public class FixedFaction
         {
             Leader = -1L;
         }
+    }
+
+    // 按人物编号出派(只改名单；扩展数据由调用处清，同 RemoveMember(Actor))
+    public void RemoveMember(long personId)
+    {
+        Members?.Remove(personId);
+        if (personId == Leader || Members == null || Members.Count == 0) Leader = -1L;
     }
 
     public void SetLeader(Actor pActor=null, long id=-1L)
@@ -875,6 +1104,28 @@ public class FixedFaction
             TranslateHelper.LogOfficerBecomeFactionLeader(leader,this);
             leader.RecordPersonalHistory(string.Format(LM.Get("personal_history_became_faction_leader"), Name));
         }
+    }
+
+    // 按人物视图立首领(没有实体的人：入派记扩展数据，生平记进族谱)
+    public void SetLeader(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            SetLeader(person.Body);
+            return;
+        }
+        long id = person.Id;
+        if (id <= 0 || !IsEligibleLeader(person)) return;
+        // 先入本派(同 FactionPeople.Join：出旧派、记一笔生平)；不调 Join，免得 Join → AddMember → SetLeader 绕圈
+        FixedFaction last = FactionPeople.FactionOf(person);
+        if (last != this)
+        {
+            if (last != null) last.RemoveMember(id);
+            if (!IsMember(id)) person.Note(string.Format(LM.Get("personal_history_joined_faction"), Name));
+            Enlist(person);
+        }
+        if (Leader == id) return;
+        BecomeLeader(person);
     }
 
     public void RemoveLeader()

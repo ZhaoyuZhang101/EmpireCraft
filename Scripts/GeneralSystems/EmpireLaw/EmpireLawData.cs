@@ -192,7 +192,9 @@ public class LawStanceInfo
 public class JudicialOfficeInfo
 {
     public OfficeObject Office;
+    // 在任者的实体(没有实体的为空)；按人认用 Person(纯净地图下司法官多半没有实体)
     public Actor Holder;
+    public EmpireCraft.Scripts.GeneralSystems.PersonView Person;
     // 0~1：空缺为 0，在任者按才干、操守
     public float Score;
 }

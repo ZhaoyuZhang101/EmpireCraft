@@ -69,13 +69,11 @@ public static partial class CourtSystem
         return null;
     }
 
-    public static Actor DepartmentHead(Empire empire, string pre) => Holder(CentralOffice(empire, pre));
+    // 中央某官的长官(人物视图：纯净地图下官员多半没有实体，见 CourtSystem.People)
+    public static PersonView DepartmentHeadPerson(Empire empire, string pre) => HolderOf(CentralOffice(empire, pre));
 
-    private static Actor Holder(OfficeObject office)
-    {
-        Actor actor = office?.GetActor();
-        return actor?.data != null && !actor.isRekt() ? actor : null;
-    }
+    // 长官的实体(没有实体的为空)
+    public static Actor DepartmentHead(Empire empire, string pre) => DepartmentHeadPerson(empire, pre).Body;
 
     public static List<OfficeObject> CoreOfficeObjects(Empire empire) => OfficeObjects(empire?.data?.centerOffice?.CoreOffices);
 
@@ -89,10 +87,9 @@ public static partial class CourtSystem
         return result;
     }
 
-    // 周、汉、唐的议事会就是中央各官职的长官(三公卿士 / 三公九卿 / 三省长官与六部尚书)
-    private static List<Actor> CentralHolders(Empire empire) =>
-        CoreOfficeObjects(empire).Concat(DivisionOfficeObjects(empire)).Select(Holder)
-            .Where(actor => actor != null).Distinct().ToList();
+    // 周、汉、唐的议事会就是中央各官职的长官(三公卿士 / 三公九卿 / 三省长官与六部尚书)，按人认
+    private static List<PersonView> CentralHolderPeople(Empire empire) =>
+        DistinctPeople(CoreOfficeObjects(empire).Concat(DivisionOfficeObjects(empire)).Select(HolderOf));
 
     #endregion
 

@@ -52,7 +52,13 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         if (pEmpire == null || pEmpire.isRekt() || pEmpire.IsArchived()) return;
         var center = pEmpire.data.centerOffice;
         if (center == null) return;
-        if (pEmpire.IsNeedToOfficeExam())
+        if (pEmpire.IsNeedToOfficeExam() && GeneralSystems.PureMapMode.Enabled)
+        {
+            pEmpire.AddRenown(-(int)(pEmpire.CoreKingdom.getRenown() * 0.07));
+            CalcPerformanceByPerson(pEmpire, center);
+            pEmpire.data.last_office_exam_timestamp = World.world.getCurWorldTime();
+        }
+        else if (pEmpire.IsNeedToOfficeExam())
         {
             pEmpire.AddRenown(-(int)(pEmpire.CoreKingdom.getRenown() * 0.07));
 
@@ -112,6 +118,46 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
             pEmpire.data.last_office_exam_timestamp = World.world.getCurWorldTime();
         }
     }
+
+    // 纯净地图的年终考评(2026-12-01 朝堂人物纯数据化第 7 期)：名单是地图上的官员加官职表里任上的纯数据官员(GetAllHolders)，
+    // 规矩同上——各人掷一件政绩事件、政绩折名望、记入总政绩、本年政绩归 50，再按全体的均值与标准差定等第(定等第后官阶照政绩升降)
+    private static void CalcPerformanceByPerson(Empire pEmpire, CenterOffice center)
+    {
+        var marks = new List<(GeneralSystems.PersonView person, double mark)>();
+        double sumPerformance = 0;
+        double sumSquares = 0;
+        foreach (GeneralSystems.PersonView person in center.GetAllHolders(pEmpire))
+        {
+            OfficeIdentity identity = person.GetIdentity();
+            // 没有实体的在任官员：绩效事件没备上的(旧档)按人补上(同 actor.GetIdentity 给在任者补的那份)
+            if (identity != null && identity.performanceEvents == null && person.Body == null && identity.HasOffice())
+            {
+                identity.performanceEvents = new PerformanceEvents();
+                identity.performanceEvents.init(person);
+            }
+            if (identity?.performanceEvents == null) continue;
+            (PerformanceEvent pEvent, double pValue) performance = person.Body != null
+                ? identity.performanceEvents.TriggerEvent(person.Body)
+                : identity.performanceEvents.TriggerEvent(person);
+            person.AddRenown(ActorExtension.CalculateAnnualInfluenceGain(performance.pValue));
+            marks.Add((person, performance.pValue));
+            identity.TotalPerformance += performance.pValue;
+            sumPerformance += performance.pValue;
+            sumSquares += performance.pValue * performance.pValue;
+            identity.OfficePerformance = 50;
+        }
+        if (marks.Count == 0) return;
+        double averagePerformance = sumPerformance / marks.Count;
+        double standardDeviationPerformance = Math.Sqrt(Math.Max(0d, sumSquares / marks.Count - averagePerformance * averagePerformance));
+        foreach ((GeneralSystems.PersonView person, double mark) in marks)
+        {
+            EmpireExamLevel level = mark >= averagePerformance + standardDeviationPerformance ? EmpireExamLevel.HD
+                : mark >= averagePerformance ? EmpireExamLevel.CR
+                : mark >= averagePerformance - standardDeviationPerformance ? EmpireExamLevel.P
+                : EmpireExamLevel.F;
+            OfficePeople.AddExamLevel(person, level);
+        }
+    }
     //三省六部官员选拔机制
     public void SelectOfficer(Empire pEmpire)
     {
@@ -125,7 +171,8 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         bool partyCabinet = GeneralSystems.ParliamentSystem.PartyAppointsMinisters(pEmpire);
         if (partyCabinet && center.CoreOffices.Concat(center.Divisions)
                 .Where(id => GeneralSystems.ParliamentSystem.PartyAppointsOffice(pEmpire, id))
-                .Any(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) && office.GetActor() == null))
+                .Any(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) && office.GetActor() == null &&
+                           !office.GetHolder().Virtual))
             GeneralSystems.ParliamentSystem.FillVacantMinistries(pEmpire);
         foreach (var core in center.CoreOffices)
         {
@@ -161,7 +208,8 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
                 {
                     if (value.officeType == 13)
                     {
-                        if (value.GetActor() != emperor.lover || !(emperor.hasLover()))
+                        // 纯净地图：皇后是皇帝族谱上没有实体的正室(纯数据)也算在位
+                        if ((value.GetActor() != emperor.lover || !(emperor.hasLover())) && !VirtualEmpress(value, emperor))
                         {
                             value.Select(coreKingdom);
                         }
@@ -170,7 +218,9 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
                     {
                         var actor = value.GetActor();
                         int onTime = value.GetOnTime();
-                        if (onTime < 0 || (actor != null && actor.age > 35))
+                        // 纯数据的妃嫔(纯净地图)按族谱的岁数
+                        GeneralSystems.PersonView data = actor == null ? value.GetHolder() : default;
+                        if (onTime < 0 || (actor != null && actor.age > 35) || (data.Virtual && data.Age > 35))
                         {
                             value.Select(coreKingdom);
                         }
@@ -182,5 +232,14 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
                 }
             }
         }
+    }
+
+    // 后位上是皇帝族谱上的正室，她没有实体(纯净地图下纯数据的皇后，见 OfficeSelector.HaremPerson)
+    private static bool VirtualEmpress(OfficeObject office, Actor emperor)
+    {
+        GeneralSystems.PersonView holder = office.GetHolder();
+        if (!holder.Virtual || holder.Identity == null) return false;
+        PersonalClanIdentity self = emperor.GetPersonalIdentity();
+        return self != null && self.hasLover() && self.lover.identity == holder.Identity.id;
     }
 }

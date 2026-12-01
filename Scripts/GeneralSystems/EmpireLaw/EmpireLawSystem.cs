@@ -157,6 +157,8 @@ public class LawEnforcementContext
     // 案由(本地化键)与告发者
     public string ReasonKey { get; set; }
     public Actor Accuser { get; set; }
+    // 告发者没有实体时按人记(纯净地图下的数据官员查账告发，见 TerminalHost.Audit)；有实体的照旧记在 Accuser
+    public PersonView AccuserPerson { get; set; }
     // 十恶：不减等、不许赎、不在大赦之列
     public bool Grave { get; set; }
     // 本国宽严(-1 宽仁 ~ +1 严苛)
@@ -195,6 +197,8 @@ public class LawEnforcementContext
     // 犯人是虚拟族人(族谱在世、地图上没有实体；2026-12-01 用户定"神力判罪也能判虚拟族人")：Actor 为空，
     // 人按 Identity 读写(见 PersonView、EmpireLawSystem.ApplyVirtualPunishment)。地图上的人恒为 false，走原来的路子
     public bool Virtual { get; set; }
+    // 立案时已判过管辖(PrepareEnforcement)：没有实体的人管辖按官职所属认，罢了官就认不出原来的朝廷，施刑时不再重判
+    public bool JurisdictionHeld { get; set; }
     public PersonView Person => Actor != null ? PersonView.Of(Actor) : PersonView.Of(Identity);
 
     public string LawName => EmpireLawSystem.GetLawName(LawType);
@@ -330,7 +334,8 @@ public static partial class EmpireLawSystem
         if (person.Body != null) return CanEnforceLawInEmpireScope(person.Body, kingdom);
         if (!person.Alive || kingdom == null || kingdom.isRekt()) return false;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return false;
-        Kingdom own = person.Kingdom;
+        // 归哪国管：在任的按官职所属(中枢官看朝廷)，不在任的看所在城(见 FactionPeople.KingdomOf)
+        Kingdom own = FactionPeople.KingdomOf(person);
         if (!kingdom.IsInEmpire()) return own == kingdom;
         Empire empire = kingdom.GetEmpire();
         if (empire == null || empire.isRekt() || empire.IsArchived()) return false;
@@ -416,19 +421,49 @@ public static partial class EmpireLawSystem
     // 当场拿获、罪证确凿：不掷发现骰，直接按律论处(走完整的量刑：时代与政体、宽严、八议减等、赎刑)，记卷宗与日志。
     // reasonKey 为可选的本地化键，写进卷宗备注和日志(如 "law_reason_failed_rebellion")；accuser 可空。
     // 律法关闭、本政体无此律、无管辖权、本人已死等返回 null。同一罪名尚未发觉的旧案一并了结
-    public static LawEnforcementContext Prosecute(Actor actor, LawType type, Kingdom kingdom, string reasonKey = null, Actor accuser = null)
+    public static LawEnforcementContext Prosecute(Actor actor, LawType type, Kingdom kingdom, string reasonKey = null, Actor accuser = null,
+        PersonView accuserPerson = default)
     {
         LawEnforcementContext context = PrepareEnforcement(actor, type, kingdom);
         if (context == null) return null;
         context.Explicit = true;
         context.ReasonKey = reasonKey;
         context.Accuser = accuser != null && !accuser.isRekt() && accuser != actor ? accuser : null;
+        if (context.Accuser == null) context.AccuserPerson = OtherAccuser(accuserPerson, PersonView.Of(actor));
         // 当场拿获的是实事，不论国大国小都上公屏；有名望、爵位的要人也上，不只官员
         context.Broadcast = TranslateHelper.ShouldBroadcastLawActor(actor) || actor.renown >= 30 ||
                             actor.GetPeeragesLevel() != PeeragesLevel.peerages_6 || actor.HasTitle();
         ResolvePendingRecords(context.Identity, type, context.Kingdom);
         return Execute(context, null);
     }
+
+    // 当场拿获(按人)：地图上的照 Prosecute(Actor)(原版那一路，终端拦案照旧)；没有实体的虚拟族人(纯净地图下的数据官员)
+    // 按族谱立案，同一套——案由、告发者在量刑前记上(进生平、天平、卷宗)，同名罪的未发旧案一并了结，走 ExecuteVirtual
+    public static LawEnforcementContext Prosecute(PersonView person, LawType type, Kingdom kingdom, string reasonKey = null,
+        Actor accuser = null, PersonView accuserPerson = default)
+    {
+        if (person.Body != null) return Prosecute(person.Body, type, kingdom, reasonKey, accuser, accuserPerson);
+        LawEnforcementContext context = PrepareEnforcement(person, type, kingdom);
+        if (context == null) return null;
+        context.Explicit = true;
+        context.ReasonKey = reasonKey;
+        context.Accuser = accuser?.data != null && !accuser.isRekt() ? accuser : null;
+        if (context.Accuser == null) context.AccuserPerson = OtherAccuser(accuserPerson, person);
+        // 当场拿获的要人上公屏(同实体那一路)：在任的官员、有名望、爵位封号的
+        PersonalClanIdentity identity = context.Identity;
+        context.Broadcast = person.IsOnOffice() || person.Renown >= 30 ||
+                            VirtualPeerage(identity) != PeeragesLevel.peerages_6 || VirtualHasTitle(identity);
+        ResolvePendingRecords(identity, type, context.Kingdom);
+        return ExecuteVirtual(context, null);
+    }
+
+    // 没有实体的告发者(在世、不是犯人本人)；有实体的走 Accuser
+    private static PersonView OtherAccuser(PersonView accuser, PersonView subject) =>
+        accuser.Body == null && accuser.Alive && accuser.Id > 0 && accuser.Id != subject.Id ? accuser : default;
+
+    // 告发者的人物编号、名字(有实体的照 Accuser，没有的照 AccuserPerson)
+    public static long AccuserId(LawEnforcementContext context) =>
+        context?.Accuser?.data != null ? context.Accuser.id : context != null && context.AccuserPerson.Alive ? context.AccuserPerson.Id : -1L;
 
     // 致死的刑罚放最后(人死了后面的刑罚施不上)；有夷三族就不另施死刑(夷三族连本人一起)
     private static List<PunishmentLevel> OrderedPunishments(List<PunishmentLevel> punishments)
@@ -454,13 +489,13 @@ public static partial class EmpireLawSystem
     // 虚拟族人(族谱在世、地图上没有实体)：神力判罪的新路子只给这些人，地图上的人照旧走实体
     private static bool IsVirtualSubject(PersonView person) => person.Body == null && KinRoster.Virtual(person.Identity);
 
-    // 立案(按人物)：有实体的照实体立案；虚拟族人按族谱立案，管辖按所在城现在的国(见 CanEnforceLawInEmpireScope(PersonView))。
-    // 虚拟族人不在任、不领城、不是君主，照 ShouldBroadcastLawActor 的规矩不上公屏(卷宗、前科、生平照记)
+    // 立案(按人物)：有实体的照实体立案；虚拟族人按族谱立案，管辖按官职所属、不在任的按所在城现在的国
+    // (见 CanEnforceLawInEmpireScope(PersonView))。上不上公屏同实体(ShouldBroadcast)：纯净地图下在任的数据官员、有官身封号的上
     public static LawEnforcementContext PrepareEnforcement(PersonView person, LawType type, Kingdom kingdom, string crimeDate = null)
     {
         if (person.Body != null) return PrepareEnforcement(person.Body, type, kingdom, crimeDate);
         if (!Enabled || !IsVirtualSubject(person)) return null;
-        kingdom ??= person.Kingdom;
+        kingdom ??= FactionPeople.KingdomOf(person);
         if (kingdom == null || kingdom.isRekt() || !CanEnforceLawInEmpireScope(person, kingdom)) return null;
         Regimes.Regime regime = kingdom.GetRegime();
         if (!regime.HasLaw(type)) return null;
@@ -478,8 +513,18 @@ public static partial class EmpireLawSystem
             ActorName = person.Name,
             ActorLogName = person.Name,
             Virtual = true,
-            Broadcast = false
+            JurisdictionHeld = true,
+            // 年审查出的寻常案子：独立的小国不上公屏(同实体那一路)
+            Broadcast = ShouldBroadcast(person) && (kingdom.IsInEmpire() || kingdom.countCities() >= SmallRealmCities)
         };
+    }
+
+    // 判决上不上公屏(按人，同 TranslateHelper.ShouldBroadcastLawActor)：有实体的照实体；没有实体的看在任、官身、封号
+    public static bool ShouldBroadcast(PersonView person)
+    {
+        if (person.Body != null) return TranslateHelper.ShouldBroadcastLawActor(person.Body);
+        if (!person.Alive) return false;
+        return person.IsOnOffice() || person.IsOfficer() || VirtualHasTitle(person.Identity);
     }
 
     // 发觉旧案(按人物)：有实体的照实体论处；虚拟族人走 ExecuteVirtual(同一套量刑)
@@ -494,11 +539,15 @@ public static partial class EmpireLawSystem
     }
 
     // 虚拟族人的定罪量刑，顺序同 Execute：量刑 → 收赎金 → 记生平 → 施刑(见 ApplyVirtualPunishment) → 附加处分 →
-    // 宗人府与天平的代价 → 追赃整吏治 → 卷宗 → 日志。虚拟族人不在任、不领城：追赃整吏治只按本国(不按城、不算中枢)
+    // 宗人府与天平的代价 → 追赃整吏治 → 卷宗 → 日志。追赃整吏治按施刑前任上的官职定城与中枢(纯净地图下的数据官员)，不在任的只按本国
     private static LawEnforcementContext ExecuteVirtual(LawEnforcementContext context, Action<LawEnforcementContext> extraPunishment)
     {
         Kingdom kingdom = context.Kingdom;
         PersonalClanIdentity identity = context.Identity;
+        // 追赃整吏治的城与中枢(同 Execute)：纯净地图下的数据官员在任，按施刑前任上的官职定(罢了官就认不出了)
+        OfficeObject servedOffice = context.Person.GetOffice();
+        City corruptionCity = servedOffice?.meta_object as City;
+        bool corruptionAdministration = servedOffice != null && servedOffice.meta_object == kingdom;
 
         BuildSentence(context);
         PayRansom(context);
@@ -522,7 +571,8 @@ public static partial class EmpireLawSystem
         ApplyRoyalCourt(context);
         ApplyScaleCosts(context);
 
-        CorruptionSystem.OnLawEnforced(kingdom, null, false, context.LawType, context.AppliedPunishments, moneyBefore, moneyAfter);
+        CorruptionSystem.OnLawEnforced(kingdom, corruptionCity, corruptionAdministration, context.LawType, context.AppliedPunishments,
+            moneyBefore, moneyAfter);
 
         FinishCase(context);
 
@@ -1429,7 +1479,8 @@ public static partial class EmpireLawSystem
     private static bool ApplyVirtualPunishment(LawEnforcementContext context, PunishmentLevel punishment)
     {
         PersonView person = context.Person;
-        if (!IsVirtualSubject(person) || !CanEnforceLawInEmpireScope(person, context.Kingdom)) return false;
+        if (!IsVirtualSubject(person) || context.Kingdom == null || context.Kingdom.isRekt()) return false;
+        if (!context.JurisdictionHeld && !CanEnforceLawInEmpireScope(person, context.Kingdom)) return false;
         switch (punishment)
         {
             case PunishmentLevel.罚金:
@@ -1443,11 +1494,16 @@ public static partial class EmpireLawSystem
             case PunishmentLevel.杖刑:
                 return true;
             case PunishmentLevel.监禁:
-                // 下狱去官：没有官可去，只收押(在押不得出任官职，见 IsBarredFromOffice)
+                // 下狱去官(同 ApplyImprisonment：不禁子孙出仕)，再收押(在押不得出任官职，见 IsBarredFromOffice)。
+                // 纯净地图下的数据官员也在任：照样罢官、出阁
+                VirtualDismiss(person, context.Kingdom);
                 Imprison(context);
                 return true;
             case PunishmentLevel.流放:
             {
+                // 同 ApplyExile：去官(不禁子孙)、出派，再迁到流放之地
+                VirtualDismiss(person, context.Kingdom);
+                FactionPeople.Leave(person);
                 City exileCity = context.Kingdom?.FindExileCity();
                 if (exileCity == null || exileCity.isRekt()) return false;
                 person.MoveTo(exileCity);
@@ -1555,17 +1611,19 @@ public static partial class EmpireLawSystem
         return true;
     }
 
-    // 罢官(同 ApplyStripOffice)：虚拟族人不在任，罢官跳过；律文株连子孙的(AffectDescendants，皇室除外)照记禁锢，
-    // 记在族谱上——帝国之内禁锢于本帝国，不在帝国里的禁锢于本国(子孙按族谱往上查，见 OfficeBans、IsBarredFromOffice)
+    // 罢官(同 ApplyStripOffice)：纯净地图下的数据官员在任(官职表、扩展数据记着)，照样去官、出阁(见 VirtualDismiss)；
+    // 律文株连子孙的(AffectDescendants，皇室除外)照记禁锢，记在族谱上——帝国之内禁锢于本帝国，不在帝国里的禁锢于本国
+    // (子孙按族谱往上查，见 OfficeBans、IsBarredFromOffice)
     private static bool VirtualStripOffice(LawEnforcementContext context)
     {
         PersonalClanIdentity identity = context?.Identity;
         Kingdom kingdom = context?.Kingdom;
-        if (identity == null || kingdom == null || context.Law?.AffectDescendants != true || context.NoDescendantBan) return false;
+        bool changed = context != null && VirtualDismiss(context.Person, kingdom);
+        if (identity == null || kingdom == null || context.Law?.AffectDescendants != true || context.NoDescendantBan) return changed;
         if (kingdom.IsInEmpire())
         {
             long empireId = kingdom.GetEmpireID();
-            if (empireId < 0) return false;
+            if (empireId < 0) return changed;
             OfficeBans.Add(identity, empireId, kingdom: false);
             return true;
         }
@@ -1573,6 +1631,39 @@ public static partial class EmpireLawSystem
         LawRealmState state = GetRealmState(kingdom, true);
         if (state != null) state.descendant_bans = true;
         return true;
+    }
+
+    // 没有实体的在任官员去官(同实体那一路的 RemoveActor + 官身 RemoveOffice)：官职表上摘掉、官身记不在任，
+    // 再出阁(以前当他"不在任"，判了罢官、下狱、流放还照样在任、在阁)。返回去没去成
+    private static bool VirtualDismiss(PersonView person, Kingdom kingdom)
+    {
+        if (!IsVirtualSubject(person) || person.Id <= 0) return false;
+        // 出阁要知道他在哪一朝：先按官职所属认(去官后就认不出了)
+        Empire court = FactionPeople.EmpireOf(person) ?? kingdom?.GetEmpire();
+        bool changed = false;
+        OfficeObject office = person.GetOffice();
+        if (office != null)
+        {
+            office.ReleaseVirtualHolder();
+            if (person.GetOffice() != null) FactionPeople.Dismiss(person);
+            changed = true;
+        }
+        OfficeIdentity identity = person.GetIdentity();
+        // 官身记着的官职已换了人的不动那个官(免得把接任的人摘掉)，只清官身
+        if (identity != null && identity.HasOffice() &&
+            (!OfficeManager.Offices.TryGetValue(identity.GetOfficeId(), out OfficeObject recorded) || recorded == null ||
+             recorded.actor_id == person.Id))
+        {
+            identity.RemoveOffice();
+            changed = true;
+        }
+        foreach (Empire empire in new[] { court, kingdom?.GetEmpire() }.Distinct())
+        {
+            if (empire?.data?.CabinetMembers == null || !empire.data.CabinetMembers.Contains(person.Id)) continue;
+            empire.RemoveCabinetMember(person);
+            changed = true;
+        }
+        return changed;
     }
 
     // 处死(同 ApplyDeathPenalty)：死刑只杀本人；夷三族连子女、配偶——地图上的亲属照常处死(监斩的是本朝君主)，

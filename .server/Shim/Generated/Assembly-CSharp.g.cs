@@ -409,6 +409,7 @@ public partial class ActorTextureSubAsset
 }
 public partial class ActorTrait : global::BaseTrait<global::ActorTrait>
 {
+    public global::System.Int32 rate_birth;
     public global::TraitType type = (global::TraitType)(2);
     public ActorTrait() { }
 }
@@ -770,6 +771,7 @@ public partial class BaseTraitLibrary<T> : global::BaseLibraryWithUnlockables<T>
 }
 public partial class BaseTrait<TTrait> : global::BaseAugmentationAsset where TTrait : global::BaseTrait<TTrait>
 {
+    public global::System.Collections.Generic.List<global::System.String> opposite_list = new();
     public global::System.String special_locale_description;
     public BaseTrait() { }
 }

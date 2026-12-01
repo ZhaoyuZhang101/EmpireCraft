@@ -50,7 +50,8 @@ public static class PartyFinanceSystem
 
     public static float Income(Empire empire, FixedFaction party, Dictionary<string, float> parts = null)
     {
-        int members = party.AllMembers.Count(actor => actor.isAlive());
+        // 党员按人认(纯净地图下连没有实体的)
+        int members = PartyPeople.LivingMembers(party).Count;
         float dues = members * DuesPerMember;
         float donations = 0f;
         if (party.ClassSupport != null)

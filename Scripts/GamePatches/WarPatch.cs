@@ -225,9 +225,11 @@ public class WarPatch: GamePatch
     private static bool RegencyGlory(Empire empire, int renown, int mandate)
     {
         if (empire?.data == null || !empire.data.powerful_minister_is_regent || !RealisticAgeSystem.IsMinor(empire.Emperor)) return false;
-        Actor regent = empire.GetPowerfulMinister();
-        if (regent?.data == null || regent.isRekt() || !regent.isAlive()) return false;
-        regent.editRenown(renown);
+        // 辅政者按人认(纯净地图下多半没有实体：名望记在人物视图上)
+        PersonView regent = CourtSystem.MinisterPerson(empire);
+        if (!regent.Alive) return false;
+        if (regent.Body != null) regent.Body.editRenown(renown);
+        else regent.AddRenown(renown);
         int gain = empire.data.powerful_minister_is_empress_dowager ? DowagerProgress : RegentProgress;
         empire.data.powerful_minister_progress = Math.Min(99, Math.Max(empire.data.powerful_minister_progress, empire.data.powerful_minister_progress + gain));
         if (mandate > 0) empire.AddMandate(mandate / 2);

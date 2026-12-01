@@ -262,23 +262,36 @@ public static class ProvincialPoliticsSystem
         Actor governor = office.GetActor();
         if (governor?.GetFaction() == party) return;
         long primeMinister = empire.data.constitutional_economy?.prime_minister_id ?? -1L;
-        Actor candidate = party.AllMembers
-            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                            !actor.IsWarMachine() && actor.kingdom == province && actor.id != empire.Emperor?.id &&
-                            actor.id != primeMinister && !actor.isKing() && actor.CanServeOffice(province))
-            .OrderBy(actor => actor.IsOnOffice() ? 1 : 0)
-            .ThenByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
-            .ThenByDescending(actor => actor.renown).FirstOrDefault();
-        // 无小人模式：本省没有本党实体党员时，从本省都城人口里推举一位读书人入党出任
-        if (candidate == null && CityPopulationSystem.AbstractPopulationEnabled && province.capital != null)
+        // 党员按人认(纯净地图下没有实体的党员看族谱记的城)；省长是一省之君(原版君位)，选中了才落成(见 PartyPeople.Embody)
+        PersonView chosen = PartyPeople.LivingMembers(party)
+            .Where(person => person.Adult && FactionPeople.KingdomOf(person) == province &&
+                             person.Id != (empire.Emperor?.id ?? -1L) && person.Id != primeMinister && !person.IsKing &&
+                             (person.Body == null || !person.Body.IsWarMachine()) && person.CanServeOffice(province))
+            .OrderBy(person => person.IsOnOffice() ? 1 : 0)
+            .ThenByDescending(FactionPeople.Performance)
+            .ThenByDescending(person => person.Renown).FirstOrDefault();
+        // 无小人模式：本省没有本党党员时，从本省都城人口里推举一位读书人入党出任(纯净地图下先记一位新人入谱，出任时落成)
+        if (!chosen.Exists && CityPopulationSystem.AbstractPopulationEnabled && province.capital != null)
         {
-            candidate = CityPopulationSystem.SpawnScholar(province.capital);
-            if (candidate != null)
+            if (PureMapMode.Enabled)
             {
-                party.AddMember(candidate);
-                IdeologyPopulationSystem.Set(candidate, party.Ideology);
+                chosen = PartyPeople.RecruitScholar(province.capital, party.Ideology);
+                if (chosen.Exists) party.AddMember(chosen);
+            }
+            else
+            {
+                Actor scholar = CityPopulationSystem.SpawnScholar(province.capital);
+                if (scholar != null)
+                {
+                    party.AddMember(scholar);
+                    IdeologyPopulationSystem.Set(scholar, party.Ideology);
+                    chosen = PersonView.Of(scholar);
+                }
             }
         }
+        if (!chosen.Exists) return;
+        Actor candidate = PartyPeople.Embody(chosen, actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
+                                                             actor.isAdult() && actor.CanServeOffice(province), out bool fresh);
         if (candidate == null) return;
         // 官职挂的国家不进存档(meta_object 读档后为空，要等国家行为检查国君时才挂回)：这里先挂上本省
         office.meta_object ??= province;
@@ -286,6 +299,7 @@ public static class ProvincialPoliticsSystem
         if (office.GetActor() == candidate)
             candidate.RecordPersonalHistory(string.Format(LM.Get("local_election_governor_personal"),
                 province.GetKingdomName(), party.Name));
+        else PartyPeople.Release(candidate, fresh);
     }
 
     // 在野党连续两次地方选举控制六成以上行政区：各省联合要求地方自治，单一制改行联邦制

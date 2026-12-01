@@ -30,6 +30,9 @@ public class TempFac_索取皇位 : TemporaryFaction
         base.Hide = true;
     }
 
+    // 目标(主导派系首领、首相首辅)按人认：纯净地图下多半没有实体，判条件不落成，真即位时才落成(见 Execute)
+    public override bool DefersUnitTarget => true;
+
     public override void Execute()
     {
         Empire constitutionalEmpire = GetEmpire();
@@ -40,9 +43,9 @@ public class TempFac_索取皇位 : TemporaryFaction
             return;
         }
         LogService.LogInfo($"执行{this.type}");
-        var target = GetActorTarget();
+        PersonView targetPerson = UnitTargetPerson();
         Actor newEmperor = null;
-        if (target != null)
+        if (targetPerson.Alive)
         {
             var empire = GetEmpire();
             // 帝国或核心王国可能刚被革命、叛乱抹掉
@@ -118,8 +121,23 @@ public class TempFac_索取皇位 : TemporaryFaction
                     return;
                 }
             }
+            // 这就即位：目标没有实体的这时落成(所在派系的名单跟到新编号，见 PartyPeople.Embody)；即不了位的并回人口
+            bool fresh = false;
+            Actor target = targetPerson.Body ?? PartyPeople.Embody(targetPerson, actor => actor.isAlive() && !actor.isKing(), out fresh);
+            if (target == null)
+            {
+                End();
+                return;
+            }
+            SetActorTarget(target);
             empire.CoreKingdom.GetOffice().meta_object = empire.CoreKingdom;
             empire.CoreKingdom.GetOffice().SetActor(target);
+            if (fresh && empire.Emperor != target)
+            {
+                PartyPeople.Release(target, true);
+                End();
+                return;
+            }
             if (empire.Mandate<30)
             {
                 War war = null;
@@ -148,6 +166,14 @@ public class TempFac_索取皇位 : TemporaryFaction
         }
         End();
     }
+    // 目标是没有实体的人、议决期间被别处落成换了编号：改记新编号(以前按旧编号认不出，CheckTarget 判没了目标，诉求无声结束)
+    private void FollowRealizedTarget()
+    {
+        if (TargetType != MetaType.Unit || TargetID <= 0 || GetActorTarget() != null) return;
+        PersonView person = PersonView.Of(TargetID, -1L);
+        if (person.Body != null) SetActorTarget(person.Body);
+    }
+
     // 荣衔先后(小的在前)：地图上的看官身；虚拟族人看并回人口时留下的精简官身(见 PersonExtras.Slim)；没有的排 999
     private static int HonoraryRank(PersonalClanIdentity person) =>
         KinRoster.OnMap(person) ? person._actor.GetIdentity()?.honoraryOfficial ?? 999
@@ -155,6 +181,7 @@ public class TempFac_索取皇位 : TemporaryFaction
 
     public override bool CheckContinue()
     {
+        FollowRealizedTarget();
         Empire empire = GetEmpire();
         if (ConstitutionalSuccessionSystem.ThroneBound(empire)) return false;
         return empire?.Emperor == null;
@@ -170,17 +197,18 @@ public class TempFac_索取皇位 : TemporaryFaction
             {
                 if (!empire.HasEmperor()&&!empire.CoreKingdom.HasHeir())
                 {
-                    var leader = empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeader();
+                    PersonView leader = empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeaderPerson() ?? default;
                     if (empire.CoreKingdom.GetRegime().type == RegimeType.Feudalism)
                     {
                         var id = empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.Members?.Take(3)
                             .FirstOrDefault()??-1L;
-                        leader = World.world.units.get(id);
+                        // 按人认(纯净地图下成员多半没有实体)；有小人的模式只认地图上的
+                        leader = PartyPeople.Person(id);
                     }
                     
-                    if (leader != null)
+                    if (leader.Alive)
                     {
-                        SetActorTarget(leader);
+                        SetPersonTarget(leader);
                         return true;
                     }
                 }
@@ -189,11 +217,13 @@ public class TempFac_索取皇位 : TemporaryFaction
             {
                 if (!empire.HasEmperor()&&!empire.CoreKingdom.HasHeir())
                 {
-                    var target = empire.CoreKingdom?.GetRegime()?.type== RegimeType.Feudalism?empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeader():GeneralSystems.ParliamentSystem.GetHeadOfGovernment(empire);
-                    if (target == null) return false;
-                    if (target.GetFaction() == empire.CoreKingdom?.GetRegime()?.GetDominateFaction())
+                    PersonView target = empire.CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism
+                        ? empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeaderPerson() ?? default
+                        : GeneralSystems.ParliamentSystem.GetHeadOfGovernmentPerson(empire);
+                    if (!target.Alive) return false;
+                    if (FactionPeople.FactionOf(target) == empire.CoreKingdom?.GetRegime()?.GetDominateFaction())
                     {
-                        SetActorTarget(target);
+                        SetPersonTarget(target);
                         return true;
                     }
                 }

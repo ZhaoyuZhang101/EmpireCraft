@@ -202,6 +202,93 @@ public static class OfficialRankSystem
         return tier < 0 ? default : Build(rankForm, civilization, set, labelKey, tier, military);
     }
 
+    // 按人(2026-12-01 第 7 期：纯净地图下官员是纯数据)：地图上的照实体；没有实体的按所在城的国、留着的官身、任上的官职、
+    // 挂名统领的军算，规矩同上(没有实体就没有原版军队、军官、穿越元老这几样)
+    public static OfficialRank Of(PersonView person)
+    {
+        if (person.Body != null) return Of(person.Body);
+        Kingdom kingdom = person.Kingdom;
+        if (!person.Alive || kingdom == null) return default;
+        OfficeIdentity identity = person.GetIdentity();
+        CorpsData corps = CorpsSystem.CorpsOf(person);
+        bool general = corps != null;
+        OfficeObject office = person.CurrentOffice;
+        if (identity == null && !general && office == null) return default;
+        string form = FormOf(kingdom);
+        RegimeType? regimeType = RegimeOf(kingdom);
+        if (form == null || regimeType == null) return default;
+        RegimeType regime = regimeType.Value;
+        string regimeName = regime.ToString();
+        bool monarchy = IsMonarchy(kingdom, regime);
+        if (office != null && OfficialRankRules.Unranked(Config, regimeName, office.officeType,
+                office.leader_select_method == LeaderSelectMethod.Harem, monarchy)) return default;
+        bool militaryOffice = office != null && OfficialRankRules.MilitaryOffice(Config, regimeName, office.officeType, office.meta_object is Army);
+        bool military = OfficialRankRules.IsMilitary(general, office != null, militaryOffice, false,
+            identity?.peerageType == PeerageType.Military);
+        string set = SetFor(kingdom, form, military, out string labelKey, out string rankForm, out string civilization);
+        if (string.IsNullOrEmpty(set)) return default;
+        bool ladder = OfficialRankRules.FormDef(Config, form)?.performance_ladder == true;
+        int postFloor = office != null ? PostFloor(office, regime) : -1;
+        int generalFloor = general ? OfficialRankRules.GeneralFloor(Config, rankForm, corps.full) : -1;
+        bool noCommand = military && !general && office == null;
+        int stored = identity?.honoraryOfficial ?? OfficialRankRules.Bottom;
+        double performance = identity?.TotalPerformance ?? 0d;
+        if (noCommand && OfficialRankRules.Clamp(stored) >= OfficialRankRules.Clamp(Config.soldier_cap))
+        {
+            string step = OfficialRankRules.SoldierKey(Config, rankForm, civilization, performance);
+            if (step != null && LM.Has(step)) return new OfficialRank(true, false, OfficialRankRules.Bottom, step, LM.Get(step), LM.Get(step), labelKey);
+        }
+        int tier = OfficialRankRules.Effective(Config, ladder, stored, postFloor, generalFloor, -1, false, performance);
+        return tier < 0 ? default : Build(rankForm, civilization, set, labelKey, tier, military);
+    }
+
+    public static string NameFor(PersonView person)
+    {
+        OfficialRank rank = Of(person);
+        return rank.Shown ? rank.Text : LM.Get("label_none");
+    }
+
+    // 上任(按人)：地图上的照实体；没有实体的按所在城的国定级别，写在跟人走的官身上
+    public static void OnAppointed(PersonView person, OfficeObject office)
+    {
+        if (person.Body != null)
+        {
+            OnAppointed(person.Body, office);
+            return;
+        }
+        OfficeIdentity identity = person.GetIdentity();
+        Kingdom kingdom = person.Kingdom;
+        if (identity == null || office == null || kingdom == null) return;
+        string form = FormOf(kingdom);
+        RegimeType? regime = RegimeOf(kingdom);
+        if (form == null || regime == null || OfficialRankRules.FormDef(Config, form)?.performance_ladder == true) return;
+        identity.honoraryOfficial = OfficialRankRules.Ratchet(identity.honoraryOfficial, PostFloor(office, regime.Value));
+    }
+
+    // 考核(按人)：没有实体的只按政绩升，不降
+    public static void OnPerformance(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            OnPerformance(person.Body);
+            return;
+        }
+        OfficeIdentity identity = person.GetIdentity();
+        if (identity == null) return;
+        identity.honoraryOfficial = OfficialRankRules.Ratchet(identity.honoraryOfficial,
+            OfficialRankRules.FromPerformance(identity.TotalPerformance));
+    }
+
+    // 换岗时身份重建(按国，没有实体的人用)：律令制以外不掉级
+    public static void CarryOver(OfficeIdentity previous, OfficeIdentity next, Kingdom kingdom)
+    {
+        if (previous == null || next == null || ReferenceEquals(previous, next) || kingdom == null) return;
+        string form = FormOf(kingdom);
+        if (form == null || OfficialRankRules.FormDef(Config, form)?.performance_ladder == true) return;
+        next.honoraryOfficial = OfficialRankRules.Clamp(previous.honoraryOfficial);
+        next.peerageType = previous.peerageType;
+    }
+
     // 空缺的官位：按岗位本身的底线；律令制不设底线，不显示
     public static OfficialRank OfPost(OfficeObject office, Kingdom kingdom)
     {

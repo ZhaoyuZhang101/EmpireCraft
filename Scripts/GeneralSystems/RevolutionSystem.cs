@@ -187,7 +187,7 @@ public static class RevolutionSystem
                 ? party != governing && PartySystem.IdeologyDistance(party.Ideology, ruling) >= CloseIdeology
                 : party.Ideology != PartyIdeology.Conservatism))
             .OrderByDescending(party => IdeologyPopulationSystem.GetEmpireShare(empire, party.Ideology))
-            .ThenByDescending(party => party.GetLeader() != null).FirstOrDefault();
+            .ThenByDescending(party => party.HasLeader).FirstOrDefault();
         if (best != null)
         {
             ideology = best.Ideology;
@@ -231,7 +231,7 @@ public static class RevolutionSystem
             if (PartySystem.GetAffinity(ideology, socialClass) >= 40f)
                 mobilization = Mathf.Max(mobilization, SocialCrisisSystem.GetMobilization(empire, socialClass));
         float target = share * 60f + state.revolution_tension * 0.4f + mobilization * 0.15f +
-                       (party?.GetLeader() != null ? 8f : 0f);
+                       (party?.HasLeader == true ? 8f : 0f);
         if (state.revolution_tension < UndercurrentAt) target *= 0.5f;
         target = Mathf.Clamp(target, 0f, 100f);
         // 没有合法的党，只能在地下串联，长得慢
@@ -711,15 +711,15 @@ public static class RevolutionSystem
         empire.AddMandate(5);
         Actor head = empire.Emperor;
         string fallen = head?.getName() ?? LM.Get("label_none");
-        // 领着革命的那个人还在台上：换一个本党里威望最高的别人
+        // 领着革命的那个人还在台上：换一个本党里威望最高的别人(党员按人认，出任时才落成，见 RepublicSystem.InstallHead)
         Actor successor = null;
         if (head != null && head.id == state.post_revolution_leader_id)
         {
             FixedFaction governing = PartySystem.GetGovernmentParty(empire) ?? empire.CoreKingdom.GetRegime()?.GetDominateFaction();
-            successor = governing?.AllMembers?
-                .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.id != head.id)
-                .OrderByDescending(actor => actor.renown).FirstOrDefault();
-            if (successor != null) empire.InstallHeadOfState(successor);
+            PersonView pick = governing == null ? default : PartyPeople.LivingMembers(governing)
+                .Where(person => person.Adult && person.Id != head.id)
+                .OrderByDescending(person => person.Renown).FirstOrDefault();
+            if (pick.Exists) successor = RepublicSystem.InstallHead(empire, pick);
         }
         EventRecorder.Record(empire, successor != null
             ? string.Format(LM.Get("post_revolution_thermidor_history"), empire.GetEmpireFullName(), successor.getName(), fallen)

@@ -31,35 +31,38 @@ public static partial class TerminalHost
         public int Month;
     }
 
-    // 在朝在任的官：中枢各官职的现任(帝国之主才有)、朝廷管得着账的各城的长官
-    private static List<(Actor actor, string post, City city)> Officials(Seat seat)
+    // 在朝在任的官：中枢各官职的现任(帝国之主才有)、朝廷管得着账的各城的长官。
+    // 按人认(2026-12-01 第 7 期)：纯净地图下中枢官员是纯数据，照官职表上的任上者列(OfficeObject.GetHolder)；城主仍是实体
+    private static List<(PersonView person, string post, City city)> Officials(Seat seat)
     {
-        var list = new List<(Actor, string, City)>();
+        var list = new List<(PersonView, string, City)>();
         var seen = new HashSet<long>();
-        void Take(Actor actor, string post, City city)
+        long ruler = seat.Ruler?.data?.id ?? -1L;
+        void Take(PersonView person, string post, City city)
         {
-            if (actor == null || !actor.isAlive() || actor == seat.Ruler || list.Count >= MaxReviewRows || !seen.Add(actor.getID())) return;
-            list.Add((actor, post, city));
+            if (!Serving(person) || person.Id == ruler || list.Count >= MaxReviewRows || !seen.Add(person.Id)) return;
+            list.Add((person, post, city));
         }
         Empire court = OwnEmpire(seat);
         if (court != null)
             foreach (OfficeObject office in court.data.centerOffice?.GetAllOffices(court) ?? new List<OfficeObject>())
-                if (office != null) Take(office.GetActor(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""), null);
-        foreach (City city in AuditCities(seat).OrderByDescending(city => city.getPopulationPeople())) Take(city.leader, city.data.name, city);
+                if (office != null) Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""), null);
+        foreach (City city in AuditCities(seat).OrderByDescending(city => city.getPopulationPeople()))
+            Take(PersonView.Of(city.leader), city.data.name, city);
         return list;
     }
 
     // 这人有多贪(0~1)：贪婪的高、廉洁的低；城的长官再看治下的积弊。只用来定弹章的真假
-    private static double Venal(Actor actor, City city)
+    private static double Venal(PersonView person, City city)
     {
-        double trait = actor.hasTrait("greedy") ? 0.85d : actor.hasTrait("honest") ? 0.1d : 0.45d;
+        double trait = person.HasTrait("greedy") ? 0.85d : person.HasTrait("honest") ? 0.1d : 0.45d;
         return city == null ? trait : 0.5d * trait + 0.5d * CorruptionRules.Bound(city.GetCorruptionRate());
     }
 
-    private static string FactionName(Seat seat, Actor actor)
+    private static string FactionName(Seat seat, PersonView person)
     {
         Empire court = seat.Realm.GetEmpire();
-        return court == null ? "" : TerminalIntel.Strip(FactionOf(court, actor)?.Name ?? "");
+        return court == null ? "" : TerminalIntel.Strip(FactionOf(court, person)?.Name ?? "");
     }
 
     // 每年岁计时：记下各城这一年的上缴与积弊(考课拿上年同前年比)
@@ -90,42 +93,42 @@ public static partial class TerminalHost
         bool first = seat.ChargeQuarter == int.MinValue;
         seat.ChargeQuarter = quarter;
         int month = MonthNow();
-        List<(Actor actor, string post, City city)> officials = Officials(seat);
-        foreach ((Actor actor, string post, City city) in officials)
-            if (!seat.Tenure.ContainsKey(actor.getID())) seat.Tenure[actor.getID()] = month;
+        List<(PersonView person, string post, City city)> officials = Officials(seat);
+        foreach ((PersonView person, string post, City city) in officials)
+            if (!seat.Tenure.ContainsKey(person.Id)) seat.Tenure[person.Id] = month;
         seat.Charges.RemoveAll(charge => month - charge.Month > ChargeKeepMonths);
         if (first || officials.Count < 3) return;
         long realm = seat.Realm.getID();
         // 上疏的多是中枢的官；没有中枢官职的国由各城长官互参
-        List<(Actor actor, string post, City city)> accusers = officials.Where(found => found.city == null).ToList();
+        List<(PersonView person, string post, City city)> accusers = officials.Where(found => found.city == null).ToList();
         if (accusers.Count == 0) accusers = officials;
         int count = 1 + (int)(TerminalIntel.Hash(realm, 71, quarter) % 2u);
         for (int n = 0; n < count; n++)
         {
-            (Actor accuser, string accuserPost, City accuserCity) = accusers[(int)(TerminalIntel.Hash(realm, 72 + n, quarter) % (uint)accusers.Count)];
+            (PersonView accuser, string accuserPost, City accuserCity) = accusers[(int)(TerminalIntel.Hash(realm, 72 + n, quarter) % (uint)accusers.Count)];
             string side = FactionName(seat, accuser);
             // 不参自己，不参同一派的人
-            List<(Actor actor, string post, City city)> others =
-                officials.Where(found => found.actor != accuser && (side.Length == 0 || FactionName(seat, found.actor) != side)).ToList();
+            List<(PersonView person, string post, City city)> others =
+                officials.Where(found => found.person.Id != accuser.Id && (side.Length == 0 || FactionName(seat, found.person) != side)).ToList();
             if (others.Count == 0) continue;
-            (Actor actor, string post, City city) target;
+            (PersonView person, string post, City city) target;
             // 上疏的人越廉，参的越是真贪的；自己贪的多半是借题整人
             if (TerminalIntel.Unit(TerminalIntel.Hash(realm, 80 + n, quarter)) < 1d - Venal(accuser, accuserCity) * 0.8d)
             {
-                List<(Actor actor, string post, City city)> rotten =
-                    others.Where(found => Venal(found.actor, found.city) >= 0.5d).OrderByDescending(found => Venal(found.actor, found.city)).Take(3).ToList();
+                List<(PersonView person, string post, City city)> rotten =
+                    others.Where(found => Venal(found.person, found.city) >= 0.5d).OrderByDescending(found => Venal(found.person, found.city)).Take(3).ToList();
                 if (rotten.Count == 0) continue;
                 target = rotten[(int)(TerminalIntel.Hash(realm, 90 + n, quarter) % (uint)rotten.Count)];
             }
             else target = others[(int)(TerminalIntel.Hash(realm, 90 + n, quarter) % (uint)others.Count)];
-            long targetId = target.actor.getID();
-            if (seat.Charges.Any(charge => charge.Accuser == accuser.getID() && charge.Target == targetId && month - charge.Month < ChargeRepeatMonths)) continue;
+            long targetId = target.person.Id;
+            if (seat.Charges.Any(charge => charge.Accuser == accuser.Id && charge.Target == targetId && month - charge.Month < ChargeRepeatMonths)) continue;
             seat.Charges.Add(new Charge
             {
-                Accuser = accuser.getID(), Target = targetId, City = target.city?.getID() ?? 0L, AccuserName = accuser.getName(), AccuserFaction = side, Month = month
+                Accuser = accuser.Id, Target = targetId, City = target.city?.getID() ?? 0L, AccuserName = accuser.Name, AccuserFaction = side, Month = month
             });
             if (seat.Charges.Count > MaxChargeLog) seat.Charges.RemoveAt(0);
-            Add(seat, string.Format(LM.Get("terminal_impeach"), accuser.getName(), target.post, target.actor.getName()), true, false, "impeach",
+            Add(seat, string.Format(LM.Get("terminal_impeach"), accuser.Name, target.post, target.person.Name), true, false, "impeach",
                 target.city?.getID() ?? 0L);
         }
     }
@@ -133,10 +136,15 @@ public static partial class TerminalHost
     // 近三年被参过几回(给挑人去查的名单用)
     private static int Hits(Seat seat, long actorId) => seat.Charges.Count(charge => charge.Target == actorId);
 
-    // 查过的记号：found 查实、clean 回奏无亏、wronged 曾被冤
+    // 查过的记号：found 查实、clean 回奏无亏、wronged 曾被冤(按人物编号记，有实体的就是单位编号)
     private static void Mark(Seat seat, Actor actor, string kind)
     {
         if (actor != null) seat.Marks[actor.getID()] = (MonthNow(), kind);
+    }
+
+    private static void Mark(Seat seat, PersonView person, string kind)
+    {
+        if (person.Id > 0) seat.Marks[person.Id] = (MonthNow(), kind);
     }
 
     // 给手机的考课表
@@ -144,12 +152,13 @@ public static partial class TerminalHost
     {
         int month = MonthNow();
         var rows = new JArray();
-        foreach ((Actor actor, string post, City city) in Officials(seat))
+        foreach ((PersonView person, string post, City city) in Officials(seat))
         {
-            long id = actor.getID();
+            long id = person.Id;
             var row = new JObject
             {
-                ["id"] = id.ToString(), ["name"] = actor.getName(), ["post"] = post, ["fac"] = FactionName(seat, actor), ["age"] = actor.getAge(), ["look"] = Look(actor),
+                ["id"] = id.ToString(), ["name"] = person.Name, ["post"] = post, ["fac"] = FactionName(seat, person), ["age"] = person.Age,
+                ["look"] = Look(person, seat.Realm), ["pid"] = Pid(person),
                 ["years"] = seat.Tenure.TryGetValue(id, out int since) ? Math.Max(0, (month - since) / 12) : 0
             };
             if (city != null)

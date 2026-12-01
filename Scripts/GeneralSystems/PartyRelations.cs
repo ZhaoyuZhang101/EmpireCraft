@@ -131,7 +131,7 @@ public static class PartyRelations
             if (organiser != null && organiser.CentralRatio >= 10)
             {
                 state.party_street_pressure += RallyPressure;
-                EventRecorder.RecordRoutine(empire, string.Format(LM.Get("party_rally_history"), country, organiser.Name), organiser.GetLeader());
+                PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_rally_history"), country, organiser.Name), organiser.GetLeaderPerson());
             }
         }
         foreach (FixedFaction party in opposition.Where(party => IdeologyFamilies.IsSocialist(party.Ideology)))
@@ -140,7 +140,7 @@ public static class PartyRelations
             if (labour < 40f || opinion < PublicOpinionSystem.Dissidents) continue;
             PartyFinanceSystem.Adjust(empire, "approval_strike", -4f);
             state.party_street_pressure += RallyPressure * 0.5f;
-            EventRecorder.RecordRoutine(empire, string.Format(LM.Get("party_strike_history"), country, party.Name), party.GetLeader());
+            PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_strike_history"), country, party.Name), party.GetLeaderPerson());
             break;
         }
         if (approval < 35f)
@@ -148,8 +148,8 @@ public static class PartyRelations
             FixedFaction questioner = opposition.OrderByDescending(party => party.CentralRatio).First();
             PartyFinanceSystem.Adjust(empire, "approval_interpellation", -3f);
             empire.CoreKingdom?.TryIncreaseFactionRatio(questioner, 1);
-            EventRecorder.RecordRoutine(empire, string.Format(LM.Get("party_interpellation_history"), country, questioner.Name,
-                Mathf.RoundToInt(approval)), questioner.GetLeader());
+            PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_interpellation_history"), country, questioner.Name,
+                Mathf.RoundToInt(approval)), questioner.GetLeaderPerson());
         }
     }
 

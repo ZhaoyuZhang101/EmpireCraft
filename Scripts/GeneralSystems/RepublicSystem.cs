@@ -164,7 +164,7 @@ public static class RepublicSystem
         state.abolition_pressure = Mathf.Min(100f, state.abolition_pressure + 5f + years);
         if (before < 50f && state.abolition_pressure >= 50f)
             Record(empire, string.Format(LM.Get("republic_abolition_pressure_history"), empire.GetEmpireFullName(),
-                leading.Name), leading.GetLeader());
+                leading.Name), LeaderOf(leading));
 
         InstitutionEmpireState institutions = empire.data.institution_state;
         if (institutions != null)
@@ -189,20 +189,20 @@ public static class RepublicSystem
             state.last_parliament_election = -1d;
             state.abolition_pressure = Mathf.Max(0f, state.abolition_pressure - 15f);
             Record(empire, string.Format(LM.Get("republic_abolition_cabinet_fall_history"), empire.GetEmpireFullName(),
-                governing.Name), governing.GetLeader());
+                governing.Name), LeaderOf(governing));
             return;
         }
         // 先判断能否真正推动(和平改制/退位/革命)，只有真的动起来才记"废君危机"，否则记为僵持并实打实地损失天命
         bool revolutionBefore = HasActiveRevolutionWar(empire);
         if (PushRepublic(empire, leading, () => Record(empire, string.Format(LM.Get("republic_abolition_crisis_history"),
-                empire.GetEmpireFullName(), leading.Name), leading.GetLeader())))
+                empire.GetEmpireFullName(), leading.Name), LeaderOf(leading))))
         {
             if (IsRepublic(empire) || (!revolutionBefore && HasActiveRevolutionWar(empire))) state.abolition_pressure = 0f;
             return;
         }
         empire.AddMandate(-5);
         Record(empire, string.Format(LM.Get("republic_abolition_crisis_stalled_history"), empire.GetEmpireFullName(),
-            leading.Name), leading.GetLeader());
+            leading.Name), LeaderOf(leading));
     }
 
     // 议会(没有议会看中央占比)里的非保守派政党合计占比，以及其中最大的党
@@ -259,12 +259,12 @@ public static class RepublicSystem
     public static bool CanRevolt(Empire empire, FixedFaction party)
     {
         if (!CanAbolish(empire) || party == null || !party.IsParty || party.Ban ||
-            party.Ideology == PartyIdeology.Conservatism || party.GetLeader() == null) return false;
+            party.Ideology == PartyIdeology.Conservatism || !party.HasLeader) return false;
         if (HasActiveRevolutionWar(empire)) return false;
         // 以前看正统 <30、本党所靠阶层怨气 ≥50 两条线，过线当年就起兵；现在要过"革命形势"的门：
         // 矛盾攒够、组织成形，今年还得有事点火(见 RevolutionSystem.Ready)。正统与怨气都是形势的成因
         return RevolutionSystem.Ready(empire) &&
-               (FindRebelKingdom(empire, party) != null || FindSplitLeader(empire, party) != null);
+               (FindRebelKingdom(empire, party) != null || FindSplitLeader(empire, party).Exists);
     }
 
     // Once workers and peasants are a durable majority, universal suffrage gives a
@@ -308,7 +308,7 @@ public static class RepublicSystem
                              empire.CoreKingdom.GetRegime()?.GetDominateFaction();
         if (party != null && (!party.IsParty || party.Ban)) party = null;
         PartyIdeology ideology = party?.Ideology ?? IdeologyFamilies.StateIdeology(empire);
-        Establish(empire, party, ideology, party?.GetLeader(), false, "republic_late_monarchy_history");
+        Establish(empire, party, ideology, LeaderOf(party), false, "republic_late_monarchy_history");
         return true;
     }
 
@@ -346,7 +346,7 @@ public static class RepublicSystem
             !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling()).ToList();
         if (members.Count < 2) return false;
         FixedFaction party = PartySystem.GetParties(empire)
-            .Where(candidate => candidate.GetLeader() != null && candidate.Ideology != PartyIdeology.Conservatism &&
+            .Where(candidate => candidate.HasLeader && candidate.Ideology != PartyIdeology.Conservatism &&
                 IdeologyPopulationSystem.GetEmpireShare(empire, candidate.Ideology) >=
                 IdeologyPopulationSystem.PartyFoundingShare)
             .OrderByDescending(candidate => members.Sum(member =>
@@ -360,9 +360,10 @@ public static class RepublicSystem
               Mathf.Clamp01((60f - empire.Legitimacy) / 60f) * 0.09f;
         if (UnityEngine.Random.value >= chance * RebellionSystem.ChanceFactor(empire.CoreKingdom)) return false;
 
+        Dictionary<Kingdom, int> presence = MemberCounts(party);
         List<Kingdom> coalition = members
             .Where(member => IdeologyPopulationSystem.GetKingdomShare(member, ideology) >= 0.12f ||
-                             party != null && party.AllMembers.Any(actor => actor?.kingdom == member))
+                             presence.ContainsKey(member))
             .OrderByDescending(member => IdeologyPopulationSystem.GetKingdomShare(member, ideology))
             .ThenByDescending(member => member.GetNationalPower()).Take(4).ToList();
         // 正统崩溃时理念不够的省份也会跟着离心：按理念、忠诚补足两家
@@ -410,7 +411,7 @@ public static class RepublicSystem
         snapshot.republic_revolution_party_id = party?.GetID() ?? "";
         snapshot.republic_revolution_party_name = party?.Name ?? alliance.name;
         snapshot.republic_revolution_ideology = ideology;
-        snapshot.republic_revolution_leader_id = leaderRealm.king?.id ?? party?.GetLeader()?.id ?? -1L;
+        snapshot.republic_revolution_leader_id = leaderRealm.king?.id ?? (party != null && party.HasLeader ? LeaderOf(party).Id : -1L);
         snapshot.republic_regional_coalition = true;
         snapshot.republic_regional_forced_abdication = mandateCollapse;
         snapshot.republic_regional_leader_kingdom_id = leaderRealm.id;
@@ -419,7 +420,7 @@ public static class RepublicSystem
         string text = string.Format(LM.Get(mandateCollapse ? "regional_republic_collapse_started_history"
                 : "regional_republic_started_history"), alliance.name,
             empire.GetEmpireFullName(), PartySystem.GetIdeologyName(ideology));
-        Record(empire, text, party?.GetLeader() ?? leaderRealm.king);
+        Record(empire, text, party != null && party.HasLeader ? LeaderOf(party) : PersonView.Of(leaderRealm.king));
         return true;
     }
 
@@ -464,41 +465,70 @@ public static class RepublicSystem
         return StartRevolutionWar(empire, party);
     }
 
-    private static Kingdom FindRebelKingdom(Empire empire, FixedFaction party) => empire.kingdoms_list
-        .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != empire.CoreKingdom &&
-                          RebellionSystem.CanAttempt(kingdom) && CityStabilitySystem.CanRise(kingdom.capital) &&
-                          kingdom.hasKing() && !kingdom.IsFactionRebelling() &&
-                          !kingdom.IsLocalRebelling() && !kingdom.getWars().Any() &&
-                          (party.AllMembers.Any(actor => actor?.kingdom == kingdom) ||
-                           // 无小人模式：党员实体很少，本藩国该理念支持率达到两成也算有群众基础
-                           CityPopulationSystem.AbstractPopulationEnabled &&
-                           IdeologyPopulationSystem.GetKingdomShare(kingdom, party.Ideology) >= 0.2f))
-        .OrderByDescending(kingdom => IdeologyPopulationSystem.GetKingdomShare(kingdom, party.Ideology))
-        .ThenByDescending(kingdom => party.AllMembers.Count(actor => actor?.kingdom == kingdom))
-        .ThenByDescending(kingdom => kingdom.countTotalWarriors()).FirstOrDefault();
+    private static Kingdom FindRebelKingdom(Empire empire, FixedFaction party)
+    {
+        Dictionary<Kingdom, int> presence = MemberCounts(party);
+        return empire.kingdoms_list
+            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != empire.CoreKingdom &&
+                              RebellionSystem.CanAttempt(kingdom) && CityStabilitySystem.CanRise(kingdom.capital) &&
+                              kingdom.hasKing() && !kingdom.IsFactionRebelling() &&
+                              !kingdom.IsLocalRebelling() && !kingdom.getWars().Any() &&
+                              (presence.ContainsKey(kingdom) ||
+                               // 无小人模式：党员实体很少，本藩国该理念支持率达到两成也算有群众基础
+                               CityPopulationSystem.AbstractPopulationEnabled &&
+                               IdeologyPopulationSystem.GetKingdomShare(kingdom, party.Ideology) >= 0.2f))
+            .OrderByDescending(kingdom => IdeologyPopulationSystem.GetKingdomShare(kingdom, party.Ideology))
+            .ThenByDescending(kingdom => presence.TryGetValue(kingdom, out int count) ? count : 0)
+            .ThenByDescending(kingdom => kingdom.countTotalWarriors()).FirstOrDefault();
+    }
 
-    private static Actor FindSplitLeader(Empire empire, FixedFaction party) => party.AllMembers
-        .Concat(EmpirePopulation.Enumerate(empire.kingdoms_hashset))
-        .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                        actor.hasCity() && actor.city.kingdom != null &&
-                        empire.kingdoms_hashset.Contains(actor.city.kingdom) &&
-                        RebellionSystem.CanAttempt(actor.city.kingdom) && CityStabilitySystem.CanRise(actor.city) &&
-                        actor.city != actor.city.kingdom.capital && !actor.isKing() &&
-                        PartySystem.GetAffinity(party.Ideology, actor.GetOrCreate().socialClass) >= CoreClassAffinity)
-        .Distinct().OrderByDescending(actor => IdeologyPopulationSystem.GetCityShare(actor.city, party.Ideology))
-        .ThenByDescending(actor => actor.GetFaction() == party)
-        .ThenByDescending(actor => actor.renown).FirstOrDefault();
+    // 另立一方的人：地图上的党员与帝国人口照旧；纯净地图下另加没有实体的党员(看族谱记的城)。真起事时才落成(见 StartRevolutionWar)
+    private static PersonView FindSplitLeader(Empire empire, FixedFaction party)
+    {
+        IEnumerable<PersonView> people = party.AllMembers
+            .Concat(EmpirePopulation.Enumerate(empire.kingdoms_hashset))
+            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                            actor.hasCity() && SplitSeat(empire, actor.city) != null && !actor.isKing() &&
+                            PartySystem.GetAffinity(party.Ideology, actor.GetOrCreate().socialClass) >= CoreClassAffinity)
+            .Distinct().Select(PersonView.Of).Where(person => person.Exists);
+        if (PureMapMode.Enabled)
+            people = people.Concat(PartyPeople.LivingMembers(party).Where(person =>
+                person.Body == null && person.Adult && SplitSeat(empire, person.City) != null &&
+                PartySystem.GetAffinity(party.Ideology, PartyPeople.ClassOf(person)) >= CoreClassAffinity));
+        return people.OrderByDescending(person => IdeologyPopulationSystem.GetCityShare(person.City, party.Ideology))
+            .ThenByDescending(person => FactionPeople.FactionOf(person) == party)
+            .ThenByDescending(person => person.Renown).FirstOrDefault();
+    }
+
+    // 能另立一方的城：本帝国的、能起事的外城(不是都城)
+    private static City SplitSeat(Empire empire, City city) =>
+        city?.kingdom != null && empire.kingdoms_hashset.Contains(city.kingdom) && RebellionSystem.CanAttempt(city.kingdom) &&
+        CityStabilitySystem.CanRise(city) && city != city.kingdom.capital ? city : null;
+
+    // 党员在各国的人数(按人认：纯净地图下没有实体的党员看所在城国)
+    private static Dictionary<Kingdom, int> MemberCounts(FixedFaction party)
+    {
+        var counts = new Dictionary<Kingdom, int>();
+        if (party == null) return counts;
+        foreach (PersonView member in PartyPeople.LivingMembers(party))
+        {
+            Kingdom kingdom = FactionPeople.KingdomOf(member);
+            if (kingdom == null) continue;
+            counts[kingdom] = (counts.TryGetValue(kingdom, out int count) ? count : 0) + 1;
+        }
+        return counts;
+    }
 
     // 现代革命：共和国里民意所向的理念迟迟不能经选举上台，其政党起兵推翻现政府。
     // 条件：已是共和国(不在过渡期)、没有进行中的革命战争、该党有领袖且找得到起兵的地方
     public static bool StartModernRevolution(Empire empire, FixedFaction party)
     {
         if (!IsRepublic(empire) || IsTransitioning(empire) || HasActiveRevolutionWar(empire) || party == null ||
-            !party.IsParty || party.Ban || party.GetLeader() == null) return false;
+            !party.IsParty || party.Ban || !party.HasLeader) return false;
         if (!ModernStability.PassRebellionGate(empire.CoreKingdom)) return false;
         // 同君主国的革命：要过"革命形势"的门
         if (!RevolutionSystem.Ready(empire)) return false;
-        if (FindRebelKingdom(empire, party) == null && FindSplitLeader(empire, party) == null) return false;
+        if (FindRebelKingdom(empire, party) == null && !FindSplitLeader(empire, party).Exists) return false;
         return StartRevolutionWar(empire, party, modern: true);
     }
 
@@ -511,13 +541,22 @@ public static class RepublicSystem
             "rebellion_reason_republic", party.Name);
         if (rebel == null)
         {
-            Actor leader = FindSplitLeader(empire, party);
-            splitSeat = leader?.city;
+            PersonView candidate = FindSplitLeader(empire, party);
+            splitSeat = candidate.Exists ? SplitSeat(empire, candidate.City) : null;
             splitOrigin = splitSeat?.kingdom;
             if (splitSeat == null) return false;
+            // 起事的人要实体(另立一国的君主)：没有实体的这时在他那座城落成，起不了事的并回人口
+            Actor leader = PartyPeople.Embody(candidate,
+                actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing(),
+                out bool fresh);
+            if (leader == null) return false;
             cause = RebellionSystem.Capture(splitOrigin, splitSeat, "rebellion_reason_republic", party.Name);
             rebel = splitSeat.makeOwnKingdom(leader, pRebellion: true);
-            if (rebel == null) return false;
+            if (rebel == null)
+            {
+                PartyPeople.Release(leader, fresh);
+                return false;
+            }
         }
         if (splitSeat == null) rebel.StartFactionRebelling(party);
         else if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
@@ -545,7 +584,7 @@ public static class RepublicSystem
         snapshot.republic_revolution_party_id = party.GetID();
         snapshot.republic_revolution_party_name = party.Name;
         snapshot.republic_revolution_ideology = party.Ideology;
-        snapshot.republic_revolution_leader_id = party.GetLeader()?.id ?? -1L;
+        snapshot.republic_revolution_leader_id = party.HasLeader ? LeaderOf(party).Id : -1L;
         snapshot.republic_revolution_split_realm = splitSeat != null;
         snapshot.republic_modern_revolution = modern;
         int alliedRealms = RecruitRevolutionaryRealms(empire, party, war, rebel, snapshot);
@@ -555,13 +594,13 @@ public static class RepublicSystem
         OrganizeRevolutionaryGarrison(rebel.capital, rebel);
         Record(empire, string.Format(LM.Get(modern ? "republic_modern_revolution_started_history"
                 : "republic_revolution_started_history"), party.Name,
-            rebel.GetKingdomName(), empire.GetEmpireFullName()), party.GetLeader());
+            rebel.GetKingdomName(), empire.GetEmpireFullName()), LeaderOf(party));
         if (alliedRealms > 0)
             Record(empire, string.Format(LM.Get("republic_revolution_allies_history"), alliedRealms),
-                party.GetLeader());
+                LeaderOf(party));
         if (defectors > 0 || volunteers > 0)
             Record(empire, string.Format(LM.Get("republic_revolution_forces_history"), defectors, volunteers,
-                rebel.GetKingdomName()), party.GetLeader());
+                rebel.GetKingdomName()), LeaderOf(party));
         return true;
     }
 
@@ -569,6 +608,7 @@ public static class RepublicSystem
         WarExtension.WarExtraData snapshot)
     {
         float grievance = GetCoreGrievance(empire, party) / 100f;
+        Dictionary<Kingdom, int> presence = MemberCounts(party);
         int joined = 0;
         foreach (Kingdom member in empire.kingdoms_list.ToList())
         {
@@ -578,7 +618,7 @@ public static class RepublicSystem
                 member.getWars().Any(other => other != war && !other.hasEnded())) continue;
             if (war._list_attackers.Contains(member) || war._list_defenders.Contains(member)) continue;
 
-            int supporters = party.AllMembers.Count(actor => actor != null && actor.kingdom == member);
+            int supporters = presence.TryGetValue(member, out int present) ? present : 0;
             float localSupport = IdeologyPopulationSystem.GetKingdomShare(member, party.Ideology);
             float chance = Mathf.Clamp(0.12f + 0.10f * Mathf.Min(4, supporters) +
                 0.22f * localSupport + 0.32f * grievance +
@@ -705,8 +745,9 @@ public static class RepublicSystem
         if (empire?.CoreKingdom == null || empire.IsArchived()) return;
         FixedFaction party = PartySystem.GetParties(empire)
             .FirstOrDefault(candidate => candidate.GetID() == snapshot.republic_revolution_party_id);
-        Actor leader = World.world.units?.get(snapshot.republic_revolution_leader_id);
-        if (leader == null || leader.isRekt() || !leader.isAlive()) leader = war.getMainAttacker()?.king;
+        // 领袖按人认(纯净地图下党魁可以没有实体)：出任元首时才落成(见 InstallHead)；不在了的由起事一方的君主代
+        PersonView leader = PartyPeople.Person(snapshot.republic_revolution_leader_id);
+        if (!leader.Exists) leader = PersonView.Of(war.getMainAttacker()?.king);
         Kingdom rebelKingdom = war.getMainAttacker();
         // 打成僵局、被强制停战：立宪收场或各据一方(见 RevolutionSystem.OnPeace)
         if (winner == WarWinner.Peace)
@@ -721,8 +762,8 @@ public static class RepublicSystem
             {
                 if (snapshot.republic_revolution_split_realm)
                     empire.join(rebelKingdom, pForce: true, pLegitimacyTransfer: true);
-                ApplyModernRevolution(empire, party, snapshot.republic_revolution_ideology, leader);
-                RevolutionSystem.OnVictory(empire, snapshot.republic_revolution_ideology, leader, war);
+                Actor head = ApplyModernRevolution(empire, party, snapshot.republic_revolution_ideology, leader);
+                RevolutionSystem.OnVictory(empire, snapshot.republic_revolution_ideology, head ?? leader.Body, war);
                 return;
             }
             if (winner == WarWinner.Defenders)
@@ -741,12 +782,12 @@ public static class RepublicSystem
             float revolutionaryGrievance = party == null ? RevolutionGrievance : GetCoreGrievance(empire, party);
             if (snapshot.republic_revolution_split_realm)
                 empire.join(rebelKingdom, pForce: true, pLegitimacyTransfer: true);
-            Establish(empire, party, snapshot.republic_revolution_ideology, leader,
+            Actor head = Establish(empire, party, snapshot.republic_revolution_ideology, leader,
                 OnePartyIdeologies.Contains(snapshot.republic_revolution_ideology),
-                "republic_revolution_history");
+                "republic_revolution_history") ?? leader.Body;
             ResolveRevolutionaryRoyalFate(empire, formerMonarch, royalFamily,
-                snapshot.republic_revolution_ideology, revolutionaryGrievance, leader);
-            RevolutionSystem.OnVictory(empire, snapshot.republic_revolution_ideology, leader, war);
+                snapshot.republic_revolution_ideology, revolutionaryGrievance, head);
+            RevolutionSystem.OnVictory(empire, snapshot.republic_revolution_ideology, head, war);
             return;
         }
         if (winner == WarWinner.Defenders)
@@ -840,11 +881,11 @@ public static class RepublicSystem
     }
 
     // 现代革命胜利：革命党组建新政府——改以其理念立国、领袖出任元首；一党专政理念关闭党禁，
-    // 其余理念重开选举；旧宪法作废，下次更新时颁布新宪法(第 N 部)
-    private static void ApplyModernRevolution(Empire empire, FixedFaction party, PartyIdeology ideology, Actor leader)
+    // 其余理念重开选举；旧宪法作废，下次更新时颁布新宪法(第 N 部)。返回出任元首的实体(没装上为空)
+    private static Actor ApplyModernRevolution(Empire empire, FixedFaction party, PartyIdeology ideology, PersonView leader)
     {
         ConstitutionalEconomyState state = State(empire);
-        if (state == null) return;
+        if (state == null) return null;
         string oldName = empire.GetEmpireFullName();
         if (IsOneParty(empire)) PartyBanSystem.Open(empire, "party_ban_reopened_revolution_history");
         state.republic_ideology = ideology;
@@ -853,11 +894,12 @@ public static class RepublicSystem
             PartyBanSystem.Close(empire, party, null, "party_ban_one_party_history");
         else
             state.last_parliament_election = -1d;
-        if (leader != null && !leader.isRekt() && leader.isAlive()) empire.InstallHeadOfState(leader);
+        Actor head = InstallHead(empire, leader);
         state.constitution = null;
         EnsureIdeologyBureau(empire);
         Record(empire, string.Format(LM.Get("republic_modern_revolution_history"), party?.Name ?? "",
-            PartySystem.GetIdeologyName(ideology), oldName, empire.GetEmpireFullName()), leader);
+            PartySystem.GetIdeologyName(ideology), oldName, empire.GetEmpireFullName()), head != null ? PersonView.Of(head) : leader);
+        return head;
     }
 
     private static void ResolveRegionalRepublicCoalition(War war, WarWinner winner,
@@ -883,8 +925,9 @@ public static class RepublicSystem
             }
             FixedFaction party = PartySystem.GetParties(origin)
                 .FirstOrDefault(candidate => candidate.GetID() == snapshot.republic_revolution_party_id);
-            Actor leader = party?.GetLeader() ?? World.world.units?.get(snapshot.republic_revolution_leader_id) ??
-                           leaderRealm?.king;
+            PersonView leader = LeaderOf(party);
+            if (!leader.Exists) leader = PartyPeople.Person(snapshot.republic_revolution_leader_id);
+            if (!leader.Exists) leader = PersonView.Of(leaderRealm?.king);
             Establish(origin, party, snapshot.republic_revolution_ideology, leader, false,
                 "regional_republic_abdication_history");
         }
@@ -929,7 +972,7 @@ public static class RepublicSystem
             party?.BanFaction();
             string text = string.Format(LM.Get("regional_republic_failed_history"),
                 snapshot.republic_revolution_party_name, origin.GetEmpireFullName());
-            Record(origin, text, World.world.units?.get(snapshot.republic_revolution_leader_id));
+            Record(origin, text, PartyPeople.Person(snapshot.republic_revolution_leader_id));
         }
         if (alliance != null && alliance.isAlive()) World.world.alliances.dissolveAlliance(alliance);
     }
@@ -1042,15 +1085,16 @@ public static class RepublicSystem
             ConstitutionalSuccessionSystem.HasLivingDynasty(empire) || World.world == null) return false;
         Actor incumbent = empire.Emperor;
         if (incumbent != null && !incumbent.isRekt() && incumbent.isAlive()) return false;
-        Actor leader = ParliamentSystem.GetHeadOfGovernment(empire);
-        FixedFaction party = leader?.GetFaction();
+        PersonView leader = ParliamentSystem.GetHeadOfGovernmentPerson(empire);
+        FixedFaction party = leader.Exists ? FactionPeople.FactionOf(leader) : null;
         if (party?.IsParty != true)
             party = PartySystem.GetParties(empire).OrderByDescending(candidate => candidate.CentralRatio).FirstOrDefault();
-        leader ??= party?.GetLeader();
-        leader ??= empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() &&
-            actor.isAlive() && actor.isAdult() && actor.isUnitFitToRule())
-            .OrderByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
-            .ThenByDescending(actor => actor.stewardship).ThenByDescending(actor => actor.renown).FirstOrDefault();
+        if (!leader.Exists) leader = LeaderOf(party);
+        if (!leader.Exists)
+            leader = PersonView.Of(empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() &&
+                    actor.isAlive() && actor.isAdult() && actor.isUnitFitToRule())
+                .OrderByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
+                .ThenByDescending(actor => actor.stewardship).ThenByDescending(actor => actor.renown).FirstOrDefault());
         PartyIdeology ideology = party?.Ideology ?? IdeologyFamilies.StateIdeology(empire);
         Establish(empire, party, ideology, leader, false, "constitutional_dynasty_extinct_history");
         ConstitutionalEconomyState state = State(empire);
@@ -1064,13 +1108,14 @@ public static class RepublicSystem
     }
 
     private static void Establish(Empire empire, FixedFaction party, bool oneParty, string historyKey) =>
-        Establish(empire, party, party.Ideology, party.GetLeader(), oneParty, historyKey);
+        Establish(empire, party, party.Ideology, LeaderOf(party), oneParty, historyKey);
 
-    private static void Establish(Empire empire, FixedFaction party, PartyIdeology ideology, Actor leader,
+    // 建立共和：领袖按人认，出任元首时才落成(见 InstallHead)。返回出任元首的实体(没装上为空)
+    private static Actor Establish(Empire empire, FixedFaction party, PartyIdeology ideology, PersonView leader,
         bool oneParty, string historyKey)
     {
         ConstitutionalEconomyState state = State(empire);
-        if (state == null) return;
+        if (state == null) return null;
         string formerEmperor = empire.Emperor?.getName() ?? LM.Get("label_none");
         state.previous_regime = (int)empire.CoreKingdom.GetRegime().type;
         state.deposed_royal_clan_id = empire.data.empire_specific_clan;
@@ -1088,7 +1133,8 @@ public static class RepublicSystem
         empire.CoreKingdom.GetOrCreate().is_need_to_choose_heir = false;
         empire.CoreKingdom.GetOrCreate().ideology_country_suffix = PartySystem.PickCountrySuffix(empire, ideology);
         if (oneParty && party != null) ApplyFoundingPartyRule(empire);
-        if (leader != null) empire.InstallHeadOfState(leader);
+        Actor head = InstallHead(empire, leader);
+        if (head != null) leader = PersonView.Of(head);
         empire.data.year_name = "";
 
         EnsureIdeologyBureau(empire);
@@ -1099,6 +1145,7 @@ public static class RepublicSystem
         Record(empire, LM.Get("republic_provisional_government_history"), leader);
         RecordCalendarChoice(empire);
         TributaryAbolitionService.OnMonarchyAbolished(empire);
+        return head;
     }
 
     private static void BeginTransition(ConstitutionalEconomyState state)
@@ -1134,7 +1181,7 @@ public static class RepublicSystem
         if (state?.republic_first_election_pending != true || IsTransitioning(empire) ||
             state.parliament_seats?.Count == 0) return;
         state.republic_first_election_pending = false;
-        Record(empire, LM.Get("republic_first_election_history"), ParliamentSystem.GetPrimeMinister(empire));
+        Record(empire, LM.Get("republic_first_election_history"), ParliamentSystem.GetPrimeMinisterPerson(empire));
     }
 
     #endregion
@@ -1181,8 +1228,11 @@ public static class RepublicSystem
         // 原皇族有能继承的在世者就迎回，否则由执政的保守党领袖登基
         Actor monarch = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.Get(state.deposed_royal_clan_id)
                                 ?.all_valid_members.OrderByDescending(identity => identity.age),
-                            actor => !actor.isRekt() && actor.isAdult())
-                        ?? party.GetLeader();
+                            actor => !actor.isRekt() && actor.isAdult());
+        bool fresh = false;
+        if (monarch == null)
+            monarch = PartyPeople.Embody(LeaderOf(party), actor => actor?.data != null && !actor.isRekt() && actor.isAlive(),
+                out fresh, empire.CoreKingdom.capital);
         if (monarch != null)
         {
             if (empire.Emperor?.id == monarch.id)
@@ -1190,7 +1240,11 @@ public static class RepublicSystem
                 empire.EmperorLeft();
                 empire.NewEmperor(monarch, isNew: true);
             }
-            else empire.InstallHeadOfState(monarch);
+            else if (!empire.InstallHeadOfState(monarch) && fresh)
+            {
+                PartyPeople.Release(monarch, true);
+                monarch = null;
+            }
         }
         EnsureIdeologyBureau(empire);
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(empire.CoreKingdom);
@@ -1237,27 +1291,29 @@ public static class RepublicSystem
         if (!IsRepublic(empire) || IsTransitioning(empire) ||
             State(empire)?.republic_first_election_pending == true) return;
         if (IsParliamentaryRepublic(empire) && UpdateCeremonialHead(empire, afterElection)) return;
-        Actor head = IsOneParty(empire)
-            ? PartySystem.GetParties(empire).FirstOrDefault(party => party.GetID() == State(empire).one_party_id)?.GetLeader()
-            : ParliamentSystem.GetPrimeMinister(empire);
-        head ??= empire.CoreKingdom.GetRegime()?.GetDominateFaction()?.GetLeader();
-        if (head != null && (head.isRekt() || !head.isAlive())) head = null;
+        // 党魁、首相按人认(纯净地图下多半没有实体)：出任元首时才落成(见 InstallHead)
+        PersonView head = IsOneParty(empire)
+            ? LeaderOf(PartySystem.GetParties(empire).FirstOrDefault(party => party.GetID() == State(empire).one_party_id))
+            : ParliamentSystem.GetPrimeMinisterPerson(empire);
+        if (!head.Exists) head = LeaderOf(empire.CoreKingdom.GetRegime()?.GetDominateFaction());
+        if (head.Exists && !FactionPeople.Living(head)) head = default;
         // 总理、党魁、主导派系都没有合适人选时元首不能一直空着(没有元首的国家不会宣战、结盟，正统也上不去)：
         // 先找任一政党领袖，再从核心国里挑威望最高、适合执政的成年人代理
         Actor current = empire.Emperor;
         bool vacant = current == null || current.isRekt() || !current.isAlive();
-        if (head == null && vacant)
+        if (!head.Exists && vacant)
         {
-            head = PartySystem.GetParties(empire).Select(party => party.GetLeader())
-                       .FirstOrDefault(leader => leader != null && !leader.isRekt() && leader.isAlive())
-                   ?? empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
-                                                                actor.isAdult() && actor.isUnitFitToRule())
-                       .OrderByDescending(actor => actor.renown).FirstOrDefault();
+            head = PartySystem.GetParties(empire).Select(LeaderOf).FirstOrDefault(leader => leader.Exists && FactionPeople.Living(leader));
+            if (!head.Exists)
+                head = PersonView.Of(empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
+                                                                              actor.isAdult() && actor.isUnitFitToRule())
+                    .OrderByDescending(actor => actor.renown).FirstOrDefault());
         }
-        if (head == null || head.isRekt() || head.id == empire.Emperor?.id) return;
+        if (!head.Exists || head.Body != null && (head.Body.isRekt() || head.Body.id == empire.Emperor?.id)) return;
         string previous = empire.Emperor?.getName() ?? LM.Get("label_none");
-        if (!empire.InstallHeadOfState(head)) return;
-        Record(empire, HeadOfStateHistory(empire, head, previous), head);
+        Actor installed = InstallHead(empire, head);
+        if (installed == null) return;
+        Record(empire, HeadOfStateHistory(empire, installed, previous), installed);
     }
 
     #endregion
@@ -1267,16 +1323,16 @@ public static class RepublicSystem
     private static bool UpdateCeremonialHead(Empire empire, bool afterElection)
     {
         ConstitutionalEconomyState state = State(empire);
-        Actor primeMinister = ParliamentSystem.GetPrimeMinister(empire);
+        PersonView primeMinister = ParliamentSystem.GetPrimeMinisterPerson(empire);
+        long primeMinisterId = primeMinister.Exists ? primeMinister.Id : -1L;
         Actor current = empire.Emperor;
         bool currentValid = current != null && !current.isRekt() && current.isAlive() && current.isAdult() &&
-                            current.kingdom?.GetEmpire() == empire && current.id != primeMinister?.id;
+                            current.kingdom?.GetEmpire() == empire && current.id != primeMinisterId;
         int limit = ConstitutionSystem.GetClauses(empire)?.max_terms ?? 0;
         state.head_terms ??= new Dictionary<long, int>();
-        bool TermLimited(Actor actor) => limit > 0 && state.head_terms.TryGetValue(actor.id, out int served) &&
-                                         served >= limit;
+        bool TermLimited(long id) => limit > 0 && state.head_terms.TryGetValue(id, out int served) && served >= limit;
         if (currentValid && !afterElection) return true;
-        if (currentValid && afterElection && !TermLimited(current))
+        if (currentValid && afterElection && !TermLimited(current.id))
         {
             // 议会连选连任
             state.head_terms[current.id] = (state.head_terms.TryGetValue(current.id, out int kept) ? kept : 0) + 1;
@@ -1284,18 +1340,21 @@ public static class RepublicSystem
         }
         var coalition = new HashSet<string>(ParliamentSystem.GetCoalitionIds(empire));
         IEnumerable<FixedFaction> parties = PartySystem.GetParties(empire);
-        Actor head = parties.Where(party => coalition.Contains(party.GetID()))
+        // 党员按人认(纯净地图下没有实体的也在内)，选中了出任时才落成(见 InstallHead)
+        PersonView pick = parties.Where(party => coalition.Contains(party.GetID()))
                          .Concat(parties.Where(party => !coalition.Contains(party.GetID())))
-                         .SelectMany(party => party.AllMembers)
-                         .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                         actor.kingdom?.GetEmpire() == empire && actor.id != primeMinister?.id &&
-                                         !actor.IsWarMachine() && !TermLimited(actor))
-                         .OrderByDescending(actor => coalition.Contains(actor.GetFaction()?.GetID() ?? "") ? 1 : 0)
-                         .ThenByDescending(actor => actor.renown)
+                         .SelectMany(PartyPeople.LivingMembers)
+                         .Where(person => person.Adult && FactionPeople.EmpireOf(person) == empire && person.Id != primeMinisterId &&
+                                          (person.Body == null || !person.Body.isRekt() && person.Body.isAlive() &&
+                                              !person.Body.IsWarMachine()) &&
+                                          !TermLimited(person.Id))
+                         .OrderByDescending(person => coalition.Contains(FactionPeople.FactionOf(person)?.GetID() ?? "") ? 1 : 0)
+                         .ThenByDescending(person => person.Renown)
                          .FirstOrDefault();
-        if (head == null) return currentValid;
+        if (!pick.Exists) return currentValid;
         string previous = current?.getName() ?? LM.Get("label_none");
-        if (!empire.InstallHeadOfState(head)) return currentValid;
+        Actor head = InstallHead(empire, pick);
+        if (head == null) return currentValid;
         state.head_terms[head.id] = (state.head_terms.TryGetValue(head.id, out int served) ? served : 0) + 1;
         Record(empire, string.Format(LM.Get("republic_ceremonial_head_history"), head.getName(), previous,
             GetHeadOfStateTitle(empire), head.GetFaction()?.Name ?? ""), head);
@@ -1499,29 +1558,34 @@ public static class RepublicSystem
         if (head != null && !head.isRekt() && head.isAlive()) return;
         if (IsTransitioning(empire) || State(empire)?.republic_first_election_pending == true)
         {
-            Actor successor = PartySystem.GetParties(empire)
-                                  .FirstOrDefault(party => party.Ideology == State(empire).republic_ideology)
-                                  ?.GetLeader()
-                              ?? empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() &&
-                                  actor.isAlive() && actor.isAdult()).OrderByDescending(actor => actor.renown)
-                                  .FirstOrDefault();
-            if (successor != null && empire.InstallHeadOfState(successor))
+            // 建国理念那一党的党魁(按人认，出任时才落成)，没有就从核心国里挑
+            PersonView pick = LeaderOf(PartySystem.GetParties(empire)
+                .FirstOrDefault(party => party.Ideology == State(empire).republic_ideology));
+            if (!pick.Exists)
+                pick = PersonView.Of(empire.CoreKingdom.units?.Where(actor => actor != null && !actor.isRekt() &&
+                    actor.isAlive() && actor.isAdult()).OrderByDescending(actor => actor.renown).FirstOrDefault());
+            Actor successor = InstallHead(empire, pick);
+            if (successor != null)
                 Record(empire, HeadOfStateHistory(empire, successor, head?.getName() ?? LM.Get("label_none")), successor);
             return;
         }
         UpdateHeadOfState(empire);
     }
 
-    public static Actor GetOppositionLeader(Empire empire)
+    // 反对党领袖的实体(没有实体的为空；读名字、判有没有用 GetOppositionLeaderPerson)
+    public static Actor GetOppositionLeader(Empire empire) => GetOppositionLeaderPerson(empire).Body;
+
+    // 反对党领袖(人物视图，纯净地图下可以没有实体)
+    public static PersonView GetOppositionLeaderPerson(Empire empire)
     {
         ConstitutionalEconomyState state = State(empire);
-        if (state?.parliament_seats == null || state.parliament_seats.Count == 0) return null;
+        if (state?.parliament_seats == null || state.parliament_seats.Count == 0) return default;
         FixedFaction opposition = state.parliament_seats
             .Where(seat => !ParliamentSystem.IsGoverningFaction(empire, seat.faction_id))
             .GroupBy(seat => seat.faction_id).OrderByDescending(group => group.Count())
             .Select(group => PartySystem.GetParties(empire).FirstOrDefault(party => party.GetID() == group.Key))
             .FirstOrDefault(party => party != null);
-        return opposition?.GetLeader();
+        return LeaderOf(opposition);
     }
 
     public static int GetRepublicYears(Empire empire)
@@ -1586,6 +1650,35 @@ public static class RepublicSystem
         empire.RecordHistory(directContent: content, actorId: actor?.id ?? -1L, kingdomId: empire.CoreKingdom.id);
         actor?.RecordPersonalHistory(content, "republic");
         TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
+    }
+
+    // 同上，人可以没有实体(生平记进族谱)
+    private static void Record(Empire empire, string content, PersonView person)
+    {
+        if (person.Body != null || !person.Exists)
+        {
+            Record(empire, content, person.Body);
+            return;
+        }
+        empire.RecordHistory(directContent: content, actorId: person.Id, kingdomId: empire.CoreKingdom.id);
+        person.Note(content, "republic");
+        TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
+    }
+
+    // 派系首领(人物视图；派系为空给空)
+    private static PersonView LeaderOf(FixedFaction party) => party?.GetLeaderPerson() ?? default;
+
+    // 选中的人出任元首(元首是原版君位，要实体)：有实体的直接装；纯净地图下没有实体的这时落成(先到京师，见 PartyPeople.Embody)；
+    // 装不上的、为此刚落成的并回人口。返回装上的实体
+    internal static Actor InstallHead(Empire empire, PersonView person)
+    {
+        if (!person.Exists || empire?.CoreKingdom == null) return null;
+        Actor body = PartyPeople.Embody(person, actor => actor?.data != null && !actor.isRekt() && actor.isAlive(),
+            out bool fresh, empire.CoreKingdom.capital);
+        if (body == null) return null;
+        if (empire.InstallHeadOfState(body)) return body;
+        PartyPeople.Release(body, fresh);
+        return null;
     }
 
     #endregion

@@ -243,7 +243,7 @@ public static partial class GentrySystem
     private static IEnumerable<SpecificClan> Rising(Empire empire)
     {
         var court = new HashSet<long>(CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire))
-            .Select(office => office?.GetActor()?.GetSpecificClan()?.id ?? -1L).Where(id => id >= 0));
+            .Select(office => office?.GetHolder().Identity?._specificClan?.id ?? -1L).Where(id => id >= 0));
         return SpecificClanManager._specificClans.Where(clan => clan != null && !clan.gentry && clan.Count > 0 &&
                                                                 (court.Contains(clan.id) ||
                                                                  clan.gentry_pedigree >= RisingFrom && RealmOf(Seat(clan)) == empire))
@@ -251,7 +251,8 @@ public static partial class GentrySystem
     }
 
     private static bool CourtHolder(Empire empire, SpecificClan clan) =>
-        CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)).Any(office => office?.GetActor()?.GetSpecificClan() == clan);
+        CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire))
+            .Any(office => office != null && office.GetHolder().Identity?._specificClan == clan);
 
     // 官缺补人(OfficeSelector.Select)：按机会挑一位世家子弟，没挑上返回空
     public static Actor Candidate(Kingdom kingdom, Func<Actor, bool> fit)
@@ -319,8 +320,10 @@ public static partial class GentrySystem
                 else if (distant == null) distant = actor;
                 continue;
             }
+            // 在任的纯数据官员(纯净地图)不挖来试落成：落成后官位跟走、没用上退回又得重来
             if (person.age < 18 || !KinRoster.Virtual(person) || person.is_concubine ||
-                EmpireLaw.EmpireLawSystem.IsImprisoned(person) || OfficeBans.Banned(person, empireId, kingdom: false)) continue;
+                EmpireLaw.EmpireLawSystem.IsImprisoned(person) || OfficeBans.Banned(person, empireId, kingdom: false) ||
+                PersonView.Of(person).InOffice) continue;
             Kingdom home = World.world.cities.get(person.virtual_city_id)?.kingdom;
             if (home == kingdom) local ??= person;
             else if (InRealm(home)) candidate ??= person;
@@ -334,6 +337,59 @@ public static partial class GentrySystem
             if (kingdom.capital != null && chosen.city != kingdom.capital) chosen.joinCity(kingdom.capital);
         }
         return fit(chosen) ? chosen : null;
+    }
+
+    // 官缺补人(按人，2026-12-01 第 7 期：纯净地图下非君主、非城主的官员是纯数据，见 OfficeSelector.SelectPerson)：
+    // 机会与挑哪一家同 Candidate；族人里地图上的照实体判，没有实体的按族谱判(fit 按人物视图)，不落成。
+    // 选中别国的族人入京为官：没有实体的改记住在京城
+    public static PersonView CandidatePerson(Kingdom kingdom, Func<PersonView, bool> fit)
+    {
+        Empire empire = kingdom?.GetEmpire();
+        float monopoly = Monopoly(kingdom);
+        if (empire?.data == null || monopoly <= 0f) return default;
+        List<SpecificClan> clans = Registered(empire);
+        if (clans.Count == 0 || UnityEngine.Random.value >= Mathf.Min(MonopolyMax, monopoly * Sway(clans))) return default;
+        for (int attempt = 0; attempt < CandidateTries; attempt++)
+        {
+            PersonView member = MemberPerson(Weighted(clans), kingdom, fit);
+            if (!member.Exists) continue;
+            ShiftFavor(empire, FavorAppoint);
+            return member;
+        }
+        return default;
+    }
+
+    private static PersonView MemberPerson(SpecificClan clan, Kingdom kingdom, Func<PersonView, bool> fit)
+    {
+        Empire empire = kingdom?.GetEmpire();
+        bool InRealm(Kingdom other) => other != null && (other == kingdom || empire != null && other.GetEmpire() == empire);
+        ActorSex? wanted = OfficeSex(kingdom);
+        PersonView distant = default;
+        foreach (PersonalClanIdentity identity in clan.LivingPeople.Where(person => wanted == null || person.sex == wanted)
+                     .OrderBy(_ => UnityEngine.Random.value))
+        {
+            if (identity.is_concubine) continue;
+            PersonView person = PersonView.Of(identity);
+            if (!person.Alive || !person.Adult || person.IsKing || person.IsCityLeader || person.InOffice) continue;
+            Kingdom home = person.Kingdom;
+            if (!InRealm(home)) continue;
+            // 外地的族人先按官位门槛筛(门槛按官位所在的国判，不看人在哪)，合格的头一位留作后备
+            if (home != kingdom)
+            {
+                if (!distant.Exists && fit(person)) distant = person;
+                continue;
+            }
+            if (fit(person)) return person;
+        }
+        if (!distant.Exists) return default;
+        // 入京为官
+        if (distant.Body != null)
+        {
+            distant.Body.joinKingdom(kingdom);
+            if (kingdom.capital != null && distant.Body.city != kingdom.capital) distant.Body.joinCity(kingdom.capital);
+        }
+        else if (kingdom.capital != null) distant.MoveTo(kingdom.capital);
+        return distant;
     }
 
     #endregion

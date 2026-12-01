@@ -69,13 +69,13 @@ public static class CourtActions
         return null;
     }
 
-    // 首领在中枢担着的官职
+    // 首领在中枢担着的官职。首领按人认(纯净地图下首领多半没有实体，任上的人看官职表，见 OfficeObject.GetHolder)
     public static List<OfficeObject> LeaderOffices(Empire empire, FixedFaction faction)
     {
-        Actor leader = faction?.GetLeader();
+        PersonView leader = faction?.GetLeaderPerson() ?? default;
         List<OfficeObject> all = empire?.data?.centerOffice?.GetAllOffices(empire);
-        if (leader == null || all == null) return new List<OfficeObject>();
-        return all.Where(office => office != null && office.GetActor() == leader).ToList();
+        if (!leader.Alive || all == null) return new List<OfficeObject>();
+        return all.Where(office => office != null && office.GetHolder().Id == leader.Id).ToList();
     }
 
     public static string DismissLeader(Empire empire, FixedFaction faction)
@@ -98,13 +98,21 @@ public static class CourtActions
 
     // ───────── 对权臣 ─────────
     public static FixedFaction MinisterFaction(Empire empire, Actor minister) =>
-        minister == null ? null : CourtSystem.Factions(empire).FirstOrDefault(faction => faction.GetLeader() == minister) ??
-                                  CourtSystem.Factions(empire).FirstOrDefault(faction => minister.GetFaction() == faction);
+        minister == null ? null : MinisterFaction(empire, PersonView.Of(minister));
+
+    // 权臣那一派：他领头的一派，不然他所在的一派。权臣按人认(纯净地图下多半没有实体，见 CourtSystem.MinisterPerson)
+    public static FixedFaction MinisterFaction(Empire empire, PersonView minister)
+    {
+        if (!minister.Alive) return null;
+        FixedFaction own = CourtSystem.FactionOf(empire, minister);
+        return CourtSystem.Factions(empire).FirstOrDefault(faction => faction.GetLeaderPerson().Id == minister.Id) ??
+               CourtSystem.Factions(empire).FirstOrDefault(faction => faction == own);
+    }
 
     public static string Appease(Empire empire)
     {
-        Actor minister = empire?.GetPowerfulMinister();
-        if (minister == null) return "court_act_no_minister";
+        PersonView minister = CourtSystem.MinisterPerson(empire);
+        if (!minister.Alive) return "court_act_no_minister";
         if (Wait(empire, "minister", "appease") > 0) return "court_act_cooldown";
         if (!TreasurySystem.TrySpend(empire.CoreKingdom, AppeaseCost(empire), TreasuryCategory.Gift)) return "court_act_poor";
         empire.data.powerful_minister_progress = Math.Max(0, empire.data.powerful_minister_progress - 12);
@@ -117,9 +125,9 @@ public static class CourtActions
     // 削权的天平：推力÷阻力
     public static float CurbScale(Empire empire, List<ScaleWeight> weights)
     {
-        Actor minister = empire?.GetPowerfulMinister();
+        PersonView minister = CourtSystem.MinisterPerson(empire);
         Actor emperor = empire?.Emperor;
-        if (minister == null || emperor == null) return 0f;
+        if (!minister.Alive || emperor == null) return 0f;
         float push = 1f, pull = 1f;
         void Push(string key, float factor)
         {
@@ -140,12 +148,12 @@ public static class CourtActions
         int loyal = CourtSystem.Factions(empire).Where(faction => faction != side && CourtSystem.FactionState(empire, faction).favor >= 60f)
             .Sum(faction => faction.CentralRatio);
         Push("court_w_loyal", 1f + Math.Min(60, loyal) / 60f);
-        Pull("court_w_minister_standing", 1f + Math.Min(1.5f, Math.Max(0, minister.renown) / 600f));
+        Pull("court_w_minister_standing", 1f + Math.Min(1.5f, Math.Max(0, minister.Renown) / 600f));
         if (side != null) Pull("court_w_minister_faction", 1f + Math.Min(60, side.CentralRatio) / 50f);
         int stage = empire.data.powerful_minister_stage;
         if (stage > 0) Pull("court_w_minister_stage", 1f + 0.35f * stage);
         if (empire.data.is_been_controlled) Pull("court_w_controlled", 1.6f);
-        if (minister.hasArmy() || CorpsSystem.IsGeneral(minister)) Pull("court_w_minister_army", 1.5f);
+        if (minister.Body?.hasArmy() == true || CorpsSystem.IsGeneral(minister)) Pull("court_w_minister_army", 1.5f);
         return push / pull;
     }
 
@@ -153,8 +161,8 @@ public static class CourtActions
     public static string Curb(Empire empire, out bool dismissed)
     {
         dismissed = false;
-        Actor minister = empire?.GetPowerfulMinister();
-        if (minister == null) return "court_act_no_minister";
+        PersonView minister = CourtSystem.MinisterPerson(empire);
+        if (!minister.Alive) return "court_act_no_minister";
         if (Wait(empire, "minister", "curb") > 0) return "court_act_cooldown";
         Mark(empire, "minister", "curb");
         float ratio = CurbScale(empire, null);

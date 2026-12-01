@@ -38,11 +38,12 @@ public static class CourtActionsPanel
         if (crisis > 0) intro.AddParagraph(width, string.Format(LM.Get("court_lbl_crisis"), crisis), 7, WideKit.Red);
 
         var ministerCard = page.BeginCard(width, "court_lbl_minister", WideKit.Red);
-        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、进度；安抚、削权要他本人在地图上(月结要他接着专权时落成)
+        // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、进度。安抚、削权按 CourtSystem.MinisterPerson 认：
+        // 纯净地图下没有实体的权臣也能安抚、削权(2026-12-01 第 7 期)；有小人的模式要他本人在地图上(月结要他接着专权时落成)
         PersonView ministerPerson = empire.GetPowerfulMinisterPerson();
-        Actor minister = ministerPerson.Body;
+        bool actionable = CourtSystem.MinisterPerson(empire).Alive;
         if (!ministerPerson.Alive) ministerCard.AddParagraph(width, LM.Get("court_lbl_no_minister"), 7, WideKit.Muted);
-        else if (minister == null)
+        else if (!actionable)
         {
             ministerCard.AddValueRow(width, 0, ministerPerson.Name, (empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · "),
                 WideKit.Value);
@@ -53,8 +54,8 @@ public static class CourtActionsPanel
         {
             var weights = new List<ScaleWeight>();
             float ratio = CourtActions.CurbScale(empire, weights);
-            FixedFaction side = CourtActions.MinisterFaction(empire, minister);
-            ministerCard.AddValueRow(width, 0, minister.getName(), (side?.Name ?? "") + " · " +
+            FixedFaction side = CourtActions.MinisterFaction(empire, ministerPerson);
+            ministerCard.AddValueRow(width, 0, ministerPerson.Name, (side?.Name ?? "") + " · " +
                 (empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · "), WideKit.Value);
             ministerCard.AddBarRow(width, 1, LM.Get("court_lbl_minister"), empire.data.powerful_minister_progress / 100f,
                 empire.data.powerful_minister_progress + "%", WideKit.Red, WideKit.Red, "#3A3F44");
@@ -82,8 +83,8 @@ public static class CourtActionsPanel
         {
             CourtFactionState state = CourtSystem.FactionState(empire, faction);
             string id = faction.GetID();
-            Actor leader = faction.GetLeader();
-            string line = $"{LM.Get("court_lbl_ratio")} {faction.CentralRatio}% · {LM.Get("court_lbl_leader")} {(leader != null && leader.isAlive() ? leader.getName() : "—")} · " +
+            PersonView leader = faction.GetLeaderPerson();
+            string line = $"{LM.Get("court_lbl_ratio")} {faction.CentralRatio}% · {LM.Get("court_lbl_leader")} {(leader.Alive ? leader.Name : "—")} · " +
                           $"{LM.Get("court_lbl_favor")} {state.favor:0} · {LM.Get("court_lbl_grievance")} {state.grievance:0} · {LM.Get("court_lbl_capital")} {state.capital:0}";
             factions.AddValueRow(width, index++, faction.Name ?? id, line, state.grievance >= 60f ? WideKit.Orange : WideKit.Value,
                 labelWidth: (width - CardPadding) * 0.22f);

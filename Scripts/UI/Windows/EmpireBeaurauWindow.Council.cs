@@ -40,14 +40,15 @@ public partial class EmpireBeaurauWindow
                     "three_departments_process", "three_departments_body", "three_departments_unlock");
                 return;
         }
-        List<Actor> members = _empire.GetCabinetMembers() ?? new List<Actor>();
+        // 阁员按人认(纯净地图下阁员多半没有实体，见 Empire.GetCabinetPeople)
+        List<PersonView> members = _empire.GetCabinetPeople();
         int size = Mathf.Max(members.Count, CourtSystem.CabinetSize(_empire));
         var (card, left, right, column) = BeginTopCard(LM.Get("cabinet_title"),
             string.Format(LM.Get("cabinet_header"), members.Count, size), "ui/icons/iconKingdom");
         float inner = _contentWidth - 12f;
 
         // 首辅：掌票拟
-        Actor leader = members.FirstOrDefault();
+        PersonView leader = members.FirstOrDefault();
         AddPersonCell(left, column, leader, LM.Get("cabinet_leader"), "#FFCC00",
             JoinDetail(FactionTag(leader), CompetenceTag(leader)));
         SimpleText drafting = AddColumnLabel(left, column, LM.Get("cabinet_drafting_power"));
@@ -56,13 +57,13 @@ public partial class EmpireBeaurauWindow
 
         // 阁席构成
         AddColumnLabel(right, column, LM.Get("cabinet_composition"));
-        List<IGrouping<FixedFaction, Actor>> blocs = members.GroupBy(actor => actor.GetFaction())
+        List<IGrouping<FixedFaction, PersonView>> blocs = members.GroupBy(person => CourtSystem.FactionOf(_empire, person))
             .OrderByDescending(group => group.Count()).ToList();
         var segments = blocs.Select(group => (FactionColor(group.Key), group.Count())).ToList();
         if (size > members.Count) segments.Add((new Color(0.2f, 0.22f, 0.19f), size - members.Count));
         if (segments.Count > 0) LegislatureCharts.CreateControlBar(right.transform, new Vector2(column, 8f), segments,
             majorityLine: true);
-        foreach (IGrouping<FixedFaction, Actor> group in blocs)
+        foreach (IGrouping<FixedFaction, PersonView> group in blocs)
         {
             string name = group.Key?.Name ?? LM.Get("senate_no_faction");
             AddColumnLabel(right, column, $"{name.ColorString(pColor: FactionColor(group.Key))} " +
@@ -77,10 +78,10 @@ public partial class EmpireBeaurauWindow
             var ministersRight = TopColumn(columns, column);
             for (int i = 1; i < size; i++)
             {
-                Actor minister = i < members.Count ? members[i] : null;
+                PersonView minister = i < members.Count ? members[i] : default;
                 AddPersonCell(i % 2 == 1 ? ministersLeft : ministersRight, column, minister,
                     LM.Get("cabinet_minister"), "#59D9FF",
-                    minister == null ? LM.Get("cabinet_vacant").ColorString("#8FA0A8")
+                    !minister.Alive ? LM.Get("cabinet_vacant").ColorString("#8FA0A8")
                         : JoinDetail(FactionTag(minister), CompetenceTag(minister)));
             }
         }
@@ -88,7 +89,7 @@ public partial class EmpireBeaurauWindow
         // 吏治与方略
         AddFooterSpacer(card, inner);
         float efficiency = CourtSystem.CabinetEfficiency(_empire);
-        float average = members.Count == 0 ? 0f : members.Average(CourtSystem.Competence);
+        float average = members.Count == 0 ? 0f : members.Average(person => CourtSystem.Competence(person));
         string corruption = (efficiency > 0f ? "-" : "+") + Mathf.Abs(efficiency * 2f).ToString("0.0") + "%";
         AddFooterLine(card, inner, string.Format(LM.Get("cabinet_efficiency"), average.ToString("0"), corruption)
             .ColorString(efficiency >= 0f ? "#65D66E" : "#E9A85B"));
@@ -154,8 +155,8 @@ public partial class EmpireBeaurauWindow
         for (int i = 0; i < coreOffices.Count && i < cores.Length; i++)
         {
             OfficeObject office = coreOffices[i];
-            Actor holder = office.GetActor();
-            if (holder?.data == null || holder.isRekt()) holder = null;
+            // 长官按人认(纯净地图下官员多半没有实体)
+            PersonView holder = CourtSystem.HolderOf(office);
             string rank = office.GetName(null);
             AddPersonCell(left, column, holder, string.IsNullOrWhiteSpace(rank) ? LM.Get(cores[i].duty) : rank, cores[i].hex,
                 JoinDetail(FactionTag(holder), LM.Get(cores[i].duty).ColorString("#C8C2B4")));
@@ -173,14 +174,13 @@ public partial class EmpireBeaurauWindow
     // 部/卿一行：色条 | 官职名(金) 长官 · 派系
     private void AddOfficeRow(AutoVertLayoutGroup column, float width, OfficeObject office)
     {
-        Actor holder = office.GetActor();
-        if (holder?.data == null || holder.isRekt()) holder = null;
+        PersonView holder = CourtSystem.HolderOf(office);
         var row = column.BeginHoriGroup(new Vector2(width, 12f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        AddColorStrip(row, holder == null ? new Color(0.2f, 0.22f, 0.19f) : FactionColor(holder.GetFaction()));
+        AddColorStrip(row, !holder.Alive ? new Color(0.2f, 0.22f, 0.19f) : FactionColor(CourtSystem.FactionOf(_empire, holder)));
         string name = office.GetOfficeName(null);
         string text = name.ColorString("#F3C34A") + " " +
-                      (holder == null ? LM.Get("cabinet_vacant").ColorString("#8FA0A8")
-                          : holder.getName() + " · " + FactionTag(holder));
+                      (!holder.Alive ? LM.Get("cabinet_vacant").ColorString("#8FA0A8")
+                          : holder.Name + " · " + FactionTag(holder));
         SimpleText label = row.AddTextIntoHoriLayout(text, true, TextAnchor.MiddleLeft, new Vector2(width - 6f, 12f));
         label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(label);
@@ -224,12 +224,18 @@ public partial class EmpireBeaurauWindow
     private static string FactionTag(Actor actor)
     {
         FixedFaction faction = Serving(actor) ? actor.GetFaction() : null;
-        return faction == null ? LM.Get("senate_no_faction").ColorString("#8FA0A8")
-            : faction.Name.ColorString(pColor: FactionColor(faction));
+        return FactionTag(faction);
     }
 
-    private static string CompetenceTag(Actor actor) => !Serving(actor) ? ""
-        : string.Format(LM.Get("cabinet_competence"), CourtSystem.Competence(actor).ToString("0")).ColorString("#C8C2B4");
+    private string FactionTag(PersonView person) =>
+        FactionTag(person.Alive ? CourtSystem.FactionOf(_empire, person) : null);
+
+    private static string FactionTag(FixedFaction faction) =>
+        faction == null ? LM.Get("senate_no_faction").ColorString("#8FA0A8")
+            : faction.Name.ColorString(pColor: FactionColor(faction));
+
+    private static string CompetenceTag(PersonView person) => !person.Alive ? ""
+        : string.Format(LM.Get("cabinet_competence"), CourtSystem.Competence(person).ToString("0")).ColorString("#C8C2B4");
 
     private void AddStrategyLine(AutoVertLayoutGroup card, float inner)
     {

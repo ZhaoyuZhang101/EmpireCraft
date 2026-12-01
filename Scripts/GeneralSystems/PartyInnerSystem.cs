@@ -55,7 +55,7 @@ public static class PartyInnerSystem
             int before = previous.TryGetValue(party.GetID(), out int seats) ? seats : 0;
             int after = allocation != null && allocation.TryGetValue(party, out int now) ? now : 0;
             party.LastSeatLoss = before > 0 ? Mathf.Clamp01((before - after) / (float)before) : 0f;
-            if (party.LastSeatLoss >= DefeatSeatLoss && party.AllMembers.Count > 1) HoldCongress(empire, party, defeat: true);
+            if (party.LastSeatLoss >= DefeatSeatLoss && LivingMembers(party).Count > 1) HoldCongress(empire, party, defeat: true);
         }
     }
 
@@ -66,14 +66,14 @@ public static class PartyInnerSystem
 
     #region 两翼与党纪
 
-    private static List<Actor> LivingMembers(FixedFaction party) =>
-        party.AllMembers.Where(actor => actor != null && !actor.isRekt() && actor.isAlive()).ToList();
+    // 在世的党员按人认(纯净地图下连没有实体的，见 PartyPeople.LivingMembers)
+    private static List<PersonView> LivingMembers(FixedFaction party) => PartyPeople.LivingMembers(party);
 
     private static void UpdateWings(FixedFaction party)
     {
-        List<Actor> members = LivingMembers(party);
-        IGrouping<PartyIdeology, Actor> wing = members.Where(actor => IdeologyPopulationSystem.Get(actor) != party.Ideology)
-            .GroupBy(IdeologyPopulationSystem.Get).OrderByDescending(group => group.Count()).FirstOrDefault();
+        List<PersonView> members = LivingMembers(party);
+        IGrouping<PartyIdeology, PersonView> wing = members.Where(person => PartyPeople.IdeologyOf(person) != party.Ideology)
+            .GroupBy(PartyPeople.IdeologyOf).OrderByDescending(group => group.Count()).FirstOrDefault();
         party.WingIdeology = wing?.Key.ToString() ?? "";
         party.WingShare = wing == null || members.Count == 0 ? 0f : wing.Count() / (float)members.Count;
     }
@@ -87,13 +87,14 @@ public static class PartyInnerSystem
     private static void Expel(Empire empire, FixedFaction party)
     {
         if (party.Discipline < 60f) return;
-        Actor leader = party.GetLeader();
-        List<Actor> expelled = LivingMembers(party)
-            .Where(actor => actor != leader && PartySystem.IdeologyDistance(IdeologyPopulationSystem.Get(actor), party.Ideology) >= ExpelDistance)
-            .OrderBy(actor => actor.data?.renown ?? 0).Take(ExpelPerYear).ToList();
-        foreach (Actor actor in expelled) actor.RemoveFaction();
+        long leader = party.GetLeaderPerson().Id;
+        List<PersonView> expelled = LivingMembers(party)
+            .Where(person => person.Id != leader &&
+                             PartySystem.IdeologyDistance(PartyPeople.IdeologyOf(person), party.Ideology) >= ExpelDistance)
+            .OrderBy(person => person.Renown).Take(ExpelPerYear).ToList();
+        foreach (PersonView person in expelled) FactionPeople.Leave(person);
         if (expelled.Count > 0)
-            Record(empire, string.Format(LM.Get("party_expel_history"), party.Name, string.Join("、", expelled.Select(actor => actor.getName()))),
+            Record(empire, string.Format(LM.Get("party_expel_history"), party.Name, string.Join("、", expelled.Select(person => person.Name))),
                 expelled[0]);
     }
 
@@ -107,12 +108,12 @@ public static class PartyInnerSystem
     private static void Purge(Empire empire, FixedFaction party)
     {
         if (party.WingShare < 0.3f || !Enum.TryParse(party.WingIdeology, out PartyIdeology wing)) return;
-        Actor leader = party.GetLeader();
-        List<Actor> purged = LivingMembers(party)
-            .Where(actor => actor != leader && IdeologyPopulationSystem.Get(actor) == wing)
-            .OrderBy(actor => actor.data?.renown ?? 0).Take(PurgeMax).ToList();
+        PersonView leader = party.GetLeaderPerson();
+        List<PersonView> purged = LivingMembers(party)
+            .Where(person => person.Id != leader.Id && PartyPeople.IdeologyOf(person) == wing)
+            .OrderBy(person => person.Renown).Take(PurgeMax).ToList();
         if (purged.Count == 0) return;
-        foreach (Actor actor in purged) actor.RemoveFaction();
+        foreach (PersonView person in purged) FactionPeople.Leave(person);
         party.Discipline = Mathf.Min(100f, party.Discipline + 10f);
         UpdateWings(party);
         Record(empire, string.Format(LM.Get("party_purge_history"), party.Name, PartySystem.GetIdeologyName(wing), purged.Count), leader);
@@ -125,51 +126,56 @@ public static class PartyInnerSystem
     private static bool NeedsCongress(FixedFaction party)
     {
         if (LivingMembers(party).Count == 0) return false;
-        Actor leader = party.GetLeader();
-        if (leader == null || party.ElectedLeaderId != leader.id) return true;
+        PersonView leader = party.GetLeaderPerson();
+        if (!leader.Exists || party.ElectedLeaderId != leader.Id) return true;
         return party.LeaderElectedAt < 0d || Date.getYearsSince(party.LeaderElectedAt) >= CongressYears;
     }
 
     // 候选人分：名望 + 政绩/5 + 在任官职 100
-    private static float Score(Actor actor) =>
-        (actor.data?.renown ?? 0) + (float)((actor.GetIdentity()?.TotalPerformance ?? 0d) / 5d) + (actor.IsOnOffice() ? 100f : 0f);
+    private static float Score(PersonView person) =>
+        person.Renown + (float)(FactionPeople.Performance(person) / 5d) + (person.IsOnOffice() ? 100f : 0f);
 
+    // 候选人、党魁按人认(纯净地图下没有实体的党员也能当选党魁)
     public static void HoldCongress(Empire empire, FixedFaction party, bool defeat)
     {
-        Actor incumbent = party.GetLeader();
-        List<Actor> candidates = LivingMembers(party)
-            .Where(actor => actor.isAdult() && (!defeat || actor != incumbent))
+        PersonView incumbent = party.GetLeaderPerson();
+        List<PersonView> candidates = LivingMembers(party)
+            .Where(person => person.Adult && (!defeat || person.Id != incumbent.Id))
             .OrderByDescending(Score).Take(3).ToList();
         if (candidates.Count == 0) return;
         bool hasWing = Enum.TryParse(party.WingIdeology, out PartyIdeology wing) && party.WingShare > 0f;
-        Actor winner = null;
+        PersonView winner = default;
         float best = float.MinValue;
-        foreach (Actor candidate in candidates)
+        foreach (PersonView candidate in candidates)
         {
-            bool wingMan = hasWing && IdeologyPopulationSystem.Get(candidate) == wing;
+            bool wingMan = hasWing && PartyPeople.IdeologyOf(candidate) == wing;
             float delegates = wingMan ? party.WingShare : 1f - party.WingShare;
             float votes = (Score(candidate) + 50f) * delegates * Random.Range(0.8f, 1.2f);
             if (votes <= best) continue;
             best = votes;
             winner = candidate;
         }
-        if (winner == null) return;
-        bool changed = incumbent != winner;
+        if (!winner.Exists) return;
+        bool changed = incumbent.Id != winner.Id;
         party.SetLeader(winner);
-        party.ElectedLeaderId = winner.id;
+        party.ElectedLeaderId = winner.Id;
         party.LeaderElectedAt = World.world?.getCurWorldTime() ?? 0d;
         FactionEditor.FollowLeaderName(party);
-        string key = defeat && incumbent != null ? "party_congress_defeat_history"
+        string key = defeat && incumbent.Exists ? "party_congress_defeat_history"
             : changed ? "party_congress_new_history" : "party_congress_kept_history";
-        Record(empire, string.Format(LM.Get(key), party.Name, winner.getName(), incumbent?.getName() ?? ""), winner);
+        Record(empire, string.Format(LM.Get(key), party.Name, winner.Name, incumbent.Exists ? incumbent.Name : ""), winner);
         // 执政党换了党魁：改推首相
         if (changed && ParliamentSystem.HasParliament(empire) &&
             empire.data?.constitutional_economy?.prime_minister_faction_id == party.GetID())
             ParliamentSystem.ReelectGovernment(empire);
+        // 一党制：领导党选出新党魁就出任元首(没有实体的这时落成，见 RepublicSystem.InstallHead)
+        if (changed && RepublicSystem.IsOneParty(empire) &&
+            empire.data?.constitutional_economy?.one_party_id == party.GetID())
+            RepublicSystem.UpdateHeadOfState(empire);
     }
 
     #endregion
 
-    private static void Record(Empire empire, string text, Actor actor) =>
-        EventRecorder.RecordRoutine(empire, $"{empire.GetEmpireFullName()}：{text}", actor);
+    private static void Record(Empire empire, string text, PersonView person) =>
+        PartyPeople.RecordRoutine(empire, $"{empire.GetEmpireFullName()}：{text}", person);
 }

@@ -83,6 +83,8 @@ public static class OfficeManager
             holder.EndOffice();
             if (holder.HasOfficeIdentity() && holder.GetIdentity()?.GetOfficeId() == pOfficeID) holder.GetIdentity().RemoveOffice();
         }
+        // 纯数据的官员(纯净地图)同样卸任
+        else office?.ReleaseVirtualHolder();
         Offices.Remove(pOfficeID);
     }
 
@@ -122,6 +124,7 @@ public static class OfficeManager
                 holder.EndOffice();
                 if (holder.HasOfficeIdentity() && holder.GetIdentity()?.GetOfficeId() == id) holder.GetIdentity().RemoveOffice();
             }
+            else Offices[id]?.ReleaseVirtualHolder();
             Offices.Remove(id);
         }
         if (stale.Count > 0) LogService.LogInfo($"[EmpireCraft][官职] 清掉没有主人的官职 {stale.Count} 条，剩 {Offices.Count} 条");
@@ -136,6 +139,21 @@ public static class OfficeManager
         if (World.world == null || !Config.game_loaded || SmoothLoader.isLoading() || UnityEngine.Time.unscaledTime < _pruneAt) return;
         _pruneAt = UnityEngine.Time.unscaledTime + 60f;
         Prune();
+        ReviewVirtualHolders();
+    }
+
+    // 纯数据官员的在任复核(纯净地图，同实体的 EmpireCraftActorCheckOffice)：下了狱、被禁锢、成了妃嫔或在位君主的配偶、
+    // 不再成年的卸任，另选他人。每分钟随清官职表走一遍
+    public static void ReviewVirtualHolders()
+    {
+        if (!PureMapMode.Enabled || Offices.Count == 0) return;
+        foreach (OfficeObject office in Offices.Values.ToList())
+        {
+            if (office == null || office.actor_id <= 0) continue;
+            PersonView holder = office.GetHolder();
+            if (!holder.Virtual || office.StillServes(holder)) continue;
+            office.ReleaseVirtualHolder();
+        }
     }
     public static List<OfficerPowerType> AllPower = new List<OfficerPowerType>
     {
@@ -209,6 +227,13 @@ public class OfficeObject
     public void DetectPower(Empire empire)
     {
         var officer = GetActor();
+        // 纯数据的官员(纯净地图)：权能按人物才干算(见 OfficePeople.CalcPower)，司生育的女官按族谱给君主记子女
+        PersonView data = officer == null ? GetHolder() : default;
+        if (data.Virtual)
+        {
+            DetectPower(empire, data);
+            return;
+        }
         foreach (var power in powers)
         {
             var newAddition = officer.CalcPower(power, empire);
@@ -234,6 +259,29 @@ public class OfficeObject
             }
         }
     }
+
+    // 没有实体的官员的权能。司生育的女官：两年一回，女官与君主都在生养的年纪、君主还能添孩子(RoyalHouseSystem.CanBirth)，
+    // 按族谱给君主记一个虚拟子嗣，生母记女官的族谱身份(VirtualGenealogySystem.AddRoyalChild，同后宫里没有实体的妃嫔)
+    private void DetectPower(Empire empire, PersonView officer)
+    {
+        foreach (var power in powers)
+        {
+            empire.data.additions.Add(OfficePeople.CalcPower(officer, power, empire));
+            if (power != OfficerPowerType.生育 || GetPregnantYear() <= 2) continue;
+            Actor king = (meta_object as Kingdom)?.king;
+            if (king?.data != null && !king.isRekt() && king.isAlive() && officer.Identity != null && officer.Sex != king.data.sex &&
+                officer.Age >= DataParentAge && officer.Age <= RealisticAgeSystem.MotherAgeMax &&
+                RealisticAgeSystem.OldEnoughToParent(king) && RealisticAgeSystem.YoungEnoughToParent(king) &&
+                RoyalHouseSystem.CanBirth(king) && UnityEngine.Random.value < DataBirthChance &&
+                VirtualGenealogySystem.AddRoyalChild(king, officer.Identity))
+                RoyalHouseSystem.NoteBirth(king, null);
+            last_pregnant_timestamp = World.world.getCurWorldTime();
+        }
+    }
+
+    // 没有实体的女官生养的起始年纪、两年一回怀上的机会(实体按原版生育率掷，约一半)
+    private const int DataParentAge = 16;
+    private const float DataBirthChance = 0.5f;
 
     public int GetPregnantYear()
     {
@@ -326,6 +374,40 @@ public class OfficeObject
         return true;
     }
 
+    // 要实体才能坐的官位：君主、城主(会调原版 setKing/setLeader)。读档后还没挂回城、国的本地官职也算(认不出是哪种)；
+    // 军中官职、中枢(含后宫)不要实体(2026-12-01 第 7 期：纯净地图下这些官员是纯数据)
+    public bool RequiresBody => is_local && !(meta_object is Army);
+
+    // 按人认的门槛(同 Accepts(Actor))：有实体的照实体；没有实体的只任不要实体的官位，按族谱判——在世、成年、
+    // 能出仕(不在押、没被禁锢，见 ActorExtension.CanServeOffice(PersonView))；后宫以外不任妃嫔与在位君主的配偶
+    public bool Accepts(PersonView person)
+    {
+        if (person.Body != null) return Accepts(person.Body);
+        if (!person.Virtual || person.Identity == null || RequiresBody) return false;
+        if (!person.Adult || !person.CanServeOffice(GetOfficeKingdom(null) ?? person.Kingdom)) return false;
+        if (leader_select_method != LeaderSelectMethod.Harem && IsConsort(person.Identity)) return false;
+        return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
+    }
+
+    // 任上的纯数据官员还任得了(同 EmpireCraftActorCheckOffice：按所在国判能不能出仕、成年；后宫以外不任妃嫔与在位君主的配偶)
+    public bool StillServes(PersonView person)
+    {
+        if (person.Body != null) return true;
+        if (!person.Alive || person.Identity == null || !person.Adult || !person.CanServeOffice(person.Kingdom)) return false;
+        return leader_select_method == LeaderSelectMethod.Harem || !IsConsort(person.Identity);
+    }
+
+    // 官位本身收不收没有实体的新人(选官先判这一层再记新人入谱，免得谁都任不上的官缺每轮记一位)：不要实体、不归古战争兼容模组管
+    public bool OpenToRecruits => !RequiresBody && !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
+
+    // 妃嫔，或在位君主的配偶(族谱上)
+    private static bool IsConsort(PersonalClanIdentity identity)
+    {
+        if (identity.is_concubine) return true;
+        PersonalClanIdentity spouse = identity.hasLover() ? SpecificClanManager.getPerson(identity.lover.identity) : null;
+        return spouse != null && spouse.is_alive && PersonView.Of(spouse).IsKing;
+    }
+
     // 这是世袭国家本国的君主之位，来的是本国的继承人
     private bool InheritsThrone(Actor actor) =>
         meta_object is Kingdom seat && seat.GetOffice() == this && seat.HasHeir() && seat.GetHeir() == actor &&
@@ -351,6 +433,8 @@ public class OfficeObject
                 RemoveActor();
             }
         }
+        // 原任是纯数据的官员(纯净地图)：一样卸任
+        else ReleaseVirtualHolder();
 
         if (actor.isRekt())
         {
@@ -430,6 +514,112 @@ public class OfficeObject
                 break;
         }
     }
+    // 按人任官(2026-12-01 朝堂人物纯数据化第 7 期：纯净地图下非君主、非城主的官员是纯数据)：
+    // 有实体的照 SetActor；没有实体的只任不要实体的官位(RequiresBody 为假)，官身、在任、官职编号写进按人物编号放的扩展数据
+    // (PersonExtras)，生平、族谱官名、历任照实体的写法记；不搬家(同实体任中枢官)
+    public void SetPerson(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            SetActor(person.Body);
+            return;
+        }
+        if (!Accepts(person)) return;
+        PersonalClanIdentity personal = person.Identity;
+        // 人物表条目立刻建好(族谱里添的丁这时才有人物编号，见 People.Create)：特质(officer)记在人物表上；记作任过官(死后留在表里，同实体)
+        EmpireCraft.Scripts.Data.Person record = People.Track(personal) ?? People.OfIdentity(personal.id);
+        if (record == null) return;
+        record.served = true;
+        person = PersonView.Of(personal);
+        long id = person.Id;
+        if (id <= 0) return;
+        if (actor_id == id && GetHolder().Virtual) return;
+        // 原任卸任
+        Actor originalActor = GetActor();
+        if (originalActor != null && !originalActor.isRekt())
+        {
+            originalActor.EndOffice();
+            if (originalActor.HasOfficeIdentity()) originalActor.GetIdentity().RemoveOffice();
+            else RemoveActor();
+        }
+        else ReleaseVirtualHolder();
+        // 本人从别的官位调来：先卸那边
+        OfficeObject previous = person.CurrentOffice;
+        if (previous != null && previous != this)
+        {
+            OfficeIdentity held = PersonExtras.Get(id)?.officeIdentity;
+            if (held != null && held.GetOfficeId() == previous.OfficeID) held.RemoveOffice();
+            else previous.RemoveActor();
+        }
+        bool isReappointment = history_officers.Contains(person.Name);
+        ActorExtension.ActorExtraData data = PersonExtras.GetOrCreate(id);
+        if (data.personal_identity <= 0) data.personal_identity = personal.id;
+        Kingdom kingdom = person.Kingdom ?? GetOfficeKingdom();
+        // 官身：科举国家的官身由科举给；没考过的(宗族、世家、新入谱的人)也给一份(同 InitialIdentity：律令制以外不掉级)
+        OfficeIdentity identity = data.officeIdentity;
+        if (kingdom?.GetRegime()?.GetLeaderSelectMethod() != LeaderSelectMethod.Exam || identity == null)
+        {
+            var fresh = new OfficeIdentity
+            {
+                actor_id = id,
+                honoraryOfficial = 8,
+                meritLevel = 10,
+                peerageType = PeerageType.Civil
+            };
+            OfficialRankSystem.CarryOver(identity, fresh, kingdom);
+            data.officeIdentity = identity = fresh;
+        }
+        identity.actor_id = id;
+        identity.SetOfficeId(OfficeID, person);
+        // 同实体"officer"特质的动作：复任去掉"officerLeave"
+        person.RemoveTrait("officerLeave");
+        person.AddTrait("officer");
+        identity.ChangeOfficialLevel(officeType, person);
+        OfficialRankSystem.OnAppointed(person, this);
+        data.OfficeId = OfficeID;
+        data.is_on_office = true;
+        actor_id = id;
+        timestamp = World.world.getCurWorldTime();
+        string empireName = kingdom?.IsInEmpire() == true && kingdom.GetEmpire() != null
+            ? kingdom.GetEmpire().GetEmpireName() + " | "
+            : "";
+        personal.SetOfficeName(empireName + GetName());
+        string officeHistoryKey = isReappointment ? "personal_history_office_reappointed" : "personal_history_office_started";
+        person.Note(string.Format(LM.Get(officeHistoryKey), GetName(meta_object)));
+        FactionPeople.InvalidateHolders();
+    }
+
+    // 纯数据的官员卸任(纯净地图)：官身里记着这个官位的照 RemoveOffice(连带 RemoveActor)，不然直接 RemoveActor。
+    // 任上的人有实体、或官位空着的不管；纯净地图下记着的人已故、查无此人的也清掉(记入历任)
+    public void ReleaseVirtualHolder()
+    {
+        if (actor_id <= 0) return;
+        PersonView holder = GetHolder();
+        if (holder.Virtual)
+        {
+            OfficeIdentity identity = PersonExtras.Get(holder.Id)?.officeIdentity;
+            if (identity != null && identity.GetOfficeId() == OfficeID) identity.RemoveOffice();
+            else RemoveActor();
+            return;
+        }
+        if (PureMapMode.Enabled && World.world?.units?.get(actor_id) == null) RemoveActor();
+    }
+
+    // 任上的人按人认(2026-12-01 朝堂人物纯数据化第 7 期：纯净地图下官员是纯数据，见 Docs/virtual-people-phase7)：
+    // 有实体的照 GetActor；没有实体的按记着的人物编号认族谱人，扩展数据记着他在这个官位上才算(PersonExtras)。
+    // 只读名字、判身份、显示用它；要实体才能办的事(原版城主君主)仍用 GetActor
+    public PersonView GetHolder()
+    {
+        Actor actor = GetActor();
+        if (actor != null) return PersonView.Of(actor);
+        if (actor_id <= 0) return default;
+        // 先看扩展数据(一次字典查找)：多数空缺是实体死了、扩展数据已删，不必再按编号翻人物表与族谱
+        ActorExtension.ActorExtraData extra = PersonExtras.Get(actor_id);
+        if (extra == null || !extra.is_on_office || extra.OfficeId != OfficeID) return default;
+        PersonView person = PersonView.Of(actor_id, -1L);
+        return person.Virtual ? person : default;
+    }
+
     public Actor GetActor()
     {
         var res = World.world.units.get(actor_id);
@@ -473,16 +663,46 @@ public class OfficeObject
         {
             return -1;
         }
-        if (GetActor() == null)
+        // 纯数据的官员(纯净地图)也算在任
+        if (GetActor() == null && !GetHolder().Virtual)
         {
             return -1;
         }
         return Date.getYearsSince(this.timestamp);
     }
 
+    // 纯数据的官员离任(纯净地图)：照实体的写法记历任、生平，扩展数据里卸任；"officer" 换成 "officerLeave"、
+    // 帝国里的官阶归 -1(同实体"officerLeave"特质的动作)。卸了任的人记进候补官员(见 OfficeCandidateRoster)
+    private void RetireData()
+    {
+        ActorExtension.ActorExtraData data = PersonExtras.Get(actor_id);
+        bool serving = data != null && data.is_on_office && data.OfficeId == OfficeID;
+        if (!serving && !PureMapMode.Enabled) return;
+        PersonView person = PersonView.Of(actor_id, -1L);
+        if (person.Exists && !string.IsNullOrEmpty(person.Name)) history_officers.Add(person.Name);
+        if (person.Virtual)
+        {
+            if (person.HasTrait("officer"))
+            {
+                person.RemoveTrait("officer");
+                person.AddTrait("officerLeave");
+                if (person.Kingdom?.IsInEmpire() == true) data?.officeIdentity?.ChangeOfficialLevel(-1, person);
+            }
+            person.Note(string.Format(LM.Get("personal_history_office_left"), GetName(meta_object)));
+        }
+        if (serving)
+        {
+            data.OfficeId = -1L;
+            data.is_on_office = false;
+        }
+        if (person.Virtual) OfficeCandidateRoster.Remember(person);
+        FactionPeople.InvalidateHolders();
+    }
+
     public void RemoveActor()
     {
         Actor actor = World.world.units.get(actor_id);
+        if (actor == null && actor_id > 0) RetireData();
         if (actor!=null)
         {
             if (actor.hasTrait("officer"))
@@ -643,6 +863,24 @@ public class CenterOffice
         return officers;
     }
 
+    // 考评名单(按人，2026-12-01 第 7 期)：地图上挂着官员特质的人(同 GetAllOfficers)，加上官职表里任上的纯数据官员
+    public List<PersonView> GetAllHolders(Empire empire)
+    {
+        var holders = new List<PersonView>();
+        var seen = new HashSet<long>();
+        foreach (Actor actor in GetAllOfficers(empire))
+        {
+            PersonView person = PersonView.Of(actor);
+            if (person.Exists && seen.Add(person.Id)) holders.Add(person);
+        }
+        foreach (OfficeObject office in GetAllOffices(empire))
+        {
+            PersonView holder = office?.GetHolder() ?? default;
+            if (holder.Virtual && seen.Add(holder.Id)) holders.Add(holder);
+        }
+        return holders;
+    }
+
     public List<OfficeObject> GetAllOffices(Empire empire)
     {
         List<OfficeObject> offices = new List<OfficeObject>();
@@ -689,5 +927,132 @@ public class CenterOffice
             }
         }
         return offices;
+    }
+}
+
+// 纯数据官员的读写(2026-12-01 朝堂人物纯数据化第 7 期：纯净地图下非君主、非城主的官员没有实体)。
+// 有实体的人一律照实体的老写法；没有实体的按人物视图(族谱、人物表)与按人物编号放的扩展数据(PersonExtras)
+public static class OfficePeople
+{
+    // 从城的背景人口记一位新人入谱(不生成实体，见 PersonRecruit)，人物表条目立刻建好：才干按所在城补上(见 People.FillStats，
+    // 取样不算君主城主)，intelligence 给定的(科举按考分)照用。group：要从哪组背景人口出(科举照考生那组，见 ExamSystem)
+    public static PersonView Recruit(City city, PersonRecruit.Kind kind, int intelligence = -1,
+        EmpireCraft.Scripts.Data.PopGroup group = null)
+    {
+        PersonalClanIdentity identity = PersonRecruit.Record(city, kind, group);
+        if (identity == null) return default;
+        EmpireCraft.Scripts.Data.Person record = People.Track(identity);
+        if (record != null)
+        {
+            if (record.city <= 0) record.city = city.data.id;
+            People.FillStats(record, city);
+            if (intelligence >= 0) record.intelligence = intelligence;
+        }
+        PersonView person = PersonView.Of(identity);
+        OfficeCandidateRoster.Remember(person);
+        return person;
+    }
+
+    // 权能(同 OverallHelperFunc.CalcPower，按人物才干)：没有实体的没有原版等级，按一级算
+    public static EmpireAddition CalcPower(PersonView officer, OfficerPowerType type, Empire empire)
+    {
+        if (officer.Body != null || !officer.Exists) return officer.Body.CalcPower(type, empire);
+        var additions = new EmpireAddition();
+        int stewardship = officer.Stat("stewardship"), intelligence = officer.Stat("intelligence");
+        switch (type)
+        {
+            case OfficerPowerType.审核:
+                FixedFaction faction = FactionPeople.FactionOf(officer);
+                FixedFaction dominate = empire?.CoreKingdom?.GetRegime()?.GetDominateFaction();
+                // 同实体(IsSameFactionWithEmpire)：派系与主导派系相同(都没有也算)×2，没有派系 ×1，别的派系 ×-1
+                additions.addition[type] = faction == dominate ? intelligence * 2 : faction == null ? intelligence : -intelligence;
+                break;
+            case OfficerPowerType.军事:
+                additions.addition[type] = officer.Stat("warfare");
+                break;
+            case OfficerPowerType.建设:
+            case OfficerPowerType.礼仪:
+            case OfficerPowerType.财政:
+            case OfficerPowerType.人事:
+                additions.addition[type] = stewardship;
+                break;
+            case OfficerPowerType.教育:
+            case OfficerPowerType.天子智教:
+            case OfficerPowerType.宗教:
+                additions.addition[type] = intelligence;
+                break;
+            case OfficerPowerType.天子护理:
+            case OfficerPowerType.天子政教:
+                additions.addition[type] = DataLevel * 5;
+                break;
+            case OfficerPowerType.生育:
+                long emperorIdentity = empire?.Emperor?.GetPersonalIdentity()?.id ?? -1L;
+                additions.addition[type] = officer.Identity == null || emperorIdentity <= 0 ? 0
+                    : KinRoster.Children(officer.Identity).Count(child => child.father == emperorIdentity || child.mother == emperorIdentity);
+                break;
+        }
+        return additions;
+    }
+
+    private const int DataLevel = 1;
+
+    // 科名高低：进士 3、贡士 2、举人 1
+    public static int ExamRank(PersonView person) =>
+        person.HasTrait("jingshi") ? 3 : person.HasTrait("gongshi") ? 2 : person.HasTrait("juren") ? 1 : 0;
+
+    // 中举、会试中式的考生补一份官身(同 ExamSystem 给实体的那份)
+    public static OfficeIdentity EnsureIdentity(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            OfficeIdentity own = person.Body.GetIdentity();
+            if (own != null) return own;
+            own = new OfficeIdentity { actor_id = person.Body.getID() };
+            person.Body.SetIdentity(own, true);
+            return own;
+        }
+        // 族谱里添的丁先建人物表条目，才有人物编号(见 People.Create)
+        if (person.Identity != null && person.Record == null && People.Track(person.Identity) != null) person = PersonView.Of(person.Identity);
+        if (person.Id <= 0) return null;
+        ActorExtension.ActorExtraData data = PersonExtras.GetOrCreate(person.Id);
+        if (data.personal_identity <= 0 && person.Identity != null) data.personal_identity = person.Identity.id;
+        return data.officeIdentity ??= new OfficeIdentity
+        {
+            actor_id = person.Id,
+            honoraryOfficial = 8,
+            meritLevel = 10,
+            peerageType = PeerageType.Civil
+        };
+    }
+
+    // 年终考评的等第(同 actor.AddOfficeExamLevel：记最近四次，再按政绩定官阶)
+    public static void AddExamLevel(PersonView person, EmpireExamLevel level)
+    {
+        if (person.Body != null)
+        {
+            person.Body.AddOfficeExamLevel(level);
+            return;
+        }
+        OfficeIdentity identity = person.GetIdentity();
+        if (identity == null) return;
+        identity.empireExamLevels ??= new List<EmpireExamLevel>();
+        identity.empireExamLevels.Add(level);
+        if (identity.empireExamLevels.Count > 4) identity.empireExamLevels.RemoveAt(0);
+        JudgeOfficeLevel(person, identity);
+    }
+
+    // 同 actor.JudgeOfficeLevel：律令制走政绩阶梯(定档时名望 +5)，别的政体只升不降
+    private static void JudgeOfficeLevel(PersonView person, OfficeIdentity identity)
+    {
+        Kingdom kingdom = person.Kingdom;
+        if (kingdom?.GetRegime()?.type != RegimeType.LvLing || !OfficialRankSystem.UsesPerformanceLadder(kingdom))
+        {
+            OfficialRankSystem.OnPerformance(person);
+            return;
+        }
+        double p = identity.TotalPerformance;
+        int direct = p > 1600 ? 0 : p > 1300 ? 1 : p > 1000 ? 2 : 5 - (int)Math.Floor(5 * p / 1000.0f) + 3;
+        identity.honoraryOfficial = direct;
+        person.AddRenown(5);
     }
 }

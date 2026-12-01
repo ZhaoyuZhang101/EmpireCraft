@@ -170,14 +170,16 @@ public static class ConsortKinSystem
         try
         {
             if (empire?.data == null || !empire.data.powerful_minister_is_consort_kin) return;
-            Actor emperor = empire.Emperor, kin = empire.GetPowerfulMinister();
-            if (emperor?.data == null || !emperor.isAlive() || !emperor.isAdult() || kin?.data == null ||
+            // 外戚权臣按人认(纯净地图下多半没有实体，不落成)
+            Actor emperor = empire.Emperor;
+            PersonView kin = CourtSystem.MinisterPerson(empire);
+            if (emperor?.data == null || !emperor.isAlive() || !emperor.isAdult() || !kin.Alive ||
                 RulerQualitySystem.Indulgent(emperor)) return;
             float chance = PurgeBase + Mathf.Clamp((emperor.stats["stewardship"] - 10f) * 0.01f, -0.04f, 0.1f);
             if (RulerQualitySystem.Of(emperor) == RulerQualitySystem.Grade.Weak) chance *= 0.5f;
             if (UnityEngine.Random.value >= chance) return;
             float success = Mathf.Clamp(0.35f + empire.Mandate / 200f - empire.data.powerful_minister_progress / 300f +
-                                        (emperor.renown - kin.renown) / 2000f, 0.1f, 0.85f);
+                                        (emperor.renown - kin.Renown) / 2000f, 0.1f, 0.85f);
             if (UnityEngine.Random.value < success) Purge(empire, emperor, kin);
             else Backfire(empire, emperor, kin);
         }
@@ -187,34 +189,30 @@ public static class ConsortKinSystem
         }
     }
 
-    private static void Purge(Empire empire, Actor emperor, Actor kin)
+    private static void Purge(Empire empire, Actor emperor, PersonView kin)
     {
-        string kinName = kin.getName();
+        string kinName = kin.Name;
         Kingdom core = empire.CoreKingdom;
-        int fortune = Math.Max(0, kin.money);
-        if (fortune > 0)
-        {
-            kin.data.money = 0;
-            core.AddMoney(fortune, TreasuryCategory.RecoveredFunds);
-        }
-        kin.data.renown = kin.renown / 2;
+        int fortune = FactionPeople.Confiscate(kin);
+        if (fortune > 0) core.AddMoney(fortune, TreasuryCategory.RecoveredFunds);
+        FactionPeople.HalveRenown(kin);
         kin.BanFromOffice(empire.id);
         empire.ResetPowerfulMinister();
         empire.AddMandate(5);
         string text = string.Format(LM.Get("history_consort_purged"), emperor.getName(), kinName, MoneyDisplay.Format(fortune));
         empire.RecordHistory(directContent: text, actorId: emperor.id);
-        emperor.RecordPersonalHistory(text, relatedActorId: kin.id);
-        kin.RecordPersonalHistory(text, relatedActorId: emperor.id);
+        emperor.RecordPersonalHistory(text, relatedActorId: kin.Id);
+        kin.Note(text, relatedActorId: emperor.id);
         TranslateHelper.LogEventMessage(text, core);
     }
 
-    private static void Backfire(Empire empire, Actor emperor, Actor kin)
+    private static void Backfire(Empire empire, Actor emperor, PersonView kin)
     {
         empire.data.powerful_minister_progress = Math.Min(100, empire.data.powerful_minister_progress + 25);
         empire.AddMandate(-10);
-        string text = string.Format(LM.Get("history_consort_purge_failed"), emperor.getName(), kin.getName());
+        string text = string.Format(LM.Get("history_consort_purge_failed"), emperor.getName(), kin.Name);
         empire.RecordHistory(directContent: text, actorId: emperor.id);
-        emperor.RecordPersonalHistory(text, relatedActorId: kin.id);
+        emperor.RecordPersonalHistory(text, relatedActorId: kin.Id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
     }
 

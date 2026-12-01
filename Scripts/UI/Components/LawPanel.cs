@@ -124,12 +124,13 @@ public static class LawPanel
             int index = 0;
             foreach (JudicialOfficeInfo office in judicial.Offices)
             {
-                Actor holder = office.Holder;
-                string name = holder != null ? holder.getName() : LM.Get("law_office_vacant");
-                string hex = holder == null ? WideKit.Muted : office.Score >= 0.7f ? WideKit.Green : office.Score >= 0.45f ? WideKit.Value
+                // 在任者按人认(纯净地图下司法官多半没有实体：点开族谱生平)
+                PersonView holder = office.Person;
+                string name = holder.Alive ? holder.Name : LM.Get("law_office_vacant");
+                string hex = !holder.Alive ? WideKit.Muted : office.Score >= 0.7f ? WideKit.Green : office.Score >= 0.45f ? WideKit.Value
                     : WideKit.Orange;
                 card.AddListRow(width, index++, null, office.Office?.GetName() ?? "?", name.ColorString(hex),
-                    holder == null ? null : () => OpenActor(holder), WideKit.Soft, 96f);
+                    holder.Alive ? OpenPerson(holder) : null, WideKit.Soft, 96f);
             }
         }
         else
@@ -703,20 +704,37 @@ public static class LawPanel
             if (heirKingdom == null || kingdoms.Contains(heirKingdom))
                 result.Add((virtualHeir, LM.Get("law_scale_heir"), EmpireLawSystem.GetScale(virtualHeir, heirKingdom ?? realm)));
         }
-        AddVirtualSuspects(result, realm, kingdoms, virtualHeir.Virtual ? virtualHeir.Identity : null);
+        // 纯净地图下宠臣、在任官员多半没有实体(2026-12-01 第 7 期)：照人物视图列上(成年、算在辖内；宠臣在先)
+        var listed = new HashSet<long>(result.Select(item => item.person.Id));
+        void AddData(PersonView person, string role)
+        {
+            if (!person.Virtual || !person.Adult || person.Id <= 0 || listed.Contains(person.Id)) return;
+            Kingdom home = EmpireCraft.Scripts.Regimes.FactionPeople.KingdomOf(person);
+            if (home != null && !kingdoms.Contains(home)) return;
+            listed.Add(person.Id);
+            result.Add((person, role, EmpireLawSystem.GetScale(person, home ?? realm)));
+        }
+        if (empire != null)
+        {
+            AddData(FavouriteSystem.Person(empire), LM.Get("law_scale_role_favourite"));
+            foreach (PersonView holder in EmpireCraft.Scripts.Regimes.FactionPeople.VirtualHolders(empire))
+                AddData(holder, EmpireLawSystem.IsRoyalKin(holder, realm) ? LM.Get("law_scale_royal_kin") : LM.Get("law_scale_role_official"));
+        }
+        AddVirtualSuspects(result, realm, kingdoms, virtualHeir.Virtual ? virtualHeir.Identity : null, listed);
         return result.OrderByDescending(item => item.info.MercyWeight / Mathf.Max(0.01f, item.info.GuiltWeight))
             .ThenByDescending(item => item.person.Renown).Take(MaxScaleRows).ToList();
     }
 
     // 虚拟族人(族谱在世、地图上没有实体)里辖内有未发之罪或在押的成年人。身份照族谱判：宗室；有官名快照的算官员；
-    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。宠臣、封君、城主都是地图上的人，虚拟族人当不上；
-    // 没有实体的储君(立储不落成)上面已单列(heir)，这里跳过
+    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。封君、城主都是地图上的人，虚拟族人当不上；
+    // 没有实体的储君(立储不落成)、宠臣、在任的数据官员上面已单列(listed)，这里跳过
     private static void AddVirtualSuspects(List<(PersonView person, string role, SentencingScaleInfo info)> result, Kingdom realm,
-        HashSet<Kingdom> kingdoms, PersonalClanIdentity heir)
+        HashSet<Kingdom> kingdoms, PersonalClanIdentity heir, HashSet<long> listed)
     {
         foreach (PersonalClanIdentity identity in SpecificClanManager._globalPersonLookup.Values)
         {
-            if (identity == null || !identity.is_alive || !identity.is_virtual || identity.id == heir?.id) continue;
+            if (identity == null || !identity.is_alive || !identity.is_virtual || identity.id == heir?.id ||
+                identity.actor_id > 0 && listed.Contains(identity.actor_id)) continue;
             bool imprisoned = EmpireLawSystem.IsImprisoned(identity);
             if (!imprisoned && (identity.crime_records == null || identity.crime_records.Count == 0)) continue;
             if (!KinRoster.Virtual(identity)) continue;

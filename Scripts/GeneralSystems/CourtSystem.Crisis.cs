@@ -92,15 +92,17 @@ public static partial class CourtSystem
         }
 
         // 有成员国也不代表中枢永远不能逼宫，但必须掌握议事会、权臣或过半不忠禁军。
-        List<Actor> council = Council(empire);
+        List<PersonView> council = CouncilPeople(empire);
         List<CorpsData> palace = PalaceArmySystem.Palace(core).ToList();
         float troops = palace.Sum(corps => Mathf.Max(0f, corps.strength));
         // 禁军统领按人认(挂名的统领在地图上才有派系，见 CorpsSystem.Generals)
         float backing = palace.Where(corps => corps.loyalty < 40f && CorpsSystem.HasGeneral(corps) &&
                 supporters.Contains(CorpsSystem.GeneralView(corps).Body?.GetFaction()))
             .Sum(corps => Mathf.Max(0f, corps.strength));
-        bool controlsCourt = council.Count > 0 && council.Count(actor => supporters.Contains(actor.GetFaction())) * 2 >= council.Count;
-        bool controlsMinister = empire.GetPowerfulMinister() is Actor minister && supporters.Contains(minister.GetFaction());
+        // 阁臣、权臣按人认(纯净地图下多半没有实体)
+        bool controlsCourt = council.Count > 0 && council.Count(person => supporters.Contains(FactionOf(empire, person))) * 2 >= council.Count;
+        PersonView minister = MinisterPerson(empire);
+        bool controlsMinister = minister.Alive && supporters.Contains(FactionOf(empire, minister));
         if (power < 50f || !controlsCourt && !controlsMinister && !(troops > 0f && backing >= troops * 0.5f)) return false;
         ConstitutionalEconomyState economy = empire.data.constitutional_economy;
         if (economy?.last_coup_at >= 0d && now >= economy.last_coup_at && Date.getYearsSince(economy.last_coup_at) < 20)
