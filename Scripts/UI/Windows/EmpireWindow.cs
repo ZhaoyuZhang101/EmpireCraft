@@ -513,7 +513,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 穿越政体没有储君、权臣、后宫
             else if (!transmigrant)
             {
-                if (AddPersonRow(people, _empire.CoreKingdom.GetHeir(), LM.Get("empire_heir"), "#CC66FF")) peopleRows++;
+                // 储君按人认：没有实体的(立储不落成)照人物视图显示名字与头像
+                if (AddPersonRow(people, _empire.CoreKingdom.GetHeirPerson(), LM.Get("empire_heir"), "#CC66FF")) peopleRows++;
                 if (ParliamentSystem.HasParliament(_empire))
                 {
                     // 议会存续期间，权臣的位置改由议会选出的总理大臣占据
@@ -562,6 +563,24 @@ namespace EmpireCraft.Scripts.UI.Windows
                 .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             text.AddTextIntoVertLayout((alive ? actor.getName() : LM.Get("label_none")).ColorString(alive ? "#F2EEE2" : "#8FA0A8"),
                 true, TextAnchor.MiddleLeft, new Vector2(inner - 34f, 12f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
+            return true;
+        }
+
+        // 人物视图的一行：有实体的同上；没有实体的(虚拟族人)用族谱头像(人物表记着长相的照原版画)
+        private static bool AddPersonRow(AutoVertLayoutGroup people, PersonView person, string role, string roleHex)
+        {
+            if (person.Body != null || !person.Alive || person.Identity == null) return AddPersonRow(people, person.Body, role, roleHex);
+            float inner = RailWidth - 8f;
+            var row = people.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
+            row.transform.localPosition = Vector3.zero;
+            row.AddIdentityAvatar(person.Identity, null);
+            var text = row.BeginVertGroup(new Vector2(inner - 34f, 28f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
+                pPadding: new RectOffset(0, 0, 0, 0));
+            text.transform.localPosition = Vector3.zero;
+            text.AddTextIntoVertLayout(role.ColorString(roleHex), true, TextAnchor.MiddleLeft, new Vector2(inner - 34f, 10f))
+                .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            text.AddTextIntoVertLayout(person.Name.ColorString("#F2EEE2"), true, TextAnchor.MiddleLeft, new Vector2(inner - 34f, 12f))
+                .UseFixedFontSize(8, HorizontalWrapMode.Overflow);
             return true;
         }
 

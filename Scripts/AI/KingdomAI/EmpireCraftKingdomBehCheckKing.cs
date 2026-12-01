@@ -76,8 +76,9 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         }
         if (NeedSuccession(pKingdom))
         {
+            // 交接：挑中的虚拟族人当场落成复核(立储不落成，即位才落成，见 EmpireCraftKingdomBehCheckHeir.ResolveHeir)
             EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(pKingdom);
-            // 无小人模式：实体族人里没有继承人时，从虚拟族谱里落成一位(见 VirtualGenealogySystem.RealizeHeir)
+            // 无小人模式：继承法挑不出人时，从虚拟族谱里落成一位(见 VirtualGenealogySystem.RealizeHeir)
             if (!pKingdom.HasHeir() && !SuccessionCouncilSystem.InSession(pKingdom))
             {
                 Actor virtualHeir = VirtualGenealogySystem.RealizeHeir(pKingdom);
@@ -146,7 +147,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
     {
         pKingdom.clearKingData();
         if (!pKingdom.HasHeir()) return;
-        var heir = pKingdom.GetHeir();
+        // 即位才落成：储君没有实体(虚拟族人)的这时落成，照实体复核，不合格的并回人口、储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
+        var heir = EmpireCraftKingdomBehCheckHeir.HeirBody(pKingdom);
         if (heir == null || heir.isRekt()) return;
         Kingdom lastKingdom = null;
         if (heir.isKing() && heir.kingdom != null && !heir.kingdom.isRekt())

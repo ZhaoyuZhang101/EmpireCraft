@@ -695,19 +695,28 @@ public static class LawPanel
             if (role == null) continue;
             result.Add((PersonView.Of(actor), role, EmpireLawSystem.GetScale(actor, actor.kingdom)));
         }
-        AddVirtualSuspects(result, realm, kingdoms);
+        // 储君没有实体(立储不落成)：照人物视图列上，同地图上的储君(成年、在辖内；族谱记的城没了的算本国)
+        PersonView virtualHeir = realm.GetHeirPerson();
+        if (virtualHeir.Virtual && virtualHeir.Adult)
+        {
+            Kingdom heirKingdom = virtualHeir.Kingdom;
+            if (heirKingdom == null || kingdoms.Contains(heirKingdom))
+                result.Add((virtualHeir, LM.Get("law_scale_heir"), EmpireLawSystem.GetScale(virtualHeir, heirKingdom ?? realm)));
+        }
+        AddVirtualSuspects(result, realm, kingdoms, virtualHeir.Virtual ? virtualHeir.Identity : null);
         return result.OrderByDescending(item => item.info.MercyWeight / Mathf.Max(0.01f, item.info.GuiltWeight))
             .ThenByDescending(item => item.person.Renown).Take(MaxScaleRows).ToList();
     }
 
     // 虚拟族人(族谱在世、地图上没有实体)里辖内有未发之罪或在押的成年人。身份照族谱判：宗室；有官名快照的算官员；
-    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。储君、宠臣、封君、城主都是地图上的人，虚拟族人当不上
+    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。宠臣、封君、城主都是地图上的人，虚拟族人当不上；
+    // 没有实体的储君(立储不落成)上面已单列(heir)，这里跳过
     private static void AddVirtualSuspects(List<(PersonView person, string role, SentencingScaleInfo info)> result, Kingdom realm,
-        HashSet<Kingdom> kingdoms)
+        HashSet<Kingdom> kingdoms, PersonalClanIdentity heir)
     {
         foreach (PersonalClanIdentity identity in SpecificClanManager._globalPersonLookup.Values)
         {
-            if (identity == null || !identity.is_alive || !identity.is_virtual) continue;
+            if (identity == null || !identity.is_alive || !identity.is_virtual || identity.id == heir?.id) continue;
             bool imprisoned = EmpireLawSystem.IsImprisoned(identity);
             if (!imprisoned && (identity.crime_records == null || identity.crime_records.Count == 0)) continue;
             if (!KinRoster.Virtual(identity)) continue;

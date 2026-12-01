@@ -179,7 +179,26 @@ namespace EmpireCraft.Scripts.HelperFunc
                     color_special3 = pActor.getColor()._color_text
                 }.RecordIntoEmpire(pActor.GetEmpire());
         }
-        
+
+        // 储君没有实体(虚拟族人，立储不落成)：照族谱的名字记，颜色用本国的
+        public static void LogKingChooseHeir(Kingdom kingdom, string relation, PersonView heir)
+        {
+            if (heir.Body != null)
+            {
+                LogKingChooseHeir(kingdom, relation, heir.Body);
+                return;
+            }
+            if (kingdom != null && heir.Alive && (kingdom.IsEmpire() || kingdom.countCities() >= 5))
+                new WorldLogMessage(EmpireCraftWorldLogLibrary.king_choose_heir_log,
+                    (kingdom.GetKingdomName() ?? "") + (kingdom.GetOffice()?.GetName() ?? ""),
+                    relation,
+                    heir.Name)
+                {
+                    color_special1 = kingdom.getColor()._color_text,
+                    color_special3 = kingdom.getColor()._color_text
+                }.RecordIntoEmpire(kingdom.GetEmpire());
+        }
+
         public static void LogProvinceChangeToKingdom(Kingdom province, string name)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.province_change_to_kingdom_log,
@@ -653,7 +672,13 @@ namespace EmpireCraft.Scripts.HelperFunc
                 case MetaType.Religion:
                     return World.world?.religions?.get(targetId)?.data?.name;
                 case MetaType.Unit:
-                    return GetActorFullLogName(World.world?.units?.get(targetId));
+                {
+                    // 目标还没落成(族谱里的人，见 TemporaryFaction.DefersUnitTarget)：编号是人物表编号，照人物视图取名
+                    Actor actor = World.world?.units?.get(targetId);
+                    if (actor?.data != null && !actor.isRekt()) return GetActorFullLogName(actor);
+                    PersonView person = PersonView.Of(targetId, -1L);
+                    return person.Exists ? person.Name : "";
+                }
                 case MetaType.None:
                     return null;
                 default:

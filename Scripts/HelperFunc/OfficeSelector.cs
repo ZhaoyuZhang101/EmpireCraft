@@ -160,11 +160,12 @@ public static class OfficeSelector
                     .Where(a => a.CanServeOffice(pKingdom) && !a.IsSkeleton()).ToList();
                 if (pOffice.officeType != 13)
                 {
-                    // 先从已有、没在任的妃嫔里补；地图上没有就落成一位在本帝国的(之后作妃嫔留在地图上，见 PersonRef.Keeps)
+                    // 先从已有、没在任的妃嫔里补；地图上没有就落成一位在本帝国的(这就入宫任职，之后作妃嫔留在地图上，见 PersonRef.Keeps)。
+                    // 落成后照这个官位复核(Select 里任不上的会被退回)，任不上的当场并回人口，换下一位(至多试两位)
                     Actor consort = lives.FirstOrDefault(a => !a.IsOnOffice()) ??
-                                    KinRoster.RealizeFirst(livingConsorts.Where(a => KinRoster.Virtual(a) &&
+                                    KinRoster.RealizeFirst(livingConsorts.Where(a => KinRoster.Virtual(a) && a.age >= KinRoster.AdultAge &&
                                             KinRoster.KingdomOf(a)?.GetEmpire() == empire),
-                                        a => a.CanServeOffice(pKingdom) && !a.IsSkeleton() && !a.IsOnOffice(), 1);
+                                        a => a.CanServeOffice(pKingdom) && !a.IsSkeleton() && !a.IsOnOffice() && pOffice.Accepts(a), 2);
                     if (consort != null)
                     {
                         if (consort.city != emperor.city && emperor.city != null) consort.joinCity(emperor.city);
@@ -188,6 +189,14 @@ public static class OfficeSelector
                     {
                         return emperor.lover;
                     }
+                    // 族谱上在世的正室还没有实体(皇帝作储君时按族谱娶的，见 RoyalHouseSystem.PresentSpouse)：先按族谱判她任不任得了后位
+                    // (在押、禁锢、未成年的任不了)，任得了才落成立后；任不了、落成不了的后位空着，不另娶(他已有正室)
+                    if (!emperor.hasLover() && VirtualWife(emperor) is PersonalClanIdentity spouse)
+                    {
+                        if (!SpouseMayServe(spouse, pKingdom)) return null;
+                        Actor wife = RoyalHouseSystem.PresentSpouse(emperor);
+                        return wife != null && wife.CanServeOffice(pKingdom) ? wife : null;
+                    }
 
                     var lover = empire.getUnits().ToList().Find(a =>
                         a.CanServeOffice(pKingdom) && a.isSexFemale() && a.isAdult() && a.age <= 25 &&
@@ -207,6 +216,19 @@ public static class OfficeSelector
 
         return null;
     }
+    // 君主族谱上在世、还没有实体的正室
+    private static PersonalClanIdentity VirtualWife(Actor ruler)
+    {
+        PersonalClanIdentity self = ruler?.GetPersonalIdentity();
+        PersonalClanIdentity spouse = self != null && self.hasLover() ? SpecificClanManager.getPerson(self.lover.identity) : null;
+        return KinRoster.Virtual(spouse) ? spouse : null;
+    }
+
+    // 没有实体的人按族谱能不能任官(同 CanServeOffice 与官位的成年要求：成年、不在押、本人与祖上没被禁锢)
+    private static bool SpouseMayServe(PersonalClanIdentity person, Kingdom kingdom) =>
+        person.age >= KinRoster.AdultAge && !EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(person) &&
+        !OfficeBans.Banned(person, kingdom?.GetEmpireID() ?? -1L, kingdom: false);
+
     private static Actor TryGetFeudalElectiveRuler(OfficeObject office, Kingdom pKingdom)
     {
         if (office == null || pKingdom == null || !pKingdom.IsEmpire() ||

@@ -278,10 +278,12 @@ public static class HistoryRecordSystem
         string accession = "";
         if (coreData != null)
         {
-            if (coreData.succession_note_actor == empire.Emperor.data.id)
+            if (coreData.succession_note_actor == empire.Emperor.data.id ||
+                coreData.succession_note_identity > 0 && coreData.succession_note_identity == empire.Emperor.GetPersonalIdentity()?.id)
                 accession = empire.data.currentHistory.succession_note = coreData.succession_note ?? "";
             coreData.succession_note = "";
             coreData.succession_note_actor = -1L;
+            coreData.succession_note_identity = -1L;
         }
         if (!string.IsNullOrEmpty(accession) && LM.Has("accession_history_" + accession))
             empire.data.currentHistory.descriptions.Add(new HistoryDescription

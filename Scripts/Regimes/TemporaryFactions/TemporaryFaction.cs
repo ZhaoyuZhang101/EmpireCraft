@@ -200,6 +200,19 @@ public abstract class TemporaryFaction
     // 朝廷自己挑时走决议自带写法的(ClaimRules.json 里 auto = builtin)在这里挑、设好目标
     protected virtual bool PickBuiltinTarget() => false;
 
+    // 人物目标是族谱里还没落成的人时，发起、上奏、议决都按族谱(人物视图)认，真施行(Execute)时才由决议自己落成复核
+    // (2026-12-01，分封，见 TempFac_分封)；其余决议照旧在交付时落成(见 ClaimTargetRules.Deliver)
+    [JsonIgnore]
+    public virtual bool DefersUnitTarget => false;
+
+    // 眼下的人物目标(人物视图)：地图上的取实体；还没落成的按目标编号(人物表编号)认
+    protected PersonView UnitTargetPerson()
+    {
+        if (TargetType != MetaType.Unit) return default;
+        Actor actor = GetActorTarget();
+        return actor != null ? PersonView.Of(actor) : TargetID > 0 ? PersonView.Of(TargetID, -1L) : default;
+    }
+
     // 决议自带的候选(ClaimRules.json 里 pool = builtin)：候选怎么来的判断太专门、数据里写不下的，在各决议里列。
     // 按朝廷自己挑的先后排(没有加分项时取第一个可选的)；可以自带缘由、中间一列的数，也可以列出不可选的并写明原因
     public virtual List<ClaimTargetOption> BuiltinCandidates() => null;
@@ -250,7 +263,7 @@ public abstract class TemporaryFaction
                 if (!option.Selectable || option.Type != DesignatedType || option.Id != DesignatedID) continue;
                 // 指定的人后来又并回了人口：真要交付时落成他(复核不过的并回人口、不换人)，指定改记新编号
                 ClaimTargetOption target = option;
-                if (option.Unrealized && !ClaimTargetRules.Previewing)
+                if (option.Unrealized && !ClaimTargetRules.Previewing && !DefersUnitTarget)
                 {
                     target = ClaimTargetRules.Deliver(option, null);
                     if (target == null) return false;
@@ -274,8 +287,9 @@ public abstract class TemporaryFaction
         else if (option.Type == MetaType.City) SetCityTarget(option.City);
         else if (option.Type == MetaType.Unit)
         {
-            // 只是看看(ClaimTargetRules.Preview)时挑中还没落成的族谱人：记下他的编号，算有目标(见 PreviewingUnrealized)
-            if (option.Unrealized && ClaimTargetRules.Previewing)
+            // 只是看看(ClaimTargetRules.Preview)时挑中还没落成的族谱人：记下他的编号，算有目标(见 PreviewingUnrealized)；
+            // 施行时才落成的决议(DefersUnitTarget)也这样记
+            if (option.Unrealized && (ClaimTargetRules.Previewing || DefersUnitTarget))
             {
                 TargetType = MetaType.Unit;
                 TargetID = option.Id;
@@ -871,7 +885,9 @@ public abstract class TemporaryFaction
     // 只是看看(界面判能不能发起、朝廷会挑谁，见 ClaimTargetRules.Preview)时，挑中的是族谱里在世、还没落成的人也算有目标；
     // 真发起、真交付时不包这一层，照旧落成后用实体判(见 ClaimTargetRules.Deliver)
     // 目标编号是候选的编号(人物表编号，族谱里新添的虚拟皇子没有旧单位编号)：按人物视图认
-    private bool PreviewingUnrealized() => ClaimTargetRules.Previewing && TargetID > 0 && PersonView.Of(TargetID, -1L).Virtual;
+    // 施行时才落成的决议(DefersUnitTarget)不只是看看时也这样认
+    private bool PreviewingUnrealized() => (ClaimTargetRules.Previewing || DefersUnitTarget) && TargetID > 0 &&
+                                           PersonView.Of(TargetID, -1L).Virtual;
 
     public bool CheckTarget()
     {

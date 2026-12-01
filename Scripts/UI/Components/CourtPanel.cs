@@ -83,10 +83,10 @@ public static class CourtPanel
                     Mathf.RoundToInt(SuccessionCouncilSystem.Support(council, i)));
             AddLine(card, inner, "    " + line.ColorString("#C8C2B4"), 6);
         }
-        (Actor decider, string role) = council.stage >= 2
-            ? (null, council.decider_role)
+        (PersonView decider, string role) = council.stage >= 2
+            ? (default(PersonView), council.decider_role)
             : SuccessionCouncilSystem.Decider(empire);
-        string deciderName = council.stage >= 2 ? council.decider : decider?.getName() ?? "";
+        string deciderName = council.stage >= 2 ? council.decider : decider.Name;
         AddLine(card, inner, string.Format(L("court_succession_decider"),
             L("court_succession_decider_" + role), deciderName).ColorString("#8FA0A8"), 6);
     }

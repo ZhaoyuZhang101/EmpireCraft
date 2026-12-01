@@ -21,6 +21,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 此后照权臣流程推进：控制朝政 → 封公 → 加九锡 → 篡位(王莽代汉)；
 //   · 诛外戚：外戚专权时，成年、不昏聩荒淫的皇帝每年有机会联合近臣发难——
 //     成：外戚首领去职、永不录用、家财充公；败：事泄，皇帝反被挟制(控制度大涨、正统 -10)。
+// 不落成(2026-12-01)：太后、外戚首领都按人物视图认(ChiefPerson、Empire.EmpressDowagerPerson)，名望、娘家、在不在世照族谱读；
+// 只在真要外戚本人做事(辅政、专权、领后党、受封)时才落成(Chief)，落成后复核不过的当场并回人口。
 public static class ConsortKinSystem
 {
     private const float RegentShare = 0.5f;
@@ -31,11 +33,19 @@ public static class ConsortKinSystem
         Actor emperor = empire?.Emperor;
         if (emperor?.data == null) return null;
         SpecificClan royal = empire.EmpireSpecificClan;
-        foreach (Actor woman in new[] { empire.GetEmpressDowager(), emperor.lover })
-        {
-            SpecificClan clan = woman?.data == null ? null : woman.GetSpecificClan();
+        // 太后、皇后没有实体的看族谱上的宗族(不落成)：皇后先看原版配偶，没有再看族谱上在世的正室
+        // (没有实体的储君按族谱娶的，即位后还没落成)
+        PersonView dowager = empire.EmpressDowagerPerson();
+        Actor empress = emperor.lover;
+        PersonalClanIdentity self = emperor.GetPersonalIdentity();
+        PersonalClanIdentity wife = empress?.data == null && self != null && self.hasLover()
+            ? SpecificClanManager.getPerson(self.lover.identity) : null;
+        foreach (SpecificClan clan in new[]
+                 {
+                     dowager.Body != null ? dowager.Body.GetSpecificClan() : dowager.Identity?._specificClan,
+                     empress?.data != null ? empress.GetSpecificClan() : wife != null && wife.is_alive ? wife._specificClan : null
+                 })
             if (clan != null && (royal == null || !SpecificClanManager.SameLineage(clan, royal))) return clan;
-        }
         return null;
     }
 
@@ -46,32 +56,70 @@ public static class ConsortKinSystem
         return clan != null && own != null && SpecificClanManager.SameLineage(own, clan);
     }
 
-    // 外戚首领(大将军)
-    public static Actor Chief(Empire empire)
+    // 外戚首领(大将军)的人选，不落成：地图上的照实体判(Fit)；纯净地图下外戚宗族多是虚拟族人(以前只在地图上的人里挑，
+    // 大将军常年没人)，族谱里名望(并回人口时记下、逐年折算)高过地图上的才轮到他，按族谱判(成年、在本帝国、不是太后皇后)
+    // 只是查询(诉求判条件、加名望)：不动记下的外戚首领(见 Remember)
+    public static PersonView ChiefPerson(Empire empire) => PickChief(empire, out _, remember: false);
+
+    // 外戚首领本人：要他做事(辅政、专权、领后党、受封)时才落成，之后作外戚首领留在地图上(见 PersonRef.Keeps)；
+    // 落成后复核不过的当场并回人口，照旧用地图上的人选
+    public static Actor Chief(Empire empire) => Present(empire, PickChief(empire, out Actor onMap), onMap);
+
+    // remember：要用人的路子(Chief、辅政、专权)顺带记下地图上的首领；人选是虚拟族人的不动，等落成了(Present)再记
+    private static PersonView PickChief(Empire empire, out Actor onMap, bool remember = true)
     {
+        onMap = null;
         SpecificClan clan = ConsortClan(empire);
-        if (clan == null) return null;
-        Actor dowager = empire.GetEmpressDowager(), emperor = empire.Emperor, empress = emperor?.lover;
-        bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                 actor.isAdult() && actor != dowager && actor != empress &&
-                                 actor != emperor && !actor.isKing() &&
-                                 actor.kingdom?.GetEmpire() == empire &&
-                                 actor.CanServeOffice(empire.CoreKingdom);
-        Actor chief = clan.AllAliveMembers?.Where(Fit).OrderByDescending(actor => actor.renown).FirstOrDefault();
-        // 纯净地图下外戚宗族多是虚拟族人(以前只在地图上的人里挑，大将军常年没人)：族谱里名望(并回人口时记下、逐年折算)
-        // 高过地图上的才落成，之后作外戚首领留在地图上(见 PersonRef.Keeps)
+        if (clan == null)
+        {
+            if (remember) Remember(empire, null);
+            return default;
+        }
+        PersonView dowager = empire.EmpressDowagerPerson();
+        long empressIdentity = empire.Emperor?.GetPersonalIdentity()?.lover.identity ?? -1L;
+        onMap = clan.AllAliveMembers?.Where(actor => Fit(empire, actor, dowager.Body)).OrderByDescending(actor => actor.renown)
+            .FirstOrDefault();
+        // 族谱先筛与落成后复核(Fit 里的 CanServeOffice)同口径：在押、本人或祖上被禁锢的不算，免得每月落成又并回
+        long empireId = empire.data != null ? empire.data.id : -1L;
         PersonalClanIdentity best = clan.LivingPeople
             .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.is_concubine &&
+                             person.id != dowager.Identity?.id && person.id != empressIdentity &&
+                             !EmpireLaw.EmpireLawSystem.IsImprisoned(person) && !OfficeBans.Banned(person, empireId, kingdom: false) &&
                              KinRoster.KingdomOf(person)?.GetEmpire() == empire)
             .OrderByDescending(VirtualGenealogySystem.VirtualRenown).ThenByDescending(person => person.age).FirstOrDefault();
-        if (best != null && (chief == null || VirtualGenealogySystem.VirtualRenown(best) > chief.renown))
-            chief = KinRoster.RealizeFirst(new[] { best }, Fit, 1) ?? chief;
-        if (empire.data != null)
+        bool virtualFirst = best != null && (onMap == null || VirtualGenealogySystem.VirtualRenown(best) > onMap.renown);
+        // 记下的外戚首领(留在地图上不并回人口)只记地图上的；人选是虚拟族人的等落成了再记
+        if (remember && !virtualFirst) Remember(empire, onMap);
+        return virtualFirst ? PersonView.Of(best) : PersonView.Of(onMap);
+    }
+
+    private static Actor Present(Empire empire, PersonView chief, Actor onMap)
+    {
+        Actor actor = chief.Body;
+        if (actor == null && chief.Virtual && chief.Identity != null)
         {
-            if (chief != null) Chiefs[empire.data.id] = chief.id;
-            else Chiefs.Remove(empire.data.id);
+            Actor dowager = empire.EmpressDowagerPerson().Body;
+            actor = KinRoster.RealizeFirst(new[] { chief.Identity }, candidate => Fit(empire, candidate, dowager), 1) ?? onMap;
         }
-        return chief;
+        Remember(empire, actor);
+        return actor;
+    }
+
+    private static bool Fit(Empire empire, Actor actor, Actor dowager)
+    {
+        Actor emperor = empire.Emperor;
+        return actor?.data != null && !actor.isRekt() && actor.isAlive() &&
+               actor.isAdult() && actor != dowager && actor != emperor?.lover &&
+               actor != emperor && !actor.isKing() &&
+               actor.kingdom?.GetEmpire() == empire &&
+               actor.CanServeOffice(empire.CoreKingdom);
+    }
+
+    private static void Remember(Empire empire, Actor chief)
+    {
+        if (empire?.data == null) return;
+        if (chief != null) Chiefs[empire.data.id] = chief.id;
+        else Chiefs.Remove(empire.data.id);
     }
 
     // 各帝国眼下的外戚首领(单位编号；不存档，读档后头一回挑首领时补上)：留在地图上不并回人口
@@ -83,19 +131,24 @@ public static class ConsortKinSystem
         return empire?.data != null && Chiefs.TryGetValue(empire.data.id, out long id) && id == actor.id;
     }
 
-    // 幼主：外戚首领以大将军辅政(名望不低于朝中辅政人选的一半)
+    // 幼主：外戚首领以大将军辅政(名望不低于朝中辅政人选的一半)。先按人物视图比名望，够了才落成
     public static Actor RegentFor(Empire empire, Actor courtCandidate)
     {
-        Actor chief = Chief(empire);
-        return chief != null && chief.renown >= (courtCandidate?.renown ?? 0) * RegentShare ? chief : null;
+        float need = (courtCandidate?.renown ?? 0) * RegentShare;
+        PersonView chief = PickChief(empire, out Actor onMap);
+        if (!chief.Alive || chief.Renown < need) return null;
+        Actor actor = Present(empire, chief, onMap);
+        return actor != null && actor.renown >= need ? actor : null;
     }
 
-    // 成年皇帝庸弱、昏聩、荒淫，或年轻皇帝(不满 25 岁)有太后撑腰：外戚首领名望够了就专权
+    // 成年皇帝庸弱、昏聩、荒淫，或年轻皇帝(不满 25 岁)有太后撑腰：外戚首领名望够了就专权(够了才落成)
     public static Actor DominantFor(Empire empire, int entryInfluence)
     {
         if (!Backed(empire)) return null;
-        Actor chief = Chief(empire);
-        return chief != null && chief.renown >= entryInfluence ? chief : null;
+        PersonView chief = PickChief(empire, out Actor onMap);
+        if (!chief.Alive || chief.Renown < entryInfluence) return null;
+        Actor actor = Present(empire, chief, onMap);
+        return actor != null && actor.renown >= entryInfluence ? actor : null;
     }
 
     public static bool Backed(Empire empire)
@@ -103,7 +156,7 @@ public static class ConsortKinSystem
         Actor emperor = empire?.Emperor;
         if (emperor?.data == null) return false;
         // 宗室外戚一派独大时外戚随时有撑腰(见 FactionBalanceSystem)
-        return RulerQualitySystem.IsBad(emperor) || emperor.getAge() < YoungEmperor && empire.GetEmpressDowager() != null ||
+        return RulerQualitySystem.IsBad(emperor) || emperor.getAge() < YoungEmperor && empire.EmpressDowagerPerson().Alive ||
                FactionBalanceSystem.BacksConsortKin(empire);
     }
 

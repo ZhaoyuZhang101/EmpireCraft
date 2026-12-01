@@ -251,9 +251,9 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
         card.AddColorStrip(width, ParseColor(record.realm_color, Color.gray));
         string caption = FamousTalentSystem.TitleText(record).ColorString(FamousTalentSystem.KindHex(record.kind));
         string name = $"{record.name} {FamousTalentSystem.RankName(record.rank).ColorString(FamousTalentSystem.RankHex(record.rank))}";
-        // 转成了虚拟族人的：头像按人物表画，点了去族谱列传(没有实体打不开原版人物窗)
+        // 转成了虚拟族人的：头像按人物表画，点了去宗族窗的本人概览(没有实体打不开原版人物窗)
         UnityAction open = actor != null ? () => UIHelper.actorClick(actor)
-            : view.Identity != null ? () => SpecificClanWindow.ShowFor(view.Identity, SpecificClanWindow.Page.Biography)
+            : view.Identity != null ? () => SpecificClanWindow.ShowFor(view.Identity, SpecificClanWindow.Page.Profile)
             : null;
         if (actor == null && view.Identity != null)
             card.AddIdentityRow(width, view.Identity,

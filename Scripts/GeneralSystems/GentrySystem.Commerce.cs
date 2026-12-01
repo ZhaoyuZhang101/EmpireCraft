@@ -306,19 +306,49 @@ public static partial class GentrySystem
                                                Seat(clan).kingdom is { } kb && !ka.isEnemy(kb))
                 .OrderBy(_ => UnityEngine.Random.value).FirstOrDefault();
             if (b == null) return;
-            Actor groom = MarriageCandidate(a, male: true), bride = MarriageCandidate(b, male: false);
-            if (groom == null || bride == null || KinshipRules.AreCloseKin(bride, groom)) return;
-            PersonalClanIdentity head = groom.GetPersonalIdentity();
-            if (head == null || !head.IsFreeToMarry(-2L)) return;
-            if (head.hasLover() && head.IsFreeToMarry(-2L)) head.lover = (-1L, -1L);
-            head.setLover(bride);
-            if (!head.hasLover()) return;
-            groom.setLover(bride);
-            bride.setLover(groom);
-            if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();
-            if (groom.kingdom != null && bride.kingdom != groom.kingdom) bride.joinKingdom(groom.kingdom);
-            if (groom.city != null && bride.city != groom.city) bride.joinCity(groom.city);
-            string text = string.Format(LM.Get("gentry_intermarry_history"), JunWang(a), groom.getName(), JunWang(b), bride.getName());
+            PersonalClanIdentity groomPerson = MarriageCandidate(a, male: true), bridePerson = MarriageCandidate(b, male: false);
+            // 近亲按族谱先判，免得落成了又结不成
+            if (groomPerson == null || bridePerson == null || KinshipRules.AreCloseKin(bridePerson, groomPerson) ||
+                !groomPerson.IsFreeToMarry(-2L)) return;
+            string groomName, brideName;
+            if (KinRoster.Virtual(groomPerson) && KinRoster.Virtual(bridePerson))
+            {
+                // 两边都没有实体：按族谱结亲(本宗承嗣的一方为主)，不落成；新娘记到新郎所在的城
+                PersonalClanIdentity head = groomPerson.IsHeirPriority() || !bridePerson.IsHeirPriority() ? groomPerson : bridePerson;
+                if (!VirtualGenealogySystem.Wed(head, head == groomPerson ? bridePerson : groomPerson)) return;
+                PersonView groomView = PersonView.Of(groomPerson), brideView = PersonView.Of(bridePerson);
+                if (groomView.City != null) brideView.MoveTo(groomView.City);
+                groomName = groomView.Name;
+                brideName = brideView.Name;
+            }
+            else
+            {
+                // 有一边在地图上：另一边这就落成成婚；结不成的，为这门亲事刚落成的当场并回人口
+                bool groomFresh = KinRoster.Virtual(groomPerson), brideFresh = KinRoster.Virtual(bridePerson);
+                Actor groom = Present(groomPerson), bride = groom == null ? null : Present(bridePerson);
+                PersonalClanIdentity head = groom?.GetPersonalIdentity();
+                bool married = false;
+                if (head != null && bride != null && !KinshipRules.AreCloseKin(bride, groom))
+                {
+                    if (head.hasLover() && head.IsFreeToMarry(-2L)) head.lover = (-1L, -1L);
+                    head.setLover(bride);
+                    married = head.hasLover();
+                }
+                if (!married)
+                {
+                    if (groomFresh) VirtualGenealogySystem.Unrealize(groom);
+                    if (brideFresh) VirtualGenealogySystem.Unrealize(bride);
+                    return;
+                }
+                groom.setLover(bride);
+                bride.setLover(groom);
+                if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();
+                if (groom.kingdom != null && bride.kingdom != groom.kingdom) bride.joinKingdom(groom.kingdom);
+                if (groom.city != null && bride.city != groom.city) bride.joinCity(groom.city);
+                groomName = groom.getName();
+                brideName = bride.getName();
+            }
+            string text = string.Format(LM.Get("gentry_intermarry_history"), JunWang(a), groomName, JunWang(b), brideName);
             NoteClan(a, "clan_history_gentry_cause", text);
             NoteClan(b, "clan_history_gentry_cause", text);
             Record(Seat(a), text);
@@ -330,19 +360,17 @@ public static partial class GentrySystem
         }
     }
 
-    // 族中可婚的成年人(实体优先，没有就把虚拟族人落成实体)
-    private static Actor MarriageCandidate(SpecificClan clan, bool male)
-    {
-        foreach (PersonalClanIdentity person in clan.LivingPeople.Where(person => person.sex == (male ? ActorSex.Male : ActorSex.Female) &&
-                                                                             person.age >= 16 && person.age <= (male ? 45 : 30) &&
-                                                                             !person.is_concubine && person.IsFreeToMarry(-2L))
-                     .OrderBy(person => person.is_virtual ? 1 : 0).Take(3))
-        {
-            Actor actor = person.is_virtual ? person.Realize() : person._actor;
-            if (actor?.data != null && !actor.isRekt() && actor.isAlive()) return actor;
-        }
-        return null;
-    }
+    // 族中可婚的成年人(实体优先)：只挑人、不落成(见 Intermarry)
+    private static PersonalClanIdentity MarriageCandidate(SpecificClan clan, bool male) =>
+        clan.LivingPeople.Where(person => person.sex == (male ? ActorSex.Male : ActorSex.Female) &&
+                                          person.age >= 16 && person.age <= (male ? 45 : 30) &&
+                                          !person.is_concubine && person.IsFreeToMarry(-2L) &&
+                                          (KinRoster.OnMap(person) || KinRoster.Virtual(person)))
+            .OrderBy(person => person.is_virtual ? 1 : 0).FirstOrDefault();
+
+    // 地图上的直接取；没有实体的这就落成(成婚用)
+    private static Actor Present(PersonalClanIdentity person) =>
+        KinRoster.OnMap(person) ? person._actor : KinRoster.RealizeFirst(new[] { person }, actor => actor.isAlive(), 1);
 
     // 两国之间大家族的联姻、跨境分号(一年一算，见 OpinionOf)
     private static readonly Dictionary<(long, long), (int marriages, int branches)> Ties = new();

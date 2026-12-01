@@ -2473,7 +2473,6 @@ public class Empire : MetaObject<EmpireData>
             {
                 var originalEmperor = Emperor;
                 var originalHasHeir = CoreKingdom.HasHeir();
-                Actor originalHeir = originalHasHeir ? CoreKingdom.GetHeir() : null;
                 Kingdom candidate = null;
                 foreach (var k in tKingdoms)
                 {
@@ -2504,6 +2503,11 @@ public class Empire : MetaObject<EmpireData>
                 }
                 if (candidate != null)
                 {
+                    // 皇帝不在、由储君入主新中央即是即位：先挑定入主的国，再落成没有实体的储君(立储不落成)并复核
+                    // (以前先落成、找不到有城的成员国就作罢，储君留在地图上)
+                    Actor originalHeir = originalHasHeir && (originalEmperor == null || originalEmperor.isRekt())
+                        ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(CoreKingdom)
+                        : originalHasHeir ? CoreKingdom.GetHeir() : null;
                     string imperial = InstitutionSystem.GetCustomsCulture(this);
                     CoreKingdom = candidate;
                     SyncCoreKingdomReference();
@@ -3560,54 +3564,71 @@ public class Empire : MetaObject<EmpireData>
         return dominant != null && dominant.TotalPower > 0 && actor?.GetFaction() == dominant;
     }
 
-    private Actor GetEmperorMother()
+    // 太后与皇帝生母按人物视图认，不落成(2026-12-01)：以前转成了虚拟族人的一问就落成(每月挑权臣、每回议立、
+    // 外戚撑腰、界面上看定策者都会问)，之后作太后、生母一直留在地图上。现在名字、名望、娘家、在不在世都按人物视图读，
+    // 只有真要她本人出面(临朝称制做权臣)时才落成，见 PresentDowager
+    private PersonView EmperorMotherPerson()
     {
         Actor emperor = Emperor;
-        if (emperor == null || emperor.isRekt()) return null;
+        if (emperor == null || emperor.isRekt()) return default;
         Actor mother = emperor.getParents()?.Where(parent => parent != null && !parent.isRekt() &&
             parent.isSexFemale()).OrderByDescending(parent => parent.renown).FirstOrDefault();
+        PersonView view = PersonView.Of(mother);
         if (mother == null)
         {
             PersonalClanIdentity identity = emperor.GetPersonalIdentity();
-            // 生母转成了虚拟族人的落成一次，之后作君主生母留在地图上(见 PersonRef.Keeps)
-            mother = identity?.mother > 0 ? PresentHere(SpecificClanManager.getPerson(identity.mother)) : null;
+            view = identity?.mother > 0 ? PersonHere(SpecificClanManager.getPerson(identity.mother)) : default;
         }
-        return mother != null && !mother.isRekt() && mother.isAdult() && mother.isSexFemale() &&
-            mother.kingdom?.GetEmpire() == this ? mother : null;
+        return view.Alive && view.Adult && view.Sex == ActorSex.Female && view.Kingdom?.GetEmpire() == this ? view : default;
     }
 
-    // 族谱里在世的人：在本帝国的虚拟族人才落成(在别处的落成了也用不上，又会被并回人口)
-    private Actor PresentHere(PersonalClanIdentity person) =>
-        KinRoster.OnMap(person) ? person._actor
-            : KinRoster.KingdomOf(person)?.GetEmpire() == this ? PersonRef.Present(person) : null;
+    // 族谱里在世的人：地图上的照实体；在本帝国的虚拟族人按族谱认(在别处的不算)
+    private PersonView PersonHere(PersonalClanIdentity person) =>
+        KinRoster.OnMap(person) ? PersonView.Of(person._actor)
+            : KinRoster.Virtual(person) && KinRoster.KingdomOf(person)?.GetEmpire() == this ? PersonView.Of(person) : default;
 
-    private Actor GetPreviousEmperorWife()
+    private PersonView PreviousEmperorWifePerson()
     {
         EmpireCraftHistory previousReign = data.history?.LastOrDefault(history => history != null && history.id > 0);
-        if (previousReign == null) return null;
+        if (previousReign == null) return default;
         Actor previousEmperor = World.world.units.get(previousReign.id);
         SpecificClanManager._actorToPersonLookup.TryGetValue(previousReign.id, out var previousIdentity);
         previousIdentity ??= previousEmperor?.GetPersonalIdentity();
-        Actor wife = previousIdentity?.hasLover() == true
-            ? PresentHere(SpecificClanManager.getPerson(previousIdentity.lover.identity))
-            : null;
-        wife ??= previousEmperor?.lover;
-        return IsValidRegencyCandidate(wife) && wife.isSexFemale() ? wife : null;
+        PersonView wife = previousIdentity?.hasLover() == true
+            ? PersonHere(SpecificClanManager.getPerson(previousIdentity.lover.identity))
+            : default;
+        if (!wife.Alive) wife = PersonView.Of(previousEmperor?.lover);
+        return ValidRegency(wife) && wife.Sex == ActorSex.Female ? wife : default;
     }
 
-    // 议立新君的定策者：皇位空缺时先帝的皇后即太后(见 SuccessionCouncilSystem)
-    public Actor GetEmpressDowagerForCouncil() => GetPreviousEmperorWife();
+    // 太后能不能辅政(同 IsValidRegencyCandidate；没有实体的按人物视图：成年、在本帝国)
+    private bool ValidRegency(PersonView person) =>
+        person.Body != null ? IsValidRegencyCandidate(person.Body)
+            : person.Alive && person.Adult && person.Kingdom?.GetEmpire() == this;
 
-    private Actor GetPreferredEmpressDowager(out bool isFormerEmpress)
+    // 议立新君的定策者：皇位空缺时先帝的皇后即太后(见 SuccessionCouncilSystem)；不落成
+    public PersonView EmpressDowagerForCouncil() => PreviousEmperorWifePerson();
+
+    private PersonView PreferredEmpressDowager(out bool isFormerEmpress)
     {
-        Actor formerEmpress = GetPreviousEmperorWife();
-        if (formerEmpress != null)
+        PersonView formerEmpress = PreviousEmperorWifePerson();
+        if (formerEmpress.Alive)
         {
             isFormerEmpress = true;
             return formerEmpress;
         }
         isFormerEmpress = false;
-        return GetEmperorMother();
+        return EmperorMotherPerson();
+    }
+
+    // 太后本人出面(临朝称制做权臣)：地图上的直接用；没有实体的这时落成，落成后复核不过的当场并回人口
+    // (之后作权臣、先君遗孀留在地图上，见 PersonRef.Keeps)
+    private Actor PresentDowager(PersonView dowager)
+    {
+        if (dowager.Body != null) return dowager.Body;
+        if (!dowager.Virtual || dowager.Identity == null) return null;
+        return KinRoster.RealizeFirst(new[] { dowager.Identity },
+            actor => IsValidRegencyCandidate(actor) && actor.isSexFemale(), 1);
     }
 
     private bool IsEmpressDowager(Actor actor)
@@ -3697,7 +3718,7 @@ public class Empire : MetaObject<EmpireData>
                 isRegent = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor);
                 isEmpressDowager = data.powerful_minister_is_empress_dowager;
                 isFormerEmpress = data.powerful_minister_is_former_empress ||
-                    (isEmpressDowager && GetPreviousEmperorWife()?.id == lockedCurrent.id);
+                    (isEmpressDowager && PreviousEmperorWifePerson().Body == lockedCurrent);
                 return lockedCurrent;
             }
         }
@@ -3714,7 +3735,9 @@ public class Empire : MetaObject<EmpireData>
         {
             // A child emperor always receives an available adult regent. Office rank and the
             // ordinary 300-influence entry gate only determine preference, never eligibility.
-            Actor dowager = GetPreferredEmpressDowager(out bool dowagerIsFormerEmpress);
+            // 太后按人物视图认，不落成；真由她临朝时才落成(见 PresentDowager)
+            PersonView dowagerPerson = PreferredEmpressDowager(out bool dowagerIsFormerEmpress);
+            Actor dowager = dowagerPerson.Body;
             normalCandidate = centralCandidates.Where(actor => actor?.id != dowager?.id)
                 .OrderByDescending(actor => actor.id == current?.id)
                 .ThenByDescending(actor => actor.id == cabinetLeader?.id)
@@ -3738,13 +3761,14 @@ public class Empire : MetaObject<EmpireData>
                 isRegent = true;
                 return consortRegent;
             }
-            if (PowerfulMinisterRules.ShouldPreferEmpressDowager(true, dowager != null,
-                    dowager?.renown ?? 0, normalCandidate != null, normalCandidate?.renown ?? 0))
+            if (PowerfulMinisterRules.ShouldPreferEmpressDowager(true, dowagerPerson.Alive,
+                    dowagerPerson.Alive ? dowagerPerson.Renown : 0, normalCandidate != null, normalCandidate?.renown ?? 0) &&
+                PresentDowager(dowagerPerson) is Actor regentDowager)
             {
                 isRegent = true;
                 isEmpressDowager = true;
                 isFormerEmpress = dowagerIsFormerEmpress;
-                return dowager;
+                return regentDowager;
             }
             if (normalCandidate != null)
             {
@@ -3911,8 +3935,8 @@ public class Empire : MetaObject<EmpireData>
         Emperor?.RecordPersonalHistory(content, relatedActorId: minister.id);
     }
 
-    // 外戚(见 ConsortKinSystem)用到的太后与重置权臣
-    public Actor GetEmpressDowager() => GetPreferredEmpressDowager(out _);
+    // 外戚(见 ConsortKinSystem)用到的太后(人物视图，不落成)与重置权臣
+    public PersonView EmpressDowagerPerson() => PreferredEmpressDowager(out _);
     public void ResetPowerfulMinister() => ClearPowerfulMinister();
 
     private void ClearPowerfulMinister()
@@ -4086,23 +4110,27 @@ public class Empire : MetaObject<EmpireData>
             .OrderByDescending(unit => unit.GetFaction() == faction)
             .ThenByDescending(unit => unit.getAge()).ThenBy(unit => unit.id).FirstOrDefault();
         // 无小人模式下宗室可能都在虚拟族谱中；只把实际要迎立的人落成，不能把“没有实体”当作皇族绝嗣。
+        // 落成后照实体复核，不合格的当场并回人口、照原顺序换下一位(以前落成了不合格的留在地图上)
+        bool realizedHeir = false;
         if (heir == null && EmpireSpecificClan != null)
-            foreach (PersonalClanIdentity person in SpecificClanManager.LineageClans(EmpireSpecificClan)
-                         .SelectMany(clan => clan.SnapshotPeople())
-                         .Where(person => person != null && person.is_alive && person.is_virtual && person.sex == ActorSex.Male &&
-                             person.age >= 18 && person.actor_id != deposed.id && person.virtual_city_id > 0 &&
-                             World.world.cities.get(person.virtual_city_id)?.kingdom?.GetEmpire() == this)
-                         .OrderByDescending(person => person.age).ThenBy(person => person.id))
-            {
-                Actor candidate = person.Realize();
-                if (candidate?.data == null || !candidate.isAlive() || candidate.isRekt() || !candidate.isAdult() ||
-                    candidate.kingdom?.GetEmpire() != this) continue;
-                heir = candidate;
-                break;
-            }
+        {
+            heir = KinRoster.RealizeFirst(SpecificClanManager.LineageClans(EmpireSpecificClan)
+                    .SelectMany(clan => clan.SnapshotPeople())
+                    .Where(person => KinRoster.Virtual(person) && person.sex == ActorSex.Male &&
+                                     person.age >= 18 && person.actor_id != deposed.id && person.virtual_city_id > 0 &&
+                                     World.world.cities.get(person.virtual_city_id)?.kingdom?.GetEmpire() == this)
+                    .OrderByDescending(person => person.age).ThenBy(person => person.id),
+                candidate => candidate?.data != null && candidate.isAlive() && !candidate.isRekt() && candidate.isAdult() &&
+                             candidate.kingdom?.GetEmpire() == this, 3);
+            realizedHeir = heir != null;
+        }
         if (heir == null) return null;
-        // 宪政继承受保护的、新君过不了继承规矩的不废(否则废了立不上，皇位落空)
-        if (ConstitutionalSuccessionSystem.ThroneBound(this) && !ConstitutionalSuccessionSystem.CanInherit(this, heir)) return null;
+        // 宪政继承受保护的、新君过不了继承规矩的不废(否则废了立不上，皇位落空)；为此刚落成的并回人口
+        if (ConstitutionalSuccessionSystem.ThroneBound(this) && !ConstitutionalSuccessionSystem.CanInherit(this, heir))
+        {
+            if (realizedHeir) VirtualGenealogySystem.Unrealize(heir);
+            return null;
+        }
         string content = string.Format(LM.Get("court_history_palace_coup"), faction.Name, deposed.getName(), heir.getName());
         TranslateHelper.LogEventOnly(content, core);
         this.RecordHistory(directContent: content, actorId: heir.id);
@@ -4427,6 +4455,8 @@ public class Empire : MetaObject<EmpireData>
         if (sibling != null) return sibling;
 
         long crownPrinceId = CoreKingdom?.GetHeir()?.id ?? -1L;
+        // 太子按人认(立储不落成，没有实体的也是太子)：虚拟族人落成前就按族谱身份除去
+        long crownPrince = CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
         Actor son = SpecificClanManager.getChildren(emperorIdentity)
             .Select(item => item.Item2)
             .Where(identity => IsDynasticHeir(identity, emperorIdentity) && identity.actor_id != crownPrinceId)
@@ -4437,7 +4467,7 @@ public class Empire : MetaObject<EmpireData>
         // 纯净地图下皇帝的兄弟、皇子多是虚拟族人(以前只认地图上的，王爵常年空着没人封)：
         // 照同样的先后(兄弟→皇子，长幼)挑成年的落成，不合格的并回人口
         bool VirtualDynast(PersonalClanIdentity identity, PersonalClanIdentity source) =>
-            KinRoster.Virtual(identity) && identity._specificClan != null &&
+            KinRoster.Virtual(identity) && identity.id != crownPrince && identity._specificClan != null &&
             SpecificClanManager.SameLineage(identity._specificClan, EmpireSpecificClan) && identity.CanHeir(source) &&
             identity.age >= KinRoster.AdultAge && KinRoster.KingdomOf(identity)?.GetEmpire() == this;
         IEnumerable<PersonalClanIdentity> virtualKin = KinRoster.Siblings(emperorIdentity)
@@ -4535,10 +4565,13 @@ public class Empire : MetaObject<EmpireData>
             if (data.legal_peerage_types.TryGetValue(title.id, out string peerageType) &&
                 peerageType != "default_peerages_2") continue;
             Actor successor = GetLegalPeerageCandidate(title, out PersonalClanIdentity predecessor);
-            // 支系承袭(有前任藩王)要过一遍册封判定：封国势大时是请封/自立，朝廷可能驳回改立
+            // 支系承袭(有前任藩王)要过一遍册封判定：封国势大时是请封/自立，朝廷可能驳回改立(改立的人选驳回时才找)
             if (successor != null && predecessor != null)
+            {
+                long branchHeirId = successor.id;
                 successor = VassalInvestitureService.ResolveVirtualSuccession(this, title, successor,
-                    GetLegalPeerageCrownCandidate(successor.id), ref predecessor);
+                    () => GetLegalPeerageCrownCandidate(branchHeirId), ref predecessor);
+            }
             if (successor != null) GrantLegalPeerage(successor, title, predecessor);
         }
     }
@@ -4718,13 +4751,16 @@ public class Empire : MetaObject<EmpireData>
                 if (partitionAsAdministration)
                     region = GeneralSystems.WorldMap.FrontierWalls.Split(region.OrderBy(city => city == title.title_capital ? 0 : 1)).First();
                 // 新设的行政区、封国以整片法理为单位：还有城在前线就整片等下一趟，免得治所落到别的城上
+                Kingdom created = null;
                 if ((existingPartitions.Count == 0 || partitionAsAdministration) && !region.Any(city => DeferPartition(city, atWar)))
                 {
-                    Kingdom created = CreateTerritorialPartition(region, title, partitionRegime,
+                    created = CreateTerritorialPartition(region, title, partitionRegime,
                         partitionAsAdministration, grantee);
                     if (created != null) existingPartitions.Add(created);
                     if (created != null && grantee != null) PartialEnfeoffment.MarkGranted(this, created);
                 }
+                // 挑中的宗王没封成(这片等下一趟、立国不成)：为这次分封刚落成的并回人口
+                if (grantee != null && created == null) PartialEnfeoffment.Unused(grantee);
             }
             if (existingPartitions.Count > 0)
                 CompleteTitlePartition(title, existingPartitions, protectedCities, atWar);
@@ -4917,9 +4953,11 @@ public class Empire : MetaObject<EmpireData>
             PersonalClanIdentity emperorIdentity = Emperor?.GetPersonalIdentity();
             var near = new HashSet<long>(KinRoster.Siblings(emperorIdentity).Concat(KinRoster.Children(emperorIdentity))
                 .Select(person => person.id));
+            // 储君按人认(立储不落成，没有实体的储君上面按单位编号除不掉)：落成前按族谱身份除去(编号循环外取一次)
+            long heirIdentity = CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
             royal = KinRoster.RealizeFirst(KinRoster.Lineage(EmpireSpecificClan)
                 .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.disinherited &&
-                                 KinRoster.KingdomOf(person)?.GetEmpire() == this)
+                                 person.id != heirIdentity && KinRoster.KingdomOf(person)?.GetEmpire() == this)
                 .OrderByDescending(person => near.Contains(person.id)).ThenByDescending(person => person.age)
                 .ThenBy(person => person.id), IsEligible, 2);
             if (royal != null) return royal;

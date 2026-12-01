@@ -164,7 +164,8 @@ public static class PalaceArmySystem
     private static Actor Successor(Empire empire, Actor former)
     {
         Kingdom core = empire.CoreKingdom;
-        Actor heir = core.HasHeir() ? core.GetHeir() : null;
+        // 改立即是即位：储君没有实体(立储不落成)的这时落成复核(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
+        Actor heir = core.HasHeir() ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(core) : null;
         if (heir?.data != null && heir != former && heir.isAlive() && !heir.isRekt()) return heir;
         bool Fit(Actor actor) => actor?.data != null && actor != former && actor.isAlive() && !actor.isRekt() && actor.isAdult() &&
                                  !actor.isKing() && actor.kingdom?.GetEmpire() == empire;

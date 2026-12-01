@@ -360,12 +360,13 @@ public static class EmperorMarkerRenderer
     private static void AddHeirAndMandate(Tooltip tooltip, Empire empire, string culture)
     {
         Kingdom core = empire.CoreKingdom;
-        Actor heir = core != null && core.HasHeir() ? core.GetHeir() : null;
-        bool designated = core != null && core.GetOrCreate().designated_heir_id >= 0;
-        tooltip.addLineText(T("emperor_tip_heir", culture), heir?.data == null
+        // 储君按人认：没有实体的(立储不落成)照族谱的名字、岁数
+        PersonView heir = core != null ? core.GetHeirPerson() : default;
+        bool designated = core != null && core.HasDesignatedHeir();
+        tooltip.addLineText(T("emperor_tip_heir", culture), !heir.Alive
                 ? T("emperor_tip_no_heir", culture)
-                : string.Format(T(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture), heir.getName(), heir.getAge()),
-            heir == null ? "#E07A5F" : Plain, pPercent: false, pLocalize: false);
+                : string.Format(T(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture), heir.Name, heir.Age),
+            !heir.Alive ? "#E07A5F" : Plain, pPercent: false, pLocalize: false);
         tooltip.addLineText(T("emperor_tip_mandate", culture), empire.Mandate.ToString(), "#F3C34A", pPercent: false, pLocalize: false);
     }
 

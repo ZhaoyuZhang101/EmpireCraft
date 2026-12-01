@@ -291,7 +291,9 @@ public static partial class GentrySystem
 
     // 那家在本国的成年族人：实体优先，没有就把虚拟族人落成实体
     // 族中可补官的人：本国的优先，没有就从本帝国别的成员国挑一位入京为官(郡望多在各州郡，族人不在京畿；
-    // 以前只认本国的，世家几乎补不进中枢)。实体人优先，没有就把虚拟族人落成实体
+    // 以前只认本国的，世家几乎补不进中枢)。实体人优先，没有就把虚拟族人落成实体。
+    // 虚拟族人按族谱先筛(成年、不是妾、不在押、没被禁锢)，这就补官才落成，落成后照这个官位复核(fit)，
+    // 不合格的当场并回人口、换下一位，合格的才入京(以前落成后先入京再复核，不合格的留在京城)
     private static Actor Member(SpecificClan clan, Kingdom kingdom, Func<Actor, bool> fit)
     {
         Empire empire = kingdom?.GetEmpire();
@@ -301,6 +303,7 @@ public static partial class GentrySystem
         ActorSex? wanted = OfficeSex(kingdom);
         PersonalClanIdentity candidate = null, local = null;
         Actor distant = null;
+        long empireId = empire?.data != null ? empire.data.id : -1L;
         foreach (PersonalClanIdentity person in clan.LivingPeople.Where(person => wanted == null || person.sex == wanted)
                      .OrderBy(_ => UnityEngine.Random.value))
         {
@@ -316,12 +319,13 @@ public static partial class GentrySystem
                 else if (distant == null) distant = actor;
                 continue;
             }
-            if (person.age < 18) continue;
+            if (person.age < 18 || !KinRoster.Virtual(person) || person.is_concubine ||
+                EmpireLaw.EmpireLawSystem.IsImprisoned(person) || OfficeBans.Banned(person, empireId, kingdom: false)) continue;
             Kingdom home = World.world.cities.get(person.virtual_city_id)?.kingdom;
             if (home == kingdom) local ??= person;
             else if (InRealm(home)) candidate ??= person;
         }
-        Actor chosen = distant ?? (local ?? candidate)?.Realize();
+        Actor chosen = distant ?? KinRoster.RealizeFirst(new[] { local, candidate }.Where(person => person != null), fit, 2);
         if (chosen?.data == null || chosen.isRekt() || !chosen.isAlive()) return null;
         // 入京为官
         if (chosen.kingdom != kingdom)
@@ -392,12 +396,25 @@ public static partial class GentrySystem
         Actor head = living.Where(person => !person.is_virtual).Select(person => person._actor)
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.city == seat &&
                             !actor.isKing())
-            .OrderByDescending(actor => actor.renown).FirstOrDefault()
-            ?? living.FirstOrDefault(person => person.is_virtual && person.age >= 18 && person.virtual_city_id == seat.data.id)?.Realize();
+            .OrderByDescending(actor => actor.renown).FirstOrDefault();
+        // 地图上没有就把郡望之城的虚拟族人落成(这就起事)；落成后复核不过、自立不成的当场并回人口
+        bool realized = false;
+        if (head == null)
+        {
+            PersonalClanIdentity kinsman = living.FirstOrDefault(person => KinRoster.Virtual(person) && person.age >= 18 &&
+                                                                           person.virtual_city_id == seat.data.id);
+            head = kinsman == null ? null
+                : KinRoster.RealizeFirst(new[] { kinsman }, actor => actor.isAlive() && actor.isAdult() && !actor.isKing(), 1);
+            realized = head != null;
+        }
         if (head?.data == null || head.isKing()) return false;
         if (head.isCityLeader() && head.city != null && head.city != seat) head.city.removeLeader();
         Kingdom own = seat.makeOwnKingdom(head);
-        if (own == null) return false;
+        if (own == null)
+        {
+            if (realized) VirtualGenealogySystem.Unrealize(head);
+            return false;
+        }
         Record(seat, string.Format(LM.Get(key), JunWang(clan), seat.GetCityName(), former.GetKingdomName()), force: true);
         return true;
     }

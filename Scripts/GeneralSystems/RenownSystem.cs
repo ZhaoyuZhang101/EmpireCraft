@@ -94,6 +94,19 @@ public static class RenownSystem
         actor.data.renown = renown - decay + Income(actor);
     }
 
+    // 没有实体的储君(2026-12-01 立储不落成)：每年记储君这一项年入，同实体储君同额(成年、本国是论处主体——独立王国或帝国核心，
+    // 同 EmpireLawSystem.RoyalStanding 认储君的口径)。去一成不另扣：虚拟名望本就按并回人口以来的年数每年去一成
+    // (见 VirtualGenealogySystem.VirtualRenown、PersonView.AddRenown)，稳态同样是年入 × 10 上下。
+    // 以前虚拟储君没有年入，名望只减不增，比实力时远不如地图上的皇子(宗室年入、封号、统兵)，废太子、宫门之变明显变多。
+    // 官品、爵位、名将、世家这些年入仍只给地图上的人(年结第 7 期再放开)；地图上的储君照旧在生日结算(Yearly)
+    public static void YearlyVirtualHeir(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || EmpireLawSystem.RealmKingdom(kingdom) != kingdom) return;
+        PersonView heir = kingdom.GetHeirPerson();
+        if (!heir.Virtual || !heir.Adult) return;
+        heir.AddRenown(RoyalHeir);
+    }
+
     // 打赢一仗：按战功记名望(统领满额、战争统帅一半，见 FamousTalentSystem.OnBattle)
     public static void OnBattle(Actor actor, float fame)
     {

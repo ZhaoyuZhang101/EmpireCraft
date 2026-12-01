@@ -709,13 +709,16 @@ public static class CliqueSystem
 
     private static void Consorts(Empire empire, Regime regime, List<Actor> officials)
     {
-        Actor chief = ConsortKinSystem.Chief(empire);
+        // 外戚首领按人物视图认，要他领后党时才落成(见 ConsortKinSystem.Chief)
+        PersonView chiefPerson = ConsortKinSystem.ChiefPerson(empire);
         List<FixedFaction> cliques = Cliques(regime);
         FixedFaction party = cliques.FirstOrDefault(clique => clique.Ideology == PartyIdeology.ConsortKin);
-        bool ascendant = chief?.data != null && (ConsortKinSystem.Backed(empire) || empire.GetPowerfulMinister() == chief);
+        bool ascendant = chiefPerson.Alive && (ConsortKinSystem.Backed(empire) ||
+                                               chiefPerson.Body != null && empire.GetPowerfulMinister() == chiefPerson.Body);
         if (party == null) return;
         // 蛰伏的后党：外戚首领得势时复起
-        if (ascendant && party.GetLeader() == null)
+        Actor chief = ascendant && party.GetLeader() == null ? ConsortKinSystem.Chief(empire) : null;
+        if (chief?.data != null)
         {
             IdeologyPopulationSystem.Set(chief, PartyIdeology.ConsortKin);
             chief.SetFaction(party);

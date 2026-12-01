@@ -75,6 +75,11 @@ public static class ConstitutionalSuccessionSystem
         empire?.EmpireSpecificClan != null &&
         SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan);
 
+    // 没有实体的族谱人(虚拟储君)按族谱判：在世、不是妾、与皇室同一世系；即位落成时再照实体复核
+    public static bool CanInherit(Empire empire, PersonalClanIdentity person) =>
+        person is { is_alive: true, is_concubine: false } && empire?.EmpireSpecificClan != null &&
+        SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan);
+
     private static List<Actor> LivingDynasty(Empire empire)
     {
         SpecificClan royal = empire?.EmpireSpecificClan;
@@ -111,11 +116,11 @@ public static class ConstitutionalSuccessionSystem
             .ThenByDescending(actor => actor.renown)
             .ThenBy(actor => actor.id).FirstOrDefault();
         if (real != null) return real;
-        PersonalClanIdentity virtualHeir = VirtualDynasty(empire)
-            .Where(person => person.age >= 16)
-            .OrderBy(person => person.rank).ThenByDescending(person => person.age).FirstOrDefault();
-        Actor realized = virtualHeir?.Realize();
-        return CanInherit(empire, realized) ? realized : null;
+        // 按族谱先筛(在世、不是妾、同一世系、成年)，排在前头的落成，落成后照实体复核，不合格的当场并回人口、换下一位
+        // (以前只落成头一位，不合格的留在地图上)
+        return KinRoster.RealizeFirst(VirtualDynasty(empire)
+            .Where(person => person.age >= 16 && KinRoster.Virtual(person) && CanInherit(empire, person))
+            .OrderBy(person => person.rank).ThenByDescending(person => person.age), actor => CanInherit(empire, actor), 2);
     }
 
     public static string SelectionRelation(Empire empire) => LM.Get(!IsProtected(empire) && Unbroken(empire)
@@ -131,8 +136,10 @@ public static class ConstitutionalSuccessionSystem
         Actor emperor = empire.Emperor;
         if (emperor != null && !emperor.isRekt() && emperor.isAlive()) return true;
 
-        Actor hereditary = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.ResolveHeir(kingdom, false).actor;
-        Actor heir = CanInherit(empire, hereditary) ? hereditary : kingdom.GetHeir();
+        // 皇位空着、这就要即位：挑中的虚拟族人当场落成复核(立储不落成，即位才落成)；原储君没有实体的同样这时落成
+        Actor hereditary = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.ResolveHeir(kingdom, false, realize: true).heir.Body;
+        Actor heir = CanInherit(empire, hereditary) ? hereditary
+            : EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(kingdom);
         bool elected = !CanInherit(empire, heir);
         if (elected)
         {

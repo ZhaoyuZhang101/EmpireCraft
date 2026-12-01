@@ -600,11 +600,14 @@ public static partial class EmpireLawSystem
         return RoyalRank.Kin;
     }
 
-    // 虚拟族人的皇室身份：储君是地图上的人(GetHeir 是实体)，虚拟族人当不上；同宗、近支照族谱判(同 RoyalRankOf)
+    // 虚拟族人的皇室身份：储君按人认(立储不落成，没有实体的族谱人也可以是储君)；同宗、近支照族谱判(同 RoyalRankOf)
     private static RoyalRank VirtualRoyalRank(PersonView person, Kingdom kingdom)
     {
         PersonalClanIdentity own = person.Identity;
-        if (own == null || own.stripped_royal || !IsRoyalKin(person, kingdom)) return RoyalRank.None;
+        if (own == null || own.stripped_royal) return RoyalRank.None;
+        Kingdom realm = RealmKingdom(kingdom);
+        if (realm != null && realm.IsHeir(own)) return RoyalRank.Heir;
+        if (!IsRoyalKin(person, kingdom)) return RoyalRank.None;
         return CloseKin(own, RealmRuler(kingdom)?.GetPersonalIdentity()) ? RoyalRank.Close : RoyalRank.Kin;
     }
 
@@ -642,7 +645,7 @@ public static partial class EmpireLawSystem
     }
 
     // 量刑天平(按人物)：有实体的照实体算；虚拟族人(2026-12-01 起神力也能判)的各项从族谱、扩展数据、人物视图取，砝码算法同一套
-    // (见 ScaleSubject)。取不到的项按"没有"算：储君、宠臣是地图上的人，虚拟族人当不上；没有扩展数据的旧档没有功勋政绩
+    // (见 ScaleSubject)。取不到的项按"没有"算：宠臣是地图上的人，虚拟族人当不上(储君可以是虚拟族人，见 VirtualRoyalRank)；没有扩展数据的旧档没有功勋政绩
     public static SentencingScaleInfo GetScale(PersonView person, Kingdom kingdom, LawEnforcementContext context = null)
     {
         if (person.Body != null) return GetScale(person.Body, kingdom, context);
@@ -652,7 +655,7 @@ public static partial class EmpireLawSystem
 
     // 天平的取数：有实体(Actor)的从实体取，同以前；虚拟族人(Actor 为空)——
     //   名望：并回人口时的名望逐年衰减(PersonView.Renown，虚拟时没有身份年入)；
-    //   皇室：宗室、近支照族谱(VirtualRoyalRank)，储君不会是虚拟族人；
+    //   皇室：储君、宗室、近支照族谱(VirtualRoyalRank)，储君可以是虚拟族人(立储不落成)；
     //   爵位、封号：扩展数据，没有的看族谱快照(VirtualPeerage、VirtualHasTitle)；
     //   功勋、政绩：扩展数据里跟人走的官身(并回人口时品级、功勋、政绩留着，见 PersonExtras.Shed)，没有按没有；
     //   宿怨：君主那边的恩怨记着他的族谱编号；血债宗室：死者死因里记的凶手是他的旧单位编号(族谱 actor_id)；
@@ -871,20 +874,21 @@ public static partial class EmpireLawSystem
         if (info.Heir) context.DeposeHeir = true;
     }
 
-    // 宗人府议处的后事(施刑以后)：废储——储君之位另立，此人不再入继承人之列；废为庶人——不再算宗室，去爵
+    // 宗人府议处的后事(施刑以后)：废储——储君之位另立，此人不再入继承人之列；废为庶人——不再算宗室，去爵。
+    // 储君可以是没有实体的族谱人(立储不落成)：废储、废为庶人照族谱记，生平记进族谱；爵位只有实体身上的才去
     private static void ApplyRoyalCourt(LawEnforcementContext context)
     {
-        Actor actor = context?.Actor;
-        if (actor?.data == null || !context.DeposeHeir && !context.StripRoyal) return;
-        PersonalClanIdentity identity = context.Identity ?? actor.GetPersonalIdentity();
+        if (context == null || !context.DeposeHeir && !context.StripRoyal) return;
+        Actor actor = context.Actor?.data != null ? context.Actor : null;
+        PersonalClanIdentity identity = context.Identity ?? actor?.GetPersonalIdentity();
+        if (actor == null && identity == null) return;
         Kingdom realm = RealmKingdom(context.Kingdom);
         Actor ruler = RealmRuler(context.Kingdom);
         if (context.DeposeHeir && realm != null)
         {
             if (identity != null) identity.disinherited = true;
-            var data = realm.GetOrCreate();
-            if (data.designated_heir_id == actor.id) data.designated_heir_id = -1L;
-            if (realm.GetHeir() == actor)
+            if (actor != null ? realm.IsDesignatedHeir(actor) : realm.IsDesignatedHeir(identity)) realm.ClearDesignatedHeir();
+            if (actor != null ? realm.IsHeir(actor) : realm.IsHeir(identity))
             {
                 realm.RemoveHeir();
                 realm.StartToChooseHeir();
@@ -894,12 +898,14 @@ public static partial class EmpireLawSystem
             Empire empire = RealmEmpire(context.Kingdom);
             if (empire != null) EventRecorder.Record(empire, text, actor, realm);
             else EventRecorder.Record(realm, text, actor);
-            BiographySystem.Note(actor, BiographySystem.Format("bio_heir_deposed_law", context.LawName), ruler);
+            string note = BiographySystem.Format("bio_heir_deposed_law", context.LawName);
+            if (actor != null) BiographySystem.Note(actor, note, ruler);
+            else PersonView.Of(identity).Note(note, relatedActorId: ruler?.data != null ? ruler.id : -1L, major: true);
         }
         if (context.StripRoyal && identity != null)
         {
             identity.stripped_royal = true;
-            ApplyStripPeerage(actor);
+            if (actor != null) ApplyStripPeerage(actor);
         }
     }
 

@@ -219,9 +219,11 @@ public static class FeudalConquestService
         PersonalClanIdentity emperorIdentity = empire.Emperor?.GetPersonalIdentity();
         if (emperorIdentity == null) return false;
         long crownPrinceId = empire.CoreKingdom.GetHeir()?.id ?? -1L;
+        // 太子按人认(立储不落成，没有实体的也是太子)：落成前就按族谱身份除去
+        long crownPrince = empire.CoreKingdom.GetHeirPerson().Identity?.id ?? -1L;
         Actor prince = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.getChildren(emperorIdentity)
                 .Select(item => item.Item2)
-                .Where(identity => identity != null && identity.CanHeir())
+                .Where(identity => identity != null && identity.id != crownPrince && identity.CanHeir())
                 .OrderBy(identity => identity.rank),
             actor => !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                      !actor.isKing() && actor.id != crownPrinceId && actor.kingdom?.GetEmpire() == empire);

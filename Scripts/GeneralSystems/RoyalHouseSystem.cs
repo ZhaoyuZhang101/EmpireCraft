@@ -39,7 +39,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     不育、一年半一胎、子女上限照旧(见 CanBirth，虚拟子女也算)；
 //   · 后宫添丁(用户 2026-10-22"那么多妃子的情况下子嗣应该不可能少")：男君主、储君的妃嫔(族谱里的妾室，后宫官职选进来的，
 //     见 OfficeSelector.TryGetHarem)各按自己的年龄、一年半一胎每年按 HaremBirthChance 生育，不受正妻那份间隔限制；
-//     有后宫的君主子女上限放宽到 HaremMaxChildren。
+//     有后宫的君主子女上限放宽到 HaremMaxChildren；
+//   · 不落成(2026-12-01)：没有实体的储君按族谱婚配添丁(见 TendVirtual)，没有实体的妃嫔按族谱生育(见 TendHarem)，
+//     储君身故记入史书同实体储君(见 OnVirtualHeirDied)。
 public static class RoyalHouseSystem
 {
     private const float BirthIntervalYears = 1.5f;
@@ -58,9 +60,11 @@ public static class RoyalHouseSystem
     public static bool IsRoyal(Actor actor) =>
         actor?.data != null && !actor.isRekt() && (actor.isKing() || actor.kingdom != null && actor.kingdom.GetHeir() == actor);
 
-    private static bool Has(Actor actor, string tech)
+    private static bool Has(Actor actor, string tech) => Has(actor?.kingdom, tech);
+
+    private static bool Has(Kingdom kingdom, string tech)
     {
-        string culture = actor?.kingdom == null ? null : TechnologySystem.GetCultureOf(actor.kingdom);
+        string culture = kingdom == null ? null : TechnologySystem.GetCultureOf(kingdom);
         return !string.IsNullOrEmpty(culture) && TechnologySystem.IsActiveFor(culture) && TechnologySystem.HasTech(culture, tech);
     }
 
@@ -156,6 +160,81 @@ public static class RoyalHouseSystem
         Tend(kingdom, kingdom.king);
         Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
         if (heir != null && heir != kingdom.king) Tend(kingdom, heir);
+        // 没有实体的储君(立储不落成)：按族谱婚配添丁，不落成(见 TendVirtual)
+        else if (heir == null)
+        {
+            PersonView heirPerson = kingdom.GetHeirPerson();
+            if (heirPerson.Virtual && heirPerson.Identity != null) TendVirtual(kingdom, heirPerson.Identity);
+            // 名望年入同地图上的储君(见 RenownSystem.YearlyVirtualHeir)
+            RenownSystem.YearlyVirtualHeir(kingdom);
+        }
+    }
+
+    // 君主、储君族谱上在世的正室没有实体(没有实体的储君按族谱娶的，即位落成以后；见 TendVirtual、GentrySystem.WedVirtual)：
+    // 要她入宫(婚配添丁、立为皇后)时才落成，落成时与君主接上原版的夫妻关系(见 VirtualGenealogySystem.Realize)；
+    // 落成不了、复核不过的并回人口，返回空
+    public static Actor PresentSpouse(Actor royal)
+    {
+        if (royal?.data == null || royal.isRekt() || !royal.isAlive()) return null;
+        PersonalClanIdentity self = royal.GetPersonalIdentity();
+        PersonalClanIdentity spouse = self != null && self.hasLover() ? SpecificClanManager.getPerson(self.lover.identity) : null;
+        // 按族谱对方的正室(正夫)确是这位君主才落成：旧档配偶链接一头记着、一头没有的，落成后复核不过又并回，年年空转
+        if (!KinRoster.Virtual(spouse) || spouse.lover.identity != self.id) return null;
+        Actor actor = KinRoster.RealizeFirst(new[] { spouse }, candidate => candidate.isAlive() &&
+                                                                           (candidate.lover == null || candidate.lover == royal), 1);
+        if (actor == null) return null;
+        if (royal.lover != actor) royal.becomeLoversWith(actor);
+        // 入宫：住到君主身边
+        if (royal.kingdom != null && actor.kingdom != royal.kingdom) actor.joinKingdom(royal.kingdom);
+        if (royal.city != null && actor.city != royal.city) actor.joinCity(royal.city);
+        return actor;
+    }
+
+    // 没有实体的储君(2026-12-01 立储不落成，即位才落成)：以前婚配添丁只管地图上的人，虚拟储君即位前不婚不育，
+    // 嫡长孙承重几乎出不来。照 Tend 的规矩按族谱办、都不落成——成年还没配偶的从京城大族的虚拟族人里挑一位
+    // (一个合适的都没有就在京城一家大族里新记一位适龄的入谱)按族谱成婚；添丁记入族谱为虚拟子嗣，配偶的年纪看族谱。
+    // 不育、一年半一胎(记在族谱上，即位落成时接过去)、子女上限、出生夭折都照旧
+    private static void TendVirtual(Kingdom kingdom, PersonalClanIdentity royal)
+    {
+        if (!KinRoster.Virtual(royal) || royal._specificClan == null || World.world == null) return;
+        int age = royal.age;
+        PersonalClanIdentity lover = royal.hasLover() ? SpecificClanManager.getPerson(royal.lover.identity) : null;
+        if (lover != null && !lover.is_alive) lover = null;
+        int from = RoyalMarriageSystem.Applies(kingdom) ? RoyalMarryLateAge : RoyalMarryAge;
+        if (lover == null && age >= from && age <= RoyalMarryMaxAge)
+        {
+            PersonalClanIdentity spouse = FindVirtualConsort(kingdom, royal);
+            if (spouse != null && VirtualGenealogySystem.Wed(royal, spouse)) lover = spouse;
+        }
+        if (age < RoyalMarryAge || lover != null && lover.age < RoyalMarryAge) return;
+        bool queen = royal.sex == ActorSex.Female;
+        if (queen ? age > RoyalBirthAgeMax : lover != null ? lover.age > RoyalBirthAgeMax : age > RoyalFatherAgeMax) return;
+        float chance = age >= HeirlessAge && LivingChildren(royal) == 0 ? RoyalBirthChance * 2f : RoyalBirthChance;
+        if (!CanBirth(royal) || UnityEngine.Random.value >= chance) return;
+        // 这一胎算数(一年半内不再添丁)；夭折的不入谱
+        royal.virtual_last_birth = World.world.getCurWorldTime();
+        if (UnityEngine.Random.value < ChildDeathChance(kingdom)) return;
+        VirtualGenealogySystem.AddRoyalChild(royal, lover, KinRoster.CityOf(royal) ?? kingdom.capital);
+    }
+
+    // 给没有实体的储君说亲(同 FindConsort 的后一半，不落成)：京城大族里成年未婚、同种族、不是近亲的虚拟族人，声望高的在前；
+    // 一个都没有就在京城不是皇族世系的头一家大族里新记一位适龄的入谱
+    private static PersonalClanIdentity FindVirtualConsort(Kingdom kingdom, PersonalClanIdentity royal)
+    {
+        City capital = kingdom.capital;
+        if (capital?.data == null || capital.isRekt()) return null;
+        List<SpecificClan> magnates = VirtualGenealogySystem.MagnatesOf(capital);
+        PersonalClanIdentity best = magnates.SelectMany(clan => clan.LivingPeople)
+            .Where(person => KinRoster.Virtual(person) && person.sex != royal.sex && !person.is_concubine &&
+                             person.age >= RoyalMarryAge && person.age <= ConsortMaxAge && person.IsFreeToMarry(-2L) &&
+                             person.species == royal.species && !KinshipRules.AreCloseKin(royal, person))
+            .OrderByDescending(VirtualGenealogySystem.VirtualRenown).ThenBy(person => person.id).FirstOrDefault();
+        if (best != null) return best;
+        SpecificClan host = magnates.FirstOrDefault(clan => !SpecificClanManager.SameLineage(clan, royal._specificClan));
+        if (host == null) return null;
+        int oldest = Math.Max(RoyalMarryAge, Math.Min(ConsortMaxAge, royal.age));
+        return VirtualGenealogySystem.RecordSpouse(host, capital, royal.sex == ActorSex.Male ? ActorSex.Female : ActorSex.Male,
+            UnityEngine.Random.Range(RoyalMarryAge, oldest + 1), royal.species);
     }
 
     private static void Tend(Kingdom kingdom, Actor royal)
@@ -164,6 +243,8 @@ public static class RoyalHouseSystem
         int age = royal.getAge();
         Actor lover = royal.lover;
         if (lover?.data == null || lover.isRekt() || !lover.isAlive()) lover = null;
+        // 族谱上在世的正室还没有实体(没有实体的储君按族谱娶的，即位落成后)：这就入宫，落成接上夫妻，不另娶
+        if (lover == null) lover = PresentSpouse(royal);
         // 婚配：成年还没配偶的，从本国现有人物里挑一位(不另落成新人)
         int from = RoyalMarriageSystem.Applies(kingdom) ? RoyalMarryLateAge : RoyalMarryAge;
         if (lover == null && age >= from && age <= RoyalMarryMaxAge)
@@ -188,12 +269,14 @@ public static class RoyalHouseSystem
     }
 
     // 古代幼儿夭折(出生时掷一次)，工业化、电气、计算机逐级降低
-    private static float ChildDeathChance(Actor royal)
+    private static float ChildDeathChance(Actor royal) => ChildDeathChance(royal?.kingdom);
+
+    private static float ChildDeathChance(Kingdom kingdom)
     {
         float death = ChildhoodDeath;
-        if (Has(royal, "industrialization")) death *= 0.6f;
-        if (Has(royal, "electricity")) death *= 0.6f;
-        if (Has(royal, "computing")) death *= 0.5f;
+        if (Has(kingdom, "industrialization")) death *= 0.6f;
+        if (Has(kingdom, "electricity")) death *= 0.6f;
+        if (Has(kingdom, "computing")) death *= 0.5f;
         return death;
     }
 
@@ -208,10 +291,16 @@ public static class RoyalHouseSystem
         foreach ((long _, long id) in person.concubines.ToList())
         {
             if (living >= HaremMaxChildren) return;
-            // 妃嫔转成了虚拟族人(以前就此不再添丁)：在本国的落成一次，之后作君主、储君的妃嫔留在地图上(见 PersonRef.Keeps)
             PersonalClanIdentity consortPerson = SpecificClanManager.getPerson(id);
-            Actor consort = KinRoster.OnMap(consortPerson) ? consortPerson._actor
-                : KinRoster.KingdomOf(consortPerson) == royal.kingdom ? PersonRef.Present(consortPerson) : null;
+            // 妃嫔转成了虚拟族人：在本国的按族谱生育(规矩同下)，不落成(以前为添丁落成一次，之后一直留在地图上)
+            if (!KinRoster.OnMap(consortPerson))
+            {
+                if (KinRoster.Virtual(consortPerson) && KinRoster.KingdomOf(consortPerson) == royal.kingdom &&
+                    VirtualConsortConceives(royal.kingdom, consortPerson, now) &&
+                    VirtualGenealogySystem.AddRoyalChild(royal, consortPerson)) living++;
+                continue;
+            }
+            Actor consort = consortPerson._actor;
             if (consort?.data == null || consort.isRekt() || !consort.isAlive() || consort == wife ||
                 consort.data.sex != ActorSex.Female || Infertile(consort)) continue;
             int consortAge = consort.getAge();
@@ -225,9 +314,27 @@ public static class RoyalHouseSystem
         }
     }
 
+    // 没有实体的妃嫔这一年怀没怀上(按族谱：女子、16~45 岁、能生育、一年半一胎、每年 HaremBirthChance，同 TendHarem)：
+    // 怀上了记下时间(记在族谱上)，出生夭折的不算
+    private static bool VirtualConsortConceives(Kingdom kingdom, PersonalClanIdentity consort, double now)
+    {
+        if (consort.sex != ActorSex.Female || Infertile(consort)) return false;
+        int consortAge = consort.age;
+        if (consortAge < RoyalMarryAge || consortAge > RoyalBirthAgeMax) return false;
+        double last = consort.virtual_last_birth;
+        if (last >= 0d && now >= last && Date.getYearsSince(last) < BirthIntervalYears) return false;
+        if (UnityEngine.Random.value >= HaremBirthChance) return false;
+        consort.virtual_last_birth = now;
+        return UnityEngine.Random.value >= ChildDeathChance(kingdom);
+    }
+
     // 约一成二的人不育(按人定，不会每年重掷)
     private static bool Infertile(Actor actor) =>
         ((ulong)actor.id * 0xD6E8FEB86659FD93UL >> 40) % 100UL < InfertilePercent;
+
+    // 没有实体的人按族谱身份定
+    private static bool Infertile(PersonalClanIdentity person) =>
+        ((ulong)person.id * 0xD6E8FEB86659FD93UL >> 40) % 100UL < InfertilePercent;
 
     // 在世子女(实体与虚拟子嗣取多的那个)
     private static int LivingChildren(Actor parent)
@@ -235,8 +342,21 @@ public static class RoyalHouseSystem
         int living = parent.getChildren(false)?.Count(child => child?.data != null && !child.isRekt() && child.isAlive()) ?? 0;
         PersonalClanIdentity person = parent.GetPersonalIdentity();
         if (person?.children != null)
-            living = Math.Max(living, person.children.Count(id => SpecificClanManager.getPerson(id)?.is_alive == true));
+            living = Math.Max(living, LivingChildren(person));
         return living;
+    }
+
+    private static int LivingChildren(PersonalClanIdentity person) =>
+        person.children?.Count(id => SpecificClanManager.getPerson(id)?.is_alive == true) ?? 0;
+
+    // 没有实体的储君还能不能添孩子(按族谱，同 CanBirth)
+    private static bool CanBirth(PersonalClanIdentity parent)
+    {
+        if (Infertile(parent)) return false;
+        double last = parent.virtual_last_birth;
+        if (last >= 0d && World.world.getCurWorldTime() >= last && Date.getYearsSince(last) < BirthIntervalYears) return false;
+        bool harem = parent.concubines?.Count > 0;
+        return LivingChildren(parent) < (harem ? HaremMaxChildren : MaxChildren);
     }
 
     // 本国在世的人物里挑配偶：异性、同种族、成年未婚、非近亲，名望高的优先
@@ -254,6 +374,7 @@ public static class RoyalHouseSystem
         }
         if (best != null) return best;
         // 纯净地图下本国地图上没几个人：京城大族里成年未婚、不是近亲的虚拟族人，声望(并回人口时记下的)高的落成一位
+        // (这就成婚入宫：落成后照实体复核，不合格的当场并回人口)
         PersonalClanIdentity self = royal.GetPersonalIdentity();
         IEnumerable<PersonalClanIdentity> pool = VirtualGenealogySystem.MagnatesOf(kingdom.capital)
             .SelectMany(clan => clan.LivingPeople)
@@ -261,7 +382,7 @@ public static class RoyalHouseSystem
                              person.age >= RoyalMarryAge && person.age <= ConsortMaxAge && person.IsFreeToMarry(-2L) &&
                              person.species == royal.asset?.id && !KinshipRules.AreCloseKin(self, person))
             .OrderByDescending(VirtualGenealogySystem.VirtualRenown).ThenBy(person => person.id);
-        return KinRoster.RealizeFirst(pool, candidate => candidate.isAlive() && candidate.lover == null, 1);
+        return KinRoster.RealizeFirst(pool, candidate => candidate.isAlive() && candidate.lover == null && !Kin(royal, candidate), 1);
     }
 
     private static bool Kin(Actor a, Actor b)
@@ -365,8 +486,8 @@ public static class RoyalHouseSystem
             Empire empire = actor.kingdom?.GetEmpire();
             bool emperor = empire?.data != null && empire.Emperor == actor;
             Kingdom core = emperor ? empire.CoreKingdom : null;
-            Actor heir = core != null && core.HasHeir() ? core.GetHeir() : null;
-            bool designated = core != null && core.GetOrCreate().designated_heir_id >= 0;
+            PersonView heir = core != null ? core.GetHeirPerson() : default;
+            bool designated = core != null && core.HasDesignatedHeir();
             if (fate == Fate.Age)
             {
                 if (IsRoyal(actor)) RealisticAgeSystem.LogRoyalDeath(actor, "年度检查");
@@ -386,6 +507,26 @@ public static class RoyalHouseSystem
             }
             BiographySystem.Kill(actor, LM.Get("death_cause_child"));
             if (emperor) Turmoil(empire, heir, designated);
+        }
+    }
+
+    // 没有实体的储君身故(立储不落成以后储君多是虚拟族人；寿终、病故见 VirtualGenealogySystem.Die，处死、遇刺见 Kill，
+    // 那边先判是不是执政世系的人才调这里)：只记帝国储君(帝国核心国的储君)——记入帝国史书，十五岁以下记"储君某夭折"上屏幕
+    // (同实体储君夭折)，成年的记"储君某薨"只进史书与日志、不上屏。封国、独立王国的储君不记(文案没有国名，各国一记就刷屏)。
+    // 储位随之空出(GetHeirPerson 认不到在世的人)，由继承检查另立
+    public static void OnVirtualHeirDied(PersonalClanIdentity person)
+    {
+        if (person == null || person.is_alive || ModClass.EMPIRE_MANAGER == null) return;
+        foreach (Empire realm in ModClass.EMPIRE_MANAGER)
+        {
+            Kingdom core = realm?.data == null || realm.IsArchived() ? null : realm.CoreKingdom;
+            if (core?.data == null || core.isRekt() || core.GetOrCreate().heir_identity != person.id) continue;
+            bool infant = person.recordedAge < 15;
+            string text = string.Format(LM.Get(infant ? "royal_heir_died" : "royal_heir_died_adult"), person.name);
+            realm.RecordHistory(directContent: text, actorId: person.actor_id);
+            if (infant) TranslateHelper.LogEventMessage(text, core);
+            else TranslateHelper.LogEventOnly(text, core);
+            return;
         }
     }
 
@@ -416,8 +557,8 @@ public static class RoyalHouseSystem
             roll -= weight;
         }
         Kingdom core = empire.CoreKingdom;
-        Actor heir = core.HasHeir() ? core.GetHeir() : null;
-        bool designated = core.GetOrCreate().designated_heir_id >= 0;
+        PersonView heir = core.GetHeirPerson();
+        bool designated = core.HasDesignatedHeir();
         string text = string.Format(LM.Get("emperor_mishap_" + key), emperor.getName());
         empire.RecordHistory(directContent: text, actorId: emperor.id);
         TranslateHelper.LogEventMessage(text, core);
@@ -425,18 +566,18 @@ public static class RoyalHouseSystem
         Turmoil(empire, heir, designated);
     }
 
-    // 骤然驾崩后的动荡：新君年幼、没有册立储君、无人可继时更重
-    public static void Turmoil(Empire empire, Actor heir, bool designated)
+    // 骤然驾崩后的动荡：新君年幼、没有册立储君、无人可继时更重。储君按人认(没有实体的虚拟储君也算有储君，岁数看族谱)
+    public static void Turmoil(Empire empire, PersonView heir, bool designated)
     {
         if (empire?.data == null) return;
         float severity = 1f;
         var notes = new List<string>();
-        if (heir == null)
+        if (!heir.Alive)
         {
             severity *= 1.3f;
             notes.Add("emperor_turmoil_no_heir");
         }
-        else if (!heir.isAdult())
+        else if (!heir.Adult)
         {
             severity *= 1.5f;
             notes.Add("emperor_turmoil_child");
@@ -463,6 +604,9 @@ public static class RoyalHouseSystem
 
     #region 诸王就藩
 
+    // 成年：同虚拟族人的口径(族谱十六岁，见 KinRoster.AdultAge)；原版 isAdult 按亚种的成年年龄，与族谱对不上
+    private static bool Grown(Actor actor) => actor.isAdult() || actor.getAge() >= KinRoster.AdultAge;
+
     private static void Enfeoff(Kingdom kingdom)
     {
         Actor king = kingdom?.king;
@@ -470,7 +614,7 @@ public static class RoyalHouseSystem
         if (king?.data == null || capital?.data == null || kingdom.cities == null || kingdom.cities.Count < 2) return;
         Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
         var princes = (king.getChildren(false) ?? Enumerable.Empty<Actor>())
-            .Where(son => son?.data != null && !son.isRekt() && son.isAlive() && son.isAdult() && son != heir &&
+            .Where(son => son?.data != null && !son.isRekt() && son.isAlive() && Grown(son) && son != heir &&
                           !son.isKing() && !son.IsOnOffice() && son.kingdom == kingdom && son.city == capital).ToList();
         foreach (Actor prince in princes)
         {
@@ -485,7 +629,8 @@ public static class RoyalHouseSystem
         }
         // 虚拟族人里的成年皇子(纯净地图下多是这样，以前一直记在京城)：族谱上改记到封地，不落成。
         // 封地同上：有爵位封地的(族谱上看不出，留给落成后再走上面那步)以外，挑皇子最少、人口最多的城
-        long heirIdentity = heir?.GetPersonalIdentity()?.id ?? -1L;
+        // 储君按人认(立储不落成，没有实体的也是储君)，不就藩
+        long heirIdentity = kingdom.GetHeirPerson().Identity?.id ?? -1L;
         List<PersonalClanIdentity> virtualPrinces = KinRoster.Children(king)
             .Where(son => KinRoster.Virtual(son) && son.age >= KinRoster.AdultAge && son.id != heirIdentity &&
                           KinRoster.CityOf(son) == capital).ToList();

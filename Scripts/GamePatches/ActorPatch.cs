@@ -367,8 +367,10 @@ public class ActorPatch : GamePatch
         Kingdom rulingKingdom = __instance.isKing() ? __instance.kingdom : null;
         if (rulingKingdom != null)
             rulingKingdom.GetOrCreate().last_ruler_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
+        // 只排储君人选、不落成：落成交给王位检查即位那一刻(见 EmpireCraftKingdomBehCheckHeir.PrepareForSuccession)
         if (rulingKingdom != null)
-            EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(rulingKingdom, __instance.GetPersonalIdentity());
+            EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(rulingKingdom,
+                __instance.GetPersonalIdentity(), realize: false);
         if (rulingKingdom != null && !rulingKingdom.IsEmpire() && rulingKingdom.IsInEmpire())
         {
             rulingKingdom.GetOrCreate().last_king_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
@@ -420,9 +422,15 @@ public class ActorPatch : GamePatch
 
         var faction = __instance.GetFaction();
         faction?.RemoveMember(__instance);
-        if (__instance.isKing()&&__instance.kingdom.HasHeir())
+        // 君主身故、头衔交给储君。储君没有实体(立储不落成)的：先君名下只有本国的头衔，留在国里等新君即位时接，不落成；
+        // 还有本国以外的头衔(不交就散了)才这时落成接过去，落成不了的照没有储君
+        Actor heirBody = __instance.isKing() ? __instance.kingdom.GetHeir() : null;
+        if (heirBody == null && __instance.isKing() && __instance.kingdom.HasHeir() &&
+            __instance.GetOwnedTitle()?.Any(titleId => !realmTitleIds.Contains(titleId)) == true)
+            heirBody = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(__instance.kingdom);
+        if (heirBody != null)
         {
-            var heir = __instance.kingdom.GetHeir();
+            var heir = heirBody;
             var titles = __instance.GetOwnedTitle()?.ToList();
             if (titles?.Any()??false)
             {

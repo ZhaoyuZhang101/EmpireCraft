@@ -25,20 +25,29 @@ public class TempFac_册立储君 : TemporaryFaction
         return res;
     }
 
+    // 发起、上奏、议决、施行都按人认，不落成(2026-12-01 立储不落成，即位才落成)：以前选定目标就把虚拟皇子落成，
+    // 议上几个月、最后没施行的也一直留在地图上
+    public override bool DefersUnitTarget => true;
+
     public override void Execute()
     {
         LogService.LogInfo($"执行{this.type}");
         Empire empire = GetEmpire();
-        Actor heir = GetActorTarget();
+        PersonView heir = UnitTargetPerson();
         Kingdom core = empire?.CoreKingdom;
-        if (core != null && heir != null && EmpireCraftKingdomBehCheckHeir.HeirCandidates(core).Contains(heir))
+        // 还在储君人选里(地图上的照实体判，虚拟皇子按族谱判)：钦定并立为储君，没有实体的只记族谱身份
+        if (core != null && heir.Alive && IsCandidate(core, heir))
         {
-            core.GetOrCreate().designated_heir_id = heir.getID();
+            core.DesignateHeir(heir);
             core.SetHeir(heir);
-            CompletionOutcome = string.Format(LM.Get("claim_outcome_册立储君_named"), heir.getName());
+            CompletionOutcome = string.Format(LM.Get("claim_outcome_册立储君_named"), heir.Name);
         }
         End();
     }
+
+    private static bool IsCandidate(Kingdom core, PersonView person) =>
+        EmpireCraftKingdomBehCheckHeir.HeirCandidatePeople(core).Any(candidate =>
+            person.Body != null ? candidate.Body == person.Body : candidate.Identity != null && candidate.Identity.id == person.Identity?.id);
 
     public override bool CheckCondition() => TargetReady() && PickRuleTarget();
 
@@ -57,14 +66,17 @@ public class TempFac_册立储君 : TemporaryFaction
         return EmpireCraftKingdomBehCheckHeir.HeirCandidateCount(core) >= 2;
     }
 
-    // 立的是哪一派的皇子：皇子所属派系 +15，被换下的储君所属派系 -12
+    // 立的是哪一派的皇子：皇子所属派系 +15，被换下的储君所属派系 -12。按人物视图认人：没有实体的皇子、储君不在派系里
+    // (并回人口时离了派系)，照没有派系的算
     public override float TargetStance(FixedFaction faction)
     {
-        Actor heir = GetActorTarget();
-        if (heir == null || faction == null) return 0f;
-        float stance = heir.GetFaction() == faction ? 15f : 0f;
-        Actor current = GetEmpire()?.CoreKingdom?.GetHeir();
-        if (current != null && current != heir && current.GetFaction() == faction) stance -= 12f;
+        PersonView heir = UnitTargetPerson();
+        if (!heir.Alive || faction == null) return 0f;
+        float stance = heir.Body?.GetFaction() == faction ? 15f : 0f;
+        Kingdom core = GetEmpire()?.CoreKingdom;
+        PersonView current = core != null ? core.GetHeirPerson() : default;
+        bool same = heir.Identity != null ? current.Identity?.id == heir.Identity.id : current.Body == heir.Body;
+        if (current.Body != null && !same && current.Body.GetFaction() == faction) stance -= 12f;
         return stance;
     }
 }

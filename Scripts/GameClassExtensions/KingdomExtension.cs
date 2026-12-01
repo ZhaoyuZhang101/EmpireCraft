@@ -373,6 +373,9 @@ public static class KingdomExtension
         public double religion_converted_at = -1d;
         public double persecution_at = -1d;
         public long HeirID = -1L;
+        // 储君的族谱身份编号(2026-12-01 立储不落成)：储君按人认，可以是地图上没有实体的族谱人(虚拟族人)，即位时才落成。
+        // 有实体的储君两样都记；旧档只有 HeirID，读储君时补上(见 GetHeirPerson)
+        public long heir_identity = -1L;
         // 上次记入日志的接班人(族谱身份编号)：同一人反复复查不再重复记"已选定接班人"
         public long logged_heir_identity = -1L;
         // 军团(见 CorpsSystem)与番号计数
@@ -385,6 +388,8 @@ public static class KingdomExtension
         public int fleet_serial;
         // 钦定储君(见册立储君)：仍在世、可继位、还是先君子嗣时越过继承法次序
         public long designated_heir_id = -1L;
+        // 钦定储君的族谱身份编号：没有实体的族谱人也能钦定(秘密立储按才具暗定，见 LateImperialSystem)；读写走 DesignateHeir 等
+        public long designated_heir_identity = -1L;
         // 剧本点名的继承名单(见 ScenarioEventSystem 的 heir)：优先于继承法，头一位还能继位的就是储君
         public List<long> scripted_heirs;
         // 天下朝贡(见 TianxiaSystem.Tribute)：仰慕哪个天下的共主而来朝(主核心编号)；-1 = 不是
@@ -392,6 +397,8 @@ public static class KingdomExtension
         // 下一位君主怎么继的位(废立、兵变、争位，见 PrinceStruggleSystem.Note)：新君即位时写进纪年
         public string succession_note = "";
         public long succession_note_actor = -1L;
+        // 同上，按族谱身份记(没有实体的储君即位落成后单位编号换了，按身份认)
+        public long succession_note_identity = -1L;
         // 正在闹大饥荒(三成以上的城连荒两年，见 FamineUnrestSystem)
         public bool great_famine;
         // 灾年轮次(见 DisasterSystem；按政权，帝国记在核心王国)：上次判定、上次中灾以上、上次大灾、上次作为政权被看到的时间；
@@ -1901,7 +1908,9 @@ public static class KingdomExtension
                 if (!SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan))
                 {
                     var preKing = kingdom.units.Find(a=>SpecificClanManager.SameLineage(a.GetSpecificClan(), empire.EmpireSpecificClan));
-                    // 纯净地图下宗室多是虚拟族人：本国地图上没有就从皇族世系里落成一位在本国的成年人(以前直接作罢)
+                    // 纯净地图下宗室多是虚拟族人：本国地图上没有就从皇族世系里落成一位在本国的成年人(以前直接作罢)。
+                    // 真起兵才落成：没有法理可号召(下面起不了兵)的先作罢，免得落成了又用不上
+                    if (preKing == null && !kingdom.HasMainTitle() && kingdom.capital?.hasTitle() != true) return false;
                     preKing ??= EmpireCraft.Scripts.GeneralSystems.KinRoster.RealizeAdultKin(empire.EmpireSpecificClan,
                         realm => realm == kingdom, a => a.isAlive() && !a.isKing() && a.isAdult() && a.kingdom == kingdom);
                     if (preKing==null) return false;
@@ -2691,23 +2700,142 @@ public static class KingdomExtension
     private static bool IsRepublicCore(Kingdom k) =>
         k != null && k.IsEmpire() && RepublicSystem.IsRepublic(k.GetEmpire());
 
+    // 储君(2026-12-01 立储不落成)：按族谱身份认人，可以是地图上没有实体的族谱人(虚拟族人)，即位时才落成。
+    //   · GetHeir：储君的实体，没有实体(虚拟族人)、没有储君都为空——要实体才能干的事用它；
+    //   · GetHeirPerson：储君的人物视图，虚拟储君也读得到名字、年岁、身份——读名字、判身份、算砝码、界面显示用它；
+    //   · HasHeir：有储君(虚拟储君也算)。
+    // 族谱身份记着的人落成、换了单位编号，人还是那个人；没有族谱身份的(官员入继)、旧档只记了单位编号的照单位编号
+    private static Actor LiveHeirBody(Kingdom k, Actor actor) =>
+        actor != null && actor != k.king && !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule() ? actor : null;
+
     public static Actor GetHeir(this Kingdom k)
     {
         if (k?.data == null || World.world?.units == null) return null;
         var ed = k.GetOrCreate();
         if (IsRepublicCore(k)) return null;
-        Actor heir = World.world.units.get(ed.HeirID);
-        return heir != null && heir != k.king && !heir.isRekt() && heir.isAlive() && heir.isUnitFitToRule() ? heir : null;
+        if (ed.heir_identity > 0)
+        {
+            PersonalClanIdentity person = SpecificClanManager.getPerson(ed.heir_identity);
+            if (person != null) return person.is_alive && !person.is_virtual ? LiveHeirBody(k, person._actor) : null;
+        }
+        return LiveHeirBody(k, World.world.units.get(ed.HeirID));
     }
+
+    public static PersonView GetHeirPerson(this Kingdom k)
+    {
+        if (k?.data == null || World.world?.units == null || IsRepublicCore(k)) return default;
+        var ed = k.GetOrCreate();
+        if (ed.heir_identity > 0)
+        {
+            PersonalClanIdentity person = SpecificClanManager.getPerson(ed.heir_identity);
+            if (person != null)
+            {
+                // 族谱在世：有实体的照实体判(同以前)；虚拟族人在世即算(即位落成时照实体复核，见 EmpireCraftKingdomBehCheckHeir)
+                if (KinRoster.Virtual(person)) return PersonView.Of(person);
+                Actor body = person.is_alive && !person.is_virtual ? LiveHeirBody(k, person._actor) : null;
+                return body != null ? PersonView.Of(body) : default;
+            }
+        }
+        Actor heir = LiveHeirBody(k, World.world.units.get(ed.HeirID));
+        if (heir == null)
+        {
+            // 旧档只记了单位编号、人后来并回了人口：按旧编号认回族谱身份(虚拟族人照族谱算储君)，记下族谱身份
+            if (ed.heir_identity > 0 || ed.HeirID < 0) return default;
+            PersonView old = PersonView.Of(ed.HeirID, -1L);
+            if (!KinRoster.Virtual(old.Identity)) return default;
+            ed.heir_identity = old.Identity.id;
+            return PersonView.Of(old.Identity);
+        }
+        // 旧档只记了单位编号：补上族谱身份
+        if (ed.heir_identity <= 0) ed.heir_identity = heir.GetPersonalIdentity()?.id ?? -1L;
+        return PersonView.Of(heir);
+    }
+
     public static void RemoveHeir(this Kingdom k)
     {
         var ed = k.GetOrCreate();
         ed.HeirID = -1L;
+        ed.heir_identity = -1L;
     }
     public static bool HasHeir(this Kingdom k)
     {
-        return k.GetHeir() != null;
+        return k.GetHeirPerson().Alive;
     }
+
+    // 这个人是不是本国储君(有实体的比实体，族谱人比族谱身份)
+    public static bool IsHeir(this Kingdom k, Actor actor) => actor != null && k?.GetHeir() == actor;
+
+    public static bool IsHeir(this Kingdom k, PersonalClanIdentity person) =>
+        person != null && k != null && k.GetHeirPerson().Identity?.id == person.id;
+
+    #region 钦定储君(册立储君、秘密立储、后宫干储、废太子)：按人记，没有实体的族谱人也能钦定
+
+    public static bool HasDesignatedHeir(this Kingdom k)
+    {
+        var ed = k?.GetOrCreate();
+        return ed != null && (ed.designated_heir_id >= 0 || ed.designated_heir_identity > 0);
+    }
+
+    // 钦定的那个人(人物视图)；人没了为 default(记号留着，由继承检查作废，见 EmpireCraftKingdomBehCheckHeir.DesignatedHeir)
+    public static PersonView DesignatedHeirPerson(this Kingdom k)
+    {
+        var ed = k?.GetOrCreate();
+        if (ed == null) return default;
+        if (ed.designated_heir_identity > 0)
+        {
+            PersonalClanIdentity person = SpecificClanManager.getPerson(ed.designated_heir_identity);
+            if (person != null) return PersonView.Of(person);
+        }
+        if (ed.designated_heir_id < 0 || World.world?.units == null) return default;
+        // 旧档只记了单位编号：按编号认人(人后来并回了人口的认回族谱身份)，记下族谱身份
+        PersonView view = PersonView.Of(ed.designated_heir_id, -1L);
+        if (view.Identity != null && view.Alive) ed.designated_heir_identity = view.Identity.id;
+        return view;
+    }
+
+    public static void DesignateHeir(this Kingdom k, Actor actor)
+    {
+        var ed = k.GetOrCreate();
+        ed.designated_heir_id = actor?.data != null ? actor.getID() : -1L;
+        ed.designated_heir_identity = actor?.GetPersonalIdentity()?.id ?? -1L;
+    }
+
+    public static void DesignateHeir(this Kingdom k, PersonView person)
+    {
+        if (person.Body != null)
+        {
+            k.DesignateHeir(person.Body);
+            return;
+        }
+        var ed = k.GetOrCreate();
+        ed.designated_heir_id = -1L;
+        ed.designated_heir_identity = person.Identity?.id ?? -1L;
+    }
+
+    public static void ClearDesignatedHeir(this Kingdom k)
+    {
+        var ed = k.GetOrCreate();
+        ed.designated_heir_id = -1L;
+        ed.designated_heir_identity = -1L;
+    }
+
+    public static bool IsDesignatedHeir(this Kingdom k, Actor actor)
+    {
+        if (actor?.data == null || k == null) return false;
+        var ed = k.GetOrCreate();
+        if (ed.designated_heir_id >= 0 && ed.designated_heir_id == actor.getID()) return true;
+        return ed.designated_heir_identity > 0 && actor.GetPersonalIdentity()?.id == ed.designated_heir_identity;
+    }
+
+    public static bool IsDesignatedHeir(this Kingdom k, PersonalClanIdentity person)
+    {
+        if (person == null || k == null) return false;
+        var ed = k.GetOrCreate();
+        if (ed.designated_heir_identity > 0) return ed.designated_heir_identity == person.id;
+        return ed.designated_heir_id >= 0 && person.is_alive && !person.is_virtual && person.actor_id == ed.designated_heir_id;
+    }
+
+    #endregion
 
     public static OfficeObject[] GetAllOffices(this Kingdom k)
     {
@@ -2727,13 +2855,39 @@ public static class KingdomExtension
     public static void SetHeir(this Kingdom k, Actor pActor)
     {
         var ed = k.GetOrCreate();
-        if (IsRepublicCore(k))
+        if (IsRepublicCore(k) || pActor?.data == null)
         {
             ed.HeirID = -1L;
+            ed.heir_identity = -1L;
             return;
         }
         ed.HeirID = pActor.getID();
-    }    
+        ed.heir_identity = pActor.GetPersonalIdentity()?.id ?? -1L;
+    }
+
+    // 立族谱人为储君：在地图上的照实体记；虚拟族人只记族谱身份，不落成(即位时才落成)
+    public static void SetHeir(this Kingdom k, PersonalClanIdentity person)
+    {
+        if (person == null || !person.is_alive)
+        {
+            k.RemoveHeir();
+            return;
+        }
+        if (KinRoster.OnMap(person))
+        {
+            k.SetHeir(person._actor);
+            return;
+        }
+        var ed = k.GetOrCreate();
+        ed.HeirID = -1L;
+        ed.heir_identity = IsRepublicCore(k) ? -1L : person.id;
+    }
+
+    public static void SetHeir(this Kingdom k, PersonView person)
+    {
+        if (person.Body != null) k.SetHeir(person.Body);
+        else k.SetHeir(person.Identity);
+    }
 
     public static bool IsIndependent(this Kingdom kingdom)
     {

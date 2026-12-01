@@ -85,7 +85,8 @@ public partial class SpecificClanWindow
         var card = page.BeginCard(PageWidth);
         float inner = PageWidth - 12f;
         var row = card.BeginHoriGroup(new Vector2(inner, 34f), TextAnchor.MiddleLeft, 5, new RectOffset(0, 0, 0, 0));
-        row.AddIdentityAvatar(person, null, 32f);
+        // 点头像回本人概览页(留着这一窗的来处与筛选；默认点击会重开宗族窗)
+        row.AddIdentityAvatar(person, () => Go(Page.Profile), 32f);
         float textWidth = inner - 37f;
         var lines = row.BeginVertGroup(new Vector2(textWidth, 34f), pSpacing: 1, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
@@ -104,7 +105,8 @@ public partial class SpecificClanWindow
         string peerage = UIHelper.LocalizeOrRaw(person.PeeragesLevel);
         string detail = string.Join(" · ", new[]
         {
-            string.Format(LM.Get("clan_generation"), GenerationOf(person)), Life(person), where, Post(person), peerage,
+            _sc == null ? LM.Get("clan_person_no_clan") : string.Format(LM.Get("clan_generation"), GenerationOf(person)),
+            Life(person), where, Post(person), peerage,
             person.ownedTitleNames?.FirstOrDefault()
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
         var line = lines.AddTextIntoVertLayout(detail.ColorString(WideKit.Soft), true, TextAnchor.MiddleLeft, new Vector2(textWidth, 10f));

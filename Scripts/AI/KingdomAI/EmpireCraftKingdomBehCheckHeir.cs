@@ -45,11 +45,17 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return BehResult.Continue;
     }
 
-    private static void InstallHeir(Kingdom kingdom, (Actor actor, string relation) heir)
+    private static void InstallHeir(Kingdom kingdom, (PersonView heir, string relation) result)
     {
         kingdom.RecoverToDefaultHeir();
-        // 不立女主的国不立女储君(见 BarredBySex)：各条择立的路都已筛过，这里是最后一道
-        if (!IsFitCandidate(heir.actor, null) || ForeignRuler(kingdom, heir.actor) || BarredBySex(kingdom, heir.actor))
+        PersonView heir = result.heir;
+        Actor body = heir.Body;
+        // 不立女主的国不立女储君(见 BarredBySex)：各条择立的路都已筛过，这里是最后一道。
+        // 没有实体的储君(虚拟族人，立储不落成)按族谱判，即位落成时再照实体复核
+        bool fit = body != null
+            ? IsFitCandidate(body, null) && !ForeignRuler(kingdom, body) && !BarredBySex(kingdom, body)
+            : heir.Virtual && heir.Identity != null && !heir.Identity.disinherited && !(MaleOnlyThrone(kingdom) && !heir.Male);
+        if (!fit)
         {
             kingdom.RemoveHeir();
             kingdom.StartToChooseHeir();
@@ -57,42 +63,119 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         }
         // 先君的亲生子女落在别的宗族(生时随了母亲或父亲那一族)：立为储君就认祖归宗，入先君的宗族、随先君的姓，
         // 帝系、王系不随储君的生母换姓(用户 2026-10-28 问"为什么皇帝会换姓")
-        heir.actor.CheckSpecificClan(false);
-        ReturnToLine(PredecessorOf(kingdom), heir.actor);
-        kingdom.SetHeir(heir.actor);
+        body?.CheckSpecificClan(false);
+        PersonalClanIdentity person = body != null ? body.GetPersonalIdentity() : heir.Identity;
+        ReturnToLine(PredecessorOf(kingdom), person, body);
+        if (body != null) kingdom.SetHeir(body);
+        else kingdom.SetHeir(person);
         kingdom.ChooseHeirFinished();
         // 按族谱身份比较：背景人口里的子孙每次复查可能被重新落成新的单位，单位编号会变，人还是那个人
-        long identity = heir.actor.GetPersonalIdentity()?.id ?? -heir.actor.getID() - 2;
+        long identity = person?.id ?? -body.getID() - 2;
         var data = kingdom.GetOrCreate();
         if (data.logged_heir_identity == identity) return;
         data.logged_heir_identity = identity;
         // 秘密立储不昭告天下(见 LateImperialSystem)
         if (LateImperialSystem.SecretSuccession(kingdom)) return;
-        TranslateHelper.LogKingChooseHeir(kingdom, heir.relation, heir.actor);
+        TranslateHelper.LogKingChooseHeir(kingdom, result.relation, body != null ? PersonView.Of(body) : heir);
     }
 
     // 认祖归宗：储君是先君(本宗主位)的亲生子女、却在另一个世系里，挪进先君的宗族、随先君的姓(名字本来不带姓的文化不加姓)。
-    // 外家入继的(先君外嫁女儿的后代)、兄弟旁支不是先君亲生的，不挪
-    private static void ReturnToLine(PersonalClanIdentity parent, Actor heir)
+    // 外家入继的(先君外嫁女儿的后代)、兄弟旁支不是先君亲生的，不挪。没有实体的储君改族谱(MoveToClan、ApplySurname 都认虚拟族人)
+    private static void ReturnToLine(PersonalClanIdentity parent, PersonalClanIdentity child, Actor body)
     {
-        PersonalClanIdentity child = heir?.GetPersonalIdentity();
         SpecificClan line = parent?._specificClan;
         if (child == null || line == null || !parent.is_main || parent.is_concubine || child.id == parent.id ||
             child.father != parent.id && child.mother != parent.id && !parent.children.Contains(child.id) ||
             SpecificClanManager.SameLineage(child._specificClan, line)) return;
         SpecificClanManager.MoveToClan(child, line);
         string surname = !string.IsNullOrWhiteSpace(parent.surname) ? parent.surname : SurnameInheritanceSystem.SurnameOf(parent);
-        if (line.Patrilineal() || line.Matrilineal() || !string.IsNullOrWhiteSpace(heir.GetModName()?.familyName))
+        bool hasSurname = body != null ? !string.IsNullOrWhiteSpace(body.GetModName()?.familyName) : !string.IsNullOrWhiteSpace(child.surname);
+        if (line.Patrilineal() || line.Matrilineal() || hasSurname)
             SurnameInheritanceSystem.ApplySurname(child, surname);
     }
 
     // 死亡、退位和真正的王位空缺才允许兄弟→孙辈→宗族→官员的原有兜底。
-    public static void PrepareForSuccession(Kingdom kingdom, PersonalClanIdentity predecessor = null)
+    // realize：真要即位(王位检查)时挑中的虚拟族人当场落成、照实体复核，不合格的并回人口、照原顺序换下一位(见 ResolveHeir)；
+    // 君主刚被移走(身故、废立、兵变、篡位、禅让，见 KingdomPatch.KingLeft、ActorPatch)只排人选不落成——
+    // 新君未必是他，落成交给王位检查即位那一刻(EmpireCraftKingdomBehCheckKing.ChooseKingFromHeir → HeirBody)
+    public static void PrepareForSuccession(Kingdom kingdom, PersonalClanIdentity predecessor = null, bool realize = true)
     {
         if (kingdom?.data == null || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom) ||
             !EmpireCraftKingdomBehCheckKing.NeedSuccession(kingdom)) return;
-        InstallHeir(kingdom, ResolveHeir(kingdom, true, predecessor));
+        InstallHeir(kingdom, ResolveHeir(kingdom, true, predecessor, realize));
     }
+
+    // 储君的实体：在地图上的直接取；没有实体的(虚拟族人，立储不落成)当场落成，落成后照实体复核(同即位)，
+    // 不合格的并回人口、储位作废另立，返回空。即位、改立、要储君本人出面又会改变局面的事(就藩、出质、随流亡朝廷……)才用
+    public static Actor HeirBody(Kingdom kingdom)
+    {
+        if (kingdom?.data == null) return null;
+        PersonView heir = kingdom.GetHeirPerson();
+        if (heir.Body != null) return heir.Body;
+        if (!heir.Virtual || heir.Identity == null) return null;
+        Actor body = RealizeChecked(kingdom, heir.Identity, PredecessorOf(kingdom));
+        if (body != null)
+        {
+            kingdom.SetHeir(body);
+            return body;
+        }
+        NeoModLoader.services.LogService.LogInfo(
+            $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 的储君 {heir.Name} 落成后不合格(或无处落脚)：储位作废，另立");
+        // 钦定的名分一并撤掉(不然下一轮又照钦定立回他)；他已记进落成失败名单，冷却期内挑储君跳过(见 RecentlyFailed)
+        if (kingdom.IsDesignatedHeir(heir.Identity)) kingdom.ClearDesignatedHeir();
+        kingdom.RemoveHeir();
+        kingdom.StartToChooseHeir();
+        return null;
+    }
+
+    // 即位时落成：虚拟族人落成后照实体复核(FitBody)，不合格的当场并回人口(见 KinRoster.RealizeFirst)；
+    // 落成不了、复核不过的记下来(见 RecentlyFailed)
+    private static Actor RealizeChecked(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent)
+    {
+        if (person == null) return null;
+        Actor body = KinRoster.RealizeFirst(new[] { person }, actor => FitBody(kingdom, actor, parent), 1);
+        if (body == null) NoteRealizeFailed(person);
+        return body;
+    }
+
+    // 落成复核不过的人(多半是族谱记的城没了、找不到落脚处，或落成后不合格)：记下族谱身份与时间，冷却期内挑储君跳过他——
+    // 不然撤了储，在位复查按族谱又把他立回来，到要用时再落成失败，来回空转。不存档(换世界清掉；读档后时间对不上的作废)
+    private const double RealizeFailYears = 5d;
+    private static readonly Dictionary<long, double> RealizeFailed = new();
+    private static object _failWorld;
+
+    private static bool RecentlyFailed(long identityId)
+    {
+        if (!ReferenceEquals(_failWorld, World.world))
+        {
+            _failWorld = World.world;
+            RealizeFailed.Clear();
+            return false;
+        }
+        if (RealizeFailed.Count == 0 || !RealizeFailed.TryGetValue(identityId, out double at)) return false;
+        double now = World.world.getCurWorldTime();
+        if (now >= at && Date.getYearsSince(at) < RealizeFailYears) return true;
+        RealizeFailed.Remove(identityId);
+        return false;
+    }
+
+    private static void NoteRealizeFailed(PersonalClanIdentity person)
+    {
+        if (person == null || World.world == null) return;
+        RecentlyFailed(person.id);
+        RealizeFailed[person.id] = World.world.getCurWorldTime();
+    }
+
+    // 落成失败名单里还在冷却的：挑人时一并跳过(藩王直接即位那条也认 skip)
+    private static void SkipRecentFailures(HashSet<long> skip)
+    {
+        if (RealizeFailed.Count == 0) return;
+        foreach (long id in RealizeFailed.Keys.ToList())
+            if (RecentlyFailed(id)) skip.Add(id);
+    }
+
+    // skip 里放这个记号：连着落成不成满额，这一轮只在地图上的人里排
+    private const long SkipVirtual = long.MinValue;
 
     // 储君按规矩即不了位(不立女主的国里储君是女子：旧档留下的、别的途径立的)：储位作废、钦定的名分一并撤掉，
     // 当场照继承顺序另立一位，返回新储君；没有合规的人返回空(储位空着，君位照无人可立处理，见 EmpireCraftKingdomBehCheckKing)。
@@ -100,8 +183,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     public static Actor ReplaceBarredHeir(Kingdom kingdom, Actor barred)
     {
         if (kingdom?.data == null) return null;
-        var data = kingdom.GetOrCreate();
-        if (barred != null && data.designated_heir_id == barred.getID()) data.designated_heir_id = -1L;
+        if (barred != null && kingdom.IsDesignatedHeir(barred)) kingdom.ClearDesignatedHeir();
         kingdom.RemoveHeir();
         PrepareForSuccession(kingdom);
         Actor next = kingdom.GetHeir();
@@ -133,55 +215,86 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         kingdom?.GetRegime()?.type is RegimeType.YouMu or RegimeType.NomadFeudalism or RegimeType.Arabic or RegimeType.Origin
             or RegimeType.OriginFeudalism;
 
-    public static (Actor actor, string relation) ResolveHeir(Kingdom kingdom, bool allowFallback,
-        PersonalClanIdentity predecessor = null)
+    // 交接时落成储君至多试几人：落成后复核不过(多半是没处落脚)的跳过，照原顺序换下一位
+    private const int MaxRealizeTries = 6;
+
+    // 挑储君(2026-12-01 立储不落成，即位才落成)。各条继承法照族谱排出人选，不落成：在地图上的照实体判，
+    // 虚拟族人按族谱判(见 Accept)。realize(缺省同 allowFallback，即王位空缺、真要即位时)：挑中的虚拟族人当场落成，
+    // 落成后照实体复核，不合格的并回人口、照原顺序换下一位；不落成时(在位复查)挑中的虚拟族人直接记为储君
+    public static (PersonView heir, string relation) ResolveHeir(Kingdom kingdom, bool allowFallback,
+        PersonalClanIdentity predecessor = null, bool? realize = null)
     {
-        if (kingdom?.data == null) return (null, "");
+        if (kingdom?.data == null) return (default, "");
+        bool bodies = realize ?? allowFallback;
+        var skip = new HashSet<long>();
+        SkipRecentFailures(skip);
+        for (int tries = 0; ; tries++)
+        {
+            var plan = PlanHeir(kingdom, allowFallback, predecessor, skip, bodies);
+            if (!bodies || !plan.heir.Virtual) return plan;
+            if (plan.heir.Identity == null || skip.Contains(SkipVirtual)) return (default, "");
+            // 连着落成不成满额：跳过虚拟族人再排一轮(只在地图上的人里挑)
+            if (tries >= MaxRealizeTries)
+            {
+                skip.Add(SkipVirtual);
+                continue;
+            }
+            Actor body = RealizeChecked(kingdom, plan.heir.Identity, predecessor ?? PredecessorOf(kingdom));
+            if (body != null) return (PersonView.Of(body), plan.relation);
+            skip.Add(plan.heir.Identity.id);
+        }
+    }
+
+    // 照继承顺序排出人选(不落成；skip 里的是交接时落成复核不过的)。bodies：交接时——兜底里本来就落成的几条
+    // (群臣议立、万世一系择立)照旧落成；藩王直接即位只排人选，由 ResolveHeir 落成复核
+    private static (PersonView heir, string relation) PlanHeir(Kingdom kingdom, bool allowFallback,
+        PersonalClanIdentity predecessor, HashSet<long> skip, bool bodies)
+    {
         // 剧本点名的继承名单优先：先帝后来添的皇子、强者继承都不顶替
         Actor scripted = ScriptedHeir(kingdom);
         if (scripted != null)
-            return (scripted, LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
+            return (PersonView.Of(scripted), LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
         PersonalClanIdentity parent = predecessor ?? PredecessorOf(kingdom);
-        if (parent == null) return (null, "");
+        if (parent == null) return (default, "");
         // 真正交接时不能受十秒修复间隔影响而漏掉异地子女、误选旁系。
         if (allowFallback && CityPopulationSystem.AbstractPopulationEnabled) ChildrenOf(parent, true);
         SuccessionLawType law = kingdom.GetSuccessionLaw();
         if (law == SuccessionLawType.强者继承法)
-            return CheckStrongestHeir(kingdom, parent, !allowFallback);
-        Actor designated = DesignatedHeir(kingdom, parent);
-        if (designated != null)
+            return CheckStrongestHeir(kingdom, parent, !allowFallback, skip);
+        PersonView designated = DesignatedHeir(kingdom, parent, skip);
+        if (designated.Alive)
             return (designated, LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
         EmpireHeirLawType start = KingdomExtension.ResolveHeirLawStart(law);
         // 兄终弟及仍在交接时按兄弟顺序继承，在位时不预立旁系。
-        if (!allowFallback && start == EmpireHeirLawType.siblings) return (null, "");
-        var result = CheckHeir(kingdom, start, law, parent);
+        if (!allowFallback && start == EmpireHeirLawType.siblings) return (default, "");
+        var result = CheckHeir(kingdom, start, law, parent, skip, bodies);
         // 兄终弟及(同"国赖长君"那份反馈)：游牧、阿拉伯、部落之国不立娃娃——真到交接时该立的子嗣未满 TenderAge 岁，
-        // 而先君有成年的兄弟，由兄弟即位。华夏、西方照旧幼主即位加辅政
+        // 而先君有成年的兄弟，由兄弟即位。华夏、西方照旧幼主即位加辅政。虚拟族人的岁数看族谱
         if (allowFallback && SeniorFirst(kingdom) && start != EmpireHeirLawType.siblings &&
-            result.actor?.data != null && result.actor.getAge() < TenderAge)
+            result.heir.Alive && result.heir.Age < TenderAge)
         {
-            var sibling = CheckHeir(kingdom, EmpireHeirLawType.siblings, law, parent);
-            if (sibling.actor?.data != null && sibling.actor.getAge() >= GrownAge)
+            var sibling = CheckHeir(kingdom, EmpireHeirLawType.siblings, law, parent, skip, bodies);
+            if (sibling.heir.Alive && sibling.heir.Age >= GrownAge)
             {
                 NeoModLoader.services.LogService.LogInfo(
-                    $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 子嗣 {result.actor.getName()} 年仅 {result.actor.getAge()} 岁，由先君之弟 {sibling.actor.getName()} 即位");
+                    $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 子嗣 {result.heir.Name} 年仅 {result.heir.Age} 岁，由先君之弟 {sibling.heir.Name} 即位");
                 return sibling;
             }
         }
-        if (result.actor != null || !allowFallback) return result;
+        if (result.heir.Alive || !allowFallback) return result;
         // 帝国皇位：先君的孙辈仍是直系；子孙都没有、生前又未立储的，交群臣议立(见 SuccessionCouncilSystem)
         if (SuccessionCouncilSystem.Applies(kingdom))
         {
             if (start != EmpireHeirLawType.grand_child_generation)
             {
-                result = CheckHeir(kingdom, EmpireHeirLawType.grand_child_generation, law, parent);
-                if (result.actor != null) return result;
+                result = CheckHeir(kingdom, EmpireHeirLawType.grand_child_generation, law, parent, skip, bodies);
+                if (result.heir.Alive) return result;
             }
-            // 有藩王一系的：最近的藩王直接即位，不交群臣议立(见 PrinceLineage.DirectPrince)
-            var prince = PrinceLineage.DirectPrince(kingdom, parent);
-            if (prince.actor != null) return prince;
+            // 有藩王一系的：最近的藩王直接即位，不交群臣议立(见 PrinceLineage.DirectPrince；虚拟族人由 ResolveHeir 落成复核)
+            var prince = PrinceLineage.DirectPrince(kingdom, parent, skip);
+            if (prince.person.Alive) return prince;
             var council = SuccessionCouncilSystem.Resolve(kingdom, parent);
-            if (council.handled) return (council.actor, council.relation);
+            if (council.handled) return (PersonView.Of(council.actor), council.relation);
         }
         foreach (EmpireHeirLawType step in new[] { EmpireHeirLawType.siblings, EmpireHeirLawType.grand_child_generation,
                      EmpireHeirLawType.random, EmpireHeirLawType.officer })
@@ -189,14 +302,14 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             // 西方封建制(女性可继承)：本宗旁支之前先按血缘远近找外嫁宗亲的后代入继(见 RoyalMarriageSystem)
             if (step == EmpireHeirLawType.random && PersonalUnionService.AllowsFemaleSuccession(kingdom))
             {
-                var cognate = CognaticHeir(kingdom, parent);
-                if (cognate.actor != null) return cognate;
+                var cognate = CognaticHeir(kingdom, parent, skip);
+                if (cognate.heir.Alive) return cognate;
             }
             if (step == start || step == EmpireHeirLawType.officer && kingdom.IsEmpire()) continue;
-            result = CheckHeir(kingdom, step, law, parent);
-            if (result.actor != null) return result;
+            result = CheckHeir(kingdom, step, law, parent, skip, bodies);
+            if (result.heir.Alive) return result;
         }
-        return (null, "");
+        return (default, "");
     }
 
     private static List<PersonalClanIdentity> ChildrenOf(PersonalClanIdentity parent, bool forceRepair = false)
@@ -288,47 +401,72 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return id < 0L ? null : World.world.units.get(id);
     }
 
-    private static Actor DesignatedHeir(Kingdom kingdom, PersonalClanIdentity parent)
+    // 钦定的人可以是没有实体的族谱人(秘密立储按才具暗定，见 LateImperialSystem)：按族谱判，不落成
+    private static PersonView DesignatedHeir(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
     {
-        var data = kingdom.GetOrCreate();
-        if (data.designated_heir_id < 0) return null;
-        Actor actor = World.world.units.get(data.designated_heir_id);
+        if (!kingdom.HasDesignatedHeir()) return default;
+        PersonView person = kingdom.DesignatedHeirPerson();
+        Actor actor = person.Body;
+        // 并回人口半途中断、单位还在的(族谱记着虚拟、实体没走)：同 Accept 先接回原单位(不新生成)再照实体判，免得误撤钦定
+        if (actor == null && person.Identity is { is_alive: true } stray && !KinRoster.Virtual(stray))
+        {
+            Actor reattached = stray.Realize();
+            if (reattached?.data != null && !reattached.isRekt() && reattached.isAlive()) actor = reattached;
+        }
         actor?.CheckSpecificClan(false);
-        PersonalClanIdentity identity = actor?.GetPersonalIdentity();
+        PersonalClanIdentity identity = actor != null ? actor.GetPersonalIdentity() : person.Identity;
         // 不立女主的国钦定不了女储君(旧档里已经钦定的在这里作废，照继承顺序另立)
-        bool barred = BarredBySex(kingdom, actor);
-        bool valid = identity != null && actor != kingdom.king && IsFitCandidate(actor, parent) && !ForeignRuler(kingdom, actor) &&
-                     !barred && ChildrenOf(parent).Any(child => child.id == identity.id) &&
-                     (!kingdom.IsEmpire() || !ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire()) ||
-                      ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), actor));
-        if (!valid) data.designated_heir_id = -1L;
+        bool barred = actor != null ? BarredBySex(kingdom, actor) : person.Virtual && MaleOnlyThrone(kingdom) && !person.Male;
+        bool fit = actor != null ? actor != kingdom.king && FitBody(kingdom, actor, parent)
+            : person.Virtual && FitPerson(kingdom, identity, parent);
+        bool valid = identity != null && fit && ChildrenOf(parent).Any(child => child.id == identity.id);
+        if (!valid) kingdom.ClearDesignatedHeir();
         if (barred)
             NeoModLoader.services.LogService.LogInfo(
-                $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 钦定的储君 {actor.getName()} 是女子，本国不立女主：储位作废，照继承顺序另立");
-        return valid ? actor : null;
+                $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 钦定的储君 {person.Name} 是女子，本国不立女主：储位作废，照继承顺序另立");
+        // 交接时落成复核不过的、这一轮只在地图上的人里排的：照继承顺序另立
+        if (!valid || skip != null && (skip.Contains(identity.id) || actor == null && skip.Contains(SkipVirtual))) return default;
+        return actor != null ? PersonView.Of(actor) : person;
     }
 
     // 册立储君的候选：先君(在位皇帝)在世、可继位的子嗣。不立女主的国只列皇子(见 MaleOnlyThrone)：
     // 以前公主也在列，册立、秘密立储(按才具挑)、手令都能把公主立为储君，君主身故后她即不了位、又一直占着储位
     // 无小人模式下皇子多是虚拟族人：只数地图上的，"两位以上皇子才议立储"几乎永远凑不齐。
-    // realize：把虚拟皇子落成实体一起列上(要挑出一个人来用时才落成，如秘密立储、诉求选目标)；不落成时只列地图上的
-    public static List<Actor> HeirCandidates(Kingdom kingdom, bool realize = false)
+    // 这里只列地图上的(要实体的人选：终端立储禅让、选帝)；连虚拟皇子一起列见 HeirCandidatePeople，挑目标列名单见 VirtualHeirCandidates
+    public static List<Actor> HeirCandidates(Kingdom kingdom)
     {
         PersonalClanIdentity parent = PredecessorOf(kingdom);
         if (parent == null) return new List<Actor>();
         bool maleOnly = MaleOnlyThrone(kingdom);
-        bool Fit(Actor actor) => IsFitCandidate(actor, parent) && actor != kingdom.king && !ForeignRuler(kingdom, actor) &&
-                                 !(maleOnly && actor.data.sex != ActorSex.Male);
-        List<PersonalClanIdentity> children = ChildrenOf(parent);
-        List<Actor> result = children.Select(person => person._actor).Where(Fit).Distinct().ToList();
-        if (!realize) return result;
-        foreach (Actor actor in KinRoster.Realize(children.Where(person => KinRoster.Virtual(person) &&
-                     VirtualHeirFit(person, parent, maleOnly)), Fit))
-            if (!result.Contains(actor)) result.Add(actor);
+        return ChildrenOf(parent).Select(person => person._actor).Where(actor => CandidateFit(kingdom, actor, parent, maleOnly))
+            .Distinct().ToList();
+    }
+
+    private static bool CandidateFit(Kingdom kingdom, Actor actor, PersonalClanIdentity parent, bool maleOnly) =>
+        IsFitCandidate(actor, parent) && actor != kingdom.king && !ForeignRuler(kingdom, actor) &&
+        !(maleOnly && actor.data.sex != ActorSex.Male);
+
+    // 册立储君的候选连没有实体的皇子一起列(不落成)：地图上的照实体判，虚拟皇子按族谱判。秘密立储按才具挑(见 LateImperialSystem)
+    public static List<PersonView> HeirCandidatePeople(Kingdom kingdom)
+    {
+        var result = new List<PersonView>();
+        PersonalClanIdentity parent = PredecessorOf(kingdom);
+        if (parent == null) return result;
+        bool maleOnly = MaleOnlyThrone(kingdom);
+        var seen = new HashSet<long>();
+        foreach (PersonalClanIdentity person in ChildrenOf(parent))
+        {
+            if (!seen.Add(person.id)) continue;
+            if (KinRoster.OnMap(person))
+            {
+                if (CandidateFit(kingdom, person._actor, parent, maleOnly)) result.Add(PersonView.Of(person._actor));
+            }
+            else if (KinRoster.Virtual(person) && VirtualHeirFit(person, parent, maleOnly)) result.Add(PersonView.Of(person));
+        }
         return result;
     }
 
-    // 储君候选里还没落成的虚拟皇子(只列不落成，筛法同上面 realize 时)：诉求挑目标列名单用，选中了才落成(见 ClaimTargetRules)
+    // 储君候选里还没落成的虚拟皇子(只列不落成，筛法同 HeirCandidatePeople)：诉求挑目标列名单用，选中了才落成(见 ClaimTargetRules)
     public static List<PersonalClanIdentity> VirtualHeirCandidates(Kingdom kingdom)
     {
         PersonalClanIdentity parent = PredecessorOf(kingdom);
@@ -400,26 +538,52 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     public static bool BarredBySex(Kingdom kingdom, Actor actor) =>
         actor?.data != null && actor.data.sex != ActorSex.Male && MaleOnlyThrone(kingdom);
 
-    private static Actor Pick(Kingdom kingdom, IEnumerable<PersonalClanIdentity> candidates, PersonalClanIdentity parent,
-        out PersonalClanIdentity selected)
+    private static bool ThroneBoundRealm(Kingdom kingdom) =>
+        kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire());
+
+    // 有实体的人能不能立(同以前 Pick 的判法)：能执政、没被废储、不是按规矩不该入继的别国君主、不立女主的国是男子、
+    // 万世一系的在皇室世系里。族谱记的性别和落成的人对不上时以人为准(即位时看的是人，见 BarredBySex)
+    private static bool FitBody(Kingdom kingdom, Actor actor, PersonalClanIdentity parent) =>
+        IsFitCandidate(actor, parent) && !ForeignRuler(kingdom, actor) && !BarredBySex(kingdom, actor) &&
+        (!ThroneBoundRealm(kingdom) || ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), actor));
+
+    // 没有实体的族谱人(虚拟族人)按族谱能不能立：族谱在世、不是先君、没被废储；不立女主的国只立男子(族谱记的性别)；
+    // 万世一系的在皇室世系里、不是妾。原版的能不能执政、是不是别国君主按族谱判不了(虚拟族人当不上君主)，即位落成时照实体复核
+    // 落成复核不过、还在冷却的不立(见 RecentlyFailed)
+    private static bool FitPerson(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent) =>
+        KinRoster.Virtual(person) && person.id != parent?.id && !person.disinherited && !RecentlyFailed(person.id) &&
+        !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) &&
+        (!ThroneBoundRealm(kingdom) || ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), person));
+
+    // 候选能不能立：在地图上的照实体判；虚拟族人按族谱判，不落成(立储不落成，即位才落成，见 ResolveHeir)；
+    // skip 里的是交接时落成复核不过的
+    private static PersonView Accept(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent, HashSet<long> skip)
     {
-        bool protectedDynasty = kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire());
-        bool maleOnly = MaleOnlyThrone(kingdom);
-        foreach (PersonalClanIdentity person in candidates)
-        {
-            Actor actor = person.Realize();
-            // 族谱记的性别和落成的人对不上时以人为准(即位时看的是人，见 BarredBySex)
-            if (!IsFitCandidate(actor, parent) || ForeignRuler(kingdom, actor) || maleOnly && actor.data.sex != ActorSex.Male ||
-                protectedDynasty && !ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), actor)) continue;
-            selected = person;
-            return actor;
-        }
-        selected = null;
-        return null;
+        if (person == null || !person.is_alive || skip != null && skip.Contains(person.id)) return default;
+        if (KinRoster.Virtual(person))
+            return skip?.Contains(SkipVirtual) != true && FitPerson(kingdom, person, parent) ? PersonView.Of(person) : default;
+        // 在地图上的(或并回人口半途中断、单位还在的)直接取单位，不新生成
+        Actor actor = person.Realize();
+        return FitBody(kingdom, actor, parent) ? PersonView.Of(actor) : default;
     }
 
-    private static (Actor actor, string relation) CheckHeir(Kingdom kingdom, EmpireHeirLawType selection,
-        SuccessionLawType law, PersonalClanIdentity parent)
+    // 照顺序挑第一个能立的(不落成)
+    private static PersonView Pick(Kingdom kingdom, IEnumerable<PersonalClanIdentity> candidates, PersonalClanIdentity parent,
+        HashSet<long> skip, out PersonalClanIdentity selected)
+    {
+        foreach (PersonalClanIdentity person in candidates)
+        {
+            PersonView view = Accept(kingdom, person, parent, skip);
+            if (!view.Alive) continue;
+            selected = person;
+            return view;
+        }
+        selected = null;
+        return default;
+    }
+
+    private static (PersonView heir, string relation) CheckHeir(Kingdom kingdom, EmpireHeirLawType selection,
+        SuccessionLawType law, PersonalClanIdentity parent, HashSet<long> skip, bool bodies)
     {
         // 不立女主的国只在男子里排(见 SexEligible)，政体许不许女子继承、宗族偏好哪一边都不看
         bool maleOnly = MaleOnlyThrone(kingdom);
@@ -443,8 +607,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                         var grandsons = ChildrenOf(first).Where(person => IsEligibleRelative(person, first, allowFemale, maleOnly))
                             .OrderByDescending(Preferred)
                             .ThenByDescending(person => IsBornOfPrimarySpouse(first, person)).ThenBy(BirthKey);
-                        Actor grandson = Pick(kingdom, grandsons, parent, out _);
-                        if (grandson != null)
+                        PersonView grandson = Pick(kingdom, grandsons, parent, skip, out _);
+                        if (grandson.Alive)
                             return (grandson, LM.Get("heir_relation_eldest_grandson").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
                     }
                 }
@@ -463,9 +627,9 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                     ? ordered.ThenByDescending(person => person.age >= GrownAge).ThenBy(person => person.age)
                         .ThenByDescending(person => person.rank).ThenBy(person => person.id)
                     : ordered.ThenByDescending(person => person.age).ThenBy(person => person.rank).ThenBy(person => person.id);
-                Actor child = Pick(kingdom, candidates, parent, out PersonalClanIdentity selected);
-                if (child != null)
-                    relation = string.Format(LM.Get($"rank_child_{(kingdom.IsEmpire() ? "empire" : "kingdom")}_{(selected.sex == ActorSex.Female ? "female" : "male")}"), selected.rank);
+                PersonView child = Pick(kingdom, candidates, parent, skip, out PersonalClanIdentity selected);
+                if (child.Alive)
+                    relation =string.Format(LM.Get($"rank_child_{(kingdom.IsEmpire() ? "empire" : "kingdom")}_{(selected.sex == ActorSex.Female ? "female" : "male")}"), selected.rank);
                 return (child, relation.ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
             case EmpireHeirLawType.siblings:
                 candidates = SpecificClanManager.GetSiblingsWithRelation(parent).Select(pair => pair.Item2)
@@ -478,8 +642,10 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                     .OrderByDescending(Preferred).ThenByDescending(person => person.age).ThenBy(person => person.id);
                 break;
             case EmpireHeirLawType.random:
+                // 万世一系择立(只在交接的兜底里走到)：照旧在那边挑人落成
                 if (kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire()))
-                    return (ConstitutionalSuccessionSystem.SelectRoyalHeir(kingdom.GetEmpire()), ConstitutionalSuccessionSystem.SelectionRelation(kingdom.GetEmpire()));
+                    return (bodies ? PersonView.Of(ConstitutionalSuccessionSystem.SelectRoyalHeir(kingdom.GetEmpire())) : default,
+                        ConstitutionalSuccessionSystem.SelectionRelation(kingdom.GetEmpire()));
                 // 绝嗣：从宗室里按亲疏找人入继(隔几代找到共同的祖先)，同样亲疏的先立成年的、三十岁上下的
                 // (帝国皇位另由群臣议立，见 SuccessionCouncilSystem)
                 // 整个世系：本宗和分出去的各支(受封诸王一系)
@@ -491,30 +657,29 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                 relation = LM.Get("heir_relation_collateral");
                 break;
             case EmpireHeirLawType.officer:
-                if (kingdom.IsEmpire()) return (null, relation);
+                if (kingdom.IsEmpire()) return (default, relation);
                 Actor officer = kingdom.cities.Select(city => city?.leader)
                     .FirstOrDefault(actor => IsFitCandidate(actor, parent) && !(maleOnly && actor.data.sex != ActorSex.Male));
-                return (officer, relation);
-            default: return (null, relation);
+                return (PersonView.Of(officer), relation);
+            default: return (default, relation);
         }
-        return (Pick(kingdom, candidates, parent, out _), relation.ColorString(pColor: new Color(0.3f, 0.3f, 0.9f)));
+        return (Pick(kingdom, candidates, parent, skip, out _), relation.ColorString(pColor: new Color(0.3f, 0.3f, 0.9f)));
     }
 
-    // 外家入继：沿父母、子女找先君六步以内的血亲(含外嫁女子的后代)，近的在前；入继者本是别国君主的两国共主
-    private static (Actor actor, string relation) CognaticHeir(Kingdom kingdom, PersonalClanIdentity parent)
+    // 外家入继：沿父母、子女找先君六步以内的血亲(含外嫁女子的后代)，近的在前；入继者本是别国君主的两国共主。
+    // 虚拟族人只看前六个(以前是至多落成六个)，按族谱判、不落成
+    private static (PersonView heir, string relation) CognaticHeir(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
     {
-        bool protectedDynasty = kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire());
-        int realized = 0;
+        int counted = 0;
         foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, 6))
         {
-            if (person.is_virtual && realized >= 6) continue;
-            if (person.is_virtual) realized++;
-            Actor actor = person.Realize();
-            if (!IsFitCandidate(actor, parent) || actor.IsEmperor() || ForeignRuler(kingdom, actor) ||
-                BarredBySex(kingdom, actor) || protectedDynasty && !ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), actor)) continue;
-            return (actor, LM.Get("heir_relation_cognatic").ColorString(pColor: new Color(0.3f, 0.6f, 0.9f)));
+            if (person.is_virtual && counted >= 6) continue;
+            if (person.is_virtual) counted++;
+            PersonView view = Accept(kingdom, person, parent, skip);
+            if (!view.Alive || view.Body != null && view.Body.IsEmperor()) continue;
+            return (view, LM.Get("heir_relation_cognatic").ColorString(pColor: new Color(0.3f, 0.6f, 0.9f)));
         }
-        return (null, "");
+        return (default, "");
     }
 
     // 议立新君的宗室人选池：先君以外、可以继位的宗亲(兄弟、叔侄、族人)，附亲疏(隔几代)
@@ -588,7 +753,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return other != null && !other.is_concubine && !parent.concubines.Any(pair => pair.identity == otherId);
     }
 
-    private static (Actor actor, string relation) CheckStrongestHeir(Kingdom kingdom, PersonalClanIdentity parent, bool childrenOnly)
+    private static (PersonView heir, string relation) CheckStrongestHeir(Kingdom kingdom, PersonalClanIdentity parent, bool childrenOnly,
+        HashSet<long> skip)
     {
         IEnumerable<PersonalClanIdentity> pool = ChildrenOf(parent);
         if (!childrenOnly) pool = pool.Concat(SpecificClanManager.GetSiblingsWithRelation(parent).Select(pair => pair.Item2));
@@ -598,7 +764,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             .OrderByDescending(person => KinRoster.OnMap(person) ? person._actor.GetIdentity()?.TotalPerformance ?? 0d : 0d)
             .ThenByDescending(person => KinRoster.OnMap(person) ? person._actor.renown : VirtualGenealogySystem.VirtualRenown(person))
             .ThenByDescending(person => person.age).ThenBy(person => person.id);
-        return (Pick(kingdom, candidates, parent, out _),
+        return (Pick(kingdom, candidates, parent, skip, out _),
             LM.Get(SuccessionLawType.强者继承法.ToString()).ColorString(pColor: new Color(0.6f, 0.05f, 0.05f)));
     }
 }

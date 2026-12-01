@@ -61,21 +61,33 @@ public static class PrinceLineage
 
     // 皇位空缺、先君没有子孙又未立储：藩王本就是正统、向来是皇位人选(用户 2026-10-16："藩王本来就是正统，
     // 向来都可以是皇位候选人，何须入继"，"明朝皇帝不也没入继")——有藩王一系的，最近的一位直接即位，
-    // 不过继、不交群臣议立。按亲疏，同样亲疏的先成年、再年长
-    public static (Actor actor, string relation) DirectPrince(Kingdom core, PersonalClanIdentity predecessor)
+    // 不过继、不交群臣议立。按亲疏，同样亲疏的先成年、再年长。
+    // 只排人选、不落成(2026-12-01)：地图上的照实体判；虚拟族人按族谱判(不立女主的国只要男子)，由交接那边落成复核
+    // (EmpireCraftKingdomBehCheckHeir.ResolveHeir)，不合格的当场并回人口、记进 skip 换下一位——以前在这里直接落成，
+    // 落成后不合格的留在地图上
+    public static (PersonView person, string relation) DirectPrince(Kingdom core, PersonalClanIdentity predecessor,
+        HashSet<long> skip = null)
     {
-        if (core == null || predecessor == null) return (null, "");
+        if (core == null || predecessor == null) return (default, "");
+        bool maleOnly = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(core);
         var pool = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.CollateralPool(core, predecessor);
         foreach ((PersonalClanIdentity person, int kinship) in pool.Where(item => InLine(item.person))
                      .OrderBy(item => item.kinship).ThenByDescending(item => item.person.age >= 18)
                      .ThenByDescending(item => item.person.age).ThenBy(item => item.person.id))
         {
+            if (skip != null && skip.Contains(person.id)) continue;
+            if (KinRoster.Virtual(person))
+            {
+                if (maleOnly && person.sex != ActorSex.Male) continue;
+                return (PersonView.Of(person), Describe(predecessor, person));
+            }
+            // 地图上的(并回人口半途中断、单位还在的照旧接回，不新生成)
             Actor actor = person.is_virtual ? person.Realize() : person._actor;
             if (actor?.data == null || actor.isRekt() || !actor.isAlive() ||
                 EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.BarredBySex(core, actor)) continue;
-            return (actor, Describe(predecessor, person));
+            return (PersonView.Of(actor), Describe(predecessor, person));
         }
-        return (null, "");
+        return (default, "");
     }
 
     // 世系图、即位记事：对先君的亲属称谓，受封过王的再写上王号(如"叔·湘王""第三子·南越王")
@@ -98,7 +110,8 @@ public static class PrinceLineage
         PersonalClanIdentity father = emperor?.GetPersonalIdentity();
         if (father == null || core == null || EnfeoffmentHelper.RegimeForbids(empire) ||
             !EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(core)) return;
-        long heir = core.HasHeir() ? core.GetHeir()?.GetPersonalIdentity()?.id ?? -1L : -1L;
+        // 储君按人认(立储不落成，没有实体的也是储君)，不封王
+        long heir = core.GetHeirPerson().Identity?.id ?? -1L;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(father).Select(pair => pair.Item2)
             .Where(son => son != null && son.is_alive && son.is_main && son.sex == ActorSex.Male && son.id != heir && !IsPrince(son) &&
                           son._actor?.isKing() != true)

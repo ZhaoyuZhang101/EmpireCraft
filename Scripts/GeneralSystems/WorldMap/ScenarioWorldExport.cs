@@ -822,6 +822,26 @@ public static class ScenarioWorldExport
         return entry;
     }
 
+    // 没有实体的储君(立储不落成)：照族谱记的姓、名、岁数、性别
+    private static JObject Person(PersonView person, string rel, bool heir)
+    {
+        if (!person.Alive || person.Identity == null) return null;
+        string family = Clean(person.Identity.surname), given = Clean(person.Identity.given_name);
+        if (string.IsNullOrEmpty(given))
+        {
+            given = Clean(person.Name);
+            family = "";
+        }
+        var entry = new JObject();
+        Put(entry, "fam", family);
+        Put(entry, "giv", given);
+        entry["age"] = Math.Max(0, person.Age);
+        if (!person.Male) entry["sex"] = "f";
+        Put(entry, "rel", rel);
+        if (heir) entry["heir"] = true;
+        return entry;
+    }
+
     // 宗室：君主在世的子女(年长的在前，至多 MaxKin 个，开局认君主作父)，储君不是子女的另记一条(同父母的记兄弟姐妹)
     private static JArray Kin(Kingdom kingdom, Actor king)
     {
@@ -841,6 +861,19 @@ public static class ScenarioWorldExport
             var parents = new HashSet<Actor>((king.getParents() ?? Enumerable.Empty<Actor>()).Where(parent => parent != null));
             bool sibling = parents.Count > 0 && (heir.getParents() ?? Enumerable.Empty<Actor>()).Any(parents.Contains);
             JObject person = Person(heir, sibling ? heir.isSexMale() ? "brother" : "sister" : null, true);
+            if (person != null) list.Add(person);
+        }
+        // 储君没有实体(立储不落成)：按族谱父母认亲
+        PersonView heirView = heir == null ? kingdom.GetHeirPerson() : default;
+        if (heirView.Virtual && heirView.Identity != null)
+        {
+            var kingPerson = king.GetPersonalIdentity();
+            var heirPerson = heirView.Identity;
+            bool child = kingPerson != null && (heirPerson.father == kingPerson.id || heirPerson.mother == kingPerson.id);
+            bool sibling = !child && kingPerson != null && (heirPerson.father > 0 && heirPerson.father == kingPerson.father ||
+                                                            heirPerson.mother > 0 && heirPerson.mother == kingPerson.mother);
+            string rel = child ? heirView.Male ? "son" : "daughter" : sibling ? heirView.Male ? "brother" : "sister" : null;
+            JObject person = Person(heirView, rel, true);
             if (person != null) list.Add(person);
         }
         return list;

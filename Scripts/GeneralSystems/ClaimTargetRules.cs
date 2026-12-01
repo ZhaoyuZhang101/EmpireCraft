@@ -275,7 +275,8 @@ public static class ClaimTargetRules
             foreach (ClaimTargetOption option in found)
                 if (best == null || option.Score > best.Score) best = option;
             if (best == null) continue;
-            if (!best.Unrealized || Previewing) return best;
+            // 施行时才落成的决议(分封，见 TemporaryFaction.DefersUnitTarget)交付时也不落成
+            if (!best.Unrealized || Previewing || claim.DefersUnitTarget) return best;
             // 分一样高的取靠前的(同上面挑 best)：稳定排序，best 排在最前
             ClaimTargetOption delivered = Deliver(best, found.OrderByDescending(option => option.Score).ToList());
             if (delivered != null) return delivered;
@@ -863,7 +864,7 @@ public static class ClaimTargetRules
         switch (rule)
         {
             case "not_current_heir":
-                return actor != c.Core.GetHeir() && c.Core.GetOrCreate().designated_heir_id != actor.getID();
+                return actor != c.Core.GetHeir() && !c.Core.IsDesignatedHeir(actor);
             case "enfeoff_eligible": return EnfeoffmentHelper.IsEligibleSibling(actor, c.Empire);
             // 本派的；或没有派系、而现储君是别派的人(朝臣只推自己人，或借无党的皇子换下别派的储君)
             case "own_or_unaligned_vs_rival":
@@ -882,8 +883,8 @@ public static class ClaimTargetRules
         unsure = false;
         switch (rule)
         {
-            // 储君、钦定的储君都是地图上的人(编号记的是实体)，族谱人只可能撞上现储君本人的族谱身份
-            case "not_current_heir": return c.Core.GetHeir()?.GetPersonalIdentity() != person;
+            // 储君、钦定的储君都按人认，可以是没有实体的族谱人(立储不落成)
+            case "not_current_heir": return !c.Core.IsHeir(person) && !c.Core.IsDesignatedHeir(person);
             case "enfeoff_eligible": return EligibleSibling(c.Empire, person, view, out unsure);
             // 并回人口时离了派系，落成后也不在派系里：照没有派系的算
             case "own_or_unaligned_vs_rival":
@@ -902,7 +903,7 @@ public static class ClaimTargetRules
         PersonalClanIdentity emperor = empire?.Emperor?.GetPersonalIdentity();
         if (emperor == null || !person.CanHeir(emperor) ||
             !SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan)) return false;
-        if (empire.CoreKingdom?.GetHeir()?.GetPersonalIdentity() == person) return false;
+        if (empire.CoreKingdom != null && empire.CoreKingdom.IsHeir(person)) return false;
         if (!SpecificClanManager.GetSiblingsWithRelation(emperor).Any(item => item.Item2?.id == person.id)) return false;
         if (view.City == null)
         {

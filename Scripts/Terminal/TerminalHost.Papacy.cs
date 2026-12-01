@@ -198,11 +198,12 @@ public static partial class TerminalHost
     private static void AddHeirAndMandate(JArray rows, Empire empire, string culture)
     {
         Kingdom core = empire.CoreKingdom;
-        Actor heir = core != null && core.HasHeir() ? core.GetHeir() : null;
-        bool designated = core != null && core.GetOrCreate().designated_heir_id >= 0;
-        rows.Add(Row(CT("emperor_tip_heir", culture), heir?.data == null ? CT("emperor_tip_no_heir", culture)
-            : string.Format(CT(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture), heir.getName(), heir.getAge()),
-            heir == null ? "b" : "n"));
+        // 储君按人认：没有实体的(立储不落成)照族谱的名字、岁数
+        PersonView heir = core != null ? core.GetHeirPerson() : default;
+        bool designated = core != null && core.HasDesignatedHeir();
+        rows.Add(Row(CT("emperor_tip_heir", culture), !heir.Alive ? CT("emperor_tip_no_heir", culture)
+            : string.Format(CT(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture), heir.Name, heir.Age),
+            !heir.Alive ? "b" : "n"));
         rows.Add(Row(CT("emperor_tip_mandate", culture), empire.Mandate.ToString(), "g"));
     }
 

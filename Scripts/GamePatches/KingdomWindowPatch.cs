@@ -110,7 +110,11 @@ public class KingdomWindowPatch: GamePatch
         __instance.showStatRow("founded", (object) metaObject.getFoundedDate(), MetaType.None, -1L, "iconAge", (string) null, (TooltipDataGetter) null);
         __instance.tryShowPastRulers();
         __instance.tryToShowActor("king", pObject: metaObject.king, pIconPath: "iconKings");
-        __instance.tryToShowActor("heir", pObject: SuccessionTool.findNextHeir(metaObject, metaObject.king), pIconPath: "iconChildren");
+        Actor heirActor = SuccessionTool.findNextHeir(metaObject, metaObject.king);
+        if (heirActor != null) __instance.tryToShowActor("heir", pObject: heirActor, pIconPath: "iconChildren");
+        // 储君没有实体(立储不落成，即位才落成)：照族谱的名字列一行
+        else if (metaObject.GetHeirPerson() is { Virtual: true } virtualHeir)
+            __instance.showStatRow("heir", virtualHeir.Name, "#CC66FF", pIconPath: "iconChildren");
         if (metaObject.hasKing())
         {
             if (metaObject.king.s_personality != null)

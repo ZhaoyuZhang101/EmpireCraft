@@ -93,12 +93,16 @@ public static class ClanBranchSystem
         var chiefLine = new HashSet<long>();
         for (PersonalClanIdentity cursor = chiefIdentity; cursor != null && chiefLine.Count < 64 && chiefLine.Add(cursor.id);)
             cursor = GetLineParent(cursor);
+        // 储君留在本宗：宗子本国的储君按族谱身份认(有没有实体都一样，立储不落成)，循环外取一次
+        long heirId = chief.kingdom.GetHeirPerson().Identity?.id ?? -1L;
         foreach (PersonalClanIdentity identity in living.Where(identity => identity.is_main && !chiefLine.Contains(identity.id)))
         {
+            if (identity.id == heirId) continue;
             Actor actor = identity.is_virtual ? null : identity._actor;
             if (actor != null && actor.isRekt()) actor = null;
             bool ruler = actor != null && actor.isKing() && actor.kingdom != null && actor.kingdom != chief.kingdom &&
                          !actor.kingdom.isRekt();
+            // 地图上别国(封国)的储君照旧留在本宗(同以前)
             bool prince = !ruler && !string.IsNullOrWhiteSpace(identity.prince_title) && identity.age >= PrinceBranchAge &&
                           (actor == null || actor.kingdom?.GetHeir() != actor);
             if (!ruler && !prince) continue;

@@ -38,11 +38,13 @@ public class TempFac_封赏后族 : TemporaryFaction
         End();
     }
 
+    // 判条件不落成：没有实体的外戚首领没有爵位(爵位记在单位上)；真封爵(Execute)时才落成
     public override bool CheckCondition()
     {
         Empire empire = GetEmpire();
-        Actor chief = ConsortKinSystem.Chief(empire);
-        return chief?.data != null && chief.isAlive() && !chief.HasHonoraryPeerage() && FreePeerage(empire) != null;
+        if (empire == null) return false;
+        PersonView chief = ConsortKinSystem.ChiefPerson(empire);
+        return chief.Alive && (chief.Body == null || !chief.Body.HasHonoraryPeerage()) && FreePeerage(empire) != null;
     }
 
     private static string FreePeerage(Empire empire) =>

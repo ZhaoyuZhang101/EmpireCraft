@@ -1566,6 +1566,9 @@ public class PersonalClanIdentity
     // 并回人口时的名望：落成时照每年去一成折算回来(见 RenownSystem.Decay)，以前落成回来名望一律从零起，
     // 外戚首领、宗亲这些要看名望的人一转虚拟就永远够不上门槛
     public int virtual_renown { get; set; }
+    // 地图上没有实体的人上次添丁的时间(虚拟储君、虚拟妃嫔按族谱生育，见 RoyalHouseSystem)：一年半一胎照算，
+    // 落成时接到单位的 last_royal_birth，转虚拟时从单位接过来
+    public double virtual_last_birth { get; set; } = -1d;
     // Native lifespan and immortality survive conversion; null is a legacy save.
     public float? virtual_native_lifespan { get; set; }
     public bool virtual_immortal { get; set; }
@@ -1619,6 +1622,7 @@ public class PersonalClanIdentity
     public bool ShouldSerializevirtual_since() => virtual_since != -1d;
     public bool ShouldSerializevirtual_death_age() => virtual_death_age != -1;
     public bool ShouldSerializevirtual_renown() => virtual_renown > 0;
+    public bool ShouldSerializevirtual_last_birth() => virtual_last_birth >= 0d;
     public bool ShouldSerializevirtual_native_lifespan() => virtual_native_lifespan.HasValue;
 
     // 需要这个人(继承、分封、作乱……)时调用：虚拟族人当场落成实体，否则返回现有实体

@@ -122,30 +122,78 @@ public static class EnfeoffmentHelper
     public static City FindEnfeoffableCity(Empire empire, EmpireCore empireCore) =>
         FindEnfeoffableTitle(empire)?.title_capital;
 
-    public static Actor FindEnfeoffmentCandidate(Empire empire)
+    // 分封人选：地图上够资格的兄弟(按长幼)优先；没有就在族谱里的虚拟兄弟里挑(见 VirtualCandidates)。
+    // 这里落成：真要封出去时用(批量分封、分封诉求施行)；只是挑人、发起诉求用 EnfeoffmentCandidatePerson(不落成)
+    public static Actor FindEnfeoffmentCandidate(Empire empire) => FindEnfeoffmentCandidate(empire, out _);
+
+    // realized：返回的人是不是这次刚落成的(封不成要并回人口)
+    public static Actor FindEnfeoffmentCandidate(Empire empire, out bool realized)
+    {
+        realized = false;
+        Actor actor = OnMapCandidate(empire);
+        if (actor != null || !CityPopulationSystem.AbstractPopulationEnabled) return actor;
+        // 无小人模式：皇帝的兄弟多半已转为虚拟族人(族谱里在世、但地图上没有单位)。
+        // 按族谱先筛，按长幼落成一位够资格的，落成后照实体复核(IsEligibleSibling)，
+        // 不合格的当场并回人口、换下一位(以前落成后不合格的留在地图上)
+        actor = KinRoster.RealizeFirst(VirtualCandidates(empire).Take(3), candidate => IsEligibleSibling(candidate, empire), 3);
+        realized = actor != null;
+        return actor;
+    }
+
+    // 分封人选(人物视图，不落成)：挑法同 FindEnfeoffmentCandidate
+    public static PersonView EnfeoffmentCandidatePerson(Empire empire)
+    {
+        Actor actor = OnMapCandidate(empire);
+        if (actor != null) return PersonView.Of(actor);
+        if (!CityPopulationSystem.AbstractPopulationEnabled) return default;
+        PersonalClanIdentity person = VirtualCandidates(empire).FirstOrDefault();
+        return person == null ? default : PersonView.Of(person);
+    }
+
+    private static Actor OnMapCandidate(Empire empire)
     {
         PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
-        Actor actor = SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)
+        return SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)
             .Select(item => item.Item2)
             .Where(identity => identity != null && IsEligibleSibling(identity._actor, empire))
             .OrderBy(identity => identity.rank)
             .Select(identity => identity._actor)
             .FirstOrDefault();
-        if (actor != null || !CityPopulationSystem.AbstractPopulationEnabled) return actor;
-        // 无小人模式：皇帝的兄弟多半已转为虚拟族人(族谱里在世、但地图上没有单位)。
-        // 按长幼挑一位够资格的虚拟兄弟落成实体，再按常规条件校验
-        foreach (PersonalClanIdentity sibling in SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)
-                     .Select(item => item.Item2)
-                     .Where(identity => identity != null && identity.is_alive && identity.is_virtual &&
-                                        identity.CanHeir(emperorIdentity) &&
-                                        SpecificClanManager.SameLineage(identity._specificClan, empire.EmpireSpecificClan))
-                     .OrderBy(identity => identity.rank)
-                     .Take(3))
-        {
-            Actor realized = sibling.Realize();
-            if (IsEligibleSibling(realized, empire)) return realized;
-        }
-        return null;
+    }
+
+    // 族谱里够资格的虚拟兄弟(见 VirtualSiblingFit)，长幼为序
+    private static IEnumerable<PersonalClanIdentity> VirtualCandidates(Empire empire)
+    {
+        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        if (emperorIdentity == null) return Enumerable.Empty<PersonalClanIdentity>();
+        // 储君的族谱编号循环外取一次(取一次要构造人物视图)
+        long heir = empire.CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
+        return KinRoster.Siblings(emperorIdentity).Where(identity => VirtualSiblingFit(identity, empire, emperorIdentity, heir))
+            .OrderBy(identity => identity.rank);
+    }
+
+    // 没有实体的兄弟按族谱判分封资格——挑人(VirtualCandidates)、分封诉求续议与施行(TempFac_分封)共用，
+    // 与诉求选目标名单(ClaimTargetRules 的 emperor_siblings + enfeoff_eligible)同一口径：成年、可继位、与皇室同一世系、
+    // 不是现储君；所在城在本帝国——族谱记的城没了的先算够格(落成时另找城，落成后照实体复核 IsEligibleSibling)。
+    // 是不是皇帝的兄弟由调用方保证
+    private static bool VirtualSiblingFit(PersonalClanIdentity identity, Empire empire, PersonalClanIdentity emperorIdentity,
+        long heirIdentity)
+    {
+        if (!KinRoster.Virtual(identity) || emperorIdentity == null || !KinRoster.Adult(identity) ||
+            !identity.CanHeir(emperorIdentity) || identity.id == heirIdentity ||
+            !SpecificClanManager.SameLineage(identity._specificClan, empire.EmpireSpecificClan)) return false;
+        PersonView view = PersonView.Of(identity);
+        return view.City == null || view.Kingdom?.GetEmpire() == empire;
+    }
+
+    // 分封人选够不够资格(人物视图)：地图上的照实体判(IsEligibleSibling)，虚拟族人按族谱判(VirtualSiblingFit，且是皇帝的兄弟)
+    public static bool IsEligibleSibling(PersonView person, Empire empire)
+    {
+        if (person.Body != null) return IsEligibleSibling(person.Body, empire);
+        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        return person.Identity != null && emperorIdentity != null &&
+               VirtualSiblingFit(person.Identity, empire, emperorIdentity, empire.CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L) &&
+               KinRoster.Siblings(emperorIdentity).Any(sibling => sibling.id == person.Identity.id);
     }
 
     public static bool IsEligibleSibling(Actor actor, Empire empire)
@@ -296,9 +344,16 @@ public static class EnfeoffmentHelper
         if (empireRegime == null || empireRegime.enfeoff_virtual_only) return 0;
 
         Actor candidate;
-        while ((candidate = FindEnfeoffmentCandidate(empire)) != null)
+        bool realized = false;
+        // 先看还有没有可封的法理：没有就不找人(找人会把虚拟兄弟落成，封不出去又留在地图上)
+        while (FindEnfeoffableTitle(empire) != null && (candidate = FindEnfeoffmentCandidate(empire, out realized)) != null)
         {
-            if (!TryEnfeoffActor(empire, candidate, mandateRewardPerHeir)) break;
+            if (!TryEnfeoffActor(empire, candidate, mandateRewardPerHeir))
+            {
+                // 封不成：这次刚落成的并回人口
+                if (realized) VirtualGenealogySystem.Unrealize(candidate);
+                break;
+            }
             enfeoffedCount++;
         }
         return enfeoffedCount;

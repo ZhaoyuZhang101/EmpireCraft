@@ -50,6 +50,9 @@ public static class RulerQualitySystem
 
     public static bool IsBad(Actor ruler) => ruler?.data != null && Bad.Any(ruler.hasTrait);
 
+    // 没有实体的人(虚拟储君、皇子)：看人物表记的特质
+    public static bool IsBad(PersonView person) => person.Alive && Bad.Any(person.HasTrait);
+
     // 怠政：昏聩(不理朝政)
     public static bool Neglects(Actor ruler) => Of(ruler) == Grade.Fatuous;
 

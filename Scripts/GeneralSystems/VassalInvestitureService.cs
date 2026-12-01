@@ -155,9 +155,12 @@ public static class VassalInvestitureService
                 return;
             case InvestitureMode.Petition:
             {
-                Actor replacement = RefusesPetition(authority, autonomy) ? FindReplacement(empire, heir) : null;
+                bool realized = false;
+                Actor replacement = RefusesPetition(authority, autonomy) ? FindReplacement(empire, heir, out realized) : null;
                 if (replacement == null || !ReplaceKing(vassal, replacement))
                 {
+                    // 改立不成：为这次改立刚落成的并回人口
+                    if (realized) VirtualGenealogySystem.Unrealize(replacement);
                     empire.AddMandate(2);
                     Record(empire, vassal, heir, "investiture_petition_approved_history", heir.getName(), vassalName);
                     return;
@@ -169,15 +172,16 @@ public static class VassalInvestitureService
             }
             case InvestitureMode.SelfProclaimed:
             {
-                Actor replacement = WillWageDefianceWar(empire, vassal) ? FindReplacement(empire, heir) : null;
-                if (replacement == null || !StartDefianceWar(empire, vassal, heir, replacement))
+                // 兴兵讨伐时改立的人选只按族谱定，不落成：仗打赢了真要立他时才落成(见 ResolveDefianceWar)
+                PersonView replacement = WillWageDefianceWar(empire, vassal) ? ReplacementPerson(empire, heir) : default;
+                if (!replacement.Alive || !StartDefianceWar(empire, vassal, heir, replacement))
                 {
                     empire.AddMandate(-2);
                     Record(empire, vassal, heir, "investiture_self_ratified_history", heir.getName(), vassalName);
                     return;
                 }
                 Record(empire, vassal, heir, "investiture_defiance_war_history", heir.getName(), vassalName,
-                    replacement.getName());
+                    replacement.Name);
                 return;
             }
         }
@@ -237,7 +241,7 @@ public static class VassalInvestitureService
 
     #region 不奉诏战争
 
-    private static bool StartDefianceWar(Empire empire, Kingdom vassal, Actor heir, Actor replacement)
+    private static bool StartDefianceWar(Empire empire, Kingdom vassal, Actor heir, PersonView replacement)
     {
         War war = DiplomacyHelpers.diplomacy.startWar(empire.CoreKingdom, vassal, WarTypeLibrary.normal);
         if (war == null) return false;
@@ -245,9 +249,20 @@ public static class VassalInvestitureService
         WarExtension.WarExtraData data = war.GetOrCreate();
         data.investiture_vassal_kingdom_id = vassal.id;
         data.investiture_heir_id = heir.id;
-        data.investiture_replacement_id = replacement.id;
+        data.investiture_replacement_id = EncodeReplacement(replacement);
         return true;
     }
+
+    // 宣布的改立人选怎么记(战后先立这一位，史书上写的就是他)：地图上的记单位编号(正数)；没有实体的记族谱身份编号取负
+    // (落成换了编号也认得出)；没有人选记 -1。战争的扩展数据只有这一个字段，按正负分开
+    private static long EncodeReplacement(PersonView replacement)
+    {
+        if (replacement.Body != null) return replacement.Body.id;
+        return replacement.Identity != null && replacement.Identity.id > 1 ? -replacement.Identity.id : -1L;
+    }
+
+    private static PersonalClanIdentity DecodeReplacement(long value) =>
+        value < -1L ? SpecificClanManager.getPerson(-value) : value > 0 ? SpecificClanManager.PersonByActorId(value) : null;
 
     // 帝国一方控制了抗命封国都城过半的区块，就算王师平定。
     public static bool IsDefiantCapitalTaken(War war)
@@ -286,20 +301,26 @@ public static class VassalInvestitureService
         Empire empire = core?.GetEmpire();
         if (vassal == null || vassal.isRekt() || empire == null || empire.isRekt()) return;
         Actor heir = World.world.units.get(data.investiture_heir_id);
-        string heirName = heir?.getName() ?? "";
+        // 原嗣君仗打着打着死了(或并回了人口)：按族谱认他，照样找他的兄弟改立
+        PersonalClanIdentity heirIdentity = heir?.GetPersonalIdentity() ?? SpecificClanManager.PersonByActorId(data.investiture_heir_id);
+        string heirName = heir?.getName() ?? heirIdentity?.name ?? "";
         string vassalName = vassal.GetKingdomName();
 
         if (winner == WarWinner.Attackers)
         {
-            Actor replacement = World.world.units.get(data.investiture_replacement_id);
+            Actor replacement = data.investiture_replacement_id > 0 ? World.world.units.get(data.investiture_replacement_id) : null;
+            bool realized = false;
             if (replacement == null || replacement.isRekt() || !replacement.isAlive() || replacement.isKing())
-                replacement = heir != null ? FindReplacement(empire, heir) : null;
+                // 先立开战时宣布的那一位(没有实体的这时落成复核)，不成再照先后换人
+                replacement = FindReplacement(empire, heir, heirIdentity, out realized,
+                    DecodeReplacement(data.investiture_replacement_id));
             if (replacement != null && ReplaceKing(vassal, replacement))
             {
                 Record(empire, vassal, replacement, "investiture_defiance_empire_won_history", heirName, vassalName,
                     replacement.getName());
                 return;
             }
+            if (realized) VirtualGenealogySystem.Unrealize(replacement);
         }
 
         // 封国守住了(或者帝国胜了却找不到人可立)：天子只能承认，封国此后三十年更加自主
@@ -315,8 +336,9 @@ public static class VassalInvestitureService
 
     // 律令制王爵的支系承袭。branchHeir 是老藩王这一支的后代，crownCandidate 是按"皇帝兄弟→皇子"
     // 顺序由朝廷另选的人(可能为 null)。返回最终承袭的人；改立时 predecessor 置空(视为新封)。
+    // crownCandidate：朝廷改立的人选，真要驳回改立时才找(找人会把虚拟族人落成，以前不论驳不驳回都先找好，用不上的留在地图上)
     public static Actor ResolveVirtualSuccession(Empire empire, KingdomTitle title, Actor branchHeir,
-        Actor crownCandidate, ref PersonalClanIdentity predecessor)
+        Func<Actor> crownCandidate, ref PersonalClanIdentity predecessor)
     {
         if (empire?.CoreKingdom == null || title == null || branchHeir == null) return branchHeir;
         int empireCities = empire.kingdoms_list.Where(kingdom => kingdom != null && !kingdom.isRekt())
@@ -335,7 +357,8 @@ public static class VassalInvestitureService
         bool refuse = mode == InvestitureMode.Petition
             ? RefusesPetition(authority, autonomy)
             : empire.Mandate >= 40 && Randy.randomChance(0.6f);
-        if (!refuse || crownCandidate == null)
+        Actor crown = refuse ? crownCandidate?.Invoke() : null;
+        if (!refuse || crown == null)
         {
             string key = mode == InvestitureMode.Petition
                 ? "investiture_petition_approved_history"
@@ -345,36 +368,86 @@ public static class VassalInvestitureService
             return branchHeir;
         }
         PunishRefusal(empire);
-        Record(empire, null, crownCandidate, "investiture_petition_refused_history", branchHeir.getName(), titleName,
-            crownCandidate.getName());
+        Record(empire, null, crown, "investiture_petition_refused_history", branchHeir.getName(), titleName,
+            crown.getName());
         predecessor = null;
-        return crownCandidate;
+        return crown;
     }
 
     #endregion
 
-    // 改立人选，跟律令制王爵的顺序一致：原嗣君的兄弟(同出老藩王一支) → 皇帝的兄弟 → 太子以外的皇子
-    private static Actor FindReplacement(Empire empire, Actor heir)
+    // 改立人选，跟律令制王爵的顺序一致：原嗣君的兄弟(同出老藩王一支) → 皇帝的兄弟 → 太子以外的皇子。
+    // 列候选不落成(2026-12-01)：地图上的照实体判；虚拟族人按族谱判(能继承、不是太子、在本帝国)
+    private static IEnumerable<PersonalClanIdentity> ReplacementCandidates(Empire empire, Actor heir,
+        PersonalClanIdentity heirIdentity = null)
     {
-        long crownPrinceId = empire.CoreKingdom?.GetHeir()?.id ?? -1L;
+        // 太子按人认(立储不落成，没有实体的也是太子)
+        long crownPrince = empire.CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
         bool IsAvailable(PersonalClanIdentity identity)
         {
-            // 虚拟族人(无小人模式)：只要能继承就算可选，选中后再落成实体
-            if (identity is { is_virtual: true, is_alive: true }) return identity.CanHeir();
-            Actor actor = identity?._actor;
-            return actor != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor != heir &&
-                   actor.id != crownPrinceId && identity.CanHeir() && actor.kingdom?.GetEmpire() == empire &&
-                   !actor.HasVirtualEnfeoff(empire);
+            if (KinRoster.Virtual(identity))
+                return identity.id != crownPrince && identity.CanHeir() && KinRoster.KingdomOf(identity)?.GetEmpire() == empire;
+            return ReplacementFit(empire, heir, identity?._actor);
         }
-        Actor Pick(IEnumerable<(ClanRelation, PersonalClanIdentity)> relatives) => relatives
-            .Select(item => item.Item2).Where(IsAvailable).OrderBy(identity => identity.rank)
-            .Select(identity => identity.Realize()).FirstOrDefault();
+        IEnumerable<PersonalClanIdentity> Ordered(IEnumerable<(ClanRelation, PersonalClanIdentity)> relatives) => relatives
+            .Select(item => item.Item2).Where(IsAvailable).OrderBy(identity => identity.rank);
 
-        PersonalClanIdentity heirIdentity = heir?.GetPersonalIdentity();
+        heirIdentity ??= heir?.GetPersonalIdentity();
         PersonalClanIdentity emperorIdentity = empire.Emperor?.GetPersonalIdentity();
-        return (heirIdentity == null ? null : Pick(SpecificClanManager.GetSiblingsWithRelation(heirIdentity)))
-               ?? (emperorIdentity == null ? null : Pick(SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)))
-               ?? (emperorIdentity == null ? null : Pick(SpecificClanManager.getChildren(emperorIdentity)));
+        IEnumerable<PersonalClanIdentity> result = Enumerable.Empty<PersonalClanIdentity>();
+        if (heirIdentity != null) result = result.Concat(Ordered(SpecificClanManager.GetSiblingsWithRelation(heirIdentity)));
+        if (emperorIdentity != null)
+            result = result.Concat(Ordered(SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)))
+                .Concat(Ordered(SpecificClanManager.getChildren(emperorIdentity)));
+        return result;
+    }
+
+    // 地图上的人能不能改立为封国之君
+    private static bool ReplacementFit(Empire empire, Actor heir, Actor actor)
+    {
+        if (actor == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || heir != null && actor == heir) return false;
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        return identity != null && actor.id != (empire.CoreKingdom?.GetHeir()?.id ?? -1L) && identity.CanHeir() &&
+               actor.kingdom?.GetEmpire() == empire && !actor.HasVirtualEnfeoff(empire);
+    }
+
+    // 改立人选(人物视图，不落成)
+    private static PersonView ReplacementPerson(Empire empire, Actor heir)
+    {
+        PersonalClanIdentity first = ReplacementCandidates(empire, heir).FirstOrDefault();
+        return first == null ? default : KinRoster.OnMap(first) ? PersonView.Of(first._actor) : PersonView.Of(first);
+    }
+
+    // 真要改立时找人：照上面的先后，地图上的原样取；虚拟族人这时落成，落成后照实体复核(ReplacementFit)，
+    // 不合格的当场并回人口、往下换一位(至多落成两位)。realized：返回的人是不是这次刚落成的(改立不成要并回)
+    private static Actor FindReplacement(Empire empire, Actor heir, out bool realized) =>
+        FindReplacement(empire, heir, null, out realized);
+
+    // heirIdentity：原嗣君的族谱身份(他已不在地图上时用)；preferred：先试的那一位(开战时宣布的人选)
+    private static Actor FindReplacement(Empire empire, Actor heir, PersonalClanIdentity heirIdentity, out bool realized,
+        PersonalClanIdentity preferred = null)
+    {
+        realized = false;
+        int tries = 0;
+        IEnumerable<PersonalClanIdentity> order = ReplacementCandidates(empire, heir, heirIdentity);
+        if (preferred != null && preferred.is_alive) order = new[] { preferred }.Concat(order);
+        var seen = new HashSet<long>();
+        foreach (PersonalClanIdentity person in order)
+        {
+            if (person == null || !seen.Add(person.id)) continue;
+            if (!KinRoster.Virtual(person))
+            {
+                Actor body = person.is_virtual ? person.Realize() : person._actor;
+                if (ReplacementFit(empire, heir, body)) return body;
+                continue;
+            }
+            if (tries++ >= 2) continue;
+            Actor actor = KinRoster.RealizeFirst(new[] { person }, candidate => ReplacementFit(empire, heir, candidate), 1);
+            if (actor == null) continue;
+            realized = true;
+            return actor;
+        }
+        return null;
     }
 
     private static void Record(Empire empire, Kingdom vassal, Actor actor, string key, params object[] args)

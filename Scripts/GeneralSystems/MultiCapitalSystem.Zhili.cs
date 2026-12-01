@@ -87,10 +87,10 @@ public static partial class MultiCapitalSystem
         return holder;
     }
 
-    // 储君就藩；没有储君就空着
+    // 储君就藩；没有储君就空着。储君没有实体(立储不落成)的，就藩这时落成，落成复核不过的储位另立、这回空着
     private static void SyncRuler(Empire empire, Kingdom zhili)
     {
-        Actor heir = empire.CoreKingdom.GetHeir();
+        Actor heir = EmpireCraftKingdomBehCheckHeir.HeirBody(empire.CoreKingdom);
         Actor current = zhili.hasKing() ? zhili.king : null;
         // 原来的直隶之主已即位或离开：只清掉记号，不动他的身份
         if (current != null && (current.isRekt() || !current.isAlive() || current.kingdom != zhili || current == empire.Emperor))

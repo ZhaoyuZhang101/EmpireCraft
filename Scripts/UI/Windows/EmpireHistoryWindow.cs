@@ -429,7 +429,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                         pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
                     PersonalClanIdentity identity = stored.Identity;
                     var avatar = UIHelper.CreateAvatarView(desc.actor_id,
-                        identity != null ? () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Biography) : null,
+                        identity != null ? () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Profile) : null,
                         pIsAlive: stored.Alive, pIdentity: identity);
                     avatar.GetComponent<RectTransform>().sizeDelta = new Vector2(24, 24);
                     avatarLayout.AddChild(avatar.gameObject);

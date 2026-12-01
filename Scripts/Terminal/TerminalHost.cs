@@ -962,6 +962,20 @@ public static partial class TerminalHost
     private static bool Hereditary(Kingdom kingdom) =>
         kingdom?.GetRegime()?.GetLeaderSelectMethod() == EmpireCraft.Scripts.Regimes.LeaderSelectMethod.Succession;
 
+    // 立储、禅让点的人：编号是单位编号；负数是没有实体的皇子(立储不落成)的族谱编号，要还在储君人选里
+    // 按族谱编号点的皇子后来落成了(列名单之后被别的事落成)：照地图上的储君人选认他的实体
+    private static PersonView HeirTarget(Kingdom realm, long target)
+    {
+        if (target >= 0L) return PersonView.Of(World.world.units.get(target));
+        var person = EmpireCraft.Scripts.System.SpecificClanManager.getPerson(-target);
+        if (person == null || !person.is_alive) return default;
+        if (KinRoster.OnMap(person))
+            return EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm).Contains(person._actor)
+                ? PersonView.Of(person._actor) : default;
+        return EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(realm)
+            .Any(candidate => candidate.id == person.id) ? PersonView.Of(person) : default;
+    }
+
     // ───────── 奏报 ─────────
     private static int MonthNow() => (int)(World.world.getCurWorldTime() / 5.0);
 
@@ -1346,6 +1360,23 @@ public static partial class TerminalHost
     // 人物的外貌依据(用户 2026-11-12 "预制大概20来个人物立绘要求能换装，换发型胡子面部纹理肤色瞳色，用于表现客户端的各个人物")：
     // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(君主自己买来换上的衣着;冠帽;发式，见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)。
     // 长什么样不在这里定——手机按这几样挑一套预制的立绘，再拿人物编号定细处(脸型、胡子…)，同一个人每回都是同一张脸(见网页的 lookParts)
+    // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、官员、平人，衣着、肤色取不到给空(手机照文化配)
+    internal static string Look(PersonView person, Kingdom realm)
+    {
+        if (person.Body != null) return Look(person.Body);
+        if (!person.Alive) return "";
+        try
+        {
+            Kingdom kingdom = person.Kingdom ?? realm;
+            string role = realm != null && realm.IsHeir(person.Identity) ? "heir" : person.OnOffice ? "minister" : "commoner";
+            return LookText(person.Male, person.Age, role, kingdom);
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
     internal static string Look(Actor actor)
     {
         if (actor?.data == null) return "";

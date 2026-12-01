@@ -27,12 +27,13 @@ public class TempFac_太后临朝 : TemporaryFaction
     {
         LogService.LogInfo($"执行{this.type}");
         Empire empire = GetEmpire();
-        Actor dowager = empire?.GetEmpressDowager();
-        if (dowager?.data != null && dowager.isAlive())
+        // 太后、外戚首领按人物视图认(没有实体的名望记进族谱)，不落成
+        PersonView dowager = empire != null ? empire.EmpressDowagerPerson() : default;
+        if (dowager.Alive)
         {
-            dowager.editRenown(DowagerRenown);
-            ConsortKinSystem.Chief(empire)?.editRenown(ChiefRenown);
-            CompletionOutcome = string.Format(GeneralSystems.CultureDoctrines.Text("claim_outcome_太后临朝_regent", GetEmpire()), dowager.getName());
+            dowager.AddRenown(DowagerRenown);
+            ConsortKinSystem.ChiefPerson(empire).AddRenown(ChiefRenown);
+            CompletionOutcome = string.Format(GeneralSystems.CultureDoctrines.Text("claim_outcome_太后临朝_regent", GetEmpire()), dowager.Name);
         }
         End();
     }
@@ -41,9 +42,10 @@ public class TempFac_太后临朝 : TemporaryFaction
     {
         Empire empire = GetEmpire();
         Actor emperor = empire?.Emperor;
-        Actor dowager = empire?.GetEmpressDowager();
-        if (emperor?.data == null || !emperor.isAlive() || dowager?.data == null || !dowager.isAlive()) return false;
-        if (empire.data.powerful_minister_is_empress_dowager && empire.data.powerful_minister_id == dowager.id) return false;
+        PersonView dowager = empire != null ? empire.EmpressDowagerPerson() : default;
+        if (emperor?.data == null || !emperor.isAlive() || !dowager.Alive) return false;
+        if (empire.data.powerful_minister_is_empress_dowager && dowager.Body != null &&
+            empire.data.powerful_minister_id == dowager.Body.id) return false;
         return !emperor.isAdult() || RulerQualitySystem.Of(emperor) is RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous;
     }
 }

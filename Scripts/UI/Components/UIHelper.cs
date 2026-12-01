@@ -249,7 +249,20 @@ public static class UIHelper
             actor == null ? EmpireCraft.Scripts.GeneralSystems.PersonRef.Look(actor_id, pIdentity?.id ?? -1L) : null;
         if (action == null)
         {
-            clickFrame.Setup(() => actorClick(actor), SpriteTextureLoader.getSprite(""), pSize: new Vector2(30, 30));
+            // 默认点击：地图上有实体的开原版人物窗口；没有实体(虚拟族人、故人)而找得到族谱身份的，开宗族窗口的本人概览
+            clickFrame.Setup(() =>
+            {
+                if (actor != null)
+                {
+                    actorClick(actor);
+                    return;
+                }
+                PersonalClanIdentity identity = pIdentity ?? PersonView.Of(actor_id, -1L).Identity;
+                if (identity != null) SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Profile);
+                // 只有人物表记录、没有族谱身份的人：没有可开的详情，给一句提示
+                else if (stored != null) ActionLibrary.showWhisperTip("person_avatar_no_detail");
+                else actorClick(null);
+            }, SpriteTextureLoader.getSprite(""), pSize: new Vector2(30, 30));
         }
         else
         {

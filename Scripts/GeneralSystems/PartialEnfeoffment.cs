@@ -92,6 +92,7 @@ public static class PartialEnfeoffment
     {
         if (empire?.data != null && World.world != null) empire.data.partial_grant_at = World.world.getCurWorldTime();
         if (fief?.data != null && !fief.isRekt()) MarkFief(fief);
+        _realized = -1L;
     }
 
     private static void MarkFief(Kingdom fief) => fief.GetOrCreate().partial_grant = true;
@@ -139,7 +140,11 @@ public static class PartialEnfeoffment
                 !KhanKeepsHalf(coreCities, cities.Count, realm)) continue;
             Actor prince = Princes(empire).FirstOrDefault();
             if (prince == null) return;
-            if (!EnfeoffmentHelper.GrantTitle(empire, prince, title, UlusMandate)) return;
+            if (!EnfeoffmentHelper.GrantTitle(empire, prince, title, UlusMandate))
+            {
+                Unused(prince);
+                return;
+            }
             MarkGranted(empire);
             LogService.LogInfo($"[EmpireCraft][宗王兀鲁思] {empire.GetEmpireName()} 把 {title.data?.name}({cities.Count}城) 分给 {prince.getName()}，汗庭剩 {core.cities.Count}/{realm} 城");
             return;
@@ -149,13 +154,17 @@ public static class PartialEnfeoffment
     // ───── 人选与计数 ─────
 
     // 成年宗王：君主的儿子(年长的在前)，其次兄弟；同宗、不是君主、不是储君、还没受封。
-    // 无小人模式下地图上没有合格的，按长幼落成至多两位虚拟族人再挑(同 EnfeoffmentHelper.FindEnfeoffmentCandidate)
+    // 无小人模式下地图上没有合格的，按长幼落成一位虚拟族人(同 EnfeoffmentHelper.FindEnfeoffmentCandidate)
     public static List<Actor> Princes(Empire empire)
     {
         var result = new List<Actor>();
+        _realized = -1L;
         PersonalClanIdentity ruler = empire?.Emperor?.GetPersonalIdentity();
         if (ruler == null) return result;
         var seen = new HashSet<long>();
+        // 储君按人认(立储不落成，没有实体的也是储君)：落成前就按族谱身份除去
+        PersonalClanIdentity heir = empire.CoreKingdom?.GetHeirPerson().Identity;
+        if (heir != null) seen.Add(heir.id);
         List<PersonalClanIdentity> kin = SpecificClanManager.getChildren(ruler).Select(pair => pair.Item2)
             .Where(identity => identity != null).OrderBy(identity => identity.rank)
             .Concat(SpecificClanManager.GetSiblingsWithRelation(ruler).Select(pair => pair.Item2)
@@ -166,12 +175,28 @@ public static class PartialEnfeoffment
         foreach (PersonalClanIdentity identity in kin)
             if (IsEligiblePrince(identity._actor, empire)) result.Add(identity._actor);
         if (result.Count > 0 || !CityPopulationSystem.AbstractPopulationEnabled) return result;
-        foreach (PersonalClanIdentity identity in kin.Where(identity => identity.is_virtual).Take(2))
+        // 地图上没有合格的：按族谱先筛(成年、在本帝国)，按长幼落成一位(至多试两位)，落成后复核不过的当场并回人口。
+        // 以前一次落成两位、调用方只用头一位，另一位和不合格的都留在地图上
+        Actor realized = KinRoster.RealizeFirst(kin.Where(identity => KinRoster.Virtual(identity) &&
+                                                                     identity.age >= KinRoster.AdultAge &&
+                                                                     KinRoster.KingdomOf(identity)?.GetEmpire() == empire),
+            actor => IsEligiblePrince(actor, empire), 2);
+        if (realized != null)
         {
-            Actor realized = identity.Realize();
-            if (IsEligiblePrince(realized, empire)) result.Add(realized);
+            result.Add(realized);
+            _realized = realized.id;
         }
         return result;
+    }
+
+    // 上一回 Princes 为分封落成的人(单位编号)：封不出去(GrantTitle 不成、这片法理等下一趟再设)就并回人口，见 Unused
+    private static long _realized = -1L;
+
+    // 挑中的宗王没封成：是 Princes 刚落成的就当场并回人口(地图上本来就有的不动)
+    public static void Unused(Actor grantee)
+    {
+        if (grantee?.data != null && grantee.id == _realized) VirtualGenealogySystem.Unrealize(grantee);
+        _realized = -1L;
     }
 
     public static bool IsEligiblePrince(Actor actor, Empire empire)

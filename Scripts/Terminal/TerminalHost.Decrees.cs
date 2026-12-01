@@ -225,17 +225,27 @@ public static partial class TerminalHost
             palace.Add(item);
         }
         var heirs = new JArray();
-        Actor heir = realm.GetHeir();
+        // 储君按人认(立储不落成)：没有实体的储君、皇子照人物视图列，编号记成负的族谱编号(见 HeirTarget)
+        PersonView heir = realm.GetHeirPerson();
         foreach (Actor candidate in EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm) ?? new List<Actor>())
         {
             if (candidate == null || !candidate.isAlive() || heirs.Count >= 12) continue;
             heirs.Add(new JObject
             {
-                ["id"] = candidate.getID().ToString(), ["name"] = candidate.getName(), ["age"] = candidate.getAge(), ["now"] = candidate == heir, ["look"] = Look(candidate)
+                ["id"] = candidate.getID().ToString(), ["name"] = candidate.getName(), ["age"] = candidate.getAge(), ["now"] = candidate == heir.Body, ["look"] = Look(candidate)
+            });
+        }
+        foreach (var person in EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(realm))
+        {
+            if (heirs.Count >= 12) break;
+            PersonView view = PersonView.Of(person);
+            heirs.Add(new JObject
+            {
+                ["id"] = (-person.id).ToString(), ["name"] = view.Name, ["age"] = view.Age, ["now"] = heir.Identity?.id == person.id, ["look"] = Look(view, realm)
             });
         }
         var heirItem = new JObject { ["id"] = "heir", ["ok"] = heirs.Count > 0, ["targets"] = heirs };
-        if (heir != null && heir.isAlive()) heirItem["current"] = heir.getName();
+        if (heir.Alive) heirItem["current"] = heir.Name;
         // 君位世袭的才谈得上立储、禅让；流官的位子是朝廷的。国号也只有一国之主改得了
         bool hereditary = Hereditary(realm);
         if (hereditary)
@@ -496,19 +506,19 @@ public static partial class TerminalHost
         }
         else if (id == "heir" && Hereditary(realm) && long.TryParse(target, out long heirId))
         {
-            Actor heir = World.world.units.get(heirId);
-            if (heir == null || !heir.isAlive()) return;
+            PersonView heir = HeirTarget(realm, heirId);
+            if (!heir.Alive) return;
             made.Kind = "heir";
             made.Target = heirId;
-            made.Text = string.Format(LM.Get("terminal_order_heir"), heir.getName());
+            made.Text = string.Format(LM.Get("terminal_order_heir"), heir.Name);
         }
         else if (id == "abdicate" && Hereditary(realm) && long.TryParse(target, out long successorId))
         {
-            Actor successor = World.world.units.get(successorId);
-            if (successor == null || !successor.isAlive() || successor == seat.Ruler) return;
+            PersonView successor = HeirTarget(realm, successorId);
+            if (!successor.Alive || successor.Body != null && successor.Body == seat.Ruler) return;
             made.Kind = "abdicate";
             made.Target = successorId;
-            made.Text = string.Format(LM.Get("terminal_order_abdicate"), successor.getName());
+            made.Text = string.Format(LM.Get("terminal_order_abdicate"), successor.Name);
         }
         else if (id == "books_open")
         {
@@ -836,15 +846,22 @@ public static partial class TerminalHost
             }
             case "heir":
             {
-                Actor heir = World.world.units.get(order.Target);
+                // 钦定并立为储君(只立不钦定，下一轮继承检查就照继承法改回去了)；没有实体的皇子只记族谱身份，
+                // 不落成(立储不落成，即位才落成)
+                PersonView heir = HeirTarget(realm, order.Target);
                 List<Actor> candidates = EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm);
-                if (heir == null || !heir.isAlive() || candidates == null || !candidates.Contains(heir)) return LM.Get("terminal_fail_heir");
+                if (!heir.Alive || heir.Body != null && (candidates == null || !candidates.Contains(heir.Body))) return LM.Get("terminal_fail_heir");
+                realm.DesignateHeir(heir);
                 realm.SetHeir(heir);
                 return null;
             }
             case "abdicate":
             {
-                Actor successor = World.world.units.get(order.Target);
+                // 禅让即是即位：没有实体的皇子这时落成，落成后照样要在储君人选里，不合格的并回人口
+                PersonView pick = HeirTarget(realm, order.Target);
+                Actor successor = pick.Body ?? (pick.Virtual
+                    ? KinRoster.RealizeFirst(new[] { pick.Identity }, actor => EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm).Contains(actor), 1)
+                    : null);
                 List<Actor> candidates = EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm);
                 City capital = realm.capital;
                 if (successor == null || !successor.isAlive() || candidates == null || !candidates.Contains(successor) || capital == null)

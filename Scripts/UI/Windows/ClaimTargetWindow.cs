@@ -383,6 +383,8 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         _options = _claim.TargetOptions() ?? new List<ClaimTargetOption>();
         ClaimTargetOption fresh = Find(MetaType.Unit, selected.Id);
         if (fresh == null || !fresh.Selectable) return null;
+        // 施行时才落成的决议(分封)：这时不落成，记族谱人的编号
+        if (_claim.DefersUnitTarget) return fresh;
         return ClaimTargetRules.Deliver(fresh, null);
     }
 
@@ -785,11 +787,12 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
     private static string ClanOf(ClaimTargetOption option) =>
         option.Unrealized ? option.Identity._specificClan?.name ?? LM.Get("claim_target_no_clan") : ClanOf(option.Actor);
 
-    // 族谱人的身份按族谱父母认亲(储君是地图上的人，族谱人不会是)
+    // 族谱人的身份按族谱父母认亲；储君按人认(立储不落成，族谱人也可能是储君)
     private string IdentityOf(ClaimTargetOption option)
     {
         if (!option.Unrealized) return IdentityOf(option.Actor);
         PersonalClanIdentity person = option.Identity;
+        if (_empire.CoreKingdom.IsHeir(person)) return LM.Get("claim_target_identity_heir");
         PersonView view = PersonView.Of(person);
         PersonalClanIdentity emperor = _empire.Emperor?.GetPersonalIdentity();
         if (emperor != null)

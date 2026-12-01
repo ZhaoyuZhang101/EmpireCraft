@@ -54,7 +54,8 @@ public static class HostageSystem
         var data = subject.GetOrCreate();
         if (Living(data.hostage_actor_id) != null && data.hostage_holder_id == lord.id) return false;
         Actor king = subject.king;
-        Actor hostage = subject.HasHeir() ? subject.GetHeir() : null;
+        // 储君入质：没有实体的储君(立储不落成)这时落成，落成复核不过的储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
+        Actor hostage = subject.HasHeir() ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(subject) : null;
         if (hostage?.data == null || hostage.isRekt() || !hostage.isAlive() || hostage == king)
             hostage = king?.getChildren(false)?.Where(child => child?.data != null && !child.isRekt() && child.isAlive() && child != king)
                 .OrderByDescending(child => child.getAge()).FirstOrDefault();

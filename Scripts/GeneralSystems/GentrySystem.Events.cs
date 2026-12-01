@@ -33,8 +33,38 @@ public static partial class GentrySystem
         if (core?.capital == null || !Huaxia(core.capital)) return;
         Actor emperor = empire.Emperor;
         Actor heir = core.HasHeir() ? core.GetHeir() : null;
+        // 没有实体的储君(立储不落成)：按族谱娶世家女，不落成(见 WedVirtual)
+        PersonalClanIdentity virtualHeir = heir == null && core.GetHeirPerson() is { Virtual: true } heirPerson ? heirPerson.Identity : null;
         if (Unwed(emperor) && Random.value < ConsortChance) Wed(empire, clans, emperor, "gentry_empress_history");
         else if (heir != emperor && Unwed(heir) && Random.value < HeirConsortChance) Wed(empire, clans, heir, "gentry_heir_consort_history");
+        else if (Unwed(virtualHeir) && Random.value < HeirConsortChance)
+            WedVirtual(empire, clans, virtualHeir, "gentry_heir_consort_history");
+    }
+
+    // 没有实体的储君(男子、成年、没有在世的正室)
+    private static bool Unwed(PersonalClanIdentity person) =>
+        KinRoster.Virtual(person) && person.sex == ActorSex.Male && person.age >= KinRoster.AdultAge && person.IsFreeToMarry(-2L);
+
+    // 世家女嫁给没有实体的储君(2026-12-01；以前只管地图上的储君，虚拟储君即位前不婚)：挑法同 Wed，只挑族谱里的虚拟族人，
+    // 按族谱成婚(VirtualGenealogySystem.Wed)、记到京城，都不落成
+    private static void WedVirtual(Empire empire, List<SpecificClan> clans, PersonalClanIdentity groom, string key)
+    {
+        Kingdom core = empire.CoreKingdom;
+        foreach (SpecificClan clan in clans.Take(ConsortClans).OrderByDescending(clan => clan.gentry_pedigree * Random.Range(0.6f, 1f)))
+        {
+            PersonalClanIdentity bride = clan.LivingPeople.FirstOrDefault(person => KinRoster.Virtual(person) &&
+                person.sex == ActorSex.Female && person.age >= BrideMinAge && person.age <= BrideMaxAge && !person.is_concubine &&
+                person.IsFreeToMarry(-2L) && !KinshipRules.AreCloseKin(person, groom));
+            if (bride == null || !VirtualGenealogySystem.Wed(groom, bride)) continue;
+            PersonView brideView = PersonView.Of(bride);
+            if (core.capital != null) brideView.MoveTo(core.capital);
+            clan.gentry_pedigree = Mathf.Min(100f, clan.gentry_pedigree + ConsortPedigree);
+            ShiftFavor(empire, FavorEmpress);
+            string text = string.Format(LM.Get(key), JunWang(clan), brideView.Name, PersonView.Of(groom).Name);
+            Record(Seat(clan), text, force: true);
+            NoteClan(clan, "clan_history_gentry_consort", text);
+            return;
+        }
     }
 
     private static bool Unwed(Actor actor)
@@ -51,14 +81,24 @@ public static partial class GentrySystem
             PersonalClanIdentity candidate = clan.LivingPeople.FirstOrDefault(person => person.sex == ActorSex.Female &&
                 person.age >= BrideMinAge && person.age <= BrideMaxAge && !person.is_concubine && person.IsFreeToMarry(-2L));
             if (candidate == null) continue;
-            Actor bride = candidate.is_virtual ? candidate.Realize() : candidate._actor;
-            if (bride?.data == null || bride.isRekt() || !bride.isAlive() || KinshipRules.AreCloseKin(bride, groom)) continue;
             PersonalClanIdentity head = groom.GetPersonalIdentity();
             if (head == null) return;
+            // 这就入宫：没有实体的先按族谱看是不是近亲，再落成、照实体复核，不合格的当场并回人口(以前落成了不合格的留在地图上)
+            bool wasVirtual = KinRoster.Virtual(candidate);
+            if (wasVirtual && KinshipRules.AreCloseKin(candidate, head)) continue;
+            Actor bride = wasVirtual
+                ? KinRoster.RealizeFirst(new[] { candidate }, actor => actor.isAlive() && !KinshipRules.AreCloseKin(actor, groom), 1)
+                : candidate.is_virtual ? candidate.Realize() : candidate._actor;
+            if (bride?.data == null || bride.isRekt() || !bride.isAlive() || KinshipRules.AreCloseKin(bride, groom)) continue;
             // 鳏居的先清掉已故正室的记录(同 RoyalMarriageSystem)
             if (head.hasLover() && head.IsFreeToMarry(-2L)) head.lover = (-1L, -1L);
             head.setLover(bride);
-            if (!head.hasLover()) continue;
+            if (!head.hasLover())
+            {
+                // 婚没成：为这门亲事落成的并回人口
+                if (wasVirtual) VirtualGenealogySystem.Unrealize(bride);
+                continue;
+            }
             groom.setLover(bride);
             bride.setLover(groom);
             Kingdom core = empire.CoreKingdom;

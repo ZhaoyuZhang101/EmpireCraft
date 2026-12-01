@@ -192,6 +192,7 @@ public static class ExileGovernmentSystem
     {
         WorldTile at = host?.capital?.getTile();
         BringRoyalKin(exile, leaving);
+        BringHeir(exile, leaving);
         foreach (Actor actor in Entourage(exile))
         {
             try
@@ -204,6 +205,24 @@ public static class ExileGovernmentSystem
             {
                 LogService.LogWarning($"[EmpireCraft][流亡政府] {actor.getName()} 随行失败: {exception.Message}");
             }
+        }
+    }
+
+    // 储君随行：没有实体的储君(立储不落成)在本国或刚丢的那座城的，这时落成、编进流亡政府(元首死了由他接任，见 Succeed)；
+    // 落成复核不过的储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
+    private static void BringHeir(Kingdom exile, City leaving)
+    {
+        PersonView heir = exile.GetHeirPerson();
+        if (!heir.Virtual || heir.Kingdom != exile && (leaving == null || heir.City != leaving)) return;
+        Actor actor = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(exile);
+        if (actor == null || actor.kingdom == exile) return;
+        try
+        {
+            actor.setKingdom(exile);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][流亡政府] 储君 {actor.getName()} 随行失败: {exception.Message}");
         }
     }
 

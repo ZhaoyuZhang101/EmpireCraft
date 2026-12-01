@@ -4,6 +4,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.System;
 using NCMS.Extensions;
 using NeoModLoader.General;
 using NeoModLoader.services;
@@ -66,9 +67,15 @@ public class TempFac_索取皇位 : TemporaryFaction
                     {
                         if (normalCandidate.Count > 0)
                         {
-                            newEmperor = normalCandidate.OrderBy(k => k._actor?.GetIdentity()?.honoraryOfficial??999)
-                                .FirstOrDefault()
-                                ?.Realize();
+                            // 宗室按族谱排先后，列候选不落成：荣衔高的在前(没有实体的按并回人口时留下的官身算，见 PersonExtras)，
+                            // 同等的地图上的在前、虚拟族人年长的在前(只算成年的)；这就即位，排头的是虚拟族人才落成他一位，
+                            // 落成后复核不过的当场并回人口、换下一位(以前虚拟族人一律排 999，排在前头的随便哪一个都会被落成，落成后也不复核)
+                            newEmperor = KinRoster.RealizeFirst(normalCandidate
+                                    .Where(person => KinRoster.OnMap(person) || KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
+                                    .OrderBy(HonoraryRank)
+                                    .ThenBy(person => KinRoster.Virtual(person) ? 1 : 0)
+                                    .ThenBy(person => KinRoster.Virtual(person) ? -person.age : 0),
+                                actor => actor.isAlive() && !actor.isKing(), 2);
                             if (newEmperor != null) TranslateHelper.LogMinisterSelectEmpire(empire, newEmperor.GetOffice(), null, newEmperor);
                         }
                     }
@@ -141,6 +148,11 @@ public class TempFac_索取皇位 : TemporaryFaction
         }
         End();
     }
+    // 荣衔先后(小的在前)：地图上的看官身；虚拟族人看并回人口时留下的精简官身(见 PersonExtras.Slim)；没有的排 999
+    private static int HonoraryRank(PersonalClanIdentity person) =>
+        KinRoster.OnMap(person) ? person._actor.GetIdentity()?.honoraryOfficial ?? 999
+            : PersonExtras.Get(person.actor_id)?.officeIdentity?.honoraryOfficial ?? 999;
+
     public override bool CheckContinue()
     {
         Empire empire = GetEmpire();

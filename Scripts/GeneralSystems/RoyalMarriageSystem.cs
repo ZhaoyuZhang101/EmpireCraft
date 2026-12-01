@@ -61,11 +61,12 @@ public static class RoyalMarriageSystem
         }
     }
 
-    // 本国的王室：储君、国王、国王的子女(有实体的)
+    // 本国的王室：储君、国王、国王的子女(有实体的；没有实体的储君见 VirtualRoyals)
     private static IEnumerable<Actor> Royals(Kingdom kingdom)
     {
         Actor king = kingdom.king;
-        if (kingdom.HasHeir()) yield return kingdom.GetHeir();
+        Actor heir = kingdom.GetHeir();
+        if (heir != null) yield return heir;
         yield return king;
         foreach (Actor child in king?.getChildren(false) ?? Enumerable.Empty<Actor>()) yield return child;
     }
@@ -82,11 +83,17 @@ public static class RoyalMarriageSystem
     private static bool Ruling(Actor actor, Kingdom kingdom) =>
         actor == kingdom.king || kingdom.HasHeir() && kingdom.GetHeir() == actor;
 
-    // 国王在族谱里的虚拟子女(纯净地图下王子公主多不在地图上；以前只配得到国王、储君，王子公主从不外嫁)：
-    // 议婚时按族谱比，定下来才落成
-    private static IEnumerable<PersonalClanIdentity> VirtualRoyals(Kingdom kingdom) =>
-        kingdom?.king?.data == null ? Enumerable.Empty<PersonalClanIdentity>()
-            : KinRoster.Children(kingdom.king).Where(KinRoster.Virtual);
+    // 国王在族谱里的虚拟子女(纯净地图下王子公主多不在地图上；以前只配得到国王、储君，王子公主从不外嫁)，
+    // 连同没有实体的储君(立储不落成，排在前头)：议婚时按族谱比，定下来才落成
+    private static IEnumerable<PersonalClanIdentity> VirtualRoyals(Kingdom kingdom)
+    {
+        if (kingdom?.king?.data == null) yield break;
+        PersonView heir = kingdom.GetHeirPerson();
+        PersonalClanIdentity heirPerson = heir.Virtual ? heir.Identity : null;
+        if (heirPerson != null) yield return heirPerson;
+        foreach (PersonalClanIdentity child in KinRoster.Children(kingdom.king).Where(KinRoster.Virtual))
+            if (child.id != heirPerson?.id) yield return child;
+    }
 
     private static bool Marriageable(PersonalClanIdentity person) =>
         KinRoster.Virtual(person) && person.age >= MinAge && person.age <= MaxAge && !person.is_concubine &&
@@ -94,8 +101,12 @@ public static class RoyalMarriageSystem
 
     private static void TryArrange(Kingdom kingdom)
     {
-        Actor royal = Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom));
-        PersonalClanIdentity royalPerson = royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(Marriageable);
+        // 储君在先(同 Royals)：没有实体的储君(立储不落成)按族谱比，定下来才落成
+        PersonView ownHeir = kingdom.GetHeirPerson();
+        PersonalClanIdentity heirPerson = ownHeir.Virtual && Marriageable(ownHeir.Identity) ? ownHeir.Identity : null;
+        Actor royal = heirPerson != null ? null : Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom));
+        PersonalClanIdentity royalPerson = heirPerson ??
+                                           (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(Marriageable));
         if (royalPerson == null) return;
         ActorSex royalSex = royal != null ? royal.data.sex : royalPerson.sex;
         (Actor partner, PersonalClanIdentity person, Kingdom other) best = (null, null, null);
@@ -137,18 +148,27 @@ public static class RoyalMarriageSystem
                 if (!Marriageable(candidate) || candidate.sex == royalSex || KinshipRules.AreCloseKin(royalPerson, candidate)) continue;
                 if (reach == null) reach = Reach(kingdom, other, out contact);
                 if (reach == false) break;
-                float score = Score(0f);
+                // 配储君的更体面(没有实体的储君按族谱身份认)
+                float score = Score(other.IsHeir(candidate) ? 2f : 0f);
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (null, candidate, other);
             }
         }
         if (best.other == null) return;
-        // 定下来了才落成：虚拟的一方落成后照样要成年、可婚，不合格的并回人口
+        // 定下来了才落成：虚拟的一方落成后照样要成年、可婚，不合格的并回人口。
+        // 一方落成了、另一方落成不了，或亲没结成：为这门亲事刚落成的一并并回人口(储君按族谱身份记着，并回后仍是储君)
+        bool royalRealized = royal == null, partnerRealized = best.partner == null;
         royal ??= KinRoster.RealizeFirst(new[] { royalPerson }, actor => Marriageable(actor, kingdom), 1);
-        Actor partner = best.partner ?? KinRoster.RealizeFirst(new[] { best.person }, actor => Marriageable(actor, best.other), 1);
-        if (royal == null || partner == null) return;
-        Marry(kingdom, royal, best.other, partner);
+        Actor partner = royal == null ? null
+            : best.partner ?? KinRoster.RealizeFirst(new[] { best.person }, actor => Marriageable(actor, best.other), 1);
+        if (royal != null && partner != null)
+        {
+            Marry(kingdom, royal, best.other, partner);
+            if (royal.lover == partner) return;
+        }
+        if (royalRealized) VirtualGenealogySystem.Unrealize(royal);
+        if (partnerRealized) VirtualGenealogySystem.Unrealize(partner);
     }
 
     // 议婚够得着(见类头)：contact 为本国派使节过去的强度(还没算为 -1)
@@ -162,28 +182,45 @@ public static class RoyalMarriageSystem
     public static Actor ArrangeHeqin(Kingdom home, Kingdom other)
     {
         if (home?.data == null || other?.data == null || !home.hasKing() || !other.hasKing()) return null;
-        Actor groom = new[] { other.king, other.HasHeir() ? other.GetHeir() : null }
+        Actor groom = new[] { other.king, other.GetHeir() }
             .FirstOrDefault(actor => actor != null && actor.isSexMale() && Marriageable(actor, other));
-        if (groom == null) return null;
+        // 储君没有实体(立储不落成)：按族谱判能不能娶，和亲定了才落成
+        PersonView heir = groom == null ? other.GetHeirPerson() : default;
+        PersonalClanIdentity groomPerson = groom != null ? groom.GetPersonalIdentity()
+            : heir.Virtual && heir.Identity?.sex == ActorSex.Male && Marriageable(heir.Identity) ? heir.Identity : null;
+        if (groom == null && groomPerson == null) return null;
         IEnumerable<Actor> clan = home.GetEmpire()?.EmpireSpecificClan?.AllAliveMembers ?? Enumerable.Empty<Actor>();
         bool Fit(Actor actor) => actor != null && actor.isSexFemale() && !Ruling(actor, home) &&
-                                 Marriageable(actor, home) && !KinshipRules.AreCloseKin(actor, groom);
+                                 Marriageable(actor, home) && (groom != null
+                                     ? !KinshipRules.AreCloseKin(actor, groom)
+                                     : !KinshipRules.AreCloseKin(actor.GetPersonalIdentity(), groomPerson));
         Actor bride = (home.king?.getChildren(false) ?? Enumerable.Empty<Actor>()).Concat(clan).Distinct().FirstOrDefault(Fit);
-        // 纯净地图下公主、宗室女多是虚拟族人：先君主的女儿，再宗室女，落成一位(以前地图上没有就和不成亲)
+        // 纯净地图下公主、宗室女多是虚拟族人：先君主的女儿，再宗室女，落成一位(以前地图上没有就和不成亲)。
+        // 先按族谱排出人选，等新郎有了实体再落成(以前新娘先落成，没有实体的储君落成失败时新娘留在地图上)
+        List<PersonalClanIdentity> virtualBrides = null;
         if (bride == null)
         {
-            PersonalClanIdentity groomPerson = groom.GetPersonalIdentity();
             SpecificClan royalClan = home.GetEmpire()?.EmpireSpecificClan ?? home.king?.GetSpecificClan();
             IEnumerable<PersonalClanIdentity> daughters = home.king?.data == null ? Enumerable.Empty<PersonalClanIdentity>()
                 : KinRoster.Children(home.king);
-            bride = KinRoster.RealizeFirst(daughters.Concat(KinRoster.Lineage(royalClan))
-                    .Where(person => person.sex == ActorSex.Female && Marriageable(person) &&
-                                     !KinshipRules.AreCloseKin(person, groomPerson))
-                    .GroupBy(person => person.id).Select(group => group.First()), Fit, 2);
+            virtualBrides = daughters.Concat(KinRoster.Lineage(royalClan))
+                .Where(person => person.sex == ActorSex.Female && Marriageable(person) &&
+                                 !KinshipRules.AreCloseKin(person, groomPerson))
+                .GroupBy(person => person.id).Select(group => group.First()).ToList();
+            if (virtualBrides.Count == 0) return null;
         }
-        if (bride == null) return null;
-        Marry(home, bride, other, groom, log: false);
-        return bride.hasLover() ? bride : null;
+        // 和亲定了：没有实体的储君这时落成，落成复核不过的储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
+        bool groomWasVirtual = groom == null;
+        groom ??= EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(other);
+        if (groom == null || !groom.isSexMale()) return null;
+        bool brideWasVirtual = bride == null;
+        bride ??= KinRoster.RealizeFirst(virtualBrides, Fit, 2);
+        if (bride != null) Marry(home, bride, other, groom, log: false);
+        if (bride != null && bride.hasLover()) return bride;
+        // 亲没和成：为这门亲事落成的(新娘、没有实体的储君)当场并回人口；储君按族谱身份记着，并回后仍是储君
+        if (brideWasVirtual) VirtualGenealogySystem.Unrealize(bride);
+        if (groomWasVirtual) VirtualGenealogySystem.Unrealize(groom);
+        return null;
     }
 
     private static void Marry(Kingdom home, Actor royal, Kingdom other, Actor partner, bool log = true)

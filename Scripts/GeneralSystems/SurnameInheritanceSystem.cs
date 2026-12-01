@@ -29,7 +29,7 @@ public static class SurnameInheritanceSystem
         if (actor?.data == null || actor.isRekt()) return false;
         if (actor.isKing()) return true;
         Kingdom kingdom = actor.kingdom;
-        return kingdom?.data != null && !kingdom.isRekt() && kingdom.GetOrCreate().HeirID == actor.getID();
+        return kingdom?.data != null && !kingdom.isRekt() && kingdom.IsHeir(actor);
     }
 
     // 宗室：生在统治某国、某帝国的世系里(本宗主位，不含嫁入的、妾)，又是这一族继承的性别(男先的族里是男子)。

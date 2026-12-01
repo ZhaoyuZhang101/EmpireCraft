@@ -695,8 +695,11 @@ public static class EmpirePartitionSystem
         foreach (Actor realized in VirtualGenealogySystem.RealizeAll(virtualSons, Fit))
             if (!sons.Contains(realized)) sons.Add(realized);
         if (sons.Count < 2) return;
-        Actor heir = core.HasHeir() ? core.GetHeir() : null;
-        heir ??= sons.OrderByDescending(son => son.getAge()).First();
+        // 储君按人认(立储不落成，没有实体的也算)：不分出去，遗诏里写他的名字；没有储君的以年长的皇子为嗣
+        PersonView heir = core.GetHeirPerson();
+        if (!heir.Alive) heir = PersonView.Of(sons.OrderByDescending(son => son.getAge()).First());
+        bool IsHeir(Actor son) => heir.Body != null ? son == heir.Body
+            : heir.Identity != null && son.GetPersonalIdentity()?.id == heir.Identity.id;
 
         City capital = core.capital;
         Actor ruler = null;
@@ -704,7 +707,7 @@ public static class EmpirePartitionSystem
         Plan plan = null;
         Kingdom ownKingdom = null;
         // 受封在远方的皇子以自己的封国称帝
-        foreach (Actor son in sons.Where(son => son != heir).OrderByDescending(son => son.renown))
+        foreach (Actor son in sons.Where(son => !IsHeir(son)).OrderByDescending(son => son.renown))
         {
             Kingdom fief = son.isKing() ? son.kingdom : null;
             if (fief?.capital == null || fief.GetEmpire() != empire || fief == core) continue;
@@ -715,11 +718,11 @@ public static class EmpirePartitionSystem
         }
         if (ruler == null)
         {
-            ruler = sons.Where(son => son != heir && !son.isKing()).OrderByDescending(son => son.renown).FirstOrDefault();
+            ruler = sons.Where(son => !IsHeir(son) && !son.isKing()).OrderByDescending(son => son.renown).FirstOrDefault();
             seat = ruler == null ? null : FarSeat(empire, capital.city_center, 0.25f, 0.6f, out plan);
         }
         if (ruler == null || seat == null || plan == null) return;
-        string emperorName = emperor.getName(), heirName = heir.getName(), seatName = seat.GetCityName();
+        string emperorName = emperor.getName(), heirName = heir.Name, seatName = seat.GetCityName();
         Empire twin = Split(empire, ruler, seat, plan, KindWill, PrinceStruggleSystem.NotePartition, empire.data.core_name,
             renameSource: true, ownKingdom);
         if (twin == null) return;
