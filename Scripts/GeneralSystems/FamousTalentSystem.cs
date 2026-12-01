@@ -565,6 +565,23 @@ public static class FamousTalentSystem
         return true;
     }
 
+    // 按人册封(2026-12-01 第 6 期，剧本开局记成族谱人的名将名臣，见 WorldMapScenario.SeatFamous)：地图上的照实体；
+    // 没有实体的按人物编号、族谱身份记进名册(同挂名统领记功，见 Track(PersonView))，不落成
+    public static bool Bestow(PersonView person, TalentKind kind)
+    {
+        if (person.Body != null) return Bestow(person.Body, kind);
+        if (!person.Alive || person.Identity == null || World.world == null) return false;
+        TalentRecord record = Track(person, kind);
+        if (record == null || !record.alive) return false;
+        TalentRank next = record.rank >= TalentRank.Fine ? (TalentRank)Math.Min((int)record.rank + 1, 2) : TalentRank.Fine;
+        if (next == record.rank) return false;
+        record.fame = Mathf.Max(record.fame, RankFame[(int)next]);
+        RefreshRealm(record, person.Kingdom, person.Name, null);
+        if (record.rank < TalentRank.Fine) Found(record, person, next, RealmKey(record, record.kind));
+        else Promote(record, person, next);
+        return true;
+    }
+
     private static void SetTitle(TalentRecord record)
     {
         string deed = string.IsNullOrEmpty(record.deed)
@@ -591,6 +608,13 @@ public static class FamousTalentSystem
     public static void OnActorDied(Actor actor, AttackType type)
     {
         if (actor?.data == null || !ByActor.TryGetValue(actor.id, out TalentRecord record) || !record.alive) return;
+        // 并回人口(族谱先转成虚拟族人，实体再照原版"死"一下移除)：人还在世，名册照记，只改按族谱身份认(以前记成病逝，
+        // 剧本名人就位后并回人口就成批进了青史)
+        if (EmpireCraft.Scripts.System.SpecificClanManager.PersonByActorId(actor.id) is { is_alive: true, is_virtual: true } folded)
+        {
+            record.identity_id = folded.id;
+            return;
+        }
         if (record.rank < TalentRank.Fine)
         {
             Remove(record);

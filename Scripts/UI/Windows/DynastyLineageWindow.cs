@@ -163,8 +163,11 @@ public class DynastyLineageWindow : AbstractWideWindow<DynastyLineageWindow>
         for (int i = 0; i < reigns.Count; i++)
         {
             EmpireCraftHistory history = reigns[i];
-            PersonalClanIdentity identity = history.id > 0 && byActor.TryGetValue(history.id, out var found) ? found
-                : !string.IsNullOrWhiteSpace(history.emperor) && byName.TryGetValue(history.emperor, out found) ? found : null;
+            // 记着族谱身份的按身份认(落成换了编号的也认得，见 Empire.ReignPerson)，再按单位编号、名字
+            PersonalClanIdentity identity = history.identity_id > 0 ? SpecificClanManager.getPerson(history.identity_id) : null;
+            if (identity == null)
+                identity = history.id > 0 && byActor.TryGetValue(history.id, out var found) ? found
+                    : !string.IsNullOrWhiteSpace(history.emperor) && byName.TryGetValue(history.emperor, out found) ? found : null;
             string relation = Relation(previous, identity, history, i > 0 ? Designation(reigns[i - 1]) : null);
             previous = identity;
             if (identity == null)

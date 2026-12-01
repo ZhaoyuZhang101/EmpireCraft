@@ -177,8 +177,11 @@ public static class PartialEnfeoffment
         if (result.Count > 0 || !CityPopulationSystem.AbstractPopulationEnabled) return result;
         // 地图上没有合格的：按族谱先筛(成年、在本帝国)，按长幼落成一位(至多试两位)，落成后复核不过的当场并回人口。
         // 以前一次落成两位、调用方只用头一位，另一位和不合格的都留在地图上
+        // 剧本继承名单上的族谱人(见 KingdomExtension.IsScriptedHeir)落成前就除去，免得落成了才被驳回
+        Kingdom core = empire.CoreKingdom;
         Actor realized = KinRoster.RealizeFirst(kin.Where(identity => KinRoster.Virtual(identity) &&
                                                                      identity.age >= KinRoster.AdultAge &&
+                                                                     core?.IsScriptedHeir(identity) != true &&
                                                                      KinRoster.KingdomOf(identity)?.GetEmpire() == empire),
             actor => IsEligiblePrince(actor, empire), 2);
         if (realized != null)
@@ -204,7 +207,8 @@ public static class PartialEnfeoffment
         if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || empire?.CoreKingdom == null) return false;
         if (actor == empire.Emperor || RealisticAgeSystem.IsMinor(actor) || !actor.isUnitFitToRule()) return false;
         Kingdom core = empire.CoreKingdom;
-        if (actor.id == (core.GetHeir()?.id ?? -1L) || core.GetOrCreate()?.scripted_heirs?.Contains(actor.id) == true) return false;
+        // 剧本继承名单按人认(见 KingdomExtension.IsScriptedHeir)
+        if (actor.id == (core.GetHeir()?.id ?? -1L) || core.IsScriptedHeir(actor)) return false;
         return !actor.HasVirtualEnfeoff(empire) && actor.kingdom?.GetEmpire() == empire;
     }
 

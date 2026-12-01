@@ -7,6 +7,9 @@ public sealed class HolyRomanState
 {
     // 选立的储君(皇帝在世时预先选出的继承人，-1 = 没有；原型"罗马人民的国王")
     public long king_of_romans_id = -1L;
+    // 储君的族谱身份(2026-12-01 第 6 期)：按人认，过票不落成、并回人口照样是储君，即位时才落成(见 HolyRomanSystem.CrownKingOfRomans)；
+    // 旧档为 -1，按单位编号认回补上
+    public long king_of_romans_identity = -1L;
     // 当今皇族(宗族 id)与连续当选的届数
     public long house_clan_id = -1L;
     public int house_terms;

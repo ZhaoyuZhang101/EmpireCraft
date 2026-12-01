@@ -6,6 +6,8 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
+using EmpireCraft.Scripts.System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NeoModLoader.General;
@@ -32,7 +34,8 @@ namespace EmpireCraft.Scripts.GeneralSystems.WorldMap;
 //     KingdomExtension.IsAdministrativeKingdomType)不单列，记成帝国那一条的 divisions(名、城，行政区首府排第一，开局 Divide 取它的法理)，
 //     它们的城照样列在帝国的 cities 里(开局先归核心王国，进世界后再按 divisions 划出去)；殖民地(宗主是独立的国家)同理记成宗主的 colonies；
 //     帝国写 emp、所挂帝国法理 core、美号 grand、年号与是年号第几年；帝国里不是行政区的成员国(封国、附庸)写 of 指帝国；
-//     君主(姓、名、年龄、性别)与在世子女、储君写 ruler、kin；
+//     君主(姓、名、年龄、性别)写 ruler；后妃、在世子女、储君写 kin，名将名臣写 famous(地图上有没有实体都算，
+//     没有实体的照族谱记，见 Kin、Famous)；
 //   · 关系：在打的仗(主攻方 → 主守方，带战争目标)、同盟、和亲、通好、保护、朝贡、附庸、关税同盟、还没淡完的旧谊宿怨，
 //     都是 DiplomacyActions.ApplyScenario 认的种类，开局走外交界面同一套判定；行政区、殖民地参与的仗记到帝国、宗主头上；
 //   · 开局年份：世界地图剧本开的局 = 剧本年份 + 过了几年(公元前后之间跳过 0 年)，别的世界 = 游戏里的年份；
@@ -42,7 +45,7 @@ namespace EmpireCraft.Scripts.GeneralSystems.WorldMap;
 //     城领着的地块刷成 paint 的 "c:<城编号>"，永久中立区刷 "n"，挂了法理的无人区刷 "r:<地区编号>"，写 exact——开局各城照刷的分地、
 //     不再往外铺、不补小国，原图城的地头一回划区也留给城(见 Paint、WorldMapScenario.PaintTerritory、WorldMapWilderness.Keep)；
 //   · 长城关隘：格子上的墙按相连描回折线(见 ScenarioWallTrace，城池自己的那圈城墙不算)，压着墙的关城记成关隘，不用每导一次重画一遍；
-// 不导的：剧情事件(开局后的事)、名将名臣、王朝积弊、宗教；地球地图上玩家改过的地形
+// 不导的：剧情事件(开局后的事)、王朝积弊、宗教；地球地图上玩家改过的地形
 // (剧本沿用原样的地球地图)；城里各文化的人口比例(剧本里一个地区一种文化)。
 // json 用 JObject 一条条写(不经 WorldMapEra，免得跟着那边加的字段走)，空的不写；写坏了把建了一半的文件夹删掉
 public static class ScenarioWorldExport
@@ -385,13 +388,17 @@ public static class ScenarioWorldExport
                 }
             }
             Actor king = kingdom.king;
+            // 写进 ruler、kin 的人(名将名臣不再重写)
+            var exported = new HashSet<long>();
             JObject ruler = king != null && !king.isRekt() && king.isAlive() ? Person(king, null, false) : null;
             if (ruler != null)
             {
                 entry["ruler"] = ruler;
-                JArray kin = Safe(() => Kin(kingdom, king), new JArray());
+                JArray kin = Safe(() => Kin(kingdom, king, exported), new JArray());
                 if (kin.Count > 0) entry["kin"] = kin;
             }
+            JArray famous = Safe(() => Famous(kingdom, new HashSet<City>(realm.cities), CityId, exported), new JArray());
+            if (famous.Count > 0) entry["famous"] = famous;
             // 种族照原图写：国家取君主的(没有君主取建国时的)，城取原版记的建城种族，与国家相同的不写；不写的开局会照文化定
             string realmSpecies = WorldMapScenario.KnownSpecies(Safe(() => ruler != null ? king.asset?.id : kingdom.getSpecies(), null));
             if (realmSpecies != null) entry["species"] = realmSpecies;
@@ -822,9 +829,10 @@ public static class ScenarioWorldExport
         return entry;
     }
 
-    // 没有实体的储君(立储不落成)：照族谱记的姓、名、岁数、性别
+    // 人物视图：地图上的照实体记；没有实体的(立储不落成的储君、并回人口的子女后妃名人)照族谱记的姓、名、岁数、性别
     private static JObject Person(PersonView person, string rel, bool heir)
     {
+        if (person.Body != null) return Person(person.Body, rel, heir);
         if (!person.Alive || person.Identity == null) return null;
         string family = Clean(person.Identity.surname), given = Clean(person.Identity.given_name);
         if (string.IsNullOrEmpty(given))
@@ -842,41 +850,132 @@ public static class ScenarioWorldExport
         return entry;
     }
 
-    // 宗室：君主在世的子女(年长的在前，至多 MaxKin 个，开局认君主作父)，储君不是子女的另记一条(同父母的记兄弟姐妹)
-    private static JArray Kin(Kingdom kingdom, Actor king)
+    // 一个人的记号(导出时去重)：有族谱身份按族谱身份，没有的按人物编号
+    private static long PersonKey(PersonView person) => person.Identity?.id ?? -person.Id - 1L;
+
+    // 宗室后妃(2026-12-01 第 6 期：按族谱，地图上有没有实体都算；没有实体的照族谱记的姓、名、岁数、性别)：
+    //   · 君主在世的正妻(wife)、妃嫔(consort，至多 MaxKin 位)；
+    //   · 在世的子女(年长的在前，至多 MaxKin 个，开局认君主作父；生母在上面列着的写 mo)；
+    //   · 储君不是子女的另记一条(同父母的记兄弟姐妹)。
+    // exported 记下写进去的人(连同君主本人，见 PersonKey)：名将名臣不再重写一条(再导入就成了两个人)
+    private static JArray Kin(Kingdom kingdom, Actor king, HashSet<long> exported)
     {
         var list = new JArray();
-        Actor heir = kingdom.GetHeir();
-        var added = new HashSet<Actor>();
-        foreach (Actor child in (king.getChildren() ?? Enumerable.Empty<Actor>())
-                 .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive()).OrderByDescending(actor => actor.getAge()).Take(MaxKin))
+        king.CheckSpecificClan(false);
+        PersonalClanIdentity self = king.GetPersonalIdentity();
+        exported.Add(PersonKey(PersonView.Of(king)));
+        PersonView heir = kingdom.GetHeirPerson();
+        long heirKey = heir.Alive ? PersonKey(heir) : long.MinValue;
+        var spouseIndex = new Dictionary<long, int>();
+        if (self != null)
         {
-            JObject person = Person(child, child.isSexMale() ? "son" : "daughter", child == heir);
-            if (person == null) continue;
-            list.Add(person);
-            added.Add(child);
+            var spouses = new List<(PersonView person, string rel)>();
+            if (self.hasLover() && SpecificClanManager.getPerson(self.lover.identity) is { is_alive: true } wife)
+                spouses.Add((PersonView.Of(wife), "wife"));
+            int consorts = 0;
+            foreach ((long _, long id) in (self.concubines ?? new List<(long specific_clan, long identity)>()).ToList())
+            {
+                if (consorts >= MaxKin) break;
+                if (SpecificClanManager.getPerson(id) is not { is_alive: true } consort) continue;
+                spouses.Add((PersonView.Of(consort), "consort"));
+                consorts++;
+            }
+            foreach ((PersonView person, string rel) in spouses)
+            {
+                JObject entry = Person(person, rel, false);
+                if (entry == null || !exported.Add(PersonKey(person))) continue;
+                // 剧本里后妃不写性别就当女的：男的(女主的丈夫)写明
+                if (person.Male) entry["sex"] = "m";
+                if (person.Identity != null) spouseIndex[person.Identity.id] = list.Count;
+                list.Add(entry);
+            }
         }
-        if (heir != null && !added.Contains(heir))
+        IEnumerable<PersonView> children = self != null
+            ? KinRoster.Children(self, king).Select(child => PersonView.Of(child))
+            : (king.getChildren() ?? Enumerable.Empty<Actor>()).Select(child => PersonView.Of(child));
+        foreach (PersonView child in children.Where(child => child.Alive).OrderByDescending(child => child.Age).Take(MaxKin).ToList())
         {
-            var parents = new HashSet<Actor>((king.getParents() ?? Enumerable.Empty<Actor>()).Where(parent => parent != null));
-            bool sibling = parents.Count > 0 && (heir.getParents() ?? Enumerable.Empty<Actor>()).Any(parents.Contains);
-            JObject person = Person(heir, sibling ? heir.isSexMale() ? "brother" : "sister" : null, true);
-            if (person != null) list.Add(person);
+            long key = PersonKey(child);
+            if (exported.Contains(key)) continue;
+            JObject entry = Person(child, child.Male ? "son" : "daughter", key == heirKey);
+            if (entry == null) continue;
+            exported.Add(key);
+            // 生母(君主是男子时)：后妃那几条的序号
+            if (king.isSexMale() && child.Identity != null && spouseIndex.TryGetValue(child.Identity.mother, out int mother)) entry["mo"] = mother;
+            list.Add(entry);
         }
-        // 储君没有实体(立储不落成)：按族谱父母认亲
-        PersonView heirView = heir == null ? kingdom.GetHeirPerson() : default;
-        if (heirView.Virtual && heirView.Identity != null)
+        if (heir.Alive && !exported.Contains(heirKey))
         {
-            var kingPerson = king.GetPersonalIdentity();
-            var heirPerson = heirView.Identity;
-            bool child = kingPerson != null && (heirPerson.father == kingPerson.id || heirPerson.mother == kingPerson.id);
-            bool sibling = !child && kingPerson != null && (heirPerson.father > 0 && heirPerson.father == kingPerson.father ||
-                                                            heirPerson.mother > 0 && heirPerson.mother == kingPerson.mother);
-            string rel = child ? heirView.Male ? "son" : "daughter" : sibling ? heirView.Male ? "brother" : "sister" : null;
-            JObject person = Person(heirView, rel, true);
-            if (person != null) list.Add(person);
+            // 储君不是子女：按族谱父母认亲
+            PersonalClanIdentity heirPerson = heir.Identity;
+            bool child = self != null && heirPerson != null && (heirPerson.father == self.id || heirPerson.mother == self.id);
+            bool sibling = !child && self != null && heirPerson != null &&
+                           (heirPerson.father > 0 && heirPerson.father == self.father || heirPerson.mother > 0 && heirPerson.mother == self.mother);
+            string rel = child ? heir.Male ? "son" : "daughter" : sibling ? heir.Male ? "brother" : "sister" : null;
+            JObject entry = Person(heir, rel, true);
+            if (entry != null)
+            {
+                exported.Add(heirKey);
+                list.Add(entry);
+            }
         }
         return list;
+    }
+
+    // 名将名臣(2026-12-01 第 6 期)：这个国家(连同它名下的行政区、殖民地，按城认)在世的，地图上有没有实体都算(没有实体的照族谱记)；
+    // 已写进 ruler、kin 的人(exported)不再写。kind、rank 照名册；post 照现任职分写导入认得的值(见 FamousPost)
+    private static JArray Famous(Kingdom kingdom, ICollection<City> cities, Func<City, string> cityId, HashSet<long> exported)
+    {
+        var list = new JArray();
+        foreach (TalentRecord record in FamousTalentSystem.Alive().ToList())
+        {
+            PersonView person = FamousTalentSystem.ViewOf(record);
+            if (!person.Alive || person.IsKing) continue;
+            City at = person.City;
+            if (at != null ? !cities.Contains(at) : person.Kingdom != kingdom) continue;
+            if (exported.Contains(PersonKey(person))) continue;
+            JObject entry = Person(person, null, false);
+            if (entry == null) continue;
+            exported.Add(PersonKey(person));
+            entry["kind"] = record.kind == TalentKind.General ? "general" : "minister";
+            entry["rank"] = Mathf.Clamp((int)record.rank, 0, 2);
+            entry["post"] = FamousPost(kingdom, person, at, cityId);
+            list.Add(entry);
+        }
+        return list;
+    }
+
+    // 名人的职分(照导入认得的 post，见 WorldMapFamous)：统领一支军 general；城主写那座城；首相 pm；
+    // 帝国中枢官位 chief(中枢头一位)、core(中枢)、div(部寺)，地图上的看现任官位，没有实体的看族谱记的官名；
+    // 地方官、后宫、别的官和不任官的都写 none(开局不任官)
+    private static string FamousPost(Kingdom kingdom, PersonView person, City at, Func<City, string> cityId)
+    {
+        if (CorpsSystem.CorpsOf(person) != null) return "general";
+        if (person.IsCityLeader) return cityId(at) ?? "none";
+        Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
+        if (empire?.data == null) return "none";
+        if (person.Body != null && Safe(() => ParliamentSystem.GetPrimeMinister(empire), null) == person.Body) return "pm";
+        CenterOffice center = empire.data.centerOffice;
+        if (center == null) return "none";
+        string Post(long officeId) =>
+            center.CoreOffices.Count > 0 && center.CoreOffices[0] == officeId ? "chief"
+            : center.CoreOffices.Contains(officeId) ? "core"
+            : center.Divisions.Contains(officeId) ? "div" : "none";
+        if (person.Body != null)
+        {
+            if (!person.Body.IsOnOffice()) return "none";
+            OfficeObject office = person.Body.GetOffice();
+            foreach (long id in center.CoreOffices.Concat(center.Divisions))
+                if (OfficeManager.Offices.TryGetValue(id, out OfficeObject candidate) && candidate == office) return Post(id);
+            return "none";
+        }
+        // 没有实体的：族谱记着并回人口时的官名，对得上本朝中枢哪个官位就照它
+        string name = person.Identity?.officeName;
+        if (string.IsNullOrWhiteSpace(name)) return "none";
+        foreach (long id in center.CoreOffices.Concat(center.Divisions))
+            if (OfficeManager.Offices.TryGetValue(id, out OfficeObject candidate) && candidate != null &&
+                Safe(() => candidate.GetOfficeName(), "") == name) return Post(id);
+        return "none";
     }
 
     #endregion

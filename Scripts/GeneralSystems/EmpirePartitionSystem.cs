@@ -354,8 +354,10 @@ public static class EmpirePartitionSystem
         twin.data.history.InsertRange(0, source.data.history ?? new List<EmpireCraftHistory>());
         twin.data.regnal_records.InsertRange(0, source.data.regnal_records ?? new List<RegnalRecord>());
         RegnalNameService.OnEmperorCrowned(twin, ruler, recompute: true);
-        twin.data.dynasty_founder_actor_id = source.data.dynasty_founder_actor_id;
-        twin.data.founder_actor_id = source.data.founder_actor_id;
+        // 开国之君编号与族谱身份一起承袭(分立新君即位时记成了本朝开国之君，这里改回原朝的)
+        twin.SetDynastyFounder(source.data.dynasty_founder_actor_id, source.data.dynasty_founder_identity_id);
+        twin.SetFounder(source.data.founder_actor_id, source.data.founder_identity_id);
+        twin.RepairFoundingEmperorMarker();
         twin.data.founder_actor_name = source.data.founder_actor_name;
         twin.data.western_ordinal = source.data.western_ordinal;
         twin.data.TaxRate = source.data.TaxRate;

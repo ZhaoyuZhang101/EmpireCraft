@@ -33,6 +33,8 @@ public static class OfficeSelector
     public static void Select(this OfficeObject office, Kingdom pKingdom, string debugType = "中央")
     {
         Actor actor = null;
+        // 为即位刚落成的罗马人民的国王(见 HolyRomanSystem.CrownKingOfRomans)：最终没坐上君位的要并回人口
+        Actor crowned = null;
         Regime regime = pKingdom.GetRegime();
         LeaderSelectMethod method = office.leader_select_method;
         if (office.leader_select_method == LeaderSelectMethod.Default)
@@ -71,7 +73,9 @@ public static class OfficeSelector
                     if (actor == null) return;
                     break;
                 }
-                actor = TryGetFeudalElectiveRuler(office, pKingdom) ?? TryGetProfessionOfficer(pKingdom, office);
+                actor = TryGetFeudalElectiveRuler(office, pKingdom, out bool crownFresh);
+                if (actor != null && crownFresh) crowned = actor;
+                actor ??= TryGetProfessionOfficer(pKingdom, office);
                 break;
             case LeaderSelectMethod.Army:
                 actor = TryGetStrongerLeader(office, pKingdom)??TryGetProfessionOfficer(pKingdom, office);
@@ -124,6 +128,8 @@ public static class OfficeSelector
                 if (election) HolyRomanSystem.Electing = false;
             }
         }
+        // 刚落成的储君最终没坐上君位(流寇保留、不立女主换了男子、SetActor 没设成)：当场并回人口，下次空缺再落成
+        if (crowned != null && pKingdom.king != crowned) PersonRef.Release(crowned, true);
     }
 
     // 本国够格当君主的男子里声望最高的一位
@@ -229,16 +235,18 @@ public static class OfficeSelector
         person.age >= KinRoster.AdultAge && !EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(person) &&
         !OfficeBans.Banned(person, kingdom?.GetEmpireID() ?? -1L, kingdom: false);
 
-    private static Actor TryGetFeudalElectiveRuler(OfficeObject office, Kingdom pKingdom)
+    // fresh：选立的储君是为这次即位刚落成的(见 HolyRomanSystem.CrownKingOfRomans)
+    private static Actor TryGetFeudalElectiveRuler(OfficeObject office, Kingdom pKingdom, out bool fresh)
     {
+        fresh = false;
         if (office == null || pKingdom == null || !pKingdom.IsEmpire() ||
             pKingdom.GetRegime()?.type is not (RegimeType.Feudalism or RegimeType.ClassicalRepublic) ||
             office != pKingdom.GetOffice())
         {
             return null;
         }
-        // 选立的储君直接即位，不再另选
-        Actor designated = HolyRomanSystem.KingOfRomans(pKingdom.GetEmpire());
+        // 选立的储君直接即位，不再另选(并回人口的储君这时才落成复核，见 HolyRomanSystem.CrownKingOfRomans)
+        Actor designated = HolyRomanSystem.CrownKingOfRomans(pKingdom.GetEmpire(), out fresh);
         if (designated != null) return designated;
         return RankElectiveCandidates(pKingdom).Select(item => item.candidate).FirstOrDefault();
     }

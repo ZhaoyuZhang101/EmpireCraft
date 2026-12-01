@@ -20,21 +20,26 @@ public static class RegnalNameService
         string givenName = emperor.GetModName()?.firstName;
         if (string.IsNullOrWhiteSpace(givenName)) return;
         long clanId = emperor.GetSpecificClan()?.id ?? -1L;
+        long identityId = emperor.GetPersonalIdentity()?.id ?? -1L;
+        // 按人认(2026-12-01 第 6 期)：退位后并回人口、又落成换了编号复位的，还是同一位，不另算一世
+        bool Same(RegnalRecord record) =>
+            record.actor_id == emperor.id || identityId > 0 && record.identity_id == identityId;
 
         List<RegnalRecord> records = empire.data.regnal_records ??= new List<RegnalRecord>();
-        if (recompute) records.RemoveAll(record => record.actor_id == emperor.id);
-        else if (records.Any(record => record.actor_id == emperor.id)) return;
+        if (recompute) records.RemoveAll(Same);
+        else if (records.Any(Same)) return;
 
         List<RegnalRecord> namesakes = records
             .Where(record => record.clan_id == clanId && record.given_name == givenName).ToList();
-        records.Add(new RegnalRecord { actor_id = emperor.id, clan_id = clanId, given_name = givenName });
+        records.Add(new RegnalRecord { actor_id = emperor.id, identity_id = identityId, clan_id = clanId, given_name = givenName });
         int ordinal = namesakes.Count + 1;
         if (ordinal < 2) return;
 
         SetRegnalSuffix(emperor, ordinal);
         if (ordinal == 2)
         {
-            Actor first = World.world.units.get(namesakes[0].actor_id);
+            // 第一位仍在地图上才补"一世"(按族谱身份找，落成换了编号的也找得到；并回人口的虚拟族人不改名)
+            Actor first = PersonView.Of(namesakes[0].actor_id, namesakes[0].identity_id).Body;
             if (first != null && !first.isRekt() && first.isAlive()) SetRegnalSuffix(first, 1);
         }
     }

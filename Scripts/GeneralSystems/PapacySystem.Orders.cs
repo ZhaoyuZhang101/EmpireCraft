@@ -82,14 +82,35 @@ public static partial class PapacySystem
                 actor.asset == null || !actor.asset.civ || CityPopulationSystem.IsVehicle(actor)) continue;
             if (best == null || actor.warfare > best.warfare) best = actor;
         }
+        // 记进族谱(没有宗族的先立一族)：并回人口后照样认得是他，不算出缺(见 GrandMasterPerson)
+        best?.CheckSpecificClan(false);
         order.grand_master_id = best?.id ?? -1L;
+        order.grand_master_identity = best?.GetPersonalIdentity()?.id ?? -1L;
         best?.RecordPersonalHistory(string.Format(LM.Get("knight_order_master_history"), order.name));
     }
 
-    public static Actor GrandMaster(KnightOrderData order)
+    // 大团长按族谱身份认人(2026-12-01 第 6 期)，不落成：并回人口的虚拟族人照样在任(以前人一并回人口每年就另选)；
+    // 要他在圣地立国为君时才落成(见 TryFoundOrderState)。故去的、"悬空"的算出缺
+    public static PersonView GrandMasterPerson(KnightOrderData order)
     {
-        Actor actor = order?.grand_master_id >= 0 ? World.world.units.get(order.grand_master_id) : null;
-        return actor?.data != null && !actor.isRekt() && actor.isAlive() ? actor : null;
+        if (order == null || order.grand_master_id < 0 && order.grand_master_identity <= 0) return default;
+        // 族谱判不在世时再看记着的编号上的实体(见 Empire.LivingPerson)
+        PersonView person = Empire.LivingPerson(order.grand_master_id, order.grand_master_identity);
+        if (!person.Exists) return default;
+        // 旧档没记身份的补上；落成换了编号的改记新编号
+        if (person.Identity != null) order.grand_master_identity = person.Identity.id;
+        if (person.Body != null) order.grand_master_id = person.Body.id;
+        return person;
+    }
+
+    // 地图上的大团长(只读；并回人口的为空，见 GrandMasterPerson)
+    public static Actor GrandMaster(KnightOrderData order) => GrandMasterPerson(order).Body;
+
+    // 大团长的名字(出缺为"无")
+    public static string GrandMasterName(KnightOrderData order)
+    {
+        PersonView person = GrandMasterPerson(order);
+        return person.Exists ? person.Name : LM.Get("label_none");
     }
 
     public static Kingdom Host(KnightOrderData order)
@@ -139,7 +160,9 @@ public static partial class PapacySystem
             order.host_kingdom_id = papacy.id;
             host = papacy;
         }
-        if (GrandMaster(order) is not Actor master || master.kingdom != host) PickGrandMaster(order, host);
+        // 大团长按人认：并回人口的照样在任；故去了、不在驻在国了才另选
+        PersonView master = GrandMasterPerson(order);
+        if (!master.Exists || master.Kingdom != host) PickGrandMaster(order, host);
         // 捐献
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
@@ -213,13 +236,25 @@ public static partial class PapacySystem
     private static bool TryFoundOrderState(Religion religion, City holy)
     {
         KnightOrderData order = Orders(religion).FirstOrDefault(item => item.state_kingdom_id < 0 && Host(item) != null);
-        Actor master = order == null ? null : GrandMaster(order);
-        if (order == null || master == null || holy?.data == null) return false;
+        PersonView person = order == null ? default : GrandMasterPerson(order);
+        if (order == null || !person.Exists || holy?.data == null) return false;
+        // 要他在圣地立国为君了才落成(并回人口的虚拟族人)；立国不成的当场并回人口
+        bool fresh = false;
+        Actor master = person.Body ?? PersonRef.Take(person.Identity, actor => actor.isAlive() && !actor.isKing(), out fresh);
+        if (master == null) return false;
         Kingdom former = Host(order);
+        City origin = master.city;
         master.joinCity(holy);
         // 圣战收复圣地(战果)：不许自立的闸放行(见 SecessionGate)
         Kingdom state = SecessionGate.Sanctioned(() => holy.makeOwnKingdom(master, false, false));
-        if (state?.data == null) return false;
+        if (state?.data == null)
+        {
+            // 立国不成：先挪回原来的城再并回人口——不然族谱记的所在城成了圣地，次年按"不在驻在国"另选大团长
+            if (origin?.data != null && !origin.isRekt() && origin != holy && master.city != origin) master.joinCity(origin);
+            PersonRef.Release(master, fresh);
+            return false;
+        }
+        order.grand_master_id = master.id;
         holy.setReligion(religion);
         state.data.name = order.name;
         order.state_kingdom_id = state.id;

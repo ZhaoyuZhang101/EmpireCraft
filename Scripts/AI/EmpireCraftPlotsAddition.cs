@@ -1422,7 +1422,7 @@ namespace EmpireCraft.Scripts.AI
                                 empire.SetEmpireName(nameParts.Length > 0 ? nameParts[0] : new_name);
                             }
                             LogService.LogInfo($"Empire Name has been changed to：{empire.GetEmpireName()}");
-                            empire.data.dynasty_founder_actor_id = pActor.id;
+                            empire.SetDynastyFounder(pActor.id, pActor.GetPersonalIdentity()?.id ?? -1L);
                             empire.data.currentHistory.is_first = true;
                             empire.data.currentHistory.empire_name = empire.GetEmpireName();
                         }

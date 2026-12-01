@@ -1360,7 +1360,8 @@ public static partial class TerminalHost
     // 人物的外貌依据(用户 2026-11-12 "预制大概20来个人物立绘要求能换装，换发型胡子面部纹理肤色瞳色，用于表现客户端的各个人物")：
     // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(君主自己买来换上的衣着;冠帽;发式，见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)。
     // 长什么样不在这里定——手机按这几样挑一套预制的立绘，再拿人物编号定细处(脸型、胡子…)，同一个人每回都是同一张脸(见网页的 lookParts)
-    // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、官员、平人，衣着、肤色取不到给空(手机照文化配)
+    // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、统领、官员、平人；肤色照人物表记的长相(表型与深浅，
+    // 同地图上的小人、游戏里的头像，见 People)，人物表还没定长相的给空(手机照文化配)；衣着是君主自己买的，没有实体的人没有
     internal static string Look(PersonView person, Kingdom realm)
     {
         if (person.Body != null) return Look(person.Body);
@@ -1371,7 +1372,7 @@ public static partial class TerminalHost
             // 挂名统领(纯净地图下没有实体，见 CorpsSystem.Generals)照统领穿戴
             string role = realm != null && realm.IsHeir(person.Identity) ? "heir"
                 : CorpsSystem.IsGeneral(person) ? "general" : person.OnOffice ? "minister" : "commoner";
-            return LookText(person.Male, person.Age, role, kingdom);
+            return LookText(person.Male, person.Age, role, kingdom, "", SkinOf(person.Record));
         }
         catch (Exception)
         {
@@ -1415,19 +1416,34 @@ public static partial class TerminalHost
         wear + "|" + skin + "|" + (BannerSystem.Organized(kingdom) ? 1 : 0);
 
     // 这个人在地图上的肤色(原版按亚种的表型与深浅给小人上色，见 PhenotypeLibrary.createShades)，六位十六进制；取不到给空，手机照文化配
-    private static string SkinOf(Actor actor)
+    private static string SkinOf(Actor actor) => SkinOf(actor.data.phenotype_index, actor.data.phenotype_shade);
+
+    // 没有实体的人照人物表记的表型与深浅(有过实体的照实体记下的，凭空的人随父母族人掷的，见 People.Roll)；长相还没定的给空
+    private static string SkinOf(EmpireCraft.Scripts.Data.Person record) =>
+        record != null && (record.bodied || record.dressed) ? SkinOf(record.phenotype, record.shade) : "";
+
+    private static string SkinOf(int phenotype, int shade)
     {
         try
         {
-            PhenotypeAsset asset = AssetManager.phenotype_library?.getAssetByPhenotypeIndex(actor.data.phenotype_index);
+            PhenotypeAsset asset = AssetManager.phenotype_library?.getAssetByPhenotypeIndex(phenotype);
             if (asset?.colors == null || asset.colors.Length == 0) return "";
-            Color32 color = asset.colors[Mathf.Clamp(actor.data.phenotype_shade, 0, asset.colors.Length - 1)];
+            Color32 color = asset.colors[Mathf.Clamp(shade, 0, asset.colors.Length - 1)];
             return color.r.ToString("x2") + color.g.ToString("x2") + color.b.ToString("x2");
         }
         catch (Exception)
         {
             return "";
         }
+    }
+
+    // 手机按人物编号定脸(见网页的 lookParts)：发人物表的长相种子(Person.seed，建条目时的编号，以后不变——虚拟族人落成换了单位编号，
+    // 人物表条目挪到新编号下，种子不变，同一个人落成前后是同一张脸，同游戏里的头像)；没有种子的发单位编号、人物表编号(PersonView.Id)；
+    // 都没有给空(手机照外貌依据散列)。都是正数，与点选用的负族谱编号不撞
+    internal static string Pid(PersonView person)
+    {
+        long id = person.Record != null && person.Record.seed > 0 ? person.Record.seed : person.Body?.data?.id ?? person.Id;
+        return id > 0 ? id.ToString() : null;
     }
 
     // 手机上写的国名。改过名的国(自定国名，见 rename_realm)照显示的全称：存名每月按法理重拼，改的名不在那里头

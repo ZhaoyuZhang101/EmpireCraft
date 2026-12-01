@@ -232,7 +232,8 @@ public static partial class TerminalHost
             if (candidate == null || !candidate.isAlive() || heirs.Count >= 12) continue;
             heirs.Add(new JObject
             {
-                ["id"] = candidate.getID().ToString(), ["name"] = candidate.getName(), ["age"] = candidate.getAge(), ["now"] = candidate == heir.Body, ["look"] = Look(candidate)
+                ["id"] = candidate.getID().ToString(), ["name"] = candidate.getName(), ["age"] = candidate.getAge(), ["now"] = candidate == heir.Body, ["look"] = Look(candidate),
+                ["pid"] = Pid(PersonView.Of(candidate))
             });
         }
         foreach (var person in EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(realm))
@@ -241,7 +242,9 @@ public static partial class TerminalHost
             PersonView view = PersonView.Of(person);
             heirs.Add(new JObject
             {
-                ["id"] = (-person.id).ToString(), ["name"] = view.Name, ["age"] = view.Age, ["now"] = heir.Identity?.id == person.id, ["look"] = Look(view, realm)
+                ["id"] = (-person.id).ToString(), ["name"] = view.Name, ["age"] = view.Age, ["now"] = heir.Identity?.id == person.id, ["look"] = Look(view, realm),
+                // 定脸按人物编号(同别处列他的行)，不按点选用的负族谱编号
+                ["pid"] = Pid(view)
             });
         }
         var heirItem = new JObject { ["id"] = "heir", ["ok"] = heirs.Count > 0, ["targets"] = heirs };

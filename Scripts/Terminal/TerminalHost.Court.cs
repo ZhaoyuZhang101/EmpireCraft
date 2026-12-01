@@ -73,7 +73,7 @@ public static partial class TerminalHost
             float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
             card.XAdd(new JObject
             {
-                ["t"] = "who", ["look"] = Look(ministerPerson, empire.CoreKingdom), ["name"] = ministerPerson.Name,
+                ["t"] = "who", ["look"] = Look(ministerPerson, empire.CoreKingdom), ["pid"] = Pid(ministerPerson), ["name"] = ministerPerson.Name,
                 ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b", ["tone"] = "b",
                 ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
                 ["note"] = TerminalIntel.Strip(empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · ")
@@ -90,7 +90,7 @@ public static partial class TerminalHost
             float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
             card.XAdd(new JObject
             {
-                ["t"] = "who", ["look"] = Look(minister), ["pid"] = minister.getID().ToString(), ["name"] = minister.getName(),
+                ["t"] = "who", ["look"] = Look(minister), ["pid"] = Pid(PersonView.Of(minister)), ["name"] = minister.getName(),
                 ["sub"] = side == null ? null : TerminalIntel.Strip(side.Name ?? ""), ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b",
                 ["tone"] = "b",
                 ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
@@ -135,7 +135,7 @@ public static partial class TerminalHost
                     notes.Add(LM.Has("court_action_" + state.last_action) ? LM.Get("court_action_" + state.last_action) : state.last_action);
                 card.XAdd(new JObject
                 {
-                    ["t"] = "who", ["look"] = alive ? Look(leader) : null, ["pid"] = alive ? leader.getID().ToString() : null, ["icon"] = "g_court",
+                    ["t"] = "who", ["look"] = alive ? Look(leader) : null, ["pid"] = alive ? Pid(PersonView.Of(leader)) : null, ["icon"] = "g_court",
                     ["name"] = TerminalIntel.Strip(faction.Name ?? ""), ["sub"] = alive ? LM.Get("court_lbl_leader") + " " + leader.getName() : null,
                     ["tag"] = Mathf.RoundToInt(Convert.ToSingle(faction.CentralRatio)) + "%", ["tagTone"] = "o",
                     ["tone"] = state.grievance >= 60f ? "b" : null,

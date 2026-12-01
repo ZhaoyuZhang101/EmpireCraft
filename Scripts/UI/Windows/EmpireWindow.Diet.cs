@@ -74,11 +74,12 @@ namespace EmpireCraft.Scripts.UI.Windows
             colleges.AddListRow(HalfWidth, row, null, LM.Get("diet_church_princes"), Names(church), titleWidth: 92f);
 
             var crown = columns.BeginColumnCard(HalfWidth, "diet_crown_title", WideKit.Cyan);
-            Actor heir = HolyRomanSystem.KingOfRomans(_empire);
+            // 储君按人认(并回人口的也列，见 HolyRomanSystem.KingOfRomansPerson)
+            PersonView heir = HolyRomanSystem.KingOfRomansPerson(_empire);
             crown.AddListRow(HalfWidth, 0, null, LM.Get("diet_elective"),
                 LM.Get(elective ? "diet_elective_vote" : "diet_elective_hereditary"), titleWidth: 64f);
             if (elective)
-                crown.AddListRow(HalfWidth, 1, null, LM.Get("diet_heir"), heir?.getName() ?? LM.Get("label_none"), titleWidth: 64f);
+                crown.AddListRow(HalfWidth, 1, null, LM.Get("diet_heir"), heir.Exists ? heir.Name : LM.Get("label_none"), titleWidth: 64f);
             crown.AddListRow(HalfWidth, 2, null, LM.Get("diet_coronation"), CrownStatus(out string crownHex), titleWidth: 64f,
                 titleHex: crownHex);
             string reform = HolyRomanSystem.ReformEnacted(_empire)

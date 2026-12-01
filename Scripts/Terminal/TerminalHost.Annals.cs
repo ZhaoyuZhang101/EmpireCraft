@@ -127,8 +127,9 @@ public static partial class TerminalHost
             EmpireCraftHistory current = empire.data?.currentHistory;
             if (current != null && !all.Contains(current)) all.Add(current);
             all = all.Where(found => !found.is_republic).ToList();
+            // 史册里的君主按族谱身份认(退位、被废后并回人口，又落成换了编号的照样认得，见 Empire.ReignPerson)
             foreach (EmpireCraftHistory reign in all)
-                reigns.Add((reign.id > 0 ? SpecificClanManager.PersonByActorId(reign.id) : null, reign, reign.emperor ?? ""));
+                reigns.Add((Empire.ReignPerson(reign), reign, reign.emperor ?? ""));
             // 史册记的人对不上的(剧本写的先帝、同一位君主两度在位)：照游戏里的世系窗口(DynastyLineageWindow.Draw)按名字认，重名的不认
             var unnamed = new HashSet<string>(reigns.Where(found => found.person == null && !string.IsNullOrWhiteSpace(found.name)).Select(found => found.name));
             if (unnamed.Count > 0)
@@ -232,7 +233,8 @@ public static partial class TerminalHost
                 ["title"] = TerminalIntel.Strip(LineTitle(node, empire, reigning, index)),
                 ["ruler"] = node.Order >= 0, ["alive"] = node.Person?.is_alive ?? reigning,
                 ["self"] = node.Person != null && node.Person == mine,
-                ["look"] = node.Person != null ? LookOf(seat, node.Person, node.Order >= 0) : LookText(true, 40, node.Order >= 0 ? "emperor" : "commoner", seat.Realm)
+                ["look"] = node.Person != null ? LookOf(seat, node.Person, node.Order >= 0) : LookText(true, 40, node.Order >= 0 ? "emperor" : "commoner", seat.Realm),
+                ["pid"] = PidOf(node.Person)
             };
             if (node.Order >= 0)
             {
@@ -283,13 +285,19 @@ public static partial class TerminalHost
         return person.officeName ?? "";
     }
 
-    // 族谱里的人(未必还活着)的外貌依据：活着的照本人，不在了的照族谱上记的性别年岁；做过君主的照君主
+    // 族谱里的人(未必还活着)的外貌依据，按人物视图：活着的照本人(没有实体的照人物表的长相，以前一律画成平民)，
+    // 不在了的照族谱上记的性别年岁、人物表记的肤色；做过君主的照君主(在位的本人照本人，连自己换上的衣冠)
     private static string LookOf(Seat seat, PersonalClanIdentity person, bool ruler)
     {
-        Actor actor = person.is_alive && person.actor_id > 0 ? World.world.units.get(person.actor_id) : null;
-        if (actor != null && actor.isAlive() && !ruler) return Look(actor);
-        return LookText(person.sex == ActorSex.Male, person.age, ruler ? seat.Realm.IsEmpire() ? "emperor" : "king" : "commoner", seat.Realm);
+        PersonView view = PersonView.Of(person);
+        if (view.Body != null && (!ruler || view.Body == seat.Ruler)) return Look(view.Body);
+        if (!ruler && view.Alive) return Look(view, seat.Realm);
+        string skin = view.Body != null ? SkinOf(view.Body) : SkinOf(view.Record);
+        return LookText(person.sex == ActorSex.Male, person.age, ruler ? seat.Realm.IsEmpire() ? "emperor" : "king" : "commoner", seat.Realm, "", skin);
     }
+
+    // 族谱里的人定脸的编号(见 Pid)：在世、已故都照人物视图
+    private static string PidOf(PersonalClanIdentity person) => person == null ? null : Pid(PersonView.Of(person));
 
     private static string AgeText(PersonalClanIdentity person)
     {
@@ -340,15 +348,15 @@ public static partial class TerminalHost
         PersonalClanIdentity me = seat.Ruler.GetPersonalIdentity();
         PersonalClanIdentity self = center ?? me;
         if (self == null) return new JObject();
-        // 做过本朝君主的人(格子描金)
+        // 做过本朝君主的人(格子描金)：按族谱身份(落成换了编号的先帝、复位之君照样认得，见 Empire.ReignPerson)
         var crowned = new HashSet<long>();
         if (empire != null)
         {
             foreach (EmpireCraftHistory reign in empire.data?.history ?? new List<EmpireCraftHistory>())
-                if (reign != null && reign.id > 0) crowned.Add(reign.id);
-            if (empire.data?.currentHistory != null) crowned.Add(empire.data.currentHistory.id);
+                if (Empire.ReignPerson(reign) is PersonalClanIdentity ruler) crowned.Add(ruler.id);
+            if (Empire.ReignPerson(empire.data?.currentHistory) is PersonalClanIdentity reigning) crowned.Add(reigning.id);
         }
-        else crowned.Add(seat.RulerId);
+        else if (me != null) crowned.Add(me.id);
 
         // 本人往上的直系(认父，无父认母)
         var line = new List<PersonalClanIdentity> { self };
@@ -400,8 +408,9 @@ public static partial class TerminalHost
             {
                 ["id"] = person.id.ToString(), ["parent"] = parentOf.TryGetValue(person.id, out long parent) ? parent.ToString() : null,
                 ["name"] = TerminalIntel.Strip(person.name ?? ""), ["title"] = TerminalIntel.Strip(person == me ? LM.Get("terminal_an_self") : ShortPost(person)),
-                ["years"] = AgeText(person), ["ruler"] = crowned.Contains(person.actor_id), ["alive"] = person.is_alive,
-                ["self"] = person == self, ["me"] = person == me, ["detail"] = lines, ["look"] = LookOf(seat, person, crowned.Contains(person.actor_id))
+                ["years"] = AgeText(person), ["ruler"] = crowned.Contains(person.id), ["alive"] = person.is_alive,
+                ["self"] = person == self, ["me"] = person == me, ["detail"] = lines, ["look"] = LookOf(seat, person, crowned.Contains(person.id)),
+                ["pid"] = PidOf(person)
             });
         }
         SpecificClan clan = self._specificClan ?? seat.Ruler.GetSpecificClan();

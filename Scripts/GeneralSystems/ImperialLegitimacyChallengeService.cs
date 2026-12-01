@@ -327,7 +327,11 @@ public static class ImperialLegitimacyChallengeService
         bool challengerWasClaimant = challenger.data.legitimacy_challenger;
         WarExtension.WarExtraData warData = war.GetOrCreate();
         Actor challengerEmperor = challenger.Emperor;
-        Actor formerEmperor = incumbent?.Emperor ?? World.world?.units?.get(warData.legitimacy_defender_emperor_id);
+        // 失位之君按人认(2026-12-01 第 6 期)：帝国已亡、他并回人口成了虚拟族人的，按族谱找回——以前实体一没就当没这个人，
+        // 不记前朝遗老、不封安乐公。只读不落成，要他退守一城立国时才落成
+        PersonView former = FormerEmperor(incumbent, warData.legitimacy_defender_emperor_id);
+        Actor formerEmperor = former.Body;
+        long formerId = former.Exists ? former.Id : -1L;
         Kingdom formerCore = incumbent?.CoreKingdom ??
                              World.world?.kingdoms?.get(warData.legitimacy_defender_core_kingdom_id);
         Kingdom newCore = challenger.CoreKingdom;
@@ -345,9 +349,8 @@ public static class ImperialLegitimacyChallengeService
             RecordArchivedEmpireHistory(warData.legitimacy_defender_empire_id, success,
                 challengerEmperor?.id ?? -1L, newCore?.id ?? -1L);
         challengerEmperor?.RecordPersonalHistory(success, "legitimacy_challenge_victory",
-            relatedActorId: formerEmperor?.id ?? -1L);
-        formerEmperor?.RecordPersonalHistory(success, "legitimacy_challenge_defeat",
-            relatedActorId: challengerEmperor?.id ?? -1L);
+            relatedActorId: formerId, relatedPersonalIdentityId: former.Identity?.id ?? -1L);
+        if (former.Exists) former.Note(success, "legitimacy_challenge_defeat", challengerEmperor?.id ?? -1L);
 
         IEnumerable<Kingdom> formerMembers = incumbent != null && !incumbent.IsArchived()
             ? incumbent.kingdoms_list
@@ -371,16 +374,27 @@ public static class ImperialLegitimacyChallengeService
                     city.joinAnotherKingdom(newCore);
             if (retirementCity != null) formerCore.setCapital(retirementCity);
         }
-        else if (formerEmperor != null && !formerEmperor.isRekt())
+        else if (former.Exists)
         {
             retirementCity = (warData.legitimacy_defender_city_ids ?? new List<long>())
                 .Select(id => World.world?.cities?.get(id))
                 .FirstOrDefault(city => city != null && !city.isRekt());
-            if (retirementCity != null)
+            // 要他退守一城立国了才落成(虚拟族人)，立国不成的当场并回人口
+            bool fresh = false;
+            Actor ruler = retirementCity == null ? null
+                : formerEmperor ?? PersonRef.Take(former.Identity, actor => actor.isAlive() && !actor.isRekt(), out fresh);
+            if (ruler != null)
             {
                 // 失位之君退守一城(帝号之争收场)：不许自立的闸放行(见 SecessionGate)
-                retirementKingdom = SecessionGate.Sanctioned(() => retirementCity.makeOwnKingdom(formerEmperor));
+                retirementKingdom = SecessionGate.Sanctioned(() => retirementCity.makeOwnKingdom(ruler));
                 retirementKingdom?.setCapital(retirementCity);
+                if (retirementKingdom == null) PersonRef.Release(ruler, fresh);
+                else if (fresh)
+                {
+                    formerEmperor = ruler;
+                    former = PersonView.Of(ruler);
+                    formerId = ruler.id;
+                }
             }
         }
 
@@ -407,25 +421,47 @@ public static class ImperialLegitimacyChallengeService
         challenger.recalculate();
         ClearRivalry(challenger);
 
-        if (formerEmperor != null && !formerEmperor.isRekt())
+        if (former.Exists)
         {
             challenger.RememberDefeatedEmpireHouse(new DefeatedEmpireHouse
             {
                 empire_id = warData.legitimacy_defender_empire_id,
-                emperor_id = formerEmperor.id,
-                royal_clan_id = formerEmperor.GetSpecificClan()?.id ?? -1L
+                emperor_id = formerId,
+                emperor_identity_id = former.Identity?.id ?? -1L,
+                royal_clan_id = (formerEmperor?.GetSpecificClan() ?? former.Identity?._specificClan)?.id ?? -1L
             });
-            if (ForceGrantAnlePeerage(formerEmperor, challenger))
+            if (ForceGrantAnlePeerage(former, challenger))
             {
                 string enfeoffed = string.Format(LM.Get("history_deposed_emperor_enfeoffed_anle"),
-                    formerEmperor.getName(), retirementCity?.GetCityName() ?? "");
-                challenger.RecordHistory(directContent: enfeoffed, actorId: formerEmperor.id,
+                    former.Name, retirementCity?.GetCityName() ?? "");
+                challenger.RecordHistory(directContent: enfeoffed, actorId: formerId,
                     kingdomId: retirementKingdom?.id ?? -1L);
-                formerEmperor.RecordPersonalHistory(enfeoffed, "deposed_emperor_enfeoffed_anle",
-                    relatedActorId: challengerEmperor?.id ?? -1L);
+                former.Note(enfeoffed, "deposed_emperor_enfeoffed_anle", challengerEmperor?.id ?? -1L);
             }
         }
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(success, challenger.CoreKingdom);
+    }
+
+    // 失位之君：在位的帝国还在就是它的皇帝；帝国已亡的按战时记下的编号找(并回人口的虚拟族人按族谱认，不落成)。
+    // 故去的、"悬空"的(族谱记在世、实体没了又不是虚拟族人)不算
+    private static PersonView FormerEmperor(Empire incumbent, long recordedId)
+    {
+        if (incumbent?.Emperor != null) return PersonView.Of(incumbent.Emperor);
+        PersonView person = recordedId > 0 ? PersonView.Of(recordedId, -1L) : default;
+        return person.Body != null || KinRoster.Virtual(person.Identity) ? person : default;
+    }
+
+    // 封安乐公：地图上的照旧；并回人口的虚拟族人只记在他名下，落成时爵位接回他身上(见 Empire.ReattachHonoraryPeerages)。
+    // 本朝恩赏爵位里没有安乐公、没人管承袭的不给没实体的人记名(记了名额一直空占着)
+    private static bool ForceGrantAnlePeerage(PersonView person, Empire empire)
+    {
+        if (person.Body != null) return ForceGrantAnlePeerage(person.Body, empire);
+        if (!KinRoster.Virtual(person.Identity) || empire?.data == null || !empire.KeepsHonoraryPeerage(AnlePeerageKey))
+            return false;
+        empire.RememberHonoraryPeerageHolder(AnlePeerageKey, person);
+        person.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), LM.Get(AnlePeerageKey)),
+            relatedActorId: empire.Emperor?.id ?? -1L);
+        return true;
     }
 
     private static bool ForceGrantAnlePeerage(Actor actor, Empire empire)
@@ -463,29 +499,32 @@ public static class ImperialLegitimacyChallengeService
     {
         if (war == null) return;
         WarExtension.WarExtraData data = war.GetOrCreate();
-        Actor challengerEmperor = challenger?.Emperor ??
-                                   World.world?.units?.get(data.legitimacy_challenger_emperor_id);
-        Actor incumbentEmperor = incumbent?.Emperor ??
-                                  World.world?.units?.get(data.legitimacy_defender_emperor_id);
+        // 两边的皇帝按人认(帝国已亡、人并回人口的按族谱找回，只记生平不落成)
+        PersonView challengerPerson = challenger?.Emperor != null ? PersonView.Of(challenger.Emperor)
+            : PersonView.Of(data.legitimacy_challenger_emperor_id, -1L);
+        PersonView incumbentPerson = FormerEmperor(incumbent, data.legitimacy_defender_emperor_id);
+        if (challengerPerson.Body == null && !KinRoster.Virtual(challengerPerson.Identity)) challengerPerson = default;
+        long challengerId = challengerPerson.Exists ? challengerPerson.Id : -1L;
+        long incumbentId = incumbentPerson.Exists ? incumbentPerson.Id : -1L;
         string content = string.Format(LM.Get("history_legitimacy_challenge_failed"),
             challenger?.GetEmpireFullName() ?? data.legitimacy_challenger_empire_name ?? "",
             incumbent?.GetEmpireFullName() ?? data.legitimacy_defender_empire_name ?? "");
         if (challenger != null)
-            challenger.RecordHistory(directContent: content, actorId: incumbentEmperor?.id ?? -1L,
+            challenger.RecordHistory(directContent: content, actorId: incumbentId,
                 kingdomId: incumbent?.CoreKingdom?.id ?? data.legitimacy_defender_core_kingdom_id);
         else
             RecordArchivedEmpireHistory(data.legitimacy_challenger_empire_id, content,
-                incumbentEmperor?.id ?? -1L, data.legitimacy_defender_core_kingdom_id);
+                incumbentId, data.legitimacy_defender_core_kingdom_id);
         if (incumbent != null)
-            incumbent.RecordHistory(directContent: content, actorId: challengerEmperor?.id ?? -1L,
+            incumbent.RecordHistory(directContent: content, actorId: challengerId,
                 kingdomId: challenger?.CoreKingdom?.id ?? data.legitimacy_challenger_core_kingdom_id);
         else
             RecordArchivedEmpireHistory(data.legitimacy_defender_empire_id, content,
-                challengerEmperor?.id ?? -1L, data.legitimacy_challenger_core_kingdom_id);
-        challengerEmperor?.RecordPersonalHistory(content, "legitimacy_challenge_failed",
-            relatedActorId: incumbentEmperor?.id ?? -1L);
-        incumbentEmperor?.RecordPersonalHistory(content, "legitimacy_challenge_survived",
-            relatedActorId: challengerEmperor?.id ?? -1L);
+                challengerId, data.legitimacy_challenger_core_kingdom_id);
+        if (challengerPerson.Exists)
+            challengerPerson.Note(content, "legitimacy_challenge_failed", incumbentId, incumbentPerson.Identity?.id ?? -1L);
+        if (incumbentPerson.Exists)
+            incumbentPerson.Note(content, "legitimacy_challenge_survived", challengerId, challengerPerson.Identity?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, challenger?.CoreKingdom);
     }
 

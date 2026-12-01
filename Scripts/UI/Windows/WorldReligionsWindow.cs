@@ -124,7 +124,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 var schism = PapacySystem.ActiveSchism(religion);
                 if (schism != null)
                     card.AddValueRow(width, 0, LM.Get("religion_row_antipope"),
-                        string.Format(LM.Get("world_religions_antipope"), PapacySystem.Antipope(religion)?.getName() ?? LM.Get("label_none"),
+                        string.Format(LM.Get("world_religions_antipope"), PapacySystem.AntipopeName(religion),
                             schism.see_city_name, $"{PapacySystem.AntipopeShare(religion):P0}"), WideKit.Red);
                 int absorbed = ReligionTenets.Absorbed(religion).Count;
                 if (absorbed > 0)

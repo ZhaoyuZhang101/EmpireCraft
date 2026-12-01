@@ -81,6 +81,8 @@ public static class ReligionExtension
     public class ReligionHeadRecord
     {
         public long actor_id = -1L;
+        // 族谱身份(2026-12-01 第 6 期)：失位后并回人口、落成换了编号的照样认得(见 ReligionHeads.Person)；旧档为 -1
+        public long identity_id = -1L;
         public string name = "";
         public double from;
         public double to = -1d;

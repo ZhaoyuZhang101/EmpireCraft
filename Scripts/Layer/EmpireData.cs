@@ -78,6 +78,12 @@ public class EmpireData : MetaObjectData
     public long founder_actor_id { get; set; } = -1L;
     [DefaultValue(-1L)]
     public long dynasty_founder_actor_id { get; set; } = -1L;
+    // 开国之君、本朝开国之君的族谱身份(2026-12-01 第 6 期)：单位编号会失效(并回人口、落成换了编号)，有身份的按身份认人；
+    // 旧档为 -1，每年按单位编号认回补上(见 Empire.BackfillPersonIdentities)
+    [DefaultValue(-1L)]
+    public long founder_identity_id { get; set; } = -1L;
+    [DefaultValue(-1L)]
+    public long dynasty_founder_identity_id { get; set; } = -1L;
     // 绝嗣裂土时据地称帝、承接了旧朝廷的积弊(见 InterregnumSystem.InheritDecline)：开国之君没有开国气象
     public bool inherited_decline { get; set; }
     public string founder_kingdom_name { get; set; }
@@ -435,6 +441,10 @@ public class EmpireAddition
 public class EmpireCraftHistory
 {
     public long id { get; set; }
+    // 这位君主的族谱身份(2026-12-01 第 6 期)：单位编号会失效(并回人口、落成换了编号)，定谥、判在世、头像按它认人；
+    // 旧档为 -1，按单位编号认回补上(见 Empire.ReignPerson)
+    [DefaultValue(-1L)]
+    public long identity_id { get; set; } = -1L;
     public string empire_name { get; set; }
     public string dynasty_name { get; set; }
     public string empire_full_name { get; set; }
@@ -479,6 +489,8 @@ public class EmpireCraftHistory
 public class RegnalRecord
 {
     public long actor_id = -1L;
+    // 族谱身份(2026-12-01 第 6 期)：同一人落成换了编号再即位不算第二位；旧档为 -1，按单位编号认回补上
+    public long identity_id = -1L;
     public long clan_id = -1L;
     public string given_name = "";
 }

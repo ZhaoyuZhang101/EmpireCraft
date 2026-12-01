@@ -77,7 +77,7 @@ public static partial class PapacySystem
                 state.investiture_contest_at = World.world.getCurWorldTime();
                 NoteClash(state);
                 Record(empire, string.Format(LM.Get("papal_contest_started_history"), empire.GetEmpireFullName(),
-                    ObeyedPope(empire, religion)?.getName() ?? LM.Get("label_none")));
+                    ObeyedPopeName(empire, religion)));
             }
             return;
         }
@@ -118,7 +118,7 @@ public static partial class PapacySystem
         state.excommunicated_ruler_id = emperor.id;
         state.excommunication_reason = reasonKey;
         state.banned_by_rival = FollowsAntipope(empire);
-        string text = string.Format(LM.Get("papal_ban_history"), ObeyedPope(empire, religion)?.getName() ?? LM.Get("label_none"),
+        string text = string.Format(LM.Get("papal_ban_history"), ObeyedPopeName(empire, religion),
             emperor.getName(), empire.GetEmpireFullName(), LM.Get(reasonKey));
         Record(empire, text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);

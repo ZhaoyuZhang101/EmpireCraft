@@ -71,6 +71,35 @@ public static partial class TerminalHost
     private static bool Grantable(Seat seat, Actor actor) =>
         actor?.data != null && actor.isAlive() && actor != seat.Ruler && !actor.isKing() && actor.kingdom == seat.Realm;
 
+    // 按人认(2026-12-01 第 6 期)：地图上的照实体判；没有实体的(挂名统领、虚拟皇子宗室)按族谱与人物视图判——在世、所在城在本国
+    // (没有实体的当不了君主)；真要立国时才落成、照实体复核(见 DivisionExecute)
+    private static bool Grantable(Seat seat, PersonView person) =>
+        person.Body != null ? Grantable(seat, person.Body) : person.Virtual && person.Identity != null && person.Kingdom == seat.Realm;
+
+    // 授军府、封地点的人：编号是单位编号；负数是没有实体的人的族谱编号(同立储，见 HeirTarget)。
+    // 按族谱编号点的人后来落成了(列名单之后被别的事落成)：照族谱认回他的实体；
+    // 按单位编号点的人后来并回了人口：按编号认回族谱身份(PersonView.Of(id, -1))，照没有实体的人到日子再落成
+    private static PersonView GrantTarget(string raw)
+    {
+        if (!long.TryParse(raw, out long id) || id == 0L) return default;
+        return id > 0L ? PersonView.Of(id, -1L) : PersonView.Of(SpecificClanManager.getPerson(-id));
+    }
+
+    private static string GrantId(PersonView person) =>
+        person.Body != null ? person.Body.getID().ToString() : (-(person.Identity?.id ?? 0L)).ToString();
+
+    // 是不是本国储君(heir 是 GetHeirPerson；储君按人认：有实体的比实体，没有的比族谱身份)
+    private static bool IsHeirOf(PersonView heir, PersonView person)
+    {
+        if (!heir.Alive || !person.Exists) return false;
+        return person.Body != null && person.Body == heir.Body || person.Identity != null && person.Identity.id == heir.Identity?.id;
+    }
+
+    // 封地人选里没有实体的宗室(皇子之外的)：资格照分封挑人的口径(EnfeoffmentHelper.VirtualSiblingFit)——
+    // 本宗世系里可继位的(不是嫁进来、入赘出去的，宗族重男就只算男子，没被废储)、不是妃嫔
+    private static bool VirtualKinFit(PersonalClanIdentity person, PersonalClanIdentity ruler) =>
+        KinRoster.Virtual(person) && !person.is_concubine && person._specificClan != null && person.CanHeir(ruler);
+
     // 设成世袭的军府(藩镇)。先设成流官的节度使，核对成了再改世袭(见 WorldMapScenario 立藩镇的写法)；不成返回 false
     private static bool AsGarrison(Kingdom subject)
     {
@@ -151,32 +180,49 @@ public static partial class TerminalHost
                 cities.Add(new JObject { ["id"] = city.getID().ToString(), ["name"] = city.data.name, ["seat"] = city == member.capital });
             list.Add(new JObject { ["id"] = member.getID().ToString(), ["name"] = NameOf(member), ["cities"] = cities });
         }
-        // 军府的人选：本国各军的主将；封地的人选：皇子与宗室(储君除外)
+        // 军府的人选：本国各军的主将；封地的人选：皇子与宗室(储君除外)。
+        // 都按人认、列名单不落成：没有实体的挂名统领、虚拟皇子宗室照人物视图列，编号记成负的族谱编号(见 GrantTarget)，
+        // 到日子真要立国时才落成复核(以前只列地图上的：纯净地图下统领多是挂名的，皇子宗室多已并回人口，名单常是空的)
         var generals = new JArray();
         var lords = new JArray();
-        var seen = new HashSet<long>();
+        var seen = new HashSet<string>();
         foreach (CorpsData corps in realm.GetOrCreate().corps ?? new List<CorpsData>())
         {
-            // 统领按人认(统领实体，或挂名的人在地图上)；没有实体的挂名统领授不了军府(立国要实体)，不列
-            Actor general = CorpsSystem.GeneralView(corps).Body;
-            if (!Grantable(seat, general) || generals.Count >= 12 || !seen.Add(general.getID())) continue;
-            generals.Add(new JObject { ["id"] = general.getID().ToString(), ["name"] = general.getName(), ["sub"] = TerminalIntel.Strip(CorpsSystem.Name(corps)), ["look"] = Look(general) });
+            PersonView general = CorpsSystem.GeneralView(corps);
+            if (generals.Count >= 12) break;
+            if (!Grantable(seat, general) || !seen.Add(GrantId(general))) continue;
+            generals.Add(new JObject
+            {
+                ["id"] = GrantId(general), ["name"] = general.Name, ["sub"] = TerminalIntel.Strip(CorpsSystem.Name(corps)), ["look"] = Look(general, realm),
+                ["pid"] = Pid(general)
+            });
         }
         seen.Clear();
-        Actor heir = realm.GetHeir();
-        var kin = new List<Actor>(EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm) ?? new List<Actor>());
+        // 先皇子(地图上的、没有实体的)，再宗室：地图上的照原版宗族，没有实体的照族谱本宗世系
+        var kin = new List<PersonView>();
+        foreach (Actor prince in EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm) ?? new List<Actor>()) kin.Add(PersonView.Of(prince));
+        foreach (PersonalClanIdentity prince in EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(realm)) kin.Add(PersonView.Of(prince));
         try
         {
-            foreach (Actor member in realm.getKingClan()?.getUnits() ?? Enumerable.Empty<Actor>()) kin.Add(member);
+            foreach (Actor member in realm.getKingClan()?.getUnits() ?? Enumerable.Empty<Actor>()) kin.Add(PersonView.Of(member));
         }
         catch (Exception)
         {
             // 宗族取不到：只列皇子
         }
-        foreach (Actor person in kin)
+        PersonalClanIdentity ruler = seat.Ruler.GetPersonalIdentity();
+        IEnumerable<PersonalClanIdentity> virtualKin = ruler == null ? Enumerable.Empty<PersonalClanIdentity>()
+            : KinRoster.Lineage(ruler._specificClan).Where(kinsman => VirtualKinFit(kinsman, ruler));
+        PersonView heir = realm.GetHeirPerson();
+        foreach (PersonView person in kin.Concat(virtualKin.Select(kinsman => PersonView.Of(kinsman))))
         {
-            if (!Grantable(seat, person) || person == heir || person.getAge() < 14 || lords.Count >= 12 || !seen.Add(person.getID())) continue;
-            lords.Add(new JObject { ["id"] = person.getID().ToString(), ["name"] = person.getName(), ["sub"] = string.Format(LM.Get("terminal_an_age"), person.getAge()), ["look"] = Look(person) });
+            if (lords.Count >= 12) break;
+            if (!Grantable(seat, person) || IsHeirOf(heir, person) || person.Age < 14 || !seen.Add(GrantId(person))) continue;
+            lords.Add(new JObject
+            {
+                ["id"] = GrantId(person), ["name"] = person.Name, ["sub"] = string.Format(LM.Get("terminal_an_age"), person.Age), ["look"] = Look(person, realm),
+                ["pid"] = Pid(person)
+            });
         }
         groups.Add(new JObject
         {
@@ -227,15 +273,16 @@ public static partial class TerminalHost
             string[] parts = string.IsNullOrEmpty(choice) ? new[] { "province" } : choice.Split(':');
             string kind = parts[0];
             if (kind != "province" && kind != "garrison" && kind != "fief") return false;
-            Actor person = parts.Length > 1 && long.TryParse(parts[1], out long personId) ? World.world.units.get(personId) : null;
+            // 点的人按人认，下令时不落成(没有实体的记负的族谱编号，到日子才落成，见 DivisionExecute)
+            PersonView person = parts.Length > 1 ? GrantTarget(parts[1]) : default;
             if (kind != "province" && !Grantable(seat, person)) return false;
             if (kind == "garrison" && realm.GetRegime()?.type != RegimeType.LvLing) return false;
-            if (kind == "fief" && person == realm.GetHeir()) return false;
+            if (kind == "fief" && IsHeirOf(realm.GetHeirPerson(), person)) return false;
             made.Arg = string.Join(",", picked.Select(city => city.getID().ToString()));
-            made.Extra = kind == "province" ? kind : kind + ":" + person.getID();
+            made.Extra = kind == "province" ? kind : kind + ":" + GrantId(person);
             made.Text = kind == "province"
                 ? string.Format(LM.Get("terminal_order_prov_create"), picked[0].data.name, picked.Count)
-                : string.Format(LM.Get("terminal_order_" + kind + "_create"), picked[0].data.name, picked.Count, person.getName());
+                : string.Format(LM.Get("terminal_order_" + kind + "_create"), picked[0].data.name, picked.Count, person.Name);
         }
         else if (id == "prov_dissolve")
         {
@@ -269,6 +316,8 @@ public static partial class TerminalHost
             string[] parts = string.IsNullOrEmpty(order.Extra) ? new[] { "province" } : order.Extra.Split(':');
             string kind = parts[0];
             Actor head;
+            // head 是不是为这件事刚落成的(没办成要并回人口)
+            bool fresh = false;
             if (kind == "province")
             {
                 head = seatCity.leader;
@@ -278,13 +327,21 @@ public static partial class TerminalHost
             }
             else
             {
-                head = parts.Length > 1 && long.TryParse(parts[1], out long personId) ? World.world.units.get(personId) : null;
-                if (!Grantable(seat, head) || kind == "fief" && head == realm.GetHeir()) return LM.Get("terminal_fail_prov_person");
+                PersonView chosen = parts.Length > 1 ? GrantTarget(parts[1]) : default;
+                if (!Grantable(seat, chosen) || kind == "fief" && IsHeirOf(realm.GetHeirPerson(), chosen)) return LM.Get("terminal_fail_prov_person");
                 if (kind == "garrison" && realm.GetRegime()?.type != RegimeType.LvLing) return LM.Get("terminal_fail_prov");
+                // 真要立国了才要实体：没有实体的这时落成，照实体复核(落成后不在本国、成了储君的不算，当场并回人口)
+                head = chosen.Body ?? PersonRef.Take(chosen.Identity, actor => Grantable(seat, actor) && !(kind == "fief" && realm.IsHeir(actor)),
+                    out fresh);
+                if (head == null) return LM.Get("terminal_fail_prov_person");
             }
             // 终端分省、分封：受命立国，不许自立的闸放行(见 SecessionGate)
             Kingdom province = SecessionGate.Sanctioned(() => seatCity.makeOwnKingdom(head));
-            if (province == null) return LM.Get("terminal_fail_prov");
+            if (province == null)
+            {
+                PersonRef.Release(head, fresh);
+                return LM.Get("terminal_fail_prov");
+            }
             for (int i = 1; i < picked.Count; i++)
                 if (picked[i].kingdom == realm) picked[i].joinAnotherKingdom(province);
             bool done;
@@ -302,6 +359,9 @@ public static partial class TerminalHost
                 // 没设成：把城收回，不留一个脱出去的国
                 foreach (City city in LiveCities(province)) city.joinAnotherKingdom(realm);
                 World.world.zone_calculator.dirtyAndClear();
+                // 为这件事刚落成的人并回人口：城收回了，他还是那个空国之君(君主不并，见 VirtualGenealogySystem.Unrealize)，先摘了君位
+                if (fresh && province.king == head) province.removeKing();
+                PersonRef.Release(head, fresh);
                 return LM.Get("terminal_fail_prov");
             }
         }

@@ -215,12 +215,15 @@ namespace EmpireCraft.Scripts.UI.Windows
             var card = parent.BeginCard(ContentWidth);
             var row = card.BeginHoriGroup(new Vector2(ContentWidth - 12f, 34f), TextAnchor.MiddleLeft, 6, new RectOffset(0, 0, 0, 0));
             row.transform.localPosition = Vector3.zero;
-            Actor actor = history.id > 0 ? World.world.units.get(history.id) : null;
-            PersonalClanIdentity identity = FindHistoryIdentity(history.id, history.emperor);
-            bool isAlive = identity?.is_alive ?? (actor != null && actor.isAlive());
+            // 按族谱身份认人(2026-12-01 第 6 期)：退位、被废后并回人口的照样在世，落成换了编号的照样画得出(见 Empire.ReignView)
+            PersonView person = Empire.ReignView(history);
+            Actor actor = person.Body ?? (history.id > 0 ? World.world.units.get(history.id) : null);
+            PersonalClanIdentity identity = person.Identity ?? FindHistoryIdentity(history.id, history.emperor);
+            bool isAlive = person.Identity != null ? Empire.ReignAlive(history)
+                : identity?.is_alive ?? (actor != null && actor.isAlive());
             var avatarLayout = row.BeginVertGroup(new Vector2(30, 30), pSpacing: 0,
                 pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
-            var avatar = UIHelper.CreateAvatarView(history.id, actor == null ? null : () => UIHelper.actorClick(actor),
+            var avatar = UIHelper.CreateAvatarView(actor?.id ?? history.id, actor == null ? null : () => UIHelper.actorClick(actor),
                 pIsAlive: isAlive, pIdentity: identity);
             avatar.GetComponent<RectTransform>().sizeDelta = new Vector2(30, 30);
             avatarLayout.AddChild(avatar.gameObject);

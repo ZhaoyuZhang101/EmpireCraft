@@ -105,11 +105,52 @@ public static partial class HolyRomanSystem
         return member.cities.Count * 2 > core && RomzugUnderway(empire);
     }
 
-    public static Actor KingOfRomans(Empire empire)
+    // 罗马人民的国王(选立的储君)：按族谱身份认人，不落成——并回人口的虚拟族人照样是储君(2026-12-01 第 6 期；
+    // 以前选立前就落成，票没过也留在地图上)。故去的、"悬空"的、不在本帝国的不算
+    public static PersonView KingOfRomansPerson(Empire empire)
     {
         HolyRomanState state = State(empire);
-        Actor actor = state?.king_of_romans_id >= 0 ? World.world.units.get(state.king_of_romans_id) : null;
-        return actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom?.GetEmpire() == empire ? actor : null;
+        if (state == null || state.king_of_romans_id < 0 && state.king_of_romans_identity <= 0) return default;
+        // 族谱判不在世时再看记着的编号上的实体(见 Empire.LivingPerson)
+        PersonView person = Empire.LivingPerson(state.king_of_romans_id, state.king_of_romans_identity);
+        if (!person.Exists || person.Kingdom?.GetEmpire() != empire) return default;
+        // 旧档没记身份的补上；落成换了编号的改记新编号
+        if (person.Identity != null) state.king_of_romans_identity = person.Identity.id;
+        if (person.Body != null) state.king_of_romans_id = person.Body.id;
+        return person;
+    }
+
+    // 地图上的储君(只读；并回人口成了虚拟族人的为空，判有没有储君用 KingOfRomansPerson)
+    public static Actor KingOfRomans(Empire empire) => KingOfRomansPerson(empire).Body;
+
+    // 储君即位(选帝侯不再另选，见 OfficeSelector)：这时才落成，落成后复核(成年、能理政、在本帝国)，不合格的并回人口、储君作废。
+    // fresh：是为即位刚落成的——最终没坐上君位(被换人、没设成)由 OfficeSelector 并回人口
+    public static Actor CrownKingOfRomans(Empire empire, out bool fresh)
+    {
+        fresh = false;
+        PersonView person = KingOfRomansPerson(empire);
+        if (person.Body != null || person.Identity == null) return person.Body;
+        Actor actor = PersonRef.Take(person.Identity,
+            unit => unit.isAdult() && unit.isUnitFitToRule() && unit.kingdom?.GetEmpire() == empire, out fresh);
+        HolyRomanState state = State(empire);
+        if (actor == null) ClearKingOfRomans(state);
+        else state.king_of_romans_id = actor.id;
+        return actor;
+    }
+
+    private static void ClearKingOfRomans(HolyRomanState state)
+    {
+        if (state == null) return;
+        state.king_of_romans_id = -1L;
+        state.king_of_romans_identity = -1L;
+    }
+
+    // 记着的储君就是这个人(按人认：落成换了编号的照样认得)
+    private static bool IsKingOfRomans(HolyRomanState state, Actor actor)
+    {
+        if (state == null || actor?.data == null) return false;
+        if (state.king_of_romans_id >= 0 && state.king_of_romans_id == actor.id) return true;
+        return state.king_of_romans_identity > 0 && actor.GetPersonalIdentity()?.id == state.king_of_romans_identity;
     }
 
     // 帝位选出的人(OfficeObject.SetActor 调用)：是别的成员国的君主时，带着自家领国成为中央，不调进原中央
@@ -194,17 +235,17 @@ public static partial class HolyRomanSystem
         Actor emperor = empire.Emperor;
         if (emperor == null) return;
         // 储君已经即位
-        if (state.king_of_romans_id == emperor.id)
+        if (IsKingOfRomans(state, emperor))
         {
-            state.king_of_romans_id = -1L;
+            ClearKingOfRomans(state);
             Elected(empire, state, emperor, heir: true);
         }
-        if (KingOfRomans(empire) != null) return;
-        state.king_of_romans_id = -1L;
-        // 先掷骰再挑人：挑人可能落成虚拟族人
+        if (KingOfRomansPerson(empire).Exists) return;
+        ClearKingOfRomans(state);
         if (UnityEngine.Random.value >= KingOfRomansChance) return;
-        Actor heir = KingOfRomansCandidate(empire);
-        if (heir?.data == null || heir.isRekt() || !heir.isAlive()) return;
+        // 挑人、过票都不落成：并回人口的皇子按族谱(人物视图)记，即位时才落成(见 CrownKingOfRomans)
+        PersonView heir = KingOfRomansCandidate(empire);
+        if (!heir.Exists) return;
         long cost = Math.Min(Math.Max(0L, (long)empire.CoreKingdom.GetMoney()),
             (long)(StateDebtSystem.AnnualStableIncome(empire.CoreKingdom) * KingOfRomansCost));
         if (HasDiet(empire))
@@ -213,27 +254,24 @@ public static partial class HolyRomanSystem
             if (!KingOfRomansVote(empire, state, heir, cost)) return;
         }
         else if (cost > 0) empire.CoreKingdom.SubMoney((int)cost, TreasuryCategory.Gift);
-        state.king_of_romans_id = heir.id;
+        state.king_of_romans_id = heir.Id;
+        state.king_of_romans_identity = heir.Identity?.id ?? -1L;
         Concede(empire, state);
-        Record(empire, string.Format(LM.Get("hre_king_of_romans_history"), heir.getName(), emperor.getName()));
-        heir.RecordPersonalHistory(LM.Get("personal_history_king_of_romans"));
+        Record(empire, string.Format(LM.Get("hre_king_of_romans_history"), heir.Name, emperor.getName()));
+        heir.Note(LM.Get("personal_history_king_of_romans"));
     }
 
     // 储君人选：皇帝成年可继位、身在本帝国的子嗣，年长的先。选帝制下帝位不世袭，中央一直没有继承人
     // (EmpireCraftKingdomBehCheckHeir 只给世袭的国家立继承人)，以前按"有继承人"判，罗马人民的国王从来选不出来。
-    // 无小人模式下皇子多是虚拟族人：实体里没有就按长幼落成一位(最多试两人，不合格的并回人口)
-    public static Actor KingOfRomansCandidate(Empire empire)
+    // 无小人模式下皇子多是虚拟族人：连他们一起按族谱判(人物视图，不落成)——地图上的照实体判，虚拟皇子按族谱
+    public static PersonView KingOfRomansCandidate(Empire empire)
     {
-        bool Fit(Actor actor) => actor.isAdult() && actor.isUnitFitToRule() && actor.kingdom?.GetEmpire() == empire;
-        Actor pick = EmpireCraftKingdomBehCheckHeir.HeirCandidates(empire.CoreKingdom).Where(Fit)
-            .OrderByDescending(actor => actor.getAge()).FirstOrDefault();
-        if (pick != null || !CityPopulationSystem.AbstractPopulationEnabled) return pick;
-        PersonalClanIdentity parent = empire.Emperor?.GetPersonalIdentity();
-        if (parent == null) return null;
-        return VirtualGenealogySystem.RealizeFirst(SpecificClanManager.getChildren(parent).Select(item => item.Item2)
-                .Where(identity => identity != null && identity.is_alive && identity.CanHeir())
-                .OrderByDescending(identity => identity.age),
-            actor => Fit(actor) && actor != empire.Emperor, 2);
+        Actor emperor = empire.Emperor;
+        return EmpireCraftKingdomBehCheckHeir.HeirCandidatePeople(empire.CoreKingdom)
+            .Where(person => person.Exists && person.Adult && person.Kingdom?.GetEmpire() == empire &&
+                             (person.Body == null ? KinRoster.Virtual(person.Identity)
+                                 : person.Body != emperor && person.Body.isUnitFitToRule()))
+            .OrderByDescending(person => person.Age).FirstOrDefault();
     }
 
     private static bool NewHouse(HolyRomanState state, Actor elected)
@@ -434,7 +472,8 @@ public static partial class HolyRomanSystem
 
     private static string KingOfRomansStatus(Empire empire)
     {
-        if (KingOfRomans(empire) is Actor chosen) return $"已选立{chosen.getName()}";
+        PersonView chosen = KingOfRomansPerson(empire);
+        if (chosen.Exists) return $"已选立{chosen.Name}" + (chosen.Body == null ? "(并回人口)" : "");
         Actor emperor = empire.Emperor;
         if (emperor == null) return "帝位空缺";
         int living = EmpireCraftKingdomBehCheckHeir.HeirCandidates(empire.CoreKingdom).Count(actor => actor.isAdult());

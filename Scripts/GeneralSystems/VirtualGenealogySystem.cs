@@ -385,6 +385,8 @@ public static partial class VirtualGenealogySystem
         RestoreFamilyTies(actor, person, previousActorId);
         // 原版氏族跟着族谱的宗族走(接回家庭关系时可能随了别的氏族)
         SpecificClanManager.SyncVanillaClan(actor);
+        // 并回人口时交出的恩赏爵位(没实体时受封的安乐公等)：帝国还记在他名下的接回(见 Empire.ReattachHonoraryPeerages)
+        EmpireCraft.Scripts.Layer.Empire.ReattachHonoraryPeerages(actor, person.id);
         return actor;
     }
 

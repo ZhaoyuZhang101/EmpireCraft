@@ -154,9 +154,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                 PapalSchismData schism = PapacySystem.ActiveSchism(religion);
                 if (schism != null)
                 {
-                    Actor antipope = PapacySystem.Antipope(religion);
-                    who.AddPersonRow(cardWidth, antipope, LM.Get("papacy_antipope"),
-                        antipope != null ? antipope.getName() : LM.Get("label_none"), schism.see_city_name);
+                    // 对立教宗按人认：并回人口的照族谱画(见 PapacySystem.AntipopePerson)
+                    PersonView antipope = PapacySystem.AntipopePerson(religion);
+                    if (antipope.Body == null && antipope.Identity != null)
+                        who.AddIdentityRow(cardWidth, antipope.Identity, LM.Get("papacy_antipope"), schism.see_city_name);
+                    else
+                        who.AddPersonRow(cardWidth, antipope.Body, LM.Get("papacy_antipope"),
+                            antipope.Body != null ? antipope.Name : LM.Get("label_none"), schism.see_city_name);
                 }
             }
             else if (root != religion && ReligionDisplay.Alive(root))
@@ -247,7 +251,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             PapalSchismData schism = PapacySystem.ActiveSchism(religion);
             recent.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_antipope"),
                 schism != null
-                    ? $"{PapacySystem.Antipope(religion)?.getName() ?? LM.Get("label_none")} · {schism.see_city_name}"
+                    ? $"{PapacySystem.AntipopeName(religion)} · {schism.see_city_name}"
                     : LM.Get(data.Schism ? "religion_yes" : "religion_no"), data.Schism ? WideKit.Red : WideKit.Green);
             recent.AddValueRow(ColumnWidth, row++, LM.Get("papacy_state_captive"),
                 LM.Get(PapacySystem.IsCaptive(religion) ? "religion_yes" : "religion_no"),
@@ -406,9 +410,9 @@ namespace EmpireCraft.Scripts.UI.Windows
             int index = 0;
             foreach (ReligionExtension.ReligionHeadRecord record in Enumerable.Reverse(heads).Take(MaxHeads))
             {
-                Actor person = World.world.units.get(record.actor_id);
-                bool alive = person?.data != null && !person.isRekt() && person.isAlive();
-                lineage.AddListRow(PageWidth, index++, null, alive ? person.getName() : record.name, HeadDetail(record), null,
+                // 按族谱认人(并回人口的也取得到现在的名字，见 ReligionHeads.Person)
+                PersonView person = ReligionHeads.Person(record);
+                lineage.AddListRow(PageWidth, index++, null, ReligionHeads.Alive(person) ? person.Name : record.name, HeadDetail(record), null,
                     record.to < 0d ? WideKit.Gold : WideKit.Soft, 110f);
             }
         }
@@ -437,10 +441,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 index = 0;
                 foreach (ReligionExtension.ReligionHeadRecord record in Enumerable.Reverse(heads).Take(MaxHeads))
                 {
-                    Actor person = World.world.units.get(record.actor_id);
-                    bool alive = person?.data != null && !person.isRekt() && person.isAlive();
-                    lineage.AddListRow(PageWidth, index++, null, alive ? person.getName() : record.name, HeadDetail(record), null,
-                        record.to < 0d ? WideKit.Gold : WideKit.Soft, 110f);
+                    PersonView person = ReligionHeads.Person(record);
+                    lineage.AddListRow(PageWidth, index++, null, ReligionHeads.Alive(person) ? person.Name : record.name, HeadDetail(record),
+                        null, record.to < 0d ? WideKit.Gold : WideKit.Soft, 110f);
                 }
             }
             List<RivalCaliphateData> ended = IslamicSchismSystem.AllRivals(religion).Where(rival => rival.ended_at >= 0d)
@@ -483,13 +486,18 @@ namespace EmpireCraft.Scripts.UI.Windows
                 PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost"));
             left.AddParagraph(ColumnWidth, ReligionDisplay.RealmNames(rome), hex: WideKit.Soft);
 
-            Actor antipope = PapacySystem.Antipope(religion);
+            PersonView antipope = PapacySystem.AntipopePerson(religion);
             Kingdom patron = PapacySystem.AntipopeSee(religion);
             var right = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_schism_side_antipope"), WideKit.Red,
                 string.Format(LM.Get("religion_schism_side_detail"), rival.Count, $"{share:P0}"));
-            right.AddPersonRow(ColumnWidth, antipope, LM.Get("papacy_antipope"),
-                antipope != null ? antipope.getName() : LM.Get("label_none"),
-                string.Format(LM.Get("religion_schism_see_detail"), schism.see_city_name, patron?.GetKingdomName() ?? LM.Get("label_none")));
+            string seeDetail = string.Format(LM.Get("religion_schism_see_detail"), schism.see_city_name,
+                patron?.GetKingdomName() ?? LM.Get("label_none"));
+            // 对立教宗按人认：并回人口的照族谱画
+            if (antipope.Body == null && antipope.Identity != null)
+                right.AddIdentityRow(ColumnWidth, antipope.Identity, LM.Get("papacy_antipope"), seeDetail);
+            else
+                right.AddPersonRow(ColumnWidth, antipope.Body, LM.Get("papacy_antipope"),
+                    antipope.Body != null ? antipope.Name : LM.Get("label_none"), seeDetail);
             right.AddParagraph(ColumnWidth, ReligionDisplay.RealmNames(rival), hex: WideKit.Soft);
         }
 
@@ -764,7 +772,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 KnightOrderData order = orders[i];
                 List<CorpsData> corps = PapacySystem.OrderCorps(order);
                 card.AddListRow(PageWidth, i, null, order.name, string.Format(LM.Get("papacy_order_detail"),
-                    PapacySystem.GrandMaster(order)?.getName() ?? LM.Get("label_none"),
+                    PapacySystem.GrandMasterName(order),
                     PapacySystem.Host(order)?.GetKingdomName() ?? LM.Get("label_none"),
                     corps.Count, UIHelper.ShortCount(corps.Sum(item => item.strength)), MoneyDisplay.Format(order.treasury)), titleWidth: 110f);
             }

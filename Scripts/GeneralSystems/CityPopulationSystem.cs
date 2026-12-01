@@ -1627,7 +1627,7 @@ public static class CityPopulationSystem
     public static bool IsNotable(Actor actor, bool includeClanHead)
     {
         if (actor?.data == null || actor.isRekt()) return true;
-        // 剧本人物留在地图上，事件还要按编号找他们(见 ScenarioEventSystem)
+        // 事件点了名、戏还没演完的剧本人物留在地图上(见 ScenarioEventSystem.IsScripted)；其余剧本人物照常并回人口，事件按族谱身份找人
         if (EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsScripted(actor)) return true;
         // 谋划的目标(要刺杀、废立的人)也留着：并入人口后谋划还指着这个已回收的单位，存档时原版空引用
         if (IsPlotTarget(actor)) return true;

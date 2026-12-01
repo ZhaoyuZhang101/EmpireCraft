@@ -73,11 +73,17 @@ public static class WorldMapScenario
         public readonly List<PlannedCity> cities = new();
         public Kingdom kingdom;
         public Empire empire;
+        // 开局生成了实体的宗室后妃(无小人模式下只有事件点了名的，见 CreateKin)
         public readonly List<(Actor actor, WorldMapPerson person)> kin = new();
-        // 开国之君与 kin 按剧本序号排的人(没造成的为空)：后妃的丈夫、子女的生母、娘家按序号找
+        // 记成族谱人的宗室后妃(没有实体，见 RecordKin)
+        public readonly List<(PersonalClanIdentity identity, WorldMapPerson person)> virtualKin = new();
+        // 开国之君与 kin 按剧本序号排的人(没造成的为空)：后妃的丈夫、子女的生母、娘家按序号找。
+        // kinByIndex 是生成了实体的，kinRecords 是记成族谱人的，同一序号至多一边有
         public Actor founder;
         public readonly List<Actor> kinByIndex = new();
-        public readonly List<(Actor actor, WorldMapFamous person)> famous = new();
+        public readonly List<PersonalClanIdentity> kinRecords = new();
+        // 名将名臣：生成了实体的 actor 有、identity 为空；记成族谱人的 identity 有、actor 为空(见 CreateFamous)
+        public readonly List<(Actor actor, PersonalClanIdentity identity, WorldMapFamous person)> famous = new();
         // 原始部落圈里立的部落(进世界后改原始政体，见 MakeTribes)
         public bool tribe;
         // 按共用省界自动设的行政区(见 SharedDivisions)；剧本自己写了 divisions 的不设
@@ -122,6 +128,7 @@ public static class WorldMapScenario
     private static void Plan(WorldMapFrame frame, Vector2Int size, int sizeIndex, WorldMapEra era)
     {
         _era = era;
+        _onStage = ScenarioEventSystem.PlotNames(era);
         // 开局铺设就要按开着无人区算(见 WorldMapEra.own_wilderness)
         WorldMapWilderness.SetOwnWild(era?.own_wilderness == true);
         _frame = frame;
@@ -394,17 +401,37 @@ public static class WorldMapScenario
     // 宗室：剧本里的储君、兄弟、子孙生在都城，同一家族，子孙认父(君主或 kin 里 of 指的那位)；
     // 后妃也生在都城，不入皇族，按娘家另立一家(同 kin 里 in 指的那位一家；house 指别国君主家的，收尾时再并过去，见 Marry)
     // 流亡政府(seat 为空)：人生在元首身边，只入国不入城(见 BuildExiles)
-    private static void CreateKin(PlannedPolity polity, Actor founder)
+    // 无小人模式(2026-12-01 第 6 期，用户定"剧本开局只给要用的人生成实体")：事件没点名的储君、子女宗室、后妃不生成实体，
+    // 直接记成族谱人(见 RecordKin)，住在 home(都城；流亡政府是待收复的旧城)；夫妻、妾室收尾时按族谱记(见 Marry)，
+    // 妃嫔进妃位时才落成(见 SeatConsorts)。事件点了名、戏还没演完的照旧生成实体、留在地图上(见 ScenarioEventSystem.IsScripted)
+    private static void CreateKin(PlannedPolity polity, Actor founder, City home = null)
     {
         City seat = polity.capital?.city;
+        home ??= seat;
         string surname = founder.GetModName().familyName;
         List<Actor> made = polity.kinByIndex;
+        List<PersonalClanIdentity> records = polity.kinRecords;
         made.Clear();
+        records.Clear();
+        PersonalClanIdentity self = null;
+        if (Recording && home != null)
+        {
+            founder.CheckSpecificClan(false);
+            self = founder.GetPersonalIdentity();
+            if (self?._specificClan == null) self = null;
+        }
         foreach (WorldMapPerson person in polity.data.kin)
         {
             Actor actor = null;
+            PersonalClanIdentity record = null;
             try
             {
+                if (self != null && !OnStage(person.fam, person.giv))
+                {
+                    record = RecordKin(polity, self, person, surname, home);
+                    if (record != null && person.heir && !person.Spouse) polity.kingdom.SetHeir(record);
+                    continue;
+                }
                 actor = Spawn(RulerSpecies(polity), seat?.getTile() ?? founder.current_tile);
                 if (actor != null && person.Spouse)
                 {
@@ -418,6 +445,8 @@ public static class WorldMapScenario
                     else Household(actor, person.fam, person.giv);
                     if (person.fam == "") actor.GetModName().familyName = "";
                     actor.GetModName().SetName(actor);
+                    // 娘家那位记成了族谱人(没有实体)：族谱上入她那一家
+                    if (kin == null && KinRecord(polity, person.sameHouse)?._specificClan is SpecificClan house) JoinHouse(actor, house);
                 }
                 else if (actor != null)
                 {
@@ -433,6 +462,14 @@ public static class WorldMapScenario
                     {
                         Actor parent = person.of >= 0 && person.of < made.Count ? made[person.of] : founder;
                         if (parent != null) actor.setParent1(parent);
+                        // 父亲记成了族谱人(没有实体)：族谱上认父
+                        else if (KinRecord(polity, person.of) is PersonalClanIdentity father)
+                        {
+                            actor.CheckSpecificClan(false);
+                            PersonalClanIdentity own = actor.GetPersonalIdentity();
+                            LinkParent(own, father);
+                            if (own != null) own.generation = father.generation + 1;
+                        }
                     }
                     actor.GetModName().SetName(actor);
                     if (person.heir) polity.kingdom.SetHeir(actor);
@@ -442,8 +479,218 @@ public static class WorldMapScenario
             {
                 LogService.LogWarning($"[EmpireCraft][世界地图] {polity.name} 宗室 {person.giv} 失败: {exception.Message}");
             }
-            made.Add(actor);
-            if (actor != null) polity.kin.Add((actor, person));
+            finally
+            {
+                made.Add(actor);
+                records.Add(record);
+                if (actor != null) polity.kin.Add((actor, person));
+                if (record != null) polity.virtualKin.Add((record, person));
+            }
+        }
+    }
+
+    // 无小人模式开局记成族谱人(不生成实体)：君主才有实体(连同事件点了名的人)，其余的人要用时再落成
+    private static bool Recording => CityPopulationSystem.AbstractPopulationEnabled;
+
+    // 剧本事件结果里点了名的人(见 ScenarioEventSystem.PlotNames)：开局生成实体、戏没演完前留在地图上
+    private static HashSet<string> _onStage = new();
+
+    private static bool OnStage(string family, string given) =>
+        _onStage.Count > 0 && ScenarioEventSystem.NameKeys(family, given).Any(_onStage.Contains);
+
+    // 序号上的那位记成的族谱人(没有、或是生成了实体的为空)
+    private static PersonalClanIdentity KinRecord(PlannedPolity polity, int index) =>
+        index >= 0 && index < polity.kinRecords.Count ? polity.kinRecords[index] : null;
+
+    // 序号上的那位的族谱身份(生成了实体的当场入谱)
+    private static PersonalClanIdentity KinPerson(PlannedPolity polity, int index)
+    {
+        if (KinRecord(polity, index) is PersonalClanIdentity record) return record;
+        Actor actor = index >= 0 && index < polity.kinByIndex.Count ? polity.kinByIndex[index] : null;
+        if (actor?.data == null || actor.isRekt()) return null;
+        actor.CheckSpecificClan(false);
+        return actor.GetPersonalIdentity();
+    }
+
+    // 记一位宗室或后妃入谱(没有实体的虚拟族人)：照剧本记姓名、性别、岁数(没写的按亲属的岁数推)，住在 home。
+    // 宗室入君主的宗族，子孙认父(君主或 of 指的那位)，辈分按亲属排(前史定了今上辈分后整体挪，见 AlignRecordedKin)；
+    // 后妃按娘家另立一家(同 in 指的那位一家)，夫妻、妾室收尾时记(见 Marry)
+    private static PersonalClanIdentity RecordKin(PlannedPolity polity, PersonalClanIdentity self, WorldMapPerson person, string surname,
+        City home)
+    {
+        string culture = CultureService.IsValidCulture(polity.culture) ? polity.culture : self.culture;
+        string species = RulerSpecies(polity);
+        ActorSex sex = person.Female ? ActorSex.Female : ActorSex.Male;
+        string given = WorldMapData.PickParts(person.giv);
+        if (person.Spouse)
+        {
+            PersonalClanIdentity husband = (person.of >= 0 ? KinPerson(polity, person.of) : null) ?? self;
+            string family = WorldMapData.PickParts(person.fam);
+            SpecificClan house = KinPerson(polity, person.sameHouse)?._specificClan ??
+                                 NewHouse(string.IsNullOrEmpty(family) ? given : family, culture, home);
+            int years = person.age >= 0 ? person.age : Mathf.Max(KinRoster.AdultAge, husband.age - Randy.randomInt(0, 8));
+            PersonalClanIdentity consort = RecordFigure(house, culture, species, sex, years, family, given, home, husband.generation, false);
+            if (house.founder <= 0) house.founder = consort.id;
+            return consort;
+        }
+        // 姓：写了的照写(空串是无姓)，没写随君主
+        string own = person.fam == null ? surname ?? "" : WorldMapData.PickParts(person.fam);
+        PersonalClanIdentity parent = !person.ChildOfLine ? null
+            : person.of >= 0 && person.of < polity.kinRecords.Count ? KinPerson(polity, person.of) : self;
+        int generation = parent != null ? parent.generation + 1 : self.generation + KinGeneration(person.rel);
+        int age = person.age >= 0 ? person.age : DefaultAge(person, parent ?? self);
+        PersonalClanIdentity record = RecordFigure(self._specificClan, culture, species, sex, age, own, given, home, generation, true);
+        if (parent != null) LinkParent(record, parent);
+        return record;
+    }
+
+    // 不是子孙的宗室比君主高低几辈
+    private static int KinGeneration(string rel) => rel switch
+    {
+        "nephew" or "niece" => 1,
+        "uncle" or "aunt" => -1,
+        _ => 0
+    };
+
+    // 剧本没写岁数的：子孙比父母小二三十岁，兄弟姐妹与君主相仿，其余按成年人
+    private static int DefaultAge(WorldMapPerson person, PersonalClanIdentity anchor)
+    {
+        int age = Mathf.Max(0, anchor?.age ?? 30);
+        if (person.ChildOfLine || person.rel is "nephew" or "niece") return Mathf.Max(0, age - Randy.randomInt(20, 31));
+        if (person.rel is "brother" or "sister" or "cousin") return Mathf.Max(0, age + Randy.randomInt(-8, 9));
+        return Mathf.Max(KinRoster.AdultAge, age);
+    }
+
+    // 名将名臣记成族谱人(没有实体，见 CreateFamous)：各自一家，家族名就是剧本的姓(没姓的以名为家名)；后妃的娘家人入她那一家
+    private static PersonalClanIdentity RecordFamous(PlannedPolity polity, WorldMapFamous person, City home)
+    {
+        string culture = CultureService.IsValidCulture(polity.culture) ? polity.culture
+            : polity.founder?.GetPersonalIdentity()?.culture ?? "";
+        WorldMapPerson shape = person.AsPerson();
+        string family = WorldMapData.PickParts(person.fam), given = WorldMapData.PickParts(person.giv);
+        PersonalClanIdentity kin = KinPerson(polity, person.sameHouse);
+        SpecificClan house = kin?._specificClan ?? NewHouse(string.IsNullOrEmpty(family) ? given : family, culture, home);
+        int years = person.age >= 0 ? person.age : Randy.randomInt(28, 46);
+        PersonalClanIdentity record = RecordFigure(house, culture, RulerSpecies(polity), shape.Female ? ActorSex.Female : ActorSex.Male, years,
+            family, given, home, kin?.generation ?? 1, true);
+        if (house.founder <= 0) house.founder = record.id;
+        return record;
+    }
+
+    // 入谱一人：在世、虚拟(地图上没有实体，落成时在 home 生成)，姓名照给的(没给名的按文化起)，姓名先后照文化。
+    // 人物编号从原版编号池取(同挂名统领新入谱的人，见 People.NewId)：名册、开局寿数保底(PersonExtras)都按它认
+    private static PersonalClanIdentity RecordFigure(SpecificClan clan, string culture, string species, ActorSex sex, int years,
+        string surname, string given, City home, int generation, bool main)
+    {
+        double now = World.world.getCurWorldTime();
+        long id = OverallHelperFunc.IdGenerator.NextId();
+        if (string.IsNullOrWhiteSpace(given)) given = GivenName(id, culture, sex);
+        years = Mathf.Max(0, years);
+        bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture ?? "", out var rule) && rule?.Unit?.is_invert == true;
+        var person = new PersonalClanIdentity
+        {
+            id = id,
+            specific_clan_id = clan.id,
+            actor_id = People.NewId(),
+            is_alive = true,
+            is_virtual = true,
+            virtual_since = now,
+            virtual_city_id = home?.data?.id ?? -1L,
+            recordedAge = years,
+            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            sex = sex,
+            species = species,
+            culture = culture ?? "",
+            generation = generation,
+            is_main = main,
+            given_name = given ?? "",
+            surname = surname ?? "",
+            birthplace = home?.GetCityName() ?? ""
+        };
+        person.name = string.IsNullOrWhiteSpace(surname) ? given
+            : invert ? OverallHelperFunc.JoinNameParts(given, surname) : OverallHelperFunc.JoinNameParts(surname, given);
+        clan.Upsert(person);
+        SpecificClanManager._globalPersonLookup[person.id] = person;
+        SpecificClanManager._actorToPersonLookup[person.actor_id] = person;
+        return person;
+    }
+
+    // 按文化起一个名(取末段；字表偶尔起出空名，换个种子再起)
+    private static string GivenName(long id, string culture, ActorSex sex)
+    {
+        string given = "";
+        for (int attempt = 0; attempt < 5 && string.IsNullOrWhiteSpace(given); attempt++)
+        {
+            string generated = CultureService.GenerateCulturalName(MetaType.Unit, id + attempt, culture, sex);
+            string[] parts = (generated ?? "").SplitNameParts();
+            given = parts.Length > 0 ? parts[parts.Length - 1] : generated ?? "";
+        }
+        return given;
+    }
+
+    // 新立一家(后妃的娘家、名将名臣)：只有族谱宗族，原版氏族等有人落成时再立(见 SpecificClanManager.SyncVanillaClan)
+    private static SpecificClan NewHouse(string name, string culture, City home)
+    {
+        Culture native = CultureService.IsValidCulture(culture) ? CultureService.GetNativeCultureObject(culture) : null;
+        var clan = new SpecificClan
+        {
+            _cache = new Dictionary<long, PersonalClanIdentity>(),
+            id = OverallHelperFunc.IdGenerator.NextId(),
+            name = name ?? "",
+            established_timestamp = World.world.getCurWorldTime(),
+            clan_sex_priority = native != null && native.hasTrait("matriarchy") && !native.hasTrait("patriarchy")
+                ? SpecificClanType.FemalePriority : SpecificClanType.MalePriority,
+            color = ColorSelector.NextColor()
+        };
+        if (home?.data != null) clan.RecordAncestralCity(home);
+        SpecificClanManager.AddClan(clan);
+        return clan;
+    }
+
+    // 族谱上认父母(不动辈分；setParent 要实体，没有实体的子女用这个)
+    private static void LinkParent(PersonalClanIdentity child, PersonalClanIdentity parent)
+    {
+        if (child == null || parent == null || child.id == parent.id) return;
+        if (parent.sex == ActorSex.Male) child.father = parent.id;
+        else child.mother = parent.id;
+        parent.children ??= new List<long>();
+        if (!parent.children.Contains(child.id)) parent.children.Add(child.id);
+        child.rank = parent.children.Count;
+    }
+
+    // 有实体的人族谱上挪进那一家(原版氏族跟着走，见 SpecificClanManager.MoveToClan)
+    private static void JoinHouse(Actor actor, SpecificClan house)
+    {
+        actor.CheckSpecificClan(false);
+        PersonalClanIdentity own = actor.GetPersonalIdentity();
+        if (own != null && own._specificClan != house) SpecificClanManager.MoveToClan(own, house);
+    }
+
+    // 按族谱纳妾(同 PersonalClanIdentity.setLover 的妾室一支，有一方没有实体时用)：妾的配偶记丈夫，丈夫的妾室名单记她
+    private static void TakeConcubine(PersonalClanIdentity lord, PersonalClanIdentity consort)
+    {
+        if (lord == null || consort == null || lord.id == consort.id || !consort.IsFreeToMarry(lord.id)) return;
+        consort.lover = (lord.specific_clan_id, lord.id);
+        consort.is_main = false;
+        consort.is_concubine = true;
+        lord.is_main = true;
+        lord.concubines ??= new List<(long specific_clan, long identity)>();
+        if (!lord.concubines.Contains((consort.specific_clan_id, consort.id))) lord.concubines.Add((consort.specific_clan_id, consort.id));
+    }
+
+    // 前史给今上排了辈分、认了父亲(见 WorldMapHistory.Genealogy，只管有实体的族人)：记成族谱人的宗室跟着整体挪辈分，
+    // 兄弟姐妹认同一位父亲
+    private static void AlignRecordedKin(PlannedPolity polity, int before)
+    {
+        PersonalClanIdentity me = polity.founder?.GetPersonalIdentity();
+        if (me == null || polity.virtualKin.Count == 0) return;
+        int shift = me.generation - before;
+        PersonalClanIdentity dad = me.father > 0 ? SpecificClanManager.getPerson(me.father) : null;
+        foreach ((PersonalClanIdentity person, WorldMapPerson data) in polity.virtualKin)
+        {
+            if (person == null || data.Spouse) continue;
+            person.generation += shift;
+            if (dad != null && (data.rel is "brother" or "sister") && person.father <= 0 && person.mother <= 0) LinkParent(person, dad);
         }
     }
 
@@ -459,7 +706,8 @@ public static class WorldMapScenario
 
     // 后妃(收尾、各国都建好之后)：正妻与丈夫结为夫妻(君主的配偶就是皇后、王后，皇后位、外戚按她算)，妃嫔记为丈夫的妾室，
     // 子女接上生母(后宫争储按生母算宠妃，见 HaremSuccessionSystem)；娘家是别国君主家的并入那一族(德川和子入江户德川)。
-    // 先给丈夫立好宗族身份：子女按宗法随父入皇族，不随母
+    // 先给丈夫立好宗族身份：子女按宗法随父入皇族，不随母。
+    // 有一方记成了族谱人(没有实体，见 RecordKin)的按族谱记夫妻(VirtualGenealogySystem.Wed)、妾室(TakeConcubine)、生母
     private static void Marry(List<PlannedPolity> polities)
     {
         var kings = polities.Where(polity => polity.data != null && polity.founder?.data != null && !polity.founder.isRekt())
@@ -469,15 +717,40 @@ public static class WorldMapScenario
             List<WorldMapPerson> people = polity.data.kin;
             List<Actor> made = polity.kinByIndex;
             Actor At(int index) => index >= 0 && index < made.Count && made[index]?.data != null && !made[index].isRekt() ? made[index] : null;
+            PersonalClanIdentity Record(int index) => KinRecord(polity, index) is { is_alive: true } record ? record : null;
+            // 有实体的按实体入谱取族谱身份，没有的取记下的
+            PersonalClanIdentity PersonOf(Actor actor, int index)
+            {
+                if (actor == null) return Record(index);
+                actor.CheckSpecificClan(false);
+                return actor.GetPersonalIdentity();
+            }
             for (int i = 0; i < people.Count && i < made.Count; i++)
             {
                 WorldMapPerson person = people[i];
                 Actor actor = At(i);
-                if (actor == null || !person.Spouse) continue;
+                if (!person.Spouse || actor == null && Record(i) == null) continue;
                 try
                 {
                     Actor husband = person.of >= 0 ? At(person.of) : polity.founder;
-                    if (husband?.data == null || husband.isRekt()) continue;
+                    if (husband?.data == null || husband.isRekt()) husband = null;
+                    if (actor == null || husband == null)
+                    {
+                        PersonalClanIdentity lord = PersonOf(husband, person.of), own = PersonOf(actor, i);
+                        if (lord == null || own == null) continue;
+                        if (!string.IsNullOrEmpty(person.house) && kings.TryGetValue(person.house, out Actor house) && house?.data != null)
+                        {
+                            house.CheckSpecificClan(false);
+                            if (house.GetSpecificClan() is SpecificClan home && own._specificClan != home)
+                            {
+                                if (actor != null && house.clan != null) actor.setClan(house.clan);
+                                SpecificClanManager.MoveToClan(own, home);
+                            }
+                        }
+                        if (person.rel == "wife") VirtualGenealogySystem.Wed(lord, own, recordHistory: false);
+                        else TakeConcubine(lord, own);
+                        continue;
+                    }
                     if (!string.IsNullOrEmpty(person.house) && kings.TryGetValue(person.house, out Actor king) && king.clan != null &&
                         actor.clan != king.clan)
                     {
@@ -510,10 +783,17 @@ public static class WorldMapScenario
             for (int i = 0; i < people.Count && i < made.Count; i++)
             {
                 int m = people[i].mother;
+                if (m < 0 || m >= people.Count || !people[m].Spouse) continue;
                 Actor child = At(i), mother = At(m);
-                if (child == null || mother == null || !people[m].Spouse) continue;
                 try
                 {
+                    if (child == null || mother == null)
+                    {
+                        // 有一方记成了族谱人：族谱上认生母
+                        PersonalClanIdentity kid = PersonOf(child, i), mom = PersonOf(mother, m);
+                        if (kid != null && mom != null && kid.mother <= 0) LinkParent(kid, mom);
+                        continue;
+                    }
                     child.setParent2(mother);
                     PersonalClanIdentity identity = child.GetPersonalIdentity(), parent = mother.GetPersonalIdentity();
                     if (identity != null && parent != null && identity.mother <= 0) identity.setParent(parent, false);
@@ -527,32 +807,59 @@ public static class WorldMapScenario
     }
 
     // 妃嫔进后宫(进世界后，帝国的后宫官职设好了)：剧本的妃嫔依次坐进空着的妃位(皇后位按君主配偶自选)。
-    // 年过三十五的不坐(后宫照例另选年轻的，坐进去也当场被换)
-    private static void SeatConsorts(Empire empire, List<Actor> consorts)
+    // 年过三十五的不坐(后宫照例另选年轻的，坐进去也当场被换)。
+    // 记成族谱人的妃嫔(没有实体)坐进妃位时才落成，没坐上的并回人口；坐不进的照旧只在族谱上(进不了妃位的后妃不生成实体)
+    private static void SeatConsorts(Empire empire, List<(Actor actor, PersonalClanIdentity identity)> consorts)
     {
         CenterOffice center = empire?.data?.centerOffice;
         if (center?.Harems == null) return;
         var free = center.Harems.Where(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) && office.officeType != 13 &&
                                              office.GetActor() == null).ToList();
-        foreach (Actor consort in consorts)
+        foreach ((Actor body, PersonalClanIdentity identity) in consorts)
         {
             if (free.Count == 0) return;
-            if (consort?.data == null || consort.isRekt() || !consort.isAlive() || consort.getAge() > 35 ||
-                consort.kingdom?.GetEmpire() != empire || consort.IsOnOffice()) continue;
+            PersonView consort = body?.data != null && !body.isRekt() && body.isAlive() ? PersonView.Of(body) : PersonView.Of(identity);
+            if (!consort.Alive || consort.Age > 35 || consort.Kingdom?.GetEmpire() != empire ||
+                consort.Body != null && consort.Body.IsOnOffice()) continue;
             if (!OfficeManager.Offices.TryGetValue(free[0], out OfficeObject office)) continue;
-            office.SetActor(consort);
+            Actor actor = consort.Body;
+            bool fresh = false;
+            if (actor == null)
+            {
+                if (!consort.Virtual) continue;
+                actor = PersonRef.Take(consort.Identity, taken => taken.getAge() <= 35 && taken.kingdom?.GetEmpire() == empire &&
+                                                                  !taken.IsOnOffice(), out fresh);
+                if (actor == null) continue;
+            }
             free.RemoveAt(0);
+            try
+            {
+                office.SetActor(actor);
+            }
+            finally
+            {
+                // 没坐上(或任职出错)的：为此刚落成的并回人口
+                if (office.GetActor() != actor) PersonRef.Release(actor, fresh);
+            }
         }
     }
 
-    // 名将名臣：生在都城、照剧本起名(各自一家，不入宗室)；进世界后再任官、统兵、坐镇(见 SeatFamous)
-    private static void CreateFamous(PlannedPolity polity, Actor founder)
+    // 名将名臣：生在都城、照剧本起名(各自一家，不入宗室)；进世界后再任官、统兵、坐镇(见 SeatFamous)。
+    // 无小人模式下事件没点名的不生成实体，记成族谱人(见 RecordFamous)，任官统兵时才落成；records 为假(流亡政府)照旧全生成实体
+    private static void CreateFamous(PlannedPolity polity, Actor founder, bool records = true)
     {
         City seat = polity.capital?.city;
+        bool recording = records && Recording && seat != null;
         foreach (WorldMapFamous person in polity.data.famous)
         {
             try
             {
+                if (recording && !OnStage(person.fam, person.giv))
+                {
+                    PersonalClanIdentity record = RecordFamous(polity, person, seat);
+                    if (record != null) polity.famous.Add((null, record, person));
+                    continue;
+                }
                 Actor actor = Spawn(RulerSpecies(polity), seat?.getTile() ?? founder.current_tile);
                 if (actor == null) continue;
                 SetSexAge(actor, person.AsPerson(), false);
@@ -573,7 +880,9 @@ public static class WorldMapScenario
                     NameClan(actor.clan, WorldMapData.PickParts(person.giv));
                 }
                 actor.GetModName().SetName(actor);
-                polity.famous.Add((actor, person));
+                // 那位后妃记成了族谱人(没有实体)：族谱上入她那一家
+                if (house == null && KinRecord(polity, person.sameHouse)?._specificClan is SpecificClan home) JoinHouse(actor, home);
+                polity.famous.Add((actor, null, person));
             }
             catch (Exception exception)
             {
@@ -582,8 +891,12 @@ public static class WorldMapScenario
         }
     }
 
-    // 进世界后(各国有城、有军、有官署了)：名臣任中枢要职，名将统一支军或坐镇一城，并记成名将名臣(照剧本的良才、名、国柱)
-    private static void SeatFamous(Kingdom kingdom, Empire empire, List<(Actor actor, WorldMapFamous person)> people)
+    // 进世界后(各国有城、有军、有官署了)：名臣任中枢要职，名将统一支军或坐镇一城，并记成名将名臣(照剧本的良才、名、国柱)。
+    // 开局记成族谱人的(没有实体)：先看用不用得上实体——中枢有空缺的官位、坐镇的城、统领实体(开关开着)、首相(本国跑近代政治)
+    // 才落成去任职；用不上的(不任官、纯净地图下的名将——由军团按名册挑作挂名统领，见 CorpsSystem.PickFamous——、没有空缺的)
+    // 不落成，按族谱身份直接记进名册(FamousTalentSystem.Bestow(PersonView))。落成了又没任上的当场并回人口(名册照记，见 OnActorDied)
+    private static void SeatFamous(Kingdom kingdom, Empire empire, List<(Actor actor, PersonalClanIdentity identity, WorldMapFamous person)> people,
+        bool modern)
     {
         CenterOffice center = empire?.data?.centerOffice;
         var used = new HashSet<long>();
@@ -592,52 +905,86 @@ public static class WorldMapScenario
         FamousTalentSystem.Quiet = true;
         try
         {
-            foreach ((Actor actor, WorldMapFamous person) in people)
+            foreach ((Actor body, PersonalClanIdentity identity, WorldMapFamous person) in people)
             {
-                if (actor?.data == null || actor.isRekt() || !actor.isAlive()) continue;
+                Actor actor = body?.data != null && !body.isRekt() && body.isAlive() ? body : null;
+                if (actor == null && (identity == null || !identity.is_alive)) continue;
+                TalentKind kind = person.kind == "general" ? TalentKind.General : TalentKind.Minister;
+                int grants = Mathf.Clamp(person.rank, 0, 2) + 1;
+                // 职分：官位、统哪支军、坐镇哪座城、首相
+                OfficeObject office = null;
+                long officeId = -1L;
+                CorpsData corps = null;
+                City city = null;
+                bool premier = false;
+                switch (person.post)
+                {
+                    case "chief":
+                    case "core":
+                    case "div":
+                    {
+                        List<long> pool = person.post == "div" ? center?.Divisions : center?.CoreOffices;
+                        long id = pool == null ? -1L
+                            : person.post == "chief" && pool.Count > 0 && OfficeFree(pool[0]) ? pool[0]
+                            : pool.FirstOrDefault(OfficeFree);
+                        if (pool != null && pool.Contains(id) && OfficeManager.Offices.TryGetValue(id, out OfficeObject found))
+                        {
+                            office = found;
+                            officeId = id;
+                        }
+                        break;
+                    }
+                    case "general":
+                        corps = CorpsSystem.Of(kingdom).Where(entry => !CorpsSystem.HasGeneral(entry) && !entry.militia && entry.order_id < 0)
+                            .OrderByDescending(entry => entry.strength).FirstOrDefault();
+                        break;
+                    case "none":
+                        break;
+                    case "pm":
+                        premier = modern;
+                        break;
+                    default:
+                        city = _famousCities.TryGetValue(person.post, out City seat) && seat?.data != null && !seat.isRekt() && seat.kingdom != null
+                            ? seat : null;
+                        break;
+                }
+                bool fresh = false;
+                if (actor == null && (office != null || city != null || premier || corps != null && !CorpsSystem.NamedGenerals))
+                    actor = PersonRef.Take(identity, taken => taken.isAlive(), out fresh);
+                if (actor == null)
+                {
+                    PersonView view = PersonView.Of(identity);
+                    for (int i = 0; i < grants; i++) FamousTalentSystem.Bestow(view, kind);
+                    continue;
+                }
+                bool keep = premier;
                 try
                 {
-                    TalentKind kind = person.kind == "general" ? TalentKind.General : TalentKind.Minister;
-                    for (int i = 0; i <= Mathf.Clamp(person.rank, 0, 2); i++) FamousTalentSystem.Bestow(actor, kind);
-                    switch (person.post)
+                    for (int i = 0; i < grants; i++) FamousTalentSystem.Bestow(actor, kind);
+                    if (office != null)
                     {
-                        case "chief":
-                        case "core":
-                        case "div":
-                        {
-                            List<long> pool = person.post == "div" ? center?.Divisions : center?.CoreOffices;
-                            long id = pool == null ? -1L
-                                : person.post == "chief" && pool.Count > 0 && OfficeFree(pool[0]) ? pool[0]
-                                : pool.FirstOrDefault(OfficeFree);
-                            if (pool != null && pool.Contains(id) && OfficeManager.Offices.TryGetValue(id, out OfficeObject office))
-                            {
-                                office.SetActor(actor);
-                                used.Add(id);
-                            }
-                            break;
-                        }
-                        case "general":
-                        {
-                            CorpsData corps = CorpsSystem.Of(kingdom).Where(entry => !CorpsSystem.HasGeneral(entry) && !entry.militia && entry.order_id < 0)
-                                .OrderByDescending(entry => entry.strength).FirstOrDefault();
-                            if (corps != null) CorpsSystem.AssignGeneral(kingdom, corps, actor);
-                            break;
-                        }
-                        default:
-                        {
-                            City city = _famousCities.TryGetValue(person.post, out City found) ? found : null;
-                            if (city?.data == null || city.isRekt() || city.kingdom == null) break;
-                            if (actor.kingdom != city.kingdom) actor.joinKingdom(city.kingdom);
-                            actor.joinCity(city);
-                            city.GetOffice()?.SetActor(actor);
-                            if (city.leader != actor) city.setLeader(actor, true);
-                            break;
-                        }
+                        office.SetActor(actor);
+                        used.Add(officeId);
+                        keep = office.GetActor() == actor;
+                    }
+                    // 挂名统领按族谱身份记，人不必留在地图上；统领实体要留着
+                    else if (corps != null) keep = CorpsSystem.AssignGeneral(kingdom, corps, actor) && !CorpsSystem.NamedGenerals;
+                    else if (city != null)
+                    {
+                        if (actor.kingdom != city.kingdom) actor.joinKingdom(city.kingdom);
+                        actor.joinCity(city);
+                        city.GetOffice()?.SetActor(actor);
+                        if (city.leader != actor) city.setLeader(actor, true);
+                        keep = city.leader == actor;
                     }
                 }
                 catch (Exception exception)
                 {
                     LogService.LogWarning($"[EmpireCraft][世界地图] 名人 {actor.getName()} 任职失败: {exception.Message}");
+                }
+                finally
+                {
+                    if (!keep) PersonRef.Release(actor, fresh);
                 }
             }
         }
@@ -2444,6 +2791,9 @@ public static class WorldMapScenario
             RealisticAgeSystem.OnScenarioStart(polity.founder);
             foreach ((Actor actor, WorldMapPerson person) in polity.kin)
                 if (person.heir) RealisticAgeSystem.OnScenarioStart(actor);
+            // 记成族谱人的储君(没有实体)：保底记在族谱人身上，虚拟族人寿终检查照它(见 RealisticAgeSystem.IsVirtualAgeDeathDue)
+            foreach ((PersonalClanIdentity identity, WorldMapPerson person) in polity.virtualKin)
+                if (person.heir && !person.Spouse) RealisticAgeSystem.OnScenarioStart(identity);
             if (polity.empire != null) VirtualGenealogySystem.EnsureYoungRulerHouse(polity.founder);
             // 剧本点名的雄主(用户 2026-11-08 "清怎么没有开国雄主特质")：中途开局的今上不算开国(见 WorldMapHistory.NotFounder)，
             // 皇太极这样的照样给开国雄主
@@ -2462,10 +2812,17 @@ public static class WorldMapScenario
         Guard("入主国号", ScriptConquests);
         Guard("城的帝国法理", () => { EmpireCoreManager.ReconcileCityCores(); });
         Guard("后妃", () => Marry(_polities));
-        Guard("前史", () => WorldMapHistory.Apply(_era, _polities.Select(polity => new WorldMapHistory.Realm
+        Guard("前史", () =>
         {
-            data = polity.data, kingdom = polity.kingdom, empire = polity.empire, kin = polity.kin.ToList()
-        }).ToList(), _coreByRegion));
+            // 前史只给有实体的族人排辈分、认父亲：记成族谱人的宗室随后跟着今上挪(见 AlignRecordedKin)
+            var generations = _polities.Where(polity => polity.virtualKin.Count > 0 && polity.founder?.GetPersonalIdentity() != null)
+                .ToDictionary(polity => polity, polity => polity.founder.GetPersonalIdentity().generation);
+            WorldMapHistory.Apply(_era, _polities.Select(polity => new WorldMapHistory.Realm
+            {
+                data = polity.data, kingdom = polity.kingdom, empire = polity.empire, kin = polity.kin.ToList()
+            }).ToList(), _coreByRegion);
+            foreach (KeyValuePair<PlannedPolity, int> pair in generations) AlignRecordedKin(pair.Key, pair.Value);
+        });
         Guard("开局君主", SettleRulers);
         Guard("宗教", () => WorldMapReligion.Apply(_era.year,
             _cities.Where(planned => planned.city != null).Select(planned => new WorldMapReligion.Place
@@ -2502,15 +2859,22 @@ public static class WorldMapScenario
             WorldMapWilderness.SetCityClaims(own && _era.exact ? PaintedCityOwners() : null);
             WorldMapWilderness.Keep(_era?.exact == true && !own ? PaintedCityZones : null);
         });
-        Guard("剧情事件", () => ScenarioEventSystem.Begin(_era,
-            _polities.Where(polity => polity.data != null && polity.kingdom?.data != null)
-                .GroupBy(polity => polity.data.id).ToDictionary(group => group.Key, group => group.First().kingdom.data.id),
-            _cities.Where(city => city.city?.data != null).GroupBy(city => city.data.id)
-                .ToDictionary(group => group.Key, group => group.First().city.data.id),
-            _titleByRegion.Where(pair => pair.Value?.data != null).ToDictionary(pair => pair.Key, pair => pair.Value.data.id),
-            ScenarioPeople(),
-            _polities.SelectMany(polity => polity.famous).Where(pair => pair.person.post == "none" && pair.actor?.data != null)
-                .Select(pair => pair.actor.data.id).ToList()));
+        Guard("剧情事件", () =>
+        {
+            // 剧本人物按名字对上单位编号(开局有实体的)与族谱身份(人人都有)；等事件起事的人(不任官的名人)同样两样都记
+            (Dictionary<string, long> actors, Dictionary<string, long> identities) people = ScenarioPeople();
+            var reserved = _polities.SelectMany(polity => polity.famous).Where(entry => entry.person.post == "none").ToList();
+            ScenarioEventSystem.Begin(_era,
+                _polities.Where(polity => polity.data != null && polity.kingdom?.data != null)
+                    .GroupBy(polity => polity.data.id).ToDictionary(group => group.Key, group => group.First().kingdom.data.id),
+                _cities.Where(city => city.city?.data != null).GroupBy(city => city.data.id)
+                    .ToDictionary(group => group.Key, group => group.First().city.data.id),
+                _titleByRegion.Where(pair => pair.Value?.data != null).ToDictionary(pair => pair.Key, pair => pair.Value.data.id),
+                people.actors,
+                reserved.Where(entry => entry.actor?.data != null && !entry.actor.isRekt()).Select(entry => entry.actor.data.id).ToList(),
+                people.identities,
+                reserved.Select(entry => FigureOf(entry.actor, entry.identity)?.id ?? -1L).Where(id => id > 0).ToList());
+        });
         LogService.LogInfo($"[EmpireCraft][世界地图] {_era?.id} 摆好：{World.world.kingdoms.Count()} 国，{World.world.cities.Count()} 城");
         _cities = new List<PlannedCity>();
         _polities = new List<PlannedPolity>();
@@ -2559,11 +2923,16 @@ public static class WorldMapScenario
             polity.kingdom.SetKingdomName(polity.name);
             polity.kingdom.SetCustomCountryName(polity.name);
             if (!string.IsNullOrWhiteSpace(polity.data.abbr)) polity.kingdom.GetOrCreate().country_abbrev = polity.data.abbr;
-            if (polity.data.kin?.Count > 0) CreateKin(polity, founder);
-            if (polity.data.famous?.Count > 0) CreateFamous(polity, founder);
-            ScenarioModernPolitics.BeforeEmpire(polity.kingdom, polity.data);
             var claims = _cities.Where(city => city.city?.data != null && !city.city.isRekt() &&
                                                polity.data.regions.Contains(city.region?.id ?? city.data.region)).Select(city => city.city).ToList();
+            // 元首要实体；宗亲(第 5 期流亡政府的做法)记成族谱人，族谱上住在待收复的旧城(本国都城那座，没有取头一座)，
+            // 算跟着流亡政府，元首死了按族谱接班、即位时才落成(见 ExileGovernmentSystem.Succeed)。没有待收复的城照旧生成实体
+            City home = claims.FirstOrDefault(city => _cities.Any(planned => planned.city == city && planned.data.id == polity.data.capital)) ??
+                        claims.FirstOrDefault();
+            if (polity.data.kin?.Count > 0) CreateKin(polity, founder, home);
+            // 名人照旧生成实体(随元首住东道国都城外、只入国不入城)
+            if (polity.data.famous?.Count > 0) CreateFamous(polity, founder, records: false);
+            ScenarioModernPolitics.BeforeEmpire(polity.kingdom, polity.data);
             Kingdom enemy = claims.Where(city => city.kingdom != null).GroupBy(city => city.kingdom.GetEmpire()?.CoreKingdom ?? city.kingdom)
                 .OrderByDescending(group => group.Count()).FirstOrDefault()?.Key;
             ExileGovernmentSystem.Begin(polity.kingdom, host.kingdom, enemy, claims.Select(city => city.data.id), null, quiet: true);
@@ -2573,23 +2942,43 @@ public static class WorldMapScenario
         _exiles.Clear();
     }
 
-    // 剧本人物的名字 → 人物编号(君主、宗室后妃、名将名臣；同名的先到先得)
-    private static Dictionary<string, long> ScenarioPeople()
+    // 剧本人物的名字 → 单位编号、族谱身份(君主、宗室后妃、名将名臣；同名的先到先得)：
+    // 族谱身份人人都有(开局记成族谱人的也有)，单位编号只有开局生成了实体的
+    private static (Dictionary<string, long> actors, Dictionary<string, long> identities) ScenarioPeople()
     {
-        var people = new Dictionary<string, long>();
-        void Add(Actor actor, string family, string given)
+        var actors = new Dictionary<string, long>();
+        var identities = new Dictionary<string, long>();
+        var taken = new HashSet<string>();
+        void Add(Actor actor, PersonalClanIdentity identity, string family, string given)
         {
-            if (actor?.data == null || actor.isRekt()) return;
+            if (actor?.data == null || actor.isRekt()) actor = null;
+            identity = FigureOf(actor, identity);
+            if (actor == null && identity == null) return;
             foreach (string key in ScenarioEventSystem.NameKeys(family, given))
-                if (!people.ContainsKey(key)) people[key] = actor.data.id;
+            {
+                if (!taken.Add(key)) continue;
+                if (actor != null) actors[key] = actor.data.id;
+                if (identity != null) identities[key] = identity.id;
+            }
         }
         foreach (PlannedPolity polity in _polities.Where(polity => polity.data != null))
         {
-            if (polity.data.ruler != null) Add(polity.founder, polity.data.ruler.fam, polity.data.ruler.giv);
-            foreach ((Actor actor, WorldMapPerson person) in polity.kin) Add(actor, person.fam, person.giv);
-            foreach ((Actor actor, WorldMapFamous person) in polity.famous) Add(actor, person.fam, person.giv);
+            if (polity.data.ruler != null) Add(polity.founder, null, polity.data.ruler.fam, polity.data.ruler.giv);
+            for (int i = 0; i < (polity.data.kin?.Count ?? 0) && i < polity.kinByIndex.Count; i++)
+                Add(polity.kinByIndex[i], KinRecord(polity, i), polity.data.kin[i].fam, polity.data.kin[i].giv);
+            foreach ((Actor actor, PersonalClanIdentity identity, WorldMapFamous person) in polity.famous)
+                Add(actor, identity, person.fam, person.giv);
         }
-        return people;
+        return (actors, identities);
+    }
+
+    // 剧本人物的族谱身份：记成族谱人的就是记下的；生成了实体的按实体入谱(没入谱的当场入谱)
+    private static PersonalClanIdentity FigureOf(Actor actor, PersonalClanIdentity identity)
+    {
+        if (identity != null) return identity;
+        if (actor?.data == null || actor.isRekt()) return null;
+        actor.CheckSpecificClan(false);
+        return actor.GetPersonalIdentity();
     }
 
     // 剧本的帝国：核心王国的帝国编号得还指着它(出过开局一个月明的核心国不再归明、帝国被当成空壳解散的事)
@@ -2687,7 +3076,7 @@ public static class WorldMapScenario
         _famousCities.Clear();
         foreach (PlannedPolity polity in _polities.Where(polity => polity.famous.Count > 0 && polity.kingdom != null))
         {
-            foreach ((Actor _, WorldMapFamous person) in polity.famous)
+            foreach ((Actor _, PersonalClanIdentity _, WorldMapFamous person) in polity.famous)
             {
                 City city = CitiesOf(new[] { person.post }).FirstOrDefault();
                 if (city != null) _famousCities[person.post] = city;
@@ -2748,22 +3137,57 @@ public static class WorldMapScenario
         {
             PlannedPolity p = polity;
             var people = p.famous.ToList();
-            _afterLoad.Add(($"{p.name} 名将名臣", () => SeatFamous(p.kingdom, p.empire, people)));
+            // 本国跑近代政治(见下)才要首相留在地图上
+            bool modern = p.data?.modern != null && p.empire != null;
+            _afterLoad.Add(($"{p.name} 名将名臣", () => SeatFamous(p.kingdom, p.empire, people, modern)));
         }
-        // 近代政治：立党、一党专政、首相(名将名臣就位之后；首相是名人里 post 写 pm 的，见 ScenarioModernPolitics)
-        Dictionary<string, long> named = ScenarioPeople();
-        Actor Named(string name) => !string.IsNullOrWhiteSpace(name) && named.TryGetValue(name.Trim(), out long id) ? World.world.units.get(id) : null;
+        // 近代政治：立党、一党专政、首相(名将名臣就位之后；首相是名人里 post 写 pm 的，见 ScenarioModernPolitics)。
+        // 剧本人物按族谱身份找：党魁要实体，没有实体的这时落成，没当上党魁、也没任官的并回人口
+        Dictionary<string, long> named = ScenarioPeople().identities;
         foreach (PlannedPolity polity in _polities.Where(polity => polity.data?.modern != null && polity.empire != null && polity.kingdom != null))
         {
             PlannedPolity p = polity;
-            Actor pm = p.famous.FirstOrDefault(entry => entry.person.post == "pm").actor;
-            _afterLoad.Add(($"{p.name} 近代政治", () => ScenarioModernPolitics.Settle(p.kingdom, p.empire, p.data, pm, Named)));
+            (Actor actor, PersonalClanIdentity identity, WorldMapFamous person) chief = p.famous.FirstOrDefault(entry => entry.person.post == "pm");
+            _afterLoad.Add(($"{p.name} 近代政治", () =>
+            {
+                var taken = new List<Actor>();
+                Actor Named(string name)
+                {
+                    if (string.IsNullOrWhiteSpace(name) || !named.TryGetValue(name.Trim(), out long id)) return null;
+                    Actor actor = PersonRef.Take(SpecificClanManager.getPerson(id), body => body.isAlive(), out bool fresh);
+                    if (fresh) taken.Add(actor);
+                    return actor;
+                }
+                // 首相名将名臣就位时已落成、留在地图上(见 SeatFamous)；开局记成族谱人、为当首相才落成的(identity 有)没当上就并回
+                PersonalClanIdentity pmPerson = FigureOf(chief.actor, chief.identity);
+                Actor pm = chief.actor?.data != null && !chief.actor.isRekt() && chief.actor.isAlive() ? chief.actor
+                    : pmPerson != null ? PersonView.Of(pmPerson).Body : null;
+                if (pm != null && chief.identity != null && !taken.Contains(pm)) taken.Add(pm);
+                try
+                {
+                    ScenarioModernPolitics.Settle(p.kingdom, p.empire, p.data, pm, Named);
+                }
+                finally
+                {
+                    Actor premier = ParliamentSystem.GetPrimeMinister(p.empire);
+                    foreach (Actor actor in taken)
+                        if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor != premier && actor.GetFaction() == null &&
+                            !actor.IsOnOffice())
+                            PersonRef.Release(actor, true);
+                }
+            }));
         }
-        // 君主的妃嫔进后宫妃位(皇后位按君主配偶自选)
-        foreach (PlannedPolity polity in _polities.Where(polity => polity.empire != null))
+        // 君主的妃嫔进后宫妃位(皇后位按君主配偶自选)：记成族谱人的坐进妃位时才落成(见 SeatConsorts)
+        foreach (PlannedPolity polity in _polities.Where(polity => polity.empire != null && polity.data?.kin != null))
         {
             Empire e = polity.empire;
-            List<Actor> consorts = polity.kin.Where(entry => entry.person.rel == "consort" && entry.person.of < 0).Select(entry => entry.actor).ToList();
+            var consorts = new List<(Actor actor, PersonalClanIdentity identity)>();
+            for (int i = 0; i < polity.data.kin.Count && i < polity.kinByIndex.Count; i++)
+            {
+                WorldMapPerson person = polity.data.kin[i];
+                if (person.rel != "consort" || person.of >= 0) continue;
+                if (polity.kinByIndex[i] != null || KinRecord(polity, i) != null) consorts.Add((polity.kinByIndex[i], KinRecord(polity, i)));
+            }
             if (consorts.Count > 0) _afterLoad.Add(($"{polity.name} 后宫", () => SeatConsorts(e, consorts)));
         }
         // 开局外交(照史实：在打的仗、朝贡圈、和亲、同盟、旧谊宿怨)：称帝、宗藩、殖民、编军都做完之后逐条套，走外交界面同一套判定

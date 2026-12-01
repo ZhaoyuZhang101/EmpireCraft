@@ -251,9 +251,9 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         PersonalClanIdentity predecessor, HashSet<long> skip, bool bodies)
     {
         // 剧本点名的继承名单优先：先帝后来添的皇子、强者继承都不顶替
-        Actor scripted = ScriptedHeir(kingdom);
-        if (scripted != null)
-            return (PersonView.Of(scripted), LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
+        PersonView scripted = ScriptedHeir(kingdom, skip);
+        if (scripted.Alive)
+            return (scripted, LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
         PersonalClanIdentity parent = predecessor ?? PredecessorOf(kingdom);
         if (parent == null) return (default, "");
         // 真正交接时不能受十秒修复间隔影响而漏掉异地子女、误选旁系。
@@ -386,19 +386,41 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     }
 
     // 钦定的储君：在世、可继位、仍是先君子嗣(新君即位后自然失效)
-    // 剧本继承名单里头一位还在本国(帝国连同成员)、还能继位的；死了、被俘、已经即位的划掉
-    private static Actor ScriptedHeir(Kingdom kingdom)
+    // 剧本继承名单里头一位还在本国(帝国连同成员)、还能继位的；死了、被俘、已经即位的划掉。
+    // 名单按族谱身份记(2026-12-01 第 6 期，见 KingdomExtension.ScriptedHeirIdentities)：在地图上的照实体判；
+    // 没有实体的族谱人按族谱判，不落成(即位时由 ResolveHeir 落成复核)。这一轮落成复核不过的(skip、冷却中)先跳过、不划掉，轮到下一位
+    private static PersonView ScriptedHeir(Kingdom kingdom, HashSet<long> skip)
     {
-        List<long> heirs = kingdom.GetOrCreate().scripted_heirs;
-        if (heirs == null || heirs.Count == 0) return null;
-        long id = EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioPlotRules.NextHeir(heirs, candidate =>
+        List<long> heirs = kingdom.ScriptedHeirIdentities();
+        if (heirs == null || heirs.Count == 0) return default;
+        bool InRealm(Kingdom realm) =>
+            realm != null && (realm == kingdom || kingdom.IsEmpire() && realm.GetEmpire() == kingdom.GetEmpire());
+        PersonView found = default;
+        for (int i = 0; i < heirs.Count; i++)
         {
-            Actor actor = World.world.units.get(candidate);
-            return actor != kingdom.king && IsFitCandidate(actor, null) && !ForeignRuler(kingdom, actor) &&
-                   !BarredBySex(kingdom, actor) &&
-                   (actor.kingdom == kingdom || kingdom.IsEmpire() && actor.kingdom?.GetEmpire() == kingdom.GetEmpire());
-        });
-        return id < 0L ? null : World.world.units.get(id);
+            PersonalClanIdentity person = SpecificClanManager.getPerson(heirs[i]);
+            bool valid;
+            if (KinRoster.Virtual(person))
+            {
+                valid = !person.disinherited && !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) &&
+                        InRealm(KinRoster.KingdomOf(person));
+                if (valid && (RecentlyFailed(person.id) || skip != null && (skip.Contains(person.id) || skip.Contains(SkipVirtual))))
+                    continue;
+                if (valid) found = PersonView.Of(person);
+            }
+            else
+            {
+                Actor actor = KinRoster.OnMap(person) ? person._actor : null;
+                valid = actor != null && actor != kingdom.king && IsFitCandidate(actor, null) && !ForeignRuler(kingdom, actor) &&
+                        !BarredBySex(kingdom, actor) && InRealm(actor.kingdom);
+                if (valid && skip != null && skip.Contains(person.id)) continue;
+                if (valid) found = PersonView.Of(actor);
+            }
+            if (valid) break;
+            heirs.RemoveAt(i--);
+        }
+        kingdom.SyncScriptedHeirs();
+        return found;
     }
 
     // 钦定的人可以是没有实体的族谱人(秘密立储按才具暗定，见 LateImperialSystem)：按族谱判，不落成

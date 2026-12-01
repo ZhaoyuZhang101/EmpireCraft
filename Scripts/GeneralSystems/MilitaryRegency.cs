@@ -365,11 +365,17 @@ public static class MilitaryRegency
     {
         var data = empire.data;
         Actor shogun = empire.CoreKingdom.king;
-        Actor emperor = BakufuSystem.Emperor(empire);
         SpecificClan court = SpecificClanManager.Get(data.court_clan_id);
+        // 请天皇复位：这时才落成(天皇家、将军没有了就不落成)，复位不成的当场并回人口(见 BakufuSystem.TakeEmperor)
+        bool fresh = false;
+        Actor emperor = court != null && shogun?.data != null ? BakufuSystem.TakeEmperor(empire, out fresh) : null;
         data.court_clan_id = -1L;
         data.court_emperor_id = -1L;
-        if (court == null || emperor?.data == null || shogun?.data == null || emperor == shogun) return;
+        if (court == null || emperor?.data == null || shogun?.data == null || emperor == shogun)
+        {
+            if (emperor != shogun) PersonRef.Release(emperor, fresh);
+            return;
+        }
         Kingdom core = empire.CoreKingdom;
         // 先把皇室记回天皇家再请他复位：万世一系(ConstitutionalSuccessionSystem.ThroneBound)只许皇室一系坐皇位，
         // 皇室还记着将军家时天皇会被挡下
@@ -380,6 +386,7 @@ public static class MilitaryRegency
         if (core.king != emperor)
         {
             data.empire_specific_clan = shogunHouse;
+            PersonRef.Release(emperor, fresh);
             return;
         }
         if (Eligible(empire, shogun)) Install(empire, shogun, Wanted(empire) == None ? Shogun : Wanted(empire));

@@ -390,8 +390,12 @@ public static class KingdomExtension
         public long designated_heir_id = -1L;
         // 钦定储君的族谱身份编号：没有实体的族谱人也能钦定(秘密立储按才具暗定，见 LateImperialSystem)；读写走 DesignateHeir 等
         public long designated_heir_identity = -1L;
-        // 剧本点名的继承名单(见 ScenarioEventSystem 的 heir)：优先于继承法，头一位还能继位的就是储君
+        // 剧本点名的继承名单(见 ScenarioEventSystem 的 heir)：优先于继承法，头一位还能继位的就是储君。
+        // 2026-12-01 第 6 期起按族谱身份记(scripted_heir_identities，名单上的人可以是没有实体的族谱人，即位时才落成)；
+        // scripted_heirs 留作单位编号表：名单上眼下在地图上的人(见 SyncScriptedHeirs)，旧档只有它(读名单时按单位编号认回族谱身份)，
+        // Layer/Empire.cs、PartialEnfeoffment 照旧按它认
         public List<long> scripted_heirs;
+        public List<long> scripted_heir_identities;
         // 天下朝贡(见 TianxiaSystem.Tribute)：仰慕哪个天下的共主而来朝(主核心编号)；-1 = 不是
         public long tianxia_tributary_lead = -1L;
         // 下一位君主怎么继的位(废立、兵变、争位，见 PrinceStruggleSystem.Note)：新君即位时写进纪年
@@ -2897,6 +2901,77 @@ public static class KingdomExtension
         if (person.Body != null) k.SetHeir(person.Body);
         else k.SetHeir(person.Identity);
     }
+
+    #region 剧本继承名单(见 ScenarioEventSystem 的 heir、EmpireCraftKingdomBehCheckHeir.ScriptedHeir)：按族谱身份记
+
+    // 名单(族谱身份，按次序)。旧档只记了单位编号(scripted_heirs)：按单位编号认回族谱身份补上(人后来并回了人口的也认得)
+    public static List<long> ScriptedHeirIdentities(this Kingdom k)
+    {
+        var ed = k?.data == null ? null : k.GetOrCreate();
+        if (ed == null) return null;
+        if (ed.scripted_heir_identities is { Count: > 0 } || ed.scripted_heirs == null || ed.scripted_heirs.Count == 0)
+            return ed.scripted_heir_identities;
+        var people = new List<long>();
+        foreach (long actorId in ed.scripted_heirs)
+        {
+            Actor actor = World.world?.units?.get(actorId);
+            if (actor?.data != null && !actor.isRekt() && actor.isAlive()) actor.CheckSpecificClan(false);
+            PersonalClanIdentity person = actor?.data != null && !actor.isRekt() ? actor.GetPersonalIdentity() : null;
+            person ??= PersonRef.Person(actorId, -1L);
+            if (person != null && !people.Contains(person.id)) people.Add(person.id);
+        }
+        ed.scripted_heir_identities = people;
+        return people;
+    }
+
+    // 上名单：没写城的立为储君，排最前；写了城的是候补，排最后(见 ScenarioPlotRules.AddHeir)；没有实体的族谱人照样记
+    public static void AddScriptedHeir(this Kingdom k, PersonView person, bool reserve)
+    {
+        if (k?.data == null || !person.Alive) return;
+        person.Body?.CheckSpecificClan(false);
+        PersonalClanIdentity identity = person.Body?.GetPersonalIdentity() ?? person.Identity;
+        if (identity == null) return;
+        List<long> people = k.ScriptedHeirIdentities() ?? (k.GetOrCreate().scripted_heir_identities = new List<long>());
+        EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioPlotRules.AddHeir(people, identity.id, reserve);
+        k.SyncScriptedHeirs();
+    }
+
+    // 单位编号表跟着名单走：名单上眼下在地图上的人(没有实体的族谱人不在里面，落成后下一回核对时补上)
+    public static void SyncScriptedHeirs(this Kingdom k)
+    {
+        var ed = k?.data == null ? null : k.GetOrCreate();
+        List<long> people = ed?.scripted_heir_identities;
+        if (people == null) return;
+        ed.scripted_heirs ??= new List<long>();
+        ed.scripted_heirs.Clear();
+        foreach (long id in people)
+        {
+            PersonalClanIdentity person = SpecificClanManager.getPerson(id);
+            if (KinRoster.OnMap(person) && !ed.scripted_heirs.Contains(person.actor_id)) ed.scripted_heirs.Add(person.actor_id);
+        }
+    }
+
+    // 这个人在不在剧本继承名单上(按族谱身份；没有族谱身份的照单位编号)。给按单位编号认人的地方换用(Layer/Empire.cs 封国人选等)
+    public static bool IsScriptedHeir(this Kingdom k, PersonalClanIdentity person)
+    {
+        var ed = person == null || k?.data == null ? null : k.GetOrCreate();
+        if (ed == null || ed.scripted_heir_identities is not { Count: > 0 } && ed.scripted_heirs is not { Count: > 0 }) return false;
+        return k.ScriptedHeirIdentities()?.Contains(person.id) == true;
+    }
+
+    // 按实体问(封国人选对城里的人逐个问)：名单空着直接答不是；身份按族谱的单位编号表取，不给普通人建扩展数据
+    public static bool IsScriptedHeir(this Kingdom k, Actor actor)
+    {
+        if (actor?.data == null || k?.data == null) return false;
+        var ed = k.GetOrCreate();
+        if (ed.scripted_heir_identities is not { Count: > 0 } && ed.scripted_heirs is not { Count: > 0 }) return false;
+        if (ed.scripted_heirs?.Contains(actor.id) == true) return true;
+        if (!SpecificClanManager._actorToPersonLookup.TryGetValue(actor.id, out PersonalClanIdentity person) || person == null ||
+            person.actor_id != actor.id) return false;
+        return k.ScriptedHeirIdentities()?.Contains(person.id) == true;
+    }
+
+    #endregion
 
     public static bool IsIndependent(this Kingdom kingdom)
     {

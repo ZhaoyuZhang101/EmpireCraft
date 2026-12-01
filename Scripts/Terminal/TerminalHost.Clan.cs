@@ -96,7 +96,7 @@ public static partial class TerminalHost
         {
             ["name"] = TerminalIntel.Strip(person.name ?? ""), ["caption"] = TerminalIntel.Strip(ClanCaption(clan, person)),
             ["post"] = TerminalIntel.Strip(ClanPost(person)), ["life"] = TerminalIntel.Strip(ClanLife(person)), ["alive"] = person.is_alive,
-            ["look"] = LookOf(seat, person, false)
+            ["look"] = LookOf(seat, person, false), ["pid"] = PidOf(person)
         };
         json["overview"] = ClanOverview(clan, people, living, ruling, standing, tone, founder);
         json["members"] = ClanMembers(clan, people, living);
@@ -183,11 +183,11 @@ public static partial class TerminalHost
             ? identity.posthumous_name
             : !string.IsNullOrWhiteSpace(identity?.prince_title) ? identity.prince_title
             : string.IsNullOrWhiteSpace(identity?.officeName) ? LM.Get("clan_no_post") : identity.officeName;
-        if (identity == null || identity.actor_id <= 0 || ModClass.EMPIRE_MANAGER == null) return fallback;
+        if (identity == null || ModClass.EMPIRE_MANAGER == null) return fallback;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             EmpireCraftHistory current = empire?.data?.currentHistory;
-            if (identity.is_alive && current != null && current.id == identity.actor_id)
+            if (identity.is_alive && current != null && IsReignOf(current, identity))
             {
                 string yearName = empire.data.has_year_name ? current.year_name : "";
                 return string.IsNullOrWhiteSpace(yearName) ? fallback : $"{current.empire_name}{yearName}{LM.Get("emperor")}";
@@ -197,13 +197,17 @@ public static partial class TerminalHost
         IEnumerable<EmpireCraftHistory> live = ModClass.EMPIRE_MANAGER.Where(empire => empire?.data?.history != null).SelectMany(empire => empire.data.history);
         IEnumerable<EmpireCraftHistory> archived = (ModClass.ALL_HISTORY_DATA ?? new Dictionary<long, List<EmpireCraftHistory>>())
             .Values.Where(list => list != null).SelectMany(list => list);
-        EmpireCraftHistory history = live.Concat(archived).LastOrDefault(record => record != null && record.id == identity.actor_id);
+        EmpireCraftHistory history = live.Concat(archived).LastOrDefault(record => record != null && IsReignOf(record, identity));
         if (history == null) return fallback;
         string era = string.IsNullOrWhiteSpace(history.year_name) ? "" : $"({history.year_name})";
         if (!string.IsNullOrEmpty(history.miaohao_name)) return $"{history.empire_name}{LM.Get(history.miaohao_name)}{LM.Get(history.miaohao_suffix)}{era}";
         if (!string.IsNullOrEmpty(history.shihao_name)) return $"{PosthumousNameGenerator.ShiTitle(history)}{era}";
         return string.IsNullOrWhiteSpace(history.year_name) ? fallback : $"{history.empire_name}{history.year_name}{LM.Get("emperor")}";
     }
+
+    // 帝王纪这一页是不是这个人：记着族谱身份的按身份(落成换了编号的照样认得，同 Empire.ReignPerson)，旧档没记的按单位编号
+    private static bool IsReignOf(EmpireCraftHistory reign, PersonalClanIdentity identity) =>
+        reign.identity_id > 0 ? reign.identity_id == identity.id : identity.actor_id > 0 && reign.id == identity.actor_id;
 
     private static JArray ClanRow(string label, string value, string tone = "n", PersonalClanIdentity person = null)
     {
@@ -458,8 +462,9 @@ public static partial class TerminalHost
                 ["when"] = TerminalIntel.Strip(HistoryDateFormatter.GetMonthDay(record.timestamp, record.date) ?? ""),
                 ["text"] = TerminalIntel.Strip(content), ["tone"] = record.major ? "y" : "n"
             };
+            // 只记了单位编号的按人物视图找人(并回人口、转成虚拟族人的也认得，以前只认地图上的)
             PersonalClanIdentity related = record.related_personal_identity_id > 0 ? SpecificClanManager.getPerson(record.related_personal_identity_id)
-                : record.related_actor_id > 0 ? World.world.units.get(record.related_actor_id)?.GetPersonalIdentity() : null;
+                : record.related_actor_id > 0 ? PersonView.Of(record.related_actor_id, -1L).Identity : null;
             if (related != null && related != person && related._specificClan != null) row["pid"] = related.id.ToString();
             annals.Add(row);
         }

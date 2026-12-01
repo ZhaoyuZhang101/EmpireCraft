@@ -10,6 +10,8 @@ public sealed class KnightOrderData
     // 驻在国(军驻其国都)、大团长、团库
     public long host_kingdom_id = -1L;
     public long grand_master_id = -1L;
+    // 大团长的族谱身份(2026-12-01 第 6 期)：按人认，并回人口不算出缺(要他在圣地立国为君时才落成)；旧档为 -1，按单位编号认回补上
+    public long grand_master_identity = -1L;
     public long treasury;
     public double founded_at = -1d;
     // 在圣地立的骑士团国(-1 = 没有)
@@ -87,6 +89,8 @@ public sealed class PapalSchismData
     public long patron_id = -1L;
     // 现任对立教宗(-1 = 出缺)与对立一线历任(旧的在前)
     public long pope_id = -1L;
+    // 对立教宗的族谱身份(2026-12-01 第 6 期)：按人认，并回人口不算出缺(要他本人立教时才落成)；旧档为 -1，按单位编号认回补上
+    public long pope_identity = -1L;
     public List<RivalPopeRecord> line = new();
     // 奉对立教宗的国(独立王国与帝国中央，成员随中央)
     public List<long> obedience = new();
@@ -98,6 +102,8 @@ public sealed class PapalSchismData
 public sealed class RivalPopeRecord
 {
     public long actor_id = -1L;
+    // 族谱身份(2026-12-01 第 6 期)：并回人口、落成换了编号的照样认得；旧档为 -1
+    public long identity_id = -1L;
     public string name = "";
     public double from = -1d;
     public double to = -1d;

@@ -220,6 +220,24 @@ public static class RealisticAgeSystem
         data.royal_seen_at = World.world?.getCurWorldTime() ?? 0d;
     }
 
+    // 剧本开局记成族谱人的储君(没有实体，见 WorldMapScenario.RecordKin)：同实体一样的开局保底(散列种子同实体，按族谱身份)，
+    // 记在这个人的扩展数据上(PersonExtras 按人物编号，族谱里在世的虚拟族人随存档存)；虚拟族人的寿终检查照它(见 IsVirtualAgeDeathDue)。
+    // 即位落成后按即位重新锚定(见 OnCrowned)
+    public static void OnScenarioStart(PersonalClanIdentity person)
+    {
+        if (!Enabled || person == null || !person.is_alive || !person.is_virtual || person.virtual_immortal || person.actor_id <= 0) return;
+        var data = PersonExtras.GetOrCreate(person.actor_id);
+        int age = person.age;
+        data.royal_anchor_age = age;
+        data.royal_anchor_floor = age + ScenarioMinYears +
+                                  (int)(Unit((ulong)person.id * 0x9FB21C651E98DF25UL + 0x165667B19E3779F9UL) * ScenarioSpreadYears);
+        data.royal_seen_at = World.world?.getCurWorldTime() ?? 0d;
+    }
+
+    // 虚拟族人开局保底到几岁(没有为 -1)
+    private static int VirtualFloor(PersonalClanIdentity person) =>
+        person.actor_id > 0 && PersonExtras.Get(person.actor_id) is { } data && data.royal_anchor_age >= 0 ? data.royal_anchor_floor : -1;
+
     private static void Anchor(Actor actor, bool crowned)
     {
         var data = actor.GetOrCreate();
@@ -390,6 +408,8 @@ public static class RealisticAgeSystem
     public static bool IsVirtualAgeDeathDue(PersonalClanIdentity person)
     {
         if (person.virtual_immortal) return false;
+        // 剧本开局的保底(没有实体的储君，见 OnScenarioStart(PersonalClanIdentity))没过不寿终
+        if (person.age < VirtualFloor(person)) return false;
         if (Enabled) return Due(person.age, NaturalDeathAge(person.id, MeanDeathAge(CultureOf(person))));
         if (!OldAgeEnabled) return false;
         // 旧存档、虚拟出生的子女没记下寿命：按物种补上。以前读物种资产上的 lifespan，原版寿命其实写在亚种基因里、

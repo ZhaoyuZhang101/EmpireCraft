@@ -596,19 +596,25 @@ public static class IslamicSchismSystem
         Actor head = Caliph(rival);
         ReligionExtension.ReligionHeadRecord last = rival.heads.Count > 0 ? rival.heads[rival.heads.Count - 1] : null;
         bool reigning = last != null && last.to < 0d;
-        if (reigning && head != null && last.actor_id == head.id) return;
+        long headIdentity = head?.GetPersonalIdentity()?.id ?? -1L;
+        // 同一人(落成换了编号的按族谱身份认)
+        if (reigning && head != null && (last.actor_id == head.id || headIdentity > 0 && last.identity_id == headIdentity)) return;
         if (!reigning && head == null) return;
         double now = Now;
         if (reigning)
         {
-            Actor former = World.world.units.get(last.actor_id);
-            bool alive = Alive(former);
-            if (alive) last.name = former.getName();
+            // 前任在不在世按族谱判(同 ReligionHeads.Note)：被废、失位后并回人口的还活着，不记"去世"
+            PersonView former = ReligionHeads.Person(last);
+            bool alive = ReligionHeads.Alive(former);
+            if (alive) last.name = former.Name;
             last.to = now;
             last.end = !alive ? "religion_head_end_died" : head == null ? "religion_head_end_see_lost" : "religion_head_end_deposed";
         }
         if (head == null) return;
-        rival.heads.Add(new ReligionExtension.ReligionHeadRecord { actor_id = head.id, name = head.getName(), from = now });
+        rival.heads.Add(new ReligionExtension.ReligionHeadRecord
+        {
+            actor_id = head.id, identity_id = headIdentity, name = head.getName(), from = now
+        });
         if (rival.heads.Count > ReligionHeads.MaxHeads) rival.heads.RemoveRange(0, rival.heads.Count - ReligionHeads.MaxHeads);
     }
 
@@ -616,10 +622,11 @@ public static class IslamicSchismSystem
     {
         ReligionExtension.ReligionHeadRecord last = rival.heads?.Count > 0 ? rival.heads[rival.heads.Count - 1] : null;
         if (last == null || last.to >= 0d) return;
-        Actor former = World.world.units.get(last.actor_id);
-        if (Alive(former)) last.name = former.getName();
+        PersonView former = ReligionHeads.Person(last);
+        bool alive = ReligionHeads.Alive(former);
+        if (alive) last.name = former.Name;
         last.to = now;
-        last.end = Alive(former) ? "rival_caliph_head_end" : "religion_head_end_died";
+        last.end = alive ? "rival_caliph_head_end" : "religion_head_end_died";
     }
 
     #endregion

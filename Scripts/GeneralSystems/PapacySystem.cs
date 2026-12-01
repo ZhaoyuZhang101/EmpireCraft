@@ -401,12 +401,13 @@ public static partial class PapacySystem
         Religion religion = ReligionOf(empire);
         if (!self) AddAuthority(religion, 2f);
         City holy = state.crowned_by_rival ? AntipopeSeeCity(religion) : HolyCity(religion);
-        Actor pope = state.crowned_by_rival ? Antipope(religion) : Pope(religion);
+        // 对立教宗并回人口了也照样主持加冕(只取名字，不落成)
+        string popeName = state.crowned_by_rival ? AntipopeName(religion) : Pope(religion)?.getName() ?? LM.Get("label_none");
         string text = self
             ? string.Format(LM.Get("papal_self_coronation_history"), emperor.getName(), empire.GetEmpireFullName())
             : string.Format(LM.Get(IsCaliphal(empire) ? "caliphal_investiture_history"
                     : state.crowned_by_rival ? "papal_coronation_rival_history" : "papal_coronation_history"),
-                emperor.getName(), holy?.GetCityName() ?? "", pope?.getName() ?? LM.Get("label_none"), empire.GetEmpireFullName());
+                emperor.getName(), holy?.GetCityName() ?? "", popeName, empire.GetEmpireFullName());
         empire.RecordHistory(directContent: text, actorId: emperor.id, kingdomId: empire.CoreKingdom.id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
         emperor.RecordPersonalHistory(text);

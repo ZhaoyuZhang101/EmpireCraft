@@ -66,10 +66,16 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 西方大分裂：头一行是本国服从的那位(奉对立教宗的显示对立教宗与扶立者)，另一位列在下面(见 PapacySystem.Antipope)
             PapalSchismData schism = PapacySystem.ActiveSchism(religion);
             bool antipope = schism != null && PapacySystem.FollowsAntipope(_empire);
-            Actor pope = antipope ? PapacySystem.Antipope(religion) : PapacySystem.Pope(religion);
+            // 对立教宗按人认：并回人口的照族谱画(见 PapacySystem.AntipopePerson)
+            PersonView rivalPope = antipope ? PapacySystem.AntipopePerson(religion) : default;
+            Actor pope = antipope ? rivalPope.Body : PapacySystem.Pope(religion);
             Kingdom obeyed = antipope ? PapacySystem.AntipopeSee(religion) : papacy;
-            see.AddPersonRow(HalfWidth, pope, LM.Get(antipope ? "papacy_antipope" : "papacy_pope"), pope?.getName() ?? LM.Get("label_none"),
-                obeyed != null ? obeyed.GetKingdomName() : LM.Get("papacy_see_lost"));
+            string obeyedName = obeyed != null ? obeyed.GetKingdomName() : LM.Get("papacy_see_lost");
+            if (pope == null && rivalPope.Identity != null)
+                see.AddIdentityRow(HalfWidth, rivalPope.Identity, LM.Get("papacy_antipope"), obeyedName);
+            else
+                see.AddPersonRow(HalfWidth, pope, LM.Get(antipope ? "papacy_antipope" : "papacy_pope"),
+                    pope?.getName() ?? LM.Get("label_none"), obeyedName);
             see.AddListRow(HalfWidth, 0, null, LM.Get("papacy_holy_city"), PapacySystem.HolyCity(religion)?.GetCityName() ?? "", titleWidth: 50f);
             see.AddListRow(HalfWidth, 1, null, LM.Get("papacy_state"), PapacyStatus(religion), titleWidth: 50f);
             if (papacy != null)
@@ -83,10 +89,10 @@ namespace EmpireCraft.Scripts.UI.Windows
                 see.AddListRow(HalfWidth, 4, null, LM.Get("papacy_obedience"),
                     string.Format(LM.Get(antipope ? "papacy_obedience_2" : "papacy_obedience_1"),
                         antipope ? schism.see_city_name : PapacySystem.HolyCity(religion)?.GetCityName() ?? ""), titleWidth: 50f);
-                Actor other = antipope ? PapacySystem.Pope(religion) : PapacySystem.Antipope(religion);
+                string other = antipope ? PapacySystem.Pope(religion)?.getName() ?? LM.Get("label_none") : PapacySystem.AntipopeName(religion);
                 string otherSeat = antipope ? PapacySystem.HolyCity(religion)?.GetCityName() ?? "" : schism.see_city_name;
                 see.AddListRow(HalfWidth, 5, null, LM.Get(antipope ? "papacy_other_pope" : "papacy_antipope"),
-                    $"{other?.getName() ?? LM.Get("label_none")} · {otherSeat}", titleWidth: 50f);
+                    $"{other} · {otherSeat}", titleWidth: 50f);
             }
 
             var realm = columns.BeginColumnCard(HalfWidth, "papacy_realm_title", WideKit.Cyan);
@@ -142,7 +148,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 KnightOrderData order = orders[i];
                 List<CorpsData> corps = PapacySystem.OrderCorps(order);
                 string detail = string.Format(LM.Get("papacy_order_detail"),
-                    PapacySystem.GrandMaster(order)?.getName() ?? LM.Get("label_none"),
+                    PapacySystem.GrandMasterName(order),
                     PapacySystem.Host(order)?.GetKingdomName() ?? LM.Get("label_none"),
                     corps.Count, UIHelper.ShortCount(corps.Sum(item => item.strength)), MoneyDisplay.Format(order.treasury));
                 orderCard.AddListRow(MainWidth, i, null, order.name, detail, titleWidth: 110f);
