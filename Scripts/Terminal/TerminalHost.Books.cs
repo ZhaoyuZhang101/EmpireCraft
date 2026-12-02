@@ -268,14 +268,15 @@ public static partial class TerminalHost
             {
                 city.AddCorruptionRate(-(0.12d + 0.18d * open.Skill));
                 seat.TrueBooks[row.CityId] = MonthNow();
-                Mark(seat, city.leader, "found");
-                Actor head = city.leader;
-                if (head != null && head.isAlive() && head != seat.Ruler)
+                // 那座城的长官按人认(纯净地图下城主多是纯数据人，见 CityLeaders)：记"查实"、按人立案问罪(不落成)
+                PersonView head = city.LeaderPerson();
+                Mark(seat, head, "found");
+                if (head.Alive && head.Id != (seat.Ruler?.getID() ?? -1L))
                 {
                     try
                     {
-                        if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.kingdom ?? realm, "terminal_reason_decree", seat.Ruler) != null)
-                            text += string.Format(LM.Get("terminal_audit_charged"), head.getName());
+                        if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.Kingdom ?? realm, "terminal_reason_decree", seat.Ruler) != null)
+                            text += string.Format(LM.Get("terminal_audit_charged"), head.Name);
                     }
                     catch (Exception exception)
                     {
@@ -302,13 +303,13 @@ public static partial class TerminalHost
                 ruler.data.renown -= lost;
                 text += string.Format(LM.Get("terminal_books_wrong_renown"), lost);
             }
-            // 考课里记一笔：这人曾被冤
-            if (row.CityId != 0) Mark(seat, World.world.cities.get(row.CityId)?.leader, "wronged");
+            // 考课里记一笔：这人曾被冤(城主按人认，见 CityLeaders)
+            City city = row.CityId == 0 ? null : World.world.cities.get(row.CityId);
+            if (row.CityId != 0) Mark(seat, city.LeaderPerson(), "wronged");
             Empire court = seat.Realm.GetEmpire();
             if (court == null) return text;
-            City city = row.CityId == 0 ? null : World.world.cities.get(row.CityId);
             // 户部总账冤的是首辅(议程官，按人认：纯净地图下多半没有实体)；各地冤的是那座城的长官
-            PersonView wronged = row.CityId == 0 ? CourtSystem.AgendaSetterPerson(court) : PersonView.Of(city?.leader);
+            PersonView wronged = row.CityId == 0 ? CourtSystem.AgendaSetterPerson(court) : city.LeaderPerson();
             if (!Serving(wronged) || wronged.Id == ruler.data.id) return text;
             if (row.CityId == 0) Mark(seat, wronged, "wronged");
             FixedFaction faction = FactionOf(court, wronged);

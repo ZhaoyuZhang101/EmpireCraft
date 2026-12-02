@@ -111,7 +111,10 @@ public static partial class GentrySystem
         {
             if (person.is_virtual)
             {
-                if (!string.IsNullOrEmpty(person.officeName)) count += 0.5f;
+                // 纯净地图下任上的纯数据官员、城主照实体算(在哪见 Post)；谱上只记着官名的(多是退职的)照旧算半人
+                City post = Post(PersonView.Of(person));
+                if (post != null) count += IsCapital(post) ? 1f : 0.5f;
+                else if (!string.IsNullOrEmpty(person.officeName)) count += 0.5f;
                 continue;
             }
             Actor actor = person._actor;
@@ -314,7 +317,9 @@ public static partial class GentrySystem
             }
             else
             {
-                if (!string.IsNullOrEmpty(person.officeName)) score += 3f;
+                // 纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的照旧
+                if (Serving(person)) score += 6f;
+                else if (!string.IsNullOrEmpty(person.officeName)) score += 3f;
                 score += 5f * (person.ownedTitleNames?.Count ?? 0);
             }
             if (!string.IsNullOrEmpty(person.prince_title)) score += 6f;

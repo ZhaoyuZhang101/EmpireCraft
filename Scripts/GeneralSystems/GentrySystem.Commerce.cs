@@ -330,6 +330,8 @@ public static partial class GentrySystem
                 PersonalClanIdentity head = groomPerson.IsHeirPriority() || !bridePerson.IsHeirPriority() ? groomPerson : bridePerson;
                 if (!VirtualGenealogySystem.Wed(head, head == groomPerson ? bridePerson : groomPerson)) return;
                 PersonView groomView = PersonView.Of(groomPerson), brideView = PersonView.Of(bridePerson);
+                // 新娘是纯数据城主(纯净地图，见 CityLeaders)：同实体城主出嫁，先卸城主之位
+                CityLeaders.CityOf(brideView)?.removeLeader();
                 if (groomView.City != null) brideView.MoveTo(groomView.City);
                 groomName = groomView.Name;
                 brideName = brideView.Name;
@@ -355,7 +357,8 @@ public static partial class GentrySystem
                 }
                 groom.setLover(bride);
                 bride.setLover(groom);
-                if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();
+                // 新娘是城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸城主之位
+                CityLeaders.CityOf(bride)?.removeLeader();
                 if (groom.kingdom != null && bride.kingdom != groom.kingdom) bride.joinKingdom(groom.kingdom);
                 if (groom.city != null && bride.city != groom.city) bride.joinCity(groom.city);
                 groomName = groom.getName();

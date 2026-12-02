@@ -52,7 +52,7 @@ public static class PopulationRuntimeDiagnostics
             else if (actor.asset == null || !actor.asset.civ) wild++;
             else if (CorpsSystem.IsGeneral(actor)) generals++;
             else if (CityPopulationSystem.IsSoldier(actor)) soldiers++;
-            else if (actor.isKing() || actor.isCityLeader()) rulers++;
+            else if (actor.isKing() || CityLeaders.CityOf(actor) != null) rulers++;
             else
             {
                 if (!actor.isAdult()) children++;

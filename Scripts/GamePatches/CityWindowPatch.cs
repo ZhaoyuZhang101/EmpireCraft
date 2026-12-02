@@ -53,7 +53,12 @@ public class CityWindowPatch : GamePatch
         __instance.showStatRow("founded", (object) metaObject.getFoundedDate(), MetaType.None, -1L, "iconAge", (string) null, (TooltipDataGetter) null);
         __instance.tryToShowActor("founder", metaObject.data.founder_id, metaObject.data.founder_name, pIconPath: "actor_traits/iconStupid");
         __instance.tryShowPastRulers();
+#if !EC_SERVER
+        // 城主按人认(纯净地图下多是纯数据人，原版 City.leader 留空，见 CityLeaders)：有实体的照原版那一行，纯数据的写名字岁数、点开本人概览
+        CityLeaderViews.LeaderRow(__instance, metaObject);
+#else
         __instance.tryToShowActor("village_statistics_leader", pObject: metaObject.leader, pIconPath: "iconLeaders");
+#endif
         __instance.showStatRow("ruler_money", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(metaObject.GetTreasuryBalance()), "#43FF43", pIconPath: "iconMoney");
         if (TreasurySystem.Enabled(metaObject))
         {

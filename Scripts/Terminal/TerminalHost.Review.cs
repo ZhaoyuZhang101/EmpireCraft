@@ -32,7 +32,8 @@ public static partial class TerminalHost
     }
 
     // 在朝在任的官：中枢各官职的现任(帝国之主才有)、朝廷管得着账的各城的长官。
-    // 按人认(2026-12-01 第 7 期)：纯净地图下中枢官员是纯数据，照官职表上的任上者列(OfficeObject.GetHolder)；城主仍是实体
+    // 按人认(2026-12-01 第 7 期)：纯净地图下中枢官员是纯数据，照官职表上的任上者列(OfficeObject.GetHolder)；
+    // 城主也按人认(12-02 第 7 期第 4 步，多是纯数据人，见 CityLeaders)
     private static List<(PersonView person, string post, City city)> Officials(Seat seat)
     {
         var list = new List<(PersonView, string, City)>();
@@ -44,11 +45,17 @@ public static partial class TerminalHost
             list.Add((person, post, city));
         }
         Empire court = OwnEmpire(seat);
+        // 帝国官职表连各城的城官职也算在内：城主不在这里列(下面按城列，才带得上治下的上缴与积弊；以前大帝国的名单被城主占满，中枢的官排不上)
         if (court != null)
             foreach (OfficeObject office in court.data.centerOffice?.GetAllOffices(court) ?? new List<OfficeObject>())
-                if (office != null) Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""), null);
+                if (office != null && !(office.is_local && office.meta_object is City))
+                    Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""), null);
         foreach (City city in AuditCities(seat).OrderByDescending(city => city.getPopulationPeople()))
-            Take(PersonView.Of(city.leader), city.data.name, city);
+            Take(CityHead(city, court != null), city.data.name, city);
+        // 帝国里其余各国(诸侯、藩属)的城主照旧在列，排在后面；朝廷管不着他们的账，不带城(同以前：没有上缴、积弊两项)
+        if (court != null)
+            foreach (City city in court.AllCities())
+                if (city?.data != null && !city.isRekt()) Take(CityHead(city, true), city.data.name, null);
         return list;
     }
 

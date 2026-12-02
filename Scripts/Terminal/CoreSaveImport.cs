@@ -207,6 +207,8 @@ public static partial class CoreSaveExport
         {
             var data = DataOf<CityData>(item);
             data.kingdomID = Ref(item["k"]);
+            // 核心只记原版城主实体：城主改纯数据以后这里是空的(-1)，原版读档不接回城主；城主在模组那份数据的官职表里，带回来照旧在任
+            // (见 CityLeaders；万一带回旧档的城主实体，读完档也照样转成纯数据)
             data.leaderID = Ref(item["lead"]);
             data.id_culture = Ref(item["cu"]);
             data.id_language = Ref(item["la"]);

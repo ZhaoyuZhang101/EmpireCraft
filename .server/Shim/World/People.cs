@@ -385,6 +385,8 @@ public partial class Actor
     public bool isSexFemale() => data != null && data.sex == ActorSex.Female;
     public bool isSapient() => asset == null || asset.civ;
     public bool isKing() => kingdom != null && kingdom.king == this;
+    // 同原版只认原版城主实体：核心一律按纯净地图跑，城主是城官职上的纯数据人(为办事落成的也不设 City.leader)，
+    // 这两处对他都是假，同游戏里一样；要认"是不是城主、哪城的城主"用 CityLeaders.CityOf
     public bool isCityLeader() => city != null && city.leader == this;
     public bool isImportantPerson() => isKing() || isCityLeader();
     public bool isUnitFitToRule() => isAlive() && isAdult();
@@ -642,7 +644,8 @@ public partial class Actor
         if (clan == null) world.clans.newClan(this, true);
     }
 
-    // 人没了：撤出各处的名册。君位、城主空出来的事由国与城自己接着办(模组挂在这里的身后事照常跑)
+    // 人没了：撤出各处的名册。君位、城主空出来的事由国与城自己接着办(模组挂在这里的身后事照常跑；
+    // 纯数据城主落成后死了，城官职由身后事卸任，见 PersonDeath)
     [MethodImpl(P.N)]
     public void die(bool pDestroy = false, AttackType pType = (AttackType)5, bool pCountDeath = true, bool pLogFavorite = true)
     {

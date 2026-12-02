@@ -255,6 +255,46 @@ public static class People
         if (person.clan > 0) ClanFace[person.clan] = id;
     }
 
+    // 虚拟族人刚落成新实体(VirtualGenealogySystem.Realize 当场调)：人物表条目立刻挪到新实体的编号下、长相套上，不等按实体同步那一轮。
+    // 以前只有 Sync 挪：落成后同一帧又并回人口的(复核不过、事没办成，见 PersonRef.Take/Release)实体轮不到同步，条目一直留在旧编号，
+    // 而族谱 actor_id、扩展数据、官职表都已改记新编号——PersonView.Id 取条目编号，按人查在任、城主都查不到，一个人能再挂一个官位。
+    // 只换号，不照实体重填(那是 Sync 的事；纯数据时记在条目上的特质，当场并回的照旧留着)
+    public static void Rekey(PersonalClanIdentity identity, Actor actor)
+    {
+        if (identity == null || identity.id <= 0 || actor?.data == null) return;
+        long id = actor.data.id;
+        Person prior = OfIdentity(identity.id);
+        if (prior == null || prior.id == id || Body(prior) != null) return;
+        Person squatter = Get(id);
+        if (squatter != null)
+        {
+            // 撞号：新实体的编号上记着别的不在地图上的人，把他挪到新号上(同 Sync)；记着的是地图上的人就留给同步去理
+            if (OnMap.Contains(id)) return;
+            ById.Remove(id);
+            squatter.id = NewId();
+            Put(squatter);
+        }
+        ById.Remove(prior.id);
+        OnMap.Remove(prior.id);
+        Wear(actor, prior);
+        prior.id = id;
+        prior.death = -1d;
+        Put(prior);
+    }
+
+    // 旧档里已经分叉的(上面那个口子留下的：族谱 actor_id 与扩展数据在新编号，人物表条目还在旧编号)：族谱对账时挪回来。
+    // 只在对得死的时候挪——在世的虚拟族人、族谱编号上有扩展数据而条目编号上没有、族谱编号上没有别的条目也没有实体
+    private static void Realign(Person person, PersonalClanIdentity identity)
+    {
+        long want = identity.actor_id;
+        if (!identity.is_alive || !identity.is_virtual || want <= 0 || want == person.id) return;
+        if (ById.ContainsKey(want) || World.world?.units?.get(want) != null) return;
+        if (PersonExtras.Get(want) == null || PersonExtras.Get(person.id) != null) return;
+        ById.Remove(person.id);
+        person.id = want;
+        Put(person);
+    }
+
     // 宗族 → 族里一个在地图上的人(按实体同步时记下)：没有父母可随的族人随他的长相
     private static readonly Dictionary<long, long> ClanFace = new();
 
@@ -366,6 +406,7 @@ public static class People
                 person = Create(identity, now);
                 if (person == null) continue;
             }
+            else Realign(person, identity);
             Refresh(person, identity, now);
         }
     }

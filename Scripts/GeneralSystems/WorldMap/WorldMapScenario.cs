@@ -951,13 +951,16 @@ public static class WorldMapScenario
                             ? seat : null;
                         break;
                 }
+                // 纯净地图：城主是城官职上的纯数据人(见 CityLeaders)，坐镇哪座城按人任城官职，不落成
+                bool dataSeat = city != null && CityLeaders.DataMode(city);
                 bool fresh = false;
-                if (actor == null && (office != null || city != null || premier || corps != null && !CorpsSystem.NamedGenerals))
+                if (actor == null && (office != null || city != null && !dataSeat || premier || corps != null && !CorpsSystem.NamedGenerals))
                     actor = PersonRef.Take(identity, taken => taken.isAlive(), out fresh);
                 if (actor == null)
                 {
                     PersonView view = PersonView.Of(identity);
                     for (int i = 0; i < grants; i++) FamousTalentSystem.Bestow(view, kind);
+                    if (dataSeat && view.Virtual) CityLeaders.Seat(city)?.SetPerson(view);
                     continue;
                 }
                 bool keep = premier;
@@ -976,9 +979,10 @@ public static class WorldMapScenario
                     {
                         if (actor.kingdom != city.kingdom) actor.joinKingdom(city.kingdom);
                         actor.joinCity(city);
-                        city.GetOffice()?.SetActor(actor);
-                        if (city.leader != actor) city.setLeader(actor, true);
-                        keep = city.leader == actor;
+                        (dataSeat ? CityLeaders.Seat(city) : city.GetOffice())?.SetActor(actor);
+                        // 城主按人认(纯净地图下 setLeader 就是任城官职、原版 City.leader 空着，见 CityLeaders)
+                        if (CityLeaders.CityOf(actor) != city) city.setLeader(actor, true);
+                        keep = CityLeaders.CityOf(actor) == city;
                     }
                 }
                 catch (Exception exception)
@@ -1369,7 +1373,7 @@ public static class WorldMapScenario
                         float missing = people - CityPopulationSystem.GetTotal(city);
                         if (missing > 0f)
                             CityPopulationSystem.AddBackground(city, SocialClass.Peasant, planned.culture ?? "",
-                                planned.species ?? polity.species ?? city.leader?.asset?.id ?? SpeciesFor(planned.culture),
+                                planned.species ?? polity.species ?? city.LeaderBody()?.asset?.id ?? SpeciesFor(planned.culture),
                                 IdeologyPopulationSystem.GetDominant(city), missing);
                         _develop.Enqueue((city, people));
                     }
@@ -3384,7 +3388,8 @@ public static class WorldMapScenario
                     HashSet<long> kept = empire.GetProtectedDirectCityIds();
                     LogService.LogWarning($"[EmpireCraft][世界地图] {empire.GetEmpireName()} 设 {data.Name} 没成：{region.Count} 城，" +
                                           $"京畿留着的 {region.Count(city => kept.Contains(city.id))} 城，战时 {empire.HasTerritorialWar()}，" +
-                                          $"政体 {empire.CoreKingdom.GetRegime()?.type}，城里可任官的人 {region.Sum(city => city.units?.Count(unit => unit != null && unit.isAlive() && unit.isAdult() && !unit.isKing()) ?? 0)}");
+                                          $"政体 {empire.CoreKingdom.GetRegime()?.type}，城里可任官的人 {region.Sum(city => city.units?.Count(unit => unit != null && unit.isAlive() && unit.isAdult() && !unit.isKing()) ?? 0)}，" +
+                                          $"有城主的城 {region.Count(city => city.HasLeaderPerson())}");
                     continue;
                 }
                 _divided = true;

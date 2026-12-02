@@ -154,7 +154,7 @@ public static class NativeFaithSystem
     // asType：立古神时按民间型立(创教时 ReligionPatch 按文化定成了教会/伊斯兰，这里改回并按古神名库取名)
     private static Religion Found(City city, Religion old, FaithType? asType = null, string culture = null, string sphere = null)
     {
-        Actor founder = Founder(city);
+        Actor founder = Founder(city, out bool fresh);
         if (founder == null) return null;
         Religion religion;
         try
@@ -164,9 +164,14 @@ public static class NativeFaithSystem
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][宗教] {city.data.name} 立本土宗教失败: {exception.Message}");
+            CityLeaderSummon.Release(founder, fresh);
             return null;
         }
-        if (religion?.data == null) return null;
+        if (religion?.data == null)
+        {
+            CityLeaderSummon.Release(founder, fresh);
+            return null;
+        }
         if (asType != null)
         {
             ReligionFaith.Record(religion, asType.Value);
@@ -183,6 +188,8 @@ public static class NativeFaithSystem
         string text = string.Format(LM.Get("religion_founded_log"), founder.getName(), city.GetCityName(), religion.name);
         TranslateHelper.LogEventMessage(text, city.kingdom);
         if (asType != null) ReligionChronicle.Record(religion, ReligionChronicle.KindFounding, text);
+        // 立成了也并回(城官职照旧留着)：刚落成的城主只是给原版立教当底子，留着就一直是实体(人在城官职上，月度并入不收他)
+        CityLeaderSummon.Release(founder, fresh);
         return religion;
     }
 
@@ -198,11 +205,12 @@ public static class NativeFaithSystem
         return string.IsNullOrEmpty(sphere) ? null : ReligionFaith.PickName("oldgods_" + sphere.ToLowerInvariant(), 3);
     }
 
-    // 立教者：本城城主，没有就从本城人口里补一位(见 CityPopulationSystem.SpawnOfficial)，再没有才是都城的君主
-    private static Actor Founder(City city)
+    // 立教者：本城城主，没有就从本城人口里补一位(见 CityPopulationSystem.SpawnOfficial)，再没有才是都城的君主。
+    // 城主纯净地图下多是纯数据人(见 CityLeaders)：这时落成(fresh 为真)，没立成并回人口
+    private static Actor Founder(City city, out bool fresh)
     {
-        Actor leader = city.leader;
-        if (Alive(leader) && leader.hasCulture() && leader.city == city) return leader;
+        Actor leader = CityLeaderSummon.Take(city, actor => Alive(actor) && actor.hasCulture() && actor.city == city, out fresh);
+        if (leader != null) return leader;
         Actor official = CityPopulationSystem.SpawnOfficial(city, city.kingdom);
         if (Alive(official) && official.hasCulture()) return official;
         Actor king = city.isCapitalCity() ? city.kingdom.king : null;

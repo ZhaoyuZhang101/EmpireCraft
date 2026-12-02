@@ -188,7 +188,8 @@ public readonly struct PersonView
     }
 
     public bool IsKing => Body != null && Body.isKing();
-    public bool IsCityLeader => Body != null && Body.isCityLeader();
+    // 城主：原版城主实体，或纯净地图下城官职的任上者(多是纯数据人，见 CityLeaders)
+    public bool IsCityLeader => CityLeaders.CityOf(this) != null;
 
     // 在朝(在任官员、君主、城主)：有实体的看实体；虚拟族人看扩展数据记的在任(纯净地图下的数据官员)，再看族谱记下的官名
     public bool OnOffice

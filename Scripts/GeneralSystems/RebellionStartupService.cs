@@ -36,7 +36,7 @@ public static class RebellionStartupService
             }
             var candidates = city.units.Where(actor => actor != null && actor.isAlive() && actor.isAdult() &&
                                                        actor.kingdom == rebel && !actor.isWarrior() &&
-                                                       !actor.isKing() && !actor.isCityLeader() &&
+                                                       !actor.isKing() && !actor.IsCityLeaderPerson() &&
                                                        actor.equipment != null && actor.CanFoundCivKingdom())
                 .OrderByDescending(actor => actor.stats["health"]).ToList();
             int adults = city.units.Count(actor => actor != null && actor.isAlive() && actor.isAdult());

@@ -503,7 +503,9 @@ public static partial class CompanySystem
             List<SpecificClan> fit = local.Where(clan => clan.id != royal).ToList();
             if (fit.Count > 0) return fit[(int)(Math.Abs(seed) % fit.Count)];
         }
-        SpecificClan leader = city.leader != null && !city.leader.isRekt() ? city.leader.GetSpecificClan() : null;
+        // 城主的宗族(纯净地图下城主是纯数据人，按族谱认，见 CityLeaders)
+        PersonView boss = city.LeaderPerson();
+        SpecificClan leader = boss.Exists ? Regimes.FactionPeople.ClanOf(boss) : null;
         return leader != null && leader.id != royal ? leader : null;
     }
 

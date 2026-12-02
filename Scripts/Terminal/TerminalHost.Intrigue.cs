@@ -49,7 +49,7 @@ public static partial class TerminalHost
     private static readonly LawType[] Charges = { LawType.贪污, LawType.受贿, LawType.滥用职权, LawType.玩忽职守, LawType.私通敌国, LawType.谋反 };
 
     // 本国的要人：中枢各官职的现任、各城的长官。按人认(2026-12-01 第 7 期)：纯净地图下中枢官员是纯数据，
-    // 照官职表上的任上者列(OfficeObject.GetHolder)，编号是人物编号；城主仍是实体
+    // 照官职表上的任上者列(OfficeObject.GetHolder)，编号是人物编号；城主也按人认(12-02 第 7 期第 4 步，多是纯数据人，见 CityLeaders)
     private static List<(PersonView person, string post)> Notables(Seat seat)
     {
         var found = new List<(PersonView, string)>();
@@ -61,12 +61,28 @@ public static partial class TerminalHost
             found.Add((person, post));
         }
         Empire empire = OwnEmpire(seat);
+        // 帝国官职表连各城的城官职也算在内：城主不在这里列，下面按城列(以前大帝国的名单被城主占满，中枢的官排不上)
         if (empire != null)
             foreach (OfficeObject office in empire.data.centerOffice?.GetAllOffices(empire) ?? new List<OfficeObject>())
-                if (office != null) Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""));
-        foreach (City city in seat.Realm.cities ?? new List<City>())
-            if (city?.data != null && !city.isRekt()) Take(PersonView.Of(city.leader), city.data.name);
+                if (office != null && !(office.is_local && office.meta_object is City))
+                    Take(office.GetHolder(), TerminalIntel.Strip(office.GetOfficeName(office.meta_object) ?? ""));
+        // 各城的长官：先本国与流官行政区的(朝廷管得着账的城)，再帝国里其余各国的——范围同以前
+        // (以前靠官职表里的城官职带进来，诸侯、藩属的城主也在列，照旧能构陷、问罪)
+        foreach (City city in AuditCities(seat))
+            if (city?.data != null && !city.isRekt()) Take(CityHead(city, empire != null), city.data.name);
+        if (empire != null)
+            foreach (City city in empire.AllCities())
+                if (city?.data != null && !city.isRekt()) Take(CityHead(city, true), city.data.name);
         return found;
+    }
+
+    // 一城的长官：城主这个人(见 CityLeaders)。inTable=这城的城官职在帝国官职表里：有小人的模式、古战的城没有原版城主实体时，
+    // 照以前看城官职上记的人(以前这些城是按官职表列的)
+    private static PersonView CityHead(City city, bool inTable)
+    {
+        PersonView leader = city.LeaderPerson();
+        if (leader.Exists || !inTable || CityLeaders.DataMode(city)) return leader;
+        return city.GetOffice()?.GetHolder() ?? default;
     }
 
     // 从要人里按编号挑一位(没挑着给空)

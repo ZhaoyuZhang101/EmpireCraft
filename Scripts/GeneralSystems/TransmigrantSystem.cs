@@ -501,7 +501,9 @@ public static partial class TransmigrantSystem
         state.chairman_elected_at = World.world.getCurWorldTime();
         state.chairman_terms = 1;
         Actor commander = Realize(kingdom, state, state.seats[1], city);
-        if (commander != null && city.leader == null) city.setLeader(commander, true);
+        // 城主之位空着才由驻县办主任接任：按人认(纯净地图下城主是城官职上的纯数据人，原版 City.leader 一直空着，
+        // 以前这里会顶掉已补上的城主)；setLeader 纯净地图下就是任城官职(见 CityLeaders.Appoint)
+        if (commander != null && !city.HasLeaderPerson()) city.setLeader(commander, true);
         foreach ((int index, TalentKind kind) in new[] { (2, TalentKind.Minister), (5, TalentKind.Minister), (8, TalentKind.General) })
         {
             Actor actor = Realize(kingdom, state, state.seats[index], city);
@@ -689,7 +691,8 @@ public static partial class TransmigrantSystem
     public static void InstallRuler(Kingdom kingdom, Actor actor)
     {
         if (actor == null || kingdom.king == actor) return;
-        if (actor.isCityLeader() && actor.city != null) actor.city.removeLeader();
+        // 原是城主的先卸任(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
+        CityLeaderSummon.StepDown(actor);
         if (kingdom.hasKing()) kingdom.removeKing();
         OfficeObject office = kingdom.GetOffice();
         if (office != null)

@@ -3816,7 +3816,7 @@ public class Empire : MetaObject<EmpireData>
     {
         Kingdom core = CoreKingdom;
         City capital = core?.capital;
-        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || actor.isCityLeader() ||
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || CityLeaders.CityOf(actor) != null ||
             capital?.data == null || capital.isRekt()) return;
         if (actor.city != capital) actor.joinCity(capital);
         if (actor.kingdom != core) actor.setKingdom(core);
@@ -5473,9 +5473,8 @@ public class Empire : MetaObject<EmpireData>
 
         if (createAdministration)
         {
-            Actor local = capital?.hasLeader() == true && IsEligible(capital.leader)
-                ? capital.leader
-                : capital?.getUnits()?.FirstOrDefault(IsEligible);
+            // 治所的城主主政(纯净地图下多是纯数据人，见 CityLeaders)：这时落成，设不成由调用方按 fresh 并回
+            Actor local = CityLeaderSummon.Take(capital, IsEligible, out fresh) ?? capital?.getUnits()?.FirstOrDefault(IsEligible);
             if (local != null) return local;
         }
 
@@ -5627,6 +5626,8 @@ public class Empire : MetaObject<EmpireData>
         king.ClearDisposedKingdom();
         capital.removeFromCurrentKingdom();
         capital.removeLeader();
+        // 受封的原是别城的城主(纯净地图下按城官职认)：那城的城主之位也空出来，不兼着当国君
+        CityLeaderSummon.StepDown(king);
         Kingdom kingdom = World.world.kingdoms.makeNewCivKingdom(king, pLog:false);
         kingdom.copyMetasFromOtherKingdom(pKingdom);
         kingdom.updateColor(pKingdom.getColor());

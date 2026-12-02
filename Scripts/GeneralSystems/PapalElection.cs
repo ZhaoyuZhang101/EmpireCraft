@@ -100,7 +100,7 @@ public static class PapalElection
 
     private static IEnumerable<Actor> Candidates(City city) =>
         (city?.units ?? new List<Actor>()).ToList().Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                                                    actor.isAdult() && !actor.isKing() && !actor.isCityLeader() &&
+                                                                    actor.isAdult() && !actor.isKing() && CityLeaders.CityOf(actor) == null &&
                                                                     actor.isUnitFitToRule());
 
     private static bool SameHouse(Actor a, Actor b) =>

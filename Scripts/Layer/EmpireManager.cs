@@ -529,18 +529,22 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         {
             return true;
         }
-        Actor fallbackKing = FindFallbackKingCandidate(kingdom);
+        Actor fallbackKing = FindFallbackKingCandidate(kingdom, out bool fresh);
         if (fallbackKing == null)
         {
             return false;
         }
 
         fallbackKing.removeFromArmy();
-        if (fallbackKing.isCityLeader() && fallbackKing.city != null)
-        {
-            fallbackKing.city.removeLeader();
-        }
+        // 原是城主的，城主之位空出来(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
+        CityLeaderSummon.StepDown(fallbackKing);
         kingdom.setKing(fallbackKing);
+        if (fresh && kingdom.king != fallbackKing)
+        {
+            // 没立上：为这件事刚落成的城主并回人口
+            CityLeaderSummon.Release(fallbackKing, true);
+            return kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt();
+        }
         if (kingdom.capital != null)
         {
             fallbackKing.joinCity(kingdom.capital);
@@ -549,8 +553,10 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         return kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt();
     }
 
-    private static Actor FindFallbackKingCandidate(Kingdom kingdom)
+    // fresh：挑中的是为这件事刚落成的纯数据城主
+    private static Actor FindFallbackKingCandidate(Kingdom kingdom, out bool fresh)
     {
+        fresh = false;
         if (kingdom?.cities != null)
         {
             for (int i = 0; i < kingdom.cities.Count; i++)
@@ -580,6 +586,17 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
                 {
                     return actor;
                 }
+            }
+        }
+
+        // 纯净地图下城里几乎没有实体，城主多是纯数据人(见 CityLeaders)：都城的城主先、再各城城主，这时落成
+        if (kingdom?.cities != null)
+        {
+            foreach (City city in kingdom.cities.OrderByDescending(city => city == kingdom.capital))
+            {
+                if (city == null || city.isRekt()) continue;
+                Actor leader = CityLeaderSummon.Take(city, IsValidFallbackKingCandidate, out fresh);
+                if (leader != null) return leader;
             }
         }
 

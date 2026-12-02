@@ -1,6 +1,6 @@
 // 城市忠诚：游戏里是原版二十几条加上模组自己的几条(正统、苛政、屠城之恨……)逐条加总。服务器里原版那些条没有，
 // 只剩模组的几条、加起来在零上下，每座城都像要叛离：不上缴、动辄起事。这里补几条底子(写法是服务器自己的，量级照原版：
-// 每条正负十几到三十)：都城、本国之城、离都城远近、文化、宗教、新近打下、君主在位久暂、有没有城主。模组的几条照旧叠在上面。
+// 每条正负十几到三十)：都城、本国之城、离都城远近、文化、宗教、新近打下、君主在位久暂、有没有城主(按人认)。模组的几条照旧叠在上面。
 //# hand City: getLoyalty
 using System;
 using System.Runtime.CompilerServices;
@@ -69,7 +69,9 @@ internal static class ShimLoyalty
             if (!realm.hasKing()) return -10;
             return realm.data.timestamp_king_rule > 0d && Date.getYearsSince(realm.data.timestamp_king_rule) >= 5 ? 5 : 0;
         });
-        Add("server_leader", city => city.hasLeader() ? 5 : -5);
+        // 有没有城主按人认：核心一律按纯净地图跑，城主是城官职上的纯数据人、原版 City.leader 留空(见 CityLeaders)，
+        // 以前只认原版城主实体，城主改纯数据后全图一律 -5
+        Add("server_leader", city => EmpireCraft.Scripts.GeneralSystems.CityLeaders.HasLeaderPerson(city) ? 5 : -5);
     }
 
     private static void Add(string id, LoyaltyDelegateCalc calc)

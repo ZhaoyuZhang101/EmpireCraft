@@ -1419,7 +1419,8 @@ public static class CityExtension
         if (victim == null) return 0f;
         if (victim.IsEmperor()) return OccupationCaptureEmperorChance;
         if (victim.isKing()) return OccupationCaptureKingChance;
-        if (victim.isCityLeader()) return OccupationCaptureLordChance;
+        // 城主按城官职认(纯净地图下城主落成的实体原版 isCityLeader 为假，见 CityLeaderChecks)
+        if (victim.IsCityLeaderPerson()) return OccupationCaptureLordChance;
         return 0f;
     }
 
@@ -1448,7 +1449,8 @@ public static class CityExtension
             }
         }
 
-        Actor leader = city.hasLeader() ? city.leader : null;
+        // 城主有实体的看他站在哪块地；纯净地图下城主多是没有实体的纯数据人(见 CityLeaders)，另由 TryCaptureDataLord 办
+        Actor leader = city.LeaderBody();
         if (leader != null && !leader.isRekt() && leader.isAlive())
         {
             if (!zoneOccupationMode || leader.current_tile?.zone == zone)
@@ -1567,7 +1569,12 @@ public static class CityExtension
         }
 
         Actor victim = city.FindOccupationCaptureTarget(zone, zoneOccupationMode);
-        if (victim == null || victim.kingdom == null || victim.kingdom == occupier)
+        if (victim == null)
+        {
+            return city.TryCaptureDataLord(occupier, zone, capturer, zoneOccupationMode);
+        }
+
+        if (victim.kingdom == null || victim.kingdom == occupier)
         {
             return false;
         }
@@ -1671,7 +1678,7 @@ public static class CityExtension
             return true;
         }
 
-        if (victim.isCityLeader())
+        if (victim.IsCityLeaderPerson())
         {
             if (zoneOccupationMode)
             {
@@ -1688,6 +1695,67 @@ public static class CityExtension
         }
 
         return false;
+    }
+
+    // 捉纯数据城主(纯净地图)：城主是城官职上没有实体的人(见 CityLeaders)，站不到哪块地上——当他坐镇城心(以前的城主实体
+    // 就任时走到城心)，敌军占到城心那块地才可能被捉，几率、赏罚同实体城主：捉人者记政绩、夺其名望，整城失守
+    private static bool TryCaptureDataLord(this City city, Kingdom occupier, TileZone zone, Actor capturer, bool zoneOccupationMode)
+    {
+        if (!CityLeaders.DataMode(city)) return false;
+        PersonView lord = city.LeaderPerson();
+        if (!lord.Exists || !lord.Alive || lord.Body != null || lord.Kingdom == null || lord.Kingdom == occupier) return false;
+        if (zoneOccupationMode && zone != city.getTile()?.zone) return false;
+        if (UnityEngine.Random.value > OccupationCaptureLordChance) return false;
+
+        Actor captureActor = capturer;
+        if (captureActor == null || captureActor.isRekt() || captureActor.kingdom != occupier)
+        {
+            captureActor = occupier.king;
+        }
+
+        if (captureActor != null && !captureActor.isRekt())
+        {
+            if (captureActor.GetIdentity() != null)
+            {
+                captureActor.GetIdentity().TotalPerformance += OccupationCaptureLordPerformanceReward;
+            }
+
+            int capturedInfluence = lord.Renown;
+            if (captureActor.data != null && capturedInfluence > 0)
+            {
+                captureActor.data.renown += capturedInfluence;
+                lord.AddRenown(-capturedInfluence);
+            }
+        }
+
+        Kingdom lordKingdom = lord.Kingdom;
+        if (zoneOccupationMode)
+        {
+            city.ForceOccupyAllRemainingZones(occupier);
+            city.CheckFinishedCapture();
+        }
+        else
+        {
+            city.finishCapture(occupier);
+        }
+
+        // 同 TranslateHelper.LogOccupationCaptureEvent，被捉的人按名字记(官名 + 人名)
+        string capturerName = TranslateHelper.GetActorFullLogName(captureActor);
+        if (string.IsNullOrWhiteSpace(capturerName)) capturerName = captureActor?.getName() ?? "";
+        string officeName = city.GetOffice()?.GetOfficeName(city);
+        string template = LM.Get("log_actor_full_name_format");
+        string victimName = string.IsNullOrWhiteSpace(officeName) ? lord.Name
+            : string.IsNullOrWhiteSpace(template) || template == "log_actor_full_name_format" ? officeName + " " + lord.Name
+            : template.Replace("$office$", officeName).Replace("$actor$", lord.Name);
+        string resultText = LM.Get("occupation_capture_result_lord");
+        new WorldLogMessage(EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLogLibrary.occupation_capture_event_log,
+            capturerName, victimName, resultText)
+        {
+            color_special1 = captureActor?.getColor()._color_text ?? Toolbox.color_log_good,
+            color_special2 = lordKingdom?.getColor()._color_text ?? Toolbox.color_log_warning,
+            color_special3 = lordKingdom?.getColor()._color_text ?? Toolbox.color_log_warning
+        }.RecordIntoEmpire(occupier.GetEmpire());
+        return true;
     }
 
     // 与 GetFinishedCaptureWinner 内部选取逻辑保持一致（同一敌对阵营不算敌对占领、
@@ -1829,19 +1897,21 @@ public static class CityExtension
     // 走这条分支而不是下面的国王分支）的城主真正阵亡时，如果城市已经被单一敌对
     // 政权合计占领到 70% 以上，直接判定整城归于占领地块最多的一方，不再等占领率追上动态门槛或等下一次
     // 随机的"占领捕获事件"来结算。
-    public static void TryResolveCityLeaderDeathAnnexation(this Actor deceased)
+    // ledCity：他做城主的城，身故收尾之前先记下(纯净地图下城主是城官职的任上者，原版 isCityLeader 认不出，身故入口卸任后
+    // 也查不到了，见 ActorPatch.DieOnce)；没给的照原版城主实体认。纯数据城主没有实体，不会阵亡，族谱身故不走这里
+    public static void TryResolveCityLeaderDeathAnnexation(this Actor deceased, City ledCity = null)
     {
         if (!EnableRulerDeathAnnexation)
         {
             return;
         }
 
-        if (deceased == null || !deceased.isCityLeader())
+        if (deceased == null)
         {
             return;
         }
 
-        City city = deceased.city;
+        City city = ledCity ?? (deceased.isCityLeader() ? deceased.city : null);
         if (city == null || city.isRekt())
         {
             return;
@@ -2028,9 +2098,11 @@ public static class CityExtension
                     continue;
                 }
 
-                Actor collapseLeader = otherCity.leader;
-                if (collapseLeader == null || collapseLeader.isRekt())
+                // 各城由城主本人立国(纯净地图下城主多是纯数据人，见 CityLeaders，这时才落成，没立成并回人口)，没有城主取城里随便一位
+                Actor collapseLeader = CityLeaderSummon.Take(otherCity, actor => actor.CanFoundCivKingdom(), out bool freshLeader);
+                if (collapseLeader == null)
                 {
+                    freshLeader = false;
                     collapseLeader = otherCity.units?.FirstOrDefault(actor => actor != null && !actor.isRekt());
                 }
 
@@ -2040,8 +2112,9 @@ public static class CityExtension
                 }
 
                 // 打着的仗里国君死在被占的都城、王国瓦解：照原规矩收尾，不许自立的闸放行(见 SecessionGate)
-                EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
+                Kingdom fellApart = EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
                     otherCity.makeOwnKingdom(collapseLeader, pRebellion: false, pFellApart: true));
+                if (fellApart == null) CityLeaderSummon.Release(collapseLeader, freshLeader);
                 otherCity.ClearOccupiedStatus();
             }
 
@@ -2164,6 +2237,9 @@ public static class CityExtension
                 city_type = cityType
             };
         }
+        // 纯净地图：城主是旧城官职上的人(多是纯数据人，见 CityLeaders)，新设官职前先记下，改制后挂回新官职
+        // (以前只挂回原版城主实体，改一次制丢一批纯数据城主)
+        PersonView sitting = CityLeaders.DataMode(city) && !city.hasLeader() ? city.LeaderPerson() : default;
         OfficeObject officeObject2 = new OfficeObject();
         officeObject2.InitialOffice(citySetting);
         officeObject2.regimeType = city.kingdom.GetRegime().type;
@@ -2172,6 +2248,10 @@ public static class CityExtension
         if (city.hasLeader())
         {
             officeObject2.SetActor(city.leader);
+        }
+        else if (sitting.Exists)
+        {
+            officeObject2.SetPerson(sitting);
         }
         city.SetOffice(officeObject2);
     }

@@ -58,6 +58,8 @@ public static class ShanrangSystem
             Actor best;
             Kingdom tribe;
             int votes = -1;
+            // 推出来的是为这次推举刚落成的纯数据城主(见下)：没立成并回人口
+            bool fresh = false;
             if (TribalCouncilSystem.Active(empire) && TribalCouncilSystem.Members(empire).Count > 0)
             {
                 List<(Actor actor, Kingdom tribe)> candidates = Candidates(empire, ruler);
@@ -70,21 +72,32 @@ public static class ShanrangSystem
             }
             else
             {
-                (best, tribe) = Worthiest(empire, ruler);
-                if (best == null || best == ruler || tribe == null) continue;
-                if (Score(best, tribe) < Score(ruler, empire.CoreKingdom) * Margin + MarginFlat) continue;
+                // 按人比(纯净地图下城主多是纯数据人，见 CityLeaders)，推出来的那一刻才落成
+                (PersonView worthiest, Kingdom worthiestTribe) = Worthiest(empire, ruler);
+                tribe = worthiestTribe;
+                if (!worthiest.Alive || worthiest.Id == ruler.data.id || tribe == null) continue;
+                if (Score(worthiest, tribe) < Score(ruler, empire.CoreKingdom) * Margin + MarginFlat) continue;
+                best = PartyPeople.Embody(worthiest, Fit, out fresh);
+                if (best == null) continue;
             }
             string previous = abdicate ? ruler.getName() : last.name;
             string chosen = tribe == empire.CoreKingdom ? best.getName() : tribe.GetKingdomName() + best.getName();
             try
             {
-                if (!Install(empire, best, tribe)) continue;
+                if (!Install(empire, best, tribe))
+                {
+                    CityLeaderSummon.Release(best, fresh);
+                    continue;
+                }
             }
             catch (global::System.Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][禅让] {empire.GetEmpireName()} 推举共主失败: {exception.Message}");
+                CityLeaderSummon.Release(best, fresh);
                 continue;
             }
+            // 推出的是本部的城主：城主之位空出来(共主不兼城主，见 CityLeaderSummon.StepDown)
+            CityLeaderSummon.StepDown(best);
             Actor installed = empire.Emperor ?? best;
             if (succeeded && installed != ruler) DropInterimReign(empire, ruler.data.id, ruler.name);
             LastRuler[empire.id] = (installed.data.id, installed.getName());
@@ -130,28 +143,47 @@ public static class ShanrangSystem
     internal static float Score(Actor actor, Kingdom tribe)
     {
         if (actor?.data == null) return 0f;
-        int age = actor.getAge();
-        return actor.data.renown + PerCity * (tribe?.cities?.Count ?? 0) + (age >= PrimeMin && age <= PrimeMax ? 10f : 0f) -
-               (age >= OldAge ? 25f : 0f);
+        return Score(actor.data.renown, actor.getAge(), tribe);
     }
+
+    // 同上，按人(纯数据城主看人物视图记的名望、岁数)
+    internal static float Score(PersonView person, Kingdom tribe)
+    {
+        if (person.Body != null) return Score(person.Body, tribe);
+        return person.Alive ? Score(person.Renown, person.Age, tribe) : 0f;
+    }
+
+    private static float Score(int renown, int age, Kingdom tribe) =>
+        renown + PerCity * (tribe?.cities?.Count ?? 0) + (age >= PrimeMin && age <= PrimeMax ? 10f : 0f) - (age >= OldAge ? 25f : 0f);
 
     private static bool Fit(Actor actor) =>
         actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.isUnitFitToRule();
 
-    // 候选：共主之部各城的城主、共事它的各部首领(不含 ruler)
-    internal static List<(Actor actor, Kingdom tribe)> Candidates(Empire empire, Actor ruler)
+    // 候选：共主之部各城的城主、共事它的各部首领(不含 ruler)。城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：
+    // 有实体的照 Fit 判，没有的看在世、成年，推出来的那一刻才落成(见 Monthly)
+    internal static List<(PersonView person, Kingdom tribe)> CandidatePeople(Empire empire, Actor ruler)
     {
         Kingdom core = empire.CoreKingdom;
-        var candidates = new List<(Actor actor, Kingdom tribe)>();
+        long rulerId = ruler?.data?.id ?? -1L;
+        var candidates = new List<(PersonView person, Kingdom tribe)>();
         foreach (City city in core?.cities ?? new List<City>())
-            if (Fit(city?.leader) && city.leader != ruler && !city.leader.isKing()) candidates.Add((city.leader, core));
+        {
+            PersonView leader = city.LeaderPerson();
+            if (!(leader.Body != null ? Fit(leader.Body) : leader.Alive && leader.Adult) || leader.Id == rulerId || leader.IsKing) continue;
+            candidates.Add((leader, core));
+        }
         foreach (Kingdom tribe in TribalFissionService.VassalsOf(empire))
-            if (Fit(tribe.king) && tribe.hasCapital() && tribe.king != ruler) candidates.Add((tribe.king, tribe));
+            if (Fit(tribe.king) && tribe.hasCapital() && tribe.king != ruler) candidates.Add((PersonView.Of(tribe.king), tribe));
         return candidates;
     }
 
-    private static (Actor actor, Kingdom tribe) Worthiest(Empire empire, Actor ruler) =>
-        Candidates(empire, ruler).OrderByDescending(entry => Score(entry.actor, entry.tribe)).FirstOrDefault();
+    // 有实体的候选(诸部议事会计票、议事会界面只认实体，见 TribalCouncilSystem.Tally)：纯数据城主不在其列
+    internal static List<(Actor actor, Kingdom tribe)> Candidates(Empire empire, Actor ruler) =>
+        CandidatePeople(empire, ruler).Where(entry => entry.person.Body != null)
+            .Select(entry => (entry.person.Body, entry.tribe)).ToList();
+
+    private static (PersonView person, Kingdom tribe) Worthiest(Empire empire, Actor ruler) =>
+        CandidatePeople(empire, ruler).OrderByDescending(entry => Score(entry.person, entry.tribe)).FirstOrDefault();
 
     private static bool Install(Empire empire, Actor best, Kingdom tribe)
     {

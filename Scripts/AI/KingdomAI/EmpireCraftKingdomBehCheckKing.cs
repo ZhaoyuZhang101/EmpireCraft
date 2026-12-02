@@ -283,13 +283,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
     
     public void MakeKingAndMoveToCapital(Kingdom pKingdom, Actor pNewKing)
     {
-        if (pNewKing.hasCity())
-        {
-            pNewKing.removeFromArmy();
-            if (pNewKing.isCityLeader())
-            {
-                pNewKing.city.removeLeader();
-            }
-        }
+        if (pNewKing.hasCity()) pNewKing.removeFromArmy();
+        // 原是城主的，城主之位空出来(纯净地图下城主是城官职的任上者，即位时刚落成的原版 City.leader 是空的，按官职认，见 CityLeaderSummon)
+        CityLeaderSummon.StepDown(pNewKing);
     }
 }

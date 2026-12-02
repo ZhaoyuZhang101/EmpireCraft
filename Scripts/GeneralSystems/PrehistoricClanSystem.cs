@@ -207,7 +207,7 @@ public static class PrehistoricClanSystem
 
     private static bool Noble(Actor actor, bool warriors = false)
     {
-        if (actor.isKing() || actor.isCityLeader()) return true;
+        if (actor.isKing() || actor.IsCityLeaderPerson()) return true;
         SocialClass socialClass = actor.GetOrCreate().socialClass;
         return socialClass is SocialClass.Noble or SocialClass.Officer || warriors && socialClass == SocialClass.Army;
     }

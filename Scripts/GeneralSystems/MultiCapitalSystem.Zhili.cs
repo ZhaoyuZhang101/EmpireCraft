@@ -112,7 +112,7 @@ public static partial class MultiCapitalSystem
         if (current != null) zhili.removeKing();
         // 同继位就国：先卸下军职、城主之职(见 EmpireCraftKingdomBehCheckKing.MakeKingAndMoveToCapital)
         heir.removeFromArmy();
-        if (heir.isCityLeader()) heir.city?.removeLeader();
+        CityLeaderSummon.StepDown(heir);
         OfficeObject office = zhili.GetOffice();
         if (office != null)
         {

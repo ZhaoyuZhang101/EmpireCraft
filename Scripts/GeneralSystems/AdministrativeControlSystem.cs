@@ -762,8 +762,9 @@ public static class AdministrativeControlSystem
         // 不许自立(见 SecessionGate)：管不到的、飞地、水土北归都不放出；立国前要先给城补首领，在这里先问
         if (SecessionGate.Forbids("放给当地首领", seed.data.name)) return null;
         Kingdom former = seed.kingdom;
-        if (!seed.hasLeader()) CityPopulationSystem.EnsureLeader(seed);
-        Actor leader = LocalLeader(seed);
+        // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；自立那一刻才落成，没立成并回人口
+        if (!seed.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(seed);
+        Actor leader = LocalLeader(seed, out bool fresh);
         if (leader == null) return null;
         Kingdom local;
         try
@@ -773,9 +774,14 @@ public static class AdministrativeControlSystem
         catch (Exception error)
         {
             LogService.LogWarning($"[EmpireCraft][扩张上限] {seed.data.name} 自立失败: {error.Message}");
+            CityLeaderSummon.Release(leader, fresh);
             return null;
         }
-        if (local == null || local.isRekt() || seed.kingdom != local) return null;
+        if (local == null || local.isRekt() || seed.kingdom != local)
+        {
+            CityLeaderSummon.Release(leader, fresh);
+            return null;
+        }
         foreach (City city in cluster.Skip(1))
             if (Valid(city) && city.kingdom == former) city.joinAnotherKingdom(local);
         foreach (City city in cluster)
@@ -789,14 +795,14 @@ public static class AdministrativeControlSystem
         return local;
     }
 
-    private static Actor LocalLeader(City city)
+    // 当地首领：城主出面(纯数据城主这时落成，fresh 为真)，其次城里的贵族、名望高的人
+    private static Actor LocalLeader(City city, out bool fresh)
     {
-        Actor current = city.leader;
-        if (current != null && !current.isRekt() && current.isAlive() && current.isAdult() && !current.isKing() &&
-            current.isUnitFitToRule()) return current;
-        return (city.units ?? new List<Actor>()).ToList()
-            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() &&
-                            actor.isUnitFitToRule())
+        static bool Fit(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                                        !actor.isKing() && actor.isUnitFitToRule();
+        Actor current = CityLeaderSummon.Take(city, Fit, out fresh);
+        if (current != null) return current;
+        return (city.units ?? new List<Actor>()).ToList().Where(Fit)
             .OrderByDescending(actor => actor.GetOrCreate().socialClass == SocialClass.Noble)
             .ThenByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
     }

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using ai;
 using ai.behaviours;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
@@ -21,7 +22,17 @@ public class EmpireCraftCityBehCheckLeader : GameAICityBase
     public override Type OriginalBeh => typeof(CityBehCheckLeader);
     public override BehResult execute(City pCity)
     {
-        if (pCity.isNeutral() || !pCity.units.Any()) return BehResult.Continue;
+        if (pCity.isNeutral()) return BehResult.Continue;
+        // 纯净地图：城主是城官职上的纯数据人(见 CityLeaders)，城里一个实体都没有也照常补；成年、在押这些由官职复核管
+        // (OfficeManager.ReviewVirtualHolders)，这里只记城主的族谱身份
+        if (CityLeaders.DataMode(pCity))
+        {
+            PersonView leader = pCity.LeaderPerson();
+            if (leader.Exists) pCity.SetPersonalIdentity(leader.Identity);
+            else CityPopulationSystem.EnsureLeader(pCity);
+            return BehResult.Continue;
+        }
+        if (!pCity.units.Any()) return BehResult.Continue;
         CheckLeaderClan(pCity);
         CheckFindLeader(pCity);
         return BehResult.Continue;

@@ -2265,7 +2265,7 @@ public static partial class InstitutionSystem
             if (soldier == null || soldier.isRekt() || !soldier.isAlive() || !soldier.isWarrior() ||
                 soldier.isKing() || soldier.kingdom != source) continue;
             soldier.removeFromArmy();
-            if (soldier.isCityLeader()) soldier.city.removeLeader();
+            CityLeaderSummon.StepDown(soldier);
             soldier.joinCity(destination);
             transferred++;
         }

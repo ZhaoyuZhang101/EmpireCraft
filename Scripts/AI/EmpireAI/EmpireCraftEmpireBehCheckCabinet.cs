@@ -170,9 +170,14 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
                 var religionAreas = kingdom.cities
                     .Where(c => c?.data != null && !c.isRekt())
                     .OrderByDescending(c => c.countWarriors());
+                // 只收有实体的城主(纯净地图下城主多是纯数据人，见 CityLeaders)：选帝侯会选、帝国议会、席位授夺都按实体算票
+                // (Empire.GetCabinetMembers 只给有实体的，封建内阁照旧是实体，见 Empire.AddCabinetMember 上的说明)，
+                // 没有实体的城主进了名单也不投票、不列席，白占教会三席的名额，把后面有实体的挤掉。
+                // 等君主改纯数据(第 5 步)投票改按人算时，这里再一并按人收
                 religionLeaderList.AddRange(from area in religionAreas
-                    where area.hasLeader() && area.leader?.data != null
-                    select area.leader.id);
+                    let leader = area.LeaderBody()
+                    where leader?.data != null && !leader.isRekt() && leader.isAlive()
+                    select leader.id);
             }
         }
         religionLeaderList = religionLeaderList.Distinct().Take(3).ToList();
@@ -188,15 +193,16 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         religionLeaderList.AddRange(normalKingList);
         empire.data.CabinetMembers = religionLeaderList;
 
+        // 生平按人记(教会席位的城主可以没有实体)
         foreach (long electorId in religionLeaderList.Where(id => id > 0 && !previousElectors.Contains(id)))
         {
-            world.units.get(electorId)?.RecordPersonalHistory(LM.Get("personal_history_became_elector"));
+            PersonView.Of(electorId, -1L).Note(LM.Get("personal_history_became_elector"));
         }
 
         long chiefElector = religionLeaderList.FirstOrDefault(id => id > 0);
         if (chiefElector > 0 && chiefElector != previousChiefElector)
         {
-            world.units.get(chiefElector)?.RecordPersonalHistory(LM.Get("personal_history_became_chief_elector"));
+            PersonView.Of(chiefElector, -1L).Note(LM.Get("personal_history_became_chief_elector"));
         }
     }
 }

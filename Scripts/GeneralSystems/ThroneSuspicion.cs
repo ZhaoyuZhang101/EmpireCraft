@@ -153,7 +153,9 @@ public static class ThroneSuspicion
             actor.GetOffice()?.RemoveActor();
             actor.EndOffice();
         }
-        if (actor.isCityLeader() && actor.city != null && actor.city != seat) actor.city.removeLeader();
+        // 别城的城主之位(纯净地图下按城官职认，见 CityLeaders)；驻地的城主之位立国时一并空出
+        City led = CityLeaders.CityOf(actor);
+        if (led != null && led != seat) led.removeLeader();
         if (actor.city != seat) actor.joinCity(seat);
     }
 

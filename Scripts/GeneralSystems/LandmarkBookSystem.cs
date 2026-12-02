@@ -565,7 +565,9 @@ public static class LandmarkBookSystem
 
     private static void InfluenceFromCity(City city)
     {
-        if (city == null || city.isRekt() || city.units == null || city.units.Count == 0) return;
+        // 城里有人才算(纯净地图下城主也没有实体，多数城一个实体都没有，按人口认，见 CityLeaderChecks.Peopled)：
+        // 以前写"城里没有单位就不算"，名著对本城理念的推动、向邻城的外溢只剩有君主实体的都城还在跑
+        if (!CityLeaderChecks.Peopled(city)) return;
         Dictionary<PartyIdeology, float> influences = GetCityBookInfluences(city);
         // 手抄本出不了城，雕版印刷开始外溢到邻城，机械印刷外溢更广(见 MediaSystem)；
         // 通达层算好后(用户 2026-11-06，见 ConnectivitySystem)外溢到每座邻城再乘两城之间的通达强度：隔山隔江的邻城读到得少

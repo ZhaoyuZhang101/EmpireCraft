@@ -218,7 +218,7 @@ public static class EmpirePartitionSystem
         {
             // 原来是别国君主、城主的先卸下
             if (ruler.isKing() && ruler.kingdom != null) ruler.kingdom.removeKing();
-            if (ruler.isCityLeader() && ruler.city != null) ruler.city.removeLeader();
+            CityLeaderSummon.StepDown(ruler);
             ruler.removeFromArmy();
             // 新都所在的成员国：新都那座城自立为新朝核心，其余的城仍按划分随成员国走
             plan.CoreCities.Remove(seat);
@@ -324,7 +324,9 @@ public static class EmpirePartitionSystem
         {
             if (person == null || !person.is_alive || person.id == self.id) continue;
             Actor actor = person.is_virtual ? null : person._actor;
-            if (actor != null && (actor.isKing() || actor.IsEmperor() || actor.isCityLeader() || actor.IsOnOffice())) continue;
+            // 君主、城主、在任官不随迁；纯净地图下城主、官员多是没有实体的数据人，按扩展数据记的在任认(城主之位就是城官职，见 CityLeaders)
+            if (actor != null ? actor.isKing() || actor.IsEmperor() || CityLeaders.CityOf(actor) != null || actor.IsOnOffice()
+                    : PersonView.Of(person).InOffice) continue;
             bool sibling = self.father > 0 && person.father == self.father || self.mother > 0 && person.mother == self.mother;
             long cityId = actor?.city?.data?.id ?? person.virtual_city_id;
             bool atCourt = court?.data != null && cityId == court.data.id;
@@ -989,7 +991,7 @@ public static class EmpirePartitionSystem
     {
         Kingdom core = empire.CoreKingdom;
         PrinceStruggleSystem.Note(core, successor, note);
-        if (successor.isCityLeader() && successor.city != null) successor.city.removeLeader();
+        CityLeaderSummon.StepDown(successor);
         successor.removeFromArmy();
         OfficeObject office = core.GetOffice();
         if (office != null)

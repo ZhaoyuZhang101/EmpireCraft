@@ -93,9 +93,11 @@ public static class StateSettlementSystem
     private static bool Enabled => PopulationMode &&
         WorldLawLibrary.world_law_kingdom_expansion.isEnabled();
 
+    // 建城人只给原版建城提供物种、文化的底子(不派人、不看人在哪)：源城城主的实体，没有就君主。
+    // 纯净地图下城主多是没有实体的纯数据人(见 CityLeaders)，不为这个落成，就是君主
     private static Actor Founder(Kingdom owner, City source)
     {
-        Actor actor = source?.leader;
+        Actor actor = source?.LeaderBody();
         if (actor == null || actor.isRekt() || !actor.isAlive() || actor.kingdom != owner) actor = owner?.king;
         return actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom == owner ? actor : null;
     }
@@ -759,9 +761,11 @@ public static class StateSettlementSystem
                 CityPopulationSystem.Census(city, population, keepBackground: true, preserveSmallGroups: true);
                 CityPopulationSystem.EnsureLeader(city);
                 CityPopulationSystem.Census(city, population, keepBackground: true, preserveSmallGroups: true);
-                if ((CityStateService.IsCityState(city.kingdom) || TribalFissionService.IsTribal(city.kingdom)) &&
-                    city.kingdom.cities.Count > 1 &&
-                    (city.leader == null || !city.leader.isAdult() || !city.leader.isUnitFitToRule()))
+                // 城邦、部落名下多出来的新城由城主分出去立国：城主还没补上(或不成年、不能立国)就等下一轮。
+                // 城主按人认——纯净地图下是城官职上的纯数据人，原版 City.leader 一直空着，以前在这里一直回 recovery
+                bool spins = (CityStateService.IsCityState(city.kingdom) || TribalFissionService.IsTribal(city.kingdom)) &&
+                             city.kingdom.cities.Count > 1;
+                if (spins && !CanFound(city.LeaderPerson()))
                 { state.status = "recovery"; return; }
                 if (project.create_fief)
                 {
@@ -769,8 +773,18 @@ public static class StateSettlementSystem
                 }
                 else
                 {
-                    CityStateService.OnCityBuilt(city, city.leader);
-                    TribalFissionService.OnCityBuilt(city, city.leader);
+                    // 城主本人出面分出新城邦、新部落：纯数据城主这时才落成，没分出去的并回人口
+                    bool fresh = false;
+                    Actor founder = spins ? CityLeaderSummon.Take(city, FoundsRealm, out fresh) : null;
+                    try
+                    {
+                        CityStateService.OnCityBuilt(city, founder);
+                        TribalFissionService.OnCityBuilt(city, founder);
+                    }
+                    finally
+                    {
+                        if (founder != null && !founder.isKing()) CityLeaderSummon.Release(founder, fresh);
+                    }
                 }
                 project.politics_done = true;
             }
@@ -800,6 +814,13 @@ public static class StateSettlementSystem
         }
     }
 
+    // 城主能出面立国(同原版 isUnitFitToRule，再要成年)：有实体的照实体判；纯数据城主按族谱判，他的国就是所在城的国
+    private static bool CanFound(PersonView leader) =>
+        leader.Exists && leader.Alive && leader.Adult &&
+        (leader.Body != null ? leader.Body.isUnitFitToRule() : leader.Kingdom?.isCiv() == true);
+
+    private static bool FoundsRealm(Actor actor) => actor.isAdult() && actor.isUnitFitToRule();
+
     private static bool FinishFief(Kingdom payer, StateSettlementProject project, City city)
     {
         Empire empire = payer.GetEmpire();
@@ -808,8 +829,10 @@ public static class StateSettlementSystem
         if (fief == null)
         {
             if (EnfeoffmentHelper.IsRealmCapital(city)) return false;
-            Actor leader = city.leader;
-            if (leader == null || !leader.isAdult() || !leader.isUnitFitToRule()) return false;
+            // 封君是新城的城主本人：纯净地图下城主多是纯数据人(见 CityLeaders，原版 City.leader 空着，以前这里一直返回、
+            // 项目每轮回 recovery 卡住)，立国这一刻才落成，没立成并回人口
+            Actor leader = CityLeaderSummon.Take(city, FoundsRealm, out bool fresh);
+            if (leader == null) return false;
             // 复用城市立国入口，只拆新建城市，不把旧法理下的其它城市一起划走。
             Kingdom previous = city.kingdom;
             // 新城立封国：受命立国，不许自立的闸放行(见 SecessionGate)
@@ -818,6 +841,7 @@ public static class StateSettlementSystem
             {
                 if (fief == null && city.kingdom != previous) fief = city.kingdom;
                 if (fief != null) project.fief = fief.id;
+                else CityLeaderSummon.Release(leader, fresh);
             }
             if (fief == null) return false;
         }

@@ -75,6 +75,9 @@ public partial class Plot
 
 public partial class PlotAsset
 {
+    // 谁能发起：模组的前置整段接管(同游戏里，见 PlotAssetPatch.canBeDoneByRole；城主身份同原版只认原版城主实体，
+    // 纯数据城主落成后靠官身认)。不许内联，免得调用处绕过前置、跟游戏里不一样
+    [MethodImpl(P.N)]
     public bool canBeDoneByRole(Actor pActor) =>
         can_be_done_by_king && pActor.isKing() || can_be_done_by_leader && pActor.isCityLeader() ||
         can_be_done_by_clan_member && pActor.hasClan();

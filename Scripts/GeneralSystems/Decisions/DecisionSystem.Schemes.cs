@@ -264,7 +264,8 @@ public static partial class DecisionSystem
         long id = person.Id;
         if ((wanted & SchemeRole.King) != 0 && (body != null ? body.isKing() : person.Kingdom?.king?.data != null && person.Kingdom.king.data.id == id))
             roles |= SchemeRole.King;
-        if ((wanted & SchemeRole.CityLeader) != 0 && (body != null ? body.isCityLeader() : person.City?.leader?.data != null && person.City.leader.data.id == id))
+        // 城主：原版城主实体，或纯净地图下城官职的任上者(多是纯数据人，落成了原版 City.leader 也是空的，见 CityLeaders)
+        if ((wanted & SchemeRole.CityLeader) != 0 && person.IsCityLeader)
             roles |= SchemeRole.CityLeader;
         if ((wanted & SchemeRole.ClanChief) != 0 && body != null && body.clan != null && body.clan.getChief() == body)
             roles |= SchemeRole.ClanChief;

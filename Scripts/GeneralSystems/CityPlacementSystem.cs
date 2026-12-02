@@ -81,9 +81,9 @@ public static class CityPlacementSystem
         if (founder != null && !founder.isRekt() && CultureService.GetNativeCultureObject(culture) is Culture native &&
             founder.culture != native)
             founder.setCulture(native);
-        // 建城人：落成的官员，没有就本城城主、本国君主、本国随便一位活着的人
+        // 建城人：落成的官员，没有就本城城主(有实体的；纯净地图下城主多是纯数据人，见 CityLeaders)、本国君主、本国随便一位活着的人
         bool Fits(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.kingdom == owner;
-        if (!Fits(founder)) founder = source.leader;
+        if (!Fits(founder)) founder = source.LeaderBody();
         if (!Fits(founder)) founder = owner.king;
         if (!Fits(founder)) founder = owner.units?.FirstOrDefault(Fits);
         if (!Fits(founder))

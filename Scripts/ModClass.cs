@@ -119,6 +119,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         using (FrameProfiler.Measure("后台·纯净地图")) EmpireCraft.Scripts.GeneralSystems.PureMapMode.Tick();
         // 人物表：朝堂人物按实体同步、族谱里没有实体的人建条目(见 People)
         EmpireCraft.Scripts.GeneralSystems.People.Tick();
+        // 纯净地图：读档后头一帧把原版城主实体转成纯数据城主(只一次，见 CityLeaders)
+        EmpireCraft.Scripts.GeneralSystems.CityLeaders.TickConversion();
         EmpireCraft.Scripts.GeneralSystems.MapWallSystem.Tick();
         // 无人区：加载完头一帧划区、改过地形停手后重划(暂停时也做，见 WildernessSystem.Tick)
         EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();

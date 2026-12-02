@@ -39,6 +39,8 @@ public class RenownPatch : GamePatch
 
     public static void After(Actor __instance, int __state) => RenownSystem.ScaleVanilla(__instance, __state);
 
+    // 只管原版城主实体：纯净地图下城主是纯数据人、原版 City.leader 空着，原版这 +1 本就不给他；
+    // 他的名望按在任官员的官品年入走名册年结(RenownSystem.Income)，不在这里
     public static void CityBefore(City __instance, out (Actor leader, int renown) __state)
     {
         Actor leader = __instance != null && __instance.hasLeader() ? __instance.leader : null;

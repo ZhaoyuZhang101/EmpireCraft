@@ -188,7 +188,7 @@ public static class PuppetStateSystem
             actor.GetOffice()?.RemoveActor();
             actor.EndOffice();
         }
-        if (actor.isCityLeader() && actor.city != null) actor.city.removeLeader();
+        CityLeaderSummon.StepDown(actor);
     }
 
     public static void Release(Kingdom puppet, string historyKey)

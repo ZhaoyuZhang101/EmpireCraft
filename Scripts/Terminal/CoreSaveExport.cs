@@ -332,6 +332,8 @@ public static partial class CoreSaveExport
             ["cu"] = Id(city.culture),
             ["la"] = Id(city.language),
             ["re"] = Id(city.religion),
+            // 只记原版城主实体(还没转换的旧档)：纯净地图下城主是城官职上的纯数据人、原版 City.leader 留空，随模组那份数据的
+            // 官职表交过去照旧在任(见 CityLeaders)；不能把人物编号写进来——核心读档会当成城主实体接回
             ["lead"] = Person(city.leader) ? city.leader.getID() : JValue.CreateNull(),
             ["z"] = new JArray(city.zones.Where(zone => zone != null).Select(zone => zone.id)),
             ["cc"] = new JArray(city.city_center.x, city.city_center.y),

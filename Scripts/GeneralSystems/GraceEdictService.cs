@@ -124,6 +124,8 @@ public static class GraceEdictService
         // 推恩：受命立国，不许自立的闸放行(见 SecessionGate)
         Kingdom cityFief = SecessionGate.Sanctioned(() => city.makeOwnKingdom(son));
         if (cityFief == null) return false;
+        // 受封的次子原是别城的城主(纯净地图下按城官职认)：那城的城主之位空出来，不兼着当国君
+        CityLeaderSummon.StepDown(son);
         cityFief.SetRegimeType(parentRegime.type);
         cityFief.LoadRegime();
         Regime regime = cityFief.GetRegime();
@@ -146,7 +148,8 @@ public static class GraceEdictService
     internal static void Crown(Kingdom fief, Actor heir)
     {
         heir.removeFromArmy();
-        if (heir.isCityLeader()) heir.city.removeLeader();
+        // 原是城主的，城主之位空出来(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
+        CityLeaderSummon.StepDown(heir);
         OfficeObject office = fief.GetOffice();
         if (office == null)
         {

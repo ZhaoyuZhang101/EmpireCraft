@@ -49,7 +49,8 @@ public static class CityLedgerSupply
                 {
                     if (other.getResourcesAmount(resource.id) >= resource.supply_bound_take) continue;
                     CityResourceTransferSystem.Move(city, other, resource.id, resource.supply_give);
-                    city.data.timer_supply = Cooldown(city.hasLeader() ? city.leader.stats["multiplier_supply_timer"] : 1f);
+                    // 城主的转运倍率(纯净地图下城主是纯数据人，按特质算，见 CityLeaderBonus.SupplyMultiplier)
+                    city.data.timer_supply = Cooldown(CityLeaderBonus.SupplyMultiplier(city));
                     return BehResult.Continue;
                 }
             }

@@ -281,6 +281,8 @@ internal static class WorldSave
         saved["cu"] = Id(city.culture);
         saved["la"] = Id(city.language);
         saved["re"] = Id(city.religion);
+        // 只记原版城主实体：核心按纯净地图跑，城主是城官职上的纯数据人(City.leader 留空)，记在模组那份数据的官职表里随档走，这里是空的；
+        // 不能把人物编号写进来——读档时会被当成城主实体接回(见 LoadActors)
         saved["lead"] = Id(city.leader);
         saved["z"] = new JArray(city.zones.Select(zone => zone.id));
         if (city._city_tile != null) saved["t"] = city._city_tile.data.tile_id;
@@ -761,6 +763,8 @@ internal static class WorldSave
             Kingdom kingdom = world.kingdoms.get(Ref(item["d"]?["id"]));
             if (kingdom != null) kingdom.king = world.units.get(Ref(item["king"]));
         }
+        // 城主实体：只有城主改纯数据以前的旧档才有，读完档头一步由模组转成纯数据城主(见 CityLeaders.TickConversion，
+        // 核心每步也走模组的每帧更新)；新档这里是空的，城主在官职表里
         foreach (JObject item in Items("cities"))
         {
             City city = world.cities.get(Ref(item["d"]?["id"]));
@@ -966,7 +970,8 @@ internal static class WorldSave
             Mix(ref realms, city.id);
             MixText(ref realms, city.name);
             Mix(ref realms, city.kingdom?.id ?? -1);
-            Mix(ref realms, city.leader?.id ?? -1);
+            // 城主按人认(纯数据城主在官职表里，原版城主实体同一个编号；旧档读回、转成纯数据前后都是同一个数)
+            Mix(ref realms, EmpireCraft.Scripts.GeneralSystems.CityLeaders.LeaderPerson(city).Id);
             Mix(ref realms, city.zones.Count);
             Mix(ref realms, city.units.Count);
         }

@@ -999,9 +999,16 @@ public class CityPatch : GamePatch
         __result = false;
         return false;
     }
-    public static void removeLeader(City __instance)
+    public static bool removeLeader(City __instance)
     {
-        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
+        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
+        // 纯净地图：城主是城官职上的纯数据人(见 CityLeaders)，卸任就是官职出缺；原版字段本来就空着，原版本体(清字段、记历任城主离任)不用跑
+        // (读档还没转换的旧档照下面卸)
+        if (CityLeaders.DataMode(__instance) && __instance.leader == null)
+        {
+            CityLeaders.Vacate(__instance);
+            return false;
+        }
         if (__instance.leader!=null)
         {
             if (__instance.leader.HasOfficeIdentity())
@@ -1010,11 +1017,19 @@ public class CityPatch : GamePatch
                 office.RemoveOffice();
             }
         }
+        return true;
     }
 
     public static bool setLeader(City __instance, Actor pActor, bool pNew)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
+        // 纯净地图：不设原版 City.leader，改成城官职任上这个人(见 CityLeaders.Appoint)。读档时原版照存档接回城主实体，
+        // 读完再一并转成纯数据(见 CityLeaders.TickConversion)
+        if (CityLeaders.DataMode(__instance) && Config.game_loaded && !SmoothLoader.isLoading())
+        {
+            if (pActor != null && __instance.kingdom?.king != pActor) CityLeaders.Appoint(__instance, pActor);
+            return false;
+        }
         if (pActor != null && __instance.kingdom.king != pActor)
         {
             __instance.leader = pActor;

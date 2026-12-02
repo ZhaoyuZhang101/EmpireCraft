@@ -185,7 +185,7 @@ public static class IdeologyDynamicsSystem
             List<PartyIdeology> emerging = targets.Where(ideology => !local.ContainsKey(ideology)).ToList();
             List<Actor> conformists = city.units.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
                     actor.isAdult() &&
-                    !actor.isKing() && !actor.isCityLeader() && actor.GetFaction()?.IsParty != true &&
+                    !actor.isKing() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
                     IdeologyPopulationSystem.Get(actor) == founding)
                 .ToList();
             int quota = conformists.Count == 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(conformists.Count * share));
@@ -429,7 +429,7 @@ public static class IdeologyDynamicsSystem
         {
             if (city?.units == null || city.isRekt()) continue;
             List<Actor> candidates = city.units.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
-                    !actor.isKing() && !actor.isCityLeader() && actor.GetFaction()?.IsParty != true &&
+                    !actor.isKing() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
                     IdeologyPopulationSystem.Get(actor) != to &&
                     (!from.HasValue || IdeologyPopulationSystem.Get(actor) == from.Value))
                 .ToList();

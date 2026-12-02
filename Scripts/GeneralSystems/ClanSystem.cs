@@ -1697,7 +1697,7 @@ public class PersonalClanIdentity
             honoraryOfficial = OfficialRankSystem.Of(actor).Key ??
                                string.Join("_", culture, "honoraryofficial", identity.peerageType.ToString(), identity.honoraryOfficial);
             officialLevel = DynastyNaming.RankKey(actor.kingdom.GetRegime().type, identity.officialLevel,
-                actor.isCityLeader() ? actor.city : actor.kingdom);
+                CityLeaders.CityOf(actor) is { } seat ? seat : actor.kingdom);
         }
         if (actor.GetOffice() != null)
         {

@@ -138,15 +138,22 @@ public static class KingdomIdentityEvents
     // 原版建文化、语言、宗教、书的函数都要一个实体：本城城主、君主(人在本城)、城里别的成年实体(都要合 accept)，
     // 无小人时从本城人口里请一位读书人落成(用上了照常是普通人，下次并入时回到人口数据里，见 CityPopulationSystem.SpawnScholar)。
     // 请人前先看 mayCall(调用方按本城查好的前提：读书人的文化、语言随本城)；请来的不合 accept 当场并回。
-    // spawned：这人是为这件事刚请来的——后面没办成要交 Discard 并回。
-    // 【第 4、5 步要处理】城主、君主改纯数据后前两条拿不到实体，只剩城里的实体与请来的读书人；
-    // 若要仍以城主、君主之名创立，需在这里把他们落成(用完并回)，或改写创立者字段(Culture/Language/Religion.data.creator_*、书的作者)
+    // spawned：这人是为这件事刚请来的(或刚落成的城主)——后面没办成要交 Discard 并回。
+    // 城主(第 4 步已按人认)：纯净地图下多是纯数据人(见 CityLeaders)，仍以城主之名创立——这时落成，合不上 accept 的当场并回。
+    // 【第 5 步要处理】君主改纯数据后第二条拿不到实体，要同样落成(用完并回)，或改写创立者字段(Culture/Language/Religion.data.creator_*、书的作者)
     private static Actor Founder(Kingdom kingdom, City city, Func<Actor, bool> accept, out bool spawned, bool mayCall = true)
     {
         spawned = false;
+        _summonedLeader = null;
         city ??= kingdom?.capital;
         if (city?.data == null || city.isRekt()) return null;
-        if (Fits(city.leader, city, accept)) return city.leader;
+        Actor leader = CityLeaderSummon.Take(city, actor => Fits(actor, city, accept), out bool fresh);
+        if (leader != null)
+        {
+            spawned = fresh;
+            if (fresh) _summonedLeader = leader;
+            return leader;
+        }
         if (Fits(kingdom?.king, city, accept)) return kingdom.king;
         if (city.units != null)
             foreach (Actor actor in city.units)
@@ -168,7 +175,22 @@ public static class KingdomIdentityEvents
     // 为这件事请来的读书人没用上：当场并回人口
     private static void Discard(Actor founder, bool spawned)
     {
+        if (founder != null && founder == _summonedLeader) _summonedLeader = null;
         if (spawned && founder?.data != null && !founder.isRekt()) PersonRef.Release(founder, true);
+    }
+
+    // 上一次 Founder 为这件事刚落成的城主(不是请来的读书人，也不是地图上本来就有的)
+    private static Actor _summonedLeader;
+
+    // 事办成了：刚落成的城主并回人口(城官职照旧留着，见 CityLeaderSummon.Release)。他只是给原版建文化、语言、宗教、书的函数当底子，
+    // 不并回的话人在城官职上、月度并入不收他(见 CityPopulationSystem.PureNotable)，从此一直是实体——写书每国每年都有机会，
+    // 时间一长各国都城的城主陆续都成了实体，和城主改纯数据的本意相反。创立者的名字原版当场抄进了文化/语言/宗教/书的数据里，不靠实体。
+    // 请来的读书人办成后照旧留着(普通人，下次并入时回到人口数据里)；地图上本来就有的人不动
+    private static void Settle(Actor founder)
+    {
+        if (founder == null || founder != _summonedLeader) return;
+        _summonedLeader = null;
+        if (founder.data != null && !founder.isRekt()) CityLeaderSummon.Release(founder, true);
     }
 
     private static bool Usable(Actor actor, City city) =>
@@ -215,6 +237,7 @@ public static class KingdomIdentityEvents
                 founder.joinLanguage(language);
                 language.forceConvertSameSpeciesAroundUnit(founder);
                 created = true;
+                Settle(founder);
             }
         }
         kingdom.setLanguage(language);
@@ -259,6 +282,7 @@ public static class KingdomIdentityEvents
                 culture.forceConvertSameSpeciesAroundUnit(founder);
                 kingdom.setCulture(culture);
                 created = true;
+                Settle(founder);
             }
         }
         // 国中没有文化的城：先照城的主流文化接回原版文化对象，再用国家的
@@ -311,6 +335,7 @@ public static class KingdomIdentityEvents
         _religions++;
         TranslateHelper.LogEventMessage(string.Format(LM.Get("religion_founded_log"), founder.getName(), capital.GetCityName(),
             religion.name), kingdom);
+        Settle(founder);
     }
 
     #endregion
@@ -364,6 +389,7 @@ public static class KingdomIdentityEvents
         }
         city.culture = split;
         World.world.cultures.setDirtyCities();
+        Settle(founder);
         _splits++;
         TranslateHelper.LogEventMessage(string.Format(LM.Get("identity_culture_divide"), kingdom.GetKingdomName(), city.GetCityName(),
             culture.name, split.name), kingdom);
@@ -416,6 +442,7 @@ public static class KingdomIdentityEvents
             split.forceConvertSameSpeciesAroundUnit(founder);
         }
         BackgroundReligionSystem.Convert(city, split, religion);
+        Settle(founder);
         string text = string.Format(LM.Get("identity_religion_schism"), kingdom.GetKingdomName(), city.GetCityName(), religion.name, split.name);
         // 创教时(ReligionPatch)记下的"某某创立"用的是改名前的名字，清掉，由分立那条起头
         ReligionChronicle.Clear(split);
@@ -455,6 +482,7 @@ public static class KingdomIdentityEvents
         }
         _books++;
         TranslateHelper.LogEventOnly(string.Format(LM.Get("identity_new_book"), kingdom.GetKingdomName(), author.getName(), book.name), kingdom);
+        Settle(author);
     }
 
     // 执笔人：君主所在的城能藏书就是君主，否则挑一座能藏书的城(都城优先)找创立者(城主、城里的实体，无小人时请一位读书人)；

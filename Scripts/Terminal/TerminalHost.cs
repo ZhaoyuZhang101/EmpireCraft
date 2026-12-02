@@ -1334,7 +1334,9 @@ public static partial class TerminalHost
             if (clarity < 2)
             {
                 row["people"] = clarity == 0 ? people : TerminalIntel.RoundSig(people, 1);
-                if (city.leader != null && city.leader.isAlive()) row["leader"] = city.leader.getName();
+                // 城主按人认(纯净地图下多是没有实体的纯数据人，见 CityLeaders)
+                PersonView leader = city.LeaderPerson();
+                if (leader.Exists) row["leader"] = leader.Name;
             }
             if (clarity == 0 && !details)
                 row["villages"] = RuralSettlementSystem.InCity(city)?.Count ?? 0;
@@ -1360,7 +1362,7 @@ public static partial class TerminalHost
     // 人物的外貌依据(用户 2026-11-12 "预制大概20来个人物立绘要求能换装，换发型胡子面部纹理肤色瞳色，用于表现客户端的各个人物")：
     // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(君主自己买来换上的衣着;冠帽;发式，见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)。
     // 长什么样不在这里定——手机按这几样挑一套预制的立绘，再拿人物编号定细处(脸型、胡子…)，同一个人每回都是同一张脸(见网页的 lookParts)
-    // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、统领、官员、平人；肤色照人物表记的长相(表型与深浅，
+    // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、统领、城主、官员、平人；肤色照人物表记的长相(表型与深浅，
     // 同地图上的小人、游戏里的头像，见 People)，人物表还没定长相的给空(手机照文化配)；衣着是君主自己买的，没有实体的人没有
     internal static string Look(PersonView person, Kingdom realm)
     {
@@ -1369,9 +1371,9 @@ public static partial class TerminalHost
         try
         {
             Kingdom kingdom = person.Kingdom ?? realm;
-            // 挂名统领(纯净地图下没有实体，见 CorpsSystem.Generals)照统领穿戴
+            // 挂名统领(纯净地图下没有实体，见 CorpsSystem.Generals)照统领穿戴；城主按人认(纯净地图下多是纯数据人，见 CityLeaders)
             string role = realm != null && realm.IsHeir(person.Identity) ? "heir"
-                : CorpsSystem.IsGeneral(person) ? "general" : person.OnOffice ? "minister" : "commoner";
+                : CorpsSystem.IsGeneral(person) ? "general" : person.IsCityLeader ? "governor" : person.OnOffice ? "minister" : "commoner";
             return LookText(person.Male, person.Age, role, kingdom, "", SkinOf(person.Record));
         }
         catch (Exception)
@@ -1386,9 +1388,13 @@ public static partial class TerminalHost
         try
         {
             Kingdom kingdom = actor.kingdom;
+            // 纯净地图下为办事落成的城主不设原版 City.leader、按城官职认(见 CityLeaders)：他有官身，得在官员之前认，不然成了官员的穿戴；
+            // 原版城主实体(有小人的模式、古战的城)照旧先认官员再认城主，显示不变
+            bool dataLeader = PureMapMode.Enabled && !actor.isCityLeader() && actor.IsCityLeaderPerson();
             string role = actor.isKing() ? RulerRole(kingdom)
                 : kingdom != null && kingdom.GetHeir() == actor ? "heir"
                 : CorpsSystem.IsGeneral(actor) ? "general"
+                : dataLeader ? "governor"
                 : actor.HasOfficeIdentity() ? "minister"
                 : actor.city != null && actor.city.leader == actor ? "governor" : "commoner";
             return LookText(actor.isSexMale(), actor.getAge(), role, kingdom, WearOf(actor), SkinOf(actor));

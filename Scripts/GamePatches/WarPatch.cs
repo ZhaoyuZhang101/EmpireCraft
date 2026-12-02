@@ -796,8 +796,8 @@ public class WarPatch: GamePatch
             ["defender"] = GetPolityHistoryName(mainDefender),
             ["type"] = GetWarHistoryType(war)
         };
-        Actor attackerLeader = GetSideLeader(war._list_attackers, mainAttacker);
-        Actor defenderLeader = GetSideLeader(war._list_defenders, mainDefender);
+        long attackerLeader = GetSideLeader(war._list_attackers, mainAttacker);
+        long defenderLeader = GetSideLeader(war._list_defenders, mainDefender);
         var recordedEmpires = new HashSet<long>();
         RecordWarHistoryForSide(war._list_attackers, recordInfo, defenderLeader, mainDefender, historyType,
             recordedEmpires);
@@ -806,7 +806,7 @@ public class WarPatch: GamePatch
     }
 
     private static void RecordWarHistoryForSide(IEnumerable<Kingdom> side, Dictionary<string, string> recordInfo,
-        Actor enemyLeader, Kingdom enemyKingdom, EmpireHistoryType historyType, HashSet<long> recordedEmpires)
+        long enemyLeader, Kingdom enemyKingdom, EmpireHistoryType historyType, HashSet<long> recordedEmpires)
     {
         if (side == null) return;
         foreach (Kingdom kingdom in side)
@@ -814,35 +814,39 @@ public class WarPatch: GamePatch
             if (kingdom == null || kingdom.isRekt()) continue;
             Empire empire = kingdom.GetEmpire();
             if (empire == null || empire.IsArchived() || empire.isRekt() || !recordedEmpires.Add(empire.id)) continue;
-            empire.RecordHistory(historyType, recordInfo, actorId: enemyLeader?.id ?? -1L,
+            empire.RecordHistory(historyType, recordInfo, actorId: enemyLeader,
                 kingdomId: enemyKingdom?.id ?? -1L);
         }
     }
 
-    private static Actor GetSideLeader(IEnumerable<Kingdom> side, Kingdom preferredKingdom)
+    // 史书记的"对方之主"(人物编号，没有为 -1)
+    private static long GetSideLeader(IEnumerable<Kingdom> side, Kingdom preferredKingdom)
     {
-        Actor preferredLeader = GetKingdomLeader(preferredKingdom);
-        if (preferredLeader != null) return preferredLeader;
-        if (side == null) return null;
+        long preferredLeader = GetKingdomLeader(preferredKingdom);
+        if (preferredLeader > 0) return preferredLeader;
+        if (side == null) return -1L;
         foreach (Kingdom kingdom in side)
         {
-            Actor leader = GetKingdomLeader(kingdom);
-            if (leader != null) return leader;
+            long leader = GetKingdomLeader(kingdom);
+            if (leader > 0) return leader;
         }
-        return null;
+        return -1L;
     }
 
-    private static Actor GetKingdomLeader(Kingdom kingdom)
+    // 君主；无君时都城或任一城的城主(按人认：纯净地图下城主多是纯数据人，原版 City.leader 留空，见 CityLeaders)
+    private static long GetKingdomLeader(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt()) return null;
-        if (kingdom.king != null) return kingdom.king;
-        if (kingdom.capital != null && kingdom.capital.hasLeader()) return kingdom.capital.leader;
-        if (kingdom.cities == null) return null;
+        if (kingdom == null || kingdom.isRekt()) return -1L;
+        if (kingdom.king != null) return kingdom.king.id;
+        PersonView leader = kingdom.capital.LeaderPerson();
+        if (leader.Exists) return leader.Id;
+        if (kingdom.cities == null) return -1L;
         foreach (City city in kingdom.cities)
         {
-            if (city != null && city.hasLeader()) return city.leader;
+            leader = city.LeaderPerson();
+            if (leader.Exists) return leader.Id;
         }
-        return null;
+        return -1L;
     }
 
     private static string GetPolityHistoryName(Kingdom kingdom)

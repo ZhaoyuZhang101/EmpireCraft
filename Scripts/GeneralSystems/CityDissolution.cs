@@ -87,10 +87,16 @@ public static class CityDissolution
 
     private static void MoveUnits(City city, City destination)
     {
+        // 城主卸任、随众迁走：纯净地图下城主是城官职上的纯数据人(见 CityLeaders)，不在 units 里，族谱记的城改到去处
+        if (CityLeaders.DataMode(city) && city.LeaderPerson() is { Exists: true, Body: null } lord)
+        {
+            city.removeLeader();
+            lord.MoveTo(destination);
+        }
         foreach (Actor unit in city.units.ToList())
         {
             if (unit?.data == null || unit.isRekt() || !unit.isAlive()) continue;
-            if (unit.isCityLeader() && unit.city == city) city.removeLeader();
+            if (CityLeaders.CityOf(unit) == city) city.removeLeader();
             unit.joinCity(destination);
         }
     }

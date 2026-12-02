@@ -7,6 +7,9 @@ public static class EmpireCraftLoyaltyLibrary
     public static void init()
     {
         var lib = AssetManager.loyalty_library;
+        // 原版按城主算的几项(才干离心、特质相性、通都城、异族、亚种、同族)：纯净地图下城主是纯数据人、原版 City.leader 空着，
+        // 按城主这个人照原版算法补(用户 2026-12-02 定"照原样按人补，各城忠诚大体不变"，见 CityLeaderBonus)；先包，下面计时再包在外面
+        EmpireCraft.Scripts.GeneralSystems.CityLeaderBonus.WrapVanillaLoyalty();
         lib.add(new LoyaltyAsset()
         {
             id = "low_mandate",

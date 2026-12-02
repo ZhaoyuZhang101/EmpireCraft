@@ -165,7 +165,9 @@ public static class WorldMapReligion
     {
         if (holy?.data == null) return null;
         CityPopulationSystem.EnsureLeader(holy);
-        Actor founder = holy.leader;
+        // 创教人只给原版造教提供底子(古已有之的教，创立记录随后清掉)：圣城城主的实体，没有就君主。
+        // 纯净地图下城主多是纯数据人(见 CityLeaders)，不为这个落成
+        Actor founder = holy.LeaderBody();
         if (founder == null || founder.isRekt() || founder.subspecies == null) founder = holy.kingdom?.king;
         if (founder == null || founder.isRekt() || founder.subspecies == null || founder.kingdom == null) return null;
         Religion religion = World.world.religions.newReligion(founder, false);

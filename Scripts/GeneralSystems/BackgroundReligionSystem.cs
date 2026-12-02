@@ -87,6 +87,9 @@ public static class BackgroundReligionSystem
         if (cities.Count == 0) return;
 
         SyncRulers();
+        // 纯数据城主(纯净地图)照原版城主的决策把城的文化、无教之城的宗教改成自己的(见 CityLeaderBonus.FollowLeader)；
+        // 先改，本年传教按改过的算
+        foreach (City city in cities) CityLeaderBonus.FollowLeader(city);
         Ranges.Clear();
         // 势能按年初的宗教分布算：本年改信的城不当年就往下传
         var faith = new Dictionary<City, Religion>();
@@ -319,6 +322,8 @@ public static class BackgroundReligionSystem
                 if (!Alive(actor) || actor.isKing() || CityPopulationSystem.IsVehicle(actor)) continue;
                 if (actor == city.leader || !actor.hasReligion() || actor.religion == old) actor.setReligion(religion);
             }
+        // 纯净地图下城主是城官职上的纯数据人(原版 City.leader 空着，见 CityLeaders)：同实体城主一并改信，记进人物表
+        if (city.leader == null) CityLeaderBonus.SetReligion(city.LeaderPerson(), religion);
         Kingdom kingdom = city.kingdom;
         if (kingdom?.data == null || kingdom.capital != city || kingdom.hasReligion()) return;
         kingdom.setReligion(religion);

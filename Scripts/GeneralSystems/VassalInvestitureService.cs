@@ -216,7 +216,7 @@ public static class VassalInvestitureService
     {
         if (vassal == null || vassal.isRekt() || replacement == null || replacement.isRekt()) return false;
         replacement.removeFromArmy();
-        if (replacement.isCityLeader()) replacement.city.removeLeader();
+        CityLeaderSummon.StepDown(replacement);
         if (vassal.capital != null && !vassal.capital.isRekt() && replacement.city != vassal.capital)
             replacement.joinCity(vassal.capital);
         OfficeObject office = vassal.GetOffice();

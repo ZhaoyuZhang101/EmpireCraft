@@ -1,4 +1,5 @@
 ﻿using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
 using UnityEngine;
 
@@ -23,15 +24,21 @@ public static class CreateProvinceButton
         {
             if (pTile.zone_city.kingdom.IsEmpire())
             {
-                Empire empire = pTile.zone_city.kingdom.GetEmpire();
+                City city = pTile.zone_city;
+                Empire empire = city.kingdom.GetEmpire();
+                // 省长：城主本人(纯净地图下城主多是纯数据人，见 CityLeaders，这时才落成)，没有就城里随便一位；
+                // 一个人都没有就不设(以前城主为空、城里又没实体时原版 GetRandom 越界抛异常)
+                Actor governor = CityLeaderSummon.Take(city, actor => actor.CanFoundCivKingdom(), out bool fresh);
+                if (governor == null && city.units?.Count > 0) governor = city.units.GetRandom();
+                if (governor == null) return false;
                 // 神力设省：不许自立的闸放行(见 SecessionGate)
-                Kingdom kingdom = EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
-                    pTile.zone_city.makeOwnKingdom(pTile.zone_city?.leader??pTile.zone_city?.units.GetRandom()));
+                Kingdom kingdom = SecessionGate.Sanctioned(() => city.makeOwnKingdom(governor));
                 if (kingdom != null)
                 {
                     // 神力设的省：十五年内不因离心自行离开(见 MembershipCooldown)
-                    EmpireCraft.Scripts.GeneralSystems.MembershipCooldown.ByGod(() => empire.join(kingdom, pForce: true));
+                    MembershipCooldown.ByGod(() => empire.join(kingdom, pForce: true));
                 }
+                else CityLeaderSummon.Release(governor, fresh);
                 return false;
             }
         }

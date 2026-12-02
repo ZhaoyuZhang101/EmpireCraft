@@ -48,8 +48,10 @@ public class CityBuildSafetyPatch : GamePatch
                 string template = asset?.build_order_template_id ?? "null";
                 bool templateOk = !string.IsNullOrEmpty(asset?.build_order_template_id) &&
                                   AssetManager.city_build_orders?.get(asset.build_order_template_id)?.list != null;
+                // 城主按人认(纯净地图下多是纯数据人，原版 City.leader 留空，见 CityLeaders)
+                PersonView leader = pCity.LeaderPerson();
                 return $"城市={pCity?.data?.name ?? "null"}(id={id}) 已销毁={pCity?.isRekt()} " +
-                       $"王国={pCity?.kingdom?.data?.name ?? "null"} 城主={(pCity?.leader == null ? "无" : pCity.leader.getName())} " +
+                       $"王国={pCity?.kingdom?.data?.name ?? "null"} 城主={(leader.Exists ? leader.Name + (leader.Body == null ? "(纯数据)" : "") : "无")} " +
                        $"创建物种={pCity?.data?.original_actor_asset ?? "null"} 实际物种={asset?.id ?? "null"} " +
                        $"建造模板={template}({(templateOk ? "有效" : "无效")}) 文化={(pCity?.getCulture() == null ? "无" : pCity.getCulture().name)} " +
                        $"建筑数={pCity?.buildings?.Count ?? -1} 单位数={pCity?.units?.Count ?? -1} " +

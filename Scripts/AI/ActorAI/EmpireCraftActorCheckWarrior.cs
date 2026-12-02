@@ -139,7 +139,8 @@ public class EmpireCraftActorCheckWarrior : GameAIActorBase
         if (!pActor.isUnitFitToRule()) return BehResult.Continue;
         if (!pActor.hasKingdom()) return BehResult.Continue;
         if (pActor.isKing()) return BehResult.Continue;
-        if (pActor.isCityLeader()) return BehResult.Continue;
+        // 城主不当兵(纯净地图下城主是城官职任上者，原版 isCityLeader 认不出他落成的实体，见 CityLeaderChecks)
+        if (EmpireCraft.Scripts.GeneralSystems.CityLeaderChecks.IsCityLeaderPerson(pActor)) return BehResult.Continue;
         if (!pActor.isAdult()) return BehResult.Continue;
         if (!pActor.hasCity()) return BehResult.Continue;
         if (pActor.isWarrior()) return BehResult.Continue;
@@ -573,7 +574,7 @@ public class EmpireCraftActorCheckWarrior : GameAIActorBase
 
         if (actor.isWarrior() ||
             actor.isKing() ||
-            actor.isCityLeader() ||
+            EmpireCraft.Scripts.GeneralSystems.CityLeaderChecks.IsCityLeaderPerson(actor) ||
             !actor.isAdult() ||
             !actor.isUnitFitToRule())
         {

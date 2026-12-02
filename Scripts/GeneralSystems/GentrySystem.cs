@@ -464,7 +464,9 @@ public static partial class GentrySystem
             realized = head != null;
         }
         if (head?.data == null || head.isKing()) return false;
-        if (head.isCityLeader() && head.city != null && head.city != seat) head.city.removeLeader();
+        // 族长是别城的城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸那边
+        City led = CityLeaders.CityOf(head);
+        if (led != null && led != seat) led.removeLeader();
         Kingdom own = seat.makeOwnKingdom(head);
         if (own == null)
         {
@@ -556,6 +558,27 @@ public static partial class GentrySystem
     private static bool Due(double at, int years) =>
         at < 0d || World.world.getCurWorldTime() < at || Date.getYearsSince(at) >= years;
 
+    // 族人在任(在任官员、城主)：地图上的照实体(同以前)；纯净地图下官员(7.1)、城主(7.4)多是没有实体的纯数据人，按人物视图认
+    // (纯数据城主任着城官职，在任里就有他，见 CityLeaders)。以前只认实体，纯净地图下修谱、改革阻力里出仕的族人一个也不算
+    private static bool Serving(PersonalClanIdentity person)
+    {
+        if (person == null) return false;
+        if (!person.is_virtual)
+            return person._actor?.data != null && !person._actor.isRekt() &&
+                   (person._actor.IsOnOffice() || person._actor.isCityLeader());
+        PersonView view = PersonView.Of(person);
+        return view.Virtual && view.InOffice;
+    }
+
+    // 纯数据的在任官员、城主在哪(门第里"京城的算一人、外地的半人")：城官职看那座城，别的官职看所属国的都城(中枢官是朝廷的都城)
+    private static City Post(PersonView person)
+    {
+        Regimes.OfficeObject office = person.Virtual ? person.CurrentOffice : null;
+        if (office == null) return null;
+        if (office.meta_object is City city) return city.data != null && !city.isRekt() ? city : null;
+        return Regimes.FactionPeople.KingdomOf(person)?.capital;
+    }
+
     public static bool CanReviseRegister(Empire empire) =>
         empire?.data != null && Due(empire.data.gentry_register_at, RegisterYears) && Of(empire).Count >= 3;
 
@@ -567,8 +590,7 @@ public static partial class GentrySystem
         int raised = 0, lowered = 0;
         foreach (SpecificClan clan in Of(empire))
         {
-            int office = clan.LivingPeople.Count(person => !person.is_virtual && person._actor?.data != null &&
-                                                            !person._actor.isRekt() && (person._actor.IsOnOffice() || person._actor.isCityLeader()));
+            int office = clan.LivingPeople.Count(Serving);
             if (office > 0)
             {
                 clan.gentry_pedigree = Mathf.Min(100f, clan.gentry_pedigree + 5f * Mathf.Min(3, office));
@@ -892,7 +914,9 @@ public static partial class GentrySystem
             }
             else
             {
-                if (!string.IsNullOrEmpty(person.officeName)) office += 3f;
+                // 纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的(多是退职的)照旧
+                if (Serving(person)) office += 6f;
+                else if (!string.IsNullOrEmpty(person.officeName)) office += 3f;
                 office += 5f * (person.ownedTitleNames?.Count ?? 0);
             }
             if (!string.IsNullOrEmpty(person.prince_title)) office += 6f;

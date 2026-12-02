@@ -580,10 +580,10 @@ public static partial class CorpsSystem
         return true;
     }
 
-    // 本文化一个人都不在地图上时借城主、君主的文化起名
+    // 本文化一个人都不在地图上时借城主、君主的文化起名(城主要有实体：纯净地图下城主多是纯数据人，见 CityLeaders，就借君主的)
     private static string Borrowed(City home, MetaType type, long id, ActorSex sex)
     {
-        Actor template = home.leader?.data != null && !home.leader.isRekt() ? home.leader : home.kingdom?.king;
+        Actor template = home.LeaderBody() ?? home.kingdom?.king;
         if (template?.data == null || template.isRekt()) return null;
         try
         {

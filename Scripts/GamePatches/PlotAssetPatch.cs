@@ -64,7 +64,8 @@ public class PlotAssetPatch : GamePatch
             __result = true;
             return false;
         }
-        if (__instance.can_be_done_by_leader && pActor.isCityLeader())
+        // 城主按人认：纯净地图下纯数据城主落成后原版 City.leader 仍是空的，按城官职认(见 CityLeaders)
+        if (__instance.can_be_done_by_leader && CityLeaders.CityOf(pActor) != null)
         {
             __result = true;
             return false;

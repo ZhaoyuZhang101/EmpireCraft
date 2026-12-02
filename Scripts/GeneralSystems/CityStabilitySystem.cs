@@ -137,8 +137,9 @@ public static class CityStabilitySystem
     private static bool Due(CityStabilityData state) => state != null &&
         (state.last_update < 0d || Date.getMonthsSince(state.last_update) >= 1);
 
+    // 城主按人认(纯净地图下落成的城主原版 City.leader 是空的，见 CityLeaders)
     private static bool CanRetire(Actor actor, City city) => actor != null && actor.isAlive() && actor.isWarrior() &&
-        !actor.isKing() && !actor.isCityLeader() && actor.city == city && actor.current_tile?.zone_city == city &&
+        !actor.isKing() && CityLeaders.CityOf(actor) == null && actor.city == city && actor.current_tile?.zone_city == city &&
         actor.kingdom != null && (actor.kingdom == city.kingdom || actor.kingdom.IsInSameEmpire(city.kingdom));
 
     private static void DrainRetirements()
@@ -472,7 +473,7 @@ public static class CityStabilitySystem
             if (cursor >= city.units.Count) cursor = 0;
             Actor actor = city.units[cursor++]; visited++;
             if (actor == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.isWarrior() ||
-                actor.isKing() || actor.isCityLeader() || actor.equipment == null || !actor.CanFoundCivKingdom()) continue;
+                actor.isKing() || actor.equipment == null || !actor.CanFoundCivKingdom() || CityLeaders.CityOf(actor) != null) continue;
             city.makeWarrior(actor);
             if (actor.isWarrior()) filled++;
         }
@@ -656,13 +657,17 @@ public static class CityStabilitySystem
         }
         else
         {
-            Actor founder = city.leader;
-            if (founder?.CanFoundCivKingdom() != true)
-                founder = city.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAlive() && actor.isAdult());
+            // 城主出面据城自立(纯净地图下多是纯数据人，见 CityLeaders，这时落成，没立成并回人口)
+            Actor founder = CityLeaderSummon.Take(city, actor => actor.CanFoundCivKingdom(), out bool fresh) ??
+                            city.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAlive() && actor.isAdult());
             founder ??= CityPopulationSystem.SpawnRebelLeader(city);
             if (founder == null) return;
             independent = city.makeOwnKingdom(founder);
-            if (independent == null) return;
+            if (independent == null)
+            {
+                CityLeaderSummon.Release(founder, fresh);
+                return;
+            }
             // 据城自立的取当地之俗(见 CultureService.ApplyLocalCulture)
             CultureService.ApplyLocalCulture(independent, city);
             // 同一法理里挨着的、人心也散了的城一并跟着走(见 SecessionSpread)

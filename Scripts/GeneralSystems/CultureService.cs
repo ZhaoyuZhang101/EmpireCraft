@@ -1140,7 +1140,8 @@ public static class CultureService
         if (city?.data == null || city.isRekt() || !IsValidCulture(culture)) return false;
         CityExtension.CityExtraData data = city.GetOrCreate();
         string previousCulture = GetMainCulture(city);
-        Actor template = city.leader ?? city.kingdom?.king ?? city.units?.FirstOrDefault(actor =>
+        // 模板实体：城主有实体才用(纯净地图下城主多是纯数据人，见 CityLeaders；只为当模板不落成)，否则君主
+        Actor template = city.LeaderBody() ?? city.kingdom?.king ?? city.units?.FirstOrDefault(actor =>
             actor != null && !actor.isRekt() && actor.isAlive());
         Culture nativeCulture = ResolveNativeCulture(culture, template, createIfMissing: true);
         if (nativeCulture != null)
@@ -1148,6 +1149,8 @@ public static class CultureService
                                        new List<Actor>())
                 if (!string.Equals(GetActorCulture(resident), culture, StringComparison.Ordinal))
                     resident.setCulture(nativeCulture);
+        // 没有实体的城主不在 units 里：人物表记的原版文化一并改，免得年结把城拉回旧文化(见 CityLeaderBonus.SetCulture)
+        CityLeaderBonus.SetCulture(city.LeaderPerson(), nativeCulture);
         CityPopulationSystem.ConvertBackgroundCulture(city, culture);
         data.culture_shares ??= new Dictionary<string, float>();
         data.culture_shares.Clear();
@@ -1172,7 +1175,8 @@ public static class CultureService
         if (!FindCultureRestorationCandidate(city, controller, out string culture)) return false;
         CityExtension.CityExtraData data = city.GetOrCreate();
         string previousCulture = GetMainCulture(city);
-        Actor template = city.leader ?? controller.king ?? city.units?.FirstOrDefault(actor =>
+        // 模板实体：城主有实体才用(纯数据城主只为当模板不落成)，否则君主
+        Actor template = city.LeaderBody() ?? controller.king ?? city.units?.FirstOrDefault(actor =>
             actor != null && !actor.isRekt() && actor.isAlive());
         Culture nativeCulture = ResolveNativeCulture(culture, template, createIfMissing: true);
         if (nativeCulture == null) return false;
@@ -1185,6 +1189,8 @@ public static class CultureService
             if (!string.Equals(GetActorCulture(resident), culture, StringComparison.Ordinal))
                 resident.setCulture(nativeCulture);
         }
+        // 没有实体的城主一并改(同 ForceCityCulture)
+        CityLeaderBonus.SetCulture(city.LeaderPerson(), nativeCulture);
         CityPopulationSystem.ConvertBackgroundCulture(city, culture);
 
         data.culture_shares ??= new Dictionary<string, float>();
@@ -1878,7 +1884,8 @@ public static class CultureService
         if (actor?.data == null || city?.data == null || actor.isRekt()) return;
         // 都护府（中央委派的异文化军府长官）不会因为治下城市的主流文化而被同化——
         // 无论城市文化如何，统治者本人的文化都跟其他道/军府长官一样由中央决定，保持不变。
-        if ((actor == city.leader || actor == city.kingdom?.king) && IsProtectorateGeneralTitle(city.GetTitle()))
+        // 城主按人认(纯净地图下落成的城主原版 City.leader 是空的，按城官职认，见 CityLeaders)
+        if ((actor == city.kingdom?.king || CityLeaders.CityOf(actor) == city) && IsProtectorateGeneralTitle(city.GetTitle()))
             return;
         string target = GetMainCulture(city);
         if (!IsValidCulture(target) || GetActorCulture(actor) == target) return;

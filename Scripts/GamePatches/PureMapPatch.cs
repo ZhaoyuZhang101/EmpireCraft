@@ -1581,7 +1581,12 @@ public partial class PureMapPatch : GamePatch
     private static void AfterBuildingLimit(City __instance, BuildOrder pElement, ref int __result)
     {
         if (PureMapMode.Enabled && __result > 0 && PureMapMode.IsDecor(pElement?.getBuildingAsset(__instance)))
+        {
             __result = 0;
+            return;
+        }
+        // 哨塔：原版按城主的武略加(每十点一座)，纯数据城主原版那边是空的，按人补上(见 CityLeaderBonus.TowerBonus)
+        __result += CityLeaderBonus.TowerBonus(__instance, pElement);
     }
 
     private static bool BeforeShouldBeClearColor(ref bool __result)

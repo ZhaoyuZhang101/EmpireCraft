@@ -895,7 +895,8 @@ public static class EmpireCraftTooltipLibrary
             City city = queue.Dequeue();
             foreach (City neighbour in city.neighbours_cities ?? Enumerable.Empty<City>())
             {
-                if (neighbour == null || neighbour.isRekt() || neighbour.units == null || neighbour.units.Count == 0 ||
+                // 城里有人按人口认(纯净地图下多数城没有实体，见 CityLeaderChecks.Peopled)
+                if (neighbour == null || neighbour.isRekt() || !CityLeaderChecks.Peopled(neighbour) ||
                     summary.Cities.Contains(neighbour) || LayerCityCache.Ideology(neighbour) != ideology) continue;
                 summary.Cities.Add(neighbour);
                 queue.Enqueue(neighbour);

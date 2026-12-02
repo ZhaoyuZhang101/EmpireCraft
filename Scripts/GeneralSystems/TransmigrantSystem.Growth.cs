@@ -183,7 +183,8 @@ public static partial class TransmigrantSystem
             .OrderByDescending(CityPopulationSystem.CivilianBackground).FirstOrDefault();
         if (from == null || CityPopulationSystem.CivilianBackground(from) < SettleMinPeople) return;
         TileZone zone = FrontierZone(kingdom);
-        Actor founder = from.leader ?? kingdom.king;
+        // 建城人只给原版建城提供物种、文化的底子：源城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就主席
+        Actor founder = from.LeaderBody() ?? kingdom.king;
         if (zone == null || founder == null) return;
         City city;
         Landing = true;
@@ -552,7 +553,8 @@ public static partial class TransmigrantSystem
             Kingdom at = actor.kingdom;
             if (at == kingdom || at != null && ColonySystem.MetropoleOf(at) == kingdom) continue;
             if (at != null && actor.isKing()) at.removeKing();
-            if (actor.isCityLeader() && actor.city != null) actor.city.removeLeader();
+            // 在外任城主的卸任(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
+            CityLeaderSummon.StepDown(actor);
             actor.joinCity(home);
         }
     }

@@ -94,24 +94,32 @@ public static partial class HolyRomanSystem
     {
         Kingdom former = city?.kingdom;
         if (former == null || former.GetEmpire() != empire || city == former.capital) return null;
-        Actor leader = Burgher(city, former.king);
+        Actor leader = Burgher(city, former.king, out bool fresh);
         if (leader == null) return null;
         string cityName = city.GetCityName();
         Kingdom free = SpinOff(empire, city, leader, LeaderSelectMethod.Vote, EstateFreeCity);
-        if (free == null) return null;
+        if (free == null)
+        {
+            CityLeaderSummon.Release(leader, fresh);
+            return null;
+        }
         Record(empire, string.Format(LM.Get("hre_free_city_history"), cityName, former.GetKingdomName()));
         return free;
     }
 
-    // 市民领袖：商人优先，其次城中其他成年人，按威望
-    private static Actor Burgher(City city, Actor exclude)
+    // 市民领袖：商人优先，其次城中其他成年人，按威望；城里没有实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，
+    // 这时落成，fresh 为真；没立成由调用方并回)，再没有才从人口里补一位
+    private static Actor Burgher(City city, Actor exclude, out bool fresh)
     {
+        fresh = false;
         List<Actor> locals = (city.units ?? new List<Actor>()).ToList()
             .Where(actor => actor?.data != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                             !actor.isKing() && actor.isUnitFitToRule()).ToList();
         return locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Merchant)
                    .OrderByDescending(actor => actor.data.renown).FirstOrDefault()
                ?? locals.OrderByDescending(actor => actor.data.renown).FirstOrDefault()
+               ?? CityLeaderSummon.Take(city, actor => actor != exclude && actor.isAdult() && !actor.isKing() &&
+                                                       actor.isUnitFitToRule(), out fresh)
                ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom);
     }
 
@@ -314,7 +322,7 @@ public static partial class HolyRomanSystem
 
     private static IEnumerable<Actor> Candidates(City city) =>
         (city?.units ?? new List<Actor>()).ToList().Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                                                    actor.isAdult() && !actor.isKing() && !actor.isCityLeader() &&
+                                                                    actor.isAdult() && !actor.isKing() && CityLeaders.CityOf(actor) == null &&
                                                                     actor.isUnitFitToRule());
 
     // 选帝侯团的教会席位：主教领的主教优先(最多三席)

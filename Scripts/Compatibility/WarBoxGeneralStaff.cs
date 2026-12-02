@@ -134,8 +134,9 @@ public static partial class WarBoxCompatibility
                 if (member.cities == null) continue;
                 foreach (City city in member.cities)
                 {
-                    Actor leader = city?.leader;
-                    if (leader != null && leader.isAlive() && leader.isCityLeader()) candidates.Add(leader);
+                    // 有实体的城主：纯净地图下城主多是没有实体的纯数据人(见 CityLeaders)，总参谋部要实体，不为它落成，不列
+                    Actor leader = city == null ? null : EmpireCraft.Scripts.GeneralSystems.CityLeaders.LeaderBody(city);
+                    if (leader != null) candidates.Add(leader);
                 }
             }
             candidates.Remove(head);

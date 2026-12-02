@@ -364,7 +364,12 @@ public static partial class VirtualGenealogySystem
         int renown = VirtualRenown(person);
         actor.SetPersonalIdentity(person);
         // 官身跟人走：并回人口时留着的品级、功勋政绩、科名接回来(见 PersonExtras)
+        // 人物表条目的编号(多数就是族谱记的旧编号；建条目时旧编号被占、另取了号的不一样——按人任官的扩展数据是按条目编号放的)
+        long recordId = People.OfIdentity(person.id)?.id ?? -1L;
         PersonExtras.Inherit(previousActorId, actor);
+        if (recordId > 0 && recordId != previousActorId && recordId != actor.id) PersonExtras.Inherit(recordId, actor);
+        // 人物表条目当场跟到新编号(以前等按实体同步，落成后当场并回的人条目留在旧编号，按人认不出他在任，见 People.Rekey)
+        People.Rekey(person, actor);
         if (!string.IsNullOrWhiteSpace(person.given_name) && !string.IsNullOrWhiteSpace(person.surname))
         {
             if (string.IsNullOrWhiteSpace(person.name)) actor.GetModName().SetName(actor);

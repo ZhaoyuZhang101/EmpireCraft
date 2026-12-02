@@ -76,9 +76,8 @@ public static partial class GentrySystem
         return score >= StanceLine ? 1 : score <= -StanceLine ? -1 : 0;
     }
 
-    private static int InOffice(SpecificClan clan) =>
-        clan.LivingPeople.Count(person => !person.is_virtual && person._actor?.data != null && !person._actor.isRekt() &&
-                                          (person._actor.IsOnOffice() || person._actor.isCityLeader()));
+    // 族中在任的(纯净地图下的纯数据官员、城主也算，见 Serving)
+    private static int InOffice(SpecificClan clan) => clan.LivingPeople.Count(Serving);
 
     // 改革阻力(见 InstitutionSystem.CalculatePoliticalBalance)：返回要加的支持、反对
     public static (float support, float opposition) ReformLean(InstitutionRealm realm, InstitutionNodeConfig node)

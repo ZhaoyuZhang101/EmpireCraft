@@ -740,7 +740,8 @@ public static class CityPopulationSystem
         if (actor.kingdom == null || actor.kingdom.wild) return "无国";
         if (actor.city == null) return IsSoldier(actor) ? "无城士兵" : IsNotable(actor) ? "无城名人" : "流民";
         if (actor.isKing()) return "君主";
-        if (actor.isCityLeader()) return "城主";
+        // 纯净地图下城主多是纯数据人，留在地图上的城主实体也按城官职认(见 CityLeaderChecks)
+        if (actor.IsCityLeaderPerson()) return "城主";
         if (IsSoldier(actor)) return "士兵";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
         if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
@@ -1597,7 +1598,7 @@ public static class CityPopulationSystem
     public static string NotableReason(Actor actor)
     {
         if (actor?.data == null || actor.isRekt()) return "无效";
-        if (actor.isKing() || actor.isCityLeader()) return "君主城主";
+        if (actor.isKing() || actor.IsCityLeaderPerson()) return "君主城主";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
         if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
         SocialClass socialClass = EmpireCaftActorJudgeClass.JudgeClass(actor);
@@ -1802,8 +1803,10 @@ public static class CityPopulationSystem
         long tClassify = Stopwatch.GetTimestamp();
         // 城主由士兵兼任(城里只剩征召兵时原版会这样选)：卸任城主，另行补位，士兵留在军中
         if (city.leader != null && !city.leader.isRekt() && IsSoldier(city.leader)) city.removeLeader();
-        // 城主空缺：从人口中当场生成一人出任(总人口不变)
-        if (city.leader == null || city.leader.isRekt() || !city.leader.isAlive())
+        // 纯净地图下城主是城官职的任上者：任上的实体成了军人的同样卸任(见 CityLeaders.DismissSoldier)
+        if (CityLeaders.DataMode(city)) CityLeaders.DismissSoldier(city);
+        // 城主空缺：从人口中当场生成一人出任(总人口不变)；纯净地图下城主是纯数据人，由城主补位按人挑(见 CityLeaders.Fill)
+        if (!CityLeaders.DataMode(city) && (city.leader == null || city.leader.isRekt() || !city.leader.isAlive()))
         {
             Actor leader = SpawnOfficial(city);
             if (leader != null) city.setLeader(leader, true);
@@ -2867,15 +2870,36 @@ public static class CityPopulationSystem
         return seeded;
     }
 
-    // 城主空缺时立即补位(每帧由城市更新调用)：先按官职选人，选不到就从背景人口里生成一人接任
+    // 城主空缺时立即补位(每帧由城市更新调用)：先按官职选人，选不到就从背景人口里生成一人接任。
+    // 纯净地图下城主是纯数据人(见 CityLeaders)：按人选官，都没有记一位新人入谱，不生成实体
     public static void EnsureLeader(City city)
     {
         if (!AbstractPopulationEnabled || city?.data == null || city.isRekt() || city.kingdom == null ||
-            city.kingdom.wild || city.hasLeader()) return;
+            city.kingdom.wild) return;
+        bool data = CityLeaders.DataMode(city);
+        if (!data && city.hasLeader()) return;
         if (World.world == null || !Config.game_loaded || SmoothLoader.isLoading()) return;
         double now = World.world.getCurWorldTime();
+        // 每帧每城都调：纯净地图下"有没有城主"要按人认(官职表、扩展数据、人物表、族谱十来次查找，不像原版一个字段)，
+        // 放在限频后面，一座城一秒查一次(空缺照样一秒内补上)
         if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return;
         LeaderRetryAt[city] = now + LeaderRetrySeconds;
+        if (data)
+        {
+            if (city.HasLeaderPerson()) return;
+            // 真正的空城(人口不足一人)不补城主：等移民，免得弃城迁空后又调人进来
+            if (GetTotal(city) < 1f) return;
+            try
+            {
+                EnsureFloor(city);
+                CityLeaders.Fill(city);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft] 纯净地图城主补位失败({city.data?.name}): {exception.Message}");
+            }
+            return;
+        }
         try
         {
             OfficeObject office = city.GetOffice();
@@ -3148,6 +3172,20 @@ public static class CityPopulationSystem
     #region 查询
 
     public static float GetTotal(City city) => GetTotal(Get(city));
+
+    // 城里还有人(人口够一人)：只问有没有，够了就不往下加(每帧每座没有实体的城都问一次，见 CityLeaderPatch.Populated)
+    public static bool HasPeople(City city)
+    {
+        CityPopulationData data = Get(city);
+        if (data?.groups == null) return false;
+        float total = 0f;
+        foreach (PopGroup group in data.groups)
+        {
+            total += group.size;
+            if (total >= 1f) return true;
+        }
+        return false;
+    }
 
     public static float GetTotal(CityPopulationData data)
     {

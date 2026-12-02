@@ -59,7 +59,7 @@ public static class IdeologyEducationSystem
         int quota = Math.Max(1, Mathf.RoundToInt(total * push));
         List<Actor> pupils = city.units?
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() &&
-                            !actor.isCityLeader() && IdeologyPopulationSystem.Get(actor) != ideology &&
+                            !actor.IsCityLeaderPerson() && IdeologyPopulationSystem.Get(actor) != ideology &&
                             actor.GetFaction()?.IsParty != true)
             .OrderBy(actor => actor.getAge())
             .Take(quota).ToList() ?? new List<Actor>();

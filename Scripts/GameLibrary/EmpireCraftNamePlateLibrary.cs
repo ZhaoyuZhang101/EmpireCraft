@@ -418,6 +418,23 @@ public static class EmpireCraftNamePlateLibrary
                             {
                                 pForceActor = city.leader;
                             }
+                            // 纯净地图下城主是城官职的任上者(见 CityLeaders)，多半没有实体：有实体的铭牌照旧跟着他走，
+                            // 没有实体的落在城中心。以前靠城里有单位才定得了位，没有实体的城整座没有铭牌；
+                            // 城里路过的别的实体不拿来定位，免得铭牌跟着过路人跑。只按官职上记的编号查一次实体，不去翻族谱
+                            else if (!city.hasLeader() && CityLeaders.DataMode(city))
+                            {
+                                long holderId = city.GetOffice()?.actor_id ?? -1L;
+                                Actor holder = holderId > 0 ? World.world.units.get(holderId) : null;
+                                if (holder == null || holder.isRekt())
+                                {
+                                    if (!isWithinCamera(city.city_center)) continue;
+                                    _cached_cities.Add(city);
+                                    showTextCity(pManager.prepareNext(_, city), city, city.city_center);
+                                    num++;
+                                    continue;
+                                }
+                                if (holder.is_visible) pForceActor = holder;
+                            }
                             if (getPositionForMeta(city, out var pPosition, pForceActor))
                             {
                                 _cached_cities.Add(city);
@@ -635,7 +652,7 @@ public static class EmpireCraftNamePlateLibrary
                 foreach (City city in World.world.cities)
                 {
                     if (city == null || city.isRekt() || AncientWarfareCompatibility.OwnsObject(city) ||
-                        !isWithinCamera(city.city_center) || city.units == null || city.units.Count == 0) continue;
+                        !isWithinCamera(city.city_center) || !IdeologyPeopled(city)) continue;
                     PartyIdeology ideology = LayerCityCache.Ideology(city);
                     if (!_ideology_representative_cities.TryGetValue(ideology, out City representative) ||
                         city.getPopulationPeople() > representative.getPopulationPeople())
@@ -793,7 +810,7 @@ public static class EmpireCraftNamePlateLibrary
             foreach (City city in World.world.cities)
             {
                 if (city == null || city.isRekt() || AncientWarfareCompatibility.OwnsObject(city) ||
-                    city.units == null || city.units.Count == 0) continue;
+                    !IdeologyPeopled(city)) continue;
                 PartyIdeology ideology;
                 if (mode == 2)
                 {
@@ -821,7 +838,7 @@ public static class EmpireCraftNamePlateLibrary
             if (hovered == null || hovered.isRekt()) return;
             PartyIdeology ideology = LayerCityCache.Ideology(hovered);
             foreach (City city in World.world.cities)
-                if (city != null && !city.isRekt() && city.units?.Count > 0 &&
+                if (city != null && !city.isRekt() && IdeologyPeopled(city) &&
                     LayerCityCache.Ideology(city) == ideology)
                     QuantumSpriteLibrary.colorZones(highlight, city.zones, highlight.color);
         });
@@ -829,13 +846,13 @@ public static class EmpireCraftNamePlateLibrary
         mapAsset.check_tile_has_meta = (MetaZoneTooltipAction)((zone, asset, option) =>
         {
             City city = zone?.city;
-            return city != null && !city.isRekt() && city.units?.Count > 0;
+            return city != null && !city.isRekt() && IdeologyPeopled(city);
         });
         // 提示必须由这里显示并返回 true：返回 false 时原版 CursorTooltipHelper 会立刻隐藏所有地图提示
         mapAsset.check_cursor_tooltip = (zone, asset, option) =>
         {
             City city = zone?.city;
-            if (city == null || city.isRekt() || city.units == null || city.units.Count == 0) return false;
+            if (city == null || city.isRekt() || !IdeologyPeopled(city)) return false;
             Tooltip.hideTooltip(city, true, IdeologyShareTooltipType);
             Tooltip.show(city, IdeologyShareTooltipType, new TooltipData
             {
@@ -872,8 +889,28 @@ public static class EmpireCraftNamePlateLibrary
     }
 
     private static bool IsIdeologyBorder(TileZone neighbour, PartyIdeology ideology) =>
-        neighbour?.city == null || neighbour.city.isRekt() || neighbour.city.units?.Count == 0 ||
+        neighbour?.city == null || neighbour.city.isRekt() || !IdeologyPeopled(neighbour.city) ||
         LayerCityCache.Ideology(neighbour.city) != ideology;
+
+    // 理念图层认的"城里有人"(2026-12-02 城主改纯数据)：纯净地图下城主也没有实体，多数城一个实体都没有，
+    // 以前写"城里有单位"，理念图层的铭牌、上色、悬停、提示只剩有君主实体的都城几块，改按人口认(见 CityLeaderChecks.Peopled)。
+    // 有实体的城先判实体、不数人口；没有实体的要数一遍人口分组，描边时每块地的四邻都来问，一帧里每城只数一次
+    private static readonly Dictionary<long, bool> _ideology_peopled = new Dictionary<long, bool>();
+    private static int _ideology_peopled_frame = -1;
+
+    private static bool IdeologyPeopled(City city)
+    {
+        if (city?.data == null) return false;
+        if (city.units?.Count > 0) return true;
+        if (_ideology_peopled_frame != Time.frameCount)
+        {
+            _ideology_peopled_frame = Time.frameCount;
+            _ideology_peopled.Clear();
+        }
+        if (!_ideology_peopled.TryGetValue(city.data.id, out bool peopled))
+            _ideology_peopled[city.data.id] = peopled = CityLeaderChecks.Peopled(city);
+        return peopled;
+    }
 
     private static void ShowTextIdeologyForCity(NameplateText plate, City city, PartyIdeology ideology)
     {
@@ -936,7 +973,7 @@ public static class EmpireCraftNamePlateLibrary
         foreach (City city in World.world.cities)
         {
             if (city == null || city.isRekt() || AncientWarfareCompatibility.OwnsObject(city) ||
-                city.units == null || city.units.Count == 0) continue;
+                !IdeologyPeopled(city)) continue;
             PartyIdeology ideology = LayerCityCache.Ideology(city);
             if (!_ideology_territory_groups.TryGetValue(ideology, out List<City> cities))
                 _ideology_territory_groups[ideology] = cities = new List<City>();

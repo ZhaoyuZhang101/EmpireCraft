@@ -604,7 +604,8 @@ public static partial class EmpireLawSystem
         }
 
         City corruptionCity = actor.GetOffice()?.meta_object as City;
-        if (corruptionCity == null && actor.isCityLeader()) corruptionCity = actor.city;
+        // 城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)
+        if (corruptionCity == null) corruptionCity = CityLeaders.CityOf(actor);
         bool corruptionAdministration = kingdom.king == actor || actor.GetOffice()?.meta_object == kingdom;
 
         BuildSentence(context);
@@ -670,6 +671,29 @@ public static partial class EmpireLawSystem
         TryTriggerGeneralLaws(actor, kingdom);
     }
 
+    // 每年自动查罪(按人)：有实体的照实体；没有实体的(纯净地图下的纯数据城主，见 CityLeaders)同一套——每年一查(记在按人物编号放的
+    // 扩展数据里)，先查未发的旧案，再按特质、才干、钱掷官员之罪与寻常之罪(记进族谱)。归哪国管按官职所属(见 FactionPeople.KingdomOf)
+    public static void CheckAutomaticLawTriggers(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            CheckAutomaticLawTriggers(person.Body);
+            return;
+        }
+        if (!Enabled || !person.Virtual || person.Id <= 0 || !ShouldAutoCheckCrime(person)) return;
+        Kingdom kingdom = FactionPeople.KingdomOf(person);
+        if (kingdom == null || kingdom.isRekt() || !CanEnforceLawInEmpireScope(person, kingdom)) return;
+        ActorExtension.ActorExtraData data = PersonExtras.GetOrCreate(person.Id);
+        data.law_check_timestamps ??= new Dictionary<string, double>();
+        if (data.law_check_timestamps.TryGetValue(AUTO_SCAN_KEY, out double last) && last >= 0d &&
+            Date.getYearsSince(last) < 1f) return;
+        data.law_check_timestamps[AUTO_SCAN_KEY] = World.world.getCurWorldTime();
+
+        if (TryDetectRecordedCrime(person, kingdom)) return;
+        if (TryTriggerOfficialLaws(person, kingdom)) return;
+        TryTriggerGeneralLaws(person, kingdom);
+    }
+
     public static bool CheckAutomaticLawTriggersForCity(City city)
     {
         if (!Enabled) return false;
@@ -691,7 +715,17 @@ public static partial class EmpireLawSystem
             return true;
         }
 
+        // 纯净地图下城主是城官职上的纯数据人(原版 City.leader 空着，见 CityLeaders)：没有实体的按人查，同实体那一套
+        bool TryCheckPerson(PersonView person)
+        {
+            if (person.Body != null) return TryCheckActor(person.Body);
+            if (!person.Virtual || !ShouldAutoCheckCrime(person) || !checkedActors.Add(person.Id)) return false;
+            CheckAutomaticLawTriggers(person);
+            return true;
+        }
+
         if (TryCheckActor(city.leader)) return true;
+        if (city.leader == null && TryCheckPerson(city.LeaderPerson())) return true;
         if (TryCheckActor(city.GetOffice()?.GetActor())) return true;
         if (city.isCapitalCity() && TryCheckActor(kingdom.king)) return true;
 
@@ -745,49 +779,75 @@ public static partial class EmpireLawSystem
 
         bool isOfficial = actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.isKing();
         if (!isOfficial) return false;
+        return TryOfficialCrimes(PersonView.Of(actor));
+    }
 
-        float corruptionModifier = GetEconomicCrimeModifier(actor);
-        float abuseModifier = GetAuthorityCrimeModifier(actor);
-        float negligenceModifier = GetNeglectCrimeModifier(actor);
+    // 同上，没有实体的(纯净地图下的纯数据城主)：做官的、在任的才查
+    private static bool TryTriggerOfficialLaws(PersonView person, Kingdom kingdom)
+    {
+        if (person.Body != null) return TryTriggerOfficialLaws(person.Body, kingdom);
+        if (!person.Alive || kingdom == null || !(person.IsOfficer() || person.InOffice)) return false;
+        return TryOfficialCrimes(person);
+    }
 
-        if (TryAutoCrime(actor, LawType.受贿, 0.03f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
-        if (TryAutoCrime(actor, LawType.买官, 0.02f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
-        if (TryAutoCrime(actor, LawType.卖官, 0.025f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
-        if (TryAutoCrime(actor, LawType.滥用职权, 0.03f + abuseModifier, ApplyOptionalPeerageRemoval)) return true;
-        if (TryAutoCrime(actor, LawType.玩忽职守, 0.025f + negligenceModifier, null)) return true;
+    // 官员之罪：地图上的人与纯数据人同一张表，倾向按特质、才干、钱(见下面各 Get*Modifier)
+    private static bool TryOfficialCrimes(PersonView person)
+    {
+        float corruptionModifier = GetEconomicCrimeModifier(person);
+        float abuseModifier = GetAuthorityCrimeModifier(person);
+        float negligenceModifier = GetNeglectCrimeModifier(person);
 
-        return TryAutoCrime(actor, LawType.谎报军功, 0.02f + GetMilitaryCrimeModifier(actor), null);
+        if (TryAutoCrime(person, LawType.受贿, 0.03f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
+        if (TryAutoCrime(person, LawType.买官, 0.02f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
+        if (TryAutoCrime(person, LawType.卖官, 0.025f + corruptionModifier, ApplyOptionalPeerageRemoval)) return true;
+        if (TryAutoCrime(person, LawType.滥用职权, 0.03f + abuseModifier, ApplyOptionalPeerageRemoval)) return true;
+        if (TryAutoCrime(person, LawType.玩忽职守, 0.025f + negligenceModifier, null)) return true;
+
+        return TryAutoCrime(person, LawType.谎报军功, 0.02f + GetMilitaryCrimeModifier(person), null);
     }
 
     private static bool TryTriggerGeneralLaws(Actor actor, Kingdom kingdom)
     {
         if (actor == null || kingdom == null) return false;
+        return TryGeneralCrimes(PersonView.Of(actor));
+    }
 
-        float economicModifier = GetEconomicCrimeModifier(actor);
-        float violentModifier = GetViolentCrimeModifier(actor);
-        float deceitModifier = GetDeceitCrimeModifier(actor);
-        float disorderModifier = GetDisorderCrimeModifier(actor);
+    // 同上，没有实体的(纯净地图下的纯数据城主)
+    private static bool TryTriggerGeneralLaws(PersonView person, Kingdom kingdom)
+    {
+        if (person.Body != null) return TryTriggerGeneralLaws(person.Body, kingdom);
+        if (!person.Alive || kingdom == null) return false;
+        return TryGeneralCrimes(person);
+    }
 
-        if (TryAutoCrime(actor, LawType.杀人, 0.005f + violentModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.故意伤害, 0.015f + violentModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.绑架, 0.008f + violentModifier + deceitModifier * 0.5f, null)) return true;
-        if (TryAutoCrime(actor, LawType.陷害, 0.012f + deceitModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.盗窃, 0.02f + economicModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.诈骗, 0.02f + deceitModifier + economicModifier * 0.5f, null)) return true;
-        if (TryAutoCrime(actor, LawType.偷税漏税, 0.02f + economicModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.走私, 0.015f + economicModifier + deceitModifier * 0.5f, null)) return true;
-        if (TryAutoCrime(actor, LawType.哄抬物价, 0.012f + economicModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.非法侵占土地, 0.01f + economicModifier + GetNobleCrimeModifier(actor), null)) return true;
-        if (TryAutoCrime(actor, LawType.隐瞒田亩, 0.015f + economicModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.逃避徭役, 0.02f + GetDutyEvasionModifier(actor), null)) return true;
-        if (TryAutoCrime(actor, LawType.违约, 0.015f + deceitModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.欺诈交易, 0.018f + deceitModifier + economicModifier * 0.5f, null)) return true;
-        if (TryAutoCrime(actor, LawType.缺斤少两, 0.012f + deceitModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.非法持械, 0.01f + violentModifier, null)) return true;
-        if (TryAutoCrime(actor, LawType.聚众斗殴, 0.02f + disorderModifier + violentModifier * 0.5f, null)) return true;
-        if (TryAutoCrime(actor, LawType.扰乱集市, 0.015f + disorderModifier, null)) return true;
+    // 寻常之罪：同官员之罪，地图上的人与纯数据人同一张表
+    private static bool TryGeneralCrimes(PersonView person)
+    {
+        float economicModifier = GetEconomicCrimeModifier(person);
+        float violentModifier = GetViolentCrimeModifier(person);
+        float deceitModifier = GetDeceitCrimeModifier(person);
+        float disorderModifier = GetDisorderCrimeModifier(person);
 
-        return TryAutoCrime(actor, LawType.散布恐慌谣言, 0.02f + deceitModifier + disorderModifier * 0.5f, null);
+        if (TryAutoCrime(person, LawType.杀人, 0.005f + violentModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.故意伤害, 0.015f + violentModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.绑架, 0.008f + violentModifier + deceitModifier * 0.5f, null)) return true;
+        if (TryAutoCrime(person, LawType.陷害, 0.012f + deceitModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.盗窃, 0.02f + economicModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.诈骗, 0.02f + deceitModifier + economicModifier * 0.5f, null)) return true;
+        if (TryAutoCrime(person, LawType.偷税漏税, 0.02f + economicModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.走私, 0.015f + economicModifier + deceitModifier * 0.5f, null)) return true;
+        if (TryAutoCrime(person, LawType.哄抬物价, 0.012f + economicModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.非法侵占土地, 0.01f + economicModifier + GetNobleCrimeModifier(person), null)) return true;
+        if (TryAutoCrime(person, LawType.隐瞒田亩, 0.015f + economicModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.逃避徭役, 0.02f + GetDutyEvasionModifier(person), null)) return true;
+        if (TryAutoCrime(person, LawType.违约, 0.015f + deceitModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.欺诈交易, 0.018f + deceitModifier + economicModifier * 0.5f, null)) return true;
+        if (TryAutoCrime(person, LawType.缺斤少两, 0.012f + deceitModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.非法持械, 0.01f + violentModifier, null)) return true;
+        if (TryAutoCrime(person, LawType.聚众斗殴, 0.02f + disorderModifier + violentModifier * 0.5f, null)) return true;
+        if (TryAutoCrime(person, LawType.扰乱集市, 0.015f + disorderModifier, null)) return true;
+
+        return TryAutoCrime(person, LawType.散布恐慌谣言, 0.02f + deceitModifier + disorderModifier * 0.5f, null);
     }
 
     // 每年自动查的犯罪按 AutoCrimeScale 压低；计谋里点名的(概率 1)不压。
@@ -796,6 +856,17 @@ public static partial class EmpireLawSystem
     {
         float deterrence = actor?.kingdom != null ? GetLawStance(actor.kingdom).CrimeRateFactor : 1f;
         return TryTriggerProbabilisticLaw(actor, lawType, chance * AutoCrimeScale * deterrence, extraPunishment);
+    }
+
+    // 同上，按人：有实体的照实体；没有实体的掷中了记进族谱(归哪国管按官职所属，见 FactionPeople.KingdomOf)
+    private static bool TryAutoCrime(PersonView person, LawType lawType, float chance, Action<LawEnforcementContext> extraPunishment)
+    {
+        if (person.Body != null) return TryAutoCrime(person.Body, lawType, chance, extraPunishment);
+        Kingdom kingdom = FactionPeople.KingdomOf(person);
+        if (kingdom == null || !kingdom.HasLaw(lawType)) return false;
+        float finalChance = Mathf.Clamp01(chance * AutoCrimeScale * GetLawStance(kingdom).CrimeRateFactor);
+        if (finalChance <= 0f || UnityEngine.Random.value > finalChance) return false;
+        return RecordCrime(person, lawType);
     }
 
     public static bool TryTriggerProbabilisticLaw(this Actor actor, LawType lawType, float chance,
@@ -895,6 +966,23 @@ public static partial class EmpireLawSystem
         if (amount <= 0 || actor == null || actor.isRekt() || actor.isKing()) return false;
         PersonalClanIdentity identity = actor.GetPersonalIdentity();
         Kingdom kingdom = actor.kingdom;
+        if (identity?.crime_records == null || kingdom == null) return false;
+        foreach (CrimeRecord record in identity.crime_records)
+        {
+            if (record == null || record.resolved || record.law_type != (int)lawType || !InJurisdiction(record, kingdom)) continue;
+            record.amount += amount;
+            return true;
+        }
+        return false;
+    }
+
+    // 同上，按人(纯净地图下的纯数据城主)：有实体的照实体；没有实体的记在族谱的未发之罪上，管辖按所在城现在的国(同 RecordCrime(PersonView))
+    public static bool AddCrimeAmount(PersonView person, LawType lawType, int amount)
+    {
+        if (person.Body != null) return AddCrimeAmount(person.Body, lawType, amount);
+        if (amount <= 0 || !person.Alive) return false;
+        PersonalClanIdentity identity = person.Identity;
+        Kingdom kingdom = person.Kingdom;
         if (identity?.crime_records == null || kingdom == null) return false;
         foreach (CrimeRecord record in identity.crime_records)
         {
@@ -1026,6 +1114,66 @@ public static partial class EmpireLawSystem
         return false;
     }
 
+    // 同上，没有实体的(纯净地图下的纯数据城主)：未发之罪记在族谱上，查出的机会同实体(见 VirtualDiscoveryChance)。
+    // "过于强大"是诸侯君主的罪(君主都有实体)，这里不会有，跳过
+    private static bool TryDetectRecordedCrime(PersonView person, Kingdom kingdom)
+    {
+        if (person.Body != null) return TryDetectRecordedCrime(person.Body, kingdom);
+        PersonalClanIdentity identity = person.Identity;
+        if (kingdom == null || identity?.crime_records == null || identity.crime_records.Count <= 0) return false;
+
+        CleanupCrimeRecords(identity);
+
+        for (int i = 0; i < identity.crime_records.Count; i++)
+        {
+            CrimeRecord record = identity.crime_records[i];
+            if (record == null || record.resolved || (LawType)record.law_type == LawType.过于强大) continue;
+            if (!InJurisdiction(record, kingdom)) continue;
+            if (UnityEngine.Random.value > VirtualDiscoveryChance(person, kingdom)) continue;
+
+            record.discovered = true;
+            record.discovered_timestamp = World.world.getCurWorldTime();
+            record.discovered_date = Date.getDate(record.discovered_timestamp);
+
+            LawEnforcementContext context = TryEnforceLaw(person, (LawType)record.law_type, kingdom, ApplyRecordedOptionalPunishments,
+                record.crime_date, record.amount);
+            if (context != null)
+            {
+                record.resolved = true;
+                return true;
+            }
+        }
+
+        CleanupCrimeRecords(identity);
+        return false;
+    }
+
+    // 未发之罪被查出的机会(同 GetDiscoveryChanceInfo，按人)：犯人智谋定底数，乘本国司法、吏治(本国与所在城的腐败率各半)、
+    // 身份(宗室、爵位封号、名望)；身份按族谱与扩展数据读
+    private static float VirtualDiscoveryChance(PersonView person, Kingdom kingdom)
+    {
+        int intelligence = Mathf.Clamp(person.Stat("intelligence"), 0, 40);
+        float chance = Mathf.Clamp(0.45f - intelligence / 40f * 0.30f, 0.05f, 0.45f);
+        if (kingdom != null && !kingdom.isRekt())
+        {
+            chance *= GetJudicialStrength(kingdom).Factor;
+            double rate = CorruptionRules.Bound(kingdom.GetCorruptionRate());
+            City city = person.City;
+            if (city != null && !city.isRekt() && city.kingdom == kingdom)
+                rate = rate * 0.5d + CorruptionRules.Bound(city.GetCorruptionRate()) * 0.5d;
+            chance *= Mathf.Clamp(1.1f - 0.5f * (float)rate, 0.6f, 1.1f);
+            float standing = IsRoyalKin(person, kingdom) ? 0.7f : 1f;
+            int peerage = (int)VirtualPeerage(person.Identity);
+            standing *= peerage >= (int)PeeragesLevel.peerages_3 ? 0.8f
+                : peerage > (int)PeeragesLevel.peerages_6 || VirtualHasTitle(person.Identity) ? 0.9f
+                : 1f;
+            int renown = person.Renown;
+            standing *= renown >= 300 ? 0.8f : renown >= 120 ? 0.9f : 1f;
+            chance *= Mathf.Max(MinStandingFactor, standing);
+        }
+        return Mathf.Clamp(chance, MinDiscovery, MaxDiscovery);
+    }
+
     private static bool ShouldAutoCheckCrimeActor(Actor actor)
     {
         if (actor == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult())
@@ -1039,6 +1187,14 @@ public static partial class EmpireLawSystem
         }
 
         return actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.isKing() || actor.HasTitle() || actor.isCityLeader();
+    }
+
+    // 同上，按人(纯净地图下的纯数据城主)：做官的、在任的(城主任着城官职)、有封号的
+    private static bool ShouldAutoCheckCrime(PersonView person)
+    {
+        if (person.Body != null) return ShouldAutoCheckCrimeActor(person.Body);
+        if (!person.Alive || !person.Adult) return false;
+        return person.IsOfficer() || person.InOffice || person.IsCityLeader || VirtualHasTitle(person.Identity);
     }
 
     private static void CleanupCrimeRecords(PersonalClanIdentity identity)
@@ -1143,80 +1299,92 @@ public static partial class EmpireLawSystem
         }
     }
 
-    private static float GetEconomicCrimeModifier(Actor actor)
+    // 犯罪倾向(实体与纯数据人同一口径，见 TryOfficialCrimes)：特质、钱、才干按人物视图读——有实体的读实体(同以前)，
+    // 没有实体的读人物表与族谱
+    private static float GetEconomicCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "greedy", "deceitful", "evil", "ambitious")) chance += 0.04f;
-        if (HasAnyTrait(actor, "honest", "content", "wise")) chance -= 0.02f;
-        if (actor.money > 150) chance += 0.015f;
-        if (actor.stewardship >= 10) chance += 0.01f;
+        if (HasAnyTrait(person, "greedy", "deceitful", "evil", "ambitious")) chance += 0.04f;
+        if (HasAnyTrait(person, "honest", "content", "wise")) chance -= 0.02f;
+        if (person.Money > 150) chance += 0.015f;
+        if (person.Stat("stewardship") >= 10) chance += 0.01f;
         return chance;
     }
 
-    private static float GetAuthorityCrimeModifier(Actor actor)
+    private static float GetAuthorityCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "ambitious", "evil", "deceitful")) chance += 0.05f;
-        if (HasAnyTrait(actor, "content", "honest")) chance -= 0.015f;
-        if (actor.stewardship >= 8 || actor.intelligence >= 8) chance += 0.01f;
+        if (HasAnyTrait(person, "ambitious", "evil", "deceitful")) chance += 0.05f;
+        if (HasAnyTrait(person, "content", "honest")) chance -= 0.015f;
+        if (person.Stat("stewardship") >= 8 || person.Stat("intelligence") >= 8) chance += 0.01f;
         return chance;
     }
 
-    private static float GetNeglectCrimeModifier(Actor actor)
+    private static float GetNeglectCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "lazy", "stupid", "madness")) chance += 0.05f;
-        if (HasAnyTrait(actor, "wise", "honest")) chance -= 0.02f;
+        if (HasAnyTrait(person, "lazy", "stupid", "madness")) chance += 0.05f;
+        if (HasAnyTrait(person, "wise", "honest")) chance -= 0.02f;
         return chance;
     }
 
-    private static float GetViolentCrimeModifier(Actor actor)
+    private static float GetViolentCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "evil", "bloodlust", "madness")) chance += 0.04f;
-        if (actor.warfare >= 10) chance += 0.01f;
-        if (HasAnyTrait(actor, "pacifist")) chance -= 0.02f;
+        if (HasAnyTrait(person, "evil", "bloodlust", "madness")) chance += 0.04f;
+        if (person.Stat("warfare") >= 10) chance += 0.01f;
+        if (HasAnyTrait(person, "pacifist")) chance -= 0.02f;
         return chance;
     }
 
-    private static float GetDeceitCrimeModifier(Actor actor)
+    private static float GetDeceitCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "deceitful", "greedy", "evil")) chance += 0.04f;
-        if (actor.intelligence >= 10) chance += 0.01f;
-        if (HasAnyTrait(actor, "honest")) chance -= 0.02f;
+        if (HasAnyTrait(person, "deceitful", "greedy", "evil")) chance += 0.04f;
+        if (person.Stat("intelligence") >= 10) chance += 0.01f;
+        if (HasAnyTrait(person, "honest")) chance -= 0.02f;
         return chance;
     }
 
-    private static float GetDisorderCrimeModifier(Actor actor)
+    private static float GetDisorderCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "evil", "madness", "deceitful")) chance += 0.03f;
-        if (HasAnyTrait(actor, "wise", "pacifist")) chance -= 0.015f;
+        if (HasAnyTrait(person, "evil", "madness", "deceitful")) chance += 0.03f;
+        if (HasAnyTrait(person, "wise", "pacifist")) chance -= 0.015f;
         return chance;
     }
 
-    private static float GetNobleCrimeModifier(Actor actor)
+    // 封号、贵族、君主：有实体的照实体；没有实体的看扩展数据与族谱快照的封号、爵位(见 VirtualHasTitle、VirtualPeerage)
+    private static float GetNobleCrimeModifier(PersonView person)
     {
-        if (actor == null) return 0f;
-        if (actor.HasTitle() || actor.isNoble() || actor.isKing()) return 0.015f;
-        return 0f;
+        Actor actor = person.Body;
+        if (actor != null) return actor.HasTitle() || actor.isNoble() || actor.isKing() ? 0.015f : 0f;
+        if (!person.Alive) return 0f;
+        return VirtualHasTitle(person.Identity) || VirtualPeerage(person.Identity) != PeeragesLevel.peerages_6 ? 0.015f : 0f;
     }
 
-    private static float GetDutyEvasionModifier(Actor actor)
+    private static float GetDutyEvasionModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "lazy", "pacifist")) chance += 0.03f;
-        if (HasAnyTrait(actor, "honest")) chance -= 0.015f;
+        if (HasAnyTrait(person, "lazy", "pacifist")) chance += 0.03f;
+        if (HasAnyTrait(person, "honest")) chance -= 0.015f;
         return chance;
     }
 
-    private static float GetMilitaryCrimeModifier(Actor actor)
+    private static float GetMilitaryCrimeModifier(PersonView person)
     {
         float chance = 0f;
-        if (HasAnyTrait(actor, "ambitious", "evil", "deceitful")) chance += 0.03f;
-        if (actor.warfare >= 10) chance += 0.015f;
+        if (HasAnyTrait(person, "ambitious", "evil", "deceitful")) chance += 0.03f;
+        if (person.Stat("warfare") >= 10) chance += 0.015f;
         return chance;
+    }
+
+    private static bool HasAnyTrait(PersonView person, params string[] traitIds)
+    {
+        if (!person.Exists || traitIds == null) return false;
+        for (int i = 0; i < traitIds.Length; i++)
+            if (!string.IsNullOrEmpty(traitIds[i]) && person.HasTrait(traitIds[i])) return true;
+        return false;
     }
 
     private static bool HasAnyTrait(Actor actor, params string[] traitIds)

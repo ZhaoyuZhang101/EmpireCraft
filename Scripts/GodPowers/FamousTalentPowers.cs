@@ -35,18 +35,20 @@ public static class FamousTalentPowers
     private static bool Bestow(WorldTile tile, TalentKind kind)
     {
         Actor actor = tile != null ? ActorCreateKingdom.getActorFromTile(tile) : World.world.getActorNearCursor();
-        actor ??= FromCity(tile?.zone?.city, kind);
-        if (actor == null)
+        if (actor != null) return FamousTalentSystem.Bestow(actor, kind);
+        // 点城时可能挑到没有实体的城主(纯净地图)：按人册封，不落成(见 FamousTalentSystem.Bestow(PersonView))
+        PersonView person = FromCity(tile?.zone?.city, kind);
+        if (!person.Exists)
         {
             ActionLibrary.showWhisperTip("bestow_talent_no_one");
             return false;
         }
-        return FamousTalentSystem.Bestow(actor, kind);
+        return FamousTalentSystem.Bestow(person, kind);
     }
 
-    private static Actor FromCity(City city, TalentKind kind)
+    private static PersonView FromCity(City city, TalentKind kind)
     {
-        if (city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.wild) return null;
+        if (city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.wild) return default;
         List<Actor> people = city.units?.Where(unit => unit?.data != null && !unit.isRekt() && unit.isAlive() && unit.isAdult()).ToList()
                              ?? new List<Actor>();
         Actor pick = null;
@@ -54,8 +56,11 @@ public static class FamousTalentPowers
             pick = people.Where(unit => unit.is_army_captain || unit.army != null || unit.isWarrior())
                 .OrderByDescending(unit => unit.renown).FirstOrDefault();
         pick ??= people.Where(unit => unit.IsOnOffice()).OrderByDescending(unit => unit.renown).FirstOrDefault();
-        pick ??= city.leader != null && !city.leader.isRekt() && city.leader.isAlive() ? city.leader : null;
-        pick ??= people.OrderByDescending(unit => unit.renown).FirstOrDefault();
-        return pick ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom);
+        if (pick != null) return PersonView.Of(pick);
+        // 城主：纯净地图下城主是城官职上的纯数据人(原版 City.leader 空着，见 CityLeaders)，以前认不出，城里没人时还从人口生成一个实体来封
+        PersonView leader = city.LeaderPerson();
+        if (leader.Exists && leader.Alive) return leader;
+        pick = people.OrderByDescending(unit => unit.renown).FirstOrDefault();
+        return PersonView.Of(pick ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom));
     }
 }

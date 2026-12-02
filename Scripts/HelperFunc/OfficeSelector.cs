@@ -200,6 +200,9 @@ public static class OfficeSelector
         // 等着起事的剧本人物不任官(没有实体的按族谱身份认)
         if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
         if (pick.Exists && !office.Accepts(pick)) pick = default;
+        // 城主不由军人兼任(同有小人模式选中士兵换文官)：上面各挑法先看地图上现成的人，不筛统领与征召兵
+        if (pick.Body != null && office.is_local && office.meta_object is City &&
+            CityPopulationSystem.AbstractPopulationEnabled && CityPopulationSystem.IsSoldier(pick.Body)) pick = default;
         // 前现代父系文化：选出的人不合择官偏好，先记一位合偏好的新人(新人都是男子，母系文化不补)
         // 新人入谱前先判官位本身收不收没有实体的人，免得谁都任不上的官缺每轮记一位
         bool recruits = method != LeaderSelectMethod.Harem && office.OpenToRecruits;
@@ -633,7 +636,8 @@ public static class OfficeSelector
         if (unit == null || office == null || !office.is_local) return false;
         object target = office.meta_object;
         if (unit.isKing()) return !ReferenceEquals(target, unit.kingdom);
-        return unit.isCityLeader() && unit.city != null && unit.city.leader == unit && !ReferenceEquals(target, unit.city);
+        City led = CityLeaders.CityOf(unit);
+        return led != null && !ReferenceEquals(target, led);
     }
 
     private static Actor TryGetExamOfficer(OfficeObject pOffice, Kingdom  pKingdom)
@@ -714,7 +718,7 @@ public static class OfficeSelector
                 continue;
             }
 
-            if (unit.isKing() || unit.isCityLeader() || unit.IsOnOffice() || !unit.isAdult() || !unit.CanServeOffice(pKingdom) || unit.IsSkeleton())
+            if (unit.isKing() || unit.IsCityLeaderPerson() || unit.IsOnOffice() || !unit.isAdult() || !unit.CanServeOffice(pKingdom) || unit.IsSkeleton())
             {
                 continue;
             }
@@ -757,7 +761,7 @@ public static class OfficeSelector
         {
             foreach (Actor unit in city.units)
             {
-                if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.isKing() && !unit.isCityLeader() && unit.hasClan()&&!unit.IsOnOffice() && !unit.IsSkeleton() &&
+                if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.isKing() && !unit.IsCityLeaderPerson() && unit.hasClan()&&!unit.IsOnOffice() && !unit.IsSkeleton() &&
                     (office == null || office.Accepts(unit)))
                 {
                     if (clan != null && unit.clan == clan)

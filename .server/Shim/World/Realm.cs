@@ -251,6 +251,8 @@ public partial class City
     }
 
     public bool hasKingdom() => kingdom != null;
+    // 同原版：只认原版城主实体。核心一律按纯净地图跑，城主是城官职上的纯数据人、City.leader 留空(见 CityLeaders)，
+    // 要问"这城有没有城主、是谁"用 CityLeaders.LeaderPerson/HasLeaderPerson
     public bool hasLeader() => leader != null && leader.isAlive();
     public bool hasCulture() => culture != null;
     public bool hasLanguage() => language != null;
@@ -424,6 +426,8 @@ public partial class City
         _capturing_units.Clear();
     }
 
+    // 设城主、卸城主：模组的前置照游戏里一样挂在这两处(见 CityPatch.setLeader/removeLeader)——纯净地图下设城主改成城官职任上这个人、
+    // 卸城主改成官职出缺，原版字段不动，本体不跑；只有读档还没转换的旧档(原版城主还是实体)才走到下面的本体
     [MethodImpl(P.N)]
     public void setLeader(Actor pActor, bool pNew)
     {
@@ -436,6 +440,8 @@ public partial class City
     {
         Actor old = leader;
         leader = null;
+        // 同原版：存档里记的城主编号一并清掉
+        if (data != null) data.leaderID = -1L;
         if (old != null && old.isAlive() && !old.isKing()) old.setProfession(UnitProfession.Unit);
     }
 
@@ -455,10 +461,11 @@ public partial class City
 
     public bool reachableFrom(City pCity) => pCity != null && getTile() != null && pCity.getTile() != null && getTile().isSameIsland(pCity.getTile());
 
-    // 撤城：辖地放掉，人散为无城之民
+    // 撤城：先卸城主(同原版；纯净地图下经模组前置改成城官职出缺，纯数据城主当场卸任，不等官职表一分钟一清)，辖地放掉，人散为无城之民
     [MethodImpl(P.N)]
     public void destroyCity()
     {
+        removeLeader();
         foreach (TileZone zone in zones.ToArray()) removeZone(zone);
         foreach (Actor unit in units.ToArray()) unit.setCity(null);
         removeFromCurrentKingdom();

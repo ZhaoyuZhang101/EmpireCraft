@@ -158,6 +158,7 @@ public static partial class HolyRomanSystem
             if (ruler?.data != null && ruler.isAlive() && !ruler.isRekt() && !ruler.isKing() && ruler.kingdom == lord)
             {
                 if (ruler.city != seat) ruler.joinCity(seat);
+                // 纯净地图下 setLeader 即任他为城官职(城主是城官职的任上者，原版 City.leader 留空，见 CityLeaders.Appoint)
                 seat.setLeader(ruler, true);
             }
         }
@@ -252,10 +253,15 @@ public static partial class HolyRomanSystem
         Kingdom core = empire.CoreKingdom;
         long price = RedeemPrice(record);
         if (city == holder.capital || core.GetMoney() < price) return false;
-        Actor leader = Burgher(city, holder.king);
+        Actor leader = Burgher(city, holder.king, out bool fresh);
         if (leader == null) return false;
         Kingdom free = SpinOff(empire, city, leader, LeaderSelectMethod.Vote, EstateFreeCity);
-        if (free == null) return false;
+        if (free == null)
+        {
+            // 为这件事刚落成的城主并回人口(见 Burgher)
+            CityLeaderSummon.Release(leader, fresh);
+            return false;
+        }
         core.SubMoney((int)price, TreasuryCategory.Other);
         holder.AddMoney((int)price, TreasuryCategory.Other);
         state.pawns.Remove(record);

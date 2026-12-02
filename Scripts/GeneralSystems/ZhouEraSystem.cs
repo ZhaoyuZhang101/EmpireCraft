@@ -819,11 +819,17 @@ public static class ZhouEraSystem
         var heirs = new List<string>();
         foreach (City seed in new[] { second, third })
         {
-            Actor minister = seed.leader ?? seed.units?.FirstOrDefault(actor => actor != null && actor.isAlive() &&
-                                                                                actor.isAdult() && actor != vassal.king);
+            // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：立国那一刻才落成，没立成并回人口
+            Actor minister = CityLeaderSummon.Take(seed, null, out bool fresh) ??
+                             seed.units?.FirstOrDefault(actor => actor != null && actor.isAlive() && actor.isAdult() &&
+                                                                 actor != vassal.king);
             if (minister == null) continue;
             Kingdom split = seed.makeOwnKingdom(minister);
-            if (split == null) continue;
+            if (split == null)
+            {
+                CityLeaderSummon.Release(minister, fresh);
+                continue;
+            }
             foreach (City city in groups[seed])
                 if (city != seed && city.kingdom == vassal) city.joinAnotherKingdom(split);
             split.SetRegimeType(RegimeType.ZhouFeudalism);
@@ -841,18 +847,27 @@ public static class ZhouEraSystem
         return true;
     }
 
-    // 田氏代齐：四城以上的大国，权臣(最大的非都城城主)篡夺君位
+    // 田氏代齐：四城以上的大国，权臣(最大的非都城城主)篡夺君位。城主按人认(纯净地图下多是纯数据人，见 CityLeaders)，
+    // 篡位那一刻才落成；城的大小看人口(纯净地图下城里几乎没有实体，以前按实体数比)
     private static void TryUsurpation(Empire empire, Kingdom vassal)
     {
         if ((vassal.cities?.Count ?? 0) < 4 || vassal.capital == null || Random.value > 0.015f) return;
-        City seat = vassal.cities.Where(city => city != null && !city.isRekt() && city != vassal.capital && city.leader != null)
-            .OrderByDescending(city => city.units?.Count ?? 0).FirstOrDefault();
-        Actor usurper = seat?.leader;
+        City seat = vassal.cities.Where(city => city != null && !city.isRekt() && city != vassal.capital && city.HasLeaderPerson())
+            .OrderByDescending(city => city.getPopulationPeople()).FirstOrDefault();
+        PersonView candidate = seat.LeaderPerson();
         Actor ruler = vassal.king;
-        if (usurper == null || usurper.isRekt() || !usurper.isAlive() || ruler == null ||
-            SpecificClanManager.SameLineage(usurper.GetSpecificClan(), ruler.GetSpecificClan())) return;
+        if (!candidate.Alive || ruler == null ||
+            SpecificClanManager.SameLineage(FactionPeople.ClanOf(candidate), ruler.GetSpecificClan())) return;
+        Actor usurper = CityLeaderSummon.Take(seat, actor => !actor.isKing(), out bool fresh);
+        if (usurper == null) return;
         seat.removeLeader();
         vassal.setKing(usurper);
+        // 没篡成(宪制拒绝即位等)：为这件事刚落成的并回人口
+        if (vassal.king != usurper)
+        {
+            CityLeaderSummon.Release(usurper, fresh);
+            return;
+        }
         usurper.setCity(vassal.capital);
         Announce(empire, string.Format(LM.Get("zhou_log_usurp"), usurper.getName(), vassal.GetKingdomName()), vassal, history: true);
     }

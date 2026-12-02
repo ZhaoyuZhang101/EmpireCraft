@@ -265,6 +265,24 @@ public static class TreasurySystem
         if (actor.RecordCrime(LawType.贪污, stolen)) data.last_fiscal_corruption_crime_timestamp = now;
     }
 
+    // 同上，按人(纯净地图下的纯数据城主)：有实体的照实体；没有的赃额累计在族谱的未发之罪上，新立案一年至多一次(记在按人物编号放的扩展数据里)
+    private static void RecordTaxCorruption(PersonView person, int stolen)
+    {
+        if (person.Body != null)
+        {
+            RecordTaxCorruption(person.Body, stolen);
+            return;
+        }
+        if (!person.Alive || person.Id <= 0) return;
+        if (EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.AddCrimeAmount(person, LawType.贪污, stolen)) return;
+        var data = PersonExtras.GetOrCreate(person.Id);
+        double now = World.world.getCurWorldTime();
+        if (data.last_fiscal_corruption_crime_timestamp >= 0d && now >= data.last_fiscal_corruption_crime_timestamp &&
+            Date.getYearsSince(data.last_fiscal_corruption_crime_timestamp) < 1) return;
+        if (EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.RecordCrime(person, LawType.贪污, stolen))
+            data.last_fiscal_corruption_crime_timestamp = now;
+    }
+
     // 劫掠只转移现有现金；债务不能作为负数战利品转嫁给胜方。
     // share：拿走几成(劫掠三成，用户 2026-10-17 选"劫掠只拿三成国库")
     public static void TransferWarSpoils(City city, Kingdom recipient, float share = 1f)
@@ -317,16 +335,17 @@ public static class TreasurySystem
             if (amount <= 0) return;
         }
         city.AddMoney(amount, category);
-        // 城市征收环节的漏损只扣本期款项，并明确记为腐败支出。
-        bool hasCollector = city.hasLeader() && city.leader.isAlive() && !city.leader.isRekt();
+        // 城市征收环节的漏损只扣本期款项，并明确记为腐败支出。经手的是城主(纯净地图下是城官职上的纯数据人，见 CityLeaders)
+        PersonView collector = city.LeaderPerson();
+        bool hasCollector = collector.Alive;
         double leak = hasCollector ? amount * CorruptionRules.Leak(city.GetCorruptionRate()) + data.tax_corruption_carry / 10000d : 0d;
         int stolen = Math.Min(amount, (int)leak);
         if (hasCollector) data.tax_corruption_carry = (int)Math.Floor((leak - stolen) * 10000d);
         if (stolen > 0)
         {
             city.SubMoney(stolen, TreasuryCategory.Corruption);
-            city.leader.addMoney(stolen);
-            RecordTaxCorruption(city.leader, stolen);
+            collector.AddMoney(stolen);
+            RecordTaxCorruption(collector, stolen);
             if (taxed) TaxErosionSystem.RecordStolen(realm, stolen);
         }
         // 保留原城市征税 AI 的政治拒缴规则；恢复忠诚后只分配新税款，不追抽留存余额。

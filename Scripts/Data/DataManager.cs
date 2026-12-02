@@ -81,6 +81,8 @@ public static class DataManager
         {
             InitialRegimeForAll();
             RepairTemplateNamesWithoutSave();
+            // 没有模组存档(原版档、模组档丢了)也转：不然这些城留着原版城主实体，与别的档两样
+            CityLeaders.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -120,6 +122,7 @@ public static class DataManager
         {
             InitialRegimeForAll();
             RepairTemplateNamesWithoutSave();
+            CityLeaders.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -220,6 +223,8 @@ public static class DataManager
                 }
             }
         }
+        // 城官职当场挂回各城(纯净地图下城主是城官职上的纯数据人，挂回前认不出，见 CityLeaders)
+        CityLeaders.ReattachOffices();
         LogService.LogInfo("Sync City Data");
         Lap("城市");
         foreach (var entry in saveData.clanExtraData)
@@ -440,6 +445,8 @@ public static class DataManager
         OfficeManager.Prune();
         // 族谱已故却还挂在官位、派系、内阁、法定爵位、权臣宠臣上的人(旧版族谱身故不收尾留下的)：补办收尾(见 PersonDeath)
         Guarded("身故收尾补扫", PersonDeath.SweepAfterLoad);
+        // 纯净地图：原版城主实体读完档后转成纯数据城主(先备份存档，见 CityLeaders.TickConversion)
+        CityLeaders.ScheduleConversion(loadRootPath);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER
                      .Where(value => value != null && !value.IsArchived() && !value.isRekt()).ToList())
         {

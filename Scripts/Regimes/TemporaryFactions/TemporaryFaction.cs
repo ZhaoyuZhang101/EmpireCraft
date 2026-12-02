@@ -463,9 +463,9 @@ public abstract class TemporaryFaction
     protected bool TrySetTarget(City city, string reason = "")
     {
         if (city?.data == null || city.isRekt()) return false;
-        Actor actor = city?.leader ?? city?.kingdom?.king;
+        PersonView subject = CrimeSubject(city);
         Kingdom kingdom = city?.kingdom;
-        if (!CanUseCrimeRestrictedTarget(actor, kingdom))
+        if (!CanUseCrimeRestrictedTarget(subject, kingdom))
         {
             return false;
         }
@@ -506,8 +506,8 @@ public abstract class TemporaryFaction
             return true;
         }
 
-        GetCrimeScopeForCurrentTarget(out Actor actor, out Kingdom kingdom);
-        return CanUseCrimeRestrictedTarget(actor, kingdom);
+        GetCrimeScopeForCurrentTarget(out PersonView subject, out Kingdom kingdom);
+        return CanUseCrimeRestrictedTarget(subject, kingdom);
     }
 
     protected bool TryEnforceCrimeForCurrentTarget()
@@ -517,9 +517,9 @@ public abstract class TemporaryFaction
             return true;
         }
 
-        GetCrimeScopeForCurrentTarget(out Actor actor, out Kingdom kingdom);
-        if (!CanUseCrimeRestrictedTarget(actor, kingdom)) return false;
-        return EmpireLawSystem.TryEnforceCrimeForClaim(actor, kingdom) != null;
+        GetCrimeScopeForCurrentTarget(out PersonView subject, out Kingdom kingdom);
+        if (!CanUseCrimeRestrictedTarget(subject, kingdom)) return false;
+        return EmpireLawSystem.TryEnforceCrimeForClaim(subject, kingdom) != null;
     }
 
     public string GetCurrentTargetCrimeName()
@@ -529,9 +529,9 @@ public abstract class TemporaryFaction
             return null;
         }
 
-        GetCrimeScopeForCurrentTarget(out Actor actor, out Kingdom kingdom);
-        if (!CanUseCrimeRestrictedTarget(actor, kingdom)) return null;
-        return EmpireLawSystem.GetResolvableCrimeName(actor, kingdom);
+        GetCrimeScopeForCurrentTarget(out PersonView subject, out Kingdom kingdom);
+        if (!CanUseCrimeRestrictedTarget(subject, kingdom)) return null;
+        return EmpireLawSystem.GetResolvableCrimeName(subject, kingdom);
     }
 
     private bool CanUseCrimeRestrictedTarget(Actor actor, Kingdom kingdom)
@@ -551,8 +551,35 @@ public abstract class TemporaryFaction
                EmpireLawSystem.HasResolvableCrimeRecord(actor, kingdom);
     }
 
-    private void GetCrimeScopeForCurrentTarget(out Actor actor, out Kingdom kingdom)
+    // 罪责主体按人(纯净地图下城主多是没有实体的纯数据人)：有实体的照实体判；没有实体的按族谱上的未发之罪查
+    // (见 EmpireLawSystem.ClaimPerson)，不为查罪落成。没有实体的人不是天子，不必判"地方不得推动处置天子"那一条
+    private bool CanUseCrimeRestrictedTarget(PersonView subject, Kingdom kingdom)
     {
+        if (subject.Body != null) return CanUseCrimeRestrictedTarget(subject.Body, kingdom);
+        if (!RequireCrimeTarget) return true;
+        if (!subject.Alive || kingdom == null || kingdom.isRekt()) return false;
+        return EmpireLawSystem.CanEnforceLawInEmpireScope(subject, kingdom) &&
+               EmpireLawSystem.HasResolvableCrimeRecord(subject, kingdom);
+    }
+
+    // 城目标的罪责主体：城主，没有城主看国君。城主按人认(纯净地图下多是纯数据人，见 CityLeaders)，查罪、论处都按人办，不落成
+    private static PersonView CrimeSubject(City city)
+    {
+        if (city?.data == null) return default;
+        PersonView leader = city.LeaderPerson();
+        return leader.Alive ? leader : PersonView.Of(city.kingdom?.king);
+    }
+
+    private void GetCrimeScopeForCurrentTarget(out PersonView subject, out Kingdom kingdom)
+    {
+        ScopeForCurrentTarget(out subject, out Actor actor, out kingdom);
+        if (!subject.Exists && actor != null) subject = PersonView.Of(actor);
+    }
+
+    // 城目标直接给人(subject)，其余目标给实体(actor，由上面转成人)
+    private void ScopeForCurrentTarget(out PersonView subject, out Actor actor, out Kingdom kingdom)
+    {
+        subject = default;
         actor = null;
         kingdom = null;
 
@@ -565,7 +592,7 @@ public abstract class TemporaryFaction
             case MetaType.City:
                 City city = GetCityTarget();
                 kingdom = city?.kingdom;
-                actor = city?.leader ?? kingdom?.king;
+                subject = CrimeSubject(city);
                 return;
             case MetaType.Unit:
                 actor = GetActorTarget();
@@ -612,16 +639,19 @@ public abstract class TemporaryFaction
                                 {
                                     cities.Add(city);
                                 }
-                                targetMembers.Remove(city.leader?.getID() ?? -1L);
+                                // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)
+                                targetMembers.Remove(city.LeaderPerson().Id);
                             }
                         }
                         else
                         {
-                            if (actor?.isCityLeader() ?? false)
+                            // 派系里的城主带本城入叛：按人物编号反查是哪城的城主(纯数据城主没有实体)
+                            City seat = CityLeaders.CityOf(actor != null ? PersonView.Of(actor) : PersonView.Of(a, -1L));
+                            if (seat != null)
                             {
-                                if (empire.CoreKingdom.capital != actor.city)
+                                if (empire.CoreKingdom.capital != seat)
                                 {
-                                    cities.Add(actor.city);
+                                    cities.Add(seat);
                                 }
                                 targetMembers.Remove(a);
                             }

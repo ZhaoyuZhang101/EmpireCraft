@@ -105,7 +105,8 @@ public static partial class GentrySystem
             groom.setLover(bride);
             bride.setLover(groom);
             Kingdom core = empire.CoreKingdom;
-            if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();
+            // 新娘是城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸城主之位
+            CityLeaders.CityOf(bride)?.removeLeader();
             if (bride.kingdom != core) bride.joinKingdom(core);
             if (core.capital != null && bride.city != core.capital) bride.joinCity(core.capital);
             clan.gentry_pedigree = Mathf.Min(100f, clan.gentry_pedigree + ConsortPedigree);

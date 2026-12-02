@@ -160,7 +160,8 @@ public static class ConglomerateSystem
             }
             Add(ParliamentSystem.GetHeadOfGovernmentPerson(empire));
             foreach (PersonView member in ParliamentSystem.GetRepresentativePeople(empire)) Add(member);
-            foreach (City city in ClaimPolicySystem.Cities(empire)) Add(PersonView.Of(city.leader));
+            // 各城城主(纯净地图下是城官职上的纯数据人，见 CityLeaders)
+            foreach (City city in ClaimPolicySystem.Cities(empire)) Add(city.LeaderPerson());
             pick = candidates.OrderByDescending(clan => clan.Count).FirstOrDefault();
         }
         if (pick == null) return;

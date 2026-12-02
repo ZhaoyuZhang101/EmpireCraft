@@ -38,8 +38,9 @@ public static class AmbitionSystem
         person.Body != null ? Wants(person.Body, ambition)
             : person.Identity is { ambition_done: false } identity && identity.ambition == ambition;
 
+    // 城主按人认(纯净地图下落成的城主原版 City.leader 是空的，按城官职认，见 CityLeaders)
     private static bool Notable(Actor actor) =>
-        actor.IsOnOffice() || CorpsSystem.IsGeneral(actor) || actor.isCityLeader() || FamousTalentSystem.IsFamous(actor) ||
+        actor.IsOnOffice() || CorpsSystem.IsGeneral(actor) || CityLeaders.CityOf(actor) != null || FamousTalentSystem.IsFamous(actor) ||
         (actor.GetOwnedTitle()?.Count ?? 0) > 0;
 
     public static void Yearly()

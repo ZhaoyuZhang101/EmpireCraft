@@ -570,8 +570,12 @@ public static partial class CompanySystem
         var clans = new HashSet<long>();
         try
         {
+            // 任上的人按人认(纯净地图下官员、城主多是纯数据人，GetActor 认不出，见 OfficeObject.GetHolder)
             foreach (OfficeObject office in empire.data.centerOffice?.GetAllOffices(empire) ?? new List<OfficeObject>())
-                if (office?.GetActor() is { } holder && holder.isAlive() && holder.GetSpecificClan() is { } clan) clans.Add(clan.id);
+            {
+                PersonView holder = office != null ? office.GetHolder() : default;
+                if (holder.Alive && FactionPeople.ClanOf(holder) is { } clan) clans.Add(clan.id);
+            }
         }
         catch (Exception exception)
         {
@@ -737,7 +741,8 @@ public static partial class CompanySystem
             }
             groom.setLover(bride);
             bride.setLover(groom);
-            if (bride.isCityLeader() && bride.city != null) bride.city.removeLeader();
+            // 新娘是城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸城主之位
+            CityLeaders.CityOf(bride)?.removeLeader();
             if (groom.kingdom != null && bride.kingdom != groom.kingdom) bride.joinKingdom(groom.kingdom);
             if (groom.city != null && bride.city != groom.city) bride.joinCity(groom.city);
             family.patron_id = groom.data.id;

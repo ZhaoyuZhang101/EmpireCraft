@@ -868,10 +868,17 @@ public static class ColonySystem
     private static void Arrive(Kingdom realm, KingdomExtension.KingdomExtraData data)
     {
         TileZone zone = World.world.zone_calculator.getZoneByID(data.colonial_voyage_zone);
-        data.colonial_voyage_zone = -1;
-        if (zone == null || zone.city != null || !zone.canStartCityHere() || realm.capital == null) return;
-        Actor founder = realm.capital.leader ?? realm.king;
+        if (zone == null || zone.city != null || !zone.canStartCityHere() || realm.capital == null)
+        {
+            data.colonial_voyage_zone = -1;
+            return;
+        }
+        // 建城人只给原版建城提供物种、文化的底子：都城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就君主。
+        // 先取建城人再清航行目的地：纯净地图下都城城主没有实体，恰逢君主出缺(刚死、还没即位)时靠岸取不到人，
+        // 以前先清了目的地，这趟出海(钱已花)就此作废；现在船队在岸外等着，下个月再靠岸
+        Actor founder = realm.capital.LeaderBody() ?? realm.king;
         if (founder == null) return;
+        data.colonial_voyage_zone = -1;
         City city;
         Founding = true;
         try

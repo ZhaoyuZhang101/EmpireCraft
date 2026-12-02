@@ -415,6 +415,8 @@ public class ActorPatch : GamePatch
         if (rulingKingdom != null) PersonalUnionService.OnRulerDying(__instance);
         rulingKingdom?.SyncRealmTitlesFromRuler(__instance);
         HashSet<long> realmTitleIds = rulingKingdom?.GetRealmTitleIds().ToHashSet() ?? new HashSet<long>();
+        // 他做城主的城，留给末尾的战时兼并：纯净地图下城主是城官职的任上者(见 CityLeaders)，身故入口一卸任就认不出了
+        City ledCity = CityLeaders.CityOf(__instance);
         // 人物共用的身后事(不在位藩王的谥号、生平死因与凶手、名将落局、统领、卸任、出阁、爵位重议、离派、储君、权臣宠臣、谋划、遗产)：
         // 实体与族谱人同一个入口，在世变身故的这一刻办一次(见 PersonDeath)
         PersonDeath.OnActorDied(__instance, pType);
@@ -463,7 +465,7 @@ public class ActorPatch : GamePatch
         // TryResolveCityLeaderDeathAnnexation / TryResolveKingDeathAnnexation
         // 的详细说明）。放在这两个方法之后调用，是为了让上面这段既有的
         // 头衔/继承人交接逻辑先在王国领土还完整时跑完，再决定谁接手领土。
-        __instance.TryResolveCityLeaderDeathAnnexation();
+        __instance.TryResolveCityLeaderDeathAnnexation(ledCity);
         __instance.TryResolveKingDeathAnnexation();
         return true;
     }
@@ -571,7 +573,8 @@ public class ActorPatch : GamePatch
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         IdeologyPopulationSystem.Get(__instance);
-        string pType = (__instance.IsEmperor()?"actor_emperor":(__instance.isKing() ? "actor_king" : ((!__instance.isCityLeader()) ? "actor" : (__instance.isOfficer()? "actor_officer": "actor_leader"))));
+        // 城主按城官职认(纯净地图下城主落成的实体原版 isCityLeader 为假，见 CityLeaderChecks)
+        string pType = (__instance.IsEmperor()?"actor_emperor":(__instance.isKing() ? "actor_king" : ((!__instance.IsCityLeaderPerson()) ? "actor" : (__instance.isOfficer()? "actor_officer": "actor_leader"))));
         Tooltip.show(pUiObject, pType, new TooltipData
         {
             actor = __instance

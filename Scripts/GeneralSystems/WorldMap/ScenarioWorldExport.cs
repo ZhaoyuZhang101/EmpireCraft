@@ -951,7 +951,8 @@ public static class ScenarioWorldExport
     private static string FamousPost(Kingdom kingdom, PersonView person, City at, Func<City, string> cityId)
     {
         if (CorpsSystem.CorpsOf(person) != null) return "general";
-        if (person.IsCityLeader) return cityId(at) ?? "none";
+        // 城主按人认(纯净地图下多是纯数据人，城官职上的任上者，见 CityLeaders)：写他做城主的那座城
+        if (CityLeaders.CityOf(person) is City seat) return cityId(seat) ?? "none";
         Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
         if (empire?.data == null) return "none";
         if (person.Body != null && Safe(() => ParliamentSystem.GetPrimeMinister(empire), null) == person.Body) return "pm";

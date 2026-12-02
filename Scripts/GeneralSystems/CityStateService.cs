@@ -90,13 +90,19 @@ public static class CityStateService
             return;
         }
         if (IsPrincipateRealm(mother)) return;
+        // 建城人不在、城里也没有合适实体的(纯净地图)：新城的城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
+        bool fresh = false;
         Actor leader = founder != null && !founder.isRekt() && founder.isAlive() && !founder.isKing() &&
                        founder.city == city
             ? founder
-            : FindLocalLeader(city, null);
+            : FindLocalLeader(city, null) ?? CityLeaderSummon.Take(city, LocalFit(null), out fresh);
         if (leader == null) return;
         Kingdom colony = SpinOff(city, leader, mother);
-        if (colony == null) return;
+        if (colony == null)
+        {
+            CityLeaderSummon.Release(leader, fresh);
+            return;
+        }
         bool inEmpire = Attach(mother, colony);
         Record(mother, inEmpire ? "city_state_colony_empire_history" : "city_state_colony_history",
             mother.GetKingdomName(), colony.GetKingdomName());
@@ -116,16 +122,14 @@ public static class CityStateService
                                                          candidate != mother.capital && !candidate.GetOrCreate().placed_by_hand)
                 .OrderBy(candidate => candidate.id).FirstOrDefault();
             if (city == null) continue;
-            if (!city.hasLeader()) CityPopulationSystem.EnsureLeader(city);
-            Actor current = city.leader;
-            Actor leader = current != null && !current.isRekt() && current.isAlive() && current.isAdult() &&
-                           !current.isKing() && current.isUnitFitToRule()
-                ? current
-                : FindLocalLeader(city, mother.king);
+            // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；分出城邦那一刻才落成，没分成并回人口
+            if (!city.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(city);
+            Actor leader = CityLeaderSummon.Take(city, LocalFit(null), out bool fresh) ?? FindLocalLeader(city, mother.king);
             if (leader == null) continue;
+            Kingdom colony = null;
             try
             {
-                Kingdom colony = SpinOff(city, leader, mother);
+                colony = SpinOff(city, leader, mother);
                 if (colony == null) continue;
                 bool inEmpire = Attach(mother, colony);
                 Record(mother, inEmpire ? "city_state_colony_empire_history" : "city_state_colony_history",
@@ -134,6 +138,10 @@ public static class CityStateService
             catch (global::System.Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][城邦] {mother.GetKingdomName()} 分出殖民城邦失败: {exception.Message}");
+            }
+            finally
+            {
+                if (colony == null) CityLeaderSummon.Release(leader, fresh);
             }
         }
     }
@@ -156,12 +164,18 @@ public static class CityStateService
             return true;
         }
 
-        // 否则由本地贵族把这座城立为新城邦，加入攻城方的同盟；找不到人就守不住，城仍归原主
-        Actor leader = FindLocalLeader(city, defender.king);
+        // 否则由本地贵族把这座城立为新城邦，加入攻城方的同盟；找不到人就守不住，城仍归原主。
+        // 城里没有合适实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
+        bool fresh = false;
+        Actor leader = FindLocalLeader(city, defender.king) ?? CityLeaderSummon.Take(city, LocalFit(defender.king), out fresh);
         if (leader == null) return true;
         if (defender.king?.city == city) defender.kingFledCity();
         Kingdom newState = SpinOff(city, leader, captor);
-        if (newState == null) return true;
+        if (newState == null)
+        {
+            CityLeaderSummon.Release(leader, fresh);
+            return true;
+        }
         bool spunIntoEmpire = Attach(captor, newState);
         Record(captor, spunIntoEmpire ? "city_state_capture_spin_empire_history" : "city_state_capture_spin_history",
             captorName, newState.GetKingdomName(), leader.getName());
@@ -187,29 +201,32 @@ public static class CityStateService
         return state;
     }
 
-    // 本地领袖：优先贵族阶层，其次城中其他成年人，按威望取最高者
+    // 本地领袖：优先贵族阶层，其次城中其他成年人，按威望取最高者(只看城里的实体；城主按人认另见 CityLeaderSummon)
     internal static Actor FindLocalLeader(City city, Actor exclude)
     {
-        List<Actor> locals = (city.units ?? new List<Actor>()).ToList()
-            .Where(actor => actor != null && actor != exclude && !actor.isRekt() && actor.isAlive() &&
-                            actor.isAdult() && !actor.isKing() && actor.isUnitFitToRule())
-            .ToList();
+        List<Actor> locals = (city.units ?? new List<Actor>()).ToList().Where(LocalFit(exclude)).ToList();
         return locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Noble)
                    .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault()
                ?? locals.OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
     }
 
+    // 能当本地领袖：在世、成年、不是君主、能执政
+    private static global::System.Func<Actor, bool> LocalFit(Actor exclude) => actor =>
+        actor != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+        actor.isUnitFitToRule();
+
+    // 都城城主立为本国之君：纯净地图下城主多是纯数据人(见 CityLeaders)，即位那一刻才落成，没立成并回人口
     public static bool TryCrownLocalRuler(Kingdom realm)
     {
         City city = realm?.capital;
         if (city == null || city.isRekt()) return false;
-        Actor leader = city.leader;
-        if (leader == null || leader.isRekt() || !leader.isAlive() || !leader.isAdult() ||
-            leader.isKing())
-            leader = FindLocalLeader(city, realm.king);
+        Actor leader = CityLeaderSummon.Take(city, actor => actor.isAdult() && !actor.isKing(), out bool fresh) ??
+                       FindLocalLeader(city, realm.king);
         if (leader == null) return false;
         GraceEdictService.Crown(realm, leader);
-        return realm.king == leader;
+        if (realm.king == leader) return true;
+        CityLeaderSummon.Release(leader, fresh);
+        return false;
     }
 
     private static void EndWarsBetween(Kingdom victor, Kingdom loser)

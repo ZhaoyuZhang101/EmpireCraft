@@ -117,8 +117,9 @@ public static partial class TerminalHost
         City city = long.TryParse(target, out long cityId) ? World.world.cities.get(cityId) : null;
         if (city?.data == null || city.isRekt() || !AuditCities(seat).Contains(city)) return false;
         PersonView official = long.TryParse(choice, out long officialId) ? Notable(seat, officialId) : default;
-        // 自己查自己不算
-        if (!official.Alive || city.leader != null && official.Id == city.leader.getID()) return false;
+        // 自己查自己不算(城主按人认：纯净地图下多是纯数据人，见 CityLeaders)
+        PersonView head = city.LeaderPerson();
+        if (!official.Alive || head.Exists && official.Id == head.Id) return false;
         if (seat.Orders.Any(order => order.Kind == "audit" && order.Target == cityId && order.State == "sent"))
         {
             Notify(seat, string.Format(LM.Get("terminal_audit_busy"), city.data.name));
@@ -146,9 +147,11 @@ public static partial class TerminalHost
         // 积弊越重越舍得拿钱堵嘴；贪的人容易收，廉的人难收
         double bribe = BribeChance(official, corruption);
         bool bought = TerminalIntel.Unit(TerminalIntel.Hash(order.Id, city.getID(), 31)) < bribe;
+        // 当地长官按人认(纯净地图下城主多是纯数据人，见 CityLeaders)：考课记号、问罪都记在这个人身上
+        PersonView head = city.LeaderPerson();
         if (bought || corruption < AuditCleanBelow)
         {
-            Mark(seat, city.leader, "clean");
+            Mark(seat, head, "clean");
             Notify(seat, string.Format(LM.Get("terminal_audit_clean"), name, place));
             return null;
         }
@@ -156,7 +159,7 @@ public static partial class TerminalHost
         city.AddCorruptionRate(-drop);
         // 查实过的城：往后一年账照实报
         seat.TrueBooks[city.getID()] = MonthNow();
-        Mark(seat, city.leader, "found");
+        Mark(seat, head, "found");
         long stolen = 0L;
         try
         {
@@ -169,15 +172,14 @@ public static partial class TerminalHost
         long recovered = (long)(stolen * (0.3d + 0.4d * skill));
         if (recovered > 0) realm.AddMoney((int)Math.Min(int.MaxValue, recovered));
         string text = string.Format(LM.Get("terminal_audit_found"), name, place, Mathf.RoundToInt((float)drop * 100f), recovered);
-        // 积弊重的：长官照贪污交付问罪
-        Actor head = city.leader;
-        if (corruption >= AuditChargeAbove && head != null && head.isAlive() && head != seat.Ruler && head.getID() != official.Id)
+        // 积弊重的：长官照贪污交付问罪(按人立案，没有实体的照族谱论处，不落成)
+        if (corruption >= AuditChargeAbove && head.Alive && head.Id != (seat.Ruler?.getID() ?? -1L) && head.Id != official.Id)
         {
             try
             {
                 // 告发者是查账的人(没有实体的按人记，见 LawEnforcementContext.AccuserPerson)
-                if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.kingdom ?? realm, "terminal_reason_decree", official.Body, official) != null)
-                    text += string.Format(LM.Get("terminal_audit_charged"), head.getName());
+                if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.Kingdom ?? realm, "terminal_reason_decree", official.Body, official) != null)
+                    text += string.Format(LM.Get("terminal_audit_charged"), head.Name);
             }
             catch (Exception exception)
             {

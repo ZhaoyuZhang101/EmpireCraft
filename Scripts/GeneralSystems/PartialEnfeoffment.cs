@@ -68,9 +68,11 @@ public static class PartialEnfeoffment
             string culture = CultureService.GetEffectiveTitleCulture(title);
             if (!Foreign(culture, CultureService.GetRealmCulture(core)) || !Frontier(empire, region)) return false;
             if (UnityEngine.Random.value >= ClientChance) return false;
-            Actor local = LocalRuler(empire, title, region);
+            // 先定政体再挑人：挑人时城主可能刚落成(见 LocalRuler)，政体没有就不必落成
             Regime clientRegime = ClientRegime(culture);
-            if (local == null || clientRegime == null) return false;
+            if (clientRegime == null) return false;
+            Actor local = LocalRuler(empire, title, region);
+            if (local == null) return false;
             regime = clientRegime;
             grantee = local;
             return true;
@@ -212,7 +214,8 @@ public static class PartialEnfeoffment
         return !actor.HasVirtualEnfeoff(empire) && actor.kingdom?.GetEmpire() == empire;
     }
 
-    // 附庸王国的王：法理首府(没有就头一座城)的城主，其次城里的成年人；不要宗室、不要别国君主
+    // 附庸王国的王：法理首府(没有就头一座城)的城主，其次城里的成年人；不要宗室、不要别国君主。
+    // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：这时落成，记进 _realized，封不出去由 Unused 并回人口
     private static Actor LocalRuler(Empire empire, KingdomTitle title, List<City> region)
     {
         City seat = title.title_capital != null && region.Contains(title.title_capital) ? title.title_capital : region[0];
@@ -221,7 +224,18 @@ public static class PartialEnfeoffment
         bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                                  !actor.isKing() && actor.id != heir && actor.isUnitFitToRule() &&
                                  (royal == null || !SpecificClanManager.SameLineage(actor.GetSpecificClan(), royal));
-        if (seat.hasLeader() && Fit(seat.leader)) return seat.leader;
+        // 宗室的城主落成前按族谱除去(免得落成了才被驳回)
+        PersonView leader = seat.LeaderPerson();
+        if (leader.Body != null || royal == null ||
+            !SpecificClanManager.SameLineage(FactionPeople.ClanOf(leader), royal))
+        {
+            Actor local = CityLeaderSummon.Take(seat, Fit, out bool fresh);
+            if (local != null)
+            {
+                _realized = fresh ? local.id : -1L;
+                return local;
+            }
+        }
         return seat.getUnits()?.FirstOrDefault(Fit);
     }
 

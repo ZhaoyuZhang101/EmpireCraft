@@ -507,7 +507,7 @@ public static partial class ParliamentSystem
             Actor actor = (PureMapMode.Enabled ? null : CityPopulationSystem.SpawnForOffice(office, core)) ??
                           core.capital?.units?
                               .Where(unit => IsValidMember(empire, unit) && !used.Contains(unit.id) && !unit.HasFaction() &&
-                                             !unit.IsOnOffice() && !unit.isKing() && !unit.isCityLeader() &&
+                                             !unit.IsOnOffice() && !unit.isKing() && CityLeaders.CityOf(unit) == null &&
                                              unit.CanServeOffice(core) && office.Accepts(unit))
                               .OrderByDescending(unit => unit.renown).FirstOrDefault();
             if (actor == null) return default;

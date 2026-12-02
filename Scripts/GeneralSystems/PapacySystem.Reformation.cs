@@ -179,14 +179,17 @@ public static partial class PapacySystem
         // 西方帝国的皇帝不在此出面(君主率国改宗另见 TryBreakWithRome)
         Empire realm = host.GetEmpire();
         bool princeMay = realm == null || realm.CoreKingdom != host || !IsWestern(realm);
-        Actor leader = best.leader;
-        if (reformer == null && leader?.data != null && !leader.isRekt() && leader.isAlive() && (princeMay || !leader.isKing()))
-            reformer = leader;
+        // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：这时落成，没立成并回人口
+        bool fresh = false;
+        if (reformer == null) reformer = CityLeaderSummon.Take(best, actor => princeMay || !actor.isKing(), out fresh);
         if (reformer == null && princeMay && best == host.capital && host.king?.data != null && host.king.isAlive()) reformer = host.king;
         reformer ??= CityPopulationSystem.SpawnOfficial(best, host);
         if (reformer?.data == null) return;
         if (reformer.isKing() && reformer.kingdom == host) kind = OriginPrince;
+        // 立没立成都并回(城官职照旧留着)：刚落成的城主立成后留着就一直是实体(人在城官职上，月度并入不收他)。
+        // 改革者的名字、生平立教时已按人记下(SplitOrigin.founder_name、RecordPersonalHistory)，不靠实体
         FoundReformedChurch(religion, best, reformer, kind);
+        CityLeaderSummon.Release(reformer, fresh);
     }
 
     // 能起改革、改宗的国：不是教宗国、主教领，不握圣地

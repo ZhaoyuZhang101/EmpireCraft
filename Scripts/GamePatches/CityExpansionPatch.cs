@@ -451,8 +451,11 @@ public class CityExpansionPatch : GamePatch
         WorldTile origin = city.getTile();
         CityZoneGrowth growth = World.world?.city_zone_helper?.city_growth;
         if (origin == null || growth == null || CityTerritoryProtection.BordersLocked) return;
-        Actor actor = city.leader;
+        // 城主眼下有实体才拿他核对地貌(原版按他的亚种)；纯净地图下城主多是没有实体的纯数据人(见 CityLeaders)，
+        // 人物表、族谱不记亚种，改按本城住民的亚种核对(见 SettlerSubspecies)，取不到才照原版无城主时的核对；非都城照常扩
+        Actor actor = city.LeaderBody();
         if (actor?.data == null || actor.isRekt() || !actor.isAlive()) actor = null;
+        Subspecies settlers = actor == null ? SettlerSubspecies(city) : null;
         for (int attempt = 0; attempt < VirtualClaimTries; attempt++)
         {
             TileZone target = growth.getZoneToClaim(actor, city);
@@ -460,12 +463,29 @@ public class CityExpansionPatch : GamePatch
             if (!CanClaimZone(city, target) || !Reachable(target, city) || !Bordering(city, target)) continue;
             bool good = actor != null
                 ? city.isZoneToClaimStillGood(actor, target, origin)
-                : target.canBeClaimedByCity(city) && target.neighbours.Any(neighbour => neighbour?.city == city);
+                : target.canBeClaimedByCity(city) && (settlers == null || target.checkCanSettleInThisBiomes(settlers)) &&
+                  target.neighbours.Any(neighbour => neighbour?.city == city);
             if (!good) continue;
             city.addZone(target);
             return;
         }
     }
+
+    // 城主没有实体时拿谁的亚种核对"这种地貌能不能定居"(原版 isZoneToClaimStillGood 按去领地的人的亚种，只有带地貌限制的亚种才分得出)：
+    // 本城还有实体的照头一个(同原版 City.getMainSubspecies 无城主时)；一个实体都没有的，君主与本城同种就照君主的
+    // (纯数据城主本人不记亚种)；都取不到给空，照原版无城主时不核对
+    private static Subspecies SettlerSubspecies(City city)
+    {
+        if (city.units != null)
+            foreach (Actor unit in city.units)
+                if (unit?.data != null && !unit.isRekt() && unit.isAlive() && Usable(unit.subspecies)) return unit.subspecies;
+        Actor king = city.kingdom?.king;
+        if (king?.data != null && !king.isRekt() && king.isAlive() && Usable(king.subspecies) &&
+            king.asset?.id == city.getSpecies()) return king.subspecies;
+        return null;
+    }
+
+    private static bool Usable(Subspecies subspecies) => subspecies?.data != null && !subspecies.isRekt();
 
     // 原版的"断开的地放弃"(CityZoneAbandon)：从城里各建筑沿陆路连得到的地块才算本城，连不上的(隔水、翻山)放弃，
     // 断成几片的只留最大的一片。原版只在城失去地块时查一次；读档后每座城都查一次，

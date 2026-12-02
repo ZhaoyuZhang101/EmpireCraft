@@ -320,10 +320,18 @@ public static partial class TerminalHost
             bool fresh = false;
             if (kind == "province")
             {
-                head = seatCity.leader;
+                // 省长取治所的城主(按人认：纯净地图下城主多是纯数据人，见 CityLeaders)，真要立国这时才落成，没设成下面并回
+                PersonView governor = seatCity.LeaderPerson();
+                head = governor.Body;
+                if (head == null && governor.Identity != null)
+                    head = PersonRef.Take(governor.Identity, actor => actor != seat.Ruler, out fresh);
                 if (head == null || !head.isAlive())
                     head = seatCity.units != null && seatCity.units.Count > 0 ? seatCity.units.GetRandom() : null;
-                if (head == null || !head.isAlive() || head == seat.Ruler) return LM.Get("terminal_fail_prov_nobody");
+                if (head == null || !head.isAlive() || head == seat.Ruler)
+                {
+                    PersonRef.Release(head, fresh);
+                    return LM.Get("terminal_fail_prov_nobody");
+                }
             }
             else
             {

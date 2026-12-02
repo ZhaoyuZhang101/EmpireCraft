@@ -195,20 +195,33 @@ public static class FeudalConquestService
             member != empire.CoreKingdom && HasEnfeoffmentInstitution(empire)) TryInstallPrince(empire, member);
     }
 
-    // 叛君被废，扶立一位本地贵族为君：优先贵族阶层，其次本国其他成年人，按威望取最高者
+    // 叛君被废，扶立一位本地贵族为君：优先贵族阶层，其次本国其他成年人，按威望取最高者。
+    // 纯净地图下城里几乎没有实体，城主多是纯数据人(见 CityLeaders)：各城城主按人一并列为人选，扶立那一刻才落成，没立成并回人口
     private static void InstallLocalNoble(Empire empire, Kingdom conquered)
     {
         Actor formerKing = conquered.king;
-        List<Actor> locals = (conquered.units ?? new List<Actor>()).ToList()
+        List<PersonView> locals = (conquered.units ?? new List<Actor>()).ToList()
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                             !actor.isKing() && actor != formerKing && actor.isUnitFitToRule())
-            .ToList();
-        Actor noble = locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Noble)
-                          .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault()
-                      ?? locals.OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
+            .Select(actor => PersonView.Of(actor)).ToList();
+        foreach (City city in conquered.cities ?? new List<City>())
+        {
+            PersonView leader = city.LeaderPerson();
+            if (leader.Virtual && leader.Adult && locals.All(person => person.Id != leader.Id)) locals.Add(leader);
+        }
+        PersonView pick = locals.Where(person => PartyPeople.ClassOf(person) == SocialClass.Noble)
+            .OrderByDescending(person => person.Renown).FirstOrDefault();
+        if (!pick.Alive) pick = locals.OrderByDescending(person => person.Renown).FirstOrDefault();
+        if (!pick.Alive) return;
+        Actor noble = PartyPeople.Embody(pick, actor => actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+                                                        actor.isUnitFitToRule(), out bool fresh);
         if (noble == null) return;
         GraceEdictService.Crown(conquered, noble);
-        if (conquered.king != noble) return;
+        if (conquered.king != noble)
+        {
+            CityLeaderSummon.Release(noble, fresh);
+            return;
+        }
         Record(empire, conquered, "feudal_conquest_noble_history", empire.GetEmpireName(), conquered.GetKingdomName(),
             formerKing?.getName() ?? "", noble.getName());
     }
@@ -236,7 +249,7 @@ public static class FeudalConquestService
         if (formerKing != null && !formerKing.isRekt() && formerKing.isAlive() && royalDomain != null)
         {
             formerKing.removeFromArmy();
-            if (formerKing.isCityLeader()) formerKing.city.removeLeader();
+            CityLeaderSummon.StepDown(formerKing);
             formerKing.joinCity(royalDomain);
             if (royalDomain._city_tile != null) formerKing.goTo(royalDomain._city_tile);
         }

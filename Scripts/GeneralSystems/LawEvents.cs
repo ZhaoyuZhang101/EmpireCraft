@@ -366,13 +366,14 @@ public static class LawEvents
 
     #region 赈灾克扣
 
-    // 灾城的主官：城的官职(州郡长官)在任者，没有就是城主
-    private static Actor Steward(City city)
+    // 灾城的主官：城的官职(州郡长官)在任者，没有就是城主。按人认：纯净地图下城官职上是没有实体的纯数据城主(见 CityLeaders)
+    private static PersonView Steward(City city)
     {
-        Actor officer = city?.GetOffice()?.GetActor();
-        if (Living(officer) && !officer.isKing()) return officer;
-        Actor leader = city?.leader;
-        return Living(leader) && !leader.isKing() ? leader : null;
+        Regimes.OfficeObject office = city?.GetOffice();
+        PersonView officer = office != null ? office.GetHolder() : default;
+        if (officer.Alive && !officer.IsKing) return officer;
+        PersonView leader = city != null ? city.LeaderPerson() : default;
+        return leader.Alive && !leader.IsKing ? leader : default;
     }
 
     // 朝议"赈济灾荒"发粮(TempFac_赈济灾荒)：到手不足 SkimLine 时，灾城主官按克扣的比例暗中记贪污
@@ -401,8 +402,10 @@ public static class LawEvents
         foreach (City city in cities.ToList())
         {
             if (charged >= PersecutionMax) break;
-            Actor leader = city?.data == null || city.isRekt() ? null : city.leader;
-            if (!Living(leader) || leader.isKing() || leader.religion != faith || !Within(leader.kingdom, realm)) continue;
+            // 城主按人认(纯净地图下是城官职上的纯数据人，奉的教见 CityLeaderBonus.ReligionOf)
+            PersonView leader = city?.data == null || city.isRekt() ? default : city.LeaderPerson();
+            if (!leader.Alive || leader.IsKing || CityLeaderBonus.ReligionOf(leader, city) != faith ||
+                !Within(Regimes.FactionPeople.KingdomOf(leader), realm)) continue;
             if (UnityEngine.Random.value >= PersecutionChance) continue;
             if (Prosecute(leader, LawType.宣扬异端, realm, "law_reason_persecution")) charged++;
         }
@@ -445,16 +448,18 @@ public static class LawEvents
         }
     }
 
-    // 世家兼并郡望之田(GentrySystem.Annex 实际占到了地)：在任官员、城主的族人仗势占田，暗中记非法侵占土地
+    // 世家兼并郡望之田(GentrySystem.Annex 实际占到了地)：在任官员、城主的族人仗势占田，暗中记非法侵占土地。
+    // 按人认：纯净地图下官员、城主多是没有实体的纯数据人(7.1、7.4)，记在族谱上
     public static void ClanAnnexed(SpecificClan clan, City seat)
     {
         if (clan == null || seat?.kingdom == null || UnityEngine.Random.value >= AnnexChance || !EmpireLawSystem.Enabled) return;
-        Actor culprit = clan.LivingPeople?
-            .Where(person => person != null && !person.is_virtual)
-            .Select(person => person._actor)
-            .Where(actor => Living(actor) && actor.isAdult() && !actor.isKing() && (actor.IsOnOffice() || actor.isCityLeader()) &&
-                            Within(actor.kingdom, seat.kingdom))
-            .OrderByDescending(actor => actor.city == seat)
+        if (clan.LivingPeople == null) return;
+        PersonView culprit = clan.LivingPeople
+            .Where(person => person != null)
+            .Select(person => PersonView.Of(person))
+            .Where(person => person.Alive && person.Adult && !person.IsKing && (person.InOffice || person.IsCityLeader) &&
+                             Within(Regimes.FactionPeople.KingdomOf(person), seat.kingdom))
+            .OrderByDescending(person => person.City == seat)
             .FirstOrDefault();
         Record(culprit, LawType.非法侵占土地);
     }

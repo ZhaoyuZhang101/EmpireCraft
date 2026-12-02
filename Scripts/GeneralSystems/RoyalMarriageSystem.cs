@@ -263,7 +263,7 @@ public static class RoyalMarriageSystem
             mover.GetOffice()?.RemoveActor();
             mover.EndOffice();
         }
-        if (mover.isCityLeader() && mover.city != null) mover.city.removeLeader();
+        CityLeaderSummon.StepDown(mover);
         mover.removeFromArmy();
         mover.joinKingdom(destination);
         mover.joinCity(destination.capital);

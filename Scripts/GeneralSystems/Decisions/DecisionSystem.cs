@@ -584,7 +584,9 @@ public static partial class DecisionSystem
             if (person.Alive && person.Id > 0 && !Isolated(person) && seen.Add(person.Id)) Pool.Add((person.Id, person.Body, standard));
         }
         foreach (Kingdom kingdom in World.world.kingdoms) AddBody(kingdom?.king);
-        foreach (City city in World.world.cities) AddBody(city?.leader);
+        // 城主按人认(纯净地图下多是纯数据人，城官职的任上者，见 CityLeaders)：没有实体的也进名单，真要办事时才落成
+        foreach (City city in World.world.cities)
+            if (city?.data != null) Add(city.LeaderPerson(), true);
         foreach (Clan clan in World.world.clans) AddBody(clan?.getChief());
         if ((_poolExtras & (SchemeRole.Minister | SchemeRole.FactionLeader)) != 0 && ModClass.EMPIRE_MANAGER != null)
         {

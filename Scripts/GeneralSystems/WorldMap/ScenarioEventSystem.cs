@@ -729,8 +729,10 @@ public static class ScenarioEventSystem
         List<PersonView> people = People(step.person).Where(person => Ours(person.Kingdom) && (person.Body == null || person.Body != target.king))
             .ToList();
         Actor leader = Lead(people, actor => Ours(actor.kingdom) && actor != target.king, out bool fresh);
-        if (leader == null && seat.leader is Actor holder && holder.isAlive() && holder.isAdult() && holder.CanFoundCivKingdom() &&
-            Ours(holder.kingdom) && holder != target.king && MayLead(holder, seat)) leader = holder;
+        // 点名的人都领不了头：治所的城主领头(按人认，纯净地图下城主是城官职上的纯数据人，见 CityLeaders；这时才落成，没立成并回)
+        if (leader == null)
+            leader = Lead(new List<PersonView> { seat.LeaderPerson() },
+                actor => Ours(actor.kingdom) && actor != target.king && MayLead(actor, seat), out fresh);
         if (leader == null) return "没人领头";
         // 领头、部将统的军，驻在这些城的军：先记下(改投之后按国家找不到了)
         var corps = new List<(Kingdom from, CorpsData corps)>();
@@ -1098,8 +1100,9 @@ public static class ScenarioEventSystem
         // 领头的要立国称王，这时才落成(没立成并回人口)；没有实体的部将不落成，只改族谱记的所在城
         List<PersonView> people = People(step.person).Where(person => !person.IsKing).ToList();
         Actor leader = Lead(people, actor => !actor.isKing(), out bool fresh);
-        if (leader == null && seat.leader is Actor holder && holder.isAlive() && holder.isAdult() && holder.CanFoundCivKingdom() &&
-            !holder.isKing() && MayLead(holder, seat)) leader = holder;
+        // 点名的人都领不了头：治所的城主领头(按人认，纯净地图下城主是城官职上的纯数据人，见 CityLeaders；这时才落成，没立成并回)
+        if (leader == null)
+            leader = Lead(new List<PersonView> { seat.LeaderPerson() }, actor => !actor.isKing() && MayLead(actor, seat), out fresh);
         if (leader == null) return "没人领头";
         string name = Text(step.name);
         Kingdom puppet;
@@ -1219,7 +1222,22 @@ public static class ScenarioEventSystem
             // 人本来就在献出去的城里的留在原城，空着的城主之位归他(祖大寿仍守锦州)
             City at = person.City;
             City home = at != null && cities.Contains(at) && at.kingdom == to ? at : seat;
-            bool vacant = home != null && cities.Contains(home) && home.leader == null;
+            // 城主之位空没空按人认(纯净地图下城主是城官职上的纯数据人，原版 City.leader 一直空着，见 CityLeaders)
+            bool vacant = home != null && cities.Contains(home) && !home.HasLeaderPerson();
+            // 纯净地图：没有实体的照人办，不落成——本是这座城的城主、城又献了出去的照旧；别处的官职、城主之位卸去，
+            // 城主之位空着的按人接任(OfficeObject.SetPerson，人随官职住进本城)
+            if (person.Body == null && home != null && CityLeaders.DataMode(home))
+            {
+                if (!cities.Contains(home) || CityLeaders.CityOf(person) != home)
+                {
+                    Leave(person);
+                    if (vacant && person.Virtual && person.Adult) CityLeaders.Seat(home)?.SetPerson(person);
+                }
+                if (person.City != home) person.MoveTo(home);
+                person.Note(string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), relatedActorId: origin.king?.data?.id ?? -1L,
+                    major: true);
+                continue;
+            }
             // 没有实体的：要接城主之位才落成(没接上并回人口)，不然只改族谱记的所在城
             Actor actor = person.Body;
             bool fresh = false;
@@ -1237,18 +1255,18 @@ public static class ScenarioEventSystem
                 Leave(actor);
                 if (actor.kingdom != to) actor.joinKingdom(to);
                 if (home != null && actor.city != home) actor.joinCity(home);
-                // 他本是这座城的城主的，卸任后城主之位空出来，照旧归他
-                if (home != null && cities.Contains(home) && home.leader == null)
+                // 他本是这座城的城主的，卸任后城主之位空出来，照旧归他(纯净地图下 setLeader 就是任城官职，见 CityLeaders.Appoint)
+                if (home != null && cities.Contains(home) && !home.HasLeaderPerson())
                 {
                     home.GetOffice()?.SetActor(actor);
-                    if (home.leader != actor) home.setLeader(actor, true);
+                    if (CityLeaders.CityOf(actor) != home) home.setLeader(actor, true);
                 }
                 BiographySystem.Note(actor, string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), origin.king);
             }
             finally
             {
                 // 为接城主之位刚落成、没接上的并回人口
-                if (fresh && home?.leader != actor) PersonRef.Release(actor, true);
+                if (fresh && CityLeaders.CityOf(actor) != home) PersonRef.Release(actor, true);
             }
         }
         foreach ((Kingdom from, CorpsData entry) in corps)
@@ -1298,6 +1316,17 @@ public static class ScenarioEventSystem
             actor.EndOffice();
         }
         if (actor.isCityLeader() && actor.city != null) actor.city.removeLeader();
+    }
+
+    // 没有实体的人(纯净地图下官员、城主多是纯数据人)：卸去任上的官职、城主之位
+    private static void Leave(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            Leave(person.Body);
+            return;
+        }
+        person.CurrentOffice?.ReleaseVirtualHolder();
     }
 
     private static string Surname(Actor actor)

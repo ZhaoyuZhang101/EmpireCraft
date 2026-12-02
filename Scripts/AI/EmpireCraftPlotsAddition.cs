@@ -2145,13 +2145,16 @@ namespace EmpireCraft.Scripts.AI
         // 君主眼下仍是实体(朝堂人物纯数据化第 5 步君主改纯数据时这里一并换掉)；头衔、宗族、资质、纪事署名这些只有实体版的取它
         private static Actor Ruler(SchemeContext ctx) => ctx.RulesRealm ? ctx.Realm.king : null;
 
-        // 发起人是所在城的主事人(城主；没有单独城主的看国君)：以前的 (city.leader ?? city.kingdom?.king) == pActor
+        // 发起人是所在城的主事人(城主；没有单独城主的看国君)：以前的 (city.leader ?? city.kingdom?.king) == pActor。
+        // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)
         private static bool LeadsCity(SchemeContext ctx)
         {
             City city = ctx.City;
             if (city?.data == null || city.isRekt()) return false;
-            Actor leader = city.leader ?? city.kingdom?.king;
-            return leader?.data != null && leader.data.id == ctx.Person.Id;
+            PersonView leader = city.LeaderPerson();
+            if (leader.Alive) return leader.Id == ctx.Person.Id;
+            Actor king = city.kingdom?.king;
+            return king?.data != null && king.data.id == ctx.Person.Id;
         }
 
         // 结果真要本人的实体时才取(谋叛起事、换皇族)：有实体的照用(fit 复核)；没有的这时落成(纯净地图下派系名单跟到新编号，

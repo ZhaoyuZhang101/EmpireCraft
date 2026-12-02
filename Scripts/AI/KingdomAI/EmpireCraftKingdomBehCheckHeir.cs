@@ -680,9 +680,19 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                 break;
             case EmpireHeirLawType.officer:
                 if (kingdom.IsEmpire()) return (default, relation);
-                Actor officer = kingdom.cities.Select(city => city?.leader)
-                    .FirstOrDefault(actor => IsFitCandidate(actor, parent) && !(maleOnly && actor.data.sex != ActorSex.Male));
-                return (PersonView.Of(officer), relation);
+                // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：有实体的照旧按实体判；没有实体的按族谱判(同虚拟皇子)，
+                // 立储不落成，即位那一刻才落成复核(见 HeirBody)
+                foreach (City city in kingdom.cities)
+                {
+                    PersonView leader = city.LeaderPerson();
+                    if (!leader.Alive) continue;
+                    Actor body = leader.Body;
+                    if (body != null ? IsFitCandidate(body, parent) && !(maleOnly && body.data.sex != ActorSex.Male)
+                            : leader.Identity != null && skip?.Contains(leader.Identity.id) != true &&
+                              skip?.Contains(SkipVirtual) != true && FitPerson(kingdom, leader.Identity, parent))
+                        return (leader, relation);
+                }
+                return (default, relation);
             default: return (default, relation);
         }
         return (Pick(kingdom, candidates, parent, skip, out _), relation.ColorString(pColor: new Color(0.3f, 0.3f, 0.9f)));

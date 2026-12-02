@@ -332,6 +332,8 @@ public static class CultureReformSystem
                 continue;
             }
             person.culture = target;
+            // 人物表记的原版文化也改(没有实体的城主靠它带城的文化，见 CityLeaderBonus.SetCulture；日后落成也随新俗)
+            CityLeaderBonus.SetCulture(PersonView.Of(person), native);
             if (string.IsNullOrWhiteSpace(surname)) continue;
             person.surname = surname;
             person.name = string.IsNullOrWhiteSpace(person.given_name) ? person.name

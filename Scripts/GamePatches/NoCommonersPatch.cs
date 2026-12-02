@@ -121,7 +121,13 @@ public class NoCommonersPatch : GamePatch
     // 开启城市保护时真正的空城也保留归属，等待移民，不凭空增加人口。
     public static bool BeforeTurnCityToNeutral(City __instance)
     {
-        if (!CityTerritoryProtection.ShouldKeepVirtualOwner(__instance)) return true;
+        if (!CityTerritoryProtection.ShouldKeepVirtualOwner(__instance))
+        {
+            // 纯净地图下城主是城官职上的纯数据人(见 CityLeaders)：城转中立时卸任。原版转中立不管城主(前提是城里没单位，城主早不在了)，
+            // 不卸的话他一直挂在中立城上、按人认还是城主，城被别国重新占住时原样成了新主人的城主
+            if (CityLeaders.DataMode(__instance)) CityLeaders.Vacate(__instance);
+            return true;
+        }
         // 复用限频补位；生成失败时仍然保留城市，不在原版每帧的空城检查里反复刷人。
         if (CityPopulationSystem.GetBackgroundTotal(__instance) >= 1f)
             CityPopulationSystem.EnsureLeader(__instance);
@@ -324,6 +330,8 @@ public class NoCommonersPatch : GamePatch
         if (!CityPopulationSystem.AbstractPopulationEnabled || pActor == null ||
             !CityPopulationSystem.IsSoldier(pActor) || __instance?.kingdom == null ||
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
+        // 纯净地图：城主是城官职上的纯数据人(见 CityLeaders)，不另生成实体
+        if (CityLeaders.DataMode(__instance)) return;
         Actor civilian = CityPopulationSystem.SpawnOfficial(__instance);
         if (civilian != null) pActor = civilian;
     }

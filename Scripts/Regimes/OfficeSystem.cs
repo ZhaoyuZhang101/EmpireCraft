@@ -145,7 +145,7 @@ public static class OfficeManager
     // 纯数据官员的在任复核(纯净地图，同实体的 EmpireCraftActorCheckOffice)：下了狱、被禁锢、成了妃嫔或在位君主的配偶、
     // 不再成年的卸任，另选他人。每分钟随清官职表走一遍。
     // 任上的人已故(族谱身故、实体死后已移除)或查无此人的(各模式)：官位出缺、记入历任——身故时身故入口已卸任(见 PersonDeath)，
-    // 这里兜底旧档与漏网的，不再跳过死者(以前官位一直挂着死人)。君主、城主之位要实体，交原版与继承
+    // 这里兜底旧档与漏网的，不再跳过死者(以前官位一直挂着死人)。君主之位(与有小人模式的城主之位)要实体，交原版与继承
     public static void ReviewVirtualHolders()
     {
         if (Offices.Count == 0 || World.world?.units == null) return;
@@ -390,9 +390,10 @@ public class OfficeObject
         return true;
     }
 
-    // 要实体才能坐的官位：君主、城主(会调原版 setKing/setLeader)。读档后还没挂回城、国的本地官职也算(认不出是哪种)；
-    // 军中官职、中枢(含后宫)不要实体(2026-12-01 第 7 期：纯净地图下这些官员是纯数据)
-    public bool RequiresBody => is_local && !(meta_object is Army);
+    // 要实体才能坐的官位：君主(会调原版 setKing)、有小人模式的城主(会调原版 setLeader)。读档后还没挂回城、国的本地官职也算
+    // (认不出是哪种，读档时已当场挂回，见 CityLeaders.ReattachOffices)；军中官职、中枢(含后宫)不要实体(2026-12-01 第 7 期)，
+    // 纯净地图下城主之位也不要(2026-12-02 第 7 期第 4 步：城主是纯数据人，原版 City.leader 留空，见 CityLeaders)
+    public bool RequiresBody => is_local && !(meta_object is Army) && !(meta_object is City seat && CityLeaders.DataMode(seat));
 
     // 按人认的门槛(同 Accepts(Actor))：有实体的照实体；没有实体的只任不要实体的官位，按族谱判——在世、成年、
     // 能出仕(不在押、没被禁锢，见 ActorExtension.CanServeOffice(PersonView))；后宫以外不任妃嫔与在位君主的配偶
@@ -466,6 +467,10 @@ public class OfficeObject
         //否则这些人没有官阶，也进不了派系、内阁
         if (actor.kingdom.GetRegime().GetLeaderSelectMethod() != LeaderSelectMethod.Exam || !actor.HasOfficeIdentity())
         {
+            // 从别的官位调来：换官身之前先卸那边。换上的新官身不记得旧官位，下面的 RemoveOffice 卸不到，
+            // 旧官职上一直记着他的编号(看着有人、不补位；城官职上记着的还会被当成城主卸任，连现在的官位一起摘，见 CityLeaders.Stale)
+            OfficeObject held = actor.IsOnOffice() ? actor.GetOffice() : null;
+            if (held != null && held != this && held.actor_id == actor.getID()) held.RemoveActor();
             actor.InitialIdentity();
         }
         if (actor.HasOfficeIdentity())
@@ -506,6 +511,13 @@ public class OfficeObject
         {
             case MetaType.City:
                 City city =  (City)meta_object;
+                // 纯净地图下城主只是城官职的任上者，不设原版 City.leader(见 CityLeaders)：入城即可
+                if (CityLeaders.DataMode(city))
+                {
+                    if (actor.city != city) actor.joinCity(city);
+                    personalId?.SetOfficeName(GetName(city));
+                    break;
+                }
                 city.setLeader(actor, true);
                 actor.joinCity(city);
                 if (city?._city_tile != null)
@@ -596,6 +608,8 @@ public class OfficeObject
         data.is_on_office = true;
         actor_id = id;
         timestamp = World.world.getCurWorldTime();
+        // 城主(纯净地图)要住在本城：族谱记下的城跟着改(中枢官不搬家)
+        if (is_local && meta_object is City seat && CityLeaders.DataMode(seat)) person.MoveTo(seat);
         string empireName = kingdom?.IsInEmpire() == true && kingdom.GetEmpire() != null
             ? kingdom.GetEmpire().GetEmpireName() + " | "
             : "";

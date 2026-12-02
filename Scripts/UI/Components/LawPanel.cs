@@ -685,10 +685,14 @@ public static class LawPanel
             if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor == ruler || actor.IsWarMachine()) continue;
             if (actor.kingdom == null || !kingdoms.Contains(actor.kingdom)) continue;
             bool royal = actor == heir || EmpireLawSystem.IsRoyalKin(actor, realm);
+            // 纯净地图下为办事落成的城主不设原版 City.leader、按城官职认(见 CityLeaders)：他有官身，得在官员之前认，不然写成"官员"；
+            // 原版城主实体(有小人的模式、古战的城)照旧先认官员再认城主，显示不变
+            bool dataLeader = PureMapMode.Enabled && !actor.isCityLeader() && actor.IsCityLeaderPerson();
             string role = actor == heir ? LM.Get("law_scale_heir")
                 : actor == favourite ? LM.Get("law_scale_role_favourite")
                 : actor.isKing() ? LM.Get("law_scale_role_king")
                 : royal ? LM.Get("law_scale_royal_kin")
+                : dataLeader ? LM.Get("law_scale_role_city")
                 : actor.IsOnOffice() ? LM.Get("law_scale_role_official")
                 : actor.isCityLeader() ? LM.Get("law_scale_role_city")
                 : actor.HasTitle() || actor.GetPeeragesLevel() != PeeragesLevel.peerages_6 ? LM.Get("law_scale_role_noble")
@@ -714,20 +718,30 @@ public static class LawPanel
             listed.Add(person.Id);
             result.Add((person, role, EmpireLawSystem.GetScale(person, home ?? realm)));
         }
+        // 纯数据的城主(2026-12-02 第 7 期第 4 步，城官职上的任上者，见 CityLeaders)照城主列
+        string DataRole(PersonView person) => EmpireLawSystem.IsRoyalKin(person, realm) ? LM.Get("law_scale_royal_kin")
+            : person.IsCityLeader ? LM.Get("law_scale_role_city") : LM.Get("law_scale_role_official");
         if (empire != null)
         {
             AddData(FavouriteSystem.Person(empire), LM.Get("law_scale_role_favourite"));
             foreach (PersonView holder in EmpireCraft.Scripts.Regimes.FactionPeople.VirtualHolders(empire))
-                AddData(holder, EmpireLawSystem.IsRoyalKin(holder, realm) ? LM.Get("law_scale_royal_kin") : LM.Get("law_scale_role_official"));
+                AddData(holder, DataRole(holder));
         }
+        // 各城的城主：不在帝国里的国也列上(上面的任上者名单只有帝国才有)
+        foreach (Kingdom kingdom in kingdoms)
+            foreach (City city in kingdom.cities ?? new List<City>())
+            {
+                PersonView governor = city.LeaderPerson();
+                if (governor.Virtual) AddData(governor, DataRole(governor));
+            }
         AddVirtualSuspects(result, realm, kingdoms, virtualHeir.Virtual ? virtualHeir.Identity : null, listed);
         return result.OrderByDescending(item => item.info.MercyWeight / Mathf.Max(0.01f, item.info.GuiltWeight))
             .ThenByDescending(item => item.person.Renown).Take(MaxScaleRows).ToList();
     }
 
     // 虚拟族人(族谱在世、地图上没有实体)里辖内有未发之罪或在押的成年人。身份照族谱判：宗室；有官名快照的算官员；
-    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。封君、城主都是地图上的人，虚拟族人当不上；
-    // 没有实体的储君(立储不落成)、宠臣、在任的数据官员上面已单列(listed)，这里跳过
+    // 有爵封的(扩展数据或族谱快照)；其余在押的写在押、没有身份的写白身。封君是地图上的人，虚拟族人当不上；
+    // 没有实体的储君(立储不落成)、宠臣、在任的数据官员与城主上面已单列(listed)，这里跳过
     private static void AddVirtualSuspects(List<(PersonView person, string role, SentencingScaleInfo info)> result, Kingdom realm,
         HashSet<Kingdom> kingdoms, PersonalClanIdentity heir, HashSet<long> listed)
     {

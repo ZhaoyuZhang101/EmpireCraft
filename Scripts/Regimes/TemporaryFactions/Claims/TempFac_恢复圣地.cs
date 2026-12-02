@@ -45,11 +45,16 @@ public class TempFac_恢复圣地 : TemporaryFaction
         // 由城主出面立国；无小人模式下城里可能没有合适的实体，以前直接拿第一个单位(可能是船，或者没有)
         static bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                                         !actor.isKing() && !CityPopulationSystem.IsVehicle(actor);
-        Actor founder = Fit(city.leader) ? city.leader : city.units?.FirstOrDefault(Fit);
+        // 城主纯净地图下多是纯数据人(见 CityLeaders)：立国那一刻才落成，没立成并回人口
+        Actor founder = CityLeaderSummon.Take(city, Fit, out bool fresh) ?? city.units?.FirstOrDefault(Fit);
         if (founder == null) return null;
         // 立国即入帝国：受命立国，不许自立的闸放行(见 SecessionGate)
         var kingdom = SecessionGate.Sanctioned(() => city.makeOwnKingdom(founder));
-        if (kingdom == null) return null;
+        if (kingdom == null)
+        {
+            CityLeaderSummon.Release(founder, fresh);
+            return null;
+        }
         empire.join(kingdom, pForce:true);
         KingdomTitle title = city.GetTitle();
         if (title != null)

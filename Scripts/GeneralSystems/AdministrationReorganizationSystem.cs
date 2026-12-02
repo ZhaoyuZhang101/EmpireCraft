@@ -173,7 +173,7 @@ public static class AdministrationReorganizationSystem
                 {
                     if (city.kingdom != empire.CoreKingdom) city.joinAnotherKingdom(empire.CoreKingdom);
                     // 行政区要有人主政：无小人模式下城里多半只有背景人口，先补城主(同 WorldMapScenario.Divide)——以前设不成，
-                    // 唐的河西诸州重组时从陇右道划出来就一直留在京畿道直辖
+                    // 唐的河西诸州重组时从陇右道划出来就一直留在京畿道直辖。纯净地图下补的是纯数据城主，主政那一刻才落成(见 Empire.FindPartitionGovernor)
                     CityPopulationSystem.EnsureLeader(city);
                     region.Target = empire.EstablishTerritorialDivision(new List<City> { city }, region.Title, region.Detached);
                     // 尚无合格长官时留下待办，下一轮战略检查可重新尝试。
