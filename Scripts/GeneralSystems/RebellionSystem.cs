@@ -79,11 +79,14 @@ public static class RebellionSystem
         _ => 1f
     };
 
-    public static bool CanContinueCityPlot(Actor actor, bool forced = false)
+    public static bool CanContinueCityPlot(Actor actor, bool forced = false) =>
+        actor != null && CanContinueCityPlot(actor.city, actor.kingdom, actor.isKing(), forced);
+
+    // 按城、国判(谋叛按人认，发起人可以没有实体，见 EmpireCraftPlotsAddition)：city 发起人所在的城，kingdom 发起人的国，
+    // ruler 发起人是本国之主
+    public static bool CanContinueCityPlot(City city, Kingdom kingdom, bool ruler, bool forced = false)
     {
-        City city = actor?.city;
-        Kingdom kingdom = actor?.kingdom;
-        if (actor == null || actor.isKing() || city == null || city.isRekt() || city.kingdom != kingdom ||
+        if (ruler || city == null || city.isRekt() || city.kingdom != kingdom ||
             !CanAttempt(kingdom) || !CityStabilitySystem.CanRise(city) ||
             city == kingdom.capital && (kingdom.GetEmpire() == null || kingdom.IsEmpire()))
             return false;

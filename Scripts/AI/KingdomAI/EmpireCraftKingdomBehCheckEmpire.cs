@@ -227,7 +227,7 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
             }
         }
         // 已经在筹备(或进行别的剧情)时不要重新开始，否则会反复覆盖筹备开始时的记录
-        if (!pKingdom.hasKing() || pKingdom.king.plot?.isActive() == true) return;
+        if (!pKingdom.hasKing() || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(pKingdom.king)) return;
         if (!CanStartEmpireFormation(pKingdom, true)) return;
 
         var plot = AssetManager.plots_library.get("become_empire");

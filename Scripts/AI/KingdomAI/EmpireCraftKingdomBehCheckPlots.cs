@@ -52,12 +52,14 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
         return BehResult.Continue;
     }
 
+    // 权臣四谋按人发起(2026-12-02 谋划框架)：权臣按人物视图认(纯净地图下多半没有实体，见 CourtSystem.MinisterPerson)，
+    // 四谋都是上下文版的谋划，没有实体也能办，办成那一刻才落成(见 EmpireCraftPlotsAddition.MinisterAct)
     private static void CheckPowerfulMinisterPlot(Kingdom kingdom)
     {
         Empire empire = kingdom?.GetEmpire();
         if (empire?.CoreKingdom != kingdom) return;
-        Actor minister = empire.GetPowerfulMinister();
-        if (minister == null || minister.isRekt() || minister.plot?.isActive() == true) return;
+        PersonView minister = CourtSystem.MinisterPerson(empire);
+        if (!minister.Alive || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(minister)) return;
 
         string plotId = empire.CanEmpressDowagerInstallSon(minister)
             ? "empress_dowager_install_son"
@@ -70,13 +72,11 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
                         : null;
         if (plotId == null) return;
 
-        PlotAsset plot = AssetManager.plots_library?.get(plotId);
-        if (plot?.try_to_start_advanced == null) return;
-        if (plot.try_to_start_advanced(minister, plot, true))
+        if (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(minister, plotId, forced: true) != null)
         {
             EmpireCraftDebugProbe.Hit("powerful_minister.plot_started", () =>
-                $"empire={empire.GetEmpireFullName()}({empire.id}), minister={minister.getName()}" +
-                $"({minister.id}), stage={empire.data.powerful_minister_stage}, plot={plotId}");
+                $"empire={empire.GetEmpireFullName()}({empire.id}), minister={minister.Name}" +
+                $"({minister.Id}), stage={empire.data.powerful_minister_stage}, plot={plotId}");
         }
     }
     public void CheckMainTitle(Kingdom pKingdom)

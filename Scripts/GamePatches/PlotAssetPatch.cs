@@ -29,7 +29,8 @@ public class PlotAssetPatch : GamePatch
     // 用户 2026-11-06：以前有小人时原版谋划没有科技门槛，石器时代就能立出教会)
     public static bool checkIsPossible(PlotAsset __instance, Actor pActor, bool pWorldLawsCheck, ref bool __result)
     {
-        if (VanillaIdentitySystem.BlocksPlot(__instance?.id) ||
+        // 关掉的原版谋划(改由年结触发的那几项古战模组的人照原版走，见 VanillaIdentitySystem)
+        if (VanillaIdentitySystem.BlocksPlot(__instance?.id, pActor) ||
             BackgroundReligionSystem.ReplacesVanillaPlot(__instance?.id) ||
             __instance?.id == "new_religion" && ReligionSphere.BlocksFounding(pActor) ||
             __instance?.id == "new_religion" && !NativeFaithSystem.AllowsVanillaFounding(pActor) ||

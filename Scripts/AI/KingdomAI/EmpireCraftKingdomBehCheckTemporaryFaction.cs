@@ -84,7 +84,8 @@ public class EmpireCraftKingdomBehCheckTemporaryFaction: GameAIKingdomBase
         }
         if (run?.ShowAsPlot??false)
         {
-            if ((pKingdom.king?.plot?.name ?? "") != (run?.type.ToString() ?? "-"))
+            EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase shown = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Of(pKingdom.king);
+            if ((EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.LabelOf(shown) ?? "") != (run?.type.ToString() ?? "-"))
             {
                 run?.End();
                 return;

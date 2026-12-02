@@ -157,7 +157,7 @@ public static class NuclearDoctrineSystem
     private static void Evaluate(Kingdom kingdom)
     {
         if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.hasKing() ||
-            kingdom.king.hasPlot() || !kingdom.hasEnemies() || !IsNuclearPower(kingdom) ||
+            EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(kingdom.king) || !kingdom.hasEnemies() || !IsNuclearPower(kingdom) ||
             AncientWarfareCompatibility.Owns(kingdom)) return;
         // 帝国成员由帝国核心决策
         if (kingdom.IsInEmpire() && !kingdom.IsEmpire()) return;

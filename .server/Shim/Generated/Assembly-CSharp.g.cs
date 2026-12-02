@@ -6,6 +6,8 @@ public static partial class ActionLibrary
     public static void showWhisperTip(global::System.String pText) { global::EmpireCraft.Server.Shim.Miss("ActionLibrary::showWhisperTip"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static global::System.Boolean spawnSkeleton(global::BaseSimObject pCaster, global::WorldTile pTile = null) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("ActionLibrary::spawnSkeleton"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::System.Boolean tryToMakeFloraAlive(global::Building pBuilding, global::System.Boolean pFullyGrownOnly = true) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("ActionLibrary::tryToMakeFloraAlive"); }
 }
 public partial class Actor : global::BaseSimObject, global::ILoadable<global::ActorData>, global::IFavoriteable
 {
@@ -129,6 +131,8 @@ public partial class Actor : global::BaseSimObject, global::ILoadable<global::Ac
     public global::System.Boolean isInMagnet() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::isInMagnet"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isPlacePrivateForBreeding() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::isPlacePrivateForBreeding"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isProfession(global::UnitProfession pType) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::isProfession"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void lootEmpty() { global::EmpireCraft.Server.Shim.Miss("Actor::lootEmpty"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -456,6 +460,7 @@ public partial class AllianceBanner : global::BannerGeneric<global::Alliance, gl
 public partial class AllianceData : global::MetaObjectData
 {
     public global::System.Collections.Generic.List<global::System.Int64> kingdoms = new();
+    public global::System.Double timestamp_member_joined;
     public AllianceData() { }
 }
 public partial class AllianceManager : global::MetaSystemManager<global::Alliance, global::AllianceData>
@@ -545,6 +550,7 @@ public partial class AssetManager
 {
     public static global::ActorAssetLibrary actor_library;
     public static global::ArchitectureLibrary architecture_library;
+    public static global::BiomeLibrary biome_library;
     public static global::BuildingLibrary buildings;
     public static global::CitizenJobLibrary citizen_job_library;
     public static global::BuildOrderLibrary city_build_orders;
@@ -884,7 +890,13 @@ public partial class BehaviourTaskKingdom : global::BehaviourTaskBase<global::Be
 public partial class BiomeAsset : global::Asset
 {
     public global::System.String tile_high;
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::TopTileType getTileHigh() { return global::EmpireCraft.Server.Shim.Miss<global::TopTileType>("BiomeAsset::getTileHigh"); }
     public BiomeAsset() { }
+}
+public partial class BiomeLibrary : global::AssetLibrary<global::BiomeAsset>
+{
+    public BiomeLibrary() { }
 }
 public enum BiomeTag : global::System.Int32
 {
@@ -950,12 +962,20 @@ public partial class BookManager : global::CoreSystemManager<global::Book, globa
 public partial class Brush
 {
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::BrushData get(global::System.Int32 pSize, global::System.String pID = "circ_") { return global::EmpireCraft.Server.Shim.Miss<global::BrushData>("Brush::get"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static global::BrushData get(global::System.String pID) { return global::EmpireCraft.Server.Shim.Miss<global::BrushData>("Brush::get"); }
     public Brush() { }
 }
 public partial class BrushData : global::Asset
 {
+    public global::BrushPixelData[] pos;
     public BrushData() { }
+}
+public partial struct BrushPixelData
+{
+    public global::System.Int32 x;
+    public global::System.Int32 y;
 }
 public partial class BuildOrder : global::Asset
 {
@@ -1563,6 +1583,12 @@ public partial class ClanWindow : global::WindowMetaGeneric<global::Clan, global
     public override global::System.Boolean onNameChange(global::System.String pInput) { global::EmpireCraft.Server.Shim.Miss("ClanWindow::onNameChange"); return base.onNameChange(pInput); }
     public ClanWindow() { }
 }
+public partial class Cloud : global::BaseEffect
+{
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void setLifespan(global::System.Single pLifespan) { global::EmpireCraft.Server.Shim.Miss("Cloud::setLifespan"); }
+    public Cloud() { }
+}
 public partial class ColorArray
 {
     public global::System.Collections.Generic.List<global::UnityEngine.Color32> colors = new();
@@ -1641,6 +1667,8 @@ public partial class CoreSystemObject<TData> : global::NanoObject, global::ICore
     public TData data;
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.String getFoundedDate() { return global::EmpireCraft.Server.Shim.Miss<global::System.String>("CoreSystemObject`1::getFoundedDate"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isJustCreated() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("CoreSystemObject`1::isJustCreated"); }
     public CoreSystemObject() { }
 }
 public partial class Culture : global::MetaObjectWithTraits<global::CultureData, global::CultureTrait>
@@ -1668,9 +1696,11 @@ public partial class CultureColorsLibrary : global::ColorLibrary
 public partial class CultureData : global::MetaObjectData
 {
     public global::System.String creator_city_name;
+    public global::System.Int64 creator_kingdom_id = -1L;
     public global::System.String creator_kingdom_name;
     public global::System.String creator_species_id;
     public global::System.Collections.Generic.Dictionary<global::MetaType, global::System.String> onomastics = new();
+    public global::System.Int64 parent_culture_id = -1L;
     public global::System.Collections.Generic.List<global::System.String> saved_traits = new();
     public global::System.String original_actor_asset { get; set; }
     public CultureData() { }
@@ -1913,6 +1943,12 @@ public partial class DecisionsLibrary : global::AssetLibrary<global::DecisionAss
 {
     public DecisionsLibrary() { }
 }
+public partial class DelayedActionsManager
+{
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void addAction(global::System.Action pAction, global::System.Single pDelay, global::System.Boolean pGameSpeed = true) { global::EmpireCraft.Server.Shim.Miss("DelayedActionsManager::addAction"); }
+    public DelayedActionsManager() { }
+}
 public enum DepthGeneratorType : global::System.Int32
 {
     Generator = 0,
@@ -1997,6 +2033,20 @@ public partial class DynamicSpritesAsset : global::Asset
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::UnityEngine.Sprite getSprite(global::System.Int64 pID) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Sprite>("DynamicSpritesAsset::getSprite"); }
     public DynamicSpritesAsset() { }
+}
+public partial class Earthquake : global::BaseMapObject
+{
+    public const global::System.Single INTERVAL = 0.05f;
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void startQuake(global::WorldTile pTile, global::EarthquakeType pType = (global::EarthquakeType)(0)) { global::EmpireCraft.Server.Shim.Miss("Earthquake::startQuake"); }
+    public Earthquake() { }
+}
+public enum EarthquakeType : global::System.Int32
+{
+    RandomPower = 0,
+    BigIncrease = 1,
+    BigDecrease = 2,
+    SmallDisaster = 3,
 }
 public partial class EffectAsset : global::Asset
 {
@@ -2320,6 +2370,12 @@ public static partial class InputHelpers
 public static partial class IntExtensions
 {
 }
+public partial class IslandsCalculator
+{
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::TileIsland getRandomIslandGround(global::System.Boolean pMinRegions = true) { return global::EmpireCraft.Server.Shim.Miss<global::TileIsland>("IslandsCalculator::getRandomIslandGround"); }
+    public IslandsCalculator() { }
+}
 public partial class Item : global::CoreSystemObject<global::ItemData>
 {
     public global::System.Boolean shouldbe_removed;
@@ -2427,7 +2483,11 @@ public partial class Kingdom : global::MetaObjectWithTraits<global::KingdomData,
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void decreaseHappinessFromLostCityCapture(global::City pCity) { global::EmpireCraft.Server.Shim.Miss("Kingdom::decreaseHappinessFromLostCityCapture"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::Subspecies getMainSubspecies() { return global::EmpireCraft.Server.Shim.Miss<global::Subspecies>("Kingdom::getMainSubspecies"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void increaseHappinessFromNewCityCapture() { global::EmpireCraft.Server.Shim.Miss("Kingdom::increaseHappinessFromNewCityCapture"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isSecondBest() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Kingdom::isSecondBest"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public override void loadData(global::KingdomData pData) { global::EmpireCraft.Server.Shim.Miss("Kingdom::loadData"); base.loadData(pData); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -2681,6 +2741,8 @@ public partial class MapBox : global::UnityEngine.MonoBehaviour
     public global::GameStats game_stats;
     public static global::System.Int32 height;
     public global::HotkeyTabsData hotkey_tabs_data;
+    public static global::MapBox instance;
+    public global::IslandsCalculator islands_calculator;
     public global::ItemManager items;
     public global::KingdomManager kingdoms;
     public global::LanguageManager languages;
@@ -2708,6 +2770,7 @@ public partial class MapBox : global::UnityEngine.MonoBehaviour
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void loopWithBrush(global::WorldTile pCenterTile, global::BrushData pBrush, global::PowerAction pAction, global::GodPower pPower = null) { global::EmpireCraft.Server.Shim.Miss("MapBox::loopWithBrush"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void spawnLightningMedium(global::WorldTile pTile, global::System.Single pScale = 0.25f, global::Actor pActor = null) { global::EmpireCraft.Server.Shim.Miss("MapBox::spawnLightningMedium"); }
     public void updateSimulation(global::System.Single pElapsed) { global::EmpireCraft.Server.Shim.Miss("MapBox::updateSimulation"); }
 }
 public partial class MapChunk : global::System.IDisposable
@@ -2799,7 +2862,7 @@ public partial class MetaObjectWithTraits<TData, TBaseTrait> : global::MetaObjec
 {
     public virtual global::System.String species_id { get; set; }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    public global::System.Collections.Generic.List<global::System.String> getTraitsAsStrings() { return global::EmpireCraft.Server.Shim.Miss<global::System.Collections.Generic.List<global::System.String>>("MetaObjectWithTraits`2::getTraitsAsStrings"); }
+    public global::System.Collections.Generic.IReadOnlyCollection<TBaseTrait> getTraits() { return global::EmpireCraft.Server.Shim.Miss<global::System.Collections.Generic.IReadOnlyCollection<TBaseTrait>>("MetaObjectWithTraits`2::getTraits"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public override void loadData(TData pData) { global::EmpireCraft.Server.Shim.Miss("MetaObjectWithTraits`2::loadData"); base.loadData(pData); }
     public MetaObjectWithTraits() { }
@@ -2810,6 +2873,8 @@ public partial class MetaObject<TData> : global::CoreSystemObject<TData>, global
     public global::System.Boolean _units_dirty;
     public global::MetaTypeAsset meta_type_asset { get; set; }
     public MetaObject() { }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public virtual void forceConvertSameSpeciesAroundUnit(global::Actor pActorMain) { global::EmpireCraft.Server.Shim.Miss("MetaObject`1::forceConvertSameSpeciesAroundUnit"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isCursorOver() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("MetaObject`1::isCursorOver"); }
 }
@@ -2931,6 +2996,12 @@ public delegate global::IMetaObject MetaZoneGetMeta(global::TileZone pZone, glob
 public delegate global::IMetaObject MetaZoneGetMetaSimple(global::TileZone pZone);
 public delegate void MetaZoneHighlightAction(global::MetaTypeAsset pMetaTypeAsset, global::WorldTile pTile, global::QuantumSpriteAsset pAsset);
 public delegate global::System.Boolean MetaZoneTooltipAction(global::TileZone pZone, global::MetaTypeAsset pAsset, global::System.Int32 pZoneOption);
+public partial class Meteorite : global::BaseEffect
+{
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void spawnMeteoriteDisaster(global::WorldTile pTile, global::Actor pActor = null) { global::EmpireCraft.Server.Shim.Miss("Meteorite::spawnMeteoriteDisaster"); }
+    public Meteorite() { }
+}
 public partial class MoveCamera : global::BaseMapObject
 {
     public const global::System.Single ORTHOGRAPHIC_SIZE_MIN = 10f;
@@ -3113,6 +3184,7 @@ public static partial class NanoObjectExtensions
 }
 public partial class ObjectContainer<T> : global::System.Collections.Generic.IEnumerable<T>
 {
+    public global::System.Int32 Count { get; set; }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void Add(T pObject) { global::EmpireCraft.Server.Shim.Miss("ObjectContainer`1::Add"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -3257,6 +3329,7 @@ public partial class PlotAsset : global::BaseAugmentationAsset
     public global::PlotCheckerDelegate check_is_possible;
     public global::PlotActorPlotDelegate check_other_plots;
     public global::PlotCheckerDelegate check_should_continue;
+    public global::System.Boolean check_target_actor;
     public global::System.Boolean check_target_alliance;
     public global::System.Boolean check_target_city;
     public global::System.Boolean check_target_kingdom;
@@ -3271,6 +3344,7 @@ public partial class PlotAsset : global::BaseAugmentationAsset
     public global::System.Int32 min_warfare = (global::System.Int32)(2);
     public global::System.Int32 money_cost = (global::System.Int32)(5);
     public global::PlotAction post_action;
+    public global::System.Int32 pot_rate = (global::System.Int32)(1);
     public global::System.Single progress_needed = 60f;
     public global::System.Boolean requires_diplomacy;
     public global::System.Boolean requires_rebellion;
@@ -3485,10 +3559,15 @@ public partial class RegionPathFinder
     public global::PathFinderResult getGlobalPath(global::WorldTile pFrom, global::WorldTile pTarget, global::System.Boolean pBoat = false) { return global::EmpireCraft.Server.Shim.Miss<global::PathFinderResult>("RegionPathFinder::getGlobalPath"); }
     public RegionPathFinder() { }
 }
+public partial class RegionsContainer : global::ObjectContainer<global::MapRegion>
+{
+    public RegionsContainer() { }
+}
 public partial class Religion : global::MetaObjectWithTraits<global::ReligionData, global::ReligionTrait>
 {
     public global::System.Collections.Generic.List<global::City> cities = new();
     public global::System.Collections.Generic.List<global::Kingdom> kingdoms = new();
+    public global::System.Collections.Generic.List<global::PlotAsset> possible_rites = new();
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void newReligion(global::Actor pActor, global::WorldTile pTile, global::System.Boolean pAddDefaultTraits) { global::EmpireCraft.Server.Shim.Miss("Religion::newReligion"); }
     public Religion() { }
@@ -3510,6 +3589,7 @@ public partial class ReligionManager : global::MetaSystemManager<global::Religio
 }
 public partial class ReligionTrait : global::BaseTrait<global::ReligionTrait>
 {
+    public global::System.String transformation_biome_id;
     public ReligionTrait() { }
 }
 public enum ResType : global::System.Int32
@@ -3648,6 +3728,7 @@ public partial class SimGlobalAsset : global::Asset
     public global::System.Int32 diplomacy_years_war_min_warriors = (global::System.Int32)(10);
     public global::System.Int32 diplomacy_years_war_timeout = (global::System.Int32)(5);
     public global::System.Single empty_city_borders_shrink_time = 3f;
+    public global::System.Int32 minimum_age_before_war_stop = (global::System.Int32)(10);
     public global::System.Int32 minimum_kingdom_age_for_attack = (global::System.Int32)(5);
     public global::System.Int32 minimum_years_between_wars = (global::System.Int32)(5);
     public global::System.Int32 rebellions_min_age = (global::System.Int32)(15);
@@ -3787,6 +3868,7 @@ public partial class Subspecies : global::MetaObjectWithTraits<global::Subspecie
     public global::SubspeciesTrait egg_asset { get; set; }
     public global::System.String egg_sprite_path { get; set; }
     public global::System.Boolean has_advanced_communication { get; set; }
+    public global::System.Boolean has_advanced_memory { get; set; }
     public global::System.Boolean has_mutation_reskin { get; set; }
     public global::SubspeciesTrait mutation_skin_asset { get; set; }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -3847,6 +3929,9 @@ public partial class TerraformOptions : global::Asset
 public partial class TileIsland
 {
     public global::ListPool<global::Docks> docks;
+    public global::RegionsContainer regions;
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::WorldTile getRandomTile() { return global::EmpireCraft.Server.Shim.Miss<global::WorldTile>("TileIsland::getRandomTile"); }
     public TileIsland() { }
 }
 public partial class TileLibrary : global::TileLibraryMain<global::TileType>
@@ -3936,6 +4021,8 @@ public partial class TileZone : global::System.IDisposable
     public global::TileZone zone_left;
     public global::TileZone zone_right;
     public global::TileZone zone_up;
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::WorldTile getRandomTile() { return global::EmpireCraft.Server.Shim.Miss<global::WorldTile>("TileZone::getRandomTile"); }
     public void Dispose() { }
     public TileZone() { }
 }
@@ -3968,6 +4055,8 @@ public static partial class Toolbox
     public const global::System.String color_report_positive = "#ADADAD";
     public const global::System.String color_tooltip_hotkey = "#95DD5D";
     public static global::UnityEngine.Color color_white;
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::WorldTile getRandomTileWithinDistance(global::WorldTile pWorldTile, global::System.Int32 pRange) { return global::EmpireCraft.Server.Shim.Miss<global::WorldTile>("Toolbox::getRandomTileWithinDistance"); }
 }
 public partial class Tooltip : global::UnityEngine.MonoBehaviour
 {
@@ -4272,6 +4361,8 @@ public partial class WorldAgeManager
 }
 public partial class WorldBehaviourActionBiomes : global::WorldBehaviourTilesRunner
 {
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void trySpreadBiomeAround(global::WorldTile pAroundTile, global::TileTypeBase pSpreadType, global::System.Boolean pCheckRoad = false, global::System.Boolean pCheckBonuses = false, global::System.Boolean pForce = false, global::System.Boolean pSkipEraCheck = false) { global::EmpireCraft.Server.Shim.Miss("WorldBehaviourActionBiomes::trySpreadBiomeAround"); }
     public WorldBehaviourActionBiomes() { }
 }
 public partial class WorldBehaviourActionLava : global::WorldBehaviourTilesRunner
@@ -4320,9 +4411,11 @@ public partial class WorldLawLibrary : global::BaseLibraryWithUnlockables<global
     public static global::WorldLawAsset world_law_civ_army;
     public static global::WorldLawAsset world_law_civ_limit_population_100;
     public static global::WorldLawAsset world_law_diplomacy;
+    public static global::WorldLawAsset world_law_gaias_covenant;
     public static global::WorldLawAsset world_law_kingdom_expansion;
     public static global::WorldLawAsset world_law_old_age;
     public static global::WorldLawAsset world_law_rebellions;
+    public static global::WorldLawAsset world_law_rites;
     public WorldLawLibrary() { }
 }
 public partial class WorldLaws

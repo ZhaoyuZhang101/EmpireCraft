@@ -10,27 +10,38 @@ using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems.Decisions;
 
-// 决议(用户叫"帝国决策")的运行：模组自己的一套，游戏和独立服务器都走它，日后移植新工程时照搬(用户 2026-11-14
+// 决议(用户叫"帝国决策"，也叫谋划)的运行：模组自己的一套，游戏和独立服务器都走它，日后移植新工程时照搬(用户 2026-11-14
 // "记得用自己的方式实现，因为这个核心我之后要移植到 unity 新项目"，选"模组自建决议框架")。
+// 2026-12-02(朝堂人物纯数据化第 7 期第 2 步)：谋划按人记、脱离原版 Plot——发起人是人物视图(可没有实体)，数据、索引、查询见
+// DecisionSystem.Schemes.cs；定义的条件与结果都收上下文(SchemeContext/SchemeDef)，要实体的只在结果里落成。
 // 决议的内容(谁能办、办成了做什么)仍写在各决议的定义里(EmpireCraftPlotsAddition 等，group_id = empirecraft_diplomacy)；
 // 怎么发起、办多久、何时作罢由这里定，规则是模组自己的：
-//   · 发起走天平(见 DecisionScale)：君主、城主每 ConsiderMonths 个月、只是族长的每 ChiefConsiderMonths 个月想一回；
+//   · 发起走天平(见 DecisionScale)：君主、城主、权臣、派系首领每 ConsiderMonths 个月、只是族长的每 ChiefConsiderMonths 个月想一回；
 //     月初主线程给本月该想的人取快照(Plan)，在别的核上逐人逐项过秤(推力÷阻力)，排出候选；到了各人的时候(Dispatch)，
 //     主线程按候选从高到低跑决议自己的条件(读活的世界)、看付不付得起，第一项过的就发起；经过记进 LastCouncil 给天平页看；
-//     门槛：身份(定义的 can_be_done_by_*)、资望(见 Standing，按名望折算，定义的 min_level 当资望档)、定义里的才干与名望下限、
+//     门槛：身份(定义允许的 SchemeRole，见 AllowedRoles)、资望(见 Standing，按名望折算，定义的 min_level 当资望档)、定义里的才干与名望下限、
 //     世界法则、花费(先出个人钱袋，君主城主不够的走国库公费，见 Pay)、定义自己的条件；
-//     别处直接发起的(国家 AI 点名、窗口按钮、终端)照旧经 newPlot，一并收进来(见 DecisionPatch)；
-//   · 推进：每月一回，进度加 PaceBase + 才干/2(才干取内政、军事、智力、外交里最高的一项)；
-//     办满就执行(开战类先等大军集结，见 WarReadinessSystem.Hold)；每月复核还该不该办(定义的 check_should_continue、目标还在)，
-//     不该办了就作罢；办了 LapseFactor 倍预计工期(至少 LapseMinMonths 个月)还没办成也作罢；
-//   · 原版的谋划对象只当个"牌子"(游戏里显示进度、别的系统查 actor.plot 用)：原版不再推进它(见 DecisionPatch)，进度由这里写上去；
-//   · 存档：随模组存档(SaveData.decisions)；牌子没了的(独立服务器不存原版谋划)读档后按记下的目标重新立牌子。
+//     别处直接发起的(国家 AI 点名、窗口按钮、终端)走 Start，旧代码直接 newPlot 的也一并收进来(见 DecisionPatch、OnPlotCreated)；
+//   · 推进：每月一回，进度加 PaceBase + 才干/2(才干取内政、军事、智力、外交里最高的一项，按人物视图读)；
+//     办满就执行(开战类先等大军集结，见 WarReadinessSystem.Hold)；每月复核还该不该办(定义的 Continue / check_should_continue、目标还在、
+//     发起人没身故卸任换国，见 StillFit)，不该办了就作罢；办了 LapseFactor 倍预计工期(至少 LapseMinMonths 个月)还没办成也作罢；
+//   · 原版的谋划对象只当个"牌子"：发起人有实体时挂一块(地图图标、人物谋划页照常显示)，进度由这里写上去，原版不推进(见 DecisionPatch)；
+//     没实体的不挂。目标以谋划数据为准，每月写到牌子上(旧代码直接 newPlot 立的，立项后从牌子上抄一回目标、名字)；
+//   · 存档：随模组存档(SaveData.decisions)；读档时旧档的记录补编号、补发起人身份与国城，有实体的重新挂牌子(独立服务器不存原版谋划)。
 // 帧率：过秤在别的核(ParallelWork)；主线程每月取一回快照，平时每帧只验到了时候的几个人、推几件到期的决议，合计限时 TickMilliseconds。
 public sealed class DecisionCase
 {
+    // 谋划编号(模组发的，存档里唯一；旧档没有的读档时补发)
+    public long id = -1;
+    // 挂着的原版牌子的编号(发起人有实体时挂一块显示用；没挂为 -1)。旧档里这是谋划的主键
     public long plot = -1;
     public string def;
+    // 发起人的人物编号(= 单位编号；凭空入谱的 = 族谱 actor_id；取人 PersonView.Of(initiator, -1L))，落成换号时跟到新号(见 Remap)
     public long initiator = -1;
+    // 以什么身份发起(SchemeRole 的一样；别处点名发起、不在常设身份里的为 None)
+    public SchemeRole role;
+    // 发起时发起人所属的国、所在的城
+    public long realm = -1, home = -1;
     public double started;
     // 下一回推进的世界时刻：各件错开在一个月里，免得月初一帧推完全部
     public double next;
@@ -40,10 +51,17 @@ public sealed class DecisionCase
     public List<ScaleWeight> weights;
     // 亲自掌着的君主点名发起的(手机上，见 TerminalHost.DecisionScale)
     public bool personal;
+    // 上帝强令/别处点名强行发起的(同原版 plot.data.forced)
+    public bool forced;
+    // 目标：战争、国、城、人(人物编号)、同盟(旧档就是这几个字段名)
     public long war = -1, kingdom = -1, city = -1, actor = -1, alliance = -1;
+    // 附议的人(人物编号)
+    public List<long> supporters;
+    // 牌子上的名字(empire_plots 这类按名字认是哪件诉求的；没有为空)
+    public string label;
 }
 
-public static class DecisionSystem
+public static partial class DecisionSystem
 {
     public const string Group = "empirecraft_diplomacy";
     // 君主、城主半年想一回，只是族长的一年想一回
@@ -52,18 +70,31 @@ public static class DecisionSystem
     // 每帧推进与发起合用的时限(毫秒)；到了就留到下一帧
     private const double TickMilliseconds = 0.35d;
     private const int MustPerTick = 2;
+    // 想事勤的身份(半年想一回)；别的(只是族长)一年一回
+    private const SchemeRole Frequent = SchemeRole.King | SchemeRole.CityLeader | SchemeRole.Minister | SchemeRole.FactionLeader | SchemeRole.Commander;
+    // 君主、城主办的是公事：个人钱不够由国库出
+    private const SchemeRole PublicRoles = SchemeRole.King | SchemeRole.CityLeader;
 
     private static readonly Dictionary<string, PlotAsset> Defs = new();
     private static readonly List<PlotAsset> Initiable = new();
     private static readonly List<DecisionCase> Queue = new();
     private static int _queueCursor;
+    // 在办的谋划(按谋划编号)；按牌子、发起人、目标人的索引见 DecisionSystem.Schemes.cs
     private static readonly Dictionary<long, DecisionCase> Cases = new();
     private static readonly List<DecisionCase> Pending = new();
     private static readonly Dictionary<long, double> NextConsider = new();
-    private static readonly List<Actor> Pool = new();
+    // 想发起决议的人(人物编号；有实体的记着实体，到了时候才建人物视图)；standard = 君主、城主、族长(各项都上秤)，
+    // 否则是只因权臣、派系首领、统帅入名单的(只称定义点了这几样身份的)
+    private static readonly List<(long id, Actor body, bool standard)> Pool = new();
     private static readonly Stopwatch Clock = new();
-    private static bool _adopted, _restoring;
+    private static bool _adopted, _restoring, _defInfosStale;
+    // 落成换号撞上新编号已另有一件的(见 Remap)：下回推进时作罢(Remap 可能发生在别处遍历谋划的时候，不当场改集合)
+    private static readonly HashSet<long> Superseded = new();
+    // 定义的委托出过错的(按"定义:阶段"只记一回日志)
+    private static readonly HashSet<string> FailedCalls = new();
     private static int _month = -1;
+    // 各项定义允许的身份合起来(取快照时只查这几样)、权臣派系首领统帅里有定义收的(这几样的人进名单)
+    private static SchemeRole _defRoles = SchemeRole.All, _poolExtras;
 
     public static int Started, Finished, Lapsed, Dropped;
 
@@ -83,12 +114,19 @@ public static class DecisionSystem
         LastCouncil.Clear();
         Unfit.Clear();
         LastDone.Clear();
+        ByPlot.Clear();
+        ByInitiator.Clear();
+        ByTarget = new Dictionary<long, List<DecisionCase>>();
+        Fresh.Clear();
+        Superseded.Clear();
+        _targetsDirty = true;
+        _nextId = 1;
         _month = -1;
         _queueCursor = _readyCursor = 0;
     }
 
     public static bool Manages(PlotAsset asset) => asset != null && Adopt() && Defs.ContainsKey(asset.id);
-    public static bool Manages(Plot plot) => plot?.data != null && Cases.ContainsKey(plot.data.id);
+    public static bool Manages(Plot plot) => plot?.data != null && ByPlot.ContainsKey(plot.data.id);
     public static PlotAsset Def(string id) => id != null && Adopt() && Defs.TryGetValue(id, out PlotAsset asset) ? asset : null;
 
     // 接手模组的决议：原版人物 AI(try_new_plot)从 basic_plots 里挑谋划，把模组的拿出来，改由这里发起；
@@ -108,26 +146,166 @@ public static class DecisionSystem
         }
         library.basic_plots.RemoveAll(asset => asset != null && Defs.ContainsKey(asset.id));
         LogService.LogInfo($"[EmpireCraft][决议] 接手 {Defs.Count} 项决议，其中 {Initiable.Count} 项由人物自行发起");
+        // 没有上下文版定义的(漏了 DecisionSystem.Define)：发起不了，记一笔
+        string[] bare = Defs.Keys.Where(id => SchemeOf(id) == null).ToArray();
+        if (bare.Length > 0) LogService.LogWarning($"[EmpireCraft][决议] {bare.Length} 项没有上下文版定义，不发起：{string.Join("、", bare)}");
         return true;
     }
 
-    // ───────── 立项(原版 newPlot 之后，见 DecisionPatch) ─────────
+    // ───────── 立项 ─────────
+    // 旧代码直接立的牌子(原版 newPlot 之后，见 DecisionPatch)：收进来；目标、名字是调用方立完牌子才写的，下回查询前抄(Fresh)
     public static void OnPlotCreated(Plot plot, Actor author, PlotAsset asset)
     {
-        if (_restoring || plot?.data == null || author == null || !Manages(asset)) return;
-        double now = World.world.getCurWorldTime();
-        Track(new DecisionCase
+        if (_restoring || _attaching || plot?.data == null || author?.data == null || !Manages(asset)) return;
+        PersonView person = PersonView.Of(author);
+        if (!person.Alive) return;
+        // 同一人另有在办的：原版 setPlot 已把旧牌子换下(同以前"发起人换了别的"作罢)
+        if (ByInitiator.TryGetValue(person.Id, out DecisionCase old))
         {
-            plot = plot.data.id, def = asset.id, initiator = author.getID(), started = now, next = now + Date.getMonthTime(),
-            effort = Math.Max(MinEffort, asset.progress_needed)
-        });
+            Untrack(old);
+            Unhang(PlotOf(old), PlotState.Cancelled);
+            Dropped++;
+        }
+        double now = World.world.getCurWorldTime();
+        var item = new DecisionCase
+        {
+            id = _nextId++, plot = plot.data.id, def = asset.id, initiator = person.Id, role = PrimaryRole(person, AllowedRoles(asset)),
+            realm = author.kingdom?.data != null ? author.kingdom.data.id : -1L, home = author.city?.data != null ? author.city.data.id : -1L,
+            started = now, next = now + Date.getMonthTime(), effort = Math.Max(MinEffort, asset.progress_needed), forced = plot.data.forced
+        };
+        Track(item);
+        Fresh.Add(item);
         Started++;
     }
 
-    private static void Track(DecisionCase item)
+    // 点名发起：别处(国家 AI、窗口按钮、终端、战时系统)替某人发起一项谋划，不过天平、不付花费。
+    // check 为真时先验可否发起(Possible)；aim 在发起前预写目标。
+    // 在忙不发起(replace 为真时先撤下他手上别的那件、身上原版自己的谋划，再发起；Begin 没过就不撤)；
+    // 不沾定义允许的身份的，forced 才发起(记 None 身份)。古战争兼容模组接管的国家不发起。
+    // 成了返回谋划；Begin 里附议了别人在办的同一件(ctx.Join)返回那件(发起人不是 person)；不成为空
+    public static DecisionCase Start(PersonView person, string id, bool forced = true, bool check = false, Action<SchemeContext> aim = null,
+        bool replace = false)
     {
-        Cases[item.plot] = item;
-        Queue.Add(item);
+        PlotAsset def = Def(id);
+        SchemeDef scheme = SchemeOf(def);
+        if (def == null || scheme == null || !person.Alive || World.world == null || Isolated(person)) return null;
+        EnsureRestored();
+        try
+        {
+            SchemeRole role = PrimaryRole(person, AllowedRoles(def));
+            if (role == SchemeRole.None && !forced) return null;
+            SchemeContext ctx = NewContext(person, def, scheme, role, null, forced);
+            aim?.Invoke(ctx);
+            if (check && scheme.Possible != null && !scheme.Possible(ctx)) return null;
+            DecisionCase made = Open(person, def, ctx, forced, replace);
+            if (made != null) return made;
+            if (ctx.Joined != null) return ctx.Joined;
+            // Begin 可能直接改了别人那件的附议名单(没走 ctx.Join)：重建索引再看
+            _targetsDirty = true;
+            return Schemes.Supports(person, id);
+        }
+        catch (Exception exception)
+        {
+            NoteFailure(id, "Start", exception);
+            return null;
+        }
+    }
+
+    // 作罢(不算办成)：别处要撤下某件(诉求不再显示成谋划、谕令探针试完)。quiet：不计进作罢数(探针试完撤下的)
+    public static bool Cancel(DecisionCase item, bool quiet = false)
+    {
+        if (item == null || !Cases.ContainsKey(item.id)) return false;
+        Close(item, PlotOf(item), finished: false, quiet);
+        return true;
+    }
+
+    // 附议：把这人记进某件的附议名单(定义的 Begin 发现已有人在办同一件事时用，见 SchemeContext.Join)
+    public static void AddSupporter(DecisionCase item, PersonView person)
+    {
+        if (item == null || !person.Exists || person.Id <= 0 || person.Id == item.initiator) return;
+        item.supporters ??= new List<long>();
+        if (item.supporters.Contains(person.Id)) return;
+        item.supporters.Add(person.Id);
+        _targetsDirty = true;
+    }
+
+    // 古战争兼容模组接管的国家(及其君主臣民)：用古战自己的一套，模组谋划不发起、在办的作罢(同 AncientWarfareIsolation 对委托的隔离)
+    private static bool Isolated(PersonView person)
+    {
+        if (!EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Loaded || !person.Alive) return false;
+        return person.Body != null
+            ? EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(person.Body)
+            : EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(RealmOf(person));
+    }
+
+    // 上帝强令(原版谋划窗口先 cancelPlot 再发起，见 Define 的桥)：此人在办的那件牌子已被摘掉的，先了结，不然它还占着"在忙"
+    internal static void ReapUnplated(PersonView person)
+    {
+        DecisionCase old = OfPerson(person.Id);
+        Actor body = person.Body;
+        if (old == null || old.plot < 0 || body == null) return;
+        Plot plot = PlotOf(old);
+        if (plot == null || body.plot != plot) Cancel(old);
+    }
+
+    // 定义的委托出错：只记一回日志，当作不成
+    private static void NoteFailure(string def, string stage, Exception exception)
+    {
+        if (FailedCalls.Add(def + ":" + stage))
+            LogService.LogWarning($"[EmpireCraft][决议] {def} 的 {stage} 出错，当作不成：{exception.GetType().Name}: {exception.Message}");
+    }
+
+    private static bool Guarded(Func<SchemeContext, bool> call, SchemeContext ctx, string stage)
+    {
+        if (call == null) return true;
+        try
+        {
+            return call(ctx);
+        }
+        catch (Exception exception)
+        {
+            NoteFailure(ctx?.Id, stage, exception);
+            return false;
+        }
+    }
+
+    // 顶替：撤下这人手上别的那件模组谋划、身上原版自己的谋划(以前点名立牌子会把身上的牌子顶掉)
+    private static void Displace(PersonView person, string id)
+    {
+        DecisionCase old = OfPerson(person.Id);
+        if (old != null && old.def != id) Cancel(old);
+        Plot worn = person.Body?.plot;
+        if (worn?.data != null && worn.isActive() && !Manages(worn.getAsset())) worn.finishPlot(PlotState.Cancelled, null);
+    }
+
+    public static bool Cancel(PersonView person, string def = null)
+    {
+        DecisionCase item = Schemes.Of(person);
+        return item != null && (def == null || item.def == def) && Cancel(item);
+    }
+
+    // 立项：建谋划(发起时挑目标见定义的 Begin)，有实体的挂牌子。replace：Begin 过了再撤下手上别的(见 Displace)
+    private static DecisionCase Open(PersonView person, PlotAsset def, SchemeContext ctx, bool forced, bool replace = false)
+    {
+        SchemeDef scheme = SchemeOf(def);
+        if (scheme == null || Isolated(person) || !replace && Schemes.Busy(person)) return null;
+        double now = World.world.getCurWorldTime();
+        ctx ??= NewContext(person, def, scheme, PrimaryRole(person, AllowedRoles(def)), null, forced);
+        if (scheme.Begin != null && !Guarded(scheme.Begin, ctx, "Begin")) return null;
+        if (replace) Displace(person, def.id);
+        if (Schemes.Busy(person)) return null;
+        var item = new DecisionCase
+        {
+            id = _nextId++, def = def.id, initiator = person.Id, role = ctx.Role,
+            realm = ctx.Realm?.data != null ? ctx.Realm.data.id : -1L, home = ctx.City?.data != null ? ctx.City.data.id : -1L,
+            started = now, next = now + Date.getMonthTime(), effort = Math.Max(MinEffort, def.progress_needed), forced = forced
+        };
+        ctx.Case = item;
+        ctx.Write(item);
+        Track(item);
+        Started++;
+        Hang(item, person);
+        return item;
     }
 
     // ───────── 每帧(战略调度经 FrameJobs 调来) ─────────
@@ -136,6 +314,7 @@ public static class DecisionSystem
         if (World.world?.plots == null || !Adopt()) return;
         if (Pending.Count > 0) Restore();
         if (_month < 0) AdoptOrphans();
+        SyncFresh();
         int month = Date.getCurrentYear() * 12 + Date.getCurrentMonth();
         if (month != _month)
         {
@@ -158,7 +337,7 @@ public static class DecisionSystem
             if (Clock.Elapsed.TotalMilliseconds > TickMilliseconds) break;
             if (_queueCursor >= Queue.Count) _queueCursor = 0;
             DecisionCase item = Queue[_queueCursor];
-            if (!Cases.TryGetValue(item.plot, out DecisionCase live) || !ReferenceEquals(live, item))
+            if (!Cases.TryGetValue(item.id, out DecisionCase live) || !ReferenceEquals(live, item))
             {
                 Queue.RemoveAt(_queueCursor);
                 continue;
@@ -170,16 +349,15 @@ public static class DecisionSystem
             }
             steps++;
             item.next = now + Date.getMonthTime();
-            Plot plot = World.world.plots.get(item.plot);
             bool closed;
             try
             {
-                closed = Step(item, plot, now);
+                closed = Step(item, now);
             }
             catch (Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][决议] {item.def} 推进出错，作罢：{exception.GetType().Name}: {exception.Message}");
-                closed = Close(item, plot, finished: false);
+                closed = Close(item, PlotOf(item), finished: false);
             }
             if (closed) Queue.RemoveAt(_queueCursor);
             else _queueCursor++;
@@ -187,66 +365,151 @@ public static class DecisionSystem
     }
 
     // 推进一件：返回 true = 已了结(办成或作罢)
-    private static bool Step(DecisionCase item, Plot plot, double now)
+    private static bool Step(DecisionCase item, double now)
     {
         PlotAsset def = Def(item.def);
-        Actor author = plot?.getAuthor();
-        if (def == null || plot?.data == null || !plot.isActive() || author == null || !author.isAlive() || author.plot != plot)
+        SchemeDef scheme = SchemeOf(def);
+        PersonView person = Schemes.Initiator(item);
+        Plot plot = PlotOf(item);
+        if (def == null || scheme == null || !person.Alive || Superseded.Remove(item.id)) return Drop(item, plot);
+        Actor body = person.Body;
+        if (item.plot >= 0 && (plot == null || body == null || body.plot != plot))
         {
-            Dropped++;
-            Cases.Remove(item.plot);
-            // 牌子还挂着(出错时被关掉的、发起人换了别的)：摘下来
-            if (plot?.data != null && plot.getState() == PlotState.Active) plot.finishPlot(PlotState.Cancelled, author);
-            return true;
+            // 发起人身上换成了别的牌子(别处点名发起了别的、原版 AI 起了原版谋划)：照旧作罢
+            Plot worn = body?.plot;
+            if (worn?.data != null && worn.isActive() && worn != plot) return Drop(item, plot);
+            // 原版摘了显示用的牌子(世界法则、不再是文明国、并回人口)：旧牌子收掉，接着办，有实体的下面重挂
+            Unhang(plot, PlotState.Cancelled);
+            SetPlot(item, null);
+            plot = null;
         }
-        if (def.check_should_continue != null && !def.check_should_continue(author) || !plot.checkInitiatorAndTargets())
-            return Close(item, plot, finished: false);
-        item.progress = Math.Min(item.effort, item.progress + Pace(author));
+        if (!StillFit(item, person, def)) return Close(item, plot, finished: false);
+        // 世界法则关了(外交、叛乱)：同原版谋划作罢
+        if (!def.isAllowedByWorldLaws()) return Close(item, plot, finished: false);
+        SchemeContext ctx = NewContext(person, def, scheme, item.role, item, item.forced);
+        if (!TargetsAlive(def, ctx) || scheme.Continue != null && !scheme.Continue(ctx)) return Close(item, plot, finished: false);
+        ctx.Write(item);
+        plot ??= Hang(item, person);
+        if (plot != null) Push(item, plot);
+        item.progress = Math.Min(item.effort, item.progress + Pace(person));
         Show(item, plot, now);
         if (item.progress < item.effort)
         {
-            if (Date.getMonthsSince(item.started) > LapseMonths(item, author)) return Close(item, plot, finished: false);
+            if (Date.getMonthsSince(item.started) > LapseMonths(item, person)) return Close(item, plot, finished: false);
             return false;
         }
-        if (WarReadinessSystem.Hold(plot)) return false;
-        if (def.action != null && def.action(author)) def.post_action?.Invoke(author);
-        return Close(item, plot, finished: true);
+        if (WarReadinessSystem.Hold(item.def, RealmOf(person), Schemes.TargetKingdom(item), HoldKey(item))) return false;
+        bool done = scheme.Execute != null && scheme.Execute(ctx);
+        if (done) scheme.After?.Invoke(ctx);
+        // 结果里落成、即位的，牌子可能已换了实体
+        return Close(item, PlotOf(item), finished: done);
     }
 
-    private static float Talent(Actor actor) =>
-        Math.Max(0, Math.Min(30, Math.Max(Math.Max(actor.intelligence, actor.stewardship), Math.Max(actor.diplomacy, actor.warfare))));
+    // 开战暂缓按谋划记(与原版牌子编号错开，见 WarReadinessSystem.Hold)
+    private static long HoldKey(DecisionCase item) => -1L - item.id;
 
-    private static float Pace(Actor actor) => PaceBase + Talent(actor) * 0.5f;
+    // 目标还在(同原版 Plot.checkInitiatorAndTargets，按谋划数据看)
+    private static bool TargetsAlive(PlotAsset def, SchemeContext ctx)
+    {
+        if (def.check_target_actor && !ctx.TargetPerson.Alive) return false;
+        if (def.check_target_alliance && ctx.TargetAlliance?.isAlive() != true) return false;
+        if (def.check_target_city && ctx.TargetCity?.isAlive() != true) return false;
+        if (def.check_target_kingdom && (ctx.TargetKingdom?.isAlive() != true || !ctx.TargetKingdom.hasCities())) return false;
+        if (def.check_target_war && ctx.TargetWar?.isAlive() != true) return false;
+        return true;
+    }
 
-    private static int LapseMonths(DecisionCase item, Actor author) =>
-        Math.Max(LapseMinMonths, (int)Math.Ceiling(item.effort / Pace(author) * LapseFactor));
+    private static float Talent(PersonView person) =>
+        Math.Max(0, Math.Min(30, Math.Max(Math.Max(person.Stat("intelligence"), person.Stat("stewardship")),
+            Math.Max(person.Stat("diplomacy"), person.Stat("warfare")))));
 
-    // 牌子上的进度(游戏里谋划的进度条、别的系统查"进度满了没有")
+    private static float Pace(PersonView person) => PaceBase + Talent(person) * 0.5f;
+
+    private static int LapseMonths(DecisionCase item, PersonView person) =>
+        Math.Max(LapseMinMonths, (int)Math.Ceiling(item.effort / Pace(person) * LapseFactor));
+
+    // 有实体的发起人挂一块牌子(只为显示；身上已挂着别的谋划就不挂)，目标、名字照谋划数据写上
+    private static Plot Hang(DecisionCase item, PersonView person)
+    {
+        Actor body = person.Body;
+        PlotAsset def = Def(item.def);
+        if (body?.data == null || def == null || World.world?.plots == null) return null;
+        if (body.plot != null && body.plot.isActive())
+        {
+            Plot worn = body.plot;
+            if (worn.data != null && ByPlot.TryGetValue(worn.data.id, out DecisionCase mine)) return ReferenceEquals(mine, item) ? worn : null;
+            // 原版自己的谋划：不挂
+            if (!Manages(worn.getAsset())) return null;
+            // 模组谋划的牌子却不归哪件谋划(旧档迁移留下的、记录丢了的)：摘掉再挂自己的，不然它一直占着身上
+            worn.finishPlot(PlotState.Cancelled, null);
+            if (body.plot == worn) body.leavePlot();
+        }
+        Plot made;
+        _attaching = true;
+        try
+        {
+            // 强令立(原版不强令时要扣发起人的钱)，强不强令照谋划记的
+            made = World.world.plots.newPlot(body, def, true);
+        }
+        finally
+        {
+            _attaching = false;
+        }
+        if (made?.data == null) return null;
+        made.data.forced = item.forced;
+        SetPlot(item, made);
+        Push(item, made);
+        return made;
+    }
+
+    // 牌子上的进度(游戏里谋划的进度条、别的系统查"进度满了没有")。last_update_progress 一直留 0：
+    // 原版遗忘检查(PlotManager.checkForgottenPlots，约四个月没推进就摘)只看不为 0 的；托管牌子的去留由这里定
+    // (大图快进时每帧推不完、休眠小人没有原版 AI 刷新，以前会被当作遗忘摘掉、整件作罢)
     private static void Show(DecisionCase item, Plot plot, double now)
     {
+        if (plot?.data == null) return;
         plot.data.progress_current = item.progress;
         plot.progress_target = item.progress;
-        plot.last_update_progress = now;
+        plot.last_update_progress = 0d;
     }
 
-    private static bool Close(DecisionCase item, Plot plot, bool finished)
+    // 摘牌子：发起人身上已换了别的牌子的不动(原版名册清空后自己作罢；这里收会把发起人身上的新牌子一起摘掉，见原版 Plot.finishPlot)。
+    // 发起人已不在世的不给他记心情、状态
+    private static void Unhang(Plot plot, PlotState state)
     {
-        Cases.Remove(item.plot);
-        Actor author = plot?.getAuthor();
+        if (plot?.data == null || !plot.isActive()) return;
+        Actor author = plot.getAuthor();
+        if (author?.data != null && author.plot != null && author.plot != plot) return;
+        plot.finishPlot(state, author?.data != null && !author.isRekt() && author.isAlive() ? author : null);
+    }
+
+    private static bool Close(DecisionCase item, Plot plot, bool finished, bool quiet = false)
+    {
+        Untrack(item);
         if (finished)
         {
-            NoteDone(item, author);
+            NoteDone(item);
             Finished++;
             FinishedBy[item.def] = FinishedBy.TryGetValue(item.def, out int done) ? done + 1 : 1;
         }
-        else Lapsed++;
-        if (plot?.data != null && plot.isActive()) plot.finishPlot(finished ? PlotState.Finished : PlotState.Cancelled, author);
+        else if (!quiet) Lapsed++;
+        Unhang(plot, finished ? PlotState.Finished : PlotState.Cancelled);
+        return true;
+    }
+
+    // 失主(定义没了、发起人身故、牌子被别处摘了)
+    private static bool Drop(DecisionCase item, Plot plot)
+    {
+        Untrack(item);
+        Dropped++;
+        Unhang(plot, PlotState.Cancelled);
         return true;
     }
 
     // ───────── 发起：天平(见 DecisionScale) ─────────
     // 资望：按名望折算的档次，定义里的 min_level 当资望档用(游戏存档里君主名望中位约 220、四分之三位约 340)
-    public static int Standing(Actor actor) => 1 + (int)(Math.Max(0, actor.renown) / StandingPerTier);
+    public static int Standing(Actor actor) => Standing(PersonView.Of(actor));
+    public static int Standing(PersonView person) => 1 + (int)(Math.Max(0, person.Renown) / StandingPerTier);
 
     // 过完秤、等主线程办的：某人到了时候(due)，按候选从高到低验条件、发起
     private sealed class Ready
@@ -265,7 +528,7 @@ public static class DecisionSystem
         public readonly List<(string def, float ratio, List<ScaleWeight> weights, string outcome)> options = new();
     }
 
-    private static readonly List<DecisionScale.DefInfo> DefInfos = new(), ChiefDefInfos = new();
+    private static readonly List<DecisionScale.DefInfo> DefInfos = new();
     private static readonly List<Ready> ReadyList = new();
     private static readonly Dictionary<long, Council> LastCouncil = new();
     // 各国各项决议上回办成的世界时刻(按 DefInfo.index)、各类上回办成的时刻(按 DecisionKind)；不存档，读档后从头记
@@ -277,18 +540,40 @@ public static class DecisionSystem
 
     public static Council LastCouncilOf(Kingdom realm) => realm?.data != null && LastCouncil.TryGetValue(realm.data.id, out Council council) ? council : null;
 
-    // 想发起决议的人：各国君主、各城城主、各族族长(每月重排一回)
+    // 想发起决议的人(每月重排一回)：各国君主、各城城主、各族族长；有定义收权臣、派系首领、统帅的，再加这几样的人(可没有实体)
     private static void RebuildPool()
     {
         Pool.Clear();
+        if (_defInfosStale || DefInfos.Count != Initiable.Count) BuildDefInfos();
         var seen = new HashSet<long>();
-        void Add(Actor actor)
+        void AddBody(Actor actor)
         {
-            if (actor?.data != null && actor.isAlive() && seen.Add(actor.getID())) Pool.Add(actor);
+            if (actor?.data != null && actor.isAlive() && !Isolated(PersonView.Of(actor)) && seen.Add(actor.data.id))
+                Pool.Add((actor.data.id, actor, true));
         }
-        foreach (Kingdom kingdom in World.world.kingdoms) Add(kingdom?.king);
-        foreach (City city in World.world.cities) Add(city?.leader);
-        foreach (Clan clan in World.world.clans) Add(clan?.getChief());
+        void Add(PersonView person, bool standard)
+        {
+            if (person.Alive && person.Id > 0 && !Isolated(person) && seen.Add(person.Id)) Pool.Add((person.Id, person.Body, standard));
+        }
+        foreach (Kingdom kingdom in World.world.kingdoms) AddBody(kingdom?.king);
+        foreach (City city in World.world.cities) AddBody(city?.leader);
+        foreach (Clan clan in World.world.clans) AddBody(clan?.getChief());
+        if ((_poolExtras & (SchemeRole.Minister | SchemeRole.FactionLeader)) != 0 && ModClass.EMPIRE_MANAGER != null)
+        {
+            foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+            {
+                if (empire?.data == null || empire.isRekt() || empire.IsArchived()) continue;
+                if ((_poolExtras & SchemeRole.Minister) != 0) Add(CourtSystem.MinisterPerson(empire), false);
+                if ((_poolExtras & SchemeRole.FactionLeader) == 0) continue;
+                List<EmpireCraft.Scripts.Regimes.FixedFaction> factions = empire.CoreKingdom?.GetRegime()?.GetPlayerFactions();
+                if (factions == null) continue;
+                foreach (EmpireCraft.Scripts.Regimes.FixedFaction faction in factions)
+                    if (faction != null) Add(faction.GetLeaderPerson(), false);
+            }
+        }
+        if ((_poolExtras & SchemeRole.Commander) != 0)
+            foreach ((Kingdom _, EmpireCraft.Scripts.Data.CorpsData corps) in CorpsSystem.All())
+                Add(CorpsSystem.GeneralView(corps), false);
         if (NextConsider.Count > Pool.Count * 4 + 500) NextConsider.Clear();
         if (Unfit.Count > Pool.Count * 2 + 500) Unfit.Clear();
     }
@@ -296,21 +581,25 @@ public static class DecisionSystem
     private static void BuildDefInfos()
     {
         DefInfos.Clear();
-        ChiefDefInfos.Clear();
+        _defInfosStale = false;
+        _defRoles = SchemeRole.None;
         for (int i = 0; i < Initiable.Count; i++)
         {
             PlotAsset def = Initiable[i];
+            SchemeRole roles = AllowedRoles(def);
+            _defRoles |= roles;
             var info = new DecisionScale.DefInfo
             {
                 index = i, id = def.id, kind = DecisionScale.KindOf(def.id), minStanding = def.min_level, minRenown = def.min_renown_actor,
                 minRealmRenown = def.min_renown_kingdom, minIntelligence = def.min_intelligence, minDiplomacy = def.min_diplomacy,
                 minWarfare = def.min_warfare, minStewardship = def.min_stewardship, cost = def.money_cost,
                 byKing = def.can_be_done_by_king, byLeader = def.can_be_done_by_leader, byClan = def.can_be_done_by_clan_member,
+                roles = (int)roles,
                 manual = RulerDecrees.IsManual(def.id), minAuthority = RulerDecrees.MinAuthority(def.id), gravity = RulerDecrees.Gravity(def.id)
             };
             DefInfos.Add(info);
-            if (def.can_be_done_by_clan_member || def.can_be_done_by_leader) ChiefDefInfos.Add(info);
         }
+        _poolExtras = _defRoles & (SchemeRole.Minister | SchemeRole.FactionLeader | SchemeRole.Commander);
     }
 
     // 世界法则每月看一回(过秤时只读这一份)
@@ -329,43 +618,48 @@ public static class DecisionSystem
     private static void Plan()
     {
         if (Initiable.Count == 0 || Pool.Count == 0) return;
-        if (DefInfos.Count != Initiable.Count) BuildDefInfos();
+        if (_defInfosStale || DefInfos.Count != Initiable.Count) BuildDefInfos();
         RefreshLaws();
         double now = World.world.getCurWorldTime();
         double month = Date.getMonthTime();
         var snapshots = new List<DecisionScale.Snapshot>();
         var dues = new List<double>();
-        var official = new List<bool>();
         var realms = new Dictionary<long, DecisionScale.Snapshot>();
         Dictionary<long, int> busy = null;
         using (FrameProfiler.Measure("决议·取快照"))
         {
-            foreach (Actor actor in Pool)
+            foreach ((long id, Actor entry, bool standard) in Pool)
             {
-                if (actor?.data == null || !actor.isAlive() || actor.plot != null) continue;
-                Kingdom realm = actor.kingdom;
-                if (realm?.data == null || realm.isRekt() || !actor.isKingdomCiv()) continue;
-                long id = actor.getID();
-                bool isOfficial = actor.isKing() || actor.isCityLeader();
-                double interval = (isOfficial ? ConsiderMonths : ChiefConsiderMonths) * month;
-                if (!NextConsider.TryGetValue(id, out double due))
+                // 没到想事的时候：先跳过(身份、国要多查几张表)
+                bool known = NextConsider.TryGetValue(id, out double due);
+                if (known && due >= now + month) continue;
+                PersonView person = entry != null ? PersonView.Of(entry) : PersonView.Of(id, -1L);
+                if (!person.Alive || person.Id != id || Schemes.Busy(person) || Isolated(person)) continue;
+                Actor body = person.Body;
+                if (body != null && !body.isKingdomCiv()) continue;
+                Kingdom realm = RealmOf(person);
+                if (realm == null) continue;
+                // 只因权臣、派系首领、统帅入名单的，只称定义点了这几样身份的
+                SchemeRole roles = RolesOf(person, standard ? _defRoles : _poolExtras);
+                if (roles == SchemeRole.None) continue;
+                double interval = ((roles & Frequent) != 0 ? ConsiderMonths : ChiefConsiderMonths) * month;
+                if (!known)
                 {
                     // 头一回见到：错开到往后一段里的某个时候，免得读档后大家同一个月一齐想
                     NextConsider[id] = due = now + Randy.randomFloat(0f, (float)interval);
+                    if (due >= now + month) continue;
                 }
-                if (due >= now + month) continue;
                 NextConsider[id] = Math.Max(due, now) + interval;
-                if (Steered != null && Steered(actor)) continue;
+                if (body != null && Steered != null && Steered(body)) continue;
                 busy ??= BusyByRealm();
-                snapshots.Add(Take(actor, realm, now, month, realms, busy));
+                snapshots.Add(Take(person, roles, realm, now, month, realms, busy));
                 dues.Add(Math.Max(due, now));
-                official.Add(isOfficial);
             }
         }
         if (snapshots.Count == 0) return;
         var results = new List<DecisionScale.Option>[snapshots.Count];
         using (FrameProfiler.Measure("决议·过秤"))
-            ParallelWork.For(snapshots.Count, i => results[i] = DecisionScale.Weigh(snapshots[i], official[i] ? DefInfos : ChiefDefInfos));
+            ParallelWork.For(snapshots.Count, i => results[i] = DecisionScale.Weigh(snapshots[i], DefInfos));
         Planned += snapshots.Count;
         for (int i = 0; i < snapshots.Count; i++)
         {
@@ -383,14 +677,13 @@ public static class DecisionSystem
         var busy = new Dictionary<long, int>();
         foreach (DecisionCase item in Cases.Values)
         {
-            Kingdom realm = World.world.units.get(item.initiator)?.kingdom;
-            if (realm?.data == null) continue;
-            busy[realm.data.id] = busy.TryGetValue(realm.data.id, out int count) ? count + 1 : 1;
+            if (item.realm < 0) continue;
+            busy[item.realm] = busy.TryGetValue(item.realm, out int count) ? count + 1 : 1;
         }
         return busy;
     }
 
-    private static DecisionScale.Snapshot Take(Actor actor, Kingdom realm, double now, double month,
+    private static DecisionScale.Snapshot Take(PersonView person, SchemeRole roles, Kingdom realm, double now, double month,
         Dictionary<long, DecisionScale.Snapshot> realms, Dictionary<long, int> busy)
     {
         long realmId = realm.data.id;
@@ -406,15 +699,18 @@ public static class DecisionSystem
                 authority = Math.Max(0f, Math.Min(1f, authority)), lastByDef = done.byDef, lastByKind = done.byKind
             };
         }
+        Actor body = person.Body;
+        bool king = (roles & SchemeRole.King) != 0;
+        long id = person.Id;
         return new DecisionScale.Snapshot
         {
-            actor = actor.getID(), realm = realmId, king = actor.isKing(), leader = actor.isCityLeader(), standing = Standing(actor),
-            skipsWarRulerGate = actor.isKing() && EmpireCraftPlotsAddition.SkipsWarPlotRulerGate(actor),
-            renown = actor.renown, intelligence = actor.intelligence, diplomacy = actor.diplomacy, warfare = actor.warfare,
-            stewardship = actor.stewardship, talent = (int)Talent(actor), money = actor.money, realmRenown = shared.realmRenown,
-            treasury = shared.treasury, wars = shared.wars, busy = shared.busy, authority = shared.authority, month = _month, now = now,
-            lastByDef = shared.lastByDef, lastByKind = shared.lastByKind, monthSeconds = month,
-            unfitByDef = Unfit.TryGetValue(actor.getID(), out double[] unfit) ? unfit : null
+            actor = id, realm = realmId, king = king, leader = (roles & SchemeRole.CityLeader) != 0, roles = (int)roles,
+            standing = Standing(person), skipsWarRulerGate = king && body != null && EmpireCraftPlotsAddition.SkipsWarPlotRulerGate(body),
+            renown = person.Renown, intelligence = person.Stat("intelligence"), diplomacy = person.Stat("diplomacy"), warfare = person.Stat("warfare"),
+            stewardship = person.Stat("stewardship"), talent = (int)Talent(person), money = (int)Math.Max(0L, Math.Min(int.MaxValue, person.Money)),
+            realmRenown = shared.realmRenown, treasury = shared.treasury, wars = shared.wars, busy = shared.busy, authority = shared.authority,
+            month = _month, now = now, lastByDef = shared.lastByDef, lastByKind = shared.lastByKind, monthSeconds = month,
+            unfitByDef = Unfit.TryGetValue(id, out double[] unfit) ? unfit : null
         };
     }
 
@@ -440,12 +736,14 @@ public static class DecisionSystem
             _readyCursor++;
             // 积了两个月还没轮到的：不办了，下回到时候重新过秤
             if (ready.due < stale) continue;
-            Actor actor = World.world.units.get(ready.actor);
-            if (actor?.data == null || !actor.isAlive() || actor.plot != null || actor.kingdom?.data == null || actor.kingdom.isRekt()) continue;
-            if (Steered != null && Steered(actor)) continue;
+            PersonView person = PersonView.Of(ready.actor, -1L);
+            if (!person.Alive || Schemes.Busy(person)) continue;
+            Kingdom realm = RealmOf(person);
+            if (realm == null) continue;
+            if (person.Body != null && Steered != null && Steered(person.Body)) continue;
             try
             {
-                Decide(actor, ready.options);
+                Decide(person, realm, ready.options);
             }
             catch (Exception exception)
             {
@@ -464,34 +762,29 @@ public static class DecisionSystem
         }
     }
 
-    private static void Decide(Actor actor, List<DecisionScale.Option> options)
+    private static void Decide(PersonView person, Kingdom realm, List<DecisionScale.Option> options)
     {
-        var council = new Council { actor = actor.getID(), name = actor.getName(), at = World.world.getCurWorldTime() };
+        var council = new Council { actor = person.Id, name = person.Name, at = World.world.getCurWorldTime() };
         bool done = false;
         foreach (DecisionScale.Option option in options)
         {
             PlotAsset def = Initiable[option.def];
             string outcome;
             if (done) outcome = "decision_outcome_skipped";
-            else if (!def.canBeDoneByRole(actor) || def.check_is_possible != null && !def.check_is_possible(actor))
+            else if (!Fits(person, def, out SchemeContext ctx))
             {
                 outcome = "decision_outcome_unfit";
-                NoteUnfit(actor, option.def);
+                NoteUnfit(person.Id, option.def);
             }
-            else if (!CanPay(actor, def.money_cost)) outcome = "decision_outcome_cost";
+            else if (!CanPay(person, def.money_cost)) outcome = "decision_outcome_cost";
             else
             {
-                bool started = def.try_to_start_advanced != null
-                    ? def.try_to_start_advanced(actor, def, true)
-                    : World.world.plots.newPlot(actor, def, true) != null;
-                if (started && actor.plot != null)
+                DecisionCase item = Open(person, def, ctx, true);
+                if (item != null)
                 {
-                    Pay(actor, def.money_cost);
-                    if (actor.plot.data != null && Cases.TryGetValue(actor.plot.data.id, out DecisionCase item))
-                    {
-                        item.ratio = option.ratio;
-                        item.weights = option.weights;
-                    }
+                    Pay(person, def.money_cost);
+                    item.ratio = option.ratio;
+                    item.weights = option.weights;
                     outcome = "decision_outcome_started";
                     done = true;
                 }
@@ -499,12 +792,23 @@ public static class DecisionSystem
             }
             council.options.Add((def.id, option.ratio, option.weights, outcome));
         }
-        LastCouncil[actor.kingdom.data.id] = council;
+        LastCouncil[realm.data.id] = council;
     }
 
-    private static void NoteUnfit(Actor actor, int def)
+    // 可否发起(身份、定义自己的条件)：ctx 带上 Possible 顺手挑好的目标，发起时沿用
+    private static bool Fits(PersonView person, PlotAsset def, out SchemeContext ctx)
     {
-        long id = actor.getID();
+        ctx = null;
+        SchemeDef scheme = SchemeOf(def);
+        if (scheme == null || Isolated(person)) return false;
+        SchemeRole role = PrimaryRole(person, AllowedRoles(def));
+        if (role == SchemeRole.None) return false;
+        ctx = NewContext(person, def, scheme, role, null, true);
+        return Guarded(scheme.Possible, ctx, "Possible");
+    }
+
+    private static void NoteUnfit(long id, int def)
+    {
         if (!Unfit.TryGetValue(id, out double[] unfit))
         {
             Unfit[id] = unfit = new double[Math.Max(1, Initiable.Count)];
@@ -513,18 +817,17 @@ public static class DecisionSystem
         if (def >= 0 && def < unfit.Length) unfit[def] = World.world.getCurWorldTime();
     }
 
-    // 办成了记下(新近办过的阻力)
-    private static void NoteDone(DecisionCase item, Actor author)
+    // 办成了记下(新近办过的阻力)：记在发起时的国上
+    private static void NoteDone(DecisionCase item)
     {
-        Kingdom realm = author?.kingdom;
-        if (realm?.data == null) return;
+        if (item.realm < 0) return;
         int index = Initiable.FindIndex(def => def.id == item.def);
-        if (!LastDone.TryGetValue(realm.data.id, out var done))
+        if (!LastDone.TryGetValue(item.realm, out var done))
         {
             done = (new double[Math.Max(1, Initiable.Count)], new double[Enum.GetValues(typeof(DecisionKind)).Length]);
             for (int i = 0; i < done.byDef.Length; i++) done.byDef[i] = -1d;
             for (int i = 0; i < done.byKind.Length; i++) done.byKind[i] = -1d;
-            LastDone[realm.data.id] = done;
+            LastDone[item.realm] = done;
         }
         double now = World.world.getCurWorldTime();
         if (index >= 0 && index < done.byDef.Length) done.byDef[index] = now;
@@ -532,36 +835,31 @@ public static class DecisionSystem
     }
 
     // 花费：先出个人钱袋；君主、城主办的是公事，个人不够的由国库(可支配的部分)出
-    private static bool Public(Actor actor) => actor.isKing() || actor.isCityLeader();
+    private static bool Public(PersonView person) => RolesOf(person, PublicRoles) != SchemeRole.None;
 
-    private static bool CanPay(Actor actor, int cost) =>
-        cost <= 0 || actor.money >= cost || Public(actor) && StateSettlementSystem.DiscretionaryFunds(actor.kingdom) >= cost;
+    private static bool CanPay(PersonView person, int cost) =>
+        cost <= 0 || person.Money >= cost || Public(person) && StateSettlementSystem.DiscretionaryFunds(RealmOf(person)) >= cost;
 
-    private static void Pay(Actor actor, int cost)
+    private static void Pay(PersonView person, int cost)
     {
         if (cost <= 0) return;
-        if (actor.money >= cost) actor.spendMoney(cost);
-        else if (Public(actor)) TreasurySystem.TrySpend(actor.kingdom, cost, TreasuryCategory.Administration);
+        if (person.Money >= cost) person.AddMoney(-cost);
+        else if (Public(person)) TreasurySystem.TrySpend(RealmOf(person), cost, TreasuryCategory.Administration);
     }
 
-    // 在办的决议(天平页看)
-    public static IEnumerable<DecisionCase> CasesOf(Kingdom realm)
-    {
-        if (realm?.data == null) yield break;
-        foreach (DecisionCase item in Cases.Values)
-            if (World.world.units.get(item.initiator)?.kingdom == realm) yield return item;
-    }
+    // 在办的决议(天平页看)：发起时属于这个国的
+    public static IEnumerable<DecisionCase> CasesOf(Kingdom realm) => Schemes.In(realm);
 
     public static float PaceOf(DecisionCase item)
     {
-        Actor author = World.world.units.get(item.initiator);
-        return author == null ? PaceBase : Pace(author);
+        PersonView person = Schemes.Initiator(item);
+        return person.Alive ? Pace(person) : PaceBase;
     }
 
     public static int LapseMonthsOf(DecisionCase item)
     {
-        Actor author = World.world.units.get(item.initiator);
-        return author == null ? LapseMinMonths : LapseMonths(item, author);
+        PersonView person = Schemes.Initiator(item);
+        return person.Alive ? LapseMonths(item, person) : LapseMinMonths;
     }
 
     // ───────── 亲自发起(手机席位) ─────────
@@ -582,29 +880,34 @@ public static class DecisionSystem
     public static City PendingTarget { get; private set; }
 
     // 这个人此刻能议的事：门槛过了的都过秤(读数从高到低)，前 maxChecks 项(通常就是全部)在主线程验条件与用度
-    public static List<Advice> AdviseFor(Actor actor, int maxChecks = 64)
+    public static List<Advice> AdviseFor(Actor actor, int maxChecks = 64) => AdviseFor(PersonView.Of(actor), maxChecks);
+
+    public static List<Advice> AdviseFor(PersonView person, int maxChecks = 64)
     {
         var list = new List<Advice>();
-        if (actor?.data == null || !actor.isAlive() || actor.kingdom?.data == null || actor.kingdom.isRekt() || !Adopt()) return list;
+        Kingdom realm = RealmOf(person);
+        if (!person.Alive || realm == null || !Adopt()) return list;
         if (Initiable.Count == 0) return list;
-        if (DefInfos.Count != Initiable.Count) BuildDefInfos();
+        if (_defInfosStale || DefInfos.Count != Initiable.Count) BuildDefInfos();
         RefreshLaws();
         double now = World.world.getCurWorldTime();
-        DecisionScale.Snapshot snapshot = Take(actor, actor.kingdom, now, Date.getMonthTime(), new Dictionary<long, DecisionScale.Snapshot>(), BusyByRealm());
+        Actor body = person.Body;
+        SchemeRole roles = RolesOf(person, _defRoles);
+        DecisionScale.Snapshot snapshot = Take(person, roles, realm, now, Date.getMonthTime(), new Dictionary<long, DecisionScale.Snapshot>(), BusyByRealm());
         foreach (DecisionScale.Option option in DecisionScale.Weigh(snapshot, DefInfos, all: true))
         {
             PlotAsset def = Initiable[option.def];
             var advice = new Advice { id = def.id, ratio = option.ratio, weights = option.weights, cost = def.money_cost };
             bool major = RulerDecrees.IsManual(def.id);
             if (list.Count >= maxChecks) advice.blocked = "decision_outcome_skipped";
-            else if (!def.canBeDoneByRole(actor) || def.check_is_possible != null && !def.check_is_possible(actor))
-                advice.blocked = major ? RulerDecrees.WhyNot(def.id, actor) : "decision_outcome_unfit";
-            else if (!CanPay(actor, def.money_cost)) advice.blocked = "decision_outcome_cost";
+            else if (!Fits(person, def, out _))
+                advice.blocked = major && body != null ? RulerDecrees.WhyNot(def.id, body) : "decision_outcome_unfit";
+            else if (!CanPay(person, def.money_cost)) advice.blocked = "decision_outcome_cost";
             // 大政要天平压得过去才办得成(别的决议亲自发起不看读数)
             else if (major && option.ratio < DecisionScale.Threshold) advice.blocked = "decision_outcome_scale";
-            if (major && advice.blocked == null && RulerDecrees.HasTargets(def.id))
+            if (major && advice.blocked == null && RulerDecrees.HasTargets(def.id) && body != null)
             {
-                foreach (City city in RulerDecrees.Candidates(def.id, actor))
+                foreach (City city in RulerDecrees.Candidates(def.id, body))
                     list.Add(new Advice
                     {
                         id = def.id, ratio = option.ratio, weights = option.weights, cost = def.money_cost,
@@ -621,52 +924,48 @@ public static class DecisionSystem
     // target：要点一座城的大政(见 RulerDecrees)点的那座城
     public static string Launch(Actor actor, string id, long target = -1L)
     {
+        PersonView person = PersonView.Of(actor);
         PlotAsset def = Def(id);
-        if (def == null || !Initiable.Contains(def) || actor?.data == null || !actor.isAlive() || actor.kingdom?.data == null) return "decision_outcome_unfit";
-        if (actor.plot != null && actor.plot.isActive()) return "decision_fail_busy";
+        if (def == null || !Initiable.Contains(def) || !person.Alive || RealmOf(person) == null) return "decision_outcome_unfit";
+        if (Schemes.Busy(person)) return "decision_fail_busy";
         bool major = RulerDecrees.IsManual(id);
-        if (!def.canBeDoneByRole(actor) || def.check_is_possible != null && !def.check_is_possible(actor))
-            return major ? RulerDecrees.WhyNot(id, actor) : "decision_outcome_unfit";
-        if (!CanPay(actor, def.money_cost)) return "decision_outcome_cost";
+        if (!Fits(person, def, out SchemeContext ctx)) return major && actor != null ? RulerDecrees.WhyNot(id, actor) : "decision_outcome_unfit";
+        if (!CanPay(person, def.money_cost)) return "decision_outcome_cost";
         List<Advice> scale = null;
         City city = null;
         if (major)
         {
             // 大政要天平压得过去；要点城的，点的城得在眼下可选的里头
-            scale = AdviseFor(actor, 0);
+            scale = AdviseFor(person, 0);
             Advice weighed = scale.FirstOrDefault(advice => advice.id == id);
             if (weighed == null) return "decision_outcome_unfit";
             if (weighed.ratio < DecisionScale.Threshold) return "decision_outcome_scale";
             if (RulerDecrees.HasTargets(id))
             {
-                city = RulerDecrees.Candidates(id, actor).FirstOrDefault(candidate => candidate.data.id == target);
+                city = actor == null ? null : RulerDecrees.Candidates(id, actor).FirstOrDefault(candidate => candidate.data.id == target);
                 if (city == null) return "decision_outcome_target";
             }
         }
-        bool started;
+        DecisionCase item;
         PendingTarget = city;
         try
         {
-            started = def.try_to_start_advanced != null
-                ? def.try_to_start_advanced(actor, def, true)
-                : World.world.plots.newPlot(actor, def, true) != null;
+            if (ctx != null && city != null) ctx.TargetCity = city;
+            item = Open(person, def, ctx, true);
         }
         finally
         {
             PendingTarget = null;
         }
-        if (!started || actor.plot == null) return "decision_outcome_unfit";
-        Pay(actor, def.money_cost);
-        if (actor.plot.data != null && Cases.TryGetValue(actor.plot.data.id, out DecisionCase item))
+        if (item == null) return "decision_outcome_unfit";
+        Pay(person, def.money_cost);
+        item.personal = true;
+        scale ??= AdviseFor(person, 0);
+        Advice mine = scale.FirstOrDefault(advice => advice.id == id);
+        if (mine != null)
         {
-            item.personal = true;
-            scale ??= AdviseFor(actor, 0);
-            Advice mine = scale.FirstOrDefault(advice => advice.id == id);
-            if (mine != null)
-            {
-                item.ratio = mine.ratio;
-                item.weights = mine.weights;
-            }
+            item.ratio = mine.ratio;
+            item.weights = mine.weights;
         }
         return null;
     }
@@ -674,102 +973,159 @@ public static class DecisionSystem
     // ───────── 存档 ─────────
     public static List<DecisionCase> Save()
     {
-        var list = new List<DecisionCase>();
-        foreach (DecisionCase item in Cases.Values)
-        {
-            Plot plot = World.world?.plots?.get(item.plot);
-            if (plot?.data != null)
-            {
-                item.war = plot.target_war?.data?.id ?? -1;
-                item.kingdom = plot.target_kingdom?.data?.id ?? -1;
-                item.city = plot.target_city?.data?.id ?? -1;
-                item.actor = plot.target_actor?.data?.id ?? -1;
-                item.alliance = plot.target_alliance?.data?.id ?? -1;
-            }
-            list.Add(item);
-        }
+        SyncFresh();
+        var list = new List<DecisionCase>(Cases.Values);
+        // 读档后还没接上的(存档前没跑到 Tick)：原样存回
+        list.AddRange(Pending);
         return list;
+    }
+
+    // 读档后、头一回 Tick 之前就有人来查(派系 AI 看诉求还在不在办、并回人口看保护、点名发起看在不在忙)：
+    // 世界读完了就先接上存档里在办的，免得当作没有
+    internal static void EnsureRestored()
+    {
+        if (Pending.Count == 0 || World.world?.plots == null || !Config.game_loaded || SmoothLoader.isLoading() || !Adopt()) return;
+        Restore();
     }
 
     public static void Load(List<DecisionCase> saved)
     {
         ResetWorldState();
-        if (saved != null) Pending.AddRange(saved.Where(item => item?.def != null));
+        if (saved == null) return;
+        foreach (DecisionCase item in saved)
+        {
+            if (item?.def == null) continue;
+            Pending.Add(item);
+            // 编号从存档里最大的往后发(读档后、接上之前别处新立的不撞号)
+            if (item.id >= _nextId) _nextId = item.id + 1;
+        }
     }
 
     // 旧档里还在办的模组决议(以前由原版推进，没有记录)：按牌子上的进度接过来
     private static void AdoptOrphans()
     {
+        // 发起人已另有谋划的那几块牌子(旧档迁移留下的幽灵)：遍历完再摘(独立核心摘牌子会改谋划名册)
+        List<Plot> ghosts = null;
         foreach (Plot plot in World.world.plots)
         {
-            if (plot?.data == null || !plot.isActive() || Cases.ContainsKey(plot.data.id) || !Manages(plot.getAsset())) continue;
+            if (plot?.data == null || !plot.isActive() || ByPlot.ContainsKey(plot.data.id) || !Manages(plot.getAsset())) continue;
             Actor author = plot.getAuthor();
-            if (author == null || !author.isAlive() || author.plot != plot) continue;
+            if (author?.data == null || !author.isAlive() || author.plot != plot) continue;
+            PersonView person = PersonView.Of(author);
+            if (!person.Alive) continue;
+            if (ByInitiator.ContainsKey(person.Id))
+            {
+                (ghosts ??= new List<Plot>()).Add(plot);
+                continue;
+            }
             PlotAsset def = plot.getAsset();
             double now = World.world.getCurWorldTime();
-            Track(new DecisionCase
+            var item = new DecisionCase
             {
-                plot = plot.data.id, def = def.id, initiator = author.getID(), started = now,
-                next = now + Randy.randomFloat(0f, Date.getMonthTime()),
+                id = _nextId++, plot = plot.data.id, def = def.id, initiator = person.Id, role = PrimaryRole(person, AllowedRoles(def)),
+                realm = author.kingdom?.data != null ? author.kingdom.data.id : -1L, home = author.city?.data != null ? author.city.data.id : -1L,
+                started = now, next = now + Randy.randomFloat(0f, Date.getMonthTime()), forced = plot.data.forced,
                 effort = Math.Max(MinEffort, def.progress_needed), progress = Math.Max(0f, plot.data.progress_current)
-            });
+            };
+            Pull(item, plot);
+            Track(item);
+        }
+        if (ghosts == null) return;
+        foreach (Plot ghost in ghosts)
+        {
+            Actor author = ghost.getAuthor();
+            if (ghost.isActive()) ghost.finishPlot(PlotState.Cancelled, null);
+            if (author?.plot == ghost) author.leavePlot();
         }
     }
 
-    // 读档后接上牌子：原版谋划还在的(游戏里随原版存档)直接接上，没了的照记下的目标重新立
+    // 读档后接上：旧档的记录补编号、补发起人身份与国城；发起人有实体的接上原版牌子(游戏里随原版存档)，没了的照记下的目标重新挂；
+    // 没实体的接着办(不挂牌子)
     private static void Restore()
     {
-        int kept = 0, rebuilt = 0, gone = 0, busy = 0;
-        foreach (DecisionCase item in Pending)
+        // 先拿出来再接(接的过程中有人来查也不会重入，见 EnsureRestored)
+        var saved = new List<DecisionCase>(Pending);
+        Pending.Clear();
+        int kept = 0, rebuilt = 0, gone = 0, busy = 0, migrated = 0;
+        double now = World.world.getCurWorldTime();
+        var order = new List<(DecisionCase item, PersonView person, Plot plot, bool linked)>();
+        foreach (DecisionCase item in saved)
         {
             PlotAsset def = Def(item.def);
-            Actor author = World.world.units.get(item.initiator);
-            if (def == null || author == null || !author.isAlive())
+            PersonView person = Schemes.Initiator(item);
+            if (def == null || SchemeOf(def) == null || !person.Alive)
             {
                 gone++;
                 continue;
             }
-            Plot plot = World.world.plots.get(item.plot);
-            if (plot?.data == null || !plot.isActive() || plot.getAsset() != def || author.plot != plot)
+            if (item.id < 0) item.id = _nextId++;
+            bool legacy = item.realm < 0;
+            if (legacy)
             {
-                if (author.plot != null)
+                // 旧档(12-02 前)：发起人身份与国城按眼下补
+                migrated++;
+                item.realm = RealmOf(person)?.data?.id ?? -1L;
+                item.home = person.City?.data != null ? person.City.data.id : -1L;
+                item.role = PrimaryRole(person, AllowedRoles(def));
+            }
+            Actor body = person.Body;
+            Plot plot = item.plot >= 0 ? World.world.plots.get(item.plot) : null;
+            bool linked = plot?.data != null && plot.isActive() && plot.getAsset() == def && body != null && body.plot == plot;
+            if (!linked)
+            {
+                item.plot = -1;
+                plot = null;
+            }
+            // 旧档没记名字(empire_plots 这类按名字认是哪件诉求)：从接上的牌子上抄目标、名字(旧档存的目标本就是存档时从牌子上抄的)
+            else if (legacy) Pull(item, plot);
+            order.Add((item, person, plot, linked));
+        }
+        // 同一发起人两件时(先旧后新)以身上牌子接得上的那件为准：先接它们，失效的那件后到、并进去或作罢
+        foreach ((DecisionCase item, PersonView person, Plot plot, bool linked) in order.Where(entry => entry.linked).Concat(order.Where(entry => !entry.linked)))
+        {
+            // 诉求挂在皇帝名下的(empire_plots)没接上牌子、旧档又没记名字：照眼下在办的诉求补(派系 AI 按名字认，见 EmpireCraftKingdomBehCheckTemporaryFaction)
+            if (string.IsNullOrEmpty(item.label) && item.def == "empire_plots")
+                item.label = RealmOf(person)?.GetEmpire()?.RunningTemporaryFaction?.type.ToString();
+            Actor body = person.Body;
+            if (ByInitiator.TryGetValue(person.Id, out DecisionCase live))
+            {
+                // 读档后、接上之前别处已重新发起同一项(如征粮的月结)：并进那一件，进度取大的
+                if (live.def == item.def)
                 {
-                    // 读档后、接上之前别处已重新发起同一项(如征粮的月结)：并进那一件，进度取大的
-                    if (author.plot.getAsset() == def && author.plot.data != null && Cases.TryGetValue(author.plot.data.id, out DecisionCase live))
-                    {
-                        live.progress = Math.Max(live.progress, Math.Min(item.progress, live.effort));
-                        live.started = Math.Min(live.started, item.started);
-                        kept++;
-                    }
-                    else busy++;
-                    continue;
+                    live.progress = Math.Max(live.progress, Math.Min(item.progress, live.effort));
+                    live.started = Math.Min(live.started, item.started);
+                    kept++;
                 }
+                else busy++;
+                continue;
+            }
+            if (item.next < now || item.next > now + Date.getMonthTime()) item.next = now + Randy.randomFloat(0f, Date.getMonthTime());
+            Track(item);
+            if (linked)
+            {
+                Show(item, plot, now);
+                kept++;
+                continue;
+            }
+            if (body != null)
+            {
+                Plot hung;
                 _restoring = true;
                 try
                 {
-                    plot = World.world.plots.newPlot(author, def, true);
+                    hung = Hang(item, person);
                 }
                 finally
                 {
                     _restoring = false;
                 }
-                if (plot?.data == null) continue;
-                plot.target_war = item.war >= 0 ? World.world.wars.get(item.war) : null;
-                plot.target_kingdom = item.kingdom >= 0 ? World.world.kingdoms.get(item.kingdom) : null;
-                plot.target_city = item.city >= 0 ? World.world.cities.get(item.city) : null;
-                plot.target_actor = item.actor >= 0 ? World.world.units.get(item.actor) : null;
-                plot.target_alliance = item.alliance >= 0 ? World.world.alliances.get(item.alliance) : null;
-                item.plot = plot.data.id;
-                rebuilt++;
+                // 身上挂着原版自己的谋划、挂不上牌子的照样办(牌子只为显示)
+                if (hung != null) rebuilt++;
+                Show(item, hung, now);
             }
             kept++;
-            double now = World.world.getCurWorldTime();
-            if (item.next < now || item.next > now + Date.getMonthTime()) item.next = now + Randy.randomFloat(0f, Date.getMonthTime());
-            Track(item);
-            Show(item, plot, now);
         }
-        LogService.LogInfo($"[EmpireCraft][决议] 读档接上在办的决议 {kept}/{Pending.Count} 件(其中重立牌子 {rebuilt} 件；发起人不在 {gone}、另有决议在办 {busy})");
-        Pending.Clear();
+        LogService.LogInfo($"[EmpireCraft][决议] 读档接上在办的决议 {kept}/{saved.Count} 件(其中重挂牌子 {rebuilt} 件、旧档补记 {migrated} 件；发起人不在 {gone}、另有谋划在办 {busy})");
     }
 
     public static string Summary() =>

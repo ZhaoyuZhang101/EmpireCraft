@@ -3780,7 +3780,10 @@ public class Empire : MetaObject<EmpireData>
                           KinRoster.Virtual(PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id));
         Actor actor = ResolvePowerfulMinister(realize: true);
         if (wasVirtual) SeatMinisterAtCourt(actor);
-        return actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom?.GetEmpire() == this ? actor : null;
+        if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom?.GetEmpire() == this) return actor;
+        // 为这件事刚落成、却不算本帝国的人(迁不进京城)：当场并回人口(派系名单跟回去)，不白留一个实体
+        if (wasVirtual && actor?.data != null && !actor.isRekt() && actor.isAlive()) PartyPeople.Release(actor, true);
+        return null;
     }
 
     // 为办事刚落成的权臣落在籍贯城(见 VirtualGenealogySystem.Realize)，人不在京城就不算中枢大臣、挂不了帅：迁到核心国都城。
@@ -4509,7 +4512,8 @@ public class Empire : MetaObject<EmpireData>
 
     public bool CanEmpressDowagerInstallSon(Actor actor) => actor?.data != null && CanEmpressDowagerInstallSon(PersonView.Of(actor));
 
-    private bool CanEmpressDowagerInstallSon(PersonView person)
+    // 按人物视图判(权臣可以没有实体；权臣四谋的条件，见 EmpireCraftPlotsAddition)
+    public bool CanEmpressDowagerInstallSon(PersonView person)
     {
         return (data.powerful_minister_is_former_empress && IsEmpressDowager(person) || HaremBarred(person)) &&
             data.powerful_minister_stage == PowerfulMinisterStageDominant &&
@@ -4619,7 +4623,8 @@ public class Empire : MetaObject<EmpireData>
     public bool CanPowerfulMinisterSeekDukedom(Actor actor) =>
         actor?.data != null && CanPowerfulMinisterSeekDukedom(PersonView.Of(actor));
 
-    private bool CanPowerfulMinisterSeekDukedom(PersonView minister)
+    // 按人物视图判(权臣可以没有实体；权臣四谋的条件，见 EmpireCraftPlotsAddition)
+    public bool CanPowerfulMinisterSeekDukedom(PersonView minister)
     {
         return !data.powerful_minister_is_former_empress && !HaremBarred(minister) && CanAdvanceMinisterPlot(minister) &&
             data.powerful_minister_stage == PowerfulMinisterStageDominant && !HasVirtualEnfeoff(minister) &&
@@ -4708,7 +4713,8 @@ public class Empire : MetaObject<EmpireData>
     public bool CanPowerfulMinisterReceiveNineBestowments(Actor actor) =>
         actor?.data != null && CanPowerfulMinisterReceiveNineBestowments(PersonView.Of(actor));
 
-    private bool CanPowerfulMinisterReceiveNineBestowments(PersonView minister)
+    // 按人物视图判(权臣可以没有实体；权臣四谋的条件，见 EmpireCraftPlotsAddition)
+    public bool CanPowerfulMinisterReceiveNineBestowments(PersonView minister)
     {
         return !data.powerful_minister_is_former_empress && !HaremBarred(minister) && CanAdvanceMinisterPlot(minister) &&
             data.powerful_minister_stage == PowerfulMinisterStageDuke &&
@@ -4741,7 +4747,8 @@ public class Empire : MetaObject<EmpireData>
 
     public bool CanPowerfulMinisterUsurp(Actor actor) => actor?.data != null && CanPowerfulMinisterUsurp(PersonView.Of(actor));
 
-    private bool CanPowerfulMinisterUsurp(PersonView minister)
+    // 按人物视图判(权臣可以没有实体；权臣四谋的条件，见 EmpireCraftPlotsAddition)
+    public bool CanPowerfulMinisterUsurp(PersonView minister)
     {
         // 开国气象(统一战争期间、统一后三十年)权臣不篡位(见 UnificationSystem)
         if (EmpireCraft.Scripts.GeneralSystems.UnificationSystem.InGrace(CoreKingdom)) return false;

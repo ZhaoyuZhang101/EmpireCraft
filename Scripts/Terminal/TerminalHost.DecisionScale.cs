@@ -48,7 +48,7 @@ public static partial class TerminalHost
             result["optionsTitle"] = LM.Get("decision_scale_options");
             result["optionsNote"] = LM.Get("decision_scale_options_note");
             result["launch"] = LM.Get("decision_scale_launch");
-            result["busy"] = seat.Ruler.plot != null && seat.Ruler.plot.isActive() ? LM.Get("decision_fail_busy") : null;
+            result["busy"] = Schemes.Busy(seat.Ruler) ? LM.Get("decision_fail_busy") : null;
             result["options"] = seat.DecisionOptions;
             result["noneFit"] = LM.Get("decision_scale_none_fit");
             result["unfitMore"] = LM.Get("decision_scale_unfit_more");

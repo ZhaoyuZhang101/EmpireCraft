@@ -1,7 +1,9 @@
 using System.Linq;
+using EmpireCraft.Scripts.AI;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
+using EmpireCraft.Scripts.GeneralSystems.Decisions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
@@ -15,6 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 驰援邻省(member_aid_neighbour)：与挨打成员接壤的成员也要发起决议才出兵相助；
 //   · 中央自己的仗(中央或盟友领头)，听命于中央的成员照旧随征；
 //     成员的仗即便中央已出兵，别的成员也不自动跟进(见 FeudalVassalService.ExpandSide、CheckJoinWar)。
+// 2026-12-02(谋划按人记，见 DecisionSystem.Schemes.cs)：三项都是上下文版定义(见 Register)，条件结果收 SchemeContext——
+// 发起人是本国之主(ctx.RulesRealm)、本国(ctx.Realm)，那场仗与相助的国记在谋划上(ctx.TargetWar、ctx.TargetKingdom)，不再读牌子。
 public static class MemberWarAid
 {
     public const string RequestPlot = "member_request_aid";
@@ -33,14 +37,13 @@ public static class MemberWarAid
     public static void TryRaise(Kingdom member)
     {
         Actor king = member?.king;
-        if (king == null || king.isRekt() || !king.isAlive() || king.plot?.isActive() == true ||
-            World.world?.plots == null || Context(member) == null) return;
+        if (king == null || king.isRekt() || !king.isAlive() || Schemes.Busy(king) ||
+            World.world == null || Context(member) == null) return;
         string id = FindRequestWar(member) != null ? RequestPlot :
             FindNeighbourWar(member, out _, out _) ? NeighbourPlot :
             FindCenterWar(member) != null ? CenterPlot : null;
-        if (id == null) return;
-        PlotAsset asset = AssetManager.plots_library.get(id);
-        asset?.try_to_start_advanced?.Invoke(king, asset, false);
+        // 点名发起：先验条件(顺手挑好那场仗)，不付花费
+        if (id != null) DecisionSystem.Start(PersonView.Of(king), id, forced: false, check: true);
     }
 
     public static War FindRequestWar(Kingdom member) =>
@@ -85,60 +88,56 @@ public static class MemberWarAid
         return EmpirePeacePatch.Obeys(empire, member) || member.isOpinionTowardsKingdomGood(ally);
     }
 
-    public static bool StartRequest(Actor actor, PlotAsset asset, bool forced)
+    // 求援：挑本国挨打的那一场(主攻方记作目标国)
+    private static bool AimRequest(SchemeContext ctx)
     {
-        Kingdom member = actor?.kingdom;
-        if (member?.king != actor || actor.plot?.isActive() == true) return false;
-        War war = FindRequestWar(member);
+        War war = ctx.RulesRealm ? FindRequestWar(ctx.Realm) : null;
         if (war == null) return false;
-        Plot plot = World.world.plots.newPlot(actor, asset, forced);
-        plot.target_war = war;
-        plot.target_kingdom = war.getMainAttacker();
+        ctx.TargetWar = war;
+        ctx.TargetKingdom = war.getMainAttacker();
         return true;
     }
 
-    public static bool StartNeighbour(Actor actor, PlotAsset asset, bool forced)
+    // 驰援：挑邻近成员挨打的那一场(那个成员记作目标国)
+    private static bool AimNeighbour(SchemeContext ctx)
     {
-        Kingdom member = actor?.kingdom;
-        if (member?.king != actor || actor.plot?.isActive() == true) return false;
-        if (!FindNeighbourWar(member, out War war, out Kingdom ally)) return false;
-        Plot plot = World.world.plots.newPlot(actor, asset, forced);
-        plot.target_war = war;
-        plot.target_kingdom = ally;
+        if (!ctx.RulesRealm || !FindNeighbourWar(ctx.Realm, out War war, out Kingdom ally)) return false;
+        ctx.TargetWar = war;
+        ctx.TargetKingdom = ally;
         return true;
     }
 
-    public static bool RequestContinues(Actor actor) =>
-        actor?.kingdom?.king == actor && RequestValid(actor.kingdom, actor.plot?.target_war);
+    private static bool RequestContinues(SchemeContext ctx) => ctx.RulesRealm && RequestValid(ctx.Realm, ctx.TargetWar);
 
-    public static bool NeighbourContinues(Actor actor) =>
-        actor?.kingdom?.king == actor && NeighbourValid(actor.kingdom, actor.plot?.target_war, actor.plot?.target_kingdom);
+    private static bool NeighbourContinues(SchemeContext ctx) =>
+        ctx.RulesRealm && NeighbourValid(ctx.Realm, ctx.TargetWar, ctx.TargetKingdom);
 
     // 求援决议通过：中央加入守方，并为这场仗出征(京师禁军与扩大范围的兵开往成员那里，见 WarScopeSystem)
-    public static bool AnswerRequest(Actor actor)
+    private static bool AnswerRequest(SchemeContext ctx)
     {
-        if (!RequestContinues(actor)) return false;
-        Kingdom member = actor.kingdom;
+        if (!RequestContinues(ctx)) return false;
+        Kingdom member = ctx.Realm;
+        War war = ctx.TargetWar;
         Empire empire = member.GetEmpire();
-        if (!Join(actor.plot.target_war, empire.CoreKingdom)) return false;
-        WarScopeSystem.Dispatch(empire.CoreKingdom, actor.plot.target_war);
+        if (!Join(war, empire.CoreKingdom)) return false;
+        WarScopeSystem.Dispatch(empire.CoreKingdom, war);
         empire.data.timestamp_invite_war_cool_down = World.world.getCurWorldTime();
         TranslateHelper.LogEmpireJoinWar(empire, member);
         empire.RecordHistory(directContent: string.Format(LM.Get("empire_join_member_war_history"),
             empire.GetEmpireFullName(), member.GetKingdomName()), kingdomId: member.id);
         // 封建制帝国：护佑诸侯，战后按胜负涨帝国权威(见 HolyRomanSystem.Authority)
-        HolyRomanSystem.NoteProtection(empire, actor.plot.target_war, member);
+        HolyRomanSystem.NoteProtection(empire, war, member);
         return true;
     }
 
     // 驰援决议通过：本成员加入邻近成员的守方
-    public static bool AidNeighbour(Actor actor)
+    private static bool AidNeighbour(SchemeContext ctx)
     {
-        if (!NeighbourContinues(actor)) return false;
-        Kingdom member = actor.kingdom;
-        Kingdom ally = actor.plot.target_kingdom;
-        if (!Join(actor.plot.target_war, member)) return false;
-        WarScopeSystem.Dispatch(member, actor.plot.target_war);
+        if (!NeighbourContinues(ctx)) return false;
+        Kingdom member = ctx.Realm;
+        Kingdom ally = ctx.TargetKingdom;
+        if (!Join(ctx.TargetWar, member)) return false;
+        WarScopeSystem.Dispatch(member, ctx.TargetWar);
         string text = string.Format(LM.Get("member_aid_neighbour_history"), member.GetKingdomName(), ally.GetKingdomName());
         TranslateHelper.LogEventMessage(text, member);
         member.GetEmpire().RecordHistory(directContent: text, kingdomId: member.id);
@@ -174,27 +173,24 @@ public static class MemberWarAid
         return EmpirePeacePatch.Obeys(empire, member) || member.isOpinionTowardsKingdomGood(core);
     }
 
-    public static bool StartCenter(Actor actor, PlotAsset asset, bool forced)
+    // 勤王：挑中央吃紧的那一场(中央记作目标国)；needy = false 不看中央是否吃紧(强令发起)
+    private static bool AimCenter(SchemeContext ctx, bool needy)
     {
-        Kingdom member = actor?.kingdom;
-        if (member?.king != actor || actor.plot?.isActive() == true) return false;
-        War war = FindCenterWar(member, needy: !forced);
+        War war = ctx.RulesRealm ? FindCenterWar(ctx.Realm, needy) : null;
         if (war == null) return false;
-        Plot plot = World.world.plots.newPlot(actor, asset, forced);
-        plot.target_war = war;
-        plot.target_kingdom = member.GetEmpire().CoreKingdom;
+        ctx.TargetWar = war;
+        ctx.TargetKingdom = ctx.Realm.GetEmpire().CoreKingdom;
         return true;
     }
 
-    public static bool CenterContinues(Actor actor) =>
-        actor?.kingdom?.king == actor && CenterValid(actor.kingdom, actor.plot?.target_war, needy: false);
+    private static bool CenterContinues(SchemeContext ctx) => ctx.RulesRealm && CenterValid(ctx.Realm, ctx.TargetWar, needy: false);
 
     // 勤王决议通过：没参战的加入中央一方，为这场仗出征
-    public static bool AidCenter(Actor actor)
+    private static bool AidCenter(SchemeContext ctx)
     {
-        if (!CenterContinues(actor)) return false;
-        Kingdom member = actor.kingdom;
-        War war = actor.plot.target_war;
+        if (!CenterContinues(ctx)) return false;
+        Kingdom member = ctx.Realm;
+        War war = ctx.TargetWar;
         Kingdom core = member.GetEmpire().CoreKingdom;
         if (!war.hasKingdom(member))
         {
@@ -207,6 +203,64 @@ public static class MemberWarAid
         TranslateHelper.LogEventMessage(text, member);
         member.GetEmpire().RecordHistory(directContent: text, kingdomId: member.id);
         return true;
+    }
+
+    // ───────── 登记 ─────────
+    // 三项上下文版定义(以前在 EmpireCraftPlotsAddition.init 里，元数据照旧)：ModClass 在 EmpireCraftPlotsAddition.init 之后调，
+    // 决议系统接手定义(DecisionSystem.Adopt，进世界后头一回用到时)之前；同名旧定义先拿掉再登记(见 DiplomacySchemes.AddPlot)
+    public static void Register()
+    {
+        DecisionSystem.Define(DiplomacySchemes.AddPlot(new PlotAsset
+        {
+            id = RequestPlot,
+            path_icon = "ui/icons/plots/plot_" + RequestPlot,
+            group_id = "empirecraft_diplomacy",
+            is_basic_plot = true,
+            progress_needed = 15f,
+            can_be_done_by_king = true,
+            check_target_war = true
+        }), DiplomacySchemes.Guarded(RequestPlot, new SchemeDef
+        {
+            Possible = AimRequest,
+            // 强令发起(上帝、别处点名不验条件的)：没挑过就现挑
+            Begin = ctx => ctx.TargetWar != null || AimRequest(ctx),
+            Continue = RequestContinues,
+            Execute = AnswerRequest
+        }));
+        DecisionSystem.Define(DiplomacySchemes.AddPlot(new PlotAsset
+        {
+            id = NeighbourPlot,
+            path_icon = "ui/icons/plots/plot_" + NeighbourPlot,
+            group_id = "empirecraft_diplomacy",
+            is_basic_plot = true,
+            progress_needed = 20f,
+            can_be_done_by_king = true,
+            check_target_war = true
+        }), DiplomacySchemes.Guarded(NeighbourPlot, new SchemeDef
+        {
+            Possible = AimNeighbour,
+            Begin = ctx => ctx.TargetWar != null || AimNeighbour(ctx),
+            Continue = NeighbourContinues,
+            Execute = AidNeighbour
+        }));
+        DecisionSystem.Define(DiplomacySchemes.AddPlot(new PlotAsset
+        {
+            id = CenterPlot,
+            path_icon = "ui/icons/plots/plot_" + CenterPlot,
+            group_id = "empirecraft_diplomacy",
+            is_basic_plot = true,
+            progress_needed = 20f,
+            can_be_done_by_king = true,
+            check_target_war = true
+        }), DiplomacySchemes.Guarded(CenterPlot, new SchemeDef
+        {
+            // 天平、王国 AI 点名：中央吃紧才勤王；上帝强令不看吃不吃紧
+            Possible = ctx => AimCenter(ctx, needy: true),
+            Forcible = ctx => AimCenter(ctx, needy: false),
+            Begin = ctx => ctx.TargetWar != null || AimCenter(ctx, needy: false),
+            Continue = CenterContinues,
+            Execute = AidCenter
+        }));
     }
 
     // 能发起这几项决议的成员：帝国的非核心成员、没在叛乱；战国周室已不管诸侯的仗；

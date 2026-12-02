@@ -13,3 +13,7 @@ T:UnityEngine.Debug
 T:NeoModLoader.General.LM
 T:NeoModLoader.services.LogService
 T:ListPool`1
+LanguageManager::newLanguage
+Kingdom::setLanguage
+City::hasLanguage
+MetaObjectWithTraits`2::getTraitsAsStrings

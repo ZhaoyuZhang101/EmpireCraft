@@ -371,11 +371,11 @@ public static class LogisticsSystem
     {
         if (Foraging(realm) || !realm.hasEnemies()) return;
         Actor commander = WarCommandSystem.Commander(realm);
-        if (commander == null || commander.plot != null) return;
+        if (commander == null || Decisions.Schemes.Busy(commander)) return;
         if (!ForageWanted(realm)) return;
-        PlotAsset asset = AssetManager.plots_library.get(ForagePlot);
-        if (asset == null || World.world?.plots == null) return;
-        World.world.plots.newPlot(commander, asset, false);
+        // 统帅点名发起(谋划按人认，不付花费)。强令：战时统帅从全国挑(见 WarCommandSystem)，可以无官无族、不沾定义允许的身份，
+        // 不强令就发不起；这样发起的只看换没换国(见 DecisionSystem.StillFit)
+        Decisions.DecisionSystem.Start(PersonView.Of(commander), ForagePlot, forced: true);
     }
 
     private static bool ForageWanted(Kingdom realm)
@@ -388,22 +388,23 @@ public static class LogisticsSystem
         return abroad * 3 >= list.Count;
     }
 
-    // 决议：发起人须是本国统帅，本国在打仗、还没在征粮
-    public static bool CanForage(Actor actor, bool needy)
+    // 决议(谋划按人认，见 EmpireCraftPlotsAddition)：发起人须是本国统帅(按记下的统帅编号认，同 WarCommandSystem.Commander)，
+    // 本国在打仗、还没在征粮。kingdom 为发起人的国
+    public static bool CanForage(PersonView person, Kingdom kingdom, bool needy)
     {
-        Kingdom realm = FrontSystem.Realm(actor?.kingdom);
-        if (realm?.data == null || realm.isRekt() || WarCommandSystem.Commander(realm) != actor ||
+        Kingdom realm = FrontSystem.Realm(kingdom);
+        if (!person.Alive || realm?.data == null || realm.isRekt() || realm.GetOrCreate().war_commander_id != person.Id ||
             !realm.hasEnemies() || Foraging(realm)) return false;
         return !needy || ForageWanted(realm);
     }
 
-    public static bool Forage(Actor actor)
+    public static bool Forage(PersonView person, Kingdom kingdom)
     {
-        if (!CanForage(actor, needy: false)) return false;
-        Kingdom realm = FrontSystem.Realm(actor.kingdom);
+        if (!CanForage(person, kingdom, needy: false)) return false;
+        Kingdom realm = FrontSystem.Realm(kingdom);
         realm.GetOrCreate().forage_until = World.world.getCurWorldTime() + ForageMonths * SecondsPerMonth;
         TranslateHelper.LogEventMessage(string.Format(LM.Get("war_forage_ordered"), realm.GetKingdomName(),
-            WarCommandSystem.TitleOf(realm), actor.getName()), realm);
+            WarCommandSystem.TitleOf(realm), person.Name), realm);
         return true;
     }
 }

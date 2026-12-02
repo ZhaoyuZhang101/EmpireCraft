@@ -278,6 +278,7 @@ public partial class MetaObjectWithTraits<TData, TBaseTrait>
 
     public virtual bool addTrait(string pTraitID, bool pRemoveOpposites = false) => pTraitID != null && _traits.Add(pTraitID);
     public bool hasTrait(string pTrait) => pTrait != null && _traits.Contains(pTrait);
+    public List<string> getTraitsAsStrings() => new List<string>(_traits);
     public void removeTrait(string pTraitID) => _traits.Remove(pTraitID ?? "");
     public override void Dispose() => base.Dispose();
 }

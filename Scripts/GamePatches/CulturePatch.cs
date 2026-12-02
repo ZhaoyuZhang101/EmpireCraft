@@ -252,9 +252,12 @@ public class CulturePatch : GamePatch
         return recovered;
     }
 
+    // 原版文化取模组文化的显示名。分化出来的文化(原版文化分裂、国家文教年结的文化分化，见 KingdomIdentityEvents)不改：
+    // 它与母文化同属一个模组文化，改了就与母文化同名，保留分化时起的名(clone_culture_name 的"某国-某城派生文化")
     public static bool SyncCultureDisplayName(Culture culture, string cultureName = null)
     {
         if (culture?.data == null) return false;
+        if (culture.data.parent_culture_id >= 0 && !string.IsNullOrWhiteSpace(culture.data.name)) return false;
         if (!CultureService.IsValidCulture(cultureName)) cultureName = GetInjectedCultureName(culture);
         if (!CultureService.IsValidCulture(cultureName)) return false;
 

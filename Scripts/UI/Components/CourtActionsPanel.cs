@@ -124,7 +124,7 @@ public static class CourtActionsPanel
         List<DecisionSystem.Advice> fit = all.Where(advice => advice.blocked == null).ToList();
         var card = page.BeginCard(width, "decision_scale_options", WideKit.Cyan, fit.Count + "/" + all.Count);
         card.AddParagraph(width, LM.Get("decision_scale_options_god"), 6, WideKit.Muted);
-        bool busy = emperor.plot != null && emperor.plot.isActive();
+        bool busy = Schemes.Busy(emperor);
         if (busy) card.AddParagraph(width, LM.Get("decision_fail_busy"), 7, WideKit.Orange);
         if (fit.Count == 0) card.AddParagraph(width, LM.Get("decision_scale_none_fit"), 7, WideKit.Muted);
         int index = 0;

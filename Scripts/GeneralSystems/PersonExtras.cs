@@ -219,10 +219,12 @@ public static class PersonExtras
         return false;
     }
 
-    // 落成换了编号：记着旧编号的地方改记新编号——派系名单与首领(党代会选出的党魁)、各朝内阁、宠臣、权臣、议席、首相、元首任期
+    // 落成换了编号：记着旧编号的地方改记新编号——派系名单与首领(党代会选出的党魁)、各朝内阁、宠臣、权臣、议席、首相、元首任期、
+    // 谋划的发起人与目标人(见 DecisionSystem.Remap)
     private static void Remap(long previousId, Actor actor)
     {
         long now = actor.data.id;
+        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Remap(previousId, now);
         FixedFaction faction = actor.GetFaction();
         if (faction?.Members != null)
         {

@@ -723,18 +723,16 @@ public abstract class TemporaryFaction
             }
             if (ShowAsPlot)
             {
-                var plot = AssetManager.plots_library.get("empire_plots");
+                // 皇帝名下办着这件诉求(谋划按人认，见 DecisionSystem.Start)
                 var emperor = empire?.Emperor;
                 if (emperor != null)
                 {
-                    if (!emperor.plot?.isSameType(plot) ?? true)
-                    {
-                        if (plot?.try_to_start_advanced(emperor, plot, true) != true) End();
-                    } 
+                    if (!EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Running(emperor, "empire_plots") &&
+                        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(PersonView.Of(emperor), "empire_plots") == null) End();
                 }
                 else End();
             }
-        }
+}
     }
 
     public bool IsStarted()

@@ -176,28 +176,22 @@ public class WarPatch: GamePatch
         if (__instance.getDuration() > ModClass.WAR_END_YEAR && !WarlordEraSystem.IsCivilWar(__instance) &&
             !RulerTraitSystem.IsFounderUnificationWar(__instance))
         {
-            var attacker = __instance.getMainAttacker()?.king;
-            if (attacker != null)
-            {
-                var plot = AssetManager.plots_library.get("force_stop_war");
-                if (!attacker.plot?.isSameType(plot) ?? true)
-                {
-                    
-                    plot?.try_to_start_advanced(attacker, plot, true);
-                } 
-            }
-            var defender = __instance.getMainDefender()?.king;
-            if (defender != null)
-            {
-                var plot = AssetManager.plots_library.get("force_stop_war");
-                if (!defender.plot?.isSameType(plot) ?? true)
-                {
-                    
-                    plot?.try_to_start_advanced(defender, plot, true);
-                } 
-            }
-        }
+            // 双方君主议和(谋划按人认，见 DecisionSystem.Start)
+            ForceStopWar(__instance.getMainAttacker()?.king, __instance);
+            ForceStopWar(__instance.getMainDefender()?.king, __instance);
+}
     }
+    // 超期之仗点名君主议和：这场仗预先写进目标；他手上在办别的就顶掉(以前立牌子会把身上的牌子顶掉)；
+    // 已在为议和办着或附议着的不再点名(附议进对方那件的，DecisionSystem.Start 返回那件，下回这里就跳过)
+    private static void ForceStopWar(Actor king, War war)
+    {
+        if (king == null || war == null) return;
+        PersonView person = PersonView.Of(king);
+        if (!person.Alive || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Running(person, "force_stop_war") ||
+            EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Supports(person, "force_stop_war") != null) return;
+        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(person, "force_stop_war", aim: ctx => ctx.TargetWar = war, replace: true);
+    }
+
     public static void army_update_population(
         ArmyManager __instance,
         float pElapsed)

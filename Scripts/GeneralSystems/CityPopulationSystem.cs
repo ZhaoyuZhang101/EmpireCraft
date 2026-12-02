@@ -201,8 +201,8 @@ public static class CityPopulationSystem
     // 战备状态：已经开战，或者本国(帝国则为整个帝国)正在谋划发动战争。谋划期间各军镇就按战时兵额征兵集结，
     // 谋划完成宣战时大军已在城下——"陈兵百万，一举灭敌"。被攻击的一方起初不知情，
     // 看到对方大军开到边境(见 WarReadinessSystem.Massing)才跟着动员，所属帝国的中央也一并动员
-    // 发动战争的谋划：普通开战、帝国开战、索取法理、宗教战争(进度满了还要等陈兵边境才宣战，见 WarReadinessSystem)
-    public static readonly string[] WarPlots = { "new_war", "empirecraft_war", "king_acquire_title", "kingdom_start_religion_war" };
+    // 发动战争的谋划：普通开战(原版 new_war、独立王国宣战 kingdom_declare_war)、帝国开战、索取法理、宗教战争(进度满了还要等陈兵边境才宣战，见 WarReadinessSystem)
+    public static readonly string[] WarPlots = { "new_war", "kingdom_declare_war", "empirecraft_war", "king_acquire_title", "kingdom_start_religion_war" };
     private static readonly HashSet<Kingdom> Mobilizing = new();
     // 谋划开战的目标国(兵往哪一侧的边境集结)
     private static readonly Dictionary<Kingdom, Kingdom> MobilizationTargets = new();
@@ -227,13 +227,24 @@ public static class CityPopulationSystem
             {
                 foreach (Plot plot in World.world.plots)
                 {
-                    if (plot == null || !plot.isActive()) continue;
+                    // 模组谋划按谋划数据看(下面)，这里只看原版自己的开战谋划
+                    if (plot == null || !plot.isActive() || Decisions.DecisionSystem.Manages(plot.getAsset())) continue;
                     string id = plot.getAsset()?.id;
                     if (id == null || Array.IndexOf(WarPlots, id) < 0) continue;
                     Kingdom author = plot.getAuthor()?.kingdom;
                     if (author == null) continue;
                     Kingdom target = plot.target_kingdom;
                     // 只有谋划的国家动员(朝向目标国的一侧，见 WarScopeSystem)；帝国的成员开战后按远近各自动员
+                    Mobilizing.Add(author);
+                    if (target != null) MobilizationTargets[author] = target;
+                }
+                // 模组的开战谋划(发起人可以没有实体)：发起时的国朝目标国动员
+                foreach (Decisions.DecisionCase item in Decisions.Schemes.All())
+                {
+                    if (item?.def == null || Array.IndexOf(WarPlots, item.def) < 0) continue;
+                    Kingdom author = Decisions.Schemes.Realm(item);
+                    if (author == null) continue;
+                    Kingdom target = Decisions.Schemes.TargetKingdom(item);
                     Mobilizing.Add(author);
                     if (target != null) MobilizationTargets[author] = target;
                 }
@@ -732,7 +743,7 @@ public static class CityPopulationSystem
         if (actor.isCityLeader()) return "城主";
         if (IsSoldier(actor)) return "士兵";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
-        if (actor.plot != null) return "谋划";
+        if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
         SocialClass socialClass = EmpireCaftActorJudgeClass.JudgeClass(actor);
         if (socialClass == SocialClass.Officer) return "官员";
         if (socialClass == SocialClass.Landlord) return "地主";
@@ -1588,7 +1599,7 @@ public static class CityPopulationSystem
         if (actor?.data == null || actor.isRekt()) return "无效";
         if (actor.isKing() || actor.isCityLeader()) return "君主城主";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
-        if (actor.plot != null) return "谋划";
+        if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
         SocialClass socialClass = EmpireCaftActorJudgeClass.JudgeClass(actor);
         if (socialClass == SocialClass.Officer) return "官员";
         if (socialClass == SocialClass.Landlord) return "地主";
@@ -1600,13 +1611,15 @@ public static class CityPopulationSystem
         return "普通(待并入)";
     }
 
-    // 进行中的谋划所针对的人物(几秒重算一次)
+    // 原版自己的谋划所针对的人物(几秒重算一次)；模组谋划的目标按谋划数据的索引看(见 DecisionSystem.PinsTarget)
     private static readonly HashSet<long> PlotTargets = new();
     private static float _plotTargetsAt = -100f;
 
     public static bool IsPlotTarget(Actor actor)
     {
-        if (actor?.data == null || World.world?.plots == null) return false;
+        if (actor?.data == null) return false;
+        if (Decisions.DecisionSystem.PinsTarget(actor)) return true;
+        if (World.world?.plots == null) return false;
         if (UnityEngine.Time.realtimeSinceStartup - _plotTargetsAt > 3f)
         {
             _plotTargetsAt = UnityEngine.Time.realtimeSinceStartup;
@@ -1614,7 +1627,8 @@ public static class CityPopulationSystem
             try
             {
                 foreach (Plot plot in World.world.plots)
-                    if (plot?.data != null && plot.target_actor?.data != null) PlotTargets.Add(plot.target_actor.id);
+                    if (plot?.data != null && plot.target_actor?.data != null && !Decisions.DecisionSystem.Manages(plot.getAsset()))
+                        PlotTargets.Add(plot.target_actor.id);
             }
             catch
             {
@@ -1638,7 +1652,8 @@ public static class CityPopulationSystem
         // 在任官员一律留着：宗室远支先判成贵族、不算要紧，以前在任也会被月度并入回收，官位跟着空出来
         if (actor.isKing() || actor.isCityLeader() || actor.IsOnOffice()) return true;
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return true;
-        if (actor.plot != null) return true;
+        // 谋划：原版自己的、还要实体的模组谋划(有小人的模式凡在谋划里都留着，见 DecisionSystem.PinsBody)
+        if (Decisions.DecisionSystem.PinsBody(actor)) return true;
         // 各步分别累计计时(见 FrameProfiler)，用来找月度并入"分类"一步的大头
         SocialClass socialClass;
         using (FrameProfiler.Measure("名人判定·阶层")) socialClass = EmpireCaftActorJudgeClass.JudgeClass(actor);
@@ -1666,8 +1681,9 @@ public static class CityPopulationSystem
     // 派系成员、谋划中、收藏的；宗族族长、地主、举人进士都并回人口(宗族转为虚拟，需要时再落成)
     private static bool PureNotable(Actor actor)
     {
+        // 谋划只留还要实体的(原版自己的)；模组谋划没有实体照样办(见 DecisionSystem.PinsBody)
         if (actor.isKing() || actor.isCityLeader() || actor.isFavorite() || actor.isCameraFollowingUnit() ||
-            actor.plot != null || actor.IsOnOffice()) return true;
+            Decisions.DecisionSystem.PinsBody(actor) || actor.IsOnOffice()) return true;
         if (EmpireCaftActorJudgeClass.IsNoble(actor) && IsImportantNoble(actor)) return true;
         if (actor.GetFaction() != null) return true;
         // 科举要实体考生：乡试从各城的举人里取、会试从贡士里取。进士、贡士全留(全图百来人)，举人每城只留最好的两位
@@ -1688,7 +1704,7 @@ public static class CityPopulationSystem
     }
 
     private static bool ImmediatelyProtected(Actor actor) => actor.isKing() || actor.isCityLeader() || actor.IsOnOffice() ||
-        actor.isFavorite() || actor.isCameraFollowingUnit() || actor.plot != null || CorpsSystem.IsGeneral(actor);
+        actor.isFavorite() || actor.isCameraFollowingUnit() || Decisions.DecisionSystem.PinsBody(actor) || CorpsSystem.IsGeneral(actor);
 
     // 要紧的贵族：君主、继承人、君主与储君的配偶和子女、有封地或爵位的人。其余宗室并入虚拟族谱，需要时再落成。
     // 储君的配偶、子女(皇孙)以前不算，会被并回人口，储君一即位就无妻无子

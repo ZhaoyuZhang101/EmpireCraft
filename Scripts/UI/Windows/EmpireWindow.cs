@@ -734,8 +734,7 @@ namespace EmpireCraft.Scripts.UI.Windows
 
             bool composite = CompositeEmpireService.IsComposite(empire);
             Actor emperor = empire.Emperor;
-            PlotAsset adoptionPlot = AssetManager.plots_library?.get("adopt_central_plains_institutions");
-            bool adoptionInProgress = adoptionPlot != null && emperor?.plot?.isSameType(adoptionPlot) == true;
+            bool adoptionInProgress = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Running(emperor, "adopt_central_plains_institutions");
             CompositeEmpireService.AdoptionStatus adoption = composite
                 ? null
                 : CompositeEmpireService.GetAdoptionStatus(empire);
@@ -869,10 +868,8 @@ namespace EmpireCraft.Scripts.UI.Windows
         private void StartCompositeEmpireAdoption(Empire empire)
         {
             Actor emperor = empire?.Emperor;
-            PlotAsset plot = AssetManager.plots_library?.get("adopt_central_plains_institutions");
-            if (emperor == null || plot?.try_to_start_advanced == null ||
-                !CompositeEmpireService.CanAdoptCentralInstitutions(emperor)) return;
-            if (plot.try_to_start_advanced(emperor, plot, true))
+            if (emperor == null || !CompositeEmpireService.CanAdoptCentralInstitutions(emperor)) return;
+            if (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(PersonView.Of(emperor), "adopt_central_plains_institutions") != null)
             {
                 TranslateHelper.LogCompositeEmpireAdoptionStarted(empire,
                     CompositeEmpireService.GetAdoptionStatus(empire));

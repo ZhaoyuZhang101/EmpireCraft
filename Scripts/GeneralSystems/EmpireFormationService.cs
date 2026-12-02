@@ -517,7 +517,7 @@ public static class EmpireFormationService
         if (OutmatchedByEmpire(kingdom, culture)) return "比不过同文化已有的帝国";
         EmpireFormationRoute route = GetBestRoute(kingdom);
         if (route == EmpireFormationRoute.None) return "没有称帝路线(不是本文化最强的候选)";
-        if (kingdom.king.plot?.isActive() == true) return $"君主正忙别的剧情({kingdom.king.plot.getAsset()?.id})，路线 {route}";
+        if (Decisions.Schemes.Busy(kingdom.king)) return $"君主正忙别的剧情({Decisions.Schemes.Doing(PersonView.Of(kingdom.king))})，路线 {route}";
         return $"条件都满足(路线 {route}{RealmNamingSystem.DominionNote(kingdom)})，等称帝剧情";
     }
 

@@ -1260,6 +1260,8 @@ public class CityPatch : GamePatch
         ("年度扫描·名将名臣", FamousTalentSystem.TryYearlyScan),
         ("年度扫描·和亲互市", FrontierRelations.TryYearlyScan),
         ("年度扫描·宗教", ReligiousTension.TryYearlyScan),
+        // 原版写书、新文化、文化分裂、宗教分裂、新语言、新宗教、宗教仪式这几项谋划改按国家年结触发(见 KingdomIdentityEvents)
+        ("年度扫描·国家文教", KingdomIdentityEvents.TryYearlyScan),
         ("年度扫描·大国通好", GreatPowerDiplomacy.TryYearlyScan),
         ("年度扫描·世界格局", WorldOrderSystem.TryYearlyScan),
         ("年度扫描·制度接触", InstitutionSystem.TryYearlyWorldPass),

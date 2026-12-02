@@ -105,7 +105,7 @@ public static class ImperialLegitimacyChallengeService
     public static bool CanChallenge(Actor actor)
     {
         return actor != null && !actor.isRekt() && actor.isKing() && actor.kingdom?.king == actor &&
-               actor.plot?.isActive() != true && TryFindTarget(actor.kingdom, out _);
+               !Decisions.Schemes.Busy(actor) && TryFindTarget(actor.kingdom, out _);
     }
 
     public static bool CanContinueChallenge(Actor actor)

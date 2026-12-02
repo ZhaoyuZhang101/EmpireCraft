@@ -1159,6 +1159,25 @@ namespace EmpireCraft.Scripts.HelperFunc
             }.RecordIntoEmpire(faction.Empire);
         }
 
+        // 按人(派系首领可以没有实体，见 EmpireCraftPlotsAddition 的派系首领插手地方)：有实体的同上
+        public static void LogFactionLeaderInfluenceLocalKingdom(PersonView person, Kingdom target, FixedFaction faction)
+        {
+            if (person.Body != null)
+            {
+                LogFactionLeaderInfluenceLocalKingdom(person.Body, target, faction);
+                return;
+            }
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.faction_leader_influence_local_kingdom_log,
+                person.Name,
+                target.name,
+                faction.Name)
+            {
+                color_special1 = FactionPeople.KingdomOf(person)?.getColor()._color_text ?? Toolbox.color_log_good,
+                color_special2 = target.getColor()._color_text,
+                color_special3 = faction.Empire?.CoreKingdom?.getColor()._color_text ?? Toolbox.color_log_good
+            }.RecordIntoEmpire(faction.Empire);
+        }
+
         /// <summary>
         /// 罪加罪行
         /// </summary>

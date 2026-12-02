@@ -36,6 +36,7 @@ public partial class Kingdom
     public bool hasReligion() => religion != null;
     public Religion getReligion() => religion;
     public void setCulture(Culture pCulture) => culture = pCulture;
+    public void setLanguage(Language pLanguage) => language = pLanguage;
     public void setReligion(Religion pReligion) => religion = pReligion;
     public int countCities() => cities.Count;
     public int countZones() => cities.Sum(city => city.zones.Count);
@@ -252,6 +253,7 @@ public partial class City
     public bool hasKingdom() => kingdom != null;
     public bool hasLeader() => leader != null && leader.isAlive();
     public bool hasCulture() => culture != null;
+    public bool hasLanguage() => language != null;
     public bool hasReligion() => religion != null;
     public bool hasZones() => zones.Count > 0;
     public int countZones() => zones.Count;

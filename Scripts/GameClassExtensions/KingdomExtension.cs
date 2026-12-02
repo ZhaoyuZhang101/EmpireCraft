@@ -181,7 +181,7 @@ public class TemporaryPushProgress
         if (empire.RunningTemporaryFaction?.IsStarted() == true || claim.IsStarted() || claim.CountDown > 0) return;
         var factions = empire.CoreKingdom?.GetRegime()?.GetPlayerFactions();
         if (factions == null || factions.Any(f => f?.TemporaryFactions?.Any(tf => tf?.IsStarted() == true) == true)) return;
-        if (claim.ShowAsPlot && empire.Emperor?.plot?.isActive() == true) return;
+        if (claim.ShowAsPlot && EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(empire.Emperor)) return;
         claim.SetEmpire(empire);
         claim.SetKingdom(kingdom);
         claim.pusherType = MetaType.Kingdom;

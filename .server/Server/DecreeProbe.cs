@@ -125,13 +125,14 @@ internal static class DecreeProbe
         outcome = "条件不合";
         Actor ruler = realm.king;
         PlotAsset def = DecisionSystem.Def(id);
-        if (def == null || ruler == null || !ruler.isAlive() || ruler.plot != null && ruler.plot.isActive()) return false;
+        if (def == null || ruler == null || !ruler.isAlive() || Schemes.Busy(ruler)) return false;
+        Plot plot = null;
         try
         {
             if (!def.check_is_possible(ruler)) return false;
             City target = RulerDecrees.HasTargets(id) ? RulerDecrees.Candidates(id, ruler).FirstOrDefault() : null;
             if (RulerDecrees.HasTargets(id) && target == null) return false;
-            Plot plot = world.plots.newPlot(ruler, def, true);
+            plot = world.plots.newPlot(ruler, def, true);
             if (plot == null)
             {
                 outcome = "立不了项";
@@ -141,8 +142,6 @@ internal static class DecreeProbe
             City oldCapital = realm.capital;
             string regime = realm.GetRegime()?.type.ToString() ?? "?";
             bool acted = def.action(ruler);
-            plot.setAlive(false);
-            ruler.leavePlot();
             Empire empire = realm.GetEmpire();
             string detail;
             if (id == RulerDecrees.MoveCapital) detail = "都城 " + oldCapital?.name + " → " + realm.capital?.name;
@@ -160,6 +159,17 @@ internal static class DecreeProbe
             outcome = "出错: " + exception;
             return true;
         }
+        finally
+        {
+            // 探针只试施行：立项收进来的那件谋划撤掉(不计作罢；不撤的话君主一直"在忙"，月推进还会再施行一回)，牌子摘下。施行出错也撤
+            if (plot != null)
+            {
+                DecisionCase made = Schemes.OfPlot(plot);
+                if (made != null) DecisionSystem.Cancel(made, quiet: true);
+                if (plot.isActive()) plot.setAlive(false);
+                if (ruler.plot == plot) ruler.leavePlot();
+            }
+        }
     }
 
     internal static void Report()
@@ -169,7 +179,7 @@ internal static class DecreeProbe
             Kingdom realm = item.Realm;
             Empire empire = realm.isAlive() ? realm.GetEmpire() : null;
             string outcome;
-            bool pending = item.Ruler.isAlive() && item.Ruler.plot != null && item.Ruler.plot.isActive();
+            bool pending = item.Ruler.isAlive() && Schemes.Running(item.Ruler, item.Id);
             switch (item.Id)
             {
                 case RulerDecrees.MoveCapital:

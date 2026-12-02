@@ -9,7 +9,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 诊断(玩家反馈 2026-10-16"游牧不称帝，也不打仗")：每年给日志记几行，查是哪一关卡住了——
 //   · [称帝诊断] 二十年以上没有帝国的文化：最强的独立王国卡在称帝的哪一关；
-//   · [开战诊断] 整个文化二十年没有一个独立王国打过仗：最强的两家卡在原版"开战"剧情的哪一关。
+//   · [开战诊断] 整个文化二十年没有一个独立王国打过仗：最强的两家卡在"宣战"谋划(kingdom_declare_war，见 DiplomacySchemes)的哪一关。
 // 只记录，不改任何东西
 public static class FormationDiagnostics
 {
@@ -60,25 +60,31 @@ public static class FormationDiagnostics
         return last >= 0d ? Date.getYearsSince(last) : kingdom.getAge();
     }
 
-    // 原版"开战"剧情(独立王国走原版)：剧情门槛、要不要打(isWarNeeded)、找不找得到对象
+    // 独立王国的"宣战"谋划(DiplomacySchemes.DeclareWar；原版 new_war 已关)：门槛、要不要打(isWarNeeded)、找不找得到对象，
+    // 都过了再看君主上回议事(决议天平)时这一项的结局
     private static string WarGate(Kingdom kingdom)
     {
         Actor king = kingdom.king;
-        PlotAsset war = PlotsLibrary.new_war ?? AssetManager.plots_library.get("new_war");
+        PlotAsset war = Decisions.DecisionSystem.Def(EmpireCraft.Scripts.AI.DiplomacySchemes.DeclareWar);
         if (king == null) return "没有君主";
-        if (war == null) return "原版开战剧情不存在";
-        if (kingdom.GetRegime()?.IsAllowDiplomacy() == false) return "政体不许自主外交";
-        if (king.hasPlot()) return $"君主正忙别的剧情({king.plot?.getAsset()?.id})";
-        // 无小人模式下独立王国不看君主本人的钱、等级、武略与国家声望(见 PlotAssetPatch.checkIsPossible)
-        if (!EmpireCraft.Scripts.AI.EmpireCraftPlotsAddition.SkipsWarPlotRulerGate(king))
+        if (war == null) return "宣战谋划不存在";
+        PersonView person = PersonView.Of(king);
+        if (Decisions.Schemes.Busy(person)) return $"君主正忙别的谋划({Decisions.Schemes.Doing(person)})";
+        // 无小人模式下不看君主本人的资望、武略与国家声望(见 DiplomacySchemes.RulerFit)
+        if (!EmpireCraft.Scripts.AI.DiplomacySchemes.SkipsRulerGate(person))
         {
-            if (!king.hasEnoughMoney(war.money_cost)) return $"君主的钱不够({king.money}/{war.money_cost})";
-            if (king.level < war.min_level) return $"君主等级 {king.level} < {war.min_level}";
-            if (kingdom.getRenown() < war.min_renown_kingdom) return $"国家声望 {kingdom.getRenown()} < {war.min_renown_kingdom}";
-            if (king.warfare < war.min_warfare) return $"君主武略 {king.warfare} < {war.min_warfare}";
+            int standing = Decisions.DecisionSystem.Standing(person);
+            if (standing < EmpireCraft.Scripts.AI.DiplomacySchemes.WarStanding)
+                return $"君主资望 {standing} 档 < {EmpireCraft.Scripts.AI.DiplomacySchemes.WarStanding}";
+            if (kingdom.getRenown() < EmpireCraft.Scripts.AI.DiplomacySchemes.WarRealmRenown)
+                return $"国家声望 {kingdom.getRenown()} < {EmpireCraft.Scripts.AI.DiplomacySchemes.WarRealmRenown}";
+            if (person.Stat("warfare") < EmpireCraft.Scripts.AI.DiplomacySchemes.WarWarfare)
+                return $"君主武略 {person.Stat("warfare")} < {EmpireCraft.Scripts.AI.DiplomacySchemes.WarWarfare}";
         }
         if (!war.isAllowedByWorldLaws()) return "世界法则关了外交";
-        if (king.hasTrait("pacifist") || king.hasCulture() && king.culture.hasTrait("serenity_now")) return "君主或文化好和平";
+        if (DiplomacyLaws.WarBlocked) return "世界法则禁止AI宣战";
+        if (person.HasTrait("pacifist") || king.hasCulture() && king.culture.hasTrait("serenity_now")) return "君主或文化好和平";
+        Kingdom target;
         CityPopulationSystem.EnterVanillaScale();
         try
         {
@@ -95,14 +101,37 @@ public static class FormationDiagnostics
             }
             // 选对象前先看打不打得起(WarTargetPatch 打不起就不给对象)，免得记成"找不到开战对象"
             if (CorpsSystem.CannotFundWar(kingdom)) return "打不起仗(欠饷，或国库不到安全储备四分之一且连月亏损)";
-            Kingdom target = DiplomacyHelpers.getWarTarget(kingdom);
+            target = DiplomacyHelpers.getWarTarget(kingdom);
             if (target == null)
                 return $"找不到开战对象(兵{kingdom.countTotalWarriors()}；对象要兵不比自己多、走得到、关系不好、上次停战已满年限)";
-            return $"条件都满足(对象 {target.GetKingdomName()})，等原版剧情掷骰";
         }
         finally
         {
             CityPopulationSystem.ExitVanillaScale();
         }
+        return $"条件都满足(对象 {target.GetKingdomName()})；" + LastCouncil(kingdom, person);
+    }
+
+    // 君主上回议事时宣战这一项的结局(本国的议事记录只留最近一回，可能是城主等别人的)
+    private static string LastCouncil(Kingdom kingdom, PersonView king)
+    {
+        Decisions.DecisionSystem.Council council = Decisions.DecisionSystem.LastCouncilOf(kingdom);
+        if (council == null) return "本国还没有议事记录";
+        string when = $"{Date.getYearsSince(council.at):0} 年前";
+        if (council.actor != king.Id) return $"本国最近一回议事是 {council.name}({when})，君主的没记下";
+        foreach ((string def, float ratio, List<Decisions.ScaleWeight> _, string outcome) in council.options)
+        {
+            if (def != EmpireCraft.Scripts.AI.DiplomacySchemes.DeclareWar) continue;
+            string result = outcome switch
+            {
+                "decision_outcome_started" => "已发起",
+                "decision_outcome_unfit" => "验条件不合",
+                "decision_outcome_cost" => "付不起花费",
+                "decision_outcome_skipped" => "排在已发起的一项后面",
+                _ => outcome
+            };
+            return $"君主上回议事({when})宣战读数 {ratio:0.00}，{result}";
+        }
+        return $"君主上回议事({when})宣战没上候选(读数不够或门槛不过)";
     }
 }

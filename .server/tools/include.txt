@@ -57,3 +57,4 @@ T:EmpireCraft.Scripts.UI.Windows.ReligionDisplay
 T:EmpireCraft.Scripts.GodPowers.SettlementPowers
 T:EmpireCraft.Scripts.Diagnostics.StackGuard
 +T:WideKit
++Plot::_plot_asset

@@ -293,6 +293,9 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraftTooltipLibrary.init();
         EmpireCraftOpinionAddition.init();
         EmpireCraftPlotsAddition.init();
+        // 上下文版谋划(谋划按人记，见 DecisionSystem.Schemes.cs)：勤王三项、君主外交三项(宣战、攻方议和、退盟)
+        EmpireCraft.Scripts.GeneralSystems.MemberWarAid.Register();
+        DiplomacySchemes.Register();
         EmpireCraftQuantumSpriteLibrary.init();
         EmpireCraftBehaviourTaskLibrary.init();
         EmpireCraftHotKeyLibrary.init();

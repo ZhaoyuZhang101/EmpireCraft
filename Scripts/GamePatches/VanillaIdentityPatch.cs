@@ -29,7 +29,7 @@ public class VanillaIdentityPatch : GamePatch
     public static bool BeforePlotProgress(Plot __instance, Actor pActor, ref bool __result)
     {
         string id = __instance?.getAsset()?.id;
-        if (!VanillaIdentitySystem.BlocksPlot(id) &&
+        if (!VanillaIdentitySystem.BlocksPlot(id, pActor) &&
             !(id == "new_language" && (pActor?.hasLanguage() == true || VanillaIdentitySystem.TryReuseLanguage(pActor)))) return true;
         // 旧档正在进行的决议直接取消，避免留下成功通知或执行完结动作。
         __instance.finishPlot(PlotState.Cancelled, pActor);

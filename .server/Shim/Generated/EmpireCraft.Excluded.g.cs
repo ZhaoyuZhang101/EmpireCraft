@@ -549,6 +549,11 @@ namespace EmpireCraft.Scripts.UI.Windows
     }
     public partial class CompanyWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.CompanyWindow>
     {
+        public const global::System.Single CityMapHeight = 180f;
+        public const global::System.Int32 CityMapLabels = (global::System.Int32)(12);
+        public const global::System.Int32 CityMapLabelsNear = (global::System.Int32)(24);
+        public const global::System.Int32 CityMapSteps = (global::System.Int32)(5);
+        public const global::System.Single CityMapWidth = 296f;
         public const global::System.String Rest = "#5D6450";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void OpenCity(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CompanyWindow::OpenCity"); }
@@ -716,14 +721,20 @@ namespace EmpireCraft.Scripts.UI.Windows
             Tree = 5,
             Biography = 6,
             Related = 7,
+            Profile = 8,
         }
+        public const global::System.String BarTrack = "#1B1E17";
         public const global::System.Int32 ChronicleLimit = (global::System.Int32)(120);
+        public const global::System.String Dash = "—";
         public const global::System.Int32 MaxDepthIndent = (global::System.Int32)(4);
         public const global::System.Int32 MaxLineRows = (global::System.Int32)(60);
         public const global::System.Int32 MaxTreeBranches = (global::System.Int32)(40);
         public const global::System.Int32 MembersPerPage = (global::System.Int32)(20);
         public const global::System.Int32 NotableCount = (global::System.Int32)(6);
         public const global::System.Int32 OverviewRows = (global::System.Int32)(5);
+        public const global::System.Int32 ProfileKinRows = (global::System.Int32)(3);
+        public const global::System.String ProfilePurple = "#C9A7E8";
+        public const global::System.Int32 ProfileTraitRows = (global::System.Int32)(3);
         public const global::System.Single TreeHeight = 300f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ShowFor(global::EmpireCraft.Scripts.System.PersonalClanIdentity identity, global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page page = (global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page)(4)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.SpecificClanWindow::ShowFor"); }

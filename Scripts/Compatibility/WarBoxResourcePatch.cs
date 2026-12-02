@@ -52,9 +52,14 @@ public class WarBoxResourcePatch : GamePatch
     public static bool BeforeMobilizationFinish(object[] __args, ref bool __result)
     {
         if (__args == null || __args.Length < 1 || __args[0] is not Actor actor) return true;
-        if (actor.plot != null && actor.plot.target_kingdom != null && Dead(actor.plot.target_kingdom))
-            actor.plot.target_kingdom = null;
-        if (actor.plot?.target_kingdom == null && Dead(actor.kingdom))
+        Plot plot = actor.plot;
+        // WarBox 读的是身上那块牌子：目标国已亡的先摘掉
+        if (plot != null && plot.target_kingdom != null && Dead(plot.target_kingdom))
+            plot.target_kingdom = null;
+        // 挂的是模组谋划的牌子(只为显示，目标以谋划数据为准，见 DecisionSystem.Schemes.cs)：目标国按谋划读；否则是 WarBox 自己的谋划
+        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase item = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.OfPlot(plot);
+        Kingdom target = item != null ? EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.TargetKingdom(item) : plot?.target_kingdom;
+        if (target == null && Dead(actor.kingdom))
         {
             __result = true;
             return false;

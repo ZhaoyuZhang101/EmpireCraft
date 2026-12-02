@@ -18,6 +18,8 @@ public class WarReadinessPatch : GamePatch
 
     private static bool BeforeProgress(Plot __instance, ref bool __result)
     {
+        // 模组谋划的开战暂缓按谋划数据判(见 DecisionSystem.Step)，牌子不经这里
+        if (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Manages(__instance?.getAsset())) return true;
         if (!WarReadinessSystem.Hold(__instance)) return true;
         // 等集结期间照样算"有人在推进"，否则原版会把久未推进的谋划当作被遗忘取消掉(PlotManager)
         __instance.last_update_progress = World.world.getCurWorldTime();
