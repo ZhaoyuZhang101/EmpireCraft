@@ -14,6 +14,9 @@ public class EmpireCraftActorAddLover:GameAIActorBase
 
     public override BehResult execute(Actor pActor)
     {
+        // 纯净地图(2026-12-03 7.6 收尾)：纳妾生育只走族谱(见 RoyalHouseSystem)，不按落成着的实体纳妾、与实体妃嫔生子
+        // 古战接管的国照旧(君主还是原版实体)
+        if (PureMapMode.Enabled && !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pActor)) return BehResult.Continue;
         if (!pActor.isUnitFitToRule()) return BehResult.Continue;
         // 原版几岁就算成年：到了生养的年纪才纳妾、娶妻(见 RealisticAgeSystem.MinParentAge)
         if (!pActor.isAdult() || !GeneralSystems.RealisticAgeSystem.OldEnoughToParent(pActor)) return BehResult.Continue;

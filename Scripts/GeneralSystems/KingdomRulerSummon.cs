@@ -7,7 +7,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 要君主本人出面的事(禅让、称帝、亲征、受降、分封时的"封君"、立国、问罪……，2026-12-02 朝堂人物纯数据化第 7 期第 5 步)：
 // 君主改纯数据的国(KingdomRulers.DataMode)里君主多是没有实体的纯数据人(国官职的任上者)，列候选、判身份按人认，
-// 真要他办事那一刻才落成，没办成并回人口；没翻开关的国照旧是原版 king 实体(Take 直接返回那个实体，fresh 为假)。写法同城主的 CityLeaderSummon
+// 真要他办事那一刻才落成，没办成并回人口；有小人模式、古战的国照旧是原版 king 实体(Take 直接返回那个实体，fresh 为假)。写法同城主的 CityLeaderSummon
 public static class KingdomRulerSummon
 {
     // 君主出面：有实体的照 fit 判；纯数据的这时落成在都城(照 fit 复核，不合格的当场并回，同一件事 6 个月内不再为他落成，

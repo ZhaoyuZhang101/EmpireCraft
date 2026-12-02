@@ -2136,7 +2136,7 @@ public static partial class InstitutionSystem
         // 在非首都城市建立叛军政权，避免“只有分封帝国才会有农民起义”的反直觉结果。
         City splitSeat = null;
         Kingdom splitOrigin = null;
-        Actor splitLeader = null;
+        PersonView splitLeader = default;
         if (rebel == null)
         {
             IEnumerable<Kingdom> sourceKingdoms = coreOnly
@@ -2148,17 +2148,18 @@ public static partial class InstitutionSystem
                                 RebellionSystem.CanAttempt(actor.city.kingdom) && CityStabilitySystem.CanRise(actor.city) &&
                                 actor.GetOrCreate().socialClass == socialClass)
                 .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-            // 无小人模式里该阶层多半没有实体人物：从虚拟人口里推举
-            leader ??= SocialCrisisSystem.SpawnClassLeader(sourceKingdoms, socialClass);
-            splitSeat = leader?.city;
+            // 无小人模式里该阶层多半没有实体人物：从虚拟人口里推举(纯净地图下记一位新人入谱，不生成实体)
+            splitLeader = leader != null ? PersonView.Of(leader) : SocialCrisisSystem.ClassLeaderPerson(sourceKingdoms, socialClass);
+            splitSeat = splitLeader.Body != null ? splitLeader.Body.city : splitLeader.City;
             splitOrigin = splitSeat?.kingdom;
-            splitLeader = leader;
         }
         RebellionCauseData rebellionCause = RebellionSystem.Capture(rebel ?? splitOrigin,
             splitSeat ?? rebel?.capital, "rebellion_reason_class",
             string.Format(LM.Get("rebellion_class_detail"), LM.Get($"class_{socialClass}"), grievance,
                 GetSocialGrievanceCause(empire, socialClass)));
-        if (splitSeat != null) rebel = splitSeat.makeOwnKingdom(splitLeader, pRebellion: true);
+        // 首领没有实体(纯数据君主的世界里)按人立国(见 KingdomFounding.Found)
+        if (splitSeat != null)
+            rebel = KingdomFounding.Found(splitSeat, splitLeader, rebellion: true);
         if (rebel == null) return false;
 
         string originalName = rebel.data?.name;

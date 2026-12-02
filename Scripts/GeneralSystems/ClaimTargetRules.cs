@@ -895,7 +895,7 @@ public static class ClaimTargetRules
     }
 
     // 分封资格(EnfeoffmentHelper.IsEligibleSibling)按族谱判：皇帝在、是皇帝的兄弟、可继位、与皇室同一世系、不是现储君；
-    // 族谱人不是君主，并回人口时虚封已卸(落成后也没有)。在不在本帝国看族谱记的城(落成就落在那座城)；
+    // 纯数据君主并回后也是族谱人，所以君主、已受虚封的照样排除。在不在本帝国看族谱记的城(落成就落在那座城)；
     // 那座城没了，落成时另找同文化的城、归哪国说不定：先算过关，落成后复核
     // 国君的跋扈值(按人：纯数据君主没有实体，读他的扩展数据，见 KingdomRulers、PersonExtras)
     private static int RulerDefiance(Kingdom kingdom)
@@ -914,6 +914,8 @@ public static class ClaimTargetRules
             !SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan)) return false;
         if (empire.CoreKingdom != null && empire.CoreKingdom.IsHeir(person)) return false;
         if (!SpecificClanManager.GetSiblingsWithRelation(emperor).Any(item => item.Item2?.id == person.id)) return false;
+        // 纯数据君主并回后也在族谱里：已是某国之君、已受虚封的不能再封(同 EnfeoffmentHelper.VirtualSiblingFit)
+        if (KingdomRulers.IsRuler(view) || EnfeoffmentHelper.HasVirtualEnfeoff(view, empire)) return false;
         if (view.City == null)
         {
             unsure = true;

@@ -65,6 +65,14 @@ public static class PersonalUnionService
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                             !actor.IsRulerPerson() && actor.isUnitFitToRule())
             .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
+        if (local == null && realm?.capital != null && KingdomRulers.DataMode(realm))
+        {
+            // 纯净地图(君主改纯数据的国)：藩国里没有合适的实体，从其都城人口记一位新人入谱，按人立为藩君(不从人口生成实体，见 RoleRecruit)
+            if (!FeudalVassalService.CanBind(overlord, realm)) return false;
+            PersonView recruit = RoleRecruit.Record(realm.capital);
+            if (!recruit.Exists || !KingdomRulers.Appoint(realm, recruit)) return false;
+            return KingdomRulers.IsRulerOf(PersonView.Of(recruit.Identity), realm) && FeudalVassalService.Bind(overlord, realm);
+        }
         // 无小人模式：藩国里没有合适的实体，从其都城人口中生成一人
         if (local == null && realm?.capital != null) local = CityPopulationSystem.SpawnOfficial(realm.capital, realm);
         if (local == null || !FeudalVassalService.CanBind(overlord, realm)) return false;
@@ -377,11 +385,35 @@ public static class PersonalUnionService
                 continue;
             }
             Kingdom holder = seat.kingdom;
+            bool atLimit = IsAtFeudalRealmLimit(ruler);
+            // 纯数据君主的世界里不在上限内：胜者之君本人出面立国、直接兼领，不先立一位过渡之君再撤下(见 KingdomFounding.FoundInUnion)
+            if (!atLimit && KingdomFounding.Available(seat))
+            {
+                if (!KingdomRulers.DataMode(holder) && holder.RulerBody()?.city == seat) holder.kingFledCity();
+                Kingdom union = SecessionGate.Sanctioned(() => KingdomFounding.FoundInUnion(seat, ruler));
+                if (union == null)
+                {
+                    remaining.Add(titleId);
+                    continue;
+                }
+                foreach (City city in title.getCities().ToList())
+                    if (city != null && !city.isRekt() && city != seat && city.kingdom == holder)
+                        city.joinAnotherKingdom(union);
+                union.SetRegimeType(RegimeType.Feudalism);
+                union.LoadRegime();
+                union.InheritRealmTitles(holder, new[] { titleId });
+                // 兜底：没挂上(任官门槛……)的照旧补一次兼领
+                CrownInUnion(union, ruler);
+                inherited.Add(title);
+                continue;
+            }
             Actor founder = (seat.units ?? new List<Actor>()).ToList()
                 .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
                                 actor.isAdult() && !actor.IsRulerPerson() && actor.isUnitFitToRule())
                 .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-            if (founder == null)
+            // 城里没有合用的实体(纯净地图的常态)：到了上限要立本地藩君的，纯数据君主的世界里由城主这个人或记一位新人出面立国，
+            // 不落成(见 KingdomFounding.Found)；没启用的照旧交原逻辑并入
+            if (founder == null && !KingdomFounding.Available(seat))
             {
                 remaining.Add(titleId);
                 continue;
@@ -389,7 +421,9 @@ public static class PersonalUnionService
             // (原版 kingFledCity 只认原版 king；纯数据君主不在城里，不用逃)
             if (!KingdomRulers.DataMode(holder) && holder.RulerBody()?.city == seat) holder.kingFledCity();
             // 索取的法理另立一国由胜者兼领(战果)：不许自立的闸放行(见 SecessionGate)
-            Kingdom realm = SecessionGate.Sanctioned(() => seat.makeOwnKingdom(founder));
+            Kingdom realm = SecessionGate.Sanctioned(() =>
+                KingdomFounding.Found(seat, founder != null ? PersonView.Of(founder) : default));
+
             if (realm == null)
             {
                 remaining.Add(titleId);
@@ -401,7 +435,7 @@ public static class PersonalUnionService
             realm.SetRegimeType(RegimeType.Feudalism);
             realm.LoadRegime();
             realm.InheritRealmTitles(holder, new[] { titleId });
-            if (IsAtFeudalRealmLimit(ruler))
+            if (atLimit)
             {
                 FeudalVassalService.Bind(successor, realm);
                 inherited.Add(title);

@@ -192,10 +192,11 @@ public static class CultureService
         // 主动易俗时国家文化可能已随法理先改过了(见 CultureReformSystem.Apply)，照样定夺
         else if (changed || activeReform)
             keepLegacy = LegacyInstitutionSystem.OnRealmCultureChanged(kingdom, previousInstitutionCulture, culture, activeReform);
-        // 新建原版文化对象要一个实体当模板：君主有实体才用(纯数据君主不为这个落成，见 KingdomRulers)
+        // 新建原版文化对象要一个实体当模板：君主有实体用君主；没有的(纯数据君主)只在这个模组文化还没有原版对象时另找模板，见 NativeCultureFor
         Actor lord = kingdom.RulerBody();
         bool canCreateNativeCulture = lord?.city?.data != null;
-        Culture nativeCulture = ResolveNativeCulture(culture, lord, canCreateNativeCulture);
+        Culture nativeCulture = ResolveNativeCulture(culture, lord, canCreateNativeCulture) ??
+                                (canCreateNativeCulture ? null : NativeCultureFor(kingdom, culture));
         if (nativeCulture != null)
         {
             CulturePatch.SyncCultureDisplayName(nativeCulture, culture);
@@ -1918,6 +1919,41 @@ public static class CultureService
     public static Culture GetNativeCultureObject(string culture)
     {
         return ResolveNativeCulture(culture, null, createIfMissing: false);
+    }
+
+    // 国的这个模组文化还没有原版文化对象、君主又没有实体(纯数据君主，2026-12-03 第 7 期收尾；以前就一直建不出来，国的原版文化空着)：
+    // 先拿都城里随便一位在世的实体当模板；都城一个实体都没有的，请君主本人出面落成一下当模板(原版建文化要实体)，建完并回。
+    // 原版文化对象没人用了会被原版回收，回收了又来要：请君主出面一国一年至多一回
+    private static bool _creatingNative;
+    private static readonly Dictionary<long, double> _nativeSummoned = new();
+
+    private static Culture NativeCultureFor(Kingdom kingdom, string culture)
+    {
+        if (_creatingNative || !IsValidCulture(culture)) return null;
+        // 只管纯数据君主的国：有小人模式、古战的国照原样(君主不在城里、空位期都不建原版文化)
+        if (!KingdomRulers.DataMode(kingdom)) return null;
+        City capital = kingdom.capital;
+        Actor template = capital?.units?.FirstOrDefault(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
+                                                                 actor.city != null && actor.asset?.civ == true);
+        if (template != null) return ResolveNativeCulture(culture, template, createIfMissing: true);
+        if (capital?.data == null || capital.isRekt() || !KingdomRulers.DataMode(kingdom)) return null;
+        double now = World.world.getCurWorldTime();
+        if (_nativeSummoned.TryGetValue(kingdom.data.id, out double at) && at <= now && Date.getYearsSince(at) < 1) return null;
+        if (_nativeSummoned.Count >= 512) _nativeSummoned.Clear();
+        _nativeSummoned[kingdom.data.id] = now;
+        _creatingNative = true;
+        try
+        {
+            Actor body = KingdomRulerSummon.Take(kingdom, actor => actor.city?.data != null, out bool fresh);
+            if (body == null) return null;
+            Culture created = ResolveNativeCulture(culture, body, createIfMissing: true);
+            KingdomRulerSummon.Release(body, fresh);
+            return created;
+        }
+        finally
+        {
+            _creatingNative = false;
+        }
     }
 
     private static Culture ResolveNativeCulture(string target, Actor founder, bool createIfMissing = true)

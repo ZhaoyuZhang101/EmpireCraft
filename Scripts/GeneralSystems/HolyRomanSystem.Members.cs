@@ -94,41 +94,46 @@ public static partial class HolyRomanSystem
     {
         Kingdom former = city?.kingdom;
         if (former == null || former.GetEmpire() != empire || city == former.capital) return null;
-        Actor leader = Burgher(city, former.RulerBody(), out bool fresh);
-        if (leader == null) return null;
+        PersonView leader = Burgher(city, former.RulerBody());
+        if (!leader.Exists) return null;
         string cityName = city.GetCityName();
         Kingdom free = SpinOff(empire, city, leader, LeaderSelectMethod.Vote, EstateFreeCity);
-        if (free == null)
-        {
-            CityLeaderSummon.Release(leader, fresh);
-            return null;
-        }
+        if (free == null) return null;
         Record(empire, string.Format(LM.Get("hre_free_city_history"), cityName, former.GetKingdomName()));
         return free;
     }
 
     // 市民领袖：商人优先，其次城中其他成年人，按威望；城里没有实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，
-    // 这时落成，fresh 为真；没立成由调用方并回)，再没有才从人口里补一位
-    private static Actor Burgher(City city, Actor exclude, out bool fresh)
+    // 按人立国不落成)，再没有：纯数据君主的世界里从本城人口记一位新人入谱(见 PersonRecruit)，别的照旧从人口里补一位
+    private static PersonView Burgher(City city, Actor exclude)
     {
-        fresh = false;
         List<Actor> locals = (city.units ?? new List<Actor>()).ToList()
             .Where(actor => actor?.data != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                             !actor.IsRulerPerson() && actor.isUnitFitToRule()).ToList();
-        return locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Merchant)
-                   .OrderByDescending(actor => actor.data.renown).FirstOrDefault()
-               ?? locals.OrderByDescending(actor => actor.data.renown).FirstOrDefault()
-               ?? CityLeaderSummon.Take(city, actor => actor != exclude && actor.isAdult() && !actor.IsRulerPerson() &&
-                                                       actor.isUnitFitToRule(), out fresh)
-               ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom);
+        Actor local = locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Merchant)
+                          .OrderByDescending(actor => actor.data.renown).FirstOrDefault()
+                      ?? locals.OrderByDescending(actor => actor.data.renown).FirstOrDefault();
+        if (local != null) return PersonView.Of(local);
+        PersonView leader = KingdomFounding.Leader(city);
+        if (leader.Exists && (leader.Body == null || leader.Body != exclude && leader.Body.isAdult() &&
+                              !leader.Body.IsRulerPerson() && leader.Body.isUnitFitToRule()))
+            return leader;
+        if (KingdomFounding.Available(city))
+        {
+            var recruit = PersonRecruit.Record(city, PersonRecruit.Kind.Scholar);
+
+            return recruit == null ? default : PersonView.Of(recruit);
+        }
+        Actor spawned = CityPopulationSystem.SpawnOfficial(city, city.kingdom);
+        return spawned == null ? default : PersonView.Of(spawned);
     }
 
-    // 一城立为帝国成员：不带法理头衔、用城名，不世袭，不给中央出兵
-    private static Kingdom SpinOff(Empire empire, City city, Actor ruler, LeaderSelectMethod method, int estate)
+    // 一城立为帝国成员：不带法理头衔、用城名，不世袭，不给中央出兵。ruler 没有实体的按人立国(见 KingdomFounding.Found)
+    private static Kingdom SpinOff(Empire empire, City city, PersonView ruler, LeaderSelectMethod method, int estate)
     {
-        if (ruler.city != city) ruler.joinCity(city);
+        if (ruler.City != city) ruler.MoveTo(city);
         // 立为帝国成员：受命立国，不许自立的闸放行(见 SecessionGate)
-        Kingdom realm = SecessionGate.Sanctioned(() => city.makeOwnKingdom(ruler));
+        Kingdom realm = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, ruler));
         if (realm?.data == null) return null;
         realm.SetRegimeType(RegimeType.Feudalism);
         realm.LoadRegime();
@@ -248,14 +253,15 @@ public static partial class HolyRomanSystem
     public static Kingdom EndowChurch(Empire empire, City city)
     {
         if (city?.kingdom == null || city.kingdom.GetEmpire() != empire || city == city.kingdom.capital) return null;
-        Actor bishop = ChooseBishop(empire, city, out string appointer);
-        if (bishop == null) return null;
+        PersonView bishop = ChooseBishop(empire, city, out string appointer);
+        if (!bishop.Exists) return null;
         string cityName = city.GetCityName();
         Kingdom church = SpinOff(empire, city, bishop, LeaderSelectMethod.Exam, EstateChurch);
+
         if (church == null) return null;
-        if (!bishop.hasTrait("cleric")) bishop.addTrait("cleric");
+        if (!bishop.HasTrait("cleric")) bishop.AddTrait("cleric");
         Record(empire, string.Format(LM.Get("hre_church_endowed_history"), EmperorName(empire),
-            cityName, bishop.getName()));
+            cityName, bishop.Name));
         return church;
     }
 
@@ -272,13 +278,25 @@ public static partial class HolyRomanSystem
                 church.GetOrCreate().hre_estate = EstateNone;
                 return false;
             }
-            Actor bishop = ChooseBishop(empire, church.capital, out string appointer);
-            if (bishop == null) return false;
-            if (bishop.city != church.capital) bishop.joinCity(church.capital);
-            GraceEdictService.Crown(church, bishop);
-            if (!KingdomRulers.IsRulerOf(PersonView.Of(bishop), church)) return false;
-            if (!bishop.hasTrait("cleric")) bishop.addTrait("cleric");
-            Record(empire, string.Format(LM.Get("hre_bishop_appointed_history"), appointer, bishop.getName(), church.GetKingdomName()));
+            PersonView bishop = ChooseBishop(empire, church.capital, out string appointer);
+            if (!bishop.Exists) return false;
+            // 新入谱的人(纯净地图)：君主改纯数据的国按人设君主(即位那一刻落成，办完并回，见 KingdomRulers.Appoint)；
+            // 古战接管的国要实体，这时落成，没坐上并回
+            if (bishop.Body == null && KingdomRulers.DataMode(church)) KingdomRulers.Appoint(church, bishop);
+            else
+            {
+                Actor body = RoleRecruit.Embody(bishop, out bool fresh);
+                if (body == null) return false;
+                if (body.city != church.capital) body.joinCity(church.capital);
+                GraceEdictService.Crown(church, body);
+                if (!KingdomRulers.IsRulerOf(PersonView.Of(body), church)) PersonRef.Release(body, fresh);
+            }
+            // 落成换了编号的按族谱身份重新认人
+            if (bishop.Identity != null) bishop = PersonView.Of(bishop.Identity);
+            if (!KingdomRulers.IsRulerOf(bishop, church)) return false;
+            bishop = church.RulerPerson();
+            if (!bishop.HasTrait("cleric")) bishop.AddTrait("cleric");
+            Record(empire, string.Format(LM.Get("hre_bishop_appointed_history"), appointer, bishop.Name, church.GetKingdomName()));
             return true;
         }
         catch (Exception exception)
@@ -289,8 +307,8 @@ public static partial class HolyRomanSystem
     }
 
     // 人选：教会叙任由教廷派(教廷都城里的人)，君主叙任由皇帝派(帝都里的人，同族优先)，政教协约由本地推举；
-    // 有教士特质的优先，再按威望
-    private static Actor ChooseBishop(Empire empire, City seat, out string appointer)
+    // 有教士特质的优先，再按威望。都没有：纯净地图下从本地人口记一位新人入谱(不落成，见 RoleRecruit)，别的照旧从人口里补一位
+    private static PersonView ChooseBishop(Empire empire, City seat, out string appointer)
     {
         int investiture = PapacySystem.Applies(empire) ? PapacySystem.Investiture(empire) : PapacySystem.InvestitureCrown;
         Religion religion = PapacySystem.ReligionOf(empire);
@@ -317,7 +335,9 @@ public static partial class HolyRomanSystem
                 .ThenByDescending(actor => actor.data.renown).FirstOrDefault();
             appointer = LM.Get("hre_appointer_chapter");
         }
-        return pick ?? CityPopulationSystem.SpawnOfficial(seat, seat.kingdom);
+        if (pick != null) return PersonView.Of(pick);
+        if (RoleRecruit.Active) return RoleRecruit.Record(seat);
+        return PersonView.Of(CityPopulationSystem.SpawnOfficial(seat, seat.kingdom));
     }
 
     private static IEnumerable<Actor> Candidates(City city) =>

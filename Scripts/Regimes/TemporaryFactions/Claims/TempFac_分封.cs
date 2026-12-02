@@ -36,7 +36,15 @@ public class TempFac_分封 : TemporaryFaction
         PersonView target = UnitTargetPerson();
         Actor actor = target.Body;
         bool realized = false;
+        // 君主改纯数据的帝国里按人受封、立国，不落成(见 EnfeoffmentHelper.TryEnfeoffPerson)
+        if (actor == null && empire != null && KingdomRulers.DataMode(empire.CoreKingdom))
+        {
+            EnfeoffmentHelper.TryEnfeoffPerson(empire, target, 10);
+            End();
+            return;
+        }
         if (actor == null && KinRoster.Virtual(target.Identity) && EnfeoffmentHelper.IsEligibleSibling(target, empire))
+
         {
             actor = KinRoster.RealizeFirst(new[] { target.Identity }, candidate => EnfeoffmentHelper.IsEligibleSibling(candidate, empire), 1);
             realized = actor != null;

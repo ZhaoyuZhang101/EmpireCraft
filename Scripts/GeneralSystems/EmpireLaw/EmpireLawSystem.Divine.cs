@@ -69,8 +69,12 @@ public static partial class EmpireLawSystem
 
     private static bool NotableGuarantor(PersonalClanIdentity guarantor)
     {
-        Actor actor = guarantor.actor_id >= 0 ? World.world?.units?.get(guarantor.actor_id) : null;
-        return actor?.data != null && !actor.isRekt() && (actor.IsOnOffice() || IsRoyalKin(actor, actor.kingdom) || actor.IsRulerPerson());
+        // 按人认(纯净地图下在任的、宗室、君主多半没有实体)
+        PersonView person = PersonView.Of(guarantor);
+        if (!person.Exists || !person.Alive) return false;
+        if (person.Body != null)
+            return person.Body.IsOnOffice() || IsRoyalKin(person.Body, person.Body.kingdom) || person.Body.IsRulerPerson();
+        return person.IsOnOffice() || IsRoyalKin(person, person.Kingdom) || KingdomRulers.IsRuler(person);
     }
 
     // 保释期间再犯(RecordCrime 调)：取保作废
@@ -114,8 +118,9 @@ public static partial class EmpireLawSystem
     public static PersonalClanIdentity FindGuarantor(Actor actor)
     {
         PersonalClanIdentity self = actor?.GetPersonalIdentity();
-        Actor leader = actor?.GetFaction()?.GetLeader();
-        PersonalClanIdentity candidate = leader != null && leader != actor && !leader.isRekt() ? leader.GetPersonalIdentity() : null;
+        // 首领按人认(纯净地图下首领可以没有实体)
+        PersonView leader = actor?.GetFaction()?.GetLeaderPerson() ?? default;
+        PersonalClanIdentity candidate = leader.Exists && leader.Body != actor ? leader.Identity : null;
         if (candidate == null || !candidate.is_alive || IsImprisoned(candidate))
         {
             candidate = self != null && self.father >= 0 ? SpecificClanManager.getPerson(self.father) : null;

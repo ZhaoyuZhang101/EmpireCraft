@@ -53,10 +53,12 @@ public static class GraceEdictService
         // 诸子按族谱判、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱(在世、可承嗣、所在的城属本帝国)；
         // 真要承袭、分城时才按长幼落成复核，不合格的当场并回人口。以前一上来全部落成，不拆分、子多城少时用不上的都留在地图上
         bool Fit(Actor actor) => !actor.isRekt() && actor.isAlive() && !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire;
+        // 族谱那半同口径排除已是君主的(纯数据君主并回后也是族谱人，IsRulerPerson 对他不起作用)，免得分到一城成了兼领
+        bool FitPerson(PersonalClanIdentity person) =>
+            KinRoster.KingdomOf(person)?.GetEmpire() == empire && !KingdomRulers.IsRuler(PersonView.Of(person));
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(lastKing)
             .Select(item => item.Item2)
-            .Where(identity => identity != null && identity.CanHeir() &&
-                               KinRoster.Counts(identity, person => KinRoster.KingdomOf(person)?.GetEmpire() == empire, Fit))
+            .Where(identity => identity != null && identity.CanHeir() && KinRoster.Counts(identity, FitPerson, Fit))
             .Distinct().OrderBy(identity => identity.rank).ToList();
 
         // 绝嗣：除国为郡(推恩令、郡国并行)，或并为行省(附庸王国、亲王封地、兀鲁思)
@@ -83,30 +85,44 @@ public static class GraceEdictService
             .ToList();
         if (sons.Count < 2 || otherCities.Count == 0) return false;
 
-        // 嫡长子承袭、其余诸子各得一城(城多于子时多出的归嫡长子)：要几位落成几位
-        var heirs = new List<(Actor son, bool fresh)>();
+        // 嫡长子承袭、其余诸子各得一城(城多于子时多出的归嫡长子)：嫡长子即位要落成(即位眼下带着实体办)；
+        // 君主改纯数据的国里其余诸子按人受封立国，不落成(见 KingdomFounding.Found)，别的照旧要几位落成几位
+        bool byPerson = KingdomRulers.DataMode(fief);
+        var heirs = new List<(PersonView son, bool fresh)>();
         foreach (PersonalClanIdentity identity in sons)
         {
             if (heirs.Count > otherCities.Count) break;
-            Actor actor = PersonRef.Take(identity, Fit, out bool fresh);
-            if (actor != null && heirs.All(entry => entry.son != actor)) heirs.Add((actor, fresh));
+            PersonView son;
+            bool fresh = false;
+            if (byPerson && heirs.Count > 0)
+            {
+                son = PersonView.Of(identity);
+                if (!son.Alive || son.Body != null && !Fit(son.Body) || KingdomRulers.IsRuler(son)) continue;
+            }
+            else
+            {
+                Actor actor = PersonRef.Take(identity, Fit, out fresh);
+                if (actor == null) continue;
+                son = PersonView.Of(actor);
+            }
+            if (heirs.All(entry => entry.son.Id != son.Id)) heirs.Add((son, fresh));
         }
         // 族谱上的子嗣一个都落成不了：同绝嗣(以前落成不了的也不算子嗣)
         if (heirs.Count == 0) return Extinct();
         if (heirs.Count < 2)
         {
             // 落成复核下来不到两位：不拆分，照常继承(刚落成的并回人口，即位时再落成)
-            foreach ((Actor son, bool fresh) in heirs) PersonRef.Release(son, fresh);
+            foreach ((PersonView son, bool fresh) in heirs) PersonRef.Release(son.Body, fresh);
             return false;
         }
 
-        Actor eldest = heirs[0].son;
+        Actor eldest = heirs[0].son.Body;
         var granted = new List<string>();
         foreach (var ((son, fresh), city) in heirs.Skip(1).Zip(otherCities, (entry, city) => (entry, city)))
         {
             if (CreateCityFief(empire, regime, city, son))
-                granted.Add($"{son.getName()}({city.GetCityName()})");
-            else PersonRef.Release(son, fresh);
+                granted.Add($"{son.Name}({city.GetCityName()})");
+            else PersonRef.Release(son.Body, fresh);
         }
         Crown(fief, eldest);
 
@@ -118,14 +134,15 @@ public static class GraceEdictService
     }
 
     // 次子们各得一城：立为只用城市名的小封国，不带法理头衔，同样世袭、归属帝国
-    private static bool CreateCityFief(Empire empire, Regime parentRegime, City city, Actor son)
+    private static bool CreateCityFief(Empire empire, Regime parentRegime, City city, PersonView son)
     {
         if (city == null || city.isRekt() || EnfeoffmentHelper.IsRealmCapital(city)) return false;
-        // 推恩：受命立国，不许自立的闸放行(见 SecessionGate)
-        Kingdom cityFief = SecessionGate.Sanctioned(() => city.makeOwnKingdom(son));
+        // 推恩：受命立国，不许自立的闸放行(见 SecessionGate)；没有实体的次子按人立国(见 KingdomFounding.Found)
+        Kingdom cityFief = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, son));
         if (cityFief == null) return false;
         // 受封的次子原是别城的城主(纯净地图下按城官职认)：那城的城主之位空出来，不兼着当国君
-        CityLeaderSummon.StepDown(son);
+        CityLeaders.CityOf(son)?.removeLeader();
+
         cityFief.SetRegimeType(parentRegime.type);
         cityFief.LoadRegime();
         Regime regime = cityFief.GetRegime();

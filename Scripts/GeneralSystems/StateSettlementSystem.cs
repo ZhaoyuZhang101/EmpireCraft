@@ -899,20 +899,20 @@ public static class StateSettlementSystem
         {
             if (EnfeoffmentHelper.IsRealmCapital(city)) return false;
             // 封君是新城的城主本人：纯净地图下城主多是纯数据人(见 CityLeaders，原版 City.leader 空着，以前这里一直返回、
-            // 项目每轮回 recovery 卡住)，立国这一刻才落成，没立成并回人口
-            Actor leader = CityLeaderSummon.Take(city, FoundsRealm, out bool fresh);
-            if (leader == null) return false;
+            // 项目每轮回 recovery 卡住)，按人立国不落成(见 KingdomFounding.Found)
+            PersonView leader = city.LeaderPerson();
+            if (!CanFound(leader) || leader.Body == null && KingdomRulers.IsRuler(leader)) return false;
             // 复用城市立国入口，只拆新建城市，不把旧法理下的其它城市一起划走。
             Kingdom previous = city.kingdom;
             // 新城立封国：受命立国，不许自立的闸放行(见 SecessionGate)
-            try { fief = SecessionGate.Sanctioned(() => city.makeOwnKingdom(leader)); }
+            try { fief = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, leader, fit: FoundsRealm)); }
             finally
             {
                 if (fief == null && city.kingdom != previous) fief = city.kingdom;
                 if (fief != null) project.fief = fief.id;
-                else CityLeaderSummon.Release(leader, fresh);
             }
             if (fief == null) return false;
+
         }
         fief.SetRegimeType((RegimeType)project.fief_regime);
         fief.LoadRegime();

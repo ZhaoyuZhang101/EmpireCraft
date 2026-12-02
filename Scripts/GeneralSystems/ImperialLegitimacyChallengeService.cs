@@ -379,21 +379,23 @@ public static class ImperialLegitimacyChallengeService
             retirementCity = (warData.legitimacy_defender_city_ids ?? new List<long>())
                 .Select(id => World.world?.cities?.get(id))
                 .FirstOrDefault(city => city != null && !city.isRekt());
-            // 要他退守一城立国了才落成(虚拟族人)，立国不成的当场并回人口
-            bool fresh = false;
-            Actor ruler = retirementCity == null ? null
-                : formerEmperor ?? PersonRef.Take(former.Identity, actor => actor.isAlive() && !actor.isRekt(), out fresh);
-            if (ruler != null)
+            // 退守一城立国：纯数据君主的世界里按人立国不落成；别的照旧要他立国了才落成(虚拟族人)，立国不成的当场并回人口
+            // (见 KingdomFounding.Found)
+            PersonView ruler = retirementCity == null ? default : formerEmperor != null ? PersonView.Of(formerEmperor) : former;
+            if (ruler.Exists && ruler.Alive)
             {
                 // 失位之君退守一城(帝号之争收场)：不许自立的闸放行(见 SecessionGate)
-                retirementKingdom = SecessionGate.Sanctioned(() => retirementCity.makeOwnKingdom(ruler));
+                retirementKingdom = SecessionGate.Sanctioned(() =>
+                    KingdomFounding.Found(retirementCity, ruler, fit: actor => actor.isAlive() && !actor.isRekt()));
                 retirementKingdom?.setCapital(retirementCity);
-                if (retirementKingdom == null) PersonRef.Release(ruler, fresh);
-                else if (fresh)
+                // 为立国刚落成的(落成换了编号)：后面按新实体、新编号认他
+                Actor seated = retirementKingdom?.RulerBody();
+                if (formerEmperor == null && seated != null && KingdomRulers.IsRulerOf(PersonView.Of(seated), retirementKingdom) &&
+                    seated.GetPersonalIdentity() == former.Identity && former.Identity != null)
                 {
-                    formerEmperor = ruler;
-                    former = PersonView.Of(ruler);
-                    formerId = ruler.id;
+                    formerEmperor = seated;
+                    former = PersonView.Of(seated);
+                    formerId = seated.id;
                 }
             }
         }

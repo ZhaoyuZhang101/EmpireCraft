@@ -258,15 +258,11 @@ public static partial class HolyRomanSystem
         Kingdom core = empire.CoreKingdom;
         long price = RedeemPrice(record);
         if (city == holder.capital || core.GetMoney() < price) return false;
-        Actor leader = Burgher(city, holder.RulerBody(), out bool fresh);
-        if (leader == null) return false;
+        PersonView leader = Burgher(city, holder.RulerBody());
+        if (!leader.Exists) return false;
         Kingdom free = SpinOff(empire, city, leader, LeaderSelectMethod.Vote, EstateFreeCity);
-        if (free == null)
-        {
-            // 为这件事刚落成的城主并回人口(见 Burgher)
-            CityLeaderSummon.Release(leader, fresh);
-            return false;
-        }
+        if (free == null) return false;
+
         core.SubMoney((int)price, TreasuryCategory.Other);
         holder.AddMoney((int)price, TreasuryCategory.Other);
         state.pawns.Remove(record);

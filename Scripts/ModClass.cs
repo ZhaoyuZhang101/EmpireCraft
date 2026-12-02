@@ -121,8 +121,10 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.GeneralSystems.People.Tick();
         // 纯净地图：读档后头一帧把原版城主实体转成纯数据城主(只一次，见 CityLeaders)
         EmpireCraft.Scripts.GeneralSystems.CityLeaders.TickConversion();
-        // 君主改纯数据的国：同上，把原版君主实体转成纯数据君主(排在城主之后；开关没翻时什么都不做，见 KingdomRulers)
+        // 君主改纯数据的国：同上，把原版君主实体转成纯数据君主(排在城主之后；不是纯净地图时什么都不做，见 KingdomRulers)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulers.TickConversion();
+        // 纯净地图：其余朝堂实体按收紧后的留存口径一次并回(排在城主、君主之后，见 CourtBodies)
+        EmpireCraft.Scripts.GeneralSystems.CourtBodies.TickConversion();
         EmpireCraft.Scripts.GeneralSystems.MapWallSystem.Tick();
         // 无人区：加载完头一帧划区、改过地形停手后重划(暂停时也做，见 WildernessSystem.Tick)
         EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();

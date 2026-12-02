@@ -159,9 +159,24 @@ public static class ThroneSuspicion
             record.command_barred_until = Math.Max(record.command_barred_until, World.world.getCurWorldTime() + barYears * 60d);
     }
 
+    // 没有实体的按人卸(官职按人物编号认，见 PersonView.CurrentOffice)
+    private static void Leave(PersonView person, City seat)
+    {
+        if (person.Body != null)
+        {
+            Leave(person.Body, seat);
+            return;
+        }
+        person.CurrentOffice?.RemoveActor();
+        City led = CityLeaders.CityOf(person);
+        if (led != null && led != seat) led.removeLeader();
+        if (person.City != seat) person.MoveTo(seat);
+    }
+
     // 据城自立前卸去本国官职、城主之位，入驻地(同剧本起兵，见 ScenarioEventSystem.Leave)
     private static void Leave(Actor actor, City seat)
     {
+
         if (actor.IsOnOffice())
         {
             actor.GetOffice()?.RemoveActor();
@@ -174,29 +189,20 @@ public static class ThroneSuspicion
     }
 
     // 拥兵自立：以所统之军的驻地据城称王，带走这支军，与旧主开战；驻地是都城、不在本国、没有兵权的做不到。
-    // 没有实体的(挂名的统领)要当王的那一刻才落成，按实体复核(能建国、仍在本国)，不合格当场并回人口、作罢
+    // 没有实体的(挂名的统领)：纯数据君主的世界里按人称王不落成(见 KingdomFounding.Found)；别的要当王的那一刻才落成，
+    // 按实体复核(能建国、仍在本国)，不合格当场并回人口、作罢
     private static bool Rebel(PersonView person, Actor ruler, Kingdom kingdom, Empire empire)
     {
         CorpsData corps = CorpsSystem.CorpsOf(person);
         City seat = corps == null ? null : CorpsSystem.Home(corps);
         if (seat == null || seat.kingdom != kingdom || seat == kingdom.capital) return false;
-        Actor actor = person.Body;
-        bool realized = false;
-        if (actor == null)
-        {
-            if (person.Identity == null) return false;
-            actor = KinRoster.RealizeFirst(new[] { person.Identity },
-                candidate => candidate.CanFoundCivKingdom() && !candidate.IsRulerPerson() && candidate.kingdom == kingdom, 1);
-            realized = actor != null;
-        }
-        if (actor == null || !actor.CanFoundCivKingdom()) return false;
-        Leave(actor, seat);
-        Kingdom rebel = seat.makeOwnKingdom(actor);
-        if (rebel == null)
-        {
-            if (realized) VirtualGenealogySystem.Unrealize(actor);
-            return false;
-        }
+        if (person.Body != null ? !person.Body.CanFoundCivKingdom()
+                : person.Identity == null || !person.Alive || KingdomRulers.IsRuler(person) || person.Kingdom != kingdom) return false;
+        Leave(person, seat);
+        Kingdom rebel = KingdomFounding.Found(seat, person,
+            fit: candidate => candidate.CanFoundCivKingdom() && !candidate.IsRulerPerson() && candidate.kingdom == kingdom);
+        if (rebel == null) return false;
+
         CultureService.ApplyLocalCulture(rebel, seat);
         rebel.ClearAdministrativeTitle();
         rebel.SetKingdomType(KingdomType.default_country_post);
@@ -206,13 +212,23 @@ public static class ThroneSuspicion
         Kingdom target = empire?.CoreKingdom ?? kingdom;
         War war = DiplomacyHelpers.wars.newWar(rebel, target, WarTypeLibrary.normal);
         war?.SetEmpireWarType(EmpireWarType.地方独立);
-        Report(kingdom, empire, string.Format(LM.Get("overshadow_rebel_history"), actor.getName(), ruler.getName(), seat.GetCityName()), actor);
-        BiographySystem.Note(actor, string.Format(LM.Get("bio_overshadow_rebel"), ruler.getName(), seat.GetCityName()), ruler);
+        // 为称王刚落成的(没启用纯数据君主的世界)换了编号：按新君认
+        PersonView king = rebel.RulerPerson();
+        if (!king.Exists || king.Identity != person.Identity) king = person;
+        Report(kingdom, empire, string.Format(LM.Get("overshadow_rebel_history"), king.Name, ruler.getName(), seat.GetCityName()), king);
+        Note(king, string.Format(LM.Get("bio_overshadow_rebel"), ruler.getName(), seat.GetCityName()), ruler);
         return true;
+    }
+
+    private static void Report(Kingdom kingdom, Empire empire, string text, PersonView person)
+    {
+        if (empire != null && !empire.isRekt()) EventRecorder.Record(empire, text, person, kingdom);
+        else EventRecorder.Record(kingdom, text, person);
     }
 
     private static void Report(Kingdom kingdom, Empire empire, string text, Actor actor)
     {
+
         if (empire != null && !empire.isRekt()) EventRecorder.Record(empire, text, actor, kingdom);
         else EventRecorder.Record(kingdom, text, actor);
     }

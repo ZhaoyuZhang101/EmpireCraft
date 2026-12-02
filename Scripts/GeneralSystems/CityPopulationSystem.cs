@@ -1598,6 +1598,14 @@ public static class CityPopulationSystem
     public static string NotableReason(Actor actor)
     {
         if (actor?.data == null || actor.isRekt()) return "无效";
+        // 纯净地图(7.6 收尾)：只有办事租约内的与非留不可的(见 CourtBodies)
+        if (PureMapMode.Enabled && !CourtBodies.Holding)
+        {
+            if (CourtBodies.Leased(actor)) return "办事租约";
+            if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
+            if (CourtBodies.MustStay(actor)) return "必留";
+            return "普通(待并入)";
+        }
         if (actor.IsRulerPerson() || actor.IsCityLeaderPerson()) return "君主城主";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
         if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
@@ -1646,10 +1654,12 @@ public static class CityPopulationSystem
         if (EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsScripted(actor)) return true;
         // 谋划的目标(要刺杀、废立的人)也留着：并入人口后谋划还指着这个已回收的单位，存档时原版空引用
         if (IsPlotTarget(actor)) return true;
+        // 纯净地图(7.6 收尾)：在任、派系、科名、储君、名将权臣外戚、君主城主都已按人记，只留非留不可的与办事租约内的(见 CourtBodies)；
+        // 读档后旧档的朝堂实体还没转换(或备份没成功)时照旧口径
+        if (PureMapMode.Enabled) return CourtBodies.Holding ? LegacyPureNotable(actor) : PureNotable(actor);
         // 记着族谱身份的要角(名将名臣、权臣、君主的生父母与配偶妃嫔、太后)：并回人口会丢名望政绩、存着的编号也跟着失效
         using (FrameProfiler.Measure("名人判定·要角"))
             if (PersonRef.Keeps(actor)) return true;
-        if (PureMapMode.Enabled) return PureNotable(actor);
         // 在任官员一律留着：宗室远支先判成贵族、不算要紧，以前在任也会被月度并入回收，官位跟着空出来
         if (actor.IsRulerPerson() || actor.isCityLeader() || actor.IsOnOffice()) return true;
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return true;
@@ -1678,10 +1688,16 @@ public static class CityPopulationSystem
         return false;
     }
 
-    // 纯净地图模式(接近零实体)只留朝堂离不开的人：君主、城主、在任官员、要紧宗室(储君、君主配偶子女、有封号的)、科举考生(进士、贡士、每城两位举人)、
-    // 派系成员、谋划中、收藏的；宗族族长、地主、举人进士都并回人口(宗族转为虚拟，需要时再落成)
-    private static bool PureNotable(Actor actor)
+    // 纯净地图模式(接近零实体，2026-12-03 7.6 收尾)：只留非留不可的(收藏、镜头、剧本有戏、原版谋划、古战、原版君主城主、统领、
+    // 任着要实体的官位、爵位还按实体记的)与办事租约内的(落成办事后两个月内)，其余月度并入时并回人口
+    private static bool PureNotable(Actor actor) => CourtBodies.Leased(actor) || CourtBodies.MustStay(actor);
+
+    // 7.6 之前纯净地图的口径(旧档转换前、备份没成功的这一局用；CourtBodies 转换时按它挑出要转的人)：
+    // 名将要角、君主、城主、在任官员、要紧宗室(储君、君主配偶子女、有封号的)、科举考生(进士、贡士、每城两位举人)、派系成员、谋划中、收藏的
+    internal static bool LegacyPureNotable(Actor actor)
     {
+        using (FrameProfiler.Measure("名人判定·要角"))
+            if (PersonRef.Keeps(actor)) return true;
         // 谋划只留还要实体的(原版自己的)；模组谋划没有实体照样办(见 DecisionSystem.PinsBody)
         if (actor.IsRulerPerson() || actor.isCityLeader() || actor.isFavorite() || actor.isCameraFollowingUnit() ||
             Decisions.DecisionSystem.PinsBody(actor) || actor.IsOnOffice()) return true;
@@ -1694,6 +1710,15 @@ public static class CityPopulationSystem
 
     private const int PureKeptJuren = 2;
 
+    // 朝堂要人(挑人、排序用，不管他留不留实体)：有小人的模式同 IsNotable；纯净地图下 IsNotable 只剩"办事租约内或必留"
+    // (2026-12-03 7.6 收尾)，不能再当"要人"用，这里按人判——君主城主、在任官员、名将要角、要紧宗室、派系成员、科名
+    public static bool IsCourtFigure(Actor actor, bool includeClanHead = true)
+    {
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive()) return false;
+        if (!PureMapMode.Enabled) return IsNotable(actor, includeClanHead);
+        return actor.IsCityLeaderPerson() || LegacyPureNotable(actor);
+    }
+
     // 月度并入最多重算十二人，由每城游标轮转，未知者等待检查。
     private const int MaxNotableRecomputes = 12;
     private static ConditionalWeakTable<City, PopulationClassificationCache> Classification = new();
@@ -1704,8 +1729,13 @@ public static class CityPopulationSystem
         PopulationJurenRanking.Reset();
     }
 
-    private static bool ImmediatelyProtected(Actor actor) => actor.IsRulerPerson() || actor.isCityLeader() || actor.IsOnOffice() ||
-        actor.isFavorite() || actor.isCameraFollowingUnit() || Decisions.DecisionSystem.PinsBody(actor) || CorpsSystem.IsGeneral(actor);
+    // 连分类都不进、直接留下的。纯净地图(7.6 收尾)：在任、君主城主不再直接留(按人记着，并回照旧在任在位)，换成办事租约内的、
+    // 原版君主城主实体(古战、旧档)与任着要实体的官位的
+    private static bool ImmediatelyProtected(Actor actor) => PureMapMode.Enabled && !CourtBodies.Holding
+        ? CourtBodies.Leased(actor) || actor.isKing() || actor.isCityLeader() || actor.isFavorite() || actor.isCameraFollowingUnit() ||
+          Decisions.DecisionSystem.PinsBody(actor) || CorpsSystem.IsGeneral(actor) || CourtBodies.HoldsBodyOffice(actor)
+        : actor.IsRulerPerson() || actor.isCityLeader() || actor.IsOnOffice() ||
+          actor.isFavorite() || actor.isCameraFollowingUnit() || Decisions.DecisionSystem.PinsBody(actor) || CorpsSystem.IsGeneral(actor);
 
     // 要紧的贵族：君主、继承人、君主与储君的配偶和子女、有封地或爵位的人。其余宗室并入虚拟族谱，需要时再落成。
     // 储君的配偶、子女(皇孙)以前不算，会被并回人口，储君一即位就无妻无子
@@ -1767,7 +1797,6 @@ public static class CityPopulationSystem
         var commoners = new List<Actor>();
         var soldiers = new List<Actor>();
         var liveIds = new List<long>();
-        bool unknown = false;
         // 分段计时：整段超过 8 ms 时在日志里列出各段耗时，定位月度结算的大头
         long t0 = Stopwatch.GetTimestamp();
         // 积压多时(旧存档刚转成虚拟人口)每次多鉴别一些，否则每月只认出十几人、并入跟不上
@@ -1787,7 +1816,7 @@ public static class CityPopulationSystem
             if (actor.asset == null || IsVehicle(actor)) continue;
             liveIds.Add(actor.id);
             if (ImmediatelyProtected(actor)) continue;
-            if (!cache.TryGet(actor.id, now, Date.getMonthsSince, out bool notable)) { unknown = true; continue; }
+            if (!cache.TryGet(actor.id, now, Date.getMonthsSince, out bool notable)) continue;
             // 不留军人实体：被拉去当兵的名人恢复文职
             if (notable && CorpsSystem.NoMilitaryUnits && IsSoldier(actor) && !actor.IsRulerPerson())
             {
@@ -1832,14 +1861,6 @@ public static class CityPopulationSystem
             // 现任统领优先留下，其次带着部队的人
             soldiers.Sort((left, right) => GeneralRank(right).CompareTo(GeneralRank(left)));
             for (int i = Mathf.Max(0, keep); i < soldiers.Count; i++) toFold.Add(soldiers[i]);
-        }
-        // 劳动者不够(被征去当兵、死亡)时，从背景人口里补上
-        for (int missing = unknown ? 0 : KeptWorkersPerCity - commoners.Count; missing > 0; missing--)
-        {
-            PopGroup group = DrawBackground(city, candidate => candidate.Background >= 1f &&
-                                                               !string.IsNullOrEmpty(candidate.species));
-            if (group == null || SpawnFromGroup(city, group, soldier: false) == null) break;
-            RemoveBackground(group, 1f);
         }
         if (commoners.Count > KeptWorkersPerCity)
         {
@@ -1992,6 +2013,8 @@ public static class CityPopulationSystem
         if (extra.legion_home_city_id >= 0L) socialClass = extra.legion_home_social_class;
         if (socialClass == SocialClass.Army) socialClass = SocialClass.Peasant;
         var identity = actor.GetPersonalIdentity();
+        // 纯数据君主的实体并回：名下的头衔先补记族谱身份(下面先摘族谱身份再放头衔，那时就记不上了，见 TitleHolders.NoteOwner)
+        if (identity != null && KingdomRulers.Active && actor.IsRulerPerson()) TitleHolders.NoteOwner(actor);
         int capturedCash = actor.money, capturedLoot = actor.data.loot;
         float oldLegionSize = extra.legion_size, oldLegionFull = extra.legion_full;
         long oldLegionHome = extra.legion_home_city_id;
@@ -2331,6 +2354,9 @@ public static class CityPopulationSystem
                     LogService.LogWarning($"[EmpireCraft] 无小人模式生成平民建氏族失败: {exception.Message}");
                 }
             }
+            // 纯净地图：从人口里落成、生成的人都是为某件事来的(虚拟族人落成也走这里)，记办事租约——租约内不并，
+            // 过期且不在必留之列的月度并入时并回(见 CourtBodies)
+            CourtBodies.Lease(actor);
         }
         return actor;
     }

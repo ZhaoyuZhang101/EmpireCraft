@@ -74,9 +74,12 @@ public static class OfficeSelector
         }
         // 纯净地图下非君主、非城主的官位(中枢、后宫、军职)按人挑：地图上现成的人与族谱、人物表里没有实体的人一起挑，不落成；
         // 都没有就从城的背景人口记一位新人入谱，不再从人口生成实体(2026-12-01 朝堂人物纯数据化第 7 期)
-        if (PureMapMode.Enabled && !office.RequiresBody && office != pKingdom.GetOffice())
+        // 君主之位在君主改纯数据的国里也不要实体(RequiresBody 为假，见 KingdomRulers.DataMode)：一样按人挑、选不出记新人入谱，
+        // 不再由王位检查从都城人口生成实体(2026-12-03 第 7 期收尾)
+        if (PureMapMode.Enabled && !office.RequiresBody)
         {
-            SelectPerson(office, pKingdom, method, regime);
+            if (office == pKingdom.GetOffice()) SelectRuler(office, pKingdom, method, regime);
+            else SelectPerson(office, pKingdom, method, regime);
             return;
         }
         switch (method)
@@ -214,6 +217,100 @@ public static class OfficeSelector
         }
         if (!pick.Exists && recruits) pick = RecruitFor(office, kingdom);
         if (pick.Exists) office.SetPerson(pick);
+    }
+
+    // 君主之位(纯净地图，君主改纯数据的国；2026-12-03 第 7 期收尾)：各选法照实体那条路的先后按人挑——
+    // 穿越政体的执委会主席由元老院从元老里选(选不出也不找外人)；封建选帝、古典共和推举成员国君主；军功挑兵力最强的成员国君主
+    // (这几样要别国君主本人出面，挑中的这一刻落成，没坐上的并回)；其余同中枢官位(世家 → 科举 → 宗族 → 职业，地图上现成的人与
+    // 族谱、人物表里的人一起挑)。不立女主的国选出女子换一位男子；都没有就从都城的背景人口记一位新人入谱，不再从人口生成实体。
+    // 坐上君位：有实体的照旧 SetActor(选帝换家族走 TryElectHouse)；没有实体的走 KingdomRulers.Appoint(即位那一刻落成，办完并回)
+    private static void SelectRuler(OfficeObject office, Kingdom kingdom, LeaderSelectMethod method, Regime regime)
+    {
+        PersonView pick = default;
+        // 为即位刚落成的(选立的储君、推举第一的诸侯、兵力最强的国君)：最终没坐上的当场并回人口
+        Actor summoned = null;
+        bool summonedFresh = false;
+        switch (method)
+        {
+            case LeaderSelectMethod.Exam:
+                pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
+                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                if (!pick.Exists) pick = PersonView.Of(TryGetExamOfficer(office, kingdom));
+                if (!pick.Exists) pick = DataExamOfficer(office, kingdom);
+                if (!pick.Exists) pick = ClanPerson(office, kingdom);
+                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                break;
+            case LeaderSelectMethod.Succession:
+                pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
+                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                if (!pick.Exists) pick = ClanPerson(office, kingdom);
+                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                break;
+            case LeaderSelectMethod.Vote:
+                if (TransmigrantSystem.IsTransmigrant(kingdom))
+                {
+                    pick = PersonView.Of(TransmigrantSystem.ElectChairman(kingdom));
+                    if (!pick.Exists) return;
+                    break;
+                }
+                summoned = TryGetFeudalElectiveRuler(office, kingdom, out summonedFresh);
+                pick = PersonView.Of(summoned);
+                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                break;
+            case LeaderSelectMethod.Army:
+                summoned = TryGetStrongerLeader(office, kingdom, out summonedFresh);
+                pick = PersonView.Of(summoned);
+                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                break;
+            case LeaderSelectMethod.Harem:
+                if (!EmpireCraftWorldLawLibrary.empirecraft_law_allow_harem.isEnabled()) break;
+                pick = HaremPerson(office, kingdom);
+                break;
+            default:
+                pick = ProfessionPerson(office, kingdom);
+                break;
+        }
+        // 等着起事的剧本人物不即位(没有实体的按族谱身份认)
+        if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
+        // 华夏一系的君主国不立女主(同实体那条路换 MaleRuler)：换本国一位够格的男子，没有就记一位新人(新人都是男子)
+        bool maleOnly = regime != null && RegimeManager.IsMonarchy(regime.type) &&
+                        EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(kingdom);
+        if (pick.Exists && maleOnly && !pick.Male)
+        {
+            pick = PersonView.Of(MaleRuler(office, kingdom));
+            if (!pick.Exists)
+                pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
+                    .Where(person => person.Male && Fits(person, office, kingdom)).ToList(), kingdom);
+        }
+        // 前现代父系文化：选出的人不合择官偏好，先记一位合偏好的新人(同实体那条路换人、同 SelectPerson；新人都是男子，母系文化不补)。
+        // 选帝侯预先选立的储君不换人
+        bool recruits = method != LeaderSelectMethod.Harem && office.OpenToRecruits;
+        if (pick.Exists && recruits && regime?.type != RegimeType.Transmigrant &&
+            !IsPreferredOfficeCandidate(pick, kingdom) && PreferredSex(kingdom) == ActorSex.Male &&
+            pick.Id != HolyRomanSystem.KingOfRomansPerson(kingdom.GetEmpire()).Id)
+        {
+            PersonView fresh = RecruitFor(office, kingdom);
+            if (fresh.Exists && office.Accepts(fresh)) pick = fresh;
+        }
+        if (pick.Exists && !office.Accepts(pick)) pick = default;
+        if (!pick.Exists && recruits) pick = RecruitFor(office, kingdom);
+        if (pick.Exists)
+        {
+            // 选帝制：选帝侯推举的皇帝即位不按普通即位扣正统(同实体那条路，见 Empire.NewEmperor)
+            bool election = method == LeaderSelectMethod.Vote && kingdom.IsEmpire() && HolyRomanSystem.IsElective(kingdom.GetEmpire());
+            if (election) HolyRomanSystem.Electing = true;
+            try
+            {
+                if (pick.Body != null) office.SetActor(pick.Body);
+                else KingdomRulers.Appoint(kingdom, pick);
+            }
+            finally
+            {
+                if (election) HolyRomanSystem.Electing = false;
+            }
+        }
+        if (summoned != null && summonedFresh && !summoned.isRekt() && !KingdomRulers.IsRulerOf(PersonView.Of(summoned), kingdom))
+            KingdomRulerSummon.Release(summoned, true);
     }
 
     // 记一位新人入谱补这个官位：官职所在的城(军职看军队驻城)，否则本国都城；宦官官位(要"eunuch"特质的)记宦官
@@ -632,8 +729,12 @@ public static class OfficeSelector
     public static List<Actor> RankStrongestCandidates(Kingdom pKingdom) =>
         RankStrongestPeople(pKingdom).Where(item => item.candidate.Body != null).Select(item => item.candidate.Body).ToList();
 
-    private static Actor TryGetStrongerLeader(OfficeObject pOffice, Kingdom pKingdom)
+    private static Actor TryGetStrongerLeader(OfficeObject pOffice, Kingdom pKingdom) => TryGetStrongerLeader(pOffice, pKingdom, out _);
+
+    // fresh：挑中的国君是为这次即位刚落成的(没坐上的由调用方并回，见 SelectRuler)
+    private static Actor TryGetStrongerLeader(OfficeObject pOffice, Kingdom pKingdom, out bool fresh)
     {
+        fresh = false;
         if (pOffice.meta_object.isRekt()) return null;
         if (pKingdom.IsEmpire()&&pOffice.meta_object.meta_type == MetaType.Kingdom)
         {
@@ -657,7 +758,7 @@ public static class OfficeSelector
                 .OrderByDescending(k => k.countTotalWarriors())
                 .FirstOrDefault();
             Kingdom chosen = preferred ?? kingdom;
-            return chosen == null ? null : KingdomRulerSummon.Take(chosen, null, out _);
+            return chosen == null ? null : KingdomRulerSummon.Take(chosen, null, out fresh);
         }
         return null;
     }

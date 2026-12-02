@@ -115,12 +115,12 @@ public static partial class NomadRaidSystem
             RegimeManager.IsMonarchy(payer.GetRegime()?.type) && !RepublicSystem.IsRepublic(empire) &&
             UnityEngine.Random.value < HeqinOdds)
         {
-            Actor bride = RoyalMarriageSystem.ArrangeHeqin(payer, leader);
+            PersonView bride = RoyalMarriageSystem.ArrangeHeqin(payer, leader);
             leader.JoinGivenAlliance(empire);
             paid = 0;
             state.bought_off = 3;
-            text = bride != null
-                ? string.Format(LM.Get("nomad_raid_heqin_history"), empire.GetEmpireName(), bride.getName(), state.leader_name)
+            text = bride.Exists
+                ? string.Format(LM.Get("nomad_raid_heqin_history"), empire.GetEmpireName(), bride.Name, state.leader_name)
                 : string.Format(LM.Get("nomad_raid_heqin_plain_history"), empire.GetEmpireName(), state.leader_name);
         }
         else if (empire != null && funds >= ransom / 2 && UnityEngine.Random.value < MarketOdds)

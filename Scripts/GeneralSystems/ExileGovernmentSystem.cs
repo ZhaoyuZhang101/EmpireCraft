@@ -182,7 +182,7 @@ public static class ExileGovernmentSystem
                             actor.kingdom == exile)
             .Select(actor => (actor, rank: actor == king ? 0 : actor == heir ? 1 :
                 king?.clan != null && actor.clan == king.clan ? 2 : actor == king?.lover ? 2 :
-                CityPopulationSystem.IsNotable(actor) ? 3 : 9))
+                CityPopulationSystem.IsCourtFigure(actor) ? 3 : 9))
             .Where(entry => entry.rank < 9)
             .OrderBy(entry => entry.rank).ThenByDescending(entry => entry.actor.renown)
             .Take(ExileRules.MaxEntourage).Select(entry => entry.actor).ToList();
@@ -456,6 +456,8 @@ public static class ExileGovernmentSystem
                 if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.city == null && actor.kingdom == exile &&
                     actor.asset?.civ == true && !actor.asset.is_boat)
                     actor.joinCity(seat);
+            // 没有实体的元首、储君(纯净地图)：族谱记的城还是沦陷前的旧城，改到新都(人物视图的国跟着所在城走)
+            SettleData(exile, seat);
         }
         string text = string.Format(LM.Get("exile_return_history"), exile.GetKingdomName(), seat?.GetCityName() ?? "");
         EventRecorder.Record(exile, text);
@@ -477,6 +479,18 @@ public static class ExileGovernmentSystem
         foreach (Actor actor in exile.units.ToList())
             if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.city == null && actor.asset?.civ == true && !actor.asset.is_boat)
                 actor.joinCity(refuge);
+        // 没有实体的元首、储君一并入籍东道国
+        SettleData(exile, refuge);
+    }
+
+    // 没有实体的元首、储君(纯净地图下多是纯数据人，没有可以入城的实体)：族谱记的城改到 city。兼领别国的元首(共主)不动
+    private static void SettleData(Kingdom exile, City city)
+    {
+        if (city?.data == null || city.isRekt()) return;
+        PersonView ruler = exile.RulerPerson();
+        if (ruler.Virtual && !(KingdomRulers.RealmOf(ruler) is Kingdom home && home != exile)) ruler.MoveTo(city);
+        PersonView heir = exile.GetHeirPerson();
+        if (heir.Virtual) heir.MoveTo(city);
     }
 
     #endregion

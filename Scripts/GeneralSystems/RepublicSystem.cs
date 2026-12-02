@@ -546,18 +546,14 @@ public static class RepublicSystem
             splitSeat = candidate.Exists ? SplitSeat(empire, candidate.City) : null;
             splitOrigin = splitSeat?.kingdom;
             if (splitSeat == null) return false;
-            // 起事的人要实体(另立一国的君主)：没有实体的这时在他那座城落成，起不了事的并回人口
-            Actor leader = PartyPeople.Embody(candidate,
-                actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson(),
-                out bool fresh);
-            if (leader == null) return false;
-            cause = RebellionSystem.Capture(splitOrigin, splitSeat, "rebellion_reason_republic", party.Name);
-            rebel = splitSeat.makeOwnKingdom(leader, pRebellion: true);
-            if (rebel == null)
-            {
-                PartyPeople.Release(leader, fresh);
+            // 起事的人另立一国为君：纯数据君主的世界里按人立国不落成(见 KingdomFounding.Found)；古战接管的城没有实体的这时落成，
+            // 起不了事的并回人口。有小人模式照旧：没有实体的候选人起不了事(以前 PartyPeople.Embody 在那边不落成)
+            if (!candidate.Alive || candidate.Body == null && (!KingdomRulers.Active || !candidate.Adult || KingdomRulers.IsRuler(candidate)))
                 return false;
-            }
+            cause = RebellionSystem.Capture(splitOrigin, splitSeat, "rebellion_reason_republic", party.Name);
+            rebel = KingdomFounding.Found(splitSeat, candidate, rebellion: true,
+                fit: actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson());
+            if (rebel == null) return false;
         }
         if (splitSeat == null) rebel.StartFactionRebelling(party);
         else if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))

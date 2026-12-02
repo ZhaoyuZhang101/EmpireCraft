@@ -187,7 +187,18 @@ public static class EnfeoffmentHelper
             !identity.CanHeir(emperorIdentity) || identity.id == heirIdentity ||
             !SpecificClanManager.SameLineage(identity._specificClan, empire.EmpireSpecificClan)) return false;
         PersonView view = PersonView.Of(identity);
+        // 纯数据君主并回后也是族谱人：已是某国之君(含受封之君)、已受虚封的不再封，免得一人兼领几国(同实体版 IsEligibleSibling)
+        if (KingdomRulers.IsRuler(view) || HasVirtualEnfeoff(view, empire)) return false;
         return view.City == null || view.Kingdom?.GetEmpire() == empire;
+    }
+
+    // 按人判虚封：有实体照实体，没有实体的读他的扩展数据(PersonExtras，并回不卸虚封的纯数据君主、受封者)
+    internal static bool HasVirtualEnfeoff(PersonView person, Empire empire)
+    {
+        if (person.Body != null) return person.Body.HasVirtualEnfeoff(empire);
+        if (empire != null && empire.data == null) return false;
+        var data = PersonExtras.Get(person.Id);
+        return data != null && data.virtual_enfeoff && (empire == null || data.virtual_enfeoff_empire_id == empire.data.id);
     }
 
     // 分封人选够不够资格(人物视图)：地图上的照实体判(IsEligibleSibling)，虚拟族人按族谱判(VirtualSiblingFit，且是皇帝的兄弟)
@@ -223,10 +234,22 @@ public static class EnfeoffmentHelper
         return GrantTitle(empire, actor, FindEnfeoffableTitle(empire), mandateReward);
     }
 
-    // 把一块法理整块封给 actor 立为成员国(兄弟分封、宗王分兀鲁思共用，见 PartialEnfeoffment)；人选由调用方校验
-    internal static bool GrantTitle(Empire empire, Actor actor, KingdomTitle fief, int mandateReward)
+    // 按人分封(纯数据君主的世界里受封的兄弟不落成，立国见 KingdomFounding.Found)：有实体的同 TryEnfeoffActor
+    public static bool TryEnfeoffPerson(Empire empire, PersonView person, int mandateReward = 10)
     {
-        if (empire == null || actor == null || actor.isRekt() || RegimeForbids(empire)) return false;
+        if (person.Body != null) return TryEnfeoffActor(empire, person.Body, mandateReward);
+        if (empire == null || WarBlocks(empire) || RegimeForbids(empire) || !IsEligibleSibling(person, empire)) return false;
+        return GrantTitle(empire, person, FindEnfeoffableTitle(empire), mandateReward);
+    }
+
+    // 把一块法理整块封给 actor 立为成员国(兄弟分封、宗王分兀鲁思共用，见 PartialEnfeoffment)；人选由调用方校验
+    internal static bool GrantTitle(Empire empire, Actor actor, KingdomTitle fief, int mandateReward) =>
+        actor != null && !actor.isRekt() && GrantTitle(empire, PersonView.Of(actor), fief, mandateReward);
+
+    // 按人：受封的人没有实体的按人立国，不落成(见 KingdomFounding.Found)
+    internal static bool GrantTitle(Empire empire, PersonView prince, KingdomTitle fief, int mandateReward)
+    {
+        if (empire == null || !prince.Exists || !prince.Alive || RegimeForbids(empire)) return false;
         Kingdom coreKingdom = empire.CoreKingdom;
         Regime empireRegime = coreKingdom?.GetRegime();
         City city = fief?.title_capital;
@@ -240,7 +263,7 @@ public static class EnfeoffmentHelper
         List<City> grantedCities = fief.getCities().ToList();
         if (grantedCities.Any(other => other == retainedCapital || other?.id == retainedCapital?.id)) return false;
         // 分封：受命立国，不许自立的闸放行(见 SecessionGate)
-        Kingdom kingdom = SecessionGate.Sanctioned(() => city.makeOwnKingdom(actor));
+        Kingdom kingdom = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, prince));
         if (kingdom == null) return false;
         // 整块法理一起封出去：法理首府立国之后，同一法理下仍归核心王国的城市随之划入封国
         foreach (City other in grantedCities)
@@ -270,11 +293,25 @@ public static class EnfeoffmentHelper
         kingdom.ReconcileMainTitle(title == null ? null : new[] { title });
         empire.SynchronizeLandedLegalTitles(kingdom);
         empire.AddMandate(mandateReward);
-        actor.CheckSpecificClan(false);
-        TranslateHelper.LogPeerageGranted(actor, empire,
-            (title?.data?.name ?? kingdom.data.name) + LM.Get("default_peerages_2"));
+        string peerage = (title?.data?.name ?? kingdom.data.name) + LM.Get("default_peerages_2");
+        // 受封的人眼下有实体(本来在地图上，或没启用纯数据君主的世界里为立国刚落成)：照原样记；没有实体的记进族谱
+        PersonView seated = kingdom.RulerPerson();
+        Actor body = prince.Body ?? (seated.Body != null && seated.Identity != null && seated.Identity == prince.Identity ? seated.Body : null);
+        if (body != null)
+        {
+            body.CheckSpecificClan(false);
+            TranslateHelper.LogPeerageGranted(body, empire, peerage);
+        }
+        else
+        {
+            prince.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), peerage),
+                relatedActorId: empire.EmperorPerson.Id);
+            // 王号记在族谱上(同 PrinceLineage.NoteGrant)
+            if (prince.Identity != null) prince.Identity.prince_title = peerage;
+        }
         return true;
     }
+
 
     // 分割继承法在没有城池可分/政体不支持真实分封(如 enfeoff_virtual_only)时的退路:
     // 数一数有几个兄弟本来"够资格"分到一份(除了缺地之外没有别的理由被排除)，

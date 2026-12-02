@@ -111,6 +111,7 @@ public static class BiographySystem
         PendingDeaths.Clear();
         PersonDeath.ResetWorldState();
         KingdomRulers.ResetWorldState();
+        CourtBodies.ResetWorldState();
     }
 
     // 登记死因(一个短语，如"为某所杀"；写进生平时补上享年)，下一次这个人死时写进生平；死的是要人时 killer 的生平也记一笔

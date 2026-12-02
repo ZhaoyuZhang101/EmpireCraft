@@ -31,6 +31,8 @@ public static class PersonRef
         if (Alive(actor))
         {
             identityId = actor.GetPersonalIdentity()?.id ?? identityId;
+            // 要他本人办事：续上办事租约(纯净地图下复用地图上现成的实体，不然隔几天月度并入就把他并回，见 CourtBodies)
+            if (realize) CourtBodies.Lease(actor);
             return actor;
         }
         PersonalClanIdentity person = Person(actorId, identityId);
@@ -59,7 +61,12 @@ public static class PersonRef
     public static Actor Present(PersonalClanIdentity person)
     {
         if (person == null || !person.is_alive) return null;
-        if (KinRoster.OnMap(person)) return person._actor;
+        if (KinRoster.OnMap(person))
+        {
+            // 复用现成的实体办事：续上办事租约(见 CourtBodies)
+            CourtBodies.Lease(person._actor);
+            return person._actor;
+        }
         if (!person.is_virtual) return null;
         Actor actor = person.Realize();
         return Alive(actor) ? actor : null;
@@ -72,7 +79,13 @@ public static class PersonRef
     {
         fresh = false;
         if (person == null || !person.is_alive) return null;
-        if (KinRoster.OnMap(person)) return fit == null || fit(person._actor) ? person._actor : null;
+        if (KinRoster.OnMap(person))
+        {
+            if (fit != null && !fit(person._actor)) return null;
+            // 复用现成的实体办事(即位、挂帅、立国……)：续上办事租约，不然他若是一个多月前为别的事落成的，隔几天月度并入就把他并回(见 CourtBodies)
+            CourtBodies.Lease(person._actor);
+            return person._actor;
+        }
         if (!person.is_virtual) return null;
         Actor actor = KinRoster.RealizeFirst(new[] { person }, fit, 1);
         fresh = Alive(actor);
@@ -85,7 +98,8 @@ public static class PersonRef
         if (fresh) VirtualGenealogySystem.Unrealize(actor);
     }
 
-    // 记着族谱身份的要角留在地图上：名将名臣、权臣、君主(储君)的生父母与配偶妃嫔、先君遗孀(太后)
+    // 记着族谱身份的要角留在地图上：名将名臣、权臣、君主(储君)的生父母与配偶妃嫔、先君遗孀(太后)。
+    // 有小人的模式用；纯净地图下(2026-12-03 7.6 收尾)这些人都按族谱身份认，不再为此留实体(见 CourtBodies)，只在旧档转换前沿用旧口径
     public static bool Keeps(Actor actor)
     {
         if (actor?.data == null || actor.isRekt()) return false;

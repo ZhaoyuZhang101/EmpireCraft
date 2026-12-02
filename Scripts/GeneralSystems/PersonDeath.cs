@@ -173,6 +173,9 @@ public static class PersonDeath
         // 地图上的君主由 ActorPatch.Die 调同一个入口(它还要在中间交头衔)，这里不重复
         KingdomRulers.Demise reign = null;
         if (body == null && dead.Alive) Guard("君位", name, () => reign = KingdomRulers.Dying(dead));
+        // 城主：没有实体的城主(纯净地图，城官职的任上者)做城主的城，收尾卸任前先记下，留给末尾的战时兼并
+        // (城七成被占时城主身故即失城，同地图上的城主，见 ActorPatch.DieOnce)
+        City ledCity = body == null && dead.Alive ? CityLeaders.CityOf(dead) : null;
         // 只办一次：族谱里的人看族谱的身故记录(随族谱存档)；没有族谱身份的实体只在 Die 头一回进来时调到这里
         if (identity == null || !identity.death_history_recorded) Once(dead, body, identity, id, name, age, kind, text, killer, executed);
         // 在世变身故(族谱)：享年、卒日。不看上面办没办——族谱标了身故记录却还记着在世的(数据对不上)也翻过来。
@@ -188,6 +191,7 @@ public static class PersonDeath
         // 没有实体的君主名下的头衔：本国的留在国里，别的交储君(按人，见 KingdomRulers.HandTitles)；次序同地图上的人(ActorPatch.Die)
         if (reign != null) Guard("君位·头衔", name, () => KingdomRulers.HandTitles(dead, reign));
         if (reign != null) Guard("君位出缺", name, () => KingdomRulers.Died(reign));
+        if (ledCity != null) Guard("城主身故兼并", name, () => ledCity.TryResolveLeaderDeathAnnexation(name));
     }
 
     private static void Once(PersonView dead, Actor body, PersonalClanIdentity identity, long id, string name, int age, DeathKind kind,
@@ -446,6 +450,14 @@ public static class PersonDeath
                 Add(ids, data.HeirID);
                 Add(ids, data.designated_heir_id);
                 Add(ids, data.hostage_actor_id);
+                // 纯净地图(7.6 收尾以后这些人不再靠 PersonRef.Keeps 留实体，宗族里常常一个实体都没有)：在位君主与储君的配偶、妃嫔、
+                // 生父母，先君遗孀(太后)。从人口里落成的后妃多自立一户，不收进来就会"沉寂销户"、在世按身故结案
+                if (!PureMapMode.Enabled) continue;
+                PersonalClanIdentity ruler = kingdom.RulerPerson().Identity;
+                AddHousehold(identities, ruler);
+                AddHousehold(identities, data.heir_identity > 0 ? SpecificClanManager.getPerson(data.heir_identity) : null);
+                PersonalClanIdentity late = data.last_ruler_identity_id > 0 ? SpecificClanManager.getPerson(data.last_ruler_identity_id) : null;
+                if (late != null && !ReferenceEquals(late, ruler)) Add(identities, late.lover.identity);
             }
         if (ModClass.EMPIRE_MANAGER == null) return;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
@@ -464,6 +476,17 @@ public static class PersonDeath
         static void Add(HashSet<long> set, long value)
         {
             if (value > 0) set.Add(value);
+        }
+
+        // 这个人的配偶、妃嫔、生父母
+        static void AddHousehold(HashSet<long> set, PersonalClanIdentity person)
+        {
+            if (person == null) return;
+            Add(set, person.lover.identity);
+            Add(set, person.father);
+            Add(set, person.mother);
+            if (person.concubines != null)
+                foreach (var concubine in person.concubines) Add(set, concubine.Item2);
         }
     }
 

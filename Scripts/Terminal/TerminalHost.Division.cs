@@ -128,7 +128,12 @@ public static partial class TerminalHost
     }
 
     // 设成封国(照 EnfeoffmentHelper.TryEnfeoffActor 的落地)：政体跟朝廷、世袭、自办外交自养兵、不援中央、轻税；并回帝国后理法理与爵位
-    private static bool AsFief(Kingdom fief, Empire court, City seatCity, Actor lord)
+    // 这人是不是坐上了这国的君位(为立国刚落成的换了编号，按族谱身份认)
+    private static bool Seated(Kingdom kingdom, PersonView person) =>
+        KingdomRulers.IsRulerOf(person, kingdom) ||
+        person.Identity != null && kingdom.RulerPerson().Identity == person.Identity;
+
+    private static bool AsFief(Kingdom fief, Empire court, City seatCity, PersonView lord)
     {
         Regime courtRegime = court.CoreKingdom.GetRegime();
         if (courtRegime == null) return false;
@@ -147,16 +152,29 @@ public static partial class TerminalHost
         if (title?.title_capital == seatCity)
         {
             fief.SetMainTitle(title);
-            // 头衔挂到本人名下眼下只认实体(受封的人这时是落成的实体)
-            fief.RulerBody()?.AddOwnedTitle(title);
+            // 头衔按人记(见 TitleHolders)：受封的人没有实体也记到他名下
+            TitleHolders.Grant(fief.RulerPerson(), title);
         }
         fief.SetFiedTimestamp(World.world.getCurWorldTime());
         MembershipCooldown.ByGod(() => court.join(fief, pForce: true));
-        if (fief.GetEmpire() != court || !KingdomRulers.IsRulerOf(PersonView.Of(lord), fief)) return false;
+        if (fief.GetEmpire() != court || !Seated(fief, lord)) return false;
         fief.ReconcileMainTitle(title == null ? null : new[] { title });
         court.SynchronizeLandedLegalTitles(fief);
-        lord.CheckSpecificClan(false);
-        TranslateHelper.LogPeerageGranted(lord, court, (title?.data?.name ?? fief.data.name) + LM.Get("default_peerages_2"));
+        string peerage = (title?.data?.name ?? fief.data.name) + LM.Get("default_peerages_2");
+        Actor body = lord.Body ?? fief.RulerBody();
+        if (body != null)
+        {
+            body.CheckSpecificClan(false);
+            TranslateHelper.LogPeerageGranted(body, court, peerage);
+        }
+        else
+        {
+            // 没有实体的受封者：生平、王号记进族谱(同 TranslateHelper.LogPeerageGranted)
+            lord.Note(string.Format(LM.Get("personal_history_peerage_granted"), court.GetEmpireFullName(), peerage),
+                relatedActorId: court.EmperorPerson.Id);
+            if (lord.Identity != null) lord.Identity.prince_title = peerage;
+        }
+
         fief.GetOrCreate().last_kingdom_status_ts = -1d;
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(fief);
         return true;
@@ -317,41 +335,35 @@ public static partial class TerminalHost
             City seatCity = picked[0];
             string[] parts = string.IsNullOrEmpty(order.Extra) ? new[] { "province" } : order.Extra.Split(':');
             string kind = parts[0];
-            Actor head;
-            // head 是不是为这件事刚落成的(没办成要并回人口)
-            bool fresh = false;
+            PersonView head;
+            Func<Actor, bool> fit;
             if (kind == "province")
             {
-                // 省长取治所的城主(按人认：纯净地图下城主多是纯数据人，见 CityLeaders)，真要立国这时才落成，没设成下面并回
-                PersonView governor = seatCity.LeaderPerson();
-                head = governor.Body;
-                if (head == null && governor.Identity != null)
-                    head = PersonRef.Take(governor.Identity, actor => !IsSeatRuler(seat, PersonView.Of(actor)), out fresh);
-                if (head == null || !head.isAlive())
-                    head = seatCity.units != null && seatCity.units.Count > 0 ? seatCity.units.GetRandom() : null;
-                if (head == null || !head.isAlive() || IsSeatRuler(seat, PersonView.Of(head)) || head.IsRulerPerson())
+                // 省长取治所的城主(按人认：纯净地图下城主多是纯数据人，见 CityLeaders)，没有合用的取城里随便一位
+                bool Eligible(PersonView person) => person.Exists && person.Alive && !IsSeatRuler(seat, person) && !KingdomRulers.IsRuler(person) &&
+                                                    (person.Body == null || !person.Body.IsRulerPerson());
+                head = seatCity.LeaderPerson();
+                if (!Eligible(head))
                 {
-                    PersonRef.Release(head, fresh);
-                    return LM.Get("terminal_fail_prov_nobody");
+                    Actor local = seatCity.units != null && seatCity.units.Count > 0 ? seatCity.units.GetRandom() : null;
+                    head = local != null && local.isAlive() ? PersonView.Of(local) : default;
                 }
+                if (!Eligible(head)) return LM.Get("terminal_fail_prov_nobody");
+                fit = actor => !IsSeatRuler(seat, PersonView.Of(actor));
             }
             else
             {
                 PersonView chosen = parts.Length > 1 ? GrantTarget(parts[1]) : default;
                 if (!Grantable(seat, chosen) || kind == "fief" && IsHeirOf(realm.GetHeirPerson(), chosen)) return LM.Get("terminal_fail_prov_person");
                 if (kind == "garrison" && realm.GetRegime()?.type != RegimeType.LvLing) return LM.Get("terminal_fail_prov");
-                // 真要立国了才要实体：没有实体的这时落成，照实体复核(落成后不在本国、成了储君的不算，当场并回人口)
-                head = chosen.Body ?? PersonRef.Take(chosen.Identity, actor => Grantable(seat, actor) && !(kind == "fief" && realm.IsHeir(actor)),
-                    out fresh);
-                if (head == null) return LM.Get("terminal_fail_prov_person");
+                head = chosen;
+                fit = actor => Grantable(seat, actor) && !(kind == "fief" && realm.IsHeir(actor));
             }
+            // 没有实体的人：纯数据君主的世界里按人立国不落成；别的这时落成、照实体复核，没立成当场并回(见 KingdomFounding.Found)
+            bool wasVirtual = head.Body == null;
             // 终端分省、分封：受命立国，不许自立的闸放行(见 SecessionGate)
-            Kingdom province = SecessionGate.Sanctioned(() => seatCity.makeOwnKingdom(head));
-            if (province == null)
-            {
-                PersonRef.Release(head, fresh);
-                return LM.Get("terminal_fail_prov");
-            }
+            Kingdom province = SecessionGate.Sanctioned(() => KingdomFounding.Found(seatCity, head, fit: fit));
+            if (province == null) return LM.Get("terminal_fail_prov");
             for (int i = 1; i < picked.Count; i++)
                 if (picked[i].kingdom == realm) picked[i].joinAnotherKingdom(province);
             bool done;
@@ -369,9 +381,13 @@ public static partial class TerminalHost
                 // 没设成：把城收回，不留一个脱出去的国
                 foreach (City city in LiveCities(province)) city.joinAnotherKingdom(realm);
                 World.world.zone_calculator.dirtyAndClear();
-                // 为这件事刚落成的人并回人口：城收回了，他还是那个空国之君(君主不并，见 VirtualGenealogySystem.Unrealize)，先摘了君位
-                if (fresh && KingdomRulers.IsRulerOf(PersonView.Of(head), province)) KingdomRulers.Vacate(province);
-                PersonRef.Release(head, fresh);
+                // 原本没有实体的人(按人立的，或为立国刚落成的)：城收回了，他还是那个空国之君，先摘了君位；刚落成的并回人口
+                if (wasVirtual && Seated(province, head))
+                {
+                    Actor body = province.RulerBody();
+                    KingdomRulers.Vacate(province);
+                    PartyPeople.Release(body, body != null);
+                }
                 return LM.Get("terminal_fail_prov");
             }
         }

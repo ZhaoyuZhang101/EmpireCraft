@@ -1108,7 +1108,8 @@ public static class ScenarioEventSystem
         Kingdom puppet;
         try
         {
-            puppet = PuppetStateSystem.Found(master, seat, seats.Where(city => Holds(master, city)), leader, name, step.culture,
+            puppet = PuppetStateSystem.Found(master, seat, seats.Where(city => Holds(master, city)), PersonView.Of(leader), name, step.culture,
+
                 people.Where(person => person.Body != null && person.Body != leader && !person.Body.IsRulerPerson()).Select(person => person.Body));
         }
         catch

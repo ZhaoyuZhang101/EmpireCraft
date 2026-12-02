@@ -20,7 +20,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 国的物种随君主(Kingdom.getActorAsset；不补的话异族入主的国会变回建国时的物种)；
 //   · 国的文化、宗教与君主本人的(YearlyRealm，每年)。
 // 君主私囊的进出(税里漏的、内帑定额、皇庄收租)各处直接按人记：kingdom.RulerPerson() 的 Money / AddMoney。
-// 开关没翻、有小人的模式、古战接管的国照旧是原版君主实体，原版自己算，这里一概不插手；
+// 有小人的模式、古战接管的国照旧是原版君主实体，原版自己算，这里一概不插手；
 // 纯数据君主为办事落成了实体的(这时 kingdom.king 仍是空)，按那个实体算，与原版一模一样
 public static class KingdomRulerBonus
 {
@@ -182,7 +182,7 @@ public static class KingdomRulerBonus
 
     #region 原版方法的补丁(城数上限、物种、主亚种)
 
-    // 库建好后装一次(由 EmpireCraftLoyaltyLibrary.init 调)。三处都是后缀、只在纯数据君主之国改结果，开关没翻时一进来就返回
+    // 库建好后装一次(由 EmpireCraftLoyaltyLibrary.init 调)。三处都是后缀、只在纯数据君主之国改结果，不是纯数据君主之国一进来就返回
     public static void Install()
     {
 #if !EC_SERVER
@@ -223,12 +223,12 @@ public static class KingdomRulerBonus
         if (species != null) __result = species;
     }
 
-    // 主亚种(原版：有王看王的，无王看国里头一个单位，一个单位都没有为空)：纯数据君主有实体的看实体；
-    // 没有实体的不知道亚种(人物表、族谱不记)，国里有单位照原版，纯净地图下多半没有，退到都城的
+    // 主亚种(原版：有王看王的，无王看国里头一个单位，一个单位都没有为空)：纯数据君主有实体的看实体，没有实体的看人物表记的
+    // (见 People.FillOrigin)；都不知道的国里有单位照原版，纯净地图下多半没有，退到都城的
     public static void AfterMainSubspecies(Kingdom __instance, ref Subspecies __result)
     {
         if (!Covers(__instance)) return;
-        Subspecies own = Ruler(__instance).Body?.subspecies;
+        Subspecies own = CityLeaderBonus.VanillaSubspecies(Ruler(__instance));
         if (own != null)
         {
             __result = own;

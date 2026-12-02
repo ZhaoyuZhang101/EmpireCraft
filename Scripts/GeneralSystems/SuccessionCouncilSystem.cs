@@ -66,7 +66,7 @@ public static class SuccessionCouncilSystem
         }
         if (council.gave_up) return (null, "", false);
         if (council.stage < 2) return (null, "", true);
-        Actor chosen = World.world.units.get(council.chosen_actor);
+        Actor chosen = ChosenActor(council);
         if (chosen?.data != null && !chosen.isRekt() && chosen.isAlive() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(core, chosen))
             return (chosen, LM.Get("court_succession_relation").ColorString(pColor: new Color(0.95f, 0.76f, 0.29f)), true);
         // 迎立的人没等到登基就死了，或是不立女主的国定了女子(旧档)：重新议立
@@ -106,8 +106,8 @@ public static class SuccessionCouncilSystem
             if (council.stage >= 2)
             {
                 // 定了人两个月还没登基(玩家截图：迎立外姓重臣入继大统，却一直没有皇帝上位)：直接扶上去
-                Actor chosen = World.world.units.get(council.chosen_actor);
-                if (Date.getMonthsSince(council.stage_time) >= EnthroneMonths && chosen?.data != null && chosen.isAlive() &&
+                Actor chosen = Date.getMonthsSince(council.stage_time) >= EnthroneMonths ? ChosenActor(council) : null;
+                if (chosen?.data != null && chosen.isAlive() &&
                     !chosen.isRekt() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(empire.CoreKingdom, chosen) &&
                     empire.InstallHeadOfState(chosen))
                 {
@@ -478,7 +478,8 @@ public static class SuccessionCouncilSystem
         council.stage = -1;
     }
 
-    // 落成人选：宗室族人从族谱落成实体，远支从都城人口里认一位，外姓用现成的人
+    // 落成人选：宗室族人从族谱落成实体，远支从都城人口里认一位，外姓用现成的人。
+    // 纯净地图下远支、庶民不从人口生成实体：记一位新人入谱(远支编进皇族)，这时从族谱落成，即位后由王位检查并回(见 RoleRecruit)
     private static Actor Enthrone(Empire empire, Kingdom core, CourtSuccessionCandidate candidate)
     {
         switch (candidate.basis)
@@ -487,7 +488,7 @@ public static class SuccessionCouncilSystem
                 return VirtualGenealogySystem.SpawnCadet(core, empire.EmpireSpecificClan);
             case Commoner:
             {
-                Actor official = core.capital == null ? null : CityPopulationSystem.SpawnOfficial(core.capital, core);
+                Actor official = core.capital == null ? null : RoleRecruit.Body(core.capital, core, out _);
                 if (EmpireCraftKingdomBehCheckHeir.BarredBySex(core, official)) official.data.sex = ActorSex.Male;
                 return official;
             }
@@ -497,14 +498,26 @@ public static class SuccessionCouncilSystem
             actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(core, actor));
     }
 
+    // 定了的人选(按单位编号记)：纯净地图下办事租约过了会并回人口(见 CourtBodies)——按族谱认回来，要扶上去时才落成，编号跟到新实体
+    private static Actor ChosenActor(CourtSuccession council)
+    {
+        long id = council.chosen_actor, identity = -1L;
+        Actor actor = PersonRef.Resolve(ref id, ref identity, realize: true);
+        if (actor != null) council.chosen_actor = id;
+        return actor;
+    }
+
     // 人选的人物视图(不落成)：外姓有实体的按单位编号，宗室与没有实体的外姓按族谱身份
+    // (外姓开列时有实体、后来并回了人口的，按单位编号在族谱里认回来)
     private static PersonView CandidateView(CourtSuccessionCandidate candidate)
     {
         if (candidate == null) return default;
         if (candidate.actor > 0)
         {
             Actor actor = World.world.units.get(candidate.actor);
-            return actor?.data != null && !actor.isRekt() ? PersonView.Of(actor) : default;
+            if (actor?.data != null && !actor.isRekt()) return PersonView.Of(actor);
+            PersonalClanIdentity folded = SpecificClanManager.PersonByActorId(candidate.actor);
+            return folded != null && folded.is_alive ? PersonView.Of(folded) : default;
         }
         PersonalClanIdentity person = candidate.identity > 0 ? SpecificClanManager.getPerson(candidate.identity) : null;
         return person == null ? default : PersonView.Of(person);
@@ -527,7 +540,14 @@ public static class SuccessionCouncilSystem
         global::System.Func<Actor, bool> fit = null)
     {
         if (candidate == null) return null;
-        if (candidate.actor > 0) return World.world.units.get(candidate.actor);
+        if (candidate.actor > 0)
+        {
+            // 并回了人口的外姓按族谱认回(realize 才落成，编号跟到新实体)
+            long id = candidate.actor, identity = candidate.identity;
+            Actor actor = PersonRef.Resolve(ref id, ref identity, realize);
+            if (actor != null) candidate.actor = id;
+            return actor;
+        }
         if (candidate.identity <= 0) return null;
         PersonalClanIdentity person = SpecificClanManager.getPerson(candidate.identity);
         if (person == null || !person.is_alive) return null;

@@ -70,9 +70,11 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
                 {
                     TryToGiveGoldenTooth(body);
                     body.CheckSpecificClan();
-                    // 带着实体即位、办完事没并回的君主：闲着就并回人口(照旧在位，见 KingdomRulers.FoldIdle)
+                    // 带着实体即位的君主住到本国都城(见 KingdomRulers.FoldIdle)；办完事到期并回人口见 CourtBodies 的办事租约
                     KingdomRulers.FoldIdle(pKingdom);
                 }
+                // 没有实体的君主也镶金牙(同 TryToGiveGoldenTooth，特质记在人物表上)
+                else if (ruler.Age > 45 && !ruler.HasTrait("golden_tooth") && Randy.randomChance(0.05f)) ruler.AddTrait("golden_tooth");
                 return BehResult.Continue;
             }
         }
@@ -139,8 +141,10 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         office.is_local = true;
         office.meta_object = pKingdom;
         office.Select(pKingdom, "国家");
-        // 无小人模式：选不出人(城里实体单位很少)时，从都城人口中生成一人出任
-        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && CityPopulationSystem.AbstractPopulationEnabled && pKingdom.capital != null)
+        // 无小人模式：选不出人(城里实体单位很少)时，从都城人口中生成一人出任。
+        // 君主改纯数据的国(纯净地图)不走这里：君位按人挑，选不出由选官记一位新人入谱(见 OfficeSelector.SelectRuler)，不再生成实体
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && !KingdomRulers.DataMode(pKingdom) &&
+            CityPopulationSystem.AbstractPopulationEnabled && pKingdom.capital != null)
         {
             Actor ruler = CityPopulationSystem.SpawnOfficial(pKingdom.capital, pKingdom);
             // 华夏一系不立女主：落成的是女子就改成男子(刚从人口里落成，还没有家室)

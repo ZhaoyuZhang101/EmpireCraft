@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Windows;
 using HarmonyLib;
 using NeoModLoader.api;
@@ -18,7 +20,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 // 原版界面一律当"没有城主"——城市窗口的城主那一行写"???"，城主头像块、城市列表里的头像都藏起来。这里照原版的样子补上：
 //   · 城主那一行：名字、岁数(同原版人物那一行)，悬停是人物提示框，点开本人概览；
 //   · 城主头像块、城市列表的头像：原版那张人物卡、那个头像框照画，头像按人物表记的长相(PersonAvatar)，挂城主底；
-//     名字、岁数、性别、种族照人物视图，纯数据人没有的几样(血量、等级、战绩)藏起来；"定位"跳到他所在的城。
+//     名字、岁数、性别、种族照人物视图，纯数据人没有的几样(血量、等级、战绩)藏起来；"定位"跳到他所在的城；
+//   · 选中城市底栏的城主块(同选中王国的君主块，见 SelectedPersonBar)、城市窗口与底栏的氏族行、氏族旗：纯数据城主照他族谱宗族对应的原版氏族。
 // 点人的规矩同模组别处(见 UIHelper.CreateAvatarView)：有实体开原版人物窗口，没有实体开宗族窗的本人概览。
 // 有实体的城主(有小人的模式、古战的城、还没转换的旧档)照原版画
 public class CityLeaderViews : GamePatch
@@ -54,6 +57,12 @@ public class CityLeaderViews : GamePatch
         Patch(harmony, typeof(PrefabUnitElement), "clickInspect", Type.EmptyTypes, prefix: nameof(BeforeCardInspect));
         Patch(harmony, typeof(PrefabUnitElement), "clickLocate", Type.EmptyTypes, prefix: nameof(BeforeCardLocate));
         Patch(harmony, typeof(PrefabUnitElement), "tooltipAction", Type.EmptyTypes, prefix: nameof(BeforeCardTooltip));
+        // 选中城市底栏的城主块：只挂 SelectedCity 自己的两个方法(非泛型类里的具体重写，同 KingdomRulerViews)
+        Patch(harmony, typeof(SelectedCity), "hasUnit", Type.EmptyTypes, postfix: nameof(AfterCityHasUnit));
+        Patch(harmony, typeof(SelectedCity), "getUnit", Type.EmptyTypes, postfix: nameof(AfterCityGetUnit));
+        // 氏族：城市窗口的氏族那一行、城市窗口与选中城市底栏的氏族旗
+        Patch(harmony, typeof(CityWindow), "showMetaRows", Type.EmptyTypes, prefix: nameof(BeforeCityMetaRows));
+        Patch(harmony, typeof(CityMetaBanners), "Awake", Type.EmptyTypes, postfix: nameof(AfterCityBannersAwake));
     }
 
     private static void Patch(Harmony harmony, Type type, string name, Type[] parameters, string prefix = null, string postfix = null)
@@ -241,6 +250,157 @@ public class CityLeaderViews : GamePatch
         if (__instance._actor != null || !Cards.TryGetValue(__instance, out Shown shown)) return true;
         Tip(__instance, shown.Id, shown.Identity);
         return false;
+    }
+
+    #endregion
+
+    #region 选中城市底栏的城主块
+
+    // 原版(ISelectedMetaWithUnit.checkUnitElement)每帧问 hasUnit()：原版城主空着就把人物块藏起来。纯净地图下城主多是纯数据人：
+    //   · 城主眼下有实体(为办事落成的、读档转换时留在地图上的)：hasUnit / getUnit 答这个实体，原版整套照画，这里只补城主底；
+    //   · 没有实体：hasUnit 照旧答没有，另拿原版人物块复制一份放在原处按人画(见 SelectedPersonBar)
+    private static bool DataLeader(City city, out PersonView leader)
+    {
+        leader = default;
+        if (city?.data == null || city.isRekt() || city.leader != null || !CityLeaders.DataMode(city)) return false;
+        leader = city.LeaderPerson();
+        return leader.Exists;
+    }
+
+    public static void AfterCityHasUnit(SelectedCity __instance, ref bool __result)
+    {
+        // 原版城主在(有小人的模式、古战的城、还没转换的旧档)：原版自己画
+        if (__result)
+        {
+            SelectedPersonBar.Park(__instance);
+            return;
+        }
+        try
+        {
+            City city = __instance.nano_object;
+            if (!DataLeader(city, out PersonView leader))
+            {
+                SelectedPersonBar.Park(__instance);
+                return;
+            }
+            Actor body = PersonRef.Alive(leader.Body) ? leader.Body : null;
+            if (body != null)
+            {
+                SelectedPersonBar.Park(__instance);
+                __result = true;
+                // 原版画过他之后补城主底(同帧里原版第二回问 hasUnit 时补上)
+                if (ReferenceEquals(__instance.last_unit, body)) LeaderFrame(__instance.unit_element?.getAvatar());
+                return;
+            }
+            if (leader.Body == null) SelectedPersonBar.Show(__instance, leader, city.data.id, city.kingdom, false, city.getActorAsset());
+            else SelectedPersonBar.Park(__instance);
+        }
+        catch (Exception exception)
+        {
+            Warn("选中城市底栏", exception);
+            SelectedPersonBar.Park(__instance);
+        }
+    }
+
+    public static void AfterCityGetUnit(SelectedCity __instance, ref Actor __result)
+    {
+        if (__result != null) return;
+        try
+        {
+            if (DataLeader(__instance.nano_object, out PersonView leader) && PersonRef.Alive(leader.Body)) __result = leader.Body;
+        }
+        catch (Exception exception)
+        {
+            Warn("选中城市底栏取人", exception);
+        }
+    }
+
+    #endregion
+
+    #region 氏族：城市窗口的氏族行、氏族旗
+
+    // 纯数据城主的原版氏族：有实体的看实体；没有实体的照他族谱宗族找对应的原版氏族(原版氏族与模组宗族一一对应，见 ClanSystem)。
+    // 族人一个实体都没有时原版氏族早被回收，找不到为空；找不到的隔一阵才再找(底栏每回刷新都问)
+    private static readonly Dictionary<long, (long clan, double retry)> _clanOfHouse = new();
+
+    internal static Clan DataLeaderClan(City city)
+    {
+        if (!DataLeader(city, out PersonView leader)) return null;
+        if (leader.Body != null) return leader.Body.hasClan() ? leader.Body.clan : null;
+        SpecificClan house = leader.Identity?._specificClan;
+        if (house == null || World.world?.clans == null) return null;
+        double now = World.world.getCurWorldTime();
+        if (_clanOfHouse.TryGetValue(house.id, out var known))
+        {
+            Clan cached = known.clan > 0 ? World.world.clans.get(known.clan) : null;
+            if (cached?.data != null && !cached.isRekt() && cached.GetSpecificClan() == house) return cached;
+            if (known.clan <= 0 && now < known.retry && now >= known.retry - 10d) return null;
+        }
+        foreach (Clan candidate in World.world.clans.list)
+            if (candidate?.data != null && !candidate.isRekt() && candidate.GetSpecificClan() == house)
+            {
+                _clanOfHouse[house.id] = (candidate.data.id, 0d);
+                return candidate;
+            }
+        if (_clanOfHouse.Count >= 1024) _clanOfHouse.Clear();
+        _clanOfHouse[house.id] = (-1L, now + 10d);
+        return null;
+    }
+
+    // 城市窗口的氏族那一行(原版照 city.leader 的氏族)：纯数据城主照 DataLeaderClan；其余几行与次序同原版。找不到氏族的照原版(不显示这一行)
+    public static bool BeforeCityMetaRows(CityWindow __instance)
+    {
+        City city = __instance.meta_object;
+        if (city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.isNeutral()) return true;
+        Clan clan;
+        try
+        {
+            clan = DataLeaderClan(city);
+        }
+        catch (Exception exception)
+        {
+            Warn("城市窗口氏族行", exception);
+            return true;
+        }
+        if (clan == null) return true;
+        try
+        {
+            StatsMetaRowsContainer rows = __instance.meta_rows_container;
+            rows.tryToShowMetaClan("clan", -1L, null, clan);
+            rows.tryToShowMetaKingdom("kingdom", -1L, null, city.kingdom);
+            rows.tryToShowMetaAlliance("alliance", -1L, null, city.kingdom.getAlliance());
+            rows.tryToShowMetaCulture("culture", -1L, null, city.culture);
+            rows.tryToShowMetaLanguage("language", -1L, null, city.language);
+            rows.tryToShowMetaReligion("religion", -1L, null, city.religion);
+            rows.tryToShowMetaSubspecies("main_subspecies", -1L, null, city.getMainSubspecies());
+            rows.tryToShowMetaArmy("army", -1L, null, city.army);
+        }
+        catch (Exception exception)
+        {
+            Warn("城市窗口氏族行", exception);
+        }
+        return false;
+    }
+
+    // 城市窗口、选中城市底栏的那排旗(原版 CityMetaBanners)：氏族旗原版只认 city.leader 的氏族，纯数据城主时照 DataLeaderClan
+    public static void AfterCityBannersAwake(CityMetaBanners __instance)
+    {
+        try
+        {
+            MetaBannerElement entry = null;
+            foreach (MetaBannerElement banner in __instance.banners)
+                if (banner?.banner != null && banner.banner == __instance._banner_clan) entry = banner;
+            if (entry == null) return;
+            Func<bool> check = entry.check;
+            MetaSelectedGetter nano = entry.nano;
+            CityMetaBanners self = __instance;
+            entry.check = () => check() || DataLeaderClan(self.city) != null;
+            entry.nano = () => self.city.leader != null ? nano() : DataLeaderClan(self.city);
+        }
+        catch (Exception exception)
+        {
+            Warn("城市氏族旗", exception);
+        }
     }
 
     #endregion

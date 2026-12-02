@@ -762,26 +762,21 @@ public static class AdministrativeControlSystem
         // 不许自立(见 SecessionGate)：管不到的、飞地、水土北归都不放出；立国前要先给城补首领，在这里先问
         if (SecessionGate.Forbids("放给当地首领", seed.data.name)) return null;
         Kingdom former = seed.kingdom;
-        // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；自立那一刻才落成，没立成并回人口
+        // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；按人立国，不落成(见 KingdomFounding.Found)
         if (!seed.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(seed);
-        Actor leader = LocalLeader(seed, out bool fresh);
-        if (leader == null) return null;
+        PersonView leader = LocalLeader(seed);
+        if (!leader.Exists) return null;
         Kingdom local;
         try
         {
-            local = seed.makeOwnKingdom(leader);
+            local = KingdomFounding.Found(seed, leader, fit: LocalFit);
         }
         catch (Exception error)
         {
             LogService.LogWarning($"[EmpireCraft][扩张上限] {seed.data.name} 自立失败: {error.Message}");
-            CityLeaderSummon.Release(leader, fresh);
             return null;
         }
-        if (local == null || local.isRekt() || seed.kingdom != local)
-        {
-            CityLeaderSummon.Release(leader, fresh);
-            return null;
-        }
+        if (local == null || local.isRekt() || seed.kingdom != local) return null;
         foreach (City city in cluster.Skip(1))
             if (Valid(city) && city.kingdom == former) city.joinAnotherKingdom(local);
         foreach (City city in cluster)
@@ -796,16 +791,19 @@ public static class AdministrativeControlSystem
     }
 
     // 当地首领：城主出面(纯数据城主这时落成，fresh 为真)，其次城里的贵族、名望高的人
-    private static Actor LocalLeader(City city, out bool fresh)
+    private static PersonView LocalLeader(City city)
     {
-        static bool Fit(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                        !actor.IsRulerPerson() && actor.isUnitFitToRule();
-        Actor current = CityLeaderSummon.Take(city, Fit, out fresh);
-        if (current != null) return current;
-        return (city.units ?? new List<Actor>()).ToList().Where(Fit)
+        PersonView current = KingdomFounding.Leader(city);
+        if (current.Exists && (current.Body == null || LocalFit(current.Body))) return current;
+        Actor local = (city.units ?? new List<Actor>()).ToList().Where(LocalFit)
             .OrderByDescending(actor => actor.GetOrCreate().socialClass == SocialClass.Noble)
             .ThenByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
+        return local == null ? default : PersonView.Of(local);
     }
+
+    private static bool LocalFit(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                                                 !actor.IsRulerPerson() && actor.isUnitFitToRule();
+
 
     // 周制天下、部落联盟或青铜时代及以前的帝国 → 分封诸侯、附从的部落(帝国成员)；施行羁縻的帝国 → 羁縻州；
     // 封建政体或不是帝国 → 附庸诸侯；其余帝国 → 朝贡国

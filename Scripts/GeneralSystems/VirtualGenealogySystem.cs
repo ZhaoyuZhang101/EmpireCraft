@@ -1030,10 +1030,13 @@ public static partial class VirtualGenealogySystem
         return heir;
     }
 
-    // 宗室旁支入继：从都城人口中认一位宗室远支，编入皇族、改用皇族的姓
+    // 宗室旁支入继：从都城人口中认一位宗室远支，编入皇族、改用皇族的姓。
+    // 纯净地图下不从人口生成实体：记一位新人入谱编进这一族(RoleRecruit.Cadet)，下游还要实体(立储、即位)，这时从族谱落成，
+    // 办完由各自的并回收回人口(2026-12-03 第 7 期收尾)
     public static Actor SpawnCadet(Kingdom kingdom, SpecificClan clan)
     {
         if (kingdom?.capital == null || clan == null) return null;
+        if (RoleRecruit.Active) return RoleRecruit.Embody(RoleRecruit.Cadet(kingdom, clan), out _);
         Actor actor = CityPopulationSystem.SpawnOfficial(kingdom.capital, kingdom);
         if (actor == null) return null;
         try
@@ -1248,7 +1251,7 @@ public static partial class VirtualGenealogySystem
             .ToList();
         bool ruling = IsRulingClan(clan);
         Prominent[clan.id] = ruling || IsMagnate(clan) ||
-                             entities.Any(person => CityPopulationSystem.IsNotable(person._actor, includeClanHead: false));
+                             entities.Any(person => CityPopulationSystem.IsCourtFigure(person._actor, includeClanHead: false));
         if (entities.Count > 0)
         {
             clan.head_lost_to_calamity = false;

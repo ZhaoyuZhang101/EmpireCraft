@@ -186,6 +186,56 @@ public static class CityLeaders
         if (office.actor_id > 0) office.RemoveActor();
     }
 
+    #region 历任城主(原版记的账，纯净地图下模组接手)
+
+    // 原版 setLeader(新任)记的几样(城主总数、历任城主)与 removeLeader 的"这一任到此为止"：纯净地图下不设原版 City.leader，
+    // 原版不再记了，由城官职就任(OfficeObject.Install/SetPerson)、离任(Release)时照原样记。读档转换、只清编号的不记
+    public static void NoteAccession(City city, long id, string name)
+    {
+        if (city?.data == null || city.isRekt() || id <= 0 || !DataMode(city)) return;
+        CityData data = city.data;
+        double now = World.world.getCurWorldTime();
+        // 还在任上的同一个人(读档转换时把原版城主挂上城官职，原版就任时已记过)：不重记
+        if (data.past_rulers is { Count: > 0 } past && past[past.Count - 1] is { } last && last.id == id &&
+            !(last.timestamp_end >= last.timestamp_ago)) return;
+        CloseTenure(data, now);
+        data.total_leaders++;
+        data.past_rulers ??= new List<LeaderEntry>();
+        data.past_rulers.Add(new LeaderEntry
+        {
+            id = id,
+            name = name ?? "",
+            color_id = city.kingdom?.data?.color_id ?? -1,
+            timestamp_ago = now
+        });
+        if (data.past_rulers.Count > 30) data.past_rulers.RemoveAt(0);
+    }
+
+    // 在任城主落成换了编号(见 PersonExtras.Remap)：这一任记的编号跟到新号——不然同一人再挂这城官职时认不出是同一任，多记一条
+    public static void RemapTenure(long previousId, Actor actor)
+    {
+        if (!PureMapMode.Enabled || actor?.data == null || previousId <= 0) return;
+        City city = CityOf(actor);
+        if (city?.data?.past_rulers is not { Count: > 0 } past || !DataMode(city)) return;
+        LeaderEntry last = past[past.Count - 1];
+        if (last != null && last.id == previousId && !(last.timestamp_end >= last.timestamp_ago)) last.id = actor.data.id;
+    }
+
+    public static void NoteDeparture(City city)
+    {
+        if (city?.data == null || city.isRekt() || !DataMode(city)) return;
+        CloseTenure(city.data, World.world.getCurWorldTime());
+    }
+
+    private static void CloseTenure(CityData data, double now)
+    {
+        if (data.past_rulers == null || data.past_rulers.Count == 0) return;
+        LeaderEntry last = data.past_rulers[data.past_rulers.Count - 1];
+        if (!(last.timestamp_end >= last.timestamp_ago)) last.timestamp_end = now;
+    }
+
+    #endregion
+
     #region 旧档转换(读档时一次)
 
     private static bool _convertPending;

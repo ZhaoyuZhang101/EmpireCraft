@@ -185,7 +185,8 @@ public static partial class PapacySystem
         // 君主出面(纯数据君主这时落成，见 KingdomRulerSummon；并回同城主)
         if (reformer == null && princeMay && best == host.capital && host.HasRulerPerson())
             reformer = KingdomRulerSummon.Take(host, null, out fresh);
-        reformer ??= CityPopulationSystem.SpawnOfficial(best, host);
+        // 都没有：从本城人口里出一位(纯净地图下记一位新人入谱，这时落成，立完并回，见 RoleRecruit)
+        if (reformer == null) reformer = RoleRecruit.Body(best, host, out fresh);
         if (reformer?.data == null) return;
         if (reformer.IsRulerPerson() && reformer.kingdom == host) kind = OriginPrince;
         // 立没立成都并回(城官职照旧留着)：刚落成的城主立成后留着就一直是实体(人在城官职上，月度并入不收他)。

@@ -235,8 +235,10 @@ public static class PrivyPurse
         int price = OfficePrice(realm);
         office.SetPerson(pick);
         if (office.GetHolder().Id != pick.Id) return "purse_no_buyer";
-        pick.AddMoney(-(int)Math.Min(pick.Money, price));
-        Credit(realm, Offices, price);
+        // 买官人钱不够价的照他拿得出的收(以前照全价入账，凭空多出一截)
+        int paid = (int)Math.Max(0L, Math.Min(pick.Money, price));
+        pick.AddMoney(-paid);
+        Credit(realm, Offices, paid);
         realm.AddCorruptionRate(0.02d);
         foreach (FixedFaction faction in CourtSystem.Factions(empire)) CourtSystem.AdjustFaction(empire, faction, "grievance", 3f);
         buyer = pick.Name;

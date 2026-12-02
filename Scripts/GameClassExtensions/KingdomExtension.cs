@@ -169,10 +169,11 @@ public class TemporaryPushProgress
         for (int i = Supporters.Count - 1; i >= 0; i--)
         {
             var record = Supporters[i];
-            var supporter = World.world.units.get(record.actor);
-            if (supporter == null || supporter.isRekt() || record.duration <= 0 ||
-                supporter.kingdom?.GetEmpire() != pusherEmpire ||
-                supporter.GetFaction() != pusherFaction || supporter.id == pusher)
+            // 支持者按人认(纯净地图下落成办事的人租约过了就并回人口，并回后照旧算数，见 CourtBodies)
+            PersonView supporter = PersonView.Of(record.actor, -1L);
+            if (!supporter.Exists || !supporter.Alive || record.duration <= 0 ||
+                supporter.Kingdom?.GetEmpire() != pusherEmpire ||
+                FactionOf(supporter) != pusherFaction || supporter.Id == pusher)
             {
                 Supporters.RemoveAt(i);
                 continue;

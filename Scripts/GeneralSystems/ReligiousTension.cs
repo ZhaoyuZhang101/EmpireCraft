@@ -222,14 +222,16 @@ public static class ReligiousTension
     {
         Kingdom origin = city.kingdom;
         Religion faith = city.religion;
-        Actor leader = CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.SpawnRebelLeader(city) : null;
-        leader ??= city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                              !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
-            .OrderByDescending(actor => actor.religion == faith).ThenByDescending(actor => actor.data?.renown ?? 0)
-            .FirstOrDefault();
-        if (leader == null) return false;
+        // 纯净地图下带头的人记一位新人入谱，不生成实体，按人立国(见 RoleRecruit、KingdomFounding.Found)
+        PersonView leader = CityPopulationSystem.AbstractPopulationEnabled ? RoleRecruit.Rebel(city) : default;
+        if (!leader.Exists)
+            leader = PersonView.Of(city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                                                  !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
+                .OrderByDescending(actor => actor.religion == faith).ThenByDescending(actor => actor.data?.renown ?? 0)
+                .FirstOrDefault());
+        if (!leader.Exists) return false;
         RebellionCauseData cause = RebellionSystem.Capture(origin, city, reasonKey, detail);
-        Kingdom rebel = city.makeOwnKingdom(leader, pRebellion: true);
+        Kingdom rebel = KingdomFounding.Found(city, leader, rebellion: true);
         if (rebel == null) return false;
         if (!rebel.StartLocalRebelling(EmpireWarType.宗教叛乱))
         {

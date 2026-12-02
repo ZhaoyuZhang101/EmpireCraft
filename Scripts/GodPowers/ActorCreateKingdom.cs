@@ -26,8 +26,12 @@ public static class ActorCreateKingdom
         {
             return false;
         }
-        Kingdom obj = World.world.kingdoms.makeNewCivKingdom(actor);
+        // 就任推迟到首城建好、定了都城之后(见 KingdomRulers.NewCivRealm)：点到的是别国在位之君的，那边先出缺、改当新国之君，
+        // 不算兼领；没启用纯数据君主的国照旧当场就任
+        Kingdom obj = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.NewCivRealm(actor);
         City city = World.world.cities.buildFirstCivilizationCity(actor);
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulers.CompleteFounding(obj, city);
+
         actor.createDefaultCultureAndLanguageAndClan(city.name);
         obj.setUnitMetas(actor);
         city.setUnitMetas(actor);

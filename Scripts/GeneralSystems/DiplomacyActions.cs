@@ -113,7 +113,7 @@ public static class DiplomacyActions
                 {
                     if (RoyalMarriageSystem.Allied(a, b)) return "diplomacy_reason_already";
                     return a.isInWarWith(b) ? "diplomacy_reason_at_war" : null;
-                }, (a, b, _) => RoyalMarriageSystem.ArrangeHeqin(a, b) != null ? null : "diplomacy_reason_no_match"),
+                }, (a, b, _) => RoyalMarriageSystem.ArrangeHeqin(a, b).Exists ? null : "diplomacy_reason_no_match"),
                 Make("diplomacy_act_pact", (a, b) =>
                 {
                     if (GreatPowerDiplomacy.Bound(a, b)) return "diplomacy_reason_already";

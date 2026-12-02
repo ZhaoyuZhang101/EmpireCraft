@@ -570,7 +570,15 @@ public static class ColonySystem
         City seat = colony.capital ?? colony.cities.FirstOrDefault();
         if (seat == null) return null;
         Actor governor = TransmigrantSystem.IsTransmigrant(metropole) ? TransmigrantSystem.RealizeSenator(metropole, seat) : null;
-        governor ??= CityPopulationSystem.SpawnPerson(seat, metropole.getSpecies(), CultureService.GetRealmCulture(metropole));
+        if (governor == null && RoleRecruit.Active)
+        {
+            // 纯净地图：不从人口生成实体——从宗主国都城记一位新人入谱派来(种族文化随宗主国人口)，迁到总督府所在城，
+            // 这时落成就任(原版即位要实体)，办完由君主的并回收回人口(见 RoleRecruit)
+            PersonView sent = RoleRecruit.Record(metropole.capital ?? seat);
+            if (sent.Exists && sent.City != seat) sent.MoveTo(seat);
+            governor = RoleRecruit.Embody(sent, out _);
+        }
+        else governor ??= CityPopulationSystem.SpawnPerson(seat, metropole.getSpecies(), CultureService.GetRealmCulture(metropole));
         governor?.RecordPersonalHistory(string.Format(LM.Get("colony_governor_history"), metropole.GetKingdomFullName(),
             colony.GetKingdomFullName()));
         return governor;

@@ -45,17 +45,20 @@ public class TempFac_恢复圣地 : TemporaryFaction
         // 由城主出面立国；无小人模式下城里可能没有合适的实体，以前直接拿第一个单位(可能是船，或者没有)
         static bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                                         !actor.IsRulerPerson() && !CityPopulationSystem.IsVehicle(actor);
-        // 城主纯净地图下多是纯数据人(见 CityLeaders)：立国那一刻才落成，没立成并回人口
-        Actor founder = CityLeaderSummon.Take(city, Fit, out bool fresh) ?? city.units?.FirstOrDefault(Fit);
-        // 一个实体都没有：君主改纯数据的世界里照样立(不要实体的建国，见 KingdomFounding)，没启用的不立
-        if (founder == null && !KingdomFounding.Available(city)) return null;
-        // 立国即入帝国：受命立国，不许自立的闸放行(见 SecessionGate)
-        var kingdom = SecessionGate.Sanctioned(() => city.makeOwnKingdom(founder));
-        if (kingdom == null)
+        // 城主纯净地图下多是纯数据人(见 CityLeaders)：按人立国不落成(见 KingdomFounding.Found)
+        PersonView founder = KingdomFounding.Leader(city);
+        if (founder.Body != null && !Fit(founder.Body)) founder = default;
+        if (!founder.Exists)
         {
-            if (founder != null) CityLeaderSummon.Release(founder, fresh);
-            return null;
+            Actor local = city.units?.FirstOrDefault(Fit);
+            if (local != null) founder = PersonView.Of(local);
         }
+        // 一个人都没有：君主改纯数据的世界里照样立(由 KingdomFounding 记一位新人出面)，没启用的不立
+        if (!founder.Exists && !KingdomFounding.Available(city)) return null;
+        // 立国即入帝国：受命立国，不许自立的闸放行(见 SecessionGate)
+        var kingdom = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, founder));
+        if (kingdom == null) return null;
+
         empire.join(kingdom, pForce:true);
         KingdomTitle title = city.GetTitle();
         if (title != null)

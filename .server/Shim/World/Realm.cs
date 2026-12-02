@@ -404,13 +404,17 @@ public partial class City
         switchedKingdom();
     }
 
-    // 自立一国：这个人为君，本城作都城
+    // 自立一国：这个人为君，本城作都城。平常不走这个本体：模组的前缀(CityPatch.makeOwnKingdom)整个接管，同游戏里一样立国。
+    // 前缀没挂上、或放行回本体时，立国时序照模组的(见 KingdomRulers.NewCivRealm)：城挂上、定了都城再就任，不在没有城的国里先当君主
     [MethodImpl(P.N)]
     public Kingdom makeOwnKingdom(Actor pActor, bool pRebellion = false, bool pFellApart = false)
     {
-        Kingdom created = World.world.kingdoms.makeNewCivKingdom(pActor, null, false);
+        Kingdom created = pActor == null
+            ? World.world.kingdoms.makeNewCivKingdom(null, null, false)
+            : EmpireCraft.Scripts.GeneralSystems.KingdomRulers.NewCivRealm(pActor, null, false);
         joinAnotherKingdom(created, false, pRebellion);
         created.setCapital(this);
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulers.CompleteFounding(created, this);
         return created;
     }
 

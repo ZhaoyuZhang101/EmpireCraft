@@ -141,19 +141,20 @@ public static class MilitaryCoupSystem
             seat = CorpsSystem.Home(pair.Value.biggest);
         }
         // 战时统帅节制诸军
-        Actor commander = WarCommandSystem.Commander(core);
-        if (Eligible(empire, commander))
+        // 纯净地图下统帅多是纯数据人(见 WarCommandSystem.CommanderPerson)：按人认、按人比
+        PersonView commander = WarCommandSystem.CommanderPerson(core);
+        if (commander.Alive && Eligible(empire, commander))
         {
             (float strength, CorpsData biggest, PersonView person) own = default;
             foreach (var entry in commanded.Values)
-                if (entry.person.Body == commander) own = entry;
+                if (entry.person.Id == commander.Id) own = entry;
             float share = own.biggest != null && total > 0f ? own.strength / total : 0f;
             share = Mathf.Max(share, CommanderShare);
             if (share > bestShare)
             {
-                best = PersonView.Of(commander);
+                best = commander;
                 bestShare = share;
-                seat = own.biggest != null ? CorpsSystem.Home(own.biggest) : commander.city;
+                seat = own.biggest != null ? CorpsSystem.Home(own.biggest) : commander.City;
             }
         }
         return (best, bestShare, seat);

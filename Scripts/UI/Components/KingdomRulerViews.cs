@@ -20,7 +20,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   · 王国窗口的君主头像块、王国列表的头像：原版那张人物卡、那个头像框照画，挂君主底；
 //   · 王国窗口的氏族那一行：原版照 king 的氏族，纯数据君主时照本国王族；
 //   · 选中王国底栏的人物块：头像、"某某王"、性别种族、岁数名望钱；纯数据人没有的血量、差事、战绩藏起来。
-// 只管"君主是纯数据的国"(KingdomRulers.DataMode、原版 king 为空)：开关没翻、有小人的模式、古战的国一律照原版画，这里什么都不动
+// 只管"君主是纯数据的国"(KingdomRulers.DataMode、原版 king 为空)：有小人的模式、古战的国一律照原版画，这里什么都不动
 public class KingdomRulerViews : GamePatch
 {
     public ModDeclare declare { get; set; }
@@ -67,7 +67,7 @@ public class KingdomRulerViews : GamePatch
         LogService.LogWarning($"[EmpireCraft] 君主按人显示({where})出错，照原版藏起来(本局只记一次): {exception}");
     }
 
-    // 这国的君主归这里画：君主是纯数据的国(开关翻了、纯净地图、非古战)、原版 king 留空、国官职上有人。
+    // 这国的君主归这里画：君主是纯数据的国(纯净地图、非古战)、原版 king 留空、国官职上有人。
     // 那个人多半没有实体；为办事刚落成的、读档转换时留在地图上的有实体(Body 不为空)，但原版仍当他不是君主
     private static bool DataRuler(Kingdom kingdom, out PersonView ruler)
     {
@@ -212,26 +212,8 @@ public class KingdomRulerViews : GamePatch
     // 君主是纯数据的国里 king 留空，分两种接：
     //   · 君主眼下有实体(为办事落成的、读档转换时留在地图上的)：hasUnit / getUnit 答这个实体，原版整套照画
     //     (头像、名字、血量、差事、各项数值、点头像选中他)，这里只补君主底(原版只给原版 king 挂)；
-    //   · 没有实体：hasUnit 照旧答没有，原版把它自己的人物块藏着；另拿那个人物块复制一份放在原处按人画。
-    //     原版每帧都要把自己那块藏一回，直接借它来画就得每帧藏了又开，所以用复制的那一份，两块互不相干。
+    //   · 没有实体：hasUnit 照旧答没有，原版把它自己的人物块藏着；另拿那个人物块复制一份放在原处按人画(见 SelectedPersonBar，同选中城市的城主)。
     // 只挂 SelectedKingdom 自己的 hasUnit / getUnit(每帧都问，顺带当每帧的入口)
-
-    // 选中王国面板上给纯数据君主用的那一份人物块(连分隔线)，与上回画的是什么(变了才重画)
-    private sealed class Bar
-    {
-        public SelectedMetaUnitElement Element;
-        public GameObject Separator;
-        public bool Failed;
-        public long Id = -1L, Identity = -1L, Realm = -1L;
-        public int Age = -1, Renown = -1;
-        public long Money = -1L;
-        public string Name;
-    }
-
-    private static readonly ConditionalWeakTable<SelectedKingdom, Bar> Bars = new();
-
-    // 纯数据人没有的几样(伤害、护甲、战绩、等级、经验、战利品)
-    private static readonly string[] BodyOnlyIcons = { "i_damage", "i_armor", "i_kills", "i_level", "i_experience", "i_loot" };
 
     // 君主眼下的实体(原版 king 为空、君主是纯数据的国里)；没有为空。hasUnit 与 getUnit 都照它答，两边对得上
     private static Actor DataRulerBody(Kingdom kingdom)
@@ -288,121 +270,12 @@ public class KingdomRulerViews : GamePatch
         }
     }
 
-    // 不归这里画(原版画人，或没有君主)：复制的那一份藏起来，记着的作废(下回再画时整块重画)
-    private static void Park(SelectedKingdom selected)
-    {
-        if (!Bars.TryGetValue(selected, out Bar bar)) return;
-        bar.Id = -1L;
-        if (bar.Element != null && bar.Element.gameObject.activeSelf) bar.Element.gameObject.SetActive(false);
-        if (bar.Separator != null && bar.Separator.activeSelf) bar.Separator.SetActive(false);
-    }
+    // 不归这里画(原版画人，或没有君主)：复制的那一份藏起来(见 SelectedPersonBar)
+    private static void Park(SelectedKingdom selected) => SelectedPersonBar.Park(selected);
 
-    // 头一回用时把原版的人物块(连分隔线)复制一份，紧挨着放在原处；纯数据人没有的血量、差事藏掉。
-    // 复制不成的(面板上没有人物块)记下来不再试，这国的底栏就照原版不显示人物块
-    private static Bar Twin(SelectedKingdom selected)
-    {
-        Bar bar = Bars.GetOrCreateValue(selected);
-        if (bar.Element != null || bar.Failed) return bar.Element != null ? bar : null;
-        SelectedMetaUnitElement source = selected.unit_element;
-        if (source == null)
-        {
-            bar.Failed = true;
-            return null;
-        }
-        GameObject copy = UnityEngine.Object.Instantiate(source.gameObject, source.transform.parent);
-        copy.name = source.gameObject.name + "_ec_data_ruler";
-        copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
-        copy.SetActive(false);
-        bar.Element = copy.GetComponent<SelectedMetaUnitElement>();
-        if (bar.Element == null)
-        {
-            UnityEngine.Object.Destroy(copy);
-            bar.Failed = true;
-            return null;
-        }
-        GameObject line = selected.unit_element_separator;
-        if (line != null)
-        {
-            bar.Separator = UnityEngine.Object.Instantiate(line, line.transform.parent);
-            bar.Separator.name = line.name + "_ec_data_ruler";
-            bar.Separator.transform.SetSiblingIndex(line.transform.GetSiblingIndex() + 1);
-            bar.Separator.SetActive(false);
-        }
-        SelectedMetaUnitElement element = bar.Element;
-        if (element._bar_health != null) element._bar_health.gameObject.SetActive(false);
-        if (element._task_icon_left != null) element._task_icon_left.gameObject.SetActive(false);
-        if (element._task_icon_right != null) element._task_icon_right.gameObject.SetActive(false);
-        if (element._task_title != null) element._task_title.gameObject.SetActive(false);
-        // 点头像：原版那个按钮连着面板的 avatarTouchScream(选中 king 那个实体)，纯数据君主没有实体可选，它什么也不做；
-        // 给复制件上的这个按钮另加一条：开本人概览。头像自己就管点击的(UiUnitAvatarElement.showThisActor)已由 CityLeaderViews 接管，不重复加
-        foreach (Button button in copy.GetComponentsInChildren<Button>(true))
-        {
-            bool touch = false, own = false;
-            for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-            {
-                string method = button.onClick.GetPersistentMethodName(i);
-                if (method == "avatarTouchScream") touch = true;
-                else if (method == "showThisActor") own = true;
-            }
-            if (touch && !own) button.onClick.AddListener(() => OpenShown(bar));
-        }
-        return bar;
-    }
-
-    private static void OpenShown(Bar bar)
-    {
-        try
-        {
-            if (bar.Id >= 0) CityLeaderViews.Open(bar.Id, bar.Identity);
-        }
-        catch (Exception exception)
-        {
-            Warn("选中王国底栏点头像", exception);
-        }
-    }
-
-    private static void ShowPerson(SelectedKingdom selected, Kingdom kingdom, PersonView ruler)
-    {
-        Bar bar = Twin(selected);
-        if (bar == null) return;
-        SelectedMetaUnitElement element = bar.Element;
-        if (!element.gameObject.activeSelf) element.gameObject.SetActive(true);
-        if (bar.Separator != null && !bar.Separator.activeSelf) bar.Separator.SetActive(true);
-        // 面板自己还没亮(人物块的 Awake 没跑，数值图标还没收齐)：等亮了再画
-        if (!element.gameObject.activeInHierarchy) return;
-        int age = Math.Max(0, ruler.Age), renown = ruler.Renown;
-        long money = ruler.Money;
-        string name = ruler.Name;
-        long realm = kingdom.data.id;
-        if (bar.Id == ruler.Id && bar.Realm == realm && bar.Age == age && bar.Renown == renown && bar.Money == money && bar.Name == name) return;
-        bool fresh = bar.Id != ruler.Id || bar.Realm != realm;
-        bar.Id = ruler.Id;
-        bar.Identity = ruler.Identity?.id ?? -1L;
-        bar.Realm = realm;
-        bar.Age = age;
-        bar.Renown = renown;
-        bar.Money = money;
-        bar.Name = name;
-        if (fresh)
-        {
-            element._actor = null;
-            UiUnitAvatarElement avatar = element.getAvatar();
-            if (CityLeaderViews.ShowAvatar(avatar, ruler, kingdom, false)) CityLeaderViews.KingFrame(avatar);
-            bool male = ruler.Male;
-            element._icon_sex.sprite = SpriteTextureLoader.getSprite(male ? "ui/icons/IconMale" : "ui/icons/IconFemale");
-            string species = ruler.Record?.species;
-            ActorAsset asset = (string.IsNullOrEmpty(species) ? null : AssetManager.actor_library.get(species)) ?? kingdom.getActorAsset();
-            if (asset != null) element._icon_species.sprite = asset.getSprite();
-            foreach (string icon in BodyOnlyIcons)
-                if (element._stats_icons.TryGetValue(icon, out StatsIcon stats) && stats != null) stats.gameObject.SetActive(false);
-        }
-        string key = selected.unit_title_locale_key;
-        element._title.text = string.IsNullOrEmpty(key) ? name : LocalizedTextManager.getText(key).Replace("$unit$", name);
-        element._title.color = kingdom.getColor().getColorText();
-        element.setIconValue("i_age", age);
-        element.setIconValue("i_renown", renown);
-        element.setIconValue("i_money", money);
-    }
+    // 纯数据君主按人画在复制的人物块上(见 SelectedPersonBar)
+    private static void ShowPerson(SelectedKingdom selected, Kingdom kingdom, PersonView ruler) =>
+        SelectedPersonBar.Show(selected, ruler, kingdom.data.id, kingdom, true, kingdom.getActorAsset());
 
     #endregion
 }

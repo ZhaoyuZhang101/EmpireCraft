@@ -41,18 +41,13 @@ public class EmpireCraftCityBehCheckReligion: GameAICityBase
                 // 圣城人心不稳(稳定低于起事线)才由神职自立，免得世俗国家无端丢城
                 if (CityStabilitySystem.Effective(pCity) >= CityStabilityRules.RebellionThreshold) return BehResult.Continue;
                 // 由城主出面自立。以前取城里第一个实体：无小人模式下可能是船或路过的要人，城里没有实体时直接抛异常。
-                // 纯净地图下城主多是纯数据人(见 CityLeaders)：自立那一刻才落成，没立成并回人口
-                // 先问许不许自立(见 SecessionGate)：闸开着时 makeOwnKingdom 开头就返回空，而上面几条都是持续状态，
-                // 不先问的话同一位纯数据城主每跑一轮宗教检查就落成一次、并回一次(换编号、改官职表与派系名单)
+                // 纯净地图下城主多是纯数据人(见 CityLeaders)：按人立国，不落成(见 KingdomFounding.Found)
+                // 先问许不许自立(见 SecessionGate)：闸开着时立国开头就返回空，而上面几条都是持续状态，不必每轮都去挑人
                 if (SecessionGate.Forbids()) return BehResult.Continue;
-                Actor theocrat = Theocrat(pCity, out bool fresh);
-                if (theocrat == null) return BehResult.Continue;
-                var kingdom = pCity.makeOwnKingdom(theocrat);
-                if (kingdom == null)
-                {
-                    CityLeaderSummon.Release(theocrat, fresh);
-                    return BehResult.Continue;
-                }
+                PersonView theocrat = Theocrat(pCity);
+                if (!theocrat.Exists) return BehResult.Continue;
+                var kingdom = KingdomFounding.Found(pCity, theocrat, fit: TheocratFit);
+                if (kingdom == null) return BehResult.Continue;
                 Regime regime = kingdom.GetRegime();
                 regime.SetReligionLevel(ReligionLevel.High);
                 if (pCity.hasTitle())
@@ -74,13 +69,15 @@ public class EmpireCraftCityBehCheckReligion: GameAICityBase
         return BehResult.Continue;
     }
 
-    // fresh：城主是为这件事刚落成的(见 CityLeaderSummon.Take)
-    private static Actor Theocrat(City city, out bool fresh)
+    // 城主这个人(纯数据的不落成，按人筛，见 KingdomFounding.Leader)；城主不合用取城里一位合用的实体
+    private static PersonView Theocrat(City city)
     {
-        static bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                        !actor.IsRulerPerson() && !CityPopulationSystem.IsVehicle(actor);
-        Actor leader = CityLeaderSummon.Take(city, Fit, out fresh);
-        if (leader != null) return leader;
-        return city.units?.FirstOrDefault(Fit);
+        PersonView leader = KingdomFounding.Leader(city);
+        if (leader.Exists && (leader.Body == null || TheocratFit(leader.Body))) return leader;
+        Actor local = city.units?.FirstOrDefault(TheocratFit);
+        return local == null ? default : PersonView.Of(local);
     }
+
+    private static bool TheocratFit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
+                                                    !actor.IsRulerPerson() && !CityPopulationSystem.IsVehicle(actor);
 }

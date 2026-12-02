@@ -90,19 +90,14 @@ public static class CityStateService
             return;
         }
         if (IsPrincipateRealm(mother)) return;
-        // 建城人不在、城里也没有合适实体的(纯净地图)：新城的城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
-        bool fresh = false;
-        Actor leader = founder != null && !founder.isRekt() && founder.isAlive() && !founder.IsRulerPerson() &&
-                       founder.city == city
-            ? founder
-            : FindLocalLeader(city, null) ?? CityLeaderSummon.Take(city, LocalFit(null), out fresh);
-        if (leader == null) return;
+        // 建城人不在、城里也没有合适实体的(纯净地图)：新城的城主出面(多是纯数据人，见 CityLeaders，按人立国不落成)
+        PersonView leader = founder != null && !founder.isRekt() && founder.isAlive() && !founder.IsRulerPerson() &&
+                            founder.city == city
+            ? PersonView.Of(founder)
+            : Local(FindLocalLeader(city, null), city, null);
+        if (!leader.Exists) return;
         Kingdom colony = SpinOff(city, leader, mother);
-        if (colony == null)
-        {
-            CityLeaderSummon.Release(leader, fresh);
-            return;
-        }
+        if (colony == null) return;
         bool inEmpire = Attach(mother, colony);
         Record(mother, inEmpire ? "city_state_colony_empire_history" : "city_state_colony_history",
             mother.GetKingdomName(), colony.GetKingdomName());
@@ -122,10 +117,15 @@ public static class CityStateService
                                                          candidate != mother.capital && !candidate.GetOrCreate().placed_by_hand)
                 .OrderBy(candidate => candidate.id).FirstOrDefault();
             if (city == null) continue;
-            // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；分出城邦那一刻才落成，没分成并回人口
+            // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；按人分出城邦，不落成
             if (!city.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(city);
-            Actor leader = CityLeaderSummon.Take(city, LocalFit(null), out bool fresh) ?? FindLocalLeader(city, mother.RulerBody());
-            if (leader == null) continue;
+            PersonView leader = Local(null, city, null);
+            if (!leader.Exists)
+            {
+                Actor local = FindLocalLeader(city, mother.RulerBody());
+                if (local != null) leader = PersonView.Of(local);
+            }
+            if (!leader.Exists) continue;
             Kingdom colony = null;
             try
             {
@@ -138,10 +138,6 @@ public static class CityStateService
             catch (global::System.Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][城邦] {mother.GetKingdomName()} 分出殖民城邦失败: {exception.Message}");
-            }
-            finally
-            {
-                if (colony == null) CityLeaderSummon.Release(leader, fresh);
             }
         }
     }
@@ -165,11 +161,10 @@ public static class CityStateService
         }
 
         // 否则由本地贵族把这座城立为新城邦，加入攻城方的同盟；找不到人就守不住，城仍归原主。
-        // 城里没有合适实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
-        bool fresh = false;
+        // 城里没有合适实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，按人立国不落成)
         Actor defenderLord = defender.RulerBody();
-        Actor leader = FindLocalLeader(city, defenderLord) ?? CityLeaderSummon.Take(city, LocalFit(defenderLord), out fresh);
-        if (leader == null) return true;
+        PersonView leader = Local(FindLocalLeader(city, defenderLord), city, defenderLord);
+        if (!leader.Exists) return true;
         // 君主在这城里：有实体的照原版出奔；纯数据君主(见 KingdomRulers)改记到都城，免得跟着这城归了别国
         if (defender.king?.city == city) defender.kingFledCity();
         else if (KingdomRulers.DataMode(defender))
@@ -178,21 +173,28 @@ public static class CityStateService
             if (lord.Virtual && lord.City == city && defender.capital != null && defender.capital != city) lord.MoveTo(defender.capital);
         }
         Kingdom newState = SpinOff(city, leader, captor);
-        if (newState == null)
-        {
-            CityLeaderSummon.Release(leader, fresh);
-            return true;
-        }
+        if (newState == null) return true;
         bool spunIntoEmpire = Attach(captor, newState);
         Record(captor, spunIntoEmpire ? "city_state_capture_spin_empire_history" : "city_state_capture_spin_history",
-            captorName, newState.GetKingdomName(), leader.getName());
+            captorName, newState.GetKingdomName(), leader.Name);
         return true;
     }
 
-    private static Kingdom SpinOff(City city, Actor leader, Kingdom parent)
+    // 本地领袖这个人：城里现成的实体(local)优先，其次本城城主(纯数据的不落成，见 KingdomFounding.Leader)
+    private static PersonView Local(Actor local, City city, Actor exclude)
     {
-        // 攻下的城立为城邦(战果)：不许自立的闸放行(见 SecessionGate)
-        Kingdom state = SecessionGate.Sanctioned(() => city.makeOwnKingdom(leader));
+        if (local != null) return PersonView.Of(local);
+        PersonView leader = KingdomFounding.Leader(city);
+        return leader.Exists && (leader.Body == null || LocalFit(exclude)(leader.Body)) ? leader : default;
+    }
+
+    // leader 已由调用方挑过(实体照 LocalFit 判过)
+    private static Kingdom SpinOff(City city, PersonView leader, Kingdom parent)
+    {
+        // 攻下的城立为城邦(战果)：不许自立的闸放行(见 SecessionGate)；城主按人立国不落成(见 KingdomFounding.Found)
+        Kingdom state = SecessionGate.Sanctioned(() => KingdomFounding.Found(city, leader));
+
+
         if (state == null) return null;
         // 同文化的殖民城邦先继承母邦现行制度，之后再由各国逐步完成封建化。
         if (parent != null && IsCityState(parent) &&

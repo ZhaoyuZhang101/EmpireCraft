@@ -27,18 +27,72 @@ public static class KingdomFounding
 
     // 某城自成一国，founder 为君。founder 有实体的照原来的路(makeOwnKingdom)；没有实体的不落成；
     // 不给人(default)、给的人不在世或没有族谱身份的：本城城主出面，再没有就从本城人口里记一位新人入谱。
-    // 不许自立的闸(SecessionGate)照问；受命立国的调用方照旧包 Sanctioned。立不成返回空
-    public static Kingdom Found(City seat, PersonView founder, bool rebellion = false, bool fellApart = false)
+    // 不许自立的闸(SecessionGate)照问；受命立国的调用方照旧包 Sanctioned。立不成返回空。
+    // 7.6 起各处"落成立国者 → makeOwnKingdom → 没成并回"都改调这里(以前三十来处各写一遍)：
+    //   fit：以前落成时的合格条件，只对实体判(有实体的不合格就不立；没有实体的人在纯数据君主的世界里不落成、不判，调用方按人先筛)；
+    //   没启用纯数据君主的世界(有小人模式、古战接管的城)给的人没有实体的，照旧这时落成、照 fit 复核，没立成当场并回
+    public static Kingdom Found(City seat, PersonView founder, bool rebellion = false, bool fellApart = false,
+        Func<Actor, bool> fit = null)
     {
         if (seat?.data == null || seat.isRekt()) return null;
-        if (founder.Body != null && founder.Body.CanFoundCivKingdom()) return seat.makeOwnKingdom(founder.Body, rebellion, fellApart);
+        Actor body = founder.Body;
+        if (body != null)
+        {
+            if (fit != null && !fit(body)) return null;
+            // 实体不合立国(非文明种族……)：纯数据君主的世界里按人立；别的照原路，由 CityPatch.makeOwnKingdom 换城里一位文明居民
+            if (body.CanFoundCivKingdom() || !Available(seat)) return seat.makeOwnKingdom(body, rebellion, fellApart);
+        }
+        else if (!Available(seat)) return Embodied(seat, founder, fit, rebellion, fellApart);
         if (!Available(seat)) return null;
         if (SecessionGate.Forbids("立国", $"{seat.data?.name}(属 {seat.kingdom?.data?.name})")) return null;
         return Raise(seat, founder, rebellion, fellApart);
     }
 
-    // 闸已问过(CityPatch.makeOwnKingdom 转过来的)
-    internal static Kingdom Raise(City seat, PersonView founder, bool rebellion, bool fellApart)
+    // 没启用纯数据君主的世界里，立国者是族谱里没有实体的人：照以前各处的写法落成一下再立，没立成并回人口
+    private static Kingdom Embodied(City seat, PersonView founder, Func<Actor, bool> fit, bool rebellion, bool fellApart)
+    {
+        if (founder.Identity == null) return null;
+        Func<Actor, bool> able = actor => actor.CanFoundCivKingdom() && (fit == null || fit(actor));
+        // 纯净地图(古战接管的城)走 PartyPeople：落成、并回换编号时派系名单跟着
+        bool fresh;
+        Actor body = PureMapMode.Enabled
+            ? PartyPeople.Embody(founder, able, out fresh)
+            : PersonRef.Take(founder.Identity, able, out fresh);
+        if (body == null) return null;
+        Kingdom kingdom = null;
+        try
+        {
+            kingdom = seat.makeOwnKingdom(body, rebellion, fellApart);
+        }
+        finally
+        {
+            if (kingdom == null) PartyPeople.Release(body, fresh);
+        }
+        return kingdom;
+    }
+
+    // 城主出面立国(以前各处 CityLeaderSummon.Take → makeOwnKingdom → 没成 Release)：城主这个人，纯数据的不落成。
+    // fit 照以前只对实体判；没有实体的城主按人筛：在世、成年、不是哪国之君(当上君主的人不再出来另立一国)
+    public static PersonView Leader(City seat)
+    {
+        PersonView leader = seat?.data == null ? default : seat.LeaderPerson();
+        if (!leader.Exists || !leader.Alive) return default;
+        if (leader.Body == null && (!leader.Adult || KingdomRulers.IsRuler(leader))) return default;
+        return leader;
+    }
+
+    // 另立一国交在位之君兼领(西方封建"一法理一国"，见 PersonalUnionService.InheritTitlesAsUnion)：他本人出面立国、
+    // 只在新国君位上挂名(共主兼领，不离旧君位、人不搬家)，本城城主照旧。以前先由城主或新人即位、随即撤下换他兼领，
+    // 每块法理多一位即位又退位的过渡之君、一座丢了城主的城。闸照问(受命的调用方包 Sanctioned)
+    public static Kingdom FoundInUnion(City seat, PersonView ruler)
+    {
+        if (!Available(seat) || !ruler.Exists || !ruler.Alive) return null;
+        if (SecessionGate.Forbids("立国", $"{seat.data?.name}(属 {seat.kingdom?.data?.name})")) return null;
+        return Raise(seat, ruler, false, false, union: true);
+    }
+
+    // 闸已问过(CityPatch.makeOwnKingdom 转过来的)。union：立国者是别国在位之君，新国由他兼领(见 FoundInUnion)
+    internal static Kingdom Raise(City seat, PersonView founder, bool rebellion, bool fellApart, bool union = false)
     {
         if (!Available(seat)) return null;
         founder = PickFounder(seat, founder);
@@ -54,7 +108,8 @@ public static class KingdomFounding
         seat.InvalidateCityStrategicValue();
         Empire rebellionOrigin = rebellion ? origin?.GetEmpire() : null;
         seat.removeFromCurrentKingdom();
-        seat.removeLeader();
+        // 兼领立国的君主不来这城就任，城主不必让位
+        if (!union) seat.removeLeader();
 
         // 从这里到城挂上新国之间，城已经离了旧国(都城、城主都卸了)：立不成、半路抛错的都把城还回去(见 Restore)，
         // 不留没挂上新国的城。叛乱的统计也等立成了再记
@@ -109,7 +164,8 @@ public static class KingdomFounding
         // 新君：人搬到立国之城(没有实体的人，国随所在城走)，国官职任上他。原版这时还没有都城(等都城检查下一轮定)，
         // 这里当场定在立国之城——没有实体的君主要有个落脚处
         if (kingdom.capital == null) kingdom.setCapital(seat);
-        Crown(kingdom, founder, seat);
+        if (union) PersonalUnionService.CrownInUnion(kingdom, founder);
+        else Crown(kingdom, founder, seat);
         return kingdom;
     }
 
@@ -150,6 +206,15 @@ public static class KingdomFounding
         // 他原是哪座城的城主：城主之位空出来，不兼着当国君
         City led = CityLeaders.CityOf(founder);
         if (led != null) CityLeaders.Vacate(led);
+        // 他原是别国在位之君：那边先出缺，立国是改当新国之君(同有实体那条路的 KingdomRulers.CompleteFounding)。
+        // 不然 Appoint 当他共主兼领，只在新国挂名、主位还记在旧国；要兼领的走 FoundInUnion
+        if (KingdomRulers.IsRuler(founder))
+        {
+            KingdomRulers.VacateFormer(founder, kingdom);
+            // 卸任换了一份视图(官身变了)：按族谱身份重新取
+            if (founder.Body == null && founder.Identity != null) founder = PersonView.Of(founder.Identity);
+            if (!founder.Exists || !founder.Alive) return false;
+        }
         if (seat?.data != null && !seat.isRekt()) founder.MoveTo(seat);
         bool crowned = KingdomRulers.Appoint(kingdom, founder);
         if (!crowned) LogService.LogInfo($"[EmpireCraft] 立国：{founder.Name} 没能任 {kingdom.data.name} 之君，君位暂缺");

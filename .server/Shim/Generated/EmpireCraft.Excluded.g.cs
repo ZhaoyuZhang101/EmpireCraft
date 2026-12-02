@@ -192,6 +192,12 @@ namespace EmpireCraft.Scripts.UI.Components
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Update() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.CityDetailOverlay::Update"); }
     }
+    public partial class CityLeaderViews
+    {
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void LeaderRow(global::CityWindow window, global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.CityLeaderViews::LeaderRow"); }
+        public CityLeaderViews() { }
+    }
     public static partial class CityPlanOverlay
     {
         public const global::System.Double BuildBudgetMs = 3d;
@@ -287,6 +293,12 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Int32 MinSize = (global::System.Int32)(48);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Apply() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.HiResIconFilter::Apply"); }
+    }
+    public partial class KingdomRulerViews
+    {
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void RulerRow(global::StatsWindow window, global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.KingdomRulerViews::RulerRow"); }
+        public KingdomRulerViews() { }
     }
     public static partial class MapLabelOverlay
     {

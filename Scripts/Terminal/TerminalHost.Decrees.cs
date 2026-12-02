@@ -1215,8 +1215,28 @@ public static partial class TerminalHost
             ruler.Body.setName(name);
             return;
         }
-        if (ruler.Identity != null) ruler.Identity.name = name;
-        if (ruler.Record != null) ruler.Record.name = name;
+        // 姓、名拆开记(以后宗族改姓按名重拼，见 PersonView.SetSurname)：打的名字带着本姓的，去掉姓剩下的是名；
+        // 不带本姓的(或族谱上没有这个人、拆不出姓的)只改全名，记的名不动——不把整个全名当名，免得改姓时拼成"姓+全名"
+        var identity = ruler.Identity;
+        string full = name.Trim();
+        string given = null;
+        string surname = identity?.surname ?? "";
+        if (surname.Length > 0 && full.Length > surname.Length)
+        {
+            if (full.StartsWith(surname, StringComparison.Ordinal)) given = full.Substring(surname.Length).Trim();
+            else if (full.EndsWith(surname, StringComparison.Ordinal)) given = full.Substring(0, full.Length - surname.Length).Trim();
+        }
+        if (string.IsNullOrEmpty(given)) given = null;
+        if (identity != null)
+        {
+            identity.name = full;
+            if (given != null) identity.given_name = given;
+        }
+        if (ruler.Record != null)
+        {
+            ruler.Record.name = full;
+            if (given != null) ruler.Record.given = given;
+        }
     }
 
     // 君主的暴虐值：有实体照 AddTyrantValue；没有实体的记在他官身上(同一个数，见 ActorExtension.SetTyrantValue)

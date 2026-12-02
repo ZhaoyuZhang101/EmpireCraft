@@ -1940,7 +1940,7 @@ public static class CityExtension
     // 政权合计占领到 70% 以上，直接判定整城归于占领地块最多的一方，不再等占领率追上动态门槛或等下一次
     // 随机的"占领捕获事件"来结算。
     // ledCity：他做城主的城，身故收尾之前先记下(纯净地图下城主是城官职的任上者，原版 isCityLeader 认不出，身故入口卸任后
-    // 也查不到了，见 ActorPatch.DieOnce)；没给的照原版城主实体认。纯数据城主没有实体，不会阵亡，族谱身故不走这里
+    // 也查不到了，见 ActorPatch.DieOnce)；没给的照原版城主实体认。没有实体的城主身故走下面按城的那一版(见 PersonDeath.Settle)
     public static void TryResolveCityLeaderDeathAnnexation(this Actor deceased, City ledCity = null)
     {
         if (!EnableRulerDeathAnnexation)
@@ -1954,6 +1954,17 @@ public static class CityExtension
         }
 
         City city = ledCity ?? (deceased.isCityLeader() ? deceased.city : null);
+        city.TryResolveLeaderDeathAnnexation(deceased.getName(), deceased);
+    }
+
+    // 同上，按城办(纯净地图下没有实体的城主身故，由人物身故入口 PersonDeath.Settle 调；deceased 为空时日志按名字记)
+    public static void TryResolveLeaderDeathAnnexation(this City city, string deceasedName, Actor deceased = null)
+    {
+        if (!EnableRulerDeathAnnexation)
+        {
+            return;
+        }
+
         if (city == null || city.isRekt())
         {
             return;
@@ -1990,7 +2001,8 @@ public static class CityExtension
         city.ForceOccupyAllRemainingZones(occupier);
         city.finishCapture(occupier);
         city.ClearOccupiedStatus();
-        TranslateHelper.LogOccupationCaptureEvent(announcer, deceased, "occupation_capture_result_lord_death_annexation", occupier.GetEmpire());
+        LogRulerDeathAnnexation(announcer, deceased, deceasedName, kingdom, "occupation_capture_result_lord_death_annexation",
+            occupier.GetEmpire());
     }
 
     // Phase 17："首都的话就判断国王死亡,国王死亡就王国或者分裂(概率)全境占领"——
@@ -2153,25 +2165,26 @@ public static class CityExtension
                     continue;
                 }
 
-                // 各城由城主本人立国(纯净地图下城主多是纯数据人，见 CityLeaders，这时才落成，没立成并回人口)，没有城主取城里随便一位
-                Actor collapseLeader = CityLeaderSummon.Take(otherCity, actor => actor.CanFoundCivKingdom(), out bool freshLeader);
-                if (collapseLeader == null)
+                // 各城由城主本人立国(纯净地图下城主多是纯数据人，见 CityLeaders，按人立国不落成，见 KingdomFounding.Found)，
+                // 没有城主取城里随便一位
+                PersonView collapseLeader = EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Leader(otherCity);
+                if (collapseLeader.Body != null && !collapseLeader.Body.CanFoundCivKingdom()) collapseLeader = default;
+                if (!collapseLeader.Exists)
                 {
-                    freshLeader = false;
-                    collapseLeader = otherCity.units?.FirstOrDefault(actor => actor != null && !actor.isRekt());
+                    Actor local = otherCity.units?.FirstOrDefault(actor => actor != null && !actor.isRekt());
+                    if (local != null) collapseLeader = PersonView.Of(local);
                 }
 
-                // 一个实体都没有：君主改纯数据的世界里照样各自成国(不要实体的建国，由城主这个人或记一位新人出面，见 KingdomFounding)；
+                // 一个人都没有：君主改纯数据的世界里照样各自成国(由城主这个人或记一位新人出面，见 KingdomFounding)；
                 // 没启用的照旧跳过
-                if (collapseLeader == null && !EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Available(otherCity))
+                if (!collapseLeader.Exists && !EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Available(otherCity))
                 {
                     continue;
                 }
 
                 // 打着的仗里国君死在被占的都城、王国瓦解：照原规矩收尾，不许自立的闸放行(见 SecessionGate)
-                Kingdom fellApart = EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
-                    otherCity.makeOwnKingdom(collapseLeader, pRebellion: false, pFellApart: true));
-                if (fellApart == null && collapseLeader != null) CityLeaderSummon.Release(collapseLeader, freshLeader);
+                EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
+                    EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Found(otherCity, collapseLeader, rebellion: false, fellApart: true));
                 otherCity.ClearOccupiedStatus();
             }
 

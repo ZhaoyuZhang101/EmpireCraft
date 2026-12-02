@@ -453,26 +453,23 @@ public static partial class GentrySystem
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.city == seat &&
                             !actor.IsRulerPerson())
             .OrderByDescending(actor => actor.renown).FirstOrDefault();
-        // 地图上没有就把郡望之城的虚拟族人落成(这就起事)；落成后复核不过、自立不成的当场并回人口
-        bool realized = false;
-        if (head == null)
+        // 地图上没有就由郡望之城的虚拟族人出面(这就起事)：纯数据君主的世界里按人立国不落成；
+        // 别的照旧落成，复核不过、自立不成的当场并回人口(见 KingdomFounding.Found)
+        PersonView chief = head != null ? PersonView.Of(head) : default;
+        if (!chief.Exists)
         {
             PersonalClanIdentity kinsman = living.FirstOrDefault(person => KinRoster.Virtual(person) && person.age >= 18 &&
-                                                                           person.virtual_city_id == seat.data.id);
-            head = kinsman == null ? null
-                : KinRoster.RealizeFirst(new[] { kinsman }, actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson(), 1);
-            realized = head != null;
+                                                                           person.virtual_city_id == seat.data.id &&
+                                                                           !KingdomRulers.IsRuler(PersonView.Of(person)));
+            if (kinsman != null) chief = PersonView.Of(kinsman);
         }
-        if (head?.data == null || head.IsRulerPerson()) return false;
-        // 族长是别城的城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸那边
-        City led = CityLeaders.CityOf(head);
+        if (!chief.Exists || KingdomRulers.IsRuler(chief)) return false;
+        // 族长是别城的城主(纯净地图下纯数据城主也认，见 CityLeaders)：先卸那边
+        City led = CityLeaders.CityOf(chief);
         if (led != null && led != seat) led.removeLeader();
-        Kingdom own = seat.makeOwnKingdom(head);
-        if (own == null)
-        {
-            if (realized) VirtualGenealogySystem.Unrealize(head);
-            return false;
-        }
+        Kingdom own = KingdomFounding.Found(seat, chief,
+            fit: actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson());
+        if (own == null) return false;
         Record(seat, string.Format(LM.Get(key), JunWang(clan), seat.GetCityName(), former.GetKingdomName()), force: true);
         return true;
     }

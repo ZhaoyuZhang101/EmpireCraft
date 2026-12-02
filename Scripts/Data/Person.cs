@@ -35,6 +35,9 @@ public class Person
     public int stewardship, warfare, intelligence, diplomacy;
     public List<string> traits;
     public long religion = -1L, culture = -1L;
+    // 原版亚种、语言对象的编号(2026-12-03 第 7 期收尾)：有实体时按实体记；从没有过实体的人入谱时随所在城(城的主亚种同种族才随)。
+    // 城市忠诚的亚种项、城的语言随城主都按它(见 CityLeaderBonus)；对象没了就当不知道
+    public long subspecies = -1L, language = -1L;
 
     // —— 外貌(照原版画头像，见 UI/Components/PersonAvatar) ——
     // 种族资产 id、亚种的变异皮(SubspeciesTrait id，没有为空)、头型编号(-1 按人物编号散列，同原版)、表型与肤色深浅
@@ -81,6 +84,8 @@ public class Person
     public bool ShouldSerializetraits() => traits != null && traits.Count > 0;
     public bool ShouldSerializereligion() => religion > 0;
     public bool ShouldSerializeculture() => culture > 0;
+    public bool ShouldSerializesubspecies() => subspecies > 0;
+    public bool ShouldSerializelanguage() => language > 0;
     public bool ShouldSerializeskin() => !string.IsNullOrEmpty(skin);
     public bool ShouldSerializehead() => head >= 0;
     public bool ShouldSerializephenotype() => phenotype != 0;

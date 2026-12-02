@@ -177,25 +177,26 @@ public static class TribalFissionService
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(mother)) return;
         if (Fit(founder, city))
         {
-            Split(city, mother, founder);
+            Split(city, mother, PersonView.Of(founder));
             return;
         }
         SplitUnderLeader(city, mother);
     }
 
     // 由城主分出部落(城主不合适就城里的头面人物)：纯净地图下城主多是纯数据人(原版 City.leader 空着，以前认不出，
-    // 部落一座都分不出去，见 CityLeaders)，立部落这一刻才落成，没分成并回人口
+    // 部落一座都分不出去，见 CityLeaders)，按人立部落不落成(见 KingdomFounding.Found)
     private static void SplitUnderLeader(City city, Kingdom mother)
     {
-        // 不许自立时(见 SecessionGate)立不成，不为此每月落成又并回一回
+        // 不许自立时(见 SecessionGate)立不成，不必每月去挑人
         if (SecessionGate.Forbids()) return;
-        Actor leader = CityLeaderSummon.Take(city, actor => Fit(actor, city), out bool fresh);
-        if (leader == null)
+        PersonView leader = KingdomFounding.Leader(city);
+        if (leader.Exists && (leader.Body != null ? !Fit(leader.Body, city) : leader.City != city)) leader = default;
+        if (!leader.Exists)
         {
-            leader = CityStateService.FindLocalLeader(city, mother.RulerBody());
-            fresh = false;
+            Actor local = CityStateService.FindLocalLeader(city, mother.RulerBody());
+            if (local != null) leader = PersonView.Of(local);
         }
-        if (leader != null && !Split(city, mother, leader)) CityLeaderSummon.Release(leader, fresh);
+        if (leader.Exists) Split(city, mother, leader);
     }
 
     // 每月(RoyalHouseSystem)：名下不止一座城的部落分出一座(离都城最远的先分)；部落联盟的成员离开帝国、奉其为共主；
@@ -258,13 +259,13 @@ public static class TribalFissionService
         actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() && actor.city == city &&
         actor.isUnitFitToRule();
 
-    // 分出新部落；没立成返回 false(为此刚落成的城主交给调用方并回)
-    private static bool Split(City city, Kingdom mother, Actor leader)
+    // 分出新部落；没立成返回 false。leader 没有实体的按人立国(见 KingdomFounding.Found)
+    private static bool Split(City city, Kingdom mother, PersonView leader)
     {
         try
         {
             string motherName = mother.GetKingdomName();
-            Kingdom tribe = city.makeOwnKingdom(leader);
+            Kingdom tribe = KingdomFounding.Found(city, leader);
             if (tribe == null || tribe.isRekt()) return false;
             // 新部落照母部落的政体(各文化的原始政体，或华夏原始政体)
             RegimeType primitive = mother.GetRegime()?.type == RegimeType.HuaxiaOrigin ? RegimeType.HuaxiaOrigin : RegimeType.Origin;
@@ -284,7 +285,8 @@ public static class TribalFissionService
         {
             LogService.LogWarning($"[EmpireCraft][部落分迁] {mother.GetKingdomName()} 分出新部落失败: {exception.Message}");
             // 立国途中出错：人已当上新部落之主的不算没成
-            return leader?.data != null && leader.IsRulerPerson();
+            return leader.Exists && KingdomRulers.IsRuler(leader);
+
         }
     }
 

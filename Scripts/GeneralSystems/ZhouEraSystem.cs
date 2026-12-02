@@ -819,17 +819,18 @@ public static class ZhouEraSystem
         var heirs = new List<string>();
         foreach (City seed in new[] { second, third })
         {
-            // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：立国那一刻才落成，没立成并回人口
-            Actor minister = CityLeaderSummon.Take(seed, null, out bool fresh) ??
-                             seed.units?.FirstOrDefault(actor => actor != null && actor.isAlive() && actor.isAdult() &&
-                                                                 !actor.IsRulerPerson());
-            if (minister == null) continue;
-            Kingdom split = seed.makeOwnKingdom(minister);
-            if (split == null)
+            // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：按人立国不落成(见 KingdomFounding.Found)
+            PersonView minister = KingdomFounding.Leader(seed);
+            if (!minister.Exists)
             {
-                CityLeaderSummon.Release(minister, fresh);
-                continue;
+                Actor local = seed.units?.FirstOrDefault(actor => actor != null && actor.isAlive() && actor.isAdult() &&
+                                                                  !actor.IsRulerPerson());
+                if (local != null) minister = PersonView.Of(local);
             }
+            if (!minister.Exists) continue;
+            Kingdom split = KingdomFounding.Found(seed, minister);
+            if (split == null) continue;
+
             foreach (City city in groups[seed])
                 if (city != seed && city.kingdom == vassal) city.joinAnotherKingdom(split);
             split.SetRegimeType(RegimeType.ZhouFeudalism);

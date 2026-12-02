@@ -146,7 +146,7 @@ public static class CityLeaderBonus
     // _language / _religion，冷却 10 秒)：城主的与城的不同，就把城的改成城主的。纯净地图下城主实体照跑——文化一条主流文化锁定时
     // 不走、同一模组文化的两个原版对象不互改(见 CultureService.AllowLeaderCityCulture)，宗教一条只放无教之城(城的宗教是背景人口
     // 所信，见 ReligionPatch.GuardVanillaReligionDecisions)。纯数据城主没有原版决策，这里照同样的条件补；
-    // 语言补不了：人物表、族谱都不记语言，城的语言就不再随城主变(同原版没有城主)
+    // 语言照人物表记的(有过实体的按实体记，凭空入谱的随入谱时所在的城，见 People.FillOrigin)：城主的与城的不同就改成城主的，同原版决策
     public static void FollowLeader(City city)
     {
         if (!CityLeaders.DataMode(city) || city.leader != null || city.kingdom == null) return;
@@ -161,6 +161,25 @@ public static class CityLeaderBonus
         }
         Religion religion = VanillaReligion(leader);
         if (religion != null && !city.hasReligion()) city.setReligion(religion);
+        Language language = VanillaLanguage(leader);
+        if (language != null && city.language != language) city.setLanguage(language);
+    }
+
+    // 人的原版语言、亚种对象：有实体的看实体；没有的看人物表记的(对象没了为空)
+    internal static Language VanillaLanguage(PersonView person)
+    {
+        if (person.Body != null) return person.Body.language;
+        long id = person.Record?.language ?? -1L;
+        Language language = id > 0 ? World.world?.languages?.get(id) : null;
+        return language?.data != null && !language.isRekt() ? language : null;
+    }
+
+    internal static Subspecies VanillaSubspecies(PersonView person)
+    {
+        if (person.Body != null) return person.Body.subspecies;
+        long id = person.Record?.subspecies ?? -1L;
+        Subspecies subspecies = id > 0 ? World.world?.subspecies?.get(id) : null;
+        return subspecies?.data != null && !subspecies.isRekt() ? subspecies : null;
     }
 
     // 同 CultureService.AllowLeaderCityCulture(按人)：主流文化锁定时不改(原版对象拉回官方文化)；城主与城本是同一模组文化的不改
@@ -250,15 +269,16 @@ public static class CityLeaderBonus
         return string.IsNullOrEmpty(species) ? city.getSpecies() : species;
     }
 
-    // 城的主亚种(原版 City.getMainSubspecies 先看城主)：原版城主实体照原版；纯数据城主有实体的看实体，没有实体的不知道
-    // (人物表、族谱不记亚种)；没有城主照原版
+    // 城的主亚种(原版 City.getMainSubspecies 先看城主)：原版城主实体照原版；纯数据城主有实体的看实体，没有实体的看人物表记的
+    // (见 People.FillOrigin)，人物表也没记、对象没了的才不知道；没有城主照原版
     private static Subspecies CitySubspecies(City city, PersonView leader, out bool known)
     {
         known = true;
         if (city.leader != null || !leader.Exists) return city.getMainSubspecies();
         if (leader.Body != null) return leader.Body.subspecies;
-        known = false;
-        return null;
+        Subspecies recorded = VanillaSubspecies(leader);
+        known = recorded != null;
+        return recorded;
     }
 
     // 才干离心(原版 leader_diplomacy)：城主越能干城越不服，−(外交 + 治事 × 2)
@@ -275,7 +295,7 @@ public static class CityLeaderBonus
     {
         PersonView leader = Leader(city);
         if (!leader.Exists) return 0;
-        // 君主按人取(君主改纯数据的国 king 留空，见 KingdomRulers；没翻开关时就是原版 king 实体，结果同以前)
+        // 君主按人取(君主改纯数据的国 king 留空，见 KingdomRulers；有小人的模式、古战就是原版 king 实体)
         PersonView ruler = KingdomRulerBonus.Ruler(city.kingdom);
         int own = leader.Body?.stats != null ? (int)leader.Body.stats["loyalty_traits"] : (int)TraitStat(leader, "loyalty_traits");
         return ruler.Alive ? own + TraitsMod(leader, ruler) : own;
@@ -332,7 +352,7 @@ public static class CityLeaderBonus
         return culture?.data != null && culture.hasTrait(trait);
     }
 
-    // 亚种(原版 subspecies)：同种的城与都城同亚种 +15、异亚种 −15。纯数据城主不记亚种，比不出来的不计
+    // 亚种(原版 subspecies)：同种的城与都城同亚种 +15、异亚种 −15。纯数据城主按人物表记的亚种比，没记的比不出来不计
     // (原版城主实体的亚种多是生成时随手取的，同种的城多半记岔成 −15，另有约四分之一 +15，不计与之平均最近)
     private static int SubspeciesLoyalty(City city)
     {

@@ -85,16 +85,39 @@ public static class RoyalMarriageSystem
         KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) || kingdom.HasHeir() && kingdom.GetHeir() == actor;
 
     // 国王在族谱里的虚拟子女(纯净地图下王子公主多不在地图上；以前只配得到国王、储君，王子公主从不外嫁)，
-    // 连同没有实体的储君(立储不落成，排在前头)：议婚时按族谱比，定下来才落成
+    // 连同没有实体的储君(立储不落成，排在前头)、没有实体的君主本人(纯净地图，2026-12-03 第 7 期收尾；以前君主本人要实体才议得了婚)：
+    // 议婚时按族谱比。纯净地图下定下来也不落成，按族谱成婚(见 Wed)；别的模式定下来才落成
     private static IEnumerable<PersonalClanIdentity> VirtualRoyals(Kingdom kingdom)
     {
         if (!kingdom.HasRulerPerson()) yield break;
         PersonView heir = kingdom.GetHeirPerson();
         PersonalClanIdentity heirPerson = heir.Virtual ? heir.Identity : null;
         if (heirPerson != null) yield return heirPerson;
-        foreach (PersonalClanIdentity child in RulerPersonText.Children(kingdom.RulerPerson()).Where(KinRoster.Virtual))
-            if (child.id != heirPerson?.id) yield return child;
+        PersonView ruler = kingdom.RulerPerson();
+        PersonalClanIdentity rulerPerson = PureMapMode.Enabled && ruler.Virtual ? ruler.Identity : null;
+        if (rulerPerson != null && rulerPerson.id != heirPerson?.id) yield return rulerPerson;
+        foreach (PersonalClanIdentity child in RulerPersonText.Children(ruler).Where(KinRoster.Virtual))
+            if (child.id != heirPerson?.id && child.id != rulerPerson?.id) yield return child;
     }
+
+    // 按国判(没有实体的人)：在位君主年纪放宽到 KingMaxAge(同实体)，皇帝不外议婚(同实体)
+    private static bool Marriageable(PersonalClanIdentity person, Kingdom kingdom)
+    {
+        if (!KinRoster.Virtual(person) || person.age < MinAge || person.is_concubine || !person.IsFreeToMarry(-2L)) return false;
+        PersonView view = PersonView.Of(person);
+        bool ruling = kingdom != null && KingdomRulers.IsRulerOf(view, kingdom);
+        if (ruling && kingdom.GetEmpire() is Empire empire && empire.CoreKingdom == kingdom) return false;
+        return person.age <= (ruling ? KingMaxAge : MaxAge);
+    }
+
+    // 人物版：有实体的照实体判，没有的照族谱判
+    private static bool Marriageable(PersonView person, Kingdom kingdom) =>
+        person.Body != null ? Marriageable(person.Body, kingdom) : person.Identity != null && Marriageable(person.Identity, kingdom);
+
+    private static bool Ruling(PersonView person, Kingdom kingdom) =>
+        KingdomRulers.IsRulerOf(person, kingdom) || person.Identity != null && kingdom.IsHeir(person.Identity);
+
+    private static PersonalClanIdentity IdentityOf(PersonView person) => person.Identity ?? person.Body?.GetPersonalIdentity();
 
     private static bool Marriageable(PersonalClanIdentity person) =>
         KinRoster.Virtual(person) && person.age >= MinAge && person.age <= MaxAge && !person.is_concubine &&
@@ -107,7 +130,7 @@ public static class RoyalMarriageSystem
         PersonalClanIdentity heirPerson = ownHeir.Virtual && Marriageable(ownHeir.Identity) ? ownHeir.Identity : null;
         Actor royal = heirPerson != null ? null : Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom));
         PersonalClanIdentity royalPerson = heirPerson ??
-                                           (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(Marriageable));
+                                           (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(person => Marriageable(person, kingdom)));
         if (royalPerson == null) return;
         ActorSex royalSex = royal != null ? royal.data.sex : royalPerson.sex;
         (Actor partner, PersonalClanIdentity person, Kingdom other) best = (null, null, null);
@@ -146,17 +169,24 @@ public static class RoyalMarriageSystem
             if (reach == false) continue;
             foreach (PersonalClanIdentity candidate in VirtualRoyals(other))
             {
-                if (!Marriageable(candidate) || candidate.sex == royalSex || KinshipRules.AreCloseKin(royalPerson, candidate)) continue;
+                if (!Marriageable(candidate, other) || candidate.sex == royalSex || KinshipRules.AreCloseKin(royalPerson, candidate)) continue;
                 if (reach == null) reach = Reach(kingdom, other, out contact);
                 if (reach == false) break;
-                // 配储君的更体面(没有实体的储君按族谱身份认)
-                float score = Score(other.IsHeir(candidate) ? 2f : 0f);
+                // 配君主、储君的更体面(没有实体的按族谱身份认)
+                float score = Score(KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.IsHeir(candidate) ? 2f : 0f);
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (null, candidate, other);
             }
         }
         if (best.other == null) return;
+        // 纯净地图：按族谱成婚，谁都不落成(两边都有实体的照实体结亲，见 Wed)
+        if (PureMapMode.Enabled)
+        {
+            Wed(kingdom, royal != null ? PersonView.Of(royal) : PersonView.Of(royalPerson), best.other,
+                best.partner != null ? PersonView.Of(best.partner) : PersonView.Of(best.person));
+            return;
+        }
         // 定下来了才落成：虚拟的一方落成后照样要成年、可婚，不合格的并回人口。
         // 一方落成了、另一方落成不了，或亲没结成：为这门亲事刚落成的一并并回人口(储君按族谱身份记着，并回后仍是储君)
         bool royalRealized = royal == null, partnerRealized = best.partner == null;
@@ -179,10 +209,42 @@ public static class RoyalMarriageSystem
         return contact >= 0f ? contact >= ConnectivitySystem.Config.diplomacy_min_strength : WarReach.Reachable(kingdom, other);
     }
 
-    // 和亲(见 FrontierRelations)：本国君主的女儿或宗室女嫁给对方君主或储君；成了返回出嫁的人，没有合适的人返回 null
-    public static Actor ArrangeHeqin(Kingdom home, Kingdom other)
+    // 和亲(见 FrontierRelations)：本国君主的女儿或宗室女嫁给对方君主或储君；成了返回出嫁的人，没有合适的人返回 default(Exists 为假)
+    public static PersonView ArrangeHeqin(Kingdom home, Kingdom other)
     {
-        if (home?.data == null || other?.data == null || !home.HasRulerPerson() || !other.HasRulerPerson()) return null;
+        if (home?.data == null || other?.data == null || !home.HasRulerPerson() || !other.HasRulerPerson()) return default;
+        if (PureMapMode.Enabled) return ArrangeHeqinByPerson(home, other);
+        return PersonView.Of(ArrangeHeqinBodies(home, other));
+    }
+
+    // 纯净地图：新郎(对方君主、储君)、新娘(本国君主的女儿、宗室女)都按人挑，按族谱成婚，谁都不落成(2026-12-03 第 7 期收尾；
+    // 以前没有实体的君主当不了新郎，新娘、储君定了亲才落成)
+    private static PersonView ArrangeHeqinByPerson(Kingdom home, Kingdom other)
+    {
+        PersonView groom = new[] { other.RulerPerson(), other.GetHeirPerson() }
+            .FirstOrDefault(person => person.Alive && person.Male && Marriageable(person, other));
+        PersonalClanIdentity groomPerson = groom.Exists ? IdentityOf(groom) : null;
+        if (groomPerson == null) return default;
+        bool Fit(PersonView person)
+        {
+            if (!person.Alive || person.Male || Ruling(person, home) || !Marriageable(person, home)) return false;
+            PersonalClanIdentity identity = IdentityOf(person);
+            return identity != null && identity.id != groomPerson.id && !KinshipRules.AreCloseKin(identity, groomPerson);
+        }
+        // 先君主的女儿，再宗室女(地图上有实体的在前，同实体那一路)
+        SpecificClan royalClan = home.GetEmpire()?.EmpireSpecificClan ?? RulerPersonText.ClanOf(home.RulerPerson());
+        IEnumerable<PersonView> bodies = (home.RulerBody()?.getChildren(false) ?? Enumerable.Empty<Actor>())
+            .Concat(home.GetEmpire()?.EmpireSpecificClan?.AllAliveMembers ?? Enumerable.Empty<Actor>())
+            .Where(actor => actor?.data != null && !actor.isRekt()).Select(PersonView.Of);
+        IEnumerable<PersonView> kin = RulerPersonText.Children(home.RulerPerson()).Concat(KinRoster.Lineage(royalClan))
+            .Where(person => person != null).Select(PersonView.Of);
+        PersonView bride = bodies.Concat(kin).FirstOrDefault(Fit);
+        if (!bride.Exists || !Wed(home, bride, other, groom, log: false)) return default;
+        return bride;
+    }
+
+    private static Actor ArrangeHeqinBodies(Kingdom home, Kingdom other)
+    {
         Actor groom = new[] { other.RulerBody(), other.GetHeir() }
             .FirstOrDefault(actor => actor != null && actor.isSexMale() && Marriageable(actor, other));
         // 储君没有实体(立储不落成)：按族谱判能不能娶，和亲定了才落成
@@ -221,6 +283,61 @@ public static class RoyalMarriageSystem
         if (brideWasVirtual) VirtualGenealogySystem.Unrealize(bride);
         if (groomWasVirtual) VirtualGenealogySystem.Unrealize(groom);
         return null;
+    }
+
+    // 按人成婚(纯净地图)：两边都有实体的照实体结亲(Marry)；否则按族谱成婚(VirtualGenealogySystem.Wed：本宗承嗣的一方为主)，
+    // 谁去谁的国家同 Marry——没有实体的人改族谱记的城(在任的官先卸任)，有实体的照实体搬。成了返回真
+    private static bool Wed(Kingdom home, PersonView royal, Kingdom other, PersonView partner, bool log = true)
+    {
+        if (royal.Body != null && partner.Body != null)
+        {
+            Marry(home, royal.Body, other, partner.Body, log);
+            return royal.Body.lover == partner.Body;
+        }
+        PersonalClanIdentity a = IdentityOf(royal), b = IdentityOf(partner);
+        if (a == null || b == null || a.id == b.id) return false;
+        bool aHeads = a.IsHeirPriority();
+        PersonalClanIdentity head = aHeads ? a : b, spouse = aHeads ? b : a;
+        // 鳏寡的先清掉已故配偶的记录(同 Marry)
+        if (head.hasLover() && head.IsFreeToMarry(-2L)) head.lover = (-1L, -1L);
+        if (spouse.hasLover() && spouse.IsFreeToMarry(-2L)) spouse.lover = (-1L, -1L);
+        if (!VirtualGenealogySystem.Wed(head, spouse)) return false;
+        bool royalRules = Ruling(royal, home), partnerRules = Ruling(partner, other);
+        PersonView mover = default;
+        Kingdom destination = null;
+        if (royalRules && !partnerRules) (mover, destination) = (partner, home);
+        else if (partnerRules && !royalRules) (mover, destination) = (royal, other);
+        else if (!royalRules && !partnerRules)
+            (mover, destination) = !royal.Male ? (royal, other) : (partner, home);
+        if (mover.Exists && destination?.capital != null) Relocate(mover, destination);
+        double now = World.world.getCurWorldTime();
+        home.GetOrCreate().marriage_pacts[other.id] = now;
+        other.GetOrCreate().marriage_pacts[home.id] = now;
+        if (!log) return true;
+        string text = string.Format(LM.Get("royal_marriage_history"), home.GetKingdomName(), royal.Name,
+            other.GetKingdomName(), partner.Name);
+        TranslateHelper.LogEventMessage(text, home);
+        Empire otherEmpire = other.GetEmpire();
+        if (otherEmpire != null && otherEmpire != home.GetEmpire()) otherEmpire.RecordHistory(directContent: text);
+        return true;
+    }
+
+    // 按人搬去对方国家：有实体的照实体；没有实体的在任的官先卸任(城主之位同样是官职)，族谱记的城改成对方都城
+    private static void Relocate(PersonView mover, Kingdom destination)
+    {
+        if (mover.Body != null)
+        {
+            Relocate(mover.Body, destination);
+            return;
+        }
+        OfficeObject held = mover.CurrentOffice;
+        if (held != null && held.ThroneRealm == null)
+        {
+            OfficeIdentity identity = mover.Id > 0 ? PersonExtras.Get(mover.Id)?.officeIdentity : null;
+            if (identity != null && identity.GetOfficeId() == held.OfficeID) identity.RemoveOffice();
+            else held.RemoveActor();
+        }
+        mover.MoveTo(destination.capital);
     }
 
     private static void Marry(Kingdom home, Actor royal, Kingdom other, Actor partner, bool log = true)

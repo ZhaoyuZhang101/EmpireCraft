@@ -338,16 +338,16 @@ public static class HarshRuleSystem
     private static bool StartUprising(Empire empire, City city, float burden, string causeKey)
     {
         Kingdom origin = city.kingdom;
-        Actor leader = city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
+        PersonView leader = PersonView.Of(city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
                                                   actor.isAdult() && !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
-            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-        // 无小人模式：民变由百姓带头，不由城里的官员、城主带头
-        if (CityPopulationSystem.AbstractPopulationEnabled)
-            leader = CityPopulationSystem.SpawnRebelLeader(city) ?? leader;
-        if (leader == null) return false;
+            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault());
+        // 无小人模式：民变由百姓带头，不由城里的官员、城主带头(纯净地图下记一位新人入谱，不生成实体，按人立国，见 RoleRecruit)
+        if (CityPopulationSystem.AbstractPopulationEnabled && RoleRecruit.Rebel(city) is { Exists: true } commoner)
+            leader = commoner;
+        if (!leader.Exists) return false;
         RebellionCauseData cause = RebellionSystem.Capture(origin, city, "rebellion_reason_harsh_rule",
             string.Format(LM.Get("rebellion_harsh_detail"), Cause(causeKey), Mathf.RoundToInt(burden)));
-        Kingdom rebel = city.makeOwnKingdom(leader, pRebellion: true);
+        Kingdom rebel = KingdomFounding.Found(city, leader, rebellion: true);
         if (rebel == null) return false;
         if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
         {

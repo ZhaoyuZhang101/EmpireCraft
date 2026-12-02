@@ -569,6 +569,8 @@ public class OfficeObject
                 {
                     if (actor.city != city) actor.joinCity(city);
                     personalId?.SetOfficeName(GetName(city));
+                    // 历任城主(原版 setLeader 记的账，纯净地图下不设原版城主，这里记)
+                    CityLeaders.NoteAccession(city, actor.getID(), actor.getName());
                     break;
                 }
                 city.setLeader(actor, true);
@@ -680,7 +682,12 @@ public class OfficeObject
         actor_id = id;
         timestamp = World.world.getCurWorldTime();
         // 城主(纯净地图)要住在本城：族谱记下的城跟着改(中枢官不搬家)
-        if (is_local && meta_object is City seat && CityLeaders.DataMode(seat)) person.MoveTo(seat);
+        if (is_local && meta_object is City seat && CityLeaders.DataMode(seat))
+        {
+            person.MoveTo(seat);
+            // 历任城主(同 Install 里实体就任那一处)
+            CityLeaders.NoteAccession(seat, id, person.Name);
+        }
         string empireName = kingdom?.IsInEmpire() == true && kingdom.GetEmpire() != null
             ? kingdom.GetEmpire().GetEmpireName() + " | "
             : "";
@@ -816,6 +823,8 @@ public class OfficeObject
         // 那样不记先君、不排储君、帝国不收页、不记空位间隔。别处来卸的一律改走离位入口(KingdomRulers.Vacate)；
         // KingdomRulers 自己卸的、身故的(RemoveDeceased，身故入口随后办离位)照常
         if (!keepLover && KingdomRulers.InterceptRelease(this)) return;
+        // 城主离任：历任城主里这一任到此为止(原版 removeLeader 记的，纯净地图下由这里记)
+        if (actor_id > 0 && is_local && meta_object is City left) CityLeaders.NoteDeparture(left);
         Actor actor = World.world.units.get(actor_id);
         if (actor == null && actor_id > 0) RetireData();
         if (actor!=null)

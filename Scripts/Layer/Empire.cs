@@ -672,7 +672,7 @@ public class Empire : MetaObject<EmpireData>
 
     // 没有实体的皇帝为办事落成会换单位编号(人物编号跟着换)，而即位登记、本朝记录、权臣记的"哪位皇帝"、篡位者都按编号记：
     // 本朝记录按族谱身份还是他，就把这几处编号跟到现在的编号，不当成换了人(否则每落成一回就补做一次即位、扣一次正统)。
-    // 皇帝一直是实体的(开关没翻、有小人的模式)编号不变，这里什么都不做
+    // 皇帝一直是实体的(有小人的模式、古战)编号不变，这里什么都不做
     private void FollowEmperorRekey(PersonView reigning)
     {
         long now = reigning.Id, identityId = reigning.Identity?.id ?? -1L;
@@ -701,53 +701,8 @@ public class Empire : MetaObject<EmpireData>
     // 同 EmperorLeft(Actor)，名字、宗族、年纪照族谱身份读。identity 是先帝的族谱身份(身故的也还在族谱里)，id 是他在位时的人物编号
     internal void EmperorLeftData(PersonalClanIdentity identity, long id)
     {
-        if (data == null || identity == null && id <= 0) return;
-        PersonView person = identity != null ? PersonView.Of(identity) : PersonView.Of(id, -1L);
-        string name = !string.IsNullOrEmpty(identity?.name) ? identity.name : person.Name;
-        long identityId = identity?.id ?? -1L;
-        bool alive = identity?.is_alive ?? person.Alive;
-        bool protectedDynasty = ConstitutionalSuccessionSystem.ThroneBound(this);
-        SpecificClan previousClan = identity?._specificClan;
-        data.currentHistory ??= new EmpireCraftHistory
-        {
-            id = id,
-            identity_id = identityId,
-            year_name = data.year_name,
-            emperor = name,
-            empire_name = this.GetEmpireName(),
-            empire_full_name = this.GetEmpireFullName(),
-            dynasty_name = this.GetEmpireName(),
-            royal_surname = previousClan?.name ?? "",
-            miaohao_name = "",
-            shihao_name = "",
-            descriptions = new List<HistoryDescription>(),
-            is_republic = NoDynasty,
-            office_title = IsRepublicState ? RepublicSystem.GetHeadOfStateTitle(this)
-                : NoDynasty ? LM.Get(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, CoreKingdom)) : ""
-        };
-        RepairFoundingEmperorMarker();
-        if (data.currentHistory.identity_id <= 0 && data.currentHistory.id == id)
-            data.currentHistory.identity_id = identityId;
-        if (!NoDynasty)
-            this.RecordHistory(
-                alive ? EmpireHistoryType.emperor_left_history : EmpireHistoryType.emperor_die_history,
-                new Dictionary<string, string>()
-                {
-                    ["year_name"] = data.year_name,
-                    ["actor"] = name
-                });
-        data.history_emperrors.Add(name);
-        if (string.IsNullOrWhiteSpace(data.currentHistory.empire_full_name))
-            data.currentHistory.empire_full_name = GetEmpireFullName();
-        // 同 Actor.RemoveEmpire：扩展数据里"是哪朝皇帝"的记号摘掉(按人物编号放，没有实体也在)
-        if (id > 0 && PersonExtras.Get(id) is ActorExtension.ActorExtraData extra) extra.empire_id = -1L;
-        if (!protectedDynasty) data.empire_specific_clan = previousClan?.id ?? -1L;
-        LogService.LogInfo("上一任皇氏族记录:" + (previousClan?.name ?? "无"));
-        data.currentHistory.total_time = Date.getYearsSince(ReignRecordSystem.ReignStart(this, id));
-        ReignRecordSystem.OnReignEnd(this, person, alive);
-        data.history.Add(data.currentHistory);
-        data.currentHistory = null;
-        data.reign_emperor_id = 0L;
+        if (identity == null && id <= 0) return;
+        EmperorLeft(null, identity, id);
     }
 
     // 即位后续：帝国核心换了君主之后的整套处理——即位登记(NewEmperor)、记入个人经历、重立储君、汗位更替之乱、
@@ -1178,14 +1133,25 @@ public class Empire : MetaObject<EmpireData>
     public void EmperorLeft(Actor emperor)
     {
         if (emperor?.data == null) return;
+        EmperorLeft(emperor, emperor.GetPersonalIdentity(), emperor.data.id);
+    }
+
+    // 先帝离位收页(有实体、没有实体的同一份，2026-12-03 7.6 两份合一)：有实体的名字、宗族、生死照实体读，没有的照族谱身份读
+    private void EmperorLeft(Actor emperor, PersonalClanIdentity identity, long id)
+    {
+        if (data == null) return;
+        PersonView person = emperor != null ? PersonView.Of(emperor) : identity != null ? PersonView.Of(identity) : PersonView.Of(id, -1L);
+        string name = emperor != null ? emperor.data.name : !string.IsNullOrEmpty(identity?.name) ? identity.name : person.Name;
+        long identityId = identity?.id ?? -1L;
+        bool alive = emperor != null ? emperor.isAlive() : identity?.is_alive ?? person.Alive;
         bool protectedDynasty = ConstitutionalSuccessionSystem.ThroneBound(this);
-        SpecificClan previousClan = emperor.GetSpecificClan();
+        SpecificClan previousClan = emperor != null ? emperor.GetSpecificClan() : identity?._specificClan;
         data.currentHistory ??= new EmpireCraftHistory
         {
-            id = emperor.data.id,
-            identity_id = emperor.GetPersonalIdentity()?.id ?? -1L,
+            id = id,
+            identity_id = identityId,
             year_name = data.year_name,
-            emperor = emperor.data.name,
+            emperor = name,
             empire_name = this.GetEmpireName(),
             empire_full_name = this.GetEmpireFullName(),
             dynasty_name = this.GetEmpireName(),
@@ -1199,25 +1165,28 @@ public class Empire : MetaObject<EmpireData>
         };
         RepairFoundingEmperorMarker();
         // 收进帝王纪前记下族谱身份(退位、被废后并回人口也认得是他，见 ReignPerson)
-        if (data.currentHistory.identity_id <= 0 && data.currentHistory.id == emperor.data.id)
-            data.currentHistory.identity_id = emperor.GetPersonalIdentity()?.id ?? -1L;
+        if (data.currentHistory.identity_id <= 0 && data.currentHistory.id == id)
+            data.currentHistory.identity_id = identityId;
         if (!NoDynasty)
             this.RecordHistory(
-                emperor.isAlive() ? EmpireHistoryType.emperor_left_history : EmpireHistoryType.emperor_die_history,
+                alive ? EmpireHistoryType.emperor_left_history : EmpireHistoryType.emperor_die_history,
                 new Dictionary<string, string>()
                 {
                     ["year_name"] = data.year_name,
-                    ["actor"] = emperor.data.name
+                    ["actor"] = name
                 });
-        data.history_emperrors.Add(emperor.name);
+        data.history_emperrors.Add(emperor != null ? emperor.name : name);
         if (string.IsNullOrWhiteSpace(data.currentHistory.empire_full_name))
             data.currentHistory.empire_full_name = GetEmpireFullName();
-        emperor.RemoveEmpire();
+        // "是哪朝皇帝"的记号摘掉(没有实体的按人物编号放在扩展数据里)
+        if (emperor != null) emperor.RemoveEmpire();
+        else if (id > 0 && PersonExtras.Get(id) is ActorExtension.ActorExtraData extra) extra.empire_id = -1L;
         if (!protectedDynasty) data.empire_specific_clan = previousClan?.id ?? -1L;
         LogService.LogInfo("上一任皇氏族记录:" + (previousClan?.name ?? "无"));
         // 没来得及补登记就走了的(见 RepairUnregisteredEmperor)：从上一位最后一条记事算起，不连上一位的年数
-        data.currentHistory.total_time = Date.getYearsSince(ReignRecordSystem.ReignStart(this, emperor));
-        ReignRecordSystem.OnReignEnd(this, emperor);
+        data.currentHistory.total_time = Date.getYearsSince(ReignRecordSystem.ReignStart(this, id));
+        if (emperor != null) ReignRecordSystem.OnReignEnd(this, emperor);
+        else ReignRecordSystem.OnReignEnd(this, person, alive);
         data.history.Add(data.currentHistory);
         data.currentHistory = null;
         // 空位：不再有登记在位的君主(0；-1 留给旧档)，同一人复位也照常即位(见 CompleteSuccession)
@@ -4356,15 +4325,6 @@ public class Empire : MetaObject<EmpireData>
         if (PureMapMode.Enabled && currentRegime?.type == RegimeType.LvLing) PresentMinisterForPlot();
     }
 
-    // 权臣控制度每月多涨(同 RulerQualitySystem.MinisterBonus，那边还只收实体；没有实体的皇帝按人物表的资质算)
-    private static int MinisterBonusOf(PersonView emperor) =>
-        emperor.Body != null ? RulerQualitySystem.MinisterBonus(emperor.Body) : RulerQualitySystem.Of(emperor) switch
-        {
-            RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous => 2,
-            RulerQualitySystem.Grade.Dissolute => 1,
-            _ => 0
-        };
-
     private void UpdatePowerfulMinisterProgress(Regime currentRegime)
     {
         // 皇帝按人读(没有实体的皇帝照样被权臣架空，见 KingdomRulers)
@@ -4473,7 +4433,7 @@ public class Empire : MetaObject<EmpireData>
             HasStrongEmperor(), IsRegencyEnding(), HasVulnerableNewEmperor(),
             PowerfulMinisterRules.IsMandateCollapsed(Mandate));
         // 庸弱、昏聩、荒淫之君在位，权臣(外戚)坐大更快(见 RulerQualitySystem)
-        if (monthlyChange > 0) monthlyChange += MinisterBonusOf(emperor);
+        if (monthlyChange > 0) monthlyChange += RulerQualitySystem.MinisterBonus(emperor);
         // 一派独大(文臣专权、外戚干政等)，这一派的人做权臣更快，强势皇帝也压不太住(见 FactionBalanceSystem)
         monthlyChange += MinisterImbalanceBonus(candidate);
         monthlyChange = PowerfulMinisterRules.ApplyMandate(monthlyChange, Mandate);

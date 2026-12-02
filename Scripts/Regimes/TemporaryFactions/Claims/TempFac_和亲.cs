@@ -45,13 +45,13 @@ public class TempFac_和亲 : TemporaryFaction
         Kingdom target = GetKingdomTarget();
         if (core != null && target?.data != null && !target.isRekt())
         {
-            Actor bride = RoyalMarriageSystem.ArrangeHeqin(core, target);
+            PersonView bride = RoyalMarriageSystem.ArrangeHeqin(core, target);
             empire.data.diplomatic_pacts[target.id] = World.world.getCurWorldTime();
             if (core.isInWarWith(target)) core.EndWarWith(target);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Officer, -2f);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Army, 3f);
-            CompletionOutcome = string.Format(LM.Get(bride != null ? "claim_outcome_和亲_done" : "claim_outcome_和亲_pact"),
-                target.GetKingdomName(), bride?.getName() ?? "");
+            CompletionOutcome = string.Format(LM.Get(bride.Exists ? "claim_outcome_和亲_done" : "claim_outcome_和亲_pact"),
+                target.GetKingdomName(), bride.Exists ? bride.Name : "");
         }
         End();
     }

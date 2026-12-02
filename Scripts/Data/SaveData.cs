@@ -104,4 +104,8 @@ public class SaveData
     public EmpireCraft.Scripts.GeneralSystems.TechCalendarSave world_map_tech_calendar;
     // 时代锁定：科技至多到这一档时代，0 不锁(终端管理员定，见 TechnologySystem.EraLock)
     public int era_lock_tier;
+    // 纯净地图下旧版留下的朝堂实体已按 7.6 口径并回(见 CourtBodies)：有这个标记的档读档时不再转换、不再备份；旧档为假
+    public bool court_bodies_converted;
+    // 纯净地图下为办事落成的人的租约(单位编号 → 落成时刻，见 CourtBodies.Lease)；没有为 null
+    public Dictionary<long, double> court_leases;
 }

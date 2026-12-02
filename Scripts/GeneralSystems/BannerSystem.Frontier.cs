@@ -57,10 +57,11 @@ public static partial class BannerSystem
             .OrderBy(member => member.id).FirstOrDefault();
         if (league == null) return;
         // 两头都嫁：宗女下嫁外藩，外藩之女入宫
-        Actor bride = Randy.randomChance(0.5f) ? RoyalMarriageSystem.ArrangeHeqin(core, league) : RoyalMarriageSystem.ArrangeHeqin(league, core);
-        bride ??= RoyalMarriageSystem.ArrangeHeqin(core, league) ?? RoyalMarriageSystem.ArrangeHeqin(league, core);
-        if (bride == null) return;
-        string text = string.Format(LM.Get("banner_league_marriage_history"), empire.GetEmpireName(), league.GetKingdomName(), bride.getName());
+        PersonView bride = Randy.randomChance(0.5f) ? RoyalMarriageSystem.ArrangeHeqin(core, league) : RoyalMarriageSystem.ArrangeHeqin(league, core);
+        if (!bride.Exists) bride = RoyalMarriageSystem.ArrangeHeqin(core, league);
+        if (!bride.Exists) bride = RoyalMarriageSystem.ArrangeHeqin(league, core);
+        if (!bride.Exists) return;
+        string text = string.Format(LM.Get("banner_league_marriage_history"), empire.GetEmpireName(), league.GetKingdomName(), bride.Name);
         empire.RecordHistory(directContent: text, kingdomId: core.id);
         TranslateHelper.LogEventOnly(text, core);
     }

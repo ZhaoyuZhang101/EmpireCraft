@@ -238,23 +238,24 @@ public static partial class PapacySystem
         KnightOrderData order = Orders(religion).FirstOrDefault(item => item.state_kingdom_id < 0 && Host(item) != null);
         PersonView person = order == null ? default : GrandMasterPerson(order);
         if (order == null || !person.Exists || holy?.data == null) return false;
-        // 要他在圣地立国为君了才落成(并回人口的虚拟族人)；立国不成的当场并回人口
-        bool fresh = false;
-        Actor master = person.Body ?? PersonRef.Take(person.Identity, actor => actor.isAlive() && !actor.IsRulerPerson(), out fresh);
-        if (master == null) return false;
+        // 纯数据君主的世界里按人立国不落成；别的照旧要他在圣地立国为君了才落成，立国不成的当场并回人口(见 KingdomFounding.Found)
+        if (!person.Alive || person.Body == null && KingdomRulers.IsRuler(person)) return false;
         Kingdom former = Host(order);
-        City origin = master.city;
-        master.joinCity(holy);
+        City origin = person.City;
+        person.MoveTo(holy);
         // 圣战收复圣地(战果)：不许自立的闸放行(见 SecessionGate)
-        Kingdom state = SecessionGate.Sanctioned(() => holy.makeOwnKingdom(master, false, false));
+        Kingdom state = SecessionGate.Sanctioned(() =>
+            KingdomFounding.Found(holy, person, fit: actor => actor.isAlive() && !actor.IsRulerPerson()));
         if (state?.data == null)
         {
-            // 立国不成：先挪回原来的城再并回人口——不然族谱记的所在城成了圣地，次年按"不在驻在国"另选大团长
-            if (origin?.data != null && !origin.isRekt() && origin != holy && master.city != origin) master.joinCity(origin);
-            PersonRef.Release(master, fresh);
+            // 立国不成：挪回原来的城——不然族谱记的所在城成了圣地，次年按"不在驻在国"另选大团长
+            if (origin?.data != null && !origin.isRekt() && origin != holy && person.City != origin) person.MoveTo(origin);
             return false;
         }
-        order.grand_master_id = master.id;
+        // 为立国刚落成的换了编号：按新君认
+        PersonView seated = state.RulerPerson();
+        order.grand_master_id = seated.Exists && seated.Identity != null && seated.Identity == person.Identity ? seated.Id : person.Id;
+
         holy.setReligion(religion);
         state.data.name = order.name;
         order.state_kingdom_id = state.id;

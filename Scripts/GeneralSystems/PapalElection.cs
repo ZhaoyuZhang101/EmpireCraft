@@ -37,15 +37,21 @@ public static class PapalElection
             Actor pick = imposed
                 ? Pick(new[] { patron.CoreKingdom.capital }, RulerPersonText.ClanOf(patron.EmperorPerson))
                 : Pick(Conclave(kingdom, religion), null);
+            // 挑不出人：从圣城人口里出一位(纯净地图下记一位新人入谱，这时落成，没坐上并回，见 RoleRecruit)
+            bool fresh = false;
             if (pick == null)
             {
                 imposed = false;
-                pick = CityPopulationSystem.SpawnOfficial(kingdom.capital, kingdom);
+                pick = RoleRecruit.Body(kingdom.capital, kingdom, out fresh);
             }
             if (pick == null) return false;
             if (pick.city != kingdom.capital) pick.joinCity(kingdom.capital);
             GraceEdictService.Crown(kingdom, pick);
-            if (!KingdomRulers.IsRulerOf(PersonView.Of(pick), kingdom)) return false;
+            if (!KingdomRulers.IsRulerOf(PersonView.Of(pick), kingdom))
+            {
+                PersonRef.Release(pick, fresh);
+                return false;
+            }
             if (!pick.hasTrait("cleric")) pick.addTrait("cleric");
             if (pick.religion != religion) pick.setReligion(religion);
             ReligionExtension.ReligionExtraData data = religion.GetOrCreate();

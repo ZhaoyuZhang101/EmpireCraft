@@ -73,8 +73,10 @@ public static partial class TerminalHost
         {
             get
             {
-                // 上一轮取的实体这会儿已并回人口(纯数据君主办完事就并回)：当场重取，不拿着没了的实体读写
-                if (_who.Body != null && !PersonRef.Alive(_who.Body) && RulerId >= 0 && WorldReady()) _who = SeatPerson(this);
+                // 上一轮取的实体这会儿已并回人口(纯数据君主办完事就并回)：当场重取，不拿着没了的实体读写。
+                // 只在主线程重取(网络线程拼席位名时也会读这里，重取要读世界、改席位)；别的线程照上一轮的，主线程下一轮自会理
+                if (_who.Body != null && FrameStamp.OnMainThread && !PersonRef.Alive(_who.Body) && RulerId >= 0 && WorldReady())
+                    _who = SeatPerson(this);
                 return _who;
             }
             set => _who = value;
@@ -703,7 +705,7 @@ public static partial class TerminalHost
             // 手机上只能在没有所领之君的时候挑(在位的君主要换，得回电脑前)
             Commands.Enqueue(() =>
             {
-                if (!mine.Held && WorldReady()) Assign(mine, id);
+                if (!mine.Held && WorldReady()) Assign(mine, Listed(id));
                 mine.NextState = 0f;
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
@@ -968,6 +970,18 @@ public static partial class TerminalHost
         public int Cities, Age;
     }
 
+    // 名单上发出去的人物编号 → 族谱编号(手机拿着名单点选，这期间那位君主恰好落成或并回换了编号，按族谱找回眼下的编号)
+    private static readonly ConcurrentDictionary<long, long> ListedKin = new();
+
+    // 手机点选的编号：还认得出就用它；认不出(换了编号)按名单发出时记的族谱编号找回眼下的编号
+    private static long Listed(long id)
+    {
+        if (id < 0 || PersonView.Of(id, -1L).Alive) return id;
+        if (!ListedKin.TryGetValue(id, out long kin) || kin <= 0) return id;
+        PersonView person = PersonView.Of(EmpireCraft.Scripts.System.SpecificClanManager.getPerson(kin));
+        return person.Alive && person.Id > 0 ? person.Id : id;
+    }
+
     // 在世的君主(皇帝、国王、帝国里的成员国君主都算)，城多的在前；TakenBy 是领着他的席位的称呼
     public static List<RulerInfo> Rulers()
     {
@@ -979,6 +993,11 @@ public static partial class TerminalHost
             // 君主按人列(纯数据君主也能领，编号是人物编号)
             PersonView ruler = kingdom.RulerPerson();
             if (!ruler.Alive || ruler.Id <= 0) continue;
+            if (ruler.Identity != null)
+            {
+                if (ListedKin.Count >= 4096) ListedKin.Clear();
+                ListedKin[ruler.Id] = ruler.Identity.id;
+            }
             Seat taken = TakenBy(ruler.Id);
             // 天下按都城所在的帝国核心算；帝国里的行政区跟着中央归同一个天下
             Empire empire = kingdom.GetEmpire();

@@ -76,6 +76,8 @@ public partial class Actor : global::BaseSimObject, global::ILoadable<global::Ac
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean canFallInLoveWith(global::Actor pTarget) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::canFallInLoveWith"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean canHavePrejudice() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::canHavePrejudice"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void cancelAllBeh() { global::EmpireCraft.Server.Shim.Miss("Actor::cancelAllBeh"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean changeHappiness(global::System.String pID, global::System.Int32 pValue = (global::System.Int32)(0)) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::changeHappiness"); }
@@ -113,6 +115,8 @@ public partial class Actor : global::BaseSimObject, global::ILoadable<global::Ac
     public global::ai.ExecuteEvent goTo(global::WorldTile pTile, global::System.Boolean pPathOnWater = false, global::System.Boolean pWalkOnBlocks = false, global::System.Boolean pWalkOnLava = false, global::System.Int32 pLimitPathfindingRegions = (global::System.Int32)(0)) { return global::EmpireCraft.Server.Shim.Miss<global::ai.ExecuteEvent>("Actor::goTo"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean hasReachedOffspringLimit() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::hasReachedOffspringLimit"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean hasXenophiles() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::hasXenophiles"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean hasXenophobic() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("Actor::hasXenophobic"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -252,6 +256,8 @@ public partial class ActorAsset : global::BaseUnlockableAsset
     public global::BuildingAsset getBuildingDockAsset() { return global::EmpireCraft.Server.Shim.Miss<global::BuildingAsset>("ActorAsset::getBuildingDockAsset"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.String getLocalizedName() { return global::EmpireCraft.Server.Shim.Miss<global::System.String>("ActorAsset::getLocalizedName"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.String getNameTemplate(global::MetaType pType) { return global::EmpireCraft.Server.Shim.Miss<global::System.String>("ActorAsset::getNameTemplate"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::UnityEngine.Sprite getSpriteIcon() { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.Sprite>("ActorAsset::getSpriteIcon"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -413,7 +419,9 @@ public partial class ActorTextureSubAsset
 }
 public partial class ActorTrait : global::BaseTrait<global::ActorTrait>
 {
+    public global::System.Int32 opposite_trait_mod;
     public global::System.Int32 rate_birth;
+    public global::System.Int32 same_trait_mod;
     public global::TraitType type = (global::TraitType)(2);
     public ActorTrait() { }
 }
@@ -428,6 +436,8 @@ public partial class ActorTraitGroupLibrary : global::BaseCategoryLibrary<global
 public partial class ActorTraitLibrary : global::BaseTraitLibrary<global::ActorTrait>
 {
     public const global::System.Int32 COMBAT_SKILLS_AMOUNT = (global::System.Int32)(5);
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Int32 checkTraitsMod(global::Actor pMain, global::Actor pTarget) { return global::EmpireCraft.Server.Shim.Miss<global::System.Int32>("ActorTraitLibrary::checkTraitsMod"); }
     public ActorTraitLibrary() { }
 }
 public partial class ActorVisibleDataArray
@@ -757,6 +767,7 @@ public partial class BaseSystemData : global::System.IDisposable
     public global::System.Double died_time { get; set; }
     public global::System.Int64 id { get; set; } = -1L;
     public global::System.String name { get; set; }
+    public global::System.Int64 name_culture_id { get; set; } = -1L;
     public void Dispose() { }
     public BaseSystemData() { }
 }
@@ -778,6 +789,7 @@ public partial class BaseTraitLibrary<T> : global::BaseLibraryWithUnlockables<T>
 public partial class BaseTrait<TTrait> : global::BaseAugmentationAsset where TTrait : global::BaseTrait<TTrait>
 {
     public global::System.Collections.Generic.List<global::System.String> opposite_list = new();
+    public global::System.Collections.Generic.HashSet<TTrait> opposite_traits = new();
     public global::System.String special_locale_description;
     public BaseTrait() { }
 }
@@ -1392,6 +1404,8 @@ public partial class City : global::MetaObject<global::CityData>
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isArmyOverLimit() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("City::isArmyOverLimit"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.Boolean isConnectedToCapital() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("City::isConnectedToCapital"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isValidTargetForWar() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("City::isValidTargetForWar"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isZoneToClaimStillGood(global::Actor pActor, global::TileZone pZone, global::WorldTile pCityTile) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("City::isZoneToClaimStillGood"); }
@@ -1460,6 +1474,7 @@ public partial class CityBuildOrderAsset : global::Asset
 }
 public partial class CityData : global::MetaObjectData
 {
+    public global::System.Collections.Generic.List<global::LeaderEntry> past_rulers = new();
     public global::System.Single timer_supply;
     public global::System.Double timestamp_kingdom;
     public global::System.Int32 total_leaders;
@@ -1679,6 +1694,8 @@ public partial class Culture : global::MetaObjectWithTraits<global::CultureData,
     public void cloneAndEvolveOnomastics(global::Culture pFrom) { global::EmpireCraft.Server.Shim.Miss("Culture::cloneAndEvolveOnomastics"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void createCulture(global::Actor pActor, global::System.Boolean pAddDefaultTraits) { global::EmpireCraft.Server.Shim.Miss("Culture::createCulture"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.String getNameTemplate(global::MetaType pType) { return global::EmpireCraft.Server.Shim.Miss<global::System.String>("Culture::getNameTemplate"); }
     public Culture() { }
 }
 public partial class CultureBanner : global::BannerGeneric<global::Culture, global::CultureData>
@@ -2120,6 +2137,7 @@ public partial class GameStatsData
 {
     public global::System.Int64 citiesConquered;
     public global::System.Int64 citiesRebelled;
+    public global::System.Int64 kingdomsCreated;
     public global::System.Int64 peacesMade;
     public GameStatsData() { }
 }
@@ -2753,6 +2771,7 @@ public partial class MapBox : global::UnityEngine.MonoBehaviour
     public global::PlotManager plots;
     public global::ReligionManager religions;
     public global::SaveManager save_manager;
+    public global::SubspeciesManager subspecies;
     public global::System.Collections.Generic.HashSet<global::WorldTile> tiles_dirty = new();
     public global::WorldTile[] tiles_list;
     public global::LoadingScreen transition_screen;
@@ -2843,6 +2862,8 @@ public partial class MapStats
     public global::System.Int64 citiesRebelled;
     public global::System.Single current_age_progress;
     public global::System.Int64 id_unit = 1L;
+    public global::System.Int64 kingdomsCreated;
+    public global::System.Int64 life_dna = 1L;
     public global::System.String name = "WorldBox";
     public global::System.Int64 peacesMade;
     public global::System.Int64 population;
@@ -2862,6 +2883,8 @@ public partial class MetaObjectWithTraits<TData, TBaseTrait> : global::MetaObjec
 {
     public virtual global::System.String species_id { get; set; }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public override global::ActorAsset getActorAsset() { global::EmpireCraft.Server.Shim.Miss("MetaObjectWithTraits`2::getActorAsset"); return base.getActorAsset(); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Collections.Generic.IReadOnlyCollection<TBaseTrait> getTraits() { return global::EmpireCraft.Server.Shim.Miss<global::System.Collections.Generic.IReadOnlyCollection<TBaseTrait>>("MetaObjectWithTraits`2::getTraits"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public override void loadData(TData pData) { global::EmpireCraft.Server.Shim.Miss("MetaObjectWithTraits`2::loadData"); base.loadData(pData); }
@@ -2875,6 +2898,8 @@ public partial class MetaObject<TData> : global::CoreSystemObject<TData>, global
     public MetaObject() { }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public virtual void forceConvertSameSpeciesAroundUnit(global::Actor pActorMain) { global::EmpireCraft.Server.Shim.Miss("MetaObject`1::forceConvertSameSpeciesAroundUnit"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public virtual global::System.Boolean hasUnits() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("MetaObject`1::hasUnits"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Boolean isCursorOver() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("MetaObject`1::isCursorOver"); }
 }
@@ -3890,6 +3915,11 @@ public partial class SubspeciesData : global::MetaObjectData
     public global::System.String species_id = "human";
     public SubspeciesData() { }
 }
+public partial class SubspeciesManager : global::MetaSystemManager<global::Subspecies, global::SubspeciesData>
+{
+    public const global::System.Single UNSTABLE_GENOME_INTERVAL = 300f;
+    public SubspeciesManager() { }
+}
 public partial class SubspeciesTrait : global::BaseTrait<global::SubspeciesTrait>
 {
     public global::System.Collections.Generic.List<global::System.String> skin_warrior = new();
@@ -4830,6 +4860,12 @@ namespace ai.behaviours
     public partial class CityBehCheckAttackZone : global::BehaviourActionCity
     {
         public CityBehCheckAttackZone() { }
+    }
+    public partial class CityBehCheckDestruction : global::BehaviourActionCity
+    {
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public override global::ai.behaviours.BehResult execute(global::City pCity) { global::EmpireCraft.Server.Shim.Miss("ai.behaviours.CityBehCheckDestruction::execute"); return base.execute(pCity); }
+        public CityBehCheckDestruction() { }
     }
     public partial class CityBehCheckLeader : global::BehaviourActionCity
     {

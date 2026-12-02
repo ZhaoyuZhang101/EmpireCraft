@@ -311,11 +311,13 @@ public static class FamousTalentSystem
                 if (general.Body != null) RenownSystem.OnBattle(general.Body, fame);
                 else general.AddRenown(Mathf.RoundToInt(fame));
             }
-            Actor commander = WarCommandSystem.Commander(kingdom);
-            if (commander != null && commanders.Add(commander.id))
+            // 战争统帅：有实体的照旧；纯净地图下挂帅的多是纯数据人(见 WarCommandSystem.CommanderPerson)，按人记功与名望
+            PersonView commander = WarCommandSystem.CommanderPerson(kingdom);
+            if (commander.Alive && commanders.Add(commander.Id))
             {
                 Credit(commander, TalentKind.General, fame * CommanderShare, deed, cityName);
-                RenownSystem.OnBattle(commander, fame * CommanderShare);
+                if (commander.Body != null) RenownSystem.OnBattle(commander.Body, fame * CommanderShare);
+                else commander.AddRenown(Mathf.RoundToInt(fame * CommanderShare));
             }
         }
     }
@@ -350,7 +352,7 @@ public static class FamousTalentSystem
     {
         // 统领实体，或挂名的统领本人在地图上
         if (CorpsSystem.CorpsOf(actor) is CorpsData corps) return string.Format(LM.Get("talent_post_general"), CorpsSystem.Name(corps));
-        if (WarCommandSystem.Commander(kingdom) == actor)
+        if (actor != null && WarCommandSystem.CommanderPerson(kingdom).Id == actor.getID())
         {
             string title = WarCommandSystem.TitleOf(kingdom);
             if (!string.IsNullOrEmpty(title)) return title;

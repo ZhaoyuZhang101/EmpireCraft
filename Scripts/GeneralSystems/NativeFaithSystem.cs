@@ -206,13 +206,16 @@ public static class NativeFaithSystem
     }
 
     // 立教者：本城城主，没有就从本城人口里补一位(见 CityPopulationSystem.SpawnOfficial)，再没有才是都城的君主。
-    // 城主纯净地图下多是纯数据人(见 CityLeaders)：这时落成(fresh 为真)，没立成并回人口
+    // 城主纯净地图下多是纯数据人(见 CityLeaders)：这时落成(fresh 为真)，没立成并回人口；
+    // 纯净地图下"从人口补一位"也不生成实体：记一位新人入谱，这时落成给原版立教当底子，办完并回(见 RoleRecruit)
     private static Actor Founder(City city, out bool fresh)
     {
         Actor leader = CityLeaderSummon.Take(city, actor => Alive(actor) && actor.hasCulture() && actor.city == city, out fresh);
         if (leader != null) return leader;
-        Actor official = CityPopulationSystem.SpawnOfficial(city, city.kingdom);
+        Actor official = RoleRecruit.Body(city, city.kingdom, out fresh);
         if (Alive(official) && official.hasCulture()) return official;
+        if (official != null) PersonRef.Release(official, fresh);
+        fresh = false;
         // 君主也可能是纯数据人(见 KingdomRulers)：同城主，这时落成，没立成由调用处并回
         return city.isCapitalCity()
             ? KingdomRulerSummon.Take(city.kingdom, actor => Alive(actor) && actor.hasCulture(), out fresh)

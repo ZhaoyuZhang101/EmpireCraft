@@ -83,6 +83,9 @@ public static class RulerKeys
                 KingdomExtension.KingdomExtraData extra = kingdom.GetOrCreate();
                 if (extra == null) continue;
                 Follow(ref extra.main_crime_actor_id);
+                // 战时统帅、粮草官(见 WarCommandSystem)：并回人口后又为别的事落成换了编号，照旧在职，不当出缺另拜
+                Follow(ref extra.war_commander_id);
+                Follow(ref extra.war_quartermaster_id);
                 if (extra.steppe != null)
                 {
                     Follow(ref extra.steppe.prestige_ruler_id);

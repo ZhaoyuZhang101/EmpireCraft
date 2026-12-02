@@ -98,6 +98,7 @@ public abstract class TemporaryFaction
     public void RunExecute()
     {
         ExecutedThisRun = true;
+        PresentFoldedTarget();
         Execute();
         if (CooldownYears > 0) MarkDone();
     }
@@ -604,6 +605,12 @@ public abstract class TemporaryFaction
             case MetaType.Unit:
                 actor = GetActorTarget();
                 kingdom = actor?.kingdom;
+                // 并回了人口的目标按人认(见 FoldedTarget)
+                if (actor == null && FoldedTarget())
+                {
+                    subject = PersonView.Of(TargetID, -1L);
+                    kingdom = subject.Kingdom;
+                }
                 return;
             default:
                 if (TargetType == MetaTypeExtension.KingdomTitle)
@@ -941,12 +948,25 @@ public abstract class TemporaryFaction
     private bool PreviewingUnrealized() => (ClaimTargetRules.Previewing || DefersUnitTarget) && TargetID > 0 &&
                                            PersonView.Of(TargetID, -1L).Virtual;
 
+    // 交付时落成的人物目标、议决期间并回了人口(纯净地图下办事租约过了就并，见 CourtBodies)：人还在，诉求照旧，施行时再落成
+    private bool FoldedTarget() => PureMapMode.Enabled && TargetType == MetaType.Unit && TargetID > 0 &&
+                                   PersonView.Of(TargetID, -1L).Virtual;
+
+    // 施行前(RunExecute)：并回了人口的人物目标这时落成，改记新编号(施行时才落成的决议各自落成，不在这里)
+    private void PresentFoldedTarget()
+    {
+        if (DefersUnitTarget || GetActorTarget() != null || !FoldedTarget()) return;
+        PersonalClanIdentity identity = PersonView.Of(TargetID, -1L).Identity;
+        Actor body = identity == null ? null : PersonRef.Take(identity, null, out _);
+        if (body != null) SetActorTarget(body);
+    }
+
     public bool CheckTarget()
     {
         bool exists = TargetType switch
         {
             MetaType.None => !RequireCrimeTarget,
-            MetaType.Unit => GetActorTarget() != null && !GetActorTarget().isRekt() || PreviewingUnrealized(),
+            MetaType.Unit => GetActorTarget() != null && !GetActorTarget().isRekt() || PreviewingUnrealized() || FoldedTarget(),
             MetaType.Kingdom => GetKingdomTarget() != null && !GetKingdomTarget().isRekt(),
             MetaType.City => GetCityTarget() != null && !GetCityTarget().isRekt(),
             MetaType.Religion => GetReligionTarget() != null && !GetReligionTarget().isRekt(),

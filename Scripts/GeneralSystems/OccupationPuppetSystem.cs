@@ -171,8 +171,8 @@ public static class OccupationPuppetSystem
         EmpireCore core = cities[0].GetEmpireCore();
         City seat = cities.FirstOrDefault(city => core != null && core.GetCoreCapital() == city) ??
                     cities.OrderByDescending(PeaceTermRules.CityValue).First();
-        Actor leader = Collaborator(seat, occupier);
-        if (leader == null) return null;
+        PersonView leader = Collaborator(seat, occupier);
+        if (!leader.Exists) return null;
         // 法理用了国名的(剧本里没写地区的国按国名立的法理，如"蒙古军政府")：改用法理首府、本城的名，免得叫"蒙古军政府自治政府"
         string region = seat.GetTitle()?.data?.name;
         if (string.IsNullOrWhiteSpace(region) || PolityLike(region)) region = seat.GetTitle()?.GetTitleProvinceName();
@@ -180,7 +180,7 @@ public static class OccupationPuppetSystem
         string name = string.Format(LM.Get("occupation_puppet_name"), region);
         Kingdom puppet = PuppetStateSystem.Found(occupier, seat, cities, leader, name);
         if (puppet == null) return null;
-        string text = string.Format(LM.Get("occupation_puppet_history"), occupier.GetKingdomName(), leader.getName(), seat.GetCityName(),
+        string text = string.Format(LM.Get("occupation_puppet_history"), occupier.GetKingdomName(), leader.Name, seat.GetCityName(),
             puppet.GetKingdomName());
         EventRecorder.Record(occupier, text, leader);
         TranslateHelper.LogEventMessage(text, occupier);
@@ -189,8 +189,9 @@ public static class OccupationPuppetSystem
     }
 
     // 领头的本地人：城里本族的成年名人，奉行主国执政理念的先(见 PuppetStateSystem.MasterIdeology)，再按声望；
-    // 没有就从城里推举一位读书人(无小人模式)。立了傀儡以后领头人的理念照主国改(见 PuppetStateSystem.SyncIdeology)
-    private static Actor Collaborator(City seat, Kingdom occupier)
+    // 没有就从城里推举一位读书人(无小人模式；纯数据君主的世界里记一位新人入谱，不生成实体，见 PersonRecruit)。
+    // 立了傀儡以后领头人的理念照主国改(见 PuppetStateSystem.SyncIdeology)
+    private static PersonView Collaborator(City seat, Kingdom occupier)
     {
         string culture = CultureService.GetMainCulture(seat, initialize: false);
         PartyIdeology ideology = PuppetStateSystem.MasterIdeology(occupier);
@@ -199,9 +200,18 @@ public static class OccupationPuppetSystem
                             actor.CanFoundCivKingdom() &&
                             CultureService.SameKin(CultureService.GetActorCulture(actor), culture))
             .OrderByDescending(actor => IdeologyPopulationSystem.Get(actor) == ideology ? 1 : 0)
-            .ThenByDescending(actor => CityPopulationSystem.IsNotable(actor) ? 1 : 0).ThenByDescending(actor => actor.renown)
+            .ThenByDescending(actor => CityPopulationSystem.IsCourtFigure(actor) ? 1 : 0).ThenByDescending(actor => actor.renown)
             .FirstOrDefault();
-        return local ?? (CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.SpawnScholar(seat) : null);
+        if (local != null) return PersonView.Of(local);
+        if (!CityPopulationSystem.AbstractPopulationEnabled) return default;
+        if (KingdomFounding.Available(seat))
+        {
+            var recruit = PersonRecruit.Record(seat, PersonRecruit.Kind.Scholar);
+            return recruit == null ? default : PersonView.Of(recruit);
+        }
+        Actor scholar = CityPopulationSystem.SpawnScholar(seat);
+        return scholar == null ? default : PersonView.Of(scholar);
+
     }
 
     #endregion

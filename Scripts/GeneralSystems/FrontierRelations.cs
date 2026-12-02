@@ -81,11 +81,11 @@ public static class FrontierRelations
             RepublicSystem.IsRepublic(empire) || UnityEngine.Random.value >= HeqinChance) return;
         bool raided = RaidedWithin(core, HeqinRaidYears);
         if (!raided && WarSituation.Power(khan) < WarSituation.Power(empire) * HeqinPowerShare) return;
-        Actor bride = RoyalMarriageSystem.ArrangeHeqin(core, khan);
+        PersonView bride = RoyalMarriageSystem.ArrangeHeqin(core, khan);
         khan.JoinGivenAlliance(empire);
         khan.EndWarWith(core);
-        string text = bride != null
-            ? string.Format(LM.Get("frontier_heqin_history"), empire.GetEmpireName(), bride.getName(), khan.GetKingdomName())
+        string text = bride.Exists
+            ? string.Format(LM.Get("frontier_heqin_history"), empire.GetEmpireName(), bride.Name, khan.GetKingdomName())
             : string.Format(LM.Get("frontier_heqin_plain_history"), empire.GetEmpireName(), khan.GetKingdomName());
         empire.RecordHistory(directContent: text, kingdomId: core.id);
         khan.GetEmpire()?.RecordHistory(directContent: text, kingdomId: khan.id);

@@ -941,16 +941,16 @@ public static class LandEconomySystem
         CityExtension.CityExtraData data = EnsureData(city);
         if (data.last_land_rebellion_timestamp >= 0d &&
             Date.getYearsSince(data.last_land_rebellion_timestamp) < RebellionCooldownYears) return false;
-        Actor leader = city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
+        PersonView leader = PersonView.Of(city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
                                                   actor.CanFoundCivKingdom())
-            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-        // 无小人模式：城里没有农民实体，从背景人口里生成带头的人
-        leader ??= CityPopulationSystem.SpawnRebelLeader(city);
-        if (leader == null) return false;
+            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault());
+        // 无小人模式：城里没有农民实体，从背景人口里出带头的人(纯净地图下记一位新人入谱，不生成实体，按人立国，见 RoleRecruit)
+        if (!leader.Exists) leader = RoleRecruit.Rebel(city);
+        if (!leader.Exists) return false;
         Kingdom origin = city.kingdom;
         RebellionCauseData rebellionCause = RebellionSystem.Capture(origin, city, "rebellion_reason_land",
             string.Format(LM.Get("land_rebellion_cause"), city.GetCityName(), ratio * 100f));
-        Kingdom rebel = city.makeOwnKingdom(leader, pRebellion: true);
+        Kingdom rebel = KingdomFounding.Found(city, leader, rebellion: true);
         if (rebel == null) return false;
         if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
         {
@@ -993,11 +993,12 @@ public static class LandEconomySystem
         int cooldown = disaster ? DisasterRebellionCooldownYears : RebellionCooldownYears;
         if (data.last_land_rebellion_timestamp >= 0d &&
             Date.getYearsSince(data.last_land_rebellion_timestamp) < cooldown) return null;
-        Actor leader = city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
+        PersonView leader = PersonView.Of(city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
                                                   actor.CanFoundCivKingdom())
-            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-        leader ??= CityPopulationSystem.SpawnRebelLeader(city);
-        if (leader == null) return null;
+            .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault());
+        // 城里没有农民实体：纯净地图下记一位新人入谱带头(不生成实体，按人立国，见 RoleRecruit)
+        if (!leader.Exists) leader = RoleRecruit.Rebel(city);
+        if (!leader.Exists) return null;
         Kingdom origin = city.kingdom;
         // 民怨、灾级在分城之前读(分出去以后本城就不归原国了)
         float grievance = FamineUnrestSystem.FervorFactor(origin);
@@ -1006,7 +1007,7 @@ public static class LandEconomySystem
             ? string.Format(LM.Get("disaster_rebellion_cause"), city.GetCityName(), DisasterSystem.KindName(city), years)
             : string.Format(LM.Get("famine_rebellion_cause"), city.GetCityName(), years);
         RebellionCauseData rebellionCause = RebellionSystem.Capture(origin, city, "rebellion_reason_famine", cause);
-        Kingdom rebel = city.makeOwnKingdom(leader, pRebellion: true);
+        Kingdom rebel = KingdomFounding.Found(city, leader, rebellion: true);
         if (rebel == null) return null;
         if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
         {
@@ -1099,13 +1100,14 @@ public static class LandEconomySystem
         return false;
     }
 
-    private static void RecordRebellionHistory(Kingdom kingdom, string content, Actor actor = null)
+    // 带头的人按人记(纯净地图下多是新入谱、没有实体的人，见 RoleRecruit)
+    private static void RecordRebellionHistory(Kingdom kingdom, string content, PersonView actor = default)
     {
         Empire empire = kingdom?.GetEmpire();
         if (empire != null)
-            empire.RecordHistory(directContent: content, actorId: actor?.id ?? kingdom.RulerPerson().Id,
+            empire.RecordHistory(directContent: content, actorId: actor.Exists ? actor.Id : kingdom.RulerPerson().Id,
                 kingdomId: kingdom.id);
-        if (actor != null) actor.RecordPersonalHistory(content, "peasant_land_rebellion");
+        if (actor.Exists) actor.Note(content, "peasant_land_rebellion");
         else if (kingdom.RulerPerson() is { Exists: true } lord) lord.Note(content, "peasant_land_rebellion");
     }
 

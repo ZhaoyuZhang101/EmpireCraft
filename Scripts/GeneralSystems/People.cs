@@ -336,6 +336,8 @@ public static class People
             if (trait?.id != null) person.traits.Add(trait.id);
         person.religion = data.religion;
         person.culture = data.culture;
+        person.subspecies = actor.subspecies?.id ?? data.subspecies;
+        person.language = actor.language?.id ?? data.language;
         person.species = actor.asset.id;
         person.skin = actor.subspecies?.mutation_skin_asset?.id;
         person.head = data.head;
@@ -354,7 +356,8 @@ public static class People
         return actorId > 0 ? actorId : -1L;
     }
 
-    // 落成的新实体套上人物表里记的长相(同一种族才套)
+    // 落成的新实体套上人物表里记的长相(同一种族才套)，连同记下的亚种、语言：落成的实体随所在城生成，
+    // 不设回去的话 Fill 会拿所在城的覆盖记下的(忠诚亚种项、城语言随城主都看人物表)
     private static void Wear(Actor actor, Person person)
     {
         if (actor?.data == null || person == null || actor.asset?.id != person.species) return;
@@ -362,6 +365,16 @@ public static class People
         actor.data.phenotype_index = person.phenotype;
         actor.data.phenotype_shade = person.shade;
         actor.dirty_sprite_head = true;
+        Subspecies subspecies = person.subspecies > 0 ? World.world?.subspecies?.get(person.subspecies) : null;
+        if (subspecies?.data != null && !subspecies.isRekt() && subspecies.data.species_id == actor.asset.id &&
+            actor.subspecies != subspecies)
+#if EC_SERVER
+            actor.subspecies = subspecies;
+#else
+            actor.setSubspecies(subspecies);
+#endif
+        Language language = person.language > 0 ? World.world?.languages?.get(person.language) : null;
+        if (language?.data != null && !language.isRekt() && actor.language != language) actor.joinLanguage(language);
     }
 
     // 实体没了：族谱里还在世的是并回人口成了虚拟族人，人照旧在；否则死了——有身份的留着，普通人删掉
@@ -478,6 +491,20 @@ public static class People
         return person;
     }
 
+    // 从没有过实体的人的亚种、语言：随所在城——城的主亚种(同种族才随)、城的语言。城没了、城里也认不出的留着不记
+    private static void FillOrigin(Person person, City city)
+    {
+        if (city?.data == null || city.isRekt()) return;
+        if (person.subspecies <= 0)
+        {
+            Subspecies subspecies = city.getMainSubspecies();
+            if (subspecies?.data != null && !subspecies.isRekt() &&
+                (string.IsNullOrEmpty(person.species) || subspecies.data.species_id == person.species))
+                person.subspecies = subspecies.id;
+        }
+        if (person.language <= 0 && city.language?.data != null && !city.language.isRekt()) person.language = city.language.id;
+    }
+
     #region 才干
 
     // 从没有过实体的人(族谱添的丁、凭空入谱的人)的才干：建条目时只定长相，治事、武略、智谋、外交都是 0——
@@ -538,6 +565,9 @@ public static class People
             // 从没有过实体、才干没记的按所在城补上(见 FillStats)
             if (!person.bodied && person.stewardship == 0 && person.warfare == 0 && person.intelligence == 0 && person.diplomacy == 0)
                 FillStats(person, identity.virtual_city_id > 0 ? World.world?.cities?.get(identity.virtual_city_id) : null);
+            // 亚种、语言没记的(从没有过实体：族谱添的丁、凭空入谱的人)随所在城记下，以后不再跟着城变(同实体)
+            if (!person.bodied && (person.subspecies <= 0 || person.language <= 0))
+                FillOrigin(person, identity.virtual_city_id > 0 ? World.world?.cities?.get(identity.virtual_city_id) : null);
         }
         // 凭空的人：掷法换过版本、或建条目时父母还没进表随不上的，这回再掷(种子不变，掷出来的肤色深浅不变)
         if (!person.bodied && (person.looks < LooksVersion || !person.dressed)) Roll(person, identity);

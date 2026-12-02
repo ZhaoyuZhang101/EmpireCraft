@@ -84,6 +84,7 @@ public static class DataManager
             // 没有模组存档(原版档、模组档丢了)也转：不然这些城留着原版城主实体，与别的档两样
             CityLeaders.ScheduleConversion(loadRootPath);
             KingdomRulers.ScheduleConversion(loadRootPath);
+            CourtBodies.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -125,6 +126,7 @@ public static class DataManager
             RepairTemplateNamesWithoutSave();
             CityLeaders.ScheduleConversion(loadRootPath);
             KingdomRulers.ScheduleConversion(loadRootPath);
+            CourtBodies.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -451,8 +453,12 @@ public static class DataManager
         Guarded("身故收尾补扫", PersonDeath.SweepAfterLoad);
         // 纯净地图：原版城主实体读完档后转成纯数据城主(先备份存档，见 CityLeaders.TickConversion)
         CityLeaders.ScheduleConversion(loadRootPath);
-        // 君主改纯数据的国：原版君主实体读完档后转成纯数据君主(开关没翻时不转，见 KingdomRulers.TickConversion)
+        // 君主改纯数据的国：原版君主实体读完档后转成纯数据君主(不是纯净地图时不转，见 KingdomRulers.TickConversion)
         KingdomRulers.ScheduleConversion(loadRootPath);
+        // 纯净地图：旧版留下的其余朝堂实体(在任官员、要紧贵族、派系成员、科名、名将要角……)读完档后按收紧后的口径一次并回(先备份，见 CourtBodies)
+        // 存档里记着已转换的(7.6 之后转过、存过的档)不再转、不再备份；租约跟着存档接回，存档前刚为办事落成的人不在读档后头一次扫就被并掉
+        CourtBodies.ImportLeases(saveData.court_leases);
+        CourtBodies.ScheduleConversion(loadRootPath, saveData.court_bodies_converted);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER
                      .Where(value => value != null && !value.IsArchived() && !value.isRekt()).ToList())
         {
@@ -605,6 +611,8 @@ public static class DataManager
         ModClass.KINGDOM_TITLE_MANAGER.update(-1L);
         saveData.officeObjects = OfficeManager.Offices;
         saveData.mod_version = ModClass.MOD_DATA_VERSION;
+        saveData.court_bodies_converted = CourtBodies.Converted;
+        saveData.court_leases = CourtBodies.ExportLeases();
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             try

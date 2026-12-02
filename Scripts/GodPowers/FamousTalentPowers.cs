@@ -61,6 +61,9 @@ public static class FamousTalentPowers
         PersonView leader = city.LeaderPerson();
         if (leader.Exists && leader.Alive) return leader;
         pick = people.OrderByDescending(unit => unit.renown).FirstOrDefault();
-        return PersonView.Of(pick ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom));
+        if (pick != null) return PersonView.Of(pick);
+        // 城里一个人都没有：纯净地图下从本城人口记一位新人入谱来封(按人册封，不生成实体，见 RoleRecruit)
+        if (RoleRecruit.Active) return RoleRecruit.Record(city, kind == TalentKind.General ? PersonRecruit.Kind.Soldier : PersonRecruit.Kind.Scholar);
+        return PersonView.Of(CityPopulationSystem.SpawnOfficial(city, city.kingdom));
     }
 }

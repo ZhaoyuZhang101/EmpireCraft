@@ -122,14 +122,14 @@ public static class NomadAppanageSystem
             if (seed == null) break;
             int room = Mathf.Min(share, kingdom.cities.Count - keep);
             List<City> cluster = Cluster(kingdom, seed, seat, room);
-            Actor brother = NextBrother(kingdom, brothers, out bool fresh);
-            if (brother == null && hasBrothers) break;
-            Kingdom tent = brother != null ? Found(kingdom, cluster, brother)
+            PersonView brother = NextBrother(kingdom, brothers, out bool fresh);
+            if (!brother.Exists && hasBrothers) break;
+            Kingdom tent = brother.Exists ? Found(kingdom, cluster, brother)
                 : AdministrativeControlSystem.ReleaseToLocal(kingdom, cluster, _ => "independent", out _);
             if (tent == null)
             {
                 // 帐没立成：为领帐刚落成的兄弟当场并回人口
-                PersonRef.Release(brother, fresh);
+                PersonRef.Release(brother.Body, fresh);
                 break;
             }
             if (regime.HasValue && tent.GetRegime()?.type != regime.Value)
@@ -168,22 +168,29 @@ public static class NomadAppanageSystem
             .Select(PersonView.Of).OrderByDescending(person => person.Age).ToList();
     }
 
-    // 轮到领帐的兄弟：地图上的照旧复核；虚拟族人这时落成复核，不合格的当场并回人口、换下一位。fresh 为真是刚落成的
-    private static Actor NextBrother(Kingdom kingdom, Queue<PersonView> brothers, out bool fresh)
+    // 轮到领帐的兄弟：地图上的照旧复核；君主改纯数据的国里虚拟族人按人领帐、不落成(族谱上的条件 Brothers 已筛过，
+    // 立国见 KingdomFounding.Found)；别的这时落成复核，不合格的当场并回人口、换下一位。fresh 为真是刚落成的
+    private static PersonView NextBrother(Kingdom kingdom, Queue<PersonView> brothers, out bool fresh)
     {
         fresh = false;
+        bool byPerson = KingdomRulers.DataMode(kingdom);
         while (brothers.Count > 0)
         {
             PersonView next = brothers.Dequeue();
             if (next.Body != null)
             {
-                if (FitBrother(kingdom, next.Body)) return next.Body;
+                if (FitBrother(kingdom, next.Body)) return next;
+                continue;
+            }
+            if (byPerson)
+            {
+                if (next.Alive && !KingdomRulers.IsRuler(next)) return next;
                 continue;
             }
             Actor actor = PersonRef.Take(next.Identity, candidate => FitBrother(kingdom, candidate), out fresh);
-            if (actor != null) return actor;
+            if (actor != null) return PersonView.Of(actor);
         }
-        return null;
+        return default;
     }
 
     // 帐：seed 连同挨着的本国城，至多 room 座，不带汗帐的都城
@@ -202,15 +209,16 @@ public static class NomadAppanageSystem
     }
 
     // 兄弟领帐：帐的头一座城由他自立为国，其余并入
-    private static Kingdom Found(Kingdom kingdom, List<City> cluster, Actor brother)
+    private static Kingdom Found(Kingdom kingdom, List<City> cluster, PersonView brother)
     {
         City seed = cluster[0];
         Kingdom tent;
         try
         {
-            if (brother.city != seed) brother.joinCity(seed);
-            tent = seed.makeOwnKingdom(brother);
+            if (brother.City != seed) brother.MoveTo(seed);
+            tent = KingdomFounding.Found(seed, brother);
         }
+
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][诸子分帐] {seed.data.name} 立帐失败: {exception.Message}");

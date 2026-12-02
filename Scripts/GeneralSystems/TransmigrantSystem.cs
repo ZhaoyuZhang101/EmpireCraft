@@ -187,12 +187,16 @@ public static partial class TransmigrantSystem
         Landing = true;
         try
         {
-            kingdom = World.world.kingdoms.makeNewCivKingdom(founder);
+            // 首位穿越者要实体：原版建城起名、造文化语言宗族都从他身上取(办完后在位主席照常由王位检查并回成纯数据君主)。
+            // 立国走推迟就任(见 KingdomRulers.NewCivRealm)：城建好、定了都城再就任，不在没有城的国里先当君主
+            kingdom = KingdomRulers.NewCivRealm(founder);
             city = World.world.cities.buildNewCity(founder, zone);
             founder.joinCity(city);
             // 新建的城不自动当都城：组建政府(称帝)时要读都城，没有就报"读取帝国首都失败"
             if (kingdom.capital == null) kingdom.setCapital(city);
+            KingdomRulers.CompleteFounding(kingdom, city);
             founder.createDefaultCultureAndLanguageAndClan(city.name);
+
             kingdom.setUnitMetas(founder);
             city.setUnitMetas(founder);
         }

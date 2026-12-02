@@ -373,6 +373,9 @@ public static class RoyalHouseSystem
                 candidate.IsRulerPerson() || candidate.lover != null && !candidate.lover.isRekt() && candidate.lover.isAlive() ||
                 candidate.data.sex == royal.data.sex || candidate.asset != royal.asset ||
                 candidate.getAge() < RoyalMarryAge || candidate.getAge() > ConsortMaxAge || Kin(royal, candidate)) continue;
+            // 族谱上已婚的(配偶没有实体，原版 lover 是空的)、做了妃嫔的不选：纯净地图下地图上多是为办事落成的人，配偶多半并回在人口里
+            PersonalClanIdentity married = candidate.GetPersonalIdentity();
+            if (married != null && (married.hasLover() || married.is_concubine)) continue;
             if (best == null || candidate.renown > best.renown) best = candidate;
         }
         if (best != null) return best;

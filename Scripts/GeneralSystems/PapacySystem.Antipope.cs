@@ -299,7 +299,8 @@ public static partial class PapacySystem
         Actor pick = PapalElection.PickCandidate(cities, patron.RulerPerson());
         // 挑到罗马教宗本人的不算(按人认：教宗多半没有实体，被挑中落成的也是他，见 KingdomRulers)
         if (pick != null && KingdomRulers.IsRulerOf(PersonView.Of(pick), Papacy(religion))) pick = null;
-        return pick ?? CityPopulationSystem.SpawnOfficial(patron.capital, patron);
+        // 挑不出人：从扶立者都城的人口里出一位(纯净地图下记一位新人入谱，这时落成办完立教宗的事；他按族谱认，并回不算出缺，见 RoleRecruit)
+        return pick ?? RoleRecruit.Body(patron.capital, patron, out _);
     }
 
     private static void SeatAntipope(Religion religion, PapalSchismData schism, Actor pope, double now)

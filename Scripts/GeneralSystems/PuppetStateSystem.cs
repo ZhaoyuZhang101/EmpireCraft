@@ -109,15 +109,16 @@ public static class PuppetStateSystem
     }
 
     // 立一个傀儡政权：seat 作治所，leader 领头(另立门户，离了原来的官职)，cities 里别的城一并交过去，followers 随他改投；
-    // name 国号(锁定)；culture 写了改新国文化，否则取当地之俗。剧情事件(扶植傀儡政权)与近代占领(OccupationPuppetSystem)共用
-    public static Kingdom Found(Kingdom master, City seat, IEnumerable<City> cities, Actor leader, string name, string culture = null,
+    // name 国号(锁定)；culture 写了改新国文化，否则取当地之俗。剧情事件(扶植傀儡政权)与近代占领(OccupationPuppetSystem)共用。
+    // leader 没有实体的按人立国，不落成(见 KingdomFounding.Found)
+    public static Kingdom Found(Kingdom master, City seat, IEnumerable<City> cities, PersonView leader, string name, string culture = null,
         IEnumerable<Actor> followers = null)
     {
-        if (master?.data == null || master.isRekt() || seat?.data == null || seat.isRekt() || leader?.data == null || leader.isRekt()) return null;
+        if (master?.data == null || master.isRekt() || seat?.data == null || seat.isRekt() || !leader.Exists || !leader.Alive) return null;
         Detach(leader);
-        if (leader.city != seat) leader.joinCity(seat);
+        if (leader.City != seat) leader.MoveTo(seat);
         // 立傀儡(占领、剧本)：受命立国，不许自立的闸放行(见 SecessionGate)
-        Kingdom puppet = SecessionGate.Sanctioned(() => seat.makeOwnKingdom(leader, pRebellion: false));
+        Kingdom puppet = SecessionGate.Sanctioned(() => KingdomFounding.Found(seat, leader));
         if (puppet?.data == null) return null;
         if (puppet.IsInEmpire()) SecessionGate.Sanctioned(() => puppet.GetEmpire()?.leave(puppet, true, true));
         if (CultureService.IsValidCulture(culture)) RealmCultureSystem.Convert(puppet, culture, wholeEmpire: false);
@@ -135,7 +136,7 @@ public static class PuppetStateSystem
             puppet.SetCustomCountryName(name);
         }
         foreach (Actor follower in (followers ?? Enumerable.Empty<Actor>())
-                 .Where(actor => actor?.data != null && !actor.isRekt() && actor != leader && actor.isAdult() && !actor.IsRulerPerson()).ToList())
+                 .Where(actor => actor?.data != null && !actor.isRekt() && actor != leader.Body && actor.isAdult() && !actor.IsRulerPerson()).ToList())
         {
             Detach(follower);
             if (follower.kingdom != puppet) follower.joinKingdom(puppet);
@@ -171,9 +172,14 @@ public static class PuppetStateSystem
         if (data.puppet_ideology == ideology.ToString() && (!head.Exists || RulerPersonText.IdeologyOf(head) == ideology)) return;
         data.puppet_ideology = ideology.ToString();
         if (head.Exists) FactionPeople.SetIdeology(head, ideology);
+        // 朝堂要人按人判(纯净地图下 IsNotable 只剩办事租约内或必留的，见 CityPopulationSystem.IsCourtFigure)
         foreach (Actor actor in puppet.capital?.units?.ToList() ?? new List<Actor>())
-            if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom == puppet && CityPopulationSystem.IsNotable(actor))
+            if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom == puppet && CityPopulationSystem.IsCourtFigure(actor))
                 IdeologyPopulationSystem.Set(actor, ideology);
+        // 纯净地图下官员多是纯数据：本国官职表上的任上者按人改立场(有实体的上面已改过)
+        if (PureMapMode.Enabled)
+            foreach (PersonView official in CourtSystem.CoreOfficeHolders(puppet).ToList())
+                if (official.Body == null) FactionPeople.SetIdeology(official, ideology);
         Empire empire = puppet.GetEmpire();
         if (empire != null && empire.CoreKingdom == puppet && PartySystem.IsActive(empire))
         {
@@ -183,8 +189,21 @@ public static class PuppetStateSystem
     }
 
     // 离了原来的官职、城主之位
+    // 领头的另立门户：离了原来的官职、城主之位(没有实体的按人卸)
+    private static void Detach(PersonView person)
+    {
+        if (person.Body != null)
+        {
+            Detach(person.Body);
+            return;
+        }
+        person.CurrentOffice?.RemoveActor();
+        CityLeaders.CityOf(person)?.removeLeader();
+    }
+
     private static void Detach(Actor actor)
     {
+
         if (actor.IsOnOffice())
         {
             actor.GetOffice()?.RemoveActor();

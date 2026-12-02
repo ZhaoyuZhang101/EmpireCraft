@@ -657,17 +657,17 @@ public static class CityStabilitySystem
         }
         else
         {
-            // 城主出面据城自立(纯净地图下多是纯数据人，见 CityLeaders，这时落成，没立成并回人口)
-            Actor founder = CityLeaderSummon.Take(city, actor => actor.CanFoundCivKingdom(), out bool fresh) ??
-                            city.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAlive() && actor.isAdult());
-            founder ??= CityPopulationSystem.SpawnRebelLeader(city);
-            if (founder == null) return;
-            independent = city.makeOwnKingdom(founder);
-            if (independent == null)
-            {
-                CityLeaderSummon.Release(founder, fresh);
-                return;
-            }
+            // 城主出面据城自立(纯净地图下多是纯数据人，见 CityLeaders，按人立国不落成，见 KingdomFounding.Found)
+            PersonView founder = KingdomFounding.Leader(city);
+            if (founder.Body != null && !founder.Body.CanFoundCivKingdom()) founder = default;
+            Actor local = founder.Exists ? null
+                : city.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAlive() && actor.isAdult());
+            if (local != null) founder = PersonView.Of(local);
+            // 一个人都没有：纯净地图下记一位新人入谱带头，别的照旧从人口生一位(见 RoleRecruit.Rebel)
+            if (!founder.Exists) founder = RoleRecruit.Rebel(city);
+            if (!founder.Exists) return;
+            independent = KingdomFounding.Found(city, founder);
+            if (independent == null) return;
             // 据城自立的取当地之俗(见 CultureService.ApplyLocalCulture)
             CultureService.ApplyLocalCulture(independent, city);
             // 同一法理里挨着的、人心也散了的城一并跟着走(见 SecessionSpread)

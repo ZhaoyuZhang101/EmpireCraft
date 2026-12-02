@@ -100,11 +100,12 @@ public static class PersonExtras
         if (court) FactionPeople.InvalidateHolders();
     }
 
-    // 纯净地图下在朝的人并回人口(多是为用人试着落成、没用上又退回的数据官员，见 VirtualGenealogySystem.RealizeFirst、PersonRef.Release)：
-    // 不卸任——任着不要实体的官位(中枢、后宫、军职)或在阁的，照旧是纯数据的官员(2026-12-01 第 7 期)，扩展数据里在朝的几项整份留着。
-    // 君主、城主之位要实体，照旧卸任；有小人的模式照旧卸任
+    // 纯净地图下在朝的人并回人口(为办事落成、办完或租约到期并回的，见 CourtBodies、PersonRef.Release)：
+    // 不卸任——任着不要实体的官位(中枢、后宫、军职；纯净地图下的君位、城主之位也不要)或在阁的，照旧是纯数据的官员(2026-12-01 第 7 期)，
+    // 扩展数据里在朝的几项整份留着。派系成员也照旧在派(2026-12-03 7.6：派系成员不再为入派留实体，并回不该就此离派)。
+    // 有小人的模式照旧卸任
     private static bool StaysAtCourt(ActorExtraData data, long id) =>
-        PureMapMode.Enabled && data != null && (InCabinet(id) || ServesWithoutBody(data, id));
+        PureMapMode.Enabled && data != null && (InCabinet(id) || ServesWithoutBody(data, id) || !string.IsNullOrEmpty(data.factionID));
 
     // 任着不要实体的官位(官职表上挂的就是他)
     private static bool ServesWithoutBody(ActorExtraData data, long id) =>
@@ -216,6 +217,8 @@ public static class PersonExtras
                 data.last_fiscal_corruption_crime_timestamp = kept.last_fiscal_corruption_crime_timestamp;
             Merge(ref data.banned_office_empire_ids, kept.banned_office_empire_ids);
             Merge(ref data.banned_office_kingdom_ids, kept.banned_office_kingdom_ids);
+            // 想要的法理(求而未得，见 TitleHolders.Wanted)跟人走：落成换号后宣称、诉求照旧认得
+            Merge(ref data.want_acuired_title, kept.want_acuired_title);
         }
         Remap(previousId, actor);
         // 共主兼领的君位上只挂着编号(不在扩展数据的"在任"里)：一并改记(见 KingdomRulers.OnRekeyed)
@@ -257,6 +260,10 @@ public static class PersonExtras
     {
         long now = actor.data.id;
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Remap(previousId, now);
+        // 公司攀亲记的靠山(见 CompanySystem.Protected)
+        CompanySystem.RemapPatron(previousId, now);
+        // 在任城主这一任记的编号(见 CityLeaders.NoteAccession)
+        CityLeaders.RemapTenure(previousId, actor);
         FixedFaction faction = actor.GetFaction();
         if (faction?.Members != null)
         {

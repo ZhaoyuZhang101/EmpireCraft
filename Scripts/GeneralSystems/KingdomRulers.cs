@@ -17,8 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 君主按人认(2026-12-02 朝堂人物纯数据化第 7 期第 5 步，见 Docs/virtual-people-phase7-2026-12-01.md「7.5 君主改纯数据」)。
 // 仿城主(CityLeaders)：国官职(kingdom.GetOffice())是君主之位，任上者就是君主。
-//   · 开关没翻(眼下)：君主还是原版实体 Kingdom.king，国官职跟着它记(即位、离位入口当场写，每轮国类检查再对一遍)，行为照旧；
-//   · 开关翻了(DataMode 为真的国：纯净地图、非古战)：原版 Kingdom.king 留空，君主 = 国官职任上者，多是没有实体的纯数据人；
+//   · 有小人的模式、古战接管的国：君主还是原版实体 Kingdom.king，国官职跟着它记(即位、离位入口当场写，每轮国类检查再对一遍)，行为照旧；
+//   · DataMode 为真的国(纯净地图、非古战)：原版 Kingdom.king 留空，君主 = 国官职任上者，多是没有实体的纯数据人；
 //     kingdom.hasKing()、actor.isKing()、kingdom.king 对他一律是假/空——凡是想表达"这国的君主"的地方都要走这里。
 // 取法：
 //   kingdom.RulerPerson()：君主这个人(原版 king 实体优先，其次国官职任上者)——读名字、判身份、按人算数；
@@ -31,13 +31,10 @@ public static class KingdomRulers
 {
     #region 开关
 
-    // 总开关："君主改纯数据"启用了没有。7.5 各段做完后已打开。各处的双轨都按 DataMode(kingdom) 判，改回 false
-    // (或玩家关了纯净地图、国被古战接管)时代码不用再改别处——但已经存成纯数据君主的档里原版 king 是空的，不会自己"退回"：
-    // 读档时由反向兜底(Revert)把君位上没有原版 king 的在世之人落成、设回原版 king，落成不了的那一国才按空位另立
-    private static readonly bool Flipped = true;
-
-    // 这个世界里有没有纯数据君主(反查、扫描先看它，没启用时不白查)
-    public static bool Active => Flipped && PureMapMode.Enabled;
+    // 这个世界里有没有纯数据君主(反查、扫描先看它，没启用时不白查)：纯净地图就是。各处的双轨都按 DataMode(kingdom) 判；
+    // 玩家关了纯净地图读这种档时原版 king 是空的，不会自己"退回"：读档时由反向兜底(Revert)把君位上没有原版 king 的在世之人落成、
+    // 设回原版 king，落成不了的那一国才按空位另立
+    public static bool Active => PureMapMode.Enabled;
 
     // 这个国的君主是纯数据的(国官职任上者，不设原版 Kingdom.king)：纯净地图、不是古战接管的国、不是野外势力
     public static bool DataMode(Kingdom kingdom) =>
@@ -47,7 +44,7 @@ public static class KingdomRulers
 
     #region 国 → 君主
 
-    // 君主这个人：原版 king 实体优先(开关没翻、读档还没转换的旧档)，其次国官职上任着的人(DataMode)。
+    // 君主这个人：原版 king 实体优先(有小人的模式、古战、读档还没转换的旧档)，其次国官职上任着的人(DataMode)。
     // 不调 hasKing()(它见君主已死会当场 removeKing)
     public static PersonView RulerPerson(this Kingdom kingdom)
     {
@@ -277,7 +274,7 @@ public static class KingdomRulers
 
     // 君位与原版 king 对账。以前是每轮照 king 重写官职(官职只是影子，king 一留空君位就被清掉)；现在：
     //   · DataMode：官职为准，不照 king 改(king 本来就空着；读档还没转换的旧档留给转换)；
-    //   · 没翻开关：king 仍由原版与各处直接 setKing 定，即位、离位入口已当场记到官职上(Enthroned/Leaving)，
+    //   · 非 DataMode 的国：king 仍由原版与各处直接 setKing 定，即位、离位入口已当场记到官职上(Enthroned/Leaving)，
     //     这里只是兜底把漏记的补上(clearKingData、中央直接改成继承人的国这类不经入口的)，结果同以前
     private static void Reconcile(Kingdom kingdom, OfficeObject office)
     {
@@ -289,36 +286,30 @@ public static class KingdomRulers
         office.actor_id = id;
     }
 
-    // 在位君主的实体闲着就并回人口(DataMode 的国，王位检查每轮见君主在位时调)：带着实体即位的(储君落成即位、从官员里选的、
-    // 各处直接设的)、为办事落成后没人并回的，不该一直留在地图上——在任的实体不会被月度并入收走(CityPopulationSystem 把在任的都当要人)。
-    // 收藏的、镜头跟着的、要角、谋划里的、剧本有戏的、带兵的不并；没有族谱身份、不在城里的并不回去，留着。并回后他照旧是君主
-    // 落脚处：君主得住在本国的城里——他的子女随父记在所在城，各处按"所在城的国"认人。带着实体立国、受封时没搬过来的，
-    // 都城沦陷、易主后还记在旧都的(纯数据的人不会自己逃)，这里一并搬回都城；有实体的先搬再并(并回是并进 body.city)
+    // 在位君主的落脚处(DataMode 的国，王位检查每轮见君主在位时调)：君主得住在本国的城里——他的子女随父记在所在城，各处按"所在城的国"认人。
+    // 带着实体立国、受封时没搬过来的，都城沦陷、易主后还记在旧都的(纯数据的人不会自己逃)，这里一并搬回都城。
+    // 实体本身不在这里并：以前这里是君主专用的闲置并回，2026-12-03(7.6 收尾)起落成的人都记办事租约，租约过后由月度并入统一并回
+    // (君主、城主、官员一样，见 CourtBodies；名下头衔并回前补记族谱身份见 CityPopulationSystem.FoldIntoPopulation)。
+    // 有实体的先搬过来，并回时就并进本国都城
     public static void FoldIdle(Kingdom kingdom)
     {
         if (!DataMode(kingdom) || kingdom.king != null) return;
         PersonView ruler = kingdom.RulerPerson();
-        Actor body = ruler.Body;
         City capital = kingdom.capital;
         bool home = capital?.data != null && !capital.isRekt() && capital.kingdom == kingdom;
+        if (!home || !ruler.Exists || !ruler.Alive || RealmOf(ruler) != kingdom) return;
+        Actor body = ruler.Body;
         if (body == null)
         {
-            if (home && ruler.Exists && ruler.Alive && ruler.City?.kingdom != kingdom && RealmOf(ruler) == kingdom) ruler.MoveTo(capital);
+            if (ruler.City?.kingdom != kingdom) ruler.MoveTo(capital);
             return;
         }
-        if (RealmOf(body) != kingdom || StaysOnMap(body) || CorpsSystem.IsGeneral(body)) return;
-        if (home && body.city?.kingdom != kingdom) body.joinCity(capital);
-        if (body.city == null) return;
-        if (body.GetPersonalIdentity() == null) body.CheckSpecificClan();
-        if (body.GetPersonalIdentity() == null) return;
-        // 名下的头衔补记族谱身份(身份可能是上面才补的；并回途中先摘族谱身份再放头衔，那时就记不上了，见 TitleHolders.NoteOwner)
-        TitleHolders.NoteOwner(body);
-        VirtualGenealogySystem.Unrealize(body);
+        if (body.city?.kingdom != kingdom && !CourtBodies.MustStay(body)) body.joinCity(capital);
     }
 
     // 改制换了国官职(EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus，旧官职已随 SetOffice 删掉)：DataMode 的国把在位的人
     // 原样挪到新官职上——不算换君(不走即位入口)、不过任官门槛(在位的幼主、被禁锢过的照旧在位)。
-    // 没翻开关的国不用它(那边新官职 SetActor(king)，原版 king 不动)
+    // 非 DataMode 的国不用它(那边新官职 SetActor(king)，原版 king 不动)
     public static void Reseat(Kingdom kingdom, PersonView ruler)
     {
         if (!ruler.Exists || !ruler.Alive || !DataMode(kingdom)) return;
@@ -374,7 +365,7 @@ public static class KingdomRulers
     //   · 这一大段都跑在"城已离旧国、还没挂新国"的当口，哪一步抛了错都留下烂摊子。
     // 所以带实体立国的几处(CityPatch.makeOwnKingdom、Empire.SetEnfeoff、剧本搭局)不直接调 makeNewCivKingdom，改走 NewCivRealm：
     // 新国的就任只记下不办；等城挂上、出身记好，再 CompleteFounding(新国, 立国之城)定都、就任。立国没成的 DropFounding。
-    // 没翻开关的国、读档途中(原版 setKing 照跑)不推迟，CompleteFounding 什么都不做，行为照旧
+    // 非 DataMode 的国、读档途中(原版 setKing 照跑)不推迟，CompleteFounding 什么都不做，行为照旧
     private static int _founding;
     private static Actor _founder;
     private static readonly Dictionary<Kingdom, Actor> _awaiting = new();
@@ -403,7 +394,7 @@ public static class KingdomRulers
     // 立国收尾：城已挂上新国、立国出身已记。还没有都城的当场定在立国之城(没有实体的君主要有个落脚处，就任时人搬过去)，
     // 立国者就任(这时才建国官职、定政体、走即位入口)。他原是别国在位之君的，那边先出缺——立国是他改当新国之君，
     // 不是兼领(不然只在新国挂个名，主位还记在旧国，旧国一亡他哪国的君主都不是了)。
-    // 没推迟过的(没翻开关、读档途中、已经收过尾)返回假，什么都不做
+    // 没推迟过的(非 DataMode 的国、读档途中、已经收过尾)返回假，什么都不做
     public static bool CompleteFounding(Kingdom kingdom, City seat)
     {
         if (kingdom == null || !_awaiting.TryGetValue(kingdom, out Actor founder)) return false;
@@ -423,7 +414,7 @@ public static class KingdomRulers
 
     #endregion
 
-    // 设君主(各处原来的 kingdom.setKing(actor) 改用它)：没翻开关就是原版 setKing；DataMode 下不设原版 king，国官职任上这个人。
+    // 设君主(各处原来的 kingdom.setKing(actor) 改用它)：非 DataMode 的国就是原版 setKing；DataMode 下不设原版 king，国官职任上这个人。
     // 口径同原版 setKing：设谁就是谁，不问能不能出仕(船、万世一系不合血统的照旧拒绝)；已是别国君主的算共主兼领，
     // 这边只挂名、人不搬家(同 PersonalUnionService.CrownInUnion)。返回坐上了没有
     public static bool Appoint(Kingdom kingdom, Actor actor)
@@ -437,6 +428,7 @@ public static class KingdomRulers
         // 立国途中(见 NewCivRealm)：新国还没有城、没记立国出身，这时不就任，记下等 CompleteFounding
         if (_founding > 0 && ReferenceEquals(_founder, actor))
         {
+            CourtBodies.Lease(actor);
             _awaiting[kingdom] = actor;
             return true;
         }
@@ -447,6 +439,9 @@ public static class KingdomRulers
         if (office == null) return false;
         long id = actor.getID();
         if (office.actor_id == id && HolderOf(office).Id == id) return true;
+        // 带实体即位：续上办事租约(纯净地图下复用的现成实体也一样，即位后头几轮王位检查、立国后的头几次结算还要他的实体，见 CourtBodies)。
+        // 已在位的不续(上面先返回)，免得反复调用把租约一直续下去
+        CourtBodies.Lease(actor);
         PersonView person = PersonView.Of(actor);
         Kingdom home = RealmOf(person);
         if (home != null && home != kingdom)
@@ -462,7 +457,7 @@ public static class KingdomRulers
     }
 
     // 按人设君主：有实体的同上；没有实体的只在 DataMode 的国里能设(国官职按人任上，过 OfficeObject.Accepts(PersonView) 的门槛——
-    // 在世、有族谱身份、没在押；幼主可以)。没翻开关的国要实体：先 KingdomRulerSummon / PersonRef.Take 落成再设
+    // 在世、有族谱身份、没在押；幼主可以)。非 DataMode 的国要实体：先 KingdomRulerSummon / PersonRef.Take 落成再设
     public static bool Appoint(Kingdom kingdom, PersonView person)
     {
         if (person.Body != null) return Appoint(kingdom, person.Body);
@@ -473,7 +468,7 @@ public static class KingdomRulers
         if (id > 0 && office.actor_id == id && HolderOf(office).Id == id) return true;
         // 没有实体的人即位：先落成，带着实体把即位的事办齐——帝国即位登记(定年号、篡位改朝、即位分封)、余寿另定、从本国之俗、
         // 诸子分帐、共主结盟这些还只收实体(见 EnthronedBody)。坐上了的不当场并回(即位的后续里还有人拿着这个实体)，
-        // 下一轮王位检查见他闲着再并(FoldIdle)；没坐上的当场并回。落成不了(复核不过、没处落)才按纯数据的人即位(EnthronedData)
+        // 办事租约过后月度并入再并(见 CourtBodies)；没坐上的当场并回。落成不了(复核不过、没处落)才按纯数据的人即位(EnthronedData)
         if (person.Identity != null)
         {
             Actor body = PersonRef.Take(person.Identity, null, out bool fresh);
@@ -497,7 +492,7 @@ public static class KingdomRulers
     }
 
     // 君主把主位挪到另一国(帝国中央丢光了城、朝廷迁到别的成员国，见 Empire.checkActive)：人没离开君位，只是换了地方。
-    // 没翻开关就是原来的 setKing(新国)。DataMode 下直接 Appoint 会被当成共主兼领(只挂名，主位还记在旧国那条官职上)——
+    // 非 DataMode 的国就是原来的 setKing(新国)。DataMode 下直接 Appoint 会被当成共主兼领(只挂名，主位还记在旧国那条官职上)——
     // 旧国随后灭亡、官职一删，他哪国的君主都不是了；所以先把旧主位卸下(不走离位入口：不排储君、帝国不收页)，再到新国正式就任
     // (新国原来的君主照 Install 卸任；即位入口照走，同一位皇帝帝国层不重复登记，见 Empire.CompleteSuccession)
     public static bool Relocate(Kingdom to, PersonView ruler)
@@ -556,7 +551,7 @@ public static class KingdomRulers
         Seated(kingdom, person, before, move: false);
     }
 
-    // 君位出缺(各处原来的 kingdom.removeKing() 改用它)：没翻开关就是原版 removeKing；DataMode 下走离位入口、国官职出缺、记空位。
+    // 君位出缺(各处原来的 kingdom.removeKing() 改用它)：非 DataMode 的国就是原版 removeKing；DataMode 下走离位入口、国官职出缺、记空位。
     // 君主身故不用调它(身故入口自己会走，见 Dying/Died)
     public static void Vacate(Kingdom kingdom)
     {
@@ -667,7 +662,7 @@ public static class KingdomRulers
     }
 
     // 这个人眼下坐在纯数据的君位上(主位)：罢官、构陷、在任复核这类"卸官"不动他——君位不是任官，废立要显式 Vacate。
-    // 原版 king(没翻开关、古战、读档还没转换的)为假，那边照旧
+    // 原版 king(非 DataMode 的国、古战、读档还没转换的)为假，那边照旧
     public static bool OnDataThrone(PersonView person)
     {
         if (!Active) return false;
@@ -803,7 +798,7 @@ public static class KingdomRulers
         bool changed = !fromLoad && (before.Id <= 0 || before.Id != id);
         if (body != null) EnthronedBody(kingdom, body, before, fromLoad, changed);
         else EnthronedData(kingdom, person, changed, fromLoad);
-        // 君位记上他：没翻开关时国官职跟着 king 记(各处直接 setKing 不经官职，以前要等下一轮国类检查)；DataMode 下官职本来就是准的
+        // 君位记上他：非 DataMode 的国时国官职跟着 king 记(各处直接 setKing 不经官职，以前要等下一轮国类检查)；DataMode 下官职本来就是准的
         if (!DataMode(kingdom))
         {
             OfficeObject office = kingdom.GetOffice();
@@ -1051,7 +1046,7 @@ public static class KingdomRulers
     // king：先君的实体(原版那条路可能已死；纯数据君主为空)；identity：先君的族谱身份
     private static void Left(Kingdom kingdom, Actor king, PersonalClanIdentity identity, long id)
     {
-        // 原版 king 还是他的(没翻开关；或 DataMode 的国读档还没转换)照原版那条路办
+        // 原版 king 还是他的(非 DataMode 的国；或 DataMode 的国读档还没转换)照原版那条路办
         bool data = DataMode(kingdom) && !(king != null && kingdom.king == king);
         if (king != null || identity != null)
         {
@@ -1098,7 +1093,7 @@ public static class KingdomRulers
         public PersonalClanIdentity Identity;
         // 主位的国
         public Kingdom Primary;
-        // 他君临的全部国家(没翻开关时只有主位——兼领的由 PersonalUnionService.OnRulerDying 与原版 hasKing 处理，同以前)
+        // 他君临的全部国家(非 DataMode 的国时只有主位——兼领的由 PersonalUnionService.OnRulerDying 与原版 hasKing 处理，同以前)
         public List<Kingdom> Realms;
         // 主位国名下的头衔(交头衔时本国的留在国里，见 HandTitles)
         public HashSet<long> RealmTitleIds;
@@ -1447,7 +1442,7 @@ public static class KingdomRulers
                            $"共主兼领挂名 {unions} 国，任不上另补 {vacant} 国");
     }
 
-    // 反向兜底(读档后一次，与上面的转换反着来)：不是 DataMode 的国(玩家关了纯净地图、总开关改回、国被古战接管)原版 king 空着、
+    // 反向兜底(读档后一次，与上面的转换反着来)：不是 DataMode 的国(玩家关了纯净地图、国被古战接管)原版 king 空着、
     // 君位上却记着在世的人——纯数据君主的档换了模式读进来。不管的话对账会把君位清空(见 Reconcile)，全图同时无君、各国一起另立，
     // 帝国换了宗族就是改朝。这里把他落成(留在地图上的实体直接用)、设回原版 king(setKing 按读档口径，不算即位)；
     // 共主一人多国只落成一回、各国都设。落成不了、认不出的才卸下按空位。要落成的先备份存档

@@ -452,8 +452,8 @@ public static partial class CompositeEmpireService
         foreach (long founderId in founderIds.Distinct())
         {
             if (founderId <= 0) continue;
-            Actor founder = World.world?.units?.get(founderId);
-            string founderCulture = CultureService.GetActorCulture(founder);
+            // 开国之君按人认(多半已不在地图上：并回人口或故去，人物表里还记着)
+            string founderCulture = CultureService.GetPersonCulture(PersonView.Of(founderId, -1L));
             if (CultureService.IsValidCulture(founderCulture)) return founderCulture;
         }
 
