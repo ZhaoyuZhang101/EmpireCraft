@@ -54,7 +54,7 @@ public static partial class SteppeOrderSystem
     private static void TryAttach(Kingdom kingdom, SteppeState state)
     {
         if (kingdom.GetEmpire() != null || kingdom.IsEmpire() || !NomadRaidSystem.IsNomad(kingdom) ||
-            TribalFissionService.IsTribal(kingdom) || !kingdom.hasKing() || kingdom.hasEnemies() || kingdom.HasTakenAlliance() ||
+            TribalFissionService.IsTribal(kingdom) || !kingdom.HasRulerPerson() || kingdom.hasEnemies() || kingdom.HasTakenAlliance() ||
             kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling()) return;
         Empire best = null;
         double bestPower = 0d;
@@ -80,7 +80,7 @@ public static partial class SteppeOrderSystem
         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
         state.attached_empire_id = best.id;
         state.attached_at = World.world.getCurWorldTime();
-        state.attached_khan_id = best.Emperor?.id ?? -1L;
+        state.attached_khan_id = best.EmperorPerson.Id;
         Chronicle(string.Format(LM.Get("steppe_attach_history"), kingdom.GetKingdomName(), best.GetEmpireName()), kingdom, core);
         LogService.LogInfo($"{LogTag} 依附强部：{kingdom.GetKingdomName()}(国力{own:0}，压力{state.pressure:0})投靠" +
                            $"{best.GetEmpireName()}(国力{bestPower:0})为兀鲁思");
@@ -108,7 +108,7 @@ public static partial class SteppeOrderSystem
             return;
         }
         if (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling() || kingdom.hasEnemies()) return;
-        long khan = empire.Emperor?.id ?? -1L;
+        long khan = empire.EmperorPerson.Id;
         string key = null;
         float chance = 0f;
         if (khan != state.attached_khan_id)

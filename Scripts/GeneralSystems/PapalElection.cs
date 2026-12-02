@@ -28,14 +28,14 @@ public static class PapalElection
     {
         try
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.hasKing() || kingdom.capital == null || kingdom.IsEmpire() ||
+            if (kingdom?.data == null || kingdom.isRekt() || kingdom.HasRulerPerson() || kingdom.capital == null || kingdom.IsEmpire() ||
                 kingdom.GetKingdomType() != KingdomType.Feudalism_papal_state || !kingdom.hasReligion()) return false;
             Religion religion = kingdom.religion;
             if (!ReligionFaith.IsPapal(religion) || PapacySystem.Papacy(religion) != kingdom) return false;
             Empire patron = Patron(kingdom);
             bool imposed = patron?.CoreKingdom?.capital != null && UnityEngine.Random.value < ImposeChance;
             Actor pick = imposed
-                ? Pick(new[] { patron.CoreKingdom.capital }, patron.Emperor)
+                ? Pick(new[] { patron.CoreKingdom.capital }, RulerPersonText.ClanOf(patron.EmperorPerson))
                 : Pick(Conclave(kingdom, religion), null);
             if (pick == null)
             {
@@ -45,16 +45,17 @@ public static class PapalElection
             if (pick == null) return false;
             if (pick.city != kingdom.capital) pick.joinCity(kingdom.capital);
             GraceEdictService.Crown(kingdom, pick);
-            if (kingdom.king != pick) return false;
+            if (!KingdomRulers.IsRulerOf(PersonView.Of(pick), kingdom)) return false;
             if (!pick.hasTrait("cleric")) pick.addTrait("cleric");
             if (pick.religion != religion) pick.setReligion(religion);
             ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
-            data.LeaderID = pick.id;
+            // 记君主的号(君主改纯数据的教廷记族谱身份，落成换单位编号不算换人，见 RulerKeys)
+            data.LeaderID = RulerKeys.Of(kingdom, PersonView.Of(pick));
             data.PopeChosenBy = imposed ? ByImposition : ByConclave;
             data.PopeChosenAt = World.world.getCurWorldTime();
             ReligionHeads.Note(religion);
             string text = imposed
-                ? string.Format(LM.Get("pope_imposed_history"), patron.Emperor?.getName() ?? patron.GetEmpireName(), pick.getName(),
+                ? string.Format(LM.Get("pope_imposed_history"), RulerPersonText.NameOr(patron.EmperorPerson, patron.GetEmpireName()), pick.getName(),
                     religion.name)
                 : string.Format(LM.Get("pope_elected_history"), kingdom.capital.GetCityName(), pick.getName(), religion.name);
             ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
@@ -75,7 +76,7 @@ public static class PapalElection
     {
         foreach (Empire empire in ModClass.EMPIRE_MANAGER?.ToList() ?? new List<Empire>())
             if (empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom != papacy &&
-                empire.Emperor != null && RealmNamingSystem.ControlsPapacy(empire, papacy)) return empire;
+                empire.HasEmperorPerson() && RealmNamingSystem.ControlsPapacy(empire, papacy)) return empire;
         return null;
     }
 
@@ -90,17 +91,20 @@ public static class PapalElection
     }
 
     // 对立一线推举也用(见 PapacySystem.Antipope)
-    internal static Actor PickCandidate(IEnumerable<City> cities, Actor patron) => Pick(cities, patron);
+    internal static Actor PickCandidate(IEnumerable<City> cities, Actor patron) => Pick(cities, patron?.GetSpecificClan());
 
-    private static Actor Pick(IEnumerable<City> cities, Actor patron) =>
+    // 扶立者按人认(纯数据君主没有实体，只看他的宗族)
+    internal static Actor PickCandidate(IEnumerable<City> cities, PersonView patron) => Pick(cities, RulerPersonText.ClanOf(patron));
+
+    private static Actor Pick(IEnumerable<City> cities, SpecificClan patronHouse) =>
         cities.SelectMany(Candidates).Distinct()
             .OrderByDescending(actor => actor.hasTrait("cleric"))
-            .ThenByDescending(actor => patron != null && SameHouse(actor, patron))
+            .ThenByDescending(actor => patronHouse != null && SpecificClanManager.SameLineage(actor.GetSpecificClan(), patronHouse))
             .ThenByDescending(actor => actor.data.renown).FirstOrDefault();
 
     private static IEnumerable<Actor> Candidates(City city) =>
         (city?.units ?? new List<Actor>()).ToList().Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                                                    actor.isAdult() && !actor.isKing() && CityLeaders.CityOf(actor) == null &&
+                                                                    actor.isAdult() && !actor.IsRulerPerson() && CityLeaders.CityOf(actor) == null &&
                                                                     actor.isUnitFitToRule());
 
     private static bool SameHouse(Actor a, Actor b) =>

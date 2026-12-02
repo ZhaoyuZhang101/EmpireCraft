@@ -387,10 +387,11 @@ public static class ScenarioWorldExport
                     entry["era_year"] = since >= 0d ? Math.Max(1, Date.getYearsSince(since) + 1) : 1;
                 }
             }
-            Actor king = kingdom.king;
+            // 君主按人导出(没有实体的君主照族谱写姓名、岁数，后妃子女照族谱，见 KingdomRulers)
+            PersonView king = kingdom.RulerPerson();
             // 写进 ruler、kin 的人(名将名臣不再重写)
             var exported = new HashSet<long>();
-            JObject ruler = king != null && !king.isRekt() && king.isAlive() ? Person(king, null, false) : null;
+            JObject ruler = king.Alive ? Person(king, null, false) : null;
             if (ruler != null)
             {
                 entry["ruler"] = ruler;
@@ -400,7 +401,7 @@ public static class ScenarioWorldExport
             JArray famous = Safe(() => Famous(kingdom, new HashSet<City>(realm.cities), CityId, exported), new JArray());
             if (famous.Count > 0) entry["famous"] = famous;
             // 种族照原图写：国家取君主的(没有君主取建国时的)，城取原版记的建城种族，与国家相同的不写；不写的开局会照文化定
-            string realmSpecies = WorldMapScenario.KnownSpecies(Safe(() => ruler != null ? king.asset?.id : kingdom.getSpecies(), null));
+            string realmSpecies = WorldMapScenario.KnownSpecies(Safe(() => ruler != null ? king.Body != null ? king.Body.asset?.id : king.Record?.species ?? kingdom.getSpecies() : kingdom.getSpecies(), null));
             if (realmSpecies != null) entry["species"] = realmSpecies;
             foreach (City city in realm.cities)
             {
@@ -858,12 +859,13 @@ public static class ScenarioWorldExport
     //   · 在世的子女(年长的在前，至多 MaxKin 个，开局认君主作父；生母在上面列着的写 mo)；
     //   · 储君不是子女的另记一条(同父母的记兄弟姐妹)。
     // exported 记下写进去的人(连同君主本人，见 PersonKey)：名将名臣不再重写一条(再导入就成了两个人)
-    private static JArray Kin(Kingdom kingdom, Actor king, HashSet<long> exported)
+    private static JArray Kin(Kingdom kingdom, PersonView king, HashSet<long> exported)
     {
         var list = new JArray();
-        king.CheckSpecificClan(false);
-        PersonalClanIdentity self = king.GetPersonalIdentity();
-        exported.Add(PersonKey(PersonView.Of(king)));
+        Actor body = king.Body;
+        body?.CheckSpecificClan(false);
+        PersonalClanIdentity self = body != null ? body.GetPersonalIdentity() : king.Identity;
+        exported.Add(PersonKey(body != null ? PersonView.Of(body) : king));
         PersonView heir = kingdom.GetHeirPerson();
         long heirKey = heir.Alive ? PersonKey(heir) : long.MinValue;
         var spouseIndex = new Dictionary<long, int>();
@@ -891,8 +893,8 @@ public static class ScenarioWorldExport
             }
         }
         IEnumerable<PersonView> children = self != null
-            ? KinRoster.Children(self, king).Select(child => PersonView.Of(child))
-            : (king.getChildren() ?? Enumerable.Empty<Actor>()).Select(child => PersonView.Of(child));
+            ? (body != null ? KinRoster.Children(self, body) : KinRoster.Children(self)).Select(child => PersonView.Of(child))
+            : (body?.getChildren() ?? Enumerable.Empty<Actor>()).Select(child => PersonView.Of(child));
         foreach (PersonView child in children.Where(child => child.Alive).OrderByDescending(child => child.Age).Take(MaxKin).ToList())
         {
             long key = PersonKey(child);
@@ -901,7 +903,7 @@ public static class ScenarioWorldExport
             if (entry == null) continue;
             exported.Add(key);
             // 生母(君主是男子时)：后妃那几条的序号
-            if (king.isSexMale() && child.Identity != null && spouseIndex.TryGetValue(child.Identity.mother, out int mother)) entry["mo"] = mother;
+            if (king.Male && child.Identity != null && spouseIndex.TryGetValue(child.Identity.mother, out int mother)) entry["mo"] = mother;
             list.Add(entry);
         }
         if (heir.Alive && !exported.Contains(heirKey))

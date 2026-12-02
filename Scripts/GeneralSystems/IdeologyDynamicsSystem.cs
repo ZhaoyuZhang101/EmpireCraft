@@ -185,7 +185,7 @@ public static class IdeologyDynamicsSystem
             List<PartyIdeology> emerging = targets.Where(ideology => !local.ContainsKey(ideology)).ToList();
             List<Actor> conformists = city.units.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
                     actor.isAdult() &&
-                    !actor.isKing() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
+                    !actor.IsRulerPerson() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
                     IdeologyPopulationSystem.Get(actor) == founding)
                 .ToList();
             int quota = conformists.Count == 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(conformists.Count * share));
@@ -348,11 +348,12 @@ public static class IdeologyDynamicsSystem
 
     private static void UpdateLine(Empire empire, ConstitutionalEconomyState state, ConstitutionData constitution)
     {
-        Actor head = empire.Emperor ?? empire.CoreKingdom.king;
-        if (head == null || head.isRekt()) return;
-        if (state.ideology_line_head_id == head.id) return;
+        // 领导人按人认(君主改纯数据后没有实体也算在位，见 KingdomRulers)
+        PersonView head = empire.EmperorPerson;
+        if (!head.Alive || head.Id <= 0) return;
+        if (state.ideology_line_head_id == head.Id) return;
         bool first = state.ideology_line_head_id < 0;
-        state.ideology_line_head_id = head.id;
+        state.ideology_line_head_id = head.Id;
         if (first || constitution.provisional) return;
 
         // 领导人更替：被压抑的思想趁机爆发；压不住了，新领导层只能走改革路线
@@ -374,9 +375,9 @@ public static class IdeologyDynamicsSystem
             state.speech_pressure = Mathf.Clamp(state.speech_pressure + 30f, -100f, 100f);
             // 找不到相近的温和理念时不写"部分民众转向……"
             EventRecorder.Record(empire, moderate.HasValue
-                ? string.Format(LM.Get("ideology_line_reform_history"), empire.GetEmpireFullName(), head.getName(),
+                ? string.Format(LM.Get("ideology_line_reform_history"), empire.GetEmpireFullName(), head.Name,
                     PartySystem.GetIdeologyName(moderate.Value))
-                : string.Format(LM.Get("ideology_line_reform_plain_history"), empire.GetEmpireFullName(), head.getName()));
+                : string.Format(LM.Get("ideology_line_reform_plain_history"), empire.GetEmpireFullName(), head.Name));
         }
         else
         {
@@ -389,7 +390,7 @@ public static class IdeologyDynamicsSystem
             state.speech_pressure = Mathf.Clamp(state.speech_pressure - 30f, -100f, 100f);
             AdjustGrievances(empire, 5f);
             EventRecorder.Record(empire, string.Format(LM.Get("ideology_line_hardline_history"),
-                empire.GetEmpireFullName(), head.getName(), PartySystem.GetIdeologyName(founding)));
+                empire.GetEmpireFullName(), head.Name, PartySystem.GetIdeologyName(founding)));
         }
     }
 
@@ -429,7 +430,7 @@ public static class IdeologyDynamicsSystem
         {
             if (city?.units == null || city.isRekt()) continue;
             List<Actor> candidates = city.units.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
-                    !actor.isKing() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
+                    !actor.IsRulerPerson() && !actor.IsCityLeaderPerson() && actor.GetFaction()?.IsParty != true &&
                     IdeologyPopulationSystem.Get(actor) != to &&
                     (!from.HasValue || IdeologyPopulationSystem.Get(actor) == from.Value))
                 .ToList();

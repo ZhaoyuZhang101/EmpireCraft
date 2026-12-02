@@ -286,7 +286,7 @@ public static class WorldOrderSystem
     // 近代的主权国家：组建了政府、够得上近代国家，不是别国的附从与封臣
     private static List<Empire> States() => ModClass.EMPIRE_MANAGER.Where(empire =>
         empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom?.data != null &&
-        !empire.CoreKingdom.isRekt() && empire.CoreKingdom.hasKing() && StateModernization.IsModernPower(empire.CoreKingdom) &&
+        !empire.CoreKingdom.isRekt() && empire.CoreKingdom.HasRulerPerson() && StateModernization.IsModernPower(empire.CoreKingdom) &&
         !WarlordEraSystem.Dependent(empire.CoreKingdom) && FeudalVassalService.GetOverlord(empire.CoreKingdom) == null &&
         Cities(empire) > 0).ToList();
 

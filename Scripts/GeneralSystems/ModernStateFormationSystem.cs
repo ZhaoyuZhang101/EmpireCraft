@@ -68,7 +68,7 @@ public static class ModernStateFormationSystem
     // 能不战而得的，就从旧主名下承袭过来(同法理谋划 kingdom_get_title 的承袭方式)
     internal static bool TryClaimSeatTitle(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing()) return false;
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson()) return false;
         if (kingdom.HasMainTitle()) return true;
         kingdom.ReconcileMainTitle(kingdom.GetControlledTitle());
         if (kingdom.HasMainTitle() || kingdom.IsInEmpire()) return kingdom.HasMainTitle();
@@ -82,7 +82,7 @@ public static class ModernStateFormationSystem
     // 组建政府：现代政体下取代"称帝"(所有文化)，政权由此进入帝国层、享有正常国家的全部机制
     public static Empire FormGovernment(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing() || kingdom.IsEmpire() || kingdom.IsInEmpire() ||
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || kingdom.IsEmpire() || kingdom.IsInEmpire() ||
             Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom) ||
             EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         kingdom.GetOrCreate().ideology_country_suffix = "";
@@ -108,8 +108,8 @@ public static class ModernStateFormationSystem
         RealmNamingSystem.ClaimModernRealmName(empire);
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
         string text = string.Format(LM.Get("modern_state_founded_log"),
-            kingdom.king?.getName() ?? LM.Get("label_none"), empire.GetEmpireFullName());
-        empire.RecordHistory(directContent: text, actorId: kingdom.king?.id ?? -1L, kingdomId: kingdom.id);
+            RulerPersonText.NameOr(kingdom.RulerPerson(), LM.Get("label_none")), empire.GetEmpireFullName());
+        empire.RecordHistory(directContent: text, actorId: kingdom.RulerPerson().Id, kingdomId: kingdom.id);
         TranslateHelper.LogEventMessage(text, kingdom);
         return empire;
     }
@@ -234,7 +234,7 @@ public static class ModernStateFormationSystem
     // 已解锁理念。文化刚进入现代、批量承接旧法理王国时也必须走同一套判定。
     public static PartyIdeology ResolveGovernmentIdeology(Kingdom kingdom)
     {
-        PartyIdeology personal = IdeologyPopulationSystem.Get(kingdom.king);
+        PartyIdeology personal = RulerPersonText.IdeologyOf(kingdom.RulerPerson());
         string culture = CultureService.GetRealmCulture(kingdom);
         if (PartySystem.IsResearched(culture, personal) &&
             TechnologySystem.AreFeatureTechsMet(culture, IdeologySpreadSystem.FeatureKey(personal)))

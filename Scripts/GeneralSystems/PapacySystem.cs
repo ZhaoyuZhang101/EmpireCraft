@@ -95,10 +95,14 @@ public static partial class PapacySystem
         return holder?.data != null && !holder.isRekt() && holder.religion == religion ? holder : null;
     }
 
-    public static Actor Pope(Religion religion)
+    // 教宗眼下的实体(君主改纯数据后多为空，见 KingdomRulers)；读名字、判身份用 PopePerson
+    public static Actor Pope(Religion religion) => PopePerson(religion).Body;
+
+    // 教宗这个人：教廷所在国的君主(没有实体也认)
+    public static PersonView PopePerson(Religion religion)
     {
-        Actor king = Papacy(religion)?.king;
-        return king?.data != null && !king.isRekt() && king.isAlive() ? king : null;
+        PersonView king = Papacy(religion).RulerPerson();
+        return king.Alive ? king : default;
     }
 
     // 教廷落在世俗强国手里：圣地所在国不是教皇国，而且是帝国的一部分；皇帝兼管的教会(正教会)不算。
@@ -174,8 +178,8 @@ public static partial class PapacySystem
     public static bool IsCrowned(Empire empire)
     {
         PapalRelationState state = State(empire);
-        Actor emperor = empire?.Emperor;
-        return state != null && emperor != null && state.crowned_emperor_id == emperor.id;
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        return state != null && emperor.Exists && state.crowned_emperor_id == emperor.Id;
     }
 
     public static bool IsExcommunicated(Empire empire) => State(empire)?.excommunicated_at >= 0d;
@@ -344,8 +348,8 @@ public static partial class PapacySystem
     // 加冕：教宗加冕(献礼)、帝国自己握有圣地直接加冕、脱离罗马后自行加冕；大分裂中奉对立教宗的由对立教宗加冕(见 PapacySystem.Antipope)
     private static void Coronation(Empire empire, PapalRelationState state, Religion religion)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor == null || !emperor.isAlive() || IsCrowned(empire) || IsExcommunicated(empire)) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive || IsCrowned(empire) || IsExcommunicated(empire)) return;
         Kingdom core = empire.CoreKingdom;
         Kingdom papacy = Papacy(religion);
         bool antipope = FollowsAntipope(empire);
@@ -392,9 +396,10 @@ public static partial class PapacySystem
     }
 
     // antipope：由对立教宗在对立教廷加冕(见 PapacySystem.Antipope)
-    private static void Crown(Empire empire, PapalRelationState state, Actor emperor, bool self, Kingdom papacy, bool antipope = false)
+    // 受冕的皇帝按人认(纯数据皇帝不为加冕落成：只记名记史)
+    private static void Crown(Empire empire, PapalRelationState state, PersonView emperor, bool self, Kingdom papacy, bool antipope = false)
     {
-        state.crowned_emperor_id = emperor.id;
+        state.crowned_emperor_id = emperor.Id;
         state.self_crowned = self;
         state.crowned_by_rival = antipope && !self;
         state.crowned_at = World.world.getCurWorldTime();
@@ -402,15 +407,15 @@ public static partial class PapacySystem
         if (!self) AddAuthority(religion, 2f);
         City holy = state.crowned_by_rival ? AntipopeSeeCity(religion) : HolyCity(religion);
         // 对立教宗并回人口了也照样主持加冕(只取名字，不落成)
-        string popeName = state.crowned_by_rival ? AntipopeName(religion) : Pope(religion)?.getName() ?? LM.Get("label_none");
+        string popeName = state.crowned_by_rival ? AntipopeName(religion) : RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none"));
         string text = self
-            ? string.Format(LM.Get("papal_self_coronation_history"), emperor.getName(), empire.GetEmpireFullName())
+            ? string.Format(LM.Get("papal_self_coronation_history"), emperor.Name, empire.GetEmpireFullName())
             : string.Format(LM.Get(IsCaliphal(empire) ? "caliphal_investiture_history"
                     : state.crowned_by_rival ? "papal_coronation_rival_history" : "papal_coronation_history"),
-                emperor.getName(), holy?.GetCityName() ?? "", popeName, empire.GetEmpireFullName());
-        empire.RecordHistory(directContent: text, actorId: emperor.id, kingdomId: empire.CoreKingdom.id);
+                emperor.Name, holy?.GetCityName() ?? "", popeName, empire.GetEmpireFullName());
+        empire.RecordHistory(directContent: text, actorId: emperor.Id, kingdomId: empire.CoreKingdom.id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
-        emperor.RecordPersonalHistory(text);
+        emperor.Note(text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
         // 封建制帝国的帝国权威：教宗加冕、自行加冕都是 +8(每位皇帝一次)
         HolyRomanSystem.OnCrowned(empire, emperor, self);

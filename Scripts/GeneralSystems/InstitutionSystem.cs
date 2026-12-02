@@ -567,14 +567,14 @@ public static partial class InstitutionSystem
         // 改制得有人主持、挑时候(用户 2026-11-24 "政权更替大多数情况下都是自发的")：以前到了年头、科技齐了就悄悄换，
         // 只写日志，看不到是谁改的。现在要有成年的君主在位、眼下不在打仗，每年 RegimeFollowChance 的机会办成(属国已改的不掷)，
         // 办成记在主持的君主名下、进史书，举足轻重的国上屏幕
-        Actor ruler = kingdom.king;
-        if (ruler == null || !ruler.isAlive() || ruler.getAge() < RegimeReformAge || kingdom.hasEnemies()) return;
+        PersonView ruler = kingdom.RulerPerson();
+        if (!ruler.Alive || ruler.Age < RegimeReformAge || kingdom.hasEnemies()) return;
         if (!subjectsFirst && UnityEngine.Random.value >= RegimeFollowChance) return;
 
         LogService.LogInfo($"[EmpireCraft][制度] {kingdom.GetKingdomName()} 跟上本文化的政体：{current} → {target}");
-        string followed = string.Format(LM.Get("institution_regime_followed_history"), ruler.getName(), kingdom.GetKingdomName(),
+        string followed = string.Format(LM.Get("institution_regime_followed_history"), ruler.Name, kingdom.GetKingdomName(),
             CompositeEmpireService.GetRegimeName(current.Value), CompositeEmpireService.GetRegimeName(target));
-        if (empire != null) EventRecorder.RecordRoutine(empire, followed, ruler);
+        if (empire != null) EventRecorder.RecordRoutine(empire, followed, ruler.Body);
         else if ((kingdom.cities?.Count ?? 0) >= RegimeFollowNotableCities) TranslateHelper.LogEventMessage(followed, kingdom);
         if (empire != null)
         {
@@ -1009,7 +1009,7 @@ public static partial class InstitutionSystem
         ApplyEffects(realm, node, node.effects_on_start, false);
         string content = string.Format(LM.Get("institution_reform_started_history"), realm.Name,
             GetNodeName(node, culture));
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: realm.Core?.id ?? -1L);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
         return true;
     }
@@ -1271,7 +1271,7 @@ public static partial class InstitutionSystem
         state.last_reform_completed_timestamp = World.world.getCurWorldTime();
         string content = string.Format(LM.Get("institution_reform_completed_history"), realm.Name,
             GetNodeName(node, culture), culture.GetCultureTranslate());
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: realm.Core?.id ?? -1L);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
     }
 
@@ -1912,7 +1912,7 @@ public static partial class InstitutionSystem
             }
             string history = string.Format(LM.Get("institution_level_regression_history"),
                 empire.GetEmpireName(), previousLevel, currentLevel);
-            empire.RecordHistory(directContent: history, actorId: empire.Emperor?.id ?? -1L,
+            empire.RecordHistory(directContent: history, actorId: empire.EmperorPerson.Id,
                 kingdomId: empire.CoreKingdom?.id ?? -1L);
             EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(history, empire.CoreKingdom);
         }
@@ -2199,7 +2199,7 @@ public static partial class InstitutionSystem
 
         string history = string.Format(LM.Get("institution_social_rebellion_history"), className,
             rebel.GetKingdomName(), cause, grievance);
-        empire.RecordHistory(directContent: history, actorId: rebel.king?.id ?? -1L, kingdomId: rebel.id);
+        empire.RecordHistory(directContent: history, actorId: rebel.RulerPerson().Id, kingdomId: rebel.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(history, empire.CoreKingdom);
 
         FiscalDiagnostics.Count("阶层起义");
@@ -2246,7 +2246,7 @@ public static partial class InstitutionSystem
         if (socialClass is SocialClass.Noble or SocialClass.Army) fraction = Math.Min(0.85f, fraction * 1.3f);
 
         List<Actor> candidates = core.units.ToList().Where(actor =>
-                actor != null && !actor.isRekt() && actor.isAlive() && actor.isWarrior() && !actor.isKing() &&
+                actor != null && !actor.isRekt() && actor.isAlive() && actor.isWarrior() && !actor.IsRulerPerson() &&
                 actor.GetOrCreate().socialClass == socialClass)
             .ToList();
         int count = (int)Math.Round(candidates.Count * fraction);
@@ -2263,7 +2263,7 @@ public static partial class InstitutionSystem
         foreach (Actor soldier in soldiers.ToList())
         {
             if (soldier == null || soldier.isRekt() || !soldier.isAlive() || !soldier.isWarrior() ||
-                soldier.isKing() || soldier.kingdom != source) continue;
+                soldier.IsRulerPerson() || soldier.kingdom != source) continue;
             soldier.removeFromArmy();
             CityLeaderSummon.StepDown(soldier);
             soldier.joinCity(destination);
@@ -2298,7 +2298,7 @@ public static partial class InstitutionSystem
             string.IsNullOrWhiteSpace(warData.institution_social_rebellion_cause)
                 ? LM.Get("institution_social_cause_general")
                 : warData.institution_social_rebellion_cause);
-        empire.RecordHistory(directContent: history, actorId: war.getMainAttacker()?.king?.id ?? -1L,
+        empire.RecordHistory(directContent: history, actorId: war.getMainAttacker().RulerPerson().Id,
             kingdomId: war.getMainAttacker()?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(history, empire.CoreKingdom);
     }
@@ -2920,7 +2920,7 @@ public static partial class InstitutionSystem
         {
             case "add_mandate":
                 if (realm.IsEmpire) empire.AddMandate(effect.int_value);
-                else AddRulerRenown(realm.Ruler, effect.int_value);
+                else AddRulerRenown(realm.RulerPerson, effect.int_value);
                 break;
             // 财政改革对症减轻朝政积弊(value 为积弊键，见 MaladySystem)：两税法、一条鞭法清丈田亩、均田
             case "relieve_malady":
@@ -3027,10 +3027,11 @@ public static partial class InstitutionSystem
     }
 
     // 王国没有正统，正统增减折成君主声望(不低于零)
-    private static void AddRulerRenown(Actor ruler, int amount)
+    // 按人加(纯数据君主记进族谱的虚拟名望，见 PersonView.AddRenown)
+    private static void AddRulerRenown(PersonView ruler, int amount)
     {
-        if (ruler?.data == null || ruler.isRekt() || amount == 0) return;
-        ruler.data.renown = Math.Max(0, ruler.data.renown + amount);
+        if (!ruler.Alive || amount == 0) return;
+        ruler.AddRenown(amount);
     }
 
     // 已经解锁的 grant_trait 效果要持续覆盖新入伍的士兵，不只是研究完成那一刻的存量部队——

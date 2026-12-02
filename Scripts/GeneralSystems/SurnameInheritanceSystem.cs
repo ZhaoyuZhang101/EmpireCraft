@@ -27,7 +27,7 @@ public static class SurnameInheritanceSystem
     public static bool Reigns(Actor actor)
     {
         if (actor?.data == null || actor.isRekt()) return false;
-        if (actor.isKing()) return true;
+        if (actor.IsRulerPerson()) return true;
         Kingdom kingdom = actor.kingdom;
         return kingdom?.data != null && !kingdom.isRekt() && kingdom.IsHeir(actor);
     }
@@ -59,7 +59,7 @@ public static class SurnameInheritanceSystem
                 if (kingdom?.data == null || kingdom.isRekt()) continue;
                 bool empire = kingdom.IsEmpire();
                 SpecificClan ruling = empire ? kingdom.GetEmpire()?.EmpireSpecificClan : null;
-                ruling ??= kingdom.king != null && !kingdom.king.isRekt() ? kingdom.king.GetSpecificClan() : null;
+                ruling ??= RulerPersonText.ClanOf(kingdom.RulerPerson());
                 if (ruling == null) continue;
                 long root = ruling.GetRootClan().id;
                 int rank = empire ? 2 : 1;

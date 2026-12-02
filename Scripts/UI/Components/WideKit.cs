@@ -216,11 +216,16 @@ public static class WideKit
 
     // 人物行：头像 + 小灰称谓 / 金色姓名 / 一行说明(年号、在位、官职……)
     public static AutoHoriLayoutGroup AddPersonRow(this AutoVertLayoutGroup card, float cardWidth, Actor actor,
-        string caption, string name, string detail = null)
+        string caption, string name, string detail = null) =>
+        card.AddPersonRow(cardWidth, EmpireCraft.Scripts.GeneralSystems.PersonView.Of(actor), caption, name, detail);
+
+    // 同上，按人物视图(君主、城主改纯数据后多半没有实体)：有实体的头像同上，没有实体的按人物表画、点开本人概览
+    public static AutoHoriLayoutGroup AddPersonRow(this AutoVertLayoutGroup card, float cardWidth,
+        EmpireCraft.Scripts.GeneralSystems.PersonView person, string caption, string name, string detail = null)
     {
         float inner = cardWidth - CardPadding;
         var row = card.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 4, new RectOffset(0, 0, 0, 0));
-        row.AddActorViewIntoHoriLayout(actor);
+        row.AddPersonViewIntoHoriLayout(person);
         float textWidth = inner - 36f;
         var lines = row.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));

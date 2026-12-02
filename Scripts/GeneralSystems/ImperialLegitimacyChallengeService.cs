@@ -20,8 +20,8 @@ public static class ImperialLegitimacyChallengeService
     public static bool TryFindTarget(Kingdom kingdom, out Empire target)
     {
         target = null;
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing() || kingdom.king == null ||
-            kingdom.king.isRekt() || kingdom.IsInEmpire() || kingdom.IsEmpire() || kingdom.hasEnemies() ||
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() ||
+            kingdom.IsInEmpire() || kingdom.IsEmpire() || kingdom.hasEnemies() ||
             kingdom.GetMoney() < 0 || AncientWarfareCompatibility.BlocksEmpireFormation(kingdom) ||
             EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return false;
         // 现代政体没有僭越称帝：政权只能组建政府(见 ModernStateFormationSystem)
@@ -104,20 +104,20 @@ public static class ImperialLegitimacyChallengeService
 
     public static bool CanChallenge(Actor actor)
     {
-        return actor != null && !actor.isRekt() && actor.isKing() && actor.kingdom?.king == actor &&
+        return actor != null && !actor.isRekt() && KingdomRulers.IsRulerOf(PersonView.Of(actor), actor.kingdom) &&
                !Decisions.Schemes.Busy(actor) && TryFindTarget(actor.kingdom, out _);
     }
 
     public static bool CanContinueChallenge(Actor actor)
     {
-        return actor != null && !actor.isRekt() && actor.isKing() && actor.kingdom?.king == actor &&
+        return actor != null && !actor.isRekt() && KingdomRulers.IsRulerOf(PersonView.Of(actor), actor.kingdom) &&
                TryFindTarget(actor.kingdom, out _);
     }
 
     public static bool StartChallenge(Actor actor)
     {
         Kingdom kingdom = actor?.kingdom;
-        if (kingdom == null || kingdom.king != actor || !TryFindTarget(kingdom, out Empire incumbent))
+        if (kingdom == null || !KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) || !TryFindTarget(kingdom, out Empire incumbent))
             return false;
 
         bool contestsIncumbentCore = EmpireFormationService.GetSeatCoreEmpire(kingdom) == incumbent;
@@ -159,7 +159,7 @@ public static class ImperialLegitimacyChallengeService
         foreach (Kingdom member in incumbent.kingdoms_list.ToList())
             if (member != null && member != incumbent.CoreKingdom && !member.isRekt()) war.joinDefenders(member);
 
-        RecordDeclaration(challenger, incumbent, actor, incumbent.Emperor);
+        RecordDeclaration(challenger, incumbent, PersonView.Of(actor), incumbent.EmperorPerson);
         return true;
     }
 
@@ -173,11 +173,11 @@ public static class ImperialLegitimacyChallengeService
         if (falseCore != null) falseCore.false_core_against_empire_id = incumbent.id;
         usurper.data.Mandate = EmpireFormationService.GetUsurpationMandate(usurper.data.Mandate);
         string content = string.Format(LM.Get("history_usurpation_declared"),
-            usurper.Emperor?.getName() ?? usurper.GetEmpireFullName(), usurper.GetEmpireFullName(),
+            RulerPersonText.NameOr(usurper.EmperorPerson, usurper.GetEmpireFullName()), usurper.GetEmpireFullName(),
             incumbent.GetEmpireFullName());
-        usurper.RecordHistory(directContent: content, actorId: usurper.Emperor?.id ?? -1L,
+        usurper.RecordHistory(directContent: content, actorId: usurper.EmperorPerson.Id,
             kingdomId: usurper.CoreKingdom?.id ?? -1L);
-        incumbent.RecordHistory(directContent: content, actorId: usurper.Emperor?.id ?? -1L,
+        incumbent.RecordHistory(directContent: content, actorId: usurper.EmperorPerson.Id,
             kingdomId: usurper.CoreKingdom?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, usurper.CoreKingdom);
     }
@@ -204,7 +204,7 @@ public static class ImperialLegitimacyChallengeService
             if (member != null && member != core && !member.isRekt()) war.joinAttackers(member);
         foreach (Kingdom member in rival.kingdoms_list.ToList())
             if (member != null && member != rivalCore && !member.isRekt()) war.joinDefenders(member);
-        RecordDeclaration(empire, rival, empire.Emperor, rival.Emperor);
+        RecordDeclaration(empire, rival, empire.EmperorPerson, rival.EmperorPerson);
         return true;
     }
 
@@ -258,7 +258,7 @@ public static class ImperialLegitimacyChallengeService
         empire.recalculate();
         string text = string.Format(LM.Get("history_false_core_legitimized"), empire.GetEmpireFullName(),
             EmpireCoreManager.GetDisplayName(lawful));
-        empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom?.id ?? -1L);
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
         return true;
     }
@@ -326,7 +326,7 @@ public static class ImperialLegitimacyChallengeService
         if (challenger == null || challenger.IsArchived()) return;
         bool challengerWasClaimant = challenger.data.legitimacy_challenger;
         WarExtension.WarExtraData warData = war.GetOrCreate();
-        Actor challengerEmperor = challenger.Emperor;
+        PersonView challengerEmperor = challenger.EmperorPerson;
         // 失位之君按人认(2026-12-01 第 6 期)：帝国已亡、他并回人口成了虚拟族人的，按族谱找回——以前实体一没就当没这个人，
         // 不记前朝遗老、不封安乐公。只读不落成，要他退守一城立国时才落成
         PersonView former = FormerEmperor(incumbent, warData.legitimacy_defender_emperor_id);
@@ -339,18 +339,18 @@ public static class ImperialLegitimacyChallengeService
         string newEmpireName = challenger.GetEmpireFullName();
 
         string success = string.Format(LM.Get("history_legitimacy_challenge_victory"),
-            challengerEmperor?.getName() ?? newEmpireName, oldEmpireName, newEmpireName);
-        challenger.RecordHistory(directContent: success, actorId: challengerEmperor?.id ?? -1L,
+            RulerPersonText.NameOr(challengerEmperor, newEmpireName), oldEmpireName, newEmpireName);
+        challenger.RecordHistory(directContent: success, actorId: challengerEmperor.Id,
             kingdomId: newCore?.id ?? -1L);
         if (incumbent != null)
-            incumbent.RecordHistory(directContent: success, actorId: challengerEmperor?.id ?? -1L,
+            incumbent.RecordHistory(directContent: success, actorId: challengerEmperor.Id,
                 kingdomId: newCore?.id ?? -1L);
         else
             RecordArchivedEmpireHistory(warData.legitimacy_defender_empire_id, success,
-                challengerEmperor?.id ?? -1L, newCore?.id ?? -1L);
-        challengerEmperor?.RecordPersonalHistory(success, "legitimacy_challenge_victory",
-            relatedActorId: formerId, relatedPersonalIdentityId: former.Identity?.id ?? -1L);
-        if (former.Exists) former.Note(success, "legitimacy_challenge_defeat", challengerEmperor?.id ?? -1L);
+                challengerEmperor.Id, newCore?.id ?? -1L);
+        if (challengerEmperor.Exists)
+            challengerEmperor.Note(success, "legitimacy_challenge_victory", formerId, former.Identity?.id ?? -1L);
+        if (former.Exists) former.Note(success, "legitimacy_challenge_defeat", challengerEmperor.Id);
 
         IEnumerable<Kingdom> formerMembers = incumbent != null && !incumbent.IsArchived()
             ? incumbent.kingdoms_list
@@ -436,7 +436,7 @@ public static class ImperialLegitimacyChallengeService
                     former.Name, retirementCity?.GetCityName() ?? "");
                 challenger.RecordHistory(directContent: enfeoffed, actorId: formerId,
                     kingdomId: retirementKingdom?.id ?? -1L);
-                former.Note(enfeoffed, "deposed_emperor_enfeoffed_anle", challengerEmperor?.id ?? -1L);
+                former.Note(enfeoffed, "deposed_emperor_enfeoffed_anle", challengerEmperor.Id);
             }
         }
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(success, challenger.CoreKingdom);
@@ -446,7 +446,7 @@ public static class ImperialLegitimacyChallengeService
     // 故去的、"悬空"的(族谱记在世、实体没了又不是虚拟族人)不算
     private static PersonView FormerEmperor(Empire incumbent, long recordedId)
     {
-        if (incumbent?.Emperor != null) return PersonView.Of(incumbent.Emperor);
+        if (incumbent != null && incumbent.HasEmperorPerson()) return incumbent.EmperorPerson;
         PersonView person = recordedId > 0 ? PersonView.Of(recordedId, -1L) : default;
         return person.Body != null || KinRoster.Virtual(person.Identity) ? person : default;
     }
@@ -460,7 +460,7 @@ public static class ImperialLegitimacyChallengeService
             return false;
         empire.RememberHonoraryPeerageHolder(AnlePeerageKey, person);
         person.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), LM.Get(AnlePeerageKey)),
-            relatedActorId: empire.Emperor?.id ?? -1L);
+            relatedActorId: empire.EmperorPerson.Id);
         return true;
     }
 
@@ -479,19 +479,20 @@ public static class ImperialLegitimacyChallengeService
         return true;
     }
 
-    private static void RecordDeclaration(Empire challenger, Empire incumbent, Actor challengerEmperor,
-        Actor incumbentEmperor)
+    // 两边的皇帝按人认(纯数据皇帝没有实体，生平记进族谱)
+    private static void RecordDeclaration(Empire challenger, Empire incumbent, PersonView challengerEmperor,
+        PersonView incumbentEmperor)
     {
         string content = string.Format(LM.Get("history_legitimacy_challenge_declared"),
-            challengerEmperor?.getName() ?? challenger.GetEmpireFullName(), incumbent.GetEmpireFullName());
-        challenger.RecordHistory(directContent: content, actorId: challengerEmperor?.id ?? -1L,
+            RulerPersonText.NameOr(challengerEmperor, challenger.GetEmpireFullName()), incumbent.GetEmpireFullName());
+        challenger.RecordHistory(directContent: content, actorId: challengerEmperor.Id,
             kingdomId: challenger.CoreKingdom?.id ?? -1L);
-        incumbent.RecordHistory(directContent: content, actorId: challengerEmperor?.id ?? -1L,
+        incumbent.RecordHistory(directContent: content, actorId: challengerEmperor.Id,
             kingdomId: challenger.CoreKingdom?.id ?? -1L);
-        challengerEmperor?.RecordPersonalHistory(content, "legitimacy_challenge_declared",
-            relatedActorId: incumbentEmperor?.id ?? -1L);
-        incumbentEmperor?.RecordPersonalHistory(content, "legitimacy_challenge_defended",
-            relatedActorId: challengerEmperor?.id ?? -1L);
+        if (challengerEmperor.Exists)
+            challengerEmperor.Note(content, "legitimacy_challenge_declared", incumbentEmperor.Id);
+        if (incumbentEmperor.Exists)
+            incumbentEmperor.Note(content, "legitimacy_challenge_defended", challengerEmperor.Id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, challenger.CoreKingdom);
     }
 
@@ -500,7 +501,7 @@ public static class ImperialLegitimacyChallengeService
         if (war == null) return;
         WarExtension.WarExtraData data = war.GetOrCreate();
         // 两边的皇帝按人认(帝国已亡、人并回人口的按族谱找回，只记生平不落成)
-        PersonView challengerPerson = challenger?.Emperor != null ? PersonView.Of(challenger.Emperor)
+        PersonView challengerPerson = challenger != null && challenger.HasEmperorPerson() ? challenger.EmperorPerson
             : PersonView.Of(data.legitimacy_challenger_emperor_id, -1L);
         PersonView incumbentPerson = FormerEmperor(incumbent, data.legitimacy_defender_emperor_id);
         if (challengerPerson.Body == null && !KinRoster.Virtual(challengerPerson.Identity)) challengerPerson = default;

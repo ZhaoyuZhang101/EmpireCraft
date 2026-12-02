@@ -299,15 +299,10 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
 
     private static void SyncOffice(Kingdom pKingdom)
     {
-        OfficeObject office = pKingdom.GetOffice();
-        if (office == null)
-        {
-            pKingdom.InitialRegime();
-            return;
-        }
-        office.meta_object = pKingdom;
-        office.is_local = true;
-        office.actor_id = pKingdom.king?.id??-1L;
+        // 君位(国官职)挂回、与原版 king 对账(见 KingdomRulers.Sync)：以前每轮照 king 重写官职上的人，官职只是 king 的影子，
+        // king 一留空君位就被清掉；现在即位、离位入口当场记，君主改纯数据的国以官职为准、这里不改
+        OfficeObject office = KingdomRulers.Sync(pKingdom);
+        if (office == null) return;
         if (pKingdom.IsEmpire())
         {
             Empire empire = pKingdom.GetEmpire();
@@ -341,10 +336,13 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         //获取国家政体后同步国家官位
         var regime = pKingdom.GetRegime();
         if (regime == null) return;
-        if (regime.type == RegimeType.Feudalism && pKingdom.hasKing() &&
+        // 国君的爵位跟着国家类别走，按人记(君主改纯数据后没有实体，记进他的扩展数据)
+        PersonView titled = pKingdom.RulerPerson();
+        if (regime.type == RegimeType.Feudalism && titled.Exists &&
             WesternPeerageRules.TryGetRulerLevel(newkingdomType, out PeeragesLevel rulerLevel))
         {
-            pKingdom.king.SetPeeragesLevel(rulerLevel);
+            if (titled.Body != null) titled.Body.SetPeeragesLevel(rulerLevel);
+            else if (titled.Id > 0) PersonExtras.GetOrCreate(titled.Id).peeragesLevel = rulerLevel;
         }
         var needSyncOffice = pKingdom.GetOffice() == null || pKingdom.GetOffice()?.regimeType != regime.type || originalKingdomType != newkingdomType;
         if (needSyncOffice)
@@ -367,11 +365,15 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             {
                 regime.SetLeaderSelectMethod(officeObject.leader_select_method);
             }
-            if (pKingdom.hasKing())
+            // 改制换官职：在位的君主挂到新官职上。君主改纯数据的国(见 KingdomRulers)先换上新官职，再把在位的人原样挪过去
+            // (按人：没有实体的也挪；不算换君，不走即位入口)
+            PersonView seated = KingdomRulers.DataMode(pKingdom) ? pKingdom.RulerPerson() : default;
+            if (!seated.Exists && pKingdom.hasKing())
             {
                 officeObject.SetActor(pKingdom.king);
             }
             pKingdom.SetOffice(officeObject);
+            if (seated.Exists) KingdomRulers.Reseat(pKingdom, seated);
             foreach (var city in pKingdom.cities)
             {
                 city.InitialRegime();

@@ -319,7 +319,7 @@ public static class BackgroundReligionSystem
         if (city.units != null)
             foreach (Actor actor in city.units.ToList())
             {
-                if (!Alive(actor) || actor.isKing() || CityPopulationSystem.IsVehicle(actor)) continue;
+                if (!Alive(actor) || actor.IsRulerPerson() || CityPopulationSystem.IsVehicle(actor)) continue;
                 if (actor == city.leader || !actor.hasReligion() || actor.religion == old) actor.setReligion(religion);
             }
         // 纯净地图下城主是城官职上的纯数据人(原版 City.leader 空着，见 CityLeaders)：同实体城主一并改信，记进人物表
@@ -327,7 +327,24 @@ public static class BackgroundReligionSystem
         Kingdom kingdom = city.kingdom;
         if (kingdom?.data == null || kingdom.capital != city || kingdom.hasReligion()) return;
         kingdom.setReligion(religion);
-        if (Alive(kingdom.king) && !kingdom.king.hasReligion()) kingdom.king.setReligion(religion);
+        PersonView lord = kingdom.RulerPerson();
+        if (lord.Exists && FaithOf(lord) == null) SetFaith(lord, religion);
+    }
+
+    // 君主所奉(按人)：有实体的看实体；纯数据君主(国官职任上者，见 KingdomRulers)看人物表记的
+    private static Religion FaithOf(PersonView person)
+    {
+        if (person.Body != null) return person.Body.hasReligion() ? person.Body.religion : null;
+        long id = person.Record?.religion ?? -1L;
+        Religion religion = id > 0 ? World.world?.religions?.get(id) : null;
+        return religion?.data != null && !religion.isRekt() ? religion : null;
+    }
+
+    private static void SetFaith(PersonView person, Religion religion)
+    {
+        if (religion?.data == null) return;
+        if (person.Body != null) person.Body.setReligion(religion);
+        else if (person.Record != null) person.Record.religion = religion.id;
     }
 
     // 君主与国教：无教的君主随都城之教；没有国教的国家，君主或都城有教即立为国教
@@ -339,10 +356,17 @@ public static class BackgroundReligionSystem
             if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || AncientWarfareCompatibility.Owns(kingdom)) continue;
             City capital = kingdom.capital;
             Religion local = capital?.data != null && !capital.isRekt() && capital.hasReligion() ? capital.religion : null;
-            Actor king = kingdom.king;
-            if (Alive(king) && !king.hasReligion() && local != null) king.setReligion(local);
+            PersonView king = kingdom.RulerPerson();
+            Religion own = king.Exists ? FaithOf(king) : null;
+            if (king.Exists && own == null && local != null)
+            {
+                SetFaith(king, local);
+                own = local;
+            }
+            // 纯数据君主(君主改纯数据的国)另补原版靠君主决策、君主实体每年做的：奉国教、无文化之国随君主文化、王族名望
+            KingdomRulerBonus.YearlyRealm(kingdom);
             if (kingdom.hasReligion()) continue;
-            Religion faith = Alive(king) && king.hasReligion() ? king.religion : local;
+            Religion faith = own ?? local;
             if (faith != null) kingdom.setReligion(faith);
         }
     }

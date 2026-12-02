@@ -312,7 +312,7 @@ public static partial class GentrySystem
             {
                 Actor actor = person._actor;
                 if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || !InRealm(actor.kingdom) ||
-                    actor.IsOnOffice() || actor.isKing() || actor.isCityLeader()) continue;
+                    actor.IsOnOffice() || actor.IsRulerPerson() || actor.isCityLeader()) continue;
                 if (actor.kingdom == kingdom)
                 {
                     if (fit(actor)) return actor;
@@ -451,7 +451,7 @@ public static partial class GentrySystem
         List<PersonalClanIdentity> living = clan.LivingPeople;
         Actor head = living.Where(person => !person.is_virtual).Select(person => person._actor)
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.city == seat &&
-                            !actor.isKing())
+                            !actor.IsRulerPerson())
             .OrderByDescending(actor => actor.renown).FirstOrDefault();
         // 地图上没有就把郡望之城的虚拟族人落成(这就起事)；落成后复核不过、自立不成的当场并回人口
         bool realized = false;
@@ -460,10 +460,10 @@ public static partial class GentrySystem
             PersonalClanIdentity kinsman = living.FirstOrDefault(person => KinRoster.Virtual(person) && person.age >= 18 &&
                                                                            person.virtual_city_id == seat.data.id);
             head = kinsman == null ? null
-                : KinRoster.RealizeFirst(new[] { kinsman }, actor => actor.isAlive() && actor.isAdult() && !actor.isKing(), 1);
+                : KinRoster.RealizeFirst(new[] { kinsman }, actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson(), 1);
             realized = head != null;
         }
-        if (head?.data == null || head.isKing()) return false;
+        if (head?.data == null || head.IsRulerPerson()) return false;
         // 族长是别城的城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)：先卸那边
         City led = CityLeaders.CityOf(head);
         if (led != null && led != seat) led.removeLeader();
@@ -485,8 +485,8 @@ public static partial class GentrySystem
             !seat.kingdom.hasEnemies())
             return;
         Empire realm = RealmOf(seat);
-        bool weak = realm == null ? seat.kingdom.king == null
-            : realm.Mandate <= AutonomyMandate || realm.Emperor == null || realm.Emperor.isRekt();
+        bool weak = realm == null ? !seat.kingdom.HasRulerPerson()
+            : realm.Mandate <= AutonomyMandate || !realm.HasEmperorPerson();
         float chance = AutonomyChance * (fortress ? 2f : 1f) * (realm != null && Favor(realm) <= FavorLow ? 2f : 1f);
         if (!weak || UnityEngine.Random.value >= chance) return;
         Autonomy(clan, seat, "gentry_autonomy_history");
@@ -905,7 +905,7 @@ public static partial class GentrySystem
             Actor actor = person.is_virtual ? null : person._actor;
             if (actor?.data != null && !actor.isRekt() && actor.isAlive())
             {
-                if (actor.isKing()) office += 12f;
+                if (actor.IsRulerPerson()) office += 12f;
                 else if (actor.IsOnOffice()) office += 6f;
                 else if (actor.isCityLeader()) office += 4f;
                 if (actor.HasHonoraryPeerage()) office += 6f;
@@ -914,8 +914,9 @@ public static partial class GentrySystem
             }
             else
             {
-                // 纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的(多是退职的)照旧
-                if (Serving(person)) office += 6f;
+                // 纯数据的君主(见 KingdomRulers)同实体的君主；纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的(多是退职的)照旧
+                if (KingdomRulers.Active && PersonView.Of(person).IsKing) office += 12f;
+                else if (Serving(person)) office += 6f;
                 else if (!string.IsNullOrEmpty(person.officeName)) office += 3f;
                 office += 5f * (person.ownedTitleNames?.Count ?? 0);
             }

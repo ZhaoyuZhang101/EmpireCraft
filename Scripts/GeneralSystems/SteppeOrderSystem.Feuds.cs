@@ -59,7 +59,7 @@ public static partial class SteppeOrderSystem
 
     // 能为草场兴兵：游牧、走出部落阶段、有君、不在打仗、不在起事
     private static bool FeudCapable(Kingdom kingdom) =>
-        Alive(kingdom) && NomadRaidSystem.IsNomad(kingdom) && !TribalFissionService.IsTribal(kingdom) && kingdom.hasKing() &&
+        Alive(kingdom) && NomadRaidSystem.IsNomad(kingdom) && !TribalFissionService.IsTribal(kingdom) && kingdom.HasRulerPerson() &&
         !kingdom.hasEnemies() && !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling();
 
     // 两家能不能争草场(不看机会)：同为一方之主而不在同一帝国(过开战闸门)，或同一汗国的两个兀鲁思(只看停战年限)
@@ -71,7 +71,7 @@ public static partial class SteppeOrderSystem
         if (!IsUlus(attacker) || !IsUlus(defender) || attacker.GetEmpire() != defender.GetEmpire()) return false;
         double lastWarEnded = World.world.diplomacy?.getRelation(attacker, defender)?.data?.timestamp_last_war_ended ?? -1d;
         return (lastWarEnded < 0d || Date.getYearsSince(lastWarEnded) >= SimGlobals.m.minimum_years_between_wars) &&
-               attacker.king != defender.king && !RoyalMarriageSystem.Allied(attacker, defender);
+               !RulerPersonText.SameRuler(attacker, defender) && !RoyalMarriageSystem.Allied(attacker, defender);
     }
 
     private static bool FeudCooling(Kingdom a, Kingdom b)

@@ -237,7 +237,7 @@ public static class PersonalTieSystem
             Actor rival = SpecificClanManager.getPerson(tie.other)?._actor;
             if (rival?.data == null || rival.isRekt() || !rival.isAlive()) continue;
             if (tie.cause == CauseKinKilled && UnityEngine.Random.value < RevengeChance) return Revenge(actor, rival);
-            if (rival.isKing() && rival.kingdom == actor.kingdom && !actor.isKing() &&
+            if (rival.IsRulerPerson() && rival.kingdom == actor.kingdom && !actor.IsRulerPerson() &&
                 (CorpsSystem.IsGeneral(actor) || actor.IsOnOffice()) &&
                 UnityEngine.Random.value < DefectChance * (AmbitionSystem.Wants(actor, AmbitionSystem.Throne) ? 2f : 1f) &&
                 Defect(actor, rival)) return true;
@@ -253,6 +253,8 @@ public static class PersonalTieSystem
     {
         OfficeObject office = rival.GetOffice();
         if (office == null) return false;
+        // 宿敌是在位的君主(君主改纯数据的国，他的官职就是君位)：构陷去不了君位，不成
+        if (KingdomRulers.OnDataThrone(PersonView.Of(rival))) return false;
         office.RemoveActor();
         BiographySystem.Note(actor, string.Format(LM.Get("bio_tie_framed_other"), rival.getName()), rival);
         BiographySystem.Note(rival, string.Format(LM.Get("bio_tie_framed_by"), actor.getName()), actor);
@@ -265,11 +267,11 @@ public static class PersonalTieSystem
     // 复仇：遣刺客
     private static bool Revenge(Actor actor, Actor rival)
     {
-        float chance = RevengeSuccess * (rival.isKing() ? 0.5f : 1f);
+        float chance = RevengeSuccess * (rival.IsRulerPerson() ? 0.5f : 1f);
         if (UnityEngine.Random.value < chance)
         {
             // 遣刺客杀人：同国(同一帝国)的记杀人，刺杀本国君主记谋反(暗中，日后查办，见 LawEvents)；死前判定
-            LawEvents.Assassinated(actor, rival.kingdom, rival.isKing() && rival.kingdom == actor.kingdom);
+            LawEvents.Assassinated(actor, rival.kingdom, rival.IsRulerPerson() && rival.kingdom == actor.kingdom);
             string text = string.Format(LM.Get("tie_revenge_history"), actor.getName(), rival.getName());
             BiographySystem.Note(actor, string.Format(LM.Get("bio_tie_revenge"), rival.getName()), rival);
             Record(rival.kingdom, text, rival);

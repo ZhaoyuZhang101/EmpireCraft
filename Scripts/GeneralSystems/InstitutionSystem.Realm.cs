@@ -362,12 +362,12 @@ public static partial class InstitutionSystem
             .Where(faction => faction != null && !faction.Ban && node.politics.oppose_factions.ContainsKey(faction.Type))
             .OrderByDescending(faction => kingdom.GetFactionRatioValue(faction)).FirstOrDefault();
         if (opposition != null) kingdom.TryIncreaseFactionRatio(opposition, CollapseOppositionGain);
-        AddRulerRenown(realm.Ruler, -CollapseRenownLoss);
+        AddRulerRenown(realm.RulerPerson, -CollapseRenownLoss);
         RealmAuthority.Invalidate(kingdom);
         state.active_reform = null;
         string content = string.Format(LM.Get("institution_kingdom_reform_collapsed_history"), realm.Name,
             GetNodeName(node, realm.Culture), GetResistanceReason(node));
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: kingdom.id);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: kingdom.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, kingdom);
     }
 

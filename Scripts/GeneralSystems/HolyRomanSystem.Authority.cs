@@ -66,7 +66,7 @@ public static partial class HolyRomanSystem
                 IsElective(empire), HouseShare(empire), state.concessions?.Count ?? 0)
             : ImperialAuthorityRules.NewEmpire;
         state.authority_log ??= new List<AuthorityEntry>();
-        if (empire.Emperor != null && PapacySystem.IsCrowned(empire)) state.authority_crowned_id = empire.Emperor.id;
+        if (empire.HasEmperorPerson() && PapacySystem.IsCrowned(empire)) state.authority_crowned_id = RulerKeys.Of(empire);
         LogService.LogInfo($"[EmpireCraft][神罗] {empire.GetEmpireFullName()} 帝国权威起算 {state.authority}" +
                            (legacy ? "(旧档折算)" : "(新帝国)"));
     }
@@ -115,16 +115,21 @@ public static partial class HolyRomanSystem
     }
 
     // 加冕(PapacySystem.Crown 调用)：教宗加冕、自行加冕都是 +8，每位皇帝只计一次
-    public static void OnCrowned(Empire empire, Actor emperor, bool self)
+    public static void OnCrowned(Empire empire, Actor emperor, bool self) => OnCrowned(empire, PersonView.Of(emperor), self);
+
+    // 按人(皇帝多半没有实体，见 KingdomRulers)
+    public static void OnCrowned(Empire empire, PersonView crowned, bool self)
     {
         try
         {
-            if (emperor?.data == null || !HasDiet(empire)) return;
+            if (!crowned.Alive || !HasDiet(empire)) return;
             HolyRomanState state = State(empire);
-            if (state.authority_crowned_id == emperor.id) return;
-            state.authority_crowned_id = emperor.id;
+            // 记哪个号见 RulerKeys(纯数据皇帝落成换单位编号，不能当成另一位再计一次)
+            if (RulerKeys.Is(empire.CoreKingdom, crowned, state.authority_crowned_id) ||
+                state.authority_crowned_id == crowned.Id) return;
+            state.authority_crowned_id = RulerKeys.Of(empire.CoreKingdom, crowned);
             ChangeAuthority(empire, self ? AuthSelfCoronation : AuthCoronation,
-                self ? "hre_auth_self_coronation" : "hre_auth_coronation", emperor.getName());
+                self ? "hre_auth_self_coronation" : "hre_auth_coronation", crowned.Name);
         }
         catch (Exception exception)
         {

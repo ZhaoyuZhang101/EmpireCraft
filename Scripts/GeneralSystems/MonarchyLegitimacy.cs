@@ -48,9 +48,9 @@ public static class MonarchyLegitimacy
         var items = new List<(string key, int value)>();
         if (empire?.data == null || empire.CoreKingdom == null) return items;
         items.Add(("mandate_governance_base", MonarchyLegitimacyRules.Base));
-        bool ruler = empire.Emperor != null && !empire.Emperor.isRekt() && empire.Emperor.isAlive();
+        bool ruler = empire.EmperorPerson.Alive;
         // 君主在位：按资质(见 RulerQualitySystem)，中主 +10
-        items.Add(ruler ? RulerQualitySystem.LegitimacyItem(empire.Emperor) : ("mandate_interregnum", -20));
+        items.Add(ruler ? RulerQualitySystem.LegitimacyItem(empire.EmperorPerson) : ("mandate_interregnum", -20));
         if (empire.InFoundingGrace) items.Add(("mandate_founding_order", 10));
         else if (DynasticCycleSystem.GetAge(empire) >= 10)
             items.Add(("mandate_established_order", 5));

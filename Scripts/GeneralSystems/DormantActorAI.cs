@@ -26,7 +26,7 @@ public static class DormantActorAI
 
     public static bool Dormant(Actor actor) =>
         CityPopulationSystem.AbstractPopulationEnabled && actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-        actor.isSapient() && actor.hasCity() && !actor.isKing() && !actor.isCityLeader() && !actor.isWarrior() &&
+        actor.isSapient() && actor.hasCity() && !actor.IsRulerPerson() && !actor.isCityLeader() && !actor.isWarrior() &&
         !actor.hasArmy() && (actor.plot == null || EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Manages(actor.plot.getAsset())) && !actor.isFavorite() && !actor.isCameraFollowingUnit() &&
         !CorpsSystem.IsEntityGeneral(actor) && !AncientWarfareCompatibility.OwnsObject(actor);
 

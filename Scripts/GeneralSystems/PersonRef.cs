@@ -108,8 +108,12 @@ public static class PersonRef
             if (!spouse.is_alive && empire != null && PreviousEmperor(empire) == spouse.id) return true;
         }
         if (me.is_concubine && kingdom != null)
-            foreach (Actor lord in new[] { kingdom.king, kingdom.HasHeir() ? kingdom.GetHeir() : null })
-                if (lord?.GetPersonalIdentity()?.concubines?.Exists(pair => pair.Item2 == me.id) == true) return true;
+            // 君主按人认(没有实体的君主的妃嫔也算，见 KingdomRulers)；储君照旧只看有实体的
+            foreach (PersonalClanIdentity lord in new[]
+                     {
+                         kingdom.RulerPerson().Identity, (kingdom.HasHeir() ? kingdom.GetHeir() : null)?.GetPersonalIdentity()
+                     })
+                if (lord?.concubines?.Exists(pair => pair.Item2 == me.id) == true) return true;
         return false;
     }
 
@@ -118,7 +122,7 @@ public static class PersonRef
     {
         if (!KinRoster.OnMap(person)) return false;
         Actor actor = person._actor;
-        return actor.isKing() || actor.kingdom != null && actor.kingdom.HasHeir() && actor.kingdom.GetHeir() == actor;
+        return actor.IsRulerPerson() || actor.kingdom != null && actor.kingdom.HasHeir() && actor.kingdom.GetHeir() == actor;
     }
 
     // 帝国上一位皇帝的族谱身份(见 Empire.GetPreviousEmperorWife)

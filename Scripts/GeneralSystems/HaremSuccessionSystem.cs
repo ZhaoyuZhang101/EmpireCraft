@@ -23,8 +23,9 @@ public static class HaremSuccessionSystem
         try
         {
             Kingdom core = empire?.CoreKingdom;
-            Actor emperor = empire?.Emperor;
-            if (core?.data == null || emperor?.data == null || !emperor.isAlive() ||
+            // 皇帝按人认(纯数据皇帝没有实体，见 KingdomRulers)
+            PersonView emperor = empire == null ? default : empire.EmperorPerson;
+            if (core?.data == null || !emperor.Alive ||
                 core.GetRegime()?.type is not (RegimeType.LvLing or RegimeType.ZhouFeudalism)) return;
             // 秘密立储：后宫也不知道储君是谁(见 LateImperialSystem)
             if (LateImperialSystem.SecretSuccession(core)) return;
@@ -36,11 +37,11 @@ public static class HaremSuccessionSystem
             };
             if (chance <= 0f || UnityEngine.Random.value >= chance) return;
             bool Fit(Actor child) => child?.data != null && !child.isRekt() && child.isAlive() && child.isSexMale() &&
-                                     !child.isKing() && child.kingdom?.GetEmpire() == empire;
+                                     !child.IsRulerPerson() && child.kingdom?.GetEmpire() == empire;
             // 皇子、生母连族谱里的虚拟族人一起算(纯净地图下多不在地图上；以前只数地图上的儿子，几乎永远凑不够两个)。
             // 掷中了也不落成(2026-12-01)：皇子、生母都按人物视图认——改立的储君没有实体也立得上(立储不落成，即位才落成)，
             // 生平记进族谱，被废的"暴毙"按族谱处死(以前掷中就把皇子全部、连同得势的妃嫔落成，之后都留在地图上)
-            List<PersonView> sons = KinRoster.Children(emperor).Where(person => KinRoster.Counts(person,
+            List<PersonView> sons = KinRoster.Children(emperor.Identity, emperor.Body).Where(person => KinRoster.Counts(person,
                     virtualSon => virtualSon.sex == ActorSex.Male && KinRoster.KingdomOf(virtualSon)?.GetEmpire() == empire, Fit))
                 .Select(person => PersonView.Of(person)).Where(son => son.Alive).ToList();
             if (sons.Count < 2) return;
@@ -61,7 +62,7 @@ public static class HaremSuccessionSystem
             core.DesignateHeir(favourite);
             core.SetHeir(favourite);
             PrinceStruggleSystem.Note(core, favourite, PrinceStruggleSystem.NoteDeposed);
-            string text = string.Format(LM.Get("harem_heir_history"), consort.Name, emperor.getName(),
+            string text = string.Format(LM.Get("harem_heir_history"), consort.Name, emperor.Name,
                 favourite.Name, passedOver.Name);
             Record(empire, emperor, text);
             Note(passedOver, BiographySystem.Format("bio_heir_passed_over", consort.Name, favourite.Name), favourite);
@@ -108,9 +109,9 @@ public static class HaremSuccessionSystem
         return mother != null && mother.is_alive ? mother : null;
     }
 
-    private static void Record(Empire empire, Actor emperor, string text)
+    private static void Record(Empire empire, PersonView emperor, string text)
     {
-        empire.RecordHistory(directContent: text, actorId: emperor.id, kingdomId: empire.CoreKingdom.id);
+        empire.RecordHistory(directContent: text, actorId: emperor.Id, kingdomId: empire.CoreKingdom.id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
     }
 }

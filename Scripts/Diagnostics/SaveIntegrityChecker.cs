@@ -100,22 +100,23 @@ public static class SaveIntegrityChecker
 
     private static void CheckEmperor(Empire empire, string name, List<string> issues)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor == null || emperor.isRekt())
+        // 皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Exists)
         {
             if (!empire.CoreKingdom.HasHeir()) issues.Add($"{name}: 没有皇帝，也没有继承人（空位）");
             return;
         }
-        if (empire.data.currentHistory != null && empire.data.currentHistory.id != emperor.data.id)
-            issues.Add($"{name}: 皇帝 {emperor.getName()} 未完成即位登记（当前朝代记录属于[{empire.data.currentHistory.id}]）");
+        if (empire.data.currentHistory != null && empire.data.currentHistory.id != emperor.Id)
+            issues.Add($"{name}: 皇帝 {emperor.Name} 未完成即位登记（当前朝代记录属于[{empire.data.currentHistory.id}]）");
         if (empire.HasYearName() && empire.data.newEmperor_timestamp >= 0)
         {
             int eraYears = empire.GetEmperorYear();
             int age = empire.CoreKingdom.getAge();
             if (eraYears > age + 1)
                 issues.Add($"{name}: 年号已计 {eraYears} 年，超过核心王国存续的 {age} 年");
-            if (emperor.getAge() > 0 && eraYears > emperor.getAge() + 1)
-                issues.Add($"{name}: 年号已计 {eraYears} 年，超过皇帝 {emperor.getName()} 的年龄 {emperor.getAge()} 岁");
+            if (emperor.Age > 0 && eraYears > emperor.Age + 1)
+                issues.Add($"{name}: 年号已计 {eraYears} 年，超过皇帝 {emperor.Name} 的年龄 {emperor.Age} 岁");
         }
     }
 

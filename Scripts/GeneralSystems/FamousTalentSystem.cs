@@ -396,7 +396,7 @@ public static class FamousTalentSystem
             {
                 if (!OfficeManager.Offices.TryGetValue(officeId, out OfficeObject office) || office == null) continue;
                 Actor actor = office.GetActor();
-                if (!IsRealActor(actor) || actor.isKing()) continue;
+                if (!IsRealActor(actor) || actor.IsRulerPerson()) continue;
                 CreditMinister(actor);
             }
         }
@@ -527,7 +527,7 @@ public static class FamousTalentSystem
             if (kind == TalentKind.Minister)
             {
                 if (DynasticCycleSystem.GetPressure(empire) >= 60f) season *= 1.5f;
-                if (RulerQualitySystem.Of(empire.Emperor) is RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Tyrant)
+                if (RulerQualitySystem.Of(empire) is RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Tyrant)
                     season *= 0.7f;
             }
         }

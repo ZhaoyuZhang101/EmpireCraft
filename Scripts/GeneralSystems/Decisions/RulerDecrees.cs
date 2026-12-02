@@ -74,7 +74,8 @@ public static class RulerDecrees
     private static Kingdom Ruled(PersonView person)
     {
         Kingdom realm = DecisionSystem.RealmOf(person);
-        return realm?.king?.data != null && realm.king.data.id == person.Id ? realm : null;
+        // 按人认(君主改纯数据的国里国君是国官职的任上者，原版 king 为空，见 KingdomRulers)
+        return realm != null && KingdomRulers.IsRulerOf(person, realm) ? realm : null;
     }
 
     // 君主本人坐镇的帝国(不是帝国中央的返回空)
@@ -263,15 +264,9 @@ public static class RulerDecrees
         return true;
     }
 
-    // 划行省：帝国改划按皇帝本人认(AdministrationReorganizationSystem 收君主的实体；国君都在图上，取本国的君主)
-    private static Actor Sovereign(SchemeContext ctx)
-    {
-        Kingdom realm = Ruled(ctx);
-        return realm == null ? null : ctx.Body ?? realm.king;
-    }
-
+    // 划行省：帝国改划按国判(皇帝多半没有实体，见 AdministrationReorganizationSystem.CanPropose(Kingdom))
     private static bool CanReorganize(SchemeContext ctx) =>
-        Enough(Ruled(ctx), ReformProvince) && AdministrationReorganizationSystem.CanPropose(Sovereign(ctx));
+        Enough(Ruled(ctx), ReformProvince) && AdministrationReorganizationSystem.CanPropose(Ruled(ctx));
 
     // ───────── 登记 ─────────
     private static void Add(string id, string icon, float progress, Func<SchemeContext, bool> possible, Func<SchemeContext, bool> proceed,
@@ -327,6 +322,6 @@ public static class RulerDecrees
             ctx => DoReformByNode(ctx, ReformPrefecture, "转天朝制度", TemporaryFactionType.转天朝制度));
         Add(ReformEnfeoff, "plot_empire_take_back_title", 30f, CanEnfeoff, CanEnfeoff, DoEnfeoff);
         Add(ReformProvince, "plot_empire_take_back_title", 24f, CanReorganize, CanReorganize,
-            ctx => CanReorganize(ctx) && AdministrationReorganizationSystem.Begin(Sovereign(ctx)));
+            ctx => CanReorganize(ctx) && AdministrationReorganizationSystem.Begin(Ruled(ctx)));
     }
 }

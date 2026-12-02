@@ -44,11 +44,11 @@ public static partial class PapacySystem
     private static void Conflict(Empire empire, PapalRelationState state, Religion religion)
     {
         Kingdom core = empire.CoreKingdom, papacy = ObeyedSee(empire, religion);
-        Actor emperor = empire.Emperor;
+        PersonView emperor = empire.EmperorPerson;
         float authority = Authority(religion);
         // 绝罚自然失效：换了君主、教权跌破 30
         if (IsExcommunicated(empire) &&
-            (emperor == null || emperor.id != state.excommunicated_ruler_id || authority < AuthorityLapse))
+            (!emperor.Exists || emperor.Id != state.excommunicated_ruler_id || authority < AuthorityLapse))
         {
             Lift(empire, state, LM.Get(authority < AuthorityLapse ? "papal_ban_lapsed_history" : "papal_ban_ruler_gone_history"));
         }
@@ -110,19 +110,19 @@ public static partial class PapacySystem
 
     public static void Excommunicate(Empire empire, PapalRelationState state, string reasonKey)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor == null || IsExcommunicated(empire)) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Exists || IsExcommunicated(empire)) return;
         Religion religion = ReligionOf(empire);
         state.excommunicated_at = World.world.getCurWorldTime();
         NoteClash(state);
-        state.excommunicated_ruler_id = emperor.id;
+        state.excommunicated_ruler_id = emperor.Id;
         state.excommunication_reason = reasonKey;
         state.banned_by_rival = FollowsAntipope(empire);
         string text = string.Format(LM.Get("papal_ban_history"), ObeyedPopeName(empire, religion),
-            emperor.getName(), empire.GetEmpireFullName(), LM.Get(reasonKey));
+            emperor.Name, empire.GetEmpireFullName(), LM.Get(reasonKey));
         Record(empire, text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
-        emperor.RecordPersonalHistory(string.Format(LM.Get("personal_history_excommunicated"), LM.Get(reasonKey)));
+        emperor.Note(string.Format(LM.Get("personal_history_excommunicated"), LM.Get(reasonKey)));
         MonarchyLegitimacy.Invalidate(empire);
     }
 
@@ -161,7 +161,7 @@ public static partial class PapacySystem
         state.investiture_contest_at = -1d;
         state.investiture_won = false;
         state.defections = 0;
-        Lift(empire, state, string.Format(LM.Get("papal_penance_history"), empire.Emperor?.getName() ?? "",
+        Lift(empire, state, string.Format(LM.Get("papal_penance_history"), empire.EmperorPerson.Name,
             ObeyedSeeCity(empire, religion)?.GetCityName() ?? "", empire.GetEmpireFullName()));
     }
 
@@ -198,8 +198,8 @@ public static partial class PapacySystem
             float distance = Vector2.Distance(member.capital.city_center, seat.city_center) / 8f;
             float lean = Mathf.Clamp01(distance / PartyDistance) * 0.5f;
             if (member.GetKingdomType() == KingdomType.Feudalism_papal_state) lean += 0.6f;
-            Actor king = member.king;
-            if (king != null && (king.hasTrait("pious") || king.hasTrait("religious") || king.hasTrait("devout"))) lean += 0.25f;
+            PersonView king = member.RulerPerson();
+            if (king.Exists && (king.HasTrait("pious") || king.HasTrait("religious") || king.HasTrait("devout"))) lean += 0.25f;
             lean += ((member.id * 7919L) % 100) / 100f * 0.3f;
             int party = data.papal_party;
             if (party == PartyPope && lean < 0.4f) party = PartyEmperor;
@@ -222,7 +222,7 @@ public static partial class PapacySystem
     private static void Record(Empire empire, string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom.id);
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom.id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
     }
 }

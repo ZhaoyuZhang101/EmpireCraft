@@ -354,7 +354,7 @@ public static class UnificationSystem
         double now = World.world.getCurWorldTime();
         bool Recent(double at) => at >= 0d && now >= at && Date.getYearsSince(at) < lockYears;
         if (realm.lead != null && realm.lead.mandate_former_kingdom_id == top.id && Recent(realm.lead.mandate_lost_at)) return true;
-        SpecificClan clan = top.king?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(top.RulerPerson());
         return clan != null && Recent(clan.empire_fall_timestamp);
     }
 
@@ -380,8 +380,8 @@ public static class UnificationSystem
     {
         EmpireData state = HeroState(sovereign);
         if (state == null || state.nomad_hero_id < 0L) return false;
-        Actor emperor = sovereign.GetEmpire().Emperor;
-        return emperor != null && emperor.isAlive() && emperor.id == state.nomad_hero_id && RulerTraitSystem.FounderReigns(sovereign);
+        PersonView emperor = sovereign.GetEmpire().EmperorPerson;
+        return emperor.Alive && emperor.Id == state.nomad_hero_id && RulerTraitSystem.FounderReigns(sovereign);
     }
 
     // 发动统一战争时记下在位的雄主；袭掠成名的雄主也记(见 NomadRaidSystem.Hero，用户 2026-10-21 选"游牧雄主死后真分裂")。
@@ -389,10 +389,10 @@ public static class UnificationSystem
     internal static void RememberHero(Kingdom sovereign)
     {
         EmpireData state = HeroState(sovereign);
-        Actor hero = sovereign.GetEmpire()?.Emperor;
-        if (state == null || hero == null || !hero.isAlive()) return;
-        state.nomad_hero_id = hero.id;
-        state.nomad_hero_name = hero.getName() ?? "";
+        PersonView hero = sovereign.GetEmpire() is Empire realm ? realm.EmperorPerson : default;
+        if (state == null || !hero.Alive) return;
+        state.nomad_hero_id = hero.Id;
+        state.nomad_hero_name = hero.Name ?? "";
     }
 
     // 记下的雄主不在位了：统一没打完的当场中辍，统一后还在开国气象里的气象就此散了；
@@ -1072,7 +1072,7 @@ public static class UnificationSystem
     {
         double last = -1d;
         if (realm.lead != null && realm.lead.mandate_former_kingdom_id == kingdom.id) last = realm.lead.mandate_lost_at;
-        SpecificClan clan = kingdom.king?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(kingdom.RulerPerson());
         if (clan != null) last = Math.Max(last, clan.empire_fall_timestamp);
         return last < 0d ? 0 : Mathf.Max(0, FormerLockYears - Date.getYearsSince(last));
     }

@@ -41,6 +41,8 @@ public static partial class HolyRomanSystem
 
     public sealed class DietVoter
     {
+        // 投票的人：who 按人(纯数据君主没有实体，见 KingdomRulers)；person 是他的实体，没有为空
+        public PersonView who;
         public Actor person;
         public Kingdom realm;
         public int college;
@@ -69,21 +71,28 @@ public static partial class HolyRomanSystem
         var result = new List<DietVoter>();
         var electorRealms = new HashSet<Kingdom>();
         HolyRomanState state = State(empire);
-        foreach (Actor actor in empire.GetCabinetMembers())
+        // 选帝侯按人认(没有实体的国君、主教照样列席投票，见 ElectorPrinces)；皇帝本人不投
+        PersonView reigning = empire.EmperorPerson;
+        foreach (Prince elector in ElectorPrinces(empire))
         {
-            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor == empire.Emperor) continue;
-            Kingdom realm = actor.kingdom;
-            if (realm == null || realm.isRekt() || realm.GetEmpire() != empire || realm.id == state.banned_kingdom_id) continue;
-            result.Add(new DietVoter { person = actor, realm = realm, college = CollegeElectors });
+            if (SamePerson(elector.who, reigning)) continue;
+            Kingdom realm = elector.realm;
+            if (realm.GetEmpire() != empire || realm.id == state.banned_kingdom_id) continue;
+            result.Add(new DietVoter { who = elector.who, person = elector.who.Body, realm = realm, college = CollegeElectors });
             if (realm != empire.CoreKingdom) electorRealms.Add(realm);
         }
         foreach (Kingdom kingdom in Members(empire))
         {
             if (electorRealms.Contains(kingdom) || kingdom.id == state.banned_kingdom_id) continue;
-            result.Add(new DietVoter { person = kingdom.king, realm = kingdom, college = IsFreeCity(kingdom) ? CollegeCities : CollegePrinces });
+            PersonView lord = kingdom.RulerPerson();
+            result.Add(new DietVoter { who = lord, person = lord.Body, realm = kingdom, college = IsFreeCity(kingdom) ? CollegeCities : CollegePrinces });
         }
         return result;
     }
+
+    // 按人(纯数据君主看族谱上的宗族)
+    private static bool SameHouse(PersonView a, PersonView b) =>
+        a.Exists && b.Exists && SpecificClanManager.SameLineage(FactionPeople.ClanOf(a), FactionPeople.ClanOf(b));
 
     private static bool SameHouse(Actor a, Actor b) =>
         a?.data != null && b?.data != null && SpecificClanManager.SameLineage(a.GetSpecificClan(), b.GetSpecificClan());
@@ -102,7 +111,7 @@ public static partial class HolyRomanSystem
         else
         {
             score += Mathf.Clamp(Opinion(realm, core) / 100f, -0.4f, 0.4f);
-            if (SameHouse(voter.person, empire.Emperor)) score += 0.5f;
+            if (SameHouse(voter.who, empire.EmperorPerson)) score += 0.5f;
             int party = PapacySystem.Party(realm);
             if (party == PapacySystem.PartyEmperor) score += 0.15f;
             else if (party == PapacySystem.PartyPope) score -= PapacySystem.IsExcommunicated(empire) ? 0.4f : 0.15f;
@@ -133,13 +142,13 @@ public static partial class HolyRomanSystem
                 if (realm != core && realm.IsNeighbourWith(subject)) score += 0.15f;
                 if (realm.isInWarWith(subject)) score += 0.4f;
                 if (Allied(realm, subject)) score -= 0.6f;
-                if (SameHouse(realm.king, subject.king)) score -= 0.5f;
+                if (SameHouse(realm.RulerPerson(), subject.RulerPerson())) score -= 0.5f;
                 break;
             case AgendaBan when subject != null:
                 if (realm == subject) return -1f;
                 score += 0.1f;
                 if (realm.IsNeighbourWith(subject)) score += 0.25f;
-                if (SameHouse(realm.king, subject.king)) score -= 0.6f;
+                if (SameHouse(realm.RulerPerson(), subject.RulerPerson())) score -= 0.6f;
                 int partyRealm = PapacySystem.Party(realm);
                 if (partyRealm != PapacySystem.PartyNone && partyRealm == PapacySystem.Party(subject)) score -= 0.3f;
                 if (subject.cities.Count > realm.cities.Count * 2) score -= 0.15f;
@@ -346,7 +355,7 @@ public static partial class HolyRomanSystem
                 state.banned_at = World.world.getCurWorldTime();
                 state.banned_name = subject.GetKingdomName();
                 state.defiance?.Remove(subject.id);
-                subject.king?.RecordPersonalHistory(string.Format(LM.Get("personal_history_imperial_ban"), empire.GetEmpireFullName()));
+                subject.RulerPerson().Note(string.Format(LM.Get("personal_history_imperial_ban"), empire.GetEmpireFullName()));
                 Kingdom executor = Executor(empire, subject);
                 if (executor == null) return LM.Get("hre_diet_ban_no_executor");
                 War war = World.world.diplomacy.startWar(executor, subject, WarTypeLibrary.normal);
@@ -484,7 +493,7 @@ public static partial class HolyRomanSystem
     {
         int strength = target.countTotalWarriors();
         bool Eligible(Kingdom kingdom) => kingdom != target && !kingdom.isInWarWith(target) && !Allied(kingdom, target) &&
-                                          !SameHouse(kingdom.king, target.king) && kingdom.hasKing() &&
+                                          !SameHouse(kingdom.RulerPerson(), target.RulerPerson()) && kingdom.HasRulerPerson() &&
                                           kingdom.countTotalWarriors() >= strength * 0.8f;
         HolyRomanState state = State(empire);
         if (ReformEnacted(empire) && state.circles != null && state.circles.TryGetValue(target.id, out int circle))

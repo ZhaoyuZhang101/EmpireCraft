@@ -384,6 +384,8 @@ public partial class Actor
     public bool isSexMale() => data != null && data.sex == ActorSex.Male;
     public bool isSexFemale() => data != null && data.sex == ActorSex.Female;
     public bool isSapient() => asset == null || asset.civ;
+    // 同原版只认原版君主实体：纯数据君主为办事落成的实体这里也是假(同游戏里)；要认"是不是君主、哪国的君主"用
+    // KingdomRulerChecks.IsRulerPerson、KingdomRulers.RealmOf
     public bool isKing() => kingdom != null && kingdom.king == this;
     // 同原版只认原版城主实体：核心一律按纯净地图跑，城主是城官职上的纯数据人(为办事落成的也不设 City.leader)，
     // 这两处对他都是假，同游戏里一样；要认"是不是城主、哪城的城主"用 CityLeaders.CityOf

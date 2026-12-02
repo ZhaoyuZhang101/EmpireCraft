@@ -41,11 +41,12 @@ public class TempFac_太后临朝 : TemporaryFaction
     public override bool CheckCondition()
     {
         Empire empire = GetEmpire();
-        Actor emperor = empire?.Emperor;
+        // 皇帝按人读(没有实体的幼主、庸主一样会有太后临朝，见 KingdomRulers)
+        PersonView emperor = empire != null ? empire.EmperorPerson : default;
         PersonView dowager = empire != null ? empire.EmpressDowagerPerson() : default;
-        if (emperor?.data == null || !emperor.isAlive() || !dowager.Alive) return false;
+        if (!emperor.Alive || !dowager.Alive) return false;
         if (empire.data.powerful_minister_is_empress_dowager && dowager.Body != null &&
             empire.data.powerful_minister_id == dowager.Body.id) return false;
-        return !emperor.isAdult() || RulerQualitySystem.Of(emperor) is RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous;
+        return !emperor.Adult || RulerQualitySystem.Of(emperor) is RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous;
     }
 }

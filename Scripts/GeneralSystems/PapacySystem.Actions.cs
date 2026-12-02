@@ -17,7 +17,7 @@ public static partial class PapacySystem
     {
         if (!Applies(empire)) return "papacy_block_regime";
         if (IsHolySee(empire)) return "papacy_block_holy_see";
-        if (empire.Emperor == null) return "papacy_crown_block_vacant";
+        if (!empire.HasEmperorPerson()) return "papacy_crown_block_vacant";
         if (IsExcommunicated(empire)) return "papacy_crown_block_banned";
         if (IsCrowned(empire)) return "papacy_crown_block_done";
         return null;
@@ -30,12 +30,12 @@ public static partial class PapacySystem
         // 大分裂中奉对立教宗的，由对立教宗加冕(见 PapacySystem.Antipope)
         if (!BrokeWithRome(empire) && FollowsAntipope(empire) && AntipopeSee(religion) is Kingdom see)
         {
-            Crown(empire, State(empire), empire.Emperor, self: false, see, antipope: true);
+            Crown(empire, State(empire), empire.EmperorPerson, self: false, see, antipope: true);
             return true;
         }
         Kingdom papacy = Papacy(religion);
         bool self = BrokeWithRome(empire) || papacy == null;
-        Crown(empire, State(empire), empire.Emperor, self, papacy);
+        Crown(empire, State(empire), empire.EmperorPerson, self, papacy);
         if (!self) RealmNamingSystem.OnPapalCoronation(empire, RealmNamingSystem.CoronationVia(empire, papacy, false));
         return true;
     }
@@ -43,12 +43,12 @@ public static partial class PapacySystem
     // 逼冕得手(见 RealmNamingSystem.Universal)：解除这场战争招来的绝罚，没由教宗加冕过的由教宗加冕
     public static bool CrownByForce(Empire empire)
     {
-        if (!Applies(empire) || IsHolySee(empire) || empire.Emperor == null || BrokeWithRome(empire)) return false;
+        if (!Applies(empire) || IsHolySee(empire) || !empire.HasEmperorPerson() || BrokeWithRome(empire)) return false;
         Kingdom papacy = Papacy(ReligionOf(empire));
         if (papacy == null) return false;
         PapalRelationState state = State(empire);
         if (IsExcommunicated(empire)) Lift(empire, state, LM.Get("realm_coerce_ban_lifted_history"));
-        if (!IsCrowned(empire) || state.self_crowned || state.crowned_by_rival) Crown(empire, state, empire.Emperor, self: false, papacy);
+        if (!IsCrowned(empire) || state.self_crowned || state.crowned_by_rival) Crown(empire, state, empire.EmperorPerson, self: false, papacy);
         return true;
     }
 
@@ -76,7 +76,7 @@ public static partial class PapacySystem
         if (!Applies(empire)) return "papacy_block_regime";
         // 皇帝就是教宗的不称神圣(上帝按钮也一样)
         if (PopeIsEmperor(empire)) return "papacy_holy_block_pope";
-        if (empire.Emperor == null) return "papacy_crown_block_vacant";
+        if (!empire.HasEmperorPerson()) return "papacy_crown_block_vacant";
         if (IsExcommunicated(empire)) return "papacy_crown_block_banned";
         Religion religion = ReligionOf(empire);
         if (religion != TheChurch()) return "papacy_holy_block_church";
@@ -170,7 +170,7 @@ public static partial class PapacySystem
         Religion religion = ReligionOf(empire);
         Kingdom papacy = Papacy(religion);
         PapalRelationState state = State(empire);
-        Actor emperor = empire.Emperor;
+        PersonView emperor = empire.EmperorPerson;
         bool self = BrokeWithRome(empire) || papacy == null;
         if (crownFirst && (!IsCrowned(empire) || state.self_crowned && !self))
         {
@@ -184,9 +184,9 @@ public static partial class PapacySystem
         string seatName = RealmNamingSystem.Enabled ? null : papacy?.capital?.GetTitle()?.name;
         empire.SetEmpireName(string.IsNullOrWhiteSpace(seatName) ? empire.GetEmpireName() : seatName);
         // 帝国自称神圣(承天受命、不假教宗)
-        string text = string.Format(LM.Get("holy_name_self_history"), emperor.getName(), people, before, empire.GetEmpireFullName());
+        string text = string.Format(LM.Get("holy_name_self_history"), emperor.Name, people, before, empire.GetEmpireFullName());
         EventRecorder.Record(empire, text);
-        emperor.RecordPersonalHistory(text);
+        emperor.Note(text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
         MonarchyLegitimacy.Invalidate(empire);
         NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][教廷] {before} 得神圣之名，称 {empire.GetEmpireFullName()}");

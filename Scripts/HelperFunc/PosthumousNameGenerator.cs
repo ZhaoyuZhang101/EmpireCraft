@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.Layer;
@@ -285,18 +286,33 @@ namespace EmpireCraft.Scripts.HelperFunc
         // 荒淫、昏聩、暴虐之君好排场，只会增广尊谥；其余两样都可能
         private static bool CanDecide(Actor actor, out Empire empire)
         {
-            Kingdom kingdom = actor?.kingdom;
+            empire = null;
+            Kingdom kingdom = GeneralSystems.KingdomRulers.RealmOf(actor);
+            return kingdom != null && CanDecide(kingdom, out empire);
+        }
+
+        // 按国判(皇帝按人认，多半没有实体，见 KingdomRulers)
+        private static bool CanDecide(Kingdom kingdom, out Empire empire)
+        {
             empire = kingdom?.GetEmpire();
-            if (actor == null || !actor.isKing() || empire == null || empire.CoreKingdom != kingdom || !empire.AllowsPosthumousNames() ||
-                empire.data.posthumous_decided || empire.data.long_posthumous || empire.Mandate < 50 || !actor.isAdult() ||
+            if (empire == null || empire.CoreKingdom != kingdom) return false;
+            GeneralSystems.PersonView emperor = empire.EmperorPerson;
+            if (!emperor.Alive || !empire.AllowsPosthumousNames() ||
+                empire.data.posthumous_decided || empire.data.long_posthumous || empire.Mandate < 50 || !emperor.Adult ||
                 kingdom.GetRegime()?.type != Regimes.RegimeType.LvLing) return false;
             return CurrentDynasty(empire).Count(history => !string.IsNullOrEmpty(history.shihao_name)) >= 3;
         }
 
         public static bool CanExtend(Actor actor) => CanDecide(actor, out _);
 
+        public static bool CanExtend(Kingdom kingdom) => CanDecide(kingdom, out _);
+
         public static bool CanSimplify(Actor actor) => CanDecide(actor, out _) &&
             GeneralSystems.RulerQualitySystem.Of(actor) is not (GeneralSystems.RulerQualitySystem.Grade.Dissolute or
+                GeneralSystems.RulerQualitySystem.Grade.Fatuous or GeneralSystems.RulerQualitySystem.Grade.Tyrant);
+
+        public static bool CanSimplify(Kingdom kingdom) => CanDecide(kingdom, out Empire empire) &&
+            GeneralSystems.RulerQualitySystem.Of(empire) is not (GeneralSystems.RulerQualitySystem.Grade.Dissolute or
                 GeneralSystems.RulerQualitySystem.Grade.Fatuous or GeneralSystems.RulerQualitySystem.Grade.Tyrant);
 
         // 谥法从简：此后先帝只用简谥，帝国设置的长谥号随之关上(仍可在设置里打开)

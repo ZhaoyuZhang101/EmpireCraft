@@ -46,7 +46,7 @@ public partial class EmpireBeaurauWindow
 
         // 主席
         SenatorSeat chair = seats.FirstOrDefault(seat => seat.seat == state.chairman_seat);
-        Actor ruler = _empire.Emperor;
+        PersonView ruler = _empire.EmperorPerson;
         string chairTitle = LM.Get(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, core));
         string termEnd = state.chairman_elected_at >= 0d
             ? HistoryDateFormatter.GetYear(state.chairman_elected_at + TransmigrantSystem.TermYears * 60d) : "";
@@ -66,16 +66,18 @@ public partial class EmpireBeaurauWindow
         GameObject chamber = HemicycleChart.Create(left.transform, new Vector2(column, Mathf.Round(column * 0.5f)), chamberSeats);
         UIHelper.AttachTextTooltip(chamber, $"transmigrant_chamber_{_empire.id}", LM.Get("transmigrant_senate_window"),
             string.Format(LM.Get("transmigrant_bureau_chamber"), committee.Count, founders, heirs,
-                seats.Count(seat => TransmigrantSystem.ActorOf(seat) != null)));
+                seats.Count(seat => TransmigrantSystem.PersonOfSeat(seat).Alive)));
 
         // 执行委员会
         AddColumnLabel(right, column, LM.Get(CommitteeKey(state.stage)));
         foreach (SenatorSeat seat in committee)
         {
-            Actor actor = TransmigrantSystem.ActorOf(seat);
+            // 席位上的人按人认(在位的主席是纯数据君主时没有实体，照样算在任；点开看人物仍要有实体)
+            PersonView sitting = TransmigrantSystem.PersonOfSeat(seat);
+            Actor actor = sitting.Body;
             string post = TransmigrantSystem.PostOf(state, seat);
             if (seat.seat == state.chairman_seat) post = chairTitle;
-            string line = TransmigrantSystem.FullName(seat).ColorString(actor != null ? "#F2EEE2" : "#C8C2B4") +
+            string line = TransmigrantSystem.FullName(seat).ColorString(sitting.Alive ? "#F2EEE2" : "#C8C2B4") +
                           (string.IsNullOrEmpty(post) ? "" : " · " + post.ColorString(seat.seat == state.chairman_seat ? "#F3C34A" : "#7FD8EA"));
             SimpleText label = right.AddTextIntoVertLayout(line, true, TextAnchor.MiddleLeft, new Vector2(column, 10f));
             label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
@@ -88,7 +90,7 @@ public partial class EmpireBeaurauWindow
         AddFooterSpacer(card, inner);
         AddFooterLine(card, inner, LM.Get("transmigrant_bureau_rule").ColorString("#7FD8EA"));
         AddFooterLine(card, inner, string.Format(LM.Get("transmigrant_bureau_seats"), seats.Count(seat => seat.generation <= 1),
-            seats.Count(seat => seat.generation > 1), seats.Count(seat => TransmigrantSystem.ActorOf(seat) != null))
+            seats.Count(seat => seat.generation > 1), seats.Count(seat => TransmigrantSystem.PersonOfSeat(seat).Alive))
             .ColorString("#8FA0A8"), 6);
         string next = TransmigrantSystem.NextStageNode(state.stage);
         string stage = LM.Get("institution_" + TransmigrantSystem.StageNode(state.stage));
@@ -107,13 +109,15 @@ public partial class EmpireBeaurauWindow
 
     private GameObject BuildCommitteeNode(TransmigrantState state, SenatorSeat seat)
     {
-        Actor actor = TransmigrantSystem.ActorOf(seat);
+        // 按人(并回了人口的元老没有实体：头像照人物表画，卡不压暗)
+        PersonView sitting = TransmigrantSystem.PersonOfSeat(seat);
+        Actor actor = sitting.Body;
         string post = TransmigrantSystem.PostOf(state, seat);
         string name = TransmigrantSystem.FullName(seat);
         string seatNo = string.Format(LM.Get("transmigrant_senate_seat_no"), seat.seat);
         string title = string.IsNullOrEmpty(post) ? LM.Get("transmigrant_senate_core_title") : post;
         string tip = string.Join("\n", new[] { title, name, seatNo });
-        return BuildNode(title, OfficeTitleHex, actor, name.ColorString(actor != null ? "#F2EEE2" : "#C8C2B4"),
+        return BuildNode(title, OfficeTitleHex, sitting.Alive ? sitting : default, name.ColorString(sitting.Alive ? "#F2EEE2" : "#C8C2B4"),
             seatNo.ColorString("#65D6C4"), "", $"senator_{_empire.id}_{seat.seat}", tip, null, highlight: false,
             onClick: actor == null ? null : () => UIHelper.actorClick(actor));
     }

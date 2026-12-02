@@ -259,7 +259,8 @@ public class ActorPatch : GamePatch
         bool pCheckDamageReduction = true)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
-        if (__instance.IsEmperor() && !__instance.isAdult())
+        // 幼帝不受伤(君主改纯数据的国里皇帝落成的实体也认；先判年纪，成年人不用再查)
+        if (!__instance.isAdult() && __instance.IsEmperorPerson())
         {
             return false;
         }
@@ -394,71 +395,18 @@ public class ActorPatch : GamePatch
         VirtualGenealogySystem.OnActorDied(__instance, pType);
         // 元老故去：元老院席位由子女继承(见 TransmigrantSystem)
         TransmigrantSystem.OnActorDied(__instance);
-        Kingdom rulingKingdom = __instance.isKing() ? __instance.kingdom : null;
-        if (rulingKingdom != null)
-            rulingKingdom.GetOrCreate().last_ruler_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
-        // 只排储君人选、不落成：落成交给王位检查即位那一刻(见 EmpireCraftKingdomBehCheckHeir.PrepareForSuccession)。
-        // 原版随后的 removeKing 不再排第二遍(见 KingdomPatch.KingLeft)
-        if (rulingKingdom != null)
-        {
-            EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(rulingKingdom,
-                __instance.GetPersonalIdentity(), realize: false);
-            PersonDeath.NoteSuccessionPrepared(__instance);
-        }
-        if (rulingKingdom != null && !rulingKingdom.IsEmpire() && rulingKingdom.IsInEmpire())
-        {
-            rulingKingdom.GetOrCreate().last_king_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
-            // 封国国君身后定谥(湘文侯)
-            FeudalPosthumousSystem.OnRulerDied(__instance, rulingKingdom, pType);
-        }
-        // 共主去世：城邦跟随盟主新君，封建王国按长幼分给子女
-        if (rulingKingdom != null) PersonalUnionService.OnRulerDying(__instance);
-        rulingKingdom?.SyncRealmTitlesFromRuler(__instance);
-        HashSet<long> realmTitleIds = rulingKingdom?.GetRealmTitleIds().ToHashSet() ?? new HashSet<long>();
+        // 君主身故·前半(记先君、排储君人选、封国国君谥、共主分国、头衔记回国里)：按人的身故入口，原版 king 与纯数据君主落成的实体
+        // 都认(见 KingdomRulers.Dying)；不是君主为空
+        KingdomRulers.Demise reign = KingdomRulers.Dying(PersonView.Of(__instance), pType);
         // 他做城主的城，留给末尾的战时兼并：纯净地图下城主是城官职的任上者(见 CityLeaders)，身故入口一卸任就认不出了
         City ledCity = CityLeaders.CityOf(__instance);
         // 人物共用的身后事(不在位藩王的谥号、生平死因与凶手、名将落局、统领、卸任、出阁、爵位重议、离派、储君、权臣宠臣、谋划、遗产)：
         // 实体与族谱人同一个入口，在世变身故的这一刻办一次(见 PersonDeath)
         PersonDeath.OnActorDied(__instance, pType);
-        // 君主身故、头衔交给储君。储君没有实体(立储不落成)的：先君名下只有本国的头衔，留在国里等新君即位时接，不落成；
-        // 还有本国以外的头衔(不交就散了)才这时落成接过去，落成不了的照没有储君
-        Actor heirBody = __instance.isKing() ? __instance.kingdom.GetHeir() : null;
-        if (heirBody == null && __instance.isKing() && __instance.kingdom.HasHeir() &&
-            __instance.GetOwnedTitle()?.Any(titleId => !realmTitleIds.Contains(titleId)) == true)
-            heirBody = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(__instance.kingdom);
-        if (heirBody != null)
-        {
-            var heir = heirBody;
-            var titles = __instance.GetOwnedTitle()?.ToList();
-            if (titles?.Any()??false)
-            {
-                foreach (var titleID in titles)
-                {
-                    var title = ModClass.KINGDOM_TITLE_MANAGER.get(titleID);
-                    heir.AddOwnedTitle(title);
-                }
-            }
-        }
-        else
-        {
-            var titles = __instance.GetOwnedTitle()?.ToList();
-            if (titles?.Any() ?? false)
-            {
-                foreach (var titleID in titles)
-                {
-                    var title = ModClass.KINGDOM_TITLE_MANAGER.get(titleID);
-                    if (realmTitleIds.Contains(titleID))
-                    {
-                        __instance.GetOwnedTitle()?.Remove(titleID);
-                        if (title?.owner == __instance) title.owner = null;
-                    }
-                    else
-                    {
-                        title?.SetOwner(null);
-                    }
-                }
-            }
-        }
+        // 头衔：君主的交给储君(没有储君的本国头衔留在国里)，别人名下的放掉(见 KingdomRulers.HandTitles)
+        KingdomRulers.HandTitles(__instance, reign);
+        // 君主身故·后半：原版 king 由原版 die 随后 removeKing(走离位入口)；君主改纯数据的国在这里办离位、君位出缺
+        KingdomRulers.Died(reign);
 
         // Phase 17：战时兼并——城主/国王真正阵亡时，若其城市/首都已经被单一
         // 敌对政权占领到 70% 以上，直接判定失守（见 CityExtension.cs 里
@@ -574,7 +522,7 @@ public class ActorPatch : GamePatch
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         IdeologyPopulationSystem.Get(__instance);
         // 城主按城官职认(纯净地图下城主落成的实体原版 isCityLeader 为假，见 CityLeaderChecks)
-        string pType = (__instance.IsEmperor()?"actor_emperor":(__instance.isKing() ? "actor_king" : ((!__instance.IsCityLeaderPerson()) ? "actor" : (__instance.isOfficer()? "actor_officer": "actor_leader"))));
+        string pType = (__instance.IsEmperorPerson()?"actor_emperor":(__instance.IsRulerPerson() ? "actor_king" : ((!__instance.IsCityLeaderPerson()) ? "actor" : (__instance.isOfficer()? "actor_officer": "actor_leader"))));
         Tooltip.show(pUiObject, pType, new TooltipData
         {
             actor = __instance

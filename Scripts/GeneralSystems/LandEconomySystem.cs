@@ -353,7 +353,7 @@ public static class LandEconomySystem
             Kingdom origin = World.world?.kingdoms?.get(warData.peasant_land_rebellion_origin_kingdom_id);
             Empire originEmpire = origin?.GetEmpire();
             if (originEmpire != null && originEmpire != rebel.GetEmpire())
-                originEmpire.RecordHistory(directContent: victory, actorId: rebel.king?.id ?? -1L,
+                originEmpire.RecordHistory(directContent: victory, actorId: rebel.RulerPerson().Id,
                     kingdomId: rebel.id);
             EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(victory, rebel);
         }
@@ -451,7 +451,7 @@ public static class LandEconomySystem
     {
         List<Actor> list = members.ToList();
         if (list.Count == 0) return false;
-        int privileged = list.Count(actor => actor.IsOnOffice() || actor == actor.kingdom?.king ||
+        int privileged = list.Count(actor => actor.IsOnOffice() || actor.IsRulerPerson() ||
                                              actor.GetOrCreate().socialClass == SocialClass.Noble);
         return privileged * 2 > list.Count;
     }
@@ -871,7 +871,7 @@ public static class LandEconomySystem
         Empire empire = city.kingdom?.GetEmpire();
         if (empire == null || empire.isRekt() || empire.IsArchived()) return;
         long founderId = empire.data.dynasty_founder_actor_id;
-        bool founderReigning = founderId > 0 && empire.Emperor?.data?.id == founderId;
+        bool founderReigning = founderId > 0 && empire.EmperorPerson.Id == founderId;
         if (!empire.InFoundingGrace && !founderReigning) return;
         string key = empire.id + ":" + founderId;
         CityExtension.CityExtraData data = EnsureData(city);
@@ -1103,9 +1103,10 @@ public static class LandEconomySystem
     {
         Empire empire = kingdom?.GetEmpire();
         if (empire != null)
-            empire.RecordHistory(directContent: content, actorId: actor?.id ?? kingdom.king?.id ?? -1L,
+            empire.RecordHistory(directContent: content, actorId: actor?.id ?? kingdom.RulerPerson().Id,
                 kingdomId: kingdom.id);
-        (actor ?? kingdom?.king)?.RecordPersonalHistory(content, "peasant_land_rebellion");
+        if (actor != null) actor.RecordPersonalHistory(content, "peasant_land_rebellion");
+        else if (kingdom.RulerPerson() is { Exists: true } lord) lord.Note(content, "peasant_land_rebellion");
     }
 
     // 某宗族在这座城占的私田(点数，同土地买卖的口径)；内帑的皇庄用(见 PrivyPurse)
@@ -1152,10 +1153,11 @@ public static class LandEconomySystem
 
     private static string GetCrownName(City city)
     {
-        Actor ruler = city?.kingdom?.GetEmpire()?.Emperor ?? city?.kingdom?.king;
-        return ruler == null
+        Kingdom realm = city?.kingdom;
+        PersonView ruler = realm?.GetEmpire() is Empire empire && empire.HasEmperorPerson() ? empire.EmperorPerson : realm.RulerPerson();
+        return !ruler.Exists
             ? LM.Get("city_land_crown")
-            : string.Format(LM.Get("city_land_crown_holder"), ruler.getName());
+            : string.Format(LM.Get("city_land_crown_holder"), ruler.Name);
     }
 
     private static float GetCrownShare(City city)

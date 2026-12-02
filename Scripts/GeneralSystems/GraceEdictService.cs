@@ -28,7 +28,7 @@ public static class GraceEdictService
     // 由 EmpireCraftKingdomBehCheckKing 在封国没有国王时调用；返回 true 表示已按推恩令处理完毕。
     public static bool TryHandleVacancy(Kingdom fief)
     {
-        if (fief == null || fief.isRekt() || fief.hasKing()) return false;
+        if (fief == null || fief.isRekt() || fief.HasRulerPerson()) return false;
         KingdomExtension.KingdomExtraData data = fief.GetOrCreate();
         long lastKingIdentityId = data.last_king_identity_id;
         if (lastKingIdentityId < 0) return false;
@@ -52,7 +52,7 @@ public static class GraceEdictService
         if (lastKing == null) return false;
         // 诸子按族谱判、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱(在世、可承嗣、所在的城属本帝国)；
         // 真要承袭、分城时才按长幼落成复核，不合格的当场并回人口。以前一上来全部落成，不拆分、子多城少时用不上的都留在地图上
-        bool Fit(Actor actor) => !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom?.GetEmpire() == empire;
+        bool Fit(Actor actor) => !actor.isRekt() && actor.isAlive() && !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(lastKing)
             .Select(item => item.Item2)
             .Where(identity => identity != null && identity.CanHeir() &&
@@ -150,21 +150,10 @@ public static class GraceEdictService
         heir.removeFromArmy();
         // 原是城主的，城主之位空出来(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
         CityLeaderSummon.StepDown(heir);
-        OfficeObject office = fief.GetOffice();
-        if (office == null)
-        {
-            fief.InitialRegime();
-            office = fief.GetOffice();
-        }
-        if (office != null)
-        {
-            office.meta_object = fief;
-            office.SetActor(heir);
-        }
-        else
-        {
-            fief.setKing(heir);
-        }
+        // 君位(国官职，没有就新设)任上他；设君主走 KingdomRulers(君主改纯数据的国不设原版 king)
+        OfficeObject office = KingdomRulers.Seat(fief);
+        if (office != null) office.SetActor(heir);
+        else KingdomRulers.Appoint(fief, heir);
     }
 
     public static bool IsActive(Empire empire) =>
@@ -175,11 +164,18 @@ public static class GraceEdictService
     // 由 KingdomPatch 的 setKing 补丁调用。帝国核心王国不会被这样处理。
     public static void OnKingCrowned(Kingdom kingdom, Actor king)
     {
-        if (kingdom == null || kingdom.isRekt() || king == null || king.isRekt()) return;
+        if (king == null || king.isRekt()) return;
+        OnKingCrowned(kingdom, PersonView.Of(king));
+    }
+
+    // 按人(纯数据君主即位没有实体，见 KingdomRulers 的即位入口)
+    public static void OnKingCrowned(Kingdom kingdom, PersonView king)
+    {
+        if (kingdom == null || kingdom.isRekt() || !king.Exists) return;
         Empire empire = kingdom.GetEmpire();
         if (!IsActive(empire)) return;
         List<Kingdom> otherRealms = World.world.kingdoms.Where(other =>
-                other != null && other != kingdom && !other.isRekt() && other.king == king &&
+                other != null && other != kingdom && !other.isRekt() && KingdomRulers.IsRulerOf(king, other) &&
                 other.GetEmpire() == empire && other != empire.CoreKingdom)
             .ToList();
         foreach (Kingdom other in otherRealms)
@@ -188,24 +184,26 @@ public static class GraceEdictService
             if (successor != null)
             {
                 Crown(other, successor);
-                Record(empire, other, "grace_edict_double_rule_history", king.getName(), kingdom.GetKingdomName(),
+                Record(empire, other, "grace_edict_double_rule_history", king.Name, kingdom.GetKingdomName(),
                     other.GetKingdomName(), successor.getName());
             }
             else
             {
                 string otherName = other.GetKingdomName();
-                Reclaim(empire, other, king.getName(), announce: false);
-                Record(empire, null, "grace_edict_double_rule_reclaim_history", king.getName(),
+                Reclaim(empire, other, king.Name, announce: false);
+                Record(empire, null, "grace_edict_double_rule_reclaim_history", king.Name,
                     kingdom.GetKingdomName(), otherName);
             }
         }
     }
 
-    private static Actor FindClanSuccessor(Empire empire, Actor king)
+    private static Actor FindClanSuccessor(Empire empire, PersonView king)
     {
-        bool IsAvailable(Actor actor) => actor != null && actor != king && !actor.isRekt() && actor.isAlive() &&
-                                         actor.isAdult() && !actor.isKing() && actor.kingdom?.GetEmpire() == empire;
-        PersonalClanIdentity identity = king.GetPersonalIdentity();
+        PersonalClanIdentity identity = king.Identity;
+        SpecificClan house = EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(king);
+        bool IsAvailable(Actor actor) => actor != null && actor != king.Body && !actor.isRekt() && actor.isAlive() &&
+                                         actor.isAdult() && !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire &&
+                                         (identity == null || actor.GetPersonalIdentity() != identity);
         Actor Relative(IEnumerable<(ClanRelation, PersonalClanIdentity)> list) => VirtualGenealogySystem.RealizeFirst(
             list.Select(item => item.Item2).Where(person => person != null && person.CanHeir())
                 .OrderBy(person => person.rank), IsAvailable);
@@ -217,9 +215,9 @@ public static class GraceEdictService
             if (sibling != null) return sibling;
         }
         // 同族远支：地图上没有就从族谱里落成一位(纯净地图下多是虚拟族人，以前找不到就把封国收归郡县)
-        return king.GetSpecificClan()?.AllAliveMembers?.Where(IsAvailable)
+        return house?.AllAliveMembers?.Where(IsAvailable)
                    .OrderByDescending(actor => actor.getAge()).FirstOrDefault() ??
-               KinRoster.RealizeAdultKin(king.GetSpecificClan(), realm => realm?.GetEmpire() == empire, IsAvailable);
+               KinRoster.RealizeAdultKin(house, realm => realm?.GetEmpire() == empire, IsAvailable);
     }
 
     private static void Record(Empire empire, Kingdom kingdom, string key, params object[] args)

@@ -129,8 +129,8 @@ public static class EmperorMarkerRenderer
             CollectPopes();
             foreach (Empire empire in ModClass.EMPIRE_MANAGER)
             {
-                Actor emperor = empire?.data == null ? null : empire.Emperor;
-                if (emperor?.data == null || emperor.isRekt() || !emperor.isAlive() || RepublicSystem.IsRepublic(empire)) continue;
+                // 皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+                if (empire?.data == null || !empire.EmperorPerson.Alive || RepublicSystem.IsRepublic(empire)) continue;
                 // 教宗本人就是皇帝：只画三重冕那一枚
                 if (PopeThrones.Contains(empire.data.id)) continue;
                 // 出行途中按进度画在两块地之间，每个游戏秒往前挪一点、滑过去(见 EmperorTourSystem.DrawPosition)
@@ -224,10 +224,11 @@ public static class EmperorMarkerRenderer
         foreach (Religion religion in Sees)
         {
             if (religion?.data == null || religion.isRekt()) continue;
-            Actor pope = PapacySystem.Pope(religion);
+            // 教宗按人认(没有实体的教宗也画标记，见 PapacySystem.PopePerson)
+            PersonView pope = PapacySystem.PopePerson(religion);
             Kingdom papacy = PapacySystem.Papacy(religion);
             City holy = PapacySystem.HolyCity(religion);
-            if (pope == null || papacy == null || holy == null) continue;
+            if (!pope.Exists || papacy == null || holy == null) continue;
             Empire throne = Throne(pope, papacy);
             if (throne != null) PopeThrones.Add(throne.data.id);
             Popes.Add((religion, papacy, holy, throne));
@@ -248,7 +249,7 @@ public static class EmperorMarkerRenderer
             if (religion?.data == null || religion.isRekt()) continue;
             Kingdom papacy = PapacySystem.Papacy(religion);
             City holy = PapacySystem.HolyCity(religion);
-            if (papacy == null || holy == null || PapacySystem.Pope(religion) == null || !WesternSee(holy, papacy)) continue;
+            if (papacy == null || holy == null || !PapacySystem.PopePerson(religion).Exists || !WesternSee(holy, papacy)) continue;
             Sees.Add(religion);
         }
     }
@@ -259,10 +260,10 @@ public static class EmperorMarkerRenderer
         CultureDoctrines.SetOf(CultureService.GetMainCulture(holy, initialize: false)) == RomaSet;
 
     // 教宗兼做皇帝的帝国(圣座帝国，或教廷就在帝国核心国；共和的元首不算)
-    private static Empire Throne(Actor pope, Kingdom papacy)
+    private static Empire Throne(PersonView pope, Kingdom papacy)
     {
         Empire empire = papacy?.GetEmpire();
-        return empire?.data != null && !empire.isRekt() && empire.Emperor == pope && !RepublicSystem.IsRepublic(empire)
+        return empire?.data != null && !empire.isRekt() && KingdomRulers.IsRulerOf(pope, empire.CoreKingdom) && !RepublicSystem.IsRepublic(empire)
             ? empire
             : null;
     }
@@ -342,14 +343,14 @@ public static class EmperorMarkerRenderer
     public static void ShowTooltip(Tooltip tooltip, string type, TooltipData data)
     {
         Empire empire = data?.kingdom?.GetEmpire();
-        Actor emperor = empire?.Emperor;
-        if (emperor?.data == null || !emperor.isAlive()) return;
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        if (!emperor.Alive) return;
         tooltip.clear();
         string colorHex = empire.getColor()?.color_text ?? "#F3C34A";
-        tooltip.setTitle(emperor.getName(), "emperor_tip_subtitle", colorHex);
+        tooltip.setTitle(emperor.Name, "emperor_tip_subtitle", colorHex);
         tooltip.addLineText(LM.Get("emperor_tip_empire"), empire.GetEmpireFullName(), colorHex, pPercent: false, pLocalize: false);
         string culture = CultureDoctrines.CultureOf(empire);
-        tooltip.addLineText(T("emperor_tip_age", culture), string.Format(T("emperor_tip_age_value", culture), emperor.getAge(),
+        tooltip.addLineText(T("emperor_tip_age", culture), string.Format(T("emperor_tip_age_value", culture), emperor.Age,
             empire.GetEmperorYear()), Plain, pPercent: false, pLocalize: false);
         AddGrade(tooltip, emperor, culture);
         tooltip.addLineText(T("emperor_tip_state", culture), State(empire, culture), "#9FD0E8", pPercent: false, pLocalize: false);
@@ -378,13 +379,13 @@ public static class EmperorMarkerRenderer
     {
         Religion religion = data?.religion;
         if (religion?.data == null || religion.isRekt()) return;
-        Actor pope = PapacySystem.Pope(religion);
+        PersonView pope = PapacySystem.PopePerson(religion);
         Kingdom papacy = PapacySystem.Papacy(religion);
         City holy = PapacySystem.HolyCity(religion);
-        if (pope?.data == null || papacy == null || holy == null) return;
+        if (!pope.Exists || papacy == null || holy == null) return;
         tooltip.clear();
         string colorHex = papacy.getColor()?.color_text ?? "#F3C34A";
-        tooltip.setTitle(pope.getName(), "pope_tip_subtitle", colorHex);
+        tooltip.setTitle(pope.Name, "pope_tip_subtitle", colorHex);
         tooltip.addLineText(LM.Get("pope_tip_church"), religion.name, colorHex, pPercent: false, pLocalize: false);
         bool papalState = papacy.GetKingdomType() == KingdomType.Feudalism_papal_state;
         tooltip.addLineText(LM.Get("papacy_holy_city"), string.Format(LM.Get(papalState ? "pope_tip_see_papal" : "pope_tip_see_secular"),
@@ -392,7 +393,7 @@ public static class EmperorMarkerRenderer
         double since = papacy.data.timestamp_king_rule;
         int reign = since >= 0d ? Date.getYearsSince(since) + 1 : 1;
         string culture = CultureDoctrines.CultureOf(papacy);
-        tooltip.addLineText(T("emperor_tip_age", culture), string.Format(T("emperor_tip_age_value", culture), pope.getAge(), reign),
+        tooltip.addLineText(T("emperor_tip_age", culture), string.Format(T("emperor_tip_age_value", culture), Mathf.Max(0, pope.Age), reign),
             Plain, pPercent: false, pLocalize: false);
         AddGrade(tooltip, pope, culture);
         float authority = PapacySystem.Authority(religion);
@@ -430,7 +431,7 @@ public static class EmperorMarkerRenderer
     }
 
     // 资质(皇帝、教宗共用)
-    private static void AddGrade(Tooltip tooltip, Actor ruler, string culture)
+    private static void AddGrade(Tooltip tooltip, PersonView ruler, string culture)
     {
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);
         tooltip.addLineText(T("emperor_tip_grade", culture), T(grade switch

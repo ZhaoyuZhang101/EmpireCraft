@@ -266,9 +266,11 @@ public static class EmpireCraftTooltipLibrary
 		AssetManager.tooltips.setIconValue(pTooltip, "i_army", kingdom.countTotalWarriors());
 		pTooltip.setDescription(kingdom.getMotto());
 		string pValue = "-";
-		if (kingdom.hasKing())
+		// 君主按人读(没有实体的君主也显示，见 KingdomRulers)
+		PersonView ruler = kingdom.RulerPerson();
+		if (ruler.Exists)
 		{
-			pValue = kingdom.king.getName();
+			pValue = ruler.Name;
 		}
 		pTooltip.addLineText("village_statistics_king", pValue, color_text);
 		Kingdom feudalLord = FeudalVassalService.GetOverlord(kingdom);
@@ -327,9 +329,12 @@ public static class EmpireCraftTooltipLibrary
 			pValue2 = kingdom.capital.name;
 		}
 		pTooltip.addLineText("kingdom_statistics_capital", pValue2, color_text);
-		if (kingdom.hasKing() && kingdom.king.hasClan())
+		// 原版氏族只挂在实体上：没有实体的君主照本国记着的王族(royal_clan_id，即位时记)显示
+		Clan rulerClan = ruler.Body != null ? (ruler.Body.hasClan() ? ruler.Body.clan : null)
+			: ruler.Exists ? KingdomRulers.RoyalClanOf(kingdom) : null;
+		if (rulerClan?.data != null && !rulerClan.isRekt())
 		{
-			pTooltip.addLineText("clan", kingdom.king.clan.data.name, kingdom.king.clan.getColor().color_text);
+			pTooltip.addLineText("clan", rulerClan.data.name, rulerClan.getColor().color_text);
 		}
 		if (kingdom.hasCulture())
 		{
@@ -436,12 +441,10 @@ public static class EmpireCraftTooltipLibrary
         string tColorHex = tKingdom.getColor().color_text;
         pTooltip.setTitle(pEmpire.GetEmpireFullName(), "EmpireText", tColorHex);
         string pValue = "-";
-        if (pEmpire.Emperor != null)
+        PersonView emperor = pEmpire.EmperorPerson;
+        if (emperor.Alive)
         {
-            if (pEmpire.Emperor.isAlive())
-            {
-                pValue = pEmpire.Emperor.getName();
-            }
+            pValue = emperor.Name;
         }
         bool republic = RepublicSystem.IsRepublic(pEmpire);
         if (republic)
@@ -524,11 +527,11 @@ public static class EmpireCraftTooltipLibrary
         pTooltip.addLineBreak();
         AddTooltipLine(pTooltip, "current_selected_province", tKingdom.GetKingdomName(),
             tKingdom.getColor().color_text, true);
-        AddTooltipLine(pTooltip, "empire_tooltip_province_ruler", tKingdom.king?.getName(), "#FE9900", true);
+        AddTooltipLine(pTooltip, "empire_tooltip_province_ruler", tKingdom.RulerPerson().Name, "#FE9900", true);
         AddTooltipLine(pTooltip, "empire_tooltip_province_type",
             LM.Get(tKingdom.GetKingdomTypeDisplayKey()), "#8FE7FF", true);
         AddTooltipLine(pTooltip, "empire_tooltip_province_titles",
-            GetOwnedTitleNames(tKingdom.king, null), "#FFD34E", true);
+            GetOwnedTitleNames(tKingdom.RulerPerson()), "#FFD34E", true);
     }
 
     private static bool TryLoadKingdomBanner(KingdomBanner banner, Kingdom kingdom)
@@ -581,7 +584,9 @@ public static class EmpireCraftTooltipLibrary
 
     private static string GetAscensionTitleName(Empire empire, EmpireCore core)
     {
-        KingdomTitle title = empire?.CoreKingdom?.GetMainTitle() ?? empire?.Emperor?.GetMainTitle();
+        // 皇帝名下的主头衔按人取(没有实体的皇帝见 TitleHolders)
+        KingdomTitle title = empire?.CoreKingdom?.GetMainTitle() ?? empire?.EmperorBody?.GetMainTitle() ??
+                             (empire?.CoreKingdom == null || empire.EmperorBody != null ? null : TitleHolders.MainTitle(empire.EmperorPerson));
         if (title == null || title.isRekt())
         {
             title = empire?.CoreKingdom?.capital?.GetTitle();
@@ -647,7 +652,7 @@ public static class EmpireCraftTooltipLibrary
     {
         return JoinTooltipValues(administrations?
             .Where(kingdom => kingdom != null && !kingdom.isRekt())
-            .Select(kingdom => kingdom.king?.getName()));
+            .Select(kingdom => kingdom.RulerPerson().Name));
     }
 
     private static string FormatTitleHolders(IEnumerable<KingdomTitleHolderRelation> holders, bool unlanded)
@@ -1081,6 +1086,20 @@ public static class EmpireCraftTooltipLibrary
         Empire empire = actor?.GetEmpire();
         if (empire != null && !empire.isRekt()) return empire.GetEmpireFullName();
         return actor?.kingdom?.GetKingdomName() ?? identity?.kingdomName;
+    }
+
+    // 君主名下的头衔按人取(没有实体的君主也有头衔，见 TitleHolders)
+    private static string GetOwnedTitleNames(PersonView person)
+    {
+        if (person.Body != null) return GetOwnedTitleNames(person.Body, person.Identity);
+        if (!person.Alive) return "";
+        List<string> names = (TitleHolders.Titles(person) ?? new List<long>())
+            .Select(titleId => ModClass.KINGDOM_TITLE_MANAGER.get(titleId)?.data?.name)
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
+        if (names.Count == 0) return GetOwnedTitleNames(null, person.Identity);
+        const int visibleCount = 6;
+        string result = string.Join(" / ", names.Take(visibleCount));
+        return names.Count > visibleCount ? result + $" ... (+{names.Count - visibleCount})" : result;
     }
 
     private static string GetOwnedTitleNames(Actor actor, PersonalClanIdentity identity)

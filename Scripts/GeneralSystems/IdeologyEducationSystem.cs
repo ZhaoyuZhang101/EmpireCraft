@@ -58,7 +58,7 @@ public static class IdeologyEducationSystem
         if (share >= consolidated) return;
         int quota = Math.Max(1, Mathf.RoundToInt(total * push));
         List<Actor> pupils = city.units?
-            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() &&
+            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && !actor.IsRulerPerson() &&
                             !actor.IsCityLeaderPerson() && IdeologyPopulationSystem.Get(actor) != ideology &&
                             actor.GetFaction()?.IsParty != true)
             .OrderBy(actor => actor.getAge())

@@ -10,6 +10,10 @@ public static class EmpireCraftLoyaltyLibrary
         // 原版按城主算的几项(才干离心、特质相性、通都城、异族、亚种、同族)：纯净地图下城主是纯数据人、原版 City.leader 空着，
         // 按城主这个人照原版算法补(用户 2026-12-02 定"照原样按人补，各城忠诚大体不变"，见 CityLeaderBonus)；先包，下面计时再包在外面
         EmpireCraft.Scripts.GeneralSystems.CityLeaderBonus.WrapVanillaLoyalty();
+        // 原版按君主算的几项(君主才干、在位年数、幼主、父权母权)：君主改纯数据的国 Kingdom.king 空着，按君主这个人照原版算法补；
+        // 城数上限、国的物种里君主的那份也在这时装上(见 KingdomRulerBonus)
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.WrapVanillaLoyalty();
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.Install();
         lib.add(new LoyaltyAsset()
         {
             id = "low_mandate",

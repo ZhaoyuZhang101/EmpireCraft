@@ -131,7 +131,7 @@ public static partial class RealmNamingSystem
     private static EmpireFoundingNameChoice SelectRestorationName(Empire empire, Kingdom kingdom, EmpireCore dominion,
         EmpireCore riseCore)
     {
-        SpecificClan house = RestorationHouse(kingdom.king, empire);
+        SpecificClan house = RestorationHouse(RulerPersonText.ClanOf(kingdom.RulerPerson()), empire);
         if (house == null) return null;
         string name = EmpireCoreManager.NormalizeCoreName(house.empire_name);
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -156,9 +156,12 @@ public static partial class RealmNamingSystem
     }
 
     // 复国之家：国君的宗族，没有帝国记录就沿分家往上找；那一朝须已亡、本世系眼下没在别处称帝
-    public static SpecificClan RestorationHouse(Actor king, Empire founding = null)
+    public static SpecificClan RestorationHouse(Actor king, Empire founding = null) =>
+        RestorationHouse(king?.GetSpecificClan(), founding);
+
+    // 按宗族(国君没有实体时取族谱身份上的宗族，见 RulerPersonText.ClanOf)
+    public static SpecificClan RestorationHouse(SpecificClan clan, Empire founding = null)
     {
-        SpecificClan clan = king?.GetSpecificClan();
         SpecificClan house = null;
         var visited = new HashSet<long>();
         for (SpecificClan current = clan; current != null && visited.Add(current.id);
@@ -199,12 +202,11 @@ public static partial class RealmNamingSystem
     // 帝国绑完法理(EmpireManager.NewEmpire 末尾)：开国之君的宗族补记祖上帝国法理
     public static void OnEmpireBound(Empire empire, Kingdom founder)
     {
-        SpecificClanRemember(founder?.king, empire);
+        SpecificClanRemember(RulerPersonText.ClanOf(founder.RulerPerson()), empire);
     }
 
-    private static void SpecificClanRemember(Actor king, Empire empire)
+    private static void SpecificClanRemember(SpecificClan clan, Empire empire)
     {
-        var clan = king?.GetSpecificClan();
         if (clan == null || !clan.HasHistoryEmpire()) return;
         if (!string.Equals(clan.empire_name, empire.GetEmpireName(), StringComparison.Ordinal)) return;
         RememberAncestralCore(clan, empire);
@@ -226,8 +228,8 @@ public static partial class RealmNamingSystem
         if (!PendingAncestral.TryGetValue(empire.data.id, out string ancestral)) return;
         PendingAncestral.Remove(empire.data.id);
         string text = empire.data.founding_prefix == RealmNameRules.Later
-            ? string.Format(LM.Get("realm_restoration_same_history"), empire.Emperor?.getName() ?? "", ancestral, empire.GetEmpireFullName())
-            : string.Format(LM.Get("realm_restoration_history"), empire.Emperor?.getName() ?? "", ancestral,
+            ? string.Format(LM.Get("realm_restoration_same_history"), empire.EmperorPerson.Name, ancestral, empire.GetEmpireFullName())
+            : string.Format(LM.Get("realm_restoration_history"), empire.EmperorPerson.Name, ancestral,
                 LM.Get(empire.data.founding_prefix), empire.GetEmpireFullName());
         EventRecorder.Record(empire, text);
     }

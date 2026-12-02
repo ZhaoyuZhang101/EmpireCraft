@@ -730,7 +730,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 foreach (KingdomTitleHolderRelation holder in holders)
                 {
-                    AddHolderCard(grid, holder.Holder, holder.Empire, holder.Unlanded);
+                    AddHolderCard(grid, holder.Holder, holder.Empire, holder.Unlanded, holder.Person);
                 }
             }
             if (administrations.Count == 0)
@@ -769,8 +769,11 @@ namespace EmpireCraft.Scripts.UI.Windows
             return KingdomTitleRelationResolver.FindCurrentAdministrations(title);
         }
 
-        private void AddHolderCard(AutoGridLayoutGroup parent, Actor holder, Empire empire, bool unlanded)
+        // person：持有人没有实体时(纯数据君主，见 TitleHolders)按人显示名字与头像
+        private void AddHolderCard(AutoGridLayoutGroup parent, Actor holder, Empire empire, bool unlanded,
+            PersonView person = default)
         {
+            bool vacant = holder == null && !person.Exists;
             var card = _root.BeginVertGroup(pSize: new Vector2(100, 62), pSpacing: 1,
                 pAlignment: TextAnchor.MiddleCenter);
             string heading = unlanded
@@ -780,14 +783,14 @@ namespace EmpireCraft.Scripts.UI.Windows
                 TextAnchor.MiddleCenter, new Vector2(94, 11));
             var body = card.BeginHoriGroup(pSize: new Vector2(94, 43), pSpacing: 3,
                 pAlignment: TextAnchor.MiddleCenter);
-            AddAvatarSlot(body, holder?.id ?? -1L);
+            AddAvatarSlot(body, holder?.id ?? (person.Exists ? person.Id : -1L));
             var details = body.BeginVertGroup(pSize: new Vector2(58, 40), pSpacing: 0,
                 pAlignment: TextAnchor.MiddleLeft);
-            string holderName = holder?.getName() ?? LM.Get("label_vacant");
+            string holderName = holder?.getName() ?? (person.Exists ? person.Name : LM.Get("label_vacant"));
             HoverMarqueeText.Attach(details.AddTextIntoVertLayout(holderName.ColorString(
-                    pColor: holder == null ? Color.gray : GreenColor), true, TextAnchor.MiddleLeft,
+                    pColor: vacant ? Color.gray : GreenColor), true, TextAnchor.MiddleLeft,
                 new Vector2(56, 12)));
-            string status = holder == null ? LM.Get("label_vacant") :
+            string status = vacant ? LM.Get("label_vacant") :
                 unlanded ? LM.Get("label_unlanded_fief") : LM.Get("label_landed_fief");
             details.AddTextIntoVertLayout(status, true, TextAnchor.MiddleLeft, new Vector2(56, 10));
             if (holder != null)
@@ -796,7 +799,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     TextAnchor.MiddleLeft, new Vector2(56, 10)));
             }
             parent.AddChild(card.gameObject);
-            card.transform.AddStretchBackground(holder == null ? "FactionFrame" : "FactionFrame_dominate",
+            card.transform.AddStretchBackground(vacant ? "FactionFrame" : "FactionFrame_dominate",
                 new Vector2(100, 62));
         }
 
@@ -817,7 +820,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 TextAnchor.MiddleCenter, new Vector2(94, 11));
             var body = card.BeginHoriGroup(pSize: new Vector2(94, 43), pSpacing: 3,
                 pAlignment: TextAnchor.MiddleCenter);
-            AddAvatarSlot(body, kingdom?.king?.id ?? -1L);
+            AddAvatarSlot(body, kingdom.RulerPerson().Id);
             var details = body.BeginVertGroup(pSize: new Vector2(58, 40), pSpacing: 0,
                 pAlignment: TextAnchor.MiddleLeft);
             string kingdomName = kingdom?.GetKingdomFullName() ?? LM.Get("label_none");

@@ -38,7 +38,7 @@ public static partial class TerminalHost
     {
         var list = new List<(PersonView, string, City)>();
         var seen = new HashSet<long>();
-        long ruler = seat.Ruler?.data?.id ?? -1L;
+        long ruler = seat.RulerId;
         void Take(PersonView person, string post, City city)
         {
             if (!Serving(person) || person.Id == ruler || list.Count >= MaxReviewRows || !seen.Add(person.Id)) return;

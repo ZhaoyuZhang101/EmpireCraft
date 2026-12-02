@@ -266,6 +266,8 @@ internal static class WorldSave
             ["la"] = Id(kingdom.language),
             ["re"] = Id(kingdom.religion),
             ["cap"] = Id(kingdom.capital),
+            // 只记原版君主实体：君主改纯数据后(见 KingdomRulers)君主是国官职上的纯数据人(Kingdom.king 留空)，记在模组那份数据的官职表里随档走，
+            // 这里是空的；不能把人物编号写进来——读档时会被当成君主实体接回(见 LoadActors)
             ["king"] = Id(kingdom.king),
             ["ci"] = new JArray(kingdom.cities.Where(Alive).Select(city => city.id)),
             ["loc"] = new JArray(kingdom.location.x, kingdom.location.y, kingdom.location.z)
@@ -758,6 +760,8 @@ internal static class WorldSave
             world.units.get(actor.data.parent_id_1)?.ShimRestoreChild(actor);
             world.units.get(actor.data.parent_id_2)?.ShimRestoreChild(actor);
         }
+        // 君主实体：只有君主改纯数据以前的旧档才有，读完档由模组转成纯数据君主(见 KingdomRulers.TickConversion，同下面的城主)；
+        // 新档这里是空的，君主在官职表里(国官职读档当场挂回，见 KingdomRulers.ReattachOffices)
         foreach (JObject item in Items("kingdoms"))
         {
             Kingdom kingdom = world.kingdoms.get(Ref(item["d"]?["id"]));
@@ -959,7 +963,8 @@ internal static class WorldSave
         {
             Mix(ref realms, kingdom.id);
             MixText(ref realms, kingdom.name);
-            Mix(ref realms, kingdom.king?.id ?? -1);
+            // 君主按人认(纯数据君主在官职表里，原版君主实体同一个编号；旧档读回、转成纯数据前后都是同一个数)
+            Mix(ref realms, EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RulerPerson(kingdom).Id);
             Mix(ref realms, kingdom.capital?.id ?? -1);
             Mix(ref realms, kingdom.culture?.id ?? -1);
             foreach (City city in kingdom.cities) Mix(ref realms, city.id);

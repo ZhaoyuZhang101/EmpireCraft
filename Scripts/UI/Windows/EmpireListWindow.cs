@@ -180,8 +180,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 WideKit.Hex(empire.getColor()?._color_text ?? Color.white), regime);
 
             bool republic = RepublicSystem.IsRepublic(empire);
-            Actor head = empire.Emperor;
-            bool living = head != null && head.isAlive();
+            // 元首按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+            PersonView head = empire.EmperorPerson;
+            bool living = head.Alive;
             string reign = null;
             if (living)
             {
@@ -189,9 +190,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 if (!republic && !string.IsNullOrWhiteSpace(empire.data.year_name))
                     reign = $"{LM.Get("year_name")} {empire.data.year_name} · {reign}";
             }
-            card.AddPersonRow(width, living ? head : null,
+            card.AddPersonRow(width, living ? head : default,
                 republic ? RepublicSystem.GetHeadOfStateTitle(empire) : LM.Get(DynastyNaming.Term(empire, "emperor")),
-                living ? head.getName() : LM.Get("label_none"), reign);
+                living ? head.Name : LM.Get("label_none"), reign);
 
             int legitimacy = empire.Legitimacy;
             card.AddMetricRow(width,

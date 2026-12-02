@@ -159,7 +159,7 @@ public static class OfficialRankSystem
         RegimeType regime = regimeType.Value;
         string regimeName = regime.ToString();
         bool monarchy = IsMonarchy(kingdom, regime);
-        bool sovereign = actor.IsEmperor() || (actor.isKing() && !kingdom.IsInEmpire());
+        bool sovereign = actor.IsEmperorPerson() || (actor.IsRulerPerson() && !kingdom.IsInEmpire());
         if (monarchy && sovereign) return default;
         if (office != null && OfficialRankRules.Unranked(Config, regimeName, office.officeType,
                 office.leader_select_method == LeaderSelectMethod.Harem, monarchy)) return default;

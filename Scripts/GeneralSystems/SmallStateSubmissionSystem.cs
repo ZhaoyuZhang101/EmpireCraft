@@ -59,7 +59,7 @@ public static class SmallStateSubmissionSystem
 
     private static bool Candidate(Kingdom small)
     {
-        if (!Alive(small) || small.wild || !small.isCiv() || !small.hasKing() || small.capital == null) return false;
+        if (!Alive(small) || small.wild || !small.isCiv() || !small.HasRulerPerson() || small.capital == null) return false;
         int cities = small.cities?.Count ?? 0;
         if (cities == 0 || cities > MaxCities || small.IsInEmpire() || small.IsEmpire() ||
             FeudalVassalService.GetOverlord(small) != null || small.GetTakenAllianceEmpire() != null) return false;

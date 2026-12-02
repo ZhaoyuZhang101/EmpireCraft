@@ -1755,6 +1755,12 @@ public static class EmpireCraftNamePlateLibrary
         float scale = (MoveCamera.instance.orthographic_size_max-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
         npt.forceScale((scale>0.4f?0.4f:scale)*Vector2.one);
         Clan kingClan = pMetaObject.getKingClan();
+        // 原版只照君主实体取氏族：没有实体的君主(见 KingdomRulers)照本国记着的王族挂旗
+        if (kingClan == null && KingdomRulers.DataMode(pMetaObject) && pMetaObject.HasRulerPerson())
+        {
+            Clan royal = KingdomRulers.RoyalClanOf(pMetaObject);
+            if (royal?.data != null && !royal.isRekt()) kingClan = royal;
+        }
         if (kingClan != null)
         {
             npt._show_banner_clan = true;
@@ -1824,13 +1830,13 @@ public static class EmpireCraftNamePlateLibrary
                         pNewText += "\n" + (pMetaObject.GetHighestFactionRatio() == null
                             ? LM.Get("label_no_faction_influence")
                             : pMetaObject.FactionRatioToString());
-                        if (pMetaObject.hasKing())
-                        {
+                        PersonView governor = pMetaObject.RulerPerson(); // 长官按人读(没有实体的也显示，见 KingdomRulers)
+                        if (governor.Exists) {
                             pNewText +=
-                                $"\n{LM.Get("label_governor_influence")}: {pMetaObject.king.renown}";
-                            if (pMetaObject.king.HasOfficeIdentity())
+                                $"\n{LM.Get("label_governor_influence")}: {governor.Renown}";
+                            if (governor.HasOfficeIdentity())
                             {
-                                var officeIdentity = pMetaObject.king.GetIdentity();
+                                var officeIdentity = governor.GetIdentity();
                                 if (officeIdentity != null)
                                 {
                                     var level = officeIdentity.ViolateLevel;

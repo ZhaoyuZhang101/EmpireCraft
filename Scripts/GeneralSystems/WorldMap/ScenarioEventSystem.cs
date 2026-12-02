@@ -726,13 +726,13 @@ public static class ScenarioEventSystem
         if (seats.Count == 0) return "城都不在本国";
         City seat = seats[0];
         // 点名的人按人认(没有实体的族谱人也算)；领头的要立国称王，这时才落成(没立成并回人口)
-        List<PersonView> people = People(step.person).Where(person => Ours(person.Kingdom) && (person.Body == null || person.Body != target.king))
+        List<PersonView> people = People(step.person).Where(person => Ours(person.Kingdom) && !KingdomRulers.IsRulerOf(person, target))
             .ToList();
-        Actor leader = Lead(people, actor => Ours(actor.kingdom) && actor != target.king, out bool fresh);
+        Actor leader = Lead(people, actor => Ours(actor.kingdom) && !KingdomRulers.IsRulerOf(PersonView.Of(actor), target), out bool fresh);
         // 点名的人都领不了头：治所的城主领头(按人认，纯净地图下城主是城官职上的纯数据人，见 CityLeaders；这时才落成，没立成并回)
         if (leader == null)
             leader = Lead(new List<PersonView> { seat.LeaderPerson() },
-                actor => Ours(actor.kingdom) && actor != target.king && MayLead(actor, seat), out fresh);
+                actor => Ours(actor.kingdom) && !KingdomRulers.IsRulerOf(PersonView.Of(actor), target) && MayLead(actor, seat), out fresh);
         if (leader == null) return "没人领头";
         // 领头、部将统的军，驻在这些城的军：先记下(改投之后按国家找不到了)
         var corps = new List<(Kingdom from, CorpsData corps)>();
@@ -743,7 +743,7 @@ public static class ScenarioEventSystem
             if (Commands(people, CorpsSystem.GeneralView(entry)) || seats.Contains(CorpsSystem.Home(entry))) corps.Add((kingdom, entry));
         }
         Kingdom rebel;
-        if (leader.isKing())
+        if (leader.IsRulerPerson())
         {
             // 帝国的成员国君领头：整个成员国随他起兵
             if (leader.kingdom == target || empire == null) return "领头的是君主";
@@ -841,7 +841,7 @@ public static class ScenarioEventSystem
         string text = string.Format(LM.Get("scenario_rebel_history"), leader.getName(), seat.GetCityName(), rebel.GetKingdomName(), targetName);
         if (empire != null) EventRecorder.Record(empire, text, leader, rebel);
         else EventRecorder.Record(target, text, leader);
-        BiographySystem.Note(leader, string.Format(LM.Get("scenario_rebel_bio"), seat.GetCityName(), rebel.GetKingdomName(), targetName), target.king);
+        BiographySystem.Note(leader, string.Format(LM.Get("scenario_rebel_bio"), seat.GetCityName(), rebel.GetKingdomName(), targetName), target.RulerBody());
         return null;
     }
 
@@ -918,7 +918,7 @@ public static class ScenarioEventSystem
     // 以前朝鲜这样的外藩也"迫于清兵势"并进了明
     private static bool RallyCandidate(Kingdom kingdom, Kingdom conqueror, Kingdom court, Empire target, string culture, float pressure)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.hasKing() || (kingdom.cities?.Count ?? 0) == 0 ||
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.HasRulerPerson() || (kingdom.cities?.Count ?? 0) == 0 ||
             kingdom == court || kingdom == conqueror || LedByRebelFounder(kingdom)) return false;
         Empire own = kingdom.GetEmpire();
         if (own != null && (own.CoreKingdom != kingdom || own == target || own == conqueror.GetEmpire())) return false;
@@ -1001,7 +1001,7 @@ public static class ScenarioEventSystem
         _state?.settled_roving?.Remove(kingdom.data.id);
         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
         string text = string.Format(LM.Get("scenario_rally_history"), kingdom.GetKingdomName(), conqueror.GetKingdomName(), target.GetEmpireName());
-        EventRecorder.Record(target, text, kingdom.king, kingdom);
+        EventRecorder.Record(target, text, kingdom.RulerPerson(), kingdom);
         TranslateHelper.LogEventMessage(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][剧情事件] 号召归附：压力 {pressure:P0}，{kingdom.GetKingdomName()} 归附 {target.GetEmpireName()}");
         return true;
@@ -1033,7 +1033,7 @@ public static class ScenarioEventSystem
                     // 本国没了君主要他回去即位：没有实体的这时落成(没即位成并回人口)；不用即位的只改族谱记的所在城
                     Actor body = leader.Body;
                     bool fresh = false;
-                    if (body == null && !rebel.hasKing()) body = PersonRef.Take(leader.Identity, actor => actor.isAlive(), out fresh);
+                    if (body == null && !rebel.HasRulerPerson()) body = PersonRef.Take(leader.Identity, actor => actor.isAlive(), out fresh);
                     if (body != null)
                     {
                         try
@@ -1041,11 +1041,11 @@ public static class ScenarioEventSystem
                             Leave(body);
                             body.joinKingdom(rebel);
                             body.joinCity(rebel.capital);
-                            if (!rebel.hasKing()) rebel.setKing(body);
+                            if (!rebel.HasRulerPerson()) KingdomRulers.Appoint(rebel, body);
                         }
                         finally
                         {
-                            if (fresh && rebel.king != body) PersonRef.Release(body, true);
+                            if (fresh && !KingdomRulers.IsRulerOf(PersonView.Of(body), rebel)) PersonRef.Release(body, true);
                         }
                     }
                     else leader.MoveTo(rebel.capital);
@@ -1099,17 +1099,17 @@ public static class ScenarioEventSystem
         City seat = seats[0];
         // 领头的要立国称王，这时才落成(没立成并回人口)；没有实体的部将不落成，只改族谱记的所在城
         List<PersonView> people = People(step.person).Where(person => !person.IsKing).ToList();
-        Actor leader = Lead(people, actor => !actor.isKing(), out bool fresh);
+        Actor leader = Lead(people, actor => !actor.IsRulerPerson(), out bool fresh);
         // 点名的人都领不了头：治所的城主领头(按人认，纯净地图下城主是城官职上的纯数据人，见 CityLeaders；这时才落成，没立成并回)
         if (leader == null)
-            leader = Lead(new List<PersonView> { seat.LeaderPerson() }, actor => !actor.isKing() && MayLead(actor, seat), out fresh);
+            leader = Lead(new List<PersonView> { seat.LeaderPerson() }, actor => !actor.IsRulerPerson() && MayLead(actor, seat), out fresh);
         if (leader == null) return "没人领头";
         string name = Text(step.name);
         Kingdom puppet;
         try
         {
             puppet = PuppetStateSystem.Found(master, seat, seats.Where(city => Holds(master, city)), leader, name, step.culture,
-                people.Where(person => person.Body != null && person.Body != leader && !person.Body.isKing()).Select(person => person.Body));
+                people.Where(person => person.Body != null && person.Body != leader && !person.Body.IsRulerPerson()).Select(person => person.Body));
         }
         catch
         {
@@ -1131,7 +1131,7 @@ public static class ScenarioEventSystem
             puppet.GetKingdomName());
         EventRecorder.Record(master, text, leader);
         BiographySystem.Note(leader, string.Format(LM.Get("scenario_puppet_bio"), seat.GetCityName(), puppet.GetKingdomName(),
-            master.GetKingdomName()), master.king);
+            master.GetKingdomName()), master.RulerBody());
         return null;
     }
 
@@ -1234,7 +1234,7 @@ public static class ScenarioEventSystem
                     if (vacant && person.Virtual && person.Adult) CityLeaders.Seat(home)?.SetPerson(person);
                 }
                 if (person.City != home) person.MoveTo(home);
-                person.Note(string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), relatedActorId: origin.king?.data?.id ?? -1L,
+                person.Note(string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), relatedActorId: origin.RulerPerson().Id,
                     major: true);
                 continue;
             }
@@ -1246,7 +1246,7 @@ public static class ScenarioEventSystem
             if (actor == null)
             {
                 if (home != null) person.MoveTo(home);
-                person.Note(string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), relatedActorId: origin.king?.data?.id ?? -1L,
+                person.Note(string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), relatedActorId: origin.RulerPerson().Id,
                     major: true);
                 continue;
             }
@@ -1261,7 +1261,7 @@ public static class ScenarioEventSystem
                     home.GetOffice()?.SetActor(actor);
                     if (CityLeaders.CityOf(actor) != home) home.setLeader(actor, true);
                 }
-                BiographySystem.Note(actor, string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), origin.king);
+                BiographySystem.Note(actor, string.Format(LM.Get("scenario_cede_bio"), to.GetKingdomName()), origin.RulerBody());
             }
             finally
             {

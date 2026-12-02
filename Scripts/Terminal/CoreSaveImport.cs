@@ -196,6 +196,7 @@ public static partial class CoreSaveExport
             data.id_culture = Ref(item["cu"]);
             data.id_language = Ref(item["la"]);
             data.id_religion = Ref(item["re"]);
+            // 只有原版君主实体才有(旧档)；君主改纯数据后为空(-1)，君主在模组那份数据的国官职上，带回来照旧在位(见 KingdomRulers.ReattachOffices)
             data.kingID = Ref(item["king"]);
             data.capitalID = Ref(item["cap"]);
             return data;

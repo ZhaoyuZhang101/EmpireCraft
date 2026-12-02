@@ -105,16 +105,15 @@ public static class PrinceLineage
     // 有空着的法理王爵、本人又在地图上的，以后照原来的法理分封改授实封(见 Empire.ProcessLegalPeerageSuccession)
     public static void GrantPrinces(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
         Kingdom core = empire?.CoreKingdom;
-        PersonalClanIdentity father = emperor?.GetPersonalIdentity();
+        PersonalClanIdentity father = empire == null ? null : empire.EmperorPerson.Identity;
         if (father == null || core == null || EnfeoffmentHelper.RegimeForbids(empire) ||
             !EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(core)) return;
         // 储君按人认(立储不落成，没有实体的也是储君)，不封王
         long heir = core.GetHeirPerson().Identity?.id ?? -1L;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(father).Select(pair => pair.Item2)
             .Where(son => son != null && son.is_alive && son.is_main && son.sex == ActorSex.Male && son.id != heir && !IsPrince(son) &&
-                          son._actor?.isKing() != true)
+                          son._actor?.IsRulerPerson() != true)
             .OrderBy(son => son.id).ToList();
         if (sons.Count == 0) return;
         HashSet<string> used = UsedTitles(empire);

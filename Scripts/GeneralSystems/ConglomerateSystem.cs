@@ -137,7 +137,7 @@ public static class ConglomerateSystem
     private static void Found(Empire empire, ConstitutionalEconomyState state)
     {
         var taken = new HashSet<long>(state.conglomerates.Select(house => house.clan_id));
-        long royal = empire.Emperor != null && !RepublicSystem.IsRepublic(empire) ? empire.Emperor.GetSpecificClan()?.id ?? -1L : -1L;
+        long royal = empire.HasEmperorPerson() && !RepublicSystem.IsRepublic(empire) ? FactionPeople.ClanOf(empire.EmperorPerson)?.id ?? -1L : -1L;
         bool Fit(SpecificClan clan) => clan != null && clan.Count > 0 && clan.id != royal && !taken.Contains(clan.id);
 
         // 本国有公司的照资本主义的路子走(见 CompanySystem)：工业时代还是自由竞争，起不了财阀；电气时代起，
@@ -364,7 +364,7 @@ public static class ConglomerateSystem
         state.political_houses ??= new List<long>();
         if (!ParliamentSystem.HasParliament(empire) && !RepublicSystem.IsRepublic(empire)) return;
         // 首相按人认(纯净地图下多半没有实体)
-        PersonView head = ParliamentSystem.HasParliament(empire) ? ParliamentSystem.GetPrimeMinisterPerson(empire) : PersonView.Of(empire.Emperor);
+        PersonView head = ParliamentSystem.HasParliament(empire) ? ParliamentSystem.GetPrimeMinisterPerson(empire) : empire.EmperorPerson;
         state.house_counted ??= new List<long>();
         if (!head.Exists || state.house_counted.Contains(head.Id)) return;
         state.house_counted.Add(head.Id);

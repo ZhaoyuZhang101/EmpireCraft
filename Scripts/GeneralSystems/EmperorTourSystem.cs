@@ -81,21 +81,22 @@ public static class EmperorTourSystem
 
     public static City Home(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
-        return emperor?.city?.data != null && !emperor.city.isRekt() ? emperor.city : empire?.CoreKingdom?.capital;
+        City seat = empire == null ? null : empire.EmperorPerson.City;
+        return seat?.data != null && !seat.isRekt() ? seat : empire?.CoreKingdom?.capital;
     }
 
     private static void Update(Empire empire, bool month, bool second, double now)
     {
         var data = empire?.data;
         if (data == null) return;
-        Actor emperor = empire.Emperor;
-        if (emperor?.data == null || emperor.isRekt() || !emperor.isAlive() || RepublicSystem.IsRepublic(empire))
+        // 皇帝按人认(纯数据皇帝没有实体也照常出巡：走的本来就只是地图上的标记，见 KingdomRulers)
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive || RepublicSystem.IsRepublic(empire))
         {
             Clear(empire, false);
             return;
         }
-        if (!string.IsNullOrEmpty(data.tour_kind) && data.tour_emperor != emperor.id) Clear(empire, false);
+        if (!string.IsNullOrEmpty(data.tour_kind) && !RulerKeys.Is(empire.CoreKingdom, emperor, data.tour_emperor)) Clear(empire, false);
         TileZone home = Home(empire)?.getTile()?.zone;
         if (home == null) return;
         if (string.IsNullOrEmpty(data.tour_kind))
@@ -107,10 +108,10 @@ public static class EmperorTourSystem
         if (second) Move(empire, home, now);
     }
 
-    private static void TryDepart(Empire empire, Actor emperor, TileZone home)
+    private static void TryDepart(Empire empire, PersonView emperor, TileZone home)
     {
         var data = empire.data;
-        if (RealisticAgeSystem.IsMinor(emperor) || data.tour_last >= 0d && Date.getYearsSince(data.tour_last) < CooldownYears) return;
+        if (RulerQualitySystem.IsMinor(emperor) || data.tour_last >= 0d && Date.getYearsSince(data.tour_last) < CooldownYears) return;
         Kingdom core = empire.CoreKingdom;
         if (core?.data == null) return;
         float mood = RulerQualitySystem.Of(emperor) switch
@@ -157,7 +158,7 @@ public static class EmperorTourSystem
         }
     }
 
-    private static void Start(Empire empire, Actor emperor, TileZone home, string kind, long city, long corps)
+    private static void Start(Empire empire, PersonView emperor, TileZone home, string kind, long city, long corps)
     {
         var data = empire.data;
         data.tour_kind = kind;
@@ -167,15 +168,15 @@ public static class EmperorTourSystem
         data.tour_since = World.world.getCurWorldTime();
         data.tour_arrived = -1d;
         data.tour_returning = false;
-        data.tour_emperor = emperor.id;
+        data.tour_emperor = RulerKeys.Of(empire.CoreKingdom, emperor);
         Paths.Remove(empire.data.id);
         Progress.Remove(empire.data.id);
     }
 
-    private static void Record(Empire empire, Actor emperor, string key, string where)
+    private static void Record(Empire empire, PersonView emperor, string key, string where)
     {
-        string text = string.Format(LM.Get(key), emperor.getName(), where);
-        empire.RecordHistory(directContent: text, actorId: emperor.id);
+        string text = string.Format(LM.Get(key), emperor.Name, where);
+        empire.RecordHistory(directContent: text, actorId: emperor.Id);
     }
 
     // 住满了、仗打完了、随驾的军没了：回銮

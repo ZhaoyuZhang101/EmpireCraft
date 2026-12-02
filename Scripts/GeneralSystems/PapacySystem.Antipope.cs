@@ -132,7 +132,7 @@ public static partial class PapacySystem
 
     // 本帝国服从的教宗的名字：对立一边按人认(并回人口的对立教宗也取得到，见 AntipopeName)，出缺为"无"
     public static string ObeyedPopeName(Empire empire, Religion religion) =>
-        FollowsAntipope(empire) ? AntipopeName(religion) : Pope(religion)?.getName() ?? LM.Get("label_none");
+        FollowsAntipope(empire) ? AntipopeName(religion) : RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none"));
 
     // 本帝国服从的教廷所在城(加冕、悔罪的地方)
     public static City ObeyedSeeCity(Empire empire, Religion religion) =>
@@ -248,7 +248,7 @@ public static partial class PapacySystem
         SeatAntipope(religion, schism, pope, now);
         string text = string.Format(LM.Get("antipope_schism_log"), religion.name, LM.Get("antipope_cause_" + cause),
             patron.GetKingdomName(), pope.getName(), schism.see_city_name, HolyCity(religion)?.GetCityName() ?? "",
-            Pope(religion)?.getName() ?? LM.Get("label_none"));
+            RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none")));
         TranslateHelper.LogEventMessage(text, patron);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
         pope.RecordPersonalHistory(text);
@@ -269,7 +269,7 @@ public static partial class PapacySystem
         foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
         {
             if (!SchismAlive(kingdom) || Realm(kingdom) != kingdom || kingdom == see || kingdom.religion != religion ||
-                kingdom.capital == null || kingdom.king?.data == null || !kingdom.king.isAlive() || HoldsHolyCity(kingdom)) continue;
+                kingdom.capital == null || !kingdom.RulerPerson().Alive || HoldsHolyCity(kingdom)) continue;
             int cities = SchismCities(kingdom);
             if (cities < RivalMinCities) continue;
             float grievance = 1f;
@@ -296,9 +296,9 @@ public static partial class PapacySystem
             if (SchismAlive(kingdom) && kingdom.religion == religion && kingdom.capital != null && HolyRomanSystem.IsChurchEstate(kingdom) &&
                 (Realm(kingdom) == patron || schism.obedience.Contains(Realm(kingdom).id)))
                 cities.Add(kingdom.capital);
-        Actor rome = Pope(religion);
-        Actor pick = PapalElection.PickCandidate(cities, patron.king);
-        if (pick == rome) pick = null;
+        Actor pick = PapalElection.PickCandidate(cities, patron.RulerPerson());
+        // 挑到罗马教宗本人的不算(按人认：教宗多半没有实体，被挑中落成的也是他，见 KingdomRulers)
+        if (pick != null && KingdomRulers.IsRulerOf(PersonView.Of(pick), Papacy(religion))) pick = null;
         return pick ?? CityPopulationSystem.SpawnOfficial(patron.capital, patron);
     }
 
@@ -495,7 +495,7 @@ public static partial class PapacySystem
         }
         schism.obedience = next;
         if (!initial) return;
-        string summary = string.Format(LM.Get("antipope_obedience_summary"), Pope(religion)?.getName() ?? LM.Get("label_none"),
+        string summary = string.Format(LM.Get("antipope_obedience_summary"), RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none")),
             romeMajors.Count == 0 ? LM.Get("label_none") : string.Join("、", romeMajors.Take(8)),
             AntipopeName(religion),
             rivalMajors.Count == 0 ? LM.Get("label_none") : string.Join("、", rivalMajors.Take(8)));
@@ -545,12 +545,12 @@ public static partial class PapacySystem
 
     private static void ObedienceChanged(Religion religion, PapalSchismData schism, Kingdom kingdom, bool rival)
     {
-        string popeName = rival ? AntipopeName(religion) : Pope(religion)?.getName() ?? LM.Get("label_none");
+        string popeName = rival ? AntipopeName(religion) : RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none"));
         string place = rival ? schism.see_city_name : HolyCity(religion)?.GetCityName() ?? "";
         string text = string.Format(LM.Get("antipope_obedience_log"), kingdom.GetKingdomName(), popeName, place);
         TranslateHelper.LogEventMessage(text, kingdom);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
-        RecordRealm(kingdom, text, kingdom.king);
+        RecordRealm(kingdom, text, kingdom.RulerPerson());
     }
 
     #endregion
@@ -585,8 +585,9 @@ public static partial class PapacySystem
         PersonView antipope = AntipopePerson(religion);
         bool fresh = false;
         Actor founder = antipope.Body ??
-                        (antipope.Identity != null ? PersonRef.Take(antipope.Identity, actor => actor.isAlive(), out fresh) : null) ??
-                        patron.king;
+                        (antipope.Identity != null ? PersonRef.Take(antipope.Identity, actor => actor.isAlive(), out fresh) : null);
+        // 扶立者之君出面：纯数据君主这时落成(见 KingdomRulerSummon)，没立成同样并回
+        if (founder == null) founder = KingdomRulerSummon.Take(patron, null, out fresh);
         if (founder?.data == null || !founder.isAlive()) return false;
         Religion church = World.world.religions.newReligion(founder, false);
         if (church?.data == null)
@@ -660,7 +661,7 @@ public static partial class PapacySystem
     #region 对立教宗加冕
 
     // 对立一边的皇帝在对立教廷受冕：扶立者自家或在本帝国的直接加冕，否则每年 CoronationChance 遣使(献礼同原教宗)，不必远征
-    private static void AntipopeCoronation(Empire empire, PapalRelationState state, Religion religion, Actor emperor)
+    private static void AntipopeCoronation(Empire empire, PapalRelationState state, Religion religion, PersonView emperor)
     {
         Kingdom see = AntipopeSee(religion), core = empire.CoreKingdom;
         if (see == null || !AntipopePerson(religion).Exists) return;
@@ -680,6 +681,13 @@ public static partial class PapacySystem
     #endregion
 
     // 帝国史书记一笔(不在帝国里的国只记世界日志)
+    private static void RecordRealm(Kingdom kingdom, string text, PersonView person)
+    {
+        Empire empire = kingdom?.GetEmpire();
+        if (empire?.data == null || empire.isRekt()) return;
+        empire.RecordHistory(directContent: text, actorId: person.Id, kingdomId: kingdom.id);
+    }
+
     private static void RecordRealm(Kingdom kingdom, string text, Actor actor)
     {
         Empire empire = kingdom?.GetEmpire();

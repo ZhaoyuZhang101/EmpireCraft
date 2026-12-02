@@ -43,13 +43,13 @@ public static class FactionPurgeSystem
         float grievance = CourtSystem.FactionState(empire, rebels).grievance;
         if (grievance < PurgeGrievance) return;
         List<Kingdom> provinces = empire.kingdoms_list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() &&
-                kingdom != core && kingdom.capital != null && kingdom.king?.GetFaction() == rebels &&
+                kingdom != core && kingdom.capital != null && CourtSystem.RulerFaction(empire, kingdom) == rebels &&
                 !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() && !kingdom.getWars().Any() &&
                 RebellionSystem.CanAttempt(kingdom))
             .OrderByDescending(kingdom => kingdom.countTotalWarriors()).ToList();
         if (provinces.Count == 0) return;
         float chance = 0.1f + (FactionBalanceSystem.Imbalance(empire) - PurgeImbalance) / 200f + (grievance - PurgeGrievance) / 200f;
-        if (RulerQualitySystem.Of(empire.Emperor) == RulerQualitySystem.Grade.Wise) chance *= 0.5f;
+        if (RulerQualitySystem.Of(empire) == RulerQualitySystem.Grade.Wise) chance *= 0.5f;
         if (UnityEngine.Random.value >= chance) return;
         Raise(empire, rebels, top, provinces, grievance);
     }
@@ -85,7 +85,7 @@ public static class FactionPurgeSystem
         RebellionSystem.Record(leader, war, cause);
         string text = string.Format(LM.Get("history_purge_raised"), rebels.Name, villainName,
             string.Join("、", provinces.Select(province => province.GetKingdomName())));
-        empire.RecordHistory(directContent: text, actorId: leader.king?.id ?? -1L, kingdomId: core.id);
+        empire.RecordHistory(directContent: text, actorId: leader.RulerPerson().Id, kingdomId: core.id);
         TranslateHelper.LogEventMessage(text, core);
     }
 
@@ -157,7 +157,7 @@ public static class FactionPurgeSystem
                 empire.data.is_been_controlled = false;
             }
             PersonView avenger = rebels.GetLeaderPerson();
-            if (villain.Alive && villain.Id != (empire.Emperor?.data?.id ?? -1L))
+            if (villain.Alive && villain.Id != empire.EmperorPerson.Id)
             {
                 if (avenger.Alive) FactionPeople.Bio(avenger, BiographySystem.Format("bio_purge_leader", villainName), villain);
                 FactionPeople.Execute(villain, BiographySystem.Format("death_cause_purge", rebels.Name), avenger);

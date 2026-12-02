@@ -59,7 +59,7 @@ public static class PartyPeople
             if (person.Exists && seen.Add(person.Id)) result.Add(person);
         }
         if (!PureMapMode.Enabled || empire?.data == null) return result;
-        long emperor = empire.Emperor?.data?.id ?? -1L;
+        long emperor = empire.EmperorPerson.Id;
         IEnumerable<PersonView> virtuals = FactionPeople.VirtualHolders(empire);
         Regime regime = empire.CoreKingdom?.GetRegime();
         if (regime != null)

@@ -198,7 +198,7 @@ public static partial class WarBoxCompatibility
         {
             KingdomTitle title = city.GetTitle();
             if (title != null && (title.main_kingdom == newKingdom ||
-                                  title.owner != null && title.owner == newKingdom.king))
+                                  EmpireCraft.Scripts.GeneralSystems.TitleHolders.HeldByRuler(newKingdom, title)))
                 return false; // 收复法理领地
         }
         catch

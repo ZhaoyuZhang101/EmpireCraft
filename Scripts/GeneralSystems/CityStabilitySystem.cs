@@ -139,7 +139,7 @@ public static class CityStabilitySystem
 
     // 城主按人认(纯净地图下落成的城主原版 City.leader 是空的，见 CityLeaders)
     private static bool CanRetire(Actor actor, City city) => actor != null && actor.isAlive() && actor.isWarrior() &&
-        !actor.isKing() && CityLeaders.CityOf(actor) == null && actor.city == city && actor.current_tile?.zone_city == city &&
+        !actor.IsRulerPerson() && CityLeaders.CityOf(actor) == null && actor.city == city && actor.current_tile?.zone_city == city &&
         actor.kingdom != null && (actor.kingdom == city.kingdom || actor.kingdom.IsInSameEmpire(city.kingdom));
 
     private static void DrainRetirements()
@@ -473,7 +473,7 @@ public static class CityStabilitySystem
             if (cursor >= city.units.Count) cursor = 0;
             Actor actor = city.units[cursor++]; visited++;
             if (actor == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.isWarrior() ||
-                actor.isKing() || actor.equipment == null || !actor.CanFoundCivKingdom() || CityLeaders.CityOf(actor) != null) continue;
+                actor.IsRulerPerson() || actor.equipment == null || !actor.CanFoundCivKingdom() || CityLeaders.CityOf(actor) != null) continue;
             city.makeWarrior(actor);
             if (actor.isWarrior()) filled++;
         }
@@ -650,7 +650,7 @@ public static class CityStabilitySystem
         Kingdom independent;
         if (city == origin.capital)
         {
-            if (empire == null || origin == authority || !origin.hasKing() ||
+            if (empire == null || origin == authority || !origin.HasRulerPerson() ||
                 origin.cities.Any(held => Effective(held) >= CityStabilityRules.RebellionThreshold)) return;
             empire.leave(origin);
             independent = origin;
@@ -679,7 +679,7 @@ public static class CityStabilitySystem
         independent.GetRegime()?.SetAllowArmy(true);
         authority.GetOrCreate().last_stability_release = World.world.getCurWorldTime();
         EventRecorder.Record(empire, string.Format(LM.Get("stability_release_history"), authority.GetKingdomFullName(),
-            city.GetCityName(), state.unfunded_months, state.stability), independent.king, independent);
+            city.GetCityName(), state.unfunded_months, state.stability), independent.RulerPerson(), independent);
     }
 
     public static string GarrisonText(City city)

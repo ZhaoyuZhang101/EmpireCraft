@@ -86,7 +86,7 @@ public static class PalaceArmySystem
     private static float LoyaltyTarget(Empire empire, Kingdom core)
     {
         float target = BaseLoyalty;
-        target += RulerQualitySystem.Of(empire.Emperor) switch
+        target += RulerQualitySystem.Of(empire) switch
         {
             RulerQualitySystem.Grade.Wise => 10f,
             RulerQualitySystem.Grade.Weak => -5f,
@@ -112,7 +112,7 @@ public static class PalaceArmySystem
             if (!MilitaryCoupSystem.Applies(empire)) return;
             Kingdom core = empire?.CoreKingdom;
             ConstitutionalEconomyState state = empire?.data?.constitutional_economy;
-            if (core?.data == null || state == null || empire.Emperor == null || !RebellionSystem.CanAttempt(core)) return;
+            if (core?.data == null || state == null || !empire.HasEmperorPerson() || !RebellionSystem.CanAttempt(core)) return;
             List<CorpsData> palace = Palace(core).ToList();
             if (palace.Count == 0) return;
             double now = World.world.getCurWorldTime();
@@ -130,32 +130,29 @@ public static class PalaceArmySystem
 
     private static void Coup(Empire empire, ConstitutionalEconomyState state, Kingdom core, List<CorpsData> palace)
     {
-        Actor former = empire.Emperor;
+        // 被废的今上按人记(没有实体的也废得了、也记生平，见 KingdomRulers)
+        PersonView former = empire.EmperorPerson;
         CorpsData biggest = palace.OrderByDescending(corps => corps.strength).First();
         // 禁军统领按人认(统领实体，或挂名的人，见 CorpsSystem.Generals)
         PersonView commander = CorpsSystem.GeneralView(biggest);
         // 权臣按人认(纯净地图下多半没有实体，只取名字)
         PersonView minister = CourtSystem.MinisterPerson(empire);
-        Actor successor = Successor(empire, former);
+        Actor successor = Successor(empire, former.Body);
         string leaderName = minister.Alive ? minister.Name : commander.Alive ? commander.Name : LM.Get("palace_army_mutineers");
         if (successor != null)
         {
             state.last_coup_at = World.world.getCurWorldTime();
             PrinceStruggleSystem.Note(core, successor, PrinceStruggleSystem.NotePalaceCoup);
-            core.removeKing();
-            OfficeObject office = core.GetOffice();
-            if (office != null)
-            {
-                office.meta_object = core;
-                office.SetActor(successor);
-            }
-            else core.setKing(successor);
+            KingdomRulers.Vacate(core);
+            OfficeObject office = KingdomRulers.Seat(core);
+            if (office != null) office.SetActor(successor);
+            else KingdomRulers.Appoint(core, successor);
             foreach (CorpsData corps in palace) corps.loyalty = Mathf.Max(corps.loyalty, 50f);
-            string text = string.Format(LM.Get("palace_coup_history"), leaderName, former.getName(), successor.getName(),
+            string text = string.Format(LM.Get("palace_coup_history"), leaderName, former.Name, successor.getName(),
                 empire.GetEmpireFullName());
             empire.RecordHistory(directContent: text, actorId: successor.id, kingdomId: core.id);
-            former.RecordPersonalHistory(text, relatedActorId: successor.id);
-            successor.RecordPersonalHistory(text, relatedActorId: former.id);
+            former.Note(text, relatedActorId: successor.id);
+            successor.RecordPersonalHistory(text, relatedActorId: former.Id);
             TranslateHelper.LogEventMessage(text, core);
             return;
         }
@@ -172,7 +169,7 @@ public static class PalaceArmySystem
         Actor heir = core.HasHeir() ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(core) : null;
         if (heir?.data != null && heir != former && heir.isAlive() && !heir.isRekt()) return heir;
         bool Fit(Actor actor) => actor?.data != null && actor != former && actor.isAlive() && !actor.isRekt() && actor.isAdult() &&
-                                 !actor.isKing() && actor.kingdom?.GetEmpire() == empire;
+                                 !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire;
         // 纯净地图下宗亲多是虚拟族人：地图上没有就从皇族世系里按长幼落成一位成年的
         // (以前只看地图上的，宗室在世也判"无人可立"，禁军统领就自立易姓)
         return empire.EmpireSpecificClan?.AllAliveMembers?.Where(Fit).OrderByDescending(actor => actor.renown).FirstOrDefault() ??

@@ -55,7 +55,7 @@ public static class AmbitionSystem
             {
                 if (string.IsNullOrEmpty(identity.ambition))
                 {
-                    if (Notable(actor) && !actor.isKing()) Assign(actor, identity);
+                    if (Notable(actor) && !actor.IsRulerPerson()) Assign(actor, identity);
                     continue;
                 }
                 if (identity.ambition_done) continue;
@@ -182,7 +182,7 @@ public static class AmbitionSystem
         Chancellor => FactionPeople.CabinetLeader(actor.kingdom?.GetEmpire()).Id == actor.id,
         Wealth => actor.money >= WealthGoal,
         Fame => FamousTalentSystem.IsFamous(actor),
-        Throne => actor.isKing(),
+        Throne => actor.IsRulerPerson(),
         _ => true
     };
 

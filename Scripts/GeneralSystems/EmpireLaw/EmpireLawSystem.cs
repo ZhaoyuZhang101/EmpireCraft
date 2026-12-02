@@ -305,7 +305,8 @@ public static partial class EmpireLawSystem
         if (!kingdom.IsInEmpire())
         {
             if (actor.kingdom != kingdom) return false;
-            return actor != kingdom.king || ModernStability.IsModern(kingdom);
+            // 本国之主按人认(君主改纯数据的国里落成的君主实体不是原版 king，见 KingdomRulerChecks)
+            return actor != kingdom.king && !(KingdomRulers.DataMode(kingdom) && actor.IsRulerPerson()) || ModernStability.IsModern(kingdom);
         }
 
         Empire empire = kingdom.GetEmpire();
@@ -316,7 +317,8 @@ public static partial class EmpireLawSystem
 
         // Membership is not jurisdiction: local authorities cannot accuse or punish the sovereign.
         // Central procedures keep their existing rules, including modern constitutional cases.
-        if (actor == empire.Emperor && kingdom != empire.CoreKingdom) return false;
+        if ((actor == empire.Emperor || KingdomRulers.Active && actor.kingdom == empire.CoreKingdom && actor.IsEmperorPerson()) &&
+            kingdom != empire.CoreKingdom) return false;
 
         if (!actor.hasKingdom() || !actor.kingdom.IsInEmpire())
         {
@@ -606,7 +608,7 @@ public static partial class EmpireLawSystem
         City corruptionCity = actor.GetOffice()?.meta_object as City;
         // 城主(纯净地图下落成的纯数据城主也认，见 CityLeaders)
         if (corruptionCity == null) corruptionCity = CityLeaders.CityOf(actor);
-        bool corruptionAdministration = kingdom.king == actor || actor.GetOffice()?.meta_object == kingdom;
+        bool corruptionAdministration = KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) || actor.GetOffice()?.meta_object == kingdom;
 
         BuildSentence(context);
         PayRansom(context);
@@ -727,7 +729,8 @@ public static partial class EmpireLawSystem
         if (TryCheckActor(city.leader)) return true;
         if (city.leader == null && TryCheckPerson(city.LeaderPerson())) return true;
         if (TryCheckActor(city.GetOffice()?.GetActor())) return true;
-        if (city.isCapitalCity() && TryCheckActor(kingdom.king)) return true;
+        // 国君按人查(没有实体的国君同纯数据城主，按人那一套)
+        if (city.isCapitalCity() && TryCheckPerson(kingdom.RulerPerson())) return true;
 
         foreach (Actor actor in city.units)
         {
@@ -750,14 +753,23 @@ public static partial class EmpireLawSystem
         Empire empire = kingdom.GetEmpire();
         if (empire == null || empire.isRekt() || empire.IsArchived()) return;
         if (kingdom == empire.CoreKingdom) return;
-        if (!kingdom.hasKing()) return;
-
-        Actor leader = kingdom.king;
-        Actor emperor = empire.Emperor;
-        if (leader == null || leader.isRekt() || emperor == null || emperor.isRekt()) return;
-        if (!leader.IsLawCheckDue(MERCENARY_OVERMIGHTY_KEY, 1f)) return;
-
-        leader.RecordLawCheck(MERCENARY_OVERMIGHTY_KEY);
+        // 成员国君、皇帝都按人认(君主改纯数据后多半没有实体)："查过没有"有实体的记在实体的扩展数据上，
+        // 没有的记在按人物编号放的扩展数据上(PersonExtras，落成、并回时跟着走)
+        PersonView leader = kingdom.RulerPerson();
+        PersonView emperor = empire.EmperorPerson;
+        if (!leader.Alive || !emperor.Exists) return;
+        if (leader.Body != null)
+        {
+            if (!leader.Body.IsLawCheckDue(MERCENARY_OVERMIGHTY_KEY, 1f)) return;
+            leader.Body.RecordLawCheck(MERCENARY_OVERMIGHTY_KEY);
+        }
+        else
+        {
+            if (leader.Id <= 0) return;
+            Dictionary<string, double> checks = PersonExtras.GetOrCreate(leader.Id).law_check_timestamps ??= new Dictionary<string, double>();
+            if (checks.TryGetValue(MERCENARY_OVERMIGHTY_KEY, out double last) && last >= 0d && Date.getYearsSince(last) < 1f) return;
+            checks[MERCENARY_OVERMIGHTY_KEY] = World.world.getCurWorldTime();
+        }
 
         LawType lawType = LawType.过于强大;
         if (!kingdom.HasLaw(lawType)) return;
@@ -766,18 +778,18 @@ public static partial class EmpireLawSystem
         if (empireWarriors <= 0) return;
         if (kingdom.countTotalWarriors() * 2 < empireWarriors) return;
 
-        int emperorInfluence = emperor.data != null ? emperor.data.renown : 0;
-        int leaderInfluence = leader.data != null ? leader.data.renown : 0;
+        int emperorInfluence = emperor.Renown;
+        int leaderInfluence = leader.Renown;
         if (leaderInfluence <= 0 || emperorInfluence <= leaderInfluence) return;
 
-        leader.RecordCrime(lawType);
+        RecordCrime(leader, lawType);
     }
 
     private static bool TryTriggerOfficialLaws(Actor actor, Kingdom kingdom)
     {
         if (actor == null || kingdom == null) return false;
 
-        bool isOfficial = actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.isKing();
+        bool isOfficial = actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.IsRulerPerson();
         if (!isOfficial) return false;
         return TryOfficialCrimes(PersonView.Of(actor));
     }
@@ -891,7 +903,7 @@ public static partial class EmpireLawSystem
         if (kingdom == null || !CanEnforceLawInEmpireScope(actor, kingdom)) return false;
         if (!kingdom.HasLaw(lawType)) return false;
 
-        if (actor.isKing())
+        if (actor.IsRulerPerson())
         {
             actor.AddTyrantValue(10);
             return true;
@@ -963,7 +975,7 @@ public static partial class EmpireLawSystem
     // 赃款记到这人本国尚未发觉的同一罪名的旧案上(没有旧案返回 false，由调用方另行立案)
     public static bool AddCrimeAmount(Actor actor, LawType lawType, int amount)
     {
-        if (amount <= 0 || actor == null || actor.isRekt() || actor.isKing()) return false;
+        if (amount <= 0 || actor == null || actor.isRekt() || actor.IsRulerPerson()) return false;
         PersonalClanIdentity identity = actor.GetPersonalIdentity();
         Kingdom kingdom = actor.kingdom;
         if (identity?.crime_records == null || kingdom == null) return false;
@@ -1181,12 +1193,12 @@ public static partial class EmpireLawSystem
             return false;
         }
 
-        if (actor.IsEmperor())
+        if (actor.IsEmperorPerson())
         {
             return false;
         }
 
-        return actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.isKing() || actor.HasTitle() || actor.isCityLeader();
+        return actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.IsRulerPerson() || actor.HasTitle() || actor.isCityLeader();
     }
 
     // 同上，按人(纯净地图下的纯数据城主)：做官的、在任的(城主任着城官职)、有封号的
@@ -1233,10 +1245,10 @@ public static partial class EmpireLawSystem
             if (kingdom == empire.CoreKingdom) return false;
             if (kingdom.countTotalWarriors() * 2 < empire.countWarriors()) return false;
 
-            Actor emperor = empire.Emperor;
-            int emperorInfluence = emperor != null && emperor.data != null ? emperor.data.renown : 0;
+            PersonView emperor = empire.EmperorPerson;
+            int emperorInfluence = emperor.Renown;
             int actorInfluence = actor.data?.renown ?? 0;
-            return emperor != null && emperorInfluence > actorInfluence && actorInfluence > 0;
+            return emperor.Exists && emperorInfluence > actorInfluence && actorInfluence > 0;
         }
 
         return true;
@@ -1285,18 +1297,15 @@ public static partial class EmpireLawSystem
         if (context == null || context.Kingdom == null || context.Actor == null) return;
 
         Empire empire = context.Kingdom.GetEmpire();
-        Actor emperor = empire?.Emperor;
-        if (emperor == null || emperor.data == null || context.Actor.data == null) return;
+        // 皇帝的名望按人扣(没有实体的皇帝扣在人物表上，见 PersonView.AddRenown)
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        if (!emperor.Exists || context.Actor.data == null) return;
 
         int cost = context.Actor.data.renown;
         if (cost <= 0) return;
-        if (emperor.data.renown < cost) return;
+        if (emperor.Renown < cost) return;
 
-        emperor.data.renown -= cost;
-        if (emperor.data.renown < 0)
-        {
-            emperor.data.renown = 0;
-        }
+        emperor.AddRenown(-cost);
     }
 
     // 犯罪倾向(实体与纯数据人同一口径，见 TryOfficialCrimes)：特质、钱、才干按人物视图读——有实体的读实体(同以前)，
@@ -1358,7 +1367,7 @@ public static partial class EmpireLawSystem
     private static float GetNobleCrimeModifier(PersonView person)
     {
         Actor actor = person.Body;
-        if (actor != null) return actor.HasTitle() || actor.isNoble() || actor.isKing() ? 0.015f : 0f;
+        if (actor != null) return actor.HasTitle() || actor.isNoble() || actor.IsRulerPerson() ? 0.015f : 0f;
         if (!person.Alive) return 0f;
         return VirtualHasTitle(person.Identity) || VirtualPeerage(person.Identity) != PeeragesLevel.peerages_6 ? 0.015f : 0f;
     }
@@ -1560,20 +1569,23 @@ public static partial class EmpireLawSystem
         if (actor == null || actor.isRekt()) return false;
 
         bool changed = false;
-        OfficeObject actorOffice = actor.GetOffice();
+        // 在位的君主(君主改纯数据的国，他的"官职"就是君位)：罢官不动君位——以前(原版 king)这里卸的只是官职这个影子，
+        // 下一轮照 king 写回，君位不动；废立另有其路(KingdomRulers.Vacate)。株连禁锢照旧
+        bool reigning = KingdomRulers.OnDataThrone(PersonView.Of(actor));
+        OfficeObject actorOffice = reigning ? null : actor.GetOffice();
         if (actorOffice != null)
         {
             actorOffice.RemoveActor();
             changed = true;
         }
 
-        if (actor.HasOfficeIdentity() && actor.GetIdentity() != null && actor.GetIdentity().HasOffice())
+        if (!reigning && actor.HasOfficeIdentity() && actor.GetIdentity() != null && actor.GetIdentity().HasOffice())
         {
             actor.GetIdentity().RemoveOffice();
             changed = true;
         }
 
-        OfficeObject localOffice = kingdom != null ? kingdom.GetOffice() : null;
+        OfficeObject localOffice = kingdom != null && !reigning ? kingdom.GetOffice() : null;
         if (localOffice != null && localOffice.actor_id == actor.getID())
         {
             localOffice.RemoveActor();
@@ -1806,6 +1818,8 @@ public static partial class EmpireLawSystem
     private static bool VirtualDismiss(PersonView person, Kingdom kingdom)
     {
         if (!IsVirtualSubject(person) || person.Id <= 0) return false;
+        // 在位的君主不因罢官、下狱、流放丢君位(同 ApplyStripOffice；废立走 KingdomRulers.Vacate)
+        if (KingdomRulers.OnDataThrone(person)) return false;
         // 出阁要知道他在哪一朝：先按官职所属认(去官后就认不出了)
         Empire court = FactionPeople.EmpireOf(person) ?? kingdom?.GetEmpire();
         bool changed = false;

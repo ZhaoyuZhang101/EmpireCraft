@@ -58,7 +58,7 @@ public static class RoyalHouseSystem
     private static object _world;
 
     public static bool IsRoyal(Actor actor) =>
-        actor?.data != null && !actor.isRekt() && (actor.isKing() || actor.kingdom != null && actor.kingdom.GetHeir() == actor);
+        actor?.data != null && !actor.isRekt() && (actor.IsRulerPerson() || actor.kingdom != null && actor.kingdom.GetHeir() == actor);
 
     private static bool Has(Actor actor, string tech) => Has(actor?.kingdom, tech);
 
@@ -76,7 +76,7 @@ public static class RoyalHouseSystem
     public static float RoyalMeanDeathAge(Actor actor)
     {
         float mean = RealisticAgeSystem.MeanDeathAge(actor);
-        if (actor.isKing())
+        if (actor.IsRulerPerson())
             mean += RulerQualitySystem.Of(actor) switch
             {
                 RulerQualitySystem.Grade.Wise => 3f,
@@ -155,11 +155,14 @@ public static class RoyalHouseSystem
 
     private static void RoyalFamily(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.hasKing() ||
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.HasRulerPerson() ||
             !EmpireCraft.Scripts.Regimes.RegimeManager.IsMonarchy(kingdom.GetRegime()?.type)) return;
-        Tend(kingdom, kingdom.king);
+        // 君主没有实体的(君主改纯数据，见 KingdomRulers)：同没有实体的储君，按族谱婚配添丁
+        Actor king = kingdom.RulerBody();
+        if (king != null) Tend(kingdom, king);
+        else if (kingdom.RulerPerson() is { Virtual: true, Identity: not null } bodiless) TendVirtual(kingdom, bodiless.Identity);
         Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
-        if (heir != null && heir != kingdom.king) Tend(kingdom, heir);
+        if (heir != null && heir != king) Tend(kingdom, heir);
         // 没有实体的储君(立储不落成)：按族谱婚配添丁，不落成(见 TendVirtual)
         else if (heir == null)
         {
@@ -367,7 +370,7 @@ public static class RoyalHouseSystem
         foreach (Actor candidate in kingdom.units)
         {
             if (candidate?.data == null || candidate == royal || candidate.isRekt() || !candidate.isAlive() ||
-                candidate.isKing() || candidate.lover != null && !candidate.lover.isRekt() && candidate.lover.isAlive() ||
+                candidate.IsRulerPerson() || candidate.lover != null && !candidate.lover.isRekt() && candidate.lover.isAlive() ||
                 candidate.data.sex == royal.data.sex || candidate.asset != royal.asset ||
                 candidate.getAge() < RoyalMarryAge || candidate.getAge() > ConsortMaxAge || Kin(royal, candidate)) continue;
             if (best == null || candidate.renown > best.renown) best = candidate;
@@ -484,7 +487,7 @@ public static class RoyalHouseSystem
             if (actor?.data == null || actor.isRekt() || !actor.isAlive()) continue;
             done++;
             Empire empire = actor.kingdom?.GetEmpire();
-            bool emperor = empire?.data != null && empire.Emperor == actor;
+            bool emperor = empire?.data != null && KingdomRulers.IsRulerOf(PersonView.Of(actor), empire.CoreKingdom);
             Kingdom core = emperor ? empire.CoreKingdom : null;
             PersonView heir = core != null ? core.GetHeirPerson() : default;
             bool designated = core != null && core.HasDesignatedHeir();
@@ -538,8 +541,9 @@ public static class RoyalHouseSystem
 
     private static void Mishap(Empire empire)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor?.data == null || emperor.isRekt() || !emperor.isAlive()) return;
+        // 皇帝按人认：资质、名字读人物视图；真出了意外，有实体的照旧，没有实体的按族谱身故(见 VirtualGenealogySystem.Kill)
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive) return;
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(emperor);
         string tour = empire.data.tour_kind;
         float chance = MishapBase;
@@ -561,10 +565,11 @@ public static class RoyalHouseSystem
         Kingdom core = empire.CoreKingdom;
         PersonView heir = core.GetHeirPerson();
         bool designated = core.HasDesignatedHeir();
-        string text = string.Format(LM.Get("emperor_mishap_" + key), emperor.getName());
-        empire.RecordHistory(directContent: text, actorId: emperor.id);
+        string text = string.Format(LM.Get("emperor_mishap_" + key), emperor.Name);
+        empire.RecordHistory(directContent: text, actorId: emperor.Id);
         TranslateHelper.LogEventMessage(text, core);
-        BiographySystem.Kill(emperor, LM.Get("death_cause_mishap_" + key));
+        if (emperor.Body != null) BiographySystem.Kill(emperor.Body, LM.Get("death_cause_mishap_" + key));
+        else if (KinRoster.Virtual(emperor.Identity)) VirtualGenealogySystem.Kill(emperor.Identity, LM.Get("death_cause_mishap_" + key), false, default);
         Turmoil(empire, heir, designated);
     }
 
@@ -611,13 +616,16 @@ public static class RoyalHouseSystem
 
     private static void Enfeoff(Kingdom kingdom)
     {
-        Actor king = kingdom?.king;
+        // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)：地图上的皇子要君主有实体才数得出(原版亲子关系挂在实体上)，
+        // 族谱里的皇子照君主的族谱身份数，君主没有实体也照常就藩
+        PersonView ruler = kingdom.RulerPerson();
+        Actor king = ruler.Body;
         City capital = kingdom?.capital;
-        if (king?.data == null || capital?.data == null || kingdom.cities == null || kingdom.cities.Count < 2) return;
+        if (!ruler.Exists || capital?.data == null || kingdom.cities == null || kingdom.cities.Count < 2) return;
         Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
-        var princes = (king.getChildren(false) ?? Enumerable.Empty<Actor>())
+        var princes = king?.data == null ? new List<Actor>() : (king.getChildren(false) ?? Enumerable.Empty<Actor>())
             .Where(son => son?.data != null && !son.isRekt() && son.isAlive() && Grown(son) && son != heir &&
-                          !son.isKing() && !son.IsOnOffice() && son.kingdom == kingdom && son.city == capital).ToList();
+                          !son.IsRulerPerson() && !son.IsOnOffice() && son.kingdom == kingdom && son.city == capital).ToList();
         foreach (Actor prince in princes)
         {
             City fief = Fief(prince, kingdom) ?? kingdom.cities
@@ -633,12 +641,13 @@ public static class RoyalHouseSystem
         // 封地同上：有爵位封地的(族谱上看不出，留给落成后再走上面那步)以外，挑皇子最少、人口最多的城
         // 储君按人认(立储不落成，没有实体的也是储君)，不就藩
         long heirIdentity = kingdom.GetHeirPerson().Identity?.id ?? -1L;
-        List<PersonalClanIdentity> virtualPrinces = KinRoster.Children(king)
+        List<PersonalClanIdentity> royalChildren = RulerPersonText.Children(ruler);
+        List<PersonalClanIdentity> virtualPrinces = royalChildren
             .Where(son => KinRoster.Virtual(son) && son.age >= KinRoster.AdultAge && son.id != heirIdentity &&
                           KinRoster.CityOf(son) == capital).ToList();
         if (virtualPrinces.Count == 0) return;
         var placed = new Dictionary<long, int>();
-        foreach (PersonalClanIdentity son in KinRoster.Children(king))
+        foreach (PersonalClanIdentity son in royalChildren)
         {
             City at = KinRoster.CityOf(son);
             if (at?.data != null) placed[at.data.id] = placed.TryGetValue(at.data.id, out int n) ? n + 1 : 1;

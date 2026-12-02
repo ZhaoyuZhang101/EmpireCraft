@@ -34,6 +34,8 @@ public class TemporaryPushProgress
     public TemporaryFactionType TfType = TemporaryFactionType.供养宗室;
     public int Progress = 0;
     public long pusher = -1L;
+    // 推动者的族谱身份(2026-12-02 君主改纯数据：推动的国君多半没有实体，落成、并回会换人物编号，照族谱身份跟上；旧档 -1)
+    public long pusher_identity = -1L;
     public List<(double date, long actor, int duration)> Supporters = new  List<(double, long, int)>();
     public double StartTimestamp = -1L;
     public TemporaryFaction PendingClaim;
@@ -60,8 +62,25 @@ public class TemporaryPushProgress
     /// <returns></returns>
     public Actor GetPusher()
     {
-        return World.world.units.get(pusher);
+        return GetPusherPerson().Body;
     }
+
+    // 推动者这个人(成员国的国君，多半没有实体，见 KingdomRulers)：名望、政绩、派系都按人读
+    public PersonView GetPusherPerson()
+    {
+        if (pusher <= 0 && pusher_identity <= 0) return default;
+        PersonView person = PersonView.Of(pusher, pusher_identity);
+        if (!person.Alive) return default;
+        if (person.Identity != null && person.Identity.id > 0) pusher_identity = person.Identity.id;
+        if (person.Id > 0) pusher = person.Id;
+        return person;
+    }
+
+    // 推动者的国：他君临的那个成员国
+    private static Kingdom RealmOf(PersonView person) => KingdomRulers.RealmOf(person);
+
+    private static FixedFaction FactionOf(PersonView person) =>
+        person.Body != null ? person.Body.GetFaction() : FactionPeople.FactionOf(person, RealmOf(person)?.GetEmpire());
     /// <summary>
     /// 为当前诉求添加支持者
     /// </summary>
@@ -83,6 +102,7 @@ public class TemporaryPushProgress
         StartedToPushTf = false;
         Progress = 0;
         pusher = -1L;
+        pusher_identity = -1L;
         StartTimestamp = -1L;
         Supporters?.Clear();
         PendingClaim = null;
@@ -91,21 +111,25 @@ public class TemporaryPushProgress
     /// 开始推动
     /// </summary>
     /// <param name="pActor"></param>
-    public void StartToPush(Actor pActor, TemporaryFactionType tfType)
+    public void StartToPush(Actor pActor, TemporaryFactionType tfType) => StartToPush(PersonView.Of(pActor), tfType);
+
+    public void StartToPush(PersonView person, TemporaryFactionType tfType)
     {
-        if (StartedToPushTf || !IsLocalPusher(pActor)) return;
-        var faction = pActor.GetFaction();
+        if (StartedToPushTf || !IsLocalPusher(person)) return;
+        Kingdom realm = RealmOf(person);
+        var faction = FactionOf(person);
         var template = faction?.TemporaryFactions?.Find(tf => tf != null && tf.type == tfType);
         if (faction == null || faction.Ban || template == null || !template.Active || !template.canBePushByLocal ||
             template.CountDown > 0 || template.IsStarted()) return;
         var request = template.Clone(faction);
-        request.SetEmpire(pActor.kingdom.GetEmpire());
-        request.SetKingdom(pActor.kingdom);
+        request.SetEmpire(realm.GetEmpire());
+        request.SetKingdom(realm);
         request.pusherType = MetaType.Kingdom;
-        if (!request.CheckLocalCondition(pActor.kingdom) || !request.CheckTarget()) return;
+        if (!request.CheckLocalCondition(realm) || !request.CheckTarget()) return;
         PendingClaim = request;
         Supporters = new List<(double date, long actor, int duration)>();
-        pusher = pActor.id;
+        pusher = person.Id;
+        pusher_identity = person.Identity?.id ?? -1L;
         TfType = tfType;
         StartTimestamp = World.world.getCurWorldTime();
         StartedToPushTf = true;
@@ -119,12 +143,14 @@ public class TemporaryPushProgress
     {
         if (pActor?.id == pusher) PushOneMonths();
     }
-    public int ConsumeInfluenceAndCalcAdd(Actor actor)
+    public int ConsumeInfluenceAndCalcAdd(Actor actor) => ConsumeInfluenceAndCalcAdd(PersonView.Of(actor));
+
+    // 按人扣名望(没有实体的国君扣族谱里记的名望，见 PersonView.AddRenown)
+    public int ConsumeInfluenceAndCalcAdd(PersonView person)
     {
-        if (actor == null || actor.isRekt()) return 0;
-        if (actor.data == null || actor.data.renown < InfluenceCostPerMonth) return 0;
-        actor.data.renown -= InfluenceCostPerMonth;
-        return CalcPolicyProgressAdd(actor.GetIdentity()?.TotalPerformance ?? 0, Progress);
+        if (!person.Alive || person.Renown < InfluenceCostPerMonth) return 0;
+        person.AddRenown(-InfluenceCostPerMonth);
+        return CalcPolicyProgressAdd(person.GetIdentity()?.TotalPerformance ?? 0, Progress);
     }
 
     public int PushOneMonths()
@@ -134,8 +160,10 @@ public class TemporaryPushProgress
         if (Progress >= 100) { Execute(); return 0; }
         if (StartTimestamp >= 0 && Date.getMonthsSince(StartTimestamp) < 1) return 0;
         int totalAdd = 0;
-        var pusherActor = GetPusher();
-        totalAdd += ConsumeInfluenceAndCalcAdd(pusherActor);
+        PersonView pusherPerson = GetPusherPerson();
+        totalAdd += ConsumeInfluenceAndCalcAdd(pusherPerson);
+        Empire pusherEmpire = RealmOf(pusherPerson)?.GetEmpire();
+        FixedFaction pusherFaction = FactionOf(pusherPerson);
 
         Supporters ??= new List<(double date, long actor, int duration)>();
         for (int i = Supporters.Count - 1; i >= 0; i--)
@@ -143,8 +171,8 @@ public class TemporaryPushProgress
             var record = Supporters[i];
             var supporter = World.world.units.get(record.actor);
             if (supporter == null || supporter.isRekt() || record.duration <= 0 ||
-                supporter.kingdom?.GetEmpire() != pusherActor.kingdom.GetEmpire() ||
-                supporter.GetFaction() != pusherActor.GetFaction() || supporter.id == pusher)
+                supporter.kingdom?.GetEmpire() != pusherEmpire ||
+                supporter.GetFaction() != pusherFaction || supporter.id == pusher)
             {
                 Supporters.RemoveAt(i);
                 continue;
@@ -173,15 +201,15 @@ public class TemporaryPushProgress
     {
         if (!StartedToPushTf || Progress < 100) return;
         if (!ValidateRequest()) { Stop(); return; }
-        var pPusher = GetPusher();
-        Kingdom kingdom = pPusher.kingdom;
-        var faction = pPusher.GetFaction();
+        PersonView pPusher = GetPusherPerson();
+        Kingdom kingdom = RealmOf(pPusher);
+        var faction = FactionOf(pPusher);
         var claim = faction.TemporaryFactions.Find(tf => tf != null && tf.type == TfType);
         var empire = kingdom.GetEmpire();
         if (empire.RunningTemporaryFaction?.IsStarted() == true || claim.IsStarted() || claim.CountDown > 0) return;
         var factions = empire.CoreKingdom?.GetRegime()?.GetPlayerFactions();
         if (factions == null || factions.Any(f => f?.TemporaryFactions?.Any(tf => tf?.IsStarted() == true) == true)) return;
-        if (claim.ShowAsPlot && EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(empire.Emperor)) return;
+        if (claim.ShowAsPlot && EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(empire.EmperorPerson)) return;
         claim.SetEmpire(empire);
         claim.SetKingdom(kingdom);
         claim.pusherType = MetaType.Kingdom;
@@ -195,11 +223,12 @@ public class TemporaryPushProgress
     // 名望够不够付这个月、照眼下的名望还要几个月推满(不计以后的年入；推不满时 months = -1)
     public (int add, int performance, bool affordable, int months) Outlook()
     {
-        Actor actor = GetPusher();
-        if (!StartedToPushTf || actor?.data == null || actor.isRekt()) return (0, 0, false, -1);
+        PersonView actor = GetPusherPerson();
+        if (!StartedToPushTf || !actor.Alive) return (0, 0, false, -1);
         double performance = actor.GetIdentity()?.TotalPerformance ?? 0;
         int add = CalcPolicyProgressAdd(performance, Progress);
-        int renown = actor.data.renown, progress = Progress, months = 0;
+        int had = actor.Renown;
+        int renown = had, progress = Progress, months = 0;
         while (progress < 100 && months < 1200)
         {
             if (renown < InfluenceCostPerMonth) { months = -1; break; }
@@ -207,28 +236,32 @@ public class TemporaryPushProgress
             progress += CalcPolicyProgressAdd(performance, progress);
             months++;
         }
-        return (add, (int)performance, actor.data.renown >= InfluenceCostPerMonth, months);
+        return (add, (int)performance, had >= InfluenceCostPerMonth, months);
     }
 
-    public static bool IsLocalPusher(Actor actor)
+    public static bool IsLocalPusher(Actor actor) => actor != null && !actor.isRekt() && IsLocalPusher(PersonView.Of(actor));
+
+    public static bool IsLocalPusher(PersonView person)
     {
-        if (actor == null || actor.isRekt() || !actor.isKing()) return false;
-        var kingdom = actor.kingdom;
+        if (!person.Alive) return false;
+        // 成员国的国君按人认(君主改纯数据的国里君主多半没有实体，见 KingdomRulers)
+        var kingdom = KingdomRulers.RealmOf(person);
         var empire = kingdom?.GetEmpire();
         return empire != null && !empire.isRekt() && kingdom != empire.CoreKingdom &&
-            kingdom.king == actor && !kingdom.isInWarWith(empire.CoreKingdom);
+            !kingdom.isInWarWith(empire.CoreKingdom);
     }
 
     private bool ValidateRequest()
     {
-        var actor = GetPusher();
+        PersonView actor = GetPusherPerson();
         if (!IsLocalPusher(actor) || PendingClaim == null || PendingClaim.type != TfType) return false;
-        var faction = actor.GetFaction();
+        Kingdom realm = RealmOf(actor);
+        var faction = FactionOf(actor);
         var template = faction?.TemporaryFactions?.Find(tf => tf != null && tf.type == TfType);
         if (faction == null || faction.Ban || template == null || !template.Active || !template.canBePushByLocal ||
-            PendingClaim.factionID != faction.GetID() || PendingClaim.EmpireID != actor.kingdom.GetEmpire().id ||
-            PendingClaim.KingdomID != actor.kingdom.id) return false;
-        return PendingClaim.CheckLocalContinue(actor.kingdom) && PendingClaim.CheckContinue() && PendingClaim.CheckTarget();
+            PendingClaim.factionID != faction.GetID() || PendingClaim.EmpireID != realm.GetEmpire().id ||
+            PendingClaim.KingdomID != realm.id) return false;
+        return PendingClaim.CheckLocalContinue(realm) && PendingClaim.CheckContinue() && PendingClaim.CheckTarget();
     }
 
     public static void TrySubmitReadyRequests(Empire empire)
@@ -1211,7 +1244,7 @@ public static class KingdomExtension
     {
         kingdom.GetOrCreate().main_crime = type;
         kingdom.GetOrCreate().main_crime_recorded = true;
-        kingdom.GetOrCreate().main_crime_actor_id = kingdom.king?.id ?? -1L;
+        kingdom.GetOrCreate().main_crime_actor_id = kingdom.RulerPerson().Id;
     }
 
     public static void StartMaintainGoodOpinion(this Kingdom kingdom)
@@ -1240,8 +1273,10 @@ public static class KingdomExtension
     public static bool HasMainCrime(this Kingdom kingdom)
     {
         var data = kingdom.GetOrCreate();
-        return kingdom.king != null &&
-               (data.main_crime_actor_id < 0 || data.main_crime_actor_id == kingdom.king.id) &&
+        // 罪魁按人认(没有实体的国君也背得起罪名，见 KingdomRulers)
+        PersonView ruler = kingdom.RulerPerson();
+        return ruler.Exists &&
+               (data.main_crime_actor_id < 0 || data.main_crime_actor_id == ruler.Id) &&
                (data.main_crime_recorded || data.main_crime != default);
     }
     public static void RemoveMainCrime(this Kingdom kingdom)
@@ -1252,28 +1287,31 @@ public static class KingdomExtension
     }
     public static void EndProgress(this Kingdom k)
     {
-        if (k?.king == null) return;
+        if (k == null || !k.HasRulerPerson()) return;
         var progressObject = k.GetOrCreate().PushProgress;
-        progressObject.Stop();
+        progressObject?.Stop();
     }
     public static void PushProgress(this Kingdom k, TemporaryFactionType? type = null)
     {
-        if (k?.king == null) return;
+        // 推动者按人认(成员国的国君多半没有实体)：名望扣在这个人身上(见 TemporaryPushProgress.GetPusherPerson)
+        PersonView ruler = k.RulerPerson();
+        if (!ruler.Alive) return;
         var progressObject = k.GetOrCreate().PushProgress ??= new TemporaryPushProgress();
-        if (!TemporaryPushProgress.IsLocalPusher(k.king)) { progressObject.Stop(); return; }
-        if (!progressObject.StartedToPushTf && k.king.renown >= TemporaryPushProgress.InfluenceCostPerYear)
+        if (!TemporaryPushProgress.IsLocalPusher(ruler)) { progressObject.Stop(); return; }
+        if (!progressObject.StartedToPushTf && ruler.Renown >= TemporaryPushProgress.InfluenceCostPerYear)
         {
-            if (type.HasValue) progressObject.StartToPush(k.king, type.Value);
+            if (type.HasValue) progressObject.StartToPush(ruler, type.Value);
             else
             {
-                var claims = k.king.GetFaction()?.TemporaryFactions?.Where(tf => tf != null && tf.Active &&
+                var claims = (ruler.Body != null ? ruler.Body.GetFaction() : FactionPeople.FactionOf(ruler, k.GetEmpire()))
+                    ?.TemporaryFactions?.Where(tf => tf != null && tf.Active &&
                     tf.canBePushByLocal && tf.CountDown <= 0 && !tf.IsStarted()).ToList();
                 if (claims != null)
                 {
                     claims.Shuffle();
                     foreach (var claim in claims)
                     {
-                        progressObject.StartToPush(k.king, claim.type);
+                        progressObject.StartToPush(ruler, claim.type);
                         if (progressObject.StartedToPushTf) break;
                     }
                 }
@@ -1918,24 +1956,25 @@ public static class KingdomExtension
                 Empire empire = kingdom.GetEmpire();
                 if (empire == null) return false;
                 if (kingdom.IsEmpire()) return false;
-                if (!kingdom.hasKing()) return false;
-                if (!SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan))
+                if (!kingdom.HasRulerPerson()) return false;
+                if (!SpecificClanManager.SameLineage(kingdom.RulerPerson().Identity?._specificClan, empire.EmpireSpecificClan))
                 {
                     var preKing = kingdom.units.Find(a=>SpecificClanManager.SameLineage(a.GetSpecificClan(), empire.EmpireSpecificClan));
                     // 纯净地图下宗室多是虚拟族人：本国地图上没有就从皇族世系里落成一位在本国的成年人(以前直接作罢)。
                     // 真起兵才落成：没有法理可号召(下面起不了兵)的先作罢，免得落成了又用不上
                     if (preKing == null && !kingdom.HasMainTitle() && kingdom.capital?.hasTitle() != true) return false;
                     preKing ??= EmpireCraft.Scripts.GeneralSystems.KinRoster.RealizeAdultKin(empire.EmpireSpecificClan,
-                        realm => realm == kingdom, a => a.isAlive() && !a.isKing() && a.isAdult() && a.kingdom == kingdom);
+                        realm => realm == kingdom, a => a.isAlive() && !a.IsRulerPerson() && a.isAdult() && a.kingdom == kingdom);
                     if (preKing==null) return false;
-                    kingdom.setKing(preKing);
+                    KingdomRulers.Appoint(kingdom, preKing);
                 }
                 if (!kingdom.HasMainTitle())
                 {
                     if (kingdom.capital.hasTitle())
                     {
-                        kingdom.king.AddOwnedTitle(kingdom.capital.GetTitle());
-                        kingdom.king.SetMainTitle(kingdom.capital.GetTitle());
+                        // 头衔按人(见 TitleHolders)：国君没有实体也记到他名下
+                        TitleHolders.Grant(kingdom.RulerPerson(), kingdom.capital.GetTitle());
+                        kingdom.RulerBody()?.SetMainTitle(kingdom.capital.GetTitle());
                         kingdom.SetMainTitle(kingdom.capital.GetTitle());
                         empire.SynchronizeLandedLegalTitles(kingdom);
                     }
@@ -1951,7 +1990,7 @@ public static class KingdomExtension
                 var language = PlayerConfig.dict["language"].stringVal;
                 if (language == "en")
                 {
-                    kingdom.data.name = $"The Regime of {kingdom.GetMainTitle().name}'s {LM.Get("default_" + kingdom.king.GetPeeragesLevel())}";
+                    kingdom.data.name = $"The Regime of {kingdom.GetMainTitle().name}'s {LM.Get("default_" + kingdom.RulerPerson().GetPeeragesLevel())}";
                 }
                 else
                 {
@@ -2720,7 +2759,7 @@ public static class KingdomExtension
     //   · HasHeir：有储君(虚拟储君也算)。
     // 族谱身份记着的人落成、换了单位编号，人还是那个人；没有族谱身份的(官员入继)、旧档只记了单位编号的照单位编号
     private static Actor LiveHeirBody(Kingdom k, Actor actor) =>
-        actor != null && actor != k.king && !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule() ? actor : null;
+        actor != null && actor != k.king && (!KingdomRulers.DataMode(k) || actor != k.RulerBody()) && !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule() ? actor : null;
 
     public static Actor GetHeir(this Kingdom k)
     {
@@ -3046,7 +3085,31 @@ public static class KingdomExtension
     /// </summary>
     public static int CountDeJureCapacityExemptCities(this Kingdom kingdom)
     {
-        if (kingdom?.cities == null || kingdom.isRekt() || !kingdom.hasKing()) return 0;
+        if (kingdom?.cities == null || kingdom.isRekt()) return 0;
+        // 君主纯数据的国(见 KingdomRulers)：头衔按人认(TitleHolders)，国君没有实体照样免额
+        if (KingdomRulers.DataMode(kingdom) && kingdom.king == null)
+        {
+            PersonView person = kingdom.RulerPerson();
+            if (!person.Exists) return 0;
+            List<long> listed = kingdom.GetRealmTitleIds();
+            if (listed.Count == 0) return 0;
+            HashSet<long> held = new HashSet<long>();
+            foreach (long titleId in listed)
+            {
+                KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.get(titleId);
+                if (title?.data != null && !title.isRekt() && TitleHolders.Owns(person, title)) held.Add(titleId);
+            }
+            if (held.Count == 0) return 0;
+            int exempt = 0;
+            foreach (City city in kingdom.cities)
+            {
+                if (city?.data == null || city.isRekt() || city.kingdom != kingdom || !city.hasTitle()) continue;
+                KingdomTitle title = city.GetTitle();
+                if (title?.data != null && !title.isRekt() && held.Contains(title.id)) exempt++;
+            }
+            return exempt;
+        }
+        if (!kingdom.hasKing()) return 0;
 
         HashSet<long> realmTitleIds = new HashSet<long>(kingdom.GetRealmTitleIds());
         List<long> rulerTitleIds = kingdom.king.GetOwnedTitle();
@@ -3073,18 +3136,33 @@ public static class KingdomExtension
         List<long> titles = kingdom.GetRealmTitleIds();
         if (titles.Contains(title.id)) return false;
         titles.Add(title.id);
+        TitleHolders.Touch();
         return true;
     }
 
     public static bool UnregisterRealmTitle(this Kingdom kingdom, KingdomTitle title)
     {
-        return kingdom != null && title != null && kingdom.GetRealmTitleIds().Remove(title.id);
+        if (kingdom == null || title == null || !kingdom.GetRealmTitleIds().Remove(title.id)) return false;
+        TitleHolders.Touch();
+        return true;
     }
 
     public static void SyncRealmTitlesFromRuler(this Kingdom kingdom, Actor ruler = null)
     {
         if (kingdom == null || kingdom.isRekt()) return;
         ruler ??= kingdom.hasKing() ? kingdom.king : null;
+        // 君主纯数据的国：按人取名下的头衔(国君没有实体也对得上，见 TitleHolders)
+        if (ruler == null && KingdomRulers.DataMode(kingdom))
+        {
+            PersonView person = kingdom.RulerPerson();
+            if (!person.Exists) return;
+            foreach (long titleId in TitleHolders.Titles(person).ToList())
+            {
+                KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.get(titleId);
+                if (kingdom.IsTitleWithinRealm(title)) kingdom.RegisterRealmTitle(title);
+            }
+            return;
+        }
         if (ruler == null || ruler.kingdom != kingdom) return;
         foreach (long titleId in (ruler.GetOwnedTitle() ?? new List<long>()).ToList())
         {
@@ -3157,7 +3235,9 @@ public static class KingdomExtension
         }
         if (title.main_kingdom != null && title.main_kingdom != k)
         {
-            if (k.hasKing() && title.main_kingdom.hasKing() && title.main_kingdom.king == k.king)
+            // 共主兼领(同一位君主)：按人比
+            PersonView ownRuler = k.RulerPerson(), holderRuler = title.main_kingdom.RulerPerson();
+            if (ownRuler.Exists && holderRuler.Exists && ownRuler.Id > 0 && ownRuler.Id == holderRuler.Id)
             {
                 return;
             }
@@ -3407,10 +3487,10 @@ public static class KingdomExtension
     public static bool ReconcileMainTitle(this Kingdom kingdom,
         IEnumerable<KingdomTitle> newlyAcquiredTitles = null)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing() || !kingdom.hasCapital()) return false;
-        Actor king = kingdom.king;
+        // 头衔按人(见 TitleHolders)：国君没有实体也核
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || !kingdom.hasCapital()) return false;
         KingdomExtraData kingdomData = kingdom.GetOrCreate();
-        List<long> ownedTitleIds = king.GetOwnedTitle() ?? new List<long>();
+        List<long> ownedTitleIds = TitleHolders.Titles(kingdom.RulerPerson());
         KingdomTitle storedTitle = ModClass.KINGDOM_TITLE_MANAGER.get(kingdomData.MainTitle);
 
         bool IsStoredTitleUsable(KingdomTitle title)
@@ -3426,7 +3506,7 @@ public static class KingdomExtension
                    !title.title_capital.isRekt() && title.title_capital.kingdom == kingdom &&
                    kingdom.cities.Contains(title.title_capital) &&
                    (title.main_kingdom == null || title.main_kingdom == kingdom) &&
-                   (title.owner == king || title.owner == null && ownedTitleIds.Contains(title.id));
+                   TitleHolders.RulerHoldsOrListed(kingdom, title, ownedTitleIds);
         }
 
         // An established realm title has priority over later capital changes.
@@ -3513,12 +3593,11 @@ public static class KingdomExtension
 
     public static KingdomTitle GetCapitalMainTitleCandidate(this Kingdom kingdom)
     {
-        if (kingdom == null || !kingdom.hasKing() || !kingdom.hasCapital()) return null;
+        if (kingdom == null || !kingdom.HasRulerPerson() || !kingdom.hasCapital()) return null;
         if (!kingdom.capital.hasTitle()) return null;
         var title = kingdom.capital.GetTitle();
         if (title == null || title.isRekt()) return null;
-        bool listedAsOwned = kingdom.king.GetOwnedTitle()?.Contains(title.id) ?? false;
-        if (title.owner != kingdom.king && !(title.owner == null && listedAsOwned)) return null;
+        if (!TitleHolders.RulerHoldsOrListed(kingdom, title, null)) return null;
         return title;
     }
 
@@ -3526,7 +3605,7 @@ public static class KingdomExtension
         KingdomTitle title)
     {
         if (claimant == null || holder == null || title == null || claimant == holder ||
-            claimant.isRekt() || holder.isRekt() || !claimant.hasKing() || !holder.hasKing() ||
+            claimant.isRekt() || holder.isRekt() || !claimant.HasRulerPerson() || !holder.HasRulerPerson() ||
             title.isRekt() || title.data == null || title.title_capital == null ||
             title.title_capital.isRekt() || title.title_capital.kingdom != claimant ||
             title.FindMainTitleKingdom() != holder ||
@@ -3546,9 +3625,9 @@ public static class KingdomExtension
             return title.main_kingdom;
         }
 
-        Kingdom ownerKingdom = title.owner?.kingdom;
-        if (ownerKingdom != null && !ownerKingdom.isRekt() && ownerKingdom.hasKing() &&
-            ownerKingdom.king == title.owner && ownerKingdom.GetRealmTitleIds().Contains(title.id))
+        // 主人是哪国之君(按人认，见 TitleHolders)
+        Kingdom ownerKingdom = KingdomRulers.RealmOf(TitleHolders.Owner(title));
+        if (ownerKingdom != null && !ownerKingdom.isRekt() && ownerKingdom.GetRealmTitleIds().Contains(title.id))
         {
             return ownerKingdom;
         }
@@ -3573,7 +3652,7 @@ public static class KingdomExtension
     public static bool CanAcquireDeJureTitleWithoutWar(this Kingdom kingdom,
         KingdomTitle title)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing() ||
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() ||
             title?.data == null || title.isRekt() || title.FindMainTitleKingdom() != null)
             return false;
 
@@ -3591,9 +3670,11 @@ public static class KingdomExtension
     public static bool IsDeJureTitleHeldBySovereign(this Kingdom kingdom, KingdomTitle title)
     {
         Empire empire = kingdom?.GetEmpire();
-        return empire?.Emperor != null && kingdom != empire.CoreKingdom &&
-               kingdom.king != empire.Emperor && !empire.Emperor.isRekt() && empire.Emperor.isAlive() &&
-               title?.owner == empire.Emperor;
+        if (empire == null || title == null || kingdom == empire.CoreKingdom) return false;
+        // 皇帝按人认(没有实体也算，见 KingdomRulers / TitleHolders)
+        PersonView emperor = empire.EmperorPerson;
+        return emperor.Exists && emperor.Alive && !KingdomRulers.IsRulerOf(emperor, kingdom) &&
+               TitleHolders.Owns(emperor, title);
     }
 
     public static (int controlled, int total) CountOwnedDeJureTitleZones(this Kingdom kingdom,
@@ -3620,8 +3701,9 @@ public static class KingdomExtension
         Kingdom defeated, IEnumerable<long> titleIds)
     {
         List<KingdomTitle> inherited = new List<KingdomTitle>();
-        if (successor == null || successor.isRekt() || !successor.hasKing() || titleIds == null)
+        if (successor == null || successor.isRekt() || !successor.HasRulerPerson() || titleIds == null)
             return inherited;
+        PersonView heir = successor.RulerPerson();
 
         List<long> successorTitles = successor.GetRealmTitleIds();
         List<long> defeatedTitles = defeated != null && !defeated.isRekt()
@@ -3649,9 +3731,10 @@ public static class KingdomExtension
                 title.EndJurisdiction(staleMainKingdom, KingdomTitle.JurisdictionHolder);
                 title.main_kingdom = null;
             }
-            successor.king.AddOwnedTitle(title);
-            title.owner = successor.king;
+            // 记到胜者国君名下(没有实体的按人记，见 TitleHolders)
+            TitleHolders.Grant(heir, title);
             if (!successorTitles.Contains(title.id)) successorTitles.Add(title.id);
+            TitleHolders.Touch();
             inherited.Add(title);
         }
 
@@ -3662,21 +3745,21 @@ public static class KingdomExtension
 
     public static KingdomTitle GetAncestralMainTitleCandidate(this Kingdom kingdom)
     {
-        if (kingdom == null || !kingdom.hasKing()) return null;
-        var clan = kingdom.king.GetSpecificClan();
+        if (kingdom == null || !kingdom.HasRulerPerson()) return null;
+        PersonView ruler = kingdom.RulerPerson();
+        var clan = ruler.Body != null ? ruler.Body.GetSpecificClan() : ruler.Identity?._specificClan;
         var city = clan?.GetAncestralCity();
         if (city == null || city.isRekt() || !city.hasTitle()) return null;
         var title = city.GetTitle();
         if (title == null || title.isRekt()) return null;
-        bool listedAsOwned = kingdom.king.GetOwnedTitle()?.Contains(title.id) ?? false;
-        if (title.owner != kingdom.king && !(title.owner == null && listedAsOwned)) return null;
+        if (!TitleHolders.RulerHoldsOrListed(kingdom, title, null)) return null;
         return title;
     }
 
     public static bool CanBecomeEmpire(this Kingdom k)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(k)) return false;
-        if (!k.hasKing()) return false;
+        if (!k.HasRulerPerson()) return false;
         if (k.IsInEmpire()) return false;
         if (k.isRekt() || k.IsEmpire()) return false;
         string culture = CultureService.GetRealmCulture(k);
@@ -3731,9 +3814,16 @@ public static class KingdomExtension
             IsStrongerEmpireCandidate(other, k));
     }
 
+    // 有君主、君主是本国的人(有实体的看实体所在的国；没有实体的君主就是本国国官职的任上者)
+    private static bool RulerAtHome(Kingdom kingdom)
+    {
+        PersonView ruler = kingdom.RulerPerson();
+        return ruler.Exists && (ruler.Body == null || ruler.Body.kingdom == kingdom);
+    }
+
     private static bool IsEligibleEmpireCultureCandidate(Kingdom kingdom)
     {
-        return kingdom != null && kingdom.king?.kingdom == kingdom &&
+        return kingdom != null && RulerAtHome(kingdom) &&
                EmpireFormationService.MeetsBaseRequirements(kingdom) &&
                !EmpireFormationService.IsInFailureCooldown(kingdom);
     }

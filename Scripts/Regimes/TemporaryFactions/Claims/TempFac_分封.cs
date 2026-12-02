@@ -54,7 +54,7 @@ public class TempFac_分封 : TemporaryFaction
         Regime regime = coreKingdom?.GetRegime();
         if (empire == null || coreKingdom == null || coreKingdom.isRekt() || regime == null ||
             regime.enfeoff_virtual_only) return false;
-        if (ShowAsPlot && (empire.Emperor == null || empire.Emperor.isRekt())) return false;
+        if (ShowAsPlot && !empire.HasEmperorPerson()) return false;
         if (!base.CheckContinue()) return false;
         // 目标还没落成的按族谱判(见 DefersUnitTarget)
         return EnfeoffmentHelper.IsEligibleSibling(UnitTargetPerson(), empire) &&

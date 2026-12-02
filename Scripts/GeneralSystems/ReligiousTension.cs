@@ -224,7 +224,7 @@ public static class ReligiousTension
         Religion faith = city.religion;
         Actor leader = CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.SpawnRebelLeader(city) : null;
         leader ??= city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                              !actor.isKing() && actor.CanFoundCivKingdom())
+                                              !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
             .OrderByDescending(actor => actor.religion == faith).ThenByDescending(actor => actor.data?.renown ?? 0)
             .FirstOrDefault();
         if (leader == null) return false;

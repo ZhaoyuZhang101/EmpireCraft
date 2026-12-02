@@ -37,12 +37,12 @@ public static class CultureReformSystem
     private const int MaxRenamedClans = 32;
 
     public static bool CanReform(Actor actor) =>
-        actor?.kingdom?.king == actor && FindCandidate(actor.kingdom, out _, out _);
+        actor?.kingdom != null && KingdomRulers.IsRulerOf(PersonView.Of(actor), actor.kingdom) && FindCandidate(actor.kingdom, out _, out _);
 
     public static bool FindCandidate(Kingdom kingdom, out string target, out string previous)
     {
         target = previous = null;
-        if (kingdom?.data == null || kingdom.isRekt() || kingdom.king == null || AncientWarfareCompatibility.Owns(kingdom) ||
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || AncientWarfareCompatibility.Owns(kingdom) ||
             JimiSystem.IsJimiAdministration(kingdom) || CultureService.IsProtectorateGeneralTitle(kingdom.GetMainTitle()))
             return false;
         Empire empire = kingdom.GetEmpire();
@@ -50,7 +50,7 @@ public static class CultureReformSystem
         bool composite = core && CompositeEmpireService.IsComposite(empire);
         previous = composite ? CompositeEmpireService.GetRulingCulture(empire) : CultureService.GetRealmCulture(kingdom);
         if (!CompositeEmpireService.IsNomadicCulture(previous)) return false;
-        City capital = kingdom.king.city ?? kingdom.capital;
+        City capital = kingdom.RulerPerson().City ?? kingdom.capital;
         if (capital?.data == null || capital.isRekt() || capital.kingdom != kingdom) return false;
         string local = CultureService.GetMainCulture(capital);
         if (!CultureService.IsValidCulture(local) || string.Equals(local, previous, StringComparison.Ordinal)) return false;
@@ -83,7 +83,8 @@ public static class CultureReformSystem
     public static bool Enact(Actor king)
     {
         Kingdom kingdom = king?.kingdom;
-        if (kingdom?.king != king || !FindCandidate(kingdom, out string target, out string previous)) return false;
+        if (kingdom == null || !KingdomRulers.IsRulerOf(PersonView.Of(king), kingdom) ||
+            !FindCandidate(kingdom, out string target, out string previous)) return false;
         return Apply(kingdom, king, target, previous, false);
     }
 
@@ -97,8 +98,16 @@ public static class CultureReformSystem
         string previous = core && CompositeEmpireService.IsComposite(empire)
             ? CompositeEmpireService.GetRulingCulture(empire) : CultureService.GetRealmCulture(kingdom);
         if (string.Equals(previous, target, StringComparison.Ordinal)) return false;
-        Actor king = kingdom.king != null && !kingdom.king.isRekt() && kingdom.king.isAlive() ? kingdom.king : null;
-        return Apply(kingdom, king, target, previous, true);
+        // 君主本人随新俗、王族改姓要实体：纯数据君主这时才落成，办完并回(见 KingdomRulerSummon)
+        Actor king = KingdomRulerSummon.Take(kingdom, null, out bool fresh);
+        try
+        {
+            return Apply(kingdom, king, target, previous, true);
+        }
+        finally
+        {
+            KingdomRulerSummon.Release(king, fresh);
+        }
     }
 
     private static bool Apply(Kingdom kingdom, Actor king, string target, string previous, bool force)
@@ -169,8 +178,21 @@ public static class CultureReformSystem
     public static string ConvertRulers(Kingdom kingdom, string target, IEnumerable<Kingdom> scope = null)
     {
         if (kingdom?.data == null || kingdom.isRekt() || !CultureService.IsValidCulture(target)) return null;
+        // 君主本人改从新俗、王族改姓要实体：纯数据君主这时才落成，办完并回(见 KingdomRulerSummon)
+        Actor king = KingdomRulerSummon.Take(kingdom, null, out bool fresh);
+        try
+        {
+            return ConvertRulers(kingdom, target, scope, king);
+        }
+        finally
+        {
+            KingdomRulerSummon.Release(king, fresh);
+        }
+    }
+
+    private static string ConvertRulers(Kingdom kingdom, string target, IEnumerable<Kingdom> scope, Actor king)
+    {
         var within = new HashSet<Kingdom>(scope ?? Enumerable.Empty<Kingdom>()) { kingdom };
-        Actor king = kingdom.king != null && !kingdom.king.isRekt() && kingdom.king.isAlive() ? kingdom.king : null;
         Culture native = string.Equals(CulturePatch.GetInjectedCultureName(kingdom.culture), target, StringComparison.Ordinal)
             ? kingdom.culture
             : CultureService.GetNativeCultureObject(target);

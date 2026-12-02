@@ -62,7 +62,7 @@ public static partial class HolyRomanSystem
     {
         if (year < GoldenBullYear || empire?.data == null || empire.isRekt()) return false;
         Regime regime = empire.CoreKingdom?.GetRegime();
-        if (regime?.type != RegimeType.Feudalism || Members(empire).Count(member => member.hasKing()) < 2) return false;
+        if (regime?.type != RegimeType.Feudalism || Members(empire).Count(member => member.HasRulerPerson()) < 2) return false;
         regime.SetLeaderSelectMethod(LeaderSelectMethod.Vote);
         if (HasDiet(empire)) SecularElectorKings(empire);
         LogService.LogInfo($"[EmpireCraft][神罗] {empire.GetEmpireFullName()} 开局({year} 年)已颁金玺诏书，帝位由选帝侯选举");
@@ -146,6 +146,17 @@ public static partial class HolyRomanSystem
     }
 
     // 记着的储君就是这个人(按人认：落成换了编号的照样认得)
+    private static bool IsKingOfRomans(HolyRomanState state, PersonView person)
+    {
+        if (state == null || !person.Exists) return false;
+        if (state.king_of_romans_id >= 0 && state.king_of_romans_id == person.Id) return true;
+        return state.king_of_romans_identity > 0 && person.Identity?.id == state.king_of_romans_identity;
+    }
+
+    // 当今皇帝的名字(帝位空着写中央的国名)。皇帝按人认：纯数据皇帝没有实体，见 KingdomRulers
+    private static string EmperorName(Empire empire) =>
+        empire.HasEmperorPerson() ? empire.EmperorPerson.Name : empire.CoreKingdom.GetKingdomName();
+
     private static bool IsKingOfRomans(HolyRomanState state, Actor actor)
     {
         if (state == null || actor?.data == null) return false;
@@ -160,12 +171,13 @@ public static partial class HolyRomanSystem
         {
             Empire empire = seat?.GetEmpire();
             if (empire == null || empire.CoreKingdom != seat || !IsElective(empire) || elected?.data == null ||
-                elected.isRekt() || !elected.isKing()) return false;
-            Kingdom house = elected.kingdom;
-            if (house == null || house == seat || house.GetEmpire() != empire || house.king != elected || !house.hasCapital())
+                elected.isRekt()) return false;
+            // 他自家的领国(君主按人认：纯数据君主落成的实体 isKing 是假，见 KingdomRulers)
+            Kingdom house = KingdomRulers.RealmOf(elected);
+            if (house == null || house == seat || house.GetEmpire() != empire || !house.hasCapital())
                 return false;
             // 已经坐在中央的皇帝不再"当选"一次：同一次选举里 SetActor 会被再调几回，以前帝国重心在两三家之间来回搬
-            if (seat.king == elected) return false;
+            if (KingdomRulers.IsRulerOf(PersonView.Of(elected), seat)) return false;
             // 中央顶着帝国的国号，原家族领地按它的法理称呼；新家族的名字要在交出国号之前取
             string former = seat.GetMainTitle()?.name;
             if (string.IsNullOrWhiteSpace(former)) former = seat.GetKingdomName();
@@ -175,7 +187,7 @@ public static partial class HolyRomanSystem
             HolyRomanState state = State(empire);
             // 选举让步只在帝位真的换了一家(不同世系)时给，同一世系的分支连选不算
             bool newHouse = NewHouse(state, elected);
-            Elected(empire, state, elected, heir: false);
+            Elected(empire, state, PersonView.Of(elected), heir: false);
             if (newHouse) Concede(empire, state);
             Record(empire, string.Format(LM.Get("hre_election_history"), elected.getName(), houseName,
                 house.capital?.GetCityName() ?? "", former));
@@ -189,14 +201,14 @@ public static partial class HolyRomanSystem
     }
 
     // 记届数；同族连任(第二届起)或储君即位，帝国权威 +3
-    private static void Elected(Empire empire, HolyRomanState state, Actor emperor, bool heir)
+    private static void Elected(Empire empire, HolyRomanState state, PersonView emperor, bool heir)
     {
-        long clan = emperor.GetSpecificClan()?.id ?? -1L;
+        long clan = FactionPeople.ClanOf(emperor)?.id ?? -1L;
         state.house_terms = clan >= 0 && clan == state.house_clan_id ? state.house_terms + 1 : 1;
         state.house_clan_id = clan;
         state.last_election_at = World.world.getCurWorldTime();
-        if (heir) ChangeAuthority(empire, AuthContinuity, "hre_auth_heir_succeeded", emperor.getName());
-        else if (state.house_terms >= 2) ChangeAuthority(empire, AuthContinuity, "hre_auth_house_continued", emperor.getName());
+        if (heir) ChangeAuthority(empire, AuthContinuity, "hre_auth_heir_succeeded", emperor.Name);
+        else if (state.house_terms >= 2) ChangeAuthority(empire, AuthContinuity, "hre_auth_house_continued", emperor.Name);
     }
 
     // 每年(ConstitutionalEconomySystem 年度结算)：选帝制的储君；封建制帝国的成员构成、帝国改革、诸侯同盟、帝国议会
@@ -232,8 +244,8 @@ public static partial class HolyRomanSystem
     // 储君：已即位的记一届；皇帝在世、有继承人时选立
     private static void ElectiveYearly(Empire empire, HolyRomanState state)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor == null) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Exists) return;
         // 储君已经即位
         if (IsKingOfRomans(state, emperor))
         {
@@ -257,7 +269,7 @@ public static partial class HolyRomanSystem
         state.king_of_romans_id = heir.Id;
         state.king_of_romans_identity = heir.Identity?.id ?? -1L;
         Concede(empire, state);
-        Record(empire, string.Format(LM.Get("hre_king_of_romans_history"), heir.Name, emperor.getName()));
+        Record(empire, string.Format(LM.Get("hre_king_of_romans_history"), heir.Name, emperor.Name));
         heir.Note(LM.Get("personal_history_king_of_romans"));
     }
 
@@ -266,7 +278,7 @@ public static partial class HolyRomanSystem
     // 无小人模式下皇子多是虚拟族人：连他们一起按族谱判(人物视图，不落成)——地图上的照实体判，虚拟皇子按族谱
     public static PersonView KingOfRomansCandidate(Empire empire)
     {
-        Actor emperor = empire.Emperor;
+        Actor emperor = empire.EmperorBody;
         return EmpireCraftKingdomBehCheckHeir.HeirCandidatePeople(empire.CoreKingdom)
             .Where(person => person.Exists && person.Adult && person.Kingdom?.GetEmpire() == empire &&
                              (person.Body == null ? KinRoster.Virtual(person.Identity)
@@ -407,7 +419,7 @@ public static partial class HolyRomanSystem
                                              prince.GetRegime()?.IsAllowDiplomacy() != true);
         foreach (Kingdom member in Members(empire))
         {
-            if (!SecularPrince(member) || !member.hasKing() || state.privileged_ids.Contains(member.id) ||
+            if (!SecularPrince(member) || !member.HasRulerPerson() || state.privileged_ids.Contains(member.id) ||
                 member.IsFactionRebelling() || member.IsLocalRebelling()) continue;
             Regime regime = member.GetRegime();
             if (regime == null || !regime.IsAllowDiplomacy() && regime.IsAllowSupportCenterArmy()) continue;
@@ -419,8 +431,7 @@ public static partial class HolyRomanSystem
 
     // 选帝侯所在的成员国(不含中央、被禁者)
     public static List<Kingdom> ElectorRealms(Empire empire) =>
-        empire.GetCabinetMembers().Where(actor => actor?.kingdom != null && !actor.isRekt())
-            .Select(actor => actor.kingdom)
+        ElectorPrinces(empire).Select(elector => elector.realm)
             .Where(kingdom => kingdom != empire.CoreKingdom && kingdom.GetEmpire() == empire && !kingdom.isRekt() &&
                               !IsBanned(kingdom))
             .Distinct().ToList();
@@ -474,10 +485,10 @@ public static partial class HolyRomanSystem
     {
         PersonView chosen = KingOfRomansPerson(empire);
         if (chosen.Exists) return $"已选立{chosen.Name}" + (chosen.Body == null ? "(并回人口)" : "");
-        Actor emperor = empire.Emperor;
-        if (emperor == null) return "帝位空缺";
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Exists) return "帝位空缺";
         int living = EmpireCraftKingdomBehCheckHeir.HeirCandidates(empire.CoreKingdom).Count(actor => actor.isAdult());
-        PersonalClanIdentity parent = emperor.GetPersonalIdentity();
+        PersonalClanIdentity parent = emperor.Identity;
         int all = parent == null ? 0 : SpecificClanManager.getChildren(parent).Count(item =>
             item.Item2 != null && item.Item2.is_alive && item.Item2.CanHeir() && item.Item2.age >= 18);
         return Math.Max(living, all) == 0 ? "皇帝没有成年可继位的子嗣" : $"成年子嗣{Math.Max(living, all)}人，每年两成可能";
@@ -522,7 +533,7 @@ public static partial class HolyRomanSystem
     {
         if (RomzugUnderway(empire)) return "远征途中";
         if (!PapacySystem.Applies(empire)) return "无教廷可言(非西方、非君主制或所奉宗教没有圣地)";
-        if (empire.Emperor == null) return "帝位空缺";
+        if (!empire.HasEmperorPerson()) return "帝位空缺";
         if (PapacySystem.IsCrowned(empire)) return "已加冕";
         Kingdom papacy = PapacySystem.Papacy(PapacySystem.ReligionOf(empire)), core = empire.CoreKingdom;
         if (papacy == null || PapacySystem.BrokeWithRome(empire)) return "教廷无主或已脱离罗马，自行加冕";
@@ -537,7 +548,7 @@ public static partial class HolyRomanSystem
     private static void Record(Empire empire, string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom?.id ?? -1L);
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
     }
 }

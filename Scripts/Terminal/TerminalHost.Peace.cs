@@ -57,7 +57,7 @@ public static partial class TerminalHost
 
     private static void PeaceOp(Seat seat, long warId, string op, string key)
     {
-        if (seat.Ruler == null || !WorldReady()) return;
+        if (!seat.Held || !WorldReady()) return;
         Kingdom realm = seat.Realm;
         War war = World.world.wars.get(warId);
         bool ours = PeaceTable.Usable(war) && (war.main_attacker == realm || war.main_defender == realm);

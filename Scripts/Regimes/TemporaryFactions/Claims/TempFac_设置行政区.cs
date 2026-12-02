@@ -34,9 +34,11 @@ public class TempFac_设置行政区 : TemporaryFaction
             Kingdom k = null;
             try
             {
-                var king = empire.getUnits().ToList().FindAll(a => !a.isKing() && a.isAdult() && a.isUnitFitToRule())
-                    .First();
-                if (king != null)
+                // 纯净地图下帝国里多半没有合用的实体(以前 First() 抛异常，设不成)：君主改纯数据的世界里不传人，
+                // 由法理首府的城主这个人或记一位新人主政，不落成(见 KingdomFounding)
+                var king = empire.getUnits().ToList().FindAll(a => !a.IsRulerPerson() && a.isAdult() && a.isUnitFitToRule())
+                    .FirstOrDefault();
+                if (king != null || KingdomFounding.Available(title.title_capital))
                 {
                     // 设行政区：受命立国，不许自立的闸放行(见 SecessionGate)
                     k = SecessionGate.Sanctioned(() => title.title_capital.makeOwnKingdom(king));
@@ -82,7 +84,8 @@ public class TempFac_设置行政区 : TemporaryFaction
     protected override bool TargetReady()
     {
         Empire empire = GetEmpire();
-        return empire?.CoreKingdom != null && empire.Emperor != null;
+        // 候选是皇帝名下的法理头衔(按人认，皇帝没有实体也有，见 TitleHolders)
+        return empire?.CoreKingdom != null && empire.HasEmperorPerson();
     }
 
     // 候选：皇帝名下、朝廷自己管着、首府不是京师的法理头衔
@@ -90,8 +93,8 @@ public class TempFac_设置行政区 : TemporaryFaction
     {
         var result = new List<ClaimTargetOption>();
         Empire empire = GetEmpire();
-        if (empire?.CoreKingdom == null || empire.Emperor == null) return result;
-        foreach (long id in empire.Emperor.GetOwnedTitle())
+        if (empire?.CoreKingdom == null || !empire.HasEmperorPerson()) return result;
+        foreach (long id in TitleHolders.Titles(empire.EmperorPerson).ToList())
         {
             KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.get(id);
             if (title?.data == null || title.isRekt() || title.title_capital == null || title.title_capital.isRekt() ||

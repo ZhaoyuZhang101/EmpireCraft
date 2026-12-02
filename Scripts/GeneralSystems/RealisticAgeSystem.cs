@@ -586,7 +586,7 @@ public static class RealisticAgeSystem
     private static string Who(Actor actor)
     {
         string realm = actor.kingdom?.data == null ? "" : actor.kingdom.GetKingdomName();
-        string role = actor.isKing() ? "君主" : "储君";
+        string role = actor.IsRulerPerson() ? "君主" : "储君";
         return $"{actor.getName()}({realm}{role})";
     }
 

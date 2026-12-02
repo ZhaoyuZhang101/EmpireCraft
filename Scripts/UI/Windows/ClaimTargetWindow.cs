@@ -748,9 +748,14 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
     // 身份：储君、皇帝的子女、皇帝的兄弟、宗室(与皇帝同族)、朝臣、其余
     private string IdentityOf(Actor actor)
     {
-        Actor emperor = _empire.Emperor;
+        Actor emperor = _empire.EmperorBody;
         if (actor == _empire.CoreKingdom.GetHeir()) return LM.Get("claim_target_identity_heir");
-        if (emperor?.data != null && actor.data != null)
+        // 皇帝没有实体(君主改纯数据，见 KingdomRulers)：按族谱父母认亲，同下面族谱人那一套
+        if (emperor == null && actor.GetPersonalIdentity() is PersonalClanIdentity self)
+        {
+            if (KinOfEmperor(self, !actor.isSexFemale(), ClanOf(actor)) is string kin) return kin;
+        }
+        else if (emperor?.data != null && actor.data != null)
         {
             long id = emperor.data.id;
             if (actor.data.parent_id_1 == id || actor.data.parent_id_2 == id)
@@ -794,18 +799,24 @@ public class ClaimTargetWindow : WideScrollWindow<ClaimTargetWindow>
         PersonalClanIdentity person = option.Identity;
         if (_empire.CoreKingdom.IsHeir(person)) return LM.Get("claim_target_identity_heir");
         PersonView view = PersonView.Of(person);
-        PersonalClanIdentity emperor = _empire.Emperor?.GetPersonalIdentity();
-        if (emperor != null)
-        {
-            if (person.father == emperor.id || person.mother == emperor.id)
-                return LM.Get(view.Male ? "claim_target_identity_prince" : "claim_target_identity_princess");
-            long father = emperor.father, mother = emperor.mother;
-            if (father > 0 && (person.father == father || person.mother == father) ||
-                mother > 0 && (person.father == mother || person.mother == mother))
-                return LM.Get("claim_target_identity_sibling");
-            if (ClanOf(option) == ClanOf(_empire.Emperor)) return LM.Get("claim_target_identity_royal");
-        }
+        if (KinOfEmperor(person, view.Male, ClanOf(option)) is string kin) return kin;
         return LM.Get(view.OnOffice ? "claim_target_identity_official" : "claim_target_identity_other");
+    }
+
+    // 按族谱认皇帝的亲：子女、兄弟、同族；都不是为空。皇帝按人认(没有实体也有族谱身份，见 KingdomRulers)
+    private string KinOfEmperor(PersonalClanIdentity person, bool male, string clan)
+    {
+        PersonView lord = _empire.EmperorPerson;
+        PersonalClanIdentity emperor = lord.Identity;
+        if (emperor == null) return null;
+        if (person.father == emperor.id || person.mother == emperor.id)
+            return LM.Get(male ? "claim_target_identity_prince" : "claim_target_identity_princess");
+        long father = emperor.father, mother = emperor.mother;
+        if (father > 0 && (person.father == father || person.mother == father) ||
+            mother > 0 && (person.father == mother || person.mother == mother))
+            return LM.Get("claim_target_identity_sibling");
+        string royal = lord.Body != null ? ClanOf(lord.Body) : emperor._specificClan?.name ?? LM.Get("claim_target_no_clan");
+        return clan == royal ? LM.Get("claim_target_identity_royal") : null;
     }
 
     private string GroupOf(ClaimTargetOption option)

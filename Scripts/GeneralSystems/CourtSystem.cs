@@ -572,10 +572,11 @@ public static partial class CourtSystem
     // 按人认：纯净地图下权臣、议程官没有实体也照样代批(有小人的模式权臣只认地图上的，同以前)
     public static (PersonView decider, string role) DeciderPerson(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
-        bool emperorRules = emperor?.data != null && !emperor.isRekt() && emperor.isAlive() && !RealisticAgeSystem.IsMinor(emperor) &&
+        // 皇帝按人认(纯数据皇帝没有实体也亲批，见 KingdomRulers)
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        bool emperorRules = emperor.Alive && !RulerQualitySystem.IsMinor(emperor) &&
                             !empire.data.is_been_controlled && !RulerQualitySystem.Neglects(emperor);
-        if (emperorRules) return (PersonView.Of(emperor), "emperor");
+        if (emperorRules) return (emperor, "emperor");
         PersonView minister = MinisterPerson(empire);
         if (minister.Alive) return (minister, "minister");
         PersonView setter = AgendaSetterPerson(empire);
@@ -639,7 +640,7 @@ public static partial class CourtSystem
         Add("court_scale_support_emperor", (0.75f - 0.35f * authority) * support,
             supportText + "|" + Mathf.RoundToInt(empire.Legitimacy), true);
         Add("court_scale_favor", (data.favor - 50f) / 150f, Mathf.RoundToInt(data.favor).ToString());
-        Add("court_scale_emperor_stance", EmperorStance(empire.Emperor, issue) * 0.2f);
+        Add("court_scale_emperor_stance", EmperorStance(empire.EmperorPerson, issue) * 0.2f);
         // 秦汉相权：丞相所属派系的立场牵制皇帝的制可
         if (CouncilKind(empire) == CourtCouncilKind.Han)
         {
@@ -723,10 +724,12 @@ public static partial class CourtSystem
     private static float Lobbying(CourtMemorial memorial) => Mathf.Min(0.3f, Mathf.Max(0f, memorial?.bid ?? 0f) / 100f);
 
     // 皇帝本人的立场：所属派系的立场，加上性格(好大喜功、贪财、多疑……)
-    public static float EmperorStance(Actor emperor, TemporaryFactionType issue)
+    // 按人认(纯数据皇帝没有实体：派系读扩展数据、性格读人物表记的特质，见 KingdomRulers)
+    public static float EmperorStance(PersonView emperor, TemporaryFactionType issue)
     {
-        if (emperor?.data == null) return 0f;
-        float stance = emperor.GetFaction() == null ? 0f : CourtIssues.StanceLevel(emperor.GetFaction(), issue);
+        if (!emperor.Exists) return 0f;
+        FixedFaction own = FactionPeople.FactionOf(emperor);
+        float stance = own == null ? 0f : CourtIssues.StanceLevel(own, issue);
         bool expansion = issue is TemporaryFactionType.对外扩张 or TemporaryFactionType.迫使朝贡 or
             TemporaryFactionType.扩张地盘 or TemporaryFactionType.谋求统一 or TemporaryFactionType.兴兵讨伐 or
             TemporaryFactionType.整军经武 or TemporaryFactionType.招募新军;
@@ -737,12 +740,12 @@ public static partial class CourtSystem
         bool centralise = issue is TemporaryFactionType.削藩 or TemporaryFactionType.夺取诸侯开战权 or
             TemporaryFactionType.恢复世袭皇权 or TemporaryFactionType.颁布帝国治安令;
         // 好大喜功(见 CorveeSystem)：也更爱封禅、兴修水利这类工程
-        if (emperor.hasTrait("ambitious")) stance += expansion ? 1f : appeasement ? -1f :
+        if (emperor.HasTrait("ambitious")) stance += expansion ? 1f : appeasement ? -1f :
             issue == TemporaryFactionType.封禅 ? 1f : issue == TemporaryFactionType.兴修水利 ? 0.5f : 0f;
-        if (emperor.hasTrait("greedy")) stance += issue == TemporaryFactionType.提高赋税 ? 1f :
+        if (emperor.HasTrait("greedy")) stance += issue == TemporaryFactionType.提高赋税 ? 1f :
             issue is TemporaryFactionType.降低赋税 ? -1f : issue == TemporaryFactionType.赈济灾荒 ? -0.5f : 0f;
-        if (emperor.hasTrait("content")) stance += appeasement ? 0.5f : expansion ? -0.5f : 0f;
-        if (emperor.hasTrait("paranoid")) stance += devolution ? -1f : centralise ? 0.5f :
+        if (emperor.HasTrait("content")) stance += appeasement ? 0.5f : expansion ? -0.5f : 0f;
+        if (emperor.HasTrait("paranoid")) stance += devolution ? -1f : centralise ? 0.5f :
             issue == TemporaryFactionType.整顿吏治 ? 0.5f : 0f;
         stance += devolution ? -0.5f : centralise ? 0.5f : 0f;
         // 荒淫、暴虐之君偏好加税，不肯赈济、整顿吏治(见 RulerQualitySystem)

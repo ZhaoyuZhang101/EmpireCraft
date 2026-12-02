@@ -840,7 +840,7 @@ public static partial class IdeologyPopulationSystem
             if (adults.Count == 0) continue; // 暂时没有读者时，下次年度检查继续尝试。
             HashSet<PartyIdeology> present = new(adults.Select(Get));
             List<PartyIdeology> missing = pending.Where(ideology => !present.Contains(ideology)).ToList();
-            List<Actor> candidates = adults.Where(actor => !actor.isKing() && !actor.IsCityLeaderPerson() &&
+            List<Actor> candidates = adults.Where(actor => !actor.IsRulerPerson() && !actor.IsCityLeaderPerson() &&
                 actor.GetFaction()?.IsParty != true).ToList();
             int quota = missing.Count == 0 ? 0 : Mathf.Min(candidates.Count,
                 Mathf.Max(missing.Count, Mathf.RoundToInt(candidates.Count * 0.4f)));

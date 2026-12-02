@@ -122,7 +122,7 @@ public static class MaladySystem
     {
         bool shogunate = MilitaryRegency.KindOf(empire) == MilitaryRegency.Shogun;
         Actor regent = shogunate ? MilitaryRegency.Regent(empire) : null;
-        Actor ruler = regent ?? empire.Emperor;
+        PersonView ruler = regent != null ? PersonView.Of(regent) : empire.EmperorPerson;
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);
         bool restorer = regent != null ? RulerTraitSystem.HasActiveTrait(ruler, RulerTraitSystem.Restorer) :
             RulerTraitSystem.ReignedBy(empire.CoreKingdom, RulerTraitSystem.Restorer);

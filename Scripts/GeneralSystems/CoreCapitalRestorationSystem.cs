@@ -97,6 +97,6 @@ public static class CoreCapitalRestorationSystem
         AlignAdministration(empire, core, capital);
         FiscalDiagnostics.Count("还于旧都");
         EventRecorder.Record(empire, string.Format(LM.Get("empire_return_capital_history"),
-            empire.GetEmpireFullName(), capital.GetCityName()), empire.Emperor);
+            empire.GetEmpireFullName(), capital.GetCityName()));
     }
 }

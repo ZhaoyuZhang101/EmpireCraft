@@ -93,9 +93,12 @@ public partial class EmpireBeaurauWindow
         return string.IsNullOrWhiteSpace(title) ? LM.Get("legislature_head_of_state") : title;
     }
 
-    private string TermsText(Actor actor)
+    private string TermsText(Actor actor) => TermsText(GeneralSystems.PersonView.Of(actor));
+
+    // 按人(元首改纯数据后多半没有实体，见 KingdomRulers)
+    private string TermsText(GeneralSystems.PersonView person)
     {
-        int served = actor == null ? 0 : ParliamentSystem.GetServedTerms(_empire, actor);
+        int served = person.Exists ? ParliamentSystem.GetServedTerms(_empire, person) : 0;
         if (served <= 0) return "";
         int limit = ConstitutionSystem.GetClauses(_empire)?.max_terms ?? 0;
         return limit > 0
@@ -175,8 +178,9 @@ public partial class EmpireBeaurauWindow
         float inner = _contentWidth - 12f;
         ParliamentFactionView lead = view.Factions.FirstOrDefault(faction => faction.Governing) ?? view.Factions.FirstOrDefault();
 
-        Actor head = _empire.Emperor;
-        string headDetail = Serving(head) && lead != null && head.GetFaction() == lead.Faction
+        // 元首按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        PersonView head = _empire.EmperorPerson;
+        string headDetail = head.Alive && lead != null && FactionPeople.FactionOf(head) == lead.Faction
             ? string.Format(LM.Get("legislature_party_leader"), lead.Faction.Name).ColorString("#C9A7E8")
             : PartyOf(head);
         AddPersonCell(left, column, head, $"{HeadTitle()} · {LM.Get("legislature_head_of_state")}", "#FFCC00", headDetail);
@@ -237,7 +241,7 @@ public partial class EmpireBeaurauWindow
             string.Format(LM.Get("legislature_header_parliament"), view.Term, view.YearsUntilElection),
             "ui/icons/iconKingdom");
         float inner = _contentWidth - 12f;
-        Actor head = _empire.Emperor;
+        PersonView head = _empire.EmperorPerson;
         AddPersonCell(left, column, head, $"{HeadTitle()} · {LM.Get("legislature_ceremonial_head")}", "#FFCC00",
             string.Format(LM.Get("legislature_elected_by_parliament"), TermsText(head)).TrimEnd(' ', '·')
                 .ColorString("#C8C2B4"));
@@ -271,8 +275,8 @@ public partial class EmpireBeaurauWindow
             string.Format(LM.Get("legislature_header_presidential"), view.Term, view.YearsUntilElection),
             "ui/icons/iconKingdom");
         float inner = _contentWidth - 12f;
-        Actor president = _empire.Emperor;
-        FixedFaction presidentParty = Serving(president) ? president.GetFaction() : null;
+        PersonView president = _empire.EmperorPerson;
+        FixedFaction presidentParty = president.Alive ? FactionPeople.FactionOf(president) : null;
 
         var box = left.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
         UIHelper.FixPanelWidth(box.transform, column);
@@ -281,7 +285,7 @@ public partial class EmpireBeaurauWindow
             JoinDetail(PartyOf(president), TermsText(president).ColorString("#C8C2B4")));
         AddColumnLabel(box, column - 8f, LM.Get("legislature_fixed_term").ColorString("#E9A85B"));
         int limit = ConstitutionSystem.GetClauses(_empire)?.max_terms ?? 0;
-        if (Serving(president) && limit > 0 && ParliamentSystem.GetServedTerms(_empire, president) >= limit)
+        if (president.Alive && limit > 0 && ParliamentSystem.GetServedTerms(_empire, president) >= limit)
             AddColumnLabel(box, column - 8f, LM.Get("legislature_last_term"));
 
         // 国会控制：总统党在最左，其余按议席多少排
@@ -336,8 +340,8 @@ public partial class EmpireBeaurauWindow
         float inner = _contentWidth - 12f;
         bool responsible = view.ResponsibleGovernment &&
                            ConstitutionSystem.GetClauses(_empire)?.power_center != ConstitutionPowerCenter.DualMonarchy;
-        Actor monarch = _empire.Emperor;
-        string monarchTitle = LM.Get(monarch?.isSexFemale() == true ? "actor_emperor_G" : "actor_emperor_B") + " · " +
+        PersonView monarch = _empire.EmperorPerson;
+        string monarchTitle = LM.Get(monarch is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B") + " · " +
                               LM.Get(responsible ? "legislature_monarch_reigns" : "legislature_monarch_rules");
         AddPersonCell(left, column, monarch, monarchTitle, "#FFCC00",
             LM.Get("legislature_monarch_hereditary").ColorString("#C8C2B4"));
@@ -370,7 +374,7 @@ public partial class EmpireBeaurauWindow
         AddConsultationLine(card, inner);
         if (ParliamentSystem.KeepsCabinet(_empire))
         {
-            int electors = _empire.GetCabinetMembers().Count(actor => actor != null && !actor.isRekt());
+            int electors = _empire.GetCabinetPeople().Count(person => person.Alive);
             AddFooterLine(card, inner, string.Format(LM.Get("parliament_electoral_college_note"), electors)
                 .ColorString("#8FA0A8"));
         }
@@ -500,9 +504,9 @@ public partial class EmpireBeaurauWindow
 
         // 悬停：省长、各党得票与本省议席；点击：打开本省政体窗口(地方政治)
         var tip = new List<string>();
-        Actor governor = province.king;
-        if (governor?.data != null && !governor.isRekt())
-            tip.Add(string.Format(LM.Get("legislature_province_governor"), governor.getName()));
+        PersonView governor = province.RulerPerson();
+        if (governor.Exists)
+            tip.Add(string.Format(LM.Get("legislature_province_governor"), governor.Name));
         foreach ((FixedFaction party, float share) in shares)
             tip.Add($"{party.Name} {share * 100f:0}%" + (party == governing ? LM.Get("parliament_governing_mark") : ""));
         if (seatCount > 0)

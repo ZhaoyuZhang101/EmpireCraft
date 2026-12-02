@@ -54,7 +54,7 @@ public static partial class TerminalHost
     {
         var found = new List<(PersonView, string)>();
         var seen = new HashSet<long>();
-        long ruler = seat.Ruler?.data?.id ?? -1L;
+        long ruler = seat.RulerId;
         void Take(PersonView person, string post)
         {
             if (!Serving(person) || person.Id == ruler || found.Count >= MaxNotables || !seen.Add(person.Id)) return;
@@ -125,7 +125,7 @@ public static partial class TerminalHost
         }
         groups.Add(new JObject
         {
-            ["id"] = "spy", ["purse"] = seat.Ruler.money, ["costs"] = new JArray(SpyCost[1], SpyCost[2], SpyCost[3]), ["spies"] = spies,
+            ["id"] = "spy", ["purse"] = seat.Who.Money, ["costs"] = new JArray(SpyCost[1], SpyCost[2], SpyCost[3]), ["spies"] = spies,
             ["targets"] = targets, ["room"] = seat.Spies.Count < MaxSpies, ["sweep"] = Math.Max(0, seat.SweepUntil - month),
             ["sweepShare"] = SweepShare / 10, ["months"] = SpyMonths
         });
@@ -175,7 +175,7 @@ public static partial class TerminalHost
             try
             {
                 // 管辖按官职所属(中枢官看所在朝廷)，不在任的看所在城(见 FactionPeople.KingdomOf)
-                context = Sentence(accused, charge, FactionPeople.KingdomOf(accused) ?? realm, "terminal_reason_decree", seat.Ruler);
+                context = Sentence(accused, charge, FactionPeople.KingdomOf(accused) ?? realm, "terminal_reason_decree", seat.Body, seat.Who);
             }
             finally
             {
@@ -195,12 +195,13 @@ public static partial class TerminalHost
             Kingdom other = World.world.kingdoms.get(kingdomId);
             if (other?.data == null || other.isRekt() || other == realm || !(seat.Known.Contains(kingdomId) || seat.Rumoured.Contains(kingdomId)) ||
                 seat.Spies.Count >= MaxSpies || seat.Spies.Any(spy => spy.Target == kingdomId)) return false;
-            if (seat.Ruler.money < SpyCost[skill])
+            // 私财按人记(没有实体的君主是族谱里的钱包)
+            if (seat.Who.Money < SpyCost[skill])
             {
                 Notify(seat, LM.Get("terminal_spy_poor"));
                 return true;
             }
-            seat.Ruler.spendMoney(SpyCost[skill]);
+            seat.Who.AddMoney(-SpyCost[skill]);
             seat.Spies.Add(new Spy { Id = ++_seq, Target = kingdomId, TargetName = NameOf(other), Skill = skill, Next = month + SpyMonths });
             Notify(seat, string.Format(LM.Get("terminal_spy_sent"), NameOf(other)));
             return true;
@@ -242,7 +243,7 @@ public static partial class TerminalHost
         seat.Caught.Remove(held);
         seat.NextDecrees = seat.NextState = 0f;
         Seat owner = held.Owner;
-        bool ownerThere = owner?.Ruler != null && SeatByToken.ContainsKey(owner.Token);
+        bool ownerThere = owner?.Held == true && SeatByToken.ContainsKey(owner.Token);
         if (choice == "kill" || !ownerThere)
         {
             if (ownerThere) Notify(owner, string.Format(LM.Get("terminal_spy_lost"), held.Spy.TargetName));
@@ -276,7 +277,7 @@ public static partial class TerminalHost
             spy.Next = month + SpyMonths;
             uint seed = TerminalIntel.Hash(spy.Id, spy.Round, month);
             // 那一国要是别的席位领着、又在彻查，失陷的机会三倍，人落到他手里
-            Seat host = SeatByToken.Values.FirstOrDefault(found => found != seat && found.Ruler != null && found.Realm == other);
+            Seat host = SeatByToken.Values.FirstOrDefault(found => found != seat && found.Held && found.Realm == other);
             bool swept = host != null && host.SweepUntil > month;
             if (!spy.Turned && TerminalIntel.Unit(seed) < SpyRisk[spy.Skill] * (swept ? 3d : 1d))
             {

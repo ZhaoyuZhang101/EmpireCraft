@@ -57,7 +57,7 @@ public class TempFac_册立储君 : TemporaryFaction
         Empire empire = GetEmpire();
         Kingdom core = empire?.CoreKingdom;
         Regime regime = core?.GetRegime();
-        if (core == null || regime == null || GetFaction() == null || empire.Emperor == null ||
+        if (core == null || regime == null || GetFaction() == null || !empire.HasEmperorPerson() ||
             regime.GetLeaderSelectMethod() != LeaderSelectMethod.Succession ||
             regime.GetSuccessionLaw() == SuccessionLawType.强者继承法) return false;
         // 秘密立储：储君由皇帝暗定，朝臣无从议立(见 LateImperialSystem)

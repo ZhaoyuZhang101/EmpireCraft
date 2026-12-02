@@ -454,7 +454,7 @@ public static class AdministrativeControlSystem
     // 君主：雄主 ×1.15、平庸 ×1、懦弱放纵 ×0.9、昏聩 ×0.85、暴君 ×0.95；帝国再按正统 0.85~1.15 折算
     private static float RulerFactor(Kingdom realm)
     {
-        float factor = RulerQualitySystem.Of(realm.king) switch
+        float factor = RulerQualitySystem.Of(realm) switch
         {
             RulerQualitySystem.Grade.Wise => 1.15f,
             RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Dissolute => 0.9f,
@@ -799,7 +799,7 @@ public static class AdministrativeControlSystem
     private static Actor LocalLeader(City city, out bool fresh)
     {
         static bool Fit(Actor actor) => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                        !actor.isKing() && actor.isUnitFitToRule();
+                                        !actor.IsRulerPerson() && actor.isUnitFitToRule();
         Actor current = CityLeaderSummon.Take(city, Fit, out fresh);
         if (current != null) return current;
         return (city.units ?? new List<Actor>()).ToList().Where(Fit)

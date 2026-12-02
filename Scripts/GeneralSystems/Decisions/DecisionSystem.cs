@@ -101,6 +101,8 @@ public static partial class DecisionSystem
     // 有人亲自掌着的(手机席位上的君主，见 TerminalHost)：天平不替他发起，只在他的"可议之事"里给群臣建议；
     // 别处点名发起的(打仗时的征粮、勤王、驰援、求援等)照旧
     public static Func<Actor, bool> Steered;
+    // 同上，按人认(君主改纯数据后席位上的君主多半没有实体，见 KingdomRulers)：挂了这个就照它判
+    public static Func<PersonView, bool> SteeredPerson;
     public static readonly Dictionary<string, int> FinishedBy = new();
 
     public static void ResetWorldState()
@@ -583,7 +585,9 @@ public static partial class DecisionSystem
         {
             if (person.Alive && person.Id > 0 && !Isolated(person) && seen.Add(person.Id)) Pool.Add((person.Id, person.Body, standard));
         }
-        foreach (Kingdom kingdom in World.world.kingdoms) AddBody(kingdom?.king);
+        // 君主按人认(君主改纯数据的国里是国官职的任上者，没有实体也进名单，真要办事时才落成，见 KingdomRulers)
+        foreach (Kingdom kingdom in World.world.kingdoms)
+            if (kingdom?.data != null) Add(kingdom.RulerPerson(), true);
         // 城主按人认(纯净地图下多是纯数据人，城官职的任上者，见 CityLeaders)：没有实体的也进名单，真要办事时才落成
         foreach (City city in World.world.cities)
             if (city?.data != null) Add(city.LeaderPerson(), true);
@@ -680,7 +684,7 @@ public static partial class DecisionSystem
                     if (due >= now + month) continue;
                 }
                 NextConsider[id] = Math.Max(due, now) + interval;
-                if (body != null && Steered != null && Steered(body)) continue;
+                if (SteeredPerson != null ? SteeredPerson(person) : body != null && Steered != null && Steered(body)) continue;
                 busy ??= BusyByRealm();
                 snapshots.Add(Take(person, roles, realm, now, month, realms, busy));
                 dues.Add(Math.Max(due, now));
@@ -770,7 +774,7 @@ public static partial class DecisionSystem
             if (!person.Alive || Schemes.Busy(person)) continue;
             Kingdom realm = RealmOf(person);
             if (realm == null) continue;
-            if (person.Body != null && Steered != null && Steered(person.Body)) continue;
+            if (SteeredPerson != null ? SteeredPerson(person) : person.Body != null && Steered != null && Steered(person.Body)) continue;
             try
             {
                 Decide(person, realm, ready.options);
@@ -931,13 +935,13 @@ public static partial class DecisionSystem
             bool major = RulerDecrees.IsManual(def.id);
             if (list.Count >= maxChecks) advice.blocked = "decision_outcome_skipped";
             else if (!Fits(person, def, out _))
-                advice.blocked = major && body != null ? RulerDecrees.WhyNot(def.id, body) : "decision_outcome_unfit";
+                advice.blocked = major ? RulerDecrees.WhyNot(def.id, person) : "decision_outcome_unfit";
             else if (!CanPay(person, def.money_cost)) advice.blocked = "decision_outcome_cost";
             // 大政要天平压得过去才办得成(别的决议亲自发起不看读数)
             else if (major && option.ratio < DecisionScale.Threshold) advice.blocked = "decision_outcome_scale";
-            if (major && advice.blocked == null && RulerDecrees.HasTargets(def.id) && body != null)
+            if (major && advice.blocked == null && RulerDecrees.HasTargets(def.id))
             {
-                foreach (City city in RulerDecrees.Candidates(def.id, body))
+                foreach (City city in RulerDecrees.Candidates(def.id, person))
                     list.Add(new Advice
                     {
                         id = def.id, ratio = option.ratio, weights = option.weights, cost = def.money_cost,
@@ -952,14 +956,16 @@ public static partial class DecisionSystem
 
     // 亲自发起：到了办的时候再验一遍条件与用度，过了就立项付钱；成了返回 null，否则返回缘由的文字键
     // target：要点一座城的大政(见 RulerDecrees)点的那座城
-    public static string Launch(Actor actor, string id, long target = -1L)
+    public static string Launch(Actor actor, string id, long target = -1L) => Launch(PersonView.Of(actor), id, target);
+
+    // 按人发起(君主改纯数据后亲自发起决议的君主多半没有实体，不用为点一下落成，见 KingdomRulers)
+    public static string Launch(PersonView person, string id, long target = -1L)
     {
-        PersonView person = PersonView.Of(actor);
         PlotAsset def = Def(id);
         if (def == null || !Initiable.Contains(def) || !person.Alive || RealmOf(person) == null) return "decision_outcome_unfit";
         if (Schemes.Busy(person)) return "decision_fail_busy";
         bool major = RulerDecrees.IsManual(id);
-        if (!Fits(person, def, out SchemeContext ctx)) return major && actor != null ? RulerDecrees.WhyNot(id, actor) : "decision_outcome_unfit";
+        if (!Fits(person, def, out SchemeContext ctx)) return major ? RulerDecrees.WhyNot(id, person) : "decision_outcome_unfit";
         if (!CanPay(person, def.money_cost)) return "decision_outcome_cost";
         List<Advice> scale = null;
         City city = null;
@@ -972,7 +978,7 @@ public static partial class DecisionSystem
             if (weighed.ratio < DecisionScale.Threshold) return "decision_outcome_scale";
             if (RulerDecrees.HasTargets(id))
             {
-                city = actor == null ? null : RulerDecrees.Candidates(id, actor).FirstOrDefault(candidate => candidate.data.id == target);
+                city = RulerDecrees.Candidates(id, person).FirstOrDefault(candidate => candidate.data.id == target);
                 if (city == null) return "decision_outcome_target";
             }
         }

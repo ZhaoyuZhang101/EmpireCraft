@@ -87,21 +87,24 @@ public static class ClanBranchSystem
     private static bool TryEnfeoffBranch(SpecificClan clan, List<PersonalClanIdentity> living, PersonalClanIdentity chiefIdentity)
     {
         // 宗子本人得是一国之君，"别子"才有意义：宗子自己的国家之外受封为君的族人、受封为王的成年宗室，各另立一支
-        Actor chief = chiefIdentity.is_virtual ? null : chiefIdentity._actor;
-        if (chief == null || chief.isRekt() || !chief.isKing() || chief.kingdom == null) return false;
+        // 宗子按人认：纯数据君主(国官职任上者，见 KingdomRulers)没有实体也算
+        PersonView chief = PersonView.Of(chiefIdentity);
+        Kingdom chiefRealm = KingdomRulers.RealmOf(chief);
+        if (chiefRealm == null) return false;
         // 宗子本人与他的直系先人不分出去；储君留在本宗
         var chiefLine = new HashSet<long>();
         for (PersonalClanIdentity cursor = chiefIdentity; cursor != null && chiefLine.Count < 64 && chiefLine.Add(cursor.id);)
             cursor = GetLineParent(cursor);
         // 储君留在本宗：宗子本国的储君按族谱身份认(有没有实体都一样，立储不落成)，循环外取一次
-        long heirId = chief.kingdom.GetHeirPerson().Identity?.id ?? -1L;
+        long heirId = chiefRealm.GetHeirPerson().Identity?.id ?? -1L;
         foreach (PersonalClanIdentity identity in living.Where(identity => identity.is_main && !chiefLine.Contains(identity.id)))
         {
             if (identity.id == heirId) continue;
             Actor actor = identity.is_virtual ? null : identity._actor;
             if (actor != null && actor.isRekt()) actor = null;
-            bool ruler = actor != null && actor.isKing() && actor.kingdom != null && actor.kingdom != chief.kingdom &&
-                         !actor.kingdom.isRekt();
+            Kingdom realm = actor != null && actor.isKing() ? actor.kingdom
+                : KingdomRulers.Active ? KingdomRulers.RealmOf(PersonView.Of(identity)) : null;
+            bool ruler = realm != null && realm != chiefRealm && !realm.isRekt();
             // 地图上别国(封国)的储君照旧留在本宗(同以前)
             bool prince = !ruler && !string.IsNullOrWhiteSpace(identity.prince_title) && identity.age >= PrinceBranchAge &&
                           (actor == null || actor.kingdom?.GetHeir() != actor);
@@ -111,22 +114,22 @@ public static class ClanBranchSystem
             SpecificClan branch;
             if (ruler)
             {
-                string fief = actor.kingdom.GetMainTitle()?.data?.name;
-                if (string.IsNullOrWhiteSpace(fief)) fief = actor.kingdom.capital?.GetCityName();
-                if (string.IsNullOrWhiteSpace(fief)) fief = actor.kingdom.GetKingdomName();
+                string fief = realm.GetMainTitle()?.data?.name;
+                if (string.IsNullOrWhiteSpace(fief)) fief = realm.capital?.GetCityName();
+                if (string.IsNullOrWhiteSpace(fief)) fief = realm.GetKingdomName();
                 branch = Split(clan, identity, identity, members, ReasonEnfeoff,
-                    string.Format(LM.Get("clan_branch_label_fief"), fief), actor.kingdom.capital, fief);
+                    string.Format(LM.Get("clan_branch_label_fief"), fief), realm.capital, fief);
                 if (branch == null) continue;
-                Announce(branch, actor.kingdom, string.Format(LM.Get("clan_branch_enfeoff_history"),
+                Announce(branch, realm, string.Format(LM.Get("clan_branch_enfeoff_history"),
                     identity.name, fief, clan.GetDisplayName(), branch.GetDisplayName()), identity);
                 return true;
             }
             string title = identity.prince_title;
-            City seat = CityOf(identity) ?? chief.city;
+            City seat = CityOf(identity) ?? chief.City;
             branch = Split(clan, identity, identity, members, ReasonEnfeoff, string.Format(LM.Get("clan_branch_label_fief"), title),
                 seat, title);
             if (branch == null) continue;
-            Announce(branch, seat?.kingdom ?? chief.kingdom, string.Format(LM.Get("clan_branch_prince_history"),
+            Announce(branch, seat?.kingdom ?? chiefRealm, string.Format(LM.Get("clan_branch_prince_history"),
                 identity.name, title, clan.GetDisplayName(), branch.GetDisplayName()), identity);
             return true;
         }

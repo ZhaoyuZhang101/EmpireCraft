@@ -54,7 +54,7 @@ public class DiplomacyManagerPatch : GamePatch
                 FeudalVassalService.GetOverlord(pKingdomStarter) == item) continue;
             if (item.IsInEmpire()) continue;
             if (!item.IsNeighbourWith(pKingdomStarter)) continue;
-            if (!item.hasKing() || item.isSupreme() || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(item.king) ||
+            if (!item.HasRulerPerson() || item.isSupreme() || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(item.RulerPerson()) ||
                 !pKingdomStarter.isOpinionTowardsKingdomGood(item) ||
                 item.getRenown() < PlotsLibrary.alliance_create.min_renown_kingdom) continue;
             bool flag = false || pKingdomStarter.cities.Count <= 2 && item.cities.Count <= 2 && !pKingdomStarter.hasNearbyKingdoms() && !item.hasNearbyKingdoms();

@@ -44,6 +44,26 @@ public static class ReignRecordSystem
         if (empire.data.is_been_controlled) reign.was_controlled = true;
     }
 
+    // 没有实体的先帝(见 Empire.EmperorLeftData)：年纪、中兴之号、资质照人物视图读；alive 由调用方给(身故那一刻族谱上可能还没记死)
+    public static void OnReignEnd(Empire empire, PersonView emperor, bool alive)
+    {
+        if (emperor.Body != null)
+        {
+            OnReignEnd(empire, emperor.Body);
+            return;
+        }
+        EmpireCraftHistory reign = empire?.data?.currentHistory;
+        if (reign == null || !emperor.Exists) return;
+        if (reign.start_cities >= 0) reign.max_cities = Math.Max(reign.max_cities, empire.countCities());
+        reign.end_cities = empire.countCities();
+        reign.end_mandate = empire.Mandate;
+        reign.ended_alive = alive;
+        reign.age_at_end = Math.Max(0, emperor.Age);
+        reign.restorer = emperor.HasTrait(RulerTraitSystem.Restorer) || emperor.HasTrait(RulerTraitSystem.GreatRestorer);
+        reign.ruler_grade = RulerQualitySystem.Of(emperor).ToString();
+        if (empire.data.is_been_controlled) reign.was_controlled = true;
+    }
+
     // 旧档的在位年数校正(读档后头一回帝国月度结算，见 Empire.RepairUnregisteredEmperor；每个存档只做一次)。
     // 用户 2026-10-21 截图：游牧汗国一位先汗"在位 136 年"——继承人本是别国(兀鲁思、封国)君主时，帝国中央直接改成他的国，
     // 不走即位登记，即位时间还停在上一位(或更早)，他身后记下的在位年数把前几位都算了进去。
@@ -76,7 +96,7 @@ public static class ReignRecordSystem
             List<EmpireCraftHistory> history = empire.data.history ??= new List<EmpireCraftHistory>();
             var known = new HashSet<long>(history.Where(reign => reign != null).Select(reign => reign.id));
             if (empire.data.currentHistory is { } current) known.Add(current.id);
-            if (empire.Emperor?.data != null) known.Add(empire.Emperor.id);
+            if (empire.HasEmperorPerson()) known.Add(empire.EmperorPerson.Id);
             var records = byEmpire[empire.id].OrderBy(entry => entry.record.timestamp).ToArray();
             if (records.All(entry => known.Contains(entry.person.actor_id))) continue;
             var timelines = records.ToLookup(entry => entry.person.actor_id, entry => entry.record.timestamp);
@@ -165,10 +185,13 @@ public static class ReignRecordSystem
     }
 
     // 在位起算：登记过的按即位时间；没登记的(中央改成继承人的国，还没等到月度补登记就走了)按上一位最后一条记事
-    public static double ReignStart(Empire empire, Actor emperor)
+    public static double ReignStart(Empire empire, Actor emperor) => ReignStart(empire, emperor?.data?.id ?? -1L);
+
+    // 按人物编号(没有实体的先帝离位收页用，见 Empire.EmperorLeftData)
+    public static double ReignStart(Empire empire, long emperorId)
     {
         double since = empire.data.newEmperor_timestamp;
-        if (empire.data.reign_emperor_id < 0 || emperor?.data == null || empire.data.reign_emperor_id == emperor.data.id)
+        if (empire.data.reign_emperor_id < 0 || emperorId <= 0 || empire.data.reign_emperor_id == emperorId)
             return since;
         EmpireCraftHistory previous = empire.data.history?.LastOrDefault(reign => reign != null);
         double end = previous == null ? -1d : LastRecord(previous);

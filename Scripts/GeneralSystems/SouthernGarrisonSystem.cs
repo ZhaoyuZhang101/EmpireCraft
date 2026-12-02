@@ -117,7 +117,7 @@ public static class SouthernGarrisonSystem
         if (garrisons.Count > 0) KingdomColorService.ApplyGarrisonFamily(empire, garrisons);
         if (converted.Count == 0) return;
         string text = string.Format(LM.Get("southern_garrison_history"), empire.GetEmpireName(), string.Join("、", converted));
-        EventRecorder.Record(empire, text, empire.Emperor, empire.CoreKingdom);
+        EventRecorder.Record(empire, text, empire.EmperorPerson, empire.CoreKingdom);
         LogService.LogInfo($"[EmpireCraft][南明诸镇] {empire.GetEmpireFullName()} 改藩镇 {converted.Count} 家：{string.Join("、", converted)}");
     }
 
@@ -129,7 +129,7 @@ public static class SouthernGarrisonSystem
         foreach (Kingdom attacker in garrisons.OrderByDescending(kingdom => kingdom.GetNationalPower()).ToList())
         {
             if (wars >= FeudsPerYear) break;
-            if (!Alive(attacker) || !attacker.hasKing() || attacker.capital == null || Feuding(attacker) ||
+            if (!Alive(attacker) || !attacker.HasRulerPerson() || attacker.capital == null || Feuding(attacker) ||
                 UnityEngine.Random.value >= FeudChance) continue;
             Kingdom target = garrisons.Where(other => FeudTarget(attacker, other))
                 .OrderBy(other => other.GetNationalPower()).FirstOrDefault();
@@ -150,7 +150,7 @@ public static class SouthernGarrisonSystem
             wars++;
             string text = string.Format(LM.Get("southern_garrison_feud_history"), attacker.GetKingdomName(), target.GetKingdomName(),
                 target.capital.GetCityName());
-            EventRecorder.Record(empire, text, attacker.king, attacker);
+            EventRecorder.Record(empire, text, attacker.RulerPerson(), attacker);
             LogService.LogInfo($"[EmpireCraft][南明诸镇] {attacker.GetKingdomName()}(国力{attacker.GetNationalPower():0}) 攻 " +
                                $"{target.GetKingdomName()}(国力{target.GetNationalPower():0})，争{target.capital.GetCityName()}");
         }
@@ -164,7 +164,7 @@ public static class SouthernGarrisonSystem
     {
         if (!Alive(target) || target == attacker || target.capital == null || target.capital.isRekt() ||
             !attacker.IsNeighbourWith(target) || attacker.isInWarWith(target) || Feuding(target)) return false;
-        if (attacker.king != null && attacker.king == target.king) return false;
+        if (attacker.HasRulerPerson() && RulerPersonText.SameRuler(attacker, target)) return false;
         if (attacker.hasAlliance() && attacker.getAlliance() == target.getAlliance() || RoyalMarriageSystem.Allied(attacker, target))
             return false;
         double ended = World.world.diplomacy.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
@@ -218,7 +218,7 @@ public static class SouthernGarrisonSystem
         World.world.zone_calculator?.dirtyAndClear();
         string text = string.Format(LM.Get("southern_garrison_surrender_history"), garrison.GetKingdomName(), invader.GetKingdomName(),
             empire.GetEmpireName());
-        EventRecorder.Record(empire, text, garrison.king, garrison);
+        EventRecorder.Record(empire, text, garrison.RulerPerson(), garrison);
         TranslateHelper.LogEventMessage(text, garrison);
         LogService.LogInfo($"[EmpireCraft][南明诸镇] 压力 {pressure:P0}，{garrison.GetKingdomName()} 举镇降 {conqueror.GetEmpireName()}");
     }

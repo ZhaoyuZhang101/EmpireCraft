@@ -65,7 +65,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 List<HolyRomanSystem.DietVoter> seats = voters.Where(voter => voter.college == college).ToList();
                 string names = seats.Count == 0 ? LM.Get("label_none")
                     : string.Join("、", seats.Select(voter => college == HolyRomanSystem.CollegeElectors
-                        ? voter.person?.getName() ?? voter.realm.GetKingdomName()
+                        ? voter.who.Exists ? voter.who.Name : voter.person?.getName() ?? voter.realm.GetKingdomName()
                         : voter.realm.GetKingdomName()));
                 colleges.AddListRow(HalfWidth, row++, null,
                     $"{LM.Get(key)} {string.Format(LM.Get("diet_seats"), seats.Count)}", names, titleWidth: 92f);
@@ -213,8 +213,9 @@ namespace EmpireCraft.Scripts.UI.Windows
         // 选帝侯七席：三教会席(随主教领与宗教等级而定) + 四世俗席(绑定领国：在座金、停权橙、出缺灰)；标题条上"授予""褫夺"
         private void DrawElectors(AutoHoriLayoutGroup columns, WindowMetaTab tab)
         {
-            List<Actor> church = HolyRomanSystem.ChurchElectorsView(_empire);
-            List<(Kingdom realm, Actor holder, int status)> seats = HolyRomanSystem.SecularSeatsView(_empire);
+            // 教会席按人列(主教、城主多半没有实体，见 HolyRomanSystem.ChurchElectorPeople)
+            List<PersonView> church = HolyRomanSystem.ChurchElectorPeople(_empire);
+            List<(Kingdom realm, PersonView holder, int status)> seats = HolyRomanSystem.SecularSeatPeople(_empire);
             int seated = church.Count + seats.Count(seat => seat.status == 0);
             var card = columns.BeginColumnCard(HalfWidth);
             var buttons = new List<(string id, string label, global::System.Action action)>();
@@ -237,16 +238,17 @@ namespace EmpireCraft.Scripts.UI.Windows
             int row = 0;
             for (int i = 0; i < HolyRomanSystem.ChurchSeats; i++)
             {
-                Actor holder = i < church.Count ? church[i] : null;
+                PersonView holder = i < church.Count ? church[i] : default;
                 card.AddListRow(HalfWidth, row++, null, LM.Get("diet_elector_church"),
-                    holder == null ? LM.Get("diet_elector_vacant")
-                        : $"{holder.getName()} · {holder.kingdom?.GetKingdomName() ?? ""}",
-                    titleWidth: 40f, titleHex: holder == null ? WideKit.Muted : WideKit.Gold);
+                    !holder.Exists ? LM.Get("diet_elector_vacant")
+                        : $"{holder.Name} · {holder.Kingdom?.GetKingdomName() ?? ""}",
+                    titleWidth: 40f, titleHex: !holder.Exists ? WideKit.Muted : WideKit.Gold);
             }
-            foreach ((Kingdom realm, Actor holder, int status) in seats)
+            foreach ((Kingdom realm, PersonView holder, int status) in seats)
             {
                 string detail = realm == null ? LM.Get("diet_elector_vacant")
-                    : $"{realm.GetKingdomName()} · {holder?.getName() ?? LM.Get("label_none")}" +
+                    // 在座者按人读(没有实体的国君也显示名字，见 KingdomRulers)
+                    : $"{realm.GetKingdomName()} · {RulerPersonText.NameOr(holder, LM.Get("label_none"))}" +
                       (status == 1 ? " · " + LM.Get("diet_elector_suspended") : "");
                 card.AddListRow(HalfWidth, row++, null, LM.Get("diet_elector_secular"), detail, titleWidth: 40f,
                     titleHex: status == 0 ? WideKit.Gold : status == 1 ? WideKit.Orange : WideKit.Muted);
@@ -300,10 +302,11 @@ namespace EmpireCraft.Scripts.UI.Windows
         // 皇位卡的会选三行：会选(拉票中时各候选眼下的票，否则上次结果)、对立国王(有时)、帝国代理(帝位虚悬时)
         private void DrawElectionRows(AutoVertLayoutGroup crown, HolyRomanState state)
         {
-            List<(Actor candidate, int votes)> standing = HolyRomanSystem.CampaignStanding(_empire);
+            // 拉票中的候选按人列(没有实体的诸侯也在)
+            List<(HolyRomanSystem.Prince candidate, int votes)> standing = HolyRomanSystem.CampaignStandingPeople(_empire);
             ElectionRecord last = state.elections?.LastOrDefault();
             string election = standing.Count > 0
-                ? string.Format(LM.Get("diet_campaign"), string.Join(" · ", standing.Select(item => $"{item.candidate.getName()} {item.votes}")))
+                ? string.Format(LM.Get("diet_campaign"), string.Join(" · ", standing.Select(item => $"{item.candidate.Name} {item.votes}")))
                 : last == null ? LM.Get("label_none") : $"{last.winner} · {last.outcome}";
             crown.AddListRow(HalfWidth, 6, null, LM.Get("diet_election"), election, titleWidth: 64f);
             if (state.anti_king_id >= 0)

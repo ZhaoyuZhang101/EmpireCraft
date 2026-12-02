@@ -195,7 +195,7 @@ public static class OccupationPuppetSystem
         string culture = CultureService.GetMainCulture(seat, initialize: false);
         PartyIdeology ideology = PuppetStateSystem.MasterIdeology(occupier);
         Actor local = (seat.units ?? new List<Actor>())
-            .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+            .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() &&
                             actor.CanFoundCivKingdom() &&
                             CultureService.SameKin(CultureService.GetActorCulture(actor), culture))
             .OrderByDescending(actor => IdeologyPopulationSystem.Get(actor) == ideology ? 1 : 0)

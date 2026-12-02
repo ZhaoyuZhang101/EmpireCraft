@@ -216,7 +216,7 @@ public class TerminalWindow : WideScrollWindow<TerminalWindow>
     {
         List<TerminalHost.Seat> seats = TerminalHost.Seats();
         TerminalHost.Seat selected = Selected(seats);
-        int ruling = seats.Count(seat => seat.Ruler != null);
+        int ruling = seats.Count(seat => seat.Held);
         page.AddPageHeader(PageWidth, LM.Get("terminal_title"), string.Format(LM.Get("terminal_seat_count"), seats.Count));
         page.AddKpiRow(PageWidth,
             (LM.Get("terminal_kpi_seats"), seats.Count + "/" + TerminalPairing.Limit, WideKit.Cyan),
@@ -244,8 +244,8 @@ public class TerminalWindow : WideScrollWindow<TerminalWindow>
         for (int i = 0; i < seats.Count; i++)
         {
             TerminalHost.Seat seat = seats[i];
-            string who = seat.Ruler != null
-                ? string.Format(LM.Get("terminal_seat_ruling"), seat.Realm?.data?.name ?? "", seat.Ruler.getName())
+            string who = seat.Held
+                ? string.Format(LM.Get("terminal_seat_ruling"), seat.Realm?.data?.name ?? "", seat.Who.Name)
                 : LM.Get("terminal_seat_vacant");
             string online = LM.Get(seat.Watched ? "terminal_seat_online" : "terminal_seat_away");
             seatCard.AddToggleRow(PageWidth, i, TerminalHost.SeatLabel(seat), who + " · " + online, seat == selected,

@@ -109,7 +109,7 @@ public static class EmirateSystem
         HashSet<long> beyond = BeyondCourt(empire);
         foreach (Kingdom kingdom in empire.kingdoms_list.ToList())
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom == empire.CoreKingdom || kingdom.king == null) continue;
+            if (kingdom?.data == null || kingdom.isRekt() || kingdom == empire.CoreKingdom || !kingdom.HasRulerPerson()) continue;
             Regime regime = kingdom.GetRegime();
             KingdomTitle title = kingdom.GetAdministrativeTitle();
             // 没有行政法理的行省(飞地拆出来的)以前永远不会坐大；已世袭的不再重复
@@ -125,7 +125,8 @@ public static class EmirateSystem
             {
                 if (title != null)
                 {
-                    kingdom.king.AddOwnedTitle(title);
+                    // 头衔按人记(见 TitleHolders)：君主没有实体也记到他名下
+                    TitleHolders.Grant(kingdom.RulerPerson(), title);
                     kingdom.SetMainTitle(title);
                 }
                 regime.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
@@ -134,7 +135,7 @@ public static class EmirateSystem
                 kingdom.GetOrCreate().emirate_hereditary_at = now;
                 EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
                 string content = string.Format(LM.Get(distant ? "emirate_hereditary_distant" : "emirate_hereditary"),
-                    kingdom.GetKingdomName(), kingdom.king.getName(), empire.GetEmpireName());
+                    kingdom.GetKingdomName(), kingdom.RulerPerson().Name, empire.GetEmpireName());
                 empire.RecordHistory(directContent: content, kingdomId: kingdom.id);
                 LogService.LogInfo("[EmpireCraft][埃米尔] " + content);
             }
@@ -193,7 +194,7 @@ public static class EmirateSystem
                 ? RebellionSystem.GraceYearsRemaining(kingdom) == 0 && !RulerTraitSystem.FounderShield(kingdom) &&
                   !MembershipCooldown.ManualJoinActive(kingdom)
                 : RebellionSystem.CanAttempt(kingdom);
-            if (kingdom == regentSeat || kingdom.king == null || kingdom.capital == null || kingdom.IsFactionRebelling() ||
+            if (kingdom == regentSeat || !kingdom.HasRulerPerson() || kingdom.capital == null || kingdom.IsFactionRebelling() ||
                 kingdom.IsLocalRebelling() || kingdom.isInWarWith(core) || !allowed) continue;
             distantChances.TryGetValue(kingdom.id, out float distant);
             float chance = distant * BreakawayDistantShare + weak + defeat + (far ? BeyondBreakaway : 0f);
@@ -218,7 +219,7 @@ public static class EmirateSystem
     {
         // 不许自立(见 SecessionGate)：和平脱离也不走(不记叛离，Empire.leave 那道门拦不到)
         if (SecessionGate.Forbids("埃米尔脱离", kingdom.GetKingdomName())) return false;
-        string name = kingdom.GetKingdomName(), emir = kingdom.king?.getName() ?? "", realm = empire.GetEmpireName();
+        string name = kingdom.GetKingdomName(), emir = kingdom.RulerPerson().Name, realm = empire.GetEmpireName();
         Kingdom core = empire.CoreKingdom;
         try
         {

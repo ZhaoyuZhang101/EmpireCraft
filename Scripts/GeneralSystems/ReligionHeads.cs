@@ -16,13 +16,15 @@ public static class ReligionHeads
         if (religion?.data == null || religion.isRekt() || World.world == null || !ReligionFaith.HasHierarchy(religion)) return;
         ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
         data.Heads ??= new List<ReligionExtension.ReligionHeadRecord>();
-        Actor head = PapacySystem.Pope(religion);
+        // 教首按人认(教廷之主多半没有实体，见 KingdomRulers)
+        PersonView pontiff = PapacySystem.PopePerson(religion);
+        bool seated = pontiff.Alive;
         ReligionExtension.ReligionHeadRecord last = data.Heads.Count > 0 ? data.Heads[data.Heads.Count - 1] : null;
         bool reigning = last != null && last.to < 0d;
-        long headIdentity = head?.GetPersonalIdentity()?.id ?? -1L;
+        long headIdentity = pontiff.Identity?.id ?? pontiff.Body?.GetPersonalIdentity()?.id ?? -1L;
         // 同一人(落成换了编号的按族谱身份认)
-        if (reigning && head != null && (last.actor_id == head.id || headIdentity > 0 && last.identity_id == headIdentity)) return;
-        if (!reigning && head == null) return;
+        if (reigning && seated && (last.actor_id == pontiff.Id || headIdentity > 0 && last.identity_id == headIdentity)) return;
+        if (!reigning && !seated) return;
         double now = World.world.getCurWorldTime();
         if (reigning)
         {
@@ -31,16 +33,16 @@ public static class ReligionHeads
             bool alive = Alive(former);
             if (alive) last.name = former.Name;
             last.to = now;
-            last.end = !alive ? "religion_head_end_died" : head == null ? "religion_head_end_see_lost" : "religion_head_end_deposed";
+            last.end = !alive ? "religion_head_end_died" : !seated ? "religion_head_end_see_lost" : "religion_head_end_deposed";
         }
-        if (head == null) return;
+        if (!seated) return;
         data.Heads.Add(new ReligionExtension.ReligionHeadRecord
         {
-            actor_id = head.id,
+            actor_id = pontiff.Id,
             identity_id = headIdentity,
-            name = head.getName(),
+            name = pontiff.Name,
             from = now,
-            chosen_by = data.LeaderID == head.id ? data.PopeChosenBy : 0
+            chosen_by = RulerKeys.Is(PapacySystem.Papacy(religion), pontiff, data.LeaderID) ? data.PopeChosenBy : 0
         });
         if (data.Heads.Count > MaxHeads) data.Heads.RemoveRange(0, data.Heads.Count - MaxHeads);
     }

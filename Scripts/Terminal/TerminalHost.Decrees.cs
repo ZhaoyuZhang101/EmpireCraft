@@ -75,8 +75,14 @@ public static partial class TerminalHost
     private static Empire OwnEmpire(Seat seat)
     {
         Empire empire = seat.Realm?.GetEmpire();
-        return empire != null && empire.CoreKingdom == seat.Realm && empire.Emperor == seat.Ruler ? empire : null;
+        // 皇帝按人认(君主改纯数据后皇帝多半没有实体，见 KingdomRulers)
+        return empire != null && empire.CoreKingdom == seat.Realm && IsSeatRuler(seat, empire.EmperorPerson) ? empire : null;
     }
+
+    // 这个人是不是席位所领之君本人(按人物编号认，落成、并回换了编号的照族谱编号认)
+    private static bool IsSeatRuler(Seat seat, PersonView person) =>
+        seat.Held && person.Exists &&
+        (person.Id > 0 && person.Id == seat.RulerId || person.Identity != null && seat.RulerKin > 0 && person.Identity.id == seat.RulerKin);
 
     // ───────── 待批：廷议已毕的奏议 ─────────
     // 朝议每月推进到批红时问这里(TerminalPatch 拦 CourtSystem.Decide)：这位皇帝被席位领着、亲自批红、还没等过头，就先不批
@@ -87,7 +93,7 @@ public static partial class TerminalHost
         if (memorial == null) return false;
         foreach (Seat seat in SeatByToken.Values)
         {
-            if (seat.Ruler == null || seat.Realm != empire.CoreKingdom || !RulesInPerson(seat, empire)) continue;
+            if (!seat.Held || seat.Realm != empire.CoreKingdom || !RulesInPerson(seat, empire)) continue;
             if (seat.Delegated || seat.Away != null) return false;
             string mark = memorial.claim + "@" + memorial.stage_time;
             if (seat.HoldMark != mark)
@@ -103,9 +109,9 @@ public static partial class TerminalHost
 
     private static bool RulesInPerson(Seat seat, Empire empire)
     {
-        // 批红的人按人认(纯净地图下代批的首辅、权臣多半没有实体)；亲自批红的只会是皇帝本人(实体)
+        // 批红的人按人认(纯净地图下代批的首辅、权臣多半没有实体)；亲自批红的是皇帝本人(君主改纯数据后也多半没有实体)
         (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
-        return role == "emperor" && decider.Body != null && decider.Body == seat.Ruler;
+        return role == "emperor" && IsSeatRuler(seat, decider);
     }
 
     // ───────── 给手机的清单 ─────────
@@ -273,7 +279,7 @@ public static partial class TerminalHost
         });
         palace.Add(new JObject
         {
-            ["id"] = "rename_ruler", ["ok"] = true, ["text"] = true, ["current"] = seat.Ruler.getName(),
+            ["id"] = "rename_ruler", ["ok"] = true, ["text"] = true, ["current"] = seat.Who.Name,
             ["chance"] = Mathf.RoundToInt(ScaleChance(realm, RulerNameBase, RulerNameSlope) * 100f)
         });
         AddJourney(seat, palace);
@@ -398,12 +404,12 @@ public static partial class TerminalHost
     {
         int before = seat.Acks;
         IssueCore(seat, id, target, choice);
-        if (seat.Acks == before && seat.Ruler != null && WorldReady()) Notify(seat, LM.Get("terminal_order_rejected"));
+        if (seat.Acks == before && seat.Held && WorldReady()) Notify(seat, LM.Get("terminal_order_rejected"));
     }
 
     private static void IssueCore(Seat seat, string id, string target, string choice)
     {
-        if (seat.Ruler == null || !WorldReady() || string.IsNullOrEmpty(id)) return;
+        if (!seat.Held || !WorldReady() || string.IsNullOrEmpty(id)) return;
         Kingdom realm = seat.Realm;
         seat.NextDecrees = seat.NextState = 0f;
         if (id == "speed_propose" || id == "speed_vote")
@@ -528,7 +534,7 @@ public static partial class TerminalHost
         else if (id == "abdicate" && Hereditary(realm) && long.TryParse(target, out long successorId))
         {
             PersonView successor = HeirTarget(realm, successorId);
-            if (!successor.Alive || successor.Body != null && successor.Body == seat.Ruler) return;
+            if (!successor.Alive || IsSeatRuler(seat, successor)) return;
             made.Kind = "abdicate";
             made.Target = successorId;
             made.Text = string.Format(LM.Get("terminal_order_abdicate"), successor.Name);
@@ -754,7 +760,7 @@ public static partial class TerminalHost
         if (granted == null) return false;
         empire.RememberHonoraryPeerageHolder(granted, person);
         person.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), LM.Get(granted)),
-            relatedActorId: empire.Emperor?.data?.id ?? -1L);
+            relatedActorId: empire.EmperorPerson.Id);
         return true;
     }
 
@@ -869,14 +875,21 @@ public static partial class TerminalHost
                 if (TerminalIntel.Unit(TerminalIntel.Hash(order.Id, realm.getID(), order.Due)) >= chance)
                     return string.Format(LM.Get("terminal_fail_era"), Mathf.RoundToInt(chance * 100f));
                 empire.ChangeYearName();
-                TranslateHelper.LogEmperorNewYearName(seat.Ruler, empire);
+                LogNewEra(seat, empire);
                 EmpireLawSystem.OnEraNameChanged(empire);
                 return null;
             }
             case "empire":
                 if (realm.GetEmpire() != null) return LM.Get("terminal_fail_generic");
                 if (!EmpireCraftKingdomBehCheckEmpire.CanStartEmpireFormation(realm)) return Words(EmpireFormationService.Diagnose(realm));
-                return EmpireCraftPlotsAddition.BecomeEmpireAndStartEnfeoff(seat.Ruler) ? null : LM.Get("terminal_fail_generic");
+            {
+                // 称帝要君主本人出面：纯数据君主这时落成，办完并回(他照旧在位)
+                Actor founder = Summon(seat, out bool fresh);
+                if (founder == null) return LM.Get("terminal_fail_generic");
+                bool crowned = EmpireCraftPlotsAddition.BecomeEmpireAndStartEnfeoff(founder);
+                Dismiss(seat, founder, fresh);
+                return crowned ? null : LM.Get("terminal_fail_generic");
+            }
             case "fiscal":
                 return FiscalExecute(seat, order);
             case "modern":
@@ -892,7 +905,9 @@ public static partial class TerminalHost
                 return CourtExecute(seat, order);
             case "plot":
             {
-                string failed = EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Launch(seat.Ruler, order.Arg, order.Target);
+                // 亲自发起按人办(DecisionSystem.Launch 的人物版)：纯数据君主不用为点一下落成
+                if (!seat.Who.Alive) return LM.Get("decision_outcome_unfit");
+                string failed = EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Launch(seat.Who, order.Arg, order.Target);
                 seat.NextDecisionOptions = 0f;
                 return failed == null ? null : LM.Get(failed);
             }
@@ -925,13 +940,13 @@ public static partial class TerminalHost
                 }
                 else
                 {
-                    // 照 Empire.InstallHeadOfState 的换法
-                    if (successor.isKing() && successor.kingdom != realm) successor.kingdom.removeKing();
-                    realm.removeKing();
+                    // 照 Empire.InstallHeadOfState 的换法(任免按人走，见 KingdomRulers)：他在别国的君位、本国的君位都出缺，再坐上
+                    Kingdom former = KingdomRulers.RealmOf(successor);
+                    if (former != null && former != realm) KingdomRulers.Vacate(former);
+                    KingdomRulers.Vacate(realm);
                     successor.joinCity(capital);
                     successor.setKingdom(realm);
-                    realm.setKing(successor);
-                    if (realm.king != successor) return LM.Get("terminal_fail_generic");
+                    if (!KingdomRulers.Appoint(realm, successor)) return LM.Get("terminal_fail_generic");
                 }
                 seat.Abdicated = true;
                 return null;
@@ -972,7 +987,7 @@ public static partial class TerminalHost
             {
                 float chance = ScaleChance(realm, RulerNameBase, RulerNameSlope);
                 if (!ScaleRoll(order, realm, chance)) return string.Format(LM.Get("terminal_fail_era"), Mathf.RoundToInt(chance * 100f));
-                seat.Ruler.setName(order.Arg);
+                RenameRuler(seat, order.Arg);
                 return null;
             }
             case "purge":
@@ -1082,7 +1097,7 @@ public static partial class TerminalHost
         if (id <= 0) return false;
         foreach (Seat seat in SeatByToken.Values)
         {
-            if (seat.Ruler == null || actor == seat.Ruler || actor == null && seat.Ruler.getID() == id) continue;
+            if (!seat.Held || seat.RulerId == id || IsSeatRuler(seat, actor != null ? PersonView.Of(actor) : person)) continue;
             Empire empire = OwnEmpire(seat);
             if (seat.Realm != kingdom && (empire == null || kingdom.GetEmpire() != empire)) continue;
             bool notable = actor != null ? TranslateHelper.ShouldBroadcastLawActor(actor) : EmpireLawSystem.ShouldBroadcast(person);
@@ -1140,7 +1155,7 @@ public static partial class TerminalHost
                     Notify(seat, string.Format(LM.Get("terminal_case_void"), held.Name));
                     break;
                 }
-                if (!context.Grave) seat.Ruler.AddTyrantValue(3);
+                if (!context.Grave) AddTyranny(seat, 3);
                 if (empire != null && EmpireLawSystem.IsRoyalKin(person, kingdom)) empire.AddMandate(-2);
                 Notify(seat, string.Format(LM.Get("terminal_case_death"), held.Name));
                 break;
@@ -1162,9 +1177,58 @@ public static partial class TerminalHost
 
     // 交律法论处(按人，EmpireLawSystem.Prosecute 的人物版)：有实体的照原版当场拿获、按律论处；没有实体的(纯净地图下的数据官员)
     // 按族谱同一套量刑——案由、告发者进生平、天平、卷宗，同名罪的未发旧案一并了结
-    private static LawEnforcementContext Sentence(PersonView person, LawType type, Kingdom kingdom, string reasonKey, Actor accuser)
+    private static LawEnforcementContext Sentence(PersonView person, LawType type, Kingdom kingdom, string reasonKey, Actor accuser,
+        PersonView accuserPerson = default)
     {
         if (person.Body == null && !Serving(person)) return null;
-        return EmpireLawSystem.Prosecute(person, type, kingdom, reasonKey, accuser);
+        return EmpireLawSystem.Prosecute(person, type, kingdom, reasonKey, accuser, accuserPerson);
+    }
+
+    // ───────── 所领之君本人的几样(君主改纯数据后多半没有实体，按人读写) ─────────
+    // 改元的史书与生平：有实体照原样；没有实体的照同一条日志署他的名、生平记进族谱
+    private static void LogNewEra(Seat seat, Empire empire)
+    {
+        if (seat.Body != null)
+        {
+            TranslateHelper.LogEmperorNewYearName(seat.Body, empire);
+            return;
+        }
+        PersonView emperor = seat.Who;
+        if (!emperor.Exists || empire == null || !empire.HasYearName()) return;
+        new WorldLogMessage(EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLogLibrary.history_emperor_new_year_name, empire.GetEmpireName(), empire.data.year_name, emperor.Name)
+        {
+            location = empire.CoreKingdom != null ? empire.CoreKingdom.location : default,
+            color_special1 = empire.getColor()._color_text,
+            color_special2 = empire.getColor()._color_text,
+            color_special3 = empire.getColor()._color_text
+        }.RecordIntoEmpire(empire);
+        emperor.Note(string.Format(LM.Get("personal_history_new_year_name"), empire.data.year_name), "personal_history_new_year_name");
+    }
+
+    // 君主更名：有实体照原版改名；没有实体的改族谱与人物表里记的名字(落成时照族谱的名字)
+    private static void RenameRuler(Seat seat, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        PersonView ruler = seat.Who;
+        if (ruler.Body != null)
+        {
+            ruler.Body.setName(name);
+            return;
+        }
+        if (ruler.Identity != null) ruler.Identity.name = name;
+        if (ruler.Record != null) ruler.Record.name = name;
+    }
+
+    // 君主的暴虐值：有实体照 AddTyrantValue；没有实体的记在他官身上(同一个数，见 ActorExtension.SetTyrantValue)
+    private static void AddTyranny(Seat seat, int amount)
+    {
+        PersonView ruler = seat.Who;
+        if (ruler.Body != null)
+        {
+            ruler.Body.AddTyrantValue(amount);
+            return;
+        }
+        var identity = ruler.Id > 0 ? PersonExtras.Get(ruler.Id)?.officeIdentity : null;
+        if (identity != null) identity.ViolateLevel = Mathf.Clamp(Math.Max(0, identity.ViolateLevel) + amount, 0, 100);
     }
 }

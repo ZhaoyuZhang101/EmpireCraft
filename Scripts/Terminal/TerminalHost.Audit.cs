@@ -173,7 +173,7 @@ public static partial class TerminalHost
         if (recovered > 0) realm.AddMoney((int)Math.Min(int.MaxValue, recovered));
         string text = string.Format(LM.Get("terminal_audit_found"), name, place, Mathf.RoundToInt((float)drop * 100f), recovered);
         // 积弊重的：长官照贪污交付问罪(按人立案，没有实体的照族谱论处，不落成)
-        if (corruption >= AuditChargeAbove && head.Alive && head.Id != (seat.Ruler?.getID() ?? -1L) && head.Id != official.Id)
+        if (corruption >= AuditChargeAbove && head.Alive && head.Id != seat.RulerId && head.Id != official.Id)
         {
             try
             {

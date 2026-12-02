@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Assertions;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.System;
 
 namespace EmpireCraft.Scripts.Layer;
 public class KingdomTitle : MetaObject<KingdomTitleData>
@@ -28,12 +29,84 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
     public Kingdom control_kingdom;
     public Kingdom main_kingdom;
 
-    public Actor owner;
     public ColorAsset kingdomColor => getColor();
     public override MetaType meta_type => MetaTypeExtension.KingdomTitle;
 
+    // 主人按人记(2026-12-02 头衔按人，见 TitleHolders)：
+    //   · owner 是主人眼下的实体。纯数据君主启用的世界里，主人并回人口成了没有实体的人头衔还是他的(data.owner_identity 记族谱身份)，
+    //     这时 owner 为空；他再落成(换了编号)时当场接回。要问"是谁的"用 OwnerPerson()/TitleHolders.Owns；
+    //   · 赋空 = 这块头衔没有主人了(按人记的一并清掉)；只是实体没了、人还在的走 DropBody；
+    //   · 没启用纯数据君主的世界里只认实体，同以前
+    private Actor _ownerBody;
+    public Actor owner
+    {
+        get
+        {
+            Actor body = _ownerBody;
+            if (!KingdomRulers.Active) return body;
+            if (body?.data != null && !body.isRekt()) return body;
+            return TitleHolders.Reattach(this) ?? body;
+        }
+        set
+        {
+            _ownerBody = value;
+            if (data != null)
+            {
+                data.owner = value?.data?.id ?? -1L;
+                data.owner_identity = value?.data == null ? -1L : value.GetPersonalIdentity()?.id ?? -1L;
+            }
+            TitleHolders.Touch();
+        }
+    }
+
+    // 记着的实体(不接回、不查人；已销毁的也原样返回)
+    internal Actor OwnerBodyRaw => _ownerBody;
+
+    // 主人这个人(有没有实体都认；纯数据君主之国名下的头衔没有另记主人的算国君的)。没有主人为 default
+    public PersonView OwnerPerson() => TitleHolders.Owner(this);
+
+    // 按人记主人(没有实体的人；有实体的直接赋 owner)
+    internal void SetOwnerIdentity(PersonalClanIdentity identity)
+    {
+        _ownerBody = null;
+        if (data != null)
+        {
+            data.owner = identity != null && identity.actor_id > 0 ? identity.actor_id : -1L;
+            data.owner_identity = identity?.id ?? -1L;
+        }
+        TitleHolders.Touch();
+    }
+
+    // 主人的实体没了(并回人口)、人还在：只放开实体，头衔还按族谱身份记在他名下
+    internal void DropBody()
+    {
+        Actor body = _ownerBody;
+        if (body?.data != null && data != null)
+        {
+            PersonalClanIdentity identity = body.GetPersonalIdentity();
+            // 并回途中族谱身份已从实体上摘下(先 TryVirtualize 再放头衔)：没记过的照单位编号找回(并回不换编号，族谱仍记着它)
+            if (identity == null && data.owner_identity <= 0) identity = PersonRef.Person(body.data.id, -1L);
+            if (identity != null) data.owner_identity = identity.id;
+        }
+        _ownerBody = null;
+        TitleHolders.Touch();
+    }
+
+    // 落成的主人接回(不动按人记的那份)
+    internal void AttachBody(Actor body)
+    {
+        _ownerBody = body;
+        if (data != null && body?.data != null) data.owner = body.data.id;
+    }
+
     public void SetOwner(Actor pActor)
     {
+        // 纯数据君主的实体并回人口时各处照旧"放掉头衔"(SetOwner(null))：并回不是失主，人还在位，头衔仍记在他名下
+        if (pActor == null && TitleHolders.KeepsOnFold(this))
+        {
+            DropBody();
+            return;
+        }
         owner?.removeTitle(this);
         owner = pActor;
     }
@@ -47,10 +120,11 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
     {
         if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt()) return;
         // 国君空缺时开创者留空、物种取这个国家的开国物种
-        Actor king = city.kingdom.king != null && !city.kingdom.king.isRekt() ? city.kingdom.king : null;
+        // 开创者按人记(没有实体的国君也记得上，见 KingdomRulers)
+        PersonView king = city.kingdom.RulerPerson();
         this.title_capital = city;
-        this.data.founder_actor_id = king?.getID() ?? -1L;
-        this.data.founder_actor_name = king?.name ?? "";
+        this.data.founder_actor_id = king.Exists ? king.Id : -1L;
+        this.data.founder_actor_name = king.Exists ? king.Name : "";
         this.data.created_time = World.world.getCurWorldTime();
         this.data.banner_icon_id = city.kingdom.data.banner_icon_id;
         this.data.banner_background_id = city.kingdom.data.banner_background_id;
@@ -66,7 +140,7 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
         // 城里没有古国名、借了所属国的名字：那国是道、省这类行政区，或本来就叫城名的，这个法理名就是地名
         this.data.place_name = string.IsNullOrEmpty(kingdomName) && RealmNamingSystem.IsPlaceName(this.data.name);
         this.addCity(city);
-        data.original_actor_asset = king?.asset?.id ?? city.kingdom.data.original_actor_asset;
+        data.original_actor_asset = king.Body?.asset?.id ?? city.kingdom.data.original_actor_asset;
         CultureService.InitializeTitleCulture(this);
         recalculate();
         generateColor();
@@ -76,6 +150,8 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
 
     public bool HasOwner()
     {
+        // 主人没有实体(纯数据君主)也算有主
+        if (KingdomRulers.Active) return OwnerPerson().Alive;
         return owner != null && !owner.isRekt();
     }
 
@@ -230,7 +306,9 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
         }
 
         ActorAsset recoveredAsset = title_capital?.kingdom?.king?.asset ??
-                                    city_list.FirstOrDefault(city => city?.kingdom?.king?.asset != null)?.kingdom.king.asset;
+                                    city_list.FirstOrDefault(city => city?.kingdom?.king?.asset != null)?.kingdom.king.asset ??
+                                    // 君主没有实体的国(见 KingdomRulers)：照国家的物种
+                                    title_capital?.kingdom?.getActorAsset();
         if (recoveredAsset != null && data != null) data.original_actor_asset = recoveredAsset.id;
         return recoveredAsset;
     }
@@ -349,7 +427,18 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
         }
         try
         {
-            this.data.owner = this.owner == null ? -1L : this.owner.data.id;
+            Actor body = _ownerBody;
+            if (body?.data != null && !body.isRekt())
+            {
+                this.data.owner = body.data.id;
+                // 族谱身份可能是当上主人以后才有的：存档时补记
+                PersonalClanIdentity identity = body.GetPersonalIdentity();
+                if (identity != null) this.data.owner_identity = identity.id;
+            }
+            else if (!KingdomRulers.Active || this.data.owner_identity <= 0)
+            {
+                this.data.owner = -1L;
+            }
         }
         catch
         {
@@ -485,9 +574,11 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
                 tChanged = true;
             }
         }
-        if (this.owner != null && this.owner.isRekt())
+        if (_ownerBody != null && _ownerBody.isRekt())
         {
-            this.owner = null;
+            // 实体没了：没启用纯数据君主的同以前当场失主；启用了的看人还在不在世(并回人口的还是主人)
+            if (KingdomRulers.Active && TitleHolders.ExplicitOwnerAlive(this)) DropBody();
+            else this.owner = null;
             tChanged = true;
         }
         if (this.main_kingdom != null && (this.main_kingdom.isRekt() || this.main_kingdom.GetMainTitle() != this))
@@ -589,7 +680,8 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
             this.data.title_capital = this.title_capital.id;
         }
         this.city_list.AddRange(this.city_list_hash);
-        this.owner = this.data.owner == -1L? null:World.world.units.get(this.data.owner);
+        // 读档：只挂实体，按人记的那份(owner_identity)照存档的留着(这时扩展数据、族谱不一定读完，不去查)
+        this._ownerBody = this.data.owner == -1L? null:World.world.units.get(this.data.owner);
         this.main_kingdom = this.data.main_kingdom == -1L ? null : World.world.kingdoms.get(this.data.main_kingdom);
         pData.jurisdiction_history ??= new List<KingdomTitleJurisdictionRecord>();
         if (string.IsNullOrWhiteSpace(this.data.original_actor_asset) && this.title_capital != null)

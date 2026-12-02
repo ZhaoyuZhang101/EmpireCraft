@@ -140,10 +140,13 @@ public static class IslamicSchismSystem
     // 对立哈里发座所在之国(已终结、已亡返回空；是否仍奉本教每年核，见 Ending)
     public static Kingdom Seat(RivalCaliphateData rival) => rival == null || rival.ended_at >= 0d ? null : LiveKingdom(rival.seat_kingdom_id);
 
-    public static Actor Caliph(RivalCaliphateData rival)
+    public static Actor Caliph(RivalCaliphateData rival) => CaliphPerson(rival).Body;
+
+    // 对立哈里发这个人(座所在国的君主；纯数据君主没有实体也认，见 KingdomRulers)
+    public static PersonView CaliphPerson(RivalCaliphateData rival)
     {
-        Actor king = Seat(rival)?.king;
-        return Alive(king) ? king : null;
+        PersonView king = Seat(rival).RulerPerson();
+        return king.Alive ? king : default;
     }
 
     // 这个帝国奉的对立哈里发(奉圣地哈里发返回空)
@@ -213,12 +216,14 @@ public static class IslamicSchismSystem
     }
 
     // 先代哈里发之裔：君主出自曾据本教哈里发座的宗族世系，而不是现任哈里发一系(史上什叶派奉阿里一系)
-    public static bool Alid(Religion religion, Actor ruler)
+    public static bool Alid(Religion religion, Actor ruler) => Alid(religion, PersonView.Of(ruler));
+
+    public static bool Alid(Religion religion, PersonView ruler)
     {
-        SpecificClan clan = ruler?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(ruler);
         List<long> houses = Peek(religion)?.caliph_houses;
         if (clan == null || houses == null || houses.Count == 0) return false;
-        SpecificClan reigning = PapacySystem.Pope(religion)?.GetSpecificClan();
+        SpecificClan reigning = RulerPersonText.ClanOf(PapacySystem.PopePerson(religion));
         if (reigning != null && SpecificClanManager.SameLineage(clan, reigning)) return false;
         foreach (long id in houses)
         {
@@ -286,7 +291,7 @@ public static class IslamicSchismSystem
     // 记下现任哈里发(圣地之主)的宗族
     private static void NoteCaliphHouse(Religion religion)
     {
-        SpecificClan clan = PapacySystem.Pope(religion)?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(PapacySystem.PopePerson(religion));
         if (clan == null) return;
         IslamicSchismState state = State(religion);
         if (state.caliph_houses.Contains(clan.id)) return;
@@ -322,9 +327,9 @@ public static class IslamicSchismSystem
         if (empire?.data == null || !CaliphateFaith.IsCaliphate(empire) || !PapacySystem.AppliesCaliphal(empire) ||
             PapacySystem.ReligionOf(empire) != religion) return false;
         Kingdom core = empire.CoreKingdom;
-        Actor ruler = empire.Emperor;
+        PersonView ruler = empire.EmperorPerson;
         City capital = core.capital;
-        if (!Alive(ruler) || !ruler.isAdult() || capital?.data == null || see == core || orthodox.GetEmpire() == empire ||
+        if (!ruler.Alive || !ruler.Adult || capital?.data == null || see == core || orthodox.GetEmpire() == empire ||
             SchismSystem.Active(empire) || AncientWarfareCompatibility.Owns(core) || ObedienceOf(empire, religion) != null ||
             empire.Legitimacy < RivalMinLegitimacy) return false;
         int cities = empire.countCities();
@@ -365,13 +370,14 @@ public static class IslamicSchismSystem
     // 立对立哈里发：seat 的君主自称哈里发(文字：{0} 国号、{1} 君主、{2} 都城、{3} 圣地、{4} 本教、{5} extra)
     public static RivalCaliphateData ProclaimRival(Religion religion, Kingdom seat, string logKey, string extra = "")
     {
-        Actor ruler = seat?.king;
+        // 自称哈里发的君主按人认：只记名记史，不用他出面(纯数据君主不落成)
+        PersonView ruler = seat.RulerPerson();
         City capital = seat?.capital;
-        if (!Alive(seat) || !Alive(ruler) || capital?.data == null || capital.isRekt() || seat.religion != religion) return null;
+        if (!Alive(seat) || !ruler.Alive || capital?.data == null || capital.isRekt() || seat.religion != religion) return null;
         IslamicSchismState state = State(religion);
         Empire empire = seat.GetEmpire();
         if (empire != null && empire.CoreKingdom != seat) empire = null;
-        SpecificClan clan = empire?.EmpireSpecificClan ?? ruler.GetSpecificClan();
+        SpecificClan clan = empire?.EmpireSpecificClan ?? RulerPersonText.ClanOf(ruler);
         double now = Now;
         var rival = new RivalCaliphateData
         {
@@ -381,8 +387,8 @@ public static class IslamicSchismSystem
             seat_city_id = capital.data.id,
             seat_name = capital.GetCityName(),
             realm_name = empire?.GetEmpireFullName() ?? seat.GetKingdomName(),
-            founder_id = ruler.id,
-            founder_name = ruler.getName(),
+            founder_id = ruler.Id,
+            founder_name = ruler.Name,
             clan_id = clan?.id ?? -1L,
             proclaimed_at = now
         };
@@ -397,11 +403,11 @@ public static class IslamicSchismSystem
         state.rivals.Add(rival);
         PapacySystem.AddAuthority(religion, -RivalAuthorityLoss);
         string holy = PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost");
-        string text = string.Format(LM.Get(logKey), rival.realm_name, ruler.getName(), capital.GetCityName(), holy, religion.name, extra);
-        EventRecorder.Record(seat, text, ruler);
-        ruler.RecordPersonalHistory(text);
+        string text = string.Format(LM.Get(logKey), rival.realm_name, ruler.Name, capital.GetCityName(), holy, religion.name, extra);
+        EventRecorder.Record(seat, text, ruler.Body);
+        ruler.Note(text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindSchism, text);
-        LogService.LogInfo($"{Tag} {rival.realm_name} 的 {ruler.getName()} 以 {rival.seat_name} 自称哈里发(本教 {religion.name}，" +
+        LogService.LogInfo($"{Tag} {rival.realm_name} 的 {ruler.Name} 以 {rival.seat_name} 自称哈里发(本教 {religion.name}，" +
                            $"圣地 {holy}，现有对立哈里发 {ActiveRivals(religion).Count} 位)");
         return rival;
     }
@@ -410,7 +416,7 @@ public static class IslamicSchismSystem
     private static bool TryFatimid(Empire empire, Religion religion)
     {
         Kingdom core = empire.CoreKingdom;
-        bool alid = Alid(religion, core.king);
+        bool alid = Alid(religion, core.RulerPerson());
         // 本就奉什叶派：伊玛目之争，另立伊斯玛仪派
         if (IsShia(religion))
         {
@@ -436,24 +442,24 @@ public static class IslamicSchismSystem
     {
         Kingdom core = empire.CoreKingdom;
         City capital = core.capital;
-        Actor ruler = core.king;
-        if (capital?.data == null || !Alive(ruler)) return false;
+        PersonView ruler = core.RulerPerson();
+        if (capital?.data == null || !ruler.Alive) return false;
         ConvertRealm(core, old, shia, null, FollowerShare);
         shia.SetCity(capital);
-        string text = string.Format(LM.Get("imamate_restored_log"), empire.GetEmpireFullName(), ruler.getName(), shia.name,
+        string text = string.Format(LM.Get("imamate_restored_log"), empire.GetEmpireFullName(), ruler.Name, shia.name,
             capital.GetCityName(), old.name);
-        EventRecorder.Record(empire, text, ruler);
+        EventRecorder.Record(empire, text, ruler.Body);
         ReligionChronicle.Record(shia, old, ReligionChronicle.KindSchism, text);
         LogService.LogInfo($"{Tag} {empire.GetEmpireName()} 改奉{shia.name}，伊玛目之座迁到 {capital.GetCityName()}");
         return true;
     }
 
     // 自立者当场算受册封(加冕状态与 PapacySystem 同一份)
-    private static void InvestSelf(Empire empire, Actor ruler)
+    private static void InvestSelf(Empire empire, PersonView ruler)
     {
         PapalRelationState papal = PapacySystem.State(empire);
-        if (papal == null || ruler == null) return;
-        papal.crowned_emperor_id = ruler.id;
+        if (papal == null || !ruler.Alive) return;
+        papal.crowned_emperor_id = ruler.Id;
         papal.self_crowned = false;
         papal.crowned_at = Now;
         MonarchyLegitimacy.Invalidate(empire);
@@ -519,7 +525,7 @@ public static class IslamicSchismSystem
     {
         if (rival.clan_id < 0) return false;
         Empire empire = seat.GetEmpire();
-        SpecificClan current = empire != null && empire.CoreKingdom == seat ? empire.EmpireSpecificClan : seat.king?.GetSpecificClan();
+        SpecificClan current = empire != null && empire.CoreKingdom == seat ? empire.EmpireSpecificClan : RulerPersonText.ClanOf(seat.RulerPerson());
         if (current == null || current.id == rival.clan_id) return false;
         SpecificClan founder = SpecificClanManager.Get(rival.clan_id);
         return founder == null || !SpecificClanManager.SameLineage(current, founder);
@@ -564,7 +570,7 @@ public static class IslamicSchismSystem
         if (seat == null) return;
         List<Empire> adherents = (rival.adherents ?? new List<long>()).Select(LiveEmpire)
             .Where(empire => empire != null && empire.CoreKingdom != seat && Alive(empire.CoreKingdom) &&
-                             empire.CoreKingdom.religion == religion && Alive(empire.CoreKingdom.king)).ToList();
+                             empire.CoreKingdom.religion == religion && empire.CoreKingdom.HasRulerPerson()).ToList();
         Religion branch = FoundBranch(religion, seat, BranchRival, "rival_caliph_branch_log", null, 1f, out _);
         if (branch == null) return;
         foreach (Empire adherent in adherents)
@@ -593,13 +599,14 @@ public static class IslamicSchismSystem
     private static void NoteHeads(RivalCaliphateData rival)
     {
         rival.heads ??= new List<ReligionExtension.ReligionHeadRecord>();
-        Actor head = Caliph(rival);
+        PersonView headPerson = CaliphPerson(rival);
+        bool hasHead = headPerson.Exists;
         ReligionExtension.ReligionHeadRecord last = rival.heads.Count > 0 ? rival.heads[rival.heads.Count - 1] : null;
         bool reigning = last != null && last.to < 0d;
-        long headIdentity = head?.GetPersonalIdentity()?.id ?? -1L;
+        long headIdentity = headPerson.Identity?.id ?? -1L;
         // 同一人(落成换了编号的按族谱身份认)
-        if (reigning && head != null && (last.actor_id == head.id || headIdentity > 0 && last.identity_id == headIdentity)) return;
-        if (!reigning && head == null) return;
+        if (reigning && hasHead && (last.actor_id == headPerson.Id || headIdentity > 0 && last.identity_id == headIdentity)) return;
+        if (!reigning && !hasHead) return;
         double now = Now;
         if (reigning)
         {
@@ -608,12 +615,12 @@ public static class IslamicSchismSystem
             bool alive = ReligionHeads.Alive(former);
             if (alive) last.name = former.Name;
             last.to = now;
-            last.end = !alive ? "religion_head_end_died" : head == null ? "religion_head_end_see_lost" : "religion_head_end_deposed";
+            last.end = !alive ? "religion_head_end_died" : !hasHead ? "religion_head_end_see_lost" : "religion_head_end_deposed";
         }
-        if (head == null) return;
+        if (!hasHead) return;
         rival.heads.Add(new ReligionExtension.ReligionHeadRecord
         {
-            actor_id = head.id, identity_id = headIdentity, name = head.getName(), from = now
+            actor_id = headPerson.Id, identity_id = headIdentity, name = headPerson.Name, from = now
         });
         if (rival.heads.Count > ReligionHeads.MaxHeads) rival.heads.RemoveRange(0, rival.heads.Count - ReligionHeads.MaxHeads);
     }
@@ -706,7 +713,7 @@ public static class IslamicSchismSystem
         bool home = seat != null && (seat == empire.CoreKingdom || seat.GetEmpire() == empire);
         if (to != null && home)
         {
-            InvestSelf(empire, empire.Emperor);
+            InvestSelf(empire, empire.EmperorPerson);
             return;
         }
         PapalRelationState papal = PapacySystem.State(empire);
@@ -718,7 +725,7 @@ public static class IslamicSchismSystem
         // 圣地在本帝国：就地受封(见 PapacySystem.CaliphalYear)，不另记
         if (home) return;
         string text = string.Format(LM.Get("caliph_obedience_log"), empire.GetEmpireFullName(),
-            seat?.capital?.GetCityName() ?? to?.seat_name ?? LM.Get("papacy_see_lost"), seat?.king?.getName() ?? LM.Get("label_none"));
+            seat?.capital?.GetCityName() ?? to?.seat_name ?? LM.Get("papacy_see_lost"), RulerPersonText.NameOr(seat.RulerPerson(), LM.Get("label_none")));
         EventRecorder.Record(empire, text);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
     }
@@ -733,9 +740,9 @@ public static class IslamicSchismSystem
         {
             if (!Alive(realm) || Realm(realm) != realm || !realm.hasReligion() || AncientWarfareCompatibility.Owns(realm)) continue;
             Religion faith = realm.religion;
-            Actor king = realm.king;
+            PersonView king = realm.RulerPerson();
             if (!ReligionFaith.IsCaliphal(faith) || !ReligionSphere.IsNative(faith) || ReligionSphere.IsLocalChurch(faith) ||
-                !Alive(king) || !king.isAdult() || realm.capital == null || !RegimeManager.IsMonarchy(realm.GetRegime()?.type) ||
+                !king.Alive || !king.Adult || realm.capital == null || !RegimeManager.IsMonarchy(realm.GetRegime()?.type) ||
                 PapacySystem.HoldsHolyCity(realm) || RivalSeatedIn(faith, realm) != null) continue;
             Kingdom orthodox = PapacySystem.Papacy(faith);
             if (orthodox != null && Realm(orthodox) == realm) continue;
@@ -755,7 +762,7 @@ public static class IslamicSchismSystem
     private static void TryEstablishShia(Kingdom realm, Religion faith, Kingdom orthodox)
     {
         if (faith.getAge() < ShiaMinAge || Cities(realm) < ShiaMinCities) return;
-        bool alid = Alid(faith, realm.king);
+        bool alid = Alid(faith, realm.RulerPerson());
         bool hostile = orthodox != null && realm.isInWarWith(Realm(orthodox));
         if (!alid && !hostile) return;
         bool unhappy = Unhappy(realm);
@@ -772,7 +779,7 @@ public static class IslamicSchismSystem
             return;
         float share = ShareFollowing(realm, shia);
         float chance = share >= ShiaAdoptMajority ? ShiaAdoptMajorityChance : share >= ShiaAdoptMinority ? ShiaAdoptMinorityChance : 0f;
-        if (chance <= 0f && orthodox != null && realm.isInWarWith(Realm(orthodox)) && Alid(faith, realm.king)) chance = ShiaAdoptClaimChance;
+        if (chance <= 0f && orthodox != null && realm.isInWarWith(Realm(orthodox)) && Alid(faith, realm.RulerPerson())) chance = ShiaAdoptClaimChance;
         if (chance <= 0f || UnityEngine.Random.value >= chance) return;
         ReligionConversionSystem.Convert(realm, shia, faith, "shia_adopt_log");
         LogService.LogInfo($"{Tag} {realm.GetKingdomName()} 改奉{shia.name}(治下奉之者 {share:P0})");
@@ -804,9 +811,13 @@ public static class IslamicSchismSystem
         float memberShare, out string text)
     {
         text = null;
-        Actor head = realm?.king;
         City capital = realm?.capital;
-        if (!Alive(parent) || !Alive(realm) || !Alive(head) || capital?.data == null || capital.isRekt()) return null;
+        if (!Alive(parent) || !Alive(realm) || !realm.HasRulerPerson() || capital?.data == null || capital.isRekt()) return null;
+        // 另立一派要君主本人出面创教(原版 newReligion 要实体)：纯数据君主这时落成在都城，办完并回
+        Actor head = KingdomRulerSummon.Take(realm, null, out bool fresh);
+        if (!Alive(head)) return null;
+        try
+        {
         Religion old = realm.hasReligion() ? realm.religion : parent;
         if (head.city != capital) head.joinCity(capital);
         Religion faith = World.world.religions.newReligion(head, false);
@@ -842,6 +853,11 @@ public static class IslamicSchismSystem
         if (old != parent) ReligionChronicle.Record(old, ReligionChronicle.KindSchism, text);
         LogService.LogInfo($"{Tag} {name} 另立{faith.name}({branch}，分自{parent.name}，原奉{old.name})，改奉 {converted.Count} 国");
         return faith;
+        }
+        finally
+        {
+            KingdomRulerSummon.Release(head, fresh);
+        }
     }
 
     // 一国(连同帝国内随之的成员、指明的随从)改奉：国、君主、奉旧教的城
@@ -873,8 +889,13 @@ public static class IslamicSchismSystem
     private static void ConvertKingdom(Kingdom kingdom, Religion old, Religion faith)
     {
         kingdom.setReligion(faith);
-        Actor king = kingdom.king;
-        if (Alive(king) && (king.religion == old || !king.hasReligion())) king.setReligion(faith);
+        // 君主随国改奉：有实体的照旧；纯数据君主记进人物表(见 CityLeaderBonus.SetReligion)
+        PersonView king = kingdom.RulerPerson();
+        if (king.Body != null)
+        {
+            if (king.Body.religion == old || !king.Body.hasReligion()) king.Body.setReligion(faith);
+        }
+        else if (king.Alive) CityLeaderBonus.SetReligion(king, faith);
         foreach (City city in kingdom.cities.ToList())
             if (city?.data != null && !city.isRekt() && city.religion == old) BackgroundReligionSystem.Convert(city, faith, old);
     }
@@ -1125,7 +1146,7 @@ public static class IslamicSchismSystem
         Kingdom seat = Seat(rival);
         string realm = seat == null ? rival.realm_name
             : seat.GetEmpire() is Empire empire && empire.CoreKingdom == seat ? empire.GetEmpireFullName() : seat.GetKingdomName();
-        return string.Format(LM.Get("rival_caliph_row"), realm, Caliph(rival)?.getName() ?? LM.Get("label_none"),
+        return string.Format(LM.Get("rival_caliph_row"), realm, RulerPersonText.NameOr(CaliphPerson(rival), LM.Get("label_none")),
             HistoryDateFormatter.GetYear(rival.proclaimed_at), rival.adherents?.Count ?? 0, seat?.capital?.GetCityName() ?? rival.seat_name);
     }
 

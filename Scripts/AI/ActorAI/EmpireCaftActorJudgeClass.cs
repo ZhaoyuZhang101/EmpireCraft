@@ -28,24 +28,46 @@ public class EmpireCaftActorJudgeClass: GameAIActorBase
 
     private static bool IsNobleClan(Clan clan)
     {
-        if (clan == null || world?.kingdoms == null) return false;
+        if (world?.kingdoms == null) return false;
         if (_nobleClansFrame != Time.frameCount || !ReferenceEquals(_nobleClansWorld, world))
         {
             _nobleClansFrame = Time.frameCount;
             _nobleClansWorld = world;
             NobleClans.Clear();
+            NobleHouses.Clear();
             foreach (Kingdom kingdom in world.kingdoms)
             {
                 Regime regime = kingdom?.GetRegime();
                 Clan royalClan = kingdom?.getKingClan();
+                // 君主改纯数据的国 king 留空，取不到君主的氏族：照国里记着的王族算(见 KingdomRulers)
+                // (记着的原版氏族纯净地图下常被回收，RoyalClanOf 照本国宗族找回；地图上的王族子弟另按宗族认，见 IsNobleHouse)
+                SpecificClan house = null;
+                if (royalClan == null && kingdom?.data != null && KingdomRulers.DataMode(kingdom) && kingdom.HasRulerPerson())
+                {
+                    royalClan = KingdomRulers.RoyalClanOf(kingdom);
+                    house = KingdomRulers.HouseOf(kingdom);
+                }
                 Empire empire = kingdom?.GetEmpire();
-                if (royalClan != null && regime != null && regime.type != RegimeType.Modern &&
+                if ((royalClan != null || house != null) && regime != null && regime.type != RegimeType.Modern &&
                     !RepublicSystem.IsRepublic(empire) && !ConstitutionalSuccessionSystem.IsProtected(empire) &&
                     regime.GetLeaderSelectMethod() == LeaderSelectMethod.Succession)
-                    NobleClans.Add(royalClan);
+                {
+                    if (royalClan != null) NobleClans.Add(royalClan);
+                    if (house != null) NobleHouses.Add(house.id);
+                }
             }
         }
-        return NobleClans.Contains(clan);
+        return clan != null && NobleClans.Contains(clan);
+    }
+
+    // 君主改纯数据的国里君主一族的子弟：原版氏族靠不住(没有实体成员就被回收、落成的人未必挂得回同一个)，照模组宗族认
+    private static readonly global::System.Collections.Generic.HashSet<long> NobleHouses = new();
+
+    private static bool IsNobleHouse(Actor actor)
+    {
+        if (NobleHouses.Count == 0) return false;
+        SpecificClan house = actor.GetSpecificClan();
+        return house != null && NobleHouses.Contains(house.id);
     }
 
     public static bool IsNoble(Actor actor)
@@ -53,15 +75,16 @@ public class EmpireCaftActorJudgeClass: GameAIActorBase
         if (actor == null || actor.isRekt() || !actor.isAlive()) return false;
         Empire empire = actor.kingdom?.GetEmpire();
         if (actor.kingdom?.GetRegime()?.type == RegimeType.Modern || RepublicSystem.IsRepublic(empire)) return false;
-        if (!ConstitutionalSuccessionSystem.IsProtected(empire)) return IsNobleClan(actor.clan);
+        if (!ConstitutionalSuccessionSystem.IsProtected(empire)) return IsNobleClan(actor.clan) || IsNobleHouse(actor);
 
         // 立宪保留皇室与爵位，不把整个氏族及其世代繁衍的远支都算作贵族阶层。
-        Actor emperor = empire.Emperor;
-        if (actor == emperor) return true;
+        // 皇帝按人认(纯数据的皇帝为办事落成的实体也算皇帝本人)
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.Exists && emperor.Id == actor.id) return true;
         if (actor == empire.CoreKingdom?.GetHeir() &&
             SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan)) return true;
         PersonalClanIdentity identity = actor.GetPersonalIdentity();
-        PersonalClanIdentity monarchIdentity = emperor?.GetPersonalIdentity();
+        PersonalClanIdentity monarchIdentity = emperor.Body != null ? emperor.Body.GetPersonalIdentity() : emperor.Identity;
         if (identity != null && monarchIdentity != null)
         {
             if (monarchIdentity.lover.identity == identity.id) return true;
@@ -85,7 +108,8 @@ public class EmpireCaftActorJudgeClass: GameAIActorBase
                  title.main_kingdom.GetRegime()?.GetLeaderSelectMethod() == LeaderSelectMethod.Succession)) return true;
         }
         // 世袭诸侯本人的贵族身份保留，属下与同族人口不再自动继承他的社会身份。
-        return actor.isKing() && actor.kingdom.GetRegime()?.GetLeaderSelectMethod() == LeaderSelectMethod.Succession;
+        return actor.IsRulerPerson() &&
+               (KingdomRulers.RealmOf(actor) ?? actor.kingdom)?.GetRegime()?.GetLeaderSelectMethod() == LeaderSelectMethod.Succession;
     }
 
     public static SocialClass JudgeClass( Actor pActor)

@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -110,7 +111,8 @@ public static partial class WarBoxCompatibility
         try
         {
             Empire empire = StaffEmpire(kingdom);
-            Actor head = empire?.CoreKingdom?.king;
+            // 战盒的总参要实体：没有实体的君主(见 KingdomRulers)进不了总参，这时照战盒原样
+            Actor head = empire?.EmperorBody;
             if (head == null || !head.isAlive()) return true;
             float now = Time.realtimeSinceStartup;
             long id = empire.id;
@@ -129,8 +131,8 @@ public static partial class WarBoxCompatibility
             var candidates = new HashSet<Actor>();
             foreach (Kingdom member in StaffMembers(empire))
             {
-                if (member != empire.CoreKingdom && member.king != null && member.king.isAlive())
-                    candidates.Add(member.king);
+                if (member != empire.CoreKingdom && member.RulerBody() is Actor memberRuler)
+                    candidates.Add(memberRuler);
                 if (member.cities == null) continue;
                 foreach (City city in member.cities)
                 {
@@ -273,7 +275,7 @@ public static partial class WarBoxCompatibility
         try
         {
             Empire empire = StaffEmpire(kingdom);
-            if (empire?.CoreKingdom?.king == null) return;
+            if (empire == null || !empire.HasEmperorPerson()) return;
             string note = kingdom == empire.CoreKingdom
                 ? string.Format(LM.Get("warbox_staff_empire_note"), StaffMembers(empire).Count() - 1)
                 : string.Format(LM.Get("warbox_staff_member_note"), kingdom.GetKingdomName(),

@@ -591,7 +591,7 @@ public static partial class ParliamentSystem
     private static bool IsValidMember(Empire empire, Actor actor) =>
         actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsWarMachine() &&
         actor.kingdom?.GetEmpire() == empire &&
-        (actor.id != empire.Emperor?.id || RepublicSystem.IsRepublic(empire) && !RepublicSystem.IsParliamentaryRepublic(empire));
+        (!actor.IsEmperorPerson() || RepublicSystem.IsRepublic(empire) && !RepublicSystem.IsParliamentaryRepublic(empire));
 
     // 同上，按人认：有实体的照实体判；没有实体的(只纯净地图)要在世、成年、算本帝国的人(在任官员看官职所属，见 FactionPeople.EmpireOf)
     private static bool IsValidMember(Empire empire, PersonView person)
@@ -609,7 +609,7 @@ public static partial class ParliamentSystem
 
     private static void RecordHistory(Empire empire, string key)
     {
-        empire.RecordHistory(directContent: LM.Get(key), actorId: empire.Emperor?.id ?? -1L,
+        empire.RecordHistory(directContent: LM.Get(key), actorId: empire.EmperorPerson.Id,
             kingdomId: empire.CoreKingdom.id);
     }
 

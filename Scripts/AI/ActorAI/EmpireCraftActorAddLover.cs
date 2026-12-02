@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using System;
 using ai.behaviours;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -17,7 +18,7 @@ public class EmpireCraftActorAddLover:GameAIActorBase
         // 原版几岁就算成年：到了生养的年纪才纳妾、娶妻(见 RealisticAgeSystem.MinParentAge)
         if (!pActor.isAdult() || !GeneralSystems.RealisticAgeSystem.OldEnoughToParent(pActor)) return BehResult.Continue;
         if (!pActor.hasKingdom()) return BehResult.Continue;
-        if (pActor.IsEmperor()) return BehResult.Continue;
+        if (pActor.IsEmperorPerson()) return BehResult.Continue;
         var culture = pActor.culture;
         if (culture==null) return BehResult.Continue;
         if (!culture.hasTrait("patriarchy")&&!culture.hasTrait("matriarchy")) return BehResult.Continue;

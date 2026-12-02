@@ -41,29 +41,41 @@ public static class SenateSystem
                      .OrderByDescending(kingdom => kingdom.countTotalWarriors()).ToList())
         {
             int seats = SeatsFor(state);
-            var chosen = new List<Actor>();
-            void Take(Actor actor)
+            // 元老按人认(2026-12-02 君主改纯数据：城邦之主多半没有实体，纯净地图下城里也没有小人)：席位记人物编号，
+            // 城邦之主居首，留任的旧元老其次，再是地图上的人，最后是本邦各城的城主(纯数据人，见 CityLeaders)
+            var chosen = new List<PersonView>();
+            void Take(PersonView person, Kingdom home)
             {
-                if (chosen.Count < seats && Eligible(actor, core) && actor.kingdom == state && used.Add(actor.id))
-                    chosen.Add(actor);
+                if (chosen.Count < seats && home == state && Eligible(person, core) && person.Id > 0 && used.Add(person.Id))
+                    chosen.Add(person);
             }
-            if (state.hasKing()) Take(state.king);
-            foreach (long id in previous) Take(World.world.units.get(id));
+            PersonView lord = state.RulerPerson();
+            if (lord.Exists) Take(lord, state);
+            foreach (long id in previous)
+            {
+                PersonView former = id > 0 ? PersonView.Of(id, -1L) : default;
+                if (former.Alive) Take(former, HolyRomanSystem.RealmOfPrince(former));
+            }
             if (chosen.Count < seats && state.units != null)
                 foreach (Actor actor in state.units.ToList()
-                             .Where(actor => Eligible(actor, core))
+                             .Where(actor => Eligible(PersonView.Of(actor), core))
                              .OrderByDescending(actor => actor.GetOrCreate().socialClass == SocialClass.Noble)
                              .ThenByDescending(actor => actor.renown))
-                    Take(actor);
-            senators.AddRange(chosen.Select(actor => actor.id));
+                    Take(PersonView.Of(actor), actor.kingdom);
+            if (chosen.Count < seats)
+                foreach (PersonView leader in state.cities.ToList().Select(city => city.LeaderPerson())
+                             .Where(leader => leader.Virtual).OrderByDescending(leader => leader.Renown))
+                    Take(leader, state);
+            senators.AddRange(chosen.Select(person => person.Id));
         }
         empire.data.CabinetMembers = senators;
         var before = new HashSet<long>(previous);
         foreach (long id in senators.Where(id => !before.Contains(id)))
-            World.world.units.get(id)?.RecordPersonalHistory(LM.Get("personal_history_became_senator"));
+            PersonView.Of(id, -1L).Note(LM.Get("personal_history_became_senator"));
     }
 
-    private static bool Eligible(Actor actor, Kingdom core) =>
-        actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsWarMachine() &&
-        !actor.IsSkeleton() && actor.CanServeOffice(core);
+    // 有实体的照旧另查不是战争机器、不是骷髅(没有实体的是族谱里的常人)
+    private static bool Eligible(PersonView person, Kingdom core) =>
+        person.Alive && person.Adult && person.CanServeOffice(core) &&
+        (person.Body == null || !person.Body.IsWarMachine() && !person.Body.IsSkeleton());
 }

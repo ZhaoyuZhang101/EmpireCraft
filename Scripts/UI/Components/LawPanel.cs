@@ -135,9 +135,10 @@ public static class LawPanel
         }
         else
         {
-            Actor ruler = EmpireLawSystem.RealmRuler(realm);
+            // 本国之主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+            PersonView ruler = EmpireLawSystem.RealmRulerPerson(realm);
             string label = judicial.Breakdown.Count > 0 ? judicial.Breakdown[0].Label : LM.Get("law_judicial_none");
-            card.AddListRow(width, 0, null, LM.Get("law_judge_label"), label, ruler == null ? null : () => OpenActor(ruler),
+            card.AddListRow(width, 0, null, LM.Get("law_judge_label"), label, ruler.Alive ? OpenPerson(ruler) : null,
                 WideKit.Soft, 96f);
         }
     }
@@ -462,7 +463,7 @@ public static class LawPanel
         else return;
         Kingdom kingdom = view.Kingdom;
         if (kingdom?.data == null || kingdom.isRekt() || EmpireLawSystem.RealmKingdom(kingdom) == null) return;
-        if (view.Body != null && EmpireLawSystem.RealmRuler(kingdom) == view.Body)
+        if (EmpireLawSystem.RealmRulerPerson(kingdom) is { Exists: true } lord && lord.Id > 0 && lord.Id == view.Id)
         {
             page.BeginCard(width, "law_scale_card", WideKit.Gold, LM.Get("law_scale_ruler_exempt"), "ui/icons/iconWorldLaws")
                 .AddParagraph(width, LM.Get("law_scale_ruler_note"), 7, WideKit.Muted);
@@ -677,7 +678,7 @@ public static class LawPanel
         if (empire?.kingdoms_list != null)
             foreach (Kingdom member in empire.kingdoms_list)
                 if (member?.data != null && !member.isRekt()) kingdoms.Add(member);
-        Actor ruler = EmpireLawSystem.RealmRuler(realm);
+        Actor ruler = EmpireLawSystem.RealmRulerPerson(realm).Body;
         Actor heir = realm.HasHeir() ? realm.GetHeir() : null;
         Actor favourite = empire != null ? FavouriteSystem.Of(empire) : null;
         foreach (Actor actor in World.world.units)
@@ -690,7 +691,7 @@ public static class LawPanel
             bool dataLeader = PureMapMode.Enabled && !actor.isCityLeader() && actor.IsCityLeaderPerson();
             string role = actor == heir ? LM.Get("law_scale_heir")
                 : actor == favourite ? LM.Get("law_scale_role_favourite")
-                : actor.isKing() ? LM.Get("law_scale_role_king")
+                : actor.IsRulerPerson() ? LM.Get("law_scale_role_king")
                 : royal ? LM.Get("law_scale_royal_kin")
                 : dataLeader ? LM.Get("law_scale_role_city")
                 : actor.IsOnOffice() ? LM.Get("law_scale_role_official")

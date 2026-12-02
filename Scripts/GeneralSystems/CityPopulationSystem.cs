@@ -739,7 +739,7 @@ public static class CityPopulationSystem
         if (actor.asset == null || !actor.asset.civ) return "非文明生物";
         if (actor.kingdom == null || actor.kingdom.wild) return "无国";
         if (actor.city == null) return IsSoldier(actor) ? "无城士兵" : IsNotable(actor) ? "无城名人" : "流民";
-        if (actor.isKing()) return "君主";
+        if (actor.IsRulerPerson()) return "君主";
         // 纯净地图下城主多是纯数据人，留在地图上的城主实体也按城官职认(见 CityLeaderChecks)
         if (actor.IsCityLeaderPerson()) return "城主";
         if (IsSoldier(actor)) return "士兵";
@@ -1598,7 +1598,7 @@ public static class CityPopulationSystem
     public static string NotableReason(Actor actor)
     {
         if (actor?.data == null || actor.isRekt()) return "无效";
-        if (actor.isKing() || actor.IsCityLeaderPerson()) return "君主城主";
+        if (actor.IsRulerPerson() || actor.IsCityLeaderPerson()) return "君主城主";
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return "收藏";
         if (Decisions.DecisionSystem.PinsBody(actor)) return "谋划";
         SocialClass socialClass = EmpireCaftActorJudgeClass.JudgeClass(actor);
@@ -1651,7 +1651,7 @@ public static class CityPopulationSystem
             if (PersonRef.Keeps(actor)) return true;
         if (PureMapMode.Enabled) return PureNotable(actor);
         // 在任官员一律留着：宗室远支先判成贵族、不算要紧，以前在任也会被月度并入回收，官位跟着空出来
-        if (actor.isKing() || actor.isCityLeader() || actor.IsOnOffice()) return true;
+        if (actor.IsRulerPerson() || actor.isCityLeader() || actor.IsOnOffice()) return true;
         if (actor.isFavorite() || actor.isCameraFollowingUnit()) return true;
         // 谋划：原版自己的、还要实体的模组谋划(有小人的模式凡在谋划里都留着，见 DecisionSystem.PinsBody)
         if (Decisions.DecisionSystem.PinsBody(actor)) return true;
@@ -1683,7 +1683,7 @@ public static class CityPopulationSystem
     private static bool PureNotable(Actor actor)
     {
         // 谋划只留还要实体的(原版自己的)；模组谋划没有实体照样办(见 DecisionSystem.PinsBody)
-        if (actor.isKing() || actor.isCityLeader() || actor.isFavorite() || actor.isCameraFollowingUnit() ||
+        if (actor.IsRulerPerson() || actor.isCityLeader() || actor.isFavorite() || actor.isCameraFollowingUnit() ||
             Decisions.DecisionSystem.PinsBody(actor) || actor.IsOnOffice()) return true;
         if (EmpireCaftActorJudgeClass.IsNoble(actor) && IsImportantNoble(actor)) return true;
         if (actor.GetFaction() != null) return true;
@@ -1704,14 +1704,14 @@ public static class CityPopulationSystem
         PopulationJurenRanking.Reset();
     }
 
-    private static bool ImmediatelyProtected(Actor actor) => actor.isKing() || actor.isCityLeader() || actor.IsOnOffice() ||
+    private static bool ImmediatelyProtected(Actor actor) => actor.IsRulerPerson() || actor.isCityLeader() || actor.IsOnOffice() ||
         actor.isFavorite() || actor.isCameraFollowingUnit() || Decisions.DecisionSystem.PinsBody(actor) || CorpsSystem.IsGeneral(actor);
 
     // 要紧的贵族：君主、继承人、君主与储君的配偶和子女、有封地或爵位的人。其余宗室并入虚拟族谱，需要时再落成。
     // 储君的配偶、子女(皇孙)以前不算，会被并回人口，储君一即位就无妻无子
     private static bool IsImportantNoble(Actor actor)
     {
-        if (actor.isKing()) return true;
+        if (actor.IsRulerPerson()) return true;
         Kingdom kingdom = actor.kingdom;
         if (kingdom != null && kingdom.GetHeir() == actor) return true;
         if (actor.lover != null && !actor.lover.isRekt() && IsRoyalLine(actor.lover)) return true;
@@ -1721,7 +1721,7 @@ public static class CityPopulationSystem
         return actor.HasHonoraryPeerage() || actor.HasVirtualEnfeoff();
     }
 
-    private static bool IsRoyalLine(Actor actor) => actor.isKing() || actor.kingdom != null && actor.kingdom.GetHeir() == actor;
+    private static bool IsRoyalLine(Actor actor) => actor.IsRulerPerson() || actor.kingdom != null && actor.kingdom.GetHeir() == actor;
 
     private const int MaxKeptJuren = 5;
 
@@ -1789,7 +1789,7 @@ public static class CityPopulationSystem
             if (ImmediatelyProtected(actor)) continue;
             if (!cache.TryGet(actor.id, now, Date.getMonthsSince, out bool notable)) { unknown = true; continue; }
             // 不留军人实体：被拉去当兵的名人恢复文职
-            if (notable && CorpsSystem.NoMilitaryUnits && IsSoldier(actor) && !actor.isKing())
+            if (notable && CorpsSystem.NoMilitaryUnits && IsSoldier(actor) && !actor.IsRulerPerson())
             {
                 actor.removeFromArmy();
                 actor.stopBeingWarrior();
@@ -1892,7 +1892,7 @@ public static class CityPopulationSystem
 
     public static void DemobilizeSoldier(Actor actor, City home)
     {
-        if (actor == null || !actor.isAlive() || home == null || actor.isKing() || actor.isCityLeader()) return;
+        if (actor == null || !actor.isAlive() || home == null || actor.IsRulerPerson() || actor.isCityLeader()) return;
         if (AbstractPopulationEnabled)
         {
             LegionAlive(actor);

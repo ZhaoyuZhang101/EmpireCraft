@@ -367,7 +367,7 @@ public static partial class WarlordEraSystem
 
     // 组建政府的先决条件(见 ModernStateFormationSystem.TryUpdate、FormGovernment)
     private static bool CouldFormGovernment(Kingdom holder) =>
-        holder.hasKing() && holder.HasMainTitle() &&
+        holder.HasRulerPerson() && holder.HasMainTitle() &&
         !Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(holder);
 
     // 政府代表的理念：剧本给君主国定死的旗号 → 宪法规定的立国理念 → 共和国的建国理念 → 执政理念
@@ -898,7 +898,7 @@ public static partial class WarlordEraSystem
         {
             if (holder == centralKingdom || !IsLocalHolder(core, holder) || Government(holder) != null ||
                 holder.IsInEmpire() || FeudalVassalService.GetOverlord(holder) != null ||
-                holder.GetRegime()?.type != RegimeType.Modern || !holder.hasKing() ||
+                holder.GetRegime()?.type != RegimeType.Modern || !holder.HasRulerPerson() ||
                 holder.isEnemy(centralKingdom) || HolderIdeology(holder) != ideology) continue;
             float chance = AttractionChance * centralHeld / (centralHeld + held[holder]);
             if (UnityEngine.Random.value >= chance || !AbsorbDefector(central, holder)) continue;
@@ -922,7 +922,7 @@ public static partial class WarlordEraSystem
         {
             if (holder == centralKingdom || !IsLocalHolder(core, holder) || Government(holder) != null ||
                 holder.IsInEmpire() || FeudalVassalService.GetOverlord(holder) != null ||
-                holder.GetRegime()?.type != RegimeType.Modern || !holder.hasKing() ||
+                holder.GetRegime()?.type != RegimeType.Modern || !holder.HasRulerPerson() ||
                 holder.isEnemy(centralKingdom) || HolderIdeology(holder) == ideology ||
                 PartySystem.IdeologyDistance(IdeologyFamilies.StateIdeology(holder), centralStance) >= OppositeIdeologyDistance)
                 continue;
@@ -997,7 +997,7 @@ public static partial class WarlordEraSystem
             UnityEngine.Random.value >= CoalitionChance) return null;
         PartyIdeology centralIdeology = IdeologyFamilies.StateIdeology(centralKingdom);
         List<Kingdom> members = held.Keys.Where(holder => holder != centralKingdom &&
-                IsLocalHolder(core, holder) && holder.hasKing() && !holder.hasAlliance() &&
+                IsLocalHolder(core, holder) && holder.HasRulerPerson() && !holder.hasAlliance() &&
                 Government(holder) == null && !holder.IsInEmpire() && !CorpsSystem.CannotFundWar(holder) &&
                 FeudalVassalService.GetOverlord(holder) == null &&
                 holder.GetRegime()?.type == RegimeType.Modern &&
@@ -1070,7 +1070,7 @@ public static partial class WarlordEraSystem
 
     private static bool HasGovernmentTitle(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing()) return false;
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson()) return false;
         return ModernStateFormationSystem.TryClaimSeatTitle(kingdom);
     }
 

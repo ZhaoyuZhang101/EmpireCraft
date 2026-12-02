@@ -29,6 +29,8 @@ public partial class Kingdom
 
     public bool isCiv() => !wild;
     public bool isNeutral() => false;
+    // 同原版只认原版君主实体：君主改纯数据后(见 KingdomRulers)君主是国官职上的纯数据人，这里对他是假，同游戏里一样；
+    // 要判"有没有君主"用 KingdomRulers.HasRulerPerson
     public bool hasKing() => king != null && king.isAlive();
     public bool hasCapital() => capital != null && capital.isAlive();
     public bool hasCulture() => culture != null;
@@ -65,6 +67,8 @@ public partial class Kingdom
     public virtual string getMotto() => "";
     public Clan getKingClan() => king?.clan ?? (data != null && data.royal_clan_id > 0 ? World.world.clans.get(data.royal_clan_id) : null);
 
+    // 君主改纯数据的国(KingdomRulers.DataMode)不走这两个本体：模组的前缀(KingdomPatch)把 setKing 改成国官职任上、removeKing 改成君位出缺，
+    // king 一直是空的；在位起始、历任由模组的即位入口记(同下面 setLeader/removeLeader 对城主的做法)
     [MethodImpl(P.N)]
     public void setKing(Actor pActor, bool pFromLoad = false)
     {

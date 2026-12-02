@@ -40,7 +40,7 @@ public static partial class CourtSystem
         List<PersonView> council = CouncilPeople(empire);
         foreach (FixedFaction faction in factions) Income(empire, faction, council);
         // 帝位虚悬：没有可罢的朝、可邀的宠，各派不出招(虚悬久了无人可立就降为王国，见 EmpireCraftKingdomBehCheckKing)
-        if (empire.Emperor == null) return;
+        if (!empire.HasEmperorPerson()) return;
         UpdateStrategy(empire, state, factions);
         if (CouncilKind(empire) == CourtCouncilKind.Cabinet) ReshuffleCabinet(empire, state);
         foreach (FixedFaction faction in factions.OrderBy(_ => Random.value))
@@ -84,7 +84,7 @@ public static partial class CourtSystem
         (Actor _, string role) = Decider(empire);
         // 批红不出于皇帝(幼主、被挟制、昏聩怠政)才是摄政；皇帝亲政而朝中没有派系的，照旧算亲政(以前也记成摄政)
         if (role != "emperor") return ("regency", "");
-        if (factions.Count == 0 || empire.Emperor == null) return ("personal", "");
+        if (factions.Count == 0 || !empire.HasEmperorPerson()) return ("personal", "");
         int legitimacy = empire.Legitimacy;
         FixedFaction top = factions.OrderByDescending(faction => faction.CentralRatio).First();
         FixedFaction darling = factions.Where(faction => FactionState(empire, faction).favor >= 75f)
@@ -93,7 +93,7 @@ public static partial class CourtSystem
             .OrderByDescending(faction => FactionState(empire, faction).grievance).FirstOrDefault();
         if (top.CentralRatio >= 55) return ("balance", top.GetID());
         if (darling != null && legitimacy < 60) return ("favorite", darling.GetID());
-        if (angry != null && (legitimacy >= 70 || empire.Emperor.hasTrait("paranoid"))) return ("suppress", angry.GetID());
+        if (angry != null && (legitimacy >= 70 || empire.EmperorPerson.HasTrait("paranoid"))) return ("suppress", angry.GetID());
         return ("personal", "");
     }
 
@@ -110,7 +110,7 @@ public static partial class CourtSystem
     // 只改方略本身，圣眷的增减仍按年度结算
     private static void RefreshStrategyOnRuleChange(Empire empire, CourtState state)
     {
-        if (string.IsNullOrEmpty(state.strategy) || empire.Emperor == null) return;
+        if (string.IsNullOrEmpty(state.strategy) || !empire.HasEmperorPerson()) return;
         bool emperorRules = Decider(empire).role == "emperor";
         if (emperorRules == (state.strategy != "regency")) return;
         (string strategy, string target) = ChooseStrategy(empire, Factions(empire));
@@ -222,7 +222,7 @@ public static partial class CourtSystem
                 if (holder.Alive) targets.Add((holder, office));
             }
         }
-        long emperorId = empire.Emperor?.data?.id ?? -1L;
+        long emperorId = empire.EmperorPerson.Id;
         long chiefId = cabinet && council.Count > 0 ? council[0].Id : -1L;
         (PersonView person, OfficeObject office) target = targets
             .Where(item => item.person.Alive && item.person.Id != emperorId)
@@ -315,7 +315,7 @@ public static partial class CourtSystem
     private static void Escalate(Empire empire, CourtState state, List<FixedFaction> factions)
     {
         Kingdom core = empire.CoreKingdom;
-        if (empire.Emperor == null || core == null || !RebellionSystem.CanAttempt(core)) return;
+        if (!empire.HasEmperorPerson() || core == null || !RebellionSystem.CanAttempt(core)) return;
         double now = World.world.getCurWorldTime();
         if (state.last_escalation >= 0d && now >= state.last_escalation && Date.getYearsSince(state.last_escalation) < 5)
             return;
@@ -328,7 +328,7 @@ public static partial class CourtSystem
             if (data.grievance < 90f || data.favor > 25f || faction.CentralRatio < 20) continue;
             Kingdom rebel = empire.kingdoms_list
                 .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != core &&
-                                  kingdom.king?.GetFaction() == faction && RebellionSystem.CanAttempt(kingdom) &&
+                                  RulerFaction(empire, kingdom) == faction && RebellionSystem.CanAttempt(kingdom) &&
                                   kingdom.capital != null && CityStabilitySystem.CanRise(kingdom.capital) &&
                                   !kingdom.IsFactionRebelling() && !kingdom.getWars().Any())
                 .OrderByDescending(kingdom => kingdom.countTotalWarriors()).FirstOrDefault();
@@ -460,7 +460,7 @@ public static partial class CourtSystem
     {
         Regime regime = empire?.CoreKingdom?.GetRegime();
         if (regime == null) return 0;
-        int stewardship = empire.Emperor?.stewardship ?? 0;
+        int stewardship = empire.EmperorPerson.Stat("stewardship");
         if (stewardship < 3) stewardship = 0;
         if (stewardship > 15) stewardship = 15;
         return Mathf.Max(1, 1 + (stewardship * regime.cabinet_number - 1) / 15);
@@ -473,7 +473,7 @@ public static partial class CourtSystem
     {
         Kingdom core = empire?.CoreKingdom;
         if (core == null) yield break;
-        long emperorId = empire.Emperor?.data?.id ?? -1L;
+        long emperorId = empire.EmperorPerson.Id;
         var seen = new HashSet<long>();
         foreach (PersonView person in CandidatePool(core))
         {

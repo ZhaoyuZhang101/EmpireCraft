@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -117,7 +118,7 @@ public class HeirFinderHelper
 
         if (id._actor.isRekt()) return false;
         if (!id._actor.isUnitFitToRule() ||
-            id._actor.isKing() ||
+            id._actor.IsRulerPerson() ||
             id._actor.isCityLeader() ||
             !id._actor.hasClan() ||
             id._actor.isOfficer())

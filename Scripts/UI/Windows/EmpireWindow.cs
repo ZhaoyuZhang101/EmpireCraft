@@ -506,14 +506,15 @@ namespace EmpireCraft.Scripts.UI.Windows
                     // 日本一系的君主称天皇
                     : InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(_empire.CoreKingdom)) == "Japan"
                         ? LM.Get("bakufu_emperor")
-                        : LM.Get(_empire.Emperor?.isSexFemale() == true ? "actor_emperor_G" : "actor_emperor_B");
+                        : LM.Get(_empire.EmperorPerson is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B");
             if (_empire.data.is_been_controlled) rulerRole += " · " + LM.Get("powerful_minister_status_puppet");
             int peopleRows = 0;
             // 幕府：征夷大将军掌实权排在最上，天皇挂在他下面(用户 2026-10-29 "这里的皇帝应该变成将军""然后天皇挂在他的下面")
             Actor shogun = !republic && !transmigrant && MilitaryRegency.KindOf(_empire) == MilitaryRegency.Shogun
                 ? MilitaryRegency.Regent(_empire) : null;
             if (shogun != null && AddPersonRow(people, shogun, LM.Get(MilitaryRegency.TitleKey(_empire)), "#FFCC00", true)) peopleRows++;
-            if (AddPersonRow(people, _empire.Emperor, rulerRole, shogun != null ? "#E0B0FF" : "#FFCC00", true)) peopleRows++;
+            // 皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+            if (AddPersonRow(people, _empire.EmperorPerson, rulerRole, shogun != null ? "#E0B0FF" : "#FFCC00", true)) peopleRows++;
             if (republic)
             {
                 // 一党领导、统一战线、民主集中制没有反对党(其他党派参加政治协商)
@@ -552,8 +553,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                     // 将军已排在最上
                     if (shogun == null && AddPersonRow(people, minister, role, "#FF8C1A")) peopleRows++;
                 }
-                Actor lover = _empire.Emperor?.lover;
-                if (AddPersonRow(people, lover, LM.Get(lover?.isSexFemale() == false ? "empire_lover_B" : "empire_lover_G"), "#FF4D94")) peopleRows++;
+                // 皇帝的配偶按人认：有实体的照实体的伴侣；没有实体的皇帝(见 KingdomRulers)照族谱记的正配
+                PersonView reigning = _empire.EmperorPerson;
+                PersonView consort = PersonView.Of(reigning.Body?.lover);
+                if (reigning.Body == null && reigning.Identity is { } self && self.hasLover() &&
+                    EmpireCraft.Scripts.System.SpecificClanManager.getPerson(self.lover.identity) is { is_alive: true } spouse)
+                    consort = PersonView.Of(spouse);
+                if (AddPersonRow(people, consort, LM.Get(consort.Exists && consort.Male ? "empire_lover_B" : "empire_lover_G"), "#FF4D94")) peopleRows++;
             }
             return peopleRows;
         }
@@ -579,9 +585,9 @@ namespace EmpireCraft.Scripts.UI.Windows
         }
 
         // 人物视图的一行：有实体的同上；没有实体的(虚拟族人)用族谱头像(人物表记着长相的照原版画)
-        private static bool AddPersonRow(AutoVertLayoutGroup people, PersonView person, string role, string roleHex)
+        private static bool AddPersonRow(AutoVertLayoutGroup people, PersonView person, string role, string roleHex, bool always = false)
         {
-            if (person.Body != null || !person.Alive || person.Identity == null) return AddPersonRow(people, person.Body, role, roleHex);
+            if (person.Body != null || !person.Alive || person.Identity == null) return AddPersonRow(people, person.Body, role, roleHex, always);
             float inner = RailWidth - 8f;
             var row = people.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
             row.transform.localPosition = Vector3.zero;
@@ -733,7 +739,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             if (parent == null || empire?.data == null) return;
 
             bool composite = CompositeEmpireService.IsComposite(empire);
-            Actor emperor = empire.Emperor;
+            PersonView emperor = empire.EmperorPerson;
             bool adoptionInProgress = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Running(emperor, "adopt_central_plains_institutions");
             CompositeEmpireService.AdoptionStatus adoption = composite
                 ? null
@@ -867,14 +873,16 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         private void StartCompositeEmpireAdoption(Empire empire)
         {
-            Actor emperor = empire?.Emperor;
-            if (emperor == null || !CompositeEmpireService.CanAdoptCentralInstitutions(emperor)) return;
+            // 要皇帝本人出面(CanAdoptCentralInstitutions 只收实体)：纯数据的皇帝这时才落成，没办成并回(见 KingdomRulerSummon)
+            Actor emperor = KingdomRulerSummon.Take(empire, CompositeEmpireService.CanAdoptCentralInstitutions, out bool fresh);
+            if (emperor == null) return;
             if (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(PersonView.Of(emperor), "adopt_central_plains_institutions") != null)
             {
                 TranslateHelper.LogCompositeEmpireAdoptionStarted(empire,
                     CompositeEmpireService.GetAdoptionStatus(empire));
                 StartCoroutine(ShowKingdomList());
             }
+            else KingdomRulerSummon.Release(emperor, fresh);
         }
         //显示君主世系
         public void ShowEmperors(WindowMetaTab pArg0)
@@ -913,15 +921,15 @@ namespace EmpireCraft.Scripts.UI.Windows
                 ? _empire.GetEmpireFullName() + RepublicSystem.GetHeadOfStateTitle(_empire)
                 : _empire.GetEmpireName() + (_empire.data.has_year_name ? _empire.data.year_name : "") + LM.Get(DynastyNaming.Term(_empire, "emperor"));
             var current = parent.BeginCard(MainWidth, republicNow ? "current_head_of_state" : DynastyNaming.Term(_empire, "current_emperor"), "#F3C34A",
-                _empire.Emperor != null ? reignTitle : null, "ui/icons/iconKings");
+                _empire.HasEmperorPerson() ? reignTitle : null, "ui/icons/iconKings");
             var currentRow = current.BeginHoriGroup(new Vector2(MainWidth - 12f, 32f), TextAnchor.MiddleLeft, 6, new RectOffset(0, 0, 0, 0));
-            Actor ruler = _empire.Emperor;
+            PersonView ruler = _empire.EmperorPerson;
             currentRow.transform.localPosition = Vector3.zero;
-            currentRow.AddActorViewIntoHoriLayout(ruler?.data != null && !ruler.isRekt() ? ruler : null);
+            currentRow.AddPersonViewIntoHoriLayout(ruler);
             var rulerText = currentRow.BeginVertGroup(new Vector2(MainWidth - 12f - 36f - 60f - 60f, 30f), pSpacing: 0,
                 pAlignment: TextAnchor.MiddleLeft, pPadding: new RectOffset(0, 0, 0, 0));
             rulerText.transform.localPosition = Vector3.zero;
-            rulerText.AddTextIntoVertLayout((ruler?.getName() ?? LM.Get("label_none")).ColorString("#F2EEE2"), true,
+            rulerText.AddTextIntoVertLayout((ruler.Exists ? ruler.Name : LM.Get("label_none")).ColorString("#F2EEE2"), true,
                 TextAnchor.MiddleLeft, new Vector2(MainWidth - 168f, 16f)).UseFixedFontSize(11, HorizontalWrapMode.Overflow);
             rulerText.AddTextIntoVertLayout(string.Format(LM.Get("lineage_current_tenure"), _empire.GetEmperorYear()).ColorString("#8FA0A8"),
                 true, TextAnchor.MiddleLeft, new Vector2(MainWidth - 168f, 10f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
@@ -1617,7 +1625,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 ? LM.Get("waiting_for_naming")
                 : currentHistory.year_name;
             string emperorName = string.IsNullOrWhiteSpace(currentHistory.emperor)
-                ? _empire.Emperor?.getName() ?? ""
+                ? _empire.EmperorPerson.Name
                 : currentHistory.emperor;
             int reignYears = currentHistory == _empire.data.currentHistory
                 ? _empire.GetEmperorYear()
@@ -1760,7 +1768,14 @@ namespace EmpireCraft.Scripts.UI.Windows
             kl.textArmy._text.text = e.countTotalWarriors().ToString();
             kl.textCities._text.text = e.countCities().ToString();
             kl.textZones._text.text = e.countZones().ToString();
-            kl.avatarLoader.load(e.king);
+            // 君主按人认：纯数据君主按人物表画、挂君主底(见 KingdomRulerViews、CityLeaderViews.ShowAvatar)
+            PersonView king = e.RulerPerson();
+            if (king.Body != null || !king.Exists)
+            {
+                kl.avatarLoader.load(king.Body);
+                if (king.Body != null && e.king == null) CityLeaderViews.KingFrame(kl.avatarLoader);
+            }
+            else if (CityLeaderViews.ShowAvatar(kl.avatarLoader, king, e, false)) CityLeaderViews.KingFrame(kl.avatarLoader);
             kl.meta_object = e;
             kl.loadBanner();
             inst.name = "list_element_kingdom";

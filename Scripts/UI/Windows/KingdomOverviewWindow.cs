@@ -69,8 +69,9 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
         var stats = rail.BeginRailCard();
         float width = UIHelper.RailWidth - 8f;
         int row = 0;
-        if (kingdom.hasKing())
-            stats.AddRailRow(width, LM.Get("village_statistics_king"), kingdom.king.getName(), WideKit.Gold, row++);
+        // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        if (kingdom.RulerPerson() is { Exists: true } ruler)
+            stats.AddRailRow(width, LM.Get("village_statistics_king"), ruler.Name, WideKit.Gold, row++);
         if (kingdom.hasCapital())
             stats.AddRailRow(width, LM.Get("empire_rail_capital"), kingdom.capital.GetCityName(), WideKit.Value, row++);
         var regime = kingdom.GetRegime();

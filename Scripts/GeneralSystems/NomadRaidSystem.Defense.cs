@@ -98,7 +98,7 @@ public static partial class NomadRaidSystem
     {
         Kingdom target = war.main_defender;
         Kingdom payer = Realm(target);
-        if (!Alive(target) || !Alive(payer) || !payer.hasKing() || RulerTraitSystem.FounderReigns(payer)) return;
+        if (!Alive(target) || !Alive(payer) || !payer.HasRulerPerson() || RulerTraitSystem.FounderReigns(payer)) return;
         List<Kingdom> raiders = state.members.Select(LiveKingdom).Where(member => member != null && war.isAttacker(member)).ToList();
         if (raiders.Count == 0) return;
         double ratio = raiders.Sum(PowerOf) / Math.Max(1d, PowerOf(target));

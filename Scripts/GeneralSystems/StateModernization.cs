@@ -130,8 +130,8 @@ public static class StateModernization
         if (TechnologySystem.EraLockBlocksModern) return false;
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
         string name = kingdom.GetKingdomName();
-        Actor king = kingdom.king;
-        string kingName = king?.getName() ?? LM.Get("label_none");
+        PersonView king = kingdom.RulerPerson();
+        string kingName = RulerPersonText.NameOr(king, LM.Get("label_none"));
         // 革命打成僵局后自立的那一块(见 RevolutionSystem.OnPeace)：本就是革命政权，不必再攒
         if (data.revolutionary_seat)
         {
@@ -152,7 +152,7 @@ public static class StateModernization
         }
         if (data.revolution_tension < ReadyAt) return false;
         bool unrest = kingdom.cities != null && kingdom.cities.Any(city => CityStabilitySystem.Disaffected(city));
-        bool weakThrone = king == null || !king.isAlive() || king.getAge() < MinorAge;
+        bool weakThrone = !king.Alive || king.Age < MinorAge;
         if (!unrest && !weakThrone && !kingdom.hasEnemies() && UnityEngine.Random.value >= IncidentChance) return false;
 
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(king);
@@ -167,12 +167,12 @@ public static class StateModernization
             data.revolution_tension = CrushedTension;
             data.revolution_warned = false;
             text = string.Format(LM.Get("state_revolution_crushed_history"), name, kingName);
-            EventRecorder.Record(kingdom, text, king);
+            EventRecorder.Record(kingdom, text, king.Body);
             LogService.LogInfo($"[EmpireCraft][近代化] {name} 共和党人起事失败");
             return false;
         }
         Convert(kingdom, data);
-        EventRecorder.Record(kingdom, text, king);
+        EventRecorder.Record(kingdom, text, king.Body);
         LogService.LogInfo($"[EmpireCraft][近代化] {name} 共和革命(本国条件 {chance:P1}，{(concedes ? "逊位" : "起事成功")})");
         return true;
     }

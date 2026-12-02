@@ -8,6 +8,8 @@ public sealed class FlagState
 {
     // 当前王朝(王族编号)：换了王朝古代旗整面重抽、五德相生推一位；-1 = 还没记
     public long dynasty = -1L;
+    // 君主改纯数据的国里认改朝用的本国宗族编号(原版不再记王族，见 KingdomFlagSystem.SpecOf)；-1 = 还没按宗族记过
+    public long house = -1L;
     // 五德：0 木 1 火 2 土 3 金 4 水；-1 = 还没定(立国按国定)
     public int virtue = -1;
     // 与同文化别国的旗撞了时往后错开的号(本王朝定下就不再变)

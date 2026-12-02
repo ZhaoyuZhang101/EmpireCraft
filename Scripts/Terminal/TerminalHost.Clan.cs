@@ -59,7 +59,7 @@ public static partial class TerminalHost
         {
             if (!ClanWant.TryRemove(key, out long id)) continue;
             string token = key.Substring(0, key.IndexOf('|'));
-            if (!SeatByToken.TryGetValue(token, out Seat seat) || seat.Ruler == null || seat.Realm == null) continue;
+            if (!SeatByToken.TryGetValue(token, out Seat seat) || !seat.Held || seat.Realm == null) continue;
             try
             {
                 ClanReady[key] = ClanBundle(seat, id).ToString(Newtonsoft.Json.Formatting.None);
@@ -75,7 +75,7 @@ public static partial class TerminalHost
 
     private static JObject ClanBundle(Seat seat, long id)
     {
-        PersonalClanIdentity home = seat.Ruler.GetPersonalIdentity();
+        PersonalClanIdentity home = seat.Who.Identity;
         PersonalClanIdentity person = id > 0 ? SpecificClanManager.getPerson(id) : home;
         SpecificClan clan = person?._specificClan;
         var json = new JObject { ["ready"] = true, ["home"] = home?.id.ToString() };

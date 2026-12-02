@@ -143,10 +143,11 @@ namespace EmpireCraft.Scripts.UI.Windows
             Religion root = ReligionSphere.Root(religion);
             if (PapacySystem.HasSee(religion))
             {
-                Actor leader = PapacySystem.Pope(religion);
+                // 教宗按人认(君主改纯数据后多半没有实体，见 PapacySystem.PopePerson)
+                PersonView leader = PapacySystem.PopePerson(religion);
                 var who = rail.BeginRailCard();
                 who.AddPersonRow(cardWidth, leader, ReligionDisplay.HeadCaption(religion, leader),
-                    leader != null ? leader.getName() : LM.Get("label_none"),
+                    leader.Exists ? leader.Name : LM.Get("label_none"),
                     PopeLegitimacy.Applies(religion)
                         ? string.Format(LM.Get("religion_pope_legitimacy_short"), PopeLegitimacy.Get(religion))
                         : null);
@@ -166,10 +167,10 @@ namespace EmpireCraft.Scripts.UI.Windows
             else if (root != religion && ReligionDisplay.Alive(root))
             {
                 // 教派没有自己的教宗：号召力在本宗，这里给出本宗的教宗
-                Actor leader = PapacySystem.Pope(root);
+                PersonView leader = PapacySystem.PopePerson(root);
                 var who = rail.BeginRailCard();
                 who.AddPersonRow(cardWidth, leader, string.Format(LM.Get("religion_hierarchy_branch"), root.name),
-                    leader != null ? leader.getName() : LM.Get("label_none"), null);
+                    leader.Exists ? leader.Name : LM.Get("label_none"), null);
             }
 
             var menu = rail.BeginRailMenu(LM.Get("religion_rail_group"));
@@ -347,12 +348,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                     : (LM.Get("religion_kpi_banned"), banned.ToString(), banned > 0 ? WideKit.Red : WideKit.Green));
 
             var columns = page.BeginColumns(PageWidth);
-            Actor head = PapacySystem.Pope(religion);
+            PersonView head = PapacySystem.PopePerson(religion);
             var who = columns.BeginColumnCard(ColumnWidth, ReligionDisplay.HeadTitle(religion), WideKit.Gold);
             who.AddPersonRow(ColumnWidth, head, ReligionDisplay.HeadCaption(religion, head),
-                head != null ? head.getName() : LM.Get("label_none"));
+                head.Exists ? head.Name : LM.Get("label_none"));
             var data = religion.GetOrCreate();
-            int chosen = head != null && data.LeaderID == head.id ? data.PopeChosenBy : 0;
+            // 记着的现任教宗是不是他：单位编号、族谱编号两种记法都认(见 RulerKeys)
+            int chosen = head.Exists && RulerKeys.Is(PapacySystem.Papacy(religion), head, data.LeaderID) ? data.PopeChosenBy : 0;
             who.AddValueRow(ColumnWidth, 0, LM.Get("religion_row_chosen"), LM.Get("religion_chosen_" + chosen),
                 chosen == PapalElection.ByConclave ? WideKit.Green : chosen == PapalElection.ByImposition ? WideKit.Red : WideKit.Soft);
             who.AddValueRow(ColumnWidth, 1, LM.Get("papacy_holy_city"), PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost"),
@@ -479,10 +481,10 @@ namespace EmpireCraft.Scripts.UI.Windows
             card.AddValueRow(PageWidth, 0, LM.Get("religion_schism_line"), line.Length > 0 ? line : LM.Get("label_none"), WideKit.Soft);
 
             var columns = page.BeginColumns(PageWidth);
-            Actor pope = PapacySystem.Pope(religion);
+            PersonView pope = PapacySystem.PopePerson(religion);
             var left = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_schism_side_rome"), WideKit.Gold,
                 string.Format(LM.Get("religion_schism_side_detail"), rome.Count, $"{1f - share:P0}"));
-            left.AddPersonRow(ColumnWidth, pope, LM.Get("papacy_pope"), pope != null ? pope.getName() : LM.Get("label_none"),
+            left.AddPersonRow(ColumnWidth, pope, LM.Get("papacy_pope"), pope.Exists ? pope.Name : LM.Get("label_none"),
                 PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost"));
             left.AddParagraph(ColumnWidth, ReligionDisplay.RealmNames(rome), hex: WideKit.Soft);
 
@@ -544,13 +546,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                 (LM.Get("religion_kpi_cities"), _cities.Count.ToString(), WideKit.Gold));
 
             var columns = page.BeginColumns(PageWidth);
-            Actor pope = rooted ? PapacySystem.Pope(root) : null;
+            PersonView pope = rooted ? PapacySystem.PopePerson(root) : default;
             Kingdom papacy = rooted ? PapacySystem.Papacy(root) : null;
             City holy = ReligionSphere.HolySite(religion) ?? (rooted ? PapacySystem.HolyCity(root) : null);
             var see = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_card_root_see"), WideKit.Gold,
                 rooted ? root.name : LM.Get("label_none"));
             see.AddPersonRow(ColumnWidth, pope, rooted ? ReligionDisplay.HeadCaption(root, pope) : LM.Get("label_none"),
-                pope != null ? pope.getName() : LM.Get("label_none"));
+                pope.Exists ? pope.Name : LM.Get("label_none"));
             see.AddValueRow(ColumnWidth, 0, LM.Get("papacy_holy_city"), holy?.GetCityName() ?? LM.Get("label_none"), WideKit.Gold);
             see.AddValueRow(ColumnWidth, 1, rooted ? ReligionDisplay.HierarchyName(root) : LM.Get("religion_hierarchy_papacy"),
                 papacy != null ? papacy.GetKingdomName() : LM.Get("papacy_see_lost"), papacy != null ? WideKit.Soft : WideKit.Red);

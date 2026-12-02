@@ -92,7 +92,11 @@ public static class PersonDeath
         if (actor?.data == null) return;
         Guard("并回·名册", actor.getName(), () => FamousTalentSystem.OnFolded(actor));
         Guard("并回·统领", actor.getName(), () => CorpsSystem.OnFolded(actor));
-        if (!actor.isKing()) Guard("并回·头衔", actor.getName(), () => ReleaseTitles(actor));
+        // 君主的头衔不放：原版 king 交原版 removeKing；纯数据君主的实体并回后还是君主，头衔照旧是他的，只放开实体(见 KingdomRulers.ParkTitles)
+        Guard("并回·头衔", actor.getName(), () =>
+        {
+            if (!KingdomRulers.ParkTitles(actor)) ReleaseTitles(actor);
+        });
     }
 
     private static void ReleaseTitles(Actor actor)
@@ -164,6 +168,11 @@ public static class PersonDeath
         string name = dead.Name;
         int age = Math.Max(0, dead.Age);
         if (executed) kind = DeathKind.Executed;
+        // 君位：没有实体的君主(君主改纯数据的国，国官职的任上者)在世变身故的这一刻走君主的身故入口——前半在这里(人还在位：
+        // 记先君、排储君人选)，后半在收尾之后(离位、君位出缺、记空位，王位检查随后照常即位)。
+        // 地图上的君主由 ActorPatch.Die 调同一个入口(它还要在中间交头衔)，这里不重复
+        KingdomRulers.Demise reign = null;
+        if (body == null && dead.Alive) Guard("君位", name, () => reign = KingdomRulers.Dying(dead));
         // 只办一次：族谱里的人看族谱的身故记录(随族谱存档)；没有族谱身份的实体只在 Die 头一回进来时调到这里
         if (identity == null || !identity.death_history_recorded) Once(dead, body, identity, id, name, age, kind, text, killer, executed);
         // 在世变身故(族谱)：享年、卒日。不看上面办没办——族谱标了身故记录却还记着在世的(数据对不上)也翻过来。
@@ -176,6 +185,9 @@ public static class PersonDeath
             identity.deathday = Date.getDate(World.world.getCurWorldTime());
         }
         Cleanup(body, identity, id, name);
+        // 没有实体的君主名下的头衔：本国的留在国里，别的交储君(按人，见 KingdomRulers.HandTitles)；次序同地图上的人(ActorPatch.Die)
+        if (reign != null) Guard("君位·头衔", name, () => KingdomRulers.HandTitles(dead, reign));
+        if (reign != null) Guard("君位出缺", name, () => KingdomRulers.Died(reign));
     }
 
     private static void Once(PersonView dead, Actor body, PersonalClanIdentity identity, long id, string name, int age, DeathKind kind,
@@ -193,8 +205,11 @@ public static class PersonDeath
         {
             notable = Notable(dead);
             realm = body != null ? body.kingdom : dead.Kingdom;
-            ruler = body != null && realm != null && EmpireLawSystem.RealmRuler(realm) == body;
-            ruling = body != null && body.isKing() ? body.kingdom : null;
+            // 本国之主、在位的国：按人认(原版 king 实体，或君主改纯数据的国里国官职的任上者，见 KingdomRulers)
+            ruler = realm != null && (body != null
+                ? EmpireLawSystem.RealmRuler(realm) == body || body.IsRulerPerson() && EmpireLawSystem.RealmRulerPerson(realm).Id == id
+                : id > 0 && EmpireLawSystem.RealmRulerPerson(realm).Id == id);
+            ruling = KingdomRulers.RealmOf(dead);
         });
         if (identity != null)
         {
@@ -497,7 +512,9 @@ public static class PersonDeath
             if (office == null || office.actor_id <= 0 || office.RequiresBody || !Gone(office.actor_id)) continue;
             try
             {
-                office.RemoveActor();
+                // 纯数据君主已故没收尾的：走离位入口(记先君、排储君、记空位，见 KingdomRulers.Vacate)
+                if (office.ThroneRealm is Kingdom vacated && KingdomRulers.DataMode(vacated)) KingdomRulers.Vacate(vacated);
+                else office.RemoveActor();
                 offices++;
             }
             catch (Exception exception)

@@ -146,6 +146,10 @@ public static class SchismSystem
     // gateLegitimacy、gateMalady 是该类的门槛(化解看)；ruler 是这回的新君(新将军、新苏丹)；detail 只进日志。
     // 选不出人不开；已有进程、大分裂冷却里不开(各路径先查过 UpheavalGuard.Blocked，这里再兜一次)
     public static bool Begin(Empire empire, int kind, List<Kingdom> members, int gateLegitimacy, float gateMalady, Actor ruler,
+        string detail = null) => Begin(empire, kind, members, gateLegitimacy, gateMalady, PersonView.Of(ruler), detail);
+
+    // 新君按人认(纯数据君主没有实体，见 KingdomRulers)
+    public static bool Begin(Empire empire, int kind, List<Kingdom> members, int gateLegitimacy, float gateMalady, PersonView ruler,
         string detail = null)
     {
         if (empire?.data == null || empire.isRekt() || empire.IsArchived() || World.world == null || kind == None) return false;
@@ -167,8 +171,8 @@ public static class SchismSystem
         data.schism_gate_legitimacy = gateLegitimacy;
         data.schism_gate_malady = gateMalady;
         // 土崩瓦解不是换君引起的：当今不算"新君"，进程里换了君才从那时起算(见 TrackRuler)
-        data.schism_ruler_id = ruler?.id ?? -1L;
-        data.schism_ruler_at = kind == Collapse || ruler == null ? -1d : now;
+        data.schism_ruler_id = ruler.Id;
+        data.schism_ruler_at = kind == Collapse || !ruler.Exists ? -1d : now;
         data.schism_members = unstable.Select(member => member.id).ToList();
         data.schism_claimant_id = -1L;
         data.schism_claimant_name = "";
@@ -276,11 +280,11 @@ public static class SchismSystem
     private static void TrackRuler(Empire empire)
     {
         EmpireData data = empire.data;
-        Actor ruler = Ruler(empire, data.schism_kind);
-        long id = ruler?.id ?? -1L;
+        PersonView ruler = Ruler(empire, data.schism_kind);
+        long id = ruler.Id;
         if (id == data.schism_ruler_id) return;
         data.schism_ruler_id = id;
-        data.schism_ruler_at = ruler == null ? -1d : World.world.getCurWorldTime();
+        data.schism_ruler_at = !ruler.Exists ? -1d : World.world.getCurWorldTime();
     }
 
     // 化解的缘由(日志用)；不化解返回 null
@@ -375,7 +379,7 @@ public static class SchismSystem
         war.SetEmpireWarType(EmpireWarType.对立国王);
         war.data.name = string.Format(LM.Get("schism_war_name"), claimant.GetKingdomName());
         data.schism_claimant_id = claimant.id;
-        data.schism_claimant_name = claimant.king?.getName() ?? "";
+        data.schism_claimant_name = claimant.RulerPerson().Name;
         data.schism_claimant_realm = claimant.GetKingdomName();
         data.schism_war_id = war.data.id;
         data.schism_core_capital_id = core.capital?.data?.id ?? -1L;
@@ -414,13 +418,13 @@ public static class SchismSystem
     {
         SpecificClan royal = empire.EmpireSpecificClan;
         return rebels
-            .Where(kingdom => kingdom.hasKing() && kingdom.king?.data != null && kingdom.capital != null && kingdom.cities?.Count > 0 &&
+            .Where(kingdom => kingdom.HasRulerPerson() && kingdom.capital != null && kingdom.cities?.Count > 0 &&
                               !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling())
             .OrderByDescending(kingdom => kind switch
             {
-                Khan or Hero => royal != null && SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), royal),
+                Khan or Hero => royal != null && SpecificClanManager.SameLineage(RulerPersonText.ClanOf(kingdom.RulerPerson()), royal),
                 Caliph => kingdom.GetRegime()?.type == RegimeType.Arabic,
-                Sultan or Onin => MilitaryRegency.CanTakeOver(empire, kingdom.king),
+                Sultan or Onin => MilitaryRegency.CanTakeOver(empire, kingdom.RulerPerson()),
                 _ => false
             })
             .ThenByDescending(kingdom => kingdom.GetNationalPower())
@@ -535,7 +539,7 @@ public static class SchismSystem
         }
         Kingdom claimant = LiveKingdom(data.schism_claimant_id);
         bool present = claimant != null && claimant.GetEmpire() == empire && claimant != empire.CoreKingdom;
-        string person = !string.IsNullOrEmpty(data.schism_claimant_name) ? data.schism_claimant_name : claimant?.king?.getName() ?? "";
+        string person = !string.IsNullOrEmpty(data.schism_claimant_name) ? data.schism_claimant_name : claimant.RulerPerson().Name;
         string realm = claimant?.GetKingdomName() ?? data.schism_claimant_realm;
         string name = empire.GetEmpireName(), title = Title(empire, kind);
         int years = Mathf.Max(1, Mathf.FloorToInt(WarSituation.WarYears(war)));
@@ -624,9 +628,16 @@ public static class SchismSystem
     // 争位者立为新君：汗位、雄主身后、哈里发由争位者的国接任中央；苏丹、应仁由争位者一家执政
     private static bool Install(Empire empire, int kind, Kingdom claimant)
     {
-        Actor king = claimant.king;
-        if (king?.data == null || !king.isAlive()) return false;
-        if (kind is Sultan or Onin) return MilitaryRegency.Usurp(empire, king);
+        if (!claimant.RulerPerson().Alive) return false;
+        // 将军、苏丹记作权臣，要他本人在地图上：争位者之君没有实体的这时请他出面(权臣留在地图上，见 PersonRef.Keeps)；没成的并回
+        if (kind is Sultan or Onin)
+        {
+            Actor king = KingdomRulerSummon.Take(claimant, null, out bool fresh);
+            if (king == null) return false;
+            bool usurped = MilitaryRegency.Usurp(empire, king);
+            if (!usurped) KingdomRulerSummon.Release(king, fresh);
+            return usurped;
+        }
         if (!claimant.hasCapital()) return false;
         Unflag(claimant, empire);
         return empire.TransferCoreTo(claimant, keepName: true, settledContest: true) && empire.CoreKingdom == claimant;
@@ -884,9 +895,10 @@ public static class SchismSystem
         LoggedMomentum.Remove(empire.id);
     }
 
-    private static Actor Ruler(Empire empire, int kind) => kind is Sultan or Onin ? MilitaryRegency.Regent(empire) : empire.Emperor;
+    private static PersonView Ruler(Empire empire, int kind) =>
+        kind is Sultan or Onin ? PersonView.Of(MilitaryRegency.Regent(empire)) : empire.EmperorPerson;
 
-    private static string RulerName(Empire empire, int kind) => Ruler(empire, kind)?.getName() ?? "";
+    private static string RulerName(Empire empire, int kind) => Ruler(empire, kind).Name;
 
     // 称呼：汗；哈里发(印度称大君)；苏丹(印度称摄政王)；征夷大将军；土崩瓦解不用
     private static string Title(Empire empire, int kind)

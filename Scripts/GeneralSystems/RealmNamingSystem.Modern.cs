@@ -82,7 +82,7 @@ public static partial class RealmNamingSystem
 
     private static void RecordName(Empire empire, string text, bool quiet)
     {
-        if (quiet) empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom?.id ?? -1L);
+        if (quiet) empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
         else EventRecorder.Record(empire, text);
     }
 

@@ -764,7 +764,7 @@ public class FixedFaction
 
         // 存一下并返回
         LastJoinProb = prob;
-        if (only_king && !pActor.isKing())
+        if (only_king && !pActor.IsRulerPerson())
         {
             return 0;
         }
@@ -984,7 +984,9 @@ public class FixedFaction
     private bool IsEligibleLeader(Actor actor)
     {
         return actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-               !actor.IsWarMachine() && actor != Empire?.Emperor && actor.kingdom?.GetEmpire() == Empire;
+               !actor.IsWarMachine() && actor != Empire?.Emperor &&
+               !(KingdomRulers.Active && actor.IsEmperorPerson() && actor.kingdom == Empire?.CoreKingdom) &&
+               actor.kingdom?.GetEmpire() == Empire;
     }
 
     // 同上，按人物视图：没有实体的要是族谱里在世的虚拟族人、成年、算本帝国的人(在任官员看官职所属)
@@ -992,7 +994,7 @@ public class FixedFaction
     {
         if (person.Body != null) return IsEligibleLeader(person.Body);
         return KinRoster.Virtual(person.Identity) && person.Adult && person.Id > 0 &&
-               person.Id != (Empire?.Emperor?.data?.id ?? -1L) && FactionPeople.EmpireOf(person) == Empire;
+               person.Id != (Empire == null ? -1L : Empire.EmperorPerson.Id) && FactionPeople.EmpireOf(person) == Empire;
     }
 
     // 首领的实体(没有实体的首领为空)：要他本人做事(原版谋划、花钱、处死)的地方用；读名字、判有没有首领用 GetLeaderPerson / HasLeader

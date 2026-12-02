@@ -211,7 +211,7 @@ public static partial class TerminalHost
         {
             if (RepublicSystem.IsRepublic(empire) || TransmigrantSystem.Governs(empire))
                 rows.Add(new JArray(LM.Get("empire_setting_calendar"), empire.GetYearNameWithTime()));
-            else if (empire.Emperor?.isAlive() == true)
+            else if (empire.EmperorPerson.Alive)
             {
                 // 通用纪年在停用年号时会拼上君主姓名，数值卡要把在位年数单独标出来。
                 if (empire.IsAllowToMakeYearName() && !string.IsNullOrWhiteSpace(empire.data.year_name))
@@ -301,16 +301,16 @@ public static partial class TerminalHost
         foreach (Seat seat in Seats())
         {
             var row = new JObject { ["key"] = SeatKey(seat), ["name"] = SeatLabel(seat), ["online"] = seat.Watched };
-            if (seat.Ruler != null && seat.Realm?.data != null)
+            if (seat.Held && seat.Realm?.data != null)
             {
-                row["ruler"] = seat.Ruler.getName();
-                row["rid"] = seat.Ruler.getID().ToString();
+                row["ruler"] = seat.Who.Name;
+                row["rid"] = seat.RulerId.ToString();
                 row["realm"] = NameOf(seat.Realm);
                 row["kid"] = seat.Realm.getID().ToString();
                 row["role"] = Role(seat.Realm);
-                row["age"] = seat.Ruler.getAge();
+                row["age"] = Math.Max(0, seat.Who.Age);
                 row["cities"] = seat.Realm.cities?.Count ?? 0;
-                row["look"] = Look(seat.Ruler);
+                row["look"] = Look(seat.Who, seat.Realm);
                 row["color"] = Hex(RealmMiniMap.KingdomColor(seat.Realm));
             }
             seats.Add(row);
@@ -371,7 +371,7 @@ public static partial class TerminalHost
         string text = tier <= 0 ? LM.Get("terminal_admin_era_unlock")
             : string.Format(LM.Get(TechnologySystem.EraLockBlocksModern ? "terminal_admin_era_lock_modern" : "terminal_admin_era_lock"), name);
         foreach (Seat seat in Seats())
-            if (seat.Ruler != null)
+            if (seat.Held)
             {
                 Notify(seat, text);
                 // 政令清单里立宪、制度的能办不能办跟着变
@@ -434,8 +434,8 @@ public static partial class TerminalHost
                     AdminNote(god, "gone");
                     return;
                 }
-                if (seat.Ruler == null) return;
-                string who = seat.Ruler.getName();
+                if (!seat.Held) return;
+                string who = seat.Who.Name;
                 Assign(seat, -1);
                 // 手机上写明是收回的(不是驾崩、失位)；人还在位，身后去向那一串(子孙、新君)不给
                 seat.VacantReason = "recalled";
@@ -520,7 +520,7 @@ public static partial class TerminalHost
         }
         string text = string.Format(LM.Get(voided ? "terminal_admin_speed_void" : "terminal_admin_speed"), SpeedTimes(percent));
         foreach (Seat seat in Seats())
-            if (seat.Ruler != null) Notify(seat, text);
+            if (seat.Held) Notify(seat, text);
         TouchAll();
     }
 

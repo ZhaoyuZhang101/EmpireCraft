@@ -57,6 +57,25 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
                 return BehResult.Continue;
             }
         }
+        // 君主改纯数据的国(见 KingdomRulers.DataMode)：原版 king 留空，君主是国官职的任上者——在位就不是空位。
+        // 不认的话每轮都当空位，落成储君、从人口里凭空生成一位、帝位"虚悬"满一年解散帝国
+        else if (KingdomRulers.DataMode(pKingdom))
+        {
+            PersonView ruler = pKingdom.RulerPerson();
+            if (ruler.Exists)
+            {
+                VacantSince.Remove(pKingdom.id);
+                Actor body = ruler.Body;
+                if (body != null)
+                {
+                    TryToGiveGoldenTooth(body);
+                    body.CheckSpecificClan();
+                    // 带着实体即位、办完事没并回的君主：闲着就并回人口(照旧在位，见 KingdomRulers.FoldIdle)
+                    KingdomRulers.FoldIdle(pKingdom);
+                }
+                return BehResult.Continue;
+            }
+        }
         // 第二直隶：储君就藩，没有储君就空着，不选任(见 MultiCapitalSystem.Zhili)
         if (MultiCapitalSystem.HoldsVacancy(pKingdom)) return BehResult.Continue;
         // 穿越政权：执委会主席出缺由元老院从元老里选，不走继承(见 TransmigrantSystem.TryHandleVacancy)
@@ -70,7 +89,7 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             return BehResult.Continue;
         }
         // 推恩令：封国国王去世后先按推恩令分城或收归郡县，处理过就不再走常规继承
-        if (!pKingdom.hasKing() && GraceEdictService.TryHandleVacancy(pKingdom))
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && GraceEdictService.TryHandleVacancy(pKingdom))
         {
             return BehResult.Continue;
         }
@@ -121,7 +140,7 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         office.meta_object = pKingdom;
         office.Select(pKingdom, "国家");
         // 无小人模式：选不出人(城里实体单位很少)时，从都城人口中生成一人出任
-        if (!pKingdom.hasKing() && CityPopulationSystem.AbstractPopulationEnabled && pKingdom.capital != null)
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && CityPopulationSystem.AbstractPopulationEnabled && pKingdom.capital != null)
         {
             Actor ruler = CityPopulationSystem.SpawnOfficial(pKingdom.capital, pKingdom);
             // 华夏一系不立女主：落成的是女子就改成男子(刚从人口里落成，还没有家室)
@@ -150,11 +169,7 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         // 即位才落成：储君没有实体(虚拟族人)的这时落成，照实体复核，不合格的并回人口、储位另立(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
         var heir = EmpireCraftKingdomBehCheckHeir.HeirBody(pKingdom);
         if (heir == null || heir.isRekt()) return;
-        Kingdom lastKingdom = null;
-        if (heir.isKing() && heir.kingdom != null && !heir.kingdom.isRekt())
-        {
-            lastKingdom = heir.kingdom;
-        }
+        Kingdom lastKingdom = RealmRuledBy(heir, pKingdom);
 
         // 继承人已是别国君主而按规矩不该入继(华夏，或是别的帝国的皇帝，见 EmpireCraftKingdomBehCheckHeir.ForeignRuler)：
         // 不即位、不并国，重新择立继承人
@@ -167,7 +182,7 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             LogService.LogInfo($"[EmpireCraft][继承] {pKingdom.GetKingdomName()} 的储君 {barred.getName()} 是女子，本国不立女主：" +
                                (heir == null ? "储位作废，暂无合规的人可立" : $"改立 {heir.getName()}"));
             if (heir == null) return;
-            lastKingdom = heir.isKing() && heir.kingdom != null && !heir.kingdom.isRekt() ? heir.kingdom : null;
+            lastKingdom = RealmRuledBy(heir, pKingdom);
         }
         if (lastKingdom != null && EmpireCraftKingdomBehCheckHeir.ForeignRuler(pKingdom, heir))
         {
@@ -234,12 +249,12 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             RegimeManager.GetTemplate(lastKingdom.GetRegime()?.type)?.keep_member_roles == true)
         {
             var children = heir.getChildren();
-            Actor successor = children?.ToList().Find(a => a != null && !a.isKing());
+            Actor successor = children?.ToList().Find(a => a != null && !a.IsRulerPerson());
             // 纯净地图下子女多是虚拟族人：地图上没有就从族谱里按长幼落成一位(以前直接空着等另立)
             successor ??= KinRoster.RealizeFirst(KinRoster.Children(heir).Where(KinRoster.Virtual)
                     .OrderByDescending(person => person.CanHeir(heir.GetPersonalIdentity()))
                     .ThenByDescending(person => person.age >= KinRoster.AdultAge).ThenBy(person => person.rank),
-                a => a != null && a.isAlive() && !a.isKing(), 2);
+                a => a != null && a.isAlive() && !a.IsRulerPerson(), 2);
             if (successor != null)
             {
                 MakeKingAndMoveToCapital(lastKingdom, successor);
@@ -262,10 +277,10 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             office.SetActor(heir);
         }
         // 立不上(任官被拒)时继承人不换、君位一直空着，以前一声不响(见 OfficeObject.Accepts)：同一国同一继承人只记一次
-        if (pKingdom.king != heir && FailedInstalls.Add((pKingdom.id, heir.getID())))
+        if (pKingdom.king != heir && pKingdom.RulerBody() != heir && FailedInstalls.Add((pKingdom.id, heir.getID())))
             LogService.LogWarning($"[EmpireCraft][继承] {pKingdom.GetKingdomName()} 立继承人 {heir.getName()} 没成：" +
                                   $"君主之位{(office == null ? "没有官职" : office.Accepts(heir) ? "收下了但没坐上" : "不收")}，" +
-                                  $"本人是 {heir.kingdom?.GetKingdomName() ?? "无国"} 的{(heir.isKing() ? "君主" : "人")}");
+                                  $"本人是 {heir.kingdom?.GetKingdomName() ?? "无国"} 的{(heir.IsRulerPerson() ? "君主" : "人")}");
 
         // 帝国换皇帝后的即位分封统一在 KingdomPatch 的 setKing 补丁里处理(EnfeoffmentHelper.OnEmperorSucceeded)，
         // 这样选举、拥立等不经过这里的即位方式也会分封。
@@ -281,6 +296,16 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         }
     }
     
+    // 继承人眼下君临的别国(入继时并国、共主、封国传子都看它)：原版 king 看所在国；君主改纯数据的国里他多半是刚落成的实体、
+    // isKing 是假，按君位认(见 KingdomRulers.RealmOf)。不是君主为空
+    private static Kingdom RealmRuledBy(Actor heir, Kingdom vacant)
+    {
+        if (heir.isKing()) return heir.kingdom != null && !heir.kingdom.isRekt() ? heir.kingdom : null;
+        if (!KingdomRulers.Active) return null;
+        Kingdom realm = KingdomRulers.RealmOf(heir);
+        return realm != null && realm != vacant && !realm.isRekt() ? realm : null;
+    }
+
     public void MakeKingAndMoveToCapital(Kingdom pKingdom, Actor pNewKing)
     {
         if (pNewKing.hasCity()) pNewKing.removeFromArmy();

@@ -136,11 +136,12 @@ namespace EmpireCraft.Scripts.UI.Windows
             Empire empire = _holder?.GetEmpire();
             if (_holder != null)
             {
-                Actor ruler = _holder.king;
-                bool living = ruler != null && ruler.isAlive();
-                card.AddPersonRow(PageWidth, living ? ruler : null, LM.Get("tianxia_holder_mark"),
+                // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+                PersonView ruler = _holder.RulerPerson();
+                bool living = ruler.Alive;
+                card.AddPersonRow(PageWidth, living ? ruler : default, LM.Get("tianxia_holder_mark"),
                     empire != null ? empire.GetEmpireFullName() : _holder.GetKingdomName(),
-                    living ? ruler.getName() : null);
+                    living ? ruler.Name : null);
                 int grace = UnificationSystem.GraceYearsLeft(_holder);
                 card.AddMetricRow(PageWidth,
                     (LM.Get("empire_list_metric_legitimacy"), empire != null ? empire.Legitimacy.ToString() : "—",
@@ -183,10 +184,10 @@ namespace EmpireCraft.Scripts.UI.Windows
                 string name = empire != null ? empire.GetEmpireFullName() : kingdom.GetKingdomName();
                 card.AddBadgeTitle(width, KingdomFlagSystem.BadgeIcon(kingdom), name, WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white),
                     kingdom == _holder ? LM.Get("tianxia_holder_mark") : "");
-                Actor ruler = kingdom.king;
-                bool living = ruler != null && ruler.isAlive();
-                card.AddPersonRow(width, living ? ruler : null, LM.Get(empire != null ? "tianxia_house_emperor" : "tianxia_house_king"),
-                    living ? ruler.getName() : LM.Get("label_none"));
+                PersonView ruler = kingdom.RulerPerson();
+                bool living = ruler.Alive;
+                card.AddPersonRow(width, living ? ruler : default, LM.Get(empire != null ? "tianxia_house_emperor" : "tianxia_house_king"),
+                    living ? ruler.Name : LM.Get("label_none"));
                 float share = _total > 0 ? pair.Value / (float)_total : 0f;
                 card.AddMetricRow(width,
                     (LM.Get("empire_list_metric_cities"), pair.Value.ToString(), WideKit.Green),

@@ -39,8 +39,9 @@ public static class ModernTitleCentralization
     {
         if (!IsModernState(empire)) return;
         Kingdom core = empire.CoreKingdom;
-        Actor head = empire.Emperor ?? core.king;
-        if (head == null || head.isRekt()) return;
+        // 元首按人认、头衔按人记(元首没有实体也收，见 KingdomRulers / TitleHolders)
+        PersonView head = empire.EmperorPerson;
+        if (!head.Exists || !head.Alive) return;
         var centralTitles = new HashSet<KingdomTitle>();
         KingdomTitle coreTitle = core.GetMainTitle();
         if (coreTitle != null) centralTitles.Add(coreTitle);
@@ -57,8 +58,7 @@ public static class ModernTitleCentralization
                 member.SetAdministrativeTitle(held);
             }
             // 成员国首领名下的其他法理也归中央
-            Actor ruler = member.king;
-            List<long> owned = ruler?.GetOwnedTitle();
+            List<long> owned = TitleHolders.Titles(member.RulerPerson());
             if (owned != null)
                 foreach (long id in owned.ToList())
                 {
@@ -77,8 +77,10 @@ public static class ModernTitleCentralization
         // 前任元首(仍在中央)名下的法理转给现任
         foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER.list.ToList())
         {
-            if (title == null || title.isRekt() || title.owner == null || title.owner == head) continue;
-            if (!title.owner.isRekt() && title.owner.kingdom == core) centralTitles.Add(title);
+            if (title == null || title.isRekt()) continue;
+            PersonView owner = TitleHolders.Owner(title);
+            if (!owner.Exists || TitleHolders.Same(owner, head)) continue;
+            if (TitleHolders.OwnerRealm(title) == core) centralTitles.Add(title);
         }
         foreach (KingdomTitle title in centralTitles) GiveToHead(title, head);
         AssignUntitledCities(empire);
@@ -121,10 +123,10 @@ public static class ModernTitleCentralization
     }
 
     // 只挪归属名单，不走 Actor.removeTitle(那会连带改动旧主人所在王国的主法理、甚至脱离帝国)
-    private static void GiveToHead(KingdomTitle title, Actor head)
+    private static void GiveToHead(KingdomTitle title, PersonView head)
     {
-        if (title == null || title.data == null || title.owner == head) return;
-        title.owner?.GetOwnedTitle()?.Remove(title.data.id);
-        head.AddOwnedTitle(title);
+        if (title == null || title.data == null || TitleHolders.Same(TitleHolders.Owner(title), head) &&
+            (head.Body == null || title.owner == head.Body)) return;
+        TitleHolders.Grant(head, title);
     }
 }

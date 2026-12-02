@@ -29,11 +29,30 @@ public static class PersonalUnionService
 
     public static bool AllowsFemaleSuccession(Kingdom kingdom) => IsFeudal(kingdom);
 
-    public static List<Kingdom> GetRealms(Actor ruler) =>
-        ruler == null
-            ? new List<Kingdom>()
-            : World.world.kingdoms.Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.king == ruler)
-                .ToList();
+    public static List<Kingdom> GetRealms(Actor ruler)
+    {
+        if (ruler == null) return new List<Kingdom>();
+        List<Kingdom> realms = World.world.kingdoms.Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.king == ruler)
+            .ToList();
+        // 君主改纯数据的国(原版 king 留空，见 KingdomRulers)：按人认，他落成的实体君临的各国也算
+        if (KingdomRulers.Active)
+            foreach (Kingdom realm in KingdomRulers.RealmsOf(ruler))
+                if (!realms.Contains(realm)) realms.Add(realm);
+        return realms;
+    }
+
+    // 按人(没有实体的君主君临的各国)
+    public static List<Kingdom> GetRealms(PersonView ruler) =>
+        ruler.Body != null ? GetRealms(ruler.Body) : KingdomRulers.RealmsOf(ruler);
+
+    public static bool IsAtFeudalRealmLimit(PersonView ruler)
+    {
+        if (ruler.Body != null) return IsAtFeudalRealmLimit(ruler.Body);
+        Kingdom home = KingdomRulers.RealmOf(ruler);
+        return home != null && IsFeudal(home) &&
+               InstitutionSystem.IsEnacted(CultureService.GetInstitutionCulture(home), "western_feudalization") &&
+               GetRealms(ruler).Count(IsFeudal) >= ModClass.FEUDAL_UNION_REALM_LIMIT;
+    }
 
     public static bool IsAtFeudalRealmLimit(Actor ruler) => ruler != null &&
         IsFeudal(ruler.kingdom) &&
@@ -44,22 +63,36 @@ public static class PersonalUnionService
     {
         Actor local = (realm?.units ?? new List<Actor>()).ToList()
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                            !actor.isKing() && actor.isUnitFitToRule())
+                            !actor.IsRulerPerson() && actor.isUnitFitToRule())
             .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
         // 无小人模式：藩国里没有合适的实体，从其都城人口中生成一人
         if (local == null && realm?.capital != null) local = CityPopulationSystem.SpawnOfficial(realm.capital, realm);
         if (local == null || !FeudalVassalService.CanBind(overlord, realm)) return false;
         GraceEdictService.Crown(realm, local);
-        return realm.king == local && FeudalVassalService.Bind(overlord, realm);
+        return KingdomRulers.IsRulerOf(PersonView.Of(local), realm) && FeudalVassalService.Bind(overlord, realm);
     }
 
     // 共主兼领：直接 setKing，不走官职任命(任命会把他迁到对方都城，离开自己的国家)
     public static void CrownInUnion(Kingdom kingdom, Actor ruler)
     {
         if (kingdom == null || kingdom.isRekt() || ruler == null || ruler.isRekt()) return;
-        if (kingdom.king == ruler) return;
-        if (kingdom.hasKing()) kingdom.removeKing();
-        kingdom.setKing(ruler);
+        if (KingdomRulers.IsRulerOf(PersonView.Of(ruler), kingdom)) return;
+        if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
+        KingdomRulers.Appoint(kingdom, ruler);
+    }
+
+    // 按人兼领(盟主之君是没有实体的纯数据君主时：只在这国的君位上挂名，见 KingdomRulers.Appoint)
+    public static void CrownInUnion(Kingdom kingdom, PersonView ruler)
+    {
+        if (ruler.Body != null)
+        {
+            CrownInUnion(kingdom, ruler.Body);
+            return;
+        }
+        if (kingdom == null || kingdom.isRekt() || !ruler.Alive) return;
+        if (KingdomRulers.IsRulerOf(ruler, kingdom)) return;
+        if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
+        KingdomRulers.Appoint(kingdom, ruler);
     }
 
     // 由 KingdomPatch 的 setKing 补丁调用：某人名下有两个以上不在帝国里的共主政体王国时，保证它们同盟
@@ -74,7 +107,7 @@ public static class PersonalUnionService
                 foreach (Kingdom member in existing.kingdoms_hashset.ToList())
                 {
                     if (member == null || member == kingdom ||
-                        member.GetOrCreate().union_alliance_leader_kingdom_id != kingdom.id || member.king == king ||
+                        member.GetOrCreate().union_alliance_leader_kingdom_id != kingdom.id || KingdomRulers.IsRulerOf(PersonView.Of(king), member) ||
                         member.GetOrCreate().union_leader_kingdom_id == kingdom.id)
                         continue;
                     member.GetOrCreate().union_alliance_leader_kingdom_id = -1L;
@@ -84,7 +117,7 @@ public static class PersonalUnionService
             else
             {
                 Kingdom leader = World.world.kingdoms.get(kingdom.GetOrCreate().union_alliance_leader_kingdom_id);
-                if (leader?.king != king)
+                if (!KingdomRulers.IsRulerOf(PersonView.Of(king), leader))
                 {
                     kingdom.GetOrCreate().union_alliance_leader_kingdom_id = -1L;
                     existing.leave(kingdom);
@@ -102,9 +135,18 @@ public static class PersonalUnionService
     // 由 ActorPatch.Die 前缀在君主去世时调用(此时还能查到他名下的王国)
     public static void OnRulerDying(Actor ruler)
     {
+        if (ruler != null) OnRulerDying(PersonView.Of(ruler));
+    }
+
+    // 按人(没有实体的共主身故也分国、也记续任的人，由 KingdomRulers.Dying 调)：他所在的国，有实体看实体，没有的看主位
+    public static void OnRulerDying(PersonView ruler)
+    {
+        if (!ruler.Exists) return;
+        Kingdom seat = ruler.Body != null ? ruler.Body.kingdom : KingdomRulers.RealmOf(ruler);
+        PersonalClanIdentity self = ruler.Identity ?? ruler.Body?.GetPersonalIdentity();
         List<Kingdom> realms = GetRealms(ruler);
         if (realms.Count < 2) return;
-        Kingdom home = realms.Contains(ruler.kingdom) ? ruler.kingdom : null;
+        Kingdom home = realms.Contains(seat) ? seat : null;
 
         List<Kingdom> cityRealms = realms.Where(CityStateService.IsCityState).ToList();
         Kingdom cityHome = CityStateService.IsCityState(home) ? home : cityRealms.OrderBy(realm => realm.id).FirstOrDefault();
@@ -115,7 +157,7 @@ public static class PersonalUnionService
             PersonalClanIdentity qualifiedChild = null;
             // 续任共主的影响力门槛 500 → 200：以前子嗣多半够不着，城邦共主一代就散(用户 2026-10-21 选"减少碎片")
             // 按族谱挑、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人按族谱的名望；即位那一刻才落成复核(见 TryHandleVacancy)
-            if (!partitionUnlocked && ruler.GetPersonalIdentity() is PersonalClanIdentity cityIdentity)
+            if (!partitionUnlocked && self is PersonalClanIdentity cityIdentity)
                 qualifiedChild = SpecificClanManager.getChildren(cityIdentity)
                     .Select(item => item.Item2)
                     .Where(person => person != null && person.is_alive && KinRoster.Counts(person,
@@ -132,7 +174,7 @@ public static class PersonalUnionService
                     KingdomExtension.KingdomExtraData homeData = cityHome.GetOrCreate();
                     homeData.union_city_state_heir_identity = qualifiedChild.id;
                     homeData.union_city_state_heir_id = KinRoster.OnMap(qualifiedChild) ? qualifiedChild._actor.id : -1L;
-                    homeData.union_heir_parent_identity = ruler.GetPersonalIdentity()?.id ?? -1L;
+                    homeData.union_heir_parent_identity = self?.id ?? -1L;
                 }
                 foreach (Kingdom realm in cityRealms.Where(realm => realm != cityHome))
                     realm.GetOrCreate().union_leader_kingdom_id = cityHome.id;
@@ -146,7 +188,7 @@ public static class PersonalUnionService
             .ThenByDescending(realm => realm.cities?.Count ?? 0).ThenBy(realm => realm.id)
             .ToList();
         if (feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return;
-        PersonalClanIdentity identity = ruler.GetPersonalIdentity();
+        PersonalClanIdentity identity = self;
         if (identity == null) return;
         // 各国的继承人按族谱记、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱；
         // 即位那一刻才落成复核，没即位的当场并回人口(见 TryHandleVacancy)。以前子女全部落成、只用前几位，余下的都留在地图上
@@ -220,7 +262,7 @@ public static class PersonalUnionService
     public static bool TryHandleVacancy(Kingdom kingdom)
     {
         if (kingdom == null || kingdom.isRekt()) return false;
-        if (kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt() && kingdom.king.isAlive()) return false;
+        if (kingdom.RulerPerson().Alive) return false;
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
 
         if (data.union_city_state_local_succession)
@@ -236,9 +278,9 @@ public static class PersonalUnionService
                 actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule(), 200, out bool fresh);
             if (heir != null)
             {
-                if (heir.isKing()) CrownInUnion(kingdom, heir);
+                if (heir.IsRulerPerson()) CrownInUnion(kingdom, heir);
                 else GraceEdictService.Crown(kingdom, heir);
-                if (kingdom.king == heir) return true;
+                if (KingdomRulers.IsRulerOf(PersonView.Of(heir), kingdom)) return true;
                 PersonRef.Release(heir, fresh);
             }
             DissolveCityStateUnion(World.world.kingdoms.Where(realm => realm == kingdom ||
@@ -255,7 +297,7 @@ public static class PersonalUnionService
                 actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule(), 0, out bool fresh);
             if (heir != null)
             {
-                if (IsFeudal(kingdom) && heir.isKing() && IsAtFeudalRealmLimit(heir))
+                if (IsFeudal(kingdom) && heir.IsRulerPerson() && IsAtFeudalRealmLimit(heir))
                 {
                     if (CrownLocalVassal(kingdom, heir.kingdom)) return true;
                     data.union_partition_heir_id = heir.id;
@@ -263,9 +305,9 @@ public static class PersonalUnionService
                     data.union_heir_parent_identity = parentId;
                     return true;
                 }
-                if (heir.isKing()) CrownInUnion(kingdom, heir);
+                if (heir.IsRulerPerson()) CrownInUnion(kingdom, heir);
                 else GraceEdictService.Crown(kingdom, heir);
-                if (kingdom.king == heir) return true;
+                if (KingdomRulers.IsRulerOf(PersonView.Of(heir), kingdom)) return true;
                 PersonRef.Release(heir, fresh);
                 return false;
             }
@@ -281,9 +323,9 @@ public static class PersonalUnionService
                 return false;
             }
             // 盟主城邦还没选出新君主：先等着，不自行选举
-            if (!leader.hasKing() || leader.king == null || !leader.king.isAlive()) return true;
+            if (!leader.RulerPerson().Alive) return true;
             data.union_leader_kingdom_id = -1L;
-            CrownInUnion(kingdom, leader.king);
+            CrownInUnion(kingdom, leader.RulerPerson());
             kingdom.updateColor(leader.getColor());
             return true;
         }
@@ -316,10 +358,10 @@ public static class PersonalUnionService
     {
         var inherited = new List<KingdomTitle>();
         remaining = new List<long>();
-        Actor ruler = successor?.king;
+        PersonView ruler = successor.RulerPerson();
         // 施行中央集权(直辖治理)后能容纳多个法理与城市：索取的法理照常并入获胜国
-        if (!IsFeudal(successor) || FeudalVassalService.HasDirectAdministration(successor) || ruler == null ||
-            ruler.isRekt() || titleIds == null)
+        if (!IsFeudal(successor) || FeudalVassalService.HasDirectAdministration(successor) || !ruler.Alive ||
+            titleIds == null)
         {
             remaining.AddRange(titleIds ?? Enumerable.Empty<long>());
             return inherited;
@@ -336,15 +378,16 @@ public static class PersonalUnionService
             }
             Kingdom holder = seat.kingdom;
             Actor founder = (seat.units ?? new List<Actor>()).ToList()
-                .Where(actor => actor != null && actor != holder.king && !actor.isRekt() && actor.isAlive() &&
-                                actor.isAdult() && !actor.isKing() && actor.isUnitFitToRule())
+                .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
+                                actor.isAdult() && !actor.IsRulerPerson() && actor.isUnitFitToRule())
                 .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
             if (founder == null)
             {
                 remaining.Add(titleId);
                 continue;
             }
-            if (holder.king?.city == seat) holder.kingFledCity();
+            // (原版 kingFledCity 只认原版 king；纯数据君主不在城里，不用逃)
+            if (!KingdomRulers.DataMode(holder) && holder.RulerBody()?.city == seat) holder.kingFledCity();
             // 索取的法理另立一国由胜者兼领(战果)：不许自立的闸放行(见 SecessionGate)
             Kingdom realm = SecessionGate.Sanctioned(() => seat.makeOwnKingdom(founder));
             if (realm == null)
@@ -381,7 +424,7 @@ public static class PersonalUnionService
         {
             if (member.getAlliance() == leaderAlliance)
             {
-                if (leader.king != null && leader.king == member.king)
+                if (leader.HasRulerPerson() && leader.RulerPerson().Id == member.RulerPerson().Id)
                     member.GetOrCreate().union_alliance_leader_kingdom_id = leader.id;
                 return;
             }
@@ -390,7 +433,7 @@ public static class PersonalUnionService
         if (leaderAlliance != null) leaderAlliance.join(member, true, true);
         else leaderAlliance = World.world.alliances.newAlliance(leader, member);
         ModAllianceService.Mark(leaderAlliance);
-        if (leader.king != null && leader.king == member.king)
+        if (leader.HasRulerPerson() && leader.RulerPerson().Id == member.RulerPerson().Id)
             member.GetOrCreate().union_alliance_leader_kingdom_id = leader.id;
     }
 

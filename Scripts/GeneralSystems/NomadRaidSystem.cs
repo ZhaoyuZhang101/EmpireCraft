@@ -297,7 +297,7 @@ public static partial class NomadRaidSystem
     // 能不能出兵：活着、有君、不在打仗、冷却已过、时代还没到工业
     private static bool CanRaid(Kingdom kingdom)
     {
-        if (!Alive(kingdom) || !kingdom.hasKing() || kingdom.hasEnemies() || WarSituation.TooBusyForWar(kingdom)) return false;
+        if (!Alive(kingdom) || !kingdom.HasRulerPerson() || kingdom.hasEnemies() || WarSituation.TooBusyForWar(kingdom)) return false;
         if (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling()) return false;
         if (TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(kingdom)) > MaxRaidEraTier) return false;
         SteppeState state = State(kingdom);
@@ -490,7 +490,7 @@ public static partial class NomadRaidSystem
         war.data.name = string.Format(LM.Get(league ? "nomad_raid_league_war_name" : "nomad_raid_war_name"),
             state.leader_name, state.target_name);
         string text = league
-            ? string.Format(LM.Get("nomad_raid_league_history"), state.leader_name, leader.king?.getName() ?? "", others,
+            ? string.Format(LM.Get("nomad_raid_league_history"), state.leader_name, leader.RulerPerson().Name, others,
                 state.target_name)
             : string.Format(LM.Get("nomad_raid_single_history"), state.leader_name, state.target_name);
         Chronicle(text, joined.Concat(new[] { target }));

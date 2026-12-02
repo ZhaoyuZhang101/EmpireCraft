@@ -578,18 +578,8 @@ public static class CityExtension
             return false;
         }
 
-        if (!defender.hasKing())
-        {
-            return true;
-        }
-
-        Actor king = defender.king;
-        if (king == null)
-        {
-            return true;
-        }
-
-        return king.isRekt() || !king.isAlive();
+        // 君位空着(按人认：没有实体的君主也算在位，见 KingdomRulers)
+        return !defender.HasRulerPerson();
     }
     private static int GetOccupySpreadDepthByMandateDiff(this City city, int effectiveDiff)
     {
@@ -1417,8 +1407,9 @@ public static class CityExtension
     private static float GetOccupationCaptureChance(this Actor victim)
     {
         if (victim == null) return 0f;
-        if (victim.IsEmperor()) return OccupationCaptureEmperorChance;
-        if (victim.isKing()) return OccupationCaptureKingChance;
+        // 皇帝、国君按人认(君主改纯数据的国里落成的君主实体 isKing() 是假，见 KingdomRulerChecks)
+        if (victim.IsEmperorPerson()) return OccupationCaptureEmperorChance;
+        if (victim.IsRulerPerson()) return OccupationCaptureKingChance;
         // 城主按城官职认(纯净地图下城主落成的实体原版 isCityLeader 为假，见 CityLeaderChecks)
         if (victim.IsCityLeaderPerson()) return OccupationCaptureLordChance;
         return 0f;
@@ -1431,7 +1422,8 @@ public static class CityExtension
             return null;
         }
 
-        Actor emperor = city.kingdom.GetEmpire()?.Emperor;
+        // 皇帝、国君眼下有实体才站得到地块上(没有实体的君主捉不到，见报告)
+        Actor emperor = city.kingdom.GetEmpire()?.EmperorBody;
         if (emperor != null && !emperor.isRekt() && emperor.isAlive())
         {
             if (!zoneOccupationMode || emperor.current_tile?.zone == zone)
@@ -1440,7 +1432,7 @@ public static class CityExtension
             }
         }
 
-        Actor king = city.kingdom.king;
+        Actor king = city.kingdom.RulerBody();
         if (king != null && !king.isRekt() && king.isAlive())
         {
             if (!zoneOccupationMode || king.current_tile?.zone == zone)
@@ -1469,9 +1461,9 @@ public static class CityExtension
             return;
         }
 
-        int performanceReward = victim.IsEmperor()
+        int performanceReward = victim.IsEmperorPerson()
             ? OccupationCaptureEmperorPerformanceReward
-            : (victim.isKing() ? OccupationCaptureKingPerformanceReward : OccupationCaptureLordPerformanceReward);
+            : (victim.IsRulerPerson() ? OccupationCaptureKingPerformanceReward : OccupationCaptureLordPerformanceReward);
 
         if (capturer.GetIdentity() != null)
         {
@@ -1569,18 +1561,49 @@ public static class CityExtension
         }
 
         Actor victim = city.FindOccupationCaptureTarget(zone, zoneOccupationMode);
+        // 没有实体的皇帝、国君(君主改纯数据的国)：当他坐镇都城城心，掷中了才请他本人出面(落成)，照下面实体君主的办法办，
+        // 办完并回——没被废掉的他照旧是君主(见 TakeDataRulerForCapture)
+        bool summoned = false, rolled = false;
         if (victim == null)
         {
-            return city.TryCaptureDataLord(occupier, zone, capturer, zoneOccupationMode);
+            victim = city.TakeDataRulerForCapture(occupier, zone, zoneOccupationMode, out summoned);
+            if (victim == null) return city.TryCaptureDataLord(occupier, zone, capturer, zoneOccupationMode);
+            rolled = true;
         }
+        try
+        {
+            return city.ResolveOccupationCapture(occupier, victim, capturer, zoneOccupationMode, rolled);
+        }
+        finally
+        {
+            if (summoned && victim.data != null && !victim.isRekt() && victim.isAlive()) KingdomRulerSummon.Release(victim, true);
+        }
+    }
 
+    // 捉没有实体的皇帝、国君：只在他的都城、敌军占到城心那块地时(同纯数据城主，见 TryCaptureDataLord)，几率同实体的皇帝、国君。
+    // 掷中才落成；fresh 为真表示实体是为这一回刚落成的
+    private static Actor TakeDataRulerForCapture(this City city, Kingdom occupier, TileZone zone, bool zoneOccupationMode, out bool fresh)
+    {
+        fresh = false;
+        Kingdom realm = city.kingdom;
+        if (!KingdomRulers.DataMode(realm) || realm == occupier || realm.capital != city) return null;
+        if (zoneOccupationMode && zone != city.getTile()?.zone) return null;
+        if (!realm.RulerPerson().Virtual) return null;
+        float chance = realm.GetEmpire()?.CoreKingdom == realm ? OccupationCaptureEmperorChance : OccupationCaptureKingChance;
+        if (UnityEngine.Random.value > chance) return null;
+        return KingdomRulerSummon.Take(realm, null, out fresh);
+    }
+
+    // rolled：几率已经掷过(没有实体的君主先掷后落成)
+    private static bool ResolveOccupationCapture(this City city, Kingdom occupier, Actor victim, Actor capturer, bool zoneOccupationMode, bool rolled)
+    {
         if (victim.kingdom == null || victim.kingdom == occupier)
         {
             return false;
         }
 
         float chance = victim.GetOccupationCaptureChance();
-        if (chance <= 0f || UnityEngine.Random.value > chance)
+        if (!rolled && (chance <= 0f || UnityEngine.Random.value > chance))
         {
             return false;
         }
@@ -1588,12 +1611,12 @@ public static class CityExtension
         Actor captureActor = capturer;
         if (captureActor == null || captureActor.isRekt() || captureActor.kingdom != occupier)
         {
-            captureActor = occupier.king;
+            captureActor = occupier.RulerBody();
         }
 
         city.ApplyOccupationCaptureRewards(captureActor, victim);
 
-        if (victim.IsEmperor())
+        if (victim.IsEmperorPerson())
         {
             victim.GetEmpire()?.AddMandate(-3000);
             if (zoneOccupationMode)
@@ -1610,9 +1633,9 @@ public static class CityExtension
             return true;
         }
 
-        if (victim.isKing())
+        if (victim.IsRulerPerson())
         {
-            Kingdom victimKingdom = victim.kingdom;
+            Kingdom victimKingdom = KingdomRulers.RealmOf(victim) ?? victim.kingdom;
             if (victimKingdom == null || victimKingdom.isRekt()) return false;
             War activeWar = null;
             War typedWar = null;
@@ -1697,6 +1720,25 @@ public static class CityExtension
         return false;
     }
 
+    // 君主身故兼并的日志：有实体的照 TranslateHelper.LogOccupationCaptureEvent；没有实体的君主按名字记
+    private static void LogRulerDeathAnnexation(Actor announcer, Actor deceased, string deceasedName, Kingdom realm, string resultKey, Empire empire)
+    {
+        if (deceased != null)
+        {
+            TranslateHelper.LogOccupationCaptureEvent(announcer, deceased, resultKey, empire);
+            return;
+        }
+        string capturerName = TranslateHelper.GetActorFullLogName(announcer);
+        if (string.IsNullOrWhiteSpace(capturerName)) capturerName = announcer?.getName() ?? "";
+        new WorldLogMessage(EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLogLibrary.occupation_capture_event_log,
+            capturerName, deceasedName ?? "", LM.Get(resultKey))
+        {
+            color_special1 = announcer?.getColor()._color_text ?? Toolbox.color_log_good,
+            color_special2 = realm?.getColor()._color_text ?? Toolbox.color_log_warning,
+            color_special3 = realm?.getColor()._color_text ?? Toolbox.color_log_warning
+        }.RecordIntoEmpire(empire);
+    }
+
     // 捉纯数据城主(纯净地图)：城主是城官职上没有实体的人(见 CityLeaders)，站不到哪块地上——当他坐镇城心(以前的城主实体
     // 就任时走到城心)，敌军占到城心那块地才可能被捉，几率、赏罚同实体城主：捉人者记政绩、夺其名望，整城失守
     private static bool TryCaptureDataLord(this City city, Kingdom occupier, TileZone zone, Actor capturer, bool zoneOccupationMode)
@@ -1710,7 +1752,7 @@ public static class CityExtension
         Actor captureActor = capturer;
         if (captureActor == null || captureActor.isRekt() || captureActor.kingdom != occupier)
         {
-            captureActor = occupier.king;
+            captureActor = occupier.RulerBody();
         }
 
         if (captureActor != null && !captureActor.isRekt())
@@ -1924,7 +1966,7 @@ public static class CityExtension
         }
 
         // 有王的王国里，首都由国王代表，走 TryResolveKingDeathAnnexation 那条分支。
-        if (kingdom.capital == city && kingdom.hasKing())
+        if (kingdom.capital == city && kingdom.HasRulerPerson())
         {
             return;
         }
@@ -1944,7 +1986,7 @@ public static class CityExtension
             return;
         }
 
-        Actor announcer = occupier.king ?? occupier.GetEmpire()?.Emperor;
+        Actor announcer = occupier.RulerBody() ?? occupier.GetEmpire()?.EmperorBody;
         city.ForceOccupyAllRemainingZones(occupier);
         city.finishCapture(occupier);
         city.ClearOccupiedStatus();
@@ -1964,13 +2006,26 @@ public static class CityExtension
             return;
         }
 
-        if (deceased == null || !deceased.isKing())
+        if (deceased == null)
         {
             return;
         }
 
-        Kingdom kingdom = deceased.kingdom;
-        if (kingdom == null || kingdom.isRekt() || kingdom.king != deceased)
+        // 原版 king 照旧。君主改纯数据的国里身故的君主实体(为办事落成的、留在地图上的)：这时君位已经出缺
+        // (ActorPatch.DieOnce 先办 KingdomRulers.Died)，按"刚离位的那位"认回他的国(Leaving 记的 last_ruler_identity_id)。
+        // 没有实体的君主身故不经这里，由 TryResolveRulerDeathAnnexation(国, 名字) 办
+        Kingdom kingdom = deceased.isKing() ? deceased.kingdom : null;
+        if (kingdom != null && kingdom.king != deceased) kingdom = null;
+        // 只认这一回身故入口里确实按君主身故办了的(KingdomRulers.Died 记下)。以前按"该国眼下空位且上一位君主是他"认，
+        // 被废后在世的旧君日后死去、该国又恰好空着，会被当成君主身故
+        if (kingdom == null && KingdomRulers.Active) kingdom = KingdomRulers.TakeDemisedRealm(deceased);
+        kingdom.TryResolveRulerDeathAnnexation(deceased.getName(), deceased);
+    }
+
+    // 同上，按国办(君主改纯数据的国里没有实体的君主身故，由身故入口调；deceased 为空时日志按名字记)
+    public static void TryResolveRulerDeathAnnexation(this Kingdom kingdom, string deceasedName, Actor deceased = null)
+    {
+        if (!EnableRulerDeathAnnexation || kingdom == null || kingdom.isRekt())
         {
             return;
         }
@@ -2026,7 +2081,7 @@ public static class CityExtension
             return;
         }
 
-        Actor announcer = occupier.king ?? occupier.GetEmpire()?.Emperor;
+        Actor announcer = occupier.RulerBody() ?? occupier.GetEmpire()?.EmperorBody;
         capital.ForceOccupyAllRemainingZones(occupier);
 
         // Snapshot every city's current winner before any capture or war-ending
@@ -2056,7 +2111,7 @@ public static class CityExtension
             // 整体投降：王国全境（含首都）直接并入主要占领方。
             kingdom.ForceKingdomSurrenderTo(occupier, capital);
             capital.ClearOccupiedStatus();
-            TranslateHelper.LogOccupationCaptureEvent(announcer, deceased, "occupation_capture_result_king_death_kingdom_surrender", occupier.GetEmpire());
+            LogRulerDeathAnnexation(announcer, deceased, deceasedName, kingdom, "occupation_capture_result_king_death_kingdom_surrender", occupier.GetEmpire());
         }
         else
         {
@@ -2106,7 +2161,9 @@ public static class CityExtension
                     collapseLeader = otherCity.units?.FirstOrDefault(actor => actor != null && !actor.isRekt());
                 }
 
-                if (collapseLeader == null)
+                // 一个实体都没有：君主改纯数据的世界里照样各自成国(不要实体的建国，由城主这个人或记一位新人出面，见 KingdomFounding)；
+                // 没启用的照旧跳过
+                if (collapseLeader == null && !EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Available(otherCity))
                 {
                     continue;
                 }
@@ -2114,11 +2171,11 @@ public static class CityExtension
                 // 打着的仗里国君死在被占的都城、王国瓦解：照原规矩收尾，不许自立的闸放行(见 SecessionGate)
                 Kingdom fellApart = EmpireCraft.Scripts.GeneralSystems.SecessionGate.Sanctioned(() =>
                     otherCity.makeOwnKingdom(collapseLeader, pRebellion: false, pFellApart: true));
-                if (fellApart == null) CityLeaderSummon.Release(collapseLeader, freshLeader);
+                if (fellApart == null && collapseLeader != null) CityLeaderSummon.Release(collapseLeader, freshLeader);
                 otherCity.ClearOccupiedStatus();
             }
 
-            TranslateHelper.LogOccupationCaptureEvent(announcer, deceased, "occupation_capture_result_king_death_kingdom_split", occupier.GetEmpire());
+            LogRulerDeathAnnexation(announcer, deceased, deceasedName, kingdom, "occupation_capture_result_king_death_kingdom_split", occupier.GetEmpire());
         }
 
         // End the relevant ordinary war only after all occupation-dependent

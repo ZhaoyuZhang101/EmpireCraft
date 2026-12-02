@@ -157,7 +157,7 @@ public static class OfficeSelector
             }
         }
         // 刚落成的储君最终没坐上君位(流寇保留、不立女主换了男子、SetActor 没设成)：当场并回人口，下次空缺再落成
-        if (crowned != null && pKingdom.king != crowned) PersonRef.Release(crowned, true);
+        if (crowned != null && !KingdomRulers.IsRulerOf(PersonView.Of(crowned), pKingdom)) PersonRef.Release(crowned, true);
     }
 
     #region 纯净地图：按人选官(2026-12-01 朝堂人物纯数据化第 7 期)
@@ -281,7 +281,7 @@ public static class OfficeSelector
         }
         Empire empire = kingdom.GetEmpire();
         var clans = new List<SpecificClan>();
-        if (kingdom.king?.GetSpecificClan() is SpecificClan own) clans.Add(own);
+        if (kingdom.RulerPerson().Identity?._specificClan is SpecificClan own) clans.Add(own);
         if (empire?.CoreKingdom == kingdom && empire.EmpireSpecificClan is SpecificClan imperial && !clans.Contains(imperial))
             clans.Add(imperial);
         foreach (SpecificClan clan in clans)
@@ -344,7 +344,7 @@ public static class OfficeSelector
         if (kingdom?.units == null) return null;
         foreach (Actor unit in kingdom.units)
         {
-            if (unit == null || unit.isRekt() || !unit.isAlive() || !unit.isSexMale() || !unit.isAdult() || unit.isKing() ||
+            if (unit == null || unit.isRekt() || !unit.isAlive() || !unit.isSexMale() || !unit.isAdult() || unit.IsRulerPerson() ||
                 !unit.isUnitFitToRule() || !unit.CanServeOffice(kingdom) || unit.IsSkeleton() || !office.Accepts(unit)) continue;
             if (best == null || unit.renown > best.renown) best = unit;
         }
@@ -354,13 +354,15 @@ public static class OfficeSelector
     public static Actor TryGetHarem(OfficeObject pOffice, Kingdom pKingdom)
     {
         if (pOffice.meta_object.isRekt()) return null;
-        if (pKingdom.king.isRekt()) return null;
+        if (!pKingdom.HasRulerPerson()) return null;
         if (pKingdom.IsEmpire())
         {
             Empire empire = pKingdom.GetEmpire();
             if (empire != null)
             {
-                var emperor = empire.Emperor;
+                // 这一路(有小人的模式)纳妃立后都落在皇帝实体上；没有实体的皇帝不走这里
+                var emperor = empire.EmperorBody;
+                if (emperor?.GetPersonalIdentity() == null) return null;
                 var concubines = emperor.GetPersonalIdentity().concubines;
                 // 在世的妃嫔(族谱，含虚拟族人)：以前直接取 _actor，虚拟妃嫔是空引用；这份名单也只用来排除，
                 // 后宫官职空出来总是另纳新人，已有的妃嫔从不补位
@@ -442,21 +444,24 @@ public static class OfficeSelector
     // 地图上现成的妃嫔与皇帝的配偶照旧；都没有再照原样从帝国里纳一位(地图上的人)
     private static PersonView HaremPerson(OfficeObject pOffice, Kingdom pKingdom)
     {
-        if (pOffice.meta_object.isRekt() || pKingdom.king.isRekt() || !pKingdom.IsEmpire()) return default;
+        if (pOffice.meta_object.isRekt() || !pKingdom.HasRulerPerson() || !pKingdom.IsEmpire()) return default;
         Empire empire = pKingdom.GetEmpire();
-        Actor emperor = empire?.Emperor;
-        PersonalClanIdentity self = emperor?.GetPersonalIdentity();
-        if (emperor == null || self == null) return default;
+        // 皇帝按人认(君主改纯数据的国里皇帝没有实体，见 KingdomRulers)：有实体的照旧(地图上的配偶、从帝国里纳人)；
+        // 没有实体的只走族谱那一路(族谱上的正室、妃嫔，再从豪强大族里按族谱立后纳妃)，不为选后宫落成
+        PersonView sovereign = empire != null ? empire.EmperorPerson : default;
+        Actor emperor = sovereign.Body;
+        PersonalClanIdentity self = sovereign.Identity;
+        if (!sovereign.Alive || self == null) return default;
         if (pOffice.officeType == 13)
         {
-            if (emperor.hasLover() && emperor.lover.CanServeOffice(pKingdom)) return PersonView.Of(emperor.lover);
-            if (!emperor.hasLover() && VirtualWife(emperor) is PersonalClanIdentity spouse)
+            if (emperor != null && emperor.hasLover() && emperor.lover.CanServeOffice(pKingdom)) return PersonView.Of(emperor.lover);
+            if ((emperor == null || !emperor.hasLover()) && VirtualWife(self) is PersonalClanIdentity spouse)
             {
                 PersonView wife = PersonView.Of(spouse);
                 return SpouseMayServe(spouse, pKingdom) && !wife.InOffice && pOffice.Accepts(wife) ? wife : default;
             }
-            PersonView empress = PersonView.Of(NewEmpress(empire, emperor, pKingdom));
-            return empress.Exists ? empress : VirtualEmpress(empire, emperor, pKingdom, pOffice);
+            PersonView empress = emperor != null ? PersonView.Of(NewEmpress(empire, emperor, pKingdom)) : default;
+            return empress.Exists ? empress : VirtualEmpress(empire, sovereign, pKingdom, pOffice);
         }
         List<PersonalClanIdentity> livingConsorts = (self.concubines ?? new List<(long, long)>())
             .Select(pair => SpecificClanManager.getPerson(pair.identity))
@@ -466,7 +471,8 @@ public static class OfficeSelector
         Actor present = lives.FirstOrDefault(actor => !actor.IsOnOffice() && pOffice.Accepts(actor));
         if (present != null)
         {
-            if (present.city != emperor.city && emperor.city != null) present.joinCity(emperor.city);
+            City court = sovereign.City;
+            if (court != null && present.city != court) present.joinCity(court);
             return PersonView.Of(present);
         }
         foreach (PersonalClanIdentity person in livingConsorts.Where(KinRoster.Virtual))
@@ -475,15 +481,15 @@ public static class OfficeSelector
             if (consort.Adult && consort.Kingdom?.GetEmpire() == empire && !consort.InOffice && pOffice.Accepts(consort))
                 return consort;
         }
-        PersonView fresh = PersonView.Of(NewConsort(empire, emperor, pKingdom, lives));
-        return fresh.Exists ? fresh : VirtualConsort(empire, emperor, pKingdom, pOffice);
+        PersonView fresh = emperor != null ? PersonView.Of(NewConsort(empire, emperor, pKingdom, lives)) : default;
+        return fresh.Exists ? fresh : VirtualConsort(empire, sovereign, pKingdom, pOffice);
     }
 
     // 地图上没有合适的人(纯净地图下多半如此)：从族谱里挑一位适龄女子——核心国各城的豪强大族里没有实体、成年、二十五岁以下、
     // 未婚、不同族、不是近亲、能任这个官位的(同 NewConsort/NewEmpress 的条件)，按族谱纳为妃嫔/立为皇后，不落成，随驾住进皇帝所在的城
-    private static PersonView VirtualBride(Empire empire, Actor emperor, Kingdom kingdom, OfficeObject office)
+    private static PersonView VirtualBride(Empire empire, PersonView emperor, Kingdom kingdom, OfficeObject office)
     {
-        PersonalClanIdentity self = emperor?.GetPersonalIdentity();
+        PersonalClanIdentity self = emperor.Identity;
         Kingdom core = empire?.CoreKingdom;
         if (self == null || core?.cities == null) return default;
         SpecificClan own = self._specificClan;
@@ -504,10 +510,10 @@ public static class OfficeSelector
         return default;
     }
 
-    private static PersonView VirtualConsort(Empire empire, Actor emperor, Kingdom kingdom, OfficeObject office)
+    private static PersonView VirtualConsort(Empire empire, PersonView emperor, Kingdom kingdom, OfficeObject office)
     {
         PersonView bride = VirtualBride(empire, emperor, kingdom, office);
-        PersonalClanIdentity self = emperor?.GetPersonalIdentity(), consort = bride.Identity;
+        PersonalClanIdentity self = emperor.Identity, consort = bride.Identity;
         if (consort == null || self == null || !consort.IsFreeToMarry(self.id)) return default;
         // 按族谱纳妾(同 PersonalClanIdentity.setLover 的妾室一支)
         consort.lover = (self.specific_clan_id, self.id);
@@ -516,28 +522,30 @@ public static class OfficeSelector
         self.is_main = true;
         self.concubines ??= new List<(long specific_clan, long identity)>();
         if (!self.concubines.Contains((consort.specific_clan_id, consort.id))) self.concubines.Add((consort.specific_clan_id, consort.id));
-        emperor.RecordAddLoverTime();
-        emperor.RecordPersonalHistory(string.Format(LM.Get("personal_history_took_concubine"), bride.Name),
+        // 纳妃的时刻记在实体的扩展数据上(没有实体的皇帝不记)；生平按人记
+        emperor.Body?.RecordAddLoverTime();
+        emperor.Note(string.Format(LM.Get("personal_history_took_concubine"), bride.Name),
             "personal_history_took_concubine", -1L, consort.id);
-        bride.Note(string.Format(LM.Get("personal_history_became_concubine"), emperor.getName()), "personal_history_became_concubine",
-            emperor.data.id, self.id);
-        if (emperor.city != null) bride.MoveTo(emperor.city);
+        bride.Note(string.Format(LM.Get("personal_history_became_concubine"), emperor.Name), "personal_history_became_concubine",
+            emperor.Id, self.id);
+        if (emperor.City != null) bride.MoveTo(emperor.City);
         return bride;
     }
 
-    private static PersonView VirtualEmpress(Empire empire, Actor emperor, Kingdom kingdom, OfficeObject office)
+    private static PersonView VirtualEmpress(Empire empire, PersonView emperor, Kingdom kingdom, OfficeObject office)
     {
         PersonView bride = VirtualBride(empire, emperor, kingdom, office);
-        PersonalClanIdentity self = emperor?.GetPersonalIdentity();
+        PersonalClanIdentity self = emperor.Identity;
         // 按族谱成婚，皇帝为主(见 VirtualGenealogySystem.Wed)
         if (bride.Identity == null || self == null || !VirtualGenealogySystem.Wed(self, bride.Identity)) return default;
-        if (emperor.city != null) bride.MoveTo(emperor.city);
+        if (emperor.City != null) bride.MoveTo(emperor.City);
         return bride;
     }
     // 君主族谱上在世、还没有实体的正室
-    private static PersonalClanIdentity VirtualWife(Actor ruler)
+    private static PersonalClanIdentity VirtualWife(Actor ruler) => VirtualWife(ruler?.GetPersonalIdentity());
+
+    private static PersonalClanIdentity VirtualWife(PersonalClanIdentity self)
     {
-        PersonalClanIdentity self = ruler?.GetPersonalIdentity();
         PersonalClanIdentity spouse = self != null && self.hasLover() ? SpecificClanManager.getPerson(self.lover.identity) : null;
         return KinRoster.Virtual(spouse) ? spouse : null;
     }
@@ -560,47 +568,69 @@ public static class OfficeSelector
         // 选立的储君直接即位，不再另选(并回人口的储君这时才落成复核，见 HolyRomanSystem.CrownKingOfRomans)
         Actor designated = HolyRomanSystem.CrownKingOfRomans(pKingdom.GetEmpire(), out fresh);
         if (designated != null) return designated;
-        return RankElectiveCandidates(pKingdom).Select(item => item.candidate).FirstOrDefault();
+        // 推举次序按人排(候选的诸侯多半没有实体)，排第一的这一刻才请他本人出面；没坐上的由调用方并回(同储君)
+        var first = RankElectivePeople(pKingdom).FirstOrDefault();
+        if (!first.candidate.Alive) return null;
+        return first.candidate.Body ?? KingdomRulerSummon.Take(first.realm, null, out fresh);
     }
 
     // 选举制首领(封建选帝、古典共和元老院)的推举次序：同派系的选帝侯/元老票数 → 偏好人选 → 威望 → 兵力。
     // 候选人是帝国各成员国(不含中央)的君主。帝国窗口的元老院示意图也按这个次序画
-    public static List<(Actor candidate, int votes)> RankElectiveCandidates(Kingdom pKingdom)
+    public static List<(Actor candidate, int votes)> RankElectiveCandidates(Kingdom pKingdom) =>
+        // 旧接口(只给有实体的候选)：界面改读 RankElectivePeople 之前留着
+        RankElectivePeople(pKingdom).Where(item => item.candidate.Body != null)
+            .Select(item => (item.candidate.Body, item.votes)).ToList();
+
+    // 派系按人：有实体照实体，没有的照派系名单查
+    private static FixedFaction FactionOfPerson(Empire empire, PersonView person) =>
+        person.Body != null ? person.Body.GetFaction() : FactionPeople.FactionOf(person, empire);
+
+    // 推举次序按人排(2026-12-02 君主改纯数据：选帝侯、元老与候选的诸侯多半没有实体，见 KingdomRulers)。realm 是候选人自家的国
+    public static List<(PersonView candidate, Kingdom realm, int votes)> RankElectivePeople(Kingdom pKingdom)
     {
         Empire empire = pKingdom?.GetEmpire();
-        if (empire == null) return new List<(Actor, int)>();
-        List<Actor> electors = empire.GetCabinetMembers()
-            .Where(elector => elector != null && !elector.isRekt())
+        if (empire == null) return new List<(PersonView, Kingdom, int)>();
+        List<FixedFaction> electorFactions = empire.GetCabinetPeople()
+            .Where(elector => elector.Alive)
+            .Select(elector => FactionOfPerson(empire, elector))
             .ToList();
 
         // 帝国自由城市的市长、主教领的主教不是诸侯，不当选皇帝(以前自由城市的市长当选，整座城成了帝国中央，见 HolyRomanSystem.Members)
         return empire.kingdoms_list
-            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != pKingdom && kingdom.hasKing() &&
+            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom != pKingdom &&
                               HolyRomanSystem.Estate(kingdom) == HolyRomanSystem.EstateNone)
-            .Select(kingdom => kingdom.king)
-            .Where(candidate => candidate != null && !candidate.isRekt() && candidate.isAdult() &&
-                                candidate.isUnitFitToRule() && candidate.CanServeOffice(pKingdom) &&
-                                !candidate.IsSkeleton())
-            .Select(candidate => (candidate, votes: electors.Count(elector => elector.GetFaction() == candidate.GetFaction())))
+            .Select(kingdom => (realm: kingdom, candidate: kingdom.RulerPerson()))
+            // 有实体的照旧另查能不能统治、不是骷髅(没有实体的是族谱里的常人，不查这两样)
+            .Where(item => item.candidate.Alive && item.candidate.Adult && item.candidate.CanServeOffice(pKingdom) &&
+                           (item.candidate.Body == null ||
+                            item.candidate.Body.isUnitFitToRule() && !item.candidate.Body.IsSkeleton()))
+            .Select(item =>
+            {
+                FixedFaction faction = FactionOfPerson(empire, item.candidate);
+                return (item.candidate, item.realm, votes: electorFactions.Count(other => other == faction));
+            })
             .OrderByDescending(item => item.votes)
             .ThenByDescending(item => IsPreferredOfficeCandidate(item.candidate, pKingdom))
-            .ThenByDescending(item => item.candidate.renown)
-            .ThenByDescending(item => item.candidate.kingdom?.countTotalWarriors() ?? 0)
+            .ThenByDescending(item => item.candidate.Renown)
+            .ThenByDescending(item => item.realm.countTotalWarriors())
             .ToList();
     }
 
-    // 没有元老院的古典共和：偏好人选优先，其次兵力最强的成员国君主(同 TryGetStrongerLeader)
-    public static List<Actor> RankStrongestCandidates(Kingdom pKingdom)
+    // 没有元老院的古典共和：偏好人选优先，其次兵力最强的成员国君主(同 TryGetStrongerLeader)。按人排，没有实体的国君也在
+    public static List<(PersonView candidate, Kingdom realm)> RankStrongestPeople(Kingdom pKingdom)
     {
         Empire empire = pKingdom?.GetEmpire();
-        if (empire == null) return new List<Actor>();
+        if (empire == null) return new List<(PersonView, Kingdom)>();
         return empire.kingdoms_list
-            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.hasKing() &&
-                              kingdom.king.CanServeOffice(pKingdom))
-            .OrderByDescending(kingdom => IsPreferredOfficeCandidate(kingdom.king, pKingdom))
+            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.RulerPerson().CanServeOffice(pKingdom))
+            .OrderByDescending(kingdom => IsPreferredOfficeCandidate(kingdom.RulerPerson(), pKingdom))
             .ThenByDescending(kingdom => kingdom.countTotalWarriors())
-            .Select(kingdom => kingdom.king).ToList();
+            .Select(kingdom => (kingdom.RulerPerson(), kingdom)).ToList();
     }
+
+    // 旧接口(只给有实体的)：界面改读 RankStrongestPeople 之前留着
+    public static List<Actor> RankStrongestCandidates(Kingdom pKingdom) =>
+        RankStrongestPeople(pKingdom).Where(item => item.candidate.Body != null).Select(item => item.candidate.Body).ToList();
 
     private static Actor TryGetStrongerLeader(OfficeObject pOffice, Kingdom pKingdom)
     {
@@ -610,21 +640,24 @@ public static class OfficeSelector
             Kingdom kingdom =  null;
             int currentWarriors = 0;
             Empire empire = pKingdom.GetEmpire();
+            // 各成员国的国君按人挑(没有实体的也在候选里，见 KingdomRulers)，挑定了才请他本人出面：
+            // 没有实体的这时落成；没坐上的照旧是原国的君主，闲着的实体由王位检查并回(KingdomRulers.FoldIdle)
             foreach (var k in empire.kingdoms_list)
             {
-                if (!k.hasKing() || !k.king.CanServeOffice(pKingdom)) continue;
+                if (k == null || k.isRekt() || !k.RulerPerson().CanServeOffice(pKingdom)) continue;
                 if (k.countTotalWarriors() >= currentWarriors)
                 {
                     kingdom = k;
                     currentWarriors = k.countTotalWarriors();
                 }
             }
-            Actor preferred = empire.kingdoms_list
-                .Where(k => k != null && !k.isRekt() && k.hasKing() && k.king.CanServeOffice(pKingdom) &&
-                            IsPreferredOfficeCandidate(k.king, pKingdom))
+            Kingdom preferred = empire.kingdoms_list
+                .Where(k => k != null && !k.isRekt() && k.RulerPerson().CanServeOffice(pKingdom) &&
+                            IsPreferredOfficeCandidate(k.RulerPerson(), pKingdom))
                 .OrderByDescending(k => k.countTotalWarriors())
-                .Select(k => k.king).FirstOrDefault();
-            return preferred ?? kingdom?.king;
+                .FirstOrDefault();
+            Kingdom chosen = preferred ?? kingdom;
+            return chosen == null ? null : KingdomRulerSummon.Take(chosen, null, out _);
         }
         return null;
     }
@@ -636,6 +669,8 @@ public static class OfficeSelector
         if (unit == null || office == null || !office.is_local) return false;
         object target = office.meta_object;
         if (unit.isKing()) return !ReferenceEquals(target, unit.kingdom);
+        // 君主改纯数据的国里落成的君主实体(isKing() 是假)：按国官职认他是哪国的君主
+        if (unit.IsRulerPerson()) return !ReferenceEquals(target, KingdomRulers.RealmOf(unit));
         City led = CityLeaders.CityOf(unit);
         return led != null && !ReferenceEquals(target, led);
     }
@@ -672,7 +707,7 @@ public static class OfficeSelector
         foreach (Actor unit in targetPool)
         {
             if (LeadsElsewhere(unit, pOffice)) continue;
-            if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.IsEmperor() && !unit.IsOnOffice() && unit.hasClan()&& (!unit.isKing()||(unit.isKing()&&unit.kingdom.GetRegime().GetLeaderSelectMethod()!=LeaderSelectMethod.Succession)))
+            if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.IsEmperorPerson() && !unit.IsOnOffice() && unit.hasClan()&& (!unit.IsRulerPerson()||(unit.IsRulerPerson()&&unit.kingdom.GetRegime().GetLeaderSelectMethod()!=LeaderSelectMethod.Succession)))
             {
                 if (unit.IsSkeleton()) continue;
                 if (!pOffice.Accepts(unit)) continue;
@@ -718,7 +753,7 @@ public static class OfficeSelector
                 continue;
             }
 
-            if (unit.isKing() || unit.IsCityLeaderPerson() || unit.IsOnOffice() || !unit.isAdult() || !unit.CanServeOffice(pKingdom) || unit.IsSkeleton())
+            if (unit.IsRulerPerson() || unit.IsCityLeaderPerson() || unit.IsOnOffice() || !unit.isAdult() || !unit.CanServeOffice(pKingdom) || unit.IsSkeleton())
             {
                 continue;
             }
@@ -755,16 +790,18 @@ public static class OfficeSelector
         {
             clan = World.world.clans.get(pKingdom.data.royal_clan_id);
         }
+        // 君主改纯数据的国：记着的原版氏族常被回收(纯净地图下没有实体成员)，王族子弟另照本国宗族认(见 KingdomRulers.HouseOf)
+        SpecificClan house = KingdomRulers.DataMode(pKingdom) ? KingdomRulers.HouseOf(pKingdom) : null;
         using ListPool<Actor> listPool = new ListPool<Actor>();
         using ListPool<Actor> listPool2 = new ListPool<Actor>();
         foreach (City city in pKingdom.cities)
         {
             foreach (Actor unit in city.units)
             {
-                if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.isKing() && !unit.IsCityLeaderPerson() && unit.hasClan()&&!unit.IsOnOffice() && !unit.IsSkeleton() &&
+                if (unit.isUnitFitToRule() && unit.isAdult() && unit.CanServeOffice(pKingdom) && !unit.IsRulerPerson() && !unit.IsCityLeaderPerson() && unit.hasClan()&&!unit.IsOnOffice() && !unit.IsSkeleton() &&
                     (office == null || office.Accepts(unit)))
                 {
-                    if (clan != null && unit.clan == clan)
+                    if (clan != null && unit.clan == clan || house != null && unit.GetSpecificClan() == house)
                     {
                         listPool.Add(unit);
                     }

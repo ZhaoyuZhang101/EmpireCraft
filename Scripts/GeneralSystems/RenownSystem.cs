@@ -73,11 +73,11 @@ public static class RenownSystem
 
         Kingdom kingdom = actor.kingdom;
         bool hasKingdom = kingdom?.data != null && !kingdom.isRekt();
-        if (hasKingdom && kingdom.king == actor)
+        if (hasKingdom && actor.IsRulerPerson())
         {
             Add("renown_income_ruler", RulerBase + RulerPerCity * Math.Min(RulerMaxCities, kingdom.cities?.Count ?? 0));
             Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
-            if (empire?.data != null && !empire.isRekt() && empire.Emperor == actor)
+            if (empire?.data != null && !empire.isRekt() && empire.CoreKingdom == kingdom)
                 Add("renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
                                              empire.data.Mandate / EmperorMandateDivisor);
         }
@@ -100,7 +100,7 @@ public static class RenownSystem
     }
 
     // 按人：有实体的同上；没有实体的(纯净地图下的数据官员、挂名统领、没有实体的储君……)从族谱、扩展数据、人物视图取，口径同实体——
-    //   · 君主之位要实体，没有这一项；
+    //   · 君主、皇帝：君主改纯数据的国里按国官职认(KingdomRulers.RealmOf)，同实体两项；
     //   · 皇室：储君看是不是论处主体(独立王国或帝国核心)的储君，不论人在哪城(立储不落成)；宗室、近支照族谱，按所在城的国判
     //     (同 EmpireLawSystem 量刑天平的 VirtualRoyalRank)；
     //   · 官品：只给在任的(任上的数据官员、挂名统领，OfficialRankSystem.Of(人物视图))，退职的人官身里留着品级，不在任不拿；
@@ -127,6 +127,16 @@ public static class RenownSystem
 
         Kingdom kingdom = person.Kingdom;
         bool hasKingdom = kingdom?.data != null && !kingdom.isRekt();
+        // 君主、皇帝两项(君主改纯数据的国里君主没有实体，见 KingdomRulers)：同实体的算法，按他君临的国算
+        Kingdom throne = KingdomRulers.RealmOf(person);
+        if (throne != null)
+        {
+            Add("renown_income_ruler", RulerBase + RulerPerCity * Math.Min(RulerMaxCities, throne.cities?.Count ?? 0));
+            Empire empire = throne.IsEmpire() ? throne.GetEmpire() : null;
+            if (empire?.data != null && !empire.isRekt() && empire.CoreKingdom == throne)
+                Add("renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
+                                             empire.data.Mandate / EmperorMandateDivisor);
+        }
         switch (VirtualRoyalStanding(person, hasKingdom ? kingdom : null, heirRealm, pass))
         {
             case 3: Add("renown_income_heir", RoyalHeir); break;
@@ -138,7 +148,8 @@ public static class RenownSystem
             OfficialRank rank = OfficialRankSystem.Of(person);
             if (rank.Shown) Add("renown_income_office", OfficeIncome(rank.Tier));
         }
-        Add("renown_income_peerage", PeerageIncome((int)EmpireLawSystem.VirtualPeerage(identity), HoldsTitle(identity)));
+        Add("renown_income_peerage", PeerageIncome((int)EmpireLawSystem.VirtualPeerage(identity),
+            HoldsTitle(identity) || (throne != null && TitleHolders.HasAny(person))));
         if (famous) Add("renown_income_famous", Famous);
         SpecificClan clan = identity._specificClan;
         if (GentrySystem.IsGentry(clan)) Add("renown_income_gentry", GentryIncome(GentrySystem.Grade(GentrySystem.Pedigree(clan))));
@@ -155,7 +166,7 @@ public static class RenownSystem
         if (!pass)
         {
             if (!EmpireLawSystem.IsRoyalKin(person, kingdom)) return 0;
-            return CloseKin(own, EmpireLawSystem.RealmRuler(kingdom)?.GetPersonalIdentity()) ? 2 : 1;
+            return CloseKin(own, EmpireLawSystem.RealmRulerIdentity(kingdom)) ? 2 : 1;
         }
         // 名册年结：同 EmpireLawSystem.IsRoyalKin(与本朝君主同出一个始祖宗族)，始祖宗族按开轮时的缓存比
         // (IsRoyalKin 每回取始祖宗族都新建集合，名册上的人多)
@@ -350,7 +361,7 @@ public static class RenownSystem
             if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || EmpireLawSystem.RealmKingdom(kingdom) != kingdom) continue;
             PersonView heir = kingdom.GetHeirPerson();
             if (heir.Virtual && heir.Identity != null) PassHeirs[heir.Identity.id] = kingdom;
-            PersonalClanIdentity ruler = EmpireLawSystem.RealmRuler(kingdom)?.GetPersonalIdentity();
+            PersonalClanIdentity ruler = EmpireLawSystem.RealmRulerIdentity(kingdom);
             if (ruler == null) continue;
             PassRulerIds.Add(ruler.id);
             if (ruler.father >= 0) PassRulerFathers.Add(ruler.father);
@@ -452,9 +463,10 @@ public static class RenownSystem
     private static (bool has, PersonalClanIdentity ruler, long root) PassRuler(Kingdom kingdom)
     {
         if (PassRulers.TryGetValue(kingdom.id, out (bool has, PersonalClanIdentity ruler, long root) info)) return info;
-        Actor ruler = EmpireLawSystem.RealmRuler(kingdom);
-        SpecificClan clan = ruler?.GetSpecificClan();
-        info = (ruler != null, ruler?.GetPersonalIdentity(), clan == null ? -1L : RootOf(clan));
+        // 本朝君主按人认(没有实体的君主照族谱身份)
+        PersonView ruler = EmpireLawSystem.RealmRulerPerson(kingdom);
+        SpecificClan clan = FactionPeople.ClanOf(ruler);
+        info = (ruler.Alive, ruler.Identity ?? ruler.Body?.GetPersonalIdentity(), clan == null ? -1L : RootOf(clan));
         PassRulers[kingdom.id] = info;
         return info;
     }

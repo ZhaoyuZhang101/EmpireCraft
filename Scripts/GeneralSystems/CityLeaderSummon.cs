@@ -34,7 +34,7 @@ public static class CityLeaderSummon
     private static readonly Dictionary<(long identity, MethodInfo fit), double> _rejected =
         new Dictionary<(long identity, MethodInfo fit), double>();
 
-    private static bool Rejected(long identityId, Func<Actor, bool> fit)
+    internal static bool Rejected(long identityId, Func<Actor, bool> fit)
     {
         if (_rejected.Count == 0) return false;
         var key = (identityId, fit?.Method);
@@ -45,7 +45,7 @@ public static class CityLeaderSummon
         return false;
     }
 
-    private static void Reject(long identityId, Func<Actor, bool> fit)
+    internal static void Reject(long identityId, Func<Actor, bool> fit)
     {
         // 攒多了(换过世界、人早死了)整张清掉，至多让各人再多试一次
         if (_rejected.Count >= 512) _rejected.Clear();

@@ -142,14 +142,17 @@ public readonly struct PersonView
         }
     }
 
-    // 钱：实体身上的钱；虚拟族人的钱包
+    // 钱：实体身上的钱；虚拟族人的钱包。读与记(AddMoney)一个口径——记进钱包的从钱包读，记进人物表的从人物表读：
+    // 在世的虚拟族人认钱包(还没有钱包的照人物表)；其余的(族谱上不算虚拟却留着旧钱包的)认人物表，人物表也没有才看旧钱包
     public long Money
     {
         get
         {
             if (Body != null) return Body.money;
-            if (Identity?.wallet_reserve != null) return Identity.wallet_reserve.cash;
-            return Record?.money ?? 0;
+            if (Identity != null && Identity.is_alive && Identity.is_virtual && Identity.wallet_reserve != null)
+                return Identity.wallet_reserve.cash;
+            if (Record != null) return Record.money;
+            return Identity?.wallet_reserve?.cash ?? 0;
         }
     }
 
@@ -187,7 +190,8 @@ public readonly struct PersonView
         };
     }
 
-    public bool IsKing => Body != null && Body.isKing();
+    // 君主：原版 king 实体，或君主改纯数据的国里国官职的任上者(多是纯数据人，见 KingdomRulers)。是哪国的用 KingdomRulers.RealmOf/RealmsOf
+    public bool IsKing => KingdomRulers.IsRuler(this);
     // 城主：原版城主实体，或纯净地图下城官职的任上者(多是纯数据人，见 CityLeaders)
     public bool IsCityLeader => CityLeaders.CityOf(this) != null;
 
@@ -198,6 +202,7 @@ public readonly struct PersonView
         {
             if (!Alive) return false;
             if (Body != null) return Body.IsOnOffice() || Body.isKing() || Body.isCityLeader();
+            // (纯数据君主、城主落成的实体任着国官职、城官职，IsOnOffice 已是真)
             // 有扩展数据的(当过官、中过举、数据官员)只看在任：族谱记的官名卸任后不清(是生平快照)；没有扩展数据的旧档看官名
             if (InOffice) return true;
             return (Id <= 0 || PersonExtras.Get(Id) == null) && !string.IsNullOrWhiteSpace(Identity?.officeName);
@@ -268,7 +273,8 @@ public readonly struct PersonView
         }
         if (Identity != null && Identity.is_alive && Identity.is_virtual)
         {
-            WalletReserve wallet = Identity.wallet_reserve ??= new WalletReserve();
+            // 头一回建钱包：以人物表记的钱为底(Money 这时读的就是它)，不从零起
+            WalletReserve wallet = Identity.wallet_reserve ??= new WalletReserve { cash = Math.Max(0, Record?.money ?? 0) };
             wallet.cash = Math.Max(0L, wallet.cash + amount);
             if (Record != null) Record.money = (int)Math.Min(int.MaxValue, wallet.cash);
             return;

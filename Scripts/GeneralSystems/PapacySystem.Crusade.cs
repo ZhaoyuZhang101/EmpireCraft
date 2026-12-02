@@ -142,8 +142,8 @@ public static partial class PapacySystem
             CrusadeHeretic => LM.Get("crusade_kind_heretic"),
             _ => LM.Get("crusade_kind_infidel")
         };
-        string caller_name = Pope(religion) is Actor pope && Papacy(religion) == caller
-            ? string.Format(LM.Get("crusade_caller_pope"), pope.getName())
+        string caller_name = PopePerson(religion) is { Alive: true } pope && Papacy(religion) == caller
+            ? string.Format(LM.Get("crusade_caller_pope"), pope.Name)
             : caller.GetKingdomName();
         TranslateHelper.LogEventMessage(string.Format(LM.Get("crusade_called_history"), caller_name, goal,
             target.GetKingdomName(), religion.name), caller);
@@ -275,6 +275,6 @@ public static partial class PapacySystem
     private static void RecordReligion(Kingdom kingdom, string text)
     {
         Empire empire = kingdom?.GetEmpire();
-        if (empire != null) empire.RecordHistory(directContent: text, actorId: kingdom.king?.id ?? -1L, kingdomId: kingdom.id);
+        if (empire != null) empire.RecordHistory(directContent: text, actorId: kingdom.RulerPerson().Id, kingdomId: kingdom.id);
     }
 }

@@ -29,7 +29,7 @@ public static partial class NomadRaidSystem
     {
         if (leader == null) return;
         SteppeState steppe = State(leader);
-        long ruler = leader.king?.id ?? -1L;
+        long ruler = leader.RulerPerson().Id;
         if (steppe.prestige_ruler_id != ruler)
         {
             steppe.prestige = 0;
@@ -40,7 +40,7 @@ public static partial class NomadRaidSystem
         {
             int before = steppe.prestige;
             steppe.prestige = 0;
-            leader.king?.editRenown(-RepulsedRenown);
+            if (leader.RulerPerson() is { Alive: true } chief) chief.AddRenown(-RepulsedRenown);
             if (league)
                 steppe.rift_members = members.Where(member => member != leader && UnityEngine.Random.value < InfightChance)
                     .Select(member => member.id).ToList();
@@ -66,8 +66,8 @@ public static partial class NomadRaidSystem
         if (!IsRealm(leader) || !IsNomad(leader) || TribalFissionService.IsTribal(leader)) return false;
         // 别国的从属不称汗建国(见 EmpireFormationService.IsSubject)；已是汗国的大汗照旧能得雄主之号
         if (!leader.IsEmpire() && EmpireFormationService.IsSubject(leader)) return false;
-        Actor khan = leader.king;
-        if (khan == null || !khan.isAlive() || !khan.isAdult() || RulerTraitSystem.FounderReigns(leader)) return false;
+        PersonView khan = leader.RulerPerson();
+        if (!khan.Alive || !khan.Adult || RulerTraitSystem.FounderReigns(leader)) return false;
         if (!RegimeManager.IsMonarchy(leader.GetRegime()?.type)) return false;
         Empire empire = leader.GetEmpire();
         return empire == null || !RepublicSystem.IsRepublic(empire);
@@ -101,7 +101,8 @@ public static partial class NomadRaidSystem
         List<long> followers = steppe.hero_members ?? new List<long>();
         steppe.hero_members = null;
         if (!HeroEligible(leader) || ModClass.EMPIRE_MANAGER == null) return;
-        Actor khan = leader.king;
+        // 盟主按人认：雄主之号记在人身上(纯数据君主记进人物表，见 PersonView.AddTrait)
+        PersonView khan = leader.RulerPerson();
         Empire empire = leader.GetEmpire();
         bool founded = empire == null;
         if (founded)
@@ -109,13 +110,13 @@ public static partial class NomadRaidSystem
             empire = ModClass.EMPIRE_MANAGER.NewEmpire(leader, allowCultureRival: true);
             if (empire == null)
             {
-                LogService.LogInfo($"{LogTag} {leader.GetKingdomName()} 盟主{khan.getName()} 该成雄主，称汗不成(建帝国失败)");
+                LogService.LogInfo($"{LogTag} {leader.GetKingdomName()} 盟主{khan.Name} 该成雄主，称汗不成(建帝国失败)");
                 return;
             }
             EmpireFormationService.CompleteFormation(empire, leader, EmpireFormationRoute.Hegemony);
         }
         else if (empire.CoreKingdom != leader) return;
-        if (khan != null && khan.isAlive() && !khan.hasTrait(RulerTraitSystem.Founder)) khan.addTrait(RulerTraitSystem.Founder);
+        if (khan.Alive && !khan.HasTrait(RulerTraitSystem.Founder)) khan.AddTrait(RulerTraitSystem.Founder);
         // 记为雄主：他一不在位，第一回换汗先分兀鲁思、再必乱(用户 2026-10-21 选"游牧雄主死后真分裂")
         NomadCycleSystem.RememberHero(empire, "袭掠成雄主");
         var joined = new List<string>();
@@ -133,12 +134,12 @@ public static partial class NomadRaidSystem
         }
         steppe.prestige = 0;
         string text = founded
-            ? string.Format(LM.Get("nomad_raid_hero_khanate_history"), leader.GetKingdomName(), khan?.getName() ?? "",
+            ? string.Format(LM.Get("nomad_raid_hero_khanate_history"), leader.GetKingdomName(), khan.Name,
                 empire.GetEmpireName())
-            : string.Format(LM.Get("nomad_raid_hero_history"), khan?.getName() ?? "", empire.GetEmpireName());
+            : string.Format(LM.Get("nomad_raid_hero_history"), khan.Name, empire.GetEmpireName());
         if (joined.Count > 0) text += string.Format(LM.Get("nomad_raid_hero_followers"), string.Join("、", joined));
         Chronicle(text, new[] { leader });
-        LogService.LogInfo($"{LogTag} 雄主出：{khan?.getName()}({leader.GetKingdomName()}){(founded ? "称汗建国" : "得雄主之号")}" +
+        LogService.LogInfo($"{LogTag} 雄主出：{khan.Name}({leader.GetKingdomName()}){(founded ? "称汗建国" : "得雄主之号")}" +
                            $"{empire.GetEmpireName()}，并入{joined.Count}部");
     }
 

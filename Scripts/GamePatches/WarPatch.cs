@@ -177,16 +177,16 @@ public class WarPatch: GamePatch
             !RulerTraitSystem.IsFounderUnificationWar(__instance))
         {
             // 双方君主议和(谋划按人认，见 DecisionSystem.Start)
-            ForceStopWar(__instance.getMainAttacker()?.king, __instance);
-            ForceStopWar(__instance.getMainDefender()?.king, __instance);
+            ForceStopWar(__instance.getMainAttacker().RulerPerson(), __instance);
+            ForceStopWar(__instance.getMainDefender().RulerPerson(), __instance);
 }
     }
     // 超期之仗点名君主议和：这场仗预先写进目标；他手上在办别的就顶掉(以前立牌子会把身上的牌子顶掉)；
     // 已在为议和办着或附议着的不再点名(附议进对方那件的，DecisionSystem.Start 返回那件，下回这里就跳过)
-    private static void ForceStopWar(Actor king, War war)
+    // 君主按人点名(君主改纯数据的国里原版 king 留空，见 KingdomRulers)
+    private static void ForceStopWar(PersonView person, War war)
     {
-        if (king == null || war == null) return;
-        PersonView person = PersonView.Of(king);
+        if (war == null) return;
         if (!person.Alive || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Running(person, "force_stop_war") ||
             EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Supports(person, "force_stop_war") != null) return;
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(person, "force_stop_war", aim: ctx => ctx.TargetWar = war, replace: true);
@@ -216,9 +216,17 @@ public class WarPatch: GamePatch
     // 不是这种情形返回 false，照旧记给皇帝
     private const int RegentProgress = 5, DowagerProgress = 2;
 
+    // 皇帝的名望按人记(君主改纯数据后皇帝多半没有实体，见 KingdomRulers)：有实体照原版 editRenown，没有的记在人物上
+    private static void EmperorRenown(Empire empire, int amount)
+    {
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.Body != null) emperor.Body.editRenown(amount);
+        else if (emperor.Alive) emperor.AddRenown(amount);
+    }
+
     private static bool RegencyGlory(Empire empire, int renown, int mandate)
     {
-        if (empire?.data == null || !empire.data.powerful_minister_is_regent || !RealisticAgeSystem.IsMinor(empire.Emperor)) return false;
+        if (empire?.data == null || !empire.data.powerful_minister_is_regent || !RulerQualitySystem.IsMinor(empire.EmperorPerson)) return false;
         // 辅政者按人认(纯净地图下多半没有实体：名望记在人物视图上)
         PersonView regent = CourtSystem.MinisterPerson(empire);
         if (!regent.Alive) return false;
@@ -319,10 +327,7 @@ public class WarPatch: GamePatch
                     // 幼主在位、权臣太后辅政：战功归辅政者(见 RegencyGlory)
                     if (!RegencyGlory(empire, 30, 10))
                     {
-                        if (empire.Emperor != null)
-                        {
-                            empire.Emperor.editRenown(30);
-                        }
+                        EmperorRenown(empire, 30);
                         empire.AddMandate(10);
                     }
                     empire.AddRenown(100);
@@ -330,10 +335,7 @@ public class WarPatch: GamePatch
                 if (dKingdom.IsEmpire())
                 {
                     Empire empire = dKingdom.GetEmpire();
-                    if (empire.Emperor != null)
-                    {
-                        empire.Emperor.editRenown(-50);
-                    }
+                    EmperorRenown(empire, -50);
                     empire.AddRenown(-50);
                 }
             } else if (pWinner == WarWinner.Defenders)
@@ -341,20 +343,13 @@ public class WarPatch: GamePatch
                 if (dKingdom.IsEmpire())
                 {
                     Empire empire = dKingdom.GetEmpire();
-                    if (!RegencyGlory(empire, 30, 0) && empire.Emperor!=null)
-                    {
-                        empire.Emperor.editRenown(30);
-
-                    }
+                    if (!RegencyGlory(empire, 30, 0)) EmperorRenown(empire, 30);
                     empire.AddRenown(30);
                 }
                 if (aKingdom.IsEmpire())
                 {
                     Empire empire = aKingdom.GetEmpire();
-                    if (empire.Emperor != null)
-                    {
-                        empire.Emperor.editRenown(-50);
-                    }
+                    EmperorRenown(empire, -50);
                     empire.AddRenown(-50);
                 }
             }
@@ -368,7 +363,8 @@ public class WarPatch: GamePatch
                         if (kingdom != null)
                         {
                             kingdom.GetEmpire().ReplaceEmpire(kingdom);
-                            TranslateHelper.LogministerAqcuireEmpire(kingdom.king, kingdom.GetEmpire());
+                            // 按人记(得国的君主多半没有实体)
+                            TranslateHelper.LogministerAqcuireEmpire(kingdom.RulerPerson(), kingdom.GetEmpire());
                         }
                         return false;
                     }
@@ -428,8 +424,8 @@ public class WarPatch: GamePatch
                                     kingdom.GetKingdomName(), pWar.GetOrCreate().defender_kingdom_name);
                                 EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(notice, kingdom);
                                 kingdom.GetEmpire()?.RecordHistory(directContent: notice,
-                                    actorId: kingdom.king?.id ?? -1L, kingdomId: kingdom.id);
-                                kingdom.king?.RecordPersonalHistory(notice);
+                                    actorId: kingdom.RulerPerson().Id, kingdomId: kingdom.id);
+                                kingdom.RulerPerson().Note(notice);
                             }
                         }
                         else if (title != null)
@@ -486,9 +482,9 @@ public class WarPatch: GamePatch
             foreach ((string id, Kingdom side) in new[] { ("war_commander_attackers", war?.main_attacker),
                          ("war_commander_defenders", war?.main_defender) })
             {
-                Actor commander = EmpireCraft.Scripts.GeneralSystems.WarCommandSystem.Commander(side);
-                if (commander != null && war != null && !war.hasEnded())
-                    __instance.showStatRow(id, $"{EmpireCraft.Scripts.GeneralSystems.WarCommandSystem.TitleOf(side)} {commander.getName()}",
+                EmpireCraft.Scripts.GeneralSystems.PersonView commander = EmpireCraft.Scripts.GeneralSystems.WarCommandSystem.CommanderPerson(side);
+                if (commander.Alive && war != null && !war.hasEnded())
+                    __instance.showStatRow(id, $"{EmpireCraft.Scripts.GeneralSystems.WarCommandSystem.TitleOf(side)} {commander.Name}",
                         "#D9B36A", pIconPath: "iconWar");
             }
             // 双方粮草官与军粮(见 LogisticsSystem)
@@ -692,7 +688,7 @@ public class WarPatch: GamePatch
             Empire empire = kingdom?.GetEmpire();
             // A provincial war alone is not proof that its entire empire was defeated.
             if (empire == null || empire.CoreKingdom != kingdom || empire.IsArchived()) continue;
-            long emperorId = empire.Emperor?.id ?? -1L;
+            long emperorId = empire.EmperorPerson.Id;
             long clanId = empire.EmpireSpecificClan?.id ?? -1L;
             if (houses.Any(h => h != null && h.empire_id == empire.id &&
                 h.emperor_id == emperorId && h.royal_clan_id == clanId)) continue;
@@ -837,7 +833,8 @@ public class WarPatch: GamePatch
     private static long GetKingdomLeader(Kingdom kingdom)
     {
         if (kingdom == null || kingdom.isRekt()) return -1L;
-        if (kingdom.king != null) return kingdom.king.id;
+        PersonView ruler = kingdom.RulerPerson();
+        if (ruler.Exists) return ruler.Id;
         PersonView leader = kingdom.capital.LeaderPerson();
         if (leader.Exists) return leader.Id;
         if (kingdom.cities == null) return -1L;

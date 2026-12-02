@@ -24,6 +24,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 受命宝：玉玺遗落十年以上、或在别的帝国手里，没有玉玺也没有受命宝的皇帝国库有一百五十以上，每年一成机会另刻
 //     "某某受命宝"(铜金印)，佩着每年法统 +1；后来得了传国玉玺，受命宝就不再用；
 //   · 绝嗣裂土时，玉玺一半留在京城，一半流落到某家强藩手里(见 InterregnumSystem)。
+// 玉玺是账上的数据(2026-12-02 君主改纯数据，见 KingdomRulers)：归谁记在文化状态里(帝国、王国、遗落之城)，装备只是它在地图上的样子——
+//   · 君主有实体的照旧佩着那件装备，被杀被夺照旧跟着装备走；
+//   · 君主没有实体(纯净地图的常态)时不造、不佩装备，玉玺就在账上跟着持有它的朝廷：朝廷在就在，朝廷亡了看它最后的都城落到谁手里；
+//     受命宝同样只记账(EmpireData.imperial_seal_lesser_held)。
 // 玉玺与称帝、天命(用户 2026-10-17："我的玉玺装备呢""这个可以影响称帝的逻辑的")：
 //   · 受了天命(见 TianxiaSystem)或处在开国气象里的帝国，本文化还没有玉玺就当年琢玉为玺，不必等国库——以前要国库三百，
 //     穷困的朝廷(国库常年为零、国债违约)一直造不出来；
@@ -196,11 +200,19 @@ public static class ImperialSealSystem
     public static void Give(Empire empire, bool announce, string key = "imperial_seal_taken_history", string place = "")
     {
         CultureInstitutionState state = StateOf(empire, out _);
-        Actor emperor = empire?.Emperor;
-        if (state == null || emperor?.data == null) return;
-        Item item = Wear(emperor, ItemOf(state.imperial_seal_item_id), GenuineId, LM.Get(GenuineId));
-        if (item == null) return;
-        state.imperial_seal_item_id = item.getID();
+        // 皇帝按人认：有实体的佩上装备；没有实体的只记账(别人身上佩着的那件摘下来，免得对账时又跟着装备走)
+        PersonView monarch = empire == null ? default : empire.EmperorPerson;
+        if (state == null || !monarch.Alive) return;
+        Actor emperor = monarch.Body;
+        Item item = ItemOf(state.imperial_seal_item_id);
+        if (emperor != null)
+        {
+            item = Wear(emperor, item, GenuineId, LM.Get(GenuineId));
+            if (item == null) return;
+            state.imperial_seal_item_id = item.getID();
+        }
+        else Shelve(item);
+        state.imperial_seal_made = true;
         state.imperial_seal_empire_id = empire.data.id;
         state.imperial_seal_kingdom_id = -1L;
         state.imperial_seal_city_id = empire.CoreKingdom?.capital?.data?.id ?? state.imperial_seal_city_id;
@@ -209,7 +221,16 @@ public static class ImperialSealSystem
         Item lesser = ItemOf(empire.data.imperial_seal_lesser_item_id);
         if (lesser != null && lesser != item && lesser.getActor() != null && lesser.getActor() != emperor)
             lesser.getActor().equipment?.getSlot(EquipmentType.Amulet)?.takeAwayItem();
+        empire.data.imperial_seal_lesser_held = false;
         if (announce) Announce(empire, string.Format(LM.Get(key), empire.GetEmpireFullName(), place));
+    }
+
+    // 玉玺只记在账上时，地图上那件装备从佩着它的人身上摘下来(装备留着，日后君主有了实体再佩上)
+    private static void Shelve(Item item)
+    {
+        if (item == null || item.shouldbe_removed) return;
+        item.getActor()?.equipment?.getSlot(EquipmentType.Amulet)?.takeAwayItem();
+        if (item.getCity() != null) item.clearCity();
     }
 
     // 玉玺归一个还没称帝的华夏王国，由其君主佩着
@@ -217,12 +238,19 @@ public static class ImperialSealSystem
     {
         if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || kingdom.IsEmpire() || kingdom.IsInEmpire() ||
             !Huaxia(CultureService.GetRealmCulture(kingdom))) return false;
-        Actor king = kingdom.king;
-        if (king?.data == null || !king.isAlive()) return false;
-        Item item = Wear(king, ItemOf(state.imperial_seal_item_id), GenuineId, LM.Get(GenuineId));
-        if (item == null) return false;
+        // 君主按人认：有实体的佩上装备，没有实体的只记账(同 Give)
+        PersonView monarch = kingdom.RulerPerson();
+        if (!monarch.Alive) return false;
+        Item item = ItemOf(state.imperial_seal_item_id);
+        if (monarch.Body != null)
+        {
+            item = Wear(monarch.Body, item, GenuineId, LM.Get(GenuineId));
+            if (item == null) return false;
+            state.imperial_seal_item_id = item.getID();
+        }
+        else Shelve(item);
         bool changed = state.imperial_seal_kingdom_id != kingdom.id;
-        state.imperial_seal_item_id = item.getID();
+        state.imperial_seal_made = true;
         state.imperial_seal_empire_id = -1L;
         state.imperial_seal_kingdom_id = kingdom.id;
         state.imperial_seal_city_id = kingdom.capital?.data?.id ?? state.imperial_seal_city_id;
@@ -254,7 +282,7 @@ public static class ImperialSealSystem
     private static void Announce(Empire empire, string content)
     {
         LogService.LogInfo("[EmpireCraft][传国玉玺] " + content);
-        empire.RecordHistory(directContent: content, actorId: empire.Emperor?.id ?? -1L);
+        empire.RecordHistory(directContent: content, actorId: empire.EmperorPerson.Id);
         TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
     }
 
@@ -268,8 +296,8 @@ public static class ImperialSealSystem
         CultureInstitutionState state = StateOf(empire, out string culture);
         if (state == null || !Alive(empire)) return;
         Reconcile(state);
-        Actor emperor = empire.Emperor;
-        if (emperor?.data == null || !emperor.isAlive()) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive) return;
         if (state.imperial_seal_empire_id == empire.data.id)
         {
             Give(empire, announce: false);
@@ -305,9 +333,36 @@ public static class ImperialSealSystem
     }
 
     // 受命宝：玉玺遗落十年以上或在别人手里时另刻；已有的随皇位传
-    private static void WearLesser(Empire empire, CultureInstitutionState state, Actor emperor)
+    private static void WearLesser(Empire empire, CultureInstitutionState state, PersonView monarch)
     {
+        Actor emperor = monarch.Body;
         Item lesser = ItemOf(empire.data.imperial_seal_lesser_item_id);
+        // 皇帝没有实体：受命宝只记账(已有的随皇位传；没有的照同样的条件、花费另刻，不造装备)
+        if (emperor == null)
+        {
+            if (lesser != null && !lesser.shouldbe_removed) empire.data.imperial_seal_lesser_held = true;
+            if (!empire.data.imperial_seal_lesser_held)
+            {
+                bool lost = state.imperial_seal_lost_since >= 0d &&
+                            Date.getYearsSince(state.imperial_seal_lost_since) >= LesserAfterYears;
+                bool rival = state.imperial_seal_empire_id > 0 && state.imperial_seal_empire_id != empire.data.id;
+                if (!lost && !rival || UnityEngine.Random.value >= LesserChance ||
+                    !TreasurySystem.TrySpend(empire.CoreKingdom, LesserCost, TreasuryCategory.Rites)) return;
+                empire.data.imperial_seal_lesser_held = true;
+                Announce(empire, string.Format(LM.Get("imperial_seal_lesser_history"), empire.GetEmpireFullName(),
+                    string.Format(LM.Get("imperial_seal_lesser_name"), empire.GetEmpireName())));
+            }
+            empire.AddMandate(LesserMandate);
+            return;
+        }
+        // 账上有受命宝、还没有装备的(以前的皇帝没有实体)：给眼下有实体的皇帝补一件，不再花钱
+        if ((lesser == null || lesser.shouldbe_removed) && empire.data.imperial_seal_lesser_held)
+        {
+            lesser = Wear(emperor, null, LesserId, string.Format(LM.Get("imperial_seal_lesser_name"), empire.GetEmpireName()));
+            if (lesser != null) empire.data.imperial_seal_lesser_item_id = lesser.getID();
+            empire.AddMandate(LesserMandate);
+            return;
+        }
         if (lesser == null || lesser.shouldbe_removed)
         {
             empire.data.imperial_seal_lesser_item_id = -1L;
@@ -319,6 +374,7 @@ public static class ImperialSealSystem
             lesser = Wear(emperor, null, LesserId, string.Format(LM.Get("imperial_seal_lesser_name"), empire.GetEmpireName()));
             if (lesser == null) return;
             empire.data.imperial_seal_lesser_item_id = lesser.getID();
+            empire.data.imperial_seal_lesser_held = true;
             Announce(empire, string.Format(LM.Get("imperial_seal_lesser_history"), empire.GetEmpireFullName(), lesser.getName()));
         }
         else Wear(emperor, lesser, LesserId, lesser.getName());
@@ -336,9 +392,14 @@ public static class ImperialSealSystem
             _world = World.world;
             Reconciled.Clear();
         }
-        if (state.imperial_seal_item_id <= 0) return;
+        // 还没有玉玺(没造过、账上也不归谁)
+        bool recorded = state.imperial_seal_made || state.imperial_seal_empire_id > 0 || state.imperial_seal_kingdom_id >= 0 ||
+                        state.imperial_seal_lost_since >= 0d;
+        if (state.imperial_seal_item_id <= 0 && !recorded) return;
         double now = World.world.getCurWorldTime();
-        string key = state.imperial_seal_item_id.ToString();
+        // 只记账、没有装备的按状态对象认(每个天下一份)
+        string key = state.imperial_seal_item_id > 0 ? state.imperial_seal_item_id.ToString()
+            : "data:" + global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(state);
         if (Reconciled.TryGetValue(key, out double at) && now >= at && Date.getYearsSince(at) < 1) return;
         Reconciled[key] = now;
         Item item = ItemOf(state.imperial_seal_item_id);
@@ -351,6 +412,19 @@ public static class ImperialSealSystem
         {
             place = owner.city ?? owner.kingdom?.capital;
             realm = RealmOf(owner.kingdom);
+        }
+        // 没人佩着：账上的持有者(帝国，或还没称帝的王国)还在、君主没有实体的，玉玺照旧在它手里(只记账，不看装备落在哪座城库)
+        else if (Alive(holder) && holder.EmperorPerson.Virtual)
+        {
+            place = holder.CoreKingdom?.capital;
+            realm = holder;
+        }
+        else if (state.imperial_seal_empire_id <= 0 && state.imperial_seal_kingdom_id >= 0 &&
+                 World.world.kingdoms.get(state.imperial_seal_kingdom_id) is Kingdom keeper && keeper.data != null &&
+                 !keeper.isRekt() && keeper.RulerPerson().Virtual)
+        {
+            place = keeper.capital;
+            realm = RealmOf(keeper);
         }
         else if (item?.getCity() != null)
         {
@@ -367,8 +441,7 @@ public static class ImperialSealSystem
             place = World.world.cities.get(state.imperial_seal_city_id);
             realm = RealmOf(place?.kingdom);
         }
-        if (Alive(realm) && Huaxia(CultureService.GetEmpireDefaultCulture(realm)) && realm.Emperor?.data != null &&
-            realm.Emperor.isAlive())
+        if (Alive(realm) && Huaxia(CultureService.GetEmpireDefaultCulture(realm)) && realm.EmperorPerson.Alive)
             Give(realm, announce: realm != holder);
         // 佩着它的人、存着它的城归一个还没称帝的华夏王国
         else if (!GiveKingdom(state, owner?.data != null && owner.isAlive() ? owner.kingdom : place?.kingdom,

@@ -37,16 +37,23 @@ public static class AdministrationReorganizationSystem
     public static bool IsRunning(Empire empire) => empire != null && Active.Contains(empire.id);
     public static void ResetWorldState() { Pending.Clear(); Active.Clear(); }
 
-    public static bool CanPropose(Actor actor) => actor != null && !actor.isRekt() && actor.isKing() &&
-        actor.kingdom?.GetEmpire() is Empire empire && empire.Emperor == actor && actor.kingdom == empire.CoreKingdom &&
+    // 皇帝按人认(纯数据君主落成的实体 isKing 是假、Empire.Emperor 是空，见 KingdomRulers)
+    public static bool CanPropose(Actor actor) => actor != null && !actor.isRekt() &&
+        KingdomRulers.RealmOf(actor) is Kingdom realm && CanPropose(realm);
+
+    // 按国判(皇帝多半没有实体)：帝国核心国、皇帝在位
+    public static bool CanPropose(Kingdom kingdom) => kingdom?.GetEmpire() is Empire empire && empire.CoreKingdom == kingdom &&
+        empire.EmperorPerson.Alive &&
         CanContinue(empire) && !empire.data.administrative_reorganization_pending;
 
-    public static bool ShouldPropose(Actor actor) => CanPropose(actor) &&
+    public static bool ShouldPropose(Actor actor) => KingdomRulers.RealmOf(actor) is Kingdom realm && ShouldPropose(realm);
+
+    public static bool ShouldPropose(Kingdom kingdom) => CanPropose(kingdom) &&
         // 历史剧本不每五年自动把各道、省改成通用法理分区；玩家仍可通过 CanPropose 明确发动重组。
         !WorldMap.WorldMapWilderness.FixedLayout &&
-        !WorldMap.WorldMapWilderness.HasPreservedAdministration(actor.kingdom.GetEmpire()) &&
-        (actor.kingdom.GetEmpire().data.last_administrative_reorganization_timestamp < 0 ||
-         Date.getYearsSince(actor.kingdom.GetEmpire().data.last_administrative_reorganization_timestamp) >= 5);
+        !WorldMap.WorldMapWilderness.HasPreservedAdministration(kingdom.GetEmpire()) &&
+        (kingdom.GetEmpire().data.last_administrative_reorganization_timestamp < 0 ||
+         Date.getYearsSince(kingdom.GetEmpire().data.last_administrative_reorganization_timestamp) >= 5);
 
     public static bool CanContinue(Empire empire) => empire?.data != null && !empire.isRekt() &&
         !empire.IsArchived() && empire.CoreKingdom != null && !empire.CoreKingdom.isRekt() &&
@@ -56,7 +63,14 @@ public static class AdministrationReorganizationSystem
     public static bool Begin(Actor actor)
     {
         if (!CanPropose(actor)) return false;
-        Empire empire = actor.kingdom.GetEmpire();
+        return Begin(KingdomRulers.RealmOf(actor));
+    }
+
+    // 按国发起(君主大政、谋划都可以不落成皇帝)
+    public static bool Begin(Kingdom kingdom)
+    {
+        if (!CanPropose(kingdom)) return false;
+        Empire empire = kingdom.GetEmpire();
         empire.data.administrative_reorganization_pending = true;
         empire.data.administrative_reorganization_explicit = true;
         Resume(empire);

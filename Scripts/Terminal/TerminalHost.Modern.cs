@@ -377,7 +377,7 @@ public static partial class TerminalHost
         {
             if (!FirmsWant.TryRemove(key, out string what)) continue;
             string token = key.Substring(0, key.IndexOf('|'));
-            if (!SeatByToken.TryGetValue(token, out Seat seat) || seat.Ruler == null || seat.Realm == null) continue;
+            if (!SeatByToken.TryGetValue(token, out Seat seat) || !seat.Held || seat.Realm == null) continue;
             try
             {
                 FirmsReady[key] = FirmsBundle(seat, what).ToString(Newtonsoft.Json.Formatting.None);

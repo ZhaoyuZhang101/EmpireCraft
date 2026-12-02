@@ -109,11 +109,11 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
         }
         foreach (var k in empire.kingdoms_list.ToList())
         {
-            if (k == null || k.isRekt() || !k.hasKing() || k.king == null) continue;
+            if (k == null || k.isRekt() || !k.HasRulerPerson()) continue;
             if (k.IsEmpire()) continue;
             if (!RebellionSystem.CanAttempt(k) || !CityStabilitySystem.CanRise(k.capital)) continue;
             if (k == pKingdom) continue;
-            if (!k.king.HasFaction()) continue;
+            if (!RulerViews.HasFaction(k.RulerPerson(), empire)) continue;
             if (k.GetHighestFactionRatio()!=faction) continue;
             if (k.getRenown()>pKingdom.getRenown()) continue;
             int joiningCityCount = k.cities?.Count ?? 0;

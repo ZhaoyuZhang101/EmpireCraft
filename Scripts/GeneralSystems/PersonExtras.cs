@@ -218,6 +218,8 @@ public static class PersonExtras
             Merge(ref data.banned_office_kingdom_ids, kept.banned_office_kingdom_ids);
         }
         Remap(previousId, actor);
+        // 共主兼领的君位上只挂着编号(不在扩展数据的"在任"里)：一并改记(见 KingdomRulers.OnRekeyed)
+        KingdomRulers.OnRekeyed(previousId, now);
         // 任上者换了编号：派系那边按帧缓存的没有实体的任上者作废(见 FactionPeople.VirtualHolders)
         if (serving) FactionPeople.InvalidateHolders();
         EmpireCraft.Scripts.Data.Person person = People.Get(previousId);

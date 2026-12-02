@@ -37,7 +37,7 @@ public static class FactionRebelNaming
         {
             Kingdom only = list[0];
             string title = Title(only);
-            string who = KindOf(only, title) == Kind.Prince ? title : only.king?.getName();
+            string who = KindOf(only, title) == Kind.Prince ? title : only.RulerPerson().Name;
             if (string.IsNullOrWhiteSpace(who)) who = !string.IsNullOrWhiteSpace(title) ? title : only.GetKingdomName();
             return string.Format(LM.Get("faction_rebellion_war_name"), who);
         }
@@ -70,9 +70,9 @@ public static class FactionRebelNaming
     {
         string title = Title(kingdom);
         if (KindOf(kingdom, title) == Kind.Prince && title.Length > 1) return title.Substring(0, 1);
-        Actor king = kingdom.king;
-        string surname = king == null ? null : SurnameInheritanceSystem.SurnameOf(king.GetPersonalIdentity());
-        string name = king?.getName();
+        PersonView king = kingdom.RulerPerson();
+        string surname = king.Exists ? SurnameInheritanceSystem.SurnameOf(king.Identity) : null;
+        string name = king.Exists ? king.Name : null;
         if (string.IsNullOrWhiteSpace(surname) && !string.IsNullOrEmpty(name)) surname = name.Substring(0, 1);
         return surname;
     }

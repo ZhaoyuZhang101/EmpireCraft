@@ -93,7 +93,8 @@ public sealed class SchemeContext
     public Empire Empire => FactionPeople.EmpireOf(Person) ?? Realm?.GetEmpire();
 
     // 发起人是本国之主(以前的 actor.kingdom.king == actor)
-    public bool RulesRealm => Realm?.data != null && !Realm.isRekt() && Realm.king?.data != null && Realm.king.data.id == Person.Id;
+    // 按人认：原版 king 实体，或君主改纯数据的国里国官职的任上者(见 KingdomRulers)
+    public bool RulesRealm => Realm?.data != null && !Realm.isRekt() && KingdomRulers.IsRulerOf(Person, Realm);
 
     public bool Is(SchemeRole role) => (Role & role) != 0;
 
@@ -262,7 +263,9 @@ public static partial class DecisionSystem
         SchemeRole roles = SchemeRole.None;
         Actor body = person.Body;
         long id = person.Id;
-        if ((wanted & SchemeRole.King) != 0 && (body != null ? body.isKing() : person.Kingdom?.king?.data != null && person.Kingdom.king.data.id == id))
+        // 君主：原版 king 实体，或君主改纯数据的国里国官职的任上者(没有实体也认，见 KingdomRulers)
+        if ((wanted & SchemeRole.King) != 0 && (person.IsKing ||
+                body == null && person.Kingdom?.king?.data != null && person.Kingdom.king.data.id == id))
             roles |= SchemeRole.King;
         // 城主：原版城主实体，或纯净地图下城官职的任上者(多是纯数据人，落成了原版 City.leader 也是空的，见 CityLeaders)
         if ((wanted & SchemeRole.CityLeader) != 0 && person.IsCityLeader)

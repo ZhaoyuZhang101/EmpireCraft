@@ -207,7 +207,7 @@ public static class PartyBanSystem
             : party.CentralRatio / 100f;
         float authority = Mathf.Clamp01(-PartySystem.GetPosition(party.Ideology).y / 75f);
         PersonView leader = party.GetLeaderPerson();
-        bool personalRule = leader.Exists && empire.Emperor != null && leader.Id == empire.Emperor.id;
+        bool personalRule = leader.Exists && empire.HasEmperorPerson() && leader.Id == empire.EmperorPerson.Id;
         float years = state.ruling_streak_party_id == party.GetID() && state.ruling_streak_since >= 0d
             ? Mathf.Min(20f, Date.getYearsSince(state.ruling_streak_since))
             : 0f;
@@ -584,8 +584,8 @@ public static class PartyBanSystem
 
     private static bool MonarchWouldConcede(Empire empire)
     {
-        Actor ruler = empire?.Emperor;
-        if (ruler == null) return true; // 无主/摄政：朝廷无力弹压，被迫让步
+        PersonView ruler = empire == null ? default : empire.EmperorPerson;
+        if (!ruler.Exists) return true; // 无主/摄政：朝廷无力弹压，被迫让步
         switch (RulerQualitySystem.Of(ruler))
         {
             case RulerQualitySystem.Grade.Wise:    // 明君顺势立宪

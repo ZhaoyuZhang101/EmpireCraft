@@ -30,14 +30,15 @@ public static class ConsortKinSystem
 
     public static SpecificClan ConsortClan(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
-        if (emperor?.data == null) return null;
+        // 皇帝按人认(纯数据皇帝没有实体：皇后只看族谱上的正室，见 KingdomRulers)
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        if (!emperor.Exists) return null;
         SpecificClan royal = empire.EmpireSpecificClan;
         // 太后、皇后没有实体的看族谱上的宗族(不落成)：皇后先看原版配偶，没有再看族谱上在世的正室
         // (没有实体的储君按族谱娶的，即位后还没落成)
         PersonView dowager = empire.EmpressDowagerPerson();
-        Actor empress = emperor.lover;
-        PersonalClanIdentity self = emperor.GetPersonalIdentity();
+        Actor empress = emperor.Body?.lover;
+        PersonalClanIdentity self = emperor.Identity;
         PersonalClanIdentity wife = empress?.data == null && self != null && self.hasLover()
             ? SpecificClanManager.getPerson(self.lover.identity) : null;
         foreach (SpecificClan clan in new[]
@@ -76,7 +77,7 @@ public static class ConsortKinSystem
             return default;
         }
         PersonView dowager = empire.EmpressDowagerPerson();
-        long empressIdentity = empire.Emperor?.GetPersonalIdentity()?.lover.identity ?? -1L;
+        long empressIdentity = empire.EmperorPerson.Identity?.lover.identity ?? -1L;
         onMap = clan.AllAliveMembers?.Where(actor => Fit(empire, actor, dowager.Body)).OrderByDescending(actor => actor.renown)
             .FirstOrDefault();
         // 族谱先筛与落成后复核(Fit 里的 CanServeOffice)同口径：在押、本人或祖上被禁锢的不算，免得每月落成又并回
@@ -107,10 +108,10 @@ public static class ConsortKinSystem
 
     private static bool Fit(Empire empire, Actor actor, Actor dowager)
     {
-        Actor emperor = empire.Emperor;
+        Actor emperor = empire.EmperorBody;
         return actor?.data != null && !actor.isRekt() && actor.isAlive() &&
                actor.isAdult() && actor != dowager && actor != emperor?.lover &&
-               actor != emperor && !actor.isKing() &&
+               actor != emperor && !actor.IsRulerPerson() &&
                actor.kingdom?.GetEmpire() == empire &&
                actor.CanServeOffice(empire.CoreKingdom);
     }
@@ -153,10 +154,10 @@ public static class ConsortKinSystem
 
     public static bool Backed(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
-        if (emperor?.data == null) return false;
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        if (!emperor.Exists) return false;
         // 宗室外戚一派独大时外戚随时有撑腰(见 FactionBalanceSystem)
-        return RulerQualitySystem.IsBad(emperor) || emperor.getAge() < YoungEmperor && empire.EmpressDowagerPerson().Alive ||
+        return RulerQualitySystem.IsBad(emperor) || emperor.Age < YoungEmperor && empire.EmpressDowagerPerson().Alive ||
                FactionBalanceSystem.BacksConsortKin(empire);
     }
 
@@ -171,15 +172,15 @@ public static class ConsortKinSystem
         {
             if (empire?.data == null || !empire.data.powerful_minister_is_consort_kin) return;
             // 外戚权臣按人认(纯净地图下多半没有实体，不落成)
-            Actor emperor = empire.Emperor;
+            PersonView emperor = empire.EmperorPerson;
             PersonView kin = CourtSystem.MinisterPerson(empire);
-            if (emperor?.data == null || !emperor.isAlive() || !emperor.isAdult() || !kin.Alive ||
+            if (!emperor.Alive || !emperor.Adult || !kin.Alive ||
                 RulerQualitySystem.Indulgent(emperor)) return;
-            float chance = PurgeBase + Mathf.Clamp((emperor.stats["stewardship"] - 10f) * 0.01f, -0.04f, 0.1f);
+            float chance = PurgeBase + Mathf.Clamp(((emperor.Body != null ? emperor.Body.stats["stewardship"] : emperor.Stat("stewardship")) - 10f) * 0.01f, -0.04f, 0.1f);
             if (RulerQualitySystem.Of(emperor) == RulerQualitySystem.Grade.Weak) chance *= 0.5f;
             if (UnityEngine.Random.value >= chance) return;
             float success = Mathf.Clamp(0.35f + empire.Mandate / 200f - empire.data.powerful_minister_progress / 300f +
-                                        (emperor.renown - kin.Renown) / 2000f, 0.1f, 0.85f);
+                                        (emperor.Renown - kin.Renown) / 2000f, 0.1f, 0.85f);
             if (UnityEngine.Random.value < success) Purge(empire, emperor, kin);
             else Backfire(empire, emperor, kin);
         }
@@ -189,7 +190,7 @@ public static class ConsortKinSystem
         }
     }
 
-    private static void Purge(Empire empire, Actor emperor, PersonView kin)
+    private static void Purge(Empire empire, PersonView emperor, PersonView kin)
     {
         string kinName = kin.Name;
         Kingdom core = empire.CoreKingdom;
@@ -199,20 +200,20 @@ public static class ConsortKinSystem
         kin.BanFromOffice(empire.id);
         empire.ResetPowerfulMinister();
         empire.AddMandate(5);
-        string text = string.Format(LM.Get("history_consort_purged"), emperor.getName(), kinName, MoneyDisplay.Format(fortune));
-        empire.RecordHistory(directContent: text, actorId: emperor.id);
-        emperor.RecordPersonalHistory(text, relatedActorId: kin.Id);
-        kin.Note(text, relatedActorId: emperor.id);
+        string text = string.Format(LM.Get("history_consort_purged"), emperor.Name, kinName, MoneyDisplay.Format(fortune));
+        empire.RecordHistory(directContent: text, actorId: emperor.Id);
+        emperor.Note(text, relatedActorId: kin.Id);
+        kin.Note(text, relatedActorId: emperor.Id);
         TranslateHelper.LogEventMessage(text, core);
     }
 
-    private static void Backfire(Empire empire, Actor emperor, PersonView kin)
+    private static void Backfire(Empire empire, PersonView emperor, PersonView kin)
     {
         empire.data.powerful_minister_progress = Math.Min(100, empire.data.powerful_minister_progress + 25);
         empire.AddMandate(-10);
-        string text = string.Format(LM.Get("history_consort_purge_failed"), emperor.getName(), kin.Name);
-        empire.RecordHistory(directContent: text, actorId: emperor.id);
-        emperor.RecordPersonalHistory(text, relatedActorId: kin.Id);
+        string text = string.Format(LM.Get("history_consort_purge_failed"), emperor.Name, kin.Name);
+        empire.RecordHistory(directContent: text, actorId: emperor.Id);
+        emperor.Note(text, relatedActorId: kin.Id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
     }
 

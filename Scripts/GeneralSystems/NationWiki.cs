@@ -256,7 +256,7 @@ public static class NationWiki
         for (int i = 0; i < past.Count; i++)
         {
             LeaderEntry entry = past[i];
-            bool current = kingdom.king != null && entry.id == kingdom.king.getID() && i == past.Count - 1;
+            bool current = kingdom.HasRulerPerson() && entry.id == kingdom.RulerPerson().Id && i == past.Count - 1;
             double stop = entry.timestamp_end > 0d ? entry.timestamp_end : i + 1 < past.Count ? past[i + 1].timestamp_ago : -1d;
             int span = stop > 0d && entry.timestamp_ago >= 0d ? Math.Max(1, (int)((stop - entry.timestamp_ago) / YearTime)) : 0;
             string from = entry.timestamp_ago >= 0d ? Year(entry.timestamp_ago) : "?";
@@ -322,7 +322,7 @@ public static class NationWiki
     private static string RulerNow(Kingdom kingdom, FallenEmpireRecord fallen, EmpireCraftHistory last)
     {
         if (fallen != null) return string.IsNullOrWhiteSpace(fallen.last_ruler) ? last?.emperor ?? "" : fallen.last_ruler;
-        if (kingdom?.king != null && !kingdom.king.isRekt()) return kingdom.king.getName();
+        if (kingdom.HasRulerPerson()) return kingdom.RulerPerson().Name;
         return "";
     }
 

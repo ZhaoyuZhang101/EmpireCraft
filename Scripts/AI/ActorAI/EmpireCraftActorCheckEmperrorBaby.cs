@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using System;
 using System.Linq;
 using ai.behaviours;
@@ -13,7 +14,7 @@ public class EmpireCraftActorCheckEmperorBaby: GameAIActorBase
 
     public override BehResult execute(Actor pActor)
     {
-        if (!pActor.IsEmperor()) return BehResult.Continue;
+        if (!pActor.IsEmperorPerson()) return BehResult.Continue;
         if (!pActor.hasLover()) return BehResult.Continue;
         if (!pActor.isAdult()) return BehResult.Continue;
         if (!pActor.HasSpecificClan()) return BehResult.Continue;

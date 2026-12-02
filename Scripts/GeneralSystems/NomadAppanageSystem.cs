@@ -25,8 +25,10 @@ public static class NomadAppanageSystem
     private const int MinCities = 2, MaxSplits = 3, ZonesPerCity = 200;
     private const float BaseChance = 0.3f, PerCity = 0.1f, MaxChance = 0.7f, CooldownYears = 15f;
 
-    // 换了君主的国 → 新汗；setKing 补丁里不当场立国(原版可能正遍历国家列表)，下一帧由 Tick 分
-    private static readonly Dictionary<long, long> Pending = new();
+    // 换了君主的国 → 新汗；即位入口里不当场立国(原版可能正遍历国家列表)，下一帧由 Tick 分。
+    // 新汗记族谱身份、连带当时的编号：君主改纯数据的国里带着实体即位的转眼就并回(KingdomRulers.FoldIdle)，编号作废，
+    // 以前按编号去找实体找不到，这一回分帐就漏了；结算时按人对上、还在位才请他出面(落成，办完并回)
+    private static readonly Dictionary<long, (long unit, long identity)> Pending = new();
     private static object _world;
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
@@ -34,7 +36,16 @@ public static class NomadAppanageSystem
     // 不是帝国的国家换了君主(KingdomPatch)
     public static void OnChieftainSucceeded(Kingdom kingdom, Actor khan)
     {
-        if (kingdom?.data != null && khan?.data != null) Pending[kingdom.id] = khan.id;
+        if (kingdom?.data != null && khan?.data != null)
+            Pending[kingdom.id] = (khan.id, khan.GetPersonalIdentity()?.id ?? -1L);
+    }
+
+    // 没有实体的人即位(见 KingdomRulers 的即位入口)
+    public static void OnChieftainSucceeded(Kingdom kingdom, PersonView khan)
+    {
+        if (kingdom?.data == null || !khan.Exists) return;
+        if (khan.Body != null) OnChieftainSucceeded(kingdom, khan.Body);
+        else Pending[kingdom.id] = (khan.Id, khan.Identity?.id ?? -1L);
     }
 
     // 每帧(EmpireCraftStrategicScheduler)
@@ -48,27 +59,38 @@ public static class NomadAppanageSystem
         if (Pending.Count == 0 || World.world == null) return;
         var due = Pending.ToList();
         Pending.Clear();
-        foreach ((long kingdomId, long khanId) in due)
+        foreach ((long kingdomId, (long khanId, long identityId)) in due)
         {
             Kingdom kingdom = World.world.kingdoms.get(kingdomId);
-            Actor khan = World.world.units.get(khanId);
+            Actor khan = null;
+            bool fresh = false;
             try
             {
-                if (khan == null || kingdom?.king != khan || !Due(kingdom, khan)) continue;
+                if (!Alive(kingdom)) continue;
+                // 还是那位新汗在位(按编号或族谱身份对上)才分；先掷骰(Due)再请他出面，不为分不成的白白落成
+                PersonView ruler = kingdom.RulerPerson();
+                if (!ruler.Exists || !ruler.Alive ||
+                    ruler.Id != khanId && (identityId <= 0 || ruler.Identity?.id != identityId) || !Due(kingdom)) continue;
+                khan = KingdomRulerSummon.Take(kingdom, null, out fresh);
+                if (khan == null) continue;
                 Partition(kingdom, khan);
             }
             catch (Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][诸子分帐] {kingdom?.GetKingdomName()} 结算失败: {exception.Message}");
             }
+            finally
+            {
+                if (khan != null) KingdomRulerSummon.Release(khan, fresh);
+            }
         }
     }
 
-    private static bool Due(Kingdom kingdom, Actor khan)
+    private static bool Due(Kingdom kingdom)
     {
         // 不许自立(见 SecessionGate)：分出的帐独立，不分
         if (SecessionGate.Forbids("诸子分帐", kingdom.GetKingdomName())) return false;
-        if (!Alive(kingdom) || khan?.data == null || World.world == null || kingdom.IsInEmpire() || kingdom.capital == null ||
+        if (!Alive(kingdom) || World.world == null || kingdom.IsInEmpire() || kingdom.capital == null ||
             !KingdomExtension.IsTrueNomad(kingdom) || Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return false;
         int cities = kingdom.cities?.Count ?? 0;
         if (cities < MinCities || kingdom.getWars().Any(war => war != null && !war.hasEnded()) ||
@@ -129,7 +151,7 @@ public static class NomadAppanageSystem
     }
 
     private static bool FitBrother(Kingdom kingdom, Actor actor) =>
-        actor?.data != null && !actor.isRekt() && actor.isAlive() && !actor.isKing() && actor.kingdom == kingdom &&
+        actor?.data != null && !actor.isRekt() && actor.isAlive() && !actor.IsRulerPerson() && actor.kingdom == kingdom &&
         !RealisticAgeSystem.IsMinor(actor) && actor.isUnitFitToRule();
 
     // 新汗的兄弟(先汗诸子)：成年、不是君主、在本国，年长的在前。纯净地图下兄弟多是虚拟族人(以前地图上没有就交给当地首领立国)：

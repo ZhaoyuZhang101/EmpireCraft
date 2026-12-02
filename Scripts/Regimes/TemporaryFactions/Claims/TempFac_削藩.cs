@@ -56,9 +56,11 @@ public class TempFac_削藩 : TemporaryFaction
         var target = empire.kingdoms_list.ToList().Find(k =>
         {
             if (k == null || k.isRekt() || k == actor || k == empire.CoreKingdom) return false;
-            if (!k.hasKing()) return false;
-            if (k.king.GetFaction()==GetFaction()) return false;
-            if (k.king.renown>actor.king.renown) return false;
+            // 藩王按人认(没有实体的国君也削得到，见 KingdomRulers)
+            PersonView lord = k.RulerPerson();
+            if (!lord.Exists) return false;
+            if (RulerFaction(k, empire)==GetFaction()) return false;
+            if (lord.Renown>actor.RulerPerson().Renown) return false;
             if (k.GetRegime().GetLeaderSelectMethod() != LeaderSelectMethod.Succession) return false;
             return true;
         });

@@ -1902,7 +1902,7 @@ public class PersonalClanIdentity
     {
         Actor actor = _actor;
         Empire empire = actor?.GetEmpire();
-        if (actor == null || empire == null || empire.Emperor != actor || !empire.HasYearName() ||
+        if (actor == null || empire == null || !KingdomRulers.IsRulerOf(PersonView.Of(actor), empire.CoreKingdom) || !empire.HasYearName() ||
             empire.data.newEmperor_timestamp < 0) return;
 
         string content = string.Format(LM.Get("personal_history_new_year_name"), empire.data.year_name);

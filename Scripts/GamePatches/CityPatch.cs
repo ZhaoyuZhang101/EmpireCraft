@@ -349,7 +349,8 @@ public class CityPatch : GamePatch
         var sameCultureFactor = (__instance.kingdom?.GetEmpireCraftCulture()==pKingdom.GetEmpireCraftCulture())?2:0;
         mandateAddition *= sameCultureFactor;
         var kingDeathAddition = 0;
-        if (__instance.kingdom == null || !__instance.kingdom.hasKing() || __instance.kingdom.king == null || __instance.kingdom.king.isRekt() || !__instance.kingdom.king.isAlive())
+        // 无君之国的城好占：君主按人认(君主改纯数据的国原版 king 留空，不认的话各城常年多这 20，见 KingdomRulers)
+        if (__instance.kingdom == null || !EmpireCraft.Scripts.GeneralSystems.KingdomRulers.HasRulerPerson(__instance.kingdom))
         {
             kingDeathAddition = 20;
         }
@@ -577,12 +578,23 @@ public class CityPatch : GamePatch
                 if (__instance.isCapitalCity())
                 {
                     var empire = joinAfterCapture.GetEmpire();
-                    var newEmperor = joinAfterCapture.king;
-                    if (newEmperor != null&&SpecificClanManager.SameLineage(newEmperor.GetSpecificClan(), empire.EmpireSpecificClan))
+                    // 同宗藩王入继大统：藩王按人认(君主改纯数据的国原版 king 恒为空，见 KingdomRulers——以前读 king，
+                    // 打下京城的藩王永远落到下面削藩那一支)。宗族看实体的，没有实体看族谱；要他登基时才落成，
+                    // 落成不了的按人把主位挪到中央(Relocate：不是兼领，藩国的城随后并入中央、藩国就没了)
+                    PersonView claimant = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RulerPerson(joinAfterCapture);
+                    SpecificClan claimantClan = claimant.Body != null ? claimant.Body.GetSpecificClan() : claimant.Identity?._specificClan;
+                    if (claimant.Exists && claimant.Alive && SpecificClanManager.SameLineage(claimantClan, empire.EmpireSpecificClan))
                     {
-                        TranslateHelper.LogRoyalKingBecomeEmperor(empire, joinAfterCapture.GetMainTitle()??joinAfterCapture.capital.GetTitle(), newEmperor);
-                        empire.CoreKingdom.GetOffice().meta_object = empire.CoreKingdom;
-                        empire.CoreKingdom.GetOffice().SetActor(newEmperor);
+                        Actor newEmperor = KingdomRulerSummon.Take(joinAfterCapture, null, out bool freshEmperor);
+                        if (newEmperor != null)
+                        {
+                            TranslateHelper.LogRoyalKingBecomeEmperor(empire, joinAfterCapture.GetMainTitle()??joinAfterCapture.capital.GetTitle(), newEmperor);
+                            EmpireCraft.Scripts.GeneralSystems.KingdomRulers.Seat(empire.CoreKingdom)?.SetActor(newEmperor);
+                            // 没坐上的(过不了任官门槛)并回；坐上了的留给王位检查见他闲着再并(KingdomRulers.FoldIdle)
+                            if (!EmpireCraft.Scripts.GeneralSystems.KingdomRulers.IsRulerOf(PersonView.Of(newEmperor), empire.CoreKingdom))
+                                KingdomRulerSummon.Release(newEmperor, freshEmperor);
+                        }
+                        else EmpireCraft.Scripts.GeneralSystems.KingdomRulers.Relocate(empire.CoreKingdom, claimant);
                         // 选帝制下当选者带着自家领国成为中央(见 HolyRomanSystem)，此时不用再并城
                         if (joinAfterCapture != empire.CoreKingdom)
                             joinAfterCapture.cities.ToList().ForEach(c=>c.joinAnotherKingdom(empire.CoreKingdom));
@@ -1187,7 +1199,8 @@ public class CityPatch : GamePatch
     public static bool makeOwnKingdom(City __instance, Actor pActor, bool pRebellion, bool pFellApart, ref Kingdom __result)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
-        if (__instance == null || pActor == null)
+        // 不传立国者：只有君主改纯数据的世界里成立(不要实体的建国，见 KingdomFounding)，别的照旧不建
+        if (__instance == null || pActor == null && !EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Available(__instance))
         {
             return false;
         }
@@ -1199,10 +1212,16 @@ public class CityPatch : GamePatch
             return false;
         }
         // 非文明单位不能当建国者：换城里一个文明居民，找不到就不建
-        if (!pActor.CanFoundCivKingdom())
+        if (pActor == null || !pActor.CanFoundCivKingdom())
         {
-            pActor = __instance.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAdult());
-            if (pActor == null) return false;
+            pActor = pActor == null ? null : __instance.units?.FirstOrDefault(actor => actor.CanFoundCivKingdom() && actor.isAdult());
+            if (pActor == null)
+            {
+                // 城里没有合用的实体(纯净地图下的常态)：君主改纯数据的世界里由城主这个人出面立国，不落成(见 KingdomFounding)；
+                // 没启用的照旧不建
+                __result = EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Raise(__instance, default, pRebellion, pFellApart);
+                return false;
+            }
         }
 
         string pHappinessEvent = null;
@@ -1224,11 +1243,29 @@ public class CityPatch : GamePatch
         __instance.removeFromCurrentKingdom();
         __instance.removeLeader();
         pActor.ClearDisposedKingdom();
-        Kingdom kingdom = World.world.kingdoms.makeNewCivKingdom(pActor);
-        kingdom.copyMetasFromOtherKingdom(pKingdom);
-        kingdom.generateColor();
-        __instance.newForceKingdomEvent(__instance.units, __instance._boats, kingdom, pHappinessEvent);
-        __instance.setKingdom(kingdom);
+        // 立国者的就任推迟到城挂上、立国出身记好之后(见 KingdomRulers.NewCivRealm；没翻开关的照旧在原版里当场 setKing)。
+        // 从这里到城挂上新国之间城已离了旧国：半路抛错的把城还回去，不留没挂上新国的城(见 KingdomFounding.Restore)
+        Kingdom kingdom = null;
+        try
+        {
+            kingdom = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.NewCivRealm(pActor);
+            kingdom.copyMetasFromOtherKingdom(pKingdom);
+            kingdom.generateColor();
+            __instance.newForceKingdomEvent(__instance.units, __instance._boats, kingdom, pHappinessEvent);
+            __instance.setKingdom(kingdom);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft] 立国：{__instance.data?.name} 自立半路出错，城还给 {pKingdom?.data?.name}：{exception}");
+            EmpireCraft.Scripts.GeneralSystems.KingdomFounding.Restore(__instance, pKingdom, kingdom, pActor);
+            if (pRebellion)
+            {
+                World.world.game_stats.data.citiesRebelled--;
+                World.world.map_stats.citiesRebelled--;
+            }
+            __result = null;
+            return false;
+        }
         __instance.switchedKingdom();
         kingdom.setCityMetas(__instance);
         // 叛乱自立的取当地之俗(见 CultureService.ApplyLocalCulture)
@@ -1236,6 +1273,8 @@ public class CityPatch : GamePatch
         kingdom.RememberRebellionOrigin(rebellionOrigin);
         // 立国出身：从共和国分出、共和派起事的一立国就是现代政体，从君主国割据的照旧君主(见 StateModernization)
         EmpireCraft.Scripts.GeneralSystems.StateModernization.MarkFounding(kingdom, pKingdom, pActor, pRebellion);
+        // 城挂上了、出身记好了：这时才定都、就任(国官职与政体这一刻才建，读得到立国出身；新君搬到立国之城)
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulers.CompleteFounding(kingdom, __instance);
         if (pRebellion) kingdom.SetRebellionOriginCityValue(rebellionOriginValue);
         // 分封制的诸侯国里起事：一城一邑的小乱(见 PettyRebellion)
         if (pRebellion) EmpireCraft.Scripts.GeneralSystems.PettyRebellion.Mark(kingdom, pKingdom);

@@ -135,7 +135,7 @@ public static class PuppetStateSystem
             puppet.SetCustomCountryName(name);
         }
         foreach (Actor follower in (followers ?? Enumerable.Empty<Actor>())
-                 .Where(actor => actor?.data != null && !actor.isRekt() && actor != leader && actor.isAdult() && !actor.isKing()).ToList())
+                 .Where(actor => actor?.data != null && !actor.isRekt() && actor != leader && actor.isAdult() && !actor.IsRulerPerson()).ToList())
         {
             Detach(follower);
             if (follower.kingdom != puppet) follower.joinKingdom(puppet);
@@ -157,7 +157,7 @@ public static class PuppetStateSystem
             if (party != null) return party.Ideology;
             return WarlordEraSystem.GovernmentIdeology(empire);
         }
-        return master?.king != null ? IdeologyPopulationSystem.Get(master.king) : PartyIdeology.Centrism;
+        return master.HasRulerPerson() ? RulerPersonText.IdeologyOf(master.RulerPerson()) : PartyIdeology.Centrism;
     }
 
     // 傀儡奉行主国的理念：元首与京城的官员、名人随之改；傀儡自己有政党的，由这一理念的党一党执政
@@ -166,16 +166,18 @@ public static class PuppetStateSystem
         if (puppet?.data == null || master?.data == null) return;
         PartyIdeology ideology = MasterIdeology(master);
         KingdomExtension.KingdomExtraData data = puppet.GetOrCreate();
-        if (data.puppet_ideology == ideology.ToString() && (puppet.king == null || IdeologyPopulationSystem.Get(puppet.king) == ideology)) return;
+        // 元首按人认(纯数据君主的立场记在扩展数据里，见 FactionPeople.SetIdeology)
+        PersonView head = puppet.RulerPerson();
+        if (data.puppet_ideology == ideology.ToString() && (!head.Exists || RulerPersonText.IdeologyOf(head) == ideology)) return;
         data.puppet_ideology = ideology.ToString();
-        if (puppet.king != null) IdeologyPopulationSystem.Set(puppet.king, ideology);
+        if (head.Exists) FactionPeople.SetIdeology(head, ideology);
         foreach (Actor actor in puppet.capital?.units?.ToList() ?? new List<Actor>())
             if (actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.kingdom == puppet && CityPopulationSystem.IsNotable(actor))
                 IdeologyPopulationSystem.Set(actor, ideology);
         Empire empire = puppet.GetEmpire();
         if (empire != null && empire.CoreKingdom == puppet && PartySystem.IsActive(empire))
         {
-            FixedFaction ruling = PartySystem.ScenarioFoundParty(empire, ideology, puppet.king, null);
+            FixedFaction ruling = PartySystem.ScenarioFoundParty(empire, ideology, puppet.RulerBody(), null);
             if (ruling != null) PartyBanSystem.Close(empire, ruling, Enumerable.Empty<FixedFaction>(), "party_ban_one_party_history");
         }
     }

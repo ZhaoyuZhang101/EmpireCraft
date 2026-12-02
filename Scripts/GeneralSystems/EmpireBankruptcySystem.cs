@@ -122,13 +122,13 @@ public static class EmpireBankruptcySystem
             if (lost >= budget || empire.isRekt() || core.isRekt()) break;
             bool jiedushi = member.GetKingdomType() == KingdomType.LvLing_jiedushi ||
                             member.GetKingdomType() == KingdomType.LvLing_duhufu;
-            bool autonomous = member.hasKing() && (jiedushi || IsAutonomous(member));
+            bool autonomous = member.HasRulerPerson() && (jiedushi || IsAutonomous(member));
             if (cityLevel && (!autonomous || !RebellionSystem.CanAttempt(member))) continue;
             Kingdom rebel = autonomous ? null : FindNearbyRebel(member, rebels);
             float factor = jiedushi ? JiedushiFactor
                 : autonomous ? AutonomousFactor
                 : rebel != null ? 1f
-                : member.hasKing() ? StrandedFactor : 0f;
+                : member.HasRulerPerson() ? StrandedFactor : 0f;
             if (UnityEngine.Random.value >= chance * factor) continue;
             if (rebel != null ? Defect(empire, member, rebel) : DeclareIndependence(empire, core, member)) lost++;
         }
@@ -159,7 +159,7 @@ public static class EmpireBankruptcySystem
     private static bool Defect(Empire empire, Kingdom member, Kingdom rebel)
     {
         string name = member.GetKingdomFullName();
-        Actor defector = member.king;
+        PersonView defector = member.RulerPerson();
         City capital = member.capital;
         int moved = 0;
         foreach (City city in member.cities.ToList().OrderBy(city => city == capital ? 1 : 0))
@@ -170,19 +170,20 @@ public static class EmpireBankruptcySystem
         }
         if (moved == 0) return false;
         // 举城投贼记在原来那一国之主身上(量刑天平的叛逆砝码)
-        if (defector?.data != null && !defector.isRekt()) EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.NoteDefiance(defector, true);
-        EventRecorder.Record(empire, actor: rebel.king, logKingdom: rebel, text: string.Format(
+        // (纯数据君主没有实体，直接记在族谱身份上，同 NoteDefiance)
+        EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.NoteDefiance(defector, true);
+        EventRecorder.Record(empire, person: rebel.RulerPerson(), logKingdom: rebel, text: string.Format(
             LM.Get("bankruptcy_defect_history"), empire.GetEmpireFullName(), name, rebel.GetKingdomFullName()));
         return true;
     }
 
     private static bool DeclareIndependence(Empire empire, Kingdom core, Kingdom member)
     {
-        if (!member.hasKing()) return false;
+        if (!member.HasRulerPerson()) return false;
         empire.leave(member);
         War war = DiplomacyHelpers.wars.newWar(member, core, WarTypeLibrary.normal);
         war?.SetEmpireWarType(EmpireWarType.地方独立);
-        EventRecorder.Record(empire, actor: member.king, logKingdom: member, text: string.Format(
+        EventRecorder.Record(empire, person: member.RulerPerson(), logKingdom: member, text: string.Format(
             LM.Get("bankruptcy_independence_history"), empire.GetEmpireFullName(), member.GetKingdomFullName()));
         return true;
     }

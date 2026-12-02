@@ -87,7 +87,7 @@ public static class BookNamingSystem
                 ? TechnologySystem.GetEraName(culture) : null,
             ["$dynasty$"] = dynasty,
             ["$year_name$"] = empire != null && empire.HasYearName() ? empire.data.year_name : null,
-            ["$emperor$"] = Tidy(empire?.Emperor?.getName()),
+            ["$emperor$"] = empire != null && empire.HasEmperorPerson() ? Tidy(empire.EmperorPerson.Name) : null,
             ["$past_emperor$"] = Tidy(PastEmperorName(past)),
             ["$past_year_name$"] = string.IsNullOrWhiteSpace(past?.year_name) ? null : past.year_name
         };

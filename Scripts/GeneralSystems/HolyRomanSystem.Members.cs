@@ -94,7 +94,7 @@ public static partial class HolyRomanSystem
     {
         Kingdom former = city?.kingdom;
         if (former == null || former.GetEmpire() != empire || city == former.capital) return null;
-        Actor leader = Burgher(city, former.king, out bool fresh);
+        Actor leader = Burgher(city, former.RulerBody(), out bool fresh);
         if (leader == null) return null;
         string cityName = city.GetCityName();
         Kingdom free = SpinOff(empire, city, leader, LeaderSelectMethod.Vote, EstateFreeCity);
@@ -114,11 +114,11 @@ public static partial class HolyRomanSystem
         fresh = false;
         List<Actor> locals = (city.units ?? new List<Actor>()).ToList()
             .Where(actor => actor?.data != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                            !actor.isKing() && actor.isUnitFitToRule()).ToList();
+                            !actor.IsRulerPerson() && actor.isUnitFitToRule()).ToList();
         return locals.Where(actor => actor.GetOrCreate().socialClass == SocialClass.Merchant)
                    .OrderByDescending(actor => actor.data.renown).FirstOrDefault()
                ?? locals.OrderByDescending(actor => actor.data.renown).FirstOrDefault()
-               ?? CityLeaderSummon.Take(city, actor => actor != exclude && actor.isAdult() && !actor.isKing() &&
+               ?? CityLeaderSummon.Take(city, actor => actor != exclude && actor.isAdult() && !actor.IsRulerPerson() &&
                                                        actor.isUnitFitToRule(), out fresh)
                ?? CityPopulationSystem.SpawnOfficial(city, city.kingdom);
     }
@@ -254,7 +254,7 @@ public static partial class HolyRomanSystem
         Kingdom church = SpinOff(empire, city, bishop, LeaderSelectMethod.Exam, EstateChurch);
         if (church == null) return null;
         if (!bishop.hasTrait("cleric")) bishop.addTrait("cleric");
-        Record(empire, string.Format(LM.Get("hre_church_endowed_history"), empire.Emperor?.getName() ?? empire.CoreKingdom.GetKingdomName(),
+        Record(empire, string.Format(LM.Get("hre_church_endowed_history"), EmperorName(empire),
             cityName, bishop.getName()));
         return church;
     }
@@ -264,7 +264,7 @@ public static partial class HolyRomanSystem
     {
         try
         {
-            if (!IsChurchEstate(church) || church.hasKing() || church.capital == null) return false;
+            if (!IsChurchEstate(church) || church.HasRulerPerson() || church.capital == null) return false;
             Empire empire = church.GetEmpire();
             if (empire == null)
             {
@@ -276,7 +276,7 @@ public static partial class HolyRomanSystem
             if (bishop == null) return false;
             if (bishop.city != church.capital) bishop.joinCity(church.capital);
             GraceEdictService.Crown(church, bishop);
-            if (church.king != bishop) return false;
+            if (!KingdomRulers.IsRulerOf(PersonView.Of(bishop), church)) return false;
             if (!bishop.hasTrait("cleric")) bishop.addTrait("cleric");
             Record(empire, string.Format(LM.Get("hre_bishop_appointed_history"), appointer, bishop.getName(), church.GetKingdomName()));
             return true;
@@ -295,21 +295,21 @@ public static partial class HolyRomanSystem
         int investiture = PapacySystem.Applies(empire) ? PapacySystem.Investiture(empire) : PapacySystem.InvestitureCrown;
         Religion religion = PapacySystem.ReligionOf(empire);
         Kingdom papacy = PapacySystem.Papacy(religion);
-        Actor emperor = empire.Emperor;
+        PersonView emperor = empire.EmperorPerson;
         City source = seat;
         appointer = LM.Get("hre_appointer_chapter");
         if (investiture == PapacySystem.InvestitureChurch && papacy?.capital != null)
         {
             source = papacy.capital;
-            appointer = PapacySystem.Pope(religion)?.getName() ?? papacy.GetKingdomName();
+            appointer = RulerPersonText.NameOr(PapacySystem.PopePerson(religion), papacy.GetKingdomName());
         }
         else if (investiture == PapacySystem.InvestitureCrown && empire.CoreKingdom.capital != null)
         {
             source = empire.CoreKingdom.capital;
-            appointer = emperor?.getName() ?? empire.CoreKingdom.GetKingdomName();
+            appointer = EmperorName(empire);
         }
         Actor pick = Candidates(source).OrderByDescending(actor => actor.hasTrait("cleric"))
-            .ThenByDescending(actor => investiture == PapacySystem.InvestitureCrown && SameHouse(actor, emperor))
+            .ThenByDescending(actor => investiture == PapacySystem.InvestitureCrown && SameHouse(PersonView.Of(actor), emperor))
             .ThenByDescending(actor => actor.data.renown).FirstOrDefault();
         if (pick == null && source != seat)
         {
@@ -322,13 +322,13 @@ public static partial class HolyRomanSystem
 
     private static IEnumerable<Actor> Candidates(City city) =>
         (city?.units ?? new List<Actor>()).ToList().Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                                                    actor.isAdult() && !actor.isKing() && CityLeaders.CityOf(actor) == null &&
+                                                                    actor.isAdult() && !actor.IsRulerPerson() && CityLeaders.CityOf(actor) == null &&
                                                                     actor.isUnitFitToRule());
 
     // 选帝侯团的教会席位：主教领的主教优先(最多三席)
     public static List<long> ChurchElectors(Empire empire) =>
-        Members(empire).Where(IsChurchEstate).Where(kingdom => kingdom.king?.data != null && !IsBanned(kingdom))
-            .OrderByDescending(kingdom => kingdom.cities.Count).Select(kingdom => kingdom.king.id).Take(MaxChurchPrinces).ToList();
+        Members(empire).Where(IsChurchEstate).Where(kingdom => kingdom.HasRulerPerson() && !IsBanned(kingdom))
+            .OrderByDescending(kingdom => kingdom.cities.Count).Select(kingdom => kingdom.RulerPerson().Id).Take(MaxChurchPrinces).ToList();
 
     #endregion
 }

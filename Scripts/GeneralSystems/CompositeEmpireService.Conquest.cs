@@ -85,7 +85,7 @@ public static partial class CompositeEmpireService
         foreach (Kingdom member in (empire.kingdoms_list ?? new List<Kingdom>()).ToList())
         {
             if (risen >= OldGuardMax) break;
-            if (member?.data == null || member.isRekt() || member == core || !member.hasKing() ||
+            if (member?.data == null || member.isRekt() || member == core || !member.HasRulerPerson() ||
                 member.cities == null || member.cities.Count == 0 ||
                 !string.Equals(ResolveRegionalInstitutionCulture(member), oldRuling, StringComparison.Ordinal) ||
                 UnityEngine.Random.value >= OldGuardChance) continue;
@@ -93,7 +93,7 @@ public static partial class CompositeEmpireService
             empire.leave(member);
             War war = DiplomacyHelpers.wars.newWar(member, core, WarTypeLibrary.normal);
             war?.SetEmpireWarType(EmpireCraft.Scripts.Enums.EmpireWarType.地方独立);
-            EventRecorder.Record(empire, actor: member.king, logKingdom: member, text: string.Format(
+            EventRecorder.Record(empire, person: member.RulerPerson(), logKingdom: member, text: string.Format(
                 LM.Get("composite_old_guard_history"), oldRuling.GetCultureTranslate(), empire.GetEmpireName(),
                 adopted.GetCultureTranslate(), name));
             risen++;

@@ -50,7 +50,7 @@ public class TempFac_封禅 : TemporaryFaction
     private static bool Worthy(Empire empire)
     {
         Kingdom core = empire.CoreKingdom;
-        if (empire.Emperor == null || !empire.Emperor.isAdult()) return false;
+        if (!empire.HasEmperorPerson() || !empire.EmperorPerson.Adult) return false;
         return TianxiaSystem.MandateOf(core) != null || UnificationSystem.InGrace(core);
     }
 }

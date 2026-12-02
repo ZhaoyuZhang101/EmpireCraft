@@ -108,11 +108,15 @@ public static partial class HolyRomanSystem
         if (!KeepsOldFaith(empire) || !InstitutionSystem.IsEnacted(empire, PapacySystem.NodeReformation) ||
             PapacySystem.Reformations(old).Count > 0 || UnityEngine.Random.value >= ReformationSeedChance) return;
         Kingdom founder = Members(empire)
-            .Where(member => SecularPrince(member) && member.hasKing() && member.capital != null && member.religion == old &&
-                             !SameHouse(member.king, empire.Emperor))
+            .Where(member => SecularPrince(member) && member.HasRulerPerson() && member.capital != null && member.religion == old &&
+                             !SameHouse(member.RulerPerson(), empire.EmperorPerson))
             .OrderBy(member => Opinion(member, empire.CoreKingdom)).ThenByDescending(member => member.cities.Count).FirstOrDefault();
         if (founder == null) return;
-        PapacySystem.FoundReformedChurch(old, founder.capital, founder.king, PapacySystem.OriginPrince);
+        // 创立新教会要诸侯本人出面：纯数据君主这时才落成，立完并回(见 KingdomRulerSummon)
+        Actor prince = KingdomRulerSummon.Take(founder, null, out bool fresh);
+        if (prince == null) return;
+        PapacySystem.FoundReformedChurch(old, founder.capital, prince, PapacySystem.OriginPrince);
+        KingdomRulerSummon.Release(prince, fresh);
     }
 
     // 诸侯改宗：改奉从皇帝所奉宗教分出去的新教会
@@ -166,7 +170,7 @@ public static partial class HolyRomanSystem
             if (!war.hasKingdom(member) && member.religion == core.religion && !IsBanned(member) &&
                 UnityEngine.Random.value < CatholicLeagueChance) war.joinDefenders(member);
         Record(empire, string.Format(LM.Get("hre_religious_war_history"), state.league_name, head.GetKingdomName(),
-            empire.Emperor?.getName() ?? core.GetKingdomName()));
+            EmperorName(empire)));
     }
 
     private static void OnLeagueWarEnded(Empire empire, HolyRomanState state, War war, bool attackersWon, bool defendersWon)
@@ -224,7 +228,7 @@ public static partial class HolyRomanSystem
     public static bool RomzugUnderway(Empire empire)
     {
         HolyRomanState state = State(empire);
-        return state != null && state.romzug_at >= 0d && empire.Emperor != null && state.romzug_emperor_id == empire.Emperor.id &&
+        return state != null && state.romzug_at >= 0d && RulerKeys.IsEmperor(empire, state.romzug_emperor_id) &&
                !PapacySystem.IsCrowned(empire);
     }
 
@@ -233,7 +237,7 @@ public static partial class HolyRomanSystem
     {
         HolyRomanState state = State(empire);
         if (state == null || state.romzug_at < 0d) return RomzugNone;
-        if (empire.Emperor == null || state.romzug_emperor_id != empire.Emperor.id)
+        if (!RulerKeys.IsEmperor(empire, state.romzug_emperor_id))
         {
             state.romzug_at = -1d;
             state.romzug_emperor_id = -1L;
@@ -248,14 +252,14 @@ public static partial class HolyRomanSystem
     // 封建制帝国的皇帝去教廷受冕：先出征(花军费)，一年后到达
     public static bool StartRomzug(Empire empire, Kingdom papacy)
     {
-        if (!HasDiet(empire) || papacy == null || empire.Emperor == null) return false;
+        if (!HasDiet(empire) || papacy == null || !empire.HasEmperorPerson()) return false;
         HolyRomanState state = State(empire);
         Kingdom core = empire.CoreKingdom;
         int cost = (int)Math.Min(Math.Max(0L, core.GetMoney()), (long)(StateDebtSystem.AnnualStableIncome(core) * RomzugCost));
         if (cost > 0) core.SubMoney(cost, TreasuryCategory.Military);
         state.romzug_at = World.world.getCurWorldTime();
-        state.romzug_emperor_id = empire.Emperor.id;
-        Record(empire, string.Format(LM.Get("hre_romzug_history"), empire.Emperor.getName(), papacy.GetKingdomName(),
+        state.romzug_emperor_id = RulerKeys.Of(empire);
+        Record(empire, string.Format(LM.Get("hre_romzug_history"), empire.EmperorPerson.Name, papacy.GetKingdomName(),
             PapacySystem.HolyCity(PapacySystem.ReligionOf(empire))?.GetCityName() ?? papacy.capital?.GetCityName() ?? ""));
         return true;
     }

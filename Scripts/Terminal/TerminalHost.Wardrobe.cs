@@ -97,7 +97,7 @@ public static partial class TerminalHost
     // 这位君主买这一件要多少私财；买不了给 -1
     private static int WearPrice(Seat seat, Garment garment)
     {
-        bool male = seat.Ruler.isSexMale();
+        bool male = seat.Who.Male;
         if (garment.Sex == "m" && !male || garment.Sex == "f" && male) return -1;
         int period = WearPeriod(seat.Realm);
         if (garment.First > period) return -1;
@@ -109,9 +109,11 @@ public static partial class TerminalHost
     }
 
     // 君主穿着的(给 Look 接在后头)：衣着;冠帽;发式，没另穿的那一样留空
-    private static string WearOf(Actor actor)
+    // 按人物编号认(君主改纯数据后多半没有实体；落成、并回换了编号席位会跟上，见 SeatPerson)
+    private static string WearOf(long personId)
     {
-        Seat seat = SeatByToken.Values.FirstOrDefault(found => found.Ruler == actor);
+        if (personId <= 0) return "";
+        Seat seat = SeatByToken.Values.FirstOrDefault(found => found.Held && found.RulerId == personId);
         if (seat == null || seat.Wear.Count == 0) return "";
         return string.Join(";", WearSlots.Select(slot => seat.Wear.TryGetValue(slot, out string id) ? id : ""));
     }
@@ -127,7 +129,7 @@ public static partial class TerminalHost
         }
         var wear = new JObject();
         foreach (KeyValuePair<string, string> pair in seat.Wear) wear[pair.Key] = pair.Value;
-        return new JObject { ["money"] = seat.Ruler.money, ["own"] = new JArray(seat.Wardrobe.ToArray()), ["wear"] = wear, ["price"] = price };
+        return new JObject { ["money"] = seat.Who.Money, ["own"] = new JArray(seat.Wardrobe.ToArray()), ["wear"] = wear, ["price"] = price };
     }
 
     // 手机上当场办的：买一件(wear_buy)、换上或换回(wear_put)。target 是 "哪一样:名字"，名字空着是换回本来的。是这两样返回 true
@@ -147,12 +149,13 @@ public static partial class TerminalHost
         if (seat.Wardrobe.Contains(target) || !Garments().TryGetValue(target, out Garment garment)) return true;
         int cost = WearPrice(seat, garment);
         if (cost < 0) return true;
-        if (seat.Ruler.money < cost)
+        // 私财按人记(没有实体的君主是族谱里的钱包，见 PersonView.Money)
+        if (seat.Who.Money < cost)
         {
             Notify(seat, LM.Get("terminal_wear_poor"));
             return true;
         }
-        seat.Ruler.spendMoney(cost);
+        seat.Who.AddMoney(-cost);
         seat.Wardrobe.Add(target);
         // 买了就穿上
         seat.Wear[parts[0]] = parts[1];

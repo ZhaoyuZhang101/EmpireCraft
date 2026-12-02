@@ -534,7 +534,7 @@ public static class ClaimTargetRules
             case "needs_assimilation": return CultureService.AdministrationNeedsCulturalAssimilation(k, c.Culture);
             case "other_religion": return k.religion != c.Empire.Religion;
             // 封建帝国的诸侯
-            case "has_king": return k.hasKing();
+            case "has_king": return k.HasRulerPerson();
             case "secular_prince": return HolyRomanSystem.SecularPrince(k);
             case "diplomacy_locked": return k.GetRegime() is Regime locked && !locked.IsAllowDiplomacy();
             case "diplomacy_free": return k.GetRegime() is Regime free && free.IsAllowDiplomacy();
@@ -546,7 +546,7 @@ public static class ClaimTargetRules
             case "at_peace": return !k.getWars().Any();
             case "no_enemies": return !k.hasEnemies();
             case "renown_enough": return c.Claim.OwnEnoughRenown(k);
-            case "king_defiant": return (k.king?.GetViolateValue() ?? 0) >= 90;
+            case "king_defiant": return RulerDefiance(k) >= 90;
             // 政教合一的成员(教会领地)不动；世袭的埃米尔照动，圣城之主除外
             case "not_church_land":
                 return k.GetRegime()?.GetReligionLevel() != ReligionLevel.High ||
@@ -767,7 +767,7 @@ public static class ClaimTargetRules
             pool.AddRange(BuiltinOf(c, MetaType.Unit).Select(option => (option.Actor, option.Unrealized ? option.Identity : null, option)));
         else if (spec.Pool == "emperor_siblings")
         {
-            PersonalClanIdentity emperor = c.Empire.Emperor?.GetPersonalIdentity();
+            PersonalClanIdentity emperor = c.Empire.EmperorPerson.Identity;
             if (emperor != null)
             {
                 List<PersonalClanIdentity> siblings = KinRoster.Siblings(emperor).OrderBy(identity => identity.rank).ToList();
@@ -897,10 +897,19 @@ public static class ClaimTargetRules
     // 分封资格(EnfeoffmentHelper.IsEligibleSibling)按族谱判：皇帝在、是皇帝的兄弟、可继位、与皇室同一世系、不是现储君；
     // 族谱人不是君主，并回人口时虚封已卸(落成后也没有)。在不在本帝国看族谱记的城(落成就落在那座城)；
     // 那座城没了，落成时另找同文化的城、归哪国说不定：先算过关，落成后复核
+    // 国君的跋扈值(按人：纯数据君主没有实体，读他的扩展数据，见 KingdomRulers、PersonExtras)
+    private static int RulerDefiance(Kingdom kingdom)
+    {
+        PersonView ruler = kingdom.RulerPerson();
+        if (!ruler.Exists) return 0;
+        if (ruler.Body != null) return ruler.Body.GetViolateValue();
+        return PersonExtras.Get(ruler.Id)?.officeIdentity?.ViolateLevel ?? -1;
+    }
+
     private static bool EligibleSibling(Empire empire, PersonalClanIdentity person, PersonView view, out bool unsure)
     {
         unsure = false;
-        PersonalClanIdentity emperor = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperor = empire?.EmperorPerson.Identity;
         if (emperor == null || !person.CanHeir(emperor) ||
             !SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan)) return false;
         if (empire.CoreKingdom != null && empire.CoreKingdom.IsHeir(person)) return false;

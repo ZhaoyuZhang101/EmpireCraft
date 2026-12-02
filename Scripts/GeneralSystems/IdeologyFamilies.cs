@@ -92,7 +92,10 @@ public static class IdeologyFamilies
         if (party != null) return party.Ideology;
         if (empire != null && RepublicSystem.IsRepublic(empire) && empire.data?.constitutional_economy != null)
             return empire.data.constitutional_economy.republic_ideology;
-        if (kingdom.king != null && !kingdom.king.isRekt()) return IdeologyPopulationSystem.Get(kingdom.king);
+        // 君主的立场：纯数据君主没有实体，记在扩展数据里(见 FactionPeople.Ideology)
+        PersonView ruler = kingdom.RulerPerson();
+        if (ruler.Body != null) return IdeologyPopulationSystem.Get(ruler.Body);
+        if (ruler.Alive) return PartyPeople.IdeologyOf(ruler);
         return kingdom.capital != null && !kingdom.capital.isRekt()
             ? IdeologyPopulationSystem.GetDominant(kingdom.capital)
             : PartyIdeology.Centrism;

@@ -861,10 +861,15 @@ public static class ActorExtension
     // 妃嫔(记为妾室的)或在位君主的配偶：不出任后宫以外的官职
     public static bool IsHaremOrConsort(this Actor a)
     {
-        if (a?.data == null || a.isRekt() || a.isKing()) return false;
+        if (a?.data == null || a.isRekt() || a.IsRulerPerson()) return false;
         if (a.GetPersonalIdentity()?.is_concubine == true) return true;
         Actor spouse = a.lover;
-        return spouse != null && !spouse.isRekt() && spouse.isAlive() && spouse.isKing();
+        if (spouse != null && !spouse.isRekt() && spouse.isAlive() && spouse.IsRulerPerson()) return true;
+        // 配偶是没有实体的君主(君主改纯数据的国，见 KingdomRulers)：按族谱上的配偶判
+        if (!EmpireCraft.Scripts.GeneralSystems.KingdomRulers.Active) return false;
+        PersonalClanIdentity me = a.GetPersonalIdentity();
+        PersonalClanIdentity mate = me != null && me.hasLover() ? SpecificClanManager.getPerson(me.lover.identity) : null;
+        return mate != null && mate.is_alive && EmpireCraft.Scripts.GeneralSystems.PersonView.Of(mate).IsKing;
     }
 
     public static bool CanServeOffice(this Actor a, Kingdom kingdom)
@@ -934,6 +939,19 @@ public static class ActorExtension
     {
         if (a == null || addition == 0f) return;
         a.SetTyrantValue(a.GetViolateValue() + addition);
+    }
+
+    // 按人记(本国之主改纯数据后多半没有实体，见 KingdomRulers)：没有实体的记在他官身上，同一个数
+    public static void AddTyrantValue(this EmpireCraft.Scripts.GeneralSystems.PersonView person, int addition)
+    {
+        if (!person.Exists || addition == 0) return;
+        if (person.Body != null)
+        {
+            person.Body.AddTyrantValue(addition);
+            return;
+        }
+        var identity = person.Id > 0 ? EmpireCraft.Scripts.GeneralSystems.PersonExtras.Get(person.Id)?.officeIdentity : null;
+        if (identity != null) identity.ViolateLevel = Mathf.Clamp(Mathf.Max(0, (int)identity.ViolateLevel) + addition, 0, 100);
     }
 
     private static void OnTyrantValueFullReached(this Actor a)
@@ -1208,7 +1226,7 @@ public static class ActorExtension
     public static string HereditaryRealmRank(Actor a)
     {
         Kingdom realm = a?.kingdom;
-        if (realm?.data == null || realm.isRekt() || realm.king != a || realm.IsEmpire() || !realm.IsInEmpire() ||
+        if (realm?.data == null || realm.isRekt() || !KingdomRulers.IsRulerOf(PersonView.Of(a), realm) || realm.IsEmpire() || !realm.IsInEmpire() ||
             realm.IsAdministrativeKingdomType()) return null;
         // 世袭(含原版默认继承)的才是封国；考选、推举、军功产生的长官不按封国定爵
         var method = realm.GetRegime()?.GetLeaderSelectMethod();
@@ -1391,6 +1409,10 @@ public static class ActorExtension
     public static OfficeObject GetOffice(this PersonView person) =>
         person.Body != null ? person.Body.IsOnOffice() ? person.Body.GetOffice() : null : person.CurrentOffice;
 
+    // 爵位(同 actor.GetPeeragesLevel)：没有实体的读扩展数据记的，没有记的按无爵
+    public static PeeragesLevel GetPeeragesLevel(this PersonView person) =>
+        person.OfficeExtras()?.peeragesLevel ?? PeeragesLevel.peerages_6;
+
     // 做官的人(官身有官阶，同 actor.isOfficer)
     public static bool IsOfficer(this PersonView person) => person.GetIdentity() is OfficeIdentity identity && identity.officialLevel != -1;
 
@@ -1524,8 +1546,8 @@ public static class ActorExtension
 
     public static bool CanAcquireTitle(this Actor a)
     {
-        return a != null && a.isKing() && a.kingdom != null &&
-               a.kingdom.CanPursueDeJureTitle() && a.getAcquireTitle().Any();
+        // 头衔按人(见 TitleHolders)：纯数据君主落成的实体 isKing() 是假，按他君临的国判
+        return a != null && TitleHolders.CanAcquire(PersonView.Of(a));
     }
 
     public static void UpgradeOfficial(this Actor a, bool merit = false, int direct = -1)
@@ -1644,30 +1666,8 @@ public static class ActorExtension
         return nameParts[0].Split(' ').Last();
     }
 
-    public static List<KingdomTitle> getAcquireTitle(this Actor a)
-    {
-        List<KingdomTitle> titles = new();
-        if (a != null && a.isKing() && a.kingdom != null)
-        {
-            Kingdom k = a.kingdom;
-            foreach (City city in k.cities)
-            {
-                if (city.hasTitle())
-                {
-                    KingdomTitle title = city.GetTitle();
-                    if (title?.data == null) continue;
-                    Kingdom holder = title?.FindRealmTitleHolder();
-                    if (title != null && !titles.Contains(title) &&
-                        !a.GetOwnedTitle().Contains(title.data.id) &&
-                        k.CanDeclareDeJureTitleWar(holder, title))
-                    {
-                        titles.Add(title);
-                    }
-                }
-            }
-        }
-        return titles;
-    }
+    public static List<KingdomTitle> getAcquireTitle(this Actor a) =>
+        a == null ? new List<KingdomTitle>() : TitleHolders.Acquirable(PersonView.Of(a));
     public static bool CanTakeCity(this Actor pActor)
     {
         Kingdom kingdom = pActor.kingdom;
@@ -1693,7 +1693,7 @@ public static class ActorExtension
     public static string GetTitle(this Actor a)
     {
         if (!a.HasTitle()) return "";
-        if (!a.isKing()) return "";
+        if (!a.IsRulerPerson()) return "";
         if (a.kingdom == null) return "";
         var ownedTitles = a.GetOwnedTitle();
         if (ownedTitles == null) return "";
@@ -1721,11 +1721,13 @@ public static class ActorExtension
         {
             ownedTitles.Insert(0, title.id);
         }
-        if (a.isKing())
+        // 纯数据君主落成的实体：国取他君临的国(见 KingdomRulers)
+        Kingdom realm = KingdomRulers.RealmOf(a);
+        if (realm != null)
         {
-            if (a.kingdom.cities.Any(c => c.GetTitle() == title))
+            if (realm.cities.Any(c => c.GetTitle() == title))
             {
-                a.kingdom.SetMainTitle(title);
+                realm.SetMainTitle(title);
             }
         }
         return true;
@@ -1733,8 +1735,8 @@ public static class ActorExtension
     public static bool HasTitle(this Actor a)
     {
         if(a == null) return false;
-        if(GetOrCreate(a).owned_title==null) return false;
-        return GetOrCreate(a).owned_title.Count>0;
+        List<long> owned = a.GetOwnedTitle();
+        return owned != null && owned.Count > 0;
     }
 
     public static bool HasCapitalTitle(this Actor a)
@@ -1750,13 +1752,15 @@ public static class ActorExtension
     {
         if (!a.hasKingdom()) return false;
         if (a.kingdom.GetEmpire() == null) return false;
-        if (a.kingdom.GetEmpire().Emperor.GetOwnedTitle()==null) return false;
-        if (a.kingdom.capital.GetTitle()==null) return false;
+        // 头衔按人：皇帝没有实体也认(见 TitleHolders)
+        PersonView emperor = a.kingdom.GetEmpire().EmperorPerson;
+        if (!emperor.Exists) return false;
+        if (a.kingdom.capital?.GetTitle()==null) return false;
         if (a.kingdom.IsInEmpire())
         {
             if (a.kingdom.capital.hasTitle())
             {
-                return a.kingdom.GetEmpire().Emperor.GetOwnedTitle().Contains(a.kingdom.capital.GetTitle().data.id);
+                return TitleHolders.Owns(emperor, a.kingdom.capital.GetTitle());
             }
         }
         return false;
@@ -1764,135 +1768,14 @@ public static class ActorExtension
 
 
     // 只问有没有：找到第一个就停(决议条件里每个君主都要问，不必把全部法理算完)
-    public static bool canTakeTitle(this Actor a)
-    {
-        return TakeableTitles(a).Any();
-    }
+    public static bool canTakeTitle(this Actor a) => a != null && TitleHolders.CanTake(PersonView.Of(a));
 
-    public static List<KingdomTitle> titleCanBeDestroy(this Actor a)
-    {
-        List<KingdomTitle> titles = new List<KingdomTitle>();
-        foreach(long id in a.GetOwnedTitle())
-        {
-            if (ModClass.KINGDOM_TITLE_MANAGER.checkTitleExist(id))
-            {
-                KingdomTitle kt = ModClass.KINGDOM_TITLE_MANAGER.get(id);
-                if (kt == null) continue;
-                // 只销毁被本国完整控制满年限的法理(它的城市会全部并入主法理)。
-                // 城市分属多国(时间戳为 -1)或由别国控制(如现代国家收归中央、由省州受托管理的法理)的不能销毁，
-                // 否则别国手里的城市会被整片移出法理
-                if (kt.control_kingdom == a.kingdom && kt.data.timestamp_been_controlled > 0 &&
-                    kt.GetTitleBeenControlledYear() >= ModClass.TITLE_BEEN_DESTROY_TIME && kt != a.kingdom.GetMainTitle())
-                {
-                    titles.Add(kt);
-                }
-            }
-        }
-        // 法理扩张有城市上限：销毁一个法理意味着它在本国的城市要并进主法理，并不进去的法理就不销毁
-        int max = KingdomTitleManager.MaxCitiesPerTitle;
-        if (max <= 0) return titles;
-        KingdomTitle mainTitle = a.kingdom?.GetMainTitle();
-        int room = max - (mainTitle != null ? KingdomTitleManager.CountTitleCities(mainTitle) : 1);
-        var destroyable = new List<KingdomTitle>();
-        foreach (KingdomTitle kt in titles)
-        {
-            int absorbed = kt.getCities().Count(city => city != null && !city.isRekt() && city.kingdom == a.kingdom);
-            if (absorbed > room) continue;
-            room -= absorbed;
-            destroyable.Add(kt);
-        }
-        return destroyable;
-    }
+    // 头衔相关的判断与办事都按人(君主没有实体也判得了，见 TitleHolders)；这几个是给手里有实体的调用方留的
+    public static List<KingdomTitle> titleCanBeDestroy(this Actor a) =>
+        a == null ? new List<KingdomTitle>() : TitleHolders.Destroyable(PersonView.Of(a));
 
-    public static List<KingdomTitle> takeTitle(this Actor a)
-    {
-        List<KingdomTitle> takedTitles = new List<KingdomTitle>();
-        if (a == null || !a.isKing() || a.kingdom == null) return takedTitles;
-
-        Kingdom kingdom = a.kingdom;
-        if (kingdom.HasTakenAlliance()) return takedTitles;
-        List<KingdomTitle> titles = GetTakeableTitles(a);
-        foreach(KingdomTitle t in titles)
-        {
-            if (kingdom.CanAcquireDeJureTitleWithoutWar(t))
-            {
-                Kingdom previousRealm = t.FindRealmTitleHolder();
-                if (kingdom.InheritRealmTitles(previousRealm, new[] { t.id }).Contains(t))
-                {
-                    takedTitles.Add(t);
-                    if (kingdom.GetMainTitle() == null) kingdom.SetMainTitle(t);
-                }
-                continue;
-            }
-            if(t.HasOwner()&&t.owner.IsEmperor())
-            {
-                a.AddAcquireTitle(t);
-                takedTitles.Add(t);
-                continue;
-            }
-            if (t.main_kingdom!=null)
-            {
-                t.main_kingdom.RemoveMainTitle();
-                t.main_kingdom = null;
-            }
-            if (!a.GetOwnedTitle().Contains(t.id))
-            {
-                takedTitles.Add(t);
-                if (t.HasOwner())
-                {
-                    t.owner.removeTitle(t);
-                }
-                a.AddOwnedTitle(t);
-            }
-        }
-        return takedTitles;
-    }
-
-    private static List<KingdomTitle> GetTakeableTitles(Actor actor) => TakeableTitles(actor).ToList();
-
-    // 可取的法理：本国控制的在前，其余不经战争就能取的在后(各算一次)，再按归属筛
-    private static IEnumerable<KingdomTitle> TakeableTitles(Actor actor)
-    {
-        if (actor == null || !actor.isKing() || actor.kingdom == null || actor.kingdom.isRekt()) yield break;
-
-        Kingdom kingdom = actor.kingdom;
-        var seen = new HashSet<KingdomTitle>();
-        List<long> ownedTitles = actor.GetOwnedTitle();
-        List<long> acquiredTitles = null;
-        foreach (KingdomTitle title in kingdom.GetControlledTitle())
-        {
-            if (title == null || title.isRekt() || title.data == null || !seen.Add(title)) continue;
-            if (Takeable(title, kingdom.CanAcquireDeJureTitleWithoutWar(title))) yield return title;
-        }
-        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
-        {
-            if (title == null || seen.Contains(title) || !kingdom.CanAcquireDeJureTitleWithoutWar(title)) continue;
-            seen.Add(title);
-            if (Takeable(title, true)) yield return title;
-        }
-
-        bool Takeable(KingdomTitle title, bool withoutWar)
-        {
-            if (ownedTitles.Contains(title.id)) return false;
-            if (kingdom.IsDeJureTitleHeldBySovereign(title)) return false;
-            if (IsLvLingTitleProtected(title, actor, out _)) return false;
-            if (withoutWar) return true;
-            Kingdom realmHolder = title.FindRealmTitleHolder();
-            if (realmHolder != null && realmHolder != kingdom) return false;
-            if (!title.HasOwner() || !title.owner.IsEmperor()) return true;
-            acquiredTitles ??= actor.GetAcquireTitle();
-            return title.owner.id != actor.id && !acquiredTitles.Contains(title.id);
-        }
-    }
-
-    private static bool IsLvLingTitleProtected(KingdomTitle title, Actor claimant, out Empire empire)
-    {
-        empire = null;
-        EmpireCore core = title?.title_capital?.GetEmpireCore();
-        if (core == null || claimant == null) return false;
-        empire = EmpireCoreManager.GetEmpires(core).FirstOrDefault(e => e != null && !e.IsArchived());
-        return empire != null && claimant.kingdom.IsDeJureTitleAcquisitionBlocked(empire);
-    }
+    public static List<KingdomTitle> takeTitle(this Actor a) =>
+        a == null ? new List<KingdomTitle>() : TitleHolders.Take(PersonView.Of(a));
 
     public static void AddAcquireTitle(this Actor a, KingdomTitle title)
     {
@@ -1913,9 +1796,11 @@ public static class ActorExtension
             ed.owned_title.Add(title.data.id);
             title.owner = a;
         }
-        if (a.isKing() && a.kingdom != null && a.kingdom.IsTitleWithinRealm(title))
+        // 国取他君临的国(纯数据君主落成的实体 isKing() 是假，见 KingdomRulers)
+        Kingdom realm = KingdomRulers.RealmOf(a);
+        if (realm != null && realm.IsTitleWithinRealm(title))
         {
-            a.kingdom.RegisterRealmTitle(title);
+            realm.RegisterRealmTitle(title);
         }
     }
 
@@ -1929,24 +1814,23 @@ public static class ActorExtension
         var ed = GetOrCreate(a);
         if (a.GetOwnedTitle().Contains(title.data.id))
         {
-            if (!a.IsEmperor()&&a.isKing())
+            // 国取他君临的国(纯数据君主落成的实体 isKing() 是假，见 KingdomRulers)
+            Kingdom realm = KingdomRulers.RealmOf(a);
+            if (!a.IsEmperorPerson() && realm != null)
             {
-                if (a.kingdom.GetKingdomName()==title.data.name)
+                if (realm.GetKingdomName()==title.data.name)
                 {
-                    a.kingdom.EmpireLeave();
+                    realm.EmpireLeave();
                 }
-                if (a.kingdom.GetMainTitle() == title)
+                if (realm.GetMainTitle() == title)
                 {
-                    a.kingdom.RemoveMainTitle();
-                    EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(a.kingdom);
+                    realm.RemoveMainTitle();
+                    EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(realm);
                 }
             }
             ed.owned_title.Remove(title.data.id);
             title.owner = null;
-            if (a.isKing() && a.kingdom != null)
-            {
-                a.kingdom.UnregisterRealmTitle(title);
-            }
+            realm?.UnregisterRealmTitle(title);
         }
     }
 
@@ -1960,6 +1844,8 @@ public static class ActorExtension
     public static List<long> GetOwnedTitle(this Actor a)
     {
         if (a == null) return null;
+        // 纯数据君主落成的实体：名下的头衔先对齐到这张名单上(没启用时什么都不做，见 TitleHolders.SyncBody)
+        TitleHolders.SyncBody(a);
         var ed = GetOrCreate(a);
         return ed.owned_title;
     }
@@ -2023,7 +1909,7 @@ public static class ActorExtension
     {
         if (a == null) return "";
         var data = GetOrCreate(a);
-        if (a.IsEmperor())
+        if (a.IsEmperorPerson())
         {
             if (data.peeragesLevel != PeeragesLevel.peerages_0)
             {

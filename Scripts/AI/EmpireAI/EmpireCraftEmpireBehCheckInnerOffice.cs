@@ -166,7 +166,8 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         if (coreKingdom == null) return;
         var center = pEmpire.data.centerOffice;
         if (center == null) return;
-        var emperor = pEmpire.Emperor;
+        // 皇帝按人认：君主改纯数据后皇帝多半没有实体(Empire.Emperor 为空)，后宫照样要选、不能当成没有皇帝清空
+        GeneralSystems.PersonView emperor = pEmpire.EmperorPerson;
         // 责任政府下由执政联盟任命的官职(见 ParliamentSystem.AssignMinisters)不再按任期轮换
         bool partyCabinet = GeneralSystems.ParliamentSystem.PartyAppointsMinisters(pEmpire);
         if (partyCabinet && center.CoreOffices.Concat(center.Divisions)
@@ -204,12 +205,14 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         {
             if (OfficeManager.Offices.TryGetValue(harem, out var value))
             {
-                if (emperor != null && !emperor.isRekt())
+                if (emperor.Alive)
                 {
+                    Actor emperorBody = emperor.Body;
                     if (value.officeType == 13)
                     {
                         // 纯净地图：皇后是皇帝族谱上没有实体的正室(纯数据)也算在位
-                        if ((value.GetActor() != emperor.lover || !(emperor.hasLover())) && !VirtualEmpress(value, emperor))
+                        bool empressSeated = emperorBody != null && emperorBody.hasLover() && value.GetActor() == emperorBody.lover;
+                        if (!empressSeated && !VirtualEmpress(value, emperor))
                         {
                             value.Select(coreKingdom);
                         }
@@ -235,11 +238,13 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
     }
 
     // 后位上是皇帝族谱上的正室，她没有实体(纯净地图下纯数据的皇后，见 OfficeSelector.HaremPerson)
-    private static bool VirtualEmpress(OfficeObject office, Actor emperor)
+    // 皇帝自己没有实体时(君主改纯数据)皇后有没有实体都按族谱上的正室认
+    private static bool VirtualEmpress(OfficeObject office, GeneralSystems.PersonView emperor)
     {
         GeneralSystems.PersonView holder = office.GetHolder();
-        if (!holder.Virtual || holder.Identity == null) return false;
-        PersonalClanIdentity self = emperor.GetPersonalIdentity();
+        if (holder.Identity == null || !holder.Alive) return false;
+        if (!holder.Virtual && emperor.Body != null) return false;
+        PersonalClanIdentity self = emperor.Body != null ? emperor.Body.GetPersonalIdentity() : emperor.Identity;
         return self != null && self.hasLover() && self.lover.identity == holder.Identity.id;
     }
 }

@@ -105,9 +105,13 @@ public static partial class PapacySystem
         if (state == null || state.national_church_id >= 0 || old == null) return false;
         Kingdom papacy = Papacy(old);
         if (papacy == null || Realm(papacy) == empire.CoreKingdom || papacy.GetEmpire() == empire) return false;
-        Actor head = empire.Emperor;
         City capital = empire.CoreKingdom.capital;
-        if (head == null || capital == null) return false;
+        if (!empire.HasEmperorPerson() || capital == null) return false;
+        // 皇帝本人立国教会(原版 newReligion 要实体)：纯数据皇帝这时落成在都城，办完并回(见 KingdomRulerSummon)
+        Actor head = KingdomRulerSummon.Take(empire, null, out bool freshHead);
+        if (head == null) return false;
+        try
+        {
         head.joinCity(capital);
         Religion church = World.world.religions.newReligion(head, false);
         if (church?.data == null) return false;
@@ -144,6 +148,11 @@ public static partial class PapacySystem
         ReligionChronicle.Clear(church);
         ReligionChronicle.Record(old, church, ReligionChronicle.KindSchism, text);
         return true;
+        }
+        finally
+        {
+            KingdomRulerSummon.Release(head, freshHead);
+        }
     }
 
     // 讨伐异端的目标：从本宗教分出去、30 年内、不在"教随国定"期间

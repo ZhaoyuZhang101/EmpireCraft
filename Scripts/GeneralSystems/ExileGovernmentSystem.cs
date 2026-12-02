@@ -123,7 +123,7 @@ public static class ExileGovernmentSystem
         try
         {
             if (loser.wild || !loser.isCiv() || loser.cities == null || loser.cities.Count != 1 || loser.cities[0] != city) return;
-            if (IsExiled(loser) || PuppetStateSystem.IsPuppet(loser) || ColonySystem.IsColony(loser) || !loser.hasKing()) return;
+            if (IsExiled(loser) || PuppetStateSystem.IsPuppet(loser) || ColonySystem.IsColony(loser) || !loser.HasRulerPerson()) return;
             // 战争里丢的：攻占，或与接手的一方正在交战
             if (!captured && !AtWar(loser, taker)) return;
             // 帝国的成员、行政区不流亡(城归了谁是帝国里的事)；帝国中央连同成员一座城都不剩才算
@@ -168,7 +168,7 @@ public static class ExileGovernmentSystem
         if (quiet) return;
         string text = string.Format(LM.Get("exile_begin_history"), exile.GetKingdomName(), host.GetKingdomName(),
             host.capital?.GetCityName() ?? host.GetKingdomName());
-        EventRecorder.Record(exile, text, exile.king);
+        EventRecorder.Record(exile, text);
         TranslateHelper.LogEventMessage(text, host);
         LogService.LogInfo($"[EmpireCraft][流亡政府] {exile.GetKingdomName()} 流亡 {host.GetKingdomName()}，待收复 {data.exile_city_ids.Count} 城");
     }
@@ -176,7 +176,7 @@ public static class ExileGovernmentSystem
     // 随员：元首、储君、元首的家人，再按声望取本国的要人(官员、名将名臣……)，至多 MaxEntourage 人
     private static List<Actor> Entourage(Kingdom exile)
     {
-        Actor king = exile.king, heir = exile.GetHeir();
+        Actor king = exile.RulerBody(), heir = exile.GetHeir();
         return exile.units.ToList()
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.asset?.civ == true && !actor.asset.is_boat &&
                             actor.kingdom == exile)
@@ -303,16 +303,17 @@ public static class ExileGovernmentSystem
             Return(exile, data, exile.capital ?? exile.cities[0]);
             return;
         }
-        if (!exile.hasKing() && !Succeed(exile))
+        // 元首按人认(纯数据君主原版 king 是空的，见 KingdomRulers)，不然每月都当成没了元首
+        if (!exile.HasRulerPerson() && !Succeed(exile))
         {
             Dissolve(exile, data, "exile_dissolved_leaderless_history");
             return;
         }
         // 元首随流亡政府住在东道国都城外：别的途径即位、落成在沦陷旧城里的(储君按人认，即位才落成)这时接过来；
         // 兼领别国的(共主)不动
-        Actor king = exile.king;
+        Actor king = exile.RulerBody();
         if (king?.data != null && !king.isRekt() && king.isAlive() && (king.city != null || king.kingdom != exile) &&
-            !(king.kingdom != null && king.kingdom != exile && king.kingdom.king == king))
+            !(KingdomRulers.RealmOf(king) is Kingdom home && home != exile))
             Join(exile, king);
         if (ExileRules.Expired(Date.getYearsSince(data.exile_since)))
         {
@@ -332,7 +333,7 @@ public static class ExileGovernmentSystem
             Evacuate(exile, null, next);
             string text = string.Format(LM.Get("exile_move_history"), exile.GetKingdomName(), next.GetKingdomName(),
                 next.capital?.GetCityName() ?? next.GetKingdomName());
-            EventRecorder.Record(exile, text, exile.king);
+            EventRecorder.Record(exile, text);
             TranslateHelper.LogEventOnly(text, next);
         }
         Liberate(exile, data);
@@ -388,13 +389,12 @@ public static class ExileGovernmentSystem
                     break;
                 }
                 if (tries++ >= SucceedRealizeTries) continue;
-                next = PersonRef.Take(person.Identity, actor => actor.isAlive() && actor.isAdult() && !actor.isKing(), out fresh);
+                next = PersonRef.Take(person.Identity, actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson(), out fresh);
                 if (next != null) break;
             }
         }
         if (next == null) return false;
-        exile.setKing(next);
-        if (!exile.hasKing() || exile.king != next)
+        if (!KingdomRulers.Appoint(exile, next))
         {
             // 没即位成：为接班刚落成的当场并回人口(还在所在的城里，先即位后才接进流亡政府)
             PersonRef.Release(next, fresh);
@@ -458,7 +458,7 @@ public static class ExileGovernmentSystem
                     actor.joinCity(seat);
         }
         string text = string.Format(LM.Get("exile_return_history"), exile.GetKingdomName(), seat?.GetCityName() ?? "");
-        EventRecorder.Record(exile, text, exile.king);
+        EventRecorder.Record(exile, text);
         TranslateHelper.LogEventMessage(text, exile);
     }
 
@@ -467,7 +467,7 @@ public static class ExileGovernmentSystem
     {
         Kingdom host = Host(exile);
         string text = string.Format(LM.Get(historyKey), exile.GetKingdomName(), host?.GetKingdomName() ?? "");
-        EventRecorder.Record(exile, text, exile.king);
+        EventRecorder.Record(exile, text);
         TranslateHelper.LogEventOnly(text, exile);
         data.exile_since = -1d;
         data.exile_host_id = -1L;

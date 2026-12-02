@@ -71,7 +71,7 @@ public static class ExamSystem
             if (!actor.isAdult()) continue;
             if (actor.isOfficer()) continue;
             if (actor.isCityLeader()) continue;
-            if (actor.isKing()) continue;
+            if (actor.IsRulerPerson()) continue;
             if (actor.hasTrait("jingshi")) continue;
             if (actor.hasTrait("juren")) continue;
             if (actor.hasTrait("gongshi")) continue;

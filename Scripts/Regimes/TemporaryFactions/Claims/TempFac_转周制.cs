@@ -31,10 +31,11 @@ public class TempFac_转周制 : TemporaryFaction
         // 分封的皇子连族谱里的虚拟族人一起算(纯净地图下皇子多不在地图上，以前一个也封不出去)：
         // 地图上的在前，虚拟族人(成年的)按长幼排在后面、不落成，真封到哪一国时才落成复核，不合格的当场并回人口、换下一位
         // (2026-12-01 第 5 期：以前按封国数先落成一批，封国之君本是宗室的用不上，都留在地图上)
-        Actor emperor = empire.Emperor;
-        var princes = new Queue<PersonView>((emperor?.getChildren() ?? Enumerable.Empty<Actor>())
-            .Where(child => child != null && !child.isRekt() && child.isAlive() && !child.isKing()).Select(PersonView.Of)
-            .Concat(KinRoster.Children(emperor).Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
+        // 皇帝按人认(没有实体的皇帝照族谱数皇子，见 KingdomRulers)
+        PersonView emperor = empire.EmperorPerson;
+        var princes = new Queue<PersonView>((emperor.Body?.getChildren() ?? Enumerable.Empty<Actor>())
+            .Where(child => child != null && !child.isRekt() && child.isAlive() && !child.IsRulerPerson()).Select(PersonView.Of)
+            .Concat(KinRoster.Children(emperor.Identity, emperor.Body).Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
                 .OrderBy(person => person.rank).Select(PersonView.Of)));
         foreach (Kingdom kingdom in empire.kingdoms_list)
         {
@@ -54,12 +55,12 @@ public class TempFac_转周制 : TemporaryFaction
             if (kingdom.IsEmpire()) continue;
             var flag1 = false;
             if (princes.Count > 0 &&
-                (kingdom.king == null || !SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan)))
+                (!kingdom.HasRulerPerson() || !SpecificClanManager.SameLineage(kingdom.RulerPerson().Identity?._specificClan, empire.EmpireSpecificClan)))
             {
                 Actor child = NextPrince(princes);
                 if (child != null)
                 {
-                    kingdom.setKing(child);
+                    KingdomRulers.Appoint(kingdom, child);
                     child.setCity(kingdom.capital);
                     flag1 = true;
                 }
@@ -68,14 +69,15 @@ public class TempFac_转周制 : TemporaryFaction
             {
                 if (members.Any())
                 {
-                    if (kingdom.hasKing())
+                    PersonView seated = kingdom.RulerPerson();
+                    if (seated.Exists)
                     {
-                        if (!members.Contains(kingdom.king.getID()))
+                        if (!members.Contains(seated.Id))
                         {
                             Actor a = World.world.units.get(members.First());
                             if (a != null)
                             {
-                                kingdom.setKing(a);
+                                KingdomRulers.Appoint(kingdom, a);
                                 a.setCity(kingdom.capital); 
                                 members.Remove(a.getID());
                             }
@@ -86,7 +88,7 @@ public class TempFac_转周制 : TemporaryFaction
                         Actor a = World.world.units.get(members.First());
                         if (a != null)
                         {
-                            kingdom.setKing(a);
+                            KingdomRulers.Appoint(kingdom, a);
                             a.setCity(kingdom.capital); 
                             members.Remove(a.getID());
                         }
@@ -111,7 +113,7 @@ public class TempFac_转周制 : TemporaryFaction
             PersonView next = princes.Dequeue();
             if (next.Body != null)
             {
-                if (!next.Body.isRekt() && next.Body.isAlive() && !next.Body.isKing()) return next.Body;
+                if (!next.Body.isRekt() && next.Body.isAlive() && !next.Body.IsRulerPerson()) return next.Body;
                 continue;
             }
             Actor child = PersonRef.Take(next.Identity, actor => actor.isAlive() && actor.isAdult(), out _);

@@ -271,11 +271,11 @@ public static partial class TerminalHost
                 // 那座城的长官按人认(纯净地图下城主多是纯数据人，见 CityLeaders)：记"查实"、按人立案问罪(不落成)
                 PersonView head = city.LeaderPerson();
                 Mark(seat, head, "found");
-                if (head.Alive && head.Id != (seat.Ruler?.getID() ?? -1L))
+                if (head.Alive && head.Id != seat.RulerId)
                 {
                     try
                     {
-                        if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.Kingdom ?? realm, "terminal_reason_decree", seat.Ruler) != null)
+                        if (EmpireLawSystem.Prosecute(head, LawType.贪污, head.Kingdom ?? realm, "terminal_reason_decree", seat.Body, seat.Who) != null)
                             text += string.Format(LM.Get("terminal_audit_charged"), head.Name);
                     }
                     catch (Exception exception)
@@ -296,11 +296,13 @@ public static partial class TerminalHost
         string text = "";
         try
         {
-            Actor ruler = seat.Ruler;
-            int lost = Math.Min(ruler.data.renown, Math.Max(WrongRenownFloor, ruler.data.renown / 20));
+            // 名望按人记(没有实体的君主记在族谱、人物表，见 PersonView.AddRenown)
+            PersonView ruler = seat.Who;
+            int renown = ruler.Renown;
+            int lost = Math.Min(renown, Math.Max(WrongRenownFloor, renown / 20));
             if (lost > 0)
             {
-                ruler.data.renown -= lost;
+                ruler.AddRenown(-lost);
                 text += string.Format(LM.Get("terminal_books_wrong_renown"), lost);
             }
             // 考课里记一笔：这人曾被冤(城主按人认，见 CityLeaders)
@@ -310,7 +312,7 @@ public static partial class TerminalHost
             if (court == null) return text;
             // 户部总账冤的是首辅(议程官，按人认：纯净地图下多半没有实体)；各地冤的是那座城的长官
             PersonView wronged = row.CityId == 0 ? CourtSystem.AgendaSetterPerson(court) : city.LeaderPerson();
-            if (!Serving(wronged) || wronged.Id == ruler.data.id) return text;
+            if (!Serving(wronged) || wronged.Id == seat.RulerId) return text;
             if (row.CityId == 0) Mark(seat, wronged, "wronged");
             FixedFaction faction = FactionOf(court, wronged);
             if (faction == null) return text;

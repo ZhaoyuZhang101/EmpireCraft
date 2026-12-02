@@ -46,7 +46,7 @@ public static class JimiTributeSystem
         Returns(empire, core);
         if (!JimiSystem.Enacted(empire)) return;
         var regions = empire.kingdoms_list.Where(region => region != null && region != core && JimiSystem.IsJimiAdministration(region) &&
-                                                           region.hasKing() && (region.cities?.Count ?? 0) > 0).ToList();
+                                                           region.HasRulerPerson() && (region.cities?.Count ?? 0) > 0).ToList();
         var alive = new HashSet<long>(regions.Select(region => region.id));
         foreach (long id in data.jimi_chiefs.Keys.Where(id => !alive.Contains(id)).ToList()) data.jimi_chiefs.Remove(id);
         int popups = 0;
@@ -70,7 +70,7 @@ public static class JimiTributeSystem
     private static void Invest(Empire empire, Kingdom core, Kingdom region, ref int popups)
     {
         EmpireData data = empire.data;
-        long chief = region.king.data.id;
+        long chief = region.RulerPerson().Id;
         if (!data.jimi_chiefs.TryGetValue(region.id, out long known))
         {
             data.jimi_chiefs[region.id] = chief;
@@ -84,12 +84,12 @@ public static class JimiTributeSystem
             return;
         }
         data.jimi_chiefs[region.id] = chief;
-        Announce(string.Format(LM.Get("jimi_invest_log"), core.GetKingdomName(), region.GetKingdomName(), region.king.getName()),
+        Announce(string.Format(LM.Get("jimi_invest_log"), core.GetKingdomName(), region.GetKingdomName(), region.RulerPerson().Name),
             region, history: false, ref popups);
     }
 
     private static bool Uninvested(Empire empire, Kingdom region) =>
-        empire.data.jimi_chiefs.TryGetValue(region.id, out long chief) && chief != region.king.data.id;
+        empire.data.jimi_chiefs.TryGetValue(region.id, out long chief) && chief != region.RulerPerson().Id;
 
     // 入朝进贡，厚往薄来
     private static bool Tribute(Empire empire, Kingdom core, Kingdom region, ref int popups, ref bool honoured)
@@ -110,7 +110,7 @@ public static class JimiTributeSystem
             honoured = true;
             empire.AddMandate(1);
         }
-        Announce(string.Format(LM.Get("jimi_tribute_log"), core.GetKingdomName(), region.GetKingdomName(), region.king.getName()),
+        Announce(string.Format(LM.Get("jimi_tribute_log"), core.GetKingdomName(), region.GetKingdomName(), region.RulerPerson().Name),
             region, history: false, ref popups);
         return true;
     }
@@ -131,7 +131,7 @@ public static class JimiTributeSystem
         if (Due(Get(data.jimi_tribute_at, region.id), FavorYears)) chance += RevoltNeglected;
         if (!Due(Get(data.jimi_favor_at, region.id), FavorYears)) chance *= FavorFactor;
         if (Random.value > chance) return false;
-        string chief = region.king.getName(), name = region.GetKingdomName();
+        string chief = region.RulerPerson().Name, name = region.GetKingdomName();
         int cost = Math.Max(40, region.cities.Count * 25);
         bool pacify = core.GetMoney() >= cost * 2 &&
                       (core.hasEnemies() || ZhouEraSystem.Power(region) * 2 > ZhouEraSystem.Power(core) || Random.value < 0.5f);
@@ -176,20 +176,20 @@ public static class JimiTributeSystem
                 data.jimi_rebels.Remove(id);
                 continue;
             }
-            if (!rebel.hasKing()) continue;
+            if (!rebel.HasRulerPerson()) continue;
             bool atWar = rebel.isInWarWith(core);
             int power = ZhouEraSystem.Power(rebel), royal = ZhouEraSystem.Power(core);
             bool yields = atWar
                 ? Date.getYearsSince(since) >= 1 && power * 2 < royal && Random.value < SubmitChance
                 : power * 3 < royal && Random.value < LateSubmitChance;
             if (!yields) continue;
-            string name = rebel.GetKingdomName(), chief = rebel.king.getName();
+            string name = rebel.GetKingdomName(), chief = rebel.RulerPerson().Name;
             if (atWar) core.EndWarWith(rebel);
             empire.join(rebel, pForce: true);
             if (rebel.GetEmpire() != empire) continue;
             data.jimi_rebels.Remove(id);
             data.jimi_favor_at[id] = World.world.getCurWorldTime();
-            data.jimi_chiefs[id] = rebel.king.data.id;
+            data.jimi_chiefs[id] = rebel.RulerPerson().Id;
             Announce(string.Format(LM.Get("jimi_submit_log"), core.GetKingdomName(), name, chief), rebel, history: true, ref none);
         }
     }

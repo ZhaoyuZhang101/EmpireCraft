@@ -69,7 +69,8 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
         if (kingdom == null || kingdom.isRekt()) return false;
         Empire empire = kingdom.GetEmpire();
         if (empire == null) return false;
-        if (empire.Emperor?.data != null && empire.Emperor.data.id == person.Id) return false;
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.Exists && emperor.Id == person.Id) return false;
         FixedFaction chosen = Choose(kingdom, empire, faction => faction.CalcPossibility(person));
         if (chosen == null) return false;
         FactionPeople.Join(person, chosen);
@@ -84,7 +85,7 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
         if (pActor.HasFaction()) return false;
         if (!pActor.IsOnOffice()) return false;
         if (!pActor.HasOfficeIdentity()) return false;
-        if (pActor.IsEmperor()) return false;
+        if (pActor.IsEmperorPerson()) return false;
 
         Kingdom pKingdom = pActor.kingdom;
 

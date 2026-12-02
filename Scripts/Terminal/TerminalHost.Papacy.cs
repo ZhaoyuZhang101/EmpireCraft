@@ -39,10 +39,11 @@ public static partial class TerminalHost
             try
             {
                 if (religion?.data == null || religion.isRekt()) continue;
-                Actor pope = PapacySystem.Pope(religion);
+                // 教宗、皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+                PersonView pope = PapacySystem.PopePerson(religion);
                 Kingdom papacy = PapacySystem.Papacy(religion);
                 City holy = PapacySystem.HolyCity(religion);
-                if (pope == null || papacy == null || holy == null || !WesternSee(holy, papacy)) continue;
+                if (!pope.Exists || papacy == null || holy == null || !WesternSee(holy, papacy)) continue;
                 Empire throne = Throne(pope, papacy);
                 if (throne != null) thrones.Add(throne.data.id);
                 popes.Add((religion, papacy, holy, throne));
@@ -57,8 +58,8 @@ public static partial class TerminalHost
             if (crowns.Count >= MaxCrowns) break;
             try
             {
-                Actor emperor = empire?.data == null ? null : empire.Emperor;
-                if (emperor?.data == null || emperor.isRekt() || !emperor.isAlive() || RepublicSystem.IsRepublic(empire)) continue;
+                PersonView emperor = empire?.data == null ? default : empire.EmperorPerson;
+                if (!emperor.Alive || RepublicSystem.IsRepublic(empire)) continue;
                 if (thrones.Contains(empire.data.id)) continue;
                 Vector3? away = EmperorTourSystem.DrawPosition(empire);
                 WorldTile home = away == null ? EmperorTourSystem.Home(empire)?.getTile() : null;
@@ -72,7 +73,7 @@ public static partial class TerminalHost
                 {
                     ["k"] = "e", ["id"] = empire.data.id.ToString(), ["x"] = x, ["y"] = y, ["c"] = HexOf(empire.getColor()) ?? "#c8a040",
                     ["w"] = CultureDoctrines.SetOf(culture) == RomaSet ? "roma" : "",
-                    ["n"] = TerminalIntel.Strip(emperor.getName()), ["s"] = TerminalIntel.Strip(empire.GetEmpireFullName()),
+                    ["n"] = TerminalIntel.Strip(emperor.Name), ["s"] = TerminalIntel.Strip(empire.GetEmpireFullName()),
                     ["rows"] = EmperorRows(empire, emperor, culture)
                 };
                 if (own) row["me"] = true;
@@ -95,11 +96,11 @@ public static partial class TerminalHost
                 bool own = !god && seat.Realm != null && (seat.Realm == papacy || seat.Realm.religion == religion);
                 if (!god && !own && Fogged(seat, at.x, at.y)) continue;
                 (double x, double y) = CellOf(seat, at.x, at.y);
-                Actor pope = PapacySystem.Pope(religion);
+                PersonView pope = PapacySystem.PopePerson(religion);
                 var row = new JObject
                 {
                     ["k"] = "p", ["id"] = religion.data.id.ToString(), ["x"] = x, ["y"] = y, ["c"] = HexOf(papacy.getColor()) ?? "#c8a040",
-                    ["n"] = TerminalIntel.Strip(pope.getName()), ["s"] = TerminalIntel.Strip(religion.name ?? ""),
+                    ["n"] = TerminalIntel.Strip(pope.Name), ["s"] = TerminalIntel.Strip(religion.name ?? ""),
                     ["rows"] = PopeRows(religion, papacy, holy, pope, throne)
                 };
                 if (own) row["me"] = true;
@@ -119,21 +120,22 @@ public static partial class TerminalHost
         CultureDoctrines.SetOf(CultureService.GetMainCulture(holy, initialize: false)) == RomaSet;
 
     // 教宗兼做皇帝的帝国(圣座帝国，或教廷就在帝国核心国；共和的元首不算)
-    private static Empire Throne(Actor pope, Kingdom papacy)
+    private static Empire Throne(PersonView pope, Kingdom papacy)
     {
         Empire empire = papacy?.GetEmpire();
-        return empire?.data != null && !empire.isRekt() && empire.Emperor == pope && !RepublicSystem.IsRepublic(empire) ? empire : null;
+        return empire?.data != null && !empire.isRekt() && pope.Exists && empire.CoreKingdom != null &&
+               KingdomRulers.IsRulerOf(pope, empire.CoreKingdom) && !RepublicSystem.IsRepublic(empire) ? empire : null;
     }
 
     private static string CT(string key, string culture) => LM.Get(CultureDoctrines.Key(key, culture));
 
     private static JArray Row(string label, string value, string tone = "n") => new(label, TerminalIntel.Strip(value ?? ""), tone);
 
-    private static JArray EmperorRows(Empire empire, Actor emperor, string culture)
+    private static JArray EmperorRows(Empire empire, PersonView emperor, string culture)
     {
         var rows = new JArray
         {
-            Row(CT("emperor_tip_age", culture), string.Format(CT("emperor_tip_age_value", culture), emperor.getAge(), empire.GetEmperorYear())),
+            Row(CT("emperor_tip_age", culture), string.Format(CT("emperor_tip_age_value", culture), Math.Max(0, emperor.Age), empire.GetEmperorYear())),
             GradeRow(emperor, culture),
             Row(CT("emperor_tip_state", culture), EmperorDoing(empire, culture), "i")
         };
@@ -142,7 +144,7 @@ public static partial class TerminalHost
         return rows;
     }
 
-    private static JArray PopeRows(Religion religion, Kingdom papacy, City holy, Actor pope, Empire throne)
+    private static JArray PopeRows(Religion religion, Kingdom papacy, City holy, PersonView pope, Empire throne)
     {
         bool papalState = papacy.GetKingdomType() == KingdomType.Feudalism_papal_state;
         double since = papacy.data.timestamp_king_rule;
@@ -152,7 +154,7 @@ public static partial class TerminalHost
         var rows = new JArray
         {
             Row(LM.Get("papacy_holy_city"), string.Format(LM.Get(papalState ? "pope_tip_see_papal" : "pope_tip_see_secular"), holy.GetCityName(), papacy.GetKingdomName())),
-            Row(CT("emperor_tip_age", culture), string.Format(CT("emperor_tip_age_value", culture), pope.getAge(), reign)),
+            Row(CT("emperor_tip_age", culture), string.Format(CT("emperor_tip_age_value", culture), Math.Max(0, pope.Age), reign)),
             GradeRow(pope, culture),
             Row(LM.Get("papacy_authority"), $"{authority:0}", authority >= 60f ? "g" : authority >= 35f ? "n" : "b")
         };
@@ -178,7 +180,7 @@ public static partial class TerminalHost
         return rows;
     }
 
-    private static JArray GradeRow(Actor ruler, string culture)
+    private static JArray GradeRow(PersonView ruler, string culture)
     {
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);
         string key = grade switch
@@ -262,8 +264,8 @@ public static partial class TerminalHost
             var rows = new JArray();
             float authority = PapacySystem.Authority(religion);
             rows.Add(Row(LM.Get("papacy_authority"), $"{authority:0}", authority >= 60f ? "g" : authority >= 35f ? "n" : "b"));
-            Actor pope = PapacySystem.Pope(religion);
-            rows.Add(Row(LM.Get("papacy_pope"), pope != null ? pope.getName() + " · " + (papacy?.GetKingdomName() ?? "") : LM.Get("label_none")));
+            PersonView pope = PapacySystem.PopePerson(religion);
+            rows.Add(Row(LM.Get("papacy_pope"), pope.Exists ? pope.Name + " · " + (papacy?.GetKingdomName() ?? "") : LM.Get("label_none")));
             rows.Add(Row(LM.Get("papacy_holy_city"), PapacySystem.HolyCity(religion)?.GetCityName() ?? ""));
             if (papacy != null) rows.Add(Row(LM.Get("papacy_state"), SeeState(religion, papacy, PapacySystem.IsCaptive(religion)), PapacySystem.IsCaptive(religion) ? "b" : "g"));
             if (PopeLegitimacy.Applies(religion)) rows.Add(Row(LM.Get("religion_pope_legitimacy"), PopeLegitimacy.Get(religion).ToString()));
@@ -304,7 +306,7 @@ public static partial class TerminalHost
                     acts.Add(new JObject
                     {
                         ["id"] = "papal_ban", ["target"] = target.data.id.ToString(), ["l"] = TerminalIntel.Strip(target.GetEmpireFullName()),
-                        ["who"] = TerminalIntel.Strip(target.Emperor?.getName() ?? ""), ["banned"] = PapacySystem.IsExcommunicated(target)
+                        ["who"] = TerminalIntel.Strip(RulerPersonText.NameOr(target.EmperorPerson, "")), ["banned"] = PapacySystem.IsExcommunicated(target)
                     });
                 var call = new JObject { ["id"] = "papal_crusade" };
                 if (PapacySystem.SeatCrusadeBlocker(asPope) is { } why) call["no"] = LM.Get("terminal_papal_" + why);

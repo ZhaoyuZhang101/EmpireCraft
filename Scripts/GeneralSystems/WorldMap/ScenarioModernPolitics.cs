@@ -115,7 +115,7 @@ public static class ScenarioModernPolitics
         {
             PartyIdeology ideology = ParseIdeology(modern.ideology) ?? WarlordEraSystem.GovernmentIdeology(empire);
             // 共和国的执政党魁是元首本人；君主立宪的是首相
-            Actor leader = Regime(data) == "republic" ? kingdom.king ?? primeMinister : primeMinister ?? kingdom.king;
+            Actor leader = Regime(data) == "republic" ? kingdom.RulerBody() ?? primeMinister : primeMinister ?? kingdom.RulerBody();
             FixedFaction ruling = PartySystem.ScenarioFoundParty(empire, ideology, leader, WorldMapData.PickParts(modern.party ?? ""));
             if (ruling == null) return;
             var others = new List<FixedFaction>();
@@ -162,7 +162,7 @@ public static class ScenarioModernPolitics
             ? PartyPeople.Embody(primeMinister, actor => actor?.data != null && !actor.isRekt() && actor.isAlive(), out _,
                 kingdom.capital)
             : null;
-        leader ??= kingdom.king;
+        leader ??= kingdom.RulerBody();
         FixedFaction ruling = PartySystem.ScenarioFoundParty(empire, ideology.Value, leader, party);
         if (ruling == null) return "立不了党";
         if (RepublicSystem.IsRepublic(empire)) RepublicSystem.SetFoundingIdeology(empire, ideology.Value);

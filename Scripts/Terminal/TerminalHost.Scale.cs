@@ -55,7 +55,7 @@ public static partial class TerminalHost
     // 领着这一国的别的席位(对面是不是真人)。管理员附身的国照不领算(见 TerminalHost.Possess)：
     // 他随时可能走开，别国递来的事照常由朝廷自己裁，不挂着等他
     private static Seat HostOf(Kingdom kingdom, Seat except) =>
-        SeatByToken.Values.FirstOrDefault(seat => seat != except && seat.Ruler != null && seat.Realm == kingdom && seat.Possessor == null);
+        SeatByToken.Values.FirstOrDefault(seat => seat != except && seat.Held && seat.Realm == kingdom && seat.Possessor == null);
 
     // 这件事乙要多少(户)；负数是乙也乐意
     private static int Need(string action, Kingdom from, Kingdom to)
@@ -301,7 +301,7 @@ public static partial class TerminalHost
         seat.Offers.Remove(offer);
         seat.NextDecrees = seat.NextState = 0f;
         Kingdom from = World.world.kingdoms.get(offer.FromRealm);
-        bool fromThere = offer.From?.Ruler != null && offer.From.Realm == from && SeatByToken.ContainsKey(offer.From.Token);
+        bool fromThere = offer.From?.Held == true && offer.From.Realm == from && SeatByToken.ContainsKey(offer.From.Token);
         string what = Words("diplomacy_act_" + offer.Action);
         string failure = null;
         if (accept)
@@ -377,7 +377,7 @@ public static partial class TerminalHost
         {
             if (war?.data == null || war.hasEnded() || !war.isDefender(victim) || war.hasKingdom(ally)) continue;
             war.joinDefenders(ally);
-            Seat seat = SeatByToken.Values.FirstOrDefault(found => found.Ruler != null && found.Realm == ally);
+            Seat seat = SeatByToken.Values.FirstOrDefault(found => found.Held && found.Realm == ally);
             if (seat != null)
                 Notify(seat, string.Format(LM.Get("terminal_pact_called"), NameOf(victim), war.main_attacker?.data?.name ?? ""));
         }

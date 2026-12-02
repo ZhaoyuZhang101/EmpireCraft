@@ -719,6 +719,13 @@ public static class WildernessDevelopmentSystem
     // 能下诏(玩家强行发起、谋划进行中)：国君、本国眼下没有诏令、有够科技的雨林大泽前沿、国库够一年开支
     public static bool CanDecree(Actor actor) => Candidate(actor, out _, out _, out _);
 
+    // 按国判(君主多半没有实体，见 KingdomRulers)
+    public static bool CanDecree(Kingdom kingdom) => Candidate(kingdom, out _, out _);
+
+    public static bool WantsDecree(Kingdom kingdom) =>
+        Candidate(kingdom, out _, out float pressure) && pressure >= PressureBoost &&
+        kingdom.GetMoney() >= Cost(kingdom) * ReserveYears;
+
     // AI 自己下诏：另要国库够 ReserveYears 年开支、前沿的城人多地少(到上限九成)
     public static bool WantsDecree(Actor actor) =>
         Candidate(actor, out Kingdom kingdom, out _, out float pressure) && pressure >= PressureBoost &&
@@ -747,8 +754,15 @@ public static class WildernessDevelopmentSystem
     {
         region = null;
         pressure = 1f;
-        kingdom = actor?.kingdom;
-        if (!WildernessSystem.Enabled || !Civil(kingdom) || kingdom.king != actor || HasEdict(kingdom) ||
+        kingdom = KingdomRulers.RealmOf(actor) ?? actor?.kingdom;
+        return kingdom != null && KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) && Candidate(kingdom, out region, out pressure);
+    }
+
+    private static bool Candidate(Kingdom kingdom, out WildRegion region, out float pressure)
+    {
+        region = null;
+        pressure = 1f;
+        if (!WildernessSystem.Enabled || !Civil(kingdom) || !kingdom.RulerPerson().Alive || HasEdict(kingdom) ||
             kingdom.GetMoney() < Cost(kingdom)) return false;
         double now = World.world.getCurWorldTime();
         if (!Candidates.TryGetValue(kingdom.id, out var hit) || now < hit.at || Date.getMonthsSince(hit.at) >= 1)

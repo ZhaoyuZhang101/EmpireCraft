@@ -56,7 +56,7 @@ public static partial class RealmNamingSystem
         bool lineage = route is EmpireFormationRoute.Restoration or EmpireFormationRoute.Dominion or
             EmpireFormationRoute.Legitimacy or EmpireFormationRoute.Seal;
         // ① 复国：复国一类路线照旧；自立、霸权这些路线，国君出自亡国不满百年的前朝皇族、旧号没人在用，也打旧号
-        if (proclaim && (lineage || OldDynastyHeir(kingdom.king, empire)))
+        if (proclaim && (lineage || OldDynastyHeir(RulerPersonText.ClanOf(kingdom.RulerPerson()), empire)))
         {
             EmpireFoundingNameChoice restored = SelectRestorationName(empire, kingdom, DominionCore(kingdom), riseCore);
             if (restored != null) return restored;
@@ -90,7 +90,7 @@ public static partial class RealmNamingSystem
             return new EmpireFoundingNameChoice(own, EmpireFoundingNameSource.MainTitle);
         }
         // ③' 先封王再受禅：自家法理都是地名的，就近封一块古国式的王国法理
-        string enfeoffed = EnfeoffedName(empire, BaseCities(kingdom.king, kingdom), kingdom.cities);
+        string enfeoffed = EnfeoffedName(empire, BaseCities(kingdom.RulerPerson(), kingdom), kingdom.cities);
         if (!string.IsNullOrWhiteSpace(enfeoffed))
         {
             empire.data.name_source = SourceEnfeoffed;
@@ -140,9 +140,9 @@ public static partial class RealmNamingSystem
     }
 
     // 国君是不是前朝皇族的后人(分家往上找，见 RestorationHouse)、可以打旧号
-    private static bool OldDynastyHeir(Actor king, Empire founding)
+    private static bool OldDynastyHeir(SpecificClan kingClan, Empire founding)
     {
-        SpecificClan house = RestorationHouse(king, founding);
+        SpecificClan house = RestorationHouse(kingClan, founding);
         if (house == null) return false;
         double fall = house.empire_fall_timestamp;
         return RealmNameRules.TakesOldName(fall >= 0d, fall >= 0d ? Date.getYearsSince(fall) : 0,
@@ -325,7 +325,7 @@ public static partial class RealmNamingSystem
     {
         if (EmpireCraftWorldLawLibrary.empirecraft_law_surname_dynasty?.isEnabled() == true)
         {
-            string surname = kingdom.king?.GetSpecificClan()?.name?.Trim() ?? "";
+            string surname = RulerPersonText.ClanOf(kingdom.RulerPerson())?.name?.Trim() ?? "";
             if (!string.IsNullOrWhiteSpace(surname) && !string.Equals(surname, former.surname?.Trim(), StringComparison.Ordinal))
                 return surname;
         }
@@ -478,10 +478,13 @@ public static partial class RealmNamingSystem
     }
 
     // 籍贯与驻地：宗族郡望(世家的郡望之城，否则族人最早定居的城)、本人所在的城、本国都城
-    private static List<City> BaseCities(Actor actor, Kingdom kingdom)
+    private static List<City> BaseCities(Actor actor, Kingdom kingdom) => BaseCities(PersonView.Of(actor), kingdom);
+
+    // 按人(君主没有实体的看族谱的宗族、记下的所在城)
+    private static List<City> BaseCities(PersonView actor, Kingdom kingdom)
     {
         var result = new List<City>();
-        SpecificClan clan = actor?.data == null ? null : actor.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(actor);
         if (clan != null)
         {
             long seat = clan.gentry_seat_city_id;
@@ -489,8 +492,8 @@ public static partial class RealmNamingSystem
                 seat = clan.city_settle_since.OrderBy(pair => pair.Value).First().Key;
             if (seat >= 0 && World.world.cities.get(seat) is City home) result.Add(home);
         }
-        if (actor?.city != null) result.Add(actor.city);
-        if (actor?.kingdom?.capital != null) result.Add(actor.kingdom.capital);
+        if (actor.City != null) result.Add(actor.City);
+        if (actor.Kingdom?.capital != null) result.Add(actor.Kingdom.capital);
         if (kingdom?.capital != null) result.Add(kingdom.capital);
         return result;
     }

@@ -111,8 +111,9 @@ public static class ReligionMap
             string label = holy ? string.Format(LM.Get("religion_tip_holy"), faith.name)
                 : center ? string.Format(LM.Get("religion_tip_center"), faith.name) : faith.name;
             Line(tooltip, "religion_tip_faith", label, ReligionDisplay.TextHex(faith));
-            if (holy && PapacySystem.Pope(faith) is Actor head)
-                Line(tooltip, "religion_tip_head", $"{ReligionDisplay.HeadTitle(faith)} {head.getName()}", "#F3C34A");
+            // 教宗按人读(君主改纯数据后多半没有实体，见 PapacySystem.PopePerson)
+            if (holy && PapacySystem.PopePerson(faith) is { Exists: true } head)
+                Line(tooltip, "religion_tip_head", $"{ReligionDisplay.HeadTitle(faith)} {head.Name}", "#F3C34A");
             // 本土还是外来(用户 2026-11-06，见 ReligionTenets、BackgroundReligionSystem)：本土惰性倍数；外来的跨天下势能折扣与改信几率折扣
             string sphere = ReligionSphere.SphereOfCity(city);
             if (sphere.Length > 0)
@@ -184,9 +185,9 @@ public static class ReligionMap
             Line(tooltip, "religion_tip_head", ReligionDisplay.HierarchyValue(religion), Plain);
         if (PapacySystem.HasSee(religion))
         {
-            Actor head = PapacySystem.Pope(religion);
-            string headText = head != null ? head.getName() : LM.Get("label_none");
-            if (head != null && PopeLegitimacy.Applies(religion))
+            PersonView head = PapacySystem.PopePerson(religion);
+            string headText = head.Exists ? head.Name : LM.Get("label_none");
+            if (head.Exists && PopeLegitimacy.Applies(religion))
                 headText += " · " + string.Format(LM.Get("religion_pope_legitimacy_short"), PopeLegitimacy.Get(religion));
             Line(tooltip, "religion_tip_head", $"{ReligionDisplay.HeadTitle(religion)} {headText}", "#F3C34A");
             float authority = PapacySystem.Authority(religion);

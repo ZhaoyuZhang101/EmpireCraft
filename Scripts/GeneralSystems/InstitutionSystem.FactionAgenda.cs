@@ -240,7 +240,7 @@ public static partial class InstitutionSystem
         };
         string content = string.Format(LM.Get("institution_revert_started_history"), realm.Name, GetNodeName(node, realm.Culture),
             sponsor?.Name ?? LM.Get("institution_reform_origin_ruler"));
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: realm.Core?.id ?? -1L);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
         return true;
     }
@@ -288,7 +288,7 @@ public static partial class InstitutionSystem
         }
         string content = string.Format(LM.Get("institution_revert_collapsed_history"), realm.Name, GetNodeName(node, realm.Culture),
             sponsor?.Name ?? LM.Get("institution_reform_origin_ruler"));
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: realm.Core?.id ?? -1L);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
     }
 
@@ -308,7 +308,7 @@ public static partial class InstitutionSystem
         }
         string content = string.Format(LM.Get("institution_revert_completed_history"), realm.Name, GetNodeName(node, culture),
             culture.GetCultureTranslate());
-        realm.Record(content, actorId: realm.Ruler?.id ?? -1L, kingdomId: realm.Core?.id ?? -1L);
+        realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
     }
 

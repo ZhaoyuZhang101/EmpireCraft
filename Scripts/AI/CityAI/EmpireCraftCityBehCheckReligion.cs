@@ -67,7 +67,8 @@ public class EmpireCraftCityBehCheckReligion: GameAICityBase
                 KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(pCity);
                 if (title == null) return BehResult.Continue;
                 pCity.kingdom?.SetMainTitle(title);
-                pCity.kingdom?.king?.AddOwnedTitle(title);
+                // 头衔按人记(见 TitleHolders)：新君没有实体也记到他名下
+                if (pCity.kingdom != null) TitleHolders.Grant(pCity.kingdom.RulerPerson(), title);
             }
         }
         return BehResult.Continue;
@@ -77,7 +78,7 @@ public class EmpireCraftCityBehCheckReligion: GameAICityBase
     private static Actor Theocrat(City city, out bool fresh)
     {
         static bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                        !actor.isKing() && !CityPopulationSystem.IsVehicle(actor);
+                                        !actor.IsRulerPerson() && !CityPopulationSystem.IsVehicle(actor);
         Actor leader = CityLeaderSummon.Take(city, Fit, out fresh);
         if (leader != null) return leader;
         return city.units?.FirstOrDefault(Fit);

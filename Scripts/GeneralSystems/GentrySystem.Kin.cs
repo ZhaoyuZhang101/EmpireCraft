@@ -119,7 +119,7 @@ public static partial class GentrySystem
             }
             Actor actor = person._actor;
             if (actor?.data == null || actor.isRekt() || !actor.isAlive() ||
-                !(actor.IsOnOffice() || actor.isCityLeader() || actor.isKing())) continue;
+                !(actor.IsOnOffice() || actor.isCityLeader() || actor.IsRulerPerson())) continue;
             count += IsCapital(actor.city) ? 1f : 0.5f;
         }
         return count;
@@ -309,7 +309,7 @@ public static partial class GentrySystem
             Actor actor = person.is_virtual ? null : person._actor;
             if (actor?.data != null && !actor.isRekt() && actor.isAlive())
             {
-                if (actor.isKing()) score += 12f;
+                if (actor.IsRulerPerson()) score += 12f;
                 else if (actor.IsOnOffice()) score += 6f;
                 else if (actor.isCityLeader()) score += 4f;
                 if (actor.HasHonoraryPeerage()) score += 6f;
@@ -317,8 +317,9 @@ public static partial class GentrySystem
             }
             else
             {
-                // 纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的照旧
-                if (Serving(person)) score += 6f;
+                // 纯数据的君主(见 KingdomRulers)同实体的君主；纯数据的在任官员、城主(纯净地图)同实体的在任官；谱上只记着官名的照旧
+                if (KingdomRulers.Active && PersonView.Of(person).IsKing) score += 12f;
+                else if (Serving(person)) score += 6f;
                 else if (!string.IsNullOrEmpty(person.officeName)) score += 3f;
                 score += 5f * (person.ownedTitleNames?.Count ?? 0);
             }

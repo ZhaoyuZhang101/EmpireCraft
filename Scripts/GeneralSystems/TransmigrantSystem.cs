@@ -81,7 +81,7 @@ public static partial class TransmigrantSystem
     public static bool TryHandleVacancy(Kingdom kingdom)
     {
         if (Of(kingdom) == null) return false;
-        if (kingdom.hasKing() && kingdom.king.isAlive()) return false;
+        if (kingdom.RulerPerson().Alive) return false;
         Actor chairman = ElectChairman(kingdom);
         if (chairman != null) InstallRuler(kingdom, chairman);
         return true;
@@ -93,11 +93,11 @@ public static partial class TransmigrantSystem
         Empire empire = kingdom.GetEmpire();
         if (empire != null && empire.CoreKingdom != kingdom)
         {
-            if (!(kingdom.hasKing() && IsSenator(kingdom.king)) && ElectChairman(kingdom) is Actor chair) InstallRuler(kingdom, chair);
-            if (kingdom.hasKing() && empire.TransferCoreTo(kingdom))
+            if (!(kingdom.HasRulerPerson() && IsSenator(kingdom.RulerPerson())) && ElectChairman(kingdom) is Actor chair) InstallRuler(kingdom, chair);
+            if (kingdom.HasRulerPerson() && empire.TransferCoreTo(kingdom))
                 LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.data.name} 被挤出中央，交回元老院");
         }
-        if (kingdom.hasKing() && !IsSenator(kingdom.king) && ElectChairman(kingdom) is Actor senator)
+        if (kingdom.HasRulerPerson() && !IsSenator(kingdom.RulerPerson()) && ElectChairman(kingdom) is Actor senator)
         {
             InstallRuler(kingdom, senator);
             LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.data.name} 首领不是元老，改选 {senator.getName()}");
@@ -511,12 +511,40 @@ public static partial class TransmigrantSystem
         }
     }
 
+    // 席位上落成过的那个人(按人认)：有实体的是那个实体；并回了人口的(在位的主席是纯数据君主，见 KingdomRulers)按族谱认，
+    // 再落成换了单位编号的照族谱身份跟上。只在名册上的为空
+    private static PersonView PersonOf(SenatorSeat seat)
+    {
+        if (seat == null || seat.actor_id < 0) return default;
+        PersonView person = PersonView.Of(seat.actor_id, seat.identity_id);
+        if (!person.Exists) return default;
+        if (person.Identity != null && person.Identity.id > 0) seat.identity_id = person.Identity.id;
+        long id = person.Id;
+        if (person.Alive && id > 0 && id != seat.actor_id)
+        {
+            SenatorIds.Remove(seat.actor_id);
+            seat.actor_id = id;
+            SenatorIds.Add(id);
+        }
+        return person;
+    }
+
     private static Actor Realize(Kingdom kingdom, TransmigrantState state, SenatorSeat seat, City city)
     {
-        Actor existing = seat.actor_id >= 0 ? World.world.units.get(seat.actor_id) : null;
-        if (existing != null && existing.isAlive()) return existing;
+        PersonView bound = PersonOf(seat);
+        if (bound.Body != null) return bound.Body;
         if (city == null || city.isRekt()) city = kingdom.capital;
         if (city == null) return null;
+        // 人还在、只是并回了人口：请他本人再出面，不另生成一个同名的人
+        if (bound.Virtual)
+        {
+            Actor again = PartyPeople.Embody(bound, null, out _, city);
+            if (again == null) return null;
+            SenatorIds.Remove(seat.actor_id);
+            seat.actor_id = again.id;
+            SenatorIds.Add(again.id);
+            return again;
+        }
         Actor actor = CityPopulationSystem.SpawnPerson(city, Species, Culture);
         if (actor == null) return null;
         Bind(state, seat, actor, city);
@@ -533,6 +561,7 @@ public static partial class TransmigrantSystem
         actor.SetFirstName(seat.given);
         actor.GetModName().SetName(actor);
         seat.actor_id = actor.id;
+        seat.identity_id = actor.GetPersonalIdentity()?.id ?? -1L;
         string post = PostOf(state, seat);
         actor.RecordPersonalHistory(string.Format(LM.Get(string.IsNullOrEmpty(post) ? "transmigrant_member_history" : "transmigrant_member_post_history"),
             city?.GetCityName() ?? "", post, seat.seat));
@@ -584,6 +613,7 @@ public static partial class TransmigrantSystem
         seat.given = GivenName(seat.male, kingdom.id, seat.seat, seat.generation * 37);
         seat.birth_year = year - InheritAge(kingdom, seat);
         seat.actor_id = -1L;
+        seat.identity_id = -1L;
         seat.roster = -1;
         if (notable)
             TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_seat_inherited"), deceased,
@@ -623,8 +653,13 @@ public static partial class TransmigrantSystem
 
     private static bool AgesOut => RealisticAgeSystem.Enabled || RealisticAgeSystem.OldAgeEnabled;
 
+    // 只在名册上的、落成了还活着的、并回人口还在世的都算在世
     private static bool Alive(SenatorSeat seat, out Actor actor)
     {
+        PersonView person = PersonOf(seat);
+        actor = person.Body;
+        if (person.Exists) return person.Alive;
+        // 认不出人物(旧档)：照旧看那个编号的实体
         actor = seat.actor_id >= 0 ? World.world.units.get(seat.actor_id) : null;
         return actor == null || actor.isAlive();
     }
@@ -643,8 +678,9 @@ public static partial class TransmigrantSystem
         int year = Date.getCurrentYear();
         // 任满改选才论现任(连任、隔届)；出缺补选时原主席的席位已由子女继承，不算现任
         SenatorSeat incumbent = state.seats.FirstOrDefault(seat => seat.seat == state.chairman_seat);
-        bool incumbentAlive = termEnd && incumbent != null && Alive(incumbent, out Actor sitting) && sitting != null &&
-                              sitting == kingdom.king;
+        // 现任按人认(在位的主席多半是没有实体的纯数据君主)
+        PersonView sitting = PersonOf(incumbent);
+        bool incumbentAlive = termEnd && incumbent != null && sitting.Alive && KingdomRulers.IsRulerOf(sitting, kingdom);
         SenatorSeat best = null;
         double bestScore = double.MinValue;
         foreach (SenatorSeat seat in state.seats)
@@ -690,17 +726,17 @@ public static partial class TransmigrantSystem
     // 换上新的首领(执委会主席、殖民地总督)：原首领卸任留在原地
     public static void InstallRuler(Kingdom kingdom, Actor actor)
     {
-        if (actor == null || kingdom.king == actor) return;
+        if (actor == null || KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom)) return;
         // 原是城主的先卸任(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
         CityLeaderSummon.StepDown(actor);
-        if (kingdom.hasKing()) kingdom.removeKing();
+        if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
         OfficeObject office = kingdom.GetOffice();
         if (office != null)
         {
             office.meta_object = kingdom;
             office.SetActor(actor);
         }
-        if (kingdom.king != actor) kingdom.setKing(actor);
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom)) KingdomRulers.Appoint(kingdom, actor);
     }
 
     #endregion
@@ -769,10 +805,20 @@ public static partial class TransmigrantSystem
         {
             if (seat.actor_id >= 0)
             {
-                Actor actor = World.world.units.get(seat.actor_id);
-                if (actor != null && actor.isAlive()) continue;
+                PersonView person = PersonOf(seat);
+                if (person.Body != null) continue;
+                // 在位的主席是没有实体的纯数据君主(见 KingdomRulers)：照旧占着席位
+                if (person.Alive && KingdomRulers.IsRulerOf(person, kingdom)) continue;
+                // 没有实体、已经故去的(族谱寿终，没经过 OnActorDied)：席位由子女继承
+                if (person.Exists && !person.Alive)
+                {
+                    Succeed(kingdom, state, seat);
+                    inherited++;
+                    continue;
+                }
                 // 实体不在了又没经过 OnActorDied：并回了人口，人还在，回到名册上
                 seat.actor_id = -1L;
+                seat.identity_id = -1L;
             }
             if (!AgesOut || year - seat.birth_year < DeathAge(kingdom, state, seat)) continue;
             Succeed(kingdom, state, seat);
@@ -919,11 +965,10 @@ public static partial class TransmigrantSystem
     public static string GroupOf(SenatorSeat seat) =>
         seat != null && seat.roster >= 0 && seat.roster < Roster.Count ? Roster[seat.roster].group : "";
 
-    public static Actor ActorOf(SenatorSeat seat)
-    {
-        Actor actor = seat != null && seat.actor_id >= 0 ? World.world.units.get(seat.actor_id) : null;
-        return actor != null && actor.isAlive() ? actor : null;
-    }
+    public static Actor ActorOf(SenatorSeat seat) => PersonOf(seat).Body;
+
+    // 席位上的人(界面用；没有实体的主席也认)
+    public static PersonView PersonOfSeat(SenatorSeat seat) => PersonOf(seat);
 
     public static int AgeOf(SenatorSeat seat) => seat == null ? 0 : Mathf.Max(0, Date.getCurrentYear() - seat.birth_year);
 
@@ -987,7 +1032,7 @@ public static partial class TransmigrantSystem
     // 降临时建；没建成(或帝国散了)的每年补建
     private static void FormGovernment(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.hasKing() || kingdom.IsEmpire() || kingdom.IsInEmpire()) return;
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || kingdom.IsEmpire() || kingdom.IsInEmpire()) return;
         Empire empire = ModClass.EMPIRE_MANAGER?.NewEmpire(kingdom, allowCultureRival: true, forceNewCore: true,
             suppressFoundingLog: true);
         if (empire == null) return;

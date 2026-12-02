@@ -101,33 +101,38 @@ public partial class EmpireBeaurauWindow
     {
         if (_empire?.CoreKingdom?.data == null) return;
         topSpace = null;
-        List<Actor> electors = _empire.GetCabinetMembers() ?? new List<Actor>();
+        // 选帝侯按人列(主教、城主、诸侯多半没有实体，见 KingdomRulers / CityLeaders)
+        List<PersonView> electors = _empire.GetCabinetPeople() ?? new List<PersonView>();
         var (card, left, right, column) = BeginTopCard(LM.Get("electors_title"),
             string.Format(LM.Get("electors_header"), electors.Count, 7), "ui/icons/iconCrown");
         float inner = _contentWidth - 12f;
-        Actor chief = electors.FirstOrDefault();
+        PersonView chief = electors.FirstOrDefault();
 
         // 教会选帝侯是高神权国的城主，世俗选帝侯是最强的几位成员国君主
-        List<Actor> ecclesiastical = electors.Where(actor => !actor.isKing()).ToList();
-        List<Actor> secular = electors.Where(actor => actor.isKing()).ToList();
+        // 君主按人认(君主改纯数据的国里落成的君主实体 isKing() 是假，见 KingdomRulers)
+        List<PersonView> ecclesiastical = electors.Where(person => !KingdomRulers.IsRuler(person)).ToList();
+        List<PersonView> secular = electors.Where(person => KingdomRulers.IsRuler(person)).ToList();
         AddColumnLabel(left, column, LM.Get("electors_ecclesiastical_group"));
         for (int i = 0; i < 3; i++)
-            AddElectorRow(left, column, i < ecclesiastical.Count ? ecclesiastical[i] : null, chief, "#C9A7E8");
+            AddElectorRow(left, column, i < ecclesiastical.Count ? ecclesiastical[i] : default, chief, "#C9A7E8");
         AddColumnLabel(right, column, LM.Get("electors_secular_group"));
         for (int i = 0; i < 4; i++)
-            AddElectorRow(right, column, i < secular.Count ? secular[i] : null, chief, "#FFCC00");
+            AddElectorRow(right, column, i < secular.Count ? secular[i] : default, chief, "#FFCC00");
 
         // 皇位出缺时的选举次序
         AddFooterSpacer(card, inner);
-        List<(Actor candidate, int votes)> ranking = OfficeSelector.RankElectiveCandidates(_empire.CoreKingdom);
+        // 候选的诸侯按人排(没有实体的国君也在)
+        List<(PersonView candidate, Kingdom realm, int votes)> ranking = OfficeSelector.RankElectivePeople(_empire.CoreKingdom);
         AddFooterLine(card, inner, LM.Get("electors_ranking").ColorString("#8FA0A8"), 6);
         int max = ranking.Count == 0 ? 1 : Mathf.Max(1, ranking.Max(item => item.votes));
+        PersonView emperor = _empire.EmperorPerson;
         for (int i = 0; i < ranking.Count && i < 4; i++)
-            AddSenateRankRow(card, inner, i + 1, ranking[i].candidate, ranking[i].votes / (float)max,
-                string.Format(LM.Get("senate_votes"), ranking[i].votes), ranking[i].candidate == _empire.Emperor);
+            AddSenateRankRow(card, inner, i + 1, ranking[i].realm, ranking[i].candidate.Name, ranking[i].votes / (float)max,
+                string.Format(LM.Get("senate_votes"), ranking[i].votes), emperor.Exists && ranking[i].candidate.Id == emperor.Id);
 
         AddFooterLine(card, inner, LM.Get("electors_rule").ColorString("#7FD8EA"));
-        string factions = string.Join(" · ", electors.GroupBy(FactionName).OrderByDescending(group => group.Count())
+        string factions = string.Join(" · ", electors.GroupBy(person => FactionLabel(FactionOfPerson(person)))
+            .OrderByDescending(group => group.Count())
             .Select(group => $"{group.Key} {group.Count()}"));
         if (!string.IsNullOrEmpty(factions))
             AddFooterLine(card, inner, string.Format(LM.Get("senate_factions"), factions).ColorString("#8FA0A8"), 6);
@@ -187,20 +192,21 @@ public partial class EmpireBeaurauWindow
     }
 
     // 选帝侯一行：色条 | 头衔(首席标金) 姓名 · 所领之国 · 派系
-    private void AddElectorRow(AutoVertLayoutGroup column, float width, Actor actor, Actor chief, string titleHex)
+    private void AddElectorRow(AutoVertLayoutGroup column, float width, PersonView person, PersonView chief, string titleHex)
     {
+        bool seated = person.Alive;
         var row = column.BeginHoriGroup(new Vector2(width, 12f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        AddColorStrip(row, actor == null ? new Color(0.2f, 0.22f, 0.19f) : FactionColor(actor.GetFaction()));
+        AddColorStrip(row, !seated ? new Color(0.2f, 0.22f, 0.19f) : FactionColor(FactionOfPerson(person)));
         string text;
-        if (actor == null)
+        if (!seated)
         {
             text = LM.Get("cabinet_vacant").ColorString("#8FA0A8");
         }
         else
         {
-            string title = actor == chief ? LM.Get("electors_chief").ColorString("#F3C34A") + " " : "";
-            text = title + actor.getName().ColorString(titleHex) + " · " +
-                   (actor.kingdom?.GetKingdomName() ?? "").ColorString("#C8C2B4") + " · " + FactionTag(actor);
+            string title = chief.Exists && person.Id == chief.Id ? LM.Get("electors_chief").ColorString("#F3C34A") + " " : "";
+            text = title + person.Name.ColorString(titleHex) + " · " +
+                   (HomeOf(person)?.GetKingdomName() ?? "").ColorString("#C8C2B4") + " · " + FactionTag(person);
         }
         SimpleText label = row.AddTextIntoHoriLayout(text, true, TextAnchor.MiddleLeft, new Vector2(width - 6f, 12f));
         label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);

@@ -113,6 +113,8 @@ public static class FactionPeople
     // 罢官：有实体的照官职 RemoveActor；没有的把官职表上的人摘掉、扩展数据记不在任(官身留着)
     public static void Dismiss(PersonView person)
     {
+        // 在位的君主(君主改纯数据的国)记着的"官职"是君位：罢官不动它(废立走 KingdomRulers.Vacate)
+        if (KingdomRulers.OnDataThrone(person)) return;
         OfficeObject office = RecordedOffice(person);
         if (person.Body != null)
         {
@@ -418,11 +420,14 @@ public static class FactionPeople
         if (person.Body != null)
             return (person.Body.GetOwnedTitle()?.Count ?? 0) > 0 ||
                    !string.IsNullOrWhiteSpace(person.Body.GetPersonalIdentity()?.PeeragesLevel);
-        return (Extras(person)?.owned_title?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(person.Identity?.PeeragesLevel);
+        // 没有实体的人名下的头衔按人认(纯数据君主，见 TitleHolders)
+        return (Extras(person)?.owned_title?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(person.Identity?.PeeragesLevel) ||
+               EmpireCraft.Scripts.GeneralSystems.TitleHolders.HasAny(person);
     }
 
     public static bool HasFief(PersonView person) =>
-        person.Body != null ? (person.Body.GetOwnedTitle()?.Count ?? 0) > 0 : (Extras(person)?.owned_title?.Count ?? 0) > 0;
+        person.Body != null ? (person.Body.GetOwnedTitle()?.Count ?? 0) > 0
+            : (Extras(person)?.owned_title?.Count ?? 0) > 0 || EmpireCraft.Scripts.GeneralSystems.TitleHolders.HasAny(person);
 
     // 当朝首辅(内阁首位，按人认；纯净地图下可以没有实体)
     public static PersonView CabinetLeader(Empire empire) => empire?.data == null ? default : empire.GetCabinetLeaderPerson();

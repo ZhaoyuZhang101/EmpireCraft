@@ -58,11 +58,14 @@ public class TempFac_索取皇位 : TemporaryFaction
             {
                 if (empire.EmpireSpecificClan != null)
                 {
-                    var kingCandidate = empire.EmpireSpecificClan.all_valid_members.FindAll(v=>v._actor?.isKing() == true);
-                    var normalCandidate = empire.EmpireSpecificClan.all_valid_members.FindAll(v=>v._actor?.isKing() != true);
+                    // 宗室里已是一国之君的按人认(没有实体的国君也算，见 KingdomRulers)；挑定兵力最强的那一国，才请国君本人出面(这时落成)
+                    var kingCandidate = empire.EmpireSpecificClan.all_valid_members.FindAll(v=>KingdomRulers.IsRuler(PersonView.Of(v)));
+                    var normalCandidate = empire.EmpireSpecificClan.all_valid_members.FindAll(v=>!KingdomRulers.IsRuler(PersonView.Of(v)));
                     if (kingCandidate.Count > 0)
                     {
-                        newEmperor = kingCandidate.OrderByDescending(k=>k._actor.kingdom.countTotalWarriors()).FirstOrDefault()?._actor;
+                        Kingdom strongest = kingCandidate.Select(k=>KingdomRulers.RealmOf(PersonView.Of(k))).Where(realm=>realm != null)
+                            .OrderByDescending(realm=>realm.countTotalWarriors()).FirstOrDefault();
+                        newEmperor = strongest == null ? null : KingdomRulerSummon.Take(strongest, null, out _);
                         if (newEmperor != null) TranslateHelper.LogMinisterSelectEmpire(empire, newEmperor.GetOffice(), newEmperor.kingdom, newEmperor);
                         
                     }
@@ -78,15 +81,14 @@ public class TempFac_索取皇位 : TemporaryFaction
                                     .OrderBy(HonoraryRank)
                                     .ThenBy(person => KinRoster.Virtual(person) ? 1 : 0)
                                     .ThenBy(person => KinRoster.Virtual(person) ? -person.age : 0),
-                                actor => actor.isAlive() && !actor.isKing(), 2);
+                                actor => actor.isAlive() && !actor.IsRulerPerson(), 2);
                             if (newEmperor != null) TranslateHelper.LogMinisterSelectEmpire(empire, newEmperor.GetOffice(), null, newEmperor);
                         }
                     }
 
                     if (newEmperor != null)
                     {
-                        empire.CoreKingdom.GetOffice().meta_object = empire.CoreKingdom;
-                        empire.CoreKingdom.GetOffice().SetActor(newEmperor);
+                        KingdomRulers.Seat(empire.CoreKingdom)?.SetActor(newEmperor);
                         End();
                         return;
                     }
@@ -123,16 +125,15 @@ public class TempFac_索取皇位 : TemporaryFaction
             }
             // 这就即位：目标没有实体的这时落成(所在派系的名单跟到新编号，见 PartyPeople.Embody)；即不了位的并回人口
             bool fresh = false;
-            Actor target = targetPerson.Body ?? PartyPeople.Embody(targetPerson, actor => actor.isAlive() && !actor.isKing(), out fresh);
+            Actor target = targetPerson.Body ?? PartyPeople.Embody(targetPerson, actor => actor.isAlive() && !actor.IsRulerPerson(), out fresh);
             if (target == null)
             {
                 End();
                 return;
             }
             SetActorTarget(target);
-            empire.CoreKingdom.GetOffice().meta_object = empire.CoreKingdom;
-            empire.CoreKingdom.GetOffice().SetActor(target);
-            if (fresh && empire.Emperor != target)
+            KingdomRulers.Seat(empire.CoreKingdom)?.SetActor(target);
+            if (fresh && !KingdomRulers.IsRulerOf(PersonView.Of(target), empire.CoreKingdom))
             {
                 PartyPeople.Release(target, true);
                 End();
@@ -144,7 +145,7 @@ public class TempFac_索取皇位 : TemporaryFaction
                 foreach (var kingdom in empire.kingdoms_hashset.ToList())
                 {
                     if (kingdom == null || !kingdom.isAlive() || kingdom.IsEmpire()) continue;
-                    if (kingdom?.king?.GetFaction()==target.GetFaction() && war == null) continue;
+                    if (RulerFaction(kingdom, empire)==target.GetFaction() && war == null) continue;
                     if (war == null)
                     {
                         war = DiplomacyHelpers.wars.newWar(kingdom, empire.CoreKingdom, WarTypeLibrary.normal);
@@ -152,7 +153,7 @@ public class TempFac_索取皇位 : TemporaryFaction
                     }
                     else
                     {
-                        if (kingdom?.king?.GetFaction() == target.GetFaction())
+                        if (RulerFaction(kingdom, empire) == target.GetFaction())
                         {
                             war.joinDefenders(kingdom);
                         }
@@ -184,7 +185,7 @@ public class TempFac_索取皇位 : TemporaryFaction
         FollowRealizedTarget();
         Empire empire = GetEmpire();
         if (ConstitutionalSuccessionSystem.ThroneBound(empire)) return false;
-        return empire?.Emperor == null;
+        return empire == null || !empire.HasEmperorPerson();
     }
     public override bool CheckCondition()
     {
@@ -195,7 +196,7 @@ public class TempFac_索取皇位 : TemporaryFaction
             if (empire.getWars().Any(w=>w.GetEmpireWarType()== EmpireWarType.藩王索取皇位)) return false;
             if (!empire.CoreKingdom.GetRegime().has_cabinet)
             {
-                if (!empire.HasEmperor()&&!empire.CoreKingdom.HasHeir())
+                if (!empire.HasEmperorPerson()&&!empire.CoreKingdom.HasHeir())
                 {
                     PersonView leader = empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeaderPerson() ?? default;
                     if (empire.CoreKingdom.GetRegime().type == RegimeType.Feudalism)
@@ -215,7 +216,7 @@ public class TempFac_索取皇位 : TemporaryFaction
             }
             else
             {
-                if (!empire.HasEmperor()&&!empire.CoreKingdom.HasHeir())
+                if (!empire.HasEmperorPerson()&&!empire.CoreKingdom.HasHeir())
                 {
                     PersonView target = empire.CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism
                         ? empire.CoreKingdom?.GetRegime()?.GetDominateFaction()?.GetLeaderPerson() ?? default

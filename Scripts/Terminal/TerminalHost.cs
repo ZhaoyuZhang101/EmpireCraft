@@ -65,7 +65,24 @@ public static partial class TerminalHost
     {
         public string Token, Name;
         public long RulerId = -1;
-        public Actor Ruler;
+        // 所领之君按人认(2026-12-02 君主改纯数据，见 KingdomRulers)：纯净地图下君主多是没有实体的纯数据人(国官职的任上者)，
+        // 席位跟的是这个人——Who 是每轮 Resolve 取的人物视图，Held 是"眼下领着一位在位的君主"(以前的 Ruler != null)，
+        // Body 是他眼下的实体(纯数据君主为空；真要本人出面的谕令那一刻才落成，见 Summon)。
+        // 落成、并回会换单位编号(见 PersonExtras.Inherit)：RulerKin 记他的族谱编号，编号对不上了照它找回来
+        public PersonView Who
+        {
+            get
+            {
+                // 上一轮取的实体这会儿已并回人口(纯数据君主办完事就并回)：当场重取，不拿着没了的实体读写
+                if (_who.Body != null && !PersonRef.Alive(_who.Body) && RulerId >= 0 && WorldReady()) _who = SeatPerson(this);
+                return _who;
+            }
+            set => _who = value;
+        }
+        private PersonView _who;
+        internal long RulerKin = -1;
+        public bool Held => Who.Exists;
+        public Actor Body => Who.Body;
         public Kingdom Realm;
         internal string VacantReason = "none", FormerRuler = "", FormerRealm = "";
         // 流官(见 Resolve)：上一任是不是朝廷派的(不是世袭)，离任后等改派从哪个月起等
@@ -137,6 +154,9 @@ public static partial class TerminalHost
         // 管理员自己那一份(AdminByToken 里的)记着他附身席位的令牌
         internal string Possessor, PossessToken;
         internal float NextState, NextSight;
+        // 主位认不出时把各国扫一遍认新任：上回为谁扫的、下回几时再扫(见 RulingRealm(Seat, PersonView))
+        internal long SweptFor = -1L;
+        internal float NextRealmSweep;
         // 上回备总图时战线动到第几回(FrontSystem.TerritoryStamp)
         internal int FrontSeen;
         // 舆图(见 TerminalHost.Field.cs)：上回备的总图(格、各国在图上的编号与几等)、手机要的细节那一片、
@@ -236,7 +256,8 @@ public static partial class TerminalHost
             foreach (long hostId in HostOrdered) CorpsDirectOrders.ClearKingdom(World.world?.kingdoms?.get(hostId));
             HostOrdered.Clear();
             RulerId = -1;
-            Ruler = null;
+            RulerKin = -1;
+            Who = default;
             Realm = null;
             VacantReason = reason;
             ClearIntel();
@@ -443,7 +464,7 @@ public static partial class TerminalHost
     public static bool Assign(Seat seat, long actorId)
     {
         if (seat == null) return false;
-        if (actorId >= 0 && (!WorldReady() || !Free(World.world.units.get(actorId), seat))) return false;
+        if (actorId >= 0 && (!WorldReady() || !Free(PersonView.Of(actorId, -1L), seat))) return false;
         // 管理员附身着这位君主：让给来领的席位(见 TerminalHost.Possess)
         if (actorId >= 0 && seat.Possessor == null) YieldPossession(actorId);
         seat.Vacate("none");
@@ -509,7 +530,7 @@ public static partial class TerminalHost
         float now = Time.realtimeSinceStartup;
         EnsureServer(now);
         // 席位上的君主由玩家亲自发起决议，天平不替他办(用户 2026-11-15 选"不代办，只给群臣建议")
-        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Steered ??= SteeredBySeat;
+        EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.SteeredPerson ??= SteeredBySeat;
         // 联机大厅(见 TerminalHost.Lobby)：端口开着才连
         TickLobby(now);
         while (Commands.TryDequeue(out Action command))
@@ -545,7 +566,7 @@ public static partial class TerminalHost
             try
             {
                 Resolve(seat);
-                if (seat.Ruler != null)
+                if (seat.Held)
                 {
                     any = true;
                     if (seat.Watched) watching = true;
@@ -573,7 +594,7 @@ public static partial class TerminalHost
                     BuildMap(seat);
                     mapped = true;
                 }
-                if (seat.Ruler != null) RunArmies(seat, now);
+                if (seat.Held) RunArmies(seat, now);
                 if (now >= seat.NextState && (watched || seat.StateJson == null))
                 {
                     seat.NextState = now + StateSeconds;
@@ -682,7 +703,7 @@ public static partial class TerminalHost
             // 手机上只能在没有所领之君的时候挑(在位的君主要换，得回电脑前)
             Commands.Enqueue(() =>
             {
-                if (mine.Ruler == null && WorldReady()) Assign(mine, id);
+                if (!mine.Held && WorldReady()) Assign(mine, id);
                 mine.NextState = 0f;
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
@@ -793,12 +814,57 @@ public static partial class TerminalHost
     }
 
     // ───────── 所领之君 ─────────
-    private static bool Eligible(Actor actor) =>
-        actor != null && actor.isAlive() && actor.kingdom?.data != null && !actor.kingdom.isRekt() && !actor.kingdom.wild &&
-        actor.kingdom.king == actor;
+    // 在位的君主：按人认(原版 king 实体，或君主改纯数据的国里国官职的任上者，见 KingdomRulers)
+    private static bool Eligible(PersonView person) => person.Alive && person.Id > 0 && RulingRealm(person) != null;
+
+    private static bool Eligible(Actor actor) => Eligible(PersonView.Of(actor));
 
     // 在位、且没被别的席位领着
-    private static bool Free(Actor actor, Seat asking) => Eligible(actor) && TakenBy(actor.getID(), asking) == null;
+    private static bool Free(PersonView person, Seat asking) => Eligible(person) && TakenBy(person.Id, asking) == null;
+
+    // 席位领着的这个人：照人物编号取；落成、并回换了编号的照族谱编号找回来，席位的编号跟上
+    private static PersonView SeatPerson(Seat seat)
+    {
+        PersonView person = PersonView.Of(seat.RulerId, -1L);
+        if (seat.RulerKin > 0 && (!person.Exists || person.Identity == null || person.Identity.id != seat.RulerKin))
+        {
+            PersonView kin = PersonView.Of(-1L, seat.RulerKin);
+            if (kin.Exists) person = kin;
+        }
+        if (person.Exists && person.Id > 0 && person.Id != seat.RulerId) Rekey(seat, person.Id);
+        return person;
+    }
+
+    // 席位的君主换了单位编号(落成、并回)：存着旧编号的几样跟上
+    private static void Rekey(Seat seat, long id)
+    {
+        long old = seat.RulerId;
+        seat.RulerId = id;
+        if (Legacies.TryGetValue(seat, out Legacy legacy) && legacy.RulerId == old) legacy.RulerId = id;
+    }
+
+    // 要所领之君本人出面的谕令(称帝、禅让、分封时的封君……)：有实体用实体，纯数据君主这一刻才落成(落在都城)。
+    // 办完(成不成都一样)交给 Dismiss 并回，他照旧是君主；落成换了编号，席位当场跟上
+    private static Actor Summon(Seat seat, out bool fresh)
+    {
+        fresh = false;
+        // 眼下在位的得还是席位领着的这个人(这一轮里刚换了君的不办)
+        if (!seat.Held || seat.Realm == null || !IsSeatRuler(seat, seat.Realm.RulerPerson())) return null;
+        Actor body = KingdomRulerSummon.Take(seat.Realm, null, out fresh);
+        if (body == null) return null;
+        seat.Who = PersonView.Of(body);
+        if (seat.Who.Identity != null) seat.RulerKin = seat.Who.Identity.id;
+        if (body.getID() != seat.RulerId) Rekey(seat, body.getID());
+        return body;
+    }
+
+    private static void Dismiss(Seat seat, Actor body, bool fresh)
+    {
+        if (!fresh || body == null) return;
+        KingdomRulerSummon.Release(body, true);
+        // 并回后编号可能又换：马上照族谱编号认回来(不等下一轮)，免得这一轮剩下的事按旧编号找不到人
+        if (seat.RulerId >= 0 && WorldReady()) Resolve(seat);
+    }
 
     // 管理员的附身席位不挡普通席位(来领就让，见 TerminalHost.Possess)；附身要挑的得是谁都没领着的
     private static Seat TakenBy(long actorId, Seat except = null)
@@ -813,19 +879,20 @@ public static partial class TerminalHost
     {
         if (seat.RulerId < 0)
         {
-            seat.Ruler = null;
+            seat.Who = default;
             seat.Realm = null;
             return;
         }
-        Actor actor = World.world.units.get(seat.RulerId);
-        Kingdom ruling = RulingRealm(actor);
+        PersonView actor = SeatPerson(seat);
+        Kingdom ruling = RulingRealm(seat, actor);
         if (ruling != null)
         {
             // 新到任(流官改派到别处也是)：地图、眼界重算
-            if (seat.Ruler == null || seat.Realm != ruling) seat.NextSight = seat.NextState = 0f;
-            seat.Ruler = actor;
+            if (!seat.Held || seat.Realm != ruling) seat.NextSight = seat.NextState = 0f;
+            seat.Who = actor;
+            if (actor.Identity != null) seat.RulerKin = actor.Identity.id;
             seat.Realm = ruling;
-            seat.FormerRuler = actor.getName();
+            seat.FormerRuler = actor.Name;
             seat.FormerRealm = NameOf(seat.Realm);
             seat.Appointed = !Hereditary(ruling);
             seat.AwaitSince = int.MinValue;
@@ -835,18 +902,19 @@ public static partial class TerminalHost
         }
         // 流官离任、人还在(任满改派、调任别处)：席位跟着这个人，一年之内派到哪里就跟到哪里
         // (用户 2026-11-14 "流官换执政区后玩家的视角也会换到那个行政区")；这期间也可以另择一君
-        bool alive = actor != null && actor.isAlive();
+        bool alive = actor.Alive;
         if (alive && seat.Appointed)
         {
             int now = MonthNow();
             if (seat.AwaitSince == int.MinValue) seat.AwaitSince = now;
             if (now - seat.AwaitSince < TransferMonths)
             {
-                if (seat.Ruler != null || seat.VacantReason != "transfer")
+                if (seat.Held || seat.VacantReason != "transfer")
                 {
-                    long keep = seat.RulerId;
+                    long keep = seat.RulerId, kin = seat.RulerKin;
                     seat.Vacate("transfer");
                     seat.RulerId = keep;
+                    seat.RulerKin = kin;
                 }
                 return;
             }
@@ -860,14 +928,35 @@ public static partial class TerminalHost
     private const int TransferMonths = 12;
 
     // 这人眼下在哪一国为君(流官改派时人还记在旧任上的，也认新任)
-    private static Kingdom RulingRealm(Actor actor)
+    // 按人认：主位照 KingdomRulers.RealmOf(原版 king 看 isKing，纯数据君主看他任着的国官职)；认不出再把各国扫一遍
+    private static Kingdom RulingRealm(PersonView person)
     {
-        if (actor == null || !actor.isAlive()) return null;
-        if (Eligible(actor)) return actor.kingdom;
+        if (!person.Alive) return null;
+        Kingdom home = KingdomRulers.RealmOf(person);
+        if (home?.data != null && !home.isRekt() && !home.wild) return home;
         foreach (Kingdom kingdom in World.world.kingdoms)
-            if (kingdom?.data != null && kingdom.isAlive() && !kingdom.wild && kingdom.king == actor) return kingdom;
+            if (kingdom?.data != null && kingdom.isAlive() && !kingdom.wild && KingdomRulers.IsRulerOf(person, kingdom)) return kingdom;
         return null;
     }
+
+    // 席位每轮都来问的那一份：主位认不出时(流官等改派的那一年、失位之后)才要把各国扫一遍，这种时候隔几秒扫一回就够，
+    // 不必每轮都扫。上一轮还在位这一轮认不出的、换了人的(连落成换了编号的)当场就扫，不等
+    private static Kingdom RulingRealm(Seat seat, PersonView person)
+    {
+        if (!person.Alive) return null;
+        Kingdom home = KingdomRulers.RealmOf(person);
+        if (home?.data != null && !home.isRekt() && !home.wild) return home;
+        float clock = Time.realtimeSinceStartup;
+        bool due = seat.Held || seat.SweptFor != person.Id || clock >= seat.NextRealmSweep ||
+                   clock < seat.NextRealmSweep - RealmSweepSeconds;
+        if (!due) return null;
+        seat.SweptFor = person.Id;
+        seat.NextRealmSweep = clock + RealmSweepSeconds;
+        return RulingRealm(person);
+    }
+
+    // 主位认不出时隔几秒(现实时间)把各国扫一遍
+    private const float RealmSweepSeconds = 5f;
 
     public struct RulerInfo
     {
@@ -886,16 +975,19 @@ public static partial class TerminalHost
         if (!WorldReady()) return rulers;
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || !Eligible(kingdom.king)) continue;
-            Seat taken = TakenBy(kingdom.king.getID());
+            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild) continue;
+            // 君主按人列(纯数据君主也能领，编号是人物编号)
+            PersonView ruler = kingdom.RulerPerson();
+            if (!ruler.Alive || ruler.Id <= 0) continue;
+            Seat taken = TakenBy(ruler.Id);
             // 天下按都城所在的帝国核心算；帝国里的行政区跟着中央归同一个天下
             Empire empire = kingdom.GetEmpire();
             City heart = (empire?.CoreKingdom ?? kingdom).capital;
             var lead = heart == null ? null : TianxiaSystem.LeadOf(heart);
             rulers.Add(new RulerInfo
             {
-                Id = kingdom.king.getID(), KingdomId = kingdom.getID(), Ruler = kingdom.king.getName(), Realm = NameOf(kingdom), Kind = Role(kingdom),
-                Cities = kingdom.cities?.Count ?? 0, Age = kingdom.king.getAge(), TakenBy = taken == null ? null : SeatLabel(taken),
+                Id = ruler.Id, KingdomId = kingdom.getID(), Ruler = ruler.Name, Realm = NameOf(kingdom), Kind = Role(kingdom),
+                Cities = kingdom.cities?.Count ?? 0, Age = Math.Max(0, ruler.Age), TakenBy = taken == null ? null : SeatLabel(taken),
                 Tianxia = lead == null ? "" : TerminalIntel.Strip(TianxiaSystem.Name(lead) ?? ""), Empire = empire?.data?.name ?? ""
             });
         }
@@ -997,7 +1089,7 @@ public static partial class TerminalHost
             bool publicNews = ScreenFeedPatch.PublicNews(message);
             foreach (Seat seat in SeatByToken.Values)
             {
-                if (seat.Ruler == null || seat.Realm?.data == null) continue;
+                if (!seat.Held || seat.Realm?.data == null) continue;
                 // 朝廷还不该知道的叛乱：开战的消息、提到叛军的消息都不报(见 TerminalHost.Journey.cs)
                 if (about != null && seat.Hidden.Contains(about.getID()) || seat.HiddenNames.Any(text.Contains) ||
                     id.Contains("war") && FreshRebellionAgainst(seat)) continue;
@@ -1130,7 +1222,7 @@ public static partial class TerminalHost
             ["paused"] = global::Config.paused, ["page"] = PageVersion(), ["clock"] = WorldClock(now)
         };
         if (LaggingSpeedPercent >= 0) state["actual"] = LaggingSpeedPercent;
-        if (seat.Ruler == null)
+        if (!seat.Held)
         {
             state["vacant"] = true;
             state["reason"] = seat.VacantReason;
@@ -1141,7 +1233,7 @@ public static partial class TerminalHost
                 {
                     ["id"] = info.Id.ToString(), ["kid"] = info.KingdomId.ToString(), ["ruler"] = info.Ruler, ["realm"] = info.Realm, ["kind"] = info.Kind,
                     ["cities"] = info.Cities, ["age"] = info.Age, ["taken"] = info.TakenBy, ["tianxia"] = info.Tianxia,
-                    ["empire"] = info.Empire, ["look"] = Look(World.world.units.get(info.Id))
+                    ["empire"] = info.Empire, ["look"] = Look(PersonView.Of(info.Id, -1L), World.world.kingdoms.get(info.KingdomId))
                 });
             state["rulers"] = rulers;
             // 身后可以接着领的君主：即位的子孙、原国新君、占着故都的、受天命的(见 TerminalHost.Succession)
@@ -1153,7 +1245,7 @@ public static partial class TerminalHost
         state["vacant"] = false;
         state["ruler"] = new JObject
         {
-            ["id"] = seat.Ruler.getID().ToString(), ["name"] = seat.Ruler.getName(), ["age"] = seat.Ruler.getAge(), ["look"] = Look(seat.Ruler)
+            ["id"] = seat.RulerId.ToString(), ["name"] = seat.Who.Name, ["age"] = Math.Max(0, seat.Who.Age), ["look"] = Look(seat.Who, realm)
         };
         state["realm"] = new JObject
         {
@@ -1307,7 +1399,8 @@ public static partial class TerminalHost
                 ["id"] = member.getID().ToString(), ["name"] = NameOf(member), ["kind"] = kind, ["n"] = cities.Count, ["cities"] = rows
             };
             if (people > 0) item["people"] = TerminalIntel.RoundSig(people, 2);
-            if (member.king != null && member.king.isAlive()) item["ruler"] = member.king.getName();
+            PersonView head = member.RulerPerson();
+            if (head.Alive) item["ruler"] = head.Name;
             list.Add(item);
         }
         return list;
@@ -1363,18 +1456,21 @@ public static partial class TerminalHost
     // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(君主自己买来换上的衣着;冠帽;发式，见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)。
     // 长什么样不在这里定——手机按这几样挑一套预制的立绘，再拿人物编号定细处(脸型、胡子…)，同一个人每回都是同一张脸(见网页的 lookParts)
     // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、统领、城主、官员、平人；肤色照人物表记的长相(表型与深浅，
-    // 同地图上的小人、游戏里的头像，见 People)，人物表还没定长相的给空(手机照文化配)；衣着是君主自己买的，没有实体的人没有
+    // 同地图上的小人、游戏里的头像，见 People)，人物表还没定长相的给空(手机照文化配)。
+    // 君主改纯数据后(见 KingdomRulers)没有实体的君主照君主穿戴(皇帝、国王、行政区主官)，席位给他买的衣着照人物编号认
     internal static string Look(PersonView person, Kingdom realm)
     {
         if (person.Body != null) return Look(person.Body);
         if (!person.Alive) return "";
         try
         {
-            Kingdom kingdom = person.Kingdom ?? realm;
+            Kingdom throne = KingdomRulers.RealmOf(person);
+            Kingdom kingdom = throne ?? person.Kingdom ?? realm;
             // 挂名统领(纯净地图下没有实体，见 CorpsSystem.Generals)照统领穿戴；城主按人认(纯净地图下多是纯数据人，见 CityLeaders)
-            string role = realm != null && realm.IsHeir(person.Identity) ? "heir"
+            string role = throne != null ? RulerRole(throne)
+                : realm != null && realm.IsHeir(person.Identity) ? "heir"
                 : CorpsSystem.IsGeneral(person) ? "general" : person.IsCityLeader ? "governor" : person.OnOffice ? "minister" : "commoner";
-            return LookText(person.Male, person.Age, role, kingdom, "", SkinOf(person.Record));
+            return LookText(person.Male, person.Age, role, kingdom, throne != null ? WearOf(person.Id) : "", SkinOf(person.Record));
         }
         catch (Exception)
         {
@@ -1391,13 +1487,15 @@ public static partial class TerminalHost
             // 纯净地图下为办事落成的城主不设原版 City.leader、按城官职认(见 CityLeaders)：他有官身，得在官员之前认，不然成了官员的穿戴；
             // 原版城主实体(有小人的模式、古战的城)照旧先认官员再认城主，显示不变
             bool dataLeader = PureMapMode.Enabled && !actor.isCityLeader() && actor.IsCityLeaderPerson();
-            string role = actor.isKing() ? RulerRole(kingdom)
+            // 纯数据君主为办事落成的实体(isKing 是假，见 KingdomRulers)也照君主穿戴，照他君临的那一国定是皇帝、国王还是地方官
+            Kingdom throne = actor.isKing() ? kingdom : KingdomRulers.Active ? KingdomRulers.RealmOf(actor) : null;
+            string role = throne != null ? RulerRole(throne)
                 : kingdom != null && kingdom.GetHeir() == actor ? "heir"
                 : CorpsSystem.IsGeneral(actor) ? "general"
                 : dataLeader ? "governor"
                 : actor.HasOfficeIdentity() ? "minister"
                 : actor.city != null && actor.city.leader == actor ? "governor" : "commoner";
-            return LookText(actor.isSexMale(), actor.getAge(), role, kingdom, WearOf(actor), SkinOf(actor));
+            return LookText(actor.isSexMale(), actor.getAge(), role, kingdom, WearOf(actor.data.id), SkinOf(actor));
         }
         catch (Exception)
         {

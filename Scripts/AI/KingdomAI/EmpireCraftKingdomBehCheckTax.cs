@@ -36,11 +36,12 @@ public class EmpireCraftKingdomBehCheckTax : GameAIKingdomBase
         int money = Math.Max(0, pKingdom.GetMoney());
         int num = (int)(money * Math.Max(0d, Math.Min(1d, pTaxRate)));
         int corruptedMoney = 0;
-        if (pKingdom.hasKing() && !pKingdom.king.isRekt() && pKingdom.king.isAlive())
+        // 国君按人认(君主改纯数据后没有实体：贪腐倾向、吏治加减按人物表算，同城主，见 CityLeaderBonus)
+        PersonView ruler = pKingdom.RulerPerson();
+        if (ruler.Alive)
         {
-            Actor actor = pKingdom.king;
-            var corruptionValue = actor.CalcCorruptionValue();
-            pKingdom.AddCorruptionRate(CorruptionSystem.AnnualOfficeChange(actor, pKingdom, corruptionValue));
+            var corruptionValue = CityLeaderBonus.CorruptionValue(ruler);
+            pKingdom.AddCorruptionRate(CityLeaderBonus.AnnualOfficeChange(ruler, pKingdom, corruptionValue));
             corruptedMoney = (int)(num * Math.Max(0d, Math.Min(1d, corruptionValue / 2d)));
         }
         if (TreasurySystem.Enabled(pKingdom))
@@ -50,11 +51,11 @@ public class EmpireCraftKingdomBehCheckTax : GameAIKingdomBase
         }
         int collected = (int)(num * Math.Max(0d, Math.Min(1d, 1d - pKingdom.GetCorruptionRate())));
         corruptedMoney = Math.Min(collected, corruptedMoney);
-        if (corruptedMoney > 0 && pKingdom.hasKing())
+        if (corruptedMoney > 0 && ruler.Alive)
         {
-            pKingdom.king.addMoney(corruptedMoney);
+            ruler.AddMoney(corruptedMoney);
             PrivyPurse.Note(pKingdom, PrivyPurse.Graft, corruptedMoney);
-            pKingdom.king.RecordCrime(LawType.贪污, corruptedMoney);
+            EmpireLawSystem.RecordCrime(ruler, LawType.贪污, corruptedMoney);
         }
         pKingdom.SubMoney(collected);
         if (pEmpireKingdom != null)

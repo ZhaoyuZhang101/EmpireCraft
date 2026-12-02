@@ -71,7 +71,7 @@ public static class ConstitutionalEconomySystem
     private static void Record(Empire empire, string key)
     {
         empire.RecordHistory(directContent: LM.Get(key),
-            actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom.id);
+            actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom.id);
     }
 
     #region 海贸记录
@@ -543,7 +543,7 @@ public static class ConstitutionalEconomySystem
         if (imposeMonarchy)
         {
             loser.RecordHistory(directContent: string.Format(LM.Get("constitution_imposed_history"), imposerName),
-                actorId: loser.Emperor?.id ?? -1L, kingdomId: loser.CoreKingdom.id);
+                actorId: loser.EmperorPerson.Id, kingdomId: loser.CoreKingdom.id);
             EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(
                 string.Format(LM.Get("constitution_imposed_log"), imposerName, loser.GetEmpireName()), loser.CoreKingdom);
         }
@@ -809,7 +809,7 @@ public static class ConstitutionalEconomySystem
             state.constitutional_reform_stage = stage;
             empire.RecordHistory(directContent: string.Format(LM.Get("constitution_stage_history"),
                     LM.Get($"constitution_stage_{stage}")),
-                actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom.id);
+                actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom.id);
             ParliamentSystem.Update(empire);
         }
         if (state.constitutional_reform_progress < 100f ||

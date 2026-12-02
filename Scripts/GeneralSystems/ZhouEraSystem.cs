@@ -295,8 +295,8 @@ public static class ZhouEraSystem
         Empire empire = SphereOf(kingdom);
         if (empire == null || State(empire).era != Spring || kingdom == empire.CoreKingdom) return false;
         int cities = kingdom.cities?.Count ?? 0;
-        Actor ruler = kingdom.king;
-        bool weakRuler = ruler == null || !ruler.isAdult() || ruler.getAge() > 60;
+        PersonView ruler = kingdom.RulerPerson();
+        bool weakRuler = !ruler.Exists || !ruler.Adult || ruler.Age > 60;
         return cities >= 6 || cities >= 4 && weakRuler;
     }
 
@@ -795,8 +795,8 @@ public static class ZhouEraSystem
         if (SecessionGate.Forbids()) return false;
         List<City> cities = vassal.cities?.Where(city => city != null && !city.isRekt()).ToList();
         if (cities == null || cities.Count < 6 || vassal.capital == null) return false;
-        Actor ruler = vassal.king;
-        float chance = 0.02f + (ruler == null || !ruler.isAdult() || ruler.getAge() > 60 ? 0.02f : 0f);
+        PersonView ruler = vassal.RulerPerson();
+        float chance = 0.02f + (!ruler.Exists || !ruler.Adult || ruler.Age > 60 ? 0.02f : 0f);
         if (Random.value > chance) return false;
         return Partition(empire, state, vassal, cities);
     }
@@ -822,7 +822,7 @@ public static class ZhouEraSystem
             // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：立国那一刻才落成，没立成并回人口
             Actor minister = CityLeaderSummon.Take(seed, null, out bool fresh) ??
                              seed.units?.FirstOrDefault(actor => actor != null && actor.isAlive() && actor.isAdult() &&
-                                                                 actor != vassal.king);
+                                                                 !actor.IsRulerPerson());
             if (minister == null) continue;
             Kingdom split = seed.makeOwnKingdom(minister);
             if (split == null)
@@ -855,15 +855,15 @@ public static class ZhouEraSystem
         City seat = vassal.cities.Where(city => city != null && !city.isRekt() && city != vassal.capital && city.HasLeaderPerson())
             .OrderByDescending(city => city.getPopulationPeople()).FirstOrDefault();
         PersonView candidate = seat.LeaderPerson();
-        Actor ruler = vassal.king;
-        if (!candidate.Alive || ruler == null ||
-            SpecificClanManager.SameLineage(FactionPeople.ClanOf(candidate), ruler.GetSpecificClan())) return;
-        Actor usurper = CityLeaderSummon.Take(seat, actor => !actor.isKing(), out bool fresh);
+        PersonView ruler = vassal.RulerPerson();
+        if (!candidate.Alive || !ruler.Exists ||
+            SpecificClanManager.SameLineage(FactionPeople.ClanOf(candidate), RulerPersonText.ClanOf(ruler))) return;
+        Actor usurper = CityLeaderSummon.Take(seat, actor => !actor.IsRulerPerson(), out bool fresh);
         if (usurper == null) return;
         seat.removeLeader();
-        vassal.setKing(usurper);
+        KingdomRulers.Appoint(vassal, usurper);
         // 没篡成(宪制拒绝即位等)：为这件事刚落成的并回人口
-        if (vassal.king != usurper)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(usurper), vassal))
         {
             CityLeaderSummon.Release(usurper, fresh);
             return;

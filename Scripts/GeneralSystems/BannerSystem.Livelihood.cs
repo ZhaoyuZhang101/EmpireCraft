@@ -134,7 +134,8 @@ public static partial class BannerSystem
         province.GetRegime()?.SetAllowSupportCenterArmy(false);
         float people = Mathf.Max(MilitiaPeopleMin, CityPopulationSystem.GetBackgroundTotal(province.capital) * MilitiaPeopleShare);
         CorpsData corps = CorpsSystem.RaiseStanding(province, province.capital, people, "yongying");
-        string leader = province.king?.getName() ?? province.GetKingdomName();
+        PersonView head = province.RulerPerson();
+        string leader = head.Exists ? head.Name : province.GetKingdomName();
         Announce(empire, core, string.Format(LM.Get("banner_yongying_history"), empire.GetEmpireName(), province.GetKingdomName(), leader));
         LogService.LogInfo($"[EmpireCraft][八旗] {province.GetKingdomName()} 团练成勇营，兵 {(int)(corps?.strength ?? 0f)}");
     }

@@ -83,6 +83,7 @@ public static class DataManager
             RepairTemplateNamesWithoutSave();
             // 没有模组存档(原版档、模组档丢了)也转：不然这些城留着原版城主实体，与别的档两样
             CityLeaders.ScheduleConversion(loadRootPath);
+            KingdomRulers.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -123,6 +124,7 @@ public static class DataManager
             InitialRegimeForAll();
             RepairTemplateNamesWithoutSave();
             CityLeaders.ScheduleConversion(loadRootPath);
+            KingdomRulers.ScheduleConversion(loadRootPath);
             LogService.LogInfo("没有找到任何保存数据。");
             return;
         }
@@ -225,6 +227,8 @@ public static class DataManager
         }
         // 城官职当场挂回各城(纯净地图下城主是城官职上的纯数据人，挂回前认不出，见 CityLeaders)
         CityLeaders.ReattachOffices();
+        // 国官职(君位)同样当场挂回各国、与原版 king 对账(按人认君主的反查靠它，见 KingdomRulers)
+        KingdomRulers.ReattachOffices();
         LogService.LogInfo("Sync City Data");
         Lap("城市");
         foreach (var entry in saveData.clanExtraData)
@@ -447,6 +451,8 @@ public static class DataManager
         Guarded("身故收尾补扫", PersonDeath.SweepAfterLoad);
         // 纯净地图：原版城主实体读完档后转成纯数据城主(先备份存档，见 CityLeaders.TickConversion)
         CityLeaders.ScheduleConversion(loadRootPath);
+        // 君主改纯数据的国：原版君主实体读完档后转成纯数据君主(开关没翻时不转，见 KingdomRulers.TickConversion)
+        KingdomRulers.ScheduleConversion(loadRootPath);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER
                      .Where(value => value != null && !value.IsArchived() && !value.isRekt()).ToList())
         {

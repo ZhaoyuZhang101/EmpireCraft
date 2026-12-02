@@ -110,7 +110,12 @@ public class CityWindowPatch : GamePatch
                 pIconPath: "kingdom_traits/kingdom_trait_tax_rate_tribute_high");
         else
             __instance.showStatRow("tribute", (object) metaObject.kingdom.GetTaxRate().ToString("0%"), "#43FF43", pIconPath: "kingdom_traits/kingdom_trait_tax_rate_tribute_high");
+#if !EC_SERVER
+        // 君主按人认(君主改纯数据的国里原版 Kingdom.king 留空，见 KingdomRulers)：有实体的照原版那一行，纯数据的写名字岁数、点开本人概览
+        KingdomRulerViews.RulerRow(__instance, metaObject.kingdom);
+#else
         __instance.tryToShowActor("king", pObject: metaObject.kingdom.king, pIconPath: "iconKings");
+#endif
         __instance.tryToShowMetaSpecies("founder_species", metaObject.getFounderSpecies()?.id);
         CityLandReport land = LandEconomySystem.GetReport(metaObject);
         string landSystem = land.MarketOpen

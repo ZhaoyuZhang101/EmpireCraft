@@ -49,7 +49,7 @@ public static class TribalAssemblySystem
             foreach (Empire overlord in TribalFissionService.Confederations())
             {
                 Kingdom core = overlord.CoreKingdom;
-                if (core?.data == null || core.capital == null || core.king == null ||
+                if (core?.data == null || core.capital == null || !core.HasRulerPerson() ||
                     EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(core)) continue;
                 if (!Due(overlord, core.GetOrCreate(), now)) continue;
                 // 没有共事的部落(一部自立的部落)不会盟
@@ -90,7 +90,7 @@ public static class TribalAssemblySystem
             KingdomExtension.KingdomExtraData data = tribe.GetOrCreate();
             if (data.tribal_assembly_lord_id != overlord.id) Forget(data, overlord.id);
             // 无君、无都的部落这回不计
-            if (tribe.king == null || tribe.capital == null) continue;
+            if (!tribe.HasRulerPerson() || tribe.capital == null) continue;
             if (UnityEngine.Random.value < AttendChance(overlord, tribe))
             {
                 int tribute = Tribute(tribe);
@@ -124,7 +124,7 @@ public static class TribalAssemblySystem
                     string.Join(LM.Get("tribal_assembly_separator"), absent.Select(tribe => tribe.GetKingdomName())));
         }
         LogService.LogInfo($"[EmpireCraft][会盟] {content}(共事 {tribes.Count} 部，来朝 {came.Count}，不至 {absent.Count})");
-        EventRecorder.RecordRoutine(overlord, content, core.king);
+        EventRecorder.RecordRoutine(overlord, content, core.RulerPerson());
         foreach (Kingdom tribe in defiant)
             EventRecorder.Record(overlord, string.Format(LM.Get("tribal_defiant_history"), tribe.GetKingdomName(), lord),
                 logKingdom: tribe);
@@ -205,7 +205,7 @@ public static class TribalAssemblySystem
             int missed = tribe.GetOrCreate().tribal_missed_assemblies;
             float chance = Math.Min(PunishChanceMax, PunishChancePerMiss * (missed - DefiantStreak + 1));
             if (UnityEngine.Random.value >= chance) continue;
-            if (core.king == null || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(core) ||
+            if (!core.HasRulerPerson() || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(core) ||
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(tribe) ||
                 WarSituation.TooBusyForWar(core) || CorpsSystem.CannotFundWar(core) || !WarGate.CanDeclare(core, tribe) ||
                 !WarReach.Reachable(core, tribe)) continue;

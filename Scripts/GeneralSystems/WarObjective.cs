@@ -96,7 +96,7 @@ public static class WarObjective
                 break;
             case WarGoal.继承:
                 SetMain(data, defender.capital, add: true);
-                data.goal_claimant_id = attacker.king?.id ?? -1L;
+                data.goal_claimant_id = attacker.RulerPerson().Id;
                 break;
             case WarGoal.保护国:
                 SetMain(data, defender.capital, add: true);
@@ -149,8 +149,8 @@ public static class WarObjective
     }
 
     private static bool CanInherit(Kingdom attacker, Kingdom defender, float strength) =>
-        strength >= SuccessionStrength && !defender.IsEmpire() && attacker.king != null &&
-        PersonalUnionService.IsUnionRegime(attacker) && !PersonalUnionService.IsAtFeudalRealmLimit(attacker.king) &&
+        strength >= SuccessionStrength && !defender.IsEmpire() && attacker.HasRulerPerson() &&
+        PersonalUnionService.IsUnionRegime(attacker) && !PersonalUnionService.IsAtFeudalRealmLimit(attacker.RulerPerson()) &&
         RoyalMarriageSystem.HasClaim(attacker, defender);
 
     private static bool CanJimi(Kingdom attacker, Kingdom defender, float strength)
@@ -490,15 +490,17 @@ public static class WarObjective
     // 兼领王位：宣称者(开战时的攻方君主)还在、还能兼领
     private static bool Inherit(War war, WarExtension.WarExtraData data, Kingdom attacker, Kingdom defender)
     {
-        Actor claimant = World.world.units.get(data.goal_claimant_id) ?? attacker?.king;
-        if (claimant?.data == null || claimant.isRekt() || !claimant.isAlive() || defender?.data == null || defender.isRekt() ||
+        // 宣称者按人认(攻方之君多是没有实体的纯数据君主：兼领只在败方君位上挂名，不用落成，见 KingdomRulers.Appoint)
+        Actor claimantBody = World.world.units.get(data.goal_claimant_id);
+        PersonView claimant = claimantBody != null ? PersonView.Of(claimantBody) : attacker.RulerPerson();
+        if (!claimant.Alive || defender?.data == null || defender.isRekt() ||
             defender.IsEmpire() || !PersonalUnionService.IsUnionRegime(attacker) || PersonalUnionService.IsAtFeudalRealmLimit(claimant))
             return false;
-        Actor former = defender.king;
+        string formerName = defender.RulerPerson().Name;
         PersonalUnionService.CrownInUnion(defender, claimant);
-        if (defender.king != claimant) return false;
-        TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_inherited"), claimant.getName(), defender.GetKingdomName(),
-            former?.getName() ?? ""), attacker);
+        if (!KingdomRulers.IsRulerOf(claimant, defender)) return false;
+        TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_inherited"), claimant.Name, defender.GetKingdomName(),
+            formerName), attacker);
         return true;
     }
 

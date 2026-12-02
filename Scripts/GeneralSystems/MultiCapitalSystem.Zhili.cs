@@ -26,7 +26,7 @@ public static partial class MultiCapitalSystem
         return owner >= 0 && kingdom.GetEmpire()?.data?.id == owner;
     }
 
-    public static bool IsVacantZhili(Kingdom kingdom) => IsZhili(kingdom) && !kingdom.hasKing();
+    public static bool IsVacantZhili(Kingdom kingdom) => IsZhili(kingdom) && !kingdom.HasRulerPerson();
 
     // 名号前缀：南北两京照明制称"南直隶""北直隶"(用户 10-29 "我大明的南直隶呢"，文本 zhili_front_方位)；东西两京仍是京名(东京直隶)
     public static string ZhiliFront(Kingdom kingdom)
@@ -91,25 +91,29 @@ public static partial class MultiCapitalSystem
     private static void SyncRuler(Empire empire, Kingdom zhili)
     {
         Actor heir = EmpireCraftKingdomBehCheckHeir.HeirBody(empire.CoreKingdom);
-        Actor current = zhili.hasKing() ? zhili.king : null;
+        // 直隶之主按人认(君主改纯数据后多没有实体，见 KingdomRulers)
+        PersonView current = zhili.RulerPerson();
         // 原来的直隶之主已即位或离开：只清掉记号，不动他的身份
-        if (current != null && (current.isRekt() || !current.isAlive() || current.kingdom != zhili || current == empire.Emperor))
+        if (current.Exists && (!current.Alive || current.Body != null && current.Body.kingdom != zhili ||
+                               KingdomRulers.IsRulerOf(current, empire.CoreKingdom)))
         {
-            zhili.clearKingData();
-            current = null;
+            // 君主改纯数据的国里 clearKingData 不动君位(原版 king 本就是空的)，只能走出缺
+            if (KingdomRulers.DataMode(zhili)) KingdomRulers.Vacate(zhili);
+            else zhili.clearKingData();
+            current = default;
         }
         if (heir == null || heir.isRekt() || !heir.isAlive())
         {
-            if (current == null) return;
-            zhili.removeKing();
+            if (!current.Exists) return;
+            KingdomRulers.Vacate(zhili);
             EventRecorder.Record(empire, string.Format(LM.Get("zhili_vacant_history"), zhili.GetKingdomFullName()));
             LogService.LogInfo($"[EmpireCraft][直隶] {zhili.GetKingdomFullName()} 无储君，空缺");
             return;
         }
-        if (current == heir) return;
+        if (current.Exists && current.Id == heir.id) return;
         // 储君已是别处之君(封国、军府)：不就藩
-        if (heir.isKing() && heir.kingdom != zhili) return;
-        if (current != null) zhili.removeKing();
+        if (KingdomRulers.RealmOf(heir) is Kingdom elsewhere && elsewhere != zhili) return;
+        if (current.Exists) KingdomRulers.Vacate(zhili);
         // 同继位就国：先卸下军职、城主之职(见 EmpireCraftKingdomBehCheckKing.MakeKingAndMoveToCapital)
         heir.removeFromArmy();
         CityLeaderSummon.StepDown(heir);
@@ -120,12 +124,12 @@ public static partial class MultiCapitalSystem
             office.meta_object = zhili;
             office.SetActor(heir);
         }
-        if (zhili.king != heir && zhili.capital != null)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(heir), zhili) && zhili.capital != null)
         {
             heir.joinCity(zhili.capital);
-            zhili.setKing(heir);
+            KingdomRulers.Appoint(zhili, heir);
         }
-        if (zhili.king != heir) return;
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(heir), zhili)) return;
         EventRecorder.Record(empire, string.Format(LM.Get("zhili_heir_history"), heir.getName(), zhili.GetKingdomFullName()));
         LogService.LogInfo($"[EmpireCraft][直隶] 储君 {heir.getName()} 就藩 {zhili.GetKingdomFullName()}");
     }
@@ -151,13 +155,14 @@ public static partial class MultiCapitalSystem
         Kingdom zhili = CurrentZhili(empire);
         if (empire?.data != null) empire.data.zhili_kingdom_id = -1L;
         if (zhili == null) return;
-        Actor prince = zhili.hasKing() ? zhili.king : null;
+        PersonView prince = zhili.RulerPerson();
         zhili.GetOrCreate().zhili_empire_id = -1L;
-        // 储君回朝，直隶改回行政区，照常考选长官
-        if (prince != null && prince == empire.CoreKingdom?.GetHeir())
+        // 储君回朝，直隶改回行政区，照常考选长官(储君按人认，没有实体的只改所在城)
+        PersonView heir = empire.CoreKingdom != null ? empire.CoreKingdom.GetHeirPerson() : default;
+        if (prince.Exists && heir.Exists && heir.Id == prince.Id)
         {
-            zhili.removeKing();
-            if (empire.CoreKingdom.capital != null) prince.joinCity(empire.CoreKingdom.capital);
+            KingdomRulers.Vacate(zhili);
+            if (empire.CoreKingdom.capital != null) prince.MoveTo(empire.CoreKingdom.capital);
         }
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(zhili);
         EventRecorder.Record(empire, string.Format(LM.Get("zhili_released_history"), empire.GetEmpireFullName(),

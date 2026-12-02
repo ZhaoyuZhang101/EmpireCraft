@@ -39,6 +39,6 @@ public class TempFac_允许诸侯自由开战 : TemporaryFaction
     {
         Empire empire = GetEmpire();
         if (empire?.CoreKingdom == null || empire.kingdoms_list == null) return false;
-        return !empire.HasEmperor() || empire.Emperor.hasTrait("ambitious");
+        return !empire.HasEmperorPerson() || empire.EmperorPerson.HasTrait("ambitious");
     }
 }

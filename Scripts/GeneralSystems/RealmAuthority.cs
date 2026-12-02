@@ -35,8 +35,8 @@ public static class RealmAuthority
         var items = new List<(string key, int value)>();
         if (kingdom?.data == null || kingdom.isRekt()) return items;
         items.Add(("realm_authority_base", RealmAuthorityRules.Base));
-        Actor ruler = kingdom.king;
-        bool reigning = ruler != null && !ruler.isRekt() && ruler.isAlive();
+        PersonView ruler = kingdom.RulerPerson();
+        bool reigning = ruler.Alive;
         items.Add(reigning ? RulerQualitySystem.LegitimacyItem(ruler) : ("mandate_interregnum", RealmAuthorityRules.Interregnum));
         int treasury = RealmAuthorityRules.Treasury(kingdom.GetTreasuryBalance());
         if (treasury != 0) items.Add((treasury > 0 ? "mandate_solvent_treasury" : "mandate_debt", treasury));
@@ -44,7 +44,7 @@ public static class RealmAuthority
         if (corruption != 0) items.Add(("mandate_corruption", corruption));
         int misrule = RealmAuthorityRules.Misrule(HarshRuleSystem.GetBurden(kingdom));
         if (misrule != 0) items.Add(("mandate_misrule", misrule));
-        int prestige = reigning ? RealmAuthorityRules.Prestige(ruler.data?.renown ?? 0) : 0;
+        int prestige = reigning ? RealmAuthorityRules.Prestige(ruler.Renown) : 0;
         if (prestige != 0) items.Add(("realm_authority_prestige", prestige));
         // 受着某个天下的天命(天下共主，见 TianxiaSystem)
         if (TianxiaSystem.MandateOf(kingdom) != null) items.Add(("mandate_tianxia_holder", RealmAuthorityRules.MandateHolder));

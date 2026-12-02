@@ -359,7 +359,7 @@ public static class ColonySystem
         if (state == null || metropole == null || state.kind != ColonyState.Governorate) return false;
         Actor next = AppointGovernor(colony, metropole);
         if (next == null) return false;
-        string former = colony.king?.getName() ?? "";
+        string former = colony.RulerPerson().Name;
         TransmigrantSystem.InstallRuler(colony, next);
         state.governor_id = next.id;
         state.governor_since = World.world.getCurWorldTime();
@@ -407,7 +407,7 @@ public static class ColonySystem
             state.governor_since = now;
             ruler = governor?.getName() ?? "";
         }
-        else ruler = colony.king?.getName() ?? "";
+        else ruler = colony.RulerPerson().Name;
         TranslateHelper.LogEventMessage(string.Format(LM.Get(kind == ColonyState.Company ? "colony_company_founded" : "colony_founded"),
             metropole.GetKingdomFullName(), colony.GetKingdomFullName(), ruler), metropole);
         return "colony";
@@ -607,7 +607,7 @@ public static class ColonySystem
                 Actor next = AppointGovernor(colony, metropole);
                 if (next != null)
                 {
-                    string former = colony.king?.getName() ?? "";
+                    string former = colony.RulerPerson().Name;
                     TransmigrantSystem.InstallRuler(colony, next);
                     state.governor_id = next.id;
                     state.governor_since = now;
@@ -735,7 +735,7 @@ public static class ColonySystem
             BecomeDominion(colony, metropole, state);
             return;
         }
-        if (state.autonomy < 100f || now - state.founded_at < RiseMinYears * 60d || colony.hasEnemies() || !colony.hasKing() ||
+        if (state.autonomy < 100f || now - state.founded_at < RiseMinYears * 60d || colony.hasEnemies() || !colony.HasRulerPerson() ||
             state.rising_at >= 0d && now - state.rising_at < RiseCooldownYears * 60d) return;
         // 宗主强过自己三倍(去殖民浪潮里六倍)又不在打仗的，不敢起兵
         if (lord > own * DecolonizationSystem.DareRatio && !metropole.hasEnemies()) return;
@@ -876,7 +876,16 @@ public static class ColonySystem
         // 建城人只给原版建城提供物种、文化的底子：都城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就君主。
         // 先取建城人再清航行目的地：纯净地图下都城城主没有实体，恰逢君主出缺(刚死、还没即位)时靠岸取不到人，
         // 以前先清了目的地，这趟出海(钱已花)就此作废；现在船队在岸外等着，下个月再靠岸
-        Actor founder = realm.capital.LeaderBody() ?? realm.king;
+        // 君主也是纯数据人的(见 KingdomRulers)：从都城人口里落成一位官员随船去建城(同神力建城，见 CityPlacementSystem.Found；
+        // 他就留在新城，日后照常并回人口)，不惊动君主；实在落成不了才请君主出面(落成在都城，建完回都城并回)
+        bool fresh = false;
+        Actor founder = realm.capital.LeaderBody() ?? realm.RulerBody();
+        if (founder == null && KingdomRulers.DataMode(realm) && CityPopulationSystem.AbstractPopulationEnabled)
+        {
+            founder = CityPopulationSystem.SpawnOfficial(realm.capital, realm);
+            if (founder != null && (founder.isRekt() || !founder.isAlive() || founder.kingdom != realm)) founder = null;
+        }
+        if (founder == null && KingdomRulers.DataMode(realm)) founder = KingdomRulerSummon.Take(realm, null, out fresh);
         if (founder == null) return;
         data.colonial_voyage_zone = -1;
         City city;
@@ -888,6 +897,12 @@ public static class ColonySystem
         finally
         {
             Founding = false;
+            if (fresh)
+            {
+                if (!founder.isRekt() && founder.isAlive() && realm.capital != null && !realm.capital.isRekt() && founder.city != realm.capital)
+                    founder.joinCity(realm.capital);
+                KingdomRulerSummon.Release(founder, true);
+            }
         }
         if (city == null) return;
         string culture = CultureService.GetRealmCulture(realm);

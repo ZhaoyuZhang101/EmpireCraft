@@ -86,7 +86,7 @@ public static class RebellionSnowballSystem
         if (defected.Count > 0)
         {
             RebellionStartupService.RaiseUprisingMilitia(rebel, intensity, joined);
-            EventRecorder.Record(empire, actor: rebel.king, logKingdom: rebel, text: string.Format(LM.Get("rebellion_snowball_history"), string.Join("、", defected),
+            EventRecorder.Record(empire, person: rebel.RulerPerson(), logKingdom: rebel, text: string.Format(LM.Get("rebellion_snowball_history"), string.Join("、", defected),
                 rebel.GetKingdomFullName(), empire.GetEmpireFullName()));
         }
         DefectSoldiers(empire, rebel, intensity, new HashSet<City>(frontier));
@@ -103,7 +103,7 @@ public static class RebellionSnowballSystem
         if (rebel.capital == null || rebel.capital.isRekt()) return;
         List<Actor> loyal = empire.kingdoms_list.Where(kingdom => kingdom != null && !kingdom.isRekt())
             .SelectMany(kingdom => kingdom.units ?? new List<Actor>())
-            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isWarrior() && !actor.isKing())
+            .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isWarrior() && !actor.IsRulerPerson())
             .ToList();
         if (loyal.Count == 0) return;
         int rebelSoldiers = rebel.units?.Count(actor => actor != null && actor.isAlive() && actor.isWarrior()) ?? 0;
@@ -121,7 +121,7 @@ public static class RebellionSnowballSystem
             .Sum(group => InstitutionSystem.TransferDefectingSoldiers(group.Key, rebel, group));
         if (moved <= 0) return;
         empire.AddMandate(-Math.Max(1, moved / 10));
-        EventRecorder.Record(empire, actor: rebel.king, logKingdom: rebel, text: string.Format(LM.Get("rebellion_army_defection_history"), moved,
+        EventRecorder.Record(empire, person: rebel.RulerPerson(), logKingdom: rebel, text: string.Format(LM.Get("rebellion_army_defection_history"), moved,
             empire.GetEmpireFullName(), rebel.GetKingdomFullName()));
     }
 

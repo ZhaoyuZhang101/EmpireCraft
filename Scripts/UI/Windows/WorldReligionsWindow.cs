@@ -115,12 +115,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                 UIHelper.AddCardTitle(card, width, religion.name, WideKit.Gold, standing.ColorString(hex), 0f);
                 // 圣地一个天下一处：教派随本宗，地方教会没有
                 City holy = ReligionSphere.HolySite(religion);
-                Actor leader = PapacySystem.Pope(religion);
+                // 教宗按人认(君主改纯数据后多半没有实体，见 PapacySystem.PopePerson)
+                PersonView leader = PapacySystem.PopePerson(religion);
                 card.AddPersonRow(width, leader,
                     string.Format(LM.Get("world_religions_caption"), ReligionDisplay.FaithName(religion),
                         holy != null ? holy.GetCityName() : LM.Get(ReligionSphere.IsLocalChurch(religion) ? "label_none" : "papacy_see_lost")),
-                    leader != null ? leader.getName() : ReligionDisplay.HierarchyValue(religion),
-                    leader != null ? ReligionDisplay.HeadCaption(religion, leader) : null);
+                    leader.Exists ? leader.Name : ReligionDisplay.HierarchyValue(religion),
+                    leader.Exists ? ReligionDisplay.HeadCaption(religion, leader) : null);
                 var schism = PapacySystem.ActiveSchism(religion);
                 if (schism != null)
                     card.AddValueRow(width, 0, LM.Get("religion_row_antipope"),

@@ -21,7 +21,7 @@ public static class FormationDiagnostics
         try
         {
             var groups = World.world.kingdoms.list
-                .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.hasKing() && !kingdom.IsEmpire() &&
+                .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.HasRulerPerson() && !kingdom.IsEmpire() &&
                                   !kingdom.IsInEmpire())
                 .GroupBy(kingdom => CultureService.GetRealmCulture(kingdom))
                 .Where(group => CultureService.IsValidCulture(group.Key));
@@ -64,11 +64,12 @@ public static class FormationDiagnostics
     // 都过了再看君主上回议事(决议天平)时这一项的结局
     private static string WarGate(Kingdom kingdom)
     {
-        Actor king = kingdom.king;
+        // 君主按人认(纯数据君主原版 king 是空的，见 KingdomRulers)
+        PersonView person = kingdom.RulerPerson();
+        Actor king = person.Body;
         PlotAsset war = Decisions.DecisionSystem.Def(EmpireCraft.Scripts.AI.DiplomacySchemes.DeclareWar);
-        if (king == null) return "没有君主";
+        if (!person.Exists) return "没有君主";
         if (war == null) return "宣战谋划不存在";
-        PersonView person = PersonView.Of(king);
         if (Decisions.Schemes.Busy(person)) return $"君主正忙别的谋划({Decisions.Schemes.Doing(person)})";
         // 无小人模式下不看君主本人的资望、武略与国家声望(见 DiplomacySchemes.RulerFit)
         if (!EmpireCraft.Scripts.AI.DiplomacySchemes.SkipsRulerGate(person))
@@ -83,7 +84,7 @@ public static class FormationDiagnostics
         }
         if (!war.isAllowedByWorldLaws()) return "世界法则关了外交";
         if (DiplomacyLaws.WarBlocked) return "世界法则禁止AI宣战";
-        if (person.HasTrait("pacifist") || king.hasCulture() && king.culture.hasTrait("serenity_now")) return "君主或文化好和平";
+        if (person.HasTrait("pacifist") || king != null && king.hasCulture() && king.culture.hasTrait("serenity_now")) return "君主或文化好和平";
         Kingdom target;
         CityPopulationSystem.EnterVanillaScale();
         try

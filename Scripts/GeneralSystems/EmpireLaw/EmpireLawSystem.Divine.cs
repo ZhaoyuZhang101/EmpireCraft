@@ -70,7 +70,7 @@ public static partial class EmpireLawSystem
     private static bool NotableGuarantor(PersonalClanIdentity guarantor)
     {
         Actor actor = guarantor.actor_id >= 0 ? World.world?.units?.get(guarantor.actor_id) : null;
-        return actor?.data != null && !actor.isRekt() && (actor.IsOnOffice() || IsRoyalKin(actor, actor.kingdom) || actor.isKing());
+        return actor?.data != null && !actor.isRekt() && (actor.IsOnOffice() || IsRoyalKin(actor, actor.kingdom) || actor.IsRulerPerson());
     }
 
     // 保释期间再犯(RecordCrime 调)：取保作废

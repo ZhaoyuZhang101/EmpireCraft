@@ -129,7 +129,8 @@ internal static class ServerAi
 
     // 没有人的宗族撤掉(原版也是隔一会儿查一遍；以前没人查，从人口里生成的人各立一族、人并回人口后族还留着，
     // 跑到三百年攒下十几万个空族，存档、内存、凡是要把宗族过一遍的地方都被它拖着)。
-    // 每个世界月看一回；连着两回都空着的才撤(换代那一阵族里可能一时没有在世的人)，眼下是哪个帝国皇族的不撤
+    // 每个世界月看一回；连着两回都空着的才撤(换代那一阵族里可能一时没有在世的人)，眼下是哪个帝国皇族、哪一国王族的不撤
+    // (君主改纯数据后王族里常常一个实体都没有，见 KingdomRulers；撤了的话 getKingClan、贵族氏族的判断就认不出王族)
     private static readonly HashSet<long> EmptyClans = new();
     private static double _sweptMonth = double.MinValue;
     internal static int ClansSwept;
@@ -144,6 +145,12 @@ internal static class ServerAi
         {
             foreach (EmpireCraft.Scripts.Layer.Empire empire in EmpireCraft.Scripts.ModClass.EMPIRE_MANAGER)
                 if (empire?.EmpireClan != null) royal.Add(empire.EmpireClan);
+            foreach (Kingdom kingdom in world.kingdoms.list)
+            {
+                if (kingdom?.data == null || !kingdom.isAlive() || kingdom.wild || kingdom.data.royal_clan_id <= 0) continue;
+                Clan clan = world.clans.get(kingdom.data.royal_clan_id);
+                if (clan != null) royal.Add(clan);
+            }
         }
         catch (Exception exception)
         {

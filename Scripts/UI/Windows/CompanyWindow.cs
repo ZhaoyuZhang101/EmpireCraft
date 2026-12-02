@@ -697,8 +697,9 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
         int line = 0;
         info.AddLedgerPair(line++, LM.Get("company_charter_rule"), string.Format(LM.Get("company_charter_rule_line"), colony.cities.Count,
             UIHelper.ShortCount(People(colony)), UIHelper.ShortCount(CompanySystem.CharterTroops(company))), WideKit.Value, label);
-        if (colony.king != null && !colony.king.isRekt())
-            info.AddLedgerPair(line++, LM.Get("company_charter_governor"), colony.king.getName(), WideKit.Value, label);
+        // 总督(殖民地之主)按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        if (colony.RulerPerson() is { Exists: true } governor)
+            info.AddLedgerPair(line++, LM.Get("company_charter_governor"), governor.Name, WideKit.Value, label);
         info.AddLedgerPair(line, LM.Get("company_charter_dividend"), string.Format(LM.Get("company_charter_dividend_line"), Money(company.profit),
             Pct(company.state_share)), WideKit.Gold, label);
         var side = columns.BeginColumn(right);
@@ -1538,15 +1539,15 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
         var table = card.BeginInset(width);
         int row = 0;
         string Label(string key) => (LM.Get(key) + " ").ColorString(WideKit.Muted);
-        if (colony.king != null && !colony.king.isRekt())
+        if (colony.RulerPerson() is { Exists: true } governor)
         {
-            var clan = colony.king.GetSpecificClan();
+            var clan = governor.Identity?._specificClan;
             string surname = clan == null ? "" : CompanySystem.Surname(clan);
             float tagWidth = string.IsNullOrEmpty(surname) ? 0f : WideKit.TagWidth(string.Format(LM.Get("company_owner_family"), surname));
             if (tagWidth > 0f)
-                table.AddLedgerRow(row++, null, null, Label("company_charter_governor") + colony.king.getName(), WideKit.Value, false, null,
+                table.AddLedgerRow(row++, null, null, Label("company_charter_governor") + governor.Name, WideKit.Value, false, null,
                     Cell.Tag(string.Format(LM.Get("company_owner_family"), surname), "#A7B98A", tagWidth));
-            else table.AddLedgerRow(row++, null, null, Label("company_charter_governor") + colony.king.getName());
+            else table.AddLedgerRow(row++, null, null, Label("company_charter_governor") + governor.Name);
         }
         foreach (CompanyHolder holder in company.holders ?? new List<CompanyHolder>())
         {

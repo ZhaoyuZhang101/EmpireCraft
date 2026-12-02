@@ -55,7 +55,9 @@ namespace EmpireCraft.Scripts.Compatibility
             kingdom.data.get(AncientWarfareRules.XiaizationLevelKey, out int level, -1);
             if (AncientWarfareRules.OwnsKingdom(true, kingdom.data.original_actor_asset,
                 kingdom.asset?.id, null, null, level)) return true;
-            ActorAsset species = kingdom.getActorAsset();
+            // Ask for the species without EmpireCraft's "realm species follows the data ruler" patch: this answer
+            // decides whether the ruler is data at all (KingdomRulers.DataMode), so it must not depend on that patch.
+            ActorAsset species = EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.UnpatchedSpecies(kingdom);
             if (AncientWarfareRules.OwnsKingdom(true, kingdom.data.original_actor_asset,
                 kingdom.asset?.id, species?.id, species?.banner_id, level)) return true;
             if (level >= 0) return false;

@@ -197,19 +197,24 @@ public static partial class TerminalHost
     {
         Kingdom realm = World.world.kingdoms.get(realmId);
         if (realm?.data == null || realm.isRekt()) return new JObject { ["ready"] = true, ["gone"] = true, ["id"] = realmId.ToString() };
-        Actor king = realm.king != null && realm.king.isAlive() ? realm.king : null;
+        // 国君按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        PersonView king = realm.RulerPerson();
+        if (!king.Alive) king = default;
         // 看客席位：只拿来套典册的拼法，不登记、不领人
-        var viewer = new Seat { Token = "", Name = "admin", Realm = realm, Ruler = king, RulerId = king?.getID() ?? -1 };
+        var viewer = new Seat
+        {
+            Token = "", Name = "admin", Realm = realm, Who = king, RulerId = king.Exists ? king.Id : -1, RulerKin = king.Identity?.id ?? -1
+        };
         Empire empire = realm.GetEmpire();
         Empire court = empire != null && empire.CoreKingdom == realm ? empire : null;
         var json = new JObject
         {
-            ["ready"] = true, ["id"] = realmId.ToString(), ["name"] = NameOf(realm), ["ruler"] = king?.getName() ?? "",
+            ["ready"] = true, ["id"] = realmId.ToString(), ["name"] = NameOf(realm), ["ruler"] = king.Exists ? king.Name : "",
             ["color"] = Hex(RealmMiniMap.KingdomColor(realm)), ["empire"] = court != null
         };
         // 没有国君的国：帝国的史册照给，国君生平、历任国君从国君往上数，给不出来
-        if (king != null || court != null) json["lineage"] = Guard(() => LineageJson(viewer, court));
-        if (king != null || court != null) json["history"] = Guard(() => HistoryJson(viewer, court));
+        if (king.Exists || court != null) json["lineage"] = Guard(() => LineageJson(viewer, court));
+        if (king.Exists || court != null) json["history"] = Guard(() => HistoryJson(viewer, court));
         return json;
     }
 
@@ -231,7 +236,7 @@ public static partial class TerminalHost
                 {
                     ["id"] = empire.data.id.ToString(), ["name"] = TerminalIntel.Strip(empire.GetEmpireFullName()), ["alive"] = true,
                     ["from"] = YearLabel(at, reigns), ["years"] = Scripted(reigns) || at < 0d ? reigns.Sum(reign => reign.total_time) : Date.getYearsSince(at) + 1,
-                    ["ruler"] = empire.Emperor?.getName() ?? "", ["era"] = empire.data.year_name ?? "",
+                    ["ruler"] = RulerPersonText.NameOr(empire.EmperorPerson, ""), ["era"] = empire.data.year_name ?? "",
                     ["color"] = core?.data != null ? Hex(RealmMiniMap.KingdomColor(core)) : "#888888",
                     ["kid"] = core?.data != null && !core.isRekt() ? core.getID().ToString() : "",
                     ["reigns"] = ReignsJson(reigns, true)

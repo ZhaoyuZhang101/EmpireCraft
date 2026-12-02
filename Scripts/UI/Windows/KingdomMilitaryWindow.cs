@@ -108,8 +108,9 @@ public class KingdomMilitaryWindow : AbstractWideWindow<KingdomMilitaryWindow>
         var stats = _rail.BeginRailCard();
         float rowWidth = UIHelper.RailWidth - 8f;
         int row = 0;
-        if (kingdom.hasKing())
-            stats.AddRailRow(rowWidth, LM.Get("village_statistics_king"), kingdom.king.getName(), "#F3C34A", row++);
+        // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        if (kingdom.RulerPerson() is { Exists: true } ruler)
+            stats.AddRailRow(rowWidth, LM.Get("village_statistics_king"), ruler.Name, "#F3C34A", row++);
         if (kingdom.hasCapital())
             stats.AddRailRow(rowWidth, LM.Get("kingdom_statistics_capital"), kingdom.capital.GetCityName(), "#C8C2B4", row++);
         bool war = CorpsSystem.IsAtWar(kingdom);

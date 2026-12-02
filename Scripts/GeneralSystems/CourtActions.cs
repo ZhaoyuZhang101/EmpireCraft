@@ -126,8 +126,8 @@ public static class CourtActions
     public static float CurbScale(Empire empire, List<ScaleWeight> weights)
     {
         PersonView minister = CourtSystem.MinisterPerson(empire);
-        Actor emperor = empire?.Emperor;
-        if (!minister.Alive || emperor == null) return 0f;
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        if (!minister.Alive || !emperor.Exists) return 0f;
         float push = 1f, pull = 1f;
         void Push(string key, float factor)
         {
@@ -142,8 +142,8 @@ public static class CourtActions
             weights?.Add(new ScaleWeight(key, factor, false));
         }
         Push("court_w_mandate", 1f + Math.Max(0, empire.Legitimacy) / 100f);
-        Push("court_w_ruler_standing", 1f + Math.Min(1f, Math.Max(0, emperor.renown) / 800f));
-        Push("court_w_ruler_talent", 1f + Math.Max(0, Math.Min(30, Math.Max(emperor.intelligence, emperor.stewardship))) / 60f);
+        Push("court_w_ruler_standing", 1f + Math.Min(1f, Math.Max(0, emperor.Renown) / 800f));
+        Push("court_w_ruler_talent", 1f + Math.Max(0, Math.Min(30, Math.Max(emperor.Stat("intelligence"), emperor.Stat("stewardship")))) / 60f);
         FixedFaction side = MinisterFaction(empire, minister);
         int loyal = CourtSystem.Factions(empire).Where(faction => faction != side && CourtSystem.FactionState(empire, faction).favor >= 60f)
             .Sum(faction => faction.CentralRatio);

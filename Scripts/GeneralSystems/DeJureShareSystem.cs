@@ -369,7 +369,7 @@ public static class DeJureShareSystem
         if (realm == null || !Valid(city) || !Any || city.kingdom != null && FrontSystem.Realm(city.kingdom) == realm) return false;
         foreach (KingdomTitle title in SharedTitles(city))
         {
-            Kingdom holder = title.main_kingdom ?? title.owner?.kingdom;
+            Kingdom holder = title.main_kingdom ?? TitleHolders.OwnerRealm(title);
             if (holder?.data != null && !holder.isRekt() && FrontSystem.Realm(holder) == realm) return true;
         }
         List<EmpireCore> cores = CoresOf(city);

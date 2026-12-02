@@ -76,8 +76,9 @@ public static class GuoyeSystem
 
     private static void Riot(Empire empire, Kingdom core, double now)
     {
-        Actor former = empire.Emperor;
-        if (former?.data == null || !former.isAlive()) return;
+        // 皇帝按人认(纯数据皇帝没有实体，被逐出京时只改记所在的城，见 KingdomRulers)
+        PersonView former = empire.EmperorPerson;
+        if (!former.Alive) return;
         empire.data.last_guoren_riot_at = now;
         empire.AddMandate(-RiotMandateLoss);
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Guoren, -RiotRelief);
@@ -85,39 +86,44 @@ public static class GuoyeSystem
         empire.data.institution_state.class_mobilization[SocialClass.Guoren] = 0f;
         Actor successor = Successor(empire, former);
         City refuge = Refuge(empire, core);
-        string formerName = former.getName();
+        string formerName = former.Name;
         string content;
         if (successor != null && refuge != null)
         {
-            core.removeKing();
+            KingdomRulers.Vacate(core);
             OfficeObject office = core.GetOffice();
             if (office != null)
             {
                 office.meta_object = core;
                 office.SetActor(successor);
             }
-            else core.setKing(successor);
-            former.joinCity(refuge);
-            former.setKingdom(refuge.kingdom);
+            else KingdomRulers.Appoint(core, successor);
+            if (former.Body is Actor exiled)
+            {
+                exiled.joinCity(refuge);
+                exiled.setKingdom(refuge.kingdom);
+            }
+            else former.MoveTo(refuge);
             content = string.Format(LM.Get("guoren_riot_exile_history"), formerName, refuge.GetCityName(), successor.getName());
-            successor.RecordPersonalHistory(content, relatedActorId: former.id);
+            successor.RecordPersonalHistory(content, relatedActorId: former.Id);
         }
         else content = string.Format(LM.Get("guoren_riot_history"), formerName);
-        former.RecordPersonalHistory(content);
+        former.Note(content);
         LogService.LogInfo("[EmpireCraft][国人暴动] " + content);
-        empire.RecordHistory(directContent: content, actorId: former.id, kingdomId: core.id);
+        empire.RecordHistory(directContent: content, actorId: former.Id, kingdomId: core.id);
         TranslateHelper.LogEventMessage(content, core);
     }
 
     // 国人改立：储君，否则成年的宗亲(名望最高)
-    private static Actor Successor(Empire empire, Actor former)
+    private static Actor Successor(Empire empire, PersonView formerRuler)
     {
+        Actor former = formerRuler.Body;
         Kingdom core = empire.CoreKingdom;
         // 改立即是即位：储君没有实体(立储不落成)的这时落成复核(见 EmpireCraftKingdomBehCheckHeir.HeirBody)
         Actor heir = core.HasHeir() ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(core) : null;
         if (heir?.data != null && heir != former && heir.isAlive() && !heir.isRekt()) return heir;
         bool Fit(Actor actor) => actor?.data != null && actor != former && actor.isAlive() && !actor.isRekt() && actor.isAdult() &&
-                                 !actor.isKing() && actor.kingdom?.GetEmpire() == empire;
+                                 !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire;
         // 纯净地图下宗亲多是虚拟族人：地图上没有就从世系里落成一位成年的(以前宗室在世也"无人可立")
         return empire.EmpireSpecificClan?.AllAliveMembers?.Where(Fit).OrderByDescending(actor => actor.renown).FirstOrDefault() ??
                KinRoster.RealizeAdultKin(empire.EmpireSpecificClan, kingdom => kingdom?.GetEmpire() == empire, Fit);

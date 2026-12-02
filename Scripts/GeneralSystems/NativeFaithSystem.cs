@@ -213,8 +213,10 @@ public static class NativeFaithSystem
         if (leader != null) return leader;
         Actor official = CityPopulationSystem.SpawnOfficial(city, city.kingdom);
         if (Alive(official) && official.hasCulture()) return official;
-        Actor king = city.isCapitalCity() ? city.kingdom.king : null;
-        return Alive(king) && king.hasCulture() ? king : null;
+        // 君主也可能是纯数据人(见 KingdomRulers)：同城主，这时落成，没立成由调用处并回
+        return city.isCapitalCity()
+            ? KingdomRulerSummon.Take(city.kingdom, actor => Alive(actor) && actor.hasCulture(), out fresh)
+            : null;
     }
 
     private static void Announce(Religion religion, City city, string key)
@@ -286,7 +288,7 @@ public static class NativeFaithSystem
         Announce(revealed, seat, "religion_revealed_log");
         // 立在一国都城：君主率国改奉(此后四十年国教势能加倍、按皈依冷却)
         Kingdom kingdom = seat.kingdom;
-        if (seat.isCapitalCity() && kingdom?.data != null && !kingdom.wild && kingdom.religion != revealed && Alive(kingdom.king) &&
+        if (seat.isCapitalCity() && kingdom?.data != null && !kingdom.wild && kingdom.religion != revealed && kingdom.HasRulerPerson() &&
             CaliphateFaith.MayAdopt(kingdom, revealed))
             ReligionConversionSystem.Convert(kingdom, revealed, kingdom.religion, "revelation_ruler_log");
         return true;

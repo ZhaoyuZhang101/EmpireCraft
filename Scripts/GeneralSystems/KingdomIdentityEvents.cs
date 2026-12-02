@@ -154,7 +154,15 @@ public static class KingdomIdentityEvents
             if (fresh) _summonedLeader = leader;
             return leader;
         }
-        if (Fits(kingdom?.king, city, accept)) return kingdom.king;
+        // 君主(第 5 步按人认，见 KingdomRulers)：有实体照旧；纯数据君主这时落成(落在都城)，合不上的 Take 当场并回，
+        // 用上了没办成的同城主一样交 Discard 并回
+        Actor ruler = KingdomRulerSummon.Take(kingdom, actor => Fits(actor, city, accept), out bool freshRuler);
+        if (ruler != null)
+        {
+            spawned = freshRuler;
+            if (freshRuler) _summonedLeader = ruler;
+            return ruler;
+        }
         if (city.units != null)
             foreach (Actor actor in city.units)
                 if (actor != null && actor.isAdult() && Fits(actor, city, accept)) return actor;
@@ -210,7 +218,8 @@ public static class KingdomIdentityEvents
         Subspecies subspecies = MainSubspecies(kingdom);
         if (subspecies == null || !subspecies.has_advanced_communication) return;
         // 先沿用：君主的、都城的、本种族已有的
-        Actor king = kingdom.king;
+        // (纯数据君主没有实体，不记语言：直接看都城的)
+        Actor king = kingdom.RulerBody();
         Language language = king?.data != null && king.isAlive() && king.hasLanguage() ? king.language : null;
         if (language == null && kingdom.capital != null && kingdom.capital.hasLanguage()) language = kingdom.capital.language;
         language ??= VanillaIdentitySystem.ReusableLanguage(kingdom.getSpecies() ?? subspecies.getActorAsset()?.id);
@@ -255,8 +264,11 @@ public static class KingdomIdentityEvents
         if (subspecies == null || !subspecies.has_advanced_memory) return;
         // 先沿用：有模组文化的接回它的原版文化对象，再看君主的、都城的
         CultureService.SyncVanillaKingdomCulture(kingdom);
-        Actor king = kingdom.king;
-        if (!kingdom.hasCulture() && king?.data != null && king.isAlive() && king.hasCulture()) kingdom.setCulture(king.culture);
+        // 君主的文化：有实体看实体，纯数据君主看人物表记的原版文化
+        PersonView king = kingdom.RulerPerson();
+        Culture kingCulture = king.Body != null ? (king.Body.hasCulture() ? king.Body.culture : null)
+            : king.Alive ? CityLeaderBonus.VanillaCulture(king) : null;
+        if (!kingdom.hasCulture() && kingCulture != null) kingdom.setCulture(kingCulture);
         if (!kingdom.hasCulture() && kingdom.capital != null && kingdom.capital.hasCulture()) kingdom.setCulture(kingdom.capital.culture);
         bool created = false;
         if (!kingdom.hasCulture())
@@ -310,7 +322,8 @@ public static class KingdomIdentityEvents
         City capital = kingdom.capital;
         if (kingdom.hasReligion() || capital?.data == null || capital.isRekt() || capital.hasReligion()) return;
         // 君主有宗教的，国教随君主(原版决策"国王把国教改成自己的")，不另立
-        if (kingdom.king?.data != null && kingdom.king.isAlive() && kingdom.king.hasReligion()) return;
+        PersonView king = kingdom.RulerPerson();
+        if (king.Body != null ? king.Body.hasReligion() : king.Alive && CityLeaderBonus.VanillaReligion(king) != null) return;
         if (!kingdom.hasCulture() || !kingdom.hasLanguage()) return;
         Subspecies subspecies = MainSubspecies(kingdom);
         if (subspecies == null || !subspecies.has_advanced_memory) return;
@@ -382,7 +395,7 @@ public static class KingdomIdentityEvents
         // 照母文化抄特质(按编号抄：同原版，与已有特质相抵的不抄)
         foreach (string trait in culture.getTraitsAsStrings()) split.addTrait(trait);
         // 君主恰在这座城时不跟着改(国家文化不随这城分化)
-        if (founder != kingdom.king)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(founder), kingdom))
         {
             founder.setCulture(split);
             split.forceConvertSameSpeciesAroundUnit(founder);
@@ -436,7 +449,7 @@ public static class KingdomIdentityEvents
         data.Faith = faith.ToString();
         data.Sphere = ReligionSphere.SphereOf(religion);
         split.SetCity(city);
-        if (founder != kingdom.king)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(founder), kingdom))
         {
             founder.setReligion(split);
             split.forceConvertSameSpeciesAroundUnit(founder);
@@ -490,7 +503,8 @@ public static class KingdomIdentityEvents
     private static Actor BookAuthor(Kingdom kingdom, out bool spawned)
     {
         spawned = false;
-        Actor king = kingdom.king;
+        // (纯数据君主没有实体：走下面的 Founder，那里会按城落成君主)
+        Actor king = kingdom.RulerBody();
         if (king?.data != null && !king.isRekt() && king.isAlive() && king.city != null && king.city.hasBookSlots() &&
             king.hasCulture() && king.hasLanguage()) return king;
         City city = kingdom.capital != null && kingdom.capital.hasBookSlots() ? kingdom.capital

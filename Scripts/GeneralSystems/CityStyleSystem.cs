@@ -133,8 +133,14 @@ public static class CityStyleSystem
 
     public static bool CanRebuild(Actor actor)
     {
-        Kingdom kingdom = actor?.kingdom;
-        if (kingdom?.king != actor || kingdom.isRekt()) return false;
+        Kingdom kingdom = KingdomRulers.RealmOf(actor) ?? actor?.kingdom;
+        return kingdom != null && KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) && CanRebuild(kingdom);
+    }
+
+    // 按国判(君主多半没有实体，见 KingdomRulers)：有君主、有要改建的城、国库够
+    public static bool CanRebuild(Kingdom kingdom)
+    {
+        if (kingdom == null || kingdom.isRekt() || !kingdom.RulerPerson().Alive) return false;
         int count = Stale(kingdom).Count;
         return count > 0 && kingdom.GetMoney() >= count * CostPerCity;
     }
@@ -142,7 +148,7 @@ public static class CityStyleSystem
     // 决议施行：出钱，各城按现文化风格开工改建
     public static bool Enact(Actor king)
     {
-        Kingdom kingdom = king?.kingdom;
+        Kingdom kingdom = KingdomRulers.RealmOf(king) ?? king?.kingdom;
         if (!CanRebuild(king)) return false;
         List<City> cities = Stale(kingdom);
         kingdom.SubMoney(cities.Count * CostPerCity, TreasuryCategory.Construction);

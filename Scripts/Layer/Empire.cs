@@ -100,6 +100,15 @@ public class Empire : MetaObject<EmpireData>
 
     public Kingdom CoreKingdom;
     public Actor Emperor => CoreKingdom?.king;
+    // 皇帝这个人(2026-12-02 第 7 期第 5 步，见 KingdomRulers)：核心国的君主——原版 king 实体，或君主改纯数据的国里国官职的任上者
+    // (没有实体也认)。读名字、判身份、按人算数用它；Emperor 只在原版 king 实体在时有值
+    public PersonView EmperorPerson => CoreKingdom == null ? default : CoreKingdom.RulerPerson();
+    // 皇帝眼下的实体(原版 king，或纯数据皇帝为办事落成的实体)；要他本人出面的用 KingdomRulerSummon.Take(empire, …)
+    public Actor EmperorBody => EmperorPerson.Body;
+    public bool HasEmperorPerson() => EmperorPerson.Exists;
+    // 这个实体是不是当今皇帝(按人认：君主改纯数据的国里皇帝为办事落成的实体 isKing() 是假、Emperor 为空，见 KingdomRulers)
+    private bool IsEmperorBody(Actor actor) =>
+        actor?.data != null && CoreKingdom != null && KingdomRulers.IsRulerOf(PersonView.Of(actor), CoreKingdom);
     public int CurrentMoney => CoreKingdom?.GetMoney() ?? 0;
     private Vector3 _capitalCenter;
     public City OriginalCapital;
@@ -136,11 +145,11 @@ public class Empire : MetaObject<EmpireData>
     private bool FounderGrace()
     {
         if (!RulerTraitSystem.FounderReigns(CoreKingdom)) return false;
-        Actor emperor = Emperor;
-        if (emperor == null) return false;
-        bool greatRestorer = emperor.hasTrait(RulerTraitSystem.GreatRestorer);
+        PersonView emperor = EmperorPerson;
+        if (!emperor.Exists) return false;
+        bool greatRestorer = emperor.HasTrait(RulerTraitSystem.GreatRestorer);
         if (!greatRestorer && (data.inherited_decline ||
-                               !SamePerson(emperor.id, emperor.GetPersonalIdentity()?.id ?? -1L, data.founder_actor_id,
+                               !SamePerson(emperor.Id, emperor.Identity?.id ?? -1L, data.founder_actor_id,
                                    data.founder_identity_id))) return false;
         double since = data.newEmperor_timestamp;
         return since < 0d || World.world == null || World.world.getCurWorldTime() < since ||
@@ -483,7 +492,7 @@ public class Empire : MetaObject<EmpireData>
     private EmpireFoundingNameChoice SelectFoundingEmpireName(Kingdom kingdom, EmpireCore riseCore)
     {
         KingdomTitle mainTitle = kingdom?.GetMainTitle();
-        SpecificClan clan = kingdom?.king?.GetSpecificClan();
+        SpecificClan clan = kingdom.RulerPerson().Identity?._specificClan;
         string ancestralEmpireName = "";
         Vector2 ancestralEmpirePosition = default;
         if (clan?.HasHistoryEmpire() == true)
@@ -494,7 +503,8 @@ public class Empire : MetaObject<EmpireData>
         }
 
         KingdomTitle ancestralTitle = kingdom?.GetAncestralMainTitleCandidate();
-        KingdomTitle ownedTitle = kingdom?.king?.GetMainTitle();
+        // 君主名下的主头衔(按人，没有实体也取得到，见 TitleHolders)
+        KingdomTitle ownedTitle = TitleHolders.MainTitle(kingdom.RulerPerson());
         string coreName = EmpireCoreManager.GetFoundingEmpireName(riseCore);
         if (string.IsNullOrWhiteSpace(coreName)) coreName = riseCore?.name;
 
@@ -617,33 +627,127 @@ public class Empire : MetaObject<EmpireData>
     // 是几位汗的在位年数连在一起)。这里补做一次完整的即位处理。每位皇帝只尝试一次，避免即位处理本身出错时每帧重试。
     private void RepairUnregisteredEmperor()
     {
-        Actor emperor = Emperor;
-        if (emperor?.data == null || emperor.isRekt() || !emperor.isAlive()) return;
+        // 要不要补按人判(君主改纯数据的国里皇帝没有实体，见 KingdomRulers)；真要补做即位处理才请皇帝本人出面，办完并回
+        PersonView reigning = EmperorPerson;
+        long reigningId = reigning.Id;
+        if (!reigning.Alive || reigningId <= 0) return;
+        FollowEmperorRekey(reigning);
         // 旧档没记即位登记的是谁：校正一次旧的在位年数(见 ReignRecordSystem.RepairLegacyTenure)，当今算已登记
         if (data.reign_emperor_id < 0)
         {
             ReignRecordSystem.RepairLegacyTenure(this);
-            data.reign_emperor_id = emperor.data.id;
+            data.reign_emperor_id = reigningId;
         }
-        bool foreignPage = data.currentHistory != null && data.currentHistory.id != emperor.data.id;
-        if (!foreignPage && data.reign_emperor_id == emperor.data.id) return;
-        if (_unregisteredEmperorRepairAttempt == emperor.data.id) return;
+        bool foreignPage = data.currentHistory != null && data.currentHistory.id != reigningId;
+        if (!foreignPage && data.reign_emperor_id == reigningId) return;
+        if (_unregisteredEmperorRepairAttempt == reigningId) return;
+        Actor emperor = KingdomRulerSummon.Take(this, null, out bool fresh);
+        // 落成不了(进了落成的冷却表)：不记"试过了"，冷却过了下个月再请(冷却期内 Take 只是查一次表)。
+        // 以前这时已记上，本局不再试，年号、本朝记录一直停在上一任，读档才重试
+        if (emperor?.data == null) return;
+        LogService.LogWarning($"帝国 {GetEmpireName()} 的皇帝 {reigning.Name} 未完成即位登记，补做即位处理。");
+        // 为这件事落成的换了编号：这一位照新编号记"试过了"，并回后不再重试
         _unregisteredEmperorRepairAttempt = emperor.data.id;
-        LogService.LogWarning($"帝国 {GetEmpireName()} 的皇帝 {emperor.getName()} 未完成即位登记，补做即位处理。");
-        // 登记过、本朝记录却是别人的(旧有的那种)：照旧只补登记
-        if (data.reign_emperor_id == emperor.data.id)
+        try
         {
-            NewEmperor(emperor);
-            return;
+            // 登记过、本朝记录却是别人的(旧有的那种)：照旧只补登记。拿落成后眼下的编号比：为这件事落成的换了编号，
+            // 登记的编号已跟到新编号(见 OnEmperorRekeyed)，再拿落成前的旧编号比恒不相等，这一种永远补不上
+            if (data.reign_emperor_id == emperor.data.id)
+            {
+                NewEmperor(emperor);
+                return;
+            }
+            // 上一位登记过的君主的本朝记录还开着(没经 EmperorLeft 收进史书)：按他的即位时间收起，不随新开的一页丢掉
+            if (foreignPage && data.currentHistory != null && data.currentHistory.id > 0 &&
+                data.currentHistory.id == data.reign_emperor_id)
+            {
+                data.currentHistory.total_time = Date.getYearsSince(data.newEmperor_timestamp);
+                data.history.Add(data.currentHistory);
+                data.currentHistory = null;
+            }
+            CompleteSuccession(emperor);
         }
-        // 上一位登记过的君主的本朝记录还开着(没经 EmperorLeft 收进史书)：按他的即位时间收起，不随新开的一页丢掉
-        if (foreignPage && data.currentHistory.id > 0 && data.currentHistory.id == data.reign_emperor_id)
+        finally { KingdomRulerSummon.Release(emperor, fresh); }
+    }
+
+    // 没有实体的皇帝为办事落成会换单位编号(人物编号跟着换)，而即位登记、本朝记录、权臣记的"哪位皇帝"、篡位者都按编号记：
+    // 本朝记录按族谱身份还是他，就把这几处编号跟到现在的编号，不当成换了人(否则每落成一回就补做一次即位、扣一次正统)。
+    // 皇帝一直是实体的(开关没翻、有小人的模式)编号不变，这里什么都不做
+    private void FollowEmperorRekey(PersonView reigning)
+    {
+        long now = reigning.Id, identityId = reigning.Identity?.id ?? -1L;
+        EmpireCraftHistory page = data?.currentHistory;
+        if (now <= 0 || identityId <= 0 || page == null || page.identity_id != identityId || page.id == now) return;
+        long before = page.id;
+        page.id = now;
+        OnEmperorRekeyed(before, now);
+    }
+
+    // 皇帝换了单位编号(落成、并回)：帝国层按编号记的几处跟到新编号。上面是事后按族谱身份补认；
+    // 换编号那一刻就知道新旧编号的(KingdomRulers.OnRekeyed)可以直接调这里，不必等到下个月补认
+    internal void OnEmperorRekeyed(long before, long now)
+    {
+        if (data == null || before <= 0 || now <= 0 || before == now) return;
+        if (data.currentHistory != null && data.currentHistory.id == before) data.currentHistory.id = now;
+        if (data.reign_emperor_id == before) data.reign_emperor_id = now;
+        if (data.powerful_minister_emperor_id == before) data.powerful_minister_emperor_id = now;
+        if (data.minister_usurper_id == before) data.minister_usurper_id = now;
+        if (_unregisteredEmperorRepairAttempt == before) _unregisteredEmperorRepairAttempt = now;
+        // 诸部议事会的名单也按编号记(不止皇帝，议事的各部首领落成、并回都经这里)：一并跟上，免得下个月当成新人再记一遍"入议事会"
+        TribalCouncilSystem.Rekeyed(this, before, now);
+    }
+
+    // 没有实体的先帝离位收页(君主改纯数据的国里皇帝多是纯数据人，寿终、病故、被废都没有实体，见 KingdomRulers.Left)：
+    // 同 EmperorLeft(Actor)，名字、宗族、年纪照族谱身份读。identity 是先帝的族谱身份(身故的也还在族谱里)，id 是他在位时的人物编号
+    internal void EmperorLeftData(PersonalClanIdentity identity, long id)
+    {
+        if (data == null || identity == null && id <= 0) return;
+        PersonView person = identity != null ? PersonView.Of(identity) : PersonView.Of(id, -1L);
+        string name = !string.IsNullOrEmpty(identity?.name) ? identity.name : person.Name;
+        long identityId = identity?.id ?? -1L;
+        bool alive = identity?.is_alive ?? person.Alive;
+        bool protectedDynasty = ConstitutionalSuccessionSystem.ThroneBound(this);
+        SpecificClan previousClan = identity?._specificClan;
+        data.currentHistory ??= new EmpireCraftHistory
         {
-            data.currentHistory.total_time = Date.getYearsSince(data.newEmperor_timestamp);
-            data.history.Add(data.currentHistory);
-            data.currentHistory = null;
-        }
-        CompleteSuccession(emperor);
+            id = id,
+            identity_id = identityId,
+            year_name = data.year_name,
+            emperor = name,
+            empire_name = this.GetEmpireName(),
+            empire_full_name = this.GetEmpireFullName(),
+            dynasty_name = this.GetEmpireName(),
+            royal_surname = previousClan?.name ?? "",
+            miaohao_name = "",
+            shihao_name = "",
+            descriptions = new List<HistoryDescription>(),
+            is_republic = NoDynasty,
+            office_title = IsRepublicState ? RepublicSystem.GetHeadOfStateTitle(this)
+                : NoDynasty ? LM.Get(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, CoreKingdom)) : ""
+        };
+        RepairFoundingEmperorMarker();
+        if (data.currentHistory.identity_id <= 0 && data.currentHistory.id == id)
+            data.currentHistory.identity_id = identityId;
+        if (!NoDynasty)
+            this.RecordHistory(
+                alive ? EmpireHistoryType.emperor_left_history : EmpireHistoryType.emperor_die_history,
+                new Dictionary<string, string>()
+                {
+                    ["year_name"] = data.year_name,
+                    ["actor"] = name
+                });
+        data.history_emperrors.Add(name);
+        if (string.IsNullOrWhiteSpace(data.currentHistory.empire_full_name))
+            data.currentHistory.empire_full_name = GetEmpireFullName();
+        // 同 Actor.RemoveEmpire：扩展数据里"是哪朝皇帝"的记号摘掉(按人物编号放，没有实体也在)
+        if (id > 0 && PersonExtras.Get(id) is ActorExtension.ActorExtraData extra) extra.empire_id = -1L;
+        if (!protectedDynasty) data.empire_specific_clan = previousClan?.id ?? -1L;
+        LogService.LogInfo("上一任皇氏族记录:" + (previousClan?.name ?? "无"));
+        data.currentHistory.total_time = Date.getYearsSince(ReignRecordSystem.ReignStart(this, id));
+        ReignRecordSystem.OnReignEnd(this, person, alive);
+        data.history.Add(data.currentHistory);
+        data.currentHistory = null;
+        data.reign_emperor_id = 0L;
     }
 
     // 即位后续：帝国核心换了君主之后的整套处理——即位登记(NewEmperor)、记入个人经历、重立储君、汗位更替之乱、
@@ -698,17 +802,23 @@ public class Empire : MetaObject<EmpireData>
         if (actor == null || actor.isRekt() || !actor.isAlive() || core == null || capital == null) return false;
         if (ConstitutionalSuccessionSystem.ThroneBound(this) &&
             !ConstitutionalSuccessionSystem.CanInherit(this, actor)) return false;
-        if (Emperor?.id == actor.id) return true;
-        Actor previousHead = Emperor;
+        if (IsEmperorBody(actor)) return true;
+        // 前任元首名下的头衔按人取(没有实体的前任也取得到，见 TitleHolders)
+        Actor previousHead = EmperorBody;
         List<long> stateTitleIds = SnapshotSovereignTitles(previousHead, core);
-        if (actor.isKing() && actor.kingdom != core) actor.kingdom.removeKing();
-        if (core.king != null) core.removeKing();
+        if (previousHead == null)
+            foreach (long titleId in TitleHolders.Titles(EmperorPerson))
+                if (!stateTitleIds.Contains(titleId)) stateTitleIds.Add(titleId);
+        // 任免按人走(见 KingdomRulers)：他在别国的君位、本国前任的君位都出缺，再坐上
+        Kingdom formerRealm = KingdomRulers.RealmOf(actor);
+        if (formerRealm != null && formerRealm != core) KingdomRulers.Vacate(formerRealm);
+        KingdomRulers.Vacate(core);
         actor.joinCity(capital);
         actor.setKingdom(core);
         _completingMinisterUsurpation = true;
-        try { core.setKing(actor); }
+        try { KingdomRulers.Appoint(core, actor); }
         finally { _completingMinisterUsurpation = false; }
-        bool installed = Emperor?.id == actor.id;
+        bool installed = IsEmperorBody(actor);
         if (installed) TransferSovereignTitles(previousHead, actor, core, stateTitleIds);
         return installed;
     }
@@ -809,9 +919,10 @@ public class Empire : MetaObject<EmpireData>
                 {
                     if (_completingMinisterUsurpation) break;
                     if (k.IsEmpire()) continue;
-                    if (!k.hasKing()) continue;
-                    var clan = k.king.GetSpecificClan();
-                    if (clan.id == data.empire_specific_clan)
+                    PersonView memberRuler = k.RulerPerson();
+                    if (!memberRuler.Exists) continue;
+                    var clan = memberRuler.Identity?._specificClan;
+                    if (clan != null && clan.id == data.empire_specific_clan)
                     {
                         leave(k);
                         DiplomacyHelpers.wars.newWar(k, CoreKingdom, WarTypeLibrary.normal);
@@ -1049,9 +1160,23 @@ public class Empire : MetaObject<EmpireData>
         data.currentHistory = null;
     }
 
+    // 原版 king 的皇帝照实体收页；君主改纯数据的国里皇帝按人认——眼下有实体的照实体，没有的照族谱身份(见 EmperorLeftData)
     public void EmperorLeft()
     {
-        Actor emperor = Emperor;
+        if (Emperor != null)
+        {
+            EmperorLeft(Emperor);
+            return;
+        }
+        PersonView reigning = EmperorPerson;
+        if (!reigning.Exists) return;
+        if (reigning.Body != null) EmperorLeft(reigning.Body);
+        else EmperorLeftData(reigning.Identity, reigning.Id);
+    }
+
+    // 先帝的实体由离位入口传进来(君主改纯数据的国里原版 king 是空的，见 KingdomRulers.Left)
+    public void EmperorLeft(Actor emperor)
+    {
         if (emperor?.data == null) return;
         bool protectedDynasty = ConstitutionalSuccessionSystem.ThroneBound(this);
         SpecificClan previousClan = emperor.GetSpecificClan();
@@ -1287,7 +1412,7 @@ public class Empire : MetaObject<EmpireData>
         if (NoDynasty) return string.Format(LM.Get("republic_common_era_format"), Date.getYearsSince(0d) + 1);
         if (this.data.has_year_name)
         {
-            if (this.Emperor!=null)
+            if (HasEmperorPerson())
             {
                 if (this.data.year_name != "" || this.data.year_name != null)
                 {
@@ -1297,11 +1422,15 @@ public class Empire : MetaObject<EmpireData>
         }
         else
         {
-            if (this.Emperor!=null)
+            PersonView emperor = EmperorPerson;
+            if (emperor.Exists)
             {
                 if (this.data.year_name != "" || this.data.year_name != null)
                 {
-                    return OverallHelperFunc.JoinNameParts(Emperor.GetModName()?.firstName ?? Emperor.getName(),
+                    // 没有实体的皇帝：名字记在扩展数据里(按人物编号，见 PersonExtras)
+                    string firstName = emperor.Body != null ? emperor.Body.GetModName()?.firstName
+                        : PersonExtras.Get(emperor.Id)?.name?.firstName;
+                    return OverallHelperFunc.JoinNameParts(firstName ?? emperor.Name,
                         GetEmperorYear() + LM.Get("Year"));
                 }
             }
@@ -1320,7 +1449,16 @@ public class Empire : MetaObject<EmpireData>
         if (kingdom == null) return;
         if (kingdom.data == null) return;
         if (!kingdom.isAlive()) return;
-        if (!kingdom.hasKing()) return;
+        // 开国之君要本人出面(即位登记、定皇族、记史都落在他身上)：君主改纯数据的国里这时才落成，办完并回(见 KingdomRulerSummon)；
+        // 没有君主的不立
+        Actor founder = KingdomRulerSummon.Take(kingdom, null, out bool fresh);
+        if (founder == null) return;
+        try { CreateNewEmpire(kingdom, founder, isSplit, continuing); }
+        finally { KingdomRulerSummon.Release(founder, fresh); }
+    }
+
+    private void CreateNewEmpire(Kingdom kingdom, Actor founder, bool isSplit, Empire continuing)
+    {
         kingdom.ai.setTask("do_mod_empire_beh");
         // 帝国的文化按立国之国本身的文化，不按君主个人的(用户 2026-10-27："为什么皇帝的个人文化会直接改变政体……
         // 应该根据国家文化反向影响皇帝个人")：以前称帝、接续都改从君主个人之俗，外族出身的新君一登基，整个国家连政体都换了。
@@ -1339,10 +1477,10 @@ public class Empire : MetaObject<EmpireData>
             CultureService.SetRealmCulture(kingdom, founderCulture, updatePoliticalSystem: true);
         else
         {
-            CultureService.ApplyFounderCulture(kingdom, kingdom.king);
-            founderCulture = CultureService.GetFounderCulture(kingdom.king);
+            CultureService.ApplyFounderCulture(kingdom, founder);
+            founderCulture = CultureService.GetFounderCulture(founder);
         }
-        CultureService.AssimilateRuler(kingdom, kingdom.king);
+        CultureService.AssimilateRuler(kingdom, founder);
         if (CultureService.IsValidCulture(founderCulture))
         {
             data.conquest_founder_culture = founderCulture;
@@ -1375,11 +1513,8 @@ public class Empire : MetaObject<EmpireData>
         data.centerOffice = new CenterOffice();
         data.centerOffice.Init(CoreKingdom);
         kingdom.SetLevel(0);
-        if (CoreKingdom.getKingClan() != null) this.EmpireClan = this.CoreKingdom.getKingClan();
-        else 
-        {
-            EmpireClan = null;
-        }
+        // 君主改纯数据的国里原版 king 为空、原版取不到王族：照开国之君本人(这时有实体)的氏族
+        this.EmpireClan = CoreKingdom.getKingClan() ?? (KingdomRulers.DataMode(CoreKingdom) ? founder.clan : null);
         OriginalCapital = kingdom.capital;
         data.banner_icon_id = kingdom.data.banner_icon_id;
         data.banner_background_id = kingdom.data.banner_background_id;
@@ -1402,27 +1537,27 @@ public class Empire : MetaObject<EmpireData>
         if (data.western_ordinal >= 2) SetEmpireName(data.core_name);
         try
         {
-            NewEmperor(kingdom.king, !isSplit);
-            if (!scripted) RecordFoundingNameHistory(foundingName, kingdom.king);
+            NewEmperor(founder, !isSplit);
+            if (!scripted) RecordFoundingNameHistory(foundingName, founder);
             if (data.has_year_name)
             {
                 this.RecordHistory(EmpireHistoryType.new_empire_history, new Dictionary<string, string>()
                 {
-                    ["actor"] = kingdom.king?.getName()??"",
+                    ["actor"] = founder?.getName()??"",
                     ["place"] = kingdom.capital.GetCityName(),
                     ["name"] = GetEmpireName(),
-                }, actorId: kingdom.king.id, kingdomId: kingdom.id, prepend: true);
+                }, actorId: founder.id, kingdomId: kingdom.id, prepend: true);
             }
             else
             {
                 this.RecordHistory(EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
                 {
-                    ["actor"] = kingdom.king?.getName()??"",
+                    ["actor"] = founder?.getName()??"",
                     ["place"] = kingdom.capital.GetCityName(),
                     ["name"] = GetEmpireName(),
-                }, actorId: kingdom.king.id, kingdomId: kingdom.id, prepend: true);
+                }, actorId: founder.id, kingdomId: kingdom.id, prepend: true);
             }
-            kingdom.king?.GetSpecificClan()?.RecordHistoryEmpire(this, CoreKingdom.capital);
+            founder?.GetSpecificClan()?.RecordHistoryEmpire(this, CoreKingdom.capital);
 
         } catch (Exception e)
         {
@@ -1681,7 +1816,7 @@ public class Empire : MetaObject<EmpireData>
         data.name = OverallHelperFunc.FormatEmpireFullName(name, typeName, localizedPrefix, GetNamingCulture()) +
                     OverallHelperFunc.SurnameSuffix(data);
         if (core.data != null) core.SetKingdomCoreName(name, data.name);
-        if (data.currentHistory != null && data.currentHistory.id == Emperor?.id)
+        if (data.currentHistory != null && EmperorPerson.Id > 0 && data.currentHistory.id == EmperorPerson.Id)
             data.currentHistory.empire_full_name = GetEmpireFullName();
     }
 
@@ -1747,10 +1882,11 @@ public class Empire : MetaObject<EmpireData>
             foreach (Kingdom kingdom in kingdoms_list)
             {
                 // 接续的皇族王国必须还有城市（有都城），否则新帝国一建立就没有领土
-                if (kingdom == null || kingdom.isRekt() || kingdom == mainKingdom || kingdom.king == null ||
+                if (kingdom == null || kingdom.isRekt() || kingdom == mainKingdom || !kingdom.HasRulerPerson() ||
                     !kingdom.hasCapital() || kingdom.cities.Count <= 0) continue;
-                if (kingdom.king.HasSpecificClan())
-                    if (SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), EmpireSpecificClan))
+                SpecificClan memberClan = kingdom.RulerPerson().Identity?._specificClan;
+                if (memberClan != null)
+                    if (SpecificClanManager.SameLineage(memberClan, EmpireSpecificClan))
                     {
                         if (heirEmpire == null || heirEmpire.isRekt() ||
                             kingdom.countTotalWarriors() > heirEmpire.countTotalWarriors())
@@ -1810,7 +1946,7 @@ public class Empire : MetaObject<EmpireData>
     {
         Kingdom old = CoreKingdom;
         if (newCore == null || newCore.isRekt() || newCore == old || !kingdoms_hashset.Contains(newCore) ||
-            !newCore.hasCapital() || newCore.king == null) return false;
+            !newCore.hasCapital() || !newCore.HasRulerPerson()) return false;
         LeaderSelectMethod method = old?.GetRegime()?.GetLeaderSelectMethod() ?? LeaderSelectMethod.Vote;
         if (old != null && !old.isRekt())
         {
@@ -1832,8 +1968,14 @@ public class Empire : MetaObject<EmpireData>
         if (keepName) KeepNameOnNewCore();
         bool completing = _completingMinisterUsurpation;
         if (settledContest) _completingMinisterUsurpation = true;
-        try { NewEmperor(newCore.king); }
-        finally { _completingMinisterUsurpation = completing; }
+        // 即位登记要新君本人：没有实体的这时落成，登记完并回
+        Actor crowned = KingdomRulerSummon.Take(newCore, null, out bool freshCrowned);
+        try { NewEmperor(crowned); }
+        finally
+        {
+            _completingMinisterUsurpation = completing;
+            KingdomRulerSummon.Release(crowned, freshCrowned);
+        }
         return true;
     }
 
@@ -1851,14 +1993,23 @@ public class Empire : MetaObject<EmpireData>
              InstitutionSystem.GetCultureLine(own) == InstitutionSystem.GetCultureLine(imperial))) return;
         CultureService.SetRealmCulture(core, imperial, updatePoliticalSystem: false, allowLegacyInstitutions: false);
         InstitutionSystem.ResyncCulture(this);
-        CultureService.AssimilateRuler(core, core.king);
+        CultureService.AssimilateRuler(core, core.RulerBody());
         LogService.LogInfo($"[EmpireCraft][帝国文化] {GetEmpireName()} 新中央 {core.GetKingdomName()} {own} → {imperial}，改从帝国之俗");
     }
 
     public bool ReplaceEmpire(Kingdom newKingdom)
     {
-        if (newKingdom == null || newKingdom.isRekt() || newKingdom.king == null || !newKingdom.hasCapital())
+        if (newKingdom == null || newKingdom.isRekt() || !newKingdom.hasCapital())
             return false;
+        // 接续的新君要本人出面(定皇族、即位登记、记史)：没有实体的这时落成，办完并回；没有君主的不接
+        Actor ruler = KingdomRulerSummon.Take(newKingdom, null, out bool fresh);
+        if (ruler == null) return false;
+        try { return ReplaceEmpire(newKingdom, ruler); }
+        finally { KingdomRulerSummon.Release(ruler, fresh); }
+    }
+
+    private bool ReplaceEmpire(Kingdom newKingdom, Actor ruler)
+    {
         Empire newEmpire = ModClass.EMPIRE_MANAGER.NewEmpire(newKingdom, replacingEmpire: this);
         if (newEmpire == null)
         {
@@ -1867,7 +2018,7 @@ public class Empire : MetaObject<EmpireData>
         newEmpire.data.history.InsertRange(0, data.history);
         // 同一帝国的延续：王号序数的即位记录一并接过去
         newEmpire.data.regnal_records.InsertRange(0, data.regnal_records ?? new List<RegnalRecord>());
-        RegnalNameService.OnEmperorCrowned(newEmpire, newKingdom.king, recompute: true);
+        RegnalNameService.OnEmperorCrowned(newEmpire, ruler, recompute: true);
         newEmpire.SetEmpireName(EmpireCraft.Scripts.GeneralSystems.ColonySystem.SovereignName(newKingdom));
         newKingdom.GetOrCreate().isEmpire = true;
         newEmpire.data.Mandate = data.Mandate - 50;
@@ -1877,11 +2028,11 @@ public class Empire : MetaObject<EmpireData>
             newEmpire.SetEmpireName(newKingdom.capital.SelectKingdomName());
         }
 
-        if (newKingdom.king.HasSpecificClan())
+        if (ruler.HasSpecificClan())
         {
-            if (newKingdom.king.GetSpecificClan().HasHistoryEmpire())
+            if (ruler.GetSpecificClan().HasHistoryEmpire())
             {
-                var historyRecord = newKingdom.king.GetSpecificClan().GetHistoryEmpire();
+                var historyRecord = ruler.GetSpecificClan().GetHistoryEmpire();
                 newEmpire.data.directPre = newEmpire.GetDir(historyRecord.pos);
                 string empireName = historyRecord.name;
                 newEmpire.SetEmpireName(empireName);
@@ -1893,9 +2044,9 @@ public class Empire : MetaObject<EmpireData>
             newEmpire.SetEmpireName(newMainTitle.data.name);
         }
 
-        if (newKingdom.king.HasSpecificClan())
+        if (ruler.HasSpecificClan())
         {
-            if (SpecificClanManager.SameLineage(newKingdom.king.GetSpecificClan(), EmpireSpecificClan))
+            if (SpecificClanManager.SameLineage(ruler.GetSpecificClan(), EmpireSpecificClan))
             {
                 // 华夏中兴沿用旧号，原朝随即解散、不并存，不加方位(见 RealmNamingSystem.Founding)
                 newEmpire.data.directPre = RealmNamingSystem.Enabled && RealmNamingSystem.IsHuaxia(newKingdom)
@@ -1907,20 +2058,20 @@ public class Empire : MetaObject<EmpireData>
                     DynasticCycleSystem.Inherit(newEmpire, DynasticCycleSystem.Capture(this), DynasticCycleSystem.Transition.Halve);
             }
         }
-        if (newKingdom.king.HasSpecificClan())
+        if (ruler.HasSpecificClan())
         {
-            newKingdom.king.GetSpecificClan().RecordHistoryEmpire(this, newEmpire.CoreKingdom.capital);
-            newEmpire.EmpireClan = newKingdom.getKingClan();
-            newEmpire.data.empire_specific_clan = newKingdom.king.GetSpecificClan().id;
+            ruler.GetSpecificClan().RecordHistoryEmpire(this, newEmpire.CoreKingdom.capital);
+            newEmpire.EmpireClan = newKingdom.getKingClan() ?? (KingdomRulers.DataMode(newKingdom) ? ruler.clan : null);
+            newEmpire.data.empire_specific_clan = ruler.GetSpecificClan().id;
         }
         else
         {
-            newKingdom.king.CheckSpecificClan();
-            newEmpire.EmpireClan = newKingdom.getKingClan();
-            newKingdom.king.GetSpecificClan().RecordHistoryEmpire(this, newEmpire.CoreKingdom.capital);
-            newEmpire.data.empire_specific_clan = newKingdom.king.GetSpecificClan().id;
+            ruler.CheckSpecificClan();
+            newEmpire.EmpireClan = newKingdom.getKingClan() ?? (KingdomRulers.DataMode(newKingdom) ? ruler.clan : null);
+            ruler.GetSpecificClan().RecordHistoryEmpire(this, newEmpire.CoreKingdom.capital);
+            newEmpire.data.empire_specific_clan = ruler.GetSpecificClan().id;
         }
-        TranslateHelper.LogministerAqcuireEmpire(newKingdom.king, newEmpire);
+        TranslateHelper.LogministerAqcuireEmpire(ruler, newEmpire);
         foreach (Kingdom kingdom in kingdoms_hashset.Where(kingdom => EmpireMembershipService.BelongsTo(this, kingdom)).ToList())
         {
             newEmpire.kingdoms_hashset.Add(kingdom);
@@ -1932,11 +2083,11 @@ public class Empire : MetaObject<EmpireData>
         newEmpire.recalculate();
         if (data.has_year_name)
         {
-            TranslateHelper.LogNewEmperor(newKingdom.king, newKingdom.capital, newEmpire.data.year_name);
+            TranslateHelper.LogNewEmperor(ruler, newKingdom.capital, newEmpire.data.year_name);
         }
         else
         {
-            TranslateHelper.LogNewEmperorWest(newKingdom.king, newKingdom.capital);
+            TranslateHelper.LogNewEmperorWest(ruler, newKingdom.capital);
         }
         
         newKingdom.SetKingdomCoreName(newEmpire.GetEmpireName(), newEmpire.data.name);
@@ -2069,9 +2220,11 @@ public class Empire : MetaObject<EmpireData>
         data.founder_kingdom_name = pKingdom.data.name;
         data.founder_kingdom_id = pKingdom.getID();
         EmpireData empireData = data;
-        Actor king = pKingdom.king;
-        empireData.founder_actor_name = king?.getName();
-        long kingId = king?.getID() ?? -1L, kingIdentity = king?.GetPersonalIdentity()?.id ?? -1L;
+        // 开国之君按人记(没有实体的也认，见 KingdomRulers)
+        PersonView founder = pKingdom.RulerPerson();
+        Actor king = founder.Body;
+        empireData.founder_actor_name = founder.Exists ? founder.Name : null;
+        long kingId = founder.Id, kingIdentity = founder.Identity?.id ?? -1L;
         SetFounder(kingId, kingIdentity);
         if (empireData.dynasty_founder_actor_id <= 0) SetDynastyFounder(kingId, kingIdentity);
         RepairFoundingEmperorMarker();
@@ -2155,7 +2308,7 @@ public class Empire : MetaObject<EmpireData>
         // 族谱身份跟着记(读档时也会走到这里，族谱还没读进来：只取记着的，没有的等年结补，见 BackfillPersonIdentities)
         if (founder?.id > 0) SetDynastyFounder(founder.id, founder.identity_id);
         else if (data.founder_actor_id > 0) SetDynastyFounder(data.founder_actor_id, data.founder_identity_id);
-        else SetDynastyFounder(Emperor?.id ?? -1L, -1L);
+        else SetDynastyFounder(EmperorPerson.Id, -1L);
         return data.dynasty_founder_actor_id;
     }
 
@@ -2237,7 +2390,7 @@ public class Empire : MetaObject<EmpireData>
             data.last_honorary_peerage_timestamp = World.world.getCurWorldTime();
 
             List<Actor> candidates = getUnits()
-                .Where(a => a != null && !a.isRekt() && !a.isKing() && !a.HasHonoraryPeerage())
+                .Where(a => a != null && !a.isRekt() && !a.IsRulerPerson() && !a.HasHonoraryPeerage())
                 .ToList();
             foreach (string peerageKey in regime.virtual_honorary_peerages ?? new List<string>())
             {
@@ -2281,7 +2434,7 @@ public class Empire : MetaObject<EmpireData>
     {
         if (actor == null || actor.isRekt()) return 0;
         return AnlePeerageRules.CandidatePriority(data.defeated_empire_houses, id, actor.id,
-            actor.GetSpecificClan()?.id ?? -1L, actor.kingdom?.GetEmpire() == this, actor.isKing(),
+            actor.GetSpecificClan()?.id ?? -1L, actor.kingdom?.GetEmpire() == this, actor.IsRulerPerson(),
             actor.GetPersonalIdentity()?.id ?? -1L);
     }
 
@@ -2443,7 +2596,7 @@ public class Empire : MetaObject<EmpireData>
                 ReattachHonoraryPeerage(peerageKey, predecessor._actor);
                 continue;
             }
-            Actor heir = FindPeerageDescendant(predecessor, a => a != null && !a.isRekt() && !a.isKing() &&
+            Actor heir = FindPeerageDescendant(predecessor, a => a != null && !a.isRekt() && !a.IsRulerPerson() &&
                 a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage(), out _);
             if (heir == null) continue;
 
@@ -2700,7 +2853,8 @@ public class Empire : MetaObject<EmpireData>
         {
             if (CoreKingdom.cities.Count <= 0)
             {
-                var originalEmperor = Emperor;
+                // 皇帝按人认(没有实体的也随朝廷迁到新中央，见 KingdomRulers)
+                PersonView originalEmperor = EmperorPerson;
                 var originalHasHeir = CoreKingdom.HasHeir();
                 Kingdom candidate = null;
                 foreach (var k in tKingdoms)
@@ -2734,7 +2888,7 @@ public class Empire : MetaObject<EmpireData>
                 {
                     // 皇帝不在、由储君入主新中央即是即位：先挑定入主的国，再落成没有实体的储君(立储不落成)并复核
                     // (以前先落成、找不到有城的成员国就作罢，储君留在地图上)
-                    Actor originalHeir = originalHasHeir && (originalEmperor == null || originalEmperor.isRekt())
+                    Actor originalHeir = originalHasHeir && !originalEmperor.Alive
                         ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(CoreKingdom)
                         : originalHasHeir ? CoreKingdom.GetHeir() : null;
                     string imperial = InstitutionSystem.GetCustomsCulture(this);
@@ -2743,21 +2897,24 @@ public class Empire : MetaObject<EmpireData>
                     AlignCoreCulture(imperial);
                     data.centerOffice.Init(CoreKingdom);
                     KeepNameOnNewCore();
-                    if (originalEmperor != null && !originalEmperor.isRekt())
+                    if (originalEmperor.Alive)
                     {
-                        if (CoreKingdom.king != originalEmperor)
+                        if (!KingdomRulers.IsRulerOf(originalEmperor, CoreKingdom))
                         {
-                            CoreKingdom.setKing(originalEmperor);
+                            // 主位挪到新中央(不是兼领：旧中央就要没了，见 KingdomRulers.Relocate)；没有实体的皇帝这时落成，按现在的人重新取
+                            KingdomRulers.Relocate(CoreKingdom, originalEmperor);
+                            originalEmperor = EmperorPerson.Exists ? EmperorPerson : originalEmperor;
                         }
-                        MoveToEmpireCapital(originalEmperor);
+                        if (originalEmperor.Body != null) MoveToEmpireCapital(originalEmperor.Body);
+                        else originalEmperor.MoveTo(CoreKingdom.capital);
                     }
                     else
                     {
                         if (originalHeir != null && !originalHeir.isRekt())
                         {
-                            if (CoreKingdom.king != originalHeir)
+                            if (!KingdomRulers.IsRulerOf(PersonView.Of(originalHeir), CoreKingdom))
                             {
-                                CoreKingdom.setKing(originalHeir);
+                                KingdomRulers.Appoint(CoreKingdom, originalHeir);
                             }
                             MoveToEmpireCapital(originalHeir);
                         }
@@ -3426,28 +3583,32 @@ public class Empire : MetaObject<EmpireData>
     {
         // 春秋战国王室衰微，收不回诸侯的法理(见 ZhouEraSystem.RoyalReclaimBlocked)
         if (ZhouEraSystem.RoyalReclaimBlocked(this)) return false;
-        return sourceKingdom != null && !sourceKingdom.isRekt() && sourceKingdom.GetEmpire() == this &&
-               sourceKingdom != CoreKingdom && sourceKingdom.king != null && sourceKingdom.king != Emperor &&
-               sourceKingdom.king.isAlive() && sourceKingdom.king.HasTitle() &&
-               sourceKingdom.king.GetViolateValue() >= 90 && sourceKingdom.HasMainCrime() &&
-               CoreKingdom?.HasLaw(sourceKingdom.GetMainCrime()) == true &&
-               Emperor != null && !Emperor.isRekt() && Emperor.isAlive();
+        if (sourceKingdom == null || sourceKingdom.isRekt() || sourceKingdom.GetEmpire() != this ||
+            sourceKingdom == CoreKingdom) return false;
+        // 头衔按人(见 TitleHolders)：诸侯、皇帝没有实体也收得回
+        PersonView lord = sourceKingdom.RulerPerson();
+        PersonView emperor = EmperorPerson;
+        return lord.Exists && lord.Alive && emperor.Exists && emperor.Alive && !TitleHolders.Same(lord, emperor) &&
+               TitleHolders.HasAny(lord) &&
+               TitleHolders.Defiance(lord) >= 90 && sourceKingdom.HasMainCrime() &&
+               CoreKingdom?.HasLaw(sourceKingdom.GetMainCrime()) == true;
     }
 
     public int ReclaimTitles(Kingdom sourceKingdom, IEnumerable<KingdomTitle> titles)
     {
         if (sourceKingdom == null || sourceKingdom.isRekt() || sourceKingdom.GetEmpire() != this ||
-            sourceKingdom == CoreKingdom || sourceKingdom.king == Emperor ||
-            Emperor == null || Emperor.isRekt()) return 0;
+            sourceKingdom == CoreKingdom) return 0;
         if (!CanReclaimTitlesFrom(sourceKingdom)) return 0;
+        PersonView formerLord = sourceKingdom.RulerPerson();
+        PersonView emperor = EmperorPerson;
         List<KingdomTitle> reclaimedTitles = (titles ?? Enumerable.Empty<KingdomTitle>())
             .Where(title => title != null && !title.isRekt() && title.data != null &&
-                title.owner == sourceKingdom.king)
+                TitleHolders.Owns(formerLord, title))
             .Distinct()
             .ToList();
         if (reclaimedTitles.Count == 0) return 0;
 
-        Actor formerHolder = sourceKingdom.king;
+        Actor formerHolder = formerLord.Body;
         long storedMainTitleId = sourceKingdom.GetOrCreate().MainTitle;
         if (reclaimedTitles.Any(title => title.id == storedMainTitleId))
         {
@@ -3460,7 +3621,7 @@ public class Empire : MetaObject<EmpireData>
             if (title.main_kingdom == sourceKingdom) title.main_kingdom = null;
             formerHolder?.GetOwnedTitle()?.Remove(title.id);
             sourceKingdom.UnregisterRealmTitle(title);
-            if (title.owner == formerHolder) title.owner = null;
+            title.owner = null;
 
             foreach (Actor virtualHolder in getUnits().Where(actor => actor != null && !actor.isRekt() &&
                          actor.HasVirtualEnfeoff(this) &&
@@ -3477,8 +3638,7 @@ public class Empire : MetaObject<EmpireData>
             data.legal_peerage_holder_identities?.Remove(title.id);
             data.legal_peerage_types?.Remove(title.id);
             data.legal_peerage_kingdoms?.Remove(title.id);
-            Emperor.AddOwnedTitle(title);
-            title.owner = Emperor;
+            TitleHolders.Grant(emperor, title);
         }
 
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(sourceKingdom);
@@ -3488,11 +3648,11 @@ public class Empire : MetaObject<EmpireData>
 
     public KingdomTitle GetTributaryPetitionTitle(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.hasKing() || !kingdom.hasCapital()) return null;
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || !kingdom.hasCapital()) return null;
         bool isTributary = kingdom.GetTakenAllianceEmpire() == this;
         KingdomOpinion opinion = World.world?.diplomacy?.getOpinion(CoreKingdom, kingdom);
         if (!TributaryTitlePetitionRules.CanPetition(isTributary, kingdom.HasMainTitle(),
-                opinion?.total ?? int.MinValue, kingdom.king.renown)) return null;
+                opinion?.total ?? int.MinValue, kingdom.RulerPerson().Renown)) return null;
 
         EmpireCore core = EmpireCoreManager.Get(this);
         if (core == null) return null;
@@ -3506,7 +3666,10 @@ public class Empire : MetaObject<EmpireData>
             if (title.main_kingdom != null && title.main_kingdom != kingdom) continue;
             Kingdom landedHolder = GetLandedLegalTitleKingdom(title);
             if (landedHolder != null && landedHolder != kingdom) continue;
-            if (title.HasOwner() && title.owner != Emperor && title.owner != kingdom.king && title.owner.isKing())
+            // 别国之君名下的不求(主人按人认，见 TitleHolders)
+            PersonView titleOwner = TitleHolders.Owner(title);
+            if (titleOwner.Exists && !TitleHolders.Same(titleOwner, EmperorPerson) &&
+                !TitleHolders.Same(titleOwner, kingdom.RulerPerson()) && KingdomRulers.IsRuler(titleOwner))
                 continue;
 
             List<City> titleCities = title.city_list
@@ -3530,7 +3693,9 @@ public class Empire : MetaObject<EmpireData>
     public bool GrantTributaryPetitionTitle(Kingdom kingdom, KingdomTitle requestedTitle)
     {
         if (requestedTitle == null || GetTributaryPetitionTitle(kingdom) != requestedTitle) return false;
-        Actor ruler = kingdom.king;
+        // 头衔按人(见 TitleHolders)：求封的国君没有实体也封得下去
+        PersonView ruler = kingdom.RulerPerson();
+        if (!ruler.Exists) return false;
         foreach (Actor holder in getUnits().Where(actor => actor != null && !actor.isRekt() &&
                      actor.HasVirtualEnfeoff(this) &&
                      actor.GetOrCreate().virtual_enfeoff_title_id == requestedTitle.id).ToList())
@@ -3540,7 +3705,7 @@ public class Empire : MetaObject<EmpireData>
             holderData.virtual_enfeoff_empire_id = -1L;
             holderData.virtual_enfeoff_title_id = -1L;
             holderData.virtual_enfeoff_peerage_key = "";
-            if (!holder.isKing() && (holder.GetOwnedTitle()?.Count ?? 0) == 0)
+            if (!holder.IsRulerPerson() && (holder.GetOwnedTitle()?.Count ?? 0) == 0)
                 holder.SetPeeragesLevel(PeeragesLevel.peerages_6);
         }
 
@@ -3548,17 +3713,13 @@ public class Empire : MetaObject<EmpireData>
         data.legal_peerage_holder_identities?.Remove(requestedTitle.id);
         data.legal_peerage_types?.Remove(requestedTitle.id);
         data.legal_peerage_kingdoms?.Remove(requestedTitle.id);
-        if (requestedTitle.owner != null && requestedTitle.owner != ruler)
-            requestedTitle.owner.GetOwnedTitle()?.Remove(requestedTitle.id);
-        ruler.AddOwnedTitle(requestedTitle);
-        requestedTitle.owner = ruler;
+        TitleHolders.Grant(ruler, requestedTitle);
         if (!kingdom.ReconcileMainTitle(new[] { requestedTitle }) && kingdom.GetMainTitle() != requestedTitle)
             return false;
         SynchronizeLandedLegalTitle(requestedTitle, kingdom);
-        if (GetLandedLegalTitleKingdom(requestedTitle) != kingdom ||
-            GetLegalPeerageHolder(requestedTitle) != ruler) return false;
+        if (GetLandedLegalTitleKingdom(requestedTitle) != kingdom) return false;
 
-        ruler.data.renown -= TributaryTitlePetitionRules.PetitionInfluenceCost;
+        ruler.AddRenown(-TributaryTitlePetitionRules.PetitionInfluenceCost);
         TranslateHelper.LogTributaryTitleGranted(kingdom, this, requestedTitle);
         return true;
     }
@@ -3573,11 +3734,13 @@ public class Empire : MetaObject<EmpireData>
             bool ownsTerritory = savedKingdom?.cities != null &&
                 (title.city_list_hash.Any(savedKingdom.cities.Contains) ||
                  title.city_list.Any(savedKingdom.cities.Contains));
-            bool hasBinding = title.main_kingdom == savedKingdom || title.owner == savedKingdom?.king ||
-                              ((title.owner == null || title.owner.isRekt() || !title.owner.isKing()) &&
+            // 主人按人认(国君没有实体也算，见 TitleHolders)
+            bool heldBySaved = savedKingdom != null && TitleHolders.HeldByRuler(savedKingdom, title);
+            bool hasBinding = title.main_kingdom == savedKingdom || heldBySaved ||
+                              (!KingdomRulers.IsRuler(TitleHolders.Owner(title)) &&
                                ownsTerritory);
             bool delegatedOnly = savedKingdom?.GetAdministrativeTitle() == title &&
-                                 title.main_kingdom != savedKingdom && title.owner != savedKingdom?.king;
+                                 title.main_kingdom != savedKingdom && !heldBySaved;
             if (savedKingdom != null && !savedKingdom.isRekt() && savedKingdom != CoreKingdom &&
                 IsLandedLegalTitleRealm(savedKingdom) && hasBinding && !delegatedOnly)
                 landedKingdom = savedKingdom;
@@ -3586,10 +3749,7 @@ public class Empire : MetaObject<EmpireData>
         if (landedKingdom == null || landedKingdom.isRekt() || landedKingdom == CoreKingdom ||
             !IsLandedLegalTitleRealm(landedKingdom))
         {
-            Actor owner = title.owner;
-            Kingdom ownerKingdom = owner != null && !owner.isRekt() && owner.isKing()
-                ? owner.kingdom
-                : null;
+            Kingdom ownerKingdom = KingdomRulers.RealmOf(TitleHolders.Owner(title));
             bool ownsTerritory = ownerKingdom?.cities != null &&
                 (title.city_list_hash.Any(ownerKingdom.cities.Contains) ||
                  title.city_list.Any(ownerKingdom.cities.Contains));
@@ -3615,14 +3775,15 @@ public class Empire : MetaObject<EmpireData>
     public Actor GetLegalPeerageHolder(KingdomTitle title)
     {
         Kingdom landedKingdom = GetLandedLegalTitleKingdom(title);
+        // 封国国君没有实体的(见 KingdomRulers)这里为空：要人用 GetLandedLegalTitleKingdom(title)?.RulerPerson()
         return landedKingdom != null
-            ? landedKingdom.king
+            ? landedKingdom.RulerBody()
             : GetLivingVirtualLegalPeerageHolder(title?.id ?? -1L);
     }
 
     public bool SynchronizeLandedLegalTitles(Kingdom kingdom)
     {
-        if (kingdom == null || kingdom.isRekt() || kingdom == CoreKingdom || !kingdom.hasKing()) return false;
+        if (kingdom == null || kingdom.isRekt() || kingdom == CoreKingdom || !kingdom.HasRulerPerson()) return false;
         bool isMember = kingdom.GetEmpire() == this;
         bool isTributary = kingdom.GetTakenAllianceEmpire() == this;
         if (!isTributary && (!isMember || CoreKingdom?.GetRegime()?.type != RegimeType.LvLing)) return false;
@@ -3643,11 +3804,14 @@ public class Empire : MetaObject<EmpireData>
 
     private bool SynchronizeLandedLegalTitle(KingdomTitle title, Kingdom kingdom)
     {
-        Actor ruler = kingdom?.king;
-        if (title == null || ruler == null || ruler.isRekt()) return false;
+        // 封国国君按人认(没有实体的纯数据国君也同步：头衔、爵位、名册都按人记，见 KingdomRulers / TitleHolders)
+        PersonView lord = kingdom == null ? default : kingdom.RulerPerson();
+        if (title == null || !lord.Exists || !lord.Alive) return false;
+        Actor ruler = lord.Body;
+        long rulerId = lord.Id;
         bool changed = false;
 
-        foreach (Actor duplicate in getUnits().Where(actor => actor != null && actor.id != ruler.id &&
+        foreach (Actor duplicate in getUnits().Where(actor => actor != null && actor.id != rulerId &&
                      !actor.isRekt() && actor.HasVirtualEnfeoff(this) &&
                      actor.GetOrCreate().virtual_enfeoff_title_id == title.id).ToList())
         {
@@ -3656,26 +3820,34 @@ public class Empire : MetaObject<EmpireData>
             duplicateData.virtual_enfeoff_empire_id = -1L;
             duplicateData.virtual_enfeoff_title_id = -1L;
             duplicateData.virtual_enfeoff_peerage_key = "";
-            if (!duplicate.isKing() && (duplicate.GetOwnedTitle()?.Count ?? 0) == 0)
+            if (!duplicate.IsRulerPerson() && (duplicate.GetOwnedTitle()?.Count ?? 0) == 0)
                 duplicate.SetPeeragesLevel(PeeragesLevel.peerages_6);
             changed = true;
         }
 
-        Actor previousOwner = title.owner;
-        if (previousOwner != null && previousOwner.id != ruler.id)
+        if (ruler != null)
         {
-            previousOwner.GetOwnedTitle()?.Remove(title.id);
+            Actor previousOwner = title.owner;
+            if (previousOwner != null && previousOwner.id != ruler.id)
+            {
+                previousOwner.GetOwnedTitle()?.Remove(title.id);
+                changed = true;
+            }
+            if (!(ruler.GetOwnedTitle()?.Contains(title.id) ?? false))
+            {
+                ruler.AddOwnedTitle(title);
+                changed = true;
+            }
+            if (title.owner != ruler) title.owner = ruler;
+        }
+        else if (!TitleHolders.Owns(lord, title))
+        {
+            TitleHolders.Grant(lord, title);
             changed = true;
         }
-        if (!(ruler.GetOwnedTitle()?.Contains(title.id) ?? false))
-        {
-            ruler.AddOwnedTitle(title);
-            changed = true;
-        }
-        title.owner = ruler;
 
-        var rulerData = ruler.GetOrCreate();
-        if (rulerData.virtual_enfeoff && rulerData.virtual_enfeoff_empire_id == data.id &&
+        var rulerData = ruler != null ? ruler.GetOrCreate() : PersonExtras.Get(rulerId);
+        if (rulerData != null && rulerData.virtual_enfeoff && rulerData.virtual_enfeoff_empire_id == data.id &&
             rulerData.virtual_enfeoff_title_id == title.id)
         {
             rulerData.virtual_enfeoff = false;
@@ -3685,16 +3857,18 @@ public class Empire : MetaObject<EmpireData>
             changed = true;
         }
 
-        bool isImperialClan = ruler.GetSpecificClan() != null && SpecificClanManager.SameLineage(ruler.GetSpecificClan(), EmpireSpecificClan);
+        SpecificClan lordClan = ruler != null ? ruler.GetSpecificClan() : lord.Identity?._specificClan;
+        bool isImperialClan = lordClan != null && SpecificClanManager.SameLineage(lordClan, EmpireSpecificClan);
         bool isPetitionedTributaryTitle = kingdom.GetTakenAllianceEmpire() == this;
         bool receivesKingPeerage = isImperialClan || isPetitionedTributaryTitle;
         string peerageKey = DeJureTitleBindingRules.GetLandedPeerageKey(receivesKingPeerage);
         PeeragesLevel peerageLevel = receivesKingPeerage
             ? PeeragesLevel.peerages_2
             : PeeragesLevel.peerages_3;
-        if (ruler.GetPeeragesLevel() != peerageLevel)
+        if (lord.GetPeeragesLevel() != peerageLevel)
         {
-            ruler.SetPeeragesLevel(peerageLevel);
+            if (ruler != null) ruler.SetPeeragesLevel(peerageLevel);
+            else if (rulerId > 0) PersonExtras.GetOrCreate(rulerId).peeragesLevel = peerageLevel;
             changed = true;
         }
 
@@ -3702,13 +3876,13 @@ public class Empire : MetaObject<EmpireData>
         data.legal_peerage_holder_identities ??= new Dictionary<long, long>();
         data.legal_peerage_types ??= new Dictionary<long, string>();
         data.legal_peerage_kingdoms ??= new Dictionary<long, long>();
-        long identityId = ruler.GetPersonalIdentity()?.id ?? -1L;
-        if (!data.legal_peerage_holders.TryGetValue(title.id, out long holderId) || holderId != ruler.id ||
+        long identityId = lord.Identity?.id ?? -1L;
+        if (!data.legal_peerage_holders.TryGetValue(title.id, out long holderId) || holderId != rulerId ||
             !data.legal_peerage_holder_identities.TryGetValue(title.id, out long savedIdentityId) ||
             savedIdentityId != identityId || !data.legal_peerage_types.TryGetValue(title.id, out string savedType) ||
             savedType != peerageKey)
         {
-            data.legal_peerage_holders[title.id] = ruler.id;
+            data.legal_peerage_holders[title.id] = rulerId;
             data.legal_peerage_holder_identities[title.id] = identityId;
             data.legal_peerage_types[title.id] = peerageKey;
             changed = true;
@@ -3720,7 +3894,7 @@ public class Empire : MetaObject<EmpireData>
             changed = true;
         }
 
-        if (data.powerful_minister_title_id == title.id && ruler.id != data.powerful_minister_id)
+        if (data.powerful_minister_title_id == title.id && rulerId != data.powerful_minister_id)
         {
             data.powerful_minister_title_id = -1L;
             data.powerful_minister_stage = PowerfulMinisterStageDominant;
@@ -3816,7 +3990,7 @@ public class Empire : MetaObject<EmpireData>
     {
         Kingdom core = CoreKingdom;
         City capital = core?.capital;
-        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || CityLeaders.CityOf(actor) != null ||
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.IsRulerPerson() || CityLeaders.CityOf(actor) != null ||
             capital?.data == null || capital.isRekt()) return;
         if (actor.city != capital) actor.joinCity(capital);
         if (actor.kingdom != core) actor.setKingdom(core);
@@ -3869,14 +4043,14 @@ public class Empire : MetaObject<EmpireData>
     // 只有真要她本人出面(临朝称制做权臣)时才落成，见 PresentDowager
     private PersonView EmperorMotherPerson()
     {
-        Actor emperor = Emperor;
-        if (emperor == null || emperor.isRekt()) return default;
-        Actor mother = emperor.getParents()?.Where(parent => parent != null && !parent.isRekt() &&
+        PersonView emperor = EmperorPerson;
+        if (!emperor.Exists) return default;
+        Actor mother = emperor.Body?.getParents()?.Where(parent => parent != null && !parent.isRekt() &&
             parent.isSexFemale()).OrderByDescending(parent => parent.renown).FirstOrDefault();
         PersonView view = PersonView.Of(mother);
         if (mother == null)
         {
-            PersonalClanIdentity identity = emperor.GetPersonalIdentity();
+            PersonalClanIdentity identity = emperor.Identity;
             view = identity?.mother > 0 ? PersonHere(SpecificClanManager.getPerson(identity.mother)) : default;
         }
         return view.Alive && view.Adult && view.Sex == ActorSex.Female && view.Kingdom?.GetEmpire() == this ? view : default;
@@ -3943,7 +4117,7 @@ public class Empire : MetaObject<EmpireData>
 
     private bool IsValidRegencyCandidate(Actor actor)
     {
-        return actor != null && !actor.isRekt() && actor.isAdult() && actor != Emperor &&
+        return actor != null && !actor.isRekt() && actor.isAdult() && !IsEmperorBody(actor) &&
                actor.kingdom?.GetEmpire() == this;
     }
 
@@ -3962,7 +4136,7 @@ public class Empire : MetaObject<EmpireData>
     {
         return IsEmpressDowager(person) ||
                (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(person) && ConsortKinSystem.Backed(this)) ||
-               (data.powerful_minister_is_regent && RealisticAgeSystem.IsMinor(Emperor) &&
+               (data.powerful_minister_is_regent && RulerQualitySystem.IsMinor(EmperorPerson) &&
                 IsCurrentPowerfulMinister(person)) || HasCentralMinisterSupport(person, currentRegime);
     }
 
@@ -3972,22 +4146,22 @@ public class Empire : MetaObject<EmpireData>
         // 外戚专权不必身居中枢
         if (data.powerful_minister_is_consort_kin && IsCurrentPowerfulMinister(person) && ValidRegency(person) &&
             ConsortKinSystem.Backed(this)) return true;
-        return data.powerful_minister_is_regent && RealisticAgeSystem.IsMinor(Emperor) &&
+        return data.powerful_minister_is_regent && RulerQualitySystem.IsMinor(EmperorPerson) &&
                IsCurrentPowerfulMinister(person) && ValidRegency(person);
     }
 
     private bool HasStrongEmperor()
     {
-        Actor emperor = Emperor;
-        return emperor != null && !emperor.isRekt() && !RealisticAgeSystem.IsMinor(emperor) && Mandate >= 80 &&
-            emperor.stewardship >= 10 && !HasVulnerableNewEmperor();
+        PersonView emperor = EmperorPerson;
+        return emperor.Exists && !RulerQualitySystem.IsMinor(emperor) && Mandate >= 80 &&
+            emperor.Stat("stewardship") >= 10 && !HasVulnerableNewEmperor();
     }
 
     private bool HasVulnerableNewEmperor()
     {
-        Actor emperor = Emperor;
-        return emperor != null && !emperor.isRekt() && data.newEmperor_timestamp >= 0 &&
-            PowerfulMinisterRules.IsVulnerableNewEmperor(emperor.renown,
+        PersonView emperor = EmperorPerson;
+        return emperor.Exists && data.newEmperor_timestamp >= 0 &&
+            PowerfulMinisterRules.IsVulnerableNewEmperor(emperor.Renown,
                 Date.getMonthsSince(data.newEmperor_timestamp));
     }
 
@@ -4003,7 +4177,7 @@ public class Empire : MetaObject<EmpireData>
         isRegent = false;
         if (!IsCentralMinister(person) || currentRegime?.type != RegimeType.LvLing) return false;
         long cabinetLeader = GetCabinetLeaderPerson().Id;
-        isRegent = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor) &&
+        isRegent = RulerQualitySystem.IsMinor(EmperorPerson) &&
             cabinetLeader == person.Id;
         if (isRegent) return true;
         // 派系首领按人认(FixedFaction.GetLeaderPerson：纯净地图下首领可以没有实体)
@@ -4053,7 +4227,7 @@ public class Empire : MetaObject<EmpireData>
             PersonView lockedCurrent = StoredMinister();
             if (lockedCurrent.Alive)
             {
-                isRegent = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor);
+                isRegent = RulerQualitySystem.IsMinor(EmperorPerson);
                 isEmpressDowager = data.powerful_minister_is_empress_dowager;
                 isFormerEmpress = data.powerful_minister_is_former_empress ||
                     (isEmpressDowager && PreviousEmperorWifePerson().Id == lockedCurrent.Id);
@@ -4062,7 +4236,7 @@ public class Empire : MetaObject<EmpireData>
         }
 
         long cabinetLeader = GetCabinetLeaderPerson().Id;
-        bool minorEmperor = Emperor != null && !Emperor.isRekt() && RealisticAgeSystem.IsMinor(Emperor);
+        bool minorEmperor = RulerQualitySystem.IsMinor(EmperorPerson);
         List<PersonView> centralCandidates = data.centerOffice == null ? new List<PersonView>() :
             DistinctPeople(data.centerOffice.CoreOffices.Concat(data.centerOffice.Divisions).Concat(data.centerOffice.Harems)
                 .Distinct()
@@ -4140,7 +4314,7 @@ public class Empire : MetaObject<EmpireData>
         if (PureMapMode.Enabled)
         {
             IEnumerable<PersonView> extra = CourtSystem.CoreOfficeHolders(CoreKingdom);
-            if (!outsiders) extra = extra.Concat(VirtualDynastMen(Emperor?.id ?? -1L).Select(person => PersonView.Of(person)));
+            if (!outsiders) extra = extra.Concat(VirtualDynastMen(EmperorPerson.Id).Select(person => PersonView.Of(person)));
             pool = pool.Concat(extra.Where(person => person.Body == null && person.Id != dowagerId && ValidRegency(person) &&
                                                      person.Kingdom == CoreKingdom && Outside(person)));
         }
@@ -4182,9 +4356,19 @@ public class Empire : MetaObject<EmpireData>
         if (PureMapMode.Enabled && currentRegime?.type == RegimeType.LvLing) PresentMinisterForPlot();
     }
 
+    // 权臣控制度每月多涨(同 RulerQualitySystem.MinisterBonus，那边还只收实体；没有实体的皇帝按人物表的资质算)
+    private static int MinisterBonusOf(PersonView emperor) =>
+        emperor.Body != null ? RulerQualitySystem.MinisterBonus(emperor.Body) : RulerQualitySystem.Of(emperor) switch
+        {
+            RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous => 2,
+            RulerQualitySystem.Grade.Dissolute => 1,
+            _ => 0
+        };
+
     private void UpdatePowerfulMinisterProgress(Regime currentRegime)
     {
-        Actor emperor = Emperor;
+        // 皇帝按人读(没有实体的皇帝照样被权臣架空，见 KingdomRulers)
+        PersonView emperor = EmperorPerson;
         if (currentRegime?.type != RegimeType.LvLing) { ClearPowerfulMinister(); return; }
         // 有小人的模式：记着的权臣转成了虚拟族人(并回人口)，月结要他本人接着专权，这时落成(读权臣不落成，见 GetPowerfulMinister)；
         // 帝位虚悬时也先落成(继承廷议里权臣要出面，见 SuccessionCouncilSystem)。落成了却没再选上的，下面当场并回人口。
@@ -4193,7 +4377,7 @@ public class Empire : MetaObject<EmpireData>
         if (!PureMapMode.Enabled && data.powerful_minister_id > 0 &&
             KinRoster.Virtual(PersonRef.Person(data.powerful_minister_id, data.powerful_minister_identity_id)))
             revived = ResolvePowerfulMinister(realize: true);
-        if (emperor == null || emperor.isRekt())
+        if (!emperor.Exists)
         {
             data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
             return;
@@ -4202,9 +4386,9 @@ public class Empire : MetaObject<EmpireData>
             out bool isEmpressDowager, out bool isFormerEmpress);
         long candidateId = candidate.Alive ? candidate.Id : -1L;
         EmpireCraftDebugProbe.Observe("powerful_minister.candidate", id.ToString(),
-            $"{emperor.id}:{candidateId}:{isRegent}:{isEmpressDowager}:{isFormerEmpress}", () =>
-                $"empire={GetEmpireFullName()}({id}), emperor={emperor.getName()}({emperor.id}), " +
-                $"emperorRenown={emperor.renown}, emperorAdult={emperor.isAdult()}, " +
+            $"{emperor.Id}:{candidateId}:{isRegent}:{isEmpressDowager}:{isFormerEmpress}", () =>
+                $"empire={GetEmpireFullName()}({id}), emperor={emperor.Name}({emperor.Id}), " +
+                $"emperorRenown={emperor.Renown}, emperorAdult={emperor.Adult}, " +
                 $"candidate={(candidate.Alive ? candidate.Name : "none")}({candidateId}), " +
                 $"candidateRenown={(candidate.Alive ? candidate.Renown : 0)}, regent={isRegent}, " +
                 $"empressDowager={isEmpressDowager}, formerEmpress={isFormerEmpress}, regime={currentRegime.type}");
@@ -4230,7 +4414,7 @@ public class Empire : MetaObject<EmpireData>
             data.powerful_minister_is_former_empress = isFormerEmpress;
             data.powerful_minister_is_consort_kin = !isEmpressDowager && CourtSystem.IsConsortKin(this, candidate);
             data.last_powerful_minister_timestamp = World.world.getCurWorldTime();
-            data.powerful_minister_emperor_id = emperor.id;
+            data.powerful_minister_emperor_id = emperor.Id;
             if (HasVirtualEnfeoff(candidate))
             {
                 ActorExtension.ActorExtraData titleData = PersonExtras.Get(candidate.Id);
@@ -4246,7 +4430,7 @@ public class Empire : MetaObject<EmpireData>
             return;
         }
 
-        isRegent = RealisticAgeSystem.IsMinor(emperor);
+        isRegent = RulerQualitySystem.IsMinor(emperor);
         if (data.powerful_minister_is_regent && !isRegent)
         {
             data.powerful_minister_regency_end_timestamp = World.world.getCurWorldTime();
@@ -4261,10 +4445,10 @@ public class Empire : MetaObject<EmpireData>
         data.powerful_minister_is_regent = isRegent;
         data.powerful_minister_is_empress_dowager = isEmpressDowager;
         data.powerful_minister_is_former_empress = isFormerEmpress;
-        if (data.powerful_minister_emperor_id != emperor.id)
+        if (data.powerful_minister_emperor_id != emperor.Id)
         {
             bool isNewEmperor = data.powerful_minister_emperor_id > 0;
-            data.powerful_minister_emperor_id = emperor.id;
+            data.powerful_minister_emperor_id = emperor.Id;
             if (isNewEmperor)
             {
                 data.is_been_controlled = false;
@@ -4289,7 +4473,7 @@ public class Empire : MetaObject<EmpireData>
             HasStrongEmperor(), IsRegencyEnding(), HasVulnerableNewEmperor(),
             PowerfulMinisterRules.IsMandateCollapsed(Mandate));
         // 庸弱、昏聩、荒淫之君在位，权臣(外戚)坐大更快(见 RulerQualitySystem)
-        if (monthlyChange > 0) monthlyChange += RulerQualitySystem.MinisterBonus(emperor);
+        if (monthlyChange > 0) monthlyChange += MinisterBonusOf(emperor);
         // 一派独大(文臣专权、外戚干政等)，这一派的人做权臣更快，强势皇帝也压不太住(见 FactionBalanceSystem)
         monthlyChange += MinisterImbalanceBonus(candidate);
         monthlyChange = PowerfulMinisterRules.ApplyMandate(monthlyChange, Mandate);
@@ -4302,7 +4486,7 @@ public class Empire : MetaObject<EmpireData>
         // 专权耗名望：没有实体的按人物视图记(虚拟名望)
         candidate.AddRenown(-cost);
         EmpireCraftDebugProbe.Hit("powerful_minister.progress", () =>
-            $"empire={GetEmpireFullName()}({id}), emperor={emperor.getName()}({emperor.id}), " +
+            $"empire={GetEmpireFullName()}({id}), emperor={emperor.Name}({emperor.Id}), " +
             $"minister={candidate.Name}({candidate.Id}), progress={previousProgress}->" +
             $"{data.powerful_minister_progress}, elapsedMonths={elapsedMonths}, monthlyChange={monthlyChange}, " +
             $"renownCost={cost}, remainingRenown={candidate.Renown}, mandate={Mandate}, " +
@@ -4321,10 +4505,10 @@ public class Empire : MetaObject<EmpireData>
         data.is_been_controlled = true;
         LogMinisterControlsCourt(candidate);
         this.RecordHistory(directContent: string.Format(LM.Get("history_powerful_minister_controls_court"),
-            candidate.Name, emperor?.getName() ?? ""), actorId: candidate.Id);
+            candidate.Name, emperor.Name), actorId: candidate.Id);
         candidate.Note(string.Format(LM.Get("personal_history_powerful_minister_controls_court"),
-            GetEmpireName()), relatedActorId: emperor?.id ?? -1L);
-        emperor?.RecordPersonalHistory(string.Format(LM.Get("personal_history_became_puppet"),
+            GetEmpireName()), relatedActorId: emperor.Id);
+        emperor.Note(string.Format(LM.Get("personal_history_became_puppet"),
             candidate.Name), relatedActorId: candidate.Id);
     }
 
@@ -4351,7 +4535,7 @@ public class Empire : MetaObject<EmpireData>
         }
         Kingdom home = minister.Kingdom ?? CoreKingdom;
         new WorldLogMessage(EmpireCraftWorldLogLibrary.powerful_minister_controls_court_log,
-            minister.Name, Emperor?.getName() ?? "", GetEmpireName())
+            minister.Name, EmperorPerson.Name, GetEmpireName())
         {
             color_special1 = home?.getColor()?._color_text ?? getColor()._color_text,
             color_special2 = getColor()._color_text,
@@ -4375,10 +4559,10 @@ public class Empire : MetaObject<EmpireData>
     // 权臣进退记进帝国纪事与各人生平(没有实体的权臣记进族谱)
     private void RecordMinisterTransition(PersonView minister, string key)
     {
-        string content = string.Format(LM.Get(key), minister.Name, Emperor?.getName() ?? "", GetEmpireFullName());
+        string content = string.Format(LM.Get(key), minister.Name, EmperorPerson.Name, GetEmpireFullName());
         this.RecordHistory(directContent: content, actorId: minister.Id);
-        minister.Note(content, relatedActorId: Emperor?.id ?? -1L);
-        Emperor?.RecordPersonalHistory(content, relatedActorId: minister.Id);
+        minister.Note(content, relatedActorId: EmperorPerson.Id);
+        EmperorPerson.Note(content, relatedActorId: minister.Id);
     }
 
     // 外戚(见 ConsortKinSystem)用到的太后(人物视图，不落成)与重置权臣
@@ -4410,10 +4594,10 @@ public class Empire : MetaObject<EmpireData>
         if (ConstitutionalSuccessionSystem.ThroneBound(this)) return false;
         Regime currentRegime = CoreKingdom?.GetRegime();
         if (!IsCurrentPowerfulMinister(minister) || !IsValidPowerfulMinister(minister) ||
-            currentRegime?.type != RegimeType.LvLing || Emperor == null || Emperor.isRekt() ||
-            data.powerful_minister_emperor_id != Emperor.id ||
+            currentRegime?.type != RegimeType.LvLing || !HasEmperorPerson() ||
+            data.powerful_minister_emperor_id != EmperorPerson.Id ||
             data.powerful_minister_stage_timestamp < 0) return false;
-        bool regencyEnding = IsRegencyEnding() || (data.powerful_minister_is_regent && !RealisticAgeSystem.IsMinor(Emperor));
+        bool regencyEnding = IsRegencyEnding() || (data.powerful_minister_is_regent && !RulerQualitySystem.IsMinor(EmperorPerson));
         return PowerfulMinisterRules.CanAdvance(data.is_been_controlled, data.powerful_minister_progress,
             HasPowerfulMinisterSupport(minister, currentRegime), HasStrongEmperor(), regencyEnding,
             HasUsurpingDisposition(minister), Date.getMonthsSince(data.powerful_minister_stage_timestamp),
@@ -4427,7 +4611,7 @@ public class Empire : MetaObject<EmpireData>
         if (dowager == null || dowager.isRekt()) return null;
         PersonalClanIdentity dowagerIdentity = dowager.GetPersonalIdentity();
         bool IsEligibleSon(Actor son) => son != null && !son.isRekt() && son.isSexMale() &&
-            son.id != (Emperor?.id ?? -1L) && son.kingdom?.GetEmpire() == this;
+            son.id != EmperorPerson.Id && son.kingdom?.GetEmpire() == this;
         Actor son = SpecificClanManager.getChildren(dowagerIdentity)
             .Select(item => item.Item2)
             .Where(identity => identity != null && identity.isMale() &&
@@ -4494,11 +4678,11 @@ public class Empire : MetaObject<EmpireData>
         }
         if (!HaremBarred(actor)) return null;
         bool Fit(Actor unit) => unit != null && !unit.isRekt() && unit.isAlive() && unit.isSexMale() && unit.isAdult() &&
-                                unit.id != (Emperor?.id ?? -1L) && unit.kingdom?.GetEmpire() == this &&
+                                unit.id != EmperorPerson.Id && unit.kingdom?.GetEmpire() == this &&
                                 SpecificClanManager.SameLineage(unit.GetSpecificClan(), EmpireSpecificClan);
         Actor dynast = getUnits().Where(Fit).OrderByDescending(unit => unit.getAge()).ThenBy(unit => unit.id).FirstOrDefault();
         if (dynast != null) return dynast;
-        dynast = KinRoster.RealizeFirst(VirtualDynastMen(Emperor?.id ?? -1L), Fit, 2);
+        dynast = KinRoster.RealizeFirst(VirtualDynastMen(EmperorPerson.Id), Fit, 2);
         fresh = dynast != null;
         return dynast;
     }
@@ -4510,9 +4694,9 @@ public class Empire : MetaObject<EmpireData>
         if (VirtualDowagerSons(actor?.GetPersonalIdentity()).Any()) return true;
         if (!HaremBarred(actor)) return false;
         return getUnits().Any(unit => unit != null && !unit.isRekt() && unit.isAlive() && unit.isSexMale() && unit.isAdult() &&
-                                      unit.id != (Emperor?.id ?? -1L) && unit.kingdom?.GetEmpire() == this &&
+                                      unit.id != EmperorPerson.Id && unit.kingdom?.GetEmpire() == this &&
                                       SpecificClanManager.SameLineage(unit.GetSpecificClan(), EmpireSpecificClan)) ||
-               VirtualDynastMen(Emperor?.id ?? -1L).Any();
+               VirtualDynastMen(EmperorPerson.Id).Any();
     }
 
     // 没有实体的太后(女主)有没有可另立的人：亲子(地图上的、族谱里的)，华夏女主另看宗室成年男子(不落成)
@@ -4521,7 +4705,7 @@ public class Empire : MetaObject<EmpireData>
         if (person.Body != null) return HasDepositionHeir(person.Body);
         PersonalClanIdentity identity = person.Identity;
         if (identity == null) return false;
-        long emperorId = Emperor?.id ?? -1L;
+        long emperorId = EmperorPerson.Id;
         if (KinRoster.Children(identity).Any(child => child != null && child.sex == ActorSex.Male && child.mother == identity.id &&
                                                       KinRoster.OnMap(child) && child._actor.isSexMale() &&
                                                       child._actor.id != emperorId && child._actor.kingdom?.GetEmpire() == this))
@@ -4547,8 +4731,15 @@ public class Empire : MetaObject<EmpireData>
     public bool CompleteEmpressDowagerInstallSon(Actor dowager)
     {
         if (!CanEmpressDowagerInstallSon(dowager)) return false;
+        // 被废的今上要本人在场(记史、记生平、离位)：没有实体的这时落成，事后并回人口(没废成的并回后照旧在位)
+        Actor deposedEmperor = KingdomRulerSummon.Take(this, null, out bool freshDeposed);
+        try { return InstallDowagerSon(dowager, deposedEmperor); }
+        finally { KingdomRulerSummon.Release(deposedEmperor, freshDeposed); }
+    }
+
+    private bool InstallDowagerSon(Actor dowager, Actor deposedEmperor)
+    {
         Actor son = GetDepositionHeir(dowager, out bool freshSon);
-        Actor deposedEmperor = Emperor;
         Kingdom coreKingdom = CoreKingdom;
         City capital = coreKingdom?.capital;
         if (son == null || deposedEmperor == null || coreKingdom == null || capital == null)
@@ -4571,15 +4762,17 @@ public class Empire : MetaObject<EmpireData>
             relatedActorId: dowager.id);
 
         Kingdom formerKingdom = son.kingdom;
-        if (son.isKing() && formerKingdom != coreKingdom) formerKingdom.removeKing();
-        if (coreKingdom.king?.id == deposedEmperor.id) coreKingdom.removeKing();
+        // 任免按人走(见 KingdomRulers)：新君原在别国的君位、被废者的帝位都出缺
+        Kingdom sonRealm = KingdomRulers.RealmOf(son);
+        if (sonRealm != null && sonRealm != coreKingdom) KingdomRulers.Vacate(sonRealm);
+        if (IsEmperorBody(deposedEmperor)) KingdomRulers.Vacate(coreKingdom);
         son.joinCity(capital);
         son.setKingdom(coreKingdom);
         // Palace deposition has its own outcome and must not trigger the generic dynasty-usurpation revolt.
         _completingMinisterUsurpation = true;
-        try { coreKingdom.setKing(son); }
+        try { KingdomRulers.Appoint(coreKingdom, son); }
         finally { _completingMinisterUsurpation = false; }
-        if (Emperor?.id != son.id)
+        if (!IsEmperorBody(son))
         {
             // 没立成：为这次废立刚落成的并回人口
             PersonRef.Release(son, freshSon);
@@ -4593,7 +4786,14 @@ public class Empire : MetaObject<EmpireData>
     // (先挑本派的)；宗室里没人就作罢。宫廷内部易位，不走篡位叛乱那一套；返回新君
     public Actor CompleteFactionDeposition(FixedFaction faction)
     {
-        Actor deposed = Emperor;
+        // 被废的今上要本人在场(记史、记生平、离位)：没有实体的这时落成，事后并回人口(没废成的并回后照旧在位)
+        Actor deposed = KingdomRulerSummon.Take(this, null, out bool freshDeposed);
+        try { return CompleteFactionDeposition(faction, deposed); }
+        finally { KingdomRulerSummon.Release(deposed, freshDeposed); }
+    }
+
+    private Actor CompleteFactionDeposition(FixedFaction faction, Actor deposed)
+    {
         Kingdom core = CoreKingdom;
         City capital = core?.capital;
         if (deposed == null || core == null || capital == null || faction == null) return null;
@@ -4631,14 +4831,15 @@ public class Empire : MetaObject<EmpireData>
         heir.RecordPersonalHistory(content, relatedActorId: deposed.id);
         PrinceStruggleSystem.Note(core, heir, PrinceStruggleSystem.NotePalaceCoup);
         Kingdom formerKingdom = heir.kingdom;
-        if (heir.isKing() && formerKingdom != core) formerKingdom.removeKing();
-        if (core.king?.id == deposed.id) core.removeKing();
+        Kingdom heirRealm = KingdomRulers.RealmOf(heir);
+        if (heirRealm != null && heirRealm != core) KingdomRulers.Vacate(heirRealm);
+        if (IsEmperorBody(deposed)) KingdomRulers.Vacate(core);
         heir.joinCity(capital);
         heir.setKingdom(core);
         _completingMinisterUsurpation = true;
-        try { core.setKing(heir); }
+        try { KingdomRulers.Appoint(core, heir); }
         finally { _completingMinisterUsurpation = false; }
-        if (Emperor?.id == heir.id) return heir;
+        if (IsEmperorBody(heir)) return heir;
         // 没立成：为这次废立刚落成的并回人口
         PersonRef.Release(heir, realizedHeir);
         return null;
@@ -4681,7 +4882,7 @@ public class Empire : MetaObject<EmpireData>
             Title = title,
             Holder = FindHolder(title.id)
         }).ToList();
-        return titles.Where(item => item.Holder != null && item.Holder != Emperor &&
+        return titles.Where(item => item.Holder != null && !IsEmperorBody(item.Holder) &&
                 EmpireSpecificClan != null && SpecificClanManager.SameLineage(item.Holder.GetSpecificClan(), EmpireSpecificClan))
             .OrderBy(item => item.Holder.renown).ThenBy(item => item.Title.id)
             .Select(item => item.Title).FirstOrDefault() ??
@@ -4715,7 +4916,7 @@ public class Empire : MetaObject<EmpireData>
             displacedData.virtual_enfeoff_empire_id = -1L;
             displacedData.virtual_enfeoff_title_id = -1L;
             displacedData.virtual_enfeoff_peerage_key = "";
-            if (previousLevel == PeeragesLevel.peerages_2 && !displaced.isKing() &&
+            if (previousLevel == PeeragesLevel.peerages_2 && !displaced.IsRulerPerson() &&
                 displaced.GetOwnedTitle().Count == 0) displaced.SetPeeragesLevel(PeeragesLevel.peerages_6);
             string transfer = string.Format(LM.Get("history_minister_dispossessed_royal"),
                 displaced.getName(), displacedTitle, actor.getName());
@@ -4785,9 +4986,9 @@ public class Empire : MetaObject<EmpireData>
     // 权臣称王后诸侯起兵反对的门槛：按权臣(人物视图，纯净地图下多半没有实体)的名望
     public int GetMinisterOppositionPenalty()
     {
-        Actor emperor = Emperor;
-        if (emperor != null && data.minister_usurper_id == emperor.id)
-            return emperor.isRekt() ? 0 : PowerfulMinisterRules.OppositionPenalty(emperor.renown);
+        PersonView emperor = EmperorPerson;
+        if (emperor.Exists && data.minister_usurper_id == emperor.Id)
+            return PowerfulMinisterRules.OppositionPenalty(emperor.Renown);
         PersonView minister = data.is_been_controlled && data.powerful_minister_stage == PowerfulMinisterStageKing
             ? CourtSystem.MinisterPerson(this) : default;
         return minister.Alive ? PowerfulMinisterRules.OppositionPenalty(minister.Renown) : 0;
@@ -4795,12 +4996,13 @@ public class Empire : MetaObject<EmpireData>
 
     private City GetMinisterOpponentPowerBase(Actor actor)
     {
-        if (actor == null || actor.isRekt() || !actor.isAdult() || actor == Emperor ||
+        if (actor == null || actor.isRekt() || !actor.isAdult() || IsEmperorBody(actor) ||
             actor.kingdom?.GetEmpire() != this) return null;
         bool IsLocal(City city) => city != null && !city.isRekt() && city != CoreKingdom?.capital &&
             city.kingdom?.GetEmpire() == this;
-        if (actor.isKing() && actor.kingdom != CoreKingdom && IsLocal(actor.kingdom.capital))
-            return actor.kingdom.capital;
+        Kingdom realm = KingdomRulers.RealmOf(actor);
+        if (realm != null && realm != CoreKingdom && IsLocal(realm.capital))
+            return realm.capital;
         OfficeObject office = actor.GetOffice();
         if (office != null && office.is_local && office.actor_id == actor.id)
         {
@@ -4832,7 +5034,8 @@ public class Empire : MetaObject<EmpireData>
             City seat = opponent.City;
             if (leader.isRekt() || seat.isRekt() || seat.kingdom?.GetEmpire() != this ||
                 leader.kingdom?.GetEmpire() != this || seat == CoreKingdom?.capital) continue;
-            Kingdom rebels = leader.isKing() && leader.kingdom != CoreKingdom ? leader.kingdom : null;
+            Kingdom leaderRealm = KingdomRulers.RealmOf(leader);
+            Kingdom rebels = leaderRealm != null && leaderRealm != CoreKingdom ? leaderRealm : null;
             if (rebels != null && (rebels.IsLocalRebelling() || rebels.IsFactionRebelling() ||
                 rebels.isInWarWith(CoreKingdom))) continue;
             if (rebels == null)
@@ -4855,6 +5058,42 @@ public class Empire : MetaObject<EmpireData>
             leader.RecordPersonalHistory(content, relatedActorId: minister.id);
             minister.RecordPersonalHistory(content, relatedActorId: leader.id);
         }
+        // 成员国君主没有实体的(君主改纯数据，见 KingdomRulers)不在 getUnits() 里，上面挑不到：按国另扫一遍，
+        // 名望够的以自己的国起兵(这一支本来就不另立新国，不必落成)，门槛同上；共主兼领的只按主位那一国算。
+        // 先列名单再动手：每起一家帝国成员都在变
+        long ministerIdentity = minister.GetPersonalIdentity()?.id ?? -1L;
+        var lords = kingdoms_list.ToList()
+            .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom != CoreKingdom &&
+                              KingdomRulers.DataMode(kingdom) && kingdom.GetEmpire() == this)
+            .Select(kingdom => new { Realm = kingdom, Lord = kingdom.RulerPerson() })
+            .Where(item => item.Lord.Alive && item.Lord.Body == null && item.Lord.Adult &&
+                           (item.Lord.Identity == null || item.Lord.Identity.id != ministerIdentity) &&
+                           KingdomRulers.RealmOf(item.Lord) == item.Realm &&
+                           PowerfulMinisterRules.ShouldRiseAgainstMinister(ministerInfluence, item.Lord.Renown, true))
+            .OrderByDescending(item => item.Lord.Renown).ThenBy(item => item.Realm.id).ToList();
+        foreach (var item in lords)
+        {
+            Kingdom rebels = item.Realm;
+            PersonView lord = rebels.RulerPerson();
+            City seat = rebels.capital;
+            // 前面几家起兵后局面变了的(国没了、换了君、已不在帝国里、已在打)不再起
+            if (rebels.isRekt() || !lord.Alive || lord.Identity != item.Lord.Identity || rebels == CoreKingdom ||
+                rebels.GetEmpire() != this || seat == null || seat.isRekt() || seat == CoreKingdom?.capital ||
+                rebels.IsLocalRebelling() || rebels.IsFactionRebelling() || rebels.isInWarWith(CoreKingdom)) continue;
+            rebels.GetRegime()?.SetAllowArmy(true);
+            rebels.GetRegime()?.SetAllowSupportCenterArmy(false);
+            War war = World.world.diplomacy.startWar(rebels, CoreKingdom, WarTypeLibrary.rebellion);
+            if (war == null) continue;
+            war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: CoreKingdom.name,
+                nanoObject: this, belongingFaction: FactionPeople.FactionOf(lord, this));
+            if (rebels.GetEmpire() == this) leave(rebels, true, true);
+            rebels.StartLocalRebelling(EmpireWarType.地方叛乱);
+            string content = string.Format(LM.Get("history_minister_opposition_rebellion"),
+                lord.Name, minister.getName());
+            this.RecordHistory(directContent: content, actorId: lord.Id);
+            lord.Note(content, relatedActorId: minister.id);
+            minister.RecordPersonalHistory(content, relatedActorId: lord.Id, relatedPersonalIdentityId: lord.Identity?.id ?? -1L);
+        }
     }
 
     public bool CompletePowerfulMinisterUsurpation(Actor actor)
@@ -4867,15 +5106,16 @@ public class Empire : MetaObject<EmpireData>
 
         string newEmpireName = title.data.name;
         string oldEmpireName = GetEmpireName();
-        Actor previousEmperor = Emperor;
+        // 前一位皇帝按人记(没有实体的也记生平、也离位，见 KingdomRulers)
+        PersonView previousEmperor = EmperorPerson;
         int ministerInfluence = actor.renown;
         TranslateHelper.LogPowerfulMinisterUsurpation(actor, this, newEmpireName);
         this.RecordHistory(directContent: string.Format(LM.Get("history_powerful_minister_usurpation"),
             actor.getName(), newEmpireName), actorId: actor.id);
-        previousEmperor?.RecordPersonalHistory(string.Format(LM.Get("personal_history_deposed_by_powerful_minister"),
+        previousEmperor.Note(string.Format(LM.Get("personal_history_deposed_by_powerful_minister"),
             actor.getName()), relatedActorId: actor.id);
         actor.RecordPersonalHistory(string.Format(LM.Get("personal_history_powerful_minister_usurpation"),
-            oldEmpireName, newEmpireName), relatedActorId: previousEmperor?.id ?? -1L);
+            oldEmpireName, newEmpireName), relatedActorId: previousEmperor.Id);
 
         long titleId = data.powerful_minister_title_id;
         var actorData = actor.GetOrCreate();
@@ -4887,16 +5127,16 @@ public class Empire : MetaObject<EmpireData>
         data.legal_peerage_holder_identities?.Remove(titleId);
         data.legal_peerage_types?.Remove(titleId);
 
-        if (previousEmperor != null && previousEmperor.id != actor.id)
+        if (previousEmperor.Exists && previousEmperor.Id != actor.id)
         {
-            coreKingdom.removeKing();
+            KingdomRulers.Vacate(coreKingdom);
         }
         actor.joinCity(capital);
         actor.setKingdom(coreKingdom);
         // This path has its own influence-based opposition, not the generic dynasty-change rebellion.
         _completingMinisterUsurpation = true;
         EmpireCraft.Scripts.GeneralSystems.PrinceStruggleSystem.Note(coreKingdom, actor, EmpireCraft.Scripts.GeneralSystems.PrinceStruggleSystem.NoteUsurp);
-        try { coreKingdom.setKing(actor); }
+        try { KingdomRulers.Appoint(coreKingdom, actor); }
         finally { _completingMinisterUsurpation = false; }
         data.directPre = "";
         SetEmpireName(newEmpireName);
@@ -4905,18 +5145,18 @@ public class Empire : MetaObject<EmpireData>
             data.currentHistory.empire_name = newEmpireName;
             data.currentHistory.dynasty_name = newEmpireName;
         }
-        if (Emperor?.id != actor.id) return false;
+        if (!IsEmperorBody(actor)) return false;
         data.minister_usurper_id = actor.id;
         ResolveMinisterOpposition(actor, ministerInfluence);
         ClearPowerfulMinister();
-        return Emperor?.id == actor.id;
+        return IsEmperorBody(actor);
     }
 
     // fresh：挑中的人是为这次承袭、受封刚落成的(没封成要并回人口，见 PersonRef.Release)
     private Actor GetLegalPeerageCandidate(KingdomTitle title, out PersonalClanIdentity predecessor, out bool fresh)
     {
         predecessor = null;
-        bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.isKing() &&
+        bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.IsRulerPerson() &&
             !actor.HasVirtualEnfeoff(this) && actor.kingdom?.GetEmpire() == this &&
             actor.id != (CoreKingdom?.GetHeir()?.id ?? -1L);
         bool IsDynasticHeir(PersonalClanIdentity identity, PersonalClanIdentity source) =>
@@ -4949,14 +5189,14 @@ public class Empire : MetaObject<EmpireData>
     private Actor GetLegalPeerageCrownCandidate(out bool fresh, long excludeId = -1L)
     {
         fresh = false;
-        bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.isKing() &&
+        bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.IsRulerPerson() &&
             !actor.HasVirtualEnfeoff(this) && actor.kingdom?.GetEmpire() == this &&
             actor.id != (CoreKingdom?.GetHeir()?.id ?? -1L) && actor.id != excludeId;
         bool IsDynasticHeir(PersonalClanIdentity identity, PersonalClanIdentity source) =>
             identity?._specificClan != null && SpecificClanManager.SameLineage(identity._specificClan, EmpireSpecificClan) &&
             identity.CanHeir(source) && IsAvailable(identity._actor);
 
-        PersonalClanIdentity emperorIdentity = Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorPerson.Identity;
         Actor sibling = SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)
             .Select(item => item.Item2)
             .Where(identity => IsDynasticHeir(identity, emperorIdentity))
@@ -5069,8 +5309,10 @@ public class Empire : MetaObject<EmpireData>
 
         foreach (KingdomTitle title in legalTitles)
         {
-            if (Emperor != null && title.owner == Emperor &&
-                Emperor.GetOwnedTitle()?.Contains(title.id) == true) continue;
+            // 皇帝名下的(按人认，皇帝没有实体也算，见 TitleHolders)
+            if (!KingdomRulers.Active
+                    ? Emperor != null && title.owner == Emperor && Emperor.GetOwnedTitle()?.Contains(title.id) == true
+                    : TitleHolders.Owns(EmperorPerson, title)) continue;
             if (GetLandedLegalTitleKingdom(title) != null) continue;
             if (GetLivingLegalPeerageHolder(title.id) != null) continue;
             // New legal titles have no saved holder/type yet. They are royal peerages by default;
@@ -5407,16 +5649,22 @@ public class Empire : MetaObject<EmpireData>
             : region.OrderByDescending(city => city.GetCityStrategicValue().Total)
                 .ThenBy(city => city.id).First();
         bool freshGovernor = false;
-        Actor governor = grantee != null && !grantee.isRekt() && grantee.isAlive() && !grantee.isKing()
+        Actor governor = grantee != null && !grantee.isRekt() && grantee.isAlive() && !grantee.IsRulerPerson()
             ? grantee
             : FindPartitionGovernor(capital, regime, createAdministration, out freshGovernor);
-        if (governor == null || governor.isRekt()) return null;
+        if (governor == null || governor.isRekt())
+        {
+            // 设行政区而没有合用的实体(纯净地图下的常态)：君主改纯数据的世界里由治所的城主这个人主政，
+            // 没有城主就从治所人口里记一位新人，都不落成(见 KingdomFounding)；封国仍要挑得出人，没启用的照旧设不成
+            if (!createAdministration || !KingdomFounding.Available(capital)) return null;
+            governor = null;
+        }
 
-        Kingdom newKingdom = SetEnfeoff(capital, governor);
+        Kingdom newKingdom = governor != null ? SetEnfeoff(capital, governor) : SetEnfeoff(capital, default(PersonView));
         if (newKingdom == null)
         {
             // 封国没立成：为这次分封刚落成的国君并回人口(指定的受封人由调用方处置，见 PartialEnfeoffment.Unused)
-            PersonRef.Release(governor, freshGovernor);
+            if (governor != null) PersonRef.Release(governor, freshGovernor);
             return null;
         }
         _partitionMoves++;
@@ -5446,7 +5694,8 @@ public class Empire : MetaObject<EmpireData>
             localRegime?.SetTaxLevel(TaxLevel.Low);
             if (title != null)
             {
-                governor.AddOwnedTitle(title);
+                // 头衔按人记(见 TitleHolders)
+                TitleHolders.Grant(newKingdom.RulerPerson(), title);
                 newKingdom.SetMainTitle(title);
                 newKingdom.ReconcileMainTitle(new[] { title });
             }
@@ -5467,7 +5716,7 @@ public class Empire : MetaObject<EmpireData>
         // 剧本继承名单按人认(没有实体的候补也认得，见 KingdomExtension.IsScriptedHeir)
         Kingdom core = CoreKingdom;
         bool IsEligible(Actor actor) => actor != null && !actor.isRekt() && actor.isActor() &&
-            actor.isAlive() && actor.isAdult() && !actor.isKing() && actor.id != (Emperor?.id ?? -1L) &&
+            actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() &&
             actor.id != heir && core?.IsScriptedHeir(actor) != true &&
             actor.isUnitFitToRule();
 
@@ -5484,7 +5733,7 @@ public class Empire : MetaObject<EmpireData>
         // 皇族世系里在本帝国的成年族人按亲疏(兄弟、皇子在前)、长幼挑一位落成
         if (EmpireSpecificClan != null && CityPopulationSystem.AbstractPopulationEnabled)
         {
-            PersonalClanIdentity emperorIdentity = Emperor?.GetPersonalIdentity();
+            PersonalClanIdentity emperorIdentity = EmperorPerson.Identity;
             var near = new HashSet<long>(KinRoster.Siblings(emperorIdentity).Concat(KinRoster.Children(emperorIdentity))
                 .Select(person => person.id));
             // 储君按人认(立储不落成，没有实体的储君上面按单位编号除不掉)：落成前按族谱身份除去(编号循环外取一次)
@@ -5617,6 +5866,40 @@ public class Empire : MetaObject<EmpireData>
     }
 
 
+    // 不要实体的分封/设行政区(君主改纯数据的世界，见 KingdomFounding)：受封的人不落成，国官职任上他。
+    // founder 不给(default)：治所的城主，没有就从治所人口里记一位新人
+    public Kingdom SetEnfeoff(City capital, PersonView founder)
+    {
+        if (founder.Body != null) return SetEnfeoff(capital, founder.Body);
+        Kingdom pKingdom = capital?.kingdom;
+        if (pKingdom == null || pKingdom.asset == null || capital.isRekt() ||
+            EnfeoffmentHelper.IsRealmCapital(capital) || !KingdomFounding.Available(capital)) return null;
+        founder = KingdomFounding.PickFounder(capital, founder);
+        if (!founder.Exists) return null;
+        capital.removeFromCurrentKingdom();
+        capital.removeLeader();
+        // 受封的原是别城的城主：那城的城主之位也空出来，不兼着当国君
+        City formerSeat = CityLeaders.CityOf(founder);
+        if (formerSeat != null && formerSeat != capital) CityLeaders.Vacate(formerSeat);
+        Kingdom kingdom = KingdomFounding.NewRealm(founder, capital, null, pKingdom, log: false);
+        if (kingdom == null)
+        {
+            // 立不成：城还回原主(不留没有王国的孤城)
+            capital.setKingdom(pKingdom);
+            return null;
+        }
+        kingdom.copyMetasFromOtherKingdom(pKingdom);
+        kingdom.updateColor(pKingdom.getColor());
+        capital.newForceKingdomEvent(capital.units, capital._boats, kingdom, null);
+        capital.setKingdom(kingdom);
+        capital.switchedKingdom();
+        kingdom.setCityMetas(capital);
+        if (kingdom.capital == null) kingdom.setCapital(capital);
+        KingdomFounding.Crown(kingdom, founder, capital);
+        World.world.zone_calculator.dirtyAndClear();
+        return kingdom;
+    }
+
     public Kingdom SetEnfeoff(City capital, Actor king)
     {
         Kingdom pKingdom = capital?.kingdom;
@@ -5628,13 +5911,27 @@ public class Empire : MetaObject<EmpireData>
         capital.removeLeader();
         // 受封的原是别城的城主(纯净地图下按城官职认)：那城的城主之位也空出来，不兼着当国君
         CityLeaderSummon.StepDown(king);
-        Kingdom kingdom = World.world.kingdoms.makeNewCivKingdom(king, pLog:false);
-        kingdom.copyMetasFromOtherKingdom(pKingdom);
-        kingdom.updateColor(pKingdom.getColor());
-        capital.newForceKingdomEvent(base.units, capital._boats, kingdom, null);
-        capital.setKingdom(kingdom);
+        // 受封者的就任推迟到城挂上之后(见 KingdomRulers.NewCivRealm)：那时才定都、就任，人搬到封国都城——
+        // 以前原版一建出国对象就 setKing，新国还没有城，从京城落成的宗室并回后仍住在京城。
+        // 城挂上新国之前半路抛错的把城还回去(见 KingdomFounding.Restore)
+        Kingdom kingdom = null;
+        try
+        {
+            kingdom = KingdomRulers.NewCivRealm(king, log: false);
+            kingdom.copyMetasFromOtherKingdom(pKingdom);
+            kingdom.updateColor(pKingdom.getColor());
+            capital.newForceKingdomEvent(base.units, capital._boats, kingdom, null);
+            capital.setKingdom(kingdom);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft] 分封：{capital.data?.name} 立国半路出错，城还给 {pKingdom.data?.name}：{exception}");
+            KingdomFounding.Restore(capital, pKingdom, kingdom, king);
+            return null;
+        }
         capital.switchedKingdom();
         kingdom.setCityMetas(capital);
+        KingdomRulers.CompleteFounding(kingdom, capital);
         World.world.zone_calculator.dirtyAndClear();
         return kingdom;
     }

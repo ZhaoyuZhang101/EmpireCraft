@@ -59,7 +59,8 @@ public class PlotAssetPatch : GamePatch
             __result = true;
             return false;
         }
-        if (__instance.can_be_done_by_king && pActor.isKing())
+        // 君主按人认：君主改纯数据的国里落成的君主实体 isKing() 是假，按国官职认(见 KingdomRulers)
+        if (__instance.can_be_done_by_king && pActor.IsRulerPerson())
         {
             __result = true;
             return false;

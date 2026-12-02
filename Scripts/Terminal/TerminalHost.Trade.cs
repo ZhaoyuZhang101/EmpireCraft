@@ -70,7 +70,7 @@ public static partial class TerminalHost
                     Label = string.Format(LM.Get("terminal_term_vassal"), NameOf(kingdom))
                 });
             // 法理
-            if (taker.hasKing())
+            if (taker.HasRulerPerson())
             {
                 long main = payer.GetOrCreate().MainTitle;
                 KingdomTitle office = payer.GetAdministrativeTitle();

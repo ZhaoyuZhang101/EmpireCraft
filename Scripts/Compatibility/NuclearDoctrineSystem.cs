@@ -156,8 +156,8 @@ public static class NuclearDoctrineSystem
 
     private static void Evaluate(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.hasKing() ||
-            EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(kingdom.king) || !kingdom.hasEnemies() || !IsNuclearPower(kingdom) ||
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.HasRulerPerson() ||
+            EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(kingdom.RulerPerson()) || !kingdom.hasEnemies() || !IsNuclearPower(kingdom) ||
             AncientWarfareCompatibility.Owns(kingdom)) return;
         // 帝国成员由帝国核心决策
         if (kingdom.IsInEmpire() && !kingdom.IsEmpire()) return;
@@ -330,9 +330,10 @@ public static class NuclearDoctrineSystem
         if (enemy.countTotalWarriors() >= ownSoldiers * 1.5f) score++;
         if (kingdom.cities.Count * 2 < enemy.cities.Count) score++;
         if (kingdom.capital != null && !kingdom.capital.isRekt() && kingdom.capital.isGettingCaptured()) score += 2;
-        Actor king = kingdom.king;
+        // 君主的性情按人读(没有实体的看人物表记的特质，见 KingdomRulers)
+        PersonView king = kingdom.RulerPerson();
         Empire empire = kingdom.GetEmpire();
-        if (king.hasTrait("bloodlust") || king.hasTrait("militarist") ||
+        if (king.HasTrait("bloodlust") || king.HasTrait("militarist") ||
             empire != null && PartySystem.GetGovernmentParty(empire)?.Ideology == PartyIdeology.Fascism) score++;
         if (IsNuclearPower(enemy)) score -= 2;
         return score;

@@ -92,7 +92,7 @@ public static class CityStateService
         if (IsPrincipateRealm(mother)) return;
         // 建城人不在、城里也没有合适实体的(纯净地图)：新城的城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
         bool fresh = false;
-        Actor leader = founder != null && !founder.isRekt() && founder.isAlive() && !founder.isKing() &&
+        Actor leader = founder != null && !founder.isRekt() && founder.isAlive() && !founder.IsRulerPerson() &&
                        founder.city == city
             ? founder
             : FindLocalLeader(city, null) ?? CityLeaderSummon.Take(city, LocalFit(null), out fresh);
@@ -124,7 +124,7 @@ public static class CityStateService
             if (city == null) continue;
             // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；分出城邦那一刻才落成，没分成并回人口
             if (!city.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(city);
-            Actor leader = CityLeaderSummon.Take(city, LocalFit(null), out bool fresh) ?? FindLocalLeader(city, mother.king);
+            Actor leader = CityLeaderSummon.Take(city, LocalFit(null), out bool fresh) ?? FindLocalLeader(city, mother.RulerBody());
             if (leader == null) continue;
             Kingdom colony = null;
             try
@@ -167,9 +167,16 @@ public static class CityStateService
         // 否则由本地贵族把这座城立为新城邦，加入攻城方的同盟；找不到人就守不住，城仍归原主。
         // 城里没有合适实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，这时落成，没立成并回)
         bool fresh = false;
-        Actor leader = FindLocalLeader(city, defender.king) ?? CityLeaderSummon.Take(city, LocalFit(defender.king), out fresh);
+        Actor defenderLord = defender.RulerBody();
+        Actor leader = FindLocalLeader(city, defenderLord) ?? CityLeaderSummon.Take(city, LocalFit(defenderLord), out fresh);
         if (leader == null) return true;
+        // 君主在这城里：有实体的照原版出奔；纯数据君主(见 KingdomRulers)改记到都城，免得跟着这城归了别国
         if (defender.king?.city == city) defender.kingFledCity();
+        else if (KingdomRulers.DataMode(defender))
+        {
+            PersonView lord = defender.RulerPerson();
+            if (lord.Virtual && lord.City == city && defender.capital != null && defender.capital != city) lord.MoveTo(defender.capital);
+        }
         Kingdom newState = SpinOff(city, leader, captor);
         if (newState == null)
         {
@@ -212,7 +219,7 @@ public static class CityStateService
 
     // 能当本地领袖：在世、成年、不是君主、能执政
     private static global::System.Func<Actor, bool> LocalFit(Actor exclude) => actor =>
-        actor != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+        actor != null && actor != exclude && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() &&
         actor.isUnitFitToRule();
 
     // 都城城主立为本国之君：纯净地图下城主多是纯数据人(见 CityLeaders)，即位那一刻才落成，没立成并回人口
@@ -220,11 +227,11 @@ public static class CityStateService
     {
         City city = realm?.capital;
         if (city == null || city.isRekt()) return false;
-        Actor leader = CityLeaderSummon.Take(city, actor => actor.isAdult() && !actor.isKing(), out bool fresh) ??
-                       FindLocalLeader(city, realm.king);
+        Actor leader = CityLeaderSummon.Take(city, actor => actor.isAdult() && !actor.IsRulerPerson(), out bool fresh) ??
+                       FindLocalLeader(city, realm.RulerBody());
         if (leader == null) return false;
         GraceEdictService.Crown(realm, leader);
-        if (realm.king == leader) return true;
+        if (KingdomRulers.IsRulerOf(PersonView.Of(leader), realm)) return true;
         CityLeaderSummon.Release(leader, fresh);
         return false;
     }
@@ -264,10 +271,12 @@ public static class CityStateService
     {
         if (leader == null || member == null || member.isRekt()) return;
         member.updateColor(leader.getColor());
-        Actor sovereign = leader.king;
+        // 盟主之君本人兼领(纯数据君主这时落成，挂上名并回，见 KingdomRulerSummon)
+        Actor sovereign = KingdomRulerSummon.Take(leader, null, out bool fresh);
         if (sovereign == null || sovereign.isRekt() || !sovereign.isAlive()) return;
         PersonalUnionService.CrownInUnion(member, sovereign);
         PersonalUnionService.NameAllianceAfterLeader(leader);
+        KingdomRulerSummon.Release(sovereign, fresh);
     }
 
     private static void Record(Kingdom kingdom, string key, params object[] args)

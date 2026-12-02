@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using EmpireCraft.Scripts.GeneralSystems;
 using Newtonsoft.Json.Linq;
 
 namespace EmpireCraft.Scripts.Terminal;
@@ -58,7 +59,11 @@ public static partial class TerminalHost
         if (!WorldReady()) return long.MaxValue;
         foreach (Kingdom kingdom in World.world.kingdoms)
             if (kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild && kingdom.getID() == kingdomId)
-                return kingdom.king != null && kingdom.king.isAlive() ? kingdom.king.getID() : long.MaxValue;
+            {
+                // 君主按人认(纯数据君主也能附身，编号是人物编号)
+                PersonView ruler = kingdom.RulerPerson();
+                return ruler.Alive && ruler.Id > 0 ? ruler.Id : long.MaxValue;
+            }
         return long.MaxValue;
     }
 
@@ -75,8 +80,8 @@ public static partial class TerminalHost
             return;
         }
         if (!WorldReady()) return;
-        Actor actor = World.world.units.get(actorId);
-        if (body != null && body.RulerId == actorId && body.Ruler != null)
+        PersonView actor = PersonView.Of(actorId, -1L);
+        if (body != null && body.RulerId == actorId && body.Held)
         {
             Interlocked.Exchange(ref body.LastClientTicks, DateTime.UtcNow.Ticks);
             AdminNote(god, "possessed", NameOf(body.Realm));
@@ -86,9 +91,10 @@ public static partial class TerminalHost
         // 有人领着(普通席位、别的管理员附身着)、不在位了：不办
         if (!Free(actor, body))
         {
-            Seat holder = actor == null ? null : TakenBy(actor.getID(), body);
+            Seat holder = !actor.Exists ? null : TakenBy(actor.Id, body);
+            Kingdom home = actor.Exists ? KingdomRulers.RealmOf(actor) ?? actor.Kingdom : null;
             AdminNote(god, holder != null ? "possess_taken" : "possess_gone",
-                holder?.Realm?.data != null ? NameOf(holder.Realm) : actor?.kingdom?.data != null ? NameOf(actor.kingdom) : "");
+                holder?.Realm?.data != null ? NameOf(holder.Realm) : home?.data != null ? NameOf(home) : "");
             return;
         }
         SeatByToken[body.Token] = body;
@@ -123,7 +129,7 @@ public static partial class TerminalHost
         {
             if (body.Possessor == null || body.RulerId != actorId) continue;
             string realm = body.Realm?.data != null ? NameOf(body.Realm) : "";
-            string ruler = body.Ruler?.getName() ?? "";
+            string ruler = body.Held ? body.Who.Name : "";
             body.Vacate("yielded");
             body.FormerRuler = ruler;
             body.FormerRealm = realm;
@@ -154,13 +160,13 @@ public static partial class TerminalHost
         Seat mine = PossessionOf(god);
         if (mine != null)
         {
-            var row = new JObject { ["token"] = mine.Token, ["vacant"] = mine.Ruler == null };
-            if (mine.Ruler != null && mine.Realm?.data != null)
+            var row = new JObject { ["token"] = mine.Token, ["vacant"] = !mine.Held };
+            if (mine.Held && mine.Realm?.data != null)
             {
                 row["kid"] = mine.Realm.getID().ToString();
-                row["rid"] = mine.Ruler.getID().ToString();
+                row["rid"] = mine.RulerId.ToString();
                 row["realm"] = NameOf(mine.Realm);
-                row["ruler"] = mine.Ruler.getName();
+                row["ruler"] = mine.Who.Name;
                 row["role"] = Role(mine.Realm);
             }
             state["possess"] = row;

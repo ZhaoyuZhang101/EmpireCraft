@@ -94,11 +94,11 @@ public static partial class HolyRomanSystem
     private static void Abdicate(Empire empire, HolyRomanState state)
     {
         Kingdom core = empire.CoreKingdom;
-        Actor emperor = empire.Emperor;
-        string text = string.Format(LM.Get("hre_dissolve_history"), emperor?.getName() ?? core.GetKingdomName(),
+        PersonView emperor = empire.EmperorPerson;
+        string text = string.Format(LM.Get("hre_dissolve_history"), EmperorName(empire),
             empire.GetEmpireFullName());
         Record(empire, text);
-        emperor?.RecordPersonalHistory(text);
+        if (emperor.Exists) emperor.Note(text);
         foreach (Kingdom member in Members(empire))
         {
             Regime regime = member.GetRegime();

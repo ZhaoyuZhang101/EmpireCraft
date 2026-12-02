@@ -119,7 +119,7 @@ public static class LawEvents
     // 暗中犯罪：君主不记(律法给君主记罪只加暴虐，这里都是臣下的事)
     private static bool Record(Actor actor, LawType law)
     {
-        if (!Living(actor) || actor.isKing()) return false;
+        if (!Living(actor) || actor.IsRulerPerson()) return false;
         try
         {
             return actor.RecordCrime(law);
@@ -174,14 +174,15 @@ public static class LawEvents
     {
         try
         {
-            Actor leader = war?.data == null || war.hasEnded() ? null : war.getMainAttacker()?.king;
-            if (!Living(leader)) return;
+            // 首领按人认(叛军之主可能是没有实体的纯数据君主，见 KingdomRulers)
+            PersonView leader = war?.data == null || war.hasEnded() ? default : war.getMainAttacker().RulerPerson();
+            if (!leader.Alive) return;
             WarExtension.WarExtraData data = war.GetOrCreate();
             LawType? law = data == null ? null : RebelLaw(war, data.empireWarType);
             if (law == null) return;
-            data.rebel_leader_id = leader.id;
+            data.rebel_leader_id = leader.Id;
             // 按人认：人并回人口(没了实体)以后战败照样论处
-            data.rebel_leader_identity = leader.GetPersonalIdentity()?.id ?? -1L;
+            data.rebel_leader_identity = leader.Identity?.id ?? -1L;
             NoteRebels(war, data, law == LawType.叛国);
         }
         catch (Exception)
@@ -198,14 +199,15 @@ public static class LawEvents
         Empire home = war.getMainDefender()?.GetEmpire();
         foreach (Kingdom kingdom in war.getAttackers())
         {
-            Actor ruler = kingdom?.data == null || kingdom.isRekt() ? null : kingdom.king;
-            if (!Living(ruler)) continue;
+            PersonView ruler = kingdom.RulerPerson();
+            if (!ruler.Alive) continue;
             bool own = kingdom == main || home != null && !home.isRekt() &&
                        (kingdom.GetEmpire() == home || kingdom.GetOrCreate().left_empire_id == home.id);
             if (!own) continue;
             data.defiance_noted ??= new List<long>();
-            if (data.defiance_noted.Contains(ruler.id)) continue;
-            data.defiance_noted.Add(ruler.id);
+            if (data.defiance_noted.Contains(ruler.Id)) continue;
+            data.defiance_noted.Add(ruler.Id);
+            // 按人记(没有实体的君主记在族谱身份上)
             EmpireLawSystem.NoteDefiance(ruler, secession);
         }
     }

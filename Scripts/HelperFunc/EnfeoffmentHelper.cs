@@ -150,9 +150,13 @@ public static class EnfeoffmentHelper
         return person == null ? default : PersonView.Of(person);
     }
 
+    // 皇帝的族谱身份(按人认：没有实体的皇帝也有兄弟可封，见 KingdomRulers)
+    private static PersonalClanIdentity EmperorIdentity(Empire empire) =>
+        empire == null ? null : empire.EmperorPerson.Identity;
+
     private static Actor OnMapCandidate(Empire empire)
     {
-        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorIdentity(empire);
         return SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)
             .Select(item => item.Item2)
             .Where(identity => identity != null && IsEligibleSibling(identity._actor, empire))
@@ -164,7 +168,7 @@ public static class EnfeoffmentHelper
     // 族谱里够资格的虚拟兄弟(见 VirtualSiblingFit)，长幼为序
     private static IEnumerable<PersonalClanIdentity> VirtualCandidates(Empire empire)
     {
-        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorIdentity(empire);
         if (emperorIdentity == null) return Enumerable.Empty<PersonalClanIdentity>();
         // 储君的族谱编号循环外取一次(取一次要构造人物视图)
         long heir = empire.CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
@@ -190,7 +194,7 @@ public static class EnfeoffmentHelper
     public static bool IsEligibleSibling(PersonView person, Empire empire)
     {
         if (person.Body != null) return IsEligibleSibling(person.Body, empire);
-        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorIdentity(empire);
         return person.Identity != null && emperorIdentity != null &&
                VirtualSiblingFit(person.Identity, empire, emperorIdentity, empire.CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L) &&
                KinRoster.Siblings(emperorIdentity).Any(sibling => sibling.id == person.Identity.id);
@@ -198,9 +202,9 @@ public static class EnfeoffmentHelper
 
     public static bool IsEligibleSibling(Actor actor, Empire empire)
     {
-        if (actor == null || actor.isRekt() || actor.isKing() || empire?.Emperor == null)
+        if (actor == null || actor.isRekt() || actor.IsRulerPerson() || empire == null || !empire.HasEmperorPerson())
             return false;
-        PersonalClanIdentity emperorIdentity = empire.Emperor.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorIdentity(empire);
         PersonalClanIdentity actorIdentity = actor.GetPersonalIdentity();
         if (emperorIdentity == null || actorIdentity == null || !actorIdentity.CanHeir(emperorIdentity)) return false;
         if (!SpecificClanManager.SameLineage(actorIdentity._specificClan, empire.EmpireSpecificClan)) return false;
@@ -260,7 +264,7 @@ public static class EnfeoffmentHelper
         if (title?.title_capital == city)
         {
             kingdom.SetMainTitle(title);
-            kingdom.king?.AddOwnedTitle(title);
+            EmpireCraft.Scripts.GeneralSystems.TitleHolders.Grant(kingdom.RulerPerson(), title);
         }
         empire.join(kingdom, pForce: true);
         kingdom.ReconcileMainTitle(title == null ? null : new[] { title });
@@ -277,7 +281,7 @@ public static class EnfeoffmentHelper
     // 好让调用方用头衔/俸禄+正统性做补偿，而不是直接假装分割继承法没发生。
     public static int CountCompensableSiblings(Empire empire)
     {
-        PersonalClanIdentity emperorIdentity = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = EmperorIdentity(empire);
         if (emperorIdentity == null) return 0;
         // 连虚拟族人一起数(纯净地图下兄弟多不在地图上，以前补偿几乎总是 0)；只是计数，不落成
         return KinRoster.Siblings(emperorIdentity).Count(identity => KinRoster.Counts(identity,
@@ -308,7 +312,7 @@ public static class EnfeoffmentHelper
     public static void OnEmperorSucceeded(Empire empire)
     {
         Kingdom coreKingdom = empire?.CoreKingdom;
-        if (coreKingdom == null || coreKingdom.isRekt() || empire.Emperor == null) return;
+        if (coreKingdom == null || coreKingdom.isRekt() || !empire.HasEmperorPerson()) return;
         empire.data.succession_enfeoff_pending = false;
         bool divisionLaw = coreKingdom.GetSuccessionLaw() == SuccessionLawType.分割继承法 || UlusPartition(empire);
         bool enfeoffmentEnacted =

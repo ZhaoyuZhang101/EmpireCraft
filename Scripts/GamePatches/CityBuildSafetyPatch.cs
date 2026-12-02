@@ -96,7 +96,10 @@ public class CityBuildSafetyPatch : GamePatch
             }
         if (best == null)
         {
-            ActorAsset ruler = __instance.kingdom?.king?.getActorAsset();
+            // 君主按人认(君主改纯数据的国里原版 king 留空，见 KingdomRulers)：有实体照实体，没有的照人物表记的种族
+            PersonView rulerPerson = __instance.kingdom.RulerPerson();
+            ActorAsset ruler = rulerPerson.Body?.getActorAsset() ??
+                               (string.IsNullOrEmpty(rulerPerson.Record?.species) ? null : AssetManager.actor_library?.get(rulerPerson.Record.species));
             if (HasBuildTemplate(ruler)) best = ruler;
         }
         if (best == null) return;

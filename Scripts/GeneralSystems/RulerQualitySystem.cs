@@ -48,6 +48,35 @@ public static class RulerQualitySystem
         return Grade.Average;
     }
 
+    // 按人(2026-12-02 第 7 期第 5 步)：有实体的同上；没有实体的君主(国官职的任上者，见 KingdomRulers)看人物表记的特质，
+    // 幼主按年纪(同 RealisticAgeSystem.IsMinor：亲政的年纪同生养)。查无此人按中主，同实体为空
+    public static Grade Of(PersonView ruler)
+    {
+        if (ruler.Body != null) return Of(ruler.Body);
+        if (!ruler.Exists) return Grade.Average;
+        if (ruler.HasTrait(Tyrant)) return Grade.Tyrant;
+        if (ruler.HasTrait(Dissolute)) return Grade.Dissolute;
+        if (ruler.HasTrait(Fatuous)) return Grade.Fatuous;
+        if (ruler.HasTrait(Weak)) return Grade.Weak;
+        if (IsMinor(ruler)) return Grade.Minor;
+        if (ruler.HasTrait(Wise)) return Grade.Wise;
+        return Grade.Average;
+    }
+
+    // 国君、皇帝的资质(按人；各处原来的 Of(kingdom.king)、Of(empire.Emperor) 改用它)
+    public static Grade Of(Kingdom kingdom) => Of(kingdom.RulerPerson());
+    public static Grade Of(Empire empire) => empire == null ? Grade.Average : Of(empire.EmperorPerson);
+
+    // 幼主(按人)：有实体的照 RealisticAgeSystem.IsMinor；没有实体的看年纪(未成年，或不到亲政的年纪)
+    public static bool IsMinor(PersonView ruler)
+    {
+        if (ruler.Body != null) return RealisticAgeSystem.IsMinor(ruler.Body);
+        return ruler.Alive && (!ruler.Adult || ruler.Age < RealisticAgeSystem.ParentAge);
+    }
+
+    public static bool Neglects(PersonView ruler) => Of(ruler) == Grade.Fatuous;
+    public static bool Indulgent(PersonView ruler) => Of(ruler) is Grade.Fatuous or Grade.Dissolute;
+
     public static bool IsBad(Actor ruler) => ruler?.data != null && Bad.Any(ruler.hasTrait);
 
     // 没有实体的人(虚拟储君、皇子)：看人物表记的特质
@@ -97,6 +126,46 @@ public static class RulerQualitySystem
         if (trait != null) ruler.addTrait(trait);
     }
 
+    // 没有实体的君主(君主改纯数据，见 KingdomRulers)照样评：扩展数据按人物编号放(PersonExtras，与实体的 GetOrCreate 同一处)，
+    // 特质记进人物表(PersonView.AddTrait)，才干、品性读人物表。有实体的走上面
+    public static void Assess(Empire empire, PersonView ruler)
+    {
+        if (ruler.Body != null)
+        {
+            Assess(empire, ruler.Body);
+            return;
+        }
+        if (empire?.data == null || !ruler.Alive || ruler.Id <= 0) return;
+        var data = PersonExtras.GetOrCreate(ruler.Id);
+        if (IsBad(ruler))
+        {
+            ruler.RemoveTrait(Wise);
+            data.ruler_assessed = true;
+            return;
+        }
+        if (IsMinor(ruler))
+        {
+            if (data.ruler_assessed) ruler.RemoveTrait(Wise);
+            data.ruler_assessed = false;
+            return;
+        }
+        if (data.ruler_assessed) return;
+        data.ruler_assessed = true;
+        if (Of(ruler) != Grade.Average) return;
+        float talent = Mathf.Clamp((ruler.Stat("stewardship") + ruler.Stat("intelligence") - 20f) / 10f, -1.5f, 1.5f);
+        int balance = 0;
+        foreach (string id in ruler.Traits())
+        {
+            if (id == RulerTraitSystem.Founder || id == RulerTraitSystem.Restorer || id == RulerTraitSystem.GreatRestorer) continue;
+            ActorTrait trait = AssetManager.traits.has(id) ? AssetManager.traits.get(id) : null;
+            if (trait == null) continue;
+            if (trait.type == TraitType.Positive) balance++;
+            else if (trait.type == TraitType.Negative) balance--;
+        }
+        string rolled = TraitOf(Roll(talent, balance, PalaceDecay(empire, Math.Max(0, ruler.Age)), ruler.HasTrait));
+        if (rolled != null) ruler.AddTrait(rolled);
+    }
+
     private static Grade Roll(Empire empire, Actor ruler)
     {
         float talent = Mathf.Clamp((ruler.stats["stewardship"] + ruler.stats["intelligence"] - 20f) / 10f, -1.5f, 1.5f);
@@ -109,15 +178,21 @@ public static class RulerQualitySystem
             if (trait.type == TraitType.Positive) balance++;
             else if (trait.type == TraitType.Negative) balance--;
         }
-        float score = talent * 0.6f + Mathf.Clamp(balance, -3, 3) * 0.3f - PalaceDecay(empire, ruler);
+        return Roll(talent, balance, PalaceDecay(empire, ruler), ruler.hasTrait);
+    }
+
+    // 抽资质(才干、品性正负、深宫之弊、几样品性特质；有没有实体共用)
+    private static Grade Roll(float talent, int balance, float palaceDecay, Func<string, bool> has)
+    {
+        float score = talent * 0.6f + Mathf.Clamp(balance, -3, 3) * 0.3f - palaceDecay;
         float up = Mathf.Exp(score), down = Mathf.Exp(-score);
         float wise = 22f * up, average = 45f;
         float weak = 14f * down;
-        float fatuous = 8f * down * (ruler.hasTrait("lazy") ? 2f : 1f) * (ruler.hasTrait("stupid") ? 1.5f : 1f);
-        float dissolute = 7f * down * (ruler.hasTrait("greedy") ? 2f : 1f);
+        float fatuous = 8f * down * (has("lazy") ? 2f : 1f) * (has("stupid") ? 1.5f : 1f);
+        float dissolute = 7f * down * (has("greedy") ? 2f : 1f);
         float tyrant = 4f * Mathf.Exp(-0.5f * score) *
-                       (ruler.hasTrait("evil") || ruler.hasTrait("bloodlust") || ruler.hasTrait("madness") ? 3f : 1f) *
-                       (ruler.hasTrait("paranoid") ? 1.5f : 1f);
+                       (has("evil") || has("bloodlust") || has("madness") ? 3f : 1f) *
+                       (has("paranoid") ? 1.5f : 1f);
         float roll = UnityEngine.Random.value * (wise + average + weak + fatuous + dissolute + tyrant);
         if ((roll -= wise) < 0f) return Grade.Wise;
         if ((roll -= average) < 0f) return Grade.Average;
@@ -130,11 +205,13 @@ public static class RulerQualitySystem
     private const int EarlyGenerationYears = 60;
 
     // 深宫之弊：王朝开国后出生的(生在深宫)按王朝年岁与周期压力变差；开国前后出生的头几代偏好
-    private static float PalaceDecay(Empire empire, Actor ruler)
+    private static float PalaceDecay(Empire empire, Actor ruler) =>
+        PalaceDecay(empire, Math.Max(0, (int)Math.Round((double)ruler.getAge())));
+
+    private static float PalaceDecay(Empire empire, int ruleAge)
     {
         // 分裂出的朝廷按它自己的年岁算，不把新一代算成几百年老朝的深宫子弟(见 DynasticCycleSystem.CourtAge)
         int dynastyAge = DynasticCycleSystem.CourtAge(empire);
-        int ruleAge = Math.Max(0, (int)Math.Round((double)ruler.getAge()));
         bool palaceRaised = dynastyAge > ruleAge;
         if (!palaceRaised) return -0.3f;
         // 历史周期律：立国头 60 年里长大的二三代还带着开国的家风(文景、贞观之后)，小有加成；之后随年岁、积弊变差
@@ -147,7 +224,10 @@ public static class RulerQualitySystem
 
     #region 效果
 
-    public static double CorruptionDelta(Actor ruler) => Of(ruler) switch
+    public static double CorruptionDelta(Actor ruler) => CorruptionDelta(Of(ruler));
+    public static double CorruptionDelta(PersonView ruler) => CorruptionDelta(Of(ruler));
+
+    public static double CorruptionDelta(Grade grade) => grade switch
     {
         Grade.Wise => -0.03d,
         Grade.Weak => 0.01d,
@@ -158,7 +238,10 @@ public static class RulerQualitySystem
     };
 
     // 正统里"君主在位"一项
-    public static (string key, int value) LegitimacyItem(Actor ruler) => Of(ruler) switch
+    public static (string key, int value) LegitimacyItem(Actor ruler) => LegitimacyItem(Of(ruler));
+    public static (string key, int value) LegitimacyItem(PersonView ruler) => LegitimacyItem(Of(ruler));
+
+    public static (string key, int value) LegitimacyItem(Grade grade) => grade switch
     {
         Grade.Minor => ("mandate_ruler_minor", 3),
         Grade.Wise => ("mandate_ruler_wise", 14),
@@ -170,6 +253,7 @@ public static class RulerQualitySystem
     };
 
     public static float StrainDelta(Actor ruler) => StrainDelta(Of(ruler));
+    public static float StrainDelta(PersonView ruler) => StrainDelta(Of(ruler));
 
     public static float StrainDelta(Grade grade) => grade switch
     {
@@ -183,9 +267,13 @@ public static class RulerQualitySystem
 
     // 苛政：暴虐之君
     public static float TyrannyBurden(Actor ruler) => Of(ruler) == Grade.Tyrant ? 15f : 0f;
+    public static float TyrannyBurden(PersonView ruler) => Of(ruler) == Grade.Tyrant ? 15f : 0f;
 
     // 权臣(与外戚)控制度每月多涨
-    public static int MinisterBonus(Actor ruler) => Of(ruler) switch
+    public static int MinisterBonus(Actor ruler) => MinisterBonus(Of(ruler));
+    public static int MinisterBonus(PersonView ruler) => MinisterBonus(Of(ruler));
+
+    public static int MinisterBonus(Grade grade) => grade switch
     {
         Grade.Weak or Grade.Fatuous => 2,
         Grade.Dissolute => 1,
@@ -210,9 +298,30 @@ public static class RulerQualitySystem
     public static bool WillsWarThisYear(Actor ruler)
     {
         if (ruler?.data == null) return true;
-        float will = WarWill(ruler);
+        return WillsWar(WarWill(ruler), ruler.data.id);
+    }
+
+    // 按人(没有实体的君主照人物表的特质、人物编号算；没有君主同实体为空，不拦)
+    public static bool WillsWarThisYear(PersonView ruler)
+    {
+        if (ruler.Body != null) return WillsWarThisYear(ruler.Body);
+        if (!ruler.Alive || ruler.Id <= 0) return true;
+        float will = ruler.HasTrait(RulerTraitSystem.Founder) || ruler.HasTrait(RulerTraitSystem.GreatRestorer)
+            ? 1f
+            : Of(ruler) switch
+            {
+                Grade.Wise or Grade.Tyrant => 1f,
+                Grade.Average => 0.7f,
+                Grade.Weak => 0.4f,
+                _ => 0.2f
+            };
+        return WillsWar(will, ruler.Id);
+    }
+
+    private static bool WillsWar(float will, long id)
+    {
         if (will >= 1f) return true;
-        ulong mix = unchecked((ulong)ruler.data.id * 0x9E3779B97F4A7C15UL + (ulong)Date.getCurrentYear() * 0xC2B2AE3D27D4EB4FUL);
+        ulong mix = unchecked((ulong)id * 0x9E3779B97F4A7C15UL + (ulong)Date.getCurrentYear() * 0xC2B2AE3D27D4EB4FUL);
         mix ^= mix >> 29;
         mix = unchecked(mix * 0xBF58476D1CE4E5B9UL);
         mix ^= mix >> 32;
@@ -220,9 +329,11 @@ public static class RulerQualitySystem
     }
 
     // 皇帝本人对议题的立场：荒淫、暴虐之君偏好加税，不肯赈济、整顿吏治；暴君好战，昏聩荒淫不愿对外用兵
-    public static float Stance(Actor ruler, TemporaryFactionType issue)
+    public static float Stance(Actor ruler, TemporaryFactionType issue) => Stance(Of(ruler), issue);
+    public static float Stance(PersonView ruler, TemporaryFactionType issue) => Stance(Of(ruler), issue);
+
+    public static float Stance(Grade grade, TemporaryFactionType issue)
     {
-        Grade grade = Of(ruler);
         if (grade is not (Grade.Dissolute or Grade.Tyrant or Grade.Fatuous)) return 0f;
         return issue switch
         {
@@ -239,8 +350,8 @@ public static class RulerQualitySystem
     public static void Yearly(Empire empire)
     {
         Kingdom core = empire?.CoreKingdom;
-        Actor ruler = empire?.Emperor;
-        if (core?.data == null || ruler?.data == null || Of(ruler) != Grade.Dissolute) return;
+        PersonView ruler = empire == null ? default : empire.EmperorPerson;
+        if (core?.data == null || !ruler.Alive || Of(ruler) != Grade.Dissolute) return;
         int cost = (int)Math.Min(Math.Max(0L, core.GetMoney()), (long)(StateDebtSystem.AnnualStableIncome(core) * PalaceSpending));
         if (cost > 0) core.SubMoney(cost, TreasuryCategory.Palace);
     }

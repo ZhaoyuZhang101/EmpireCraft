@@ -183,9 +183,35 @@ public static partial class TransmigrantSystem
             .OrderByDescending(CityPopulationSystem.CivilianBackground).FirstOrDefault();
         if (from == null || CityPopulationSystem.CivilianBackground(from) < SettleMinPeople) return;
         TileZone zone = FrontierZone(kingdom);
-        // 建城人只给原版建城提供物种、文化的底子：源城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就主席
-        Actor founder = from.LeaderBody() ?? kingdom.king;
-        if (zone == null || founder == null) return;
+        if (zone == null) return;
+        // 建城人只给原版建城提供物种、文化的底子：源城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就主席的实体。
+        // 主席也是纯数据人的(见 KingdomRulers；登陆后头一轮王位检查就并回了)两样都空，以前到这里直接返回，从此不再开拓：
+        // 这时从源城人口里落成一位官员去建城(同神力建城 CityPlacementSystem.Found、殖民 ColonySystem.Arrive，随国家文化，建完并回源城)，
+        // 实在落成不了才请主席出面(落成在都城，建完回都城并回)
+        int how = 0;
+        Actor founder = from.LeaderBody() ?? kingdom.RulerBody();
+        if (founder == null && KingdomRulers.DataMode(kingdom) && CityPopulationSystem.AbstractPopulationEnabled)
+        {
+            founder = CityPopulationSystem.SpawnOfficial(from, kingdom);
+            if (founder != null && (founder.isRekt() || !founder.isAlive() || founder.kingdom != kingdom))
+            {
+                if (founder.data != null && !founder.isRekt()) CityPopulationSystem.DisbandIntoPopulation(founder, from);
+                founder = null;
+            }
+            if (founder != null)
+            {
+                how = 1;
+                if (CultureService.GetNativeCultureObject(CultureService.GetRealmCulture(kingdom)) is global::Culture native &&
+                    founder.culture != native)
+                    founder.setCulture(native);
+            }
+        }
+        if (founder == null && KingdomRulers.DataMode(kingdom))
+        {
+            founder = KingdomRulerSummon.Take(kingdom, null, out bool fresh);
+            if (fresh) how = 2;
+        }
+        if (founder == null) return;
         City city;
         Landing = true;
         try
@@ -195,6 +221,16 @@ public static partial class TransmigrantSystem
         finally
         {
             Landing = false;
+            if (how != 0 && founder.data != null && !founder.isRekt() && founder.isAlive())
+            {
+                if (how == 1) CityPopulationSystem.DisbandIntoPopulation(founder, from);
+                else
+                {
+                    City capital = kingdom.capital;
+                    if (capital?.data != null && !capital.isRekt() && founder.city != capital) founder.joinCity(capital);
+                    KingdomRulerSummon.Release(founder, true);
+                }
+            }
         }
         if (city == null) return;
         kingdom.SubMoney(SettleCost, TreasuryCategory.Construction);
@@ -542,7 +578,12 @@ public static partial class TransmigrantSystem
         TransmigrantState state = Of(kingdom);
         if (state == null) return;
         foreach (SenatorSeat seat in state.seats)
-            if (seat.actor_id >= 0) SenatorIds.Add(seat.actor_id);
+        {
+            if (seat.actor_id < 0) continue;
+            // 落成、并回换了编号的先照族谱身份跟上(见 PersonOf)
+            PersonOf(seat);
+            SenatorIds.Add(seat.actor_id);
+        }
         City home = kingdom.capital;
         if (home?.data == null || home.isRekt()) return;
         foreach (SenatorSeat seat in state.seats)
@@ -552,7 +593,7 @@ public static partial class TransmigrantSystem
             if (actor?.data == null || !actor.isAlive()) continue;
             Kingdom at = actor.kingdom;
             if (at == kingdom || at != null && ColonySystem.MetropoleOf(at) == kingdom) continue;
-            if (at != null && actor.isKing()) at.removeKing();
+            if (at != null && actor.IsRulerPerson()) KingdomRulers.Vacate(at);
             // 在外任城主的卸任(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
             CityLeaderSummon.StepDown(actor);
             actor.joinCity(home);
@@ -561,6 +602,22 @@ public static partial class TransmigrantSystem
 
     // 刚掷到"真死"的元老：接下来那一次死不再掷第二回(处决、刺杀先在 BiographySystem.Kill 掷过)
     private static long _doomed = -1L;
+
+    // 按人(主席是没有实体的纯数据君主时)：先看落成过的编号，再照族谱身份认席位(落成、并回换了编号的，见 PersonOf)
+    public static bool IsSenator(PersonView person)
+    {
+        if (!person.Alive) return false;
+        if (person.Body != null && IsSenator(person.Body)) return true;
+        TransmigrantState state = Of(Active());
+        if (state == null) return false;
+        long id = person.Id, identity = person.Identity?.id ?? -1L;
+        foreach (SenatorSeat seat in state.seats)
+        {
+            if (seat.actor_id < 0) continue;
+            if (id > 0 && seat.actor_id == id || identity > 0 && seat.identity_id == identity) return true;
+        }
+        return false;
+    }
 
     public static bool IsSenator(Actor actor)
     {

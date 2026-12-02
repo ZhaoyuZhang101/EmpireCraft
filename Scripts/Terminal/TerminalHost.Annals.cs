@@ -51,7 +51,7 @@ public static partial class TerminalHost
         foreach (string token in AnnalsWant.Keys.ToList())
         {
             AnnalsWant.TryRemove(token, out _);
-            if (!SeatByToken.TryGetValue(token, out Seat seat) || seat.Ruler == null || seat.Realm == null) continue;
+            if (!SeatByToken.TryGetValue(token, out Seat seat) || !seat.Held || seat.Realm == null) continue;
             try
             {
                 AnnalsJson[token] = BuildAnnals(seat).ToString(Newtonsoft.Json.Formatting.None);
@@ -153,8 +153,8 @@ public static partial class TerminalHost
                 PersonalClanIdentity person = entry == null ? null : SpecificClanManager.PersonByActorId(entry.id);
                 if (person != null && reigns.All(found => found.person != person)) reigns.Add((person, null, person.name ?? entry.name ?? ""));
             }
-            PersonalClanIdentity self = seat.Ruler.GetPersonalIdentity();
-            if (self != null && reigns.All(found => found.person != self)) reigns.Add((self, null, self.name ?? seat.Ruler.getName()));
+            PersonalClanIdentity self = seat.Who.Identity;
+            if (self != null && reigns.All(found => found.person != self)) reigns.Add((self, null, self.name ?? seat.Who.Name));
             title = string.Format(LM.Get("lineage_chart_title"), NameOf(seat.Realm));
         }
 
@@ -219,7 +219,7 @@ public static partial class TerminalHost
             if (reignKin[i - 1] != reignKin[i] && RootOf(reignKin[i - 1]) != RootOf(reignKin[i]))
                 succession.Add(new JArray(reignKin[i - 1].Id.ToString(), reignKin[i].Id.ToString()));
 
-        PersonalClanIdentity mine = seat.Ruler.GetPersonalIdentity();
+        PersonalClanIdentity mine = seat.Who.Identity;
         var nodes = new JArray();
         int index = 0;
         foreach (Kin node in order)
@@ -290,8 +290,10 @@ public static partial class TerminalHost
     private static string LookOf(Seat seat, PersonalClanIdentity person, bool ruler)
     {
         PersonView view = PersonView.Of(person);
-        if (view.Body != null && (!ruler || view.Body == seat.Ruler)) return Look(view.Body);
-        if (!ruler && view.Alive) return Look(view, seat.Realm);
+        // 所领之君本人按族谱身份认(君主改纯数据后多半没有实体)：没有实体的也照本人画(君主穿戴、换上的衣冠，见 Look)
+        bool me = view.Alive && person != null && person == seat.Who.Identity;
+        if (view.Body != null && (!ruler || me)) return Look(view.Body);
+        if (view.Alive && (!ruler || me)) return Look(view, seat.Realm);
         string skin = view.Body != null ? SkinOf(view.Body) : SkinOf(view.Record);
         return LookText(person.sex == ActorSex.Male, person.age, ruler ? seat.Realm.IsEmpire() ? "emperor" : "king" : "commoner", seat.Realm, "", skin);
     }
@@ -345,7 +347,7 @@ public static partial class TerminalHost
     // center：以谁为中心(宗族页里点了别人就换成他，往上翻得到先祖)；空的是所领之君本人
     private static JObject ClanJson(Seat seat, Empire empire, PersonalClanIdentity center = null)
     {
-        PersonalClanIdentity me = seat.Ruler.GetPersonalIdentity();
+        PersonalClanIdentity me = seat.Who.Identity;
         PersonalClanIdentity self = center ?? me;
         if (self == null) return new JObject();
         // 做过本朝君主的人(格子描金)：按族谱身份(落成换了编号的先帝、复位之君照样认得，见 Empire.ReignPerson)
@@ -413,7 +415,7 @@ public static partial class TerminalHost
                 ["pid"] = PidOf(person)
             });
         }
-        SpecificClan clan = self._specificClan ?? seat.Ruler.GetSpecificClan();
+        SpecificClan clan = self._specificClan ?? me?._specificClan ?? seat.Body?.GetSpecificClan();
         return new JObject
         {
             ["title"] = clan?.GetDisplayName() ?? LM.Get("terminal_an_clan"),
@@ -464,7 +466,7 @@ public static partial class TerminalHost
         }
         else
         {
-            PersonalClanIdentity self = seat.Ruler.GetPersonalIdentity();
+            PersonalClanIdentity self = seat.Who.Identity;
             List<PersonalHistoryRecord> life = self?.personal_history ?? new List<PersonalHistoryRecord>();
             for (int i = life.Count - 1; i >= 0 && items.Count < HistoryCap; i--)
             {
@@ -477,7 +479,7 @@ public static partial class TerminalHost
                     ["text"] = TerminalIntel.Strip(told.content)
                 });
             }
-            title = string.Format(LM.Get("terminal_an_life_of"), seat.Ruler.getName());
+            title = string.Format(LM.Get("terminal_an_life_of"), seat.Who.Name);
         }
         return new JObject { ["title"] = title, ["sum"] = string.Format(LM.Get("terminal_an_entries"), items.Count), ["items"] = items };
     }
@@ -678,9 +680,15 @@ public static partial class TerminalHost
                 }
                 KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.get(id);
                 if (empire != null || title == null || title.isRekt() || title.title_capital == null || title.title_capital.isRekt() ||
-                    title.title_capital.kingdom != realm || realm.king == null) return LM.Get("terminal_an_need_capital");
-                realm.king.AddOwnedTitle(title);
-                realm.king.SetMainTitle(title);
+                    title.title_capital.kingdom != realm || !realm.HasRulerPerson()) return LM.Get("terminal_an_need_capital");
+                // 君主按人认：有实体的头衔照旧挂到本人名下；没有实体的君主按人记(见 TitleHolders)，主头衔跟着本国的走
+                PersonView lord = realm.RulerPerson();
+                if (lord.Body != null)
+                {
+                    lord.Body.AddOwnedTitle(title);
+                    lord.Body.SetMainTitle(title);
+                }
+                else TitleHolders.Grant(lord, title);
                 realm.SetMainTitle(title);
                 EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(realm);
                 return null;

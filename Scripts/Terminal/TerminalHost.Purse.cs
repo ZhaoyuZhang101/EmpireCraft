@@ -20,8 +20,9 @@ public static partial class TerminalHost
     private static JObject PurseJson(Seat seat)
     {
         Kingdom realm = seat.Realm;
-        Actor king = seat.Ruler;
-        if (realm?.data == null || king == null || realm.king != king) return null;
+        // 内帑是君主的私财：按人认、按人读(没有实体的君主是族谱里的钱包，见 PersonView.Money)
+        PersonView king = seat.Who;
+        if (realm?.data == null || !seat.Held || !KingdomRulers.IsRulerOf(king, realm)) return null;
         PrivyPurseData book = PrivyPurse.Book(realm);
         book.active = true;
         JArray Ledger(Dictionary<string, long> sums)
@@ -66,7 +67,7 @@ public static partial class TerminalHost
                 });
         return new JObject
         {
-            ["title"] = LM.Get("purse_title"), ["money"] = king.money, ["moneyLabel"] = LM.Get("purse_money"),
+            ["title"] = LM.Get("purse_title"), ["money"] = king.Money, ["moneyLabel"] = LM.Get("purse_money"),
             ["thisYearLabel"] = LM.Get("purse_this_year"), ["lastYearLabel"] = LM.Get("purse_last_year"),
             ["thisYear"] = Ledger(book.thisYear), ["lastYear"] = Ledger(book.lastYear), ["none"] = LM.Get("purse_none"),
             ["tierTitle"] = LM.Get("purse_tier_title"), ["tierNote"] = LM.Get("purse_tier_help"), ["tiers"] = tiers,
@@ -84,7 +85,7 @@ public static partial class TerminalHost
 
     private static bool PurseOrder(Seat seat, string id, Order made)
     {
-        if (!id.StartsWith("purse:", StringComparison.Ordinal) || seat.Realm?.king != seat.Ruler) return false;
+        if (!id.StartsWith("purse:", StringComparison.Ordinal) || !seat.Held || !KingdomRulers.IsRulerOf(seat.Who, seat.Realm)) return false;
         string[] parts = id.Split(':');
         if (parts.Length != 3) return false;
         made.Kind = "purse";
@@ -112,7 +113,7 @@ public static partial class TerminalHost
     private static string PurseExecute(Seat seat, Order order)
     {
         Kingdom realm = seat.Realm;
-        if (realm?.king == null || realm.king != seat.Ruler) return LM.Get("terminal_fail_generic");
+        if (realm?.data == null || !seat.Held || !KingdomRulers.IsRulerOf(seat.Who, realm)) return LM.Get("terminal_fail_generic");
         string[] parts = order.Arg.Split(':');
         string failed;
         switch (parts[0])

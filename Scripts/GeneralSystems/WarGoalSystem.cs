@@ -164,7 +164,7 @@ public static class WarGoalSystem
         if (war.GetEmpireWarType() == EmpireWarType.神圣 && Convertible(attacker, defender)) goal = WarGoal.改宗;
         // 扶立君主：对那国王位有血亲宣称、或对方君主年幼，又找得到人扶立
         else if (goal is WarGoal.迫使附庸 or WarGoal.割地 && strength >= InstallStrength && !defender.IsEmpire() && !WarlordEraSystem.Dependent(defender) &&
-                 (RoyalMarriageSystem.HasClaim(attacker, defender) || defender.king?.isAdult() == false) &&
+                 (RoyalMarriageSystem.HasClaim(attacker, defender) || defender.HasRulerPerson() && !defender.RulerPerson().Adult) &&
                  HasInstallCandidate(defender))
             goal = WarGoal.扶立;
         return goal;
@@ -312,7 +312,7 @@ public static class WarGoalSystem
         Religion faith = attacker.religion;
         Religion old = defender.religion;
         defender.setReligion(faith);
-        if (defender.king?.data != null && defender.king.isAlive()) defender.king.setReligion(faith);
+        RulerPersonText.SetReligion(defender.RulerPerson(), faith);
         if ((defender.GetEmpire()?.CoreKingdom ?? defender) == defender) defender.GetOrCreate().religion_converted_at = World.world.getCurWorldTime();
         int converted = 0, spared = 0;
         foreach (City city in defender.cities.ToList())
@@ -338,9 +338,9 @@ public static class WarGoalSystem
     // realize：地图上没有时从对方宗室的虚拟族人里落成一位(真要扶立时)；只看有没有人用 HasInstallCandidate
     internal static Actor InstallCandidate(Kingdom defender, bool realize = false)
     {
-        SpecificClan clan = defender?.king?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(defender.RulerPerson());
         bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                 actor != defender.king && !actor.isKing() && actor.kingdom == defender && actor.isUnitFitToRule();
+                                 !actor.IsRulerPerson() && actor.kingdom == defender && actor.isUnitFitToRule();
         Actor pick = clan?.AllAliveMembers?.Where(Fit).OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
         return pick ?? (realize ? KinRoster.RealizeFirst(VirtualInstallCandidates(defender, clan), Fit, 2) : null);
     }
@@ -355,7 +355,7 @@ public static class WarGoalSystem
     // 有没有人可扶立(连虚拟族人一起看，不落成)
     internal static bool HasInstallCandidate(Kingdom defender) =>
         InstallCandidate(defender) != null ||
-        VirtualInstallCandidates(defender, defender?.king?.GetSpecificClan()).Any();
+        VirtualInstallCandidates(defender, RulerPersonText.ClanOf(defender.RulerPerson())).Any();
 
     // 继承之战兼领不成时退为扶立(见 WarObjective.SettleWin)
     internal static bool TryInstall(Kingdom attacker, Kingdom defender) =>
@@ -378,9 +378,9 @@ public static class WarGoalSystem
             fresh = candidate != null;
         }
         if (candidate == null) return false;
-        Actor former = defender.king;
+        string formerName = defender.RulerPerson().Name;
         GraceEdictService.Crown(defender, candidate);
-        if (defender.king != candidate)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(candidate), defender))
         {
             PersonRef.Release(candidate, fresh);
             return false;
@@ -389,7 +389,7 @@ public static class WarGoalSystem
         extra.installed_by_kingdom_id = attacker.id;
         extra.installed_at = World.world.getCurWorldTime();
         TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_installed"), attacker.GetKingdomName(),
-            candidate.getName(), defender.GetKingdomName(), former?.getName() ?? ""), attacker);
+            candidate.getName(), defender.GetKingdomName(), formerName), attacker);
         return true;
     }
 
@@ -497,7 +497,7 @@ public static class WarGoalSystem
     public static bool ClaimsTitle(Kingdom realm, KingdomTitle title)
     {
         if (realm == null || title == null || title.isRekt()) return false;
-        Kingdom holder = title.main_kingdom ?? title.owner?.kingdom;
+        Kingdom holder = title.main_kingdom ?? TitleHolders.OwnerRealm(title);
         if (holder?.data != null && !holder.isRekt() && FrontSystem.Realm(holder) == realm) return true;
         if (AdminHolder(title) is Kingdom admin && FrontSystem.Realm(admin) == realm) return true;
         City capital = title.title_capital;

@@ -44,6 +44,12 @@ public static class HostageSystem
         person.Identity != null ? person.Body != null || KinRoster.Virtual(person.Identity) : person.Alive;
 
     // 是不是这个人：有族谱身份的比族谱身份(落成、并回人口换了单位编号还是这个人)，没有的比实体
+    // 同上，另一个也按人给(君主按人认：纯数据君主没有实体，见 KingdomRulers)
+    private static bool Same(PersonView person, PersonView other) =>
+        other.Exists && (person.Identity != null
+            ? other.Identity?.id == person.Identity.id
+            : person.Body != null && person.Body == other.Body);
+
     private static bool Same(PersonView person, Actor actor) =>
         actor?.data != null && (person.Identity != null
             ? actor.GetPersonalIdentity()?.id == person.Identity.id
@@ -64,7 +70,7 @@ public static class HostageSystem
         var data = subject.GetOrCreate();
         if (data.hostage_holder_id < 0L || Lord(subject)?.id != data.hostage_holder_id) return false;
         PersonView hostage = Hostage(data);
-        if (Living(hostage) && !Same(hostage, subject.king)) return true;
+        if (Living(hostage) && !Same(hostage, subject.RulerPerson())) return true;
         double crowned = data.hostage_crowned_at;
         return crowned >= 0d && World.world.getCurWorldTime() >= crowned && Date.getYearsSince(crowned) < AmityYears;
     }
@@ -73,13 +79,13 @@ public static class HostageSystem
     // 人不搬家、不落成，同储君一样不论年岁)；都不是君主本人
     private static PersonView Candidate(Kingdom subject)
     {
-        Actor king = subject.king;
+        PersonView king = subject.RulerPerson();
         PersonView heir = subject.GetHeirPerson();
         if (Living(heir) && !Same(heir, king)) return heir;
-        if (king?.data == null) return default;
-        IEnumerable<PersonView> children = KinRoster.Children(king).Select(PersonView.Of)
+        if (!king.Exists) return default;
+        IEnumerable<PersonView> children = KinRoster.Children(king.Identity, king.Body).Select(PersonView.Of)
             // 地图上没有族谱身份的子女(旧档)照原版亲子关系补上
-            .Concat((king.getChildren(false) ?? Enumerable.Empty<Actor>())
+            .Concat((king.Body?.getChildren(false) ?? Enumerable.Empty<Actor>())
                 .Where(child => child?.data != null && !child.isRekt() && child.isAlive() && child.GetPersonalIdentity() == null)
                 .Select(PersonView.Of));
         return children.Where(child => Living(child) && !Same(child, king))
@@ -150,7 +156,7 @@ public static class HostageSystem
                     Clear(data);
                     continue;
                 }
-                if (!Same(hostage, subject.king)) continue;
+                if (!Same(hostage, subject.RulerPerson())) continue;
                 // 质子回国即位
                 data.hostage_crowned_at = World.world.getCurWorldTime();
                 string lordName = lord.GetEmpire()?.GetEmpireName() ?? lord.GetKingdomName();

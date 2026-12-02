@@ -378,15 +378,17 @@ public static class TreasurySystem
     {
         kingdom.AddMoney(amount, TreasuryCategory.InternalTransfer);
         TreasuryRules.AttributeTaxTransfer(kingdom.GetOrCreate().treasury, amount, source);
-        if (!kingdom.hasKing() || kingdom.king.isRekt() || !kingdom.king.isAlive()) return;
+        // 君主按人认(纯数据君主的钱记进族谱钱包，见 PersonView.AddMoney)
+        PersonView king = kingdom.RulerPerson();
+        if (!king.Alive) return;
         var data = kingdom.GetOrCreate();
         double leak = amount * CorruptionRules.Leak(kingdom.GetCorruptionRate()) + data.tax_corruption_carry / 10000d;
         int stolen = Math.Min(amount, (int)leak);
         data.tax_corruption_carry = (int)Math.Floor((leak - stolen) * 10000d);
         if (stolen <= 0) return;
         kingdom.SubMoney(stolen, TreasuryCategory.Corruption);
-        kingdom.king.addMoney(stolen);
+        king.AddMoney(stolen);
         PrivyPurse.Note(kingdom, PrivyPurse.Graft, stolen);
-        RecordTaxCorruption(kingdom.king, stolen);
+        RecordTaxCorruption(king, stolen);
     }
 }

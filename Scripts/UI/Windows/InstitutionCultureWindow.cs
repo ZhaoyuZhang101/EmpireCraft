@@ -306,8 +306,8 @@ public class InstitutionCultureWindow : WideScrollWindow<InstitutionCultureWindo
         if (string.Equals(before, culture, StringComparison.Ordinal))
         {
             bool core = empire?.data != null && empire.CoreKingdom == kingdom && !empire.isRekt();
-            Actor king = kingdom.king != null && !kingdom.king.isRekt() && kingdom.king.isAlive() ? kingdom.king : null;
-            TranslateHelper.LogCultureReform(kingdom, core ? empire : null, king, culture, null);
+            // 按人署名(没有实体的君主也署，见 TranslateHelper.LogCultureReform 的人物版)
+            TranslateHelper.LogCultureReform(kingdom, core ? empire : null, kingdom.RulerPerson(), culture, null);
         }
         string name = culture.GetCultureTranslate();
         WorldTip.showNow(whole

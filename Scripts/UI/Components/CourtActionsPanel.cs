@@ -118,8 +118,9 @@ public static class CourtActionsPanel
     // 一国之主办得成的决议(帝国给中央，王国给本国)
     public static void RenderOptions(AutoVertLayoutGroup page, Kingdom realm, float width, Action refresh)
     {
-        Actor emperor = realm?.king;
-        if (emperor == null || !emperor.isAlive()) return;
+        // 一国之主按人认(君主改纯数据的国里原版 king 留空、君主多半没有实体，见 KingdomRulers)
+        PersonView emperor = realm.RulerPerson();
+        if (!emperor.Alive) return;
         List<DecisionSystem.Advice> all = DecisionSystem.AdviseFor(emperor);
         List<DecisionSystem.Advice> fit = all.Where(advice => advice.blocked == null).ToList();
         var card = page.BeginCard(width, "decision_scale_options", WideKit.Cyan, fit.Count + "/" + all.Count);
@@ -143,7 +144,9 @@ public static class CourtActionsPanel
             long target = advice.target;
             card.AddActionRow(width - CardPadding, (LM.Get("decision_scale_launch") + " · " + name, WideKit.Green, !busy, () =>
             {
-                string failed = DecisionSystem.Launch(emperor, id, target);
+                // 亲自发起按人办(DecisionSystem.Launch 的人物版)：纯数据君主不用为点一下落成；点的那一刻重取在位的人
+                PersonView ruler = realm.RulerPerson();
+                string failed = ruler.Alive ? DecisionSystem.Launch(ruler, id, target) : "decision_outcome_unfit";
                 Tip(failed);
                 refresh?.Invoke();
             }));
@@ -205,10 +208,11 @@ public static class CourtActionsPanel
     public static void RenderPurse(AutoVertLayoutGroup page, Kingdom core, float width, Action refresh)
     {
         Empire empire = CoreEmpire(core);
-        Actor king = core?.king;
-        if (king == null || !king.isAlive()) return;
+        // 君主按人认(见 KingdomRulers)；内帑的进出(PrivyPurse)眼下还记在君主实体身上
+        PersonView king = core.RulerPerson();
+        if (!king.Alive) return;
         PrivyPurseData book = PrivyPurse.Book(core);
-        var card = page.BeginCard(width, "purse_title", WideKit.Gold, MoneyDisplay.Format(king.money));
+        var card = page.BeginCard(width, "purse_title", WideKit.Gold, MoneyDisplay.Format(king.Money));
         string Ledger(Dictionary<string, long> sums) => string.Join(" · ",
             new[] { PrivyPurse.Allowance, PrivyPurse.Estates, PrivyPurse.Offices, PrivyPurse.Taken, PrivyPurse.Graft }
                 .Where(key => sums.TryGetValue(key, out long v) && v > 0).Select(key => LM.Get("purse_src_" + key) + " " + MoneyDisplay.Format(sums[key])));
@@ -240,7 +244,7 @@ public static class CourtActionsPanel
         if (buyable.Count == 0) card.AddParagraph(width, LM.Get("purse_land_closed"), 6, WideKit.Muted);
         else
             card.AddActionRow(width - CardPadding, buyable.Select(city => (city.data.name + " · " +
-                string.Format(LM.Get("purse_land_buy"), PrivyPurse.BuyPoints, PrivyPurse.LandPrice(city)), WideKit.Green, king.money >= PrivyPurse.LandPrice(city),
+                string.Format(LM.Get("purse_land_buy"), PrivyPurse.BuyPoints, PrivyPurse.LandPrice(city)), WideKit.Green, king.Money >= PrivyPurse.LandPrice(city),
                 (UnityEngine.Events.UnityAction)(() =>
                 {
                     Tip(PrivyPurse.BuyLand(core, city));

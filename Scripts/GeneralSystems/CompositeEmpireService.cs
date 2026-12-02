@@ -274,7 +274,7 @@ public static partial class CompositeEmpireService
     public static bool CanAdoptCentralInstitutions(Actor actor)
     {
         Kingdom kingdom = actor?.kingdom;
-        if (actor == null || kingdom == null || kingdom.isRekt() || !actor.isKing() || kingdom.king != actor ||
+        if (actor == null || kingdom == null || kingdom.isRekt() || !KingdomRulers.IsRulerOf(PersonView.Of(actor), kingdom) ||
             !kingdom.IsEmpire()) return false;
         Empire empire = kingdom.GetEmpire();
         return GetAdoptionStatus(empire).IsEligible;
@@ -457,7 +457,7 @@ public static partial class CompositeEmpireService
             if (CultureService.IsValidCulture(founderCulture)) return founderCulture;
         }
 
-        string emperorCulture = CultureService.GetActorCulture(empire?.Emperor);
+        string emperorCulture = empire == null ? "" : CultureService.GetPersonCulture(empire.EmperorPerson);
         if (IsNomadicCulture(emperorCulture)) return emperorCulture;
 
         string survivingNomadicCulture = EmpirePopulation.Enumerate(empire?.kingdoms_hashset)
@@ -558,11 +558,12 @@ public static partial class CompositeEmpireService
             loaded.SetAllowDiplomacy(false);
             loaded.SetLeaderSelectMethod(LeaderSelectMethod.Exam);
         }
-        else if (delegatedTitle != null && !delegatedTitle.isRekt() && member.hasKing())
+        else if (delegatedTitle != null && !delegatedTitle.isRekt() && member.HasRulerPerson())
         {
             delegatedTitle.EndJurisdiction(member, KingdomTitle.JurisdictionAdministration);
             member.GetOrCreate().AdministrativeTitle = -1L;
-            member.king.AddOwnedTitle(delegatedTitle);
+            // 头衔按人记(见 TitleHolders)：封国之君没有实体也拿得到行政法理当主头衔
+            TitleHolders.Grant(member.RulerPerson(), delegatedTitle);
             member.SetMainTitle(delegatedTitle);
             member.ReconcileMainTitle(new[] { delegatedTitle });
         }
@@ -714,7 +715,7 @@ public static partial class CompositeEmpireService
         bool integrated = string.Equals(rulingCulture, institutionalCulture, StringComparison.Ordinal);
         if (!integrated) UpdateRoute(empire, rulingCulture, institutionalCulture, rulingShare);
         int route = GetRoute(empire);
-        string emperorCulture = CultureService.GetActorCulture(empire.Emperor);
+        string emperorCulture = CultureService.GetPersonCulture(empire.EmperorPerson);
         bool emperorUsesRuling = string.Equals(emperorCulture, rulingCulture, StringComparison.Ordinal);
         bool emperorUsesInstitution = string.Equals(emperorCulture, institutionalCulture, StringComparison.Ordinal);
 
@@ -949,7 +950,7 @@ public static partial class CompositeEmpireService
         if (!string.IsNullOrWhiteSpace(mainHistoricName))
             return NewNameCandidate(mainHistoricName, "main_title_history");
 
-        City seat = empire.Emperor?.city;
+        City seat = empire.EmperorPerson.City;
         if (seat == null || seat.isRekt()) seat = empire.CoreKingdom.capital;
 
         List<KingdomTitle> culturalCoreTitles = EmpireCoreManager.EmpireCores.Values

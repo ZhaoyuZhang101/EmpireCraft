@@ -87,8 +87,10 @@ public static class PrivyPurse
 
     private static void Credit(Kingdom realm, string source, int amount)
     {
-        if (amount <= 0 || realm?.king == null) return;
-        realm.king.addMoney(amount);
+        // 内帑记在君主本人身上(纯数据君主记进族谱钱包，见 PersonView.AddMoney)
+        PersonView king = realm.RulerPerson();
+        if (amount <= 0 || !king.Exists) return;
+        king.AddMoney(amount);
         Note(realm, source, amount);
     }
 
@@ -113,7 +115,7 @@ public static class PrivyPurse
         foreach (PrivyPurseData data in Books.Values.ToArray())
         {
             Kingdom realm = World.world.kingdoms.get(data.kingdom);
-            if (!data.active || realm?.data == null || realm.isRekt() || realm.king == null || !realm.king.isAlive()) continue;
+            if (!data.active || realm?.data == null || realm.isRekt() || !realm.RulerPerson().Alive) continue;
             Roll(data);
             if (data.tier > 0)
             {
@@ -138,7 +140,7 @@ public static class PrivyPurse
     public static float RoyalLand(Kingdom realm, out List<(City city, float share)> holdings)
     {
         holdings = new List<(City, float)>();
-        SpecificClan clan = realm?.king?.GetSpecificClan();
+        SpecificClan clan = RulerPersonText.ClanOf(realm.RulerPerson());
         if (clan == null || realm.cities == null) return 0f;
         float total = 0f;
         foreach (City city in realm.cities)
@@ -179,19 +181,19 @@ public static class PrivyPurse
     public static int LandPrice(City city) => Mathf.CeilToInt(LandEconomySystem.LandPrice(BuyPoints));
 
     public static bool CanBuyLand(Kingdom realm, City city) =>
-        city?.data != null && !city.isRekt() && city.kingdom == realm && realm?.king?.GetSpecificClan() != null &&
+        city?.data != null && !city.isRekt() && city.kingdom == realm && RulerPersonText.ClanOf(realm.RulerPerson()) != null &&
         CityPopulationSystem.AbstractPopulationEnabled && LandEconomySystem.IsLandMarketOpen(realm);
 
     public static string BuyLand(Kingdom realm, City city)
     {
-        Actor king = realm?.king;
+        PersonView king = realm.RulerPerson();
         if (!CanBuyLand(realm, city)) return "purse_land_closed";
         int price = LandPrice(city);
-        if (king.money < price) return "purse_poor";
-        float got = LandEconomySystem.AnnexForClan(city, king.GetSpecificClan(), BuyPoints);
+        if (king.Money < price) return "purse_poor";
+        float got = LandEconomySystem.AnnexForClan(city, RulerPersonText.ClanOf(king), BuyPoints);
         if (got <= 0f) return "purse_land_none";
         int paid = Mathf.CeilToInt(LandEconomySystem.LandPrice(got));
-        king.spendMoney(paid);
+        king.AddMoney(-paid);
         LandEconomySystem.PaySellers(city, paid);
         return null;
     }
@@ -222,7 +224,7 @@ public static class PrivyPurse
         buyer = null;
         Kingdom realm = empire?.CoreKingdom;
         List<OfficeObject> all = empire?.data?.centerOffice?.GetAllOffices(empire);
-        if (realm?.king == null || all == null || slot < 0 || slot >= all.Count || all[slot] == null) return "purse_fail";
+        if (!realm.HasRulerPerson() || all == null || slot < 0 || slot >= all.Count || all[slot] == null) return "purse_fail";
         if (all[slot].GetHolder().Alive) return "purse_office_taken";
         OfficeObject office = all[slot];
         if (VacantOffices(empire).All(found => found.slot != slot)) return "purse_fail";
@@ -249,8 +251,8 @@ public static class PrivyPurse
     {
         exposed = false;
         taken = TakeAmount(realm, share);
-        Actor king = realm?.king;
-        if (king == null || taken <= 0) return "purse_poor";
+        PersonView king = realm.RulerPerson();
+        if (!king.Exists || taken <= 0) return "purse_poor";
         if (!TreasurySystem.TrySpend(realm, taken, TreasuryCategory.Corruption, false)) return "purse_poor";
         Credit(realm, Taken, taken);
         EmpireLawSystem.AddCrimeAmount(king, LawType.贪污, taken);

@@ -39,16 +39,17 @@ public static class ThroneSuspicion
         if (record == null || !actor.Alive || record.rank < TalentRank.Famous || actor.IsKing) return;
         Kingdom kingdom = actor.Kingdom;
         Empire empire = kingdom?.GetEmpire();
-        Actor ruler = empire?.Emperor ?? kingdom?.king;
-        if (ruler?.data == null || !ruler.isAlive() || ruler == actor.Body || IsHeir(kingdom, actor)) return;
-        if (record.suspicion_ruler_id != ruler.id)
+        // 君上按人认(纯数据君主没有实体，名望、性情读人物视图)
+        PersonView ruler = empire != null && empire.HasEmperorPerson() ? empire.EmperorPerson : kingdom.RulerPerson();
+        if (!ruler.Alive || ruler.Id == actor.Id || IsHeir(kingdom, actor)) return;
+        if (record.suspicion_ruler_id != ruler.Id)
         {
             record.suspicion *= 0.5f;
-            record.suspicion_ruler_id = ruler.id;
+            record.suspicion_ruler_id = ruler.Id;
         }
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);
         float gain = (record.rank == TalentRank.Pillar ? 8f : 4f) *
-                     Mathf.Clamp(actor.Renown / Mathf.Max(1f, ruler.renown), 0.5f, 3f) *
+                     Mathf.Clamp(actor.Renown / Mathf.Max(1f, ruler.Renown), 0.5f, 3f) *
                      grade switch
                      {
                          RulerQualitySystem.Grade.Wise => 0.4f,
@@ -57,13 +58,26 @@ public static class ThroneSuspicion
                          RulerQualitySystem.Grade.Tyrant => 2f,
                          _ => 1f
                      } *
-                     (ruler.hasTrait("paranoid") ? 1.5f : 1f) * (CorpsSystem.IsGeneral(actor) ? 1.3f : 1f);
+                     (ruler.HasTrait("paranoid") ? 1.5f : 1f) * (CorpsSystem.IsGeneral(actor) ? 1.3f : 1f);
         record.suspicion += gain;
         if (record.suspicion < Full) return;
         record.suspicion = 0f;
         try
         {
-            Resolve(record, actor, ruler, kingdom, empire, grade);
+            // 要君上本人出面处置(劝退、罢黜、问斩、逼反)：纯数据君主这时落成，办完并回(见 KingdomRulerSummon)
+            bool freshLord;
+            Actor lordBody = empire != null && empire.HasEmperorPerson()
+                ? KingdomRulerSummon.Take(empire, null, out freshLord)
+                : KingdomRulerSummon.Take(kingdom, null, out freshLord);
+            if (lordBody == null) return;
+            try
+            {
+                Resolve(record, actor, lordBody, kingdom, empire, grade);
+            }
+            finally
+            {
+                if (lordBody.isAlive()) KingdomRulerSummon.Release(lordBody, freshLord);
+            }
         }
         catch (Exception exception)
         {
@@ -172,7 +186,7 @@ public static class ThroneSuspicion
         {
             if (person.Identity == null) return false;
             actor = KinRoster.RealizeFirst(new[] { person.Identity },
-                candidate => candidate.CanFoundCivKingdom() && !candidate.isKing() && candidate.kingdom == kingdom, 1);
+                candidate => candidate.CanFoundCivKingdom() && !candidate.IsRulerPerson() && candidate.kingdom == kingdom, 1);
             realized = actor != null;
         }
         if (actor == null || !actor.CanFoundCivKingdom()) return false;

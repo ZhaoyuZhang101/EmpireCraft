@@ -56,7 +56,7 @@ public static class FallenEmpireRecords
         int recorded = empire.data.history?.Sum(history => history?.total_time ?? 0) ?? 0;
         int years = known && established > 0 ? Date.getYearsSince(established) + 1 : recorded;
         string ruler = last?.emperor;
-        if (string.IsNullOrWhiteSpace(ruler)) ruler = empire.Emperor?.getName() ?? "";
+        if (string.IsNullOrWhiteSpace(ruler)) ruler = empire.EmperorPerson.Name;
         string name = "";
         try
         {

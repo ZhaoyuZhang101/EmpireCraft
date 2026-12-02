@@ -33,6 +33,9 @@ public class KingdomTitleData: MetaObjectData
     public double title_controlled_rate = 0.9;
 
     public long owner = -1L;
+    // 主人的族谱身份(2026-12-02 头衔按人，见 TitleHolders)：主人并回人口没有实体了、再落成换了编号，都按它认
+    public long owner_identity = -1L;
+    public bool ShouldSerializeowner_identity() => owner_identity > 0;
     public string province_name { get; set; }
     // 名字照地名起的(城名、当时所属行政区的名字)：王国照旧可以这么叫，称帝时不拿它当帝国号(见 RealmNamingSystem.PlaceTitle)
     public bool place_name;

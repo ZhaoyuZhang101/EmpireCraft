@@ -586,8 +586,9 @@ public static partial class CompanySystem
         return clans;
     }
 
-    private static Actor Ruler(CompanyRealm realm) =>
-        realm.Empire != null ? RepublicSystem.IsRepublic(realm.Empire) ? null : realm.Empire.Emperor : realm.Kingdom?.king;
+    // 君主按人认(纯数据君主没有实体，见 KingdomRulers)
+    private static PersonView Ruler(CompanyRealm realm) =>
+        realm.Empire != null ? RepublicSystem.IsRepublic(realm.Empire) ? default : realm.Empire.EmperorPerson : realm.Kingdom.RulerPerson();
 
     // 每年(商号的年代)：捐纳助饷
     private static void Donations(CompanyRealm realm, List<CompanyData> own, double now)
@@ -661,7 +662,7 @@ public static partial class CompanySystem
         Kingdom core = realm.Core;
         if (core == null || !RealmForm(realm).guild) return;
         if (core.GetTreasuryBalance() > 0L && !CityStabilitySystem.HasArrears(core)) return;
-        Actor ruler = Ruler(realm);
+        PersonView ruler = Ruler(realm);
         float chance = K.confiscate_chance * (RulerQualitySystem.IsBad(ruler) ? 2f : 1f);
         if (UnityEngine.Random.value >= chance) return;
         CompanyData target = own.Where(company => !company.state && company.foreign_empire_id < 0 && company.capital > 0f && !Protected(company))
@@ -681,7 +682,7 @@ public static partial class CompanySystem
         return null;
     }
 
-    private static void Confiscate(CompanyRealm realm, CompanyData company, Actor ruler, List<CompanyData> own)
+    private static void Confiscate(CompanyRealm realm, CompanyData company, PersonView ruler, List<CompanyData> own)
     {
         int seized = Mathf.FloorToInt(Mathf.Max(0f, company.capital));
         // 东家本族是大家族的，门第受挫(见 GentrySystem.OnFortuneSeized)
@@ -691,8 +692,8 @@ public static partial class CompanySystem
         string who = owner?.name ?? company.owner_name;
         string text = string.Format(LM.Get("company_confiscated_history"), realm.Name, company.name, who, seized);
         Bio(owner, "company_bio_confiscated", company.name, seized);
-        if (LivingActor(owner) is { } victim && ruler?.data != null && !ruler.isRekt() && ruler.isAlive())
-            PersonalTieSystem.MakeRivals(victim, ruler, "confiscated");
+        if (LivingActor(owner) is { } victim && ruler.Alive)
+            PersonalTieSystem.MakeRivals(PersonView.Of(victim), ruler, "confiscated");
         company.capital = 0f;
         company.reputation = 10f;
         company.listed = false;

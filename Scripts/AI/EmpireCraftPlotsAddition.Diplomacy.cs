@@ -149,8 +149,8 @@ public static class DiplomacySchemes
         if (!realm.hasAlliance()) return false;
         foreach (Kingdom ally in realm.getAlliance().kingdoms_hashset)
         {
-            Actor king = ally == realm ? null : ally?.king;
-            if (king != null && (Schemes.Running(king, DeclareWar) || Schemes.Running(king, "empirecraft_war"))) return true;
+            PersonView king = ally == realm || ally == null ? default : ally.RulerPerson();
+            if (king.Exists && (Schemes.Running(king, DeclareWar) || Schemes.Running(king, "empirecraft_war"))) return true;
         }
         return false;
     }

@@ -44,15 +44,16 @@ public class TempFac_恢复圣地 : TemporaryFaction
     {
         // 由城主出面立国；无小人模式下城里可能没有合适的实体，以前直接拿第一个单位(可能是船，或者没有)
         static bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                        !actor.isKing() && !CityPopulationSystem.IsVehicle(actor);
+                                        !actor.IsRulerPerson() && !CityPopulationSystem.IsVehicle(actor);
         // 城主纯净地图下多是纯数据人(见 CityLeaders)：立国那一刻才落成，没立成并回人口
         Actor founder = CityLeaderSummon.Take(city, Fit, out bool fresh) ?? city.units?.FirstOrDefault(Fit);
-        if (founder == null) return null;
+        // 一个实体都没有：君主改纯数据的世界里照样立(不要实体的建国，见 KingdomFounding)，没启用的不立
+        if (founder == null && !KingdomFounding.Available(city)) return null;
         // 立国即入帝国：受命立国，不许自立的闸放行(见 SecessionGate)
         var kingdom = SecessionGate.Sanctioned(() => city.makeOwnKingdom(founder));
         if (kingdom == null)
         {
-            CityLeaderSummon.Release(founder, fresh);
+            if (founder != null) CityLeaderSummon.Release(founder, fresh);
             return null;
         }
         empire.join(kingdom, pForce:true);
@@ -60,7 +61,7 @@ public class TempFac_恢复圣地 : TemporaryFaction
         if (title != null)
         {
             kingdom.SetMainTitle(title);
-            kingdom.king?.AddOwnedTitle(title);
+            TitleHolders.Grant(kingdom.RulerPerson(), title);
             kingdom.ReconcileMainTitle(new[] { title });
         }
         empire.SynchronizeLandedLegalTitles(kingdom);

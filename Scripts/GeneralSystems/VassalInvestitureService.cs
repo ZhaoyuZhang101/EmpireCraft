@@ -141,7 +141,7 @@ public static class VassalInvestitureService
         Empire empire = vassal.GetEmpire();
         if (empire == null || empire.isRekt() || empire.IsArchived() || empire.CoreKingdom == null ||
             empire.CoreKingdom.isRekt() || empire.CoreKingdom == vassal) return;
-        if (heir == null || heir.isRekt() || !heir.isAlive() || vassal.king != heir) return;
+        if (heir == null || heir.isRekt() || !heir.isAlive() || !KingdomRulers.IsRulerOf(PersonView.Of(heir), vassal)) return;
 
         EvaluateKingdom(empire, vassal, out float authority, out float autonomy);
         InvestitureMode mode = Evaluate(authority, autonomy, IsSelfSuccessionEnacted(empire));
@@ -232,9 +232,9 @@ public static class VassalInvestitureService
         }
         else
         {
-            vassal.setKing(replacement);
+            KingdomRulers.Appoint(vassal, replacement);
         }
-        return vassal.king == replacement;
+        return KingdomRulers.IsRulerOf(PersonView.Of(replacement), vassal);
     }
 
     #endregion
@@ -310,7 +310,7 @@ public static class VassalInvestitureService
         {
             Actor replacement = data.investiture_replacement_id > 0 ? World.world.units.get(data.investiture_replacement_id) : null;
             bool realized = false;
-            if (replacement == null || replacement.isRekt() || !replacement.isAlive() || replacement.isKing())
+            if (replacement == null || replacement.isRekt() || !replacement.isAlive() || replacement.IsRulerPerson())
                 // 先立开战时宣布的那一位(没有实体的这时落成复核)，不成再照先后换人
                 replacement = FindReplacement(empire, heir, heirIdentity, out realized,
                     DecodeReplacement(data.investiture_replacement_id));
@@ -326,7 +326,7 @@ public static class VassalInvestitureService
         // 封国守住了(或者帝国胜了却找不到人可立)：天子只能承认，封国此后三十年更加自主
         vassal.GetOrCreate().investiture_defiance_victory_timestamp = World.world.getCurWorldTime();
         empire.AddMandate(-5);
-        Record(empire, vassal, vassal.king, "investiture_defiance_vassal_won_history", vassal.king?.getName() ?? heirName,
+        Record(empire, vassal, vassal.RulerBody(), "investiture_defiance_vassal_won_history", RulerPersonText.NameOr(vassal.RulerPerson(), heirName),
             vassalName);
     }
 
@@ -393,7 +393,7 @@ public static class VassalInvestitureService
             .Select(item => item.Item2).Where(IsAvailable).OrderBy(identity => identity.rank);
 
         heirIdentity ??= heir?.GetPersonalIdentity();
-        PersonalClanIdentity emperorIdentity = empire.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = empire.EmperorPerson.Identity;
         IEnumerable<PersonalClanIdentity> result = Enumerable.Empty<PersonalClanIdentity>();
         if (heirIdentity != null) result = result.Concat(Ordered(SpecificClanManager.GetSiblingsWithRelation(heirIdentity)));
         if (emperorIdentity != null)
@@ -405,7 +405,7 @@ public static class VassalInvestitureService
     // 地图上的人能不能改立为封国之君
     private static bool ReplacementFit(Empire empire, Actor heir, Actor actor)
     {
-        if (actor == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || heir != null && actor == heir) return false;
+        if (actor == null || actor.isRekt() || !actor.isAlive() || actor.IsRulerPerson() || heir != null && actor == heir) return false;
         PersonalClanIdentity identity = actor.GetPersonalIdentity();
         return identity != null && actor.id != (empire.CoreKingdom?.GetHeir()?.id ?? -1L) && identity.CanHeir() &&
                actor.kingdom?.GetEmpire() == empire && !actor.HasVirtualEnfeoff(empire);

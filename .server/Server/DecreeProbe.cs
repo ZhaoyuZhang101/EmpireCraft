@@ -31,7 +31,9 @@ internal static class DecreeProbe
         foreach (Kingdom realm in world.kingdoms.list.Where(realm => realm?.data != null && realm.isAlive() && !realm.wild)
                      .OrderByDescending(realm => realm.cities.Count).ToList())
         {
-            Actor ruler = realm.king;
+            // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)：要点城的大政、亲自发起眼下只收实体，这里先落成，
+            // 一项都没发起成的并回(发起成的留着，闲下来由王位检查并回)
+            Actor ruler = KingdomRulerSummon.Take(realm, null, out bool fresh);
             if (ruler == null || !ruler.isAlive()) continue;
             List<DecisionSystem.Advice> advices;
             try
@@ -41,6 +43,7 @@ internal static class DecreeProbe
             catch (Exception exception)
             {
                 Console.WriteLine("  [大政] " + realm.name + " 过秤出错: " + exception.Message);
+                KingdomRulerSummon.Release(ruler, fresh);
                 continue;
             }
             foreach (IGrouping<string, DecisionSystem.Advice> group in advices.Where(advice => RulerDecrees.IsManual(advice.id)).GroupBy(advice => advice.id))
@@ -64,6 +67,7 @@ internal static class DecreeProbe
                 Cases.Add(made);
                 busy.Add(ruler.id);
             }
+            if (!busy.Contains(ruler.id)) KingdomRulerSummon.Release(ruler, fresh);
         }
         foreach (KeyValuePair<string, Dictionary<string, int>> pair in tally)
             Console.WriteLine("  [大政] " + pair.Key + "：" + string.Join("，", pair.Value.OrderByDescending(state => state.Value).Select(state => state.Key + " " + state.Value + " 国")));
@@ -83,7 +87,7 @@ internal static class DecreeProbe
             RulerDecrees.MoveCapital
         };
         foreach (string id in order)
-        foreach (Kingdom realm in world.kingdoms.list.Where(realm => realm?.data != null && realm.isAlive() && !realm.wild && realm.king != null)
+        foreach (Kingdom realm in world.kingdoms.list.Where(realm => realm?.data != null && realm.isAlive() && !realm.wild && realm.HasRulerPerson())
                      .OrderByDescending(realm => realm.cities.Count).ToList())
         {
             if (done.Contains(id) || used.Contains(realm.id)) continue;
@@ -115,17 +119,32 @@ internal static class DecreeProbe
             Console.WriteLine("  [大政·诊断] " + core.name + "：权威 " + RulerDecrees.Authority(core) + "，政体 " + core.GetRegime()?.type + "，华夏 " +
                               RealmNamingSystem.IsHuaxia(empire) + "，上回改制 " + core.GetSystemChangeYear() + " 年前，领土战争 " + empire.HasTerritorialWar() +
                               "；内阁节点 " + Node("设立内阁") + "；郡县节点 " + Node("转天朝制度") + "；改划 " +
-                              (core.king != null && AdministrationReorganizationSystem.CanPropose(core.king) ? "可" : "不可"));
+                              (CanReorganize(core) ? "可" : "不可"));
         }
         RulerDecrees.ProbeIgnoresAuthority = false;
+    }
+
+    // 改划行政区眼下只收实体：纯数据君主落成来问一句，问完并回
+    private static bool CanReorganize(Kingdom core)
+    {
+        Actor lord = KingdomRulerSummon.Take(core, null, out bool fresh);
+        bool can = lord != null && AdministrationReorganizationSystem.CanPropose(lord);
+        KingdomRulerSummon.Release(lord, fresh);
+        return can;
     }
 
     private static bool Run(MapBox world, Kingdom realm, string id, out string outcome)
     {
         outcome = "条件不合";
-        Actor ruler = realm.king;
         PlotAsset def = DecisionSystem.Def(id);
-        if (def == null || ruler == null || !ruler.isAlive() || Schemes.Busy(ruler)) return false;
+        if (def == null || Schemes.Busy(realm.RulerPerson())) return false;
+        // 施行要君主本人(实体)：纯数据君主这时落成，试完并回
+        Actor ruler = KingdomRulerSummon.Take(realm, null, out bool fresh);
+        if (ruler == null || !ruler.isAlive())
+        {
+            KingdomRulerSummon.Release(ruler, fresh);
+            return false;
+        }
         Plot plot = null;
         try
         {
@@ -169,6 +188,7 @@ internal static class DecreeProbe
                 if (plot.isActive()) plot.setAlive(false);
                 if (ruler.plot == plot) ruler.leavePlot();
             }
+            KingdomRulerSummon.Release(ruler, fresh);
         }
     }
 
@@ -179,7 +199,9 @@ internal static class DecreeProbe
             Kingdom realm = item.Realm;
             Empire empire = realm.isAlive() ? realm.GetEmpire() : null;
             string outcome;
-            bool pending = item.Ruler.isAlive() && Schemes.Running(item.Ruler, item.Id);
+            // 发起时落成的君主后来多半并回了人口(编号会换)：照眼下在位的人认
+            PersonView reigning = realm.isAlive() ? realm.RulerPerson() : default;
+            bool pending = reigning.Alive && Schemes.Running(reigning, item.Id);
             switch (item.Id)
             {
                 case RulerDecrees.MoveCapital:

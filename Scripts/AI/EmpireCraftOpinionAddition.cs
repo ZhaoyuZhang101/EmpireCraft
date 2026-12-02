@@ -1,4 +1,5 @@
-﻿using EmpireCraft.Scripts.GameClassExtensions;
+﻿using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using NeoModLoader.services;
 using System;
@@ -16,6 +17,9 @@ public static class EmpireCraftOpinionAddition
     public static void init()
     {
         OpinionLibrary opl = AssetManager.opinion_library;
+        // 原版按君主算的七项好感(对方君主外交、我方君主脾性、同种异种、特质相性、亚种、同族、幼主)：君主改纯数据的国
+        // Kingdom.king 空着，按君主这个人照原版算法补(见 KingdomRulerBonus)
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.WrapVanillaOpinion();
         // 神力修正的好感(外交界面，见 DiplomacyActions.GodOpinion)
         opl.add(new OpinionAsset
         {
@@ -198,9 +202,12 @@ public static class EmpireCraftOpinionAddition
                 int result = 0;
                 if (pMain.IsInSameEmpire(pTarget))
                 {
-                    if ((pMain?.king?.HasFaction()??false)&&(pTarget?.king?.HasFaction()??false))
+                    // 两国君主各自的派系按人认(君主改纯数据后 king 留空，见 KingdomRulers)
+                    PersonView mainRuler = pMain.RulerPerson(), targetRuler = pTarget.RulerPerson();
+                    Empire shared = pMain.GetEmpire();
+                    if (RulerViews.HasFaction(mainRuler, shared) && RulerViews.HasFaction(targetRuler, shared))
                     {
-                        if (pMain.king.GetFaction() != pTarget.king.GetFaction())
+                        if (RulerViews.FactionOf(mainRuler, shared) != RulerViews.FactionOf(targetRuler, shared))
                         {
                             // 前现代分封的不同派系是有限的政见分歧，不能单项压过全部正统贡献。
                             result = EmpireCraft.Scripts.GeneralSystems.ModernLegitimacy.Applies(pMain.GetEmpire()) ? -300 : -30;
@@ -318,7 +325,7 @@ public static class EmpireCraftOpinionAddition
             calc = delegate (Kingdom pMain, Kingdom pTarget)
             {
                 int result = 0;
-                if (!pMain.IsInSameEmpire(pTarget)&&pMain.IsEmpire()&&pTarget.IsEmpire()&&pMain.getSpecies()==pTarget.getSpecies()&&pMain.king!=pTarget.king)
+                if (!pMain.IsInSameEmpire(pTarget)&&pMain.IsEmpire()&&pTarget.IsEmpire()&&pMain.getSpecies()==pTarget.getSpecies()&&RulerViews.RulerId(pMain)!=RulerViews.RulerId(pTarget))
                 {
                     // 同一文明势不两立；不同文明按远近相忌、通好的不忌(见 GreatPowerDiplomacy)
                     result = EmpireCraft.Scripts.GeneralSystems.GreatPowerDiplomacy.EmperorRivalry(pMain, pTarget);
@@ -368,7 +375,8 @@ public static class EmpireCraftOpinionAddition
             calc = delegate (Kingdom pMain, Kingdom pTarget)
             {
                 int result = 0;
-                if (pMain.king == pTarget.king&&!pMain.king.isRekt())
+                long sameRulerId = RulerViews.RulerId(pMain);
+                if (sameRulerId > 0 && sameRulerId == RulerViews.RulerId(pTarget))
                 {
                     result = 999;
                 }

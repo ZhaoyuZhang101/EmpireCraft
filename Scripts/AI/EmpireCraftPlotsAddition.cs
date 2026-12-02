@@ -266,9 +266,10 @@ namespace EmpireCraft.Scripts.AI
 
         private static bool CanContinueKingdomGetTitlePlot(SchemeContext ctx)
         {
-            Actor king = Ruler(ctx);
-            if (king == null || !ctx.Realm.CanPursueDeJureTitle()) return false;
-            return king.canTakeTitle();
+            // 头衔按人(见 TitleHolders)：君主没有实体也判得了
+            PersonView king = RulerOf(ctx);
+            if (!king.Exists || !ctx.Realm.CanPursueDeJureTitle()) return false;
+            return TitleHolders.CanTake(king);
         }
 
         private static Kingdom FindTitleReclamationTarget(Empire empire) => empire?.kingdoms_list.Find(kingdom =>
@@ -283,10 +284,19 @@ namespace EmpireCraft.Scripts.AI
             if (empire == null || empire.isRekt() || empire.IsArchived() || faction == null) return null;
             int renown = ctx.Person.Renown;
             return empire.kingdoms_list?.Find(target => target != null && !target.isRekt() &&
-                target != source && target.GetEmpire() == empire && target.king != null && target.king.isAlive() &&
-                EmpireLawSystem.CanEnforceLawInEmpireScope(target.king, source) &&
-                target.king.GetFaction() != faction && target.king.renown / 2 < renown &&
-                target.king.GetViolateValue() >= 0);
+                target != source && target.GetEmpire() == empire && Exposable(target.RulerPerson(), source, empire, faction, renown));
+        }
+
+        // 被举发的别国之主按人认(君主改纯数据后没有实体：派系、名望、违法值读人物表与扩展数据)
+        private static bool Exposable(PersonView accused, Kingdom source, Empire empire, FixedFaction faction, int renown)
+        {
+            if (!accused.Alive) return false;
+            if (accused.Body is Actor body)
+                return EmpireLawSystem.CanEnforceLawInEmpireScope(body, source) && body.GetFaction() != faction &&
+                       body.renown / 2 < renown && body.GetViolateValue() >= 0;
+            return EmpireLawSystem.CanEnforceLawInEmpireScope(accused, source) &&
+                   FactionPeople.FactionOf(accused, empire) != faction && accused.Renown / 2 < renown &&
+                   (accused.GetIdentity()?.ViolateLevel ?? -1) >= 0;
         }
 
         private static bool CanRunTributaryTitlePetition(SchemeContext ctx)
@@ -299,14 +309,9 @@ namespace EmpireCraft.Scripts.AI
         // 这人当着君主的各国(共主一身兼领几国)
         private static List<Kingdom> GetKingdomsRuledBy(PersonView person)
         {
-            List<Kingdom> result = new List<Kingdom>();
-            if (!person.Alive || World.world?.kingdoms == null) return result;
-            long id = person.Id;
-            foreach (Kingdom kingdom in World.world.kingdoms)
-            {
-                if (kingdom?.king?.data != null && kingdom.king.data.id == id) result.Add(kingdom);
-            }
-            return result;
+            // 按人认(纯数据君主兼领的国也算，见 KingdomRulers.RealmsOf)
+            if (!person.Alive || World.world?.kingdoms == null) return new List<Kingdom>();
+            return KingdomRulers.RealmsOf(person);
         }
 
         private static Empire FindTakenAllianceEmpireCandidate(Kingdom kingdom, bool requireGoodOpinion)
@@ -443,8 +448,8 @@ namespace EmpireCraft.Scripts.AI
                 Forcible = ctx => !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(ctx.Realm) &&
                                   EmpireFormationService.HasImperialRule(ctx.Realm),
                 // 筹备期：打败仗、国库转负、被同文化别国超过、不再满足路线都会让称帝失败(进入冷却)
-                Continue = ctx => Ruler(ctx) is Actor king && EmpireFormationService.ShouldContinuePreparation(king),
-                Execute = ctx => Ruler(ctx) is Actor king && BecomeEmpireAndStartEnfeoff(king)
+                Continue = ctx => ctx.RulesRealm && EmpireFormationService.ShouldContinuePreparation(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, BecomeEmpireAndStartEnfeoff)
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -460,7 +465,7 @@ namespace EmpireCraft.Scripts.AI
             {
                 Possible = ctx => ctx.RulesRealm && ImperialLegitimacyChallengeService.TryFindTarget(ctx.Realm, out _),
                 Continue = ctx => ctx.RulesRealm && ImperialLegitimacyChallengeService.TryFindTarget(ctx.Realm, out _),
-                Execute = ctx => Ruler(ctx) is Actor king && ImperialLegitimacyChallengeService.StartChallenge(king)
+                Execute = ctx => ByRuler(ctx, ImperialLegitimacyChallengeService.StartChallenge)
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -476,7 +481,7 @@ namespace EmpireCraft.Scripts.AI
             {
                 Possible = CanAdoptCentralInstitutions,
                 Continue = CanAdoptCentralInstitutions,
-                Execute = ctx => Ruler(ctx) is Actor king && CompositeEmpireService.AdoptCentralInstitutions(king)
+                Execute = ctx => ByRuler(ctx, CompositeEmpireService.AdoptCentralInstitutions)
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -494,18 +499,17 @@ namespace EmpireCraft.Scripts.AI
                 Continue = ctx => CanCombineKingdoms(ctx, requireCapitalTitle: false),
                 Execute = ctx =>
                 {
-                    Actor king = Ruler(ctx);
-                    if (king == null) return false;
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
                     List<Kingdom> allKingdoms = GetKingdomsRuledBy(ctx.Person);
                     if (allKingdoms.Count < 2) return false;
 
                     // 1. 帝国核心优先
                     Kingdom mainKingdom = allKingdoms.Find(k => k.IsInEmpire() && k.GetEmpire()?.CoreKingdom == k);
                     // 2. 其次主头衔首府所在的国
-                    if (mainKingdom == null && king.HasTitle())
+                    if (mainKingdom == null && TitleHolders.MainTitle(king) is KingdomTitle title)
                     {
-                        var title = ModClass.KINGDOM_TITLE_MANAGER.get(king.GetOwnedTitle()[0]);
-                        if (title?.title_capital?.kingdom?.king == king) mainKingdom = title.title_capital.kingdom;
+                        if (title.title_capital?.kingdom is Kingdom seat && KingdomRulers.IsRulerOf(ctx.Person, seat)) mainKingdom = seat;
                     }
                     // 3. 再次本国
                     mainKingdom ??= ctx.Realm;
@@ -520,7 +524,12 @@ namespace EmpireCraft.Scripts.AI
                             citiesSnapshot[i]?.joinAnotherKingdom(mainKingdom);
                         }
                     }
-                    TranslateHelper.LogCombineKingdom(king);
+                    // 日志要本人的实体(没有实体的这时落成、记完并回)
+                    ByRuler(ctx, body =>
+                    {
+                        TranslateHelper.LogCombineKingdom(body);
+                        return true;
+                    });
                     return true;
                 }
             });
@@ -627,7 +636,7 @@ namespace EmpireCraft.Scripts.AI
             });
             // "还于旧都"：回到本朝建国时的旧都；或者延续政权(帝国核心历代里有同一宗族的前朝)、
             // 复国之君(中兴/复国特质)迁往核心首都。其余为"迁都"
-            static bool IsReturningCapital(Empire empire, City target, Actor ruler)
+            static bool IsReturningCapital(Empire empire, City target, PersonView ruler)
             {
                 if (target == empire.OriginalCapital) return true;
                 if (RulerTraitSystem.HasActiveTrait(ruler, RulerTraitSystem.Restorer)) return true;
@@ -666,16 +675,17 @@ namespace EmpireCraft.Scripts.AI
             }), new SchemeDef
             {
                 // 迁都：建国后优先迁往帝国核心的核心首都(历代定都之地)，本国没占着核心首都时迁回建国时的旧都
-                Possible = ctx => Ruler(ctx) is Actor king && king.IsEmperor() && ctx.Realm.IsEmpire() &&
+                Possible = ctx => RulesEmpire(ctx) && ctx.Realm.IsEmpire() &&
                                   CapitalToMoveTo(ctx.Realm) != null,
-                Continue = ctx => Ruler(ctx) is Actor king && king.IsEmperor() && CapitalToMoveTo(ctx.Realm) != null,
+                Continue = ctx => RulesEmpire(ctx) && CapitalToMoveTo(ctx.Realm) != null,
                 Execute = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
                     Empire empire = kingdom?.GetEmpire();
                     City target = CapitalToMoveTo(kingdom);
                     if (empire == null || target == null) return false;
-                    Actor ruler = Ruler(ctx);
+                    // 复国之君的特质、纪事署名按人(皇帝多半没有实体)
+                    PersonView ruler = ctx.RulesRealm ? ctx.Person : default;
                     bool returning = IsReturningCapital(empire, target, ruler);
                     kingdom.setCapital(target);
                     // 迁都营建宫室、官署，征发民力：记工役，算大兴土木；还于旧都宫室尚在，减半(见 CorveeSystem)
@@ -946,7 +956,7 @@ namespace EmpireCraft.Scripts.AI
                 Possible = ctx => ctx.RulesRealm && CultureReformSystem.FindCandidate(ctx.Realm, out _, out _),
                 Continue = ctx => ctx.RulesRealm && CultureReformSystem.FindCandidate(ctx.Realm, out _, out _),
                 // 王族改姓看君主本人的宗族出身
-                Execute = ctx => Ruler(ctx) is Actor king && CultureReformSystem.Enact(king)
+                Execute = ctx => ByRuler(ctx, CultureReformSystem.Enact)
             });
             // 改建城池：文化变了，城市照旧按原风格建；君主下令出钱，各城才按现文化风格逐年拆旧建新(见 CityStyleSystem)
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
@@ -960,9 +970,9 @@ namespace EmpireCraft.Scripts.AI
                 can_be_done_by_king = true
             }), new SchemeDef
             {
-                Possible = ctx => Ruler(ctx) is Actor king && CityStyleSystem.CanRebuild(king),
-                Continue = ctx => Ruler(ctx) is Actor king && CityStyleSystem.CanRebuild(king),
-                Execute = ctx => Ruler(ctx) is Actor king && CityStyleSystem.Enact(king)
+                Possible = ctx => ctx.RulesRealm && CityStyleSystem.CanRebuild(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && CityStyleSystem.CanRebuild(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, CityStyleSystem.Enact)
             });
             // 开发边地(秦戍五岭、汉魏屯田)：国君对一片本国前沿的雨林、大泽下诏，每年出钱，这一片开发加快(见 WildernessDevelopmentSystem)；
             // AI 在国库宽裕、前沿的城人多地少、科技够时下诏，玩家可从原版谋划强行发起(只看有没有够格的前沿、国库够不够一年)
@@ -977,10 +987,10 @@ namespace EmpireCraft.Scripts.AI
                 can_be_done_by_king = true
             }), new SchemeDef
             {
-                Possible = ctx => Ruler(ctx) is Actor king && WildernessDevelopmentSystem.WantsDecree(king),
-                Forcible = ctx => Ruler(ctx) is Actor king && WildernessDevelopmentSystem.CanDecree(king),
-                Continue = ctx => Ruler(ctx) is Actor king && WildernessDevelopmentSystem.CanDecree(king),
-                Execute = ctx => Ruler(ctx) is Actor king && WildernessDevelopmentSystem.Decree(king)
+                Possible = ctx => ctx.RulesRealm && WildernessDevelopmentSystem.WantsDecree(ctx.Realm),
+                Forcible = ctx => ctx.RulesRealm && WildernessDevelopmentSystem.CanDecree(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && WildernessDevelopmentSystem.CanDecree(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, WildernessDevelopmentSystem.Decree)
             });
             // 成员向中央求援、驰援邻近成员、发兵勤王(member_request_aid / member_aid_neighbour / member_aid_center)：
             // 定义连同条件结果都在 MemberWarAid.cs(上下文版)
@@ -1094,9 +1104,10 @@ namespace EmpireCraft.Scripts.AI
                 Possible = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    if (Ruler(ctx) is not Actor king) return false;
+                    if (!ctx.RulesRealm) return false;
                     if (!kingdom.IsInEmpire()) return false;
-                    if (!king.HasSpecificClan()) return false;
+                    // 有没有宗族按人认(没有实体的看族谱身份)
+                    if (!(ctx.Body != null ? ctx.Body.HasSpecificClan() : ctx.Person.Identity?._specificClan != null)) return false;
                     if (!kingdom.IsEmpire()) return false;
                     if (kingdom.hasEnemies()) return false;
                     if (ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire())) return false;
@@ -1131,13 +1142,14 @@ namespace EmpireCraft.Scripts.AI
                 Execute = ctx =>
                 {
                     // 经原版谋划窗口、谕令探针走桥直接调的：发起人已不是君主就不办
-                    if (Ruler(ctx) is not Actor king) return false;
+                    if (!ctx.RulesRealm) return false;
                     Empire empire = ctx.Realm.GetEmpire();
                     if (empire == null) return false;
 
                     if (!empire.CanChangeYearName()) return false;
+                    // 改元的日志署今上的名(按人记，皇帝没有实体也不用落成)
                     empire.ChangeYearName();
-                    TranslateHelper.LogEmperorNewYearName(king, empire);
+                    TranslateHelper.LogEmperorNewYearName(ctx.Person, empire);
                     EmpireLawSystem.OnEraNameChanged(empire); // 改元大赦
                     return true;
                 }
@@ -1373,14 +1385,21 @@ namespace EmpireCraft.Scripts.AI
                     var k = FindTitleReclamationTarget(empire);
                     if (k == null) return false;
                     var crime = k.GetMainCrime().ToString();
-                    Actor formerHolder = k.king;
-                    var titles = formerHolder.GetOwnedTitle();
-                    var kingdomTitles = titles?.Select(t => ModClass.KINGDOM_TITLE_MANAGER.get(t))?.ToList()
-                        .FindAll(kt => kt != null && !kt.isRekt() && kt.owner == formerHolder);
+                    // 头衔按人(见 TitleHolders)：诸侯没有实体也收得回
+                    PersonView formerLord = k.RulerPerson();
+                    if (!formerLord.Exists) return false;
+                    var kingdomTitles = TitleHolders.Titles(formerLord).Select(t => ModClass.KINGDOM_TITLE_MANAGER.get(t)).ToList()
+                        .FindAll(kt => kt != null && !kt.isRekt() && TitleHolders.Owns(formerLord, kt));
                     if (kingdomTitles == null || kingdomTitles.Count == 0) return false;
                     string titleText = string.Join(",", kingdomTitles.Select(kt=>kt.name));
                     if (empire.ReclaimTitles(k, kingdomTitles) <= 0) return false;
-                    TranslateHelper.LogEmpireTakeBackTitle(formerHolder, titleText, crime);
+                    // 日志要诸侯本人的实体(没有实体的这时落成、记完并回)
+                    Actor formerHolder = KingdomRulerSummon.Take(k, null, out bool freshHolder);
+                    if (formerHolder != null)
+                    {
+                        try { TranslateHelper.LogEmpireTakeBackTitle(formerHolder, titleText, crime); }
+                        finally { KingdomRulerSummon.Release(formerHolder, freshHolder); }
+                    }
                     return true;
                 }
             });
@@ -1411,7 +1430,7 @@ namespace EmpireCraft.Scripts.AI
                     if (!kingdom.isAlive()) return false;
                     if (!kingdom.IsEmpire()) return false;
                     if (!kingdom.IsInEmpire()) return false;
-                    if (kingdom.GetEmpire().Emperor == null) return false;
+                    if (!kingdom.GetEmpire().HasEmperorPerson()) return false;
                     // 剧情进行中改制为共和或现代政体：不再追封
                     if (!kingdom.GetEmpire().AllowsPosthumousNames()) return false;
                     return true;
@@ -1420,11 +1439,14 @@ namespace EmpireCraft.Scripts.AI
                 {
                     // 谥法：按先帝生平定庙号谥号(见 Empire.ConferPosthumousNames、PosthumousNameGenerator)，定谥的今上署名；
                     // 经原版谋划窗口、谕令探针走桥直接调的：发起人已不是君主就不办
-                    if (Ruler(ctx) is not Actor king) return false;
+                    if (!ctx.RulesRealm) return false;
                     Empire empire = ctx.Realm.GetEmpire();
                     if (empire == null) return false;
-                    empire.ConferPosthumousNames(king, announceAll: true);
-                    return true;
+                    return ByRuler(ctx, king =>
+                    {
+                        empire.ConferPosthumousNames(king, announceAll: true);
+                        return true;
+                    });
                 }
             });
             // 增广尊谥(皇帝个人的决议)：本朝此后有庙号的先帝都得明式长谥，并为已有庙号的列祖列宗追加尊谥
@@ -1440,9 +1462,9 @@ namespace EmpireCraft.Scripts.AI
             }), new SchemeDef
             {
                 // 看皇帝本人的资质、年岁(见 PosthumousNameGenerator.CanDecide)
-                Possible = ctx => Ruler(ctx) is Actor king && PosthumousNameGenerator.CanExtend(king),
-                Continue = ctx => Ruler(ctx) is Actor king && PosthumousNameGenerator.CanExtend(king),
-                Execute = ctx => PosthumousNameGenerator.Extend(ctx.Realm?.GetEmpire(), Ruler(ctx))
+                Possible = ctx => ctx.RulesRealm && PosthumousNameGenerator.CanExtend(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && PosthumousNameGenerator.CanExtend(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, king => PosthumousNameGenerator.Extend(ctx.Realm?.GetEmpire(), king))
             });
             // 谥法从简(皇帝个人的决议)：此后先帝只用简谥；与增广尊谥二选一，一个帝国只定一次
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
@@ -1456,9 +1478,9 @@ namespace EmpireCraft.Scripts.AI
                 can_be_done_by_king = true
             }), new SchemeDef
             {
-                Possible = ctx => Ruler(ctx) is Actor king && PosthumousNameGenerator.CanSimplify(king),
-                Continue = ctx => Ruler(ctx) is Actor king && PosthumousNameGenerator.CanSimplify(king),
-                Execute = ctx => PosthumousNameGenerator.Simplify(ctx.Realm?.GetEmpire(), Ruler(ctx))
+                Possible = ctx => ctx.RulesRealm && PosthumousNameGenerator.CanSimplify(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && PosthumousNameGenerator.CanSimplify(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, king => PosthumousNameGenerator.Simplify(ctx.Realm?.GetEmpire(), king))
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -1476,8 +1498,9 @@ namespace EmpireCraft.Scripts.AI
                 Possible = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    if (Ruler(ctx) is not Actor king) return false;
-                    if (!king.CanAcquireTitle()) return false;
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
+                    if (!TitleHolders.CanAcquire(king)) return false;
                     var warsList3 = kingdom.GetWarsCached(false);
                     if (warsList3.Count > 0) return false;
                     if (!kingdom.CanPursueDeJureTitle()) return false;
@@ -1488,8 +1511,9 @@ namespace EmpireCraft.Scripts.AI
                 Begin = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    if (Ruler(ctx) is not Actor king) return false;
-                    foreach (KingdomTitle title in king.getAcquireTitle())
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
+                    foreach (KingdomTitle title in TitleHolders.Acquirable(king))
                     {
                         if (title.isRekt()) continue;
                         Kingdom targetKingdom = title.FindRealmTitleHolder();
@@ -1507,17 +1531,18 @@ namespace EmpireCraft.Scripts.AI
                     if (kingdom == null || kingdom.HasTakenAlliance()) return false;
                     var targetKingdom = ctx.TargetKingdom;
                     if (targetKingdom == null || targetKingdom.isRekt()) return false;
-                    if (!targetKingdom.hasKing()) return false;
-                    return Ruler(ctx) is Actor king && king.getAcquireTitle().Any(title =>
+                    if (!targetKingdom.HasRulerPerson()) return false;
+                    return RulerOf(ctx) is { Exists: true } king && TitleHolders.Acquirable(king).Any(title =>
                         kingdom.CanDeclareDeJureTitleWar(targetKingdom, title));
                 },
                 Execute = ctx =>
                 {
                     var kingdom = ctx.Realm;
                     if (kingdom == null || kingdom.HasTakenAlliance()) return false;
-                    if (Ruler(ctx) is not Actor king) return false;
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
                     var targetKingdom = ctx.TargetKingdom;
-                    List<KingdomTitle> titles = king.getAcquireTitle();
+                    List<KingdomTitle> titles = TitleHolders.Acquirable(king);
                     var finalTitle = titles.FirstOrDefault(title => !title.isRekt() &&
                         kingdom.CanDeclareDeJureTitleWar(targetKingdom, title));
                     if (finalTitle == null || CorpsSystem.CannotFundWar(kingdom)) return false;
@@ -1542,11 +1567,12 @@ namespace EmpireCraft.Scripts.AI
                 Possible = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    if (Ruler(ctx) is not Actor king) return false;
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
                     if (kingdom.IsDeJureTitleAcquisitionBlocked()) return false;
                     if (ModClass.KINGDOM_TITLE_FREEZE) return false;
                     if (!kingdom.HasMainTitle()) return false;
-                    if (!king.titleCanBeDestroy().Any()) return false;
+                    if (!TitleHolders.Destroyable(king).Any()) return false;
                     return true;
                 },
                 Continue = ctx =>
@@ -1561,13 +1587,14 @@ namespace EmpireCraft.Scripts.AI
                 Execute = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    if (Ruler(ctx) is not Actor king) return false;
-                    List<KingdomTitle> titles = king.titleCanBeDestroy();
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists) return false;
+                    List<KingdomTitle> titles = TitleHolders.Destroyable(king);
                     foreach(KingdomTitle title in titles)
                     {
 
                         ModClass.KINGDOM_TITLE_MANAGER.dissolveTitle(title);
-                        king.removeTitle(title);
+                        TitleHolders.Drop(king, title);
                         if (kingdom.GetMainTitle()==title)
                         {
                             kingdom.RemoveMainTitle();
@@ -1615,10 +1642,10 @@ namespace EmpireCraft.Scripts.AI
                 can_be_done_by_king = true
             }), new SchemeDef
             {
-                Possible = ctx => Ruler(ctx) is Actor king && AdministrationReorganizationSystem.ShouldPropose(king),
-                Forcible = ctx => Ruler(ctx) is Actor king && AdministrationReorganizationSystem.CanPropose(king),
-                Continue = ctx => Ruler(ctx) is Actor king && AdministrationReorganizationSystem.CanPropose(king),
-                Execute = ctx => Ruler(ctx) is Actor king && AdministrationReorganizationSystem.Begin(king)
+                Possible = ctx => ctx.RulesRealm && AdministrationReorganizationSystem.ShouldPropose(ctx.Realm),
+                Forcible = ctx => ctx.RulesRealm && AdministrationReorganizationSystem.CanPropose(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && AdministrationReorganizationSystem.CanPropose(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, AdministrationReorganizationSystem.Begin)
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -1637,7 +1664,7 @@ namespace EmpireCraft.Scripts.AI
                 {
                     if (!CanContinueKingdomGetTitlePlot(ctx)) return false;
                     Kingdom kingdom = ctx.Realm;
-                    List<KingdomTitle> titles = Ruler(ctx).takeTitle();
+                    List<KingdomTitle> titles = TitleHolders.Take(RulerOf(ctx));
                     foreach(KingdomTitle title in titles)
                     {
                         if (!title.isRekt())
@@ -1758,13 +1785,13 @@ namespace EmpireCraft.Scripts.AI
                 Execute = ctx =>
                 {
                     Kingdom kingdom = ctx.Realm;
-                    // 新头衔记在君主本人身上
-                    if (Ruler(ctx) is not Actor king || kingdom.HasTakenAlliance()) return false;
+                    // 新头衔记在君主本人名下(按人，没有实体也记，见 TitleHolders)
+                    PersonView king = RulerOf(ctx);
+                    if (!king.Exists || kingdom.HasTakenAlliance()) return false;
                     KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(kingdom.capital);
                     if (title == null) return false;
                     TranslateHelper.LogCreateTitle(kingdom, title);
-                    title.owner = king;
-                    king.AddOwnedTitle(title);
+                    TitleHolders.Grant(king, title);
                     KingdomTitleManager.AddUntitledCities(title, kingdom);
                     return true;
                 }
@@ -2142,8 +2169,34 @@ namespace EmpireCraft.Scripts.AI
 
         // ───────── 谋划上下文的小工具(2026-12-02 谋划改上下文版) ─────────
         // 本国之主本人(以前 pActor.isKing() 时的 pActor)：发起人眼下当着本国君主时取君主的实体，不是为空。
-        // 君主眼下仍是实体(朝堂人物纯数据化第 5 步君主改纯数据时这里一并换掉)；头衔、宗族、资质、纪事署名这些只有实体版的取它
-        private static Actor Ruler(SchemeContext ctx) => ctx.RulesRealm ? ctx.Realm.king : null;
+        // 君主改纯数据(第 5 步)以后这是"君主眼下的实体"：原版 king，或纯数据君主为办事落成的实体；纯数据君主平时为空。
+        // 只剩头衔(还记在实体上，头衔按人另做)和下游只收实体的几个条件在用；判"是不是本国之主"用 ctx.RulesRealm，
+        // 结果要君主本人出面的用 ByRuler
+        private static Actor Ruler(SchemeContext ctx) => ctx.RulesRealm ? ctx.Realm.RulerBody() : null;
+
+        // 本国之主这个人(没有实体也有；发起人不是本国之主为 default)：头衔这类按人认的事用它(见 TitleHolders)
+        private static PersonView RulerOf(SchemeContext ctx) => ctx.RulesRealm ? ctx.Realm.RulerPerson() : default;
+
+        // 结果要本国之主本人出面办(称帝、改制、定谥……下游只收实体)：有实体的照用，纯数据的君主这时才落成在都城，
+        // 办完并回(办没办成他都照旧是君主，见 KingdomRulerSummon)
+        private static bool ByRuler(SchemeContext ctx, Func<Actor, bool> act)
+        {
+            if (!ctx.RulesRealm) return false;
+            Actor king = KingdomRulerSummon.Take(ctx.Realm, null, out bool fresh);
+            if (king == null) return false;
+            try
+            {
+                return act(king);
+            }
+            finally
+            {
+                if (!king.isRekt() && king.isAlive()) KingdomRulerSummon.Release(king, fresh);
+            }
+        }
+
+        // 发起人是皇帝(帝国核心国之主)：有实体的照实体判，纯数据的看他的国是不是帝国核心
+        private static bool RulesEmpire(SchemeContext ctx) => ctx.RulesRealm &&
+            (ctx.Body != null ? ctx.Body.IsEmperorPerson() : ctx.Realm.GetEmpire()?.CoreKingdom == ctx.Realm);
 
         // 发起人是所在城的主事人(城主；没有单独城主的看国君)：以前的 (city.leader ?? city.kingdom?.king) == pActor。
         // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)
@@ -2153,8 +2206,8 @@ namespace EmpireCraft.Scripts.AI
             if (city?.data == null || city.isRekt()) return false;
             PersonView leader = city.LeaderPerson();
             if (leader.Alive) return leader.Id == ctx.Person.Id;
-            Actor king = city.kingdom?.king;
-            return king?.data != null && king.data.id == ctx.Person.Id;
+            PersonView king = city.kingdom == null ? default : city.kingdom.RulerPerson();
+            return king.Exists && king.Id > 0 && king.Id == ctx.Person.Id;
         }
 
         // 结果真要本人的实体时才取(谋叛起事、换皇族)：有实体的照用(fit 复核)；没有的这时落成(纯净地图下派系名单跟到新编号，
@@ -2191,8 +2244,8 @@ namespace EmpireCraft.Scripts.AI
         // 统合封国(combine_kingdom)：一人兼领的几国并成一国
         private static bool CanCombineKingdoms(SchemeContext ctx, bool requireCapitalTitle)
         {
-            Actor king = Ruler(ctx);
-            if (king == null) return false;
+            PersonView king = RulerOf(ctx);
+            if (!king.Exists) return false;
             List<Kingdom> allKingdoms = GetKingdomsRuledBy(ctx.Person);
             // 推恩令下不允许统合封国(一人本就不得兼领两国)
             if (allKingdoms.Any(k => GraceEdictService.IsActive(k.GetEmpire()))) return false;
@@ -2201,9 +2254,10 @@ namespace EmpireCraft.Scripts.AI
             // 西方封建制与城邦无法整合土地，施行中央集权(直辖治理)后可以
             if (allKingdoms.Any(k => PersonalUnionService.IsUnionRegime(k) && !FeudalVassalService.HasDirectAdministration(k)))
                 return false;
-            if (!king.HasTitle()) return false;
+            if (!TitleHolders.HasAny(king)) return false;
             if (requireCapitalTitle &&
-                ModClass.KINGDOM_TITLE_MANAGER.get(king.GetOwnedTitle()[0])?.title_capital?.kingdom?.king != king) return false;
+                !(TitleHolders.MainTitle(king)?.title_capital?.kingdom is Kingdom seat &&
+                  KingdomRulers.IsRulerOf(ctx.Person, seat))) return false;
             return allKingdoms.Count > 1;
         }
 
@@ -2246,7 +2300,22 @@ namespace EmpireCraft.Scripts.AI
             {
                 return false;
             }
-            Actor targetKing = target.king;
+            // 对方之主要本人到案(违法值、论处、脱罪都记在实体上)：纯数据的君主这时落成，案子了结并回(他若没被废，照旧是君主)
+            Actor targetKing = KingdomRulerSummon.Take(target, null, out bool freshKing);
+            if (targetKing == null) return false;
+            try
+            {
+                return ExposeCrime(ctx, kingdom, empire, target, targetKing);
+            }
+            finally
+            {
+                // 论处时被处死的不并回
+                if (!targetKing.isRekt() && targetKing.isAlive()) KingdomRulerSummon.Release(targetKing, freshKing);
+            }
+        }
+
+        private static bool ExposeCrime(SchemeContext ctx, Kingdom kingdom, Empire empire, Kingdom target, Actor targetKing)
+        {
             ctx.Person.AddRenown(-(targetKing.renown / 2));
             targetKing.AddTyrantValue(30);
             if (targetKing.GetViolateValue() < 100)
@@ -2284,7 +2353,7 @@ namespace EmpireCraft.Scripts.AI
                     "rebellion_reason_crime", crime.ToString());
                 var war = DiplomacyHelpers.wars.newWar(target, kingdom, WarTypeLibrary.normal);
                 if (war == null) return false;
-                war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: kingdom.name, nanoObject:empire, belongingFaction:target.king?.GetFaction());
+                war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: kingdom.name, nanoObject:empire, belongingFaction:targetKing.GetFaction());
                 empire.leave(target, true, true);
                 target.StartLocalRebelling(EmpireWarType.地方叛乱);
                 RebellionSystem.Record(target, war, cause);
@@ -2323,9 +2392,10 @@ namespace EmpireCraft.Scripts.AI
             }
             TranslateHelper.LogExposeCrime(kingdom, target, crime.ToString());
             // Attach a confirmed offence to its ruler, not to the accuser; acquittal is not a conviction.
-            if (crimeConfirmed && target.king == targetKing && target.GetEmpire() == empire)
+            bool stillRules = KingdomRulers.IsRulerOf(PersonView.Of(targetKing), target);
+            if (crimeConfirmed && stillRules && target.GetEmpire() == empire)
                 target.SetMainCrime(crime);
-            else if (!crimeConfirmed && target.king == targetKing && target.HasMainCrime() &&
+            else if (!crimeConfirmed && stillRules && target.HasMainCrime() &&
                      target.GetMainCrime() == crime)
                 target.RemoveMainCrime();
             return true;
@@ -2368,7 +2438,7 @@ namespace EmpireCraft.Scripts.AI
             }
             pActor.GetSpecificClan()?.RecordHistoryEmpire(empire, empire.CoreKingdom.capital);
             empire.data.created_time = World.world.getCurWorldTime();
-            empire.CoreKingdom.setKing(pActor);
+            KingdomRulers.Appoint(empire.CoreKingdom, pActor);
             if (empire.HasYearName())
             {
                 empire.RecordHistory(EmpireHistoryType.new_empire_history, new Dictionary<string, string>()
@@ -2603,7 +2673,7 @@ namespace EmpireCraft.Scripts.AI
             {
                 return false;
             }
-            if (kingdom.king != pActor ||
+            if (!KingdomRulers.IsRulerOf(PersonView.Of(pActor), kingdom) ||
                 !EmpireCraftKingdomBehCheckEmpire.CanStartEmpireFormation(kingdom, true))
             {
                 return false;
@@ -2615,7 +2685,7 @@ namespace EmpireCraft.Scripts.AI
             kingdom.GetOrCreate().empire_formation_route = route;
             Alliance foundingAlliance = kingdom.hasAlliance() ? kingdom.getAlliance() : null;
             List<Kingdom> allianceMembers = foundingAlliance?.kingdoms_hashset?.ToList() ?? new List<Kingdom>();
-            List<Kingdom> coRuledRealms = PersonalUnionService.GetRealms(pActor)
+            List<Kingdom> coRuledRealms = KingdomRulers.RealmsOf(pActor)
                 .Where(realm => realm != kingdom && !realm.IsEmpire() && !realm.IsInEmpire()).ToList();
             // 同文化可以有多个帝国并立；主法理在别国核心里的是僭越称帝，先用临时核心，正统之争胜出后再接管原核心
             Empire contested = EmpireFormationService.GetSeatCoreEmpire(kingdom);
@@ -2652,24 +2722,26 @@ namespace EmpireCraft.Scripts.AI
         private static bool CanStartModWar(SchemeContext ctx)
         {
             Kingdom kingdom = ctx.Realm;
-            Actor king = Ruler(ctx);
+            // 本国之主按人认(君主改纯数据后多半没有实体)
             // 春秋战国：周室诸侯也可以自己开战(见 ZhouEraSystem)
-            if (king == null || DeclaresWarElsewhere(kingdom) ||
+            if (!ctx.RulesRealm || DeclaresWarElsewhere(kingdom) ||
                 !CanInitiateNormalWar(kingdom.IsEmpire(), kingdom.IsInEmpire()) && !ZhouEraSystem.VassalMayWage(kingdom) ||
                 DiplomacyLaws.WarBlocked || CorpsSystem.CannotFundWar(kingdom) || !IsWarNeededForPlot(kingdom)) return false;
             // 帝国开战看皇帝的资质(见 RulerQualitySystem.WillsWarThisYear)；诸侯、附庸的君主不定资质，不在此列
-            if (kingdom.IsEmpire() && !RulerQualitySystem.WillsWarThisYear(king)) return false;
+            // (皇帝按人认，没有实体的照人物版判)
+            if (kingdom.IsEmpire() && !RulerQualitySystem.WillsWarThisYear(ctx.Person)) return false;
             Regime regime = kingdom.GetRegime();
             if (regime == null || !regime.IsAllowDiplomacy()) return false;
-            if (king.hasCulture() && king.culture.hasTrait("serenity_now") ||
+            Culture rulerCulture = ctx.Body != null ? ctx.Body.culture : kingdom.culture;
+            if (rulerCulture != null && rulerCulture.hasTrait("serenity_now") ||
                 ctx.Person.HasTrait("pacifist")) return false;
             // 盟友之主已在谋划开战的(这一项或独立国宣战)，同盟一回只起一场
             if (kingdom.hasAlliance())
             {
                 foreach (Kingdom ally in kingdom.getAlliance().kingdoms_hashset)
                 {
-                    Actor allyKing = ally == kingdom ? null : ally?.king;
-                    if (allyKing != null && (Schemes.Running(allyKing, ctx.Id) || Schemes.Running(allyKing, DiplomacySchemes.DeclareWar)))
+                    PersonView allyKing = ally == kingdom || ally == null ? default : ally.RulerPerson();
+                    if (allyKing.Exists && (Schemes.Running(allyKing, ctx.Id) || Schemes.Running(allyKing, DiplomacySchemes.DeclareWar)))
                         return false;
                 }
             }

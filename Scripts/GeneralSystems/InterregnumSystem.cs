@@ -67,8 +67,8 @@ public static class InterregnumSystem
         Kingdom core = empire.CoreKingdom;
         List<Kingdom> regions = empire.kingdoms_list
             .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom != core && kingdom.capital != null &&
-                              (kingdom.cities?.Count ?? 0) >= MinClaimantCities && kingdom.king?.data != null &&
-                              kingdom.king.isAlive() && kingdom.king.isAdult() && kingdom.king != court)
+                              (kingdom.cities?.Count ?? 0) >= MinClaimantCities && kingdom.RulerPerson().Alive &&
+                              kingdom.RulerPerson().Adult && !KingdomRulers.IsRulerOf(PersonView.Of(court), kingdom))
             .OrderByDescending(Might).Take(MaxClaimants).ToList();
         string fallen = predecessor?.name ?? LM.Get("label_none");
         City capital = core.capital;
@@ -89,7 +89,7 @@ public static class InterregnumSystem
         for (int i = 0; i < regions.Count; i++)
         {
             Kingdom region = regions[i];
-            string ruler = region.king.getName(), seatName = region.capital.GetCityName();
+            string ruler = region.RulerPerson().Name, seatName = region.capital.GetCityName();
             empire.leave(region, isLeave: false);
             Empire rival = null;
             try

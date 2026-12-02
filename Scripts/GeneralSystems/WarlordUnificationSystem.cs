@@ -84,7 +84,7 @@ public static partial class WarlordEraSystem
         HashSet<Empire> representatives)
     {
         Kingdom centralKingdom = central.CoreKingdom;
-        if (centralKingdom == null || !centralKingdom.hasKing() || CorpsSystem.CannotFundWar(centralKingdom) ||
+        if (centralKingdom == null || !centralKingdom.HasRulerPerson() || CorpsSystem.CannotFundWar(centralKingdom) ||
             Random.value >= UnifyWarChance) return;
         if (centralKingdom.getWars().Count(IsCivilWar) >= MaxCivilWars) return;
         Kingdom target = held.Keys
@@ -192,7 +192,7 @@ public static partial class WarlordEraSystem
         {
             if (holder == centralKingdom || !IsLocalHolder(core, holder) || Government(holder) != null ||
                 holder.IsInEmpire() || FeudalVassalService.GetOverlord(holder) != null ||
-                holder.GetRegime()?.type != RegimeType.Modern || !holder.hasKing()) continue;
+                holder.GetRegime()?.type != RegimeType.Modern || !holder.HasRulerPerson()) continue;
             if (leftoversOnly && (holder.IsFactionRebelling() || holder.IsLocalRebelling() ||
                                   holder.isEnemy(centralKingdom))) continue;
             if (Random.value >= chance) continue;
@@ -241,7 +241,7 @@ public static partial class WarlordEraSystem
         float chance = Mathf.Clamp(0.10f + (share - BandwagonShare) * 1.25f, 0f, 0.5f);
         foreach (Kingdom holder in held.Keys.ToList())
         {
-            if (holder == null || holder == founderKingdom || holder.isRekt() || !holder.hasKing() ||
+            if (holder == null || holder == founderKingdom || holder.isRekt() || !holder.HasRulerPerson() ||
                 !IsCoreHolder(core, holder) || holder.IsInEmpire() || FeudalVassalService.GetOverlord(holder) != null ||
                 holder.GetRegime()?.type == RegimeType.Modern || (holder.cities?.Count ?? 0) > BandwagonMaxCities ||
                 !Borders(holder, founder) || Random.value >= chance) continue;
@@ -251,8 +251,8 @@ public static partial class WarlordEraSystem
             if (holder.isEnemy(founderKingdom) || !AbsorbDefector(founder, holder)) continue;
             EmpireCoreControl.Invalidate(core);
             EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_bandwagon_history"),
-                holder.GetKingdomFullName(), founder.GetBaseEmpireFullName(), founder.Emperor?.getName() ?? "",
-                RulerTraitSystem.FounderTitle(founder.Emperor)));
+                holder.GetKingdomFullName(), founder.GetBaseEmpireFullName(), founder.EmperorPerson.Name,
+                RulerTraitSystem.FounderTitle(founder.EmperorPerson)));
         }
     }
 
@@ -266,7 +266,7 @@ public static partial class WarlordEraSystem
     {
         if (NationalSentimentSystem.InUnitedFront(TianxiaSystem.Lead(core))) return;
         Kingdom founderKingdom = held.Keys
-            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.IsEmpire() && kingdom.hasKing() &&
+            .Where(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.IsEmpire() && kingdom.HasRulerPerson() &&
                               kingdom.GetEmpire()?.CoreKingdom == kingdom && RulerTraitSystem.FounderReigns(kingdom) &&
                               IsCoreHolder(core, kingdom))
             .OrderByDescending(kingdom => held[kingdom]).FirstOrDefault();
@@ -274,7 +274,7 @@ public static partial class WarlordEraSystem
         Empire founder = founderKingdom.GetEmpire();
         int wars = founderKingdom.getWars().Count(RulerTraitSystem.IsFounderUnificationWar);
         foreach (Kingdom target in held.Keys
-                     .Where(holder => holder != null && holder != founderKingdom && !holder.isRekt() && holder.hasKing() &&
+                     .Where(holder => holder != null && holder != founderKingdom && !holder.isRekt() && holder.HasRulerPerson() &&
                                       IsCoreHolder(core, holder) && holder.GetEmpire() != founder &&
                                       FeudalVassalService.GetOverlord(holder) != founderKingdom &&
                                       !holder.isEnemy(founderKingdom) && !InTruce(founderKingdom, holder, founder) &&
@@ -289,8 +289,8 @@ public static partial class WarlordEraSystem
             WarGoalSystem.Preset(war, WarGoal.吞并);
             wars++;
             EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_unify_war_history"),
-                founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.Emperor),
-                founder.Emperor?.getName() ?? "", target.GetKingdomFullName()));
+                founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.EmperorPerson),
+                founder.EmperorPerson.Name, target.GetKingdomFullName()));
         }
     }
 
@@ -349,8 +349,8 @@ public static partial class WarlordEraSystem
             if (core != null) EmpireCoreControl.Invalidate(core);
             if (founderWar)
                 EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_capitulation_history"),
-                    rival.GetKingdomFullName(), founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.Emperor),
-                    founder.Emperor?.getName() ?? ""));
+                    rival.GetKingdomFullName(), founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.EmperorPerson),
+                    founder.EmperorPerson.Name));
             else
                 EventRecorder.Record(founderKingdom, string.Format(LM.Get("warlord_capitulation_history"),
                     HolderName(rival), founder.GetBaseEmpireFullName()));

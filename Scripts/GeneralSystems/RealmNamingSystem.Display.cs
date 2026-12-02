@@ -67,7 +67,7 @@ public static partial class RealmNamingSystem
         long id = empire?.data?.zhili_kingdom_id ?? -1L;
         Kingdom zhili = id < 0 ? null : World.world?.kingdoms?.get(id);
         if (zhili == null || !MultiCapitalSystem.IsZhili(zhili)) return "";
-        string ruler = zhili.hasKing() ? zhili.king.getName() : LM.Get("realm_zhili_vacant");
+        string ruler = zhili.HasRulerPerson() ? zhili.RulerPerson().Name : LM.Get("realm_zhili_vacant");
         return string.Format(LM.Get("realm_zhili_line"), zhili.GetKingdomFullName(), ruler);
     }
 

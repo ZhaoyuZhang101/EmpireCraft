@@ -198,7 +198,7 @@ public static class NationalSentimentSystem
             foreach (Kingdom member in empire.kingdoms_list.Where(member => member?.capital != null)
                          .OrderByDescending(member => GetCity(member.capital)).ToList())
             {
-                if (member == null || member.isRekt() || member == core || !member.hasKing() || member.capital == null ||
+                if (member == null || member.isRekt() || member == core || !member.HasRulerPerson() || member.capital == null ||
                     member.IsFactionRebelling() || member.IsLocalRebelling() || FightsOwnWar(member)) continue;
                 if (!RebellionSystem.CanAttempt(member) || !CityStabilitySystem.CanRise(member.capital)) continue;
                 float sentiment = GetCity(member.capital);
@@ -222,7 +222,7 @@ public static class NationalSentimentSystem
                 empire.leave(member, true, true);
                 war.SetEmpireWarType(EmpireWarType.地方独立);
                 RebellionSystem.Record(member, war, cause);
-                EventRecorder.Record(empire, actor: member.king, logKingdom: member, text: string.Format(
+                EventRecorder.Record(empire, person: member.RulerPerson(), logKingdom: member, text: string.Format(
                     LM.Get("nation_independence_history"), member.GetKingdomFullName(),
                     memberCulture.GetCultureTranslate(), empire.GetEmpireFullName()));
                 // 每个帝国每年至多一家

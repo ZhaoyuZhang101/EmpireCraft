@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using EmpireCraft.Scripts.Compatibility;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -45,7 +44,7 @@ public static class CityLeaders
     {
         Actor body = holder.Body;
         if (body == null) return false;
-        return body.isKing() || body.GetOffice() != office;
+        return body.IsRulerPerson() || body.GetOffice() != office;
     }
 
     public static bool HasLeaderPerson(this City city) => city.LeaderPerson().Exists;
@@ -136,6 +135,9 @@ public static class CityLeaders
     public static void Appoint(City city, Actor actor)
     {
         if (actor?.data == null || actor.isRekt() || !actor.isAlive()) return;
+        // 君主不兼城主(原版 setLeader 靠 kingdom.king != pActor 挡；纯数据君主落成的实体 king 是空的，按人认)：
+        // 任了城官职会把他从君位上调走
+        if (actor.IsRulerPerson()) return;
         OfficeObject office = Seat(city);
         if (office == null) return;
         // 军人不兼任城主(有小人模式是换成从人口里生成的文官，见 NoCommonersPatch.BeforeSetLeader)：不任他，位子空着就按人另补
@@ -187,19 +189,22 @@ public static class CityLeaders
     #region 旧档转换(读档时一次)
 
     private static bool _convertPending;
+    private static bool _revertPending;
     private static string _convertRoot;
 
     // 读档末尾(DataManager.LoadAll)记下：世界读完后头一帧把原版城主实体转成纯数据城主
     public static void ScheduleConversion(string loadRootPath)
     {
         _convertPending = PureMapMode.Enabled;
+        // 读了档就查一遍要不要反向兜底(纯数据城主的档换了模式读进来，见 Revert)
+        _revertPending = true;
         _convertRoot = loadRootPath;
     }
 
     // 每帧(ModClass.Update)：读完档才转，只转一次
     public static void TickConversion()
     {
-        if (!_convertPending) return;
+        if (!_convertPending && !_revertPending) return;
         if (World.world?.cities == null || !Config.game_loaded || SmoothLoader.isLoading()) return;
         ConvertNow();
     }
@@ -208,7 +213,21 @@ public static class CityLeaders
     public static void ConvertNow()
     {
         _convertPending = false;
-        if (!PureMapMode.Enabled || World.world?.cities == null) return;
+        bool revert = _revertPending;
+        _revertPending = false;
+        if (World.world?.cities == null) return;
+        if (revert)
+        {
+            try
+            {
+                Revert();
+            }
+            catch (Exception exception)
+            {
+                LogService.LogError($"[EmpireCraft] 纯数据城主落成回原版城主失败: {exception}");
+            }
+        }
+        if (!PureMapMode.Enabled) return;
         try
         {
             Convert();
@@ -239,7 +258,7 @@ public static class CityLeaders
             targets.Add((city, leader));
         }
         if (targets.Count == 0) return;
-        Backup(_convertRoot);
+        SaveBackups.Once(_convertRoot, "城主转换前");
         int folded = 0, kept = 0, vacant = 0, royal = 0;
         foreach ((City city, Actor leader) in targets)
         {
@@ -286,52 +305,75 @@ public static class CityLeaders
         LogService.LogInfo($"[EmpireCraft] 城主转纯数据：{targets.Count} 座城，并回人口 {folded} 人，留在地图上 {kept} 人，任不上另补 {vacant} 人，城主是君主另补 {royal} 人");
     }
 
+    // 反向兜底(读档后一次，与上面的转换反着来)：不是 DataMode 的城(玩家关了纯净地图、城被古战接管)原版城主空着、城官职上却任着
+    // 没有实体的人——纯数据城主的档换了模式读进来。这种城要实体才当得了城主：把他落成在本城、设回原版城主(setLeader，不算新任)；
+    // 转换时留在地图上的实体(还任着这条城官职的)直接设回。落成不了的才卸任按空位另补。要落成的先备份存档
+    private static void Revert()
+    {
+        var targets = new List<(City city, OfficeObject office)>();
+        foreach (City city in World.world.cities.ToList())
+        {
+            if (city?.data == null || city.isRekt() || DataMode(city) || city.leader != null) continue;
+            if (city.kingdom == null || city.kingdom.wild) continue;
+            OfficeObject office = city.GetOffice();
+            if (office == null || office.actor_id <= 0) continue;
+            targets.Add((city, office));
+        }
+        if (targets.Count == 0) return;
+        bool backedUp = false;
+        int restored = 0, vacant = 0;
+        foreach ((City city, OfficeObject office) in targets)
+        {
+            try
+            {
+                office.meta_object = city;
+                office.is_local = true;
+                PersonView holder = office.GetHolder();
+                Actor body = holder.Body;
+                if (body != null)
+                {
+                    // 官职上残留的旧人(早已不在这个位子上)不算：照旧留给原版与对账另补
+                    if (!body.IsOnOffice() || body.GetOffice() != office || body.isKing()) continue;
+                }
+                else if (holder.Exists && holder.Alive && holder.Identity != null)
+                {
+                    if (!backedUp)
+                    {
+                        backedUp = true;
+                        SaveBackups.Once(_convertRoot, "城主还原前");
+                    }
+                    holder.MoveTo(city);
+                    body = PersonRef.Take(holder.Identity, null, out _);
+                }
+                else continue;
+                if (body?.data != null && !body.isRekt() && body.isAlive())
+                {
+                    if (body.city != city) body.joinCity(city);
+                    city.setLeader(body, false);
+                }
+                if (body != null && city.leader == body)
+                {
+                    restored++;
+                    continue;
+                }
+                // 落成不了、设不上(是本国君主……)：卸任，城主之位按空位另补
+                office.ReleaseVirtualHolder();
+                if (office.actor_id > 0) office.RemoveActor();
+                vacant++;
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft] 纯数据城主落成回原版城主跳过 {city.data?.name}: {exception.Message}");
+            }
+        }
+        if (restored + vacant > 0)
+            LogService.LogInfo($"[EmpireCraft] 纯数据城主落成回原版城主：设回 {restored} 座城，落成不了按空位 {vacant} 座城");
+    }
+
     // 转换时不并回的城主：名将名臣、权臣、君主的父母配偶这类要角(PersonRef.Keeps)、模组谋划还要他实体的、收藏的、剧本有戏的
     private static bool StaysOnMap(Actor actor) =>
         actor.isKing() || PersonRef.Keeps(actor) || DecisionSystem.PinsBody(actor) || actor.isFavorite() ||
         EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsScripted(actor);
-
-    // 转换前备份整份存档(存档目录整个复制到 EmpireCraftBackups 下，不放进存档目录里，免得原版当成一格存档)
-    private static void Backup(string root)
-    {
-#if !EC_SERVER
-        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
-        try
-        {
-            string name = Path.GetFileName(root.TrimEnd('/', '\\'));
-            // 同一份存档只备一次：按存档文件最后写入的时间认(转换后没存档就退出的，下回读的还是这份旧档，不再整目录复制一遍；
-            // 存过了时间就变，换了世界存进同一格的也分得开)
-            DateTime stamp = DateTime.MinValue;
-            foreach (string file in Directory.GetFiles(root))
-            {
-                DateTime written = File.GetLastWriteTime(file);
-                if (written > stamp) stamp = written;
-            }
-            string target = Path.Combine(UnityEngine.Application.persistentDataPath, "EmpireCraftBackups",
-                $"{name}_城主转换前_{stamp:yyyyMMdd_HHmmss}");
-            if (Directory.Exists(target))
-            {
-                LogService.LogInfo($"[EmpireCraft] 城主转纯数据前这份存档已备份过: {target}");
-                return;
-            }
-            CopyDirectory(root, target);
-            LogService.LogInfo($"[EmpireCraft] 城主转纯数据前已备份存档: {target}");
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 城主转纯数据前备份存档失败(照常转换): {exception.Message}");
-        }
-#endif
-    }
-
-    private static void CopyDirectory(string source, string target)
-    {
-        Directory.CreateDirectory(target);
-        foreach (string file in Directory.GetFiles(source))
-            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
-        foreach (string directory in Directory.GetDirectories(source))
-            CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
-    }
 
     #endregion
 }

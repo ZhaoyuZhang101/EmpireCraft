@@ -58,6 +58,22 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
             // 亏空的正统影响由治理来源/年度破产结算负责，不能每次 AI 检查都再扣一次。
         }
     }
+    // 君主的宗族：有实体的照实体，没有实体的照族谱身份
+    private static EmpireCraft.Scripts.System.SpecificClan RulerClan(PersonView ruler)
+    {
+        if (ruler.Body != null) return ruler.Body.HasSpecificClan() ? ruler.Body.GetSpecificClan() : null;
+        return ruler.Exists ? ruler.Identity?._specificClan : null;
+    }
+
+    // 替君主点名发起谋划：有实体的照原来走原版入口，没有实体的(君主改纯数据)直接按人发起(见 DecisionSystem.Start)
+    private static bool StartScheme(PersonView ruler, string id)
+    {
+        PlotAsset plot = AssetManager.plots_library.get(id);
+        if (plot == null || !ruler.Alive) return false;
+        if (ruler.Body != null) return plot.try_to_start_advanced?.Invoke(ruler.Body, plot, true) == true;
+        return EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Start(ruler, id, forced: true) != null;
+    }
+
     /// <summary>
     /// 帝国与核心国家同步数据
     /// </summary>
@@ -74,25 +90,24 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
         }
         if (string.IsNullOrEmpty(empire.GetEmpireName()))
         {
-            if (pKingdom.hasKing()&&pKingdom.king.hasCulture())
+            // 君主按人认(君主改纯数据后没有实体：文化照本国的，宗族照族谱身份)
+            PersonView namer = pKingdom.RulerPerson();
+            Culture namerCulture = namer.Body != null ? namer.Body.culture : namer.Exists ? pKingdom.culture : null;
+            if (namerCulture != null)
             {
                 empire.data.directPre = "";
-                var nameEmpire = pKingdom.king.culture.getOnomasticData(MetaType.Kingdom).generateName();
+                var nameEmpire = namerCulture.getOnomasticData(MetaType.Kingdom).generateName();
                 empire.SetEmpireName(nameEmpire);
                 // 有宗族编号不等于宗族还在(旧档里身份上的宗族可能已经没了)
-                pKingdom.king.GetSpecificClan()?.RecordHistoryEmpire(empire, pKingdom.capital);
+                RulerClan(namer)?.RecordHistoryEmpire(empire, pKingdom.capital);
             }
         }
 
-        if (pKingdom.hasKing())
         {
-            if (pKingdom.king.HasSpecificClan())
+            var specificClan = RulerClan(pKingdom.RulerPerson());
+            if (specificClan != null && !specificClan.HasHistoryEmpire())
             {
-                var specificClan = pKingdom.king.GetSpecificClan();
-                if (specificClan != null && !specificClan.HasHistoryEmpire())
-                {
-                    specificClan.RecordHistoryEmpire(empire, pKingdom.capital);
-                }
+                specificClan.RecordHistoryEmpire(empire, pKingdom.capital);
             }
         }
         if (!pKingdom.IsEmpire())
@@ -195,11 +210,13 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
                 empire.TryRepairState("CheckPossible: core kingdom missing from empire list");
                 return; 
             }
-            if (pKingdom == empire.CoreKingdom && pKingdom.hasKing() &&
-                CompositeEmpireService.CanAdoptCentralInstitutions(pKingdom.king))
+            PersonView adopter = pKingdom == empire.CoreKingdom ? pKingdom.RulerPerson() : default;
+            // 没有实体的皇帝：同 CanAdoptCentralInstitutions(本国之主、帝国、够格)，按国判
+            if (adopter.Exists && (adopter.Body != null
+                    ? CompositeEmpireService.CanAdoptCentralInstitutions(adopter.Body)
+                    : pKingdom.IsEmpire() && CompositeEmpireService.GetAdoptionStatus(empire).IsEligible))
             {
-                var adoptionPlot = AssetManager.plots_library.get("adopt_central_plains_institutions");
-                if (adoptionPlot?.try_to_start_advanced?.Invoke(pKingdom.king, adoptionPlot, true) == true)
+                if (StartScheme(adopter, "adopt_central_plains_institutions"))
                 {
                     TranslateHelper.LogCompositeEmpireAdoptionStarted(empire,
                         CompositeEmpireService.GetAdoptionStatus(empire));
@@ -217,23 +234,23 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
             RegimeManager.IsMonarchy(pKingdom.GetRegime()?.type))
             CultureService.ApplyCulturePoliticalSystem(pKingdom, CultureService.GetInstitutionCulture(pKingdom));
         if (empire == null && ModernStateFormationSystem.TryUpdate(pKingdom)) return;
-        if (pKingdom.hasKing() && ImperialLegitimacyChallengeService.TryFindTarget(pKingdom, out _))
+        PersonView ruler = pKingdom.RulerPerson();
+        if (ruler.Exists && ImperialLegitimacyChallengeService.TryFindTarget(pKingdom, out _))
         {
-            var challengePlot = AssetManager.plots_library.get("usurp_imperial_legitimacy");
-            if (challengePlot?.try_to_start_advanced?.Invoke(pKingdom.king, challengePlot, true) == true)
+            if (StartScheme(ruler, "usurp_imperial_legitimacy"))
             {
                 pKingdom.GetRegime()?.SetAllowDiplomacy(true);
                 return;
             }
         }
         // 已经在筹备(或进行别的剧情)时不要重新开始，否则会反复覆盖筹备开始时的记录
-        if (!pKingdom.hasKing() || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(pKingdom.king)) return;
+        if (!ruler.Exists || EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Busy(ruler)) return;
         if (!CanStartEmpireFormation(pKingdom, true)) return;
 
         var plot = AssetManager.plots_library.get("become_empire");
         if (plot == null) return;
         EmpireFormationService.BeginPreparation(pKingdom, EmpireFormationService.GetBestRoute(pKingdom));
-        if (plot.try_to_start_advanced?.Invoke(pKingdom.king, plot, true) == true)
+        if (StartScheme(ruler, "become_empire"))
         {
             pKingdom.GetRegime()?.SetAllowDiplomacy(true);
         }
@@ -272,7 +289,7 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(pKingdom)) return false;
         // 剧本世界里教宗国不称帝(见 PapacySystem.ScenarioSeeBarred)
         if (PapacySystem.ScenarioSeeBarred(pKingdom)) return false;
-        if (repairMainTitle && pKingdom.hasKing() && !pKingdom.HasMainTitle() &&
+        if (repairMainTitle && pKingdom.HasRulerPerson() && !pKingdom.HasMainTitle() &&
             !pKingdom.IsEmpire() && !pKingdom.IsInEmpire())
         {
             EmpireFormationService.RepairFoundingTitle(pKingdom);
@@ -280,7 +297,10 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
         // 共主兼领的王国(城邦同盟成员等)不单独称帝：称帝剧情由君主发起，筹备记录、失败冷却都记在
         // 君主本国(actor.kingdom)身上；若让兼领国发起，本国没有筹备记录会立刻判定"被超越"失败，
         // 而兼领国自己又不进冷却，于是每轮都重新筹备、反复失败
-        if (pKingdom.king == null || pKingdom.king.kingdom != pKingdom) return false;
+        // 君主按人认：君主改纯数据的国看他的主位是不是本国(见 KingdomRulers.RealmOf)
+        PersonView sovereign = pKingdom.RulerPerson();
+        if (!sovereign.Exists) return false;
+        if (KingdomRulers.DataMode(pKingdom) ? KingdomRulers.RealmOf(sovereign) != pKingdom : sovereign.Body?.kingdom != pKingdom) return false;
         if (!EmpireFormationService.MeetsBaseRequirements(pKingdom)) return false;
         if (EmpireFormationService.IsInFailureCooldown(pKingdom)) return false;
         return EmpireFormationService.GetBestRoute(pKingdom) != EmpireFormationRoute.None;

@@ -601,8 +601,9 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         private static string Commander(Kingdom realm)
         {
-            Actor commander = WarCommandSystem.Commander(realm);
-            return commander != null ? $"{WarCommandSystem.TitleOf(realm)} {commander.getName()}" : LM.Get("label_none");
+            // 统帅按人(御驾亲征的君主没有实体时也显示，见 WarCommandSystem.CommanderPerson)
+            PersonView commander = WarCommandSystem.CommanderPerson(realm);
+            return commander.Alive ? $"{WarCommandSystem.TitleOf(realm)} {commander.Name}" : LM.Get("label_none");
         }
 
         private static string Corps(Kingdom realm)

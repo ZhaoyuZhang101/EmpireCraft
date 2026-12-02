@@ -181,7 +181,7 @@ public static partial class EmpireLawSystem
             return;
         }
         Actor actor = context?.Actor;
-        if (actor == null || actor.isRekt() || actor.isKing() || context.Kingdom == null || World.world == null) return;
+        if (actor == null || actor.isRekt() || actor.IsRulerPerson() || context.Kingdom == null || World.world == null) return;
         PersonalClanIdentity identity = context.Identity ?? actor.GetPersonalIdentity();
         if (identity == null)
         {
@@ -436,8 +436,9 @@ public static partial class EmpireLawSystem
             float weight = kin ? 2f : 1f;
             AddRealmGrievance(realm, SocialClass.Officer, 1f * weight);
             AddRealmGrievance(realm, SocialClass.Peasant, 0.5f * weight);
-            Actor ruler = RealmRuler(realm);
-            if (ruler != null && ruler != context.Actor) ruler.AddTyrantValue(kin ? 4 : 2);
+            // 本国之主按人认(没有实体的也记暴虐值)
+            PersonView ruler = RealmRulerPerson(realm);
+            if (ruler.Exists && (context.Actor == null || ruler.Body != context.Actor)) ruler.AddTyrantValue(kin ? 4 : 2);
         }
 
         LawRealmState state = GetRealmState(realm, true);

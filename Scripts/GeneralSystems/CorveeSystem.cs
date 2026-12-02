@@ -81,12 +81,16 @@ public static class CorveeSystem
 
     // 苛政：好大喜功之君在位
     public static float AmbitionBurden(Actor ruler) => Ambitious(ruler) ? AmbitionHarsh : 0f;
+    public static float AmbitionBurden(PersonView ruler) => Ambitious(ruler) ? AmbitionHarsh : 0f;
 
     public static bool Ambitious(Actor ruler) =>
         ruler?.data != null && !ruler.isRekt() && ruler.isAlive() && ruler.hasTrait(AmbitiousTrait);
 
     // 好大喜功之君多开一项修路工程(见 RoadBuildingSystem)
-    public static int ExtraRoadProjects(Kingdom kingdom) => Ambitious(kingdom?.king) ? 1 : 0;
+    public static int ExtraRoadProjects(Kingdom kingdom) => Ambitious(kingdom.RulerPerson()) ? 1 : 0;
+
+    // 按人认(纯数据君主看人物表记的特质，见 KingdomRulers)
+    public static bool Ambitious(PersonView ruler) => ruler.Alive && ruler.HasTrait(AmbitiousTrait);
 
     // 农民(国人、野人)怨气目标值的徭役压力(InstitutionSystem.UpdateSocialUnrest 用)
     public static float PeasantPressure(Empire empire)

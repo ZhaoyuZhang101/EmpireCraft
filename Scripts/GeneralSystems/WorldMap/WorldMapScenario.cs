@@ -342,7 +342,9 @@ public static class WorldMapScenario
                 {
                     // 开国之君：剧本写了照剧本(姓名、年龄、性别)，没写的按本国文化起名，一律男主(剧本里的女主除外)
                     SetSexAge(actor, ruler, true);
-                    polity.kingdom = World.world.kingdoms.makeNewCivKingdom(actor, null, false);
+                    // 搭局多在载入途中(原版 setKing 照跑，读完档再转纯数据)；不在载入途中的(独立核心……)君主的就任推迟到
+                    // 立国出身记好、首城建好、姓名家族定好之后(见 KingdomRulers.NewCivRealm)，不然政体在 modern_origin 写下之前就定了
+                    polity.kingdom = KingdomRulers.NewCivRealm(actor, null, false);
                     // 剧本的国家照本文化定政体(本文化已废君的一立国就是现代政体，见 StateModernization)
                     polity.kingdom.GetOrCreate().modern_origin = 1;
                     planned.city = World.world.cities.buildFirstCivilizationCity(actor);
@@ -365,6 +367,7 @@ public static class WorldMapScenario
                     polity.kingdom.setUnitMetas(actor);
                     planned.city.setUnitMetas(actor);
                     actor.GetModName().SetName(actor);
+                    KingdomRulers.CompleteFounding(polity.kingdom, planned.city);
                     founder = actor;
                     // 都城单设了别的种族：君主照国家的，城里另落一户本城种族的百姓
                     if (planned.species != null && planned.species != actor.asset?.id) SettleNative(planned, polity, founder, tile);
@@ -2387,10 +2390,10 @@ public static class WorldMapScenario
             own.data.name = polity.name;
             own.data.province_name = polity.capital.region.Name;
             if (CultureService.IsValidCulture(polity.culture)) CultureService.SetTitleCulture(own, polity.culture, true, false);
-            if (polity.kingdom.hasKing())
+            if (polity.kingdom.HasRulerPerson())
             {
-                own.owner = polity.kingdom.king;
-                polity.kingdom.king.AddOwnedTitle(own);
+                // 头衔按人记(见 TitleHolders)：君主没有实体也记到他名下
+                TitleHolders.Grant(polity.kingdom.RulerPerson(), own);
                 polity.kingdom.SetMainTitle(own);
             }
             if (regional != null && !regional.isRekt())
@@ -2480,10 +2483,9 @@ public static class WorldMapScenario
                 title.data.province_name = seat.region.Name;
                 if (CultureService.IsValidCulture(seat.culture)) CultureService.SetTitleCulture(title, seat.culture, true, false);
                 Kingdom kingdom = seat.city.kingdom;
-                if (kingdom != null && kingdom.hasKing())
+                if (kingdom != null && kingdom.HasRulerPerson())
                 {
-                    title.owner = kingdom.king;
-                    kingdom.king.AddOwnedTitle(title);
+                    TitleHolders.Grant(kingdom.RulerPerson(), title);
                     if (kingdom.capital != null && group.Any(city => city.city == kingdom.capital)) kingdom.SetMainTitle(title);
                 }
                 _titleByRegion[group.Key] = title;
@@ -2914,7 +2916,8 @@ public static class WorldMapScenario
             Actor founder = Spawn(RulerSpecies(polity), seat.getTile());
             if (founder == null) continue;
             SetSexAge(founder, ruler, true);
-            polity.kingdom = World.world.kingdoms.makeNewCivKingdom(founder, null, false);
+            // 元首的就任推迟到立国出身记好、姓名家族定好之后(同 BuildPolity，见 KingdomRulers.NewCivRealm)
+            polity.kingdom = KingdomRulers.NewCivRealm(founder, null, false);
             polity.kingdom.GetOrCreate().modern_origin = 1;
             PrepareName(founder, polity.culture);
             string house = ruler?.fam == null ? HouseOf(polity.data) : null;
@@ -2926,6 +2929,8 @@ public static class WorldMapScenario
                 founder.GetModName().familyName = founder.clan.GetMemberSurname();
             polity.kingdom.setUnitMetas(founder);
             founder.GetModName().SetName(founder);
+            // 流亡的国没有城：不定都，只就任
+            KingdomRulers.CompleteFounding(polity.kingdom, null);
             polity.founder = founder;
             polity.kingdom.SetKingdomName(polity.name);
             polity.kingdom.SetCustomCountryName(polity.name);
@@ -3244,7 +3249,7 @@ public static class WorldMapScenario
     private static void Shogunate(PlannedPolity polity)
     {
         Empire empire = polity.kingdom?.GetEmpire();
-        Actor shogun = polity.kingdom?.king;
+        Actor shogun = polity.kingdom.RulerBody();
         if (empire != null && shogun != null && MilitaryRegency.Appoint(empire, shogun)) return;
         LogService.LogInfo($"[EmpireCraft][世界地图] {polity.name} 就任将军没成：帝国 {empire?.GetEmpireName() ?? "无"}，" +
                            $"政体 {empire?.CoreKingdom?.GetRegime()?.type}，君主 {shogun?.getName() ?? "无"}");

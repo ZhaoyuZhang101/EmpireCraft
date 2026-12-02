@@ -12,6 +12,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 城市忠诚里原版按城主算的几项：才干离心、特质与相性、异族、亚种、同族、通都城(WrapVanillaLoyalty，用户定"各城忠诚大体不变")；
 //   · 品行定贪腐(城腐败年变、征税漏损归谁)、城间转运计时、哨塔上限；
 //   · 城的文化、宗教随城主(原版城主职业的决策，见 FollowLeader)。
+// 这几项里连着君主的(城主与君主的特质相性、君主排外、城主与君主同族)，君主一侧也按人取(7.5，见 KingdomRulerBonus)。
 // 有小人的模式、古战接管的城照旧是原版城主实体，原版自己算，这里不重复；纯数据城主为办事落成了实体的，按那个实体算(同原版)
 public static class CityLeaderBonus
 {
@@ -87,7 +88,7 @@ public static class CityLeaderBonus
     #region 文化、宗教
 
     // 人的原版文化、宗教对象：有实体的看实体；没有的看人物表记的(有过实体的人才记着，凭空入谱的没有)
-    private static Culture VanillaCulture(PersonView person)
+    internal static Culture VanillaCulture(PersonView person)
     {
         if (person.Body != null) return person.Body.culture;
         long id = person.Record?.culture ?? -1L;
@@ -95,7 +96,7 @@ public static class CityLeaderBonus
         return culture?.data != null && !culture.isRekt() ? culture : null;
     }
 
-    private static Religion VanillaReligion(PersonView person)
+    internal static Religion VanillaReligion(PersonView person)
     {
         if (person.Body != null) return person.Body.religion;
         long id = person.Record?.religion ?? -1L;
@@ -274,28 +275,26 @@ public static class CityLeaderBonus
     {
         PersonView leader = Leader(city);
         if (!leader.Exists) return 0;
-        Kingdom kingdom = city.kingdom;
-        if (leader.Body?.stats != null)
-        {
-            int own = (int)leader.Body.stats["loyalty_traits"];
-            return kingdom.hasKing() ? own + AssetManager.traits.checkTraitsMod(leader.Body, kingdom.king) : own;
-        }
-        int value = (int)TraitStat(leader, "loyalty_traits");
-        return kingdom.hasKing() ? value + TraitsMod(leader, kingdom.king) : value;
+        // 君主按人取(君主改纯数据的国 king 留空，见 KingdomRulers；没翻开关时就是原版 king 实体，结果同以前)
+        PersonView ruler = KingdomRulerBonus.Ruler(city.kingdom);
+        int own = leader.Body?.stats != null ? (int)leader.Body.stats["loyalty_traits"] : (int)TraitStat(leader, "loyalty_traits");
+        return ruler.Alive ? own + TraitsMod(leader, ruler) : own;
     }
 
-    // 同 ActorTraitLibrary.checkTraitsMod，城主按人物表的特质：同有一个特质加 same_trait_mod，君主有它的对立特质加 opposite_trait_mod
-    private static int TraitsMod(PersonView leader, Actor king)
+    // 同 ActorTraitLibrary.checkTraitsMod，两头都按人(外交好感里两君主的相性也用，见 KingdomRulerBonus)：两头都有实体的照原版；
+    // 否则按特质名比——同有一个特质加 same_trait_mod，对方有它的对立特质加 opposite_trait_mod
+    internal static int TraitsMod(PersonView main, PersonView target)
     {
+        if (main.Body != null && target.Body != null) return AssetManager.traits.checkTraitsMod(main.Body, target.Body);
         int total = 0;
-        foreach (string id in leader.Traits())
+        foreach (string id in main.Traits())
         {
             ActorTrait trait = string.IsNullOrEmpty(id) ? null : AssetManager.traits?.get(id);
             if (trait == null) continue;
-            if (trait.same_trait_mod != 0 && king.hasTrait(trait)) total += trait.same_trait_mod;
+            if (trait.same_trait_mod != 0 && target.HasTrait(trait.id)) total += trait.same_trait_mod;
             if (trait.opposite_trait_mod == 0 || trait.opposite_traits == null) continue;
             foreach (ActorTrait opposite in trait.opposite_traits)
-                if (king.hasTrait(opposite)) total += trait.opposite_trait_mod;
+                if (opposite != null && target.HasTrait(opposite.id)) total += trait.opposite_trait_mod;
         }
         return total;
     }
@@ -320,7 +319,7 @@ public static class CityLeaderBonus
         if (CitySpecies(capital, CapitalLeader(capital)) == CitySpecies(city, leader)) return 0;
         if (!leader.Exists) return -25;
         int result = HasCultureTrait(leader, city, "xenophiles") ? -5 : -25;
-        if (HasCultureTrait(leader, city, "xenophobic") || kingdom.hasKing() && kingdom.king.hasXenophobic()) result = -50;
+        if (HasCultureTrait(leader, city, "xenophobic") || KingdomRulerBonus.Xenophobic(kingdom)) result = -50;
         return result;
     }
 
@@ -355,15 +354,17 @@ public static class CityLeaderBonus
         if (city.isCapitalCity()) return 0;
         Kingdom kingdom = city.kingdom;
         PersonView leader = Leader(city);
-        if (!leader.Exists || !kingdom.hasKing()) return 0;
-        Actor king = kingdom.king;
-        if (leader.Body != null)
+        if (!leader.Exists) return 0;
+        // 君主按人取(纯数据君主同样不记亚种，改按同种、宗族按族谱)
+        PersonView ruler = KingdomRulerBonus.Ruler(kingdom);
+        if (!ruler.Alive) return 0;
+        if (leader.Body != null && ruler.Body != null)
         {
-            if (king.subspecies != leader.Body.subspecies) return 0;
-            return leader.Body.clan == king.clan ? 30 : -20;
+            if (ruler.Body.subspecies != leader.Body.subspecies) return 0;
+            return leader.Body.clan == ruler.Body.clan ? 30 : -20;
         }
-        if (king.asset?.id != SpeciesOf(leader)) return 0;
-        return FactionPeople.ClanOf(leader)?.id == king.GetSpecificClan()?.id ? 30 : -20;
+        if (SpeciesOf(ruler) != SpeciesOf(leader)) return 0;
+        return FactionPeople.ClanOf(leader)?.id == FactionPeople.ClanOf(ruler)?.id ? 30 : -20;
     }
 #endif
 

@@ -27,16 +27,16 @@ public static partial class PapacySystem
     public static Religion PopeOf(Kingdom realm)
     {
         Religion religion = realm?.religion;
-        if (religion?.data == null || realm.king == null) return null;
-        return Papacy(religion) == realm && Pope(religion) == realm.king && HolyCity(religion) != null ? religion : null;
+        if (religion?.data == null || !realm.HasRulerPerson()) return null;
+        return Papacy(religion) == realm && PopePerson(religion).Exists && HolyCity(religion) != null ? religion : null;
     }
 
     // 皇帝请冕
     public static string SeatCoronation(Empire empire)
     {
         if (empire?.data == null || !Applies(empire)) return "regime";
-        Actor emperor = empire.Emperor;
-        if (emperor == null || !emperor.isAlive()) return "regime";
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive) return "regime";
         if (IsCrowned(empire)) return "crowned";
         if (IsExcommunicated(empire)) return "banned";
         Religion religion = ReligionOf(empire);
@@ -95,7 +95,7 @@ public static partial class PapacySystem
         {
             if (empire?.data == null || empire.isRekt() || !Applies(empire) || IsHolySee(empire) || BrokeWithRome(empire)) continue;
             if (ReligionOf(empire) != religion || empire.CoreKingdom == papacy || papacy?.GetEmpire() == empire) continue;
-            if (empire.Emperor == null || !empire.Emperor.isAlive()) continue;
+            if (!empire.EmperorPerson.Alive) continue;
             list.Add(empire);
         }
         return list;
@@ -109,8 +109,8 @@ public static partial class PapacySystem
         PapalRelationState state = State(empire);
         if (IsExcommunicated(empire))
         {
-            Lift(empire, state, string.Format(LM.Get("papal_ban_pardoned_history"), Pope(religion)?.getName() ?? "",
-                empire.Emperor?.getName() ?? "", empire.GetEmpireFullName()));
+            Lift(empire, state, string.Format(LM.Get("papal_ban_pardoned_history"), PopePerson(religion).Name,
+                empire.EmperorPerson.Name, empire.GetEmpireFullName()));
             return SeatOk;
         }
         if (Authority(religion) < AuthorityLapse) return "authority";

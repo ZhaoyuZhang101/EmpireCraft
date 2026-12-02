@@ -63,15 +63,16 @@ public sealed class CompanyRealm
     public bool HasTech(string tech) => Empire != null ? TechnologySystem.HasTech(Culture, tech) : TechnologySystem.RealmHasTech(Kingdom, tech);
 
     // 君主国(“皇家”“帝国”这类名头只有君主国用)
-    public bool Crowned => Empire != null ? !RepublicSystem.IsRepublic(Empire) : Kingdom.hasKing();
+    public bool Crowned => Empire != null ? !RepublicSystem.IsRepublic(Empire) : Kingdom.HasRulerPerson();
 
     // 王室的宗族(东家不挑王室)
     public long RoyalClan
     {
         get
         {
-            Actor ruler = Empire != null ? RepublicSystem.IsRepublic(Empire) ? null : Empire.Emperor : Kingdom.king;
-            return ruler != null && !ruler.isRekt() ? ruler.GetSpecificClan()?.id ?? -1L : -1L;
+            // 君主按人认(纯数据君主没有实体，看族谱上的宗族，见 KingdomRulers)
+            PersonView ruler = Empire != null ? RepublicSystem.IsRepublic(Empire) ? default : Empire.EmperorPerson : Kingdom.RulerPerson();
+            return ruler.Exists ? EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(ruler)?.id ?? -1L : -1L;
         }
     }
 

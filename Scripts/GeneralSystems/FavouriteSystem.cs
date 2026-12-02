@@ -46,13 +46,14 @@ public static class FavouriteSystem
 
     public static void Yearly(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
+        // 皇帝按人认(纯数据皇帝没有实体，见 KingdomRulers)；宠臣是哪位皇帝的记 RulerKeys 的号
+        PersonView emperor = empire == null ? default : empire.EmperorPerson;
         Kingdom core = empire?.CoreKingdom;
-        if (emperor?.data == null || !emperor.isAlive() || core?.data == null) return;
+        if (!emperor.Alive || core?.data == null) return;
         try
         {
             PersonView favourite = Person(empire);
-            if (favourite.Exists && empire.data.favourite_emperor_id != emperor.id)
+            if (favourite.Exists && !RulerKeys.Is(core, emperor, empire.data.favourite_emperor_id))
             {
                 Fall(empire, favourite, emperor);
                 return;
@@ -72,21 +73,21 @@ public static class FavouriteSystem
     }
 
     // 人选：本国在任的人(储君、皇帝除外)。地图上的照旧；纯净地图下另加官职表上没有实体、算在本国的任上者
-    private static List<PersonView> Candidates(Empire empire, Actor emperor, Kingdom core)
+    private static List<PersonView> Candidates(Empire empire, PersonView emperor, Kingdom core)
     {
-        List<PersonView> result = core.units.Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor != emperor &&
+        List<PersonView> result = core.units.Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor != emperor.Body &&
                                                             actor.IsOnOffice() && !(core.HasHeir() && core.GetHeir() == actor))
             .Select(PersonView.Of).ToList();
         if (!PureMapMode.Enabled) return result;
         PersonView heir = core.GetHeirPerson();
-        long emperorId = emperor.data.id;
+        long emperorId = emperor.Id;
         result.AddRange(FactionPeople.VirtualHolders(empire).Where(person =>
             person.Adult && person.Id != emperorId && (!heir.Exists || heir.Id != person.Id) &&
             FactionPeople.KingdomOf(person) == core));
         return result;
     }
 
-    private static void TryPick(Empire empire, Actor emperor, Kingdom core)
+    private static void TryPick(Empire empire, PersonView emperor, Kingdom core)
     {
         float chance = RulerQualitySystem.Of(emperor) switch
         {
@@ -102,10 +103,10 @@ public static class FavouriteSystem
             .FirstOrDefault();
         if (!favourite.Exists) return;
         empire.data.favourite_id = favourite.Id;
-        empire.data.favourite_emperor_id = emperor.id;
-        string text = string.Format(LM.Get("favourite_rise_history"), emperor.getName(), favourite.Name);
+        empire.data.favourite_emperor_id = RulerKeys.Of(core, emperor);
+        string text = string.Format(LM.Get("favourite_rise_history"), emperor.Name, favourite.Name);
         EventRecorder.Record(empire, text, emperor);
-        Note(favourite, string.Format(LM.Get("bio_favourite_rise"), emperor.getName()), emperor);
+        Note(favourite, string.Format(LM.Get("bio_favourite_rise"), emperor.Name), emperor);
         PersonView leader = FactionPeople.CabinetLeader(empire);
         if (leader.Exists && leader.Id != favourite.Id && leader.Alive)
             PersonalTieSystem.MakeRivals(favourite, leader, PersonalTieSystem.CauseFavourite);
@@ -125,19 +126,19 @@ public static class FavouriteSystem
     }
 
     // 新君即位：半数诛杀先帝宠臣，否则罢黜
-    private static void Fall(Empire empire, PersonView favourite, Actor emperor)
+    private static void Fall(Empire empire, PersonView favourite, PersonView emperor)
     {
         empire.data.favourite_id = -1L;
         string name = favourite.Name;
         if (UnityEngine.Random.value < 0.5f)
         {
-            EventRecorder.Record(empire, string.Format(LM.Get("favourite_executed_history"), emperor.getName(), name), emperor);
-            Kill(favourite, string.Format(LM.Get("death_cause_favourite"), emperor.getName()), emperor);
+            EventRecorder.Record(empire, string.Format(LM.Get("favourite_executed_history"), emperor.Name, name), emperor);
+            Kill(favourite, string.Format(LM.Get("death_cause_favourite"), emperor.Name), emperor);
             return;
         }
         FactionPeople.Dismiss(favourite);
-        EventRecorder.Record(empire, string.Format(LM.Get("favourite_dismissed_history"), emperor.getName(), name), emperor);
-        Note(favourite, string.Format(LM.Get("bio_favourite_dismissed"), emperor.getName()), emperor);
+        EventRecorder.Record(empire, string.Format(LM.Get("favourite_dismissed_history"), emperor.Name, name), emperor);
+        Note(favourite, string.Format(LM.Get("bio_favourite_dismissed"), emperor.Name), emperor);
     }
 
     // 清君侧得手(见 FactionPurgeSystem)：宠臣一并被诛
@@ -158,4 +159,6 @@ public static class FavouriteSystem
     private static void Kill(PersonView victim, string cause, PersonView killer) => FactionPeople.Execute(victim, cause, killer);
 
     private static void Note(PersonView who, string text, Actor related) => FactionPeople.Bio(who, text, PersonView.Of(related));
+
+    private static void Note(PersonView who, string text, PersonView related) => FactionPeople.Bio(who, text, related);
 }

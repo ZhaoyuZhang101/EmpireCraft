@@ -151,10 +151,10 @@ public static partial class RealmNamingSystem
     // 教宗为这位皇帝加冕之后(不含自行加冕)：已有普世之名的记下新君；没有的按途径承统。神圣不再随加冕授(见文件头)
     public static void OnPapalCoronation(Empire empire, int via)
     {
-        if (!Enabled || empire?.data == null || empire.Emperor == null) return;
+        if (!Enabled || empire?.data == null || !empire.HasEmperorPerson()) return;
         PapalRelationState state = Papal(empire);
         if (state == null) return;
-        if (state.universal_lead_id >= 0) state.universal_emperor_id = empire.Emperor.id;
+        if (state.universal_lead_id >= 0) state.universal_emperor_id = empire.EmperorPerson.Id;
         else TryGrantUniversal(empire, via);
     }
 
@@ -180,7 +180,7 @@ public static partial class RealmNamingSystem
         state.universal_lead_id = lead.id;
         state.universal_via = via;
         state.universal_at = World.world.getCurWorldTime();
-        state.universal_emperor_id = empire.Emperor?.id ?? -1L;
+        state.universal_emperor_id = empire.EmperorPerson.Id;
         state.universal_suspended = false;
         empire.data.name_source = SourceTianxia;
         empire.SetEmpireName(baseName, preserveEmpireType: true);
@@ -190,9 +190,9 @@ public static partial class RealmNamingSystem
         bool renamed = !string.Equals(before, empire.GetEmpireFullName(), StringComparison.Ordinal);
         string text = string.Format(LM.Get(via == ViaSelf ? "realm_universal_self_history"
                 : renamed ? "realm_universal_granted_history" : "realm_universal_recognized_history"),
-            PapacySystem.Pope(religion)?.getName() ?? LM.Get("label_none"), empire.Emperor?.getName() ?? "",
+            RulerPersonText.NameOr(PapacySystem.PopePerson(religion), LM.Get("label_none")), empire.EmperorPerson.Name,
             before, empire.GetEmpireFullName(), TianxiaSystem.Name(lead), LM.Get("realm_universal_via_" + via));
-        if (quiet) empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom.id);
+        if (quiet) empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom.id);
         else RecordRename(empire, text);
         LogService.LogInfo($"[EmpireCraft][普世之名] {before} 经{via}得 {baseName}，称 {empire.GetEmpireFullName()}");
         return true;
@@ -208,7 +208,7 @@ public static partial class RealmNamingSystem
         state.universal_lead_id = lead.id;
         state.universal_via = ViaDecree;
         state.universal_at = World.world.getCurWorldTime();
-        state.universal_emperor_id = empire.Emperor?.id ?? -1L;
+        state.universal_emperor_id = empire.EmperorPerson.Id;
         state.universal_suspended = false;
         empire.data.name_source = SourceTianxia;
         empire.SetEmpireName(baseName, preserveEmpireType: true);
@@ -328,12 +328,12 @@ public static partial class RealmNamingSystem
             ResumeUniversal(empire);
             return;
         }
-        Actor emperor = empire.Emperor;
-        if (emperor == null) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Exists) return;
         // 新君当即承袭，不论世袭、选帝，不待教宗加冕(帝号绑在这个位子上，见文件头②)
-        if (state.universal_emperor_id != emperor.id)
+        if (state.universal_emperor_id != emperor.Id)
         {
-            state.universal_emperor_id = emperor.id;
+            state.universal_emperor_id = emperor.Id;
             return;
         }
         // 同一位皇帝在位时国号被别处改过(分立、篡位改号之类)：普世之名作罢；同名相争让出的不算(见 RealmNamingSystem.Contest)
@@ -388,7 +388,7 @@ public static partial class RealmNamingSystem
     private static void RecordRename(Empire empire, string text)
     {
         if (empire?.data == null || empire.isRekt()) return;
-        empire.RecordHistory(directContent: text, actorId: empire.Emperor?.id ?? -1L, kingdomId: empire.CoreKingdom?.id ?? -1L);
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
         if (empire.CoreKingdom != null) EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogMajor(text, empire.CoreKingdom);
     }
 

@@ -18,11 +18,19 @@ public static partial class CourtSystem
 
     public static bool InCrisis(Empire empire) => empire?.Legitimacy < 30 && State(empire)?.crisis_years >= 2;
 
+    // 成员国之君所在的派系(按人认：纯数据君主没有实体，读扩展数据记的派系，见 FactionPeople.FactionOf)
+    internal static FixedFaction RulerFaction(Empire empire, Kingdom kingdom)
+    {
+        PersonView ruler = kingdom.RulerPerson();
+        return ruler.Exists ? FactionPeople.FactionOf(ruler, empire) : null;
+    }
+
     private static void AdvanceCrisis(Empire empire, CourtState state, List<FixedFaction> factions)
     {
         ReleaseCoalitionRebels(state);
-        long emperor = empire.Emperor.id;
-        if (state.crisis_emperor_id != emperor) state.crisis_years = 0;
+        // 记着是哪位皇帝(纯数据皇帝记族谱身份，见 RulerKeys)
+        long emperor = RulerKeys.Of(empire);
+        if (!RulerKeys.IsEmperor(empire, state.crisis_emperor_id)) state.crisis_years = 0;
         state.crisis_emperor_id = emperor;
         float share = factions.Where(faction => IsBoycotting(FactionState(empire, faction)))
             .Sum(faction => Mathf.Max(0, faction.CentralRatio));
@@ -56,7 +64,7 @@ public static partial class CourtSystem
         var supporters = new HashSet<FixedFaction>(coalition);
         // 政治兵谏的组织基础是本派主政的成员国，不能再要求先发生民间动乱。
         List<Kingdom> provinces = empire.kingdoms_list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() &&
-                kingdom != core && kingdom.capital != null && kingdom.king != null && supporters.Contains(kingdom.king.GetFaction()) &&
+                kingdom != core && kingdom.capital != null && RulerFaction(empire, kingdom) is FixedFaction own && supporters.Contains(own) &&
                 !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() && RebellionSystem.CanAttempt(kingdom) &&
                 !kingdom.getWars().Any(war => war != null && !war.hasEnded()))
             .OrderByDescending(kingdom => kingdom.countTotalWarriors()).ToList();
@@ -65,14 +73,14 @@ public static partial class CourtSystem
             Kingdom leader = provinces[0];
             var cause = RebellionSystem.Capture(leader, leader.capital, "rebellion_reason_court",
                 string.Join("、", coalition.Select(faction => faction.Name)));
-            leader.StartFactionRebelling(leader.king.GetFaction());
+            leader.StartFactionRebelling(RulerFaction(empire, leader));
             War war = World.world.diplomacy.startWar(leader, core, WarTypeLibrary.normal);
             if (war == null) { leader.EndFactionRebelling(); return false; }
             war.SetEmpireWarType(EmpireWarType.派系叛乱);
             var risen = new List<Kingdom> { leader };
             foreach (Kingdom province in provinces.Skip(1))
             {
-                province.StartFactionRebelling(province.king.GetFaction());
+                province.StartFactionRebelling(RulerFaction(empire, province));
                 war.joinAttackers(province);
                 if (war._list_attackers.Contains(province)) risen.Add(province);
                 else province.EndFactionRebelling();

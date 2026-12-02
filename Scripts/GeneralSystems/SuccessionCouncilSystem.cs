@@ -44,8 +44,8 @@ public static class SuccessionCouncilSystem
 
     private static bool Vacant(Empire empire)
     {
-        Actor emperor = empire?.Emperor;
-        return emperor?.data == null || emperor.isRekt() || !emperor.isAlive();
+        // 空位按人判(君主改纯数据后原版 king 恒为空，不能再拿它当空位，否则每轮都议立)
+        return empire == null || !empire.EmperorPerson.Alive;
     }
 
     // 王位空缺时由继承检查调用(EmpireCraftKingdomBehCheckHeir.ResolveHeir)：议立未完返回空(皇位暂缺)，
@@ -189,7 +189,7 @@ public static class SuccessionCouncilSystem
         if (EmpirePartitionSystem.CanUnite(empire, out Empire twin))
             council.candidates.Insert(0, new CourtSuccessionCandidate
             {
-                actor = twin.Emperor.id, name = twin.Emperor.getName(), basis = Union, age = twin.Emperor.getAge(),
+                actor = twin.EmperorPerson.Id, name = twin.EmperorPerson.Name, basis = Union, age = twin.EmperorPerson.Age,
                 kinship = 4
             });
         if (council.candidates.Count == 0)
@@ -440,7 +440,7 @@ public static class SuccessionCouncilSystem
             {
                 if (!EmpirePartitionSystem.CanUnite(empire, out Empire heirEmpire)) continue;
                 string unionText = string.Format(LM.Get("court_succession_decided_" + role), decider.Name,
-                    heirEmpire.Emperor.getName());
+                    heirEmpire.EmperorPerson.Name);
                 Publish(empire, state, unionText);
                 state.succession = null;
                 EmpirePartitionSystem.Reunite(empire, heirEmpire);

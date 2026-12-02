@@ -141,7 +141,7 @@ internal static class WorldMapHistory
     private static void NameHouse(Realm realm)
     {
         string family = WorldMapScenario.HouseOf(realm.data);
-        Actor ruler = realm.kingdom.king;
+        Actor ruler = realm.kingdom.RulerBody();
         if (string.IsNullOrWhiteSpace(family) || ruler == null || ruler.isRekt()) return;
         ruler.CheckSpecificClan();
         SpecificClan clan = ruler.GetSpecificClan();
@@ -158,7 +158,7 @@ internal static class WorldMapHistory
         empire.SetFounder(founder.id, founder.identity_id);
         empire.SetDynastyFounder(founder.id, founder.identity_id);
         if (empire.data.currentHistory != null) empire.data.currentHistory.is_first = false;
-        Actor emperor = empire.Emperor;
+        Actor emperor = empire.EmperorBody;
         if (emperor == null || emperor.isRekt() || !emperor.hasTrait(RulerTraitSystem.Founder)) return;
         emperor.removeTrait(RulerTraitSystem.Founder);
         RulerTraitSystem.OnCrowned(empire, emperor);
@@ -270,7 +270,7 @@ internal static class WorldMapHistory
     private static void Genealogy(Realm realm, int eraYear, HashSet<string> living)
     {
         string fatherPid = realm.data.ruler?.father;
-        Actor ruler = realm.kingdom.king;
+        Actor ruler = realm.kingdom.RulerBody();
         if (string.IsNullOrEmpty(fatherPid) || ruler == null || ruler.isRekt()) return;
         ruler.CheckSpecificClan();
         SpecificClan clan = ruler.GetSpecificClan();

@@ -317,7 +317,8 @@ public static class People
         person.city = actor.city?.id ?? data.cityID;
         Kingdom kingdom = actor.kingdom;
         person.kingdom = kingdom != null && !kingdom.wild ? kingdom.id : -1L;
-        if (actor.isKing()) person.ruled = true;
+        // 做过君主(原版 king，或君主改纯数据的国里国官职任上者的实体，见 KingdomRulers)
+        if (actor.IsRulerPerson()) person.ruled = true;
         if (actor.IsOnOffice()) person.served = true;
         person.renown = data.renown;
         person.money = data.money;
@@ -502,7 +503,7 @@ public static class People
         foreach (Actor actor in city.units)
         {
             if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.stats == null) continue;
-            if (actor.isKing() || actor.isCityLeader() || species != null && actor.asset?.id != species) continue;
+            if (actor.IsRulerPerson() || actor.isCityLeader() || species != null && actor.asset?.id != species) continue;
             pool.Add(actor);
         }
         return pool.Count == 0 ? null : pool[UnityEngine.Random.Range(0, pool.Count)];

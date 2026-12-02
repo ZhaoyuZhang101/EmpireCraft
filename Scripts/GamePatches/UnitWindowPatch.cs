@@ -145,9 +145,11 @@ public class UnitWindowPatch: GamePatch
             if (convictions > 0)
                 __instance.showStatRow("law_person_card", string.Format(LM.Get("law_person_convictions"), convictions));
         }
-        if (actor.HasTitle() && actor.isKing())
+        // 君主按人认(君主改纯数据的国里落成的君主实体 isKing() 是假，见 KingdomRulers)
+        if (actor.HasTitle() && actor.IsRulerPerson())
         {
-            string value = actor.kingdom != null && actor.kingdom.HasMainTitle() ? actor.kingdom.GetMainTitle().data.name : actor.GetTitle();
+            Kingdom titleRealm = KingdomRulers.RealmOf(actor) ?? actor.kingdom;
+            string value = titleRealm != null && titleRealm.HasMainTitle() ? titleRealm.GetMainTitle().data.name : actor.GetTitle();
             __instance.showStatRow("EmpireTitle", value, MetaType.None, -1L, pTooltipId: "all_titles",  pTooltipData: GetTooltipAllTitles);
         }
 

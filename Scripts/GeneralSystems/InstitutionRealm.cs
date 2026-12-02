@@ -47,7 +47,8 @@ public sealed class InstitutionRealm
         if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || kingdom.wild) return false;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return false;
         if (kingdom.capital == null || kingdom.capital.isRekt()) return false;
-        if (kingdom.hasKing() && kingdom.king != null && kingdom.king.kingdom != kingdom) return false;
+        // 共主兼领的国(君主的主位在别国)不算主权王国
+        if (kingdom.HasRulerPerson() && KingdomRulers.RealmOf(kingdom.RulerPerson()) is Kingdom home && home != kingdom) return false;
         if (kingdom.IsEmpire() || kingdom.IsInEmpire()) return false;
         if (FeudalVassalService.GetOverlord(kingdom) != null) return false;
         if (TribalFissionService.OverlordOf(kingdom) != null) return false;
@@ -93,7 +94,10 @@ public sealed class InstitutionRealm
 
     public string Name => Empire != null ? Empire.GetEmpireName() : Kingdom?.GetKingdomName() ?? "";
 
-    public Actor Ruler => Empire != null ? Empire.Emperor : Kingdom?.king;
+    public Actor Ruler => Empire != null ? Empire.EmperorBody : Kingdom?.RulerBody();
+
+    // 君主这个人(纯数据君主没有实体也认，见 KingdomRulers)；Ruler 只在他眼下有实体时有值
+    public PersonView RulerPerson => Empire != null ? Empire.EmperorPerson : Kingdom.RulerPerson();
 
     // 字典键、日志用；帝国与王国编号各成一套，前缀分开
     public string Key => Empire != null ? "e" + Empire.id : "k" + (Kingdom?.id ?? -1L);

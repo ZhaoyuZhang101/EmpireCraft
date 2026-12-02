@@ -522,7 +522,7 @@ public static partial class ShuiTuSystem
             {
                 if (member?.data == null || member.isRekt() || member == empire.CoreKingdom ||
                     member.GetOrCreate().shuitu_nomadized_at < 0d || member.GetRegime()?.type != RegimeType.YouMu ||
-                    !member.hasKing() || member.capital == null ||
+                    !member.HasRulerPerson() || member.capital == null ||
                     member.IsFactionRebelling() || member.IsLocalRebelling() || !RebellionSystem.CanAttempt(member) ||
                     UnityEngine.Random.value >= chance) continue;
                 string name = member.GetKingdomName();
@@ -547,7 +547,7 @@ public static partial class ShuiTuSystem
             foreach (Kingdom vassal in FeudalVassalService.GetDirectVassals(lord).ToList())
             {
                 if (!Valid(vassal) || vassal.GetOrCreate().shuitu_nomadized_at < 0d ||
-                    vassal.GetRegime()?.type != RegimeType.YouMu || !vassal.hasKing() || vassal.hasEnemies() ||
+                    vassal.GetRegime()?.type != RegimeType.YouMu || !vassal.HasRulerPerson() || vassal.hasEnemies() ||
                     UnityEngine.Random.value >= VassalSplit) continue;
                 War war = World.world.diplomacy.startWar(vassal, lord, WarTypeLibrary.normal);
                 if (war == null) continue;

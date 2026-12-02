@@ -91,7 +91,7 @@ public static class KejuSystem
 
     private static bool NewReign(Empire empire, out long ruler)
     {
-        ruler = empire.Emperor?.id ?? -1L;
+        ruler = empire.EmperorPerson.Id;
         double since = empire.data.newEmperor_timestamp;
         return ruler >= 0L && since >= 0d && World.world.getCurWorldTime() >= since && Date.getYearsSince(since) < GraceYears;
     }
@@ -103,9 +103,9 @@ public static class KejuSystem
     public static bool HoldGrace(Empire empire)
     {
         if (!GraceOpen(empire)) return false;
-        empire.data.keju_grace_ruler_id = empire.Emperor.id;
+        empire.data.keju_grace_ruler_id = empire.EmperorPerson.Id;
         Hold(empire, 2, regular: false);
-        EventRecorder.Record(empire, string.Format(LM.Get("keju_grace_history"), empire.GetEmpireName(), empire.Emperor.getName()));
+        EventRecorder.Record(empire, string.Format(LM.Get("keju_grace_history"), empire.GetEmpireName(), empire.EmperorPerson.Name));
         return true;
     }
 
@@ -141,7 +141,7 @@ public static class KejuSystem
         try
         {
             // 新君即位满了 GraceYears 年还没开恩科：士子怅然。头一回(旧档、刚行科举)只记下这位君主，不罚
-            long ruler = empire.Emperor?.id ?? -1L;
+            long ruler = empire.EmperorPerson.Id;
             if (ruler >= 0L && data.keju_grace_ruler_id != ruler && !NewReign(empire, out _))
             {
                 bool first = data.keju_grace_ruler_id < 0L;

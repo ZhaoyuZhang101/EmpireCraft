@@ -110,6 +110,7 @@ public static class BiographySystem
     {
         PendingDeaths.Clear();
         PersonDeath.ResetWorldState();
+        KingdomRulers.ResetWorldState();
     }
 
     // 登记死因(一个短语，如"为某所杀"；写进生平时补上享年)，下一次这个人死时写进生平；死的是要人时 killer 的生平也记一笔
@@ -234,7 +235,7 @@ public static class BiographySystem
 
     // 要人：在位的君主、有官职、有爵位封号、名将名臣
     public static bool Notable(Actor actor) =>
-        actor?.data != null && (actor.isKing() || actor.IsOnOffice() || (actor.GetOwnedTitle()?.Count ?? 0) > 0 ||
+        actor?.data != null && (actor.IsRulerPerson() || actor.IsOnOffice() || (actor.GetOwnedTitle()?.Count ?? 0) > 0 ||
                                 FamousTalentSystem.IsFamous(actor) || actor.isCityLeader());
 
     // 死于人手(要人死了，下手的人记一笔、杀亲之仇、命案律法)：实体与族谱人同一处，见 PersonDeath.RecordKiller

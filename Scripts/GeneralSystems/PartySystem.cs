@@ -980,7 +980,7 @@ public static class PartySystem
         List<FixedFaction> parties)
     {
         List<Actor> voters = province?.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
-                                                            actor.isAdult() && actor.id != empire.Emperor?.id)
+                                                            actor.isAdult() && !actor.IsEmperorPerson())
             .ToList() ?? new List<Actor>();
         return ApplyOpinionSwing(empire, CountVotes(parties, voters, HasUniversalSuffrage(empire),
             InstitutionSystem.GetPrimaryCulture(empire), CityPopulationSystem.CitiesOf(new[] { province })));
@@ -1252,7 +1252,7 @@ public static class PartySystem
 
     private static List<Actor> GetCitizens(Empire empire) =>
         empire.getUnits().Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                         actor.id != empire.Emperor?.id).ToList();
+                                         !actor.IsEmperorPerson()).ToList();
 
     // 政党实力占比(0~1)：有议会按议席，没有议会按中央占比
     private static float Share(Empire empire, ConstitutionalEconomyState state, FixedFaction party)
@@ -1265,7 +1265,7 @@ public static class PartySystem
 
     private static void Record(Empire empire, string content, Actor actor)
     {
-        empire.RecordHistory(directContent: content, actorId: actor?.id ?? empire.Emperor?.id ?? -1L,
+        empire.RecordHistory(directContent: content, actorId: actor?.id ?? empire.EmperorPerson.Id,
             kingdomId: empire.CoreKingdom.id);
         actor?.RecordPersonalHistory(content, "party_politics");
         if (EventRecorder.ShowRoutine(empire)) TranslateHelper.LogEventMessage(content, empire.CoreKingdom);
@@ -1280,7 +1280,7 @@ public static class PartySystem
             return;
         }
         bool known = person.Exists && person.Id > 0;
-        empire.RecordHistory(directContent: content, actorId: known ? person.Id : empire.Emperor?.id ?? -1L,
+        empire.RecordHistory(directContent: content, actorId: known ? person.Id : empire.EmperorPerson.Id,
             kingdomId: empire.CoreKingdom.id);
         if (known) person.Note(content, "party_politics");
         if (EventRecorder.ShowRoutine(empire)) TranslateHelper.LogEventMessage(content, empire.CoreKingdom);

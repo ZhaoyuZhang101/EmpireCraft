@@ -258,9 +258,13 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         #endregion
 
-        public static string HeadCaption(Religion religion, Actor head)
+        public static string HeadCaption(Religion religion, Actor head) =>
+            HeadCaption(religion, EmpireCraft.Scripts.GeneralSystems.PersonView.Of(head));
+
+        // 教宗按人认(教廷所在国的君主，君主改纯数据后多半没有实体，见 PapacySystem.PopePerson)
+        public static string HeadCaption(Religion religion, EmpireCraft.Scripts.GeneralSystems.PersonView head)
         {
-            if (head == null) return HierarchyName(religion);
+            if (!head.Exists) return HierarchyName(religion);
             Kingdom see = PapacySystem.Papacy(religion);
             double since = see?.data?.timestamp_king_rule ?? -1d;
             int reign = since >= 0d ? Date.getYearsSince(since) + 1 : 1;

@@ -479,7 +479,7 @@ public class CityExpansionPatch : GamePatch
         if (city.units != null)
             foreach (Actor unit in city.units)
                 if (unit?.data != null && !unit.isRekt() && unit.isAlive() && Usable(unit.subspecies)) return unit.subspecies;
-        Actor king = city.kingdom?.king;
+        Actor king = city.kingdom.RulerBody();
         if (king?.data != null && !king.isRekt() && king.isAlive() && Usable(king.subspecies) &&
             king.asset?.id == city.getSpecies()) return king.subspecies;
         return null;

@@ -370,12 +370,13 @@ public static class LogisticsSystem
     private static void TryForage(Kingdom realm)
     {
         if (Foraging(realm) || !realm.hasEnemies()) return;
-        Actor commander = WarCommandSystem.Commander(realm);
-        if (commander == null || Decisions.Schemes.Busy(commander)) return;
+        // 统帅按人认(御驾亲征的君主可以没有实体)
+        PersonView commander = WarCommandSystem.CommanderPerson(realm);
+        if (!commander.Alive || Decisions.Schemes.Busy(commander)) return;
         if (!ForageWanted(realm)) return;
         // 统帅点名发起(谋划按人认，不付花费)。强令：战时统帅从全国挑(见 WarCommandSystem)，可以无官无族、不沾定义允许的身份，
         // 不强令就发不起；这样发起的只看换没换国(见 DecisionSystem.StillFit)
-        Decisions.DecisionSystem.Start(PersonView.Of(commander), ForagePlot, forced: true);
+        Decisions.DecisionSystem.Start(commander, ForagePlot, forced: true);
     }
 
     private static bool ForageWanted(Kingdom realm)

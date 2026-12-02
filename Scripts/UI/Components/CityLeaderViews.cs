@@ -161,8 +161,9 @@ public class CityLeaderViews : GamePatch
         __result = city.LeaderPerson().Id != shown.Id;
     }
 
-    // 纯数据人画在原版人物卡上：名字(国色)、头像、岁数、性别、种族；没有的血量、等级、战绩藏起来
-    private static void ShowCard(PrefabUnitElement card, PersonView person, City city)
+    // 纯数据人画在原版人物卡上：名字(国色)、头像、岁数、性别、种族；没有的血量、等级、战绩藏起来。
+    // realm：画的是这国的君主(王国窗口的君主头像块，见 KingdomRulerViews)——挂君主底、国色照这国；为空是城主
+    internal static void ShowCard(PrefabUnitElement card, PersonView person, City city, Kingdom realm = null)
     {
         Shown shown = Cards.GetOrCreateValue(card);
         Restore(shown);
@@ -170,11 +171,13 @@ public class CityLeaderViews : GamePatch
         shown.Identity = person.Identity?.id ?? -1L;
         shown.City = city;
         card._actor = null;
-        string color = city.kingdom?.getColor()?.color_text;
+        Kingdom kingdom = realm ?? city?.kingdom;
+        string color = kingdom?.getColor()?.color_text;
         card.unitName.text = Toolbox.coloredString(person.Name, color);
-        ShowAvatar(card.avatarElement, person, city.kingdom, true);
+        ShowAvatar(card.avatarElement, person, kingdom, realm == null);
+        if (realm != null) KingFrame(card.avatarElement);
         card.text_age.setValue(Math.Max(0, person.Age));
-        ActorAsset asset = SpeciesOf(person, city);
+        ActorAsset asset = SpeciesOf(person, city) ?? realm?.getActorAsset();
         bool sex = asset == null || asset.inspect_sex;
         card.icon_sex.gameObject.SetActive(sex);
         if (sex) card.icon_sex.sprite = SpriteTextureLoader.getSprite(person.Male ? "ui/icons/IconMale" : "ui/icons/IconFemale");
@@ -313,6 +316,14 @@ public class CityLeaderViews : GamePatch
         element.unit_type_bg.gameObject.SetActive(true);
     }
 
+    // 君主底(原版只给原版 king 实体挂；君主改纯数据后的君主由 KingdomRulerViews 挂)
+    internal static void KingFrame(UiUnitAvatarElement element)
+    {
+        if (element?.unit_type_bg == null || element._type_king == null) return;
+        element.unit_type_bg.sprite = element._type_king;
+        element.unit_type_bg.gameObject.SetActive(true);
+    }
+
     // 原版拿这个框画别的实体：作废记着的纯数据人
     public static void BeforeAvatarShow(UiUnitAvatarElement __instance) => Avatars.Remove(__instance);
 
@@ -343,11 +354,11 @@ public class CityLeaderViews : GamePatch
     #region 点人、提示框
 
     // 悬停：模组的人物提示框(没有实体的人按人物编号、族谱身份认，见 EmpireCraftTooltipLibrary.showEmpireCraftActor)
-    private static void Tip(object owner, long id, long identity) =>
+    internal static void Tip(object owner, long id, long identity) =>
         Tooltip.show(owner, "empirecraft_actor", new TooltipData { tip_name = id.ToString(), tip_description = identity.ToString() });
 
     // 点开：地图上有实体的开原版人物窗口；没有实体、找得到族谱身份的开宗族窗口的本人概览；只有人物表记录的给一句提示
-    private static void Open(long id, long identity)
+    internal static void Open(long id, long identity)
     {
         PersonView person = PersonView.Of(id, identity);
         if (person.Body != null)

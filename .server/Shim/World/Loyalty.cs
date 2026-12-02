@@ -61,12 +61,14 @@ internal static class ShimLoyalty
             int years = Date.getYearsSince(city.data.timestamp_kingdom);
             return years >= 10 ? 0 : -(20 - years * 2);
         });
-        // 君主在位五年以上 +5；国无君 -10
+        // 君主在位五年以上 +5；国无君 -10。
+        // 有没有君主按人认：君主改纯数据后(见 KingdomRulers)核心里的君主是国官职上的纯数据人、原版 Kingdom.king 留空，
+        // 只认原版君主实体的话全图一律 -10(同下面城主那一条)；在位起始 timestamp_king_rule 那时由模组的即位入口记
         Add("server_king_rule", city =>
         {
             Kingdom realm = city.kingdom;
             if (realm == null) return 0;
-            if (!realm.hasKing()) return -10;
+            if (!EmpireCraft.Scripts.GeneralSystems.KingdomRulers.HasRulerPerson(realm)) return -10;
             return realm.data.timestamp_king_rule > 0d && Date.getYearsSince(realm.data.timestamp_king_rule) >= 5 ? 5 : 0;
         });
         // 有没有城主按人认：核心一律按纯净地图跑，城主是城官职上的纯数据人、原版 City.leader 留空(见 CityLeaders)，

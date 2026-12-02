@@ -161,25 +161,35 @@ public static partial class TerminalHost
     // 这个月有没有出事。君主崩了返回真(席位下一秒自己空出来)
     private static bool Hazard(Seat seat, int month)
     {
-        Actor ruler = seat.Ruler;
+        // 君主按人认：没有实体的遇险照族谱身故(走统一的身故入口，君位出缺、继承照常)；负伤染病只有实体才有血量、病症可记，没有实体的只报一声
+        Actor ruler = seat.Body;
         bool campaign = seat.Away == "campaign";
-        double roll = TerminalIntel.Unit(TerminalIntel.Hash(ruler.getID(), month, 31));
+        double roll = TerminalIntel.Unit(TerminalIntel.Hash(seat.RulerId, month, 31));
         double peril = campaign ? Ahead(seat) ? CampaignPerilAhead : CampaignPerilBehind : TourPeril;
         if (roll < peril)
         {
-            if (TerminalIntel.Unit(TerminalIntel.Hash(ruler.getID(), month, 32)) < (campaign ? CampaignDeath : TourDeath))
+            // 没有实体也没有族谱身份的(只剩人物表记录)没有身故的入口可走：不算崩，照下面负伤报一声——
+            // 不然人没死却报"崩了"、行程也清了
+            var kin = ruler == null ? seat.Who.Identity : null;
+            if ((ruler != null || kin != null) &&
+                TerminalIntel.Unit(TerminalIntel.Hash(seat.RulerId, month, 32)) < (campaign ? CampaignDeath : TourDeath))
             {
                 seat.Away = null;
-                BiographySystem.Kill(ruler, LM.Get(campaign ? "death_cause_mishap_arrow" : "death_cause_mishap_assassin"));
+                string cause = LM.Get(campaign ? "death_cause_mishap_arrow" : "death_cause_mishap_assassin");
+                if (ruler != null) BiographySystem.Kill(ruler, cause);
+                else VirtualGenealogySystem.Kill(kin, cause);
                 return true;
             }
-            ruler.setHealth(Math.Max(1, ruler.getHealth() / 2));
+            ruler?.setHealth(Math.Max(1, ruler.getHealth() / 2));
             Notify(seat, LM.Get(campaign ? "terminal_peril_campaign" : "terminal_peril_tour"));
         }
         else if (roll < peril + (campaign ? CampaignIll : TourIll))
         {
-            ruler.addStatusEffect("cough");
-            ruler.setHealth(Math.Max(1, (int)(ruler.getHealth() * 0.7f)));
+            if (ruler != null)
+            {
+                ruler.addStatusEffect("cough");
+                ruler.setHealth(Math.Max(1, (int)(ruler.getHealth() * 0.7f)));
+            }
             Notify(seat, LM.Get("terminal_ill"));
         }
         return false;
@@ -194,7 +204,7 @@ public static partial class TerminalHost
         {
             seat.Hidden.Clear();
             seat.HiddenNames.Clear();
-            if (seat.Ruler != null && seat.Away == "campaign") campaigning.Add(seat.Realm);
+            if (seat.Held && seat.Away == "campaign") campaigning.Add(seat.Realm);
         }
         _campaigning = campaigning.ToArray();
         if (!_anyRuler) return;
@@ -216,7 +226,7 @@ public static partial class TerminalHost
                 int months = RebelMonths(rebel, court);
                 war.GetOrCreate().muster_months = months;
                 RebellionNoticed[id] = due = month + months - elapsed;
-                Seat leader = SeatByToken.Values.FirstOrDefault(seat => seat.Ruler != null && seat.Realm == rebel);
+                Seat leader = SeatByToken.Values.FirstOrDefault(seat => seat.Held && seat.Realm == rebel);
                 if (leader != null) Notify(leader, string.Format(LM.Get("terminal_rebel_head_start"), months));
             }
             if (due < 0) continue;
@@ -228,7 +238,7 @@ public static partial class TerminalHost
             }
             foreach (Seat seat in SeatByToken.Values)
             {
-                if (seat.Ruler == null || (seat.Realm != court && seat.Realm != war.main_defender)) continue;
+                if (!seat.Held || (seat.Realm != court && seat.Realm != war.main_defender)) continue;
                 if (month < due)
                 {
                     seat.Hidden.Add(rebel.getID());

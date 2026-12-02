@@ -633,18 +633,18 @@ public static class ClaimScalePanel
         {
             (Kingdom kingdom, TemporaryPushProgress push) = pushes[i];
             (int add, int performance, bool affordable, int months) = push.Outlook();
-            Actor pusher = push.GetPusher();
+            PersonView pusher = push.GetPusherPerson();
             string value = push.Progress >= 100
                 ? L(busy ? "claim_scale_local_waiting" : "claim_scale_local_ready")
                 : !affordable ? L("claim_scale_local_broke")
                 : string.Format(L(months < 0 ? "claim_scale_local_value_short" : "claim_scale_local_value"), add,
-                    pusher?.renown ?? 0, months);
+                    pusher.Renown, months);
             string label = $"{kingdom.data.name} · {CourtSystem.IssueName(push.TfType, empire)}";
             var row = card.AddBarRow(width, i, label, push.Progress / 100f, value,
                 !affordable || months < 0 ? WideKit.Red : WideKit.Soft, WideKit.Gold, "#3A4048",
                 labelWidth: (width - CardPadding) * 0.36f, barWidth: (width - CardPadding) * 0.24f);
             Tip(row.gameObject, $"claim_scale_local_{kingdom.id}", label,
-                string.Format(L("claim_scale_local_tip"), pusher?.getName() ?? "", performance, add, push.Progress));
+                string.Format(L("claim_scale_local_tip"), pusher.Name, performance, add, push.Progress));
         }
     }
 

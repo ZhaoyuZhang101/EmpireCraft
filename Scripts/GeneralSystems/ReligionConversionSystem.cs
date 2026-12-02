@@ -98,8 +98,8 @@ public static class ReligionConversionSystem
 
     private static void TryConvert(Kingdom realm, List<Kingdom> realms)
     {
-        Actor king = realm.king;
-        if (king?.data == null || !king.isAlive() || Within(realm.GetOrCreate().religion_converted_at, CooldownYears)) return;
+        PersonView king = realm.RulerPerson();
+        if (!king.Alive || Within(realm.GetOrCreate().religion_converted_at, CooldownYears)) return;
         Religion current = realm.hasReligion() ? realm.religion : null;
         string sphere = ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(realm));
         bool holdsHoly = PapacySystem.HoldsHolyCity(realm);
@@ -184,9 +184,9 @@ public static class ReligionConversionSystem
     // 普世宗教君主从俗：国教是外天下的普世宗教(不是自己天下的)，治下过半人口奉本天下正教——复归本土
     private static bool TryReturnToNative(Kingdom realm)
     {
-        Actor king = realm.king;
+        PersonView king = realm.RulerPerson();
         Religion current = realm.hasReligion() ? realm.religion : null;
-        if (king?.data == null || !king.isAlive() || current == null || !ReligionFaith.IsUniversal(current) ||
+        if (!king.Alive || current == null || !ReligionFaith.IsUniversal(current) ||
             PapacySystem.HoldsHolyCity(realm) || Within(realm.GetOrCreate().religion_converted_at, CooldownYears)) return false;
         string sphere = ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(realm));
         if (sphere.Length == 0 || ReligionSphere.SphereOf(current) == sphere) return false;
@@ -209,9 +209,9 @@ public static class ReligionConversionSystem
     // 入主从俗：民族宗教的君主治下过半人口奉另一个天下的本土大教
     private static bool TryAdoptSubjectsFaith(Kingdom realm)
     {
-        Actor king = realm.king;
+        PersonView king = realm.RulerPerson();
         Religion current = realm.hasReligion() ? realm.religion : null;
-        if (king?.data == null || !king.isAlive() || current == null || ReligionFaith.IsUniversal(current) ||
+        if (!king.Alive || current == null || ReligionFaith.IsUniversal(current) ||
             PapacySystem.HoldsHolyCity(realm)) return false;
         var people = new Dictionary<Religion, float>();
         float total = 0f;
@@ -256,17 +256,18 @@ public static class ReligionConversionSystem
     // 君主率国皈依(异文明帝国复归本土大教也走这里，见 ReligionSchismSystem.TryNativeTurns)
     internal static void Convert(Kingdom realm, Religion faith, Religion old, string textKey = "ruler_conversion_log")
     {
-        Actor king = realm.king;
-        king.setReligion(faith);
+        // 君主按人认(纯数据君主改奉记进人物表，生平记进族谱)
+        PersonView king = realm.RulerPerson();
+        RulerPersonText.SetReligion(king, faith);
         realm.setReligion(faith);
         if (realm.capital?.data != null && !realm.capital.isRekt() && realm.capital.religion != faith)
             BackgroundReligionSystem.Convert(realm.capital, faith, realm.capital.religion);
         Empire empire = realm.GetEmpire();
         if (empire != null && empire.CoreKingdom == realm) empire.Religion = faith;
         realm.GetOrCreate().religion_converted_at = World.world.getCurWorldTime();
-        string text = string.Format(LM.Get(textKey), king.getName(), realm.GetKingdomName(), faith.name);
+        string text = string.Format(LM.Get(textKey), king.Name, realm.GetKingdomName(), faith.name);
         TranslateHelper.LogEventMessage(text, realm);
-        king.RecordPersonalHistory(text);
+        if (king.Exists) king.Note(text);
         ReligionChronicle.Record(faith, old, ReligionChronicle.KindConversion, text);
         SyncretismSystem.NoteConversion(old, faith);
         ReligionDiagnostics.Add(textKey switch
@@ -290,7 +291,7 @@ public static class ReligionConversionSystem
             if (!Alive(member) || member == realm || member.religion == realm.religion ||
                 UnityEngine.Random.value >= MemberFollowChance) continue;
             member.setReligion(realm.religion);
-            if (member.king?.data != null && member.king.isAlive()) member.king.setReligion(realm.religion);
+            RulerPersonText.SetReligion(member.RulerPerson(), realm.religion);
             if (member.capital?.data != null && !member.capital.isRekt() && member.capital.religion != realm.religion)
                 BackgroundReligionSystem.Convert(member.capital, realm.religion, member.capital.religion);
         }

@@ -113,7 +113,7 @@ public static class SouthernRetreatSystem
         // 打着为明复仇的旗号、与朝廷罢兵期间不结成(清军入关先打顺，次年南下才与南明开战)
         if (invader == null || !FrontSystem.Hostile(core, invader)) return;
         int cities = empire.kingdoms_list.Where(Alive).Sum(kingdom => kingdom.cities?.Count ?? 0);
-        bool successor = empire.Emperor != null && !empire.Emperor.isRekt() || core.HasHeir();
+        bool successor = empire.HasEmperorPerson() || core.HasHeir();
         if (!SouthernRetreatRules.Triggers(holdsCapital, holdsThird, successor, cities, since)) return;
         data.southern_retreat_at = now;
         data.southern_ming_invader = invader.id;
@@ -124,7 +124,7 @@ public static class SouthernRetreatSystem
         string text = holdsCapital
             ? string.Format(LM.Get("southern_retreat_history"), invader.GetKingdomName(), capital.GetCityName(), empire.GetEmpireFullName())
             : string.Format(LM.Get("southern_retreat_third"), invader.GetKingdomName(), empire.GetEmpireFullName());
-        EventRecorder.Record(empire, text, empire.Emperor, core);
+        EventRecorder.Record(empire, text, empire.EmperorPerson, core);
         TranslateHelper.LogEventMessage(text, core);
         LogService.LogInfo($"[EmpireCraft][南明] {empire.GetEmpireFullName()}：{invader.GetKingdomName()} " +
                            $"{(holdsCapital ? "据京师 " + capital.GetCityName() : "据天下三分之一")}，朝廷在 {core.capital.GetCityName()}，" +

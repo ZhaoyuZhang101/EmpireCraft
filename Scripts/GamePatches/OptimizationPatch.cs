@@ -111,7 +111,7 @@ namespace EmpireCraft.Scripts.GamePatches
 
             // Keep combatants, rulers, city leaders, and player-focused actors fully responsive.
             if ((!_throttleVisibleCivilianAi && is_visible_ref(__instance)) || !__instance.hasCity() || __instance.hasArmy() ||
-                __instance.isWarrior() || __instance.isKing() || __instance.isCityLeader() ||
+                __instance.isWarrior() || GeneralSystems.KingdomRulerChecks.IsRulerPerson(__instance) || __instance.isCityLeader() ||
                 __instance.isFavorite() || __instance.isCameraFollowingUnit())
             {
                 return true;
@@ -147,7 +147,7 @@ namespace EmpireCraft.Scripts.GamePatches
             if (!ModClass.PERFORMANCE_HIGH_POPULATION_MODE) return true;
             int units = World.world.units.Count;
             if (units < DecisionThrottleThreshold) return true;
-            if (!__instance.hasCity() || __instance.hasArmy() || __instance.isWarrior() || __instance.isKing() ||
+            if (!__instance.hasCity() || __instance.hasArmy() || __instance.isWarrior() || GeneralSystems.KingdomRulerChecks.IsRulerPerson(__instance) ||
                 __instance.isCityLeader() || __instance.isFavorite() || __instance.isCameraFollowingUnit())
                 return true;
             if (__instance.isAdult() && (__instance.canBreed() || __instance.isBreedingAge())) return true;

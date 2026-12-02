@@ -36,12 +36,13 @@ public static partial class TerminalHost
     // 君主在位时记下(每回核对席位都调，一个月才真记一回；换了君主当即重记)
     private static void RememberLegacy(Seat seat)
     {
-        Actor ruler = seat.Ruler;
+        // 君主按人认(多半没有实体)：编号是人物编号；地图上的子孙只有他有实体时才取得到，族谱里的子孙照族谱身份记
+        Actor ruler = seat.Body;
         Kingdom realm = seat.Realm;
-        if (ruler == null || realm == null) return;
+        if (!seat.Held || realm == null) return;
         Legacy legacy = Legacies.GetOrCreateValue(seat);
         int month = MonthNow();
-        long id = ruler.getID();
+        long id = seat.RulerId;
         if (legacy.RulerId == id && legacy.Month == month) return;
         if (legacy.RulerId != id)
         {
@@ -61,7 +62,7 @@ public static partial class TerminalHost
             legacy.Capital = capital.data.name ?? "";
             legacy.World = TianxiaSystem.LeadOf(capital) ?? legacy.World;
         }
-        try
+        if (ruler != null) try
         {
             foreach (Actor child in ruler.getChildren(pOnlyCurrentFamily: false))
             {
@@ -77,7 +78,7 @@ public static partial class TerminalHost
         }
         try
         {
-            EmpireCraft.Scripts.System.PersonalClanIdentity self = ruler.GetPersonalIdentity();
+            EmpireCraft.Scripts.System.PersonalClanIdentity self = seat.Who.Identity ?? ruler?.GetPersonalIdentity();
             if (self?.children == null) return;
             foreach (long childId in new List<long>(self.children))
             {
@@ -94,11 +95,11 @@ public static partial class TerminalHost
     }
 
     // 这人是不是故君的子孙(人物或族谱里认得出就算)：回 child、grandchild，不是回 null
-    private static string KinOf(Legacy legacy, Actor actor)
+    private static string KinOf(Legacy legacy, PersonView actor)
     {
-        if (actor == null) return null;
-        if (legacy.Kin.TryGetValue(actor.getID(), out string kin)) return kin;
-        long person = actor.GetPersonalIdentity()?.id ?? -1L;
+        if (!actor.Exists) return null;
+        if (actor.Id > 0 && legacy.Kin.TryGetValue(actor.Id, out string kin)) return kin;
+        long person = actor.Identity?.id ?? -1L;
         return person >= 0 && legacy.KinIds.TryGetValue(person, out kin) ? kin : null;
     }
 
@@ -114,13 +115,14 @@ public static partial class TerminalHost
         var seen = new HashSet<long>();
         void Offer(Kingdom kingdom, string why, string kin = null)
         {
-            Actor king = kingdom?.king;
-            if (list.Count >= MaxLegacyOffers || !Eligible(king) || !seen.Add(king.getID())) return;
-            Seat taken = TakenBy(king.getID(), seat);
+            // 新君按人认(纯数据君主也能接着领)
+            PersonView king = kingdom?.data == null ? default : kingdom.RulerPerson();
+            if (list.Count >= MaxLegacyOffers || !Eligible(king) || !seen.Add(king.Id)) return;
+            Seat taken = TakenBy(king.Id, seat);
             var item = new JObject
             {
-                ["id"] = king.getID().ToString(), ["kid"] = kingdom.getID().ToString(), ["ruler"] = king.getName(), ["realm"] = NameOf(kingdom),
-                ["why"] = why, ["kind"] = Role(kingdom), ["cities"] = kingdom.cities?.Count ?? 0, ["age"] = king.getAge(), ["look"] = Look(king),
+                ["id"] = king.Id.ToString(), ["kid"] = kingdom.getID().ToString(), ["ruler"] = king.Name, ["realm"] = NameOf(kingdom),
+                ["why"] = why, ["kind"] = Role(kingdom), ["cities"] = kingdom.cities?.Count ?? 0, ["age"] = Math.Max(0, king.Age), ["look"] = Look(king, kingdom),
                 ["capital"] = legacy.Capital
             };
             if (kin != null) item["kin"] = kin;
@@ -131,9 +133,10 @@ public static partial class TerminalHost
         bool standing = old?.data != null && !old.isRekt() && !old.wild;
         if (standing)
         {
-            if (Eligible(old.king))
+            PersonView next = old.RulerPerson();
+            if (Eligible(next))
             {
-                string kin = KinOf(legacy, old.king);
+                string kin = KinOf(legacy, next);
                 Offer(old, kin != null ? "heir" : "successor", kin);
             }
             else list.Add(new JObject { ["why"] = "interregnum", ["realm"] = NameOf(old) });
@@ -141,8 +144,10 @@ public static partial class TerminalHost
         // 在别处为君的子孙(族谱里认得出的也算)
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || !Eligible(kingdom.king)) continue;
-            string kin = KinOf(legacy, kingdom.king);
+            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild) continue;
+            PersonView lord = kingdom.RulerPerson();
+            if (!Eligible(lord)) continue;
+            string kin = KinOf(legacy, lord);
             if (kin != null) Offer(kingdom, "heir", kin);
         }
         if (standing) return list;

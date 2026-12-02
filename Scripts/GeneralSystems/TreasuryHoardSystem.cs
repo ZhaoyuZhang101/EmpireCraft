@@ -103,7 +103,7 @@ public static class TreasuryHoardSystem
     // 荒淫、昏聩之君多损，明君少损；积弊(0~100)深的再多损至五成
     private static float Waste(Kingdom kingdom)
     {
-        float factor = RulerQualitySystem.Of(kingdom.king) switch
+        float factor = RulerQualitySystem.Of(kingdom) switch
         {
             RulerQualitySystem.Grade.Wise => 0.75f,
             RulerQualitySystem.Grade.Weak => 1.1f,

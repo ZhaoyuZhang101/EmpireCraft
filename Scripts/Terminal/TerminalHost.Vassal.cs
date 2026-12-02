@@ -138,7 +138,7 @@ public static partial class TerminalHost
         seat.Offers.Remove(offer);
         seat.NextDecrees = seat.NextState = 0f;
         Kingdom from = World.world.kingdoms.get(offer.FromRealm);
-        bool fromThere = offer.From?.Ruler != null && offer.From.Realm == from && SeatByToken.ContainsKey(offer.From.Token);
+        bool fromThere = offer.From?.Held == true && offer.From.Realm == from && SeatByToken.ContainsKey(offer.From.Token);
         string what = Words("diplomacy_act_" + offer.Action), mine = NameOf(seat.Realm);
         int kind = from?.data == null || from.isRekt() ? -1 : VassalReduction.KindOf(from, seat.Realm);
         string failure = null;

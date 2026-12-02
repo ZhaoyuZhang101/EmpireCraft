@@ -84,12 +84,31 @@ public static class KingdomFlagSystem
         Data.FlagState state = realm.GetOrCreate().flag_state ??= new Data.FlagState();
         long realmSeed = realm.data.id;
         if (state.virtue < 0) state.virtue = (int)(realmSeed % 5);
-        long clan = realm.data.royal_clan_id;
-        bool newDynasty = clan > 0 && clan != state.dynasty;
-        if (newDynasty)
+        bool newDynasty;
+        if (KingdomRulers.DataMode(realm))
         {
-            if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
-            state.dynasty = clan;
+            // 君主改纯数据的国(见 KingdomRulers)：原版 king 留空，原版不再记王族(royal_clan_id)，纯数据君主也没有原版氏族——
+            // 改朝照模组的本国宗族认(即位入口写的 SetSpecificClan)。头一回按宗族记(读档转换、刚启用)只记下是哪家，
+            // 旗的参数照旧(已有的王朝号留着当种子)，不算改朝
+            long house = realm.GetSpecificClan()?.id ?? -1L;
+            bool first = state.house <= 0;
+            newDynasty = house > 0 && house != state.house && (!first || state.dynasty <= 0);
+            if (house > 0) state.house = house;
+            if (newDynasty)
+            {
+                if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
+                state.dynasty = house;
+            }
+        }
+        else
+        {
+            long clan = realm.data.royal_clan_id;
+            newDynasty = clan > 0 && clan != state.dynasty;
+            if (newDynasty)
+            {
+                if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
+                state.dynasty = clan;
+            }
         }
         FlagSpec spec = new()
         {
@@ -145,7 +164,7 @@ public static class KingdomFlagSystem
     public static Sprite TitleBadge(KingdomTitle title)
     {
         Kingdom holder = title?.main_kingdom;
-        if (holder?.data == null || holder.isRekt()) holder = title?.owner?.kingdom;
+        if (holder?.data == null || holder.isRekt()) holder = TitleHolders.OwnerRealm(title);
         if (holder?.data == null || holder.isRekt()) holder = title?.title_capital?.kingdom;
         return holder?.data == null || holder.isRekt() ? null : RecentBadge(holder);
     }

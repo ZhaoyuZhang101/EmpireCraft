@@ -192,7 +192,7 @@ public static class TribalFissionService
         Actor leader = CityLeaderSummon.Take(city, actor => Fit(actor, city), out bool fresh);
         if (leader == null)
         {
-            leader = CityStateService.FindLocalLeader(city, mother.king);
+            leader = CityStateService.FindLocalLeader(city, mother.RulerBody());
             fresh = false;
         }
         if (leader != null && !Split(city, mother, leader)) CityLeaderSummon.Release(leader, fresh);
@@ -255,7 +255,7 @@ public static class TribalFissionService
     }
 
     private static bool Fit(Actor actor, City city) =>
-        actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() && actor.city == city &&
+        actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() && actor.city == city &&
         actor.isUnitFitToRule();
 
     // 分出新部落；没立成返回 false(为此刚落成的城主交给调用方并回)
@@ -284,7 +284,7 @@ public static class TribalFissionService
         {
             LogService.LogWarning($"[EmpireCraft][部落分迁] {mother.GetKingdomName()} 分出新部落失败: {exception.Message}");
             // 立国途中出错：人已当上新部落之主的不算没成
-            return leader?.data != null && leader.isKing();
+            return leader?.data != null && leader.IsRulerPerson();
         }
     }
 

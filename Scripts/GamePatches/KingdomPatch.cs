@@ -131,6 +131,8 @@ public class KingdomPatch : GamePatch
             return;
         }
         KingdomExtraData extraData = __instance.GetOrCreate();
+        // 君主改纯数据的国：君位上的人先卸下来(见 KingdomRulers.OnRealmRemoved)
+        KingdomRulers.OnRealmRemoved(__instance);
         foreach (Kingdom child in FeudalVassalService.GetDirectVassals(__instance).ToList())
             FeudalVassalService.Break(child);
         KingdomTitle mainTitle = ModClass.KINGDOM_TITLE_MANAGER.get(extraData.MainTitle);
@@ -153,122 +155,14 @@ public class KingdomPatch : GamePatch
         __instance.RemoveExtraData<Kingdom, KingdomExtraData>();
     }
 
+    // 原版 setKing 的后缀：即位的后续都在模组自己的即位入口里(KingdomRulers.Enthroned，按人；君主改纯数据的国不经原版 setKing，
+    // 由国官职就任时调同一个入口)，这里只是原版这条路的接头
     public static void new_emperor(Kingdom __instance, Actor pActor, bool pFromLoad, Actor __state)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
         if (pActor == null || pActor.IsWarMachine()) return; // 被 before_new_emperor 拒绝的船只
-        if (__instance.king != pActor) return; // 被宪制拒绝的即位不能继续转移宗族和法理头衔
-        // 真实年龄：新君即位时已到或将到天年的，按即位时的年纪另定余寿(见 RealisticAgeSystem.OnCrowned)
-        if (!pFromLoad && !ModClass.IS_CLEAR && (__state == null || __state.id != pActor.id)) RealisticAgeSystem.OnCrowned(pActor);
-        if (!ModClass.IS_CLEAR)
-        {
-            // 即位时姓本族的姓(华夏宗族)，世系、年号诏书上不会写成随错的姓
-            pActor.CheckSpecificClan(false);
-            SurnameInheritanceSystem.EnforceClanSurname(pActor.GetPersonalIdentity());
-            // 周制、只有贵族称姓的时代：平民起名时无氏，即位后按君主身份补上(读档时也补，修旧档里已在位的)
-            PrehistoricClanSystem.RefreshShownSurname(pActor);
-            // 外族出身的新君改从本国之俗(国家文化同化君主，不是君主改国家，见 CultureService.AssimilateRuler)
-            if (!pFromLoad) CultureService.AssimilateRuler(__instance, pActor);
-        }
-        if (!pFromLoad && !ModClass.IS_CLEAR && __instance.IsEmpire()) LogEmperorChange(__instance, pActor, __state);
-        if (!ModClass.IS_CLEAR)
-        {
-            pActor.CheckSpecificClan();
-            // 新君的原版氏族跟着宗族走(人物档案上"氏族""宗族"一致)
-            SpecificClanManager.SyncVanillaClan(pActor);
-            __instance.SetSpecificClan(pActor.GetSpecificClan());
-            __instance.TransferRealmTitlesToRuler(pActor);
-            (__instance.GetEmpire() ?? __instance.GetTakenAllianceEmpire())?
-                .SynchronizeLandedLegalTitles(__instance);
-            foreach (var kt in ModClass.KINGDOM_TITLE_MANAGER)
-            {
-                if (kt.main_kingdom == __instance)
-                {
-                    if (kt.owner != pActor) pActor.AddOwnedTitle(kt);
-                }
-            }
-
-            Regime regime = __instance.GetRegime();
-            if (regime?.type == RegimeType.Feudalism)
-            {
-                KingdomType kingdomType = EmpireCraftKingdomBehCheckKingdomType.CalcKingdomType(__instance);
-                if (WesternPeerageRules.TryGetRulerLevel(kingdomType, out PeeragesLevel level))
-                {
-                    pActor.SetPeeragesLevel(level);
-                }
-            }
-            else if (__instance.HasMainTitle())
-            {
-                if (__instance.IsInEmpire() && !__instance.IsEmpire())
-                {
-                    Empire localEmpire = __instance.GetEmpire();
-                    bool isImperialClan = pActor.GetSpecificClan() != null &&
-                                           SpecificClanManager.SameLineage(pActor.GetSpecificClan(), localEmpire?.EmpireSpecificClan);
-                    pActor.SetPeeragesLevel(isImperialClan
-                        ? Enums.PeeragesLevel.peerages_2
-                        : Enums.PeeragesLevel.peerages_3);
-                    localEmpire?.SynchronizeLandedLegalTitles(__instance);
-
-                } else if (!__instance.IsInEmpire())
-                {
-                    pActor.SetPeeragesLevel(Enums.PeeragesLevel.peerages_1);
-                }
-            }
-            // 推恩令下一人不得兼领两国：他原来统治的封国从宗室另立，或收归郡县
-            if (!pFromLoad) GraceEdictService.OnKingCrowned(__instance, pActor);
-            // 共主联盟：同一君主名下不在帝国里的王国自动结盟，以盟主国的名字命名
-            if (!pFromLoad) PersonalUnionService.OnKingCrowned(__instance, pActor);
-            if (__instance.IsEmpire())
-            {
-                Empire empire = __instance.GetEmpire();
-                bool isActualSuccession = !pFromLoad && (__state == null || __state.id != pActor.id);
-                // 即位后续(登记、重立储君、汗位/哈里发更替之乱、水土、即位分封)：与中央改成继承人的国、月度补登记共用，
-                // 同一次换君只走一遍(见 Empire.CompleteSuccession)
-                if (isActualSuccession) empire?.CompleteSuccession(pActor);
-                else empire?.RepairFoundingEmperorMarker();
-                LogService.LogInfo("触发原版选择国王");
-                __instance.RemoveHeir();
-                return;
-            }
-            // 不是帝国的宗主换了君主：改从游牧的附庸可能起兵独立(见 ShuiTuSystem)；独立的游牧国按草原旧俗诸子分帐(见 NomadAppanageSystem)
-            if (!pFromLoad && (__state == null || __state.id != pActor.id))
-            {
-                ShuiTuSystem.OnOverlordSucceeded(__instance);
-                NomadAppanageSystem.OnChieftainSucceeded(__instance, pActor);
-                // 不在帝国里的王国新君即位大赦(帝国之内的封国换君不赦，见 EmpireLawSystem.OnRulerAccession)
-                EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.OnRulerAccession(__instance, pActor);
-            }
-            __instance.RemoveHeir();
-        }
-    }
-
-    // 诊断：帝位每次更替记一行——先帝与新帝的姓名、宗族、年龄，是谁(哪段代码)把新帝扶上去的，
-    // 用来查"皇帝一直换姓、年纪都很小"
-    private static void LogEmperorChange(Kingdom kingdom, Actor emperor, Actor previous)
-    {
-        try
-        {
-            PersonalClanIdentity before = previous?.GetPersonalIdentity() ??
-                                          SpecificClanManager.getPerson(kingdom.GetOrCreate().last_ruler_identity_id);
-            string Describe(string name, string clan, int age) => $"{name}(宗族={clan ?? "无"},{age}岁)";
-            string oldText = before == null ? "无"
-                : Describe(before.name ?? before._actor?.getName(), before._specificClan?.name, before.age);
-            emperor.CheckSpecificClan(false);
-            string newText = Describe(emperor.getName(), emperor.GetSpecificClan()?.name, emperor.getAge());
-            bool sameClan = before?._specificClan != null && before._specificClan == emperor.GetSpecificClan();
-            bool branch = !sameClan && SpecificClanManager.SameLineage(before?._specificClan, emperor.GetSpecificClan());
-            var frames = new global::System.Diagnostics.StackTrace(1, false).GetFrames() ?? Array.Empty<global::System.Diagnostics.StackFrame>();
-            string source = string.Join(" ← ", frames.Select(frame => frame.GetMethod())
-                .Where(method => method?.DeclaringType?.Namespace?.StartsWith("EmpireCraft") == true &&
-                                 method.Name != nameof(LogEmperorChange) && method.Name != nameof(new_emperor))
-                .Select(method => method.DeclaringType.Name + "." + method.Name).Distinct().Take(5));
-            LogService.LogInfo($"[EmpireCraft][帝位更替] {kingdom.GetKingdomName()}：{oldText} → {newText} " +
-                               $"{(sameClan ? "同宗" : branch ? "同宗支系" : "换宗族")} 来源={source}");
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][帝位更替] 记录失败: {exception.Message}");
-        }
+        if (__instance.king != pActor) return; // 被宪制拒绝的即位不能继续转移宗族和法理头衔(君主改纯数据的国也走到这里返回：原版本体没跑)
+        KingdomRulers.Enthroned(__instance, pActor, KingdomRulers.Predecessor.Of(__state), pFromLoad);
     }
 
     public static bool before_new_emperor(Kingdom __instance, Actor pActor, out Actor __state)
@@ -278,6 +172,13 @@ public class KingdomPatch : GamePatch
         if (pActor != null && pActor.IsWarMachine()) return false;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         if (ModClass.IS_CLEAR || __instance == null) return true;
+        // 君主改纯数据的国(见 KingdomRulers.DataMode)：不设原版 Kingdom.king，改成国官职任上这个人(KingdomRulers.Appoint，
+        // 万世一系的血统门槛在那里判)。读档时原版照存档接回君主实体，读完再一并转成纯数据(见 KingdomRulers.TickConversion)
+        if (KingdomRulers.DataMode(__instance) && Config.game_loaded && !SmoothLoader.isLoading())
+        {
+            if (pActor != null) KingdomRulers.Appoint(__instance, pActor);
+            return false;
+        }
         Empire empire = __instance.IsEmpire() ? __instance.GetEmpire() : null;
         if (ConstitutionalSuccessionSystem.ThroneBound(empire) &&
             !ConstitutionalSuccessionSystem.CanInherit(empire, pActor)) return false;
@@ -285,49 +186,20 @@ public class KingdomPatch : GamePatch
         return true;
     }
 
-    // 正在走 removeKing 前缀(先君交接)的国。前缀跑完原版才把 king 置空，这期间任何地方调 hasKing()
-    // 都会因为先君已死再进 removeKing，又进一遍继承，互相调用停不下来
-    private static readonly HashSet<Kingdom> _kingLeaving = new();
-
+    // 原版 removeKing 的前缀：离位的事都在模组自己的离位入口里(KingdomRulers.LeavingVanilla → Left，防重入也在那边)
     public static bool emperor_left(Kingdom __instance)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         if (ModClass.IS_CLEAR) return true;
+        // 君主改纯数据的国：原版 king 本来就空着，"移走君主"就是国官职出缺(走离位入口、记空位，见 KingdomRulers.Vacate)；
+        // 原版本体(改职业、记历任、置空、空位间隔)不用跑。读档还没转换的旧档(king 还在)照下面走
+        if (KingdomRulers.DataMode(__instance) && __instance.king == null)
+        {
+            KingdomRulers.Vacate(__instance);
+            return false;
+        }
         // 同一国交接途中再进来：整个跳过(连原版本体)，hasKing() 照样返回 false，外层这次走完再移除先君
-        if (!_kingLeaving.Add(__instance)) return false;
-        try
-        {
-            KingLeft(__instance);
-        }
-        finally
-        {
-            _kingLeaving.Remove(__instance);
-        }
-        return true;
-    }
-
-    private static void KingLeft(Kingdom __instance)
-    {
-        Actor king = __instance.king;
-        if (king != null)
-        {
-            __instance.GetOrCreate().last_ruler_identity_id = king.GetPersonalIdentity()?.id ?? -1L;
-            // 废立、兵变、篡位、禅让、身故都走这里：只排储君人选、不落成(新君未必是他)，落成交给王位检查即位那一刻。
-            // 身故的那一回原版 die 先过 ActorPatch.Die，那里已按先君排过(见 PersonDeath.NoteSuccessionPrepared)，不排第二遍
-            if (!PersonDeath.TakeSuccessionPrepared(king))
-                EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(__instance, king.GetPersonalIdentity(), realize: false);
-        }
-        __instance.SyncRealmTitlesFromRuler(king);
-        if (__instance.HasMainCrime()) __instance.RemoveMainCrime();
-        if (king != null && king.HasOfficeIdentity())
-        {
-            var officeIdentity = king.GetIdentity();
-            officeIdentity?.RemoveOffice();
-        }
-        if (__instance.IsEmpire())
-        {
-            __instance.GetEmpire()?.EmperorLeft();
-        }
+        return KingdomRulers.LeavingVanilla(__instance);
     }
 
     // 原版按建国者物种的 kingdom_id_civilization 取王国资产；非文明物种(动物、战争机器、别的模组单位)

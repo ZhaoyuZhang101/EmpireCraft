@@ -370,7 +370,8 @@ public static class DiplomacyActions
         if (TransmigrantSystem.DisguiseForbids(a, b)) return "diplomacy_reason_disguise";
         if (HolyRomanSystem.ProtectedBy(a, b) || HolyRomanSystem.ProtectedBy(b, a)) return "diplomacy_reason_protected";
         if (MembershipCooldown.TruceForbids(a, b)) return "diplomacy_reason_god_truce";
-        if (a.king != null && a.king == b.king) return "diplomacy_reason_same_ruler";
+        PersonView lord = a.RulerPerson();
+        if (lord.Exists && KingdomRulers.IsRulerOf(lord, b)) return "diplomacy_reason_same_ruler";
         return WarGate.Forbidden(a, b) ? "diplomacy_reason_forbidden" : null;
     }
 

@@ -146,16 +146,19 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
             Kingdom landedKingdom = _empire.GetLandedLegalTitleKingdom(title);
             Actor holder = _empire.GetLegalPeerageHolder(title);
             bool isLanded = landedKingdom != null;
-            bool isImperialClan = holder?.GetSpecificClan() != null &&
-                                   SpecificClanManager.SameLineage(holder.GetSpecificClan(), _empire.EmpireSpecificClan);
+            // 封国之君没有实体的(见 KingdomRulers)按人显示，不当成空缺
+            GeneralSystems.PersonView landedRuler = holder == null && isLanded ? GeneralSystems.KingdomRulers.RulerPerson(landedKingdom) : default;
+            SpecificClan holderClan = holder?.GetSpecificClan() ?? landedRuler.Identity?._specificClan;
+            bool isImperialClan = holderClan != null &&
+                                   SpecificClanManager.SameLineage(holderClan, _empire.EmpireSpecificClan);
             bool isPetitionedTributaryTitle = landedKingdom?.GetTakenAllianceEmpire() == _empire;
             string peerageKey = _empire.data.legal_peerage_types?.TryGetValue(title.id, out string savedType) == true
                 ? savedType
-                : isLanded && holder != null
+                : isLanded && (holder != null || landedRuler.Exists)
                     ? DeJureTitleBindingRules.GetLandedPeerageKey(isImperialClan || isPetitionedTributaryTitle)
                     : holder?.GetOrCreate().virtual_enfeoff_peerage_key ?? "";
             SetVirtualPeerageView(holder, title, peerageKey, false, isLanded,
-                ref virtualPeeragesGroup);
+                ref virtualPeeragesGroup, landedRuler);
         }
         virtualPeeragesSpace.AddChild(virtualPeeragesGroup.gameObject);
 
@@ -664,8 +667,9 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
     // 金字塔顶端的君主
     private GameObject BuildSovereignNode()
     {
-        Actor emperor = _empire.Emperor;
-        string name = emperor == null ? LM.Get("office_vacant") : emperor.getName();
+        // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        GeneralSystems.PersonView emperor = _empire.EmperorPerson;
+        string name = emperor.Exists ? emperor.Name : LM.Get("office_vacant");
         string title = GeneralSystems.RepublicSystem.IsRepublic(_empire)
             ? GeneralSystems.RepublicSystem.GetHeadOfStateTitle(_empire)
             // 穿越政体没有君主：执委会主席(元老院主席)
@@ -673,7 +677,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
                 ? LM.Get(GeneralSystems.DynastyNaming.RankKey(RegimeType.Transmigrant, 0, _empire.CoreKingdom))
                 : LM.Get("bureau_sovereign");
         return BuildNode(title, "#F3C34A", emperor,
-            name.ColorString(emperor == null ? "#8FA0A8" : "#F2EEE2"),
+            name.ColorString(emperor.Exists ? "#F2EEE2" : "#8FA0A8"),
             _empire.GetEmpireName().ColorString("#65D6C4"), "", $"sovereign_{_empire.id}",
             $"{name}\n{_empire.GetEmpireName()}", null, highlight: true);
     }

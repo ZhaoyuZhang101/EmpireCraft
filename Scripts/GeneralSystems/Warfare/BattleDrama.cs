@@ -149,7 +149,7 @@ public static class BattleDrama
         }
         Report(kingdom, general, string.Format(LM.Get("battle_general_executed_log"), place, name, captor.GetKingdomName()), sovereign);
         CorpsSystem.KillGeneral(general, string.Format(LM.Get("death_cause_captive"), place, captor.GetKingdomName()),
-            PersonView.Of(captor.king), executed: true);
+            captor.RulerPerson(), executed: true);
     }
 
     // 被围投降(见 EncirclementSystem)：统领按被俘处理

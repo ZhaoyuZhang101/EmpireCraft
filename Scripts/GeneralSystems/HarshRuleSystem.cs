@@ -119,14 +119,14 @@ public static class HarshRuleSystem
             Add("harsh_famine", 15f);
         if (censorship) Add("harsh_speech", 8f);
         // 暴虐之君(见 RulerQualitySystem)；苛捐杂税的积弊(见 MaladySystem)
-        Add("harsh_tyranny", RulerQualitySystem.TyrannyBurden(core.king));
+        Add("harsh_tyranny", RulerQualitySystem.TyrannyBurden(core.RulerPerson()));
         Add("harsh_levies", MaladySystem.LeviesHarsh(core));
         // 重徭役(最多 +20)、大兴土木(工程扎堆，最多 +15)、好大喜功之君(+5)，见 CorveeSystem
         // (用户 2026-10-26"好大喜功类君主、大兴土木、重赋税、重徭役")；战时征兵仍算上面的兵役
         int cities = realms.Sum(kingdom => kingdom.cities?.Count ?? 0);
         Add("harsh_corvee", CorveeSystem.CorveeBurden(core, cities));
         Add("harsh_construction", CorveeSystem.ConstructionBurden(core, cities));
-        Add("harsh_ambition", CorveeSystem.AmbitionBurden(core.king));
+        Add("harsh_ambition", CorveeSystem.AmbitionBurden(core.RulerPerson()));
         return items.OrderByDescending(item => item.value).ToList();
     }
 
@@ -339,7 +339,7 @@ public static class HarshRuleSystem
     {
         Kingdom origin = city.kingdom;
         Actor leader = city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
-                                                  actor.isAdult() && !actor.isKing() && actor.CanFoundCivKingdom())
+                                                  actor.isAdult() && !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
             .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
         // 无小人模式：民变由百姓带头，不由城里的官员、城主带头
         if (CityPopulationSystem.AbstractPopulationEnabled)

@@ -60,6 +60,8 @@ public sealed class SenatorSeat
     public int generation = 1;
     // 落成了实体的元老(主席、驻县办主任、名臣名将)；-1 只在名册上
     public long actor_id = -1L;
+    // 那位元老的族谱身份(2026-12-02 君主改纯数据：主席并回人口、再落成会换单位编号，席位照族谱身份跟上；旧档 -1，头一回查到时补记)
+    public long identity_id = -1L;
     // 原著名册的行号(Scripts/Regimes/Configs/Transmigrant/Senators.csv)；-1 是自动起名的元老或继承人
     public int roster = -1;
 }

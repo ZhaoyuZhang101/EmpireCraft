@@ -78,7 +78,7 @@ public static partial class PapacySystem
         Actor best = null;
         foreach (Actor actor in host.units)
         {
-            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.isKing() ||
+            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.IsRulerPerson() ||
                 actor.asset == null || !actor.asset.civ || CityPopulationSystem.IsVehicle(actor)) continue;
             if (best == null || actor.warfare > best.warfare) best = actor;
         }
@@ -240,7 +240,7 @@ public static partial class PapacySystem
         if (order == null || !person.Exists || holy?.data == null) return false;
         // 要他在圣地立国为君了才落成(并回人口的虚拟族人)；立国不成的当场并回人口
         bool fresh = false;
-        Actor master = person.Body ?? PersonRef.Take(person.Identity, actor => actor.isAlive() && !actor.isKing(), out fresh);
+        Actor master = person.Body ?? PersonRef.Take(person.Identity, actor => actor.isAlive() && !actor.IsRulerPerson(), out fresh);
         if (master == null) return false;
         Kingdom former = Host(order);
         City origin = master.city;

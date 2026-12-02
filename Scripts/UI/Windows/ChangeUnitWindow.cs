@@ -58,7 +58,7 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
             {
                 foreach (Actor actor in kingdom.units)
                 {
-                    if (CanShowCandidate(actor) && actor.isUnitFitToRule() && !actor.isKing() &&
+                    if (CanShowCandidate(actor) && actor.isUnitFitToRule() && !EmpireCraft.Scripts.GeneralSystems.KingdomRulerChecks.IsRulerPerson(actor) &&
                         (actor.hasTrait("jingshi") || actor.hasTrait("gongshi")))
                     {
                         actorsPool.Add(actor);
@@ -142,7 +142,7 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
         {
             foreach (Actor actor in kingdom.units)
             {
-                if (CanShowCandidate(actor) && actor.isUnitFitToRule() && !actor.isKing() &&
+                if (CanShowCandidate(actor) && actor.isUnitFitToRule() && !EmpireCraft.Scripts.GeneralSystems.KingdomRulerChecks.IsRulerPerson(actor) &&
                     (actor.hasTrait("jingshi") || actor.hasTrait("gongshi")))
                 {
                     listActor.Add(actor);
@@ -266,7 +266,7 @@ public class ChangeUnitWindow : AutoLayoutWindow<ChangeUnitWindow>
         }
         else if (_kingdom!=null)
         {
-            _kingdom.setKing(actor);
+            EmpireCraft.Scripts.GeneralSystems.KingdomRulers.Appoint(_kingdom, actor);
             actor.joinCity(_kingdom.capital);
             actor.joinKingdom(_kingdom);
         }

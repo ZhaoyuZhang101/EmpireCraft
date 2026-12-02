@@ -258,12 +258,12 @@ public static class WarExtension
         WarExtraData data = war.GetOrCreate();
         data.legitimacy_challenger_empire_id = challenger.id;
         data.legitimacy_challenger_core_kingdom_id = challenger.CoreKingdom?.id ?? -1L;
-        data.legitimacy_challenger_emperor_id = challenger.Emperor?.id ?? -1L;
+        data.legitimacy_challenger_emperor_id = challenger.EmperorPerson.Id;
         data.legitimacy_challenger_empire_name = challenger.GetEmpireFullName();
         data.legitimacy_defender_empire_id = defender.id;
         data.legitimacy_defender_core_id = EmpireCoreManager.Get(defender)?.id ?? -1L;
         data.legitimacy_defender_core_kingdom_id = defender.CoreKingdom?.id ?? -1L;
-        data.legitimacy_defender_emperor_id = defender.Emperor?.id ?? -1L;
+        data.legitimacy_defender_emperor_id = defender.EmperorPerson.Id;
         data.legitimacy_defender_empire_name = defender.GetEmpireFullName();
         data.legitimacy_defender_kingdom_ids = defender.kingdoms_list
             .Where(kingdom => kingdom != null && !kingdom.isRekt())

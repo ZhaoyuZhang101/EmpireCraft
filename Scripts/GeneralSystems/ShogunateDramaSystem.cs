@@ -118,13 +118,14 @@ public static class ShogunateDramaSystem
     private static void Rising(Empire empire, FixedFaction shogunal, FixedFaction loyalist)
     {
         EmpireData data = empire.data;
-        Actor emperor = empire.Emperor, shogun = MilitaryRegency.Regent(empire);
-        if (emperor?.data == null || !emperor.isAlive() || !emperor.isAdult() || shogun == null) return;
+        PersonView emperor = empire.EmperorPerson;
+        Actor shogun = MilitaryRegency.Regent(empire);
+        if (!emperor.Alive || !emperor.Adult || shogun == null) return;
         if (loyalist.CentralRatio <= shogunal.CentralRatio) return;
         if (data.shogunate_rising_at >= 0d && Date.getYearsSince(data.shogunate_rising_at) < RisingCooldownYears) return;
         if (!Chance(RisingChance)) return;
         data.shogunate_rising_at = World.world.getCurWorldTime();
-        string name = empire.GetEmpireName(), emperorName = emperor.getName(), shogunName = shogun.getName();
+        string name = empire.GetEmpireName(), emperorName = emperor.Name, shogunName = shogun.getName();
         float odds = RisingOdds(loyalist.CentralRatio, shogunal.CentralRatio, empire.Legitimacy);
         if (!Chance(odds))
         {
@@ -151,7 +152,7 @@ public static class ShogunateDramaSystem
         Boost(empire, daimyo, KenmuDrift);
         if (data.shogunate_stage_at >= 0d && Date.getYearsSince(data.shogunate_stage_at) < KenmuYears) return;
         if (daimyo.CentralRatio < loyalist.CentralRatio) return;
-        string name = empire.GetEmpireName(), emperorName = empire.Emperor?.getName() ?? "";
+        string name = empire.GetEmpireName(), emperorName = empire.EmperorPerson.Name;
         Empire rival = UpheavalGuard.Blocked(empire, out _) ? null : EmpirePartitionSystem.SplitRivalCourt(empire);
         if (rival == null)
         {
@@ -169,7 +170,7 @@ public static class ShogunateDramaSystem
         FixedFaction rivalDaimyo = Faction(rival, FactionType.自治);
         if (rivalDaimyo != null) Boost(rival, rivalDaimyo, SplitBoost);
         MilitaryRegency.EstablishNow(rival);
-        string text = string.Format(LM.Get("shogunate_split_history"), name, emperorName, rival.Emperor?.getName() ?? "",
+        string text = string.Format(LM.Get("shogunate_split_history"), name, emperorName, rival.EmperorPerson.Name,
             rival.CoreKingdom?.capital?.GetCityName() ?? "");
         Record(empire, text, major: true);
         rival.RecordHistory(directContent: text, kingdomId: rival.CoreKingdom?.id ?? -1L);

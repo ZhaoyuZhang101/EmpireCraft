@@ -27,7 +27,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         }
         public static void LogNewEmpire(Empire empire)
         {
-            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_log, empire.CoreKingdom.king.name, empire.CoreKingdom.data.name)
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_log, empire.EmperorPerson.Name, empire.CoreKingdom.data.name)
             {
                 color_special1 = empire.CoreKingdom.getColor().getColorText(),
                 color_special2 = empire.CoreKingdom.getColor().getColorText(),
@@ -85,7 +85,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         public static void LogPowerfulMinisterControlsCourt(Actor minister, Empire empire)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.powerful_minister_controls_court_log,
-                minister.getName(), empire.Emperor?.getName() ?? "", empire.GetEmpireName())
+                minister.getName(), empire.EmperorPerson.Name, empire.GetEmpireName())
             {
                 color_special1 = minister.getColor()._color_text,
                 color_special2 = empire.getColor()._color_text,
@@ -129,7 +129,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.king_create_title_log,
                 kingdom.data.name,
-                kingdom.king.data.name,
+                kingdom.RulerPerson().Name,
                 title.data.name)
             {
                 color_special1 = kingdom.getColor()._color_text,
@@ -299,6 +299,14 @@ namespace EmpireCraft.Scripts.HelperFunc
             empire?.RecordHistory(directContent: worldLog.GetEmpireHistoryFormatedText(),
                 actorId: actor?.id ?? -1L, kingdomId: kingdom?.id ?? -1L);
         }
+        // 按人记(皇帝、国君可以没有实体，见 KingdomRulers)：纪事里只记这个人的编号
+        public static void RecordNationalHistoryIntoEmpire(this WorldLogMessage worldLog, Empire empire,
+            PersonView person, Kingdom kingdom = null)
+        {
+            worldLog.add();
+            empire?.RecordHistory(directContent: worldLog.GetEmpireHistoryFormatedText(),
+                actorId: person.Id, kingdomId: kingdom?.id ?? -1L);
+        }
         // 爵位名：人物身上记的是"文化_peerages_N"，没有这个文化专门叫法的退回默认叫法(default_peerages_N)；
         // 以前直接取，没有的就在日志里报缺字(Huaxia_peerages_6)
         public static string PeerageName(string key)
@@ -324,7 +332,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special3 = empire.CoreKingdom.getColor()._color_text
             }.RecordNationalHistoryIntoEmpire(empire, actor);
             actor.RecordPersonalHistory(string.Format(LM.Get("personal_history_peerage_granted"),
-                empire.GetEmpireFullName(), titleName), relatedActorId: empire.Emperor?.id ?? -1L);
+                empire.GetEmpireFullName(), titleName), relatedActorId: empire.EmperorPerson.Id);
             EmpireCraft.Scripts.GeneralSystems.PrinceLineage.NoteGrant(actor, titleName);
         }
         public static void LogHonoraryPeerageInherited(Actor heir, Actor predecessor, Empire empire, string peerageKey)
@@ -467,12 +475,12 @@ namespace EmpireCraft.Scripts.HelperFunc
                 return false;
             }
 
-            if (actor.IsEmperor())
+            if (actor.IsEmperorPerson())
             {
                 return false;
             }
 
-            return actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.isKing() || actor.HasTitle() || actor.isCityLeader();
+            return actor.isOfficer() || actor.IsOnOffice() || actor.GetOffice() != null || actor.IsRulerPerson() || actor.HasTitle() || actor.isCityLeader();
         }
 
         public static string GetPunishmentName(PunishmentLevel punishment) => EmpireLawSystem.GetPunishmentName(punishment);
@@ -486,14 +494,16 @@ namespace EmpireCraft.Scripts.HelperFunc
                 return true;
             }
 
-            if (actor.IsEmperor() || actor.isKing() || actor.HasTitle())
+            if (actor.IsEmperorPerson() || actor.IsRulerPerson() || actor.HasTitle())
             {
                 return true;
             }
 
-            if (actor.HasSpecificClan() && empire.Emperor != null && empire.Emperor.HasSpecificClan())
+            // 皇族按人认(没有实体的皇帝照族谱身份取宗族，见 KingdomRulers)
+            SpecificClan imperialClan = empire.EmperorPerson.Identity?._specificClan;
+            if (actor.HasSpecificClan() && imperialClan != null)
             {
-                return actor.GetSpecificClan() == empire.Emperor.GetSpecificClan();
+                return actor.GetSpecificClan() == imperialClan;
             }
 
             return false;
@@ -734,7 +744,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 CreateTemporaryFactionMessage(EmpireCraftWorldLogLibrary.temporary_faction_success_outcome_log,
                     empire, empire.GetEmpireName() ?? empire.data?.name ?? "",
                     GetTemporaryFactionClaimText(claimName, empire), outcome)
-                    .RecordNationalHistoryIntoEmpire(empire, empire.Emperor);
+                    .RecordNationalHistoryIntoEmpire(empire, empire.EmperorPerson);
                 return;
             }
 
@@ -901,7 +911,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         public static void LogDestroyTitle(Kingdom kingdom, KingdomTitle title)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.destroy_title_log,
-                kingdom.king.data.name,
+                kingdom.RulerPerson().Name,
                 title.data.name)
             {
                 color_special1 = kingdom.getColor()._color_text,
@@ -1069,6 +1079,30 @@ namespace EmpireCraft.Scripts.HelperFunc
                     "personal_history_new_year_name");
             }
         }
+        // 按人(皇帝多半没有实体，见 KingdomRulers)：有实体的同下；没有的照名字记，生平记进族谱
+        public static void LogEmperorNewYearName(GeneralSystems.PersonView emperor, Empire empire)
+        {
+            if (emperor.Body != null)
+            {
+                LogEmperorNewYearName(emperor.Body, empire);
+                return;
+            }
+            if (!emperor.Exists || empire == null || !empire.HasYearName()) return;
+            var message = new WorldLogMessage(EmpireCraftWorldLogLibrary.history_emperor_new_year_name,
+                empire.GetEmpireName(),
+                empire.data.year_name,
+                emperor.Name)
+            {
+                color_special1 = empire.getColor()._color_text,
+                color_special2 = empire.getColor()._color_text,
+                color_special3 = empire.getColor()._color_text
+            };
+            if (empire.CoreKingdom != null) message.location = empire.CoreKingdom.location;
+            message.RecordIntoEmpire(empire);
+            emperor.Note(string.Format(LM.Get("personal_history_new_year_name"), empire.data.year_name),
+                "personal_history_new_year_name");
+        }
+
         public static void LogEmperorNewYearName(Actor emperor, Empire empire)
         {
             if (emperor == null || empire == null || !empire.HasYearName()) return;
@@ -1213,7 +1247,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.king_take_title_log,
                 kingdom.data.name,
-                kingdom.king.getName(),
+                kingdom.RulerPerson().Name,
                 title.data.name)
                 {
                     color_special1 = kingdom.getColor()._color_text,
@@ -1232,9 +1266,9 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.CoreKingdom.getColor()._color_text,
                 color_special2 = kingdom.getColor()._color_text,
                 color_special3 = title.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, kingdom.king, kingdom);
-            kingdom.king?.RecordPersonalHistory(string.Format(LM.Get("personal_history_tributary_title_granted"),
-                empire.GetEmpireFullName(), title.data.name), relatedActorId: empire.Emperor?.id ?? -1L);
+            }.RecordNationalHistoryIntoEmpire(empire, kingdom.RulerPerson(), kingdom);
+            kingdom.RulerPerson().Note(string.Format(LM.Get("personal_history_tributary_title_granted"),
+                empire.GetEmpireFullName(), title.data.name), relatedActorId: empire.EmperorPerson.Id);
         }
 
         public static void LogKingdomChangeMainTitle(Kingdom kingdom, KingdomTitle newTitle)
@@ -1255,7 +1289,7 @@ namespace EmpireCraft.Scripts.HelperFunc
             if (kingdom != null&&title!=null) 
             {
                 new WorldLogMessage(EmpireCraftWorldLogLibrary.become_kingdom_log,
-                kingdom.king.data.name,
+                kingdom.RulerPerson().Name,
                 title,
                 kingdom.data.name)
                 {
@@ -1363,6 +1397,26 @@ namespace EmpireCraft.Scripts.HelperFunc
         ///     $minister$ → 大臣名
         ///     $empire$ → 新帝国名
         /// </summary>
+        // 按人(得国的那位君主多半没有实体)：头衔处写他的国名
+        public static void LogministerAqcuireEmpire(GeneralSystems.PersonView minister, Empire new_empire)
+        {
+            if (minister.Body != null)
+            {
+                LogministerAqcuireEmpire(minister.Body, new_empire);
+                return;
+            }
+            if (!minister.Exists || new_empire?.CoreKingdom == null) return;
+            Kingdom realm = GeneralSystems.KingdomRulers.RealmOf(minister) ?? new_empire.CoreKingdom;
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.minister_aqcuire_empire_log,
+                realm.GetKingdomName(),
+                minister.Name,
+                new_empire.GetEmpireName())
+            {
+                color_special1 = realm.getColor()._color_text,
+                color_special2 = new_empire.CoreKingdom.getColor()._color_text,
+            }.RecordIntoEmpire(new_empire);
+        }
+
         public static void LogministerAqcuireEmpire(Actor minister, Empire new_empire)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.minister_aqcuire_empire_log,
@@ -1418,7 +1472,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special3 = title.getColor()._color_text
             };
             if (empire != null)
-                message.RecordNationalHistoryIntoEmpire(empire, title.owner, title.main_kingdom);
+                message.RecordNationalHistoryIntoEmpire(empire, TitleHolders.Owner(title), title.main_kingdom);
             else
                 message.add();
         }
@@ -1523,7 +1577,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = title.getColor()._color_text,
                 color_special2 = title.getColor()._color_text,
                 color_special3 = title.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(title.main_kingdom?.GetEmpire(), title.owner, title.main_kingdom);
+            }.RecordNationalHistoryIntoEmpire(title.main_kingdom?.GetEmpire(), TitleHolders.Owner(title), title.main_kingdom);
         }
 
         /// <summary>
@@ -1540,7 +1594,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = title.getColor()._color_text,
                 color_special2 = title.getColor()._color_text,
                 color_special3 = title.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(title.main_kingdom?.GetEmpire(), title.owner, title.main_kingdom);
+            }.RecordNationalHistoryIntoEmpire(title.main_kingdom?.GetEmpire(), TitleHolders.Owner(title), title.main_kingdom);
         }
 
         public static void LogCulturalAssimilationDuty(City city, string targetCulture, int influenceCost)
@@ -1607,6 +1661,30 @@ namespace EmpireCraft.Scripts.HelperFunc
             }.add();
         }
 
+        // 按人(主持改制的君主多半没有实体)
+        public static void LogCultureReform(Kingdom kingdom, Empire empire, GeneralSystems.PersonView king, string culture, string surname)
+        {
+            if (king.Body != null || !king.Exists)
+            {
+                LogCultureReform(kingdom, empire, king.Body, culture, surname);
+                return;
+            }
+            if (kingdom?.data == null) return;
+            string cultureName = CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : culture;
+            bool renamed = !string.IsNullOrWhiteSpace(surname);
+            var message = renamed
+                ? new WorldLogMessage(EmpireCraftWorldLogLibrary.culture_reform_surname_log, kingdom.GetKingdomName(), cultureName, surname)
+                : new WorldLogMessage(EmpireCraftWorldLogLibrary.culture_reform_log, kingdom.GetKingdomName(), cultureName);
+            message.color_special1 = kingdom.getColor()._color_text;
+            message.color_special2 = kingdom.getColor()._color_text;
+            message.color_special3 = kingdom.getColor()._color_text;
+            if (empire != null) message.RecordNationalHistoryIntoEmpire(empire, king, kingdom);
+            else message.add();
+            king.Note(renamed
+                ? string.Format(LM.Get("personal_history_culture_reform_surname"), cultureName, surname)
+                : string.Format(LM.Get("personal_history_culture_reform"), cultureName));
+        }
+
         public static void LogCultureReform(Kingdom kingdom, Empire empire, Actor king, string culture, string surname)
         {
             if (kingdom?.data == null) return;
@@ -1655,7 +1733,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.getColor()._color_text,
                 color_special2 = empire.getColor()._color_text,
                 color_special3 = empire.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, empire.Emperor, empire.CoreKingdom);
+            }.RecordNationalHistoryIntoEmpire(empire, empire.EmperorPerson, empire.CoreKingdom);
         }
 
         public static void LogCompositeEmpireAdopted(Empire empire, string rulingCulture,
@@ -1674,7 +1752,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.getColor()._color_text,
                 color_special2 = empire.getColor()._color_text,
                 color_special3 = empire.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, empire.Emperor, empire.CoreKingdom);
+            }.RecordNationalHistoryIntoEmpire(empire, empire.EmperorPerson, empire.CoreKingdom);
         }
 
         public static void LogCompositeEmpireStageChanged(Empire empire,
@@ -1689,7 +1767,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.getColor()._color_text,
                 color_special2 = empire.getColor()._color_text,
                 color_special3 = empire.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, empire.Emperor, empire.CoreKingdom);
+            }.RecordNationalHistoryIntoEmpire(empire, empire.EmperorPerson, empire.CoreKingdom);
         }
 
         public static void LogCompositeEmpireCulturalNameAdopted(Empire empire, string newName, string culture)
@@ -1704,7 +1782,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.getColor()._color_text,
                 color_special2 = empire.getColor()._color_text,
                 color_special3 = empire.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, empire.Emperor, empire.CoreKingdom);
+            }.RecordNationalHistoryIntoEmpire(empire, empire.EmperorPerson, empire.CoreKingdom);
         }
 
         private static string GetRegimeDisplayName(RegimeType? regimeType)

@@ -87,7 +87,7 @@ public static partial class SteppeOrderSystem
     // 手头紧的游牧政权向接壤的强盛定居帝国称臣
     private static void TrySubmit(Kingdom kingdom, SteppeState state)
     {
-        if (kingdom.GetEmpire() != null || kingdom.IsEmpire() || TribalFissionService.IsTribal(kingdom) || !kingdom.hasKing() ||
+        if (kingdom.GetEmpire() != null || kingdom.IsEmpire() || TribalFissionService.IsTribal(kingdom) || !kingdom.HasRulerPerson() ||
             kingdom.hasEnemies() || kingdom.HasGivenAlliance() || state.treasury <= 0f && state.pressure < SubmitPressure) return;
         double own = global::System.Math.Max(1d, kingdom.GetNationalPower());
         Empire best = null;

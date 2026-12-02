@@ -177,8 +177,7 @@ public static class VassalReduction
     private static string FreeTitle(Kingdom realm, Kingdom other)
     {
         Empire empire = realm.GetEmpire();
-        Actor king = other.king;
-        if (empire == null || king == null || !king.isAlive()) return null;
+        if (empire == null || !other.RulerPerson().Alive) return null;
         return realm.GetRegime()?.virtual_honorary_peerages?.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));
     }
 
@@ -189,7 +188,13 @@ public static class VassalReduction
         if (realm.GetTreasuryBalance() < fee + promised) return "vassal_fail_money";
         string name = other.GetKingdomName();
         Empire empire = realm.GetEmpire();
-        if (extras.Any(extra => extra.Id == "title") && FreeTitle(realm, other) is string title) other.king.GrantHonoraryPeerage(empire, title);
+        if (extras.Any(extra => extra.Id == "title") && FreeTitle(realm, other) is string title)
+        {
+            // 【待 GrantHonoraryPeerage 出人物版】虚爵眼下只授得到有实体的君主；纯数据君主先落成受封，办完并回
+            Actor lord = KingdomRulerSummon.Take(other, null, out bool freshLord);
+            lord?.GrantHonoraryPeerage(empire, title);
+            KingdomRulerSummon.Release(lord, freshLord);
+        }
         if (fee + promised > 0L) realm.AddMoney(-(int)Math.Min(int.MaxValue, fee + promised));
         if (promised > 0L) other.AddMoney((int)Math.Min(int.MaxValue, promised));
         bool province = Convert(realm, other, kind);

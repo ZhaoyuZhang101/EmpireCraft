@@ -48,7 +48,7 @@ public static class SocialCrisisSystem
         Kingdom core = empire?.CoreKingdom;
         if (core == null || core.isRekt()) return snapshot;
         snapshot.Tax = Mathf.Clamp(((float)core.GetTaxRate() - 0.25f) * 100f, -10f, 50f);
-        snapshot.Tyranny = RulerQualitySystem.Of(empire.Emperor) switch
+        snapshot.Tyranny = RulerQualitySystem.Of(empire) switch
         {
             RulerQualitySystem.Grade.Tyrant => 30f,
             RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Dissolute => 12f,

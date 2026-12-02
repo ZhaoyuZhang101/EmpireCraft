@@ -87,7 +87,7 @@ public static partial class VirtualGenealogySystem
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
             if (kingdom?.data == null || kingdom.isRekt()) continue;
-            if (kingdom.king != null) SpecificClanManager.SyncVanillaClan(kingdom.king);
+            if (kingdom.RulerBody() is Actor rulerBody) SpecificClanManager.SyncVanillaClan(rulerBody);
             Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
             if (heir != null) SpecificClanManager.SyncVanillaClan(heir);
         }
@@ -97,7 +97,8 @@ public static partial class VirtualGenealogySystem
             // 在位君主挪了族：国家与帝国记下的皇族跟着改，免得下次继位被当成篡位
             foreach (Kingdom kingdom in World.world.kingdoms)
             {
-                PersonalClanIdentity king = kingdom?.king?.GetPersonalIdentity();
+                // 君主按人认(没有实体的君主挪了族也要跟，见 KingdomRulers)
+                PersonalClanIdentity king = kingdom?.data == null ? null : kingdom.RulerPerson().Identity;
                 if (king == null || !moved.TryGetValue(king.id, out long oldClan)) continue;
                 kingdom.SetSpecificClan(king._specificClan);
                 Layer.Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
@@ -1078,7 +1079,7 @@ public static partial class VirtualGenealogySystem
             {
                 if (kingdom?.data == null || kingdom.isRekt()) continue;
                 SpecificClan ruling = kingdom.IsEmpire() ? kingdom.GetEmpire()?.EmpireSpecificClan : null;
-                ruling ??= kingdom.king != null && !kingdom.king.isRekt() ? kingdom.king.GetSpecificClan() : null;
+                ruling ??= KingdomRulers.HouseOf(kingdom);
                 if (ruling != null) RulingRoots.Add(ruling.GetRootClan().id);
             }
         }
@@ -1103,7 +1104,8 @@ public static partial class VirtualGenealogySystem
                 if (kingdom?.data == null || kingdom.isRekt()) continue;
                 SpecificClan imperial = kingdom.IsEmpire() ? kingdom.GetEmpire()?.EmpireSpecificClan : null;
                 if (imperial != null) RulingClans.Add(imperial);
-                SpecificClan royal = kingdom.king != null && !kingdom.king.isRekt() ? kingdom.king.GetSpecificClan() : null;
+                // 没有实体的君主的宗族一样算执政宗族(见 KingdomRulers.HouseOf)
+                SpecificClan royal = KingdomRulers.HouseOf(kingdom);
                 if (royal != null) RulingClans.Add(royal);
             }
             _rulingClansFrame = FrameStamp.Current;
@@ -1121,7 +1123,7 @@ public static partial class VirtualGenealogySystem
         {
             if (kingdom?.data == null || kingdom.isRekt()) continue;
             if (kingdom.IsEmpire() && kingdom.GetEmpire()?.EmpireSpecificClan == clan) return true;
-            if (kingdom.king != null && !kingdom.king.isRekt() && kingdom.king.GetSpecificClan() == clan) return true;
+            if (KingdomRulers.HouseOf(kingdom) == clan) return true;
         }
         return false;
     }

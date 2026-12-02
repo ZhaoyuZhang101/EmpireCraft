@@ -250,7 +250,9 @@ public static class ProvincialPoliticsSystem
         FixedFaction party = GetGoverningParty(empire, province);
         if (party == null) return false;
         TryInstallGovernor(empire, province, party);
-        return province.hasKing() && province.king.GetFaction() == party;
+        // 长官按人认(纯数据君主的派系照名单查，见 FactionPeople)
+        PersonView governor = province.RulerPerson();
+        return governor.Exists && (governor.Body != null ? governor.Body.GetFaction() : FactionPeople.FactionOf(governor, empire)) == party;
     }
 
     // 由本省胜选党的党员出任省长：优先没有官职的，住在本省的
@@ -265,7 +267,7 @@ public static class ProvincialPoliticsSystem
         // 党员按人认(纯净地图下没有实体的党员看族谱记的城)；省长是一省之君(原版君位)，选中了才落成(见 PartyPeople.Embody)
         PersonView chosen = PartyPeople.LivingMembers(party)
             .Where(person => person.Adult && FactionPeople.KingdomOf(person) == province &&
-                             person.Id != (empire.Emperor?.id ?? -1L) && person.Id != primeMinister && !person.IsKing &&
+                             person.Id != (empire.EmperorPerson.Id) && person.Id != primeMinister && !person.IsKing &&
                              (person.Body == null || !person.Body.IsWarMachine()) && person.CanServeOffice(province))
             .OrderBy(person => person.IsOnOffice() ? 1 : 0)
             .ThenByDescending(FactionPeople.Performance)

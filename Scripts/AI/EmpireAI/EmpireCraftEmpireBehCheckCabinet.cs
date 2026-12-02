@@ -105,7 +105,7 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         if (dominateFaction==null) return;
         if (dominateFaction.Members.Count<=0) return;
         // —— 1) 计算内阁规模：0~15 → 1~5 ——
-        int S = empire.Emperor?.stewardship??0;        // 组织能力
+        int S = empire.EmperorPerson.Stat("stewardship");        // 组织能力(皇帝按人认，没有实体的读人物表)
         if (S < 3) S = 0; if (S > 15) S = 15;      // 手动 clamp
         int cabinetSize = 1 + (S * regime.cabinet_number-1) / 15;        // 线性映射到 1..5，最多 5 个
 
@@ -153,10 +153,11 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         // 有帝国议会的帝国，世俗四席绑定领国、可授可夺(见 HolyRomanSystem.Electors)，不再每次按兵力重排
         List<long> normalKingList = HolyRomanSystem.HasDiet(empire)
             ? HolyRomanSystem.SecularElectorKings(empire)
-            : activeKingdoms.FindAll(k => k.hasKing() && k.king?.data != null && !k.IsEmpire()
+            // 国君按人认、席位记人物编号(=单位编号)；君主改纯数据后没有实体的国君也占席、照样投票
+            : activeKingdoms.FindAll(k => k.RulerPerson().Id > 0 && !k.IsEmpire()
                     && k.GetRegime()?.GetReligionLevel() != ReligionLevel.High && !HolyRomanSystem.IsBanned(k) &&
                     HolyRomanSystem.Estate(k) == HolyRomanSystem.EstateNone)
-                .OrderByDescending(k => k.countTotalWarriors()).Select(k => k.king.id).Take(4).ToList();
+                .OrderByDescending(k => k.countTotalWarriors()).Select(k => k.RulerPerson().Id).Take(4).ToList();
         // 教会席位：主教领的主教优先(见 HolyRomanSystem.ChurchElectors)
         religionLeaderList.AddRange(HolyRomanSystem.ChurchElectors(empire));
         if (empire.Religion != null && !empire.Religion.isRekt())
@@ -170,14 +171,12 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
                 var religionAreas = kingdom.cities
                     .Where(c => c?.data != null && !c.isRekt())
                     .OrderByDescending(c => c.countWarriors());
-                // 只收有实体的城主(纯净地图下城主多是纯数据人，见 CityLeaders)：选帝侯会选、帝国议会、席位授夺都按实体算票
-                // (Empire.GetCabinetMembers 只给有实体的，封建内阁照旧是实体，见 Empire.AddCabinetMember 上的说明)，
-                // 没有实体的城主进了名单也不投票、不列席，白占教会三席的名额，把后面有实体的挤掉。
-                // 等君主改纯数据(第 5 步)投票改按人算时，这里再一并按人收
+                // 城主按人收(纯净地图下城主多是纯数据人，见 CityLeaders)：选帝侯会选、帝国议会、席位授夺都已按人算票
+                // (见 HolyRomanSystem.ElectorPrinces)，没有实体的城主照样列席投票
                 religionLeaderList.AddRange(from area in religionAreas
-                    let leader = area.LeaderBody()
-                    where leader?.data != null && !leader.isRekt() && leader.isAlive()
-                    select leader.id);
+                    let leader = area.LeaderPerson()
+                    where leader.Alive && leader.Id > 0
+                    select leader.Id);
             }
         }
         religionLeaderList = religionLeaderList.Distinct().Take(3).ToList();

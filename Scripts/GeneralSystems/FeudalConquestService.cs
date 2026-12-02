@@ -88,7 +88,7 @@ public static class FeudalConquestService
         // 帝国成员的都城被帝国外的封建君主攻下(同一帝国的在上面已交普通攻城)：照普通攻城只易主这一城，不收作附庸——
         // 收附庸会把整个成员国连同其余城市拉出帝国，帝国被外人一座都城一座都城地掏空(用户 2026-10-21 选"堵住成员流失")
         if (western && conquered.IsInEmpire()) return false;
-        if (western && (!conquered.hasKing() || !FeudalVassalService.CanBind(captor, conquered))) return false;
+        if (western && (!conquered.HasRulerPerson() || !FeudalVassalService.CanBind(captor, conquered))) return false;
         bool rebel = empire != null &&
                      (conquered.HasRebelledAgainst(empire) ||
                       conquered.getWars().Any(war => war != null && !war.hasEnded() && IsRebellionWar(war) &&
@@ -199,10 +199,10 @@ public static class FeudalConquestService
     // 纯净地图下城里几乎没有实体，城主多是纯数据人(见 CityLeaders)：各城城主按人一并列为人选，扶立那一刻才落成，没立成并回人口
     private static void InstallLocalNoble(Empire empire, Kingdom conquered)
     {
-        Actor formerKing = conquered.king;
+        Actor formerKing = conquered.RulerBody();
         List<PersonView> locals = (conquered.units ?? new List<Actor>()).ToList()
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                            !actor.isKing() && actor != formerKing && actor.isUnitFitToRule())
+                            !actor.IsRulerPerson() && actor != formerKing && actor.isUnitFitToRule())
             .Select(actor => PersonView.Of(actor)).ToList();
         foreach (City city in conquered.cities ?? new List<City>())
         {
@@ -213,11 +213,11 @@ public static class FeudalConquestService
             .OrderByDescending(person => person.Renown).FirstOrDefault();
         if (!pick.Alive) pick = locals.OrderByDescending(person => person.Renown).FirstOrDefault();
         if (!pick.Alive) return;
-        Actor noble = PartyPeople.Embody(pick, actor => actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+        Actor noble = PartyPeople.Embody(pick, actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() &&
                                                         actor.isUnitFitToRule(), out bool fresh);
         if (noble == null) return;
         GraceEdictService.Crown(conquered, noble);
-        if (conquered.king != noble)
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(noble), conquered))
         {
             CityLeaderSummon.Release(noble, fresh);
             return;
@@ -229,7 +229,7 @@ public static class FeudalConquestService
     // 分封之后：把归附国的君位封给一位皇子(太子除外)，原国君迁往王畿
     private static bool TryInstallPrince(Empire empire, Kingdom conquered)
     {
-        PersonalClanIdentity emperorIdentity = empire.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity emperorIdentity = empire.EmperorPerson.Identity;
         if (emperorIdentity == null) return false;
         long crownPrinceId = empire.CoreKingdom.GetHeir()?.id ?? -1L;
         // 太子按人认(立储不落成，没有实体的也是太子)：落成前就按族谱身份除去
@@ -239,22 +239,25 @@ public static class FeudalConquestService
                 .Where(identity => identity != null && identity.id != crownPrince && identity.CanHeir())
                 .OrderBy(identity => identity.rank),
             actor => !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                     !actor.isKing() && actor.id != crownPrinceId && actor.kingdom?.GetEmpire() == empire);
+                     !actor.IsRulerPerson() && actor.id != crownPrinceId && actor.kingdom?.GetEmpire() == empire);
         if (prince == null) return false;
 
-        Actor formerKing = conquered.king;
+        // 原国君按人认(纯数据君主没有实体，见 KingdomRulers)：迁往王畿时有实体的走过去，没有的改记到王畿
+        PersonView formerKing = conquered.RulerPerson();
         GraceEdictService.Crown(conquered, prince);
-        if (conquered.king != prince) return false;
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(prince), conquered)) return false;
         City royalDomain = empire.CoreKingdom.capital;
-        if (formerKing != null && !formerKing.isRekt() && formerKing.isAlive() && royalDomain != null)
+        Actor formerBody = formerKing.Body;
+        if (formerBody != null && !formerBody.isRekt() && formerBody.isAlive() && royalDomain != null)
         {
-            formerKing.removeFromArmy();
-            CityLeaderSummon.StepDown(formerKing);
-            formerKing.joinCity(royalDomain);
-            if (royalDomain._city_tile != null) formerKing.goTo(royalDomain._city_tile);
+            formerBody.removeFromArmy();
+            CityLeaderSummon.StepDown(formerBody);
+            formerBody.joinCity(royalDomain);
+            if (royalDomain._city_tile != null) formerBody.goTo(royalDomain._city_tile);
         }
+        else if (formerBody == null && formerKing.Alive && royalDomain != null) formerKing.MoveTo(royalDomain);
         Record(empire, conquered, "feudal_conquest_prince_history", empire.GetEmpireName(), prince.getName(),
-            conquered.GetKingdomName(), formerKing?.getName() ?? "");
+            conquered.GetKingdomName(), formerKing.Name);
         return true;
     }
 

@@ -104,7 +104,7 @@ public static partial class BannerSystem
 
     private static bool DefectCandidate(Empire empire, Kingdom core, Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.hasKing() || (kingdom.cities?.Count ?? 0) == 0) return false;
+        if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || !kingdom.HasRulerPerson() || (kingdom.cities?.Count ?? 0) == 0) return false;
         Empire own = kingdom.GetEmpire();
         // 本帝国的、编旗的、称了帝的(明廷、大顺)不降；起兵领头人还在的流寇、殖民地、穿越者不降
         if (own == empire || own != null && own.CoreKingdom == kingdom || Organized(CoreOf(kingdom))) return false;

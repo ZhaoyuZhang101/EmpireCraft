@@ -109,16 +109,23 @@ public class KingdomWindowPatch: GamePatch
         }
         __instance.showStatRow("founded", (object) metaObject.getFoundedDate(), MetaType.None, -1L, "iconAge", (string) null, (TooltipDataGetter) null);
         __instance.tryShowPastRulers();
-        __instance.tryToShowActor("king", pObject: metaObject.king, pIconPath: "iconKings");
-        Actor heirActor = SuccessionTool.findNextHeir(metaObject, metaObject.king);
+        // 君主按人认(君主改纯数据的国里原版 Kingdom.king 留空，见 KingdomRulers)：有实体的照原版那一行，纯数据的写名字岁数、点开本人概览
+        EmpireCraft.Scripts.GeneralSystems.PersonView rulerPerson = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RulerPerson(metaObject);
+#if !EC_SERVER
+        KingdomRulerViews.RulerRow(__instance, metaObject);
+#else
+        __instance.tryToShowActor("king", pObject: rulerPerson.Body, pIconPath: "iconKings");
+#endif
+        Actor heirActor = SuccessionTool.findNextHeir(metaObject, rulerPerson.Body);
         if (heirActor != null) __instance.tryToShowActor("heir", pObject: heirActor, pIconPath: "iconChildren");
         // 储君没有实体(立储不落成，即位才落成)：照族谱的名字列一行
         else if (metaObject.GetHeirPerson() is { Virtual: true } virtualHeir)
             __instance.showStatRow("heir", virtualHeir.Name, "#CC66FF", pIconPath: "iconChildren");
-        if (metaObject.hasKing())
+        if (rulerPerson.Exists)
         {
-            if (metaObject.king.s_personality != null)
-                __instance.showStatRow("creature_statistics_personality", (object) metaObject.king.s_personality.getTranslatedName(), MetaType.None, -1L, "actor_traits/iconStupid", (string) null, (TooltipDataGetter) null);
+            // 性格是实体身上的(纯数据君主没有)；在位年数两种君主都记(纯数据的由 KingdomRulers 记 timestamp_king_rule)
+            if (rulerPerson.Body?.s_personality != null)
+                __instance.showStatRow("creature_statistics_personality", (object) rulerPerson.Body.s_personality.getTranslatedName(), MetaType.None, -1L, "actor_traits/iconStupid", (string) null, (TooltipDataGetter) null);
             __instance.showStatRow("kingdom_statistics_king_ruled", (object) Date.getYearsSince(metaObject.data.timestamp_king_rule), MetaType.None, -1L, "iconClock", (string) null, (TooltipDataGetter) null);
             if (metaObject.GetKingdomType() == KingdomType.Feudalism_papal_state)
             {

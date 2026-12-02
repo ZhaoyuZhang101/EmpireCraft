@@ -212,8 +212,8 @@ public static class ClaimAgendaSystem
             TemporaryFactionType.国语骑射 => CompositeEmpireService.NativismUrgency(empire),
             // 联合天下里未得普世之名、教廷又不肯认，武官急着兵临教廷
             TemporaryFactionType.逼冕 => RealmNamingSystem.CoercionUrgency(empire),
-            TemporaryFactionType.册立储君 => empire.Emperor == null ? 0f
-                : Mathf.Clamp((empire.Emperor.getAge() - 30) * 0.5f, 0f, 20f),
+            TemporaryFactionType.册立储君 => !empire.HasEmperorPerson() ? 0f
+                : Mathf.Clamp((empire.EmperorPerson.Age - 30) * 0.5f, 0f, 20f),
             TemporaryFactionType.谋求统一 => UnificationUrgency(empire),
             // 新议题(用户 2026-11-11 "增加更多的议题，比如开战，或者其他的符合利益的"，问答全选)
             TemporaryFactionType.兴兵讨伐 => 8f,

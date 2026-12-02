@@ -85,14 +85,14 @@ public static partial class HolyRomanSystem
     // 能兴私战的诸侯
     private static bool FeudCapable(Empire empire, Kingdom kingdom) =>
         kingdom?.data != null && !kingdom.isRekt() && kingdom != empire.CoreKingdom && SecularPrince(kingdom) &&
-        !IsBanned(kingdom) && kingdom.hasKing() && kingdom.king.isAdult() && !AtWar(kingdom) && !Rebelling(kingdom);
+        !IsBanned(kingdom) && kingdom.RulerPerson() is { Exists: true, Adult: true } && !AtWar(kingdom) && !Rebelling(kingdom);
 
     // claimant 对这座城有法理：城所属法理在它的法理头衔里，或法理主国就是它
     private static bool ClaimsCity(Kingdom claimant, List<long> titles, City city)
     {
         var title = city?.GetTitle();
         if (title == null || title.isRekt()) return false;
-        return titles.Contains(title.id) || (title.main_kingdom ?? title.owner?.kingdom) == claimant;
+        return titles.Contains(title.id) || (title.main_kingdom ?? TitleHolders.OwnerRealm(title)) == claimant;
     }
 
     // holder 手里属于 claimant 法理的非都城(与 claimant 接壤的在前)
@@ -285,7 +285,7 @@ public static partial class HolyRomanSystem
     #region 帝国法院
 
     private static bool CanSue(Empire empire, Kingdom kingdom) =>
-        kingdom?.data != null && !kingdom.isRekt() && kingdom.GetEmpire() == empire && !IsBanned(kingdom) && kingdom.hasKing() &&
+        kingdom?.data != null && !kingdom.isRekt() && kingdom.GetEmpire() == empire && !IsBanned(kingdom) && kingdom.HasRulerPerson() &&
         (kingdom == empire.CoreKingdom || SecularPrince(kingdom)) && !Rebelling(kingdom);
 
     private static void LawsuitsYearly(Empire empire, HolyRomanState state)
@@ -353,10 +353,10 @@ public static partial class HolyRomanSystem
     }
 
     private static bool IsElectorRealm(Empire empire, Kingdom kingdom) =>
-        empire.GetCabinetMembers().Any(actor => actor?.kingdom == kingdom && !actor.isRekt());
+        ElectorPrinces(empire).Any(elector => elector.realm == kingdom);
 
     private static bool ImperialHouse(Empire empire, Kingdom kingdom) =>
-        kingdom == empire.CoreKingdom || SameHouse(kingdom.king, empire.Emperor);
+        kingdom == empire.CoreKingdom || SameHouse(kingdom.RulerPerson(), empire.EmperorPerson);
 
     private static void Verdict(Empire empire, HolyRomanState state, LawsuitRecord suit, Kingdom plaintiff, Kingdom defendant,
         City city)

@@ -133,16 +133,19 @@ public static class CaliphateFaith
             SetPreIslamic(empire, true);
             return;
         }
-        Actor ruler = core.king;
         City capital = core.capital;
-        // 君主、都城一时空缺：下一年再补
-        if (ruler?.data == null || !ruler.isAlive() || capital?.data == null || capital.isRekt()) return;
+        // 君主、都城一时空缺：下一年再补(君主按人认，见 KingdomRulers)
+        if (!core.HasRulerPerson() || capital?.data == null || capital.isRekt()) return;
         string sphere = ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(core));
         Religion faith = LargestInRealm(empire) ?? InSphere(sphere, capital);
         string key = "caliph_adopts_faith_log";
         if (faith == null)
         {
+            // 另立一派要君主本人出面：纯数据君主这时才落成，立完并回(见 KingdomRulerSummon)
+            Actor ruler = KingdomRulerSummon.Take(core, null, out bool fresh);
+            if (ruler == null) return;
             faith = Found(ruler, capital, sphere);
+            KingdomRulerSummon.Release(ruler, fresh);
             key = "caliph_founds_sect_log";
         }
         if (faith == null) return;

@@ -148,7 +148,8 @@ public static class WorldMapReligion
             if (kingdom?.data == null || kingdom.isRekt() || capital?.data == null) continue;
             if (!faithOf.TryGetValue(capital, out string id) || !made.TryGetValue(id, out Religion religion)) continue;
             kingdom.setReligion(religion);
-            if (kingdom.king != null && !kingdom.king.isRekt()) kingdom.king.setReligion(religion);
+            Actor faithful = kingdom.RulerBody();
+            if (faithful != null && !faithful.isRekt()) faithful.setReligion(religion);
             if (empire != null && empire.CoreKingdom == kingdom)
             {
                 empire.Religion = religion;
@@ -168,7 +169,7 @@ public static class WorldMapReligion
         // 创教人只给原版造教提供底子(古已有之的教，创立记录随后清掉)：圣城城主的实体，没有就君主。
         // 纯净地图下城主多是纯数据人(见 CityLeaders)，不为这个落成
         Actor founder = holy.LeaderBody();
-        if (founder == null || founder.isRekt() || founder.subspecies == null) founder = holy.kingdom?.king;
+        if (founder == null || founder.isRekt() || founder.subspecies == null) founder = holy.kingdom.RulerBody();
         if (founder == null || founder.isRekt() || founder.subspecies == null || founder.kingdom == null) return null;
         Religion religion = World.world.religions.newReligion(founder, false);
         if (religion?.data == null) return null;

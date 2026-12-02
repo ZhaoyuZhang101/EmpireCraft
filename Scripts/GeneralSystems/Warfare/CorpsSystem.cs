@@ -1643,7 +1643,7 @@ public static partial class CorpsSystem
             var soldiers = city.units.Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
                                                      actor.city == city && CityPopulationSystem.IsSoldier(actor) &&
                                                      !CityPopulationSystem.IsVehicle(actor) && !IsGeneral(actor) &&
-                                                     !actor.isKing() && !actor.isCityLeader() && !actor.isFavorite() &&
+                                                     !actor.IsRulerPerson() && !actor.isCityLeader() && !actor.isFavorite() &&
                                                      actor.GetOrCreate().legion_size > 1f).ToList();
             if (soldiers.Count <= guards) continue;
             CorpsData target = Of(kingdom).Where(corps => !corps.militia)
@@ -1939,7 +1939,7 @@ public static partial class CorpsSystem
         GeneralIndex.Remove(corps.general_id);
         corps.general_id = -1L;
         if (general?.data == null || general.isRekt() || !general.isAlive()) return;
-        if (general.isKing() || general.isCityLeader() || general.isFavorite()) return;
+        if (general.IsRulerPerson() || general.isCityLeader() || general.isFavorite()) return;
         City home = Home(corps) ?? general.city;
         if (home != null) CityPopulationSystem.DisbandIntoPopulation(general, home);
     }

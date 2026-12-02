@@ -31,13 +31,14 @@ public static class ConstitutionalSuccessionSystem
     // 打下天下的大名在天皇之下当将军(见 MilitaryRegency)
     public static bool BlocksRivalThrone(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.king?.data == null || ModClass.EMPIRE_MANAGER == null) return false;
+        if (kingdom?.data == null || !kingdom.HasRulerPerson() || ModClass.EMPIRE_MANAGER == null) return false;
+        SpecificClan house = FactionPeople.ClanOf(kingdom.RulerPerson());
         if (InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(kingdom)) != "Japan") return false;
         EmpireCore mine = TianxiaSystem.MandateOf(kingdom) ?? TianxiaSystem.LeadOf(kingdom.capital);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
             if (empire?.data == null || empire.isRekt() || empire.IsArchived() || empire.CoreKingdom == kingdom || !Unbroken(empire)) continue;
-            if (SpecificClanManager.SameLineage(kingdom.king.GetSpecificClan(), empire.EmpireSpecificClan)) continue;
+            if (SpecificClanManager.SameLineage(house, empire.EmpireSpecificClan)) continue;
             EmpireCore theirs = TianxiaSystem.Lead(EmpireCoreManager.Get(empire)) ?? TianxiaSystem.LeadOf(empire.CoreKingdom?.capital);
             if (mine == null || theirs == null || theirs == mine) return true;
         }
@@ -109,8 +110,9 @@ public static class ConstitutionalSuccessionSystem
     // 有实体的宗室优先(按政绩、治理、声望)；都没有就从虚拟宗室里挑最年长的成年人落成实体
     public static Actor SelectRoyalHeir(Empire empire)
     {
+        Actor reigning = empire.EmperorBody;
         Actor real = LivingDynasty(empire)
-            .Where(actor => actor != empire.Emperor && CanInherit(empire, actor))
+            .Where(actor => actor != reigning && CanInherit(empire, actor))
             .OrderByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
             .ThenByDescending(actor => actor.stewardship)
             .ThenByDescending(actor => actor.renown)
@@ -133,8 +135,8 @@ public static class ConstitutionalSuccessionSystem
         if (kingdom == null || !kingdom.IsEmpire()) return false;
         Empire empire = kingdom.GetEmpire();
         if (!ThroneBound(empire)) return false;
-        Actor emperor = empire.Emperor;
-        if (emperor != null && !emperor.isRekt() && emperor.isAlive()) return true;
+        // 有没有皇帝按人认(纯数据皇帝原版 king 是空的，见 KingdomRulers)，不然每轮都当空位另立
+        if (empire.HasEmperorPerson()) return true;
 
         // 皇位空着、这就要即位：挑中的虚拟族人当场落成复核(立储不落成，即位才落成)；原储君没有实体的同样这时落成
         Actor hereditary = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.ResolveHeir(kingdom, false, realize: true).heir.Body;

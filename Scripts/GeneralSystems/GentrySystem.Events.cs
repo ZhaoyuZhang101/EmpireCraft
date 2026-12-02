@@ -34,11 +34,16 @@ public static partial class GentrySystem
     {
         Kingdom core = empire.CoreKingdom;
         if (core?.capital == null || !Huaxia(core.capital)) return;
-        Actor emperor = empire.Emperor;
+        // 皇帝按人认：没有实体的皇帝(见 KingdomRulers)同没有实体的储君，按族谱娶世家女，不落成
+        PersonView reigning = empire.EmperorPerson;
+        Actor emperor = reigning.Body;
+        PersonalClanIdentity virtualEmperor = reigning.Virtual ? reigning.Identity : null;
         Actor heir = core.HasHeir() ? core.GetHeir() : null;
         // 没有实体的储君(立储不落成)：按族谱娶世家女，不落成(见 WedVirtual)
         PersonalClanIdentity virtualHeir = heir == null && core.GetHeirPerson() is { Virtual: true } heirPerson ? heirPerson.Identity : null;
         if (Unwed(emperor) && Random.value < ConsortChance) Wed(empire, clans, emperor, "gentry_empress_history");
+        else if (Unwed(virtualEmperor) && Random.value < ConsortChance)
+            WedVirtual(empire, clans, virtualEmperor, "gentry_empress_history");
         else if (heir != emperor && Unwed(heir) && Random.value < HeirConsortChance) Wed(empire, clans, heir, "gentry_heir_consort_history");
         else if (Unwed(virtualHeir) && Random.value < HeirConsortChance)
             WedVirtual(empire, clans, virtualHeir, "gentry_heir_consort_history");

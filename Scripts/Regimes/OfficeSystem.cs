@@ -154,7 +154,9 @@ public static class OfficeManager
             if (office == null || office.actor_id <= 0) continue;
             if (!office.RequiresBody && HolderGone(office))
             {
-                office.RemoveActor();
+                // 纯数据君主查无此人：走离位入口(记先君、排储君、记空位，见 KingdomRulers.Vacate)，不只是清官位
+                if (office.ThroneRealm is Kingdom vacated && KingdomRulers.DataMode(vacated)) KingdomRulers.Vacate(vacated);
+                else office.RemoveActor();
                 continue;
             }
             if (!PureMapMode.Enabled) continue;
@@ -260,14 +262,16 @@ public class OfficeObject
                 if (GetPregnantYear() > 2)
                 {
                     var kingdom = (Kingdom) meta_object;
-                    if (kingdom != null)
+                    // 君主眼下有实体才走原版的生养(没有实体的君主照族谱婚配添丁，见 RoyalHouseSystem)
+                    Actor lord = kingdom?.RulerBody();
+                    if (lord != null)
                     {
                         // 原版几岁就算成年：君主与女官都到生养的年纪(见 RealisticAgeSystem.MinParentAge)
-                        if (RealisticAgeSystem.OldEnoughToParent(officer) && RealisticAgeSystem.OldEnoughToParent(kingdom.king) &&
-                            RealisticAgeSystem.YoungEnoughToParent(officer) && RealisticAgeSystem.YoungEnoughToParent(kingdom.king) &&
-                            OverallHelperFunc.HasChangeToGiveBirth(officer, kingdom.king) && RoyalHouseSystem.CanBirth(kingdom.king))
+                        if (RealisticAgeSystem.OldEnoughToParent(officer) && RealisticAgeSystem.OldEnoughToParent(lord) &&
+                            RealisticAgeSystem.YoungEnoughToParent(officer) && RealisticAgeSystem.YoungEnoughToParent(lord) &&
+                            OverallHelperFunc.HasChangeToGiveBirth(officer, lord) && RoyalHouseSystem.CanBirth(lord))
                         {
-                            BabyMaker.makeBaby(kingdom.king, officer); 
+                            BabyMaker.makeBaby(lord, officer); 
                         } 
                     }
                     last_pregnant_timestamp = World.world.getCurWorldTime();
@@ -284,7 +288,7 @@ public class OfficeObject
         {
             empire.data.additions.Add(OfficePeople.CalcPower(officer, power, empire));
             if (power != OfficerPowerType.生育 || GetPregnantYear() <= 2) continue;
-            Actor king = (meta_object as Kingdom)?.king;
+            Actor king = (meta_object as Kingdom)?.RulerBody();
             if (king?.data != null && !king.isRekt() && king.isAlive() && officer.Identity != null && officer.Sex != king.data.sex &&
                 officer.Age >= DataParentAge && officer.Age <= RealisticAgeSystem.MotherAgeMax &&
                 RealisticAgeSystem.OldEnoughToParent(king) && RealisticAgeSystem.YoungEnoughToParent(king) &&
@@ -393,7 +397,12 @@ public class OfficeObject
     // 要实体才能坐的官位：君主(会调原版 setKing)、有小人模式的城主(会调原版 setLeader)。读档后还没挂回城、国的本地官职也算
     // (认不出是哪种，读档时已当场挂回，见 CityLeaders.ReattachOffices)；军中官职、中枢(含后宫)不要实体(2026-12-01 第 7 期)，
     // 纯净地图下城主之位也不要(2026-12-02 第 7 期第 4 步：城主是纯数据人，原版 City.leader 留空，见 CityLeaders)
-    public bool RequiresBody => is_local && !(meta_object is Army) && !(meta_object is City seat && CityLeaders.DataMode(seat));
+    // 君主之位在"君主改纯数据"的国里也不要(2026-12-02 第 7 期第 5 步：君主是国官职的任上者，原版 Kingdom.king 留空，见 KingdomRulers.DataMode)
+    public bool RequiresBody => is_local && !(meta_object is Army) && !(meta_object is City seat && CityLeaders.DataMode(seat)) &&
+                                !(meta_object is Kingdom realm && KingdomRulers.DataMode(realm));
+
+    // 这条官职是哪国的君主之位(不是君位为空)。读档后国官职当场挂回(见 KingdomRulers.ReattachOffices)，挂回前认不出
+    public Kingdom ThroneRealm => is_local && meta_object is Kingdom realm && realm.GetOffice() == this ? realm : null;
 
     // 按人认的门槛(同 Accepts(Actor))：有实体的照实体；没有实体的只任不要实体的官位，按族谱判——在世、成年、
     // 能出仕(不在押、没被禁锢，见 ActorExtension.CanServeOffice(PersonView))；后宫以外不任妃嫔与在位君主的配偶
@@ -401,6 +410,18 @@ public class OfficeObject
     {
         if (person.Body != null) return Accepts(person.Body);
         if (!person.Virtual || person.Identity == null || RequiresBody) return false;
+        // 君主之位(君主改纯数据的国，见 KingdomRulers)：同 Accepts(Actor) 的两条例外——可以是幼主；世袭的继承人不看罢官禁锢，只看在押。
+        // 万世一系的皇位要照实体查血统(ConstitutionalSuccessionSystem.CanInherit 只收实体)，没有实体的先不收(即位那一刻落成，见 KingdomRulerSummon)
+        if (ThroneRealm is Kingdom throne)
+        {
+            if (throne.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(throne.GetEmpire())) return false;
+            bool inherits = throne.GetHeirPerson().Identity?.id == person.Identity.id &&
+                            throne.GetRegime()?.GetLeaderSelectMethod() == LeaderSelectMethod.Succession;
+            if (inherits
+                    ? EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(person.Identity)
+                    : !person.CanServeOffice(throne)) return false;
+            return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
+        }
         if (!person.Adult || !person.CanServeOffice(GetOfficeKingdom(null) ?? person.Kingdom)) return false;
         if (leader_select_method != LeaderSelectMethod.Harem && IsConsort(person.Identity)) return false;
         return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
@@ -410,6 +431,8 @@ public class OfficeObject
     public bool StillServes(PersonView person)
     {
         if (person.Body != null) return true;
+        // 君主之位不是任官：在世就还是君主(幼主、被禁锢过的照旧在位；废立走 KingdomRulers.Vacate)
+        if (ThroneRealm != null) return person.Alive;
         if (!person.Alive || person.Identity == null || !person.Adult || !person.CanServeOffice(person.Kingdom)) return false;
         return leader_select_method == LeaderSelectMethod.Harem || !IsConsort(person.Identity);
     }
@@ -436,8 +459,37 @@ public class OfficeObject
         if (is_local && meta_object is Kingdom electedSeat &&
             EmpireCraft.Scripts.GeneralSystems.HolyRomanSystem.TryElectHouse(electedSeat, actor)) return;
         if (!Accepts(actor)) return;
+        Install(actor);
+    }
+
+    // 就任(不过门槛)：SetActor 过了门槛走这里；君主改纯数据的国里各处直接设君主(原版 setKing 的口径：设谁就是谁，不问能不能出仕)
+    // 也走这里，见 KingdomRulers.Appoint。别处任官照旧用 SetActor
+    internal void Install(Actor actor)
+    {
+        if (actor?.data == null) return;
+        // 君主改纯数据的国：先记下原来在位的人(即位入口要知道换没换人，见 KingdomRulers.Seated)
+        Kingdom throne = ThroneRealm;
+        bool dataThrone = throne != null && KingdomRulers.DataMode(throne);
+        KingdomRulers.Predecessor before = dataThrone ? KingdomRulers.Predecessor.Of(throne) : default;
         var originalActor = GetActor();
-        if (originalActor != null && !originalActor.isRekt())
+        // 幼主(GetActor 只认成年人)：君位上的未成年实体一样是原任
+        if (originalActor == null && dataThrone) originalActor = KingdomRulers.HolderOf(this).Body;
+        if (originalActor == actor && dataThrone && actor.IsOnOffice() && actor.GetOffice() == this)
+        {
+            // 已在位：不重复就任
+            return;
+        }
+        // 已是这国的君主(共主兼领：这条君位上挂着他，主位在别国)：也是已在位。往下走会把他的主位当"别国的君位"出缺
+        if (dataThrone && actor_id == actor.getID() && KingdomRulers.HolderOf(this).Id == actor_id) return;
+        // 入继：他原是别国的君主，那边的君位先走离位入口出缺(见 KingdomRulers.VacateFormer)
+        if (dataThrone) KingdomRulers.VacateFormer(PersonView.Of(actor), throne);
+        if (dataThrone)
+        {
+            // 君位的原任交 KingdomRulers 卸：它分得清主位与兼领。通用那段按"原任这个人"卸——共主兼领的国上挂的是共主本人，
+            // EndOffice、官身 RemoveOffice 摘的是他主位那条君位，主位国就悄悄空了；兼领的只该清这条君位上的编号
+            if (actor_id > 0 && actor_id != actor.getID()) KingdomRulers.ReleaseHolder(this, false);
+        }
+        else if (originalActor != null && !originalActor.isRekt())
         {
             originalActor.EndOffice();
             if (originalActor.HasOfficeIdentity())
@@ -465,7 +517,8 @@ public class OfficeObject
         actor.CheckSpecificClan();
         //初始化角色官职：科举国家的官身由科举给，没考过(宗族、职业补任或从人口补上来)的也给一份，
         //否则这些人没有官阶，也进不了派系、内阁
-        if (actor.kingdom.GetRegime().GetLeaderSelectMethod() != LeaderSelectMethod.Exam || !actor.HasOfficeIdentity())
+        // 所在国还没挂好的(建国途中就任君位)照这条君位的国判
+        if ((actor.kingdom ?? throne)?.GetRegime()?.GetLeaderSelectMethod() != LeaderSelectMethod.Exam || !actor.HasOfficeIdentity())
         {
             // 从别的官位调来：换官身之前先卸那边。换上的新官身不记得旧官位，下面的 RemoveOffice 卸不到，
             // 旧官职上一直记着他的编号(看着有人、不补位；城官职上记着的还会被当成城主卸任，连现在的官位一起摘，见 CityLeaders.Stale)
@@ -533,6 +586,12 @@ public class OfficeObject
                     personalId?.SetOfficeName(kingdom.GetEmpire().GetEmpireName() + "| ");
                 }
                 personalId?.SetOfficeName(GetName(kingdom));
+                // 君主改纯数据的国：不设原版 Kingdom.king，君主就是这条官职的任上者；即位的后续走模组自己的入口(见 KingdomRulers.Seated)
+                if (KingdomRulers.DataMode(kingdom))
+                {
+                    KingdomRulers.Seated(kingdom, PersonView.Of(actor), before);
+                    break;
+                }
                 kingdom.setKing(actor); 
                 actor.joinCity(kingdom.capital);
                 if (kingdom?.capital?._city_tile != null)
@@ -562,15 +621,27 @@ public class OfficeObject
         long id = person.Id;
         if (id <= 0) return;
         if (actor_id == id && GetHolder().Virtual) return;
+        // 君主改纯数据的国：先记下原来在位的人(见 KingdomRulers.Seated)
+        Kingdom throne = ThroneRealm;
+        bool dataThrone = throne != null && KingdomRulers.DataMode(throne);
+        KingdomRulers.Predecessor before = dataThrone ? KingdomRulers.Predecessor.Of(throne) : default;
         // 原任卸任
         Actor originalActor = GetActor();
-        if (originalActor != null && !originalActor.isRekt())
+        if (originalActor == null && dataThrone) originalActor = KingdomRulers.HolderOf(this).Body;
+        if (dataThrone)
+        {
+            // 君位的原任交 KingdomRulers 卸(分主位与兼领，见 Install 里同一处)
+            if (actor_id > 0 && actor_id != id) KingdomRulers.ReleaseHolder(this, false);
+        }
+        else if (originalActor != null && !originalActor.isRekt())
         {
             originalActor.EndOffice();
             if (originalActor.HasOfficeIdentity()) originalActor.GetIdentity().RemoveOffice();
             else RemoveActor();
         }
         else ReleaseVirtualHolder();
+        // 入继：他原是别国的君主，那边的君位先走离位入口出缺(见 KingdomRulers.VacateFormer)
+        if (dataThrone) KingdomRulers.VacateFormer(person, throne);
         // 本人从别的官位调来：先卸那边
         OfficeObject previous = person.CurrentOffice;
         if (previous != null && previous != this)
@@ -617,6 +688,8 @@ public class OfficeObject
         string officeHistoryKey = isReappointment ? "personal_history_office_reappointed" : "personal_history_office_started";
         person.Note(string.Format(LM.Get(officeHistoryKey), GetName(meta_object)));
         FactionPeople.InvalidateHolders();
+        // 纯数据的人即位(君主改纯数据的国)：住到都城，走即位入口
+        if (dataThrone) KingdomRulers.Seated(throne, PersonView.Of(personal), before);
     }
 
     // 纯数据的官员卸任(纯净地图)：官身里记着这个官位的照 RemoveOffice(连带 RemoveActor)，不然直接 RemoveActor。
@@ -643,6 +716,8 @@ public class OfficeObject
         Actor actor = GetActor();
         if (actor != null) return PersonView.Of(actor);
         if (actor_id <= 0) return default;
+        // 君主之位：幼主也是君主(GetActor 只认成年人，以前幼主在位时这里认不出)、共主兼领的君位只挂着编号，另有认法
+        if (ThroneRealm != null) return KingdomRulers.HolderOf(this);
         // 先看扩展数据(一次字典查找)：多数空缺是实体死了、扩展数据已删，不必再按编号翻人物表与族谱
         ActorExtension.ActorExtraData extra = PersonExtras.Get(actor_id);
         if (extra == null || !extra.is_on_office || extra.OfficeId != OfficeID) return default;
@@ -737,6 +812,10 @@ public class OfficeObject
 
     private void Release(bool keepLover)
     {
+        // 君主改纯数据的国的君位不是普通官职：在位的人不因别处"卸任"(罢官、改投、搬家前卸官、按官身摘官职……)悄悄丢位——
+        // 那样不记先君、不排储君、帝国不收页、不记空位间隔。别处来卸的一律改走离位入口(KingdomRulers.Vacate)；
+        // KingdomRulers 自己卸的、身故的(RemoveDeceased，身故入口随后办离位)照常
+        if (!keepLover && KingdomRulers.InterceptRelease(this)) return;
         Actor actor = World.world.units.get(actor_id);
         if (actor == null && actor_id > 0) RetireData();
         if (actor!=null)
@@ -1022,7 +1101,7 @@ public static class OfficePeople
                 additions.addition[type] = DataLevel * 5;
                 break;
             case OfficerPowerType.生育:
-                long emperorIdentity = empire?.Emperor?.GetPersonalIdentity()?.id ?? -1L;
+                long emperorIdentity = empire == null ? -1L : empire.EmperorPerson.Identity?.id ?? -1L;
                 additions.addition[type] = officer.Identity == null || emperorIdentity <= 0 ? 0
                     : KinRoster.Children(officer.Identity).Count(child => child.father == emperorIdentity || child.mother == emperorIdentity);
                 break;

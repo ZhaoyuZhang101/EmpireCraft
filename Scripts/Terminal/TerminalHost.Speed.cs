@@ -49,14 +49,14 @@ public static partial class TerminalHost
     private static readonly Dictionary<string, float> VoteRest = new();
 
     private static string VoterName(Seat seat) =>
-        TerminalIntel.Strip(((seat.Realm?.data?.name ?? "") + " " + (seat.Ruler?.getName() ?? "")).Trim());
+        TerminalIntel.Strip(((seat.Realm?.data?.name ?? "") + " " + (seat.Held ? seat.Who.Name : "")).Trim());
 
     // 有票的席位：领着君主、手机连着的；这桩议里投过票的掉线了也算
     private static List<Seat> Voters()
     {
         var voters = new List<Seat>();
         foreach (Seat seat in Seats())
-            if (seat.Ruler != null && (seat.Watched || _vote != null && _vote.Ballots.ContainsKey(seat.Token))) voters.Add(seat);
+            if (seat.Held && (seat.Watched || _vote != null && _vote.Ballots.ContainsKey(seat.Token))) voters.Add(seat);
         return voters;
     }
 
@@ -151,7 +151,7 @@ public static partial class TerminalHost
         string text = passed ? string.Format(LM.Get("terminal_vote_passed"), SpeedTimes(vote.Percent))
             : string.Format(LM.Get("terminal_vote_failed"), SpeedTimes(SpeedPercent), yes, no, voters.Count);
         foreach (Seat seat in Seats())
-            if (seat.Ruler != null) Notify(seat, text);
+            if (seat.Held) Notify(seat, text);
         TouchAll();
     }
 

@@ -21,7 +21,8 @@ public static class RitesSystem
     private static bool Has(string culture, string feature) =>
         CultureService.IsValidCulture(culture) && InstitutionSystem.GetFeature(culture, feature) > 0f;
 
-    private static string RulerName(Kingdom kingdom) => kingdom?.king?.getName() ?? kingdom?.GetKingdomName() ?? "";
+    private static string RulerName(Kingdom kingdom) =>
+        RulerPersonText.NameOr(kingdom.RulerPerson(), kingdom?.GetKingdomName() ?? "");
 
     // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)
     public static void Yearly(Empire empire)

@@ -36,14 +36,14 @@ public static class MemberWarAid
     // 王国 AI 每月一查：长官没在办别的决议时，本国挨打就向中央求援，邻近成员挨打就议驰援
     public static void TryRaise(Kingdom member)
     {
-        Actor king = member?.king;
-        if (king == null || king.isRekt() || !king.isAlive() || Schemes.Busy(king) ||
+        PersonView king = member.RulerPerson();
+        if (!king.Alive || Schemes.Busy(king) ||
             World.world == null || Context(member) == null) return;
         string id = FindRequestWar(member) != null ? RequestPlot :
             FindNeighbourWar(member, out _, out _) ? NeighbourPlot :
             FindCenterWar(member) != null ? CenterPlot : null;
         // 点名发起：先验条件(顺手挑好那场仗)，不付花费
-        if (id != null) DecisionSystem.Start(PersonView.Of(king), id, forced: false, check: true);
+        if (id != null) DecisionSystem.Start(king, id, forced: false, check: true);
     }
 
     public static War FindRequestWar(Kingdom member) =>

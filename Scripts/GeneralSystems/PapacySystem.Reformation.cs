@@ -173,7 +173,7 @@ public static partial class PapacySystem
         Kingdom host = best.kingdom;
         int kind = OriginPriest;
         Actor reformer = (best.units ?? new List<Actor>()).ToList()
-            .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.isKing() &&
+            .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson() &&
                             actor.hasTrait("cleric"))
             .OrderByDescending(actor => actor.data.renown).FirstOrDefault();
         // 西方帝国的皇帝不在此出面(君主率国改宗另见 TryBreakWithRome)
@@ -181,11 +181,13 @@ public static partial class PapacySystem
         bool princeMay = realm == null || realm.CoreKingdom != host || !IsWestern(realm);
         // 城主出面(纯净地图下多是纯数据人，见 CityLeaders)：这时落成，没立成并回人口
         bool fresh = false;
-        if (reformer == null) reformer = CityLeaderSummon.Take(best, actor => princeMay || !actor.isKing(), out fresh);
-        if (reformer == null && princeMay && best == host.capital && host.king?.data != null && host.king.isAlive()) reformer = host.king;
+        if (reformer == null) reformer = CityLeaderSummon.Take(best, actor => princeMay || !actor.IsRulerPerson(), out fresh);
+        // 君主出面(纯数据君主这时落成，见 KingdomRulerSummon；并回同城主)
+        if (reformer == null && princeMay && best == host.capital && host.HasRulerPerson())
+            reformer = KingdomRulerSummon.Take(host, null, out fresh);
         reformer ??= CityPopulationSystem.SpawnOfficial(best, host);
         if (reformer?.data == null) return;
-        if (reformer.isKing() && reformer.kingdom == host) kind = OriginPrince;
+        if (reformer.IsRulerPerson() && reformer.kingdom == host) kind = OriginPrince;
         // 立没立成都并回(城官职照旧留着)：刚落成的城主立成后留着就一直是实体(人在城官职上，月度并入不收他)。
         // 改革者的名字、生平立教时已按人记下(SplitOrigin.founder_name、RecordPersonalHistory)，不靠实体
         FoundReformedChurch(religion, best, reformer, kind);
@@ -200,7 +202,7 @@ public static partial class PapacySystem
     public static Religion FoundReformedChurch(Religion old, City city, Actor founder, int kind)
     {
         if (old?.data == null || city?.data == null || city.isRekt() || founder?.data == null || !founder.isAlive()) return null;
-        if (founder.city != city && !founder.isKing()) founder.joinCity(city);
+        if (founder.city != city && !founder.IsRulerPerson()) founder.joinCity(city);
         Religion church = World.world.religions.newReligion(founder, false);
         if (church?.data == null) return null;
         church.data.name = string.Format(LM.Get("hre_reformed_church_name"), city.GetCityName());
@@ -297,8 +299,8 @@ public static partial class PapacySystem
     // 有议会的封建帝国的成员另走 HolyRomanSystem.PrincelyReformation
     private static bool PrinceMayChoose(Kingdom kingdom, Religion old, Kingdom see)
     {
-        if (!SchismAlive(kingdom) || kingdom.religion != old || kingdom.capital == null || kingdom.king?.data == null ||
-            !kingdom.king.isAlive() || Realm(kingdom) == see || !ReformableRealm(kingdom)) return false;
+        if (!SchismAlive(kingdom) || kingdom.religion != old || kingdom.capital == null || !kingdom.RulerPerson().Alive ||
+            Realm(kingdom) == see || !ReformableRealm(kingdom)) return false;
         Empire empire = kingdom.GetEmpire();
         if (empire == null) return true;
         if (empire.CoreKingdom == kingdom) return !IsWestern(empire);
@@ -340,8 +342,8 @@ public static partial class PapacySystem
             if (empire.CoreKingdom.religion == old && DiplomacyLedger.Opinion(kingdom, empire.CoreKingdom) < 0) factor *= 1.5f;
             if (Party(kingdom) == PartyPope) factor *= 0.3f;
         }
-        Actor king = kingdom.king;
-        if (king != null && (king.hasTrait("pious") || king.hasTrait("religious") || king.hasTrait("devout") || king.hasTrait("cleric")))
+        PersonView king = kingdom.RulerPerson();
+        if (king.Exists && (king.HasTrait("pious") || king.HasTrait("religious") || king.HasTrait("devout") || king.HasTrait("cleric")))
             factor *= 0.5f;
         if (PopeLegitimacy.Applies(old))
         {
@@ -362,14 +364,19 @@ public static partial class PapacySystem
         ConvertState(kingdom, church);
         string text = string.Format(LM.Get("hre_prince_converted_history"), kingdom.GetKingdomName(), church.name, old.name);
         TranslateHelper.LogEventMessage(text, kingdom);
-        RecordRealm(kingdom, text, kingdom.king);
+        RecordRealm(kingdom, text, kingdom.RulerPerson());
         ReligionChronicle.Record(church, old, ReligionChronicle.KindConversion, text);
     }
 
     private static void ConvertState(Kingdom kingdom, Religion church)
     {
-        Actor king = kingdom.king;
-        if (king?.data != null && king.isAlive() && king.religion != church) king.setReligion(church);
+        // 君主随国改宗：有实体的照旧；纯数据君主记进人物表(见 CityLeaderBonus.SetReligion)
+        PersonView king = kingdom.RulerPerson();
+        if (king.Body != null)
+        {
+            if (king.Body.religion != church) king.Body.setReligion(church);
+        }
+        else if (king.Alive) CityLeaderBonus.SetReligion(king, church);
         kingdom.setReligion(church);
         City capital = kingdom.capital;
         if (capital?.data != null && !capital.isRekt() && capital.religion != church)
@@ -389,10 +396,10 @@ public static partial class PapacySystem
         long lands = (long)(StateDebtSystem.AnnualStableIncome(core) * ChurchLandsYears);
         if (lands > 0) core.AddMoney((int)Math.Min(int.MaxValue, lands), TreasuryCategory.RecoveredFunds);
         AddAuthority(old, -6f);
-        string text = string.Format(LM.Get("papal_realm_reformation_history"), empire.Emperor?.getName() ?? core.king?.getName() ?? "",
+        string text = string.Format(LM.Get("papal_realm_reformation_history"), empire.EmperorPerson.Name,
             empire.GetEmpireFullName(), old.name, church.name, MoneyDisplay.Format(lands));
         Record(empire, text);
-        empire.Emperor?.RecordPersonalHistory(text);
+        if (empire.HasEmperorPerson()) empire.EmperorPerson.Note(text);
         ReligionChronicle.Record(old, church, ReligionChronicle.KindConversion, text);
     }
 
@@ -400,7 +407,13 @@ public static partial class PapacySystem
     private static void ConvertWhole(Kingdom kingdom, Religion old, Religion church)
     {
         kingdom.setReligion(church);
-        if (kingdom.king?.data != null && kingdom.king.isAlive() && kingdom.king.religion == old) kingdom.king.setReligion(church);
+        PersonView king = kingdom.RulerPerson();
+        if (king.Body != null)
+        {
+            if (king.Body.religion == old) king.Body.setReligion(church);
+        }
+        else if (king.Alive && CityLeaderBonus.VanillaReligion(king) is var faith && (faith == null || faith == old))
+            CityLeaderBonus.SetReligion(king, church);
         foreach (City city in kingdom.cities.ToList())
             if (city?.data != null && !city.isRekt() && city.religion == old) BackgroundReligionSystem.Convert(city, church, old);
     }

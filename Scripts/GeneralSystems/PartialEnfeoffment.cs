@@ -161,7 +161,7 @@ public static class PartialEnfeoffment
     {
         var result = new List<Actor>();
         _realized = -1L;
-        PersonalClanIdentity ruler = empire?.Emperor?.GetPersonalIdentity();
+        PersonalClanIdentity ruler = empire == null ? null : empire.EmperorPerson.Identity;
         if (ruler == null) return result;
         var seen = new HashSet<long>();
         // 储君按人认(立储不落成，没有实体的也是储君)：落成前就按族谱身份除去
@@ -206,8 +206,8 @@ public static class PartialEnfeoffment
 
     public static bool IsEligiblePrince(Actor actor, Empire empire)
     {
-        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.isKing() || empire?.CoreKingdom == null) return false;
-        if (actor == empire.Emperor || RealisticAgeSystem.IsMinor(actor) || !actor.isUnitFitToRule()) return false;
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.IsRulerPerson() || empire?.CoreKingdom == null) return false;
+        if (actor.IsEmperorPerson() || RealisticAgeSystem.IsMinor(actor) || !actor.isUnitFitToRule()) return false;
         Kingdom core = empire.CoreKingdom;
         // 剧本继承名单按人认(见 KingdomExtension.IsScriptedHeir)
         if (actor.id == (core.GetHeir()?.id ?? -1L) || core.IsScriptedHeir(actor)) return false;
@@ -222,7 +222,7 @@ public static class PartialEnfeoffment
         SpecificClan royal = empire.EmpireSpecificClan;
         long heir = empire.CoreKingdom?.GetHeir()?.id ?? -1L;
         bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                                 !actor.isKing() && actor.id != heir && actor.isUnitFitToRule() &&
+                                 !actor.IsRulerPerson() && actor.id != heir && actor.isUnitFitToRule() &&
                                  (royal == null || !SpecificClanManager.SameLineage(actor.GetSpecificClan(), royal));
         // 宗室的城主落成前按族谱除去(免得落成了才被驳回)
         PersonView leader = seat.LeaderPerson();

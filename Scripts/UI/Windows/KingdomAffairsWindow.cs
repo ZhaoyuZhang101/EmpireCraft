@@ -60,10 +60,11 @@ public class KingdomAffairsWindow : WideScrollWindow<KingdomAffairsWindow>
         var stats = rail.BeginRailCard();
         float width = UIHelper.RailWidth - 8f;
         int row = 0;
-        if (kingdom.hasKing())
+        // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
+        if (kingdom.RulerPerson() is { Exists: true } ruler)
         {
-            stats.AddRailRow(width, LM.Get("village_statistics_king"), kingdom.king.getName(), WideKit.Gold, row++);
-            stats.AddRailRow(width, LM.Get("purse_money"), MoneyDisplay.Format(kingdom.king.money), WideKit.Value, row++);
+            stats.AddRailRow(width, LM.Get("village_statistics_king"), ruler.Name, WideKit.Gold, row++);
+            stats.AddRailRow(width, LM.Get("purse_money"), MoneyDisplay.Format(ruler.Money), WideKit.Value, row++);
         }
         stats.AddRailRow(width, LM.Get("label_national_treasury"), MoneyDisplay.Format(kingdom.GetTreasuryBalance()), WideKit.Value, row);
 

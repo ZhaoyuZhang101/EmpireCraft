@@ -318,6 +318,8 @@ public static partial class CoreSaveExport
             ["la"] = Id(kingdom.language),
             ["re"] = Id(kingdom.religion),
             ["cap"] = Id(kingdom.capital),
+            // 只记原版君主实体(旧档、没有翻转的国才有)。君主改纯数据后(见 KingdomRulers)君主在模组那份数据的国官职上，这里为空——
+            // 不能把人物编号写进来：读回去会被当成君主实体去接
             ["king"] = Person(kingdom.king) ? kingdom.king.getID() : JValue.CreateNull(),
             ["ci"] = new JArray(kingdom.cities.Where(Alive).Select(city => city.getID())),
             ["loc"] = new JArray(kingdom.location.x, kingdom.location.y, kingdom.location.z)

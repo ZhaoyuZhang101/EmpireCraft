@@ -129,7 +129,7 @@ public static class ProvincialCollapseSystem
         float fiscal = EmpireBankruptcySystem.IsBankrupt(empire) ? 0.6f : 0f;
         float grievance = Mathf.Clamp01((InstitutionSystem.GetClassGrievances(empire).Values.DefaultIfEmpty(0f).Max() - 60f) / 40f);
         // 权臣、外戚篡位登基，十年内人心未附
-        float usurped = empire.Emperor != null && empire.data.minister_usurper_id == empire.Emperor.id &&
+        float usurped = empire.HasEmperorPerson() && empire.data.minister_usurper_id == empire.EmperorPerson.Id &&
                         empire.data.newEmperor_timestamp >= 0d && Date.getYearsSince(empire.data.newEmperor_timestamp) < 10
             ? 0.5f : 0f;
         // 武人跋扈(藩镇)、诸侯坐大(见 FactionBalanceSystem)
@@ -164,7 +164,7 @@ public static class ProvincialCollapseSystem
 
     private static List<Kingdom> Provinces(Empire empire) =>
         empire.kingdoms_list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom != empire.CoreKingdom &&
-                                              kingdom.hasKing() && kingdom.capital != null && kingdom.cities?.Count > 0 &&
+                                              kingdom.HasRulerPerson() && kingdom.capital != null && kingdom.cities?.Count > 0 &&
                                               !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() &&
                                               RebellionSystem.CanAttempt(kingdom)).ToList();
 
@@ -278,7 +278,7 @@ public static class ProvincialCollapseSystem
             // 分裂进程(用户 2026-10-21 选"预警前兆、先割据后独立、连锁观望"，见 SchismSystem)：以前这里当场由离心最重的一省首义；
             // 现在离心度够的各省先列为不稳之省、进入预警("天下骚然")，割据之后才由其中离心最重的一省首义(BeginRising)，其余观望。
             // 不受单次上限(否则帝国永远倒不了，见 UpheavalGuard)；化解门槛按内忧的两项：正统 50、积弊均值 50(另要内忧平息，见 SchismSystem)
-            bool begun = SchismSystem.Begin(empire, SchismSystem.Collapse, unstable, GateLegitimacy, GateMalady, empire.Emperor,
+            bool begun = SchismSystem.Begin(empire, SchismSystem.Collapse, unstable, GateLegitimacy, GateMalady, empire.EmperorPerson,
                 $"内忧{crisis:0.00}{(modern ? "，近代" : "")}{(warlords != null ? "，" + warlords : "")}");
             if (begun && warlords != null)
                 EventRecorder.Record(empire, string.Format(LM.Get("collapse_warlord_history"), empire.GetEmpireFullName()));
@@ -415,7 +415,7 @@ public static class ProvincialCollapseSystem
                            $"{(held >= state.collapse_origin_cities * FallShareOf(empire) ? "帝国存续" : "帝国灭亡")}");
         if (held >= state.collapse_origin_cities * FallShareOf(empire)) return false;
         // 史书照实记帝国眼下还有几座城
-        EventRecorder.Record(empire, actor: empire.Emperor, logKingdom: empire.CoreKingdom, text: string.Format(
+        EventRecorder.Record(empire, person: empire.EmperorPerson, logKingdom: empire.CoreKingdom, text: string.Format(
             LM.Get("collapse_fall_history"), empire.GetEmpireFullName(), remaining, state.collapse_origin_cities));
         Absorb(empire, state.collapse_risen);
         ModClass.EMPIRE_MANAGER?.dissolveEmpire(empire);
@@ -493,7 +493,7 @@ public static class ProvincialCollapseSystem
         SchismSystem.OnRisen(empire, province, cities, seat);
         // 各省起义都记为大分裂(见 UpheavalGuard)：首义记日志，响应只刷新时间——冷却从最后一省离开时算
         UpheavalGuard.Mark(empire, first ? "土崩瓦解首义" : null);
-        EventRecorder.Record(empire, actor: province.king, logKingdom: province, text: string.Format(
+        EventRecorder.Record(empire, person: province.RulerPerson(), logKingdom: province, text: string.Format(
             LM.Get(first ? "collapse_first_history" : "collapse_respond_history"), province.GetKingdomFullName(),
             empire.GetEmpireFullName()));
         return true;
@@ -521,7 +521,7 @@ public static class ProvincialCollapseSystem
             snapshot.republic_revolution_party_id = "";
             snapshot.republic_revolution_party_name = province.GetKingdomName();
             snapshot.republic_revolution_ideology = ideology;
-            snapshot.republic_revolution_leader_id = province.king?.id ?? -1L;
+            snapshot.republic_revolution_leader_id = province.RulerPerson().Id;
             snapshot.republic_regional_coalition = true;
             snapshot.republic_regional_forced_abdication = true;
             snapshot.republic_regional_leader_kingdom_id = province.id;

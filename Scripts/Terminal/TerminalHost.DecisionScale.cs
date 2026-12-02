@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.Decisions;
 using NeoModLoader.General;
 using Newtonsoft.Json.Linq;
@@ -38,17 +39,17 @@ public static partial class TerminalHost
             ["lastNothing"] = LM.Get("decision_scale_member_none"),
             ["running"] = running
         };
-        if (seat.Ruler != null)
+        if (seat.Held)
         {
             if (seat.DecisionOptions == null || UnityEngine.Time.realtimeSinceStartup >= seat.NextDecisionOptions)
             {
                 seat.NextDecisionOptions = UnityEngine.Time.realtimeSinceStartup + DecreeSeconds;
-                seat.DecisionOptions = OptionsJson(seat.Ruler);
+                seat.DecisionOptions = OptionsJson(seat.Who);
             }
             result["optionsTitle"] = LM.Get("decision_scale_options");
             result["optionsNote"] = LM.Get("decision_scale_options_note");
             result["launch"] = LM.Get("decision_scale_launch");
-            result["busy"] = Schemes.Busy(seat.Ruler) ? LM.Get("decision_fail_busy") : null;
+            result["busy"] = Schemes.Busy(seat.Who) ? LM.Get("decision_fail_busy") : null;
             result["options"] = seat.DecisionOptions;
             result["noneFit"] = LM.Get("decision_scale_none_fit");
             result["unfitMore"] = LM.Get("decision_scale_unfit_more");
@@ -75,7 +76,8 @@ public static partial class TerminalHost
     }
 
     // 可议之事：读数从高到低；办得成的里头读数最高的一项标"群臣建议"
-    private static JArray OptionsJson(Actor ruler)
+    // 按人过秤(没有实体的君主也列，要点城的大政各城候选也按人列，见 DecisionSystem.AdviseFor)
+    private static JArray OptionsJson(PersonView ruler)
     {
         var list = new JArray();
         bool advised = false;
@@ -102,10 +104,13 @@ public static partial class TerminalHost
         return list;
     }
 
-    private static bool SteeredBySeat(Actor actor)
+    // 这个人是不是哪个席位领着的君主(按人物编号认，落成、并回换了编号的再照族谱编号认)
+    private static bool SteeredBySeat(PersonView person)
     {
+        if (!person.Exists) return false;
+        long id = person.Id, kin = person.Identity?.id ?? -1L;
         foreach (Seat seat in SeatByToken.Values)
-            if (seat.Ruler == actor) return true;
+            if (seat.RulerId >= 0 && (seat.RulerId == id || kin > 0 && seat.RulerKin == kin)) return true;
         return false;
     }
 

@@ -404,7 +404,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
                 ? other
                 : empire;
             Kingdom kingdom = younger.CoreKingdom;
-            ActorAsset asset = kingdom.king?.asset ?? kingdom.units?.FirstOrDefault(unit => unit != null)?.asset;
+            ActorAsset asset = kingdom.RulerBody()?.asset ?? kingdom.units?.FirstOrDefault(unit => unit != null)?.asset ??
+                               kingdom.getActorAsset();
             if (asset == null) return;
             ColorAsset next = kingdom.getColorLibrary()?.getNextColor(asset);
             if (next == null) return;
@@ -466,7 +467,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         // 用户选回调——每个汗国的开国之君身后都必乱，太频。袭掠成名、发动统一的雄主照旧记(见 NomadCycleSystem.RememberHero)
         if (!suppressFoundingLog && empire.data.has_year_name)
         {
-            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_log, pKingdom.king.name, empire.GetEmpireName())
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
             {
                 location = pKingdom.location,
                 color_special1 = pKingdom.getColor().getColorText()
@@ -474,7 +475,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         }
         else if (!suppressFoundingLog)
         {
-            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.king.name, empire.GetEmpireName())
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
             {
                 location = pKingdom.location,
                 color_special1 = pKingdom.getColor().getColorText()
@@ -525,7 +526,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         {
             return false;
         }
-        if (kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt())
+        // 有没有君主按人认(君主改纯数据的国里君主没有实体、原版 king 为空，见 KingdomRulers)：不然每回称帝都当空位另立一位
+        if (kingdom.HasRulerPerson())
         {
             return true;
         }
@@ -538,19 +540,19 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         fallbackKing.removeFromArmy();
         // 原是城主的，城主之位空出来(纯净地图下按城官职认，见 CityLeaderSummon.StepDown)
         CityLeaderSummon.StepDown(fallbackKing);
-        kingdom.setKing(fallbackKing);
-        if (fresh && kingdom.king != fallbackKing)
+        bool seated = KingdomRulers.Appoint(kingdom, fallbackKing);
+        if (fresh && !seated)
         {
             // 没立上：为这件事刚落成的城主并回人口
             CityLeaderSummon.Release(fallbackKing, true);
-            return kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt();
+            return kingdom.HasRulerPerson();
         }
         if (kingdom.capital != null)
         {
             fallbackKing.joinCity(kingdom.capital);
         }
         fallbackKing.joinKingdom(kingdom);
-        return kingdom.hasKing() && kingdom.king != null && !kingdom.king.isRekt();
+        return kingdom.HasRulerPerson();
     }
 
     // fresh：挑中的是为这件事刚落成的纯数据城主

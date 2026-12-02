@@ -129,7 +129,8 @@ public static class WartimeCustodySystem
         // 法理
         KingdomTitle title = city.GetTitle();
         Kingdom dejure = title?.main_kingdom;
-        if (dejure == null && title?.owner != null && !title.owner.isRekt()) dejure = title.owner.kingdom;
+        // 主人按人认(见 TitleHolders)
+        if (dejure == null && title != null) dejure = TitleHolders.OwnerRealm(title);
         if (CanReceive(dejure, empire, core)) return dejure;
 
         bool capturerOk = CanReceive(capturer, empire, core);

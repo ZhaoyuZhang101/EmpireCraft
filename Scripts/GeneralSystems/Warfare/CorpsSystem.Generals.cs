@@ -245,7 +245,7 @@ public static partial class CorpsSystem
     {
         if (corps.general_id < 0 || corps.general_identity_id > 0 || !NeedsNamed(corps)) return;
         Actor actor = World.world?.units?.get(corps.general_id);
-        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.kingdom != kingdom || actor.isKing() ||
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || actor.kingdom != kingdom || actor.IsRulerPerson() ||
             actor.isCityLeader() || actor.GetPersonalIdentity() == null) return;
         long entityKey = actor.id;
         GeneralIndex.Remove(actor.id);
@@ -403,7 +403,7 @@ public static partial class CorpsSystem
             Consider(PersonView.Of(person));
         }
         var clans = new List<SpecificClan>();
-        SpecificClan royal = kingdom.king?.GetSpecificClan();
+        SpecificClan royal = kingdom.RulerPerson().Identity?._specificClan;
         if (royal != null) clans.Add(royal);
         if (empire?.CoreKingdom == kingdom && empire.EmpireSpecificClan is SpecificClan imperial && !clans.Contains(imperial))
             clans.Add(imperial);
@@ -583,7 +583,7 @@ public static partial class CorpsSystem
     // 本文化一个人都不在地图上时借城主、君主的文化起名(城主要有实体：纯净地图下城主多是纯数据人，见 CityLeaders，就借君主的)
     private static string Borrowed(City home, MetaType type, long id, ActorSex sex)
     {
-        Actor template = home.LeaderBody() ?? home.kingdom?.king;
+        Actor template = home.LeaderBody() ?? home.kingdom.RulerBody();
         if (template?.data == null || template.isRekt()) return null;
         try
         {

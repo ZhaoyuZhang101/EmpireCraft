@@ -51,20 +51,25 @@ public static class BakufuSystem
         Actor emperor = court != null ? TakeEmperor(empire, out fresh) : null;
         empire.data.court_clan_id = -1L;
         empire.data.court_emperor_id = -1L;
-        if (court == null || emperor == null || emperor == core.king) return;
-        Actor shogun = core.king;
+        if (court == null || emperor == null) return;
+        // 天皇已在君位上(按人认，见 KingdomRulers)：不用复位，为这事落成的并回
+        if (KingdomRulers.IsRulerOf(PersonView.Of(emperor), core))
+        {
+            PersonRef.Release(emperor, fresh);
+            return;
+        }
+        PersonView shogun = core.RulerPerson();
         // 先把皇室记回天皇家(万世一系只许皇室一系坐皇位，见 MilitaryRegency.Migrate)
         long shogunHouse = empire.data.empire_specific_clan;
         empire.data.empire_specific_clan = court.id;
-        core.GetOffice().meta_object = core;
-        core.GetOffice().SetActor(emperor);
-        if (core.king != emperor)
+        KingdomRulers.Seat(core)?.SetActor(emperor);
+        if (!KingdomRulers.IsRulerOf(PersonView.Of(emperor), core))
         {
             empire.data.empire_specific_clan = shogunHouse;
             PersonRef.Release(emperor, fresh);
             return;
         }
-        Record(empire, string.Format(LM.Get("bakufu_restoration_history"), empire.GetEmpireName(), shogun?.getName() ?? "",
+        Record(empire, string.Format(LM.Get("bakufu_restoration_history"), empire.GetEmpireName(), shogun.Name,
             emperor.getName()));
     }
 

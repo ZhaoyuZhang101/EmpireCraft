@@ -651,7 +651,7 @@ public partial class FactionDetailWindow
             chips.Add((LM.Get("faction_claim_plot"), claim.ShowAsPlot, () =>
             {
                 claim.ShowAsPlot = !claim.ShowAsPlot;
-                EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase shown = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Of(_kingdom?.king);
+                EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase shown = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Of(_kingdom.RulerPerson());
                 if ((EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.LabelOf(shown) ?? "") == claim.type.ToString())
                     EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Cancel(shown);
                 if (claim.IsStarted()) claim.End();

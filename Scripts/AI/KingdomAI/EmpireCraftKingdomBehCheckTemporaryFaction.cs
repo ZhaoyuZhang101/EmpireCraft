@@ -84,7 +84,7 @@ public class EmpireCraftKingdomBehCheckTemporaryFaction: GameAIKingdomBase
         }
         if (run?.ShowAsPlot??false)
         {
-            EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase shown = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Of(pKingdom.king);
+            EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase shown = EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.Of(EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RulerPerson(pKingdom));
             if ((EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.LabelOf(shown) ?? "") != (run?.type.ToString() ?? "-"))
             {
                 run?.End();

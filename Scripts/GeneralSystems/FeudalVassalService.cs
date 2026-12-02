@@ -82,7 +82,7 @@ public static class FeudalVassalService
             !RealmDiplomacySystem.CanChooseOverlord(subject) ||
             AncientWarfareCompatibility.Owns(lord) || AncientWarfareCompatibility.Owns(subject) ||
             (subject.IsEmpire() && subject.GetRegime()?.type != RegimeType.Modern) ||
-            (subject.king != null && subject.king == lord.king) ||
+            SameRuler(subject, lord) ||
             (lord.GetOrCreate().feudal_vassal_level >= 3 && GetOverlord(lord) != null) ||
             // 附庸层级最多三层(宗主 → 附庸 → 陪臣)：陪臣不能再收附庸
             Depth(lord) >= MaxDepth - 1 ||
@@ -135,9 +135,20 @@ public static class FeudalVassalService
         return InstitutionSystem.IsEnacted(culture, "western_feudalization");
     }
 
+    // 两国同一位君主(共主)。按人认：纯数据君主(国官职任上者)原版 king 是空的，见 KingdomRulers
+    private static bool SameRuler(Kingdom a, Kingdom b)
+    {
+        if (a == null || b == null) return false;
+        // 原版 king 实体直接比(外交判断里调得多，不绕人物视图)
+        if (a.king != null || b.king != null) return a.king != null && a.king == b.king;
+        if (!KingdomRulers.Active) return false;
+        PersonView ruler = a.RulerPerson();
+        return ruler.Exists && KingdomRulers.IsRulerOf(ruler, b);
+    }
+
     public static bool Bind(Kingdom lord, Kingdom subject)
     {
-        if (!CanBind(lord, subject) || !subject.hasKing()) return false;
+        if (!CanBind(lord, subject) || !subject.HasRulerPerson()) return false;
         return BindCore(lord, subject);
     }
 
@@ -146,7 +157,7 @@ public static class FeudalVassalService
     {
         if (lord?.data == null || subject?.data == null || lord.isRekt() || subject.isRekt() || lord == subject ||
             AncientWarfareCompatibility.Owns(lord) || AncientWarfareCompatibility.Owns(subject) ||
-            (subject.king != null && subject.king == lord.king) ||
+            SameRuler(subject, lord) ||
             // 强来的：自己正从属于对方的先翻身(见 SubjectChain.Overturn)，解不开就不立
             !SubjectChain.Overturn(lord, subject) || IsInChain(lord, subject)) return false;
         return BindCore(lord, subject);
@@ -229,13 +240,14 @@ public static class FeudalVassalService
         if (!CanHoldVassals(lord) ||
             !RealmDiplomacySystem.CanChooseOverlord(subject) ||
             (subject.IsEmpire() && subject.GetRegime()?.type != RegimeType.Modern) ||
-            (subject.king != null && subject.king == lord.king) ||
+            SameRuler(subject, lord) ||
             AncientWarfareCompatibility.Owns(lord) || AncientWarfareCompatibility.Owns(subject) ||
             IsInChain(lord, subject))
         {
             Break(subject);
-            if (subject.king != null && subject.king == lord?.king)
-                PersonalUnionService.OnKingCrowned(subject, subject.king);
+            // (共主的后续眼下只收实体；纯数据君主没有实体，跳过)
+            if (SameRuler(subject, lord) && subject.RulerBody() is Actor shared)
+                PersonalUnionService.OnKingCrowned(subject, shared);
             return;
         }
         if (subject.HasTakenAlliance()) subject.RemoveTakenAlliance();
@@ -275,7 +287,7 @@ public static class FeudalVassalService
         int bestOpinion = int.MinValue;
         foreach (Kingdom subject in World.world.kingdoms)
         {
-            if (subject == null || subject == lord || !subject.hasKing() || GetOverlord(subject) != null || !lord.IsNeighbourWith(subject)) continue;
+            if (subject == null || subject == lord || !subject.HasRulerPerson() || GetOverlord(subject) != null || !lord.IsNeighbourWith(subject)) continue;
             int opinion = World.world.diplomacy?.getOpinion(subject, lord)?.total ?? 0;
             if (opinion < 50 || opinion <= bestOpinion) continue;
             if (double.IsNaN(lordPower)) lordPower = GetWarPower(lord, false);
@@ -296,7 +308,8 @@ public static class FeudalVassalService
 
     public static bool CanIncreaseControl(Kingdom lord, Kingdom subject)
     {
-        if (lord?.king?.data == null || lord.king.data.renown < AnnualControlCost ||
+        PersonView ruler = lord.RulerPerson();
+        if (!ruler.Exists || ruler.Renown < AnnualControlCost ||
             GetOverlord(subject) != lord || World.world == null) return false;
         var data = subject.GetOrCreate();
         return data.feudal_vassal_level is >= 1 and <= 3 &&
@@ -308,7 +321,10 @@ public static class FeudalVassalService
     public static bool IncreaseControl(Kingdom lord, Kingdom subject)
     {
         if (!CanIncreaseControl(lord, subject)) return false;
-        lord.king.editRenown(-AnnualControlCost);
+        // 花的是君主本人的名望(纯数据君主记在人物表、族谱上，见 PersonView.AddRenown)
+        PersonView ruler = lord.RulerPerson();
+        if (ruler.Body != null) ruler.Body.editRenown(-AnnualControlCost);
+        else ruler.AddRenown(-AnnualControlCost);
         var data = subject.GetOrCreate();
         data.feudal_last_control_timestamp = World.world.getCurWorldTime();
         data.feudal_vassal_progress++;
@@ -347,7 +363,7 @@ public static class FeudalVassalService
 
     public static bool CanAnnex(Kingdom lord, Kingdom subject)
     {
-        if (lord?.king == null || !lord.king.isAlive() || GetOverlord(subject) != lord ||
+        if (!lord.HasRulerPerson() || GetOverlord(subject) != lord ||
             lord.getWars().Any(war => war != null && !war.hasEnded()) ||
             subject.getWars().Any(war => war != null && !war.hasEnded())) return false;
         var data = subject.GetOrCreate();
@@ -405,11 +421,21 @@ public static class FeudalVassalService
         return united;
     }
 
+    // 宗主之君本人兼领附庸的君位：纯数据君主这时才落成，挂上名并回(见 KingdomRulerSummon)。返回兼领上了没有
+    private static bool CrownLordOver(Kingdom lord, Kingdom subject)
+    {
+        Actor sovereign = KingdomRulerSummon.Take(lord, null, out bool fresh);
+        if (sovereign == null) return false;
+        PersonalUnionService.CrownInUnion(subject, sovereign);
+        bool united = SameRuler(subject, lord);
+        KingdomRulerSummon.Release(sovereign, fresh);
+        return united;
+    }
+
     // 共主兼领(未集权的封建宗主)：宗主君主兼任附庸之君，入盟或并入宗主的帝国
     private static bool UniteUnderLord(Kingdom lord, Kingdom subject)
     {
-        PersonalUnionService.CrownInUnion(subject, lord.king);
-        if (subject.king != lord.king) return false;
+        if (!CrownLordOver(lord, subject)) return false;
         Break(subject);
         subject.updateColor(lord.getColor());
         if (lord.IsInEmpire()) lord.GetEmpire()?.join(subject, pForce: true);
@@ -423,8 +449,9 @@ public static class FeudalVassalService
         foreach (Kingdom vassal in GetDirectVassals(subject).ToList())
             if (vassal != lord) BindCore(lord, vassal);
         Empire subjectGovernment = subject.IsEmpire() ? subject.GetEmpire() : null;
-        Actor ruler = lord.king;
-        Actor former = subject.king;
+        // 法理头衔按人交接(见 TitleHolders)：宗主、附庸之君没有实体也交
+        PersonView ruler = lord.RulerPerson();
+        Actor former = subject.RulerBody();
         var titles = new List<KingdomTitle>(subject.GetControlledTitles() ?? new List<KingdomTitle>());
         KingdomTitle main = subject.GetMainTitle();
         if (main != null && !titles.Contains(main)) titles.Add(main);
@@ -447,14 +474,12 @@ public static class FeudalVassalService
             if (joinLordState) lord.GetEmpire()?.join(member, pForce: true);
             else BindCore(lord, member);
         }
-        if (ruler == null) return;
+        if (!ruler.Exists) return;
         foreach (KingdomTitle title in titles)
         {
             if (title == null || title.isRekt()) continue;
-            if (former != null && former != ruler) former.GetOwnedTitle()?.Remove(title.id);
-            if (title.owner != null && title.owner != ruler) title.owner.GetOwnedTitle()?.Remove(title.id);
-            ruler.AddOwnedTitle(title);
-            title.owner = ruler;
+            if (former != null && former != ruler.Body) former.GetOwnedTitle()?.Remove(title.id);
+            TitleHolders.Grant(ruler, title);
             if (lord.IsTitleWithinRealm(title)) lord.RegisterRealmTitle(title);
         }
     }
@@ -475,8 +500,7 @@ public static class FeudalVassalService
                     city.joinAnotherKingdom(lord);
             return true;
         }
-        PersonalUnionService.CrownInUnion(subject, lord.king);
-        if (subject.king != lord.king) return false;
+        if (!CrownLordOver(lord, subject)) return false;
         Break(subject);
         subject.updateColor(lord.getColor());
         if (lord.IsInEmpire()) lord.GetEmpire()?.join(subject, pForce: true);
@@ -492,9 +516,8 @@ public static class FeudalVassalService
         if (empire != null && !empire.IsArchived())
             foreach (Kingdom member in empire.kingdoms_list ?? new List<Kingdom>())
                 if (member != kingdom) CollectPower(member, visited, excluded);
-        if (kingdom.king != null)
-            foreach (Kingdom realm in PersonalUnionService.GetRealms(kingdom.king))
-                if (realm != kingdom) CollectPower(realm, visited, excluded);
+        foreach (Kingdom realm in KingdomRulers.RealmsOf(kingdom.RulerPerson()))
+            if (realm != kingdom) CollectPower(realm, visited, excluded);
         foreach (Kingdom child in GetDirectVassals(kingdom)) CollectPower(child, visited, excluded);
     }
 
@@ -533,7 +556,7 @@ public static class FeudalVassalService
         if (attacker == null || target == null || attacker == target || !target.isAlive() ||
             attacker.IsInSameEmpire(target) || RoyalMarriageSystem.Allied(attacker, target) ||
             IsInChain(attacker, target) || IsInChain(target, attacker) || ColonySystem.Bound(attacker, target) ||
-            attacker.king != null && attacker.king == target.king ||
+            SameRuler(attacker, target) ||
             attacker.hasAlliance() && attacker.getAlliance() == target.getAlliance()) return false;
         Kingdom attackerRoot = GetFeudalRoot(attacker);
         Kingdom targetRoot = GetFeudalRoot(target);
@@ -644,7 +667,7 @@ public static class FeudalVassalService
             Date.getYearsSince(since) < RebellionRules.LocalGraceYears) return false;
         // 开国气象(统一战争期间、统一后三十年)附庸不独立(见 UnificationSystem)
         if (lord != null && UnificationSystem.InGrace(lord)) return false;
-        return lord != null && subject.king != null && subject.king.isAlive() &&
+        return lord != null && subject.HasRulerPerson() &&
                !subject.getWars().Any(war => war != null && !war.hasEnded()) &&
                GetWarPower(subject, false) > GetWarPower(lord, false, subject);
     }
@@ -704,7 +727,7 @@ public static class FeudalVassalService
             // 宗主保护殖民地
             if (!attackers && !directIndependence && ColonySystem.MetropoleOf(current) is Kingdom metropole)
                 followers.Add(metropole);
-            if (current.king != null) followers.AddRange(PersonalUnionService.GetRealms(current.king));
+            followers.AddRange(KingdomRulers.RealmsOf(current.RulerPerson()));
             foreach (Kingdom follower in followers)
             {
                 if (follower == null || follower.isRekt() || opposite.Contains(follower)) continue;

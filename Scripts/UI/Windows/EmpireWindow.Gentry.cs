@@ -32,7 +32,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
             var stats = clans.Select(clan => (clan, row: Stats(clan))).ToList();
             List<Actor> officials = _empire.getUnits().Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() &&
-                                                                      actor.IsOnOffice() && actor.id != _empire.Emperor?.id).ToList();
+                                                                      actor.IsOnOffice() && actor.id != _empire.EmperorPerson.Id).ToList();
             int fromGentry = officials.Count(GentrySystem.IsGentry);
             float officialShare = officials.Count == 0 ? 0f : fromGentry / (float)officials.Count;
             var page = BeginPage(GentrySystem.Term("empire_gentry", _empire), string.Format(LM.Get("gentry_chip"), clans.Count));
@@ -89,7 +89,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Actor actor = person.is_virtual ? null : person._actor;
                 if (actor?.data != null && !actor.isRekt())
                 {
-                    if (actor.IsOnOffice() || actor.isCityLeader() || actor.isKing()) office++;
+                    if (actor.IsOnOffice() || actor.isCityLeader() || actor.IsRulerPerson()) office++;
                     titles += (actor.GetOwnedTitle()?.Count ?? 0) + (actor.HasHonoraryPeerage() ? 1 : 0);
                 }
                 else

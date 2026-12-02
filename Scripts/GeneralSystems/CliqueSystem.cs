@@ -84,7 +84,7 @@ public static class CliqueSystem
         if (IsEunuch(actor)) return EunuchFactionRisen(empire) ? PartyIdeology.Eunuchs : PartyIdeology.ImperialPower;
         if (empire.EmpireSpecificClan != null && SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan))
             return PartyIdeology.RoyalKin;
-        if (actor.isKing() || GentrySystem.IsGentry(actor) || EmpireCraft.Scripts.AI.ActorAI.EmpireCaftActorJudgeClass.IsNoble(actor))
+        if (actor.IsRulerPerson() || GentrySystem.IsGentry(actor) || EmpireCraft.Scripts.AI.ActorAI.EmpireCaftActorJudgeClass.IsNoble(actor))
             return PartyIdeology.GreatClans;
         if (empire.GetCabinetMembers().Contains(actor)) return PartyIdeology.ImperialPower;
         if (IsMilitary(actor)) return PartyIdeology.MilitaryMerit;
@@ -205,10 +205,10 @@ public static class CliqueSystem
     // 本朝官员(在任、成年，皇帝除外)：地图上的照旧；纯净地图下另加官职表上没有实体的任上者
     private static List<PersonView> Officials(Empire empire)
     {
-        long emperor = empire.Emperor?.data?.id ?? -1L;
+        long emperor = empire.EmperorPerson.Id;
         List<PersonView> result = empire.getUnits()
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
-                            actor.IsOnOffice() && actor.id != empire.Emperor?.id)
+                            actor.IsOnOffice() && actor.id != emperor)
             .Select(PersonView.Of).ToList();
         result.AddRange(FactionPeople.VirtualHolders(empire).Where(person => person.Adult && person.Id != emperor));
         return result;
@@ -593,7 +593,7 @@ public static class CliqueSystem
     public static bool CanPurgeEunuchs(Empire empire)
     {
         Regime regime = empire?.CoreKingdom?.GetRegime();
-        return regime != null && empire.Emperor?.data != null && ClassClique(regime, PartyIdeology.Eunuchs)?.HasLeader == true;
+        return regime != null && empire.HasEmperorPerson() && ClassClique(regime, PartyIdeology.Eunuchs)?.HasLeader == true;
     }
 
     public static string PurgeEunuchs(Empire empire)
@@ -602,7 +602,7 @@ public static class CliqueSystem
         Regime regime = empire.CoreKingdom.GetRegime();
         FixedFaction party = ClassClique(regime, PartyIdeology.Eunuchs);
         string name = party.Name;
-        Purge(empire, regime, party, empire.Emperor);
+        Purge(empire, regime, party, empire.EmperorPerson);
         return name;
     }
 
@@ -793,8 +793,9 @@ public static class CliqueSystem
 
     private static void Eunuchs(Empire empire, Regime regime)
     {
-        Actor emperor = empire.Emperor;
-        if (emperor?.data == null || !emperor.isAlive()) return;
+        // 皇帝按人认(纯数据皇帝没有实体，见 KingdomRulers)
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive) return;
         List<FixedFaction> cliques = Cliques(regime);
         FixedFaction party = cliques.FirstOrDefault(clique => clique.Ideology == PartyIdeology.Eunuchs);
         if (party == null) return;
@@ -802,7 +803,7 @@ public static class CliqueSystem
         if (party.HasLeader)
         {
             // 明君亲政：诛宦官、散阉党
-            if (grade == RulerQualitySystem.Grade.Wise && emperor.isAdult() && !empire.data.is_been_controlled &&
+            if (grade == RulerQualitySystem.Grade.Wise && emperor.Adult && !empire.data.is_been_controlled &&
                 Random.value < EunuchPurgeChance)
                 Purge(empire, regime, party, emperor);
             return;
@@ -827,7 +828,7 @@ public static class CliqueSystem
             ratios[party] = (ratios.TryGetValue(party, out int current) ? current : 0) + moved;
         }
         else empire.CoreKingdom.TryIncreaseFactionRatio(party, EunuchFoundRatio);
-        Record(empire, string.Format(LM.Get("clique_eunuch_history"), emperor.getName(), eunuch.Name, party.Name), eunuch);
+        Record(empire, string.Format(LM.Get("clique_eunuch_history"), emperor.Name, eunuch.Name, party.Name), eunuch);
     }
 
     // 得宠的宦官：有小人的模式照旧从京城人口生成一名官员；纯净地图下凭空记一位宦官入谱(不生成实体，见 PersonRecruit)，
@@ -853,7 +854,7 @@ public static class CliqueSystem
         return person;
     }
 
-    private static void Purge(Empire empire, Regime regime, FixedFaction party, Actor emperor)
+    private static void Purge(Empire empire, Regime regime, FixedFaction party, PersonView emperor)
     {
         string name = party.Name;
         PersonView leader = party.GetLeaderPerson();
@@ -877,16 +878,16 @@ public static class CliqueSystem
         }
         foreach (PersonView eunuch in eunuchs)
         {
-            string cause = BiographySystem.Format("death_cause_eunuch_purge", emperor.getName());
+            string cause = BiographySystem.Format("death_cause_eunuch_purge", emperor.Name);
             // 没有实体的宦官按族谱处死(不用落成)
             if (eunuch.Body != null)
                 BiographySystem.Kill(eunuch.Body, cause, emperor, executed: true, destroy: true, countDeath: false);
             else if (KinRoster.Virtual(eunuch.Identity))
-                VirtualGenealogySystem.Kill(eunuch.Identity, cause, true, PersonView.Of(emperor), executed: true);
+                VirtualGenealogySystem.Kill(eunuch.Identity, cause, true, emperor, executed: true);
         }
-        BiographySystem.Note(emperor, BiographySystem.Format("bio_eunuchs_purged", leaderName));
+        emperor.Note(BiographySystem.Format("bio_eunuchs_purged", leaderName), major: true);
         empire.AddMandate(5);
-        Record(empire, string.Format(LM.Get("clique_eunuch_purged_history"), emperor.getName(), leaderName, name), emperor);
+        Record(empire, string.Format(LM.Get("clique_eunuch_purged_history"), emperor.Name, leaderName, name), emperor);
     }
 
     #endregion
@@ -898,7 +899,7 @@ public static class CliqueSystem
     private static void Record(Empire empire, string content, PersonView person)
     {
         LogService.LogInfo("[EmpireCraft][朋党] " + content);
-        empire.RecordHistory(directContent: content, actorId: person.Exists ? person.Id : empire.Emperor?.id ?? -1L,
+        empire.RecordHistory(directContent: content, actorId: person.Exists ? person.Id : empire.EmperorPerson.Id,
             kingdomId: empire.CoreKingdom.id);
         if (person.Exists) person.Note(content);
         if (EventRecorder.ShowRoutine(empire)) TranslateHelper.LogEventMessage(content, empire.CoreKingdom);

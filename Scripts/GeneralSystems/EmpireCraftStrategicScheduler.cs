@@ -442,7 +442,7 @@ public static class EmpireCraftStrategicScheduler
                 state = new EmpireScheduleState();
                 EmpireStates[empire.id] = state;
             }
-            long emperorId = empire.Emperor?.id ?? -1L;
+            long emperorId = RulerKeys.Of(empire);
             bool successionChanged = emperorId != state.EmperorId;
             if (successionChanged || state.LastStrategicWorldTime < 0d ||
                 Date.getMonthsSince(state.LastStrategicWorldTime) >= 1)

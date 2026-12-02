@@ -50,12 +50,12 @@ public static partial class PapacySystem
     private static void CaliphalYear(Empire empire, Religion religion)
     {
         PapalRelationState state = State(empire);
-        Actor ruler = empire.Emperor;
+        PersonView ruler = empire.EmperorPerson;
         Kingdom core = empire.CoreKingdom;
         // 所奉的哈里发：对立哈里发(见 IslamicSchismSystem)或圣地之主
         RivalCaliphateData rival = IslamicSchismSystem.ObedienceOf(empire, religion);
         Kingdom seat = rival != null ? IslamicSchismSystem.SeatFor(empire, religion) : Papacy(religion);
-        if (ruler != null && ruler.isAlive() && !IsCrowned(empire) && seat != null && !seat.isInWarWith(core))
+        if (ruler.Alive && !IsCrowned(empire) && seat != null && !seat.isInWarWith(core))
         {
             bool home = seat == core || seat.GetEmpire() == empire;
             if (home || UnityEngine.Random.value < CoronationChance)
@@ -85,19 +85,19 @@ public static partial class PapacySystem
     }
 
     // 受对立哈里发册封(或对立哈里发本国的新君就地嗣位)：同 Crown，但不加本教教权，文字写对立哈里发
-    private static void InvestByRival(Empire empire, PapalRelationState state, Actor ruler, Kingdom seat, bool home)
+    private static void InvestByRival(Empire empire, PapalRelationState state, PersonView ruler, Kingdom seat, bool home)
     {
-        state.crowned_emperor_id = ruler.id;
+        state.crowned_emperor_id = ruler.Id;
         state.self_crowned = false;
         state.crowned_at = World.world.getCurWorldTime();
-        Actor caliph = seat.king;
+        PersonView caliph = seat.RulerPerson();
         string text = home
-            ? string.Format(LM.Get("rival_caliph_succession_history"), ruler.getName(), empire.GetEmpireFullName())
-            : string.Format(LM.Get("rival_caliph_investiture_history"), ruler.getName(), seat.capital?.GetCityName() ?? seat.GetKingdomName(),
-                caliph?.data != null && caliph.isAlive() ? caliph.getName() : LM.Get("label_none"), empire.GetEmpireFullName());
-        empire.RecordHistory(directContent: text, actorId: ruler.id, kingdomId: empire.CoreKingdom.id);
+            ? string.Format(LM.Get("rival_caliph_succession_history"), ruler.Name, empire.GetEmpireFullName())
+            : string.Format(LM.Get("rival_caliph_investiture_history"), ruler.Name, seat.capital?.GetCityName() ?? seat.GetKingdomName(),
+                caliph.Alive ? caliph.Name : LM.Get("label_none"), empire.GetEmpireFullName());
+        empire.RecordHistory(directContent: text, actorId: ruler.Id, kingdomId: empire.CoreKingdom.id);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
-        ruler.RecordPersonalHistory(text);
+        ruler.Note(text);
         ReligionChronicle.Record(ReligionOf(empire), ReligionChronicle.KindPapacy, text);
         HolyRomanSystem.OnCrowned(empire, ruler, false);
         MonarchyLegitimacy.Invalidate(empire);
