@@ -300,19 +300,8 @@ public static class PersonalTieSystem
                 relatedIdentityId: targetIdentity.id, major: true);
             Record(rival.Kingdom, text, rival.Body);
             string cause = string.Format(LM.Get("death_cause_revenge"), actor.Name);
-            if (rival.Body != null)
-            {
-                // 同 BiographySystem.RecordKiller：死的是要人，下手的人记一笔，死者的子与兄弟与他结下杀亲之仇
-                bool notable = BiographySystem.Notable(rival.Body);
-                BiographySystem.Kill(rival.Body, cause);
-                if (notable)
-                {
-                    actor.Note(string.Format(LM.Get("death_killer_record"), rival.Name), relatedActorId: rivalId,
-                        relatedIdentityId: targetIdentity.id, major: true);
-                    OnKinKilled(targetIdentity, rival.Name, avengerIdentity, actor.Name,
-                        avengerIdentity.actor_id > 0 ? avengerIdentity.actor_id : actorId);
-                }
-            }
+            // 下手的人记在死因上：死的是要人，身故入口(PersonDeath)替他记一笔、结下杀亲之仇、同朝相杀记罪——仇家有没有实体都一样
+            if (rival.Body != null) BiographySystem.Kill(rival.Body, cause, actor);
             else VirtualGenealogySystem.Kill(targetIdentity, cause, killer: actor);
         }
         else

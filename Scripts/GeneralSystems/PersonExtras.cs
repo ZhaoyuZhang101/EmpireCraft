@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Newtonsoft.Json;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
@@ -14,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 以前挂在原版人物对象上(ConditionalWeakTable)，实体一没就跟着丢；现在跟人走——
 //   · 取法不变(actor.GetOrCreate())，只是按编号取，人物编号 = 实体编号(见 People)；
 //   · 人并回人口成虚拟族人：照旧卸任、离派、交出封爵，只留一份精简的官身(品级、功勋政绩、科举等级，见 Slim)，落成回来接上(Inherit)；
-//     没有官身的不留；
+//     没有官身的不留(天年锚定记在族谱身份上，不在这里，见 RealisticAgeSystem)；
 //   · 人死了删掉(族谱里另有快照；虚拟族人身故见 VirtualGenealogySystem.Bury)；
 //   · 存档：地图上在世的实体 + 族谱里在世的虚拟族人(见 DataManager)，只筛不删(刚死、还没销毁的人销毁时还要取)。
 // 原版 Dispose 先把 data 置空：销毁前记下编号(BeginDispose)，销毁过程中按它取(DisposingId)，交完官身就忘掉(OnRemoved)。
@@ -137,6 +138,35 @@ public static class PersonExtras
             personal_identity = personId,
             officeIdentity = Kept(data.officeIdentity)
         };
+    }
+
+    // 扩展数据里还记着天年锚定的人物编号。2026-12-02 起有族谱身份的人锚定记在族谱身份上(见 RealisticAgeSystem)，
+    // 旧档记在这里的读档后搬过去；没有族谱身份的实体仍记在这里
+    public static List<long> AnchoredIds()
+    {
+        var result = new List<long>();
+        foreach (KeyValuePair<long, ActorExtraData> pair in ById)
+            if (pair.Value != null && pair.Value.royal_anchor_age >= 0) result.Add(pair.Key);
+        return result;
+    }
+
+    // 只剩编号、别的都是初始值的条目删掉(旧档为记天年锚定给没有实体的储君建的扩展数据，锚定搬走以后就空了)：留着的话，
+    // 按"有没有扩展数据"判的地方(EmpireLawSystem.VirtualPeerage 不再读族谱快照的爵位、PersonView.OnOffice 不看官名)会当它有数据。
+    // 跟新建的空条目序列化后比对，一样才删
+    public static bool RemoveIfBlank(long id)
+    {
+        if (!ById.TryGetValue(id, out ActorExtraData data) || data == null) return false;
+        try
+        {
+            var blank = new ActorExtraData { id = data.id, personal_identity = data.personal_identity };
+            if (JsonConvert.SerializeObject(data) != JsonConvert.SerializeObject(blank)) return false;
+        }
+        catch
+        {
+            // 比对不了的留着
+            return false;
+        }
+        return ById.TryRemove(id, out _);
     }
 
     // 官身里跟人走的几项(新建一份：在任的官职、阁员标记是私有字段，新建的就是不在任)

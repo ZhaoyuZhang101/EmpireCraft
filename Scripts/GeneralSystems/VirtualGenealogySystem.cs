@@ -185,8 +185,13 @@ public static partial class VirtualGenealogySystem
         if (actor?.data != null && person.actor_id == actor.id && !actor.isRekt()) SetAge(actor, years);
         else
         {
+            // 虚拟名望按"并回人口以来的整年数"每年去一成折算(VirtualRenown)：改 virtual_since 前先按眼下的名望重定底数，
+            // 不然衰减从头算、名望一下子回到底数(虚拟三十年约放大二十多倍)
+            if (person.is_alive && person.is_virtual) person.virtual_renown = VirtualRenown(person);
             person.recordedAge = years;
             person.virtual_since = now;
+            // 族谱年纪按出生时刻算(见 birth_time)：一并改，不然改了也不作数；没记出生时刻的旧档照 recordedAge + 虚拟以来的整年数
+            if (person.is_virtual) person.birth_time = BornAgo(now, years);
         }
         person.birthday = Date.getDate(now - years * 60d);
     }
@@ -257,6 +262,8 @@ public static partial class VirtualGenealogySystem
         if (string.IsNullOrWhiteSpace(person.birthplace))
             person.birthplace = city?.GetCityName() ?? actor.city?.GetCityName() ?? "";
         person.recordedAge = actor.getAge();
+        // 出生时刻带上不满一年的零头(族谱年龄按它算，落成时照它设回去，见 BirthTimeOf、SetBirth)
+        person.birth_time = BirthTimeOf(actor);
         if (actor.money != 0 || actor.data.loot != 0 || WalletReserveTransfers.HasAssets(person.wallet_reserve))
             if (!WalletReserveTransfers.TryCapture(actor, person.wallet_reserve ??= new WalletReserve())) return false;
         person.is_virtual = true;
@@ -380,8 +387,8 @@ public static partial class VirtualGenealogySystem
             if (person.virtual_last_birth > extra.last_royal_birth) extra.last_royal_birth = person.virtual_last_birth;
             person.virtual_last_birth = -1d;
         }
-        // 年龄与族谱卡片一致；与有实体的亲人重新接上原版的家庭关系
-        SetAge(actor, age);
+        // 年龄与族谱卡片一致(记着出生时刻的连不满一年的零头一起设回，反复并回落成不再越活越慢)；与有实体的亲人重新接上原版的家庭关系
+        if (!SetBirth(actor, person.birth_time)) SetAge(actor, age);
         RestoreFamilyTies(actor, person, previousActorId);
         // 原版氏族跟着族谱的宗族走(接回家庭关系时可能随了别的氏族)
         SpecificClanManager.SyncVanillaClan(actor);
@@ -507,6 +514,39 @@ public static partial class VirtualGenealogySystem
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][虚拟族谱] 同步年龄失败: {exception.Message}");
+        }
+        finally
+        {
+            RefreshAgeState(actor);
+        }
+    }
+
+    // 族谱记的出生时刻(PersonalClanIdentity.birth_time)：原版年龄 = 出生至今的整年数 + 额外年龄，取 created_time 减去额外年龄，
+    // 族谱按它算出的年纪(出生至今的整年数)就等于实体的 getAge()，并回人口时不长不短、不丢零头。
+    // (ActorExtension.TrueBirthTime 少减一年：原版新生儿额外年龄为 1，那是生日的写法；按它算族谱年纪会比实体小一岁)
+    public static double BirthTimeOf(Actor actor) =>
+        actor?.data == null ? -1d : actor.data.created_time - actor.data.age_overgrowth * 60d;
+
+    // 族谱里凭空出生、入谱的人(添丁、过继、补记子孙、新人入谱、剧本入谱)：years 岁、再早 extra 秒出生的出生时刻。
+    // 多减一点点：整岁的出生时刻经浮点相减可能差一丝，算成少一岁
+    public static double BornAgo(double now, int years, double extra = 0d) =>
+        now - Math.Max(0, years) * 60d - Math.Max(0d, extra) - 0.01d;
+
+    // 落成时按族谱记的出生时刻设新实体的年龄：created_time 设成出生时刻、额外年龄归零，getAge() 正好等于族谱年纪，零头接着走。
+    // 没记(旧档、旧写法，-1)、或记的时刻在今天之后的返回 false，照族谱年纪设(SetAge)
+    public static bool SetBirth(Actor actor, double birthTime)
+    {
+        if (actor?.data == null || birthTime < 0d || World.world == null || birthTime > World.world.getCurWorldTime()) return false;
+        try
+        {
+            actor.data.created_time = birthTime;
+            actor.data.age_overgrowth = 0;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][虚拟族谱] 按出生时刻设年龄失败: {exception.Message}");
+            return false;
         }
         finally
         {
@@ -1214,7 +1254,8 @@ public static partial class VirtualGenealogySystem
         bool rulingLineage = ruling || IsRulingLineage(clan);
         if (clan.head_lost_to_calamity && !rulingLineage)
         {
-            // 挂名统着军的、名将名臣不销户(他们还在任上，见 CorpsSystem.Generals)
+            // 还在任上的不销户(挂名统领、名将名臣、在任官员、储君……见 Serving)；真要销户先把各国各朝记着的人重收一遍
+            PersonDeath.RefreshHeld();
             List<PersonalClanIdentity> dispersed = virtuals.Where(person => !Serving(person)).ToList();
             if (dispersed.Count > 0) Disperse(clan, dispersed);
             return;
@@ -1226,7 +1267,13 @@ public static partial class VirtualGenealogySystem
             if (rulingLineage) return;
             double now = World.world.getCurWorldTime();
             if (clan.virtual_since < 0d || now < clan.virtual_since || virtuals.Any(Serving)) clan.virtual_since = now;
-            else if (Date.getYearsSince(clan.virtual_since) >= DormantYears) Disperse(clan, virtuals, dormant: true);
+            else if (Date.getYearsSince(clan.virtual_since) >= DormantYears)
+            {
+                // 真要销户：先把各国各朝记着的人重收一遍(同一帧里刚记上的储君、权臣……也认得)，有人在任上就不算沉寂
+                PersonDeath.RefreshHeld();
+                if (virtuals.Any(Serving)) clan.virtual_since = now;
+                else Disperse(clan, virtuals, dormant: true);
+            }
             return;
         }
         // 纯净地图模式(接近零实体)不为族长落成实体，宗族照常作为虚拟族谱存在；否则每年落成、每月又并回人口
@@ -1236,27 +1283,20 @@ public static partial class VirtualGenealogySystem
         if (head != null) ClanHeads[clan.id] = heir.id;
     }
 
-    // 还在任上的虚拟族人：挂名统着军团(见 CorpsSystem.Generals)，或是在世的名将名臣(名册按人物编号认)
-    private static bool Serving(PersonalClanIdentity person) =>
-        CorpsSystem.IsNamedGeneral(person.id) || person.actor_id > 0 && FamousTalentSystem.OfActorId(person.actor_id)?.alive == true;
+    // 还在任上的虚拟族人：挂名统着军团、在世的名将名臣、在任官员(纯净地图下的数据官员，PersonRecruit 招来的多是自成一户)、
+    // 派系成员、阁员、储君(见 PersonDeath.Serving)
+    private static bool Serving(PersonalClanIdentity person) => PersonDeath.Serving(person);
 
     private static void Disperse(SpecificClan clan, List<PersonalClanIdentity> virtuals, bool dormant = false)
     {
-        string date = Date.getDate(World.world.getCurWorldTime());
+        string text = LM.Get(dormant ? "virtual_person_clan_dormant" : "virtual_person_clan_dispersed");
         foreach (PersonalClanIdentity person in virtuals)
         {
             // Clan deregistration leaves the people in the background population;
             // it does not confiscate their money or trigger an estate inheritance.
             PreserveDispersedWallet(person);
-            person.recordedAge = person.age;
-            person.is_alive = false;
-            person.is_virtual = false;
-            person.deathday = date;
-            if (!person.death_history_recorded)
-            {
-                person.death_history_recorded = true;
-                person.RecordPersonalHistory(LM.Get(dormant ? "virtual_person_clan_dormant" : "virtual_person_clan_dispersed"));
-            }
+            // 族谱上到此为止：走身故入口记一笔、收尾(还挂着的官位派系谋划……)；不分遗产、不定谥、不入名将青史(见 PersonDeath)
+            PersonDeath.Settle(PersonView.Of(person), DeathKind.Dispersed, text);
             VirtualIds.Remove(person.id);
         }
         ClanHeads.Remove(clan.id);
@@ -1334,6 +1374,7 @@ public static partial class VirtualGenealogySystem
             virtual_city_id = parent.virtual_city_id,
             recordedAge = 0,
             birthday = Date.getDate(now),
+            birth_time = BornAgo(now, 0),
             sex = UnityEngine.Random.value < 0.5f ? ActorSex.Male : ActorSex.Female,
             species = parent.species,
             culture = parent.culture,
@@ -1382,6 +1423,7 @@ public static partial class VirtualGenealogySystem
                 virtual_city_id = adopter.virtual_city_id > 0 ? adopter.virtual_city_id : adopter._actor?.city?.data?.id ?? -1L,
                 recordedAge = years,
                 birthday = Date.getDate(now - years * 60d),
+                birth_time = BornAgo(now, years),
                 sex = ActorSex.Male,
                 species = adopter.species,
                 culture = adopter.culture,
@@ -1408,6 +1450,7 @@ public static partial class VirtualGenealogySystem
         if (last == null) return null;
         double now = World.world.getCurWorldTime();
         int years = UnityEngine.Random.Range(22, 41);
+        double born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         var kinsman = new PersonalClanIdentity
         {
             id = OverallHelperFunc.IdGenerator.NextId(),
@@ -1418,7 +1461,8 @@ public static partial class VirtualGenealogySystem
             virtual_since = now,
             virtual_city_id = city.data.id,
             recordedAge = years,
-            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            birthday = Date.getDate(born),
+            birth_time = born,
             sex = clan.isMalePriority() ? ActorSex.Male : ActorSex.Female,
             species = last.species,
             culture = last.culture,
@@ -1472,6 +1516,7 @@ public static partial class VirtualGenealogySystem
             virtual_city_id = city?.data?.id ?? -1L,
             recordedAge = 0,
             birthday = Date.getDate(now),
+            birth_time = BornAgo(now, 0),
             sex = UnityEngine.Random.value < 0.5f ? ActorSex.Male : ActorSex.Female,
             species = !string.IsNullOrEmpty(parent.species) ? parent.species : fallbackSpecies,
             culture = parent.culture,
@@ -1527,6 +1572,7 @@ public static partial class VirtualGenealogySystem
             .OrderByDescending(person => person.generation).FirstOrDefault();
         if (last == null) return null;
         double now = World.world.getCurWorldTime();
+        double born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         var person = new PersonalClanIdentity
         {
             id = OverallHelperFunc.IdGenerator.NextId(),
@@ -1537,7 +1583,8 @@ public static partial class VirtualGenealogySystem
             virtual_since = now,
             virtual_city_id = city.data.id,
             recordedAge = years,
-            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            birthday = Date.getDate(born),
+            birth_time = born,
             sex = sex,
             species = !string.IsNullOrEmpty(species) ? species : last.species,
             culture = last.culture,
@@ -1618,6 +1665,7 @@ public static partial class VirtualGenealogySystem
     private static PersonalClanIdentity AddGrownChild(SpecificClan clan, PersonalClanIdentity parent, int years, City city,
         string species, double now)
     {
+        double born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         var child = new PersonalClanIdentity
         {
             id = OverallHelperFunc.IdGenerator.NextId(),
@@ -1628,8 +1676,9 @@ public static partial class VirtualGenealogySystem
             virtual_since = now,
             virtual_city_id = city?.data?.id ?? parent.virtual_city_id,
             recordedAge = years,
-            // 一年 60 秒、一月 5 秒；生日落在 years 年前再往前几个月
-            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            // 一年 60 秒、一月 5 秒；生日落在 years 年前再往前几个月(见上 born)
+            birthday = Date.getDate(born),
+            birth_time = born,
             sex = ActorSex.Male,
             species = species,
             culture = parent.culture,
@@ -1672,60 +1721,35 @@ public static partial class VirtualGenealogySystem
         float roll = UnityEngine.Random.value;
         float assassination = AssassinationChance * (titled ? 2f : 1f);
         string cause = roll < assassination ? "assassinated" : roll < assassination + IllnessChance ? "illness" : "natural";
-        Bury(person, $"virtual_person_death_{cause}", null, cause == "assassinated");
-        NoteHeirDeath(person);
-    }
-
-    // 没有实体的储君身故：记入帝国史书(见 RoyalHouseSystem.OnVirtualHeirDied)。虚拟族人天天有人死，
-    // 先看是不是执政世系的人(几秒重算一次的缓存)，是的才去对各帝国的储君
-    private static void NoteHeirDeath(PersonalClanIdentity person)
-    {
-        if (person == null || person.is_alive || !IsRulingLineage(person._specificClan)) return;
-        RoyalHouseSystem.OnVirtualHeirDied(person);
+        DeathKind kind = cause == "assassinated" ? DeathKind.Killed : cause == "illness" ? DeathKind.Illness : DeathKind.Natural;
+        Bury(person, $"virtual_person_death_{cause}", null, kind);
     }
 
     // 按族谱处死虚拟族人(族诛、遇刺……地图上没有实体，不用落成，见 EmpireLawSystem、PersonalTieSystem)：
     // 死因写进生平，同实体被杀一样补享年(death_custom)；下手的人(监斩的君主、刺客的主使)记在死因记录上，
-    // 同实体死于人手(血债宗室按它回查，见 EmpireLawSystem.RoyalBloodDebt)；身后事同寿终
-    // executed：伏诛(赐死、处决、革命处刑)——名将名臣的名册记"伏诛"(地图上的人按 BiographySystem.WasExecuted 认，
-    // 没有实体的人在这里记，见 FamousTalentSystem.OnPersonDied)
+    // 同实体死于人手(血债宗室按它回查，见 EmpireLawSystem.RoyalBloodDebt)；身后事同寿终(见 PersonDeath)。
+    // executed：伏诛(赐死、处决、革命处刑)——名将名臣的名册记"伏诛"；kind：给定死因种类(战场上斩杀的挂名统领记战死)，
+    // 不给的伏诛按伏诛、violent 按死于人手、其余按"亡故"
     public static void Kill(PersonalClanIdentity person, string causeText, bool violent = true, PersonView killer = default,
-        bool executed = false)
+        bool executed = false, DeathKind? kind = null)
     {
         if (person == null || !person.is_alive || !person.is_virtual || World.world == null) return;
-        PersonView victim = PersonView.Of(person);
-        long killerActorId = killer.Body != null ? killer.Body.id
-            : killer.Identity != null && killer.Identity.actor_id > 0 ? killer.Identity.actor_id : killer.Id;
-        Bury(person, "death_custom", causeText, violent, killer.Exists ? killerActorId : -1L, killer.Identity?.id ?? -1L);
-        NoteHeirDeath(person);
-        if (executed) FamousTalentSystem.OnPersonDied(victim, TalentFall.Executed);
+        DeathKind how = kind ?? (executed ? DeathKind.Executed : violent ? DeathKind.Killed : DeathKind.Other);
+        Bury(person, "death_custom", causeText, how, killer, executed);
     }
 
-    // 身后事：分家产、记死、藩王定谥、生平、背景人口里扣掉、整理宗族。key 是写进生平的词条(带享年；有 causeText 的放在享年前)
-    private static void Bury(PersonalClanIdentity person, string key, string causeText, bool violent,
-        long killerActorId = -1L, long killerIdentityId = -1L)
+    // 族谱身故：身后事都走人物身故入口(生平死因、凶手恩怨律法、遗产、谥号、名将落局、统领、卸任出阁离派、储君、谋划……见 PersonDeath)，
+    // 这里只管族谱自己的账：虚拟族人名单、所在城的背景人口里扣掉这一人、整理宗族。
+    // key 是写进生平的词条(带享年；有 causeText 的放在享年前)
+    private static void Bury(PersonalClanIdentity person, string key, string causeText, DeathKind kind,
+        PersonView killer = default, bool executed = false)
     {
-        SettleStoredEstate(person);
-        // 留着的精简官身(并回人口时，见 PersonExtras)跟着人走到头
-        PersonExtras.Remove(person.actor_id);
-        person.recordedAge = person.age;
-        person.is_alive = false;
-        person.is_virtual = false;
-        person.deathday = Date.getDate(World.world.getCurWorldTime());
-        // 虚拟族人里的藩王身后定谥(遇刺、被诛算死于非命)
-        PrinceLineage.OnPrinceDied(person, violent);
-        if (!person.death_history_recorded)
-        {
-            person.death_history_recorded = true;
-            string text = causeText == null
-                ? string.Format(LM.Get(key), person.recordedAge)
-                : string.Format(LM.Get(key), causeText, person.recordedAge);
-            person.RecordPersonalHistory(text, eventKey: BiographySystem.DeathKey, relatedActorId: killerActorId,
-                relatedPersonalIdentityId: killerIdentityId, major: true);
-        }
-        VirtualIds.Remove(person.id);
+        int age = person.age;
+        string text = causeText == null ? string.Format(LM.Get(key), age) : string.Format(LM.Get(key), causeText, age);
         // 这个人原本算在所在城的背景人口里
         City city = person.virtual_city_id > 0 ? World.world.cities.get(person.virtual_city_id) : null;
+        PersonDeath.Settle(PersonView.Of(person), kind, text, killer, executed);
+        VirtualIds.Remove(person.id);
         if (city != null) CityPopulationSystem.RemovePerson(city, person.species, person.culture);
         try
         {

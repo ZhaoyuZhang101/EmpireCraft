@@ -97,18 +97,46 @@ public static class BiographySystem
     {
         public string Text;
         public long Killer = -1L;
+        // 下手的人的族谱身份(下手的人没有实体时按它认，见 PersonView)
+        public long KillerIdentity = -1L;
         public bool Executed;
+        // 死因的种类(没给的按有没有凶手、是不是伏诛定，见 DeathCause)
+        public DeathKind? Kind;
     }
 
     private static readonly Dictionary<long, Pending> PendingDeaths = new();
 
-    public static void ResetWorldState() => PendingDeaths.Clear();
+    public static void ResetWorldState()
+    {
+        PendingDeaths.Clear();
+        PersonDeath.ResetWorldState();
+    }
 
     // 登记死因(一个短语，如"为某所杀"；写进生平时补上享年)，下一次这个人死时写进生平；死的是要人时 killer 的生平也记一笔
     public static void NoteDeath(Actor victim, string causeText, Actor killer = null, bool executed = false)
     {
         if (victim?.data == null || string.IsNullOrEmpty(causeText)) return;
-        PendingDeaths[victim.id] = new Pending { Text = causeText, Killer = killer?.data != null ? killer.id : -1L, Executed = executed };
+        Remember(victim, new Pending
+        {
+            Text = causeText, Killer = killer?.data != null ? killer.id : -1L,
+            KillerIdentity = killer?.data != null ? killer.GetPersonalIdentity()?.id ?? -1L : -1L, Executed = executed
+        });
+    }
+
+    // 同上，下手的人按人认(没有实体的复仇者、挂名统领的仇家)；kind 给定死因种类(战场上斩杀记战死)
+    public static void NoteDeath(Actor victim, string causeText, PersonView killer, bool executed = false, DeathKind? kind = null)
+    {
+        if (victim?.data == null || string.IsNullOrEmpty(causeText)) return;
+        Remember(victim, new Pending
+        {
+            Text = causeText, Killer = killer.Exists ? killer.Id : -1L, KillerIdentity = killer.Identity?.id ?? -1L,
+            Executed = executed, Kind = kind
+        });
+    }
+
+    private static void Remember(Actor victim, Pending pending)
+    {
+        PendingDeaths[victim.id] = pending;
         if (PendingDeaths.Count > 256) PendingDeaths.Remove(PendingDeaths.Keys.First());
     }
 
@@ -116,35 +144,65 @@ public static class BiographySystem
     public static void Kill(Actor victim, string causeText, Actor killer = null, bool executed = false, bool destroy = false,
         bool countDeath = true)
     {
-        if (victim?.data == null || victim.isRekt() || !victim.isAlive()) return;
-        // 穿越政权的元老几乎杀不死(见 TransmigrantSystem.Shield)：挡下的不登记死因
-        if (TransmigrantSystem.Shield(victim, AttackType.Other, countDeath)) return;
-        if (EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.Shield(victim, countDeath)) return;
+        if (!Killable(victim, countDeath)) return;
         NoteDeath(victim, causeText, killer, executed);
         victim.die(destroy, AttackType.Other, countDeath, countDeath);
+    }
+
+    // 同上，下手的人按人认；kind 给定死因种类
+    public static void Kill(Actor victim, string causeText, PersonView killer, bool executed = false, bool destroy = false,
+        bool countDeath = true, DeathKind? kind = null)
+    {
+        if (!Killable(victim, countDeath)) return;
+        NoteDeath(victim, causeText, killer, executed, kind);
+        victim.die(destroy, AttackType.Other, countDeath, countDeath);
+    }
+
+    // 杀得死：在世；穿越政权的元老几乎杀不死(见 TransmigrantSystem.Shield)、剧本人物戏份没演完不死，挡下的不登记死因
+    private static bool Killable(Actor victim, bool countDeath)
+    {
+        if (victim?.data == null || victim.isRekt() || !victim.isAlive()) return false;
+        if (TransmigrantSystem.Shield(victim, AttackType.Other, countDeath)) return false;
+        return !EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.Shield(victim, countDeath);
     }
 
     public static bool WasExecuted(Actor actor) =>
         actor?.data != null && PendingDeaths.TryGetValue(actor.id, out Pending pending) && pending.Executed;
 
-    // 写进生平的死因(ActorPatch.Die)：先看登记的，没有就按原版死因与最后的攻击者
-    public static string DeathText(Actor actor, AttackType type, out Actor killer)
+    // 死因(地图上的人身故，ActorPatch.Die 经 PersonDeath)：先看登记的(取走)，没有就按原版死因与最后的攻击者。
+    // 给出写进生平的一句(withText 为假时不拼，没有族谱身份的人不写生平)、下手的人、死因种类、是不是伏诛
+    public static string DeathCause(Actor actor, AttackType type, bool withText, out PersonView killer, out DeathKind kind,
+        out bool executed)
     {
-        killer = null;
+        killer = default;
+        executed = false;
         int age = actor?.data == null ? 0 : Math.Max(0, (int)Math.Round((double)actor.getAge()));
         if (actor?.data != null && PendingDeaths.TryGetValue(actor.id, out Pending pending))
         {
             PendingDeaths.Remove(actor.id);
-            killer = pending.Killer >= 0 ? World.world?.units?.get(pending.Killer) : null;
-            return string.Format(LM.Get("death_custom"), pending.Text, age);
+            killer = pending.Killer > 0 || pending.KillerIdentity > 0 ? PersonView.Of(pending.Killer, pending.KillerIdentity) : default;
+            executed = pending.Executed;
+            // 没给种类的：伏诛、死于人手；别的(夭折、坠马、宫闱意外……)同以前名将名臣记"病逝"
+            kind = pending.Kind ?? (executed ? DeathKind.Executed : killer.Exists ? DeathKind.Killed : DeathKind.Illness);
+            return withText ? string.Format(LM.Get("death_custom"), pending.Text, age) : null;
         }
-        string place = Place(actor);
         if (actor?.attackedBy is BaseSimObject by && !by.isRekt() && by.isActor() && by.a != actor &&
             type is AttackType.Weapon or AttackType.Explosion or AttackType.Fire or AttackType.Poison)
         {
-            killer = by.a;
-            return string.Format(LM.Get("death_killed"), place, Who(killer), age);
+            killer = PersonView.Of(by.a);
+            // 同归于尽的(凶手也已倒下)：按族谱认
+            if (!killer.Exists) killer = PersonView.Of(by.a.GetPersonalIdentity());
+            kind = type is AttackType.Weapon or AttackType.Explosion ? DeathKind.Battle : DeathKind.Killed;
+            return withText ? string.Format(LM.Get("death_killed"), Place(actor), Who(by.a), age) : null;
         }
+        kind = type switch
+        {
+            AttackType.Age => DeathKind.Natural,
+            AttackType.Weapon or AttackType.Explosion => DeathKind.Battle,
+            _ => DeathKind.Illness
+        };
+        if (!withText) return null;
+        string place = Place(actor);
         string key = type switch
         {
             AttackType.Age => "death_age",
@@ -179,17 +237,7 @@ public static class BiographySystem
         actor?.data != null && (actor.isKing() || actor.IsOnOffice() || (actor.GetOwnedTitle()?.Count ?? 0) > 0 ||
                                 FamousTalentSystem.IsFamous(actor) || actor.isCityLeader());
 
-    // 死于人手：要人死了，下手的人也记一笔
-    public static void RecordKiller(Actor victim, Actor killer)
-    {
-        if (killer?.data == null || killer.isRekt() || killer == victim || !Notable(victim) || killer.GetPersonalIdentity() == null) return;
-        killer.RecordPersonalHistory(string.Format(LM.Get("death_killer_record"), victim.getName()), relatedActorId: victim.id,
-            major: true);
-        // 死者的子与兄弟与凶手结下杀亲之仇(见 PersonalTieSystem)
-        PersonalTieSystem.OnKinKilled(victim, killer);
-        // 同朝相杀、又不在交战：记未发之罪(杀人；杀了君主记谋反，见 EmpireLawSystem.OnNotableKilled)
-        EmpireLaw.EmpireLawSystem.OnNotableKilled(victim, killer);
-    }
+    // 死于人手(要人死了，下手的人记一笔、杀亲之仇、命案律法)：实体与族谱人同一处，见 PersonDeath.RecordKiller
 
     // 一句生平(大事)，人不在、没族谱身份的跳过
     public static void Note(Actor actor, string text, Actor related = null)

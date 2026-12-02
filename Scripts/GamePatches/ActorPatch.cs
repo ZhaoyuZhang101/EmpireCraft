@@ -339,6 +339,8 @@ public class ActorPatch : GamePatch
     public static bool Die(Actor __instance, bool pDestroy = false, AttackType pType = AttackType.Other, bool pCountDeath = true,
         bool pLogFavorite = true)
     {
+        // 已经死了：原版只在销毁(pDestroy)时再进来，身后事头一回已办，不办第二遍
+        if (__instance?.data == null || !__instance.isAlive()) return true;
         // 穿越政权的元老几乎杀不死：挡下的不死，后面的身后事都不做(见 TransmigrantSystem.Shield)
         if (TransmigrantSystem.Shield(__instance, pType, pCountDeath)) return false;
         // 剧本人物戏份没演完不死(见 ScenarioEventSystem.Shield)
@@ -351,6 +353,36 @@ public class ActorPatch : GamePatch
             __instance.getSimpleComponent<Boat>()?.unloadPassengers(__instance.current_tile, pRandomForce: true);
         }
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
+        // 并回人口(族谱先转成虚拟族人，实体再照原版"死"一下移除)不是身故：只走并回一支——不出阁、不离派、不交头衔、不记死亡，
+        // 扩展数据照 PersonExtras.OnRemoved 的规矩留官身(见 PersonDeath.OnFolded)
+        if (PersonDeath.IsFolding(__instance))
+        {
+            PersonDeath.OnFolded(__instance);
+            return true;
+        }
+        // 办身后事的途中又被弄死一回(连锁事件)：这一回整个跳过，外层办完照常死
+        if (!PersonDeath.EnterDying(__instance)) return false;
+        bool done = false;
+        try
+        {
+            bool result = DieOnce(__instance, pType);
+            done = true;
+            return result;
+        }
+        finally
+        {
+            // 半途抛异常(交头衔、兼并、共主……)：原版 die 不往下走、君主还活着，"已排过储君"的记号撤掉，
+            // 免得日后废立篡位移走他时 KingLeft 漏排储君(KingLeft 那边也只认已死的君主，见 PersonDeath.TakeSuccessionPrepared)
+            if (!done) PersonDeath.DropSuccessionPrepared(__instance);
+            PersonDeath.LeaveDying(__instance);
+        }
+    }
+
+    // 地图上的人真死了(头一回、不是并回人口)：实体专有的身后事(旗舰、征兵人口、族长、元老席位、君主继承与交头衔、封国国君谥、共主、
+    // 战时兼并)在这里；生平死因凶手、名将落局、统领、卸任出阁离派、爵位重议、储君、权臣宠臣、谋划这些人物共用的走 PersonDeath.Settle
+    // (族谱里没有实体的人身故也走那里)
+    private static bool DieOnce(Actor __instance, AttackType pType)
+    {
         // 舰队旗舰(原版运兵船)沉没
         NavySystem.OnFlagshipDied(__instance);
         // 动物、怪物没有官职爵位族谱：直接跳过(一次清掉几万只时，逐个遍历各帝国内阁会卡死)
@@ -358,70 +390,34 @@ public class ActorPatch : GamePatch
             __instance.GetPersonalIdentity() == null) return true;
         // 无小人模式：征召兵战死，他代表的军团一并从人口里扣掉
         CityPopulationSystem.OnSoldierDied(__instance);
-        CorpsSystem.OnGeneralDied(__instance);
-        // 名将名臣：已成名的转入青史，候选清掉(见 FamousTalentSystem)
-        FamousTalentSystem.OnActorDied(__instance, pType);
+        // 实体族长死于战乱饥荒(见 VirtualGenealogySystem)
         VirtualGenealogySystem.OnActorDied(__instance, pType);
         // 元老故去：元老院席位由子女继承(见 TransmigrantSystem)
         TransmigrantSystem.OnActorDied(__instance);
         Kingdom rulingKingdom = __instance.isKing() ? __instance.kingdom : null;
         if (rulingKingdom != null)
             rulingKingdom.GetOrCreate().last_ruler_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
-        // 只排储君人选、不落成：落成交给王位检查即位那一刻(见 EmpireCraftKingdomBehCheckHeir.PrepareForSuccession)
+        // 只排储君人选、不落成：落成交给王位检查即位那一刻(见 EmpireCraftKingdomBehCheckHeir.PrepareForSuccession)。
+        // 原版随后的 removeKing 不再排第二遍(见 KingdomPatch.KingLeft)
         if (rulingKingdom != null)
+        {
             EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(rulingKingdom,
                 __instance.GetPersonalIdentity(), realize: false);
+            PersonDeath.NoteSuccessionPrepared(__instance);
+        }
         if (rulingKingdom != null && !rulingKingdom.IsEmpire() && rulingKingdom.IsInEmpire())
         {
             rulingKingdom.GetOrCreate().last_king_identity_id = __instance.GetPersonalIdentity()?.id ?? -1L;
             // 封国国君身后定谥(湘文侯)
             FeudalPosthumousSystem.OnRulerDied(__instance, rulingKingdom, pType);
         }
-        // 不在位的藩王身后定谥(湘献王)；在位的帝王、封国国君另有谥法
-        if (rulingKingdom == null || !rulingKingdom.IsEmpire() && rulingKingdom.IsInEmpire())
-            PrinceLineage.OnPrinceDied(__instance.GetPersonalIdentity(), pType is AttackType.Weapon or AttackType.Explosion or AttackType.Poison);
         // 共主去世：城邦跟随盟主新君，封建王国按长幼分给子女
         if (rulingKingdom != null) PersonalUnionService.OnRulerDying(__instance);
         rulingKingdom?.SyncRealmTitlesFromRuler(__instance);
         HashSet<long> realmTitleIds = rulingKingdom?.GetRealmTitleIds().ToHashSet() ?? new HashSet<long>();
-        // This runs before the actor and its kingdom links are torn down. The
-        // identity-only overload avoids touching the actor again during Dispose.
-        if (!ModClass.IS_CLEAR)
-        {
-            PersonalClanIdentity identity = __instance.GetPersonalIdentity();
-            if (identity != null && !identity.death_history_recorded)
-            {
-                identity.death_history_recorded = true;
-                // 死因、地点、凶手(见 BiographySystem)；死的是要人，下手的人也记一笔
-                Kingdom realm = __instance.kingdom;
-                Empire realmEmpire = realm?.GetEmpire();
-                identity.RecordPersonalHistory(BiographySystem.DeathText(__instance, pType, out Actor killer),
-                    realmEmpire?.GetYearNameWithTime(), realm?.GetKingdomName(), realmEmpire?.id ?? -1L,
-                    BiographySystem.DeathKey, killer?.id ?? -1L, major: true);
-                BiographySystem.RecordKiller(__instance, killer);
-            }
-        }
-
-        // 内阁(选帝侯、元老、宗教领袖)、法定爵位里的人不一定是本帝国的，仍逐个帝国查；每死一个文明人都跑，
-        // 不再先抄一份帝国列表、逐人逐帝国现取编号(用户 2026-10-26 嫌卡；部落不再是帝国以后帝国也少了)
-        long deadId = __instance.getID();
-        foreach (var pEmpire in ModClass.EMPIRE_MANAGER)
-        {
-            if (pEmpire?.data == null || pEmpire.IsArchived()) continue;
-            var list = pEmpire.data.CabinetMembers;
-            if (list != null && list.Contains(deadId))
-            {
-                list.Remove(deadId);
-            }
-            if (pEmpire.data.legal_peerage_holders?.ContainsValue(deadId) == true)
-            {
-                // Let the empire resolve this vacancy on its next update instead of waiting a full year.
-                pEmpire.data.last_legal_peerage_timestamp = -1L;
-            }
-        }
-
-        var faction = __instance.GetFaction();
-        faction?.RemoveMember(__instance);
+        // 人物共用的身后事(不在位藩王的谥号、生平死因与凶手、名将落局、统领、卸任、出阁、爵位重议、离派、储君、权臣宠臣、谋划、遗产)：
+        // 实体与族谱人同一个入口，在世变身故的这一刻办一次(见 PersonDeath)
+        PersonDeath.OnActorDied(__instance, pType);
         // 君主身故、头衔交给储君。储君没有实体(立储不落成)的：先君名下只有本国的头衔，留在国里等新君即位时接，不落成；
         // 还有本国以外的头衔(不交就散了)才这时落成接过去，落成不了的照没有储君
         Actor heirBody = __instance.isKing() ? __instance.kingdom.GetHeir() : null;
@@ -461,9 +457,6 @@ public class ActorPatch : GamePatch
                 }
             }
         }
-
-        FixedFaction ff = __instance.GetFaction();
-        ff?.RemoveMember(__instance);
 
         // Phase 17：战时兼并——城主/国王真正阵亡时，若其城市/首都已经被单一
         // 敌对政权占领到 70% 以上，直接判定失守（见 CityExtension.cs 里
@@ -675,7 +668,8 @@ public class ActorPatch : GamePatch
         if (ModClass.IS_CLEAR) return;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance) || !__instance.HasSpecificClan()) return;
         PersonalClanIdentity pci = __instance.GetPersonalIdentity();
-        if (pci == null) return;
+        // 身故时已记下享年与官职爵位(见 PersonDeath.Settle)：销毁时不再重记(那时已卸任、交过头衔，重记就把快照抹了)
+        if (pci == null || !pci.is_alive) return;
         pci.recordedAge = __instance.getAge();
         if (__instance.kingdom?.data == null) return;
         try
@@ -700,9 +694,13 @@ public class ActorPatch : GamePatch
             {
                 // Preserve the actor id for history/avatar lookups and snapshot live-only data before removal.
                 if (__instance.data != null) pci.recordAllInfo();
-                if (!ModClass.IS_CLEAR) VirtualGenealogySystem.SettleStoredEstate(pci);
-                pci.is_alive = false;
-                pci.deathday = Date.getDate(World.world.getCurWorldTime());
+                // 身故在 die 那一刻已办(族谱记身故、分遗产，见 PersonDeath.Settle)；没经过 die 就被移除的(直接销毁、清世界)在这里记身故
+                if (pci.is_alive)
+                {
+                    if (!ModClass.IS_CLEAR) VirtualGenealogySystem.SettleStoredEstate(pci);
+                    pci.is_alive = false;
+                    pci.deathday = Date.getDate(World.world.getCurWorldTime());
+                }
                 pci._specificClan?.checkDispose();
             }
         }

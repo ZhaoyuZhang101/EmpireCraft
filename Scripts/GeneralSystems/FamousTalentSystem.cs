@@ -444,10 +444,15 @@ public static class FamousTalentSystem
             }
             if (actor == null)
             {
-                // 实体没了：候选直接清掉；已成名的按族谱看——真死了才记"亡故"，人还在世(并回了人口又落成不了)
-                // 这一年先不判(以前人一并回人口就记成亡故，名册上的名将名臣成批"陨落")
+                // 实体没了：候选直接清掉；已成名的按族谱看——真死了才落局，人还在世(并回了人口又落成不了)
+                // 这一年先不判(以前人一并回人口就记成亡故，名册上的名将名臣成批"陨落")。
+                // 身故时身故入口已按死因落局(见 PersonDeath)，走到这里的是那时没对上名册的人：死因按身故入口记下的，享年按族谱
                 if (record.rank < TalentRank.Fine) Remove(record);
-                else if (PersonRef.Person(record.actor_id, record.identity_id)?.is_alive != true) Fall(record, null, TalentFall.Other);
+                else if (PersonRef.Person(record.actor_id, record.identity_id) is var gone && gone?.is_alive != true)
+                {
+                    Fall(record, null, PersonDeath.FallOf(gone));
+                    if (gone != null && gone.recordedAge >= 0) record.died_age = gone.recordedAge;
+                }
                 else
                 {
                     // 转成了虚拟族人：不记功(年结只管地图上的人)，势力按所在城现在的国记，免得一直占着旧势力的名额
@@ -605,46 +610,31 @@ public static class FamousTalentSystem
 
     #region 陨落
 
-    public static void OnActorDied(Actor actor, AttackType type)
+    // 并回人口(族谱先转成虚拟族人，实体再照原版"死"一下移除，见 PersonDeath.OnFolded)：人还在世，名册照记，只改按族谱身份认
+    // (以前记成病逝，剧本名人就位后并回人口就成批进了青史)
+    public static void OnFolded(Actor actor)
     {
         if (actor?.data == null || !ByActor.TryGetValue(actor.id, out TalentRecord record) || !record.alive) return;
-        // 并回人口(族谱先转成虚拟族人，实体再照原版"死"一下移除)：人还在世，名册照记，只改按族谱身份认(以前记成病逝，
-        // 剧本名人就位后并回人口就成批进了青史)
         if (EmpireCraft.Scripts.System.SpecificClanManager.PersonByActorId(actor.id) is { is_alive: true, is_virtual: true } folded)
-        {
             record.identity_id = folded.id;
-            return;
-        }
-        if (record.rank < TalentRank.Fine)
-        {
-            Remove(record);
-            return;
-        }
-        RefreshRealm(record, actor);
-        // 赐死、处决的(见 BiographySystem.NoteDeath)记"伏诛"
-        TalentFall fall = BiographySystem.WasExecuted(actor) ? TalentFall.Executed : type switch
-        {
-            AttackType.Age => TalentFall.Age,
-            AttackType.Weapon or AttackType.Explosion => TalentFall.Battle,
-            _ => TalentFall.Illness
-        };
-        Fall(record, actor, fall);
     }
 
-    // 没有实体的人死了(挂名的统领战死、被俘遇害、伏诛，见 CorpsSystem.KillGeneral、ThroneSuspicion)：
-    // 地图上的人死时走 OnActorDied；这里按人认，候选清掉，已成名的转入青史
-    public static void OnPersonDied(PersonView person, TalentFall fall)
+    // 人物身故(统一入口 PersonDeath 调，地图上有没有实体都一样)：候选清掉，已成名的按死因落局(战死、老死、病逝、伏诛……)转入青史，
+    // 享年按死时的年纪(age，地图上的人取实体的)
+    public static void OnDied(PersonView person, TalentFall fall, int age)
     {
-        if (person.Body != null || World.world == null) return;
-        TalentRecord record = RecordOf(person);
+        if (World.world == null || !person.Exists) return;
+        TalentRecord record = person.Body != null && ByActor.TryGetValue(person.Body.id, out TalentRecord own) ? own : RecordOf(person);
         if (record == null || !record.alive) return;
         if (record.rank < TalentRank.Fine)
         {
             Remove(record);
             return;
         }
-        Fall(record, null, fall);
-        record.died_age = Mathf.Max(0, person.Identity?.recordedAge ?? person.Age);
+        if (person.Body != null) RefreshRealm(record, person.Body);
+        else if (person.Alive) RefreshRealm(record, person.Kingdom, person.Name, null);
+        Fall(record, person.Body, fall);
+        if (person.Body == null) record.died_age = Mathf.Max(0, age);
     }
 
     private static void Fall(TalentRecord record, Actor actor, TalentFall fall)

@@ -505,6 +505,8 @@ public static partial class CorpsSystem
         }
         double now = World.world.getCurWorldTime();
         int years = UnityEngine.Random.Range(RecruitMinAge, RecruitMaxAge + 1);
+        // 出生时刻(族谱年纪按它算，见 PersonalClanIdentity.birth_time)
+        double born = VirtualGenealogySystem.BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out var rule) && rule?.Unit?.is_invert == true;
         var person = new PersonalClanIdentity
         {
@@ -516,7 +518,8 @@ public static partial class CorpsSystem
             virtual_since = now,
             virtual_city_id = home.data.id,
             recordedAge = years,
-            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            birthday = Date.getDate(born),
+            birth_time = born,
             sex = ActorSex.Male,
             species = group.species,
             culture = culture,
@@ -607,17 +610,16 @@ public static partial class CorpsSystem
         _fallingInBattle = true;
         try
         {
+            // 身后事(名将落局记战死或伏诛、挂名统领同阵亡收尾……)都在身故入口办(见 PersonDeath)
+            DeathKind kind = executed ? DeathKind.Executed : DeathKind.Battle;
             if (general.Body != null)
             {
-                BiographySystem.Kill(general.Body, cause, killer.Body, executed: executed);
+                BiographySystem.Kill(general.Body, cause, killer, executed: executed, kind: kind);
                 return;
             }
             PersonalClanIdentity person = general.Identity;
             if (person == null) return;
-            VirtualGenealogySystem.Kill(person, cause, violent: true, killer: killer, executed: executed);
-            if (person.is_alive) return;
-            if (!executed) FamousTalentSystem.OnPersonDied(general, TalentFall.Battle);
-            NamedDied(person.id, general.Name);
+            VirtualGenealogySystem.Kill(person, cause, violent: true, killer: killer, executed: executed, kind: kind);
         }
         finally
         {
@@ -627,6 +629,29 @@ public static partial class CorpsSystem
 
     // 挂名的统领死了(战死，或族谱身故)：同统领实体阵亡——组织度大挫，下个月补任
     private static void NamedDied(long identityId, string name) => NamedDied(NamedCorps(identityId), identityId, name);
+
+    // 人物身故(统一入口 PersonDeath 调)：地图上的照 OnGeneralDied(统领实体阵亡、挂名统领本人在地图上)；
+    // 没有实体的挂名统领同阵亡收尾。战场上斩杀的(KillGeneral)军报记"阵亡"，别的记"身故"
+    public static void OnPersonDied(Actor body, long identityId, string name)
+    {
+        if (body?.data != null)
+        {
+            OnGeneralDied(body);
+            return;
+        }
+        if (identityId > 0 && NamedIndex.Count > 0) NamedDied(identityId, name);
+    }
+
+    // 并回人口(不是身故，见 PersonDeath.OnFolded)：统领实体卸下，下回另挑——不记阵亡、不挫组织度。
+    // 挂名统领本人在地图上的，转成虚拟族人照旧挂名统领(按族谱身份认)
+    public static void OnFolded(Actor actor)
+    {
+        if (actor?.data == null || !GeneralIndex.TryGetValue(actor.id, out var key)) return;
+        GeneralIndex.Remove(actor.id);
+        Kingdom kingdom = World.world?.kingdoms?.get(key.kingdom);
+        CorpsData corps = kingdom == null ? null : Find(kingdom, key.corps);
+        if (corps != null && corps.general_id == actor.id) corps.general_id = -1L;
+    }
 
     private static void NamedDied(CorpsData corps, long identityId, string name)
     {

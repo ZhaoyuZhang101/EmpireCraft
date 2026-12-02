@@ -1496,6 +1496,9 @@ public class PersonalClanIdentity
         {
             Actor actor = _actor;
             if (is_alive && actor != null) return actor.getAge();
+            // 记着出生时刻的按出生时刻算(并回、落成来回不再丢不满一年的零头，见 birth_time)
+            if (is_alive && is_virtual && birth_time >= 0d && World.world != null)
+                return Math.Max(0, Date.getYearsSince(birth_time));
             if (is_alive && is_virtual && virtual_since >= 0d && World.world != null)
                 return recordedAge + Date.getYearsSince(virtual_since);
             return recordedAge;
@@ -1561,6 +1564,21 @@ public class PersonalClanIdentity
     public long virtual_city_id { get; set; } = -1L;
     // 成为虚拟族人的时间，用来推算年龄
     public double virtual_since { get; set; } = -1d;
+    // 出生时刻(世界时间，同原版 created_time 减去额外年龄，见 ActorExtension.TrueBirthTime)：记着的按它算年龄，
+    // 并回人口、落成实体来回不丢零头(2026-12-02 朝堂人物纯数据化 7.3)；-1 为不知道(旧档、旧写法)，照 recordedAge + 虚拟以来的整年数
+    public double birth_time { get; set; } = -1d;
+    // 真实年龄的天年锚定(见 RealisticAgeSystem.RoyalLifespan；2026-12-02 起记在族谱身份上，并回人口、落成都跟人走，不为它建扩展数据)：
+    // 成为君主、储君时的年纪与保底到几岁；上回查老死时是哪国的君主储君(-1 上回不在位，-2 剧本开局记下、还没查过)；
+    // 剧本开局保底到几岁(还在君位储位就照它)。-1 为没有
+    public int royal_anchor_age { get; set; } = -1;
+    public int royal_anchor_floor { get; set; } = -1;
+    public long royal_anchor_realm { get; set; } = -1L;
+    public int royal_scenario_floor { get; set; } = -1;
+    // 名望年入上回记在哪一年、那一年记了多少(见 RenownSystem)：同一人一年只记一回，实体生日只补差额；-1 为没记过
+    public int renown_year { get; set; } = -1;
+    public int renown_year_income { get; set; }
+    // 关着真实年龄时上回掷老死是哪一年(见 RealisticAgeSystem.NativeDue)：族谱年度身故一轮跨了几年的按年数复合；-1 为没掷过
+    public int native_death_year { get; set; } = -1;
     // 旧档字段：以前真实年龄的预定寿数(60~80)；现在天年按科技时代现算(见 RealisticAgeSystem.NaturalDeathAge)，不再读写
     public int virtual_death_age { get; set; } = -1;
     // 并回人口时的名望：落成时照每年去一成折算回来(见 RenownSystem.Decay)，以前落成回来名望一律从零起，
@@ -1624,6 +1642,14 @@ public class PersonalClanIdentity
     public bool ShouldSerializevirtual_renown() => virtual_renown > 0;
     public bool ShouldSerializevirtual_last_birth() => virtual_last_birth >= 0d;
     public bool ShouldSerializevirtual_native_lifespan() => virtual_native_lifespan.HasValue;
+    public bool ShouldSerializebirth_time() => is_alive && birth_time >= 0d;
+    public bool ShouldSerializeroyal_anchor_age() => is_alive && royal_anchor_age >= 0;
+    public bool ShouldSerializeroyal_anchor_floor() => is_alive && royal_anchor_age >= 0;
+    public bool ShouldSerializeroyal_anchor_realm() => is_alive && royal_anchor_age >= 0 && royal_anchor_realm != -1L;
+    public bool ShouldSerializeroyal_scenario_floor() => is_alive && royal_scenario_floor >= 0;
+    public bool ShouldSerializerenown_year() => is_alive && renown_year >= 0;
+    public bool ShouldSerializerenown_year_income() => is_alive && renown_year >= 0 && renown_year_income != 0;
+    public bool ShouldSerializenative_death_year() => is_alive && native_death_year >= 0;
 
     // 需要这个人(继承、分封、作乱……)时调用：虚拟族人当场落成实体，否则返回现有实体
     public Actor Realize() => is_alive ? VirtualGenealogySystem.Realize(this) : _actor;

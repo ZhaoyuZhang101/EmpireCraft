@@ -993,20 +993,28 @@ public static partial class EmpireLawSystem
     // 别的记杀人(十恶)，日后年审查出来按律论处；打仗阵前杀的不算(用户 2026-11-10 "都杀了皇室的亲人了这罪名呢")
     public static void OnNotableKilled(Actor victim, Actor killer)
     {
-        if (!Enabled || victim?.data == null || killer?.data == null || killer.isRekt() || !killer.isAlive() || killer == victim) return;
-        Kingdom realm = killer.kingdom, home = victim.kingdom;
+        if (victim?.data == null || killer?.data == null || killer == victim) return;
+        OnNotableKilled(PersonView.Of(killer), victim.kingdom, RealmRuler(victim.kingdom) == victim, victim.getName());
+    }
+
+    // 按人(人物身故统一入口 PersonDeath 调；死者、凶手地图上有没有实体都行)：home 死者生前所在的国，ruler 死者是不是那一国之主。
+    // 凶手没有实体的按所在城的国、在任的按官职所属(见 FactionPeople.KingdomOf)，未发之罪记进族谱(见 RecordCrime(PersonView))
+    public static void OnNotableKilled(PersonView killer, Kingdom home, bool ruler, string victimName)
+    {
+        if (!Enabled || !killer.Alive) return;
+        Kingdom realm = killer.Body != null ? killer.Body.kingdom : FactionPeople.KingdomOf(killer);
         if (realm?.data == null || home?.data == null || realm.isRekt() || home.isRekt()) return;
         bool sameRealm = realm == home || realm.IsInEmpire() && home.IsInEmpire() && realm.GetEmpire() == home.GetEmpire();
         if (!sameRealm || realm.isInWarWith(home)) return;
-        LawType crime = RealmRuler(home) == victim ? LawType.谋反 : LawType.杀人;
+        LawType crime = ruler ? LawType.谋反 : LawType.杀人;
         try
         {
-            if (killer.RecordCrime(crime))
-                LogService.LogInfo($"[律法][实事] {killer.getName()} 杀 {victim.getName()}(同朝、未交战)，记{crime}");
+            if (RecordCrime(killer, crime))
+                LogService.LogInfo($"[律法][实事] {killer.Name} 杀 {victimName}(同朝、未交战)，记{crime}");
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"[律法][实事] 给 {killer.getName()} 记{crime}失败: {exception.Message}");
+            LogService.LogWarning($"[律法][实事] 给 {killer.Name} 记{crime}失败: {exception.Message}");
         }
     }
 

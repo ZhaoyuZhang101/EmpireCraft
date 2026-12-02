@@ -41,7 +41,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     见 OfficeSelector.TryGetHarem)各按自己的年龄、一年半一胎每年按 HaremBirthChance 生育，不受正妻那份间隔限制；
 //     有后宫的君主子女上限放宽到 HaremMaxChildren；
 //   · 不落成(2026-12-01)：没有实体的储君按族谱婚配添丁(见 TendVirtual)，没有实体的妃嫔按族谱生育(见 TendHarem)，
-//     储君身故记入史书同实体储君(见 OnVirtualHeirDied)。
+//     储君身故记入史书同实体储君(见 OnHeirDied)。
 public static class RoyalHouseSystem
 {
     private const float BirthIntervalYears = 1.5f;
@@ -496,12 +496,11 @@ public static class RoyalHouseSystem
                 if (emperor && !designated && !actor.isAlive()) PrinceStruggleSystem.QueueContest(empire, 0.6f);
                 continue;
             }
-            // 夭折：储君、幼帝记入史书；幼帝夭折朝局动荡
+            // 夭折：幼帝记入史书，朝局动荡；储君夭折由身故入口记(见 OnHeirDied)
             Empire realm = actor.kingdom?.GetEmpire();
-            bool crownPrince = actor.kingdom != null && actor.kingdom.GetHeir() == actor;
-            if ((emperor || crownPrince) && realm?.data != null)
+            if (emperor && realm?.data != null)
             {
-                string text = string.Format(LM.Get(emperor ? "royal_child_emperor_died" : "royal_heir_died"), actor.getName());
+                string text = string.Format(LM.Get("royal_child_emperor_died"), actor.getName());
                 realm.RecordHistory(directContent: text, actorId: actor.id);
                 TranslateHelper.LogEventMessage(text, realm.CoreKingdom);
             }
@@ -510,20 +509,23 @@ public static class RoyalHouseSystem
         }
     }
 
-    // 没有实体的储君身故(立储不落成以后储君多是虚拟族人；寿终、病故见 VirtualGenealogySystem.Die，处死、遇刺见 Kill，
-    // 那边先判是不是执政世系的人才调这里)：只记帝国储君(帝国核心国的储君)——记入帝国史书，十五岁以下记"储君某夭折"上屏幕
-    // (同实体储君夭折)，成年的记"储君某薨"只进史书与日志、不上屏。封国、独立王国的储君不记(文案没有国名，各国一记就刷屏)。
-    // 储位随之空出(GetHeirPerson 认不到在世的人)，由继承检查另立
-    public static void OnVirtualHeirDied(PersonalClanIdentity person)
+    // 储君身故(人物身故统一入口 PersonDeath 调，地图上有没有实体都一样；立储不落成以后储君多是虚拟族人)：只记帝国储君
+    // (帝国核心国的储君)——记入帝国史书，十五岁以下记"储君某夭折"上屏幕，成年的记"储君某薨"只进史书与日志、不上屏。
+    // 封国、独立王国的储君不记(文案没有国名，各国一记就刷屏)。储位由身故入口作废、继承检查另立。
+    // 按族谱身份认储君；没有族谱身份的(官员入继)按单位编号
+    public static void OnHeirDied(long identityId, long actorId, string name, int age)
     {
-        if (person == null || person.is_alive || ModClass.EMPIRE_MANAGER == null) return;
+        if (identityId <= 0 && actorId <= 0 || ModClass.EMPIRE_MANAGER == null) return;
         foreach (Empire realm in ModClass.EMPIRE_MANAGER)
         {
             Kingdom core = realm?.data == null || realm.IsArchived() ? null : realm.CoreKingdom;
-            if (core?.data == null || core.isRekt() || core.GetOrCreate().heir_identity != person.id) continue;
-            bool infant = person.recordedAge < 15;
-            string text = string.Format(LM.Get(infant ? "royal_heir_died" : "royal_heir_died_adult"), person.name);
-            realm.RecordHistory(directContent: text, actorId: person.actor_id);
+            if (core?.data == null || core.isRekt()) continue;
+            var data = core.GetOrCreate();
+            bool heir = data.heir_identity > 0 ? data.heir_identity == identityId : actorId > 0 && data.HeirID == actorId;
+            if (!heir) continue;
+            bool infant = age < 15;
+            string text = string.Format(LM.Get(infant ? "royal_heir_died" : "royal_heir_died_adult"), name);
+            realm.RecordHistory(directContent: text, actorId: actorId);
             if (infant) TranslateHelper.LogEventMessage(text, core);
             else TranslateHelper.LogEventOnly(text, core);
             return;

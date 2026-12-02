@@ -2770,6 +2770,8 @@ public static class KingdomExtension
         var ed = k.GetOrCreate();
         ed.HeirID = -1L;
         ed.heir_identity = -1L;
+        // 储位变了：老死判定的储君索引作废(见 RealisticAgeSystem.HeirKingdomOf)
+        RealisticAgeSystem.OnHeirChanged();
     }
     public static bool HasHeir(this Kingdom k)
     {
@@ -2869,6 +2871,8 @@ public static class KingdomExtension
     public static void SetHeir(this Kingdom k, Actor pActor)
     {
         var ed = k.GetOrCreate();
+        // 储位变了：老死判定的储君索引作废(见 RealisticAgeSystem.HeirKingdomOf)
+        RealisticAgeSystem.OnHeirChanged();
         if (IsRepublicCore(k) || pActor?.data == null)
         {
             ed.HeirID = -1L;
@@ -2895,6 +2899,7 @@ public static class KingdomExtension
         var ed = k.GetOrCreate();
         ed.HeirID = -1L;
         ed.heir_identity = IsRepublicCore(k) ? -1L : person.id;
+        RealisticAgeSystem.OnHeirChanged();
     }
 
     public static void SetHeir(this Kingdom k, PersonView person)

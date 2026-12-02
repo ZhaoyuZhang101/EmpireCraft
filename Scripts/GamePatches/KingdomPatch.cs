@@ -312,8 +312,10 @@ public class KingdomPatch : GamePatch
         if (king != null)
         {
             __instance.GetOrCreate().last_ruler_identity_id = king.GetPersonalIdentity()?.id ?? -1L;
-            // 废立、兵变、篡位、禅让、身故都走这里：只排储君人选、不落成(新君未必是他)，落成交给王位检查即位那一刻
-            EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(__instance, king.GetPersonalIdentity(), realize: false);
+            // 废立、兵变、篡位、禅让、身故都走这里：只排储君人选、不落成(新君未必是他)，落成交给王位检查即位那一刻。
+            // 身故的那一回原版 die 先过 ActorPatch.Die，那里已按先君排过(见 PersonDeath.NoteSuccessionPrepared)，不排第二遍
+            if (!PersonDeath.TakeSuccessionPrepared(king))
+                EmpireCraftKingdomBehCheckHeir.PrepareForSuccession(__instance, king.GetPersonalIdentity(), realize: false);
         }
         __instance.SyncRealmTitlesFromRuler(king);
         if (__instance.HasMainCrime()) __instance.RemoveMainCrime();

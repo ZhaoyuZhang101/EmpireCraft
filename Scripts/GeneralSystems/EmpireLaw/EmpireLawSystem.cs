@@ -1451,7 +1451,7 @@ public static partial class EmpireLawSystem
             if (KinRoster.Virtual(spouse)) virtualKin.Add(spouse);
             foreach (PersonalClanIdentity relative in virtualKin)
             {
-                VirtualGenealogySystem.Kill(relative, kinCause, killer: PersonView.Of(judge));
+                VirtualGenealogySystem.Kill(relative, kinCause, killer: PersonView.Of(judge), executed: true);
                 if (!relative.is_alive) killed++;
             }
             foreach (Actor relative in kinfolk)
@@ -1692,13 +1692,13 @@ public static partial class EmpireLawSystem
                 }
                 else if (KinRoster.Virtual(relative))
                 {
-                    VirtualGenealogySystem.Kill(relative, kinCause, killer: PersonView.Of(judge));
+                    VirtualGenealogySystem.Kill(relative, kinCause, killer: PersonView.Of(judge), executed: true);
                     if (!relative.is_alive) killed++;
                 }
             }
         }
         VirtualGenealogySystem.Kill(identity, string.Format(LM.Get("death_cause_law_execution"), GetLawName(context.LawType)),
-            killer: PersonView.Of(RealmRuler(context.Kingdom)));
+            killer: PersonView.Of(RealmRuler(context.Kingdom)), executed: true);
         bool died = !identity.is_alive;
         if (died) killed++;
         if (killed > 0) OnExecutions(context, killed, kin);

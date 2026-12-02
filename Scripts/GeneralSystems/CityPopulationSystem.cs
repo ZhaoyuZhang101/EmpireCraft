@@ -1999,6 +1999,8 @@ public static class CityPopulationSystem
         extra.legion_size = extra.legion_full = 0f;
         extra.legion_population = null;
         extra.legion_home_city_id = -1L;
+        // 并回不是身故：给 ActorPatch.Die 一个"正在并回"的记号，只走并回一支(不出阁、不离派、不交头衔、不记死亡，见 PersonDeath.OnFolded)
+        long folding = PersonDeath.BeginFold(actor);
         try
         {
             actor.die(true, AttackType.Other, false, false);
@@ -2018,6 +2020,10 @@ public static class CityPopulationSystem
                 return false;
             }
             // Removal already happened: finish the population handoff once.
+        }
+        finally
+        {
+            PersonDeath.EndFold(folding);
         }
         AddBackground(home, socialClass, culture, species, ideology, 1f);
         if (origins == null) return true;

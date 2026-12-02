@@ -1603,6 +1603,30 @@ public class Empire : MetaObject<EmpireData>
         return true;
     }
 
+    // 人物身故(统一入口 PersonDeath 调，地图上有没有实体都一样；读档补扫也调)：出阁、法定爵位重议(下回帝国更新就补，不等一年)、
+    // 宠臣置空、权臣置空(专权进度一并清掉)。内阁(选帝侯、元老、宗教领袖)、法定爵位里的人不一定是本帝国的，逐个帝国查。
+    // 幕府将军、苏丹(武家执政，见 MilitaryRegency)身故不清：权臣编号清掉在那边算"被拉下马"(清君侧、天皇反杀)，
+    // 会另择一家、另开幕府；病死老死战死留着记号，月结见执政者没了照家族承袭
+    // personId 人物编号，identityId 族谱身份(没有为 -1；权臣按两样认)
+    public static void OnPersonGone(long personId, long identityId)
+    {
+        if (ModClass.EMPIRE_MANAGER == null || personId <= 0 && identityId <= 0) return;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        {
+            EmpireData state = empire?.data;
+            if (state == null || empire.IsArchived()) continue;
+            if (personId > 0)
+            {
+                if (state.CabinetMembers != null && state.CabinetMembers.Contains(personId)) empire.RemoveCabinetMember(personId);
+                if (state.legal_peerage_holders?.ContainsValue(personId) == true) state.last_legal_peerage_timestamp = -1L;
+                if (state.favourite_id == personId) state.favourite_id = -1L;
+            }
+            if ((personId > 0 && state.powerful_minister_id == personId ||
+                 identityId > 0 && state.powerful_minister_identity_id == identityId) && !MilitaryRegency.Active(empire))
+                empire.ClearPowerfulMinister();
+        }
+    }
+
     // 本朝都城相对 v(祖上帝国所在地)的方位，冠在国号前。
     // 以前 |dx| == |dy| 一律冠"后"，而两者都是 0 也算相等——祖上帝国的记录没记位置、或帝国刚 new 出来
     // _capitalCenter 还是默认值(0,0,0)时就是 0 对 0，于是剧本建国、宗室复辟成片冠"后"，

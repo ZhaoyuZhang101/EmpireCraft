@@ -284,6 +284,26 @@ public static partial class DecisionSystem
         return item != null && (def == null || item.def == def) && Cancel(item);
     }
 
+    // 人物身故(统一入口 PersonDeath 调)：他发起的那件当场失主作罢(以前等月底推进才发现发起人没了)。
+    // 正在推进的那件(结果里当场处死了发起人)不在这里作罢：记进 Superseded，推进那边照常了结(办成就算办成，
+    // 没了结的下回推进时作罢)，免得同一件既算作罢又算办成。
+    // 以他为目标、他附议的照旧由推进时按定义查(目标还在不在、附议的人不论生死)
+    public static void OnPersonGone(long personId)
+    {
+        if (personId <= 0 || Cases.Count == 0 && Pending.Count == 0) return;
+        DecisionCase item = OfPerson(personId);
+        if (item == null || !Cases.ContainsKey(item.id)) return;
+        if (ReferenceEquals(item, _stepping))
+        {
+            Superseded.Add(item.id);
+            return;
+        }
+        Drop(item, PlotOf(item));
+    }
+
+    // 正在推进(Step)的那件：结果、复核里可能当场处死发起人(见 OnPersonGone)
+    private static DecisionCase _stepping;
+
     // 立项：建谋划(发起时挑目标见定义的 Begin)，有实体的挂牌子。replace：Begin 过了再撤下手上别的(见 Displace)
     private static DecisionCase Open(PersonView person, PlotAsset def, SchemeContext ctx, bool forced, bool replace = false)
     {
@@ -350,6 +370,8 @@ public static partial class DecisionSystem
             steps++;
             item.next = now + Date.getMonthTime();
             bool closed;
+            DecisionCase outer = _stepping;
+            _stepping = item;
             try
             {
                 closed = Step(item, now);
@@ -359,6 +381,12 @@ public static partial class DecisionSystem
                 LogService.LogWarning($"[EmpireCraft][决议] {item.def} 推进出错，作罢：{exception.GetType().Name}: {exception.Message}");
                 closed = Close(item, PlotOf(item), finished: false);
             }
+            finally
+            {
+                _stepping = outer;
+            }
+            // 推进当中发起人身故记下的(见 OnPersonGone)：这一回已了结的不再留着
+            if (closed) Superseded.Remove(item.id);
             if (closed) Queue.RemoveAt(_queueCursor);
             else _queueCursor++;
         }

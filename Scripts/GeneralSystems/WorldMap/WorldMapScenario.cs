@@ -586,6 +586,8 @@ public static class WorldMapScenario
         long id = OverallHelperFunc.IdGenerator.NextId();
         if (string.IsNullOrWhiteSpace(given)) given = GivenName(id, culture, sex);
         years = Mathf.Max(0, years);
+        // 出生时刻(族谱年纪按它算，见 PersonalClanIdentity.birth_time)
+        double born = VirtualGenealogySystem.BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture ?? "", out var rule) && rule?.Unit?.is_invert == true;
         var person = new PersonalClanIdentity
         {
@@ -597,7 +599,8 @@ public static class WorldMapScenario
             virtual_since = now,
             virtual_city_id = home?.data?.id ?? -1L,
             recordedAge = years,
-            birthday = Date.getDate(now - years * 60d - UnityEngine.Random.Range(0, 12) * 5d),
+            birthday = Date.getDate(born),
+            birth_time = born,
             sex = sex,
             species = species,
             culture = culture ?? "",

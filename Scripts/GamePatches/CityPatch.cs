@@ -1283,6 +1283,8 @@ public class CityPatch : GamePatch
         _worldScanFrame = frame;
         int index = frame % WorldYearlyScans.Length;
         using (FrameProfiler.Measure(WorldYearlyScans[index].label)) WorldYearlyScans[index].scan();
+        // 名册上没有实体的人的名望年入：开轮后每帧推进(同族谱年度身故队列)，不跟上面轮流——轮一圈三十多帧，一轮常跨年少记(见 RenownSystem)
+        using (FrameProfiler.Measure("年度扫描·名册名望")) RenownSystem.TryYearlyScan();
     }
 
     public static void city_update(City __instance, float pElapsed)

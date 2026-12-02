@@ -143,17 +143,33 @@ public static class OfficeManager
     }
 
     // 纯数据官员的在任复核(纯净地图，同实体的 EmpireCraftActorCheckOffice)：下了狱、被禁锢、成了妃嫔或在位君主的配偶、
-    // 不再成年的卸任，另选他人。每分钟随清官职表走一遍
+    // 不再成年的卸任，另选他人。每分钟随清官职表走一遍。
+    // 任上的人已故(族谱身故、实体死后已移除)或查无此人的(各模式)：官位出缺、记入历任——身故时身故入口已卸任(见 PersonDeath)，
+    // 这里兜底旧档与漏网的，不再跳过死者(以前官位一直挂着死人)。君主、城主之位要实体，交原版与继承
     public static void ReviewVirtualHolders()
     {
-        if (!PureMapMode.Enabled || Offices.Count == 0) return;
+        if (Offices.Count == 0 || World.world?.units == null) return;
         foreach (OfficeObject office in Offices.Values.ToList())
         {
             if (office == null || office.actor_id <= 0) continue;
+            if (!office.RequiresBody && HolderGone(office))
+            {
+                office.RemoveActor();
+                continue;
+            }
+            if (!PureMapMode.Enabled) continue;
             PersonView holder = office.GetHolder();
             if (!holder.Virtual || office.StillServes(holder)) continue;
             office.ReleaseVirtualHolder();
         }
+    }
+
+    // 官位上记着的人不在了：地图上没有这个实体(刚死、还没移除的交给身故入口与原版)，族谱、人物表里也不在世
+    private static bool HolderGone(OfficeObject office)
+    {
+        Actor body = World.world.units.get(office.actor_id);
+        if (body != null) return false;
+        return !PersonView.Of(office.actor_id, -1L).Alive;
     }
     public static List<OfficerPowerType> AllPower = new List<OfficerPowerType>
     {
@@ -699,7 +715,13 @@ public class OfficeObject
         FactionPeople.InvalidateHolders();
     }
 
-    public void RemoveActor()
+    public void RemoveActor() => Release(keepLover: false);
+
+    // 任上的人身故(人物身故入口 PersonDeath 调)：同 RemoveActor 出缺、记历任，只是不动配偶——后宫官职卸任会断配偶，
+    // 身故时人还没死透，原版 die 随后照常算丧偶(以前死时不调 RemoveActor)
+    public void RemoveDeceased() => Release(keepLover: true);
+
+    private void Release(bool keepLover)
     {
         Actor actor = World.world.units.get(actor_id);
         if (actor == null && actor_id > 0) RetireData();
@@ -716,7 +738,7 @@ public class OfficeObject
                 actor.RecordPersonalHistory(string.Format(LM.Get("personal_history_office_left"), GetName(meta_object)));
             }
             actor.EndOffice();
-            if (officeType is > 13 and <= 22)
+            if (!keepLover && officeType is > 13 and <= 22)
             {
                 actor.lover = null;
             }
@@ -724,7 +746,7 @@ public class OfficeObject
 
 
         actor_id = -1L;
-        
+
     }
 }
 

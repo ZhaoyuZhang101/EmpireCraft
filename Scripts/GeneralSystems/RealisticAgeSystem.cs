@@ -98,15 +98,111 @@ public static class RealisticAgeSystem
         return tier;
     }
 
-    // 每年过生日查一次(RoyalHouseSystem.OnBirthday)：到了天年就寿终
-    public static bool AgeDeathDue(Actor actor)
+    // 每年过生日查一次(RoyalHouseSystem.OnBirthday)：到了天年就寿终(实体与族谱人同一套判定，见 DeathDue)
+    public static bool AgeDeathDue(Actor actor) => DeathDue(PersonView.Of(actor));
+
+    #region 老死判定：实体与族谱人同一套
+
+    // 2026-12-02 朝堂人物纯数据化 7.3(人物身故统一)：以前实体与族谱人各判各的——族谱人没有储君锚定(并回人口时锚定丢了)、
+    // 剧本保底不分是不是还在储位，关着真实年龄时每年至多死九成(实体三成五)。现在实体过生日(RoyalHouseSystem.OnBirthday)
+    // 与族谱年度身故队列(VirtualGenealogySystem，经 IsVirtualAgeDeathDue)都走这一个判定：
+    //   · 不朽(实体的特质；族谱人记下的不朽)不老死；
+    //   · 真实年龄开着：穿越元老按席位的天年；君主、储君按锚定(RoyalLifespan：成为君主储君时的年纪、即位保底、剧本开局保底，
+    //     记在族谱身份上，并回人口、落成都跟人走；族谱人只会是储君)；其余按科技时代的天年；
+    //   · 关着：原版老死法则开着时按原版寿命曲线掷，每个世界年至多 NativeYearlyCap(实体只在纯净地图、无小人模式每年生日掷一次，
+    //     有小人时原版自己查；族谱人一轮身故检查跨了几年的按年数复合，见 NativeDue)。
+    // 元老天年只认地图上的元老：元老并回人口后席位回到名册、由席位自己按天年传给子女(见 TransmigrantSystem.Yearly)，族谱人连不上席位
+    public static bool DeathDue(PersonView person)
     {
-        if (actor.hasTrait("immortal")) return false;
-        // 穿越政权的元老按席位的天年(现代人的寿数，见 TransmigrantSystem.SenatorDeathAge)
-        if (TransmigrantSystem.SenatorDeathAge(actor, out int senatorAge)) return Due(actor.getAge(), senatorAge);
-        if (RoyalHouseSystem.IsRoyal(actor)) return actor.getAge() >= RoyalLifespan(actor);
-        return Due(actor.getAge(), NaturalDeathAge(Seed(actor), MeanDeathAge(actor)));
+        if (!person.Alive) return false;
+        Actor body = person.Body;
+        PersonalClanIdentity identity = person.Identity;
+        if (body == null && (identity == null || !identity.is_alive)) return false;
+        if (body != null ? !body.isSapient() || body.hasTrait("immortal") : identity.virtual_immortal) return false;
+        if (Enabled)
+        {
+            EnsureAnchorWorld();
+            int age = person.Age;
+            // 穿越政权的元老按席位的天年(现代人的寿数，见 TransmigrantSystem.SenatorDeathAge)
+            if (body != null && TransmigrantSystem.SenatorDeathAge(body, out int senatorAge)) return Due(age, senatorAge);
+            long realm = RoyalRealm(person);
+            if (realm != NotRoyal)
+                // 记不下锚定的(既没有族谱身份也没有实体，实际碰不到)按本来的天年，同常人留宽限
+                return TryRoyalLifespan(person, realm, out int lifespan) ? age >= lifespan : Due(age, RoyalNatural(person));
+            // 这一回不在君位储位：记下中断过，再立时按那时的年纪重新锚定(先前许下的保底还在将来的不收回，见 Anchor)
+            if (identity != null && identity.royal_anchor_realm != NotRoyal) identity.royal_anchor_realm = NotRoyal;
+            return Due(age, NaturalDeathAge(Seed(person), MeanDeathAge(person)));
+        }
+        if (!OldAgeEnabled) return false;
+        if (body != null)
+        {
+            if (!CityPopulationSystem.AbstractPopulationEnabled && !PureMapMode.Enabled) return false;
+            return Math.Min(NativeYearlyCap, NativeDeathChance(body.getAge(), body.stats?["lifespan"] ?? 0f)) > UnityEngine.Random.value;
+        }
+        return NativeDue(identity);
     }
+
+    // 有族谱身份的按身份(实体与族谱人是同一个人)，没有的按单位
+    public static long Seed(PersonView person) => person.Identity?.id ?? person.Body?.id ?? person.Id;
+
+    public static float MeanDeathAge(PersonView person) =>
+        person.Body != null ? MeanDeathAge(person.Body) : person.Identity != null ? MeanDeathAge(CultureOf(person.Identity)) : NoTechMean;
+
+    // 不在君位储位
+    private const long NotRoyal = -1L;
+    // 剧本开局记下、还没查过：头一回查到在君位储位就算接着(开局时储君可能还没登记到国上)
+    private const long ScenarioRealm = -2L;
+
+    // 君主、储君：实体照 RoyalHouseSystem.IsRoyal；族谱人当不上君主，看是不是哪国的储君(立储不落成，见 KingdomExtension.GetHeirPerson)
+    public static bool IsRoyal(PersonView person) => RoyalRealm(person) != NotRoyal;
+
+    // 在哪一国的君位储位(锚定按国认接没接着)：实体是所在国(RoyalHouseSystem.IsRoyal 认的就是所在国的君主、储君)，族谱人是立他为储的国；
+    // 不在君位储位为 NotRoyal
+    private static long RoyalRealm(PersonView person)
+    {
+        if (person.Body != null) return RoyalHouseSystem.IsRoyal(person.Body) ? person.Body.kingdom?.id ?? 0L : NotRoyal;
+        return HeirKingdomOf(person.Identity)?.id ?? NotRoyal;
+    }
+
+    // 族谱人是哪国的储君(不是为空)。储君记在国家的扩展数据里(heir_identity)，按族谱身份反查：索引每帧、或立储改储后(OnHeirChanged)
+    // 重建一次(族谱年度身故队列一帧查上千人，不能每人把各国翻一遍；按帧不按世界时间，暂停时世界时间不走也照样跟上)，命中的再按 IsHeir 复核。
+    // 索引里没有、而上回查到时在储位(或剧本开局记下、保底还没到)的人逐国慢查一遍兜底：同一帧里刚立、刚改的储君不至于被当成平民、断了锚定
+    private static readonly Dictionary<long, Kingdom> HeirIndex = new();
+    private static int _heirIndexFrame = -1, _heirIndexVersion = -1, _heirVersion;
+    private static object _heirIndexToken;
+
+    // 立储、改储、撤储后调(KingdomExtension.SetHeir、RemoveHeir 等写 heir_identity 的地方)：储君索引作废
+    public static void OnHeirChanged() => _heirVersion++;
+
+    public static Kingdom HeirKingdomOf(PersonalClanIdentity person)
+    {
+        if (person == null || !person.is_alive || World.world?.kingdoms == null) return null;
+        int frame = UnityEngine.Time.frameCount;
+        // 读档时世界对象不换，帝国管理器换新的(见 SaveManagerPatch.ClearPersistentWorldState)：拿它认是不是换了世界
+        if (!ReferenceEquals(_heirIndexToken, ModClass.EMPIRE_MANAGER) || frame != _heirIndexFrame || _heirVersion != _heirIndexVersion)
+        {
+            _heirIndexToken = ModClass.EMPIRE_MANAGER;
+            _heirIndexFrame = frame;
+            _heirIndexVersion = _heirVersion;
+            HeirIndex.Clear();
+            foreach (Kingdom kingdom in World.world.kingdoms)
+            {
+                if (!LiveKingdom(kingdom)) continue;
+                long heir = kingdom.GetOrCreate().heir_identity;
+                if (heir > 0) HeirIndex[heir] = kingdom;
+            }
+        }
+        if (HeirIndex.TryGetValue(person.id, out Kingdom found) && LiveKingdom(found) && found.IsHeir(person)) return found;
+        bool scenario = person.royal_scenario_floor >= 0 && person.age < person.royal_scenario_floor;
+        if (person.royal_anchor_realm == NotRoyal && !scenario) return null;
+        foreach (Kingdom kingdom in World.world.kingdoms)
+            if (LiveKingdom(kingdom) && kingdom.IsHeir(person)) return kingdom;
+        return null;
+    }
+
+    private static bool LiveKingdom(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
+
+    #endregion
 
     // 过了天年 OverdueGraceYears 年以上的(法则刚接管、读旧档、换了文化、科技失传)每年 OverdueChance，
     // 几年里错开，不在同一年成批寿终(君主、储君另有保底，见 RoyalLifespan)
@@ -161,7 +257,7 @@ public static class RealisticAgeSystem
     // 开国补记的长子(见 VirtualGenealogySystem.EnsureFounderHouse)被立为君主、储君，天年当场从常人的七十上下
     // 掉到宗室的五十上下，已经过了，下一个年头就寿终——原版选君偏爱年长望重的人，无小人模式落成的官员二十五到五十五岁、
     // 又活到六七十，称王称帝时多半已过五十(日志里开国之君 57、67、74、80、84、101 岁)。
-    // 现在记下成为君主、储君时的年纪(锚定，ActorExtraData.royal_anchor_age)：
+    // 现在记下成为君主、储君时的年纪(锚定，记在族谱身份上 PersonalClanIdentity.royal_anchor_*；没有族谱身份的实体记在扩展数据里)：
     //   · 本来的天年(RoyalDeathAge)在保底之后的照旧；
     //   · 本来的天年已到或保底之前就到的，按"活到这个年纪的人还能活多久"另取一个(SurvivorDeathAge：同一正态分布截去
     //     锚定年纪以下的部分，按人取数)——六十岁即位余寿中位七年、七十岁五年、八十岁以上三四年，接近古人的余寿；
@@ -169,39 +265,75 @@ public static class RealisticAgeSystem
     //     资质后来定为荒淫之君(天年减十)也不至于登基当年就死；意外、暴病照旧(见 RoyalHouseSystem.Mishap)；
     //   · 没有即位那一下的(储君、旧档里在位的君主、真实年龄刚打开)：头一回年度检查时补定，保底 1~5 年按人错开，
     //     旧档里已经超龄的君主不会一读档就成批寿终；
-    //   · 不再是君主、储君一年半以上又再立的，按再立时的年纪重新锚定(年度检查每年都会看到在位的人，隔了一年半说明中间不是)。
+    //   · 上回查老死时不在这一国的君位储位(中间不在位过、换了国)又再立的，按再立时的年纪重新锚定，先前许下的保底还在将来的不收回
+    //     (2026-12-02 以前按一年半没看到在位判中断：没有实体的储君只在族谱年度身故队列里查，一轮常超过一年半，每回都当中断重锚、
+    //     保底一再往后推、老死不了，剧本开局保底也被换成一到五年；现在按国认，查老死时不在位就记下中断，见 DeathDue)；
+    //   · 剧本开局保底另记一份(royal_scenario_floor)，还在君位储位就照它(同以前没有实体的储君的开局保底)。
     // 2026-10-27 起君主、储君与常人同按科技时代定天年(见上)，只差资质加减；锚定照旧管资质减寿、超龄的人被立、
     // 旧档里在位的超龄君主(原版老死关着时没查过的)。
     // 非人类物种、长寿亚种开着真实年龄时一样按这套天年(法则说明："智慧种族按科技时代定天年")；不朽特质照旧不老死
     public const int AccessionMinYears = 3;
     private const int LateMinYears = 1, LateSpreadYears = 5;
-    // 一年 60 秒：一年半没看到在位就算中断过
+    // 没有族谱身份的实体(锚定记在扩展数据里)：一年 60 秒，一年半没看到在位就算中断过(生日每年都查，按时间判得准)
     private const double RoyalGapSeconds = 90d;
     // 取样上限：截尾正态的极端尾巴不取(至多到本时代的天年上限 MaxDeathAge，或锚定后再 15 年)
     private const int SurvivorMaxYears = 15;
 
-    public static int RoyalLifespan(Actor actor)
+    public static int RoyalLifespan(Actor actor) => RoyalLifespan(PersonView.Of(actor));
+
+    // 按人(实体与没有实体的储君同一套)
+    public static int RoyalLifespan(PersonView person) =>
+        TryRoyalLifespan(person, RoyalRealm(person), out int lifespan) ? lifespan : RoyalNatural(person);
+
+    // realm：此刻在哪一国的君位储位(见 RoyalRealm)。记不下锚定的(既没有族谱身份也没有实体)返回 false
+    private static bool TryRoyalLifespan(PersonView person, long realm, out int lifespan)
     {
-        int natural = RoyalHouseSystem.RoyalDeathAge(actor);
-        var data = actor.GetOrCreate();
+        lifespan = 0;
+        int natural = RoyalNatural(person);
+        PersonalClanIdentity identity = person.Identity;
+        if (identity != null)
+        {
+            AdoptLegacyAnchor(person, identity);
+            // 头一回，或上回查到时不在这一国的君位储位(中间不在位过、换了国)：按此刻的年纪重新锚定
+            if (identity.royal_anchor_age < 0 || identity.royal_anchor_realm != realm && identity.royal_anchor_realm != ScenarioRealm)
+                Anchor(person, false, realm);
+            identity.royal_anchor_realm = realm;
+            lifespan = Settle(Seed(person), RoyalMean(person), natural, identity.royal_anchor_age, FloorOf(identity));
+            return true;
+        }
+        // 没有族谱身份的实体：记在实体的扩展数据里，按上回看到在位的时间判中断
+        ActorExtension.ActorExtraData data = person.Body?.GetOrCreate();
+        if (data == null) return false;
         double now = World.world?.getCurWorldTime() ?? 0d;
         if (data.royal_anchor_age < 0 || data.royal_seen_at < 0d || now - data.royal_seen_at > RoyalGapSeconds)
-            Anchor(actor, false);
+            Anchor(person, false, realm);
         data.royal_seen_at = now;
-        return Settle(actor, natural, data.royal_anchor_age, data.royal_anchor_floor);
+        lifespan = Settle(Seed(person), RoyalMean(person), natural, data.royal_anchor_age, data.royal_anchor_floor);
+        return true;
     }
 
-    private static int Settle(Actor actor, int natural, int anchor, int floor)
+    private static int Settle(long seed, float royalMean, int natural, int anchor, int floor)
     {
         if (anchor < 0 || natural >= floor) return natural;
-        return Math.Max(floor, SurvivorDeathAge(actor, anchor));
+        return Math.Max(floor, SurvivorDeathAge(seed, royalMean, anchor));
     }
 
-    // 新君即位(KingdomPatch.new_emperor，读档不算)：按即位时的年纪锚定
+    // 保底到几岁：锚定的保底与剧本开局保底取大
+    private static int FloorOf(PersonalClanIdentity identity) => Math.Max(identity.royal_anchor_floor, identity.royal_scenario_floor);
+
+    // 君主、储君本来的天年与平均天年：实体照 RoyalHouseSystem(君主按资质加减)；族谱人只会是储君，同常人
+    private static int RoyalNatural(PersonView person) =>
+        person.Body != null ? RoyalHouseSystem.RoyalDeathAge(person.Body) : NaturalDeathAge(Seed(person), MeanDeathAge(person));
+
+    private static float RoyalMean(PersonView person) =>
+        person.Body != null ? RoyalHouseSystem.RoyalMeanDeathAge(person.Body) : MeanDeathAge(person);
+
+    // 新君即位(KingdomPatch.new_emperor，读档不算)：按即位时的年纪锚定(储君即位：做储君时许下的保底还在将来的不收回)
     public static void OnCrowned(Actor actor)
     {
         if (!Enabled || actor?.data == null || !actor.isAlive() || !actor.isSapient() || actor.hasTrait("immortal")) return;
-        Anchor(actor, true);
+        EnsureAnchorWorld();
+        Anchor(PersonView.Of(actor), true, actor.kingdom?.id ?? 0L);
     }
 
     // 剧本开局的君主、储君(用户 2026-11-04 转玩家"一开局皇帝就死了")：剧本写的年纪多半已近天年，只有即位保底 AccessionMinYears，
@@ -212,54 +344,139 @@ public static class RealisticAgeSystem
     public static void OnScenarioStart(Actor actor)
     {
         if (!Enabled || actor?.data == null || !actor.isAlive() || !actor.isSapient() || actor.hasTrait("immortal")) return;
-        var data = actor.GetOrCreate();
+        EnsureAnchorWorld();
         int age = actor.getAge();
+        int floor = ScenarioFloor(Seed(actor), age);
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        if (identity != null)
+        {
+            ScenarioAnchor(identity, age, floor);
+            return;
+        }
+        var data = actor.GetOrCreate();
         data.royal_anchor_age = age;
-        data.royal_anchor_floor = age + ScenarioMinYears +
-                                  (int)(Unit((ulong)Seed(actor) * 0x9FB21C651E98DF25UL + 0x165667B19E3779F9UL) * ScenarioSpreadYears);
+        data.royal_anchor_floor = floor;
         data.royal_seen_at = World.world?.getCurWorldTime() ?? 0d;
     }
 
     // 剧本开局记成族谱人的储君(没有实体，见 WorldMapScenario.RecordKin)：同实体一样的开局保底(散列种子同实体，按族谱身份)，
-    // 记在这个人的扩展数据上(PersonExtras 按人物编号，族谱里在世的虚拟族人随存档存)；虚拟族人的寿终检查照它(见 IsVirtualAgeDeathDue)。
-    // 即位落成后按即位重新锚定(见 OnCrowned)
+    // 记在族谱身份上(不为它建扩展数据)；还在储位时寿终检查照它(见 DeathDue、RoyalLifespan)，即位落成后按即位重新锚定时保底不收回
     public static void OnScenarioStart(PersonalClanIdentity person)
     {
-        if (!Enabled || person == null || !person.is_alive || !person.is_virtual || person.virtual_immortal || person.actor_id <= 0) return;
-        var data = PersonExtras.GetOrCreate(person.actor_id);
+        if (!Enabled || person == null || !person.is_alive || !person.is_virtual || person.virtual_immortal) return;
+        EnsureAnchorWorld();
         int age = person.age;
-        data.royal_anchor_age = age;
-        data.royal_anchor_floor = age + ScenarioMinYears +
-                                  (int)(Unit((ulong)person.id * 0x9FB21C651E98DF25UL + 0x165667B19E3779F9UL) * ScenarioSpreadYears);
-        data.royal_seen_at = World.world?.getCurWorldTime() ?? 0d;
+        ScenarioAnchor(person, age, ScenarioFloor(person.id, age));
     }
 
-    // 虚拟族人开局保底到几岁(没有为 -1)
-    private static int VirtualFloor(PersonalClanIdentity person) =>
-        person.actor_id > 0 && PersonExtras.Get(person.actor_id) is { } data && data.royal_anchor_age >= 0 ? data.royal_anchor_floor : -1;
+    private static int ScenarioFloor(long seed, int age) =>
+        age + ScenarioMinYears + (int)(Unit((ulong)seed * 0x9FB21C651E98DF25UL + 0x165667B19E3779F9UL) * ScenarioSpreadYears);
 
-    private static void Anchor(Actor actor, bool crowned)
+    private static void ScenarioAnchor(PersonalClanIdentity identity, int age, int floor)
     {
-        var data = actor.GetOrCreate();
-        int age = actor.getAge();
-        double now = World.world?.getCurWorldTime() ?? 0d;
+        identity.royal_anchor_age = age;
+        identity.royal_anchor_floor = floor;
+        identity.royal_anchor_realm = ScenarioRealm;
+        identity.royal_scenario_floor = floor;
+    }
+
+    // realm：此刻在哪一国的君位储位(即位时是即位的国)
+    private static void Anchor(PersonView person, bool crowned, long realm)
+    {
+        int age = person.Age;
         int years = crowned
             ? AccessionMinYears
-            : LateMinYears + (int)(Unit((ulong)actor.id * 0x9FB21C651E98DF25UL + 0xD1B54A32D192ED03UL) * LateSpreadYears);
-        // 储君即位：做储君时许下的保底不收回
-        bool continuous = data.royal_anchor_age >= 0 && data.royal_seen_at >= 0d && now - data.royal_seen_at <= RoyalGapSeconds;
+            : LateMinYears + (int)(Unit((ulong)Seed(person) * 0x9FB21C651E98DF25UL + 0xD1B54A32D192ED03UL) * LateSpreadYears);
         int floor = age + years;
-        if (continuous) floor = Math.Max(floor, data.royal_anchor_floor);
-        data.royal_anchor_age = age;
-        data.royal_anchor_floor = floor;
-        data.royal_seen_at = now;
-        int natural = RoyalHouseSystem.RoyalDeathAge(actor);
+        PersonalClanIdentity identity = person.Identity;
+        if (identity != null)
+        {
+            AdoptLegacyAnchor(person, identity);
+            // 储君即位、中断过又再立：先前许下的保底还在将来的不收回
+            if (identity.royal_anchor_age >= 0 && identity.royal_anchor_floor > age) floor = Math.Max(floor, identity.royal_anchor_floor);
+            identity.royal_anchor_age = age;
+            identity.royal_anchor_floor = floor;
+            identity.royal_anchor_realm = realm;
+            floor = FloorOf(identity);
+        }
+        else
+        {
+            ActorExtension.ActorExtraData data = person.Body?.GetOrCreate();
+            if (data == null) return;
+            if (data.royal_anchor_age >= 0 && data.royal_anchor_floor > age) floor = Math.Max(floor, data.royal_anchor_floor);
+            data.royal_anchor_age = age;
+            data.royal_anchor_floor = floor;
+            data.royal_seen_at = World.world?.getCurWorldTime() ?? 0d;
+        }
+        int natural = RoyalNatural(person);
         // 本来的天年够用的不记(每年即位的君主很多)；只记要另定的
-        if (natural >= data.royal_anchor_floor) return;
-        int settled = Settle(actor, natural, age, data.royal_anchor_floor);
-        Log($"{(crowned ? "即位" : "补定")} {Who(actor)} {age} 岁，本来天年 {natural}，" +
-            $"另定 {settled}(余寿 {settled - age} 年，至少到 {data.royal_anchor_floor})");
+        if (natural >= floor) return;
+        int settled = Settle(Seed(person), RoyalMean(person), natural, age, floor);
+        Log($"{(crowned ? "即位" : "补定")} {Who(person)} {age} 岁，本来天年 {natural}，" +
+            $"另定 {settled}(余寿 {settled - age} 年，至少到 {floor})");
     }
+
+    #region 旧档锚定搬到族谱身份上
+
+    // 2026-12-02 以前锚定记在扩展数据里(ActorExtraData.royal_anchor_*)：有族谱身份的搬到族谱身份上，扩展数据里的清掉；
+    // 没有实体的人那条扩展数据只剩编号的(当年为记剧本开局保底建的)一并删掉(见 PersonExtras.RemoveIfBlank)。
+    // 读档后头一回用到时整体搬一遍(EnsureAnchorWorld)，查到某人时再补一次(AdoptLegacyAnchor)
+    private static object _anchorWorld;
+
+    private static void EnsureAnchorWorld()
+    {
+        if (ReferenceEquals(_anchorWorld, ModClass.EMPIRE_MANAGER) || World.world == null) return;
+        // 族谱、扩展数据还没载入完：下回再搬
+        if (SpecificClanManager._globalPersonLookup.Count == 0 || PersonExtras.Count == 0) return;
+        _anchorWorld = ModClass.EMPIRE_MANAGER;
+        foreach (long id in PersonExtras.AnchoredIds())
+        {
+            ActorExtension.ActorExtraData data = PersonExtras.Get(id);
+            if (data == null || data.royal_anchor_age < 0) continue;
+            Actor actor = World.world.units?.get(id);
+            if (actor?.data != null && !actor.isRekt() && actor.isAlive())
+            {
+                // 没有族谱身份的实体照旧记在扩展数据里
+                PersonalClanIdentity own = actor.GetPersonalIdentity();
+                if (own != null) MoveLegacyAnchor(id, data, own, PersonView.Of(actor));
+                continue;
+            }
+            SpecificClanManager._actorToPersonLookup.TryGetValue(id, out PersonalClanIdentity person);
+            person ??= SpecificClanManager.PersonByActorId(id);
+            if (person == null || !person.is_alive || !person.is_virtual || person.actor_id != id) continue;
+            MoveLegacyAnchor(id, data, person, PersonView.Of(person));
+        }
+    }
+
+    private static void AdoptLegacyAnchor(PersonView person, PersonalClanIdentity identity)
+    {
+        long id = person.Body?.data?.id ?? identity.actor_id;
+        ActorExtension.ActorExtraData data = id > 0 ? PersonExtras.Get(id) : null;
+        if (data == null || data.royal_anchor_age < 0) return;
+        MoveLegacyAnchor(id, data, identity, person);
+    }
+
+    private static void MoveLegacyAnchor(long id, ActorExtension.ActorExtraData data, PersonalClanIdentity identity, PersonView person)
+    {
+        bool bodiless = person.Body == null;
+        if (identity.royal_anchor_age < 0)
+        {
+            identity.royal_anchor_age = data.royal_anchor_age;
+            identity.royal_anchor_floor = data.royal_anchor_floor;
+            // 上回看到在位不到一年半的算接着(记下此刻在哪国的君位储位)，否则下回按中断重新锚定(保底还在将来的不收回)
+            double now = World.world?.getCurWorldTime() ?? 0d;
+            bool recent = data.royal_seen_at >= 0d && now >= data.royal_seen_at && now - data.royal_seen_at <= RoyalGapSeconds;
+            identity.royal_anchor_realm = recent ? RoyalRealm(person) : NotRoyal;
+            // 以前没有实体的人扩展数据里的锚定只有剧本开局保底一种(旧 OnScenarioStart(族谱人)，在储位就照它)
+            if (bodiless) identity.royal_scenario_floor = Math.Max(identity.royal_scenario_floor, data.royal_anchor_floor);
+        }
+        data.royal_anchor_age = -1;
+        data.royal_anchor_floor = -1;
+        data.royal_seen_at = -1d;
+        if (bodiless) PersonExtras.RemoveIfBlank(id);
+    }
+
+    #endregion
 
     // 活到 anchor 岁的人的天年：正态 N(平均天年, LifespanSd) 截去 anchor 以下，按人(与锚定年纪)取一个上尾概率
     public static int SurvivorDeathAge(Actor actor, int anchor) =>
@@ -333,16 +550,30 @@ public static class RealisticAgeSystem
 
     // 真实年龄关着时只剩原版的老死检查，原版只在人物空闲时查(Actor.checkNaturalDeath)，纯净地图、无小人模式下几乎查不到：
     // 存档里关着真实年龄的世界，皇帝在位七八十年、一百零二年的都有(实体活到一两百岁)。这两种模式下每年过生日照原版的
-    // 曲线(寿命按亚种基因与特质，超过寿命后逐年升高，这里每年至多三成五)掷一次，与虚拟族人一样(见 IsVirtualAgeDeathDue)；
-    // 有小人的普通模式原版自己查得到，不另掷。每年至多 NativeYearlyCap：旧档里早已活过寿命一大截的不在头一年成批老死
+    // 曲线(寿命按亚种基因与特质，超过寿命后逐年升高，这里每年至多三成五)掷一次，与虚拟族人一样(见 DeathDue)；
+    // 有小人的普通模式原版自己查得到，不另掷。每年至多 NativeYearlyCap(族谱人同一上限，以前是九成)：
+    // 旧档里早已活过寿命一大截的不在头一年成批老死
     private const float NativeYearlyCap = 0.35f;
 
-    public static bool NativeAgeDeathDue(Actor actor)
+    public static bool NativeAgeDeathDue(Actor actor) => !Enabled && DeathDue(PersonView.Of(actor));
+
+    // 族谱人：族谱年度身故检查一轮可能跨了几年(族谱大、游戏快时)，按距上回掷的年数复合 1-(1-p)^年数(p 每年至多 NativeYearlyCap)，
+    // 同实体每年一掷；同一年里再查不再掷。还没过寿命的(p 为 0)不记年份，免得人人存一笔
+    private const int NativeCompoundMaxYears = 10;
+
+    private static bool NativeDue(PersonalClanIdentity identity)
     {
-        if (Enabled || !OldAgeEnabled || actor?.data == null || !actor.isSapient() || actor.hasTrait("immortal")) return false;
-        if (!CityPopulationSystem.AbstractPopulationEnabled && !PureMapMode.Enabled) return false;
-        float lifespan = actor.stats?["lifespan"] ?? 0f;
-        return Math.Min(NativeYearlyCap, NativeDeathChance(actor.getAge(), lifespan)) > UnityEngine.Random.value;
+        // 旧存档、虚拟出生的子女没记下寿命：按物种补上。以前读物种资产上的 lifespan，原版寿命其实写在亚种基因里、
+        // 物种资产上是 0，按原版 0 即不老死，关了真实年龄时这些虚拟族人活到两三百岁还在议立新君的名单里
+        if (!(identity.virtual_native_lifespan > 0f)) identity.virtual_native_lifespan = SpeciesLifespan(identity.species);
+        float chance = Math.Min(NativeYearlyCap, NativeDeathChance(identity.age, identity.virtual_native_lifespan ?? 0f));
+        if (chance <= 0f) return false;
+        int year = World.world == null ? 0 : Date.getCurrentYear();
+        int last = identity.native_death_year;
+        if (last == year) return false;
+        int years = last >= 0 && last < year ? Math.Min(NativeCompoundMaxYears, year - last) : 1;
+        identity.native_death_year = year;
+        return 1d - Math.Pow(1d - chance, years) > UnityEngine.Random.value;
     }
 
     #endregion
@@ -359,6 +590,14 @@ public static class RealisticAgeSystem
         return $"{actor.getName()}({realm}{role})";
     }
 
+    // 没有实体的只会是储君
+    private static string Who(PersonView person)
+    {
+        if (person.Body != null) return Who(person.Body);
+        Kingdom kingdom = HeirKingdomOf(person.Identity);
+        return $"{person.Name}({(kingdom?.data == null ? "" : kingdom.GetKingdomName())}储君，无实体)";
+    }
+
     // 君主、储君老死时记一行：享年、天年怎么定的
     public static void LogRoyalDeath(Actor actor, string source)
     {
@@ -369,11 +608,22 @@ public static class RealisticAgeSystem
             Log($"寿终 {Who(actor)} 享年 {age}，真实年龄关着，按原版寿命 {Math.Round(actor.stats?["lifespan"] ?? 0f)}({source})");
             return;
         }
-        var data = actor.GetOrCreate();
         int natural = RoyalHouseSystem.RoyalDeathAge(actor);
-        int settled = Settle(actor, natural, data.royal_anchor_age, data.royal_anchor_floor);
-        string anchor = data.royal_anchor_age < 0 ? "未锚定"
-            : $"{data.royal_anchor_age} 岁锚定，保底到 {data.royal_anchor_floor}";
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        int anchorAge, floor;
+        if (identity != null)
+        {
+            anchorAge = identity.royal_anchor_age;
+            floor = FloorOf(identity);
+        }
+        else
+        {
+            var data = actor.GetOrCreate();
+            anchorAge = data.royal_anchor_age;
+            floor = data.royal_anchor_floor;
+        }
+        int settled = Settle(Seed(actor), RoyalHouseSystem.RoyalMeanDeathAge(actor), natural, anchorAge, floor);
+        string anchor = anchorAge < 0 ? "未锚定" : $"{anchorAge} 岁锚定，保底到 {floor}";
         Log($"寿终 {Who(actor)} 享年 {age}，本来天年 {natural}，定下的天年 {settled}，{anchor}({source})");
     }
 
@@ -404,19 +654,9 @@ public static class RealisticAgeSystem
         person.virtual_immortal = actor.hasTrait("immortal");
     }
 
-    // 真实年龄开着时按科技时代的天年(与实体同一个散列，见 Seed)，不看原版老死法则；关着时照原版
-    public static bool IsVirtualAgeDeathDue(PersonalClanIdentity person)
-    {
-        if (person.virtual_immortal) return false;
-        // 剧本开局的保底(没有实体的储君，见 OnScenarioStart(PersonalClanIdentity))没过不寿终
-        if (person.age < VirtualFloor(person)) return false;
-        if (Enabled) return Due(person.age, NaturalDeathAge(person.id, MeanDeathAge(CultureOf(person))));
-        if (!OldAgeEnabled) return false;
-        // 旧存档、虚拟出生的子女没记下寿命：按物种补上。以前读物种资产上的 lifespan，原版寿命其实写在亚种基因里、
-        // 物种资产上是 0，按原版 0 即不老死，关了真实年龄时这些虚拟族人活到两三百岁还在议立新君的名单里
-        if (!(person.virtual_native_lifespan > 0f)) person.virtual_native_lifespan = SpeciesLifespan(person.species);
-        return NativeDeathChance(person.age, person.virtual_native_lifespan ?? 0f) > UnityEngine.Random.value;
-    }
+    // 族谱年度身故队列(VirtualGenealogySystem.CheckDeath)：同实体一个判定(见 DeathDue)——真实年龄开着按科技时代的天年
+    // (与实体同一个散列)，储君按锚定与剧本保底；关着照原版寿命曲线，每个世界年至多 NativeYearlyCap(一轮跨几年的复合，见 NativeDue)
+    public static bool IsVirtualAgeDeathDue(PersonalClanIdentity person) => person != null && DeathDue(PersonView.Of(person));
 
     private const float FallbackLifespan = 100f;
     private static readonly Dictionary<string, float> LifespanBySpecies = new();

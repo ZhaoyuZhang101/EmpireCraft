@@ -438,6 +438,8 @@ public static class DataManager
         }
         NomadFeudalismSystem.RepairAfterLoad();
         OfficeManager.Prune();
+        // 族谱已故却还挂在官位、派系、内阁、法定爵位、权臣宠臣上的人(旧版族谱身故不收尾留下的)：补办收尾(见 PersonDeath)
+        Guarded("身故收尾补扫", PersonDeath.SweepAfterLoad);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER
                      .Where(value => value != null && !value.IsArchived() && !value.isRekt()).ToList())
         {
