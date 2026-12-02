@@ -113,6 +113,18 @@ public static class EmpireCraftQuantumSpriteLibrary
             render_gameplay = true,
             color = new Color(0.4f, 0.4f, 1f, 0.9f)
         });
+        // 纯净地图的谋划图标：同原版 "plots"(同一预制件、同样大小与画法)，只是画在发起国都城的中央，不跟人走
+        AssetManager.quantum_sprites.add(new QuantumSpriteAsset
+        {
+            id = "empirecraft_scheme_plots",
+            id_prefab = "p_plot",
+            base_scale = 0.3f,
+            render_map = true,
+            render_gameplay = true,
+            selected_city_scale = true,
+            draw_call = DrawSchemePlots,
+            default_amount = 10
+        });
         AssetManager.quantum_sprites.add(new QuantumSpriteAsset
         {
             id = "empire_line",
@@ -414,6 +426,44 @@ private static void DrawEmpireCraftOccupiedZones(QuantumSpriteAsset pAsset)
             }
         }
     }
+    // 纯净地图下的谋划图标(用户 2026-12-02)：朝堂人物多半没有实体，原版牌子挂不上、图标也就没了。模组谋划在办的，
+    // 照原版谋划图标的图、画法与大小(QuantumSpriteLibrary.drawPlotIcon)画在发起国都城的中央，不跟人走、不为显示落成实体；
+    // 一国同时办几件只画一件(进度最高的)，没有都城的国不画。有小人的模式照旧挂原版牌子，这里不画
+    private static readonly Dictionary<long, (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase item, float progress)> _schemeIcons = new();
+
+    private static void DrawSchemePlots(QuantumSpriteAsset pAsset)
+    {
+        if (!PureMapMode.Enabled || !PlayerConfig.optionBoolEnabled("marks_plots") || World.world?.kingdoms == null) return;
+        _schemeIcons.Clear();
+        foreach (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase item in EmpireCraft.Scripts.GeneralSystems.Decisions.Schemes.All())
+        {
+            if (item == null || item.realm < 0 || string.IsNullOrEmpty(item.def)) continue;
+            float progress = item.effort > 0f ? Mathf.Clamp01(item.progress / item.effort) : 0f;
+            if (_schemeIcons.TryGetValue(item.realm, out var shown) && shown.progress >= progress) continue;
+            _schemeIcons[item.realm] = (item, progress);
+        }
+        foreach (KeyValuePair<long, (EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase item, float progress)> entry in _schemeIcons)
+        {
+            Kingdom realm = World.world.kingdoms.get(entry.Key);
+            City capital = realm?.data != null && !realm.isRekt() ? realm.capital : null;
+            if (capital?.data == null || capital.isRekt() || capital.city_center.x == Globals.POINT_IN_VOID_2.x) continue;
+            if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(realm)) continue;
+            if (capital.getTile()?.zone?.visible != true) continue;
+            PlotAsset def = AssetManager.plots_library.get(entry.Value.item.def);
+            if (string.IsNullOrEmpty(def?.path_icon)) continue;
+            Sprite icon = SpriteTextureLoader.getSprite(def.path_icon);
+            if (icon == null) continue;
+            Vector3 pos = capital.city_center;
+            pos.y += 5.5f * QuantumSpriteLibrary.getCameraScaleZoomMultiplier(pAsset) * capital.mark_scale_effect;
+            QuantumSprite sprite = QuantumSpriteLibrary.drawQuantumSprite(pAsset, pos, null, null, capital, null, 1f);
+            sprite.setSprite(icon);
+            CircleIconShaderMod shader = sprite.GetComponent<CircleIconShaderMod>();
+            if (shader == null) continue;
+            shader.sprite_renderer_with_mat.sprite = icon;
+            shader.setShaderVal(entry.Value.progress);
+        }
+    }
+
     public static bool ShowEmpireZones(bool pCheckOnlyOption = false)
     {
         return EmpireCraftMetaTypeLibrary.empire.isActive(pCheckOnlyOption);

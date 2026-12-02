@@ -253,6 +253,18 @@ public static class ScenarioEventSystem
         return person.Identity != null && _reservedNow.Contains(person.Identity.id);
     }
 
+    // 按人(同 IsScripted(Actor))：有实体的同上；没有实体的按人物编号、族谱身份认剧本点名、戏没演完的人
+    public static bool IsScripted(PersonView person)
+    {
+        if (person.Body != null) return IsScripted(person.Body);
+        if (!person.Exists) return false;
+        if (IsReserved(person)) return true;
+        if (_state == null || _plot.Count == 0 && _plotActors.Count == 0) return false;
+        int years = YearsSinceStart();
+        if (_plotActors.Count > 0 && person.Id > 0 && ScenarioPlotRules.Protected(_plotActors, person.Id, years)) return true;
+        return person.Identity != null && _plot.Count > 0 && ScenarioPlotRules.Protected(_plot, person.Identity.id, years);
+    }
+
     // 起了事(起兵、投奔、立傀儡)的人这件事里就不再算等着(部将当场能统兵；整件事做完照进度重算)
     private static void Unreserve(PersonView person)
     {

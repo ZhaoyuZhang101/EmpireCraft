@@ -2763,9 +2763,22 @@ public class Empire : MetaObject<EmpireData>
 
         if (EmpireClan == null || EmpireClan.isRekt())
         {
-            EmpireClan = CoreKingdom.getKingClan();
-            data.empire_clan = EmpireClan?.data?.id ?? -1L;
-            repaired = true;
+            // 君主改纯数据的国里原版 king 为空，getKingClan 恒为空：照王族的原版氏族(见 KingdomRulers.RoyalClanOf)；
+            // 王族一个实体都没有时氏族本就为空，这不算修复——以前每回 checkActive 都记一次"已重置并修复"(纯净地图下几个帝国周期性刷屏)
+            if (KingdomRulers.DataMode(CoreKingdom))
+            {
+                Clan royal = KingdomRulers.RoyalClanOf(CoreKingdom);
+                long royalId = royal?.data?.id ?? -1L;
+                if (royal != EmpireClan || data.empire_clan != royalId) repaired = true;
+                EmpireClan = royal;
+                data.empire_clan = royalId;
+            }
+            else
+            {
+                EmpireClan = CoreKingdom.getKingClan();
+                data.empire_clan = EmpireClan?.data?.id ?? -1L;
+                repaired = true;
+            }
         }
 
         if (Religion == null || Religion.isRekt())
@@ -5687,7 +5700,11 @@ public class Empire : MetaObject<EmpireData>
             if (local != null) return local;
         }
 
-        Actor royal = CoreKingdom?.getKingClan()?.getUnits()?.FirstOrDefault(IsEligible);
+        // 君主改纯数据的国里原版 king 为空、getKingClan 取不到：照王族的原版氏族(见 KingdomRulers.RoyalClanOf)。
+        // 以前剧本开局按法理分封(莫卧儿十块只封出两块、日本一块没封)多半卡在这里
+        Clan royalClan = CoreKingdom?.getKingClan() ??
+                         (CoreKingdom != null && KingdomRulers.DataMode(CoreKingdom) ? KingdomRulers.RoyalClanOf(CoreKingdom) : null);
+        Actor royal = royalClan?.getUnits()?.FirstOrDefault(IsEligible);
         if (royal != null) return royal;
         // 纯净地图下宗室多是虚拟族人(原版氏族的单位里没有)：只封宗室的政体以前常年封不出去。
         // 皇族世系里在本帝国的成年族人按亲疏(兄弟、皇子在前)、长幼挑一位落成
@@ -5711,7 +5728,11 @@ public class Empire : MetaObject<EmpireData>
             }
         }
         if (!createAdministration && regime?.enfeoff_only_royal == true) return null;
-        return getUnits().FirstOrDefault(IsEligible) ?? capital?.getUnits()?.FirstOrDefault(IsEligible);
+        Actor unit = getUnits().FirstOrDefault(IsEligible) ?? capital?.getUnits()?.FirstOrDefault(IsEligible);
+        if (unit != null || createAdministration || !PureMapMode.Enabled) return unit;
+        // 纯净地图下城里、帝国里几乎没有实体(第 7 期：朝堂人物都是纯数据)，封给外姓的封国以前一个人都找不到、封不出去：
+        // 由治所的城主受封(这时落成，封不成由调用方按 fresh 并回)
+        return CityLeaderSummon.Take(capital, IsEligible, out fresh);
     }
 
     private void RecordAutomaticPartition(Actor ruler, Kingdom kingdom, KingdomTitle title,

@@ -535,7 +535,7 @@ public static partial class DecisionSystem
         ctx.Write(item);
         Plot plot = PlotOf(item);
         if (plot != null && body.plot == plot) return plot;
-        plot = Hang(item, PersonView.Of(body));
+        plot = Hang(item, PersonView.Of(body), required: true);
         if (plot != null) Show(item, plot, World.world.getCurWorldTime());
         return plot;
     }

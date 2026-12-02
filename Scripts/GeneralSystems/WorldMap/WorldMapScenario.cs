@@ -3249,8 +3249,12 @@ public static class WorldMapScenario
     private static void Shogunate(PlannedPolity polity)
     {
         Empire empire = polity.kingdom?.GetEmpire();
-        Actor shogun = polity.kingdom.RulerBody();
-        if (empire != null && shogun != null && MilitaryRegency.Appoint(empire, shogun)) return;
+        // 将军是成员国(江户)的君主：纯净地图下君主是纯数据人(RulerBody 恒空，以前日本开局幕府立不起来)，就任这一刻落成，办完并回
+        bool fresh = false;
+        Actor shogun = polity.kingdom == null ? null : KingdomRulerSummon.Take(polity.kingdom, null, out fresh);
+        bool done = empire != null && shogun != null && MilitaryRegency.Appoint(empire, shogun);
+        if (shogun != null) KingdomRulerSummon.Release(shogun, fresh);
+        if (done) return;
         LogService.LogInfo($"[EmpireCraft][世界地图] {polity.name} 就任将军没成：帝国 {empire?.GetEmpireName() ?? "无"}，" +
                            $"政体 {empire?.CoreKingdom?.GetRegime()?.type}，君主 {shogun?.getName() ?? "无"}");
     }

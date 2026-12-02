@@ -1302,7 +1302,18 @@ public static partial class CorpsSystem
         if (!Enabled || kingdom?.data == null || kingdom.isRekt() || kingdom.isNeutral() ||
             Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) return 0f;
         if (reset)
+        {
             foreach (CorpsData corps in Of(kingdom).Where(corps => corps.order_id < 0).ToList()) Disband(kingdom, corps);
+            // 搭局那几个月记下的欠饷不算(纯净地图)：开局国库是编完军才按军饷发的(见 WorldMapScenario.SeedTreasuries)，
+            // 搭局期间成员国有兵没钱，欠饷标记一直挂着，Mobilize 见欠饷一个军也不编(share <= 0 || unpaid)，
+            // 编不出军 → 军饷为 0 → 开局国库也不给 → 头一年军费系数个位数、各省兵全裁光(明清鼎革湖广 1/1、奥斯曼诸藩 0/0)
+            if (PureMapMode.Enabled)
+            {
+                var pay = kingdom.GetOrCreate();
+                pay.corps_pay_shortfall = 0f;
+                pay.corps_unpaid_months = 0;
+            }
+        }
         Mobilize(kingdom, World.world.getCurWorldTime());
         foreach (CorpsData corps in Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0 && corps.strength < corps.full).ToList())
             Reinforce(kingdom, corps, corps.full - corps.strength);

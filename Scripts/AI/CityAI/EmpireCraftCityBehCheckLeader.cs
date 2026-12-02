@@ -28,6 +28,15 @@ public class EmpireCraftCityBehCheckLeader : GameAICityBase
         if (CityLeaders.DataMode(pCity))
         {
             PersonView leader = pCity.LeaderPerson();
+            // 统着军的、等着起事的(以前按人选城主挑到的，见 OfficeSelector.SpokenFor)：卸去城主放回去，下面另补。
+            // 剧本点名、名将而不统军的不卸——剧本让一部分名将坐镇本城(祖大寿守锦州)，旧档里分不出是剧本安排还是选官挑中的
+            if (leader.Exists && !leader.IsKing &&
+                (EmpireCraft.Scripts.GeneralSystems.CorpsSystem.IsGeneral(leader) ||
+                 EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(leader)))
+            {
+                CityLeaders.Vacate(pCity);
+                leader = pCity.LeaderPerson();
+            }
             if (leader.Exists) pCity.SetPersonalIdentity(leader.Identity);
             else CityPopulationSystem.EnsureLeader(pCity);
             return BehResult.Continue;

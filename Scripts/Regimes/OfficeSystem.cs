@@ -398,10 +398,12 @@ public class OfficeObject
     // (认不出是哪种，读档时已当场挂回，见 CityLeaders.ReattachOffices)；军中官职、中枢(含后宫)不要实体(2026-12-01 第 7 期)，
     // 纯净地图下城主之位也不要(2026-12-02 第 7 期第 4 步：城主是纯数据人，原版 City.leader 留空，见 CityLeaders)
     // 君主之位在"君主改纯数据"的国里也不要(2026-12-02 第 7 期第 5 步：君主是国官职的任上者，原版 Kingdom.king 留空，见 KingdomRulers.DataMode)
+    [JsonIgnore]
     public bool RequiresBody => is_local && !(meta_object is Army) && !(meta_object is City seat && CityLeaders.DataMode(seat)) &&
                                 !(meta_object is Kingdom realm && KingdomRulers.DataMode(realm));
 
     // 这条官职是哪国的君主之位(不是君位为空)。读档后国官职当场挂回(见 KingdomRulers.ReattachOffices)，挂回前认不出
+    [JsonIgnore]
     public Kingdom ThroneRealm => is_local && meta_object is Kingdom realm && realm.GetOffice() == this ? realm : null;
 
     // 按人认的门槛(同 Accepts(Actor))：有实体的照实体；没有实体的只任不要实体的官位，按族谱判——在世、成年、
@@ -438,6 +440,7 @@ public class OfficeObject
     }
 
     // 官位本身收不收没有实体的新人(选官先判这一层再记新人入谱，免得谁都任不上的官缺每轮记一位)：不要实体、不归古战争兼容模组管
+    [JsonIgnore]
     public bool OpenToRecruits => !RequiresBody && !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
 
     // 妃嫔，或在位君主的配偶(族谱上)

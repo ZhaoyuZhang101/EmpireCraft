@@ -459,8 +459,11 @@ public static partial class DecisionSystem
         Math.Max(LapseMinMonths, (int)Math.Ceiling(item.effort / Pace(person) * LapseFactor));
 
     // 有实体的发起人挂一块牌子(只为显示；身上已挂着别的谋划就不挂)，目标、名字照谋划数据写上
-    private static Plot Hang(DecisionCase item, PersonView person)
+    // required：结果里原版流程要读牌子(见 Schemes.PlateFor)，纯净地图下也挂
+    private static Plot Hang(DecisionCase item, PersonView person, bool required = false)
     {
+        // 纯净地图只为显示的牌子不挂：谋划图标由本国都城中央画(见 EmpireCraftQuantumSpriteLibrary.DrawSchemePlots，不跟人走)
+        if (PureMapMode.Enabled && !required) return null;
         Actor body = person.Body;
         PlotAsset def = Def(item.def);
         if (body?.data == null || def == null || World.world?.plots == null) return null;
@@ -511,6 +514,10 @@ public static partial class DecisionSystem
         Actor author = plot.getAuthor();
         if (author?.data != null && author.plot != null && author.plot != plot) return;
         plot.finishPlot(state, author?.data != null && !author.isRekt() && author.isAlive() ? author : null);
+        // 原版 finishPlot 只让名册(units)里的人离开牌子，名册要等谋划管理器下一轮刷新才收进新挂牌子的发起人：
+        // 刚挂上就了结的(同一月里挂牌、办成或作罢)发起人身上还留着这块牌子，牌子回收后原版人物 AI 的
+        // BehCheckPlotBase.shouldRetry 读到已回收的谋划(资产为空)就报空引用(一局上百次)。这里补一次离开
+        if (author?.data != null && author.plot == plot) author.leavePlot();
     }
 
     private static bool Close(DecisionCase item, Plot plot, bool finished, bool quiet = false)

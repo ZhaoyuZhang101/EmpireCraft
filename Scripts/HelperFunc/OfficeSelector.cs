@@ -202,6 +202,14 @@ public static class OfficeSelector
         }
         // 等着起事的剧本人物不任官(没有实体的按族谱身份认)
         if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
+        // 城主不挑剧本点名的人、名将名臣、在任统领(见 SpokenFor)；挑中了换一位，挑不出就记新人
+        if (pick.Exists && office.is_local && office.meta_object is City && SpokenFor(pick))
+        {
+            City seat = (City)office.meta_object;
+            pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
+                .Where(person => (!office.select_from_local || person.City == seat) && !SpokenFor(person) &&
+                                 Fits(person, office, kingdom)).ToList(), kingdom);
+        }
         if (pick.Exists && !office.Accepts(pick)) pick = default;
         // 城主不由军人兼任(同有小人模式选中士兵换文官)：上面各挑法先看地图上现成的人，不筛统领与征召兵
         if (pick.Body != null && office.is_local && office.meta_object is City &&
@@ -272,6 +280,10 @@ public static class OfficeSelector
         }
         // 等着起事的剧本人物不即位(没有实体的按族谱身份认)
         if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
+        // 行省(行政区)的主政同城主：不挑剧本点名的人、名将名臣、在任统领(见 SpokenFor)，换一位，挑不出就记新人
+        if (pick.Exists && kingdom.IsAdministrativeKingdomType() && SpokenFor(pick))
+            pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
+                .Where(person => !SpokenFor(person) && Fits(person, office, kingdom)).ToList(), kingdom);
         // 华夏一系的君主国不立女主(同实体那条路换 MaleRuler)：换本国一位够格的男子，没有就记一位新人(新人都是男子)
         bool maleOnly = regime != null && RegimeManager.IsMonarchy(regime.type) &&
                         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(kingdom);
@@ -323,6 +335,13 @@ public static class OfficeSelector
         if (eunuch && person.Exists) person.AddTrait(CliqueSystem.EunuchTrait);
         return person;
     }
+
+    // 另有戏份的人(纯净地图按人选城主、行省主政时不挑，2026-12-02 明清鼎革：卢象升、洪承畴被挑去当了省主，统不了军，
+    // 剧本"某某之死"成了省主身故)：剧本点名、戏没演完的；名将名臣；在任统领(含挂名统领)
+    internal static bool SpokenFor(PersonView person) =>
+        person.Exists && (EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsScripted(person) ||
+                          EmpireCraft.Scripts.GeneralSystems.CorpsSystem.IsGeneral(person) ||
+                          FamousTalentSystem.IsFamous(person));
 
     // 能补这个官位的人：在世、成年、不是君主城主、不在任；地图上的照实体判(同原来各挑法)，没有实体的按族谱判
     private static bool Fits(PersonView person, OfficeObject office, Kingdom kingdom)
