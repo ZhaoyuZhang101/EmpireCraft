@@ -208,13 +208,26 @@ public static class TitleHolders
         var result = new List<long>();
         Kingdom home = KingdomRulers.RealmOf(person);
         long main = home?.GetOrCreate()?.MainTitle ?? -1L;
+        // 不是君主的人(官员、宗室、世家子弟，问的绝大多数)名下只可能有两种头衔：头衔上按族谱身份记着他的；主人实体还在的(少见，照旧细认)。
+        // 记在某国名下、跟君位走的头衔轮不到他，不必逐块认主人——认一块要翻族谱、官职表、各国名下的头衔表，
+        // 一两百块头衔逐块认，问一个人一回就上百微秒，而入派、封爵、朋党立场是逐人问的(2026-12-07 核心计时：帝国检查、定类别、天命检查因此各贵一倍)
+        long plain = home == null ? person.Identity?.id ?? -1L : -1L;
         foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
         {
-            if (title?.data == null || title.isRekt() || !Owns(person, title)) continue;
+            if (title?.data == null || title.isRekt()) continue;
+            if (plain > 0L && title.data.owner_identity != plain && !HasLiveBody(title)) continue;
+            if (!Owns(person, title)) continue;
             if (title.id == main) result.Insert(0, title.id);
             else result.Add(title.id);
         }
         return result;
+    }
+
+    // 头衔上记着的主人实体还在(Owner 的第 1 条)
+    private static bool HasLiveBody(KingdomTitle title)
+    {
+        Actor body = title.OwnerBodyRaw;
+        return body?.data != null && !body.isRekt() && body.isAlive();
     }
 
     // 想要的法理(求而未得，见 AddAcquireTitle)：按人物编号记在扩展数据里

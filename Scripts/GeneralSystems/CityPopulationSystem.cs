@@ -2817,8 +2817,11 @@ public static class CityPopulationSystem
 
     // 每座城至少保有这么多户背景人口：城里永远有人，可以随时补位城主、官员
     private const float MinimumHouseholds = 1f;
-    // 城主补位失败后隔多久(世界时间秒)再试，免得每帧都跑选官
+    // 城主补位隔多久(世界时间秒)查一回，免得每帧都按人认一遍城主
     private const double LeaderRetrySeconds = 1d;
+    // 选过一遍官还是没补上的(城里出不了人、起不出名……)：隔一个月再选。整套选官一次几百微秒，
+    // 补不上的城以前每秒重选一遍(明清剧本几十座城，核心里城主补位九成多的开销是这样落空的)
+    private const double LeaderFailedRetrySeconds = 5d;
     private static readonly Dictionary<City, double> LeaderRetryAt = new();
 
     // 背景人口不足保底时补足：按现有人口组(没有背景人口就按名人)的构成补，一个人口组都没有时按城市的物种、主流文化补
@@ -2919,6 +2922,7 @@ public static class CityPopulationSystem
             {
                 EnsureFloor(city);
                 CityLeaders.Fill(city);
+                if (!city.HasLeaderPerson()) LeaderRetryAt[city] = now + LeaderFailedRetrySeconds;
             }
             catch (Exception exception)
             {

@@ -193,7 +193,10 @@ public static class PersonRecruit
     private static string Borrowed(City home, MetaType type, long id, ActorSex sex)
     {
         Actor template = home.LeaderBody() ?? home.kingdom?.RulerBody();
-        if (template?.data == null || template.isRekt()) return null;
+        // 城主、君主也没有实体(纯数据人)：借这座城、这个国的原版文化对象的字表起
+        if (template?.data == null || template.isRekt())
+            return CultureService.GenerateNativeName(home.culture, type, id, sex) ??
+                   CultureService.GenerateNativeName(home.kingdom?.culture, type, id, sex);
         try
         {
             string generated = template.generateName(type, id, sex);

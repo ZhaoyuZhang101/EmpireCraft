@@ -1247,15 +1247,35 @@ public static class CultureService
 
     /// <summary>
     /// 现场按目标文化生成一个新地名（纯生成，不落地保存也不修改任何对象状态），
-    /// 找不到该文化的任何存活单位可供借用时返回 null。人名要传性别(不传原版随手定男女，男丁会取成女名)。
+    /// 找不到该文化的任何存活单位可供借用时直接按这个文化的原版文化对象起(见 GenerateNativeName)，连文化对象也没有才返回 null。
+    /// 人名要传性别(不传原版随手定男女，男丁会取成女名)。
     /// </summary>
     public static string GenerateCulturalName(MetaType metaType, long id, string culture, ActorSex sex = ActorSex.None)
     {
         Actor templateActor = FindCultureTemplateActor(culture);
-        if (templateActor == null) return null;
+        // 地图上没有这个文化的实体(纯净地图下城里没有小人，君主、城主、官员多是纯数据人)：以前起不出名，
+        // 记新人入谱(PersonRecruit、挂名统领)就一直落空——这些文化的城永远补不上城主，还每秒重选一遍官(2026-12-07 核心对照查出)
+        if (templateActor == null) return IsValidCulture(culture) ? GenerateNativeName(CachedNativeCulture(culture), metaType, id, sex) : null;
         string generated;
         try { generated = templateActor.generateName(metaType, id, sex); }
         catch { return null; }
+        return string.IsNullOrWhiteSpace(generated) ? null : generated;
+    }
+
+    // 不借实体，直接按原版文化对象的字表起名：实体起名(Actor.generateName)用的也是他那个文化的这份字表，种子照它的算法给
+    public static string GenerateNativeName(Culture native, MetaType metaType, long id, ActorSex sex = ActorSex.None)
+    {
+        if (native?.data == null || native.isRekt() || World.world?.map_stats == null) return null;
+        string generated;
+        try
+        {
+            generated = native.getOnomasticData(metaType)?.generateName(sex, 0,
+                id + World.world.map_stats.life_dna + metaType.GetHashCode());
+        }
+        catch
+        {
+            return null;
+        }
         return string.IsNullOrWhiteSpace(generated) ? null : generated;
     }
 

@@ -49,68 +49,84 @@ public class WarTargetPatch : GamePatch
             __result = null;
             return;
         }
-        if (GeneralSystems.DeJureAgenda.Enabled)
+        // 近邻里合条件的各国只筛一遍，四样挑法(占着本国法理城的、占着帝国法理里城的、同一天下的、照常就近)各记最近的一个。
+        // 以前四样各筛一遍、每遍逐国重量一回"挨不挨着"(逐城翻邻城、量水师辐射)，独立王国的君主想一回开战要三五十毫秒
+        // (性能诊断日志 [决议·慢] kingdom_declare_war 30~85 ms，2026-12-05)
+        bool claims = GeneralSystems.DeJureAgenda.Enabled;
+        bool unifies = GeneralSystems.UnificationDrive.Of(pInitiatorKingdom) > 0f;
+        NearestNeighbourTargets(pInitiatorKingdom, claims, unifies, out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any);
+        if (claims && (claim ?? core) != null)
         {
-            Kingdom claim = NearestNeighbourTarget(pInitiatorKingdom, claimsOnly: true) ??
-                            NearestNeighbourTarget(pInitiatorKingdom, coreOnly: true);
-            if (claim != null)
-            {
-                __result = claim;
-                return;
-            }
+            __result = claim ?? core;
+            return;
         }
         // 有统一倾向的文化：同样的条件下先打同一天下的邻国(见 UnificationDrive)，没有合适的再照常挑
-        if (GeneralSystems.UnificationDrive.Of(pInitiatorKingdom) > 0f)
+        if (unifies && kin != null)
         {
-            Kingdom kin = NearestNeighbourTarget(pInitiatorKingdom, realmOnly: true);
-            if (kin != null)
-            {
-                __result = kin;
-                return;
-            }
+            __result = kin;
+            return;
         }
         // 姻亲、通好、扶立、共事部落、统一战线、兄弟之国、岁币朝贡、封建上下级等不打(见 WarGate.Forbidden)；
         // 没有雄主在位的游牧政权平时只打两城以内的小国(见 SteppeOrderSystem)
         if (__result != null && IsNeighbour(pInitiatorKingdom, __result) &&
             !GeneralSystems.WarGate.Forbidden(pInitiatorKingdom, __result) &&
             GeneralSystems.SteppeOrderSystem.PeacetimeWarAllowed(pInitiatorKingdom, __result)) return;
-        __result = NearestNeighbourTarget(pInitiatorKingdom);
+        __result = any;
     }
 
     private static bool IsNeighbour(Kingdom initiator, Kingdom target) => GeneralSystems.WarReach.WarNear(initiator, target);
 
-    // 与原版 getWarTarget 相同的条件，只是限定接壤；claimsOnly：只挑占着本国法理城的；coreOnly：只挑占着本国所在帝国法理里城的
-    private static Kingdom NearestNeighbourTarget(Kingdom initiator, bool claimsOnly = false, bool coreOnly = false, bool realmOnly = false)
+    // 与原版 getWarTarget 相同的条件，只是限定挨着(法理相连且走得通，或隔海相望，同 WarReach.WarNear)。一遍筛出四样各自最近的：
+    // claim：占着本国法理城的；core：占着本国所在帝国法理里城的(这两样 claims 为真才挑)；kin：同一天下的(unifies 为真才挑)；any：不限
+    private static void NearestNeighbourTargets(Kingdom initiator, bool claims, bool unifies,
+        out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any)
     {
-        if (initiator.capital == null) return null;
+        claim = core = kin = any = null;
+        if (initiator.capital == null) return;
         int ours = initiator.hasAlliance() ? initiator.getAlliance().countWarriors() : initiator.countTotalWarriors();
-        Kingdom best = null;
-        float bestDistance = float.MaxValue;
+        float claimDistance = float.MaxValue, coreDistance = float.MaxValue, kinDistance = float.MaxValue, anyDistance = float.MaxValue;
+        // 陆上挨着的各国一次算好(逐城翻一遍邻城)，下面逐国只查表；不在表里的再看隔海够不够得着
+        global::System.Collections.Generic.HashSet<Kingdom> walkable = GeneralSystems.WarReach.WalkableNeighbourKingdoms(initiator);
         using ListPool<Kingdom> neutral = DiplomacyHelpers.wars.getNeutralKingdoms(initiator);
         foreach (Kingdom target in neutral)
         {
             if (target == null || !target.hasCities() || !target.hasCapital() ||
-                target.getAge() < SimGlobals.m.minimum_kingdom_age_for_attack || !IsNeighbour(initiator, target))
-                continue;
+                target.getAge() < SimGlobals.m.minimum_kingdom_age_for_attack) continue;
+            bool land = walkable.Contains(target);
+            bool strait = !land && GeneralSystems.StraitReach.Across(initiator, target);
+            if (!land && !strait) continue;
             int theirs = target.hasAlliance() ? target.getAlliance().countWarriors() : target.countTotalWarriors();
             // 好感好的邻国：有继承宣称、或兵力是对方两倍以上才打；姻亲之国等不打(见 WarGate.Forbidden)
             bool friendly = initiator.isOpinionTowardsKingdomGood(target);
             if (ours < theirs || GeneralSystems.WarGate.Forbidden(initiator, target) ||
                 !GeneralSystems.SteppeOrderSystem.PeacetimeWarAllowed(initiator, target) ||
-                !initiator.capital.reachableFrom(target.capital) && !GeneralSystems.StraitReach.Across(initiator, target) ||
+                !initiator.capital.reachableFrom(target.capital) && !(land ? GeneralSystems.StraitReach.Across(initiator, target) : strait) ||
                 Date.getYearsSince(DiplomacyHelpers.diplomacy.getRelation(initiator, target).data.timestamp_last_war_ended) <
                 SimGlobals.m.minimum_years_between_wars ||
-                friendly && ours < theirs * 2 && !GeneralSystems.RoyalMarriageSystem.HasClaim(initiator, target) ||
-                claimsOnly && !GeneralSystems.DeJureAgenda.HasClaimOn(initiator, target) ||
-                coreOnly && !GeneralSystems.DeJureAgenda.HoldsCoreOf(initiator, target) ||
-                realmOnly && !GeneralSystems.UnificationSystem.SameRealm(initiator, target))
+                friendly && ours < theirs * 2 && !GeneralSystems.RoyalMarriageSystem.HasClaim(initiator, target))
                 continue;
             // 远近：通达层算好后(用户 2026-11-06 同意，见 ConnectivitySystem)按人员走过去的成本，翻山越岭的算远；没算好时照旧量直线
             float distance = GeneralSystems.ConnectivitySystem.WarTargetOrder(initiator, target, Kingdom.distanceBetweenKingdom(initiator, target));
-            if (distance >= bestDistance) continue;
-            bestDistance = distance;
-            best = target;
+            if (distance < anyDistance)
+            {
+                anyDistance = distance;
+                any = target;
+            }
+            if (claims && distance < claimDistance && GeneralSystems.DeJureAgenda.HasClaimOn(initiator, target))
+            {
+                claimDistance = distance;
+                claim = target;
+            }
+            if (claims && distance < coreDistance && GeneralSystems.DeJureAgenda.HoldsCoreOf(initiator, target))
+            {
+                coreDistance = distance;
+                core = target;
+            }
+            if (unifies && distance < kinDistance && GeneralSystems.UnificationSystem.SameRealm(initiator, target))
+            {
+                kinDistance = distance;
+                kin = target;
+            }
         }
-        return best;
     }
 }
