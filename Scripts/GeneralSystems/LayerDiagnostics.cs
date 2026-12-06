@@ -106,7 +106,9 @@ public static class LayerDiagnostics
         for (; _cursor < end; _cursor++) Check(zones[_cursor], pixels, layer, calc);
         if (_cursor < zones.Count) return;
         _cursor = -1;
-        bool quiet = _water == 0 && _land == 0 && _outline == 0 && _repaired == 0 && _stale == 0;
+        // 十五秒一轮只为残留边框修得快；水面、无主陆地上色、没刷新的色块只记日志，查到了也隔一分钟再扫
+        // (12-05 日志：并进国土的无人区一直算作"无主陆地上色"三百多块，于是常年十五秒一轮、一轮扫七秒，约 0.9 ms/帧)
+        bool quiet = _outline == 0 && _repaired == 0;
         _next = Time.unscaledTime + (quiet ? QuietIntervalSeconds : IntervalSeconds);
         string summary = $"图层 {layer.id}：水面上色 {_water} 块，无主陆地上色 {_land} 块，多余的边框 {_outline} 块，修了 {_repaired} 块残留边框，" +
                          $"没刷新的色块 {_stale} 块" + (_stale > 0 ? $"(其中原版没来重画的 {_staleUnqueued} 块，其余排着等上色)" : "");

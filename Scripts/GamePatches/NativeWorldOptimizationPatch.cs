@@ -183,6 +183,13 @@ public class NativeWorldOptimizationPatch : GamePatch
 
     public static bool BeforeFlashes(PixelFlashEffects __instance)
     {
+        // 纯净地图：结霜化冻、地块变动的闪白不画(该模式下不用一闪一闪的提示；12-05 日志里这一层每次图层更新都整张上传，
+        // 1.6 ms/帧)，排着的直接收掉；手里拿着神力时照常闪(画地形要看得见落笔)
+        if (PureMapMode.Enabled && !World.world.isAnyPowerSelected())
+        {
+            DropFlashes(__instance);
+            return false;
+        }
         if (!Throttled) return true;
         float now = Time.unscaledTime, since = now - _flashAt;
         if (since >= 0f && since < FlashInterval) return false;
@@ -208,6 +215,26 @@ public class NativeWorldOptimizationPatch : GamePatch
         return false;
     }
 
+    // 排着的闪白全收掉：已经亮着的格擦回闪完的样子(各色表的第 0 档)，有擦过才上传一次
+    private static void DropFlashes(PixelFlashEffects layer)
+    {
+        if (layer.pixels_to_update.Count == 0) return;
+        Color32[] pixels = layer.pixels;
+        bool wiped = false;
+        foreach (WorldTile tile in layer.pixels_to_update)
+        {
+            tile.flash_state = -1;
+            if (tile.data == null || tile.color_array == null) continue;
+            int id = tile.data.tile_id;
+            Color32 rest = tile.color_array.colors[0], shown = pixels[id];
+            if (shown.r == rest.r && shown.g == rest.g && shown.b == rest.b && shown.a == rest.a) continue;
+            pixels[id] = rest;
+            wiped = true;
+        }
+        layer.pixels_to_update.Clear();
+        if (wiped) layer.updatePixels();
+    }
+
     // 拉远时的单位小点：原版每 0.1 秒(游戏时间)把全体单位过一遍、整张贴图上传，一个单位都没有、也没有旧点要擦时照样上传。
     // 改为没东西可画就不传，有单位时至多每秒 5 次(同小地图)
     private const float UnitDotInterval = 0.2f;
@@ -221,10 +248,31 @@ public class NativeWorldOptimizationPatch : GamePatch
             __instance.timer = __instance.interval;
             return false;
         }
+        // 纯净地图：人物都藏成数据，只有船看得见。世上没有船时不给藏着的人画小点：旧点擦一次，之后不再上传
+        // (12-05 日志：实体单位 33 个，这一层照样每秒整张上传五回)
+        if (PureMapMode.Enabled && !AnyBoat())
+        {
+            __instance.timer = __instance.interval;
+            if (__instance.prevTiles.Count == 0) return false;
+            Color32[] pixels = __instance.pixels;
+            foreach (WorldTile tile in __instance.prevTiles)
+                if (tile?.data != null) pixels[tile.data.tile_id] = Toolbox.clear;
+            __instance.prevTiles.Clear();
+            __instance.updatePixels();
+            return false;
+        }
         float now = Time.unscaledTime;
         if (now >= _unitDotsAt && now - _unitDotsAt < UnitDotInterval) return false;
         _unitDotsAt = now;
         return true;
+    }
+
+    private static bool AnyBoat()
+    {
+        List<Actor> units = World.world.units.getSimpleList();
+        for (int i = 0; i < units.Count; i++)
+            if (units[i]?.asset != null && units[i].asset.is_boat) return true;
+        return false;
     }
 
     // 岩浆图层：世上只要有一格岩浆，原版每次图层更新都把与地图等大的贴图整张擦了重画再上传，镜头拉近、这层根本不显示时也一样。

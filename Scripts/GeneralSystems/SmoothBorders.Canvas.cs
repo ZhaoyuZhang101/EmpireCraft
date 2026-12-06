@@ -212,8 +212,8 @@ public static partial class SmoothBorders
             return false;
         }
         using var timing = FrameProfiler.Measure("平滑国界·整图画布");
-        // 无人区的轮廓：先对上这一帧的(变了的块记进 CanvasDirty，下面一起画)
-        WildernessShape.Tick();
+        // 无人区的轮廓：先对上这一帧的(变了的块记进 CanvasDirty，下面一起画)。画布各步分开计时(12-05 日志：整段 3 ms/帧，不知道哪一步)
+        using (FrameProfiler.Measure("画布·无人区轮廓")) WildernessShape.Tick();
         EnsurePixelState(calc.pixels);
         if (!ReferenceEquals(_canvasWorld, World.world) || _canvasW != MapBox.width || _canvasH != MapBox.height ||
             _zonesX != calc.zones_total_x || _zonesY != calc.zones_total_y)
@@ -229,11 +229,11 @@ public static partial class SmoothBorders
         else
         {
             CanvasPalette(calc);
-            CanvasScan(calc, layer, option);
-            CanvasProcess(calc, layer, option);
+            using (FrameProfiler.Measure("画布·巡检")) CanvasScan(calc, layer, option);
+            using (FrameProfiler.Measure("画布·上色")) CanvasProcess(calc, layer, option);
         }
         // 有改动且过了上传间隔才传；改的块不多时只传脏块(见 SmoothBorders.Upload)
-        CanvasUpload(calc, Time.unscaledTime, UploadInterval);
+        using (FrameProfiler.Measure("画布·上传")) CanvasUpload(calc, Time.unscaledTime, UploadInterval);
         return true;
     }
 

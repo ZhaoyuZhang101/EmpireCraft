@@ -971,10 +971,22 @@ public static class UrbanFabric
     private static float _linksAt = -1000f;
     private static long _linksKey;
     private const float LinkRefreshSeconds = 30f;
+    // 城心变没变(把全图的城过一遍)至多一秒核对一回：每重算一座城的平面图就要取一次官道，
+    // 以前回回都过一遍全图的城(三百座城时约 1 ms，占重算一座城的三分之一)。换了世界、城数变了当场核对
+    private const float LinkCheckSeconds = 1f;
+    private static float _linksCheckedAt = -1000f;
+    private static object _linksWorld;
+    private static int _linksCities;
 
     private static List<CachedLink> AllLinks()
     {
         float now = Time.unscaledTime;
+        int cityCount = World.world.cities.Count;
+        if (_links != null && ReferenceEquals(_linksWorld, World.world) && _linksCities == cityCount &&
+            now >= _linksCheckedAt && now - _linksCheckedAt < LinkCheckSeconds) return _links;
+        _linksCheckedAt = now;
+        _linksWorld = World.world;
+        _linksCities = cityCount;
         var centers = new List<(City city, int x, int y)>();
         long key = 17;
         unchecked

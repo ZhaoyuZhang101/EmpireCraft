@@ -672,6 +672,7 @@ public static class TerritoryLabelRenderer
     internal static void HostLateUpdate(TerritoryLabelRendererHost host)
     {
         if (host != _host) return;
+        using var timing = FrameProfiler.Measure("铭牌·排版收尾");
         HandleAtlasOverflow();
         Canvas canvas = CanvasMain.instance == null ? null : CanvasMain.instance.canvas_map_names;
         NameplateManager manager = canvas == null ? null : canvas.GetComponent<NameplateManager>();

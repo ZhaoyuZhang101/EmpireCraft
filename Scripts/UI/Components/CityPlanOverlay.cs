@@ -22,6 +22,12 @@ public static class CityPlanOverlay
 {
     private const int ChunkTiles = 64;
     private const double BuildBudgetMs = 3d;
+    // 帧慢时少画：一帧 FastFrameMs 以内给足 BuildBudgetMs，再慢按比例减，至少 MinBudgetMs。
+    // 各城平面图十来秒重建一轮、指纹一变整城的地块都排进来重画，城一多(三百座)这里常年把预算用满(12-05 日志 3 ms/帧)，
+    // 重画出来的多半同原样。镜头里的照旧先画，晚一点的是镜头外和拉远时全图的城；进图、换图层整张重画时给足预算，画完为止
+    private const double MinBudgetMs = 1d, FastFrameMs = 25d;
+    // 整张重画还剩几块没轮到(这几块轮完之前给足预算)
+    private static int _catchUpLeft;
     private const int SweepPerFrame = 256;
     private static readonly double TicksPerMs = Stopwatch.Frequency / 1000d;
     private static readonly Color32 Clear = new(0, 0, 0, 0);
@@ -61,6 +67,7 @@ public static class CityPlanOverlay
         CityStamp.Clear();
         Dirty.Clear();
         DirtyQueue.Clear();
+        _catchUpLeft = 0;
         _world = null;
         _sweep = 0;
         _primed = false;
@@ -130,6 +137,7 @@ public static class CityPlanOverlay
             _primed = true;
             _vivid = cityLayer;
             MarkAll();
+            _catchUpLeft = DirtyQueue.Count;
         }
         using (FrameProfiler.Measure("城市平面图层·重画"))
         {
@@ -164,8 +172,15 @@ public static class CityPlanOverlay
     // 画排着的地块，画到预算为止：先过一遍只画镜头里的，还有时间再画镜头外的
     private static void Build(ZoneCalculator calc)
     {
-        if (DirtyQueue.Count == 0) return;
-        long deadline = Stopwatch.GetTimestamp() + (long)(BuildBudgetMs * TicksPerMs);
+        if (DirtyQueue.Count == 0)
+        {
+            _catchUpLeft = 0;
+            return;
+        }
+        double frameMs = Time.unscaledDeltaTime * 1000d;
+        double budget = _catchUpLeft > 0 || frameMs <= FastFrameMs
+            ? BuildBudgetMs : global::System.Math.Max(MinBudgetMs, BuildBudgetMs * FastFrameMs / frameMs);
+        long deadline = Stopwatch.GetTimestamp() + (long)(budget * TicksPerMs);
         for (int pass = 0; pass < 2; pass++)
         {
             int count = DirtyQueue.Count;
@@ -177,6 +192,7 @@ public static class CityPlanOverlay
                 if (zone == null)
                 {
                     Dirty.Remove(id);
+                    _catchUpLeft--;
                     continue;
                 }
                 if (pass == 0 && !zone.visible)
@@ -185,6 +201,7 @@ public static class CityPlanOverlay
                     continue;
                 }
                 Dirty.Remove(id);
+                _catchUpLeft--;
                 Draw(zone);
             }
         }

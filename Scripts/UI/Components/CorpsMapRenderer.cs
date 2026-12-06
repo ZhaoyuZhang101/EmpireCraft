@@ -1583,5 +1583,9 @@ public static class CorpsMapRenderer
 [DefaultExecutionOrder(10001)]
 public sealed class CorpsMapRendererHost : MonoBehaviour
 {
-    private void LateUpdate() => CorpsMapRenderer.HostLateUpdate();
+    private void LateUpdate()
+    {
+        using var timing = FrameProfiler.Measure("军团牌子·绘制");
+        CorpsMapRenderer.HostLateUpdate();
+    }
 }

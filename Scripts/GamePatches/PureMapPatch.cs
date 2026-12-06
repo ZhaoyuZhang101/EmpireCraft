@@ -218,22 +218,26 @@ public partial class PureMapPatch : GamePatch
         if (__instance.sprRnd == null) return;
         // 无人区(用户 2026-10-29)：挂了法理的并进国土(见 WildernessTerritory)，类型色、边线、悬停提示(见 WildernessOverlay)，
         // 纯净地图开没开都要
-        UI.Components.WildernessTerritory.Tick();
-        UI.Components.WildernessOverlay.Update();
+        // 各层分开计时(12-05 日志：这个钩子合计 6.8 ms/帧，只有城市平面图层一项有分项)
+        using (FrameProfiler.Measure("图层钩子·无人区"))
+        {
+            UI.Components.WildernessTerritory.Tick();
+            UI.Components.WildernessOverlay.Update();
+        }
         // 城市图层不论纯净地图开没开都画路网
         if (!PureMapMode.Enabled)
         {
             UI.Components.CityPlanOverlay.Update();
-            UI.Components.RoadOverlay.Update();
-            UI.Components.CityDetailOverlay.Update();
+            using (FrameProfiler.Measure("图层钩子·路网")) UI.Components.RoadOverlay.Update();
+            using (FrameProfiler.Measure("图层钩子·城市精细层")) UI.Components.CityDetailOverlay.Update();
             return;
         }
-        RefreshUrbanSlice();
+        using (FrameProfiler.Measure("图层钩子·城乡按轮更新")) RefreshUrbanSlice();
         UI.Components.CityPlanOverlay.Update();
-        UI.Components.CityDetailOverlay.Update();
-        UI.Components.RoadOverlay.Update();
-        UI.Components.MapWallOverlay.Update();
-        UI.Components.MapLabelOverlay.Update();
+        using (FrameProfiler.Measure("图层钩子·城市精细层")) UI.Components.CityDetailOverlay.Update();
+        using (FrameProfiler.Measure("图层钩子·路网")) UI.Components.RoadOverlay.Update();
+        using (FrameProfiler.Measure("图层钩子·城墙")) UI.Components.MapWallOverlay.Update();
+        using (FrameProfiler.Measure("图层钩子·地图标注")) UI.Components.MapLabelOverlay.Update();
         UI.Components.EmperorMarkerRenderer.EnsureHost();
     }
 
@@ -316,7 +320,8 @@ public partial class PureMapPatch : GamePatch
             City city = UrbanQueue[_urbanCursor++];
             _urbanCredit -= 1f;
             if (!needed || city?.data == null || city.isRekt() || city.zones == null) continue;
-            CityPlan plan = RebuildPlan(city);
+            CityPlan plan;
+            using (FrameProfiler.Measure("城乡·平面图重建")) plan = RebuildPlan(city);
             rebuilt++;
             // 城市平面图层按它画这座城时用的平面图指纹比，变了才重画(还没画过的它逐段核对时自己会画)
             if (detail) UI.Components.CityPlanOverlay.PlanRebuilt(city, plan.stamp);
