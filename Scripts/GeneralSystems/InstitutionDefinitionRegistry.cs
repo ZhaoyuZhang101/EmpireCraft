@@ -84,6 +84,7 @@ public static class InstitutionDefinitionRegistry
     public static void Load()
     {
         Definitions.Clear();
+        lock (LineCacheLock) LineCache.Clear();
         Trees.Clear();
         InvalidNodes.Clear();
         Templates.Clear();
@@ -170,6 +171,8 @@ public static class InstitutionDefinitionRegistry
                 : int.MaxValue)
             .ThenBy(branch => branch, StringComparer.Ordinal)
             .ToList();
+        // 载入途中有人问过的(节点还没收齐、禁用名单还没定)作废
+        lock (LineCacheLock) LineCache.Clear();
     }
 
     private static void LoadTemplates(string commonFolder)
@@ -472,14 +475,25 @@ public static class InstitutionDefinitionRegistry
     }
 
     // 一条线的全部节点，按等级、分支、id 稳定排序（树状图布点直接吃这个顺序）
+    // 结果按线缓存(只读包装，调用方改不了)：节点表、节点的线/等级/分支、禁用名单只在 Load 里变，Load 时清空。
+    // 以前每问一回都把全部节点筛一遍再排序，制度接触年结里一个外来节点就问一回(年度扫描·制度接触 单次几百毫秒)
+    private static readonly Dictionary<string, IReadOnlyList<InstitutionNodeConfig>> LineCache = new(StringComparer.Ordinal);
+    private static readonly object LineCacheLock = new();
+
     public static IReadOnlyList<InstitutionNodeConfig> GetForLine(string line)
     {
         if (string.IsNullOrWhiteSpace(line)) return Array.Empty<InstitutionNodeConfig>();
-        return Definitions.Values
-            .Where(node => IsValid(node) && string.Equals(node.line, line, StringComparison.Ordinal))
-            .OrderBy(node => node.advancement)
-            .ThenBy(node => node.branch, StringComparer.Ordinal)
-            .ThenBy(node => node.id, StringComparer.Ordinal)
-            .ToList();
+        lock (LineCacheLock)
+        {
+            if (LineCache.TryGetValue(line, out IReadOnlyList<InstitutionNodeConfig> cached)) return cached;
+            IReadOnlyList<InstitutionNodeConfig> built = Definitions.Values
+                .Where(node => IsValid(node) && string.Equals(node.line, line, StringComparison.Ordinal))
+                .OrderBy(node => node.advancement)
+                .ThenBy(node => node.branch, StringComparer.Ordinal)
+                .ThenBy(node => node.id, StringComparer.Ordinal)
+                .ToList().AsReadOnly();
+            LineCache[line] = built;
+            return built;
+        }
     }
 }

@@ -62,6 +62,25 @@ public static partial class SteppeOrderSystem
         }
     }
 
+    // 分帧推进时一项一段(见 NomadRaidSystem.StepYear)：0 争草场、1 依附强部、2 朝贡换赏赐，同 Yearly 的先后
+    public static void YearlyPart(int part, List<Kingdom> nomads)
+    {
+        try
+        {
+            switch (part)
+            {
+                case 0: FeudsYearly(nomads); break;
+                case 1: AttachYearly(nomads); break;
+                case 2: TributeYearly(nomads); break;
+            }
+        }
+        catch (Exception exception)
+        {
+            string name = part == 0 ? "争草场" : part == 1 ? "依附强部" : "朝贡换赏赐";
+            LogService.LogWarning($"{LogTag} {name}结算失败: {exception.Message}");
+        }
+    }
+
     public static void Monthly()
     {
         try

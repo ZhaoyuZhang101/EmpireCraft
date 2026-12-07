@@ -387,6 +387,10 @@ public static partial class SmoothBorders
             if (!CanvasHandles(entry, entry.getZoneOptionState())) RepaintAll("进图");
         }
         TrackHover();
+        // 国旗图层：不在帝国图层模式一了就关(见 SmoothBorders.Flags)
+        FlagWatch();
+        // 显卡上色(试验)：F6 开关，那一层跟着原版色块层显隐(见 SmoothBorders.Gpu)
+        GpuFrame();
         SweepTick();
         int frame = Time.frameCount;
         if (_collectFrame == frame || _collectFrame == frame - 1) return;

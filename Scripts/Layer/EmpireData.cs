@@ -228,6 +228,8 @@ public class EmpireData : MetaObjectData
 
     public bool is_allow_normal_to_exam = true; 
     public bool has_year_name = false;
+    // 帝国设置里亲手关掉了年号：每年补开年号(见 Empire.AdoptCourtNames)不再给它打开
+    public bool year_name_off_by_player = false;
 
     public long empire;
     public long last_core_kingdom_id { get; set; } = -1L;

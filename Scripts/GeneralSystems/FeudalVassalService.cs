@@ -245,9 +245,7 @@ public static class FeudalVassalService
             IsInChain(lord, subject))
         {
             Break(subject);
-            // (共主的后续眼下只收实体；纯数据君主没有实体，跳过)
-            if (SameRuler(subject, lord) && subject.RulerBody() is Actor shared)
-                PersonalUnionService.OnKingCrowned(subject, shared);
+            if (SameRuler(subject, lord)) PersonalUnionService.OnKingCrowned(subject, subject.RulerPerson());
             return;
         }
         if (subject.HasTakenAlliance()) subject.RemoveTakenAlliance();

@@ -82,6 +82,24 @@ public static class FlagForge
         return d.Signature;
     }
 
+    // 这面旗的高分辨率底稿(600×400，没缩成像素格、没画方边框；Graded 说明成图时套不套旧铜调)：地图铺旗用(见 KingdomFlagSystem.PixelsOf)
+    public static FlagCanvas Sheet(FlagSpec s)
+    {
+        if (!Supports(s.Civ)) return null;
+        FlagArt.BadgeMode = true;
+        FlagFinish.Captured = null;
+        try
+        {
+            Flag(s);
+            return FlagFinish.Captured;
+        }
+        finally
+        {
+            FlagArt.BadgeMode = false;
+            FlagFinish.Captured = null;
+        }
+    }
+
     public static FlagImage Badge(FlagSpec s)
     {
         if (!Supports(s.Civ)) return null;

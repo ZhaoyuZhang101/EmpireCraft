@@ -88,6 +88,7 @@ public static class RoadNetwork
     private static readonly Dictionary<int, int> TileGrades = new(), ZoneGrades = new();
     private static readonly Dictionary<int, float> MountainShares = new();
     private static readonly List<City> PortCities = new();
+    private static readonly List<City> LanePicks = new();
     // 小径：规划路线经过的地块、跨过的交界、虚线落到的格(见类头、CollectTrails)
     private static readonly HashSet<int> TrailZones = new(), TrailTiles = new();
     private static readonly HashSet<long> TrailEdges = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
@@ -209,18 +210,18 @@ public static class RoadNetwork
             if (!PlansComplete || now >= _nextScan || _nextScan - now > ScanSeconds)
             {
                 _nextScan = now + ScanSeconds;
-                RoadBuildingSystem.Refresh();
-                TickRoads(now, budget);
-                TickLanes(now, budget);
+                using (FrameProfiler.Measure("路网·修路名单")) RoadBuildingSystem.Refresh();
+                using (FrameProfiler.Measure("路网·陆路扫描")) TickRoads(now, budget);
+                using (FrameProfiler.Measure("路网·航线扫描")) TickLanes(now, budget);
                 RoadBuildingSystem.SeedIfOldWorld();
             }
-            RoadBuildingSystem.Tick();
+            using (FrameProfiler.Measure("路网·修路推进")) RoadBuildingSystem.Tick();
             // 小径变了：路线还没算完时隔几秒收一回(每回都要重算通行)
             if (_trailsDirty && (PlansComplete || now >= _nextTrails || _nextTrails - now > TrailSeconds))
             {
                 _trailsDirty = false;
                 _nextTrails = now + TrailSeconds;
-                CollectTrails();
+                using (FrameProfiler.Measure("路网·收小径")) CollectTrails();
                 Version++;
             }
             if (!_dirty) return;
@@ -455,13 +456,19 @@ public static class RoadNetwork
     private static bool Bypassed(City a, City b, WorldTile ta, WorldTile tb)
     {
         float ab = Squared(ta, tb);
-        foreach (City c in a.neighbours_cities.Concat(b.neighbours_cities))
-        {
-            WorldTile tc = c?.getTile();
-            if (tc == null || c == a || c == b || c.isRekt() || !tc.isSameIsland(ta)) continue;
-            if (Squared(ta, tc) < ab && Squared(tc, tb) < ab) return true;
-        }
+        // 两城的邻城各看一遍(以前 Concat 拼起来，每对邻城每五秒分配一回)；有一座合乎就是，先后不影响结果
+        foreach (City c in a.neighbours_cities)
+            if (Between(c, a, b, ta, tb, ab)) return true;
+        foreach (City c in b.neighbours_cities)
+            if (Between(c, a, b, ta, tb, ab)) return true;
         return false;
+    }
+
+    private static bool Between(City c, City a, City b, WorldTile ta, WorldTile tb, float ab)
+    {
+        WorldTile tc = c?.getTile();
+        if (tc == null || c == a || c == b || c.isRekt() || !tc.isSameIsland(ta)) return false;
+        return Squared(ta, tc) < ab && Squared(tc, tb) < ab;
     }
 
     // 隔着无人区的两城：另有一座城(地块相接的或也隔着无人区的)比它们彼此都近，就经那座城走，走廊不至于铺满一片无人区
@@ -764,13 +771,40 @@ public static class RoadNetwork
             TileZone at = port.getTile()?.zone;
             if (at == null) continue;
             WorldTile island = port.getTile();
-            var nearest = PortCities.Where(other => other != port && other?.data != null && !other.isRekt())
-                .Select(other => (other, distance: CorpsSystem.ZoneDistance(at, other.getTile()?.zone)))
-                .Where(entry => entry.distance <= LaneMaxZones).OrderBy(entry => entry.distance).ToList();
-            var picks = nearest.Take(LaneNeighbours).Select(entry => entry.other).ToList();
-            City overseas = nearest.Select(entry => entry.other).FirstOrDefault(other => !other.getTile().isSameIsland(island));
-            if (overseas != null && !picks.Contains(overseas)) picks.Add(overseas);
-            foreach (City other in picks)
+            // 最近的 LaneNeighbours 座港口，再加最近的一座不在同一块陆地上的(按远近，一样远的按港口名单先后，同以前稳定排序取前几)：
+            // 一遍扫过去挑出来，不再每座港口把全部港口排一遍序(以前 LINQ 排序，港口多时每五秒几万次比较、一堆临时表)
+            City first = null, second = null, overseas = null;
+            float firstDistance = 0f, secondDistance = 0f, overseasDistance = 0f;
+            for (int i = 0; i < PortCities.Count; i++)
+            {
+                City other = PortCities[i];
+                if (other == port || other?.data == null || other.isRekt()) continue;
+                float distance = CorpsSystem.ZoneDistance(at, other.getTile()?.zone);
+                if (distance > LaneMaxZones) continue;
+                // 严格小于才换：一样远的保留名单里靠前的(同 OrderBy 的稳定次序)
+                if (first == null || distance < firstDistance)
+                {
+                    second = first;
+                    secondDistance = firstDistance;
+                    first = other;
+                    firstDistance = distance;
+                }
+                else if (second == null || distance < secondDistance)
+                {
+                    second = other;
+                    secondDistance = distance;
+                }
+                if ((overseas == null || distance < overseasDistance) && !other.getTile().isSameIsland(island))
+                {
+                    overseas = other;
+                    overseasDistance = distance;
+                }
+            }
+            LanePicks.Clear();
+            if (LaneNeighbours >= 1 && first != null) LanePicks.Add(first);
+            if (LaneNeighbours >= 2 && second != null) LanePicks.Add(second);
+            if (overseas != null && !LanePicks.Contains(overseas)) LanePicks.Add(overseas);
+            foreach (City other in LanePicks)
             {
                 var key = port.data.id < other.data.id ? (port.data.id, other.data.id) : (other.data.id, port.data.id);
                 if (!wanted.Add(key) || Spent(budget) || Fresh(Lanes, key, now)) continue;

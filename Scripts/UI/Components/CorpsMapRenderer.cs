@@ -256,7 +256,8 @@ public static class CorpsMapRenderer
             _followingCorps.Clear();
             _lastWorldTime = -1d;
         }
-        double now = World.world.getCurWorldTime();
+        // 按画面时钟(原版模拟几帧并一遍时世界时间一跳一跳，见 SimStepMergePatch.RenderWorldTime)
+        double now = EmpireCraft.Scripts.GamePatches.SimStepMergePatch.RenderWorldTime();
         double delta = _lastWorldTime < 0d || now < _lastWorldTime ? 0d : now - _lastWorldTime;
         _lastWorldTime = now;
         return (float)Math.Min(delta, 5d);

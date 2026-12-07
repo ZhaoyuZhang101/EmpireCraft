@@ -135,31 +135,65 @@ public static class RoyalMarriageSystem
         ActorSex royalSex = royal != null ? royal.data.sex : royalPerson.sex;
         (Actor partner, PersonalClanIdentity person, Kingdom other) best = (null, null, null);
         float bestScore = float.MinValue;
+        // 本方的祖先表算一份，同各国候选逐个比近亲时共用(以前每比一个候选重算一遍六代祖先)；判法同 KinshipRules.AreCloseKin
+        Dictionary<long, int> royalAncestors = KinshipRules.AncestorsOf(royalPerson);
+        bool CloseKin(Actor candidate)
+        {
+            if (royal != null)
+            {
+                if (candidate == null) return false;
+                if (royal == candidate || royal.isParentOf(candidate) || candidate.isParentOf(royal)) return true;
+            }
+            return KinshipRules.AreCloseKin(royalPerson, royalAncestors, candidate.GetPersonalIdentity());
+        }
+        // 本国的文化(逐个候选算分时不再每回重取)
+        string ownCulture = null;
+        bool ownCultureKnown = false;
         foreach (Kingdom other in World.world.kingdoms.list)
         {
             if (other == kingdom || other?.data == null || other.isRekt() || !other.HasRulerPerson() ||
                 !RegimeManager.IsMonarchy(other.GetRegime()?.type) || kingdom.isInWarWith(other)) continue;
-            float opinion = World.world.diplomacy?.getOpinion(kingdom, other)?.total ?? 0;
-            if (opinion < -30f) continue;
-            float realm = (float)Math.Log10(1d + other.GetNationalPower());
+            // 两国好感(原版 getOpinion 每取一回都把两边的好感从头重算一遍)：挑到第一个合格的候选时才取，好感太差(< -30)的国照旧整国跳过。
+            // 以前每回议婚先把一百多国的好感都重算一遍，多数国家根本没有合格的候选；取不取好感不影响候选的判定，结果同以前
+            float opinion = 0f;
+            bool Liked()
+            {
+                opinion = World.world.diplomacy?.getOpinion(kingdom, other)?.total ?? 0;
+                return opinion >= -30f;
+            }
             bool? reach = null;
             float contact = -1f;
+            // 同一国的几样(国力、近便、同教、同文化)对各候选都一样：头一回算分时取一次(以前每个候选各取一遍；
+            // 没有合适候选的国也先算国力)。加法次序、随机数(逐个候选各掷一次)照旧
+            bool known = false, near = false, sameFaith = false, sameCulture = false;
+            float realm = 0f;
             float Score(float rank)
             {
+                if (!known)
+                {
+                    known = true;
+                    realm = (float)Math.Log10(1d + other.GetNationalPower());
+                    near = contact < 0f && StraitReach.Near(kingdom, other);
+                    sameFaith = kingdom.religion != null && kingdom.religion == other.religion;
+                    if (!ownCultureKnown)
+                    {
+                        ownCultureKnown = true;
+                        ownCulture = CultureService.GetRealmCulture(kingdom);
+                    }
+                    sameCulture = ownCulture == CultureService.GetRealmCulture(other);
+                }
                 float score = realm + opinion / 50f + UnityEngine.Random.Range(0f, 1.5f) + rank;
                 if (contact >= 0f) score += ConnectivitySystem.Config.marriage_bonus * contact;
-                else if (StraitReach.Near(kingdom, other)) score += 1.5f;
-                if (kingdom.religion != null && kingdom.religion == other.religion) score += 1f;
-                if (CultureService.GetRealmCulture(kingdom) == CultureService.GetRealmCulture(other)) score += 0.5f;
+                else if (near) score += 1.5f;
+                if (sameFaith) score += 1f;
+                if (sameCulture) score += 0.5f;
                 return score;
             }
             foreach (Actor candidate in Royals(other).Distinct())
             {
-                if (!Marriageable(candidate, other) || candidate.data.sex == royalSex ||
-                    (royal != null ? KinshipRules.AreCloseKin(royal, candidate)
-                        : KinshipRules.AreCloseKin(royalPerson, candidate.GetPersonalIdentity()))) continue;
-                // 够不着的国家不议婚(见类头)；量远近不便宜，到这里才量、一国只量一次
-                if (reach == null) reach = Reach(kingdom, other, out contact);
+                if (!Marriageable(candidate, other) || candidate.data.sex == royalSex || CloseKin(candidate)) continue;
+                // 好感太差、够不着的国家不议婚(见类头)；量远近不便宜，到这里才量、一国只量一次
+                if (reach == null) reach = Liked() && Reach(kingdom, other, out contact);
                 if (reach == false) break;
                 float score = Score(KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.HasHeir() && other.GetHeir() == candidate ? 2f : 0f);
                 if (score <= bestScore) continue;
@@ -169,8 +203,8 @@ public static class RoyalMarriageSystem
             if (reach == false) continue;
             foreach (PersonalClanIdentity candidate in VirtualRoyals(other))
             {
-                if (!Marriageable(candidate, other) || candidate.sex == royalSex || KinshipRules.AreCloseKin(royalPerson, candidate)) continue;
-                if (reach == null) reach = Reach(kingdom, other, out contact);
+                if (!Marriageable(candidate, other) || candidate.sex == royalSex || KinshipRules.AreCloseKin(royalPerson, royalAncestors, candidate)) continue;
+                if (reach == null) reach = Liked() && Reach(kingdom, other, out contact);
                 if (reach == false) break;
                 // 配君主、储君的更体面(没有实体的按族谱身份认)
                 float score = Score(KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.IsHeir(candidate) ? 2f : 0f);
@@ -180,6 +214,7 @@ public static class RoyalMarriageSystem
             }
         }
         if (best.other == null) return;
+        using var wedding = FrameProfiler.Measure("联姻·成婚");
         // 纯净地图：按族谱成婚，谁都不落成(两边都有实体的照实体结亲，见 Wed)
         if (PureMapMode.Enabled)
         {
@@ -205,6 +240,7 @@ public static class RoyalMarriageSystem
     // 议婚够得着(见类头)：contact 为本国派使节过去的强度(还没算为 -1)
     private static bool Reach(Kingdom kingdom, Kingdom other, out float contact)
     {
+        using var timing = FrameProfiler.Measure("联姻·量远近");
         contact = ConnectivitySystem.ContactStrength(kingdom, other);
         return contact >= 0f ? contact >= ConnectivitySystem.Config.diplomacy_min_strength : WarReach.Reachable(kingdom, other);
     }

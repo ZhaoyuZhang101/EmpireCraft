@@ -40,6 +40,9 @@ public static class WarScopeSystem
     {
         Scope.Clear();
         Shortfall.Clear();
+        Warring.Clear();
+        ByRealm.Clear();
+        Hostiles.Clear();
         _builtAt = -1d;
     }
 
@@ -96,8 +99,16 @@ public static class WarScopeSystem
 
     private static bool AtWar(Kingdom kingdom) => kingdom.hasEnemies() || FrontSystem.Realm(kingdom).hasEnemies();
 
-    private static bool Occupied(City city) =>
-        city?.data != null && !city.isRekt() && city.GetOrCreate().OccupiedStatus?.Any(pair => pair.Value?.Count > 0) == true;
+    // (逐城调，不用 LINQ：以前每座城一回 Any 分配闭包与枚举器)
+    private static bool Occupied(City city)
+    {
+        if (city?.data == null || city.isRekt()) return false;
+        Dictionary<long, List<int>> status = city.GetOrCreate().OccupiedStatus;
+        if (status == null) return false;
+        foreach (KeyValuePair<long, List<int>> pair in status)
+            if (pair.Value?.Count > 0) return true;
+        return false;
+    }
 
     private const double RebuildSeconds = 5d;
 
@@ -105,15 +116,23 @@ public static class WarScopeSystem
     {
         using var timing = FrameProfiler.Measure("就近动员·重算");
         Scope.Clear();
-        var warring = new HashSet<Kingdom>();
+        HashSet<Kingdom> warring = Warring;
+        warring.Clear();
         foreach (Kingdom kingdom in World.world.kingdoms)
             if (kingdom?.data != null && !kingdom.isRekt() && !kingdom.isNeutral() && AtWar(kingdom)) warring.Add(kingdom);
         // 各帝国(按核心)名下在打仗的国(见 CollectHostiles)
+        // 名单表留着复用(以前每回重算各国新建一张)
+        foreach (List<Kingdom> list in ByRealm.Values)
+        {
+            list.Clear();
+            SpareLists.Push(list);
+        }
         ByRealm.Clear();
         foreach (Kingdom kingdom in warring)
         {
             Kingdom realm = FrontSystem.Realm(kingdom);
-            if (!ByRealm.TryGetValue(realm, out List<Kingdom> members)) ByRealm[realm] = members = new List<Kingdom>();
+            if (!ByRealm.TryGetValue(realm, out List<Kingdom> members))
+                ByRealm[realm] = members = SpareLists.Count > 0 ? SpareLists.Pop() : new List<Kingdom>();
             members.Add(kingdom);
         }
         foreach (Kingdom kingdom in World.world.kingdoms)
@@ -193,6 +212,8 @@ public static class WarScopeSystem
     }
 
     private static readonly Dictionary<Kingdom, List<Kingdom>> ByRealm = new();
+    private static readonly Stack<List<Kingdom>> SpareLists = new();
+    private static readonly HashSet<Kingdom> Warring = new();
     private static readonly HashSet<Kingdom> Hostiles = new();
     // 排查用(独立核心的 --verify-scope)：敌方照老办法(把在打仗的国逐个问 FrontSystem.Hostile)再找一遍，对不上的记数
     public static bool VerifyHostiles;

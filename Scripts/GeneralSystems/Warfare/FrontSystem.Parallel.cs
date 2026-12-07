@@ -234,6 +234,7 @@ public static partial class FrontSystem
                 _kernelNow = World.world.getCurWorldTime();
                 _wildBlock = WildernessPassage.BlockSnapshot();
                 using (FrameProfiler.Measure("快照·归属")) BuildOwners();
+                BuildWarring();
                 _snapshotFrame = _assignFrame;
             }
             foreach (var (side, signature) in batch) jobs.Add(PrepareJob(side, signature));
@@ -314,6 +315,56 @@ public static partial class FrontSystem
         return slot;
     }
 
+    // 敌友表的捷径(用户 2026-11-28 选"敌友表与候选敌城"：核心实测本方快照里九成花在给每国把全图两百多国的交战、同侧、借道各问一遍)：
+    //   · 一国连同它的帝国核心都不在任何仗里(SlotWarring)，谁也不会跟它交战、同侧——交战、同侧的问法都要对方在某场仗里；
+    //   · 主国连同它的帝国核心都没许本方(连同本方帝国核心)借道(GrantHosts)，就不会许本方借道。
+    // 其余照旧逐个问(同 Hostile、Friendly、MilitaryAccessSystem.Grants)。shortcut 为假时一律逐个问(核对用，见 VerifyParallelSectors)
+    public static int RelationChecks, RelationMismatches;
+    private static readonly HashSet<long> GrantHosts = new();
+    // 各槽的国(连同它的帝国核心)眼下有没有在打的仗：每批取快照时算一次(见 BuildWarring)
+    private static bool[] _slotWarring = Array.Empty<bool>();
+
+    private static void BuildWarring()
+    {
+        int count = Slots.Count;
+        var own = new bool[count];
+        for (int i = 0; i < count; i++)
+            own[i] = !SlotGone[i] && Slots[i].data != null && World.world.wars.hasWars(Slots[i]);
+        _slotWarring = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            Kingdom otherRealm = SlotRealm[i];
+            bool realmWarring = otherRealm == null || otherRealm == Slots[i] ? false
+                : SlotOf.TryGetValue(otherRealm, out int slot) ? own[slot]
+                : otherRealm.data == null || World.world.wars.hasWars(otherRealm);
+            _slotWarring[i] = own[i] || realmWarring;
+        }
+    }
+
+    private static byte RelationOf(Kingdom side, Kingdom realm, bool sideGone, int i, bool shortcut)
+    {
+        Kingdom other = Slots[i];
+        Kingdom otherRealm = SlotRealm[i];
+        bool warring = !shortcut || i >= _slotWarring.Length || _slotWarring[i];
+        byte relation = 0;
+        // 同 Hostile、Friendly(各国的帝国核心先取好)
+        bool hostile = false;
+        if (warring && side.data != null && other.data != null && side != other && !sideGone && !SlotGone[i])
+        {
+            hostile = side.isInWarWith(other) || realm != otherRealm &&
+                (realm.isInWarWith(otherRealm) || realm.isInWarWith(other) || side.isInWarWith(otherRealm));
+        }
+        if (hostile) relation |= RelHostile;
+        if (side.data != null && other.data != null &&
+            (side == other || !hostile && (realm == otherRealm || warring && side.isInWarOnSameSide(other))))
+            relation |= RelFriendly;
+        bool mayGrant = !shortcut || other.data == null || otherRealm?.data == null ||
+                        GrantHosts.Count > 0 && (GrantHosts.Contains(other.id) || GrantHosts.Contains(otherRealm.id));
+        if (mayGrant && MilitaryAccessSystem.Grants(other, side)) relation |= RelGrants;
+        if (other.wild) relation |= RelWild;
+        return relation;
+    }
+
     // 主线程：本方的敌友、本方的城、要看的敌城(顺序同 LandSectors 的 Collect)
     private static SideJob PrepareJob(Kingdom side, string signature)
     {
@@ -322,33 +373,39 @@ public static partial class FrontSystem
         job.Relation = new byte[Slots.Count];
         Kingdom realm = Realm(side);
         bool sideGone = side.data == null || side.isRekt();
+        // 许本方(连同本方帝国核心)借道的主国：不在里头、帝国核心也不在里头的国不会许本方借道，不必逐个问(见 MilitaryAccessSystem.HostsOf)
+        GrantHosts.Clear();
+        MilitaryAccessSystem.HostsOf(side, GrantHosts);
+        MilitaryAccessSystem.HostsOf(realm, GrantHosts);
         for (int i = 0; i < Slots.Count; i++)
         {
-            Kingdom other = Slots[i];
-            byte relation = 0;
-            // 同 Hostile、Friendly(各国的帝国核心先取好)
-            bool hostile = false;
-            if (side.data != null && other.data != null && side != other && !sideGone && !SlotGone[i])
-            {
-                Kingdom otherRealm = SlotRealm[i];
-                hostile = side.isInWarWith(other) || realm != otherRealm &&
-                    (realm.isInWarWith(otherRealm) || realm.isInWarWith(other) || side.isInWarWith(otherRealm));
-            }
-            if (hostile) relation |= RelHostile;
-            if (side.data != null && other.data != null && (side == other || !hostile && (realm == SlotRealm[i] || side.isInWarOnSameSide(other))))
-                relation |= RelFriendly;
-            if (MilitaryAccessSystem.Grants(other, side)) relation |= RelGrants;
-            if (other.wild) relation |= RelWild;
-            job.Relation[i] = relation;
+            job.Relation[i] = RelationOf(side, realm, sideGone, i, true);
+            if (!VerifyParallelSectors) continue;
+            RelationChecks++;
+            if (RelationOf(side, realm, sideGone, i, false) != job.Relation[i] && RelationMismatches++ < 10)
+                LogService.LogWarning($"[EmpireCraft][战线段核对] {side.GetKingdomName()} 对 {Slots[i].GetKingdomName()} 的敌友按捷径算与逐个问不同");
         }
         HashSet<City> home = HomeCities(side);
         var homeTiles = new List<(object, int, int)>(home.Count);
         foreach (City own in home)
             if (own.getTile() is WorldTile at) homeTiles.Add((IslandOf(at), at.x, at.y));
         job.Home = homeTiles.ToArray();
+        // 在打仗的国里谁与本方为敌、谁与本方友好：上面的敌友表就是同一个判法(同 Hostile、Friendly)，查表；表里没有的国照旧现问
+        bool Known(Kingdom other, byte bit, Func<bool> ask)
+        {
+            if (!SlotOf.TryGetValue(other, out int slot) || slot >= job.Relation.Length) return ask();
+            bool found = (job.Relation[slot] & bit) != 0;
+            if (VerifyParallelSectors)
+            {
+                RelationChecks++;
+                if (found != ask() && RelationMismatches++ < 10)
+                    LogService.LogWarning($"[EmpireCraft][战线段核对] {side.GetKingdomName()} 对 {other.GetKingdomName()} 的敌友查表与现问不同");
+            }
+            return found;
+        }
         var hostiles = new List<Kingdom>();
         foreach (Kingdom other in _atWar)
-            if (Hostile(side, other)) hostiles.Add(other);
+            if (Known(other, RelHostile, () => Hostile(side, other))) hostiles.Add(other);
         long route = Realm(side).id;
         foreach (Kingdom hostile in hostiles) route = unchecked(route * 31 + hostile.id);
         job.RouteSignature = unchecked(route * 31 + MilitaryAccessSystem.Version);
@@ -389,7 +446,7 @@ public static partial class FrontSystem
                     Add(city);
         foreach (Kingdom friend in _atWar)
         {
-            if (!Friendly(side, friend) || friend.cities == null) continue;
+            if (!Known(friend, RelFriendly, () => Friendly(side, friend)) || friend.cities == null) continue;
             foreach (City city in friend.cities)
                 if (city?.data != null && city.GetOrCreate().OccupiedStatus?.Count > 0) Add(city);
         }

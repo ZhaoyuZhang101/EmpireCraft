@@ -1,6 +1,6 @@
 // 战争、同盟、国与国的好感。只管名册(谁在哪一边、谁同谁结盟)和好感的加总；
 // 仗怎么打、何时议和是模组军团与战争系统的事，它们的补丁挂在这里的开战、停战、退出上。
-//# hand War: Dispose getAsset getAttackers getDefenders getDuration getMainAttacker getMainDefender getYearStarted hasEnded hasKingdom isAttacker isDefender isInWarWith isMainAttacker isMainDefender isSameAs isTotalWar joinAttackers joinDefenders leaveWar removeFromWar setWinner
+//# hand War: Dispose getAsset getAttackers getDefenders getDuration getMainAttacker getMainDefender getYearStarted hasEnded hasKingdom isAttacker isDefender isInWarWith isMainAttacker isMainDefender isSameAs isTotalWar joinAttackers joinDefenders leaveWar prepare removeFromWar setWinner
 //# hand WarManager: endWar getNeutralKingdoms getWars hasWars newWar warStateChanged
 //# hand Alliance: canJoin countWarriors hasWars isSame join leave hasSupremeKingdom hasSharedBordersWithKingdom isForcedType
 //# hand AllianceManager: anyAlliances dissolveAlliance forceAlliance newAlliance
@@ -63,6 +63,21 @@ public partial class War
                                         _list_defenders.Any(side => side?.isAlive() == true);
     public int getDuration() => getAge();
     public int getYearStarted() => Date.getYear(data.created_time);
+
+    // 读档和重新分配攻守时，把 WarData 中的阵营同步回运行时名单。
+    public void prepare()
+    {
+        KingdomManager kingdoms = World.world.kingdoms;
+        _list_attackers.Clear();
+        _list_defenders.Clear();
+        foreach (long id in data.list_attackers)
+            if (kingdoms.get(id) is { } attacker) _list_attackers.Add(attacker);
+        foreach (long id in data.list_defenders)
+            if (kingdoms.get(id) is { } defender) _list_defenders.Add(defender);
+        main_attacker = kingdoms.get(data.main_attacker);
+        main_defender = kingdoms.get(data.main_defender);
+        WarManager.ShimMembership++;
+    }
     // 分了胜负这场仗就算结束(hasEnded)：两国交战的那张表跟着重建
     public void setWinner(WarWinner pWinner)
     {

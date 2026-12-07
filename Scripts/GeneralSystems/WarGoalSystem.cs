@@ -156,6 +156,7 @@ public static class WarGoalSystem
         }
         // 近代殖民列强对异族之国：不收作附庸，立为保护国(见 ColonySystem)
         if (goal == WarGoal.迫使附庸 && ColonySystem.ColonialPower(attacker) && !defender.IsEmpire() &&
+            ColonySystem.DistantOverseas(attacker, defender) &&
             !CultureService.SameKin(CultureService.GetRealmCulture(attacker), CultureService.GetRealmCulture(defender)))
             goal = WarGoal.保护国;
         // 别国的附从(傀儡、属地、宗主国不在图上的剧本属地)不收作附庸、保护国：只求赔款(以前暹罗收英属马来亚作保护国)
@@ -292,7 +293,7 @@ public static class WarGoalSystem
     // 跨海打不下城：兵力够、两边都有港口，对方锁国或攻方兵力两倍以上的，逼对方开港通商；否则赔款
     // 近代殖民列强隔海打大国：吞不下、割不动，兵力两倍以上的租借一座港口城(见 ColonySystem.LeaseTarget)
     private static WarGoal OverseasFallback(Kingdom attacker, Kingdom defender, float strength) =>
-        strength >= AnnexStrength && ColonySystem.ColonialPower(attacker) && ColonySystem.LeaseTarget(defender) != null
+        strength >= AnnexStrength && ColonySystem.ColonialPower(attacker) && ColonySystem.LeaseTarget(attacker, defender) != null
             ? WarGoal.租借
             : strength >= ConquestStrength && TradeRouteSystem.HasPort(attacker) && TradeRouteSystem.HasPort(defender) &&
         (TradeRouteSystem.Closed(defender) || strength >= AnnexStrength)

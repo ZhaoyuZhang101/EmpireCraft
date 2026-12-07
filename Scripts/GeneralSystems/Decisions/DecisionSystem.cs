@@ -330,23 +330,27 @@ public static partial class DecisionSystem
         return item;
     }
 
-    // ───────── 每帧(战略调度经 FrameJobs 调来) ─────────
+    // 已立项和已过秤的谋划每帧分批处理。只有月度名单和过秤会按共享预算顺延。
     public static void Tick()
     {
-        if (World.world?.plots == null || !Adopt()) return;
+        if (World.world?.plots == null || !Config.game_loaded || Config.paused || SmoothLoader.isLoading() || !Adopt()) return;
         if (Pending.Count > 0) Restore();
-        if (_month < 0) AdoptOrphans();
         SyncFresh();
-        int month = Date.getCurrentYear() * 12 + Date.getCurrentMonth();
-        if (month != _month)
-        {
-            _month = month;
-            using (FrameProfiler.Measure("决议·名单")) RebuildPool();
-            Plan();
-        }
         Clock.Restart();
         using (FrameProfiler.Measure("决议·推进")) Advance();
         using (FrameProfiler.Measure("决议·发起")) Dispatch();
+        if (CurrentMonth != _month)
+            FrameJobs.Run("决议·筹划", FrameJobs.Priority.Normal, PlanMonth, measure: false);
+    }
+
+    private static int CurrentMonth => Date.getCurrentYear() * 12 + Date.getCurrentMonth();
+
+    private static void PlanMonth()
+    {
+        if (_month < 0) AdoptOrphans();
+        _month = CurrentMonth;
+        using (FrameProfiler.Measure("决议·名单")) RebuildPool();
+        Plan();
     }
 
     // 推进到期的决议(每件每月一回，各自的时刻错开)：轮着看，每帧限量限时
@@ -356,7 +360,7 @@ public static partial class DecisionSystem
         double now = World.world.getCurWorldTime();
         for (int seen = 0, steps = 0, n = Queue.Count; seen < n && steps < AdvancePerTick && Queue.Count > 0; seen++)
         {
-            if (Clock.Elapsed.TotalMilliseconds > TickMilliseconds) break;
+            if (seen > 0 && Clock.Elapsed.TotalMilliseconds > TickMilliseconds) break;
             if (_queueCursor >= Queue.Count) _queueCursor = 0;
             DecisionCase item = Queue[_queueCursor];
             if (!Cases.TryGetValue(item.id, out DecisionCase live) || !ReferenceEquals(live, item))
@@ -803,6 +807,9 @@ public static partial class DecisionSystem
         }
     }
 
+    private const double SlowDecideMs = 30d;
+    private static int _slowDecideLogged;
+
     private static void Decide(PersonView person, Kingdom realm, List<DecisionScale.Option> options)
     {
         var council = new Council { actor = person.Id, name = person.Name, at = World.world.getCurWorldTime() };
@@ -810,6 +817,7 @@ public static partial class DecisionSystem
         foreach (DecisionScale.Option option in options)
         {
             PlotAsset def = Initiable[option.def];
+            long started = FrameProfiler.Enabled ? global::System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             string outcome;
             if (done) outcome = "decision_outcome_skipped";
             else if (!Fits(person, def, out SchemeContext ctx))
@@ -832,6 +840,13 @@ public static partial class DecisionSystem
                 else outcome = "decision_outcome_unfit";
             }
             council.options.Add((def.id, option.ratio, option.weights, outcome));
+            // 性能诊断开着时：一件决议的条件、立项一回超过 SlowDecideMs 的记下是哪一件(决议·发起偶有上秒的尖峰，查是谁)
+            if (started != 0L)
+            {
+                double ms = (global::System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000d / global::System.Diagnostics.Stopwatch.Frequency;
+                if (ms >= SlowDecideMs && _slowDecideLogged++ < 20)
+                    LogService.LogInfo($"[EmpireCraft][决议·慢] {def.id} {outcome} 用了 {ms:F1} ms(国 {realm.data.name})");
+            }
         }
         LastCouncil[realm.data.id] = council;
     }

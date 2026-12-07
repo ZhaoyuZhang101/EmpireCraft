@@ -361,28 +361,40 @@ public static class NavySystem
 
     public static void MonthTick(double now)
     {
-        foreach (Kingdom kingdom in World.world.kingdoms.ToList())
+        foreach (Kingdom kingdom in World.world.kingdoms.ToList()) MonthKingdom(kingdom, now);
+        MonthEnd(now);
+    }
+
+    // 一国的海军月结(组建、造舰、派遣、航行、休整)。军团月结里逐国一步、分帧结(见 CorpsSystem.AdvanceMonth；
+    // 用户 2026-11-28 选"海军月度分帧"：以前一帧把全图各国结完，大图上单帧一百来毫秒)，各国结完再结 MonthEnd
+    public static void MonthKingdom(Kingdom kingdom, double now)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || kingdom.isNeutral() ||
+            Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) return;
+        TransmigrantSystem.EnsureBases(kingdom);
+        // 铁器时代以前没有水师
+        List<City> ports;
+        using (FrameProfiler.Measure("海军·港口")) ports = NavyEra(kingdom) ? Ports(kingdom).ToList() : new List<City>();
+        List<FleetData> list = kingdom.GetOrCreate().fleets;
+        if (ports.Count == 0 && (list == null || list.Count == 0)) return;
+        // 各步分开计时(诊断：军团·海军月度看是哪一步)
+        try
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.isNeutral() ||
-                Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) continue;
-            TransmigrantSystem.EnsureBases(kingdom);
-            // 铁器时代以前没有水师
-            List<City> ports = NavyEra(kingdom) ? Ports(kingdom).ToList() : new List<City>();
-            List<FleetData> list = kingdom.GetOrCreate().fleets;
-            if (ports.Count == 0 && (list == null || list.Count == 0)) continue;
-            try
-            {
-                Organize(kingdom, ports, now);
-                Build(kingdom, ports);
-                Assign(kingdom);
-                Sail(kingdom);
-                Recover(kingdom);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][海军] {kingdom.data.name} 结算失败: {exception.Message}");
-            }
+            using (FrameProfiler.Measure("海军·整编")) Organize(kingdom, ports, now);
+            using (FrameProfiler.Measure("海军·造船")) Build(kingdom, ports);
+            using (FrameProfiler.Measure("海军·派遣")) Assign(kingdom);
+            using (FrameProfiler.Measure("海军·出航")) Sail(kingdom);
+            using (FrameProfiler.Measure("海军·休整")) Recover(kingdom);
         }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][海军] {kingdom.data.name} 结算失败: {exception.Message}");
+        }
+    }
+
+    // 各国结完：海战、制海权、清掉过期的海战
+    public static void MonthEnd(double now)
+    {
         try { Fight(now); }
         catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][海军] 海战结算失败: {exception.Message}"); }
         UpdateControl(now);

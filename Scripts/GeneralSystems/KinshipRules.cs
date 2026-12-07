@@ -23,11 +23,15 @@ public static class KinshipRules
         return AreCloseKin(a.GetPersonalIdentity(), b.GetPersonalIdentity());
     }
 
-    public static bool AreCloseKin(PersonalClanIdentity a, PersonalClanIdentity b)
+    public static bool AreCloseKin(PersonalClanIdentity a, PersonalClanIdentity b) =>
+        a != null && b != null && AreCloseKin(a, a.id == b.id ? null : Ancestors(a), b);
+
+    // 一个人同一批人逐个比(议婚挑人)：a 的祖先表先算好一份(AncestorsOf)传进来，不每比一个就重算一遍；结果同上
+    public static bool AreCloseKin(PersonalClanIdentity a, Dictionary<long, int> up, PersonalClanIdentity b)
     {
         if (a == null || b == null) return false;
         if (a.id == b.id) return true;
-        Dictionary<long, int> up = Ancestors(a);
+        up ??= Ancestors(a);
         if (up.ContainsKey(b.id)) return true;
         Dictionary<long, int> other = Ancestors(b);
         if (other.ContainsKey(a.id)) return true;
@@ -36,6 +40,10 @@ public static class KinshipRules
                 return true;
         return false;
     }
+
+    // 祖先表(只读，给上面那个重载用)
+    public static Dictionary<long, int> AncestorsOf(PersonalClanIdentity person) =>
+        person == null ? null : Ancestors(person);
 
     // 祖先 → 隔了几代(父母为 1)
     private static Dictionary<long, int> Ancestors(PersonalClanIdentity person)

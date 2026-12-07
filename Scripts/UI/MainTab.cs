@@ -294,6 +294,14 @@ internal static class MainTab
         // ---- 帝国：图层与同盟叠加、加入、称帝、移除、分封、帝国列表 ----
         AddButton(EMPIRE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Empire,
             SpriteTextureLoader.getSprite("ui/icons/godpowers/empire_layer")));
+        // 国旗图层：帝国图层上各方领土铺自己那面旗、不显示地形(见 SmoothBorders.Flags)
+        FlagMapButton.init();
+        FlagMapButton.Restore();
+        AddButton(EMPIRE_GROUP, PowerButtonCreator.CreateToggleButton(FlagMapButton.PowerId,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/flag_layer")));
+        // 国旗图层铺着时隐藏铭牌(主纹摆在领土中间，铭牌会压在上面)
+        AddButton(EMPIRE_GROUP, PowerButtonCreator.CreateToggleButton(FlagMapButton.LabelsPowerId,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/flag_layer_labels")));
         // 帝国视图下是否叠加显示同盟
         SwitchEmpireAllianceButton.init();
         AddButton(EMPIRE_GROUP, PowerButtonCreator.CreateToggleButton("empire_show_alliance",

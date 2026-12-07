@@ -170,6 +170,7 @@ public class EmpireSettingWindow : AbstractWideWindow<EmpireSettingWindow>
             return;
         }
         _empire.data.has_year_name = !_empire.data.has_year_name;
+        _empire.data.year_name_off_by_player = !_empire.data.has_year_name;
         RefreshToggle();
     }
 

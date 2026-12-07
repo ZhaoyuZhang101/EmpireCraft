@@ -320,7 +320,8 @@ public static class FlagAncient
     {
         char? ch = SealChar(name);
         List<string> pool = new();
-        if (ch.HasValue) pool.AddRange(new[] { "glyph", "glyph", "glyph" });
+        // 国号里有篆书字库收的字：写字的占十份(别的纹样十三份)，连五德牙旗算上约一半的旗有字(用户 2026-12-01 嫌华夏旗"很少出现文字"，原来三份)
+        if (ch.HasValue) for (int i = 0; i < 10; i++) pool.Add("glyph");
         pool.AddRange(new[] { "constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon", "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi" });
         string kind = rnd.Choice(pool);
         double s = size;

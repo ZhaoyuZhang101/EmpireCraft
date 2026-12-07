@@ -61,11 +61,13 @@ public static class ColonySystem
     private static bool TakesMetropoleCulture(int kind) => kind is ColonyState.Governorate or ColonyState.Company;
 
     // 近代殖民列强：能当宗主国(远洋航海)，又是近代国家(见 StateModernization.IsModernPower)；立保护国、租借港口的战争要求只有它们提
-    public static bool ColonialPower(Kingdom kingdom) => CanColonize(kingdom) && StateModernization.IsModernPower(kingdom);
+    public static bool ColonialPower(Kingdom kingdom) => !TechnologySystem.PremodernLocked &&
+        CanColonize(kingdom) && StateModernization.IsModernPower(kingdom);
 
     // 可租的港口城：有船坞或临海、不是都城，挑户数最多的
-    public static City LeaseTarget(Kingdom kingdom) =>
-        kingdom?.cities?.Where(city => city?.data != null && !city.isRekt() && city != kingdom.capital && Port(city))
+    public static City LeaseTarget(Kingdom lessee, Kingdom kingdom) =>
+        kingdom?.cities?.Where(city => city?.data != null && !city.isRekt() && city != kingdom.capital && Port(city) &&
+                                      DistantOverseas(lessee, city))
             .OrderByDescending(PeaceTermRules.CityValue).FirstOrDefault();
 
     public static bool Port(City city)
@@ -215,9 +217,11 @@ public static class ColonySystem
     }
 
     // 能当宗主国：独立国或帝国核心、不是别人的殖民地、本国采纳了远洋航海
-    private static bool CanColonize(Kingdom kingdom) =>
+    public static bool CanColonize(Kingdom kingdom) =>
         kingdom?.capital != null && !kingdom.isRekt() && kingdom.isCiv() && !IsColony(kingdom) &&
-        (!kingdom.IsInEmpire() || kingdom.IsEmpire()) && TechnologySystem.RealmHasTech(kingdom, OceanTech);
+        (!kingdom.IsInEmpire() || kingdom.IsEmpire()) &&
+        TechnologySystem.TryGetTech(OceanTech, out var ocean) && ocean.tier <= TechnologySystem.CalendarMaxTier() &&
+        TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), OceanTech) && TechnologySystem.CanUseIn(kingdom, OceanTech);
 
     private static object IslandOf(City city) => city?.getTile()?.region?.island;
 
@@ -239,6 +243,35 @@ public static class ColonySystem
         return za == null || zb == null ? 0 : Mathf.Abs(za.x - zb.x) + Mathf.Abs(za.y - zb.y);
     }
 
+    public static bool DistantOverseas(Kingdom metropole, Kingdom territory) =>
+        territory?.capital != null && metropole != null && metropole != territory &&
+        !metropole.IsNeighbourWith(territory) && !territory.IsNeighbourWith(metropole) &&
+        DistantOverseas(metropole, territory.capital, territory.cities);
+
+    public static bool DistantOverseas(Kingdom metropole, City seat) => DistantOverseas(metropole, seat, null);
+
+    private static bool DistantOverseas(Kingdom metropole, City seat, IEnumerable<City> shores)
+    {
+        City capital = metropole?.capital;
+        object home = IslandOf(capital), island = IslandOf(seat);
+        if (home == null || island == null || home == island || seat.isRekt() || !FarOverseas(seat, capital)) return false;
+        // 原版岛屿有时会被山脉切开，有陆路的仍算内陆。
+        float overland = ConnectivitySystem.NearLandCost(capital, seat, ConnectivitySystem.Config.colony_min_cost);
+        if (overland >= 0f && !float.IsPositiveInfinity(overland)) return false;
+        HashSet<int> basins = HomeBasins(metropole, home);
+        if (basins.Count == 0) return false;
+        if (shores == null) return HasOpenSeaConnection(seat, basins);
+        // 属地的首府可以在内陆，由同一片陆地上的港口与宗主相连。
+        return shores.Any(city => city?.data != null && !city.isRekt() && IslandOf(city) == island && HasOpenSeaConnection(city, basins));
+    }
+
+    private static HashSet<int> HomeBasins(Kingdom metropole, object home) => NavySystem.Sides(metropole)
+        .SelectMany(NavySystem.Ports).Where(city => IslandOf(city) == home)
+        .SelectMany(SeaRegionSystem.RegionsAround).Where(SeaRegionSystem.IsOpenSea).Select(region => region.Basin).ToHashSet();
+
+    private static bool HasOpenSeaConnection(City city, HashSet<int> basins) =>
+        SeaRegionSystem.RegionsAround(city).Any(region => basins.Contains(region.Basin));
+
     #endregion
 
     #region 编入与设立
@@ -256,11 +289,14 @@ public static class ColonySystem
                            island != home && AdministrativeControlSystem.Known(city) && city.GetOrCreate().admin_overseas &&
                            FarOverseas(city, realm.capital))
             .GroupBy(IslandOf).ToList();
+        HashSet<int> basins = null;
         foreach (var group in groups)
         {
             // 那边才是大半壁江山的不算殖民地
             List<City> cities = group.OrderByDescending(city => city.getPopulationPeople()).ToList();
             if (cities.Count > 1 && cities.Count * 2 > homeCount) continue;
+            basins ??= HomeBasins(realm, home);
+            if (!cities.Any(city => HasOpenSeaConnection(city, basins))) continue;
             Kingdom existing = ColoniesOf(realm).FirstOrDefault(colony => IslandOf(colony.capital) == group.Key);
             if (existing != null)
             {
@@ -286,6 +322,7 @@ public static class ColonySystem
     // 外交界面(见 DiplomacyActions)：把现成的一国设为殖民地；立即改派总督；特许公司立即收归国有
     public static void Annex(Kingdom metropole, Kingdom kingdom, bool company)
     {
+        if (!CanColonize(metropole) || !DistantOverseas(metropole, kingdom)) return;
         // 宗主正从属于它的：先翻身(见 SubjectChain.Overturn)，解不开就不设
         if (!SubjectChain.Overturn(metropole, kingdom)) return;
         Setup(kingdom, metropole, company ? ColonyState.Company : ColonyState.Governorate);
@@ -310,6 +347,7 @@ public static class ColonySystem
     public static bool MakeProtectorate(Kingdom metropole, Kingdom kingdom)
     {
         if (kingdom?.data == null || metropole?.data == null || kingdom.isRekt() || metropole.isRekt() || kingdom == metropole) return false;
+        if (!ColonialPower(metropole) || !DistantOverseas(metropole, kingdom)) return false;
         if (kingdom.IsEmpire() && kingdom.GetEmpire()?.kingdoms_list?.Count > 1) return false;
         if (WarlordEraSystem.Dependent(kingdom)) return false;
         // 打赢了自己的上家：先翻身(见 SubjectChain.Overturn)，解不开就不立
@@ -326,8 +364,10 @@ public static class ColonySystem
     // 租借(战争目标"租借"、议和"租借某城")：出租国的这些城另设租借地，归 lessee，租期满交还
     public static Kingdom Lease(Kingdom lessee, Kingdom lessor, List<City> cities, int years = LeaseYears)
     {
-        cities = cities?.Where(city => city?.data != null && !city.isRekt() && city.kingdom == lessor && city != lessor.capital).ToList();
-        if (lessee?.data == null || lessor?.data == null || cities == null || cities.Count == 0) return null;
+        if (lessee?.data == null || lessor?.data == null || !ColonialPower(lessee)) return null;
+        cities = cities?.Where(city => city?.data != null && !city.isRekt() && city.kingdom == lessor && city != lessor.capital &&
+                                      Port(city) && DistantOverseas(lessee, city)).ToList();
+        if (cities == null || cities.Count == 0) return null;
         Kingdom lease = AdministrativeControlSystem.ReleaseToLocal(lessor, cities,
             colony => Setup(colony, lessee, ColonyState.Lease, ""), out _);
         if (lease != null && Of(lease) is ColonyState state)
@@ -344,6 +384,7 @@ public static class ColonySystem
     public static bool TransferAsMandate(Kingdom colony, Kingdom receiver)
     {
         if (colony?.data == null || receiver?.data == null || colony.isRekt() || receiver.isRekt() || Of(colony) is not ColonyState old) return false;
+        if (!ColonialPower(receiver) || !DistantOverseas(receiver, colony)) return false;
         string place = old.place;
         Kingdom former = MetropoleOf(colony);
         colony.GetOrCreate().colony = null;
@@ -850,12 +891,12 @@ public static class ColonySystem
         foreach (TileZone zone in World.world.zone_calculator.zones)
         {
             if (zone == null || zone.city != null || zone.tiles_with_ground < 48 || !zone.canStartCityHere()) continue;
-            if (zone.centerTile?.region?.island == home) continue;
+            if (zone.centerTile?.region?.island is not object island || home == null || island == home) continue;
             int far = capital == null ? 0 : Mathf.Abs(zone.x - capital.x) + Mathf.Abs(zone.y - capital.y);
-            if (far < ColonyDistance / 2) continue;
+            if (far < ColonyDistance) continue;
             bool reachable = false;
             foreach (SeaRegionSystem.Region water in SeaLanding.Waters(zone))
-                if (reach.TryGetValue(water.Id, out int hops) && hops <= range)
+                if (SeaRegionSystem.IsOpenSea(water) && reach.TryGetValue(water.Id, out int hops) && hops <= range)
                 {
                     reachable = true;
                     break;

@@ -336,6 +336,7 @@ public static class PeaceTable
         if (!Usable(war)) return list;
         Kingdom giver = byAttacker ? war.main_attacker : war.main_defender, receiver = byAttacker ? war.main_defender : war.main_attacker;
         bool dependentReceiver = WarlordEraSystem.Dependent(receiver);
+        bool colonialReceiver = !dependentReceiver && ColonySystem.ColonialPower(receiver);
         foreach (City city in CityOptions(war, giver, receiver, !byAttacker, nearOnly))
         {
             list.Add((new PeaceTerm { kind = PeaceTermKind.City, by_attacker = byAttacker, city_id = city.id }, null));
@@ -343,7 +344,7 @@ public static class PeaceTable
             if (!dependentReceiver && OccupationPuppetSystem.NationalLand(city, giver, receiver))
                 list.Add((new PeaceTerm { kind = PeaceTermKind.Puppet, by_attacker = byAttacker, city_id = city.id }, null));
             // 近代殖民列强另可租借港口城
-            if (!dependentReceiver && ColonySystem.ColonialPower(receiver) && city != giver.capital && ColonySystem.Port(city))
+            if (colonialReceiver && city != giver.capital && ColonySystem.Port(city) && ColonySystem.DistantOverseas(receiver, city))
                 list.Add((new PeaceTerm { kind = PeaceTermKind.Lease, by_attacker = byAttacker, city_id = city.id }, null));
         }
         Add(new PeaceTerm { kind = PeaceTermKind.Protectorate, by_attacker = byAttacker });
@@ -414,6 +415,8 @@ public static class PeaceTable
                  PeaceTermKind.Mandate or PeaceTermKind.Puppet && WarlordEraSystem.Dependent(receiver)) ||
             (term.kind is PeaceTermKind.Vassal or PeaceTermKind.Install or PeaceTermKind.Protectorate && WarlordEraSystem.Dependent(giver)))
             return "peace_reason_dependent";
+        if (term.kind is PeaceTermKind.Protectorate or PeaceTermKind.Lease or PeaceTermKind.Mandate &&
+            !ColonySystem.ColonialPower(receiver)) return "peace_reason_colonial_power";
         switch (term.kind)
         {
             case PeaceTermKind.City:
@@ -426,14 +429,17 @@ public static class PeaceTable
             case PeaceTermKind.Lease:
                 City port = World.world.cities.get(term.city_id);
                 if (port?.data == null || port.isRekt() || port.kingdom != giver) return "peace_reason_gone";
-                return port == giver.capital || !ColonySystem.Port(port) ? "peace_reason_no_port" : null;
+                if (port == giver.capital || !ColonySystem.Port(port)) return "peace_reason_no_port";
+                return ColonySystem.DistantOverseas(receiver, port) ? null : "peace_reason_colonial_overseas";
             case PeaceTermKind.Protectorate:
                 if (giver.IsEmpire() && giver.GetEmpire()?.kingdoms_list?.Count > 1) return "peace_reason_empire_vassal";
-                return ColonySystem.IsColony(giver) || PuppetStateSystem.IsPuppet(giver) || ColonySystem.IsColony(receiver) ||
-                       PuppetStateSystem.IsPuppet(receiver) ? "peace_reason_dependent" : null;
+                if (ColonySystem.IsColony(giver) || PuppetStateSystem.IsPuppet(giver) || ColonySystem.IsColony(receiver) ||
+                    PuppetStateSystem.IsPuppet(receiver)) return "peace_reason_dependent";
+                return ColonySystem.DistantOverseas(receiver, giver) ? null : "peace_reason_colonial_overseas";
             case PeaceTermKind.Mandate:
                 City seat = World.world.cities.get(term.city_id);
-                return seat?.kingdom != null && ColonySystem.MetropoleOf(seat.kingdom) == giver ? null : "peace_reason_gone";
+                if (seat?.kingdom == null || ColonySystem.MetropoleOf(seat.kingdom) != giver) return "peace_reason_gone";
+                return ColonySystem.DistantOverseas(receiver, seat.kingdom) ? null : "peace_reason_colonial_overseas";
             case PeaceTermKind.Indemnity:
                 return TreasurySystem.Enabled(giver) && TreasurySystem.Enabled(receiver) ? null : "peace_reason_treasury";
             case PeaceTermKind.Tribute:

@@ -64,6 +64,10 @@ public static class WildernessOverlay
     private static readonly Dictionary<int, int> Drawn = new();
     private static readonly HashSet<int> Dirty = new();
     private static readonly Queue<int> DirtyQueue = new();
+    // 预载圈外排着的块先挂起(仍算在 Dirty 里)，镜头挪了才把进了圈的放回队列(同 CityPlanOverlay：以前每帧出队入队白转)
+    private static readonly HashSet<int> Parked = new();
+    private static readonly List<int> Unparked = new();
+    private static long _parkedKey = long.MinValue;
     private static readonly HashSet<int> Marked = new();
     private static object _world;
     private static int _width, _height, _cols, _sweep, _option, _version = int.MinValue, _plotVersion = int.MinValue;
@@ -82,6 +86,8 @@ public static class WildernessOverlay
         Drawn.Clear();
         Dirty.Clear();
         DirtyQueue.Clear();
+        Parked.Clear();
+        _parkedKey = long.MinValue;
         _world = null;
         _sweep = 0;
         _primed = false;
@@ -249,6 +255,7 @@ public static class WildernessOverlay
     // 画排着的地块，画到预算为止：先过一遍只画镜头里的，还有时间再画镜头外的
     private static void Build(ZoneCalculator calc)
     {
+        Unpark(calc);
         if (DirtyQueue.Count == 0) return;
         long deadline = Stopwatch.GetTimestamp() + (long)(BuildBudgetMs * TicksPerMs);
         for (int pass = 0; pass < 2; pass++)
@@ -264,14 +271,40 @@ public static class WildernessOverlay
                     Dirty.Remove(id);
                     continue;
                 }
+                // 第二遍只画预载圈里的(镜头四面各外扩一屏，见 SmoothBorders.View)：圈外的等镜头挪过去再画
                 if (pass == 0 && !zone.visible)
                 {
                     DirtyQueue.Enqueue(id);
                     continue;
                 }
+                if (pass == 1 && !GeneralSystems.SmoothBorders.InPreload(zone))
+                {
+                    Parked.Add(id);
+                    continue;
+                }
                 Dirty.Remove(id);
                 Draw(zone);
             }
+        }
+    }
+
+    // 镜头挪了：挂起的块里进了预载圈的放回队列
+    private static void Unpark(ZoneCalculator calc)
+    {
+        if (Parked.Count == 0) return;
+        long key = GeneralSystems.SmoothBorders.PreloadKey;
+        if (key == _parkedKey) return;
+        _parkedKey = key;
+        Unparked.Clear();
+        foreach (int id in Parked)
+        {
+            TileZone zone = calc.getZoneByID(id);
+            if (zone == null || zone.visible || GeneralSystems.SmoothBorders.InPreload(zone)) Unparked.Add(id);
+        }
+        foreach (int id in Unparked)
+        {
+            Parked.Remove(id);
+            DirtyQueue.Enqueue(id);
         }
     }
 

@@ -34,7 +34,8 @@ public class NativeWorldOptimizationPatch : GamePatch
     private static int _mainThread;
     public static int LastBuildingBackgroundThreads { get; private set; }
     // 原版分项计时：开着性能诊断就记(以前只在无小人模式下记，平常模式的尖峰帧分不出原版主循环与主循环外)
-    private static bool Profiling => FrameProfiler.Enabled && Config.game_loaded && !Config.paused && !SmoothLoader.isLoading();
+    // 暂停时也记(用户 2026-11-29 嫌暂停时只有 20 帧，以前暂停不记原版各项，看不出暂停时花在哪)
+    private static bool Profiling => FrameProfiler.Enabled && Config.game_loaded && !SmoothLoader.isLoading();
     // 原版随地图大小涨的整图开销(小地图、地形边缘、地块重绘、各图层贴图上传，见 RenderThrottlePatch)：以前只在无小人模式下省，
     // 巨大及以上的地图(边长 384 格起)不开无小人也省(用户 2026-10-27 反馈什么都不放、地图够大也掉帧)；小图照原版
     private const int LargeMapTiles = 384 * 384;
@@ -80,8 +81,12 @@ public class NativeWorldOptimizationPatch : GamePatch
         Profile(harmony, typeof(MapBox), "checkEventHouses");
         Profile(harmony, typeof(BatchActors), "u4_deadCheck");
         Profile(harmony, typeof(BatchActors), "u10_checkSmoothMovement");
-        // 原版图层整张上传贴图(SetPixels32 + Apply)：单列计时，贴图上传计数也归在它名下(见 TextureUploadCounter)
-        Profile(harmony, typeof(MapLayer), "updatePixels");
+        // 原版图层整张上传贴图(SetPixels32 + Apply)：按图层分开计时，贴图上传计数也归在各自名下(见 TextureUploadCounter)；
+        // 图层藏着(渲染器关了)时不上传，露出来再补一次(见 BeforeLayerUpload、AfterMapLayers)
+        harmony.Patch(AccessTools.Method(typeof(MapLayer), "updatePixels"),
+            prefix: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(BeforeLayerUpload)) { priority = Priority.First },
+            finalizer: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(AfterProfile)) { priority = Priority.Last });
+        Postfix(harmony, typeof(MapBox), "updateMapLayers", nameof(AfterMapLayers));
         // 原版·updateCities 偶有几百毫秒的尖峰：城市自身的几步与城市 AI 各行为(原版与模组的)分别计时，尖峰帧里直接点名
         harmony.Patch(AccessTools.Method(typeof(MapBox), "Update"),
             prefix: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(BeforeMainLoop)) { priority = Priority.First },
@@ -374,6 +379,188 @@ public class NativeWorldOptimizationPatch : GamePatch
             ? FrameProfiler.Measure("原版·" + __originalMethod.Name) : null;
     public static void AfterProfile(FrameProfiler.Scope? __state) => __state?.Dispose();
 
+    // 人物逐帧拆账(用户 2026-11-29 问原版有什么能删)：装了 Optime 时它把原版各步并进 u4_deadCheck，性能日志里只剩一个数。
+    // 开性能诊断时(头一回)才打这批补丁：原版与模组的每种人物行为、人物做决策、找敌人、沿路走各记一笔，
+    // 看纯净地图下朝堂人物的开销花在哪几种行为上(哪些是模组玩法要的、哪些可以不跑)
+#if !EC_SERVER
+    private static bool _actorTiming;
+    private static readonly Dictionary<MethodBase, string> ActorBehaviourLabels = new();
+
+    public static void EnsureActorTiming()
+    {
+        if (_actorTiming) return;
+        _actorTiming = true;
+        var harmony = new Harmony(HarmonyId + ".ActorTiming");
+        int patched = 0;
+        foreach (Type type in AccessTools.AllTypes())
+        {
+            if (type == null || type.IsAbstract || !type.IsSubclassOf(typeof(ai.behaviours.BehaviourActionActor))) continue;
+            MethodInfo execute = AccessTools.DeclaredMethod(type, "execute", new[] { typeof(Actor) });
+            if (execute == null) continue;
+            try
+            {
+                harmony.Patch(execute,
+                    prefix: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(BeforeActorBehaviour)) { priority = Priority.First },
+                    finalizer: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(AfterProfile)) { priority = Priority.Last });
+                patched++;
+            }
+            catch (Exception exception)
+            {
+                NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][人物拆账] {type.Name} 没打上: {exception.Message}");
+            }
+        }
+        foreach ((Type type, string name) in new[]
+                 {
+                     // 原版 updateParallelChecks 在并行作业里跑，FrameProfiler 不许多线程用，不计
+                     (typeof(DecisionHelper), "makeDecisionFor"), (typeof(Actor), "checkEnemyTargets"),
+                     (typeof(Actor), "updatePathMovement")
+                 })
+        {
+            MethodInfo method = AccessTools.Method(type, name);
+            if (method == null) continue;
+            try { Profile(harmony, type, name); }
+            catch (Exception exception) { NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][人物拆账] {name} 没打上: {exception.Message}"); }
+        }
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][人物拆账] 人物行为计时 {patched} 种");
+        EnsureMainLoopTiming();
+    }
+
+    // 原版主循环拆账(12-02 明清鼎革日志：主循环 41 ms 里约 14 ms 没分项)：开性能诊断时才打。
+    // updateSimulation 里各管理器(国家、外交、战争、谋划…)与 Update 里画面那几步，标签"原版·类名.方法名"；
+    // 国家 AI 各行为(原版与模组的)记"国家AI·类名"
+    private static bool _mainLoopTiming;
+    private static readonly Dictionary<MethodBase, string> MainLoopLabels = new();
+
+    private static void EnsureMainLoopTiming()
+    {
+        if (_mainLoopTiming) return;
+        _mainLoopTiming = true;
+        var harmony = new Harmony(HarmonyId + ".MainLoopTiming");
+        int patched = 0;
+        foreach ((Type type, string name) in new[]
+                 {
+                     (typeof(KingdomManager), "update"), (typeof(DiplomacyManager), "update"), (typeof(WarManager), "update"),
+                     (typeof(PlotManager), "update"), (typeof(ClanManager), "update"), (typeof(CultureManager), "update"),
+                     (typeof(ReligionManager), "update"), (typeof(LanguageManager), "update"), (typeof(AllianceManager), "update"),
+                     (typeof(ArmyManager), "update"), (typeof(SubspeciesManager), "update"), (typeof(StatusManager), "update"),
+                     (typeof(MapBox), "updateBuildings"), (typeof(MapBox), "updateDynamicSprites"), (typeof(MapBox), "updateFinish"),
+                     (typeof(MapBox), "updateTimerNutrition"), (typeof(NameplateManager), "update"), (typeof(MapStats), "updateStatsForPanel"),
+                     (typeof(WorldTilemap), "update"), (typeof(PlayerControl), "updateControls"), (typeof(ZoneCalculator), "updateAnimationsAndSelections"),
+                     (typeof(CityZoneHelper), "update"), (typeof(DelayedActionsManager), "update"), (typeof(LightRenderer), "update"),
+                     (typeof(MapBox), "checkMainSimulationUpdate")
+                 })
+        {
+            MethodInfo method;
+            try { method = AccessTools.Method(type, name); }
+            catch { method = null; }
+            // Harmony 在计时前解析 __originalMethod。Unity Mono 上，继承自泛型管理器的
+            // 方法会在这一步抛异常，例如 LanguageManager 继承的 SystemManager<,>.update。
+            if (method == null || method.IsAbstract || method.IsGenericMethod || method.DeclaringType.IsGenericType)
+                continue;
+            MainLoopLabels[method] = "原版·" + type.Name + "." + name;
+            try
+            {
+                harmony.Patch(method,
+                    prefix: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(BeforeMainLoopStep)) { priority = Priority.First },
+                    finalizer: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(AfterProfile)) { priority = Priority.Last });
+                patched++;
+            }
+            catch (Exception exception)
+            {
+                NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][主循环拆账] {type.Name}.{name} 没打上: {exception.Message}");
+            }
+        }
+        foreach (Type type in AccessTools.AllTypes())
+        {
+            if (type == null || type.IsAbstract || !type.IsSubclassOf(typeof(BehaviourActionKingdom))) continue;
+            MethodInfo execute = AccessTools.DeclaredMethod(type, "execute", new[] { typeof(Kingdom) });
+            if (execute == null) continue;
+            MainLoopLabels[execute] = "国家AI·" + type.Name;
+            try
+            {
+                harmony.Patch(execute,
+                    prefix: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(BeforeMainLoopStep)) { priority = Priority.First },
+                    finalizer: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(AfterProfile)) { priority = Priority.Last });
+                patched++;
+            }
+            catch (Exception exception)
+            {
+                NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][主循环拆账] {type.Name} 没打上: {exception.Message}");
+            }
+        }
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][主循环拆账] 计时 {patched} 处");
+    }
+
+    public static void BeforeMainLoopStep(MethodBase __originalMethod, out FrameProfiler.Scope? __state)
+    {
+        // 原版并行作业里不计(FrameProfiler 只许主线程)
+        if (!Profiling || global::System.Environment.CurrentManagedThreadId != EmpireCraft.Scripts.HelperFunc.FrameStamp.MainThread ||
+            !MainLoopLabels.TryGetValue(__originalMethod, out string label))
+        {
+            __state = null;
+            return;
+        }
+        __state = FrameProfiler.Measure(label);
+    }
+
+    public static void BeforeActorBehaviour(MethodBase __originalMethod, out FrameProfiler.Scope? __state)
+    {
+        if (!Profiling)
+        {
+            __state = null;
+            return;
+        }
+        if (!ActorBehaviourLabels.TryGetValue(__originalMethod, out string label))
+            ActorBehaviourLabels[__originalMethod] = label = "人物AI·" + __originalMethod.DeclaringType?.Name;
+        __state = FrameProfiler.Measure(label);
+    }
+#endif
+
+    // 原版图层整张上传(用户 2026-11-29 要"镜头外的减少计算量、逻辑不改变")：大图上一张七兆多，诊断日志里每帧传两三张。
+    // 渲染器关着的图层(纯净地图下的火焰层等)画了也看不见，不上传，记成欠一次；露出来时(AfterMapLayers)按图层的像素数组整张补传。
+    // 像素数组照原版写，只有显卡那份晚到露出来那一帧。只管原版自己显示自己贴图的图层：区块图层(ZoneCalculator)的贴图
+    // 平滑国界、各覆盖层还要用，照传
+    public static long HiddenLayerUploads { get; private set; }
+    private static readonly HashSet<MapLayer> StaleLayers = new();
+    private static readonly Dictionary<Type, string> LayerLabels = new();
+    private static readonly Assembly VanillaAssembly = typeof(MapLayer).Assembly;
+
+    public static bool BeforeLayerUpload(MapLayer __instance, out FrameProfiler.Scope? __state)
+    {
+        __state = null;
+        SpriteRenderer renderer = __instance.sprRnd;
+        if (Throttled && renderer != null && __instance is not ZoneCalculator && __instance.GetType().Assembly == VanillaAssembly &&
+            (!renderer.enabled || !renderer.gameObject.activeInHierarchy))
+        {
+            StaleLayers.Add(__instance);
+            HiddenLayerUploads++;
+            return false;
+        }
+        StaleLayers.Remove(__instance);
+        if (!Profiling) return true;
+        Type type = __instance.GetType();
+        if (!LayerLabels.TryGetValue(type, out string label)) LayerLabels[type] = label = "原版·updatePixels·" + type.Name;
+        __state = FrameProfiler.Measure(label);
+        return true;
+    }
+
+    public static void AfterMapLayers()
+    {
+        if (StaleLayers.Count == 0) return;
+        List<MapLayer> shown = null;
+        foreach (MapLayer layer in StaleLayers)
+        {
+            if (layer == null || layer.sprRnd == null) (shown ??= new()).Add(layer);
+            else if (layer.sprRnd.enabled && layer.sprRnd.gameObject.activeInHierarchy) (shown ??= new()).Add(layer);
+        }
+        if (shown == null) return;
+        foreach (MapLayer layer in shown)
+        {
+            StaleLayers.Remove(layer);
+            if (layer != null && layer.texture != null && layer.pixels != null) layer.updatePixels();
+        }
+    }
+
     // 整个原版主循环(含上面各分项)：帧耗时减去它就是主循环外(渲染提交、别的模组、GC)
     public static void BeforeMainLoop(out FrameProfiler.Scope? __state) =>
         __state = Profiling ? FrameProfiler.Measure(FrameProfiler.MainLoopLabel) : null;
@@ -419,6 +606,8 @@ public class NativeWorldOptimizationPatch : GamePatch
     {
         Refreshes = new ConditionalWeakTable<MapBox, MiniMapRefresh>();
         DeferredMiniMaps = SkippedEdgeUploads = ZoneChecks = OriginalZoneChecks = PartialEdgeRedraws = 0;
+        HiddenLayerUploads = 0;
+        StaleLayers.Clear();
         _flashAt = _unitDotsAt = _lavaAt = float.NegativeInfinity;
         BuildingParallelFrames = 0;
         _recordBuildingThreads = false;

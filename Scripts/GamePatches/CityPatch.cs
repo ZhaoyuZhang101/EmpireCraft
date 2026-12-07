@@ -1330,20 +1330,42 @@ public class CityPatch : GamePatch
     private const int SurrenderCheckEvery = 10;
     private const int SlowHookCitiesPerFrame = 3;
 
+    // 一帧轮一项(按虚拟帧号，见 SimTicks)：原版模拟几帧并一遍时，这几帧轮到的几项依次都做，一项一个世界年里查的次数不变
     private static void RunWorldYearlyScans()
     {
-        int frame = Time.frameCount;
+        int frame = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame;
         if (frame == _worldScanFrame) return;
+        int span = Math.Min(EmpireCraft.Scripts.HelperFunc.SimTicks.Span, WorldYearlyScans.Length);
+        int from = _worldScanFrame < 0 || frame < _worldScanFrame ? frame - span + 1 : Math.Max(_worldScanFrame + 1, frame - span + 1);
         _worldScanFrame = frame;
-        int index = frame % WorldYearlyScans.Length;
-        using (FrameProfiler.Measure(WorldYearlyScans[index].label)) WorldYearlyScans[index].scan();
+        for (int at = from; at <= frame; at++)
+        {
+            int index = ((at % WorldYearlyScans.Length) + WorldYearlyScans.Length) % WorldYearlyScans.Length;
+            using (FrameProfiler.Measure(WorldYearlyScans[index].label)) WorldYearlyScans[index].scan();
+        }
         // 名册上没有实体的人的名望年入：开轮后每帧推进(同族谱年度身故队列)，不跟上面轮流——轮一圈三十多帧，一轮常跨年少记(见 RenownSystem)
         using (FrameProfiler.Measure("年度扫描·名册名望")) RenownSystem.TryYearlyScan();
+        // 到期后分帧推进的年度扫描(宗教、科技、制度漂移)：每帧在共用预算内接着做(见 YearlySlices)
+        EmpireCraft.Scripts.HelperFunc.YearlySlices.PumpAll();
+    }
+
+    // 按帧号轮转的钩子这一遍轮不轮到这座城：原版模拟几帧并一遍(span 帧)时，这几帧里只要有一帧轮到就做
+    // (span 为 1 时就是 (key + frame) % every == 0)
+    private static bool Due(long key, int frame, int span, int every)
+    {
+        if (every <= 1 || span >= every) return true;
+        long slot = (key + frame) % every;
+        if (slot < 0) slot += every;
+        return slot < span;
     }
 
     public static void city_update(City __instance, float pElapsed)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
+#if !EC_SERVER
+        // 暂停(含开着窗口)时世界停着：原版照样逐城更新，这几个钩子跑了也白跑(用户 2026-11-29 嫌暂停时帧率低)
+        if (World.world != null && World.world.isPaused()) return;
+#endif
 
         // 守城军已经被打到 3 人及以下时：
         // 只要敌对帝国的 Warrior 实际进入本城市任意 Zone，
@@ -1352,12 +1374,13 @@ public class CityPatch : GamePatch
         // 这几项按年、按月更新就够，不用每座城每帧都查：
         //   入城归降每座城每 10 帧查一次；土地经济、占领扩散、城市就业每帧只轮到约 3 座城
         //   (100 多座城大约两秒轮一遍；游戏开得再快，这几项的总开销也不会跟着翻倍)
-        int frame = Time.frameCount;
+        // 帧号按虚拟帧号算(见 SimTicks)：原版模拟几帧并一遍时把这几帧轮到的城一并查掉
+        int frame = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame, span = EmpireCraft.Scripts.HelperFunc.SimTicks.Span;
         long cityKey = __instance.data?.id ?? 0L;
-        if ((cityKey + frame) % SurrenderCheckEvery == 0)
+        if (Due(cityKey, frame, span, SurrenderCheckEvery))
             using (FrameProfiler.Measure("城市钩子·入城归降")) TryImmediateSurrenderOnImperialArmyArrival(__instance);
         int cycle = Math.Max(1, (World.world?.cities?.Count ?? 1) / SlowHookCitiesPerFrame);
-        if ((cityKey + frame) % cycle == 0)
+        if (Due(cityKey, frame, span, cycle))
         {
             using (FrameProfiler.Measure("城市钩子·土地经济")) LandEconomySystem.UpdateCity(__instance);
             using (FrameProfiler.Measure("城市钩子·占领扩散")) __instance.TryYearlyOccupationSpread();

@@ -159,6 +159,12 @@ public static class EmpireCraftNamePlateLibrary
             action_main = delegate (NameplateManager pManager, NameplateAsset pAsset)
             {
                 if (!IsNameplateReady) return;
+                // 国旗图层开着「隐藏铭牌」：铭牌、地图上的国名都不画(主纹摆在领土中间，铭牌正好压在上面，见 SmoothBorders.Flags)
+                if (EmpireCraft.Scripts.GeneralSystems.SmoothBorders.FlagLabelsHidden)
+                {
+                    TerritoryLabelRenderer.HideAll();
+                    return;
+                }
                 if (SimplifiedNameplatesEnabled)
                 {
                     RenderSimplifiedEmpireLayer();
@@ -1583,7 +1589,8 @@ public static class EmpireCraftNamePlateLibrary
         if (UseSealName(empire.CoreKingdom) && empire.CoreKingdom?.HasCustomCountryNaming() != true)
             return OverallHelperFunc.JoinNameParts(OverallHelperFunc.LocalizeDirectPrefix(empire.data),
                 empire.GetEmpireName()) + OverallHelperFunc.SurnameSuffix(empire.data);
-        if (empire.CoreKingdom?.GetRegime()?.type == RegimeType.Modern) return empireName;
+        if (empire.CoreKingdom?.GetRegime()?.type == RegimeType.Modern ||
+            TransmigrantSystem.StageOf(empire.CoreKingdom) >= TransmigrantSystem.RestorationStage) return empireName;
         if (!ModClass.SIMPLE_NAMEPLATE_SWITCH) return empireName;
         if (empire.CoreKingdom?.HasCustomCountryNaming() == true) return empire.GetEmpireName();
         if (empire.ShowsWesternOrdinal()) return empireName;
@@ -1605,7 +1612,8 @@ public static class EmpireCraftNamePlateLibrary
     private static string BuildSafeKingdomName(Kingdom kingdom)
     {
         string kingdomName = kingdom?.GetKingdomFullName() ?? "";
-        if (kingdom?.IsEmpire() == true && kingdom.GetRegime()?.type == RegimeType.Modern)
+        if (kingdom?.IsEmpire() == true && kingdom.GetRegime()?.type == RegimeType.Modern ||
+            TransmigrantSystem.StageOf(kingdom) >= TransmigrantSystem.RestorationStage)
             return kingdomName;
         // 篆书国号不带后缀；帝国里的行政区、封国照样带后缀(州、道、省、某某国……)，否则看不出是哪一级
         if (UseSealName(kingdom) && !(kingdom.IsInEmpire() && !kingdom.IsEmpire()) &&

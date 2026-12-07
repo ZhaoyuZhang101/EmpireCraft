@@ -50,6 +50,11 @@ public static class CityPlanOverlay
     private static readonly Dictionary<long, int> CityStamp = new();
     private static readonly HashSet<int> Dirty = new();
     private static readonly Queue<int> DirtyQueue = new();
+    // 排着要画、但在预载圈外的块先挂在这里(仍算在 Dirty 里)，镜头挪了(PreloadKey 变了)才把进了圈的放回队列。
+    // 以前圈外的块每帧在队列里出队入队两遍：进图整张标脏后队列里常年三万来块，每帧白转约 2 ms(12-02 明清鼎革日志)
+    private static readonly HashSet<int> Parked = new();
+    private static readonly List<int> Unparked = new();
+    private static long _parkedKey = long.MinValue;
     private static readonly global::System.Action<WorldTile, Color32> PutAction = Put;
     private static object _world;
     private static int _width, _height, _cols, _sweep;
@@ -67,6 +72,8 @@ public static class CityPlanOverlay
         CityStamp.Clear();
         Dirty.Clear();
         DirtyQueue.Clear();
+        Parked.Clear();
+        _parkedKey = long.MinValue;
         _catchUpLeft = 0;
         _world = null;
         _sweep = 0;
@@ -172,6 +179,7 @@ public static class CityPlanOverlay
     // 画排着的地块，画到预算为止：先过一遍只画镜头里的，还有时间再画镜头外的
     private static void Build(ZoneCalculator calc)
     {
+        Unpark();
         if (DirtyQueue.Count == 0)
         {
             _catchUpLeft = 0;
@@ -195,15 +203,44 @@ public static class CityPlanOverlay
                     _catchUpLeft--;
                     continue;
                 }
+                // 第二遍只画预载圈里的(镜头四面各外扩一屏，见 SmoothBorders.View)：圈外的等镜头挪过去再画
+                // (用户 2026-11-28 "看不到的地方就简单模拟"，问答定"镜头外只是不画、拉过去时分帧补画")
                 if (pass == 0 && !zone.visible)
                 {
                     DirtyQueue.Enqueue(id);
+                    continue;
+                }
+                if (pass == 1 && !GeneralSystems.SmoothBorders.InPreload(zone))
+                {
+                    Parked.Add(id);
+                    _catchUpLeft--;
                     continue;
                 }
                 Dirty.Remove(id);
                 _catchUpLeft--;
                 Draw(zone);
             }
+        }
+    }
+
+    // 镜头挪了：挂起的块里进了预载圈的放回队列(还在圈外的接着挂)
+    private static void Unpark()
+    {
+        if (Parked.Count == 0) return;
+        long key = GeneralSystems.SmoothBorders.PreloadKey;
+        if (key == _parkedKey) return;
+        _parkedKey = key;
+        ZoneCalculator calc = World.world?.zone_calculator;
+        Unparked.Clear();
+        foreach (int id in Parked)
+        {
+            TileZone zone = calc?.getZoneByID(id);
+            if (zone == null || zone.visible || GeneralSystems.SmoothBorders.InPreload(zone)) Unparked.Add(id);
+        }
+        foreach (int id in Unparked)
+        {
+            Parked.Remove(id);
+            DirtyQueue.Enqueue(id);
         }
     }
 
@@ -277,17 +314,23 @@ public static class CityPlanOverlay
 
     private static void Show(SpriteRenderer source)
     {
+        // 国旗图层(见 SmoothBorders.Flags)：色块远近都不透明，同小地图模式放到色块之上；
+        // 开着「隐藏铭牌」时拉近到城市才显示(见 MapZoomTier.FlagCityFade)
+        bool above = MapBox.isRenderMiniMap() || SmoothBorders.FlagFillVisible;
+        float fade = MapZoomTier.FlagCityFade;
+        var tint = new Color(1f, 1f, 1f, fade);
         foreach (Chunk chunk in Chunks.Values)
         {
             if (chunk.Renderer == null) continue;
-            bool on = chunk.Painted > 0;
+            bool on = chunk.Painted > 0 && fade > 0.01f;
             if (chunk.Renderer.enabled != on) chunk.Renderer.enabled = on;
             if (!on) continue;
+            if (chunk.Renderer.color != tint) chunk.Renderer.color = tint;
             chunk.Renderer.sortingLayerID = source.sortingLayerID;
             // 色块之下、地形之上；拉远到原版小地图模式时色块不透明度是 1(原版 minimap_opacity)，压在下面整张看不见
             // (用户 2026-10-27 "简略城市和主干道在拉远后不见了""以前同样远看得见"：以前平面图画进色块里)，这时改到色块之上；
             // 路网在城市之下(见 RoadOverlay：平常 −2，小地图模式 +1)
-            chunk.Renderer.sortingOrder = MapBox.isRenderMiniMap() ? source.sortingOrder + 2 : source.sortingOrder - 1;
+            chunk.Renderer.sortingOrder = above ? source.sortingOrder + 2 : source.sortingOrder - 1;
         }
     }
 

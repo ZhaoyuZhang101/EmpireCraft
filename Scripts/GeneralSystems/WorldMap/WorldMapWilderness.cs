@@ -200,7 +200,37 @@ public static class WorldMapWilderness
     {
         if (zone == null || city?.data == null || city.isRekt() || BoundedAnchor(zone) || _state?.anchors == null ||
             !_state.anchors.ContainsKey(zone.id)) return;
+        if (_state.anchors[zone.id] == city.id) return;
         _state.anchors[zone.id] = city.id;
+        _anchorEdits++;
+    }
+
+    // 无人区"照指定不动"(见 WildernessSystem.ClaimFixed)与挂法理依据的剧本数据换没换过：剧本、史实归属、地方辖境、州府锚点、
+    // 刷给城的地块、剧本笔刷各表换了张、添了键，或锚点改跟了别的城，这个数就变(无人区按事件改时据此决定沿不沿用上一核，见 WildernessSystem)
+    private static int _anchorEdits;
+
+    internal static long InputsStamp()
+    {
+        unchecked
+        {
+            long stamp = 1_469_598_103_934_665_603L;
+            void Mix(object table, int count)
+            {
+                long value = (table == null ? 0L : (global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(table) + 1L) * 31L) + count;
+                stamp = (stamp ^ value) * 1_099_511_628_211L;
+            }
+            Mix(_state, 0);
+            Mix(_frame, 0);
+            Mix(_state?.owners, _state?.owners?.Count ?? 0);
+            Mix(_state?.regional, _state?.regional?.Count ?? 0);
+            Mix(_state?.anchors, _state?.anchors?.Count ?? 0);
+            Mix(_state?.bounded_anchors, _state?.bounded_anchors?.Count ?? 0);
+            Mix(_cityClaims, _cityClaims?.Count ?? 0);
+            Mix(_painted, _painted?.Count ?? 0);
+            Mix(_paintKeys, _paintKeys?.Count ?? 0);
+            Mix(null, _anchorEdits);
+            return stamp;
+        }
     }
 
     internal static void CaptureTerritory(IEnumerable<City> cities)
@@ -556,6 +586,77 @@ public static class WorldMapWilderness
         float reach = JitterZones * 8f * _degrees;
         lon += (SmoothBorders.BorderNoise(zone.x * 4, zone.y * 4, 7717) - 0.5f) * 2f * reach;
         lat += (SmoothBorders.BorderNoise(zone.x * 4, zone.y * 4, 8831) - 0.5f) * 2f * reach;
+    }
+
+    // 每块地落在哪些单元的范围里(只看经纬度与取样噪声，不看类型与归属)。用户 2026-11-28 嫌无人区挂法理一次近一秒：
+    // 认领时每走一块邻地都问一遍"是不是剧本定死的"(见 WildernessSystem.ClaimFixed)，每问一遍把时代文件的史实单元
+    // 逐个比方框与圆点、一次还比两遍。单元的形状、地块的经纬度都不会变，按地块记一次就够；换了范围或大小(见 Bind)作废
+    private static WorldMapWildUnit[][] _coverOf;
+    private static WorldMapFrame _coverFrame;
+    private static float _coverBottom, _coverDegrees;
+
+    private static WorldMapWildUnit[] CoverOf(TileZone zone)
+    {
+        if (_coverFrame != _frame || _coverBottom != _bottom || _coverDegrees != _degrees)
+        {
+            _coverOf = null;
+            _coverFrame = _frame;
+            _coverBottom = _bottom;
+            _coverDegrees = _degrees;
+        }
+        int id = zone.id;
+        if (id >= 0 && _coverOf != null && id < _coverOf.Length && _coverOf[id] != null) return _coverOf[id];
+        LonLat(zone, out float lon, out float lat);
+        Jitter(zone, ref lon, ref lat);
+        List<WorldMapWildUnit> found = null;
+        foreach (WorldMapWildUnit unit in _unitById.Values)
+            if (Covers(unit, lon, lat)) (found ??= new List<WorldMapWildUnit>()).Add(unit);
+        WorldMapWildUnit[] cover = found?.ToArray() ?? Array.Empty<WorldMapWildUnit>();
+        if (id < 0) return cover;
+        if (_coverOf == null || id >= _coverOf.Length)
+        {
+            int size = Math.Max(id + 1, World.world?.zone_calculator?.zones?.Count ?? 0);
+            Array.Resize(ref _coverOf, size);
+        }
+        return _coverOf[id] = cover;
+    }
+
+    // 盖得住这块地、又写了史实归属的单元(归属表的键，次序同归属表)。归属表只在开局定都城时添键、读档时整张换，
+    // 所以按表本身与键数作废；单元的范围作废时(见 CoverOf)一并作废。一张表 97 个单元，以前每问一块地都把整张表过一遍
+    private static string[][] _ownerKeysOf;
+    private static Dictionary<string, long> _ownerKeysTable;
+    private static int _ownerKeysCount;
+    private static WorldMapWildUnit[][] _ownerKeysCover;
+
+    private static string[] OwnerKeysOf(TileZone zone)
+    {
+        WorldMapWildUnit[] cover = CoverOf(zone);
+        if (_ownerKeysTable != _state.owners || _ownerKeysCount != _state.owners.Count || _ownerKeysCover != _coverOf)
+        {
+            _ownerKeysOf = null;
+            _ownerKeysTable = _state.owners;
+            _ownerKeysCount = _state.owners.Count;
+            _ownerKeysCover = _coverOf;
+        }
+        int id = zone.id;
+        if (id >= 0 && _ownerKeysOf != null && id < _ownerKeysOf.Length && _ownerKeysOf[id] != null) return _ownerKeysOf[id];
+        string[] keys;
+        if (cover.Length == 0) keys = Array.Empty<string>();
+        else
+        {
+            List<string> found = null;
+            foreach (KeyValuePair<string, long> pair in _state.owners)
+                if (_unitById.TryGetValue(pair.Key, out WorldMapWildUnit unit) && Array.IndexOf(cover, unit) >= 0)
+                    (found ??= new List<string>()).Add(pair.Key);
+            keys = found?.ToArray() ?? Array.Empty<string>();
+        }
+        if (id < 0) return keys;
+        if (_ownerKeysOf == null || id >= _ownerKeysOf.Length)
+        {
+            int size = Math.Max(id + 1, World.world?.zone_calculator?.zones?.Count ?? 0);
+            Array.Resize(ref _ownerKeysOf, size);
+        }
+        return _ownerKeysOf[id] = keys;
     }
 
     private static void LonLat(TileZone zone, out float lon, out float lat)
@@ -942,19 +1043,21 @@ public static class WorldMapWilderness
         if (_state.owners.Count == 0 || !EnsureUnits()) return null;
         string kind = KindKey(WildernessSystem.KindOf(zone));
         if (kind == null) return null;
-        LonLat(zone, out float lon, out float lat);
-        Jitter(zone, ref lon, ref lat);
+        // 落在哪些写了归属的单元里按地块记着(见 OwnerKeysOf)：一个都不在的直接没有；在的只看这几个，次序同归属表，挑法照旧
+        string[] keys = OwnerKeysOf(zone);
+        if (keys.Length == 0) return null;
         WorldMapWildUnit best = null;
         KingdomTitle chosen = null;
-        foreach (KeyValuePair<string, long> pair in _state.owners)
+        foreach (string key in keys)
         {
-            if (!_unitById.TryGetValue(pair.Key, out WorldMapWildUnit unit) || !unit.kinds.Contains(kind) || !Covers(unit, lon, lat)) continue;
+            WorldMapWildUnit unit = _unitById[key];
+            if (!unit.kinds.Contains(kind)) continue;
             if (best != null && unit.Area >= best.Area) continue;
-            KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER?.get(pair.Value);
+            KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER?.get(_state.owners[key]);
             if (title == null || title.isRekt())
             {
                 // 首都法理消失后，仍存续的明确地方辖境不跟着失效。
-                title = _state.regional != null && _state.regional.TryGetValue(pair.Key, out long local)
+                title = _state.regional != null && _state.regional.TryGetValue(key, out long local)
                     ? ModClass.KINGDOM_TITLE_MANAGER?.get(local) : null;
                 if (title == null || title.isRekt()) continue;
             }

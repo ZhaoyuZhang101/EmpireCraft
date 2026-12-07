@@ -57,7 +57,7 @@ public static class FlagPlate
             .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
     }
 
-    // 卡片标题条(同 UIHelper.AddCardTitle)，头上的图标换成本国小圆徽(见 KingdomFlagSystem.BadgeIcon)；没有圆徽的(原始部落)不挂图标
+    // 卡片标题条(同 UIHelper.AddCardTitle)，头上的图标换成本国小圆徽(见 KingdomFlagSystem.BadgeIcon；原始部落没有圆徽，给的是原版那面旗)
     public static AutoHoriLayoutGroup AddBadgeTitle(this AutoVertLayoutGroup card, float width, Sprite badge, string title, string titleHex,
         string headerValue)
     {

@@ -103,10 +103,13 @@ public static class PersonalUnionService
         KingdomRulers.Appoint(kingdom, ruler);
     }
 
-    // 由 KingdomPatch 的 setKing 补丁调用：某人名下有两个以上不在帝国里的共主政体王国时，保证它们同盟
+    // 某人名下有两个以上不在帝国里的共主政体王国时，保证它们同盟
     public static void OnKingCrowned(Kingdom kingdom, Actor king)
+        => OnKingCrowned(kingdom, PersonView.Of(king));
+
+    public static void OnKingCrowned(Kingdom kingdom, PersonView king)
     {
-        if (!IsUnionRegime(kingdom) || king == null || king.isRekt()) return;
+        if (!IsUnionRegime(kingdom) || !king.Alive) return;
         if (kingdom.hasAlliance())
         {
             Alliance existing = kingdom.getAlliance();
@@ -115,7 +118,7 @@ public static class PersonalUnionService
                 foreach (Kingdom member in existing.kingdoms_hashset.ToList())
                 {
                     if (member == null || member == kingdom ||
-                        member.GetOrCreate().union_alliance_leader_kingdom_id != kingdom.id || KingdomRulers.IsRulerOf(PersonView.Of(king), member) ||
+                        member.GetOrCreate().union_alliance_leader_kingdom_id != kingdom.id || KingdomRulers.IsRulerOf(king, member) ||
                         member.GetOrCreate().union_leader_kingdom_id == kingdom.id)
                         continue;
                     member.GetOrCreate().union_alliance_leader_kingdom_id = -1L;
@@ -125,7 +128,7 @@ public static class PersonalUnionService
             else
             {
                 Kingdom leader = World.world.kingdoms.get(kingdom.GetOrCreate().union_alliance_leader_kingdom_id);
-                if (!KingdomRulers.IsRulerOf(PersonView.Of(king), leader))
+                if (!KingdomRulers.IsRulerOf(king, leader))
                 {
                     kingdom.GetOrCreate().union_alliance_leader_kingdom_id = -1L;
                     existing.leave(kingdom);
@@ -135,7 +138,8 @@ public static class PersonalUnionService
         List<Kingdom> realms = GetRealms(king)
             .Where(realm => IsUnionRegime(realm) && !realm.IsEmpire() && !realm.IsInEmpire()).ToList();
         if (realms.Count < 2) return;
-        Kingdom primary = realms.Contains(king.kingdom) ? king.kingdom : realms[0];
+        Kingdom home = king.Body?.kingdom ?? KingdomRulers.RealmOf(king);
+        Kingdom primary = realms.Contains(home) ? home : realms[0];
         foreach (Kingdom realm in realms.Where(realm => realm != primary)) JoinAlliance(primary, realm);
         NameAllianceAfterLeader(primary);
     }

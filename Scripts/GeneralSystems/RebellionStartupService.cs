@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.AI.CityAI;
+using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -57,6 +58,54 @@ public static class RebellionStartupService
             city.clearCapture();
         }
         return raised;
+    }
+
+    // 原版城市起事(DiplomacyHelpersRebellion.startRebellion)开的仗原国是攻方、起事的城是守方；模组的叛乱类战争都按叛军是攻方算
+    // (战争名"某某自立之战"、集结期、律法论处叛军首领、停战时撤叛军名号)，以前平叛的一方反被叫成"某某自立之战"。
+    // 开战当场对调两边：起事的一方攻、被叛的一方守，原版拉来随原国参战的盟友一起换到守方；发起人也改记叛军
+    public static void PutRebelsOnAttack(War war, Kingdom rebel)
+    {
+        WarData data = war?.data;
+        if (data == null || rebel?.data == null || !war.isDefender(rebel)) return;
+        (data.list_attackers, data.list_defenders) = (data.list_defenders, data.list_attackers);
+        (data.past_attackers, data.past_defenders) = (data.past_defenders, data.past_attackers);
+        (data.died_attackers, data.died_defenders) = (data.died_defenders, data.died_attackers);
+        (data.dead_attackers, data.dead_defenders) = (data.dead_defenders, data.dead_attackers);
+        (data.main_attacker, data.main_defender) = (data.main_defender, data.main_attacker);
+        war.prepare();
+        Kingdom leader = war.main_attacker ?? rebel;
+        PersonView ruler = leader.RulerPerson();
+        data.started_by_kingdom_id = leader.id;
+        data.started_by_kingdom_name = leader.data.name;
+        data.started_by_actor_id = ruler.Id;
+        data.started_by_actor_name = ruler.Name;
+    }
+
+    // 旧档里已经打反了的地方独立之仗(原版起事开的、守方是起事的叛军而攻方不是)：对调两边、按叛军重起名，
+    // 把记错在平叛一方君主身上的自立之罪撤掉(见 LawEvents.NoteRebels)，叛军首领下次更新时重记
+    public static void RepairReversed(War war)
+    {
+        if (war?.data == null || war.hasEnded() || war.getAsset() != WarTypeLibrary.rebellion ||
+            war.GetEmpireWarType() != EmpireWarType.地方独立) return;
+        Kingdom attacker = war.main_attacker, defender = war.main_defender;
+        if (attacker?.data == null || defender?.data == null || attacker.isRekt() || defender.isRekt()) return;
+        if (!defender.IsLocalRebelling() || attacker.IsLocalRebelling() || attacker.IsFactionRebelling()) return;
+        string before = war.data.name;
+        PutRebelsOnAttack(war, defender);
+        if (!war.isMainAttacker(defender)) return;
+        WarExtension.WarExtraData extra = war.GetOrCreate();
+        if (extra.defiance_noted != null)
+            foreach (Kingdom loyal in war.getDefenders().ToList())
+            {
+                PersonView ruler = loyal.RulerPerson();
+                if (!ruler.Alive || !extra.defiance_noted.Remove(ruler.Id)) continue;
+                var identity = ruler.Identity;
+                if (identity != null) identity.law_secessions = Math.Max(0, identity.law_secessions - 1);
+            }
+        extra.rebel_leader_id = -1L;
+        WarCatalog.ApplyName(war, force: extra.goal_named);
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][叛乱] {before}：攻守打反了(平叛的 {attacker.GetKingdomName()} 是攻方)，" +
+                                                 $"改为 {defender.GetKingdomName()} 攻、{attacker.GetKingdomName()} 守，今称 {war.data.name}");
     }
 
     public static void RollbackCitySplit(City seat, Kingdom origin, Kingdom rebel)

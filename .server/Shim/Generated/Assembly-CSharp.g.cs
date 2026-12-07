@@ -4238,8 +4238,6 @@ public partial class War : global::MetaObject<global::WarData>
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void lostWar(global::Kingdom pKingdom) { global::EmpireCraft.Server.Shim.Miss("War::lostWar"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    public void prepare() { global::EmpireCraft.Server.Shim.Miss("War::prepare"); }
-    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public void update() { global::EmpireCraft.Server.Shim.Miss("War::update"); }
     public War() { }
 }

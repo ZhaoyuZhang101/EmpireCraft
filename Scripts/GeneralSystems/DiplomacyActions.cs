@@ -394,6 +394,8 @@ public static class DiplomacyActions
         if (ColonySystem.IsColony(b)) return "diplomacy_reason_already_colony";
         if (ColonySystem.IsColony(a)) return "diplomacy_reason_colony_cannot";
         if (b.IsEmpire() || b.IsInEmpire()) return "diplomacy_reason_in_empire";
+        if (!ColonySystem.CanColonize(a)) return "diplomacy_reason_colonial_navigation";
+        if (!ColonySystem.DistantOverseas(a, b)) return "peace_reason_colonial_overseas";
         return FeudalVassalService.IsInChain(a, b) ? "diplomacy_reason_chain" : null;
     }
 

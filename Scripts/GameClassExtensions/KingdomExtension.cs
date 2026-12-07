@@ -547,6 +547,7 @@ public static class KingdomExtension
         public string core_name_source = "";
         // Player-facing overrides are kept separate so clearing them restores automatic naming.
         public string custom_country_name = "";
+        public string custom_country_prefix = "";
         public string custom_country_suffix = "";
         // 简称：地图铭牌和平时提到的国名，全称仍是国号加后缀(澳宋：全称大宋澳洲行在，简称澳宋帝国)；改国号时清掉
         public string custom_country_short_name = "";
@@ -3935,6 +3936,7 @@ public static class KingdomExtension
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return false;
         KingdomExtraData data = kingdom.GetOrCreate();
         return !string.IsNullOrWhiteSpace(data.custom_country_name) ||
+               !string.IsNullOrWhiteSpace(data.custom_country_prefix) ||
                !string.IsNullOrWhiteSpace(data.custom_country_suffix);
     }
 
@@ -3950,30 +3952,36 @@ public static class KingdomExtension
         return kingdom.GetOrCreate().custom_country_suffix?.Trim() ?? "";
     }
 
-    // 没设简称的，简称就是国号本身
+    // 没设简称的，取前缀和国号。
     public static string GetCustomCountryShortName(this Kingdom kingdom)
     {
         if (kingdom?.data == null) return "";
-        string shortName = kingdom.GetOrCreate().custom_country_short_name?.Trim();
-        return !string.IsNullOrWhiteSpace(shortName) ? shortName : kingdom.GetCustomCountryName();
+        KingdomExtraData data = kingdom.GetOrCreate();
+        string shortName = data.custom_country_short_name?.Trim();
+        return !string.IsNullOrWhiteSpace(shortName) ? shortName : data.custom_country_prefix + kingdom.GetCustomCountryName();
     }
 
-    // 全称是国号加后缀，不走简称；没有国号的用 front 打头
+    // 全称用前缀、国号和后缀；没有自定义国号时沿用 front。
     public static string GetCustomCountryFullName(this Kingdom kingdom, string front)
     {
         string name = kingdom.GetCustomCountryName();
-        string body = !string.IsNullOrWhiteSpace(name) ? name : front, suffix = kingdom.GetCustomCountrySuffix();
+        string prefix = kingdom?.data != null ? kingdom.GetOrCreate().custom_country_prefix : "";
+        string body = prefix + (!string.IsNullOrWhiteSpace(name) ? name : front);
+        string suffix = kingdom.GetCustomCountrySuffix();
         // 国名已带国体字样的不叠(见 OverallHelperFunc.MergeStateSuffix)
         OverallHelperFunc.MergeStateSuffix(ref body, ref suffix);
         return OverallHelperFunc.JoinNameParts(body, suffix);
     }
 
-    public static void SetCustomCountryName(this Kingdom kingdom, string value)
+    public static void SetCustomCountryName(this Kingdom kingdom, string value) => SetCustomCountryName(kingdom, value, "");
+
+    public static void SetCustomCountryName(this Kingdom kingdom, string value, string prefix)
     {
         if (kingdom?.data == null ||
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return;
         KingdomExtraData data = kingdom.GetOrCreate();
         data.custom_country_name = value ?? "";
+        data.custom_country_prefix = prefix ?? "";
         data.custom_country_short_name = "";
     }
 

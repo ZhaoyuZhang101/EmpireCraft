@@ -1,7 +1,8 @@
 """国旗素材烘焙(国旗在游戏里实时拼，规则见 Scripts/GeneralSystems/Flags，照本目录 flag_*.py 逐行搬)：代码里画不出来的东西事先烘成遮罩，存一个二进制文件。
   · 纹章底稿(公有领域，source/heraldry)：团龙、鹰、双头鹰、百合、狼首、渡鸦——剪影 + 内部线条两张遮罩；
   · 旧图标(flag_forge 的画法)：玫瑰、橡叶、鸽、火炬、钱币、王冠、光芒、环、齿轮麦穗、拉巴鲁姆——只取剪影；
-  · 小篆(霞鹜篆书，OFL 1.1，source/fonts)：字库收的全部普通汉字，各一张遮罩(笔画已加粗一圈)。
+  · 小篆(source/fonts，取字规矩见 seal_fonts)：霞鹜篆书(OFL 1.1)收的全部普通汉字；它没有的由全字库《说文解字》字型补——
+    只烘模组文字里出现过的字(Locales 简繁两份、WorldMaps 的国名城名法理名)，简体查不到的取繁体的字形记在简体名下。各一张遮罩(笔画已加粗一圈)。
   · 罗马字头(Times New Roman Bold)：罗马旗上的几组字头(SPQ、SPR……)，整串一张。
 游戏里画的时候都按 >110~120 二值化，所以遮罩只存一位、按行程编码(变长整数，从 0 开始 0/1 交替)。
 文字(seal:、latin:)按 180 像素字号成图、只裁边不缩放，游戏里按字号 ÷180 缩放。
@@ -20,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import flag_formal as fx  # noqa: E402
 import flag_forge as ff  # noqa: E402
+import seal_fonts as sf  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "GameResources", "flagkit", "FlagKit.bin")
@@ -64,16 +66,20 @@ def entries():
     for fn in OLD:
         layer = fx.old_emblem(getattr(ff, fn))
         yield fn[3:], fit(layer.split()[3]), None
-    from fontTools.ttLib import TTFont
-    cmap = TTFont(FONT_SEAL).getBestCmap()
-    font = ImageFont.truetype(FONT_SEAL, GLYPH_PX)
-    for code in sorted(c for c in cmap if 0x4E00 <= c <= 0x9FFF):
-        ch = chr(code)
-        img = Image.new("L", (300, 300), 0)
+    fonts = {}
+    for ch in seal_chars():
+        path, glyph, ebas = sf.resolve(ch)
+        # 全字库的字瘦小：放大一成、描边多一档(游戏里按字号 ÷180 缩放，放大的那一成就留在遮罩里)
+        px = int(GLYPH_PX * (sf.EBAS_SCALE if ebas else 1))
+        font = fonts.get((path, px)) or fonts.setdefault((path, px), ImageFont.truetype(path, px))
+        stroke = 3 if ebas else 2   # 篆字笔画细：加一圈撑粗(照 flag_variety.seal_glyph)
+        img = Image.new("L", (360, 360), 0)
         d = ImageDraw.Draw(img)
-        box = d.textbbox((0, 0), ch, font=font)
-        x, y = 150 - (box[0] + box[2]) / 2, 150 - (box[1] + box[3]) / 2
-        d.text((x, y), ch, font=font, fill=255, stroke_width=2, stroke_fill=255)   # 篆字笔画细：加一圈撑粗(照 flag_variety.seal_glyph)
+        box = d.textbbox((0, 0), glyph, font=font)
+        x, y = 180 - (box[0] + box[2]) / 2, 180 - (box[1] + box[3]) / 2
+        d.text((x, y), glyph, font=font, fill=255, stroke_width=stroke, stroke_fill=255)
+        if img.getbbox() is None:
+            continue   # 字库里占了码位却是空字形
         yield "seal:" + ch, img.crop(img.getbbox()), None
     latin = ImageFont.truetype("C:/Windows/Fonts/timesbd.ttf", GLYPH_PX)
     for text in LATIN:
@@ -82,6 +88,19 @@ def entries():
         box = d.textbbox((0, 0), text, font=latin)
         d.text((450 - (box[0] + box[2]) / 2, 150 - (box[1] + box[3]) / 2), text, font=latin, fill=255)
         yield "latin:" + text, img.crop(img.getbbox()), None
+
+
+def seal_chars():
+    """要烘的小篆字：霞鹜篆书收的全部普通汉字，加上模组文字里出现过、写得出来(直接有或换繁体有)的字"""
+    import glob
+    import re
+    chars = {chr(c) for c in sf.cmap(sf.FONT_LXGW) if 0x4E00 <= c <= 0x9FFF}
+    han = re.compile("[㐀-鿿]")
+    texts = [os.path.join(ROOT, "Locales", "cz.json"), os.path.join(ROOT, "Locales", "ch.json")]
+    texts += glob.glob(os.path.join(ROOT, "WorldMaps", "**", "*.json"), recursive=True)
+    for path in texts:
+        chars.update(ch for ch in han.findall(io.open(path, encoding="utf-8", errors="ignore").read()) if sf.has(ch))
+    return sorted(chars)
 
 
 def rle(img, cut):

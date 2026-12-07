@@ -94,6 +94,9 @@ public static partial class InstitutionSystem
     private static Dictionary<string, CultureInstitutionState> _cultureStates = new(StringComparer.Ordinal);
     // 世界级的接触/吸收结算每年只跑一次(见 TryYearlyWorldPass)
     private static double _lastWorldPassTimestamp = -1d;
+    // 接触结算逐目标文化复用(主线程，年结内用完即清)
+    private static readonly HashSet<string> ContactTouched = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, bool> ContactEligible = new(StringComparer.Ordinal);
     // set_regime_option 配了个该政体没有的选项键时，只警告一次，避免每年刷日志
     private static readonly HashSet<string> WarnedMissingOptions = new(StringComparer.Ordinal);
 
@@ -102,6 +105,9 @@ public static partial class InstitutionSystem
         IdeologyPopulationSystem.ResetWorldState();
         _cultureStates = new Dictionary<string, CultureInstitutionState>(StringComparer.Ordinal);
         _lastWorldPassTimestamp = -1d;
+        // 做到一半的时代潮流年结作废(换了世界)
+        DriftSlices.Cancel();
+        DriftCultures.Clear();
         WarnedMissingOptions.Clear();
         ResetDiagnostics();
     }
@@ -1566,26 +1572,46 @@ public static partial class InstitutionSystem
         }
         if (Date.getYearsSince(_lastDrift) < 1) return;
         _lastDrift = now;
-        foreach (string culture in CultureService.GetActiveCultureKeys().ToList())
+        // 以前到期那一帧把各文化全做完(单次一百来毫秒)；现在到期时记下文化名单，之后分帧逐文化做(一个文化一段，见 YearlySlices)。
+        // 各文化之间本来就是按名单先后各算各的
+        DriftSlices.Start(() =>
         {
-            try
-            {
-                UpdateCultureDrift(culture);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft] 时代潮流结算失败({culture}): {exception.Message}");
-            }
-            // 每年每个文化一行制度进度(见 InstitutionSystem.Diagnostics.cs)
-            try
-            {
-                LogCultureProgress(culture);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][制度进度] {culture} 诊断失败: {exception.Message}");
-            }
+            DriftCultures.Clear();
+            DriftCultures.AddRange(CultureService.GetActiveCultureKeys());
+            _driftCursor = 0;
+        }, StepCultureDrift);
+    }
+
+    private static readonly YearlySlices DriftSlices = new("年度扫描·制度漂移·分帧");
+    private static readonly List<string> DriftCultures = new();
+    private static int _driftCursor;
+
+    private static bool StepCultureDrift()
+    {
+        if (_driftCursor >= DriftCultures.Count)
+        {
+            DriftCultures.Clear();
+            return false;
         }
+        string culture = DriftCultures[_driftCursor++];
+        try
+        {
+            using (FrameProfiler.Measure("制度漂移·潮流")) UpdateCultureDrift(culture);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft] 时代潮流结算失败({culture}): {exception.Message}");
+        }
+        // 每年每个文化一行制度进度(见 InstitutionSystem.Diagnostics.cs)
+        try
+        {
+            using (FrameProfiler.Measure("制度漂移·进度诊断")) LogCultureProgress(culture);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][制度进度] {culture} 诊断失败: {exception.Message}");
+        }
+        return _driftCursor < DriftCultures.Count;
     }
 
     private static void UpdateCultureDrift(string culture)
@@ -2606,9 +2632,11 @@ public static partial class InstitutionSystem
             pair.Value.contact_years.Clear();
             pair.Value.last_exposure_timestamp.Clear();
         }
-        Dictionary<string, Dictionary<string, float>> contacts = BuildCultureContacts(rule, presentCultures);
+        Dictionary<string, Dictionary<string, float>> contacts;
+        using (FrameProfiler.Measure("年度扫描·制度接触·接触表")) contacts = BuildCultureContacts(rule, presentCultures);
         double now = World.world.getCurWorldTime();
 
+        using var settle = FrameProfiler.Measure("年度扫描·制度接触·积累吸收");
         foreach (KeyValuePair<string, Dictionary<string, float>> targetPair in contacts)
         {
             string targetCulture = targetPair.Key;
@@ -2616,7 +2644,12 @@ public static partial class InstitutionSystem
             if (target == null) continue;
             string targetLine = GetCultureLine(targetCulture);
             int targetLevel = GetCultureLevel(targetCulture);
-            var touchedThisYear = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> touchedThisYear = ContactTouched;
+            touchedThisYear.Clear();
+            // 同一目标文化下，一个外来节点够不够格(IsForeignCandidate 加等级)只看节点与目标文化，积累接触度时目标的已掌握不变：
+            // 各来源文化都有的节点(公共模板实例)以前每个来源都重判一遍
+            Dictionary<string, bool> eligible = ContactEligible;
+            eligible.Clear();
 
             foreach (KeyValuePair<string, float> sourcePair in targetPair.Value)
             {
@@ -2624,11 +2657,18 @@ public static partial class InstitutionSystem
                 if (source == null || IsSameLine(GetCultureLine(sourcePair.Key), targetLine)) continue;
                 foreach (string nodeId in source.enacted_node_ids)
                 {
+                    // 今年已记过的节点必然够格(下面 Add 会直接跳过)，不必再判
+                    if (nodeId != null && touchedThisYear.Contains(nodeId)) continue;
                     InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(nodeId);
-                    if (!IsForeignCandidate(node, targetLine, target, targetCulture)) continue;
-                    // 等级不够就完全不积累接触度，这样几张接触表只会装"真的有机会吸收"的节点
-                    if (!InstitutionRules.IsTierAbsorbable(node.advancement, targetLevel, rule.max_tier_gap))
-                        continue;
+                    if (node == null) continue;
+                    if (!eligible.TryGetValue(nodeId, out bool ok))
+                    {
+                        // 等级不够就完全不积累接触度，这样几张接触表只会装"真的有机会吸收"的节点
+                        ok = IsForeignCandidate(node, targetLine, target, targetCulture) &&
+                             InstitutionRules.IsTierAbsorbable(node.advancement, targetLevel, rule.max_tier_gap);
+                        eligible[nodeId] = ok;
+                    }
+                    if (!ok) continue;
                     if (!touchedThisYear.Add(nodeId)) continue;
                     float gained = rule.exposure_per_year * Math.Max(0f, sourcePair.Value);
                     if (gained <= 0f) continue;

@@ -66,12 +66,14 @@ public static class RoadOverlay
             return;
         }
         if (!Ensure(zones, source)) return;
-        float shown = PureMapPatch.CitiesShown ? 1f : 0f;
+        // 国旗图层开着「隐藏铭牌」：拉近到城市才显示(见 MapZoomTier.FlagCityFade)
+        float shown = (PureMapPatch.CitiesShown ? 1f : 0f) * MapZoomTier.FlagCityFade;
         // 城市图层不分级
         bool tiered = !EmpireCraft.Scripts.Layer.CityViewMap.Active;
         // 路在城市之下(用户 2026-10-27 "路应该在城市下面")：平常在城市平面图层(色块之下，见 CityPlanOverlay)之下；
         // 拉远到原版小地图模式时色块不透明，路放到色块之上、城市平面图之下
-        int order = MapBox.isRenderMiniMap() ? 1 : -2;
+        // 国旗图层的色块远近都不透明(见 FlagMapPatch)：同小地图模式，放到色块之上
+        int order = MapBox.isRenderMiniMap() || SmoothBorders.FlagFillVisible ? 1 : -2;
         Show(_major, source, shown, order);
         Show(_minor, source, shown * (tiered ? MapZoomTier.Past(MapZoomTier.Near) : 1f), order);
         float now = Time.unscaledTime;

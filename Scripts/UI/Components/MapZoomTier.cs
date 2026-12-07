@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.GeneralSystems;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Components;
@@ -27,4 +28,8 @@ public static class MapZoomTier
         float ppt = Current;
         return Mathf.Clamp01((ppt - threshold * 0.8f) / (threshold * 0.4f));
     }
+
+    // 国旗图层开着「隐藏铭牌」(见 SmoothBorders.Flags；用户 2026-12-01 "城市路线也一起隐藏，只有放大到城市才显示")：
+    // 城市平面图与路网拉近到城市(近景，精细层出现的那一档)才显示，0~1；别的时候恒为 1
+    public static float FlagCityFade => SmoothBorders.FlagLabelsHidden ? Past(Near) : 1f;
 }

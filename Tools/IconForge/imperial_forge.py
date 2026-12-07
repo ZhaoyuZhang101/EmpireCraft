@@ -1121,6 +1121,30 @@ def obj_flag(img):
     over(img, shade(poly([(72, 34), (210, 46), (192, 90), (214, 132), (72, 124)]), RED, bevel=12, gloss=0.6, grain=0.35))
 
 
+def obj_flag_map(img):
+    """国旗图层：展开的地图卷，图面上两块领土各铺成一面旗(朱底金日、碧底白带)，中间一道国界。"""
+    for x in (34, 222):
+        over(img, shade(rrect([x - 14, 40, x + 14, 208], 12), WOOD, bevel=10, grain=0.3))
+        over(img, shade(ellipse([x - 16, 30, x + 16, 50]), BRASS, bevel=6))
+        over(img, shade(ellipse([x - 16, 198, x + 16, 218]), BRASS, bevel=6))
+    over(img, shade(rrect([46, 52, 214, 196], 4), PARCH, bevel=14, gloss=0.4, grain=0.35))
+    west = poly([(52, 58), (150, 58), (128, 100), (142, 140), (118, 190), (52, 190)])
+    east = poly([(158, 58), (208, 58), (208, 190), (126, 190), (150, 140), (136, 100)])
+    over(img, shade(west, RED, bevel=6, gloss=0.4, grain=0.3))
+    over(img, shade(ellipse([70, 98, 118, 146]), BRASS, bevel=6, gloss=0.8))
+    over(img, shade(east, JADE, bevel=6, gloss=0.4, grain=0.3))
+    over(img, shade(poly([(150, 112), (208, 112), (208, 138), (158, 138)]), BONE, bevel=3, flat=True))
+
+
+def obj_flag_map_plate(img):
+    """国旗图层隐藏铭牌：铺成旗的地图卷上横着一块铭牌(深底金边、两道字)，配打叉徽标。"""
+    obj_flag_map(img)
+    over(img, shade(rrect([62, 96, 198, 152], 8), BRASS, bevel=8, gloss=0.6))
+    over(img, shade(rrect([70, 104, 190, 144], 5), LACQ, bevel=4))
+    over(img, shade(lines([[(84, 118), (176, 118)]], 7), BONE, bevel=2, flat=True))
+    over(img, shade(lines([[(96, 132), (164, 132)]], 6), BONE, bevel=2, flat=True))
+
+
 def obj_calligraphy(img):
     """铭牌字体：书法字帖——旧纸上横、竖、撇、捺几道浓墨(抽象笔画，不成字)，左下朱印，右侧斜放毛笔。"""
     over(img, shade(rrect([24, 30, 168, 224], 6), PARCH, bevel=12, gloss=0.3, grain=0.4))
@@ -1308,6 +1332,8 @@ GODPOWERS = {
     "zhou_advance": (obj_calendar, "arrow"),
     "dissolve_city": (obj_city, "cross"),
     "empire_layer": (obj_title, "crown"),
+    "flag_layer": (obj_flag_map, None),
+    "flag_layer_labels": (obj_flag_map_plate, "cross"),
     "create_empire": (obj_crown, "plus"),
     "empire_form": (obj_crown, "up"),
     "remove_empire": (obj_crown, "cross"),

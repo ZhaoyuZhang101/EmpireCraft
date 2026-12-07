@@ -78,39 +78,143 @@ public static class BackgroundReligionSystem
 
     #region 年度结算
 
+    // 一口气做完(分帧推进见 BeginYearlyPass/StepYearlyPass，挂在 ReligiousTension 的年结上)
     public static void YearlyPass()
     {
+        BeginYearlyPass();
+        while (StepYearlyPass()) { }
+    }
+
+    // 分帧推进(2026-12 性能轮，单次一两百毫秒)：先后照旧——君主国教、城主随改、年初快照、逐城传教、宗教点数与诊断；
+    // 各段按城(国)分块，一段只做一块。势能本来就按年初快照算，逐城传教分到几帧不改结果的口径；推进途中灭亡、易主的城跳过
+    private enum PassPhase { Idle, Rulers, Leaders, Snapshot, Convert, Finish }
+    private const int ChunkSize = 24;
+    private static PassPhase _phase = PassPhase.Idle;
+    private static int _cursor;
+    private static readonly List<City> PassCities = new();
+    private static readonly List<Kingdom> PassKingdoms = new();
+    private static readonly Dictionary<City, Religion> PassFaith = new();
+    private static readonly Dictionary<City, float> PassPeople = new();
+    private static readonly Dictionary<City, string> PassSpheres = new();
+    private static readonly Dictionary<Religion, float> PassGained = new();
+    private static int _adopted, _converted, _crossed;
+
+    public static void BeginYearlyPass()
+    {
+        AbortYearlyPass();
         if (!Active || World.world?.cities == null || ModClass.IS_CLEAR) return;
-        var cities = new List<City>();
         foreach (City city in World.world.cities.list)
-            if (Valid(city)) cities.Add(city);
-        if (cities.Count == 0) return;
+            if (Valid(city)) PassCities.Add(city);
+        if (PassCities.Count == 0) return;
+        PassKingdoms.AddRange(World.world.kingdoms.list);
+        _adopted = _converted = _crossed = 0;
+        _cursor = 0;
+        _phase = PassPhase.Rulers;
+    }
 
-        SyncRulers();
-        // 纯数据城主(纯净地图)照原版城主的决策把城的文化、无教之城的宗教改成自己的(见 CityLeaderBonus.FollowLeader)；
-        // 先改，本年传教按改过的算
-        foreach (City city in cities) CityLeaderBonus.FollowLeader(city);
-        Ranges.Clear();
-        // 势能按年初的宗教分布算：本年改信的城不当年就往下传
-        var faith = new Dictionary<City, Religion>();
-        var people = new Dictionary<City, float>();
-        var spheres = new Dictionary<City, string>();
-        foreach (City city in cities)
+    public static void AbortYearlyPass()
+    {
+        _phase = PassPhase.Idle;
+        _cursor = 0;
+        PassCities.Clear();
+        PassKingdoms.Clear();
+        PassFaith.Clear();
+        PassPeople.Clear();
+        PassSpheres.Clear();
+        PassGained.Clear();
+    }
+
+    // 做一块，还有剩下的返回 true
+    public static bool StepYearlyPass()
+    {
+        switch (_phase)
         {
-            faith[city] = city.hasReligion() ? city.religion : null;
-            people[city] = Mathf.Max(1, city.CountLivingPopulation());
-            spheres[city] = ReligionSphere.SphereOfCity(city);
+            case PassPhase.Rulers:
+                using (FrameProfiler.Measure("宗教·背景·君主国教"))
+                {
+                    int end = Math.Min(PassKingdoms.Count, _cursor + ChunkSize);
+                    for (; _cursor < end; _cursor++) SyncRuler(PassKingdoms[_cursor]);
+                }
+                if (_cursor < PassKingdoms.Count) return true;
+                PassKingdoms.Clear();
+                Next(PassPhase.Leaders);
+                return true;
+            case PassPhase.Leaders:
+                // 纯数据城主(纯净地图)照原版城主的决策把城的文化、无教之城的宗教改成自己的(见 CityLeaderBonus.FollowLeader)；
+                // 先改，本年传教按改过的算
+                using (FrameProfiler.Measure("宗教·背景·城主随改"))
+                {
+                    int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
+                    for (; _cursor < end; _cursor++)
+                        if (Valid(PassCities[_cursor])) CityLeaderBonus.FollowLeader(PassCities[_cursor]);
+                }
+                if (_cursor < PassCities.Count) return true;
+                Ranges.Clear();
+                Next(PassPhase.Snapshot);
+                return true;
+            case PassPhase.Snapshot:
+                // 势能按年初的宗教分布算：本年改信的城不当年就往下传
+                using (FrameProfiler.Measure("宗教·背景·年初快照"))
+                {
+                    int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
+                    for (; _cursor < end; _cursor++)
+                    {
+                        City city = PassCities[_cursor];
+                        if (city?.data == null || city.isRekt()) continue;
+                        PassFaith[city] = city.hasReligion() ? city.religion : null;
+                        PassPeople[city] = Mathf.Max(1, city.CountLivingPopulation());
+                        PassSpheres[city] = ReligionSphere.SphereOfCity(city);
+                    }
+                }
+                if (_cursor < PassCities.Count) return true;
+                Next(PassPhase.Convert);
+                return true;
+            case PassPhase.Convert:
+                using (FrameProfiler.Measure("宗教·背景·逐城传教"))
+                {
+                    int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
+                    for (; _cursor < end; _cursor++)
+                    {
+                        City city = PassCities[_cursor];
+                        if (!Valid(city) || !PassFaith.ContainsKey(city)) continue;
+                        ConvertCity(city);
+                    }
+                }
+                if (_cursor < PassCities.Count) return true;
+                Next(PassPhase.Finish);
+                return true;
+            case PassPhase.Finish:
+                using (FrameProfiler.Measure("宗教·背景·点数诊断"))
+                {
+                    PassCities.RemoveAll(city => city?.data == null || city.isRekt() || !PassPeople.ContainsKey(city));
+                    AccruePoints(PassCities, PassGained);
+                    ReligionDiagnostics.Add(ReligionDiagnostics.Adopted, _adopted);
+                    ReligionDiagnostics.Add(ReligionDiagnostics.Converted, _converted);
+                    LogDiagnostics(PassCities, PassPeople, _adopted, _converted, _crossed);
+                }
+                AbortYearlyPass();
+                return false;
+            default:
+                return false;
         }
+    }
 
-        int adopted = 0, converted = 0, crossed = 0;
-        // 本年改信之城的户数(宗教点数)
-        var gained = new Dictionary<Religion, float>();
-        foreach (City city in cities)
+    private static void Next(PassPhase phase)
+    {
+        _phase = phase;
+        _cursor = 0;
+    }
+
+    private static void ConvertCity(City city)
+    {
+        Dictionary<City, Religion> faith = PassFaith;
+        Dictionary<City, float> people = PassPeople;
+        Dictionary<Religion, float> gained = PassGained;
         {
             Religion current = faith[city];
-            string sphere = spheres[city];
+            string sphere = PassSpheres[city];
             Dictionary<Religion, float> pressure = Pressure(city, faith, people, sphere);
-            if (pressure.Count == 0) continue;
+            if (pressure.Count == 0) return;
             float own = Mathf.Sqrt(people[city]);
             Religion target;
             if (current == null)
@@ -118,34 +222,29 @@ public static class BackgroundReligionSystem
                 float outside = pressure.Values.Sum();
                 target = Pick(pressure);
                 float chance = AdoptChance * outside / (outside + FolkInertia * own) * ForeignChance(target, sphere);
-                if (UnityEngine.Random.value >= chance) continue;
-                adopted++;
+                if (UnityEngine.Random.value >= chance) return;
+                _adopted++;
             }
             else
             {
-                if (Anchored(city, current)) continue;
+                if (Anchored(city, current)) return;
                 pressure.TryGetValue(current, out float support);
                 // 本城惯性乘宗教的惰性：多神、萨满易改，犹太教最难(见 ReligionFaith)；本天下的宗教再乘本土加成(见 ReligionTenets)
                 float hold = own * ReligionFaith.Inertia(current) * ReligionTenets.HomeFactor(current, sphere) + support;
                 KeyValuePair<Religion, float> rival = pressure.Where(pair => pair.Key != current)
                     .OrderByDescending(pair => pair.Value).FirstOrDefault();
-                if (rival.Key == null || rival.Value <= hold) continue;
+                if (rival.Key == null || rival.Value <= hold) return;
                 float chance = ConvertChance * (rival.Value - hold) / (rival.Value + hold) * ForeignChance(rival.Key, sphere);
-                if (UnityEngine.Random.value >= chance) continue;
+                if (UnityEngine.Random.value >= chance) return;
                 target = rival.Key;
-                converted++;
+                _converted++;
             }
-            if (target == null) continue;
-            if (ReligionSphere.CrossFactor(target, sphere) < 1f) crossed++;
+            if (target == null) return;
+            if (ReligionSphere.CrossFactor(target, sphere) < 1f) _crossed++;
             Convert(city, target, current);
             gained.TryGetValue(target, out float households);
             gained[target] = households + CityPopulationSystem.FiscalHouseholds(city);
         }
-
-        AccruePoints(cities, gained);
-        ReligionDiagnostics.Add(ReligionDiagnostics.Adopted, adopted);
-        ReligionDiagnostics.Add(ReligionDiagnostics.Converted, converted);
-        LogDiagnostics(cities, people, adopted, converted, crossed);
     }
 
     // 跨天下改信、改宗的几率倍数：跨了天下 ×0.5，本天下已有本土大教再 ×0.5
@@ -349,11 +448,10 @@ public static class BackgroundReligionSystem
 
     // 君主与国教：无教的君主随都城之教；没有国教的国家，君主或都城有教即立为国教
     // (原版国教跟君主走，可从人口里补上来的君主以前不带宗教)
-    private static void SyncRulers()
+    private static void SyncRuler(Kingdom kingdom)
     {
-        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
         {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || AncientWarfareCompatibility.Owns(kingdom)) continue;
+            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || AncientWarfareCompatibility.Owns(kingdom)) return;
             City capital = kingdom.capital;
             Religion local = capital?.data != null && !capital.isRekt() && capital.hasReligion() ? capital.religion : null;
             PersonView king = kingdom.RulerPerson();
@@ -365,7 +463,7 @@ public static class BackgroundReligionSystem
             }
             // 纯数据君主(君主改纯数据的国)另补原版靠君主决策、君主实体每年做的：奉国教、无文化之国随君主文化、王族名望
             KingdomRulerBonus.YearlyRealm(kingdom);
-            if (kingdom.hasReligion()) continue;
+            if (kingdom.hasReligion()) return;
             Religion faith = own ?? local;
             if (faith != null) kingdom.setReligion(faith);
         }

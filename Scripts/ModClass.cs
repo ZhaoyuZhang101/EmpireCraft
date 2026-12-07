@@ -19,6 +19,7 @@ using System.Linq;
 using EmpireCraft.Scripts.AI;
 using EmpireCraft.Scripts.AI.KingdomAI;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.Decisions;
 using EmpireCraft.Scripts.GodPowers;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
@@ -106,11 +107,11 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         // 增量 GC 跟不上分配时加大每帧时间片，免得整段停顿一两秒(见 GcPacing)
         EmpireCraft.Scripts.GeneralSystems.GcPacing.Tick();
         // 终端模式：给手机备状态、办手机发来的事(暂停时也走；没开时什么都不做)
-        EmpireCraft.Scripts.Terminal.TerminalHost.Tick();
+        using (FrameProfiler.Measure("后台·终端")) EmpireCraft.Scripts.Terminal.TerminalHost.Tick();
         EmpireCraft.Scripts.Terminal.CoreHost.Tick();
         EmpireCraft.Scripts.Terminal.LightweightHostMode.Tick();
         if (!EmpireCraft.Scripts.Terminal.LightweightHostMode.SkipDrawing)
-            EmpireCraft.Scripts.GeneralSystems.SmoothBorders.FrameTick();
+            using (FrameProfiler.Measure("后台·平滑国界")) EmpireCraft.Scripts.GeneralSystems.SmoothBorders.FrameTick();
         // 轻量主机模式停了画图：城乡的更新(村镇、厂区的自建)原先挂在画图钩子上，这时从这里走(见 PureMapPatch.HeadlessTick)。
         // 服务器核心接手着这一局、或世界暂停着时不走：世界没在往前走，不该有东西变
         else if (!EmpireCraft.Scripts.Terminal.CoreHost.Holding && World.world != null && !World.world.isPaused())
@@ -118,34 +119,39 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         using (FrameProfiler.Measure("后台·原生植被")) EmpireCraft.Scripts.GeneralSystems.NativeVegetationScheduler.Tick();
         using (FrameProfiler.Measure("后台·纯净地图")) EmpireCraft.Scripts.GeneralSystems.PureMapMode.Tick();
         // 人物表：朝堂人物按实体同步、族谱里没有实体的人建条目(见 People)
-        EmpireCraft.Scripts.GeneralSystems.People.Tick();
+        using (FrameProfiler.Measure("后台·人物表")) EmpireCraft.Scripts.GeneralSystems.People.Tick();
         // 纯净地图：读档后头一帧把原版城主实体转成纯数据城主(只一次，见 CityLeaders)
         EmpireCraft.Scripts.GeneralSystems.CityLeaders.TickConversion();
         // 君主改纯数据的国：同上，把原版君主实体转成纯数据君主(排在城主之后；不是纯净地图时什么都不做，见 KingdomRulers)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulers.TickConversion();
         // 纯净地图：其余朝堂实体按收紧后的留存口径一次并回(排在城主、君主之后，见 CourtBodies)
         EmpireCraft.Scripts.GeneralSystems.CourtBodies.TickConversion();
-        EmpireCraft.Scripts.GeneralSystems.MapWallSystem.Tick();
+        using (FrameProfiler.Measure("后台·长城")) EmpireCraft.Scripts.GeneralSystems.MapWallSystem.Tick();
         // 无人区：加载完头一帧划区、改过地形停手后重划(暂停时也做，见 WildernessSystem.Tick)
-        EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();
+        using (FrameProfiler.Measure("后台·无人区")) EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();
         // 高原画笔：松手后给新画的高原铺外缘(暂停时也做)
         EmpireCraft.Scripts.GodPowers.PlateauPowers.Tick();
         // 上一帧网格超限的文字在这里删减(重建当中不能改字，见 TextOverflowGuardPatch)
         EmpireCraft.Scripts.GamePatches.TextOverflowGuardPatch.Tick();
-        EmpireCraft.Scripts.GeneralSystems.LayerDiagnostics.Tick();
-        EmpireCraft.Scripts.GeneralSystems.EnclaveFill.Tick();
+        using (FrameProfiler.Measure("后台·图层诊断")) EmpireCraft.Scripts.GeneralSystems.LayerDiagnostics.Tick();
+        using (FrameProfiler.Measure("后台·飞地补洞")) EmpireCraft.Scripts.GeneralSystems.EnclaveFill.Tick();
         // 科技回退神力：超出科技的建筑逐城分帧降级、补盖(见 TechRollbackSystem)
         EmpireCraft.Scripts.GeneralSystems.TechRollbackSystem.Tick();
         using (FrameProfiler.Measure("后台·官职清理")) EmpireCraft.Scripts.Regimes.OfficeManager.Tick();
         using (FrameProfiler.Measure("后台·和约割城")) EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Tick();
         using (FrameProfiler.Measure("后台·民族统一")) EmpireCraft.Scripts.GeneralSystems.NationalUnificationSystem.Tick();
-        EmpireCraft.Scripts.GeneralSystems.PopulationRuntimeDiagnostics.Tick();
+        using (FrameProfiler.Measure("后台·人口诊断")) EmpireCraft.Scripts.GeneralSystems.PopulationRuntimeDiagnostics.Tick();
+#if !EC_SERVER
+        // 托管堆账：开性能诊断时每十分钟记一次各静态表大小(见 MemoryLedger)
+        EmpireCraft.Scripts.Diagnostics.MemoryLedger.Tick();
+#endif
         // 各后台系统按档从 FrameJobs 过，共用一份每帧预算(见 FrameJobs、SimulationFrameBudget；用户 2026-11-11 第一档③)。
         // 以前平常模式不限时、无小人模式五个系统轮流排第一
         if (!EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.AbstractPopulationEnabled)
         {
             EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.BeginFrame();
             using var normalWork = EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.Measure();
+            DecisionSystem.Tick();
             // 战略调度暂停时也要走(剧本进世界后的安排，见 WorldMapScenario.TickAfterLoad)：不进队列
             EmpireCraftStrategicScheduler.Tick();
             EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·人口", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Normal,
@@ -161,6 +167,7 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         using var frameWork = EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.Measure();
         // 军团战线排最前：行军每帧都要走，月度结算自带每帧 3 毫秒的切片；不进队列，但时间记进共享预算，后面的低档会让
         using (FrameProfiler.Measure("后台·军团战线")) EmpireCraft.Scripts.GeneralSystems.CorpsSystem.Update();
+        DecisionSystem.Tick();
         EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·战略调度", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.High,
             EmpireCraftStrategicScheduler.Tick);
         bool populationRan = EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·人口", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Normal,

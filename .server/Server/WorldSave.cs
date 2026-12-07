@@ -788,12 +788,7 @@ internal static class WorldSave
             // 结束了的仗不读回来(旧存档里攒着上千场：以前结束的仗一直留在名册里)
             if (item["d"]?["winner"] is JToken winner && winner.Type == JTokenType.Integer && (int)winner != (int)WarWinner.Nobody) continue;
             War war = Restore(world.wars, item);
-            foreach (long id in war.data.list_attackers)
-                if (world.kingdoms.get(id) is { } attacker) war._list_attackers.Add(attacker);
-            foreach (long id in war.data.list_defenders)
-                if (world.kingdoms.get(id) is { } defender) war._list_defenders.Add(defender);
-            war.main_attacker = world.kingdoms.get(war.data.main_attacker);
-            war.main_defender = world.kingdoms.get(war.data.main_defender);
+            war.prepare();
         }
         // 旧档可能还留着一方已经灭国的战争，别让空阵营进入敌我表。
         world.wars.ShimSweepEnded();

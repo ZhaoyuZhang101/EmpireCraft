@@ -1216,6 +1216,22 @@ public class Empire : MetaObject<EmpireData>
         }
     }
 
+    // 补开年号(用户 2026-12-01 "怎么没有年号了"：一个律令制华夏的"元"只显示"皇帝名+在位几年")：有没有年号原先只在建国那一刻
+    // 定一次(政体设年号且文化用年号，见 CreateNewEmpire)，建国时还是原始政体、分封、游牧或未改从华夏的，后来改制、汉化也一直没年号，
+    // "颁布年号"决议又要本来有年号才能发起。每年查一次：政体设年号、文化用年号却还关着的，开年号并改元(年号从今年起算，在位年数不动)；
+    // 玩家在帝国设置里亲手关掉的不动(见 EmpireSettingWindow.ToggleYearName)
+    public bool AdoptCourtNames()
+    {
+        if (data == null || data.has_year_name || data.year_name_off_by_player || NoDynasty) return false;
+        Actor emperor = Emperor;
+        if (emperor == null || emperor.isRekt() || CoreKingdom?.GetRegime()?.HasEraName() != true) return false;
+        if (!EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(this)) return false;
+        data.has_year_name = true;
+        ChangeYearName();
+        TranslateHelper.LogEmperorNewYearName(emperor, this);
+        return true;
+    }
+
     // 为本朝还没定谥的先帝定谥号、庙号(谥法见 PosthumousNameGenerator)，conferrer 为定谥的今上；返回定了几位。
     // 用户 2026-10-17 "藩王都是有谥号的""皇帝也要显示一样的"：以前只有今上发起"追封"决议才定，无小人时这条决议
     // 几乎没人发起，历代先帝都没有谥号；现在每年由今上自动为先帝定谥(见 EmpireCraftEmpireBehCheckMandate，决议照旧可用)。
@@ -2287,23 +2303,30 @@ public class Empire : MetaObject<EmpireData>
         if (data == null || World.world == null || _updatingHonoraryPeerages) return;
         Kingdom coreKingdom = CoreKingdom;
         if (coreKingdom == null || coreKingdom.isRekt()) return;
-        AdministrationReorganizationSystem.Resume(this);
-        RepairUnregisteredEmperor();
+        using (FrameProfiler.Measure("帝国·改划与补帝"))
+        {
+            AdministrationReorganizationSystem.Resume(this);
+            RepairUnregisteredEmperor();
+        }
         Regime regime = coreKingdom.GetRegime();
-        CompositeEmpireService.Update(this);
-        // 朝廷用了中原制度的外族王朝改汉名国号(复合帝国每年结算时也查；不是复合帝国的只在这里查，见 CompositeEmpireService)
-        CompositeEmpireService.TryAdoptInstitutionalCultureName(this);
+        using (FrameProfiler.Measure("帝国·复合帝国"))
+        {
+            CompositeEmpireService.Update(this);
+            // 朝廷用了中原制度的外族王朝改汉名国号(复合帝国每年结算时也查；不是复合帝国的只在这里查，见 CompositeEmpireService)
+            CompositeEmpireService.TryAdoptInstitutionalCultureName(this);
+        }
         // 京师失守、朝廷另立都城：南渡偏安(要在积弊、民变结算之前，见 SouthernRetreatSystem)
-        SouthernRetreatSystem.Check(this);
-        ConstitutionalEconomySystem.Update(this);
+        using (FrameProfiler.Measure("帝国·南渡")) SouthernRetreatSystem.Check(this);
+        using (FrameProfiler.Measure("帝国·立宪与经济")) ConstitutionalEconomySystem.Update(this);
         // 土崩瓦解收束时可能就此灭亡，后面的更新不再跑
         if (IsArchived()) return;
-        InstitutionSystem.Update(this);
+        using (FrameProfiler.Measure("帝国·制度")) InstitutionSystem.Update(this);
         // 科技革新：与朝议、改革线并行的第三条线(用户 2026-11-11 "还有派系会支持的科技革新""也可以并行"，见 TechDriveSystem)
-        TechDriveSystem.Update(this);
+        using (FrameProfiler.Measure("帝国·科技革新")) TechDriveSystem.Update(this);
         // 上面的制度更新可能在本帧直接完成改制。后续行为必须读取新政体，
         // 否则刚进入现代的国家还会按旧郡县制配置再册封一次。
         regime = coreKingdom.GetRegime();
+        using (FrameProfiler.Measure("帝国·封授与权臣"))
         if (regime?.type == RegimeType.LvLing)
         {
             // 议会存续期间由议会选出的总理大臣执政，不再产生权臣
@@ -2346,6 +2369,7 @@ public class Empire : MetaObject<EmpireData>
             (data.last_honorary_peerage_timestamp < 0 || Date.getYearsSince(data.last_honorary_peerage_timestamp) >= 1);
         if (!legalPeeragesDue && !honoraryPeeragesDue) return;
 
+        using var peerageTiming = FrameProfiler.Measure("帝国·爵位");
         _updatingHonoraryPeerages = true;
         try
         {

@@ -345,14 +345,14 @@ public static partial class EmpireLawSystem
             if (memberState != null) released += ReleasePrisoners(member, memberState, true);
         }
 
-        Actor ruler = RealmRuler(realm);
+        PersonView ruler = RealmRulerPerson(realm);
         AddCase(realm, new LawCaseRecord
         {
             timestamp = now,
             date = Date.getDate(now),
-            actor_id = ruler?.data != null ? ruler.id : -1L,
-            identity_id = ruler?.GetPersonalIdentity()?.id ?? -1L,
-            actor_name = ruler?.getName() ?? "",
+            actor_id = ruler.Id,
+            identity_id = ruler.Identity?.id ?? -1L,
+            actor_name = ruler.Name,
             law_type = -1,
             outcome = LawCaseOutcome.大赦,
             reason_key = reasonKey ?? "",
@@ -364,13 +364,16 @@ public static partial class EmpireLawSystem
         return true;
     }
 
-    // 新君即位大赦(帝国由 Empire.NewEmperor 调，不在帝国里的王国由 KingdomPatch 调)：只限君主制，
+    // 新君即位大赦(帝国由 Empire.NewEmperor 调，独立王国由 KingdomRulers 调)：只限君主制，
     // 帝国之内封国换君不赦，共和国、现代政体换元首不赦
     public static void OnRulerAccession(Kingdom kingdom, Actor ruler)
+        => OnRulerAccession(kingdom, PersonView.Of(ruler));
+
+    public static void OnRulerAccession(Kingdom kingdom, PersonView ruler)
     {
         try
         {
-            if (kingdom?.data == null || kingdom.isRekt() || ruler == null) return;
+            if (kingdom?.data == null || kingdom.isRekt() || !ruler.Alive) return;
             if (RealmKingdom(kingdom) != kingdom) return;
             // 新立的国家(没有上一任君主)不算即位
             if (!kingdom.IsInEmpire() && kingdom.GetOrCreate().last_ruler_identity_id < 0) return;

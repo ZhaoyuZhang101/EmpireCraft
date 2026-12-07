@@ -23,6 +23,7 @@ import flag_formal as fx  # noqa: E402
 import flag_creator as fc  # noqa: E402
 import flag_elements as el  # noqa: E402
 import flag_gallery as fg  # noqa: E402
+import seal_fonts as sf  # noqa: E402
 
 AW, AH, R = fx.AW, fx.AH, fx.R
 W, H = fx.W, fx.H
@@ -279,17 +280,19 @@ GENERIC = set("大国國朝王")
 
 def seal_char(name):
     """国号里挑一个小篆字库收了的字(不挑"大、国、朝、王"这类泛字)；一个都没有返回 None——这面旗就不写字"""
-    special = [ch for ch in name if ord(ch) in seal_cmap() and ch not in GENERIC]
+    special = [ch for ch in name if sf.has(ch) and ch not in GENERIC]
     return special[0] if special else None
 
 
 def seal_glyph(f, ch, cx, cy, size, color):
-    """华夏旗上的字一律小篆"""
-    font = ImageFont.truetype(FONT_SEAL, int(size * R))
+    """华夏旗上的字一律小篆：霞鹜篆书先用，没有的用全字库说文补，简体查不到换繁体(见 seal_fonts)"""
+    path, ch, ebas = sf.resolve(ch)
+    font = ImageFont.truetype(path, int(size * R * (sf.EBAS_SCALE if ebas else 1)))
+    stroke = int(0.25 * R * (sf.EBAS_STROKE if ebas else 1))
     box = f.d.textbbox((0, 0), ch, font=font)
     x, y = cx * R - (box[0] + box[2]) / 2, cy * R - (box[1] + box[3]) / 2
-    f.d.text((x, y), ch, font=font, fill=fx.hexc(color), stroke_width=int(0.25 * R), stroke_fill=fx.hexc(color))
-    el._mark(f, lambda d, c: d.text((x, y), ch, font=font, fill=c, stroke_width=int(0.25 * R), stroke_fill=c))
+    f.d.text((x, y), ch, font=font, fill=fx.hexc(color), stroke_width=stroke, stroke_fill=fx.hexc(color))
+    el._mark(f, lambda d, c: d.text((x, y), ch, font=font, fill=c, stroke_width=stroke, stroke_fill=c))
 
 
 # ───────── 构图(取自现实国旗与古代旗的布局) ─────────
@@ -376,7 +379,8 @@ def lay(f, layout, a, b, c=None):
 
 def huaxia_charge(f, cx, cy, size, ink, ground, rnd, name):
     ch = seal_char(name)
-    kind = rnd.choice((["glyph", "glyph", "glyph"] if ch else []) + ["constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon",
+    # 国号里有篆书字库收的字：写字的占十份(别的纹样十三份)，连五德牙旗算上约一半的旗有字(原来三份；同 FlagAncient.HuaxiaCharge)
+    kind = rnd.choice((["glyph"] * 10 if ch else []) + ["constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon",
                                                                      "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi"])
     s = size
     if kind == "glyph":

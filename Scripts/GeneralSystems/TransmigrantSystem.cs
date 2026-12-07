@@ -231,6 +231,7 @@ public static partial class TransmigrantSystem
         GrantTechs(kingdom);
         kingdom.AddMoney(Treasury, TreasuryCategory.Gift);
         BuildTown(city);
+        EnsureStarterFactory(kingdom, state);
 
         CreateSeats(kingdom, state, year);
         BindLeaders(kingdom, state, city, founder);
@@ -337,7 +338,7 @@ public static partial class TransmigrantSystem
         foreach (string id in TechnologySystem.GetState(Culture).researched_techs.ToList()) realm.Adopt(id);
     }
 
-    // 码头、各类建筑一次建好，一处厂区，城貌按工业时代画
+    // 码头、各类建筑一次建好，城貌按工业时代画
     private static void BuildTown(City city)
     {
         try
@@ -346,9 +347,6 @@ public static partial class TransmigrantSystem
             WorldTile dockTile = dock == null ? null : ai.behaviours.CityBehBuild.getDockTile(city);
             if (dockTile != null) World.world.buildings.addBuilding(dock, dockTile);
             CityConstructionSystem.Flourish(city);
-            TileZone center = city.getTile()?.zone;
-            TileZone yard = city.zones.FirstOrDefault(zone => zone != center && zone.tiles_with_ground >= 48);
-            if (yard != null) FactorySystem.Place(yard.centerTile, 2, out _, manual: true);
             var extra = city.GetOrCreate();
             extra.urban_peak_progress = Mathf.Max(extra.urban_peak_progress, 1f);
             extra.urban_peak_housing = Math.Max(extra.urban_peak_housing, 6);
@@ -358,6 +356,18 @@ public static partial class TransmigrantSystem
         {
             LogService.LogWarning($"[EmpireCraft][穿越] 营建落脚城失败: {exception.Message}");
         }
+    }
+
+    // 随降临带来的发电技术建起官办电器厂；岸边尚未拓出厂址时，年度结算再试一次。
+    private static void EnsureStarterFactory(Kingdom kingdom, TransmigrantState state)
+    {
+        if (state.starter_factory_founded || !PureMapMode.Enabled) return;
+        City city = World.world.cities.get(state.base_city_id);
+        if (city?.data == null || city.isRekt() || city.kingdom != kingdom) return;
+        List<string> unlocked = FactorySystem.Unlocked(city);
+        if (FactorySystem.InCity(city).Any(site => site.units.Any(unit => FactorySystem.IsModern(unit.type) && unlocked.Contains(unit.type))) ||
+            unlocked.Contains("electrical_works") && FactorySystem.FoundBranch(city, "electrical_works", stateOwned: true) != null)
+            state.starter_factory_founded = true;
     }
 
     private static void LaunchFleet(Kingdom kingdom, City city)
@@ -798,6 +808,7 @@ public static partial class TransmigrantSystem
     {
         Restore(kingdom, state);
         EnsureNavalTechs();
+        EnsureStarterFactory(kingdom, state);
         // 旧档先认出降临那支，下面按建制标记找伏波军时才不会另编一支(见 FormationSystem.Migrate)
         FormationSystem.EnsureAll(kingdom, CorpsSystem.Of(kingdom));
         // 大整备：治安军撤销番号，人和旧番号都并入国民军，只并一次(见 FormationSystem.MergeEarly)
@@ -886,8 +897,9 @@ public static partial class TransmigrantSystem
     private static readonly string[] StageNodes =
         { "aosong_first_committee", "aosong_common_program", "aosong_great_song", "aosong_cabinet", "aosong_restoration" };
     private const string RosterChairman = "元老院主席";
-    // 打出大宋旗号的阶段：全称大宋澳洲行在(北伐功成后大宋)，简称澳宋帝国
+    // 打出大宋旗号后称大宋澳洲行在，北伐功成后称澳宋帝国。
     private const int SongStage = 4;
+    public const int RestorationStage = 6;
 
     public static int StageOf(Kingdom kingdom) => Of(kingdom)?.stage ?? 0;
 
@@ -986,19 +998,22 @@ public static partial class TransmigrantSystem
         int stage = 1;
         for (int i = 0; i < StageNodes.Length; i++)
             if (InstitutionSystem.IsEnacted(Culture, StageNodes[i])) stage = i + 2;
-        // 早就打出大宋旗号的旧档补上简称；国号改过的不动
-        if (state.stage >= SongStage && kingdom.GetCustomCountryName() == LM.Get("transmigrant_song_name"))
-            kingdom.SetCustomCountryShortName(LM.Get("transmigrant_song_short_name"));
-        if (stage <= state.stage) return;
+        if (stage <= state.stage)
+        {
+            // 行在阶段的旧档补上简称；国号改过的不动。
+            if (state.stage is >= SongStage and < RestorationStage && kingdom.GetCustomCountryName() == LM.Get("transmigrant_song_name"))
+                kingdom.SetCustomCountryShortName(LM.Get("transmigrant_song_short_name"));
+            return;
+        }
         string before = kingdom.GetKingdomFullName();
         int previous = state.stage;
         state.stage = stage;
-        if (stage >= SongStage)
+        if (stage >= RestorationStage) SetRestoredName(kingdom);
+        else if (stage >= SongStage)
         {
             kingdom.SetCustomCountryName(LM.Get("transmigrant_song_name"));
             kingdom.SetCustomCountryShortName(LM.Get("transmigrant_song_short_name"));
-            // 北伐功成：行在还都，国号去掉"澳洲行在"
-            kingdom.SetCustomCountrySuffix(stage >= 6 ? "" : LM.Get("transmigrant_song_suffix"));
+            kingdom.SetCustomCountrySuffix(LM.Get("transmigrant_song_suffix"));
             SyncEmpireName(kingdom);
         }
         TranslateHelper.LogMajor(string.Format(LM.Get($"transmigrant_stage_{stage}_history"), before, kingdom.GetKingdomFullName(),
@@ -1009,6 +1024,19 @@ public static partial class TransmigrantSystem
             InstallRuler(kingdom, Elect(kingdom, state, termEnd: true));
             foreach (City city in kingdom.cities.ToList()) city.RefreshCityDisplayName();
         }
+    }
+
+    public static void RepairRestoredName(Kingdom kingdom)
+    {
+        if (StageOf(kingdom) < RestorationStage || !string.IsNullOrWhiteSpace(kingdom.GetCustomCountrySuffix())) return;
+        if (kingdom.GetCustomCountryName() is "大宋" or "Great Song") SetRestoredName(kingdom);
+    }
+
+    private static void SetRestoredName(Kingdom kingdom)
+    {
+        kingdom.SetCustomCountryName(LM.Get("transmigrant_restored_name"), LM.Get("transmigrant_restored_prefix"));
+        kingdom.SetCustomCountrySuffix(LM.Get("multiethnic_empire"));
+        SyncEmpireName(kingdom);
     }
 
     private const float NaturalizeLogMin = 50f;
@@ -1049,7 +1077,7 @@ public static partial class TransmigrantSystem
         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
     }
 
-    // 帝国名就是国号(临高、大宋)，后缀照国家的(元老院、澳洲行在)
+    // 帝国核心名使用国号，完整名称按国家存的前后缀显示。
     private static void SyncEmpireName(Kingdom kingdom)
     {
         Empire empire = kingdom.GetEmpire();

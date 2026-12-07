@@ -372,7 +372,11 @@ public static class WildernessSystem
         }
         foreach (int index in touched)
             _regions[index].Neutral = _regions[index].Zones.All(id => _neutralZones[id]);
-        if (changed > 0) Version++;
+        if (changed > 0)
+        {
+            Version++;
+            _neutralEdits++;
+        }
         return changed;
     }
 
@@ -673,6 +677,7 @@ public static class WildernessSystem
         _regroup = _pending = _attachPending = _claimPending = false;
         _builtAt = -1d;
         _titleSignature = _politicalSignature = 0L;
+        ForgetIncremental();
         Owners.Clear();
         Merged.Clear();
         _settling = 0;
@@ -1836,39 +1841,291 @@ public static class WildernessSystem
     // 归游牧的无人区类型(熔岩不归游牧：游牧也过不去，照最近的城挂)
     private static bool NomadKind(WildKind kind) => kind is WildKind.Desert or WildKind.Tundra;
 
+    #region 按事件改
+
+    // 用户 2026-11-28 "无人区的也要改"(问答里定的：像城市的法理那样记成标签，平时直接读，只在相关的事发生时改受影响的那几块)。
+    // 每块无人区挂的法理、跟着的城(_titles、_parents)本来就记着，也随存档(WildRegionData.titles、origins)，读档照原样恢复；
+    // 贵的是更新：以前任一城换了法理、在游牧国与定居国之间易手，就把整片无人区从头挂一遍、认领一遍(欧亚明清一次近一秒，
+    // 核心 200 秒里 16 次、只有开局那次真改了归属)。现在每 2 秒逐城比一次：
+    //   · 挂法理(预设剧本的快路径，见 FastPath)：只重核跟着的城、州府锚点城换了法理的地块，与挂在城数变了的法理上的地块(见 AttachIncremental)；
+    //   · 认领：各城认领的地只沿"同一座城认领的无人区"往外连，城与城互不相干。城的指纹(还能不能认领、远近、自己的地)、名下地块、
+    //     地块路程都没变的，沿用上一核的路程；只重算变了的城，放出来的地照旧整片一圈圈分(见 Claim)；
+    //   · 剧本数据换了、法理消亡或新立、城建起或没了、笔刷刷地、改中立区、重新划区、走不了快路径时照旧整片算(少见)；读档、划区后头一核整片算作底。
+    // 结果与整片重算一样：VerifyIncremental 打开时(独立核心 --verify-wild)每核先照整片算一遍、退回原状再按事件算，逐块比，对不上的记下
+    public static bool Incremental = true;
+    public static bool VerifyIncremental;
+    public static int VerifyRuns, VerifyMismatches, ClaimIncrementalRuns, ClaimWholeRuns, AttachIncrementalRuns;
+    public static double VerifyWholeMs, VerifyIncrementalMs;
+    // 整片核对那一遍：不走按事件改、不记沿用的底
+    private static bool _forceWhole;
+    private static int _paintEdits, _neutralEdits;
+    // 认领沿用的底(上一核认领时)：照指定不动、路程、往外连那时各块跟着的城、连出来的路程、各城指纹、存亡与剧本数据的戳
+    private static bool _claimReady;
+    private static bool[] _claimFixed = new bool[0];
+    private static float[] _claimSteps = new float[0];
+    private static City[] _claimParents = new City[0];
+    private static float[] _claimCost = new float[0];
+    private static Dictionary<City, long> _claimKeys;
+    private static long _claimStamp;
+    private static bool[] _claimWalled;
+    // 挂法理沿用的底(上一核挂完时)：各城的法理、戳
+    private static bool _attachReady;
+    private static readonly Dictionary<long, long> AttachTitles = new();
+    private static long _attachStamp;
+
+    private static void ForgetIncremental()
+    {
+        _claimReady = _attachReady = false;
+        _claimFixed = new bool[0];
+        _claimSteps = new float[0];
+        _claimParents = new City[0];
+        _claimCost = new float[0];
+        _claimKeys = null;
+        _claimWalled = null;
+        AttachTitles.Clear();
+    }
+
+    // 城与法理的存亡、划区、笔刷、中立区、剧本数据：变了就不沿用上一核(照指定不动、快路径都跟着它们)
+    private static long InputStamp(int size)
+    {
+        unchecked
+        {
+            long stamp = 1_469_598_103_934_665_603L;
+            void Mix(long value) => stamp = (stamp ^ value) * 1_099_511_628_211L;
+            Mix(size);
+            Mix(_regions.Count);
+            Mix(LayoutVersion);
+            Mix(_paintEdits);
+            Mix(_neutralEdits);
+            Mix(global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_painted));
+            Mix(WorldMap.WorldMapWilderness.InputsStamp());
+            Mix(WorldMap.WorldMapWilderness.FixedLayout ? 1L : 0L);
+            long cities = 0L, titles = 0L;
+            foreach (City city in World.world.cities)
+            {
+                if (city?.data == null || city.isRekt()) continue;
+                long mixed = (city.id + 1L) * -7046029254386353131L;
+                cities += mixed ^ (mixed >> 31);
+            }
+            if (ModClass.KINGDOM_TITLE_MANAGER != null)
+                foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
+                {
+                    if (title == null || title.isRekt()) continue;
+                    long mixed = (title.id + 7L) * -4658895280553007687L;
+                    titles += mixed ^ (mixed >> 29);
+                }
+            Mix(cities);
+            Mix(titles);
+            return stamp;
+        }
+    }
+
+    // 各城认领相关的指纹：能认领的城按它够得着多远与它自己的地块(按地块上记的城，同往外连的起点一个口径)；不能认领的为 0
+    private static Dictionary<City, long> ClaimKeys(Func<City, float> limit)
+    {
+        var lands = new Dictionary<City, long>();
+        List<TileZone> zones = World.world?.zone_calculator?.zones;
+        if (zones != null)
+            foreach (TileZone zone in zones)
+            {
+                City city = zone?.city;
+                if (city == null) continue;
+                unchecked
+                {
+                    long mixed = (zone.id + 1L) * -7046029254386353131L;
+                    mixed ^= mixed >> 29;
+                    lands[city] = lands.TryGetValue(city, out long sum) ? sum + mixed : mixed;
+                }
+            }
+        var keys = new Dictionary<City, long>();
+        foreach (City city in World.world.cities)
+        {
+            if (city?.data == null) continue;
+            long key = 0L;
+            if (ClaimSource(city))
+                unchecked
+                {
+                    lands.TryGetValue(city, out long land);
+                    key = ((land * 31L + 1L) * 1_099_511_628_211L) ^ BitConverter.DoubleToInt64Bits(limit(city));
+                    if (key == 0L) key = 1L;
+                }
+            keys[city] = key;
+        }
+        return keys;
+    }
+
+    // 挂完一核记下各城的法理与戳(见 AttachIncremental)
+    private static void RememberAttach()
+    {
+        if (_forceWhole) return;
+        AttachTitles.Clear();
+        foreach (City city in World.world.cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            KingdomTitle title = city.GetTitle();
+            AttachTitles[city.id] = title == null || title.isRekt() ? -1L : title.id;
+        }
+        _attachStamp = InputStamp(Math.Min(_zones.Length, _regionOf.Length));
+        _attachReady = true;
+    }
+
+    // 挂法理按事件改：预设剧本的快路径里，只有跟着的城、州府锚点城换了法理，或所挂法理的城变了的地块才可能变(见 OriginOf)，
+    // 只重核这几块；别的照旧。返回 false 时调用方照旧整片挂
+    private static bool AttachIncremental()
+    {
+        if (!Incremental || _forceWhole || !_attachReady || !WorldMap.WorldMapWilderness.OnEarth ||
+            WorldMap.WorldMapWilderness.NeedsMountainRepair || WorldMap.WorldMapWilderness.NeedsBoundaryRepair ||
+            InputStamp(Math.Min(_zones.Length, _regionOf.Length)) != _attachStamp) return false;
+        var moved = new HashSet<City>();
+        var retitled = new HashSet<KingdomTitle>();
+        int alive = 0;
+        foreach (City city in World.world.cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            alive++;
+            if (!AttachTitles.TryGetValue(city.id, out long seen)) return false;
+            KingdomTitle title = city.GetTitle();
+            long now = title == null || title.isRekt() ? -1L : title.id;
+            if (now == seen) continue;
+            moved.Add(city);
+            if (title != null && !title.isRekt()) retitled.Add(title);
+            if (seen >= 0L && ModClass.KINGDOM_TITLE_MANAGER?.get(seen) is KingdomTitle was) retitled.Add(was);
+        }
+        if (alive != AttachTitles.Count) return false;
+        City[] before = (City[])_parents.Clone();
+        KingdomTitle[] titlesBefore = (KingdomTitle[])_titles.Clone();
+        int versionBefore = Version;
+        bool pendingBefore = _claimPending;
+        WorldMap.WorldMapWilderness.PreparePaint();
+        var touched = new List<int>();
+        if (moved.Count > 0)
+            foreach (WildRegion region in _regions)
+                foreach (int id in region.Zones)
+                {
+                    City parent = id < _parents.Length ? _parents[id] : null;
+                    KingdomTitle title = _titles[id];
+                    if (parent != null && moved.Contains(parent) || title != null && retitled.Contains(title) ||
+                        WorldMap.WorldMapWilderness.AnchorCity(_zones[id]) is City anchor && moved.Contains(anchor))
+                        touched.Add(id);
+                }
+        foreach (int id in touched) AttachStep(id);
+        if (!FastPath())
+        {
+            // 走不了快路径(有地块挂着消亡的法理)：退回原状，整片挂
+            _parents = before;
+            _titles = titlesBefore;
+            Version = versionBefore;
+            _claimPending = pendingBefore;
+            return false;
+        }
+        foreach (int id in touched) OriginOf(_zones[id]);
+        Claim(before);
+        RememberAttach();
+        AttachIncrementalRuns++;
+        return true;
+    }
+
+    // 对拍(VerifyIncremental)：先照整片算一遍记下结果，退回原状再按事件算，逐块比跟着的城、法理、远近
+    private static void Verified(Action run)
+    {
+        if (!VerifyIncremental || !Incremental)
+        {
+            run();
+            return;
+        }
+        City[] parents = (City[])_parents.Clone();
+        KingdomTitle[] titles = (KingdomTitle[])_titles.Clone();
+        bool[] far = (bool[])_far.Clone();
+        bool anyFar = _anyFar, pending = _claimPending;
+        long sign = _claimSign;
+        float claimAt = _claimAt;
+        int version = Version;
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        _forceWhole = true;
+        try { run(); }
+        finally { _forceWhole = false; }
+        double wholeMs = watch.Elapsed.TotalMilliseconds;
+        City[] wholeParents = _parents;
+        KingdomTitle[] wholeTitles = _titles;
+        bool[] wholeFar = _far;
+        bool wholeAnyFar = _anyFar, wholePending = _claimPending;
+        long wholeSign = _claimSign;
+        int wholeVersion = Version;
+        _parents = parents;
+        _titles = titles;
+        _far = far;
+        _anyFar = anyFar;
+        _claimPending = pending;
+        _claimSign = sign;
+        _claimAt = claimAt;
+        Version = version;
+        watch.Restart();
+        run();
+        double ms = watch.Elapsed.TotalMilliseconds;
+        int bad = 0;
+        int count = Math.Max(Math.Max(_parents.Length, wholeParents.Length), Math.Max(_titles.Length, wholeTitles.Length));
+        for (int id = 0; id < count; id++)
+        {
+            bool differs = (id < _parents.Length ? _parents[id] : null) != (id < wholeParents.Length ? wholeParents[id] : null) ||
+                           (id < _titles.Length ? _titles[id] : null) != (id < wholeTitles.Length ? wholeTitles[id] : null) ||
+                           (id < _far.Length && _far[id]) != (id < wholeFar.Length && wholeFar[id]);
+            if (differs) bad++;
+        }
+        bool flags = _anyFar != wholeAnyFar || _claimPending != wholePending || _claimSign != wholeSign || Version != wholeVersion;
+        VerifyRuns++;
+        VerifyMismatches += bad + (flags ? 1 : 0);
+        VerifyWholeMs += wholeMs;
+        VerifyIncrementalMs += ms;
+        if (bad > 0 || flags || VerifyRuns <= 3 || VerifyRuns % 20 == 0)
+            LogService.LogInfo($"[EmpireCraft][无人区对拍] 第 {VerifyRuns} 次：不一致 {bad} 块{(flags ? "、标记不同" : "")}(累计 {VerifyMismatches})；" +
+                               $"整片 {wholeMs:F1} ms，按事件 {ms:F1} ms");
+    }
+
+    #endregion
+
     // 从各城的地块往外按地块走(八方、不过海、不限远近)，每块无人区挂最先走到它的那座城的法理(那座城没有法理就跟着那座城，
     // 见 OriginOf)；隔海走不到的(没有城的岛)挂直线最近的城的。沙漠、冻原先看游牧国的城走不走得到(见 NomadKind)。
     // 以前至多走 MaxAttachSteps，青藏高原、西伯利亚腹地挂不上任何法理，法理图层上空着(用户 10-30 "我要的是地形被包含进法理图层")。
     // full 核对城市/法理变化；预设剧本即便 full 也保留有效辖境，随机世界照旧重新挂接。
     private static void Attach(bool full)
     {
+        if (full && AttachIncremental()) return;
         City[] before = (City[])_parents.Clone();
         AttachCore(full);
         Claim(before);
+        RememberAttach();
     }
+
+    // 挂法理头一步(一块地)：剧本刷的、照史实定的法理先挂上，其余照跟着的城核(见 OriginOf)
+    private static void AttachStep(int id)
+    {
+        if (id < _painted.Length && _painted[id] && _titles[id] != null && !_titles[id].isRekt()) return;
+        // 地区设置是开局默认值，已有来源城市后跟随该城；编辑器笔刷仍可明确覆盖。
+        City parent = id < _parents.Length ? _parents[id] : null;
+        bool established = parent?.data != null && !parent.isRekt();
+        KingdomTitle painted = WorldMap.WorldMapWilderness.PaintedTitle(_zones[id]) ??
+            (established ? null : WorldMap.WorldMapWilderness.FixedTitle(_zones[id]));
+        if (painted == null)
+        {
+            OriginOf(_zones[id]);
+            return;
+        }
+        if (painted == _titles[id]) return;
+        _titles[id] = painted;
+        if (id < _parents.Length) _parents[id] = null;
+    }
+
+    // 预设剧本保留有效辖境的快路径：没有挂着已消亡法理、又不是没挂法理的城的地块
+    private static bool FastPath() =>
+        WorldMap.WorldMapWilderness.OnEarth && !WorldMap.WorldMapWilderness.NeedsBoundaryRepair && !_regions.Any(region => region.Zones.Any(id =>
+            (_titles[id] == null || _titles[id].isRekt()) && !UntitledOrigin(id) && !CutOff(id)));
 
     private static void AttachCore(bool full)
     {
         // 剧本笔刷可能晚于首次划区加载；先应用明确指定，再走保留旧归属的快速路径。
         WorldMap.WorldMapWilderness.PreparePaint();
         foreach (WildRegion region in _regions)
-            foreach (int id in region.Zones)
-            {
-                if (id < _painted.Length && _painted[id] && _titles[id] != null && !_titles[id].isRekt()) continue;
-                // 地区设置是开局默认值，已有来源城市后跟随该城；编辑器笔刷仍可明确覆盖。
-                City parent = id < _parents.Length ? _parents[id] : null;
-                bool established = parent?.data != null && !parent.isRekt();
-                KingdomTitle painted = WorldMap.WorldMapWilderness.PaintedTitle(_zones[id]) ??
-                    (established ? null : WorldMap.WorldMapWilderness.FixedTitle(_zones[id]));
-                if (painted == null)
-                {
-                    OriginOf(_zones[id]);
-                    continue;
-                }
-                if (painted == _titles[id]) continue;
-                _titles[id] = painted;
-                if (id < _parents.Length) _parents[id] = null;
-            }
+            foreach (int id in region.Zones) AttachStep(id);
         bool scenario = WorldMap.WorldMapWilderness.OnEarth;
         if (scenario && WorldMap.WorldMapWilderness.NeedsMountainRepair)
         {
@@ -1877,8 +2134,7 @@ public static class WildernessSystem
             if (repaired > 0) LogService.LogInfo($"[EmpireCraft][无人区] 旧档里隔着山挂上的 {repaired} 块无人区改挂不翻山走得到的城");
         }
         // 剧本里新增一城、别处换法理，不会推翻仍有效的辖境。只修补新地块或已经消失的法理。
-        if (scenario && !WorldMap.WorldMapWilderness.NeedsBoundaryRepair && !_regions.Any(region => region.Zones.Any(id =>
-                (_titles[id] == null || _titles[id].isRekt()) && !UntitledOrigin(id) && !CutOff(id))))
+        if (FastPath())
         {
             foreach (WildRegion region in _regions)
                 foreach (int id in region.Zones) OriginOf(_zones[id]);
@@ -1997,6 +2253,20 @@ public static class WildernessSystem
         }
         if (routine && sign == _claimSign) return;
         _claimSign = sign;
+        // 这一核里各块"是不是照指定不动"(ClaimFixed)与走进来的路程(ClaimStep)都不会变，先各算一遍存成表
+        // (用户 2026-11-28 嫌无人区挂法理一次近一秒：以前每走到一块邻地就现查一遍，ClaimFixed 每查一遍要把史实单元比一遍)。
+        // 按事件改(见 #region 按事件改)：剧本数据、法理与城的存亡、划区都没变时"照指定不动"沿用上一核的
+        long stamp = InputStamp(size);
+        bool incremental = Incremental && !_forceWhole && _claimReady && stamp == _claimStamp && _claimFixed.Length == size &&
+                           _claimWalled == _walled;
+        bool[] fixedZone = incremental ? _claimFixed : new bool[size];
+        var stepOf = new float[size];
+        for (int id = 0; id < size; id++)
+        {
+            if (!Wild(id)) continue;
+            if (!incremental) fixedZone[id] = ClaimFixed(id);
+            stepOf[id] = ClaimStep(_zones[id]);
+        }
         // 比较的底：挂法理以前各块认领的城(没有就是整理前的)；最后真换了城、远近变了的才算改了
         City[] reference = before ?? (City[])_parents.Clone();
         bool[] farBefore = (bool[])_far.Clone();
@@ -2005,20 +2275,48 @@ public static class WildernessSystem
             for (int id = 0; id < size && id < before.Length; id++)
             {
                 City old = before[id];
-                if (!Wild(id) || old == null || old == _parents[id] || !ClaimSource(old) || ClaimFixed(id)) continue;
+                if (!Wild(id) || old == null || old == _parents[id] || !ClaimSource(old) || fixedZone[id]) continue;
                 _parents[id] = old;
                 _titles[id] = old.GetTitle();
             }
+        // 按事件改：只重算变了的城——指纹(还能不能认领、远近、自己的地)变了的、名下地块进出过的、名下地块路程变了的。
+        // 各城认领的地只沿同一座城认领的无人区往外连，城与城互不相干，没变的城沿用上一核的路程
+        Dictionary<City, long> keys = _forceWhole ? null : ClaimKeys(Limit);
+        HashSet<City> dirty = null;
+        if (incremental)
+        {
+            dirty = new HashSet<City>();
+            foreach (KeyValuePair<City, long> pair in keys)
+                if (!_claimKeys.TryGetValue(pair.Key, out long seen) || seen != pair.Value) dirty.Add(pair.Key);
+            for (int id = 0; id < size; id++)
+            {
+                if (!Wild(id)) continue;
+                City now = _parents[id], then = _claimParents[id];
+                if (now != then)
+                {
+                    if (now != null) dirty.Add(now);
+                    if (then != null) dirty.Add(then);
+                }
+                else if (now != null && stepOf[id] != _claimSteps[id]) dirty.Add(now);
+            }
+        }
         // 连得上、走得到：从各城自己的地往外，沿同一座城认领的无人区按地形累计路程
         var cost = new float[size];
         for (int id = 0; id < size; id++) cost[id] = float.PositiveInfinity;
+        if (incremental)
+            for (int id = 0; id < size; id++)
+            {
+                City owner = _parents[id];
+                if (Wild(id) && owner != null && !dirty.Contains(owner)) cost[id] = _claimCost[id];
+            }
         var queue = new Queue<int>();
         for (int id = 0; id < size; id++)
         {
             if (!Wild(id) || _zones[id].neighbours_all == null) continue;
             City owner = _parents[id];
             if (!ClaimSource(owner)) continue;
-            if (ClaimFixed(id))
+            if (incremental && !dirty.Contains(owner)) continue;
+            if (fixedZone[id])
             {
                 cost[id] = 0f;
                 queue.Enqueue(id);
@@ -2027,7 +2325,7 @@ public static class WildernessSystem
             foreach (TileZone next in _zones[id].neighbours_all)
                 if (next?.city == owner)
                 {
-                    cost[id] = ClaimStep(_zones[id]);
+                    cost[id] = stepOf[id];
                     queue.Enqueue(id);
                     break;
                 }
@@ -2038,12 +2336,26 @@ public static class WildernessSystem
             if (Walled(id)) continue;
             foreach (TileZone next in _zones[id].neighbours_all)
             {
-                if (next == null || !Wild(next.id) || _parents[next.id] != _parents[id] || ClaimFixed(next.id)) continue;
-                float through = cost[id] + ClaimStep(next);
+                if (next == null || !Wild(next.id) || _parents[next.id] != _parents[id] || fixedZone[next.id]) continue;
+                float through = cost[id] + stepOf[next.id];
                 if (through >= cost[next.id]) continue;
                 cost[next.id] = through;
                 queue.Enqueue(next.id);
             }
+        }
+        // 记下这一核的底，下一核按事件改时沿用(见 #region 按事件改)；整片核对那一遍不记(见 Verified)
+        if (!_forceWhole)
+        {
+            _claimFixed = fixedZone;
+            _claimSteps = stepOf;
+            _claimParents = (City[])_parents.Clone();
+            _claimCost = (float[])cost.Clone();
+            _claimKeys = keys;
+            _claimStamp = stamp;
+            _claimWalled = _walled;
+            _claimReady = true;
+            if (incremental) ClaimIncrementalRuns++;
+            else ClaimWholeRuns++;
         }
         // 连不上的、超出远近的放出来重新分；分完以后还领不到的不归任何国(_far)，挂接照旧跟原来的城(只管法理与显示，免得同别处来回拉锯)
         var open = new List<int>();
@@ -2052,7 +2364,7 @@ public static class WildernessSystem
         for (int id = 0; id < size; id++)
         {
             if (!Wild(id)) continue;
-            if (ClaimFixed(id))
+            if (fixedZone[id])
             {
                 claimed[id] = true;
                 continue;
@@ -2085,7 +2397,7 @@ public static class WildernessSystem
             {
                 votes.Clear();
                 best.Clear();
-                float step = ClaimStep(_zones[id]);
+                float step = stepOf[id];
                 foreach (TileZone next in _zones[id].neighbours_all ?? Array.Empty<TileZone>())
                 {
                     if (next == null) continue;
@@ -2466,6 +2778,7 @@ public static class WildernessSystem
             _painted[zone.id] = false;
             _titles[zone.id] = null;
             _attachPending = true;
+            _paintEdits++;
         }
         else
         {
@@ -2476,6 +2789,7 @@ public static class WildernessSystem
             if (follow) _parents[zone.id] = city;
             // 刷了就不受远近限制(见 Assigned)：当场算近，提示不等下一轮核对就写对归属
             if (zone.id < _far.Length) _far[zone.id] = false;
+            _paintEdits++;
             if (!Owners.ContainsKey(title))
             {
                 Kingdom holder = title.FindRealmTitleHolder();
@@ -2753,7 +3067,7 @@ public static class WildernessSystem
         if (signature != _titleSignature)
         {
             _titleSignature = signature;
-            using (FrameProfiler.Measure("无人区·挂法理")) Attach(true);
+            using (FrameProfiler.Measure("无人区·挂法理")) Verified(() => Attach(true));
             changed = true;
         }
         // 笔刷擦掉的地块补挂
@@ -2765,7 +3079,7 @@ public static class WildernessSystem
         _attachPending = false;
         // 认领：城没了当场重领；还有领不到的地时隔一阵再核(时代进步走得更远、旁边建了新城)
         if (_claimPending || _anyFar && Time.realtimeSinceStartup >= _claimAt)
-            using (FrameProfiler.Measure("无人区·认领")) Claim(null);
+            using (FrameProfiler.Measure("无人区·认领")) Verified(() => Claim(null));
         if (RefreshOwners(politicalChanged)) changed = true;
         if (changed) Version++;
     }

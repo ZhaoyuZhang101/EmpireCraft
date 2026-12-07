@@ -166,22 +166,9 @@ public static class DataManager
                 {
                     if (entry.saved_regime_options == null) legacyRegimeKingdoms.Add(entry.id);
                     kingdom.SyncData(entry);
-                    if (kingdom.GetOfficeID() == -1L)
+                    if (kingdom.GetOffice() == null)
                     {
-                        bool manuallySelected = kingdom.GetOrCreate().regime_manually_selected;
-                        // 旧制犹存的按旧制所属的文化(见 LegacyInstitutionSystem)
-                        var culture = CultureService.GetInstitutionCulture(kingdom);
-                        RegimeType regimeType = InstitutionSystem.TryResolveCultureRegime(culture, out RegimeType resolvedRegime)
-                ? resolvedRegime
-                : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out Setting setting)
-                    ? setting.regime
-                    : RegimeType.Feudalism;
-                        if (manuallySelected || RepublicSystem.IsRegimeLocked(kingdom))
-                            regimeType = kingdom.GetOrCreate().regimeType;
-                        // 君主制帝国里的成员不因本文化已废君主制而成了现代政体(同 CultureService 的政体换算)
-                        else regimeType = InstitutionSystem.AdjustForMonarchyEmpire(kingdom, regimeType);
-                        kingdom.SetRegimeType(regimeType);
-                        kingdom.GetOrCreate().regime_manually_selected = manuallySelected;
+                        // 缺官职只重建官职与模板。科技首扫还没按存下的政体补制度，不在这里按制度重定政体。
                         kingdom.LoadRegime();
                         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
                     }
@@ -358,6 +345,7 @@ public static class DataManager
         // 本朝法理里因水土设的羁縻改回直辖(一次)
         Guarded("水土羁縻", ShuiTuSystem.RestoreHomelandJimi);
         Guarded("文化数据迁移", CultureService.MigrateWorldCultureData);
+        Guarded("旧档科技补记", () => TechnologySystem.RestoreMissingCultureResearch(saveData.cultureTechStates));
         SpecificClanManager._specificClans = saveData.specificClans;
         SpecificClanManager.RebuildCache();
         // 人物表(旧档没有：进世界后从实体与族谱补建，见 People)
@@ -440,6 +428,7 @@ public static class DataManager
                 worldKingdom.ReconcileMainTitle();
                 worldKingdom.GetInitialRandomKingdomName();
                 if (legacyRegimeKingdoms.Contains(worldKingdom.id)) worldKingdom.RepairLegacyRegimeRole();
+                TransmigrantSystem.RepairRestoredName(worldKingdom);
                 EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(worldKingdom);
             }
             catch (Exception e)

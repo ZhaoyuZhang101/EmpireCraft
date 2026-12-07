@@ -80,6 +80,7 @@ public static class PopulationRuntimeDiagnostics
             $"{EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.OriginalZoneChecks}；" +
             $"合并地图刷新 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.DeferredMiniMaps}；" +
             $"省略空边缘上传 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.SkippedEdgeUploads}；" +
+            $"隐藏图层免传 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.HiddenLayerUploads}；" +
             $"边缘逐格重画 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.PartialEdgeRedraws}；" +
             $"原版建筑并行帧 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.BuildingParallelFrames}；" +
             $"最近建筑批次实际后台线程 {EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.LastBuildingBackgroundThreads}；" +
@@ -97,6 +98,10 @@ public static class PopulationRuntimeDiagnostics
             $"风车农田扫描/地块读取 {VirtualFarmScan.Scans}/{VirtualFarmScan.TileChecks}。结合[帧率]与[每帧耗时]判断瓶颈";
         LogService.LogInfo(report);
         PerformanceTraceFile.Record(report);
+#if !EC_SERVER
+        if (EmpireCraft.Scripts.GamePatches.SimStepMergePatch.Installed)
+            PerformanceTraceFile.Record("[EmpireCraft][模拟合并] " + EmpireCraft.Scripts.GamePatches.SimStepMergePatch.Report());
+#endif
         NativeBenchmarkSnapshot.Record();
     }
 }

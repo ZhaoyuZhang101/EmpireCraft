@@ -1,0 +1,12 @@
+ebas927.ttf — 全字庫說文解字 True Type 字型(EBAS)
+
+來源：全字庫 CNS11643 中文標準交換碼(數位發展部)
+      https://www.cns11643.gov.tw/downloadList.jsp?ID=2  「說文解字 True Type 字型」
+下載日期：2026-12-01；大小 10,381,759 位元組；MD5 5a1d5c05c0fe308c85382dc6c1c1c0bb
+
+授權：政府資料開放授權條款－第1版(Open Government Data License, version 1.0)
+      https://data.gov.tw/license   全字庫的宣告見 https://www.cns11643.gov.tw/pageView.jsp?ID=59
+      可免費下載、重製、改作、散布，並得用於開發應用程式或提供服務；使用時須標示資料來源。
+
+本專案的用法：華夏旗上的小篆字，霞鶩篆書(LXGWSeal-Regular.ttf)沒有收的字由本字型補(見 seal_fonts.py)，
+字形烘成遮罩存進 GameResources/flagkit/FlagKit.bin。資料來源：全字庫 CNS11643(數位發展部)。

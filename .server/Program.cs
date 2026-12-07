@@ -142,6 +142,10 @@ public static class Program
                     // 排查用：军团战线的陆上战线段多核算完，再照原样逐国算一遍逐城逐块比(见 FrontSystem.Parallel)，收尾时报对不上的份数
                     FrontSystem.VerifyParallelSectors = true;
                     break;
+                case "--verify-wild":
+                    // 排查用：无人区挂法理、认领按事件只改受影响的地块，每核先照整片算一遍再逐块比(见 WildernessSystem.Verified)，收尾时报对不上的块数
+                    WildernessSystem.VerifyIncremental = true;
+                    break;
                 case "--no-stretch":
                     // 对照用：算不过来也不把城市经济攒月份结(见 TuneStretch)
                     _stretchOff = true;
@@ -375,13 +379,19 @@ public static class Program
                 if (tryDecrees) DecreeProbe.Report();
                 if (WarScopeSystem.VerifyHostiles)
                     Console.WriteLine("  就近动员核对 " + WarScopeSystem.HostileChecks + " 国次，对不上 " + WarScopeSystem.HostileMismatches + " 次");
+                Console.WriteLine("  无人区按事件改：挂法理 " + WildernessSystem.AttachIncrementalRuns + " 次，认领按事件 " + WildernessSystem.ClaimIncrementalRuns +
+                                  " 次、整片 " + WildernessSystem.ClaimWholeRuns + " 次" +
+                                  (WildernessSystem.VerifyIncremental ? "；对拍 " + WildernessSystem.VerifyRuns + " 次，对不上 " + WildernessSystem.VerifyMismatches +
+                                                                        " 块，整片合计 " + WildernessSystem.VerifyWholeMs.ToString("0") + " 毫秒、按事件合计 " +
+                                                                        WildernessSystem.VerifyIncrementalMs.ToString("0") + " 毫秒" : ""));
                 if (profile) PrintLedger(world.getCurWorldTime() - startedWorld);
                 Console.WriteLine("  " + WorldSave.Tally());
                 Console.WriteLine("  跑了 " + frames + " 步(出错 " + failures + " 步)，到 " + Date.getCurrentYear() + " 年 " + Date.getCurrentMonth() + " 月：" + world.kingdoms.Count + " 国，" +
                                   world.cities.Count + " 城，" + world.units.Count + " 人，" + world.wars.Count + " 场战事");
                 Console.WriteLine("  战线段多核：" + FrontSystem.ParallelBatches + " 批、" + FrontSystem.ParallelSides + " 份(用 " + ParallelWork.MaxWorkers + " 个线程)" +
                                   "；地形层一轮 " + FrontSystem.LayerZones + " 块、" + FrontSystem.LayerFrames + " 帧、" + FrontSystem.LayerMilliseconds.ToString("0") + " 毫秒" +
-                                  (FrontSystem.VerifyParallelSectors ? "；核对 " + FrontSystem.VerifiedSides + " 份，对不上 " + FrontSystem.VerifyMismatches + " 份" : ""));
+                                  (FrontSystem.VerifyParallelSectors ? "；核对 " + FrontSystem.VerifiedSides + " 份，对不上 " + FrontSystem.VerifyMismatches + " 份" +
+                                                                        "；敌友表捷径核对 " + FrontSystem.RelationChecks + " 格，对不上 " + FrontSystem.RelationMismatches + " 格" : ""));
                 var ages = world.units.getSimpleList().Where(unit => unit?.data != null && unit.isAlive() && unit.isSapient()).Select(unit => unit.getAge()).ToList();
                 Console.WriteLine("  在世的人 " + ages.Count + "，最老 " + (ages.Count > 0 ? ages.Max() : 0) + " 岁，过百岁 " + ages.Count(age => age >= 100) + " 人");
                 Console.WriteLine("  " + EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Summary() + "；过秤 " + EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Planned + " 人次、有候选 " + EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Weighed);

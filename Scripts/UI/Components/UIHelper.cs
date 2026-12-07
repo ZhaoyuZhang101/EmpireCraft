@@ -710,13 +710,29 @@ public static class UIHelper
     {
         WideWindowScrollArea area = backgroundTransform.GetComponent<WideWindowScrollArea>();
         area?.SetLeftInset(inset);
+        // 视口：左栏太长(帝国窗口人物、国势多)时不再画出窗口底边，裁掉超出的部分、滚轮滚动(见 RailScroller)
+        var viewObject = new GameObject("WideWindowRailViewport", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image),
+            typeof(RectMask2D));
+        var view = viewObject.GetComponent<RectTransform>();
+        view.SetParent(backgroundTransform, false);
+        view.anchorMin = new Vector2(0f, 0f);
+        view.anchorMax = new Vector2(0f, 1f);
+        view.pivot = new Vector2(0f, 1f);
+        view.offsetMin = new Vector2(8f, 8f);
+        view.offsetMax = new Vector2(8f + width, -(WideWindowTopMargin + 3f));
+        view.localScale = Vector3.one;
+        // 透明底：滚轮在卡片之间的空隙上也接得到
+        Image hit = viewObject.GetComponent<Image>();
+        hit.color = new Color(0f, 0f, 0f, 0f);
+        hit.raycastTarget = true;
         var railObject = new GameObject("WideWindowRail", typeof(RectTransform), typeof(VerticalLayoutGroup),
             typeof(ContentSizeFitter));
         var rect = railObject.GetComponent<RectTransform>();
-        rect.SetParent(backgroundTransform, false);
+        rect.SetParent(view, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(8f, -(WideWindowTopMargin + 3f));
+        rect.anchoredPosition = Vector2.zero;
         rect.localScale = Vector3.one;
+        viewObject.AddComponent<RailScroller>().Rail = rect;
         AutoVertLayoutGroup rail = railObject.AddComponent<AutoVertLayoutGroup>();
         VerticalLayoutGroup layout = rail.layout;
         layout.childAlignment = TextAnchor.UpperLeft;
@@ -1377,9 +1393,10 @@ public static class UIHelper
         PartyIdeology ideology = PartySystem.LeaningOf(faction);
         Color ideologyColor = IdeologyColor(ideology);
 
-        var tile = row.BeginHoriGroup(new Vector2(width, FactionTileHeight), TextAnchor.MiddleLeft, 2, new RectOffset(3, 3, 2, 2));
+        // 右边多留几像素：卡框的金角压在右上、右下，占比数字贴着右缘会压到角上(用户 2026-11-28 截图"这个界面超了")
+        var tile = row.BeginHoriGroup(new Vector2(width, FactionTileHeight), TextAnchor.MiddleLeft, 2, new RectOffset(3, 8, 2, 2));
         AddColorBlock(tile.transform, new Vector2(2, FactionTileHeight - 8f), ideologyColor);
-        float inner = width - 10f;
+        float inner = width - 15f;
         var info = tile.BeginVertGroup(new Vector2(inner, FactionTileHeight - 4f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
         // 第一行：理念徽章 + 名称 + 中央占比

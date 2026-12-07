@@ -79,23 +79,25 @@ public static class LogisticsSystem
         float bonus = WarCommandSystem.QuartermasterSupply(kingdom);
         Relations.Clear();
         SupplyByZone.Clear();
-        foreach (CorpsData corps in list)
-        {
-            float supply = Supply(kingdom, corps, foraging);
-            bool wasCut = corps.supply <= 0f;
-            corps.supply = supply <= 0f ? 0f : Mathf.Min(1f, supply + bonus);
-            // 被围的军另有军报(见 EncirclementSystem)
-            if (wasCut != corps.supply <= 0f && !corps.embarked && corps.pocket_months <= 0)
-                FrontSystem.Log(kingdom, string.Format(LM.Get(wasCut ? "corps_log_supply_restored" : "corps_log_supply_cut"),
-                    CorpsSystem.Name(corps)));
-        }
+        // 各步分开计时(性能诊断日志"军团·后勤"单次峰值两百多毫秒，看是哪一步)
+        using (FrameProfiler.Measure("后勤·补给线"))
+            foreach (CorpsData corps in list)
+            {
+                float supply = Supply(kingdom, corps, foraging);
+                bool wasCut = corps.supply <= 0f;
+                corps.supply = supply <= 0f ? 0f : Mathf.Min(1f, supply + bonus);
+                // 被围的军另有军报(见 EncirclementSystem)
+                if (wasCut != corps.supply <= 0f && !corps.embarked && corps.pocket_months <= 0)
+                    FrontSystem.Log(kingdom, string.Format(LM.Get(wasCut ? "corps_log_supply_restored" : "corps_log_supply_cut"),
+                        CorpsSystem.Name(corps)));
+            }
         Relations.Clear();
         SupplyByZone.Clear();
         for (int month = 0; month < Math.Max(1, months); month++)
         {
-            EncirclementSystem.Monthly(kingdom, list);
-            Feed(kingdom, list, foraging);
-            Attrition(kingdom, list);
+            using (FrameProfiler.Measure("后勤·被围")) EncirclementSystem.Monthly(kingdom, list);
+            using (FrameProfiler.Measure("后勤·调粮")) Feed(kingdom, list, foraging);
+            using (FrameProfiler.Measure("后勤·损耗")) Attrition(kingdom, list);
         }
         if (FrontSystem.Realm(kingdom) == kingdom) TryForage(kingdom);
     }

@@ -80,7 +80,8 @@ public static class CorpsArmSystem
     {
         if (corps == null) return Arm.Infantry;
         if (corps.militia) return Arm.Militia;
-        if (corps.arm >= 0 && Enum.IsDefined(typeof(Arm), corps.arm)) return (Arm)corps.arm;
+        // 兵种编号连续(0 到 HeavyArtillery)：同 Enum.IsDefined，不装箱、不走反射(行军、军饷每支军每帧都问)
+        if (corps.arm >= 0 && corps.arm <= (int)Arm.HeavyArtillery) return (Arm)corps.arm;
         // 新成军(或旧存档第一次读到)：按本文化眼下的编成定下，之后不再自动变；建制列不了的换成编成里能列装的头一种
         Arm picked = Pick(corps);
         if (!FormationSystem.AllowsArm(corps, picked))

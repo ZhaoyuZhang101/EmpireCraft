@@ -123,6 +123,7 @@ public static partial class SmoothBorders
         CanvasDirty.Clear();
         CanvasReshape.Clear();
         CanvasNoFlip.Clear();
+        ForgetDeferred();
         CityTable.Clear();
         CityTable.Add(null);
         CityIndex.Clear();
@@ -203,12 +204,14 @@ public static partial class SmoothBorders
         if (!Enabled || calc?.pixels == null || layer == null || World.world == null || !Config.game_loaded || SmoothLoader.isLoading())
         {
             if (_canvasLayer != null) CanvasRelease();
+            GpuOff(calc);
             return false;
         }
         int option = layer.getZoneOptionState();
         if (!CanvasHandles(layer, option))
         {
             if (_canvasLayer != null) CanvasRelease();
+            GpuOff(calc);
             return false;
         }
         using var timing = FrameProfiler.Measure("平滑国界·整图画布");
@@ -230,10 +233,16 @@ public static partial class SmoothBorders
         {
             CanvasPalette(calc);
             using (FrameProfiler.Measure("画布·巡检")) CanvasScan(calc, layer, option);
+            // 镜头挪过去了的、先前在镜头外没画的块(见 SmoothBorders.View)
+            ReleaseDeferred();
             using (FrameProfiler.Measure("画布·上色")) CanvasProcess(calc, layer, option);
+            // 国旗图层：各方的范围分帧重数、变了的重摆重涂(见 SmoothBorders.Flags)
+            FlagTick(calc);
         }
-        // 有改动且过了上传间隔才传；改的块不多时只传脏块(见 SmoothBorders.Upload)
-        using (FrameProfiler.Measure("画布·上传")) CanvasUpload(calc, Time.unscaledTime, UploadInterval);
+        // 显卡上色开着时由显卡按编号查表上色，画布整图不传(见 SmoothBorders.Gpu)；
+        // 否则有改动且过了上传间隔才传；改的块不多时只传脏块(见 SmoothBorders.Upload)
+        using (FrameProfiler.Measure("画布·上传"))
+            if (!GpuDraw(calc)) CanvasUpload(calc, Time.unscaledTime, UploadInterval);
         return true;
     }
 
@@ -318,16 +327,24 @@ public static partial class SmoothBorders
         }
         CanvasDirty.Clear();
         CanvasReshape.Clear();
+        // 整张画过：镜头外记着没画的块也画了
+        ForgetDeferred();
         _paletteStamp = PaletteStamp(calc);
         BeginCanvasColors();
         for (int zy = 0; zy < _zonesY; zy++)
         for (int zx = 0; zx < _zonesX; zx++)
             OwnZone(zx, zy);
-        for (int zy = 0; zy < _zonesY; zy++)
-        for (int zx = 0; zx < _zonesX; zx++)
-            ColorZone(calc.pixels, zx, zy);
+        // 国旗图层：各方的范围、旗在整张上色前摆好
+        FlagLayoutAll();
+        // 显卡上色开着(且这一层还是按城池归属的，它接着画)时 CPU 不涂颜色(关掉时整张重画)
+        if (!(GpuActive && _canvasCityKeyed))
+            for (int zy = 0; zy < _zonesY; zy++)
+            for (int zx = 0; zx < _zonesX; zx++)
+                ColorZone(calc.pixels, zx, zy);
         _canvasReady = true;
         calc.setDirty();
+        // 显卡上色：三张表整张重写(换了图层、归属编号表可能重排过)
+        _gpuFull = true;
         // 无人区图层看画布上各格归了谁(并进国土、挨着国土不描边)：整张画过，有无人区格的那些块都重画
         if (WildernessShape.Active) WildernessOverlay.CanvasRebuilt();
         double ms = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
@@ -372,6 +389,10 @@ public static partial class SmoothBorders
         if (stamp == _paletteStamp) return;
         _paletteStamp = stamp;
         BeginCanvasColors();
+        // 显卡上色：各方的颜色(选中变淡等)重取，CPU 不整张重涂
+        _gpuOwnerAll = true;
+        if (GpuActive) return;
+        FlagLayoutAll();
         for (int zy = 0; zy < _zonesY; zy++)
         for (int zx = 0; zx < _zonesX; zx++)
             ColorZone(calc.pixels, zx, zy);
@@ -397,7 +418,7 @@ public static partial class SmoothBorders
             stamp = stamp * 31 + (calc._cached_check_animation && !calc._selected_nano_object.isRekt()
                 ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(calc._selected_nano_object) : 0);
             stamp = stamp * 31 + (SelectedUnit.isSet() ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(SelectedUnit.unit) : 0);
-            stamp = stamp * 31 + (PureMapMode.Enabled ? 1 : 0) + (CorpsSystem.Enabled ? 2 : 0);
+            stamp = stamp * 31 + (PureMapMode.Enabled ? 1 : 0) + (CorpsSystem.Enabled ? 2 : 0) + (_flagFill ? 4 : 0);
             return stamp;
         }
     }
@@ -521,6 +542,18 @@ public static partial class SmoothBorders
             }
         }
         if (!changed) return;
+        // 显卡上色开着：整座城换了归属、样子(这回、上回都没被占)，只改城表一格，不逐格重算(见 SmoothBorders.Gpu)
+        if (GpuActive && !contested && !_cityContested[index] && _citySeen[index])
+        {
+            bool political = _cityOwner[index] != ownerIndex || _cityOwnerKey[index] != ownerKey;
+            _cityOwner[index] = ownerIndex;
+            _cityOwnerKey[index] = ownerKey;
+            _cityShade[index] = IndexOf(ShadeOf(first, owner));
+            GpuRetint(index);
+            // 城换了主：它辖下的无人区跟着换(同 CanvasProcess)
+            if (political) WildernessTerritory.Nudge();
+            return;
+        }
         foreach (TileZone zone in city.zones)
             if (zone != null) CanvasDirty.Add(zone.id);
     }
@@ -549,10 +582,19 @@ public static partial class SmoothBorders
     private static void CanvasProcess(ZoneCalculator calc, MetaTypeAsset layer, int option)
     {
         if (CanvasDirty.Count == 0) return;
-        _canvasPass++;
+        // 镜头连同预载圈以内的才画，圈外的记着等镜头挪过去(见 SmoothBorders.View)
+        UpdateView();
         RefreshList.Clear();
-        RefreshList.AddRange(CanvasDirty);
+        foreach (int id in CanvasDirty)
+            if (KeepForView(id)) RefreshList.Add(id);
         CanvasDirty.Clear();
+        if (RefreshList.Count == 0)
+        {
+            CanvasNoFlip.Clear();
+            CanvasReshape.Clear();
+            return;
+        }
+        _canvasPass++;
         ShapeZones.Clear();
         OwnerZones.Clear();
         PaintZones.Clear();
@@ -591,6 +633,18 @@ public static partial class SmoothBorders
                 int nx = zx + dx, ny = zy + dy;
                 if (nx >= 0 && nx < _zonesX && ny >= 0 && ny < _zonesY) PaintZones.Add(ny * _zonesX + nx);
             }
+        }
+        // 显卡上色开着(见 SmoothBorders.Gpu)：颜色、边框、战线由显卡按编号查表算，这里只重算轮廓与各格归属，交给显卡；
+        // 不涂颜色、不翻牌(关掉时整张重画)
+        if (GpuActive)
+        {
+            foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
+            foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
+            foreach (int id in OwnerZones) GpuMark(id);
+            if (WildernessShape.Active)
+                foreach (int id in PaintZones)
+                    if (WildernessShape.ZoneTouched(id)) WildernessOverlay.MarkZone(calc.getZone(id % _zonesX, id / _zonesX));
+            return;
         }
         // 换主翻牌：镜头里换了主的块与挨着它们的块，先记下旧样子
         OldFaces.Clear();
@@ -1086,6 +1140,8 @@ public static partial class SmoothBorders
             if (!CanvasStripes.TryGetValue(city, out stripes)) CanvasStripes[city] = stripes = DeJureShareSystem.StripeColors(city);
         }
         int width = _canvasW, height = _canvasH;
+        // 国旗图层：内色换成这一方那面旗上的像素、一律不透明，没人的陆地涂素色(见 SmoothBorders.Flags)
+        bool flags = FlagFillShown;
         for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
         for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)
         {
@@ -1094,7 +1150,7 @@ public static partial class SmoothBorders
             Color32 color;
             bool edge = false;
             if (owner == 0)
-                color = new Color32(0, 0, 0, 0);
+                color = flags && !_water[t] ? FlagBlank : new Color32(0, 0, 0, 0);
             else
             {
                 Palette(owner);
@@ -1109,8 +1165,10 @@ public static partial class SmoothBorders
                              (GoldAgainst(empire, x + 1 < width ? t + 1 : -1) || GoldAgainst(empire, x > 0 ? t - 1 : -1) ||
                               GoldAgainst(empire, y + 1 < height ? t + width : -1) || GoldAgainst(empire, y > 0 ? t - width : -1)))
                         color = EmpireGold;
-                    else color = _palOut[owner];
+                    else color = flags ? FlagEdgeOf(owner) : _palOut[owner];
+                    if (flags) color.a = 255;
                 }
+                else if (flags) color = FlagTexel(owner, x, y);
                 else
                 {
                     color = _palIn[owner];

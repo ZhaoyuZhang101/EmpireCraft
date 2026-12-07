@@ -2521,7 +2521,11 @@ namespace EmpireCraft.Scripts.AI
             }
             foreach (War war2 in kingdom.getWars())
             {
-                if (war2.getAsset() == WarTypeLibrary.rebellion && war2.isMainDefender(kingdom))
+                // 城市自立之仗现在叛军在攻(见 RebellionStartupService.PutRebelsOnAttack)：照旧拦正在自立的叛军、不拦被叛的原国；
+                // 别的起事之仗本来就是叛军攻，照旧拦守方
+                bool secession = war2.GetEmpireWarType() == EmpireWarType.地方独立;
+                if (war2.getAsset() == WarTypeLibrary.rebellion &&
+                    (secession ? war2.isMainAttacker(kingdom) : war2.isMainDefender(kingdom)))
                 {
                     return false;
                 }
@@ -2651,6 +2655,8 @@ namespace EmpireCraft.Scripts.AI
 #endif
             if (war != null)
             {
+                // 原版开的这场仗原国在攻、起事的城在守，对调成叛军攻(以前平叛一方反被叫成"某某自立之战")
+                RebellionStartupService.PutRebelsOnAttack(war, pActor.kingdom);
                 war.SetEmpireWarType(EmpireWarType.地方独立);
                 pActor.kingdom.StartLocalRebelling(EmpireWarType.地方独立, pre: pActor.city.GetCityName());
                 RebellionSystem.Record(pActor.kingdom, war, cause);

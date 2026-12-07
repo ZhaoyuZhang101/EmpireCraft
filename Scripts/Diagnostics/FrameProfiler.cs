@@ -107,6 +107,12 @@ public static class FrameProfiler
         if (Enabled == on) return;
         Enabled = on;
         if (on) EmpireCraft.Scripts.Diagnostics.TextureUploadCounter.EnsurePatched();
+#if !EC_SERVER
+        // 人物逐帧拆账(见 NativeWorldOptimizationPatch.EnsureActorTiming)
+        if (on) EmpireCraft.Scripts.GamePatches.NativeWorldOptimizationPatch.EnsureActorTiming();
+        // 主循环外拆账：脚本阶段、界面重建、渲染(见 FramePhaseProbe)
+        if (on) EmpireCraft.Scripts.Diagnostics.FramePhaseProbe.Ensure();
+#endif
         Reset();
     }
 

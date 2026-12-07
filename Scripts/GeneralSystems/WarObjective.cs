@@ -104,7 +104,7 @@ public static class WarObjective
             case WarGoal.租借:
             {
                 // 要租的那座港口城就是主城池；没有港口可租的改求赔款
-                City port = ColonySystem.LeaseTarget(defender);
+                City port = ColonySystem.ColonialPower(attacker) ? ColonySystem.LeaseTarget(attacker, defender) : null;
                 if (port == null)
                 {
                     data.war_goal = WarGoal.赔款;

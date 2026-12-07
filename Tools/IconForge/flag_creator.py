@@ -144,15 +144,21 @@ def _seal_has(ch):
 
 def big_glyph(f, ch, cx, cy, size, color, edge=None):
     """大字国号(牙旗大书)：华夏旗上的字一律小篆(用户 11-29)；字库没有的字才退回新魏"""
-    seal = _seal_has(ch)
-    font = ImageFont.truetype(FONT_SEAL if seal else FONT_WEI, int(size * R * (0.95 if seal else 1.0)))
+    import seal_fonts as sf
+    hit = sf.resolve(ch)   # 霞鹜篆书先用，没有的用全字库说文补，简体查不到换繁体
+    seal = hit is not None
+    ebas = seal and hit[2]
+    if seal:
+        ch = hit[1]
+    font = ImageFont.truetype(hit[0] if seal else FONT_WEI, int(size * R * (0.95 * (sf.EBAS_SCALE if ebas else 1) if seal else 1.0)))
     box = f.d.textbbox((0, 0), ch, font=font)
     x = cx * R - (box[0] + box[2]) / 2
     y = cy * R - (box[1] + box[3]) / 2
     if edge:
         f.d.text((x, y), ch, font=font, fill=hexc(edge), stroke_width=int(0.9 * R), stroke_fill=hexc(edge))
     # 篆字笔画细，加一圈同色描边撑粗(缩到 60×40 才立得住)
-    f.d.text((x, y), ch, font=font, fill=hexc(color), stroke_width=int(0.3 * R) if seal else 0, stroke_fill=hexc(color))
+    f.d.text((x, y), ch, font=font, fill=hexc(color), stroke_width=int(0.3 * R * (sf.EBAS_STROKE if ebas else 1)) if seal else 0,
+             stroke_fill=hexc(color))
     f.emblem.paste(255, (0, 0), mask_of(lambda d: d.text((x, y), ch, font=font, fill=255)))
 
 

@@ -10,7 +10,7 @@ namespace EmpireCraft.Scripts.Diagnostics;
 
 // 贴图上传计数(性能诊断日志开着时，每个窗口报一行[贴图上传])：Texture2D.Apply 记一次上传，字节按长宽与格式估；
 // SetPixels/SetPixels32 记一次写像素(CPU 那头拷数组)。都按当时最里层的计时段(FrameProfiler.Measure)归：
-// 模组自己的画布在各自的计时段名下，原版图层在「原版·updatePixels」名下(见 NativeWorldOptimizationPatch)，都不在的记「计时段外」。
+// 模组自己的画布在各自的计时段名下，原版图层在「原版·updatePixels·图层类名」名下(见 NativeWorldOptimizationPatch)，都不在的记「计时段外」。
 // 补丁头一次打开诊断时才打；之后关了诊断，前缀只做一次判断就返回
 public static class TextureUploadCounter
 {

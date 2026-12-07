@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using EmpireCraft.Scripts.HelperFunc;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
@@ -56,6 +58,10 @@ public static class ReligiousTension
     public static void ResetWorldState()
     {
         _lastScan = -1d;
+        // 做到一半的年结作废(换了世界)
+        Slices.Cancel();
+        _cities.Clear();
+        BackgroundReligionSystem.AbortYearlyPass();
         // 教义合计、改宗渠道计数(见 ReligionTenets、ReligionDiagnostics)
         ReligionTenets.ResetWorldState();
         ReligionDiagnostics.Reset();
@@ -114,55 +120,101 @@ public static class ReligiousTension
         double now = World.world.getCurWorldTime();
         if (_lastScan >= 0d && now >= _lastScan && Date.getYearsSince(_lastScan) < 1) return;
         _lastScan = now;
-        foreach (City city in World.world.cities.ToList())
+        // 以前到期那一帧全做完(单次三四百毫秒)；现在照原来的先后分帧推进(见 YearlySlices)：
+        // 异教之城逐城一段、背景人口传教分几段、其后各项一项一段
+        Slices.Start(() =>
         {
-            try
-            {
-                if (!IsHeterodox(city)) continue;
-                Policy policy = PolicyOf(city.kingdom);
-                if (policy == Policy.PollTax)
-                {
-                    CollectPollTax(city);
-                    TryRevolt(city, RevoltChance * PollTaxRevoltShare);
-                }
-                else if (policy == Policy.Intolerant) TryRevolt(city, RevoltChance);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][宗教] {city?.data?.name} 结算失败: {exception.Message}");
-            }
-        }
-        // 无小人模式：按背景人口创教、传教(见 BackgroundReligionSystem)
-        try
-        {
-            using (FrameProfiler.Measure("宗教·背景人口传教")) BackgroundReligionSystem.YearlyPass();
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][宗教] 背景人口传教结算失败: {exception.Message}");
-        }
+            _stage = 0;
+            _cursor = 0;
+            _cities.Clear();
+            _cities.AddRange(World.world.cities.list);
+        }, Step);
+    }
+
+    private static readonly YearlySlices Slices = new("年度扫描·宗教·分帧");
+    private static readonly List<City> _cities = new();
+    private static int _stage, _cursor;
+    private const int CitiesPerStep = 32;
+
+    // 年结的各项，按原来的先后
+    private static readonly (string label, string name, Action step)[] LaterSteps =
+    {
         // 各文明按时代立本土大教、外来民族宗教回流(见 NativeFaithSystem)
-        TryStep("本土立教", NativeFaithSystem.YearlyPass);
+        ("宗教·本土立教", "本土立教", NativeFaithSystem.YearlyPass),
         // 同天下的地方教会并入正教(见 ReligionSphere)
+        ("宗教·地方教会并入", "地方教会并入正教", ReligionSphere.YearlyPass),
+        // 教义融合(见 SyncretismSystem，用户 2026-11-06)：在统治者皈依之前，本年融到的教义当年就护着本教
+        ("宗教·教义融合", "教义融合", SyncretismSystem.YearlyPass),
+        // 哈里发国只奉伊斯兰的补查(见 CaliphateFaith)；统治者皈依、迫害与驱逐、大分裂、民间教门(见各系统)
+        ("宗教·哈里发国定教", "哈里发国定教", CaliphateFaith.YearlyPass),
+        ("宗教·统治者皈依", "统治者皈依", ReligionConversionSystem.YearlyPass),
+        ("宗教·迫害与驱逐", "迫害与驱逐", ReligiousPersecution.YearlyPass),
+        ("宗教·宗教分裂", "宗教分裂", ReligionSchismSystem.YearlyPass),
+        ("宗教·民间教门", "民间教门", SectUprisingSystem.YearlyPass),
+        ("宗教·历代教首", "历代教首", ReligionHeads.YearlyPass),
+        // [宗教诊断] 本年各渠道改宗计数(见 ReligionDiagnostics)
+        ("宗教·诊断", "宗教诊断", ReligionDiagnostics.Flush)
+    };
+
+    // 做一段，还有剩下的返回 true
+    private static bool Step()
+    {
+        switch (_stage)
+        {
+            case 0:
+                // 人头税、宗教叛乱：到期时的城表，逐城(各城自己判存活与异教)
+                using (FrameProfiler.Measure("宗教·人头税与叛乱"))
+                {
+                    int end = Math.Min(_cities.Count, _cursor + CitiesPerStep);
+                    for (; _cursor < end; _cursor++) YearlyCity(_cities[_cursor]);
+                }
+                if (_cursor < _cities.Count) return true;
+                _cities.Clear();
+                _stage = 1;
+                BackgroundReligionSystem.BeginYearlyPass();
+                return true;
+            case 1:
+                // 无小人模式：按背景人口创教、传教(见 BackgroundReligionSystem)
+                bool more;
+                try
+                {
+                    using (FrameProfiler.Measure("宗教·背景人口传教")) more = BackgroundReligionSystem.StepYearlyPass();
+                }
+                catch (Exception exception)
+                {
+                    BackgroundReligionSystem.AbortYearlyPass();
+                    LogService.LogWarning($"[EmpireCraft][宗教] 背景人口传教结算失败: {exception.Message}");
+                    more = false;
+                }
+                if (!more) _stage = 2;
+                return true;
+            default:
+                int index = _stage - 2;
+                if (index >= LaterSteps.Length) return false;
+                (string label, string name, Action step) = LaterSteps[index];
+                using (FrameProfiler.Measure(label)) TryStep(name, step);
+                _stage++;
+                return _stage - 2 < LaterSteps.Length;
+        }
+    }
+
+    private static void YearlyCity(City city)
+    {
         try
         {
-            ReligionSphere.YearlyPass();
+            if (!IsHeterodox(city)) return;
+            Policy policy = PolicyOf(city.kingdom);
+            if (policy == Policy.PollTax)
+            {
+                CollectPollTax(city);
+                TryRevolt(city, RevoltChance * PollTaxRevoltShare);
+            }
+            else if (policy == Policy.Intolerant) TryRevolt(city, RevoltChance);
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"[EmpireCraft][宗教] 地方教会并入正教失败: {exception.Message}");
+            LogService.LogWarning($"[EmpireCraft][宗教] {city?.data?.name} 结算失败: {exception.Message}");
         }
-        // 教义融合(见 SyncretismSystem，用户 2026-11-06)：在统治者皈依之前，本年融到的教义当年就护着本教
-        TryStep("教义融合", SyncretismSystem.YearlyPass);
-        // 哈里发国只奉伊斯兰的补查(见 CaliphateFaith)；统治者皈依、迫害与驱逐、大分裂、民间教门(见各系统)
-        TryStep("哈里发国定教", CaliphateFaith.YearlyPass);
-        TryStep("统治者皈依", ReligionConversionSystem.YearlyPass);
-        TryStep("迫害与驱逐", ReligiousPersecution.YearlyPass);
-        TryStep("宗教分裂", ReligionSchismSystem.YearlyPass);
-        TryStep("民间教门", SectUprisingSystem.YearlyPass);
-        TryStep("历代教首", ReligionHeads.YearlyPass);
-        // [宗教诊断] 本年各渠道改宗计数(见 ReligionDiagnostics)
-        TryStep("宗教诊断", ReligionDiagnostics.Flush);
     }
 
     private static void TryStep(string name, Action step)

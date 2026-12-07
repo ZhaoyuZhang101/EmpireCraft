@@ -562,8 +562,8 @@ public static class FactorySystem
         if (city != null) PureMapPatch.Redraw(city);
     }
 
-    // 外国公司来设厂(见 CompanySystem.BuildAbroad)：城区边上新建一片民营的小厂区，厂都是那家公司的门类；放不下返回 null
-    internal static FactorySite FoundBranch(City city, string type)
+    // 城区边上新建一片小厂区，区里的厂都是指定门类；放不下返回 null。
+    internal static FactorySite FoundBranch(City city, string type, bool stateOwned = false)
     {
         if (!PureMapMode.Enabled || city?.zones == null || TypeIndex(type) < 0) return null;
         WorldTile center = city.getTile();
@@ -578,12 +578,28 @@ public static class FactorySystem
             if (++tries > 16) break;
             Place(zone.centerTile, 1, out FactorySite placed);
             if (placed == null) continue;
-            foreach (FactoryUnit unit in placed.units) unit.type = type;
-            placed.state = false;
-            Changed(placed);
-            return placed;
+            return SetBranchType(placed, type, stateOwned);
+        }
+        // 落脚时常只有城心一块地。用城心外围的一小片自有陆地，避开城心和现有建筑。
+        if (!stateOwned || center.zone?.tiles == null) return null;
+        foreach (WorldTile tile in center.zone.tiles.Where(tile => tile?.Type != null && !tile.Type.liquid && !tile.Type.mountains)
+                     .OrderByDescending(tile => Toolbox.SquaredDistTile(tile, center)))
+        {
+            if (CheckFootprint(city, tile.x, tile.y, 1, null, landing: true) != null) continue;
+            Place(tile, 1, out FactorySite placed, manual: true);
+            if (placed == null) continue;
+            placed.manual = false;
+            return SetBranchType(placed, type, stateOwned: true);
         }
         return null;
+    }
+
+    private static FactorySite SetBranchType(FactorySite site, string type, bool stateOwned)
+    {
+        foreach (FactoryUnit unit in site.units) unit.type = type;
+        site.state = stateOwned;
+        Changed(site);
+        return site;
     }
 
     // 放一片厂区：返回提示文字。manual 为神力手动放的(不设限，见上)
@@ -634,19 +650,21 @@ public static class FactorySystem
     }
 
     // 厂区占地能不能用：都在本城的地上、七成是平地；不压城区、城心、城墙、别的厂区，四周两格内没有镇村；不成返回提示
-    private static string CheckFootprint(City city, int cx, int cy, int size, FactorySite self)
+    private static string CheckFootprint(City city, int cx, int cy, int size, FactorySite self, bool landing = false)
     {
         var probe = new FactorySite { x = cx, y = cy, size = size };
         (int x0, int y0, int side) = Footprint(probe);
         HashSet<int> built = PureMapPatch.BuiltZones(city);
-        TileZone center = city.getTile()?.zone;
+        WorldTile cityTile = city.getTile();
+        TileZone center = cityTile?.zone;
         int land = 0;
         for (int y = y0; y < y0 + side; y++)
         for (int x = x0; x < x0 + side; x++)
         {
             WorldTile at = World.world.GetTile(x, y);
             if (at?.zone == null) return LM.Get("factory_place_no_room");
-            if (at.zone == center || built != null && built.Contains(at.zone.id))
+            if (landing ? at.zone != center || at.zone.city != city || at == cityTile || at.hasBuilding()
+                        : at.zone == center || built != null && built.Contains(at.zone.id))
                 return string.Format(LM.Get("settlement_place_urban"), city.GetCityName());
             // AI 自建、扩建不伸进无人区(见 WildernessSystem)
             if (WildernessSystem.IsWild(at.zone)) return LM.Get("factory_place_no_room");

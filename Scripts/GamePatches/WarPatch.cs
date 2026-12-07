@@ -114,6 +114,9 @@ public class WarPatch: GamePatch
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
         if (__instance.getMainAttacker() == null) return; // 坏战争，前置已经处理
+        // 旧档里攻守打反了的城市自立之仗：先理正(见 RebellionStartupService.RepairReversed)
+        try { RebellionStartupService.RepairReversed(__instance); }
+        catch (Exception) { /* 理不正只是名字和论处认错人，不能让原版 War.update 每帧报错 */ }
         // 叛乱：记下叛军眼下的首领，兵败后按律论处(见 LawEvents)
         LawEvents.TrackRebelLeader(__instance);
 

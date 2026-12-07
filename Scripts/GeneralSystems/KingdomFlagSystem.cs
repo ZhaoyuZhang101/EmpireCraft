@@ -3,6 +3,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems.Flags;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
+using EmpireCraft.Scripts.System;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -33,6 +34,8 @@ public static class KingdomFlagSystem
 
     public static Sprite FlagOf(Kingdom kingdom)
     {
+        if (Flies(kingdom) && TransmigrantSystem.IsTransmigrant(kingdom))
+            return LoadSprite(FliesSenateFlag(kingdom) ? "ui/banners/aosong_senate_flag" : "ui/banners/aosong_national_flag");
         if ((SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec && Make(spec, false) is Sprite made) return made;
         return FlagName(kingdom) is string name ? Load(name) : null;
     }
@@ -73,43 +76,27 @@ public static class KingdomFlagSystem
         [PartyIdeology.Fascism] = "军国主义",
     };
 
+    // 挂谁的旗(用户 2026-12-01 选"有君主的挂自己的")：帝国里的郡县、行省、总督府这类朝廷派官的直辖行政区挂中央的；
+    // 诸侯、封国、藩、附庸王国有自己的君主，挂自己的(以前帝国名下一律挂中央那一面，分封制下满图同一面旗)
+    private static Kingdom FlagRealm(Kingdom kingdom)
+    {
+        Kingdom core = kingdom?.GetEmpire()?.CoreKingdom;
+        if (core == null || core == kingdom) return kingdom;
+        return kingdom.IsAdministrativeKingdomType() || kingdom.GetKingdomType() == KingdomType.Colonial_governorate ? core : kingdom;
+    }
+
     // 这国的旗按哪一组参数生成；不生成(原始政体、部落、穿越政权、没有对应文明)的返回 null
-    private static FlagSpec SpecOf(Kingdom kingdom)
+    private static FlagSpec SpecOf(Kingdom kingdom, bool accession = false, SpecificClan previousHouse = null)
     {
         if (!Flies(kingdom) || TransmigrantSystem.IsTransmigrant(kingdom)) return null;
-        Kingdom realm = kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        Kingdom realm = FlagRealm(kingdom);
         if (realm?.data == null || TribalFissionService.IsTribal(kingdom) || RegimeManager.IsPrimitive(realm.GetRegime()?.type)) return null;
         string civ = CivOf(CultureService.GetRealmCulture(realm));
         if (civ == null || !EnsureKit()) return null;
         Data.FlagState state = realm.GetOrCreate().flag_state ??= new Data.FlagState();
         long realmSeed = realm.data.id;
         if (state.virtue < 0) state.virtue = (int)(realmSeed % 5);
-        bool newDynasty;
-        if (KingdomRulers.DataMode(realm))
-        {
-            // 君主改纯数据的国(见 KingdomRulers)：原版 king 留空，原版不再记王族(royal_clan_id)，纯数据君主也没有原版氏族——
-            // 改朝照模组的本国宗族认(即位入口写的 SetSpecificClan)。头一回按宗族记(读档转换、刚启用)只记下是哪家，
-            // 旗的参数照旧(已有的王朝号留着当种子)，不算改朝
-            long house = realm.GetSpecificClan()?.id ?? -1L;
-            bool first = state.house <= 0;
-            newDynasty = house > 0 && house != state.house && (!first || state.dynasty <= 0);
-            if (house > 0) state.house = house;
-            if (newDynasty)
-            {
-                if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
-                state.dynasty = house;
-            }
-        }
-        else
-        {
-            long clan = realm.data.royal_clan_id;
-            newDynasty = clan > 0 && clan != state.dynasty;
-            if (newDynasty)
-            {
-                if (state.dynasty > 0) state.virtue = (state.virtue + 1) % 5;   // 改朝换代：五德相生推一位
-                state.dynasty = clan;
-            }
-        }
+        bool newDynasty = UpdateDynasty(realm, state, accession && realm == kingdom, previousHouse);
         FlagSpec spec = new()
         {
             Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = realm.data.name ?? "", Virtue = state.virtue, Shift = state.shift,
@@ -127,6 +114,33 @@ public static class KingdomFlagSystem
         LastSpecs[kingdom.data.id] = spec;
         return spec;
     }
+
+    private static bool UpdateDynasty(Kingdom realm, Data.FlagState state, bool accession, SpecificClan previousHouse)
+    {
+        // 挂旗时只补缺失的世系。空位、原版氏族回收或同宗分家都不应重抽国旗。
+        if (!accession && state.house > 0) return false;
+        SpecificClan house = realm.GetSpecificClan();
+        if (house == null) return false;
+        long lineage = LineageId(house);
+
+        long previousLineage = -1L;
+        if (accession)
+        {
+            SpecificClan prior = previousHouse ?? (state.house > 0 ? SpecificClanManager.Get(state.house) : null);
+            previousLineage = prior == null ? state.house : LineageId(prior);
+        }
+        bool alreadyRecorded = state.house == lineage && state.dynasty == lineage;
+        state.house = lineage;
+
+        bool changed = !alreadyRecorded && previousLineage > 0 && previousLineage != lineage;
+        bool hasFlag = state.dynasty > 0 || state.history is { Count: > 0 };
+        if (hasFlag && !changed) return false;
+        if (hasFlag) state.virtue = (state.virtue + 1) % 5;
+        state.dynasty = lineage;
+        return true;
+    }
+
+    private static long LineageId(SpecificClan house) => house.parent_clan_id < 0 ? house.id : house.GetRootClan().id;
 
     // ───────── 常走的路：铭牌、城旗军旗、列表小图标、法理铭牌 ─────────
     // 亡了的国照亡前最后一面旗(本局见过的)：国的存档数据随亡国清掉，读档以后就只能照原版
@@ -245,14 +259,14 @@ public static class KingdomFlagSystem
         Virtue = e.virtue, Shift = e.shift,
     };
 
-    // 原版换王族时(Kingdom.trySetRoyalClan)当场记下换旗，沿革里的年份就是改朝那年
-    public static void Observe(Kingdom kingdom) => SpecOf(kingdom);
+    // 共用的即位入口在宗族更新后调用，沿革按实际改朝年份记。
+    public static void ObserveAccession(Kingdom kingdom, SpecificClan previousHouse) => SpecOf(kingdom, true, previousHouse);
 
     // 这国(帝国按中央国)挂过的旗，早的在前
     public static List<Data.FlagEntry> History(Kingdom kingdom)
     {
         SpecOf(kingdom);
-        Kingdom realm = kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
+        Kingdom realm = FlagRealm(kingdom);
         return realm?.data == null ? new List<Data.FlagEntry>() : realm.GetOrCreate().flag_state?.history ?? new List<Data.FlagEntry>();
     }
 
@@ -269,8 +283,120 @@ public static class KingdomFlagSystem
         entry == null || !EnsureKit() ? null : Cropped(Make(SpecFrom(entry), badge), badge);
 
     // 一国当前的整旗/圆徽图(界面用，已裁掉透明边；生成旗与静态旗都行)
-    public static Sprite FlagPicture(Kingdom kingdom) => Cropped(FlagOf(kingdom), false);
-    public static Sprite BadgePicture(Kingdom kingdom) => Cropped(BadgeOf(kingdom), true);
+    public static Sprite FlagPicture(Kingdom kingdom)
+    {
+        Sprite flag = FlagOf(kingdom);
+        // 穿越政权本来就是 3:2 的整面旗，没有正方形画布的留白。
+        return TransmigrantSystem.IsTransmigrant(kingdom) ? flag : Cropped(flag, false);
+    }
+    // 没有生成旗的(原始政体、部落照原版随机旗)：界面上挂原版那面旗(见 VanillaBanner)，不空着
+    public static Sprite BadgePicture(Kingdom kingdom) => Cropped(BadgeOf(kingdom), true) ?? VanillaBanner(kingdom);
+
+    // ───────── 原版的旗(原始政体、部落) ─────────
+    // 原版旗是底、纹两层各乘国家颜色(KingdomBanner.setupBanner)。模组的窗口只挂一张图，这里把两层按原版的颜色叠成一张(用户 2026-12-01
+    // 截图帝国列表里两个部落联盟"没有出现任何国旗元素"：部落没有生成旗，小圆徽取不到就什么都没挂)
+    private static readonly Dictionary<string, Sprite> VanillaBanners = new();
+
+    public static Sprite VanillaBanner(Kingdom kingdom)
+    {
+#if EC_SERVER
+        return null;
+#else
+        if (!Flies(kingdom)) return null;
+        try
+        {
+            Sprite ground = kingdom.getElementBackground(), mark = kingdom.getElementIcon();
+            ColorAsset colors = kingdom.getColor();
+            if (ground?.texture == null || colors == null) return null;
+            Color32 groundTint = colors.getColorMainSecond(), markTint = colors.getColorBanner();
+            string key = ground.GetInstanceID() + "|" + (mark != null ? mark.GetInstanceID() : 0) + "|" +
+                         groundTint.r + "," + groundTint.g + "," + groundTint.b + "|" + markTint.r + "," + markTint.g + "," + markTint.b;
+            if (VanillaBanners.TryGetValue(key, out Sprite cached) && (cached == null || cached.texture != null)) return cached;
+            if (VanillaBanners.Count > 400)
+            {
+                foreach (Sprite old in VanillaBanners.Values)
+                    if (old != null) Object.Destroy(old.texture);
+                VanillaBanners.Clear();
+            }
+            Sprite made = ComposeBanner(ground, groundTint, mark, markTint);
+            VanillaBanners[key] = made;
+            return made;
+        }
+        catch (global::System.Exception e)
+        {
+            Debug.LogWarning("[EmpireCraft] vanilla banner: " + e.Message);
+            return null;
+        }
+#endif
+    }
+
+#if !EC_SERVER
+    private static Sprite ComposeBanner(Sprite ground, Color32 groundTint, Sprite mark, Color32 markTint)
+    {
+        Color32[] bottom = ReadSprite(ground, out int w, out int h);
+        if (bottom == null) return null;
+        Color32[] result = new Color32[w * h];
+        for (int i = 0; i < result.Length; i++) result[i] = Tinted(bottom[i], groundTint);
+        int mw = 0, mh = 0;
+        Color32[] top = mark != null ? ReadSprite(mark, out mw, out mh) : null;
+        if (top != null)
+        {
+            // 纹样居中叠在底上
+            int ox = (w - mw) / 2, oy = (h - mh) / 2;
+            for (int y = 0; y < mh; y++)
+            {
+                int ty = y + oy;
+                if (ty < 0 || ty >= h) continue;
+                for (int x = 0; x < mw; x++)
+                {
+                    int tx = x + ox;
+                    if (tx < 0 || tx >= w) continue;
+                    Color32 over = Tinted(top[y * mw + x], markTint);
+                    if (over.a == 0) continue;
+                    Color32 under = result[ty * w + tx];
+                    int a = over.a, na = 255 - a;
+                    result[ty * w + tx] = new Color32((byte)((over.r * a + under.r * na) / 255), (byte)((over.g * a + under.g * na) / 255),
+                        (byte)((over.b * a + under.b * na) / 255), (byte)Mathf.Max(under.a, a));
+                }
+            }
+        }
+        Texture2D tex = new(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        tex.SetPixels32(result);
+        tex.Apply(false, true);
+        return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    private static Color32 Tinted(Color32 c, Color32 tint) =>
+        new((byte)(c.r * tint.r / 255), (byte)(c.g * tint.g / 255), (byte)(c.b * tint.b / 255), c.a);
+
+    // 一张图在贴图里的那一块像素(原版的贴图多半不可读：先拷到渲染贴图上再读回)
+    private static Color32[] ReadSprite(Sprite sprite, out int width, out int height)
+    {
+        Rect rect = sprite.textureRect;
+        width = Mathf.RoundToInt(rect.width);
+        height = Mathf.RoundToInt(rect.height);
+        Texture2D source = sprite.texture;
+        if (source == null || width <= 0 || height <= 0) return null;
+        RenderTexture target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture before = RenderTexture.active;
+        Texture2D copy = null;
+        try
+        {
+            Graphics.Blit(source, target);
+            RenderTexture.active = target;
+            copy = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(Mathf.RoundToInt(rect.x), Mathf.RoundToInt(rect.y), width, height), 0, 0);
+            copy.Apply(false);
+            return copy.GetPixels32();
+        }
+        finally
+        {
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(target);
+            if (copy != null) Object.Destroy(copy);
+        }
+    }
+#endif
 
     // 一条沿革的说明：某年 · 因何 · 哪种旗
     public static string Describe(Data.FlagEntry e)
@@ -292,6 +418,61 @@ public static class KingdomFlagSystem
         foreach (KeyValuePair<PartyIdeology, string> pair in IdeologyNames)
             if (pair.Value == name) return NeoModLoader.General.LM.Get("party_ideology_" + pair.Key);
         return name ?? "";
+    }
+
+    // ───────── 地图铺旗(国旗图层，见 SmoothBorders.Flags) ─────────
+    // 一面旗铺到地图上用的：底色(领土整片涂它)与主纹(缩小摆在领土中间)，取法见 Flags/FlagMapMark。
+    // 主纹自下而上(同地图格的行序)，alpha 为 0 的格露出底色
+    public sealed class FlagPixels
+    {
+        public string Key;
+        public Color32 Ground;
+        public int Size;
+        public Color32[] Mark;
+    }
+
+    private static readonly Dictionary<string, FlagPixels> PixelCache = new();
+
+    // 这国眼下挂的旗；没有生成旗的(原始政体、部落、穿越政权)返回 null。Key 变了就是换了旗
+    public static FlagPixels PixelsOf(Kingdom kingdom)
+    {
+        if ((SpecOf(kingdom) ?? Fallen(kingdom)) is not FlagSpec spec) return null;
+        string key = spec.Key;
+        if (PixelCache.TryGetValue(key, out FlagPixels hit)) return hit;
+        if (PixelCache.Count > 600) PixelCache.Clear();
+        FlagPixels made = null;
+        try
+        {
+            FlagCanvas sheet = FlagForge.Sheet(spec);
+            if (sheet != null) made = MarkPixels(FlagMapMark.Make(sheet), key);
+        }
+        catch (global::System.Exception e)
+        {
+            Debug.LogWarning("[EmpireCraft] flag pixels " + key + ": " + e.Message);
+        }
+        PixelCache[key] = made;
+        return made;
+    }
+
+    // 国旗图层关了：铺旗用的像素不留着(一面一百来 KB)
+    public static void ForgetPixels() => PixelCache.Clear();
+
+    private static FlagPixels MarkPixels(FlagMapMark.Result mark, string key)
+    {
+        int size = mark.Size;
+        Color32[] data = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int c = mark.Argb[y * size + x];
+                // 底稿自上而下，这里翻成自下而上
+                if (c != 0) data[(size - 1 - y) * size + x] = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);
+            }
+        return new FlagPixels
+        {
+            Key = key, Size = size, Mark = data,
+            Ground = new Color32((byte)(mark.Ground >> 16), (byte)(mark.Ground >> 8), (byte)mark.Ground, 255),
+        };
     }
 
     private static readonly Dictionary<Sprite, Sprite> Crops = new();
@@ -383,11 +564,11 @@ public static class KingdomFlagSystem
         return Sprite.Create(tex, new Rect(0, 0, img.Width, img.Height), new Vector2(0.5f, 0.5f), ppu);
     }
 
-    // 旗名(culture_<文化>、ideology_<理念>)；原始政体、部落、穿越政权等没有国旗的返回 null
+    // 静态文化旗或理念旗。穿越政权的专用整旗由 FlagOf 单独加载。
     private static string FlagName(Kingdom kingdom)
     {
         if (!Flies(kingdom) || TransmigrantSystem.IsTransmigrant(kingdom)) return null;
-        Kingdom realm = kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        Kingdom realm = FlagRealm(kingdom);
         if (TribalFissionService.IsTribal(kingdom) || RegimeManager.IsPrimitive(realm.GetRegime()?.type)) return null;
         if (ModernStability.IsModern(kingdom))
         {
@@ -420,20 +601,22 @@ public static class KingdomFlagSystem
         return banner?.icons != null && index >= 0 && index < banner.icons.Count && banner.icons[index] == SenateIcon;
     }
 
-    private static Sprite Load(string name)
+    private static Sprite Load(string name) => LoadSprite(Folder + name);
+
+    private static Sprite LoadSprite(string path)
     {
-        if (Sprites.TryGetValue(name, out Sprite cached)) return cached;
+        if (Sprites.TryGetValue(path, out Sprite cached)) return cached;
         Sprite sprite = null;
         try
         {
-            sprite = SpriteTextureLoader.getSprite(Folder + name);
+            sprite = SpriteTextureLoader.getSprite(path);
         }
         catch
         {
             // 没有这面旗：照原版
         }
         if (sprite?.texture != null) sprite.texture.filterMode = FilterMode.Point;
-        Sprites[name] = sprite;
+        Sprites[path] = sprite;
         return sprite;
     }
 }

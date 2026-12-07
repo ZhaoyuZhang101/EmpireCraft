@@ -103,6 +103,7 @@ public static partial class FrontSystem
         MassSince.Clear();
         ThreatCache.Clear();
         GuestPosts.Clear();
+        CityBorders.Clear();
         Logs.Clear();
         ResetSmooth();
         TerrainSystem.ResetWorldState();
@@ -112,6 +113,8 @@ public static partial class FrontSystem
         _contestedAt = -1;
         _fronts.Clear();
         _frontsNext.Clear();
+        FrontIds.Clear();
+        FrontVersion++;
         LandRoutes.Clear();
         MonthPressure.Clear();
         MonthLandingSectors.Clear();
@@ -139,6 +142,10 @@ public static partial class FrontSystem
     // 真打起来的两方(各取所在帝国的核心)：本月有战线段的(见 Assign)。地图上的战线朱红只画在这几对之间
     // (用户 2026-10-17 "明明没大仗还有战线"，选"真打起来的地方才画"：以前只看两国交没交战，宣了战却够不着、没接上火的也画)
     private static HashSet<(long, long)> _fronts = new(), _frontsNext = new();
+    // 名单里出现过的国(连同帝国核心)编号、名单变一次加一(显卡上色据此重排交战表，见 SmoothBorders.Gpu)
+    private static readonly HashSet<long> FrontIds = new();
+    internal static int FrontVersion { get; private set; }
+    internal static bool InFront(long id) => FrontIds.Contains(id);
 
     public static bool HasFront(Kingdom a, Kingdom b)
     {
@@ -170,7 +177,17 @@ public static partial class FrontSystem
             if (!_fronts.Contains((a, b))) { changed.Add(a); changed.Add(b); }
         (_fronts, _frontsNext) = (_frontsNext, _fronts);
         _frontsNext.Clear();
-        if (changed.Count > 0) SmoothBorders.RefreshFronts(changed);
+        if (changed.Count > 0)
+        {
+            FrontIds.Clear();
+            foreach ((long a, long b) in _fronts)
+            {
+                FrontIds.Add(a);
+                FrontIds.Add(b);
+            }
+            FrontVersion++;
+            SmoothBorders.RefreshFronts(changed);
+        }
     }
 
     public static bool Friendly(Kingdom a, Kingdom b) =>
@@ -630,7 +647,7 @@ public static partial class FrontSystem
         try
         {
             Assign(kingdom, list, MonthPressure, MonthLandingSectors);
-            EncirclementSystem.Hold(kingdom, list);
+            using (FrameProfiler.Measure("分派·被围驻守")) EncirclementSystem.Hold(kingdom, list);
         }
         catch (Exception exception)
         {
@@ -669,6 +686,14 @@ public static partial class FrontSystem
         Dictionary<long, List<(Kingdom attacker, float strength)>> pressure, Dictionary<long, bool> landingSectors)
     {
         bool war = _atWar.Contains(kingdom);
+        // 分段计时(诊断：战线·分派里派活本身占一半，看是哪一段)
+        long mark = global::System.Diagnostics.Stopwatch.GetTimestamp();
+        void Lap(string label)
+        {
+            long now = global::System.Diagnostics.Stopwatch.GetTimestamp();
+            FrameProfiler.Record(label, now - mark);
+            mark = now;
+        }
         SectorDefense.Clear();
         // 起义军没有进攻门槛：组织度再低也上阵，不退下去休整(见 CorpsSystem.Insurgent)
         bool insurgent = CorpsSystem.Insurgent(kingdom);
@@ -714,10 +739,19 @@ public static partial class FrontSystem
                     ? Spread(corps, border.OrderBy(zone => CorpsSystem.ZoneDistance(zone, at)).Take(SpreadNearest).ToList(), borderLoad)?.id ?? HomeZone(corps)
                     : StationZone(corps, stations);
             }
+            Lap("分派·太平");
             return;
         }
-        float Threat(City city) => pressure.TryGetValue(city.id, out var entries)
-            ? entries.Where(entry => Hostile(kingdom, entry.attacker)).Sum(entry => entry.strength) : 0f;
+        // 各城受到的攻势：这一回分派里各处要问好几遍(挑受攻的城、排先后、分守军、以攻代守)，敌友与上月攻势分派中途不变，每城算一次
+        var threatOf = new Dictionary<long, float>();
+        float Threat(City city)
+        {
+            if (threatOf.TryGetValue(city.id, out float known)) return known;
+            float value = pressure.TryGetValue(city.id, out var entries)
+                ? entries.Where(entry => Hostile(kingdom, entry.attacker)).Sum(entry => entry.strength) : 0f;
+            threatOf[city.id] = value;
+            return value;
+        }
         // 战线段先算，眼下没有能上阵的军也算：跨海要先记下登陆点，舰队才会多造运输船、出海打通航线(见 NavySystem.Build/Assign)。
         // 以前没有能上阵的军就直接返回，登陆点一直没记下，隔海的仗永远开不了头。还在集结的叛乱：先不反攻叛军占的城(见 MusterSystem)
         List<Sector> sectors;
@@ -776,6 +810,7 @@ public static partial class FrontSystem
                     far == null || found.City.getTile()?.zone == null ? 0f : CorpsSystem.ZoneDistance(found.City.getTile().zone, far)).First();
                 orderedAttack[corps] = sector;
             }
+        Lap("分派·战线段与手令");
         // ① 守城：本国受攻的城按攻势分兵(就近)
         var threatened = (kingdom.cities ?? new List<City>())
             .Where(city => city?.data != null && !city.isRekt() && Threat(city) > 0f)
@@ -889,6 +924,7 @@ public static partial class FrontSystem
             }
             return best;
         }
+        Lap("分派·守城");
         // ② 进攻：先铺满各段再加兵(全线推进，见 MaxOffensives)；跨海登陆的军(还没上岸的)兵力合计不超过运输船运力，整军装不下就分出先遣军
         // 军令：集中攻打——出征的军都投那座城所在的一段；城在敌境深处、还不是战线的，投离它最近的一段
         City strike = CorpsCommandSystem.AttackCity(kingdom);
@@ -974,6 +1010,7 @@ public static partial class FrontSystem
         foreach (KeyValuePair<CorpsData, City> pair in counterOf)
             if (!assigned.Contains(pair.Key))
                 Garrison(pair.Key, pair.Value, DefenseZone(kingdom, pair.Value), DefenseLine(kingdom, pair.Value), new Dictionary<int, int>());
+        Lap("分派·进攻");
         // ③ 其余：预备，分驻本国各城(见 Stations)
         Dictionary<long, int> reserveStations = Stations(kingdom, list.Where(corps => !assigned.Contains(corps)).ToList());
         foreach (CorpsData corps in list.Where(corps => !assigned.Contains(corps) && corps.task != "retreat"))
@@ -982,6 +1019,7 @@ public static partial class FrontSystem
             corps.sector_city_id = -1L;
             corps.target_zone_id = StationZone(corps, reserveStations);
         }
+        Lap("分派·预备");
     }
 
     // 交战的敌国里有谁的水师(连同宗主中央)有战舰、出得了海到这座城外的海面(见 SeaLanding.Reachable)
@@ -1112,16 +1150,21 @@ public static partial class FrontSystem
         // 同虎视眈眈的强邻边上一样驻军。现在边境的城按邻国的威胁排先后(见 BorderThreat)，军先驻到最吃紧的边上
         var threats = new Dictionary<City, float>();
         float gravest = -1f;
-        foreach (City city in cities)
+        List<City> order;
+        using (FrameProfiler.Measure("驻防·边患"))
         {
-            float worst = CityThreat(kingdom, city);
-            threats[city] = worst;
-            gravest = Mathf.Max(gravest, worst);
+            foreach (City city in cities)
+            {
+                float worst = CityThreat(kingdom, city);
+                threats[city] = worst;
+                gravest = Mathf.Max(gravest, worst);
+            }
+            order = cities.OrderByDescending(city => city == kingdom.capital)
+                .ThenByDescending(city => threats[city]).ThenByDescending(city => CityPopulationSystem.GetBackgroundTotal(city)).ToList();
         }
-        List<City> order = cities.OrderByDescending(city => city == kingdom.capital)
-            .ThenByDescending(city => threats[city]).ThenByDescending(city => CityPopulationSystem.GetBackgroundTotal(city)).ToList();
         // 各片各自轮：军只派到驻地那一片的城。飞地四周都是别国，总排在边境城前头，以前本土的军也会被派过去
-        Dictionary<long, int> pieces = StationPieces(kingdom, order);
+        Dictionary<long, int> pieces;
+        using (FrameProfiler.Measure("驻防·分片")) pieces = StationPieces(kingdom, order);
         var groups = new Dictionary<int, List<City>>();
         foreach (City city in order)
         {
@@ -1132,6 +1175,7 @@ public static partial class FrontSystem
         int main = kingdom.capital?.data != null && pieces.TryGetValue(kingdom.capital.data.id, out int capitalPiece)
             ? capitalPiece : pieces[order[0].data.id];
         var turns = new Dictionary<int, int>();
+        using var placing = FrameProfiler.Measure("驻防·落点");
         foreach (CorpsData entry in corps.Where(entry => !entry.militia).OrderBy(entry => entry.id))
         {
             City home = CorpsSystem.Home(entry);
@@ -1147,9 +1191,22 @@ public static partial class FrontSystem
     }
 
     // 这座城挨着的外国里威胁最大的那一家(见 BorderThreat)；不挨着外国为 -1
+    // 只看城外缘挨着的地块(见 BorderZones)：城内的地块归本城，本城归 kingdom(调用处都已筛过)，从来不算外国。
+    // 以前每国每月把各城每块地的八邻都问一遍，城一大就是几千次
     private static float CityThreat(Kingdom kingdom, City city)
     {
         float worst = -1f;
+        TileZone[] outside = city.kingdom == kingdom ? BorderZones(city) : null;
+        if (outside != null)
+        {
+            foreach (TileZone next in outside)
+            {
+                Kingdom other = next.city?.kingdom;
+                if (other?.data == null || other == kingdom) continue;
+                worst = Mathf.Max(worst, BorderThreat(kingdom, other));
+            }
+            return worst;
+        }
         foreach (TileZone zone in city.zones)
             foreach (TileZone next in zone?.neighbours_all ?? Array.Empty<TileZone>())
             {
@@ -1158,6 +1215,47 @@ public static partial class FrontSystem
                 worst = Mathf.Max(worst, BorderThreat(kingdom, other));
             }
         return worst;
+    }
+
+    // 各城外缘：城的地块表(按原顺序记一份)与挨着城、又不在城里的邻块(去重)。地块表一变(得失地块、换了次序)就重算；
+    // 城里有哪块地记的城不是本城(换主的中途)，这一回照旧逐块问，不用缓存
+    private static readonly Dictionary<City, (TileZone[] zones, TileZone[] outside)> CityBorders = new();
+    private static object _bordersWorld;
+    private static readonly HashSet<TileZone> BorderInside = new(), BorderSeen = new();
+    private static readonly List<TileZone> BorderBuffer = new();
+
+    private static TileZone[] BorderZones(City city)
+    {
+        List<TileZone> zones = city.zones;
+        if (zones == null) return null;
+        if (!ReferenceEquals(_bordersWorld, World.world))
+        {
+            _bordersWorld = World.world;
+            CityBorders.Clear();
+        }
+        for (int i = 0; i < zones.Count; i++)
+            if (zones[i] != null && zones[i].city != city) return null;
+        if (CityBorders.TryGetValue(city, out var cached) && cached.zones.Length == zones.Count)
+        {
+            bool same = true;
+            for (int i = 0; i < zones.Count && same; i++) same = ReferenceEquals(cached.zones[i], zones[i]);
+            if (same) return cached.outside;
+        }
+        BorderInside.Clear();
+        BorderSeen.Clear();
+        BorderBuffer.Clear();
+        foreach (TileZone zone in zones)
+            if (zone != null) BorderInside.Add(zone);
+        foreach (TileZone zone in zones)
+            foreach (TileZone next in zone?.neighbours_all ?? Array.Empty<TileZone>())
+                if (next != null && !BorderInside.Contains(next) && BorderSeen.Add(next)) BorderBuffer.Add(next);
+        TileZone[] outside = BorderBuffer.ToArray();
+        if (CityBorders.Count > 8192) CityBorders.Clear();
+        CityBorders[city] = (zones.ToArray(), outside);
+        BorderInside.Clear();
+        BorderSeen.Clear();
+        BorderBuffer.Clear();
+        return outside;
     }
 
     // 内地协防边省(群友 2026-11-22 "相邻省份也会往边境省份输送驻扎兵力""尽量使边境省份维持在数千至上万边军的水平")：

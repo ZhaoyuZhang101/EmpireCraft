@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using NeoModLoader.services;
+
+namespace EmpireCraft.Scripts.HelperFunc;
+
+// 全图年度扫描分帧推进(2026-12 明清鼎革性能轮)：以前到期那一帧把全世界做完(宗教、科技、制度漂移单次一两百到三四百毫秒)。
+// 现在到期时排好这一年的活(各系统自己的游标)，之后每帧在预算内做一段，做完才算这一年做完：
+//   · 一年一次不变：下一年到期时上一年还没做完，先一口气补完再开新的一年(欠账追平，不会永远积压)；
+//   · 预算按欠账加码，不看帧时长、倍速：开轮后过了半年还没做完，每帧逐步多给，到一年时给到 5 倍；
+//   · 每段(step)只做一小块，返回"还有没有"；推进途中各国各城可能灭亡易主，各段自己做存活判断；
+//   · 换了世界(读档时各系统的 ResetWorldState 也会 Cancel)就作废没做完的；
+//   · 独立核心(EC_SERVER)照旧到期一次做完。
+public sealed class YearlySlices
+{
+    // 所有分帧年度扫描每帧共用的预算(毫秒)
+    public const double FrameBudgetMs = 3d;
+    private const double MaxCatchUpFactor = 5d;
+    private static int _frame = -1;
+    private static double _spent;
+    private static readonly List<YearlySlices> All = new();
+
+    private readonly string _label;
+    private Func<bool> _step;
+    private object _world;
+    private double _startedAt;
+
+    public YearlySlices(string label)
+    {
+        _label = label;
+        All.Add(this);
+    }
+
+    public bool Running => _step != null;
+
+    // 开新的一年：先把上一年剩下的做完(prepare 会改各系统的游标，必须在补完之后)，再排这一年的活并当帧先做一段
+    public void Start(Action prepare, Func<bool> step)
+    {
+        Drain();
+        prepare?.Invoke();
+        _step = step;
+        _world = World.world;
+        _startedAt = World.world != null ? World.world.getCurWorldTime() : 0d;
+#if EC_SERVER
+        Drain();
+#else
+        Pump();
+#endif
+    }
+
+    public void Cancel()
+    {
+        _step = null;
+        _world = null;
+    }
+
+    // 一口气做完
+    public void Drain()
+    {
+        while (_step != null) RunOne();
+    }
+
+    private void RunOne()
+    {
+        if (!ReferenceEquals(_world, World.world) || ModClass.IS_CLEAR)
+        {
+            Cancel();
+            return;
+        }
+        bool more;
+        try
+        {
+            more = _step();
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft] {_label} 分帧结算失败: {exception}");
+            more = false;
+        }
+        if (!more) Cancel();
+    }
+
+    private double Budget()
+    {
+        if (World.world == null) return FrameBudgetMs;
+        double years = Date.getMonthsSince(_startedAt) / 12d;
+        if (years <= 0.5d) return FrameBudgetMs;
+        return FrameBudgetMs * Math.Min(MaxCatchUpFactor, 1d + (years - 0.5d) * 2d * (MaxCatchUpFactor - 1d));
+    }
+
+    // 本帧在共用预算内推进一段(至少做一小块，保证有进展)
+    public void Pump()
+    {
+        if (_step == null) return;
+        int frame = FrameStamp.Current;
+        if (frame != _frame)
+        {
+            _frame = frame;
+            _spent = 0d;
+        }
+        double budget = Budget();
+        long start = Stopwatch.GetTimestamp();
+        do
+        {
+            RunOne();
+        } while (_step != null && _spent + Elapsed(start) < budget);
+        _spent += Elapsed(start);
+    }
+
+    private static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency;
+
+    // 每帧调一次(CityPatch.RunWorldYearlyScans)：推进所有做到一半的年度扫描
+    public static void PumpAll()
+    {
+        for (int i = 0; i < All.Count; i++)
+        {
+            YearlySlices slices = All[i];
+            if (!slices.Running) continue;
+            using (FrameProfiler.Measure(slices._label)) slices.Pump();
+        }
+    }
+}

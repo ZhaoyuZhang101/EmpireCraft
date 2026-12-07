@@ -456,19 +456,22 @@ public class NoCommonersPatch : GamePatch
         if (count == 0) return;
         if (_cullCursor >= count) { _cullCursor = 0; _cullGame = !_cullGame; }
         bool gamePass = _cullGame;
+        // 纯净地图(上限 0)：一轮把整张名单扫完、两类一起清。以前扫描按剩余预算掐断、这个任务又排最低档，卡的时候 10 秒才轮到
+        // 一两回、一回只扫到一两个，野生生物越积越多(用户 2026-11-29 那局积到 292 只)
+        bool pure = WildCap == 0;
         for (int scanned = 0; scanned < count && _cullCursor < count && _cullBuffer.Count < CullPerFrame &&
-             (scanned == 0 || EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.HasTime); scanned++)
+             (scanned == 0 || pure || EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.HasTime); scanned++)
         {
             Actor actor = actors[_cullCursor++];
             if (actor?.asset == null || actor.asset.civ || actor.asset.is_boat || !actor.isAlive()) continue;
-            if (actor.isFavorite() || actor.isCameraFollowingUnit() || AnimalHusbandrySystem.IsGame(actor.asset) != gamePass) continue;
+            if (actor.isFavorite() || actor.isCameraFollowingUnit() || !pure && AnimalHusbandrySystem.IsGame(actor.asset) != gamePass) continue;
             _cullBuffer.Add(actor);
         }
         if (_cullCursor >= count) { _cullCursor = 0; _cullGame = !_cullGame; }
         int removed = 0;
         foreach (Actor actor in _cullBuffer)
         {
-            if (removed >= excess || removed > 0 && !EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.HasTime) break;
+            if (removed >= excess || !pure && removed > 0 && !EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.HasTime) break;
             try
             {
                 actor.die(true, AttackType.Other, false, false);
@@ -571,6 +574,10 @@ public class NoCommonersPatch : GamePatch
     }
 
     private static int _indexFrame = -1;
+    // 上回建索引时的世界时间与城数：都没变(暂停、原版模拟这一帧没跑)就沿用，至多隔半秒重建一回
+    private static double _indexTime = -1d;
+    private static int _indexCities = -1;
+    private static float _indexAt = float.NegativeInfinity;
     private static int _cultureIndexFrame = -1;
     private static object _indexWorld;
     private static long _worldBackground;
@@ -582,6 +589,8 @@ public class NoCommonersPatch : GamePatch
     {
         _indexWorld = World.world;
         _indexFrame = -1;
+        _indexTime = -1d;
+        _indexCities = -1;
         _cultureIndexFrame = -1;
         MetaBackground.Clear();
         CultureBackground.Clear();
@@ -603,8 +612,15 @@ public class NoCommonersPatch : GamePatch
         if (!ReferenceEquals(_indexWorld, World.world)) ResetPopulationIndex();
         int frame = UnityEngine.Time.frameCount;
         if (frame == _indexFrame) return;
-        using var timing = FrameProfiler.Measure("虚拟人口·全图统计索引");
         _indexFrame = frame;
+        double worldTime = World.world?.getCurWorldTime() ?? -1d;
+        int cityCount = World.world?.cities?.Count ?? -1;
+        float now = UnityEngine.Time.unscaledTime;
+        if (worldTime == _indexTime && cityCount == _indexCities && now >= _indexAt && now - _indexAt < 0.5f) return;
+        _indexTime = worldTime;
+        _indexCities = cityCount;
+        _indexAt = now;
+        using var timing = FrameProfiler.Measure("虚拟人口·全图统计索引");
         _worldBackground = 0L;
         MetaBackground.Clear();
         if (World.world?.cities == null) return;

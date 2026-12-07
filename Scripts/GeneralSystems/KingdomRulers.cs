@@ -467,7 +467,7 @@ public static class KingdomRulers
         long id = person.Id;
         if (id > 0 && office.actor_id == id && HolderOf(office).Id == id) return true;
         // 没有实体的人即位：先落成，带着实体把即位的事办齐——帝国即位登记(定年号、篡位改朝、即位分封)、余寿另定、从本国之俗、
-        // 诸子分帐、共主结盟这些还只收实体(见 EnthronedBody)。坐上了的不当场并回(即位的后续里还有人拿着这个实体)，
+        // 余寿另定、从本国之俗等还只收实体(见 EnthronedBody)。坐上了的不当场并回(即位的后续里还有人拿着这个实体)，
         // 办事租约过后月度并入再并(见 CourtBodies)；没坐上的当场并回。落成不了(复核不过、没处落)才按纯数据的人即位(EnthronedData)
         if (person.Identity != null)
         {
@@ -796,6 +796,8 @@ public static class KingdomRulers
         long id = body?.data != null ? body.data.id : person.Id;
         // 真换了人(不是读档接回、不是同一个人重设)
         bool changed = !fromLoad && (before.Id <= 0 || before.Id != id);
+        SpecificClan previousHouse = changed && !ModClass.IS_CLEAR
+            ? kingdom.GetSpecificClan() ?? before.Identity?._specificClan : null;
         if (body != null) EnthronedBody(kingdom, body, before, fromLoad, changed);
         else EnthronedData(kingdom, person, changed, fromLoad);
         // 君位记上他：非 DataMode 的国时国官职跟着 king 记(各处直接 setKing 不经官职，以前要等下一轮国类检查)；DataMode 下官职本来就是准的
@@ -804,20 +806,15 @@ public static class KingdomRulers
             OfficeObject office = kingdom.GetOffice();
             if (office != null && id > 0 && kingdom.king == body && office.actor_id != id) office.actor_id = id;
         }
-        else
-        {
-            if (changed) NoteAccession(kingdom, body, id, body != null ? body.getName() : person.Name);
-            // 换了王族当场记下换旗(国史里的旗帜沿革按改朝那年记)：原版挂在 trySetRoyalClan 上，DataMode 下不经它，
-            // 改朝照上面刚写的本国宗族认(见 KingdomFlagSystem.SpecOf)
-            if (!fromLoad && !ModClass.IS_CLEAR) ObserveFlag(kingdom);
-        }
+        else if (changed) NoteAccession(kingdom, body, id, body != null ? body.getName() : person.Name);
+        if (changed && !ModClass.IS_CLEAR && (body?.isAlive() ?? person.Alive)) ObserveFlag(kingdom, previousHouse);
     }
 
-    private static void ObserveFlag(Kingdom kingdom)
+    private static void ObserveFlag(Kingdom kingdom, SpecificClan previousHouse)
     {
         try
         {
-            KingdomFlagSystem.Observe(kingdom);
+            KingdomFlagSystem.ObserveAccession(kingdom, previousHouse);
         }
         catch (Exception)
         {
@@ -907,10 +904,9 @@ public static class KingdomRulers
 
     // 没有实体的新君(DataMode 下国官职按人任上的)。按人设君主(Appoint(国, 人))先落成、带着实体走 EnthronedBody，一样不少；
     // 走到这里的是落成不了的(复核不过、没处落)和改制挪官职这类直接 SetPerson 的，按人办得了的都办——姓、本国宗族、做过君主的记号、
-    // 推恩、宗主换君、撤储位。帝国中央的即位登记(定年号、篡位改朝、即位分封，Empire.CompleteSuccession)这里不办：
+    // 推恩、共主结盟、宗主换君、诸子分帐、非帝国王国的大赦、撤储位。帝国中央的即位登记(定年号、篡位改朝、即位分封，Empire.CompleteSuccession)这里不办：
     // 帝国每月见"皇帝在位却没登记"会请他出面补做一整套(Empire.RepairUnregisteredEmperor，落成 → 登记 → 并回)。
-    // 还只收实体、这条路上落下的：余寿另定(没有实体的人天年记在族谱身份上，照旧走)、从本国之俗、诸子分帐、不在帝国里的即位大赦、
-    // 共主结盟(共主兼领的君位每轮对账时仍认，只是不自动结盟)
+    // 余寿另定(没有实体的人天年记在族谱身份上，照旧走)、从本国之俗仍在实体路径处理。
     private static void EnthronedData(Kingdom kingdom, PersonView person, bool changed, bool fromLoad)
     {
         if (ModClass.IS_CLEAR) return;
@@ -922,12 +918,17 @@ public static class KingdomRulers
         // 本国名下的头衔按人记到新君名下(主头衔排最前；同 EnthronedBody 的 TransferRealmTitlesToRuler，见 TitleHolders.Enthrone)
         TitleHolders.Enthrone(kingdom, person);
         // 推恩令下一人不得兼领两国(按人；同 EnthronedBody)
-        if (!fromLoad) GraceEdictService.OnKingCrowned(kingdom, person);
+        if (!fromLoad)
+        {
+            GraceEdictService.OnKingCrowned(kingdom, person);
+            PersonalUnionService.OnKingCrowned(kingdom, person);
+        }
         if (changed && !kingdom.IsEmpire())
         {
             ShuiTuSystem.OnOverlordSucceeded(kingdom);
             // 独立的游牧国按草原旧俗诸子分帐(人物版；带实体即位的走 EnthronedBody 那一行，两条路只走一条)
             NomadAppanageSystem.OnChieftainSucceeded(kingdom, person);
+            EmpireLaw.EmpireLawSystem.OnRulerAccession(kingdom, person);
         }
         kingdom.RemoveHeir();
     }
