@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -12,6 +14,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   统一王朝(有帝国核心)的核心首都落到别国手里满 LostYears 年，始终没能夺回，
 //   国号前加方位——按现今都城在旧都的哪个方向：在南称"南"、在东称"东"……；
 //   原来的前缀(如"大")先记下，日后收复旧都就去掉方位、恢复原称。每年检查一次(见 CityPatch 的年度扫描)。
+// 西方封建帝国不加方位(用户 2026-12-07 选"降为王国"：波兰帝国丢了波兰、都城迁到伏尔加还叫波兰帝国、还称神圣罗马)：
+//   称帝法理的首府落到帝国之外满 WesternLostYears 年没收回，帝号不保，帝国解散、核心国退回王国，成员各自独立，
+//   十年内不再称帝(沿用称帝失败的冷却)；之后够格再照常称帝。
 public static class CapitalLossNamingSystem
 {
     private const int LostYears = 50;
@@ -42,7 +47,13 @@ public static class CapitalLossNamingSystem
     {
         if (empire?.data == null || empire.isRekt() || empire.IsArchived()) return;
         Kingdom core = empire.CoreKingdom;
-        if (core == null || core.isRekt() || core.capital == null || core.HasCustomCountryNaming()) return;
+        if (core == null || core.isRekt() || core.capital == null) return;
+        if (WesternFeudal(empire))
+        {
+            CheckWesternLoss(empire, core, now);
+            return;
+        }
+        if (core.HasCustomCountryNaming()) return;
         City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
         if (oldCapital == null || oldCapital.isRekt()) return;
         EmpireData data = empire.data;
@@ -78,6 +89,48 @@ public static class CapitalLossNamingSystem
         FiscalDiagnostics.Count("失都改称");
         TranslateHelper.LogEventMessage(string.Format(LM.Get("capital_loss_renamed"), before, oldCapital.GetCityName(),
             LostYears, empire.GetEmpireFullName()), core);
+    }
+
+    public const int WesternLostYears = 10;
+
+    // 西方的封建制帝国(核心国是封建制)
+    private static bool WesternFeudal(Empire empire) =>
+        RealmNamingSystem.IsWestern(empire) && empire.CoreKingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Feudalism;
+
+    // 西方封建帝国失称帝法理首府满 WesternLostYears 年：降为王国(见文件头)
+    private static void CheckWesternLoss(Empire empire, Kingdom core, double now)
+    {
+        City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        if (oldCapital == null || oldCapital.isRekt()) return;
+        EmpireData data = empire.data;
+        if (oldCapital.kingdom != null && oldCapital.kingdom.GetEmpire() == empire)
+        {
+            data.core_capital_lost_since = -1d;
+            return;
+        }
+        if (data.core_capital_lost_since < 0d || now < data.core_capital_lost_since)
+        {
+            data.core_capital_lost_since = now;
+            return;
+        }
+        int years = Date.getYearsSince(data.core_capital_lost_since);
+        if (years < WesternLostYears) return;
+        string text = string.Format(LM.Get("western_core_lost_downgrade"), empire.GetEmpireFullName(), oldCapital.GetCityName(),
+            years, core.GetKingdomName());
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: core.id);
+        TranslateHelper.LogMajor(text, core);
+        if (empire.EmperorPerson.Exists) empire.EmperorPerson.Note(text);
+        foreach (Kingdom member in empire.kingdoms_hashset.ToList())
+        {
+            if (member == null || member == core || member.isRekt()) continue;
+            var regime = member.GetRegime();
+            regime?.SetAllowDiplomacy(true);
+            regime?.SetAllowSupportCenterArmy(false);
+        }
+        core.GetOrCreate().empire_formation_failed_timestamp = World.world.getCurWorldTime();
+        FiscalDiagnostics.Count("西方失法理降王国");
+        LogService.LogInfo($"[EmpireCraft][失都] {empire.GetEmpireFullName()} 失 {oldCapital.GetCityName()} {years} 年，降为王国 {core.GetKingdomName()}");
+        ModClass.EMPIRE_MANAGER.dissolveEmpire(empire);
     }
 
     // 南明结成(见 SouthernRetreatSystem)：京师已失、朝廷在别处，不等五十年当场冠方位；收复京师照旧去掉(见 Check)

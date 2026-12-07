@@ -394,10 +394,17 @@ public static partial class CorpsSystem
         }
     }
 
+    private static int _mergeLogMonths;
+
     private static void FinishMonth()
     {
         ResetMonthCycle();
         RebuildIndex();
+        // 一年记一回小股并了多少、现有几支军(核对军团数用)
+        if (++_mergeLogMonths < 12) return;
+        _mergeLogMonths = 0;
+        LogService.LogInfo($"[EmpireCraft][军团合并] 一年并掉 {MergeStats.merged} 支、解散 {MergeStats.dropped} 支小股，现有军团 {All().Count()} 支");
+        MergeStats = default;
     }
 
     #endregion
@@ -1068,19 +1075,24 @@ public static partial class CorpsSystem
         float overScale = war && heldFull > ceiling * OverCeilingSlack && !Insurgent(kingdom) && !BannerSystem.SelfSupplied(kingdom)
             ? ceiling / heldFull : 1f;
         bool over = overScale < 1f;
-        // 不成军的小军府并进都城(见 MinCorpsMen)；战时已经成了军的照旧，仗打完再并
+        // 不成军的小军府并进都城(见 MinCorpsMen)；战时正在攻守的照旧，仗打完再并。
+        // 以前战时只要有军就不并，闲着的几十人小军一直各占一支(见 AutoMerge)
         float seatExtra = 0f;
         if (seat != null && posts.TryGetValue(seat, out int seatLegions) && seatLegions > 0)
             foreach (City city in posts.Keys.ToList())
             {
                 int legions = posts[city];
-                if (city == seat || legions <= 0 || war && byHome.ContainsKey(city.id)) continue;
+                if (city == seat || legions <= 0 ||
+                    war && byHome.TryGetValue(city.id, out List<CorpsData> engaged) && engaged.Any(corps => corps.task is "attack" or "defend"))
+                    continue;
                 float men = legions * Mathf.Max(1f, fullSize * (limited ? kept.Contains(city) ? keepFactor : inlandFactor : 1f));
                 if (men >= MinCorpsMen) continue;
                 seatExtra += men;
                 posts[city] = 0;
             }
         Lap("补员·兵额");
+        // 军数压下来以后多出来的军(不再分兵额)：闲着的就近并掉(见 AutoMerge)
+        var surplus = new HashSet<long>();
         foreach (City city in cities)
         {
             if (!posts.TryGetValue(city, out int legions)) continue;
@@ -1089,12 +1101,34 @@ public static partial class CorpsSystem
             // 这座军镇每个军团编多少人：留着的军镇、内地各按各的成数(养得起时都是足额)
             float factor = limited ? kept.Contains(city) ? keepFactor : inlandFactor : 1f;
             legionSize = Mathf.Max(1f, fullSize * factor) + (city == seat && legions > 0 ? seatExtra / legions : 0f);
+            // 军数按人数定：一支军至少 MinCorpsMen 人(整座军镇不够的只编一支)。以前军数只看兵额(每 LegionsPerCorps 个军团一支)，
+            // 兵源少的国每个军团摊到几人到几十人，一座城编出五支各八人、十几支各几百人的军，挤在同一片地方
+            bool fewer = false;
+            if (wanted > 1)
+            {
+                int byMen = Mathf.Clamp(Mathf.FloorToInt(legions * legionSize / MinCorpsMen), 1, wanted);
+                fewer = byMen < wanted;
+                wanted = byMen;
+            }
+            // 正在攻守的、兵多的排前面分兵额，多出来的落到闲着、兵少的那几支上
+            if (fewer && here.Count > 1)
+                here.Sort((a, b) =>
+                {
+                    int busy = (b.task is "attack" or "defend").CompareTo(a.task is "attack" or "defend");
+                    return busy != 0 ? busy : b.strength.CompareTo(a.strength);
+                });
+            float surplusMen = 0f;
+            if (fewer)
+                for (int i = wanted; i < here.Count; i++) surplusMen += Mathf.Max(0f, here[i].strength);
             // 这座军镇的兵额缩了没有(配足了的军镇战时照旧只增不减)
             bool cut = factor < 0.999f;
             // 每支军分到的旧制军团数
             for (int i = 0; i < Mathf.Max(wanted, here.Count); i++)
             {
-                int share = i < wanted ? Mathf.Min(LegionsPerCorps, legions - i * LegionsPerCorps) : 0;
+                int share = i >= wanted ? 0
+                    : fewer ? legions / wanted + (i < legions % wanted ? 1 : 0)
+                    : Mathf.Min(LegionsPerCorps, legions - i * LegionsPerCorps);
+                if (i >= wanted && i < here.Count) surplus.Add(here[i].id);
                 if (i >= here.Count)
                 {
                     if (share <= 0 || unpaid) break;
@@ -1104,14 +1138,26 @@ public static partial class CorpsSystem
                     continue;
                 }
                 CorpsData corps = here[i];
+                // 战时军数压下来多出的军、小军府并进都城后留下的军：兵额已分给别的军，它不再补员也不裁，等闲下来就近并掉(见 AutoMerge)
+                if (war && i >= wanted && (fewer || wanted == 0))
+                {
+                    corps.legions = 0;
+                    corps.full = Mathf.Min(corps.full, corps.strength);
+                    continue;
+                }
                 corps.legions = Mathf.Max(share, war ? corps.legions : 0);
                 float full = corps.legions * legionSize;
+                // 多出来的军还没并进来时，它们的兵先从分到兵额的几支里扣，免得两边各按全额补员
+                if (war && fewer && surplusMen > 0f) full = Mathf.Max(0f, full - surplusMen / wanted);
                 // 战时满编只增不减，除非养不起了；兵额超出人口养得出的，旧满编按比例收回来
                 if (war && !cut) corps.full = Mathf.Max(corps.full * overScale, full);
                 else corps.full = full;
                 if (corps.full <= 0f)
                 {
-                    if (!war && corps.task != "attack" && corps.task != "defend") Disband(kingdom, corps);
+                    // 平时军数压下来多出的军先并进同军镇的军，并不了才解散(人回人口)
+                    if (!war && corps.task != "attack" && corps.task != "defend" &&
+                        !(fewer && MergeIntoSibling(kingdom, corps, here, wanted, awayByParent)))
+                        Disband(kingdom, corps);
                     continue;
                 }
                 // 补给不到五成(海外断了航线、孤军深入、被围)补不上兵；在船上的也补不了。
@@ -1129,11 +1175,8 @@ public static partial class CorpsSystem
             }
         }
         Lap("补员·编补");
-        if (war)
-        {
-            foreach (List<CorpsData> group in byHome.Values) MergeRemnants(kingdom, group, awayByParent);
-            EnsureVanguard(kingdom);
-        }
+        AutoMerge(kingdom, awayByParent, surplus);
+        if (war) EnsureVanguard(kingdom);
         // 手动组建的军：只补员，不随兵额增减
         if (!unpaid)
             foreach (CorpsData corps in list.Where(corps => corps.manual && !corps.embarked && corps.supply >= 0.5f &&
@@ -1642,29 +1685,120 @@ public static partial class CorpsSystem
         FrontSystem.Log(kingdom, string.Format(LM.Get("corps_log_vanguard"), Name(parent), Mathf.RoundToInt(part.strength)));
     }
 
-    // 残军合并(群友 2026-11-22 "要是能合并军团就好了")：同一军镇的两支军都在待命、站在同一块地上，合起来还装得进
-    // 其中一支的满编，就并成一支(留兵多的那支的番号)。战时才并——平时多出来的军本来就解散。
-    // 分着渡海先遣军的不并(先遣军要并回原军)
-    private static void MergeRemnants(Kingdom kingdom, List<CorpsData> group, Dictionary<long, float> awayByParent)
+    // 小股自动合并(群友 2026-11-22 "要是能合并军团就好了"；用户 2026-12-07 截图同一国一片地方挤着 1、6、18 人的军，问"为什么不合并")。
+    // 每月征召之后跑，平时战时都并(并后的军留兵多的那支的番号)。以前只并同一军镇、都在待命、站在同一块地上的，
+    // 被围收编或投敌过来的、军数压下来多出的军大多在攻守或不在同一块地上，一支都并不掉。
+    //   · 小股：军数压下来多出的正规军(见 Mobilize 军数按人数定)；不足 SmallCorpsMen 人的手动组建的军、义军。
+    //     分到兵额的正规军打残了不并：并掉以后它的军镇下个月照兵额另征一支满编的，等于白送兵，月月并月月征；
+    //   · 并进同一国、同一片陆地、MergeReach 块以内最近的一支(同军镇的优先)，它的兵不比小股少；不足 TinyCorpsMen 人的闲军不限远近；
+    //   · 不打乱行军与交战：被并的只能是待命、休整的，正在攻守的只并进同一段战线、同一任务的友军；接收的那支照走照打；
+    //   · 正规军并正规军，手动组建的(含被围收编、投敌过来的)并手动或正规军，义军只并义军；
+    //   · 渡海先遣军、先锋营、骑士团的军，在船上的、被围的、分着先遣军的不并；
+    //   · 不足 TinyCorpsMen 人、附近也没得并的闲军：手动组建的和多出来的就地解散，人回人口
+    private const float SmallCorpsMen = 500f, TinyCorpsMen = 50f;
+
+    private static bool MergeFree(CorpsData corps, Dictionary<long, float> awayByParent) =>
+        corps != null && corps.order_id < 0 && corps.parent_id < 0 && !corps.vanguard && !corps.embarked &&
+        corps.pocket_months <= 0 && corps.strength >= 1f && !awayByParent.ContainsKey(corps.id);
+
+    private static bool Idle(CorpsData corps) => corps.task is not ("attack" or "defend");
+
+    // 小股 small 能不能并进 into
+    private static bool MergeFits(CorpsData small, CorpsData into)
     {
-        if (group == null || group.Count < 2) return;
-        List<CorpsData> idle = group.Where(corps => corps.task == "reserve" && !corps.embarked && corps.strength >= 1f &&
-                                                    !awayByParent.ContainsKey(corps.id))
-            .OrderByDescending(corps => corps.strength).ToList();
-        for (int i = 0; i < idle.Count; i++)
+        if (into.militia != small.militia) return false;
+        if (!small.manual && into.manual) return false;
+        if (Idle(small)) return true;
+        return into.task == small.task && into.sector_city_id == small.sector_city_id;
+    }
+
+    private static void MergeInto(Kingdom kingdom, CorpsData into, CorpsData small)
+    {
+        float total = into.strength + small.strength;
+        if (into.manual && small.manual) into.full += small.full;
+        else into.full = Mathf.Max(into.full, total);
+        if (!into.manual && !small.manual) into.legions += small.legions;
+        Rejoin(kingdom, into, small);
+    }
+
+    // 平时军数压下来多出的军：并进同军镇分到兵额的那几支(同一片陆地上就行，在驻地待命的本来就在一处)
+    private static bool MergeIntoSibling(Kingdom kingdom, CorpsData corps, List<CorpsData> here, int wanted,
+        Dictionary<long, float> awayByParent)
+    {
+        if (!MergeFree(corps, awayByParent) || corps.militia || corps.manual) return false;
+        TileZone at = Zone(corps);
+        if (at == null) return false;
+        CorpsData best = null;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < Mathf.Min(wanted, here.Count); i++)
         {
-            CorpsData keep = idle[i];
-            for (int j = idle.Count - 1; j > i; j--)
+            CorpsData other = here[i];
+            if (other == corps || !MergeFree(other, awayByParent) || other.manual || other.militia) continue;
+            TileZone there = Zone(other);
+            if (there == null || !SameLand(at, there)) continue;
+            float distance = ZoneDistance(there, at);
+            if (distance >= nearest) continue;
+            best = other;
+            nearest = distance;
+        }
+        if (best == null) return false;
+        MergeInto(kingdom, best, corps);
+        return true;
+    }
+
+    // 累计并掉、解散的小股(诊断用，见 FinishMonth 的 [军团合并] 日志)
+    public static (int merged, int dropped) MergeStats;
+
+    private static readonly List<CorpsData> MergeSmall = new();
+
+    private static void AutoMerge(Kingdom kingdom, Dictionary<long, float> awayByParent, HashSet<long> surplus)
+    {
+        List<CorpsData> list = Of(kingdom);
+        if (list.Count < 1) return;
+        MergeSmall.Clear();
+        foreach (CorpsData corps in list)
+            if (MergeFree(corps, awayByParent) &&
+                (surplus.Contains(corps.id) || (corps.manual || corps.militia) && corps.strength < SmallCorpsMen))
+                MergeSmall.Add(corps);
+        if (MergeSmall.Count == 0) return;
+        // 从小的并起：小的先并进大的，并大了的不再算小股也照样能收人
+        MergeSmall.Sort((a, b) => a.strength.CompareTo(b.strength));
+        int merged = 0, dropped = 0;
+        foreach (CorpsData small in MergeSmall)
+        {
+            if (small.strength < 1f || !list.Contains(small)) continue;
+            TileZone at = Zone(small);
+            if (at == null) continue;
+            bool tiny = small.strength < TinyCorpsMen && Idle(small);
+            CorpsData best = null;
+            float nearest = float.MaxValue;
+            foreach (CorpsData other in list)
             {
-                CorpsData small = idle[j];
-                if (small.zone_id != keep.zone_id || keep.strength + small.strength > Mathf.Max(keep.full, small.full)) continue;
-                keep.full = Mathf.Max(keep.full, small.full);
-                keep.legions = Mathf.Max(keep.legions, small.legions);
-                Rejoin(kingdom, keep, small);
-                idle.RemoveAt(j);
-                group.Remove(small);
+                if (other == small || other.strength < small.strength || !MergeFree(other, awayByParent) || !MergeFits(small, other)) continue;
+                TileZone there = Zone(other);
+                if (there == null) continue;
+                float distance = ZoneDistance(there, at);
+                if (distance > MergeReach && !tiny) continue;
+                // 同军镇的优先(并到别的军镇，空出来的兵额那座军镇会再征一支)
+                float rank = distance + (other.home_city_id == small.home_city_id ? 0f : 2f);
+                if (rank >= nearest || !SameLand(at, there)) continue;
+                best = other;
+                nearest = rank;
+            }
+            if (best != null)
+            {
+                MergeInto(kingdom, best, small);
+                merged++;
+                continue;
+            }
+            if (tiny && !small.militia && (small.manual || surplus.Contains(small.id)))
+            {
+                Disband(kingdom, small);
+                dropped++;
             }
         }
+        MergeSmall.Clear();
+        if (merged + dropped > 0) MergeStats = (MergeStats.merged + merged, MergeStats.dropped + dropped);
     }
 
     public static void Disband(Kingdom kingdom, CorpsData corps)

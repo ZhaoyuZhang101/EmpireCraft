@@ -1576,9 +1576,11 @@ public class Empire : MetaObject<EmpireData>
         return !NoDynasty && !string.IsNullOrEmpty(this.data.year_name);
     }
 
+    // 不用年号的帝国(西方等，has_year_name 关着)只记即位时间、不起年号：以前新君即位不论有没有年号都起一个，
+    // 西方皇帝的帝王纪、族谱里都成了"波兰某某皇帝"(用户 2026-12-07 "为什么西方有年号")
     public void create_year_name()
     {
-        this.data.year_name = YearNameHelper.generateName();
+        this.data.year_name = data.has_year_name ? YearNameHelper.generateName() : "";
         this.data.newEmperor_timestamp = World.world.getCurWorldTime();
         this.data.year_name_timestamp = -1d;
     }

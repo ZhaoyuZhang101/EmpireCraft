@@ -32,6 +32,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         JimiTributeSystem.Yearly(empire);
         // 建国时没年号、后来改制汉化到了该有年号的，补开年号并改元(见 Empire.AdoptCourtNames)
         empire.AdoptCourtNames();
+        // 不用年号庙号谥号的帝国撤掉误记的年号(旧档里西方皇帝即位也起过年号)；以前只在定谥时查，西方不定谥就一直没撤
+        empire.DropCourtNames();
         // 旧档的帝王纪、开国之君、王号序数、前朝遗老按单位编号补上族谱身份(定谥按族谱判先帝在不在世，见 Empire.ReignAlive)
         empire.BackfillPersonIdentities();
         // 今上为还没定谥的先帝定谥号、庙号(见 Empire.ConferPosthumousNames)；退位、被废后并回人口的还活着，不定谥

@@ -19,7 +19,7 @@ public static partial class PapacySystem
         if (IsHolySee(empire)) return "papacy_block_holy_see";
         if (!empire.HasEmperorPerson()) return "papacy_crown_block_vacant";
         if (IsExcommunicated(empire)) return "papacy_crown_block_banned";
-        if (IsCrowned(empire)) return "papacy_crown_block_done";
+        if (IsCrowned(empire) && !SeeksRomanCrown(empire, ReligionOf(empire))) return "papacy_crown_block_done";
         return null;
     }
 
@@ -34,7 +34,7 @@ public static partial class PapacySystem
             return true;
         }
         Kingdom papacy = Papacy(religion);
-        bool self = BrokeWithRome(empire) || papacy == null;
+        bool self = SelfCrownOnly(empire, religion) || papacy == null;
         Crown(empire, State(empire), empire.EmperorPerson, self, papacy);
         if (!self) RealmNamingSystem.OnPapalCoronation(empire, RealmNamingSystem.CoronationVia(empire, papacy, false));
         return true;

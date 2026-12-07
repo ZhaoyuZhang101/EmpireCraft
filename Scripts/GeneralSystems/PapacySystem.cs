@@ -184,6 +184,20 @@ public static partial class PapacySystem
 
     public static bool IsExcommunicated(Empire empire) => State(empire)?.excommunicated_at >= 0d;
 
+    // 只能自行加冕：脱离罗马，或所奉本没有教廷(地方教会、教派，如正教会)
+    public static bool SelfCrownOnly(Empire empire, Religion religion) => BrokeWithRome(empire) || religion == null || !HasSee(religion);
+
+    // 自行加冕过、如今教廷在、没脱离罗马：照样去罗马受冕(以前自行加冕一次就算了事，教廷复立后也不再请冕)
+    public static bool SeeksRomanCrown(Empire empire, Religion religion)
+    {
+        PapalRelationState state = State(empire);
+        return state != null && state.self_crowned && !SelfCrownOnly(empire, religion) && Papacy(religion) != null;
+    }
+
+    // 等教廷：奉有教廷之教、没脱离罗马，眼下圣地却不在本教手里(也不奉对立教宗)——不自行加冕，等教廷复立再去罗马
+    public static bool AwaitsSee(Empire empire, Religion religion) =>
+        !SelfCrownOnly(empire, religion) && Papacy(religion) == null && !FollowsAntipope(empire);
+
     // 正统里的教廷一项(MonarchyLegitimacy.Breakdown 调用)
     public static IEnumerable<(string key, int value)> LegitimacyItems(Empire empire)
     {
@@ -221,6 +235,8 @@ public static partial class PapacySystem
                     : ("mandate_papal_coronation", CrownedLegitimacy);
             yield break;
         }
+        // 等教廷复立的不算失冕(圣地落在异教手里怪不到皇帝)
+        if (AwaitsSee(empire, ReligionOf(empire))) yield break;
         double since = empire.data.newEmperor_timestamp;
         if (since >= 0d && World.world != null && World.world.getCurWorldTime() >= since &&
             Date.getYearsSince(since) >= UncrownedGraceYears)
@@ -345,19 +361,23 @@ public static partial class PapacySystem
         UpdateOrders(religion);
     }
 
-    // 加冕：教宗加冕(献礼)、帝国自己握有圣地直接加冕、脱离罗马后自行加冕；大分裂中奉对立教宗的由对立教宗加冕(见 PapacySystem.Antipope)
+    // 加冕：教宗加冕(献礼)、帝国自己握有圣地直接加冕、脱离罗马或本无教廷的自行加冕；大分裂中奉对立教宗的由对立教宗加冕(见 PapacySystem.Antipope)。
+    // 奉罗马的皇帝不再因教廷一时不在就自行加冕(用户 2026-12-07 定：波兰帝国趁圣地落在正教手里自行加冕，从此不去罗马)：
+    // 等教廷复立；先前自行加冕过的，教廷在了照样去罗马受冕
     private static void Coronation(Empire empire, PapalRelationState state, Religion religion)
     {
         PersonView emperor = empire.EmperorPerson;
-        if (!emperor.Alive || IsCrowned(empire) || IsExcommunicated(empire)) return;
+        if (!emperor.Alive || IsExcommunicated(empire)) return;
+        if (IsCrowned(empire) && !SeeksRomanCrown(empire, religion)) return;
         Kingdom core = empire.CoreKingdom;
         Kingdom papacy = Papacy(religion);
         bool antipope = FollowsAntipope(empire);
-        if (BrokeWithRome(empire) || papacy == null && !antipope)
+        if (SelfCrownOnly(empire, religion))
         {
-            Crown(empire, state, emperor, self: true, null);
+            if (!IsCrowned(empire)) Crown(empire, state, emperor, self: true, null);
             return;
         }
+        if (papacy == null && !antipope) return;
         if (antipope)
         {
             AntipopeCoronation(empire, state, religion, emperor);

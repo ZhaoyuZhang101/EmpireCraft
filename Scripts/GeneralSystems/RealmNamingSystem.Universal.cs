@@ -24,8 +24,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //       ① 承统：天下没有普世皇帝时才授，要同时——堪当(受教廷所在天下的天命，或据城最多且有 CapableShare 以上)、
 //          护教(教廷是本帝国核心、成员或附庸，即圣地在本帝国手里)、由教宗加冕(ViaControl)；
 //          以前的好感请冕、兵临施压、兴兵逼冕三条路都取消(逼冕诉求不再挂，旧档里还没发动的清掉)；
+//          用户 2026-12-07 放宽：不护教的也行——堪当的皇帝远征罗马、受教宗加冕即承统(ViaFavor"教廷亲善")，
+//          以前非握着罗马不可，诸国不去罗马、天下之名一直空着，只有手动授名才有；
 //       ② 承袭：取得后随帝国走，新君不论世袭、选帝都当即承袭，不待教宗加冕；不再每年收回转授给更强的一家；
 //       ③ 空缺：帝国亡了、脱离罗马、不再是西方，或连续 LapseYears 年连 KeepShare 都据不到、又不护教廷(不复为天下之主)，帝位才空出来；
+//          在教廷所在天下一城不剩、又不护教廷、不受那个天下的天命，当年就空出来(用户 2026-12-07：迁到伏尔加的波兰帝国还称神圣罗马)，天授的也一样；
 //          绝罚期间照旧暂停(名字退回本名，悔罪、解除后恢复)；天授(剧本开局、上帝视角)的不受③里的年限；
 //       ④ 教宗自授：皇帝就是教宗(圣座帝国，或教宗国成了帝国核心，见 PapacySystem.PopeIsEmperor)，天下空缺时教宗自授天下之名
 //          (ViaSelf，不看堪当)，国号改称"罗马帝国"之类而不是一直叫"教宗国"；但不称神圣；
@@ -139,13 +142,13 @@ public static partial class RealmNamingSystem
                EmpireCoreControl.Sovereign(papacy) == empire.CoreKingdom;
     }
 
-    // 教宗加冕时取得普世之名的途径(PapacySystem.Coronation 调用；不够格返回 ViaNone)：只有护教的(教廷在本帝国手里)才承统，
-    // 好感请冕、兵临施压不再算(见文件头①)；皇帝就是教宗的自授(④)
+    // 教宗加冕时取得普世之名的途径(PapacySystem.Coronation 调用；不够格返回 ViaNone)：护教的(教廷在本帝国手里)护教承统，
+    // 不护教的受教宗加冕也承统(教廷亲善，见文件头①)，兵临施压不再算；皇帝就是教宗的自授(④)
     public static int CoronationVia(Empire empire, Kingdom papacy, bool romzugArrived)
     {
         if (!Enabled || !IsWestern(empire) || papacy == null) return ViaNone;
         if (PapacySystem.PopeIsEmperor(empire)) return ViaSelf;
-        return ControlsPapacy(empire, papacy) ? ViaControl : ViaNone;
+        return ControlsPapacy(empire, papacy) ? ViaControl : ViaFavor;
     }
 
     // 教宗为这位皇帝加冕之后(不含自行加冕)：已有普世之名的记下新君；没有的按途径承统。神圣不再随加冕授(见文件头)
@@ -158,10 +161,10 @@ public static partial class RealmNamingSystem
         else TryGrantUniversal(empire, via);
     }
 
-    // 授普世之名；quiet = 读档追授，只记史册不上公告。只有护教承统(ViaControl)、教宗自授(ViaSelf)与天授(ViaDecree)三途
+    // 授普世之名；quiet = 读档追授，只记史册不上公告。护教承统(ViaControl)、教廷亲善(ViaFavor)、教宗自授(ViaSelf)与天授(ViaDecree)四途
     public static bool TryGrantUniversal(Empire empire, int via, bool quiet = false)
     {
-        if (via != ViaControl && via != ViaDecree && via != ViaSelf || !Enabled || empire?.data == null || empire.CoreKingdom == null ||
+        if (via != ViaControl && via != ViaFavor && via != ViaDecree && via != ViaSelf || !Enabled || empire?.data == null || empire.CoreKingdom == null ||
             !IsWestern(empire)) return false;
         // 只有那个唯一的教廷授得了天下之名，别的教宗国授不了(见 PapacySystem.TheChurch)
         if (PapacySystem.ReligionOf(empire) != PapacySystem.TheChurch()) return false;
@@ -171,7 +174,7 @@ public static partial class RealmNamingSystem
         if (state.universal_lead_id >= 0 && !state.universal_suspended) return false;
         if (OtherUniversal(lead, empire) != null) return false;
         // 教宗只授堪当的(天授、教宗自授不论)
-        if (via == ViaControl && !Capable(empire, lead)) return false;
+        if ((via == ViaControl || via == ViaFavor) && !Capable(empire, lead)) return false;
         string baseName = TianxiaBaseName(lead);
         if (string.IsNullOrWhiteSpace(baseName)) return false;
         Religion religion = PapacySystem.ReligionOf(empire);
@@ -343,7 +346,23 @@ public static partial class RealmNamingSystem
             RevokeUniversal(empire, "realm_universal_reason_renamed");
             return;
         }
+        if (OutsideSee(empire, see))
+        {
+            RevokeUniversal(empire, "realm_universal_reason_outside");
+            return;
+        }
         if (state.universal_via != ViaDecree) CheckLapse(empire, state);
+    }
+
+    // 在教廷所在天下一城不剩、又不护教廷、不受那个天下的天命(见文件头③)
+    private static bool OutsideSee(Empire empire, EmpireCore see)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core == null || see == null) return false;
+        if (TianxiaSystem.Holder(see) == core) return false;
+        if (PapacySystem.PopeIsEmperor(empire) || ControlsPapacy(empire, PapacySystem.Papacy(PapacySystem.ReligionOf(empire)))) return false;
+        (Dictionary<Kingdom, int> held, int total) = TianxiaSystem.Holdings(see);
+        return total > 0 && (!held.TryGetValue(core, out int mine) || mine <= 0);
     }
 
     // 帝位空缺(见文件头③)：连续 LapseYears 年不复为天下之主(StillPrimate)才收回；不再由教宗年年收回、转授更强的一家

@@ -37,17 +37,20 @@ public static partial class PapacySystem
         if (empire?.data == null || !Applies(empire)) return "regime";
         PersonView emperor = empire.EmperorPerson;
         if (!emperor.Alive) return "regime";
-        if (IsCrowned(empire)) return "crowned";
-        if (IsExcommunicated(empire)) return "banned";
         Religion religion = ReligionOf(empire);
+        if (IsCrowned(empire) && !SeeksRomanCrown(empire, religion)) return "crowned";
+        if (IsExcommunicated(empire)) return "banned";
         PapalRelationState state = State(empire);
         Kingdom core = empire.CoreKingdom, papacy = Papacy(religion);
         bool antipope = FollowsAntipope(empire);
-        if (BrokeWithRome(empire) || papacy == null && !antipope)
+        if (SelfCrownOnly(empire, religion))
         {
+            if (IsCrowned(empire)) return "crowned";
             Crown(empire, state, emperor, self: true, null);
             return SeatSelf;
         }
+        // 奉罗马的不自行加冕，等教廷复立(同 Coronation)
+        if (papacy == null && !antipope) return "no_see";
         if (antipope)
         {
             AntipopeCoronation(empire, state, religion, emperor);
