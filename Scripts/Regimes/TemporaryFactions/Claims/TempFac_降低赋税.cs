@@ -23,7 +23,7 @@ public class TempFac_降低赋税 : TemporaryFaction
         Empire empire = GetEmpire();
         if (empire != null && ConstitutionalEconomySystem.CanChangeTax(empire))
         {
-            empire.SubTaxRate();
+            empire.SubTaxRate(FiscalAdjustment.ClaimCut);
         }
         End();
     }

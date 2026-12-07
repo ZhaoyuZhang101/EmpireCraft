@@ -587,6 +587,7 @@ public static class DataManager
                 extra.saved_regime_options = extra.regime.options.Where(option => option.Value != null && option.Value.Length > 0)
                     .ToDictionary(option => option.Key, option => option.Value[0]);
                 extra.saved_regime_options_type = extra.regime.type;
+                extra.saved_tax_scale = Regime.TaxScaleVersion;
             }
             if (extra?.regime?.PlayerFactions == null) continue;
             extra.saved_factions = extra.regime.PlayerFactions.Where(f => f != null).Select(f => f.ToSaveCopy()).ToList();

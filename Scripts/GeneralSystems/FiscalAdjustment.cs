@@ -8,28 +8,46 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 度支按国库调税(群友 2026-12-01 "调整赋税应该适当的跟国库资金挂钩""国库资金常年入不敷出，税率 5% 看着太奇怪了")：
 // 以前基础税率只靠朝议的「提高赋税」「降低赋税」两条诉求改，存档里几乎从没办成过，国库亏空也没人加赋。
 // 现在每年年结看一回中央的账(见 ConstitutionalEconomySystem.Update)：
-//   · 加赋：近一年(账上满 12 个月)经常收支亏空，库银又不到半年开支 → 基础税率加一档(5%)，至多加到 AutoCeiling；
-//   · 减赋：经常收支有余，库银够两年开支，苛政又在 60 以上 → 减一档，至少留 Empire.MinimumTaxRate；
+//   · 加赋：近一年(账上满 12 个月)经常收支亏空，库银又不到半年开支 → 加基础税率，至多加到 AutoCeiling；
+//   · 减赋：经常收支有余，库银够两年开支，苛政又在 60 以上 → 减基础税率，至少留 Empire.MinimumTaxRate；
 //   · 照旧走 Empire.AddTaxRate/SubTaxRate：加税扣正统、减税添正统；议会掌征税权而不同意的不动(CanChangeTax)。
-// 朝议的两条诉求照常能提，这里只是每年兜底的一档。
+// 朝议的两条诉求照常能提，这里只是每年兜底的一回。
+// 一回调几档看缺口、盈余有多大(用户 2026-12-07 "税率可以多改几个档"，问答四项全选；一档 1%，见 Empire.TaxStep)：
+//   · 加赋：亏空不到开支一成 2 档，一成到三成 5 档，三成以上 10 档(以前不论亏多少一年只加 5%，亏三成的要好几年才补上)；
+//   · 减赋：2 档；库银够四年开支、苛政又在 80 以上 5 档。
 public static class FiscalAdjustment
 {
-    public const float Step = 0.05f;
+    public const int RaiseSmall = 2, RaiseMiddle = 5, RaiseLarge = 10, CutSmall = 2, CutLarge = 5;
+    public const float MiddleDeficit = 0.1f, LargeDeficit = 0.3f, CutLargeReserveMonths = 48f, CutLargeBurden = 80f;
     // 自动加赋到此为止(基础税率；实征还要加政体税级)，再往上只能靠朝议或神力
     public const float AutoCeiling = 0.4f;
     public const int MinMonths = 12;
     public const float RaiseReserveMonths = 6f, CutReserveMonths = 24f, CutBurden = 60f;
 
-    // 纯判定(回归测这一段)：+1 加一档，-1 减一档，0 不动
+    // 纯判定(回归测这一段)：正数加几档，负数减几档，0 不动；不越过 AutoCeiling、Empire.MinimumTaxRate
     public static int Decide(float baseRate, long operatingBalance, int months, long expense, long money, float burden)
     {
         if (months < MinMonths || expense <= 0) return 0;
         float monthly = expense / (float)months;
-        if (operatingBalance < 0 && money < monthly * RaiseReserveMonths && baseRate < AutoCeiling - 0.001f) return 1;
+        if (operatingBalance < 0 && money < monthly * RaiseReserveMonths && baseRate < AutoCeiling - 0.001f)
+        {
+            float deficit = -operatingBalance / (float)expense;
+            int steps = deficit >= LargeDeficit ? RaiseLarge : deficit >= MiddleDeficit ? RaiseMiddle : RaiseSmall;
+            return Math.Max(1, Math.Min(steps, (int)Math.Round((AutoCeiling - baseRate) / Empire.TaxStep)));
+        }
         if (operatingBalance > 0 && money > monthly * CutReserveMonths && burden >= CutBurden &&
-            baseRate > Empire.MinimumTaxRate + 0.001f) return -1;
+            baseRate > Empire.MinimumTaxRate + 0.001f)
+        {
+            int steps = money > monthly * CutLargeReserveMonths && burden >= CutLargeBurden ? CutLarge : CutSmall;
+            return -Math.Max(1, Math.Min(steps, (int)Math.Round((baseRate - Empire.MinimumTaxRate) / Empire.TaxStep)));
+        }
         return 0;
     }
+
+    // 朝议「提高赋税」「降低赋税」办成时改多少(以前一律一成)：加赋看亏空，三成以上一成，否则半成；减赋半成
+    public static float ClaimRaise(Empire empire) => (DeficitRatio(empire) >= LargeDeficit ? 10 : 5) * Empire.TaxStep;
+
+    public const float ClaimCut = 5 * Empire.TaxStep;
 
     // 近一年经常收支亏空(朝议加赋的紧迫度、减赋提不提得出都看它)
     public static bool InDeficit(Empire empire)
@@ -72,8 +90,8 @@ public static class FiscalAdjustment
         int step = Decide(empire.data.TaxRate, report.operating_balance, report.months, report.expense, empire.CurrentMoney,
             HarshRuleSystem.GetBurden(empire));
         if (step == 0) return;
-        if (step > 0) empire.AddTaxRate(Math.Min(Step, AutoCeiling - empire.data.TaxRate));
-        else empire.SubTaxRate(Step);
+        if (step > 0) empire.AddTaxRate(step * Empire.TaxStep);
+        else empire.SubTaxRate(-step * Empire.TaxStep);
         int rate = (int)Math.Round(empire.data.TaxRate * 100f);
         EventRecorder.Record(empire, string.Format(LM.Get(step > 0 ? "fiscal_auto_raise_log" : "fiscal_auto_cut_log"),
             empire.GetEmpireFullName(), rate));

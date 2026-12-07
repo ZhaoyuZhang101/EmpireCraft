@@ -178,17 +178,17 @@ public class Empire : MetaObject<EmpireData>
         if (this.data != null) this.data.archived = true;
     }
 
+    // 基础税率一档 1%(用户 2026-12-07 "税率可以多改几个档"：以前各处一回 5%、朝议一回一成，调不到想要的数)；
+    // 加减完落在整百分点上，免得一档一档加出零头
+    public const float TaxStep = 0.01f;
+
     public void AddTaxRate(float addition = 0.1f)
     {
         if (!ConstitutionalEconomySystem.CanChangeTax(this)) return;
         float before = data.TaxRate;
         if (data.TaxRate < 1.0f)
         {
-            data.TaxRate += addition;
-            if (data.TaxRate >= 1.0f)
-            {
-                data.TaxRate = 1.0f;
-            }
+            data.TaxRate = (float)Math.Round(Math.Min(1.0f, data.TaxRate + addition) * 100f) / 100f;
         }
         //增加税收减少正统性
         AddMandate(-(int)Math.Round((data.TaxRate - before) * 100f));
@@ -204,7 +204,7 @@ public class Empire : MetaObject<EmpireData>
         float before = data.TaxRate;
         if (data.TaxRate > MinimumTaxRate)
         {
-            data.TaxRate = Math.Max(MinimumTaxRate, data.TaxRate - substraction);
+            data.TaxRate = Math.Max(MinimumTaxRate, (float)Math.Round((data.TaxRate - substraction) * 100f) / 100f);
         }
         //减少税收增加正统性
         AddMandate((int)Math.Round((before - data.TaxRate) * 100f));

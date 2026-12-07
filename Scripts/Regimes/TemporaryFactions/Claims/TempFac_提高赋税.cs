@@ -29,7 +29,7 @@ public class TempFac_提高赋税 : TemporaryFaction
         Empire empire = GetEmpire();
         if (empire != null && ConstitutionalEconomySystem.CanChangeTax(empire))
         {
-            empire.AddTaxRate();
+            empire.AddTaxRate(FiscalAdjustment.ClaimRaise(empire));
         }
 
         End();

@@ -174,17 +174,19 @@ public static class CourtActionsPanel
         {
         card.AddValueRow(width, 0, FiscalAdjustment.RateLabel(empire),
             canTax ? "" : LM.Get("fiscal_tax_locked"), canTax ? WideKit.Value : WideKit.Orange);
-        card.AddActionRow(width - CardPadding,
-            (LM.Get("fiscal_tax_up") + " · " + LM.Get("fiscal_tax_up_note"), WideKit.Orange, canTax, () =>
-            {
-                empire.AddTaxRate(0.05f);
-                refresh?.Invoke();
-            }),
-            (LM.Get("fiscal_tax_down") + " · " + LM.Get("fiscal_tax_down_note"), WideKit.Green, canTax, () =>
-            {
-                empire.SubTaxRate(0.05f);
-                refresh?.Invoke();
-            }));
+        // 加税、减税各三种幅度(1、5、10 档，一档 1%，见 Empire.TaxStep)：以前只有加减 5% 两个按钮
+        (string, string, bool, UnityEngine.Events.UnityAction) TaxButton(int steps) =>
+            (LM.Get(steps > 0 ? "fiscal_tax_up" : "fiscal_tax_down") + (steps > 0 ? " +" : " −") + Math.Abs(steps) + "%",
+                steps > 0 ? WideKit.Orange : WideKit.Green,
+                canTax && (steps > 0 ? empire.data.TaxRate < 1f - 0.001f : empire.data.TaxRate > Empire.MinimumTaxRate + 0.001f), () =>
+                {
+                    if (steps > 0) empire.AddTaxRate(steps * Empire.TaxStep);
+                    else empire.SubTaxRate(-steps * Empire.TaxStep);
+                    refresh?.Invoke();
+                });
+        card.AddActionRow(width - CardPadding, TaxButton(1), TaxButton(5), TaxButton(10));
+        card.AddActionRow(width - CardPadding, TaxButton(-1), TaxButton(-5), TaxButton(-10));
+        card.AddParagraph(width, LM.Get("fiscal_tax_step_note"), 6, WideKit.Muted);
         }
         card.AddParagraph(width, LM.Get("fiscal_disband_title"), 7, WideKit.Soft);
         List<CorpsData> idle = CorpsSystem.Of(core).Where(corps => corps != null && corps.task is not ("attack" or "defend"))

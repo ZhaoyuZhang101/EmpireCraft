@@ -98,12 +98,18 @@ public enum CityType
     Company_factory, // 特许公司的商馆；只追加
     OriginFeudalism_city,
 }
+// 政体税级(用户 2026-12-07 "税率可以多改几个档"，问答选了"政体税级加级")：在无、低、中、高之间加了极低、中低、中高，
+// 一共七级。存档、政体配置里写的还是旧的四级编号(0~3)：配置读进来时换成新编号(见 Regime.UpgradeTaxOption)，
+// 存档按 KingdomExtraData.saved_tax_scale 认新旧(见 KingdomExtension.LoadRegime)。制度节点按名字写(Low/Medium/High)，不受影响
 public enum TaxLevel
 {
-    None,  //无
-    Low,   //低
-    Medium,//中
-    High   //高
+    None,       //无
+    VeryLow,    //极低
+    Low,        //低
+    LowMedium,  //中低
+    Medium,     //中
+    MediumHigh, //中高
+    High        //高
 }
 
 public enum LeaderSelectMethod
@@ -316,6 +322,20 @@ public class Regime
     // 见 KingdomExtension.NomadTaxFactorOf)。阿兹特克、林地部族挂在游牧线上、青铜后锁在游牧政体，却不逐水草而居，
     // 能用到"中"(用户 2026-10-21 选"阿兹特克、奥吉布瓦不再吃游牧的亏")。制度改革、诏令要把税级提到中、高的，到这一档为止。
     // 判文化用本政体的 type：换政体时新政体还没装到国家上(见 KingdomExtension.LoadRegime)
+    // 税级选项的新编号标记：option_tax_level 第三个数为 2 的是七级编号，没有的是旧四级编号([默认, 档数])
+    public const int TaxScaleVersion = 2;
+
+    // 旧四级编号换成七级：无 0→0、低 1→2、中 2→4、高 3→6；可选档数 n → 2n−1(四档到高、三档到中、两档到低，同以前)
+    public static int UpgradeTaxLevelIndex(int old) => Math.Max(0, old) * 2;
+
+    public static void UpgradeTaxOption(Dictionary<string, int[]> options)
+    {
+        if (options == null || !options.TryGetValue("option_tax_level", out int[] tax) || tax == null || tax.Length == 0) return;
+        if (tax.Length >= 3 && tax[2] >= TaxScaleVersion) return;
+        int count = tax.Length >= 2 ? Math.Max(1, tax[1]) : 4;
+        options["option_tax_level"] = new[] { UpgradeTaxLevelIndex(tax[0]), count * 2 - 1, TaxScaleVersion };
+    }
+
     public TaxLevel MaxTaxLevel()
     {
         TaxLevel max = TaxLevel.High;
@@ -556,6 +576,7 @@ public static class RegimeManager
         }
         regime.bureau_config = bc;
         regime.options ??= new Dictionary<string, int[]>();
+        Regime.UpgradeTaxOption(regime.options);
         if (!regime.options.ContainsKey("option_succession_law"))
         {
             regime.options["option_succession_law"] = new[] { 0, Enum.GetValues(typeof(SuccessionLawType)).Length };

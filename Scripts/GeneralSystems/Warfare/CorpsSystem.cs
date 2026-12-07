@@ -141,6 +141,7 @@ public static partial class CorpsSystem
         MarchRates.Clear();
         MarchBlocked.Clear();
         PathFailures.Clear();
+        Pockets.Clear();
         EmbarkRetry.Clear();
         GrantRatio.Clear();
         MemberGaps.Clear();
@@ -2439,6 +2440,59 @@ public static partial class CorpsSystem
         return enclosed;
     }
 
+    // 终点围在一小片从地形上走不出来的地里(城心四面都是山脊、城区伸进海里的那一块、山间的小盆地)，出发地在外面：到不了。
+    // 原版把这种地方也算同一片陆地(见 SameLand)，以前每回都要把外面搜满 MaxPathSearch、再不加重搜一遍才知道，
+    // 一次十几到几十毫秒，一趟里几支军赶上就是一下卡顿(2026-12-07 核心实测：行军寻路的耗时三成到七成花在这上面，
+    // 到不了的终点几乎全围在六十块以内)。
+    // 只看地形、海面、交界(不分哪一家；城墙、无人区另有 Enclosed、WildernessPassage.Reachable)：找了 PocketCheckAfter 块还没到时，
+    // 从终点往回走至多 PocketSearch 块；走遍了的记下这一小片，PathRetrySeconds 内同一终点不再重走
+    // (同失败重寻的间隔：其间修了路线、筑了城的，到时候就知道)
+    private const int PocketCheckAfter = 256, PocketSearch = 128;
+    private static readonly Dictionary<int, (double at, HashSet<int> zones)> Pockets = new();
+    private static readonly HashSet<int> PocketSeen = new();
+    private static readonly Queue<TileZone> PocketQueue = new();
+
+    private static bool Pocketed(TileZone from, TileZone to)
+    {
+        double now = World.world.getCurWorldTime();
+        if (!Pockets.TryGetValue(to.id, out var pocket) || now < pocket.at || now - pocket.at >= PathRetrySeconds)
+        {
+            if (Pockets.Count > 2048) Pockets.Clear();
+            Pockets[to.id] = pocket = (now, PocketAround(to));
+        }
+        if (pocket.zones == null || pocket.zones.Contains(from.id)) return false;
+        // 出发地自己在海面、不可通行的地块上(往回走时不算进这一片)而紧挨着这一片的：走得进去
+        foreach (TileZone next in from.neighbours_all ?? Array.Empty<TileZone>())
+            if (next != null && pocket.zones.Contains(next.id) && TerrainSystem.Crossable(from, next)) return false;
+        return true;
+    }
+
+    // 从终点往回能走到的地块(连终点自己)；超过 PocketSearch 块(不是一小片)返回 null
+    private static HashSet<int> PocketAround(TileZone to)
+    {
+        PocketSeen.Clear();
+        PocketQueue.Clear();
+        PocketSeen.Add(to.id);
+        PocketQueue.Enqueue(to);
+        while (PocketQueue.Count > 0)
+        {
+            TileZone zone = PocketQueue.Dequeue();
+            foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
+            {
+                if (next == null || PocketSeen.Contains(next.id)) continue;
+                if (TerrainSystem.Impassable(next) || SeaRegionSystem.IsSea(next) || !TerrainSystem.Crossable(zone, next)) continue;
+                if (PocketSeen.Count >= PocketSearch)
+                {
+                    PocketQueue.Clear();
+                    return null;
+                }
+                PocketSeen.Add(next.id);
+                PocketQueue.Enqueue(next);
+            }
+        }
+        return new HashSet<int>(PocketSeen);
+    }
+
     private static List<int> FindPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side = null)
     {
         List<int> path = SearchPath(from, to, arm, side, ForeignStep, EnemyStep, 1f);
@@ -2495,6 +2549,7 @@ public static partial class CorpsSystem
         BeginPathPass();
         PathReach(from, 0f, -1);
         PathOpen.Add((0f, from));
+        bool pocketChecked = false;
         while (PathOpen.Count > 0 && _pathClosedCount < MaxPathSearch)
         {
             TileZone zone = PopMin(PathOpen);
@@ -2502,6 +2557,16 @@ public static partial class CorpsSystem
             if (PathClosed(zone)) continue;
             _pathClosed[zone.id] = _pathPass;
             _pathClosedCount++;
+            // 找了一阵还没到：终点围在一小片走不出来的地里就不必再找(见 Pocketed)
+            if (!pocketChecked && _pathClosedCount >= PocketCheckAfter)
+            {
+                pocketChecked = true;
+                if (Pocketed(from, to))
+                {
+                    PathOpen.Clear();
+                    return null;
+                }
+            }
             float here = _pathCost[zone.id];
             foreach (TileZone neighbour in zone.neighbours_all ?? Array.Empty<TileZone>())
             {

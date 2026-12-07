@@ -462,6 +462,8 @@ public static class KingdomExtension
         // 以前不存，读一次档全部回到模板默认：律令制默认有外交权、科举选任，州郡、封国全被判成军府
         public Dictionary<string, int> saved_regime_options;
         public RegimeType saved_regime_options_type;
+        // 存的税级是哪一种编号：0 旧四级，Regime.TaxScaleVersion 七级(见 TaxLevel)
+        public int saved_tax_scale;
         // 野战军饷按月开票的尾数(见 CorpsSystem.PayUpkeep)
         public double corps_upkeep_carry;
         // 战时多出来的军饷的月结尾数(见 CorpsSystem.PayUpkeep，记"战争开支")
@@ -2341,11 +2343,20 @@ public static class KingdomExtension
                 case TaxLevel.None:
                     rate = 0.0f;
                     break;
+                case TaxLevel.VeryLow:
+                    rate = baseTax * 0.5f;
+                    break;
                 case TaxLevel.Low:
                     rate = baseTax;
                     break;
+                case TaxLevel.LowMedium:
+                    rate = baseTax + 0.1f;
+                    break;
                 case TaxLevel.Medium:
                     rate = baseTax + 0.2f;
+                    break;
+                case TaxLevel.MediumHigh:
+                    rate = baseTax + 0.3f;
                     break;
                 case TaxLevel.High:
                     rate = baseTax + 0.4f;
@@ -2530,7 +2541,9 @@ public static class KingdomExtension
                 foreach (var pair in ed.saved_regime_options)
                     if (pair.Key != "option_succession_law" && regime.options.TryGetValue(pair.Key, out int[] option) &&
                         option != null && option.Length > 0)
-                        option[0] = pair.Value;
+                        option[0] = pair.Key == "option_tax_level" && ed.saved_tax_scale < Regime.TaxScaleVersion
+                            ? Regime.UpgradeTaxLevelIndex(pair.Value)
+                            : pair.Value;
             ed.saved_regime_options = null;
         }
         // 旧档里游牧政体的税级可能是中、高(那时游牧也给四档)，读档压回可选的最高档：真游牧"低"，
