@@ -14,9 +14,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   统一王朝(有帝国核心)的核心首都落到别国手里满 LostYears 年，始终没能夺回，
 //   国号前加方位——按现今都城在旧都的哪个方向：在南称"南"、在东称"东"……；
 //   原来的前缀(如"大")先记下，日后收复旧都就去掉方位、恢复原称。每年检查一次(见 CityPatch 的年度扫描)。
-// 西方封建帝国不加方位(用户 2026-12-07 选"降为王国"：波兰帝国丢了波兰、都城迁到伏尔加还叫波兰帝国、还称神圣罗马)：
-//   称帝法理的首府落到帝国之外满 WesternLostYears 年没收回，帝号不保，帝国解散、核心国退回王国，成员各自独立，
-//   十年内不再称帝(沿用称帝失败的冷却)；之后够格再照常称帝。
+// 西方封建帝国不加方位，按现都城所在的法理称呼(用户 2026-12-08 "西方封建丢失了法理土地就只能按照当前首都的法理来称呼"，
+//   取代 12-07 的"失称帝法理首府满十年降为王国")：都城不在称帝法理里，国号改用都城所在的帝国法理名；那个名已有别国在用、
+//   或都城不在任何正式帝国法理里，用都城所在的王国法理名。只改国号，称帝法理不改绑。都城搬回称帝法理就改回原号。
+//   持普世之名的(名号随天下，见 RealmNamingSystem.Universal)、玩家自定国名的不动。
 public static class CapitalLossNamingSystem
 {
     private const int LostYears = 50;
@@ -50,7 +51,7 @@ public static class CapitalLossNamingSystem
         if (core == null || core.isRekt() || core.capital == null) return;
         if (WesternFeudal(empire))
         {
-            CheckWesternLoss(empire, core, now);
+            CheckWesternCapital(empire, core);
             return;
         }
         if (core.HasCustomCountryNaming()) return;
@@ -91,46 +92,63 @@ public static class CapitalLossNamingSystem
             LostYears, empire.GetEmpireFullName()), core);
     }
 
-    public const int WesternLostYears = 10;
-
     // 西方的封建制帝国(核心国是封建制)
     private static bool WesternFeudal(Empire empire) =>
         RealmNamingSystem.IsWestern(empire) && empire.CoreKingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Feudalism;
 
-    // 西方封建帝国失称帝法理首府满 WesternLostYears 年：降为王国(见文件头)
-    private static void CheckWesternLoss(Empire empire, Kingdom core, double now)
+    // 按现都城所在的法理称呼(见文件头)
+    private static void CheckWesternCapital(Empire empire, Kingdom core)
     {
-        City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
-        if (oldCapital == null || oldCapital.isRekt()) return;
         EmpireData data = empire.data;
-        if (oldCapital.kingdom != null && oldCapital.kingdom.GetEmpire() == empire)
+        if (core.HasCustomCountryNaming() || RealmNamingSystem.HoldsUniversal(empire)) return;
+        EmpireCore bound = EmpireCoreManager.Get(empire);
+        City capital = core.capital;
+        if (bound == null || capital == null || capital.isRekt()) return;
+        EmpireCore capitalCore = capital.GetEmpireCore();
+        bool home = capitalCore == bound;
+        string current = empire.GetEmpireName();
+        if (home)
         {
-            data.core_capital_lost_since = -1d;
+            if (string.IsNullOrWhiteSpace(data.capital_named_before)) return;
+            string restore = data.capital_named_before;
+            data.capital_named_before = "";
+            if (string.Equals(restore, current, StringComparison.Ordinal)) return;
+            Rename(empire, core, restore, "western_capital_name_restored", capital);
             return;
         }
-        if (data.core_capital_lost_since < 0d || now < data.core_capital_lost_since)
+        string target = null;
+        if (capitalCore != null && RealmNamingSystem.IsFormalCore(capitalCore))
         {
-            data.core_capital_lost_since = now;
-            return;
+            string coreName = RealmNamingSystem.CoreName(capitalCore);
+            Empire holder = RealmNamingSystem.HolderOf(capitalCore, empire);
+            if (!string.IsNullOrWhiteSpace(coreName) && holder == null && !NameTaken(coreName, empire)) target = coreName;
         }
-        int years = Date.getYearsSince(data.core_capital_lost_since);
-        if (years < WesternLostYears) return;
-        string text = string.Format(LM.Get("western_core_lost_downgrade"), empire.GetEmpireFullName(), oldCapital.GetCityName(),
-            years, core.GetKingdomName());
+        if (target == null)
+        {
+            string titleName = EmpireCoreManager.NormalizeCoreName(capital.GetTitle()?.data?.name);
+            if (!string.IsNullOrWhiteSpace(titleName) && !NameTaken(titleName, empire)) target = titleName;
+        }
+        if (string.IsNullOrWhiteSpace(target) || string.Equals(target, current, StringComparison.Ordinal)) return;
+        if (string.IsNullOrWhiteSpace(data.capital_named_before)) data.capital_named_before = current;
+        Rename(empire, core, target, "western_capital_name_changed", capital);
+    }
+
+    // 别的现存帝国已用这个国号
+    private static bool NameTaken(string name, Empire except) =>
+        ModClass.EMPIRE_MANAGER.Any(other => other?.data != null && other != except && !other.isRekt() && !other.IsArchived() &&
+                                             string.Equals(other.GetEmpireName(), name, StringComparison.Ordinal));
+
+    private static void Rename(Empire empire, Kingdom core, string name, string key, City capital)
+    {
+        string before = empire.GetEmpireFullName();
+        empire.SetEmpireName(name, preserveEmpireType: true);
+        string after = empire.GetEmpireFullName();
+        if (string.Equals(before, after, StringComparison.Ordinal)) return;
+        string text = string.Format(LM.Get(key), before, capital.GetCityName(), after);
         empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: core.id);
         TranslateHelper.LogMajor(text, core);
-        if (empire.EmperorPerson.Exists) empire.EmperorPerson.Note(text);
-        foreach (Kingdom member in empire.kingdoms_hashset.ToList())
-        {
-            if (member == null || member == core || member.isRekt()) continue;
-            var regime = member.GetRegime();
-            regime?.SetAllowDiplomacy(true);
-            regime?.SetAllowSupportCenterArmy(false);
-        }
-        core.GetOrCreate().empire_formation_failed_timestamp = World.world.getCurWorldTime();
-        FiscalDiagnostics.Count("西方失法理降王国");
-        LogService.LogInfo($"[EmpireCraft][失都] {empire.GetEmpireFullName()} 失 {oldCapital.GetCityName()} {years} 年，降为王国 {core.GetKingdomName()}");
-        ModClass.EMPIRE_MANAGER.dissolveEmpire(empire);
+        FiscalDiagnostics.Count("西方都城改号");
+        LogService.LogInfo($"[EmpireCraft][都城改号] {before} → {after}(都城 {capital.GetCityName()})");
     }
 
     // 南明结成(见 SouthernRetreatSystem)：京师已失、朝廷在别处，不等五十年当场冠方位；收复京师照旧去掉(见 Check)
