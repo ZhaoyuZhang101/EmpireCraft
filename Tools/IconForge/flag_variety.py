@@ -378,10 +378,10 @@ def lay(f, layout, a, b, c=None):
 # 每个文化：旗形池、构图池、色池(深/浅)、纹样画法(按落点和种子画，返回纹样签名)
 
 def huaxia_charge(f, cx, cy, size, ink, ground, rnd, name):
-    ch = seal_char(name)
-    # 国号里有篆书字库收的字：写字的占十份(别的纹样十三份)，连五德牙旗算上约一半的旗有字(原来三份；同 FlagAncient.HuaxiaCharge)
-    kind = rnd.choice((["glyph"] * 10 if ch else []) + ["constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon",
-                                                                     "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi"])
+    ch = seal_char(name) or next((c for c in name if sf.has(c)), None)
+    # 华夏古旗一律写国号(2026-12-08，同 FlagAncient.HuaxiaCharge)：篆书字库一个字都没收的国号才用纹样
+    kind = "glyph" if ch else rnd.choice(["constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon",
+                                          "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi"])
     s = size
     if kind == "glyph":
         holder = rnd.choice(["ring", "seal", "none"])

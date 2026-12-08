@@ -179,6 +179,33 @@ public static class FlagAncient
         return null;
     }
 
+    // 华夏古代色池连同旧金、骨白、朱、墨(华夏立宪以后的新式国旗把颜色换成这里头最近的，见 FlagForge)
+    public static int[] HuaxiaPalette()
+    {
+        List<int> all = new(Cultures["华夏"].Colours) { GOLD, BONE, RED_SUN, INK_BLACK };
+        return all.ToArray();
+    }
+
+    // 与旗底明暗差得开的一色(没有就照底色深浅给骨白或墨)
+    private static int Contrasting(int ground, PyRandom rnd, int[] pool, params int[] extra)
+    {
+        List<int> picks = new();
+        foreach (int c in pool)
+            if (Math.Abs(Lum(c) - Lum(ground)) > 0.22 && c != ground) picks.Add(c);
+        foreach (int c in extra)
+            if (Math.Abs(Lum(c) - Lum(ground)) > 0.22 && c != ground) picks.Add(c);
+        return picks.Count > 0 ? rnd.Choice(picks) : IsDark(ground) ? BONE : INK_BLACK;
+    }
+
+    // 退一步：国号里篆书字库收了的任何一个字(大、国、朝、王也算)
+    public static char? AnySealChar(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        foreach (char ch in name)
+            if (FlagKit.HasSeal(ch)) return ch;
+        return null;
+    }
+
     // ───────── 程序生成的纹样 ─────────
     private static void Constellation(FlagArt f, double cx, double cy, double s, int color, PyRandom rnd)
     {
@@ -318,21 +345,42 @@ public static class FlagAncient
 
     private static string HuaxiaCharge(FlagArt f, double cx, double cy, double size, int ink, int ground, PyRandom rnd, string name)
     {
-        char? ch = SealChar(name);
-        List<string> pool = new();
-        // 国号里有篆书字库收的字：写字的占十份(别的纹样十三份)，连五德牙旗算上约一半的旗有字(用户 2026-12-01 嫌华夏旗"很少出现文字"，原来三份)
-        if (ch.HasValue) for (int i = 0; i < 10; i++) pool.Add("glyph");
-        pool.AddRange(new[] { "constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon", "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi" });
-        string kind = rnd.Choice(pool);
+        // 华夏古旗一律写国号(用户 2026-12-08 "华夏国旗改为百分百使用汉字旗，立宪后改用图案")：先挑不是大/国/朝/王的字，
+        // 没有就退一步用这几个字，篆书字库一个字都没收的国号才用纹样
+        char? ch = SealChar(name) ?? AnySealChar(name);
+        List<string> pool = new() { "constellation", "trigram", "ding", "bi", "yue", "sunmoon", "dragon", "bagua", "dipper", "sanchen", "sanchen", "longqi", "longqi" };
+        string kind = ch.HasValue ? "glyph" : rnd.Choice(pool);
         double s = size;
         switch (kind)
         {
             case "glyph":
             {
-                string holder = rnd.Choice(new[] { "ring", "seal", "none" });
-                if (holder == "ring" && s > 0.6) f.Disc(cx, cy, 14 * s, ink, ground);
-                else if (holder == "seal" && s > 0.6) f.Seal(cx, cy, 13 * s, ink, ground);
-                f.SealGlyph(ch.Value, cx, cy + 0.4, holder != "none" ? 23 * s : 28 * s, ink);
+                // 一律写字以后配色单调(用户 2026-12-08 "改后的配色怎么更单调了")：字底多一半是色地——
+                // 朱印(方)、色地圆，从华夏色池与朱、骨白里挑一色与旗底明暗差得开的作底，字换成与字底对比的颜色；
+                // 不加底的字也不只金与墨，旗底深的可写骨白，浅的可写朱
+                string holder = rnd.Choice(new[] { "ring", "seal", "none", "stamp", "stamp", "stamp", "round", "round", "round" });
+                if (s <= 0.6 && holder != "none") holder = "plain";
+                int glyphInk = ink;
+                if (holder is "stamp" or "round")
+                {
+                    int fill = Contrasting(ground, rnd, Cultures["华夏"].Colours, RED_SUN, RED_SUN, RED_SUN, RED_SUN, BONE, BONE, BONE, C("#2E6A5E"), C("#22284E"));
+                    glyphInk = IsDark(fill) ? rnd.Choice(new[] { GOLD, BONE, BONE }) : rnd.Choice(new[] { INK_BLACK, DRAGON_LINE, RED_SUN });
+                    if (Math.Abs(Lum(glyphInk) - Lum(fill)) < 0.3) glyphInk = IsDark(fill) ? BONE : INK_BLACK;
+                    if (holder == "stamp") f.Seal(cx, cy, 13 * s, glyphInk, fill);
+                    else f.Disc(cx, cy, 14 * s, glyphInk, fill);
+                }
+                else
+                {
+                    if (holder != "plain" && rnd.Random() < 0.7)
+                    {
+                        int alt = IsDark(ground) ? BONE : RED_SUN;
+                        if (Math.Abs(Lum(alt) - Lum(ground)) > 0.3) glyphInk = alt;
+                    }
+                    if (holder == "ring") f.Disc(cx, cy, 14 * s, glyphInk, ground);
+                    else if (holder == "seal") f.Seal(cx, cy, 13 * s, glyphInk, ground);
+                }
+                bool framed = holder is "ring" or "seal" or "stamp" or "round";
+                f.SealGlyph(ch.Value, cx, cy + 0.4, framed ? 23 * s : 28 * s, glyphInk);
                 break;
             }
             case "constellation": Constellation(f, cx, cy, 34 * s, ink, rnd); break;
@@ -713,6 +761,7 @@ public static class FlagAncient
         List<string> sig = new();
         foreach (Spot spot in spots)
         {
+            if (FlagArt.NoCharge) continue;
             if (spot.Stars)
             {
                 f.Focus(AW / 2.0, AH / 2.0, 26);

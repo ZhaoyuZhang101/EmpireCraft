@@ -92,6 +92,8 @@ public static class KingdomFlagSystem
         Kingdom realm = FlagRealm(kingdom);
         if (realm?.data == null || TribalFissionService.IsTribal(kingdom) || RegimeManager.IsPrimitive(realm.GetRegime()?.type)) return null;
         string civ = CivOf(CultureService.GetRealmCulture(realm));
+        // 游牧入主后朝廷用了汉制(兼用、从俗两条路线)：照华夏挂汉字旗；分治的照本族旧制，旗也照旧
+        if (civ == "游牧" && Sinicized(realm)) civ = "华夏";
         if (civ == null || !EnsureKit()) return null;
         Data.FlagState state = realm.GetOrCreate().flag_state ??= new Data.FlagState();
         long realmSeed = realm.data.id;
@@ -106,13 +108,46 @@ public static class KingdomFlagSystem
             spec.Stage = FlagStage.Modern;
             spec.Ideology = IdeologyNames.TryGetValue(IdeologyFamilies.StateIdeology(realm), out string name) ? name : "中间派";
         }
-        else if (civ == "华夏" && EmpireLaw.EmpireLawSystem.GetEraTier(realm) >= 7) spec.Stage = FlagStage.Transition;   // 工业时代起
+        // 华夏立宪以后(有了宪法)改挂图案旗(三辰旗、龙旗)，之前一律汉字旗(用户 2026-12-08；以前工业时代起就换)
+        else if (civ == "华夏" && ConstitutionSystem.HasConstitution(realm.GetEmpire())) spec.Stage = FlagStage.Transition;
         else spec.Stage = FlagStage.Ancient;
         if (spec.Stage == FlagStage.Ancient && (newDynasty || !Signatures.ContainsKey(realmSeed))) Separate(spec, state, newDynasty);
+        spec.Canton = CantonOf(realm);
         Note(state, spec);
         if (LastSpecs.Count > 4000) LastSpecs.Clear();
         LastSpecs[kingdom.data.id] = spec;
         return spec;
+    }
+
+    // 傀儡国、属地(保护国、自治领、托管地、租借地、总督府)左上角挂宗主国的旗；宗主自己也是傀儡、属地的，只挂宗主本身那面
+    [global::System.ThreadStatic] private static int cantonDepth;
+
+    private static FlagSpec CantonOf(Kingdom realm)
+    {
+        Kingdom lord = PuppetStateSystem.Master(realm) ?? ColonySystem.MetropoleOf(realm);
+        if (lord?.data == null || lord == realm || lord.isRekt() || cantonDepth > 0) return null;
+        cantonDepth++;
+        try
+        {
+            FlagSpec spec = SpecOf(lord);
+            if (spec == null) return null;
+            spec = spec.Copy();
+            spec.Canton = null;
+            return spec;
+        }
+        finally
+        {
+            cantonDepth--;
+        }
+    }
+
+    // 游牧入主的复合帝国，朝廷走兼用或从俗、照华夏一系的制度
+    private static bool Sinicized(Kingdom realm)
+    {
+        Empire empire = realm.GetEmpire();
+        if (empire?.CoreKingdom != realm || !CompositeEmpireService.IsComposite(empire)) return false;
+        if (CompositeEmpireService.GetRoute(empire) == CompositeEmpireService.RouteDual) return false;
+        return InstitutionSystem.GetCultureLine(CompositeEmpireService.GetCourtCulture(empire) ?? "") is "Huaxia" or "Aosong";
     }
 
     private static bool UpdateDynasty(Kingdom realm, Data.FlagState state, bool accession, SpecificClan previousHouse)

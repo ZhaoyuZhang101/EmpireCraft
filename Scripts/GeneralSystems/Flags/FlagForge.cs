@@ -24,8 +24,12 @@ public sealed class FlagSpec
     public string Ideology = "中间派";
     public int Virtue;          // 五德 0 木 1 火 2 土 3 金 4 水
     public int Shift;           // 与同文化别国撞了时往后错开的号
+    public FlagSpec Canton;     // 傀儡、属地：左上角挂的宗主国旗(照英国属地旗)；没有为空
 
-    public string Key => Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift;
+    public FlagSpec Copy() => (FlagSpec)MemberwiseClone();
+
+    public string Key => Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift +
+                         (Canton == null ? "" : "|c:" + Canton.Key);
 
     public long DesignSeed => ((Realm * 1000003L + Dynasty * 7919L) & 0x3FFFFFFFFFFFL) + Shift * 104729L;
 }
@@ -34,14 +38,56 @@ public static class FlagForge
 {
     public static bool Supports(string civ) => FlagAncient.Cultures.ContainsKey(civ);
 
-    // 华夏古代用哪一种：0 本文化抽的旗，1 五德牙旗，2 古龙旗
+    // 华夏古代用哪一种：0 本文化抽的旗(写国号)，1 五德牙旗(大书国号)。古龙旗不写字，立宪以后才挂(见 KingdomFlagSystem 的新式旗)
     private static int HuaxiaAncientKind(FlagSpec s)
     {
         double roll = new PyRandom(s.DesignSeed + 11).Random();
-        return roll < 0.7 ? 0 : roll < 0.9 ? 1 : 2;
+        return roll < 0.75 ? 0 : 1;
     }
 
+    // 成品旗；傀儡、属地在左上角叠上宗主国旗(用户 2026-12-08 "傀儡国的话右上角加上宗主国的旗帜""参考英国"，问答定左上角、傀儡和属地)。
+    // 底稿(Sheet)、圆徽(Badge)借这里成图时不叠：那时 Captured 记的是本国旗，叠了宗主的会被宗主旗顶掉
     public static FlagImage Flag(FlagSpec s)
+    {
+        bool canton = s.Canton != null && !FlagArt.BadgeMode;
+        if (!canton) return Draw(s);
+        FlagCanvas full = Grab(s, false), bare = Grab(s, true);
+        FlagFinish.Replace = full != null && bare != null ? FlagFinish.Fly(full, bare) : null;
+        FlagImage img;
+        try
+        {
+            img = Draw(s);
+        }
+        finally
+        {
+            FlagFinish.Replace = null;
+        }
+        if (img == null) return null;
+        FlagImage lord = Draw(s.Canton);
+        if (lord != null) FlagFinish.Canton(img, lord);
+        return img;
+    }
+
+    // 照常画一遍(或不画主纹画一遍)，只取画布不成图
+    private static FlagCanvas Grab(FlagSpec s, bool noCharge)
+    {
+        FlagFinish.Grab = true;
+        FlagArt.NoCharge = noCharge;
+        FlagFinish.Captured = null;
+        try
+        {
+            Draw(s);
+            return FlagFinish.Captured;
+        }
+        finally
+        {
+            FlagFinish.Grab = false;
+            FlagArt.NoCharge = false;
+            FlagFinish.Captured = null;
+        }
+    }
+
+    private static FlagImage Draw(FlagSpec s)
     {
         if (!Supports(s.Civ)) return null;
         switch (s.Stage)
@@ -49,9 +95,24 @@ public static class FlagForge
             case FlagStage.Modern:
                 return FlagModern.Flag(FlagModern.CivNation(s.Civ, s.Realm * 31 + s.Shift), Ideology(s));
             case FlagStage.Transition when s.Civ == "华夏":
-                return new PyRandom(s.DesignSeed + 5).Random() < 0.5
-                    ? FlagModern.SanchenFlag(s.Virtue, s.DesignSeed)
-                    : FlagModern.DragonFlag(s.Virtue, s.DesignSeed, false);
+            {
+                // 立宪以后：三辰旗、龙旗之外，三成多挂华夏新式国旗(白日、嘉禾、星环、横带这一套，帝制挂王室徽)，
+                // 免得满图只有五德那五色(用户 2026-12-08 嫌配色单调)；三种都用古代配色、套旧铜调(用户 "立宪旗帜用古代配色")
+                double roll = new PyRandom(s.DesignSeed + 5).Random();
+                if (roll < 0.33) return FlagModern.SanchenFlag(s.Virtue, s.DesignSeed, true);
+                if (roll < 0.62) return FlagModern.DragonFlag(s.Virtue, s.DesignSeed, true);
+                FlagFinish.ForceGrade = true;
+                FlagFinish.Remap = FlagAncient.HuaxiaPalette();
+                try
+                {
+                    return FlagModern.Flag(FlagModern.CivNation(s.Civ, s.Realm * 31 + s.Shift), "保守主义");
+                }
+                finally
+                {
+                    FlagFinish.ForceGrade = false;
+                    FlagFinish.Remap = null;
+                }
+            }
         }
         if (s.Civ == "华夏")
         {

@@ -23,6 +23,123 @@ public sealed class FlagImage
 public static class FlagFinish
 {
     public const int Canvas = 120;
+
+    // 左上角挂宗主国旗(照英国属地旗的样子)：宗主旗整面缩到本旗旗面的横竖各一半，铺在靠旗杆的上角，
+    // 右边、下边压一道深线与本旗隔开；宗主旗镂空处(三角旗、燕尾旗外)照旧露本旗
+    public static void Canton(FlagImage flag, FlagImage lord)
+    {
+        if (!Body(flag, out int fx0, out int fy0, out int fx1, out int fy1) || !Body(lord, out int lx0, out int ly0, out int lx1, out int ly1)) return;
+        int cw = Math.Max(4, (fx1 - fx0 + 1) / 2), ch = Math.Max(4, (fy1 - fy0 + 1) / 2);
+        int lw = lx1 - lx0 + 1, lh = ly1 - ly0 + 1;
+        for (int y = 0; y < ch; y++)
+            for (int x = 0; x < cw; x++)
+            {
+                int sx = lx0 + x * lw / cw, sy = ly0 + y * lh / ch;
+                int so = (sy * lord.Width + sx) * 4;
+                if (lord.Rgba[so + 3] < 128) continue;
+                int to = ((fy0 + y) * flag.Width + fx0 + x) * 4;
+                if (flag.Rgba[to + 3] < 128) continue;
+                flag.Rgba[to] = lord.Rgba[so];
+                flag.Rgba[to + 1] = lord.Rgba[so + 1];
+                flag.Rgba[to + 2] = lord.Rgba[so + 2];
+            }
+        // 隔线：一格(两像素)深色
+        for (int k = 0; k < 2; k++)
+        {
+            for (int y = 0; y < ch + 2; y++) Ink(flag, fx0 + cw + k, fy0 + y);
+            for (int x = 0; x < cw + 2; x++) Ink(flag, fx0 + x, fy0 + ch + k);
+        }
+    }
+
+    private static void Ink(FlagImage f, int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= f.Width || y >= f.Height) return;
+        int o = (y * f.Width + x) * 4;
+        if (f.Rgba[o + 3] < 128) return;
+        f.Rgba[o] = Outline >> 16 & 0xFF;
+        f.Rgba[o + 1] = Outline >> 8 & 0xFF;
+        f.Rgba[o + 2] = Outline & 0xFF;
+    }
+
+    // 主纹挪到右半边(用户 2026-12-08 "主纹往右挪"，照英国属地旗徽记在飞端)：full 照常画、bare 不画主纹，
+    // 两张不同的像素就是主纹连同它的圆底、盾底；底用 bare 的，主纹整块落到右半边(中心在七成处)，大了的缩到放得下。
+    // 主纹本来就在右半边、或这面旗没有分得出的主纹，回 null 照旧
+    public static FlagCanvas Fly(FlagCanvas full, FlagCanvas bare)
+    {
+        const int W = FlagCanvas.W, H = FlagCanvas.H;
+        int x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int i = y * W + x;
+                if (full.Rgb[i] == bare.Rgb[i] && full.Emblem[i] == bare.Emblem[i]) continue;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+        if (x1 < 0 || (x0 + x1) / 2.0 >= W * 0.6) return null;
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        double scale = Math.Min(1.0, Math.Min(W * 0.36 / bw, H * 0.8 / bh));
+        int tw = Math.Max(1, (int)(bw * scale)), th = Math.Max(1, (int)(bh * scale));
+        int tx0 = (int)(W * 0.7 - tw / 2.0), ty0 = (int)((y0 + y1) / 2.0 - th / 2.0);
+        tx0 = Math.Min(tx0, W - tw - 2 * R);
+        ty0 = Math.Max(0, Math.Min(ty0, H - th));
+        var moved = new FlagCanvas(0)
+        {
+            FocusX = (tx0 + tw / 2.0) / R, FocusY = (ty0 + th / 2.0) / R, FocusSpan = full.FocusSpan * scale,
+            BorderColor = full.BorderColor, Graded = full.Graded,
+        };
+        Array.Copy(bare.Rgb, moved.Rgb, bare.Rgb.Length);
+        Array.Copy(bare.Emblem, moved.Emblem, bare.Emblem.Length);
+        for (int y = 0; y < th; y++)
+            for (int x = 0; x < tw; x++)
+            {
+                int sx = x0 + Math.Min(bw - 1, (int)(x / scale)), sy = y0 + Math.Min(bh - 1, (int)(y / scale));
+                int s = sy * W + sx;
+                if (full.Rgb[s] == bare.Rgb[s] && full.Emblem[s] == bare.Emblem[s]) continue;
+                int t = (ty0 + y) * W + tx0 + x;
+                moved.Rgb[t] = full.Rgb[s];
+                moved.Emblem[t] = full.Emblem[s];
+            }
+        return moved;
+    }
+
+    // 按人眼的色差(红绿蓝加权)挑最近的一色
+    private static int Nearest(int c, int[] palette)
+    {
+        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF, best = palette[0];
+        double bestD = double.MaxValue;
+        foreach (int p in palette)
+        {
+            int dr = r - ((p >> 16) & 0xFF), dg = g - ((p >> 8) & 0xFF), db = b - (p & 0xFF);
+            double rm = (r + ((p >> 16) & 0xFF)) / 2.0;
+            double d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    // 旗面范围：不透明像素的外框(投影是半透明的，不算)
+    private static bool Body(FlagImage f, out int x0, out int y0, out int x1, out int y1)
+    {
+        x0 = y0 = int.MaxValue;
+        x1 = y1 = -1;
+        for (int y = 0; y < f.Height; y++)
+            for (int x = 0; x < f.Width; x++)
+                if (f.Rgba[(y * f.Width + x) * 4 + 3] >= 250)
+                {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+        return x1 >= x0 && y1 >= y0;
+    }
     private const int Outline = 0x0E0C0C;   // (14, 12, 12)
     private const int AW = FlagCanvas.AW, AH = FlagCanvas.AH, R = FlagCanvas.R;
 
@@ -154,14 +271,44 @@ public static class FlagFinish
     // ───────── 成图 ─────────
     // 排徽章时只要画好的画布，不成图
     [ThreadStatic] public static FlagCanvas Captured;
+    // 挂宗主国旗时(见 FlagForge.Flag)：Grab 只取画布不成图(边框、云头照画，不同于 BadgeMode)；Replace 成图时换用这张画布
+    [ThreadStatic] public static bool Grab;
+    [ThreadStatic] public static FlagCanvas Replace;
+    // 一律套古代的冷峻旧铜调(华夏立宪以后的旗用古代配色，见 FlagForge)
+    [ThreadStatic] public static bool ForceGrade;
+    // 成图前把画布上每种颜色换成这一组里最近的一色(近代旗式改用古代色池，见 FlagForge)；为空不换
+    [ThreadStatic] public static int[] Remap;
 
     private static FlagImage Build(FlagCanvas f, bool grade, int colors, bool[] shape, List<Extra> extras, bool formalEdges)
     {
+        if (ForceGrade)
+        {
+            grade = true;
+            colors = Math.Min(colors, 16);
+        }
+        if (Remap is { Length: > 0 } palette && !FlagArt.BadgeMode && !Grab)
+        {
+            Dictionary<int, int> near = new();
+            for (int i = 0; i < f.Rgb.Length; i++)
+            {
+                int c = f.Rgb[i];
+                if (!near.TryGetValue(c, out int to)) near[c] = to = Nearest(c, palette);
+                f.Rgb[i] = to;
+            }
+        }
         f.Graded = grade;
-        if (FlagArt.BadgeMode)
+        if (FlagArt.BadgeMode || Grab)
         {
             Captured = f;
             return null;
+        }
+        if (Replace != null)
+        {
+            Array.Copy(Replace.Rgb, f.Rgb, f.Rgb.Length);
+            Array.Copy(Replace.Emblem, f.Emblem, f.Emblem.Length);
+            f.FocusX = Replace.FocusX;
+            f.FocusY = Replace.FocusY;
+            f.FocusSpan = Replace.FocusSpan;
         }
         int n = AW * AH;
         double[] r = new double[n], g = new double[n], b = new double[n];

@@ -1003,6 +1003,7 @@ public static class FlagModern
                 break;
         }
         f.Focus(cx, cy, Math.Max(s * 1.5, 18));
+        if (FlagArt.NoCharge) return True(f);
         if (ground == null)
         {
             f.Ellipse(cx, cy, s * 0.62, s * 0.62, party, false);
@@ -1095,6 +1096,7 @@ public static class FlagModern
         };
         if (split && pos == "center") cy = AH * 0.4;
         f.Focus(cx, cy, 22 * sz);
+        if (!FlagArt.NoCharge)
         switch (shape)
         {
             case "sun": NomadSun(f, cx, cy, 5.5 * sz, ink); break;
@@ -1157,8 +1159,9 @@ public static class FlagModern
         if (split.HasValue) f.RawRect(0, 0, 13 * R, AH * R, split.Value);
         double cx = AW / 2.0 - 2 + (split.HasValue ? 5 : 0);
         f.Focus(cx, AH / 2.0, 32);
-        char? ch = FlagAncient.SealChar(name);
-        if (ch.HasValue)
+        char? ch = FlagAncient.SealChar(name) ?? FlagAncient.AnySealChar(name);
+        if (FlagArt.NoCharge) { }
+        else if (ch.HasValue)
         {
             if (sealFrame) f.Seal(cx, AH / 2.0, 14, trim, color);
             else f.Disc(cx, AH / 2.0, 15, trim, color);
@@ -1174,19 +1177,20 @@ public static class FlagModern
         return FlagFinish.Finish(f.Canvas, true);
     }
 
-    public static FlagImage SanchenFlag(int virtue, long seed)
+    // ancient：古代配色(五德旧色、旧金、朱、骨白，成图套旧铜调)；华夏立宪以后用它(用户 2026-12-08 "立宪旗帜用古代配色")
+    public static FlagImage SanchenFlag(int virtue, long seed, bool ancient = false)
     {
-        int field = WudeTrue[virtue].colour;
+        int field = ancient ? Wude[virtue].colour : WudeTrue[virtue].colour;
         PyRandom rnd = new(seed);
         bool lightField = Lum(field) > 0.55;
-        int star = lightField ? FlagColours["qing"] : FlagColours["gold"];
-        int sun = virtue != 1 ? FlagColours["red"] : FlagColours["gold"];
-        int moon = !lightField ? C("#FFFFFF") : FlagColours["qing"];
+        int star = ancient ? (lightField ? C("#2A0C0A") : GOLD) : lightField ? FlagColours["qing"] : FlagColours["gold"];
+        int sun = ancient ? (virtue != 1 ? C("#B8402A") : GOLD) : virtue != 1 ? FlagColours["red"] : FlagColours["gold"];
+        int moon = ancient ? (!lightField ? FlagArt.BONE : C("#2E5546")) : !lightField ? C("#FFFFFF") : FlagColours["qing"];
         FlagArt f = new(field);
         if (rnd.Random() < 0.5) f.Border(star, 1.0, 0.0);
         f.Focus(AW / 2.0, AH / 2.0, 36);
-        f.Sanchen(AW / 2.0, AH / 2.0, 40, sun, moon, star, field);
-        return True(f);
+        if (!FlagArt.NoCharge) f.Sanchen(AW / 2.0, AH / 2.0, 40, sun, moon, star, field);
+        return ancient ? FlagFinish.Finish(f.Canvas, true) : True(f);
     }
 
     // 龙旗：横龙戏珠，三角与长方两式；旗面随本朝五德色，古代(旧铜调)与过渡(原色)都可用
@@ -1202,7 +1206,8 @@ public static class FlagModern
         FlagArt f = new(field);
         if (shape == "pennant") f.Focus(AW * 0.3, AH * 0.45, 28);
         else f.Focus(AW * 0.5, AH * 0.5, 34);
-        if (shape == "pennant")
+        if (FlagArt.NoCharge) { }
+        else if (shape == "pennant")
         {
             f.Charge("dragon", dragon, C("#2A0C0A"), AW * 0.36, AH * 0.5, 24);
             f.Ellipse(AW * 0.12, AH * 0.24, 2.6, 2.6, pearl);

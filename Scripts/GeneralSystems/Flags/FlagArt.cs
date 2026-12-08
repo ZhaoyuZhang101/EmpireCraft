@@ -17,6 +17,8 @@ public sealed class FlagArt
 
     // 排徽章时重画一遍旗：方边框不画、只记颜色(徽章自己有一圈环)
     [ThreadStatic] public static bool BadgeMode;
+    // 只画底、不画主纹(挂宗主国旗时拿它与照常画的那一遍相减，得出主纹本身挪到右半边，见 FlagForge.Flag)
+    [ThreadStatic] public static bool NoCharge;
 
     // 主纹的落点与大小(格)：徽章的圆面对着它取；只认第一个
     public void Focus(double cx, double cy, double span)
