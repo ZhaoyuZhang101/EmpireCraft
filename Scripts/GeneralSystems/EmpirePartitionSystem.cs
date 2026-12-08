@@ -50,6 +50,9 @@ public static class EmpirePartitionSystem
 
     #region 查询
 
+    // 世界法则「禁止帝国」开着：分治、分立、另立都会另起一个帝国，一概不走(用户 2026-12-08 "世界法则不生效")
+    private static bool BanEmpire => EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled();
+
     public static Empire Twin(Empire empire)
     {
         long id = empire?.data?.partition_twin_id ?? -1L;
@@ -78,6 +81,7 @@ public static class EmpirePartitionSystem
 
     private static bool Eligible(Empire empire)
     {
+        if (BanEmpire) return false;
         Kingdom core = empire?.CoreKingdom;
         // 元首制(古典共和施行元首制，元首家传)同君主制可分治(用户 2026-10-20 定"罗马元首制也会分裂")，倍数读古典共和配置(×1)
         if (core == null || core.isRekt() || core.capital == null ||
@@ -204,6 +208,8 @@ public static class EmpirePartitionSystem
         Kingdom sourceCore = source.CoreKingdom;
         City capital = sourceCore?.capital;
         if (ruler?.data == null || ruler.isRekt() || !ruler.isAlive() || seat?.data == null || capital == null) return null;
+        // 禁止帝国：兜底，各处发起前已先问过(见 BanEmpire)
+        if (BanEmpire) return null;
         // 不许自立(见 SecessionGate)：分立先动了君主、城主，在这里先问
         if (SecessionGate.Forbids("东西分立", source.GetEmpireFullName())) return null;
         string side = Side(seat.city_center, capital.city_center);
@@ -532,7 +538,7 @@ public static class EmpirePartitionSystem
 
     private static bool CourtSplit(Empire empire, bool rival)
     {
-        if (empire?.data == null || empire.isRekt() || empire.IsArchived() || Twin(empire) != null) return false;
+        if (BanEmpire || empire?.data == null || empire.isRekt() || empire.IsArchived() || Twin(empire) != null) return false;
         Kingdom core = empire.CoreKingdom;
         City capital = core?.capital;
         PersonView khan = empire.EmperorPerson;
@@ -1054,7 +1060,7 @@ public static class EmpirePartitionSystem
 
     private static void Restore(Empire usurper, long clanId, string oldName, DynasticCycleSystem.Legacy legacy)
     {
-        if (usurper?.data == null || usurper.isRekt() || usurper.IsArchived() || Twin(usurper) != null) return;
+        if (BanEmpire || usurper?.data == null || usurper.isRekt() || usurper.IsArchived() || Twin(usurper) != null) return;
         Kingdom core = usurper.CoreKingdom;
         if (UnificationSystem.InGrace(core)) return;
         // 大分裂冷却里、土崩瓦解收束期内不另立(见 UpheavalGuard，用户 2026-10-21 选)：这一回作罢，不再顺延
@@ -1184,7 +1190,7 @@ public static class EmpirePartitionSystem
     // 那几条(见 Eligible)，这里单开一个口。两朝按都城的相对方位各加方位，立即交战。成了返回新的一朝
     public static Empire SplitRivalCourt(Empire source)
     {
-        if (source?.data == null || source.isRekt() || source.IsArchived() || Twin(source) != null) return null;
+        if (BanEmpire || source?.data == null || source.isRekt() || source.IsArchived() || Twin(source) != null) return null;
         City capital = source.CoreKingdom?.capital;
         PersonView emperor = source.EmperorPerson;
         if (capital == null || !emperor.Exists) return null;

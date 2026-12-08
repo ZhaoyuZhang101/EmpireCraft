@@ -965,6 +965,8 @@ public static class WildernessPlotSystem
     private static void Found(WildPlot plot)
     {
         if (CityOf(plot) != null || !Unlocked(plot, out _)) return;
+        // 关了原版「王国扩张」不自动设县建城(用户 2026-12-08 "世界法则不生效")
+        if (!WorldLawLibrary.world_law_kingdom_expansion.isEnabled()) return;
         TileZone seat = Zone(plot.seat);
         if (seat == null || seat.city != null || !HasGround(seat)) return;
         Kingdom founder = FounderOf(plot);
@@ -1002,6 +1004,8 @@ public static class WildernessPlotSystem
     // 县城到了每城地块上限领不下的放出县址(照旧归别的城)。放了返回 true
     private static bool Absorb(WildPlot plot, City city)
     {
+        // 「城市边界固定」开荒不并地、关了「王国扩张」不扩地：县城不再领开满的地块(用户 2026-12-08 "世界法则不生效")
+        if (!GrowAllowed) return false;
         bool grew = true;
         for (int guard = plot.zones.Count; grew && guard > 0 && !CityExpansionPatch.AtLimit(city); guard--)
         {
@@ -1021,6 +1025,9 @@ public static class WildernessPlotSystem
         Version++;
         return true;
     }
+
+    private static bool GrowAllowed =>
+        !CityTerritoryProtection.BordersFixed && WorldLawLibrary.world_law_kingdom_expansion.isEnabled();
 
     // 四邻有城的地(哪座城都算)
     private static bool TouchesCity(TileZone zone)
@@ -1048,7 +1055,7 @@ public static class WildernessPlotSystem
             WildPlot plot = PlotOf(zone);
             if (plot == null) return false;
             City city = CityOf(plot);
-            if (city != null && Touches(city, zone) && CityExpansionPatch.Reachable(zone, city) && !CityExpansionPatch.AtLimit(city))
+            if (GrowAllowed && city != null && Touches(city, zone) && CityExpansionPatch.Reachable(zone, city) && !CityExpansionPatch.AtLimit(city))
                 using (WildernessSystem.Settle())
                     city.addZone(zone);
             return true;

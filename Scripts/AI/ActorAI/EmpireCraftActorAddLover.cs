@@ -14,6 +14,8 @@ public class EmpireCraftActorAddLover:GameAIActorBase
 
     public override BehResult execute(Actor pActor)
     {
+        // 世界法则关了后宫：不纳妾、不与妾室生子(2026-12-08 用户：世界法则不生效)
+        if (!OfficeSelector.HaremAllowed) return BehResult.Continue;
         // 纯净地图(2026-12-03 7.6 收尾)：纳妾生育只走族谱(见 RoyalHouseSystem)，不按落成着的实体纳妾、与实体妃嫔生子
         // 古战接管的国照旧(君主还是原版实体)
         if (PureMapMode.Enabled && !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pActor)) return BehResult.Continue;

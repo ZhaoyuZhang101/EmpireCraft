@@ -31,7 +31,8 @@ public class DiplomacyManagerPatch : GamePatch
     public static bool get_alliance_target(Kingdom pKingdomStarter, ref Kingdom __result)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pKingdomStarter)) return true;
-        if (!FeudalVassalService.CanJoinAlliance(pKingdomStarter, null))
+        // 世界法则「禁止AI结盟」：原版建盟谋划挑对象时就拦(原版建盟是强制加入，不经 Alliance.canJoin)
+        if (!FeudalVassalService.CanJoinAlliance(pKingdomStarter, null) || DiplomacyLaws.AllianceBlocked)
         {
             __result = null;
             return false;

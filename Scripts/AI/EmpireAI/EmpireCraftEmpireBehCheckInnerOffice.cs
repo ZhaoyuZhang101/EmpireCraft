@@ -205,6 +205,12 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         {
             if (OfficeManager.Offices.TryGetValue(harem, out var value))
             {
+                // 世界法则中途关了后宫：在位妃嫔出缺(皇后是正妻，不动)，Select 关着法则时不会换人(2026-12-08 用户：世界法则不生效)
+                if (!OfficeSelector.HaremAllowed)
+                {
+                    if (value.officeType != 13 && value.GetHolder().Exists) value.RemoveActor();
+                    continue;
+                }
                 if (emperor.Alive)
                 {
                     Actor emperorBody = emperor.Body;

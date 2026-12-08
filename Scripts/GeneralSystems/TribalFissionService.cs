@@ -310,6 +310,8 @@ public static class TribalFissionService
     private static Empire Confederation(Kingdom head)
     {
         if (head.IsInEmpire() || ModClass.EMPIRE_MANAGER == null || EmpireFormationService.IsSubject(head)) return null;
+        // 禁止帝国：不结部落联盟(联盟就是帝国)，在退出同盟之前先问(用户 2026-12-08 "世界法则不生效")
+        if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         Alliance alliance = head.hasAlliance() ? head.getAlliance() : null;
         if (alliance != null)
         {
@@ -920,6 +922,8 @@ public static class TribalFissionService
     private static Empire Proclaim(Kingdom head)
     {
         if (head.IsInEmpire() || EmpireFormationService.IsSubject(head)) return null;
+        // 禁止帝国：不给独立部落立帝国，退出同盟之前先问(用户 2026-12-08 "世界法则不生效")
+        if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         if (head.hasAlliance()) head.getAlliance().leave(head);
         Empire empire = ModClass.EMPIRE_MANAGER.NewEmpire(head, allowCultureRival: true, suppressFoundingLog: true);
         if (empire == null || empire.isRekt()) return null;

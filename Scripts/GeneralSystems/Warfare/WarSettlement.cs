@@ -306,7 +306,7 @@ public static class WarSettlement
             case PeaceTermKind.Indemnity:
                 return PeaceTermRules.MoneyValue(loser, PeaceTermRules.IndemnityAmount(loser, claim.tier));
             case PeaceTermKind.Vassal:
-                return PeaceTermRules.Share(loser, PeaceTermRules.VassalShare);
+                return PeaceTermRules.Share(loser, SubjectRules.VassalShare(loser, buyer));
             case PeaceTermKind.Protectorate:
                 return PeaceTermRules.Share(loser, PeaceTermRules.ProtectorateShare);
             case PeaceTermKind.Install:
@@ -744,6 +744,8 @@ public static class WarSettlement
                 return (string.Format(LM.Get("peace_term_tribute"), WarCatalog.ResourceName(claim.resource)),
                     string.Format(LM.Get("settle_tag_grade"), WarObjective.Value(claim.resource ?? "")), "#7FD8EA");
             case PeaceTermKind.Vassal:
+                if (SubjectRules.SameTianxia(Loser(data), buyer))
+                    return (string.Format(LM.Get("peace_term_incorporate"), buyer?.GetKingdomName() ?? ""), null, null);
                 return (string.Format(LM.Get(buyer != null && FeudalVassalService.UsesFeudalVassals(buyer)
                     ? "peace_term_vassal_feudal" : "peace_term_vassal_tributary"), buyer?.GetKingdomName() ?? ""), null, null);
             case PeaceTermKind.Install:

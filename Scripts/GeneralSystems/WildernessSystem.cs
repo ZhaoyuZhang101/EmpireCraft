@@ -1476,6 +1476,8 @@ public static class WildernessSystem
 
     private static int Fill(int[] oldOf, int[] regionOf, City[] carved, City[] origins)
     {
+        // 开着「城市边界固定」开荒不并地：退出无人区的地块照旧空着(用户 2026-12-08 "世界法则不生效")
+        if (CityTerritoryProtection.BordersFixed) return 0;
         int size = _zones.Length;
         var open = new List<int>();
         for (int id = 0; id < size; id++)

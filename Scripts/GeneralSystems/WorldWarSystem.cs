@@ -99,7 +99,8 @@ public static class WorldWarSystem
                 Empire = empire,
                 Power = empire?.GetNationalPower() ?? kingdom.GetNationalPower(),
                 Modern = representative?.GetRegime()?.type == RegimeType.Modern ||
-                         !string.IsNullOrWhiteSpace(culture) && TechnologySystem.HasTech(culture, "industrialization")
+                         !string.IsNullOrWhiteSpace(culture) && !TechnologySystem.IsBeyondPremodern("industrialization") &&
+                         TechnologySystem.HasTech(culture, "industrialization")
             };
         }
         return blocs.Values.ToList();

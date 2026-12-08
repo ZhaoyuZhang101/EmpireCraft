@@ -134,6 +134,14 @@ public class ActorPatch : GamePatch
             prefix: new HarmonyMethod(GetType(), nameof(ShowWhisperTip)));
         new Harmony(nameof(SpawnSkeleton)).Patch(AccessTools.Method(typeof(ActionLibrary), nameof(ActionLibrary.spawnSkeleton)),
             prefix: new HarmonyMethod(GetType(), nameof(SpawnSkeleton)));
+        // 骷髅法则关着：诅咒尸变、亡灵法师灾害也不出骷髅(2026-12-08 用户：世界法则不生效)
+        new Harmony(nameof(TurnIntoSkeleton)).Patch(AccessTools.Method(typeof(ActionLibrary), nameof(ActionLibrary.turnIntoSkeleton)),
+            prefix: new HarmonyMethod(GetType(), nameof(TurnIntoSkeleton)));
+        new Harmony(nameof(SpawnNecromancer)).Patch(AccessTools.Method(typeof(DisasterLibrary), nameof(DisasterLibrary.spawnNecromancer)),
+            prefix: new HarmonyMethod(GetType(), nameof(SpawnNecromancer)));
+        // 社交法则关着：没有城的文明小人也停社交决策(setCity 那处只管进城的)(2026-12-08 用户：世界法则不生效)
+        new Harmony(nameof(RegisterDecisions)).Patch(AccessTools.Method(typeof(Actor), "registerDecisions"),
+            postfix: new HarmonyMethod(GetType(), nameof(RegisterDecisions)));
         LogService.LogInfo("角色补丁加载成功");
     }
 
@@ -225,6 +233,27 @@ public class ActorPatch : GamePatch
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pCaster)) return true;
         return EmpireCraftWorldLawLibrary.empirecraft_law_allow_skeleton.isEnabled();
+    }
+
+    public static bool TurnIntoSkeleton(BaseSimObject pTarget, ref bool __result)
+    {
+        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pTarget)) return true;
+        if (EmpireCraftWorldLawLibrary.empirecraft_law_allow_skeleton.isEnabled()) return true;
+        __result = false;
+        return false;
+    }
+
+    public static bool SpawnNecromancer() => EmpireCraftWorldLawLibrary.empirecraft_law_allow_skeleton.isEnabled();
+
+    public static void RegisterDecisions(Actor __instance)
+    {
+        if (EmpireCraftWorldLawLibrary.empirecraft_law_allow_social.isEnabled() || __instance?.decisions == null) return;
+        // 只管文明小人(动物的生育决策不停)
+        if (!__instance.isSapient() || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
+        foreach (var a in __instance.decisions)
+        {
+            if (a != null && BlockDecisions.Contains(a.id)) __instance.setDecisionState(a._index, false);
+        }
     }
 
     public static void IncreaseKills(Actor __instance)

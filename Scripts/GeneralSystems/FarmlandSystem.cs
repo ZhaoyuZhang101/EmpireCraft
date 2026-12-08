@@ -527,6 +527,8 @@ public static class FarmlandSystem
     private static int ClearHousing(City city, TileZone zone)
     {
         if (zone?.city != city || zone.tiles == null || city?.status == null) return 0;
+        // 「建筑不受损」开着民居不让位(用户 2026-12-08 "世界法则不生效")
+        if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy?.isEnabled() == true) return 0;
         int spare = city.status.housing_total - CityPopulationSystem.Households(city);
         if (spare <= 0) return 0;
         var houses = new HashSet<Building>();

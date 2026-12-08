@@ -398,6 +398,9 @@ public static class PeaceTable
                  PeaceTermKind.Mandate or PeaceTermKind.Puppet && WarlordEraSystem.Dependent(receiver)) ||
             (term.kind is PeaceTermKind.Vassal or PeaceTermKind.Install or PeaceTermKind.Protectorate && WarlordEraSystem.Dependent(giver)))
             return "peace_reason_dependent";
+        // 同一天下里不立傀儡、保护国、租借、托管("附庸/称臣"一项改为纳土归附，见 SubjectRules)
+        if (term.kind is PeaceTermKind.Puppet or PeaceTermKind.Protectorate or PeaceTermKind.Lease or PeaceTermKind.Mandate &&
+            SubjectRules.SameTianxia(giver, receiver)) return "peace_reason_same_tianxia";
         if (term.kind is PeaceTermKind.Protectorate or PeaceTermKind.Lease or PeaceTermKind.Mandate &&
             !ColonySystem.ColonialPower(receiver)) return "peace_reason_colonial_power";
         switch (term.kind)
@@ -497,7 +500,7 @@ public static class PeaceTable
             case PeaceTermKind.Tribute:
                 return Math.Max(WarPointRules.TributeFloor, PeaceTermRules.TributeValue(giver, Receiver(war, term), term.resource));
             case PeaceTermKind.Vassal:
-                return (int)Math.Round(realm * PeaceTermRules.VassalShare);
+                return (int)Math.Round(realm * SubjectRules.VassalShare(giver, Receiver(war, term)));
             case PeaceTermKind.Install:
                 return (int)Math.Round(realm * PeaceTermRules.InstallShare);
             case PeaceTermKind.Convert:
@@ -901,6 +904,8 @@ public static class PeaceTable
                     ? (LM.Get("peace_term_tribute_any"), null, null)
                     : (string.Format(LM.Get("peace_term_tribute"), WarCatalog.ResourceName(term.resource)), null, null);
             case PeaceTermKind.Vassal:
+                if (SubjectRules.SameTianxia(giver, receiver))
+                    return (string.Format(LM.Get("peace_term_incorporate"), receiver?.GetKingdomName() ?? ""), null, null);
                 return (string.Format(LM.Get(receiver != null && FeudalVassalService.UsesFeudalVassals(receiver)
                     ? "peace_term_vassal_feudal" : "peace_term_vassal_tributary"), receiver?.GetKingdomName() ?? ""), null, null);
             case PeaceTermKind.Install:

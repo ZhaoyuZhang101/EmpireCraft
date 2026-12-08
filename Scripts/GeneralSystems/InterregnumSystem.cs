@@ -92,9 +92,11 @@ public static class InterregnumSystem
             string ruler = region.RulerPerson().Name, seatName = region.capital.GetCityName();
             empire.leave(region, isLeave: false);
             Empire rival = null;
+            // 禁止帝国：强藩不据地称帝，只自立(下面按称帝不成走，用户 2026-12-08 "世界法则不生效")
             try
             {
-                rival = ModClass.EMPIRE_MANAGER.NewEmpire(region, allowCultureRival: true, forceNewCore: true);
+                if (!EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled())
+                    rival = ModClass.EMPIRE_MANAGER.NewEmpire(region, allowCultureRival: true, forceNewCore: true);
             }
             catch (Exception exception)
             {

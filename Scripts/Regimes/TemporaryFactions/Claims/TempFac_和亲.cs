@@ -34,7 +34,10 @@ public class TempFac_和亲 : TemporaryFaction
     // 谁能当目标、朝廷自己怎么挑写在 ClaimRules.json 的 target(见 ClaimTargetRules，政体编辑器的决议页可改)；这里只留决议自己的前提
     protected override bool TargetReady()
     {
-        return GetEmpire()?.CoreKingdom != null && OffCooldown();
+        // 世界法则「禁止AI和亲」「禁止AI通好」(神力推满的诉求放行，见 DiplomacyLaws.Forced)
+        return GetEmpire()?.CoreKingdom != null && OffCooldown() &&
+               !EmpireCraft.Scripts.GeneralSystems.DiplomacyLaws.MarriageBlocked &&
+               !EmpireCraft.Scripts.GeneralSystems.DiplomacyLaws.PactBlocked;
     }
 
     public override void Execute()

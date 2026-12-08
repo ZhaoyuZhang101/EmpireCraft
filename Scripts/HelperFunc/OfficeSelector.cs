@@ -15,6 +15,9 @@ namespace EmpireCraft.Scripts.HelperFunc;
 
 public static class OfficeSelector
 {
+    // 世界法则「后宫」：关了纳妃、后宫官位、虚拟妃嫔生育都不走(外戚按正妻/太后，不在此列)(2026-12-08 用户：世界法则不生效)
+    public static bool HaremAllowed => EmpireCraftWorldLawLibrary.empirecraft_law_allow_harem?.isEnabled() != false;
+
     public static bool IsPreferredOfficeCandidate(Actor actor, Kingdom kingdom)
     {
         if (actor == null) return false;

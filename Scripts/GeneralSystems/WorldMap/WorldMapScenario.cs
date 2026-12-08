@@ -736,6 +736,8 @@ public static class WorldMapScenario
                 WorldMapPerson person = people[i];
                 Actor actor = At(i);
                 if (!person.Spouse || actor == null && Record(i) == null) continue;
+                // 世界法则关了后宫：剧本妃嫔不记妾室(正妻照旧)，生母照认(2026-12-08 用户：世界法则不生效)
+                if (person.rel != "wife" && !OfficeSelector.HaremAllowed) continue;
                 try
                 {
                     Actor husband = person.of >= 0 ? At(person.of) : polity.founder;
@@ -817,6 +819,8 @@ public static class WorldMapScenario
     // 记成族谱人的妃嫔(没有实体)坐进妃位时才落成，没坐上的并回人口；坐不进的照旧只在族谱上(进不了妃位的后妃不生成实体)
     private static void SeatConsorts(Empire empire, List<(Actor actor, PersonalClanIdentity identity)> consorts)
     {
+        // 世界法则关了后宫：妃位不坐人(2026-12-08 用户：世界法则不生效)
+        if (!OfficeSelector.HaremAllowed) return;
         CenterOffice center = empire?.data?.centerOffice;
         if (center?.Harems == null) return;
         var free = center.Harems.Where(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) && office.officeType != 13 &&

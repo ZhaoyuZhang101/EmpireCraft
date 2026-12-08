@@ -286,6 +286,8 @@ public static class RoyalHouseSystem
     // 后宫添丁：每位妃嫔(活着、女子、16~45 岁、能生育)按自己的一年半一胎、每年 HaremBirthChance；正妻另算(见上)
     private static void TendHarem(Actor royal, int age, Actor wife)
     {
+        // 世界法则关了后宫：妃嫔(含没有实体的)都不再添丁(2026-12-08 用户：世界法则不生效)
+        if (!OfficeSelector.HaremAllowed) return;
         if (age > RoyalFatherAgeMax || Infertile(royal)) return;
         PersonalClanIdentity person = royal.GetPersonalIdentity();
         if (person?.concubines == null || person.concubines.Count == 0) return;
@@ -358,7 +360,8 @@ public static class RoyalHouseSystem
         if (Infertile(parent)) return false;
         double last = parent.virtual_last_birth;
         if (last >= 0d && World.world.getCurWorldTime() >= last && Date.getYearsSince(last) < BirthIntervalYears) return false;
-        bool harem = parent.concubines?.Count > 0;
+        // 关了后宫法则按常数上限(2026-12-08 用户：世界法则不生效)
+        bool harem = OfficeSelector.HaremAllowed && parent.concubines?.Count > 0;
         return LivingChildren(parent) < (harem ? HaremMaxChildren : MaxChildren);
     }
 
@@ -410,7 +413,8 @@ public static class RoyalHouseSystem
         double last = parent.GetOrCreate().last_royal_birth;
         if (last >= 0d && World.world.getCurWorldTime() >= last && Date.getYearsSince(last) < BirthIntervalYears) return false;
         // 虚拟子嗣也算(见 VirtualGenealogySystem.AddRoyalChild)；有后宫的上限放宽
-        bool harem = parent.GetPersonalIdentity()?.concubines?.Count > 0;
+        // 关了后宫法则按常数上限(2026-12-08 用户：世界法则不生效)
+        bool harem = OfficeSelector.HaremAllowed && parent.GetPersonalIdentity()?.concubines?.Count > 0;
         return LivingChildren(parent) < (harem ? HaremMaxChildren : MaxChildren);
     }
 

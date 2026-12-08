@@ -482,6 +482,8 @@ public static class WildernessDevelopmentSystem
     private static void Hand(TileZone zone, long by)
     {
         if (zone == null || zone.city != null || World.world == null || !Config.game_loaded || SmoothLoader.isLoading()) return;
+        // 「城市边界固定」开荒不并地、关了原版「王国扩张」不自动建城扩地：开满的地照旧空着(用户 2026-12-08 "世界法则不生效")
+        if (CityTerritoryProtection.BordersFixed || !WorldLawLibrary.world_law_kingdom_expansion.isEnabled()) return;
         try
         {
             if (WildernessPlotSystem.Claim(zone)) return;

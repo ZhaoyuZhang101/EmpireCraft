@@ -157,7 +157,11 @@ public static class ConstitutionalSuccessionSystem
                     body, heir.getName(), empire.GetEmpireFullName()), heir);
         }
         else if (!HasLivingDynasty(empire))
+        {
+            // 世界法则「停在近代以前」：不改共和，交回普通继承另立新君、君主制照旧(用户 2026-12-08 "世界法则不生效")
+            if (TechnologySystem.PremodernLocked) return false;
             RepublicSystem.ForceRepublicAfterDynastyExtinction(empire);
+        }
         else
         {
             // 宗室在世却没有能即位的成年人(都还年幼)：立年纪最长的宗室幼主，国政由议会/内阁代行(相当于摄政)，

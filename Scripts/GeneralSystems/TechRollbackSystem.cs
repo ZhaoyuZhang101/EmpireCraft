@@ -364,6 +364,12 @@ public static class TechRollbackSystem
             }
             if (lower == null)
             {
+                // 「建筑不受损」开着不销账上建筑(用户 2026-12-08 "世界法则不生效")
+                if (KeepBuildings)
+                {
+                    job.Kept += n;
+                    continue;
+                }
                 job.Removed += CityLedger.Remove(city, asset.id, zone, n);
                 continue;
             }
@@ -416,7 +422,8 @@ public static class TechRollbackSystem
         string tech = TechnologySystem.GetRequiredTechForBuilding(asset.id);
         if (tech == null || TechnologySystem.HasTech(culture, tech)) return;
         // 城心的公所、篝火不动：拆了城就没有城心(rolled_back 记着，读档也不会按它补科技)
-        if (asset.type == HallType || asset.type == BonfireType)
+        // 「建筑不受损」开着不拆不降级(用户 2026-12-08 "世界法则不生效")
+        if (asset.type == HallType || asset.type == BonfireType || KeepBuildings)
         {
             job.Kept++;
             return;
@@ -452,6 +459,9 @@ public static class TechRollbackSystem
         }
         else job.Removed++;
     }
+
+    private static bool KeepBuildings =>
+        EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy?.isEnabled() == true;
 
     private static void Remove(City city, Building building)
     {

@@ -175,6 +175,9 @@ public static class FeudalVassalService
             }
             return true;
         }
+        // 世界法则「禁止AI归附」「禁止AI外交(总)」：新立附庸一律在这里兜底(和平归附、战后立附庸、继承、各系统改附庸都经此)；
+        // 神力、终端玩家、剧本铺设放行(见 DiplomacyLaws.VassalLawForbids)
+        if (DiplomacyLaws.VassalLawForbids(lord, subject)) return false;
         // 神力放出的国保护期内原宗主、原帝国的核心收不得附庸，强制的也不行；打下来的、危急的照旧(见 MembershipCooldown)
         if (MembershipCooldown.BlocksVassal(subject, lord)) return false;
         if (GetOverlord(subject) != null) Break(subject);

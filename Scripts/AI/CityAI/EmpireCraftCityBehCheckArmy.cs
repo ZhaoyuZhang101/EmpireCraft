@@ -91,6 +91,8 @@ public class EmpireCraftCityBehCheckArmy:GameAICityBase
     }
     public static void CreateNewArmy(City pCity)
     {
+        // 关闭军团统领实体：别处直接调来也不组建(2026-12-08 用户：世界法则不生效)
+        if (EmpireCraft.Scripts.GeneralSystems.CorpsSystem.NoMilitaryUnits) return;
         Actor randomWarrior = null;
         var regime = pCity.kingdom?.GetRegime();
         if (regime == null) return;

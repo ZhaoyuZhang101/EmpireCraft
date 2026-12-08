@@ -942,8 +942,9 @@ public static class RepublicSystem
                 member.LoadRegime();
                 member.SystemChange();
             }
-            Empire republic = ModClass.EMPIRE_MANAGER?.NewEmpire(leaderRealm, allowCultureRival: true,
-                suppressFoundingLog: true);
+            // 禁止帝国：各省只各自独立改行近代政体，不联合另建(用户 2026-12-08 "世界法则不生效")
+            Empire republic = EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled() ? null
+                : ModClass.EMPIRE_MANAGER?.NewEmpire(leaderRealm, allowCultureRival: true, suppressFoundingLog: true);
             if (republic != null)
             {
                 foreach (Kingdom member in coalition.Where(member => member != leaderRealm))
@@ -1083,6 +1084,8 @@ public static class RepublicSystem
         if (!ConstitutionalSuccessionSystem.IsProtected(empire) ||
             ConstitutionalSuccessionSystem.HasLivingDynasty(empire) || World.world == null) return false;
         if (empire.EmperorPerson.Alive) return false;
+        // 世界法则「停在近代以前」不改共和(调用处另立新君，见 ConstitutionalSuccessionSystem.TryHandleVacancy)
+        if (TechnologySystem.PremodernLocked) return false;
         PersonView leader = ParliamentSystem.GetHeadOfGovernmentPerson(empire);
         FixedFaction party = leader.Exists ? FactionPeople.FactionOf(leader) : null;
         if (party?.IsParty != true)

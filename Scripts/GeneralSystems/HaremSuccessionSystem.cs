@@ -20,6 +20,8 @@ public static class HaremSuccessionSystem
 
     public static void Yearly(Empire empire)
     {
+        // 世界法则关了后宫：宠妃争储也不起(2026-12-08 用户：世界法则不生效)
+        if (!OfficeSelector.HaremAllowed) return;
         try
         {
             Kingdom core = empire?.CoreKingdom;

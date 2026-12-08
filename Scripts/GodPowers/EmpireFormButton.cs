@@ -49,7 +49,7 @@ public static class EmpireFormButton
         }
 
         Empire empire = modern
-            ? ModernStateFormationSystem.FormGovernment(kingdom)
+            ? ModernStateFormationSystem.FormGovernment(kingdom, byGod: true)
             : ModClass.EMPIRE_MANAGER.NewEmpire(kingdom, allowCultureRival: true);
         if (empire == null)
         {

@@ -630,6 +630,8 @@ public static class KingdomIdentityEvents
             case "summon_angles":
                 return Summon(kingdom, target, "angle", 3, 7, joinCasters: true);
             case "summon_skeletons":
+                // 骷髅法则关着不召(2026-12-08 用户：世界法则不生效)
+                if (!EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_allow_skeleton.isEnabled()) return false;
                 return Summon(kingdom, target, "skeleton", 6, 13, joinCasters: true);
             case "summon_living_plants":
                 foreach (WorldTile field in target.calculated_farm_fields)

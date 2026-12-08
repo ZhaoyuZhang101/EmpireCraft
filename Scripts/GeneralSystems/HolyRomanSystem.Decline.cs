@@ -219,7 +219,8 @@ public static partial class HolyRomanSystem
     {
         List<Kingdom> group = realms.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.IsInEmpire() &&
                                                       !kingdom.IsEmpire()).ToList();
-        if (group.Count < 2) return;
+        // 世界法则「禁止AI结盟」：只受保护、不结保护同盟
+        if (group.Count < 2 || DiplomacyLaws.AllianceBlocked) return;
         try
         {
             Kingdom head = group[0];

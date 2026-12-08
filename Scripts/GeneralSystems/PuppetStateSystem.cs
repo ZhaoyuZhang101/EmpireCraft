@@ -121,7 +121,9 @@ public static class PuppetStateSystem
         Kingdom puppet = SecessionGate.Sanctioned(() => KingdomFounding.Found(seat, leader));
         if (puppet?.data == null) return null;
         if (puppet.IsInEmpire()) SecessionGate.Sanctioned(() => puppet.GetEmpire()?.leave(puppet, true, true));
-        if (CultureService.IsValidCulture(culture)) RealmCultureSystem.Convert(puppet, culture, wholeEmpire: false);
+        // 「固定法理文化」开着不按指定文化改宗(Convert 连法理一起改)，取当地之俗(用户 2026-12-08 "世界法则不生效")
+        if (CultureService.IsValidCulture(culture) && !CultureService.IsFixedDeJureCultureEnabled())
+            RealmCultureSystem.Convert(puppet, culture, wholeEmpire: false);
         else CultureService.ApplyLocalCulture(puppet, seat);
         puppet.ClearAdministrativeTitle();
         puppet.SetKingdomType(KingdomType.default_country_post);

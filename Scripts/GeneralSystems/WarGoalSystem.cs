@@ -955,6 +955,15 @@ public static class WarGoalSystem
             if (lord?.data == null || subject?.data == null || lord.isRekt() || subject.isRekt()) continue;
             try
             {
+                // 同一天下里不立附庸、不称臣：纳土归附(见 SubjectRules.Incorporate)，归不了的改赔款
+                if (SubjectRules.SameTianxia(lord, subject))
+                {
+                    if (SubjectRules.Incorporate(lord, subject))
+                        TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_incorporated"), subject.GetKingdomName(),
+                            lord.GetEmpire()?.GetEmpireName() ?? lord.GetKingdomName()), lord);
+                    else WarReparationsSystem.Impose(subject, lord);
+                    continue;
+                }
                 // 称臣纳贡(用户 2026-10-19 选"朝贡双向与称臣和约")：不行封建附庸的胜者(华夏、游牧、阿拉伯……)不再得
                 // 西方式附庸，改为对方向本帝国称臣纳贡；收不了朝贡的照旧赔款
                 if (!FeudalVassalService.UsesFeudalVassals(lord))

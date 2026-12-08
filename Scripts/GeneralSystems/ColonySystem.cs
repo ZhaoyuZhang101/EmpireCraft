@@ -862,6 +862,8 @@ public static class ColonySystem
     private static void Voyage(Kingdom realm)
     {
         if (!CanColonize(realm)) return;
+        // 关了原版「王国扩张」不自动出海建殖民城(用户 2026-12-08 "世界法则不生效")
+        if (!WorldLawLibrary.world_law_kingdom_expansion.isEnabled()) return;
         var data = realm.GetOrCreate();
         double now = World.world.getCurWorldTime();
         if (data.colonial_voyage_zone >= 0)

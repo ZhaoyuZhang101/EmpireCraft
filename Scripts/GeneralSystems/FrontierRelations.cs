@@ -77,6 +77,8 @@ public static class FrontierRelations
     private static void TryHeqin(Empire empire, Kingdom khan)
     {
         Kingdom core = empire.CoreKingdom;
+        // 世界法则「禁止AI和亲」：整件和亲(连同岁币、停战)都不办
+        if (DiplomacyLaws.MarriageBlocked) return;
         if (!RegimeManager.IsMonarchy(core.GetRegime()?.type) || khan.HasGivenAlliance() || empire.given_Kingdoms.Contains(khan) ||
             RepublicSystem.IsRepublic(empire) || UnityEngine.Random.value >= HeqinChance) return;
         bool raided = RaidedWithin(core, HeqinRaidYears);

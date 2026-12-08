@@ -113,7 +113,7 @@ public static partial class NomadRaidSystem
         int paid;
         if (empire != null && leader != null && raiders.Count > 1 && !leader.HasGivenAlliance() &&
             RegimeManager.IsMonarchy(payer.GetRegime()?.type) && !RepublicSystem.IsRepublic(empire) &&
-            UnityEngine.Random.value < HeqinOdds)
+            !DiplomacyLaws.MarriageBlocked && UnityEngine.Random.value < HeqinOdds)
         {
             PersonView bride = RoyalMarriageSystem.ArrangeHeqin(payer, leader);
             leader.JoinGivenAlliance(empire);

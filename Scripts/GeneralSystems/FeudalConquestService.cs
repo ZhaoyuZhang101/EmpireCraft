@@ -88,6 +88,8 @@ public static class FeudalConquestService
         // 帝国成员的都城被帝国外的封建君主攻下(同一帝国的在上面已交普通攻城)：照普通攻城只易主这一城，不收作附庸——
         // 收附庸会把整个成员国连同其余城市拉出帝国，帝国被外人一座都城一座都城地掏空(用户 2026-10-21 选"堵住成员流失")
         if (western && conquered.IsInEmpire()) return false;
+        // 同一天下里攻下都城不收附庸，照普通攻城易主(用户 2026-12-08，见 SubjectRules)
+        if (western && SubjectRules.SameTianxia(captor, conquered)) return false;
         if (western && (!conquered.HasRulerPerson() || !FeudalVassalService.CanBind(captor, conquered))) return false;
         bool rebel = empire != null &&
                      (conquered.HasRebelledAgainst(empire) ||

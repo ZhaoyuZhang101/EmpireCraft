@@ -80,11 +80,12 @@ public static class ModernStateFormationSystem
     }
 
     // 组建政府：现代政体下取代"称帝"(所有文化)，政权由此进入帝国层、享有正常国家的全部机制
-    public static Empire FormGovernment(Kingdom kingdom)
+    // byGod：神力组建政府，不受「禁止帝国」法则限制(法则只禁自动产生，用户 2026-12-08 "世界法则不生效")
+    public static Empire FormGovernment(Kingdom kingdom, bool byGod = false)
     {
         if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || kingdom.IsEmpire() || kingdom.IsInEmpire() ||
             Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom) ||
-            EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
+            !byGod && EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         kingdom.GetOrCreate().ideology_country_suffix = "";
         EmpireCore contestedCore = EmpireCoreManager.GetRiseCandidateCore(kingdom);
         Empire empire = ModClass.EMPIRE_MANAGER?.NewEmpire(kingdom, allowCultureRival: true,

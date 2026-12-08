@@ -1025,8 +1025,9 @@ namespace EmpireCraft.Scripts.AI
                 can_be_done_by_king = true
             }), new SchemeDef
             {
-                Possible = ctx => FindCrimeExposureTarget(ctx) != null,
-                Continue = ctx => FindCrimeExposureTarget(ctx) != null,
+                // 世界法则「律法」关着不举发(2026-12-08 用户：世界法则不生效)
+                Possible = ctx => EmpireLawSystem.Enabled && FindCrimeExposureTarget(ctx) != null,
+                Continue = ctx => EmpireLawSystem.Enabled && FindCrimeExposureTarget(ctx) != null,
                 Execute = ExposeCrime
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
@@ -1989,7 +1990,8 @@ namespace EmpireCraft.Scripts.AI
             PlotsLibrary.alliance_create.check_is_possible = delegate (Actor pActor)
             {
                 Kingdom kingdom = pActor.kingdom;
-                if (!FeudalVassalService.CanJoinAlliance(kingdom, null)) return false;
+                // 世界法则「禁止AI结盟」：原版建盟是强制加入、不经 Alliance.canJoin，在这里拦(用户 2026-12-08"世界法则不生效")
+                if (!FeudalVassalService.CanJoinAlliance(kingdom, null) || DiplomacyLaws.AllianceBlocked) return false;
                 if (kingdom.hasAlliance())
                 {
                     return false;

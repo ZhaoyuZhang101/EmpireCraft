@@ -375,11 +375,34 @@ public class CityPatch : GamePatch
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         return false;
     }
-    public static bool FinishedCapture(City __instance, Kingdom pNewKingdom)
+    public static bool FinishedCapture(City __instance, ref Kingdom pNewKingdom)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         if (__instance == null || __instance.kingdom == null || pNewKingdom == null || pNewKingdom.isRekt())
             return false;
+        pNewKingdom = CaptureHolder(__instance, pNewKingdom);
+        return FinishedCaptureCore(__instance, pNewKingdom);
+    }
+
+    private static Kingdom CaptureHolder(City __instance, Kingdom pNewKingdom)
+    {
+        // 附庸、傀儡随宗主打仗攻下的城归宗主(用户 2026-12-08 选"附庸占地归宗主"，见 SubjectRules.OccupierFor)
+        Kingdom captor = pNewKingdom, holder = __instance.kingdom;
+        foreach (War war in captor.getWars())
+        {
+            if (war == null || war.hasEnded() || !war.hasKingdom(holder)) continue;
+            bool opposing = war._list_attackers.Contains(captor) && war._list_defenders.Contains(holder) ||
+                            war._list_defenders.Contains(captor) && war._list_attackers.Contains(holder);
+            if (!opposing) continue;
+            Kingdom lord = EmpireCraft.Scripts.GeneralSystems.SubjectRules.OccupierFor(captor, war);
+            if (lord != captor && lord != holder && lord?.data != null && !lord.isRekt()) return lord;
+            break;
+        }
+        return pNewKingdom;
+    }
+
+    private static bool FinishedCaptureCore(City __instance, Kingdom pNewKingdom)
+    {
 
         Kingdom oldKingdom = __instance.kingdom;
         bool isEmpireCapital = oldKingdom.IsEmpire() && oldKingdom.capital == __instance;

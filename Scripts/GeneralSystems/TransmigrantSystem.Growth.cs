@@ -179,6 +179,8 @@ public static partial class TransmigrantSystem
     private static void Settle(Kingdom kingdom, TransmigrantState state)
     {
         if (kingdom.GetMoney() < SettleCost || Random.value >= SettleChance) return;
+        // 关了原版「王国扩张」不自动开拓建城(用户 2026-12-08 "世界法则不生效")
+        if (!WorldLawLibrary.world_law_kingdom_expansion.isEnabled()) return;
         City from = kingdom.cities.Where(city => city?.data != null && !city.isRekt())
             .OrderByDescending(CityPopulationSystem.CivilianBackground).FirstOrDefault();
         if (from == null || CityPopulationSystem.CivilianBackground(from) < SettleMinPeople) return;

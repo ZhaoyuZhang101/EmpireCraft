@@ -343,6 +343,8 @@ public static class IndustryBuildingSystem
             weakestTier = tier;
         }
         if (weakest == null) return;
+        // 「建筑不受损」开着不拆伐木场(用户 2026-12-08 "世界法则不生效")
+        if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy?.isEnabled() == true) return;
         try
         {
             weakest.startDestroyBuilding();

@@ -249,6 +249,8 @@ public static class RoyalMarriageSystem
     public static PersonView ArrangeHeqin(Kingdom home, Kingdom other)
     {
         if (home?.data == null || other?.data == null || !home.HasRulerPerson() || !other.HasRulerPerson()) return default;
+        // 世界法则「禁止AI和亲」：满蒙联姻、边疆和亲、买和、朝议和亲都经这里(以前只拦议婚月结)
+        if (DiplomacyLaws.MarriageBlocked && !DiplomacyLaws.Scenario) return default;
         if (PureMapMode.Enabled) return ArrangeHeqinByPerson(home, other);
         return PersonView.Of(ArrangeHeqinBodies(home, other));
     }

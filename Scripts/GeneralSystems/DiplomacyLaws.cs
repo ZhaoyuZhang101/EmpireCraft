@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
+using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
@@ -27,6 +30,21 @@ public static class DiplomacyLaws
         }
     }
 
+    private static bool Off(WorldLawAsset law)
+    {
+        try
+        {
+            return law != null && !law.isEnabled();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // 剧本铺设、剧本开战时不拦(见 WorldMapScenario.Building、WarReach.ScenarioDeclaring)
+    public static bool Scenario => WorldMap.WorldMapScenario.Building || WarReach.ScenarioDeclaring;
+
     // 玩家用神力把一条诉求当场推到施行(见 CourtSystem.GodHasten)：这一步里开的仗、结的关系算玩家强制的。
     // 单独一个标记，不借 MembershipCooldown.ByGod——那个还会记"神力放出、拉入"的保护期
     private static int _forced;
@@ -46,6 +64,8 @@ public static class DiplomacyLaws
         // 玩家强制的一律放行
         if (MembershipCooldown.GodActing || _forced > 0) return false;
         if (On(EmpireCraftWorldLawLibrary.empirecraft_law_ban_diplomacy)) return true;
+        // 原版「外交」关着：同总开关(用户 2026-12-08"世界法则不生效"，以前只有原版自己的外交谋划看它；自立那道闸早就这么算，见 SecessionGate)
+        if (Off(WorldLawLibrary.world_law_diplomacy)) return true;
         return On(kind switch
         {
             Kind.War => EmpireCraftWorldLawLibrary.empirecraft_law_ban_ai_war,
@@ -65,6 +85,20 @@ public static class DiplomacyLaws
     public static bool AllianceBlocked => Blocked(Kind.Alliance);
     // 归附：小国望风归附(见 SmallStateSubmissionSystem)
     public static bool VassalBlocked => Blocked(Kind.Vassal);
+
+    // 新立附庸的总入口兜底(FeudalVassalService.BindCore)：除了小国归附，战后立附庸、征服收编、继承改附庸、
+    // 各系统(羁縻、埃米尔、军阀、水土)改附庸原先都不看这条法则，关了照样冒出附庸。剧本铺设放行
+    private static readonly HashSet<string> Reported = new();
+
+    public static bool VassalLawForbids(Kingdom lord, Kingdom subject)
+    {
+        if (!VassalBlocked || Scenario) return false;
+        string caller = new global::System.Diagnostics.StackTrace(3, false).GetFrame(0)?.GetMethod() is { } m
+            ? $"{m.DeclaringType?.Name}.{m.Name}" : "?";
+        if (Reported.Count < 256 && Reported.Add(caller))
+            LogService.LogInfo($"[EmpireCraft][外交法则] 拦下 {lord?.GetKingdomName()} 收 {subject?.GetKingdomName()} 为附庸(来自 {caller})：世界法则禁止AI归附");
+        return true;
+    }
     // 朝贡：称臣纳贡(见 TributaryRelations.Submit)
     public static bool TributeBlocked => Blocked(Kind.Tribute);
     // 和亲：议婚(见 RoyalMarriageSystem.Monthly)

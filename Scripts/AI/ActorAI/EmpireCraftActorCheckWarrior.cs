@@ -102,6 +102,8 @@ public class EmpireCraftActorCheckWarrior : GameAIActorBase
 
     private static readonly Queue<KingdomRecruitJob> _recruitJobs = new();
     private static readonly HashSet<long> _queuedRecruitKingdomIds = new();
+    // 「建筑不受损」改过的物种资产 → 原来的 can_attack_buildings
+    private static readonly Dictionary<ActorAsset, bool> _attackBuildings = new();
 
     public static void ClearRuntimeState()
     {
@@ -131,11 +133,21 @@ public class EmpireCraftActorCheckWarrior : GameAIActorBase
             pActor.stopBeingWarrior();
         }
 
-        if (EmpireCraftWorldLawLibrary
-            .empirecraft_law_prevent_building_destroy
-            .isEnabled())
+        // 物种资产是全物种共用的：开着「建筑不受损」时关掉攻城并记下原值，法则关了按原值还回去
+        // (以前关掉就不还，法则关了也不攻建筑——用户 2026-12-08 "世界法则不生效")
+        ActorAsset species = pActor.asset;
+        if (species != null)
         {
-            pActor.asset.can_attack_buildings = false;
+            if (EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy.isEnabled())
+            {
+                if (!_attackBuildings.ContainsKey(species)) _attackBuildings[species] = species.can_attack_buildings;
+                species.can_attack_buildings = false;
+            }
+            else if (_attackBuildings.Count > 0 && _attackBuildings.TryGetValue(species, out bool original))
+            {
+                species.can_attack_buildings = original;
+                _attackBuildings.Remove(species);
+            }
         }
 
         if (!pActor.isUnitFitToRule()) return BehResult.Continue;
@@ -967,6 +979,8 @@ public class EmpireCraftActorCheckWarrior : GameAIActorBase
 
     private static void TryNormalRecruit(Actor pActor)
     {
+        // 关闭军团统领实体：不把小人征成士兵(2026-12-08 用户：世界法则不生效)
+        if (EmpireCraft.Scripts.GeneralSystems.CorpsSystem.NoMilitaryUnits) return;
         Kingdom pKingdom = pActor.kingdom;
 
         if (!pKingdom.IsInEmpire())

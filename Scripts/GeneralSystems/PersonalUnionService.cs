@@ -466,8 +466,11 @@ public static class PersonalUnionService
                     member.GetOrCreate().union_alliance_leader_kingdom_id = leader.id;
                 return;
             }
+            // 世界法则「禁止AI结盟」：不退旧盟也不入共主之盟
+            if (DiplomacyLaws.AllianceBlocked) return;
             member.getAlliance().leave(member);
         }
+        if (DiplomacyLaws.AllianceBlocked) return;
         if (leaderAlliance != null) leaderAlliance.join(member, true, true);
         else leaderAlliance = World.world.alliances.newAlliance(leader, member);
         ModAllianceService.Mark(leaderAlliance);

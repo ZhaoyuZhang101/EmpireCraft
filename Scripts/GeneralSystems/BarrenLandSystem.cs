@@ -63,7 +63,10 @@ public static class BarrenLandSystem
     {
         int budget = ClearPerMonth;
         var redraw = new HashSet<City>();
-        foreach (RuralSettlement settlement in RuralSettlementSystem.Save())
+        // 「村镇固定」不荒废村镇、「建筑不受损」不拆房(用户 2026-12-08 "世界法则不生效")
+        bool keepSettlements = RuralSettlementSystem.Fixed;
+        bool keepBuildings = EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy?.isEnabled() == true;
+        foreach (RuralSettlement settlement in keepSettlements ? Enumerable.Empty<RuralSettlement>() : RuralSettlementSystem.Save())
         {
             if (budget <= 0) break;
             if (settlement == null || settlement.fort || settlement.cleared || settlement.ruined_at >= 0d ||
@@ -73,7 +76,7 @@ public static class BarrenLandSystem
         }
         foreach (City city in World.world.cities.list)
         {
-            if (budget <= 0) break;
+            if (budget <= 0 || keepBuildings) break;
             if (city?.data == null || city.isRekt() || AncientWarfareCompatibility.OwnsObject(city)) continue;
             foreach (Building building in city.buildings.ToList())
             {

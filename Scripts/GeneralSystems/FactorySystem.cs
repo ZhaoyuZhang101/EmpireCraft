@@ -282,7 +282,8 @@ public static class FactorySystem
         bool docks = city.hasBuildingType("type_docks");
         foreach ((string id, string tech, _) in Types)
         {
-            if (!TechnologySystem.HasTech(culture, tech)) continue;
+            // 「停在近代以前」超出的科技不算(用户 2026-12-08 "世界法则不生效"：以前只看研究到没有)
+            if (TechnologySystem.IsBeyondPremodern(tech) || !TechnologySystem.HasTech(culture, tech)) continue;
             if (id.EndsWith("_shipyard") && !docks) continue;
             if (!Suits(city, id)) continue;
             result.Add(id);
@@ -416,7 +417,8 @@ public static class FactorySystem
             foreach (FactoryUnit unit in site.units)
             {
                 int index = TypeIndex(unit.type);
-                if (index >= 0 && !string.IsNullOrEmpty(culture) && TechnologySystem.HasTech(culture, Types[index].tech))
+                if (index >= 0 && !string.IsNullOrEmpty(culture) && !TechnologySystem.IsBeyondPremodern(Types[index].tech) &&
+                    TechnologySystem.HasTech(culture, Types[index].tech))
                     total += Math.Max(1, unit.level);
             }
         return total;

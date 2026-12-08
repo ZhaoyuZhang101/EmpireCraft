@@ -296,6 +296,8 @@ public static partial class EmpireLawSystem
     //   · 不在帝国里的国家(2026-11 起)：本国只管本国的人；本国君主不受本国审判，现代政体走宪政程序可以审。
     public static bool CanEnforceLawInEmpireScope(Actor actor, Kingdom kingdom)
     {
+        // 世界法则「律法」关着：谁也不管，记罪、审判都不走(2026-12-08 用户：世界法则不生效)
+        if (!Enabled) return false;
         if (actor == null || actor.isRekt() || kingdom == null || kingdom.isRekt())
         {
             return false;
@@ -333,6 +335,7 @@ public static partial class EmpireLawSystem
     // 管不管得着(按人物：有实体的照实体判；虚拟族人不是君主，按所在城现在的国判)
     public static bool CanEnforceLawInEmpireScope(PersonView person, Kingdom kingdom)
     {
+        if (!Enabled) return false;
         if (person.Body != null) return CanEnforceLawInEmpireScope(person.Body, kingdom);
         if (!person.Alive || kingdom == null || kingdom.isRekt()) return false;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return false;

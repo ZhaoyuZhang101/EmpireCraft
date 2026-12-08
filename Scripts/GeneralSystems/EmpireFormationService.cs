@@ -243,7 +243,8 @@ public static class EmpireFormationService
             ? kingdom.getAlliance().kingdoms_hashset
             : Enumerable.Empty<Kingdom>();
         IEnumerable<Kingdom> coRuled = KingdomRulers.RealmsOf(kingdom.RulerPerson());
-        return new[] { kingdom }.Concat(allies).Concat(coRuled)
+        // 直属的附庸、傀儡、属地也算宗主一份(见 SubjectRules)：以前不算，宗主收了附庸反而凑不够称帝
+        return new[] { kingdom }.Concat(allies).Concat(coRuled).Concat(SubjectRules.DirectSubjects(kingdom))
             .Where(member => member != null && !member.isRekt() &&
                              (member == kingdom || !member.IsEmpire() && !member.IsInEmpire()))
             .Distinct();
@@ -627,6 +628,8 @@ public static class EmpireFormationService
 
         var dissenters = new List<Kingdom>();
         ResolveAllianceMembers(empire, founder, foundingAlliance, allianceMembers, coRuledRealms, dissenters);
+        // 法理在本帝国里的附庸、傀儡改为成员国(见 SubjectRules.AbsorbSubjects)
+        SubjectRules.AbsorbSubjects(empire, founder);
         // 帝国与同盟不兼容：成员表态完毕后，开国者原来的同盟立即解散
         if (foundingAlliance?.isAlive() == true && foundingAlliance.kingdoms_hashset.Contains(founder))
             World.world.alliances.dissolveAlliance(foundingAlliance);
@@ -677,7 +680,8 @@ public static class EmpireFormationService
             {
                 LeaveFoundingAlliance(alliance, member);
                 member.JoinTakenAlliance(empire, pForce: true);
-                key = "empire_formation_ally_tributary";
+                // 称臣没成(法则禁止朝贡等)：只记退盟
+                key = member.GetTakenAllianceEmpire() == empire ? "empire_formation_ally_tributary" : "empire_formation_ally_parted";
             }
             else if (opinion >= 0)
             {
@@ -724,7 +728,8 @@ public static class EmpireFormationService
                     frontier.Enqueue(neighbour);
                 }
             }
-            if (group.Count < 2) continue;
+            // 世界法则「禁止AI结盟」(见 DiplomacyLaws)
+            if (group.Count < 2 || DiplomacyLaws.AllianceBlocked) continue;
             Alliance alliance = World.world.alliances.newAlliance(group[0], group[1]);
             if (alliance == null) continue;
             ModAllianceService.Mark(alliance);

@@ -34,7 +34,9 @@ public static class AirPowerSystem
         Bombed.Clear();
     }
 
-    private static bool Has(Kingdom kingdom, string tech) => TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), tech);
+    // 「停在近代以前」超出的科技不算(用户 2026-12-08 "世界法则不生效")
+    private static bool Has(Kingdom kingdom, string tech) =>
+        !TechnologySystem.IsBeyondPremodern(tech) && TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), tech);
 
     // 每年(WorldOrderSystem.Scan)
     internal static void Yearly(double now)

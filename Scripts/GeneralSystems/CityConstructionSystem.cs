@@ -164,6 +164,8 @@ public static class CityConstructionSystem
     private static void AbandonBarrenHouses(City city)
     {
         if (city.status == null || UnityEngine.Random.value >= 0.25f) return;
+        // 「建筑不受损」开着不弃房(用户 2026-12-08 "世界法则不生效")
+        if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_building_destroy?.isEnabled() == true) return;
         if (city.countBuildingsType("type_house", false) <= city.status.houses_max + 1) return;
         if (AbandonLedgerHouse(city)) return;
         Building worst = null;

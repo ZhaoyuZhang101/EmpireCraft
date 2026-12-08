@@ -1767,6 +1767,9 @@ public static class KingdomExtension
         {
             return;
         }
+        // 世界法则「禁止AI朝贡」：新称臣纳贡一律在这里兜底(以前只拦 TributaryRelations.Submit，谋划投靠、游牧称臣、
+        // 攻下都城迫使朝贡、称帝时盟友称臣、埃米尔分离等都绕过去；用户 2026-12-08"世界法则不生效")。神力、外交面板、剧本放行
+        if (DiplomacyLaws.TributeBlocked && !DiplomacyLaws.Scenario) return;
         // Force may bypass diplomatic/de-jure eligibility after a tribute war, but a rebel
         // polity can never return to its original empire even as a tributary.
         if (k.HasRebelledAgainst(empire) || !RealmDiplomacySystem.CanChooseOverlord(k)) return;

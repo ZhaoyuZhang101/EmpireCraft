@@ -148,7 +148,10 @@ public static partial class TerminalHost
             EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(realm);
             return null;
         }
-        if (!FeudalVassalService.ForceBind(lord, realm)) return LM.Get("terminal_fail_generic");
+        // 终端玩家亲手做的不算 AI 归附(见 DiplomacyLaws.VassalLawForbids)
+        bool bound = false;
+        DiplomacyLaws.ByPlayer(() => bound = FeudalVassalService.ForceBind(lord, realm));
+        if (!bound) return LM.Get("terminal_fail_generic");
         MembershipCooldown.MarkJoin(realm, null, lord);
         return null;
     }
@@ -173,7 +176,7 @@ public static partial class TerminalHost
                     // 成员国先出原来的帝国(不算叛离)，再认新宗主
                     Empire old = subject.GetEmpire();
                     if (old != null && old.CoreKingdom != subject) old.leave(subject);
-                    FeudalVassalService.ForceBind(taker, subject);
+                    DiplomacyLaws.ByPlayer(() => FeudalVassalService.ForceBind(taker, subject));
                     return;
                 }
                 Empire court = taker.GetEmpire();
