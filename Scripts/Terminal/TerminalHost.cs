@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 24;
+    public const int Version = 25;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -658,6 +658,9 @@ public static partial class TerminalHost
         // 独立服务器自己的接口(账号、上传剧本、托管编辑器网页)先过一遍；它不管的照常往下走(见 TerminalHost.Standalone)
         TerminalServer.Reply? extra = ServerRoutes?.Invoke(method, path, token, body);
         if (extra.HasValue) return extra.Value;
+        // 国旗图(见 TerminalHost.Flags)：图本身不涉机密，不验令牌
+        TerminalServer.Reply? flag = FlagReply(method, path);
+        if (flag.HasValue) return flag.Value;
         if (method == "GET" && (path == "/" || path == "/index.html"))
         {
             byte[] page = Page();
@@ -703,6 +706,8 @@ public static partial class TerminalHost
         if (method == "POST" && path == "/api/war") return WarRoomReply(mine, body, false);
         // 律法与量刑天平(见 TerminalHost.Law)
         if (method == "POST" && path == "/api/law") return LawReply(mine, body, false);
+        // 军务点进去的几页(见 TerminalHost.MilitaryHub)
+        if (method == "POST" && path == "/api/military") return MilitaryReply(mine, body);
         if (method == "POST" && path == "/api/choose")
         {
             if (!long.TryParse(Field(body, "id"), out long id)) return TerminalServer.Reply.Error(400, "bad_request");
@@ -1274,8 +1279,11 @@ public static partial class TerminalHost
         {
             ["name"] = NameOf(realm), ["color"] = Hex(RealmMiniMap.KingdomColor(realm)), ["role"] = Role(realm),
             ["empire"] = empire?.data?.name, ["era"] = TechnologySystem.GetEraName(TechnologySystem.GetCultureOf(realm)),
-            ["sight"] = (int)seat.Sight, ["cities"] = realm.cities?.Count ?? 0
+            ["sight"] = (int)seat.Sight, ["cities"] = realm.cities?.Count ?? 0,
+            // 手机界面主色照本国五德走(0 木 1 火 2 土 3 金 4 水)
+            ["virtue"] = KingdomFlagSystem.VirtueOf(realm)
         };
+        WithFlag((JObject)state["realm"], realm);
         state["intel"] = new JObject
         {
             ["corruption"] = Math.Round(seat.Corruption, 2), ["trust"] = TerminalIntel.Trust(seat.Corruption), ["lost"] = seat.Lost,
@@ -1371,6 +1379,7 @@ public static partial class TerminalHost
             {
                 ["enemy"] = enemy?.data?.name ?? "", ["attacker"] = attacker, ["months"] = Date.getMonthsSince(war.data.created_time),
                 ["color"] = enemy == null ? null : Hex(RealmMiniMap.KingdomColor(enemy)), ["player"] = PlayerOf(enemy, seat),
+                ["flag"] = FlagTag(enemy),
                 // 本国是主攻、主守的国战才上议和台(见 TerminalHost.Peace)
                 ["id"] = war.data.id.ToString(),
                 ["table"] = PeaceTable.Usable(war) && (war.main_attacker == realm || war.main_defender == realm)

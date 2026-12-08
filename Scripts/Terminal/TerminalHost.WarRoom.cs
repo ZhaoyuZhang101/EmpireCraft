@@ -136,6 +136,25 @@ public static partial class TerminalHost
             json["when"] = war.hasEnded()
                 ? string.Format(LM.Get("war_rail_ended"), war.getYearStarted(), war.getYearStarted() + war.getDuration())
                 : string.Format(LM.Get("war_started_years"), war.getYearStarted(), war.getDuration());
+            // 顶上的对阵卡：双方国旗、兵力、伤亡、失城、战局(手机拼成三条拉锯，见网页 warVersus)
+            (string standing, string standingTone) = WarStanding(war);
+            JObject Side(bool attackers)
+            {
+                JObject side = MilSide(war, attackers);
+                side["loss"] = Mathf.RoundToInt(WarChronicle.Losses(war, attackers));
+                side["lossT"] = WarCount(WarChronicle.Losses(war, attackers));
+                side["lost"] = WarCitiesLost(war, attackers);
+                side["k"] = WarSide(war, attackers).Count;
+                return side;
+            }
+            json["vs"] = new JObject { ["a"] = Side(true), ["d"] = Side(false), ["st"] = standing, ["tone"] = standingTone };
+            // 本国在哪一边(拉锯条上标"本国")
+            if (!god && seat.Realm != null)
+            {
+                Kingdom mine = FrontSystem.Realm(seat.Realm);
+                if (war.isAttacker(seat.Realm) || WarRealms(war, true).Contains(mine)) json["ours"] = "a";
+                else if (WarSide(war, false).Contains(seat.Realm) || WarRealms(war, false).Contains(mine)) json["ours"] = "d";
+            }
             json["att"] = string.Format(LM.Get("war_rail_attackers"), WarSide(war, true).Count) + " · " + NameOf(war.main_attacker);
             json["def"] = string.Format(LM.Get("war_rail_defenders"), WarSide(war, false).Count) + " · " + NameOf(war.main_defender);
             // 本国是主攻主守、还在议和台上的仗：详情里也给议和台的入口(见 TerminalHost.Peace)
@@ -168,16 +187,7 @@ public static partial class TerminalHost
     // ───────── 概况 ─────────
     private static IEnumerable<JObject> WarOverview(War war)
     {
-        (string standing, string standingTone) = WarStanding(war);
-        var kpi = XCard(LM.Get("war_page_overview"), "k_war");
-        kpi.XAdd(XTiles(2, new[]
-        {
-            XTile("k_army", LM.Get("war_kpi_army"), $"{WarCount(WarArmy(war, true))} / {WarCount(WarArmy(war, false))}"),
-            XTile("i_dead", LM.Get("war_kpi_losses"), $"{WarCount(WarChronicle.Losses(war, true))} / {WarCount(WarChronicle.Losses(war, false))}", null, "a"),
-            XTile("k_cities", LM.Get("war_kpi_lost_cities"), $"{WarCitiesLost(war, true)} / {WarCitiesLost(war, false)}"),
-            XTile("k_trust", LM.Get("war_kpi_standing"), standing, null, standingTone)
-        }));
-        yield return kpi;
+        // 兵力、伤亡、失城、战局在顶上的对阵卡里(见 WarRoom 的 vs)
         yield return WarGoalCard(war);
         yield return WarVersus(war);
         if (!war.hasEnded() && WarSettlement.Applies(war)) yield return WarLiveMerit(war);
@@ -468,8 +478,8 @@ public static partial class TerminalHost
         card["note"] = string.Format(LM.Get("war_party_summary"), side.Sum(kingdom => kingdom.cities?.Count ?? 0), WarCount(WarArmy(war, attackers)));
         Kingdom main = attackers ? war.main_attacker : war.main_defender;
         foreach (Kingdom kingdom in side.Take(WarRoomParties))
-            card.XAdd(XRow(NameOf(kingdom), WarCount(WarSituation.SideWarriors(kingdom)), kingdom == main ? "o" : null,
-                string.Format(LM.Get("war_party_detail"), WarRole(war, kingdom, attackers), kingdom.cities?.Count ?? 0)));
+            card.XAdd(WithFlag(XRow(NameOf(kingdom), WarCount(WarSituation.SideWarriors(kingdom)), kingdom == main ? "o" : null,
+                string.Format(LM.Get("war_party_detail"), WarRole(war, kingdom, attackers), kingdom.cities?.Count ?? 0)), kingdom));
         // 中途退出的、亡于此战的(按战争记下的编号找；国已亡、找不到的只记个数)
         foreach (Kingdom kingdom in WarFormer(attackers ? war.data.past_attackers : war.data.past_defenders).Take(3))
             card.XAdd(XRow(NameOf(kingdom), LM.Get("war_party_left"), "m"));

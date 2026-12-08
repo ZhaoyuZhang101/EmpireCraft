@@ -317,6 +317,22 @@ public static class KingdomFlagSystem
     public static Sprite PictureOf(Data.FlagEntry entry, bool badge) =>
         entry == null || !EnsureKit() ? null : Cropped(Make(SpecFrom(entry), badge), badge);
 
+    // 手机终端取旗(见 TerminalHost.Flags)：这国眼下那面生成旗的参数键，换旗就变；不生成的(原始政体、部落、穿越政权)给 null
+    public static string FlagKey(Kingdom kingdom) => (SpecOf(kingdom) ?? Fallen(kingdom))?.Key;
+
+    // 同一面旗的成品像素(120×120 画布，旗面两倍放大居中)；不生成的给 null
+    public static FlagImage FlagImageOf(Kingdom kingdom) =>
+        (SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec ? FlagForge.Flag(spec) : null;
+
+    // 本国五德(0 木 1 火 2 土 3 金 4 水)：手机界面主色照这个走。郡县行省照中央
+    public static int VirtueOf(Kingdom kingdom)
+    {
+        Kingdom realm = FlagRealm(kingdom);
+        if (realm?.data == null) return 1;
+        int virtue = realm.GetOrCreate().flag_state?.virtue ?? -1;
+        return virtue >= 0 ? virtue : (int)(realm.data.id % 5);
+    }
+
     // 一国当前的整旗/圆徽图(界面用，已裁掉透明边；生成旗与静态旗都行)
     public static Sprite FlagPicture(Kingdom kingdom)
     {

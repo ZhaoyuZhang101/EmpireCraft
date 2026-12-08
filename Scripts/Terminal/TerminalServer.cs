@@ -24,6 +24,8 @@ public sealed class TerminalServer
         public int Status;
         public string Type;
         public byte[] Body;
+        // 缓存多久(秒)；0 照旧不缓存。国旗图按旗号取，换旗就换地址，可以让手机长存(见 TerminalHost.Flags)
+        public int MaxAge;
 
         public static Reply Json(string json, int status = 200) =>
             new() { Status = status, Type = "application/json; charset=utf-8", Body = Encoding.UTF8.GetBytes(json ?? "{}") };
@@ -210,7 +212,8 @@ public sealed class TerminalServer
                                                   ? "\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, X-Terminal-Token" +
                                                     "\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Max-Age: 600"
                                                   : "") +
-                                              "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+                                              "\r\nCache-Control: " + (reply.MaxAge > 0 ? "public, max-age=" + reply.MaxAge : "no-store") +
+                                              "\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
         stream.Write(head, 0, head.Length);
         stream.Write(body, 0, body.Length);
         stream.Flush();
