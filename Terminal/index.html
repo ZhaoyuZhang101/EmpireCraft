@@ -4157,7 +4157,7 @@ function g3Own(gl,sc){
         near(at,function(nb){if(isF[nb]&&di[nb]<0&&M.grid[nb]===g){di[nb]=Math.min(7,di[at]+1);queue.push(nb)}});
       })(queue[i]);
       flips.forEach(function(at){var d=di[at]<0?0:di[at];if(d+1>layers)layers=d+1;P[at*4+3]|=d<<5});
-      fl.layers=layers;fl.dur=500+450*layers;
+      fl.layers=layers;fl.dur=Math.min(1600,500+450*layers);
       if(!fl.t0)fl.t0=Date.now();
     }
   }
@@ -4224,9 +4224,12 @@ function g3Draw(cv,x,y,w,h,kc){
     // 仗打着的时候总有军在走，图就一阵糊一阵清(用户 2026-11-16 "士兵还是一闪一闪的")
     // 战线推进的过渡走到几成(见 g3Own、G3FS 的 uFlip)：没走完就隔一帧再画，这几帧照清楚的画(不当成拖动降一档)
     var fp=1,fd=1;
+    // 拉得很远(一块地不到三个点)看不出推进：不放过渡，直接换成新图(省得整张底图一直重画)
+    if(map.flip&&kc<3){map.flip=null;G3.nodes=null}
     if(map.flip&&map.flip.t0&&G3.flipOk){
       fp=(now-map.flip.t0)/(map.flip.dur||G3FLIP);fd=map.flip.layers||1;
-      if(fp>=1){fp=1;map.flip=null}else if(!G3.ft)G3.ft=setTimeout(function(){G3.ft=0;drawMap()},33);
+      // 过渡约每秒 15 帧(以前 30 帧，每帧整张底图重画，手机吃不消)
+      if(fp>=1){fp=1;map.flip=null}else if(!G3.ft)G3.ft=setTimeout(function(){G3.ft=0;drawMap()},66);
     }
     var sig=[x,y,w,h,cw,ch,pr,G3.ter?1:0,kc<3?1:0,fp].join(",");
     if(same&&sig===G3.sig){
@@ -4257,7 +4260,13 @@ function loadMap(){
     // 上一份图留着同新的比：换了主的地块，界线从旧位置推到新位置(见 g3Own 的过渡)。头一回拿到图、图的大小变了不比
     var old=map;
     map=decodeMap(r.json);
-    if(old&&old.grid&&old.w===map.w&&old.h===map.h)map.flip={grid:old.grid,zcity:old.zcity,realms:old.realms,cityAt:old.cityAt,t0:0};
+    // 真有地块换了主才放过渡(用户 2026-12-08 嫌手机地图卡：以前每来一份图都放一秒过渡、整张立体底图跟着每秒重画三十回，
+    // 管理员看全图时几秒就来一份，过渡几乎一直在放)
+    if(old&&old.grid&&old.w===map.w&&old.h===map.h){
+      var moved=false,og=old.grid,ng=map.grid;
+      for(var gi=0,gn=ng.length;gi<gn&&!moved;gi++)if(og[gi]!==ng[gi])moved=true;
+      if(moved)map.flip={grid:old.grid,zcity:old.zcity,realms:old.realms,cityAt:old.cityAt,t0:0};
+    }
     // 旧图上各家算好的铭牌交给新图接着用(见 applyLayer)：以前新图一到全得重算，一帧算不完的那些国名空一帧，隔几秒闪一下
     map.prevNodes=old&&old.w===map.w&&old.h===map.h?old.nodes:null;
     applyLayer();drawMap();
@@ -4568,7 +4577,12 @@ function drawMap(){
   var cv=$("map"),v=map.view,dpr=Math.min(G3.on&&!G3.bad?2:3,window.devicePixelRatio||1),cssW=cv.clientWidth||320,cssH;
   // 图铺满页签栏以外的地方；全屏时、选人页(没有页签栏)整个屏幕都是图
   cssH=mapFull()||picking?window.innerHeight:($("p-map").clientHeight||window.innerHeight);
-  cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);cv.style.height=cssH+"px";
+  // 大小没变就不重设：重设长宽等于把整块画布(手机上七八百万字节)扔掉重开一块，以前每帧都这样(用户 2026-12-08 嫌地图卡)
+  var bw0=Math.round(cssW*dpr),bh0=Math.round(cssH*dpr);
+  if(cv.width!==bw0)cv.width=bw0;
+  if(cv.height!==bh0)cv.height=bh0;
+  if(cv.style.height!==cssH+"px")cv.style.height=cssH+"px";
+  var ctx0=cv.getContext("2d");ctx0.setTransform(1,0,0,1,0,0);ctx0.globalAlpha=1;ctx0.setLineDash([]);ctx0.shadowBlur=0;ctx0.globalCompositeOperation="source-over";
   if(!map.nodes)applyLayer();
   if(!aim&&aimView){mv.z=aimView.z;mv.x=aimView.x;mv.y=aimView.y;aimView=null}
   // 视野：z = 1 时"所知天下"整个装得下；放大 z 倍。装得下的那一向居中，装不下的不拖出界
@@ -4776,8 +4790,14 @@ function drawArmies(ctx,x,y,k,dpr,cv){
   // 交战之敌并作一个；再远些不交战的各国都并作一个。本国的军始终单独一个
   var kc=k/dpr,far=kc<4,mid=kc<10,rx=far?90:mid?48:28,ry=rx*.75,small=kc<6;
   var groups=[],now=Date.now();
-  // 还在走的：约每秒 25 帧接着画，走完就停(不动的时候不白画)
-  if(armies.until>now&&!drawArmies.tick)drawArmies.tick=setTimeout(function(){drawArmies.tick=0;drawSoon()},40);
+  // 还在走的：接着画，走完就停(不动的时候不白画)。手机上卡(用户 2026-12-08 "手机端口的地图真的很卡")：
+  // 以前每 40 毫秒整图重画，军情几秒一报、每报一回又续上，图一直在重画；改成约每秒 10 帧，只在屏幕里有军在走时才画，
+  // 拉得很远(军牌并成一大片)、页面切到后台时不画走动，下一份军情到了直接落在新位置
+  if(!far&&!document.hidden&&armies.until>now&&!drawArmies.tick&&armies.armies.some(function(a){
+    if(a.fx==null||now>=a.t1)return false;
+    var at=armyPos(a,now),px=(at.x-x)*k/dpr,py=(at.y-y)*k/dpr;
+    return px>-30&&py>-30&&px<cv.width/dpr+30&&py<cv.height/dpr+30;
+  }))drawArmies.tick=setTimeout(function(){drawArmies.tick=0;drawSoon()},100);
   armies.armies.forEach(function(a){
     if(!showArmy&&!(a.own&&sel&&sel.indexOf(a.id)>=0))return;
     var at=armyPos(a,now),px=(at.x-x)*k/dpr,py=(at.y-y)*k/dpr;
@@ -4851,7 +4871,13 @@ function zoomAt(factor,fx,fy){
   drawSoon();
 }
 // 拖动、捏合时一帧只画一回(手指一动就画，手机上画不过来就越积越卡)
-function drawSoon(){if(drawSoon.q)return;drawSoon.q=requestAnimationFrame(function(){drawSoon.q=0;drawMap()})}
+// 拖动、捏合、走动都走这里：合到下一帧画，两次之间至少隔 32 毫秒(约每秒 30 帧；手机屏幕每秒 60 帧，以前每帧都整图重画)
+function drawSoon(){
+  if(drawSoon.q)return;
+  var wait=Math.max(0,32-(performance.now()-(drawSoon.at||0)));
+  drawSoon.q=true;
+  setTimeout(function(){requestAnimationFrame(function(){drawSoon.q=false;drawSoon.at=performance.now();drawMap()})},wait);
+}
 // 底下的条子：点中了什么、能办什么
 function panel(title,lines,acts){
   var box=$("map-panel");box.textContent="";box.removeAttribute("data-fig");
