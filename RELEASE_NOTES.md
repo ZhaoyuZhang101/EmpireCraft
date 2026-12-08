@@ -1,7 +1,7 @@
 # 更新内容 (Update Features)
 
-2026-12-08 · 0.4.7Beta14
+2026-12-08 · 0.4.7Beta15
 
-战后改按战功结算：国战分出胜负后停火，战胜各国凭占地、破城、歼敌、会战挣得的战功报所求，三个月内裁定、和约生效，余点折赔款；城池、矿藏、远近、法理并成一张点数价目，议和台同用，战争窗口新增「结算」「点数价目」两页。各处主动开战都先集结。现代城市加古迹、政府大楼与景观；领导人标记改挂国徽；侧边页签放不下自动折列。
+手机终端改为竖屏逐层点开：新增战事详情、律法与量刑天平，军务换牙旗风并显示国旗，国势总览一屏看完。世界法则改在总入口把关，关掉的开战、自立不再从旁路发生；天下之内战败可纳土归附。更新与错误上报新增国内线路，GitHub 作备用；服务器核心另行下载，模组包缩小约三分之一；此后更新只下载改动过的文件。
 
-Decisive wars now end in a three-month settlement: victors spend merit from occupation, captured cities, kills and battles to claim cities and terms, and leftover merit becomes reparations. Cities, minerals, distance and de jure claims share one price list, also used by the peace table; the war window gains Settlement and Point Prices pages. Every offensive war musters first. Modern cities get heritage sites, government buildings and scenery; leader markers show the national emblem; side tabs wrap into columns.
+The phone terminal is rebuilt for portrait screens: war details, laws and the sentencing scale are added, military affairs get a banner style with flags, and the state overview fits on one screen. World laws are now enforced at a single gate, so disabled wars and secessions no longer slip through side paths; defeated realms within a Tianxia may submit their land. Updates and bug reports gain a mainland line with GitHub as backup; the server core now downloads separately, making the mod package about a third smaller; future updates download only the files that changed.
