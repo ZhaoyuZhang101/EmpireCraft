@@ -7,7 +7,9 @@
   PUT  /admin/releases/<名字>.zip        传一个文件(要令牌)
   POST /admin/uploads/<名字>.zip         分片上传：开一个 {size} → PUT …?uploadId=&part=N 传一片 →
        POST …/complete?uploadId= {parts} 合并；POST …/abort?uploadId= 作废(同 worker.js，发布脚本两条线共用一份代码)
-  POST /admin/publish                    发模组清单 {version,fileName,sha256,size,releaseNotes}：先核对包的大小和 sha256，最后才换 latest.json
+  POST /admin/publish                    发模组清单 {version,fileName,sha256,size,releaseNotes[,core]}：先核对包的大小和 sha256，最后才换 latest.json。
+       core={version,fileName,sha256,size} 是同一版的 Windows 服务器核心(2026-12-08 起不进模组包，另传一个包)，latest.json 里给出 core.url
+       deltas=[{from,fileName,sha256,size}] 是从旧版升上来的增量包(只含改过的文件，2026-12-08)，latest.json 里各给出 url
   GET  /health
 
 令牌：数据目录下的 release_token 文件(一行，update_lobby.bat token 设)；没有这个文件就一概不收上传。
@@ -232,6 +234,7 @@ def protected_names():
     latest = read_json_file(os.path.join(conf['root'], LATEST))
     if isinstance(latest, dict) and latest.get('fileName'):
         keep.add(str(latest['fileName']))
+    keep.update(extra_files(latest))
     # 编辑器的清单(名字里有 EditorManifest，内容是 JSON)和它指着的安装程序、分片
     for name in os.listdir(conf['root']):
         if 'EditorManifest' not in name or '.part-' in name:
@@ -286,19 +289,45 @@ def enforce_quota(incoming):
             pass
 
 
+def extra_files(stored):
+    """清单里模组包以外要一起留着的文件：服务器核心、增量包。"""
+    names = []
+    if not isinstance(stored, dict):
+        return names
+    if isinstance(stored.get('core'), dict) and stored['core'].get('fileName'):
+        names.append(str(stored['core']['fileName']))
+    for delta in stored.get('deltas') or []:
+        if isinstance(delta, dict) and delta.get('fileName'):
+            names.append(str(delta['fileName']))
+    return names
+
+
 # ───────── 下载 ─────────
-async def send_latest(writer, method, headers, local, keep):
-    stored = read_json_file(os.path.join(conf['root'], LATEST))
-    if not isinstance(stored, dict) or not stored.get('fileName'):
-        return await text(writer, 404, 'Not found', keep)
+def public_manifest(stored, base):
     public = {
         'version': stored.get('version'),
-        'downloadUrl': origin(headers, local) + '/releases/' + quote(str(stored['fileName'])),
+        'downloadUrl': base + '/releases/' + quote(str(stored['fileName'])),
         'sha256': stored.get('sha256'),
         'size': stored.get('size'),
         'publishedAt': stored.get('publishedAt'),
         'releaseNotes': stored.get('releaseNotes', '')
     }
+    core = stored.get('core')
+    if isinstance(core, dict) and core.get('fileName'):
+        public['core'] = {'version': core.get('version'), 'url': base + '/releases/' + quote(str(core['fileName'])),
+                          'sha256': core.get('sha256'), 'size': core.get('size')}
+    deltas = [d for d in stored.get('deltas') or [] if isinstance(d, dict) and d.get('fileName')]
+    if deltas:
+        public['deltas'] = [{'from': d.get('from'), 'url': base + '/releases/' + quote(str(d['fileName'])),
+                             'sha256': d.get('sha256'), 'size': d.get('size')} for d in deltas]
+    return public
+
+
+async def send_latest(writer, method, headers, local, keep):
+    stored = read_json_file(os.path.join(conf['root'], LATEST))
+    if not isinstance(stored, dict) or not stored.get('fileName'):
+        return await text(writer, 404, 'Not found', keep)
+    public = public_manifest(stored, origin(headers, local))
     body = json.dumps(public, ensure_ascii=False, indent=2).encode('utf-8')
     if method == 'HEAD':
         headers_out = {'Content-Type': 'application/json; charset=utf-8', 'Content-Length': str(len(body)), 'Cache-Control': 'no-cache',
@@ -494,6 +523,51 @@ def validate_manifest(manifest):
     size = manifest.get('size')
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0 or size > MAX_RELEASE_BYTES:
         return 'Invalid size'
+    core = manifest.get('core')
+    if core is not None:
+        if not isinstance(core, dict):
+            return 'Invalid core'
+        if str(core.get('version') or '') != str(manifest.get('version')):
+            return 'Core version must match the mod version'
+        core_name = core.get('fileName')
+        if not isinstance(core_name, str) or not safe_name(core_name) or not core_name.lower().endswith('.zip') or core_name == name:
+            return 'Invalid core fileName'
+        if not re.match(r'^[0-9a-fA-F]{64}$', str(core.get('sha256') or '')):
+            return 'Invalid core sha256'
+        core_size = core.get('size')
+        if not isinstance(core_size, int) or isinstance(core_size, bool) or core_size <= 0 or core_size > MAX_RELEASE_BYTES:
+            return 'Invalid core size'
+    deltas = manifest.get('deltas')
+    if deltas is not None:
+        if not isinstance(deltas, list) or len(deltas) > 8:
+            return 'Invalid deltas'
+        seen = {name, (core or {}).get('fileName')}
+        for delta in deltas:
+            if not isinstance(delta, dict) or not VERSION.match(str(delta.get('from') or '')) or \
+                    str(delta.get('from')) == str(manifest.get('version')):
+                return 'Invalid delta from'
+            delta_name = delta.get('fileName')
+            if not isinstance(delta_name, str) or not safe_name(delta_name) or not delta_name.lower().endswith('.zip') or \
+                    delta_name in seen:
+                return 'Invalid delta fileName'
+            seen.add(delta_name)
+            if not re.match(r'^[0-9a-fA-F]{64}$', str(delta.get('sha256') or '')):
+                return 'Invalid delta sha256'
+            delta_size = delta.get('size')
+            if not isinstance(delta_size, int) or isinstance(delta_size, bool) or delta_size <= 0 or \
+                    delta_size > MAX_RELEASE_BYTES:
+                return 'Invalid delta size'
+    return None
+
+
+async def check_package(name, size, sha256):
+    """传上来的包在不在、大小和 sha256 对不对；对的话返回 None，不对返回原因。"""
+    path = os.path.join(conf['root'], name)
+    if not os.path.isfile(path) or os.path.getsize(path) != size:
+        return 'Uploaded package %s is missing or has a different size' % name
+    actual = await asyncio.get_event_loop().run_in_executor(None, sha256_of, path)
+    if actual != sha256.lower():
+        return 'Uploaded package %s has a different sha256' % name
     return None
 
 
@@ -502,28 +576,40 @@ async def publish(reader, writer, headers, length, local, keep):
     problem = validate_manifest(manifest)
     if problem:
         return await text(writer, 400, problem, keep)
-    path = os.path.join(conf['root'], manifest['fileName'])
-    if not os.path.isfile(path) or os.path.getsize(path) != manifest['size']:
-        return await text(writer, 409, 'Uploaded package is missing or has a different size', keep)
-    actual = await asyncio.get_event_loop().run_in_executor(None, sha256_of, path)
-    if actual != manifest['sha256'].lower():
-        return await text(writer, 409, 'Uploaded package has a different sha256', keep)
+    problem = await check_package(manifest['fileName'], manifest['size'], manifest['sha256'])
+    core = manifest.get('core')
+    if not problem and core:
+        problem = await check_package(core['fileName'], core['size'], core['sha256'])
+    deltas = manifest.get('deltas') or []
+    for delta in deltas:
+        if not problem:
+            problem = await check_package(delta['fileName'], delta['size'], delta['sha256'])
+    if problem:
+        return await text(writer, 409, problem, keep)
     stored = {
         'version': manifest['version'],
         'fileName': manifest['fileName'],
-        'sha256': actual,
+        'sha256': manifest['sha256'].lower(),
         'size': manifest['size'],
         'publishedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         'releaseNotes': str(manifest.get('releaseNotes') or '')[:8000]
     }
+    if core:
+        stored['core'] = {'version': core['version'], 'fileName': core['fileName'], 'sha256': core['sha256'].lower(), 'size': core['size']}
+    if deltas:
+        stored['deltas'] = [{'from': d['from'], 'fileName': d['fileName'], 'sha256': d['sha256'].lower(), 'size': d['size']}
+                            for d in deltas]
     old = read_json_file(os.path.join(conf['root'], LATEST))
+    old_files = []
+    if isinstance(old, dict) and old.get('fileName'):
+        old_files.append(str(old['fileName']))
+        old_files.extend(extra_files(old))
     write_json_atomic(os.path.join(conf['root'], LATEST), stored)
-    remember('mod', [stored['fileName']], [str(old['fileName'])] if isinstance(old, dict) and old.get('fileName') else [])
+    remember('mod', [stored['fileName']] + extra_files(stored), old_files)
     prune_old_releases()
     enforce_quota(0)
-    log('published', stored['version'], stored['fileName'])
-    public = dict(stored)
-    public['downloadUrl'] = origin(headers, local) + '/releases/' + quote(stored['fileName'])
+    log('published', stored['version'], stored['fileName'], core['fileName'] if core else '-', '%d delta(s)' % len(deltas))
+    public = public_manifest(stored, origin(headers, local))
     return await reply_json(writer, {'ok': True, 'manifest': public}, keep)
 
 

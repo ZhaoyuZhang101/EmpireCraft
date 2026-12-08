@@ -57,11 +57,18 @@ public static class EmpireCraftUpdateService
         "https://update.cmhai.tech/releases/latest.json"
     };
 
+    // 备用线路(2026-12-08)：GitHub 仓库的发行版(release.ps1 每版都传模组包、核心包、latest.json、EmpireCraftCore_win-x64.json)。
+    // 国内连 GitHub 的下载很不稳，所以不参加两条线路的同时查，只在两条都没回话时才去查它
+    private const string GitHubManifestEndpoint =
+        "https://github.com/ZhaoyuZhang101/EmpireCraft/releases/latest/download/latest.json";
+
     private static readonly HashSet<string> TrustedDownloadHosts =
         new(StringComparer.OrdinalIgnoreCase)
         {
             "update.cmhai.tech",
-            "empirecraft-update.zhangzhaoyu101.workers.dev"
+            "empirecraft-update.zhangzhaoyu101.workers.dev",
+            // 发行版附件的地址；GitHub 再跳到它自己的附件存储(objects.githubusercontent.com 一类)，内容照样按清单的 sha256 校验
+            "github.com"
         };
 
     private const int NetworkTimeoutMilliseconds = 20000;
@@ -91,6 +98,18 @@ public static class EmpireCraftUpdateService
         public string Sha256;
         public long Size;
         public string ReleaseNotes;
+        public List<DeltaPackage> Deltas = new();
+    }
+
+    // 增量包(2026-12-08，"只更新有变动的，而不是次次都是整个包")：发版时按上一版(或更早几版)的整包逐个文件比，只把改过、新加的
+    // 文件打进去，另附新版全部文件的 sha256 清单(delta.json)。本地版本对得上的，下这个小包，没改的文件从模组目录拷，拼出整套
+    // 新版再照整包一样装；本地文件被改过、缺了、哈希对不上，就改下整包。旧版游戏不认 deltas 这一栏，照样下整包
+    private sealed class DeltaPackage
+    {
+        public string From;
+        public List<Uri> Mirrors = new();
+        public string Sha256;
+        public long Size;
     }
 
     public static void Initialize()
@@ -301,6 +320,19 @@ public static class EmpireCraftUpdateService
             if (newestManifest == null && failures.Count == 0) failures.Add("timed out after " + stopwatch.ElapsedMilliseconds + " ms");
         }
 
+        // 两条线路都没回话：再查 GitHub 发行版
+        if (newestManifest == null)
+        {
+            try
+            {
+                newestManifest = ParseManifest(DownloadText(GitHubManifestEndpoint), GitHubManifestEndpoint);
+            }
+            catch (Exception error)
+            {
+                lock (fetched) failures.Add(GitHubManifestEndpoint + " -> " + error.Message);
+            }
+        }
+
         if (newestManifest == null)
         {
             Fail(string.Join("\n", failures));
@@ -355,6 +387,26 @@ public static class EmpireCraftUpdateService
                 "Updates",
                 SanitizeFileName(manifest.Version));
             Directory.CreateDirectory(updateRoot);
+
+            string installedFolder = Path.GetFullPath(ModClass._declare.FolderPath);
+            string installedGit = Path.Combine(installedFolder, ".git");
+            if (!manualPackageMode && _autoInstallSupported && !Directory.Exists(installedGit) && !File.Exists(installedGit) &&
+                TryStageDelta(manifest, installedFolder, updateRoot, out string deltaRoot, out string deltaPath))
+            {
+                try
+                {
+                    if (PrepareInstall(deltaRoot, installedFolder, updateRoot, manifest.Version, null, archiveCurrentVersion,
+                            out string deltaReason))
+                        return;
+                    LogService.LogWarning("EmpireCraft delta update could not be installed, downloading the full package: " +
+                                          deltaReason);
+                }
+                catch (Exception error)
+                {
+                    LogService.LogWarning("EmpireCraft delta update could not be installed, downloading the full package: " +
+                                          error.Message);
+                }
+            }
 
             string packagePath = Path.Combine(updateRoot, "EmpireCraft.zip");
             DownloadFromMirrors(manifest, packagePath);
@@ -461,15 +513,18 @@ public static class EmpireCraftUpdateService
     }
 
     // 挨个地址下载，下完核对大小与校验和；一个不通或对不上换下一个
-    private static void DownloadFromMirrors(UpdateManifest manifest, string packagePath)
+    private static void DownloadFromMirrors(UpdateManifest manifest, string packagePath) =>
+        DownloadFromMirrors(manifest.Mirrors, packagePath, manifest.Size, manifest.Sha256);
+
+    private static void DownloadFromMirrors(List<Uri> mirrors, string packagePath, long size, string sha256)
     {
         var failures = new List<string>();
-        foreach (Uri uri in manifest.Mirrors)
+        foreach (Uri uri in mirrors)
         {
             try
             {
-                DownloadPackage(uri, packagePath, manifest.Size);
-                VerifySha256(packagePath, manifest.Sha256);
+                DownloadPackage(uri, packagePath, size);
+                VerifySha256(packagePath, sha256);
                 return;
             }
             catch (Exception error)
@@ -521,7 +576,104 @@ public static class EmpireCraftUpdateService
 
         manifest.Mirrors = MirrorsOf(manifest.DownloadUrl, endpoint);
         if (manifest.Mirrors.Count == 0) throw new Exception("Update download host is not trusted.");
+        // 增量包：哪一条不对就当没有(还有整包)
+        if (root["deltas"] is JArray deltas)
+        {
+            foreach (JToken token in deltas)
+            {
+                if (token is not JObject item) continue;
+                var delta = new DeltaPackage
+                {
+                    From = item.Value<string>("from")?.Trim(),
+                    Sha256 = item.Value<string>("sha256")?.Trim(),
+                    Size = item.Value<long?>("size") ?? 0L
+                };
+                string url = item.Value<string>("url")?.Trim();
+                if (string.IsNullOrWhiteSpace(delta.From) || string.IsNullOrWhiteSpace(url) ||
+                    delta.Sha256 == null || delta.Sha256.Length != 64 || delta.Size <= 0 || delta.Size > MaximumPackageBytes)
+                    continue;
+                delta.Mirrors = MirrorsOf(url, endpoint);
+                if (delta.Mirrors.Count > 0) manifest.Deltas.Add(delta);
+            }
+        }
         return manifest;
+    }
+
+    // 下增量包、拼出整套新版：成了返回拼好的目录；没有对得上本地版本的增量包、下不来、本地文件对不上，都返回 false(再下整包)
+    private static bool TryStageDelta(UpdateManifest manifest, string installedFolder, string updateRoot, out string packageRoot,
+        out string deltaPath)
+    {
+        packageRoot = null;
+        deltaPath = null;
+        string installedVersion = ReadInstalledVersion();
+        DeltaPackage delta = manifest.Deltas.FirstOrDefault(item =>
+            string.Equals(item.From, installedVersion, StringComparison.OrdinalIgnoreCase));
+        if (delta == null) return false;
+        try
+        {
+            string path = Path.Combine(updateRoot, "EmpireCraft.delta.zip");
+            DownloadFromMirrors(delta.Mirrors, path, delta.Size, delta.Sha256);
+            string extracted = Path.Combine(updateRoot, "delta");
+            RecreateDirectory(extracted);
+            ExtractArchiveSafely(path, extracted);
+
+            JObject index = JObject.Parse(File.ReadAllText(Path.Combine(extracted, "delta.json")));
+            if (!string.Equals(index.Value<string>("from")?.Trim(), installedVersion, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(index.Value<string>("to")?.Trim(), manifest.Version, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Delta package does not match the installed and new versions.");
+            if (index["files"] is not JObject files || files.Count == 0 || files.Count > MaximumArchiveEntries)
+                throw new Exception("Delta package has no file list.");
+
+            string stage = Path.Combine(updateRoot, "staged");
+            RecreateDirectory(stage);
+            string root = Path.Combine(stage, "EmpireCraft");
+            string changed = Path.Combine(extracted, "files");
+            long total = 0;
+            using SHA256 sha = SHA256.Create();
+            foreach (KeyValuePair<string, JToken> file in files)
+            {
+                string expected = file.Value?.Value<string>()?.Trim();
+                if (expected == null || expected.Length != 64) throw new Exception("Delta file list is malformed.");
+                string destination = InsideFolder(root, file.Key);
+                string fromDelta = InsideFolder(changed, file.Key);
+                string origin = File.Exists(fromDelta) ? fromDelta : InsideFolder(installedFolder, file.Key);
+                if (!File.Exists(origin)) throw new Exception("Installed file is missing: " + file.Key);
+                total += new FileInfo(origin).Length;
+                if (total > MaximumExtractedBytes) throw new Exception("Delta update exceeds the extracted size limit.");
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                File.Copy(origin, destination, true);
+                using (FileStream stream = File.OpenRead(destination))
+                {
+                    string actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                    if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Installed file differs from the release: " + file.Key);
+                }
+            }
+            ValidateStagedPackage(root, manifest.Version);
+            TryDeleteDirectory(extracted);
+            packageRoot = root;
+            deltaPath = path;
+            LogService.LogInfo("EmpireCraft delta update staged from " + installedVersion + " (" + delta.Size + " bytes).");
+            return true;
+        }
+        catch (Exception error)
+        {
+            LogService.LogWarning("EmpireCraft delta update unavailable, downloading the full package: " + error.Message);
+            return false;
+        }
+    }
+
+    // 清单里的相对路径落在指定目录里面(防 ../ 之类)
+    private static string InsideFolder(string folder, string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
+            throw new Exception("Delta file list contains an unsafe path.");
+        string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                      Path.DirectorySeparatorChar;
+        string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Delta file list contains an unsafe path.");
+        return full;
     }
 
     private static HttpWebRequest CreateRequest(Uri uri)
@@ -1101,7 +1253,9 @@ public static class EmpireCraftUpdateService
     internal static void FetchCore(string wantVersion, string folder, Action<int> progress)
     {
         Exception last = null;
-        foreach (string endpoint in ManifestEndpoints)
+        // 两条线路挨个试，都不成再试 GitHub 发行版
+        var endpoints = new List<string>(ManifestEndpoints) { GitHubManifestEndpoint };
+        foreach (string endpoint in endpoints)
         {
             string package = folder + ".part", stage = folder + ".stage";
             try

@@ -58,6 +58,22 @@ export default {
       const packageKey = RELEASE_PREFIX + manifest.fileName;
       const object = await env.STORAGE.head(packageKey);
       if (!object || object.size !== manifest.size) return text("Uploaded package is missing or has a different size", 409);
+      // 服务器核心(2026-12-08 起不进模组包)：和模组同一版、另传一个包，清单里记成 core，游戏里用到时才下(EmpireCraftUpdateService.FetchCore)
+      let coreKey = null;
+      if (manifest.core) {
+        coreKey = RELEASE_PREFIX + manifest.core.fileName;
+        const coreObject = await env.STORAGE.head(coreKey);
+        if (!coreObject || coreObject.size !== manifest.core.size) return text("Uploaded core package is missing or has a different size", 409);
+      }
+      // 增量包(2026-12-08)：从旧版升上来只含改过的文件，游戏里本地版本对得上才用，对不上下整包
+      const deltas = Array.isArray(manifest.deltas) ? manifest.deltas : [];
+      const deltaKeys = [];
+      for (const delta of deltas) {
+        const deltaKey = RELEASE_PREFIX + delta.fileName;
+        const deltaObject = await env.STORAGE.head(deltaKey);
+        if (!deltaObject || deltaObject.size !== delta.size) return text(`Uploaded delta package ${delta.fileName} is missing or has a different size`, 409);
+        deltaKeys.push(deltaKey);
+      }
 
       const publicManifest = {
         version: manifest.version,
@@ -67,11 +83,30 @@ export default {
         publishedAt: new Date().toISOString(),
         releaseNotes: String(manifest.releaseNotes || "").slice(0, 8000)
       };
+      if (manifest.core) {
+        publicManifest.core = {
+          version: manifest.core.version,
+          url: `${url.origin}/releases/${encodeURIComponent(manifest.core.fileName)}`,
+          sha256: manifest.core.sha256.toLowerCase(),
+          size: manifest.core.size
+        };
+      }
+      if (deltas.length) {
+        publicManifest.deltas = deltas.map(delta => ({
+          from: delta.from,
+          url: `${url.origin}/releases/${encodeURIComponent(delta.fileName)}`,
+          sha256: delta.sha256.toLowerCase(),
+          size: delta.size
+        }));
+      }
+      const metadata = { currentReleaseKey: packageKey };
+      if (coreKey) metadata.currentCoreKey = coreKey;
+      if (deltaKeys.length) metadata.currentDeltaKeys = deltaKeys.join("\n");
       await env.STORAGE.put(LATEST_KEY, JSON.stringify(publicManifest, null, 2), {
         httpMetadata: { contentType: "application/json; charset=utf-8" },
-        customMetadata: { currentReleaseKey: packageKey }
+        customMetadata: metadata
       });
-      await enforceQuota(env.STORAGE, quota(env), 0, new Set([LATEST_KEY, packageKey]));
+      await enforceQuota(env.STORAGE, quota(env), 0, new Set([LATEST_KEY, packageKey, coreKey, ...deltaKeys].filter(Boolean)));
       return json({ ok: true, manifest: publicManifest });
     }
 
@@ -202,6 +237,11 @@ async function protectedKeys(bucket) {
   const latest = await bucket.head(LATEST_KEY);
   const current = latest?.customMetadata?.currentReleaseKey;
   if (current) keys.add(current);
+  const core = latest?.customMetadata?.currentCoreKey;
+  if (core) keys.add(core);
+  for (const delta of String(latest?.customMetadata?.currentDeltaKeys || "").split("\n")) {
+    if (delta) keys.add(delta);
+  }
   return keys;
 }
 
@@ -245,6 +285,26 @@ function validateManifest(manifest) {
   if (!isSafeReleaseName(manifest.fileName) || !String(manifest.fileName).toLowerCase().endsWith(".zip")) return "Invalid fileName";
   if (!/^[a-fA-F0-9]{64}$/.test(String(manifest.sha256 || ""))) return "Invalid sha256";
   if (!Number.isSafeInteger(manifest.size) || manifest.size <= 0 || manifest.size > MAX_RELEASE_BYTES) return "Invalid size";
+  if (manifest.core !== undefined && manifest.core !== null) {
+    const core = manifest.core;
+    if (typeof core !== "object") return "Invalid core";
+    if (String(core.version || "") !== String(manifest.version)) return "Core version must match the mod version";
+    if (!isSafeReleaseName(core.fileName) || !String(core.fileName).toLowerCase().endsWith(".zip") || core.fileName === manifest.fileName) return "Invalid core fileName";
+    if (!/^[a-fA-F0-9]{64}$/.test(String(core.sha256 || ""))) return "Invalid core sha256";
+    if (!Number.isSafeInteger(core.size) || core.size <= 0 || core.size > MAX_RELEASE_BYTES) return "Invalid core size";
+  }
+  if (manifest.deltas !== undefined && manifest.deltas !== null) {
+    if (!Array.isArray(manifest.deltas) || manifest.deltas.length > 8) return "Invalid deltas";
+    const seen = new Set([manifest.fileName, manifest.core?.fileName]);
+    for (const delta of manifest.deltas) {
+      if (!delta || typeof delta !== "object") return "Invalid delta";
+      if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(String(delta.from || "")) || String(delta.from) === String(manifest.version)) return "Invalid delta from";
+      if (!isSafeReleaseName(delta.fileName) || !String(delta.fileName).toLowerCase().endsWith(".zip") || seen.has(delta.fileName)) return "Invalid delta fileName";
+      seen.add(delta.fileName);
+      if (!/^[a-fA-F0-9]{64}$/.test(String(delta.sha256 || ""))) return "Invalid delta sha256";
+      if (!Number.isSafeInteger(delta.size) || delta.size <= 0 || delta.size > MAX_RELEASE_BYTES) return "Invalid delta size";
+    }
+  }
   return null;
 }
 

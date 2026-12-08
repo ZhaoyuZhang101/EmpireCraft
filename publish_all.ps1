@@ -139,11 +139,13 @@ try {
 
     # ── 4. 模组更新 ──
     if (-not $NoClient) {
-        # 核心随模组包一起发(用户 2026-11-16 "服务器核心应该内置到政体编辑器里面去""这应该在一键更新的时候就应该做的""全部打包到一起去")：
-        # 编进干净副本的 RegimeEditor\core\win-x64，release.ps1 打包时把它带上。游戏里「用服务器核心」和政体编辑器都用包里这份，
-        # 不再另外下载。它不进仓库(每回发布现编)，和模组是同一个提交编出来的，版本必然对得上
-        Step "把 Windows 核心打进模组包"
-        $coreOut = Join-Path $Work "RegimeEditor\core\win-x64"
+        # 核心单独发一个包(用户 2026-12-08 "把模组尽量弄小点"：带核心的模组包约 98 MB，国内线路只有 3 Mbps)：
+        # 和模组同一个提交现编，打成 EmpireCraftCore_win-x64_<版本>.zip，release.ps1 跟模组包一起传到各条线路、记进 latest.json 的 core，
+        # 游戏里开「用服务器核心」时才下(EmpireCraftUpdateService.FetchCore)。政体编辑器的安装程序自带一份核心，不靠模组包。
+        # 编在干净副本外面：编进副本里的话 release.ps1 会把它当没跟踪的文件
+        Step "编 Windows 核心(单独一个包)"
+        $coreOut = Join-Path $WorkParent "core-win-x64"
+        if (Test-Path $coreOut) { Remove-Item -Recurse -Force $coreOut }
         & dotnet publish (Join-Path $Work ".server\EmpireCraft.Server.csproj") -c Release -r win-x64 --self-contained true -p:DebugType=none -o $coreOut -v q -nologo
         if ($LASTEXITCODE -ne 0) { throw "核心编译不过，模组包没打。" }
         if (-not (Test-Path (Join-Path $coreOut "EmpireCraftServer.exe"))) { throw "核心没编出来：$coreOut 里没有 EmpireCraftServer.exe。" }
@@ -151,13 +153,17 @@ try {
         foreach ($debugOnly in @("Microsoft.DiaSymReader.Native.amd64.dll", "mscordaccore.dll", "mscordaccore_amd64_amd64_*.dll", "mscordbi.dll", "createdump.exe")) {
             Get-ChildItem (Join-Path $coreOut $debugOnly) -ErrorAction SilentlyContinue | Remove-Item -Force
         }
-        Write-Host "  $coreOut"
+        $coreZip = Join-Path $WorkParent "EmpireCraftCore_win-x64_$version.zip"
+        if (Test-Path $coreZip) { Remove-Item -Force $coreZip }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($coreOut, $coreZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+        Write-Host ("  {0} ({1:N1} MB)" -f $coreZip, ((Get-Item $coreZip).Length / 1MB))
 
         Step "发布模组更新 $version"
         if (-not (Test-Path (Join-Path $Work "release.ps1"))) { throw "找不到 release.ps1(它不在仓库里，要在 $Root 下)。" }
         # 核心目录 RegimeEditor\core 在 .gitignore 里：release.ps1 要求副本干净，不忽略的话刚编进来的核心算没跟踪的文件，
         # 它直接报 "working tree is not clean"(2026-11-16 头一回实跑就停在这里)。打包时由 release.ps1 另把这个目录拷进包
-        & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Work "release.ps1")
+        & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Work "release.ps1") -CoreArchive $coreZip -DeltaBaseDirectory (Join-Path $Root "dist")
         $released = $LASTEXITCODE -eq 0
         # 打好的包拷回项目的 dist\
         $zips = @(Get-ChildItem (Join-Path $Work "dist") -Filter "*.zip" -ErrorAction SilentlyContinue)
@@ -165,12 +171,17 @@ try {
             New-Item -ItemType Directory -Force (Join-Path $Root "dist") | Out-Null
             foreach ($zip in $zips) { Copy-Item $zip.FullName (Join-Path $Root "dist") -Force; Write-Host "  包在 $(Join-Path $Root "dist\$($zip.Name)")" }
         }
+        if (Test-Path $coreZip) {
+            New-Item -ItemType Directory -Force (Join-Path $Root "dist") | Out-Null
+            Copy-Item $coreZip (Join-Path $Root "dist") -Force
+            Write-Host "  核心包在 $(Join-Path $Root "dist\$(Split-Path -Leaf $coreZip)")"
+        }
         if (-not $released) { $failed += "模组更新" }
         else {
             foreach ($line in @(@("Cloudflare", "https://empirecraft-update.zhangzhaoyu101.workers.dev"), @("国内线路", "https://update.cmhai.tech"))) {
                 try {
                     $latest = Invoke-RestMethod -Uri "$($line[1])/releases/latest.json" -TimeoutSec 20
-                    Write-Host "  $($line[0]) 线上最新版本：$($latest.version)" $(if ($latest.version -eq $version) { "(对上了)" } else { "(还不是 $version，等一会儿再看)" })
+                    Write-Host "  $($line[0]) 线上最新版本：$($latest.version)" $(if ($latest.version -eq $version) { "(对上了)" } else { "(还不是 $version，等一会儿再看)" }) $(if ($latest.core) { "核心 $($latest.core.version)" } else { "(清单里没有核心)" })
                 } catch { Write-Host "  $($line[0]) 线上版本查不到：$($_.Exception.Message)" -ForegroundColor Yellow }
             }
         }
