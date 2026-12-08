@@ -118,6 +118,9 @@ public static partial class TerminalHost
         // 上年各城的岁入(每年岁计时记一回，见 TaxWatch)
         internal readonly Dictionary<long, long> CityIncome = new();
         internal long LedgerTreasury, LedgerPeople, LedgerArmy;
+        // 国势总览的国力排名(见 TerminalHost.Overview)：扫全图，几秒算一回
+        internal JObject OverviewRank;
+        internal float NextOverviewRank;
         internal volatile string StateJson, MapJson;
         // 第二期(见 TerminalHost.Decrees.cs)：下了还没办结的命令、待批的案子、等着批红的奏议
         internal readonly List<Order> Orders = new();
@@ -1332,6 +1335,8 @@ public static partial class TerminalHost
             state["military"] = MilitaryJson(seat);
             // 律法总览(见 TerminalHost.Law)
             state["law"] = LawHubJson(seat);
+            // 国势总览(见 TerminalHost.Overview)
+            state["overview"] = OverviewJson(seat);
         }
         catch (Exception exception)
         {

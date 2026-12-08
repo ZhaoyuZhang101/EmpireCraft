@@ -612,6 +612,23 @@ h2 .ml-n{font-style:normal;color:var(--soft);margin-left:8px;font-size:12px;lett
 #v-dock button.primary{border-image-source:var(--fr-btn-gold);background:none;box-shadow:none;color:#1e0c02}
 #v-dock button.danger{border-image-source:var(--fr-btn-red);background:none;box-shadow:none;color:#ffe2d8}
 #v-dock button.danger.armed{color:#fff;filter:brightness(1.3)}
+/* 国势总览(竖屏，见 renderOverview) */
+.ov-id{display:flex;gap:12px;align-items:flex-start}.ov-id .flag{flex:none}
+.ov-id h3{margin:0;font-size:24px;color:var(--gold);font-weight:normal;line-height:1.15;overflow-wrap:anywhere}
+.ov-id .sub{margin-top:3px}
+.ov-sep{height:2px;margin:10px 0 8px;background:repeating-linear-gradient(90deg,#aa8138 0 4px,transparent 4px 6px)}
+.ov-who{display:flex;align-items:center;gap:9px;padding:4px 0}
+.ov-who .lab{width:34px;color:var(--soft);font-size:12.5px;flex:none}
+.ov-who .face{width:40px;height:40px;flex:none;box-shadow:inset 0 0 0 2px #000,0 0 0 2px #aa8138;background:#0c0807;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ov-who .t{flex:1;min-width:0}.ov-who .t>div:first-child{font-size:15px}
+.ov-big{font-size:20px}
+.ov-law{margin-top:10px}
+.ov-alert{display:flex;align-items:center;gap:9px;padding:9px 2px;cursor:pointer}
+.ov-alert+.ov-alert{background:repeating-linear-gradient(90deg,#4e3a2c 0 4px,transparent 4px 6px) top left/100% 2px no-repeat}
+.ov-alert .t{flex:1;min-width:0}.ov-alert .t>div:first-child{font-size:15px}.ov-alert .chev{color:var(--gold)}
+.ov-track{display:flex;gap:3px;margin:4px 0 4px}.ov-track i{flex:1;height:10px;background:#0c0807;box-shadow:inset 0 0 0 2px #000}
+.ov-track i.d{background:#aa8138}.ov-track i.n{background:var(--gold)}
+.ov-era{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}.ov-era b{font-weight:normal;color:var(--gold)}
 /*YAQI-SKIN-BEGIN*/
 /* 牙旗皮肤(用户 2026-12-08 "太朴素了，没有帝国的元素，也没有装饰，颜色也很土""为什么不用古代的五色配色""和现在的国旗的美术风格一样的ui风格")：
    照本模组国旗的画法——玄色漆底、暗花菱格、金双线、四角云头、燕尾牙旗、垂幔牙边，金取旧铜调；主色跟本国五德走(木青 火赤 土黄 金白 水玄)。
@@ -851,17 +868,7 @@ input{border:2px solid #000;background:#0c0807;box-shadow:inset 0 2px 0 #050302}
 
   <div id="p-realm" hidden>
     <div class="tiles" id="realm-menu" style="margin-top:0;margin-bottom:10px"></div>
-    <div class="card" data-sec="overview">
-      <div class="row"><h2 style="margin:0"><img class="ic" data-ic="k_officials" width="20" height="20" alt=""><span data-t="officials"></span></h2><span class="tag amber" id="corr"></span></div>
-      <div class="bar"><i id="corr-bar" style="background:var(--amber)"></i></div>
-      <div class="sub" id="trust-note" style="margin-top:6px"></div>
-      <button class="act" id="purge-go" data-t="purge_go"></button>
-    </div>
-    <div class="grid" style="margin-top:10px" data-sec="overview">
-      <div class="kpi"><img class="ic" data-ic="k_treasury" width="20" height="20" alt=""><span class="sub" data-t="f_treasury"></span><b id="f-treasury"></b><span class="sub" id="f-treasury-n"></span></div>
-      <div class="kpi"><img class="ic" data-ic="k_army" width="20" height="20" alt=""><span class="sub" data-t="f_army"></span><b id="f-army"></b><span class="sub" id="f-army-n"></span></div>
-      <div class="kpi"><img class="ic" data-ic="k_people" width="20" height="20" alt=""><span class="sub" data-t="f_people"></span><b id="f-people"></b><span class="sub" id="f-people-n"></span></div>
-    </div>
+    <div id="ov" data-sec="overview"></div>
     <div class="card" id="purse-card" data-sec="purse" hidden><h2><img class="ic" data-ic="tk_money" width="20" height="20" alt=""><span id="purse-title"></span></h2><div id="purse"></div></div>
     <div class="card" id="fiscal-card" data-sec="fiscal" hidden><h2><img class="ic" data-ic="k_treasury" width="20" height="20" alt=""><span data-t="fs_title"></span></h2><div id="fiscal"></div></div>
     <div id="modern-card" data-sec="modern" hidden><div id="modern"></div></div>
@@ -1187,6 +1194,24 @@ ml_all:"All",ml_out:"Field",ml_def:"Garrison",ml_low:"Short",ml_strength:"Streng
 ml_disband_confirm:"Confirm disband",ml_cannot:"Busy ({0}), can't disband",ml_none:"No such corps",ml_peace_none:"At peace",ml_loss:"Casualties",ml_lost:"Cities lost",ml_table:"Peace table",
 ml_front_map:"Fronts on the map",ml_vs_k:"{0} realms",ml_this_year:"This year",ml_ago:"{0} yrs ago",ml_att:"Attacker",ml_def_side:"Defender",ml_pocket:"Encircled {0} mo",ml_home:"Seat {0}",
 ml_not_on_map:"That city isn't on the map",ml_t_attack:"Attack",ml_t_march:"Marching",ml_t_defend:"Garrison",ml_t_reserve:"Reserve",ml_t_retreat:"Routed",ml_t_embarked:"At sea"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+// 国势总览(见 TerminalHost.Overview)
+(function(){var A={
+cz:{ov_ruler:"君主",ov_heir:"储君",ov_heir_none:"未立",ov_heir_can:"有 {0} 人可立",ov_heir_nobody:"眼下无人可立",ov_heir_vacant:"储位空悬",
+ov_reign:"在位 {0} 年",ov_renown:"名望 {0}",ov_capital:"都城 {0}",ov_date:"{0} 年 {1} 月",ov_power:"国力",ov_rank_world:"天下第 {0}",ov_rank_local:"{0}第 {1}",
+ov_cities:"城池",ov_cities_n:"{0} 座",ov_cities_sub:"村镇 {0} · 辖区 {1} 块",ov_since:"比岁初 {0}",ov_army_sub:"满编 {0}% · {1}",ov_balance:"半年结余 {0}",
+ov_alerts:"国中要事",ov_alerts_n:"{0} 件",ov_calm:"四境安宁，眼下无急务",ov_at_war:"交战",ov_reports:"奏报待批 {0} 件",ov_reports_sub:"下面报上来等着批的",ov_reports_go:"批阅",
+ov_era:"国运",ov_research:"正在研究 {0} · {1}%"},
+ch:{ov_ruler:"君主",ov_heir:"儲君",ov_heir_none:"未立",ov_heir_can:"有 {0} 人可立",ov_heir_nobody:"眼下無人可立",ov_heir_vacant:"儲位空懸",
+ov_reign:"在位 {0} 年",ov_renown:"名望 {0}",ov_capital:"都城 {0}",ov_date:"{0} 年 {1} 月",ov_power:"國力",ov_rank_world:"天下第 {0}",ov_rank_local:"{0}第 {1}",
+ov_cities:"城池",ov_cities_n:"{0} 座",ov_cities_sub:"村鎮 {0} · 轄區 {1} 塊",ov_since:"比歲初 {0}",ov_army_sub:"滿編 {0}% · {1}",ov_balance:"半年結餘 {0}",
+ov_alerts:"國中要事",ov_alerts_n:"{0} 件",ov_calm:"四境安寧，眼下無急務",ov_at_war:"交戰",ov_reports:"奏報待批 {0} 件",ov_reports_sub:"下面報上來等著批的",ov_reports_go:"批閱",
+ov_era:"國運",ov_research:"正在研究 {0} · {1}%"},
+en:{ov_ruler:"Ruler",ov_heir:"Heir",ov_heir_none:"None named",ov_heir_can:"{0} could be named",ov_heir_nobody:"No one eligible",ov_heir_vacant:"No heir",
+ov_reign:"{0} yrs on throne",ov_renown:"renown {0}",ov_capital:"Capital {0}",ov_date:"Year {0}, month {1}",ov_power:"Power",ov_rank_world:"#{0} in the world",ov_rank_local:"#{1} in {0}",
+ov_cities:"Cities",ov_cities_n:"{0}",ov_cities_sub:"{0} towns · {1} zones",ov_since:"{0} since New Year",ov_army_sub:"{0}% manned · {1}",ov_balance:"{0} per half-year",
+ov_alerts:"Affairs of state",ov_alerts_n:"{0}",ov_calm:"All quiet; nothing pressing",ov_at_war:"War",ov_reports:"{0} reports awaiting",ov_reports_sub:"Sent up and waiting on a ruling",ov_reports_go:"Review",
+ov_era:"Age",ov_research:"Researching {0} · {1}%"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 // 律法(见 TerminalHost.Law)
 (function(){var A={
@@ -2206,6 +2231,99 @@ function milSee(cityId){
   var cssW=$("map").clientWidth||320,want=map.win?Math.min(maxZ(),6*map.win.w*mv.z/cssW):mv.z;
   mv.z=Math.max(mv.z,want);mv.x=c.x;mv.y=c.y;drawMap();
 }
+// ───────── 国势总览(见 TerminalHost.Overview)：一屏看完一国 ─────────
+// 国号卡(国旗、宗主关系、天下、政体文化宗教、君主与储君、都城) → 国力四格(点了去城池、军务、财报) → 吏治 → 国中要事(点了去办) → 国运
+function ovWho(lab,face,name,sub,tag,tone){
+  var w=el("div","ov-who");w.appendChild(el("span","lab",lab));var f=el("div","face");f.appendChild(face);w.appendChild(f);
+  var tx=el("div","t");tx.appendChild(el("div",null,name));if(sub)tx.appendChild(el("div","sub",sub));w.appendChild(tx);
+  if(tag)w.appendChild(toneTag(tag,tone));return w;
+}
+function ovFig(f){return !f?"—":f.vague?t("approx",short(f.v)):short(f.v)}
+function ovDelta(now,then){if(now==null||then==null)return null;var d=now-then;return{t:t("ov_since",(d>0?"+":d<0?"−":"±")+short(Math.abs(d))),tone:d>0?"g":d<0?"b":null}}
+function ovTok(icon,title,big,sub,tone,go){
+  return milTok(icon,title,function(v){var b=el("span","ov-big",big);v.appendChild(b);if(sub){var s=el("small",null,sub);if(tone)s.style.color=XC[tone];v.appendChild(s)}},go);
+}
+function ovAlerts(){
+  var o=state.overview||{},list=[],m=state.military;
+  (m&&m.wars||[]).forEach(function(w){
+    if(w.settle)list.push({icon:"k_war",t:w.name,sub:t("ml_settle",w.month),tag:t(w.won?"ml_won":"ml_lost_war"),tone:w.won?"g":"b",fn:function(){openWar({id:w.id,page:"settlement",name:w.name})}});
+    else list.push({icon:"k_war",t:w.name,sub:[w.st,t("ml_years",w.years)].join(" · "),tag:t("ov_at_war"),tone:"b",fn:function(){openWar({id:w.id,name:w.name})}});
+  });
+  (o.alerts||[]).forEach(function(a){list.push({icon:a.icon,t:a.t,sub:a.sub,tag:a.tag,tone:a.tone,fn:function(){xGo(a.go)}})});
+  var n=state.intel&&state.intel.pending||0;
+  if(n)list.push({icon:"tab_reports",t:t("ov_reports",n),sub:t("ov_reports_sub"),tag:t("ov_reports_go"),tone:"o",fn:function(){goPage("reports")}});
+  return list;
+}
+function renderOverview(){
+  var box=$("ov");if(!box||!state||!state.realm)return;
+  var o=state.overview||{},r=state.realm,u=state.ruler||{},F=state.figures||{},since=o.since||{};
+  var sig=JSON.stringify([o,r,u,F,state.intel,state.military&&state.military.wars,state.fiscal&&state.fiscal[0],state.cities,state.year,state.month,lang]);
+  if(box._sig===sig&&box.firstChild)return;box._sig=sig;box.textContent="";
+  // ① 国号卡
+  var hero=el("div","card gold"),id=el("div","ov-id");id.appendChild(flagEl(r.flag,r.color,"l"));
+  var nm=el("div");nm.style.flex="1";nm.style.minWidth="0";nm.appendChild(el("h3",null,r.name));
+  var tg=el("div","ml-tags");tg.style.marginTop="4px";
+  if(o.standing)tg.appendChild(toneTag(o.standing.t,o.standing.tone));if(o.tianxia)tg.appendChild(toneTag(o.tianxia,"o"));
+  if(tg.firstChild)nm.appendChild(tg);
+  var line=[o.kind&&r.name.indexOf(o.kind)<0?o.kind:null,o.line].filter(Boolean).join(" · ");if(line)nm.appendChild(el("div","sub",line));
+  id.appendChild(nm);hero.appendChild(id);
+  hero.appendChild(el("div","ov-sep"));
+  if(u.name){
+    var ru=o.ruler||{},bits=[t("ml_age",u.age)];if(ru.reign>=0)bits.push(t("ov_reign",ru.reign));if(ru.renown!=null)bits.push(t("ov_renown",ru.renown));
+    hero.appendChild(ovWho(t("ov_ruler"),u.look!=null&&PORTRAIT?portrait(u.look,u.id,40):ic("i_crown",26),u.name,bits.join(" · "),ru.grade,ru.gradeTone==="n"?null:ru.gradeTone));
+  }
+  if(o.heir){
+    var h=o.heir;
+    if(h.none)hero.appendChild(ovWho(t("ov_heir"),ic("i_heir",26),t("ov_heir_none"),h.can?t("ov_heir_can",h.can):t("ov_heir_nobody"),t("ov_heir_vacant"),"b"));
+    else hero.appendChild(ovWho(t("ov_heir"),h.look!=null&&PORTRAIT?portrait(h.look,h.pid,40):ic("i_heir",26),h.name,t("ml_age",h.age)));
+  }
+  var cap=[o.capital?t("ov_capital",o.capital):null,r.era,t("ov_date",state.year,state.month)].filter(Boolean).join(" · ");
+  hero.appendChild(el("div","lab ml-line",cap));
+  box.appendChild(hero);
+  // ② 国力四格
+  var rk=o.rank||{},h2=hd("i_crown",t("ov_power"));
+  if(rk.world)h2.appendChild(el("em","ml-n",[t("ov_rank_world",rk.world),rk.local&&o.tianxia?t("ov_rank_local",o.tianxia,rk.local):null].filter(Boolean).join(" · ")));
+  box.appendChild(h2);
+  var g=el("div","ml-grid");g.style.marginTop="2px";
+  var cs=state.cities||[],towns=0,zones=0;cs.forEach(function(c){towns+=(c.villages||0)+(c.towns||0);zones+=c.zones||0});
+  g.appendChild(ovTok("k_cities",t("ov_cities"),t("ov_cities_n",r.cities||cs.length),t("ov_cities_sub",towns,zones),null,function(){xGo("realm/cities")}));
+  var dp=ovDelta(F.people&&F.people.v,since.people);
+  g.appendChild(ovTok("k_people",t("f_people"),ovFig(F.people),dp?dp.t:t(F.people&&F.people.vague?"n_hidden":"n_true"),dp&&dp.tone,function(){xGo("realm/cities")}));
+  var m=state.military,armySub=m&&!m.off&&m.full>0?t("ov_army_sub",Math.round(100*m.str/m.full),(m.tags&&m.tags[0]||{}).t||""):t(F.army&&F.army.vague?"n_roll":"n_true");
+  g.appendChild(ovTok("k_army",t("f_army"),ovFig(F.army),armySub,null,function(){xGo("realm/military")}));
+  var fs=state.fiscal&&state.fiscal[0],bal=fs?fs.balance:null;
+  g.appendChild(ovTok("k_treasury",t("f_treasury"),ovFig(F.treasury),bal!=null?t("ov_balance",(bal>0?"+":"")+short(bal)):t(F.treasury&&F.treasury.vague?"n_book":"n_true"),bal!=null&&bal<0?"b":null,function(){xGo("realm/fiscal")}));
+  box.appendChild(g);
+  // ③ 吏治
+  var c=Math.round((state.intel&&state.intel.corruption||0)*100),trust=state.intel&&state.intel.trust||0;
+  var lc=el("div","card ov-law"),lh=el("div","row");lh.appendChild(hd("k_officials",t("officials")));lh.appendChild(toneTag(t("corr",c),trust===0?"g":trust===1?"a":"b"));lc.appendChild(lh);
+  lc.appendChild(milGauge(100-c,100,trust===0));lc.appendChild(el("div","sub",t("tn"+trust)));
+  var pb=el("button","act",t("purge_go"));pb.style.marginTop="8px";pb.onclick=function(){goDecrees()};lc.appendChild(pb);
+  box.appendChild(lc);
+  // ④ 国中要事
+  var al=ovAlerts(),ah=hd("g_pending",t("ov_alerts"));ah.appendChild(el("em","ml-n",t("ov_alerts_n",al.length)));box.appendChild(ah);
+  var ac=el("div","card");
+  if(!al.length)ac.appendChild(el("div","sub ml-wait",t("ov_calm")));
+  al.forEach(function(a){
+    var row=el("div","ov-alert");row.appendChild(ic(a.icon,24));var tx=el("div","t");tx.appendChild(el("div",null,a.t));if(a.sub)tx.appendChild(el("div","sub",a.sub));row.appendChild(tx);
+    if(a.tag)row.appendChild(toneTag(a.tag,a.tone));row.appendChild(el("span","chev","›"));row.onclick=a.fn;ac.appendChild(row);
+  });
+  box.appendChild(ac);
+  // ⑤ 国运
+  if(o.era||o.ties){
+    var eh=hd("i_era",t("ov_era"));if(o.era)eh.appendChild(el("em","ml-n",o.era.name));box.appendChild(eh);
+    var ec=el("div","card ov-fate");
+    if(o.era){
+      var tr=el("div","ov-track"),er=el("div","ov-era");
+      o.era.steps.forEach(function(n,i){tr.appendChild(el("i",i<o.era.now?"d":i===o.era.now?"n":""));var sn=o.era.steps.length>4?n.replace(/[时時]代$/,""):n;er.appendChild(i===o.era.now?el("b",null,sn):el("span",null,sn))});
+      ec.appendChild(tr);ec.appendChild(er);
+      if(o.era.tech){ec.appendChild(el("div","lab ml-line",t("ov_research",o.era.tech,o.era.pct)));ec.appendChild(milGauge(o.era.pct,100))}
+      ec.onclick=function(){goPage("build")};ec.style.cursor="pointer";
+    }
+    if(o.ties)ec.appendChild(el("div","lab ml-line",o.ties));
+    box.appendChild(ec);
+  }
+}
 // ───────── 全屏二级页(见上面 #view 的说明) ─────────
 // 一层一层推进去：pushView 推一层(记进浏览器历史，手机的返回键、左上的 ‹ 都是退一层)；refreshView 在数据回来后重画当前这层(留住滚动)
 var views=[];
@@ -3064,12 +3182,7 @@ function renderRealm(){
   renderPurse();
   renderDecisionScale();
   renderReview();
-  var c=Math.round(state.intel.corruption*100);
-  $("corr").textContent=t("corr",c);$("corr-bar").style.width=Math.min(100,c)+"%";
-  $("trust-note").textContent=t("tn"+state.intel.trust);
-  figure("f-treasury",state.figures.treasury,"n_book","n_true");
-  figure("f-army",state.figures.army,"n_roll","n_true");
-  figure("f-people",state.figures.people,"n_hidden","n_true");
+  renderOverview();
   var wars=$("wars");wars.textContent="";
   if(!(state.wars||[]).length)wars.appendChild(el("div","sub",t("no_wars")));
   (state.wars||[]).forEach(function(w){
@@ -6880,7 +6993,6 @@ function autoPair(){
     $("code").value=j.code;$("pair-go").onclick();
   },function(){});
 }
-$("purge-go").onclick=function(){goDecrees()};
 $("a2hs").hidden=!!(navigator.standalone||(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches)));
 // 浏览器全屏(用户 2026-11-13 "不然每次都有浏览器的ui挺敗观感的")：浏览器不许页面自己进全屏，只能借一次点按。
 // 触屏上每点一下，不在全屏就进；被退出来(下滑、返回键、切到别的应用)下一次点按再进。
