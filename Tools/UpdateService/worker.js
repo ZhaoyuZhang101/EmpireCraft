@@ -2,6 +2,11 @@ const LATEST_KEY = "releases/latest.json";
 const RELEASE_PREFIX = "releases/";
 const DEFAULT_SOFT_QUOTA = 8 * 1024 * 1024 * 1024;
 const MAX_RELEASE_BYTES = 128 * 1024 * 1024;
+// 分片上传(2026-12-08)：Cloudflare 单次请求体上限 100 MB，0.4.7Beta13 的包 101 MB 一次传不上去(413)。
+// 大包改走 R2 的分片上传：开一个 → 逐片 PUT → 合并；每片至少 5 MiB(最后一片除外)，单片不超过 MAX_PART_BYTES
+const MIN_PART_BYTES = 5 * 1024 * 1024;
+const MAX_PART_BYTES = 95 * 1024 * 1024;
+const MAX_PARTS = 64;
 
 export default {
   async fetch(request, env) {
@@ -33,6 +38,14 @@ export default {
         customMetadata: { uploadedBy: "EmpireCraft release automation" }
       });
       return json({ ok: true, key: RELEASE_PREFIX + name });
+    }
+
+    // 分片上传：POST /admin/uploads/<包名> {size} 开一个；PUT /admin/uploads/<包名>?uploadId=&part=N 传一片；
+    // POST /admin/uploads/<包名>/complete?uploadId= {parts:[{partNumber,etag}]} 合并；POST …/abort?uploadId= 作废
+    if (url.pathname.startsWith("/admin/uploads/")) {
+      const unauthorized = await authorize(request, env);
+      if (unauthorized) return unauthorized;
+      return handleMultipart(request, env, url);
     }
 
     if (request.method === "POST" && url.pathname === "/admin/publish") {
@@ -74,6 +87,67 @@ export default {
       enforceQuota(env.STORAGE, quota(env), 0, keys)));
   }
 };
+
+async function handleMultipart(request, env, url) {
+  let rest = url.pathname.slice("/admin/uploads/".length);
+  let action = "";
+  const slash = rest.indexOf("/");
+  if (slash >= 0) {
+    action = rest.slice(slash + 1);
+    rest = rest.slice(0, slash);
+  }
+  const name = decodeURIComponent(rest);
+  if (!isSafeReleaseName(name) || !name.toLowerCase().endsWith(".zip")) return text("Invalid release name", 400);
+  const key = RELEASE_PREFIX + name;
+  const uploadId = url.searchParams.get("uploadId") || "";
+
+  if (request.method === "POST" && action === "") {
+    const body = await request.json().catch(() => null);
+    const size = Number(body?.size || 0);
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_RELEASE_BYTES) return text("Invalid package size", 413);
+    const keysToProtect = await protectedKeys(env.STORAGE);
+    await enforceQuota(env.STORAGE, quota(env), size, keysToProtect);
+    const upload = await env.STORAGE.createMultipartUpload(key, {
+      httpMetadata: { contentType: "application/zip" },
+      customMetadata: { uploadedBy: "EmpireCraft release automation" }
+    });
+    return json({ ok: true, key, uploadId: upload.uploadId, minPartBytes: MIN_PART_BYTES, maxPartBytes: MAX_PART_BYTES });
+  }
+
+  if (!uploadId) return text("uploadId is required", 400);
+  const upload = env.STORAGE.resumeMultipartUpload(key, uploadId);
+
+  if (request.method === "PUT" && action === "") {
+    const part = Number(url.searchParams.get("part") || 0);
+    if (!Number.isSafeInteger(part) || part < 1 || part > MAX_PARTS) return text("Invalid part number", 400);
+    const length = Number(request.headers.get("content-length") || 0);
+    if (length <= 0 || length > MAX_PART_BYTES) return text("Invalid part size", 413);
+    const uploaded = await upload.uploadPart(part, request.body);
+    return json({ ok: true, partNumber: uploaded.partNumber, etag: uploaded.etag });
+  }
+
+  if (request.method === "POST" && action === "complete") {
+    const body = await request.json().catch(() => null);
+    const parts = Array.isArray(body?.parts) ? body.parts : [];
+    if (!parts.length || parts.length > MAX_PARTS) return text("Invalid parts", 400);
+    const clean = parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag || "") }))
+      .sort((a, b) => a.partNumber - b.partNumber);
+    if (clean.some((p) => !Number.isSafeInteger(p.partNumber) || p.partNumber < 1 || !p.etag)) return text("Invalid parts", 400);
+    const object = await upload.complete(clean);
+    if (object.size > MAX_RELEASE_BYTES) {
+      await env.STORAGE.delete(key);
+      return text("Invalid package size", 413);
+    }
+    return json({ ok: true, key, size: object.size });
+  }
+
+  if (request.method === "POST" && action === "abort") {
+    await upload.abort();
+    return json({ ok: true });
+  }
+
+  return text("Not found", 404);
+}
 
 async function authorize(request, env) {
   if (!env.RELEASE_TOKEN) return text("Release token is not configured", 503);
