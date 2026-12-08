@@ -29,15 +29,16 @@ public class TempFac_谋求统一 : TemporaryFaction
         {
             Empire empire = GetEmpire();
             // 挑目标到推动完成之间雄主可能已经不在了：开战前再看一遍平时游牧只打小国(见 SteppeOrderSystem.PeacetimeWarAllowed)
-            var war = SteppeOrderSystem.PeacetimeWarAllowed(empire.CoreKingdom, kingdom)
-                ? World.world.diplomacy.startWar(empire.CoreKingdom, kingdom, WarTypeLibrary.normal)
-                : null;
-            if (war != null)
-            {
-                if (ZhouEraSystem.Applies(empire)) ZhouEraSystem.MarkSubdueWar(war, empire, kingdom);
-                // 天下大势里的统一者打天下里的别家才叫统一战争(见 UnificationSystem)；其余是寻常扩张
-                else war.SetEmpireWarType(UnificationSystem.Contends(empire.CoreKingdom, kingdom) ? EmpireWarType.统一 : EmpireWarType.帝国扩张);
-            }
+            Kingdom core = empire.CoreKingdom;
+            // 先集结再开战(见 WarMuster)：战争算哪一类留到真开战那一刻定
+            if (SteppeOrderSystem.PeacetimeWarAllowed(core, kingdom))
+                WarMuster.Declare(core, kingdom, UnificationSystem.Contends(core, kingdom) ? EmpireWarType.统一 : EmpireWarType.帝国扩张,
+                    gate: WarMuster.Gate.Law, after: war =>
+                    {
+                        if (ZhouEraSystem.Applies(empire)) ZhouEraSystem.MarkSubdueWar(war, empire, kingdom);
+                        // 天下大势里的统一者打天下里的别家才叫统一战争(见 UnificationSystem)；其余是寻常扩张
+                        else war.SetEmpireWarType(UnificationSystem.Contends(core, kingdom) ? EmpireWarType.统一 : EmpireWarType.帝国扩张);
+                    });
         }
         CountDown = 5;
         End();

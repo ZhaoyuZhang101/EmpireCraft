@@ -95,10 +95,13 @@ public static partial class WarlordEraSystem
             .OrderByDescending(holder => Government(holder) != null && representatives.Contains(Government(holder)))
             .ThenBy(holder => held[holder]).FirstOrDefault();
         if (target == null) return;
-        War war = World.world.diplomacy.startWar(centralKingdom, target, WarTypeLibrary.normal);
-        if (war == null) return;
-        EventRecorder.Record(centralKingdom, string.Format(LM.Get("warlord_unify_war_history"),
-            central.GetBaseEmpireFullName(), HolderName(target)));
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            EventRecorder.Record(centralKingdom, string.Format(LM.Get("warlord_unify_war_history"),
+                central.GetBaseEmpireFullName(), HolderName(target)));
+        }
+        if (!WarMuster.Declare(centralKingdom, target, EmpireWarType.None, after: Begun, gate: WarMuster.Gate.Law)) return;
     }
 
     // 3. 民心所向
@@ -283,14 +286,17 @@ public static partial class WarlordEraSystem
                      .OrderBy(holder => held[holder]).ToList())
         {
             if (wars >= MaxFounderWars || Random.value >= FounderWarChance) break;
-            War war = World.world.diplomacy.startWar(founderKingdom, target, WarTypeLibrary.normal);
-            if (war == null) continue;
-            // 雄主之战志在一统：目标吞并(以前交给 WarGoalSystem.Ensure 按兵力、接壤定，多半成了赔款、割地，一赔就停战三年)
-            WarGoalSystem.Preset(war, WarGoal.吞并);
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
+            {
+                // 雄主之战志在一统：目标吞并(以前交给 WarGoalSystem.Ensure 按兵力、接壤定，多半成了赔款、割地，一赔就停战三年)
+                WarGoalSystem.Preset(war, WarGoal.吞并);
+                EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_unify_war_history"),
+                    founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.EmperorPerson),
+                    founder.EmperorPerson.Name, target.GetKingdomFullName()));
+            }
+            if (!WarMuster.Declare(founderKingdom, target, EmpireWarType.None, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Law)) continue;
             wars++;
-            EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_unify_war_history"),
-                founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.EmperorPerson),
-                founder.EmperorPerson.Name, target.GetKingdomFullName()));
         }
     }
 

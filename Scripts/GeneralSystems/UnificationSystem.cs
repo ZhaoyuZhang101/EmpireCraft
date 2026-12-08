@@ -1229,19 +1229,23 @@ public static class UnificationSystem
                 Record(holder, "unify_pacify_tribute_history", name, dynasty);
                 return;
             }
-            War war = World.world.diplomacy.startWar(holder, target, WarTypeLibrary.normal);
-            if (war?.data == null) continue;
-            // 平定之战算统一战争(B)：不受代际侵占上限、不因过度扩张改称臣，打下的城记作统一所得
-            war.SetEmpireWarType(EmpireWarType.统一);
-            if (tributary)
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
             {
-                TributaryRelations.Renounce(target, empire);
-                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 罢朝贡国 {name} 的朝贡，兴师平定(国力 {ratio:P0}{mode})");
-                Record(holder, "unify_pacify_tributary_history", dynasty, name);
+                // 平定之战算统一战争(B)：不受代际侵占上限、不因过度扩张改称臣，打下的城记作统一所得
+                war.SetEmpireWarType(EmpireWarType.统一);
+                if (target.GetTakenAllianceEmpire() == empire)
+                {
+                    TributaryRelations.Renounce(target, empire);
+                    LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 罢朝贡国 {name} 的朝贡，兴师平定(国力 {ratio:P0}{mode})");
+                    Record(holder, "unify_pacify_tributary_history", dynasty, name);
+                    return;
+                }
+                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 兴师平定 {name}(国力 {ratio:P0}{mode})");
+                Record(holder, "unify_pacify_war_history", dynasty, name);
                 return;
             }
-            LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 兴师平定 {name}(国力 {ratio:P0}{mode})");
-            Record(holder, "unify_pacify_war_history", dynasty, name);
+            if (!WarMuster.Declare(holder, target, EmpireWarType.统一, after: Begun, gate: WarMuster.Gate.OwnTributary)) continue;
             return;
         }
         DiagnosePacify(realm, holder, empire, dynasty);
@@ -1380,12 +1384,14 @@ public static class UnificationSystem
         Empire own = unifier.GetEmpire();
         foreach (Kingdom target in open.Where(rival => Borders(unifier, rival)))
         {
-            bool tributary = own != null && target.GetTakenAllianceEmpire() == own;
-            War war = World.world.diplomacy.startWar(unifier, target, WarTypeLibrary.normal);
-            if (war?.data == null) continue;
-            war.SetEmpireWarType(EmpireWarType.统一);
-            WarGoalSystem.Preset(war, WarGoal.吞并);
-            if (tributary) TributaryRelations.Renounce(target, own);
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
+            {
+                war.SetEmpireWarType(EmpireWarType.统一);
+                WarGoalSystem.Preset(war, WarGoal.吞并);
+                if (own != null && target.GetTakenAllianceEmpire() == own) TributaryRelations.Renounce(target, own);
+            }
+            if (!WarMuster.Declare(unifier, target, EmpireWarType.统一, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Law)) continue;
             return;
         }
     }

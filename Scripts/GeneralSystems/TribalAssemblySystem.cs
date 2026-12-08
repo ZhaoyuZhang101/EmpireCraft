@@ -209,14 +209,17 @@ public static class TribalAssemblySystem
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(tribe) ||
                 WarSituation.TooBusyForWar(core) || CorpsSystem.CannotFundWar(core) || !WarGate.CanDeclare(core, tribe) ||
                 !WarReach.Reachable(core, tribe)) continue;
-            War war = World.world.diplomacy?.startWar(core, tribe, WarTypeLibrary.normal);
-            if (war?.data == null) continue;
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
+            {
+                string lord = TribalFissionService.OverlordName(overlord);
+                war.SetEmpireWarType(EmpireWarType.伐不臣);
+                war.data.name = string.Format(LM.Get("tribal_punish_war_name"), lord, tribe.GetKingdomName());
+                EventRecorder.Record(overlord, string.Format(LM.Get("tribal_punish_history"), lord, tribe.GetKingdomName()),
+                    logKingdom: core);
+            }
+            if (!WarMuster.Declare(core, tribe, EmpireWarType.伐不臣, after: Begun)) continue;
             busy.Add(overlord.id);
-            string lord = TribalFissionService.OverlordName(overlord);
-            war.SetEmpireWarType(EmpireWarType.伐不臣);
-            war.data.name = string.Format(LM.Get("tribal_punish_war_name"), lord, tribe.GetKingdomName());
-            EventRecorder.Record(overlord, string.Format(LM.Get("tribal_punish_history"), lord, tribe.GetKingdomName()),
-                logKingdom: core);
         }
     }
 

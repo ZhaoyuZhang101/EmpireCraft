@@ -744,10 +744,13 @@ public static class ZhouEraSystem
             if (defiant == null || defiant.isRekt() || defiant == hegemon || hegemon.isInWarWith(defiant) ||
                 !hegemon.IsNeighbourWith(defiant) || Power(defiant) * 1.2f > Power(hegemon) || Random.value > 0.3f)
                 continue;
-            War war = World.world.diplomacy.startWar(hegemon, defiant, WarTypeLibrary.normal);
-            if (war == null) continue;
-            Announce(empire, string.Format(LM.Get("zhou_log_punish_defiant"), hegemon.GetKingdomName(), defiant.GetKingdomName()),
-                hegemon, history: true);
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
+            {
+                Announce(empire, string.Format(LM.Get("zhou_log_punish_defiant"), hegemon.GetKingdomName(), defiant.GetKingdomName()),
+                    hegemon, history: true);
+            }
+            if (!WarMuster.Declare(hegemon, defiant, EmpireCraft.Scripts.Enums.EmpireWarType.None, after: Begun, gate: WarMuster.Gate.Law)) continue;
             return;
         }
     }
@@ -778,12 +781,15 @@ public static class ZhouEraSystem
             Kingdom usurper = World.world.kingdoms.get(id);
             if (usurper == null || usurper.isRekt() || usurper == hegemon || hegemon.isInWarWith(usurper) ||
                 !hegemon.IsNeighbourWith(usurper) || Random.value > 0.25f) continue;
-            War war = World.world.diplomacy.startWar(hegemon, usurper, WarTypeLibrary.normal);
-            if (war == null) continue;
-            war.SetEmpireWarType(EmpireCraft.Scripts.Enums.EmpireWarType.伐不臣);
-            war.data.name = string.Format(LM.Get("zhou_punish_war_name"), hegemon.GetKingdomName(), usurper.GetKingdomName());
-            Announce(empire, string.Format(LM.Get("zhou_log_punish"), hegemon.GetKingdomName(), usurper.GetKingdomName()),
-                hegemon, history: true);
+            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+            void Begun(War war)
+            {
+                war.SetEmpireWarType(EmpireCraft.Scripts.Enums.EmpireWarType.伐不臣);
+                war.data.name = string.Format(LM.Get("zhou_punish_war_name"), hegemon.GetKingdomName(), usurper.GetKingdomName());
+                Announce(empire, string.Format(LM.Get("zhou_log_punish"), hegemon.GetKingdomName(), usurper.GetKingdomName()),
+                    hegemon, history: true);
+            }
+            if (!WarMuster.Declare(hegemon, usurper, EmpireCraft.Scripts.Enums.EmpireWarType.伐不臣, after: Begun, gate: WarMuster.Gate.Law)) continue;
             return;
         }
     }
@@ -943,9 +949,12 @@ public static class ZhouEraSystem
                               Power(kingdom) * 3 < power * 2 && IsValidVassalWarTarget(vassal, kingdom, out _))
             .OrderBy(Power).FirstOrDefault();
         if (target == null) return false;
-        War war = World.world.diplomacy.startWar(vassal, target, WarTypeLibrary.normal);
-        if (war == null) return false;
-        Log(empire, string.Format(LM.Get("zhou_log_conquest"), vassal.GetKingdomName(), target.GetKingdomName()));
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            Log(empire, string.Format(LM.Get("zhou_log_conquest"), vassal.GetKingdomName(), target.GetKingdomName()));
+        }
+        if (!WarMuster.Declare(vassal, target, EmpireCraft.Scripts.Enums.EmpireWarType.None, after: Begun, gate: WarMuster.Gate.Law)) return false;
         return true;
     }
 
@@ -1212,15 +1221,18 @@ public static class ZhouEraSystem
             return true;
         }
         if (RepelCooldown(empire) > 0 || core.isInWarWith(barbarian) || !empire.IsNeighbourWith(barbarian)) return false;
-        War campaign = World.world.diplomacy.startWar(core, barbarian, WarTypeLibrary.normal);
-        if (campaign == null) return false;
-        campaign.SetEmpireWarType(EmpireWarType.攘夷);
-        campaign.data.name = string.Format(LM.Get("zhou_campaign_war_name"), core.GetKingdomName(), barbarian.GetKingdomName());
-        foreach (Kingdom helper in helpers) JoinSide(campaign, helper, attackerSide: true);
-        state.repel_called_at = World.world.getCurWorldTime();
-        empire.AddMandate(1);
-        Announce(empire, string.Format(LM.Get("zhou_log_campaign"), core.GetKingdomName(), Helpers(helpers),
-            barbarian.GetKingdomName()), core, history: true);
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War campaign)
+        {
+            campaign.SetEmpireWarType(EmpireWarType.攘夷);
+            campaign.data.name = string.Format(LM.Get("zhou_campaign_war_name"), core.GetKingdomName(), barbarian.GetKingdomName());
+            foreach (Kingdom helper in helpers) JoinSide(campaign, helper, attackerSide: true);
+            state.repel_called_at = World.world.getCurWorldTime();
+            empire.AddMandate(1);
+            Announce(empire, string.Format(LM.Get("zhou_log_campaign"), core.GetKingdomName(), Helpers(helpers),
+                barbarian.GetKingdomName()), core, history: true);
+        }
+        if (!WarMuster.Declare(core, barbarian, EmpireWarType.攘夷, after: Begun, gate: WarMuster.Gate.Law)) return false;
         return true;
     }
 

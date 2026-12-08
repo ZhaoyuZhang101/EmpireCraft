@@ -418,11 +418,14 @@ public static partial class TransmigrantSystem
         // 大陆攻略开始以后用兵更勤
         state.next_campaign_at = now + (target == null || state.mainland ? 1 : CampaignYears) * 60d;
         if (target == null) return;
-        War war = World.world.diplomacy.startWar(kingdom, target, WarTypeLibrary.normal);
-        if (war == null) return;
-        WarGoalSystem.Preset(war, WarGoal.夺城);
-        TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_campaign_history"), kingdom.GetKingdomFullName(),
-            target.GetKingdomFullName()), kingdom);
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            WarGoalSystem.Preset(war, WarGoal.夺城);
+            TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_campaign_history"), kingdom.GetKingdomFullName(),
+                target.GetKingdomFullName()), kingdom);
+        }
+        if (!WarMuster.Declare(kingdom, target, EmpireWarType.None, WarGoal.夺城, after: Begun, gate: WarMuster.Gate.Law)) return;
     }
 
     #endregion

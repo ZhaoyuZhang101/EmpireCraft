@@ -30,8 +30,8 @@ public class TempFac_逼冕 : TemporaryFaction
         if (empire?.CoreKingdom != null && papacy != null && !papacy.isRekt() &&
             RealmNamingSystem.WantsCoercion(empire, out Kingdom current) && current == papacy)
         {
-            War war = DiplomacyHelpers.wars.newWar(empire.CoreKingdom, papacy, WarTypeLibrary.normal);
-            war?.SetEmpireWarType(EmpireWarType.逼冕);
+            // 先集结再开战(见 WarMuster)；教廷不因大军压境称臣
+            WarMuster.Declare(empire.CoreKingdom, papacy, EmpireWarType.逼冕, announce: false, gate: WarMuster.Gate.Law, deter: false);
         }
         CountDown = 5;
         End();

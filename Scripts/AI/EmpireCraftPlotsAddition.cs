@@ -1081,9 +1081,10 @@ namespace EmpireCraft.Scripts.AI
                         var target = World.world.kingdoms.ToList().Find(k =>
                             !religion.kingdoms.Contains(k) && HolyWarNeighbour(kingdom, k));
                         if (target == null) return false;
-                        var war = DiplomacyHelpers.wars.newWar(kingdom, target, WarTypeLibrary.normal);
-                        if (war == null) return false;
-                        war.SetEmpireWarType(EmpireWarType.神圣, pre:religion.name);
+                        // 先集结再开战(见 WarMuster)
+                        string faith = religion.name;
+                        if (!WarMuster.Declare(kingdom, target, EmpireWarType.神圣, announce: false, gate: WarMuster.Gate.Law, deter: false,
+                                after: war => war.SetEmpireWarType(EmpireWarType.神圣, pre: faith))) return false;
                         regime.religion_point -= 1000;
                         return true;
                     }

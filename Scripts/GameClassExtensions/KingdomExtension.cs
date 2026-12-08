@@ -485,6 +485,10 @@ public static class KingdomExtension
         public bool muster_goal_locked;
         public bool muster_announce;
         public bool muster_wide;
+        // 开战后的善后由发起的那一处自己做(见 WarMuster.Declare 的 after)；集结期间每月按哪道闸看还打不打(WarMuster.Gate)；不许不战而降
+        public bool muster_custom;
+        public int muster_gate;
+        public bool muster_no_deter;
         // 察觉邻国大军集结、预先设防的时间(见 CityPopulationSystem.Alert、FrontSystem.Forewarned)
         public double forewarned_at = -1d;
         // 质子(见 HostageSystem)：送去为质的人、在哪一国为质、哪年送的、质子回国即位的时间
@@ -1595,8 +1599,9 @@ public static class KingdomExtension
         if (core.GetMoney() <= 0) return;
         if (!empire.CanStartPunitiveWar(k)) return;
         if (!(possibility < 0.2f)) return;
-        var war = DiplomacyHelpers.wars.newWar(core, k, WarTypeLibrary.normal);
-        war?.SetEmpireWarType(EmpireWarType.伐不臣);
+        // 先集结再开战(见 WarMuster)
+        EmpireCraft.Scripts.GeneralSystems.WarMuster.Declare(core, k, EmpireWarType.伐不臣, announce: false,
+            gate: EmpireCraft.Scripts.GeneralSystems.WarMuster.Gate.Law);
     }
 
     public static bool CanStartPunitiveWar(this Empire empire, Kingdom target, float minimumAdvantage = 1.2f)

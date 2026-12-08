@@ -122,35 +122,38 @@ public static partial class PapacySystem
     {
         // 远距离不开战：发起国(帝国按全体成员)与目标接壤或隔海相望才发(见 StraitReach.Within)
         if (!StraitReach.Within(caller, target)) return;
-        War war = World.world.diplomacy.startWar(caller, target, WarTypeLibrary.normal);
-        if (war == null) return;
-        var data = religion.GetOrCreate();
-        data.CrusadeCount++;
-        data.CrusadeWarId = war.data.id;
-        war.SetEmpireWarType(EmpireWarType.神圣, pre: religion.name);
-        WarExtension.WarExtraData snapshot = war.GetOrCreate();
-        snapshot.crusade_religion_id = religion.data.id;
-        snapshot.crusade_kind = kind;
-        City holyLand = CrusadeCity(religion);
-        snapshot.crusade_city_id = holyLand?.data?.id ?? -1L;
-        WarGoalSystem.Preset(war, WarGoal.割地);
-        war.data.name = string.Format(LM.Get("crusade_war_name"), data.CrusadeCount, religion.name);
-        string goal = kind switch
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
         {
-            CrusadeHolyLand => string.Format(LM.Get("crusade_kind_holy"), holyLand?.GetCityName() ?? ""),
-            CrusadeRescue => LM.Get("crusade_kind_rescue"),
-            CrusadeHeretic => LM.Get("crusade_kind_heretic"),
-            _ => LM.Get("crusade_kind_infidel")
-        };
-        string caller_name = PopePerson(religion) is { Alive: true } pope && Papacy(religion) == caller
-            ? string.Format(LM.Get("crusade_caller_pope"), pope.Name)
-            : caller.GetKingdomName();
-        TranslateHelper.LogEventMessage(string.Format(LM.Get("crusade_called_history"), caller_name, goal,
-            target.GetKingdomName(), religion.name), caller);
-        string calledText = string.Format(LM.Get("crusade_called_history"), caller_name, goal, target.GetKingdomName(), religion.name);
-        RecordReligion(caller, calledText);
-        ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, calledText);
-        Rally(religion, war, caller, target);
+            var data = religion.GetOrCreate();
+            data.CrusadeCount++;
+            data.CrusadeWarId = war.data.id;
+            war.SetEmpireWarType(EmpireWarType.神圣, pre: religion.name);
+            WarExtension.WarExtraData snapshot = war.GetOrCreate();
+            snapshot.crusade_religion_id = religion.data.id;
+            snapshot.crusade_kind = kind;
+            City holyLand = CrusadeCity(religion);
+            snapshot.crusade_city_id = holyLand?.data?.id ?? -1L;
+            WarGoalSystem.Preset(war, WarGoal.割地);
+            war.data.name = string.Format(LM.Get("crusade_war_name"), data.CrusadeCount, religion.name);
+            string goal = kind switch
+            {
+                CrusadeHolyLand => string.Format(LM.Get("crusade_kind_holy"), holyLand?.GetCityName() ?? ""),
+                CrusadeRescue => LM.Get("crusade_kind_rescue"),
+                CrusadeHeretic => LM.Get("crusade_kind_heretic"),
+                _ => LM.Get("crusade_kind_infidel")
+            };
+            string caller_name = PopePerson(religion) is { Alive: true } pope && Papacy(religion) == caller
+                ? string.Format(LM.Get("crusade_caller_pope"), pope.Name)
+                : caller.GetKingdomName();
+            TranslateHelper.LogEventMessage(string.Format(LM.Get("crusade_called_history"), caller_name, goal,
+                target.GetKingdomName(), religion.name), caller);
+            string calledText = string.Format(LM.Get("crusade_called_history"), caller_name, goal, target.GetKingdomName(), religion.name);
+            RecordReligion(caller, calledText);
+            ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, calledText);
+            Rally(religion, war, caller, target);
+        }
+        if (!WarMuster.Declare(caller, target, EmpireWarType.神圣, WarGoal.割地, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
     }
 
     private static void Rally(Religion religion, War war, Kingdom caller, Kingdom target)

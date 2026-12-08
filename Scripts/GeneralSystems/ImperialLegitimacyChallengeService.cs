@@ -196,15 +196,18 @@ public static class ImperialLegitimacyChallengeService
         if (!SharesLandBorder(empire, rival)) return false;
         if (UnityEngine.Random.value > RivalryWarChance) return false;
 
-        War war = DiplomacyHelpers.wars.newWar(core, rivalCore, WarTypeLibrary.normal);
-        if (war == null) return false;
-        war.SetEmpireWarType(EmpireWarType.去帝号, nanoObject: rival);
-        war.InitializeLegitimacyChallenge(empire, rival);
-        foreach (Kingdom member in empire.kingdoms_list.ToList())
-            if (member != null && member != core && !member.isRekt()) war.joinAttackers(member);
-        foreach (Kingdom member in rival.kingdoms_list.ToList())
-            if (member != null && member != rivalCore && !member.isRekt()) war.joinDefenders(member);
-        RecordDeclaration(empire, rival, empire.EmperorPerson, rival.EmperorPerson);
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            war.SetEmpireWarType(EmpireWarType.去帝号, nanoObject: rival);
+            war.InitializeLegitimacyChallenge(empire, rival);
+            foreach (Kingdom member in empire.kingdoms_list.ToList())
+                if (member != null && member != core && !member.isRekt()) war.joinAttackers(member);
+            foreach (Kingdom member in rival.kingdoms_list.ToList())
+                if (member != null && member != rivalCore && !member.isRekt()) war.joinDefenders(member);
+            RecordDeclaration(empire, rival, empire.EmperorPerson, rival.EmperorPerson);
+        }
+        if (!WarMuster.Declare(core, rivalCore, EmpireWarType.去帝号, announce: false, after: Begun, gate: WarMuster.Gate.Law)) return false;
         return true;
     }
 

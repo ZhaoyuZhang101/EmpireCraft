@@ -1043,16 +1043,19 @@ public static class IslamicSchismSystem
             size = cities;
         }
         if (target == null) return;
-        War war = World.world.diplomacy.startWar(state, target, WarTypeLibrary.normal);
-        if (war?.data == null) return;
-        war.SetEmpireWarType(EmpireWarType.神圣, pre: religion.name);
-        WarGoalSystem.Preset(war, WarGoal.割地);
-        war.data.name = string.Format(LM.Get("reform_jihad_war_name"), movement.name, target.GetKingdomName());
-        movement.jihads++;
-        string text = string.Format(LM.Get("reform_jihad_declared_log"), state.GetKingdomName(), movement.name, target.GetKingdomName());
-        EventRecorder.Record(state, text);
-        ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, text);
-        LogService.LogInfo($"{Tag} {state.GetKingdomName()}({movement.name})第 {movement.jihads} 次圣战：伐 {target.GetKingdomName()}");
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            war.SetEmpireWarType(EmpireWarType.神圣, pre: religion.name);
+            WarGoalSystem.Preset(war, WarGoal.割地);
+            war.data.name = string.Format(LM.Get("reform_jihad_war_name"), movement.name, target.GetKingdomName());
+            movement.jihads++;
+            string text = string.Format(LM.Get("reform_jihad_declared_log"), state.GetKingdomName(), movement.name, target.GetKingdomName());
+            EventRecorder.Record(state, text);
+            ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, text);
+            LogService.LogInfo($"{Tag} {state.GetKingdomName()}({movement.name})第 {movement.jihads} 次圣战：伐 {target.GetKingdomName()}");
+        }
+        if (!WarMuster.Declare(state, target, EmpireWarType.神圣, WarGoal.割地, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
     }
 
     private static void EndMovement(Religion religion, ReformMovementData movement, string key, Kingdom witness)
