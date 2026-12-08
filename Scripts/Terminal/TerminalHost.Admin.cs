@@ -98,6 +98,8 @@ public static partial class TerminalHost
         if (method == "POST" && path == "/api/admin/possess") return PossessReply(god, body);
         // 战事详情(见 TerminalHost.WarRoom)：管理员哪场仗都看得
         if (method == "POST" && path == "/api/war") return WarRoomReply(god, body, true);
+        // 律法(见 TerminalHost.Law)：点哪国看哪国，另有神力
+        if (method == "POST" && path == "/api/law") return LawReply(god, body, true);
         if (method == "POST" && path == "/api/admin")
         {
             string id = Field(body, "id"), target = Field(body, "target"), choice = Field(body, "choice");

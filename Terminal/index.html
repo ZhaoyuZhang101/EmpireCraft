@@ -491,6 +491,69 @@ button.primary,.pick.primary,.act.primary{background-color:#3e6a34;box-shadow:in
 .x-row .n span{overflow:hidden;text-overflow:ellipsis}
 .x-who>div .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /*PIXEL-SKIN-END*/
+/* 全屏二级页(用户 2026-12-08 "按手机竖屏交互的逻辑去做")：从国势里的一节点进来，盖住整屏，左上返回(手机的返回键也行)；
+   能办的事固定在底部动作条。律法先用(见 lawRender)，往后战事、军务也照这个返工 */
+#view{position:fixed;left:0;top:0;right:0;bottom:0;z-index:5;background:var(--bg);display:flex;flex-direction:column}
+#view[hidden]{display:none}
+.v-top{flex:none;display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:2px solid var(--edge);background:var(--bg)}
+.v-top button{margin:0;min-width:40px;min-height:36px;padding:0 6px 3px;font-size:22px;line-height:1;color:var(--gold)}
+.v-top b{color:var(--gold);font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 8px 16px;max-width:560px;width:100%;margin:0 auto}
+#v-dock{flex:none;display:flex;gap:6px;padding:8px 8px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--edge)}
+#v-dock[hidden]{display:none}
+#v-dock button{flex:1;margin:0;min-height:44px;font-size:15px}
+button.danger{background:#7a3a30;color:#fff;box-shadow:inset 0 2px 0 #9a5248}
+/* 律法总览 */
+.lw-dial{position:relative;height:16px;border:2px solid var(--edge);background:linear-gradient(90deg,#3f7a3c,#5b5e4c 50%,#8a3a30);margin:8px 0 2px}
+.lw-dial u{position:absolute;top:-6px;width:6px;height:24px;background:var(--gold);border:2px solid var(--edge);margin-left:-3px}
+.lw-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.lw-stats{display:flex;gap:6px;margin-top:8px}
+.lw-stat{flex:1;min-width:0;background:var(--card2);border:1px solid var(--edge);padding:3px 6px;cursor:pointer}
+.lw-stat .l{font-size:11.5px;color:var(--mute)}
+.lw-stat b{display:block;color:var(--gold);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lw-why{white-space:pre-line;background:#252a23;border:1px solid var(--edge);padding:6px 8px;margin-top:6px;font-size:12.5px;color:var(--soft)}
+.lw-go{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#333930;padding:8px 10px;margin:6px 0 0;min-height:58px}
+.lw-go .ico{width:32px;height:32px;background:#1d201a;border:2px solid var(--edge);display:flex;align-items:center;justify-content:center;flex:none}
+.lw-go .t{flex:1;min-width:0}
+.lw-go .t div:first-child{font-size:15px}
+.lw-go .chev{color:var(--gold);font-size:22px}
+.lw-peek{border-left:3px solid var(--amber);padding-left:7px;margin-top:2px}
+/* 名单 */
+.lw-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.lw-chips::-webkit-scrollbar{display:none}
+.lw-chips button{flex:none;margin:0;min-height:32px;padding:0 10px 3px;font-size:13.5px}
+.lw-chips button.on{background:#8a6a22;color:#fff3c8;box-shadow:inset 0 2px 0 #e8c060}
+.lw-who{display:flex;align-items:center;gap:9px;padding:8px 2px;cursor:pointer}
+.lw-who+.lw-who{border-top:1px solid var(--line)}
+.lw-who .face{width:40px;height:40px;flex:none;background:#1d201a;border:2px solid var(--edge);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lw-who .t{flex:1;min-width:0}
+.lw-who .t>div:first-child{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.lw-tilt{width:34px;height:22px;position:relative;flex:none}
+.lw-tilt i{position:absolute;left:2px;right:2px;top:8px;height:3px;background:var(--soft)}
+.lw-tilt b{position:absolute;left:13px;top:11px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:9px solid var(--soft)}
+/* 一人的天平 */
+.lw-scale svg{display:block;width:100%;height:auto}
+.lw-verdict{text-align:center;margin:2px 0 4px}
+.lw-verdict b{font-size:22px}
+.lw-wt{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13.5px}
+.lw-wt>span:first-child{flex:0 0 42%;min-width:0;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw-wt .bar{flex:1;height:8px;position:relative}
+.lw-wt .bar i{position:absolute;left:0;top:0;bottom:0;height:auto}
+.lw-wt em{font-style:normal;flex:0 0 46px;text-align:right}
+.lw-fold{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:7px 0 0;margin-top:6px;color:var(--soft);font-size:13px;cursor:pointer}
+/* 律条、卷宗：点一条就地展开 */
+.lw-cat{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;font-size:15px;cursor:pointer}
+.lw-cat+.lw-cat,.lw-law+.lw-cat{border-top:1px solid var(--line)}
+.lw-law{padding:8px 4px 8px 10px;border-top:1px solid #3b4036;cursor:pointer}
+.lw-law .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lw-law .h>span:last-child{text-align:right;font-size:13px;color:var(--soft)}
+.lw-law.open{background:#252a23;border:1px solid var(--edge);margin:4px 0}
+.lw-law s{color:var(--mute)}
+.lw-law p{margin:6px 0 0;font-size:12.5px;color:var(--soft);white-space:pre-line;line-height:1.55}
+.lw-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.lw-grid button{margin:0;min-height:40px;padding:2px 2px 4px;font-size:13px;line-height:1.25}
+.lw-grid button.on{background:#8a6a22;color:#fff3c8;box-shadow:inset 0 2px 0 #e8c060}
+.lw-grid button small{display:block;font-size:11px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -657,6 +720,7 @@ button.primary,.pick.primary,.act.primary{background-color:#3e6a34;box-shadow:in
     <div id="modern-card" data-sec="modern" hidden><div id="modern"></div></div>
     <div class="card" data-sec="war"><h2><img class="ic" data-ic="k_war" width="20" height="20" alt=""><span data-t="wars"></span></h2><div class="rows" id="wars"></div></div>
     <div id="military-card" data-sec="military" hidden><div id="military"></div></div>
+    <div id="law-card" data-sec="law" hidden><div id="law"></div></div>
     <div class="card" id="a2hs" data-sec="overview" hidden><h2 data-t="a2hs"></h2><div id="fixed-box" hidden><div class="sub" id="fixed-note"></div><button class="act" id="fixed-go" data-t="a2hs_fixed"></button></div><div class="sub" data-t="a2hs_ios"></div><div class="sub" data-t="a2hs_android" style="margin-top:4px"></div></div>
     <div class="card" data-sec="cities"><h2><img class="ic" data-ic="k_cities" width="20" height="20" alt=""><span data-t="cities"></span></h2><div class="sub" data-t="cities_note"></div><div class="rows" id="cities" style="margin-top:6px"></div></div>
     <div class="card" id="prov-card" data-sec="cities" hidden><h2 data-t="provinces"></h2><div class="sub" data-t="provinces_note"></div><div class="rows" id="provinces" style="margin-top:6px"></div></div>
@@ -677,6 +741,7 @@ button.primary,.pick.primary,.act.primary{background-color:#3e6a34;box-shadow:in
 </section>
 </div>
 
+<div id="view" hidden><div class="v-top"><button id="v-back" aria-label="back">‹</button><b id="v-title"></b><span id="v-tag"></span></div><div id="v-body"></div><div id="v-dock" hidden></div></div>
 <div id="sheet" hidden><div class="sheet-back" id="sheet-back"></div><div class="sheet-box" role="dialog" aria-modal="true"><div class="row"><h2 id="sheet-title" style="margin:0"></h2><button id="sheet-close" class="act" style="margin:0" aria-label="close"><img class="ic" data-ic="c_close" width="16" height="16" alt=""></button></div><div class="sub" id="sheet-note" style="margin-top:4px"></div><div id="sheet-body"></div></div></div>
 <div id="toast" role="status" hidden></div>
 <div id="win-head"><img class="ic" id="win-ic" width="20" height="20" alt=""><b id="win-title"></b><button id="win-close" class="act" aria-label="close"><img class="ic" data-ic="c_close" width="16" height="16" alt=""></button></div>
@@ -814,6 +879,24 @@ cz:{rs_military:"军务",wd_open:"战事详情"},
 ch:{rs_military:"軍務",wd_open:"戰事詳情"},
 en:{rs_military:"Military",wd_open:"War details"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+// 律法(见 TerminalHost.Law)
+(function(){var A={
+cz:{rs_law:"律法",lw_title:"律法",lw_lenient:"宽仁",lw_harsh:"严苛",lw_scale_sub:"储君、宗室、要员若论罪各加减几等",lw_laws_n:"{0} 条 · 十恶 {1}",lw_laws_changed:"因时代政体改过 {0}",
+lw_prison_n:"{0} 人",lw_prison_grave:"犯十恶 {0}",lw_all:"全部",lw_board_note:"若按寻常罪名论处 · 情面重的在前",lw_gm:"罪责 ×{0} · 情面 ×{1}",lw_ignored:"(不上秤)",
+lw_rules:"规矩与算法",lw_if:"若论罪",lw_guilt:"罪责",lw_mercy:"情面",lw_guilt_side:"压在罪责",lw_mercy_side:"压在情面",lw_no_weights:"两边都没有砝码：若论罪，按律论处。",
+lw_priors:"前科 {0} 次",lw_charge:"降罪…",lw_charge_title:"降罪 · {0}",lw_charge_note:"按律论处，天平照上面算。点一条罪名，再点一次确认。",lw_divine:"神力…",
+lw_divine_title:"神力 · {0}",lw_clan:"族谱",lw_done:"已办",lw_grave:"十恶",lw_changed:"改过的",lw_see:"看此人的天平",lw_years_left:"还有 {0} 年"},
+ch:{rs_law:"律法",lw_title:"律法",lw_lenient:"寬仁",lw_harsh:"嚴苛",lw_scale_sub:"儲君、宗室、要員若論罪各加減幾等",lw_laws_n:"{0} 條 · 十惡 {1}",lw_laws_changed:"因時代政體改過 {0}",
+lw_prison_n:"{0} 人",lw_prison_grave:"犯十惡 {0}",lw_all:"全部",lw_board_note:"若按尋常罪名論處 · 情面重的在前",lw_gm:"罪責 ×{0} · 情面 ×{1}",lw_ignored:"(不上秤)",
+lw_rules:"規矩與算法",lw_if:"若論罪",lw_guilt:"罪責",lw_mercy:"情面",lw_guilt_side:"壓在罪責",lw_mercy_side:"壓在情面",lw_no_weights:"兩邊都沒有砝碼：若論罪，按律論處。",
+lw_priors:"前科 {0} 次",lw_charge:"降罪…",lw_charge_title:"降罪 · {0}",lw_charge_note:"按律論處，天平照上面算。點一條罪名，再點一次確認。",lw_divine:"神力…",
+lw_divine_title:"神力 · {0}",lw_clan:"族譜",lw_done:"已辦",lw_grave:"十惡",lw_changed:"改過的",lw_see:"看此人的天平",lw_years_left:"還有 {0} 年"},
+en:{rs_law:"Law",lw_title:"Law",lw_lenient:"Lenient",lw_harsh:"Harsh",lw_scale_sub:"How heirs, kin and grandees would be sentenced",lw_laws_n:"{0} laws · {1} heinous",lw_laws_changed:"{0} amended",
+lw_prison_n:"{0} held",lw_prison_grave:"{0} heinous",lw_all:"All",lw_board_note:"If tried for an ordinary crime · hardest to touch first",lw_gm:"Guilt ×{0} · Mercy ×{1}",lw_ignored:"(ignored)",
+lw_rules:"Rules and formula",lw_if:"If tried",lw_guilt:"Guilt",lw_mercy:"Mercy",lw_guilt_side:"On the guilt side",lw_mercy_side:"On the mercy side",lw_no_weights:"No weights on either side: sentenced by the letter of the law.",
+lw_priors:"{0} prior convictions",lw_charge:"Charge…",lw_charge_title:"Charge · {0}",lw_charge_note:"Tried by law with the scale above. Tap a charge, then tap again to confirm.",lw_divine:"Divine…",
+lw_divine_title:"Divine · {0}",lw_clan:"Clan",lw_done:"Done",lw_grave:"Heinous",lw_changed:"Amended",lw_see:"See this person's scale",lw_years_left:"{0} years left"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 // 管理员入口的文字(见 TerminalHost.Admin)
 (function(){var A={
 cz:{adm_entry:"管理员入口",adm_code:"管理员码（八位字母数字，在电脑上的终端窗口里）",adm_go:"以管理员进入",adm_e_code:"管理员码是八位字母数字",adm_e_wrong:"管理员码不对",
@@ -899,7 +982,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=23;
+var NEED=24;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1637,6 +1720,359 @@ function renderMilitary(){
   var card=$("military-card"),m=state.military;
   card.hidden=!m;xPanel($("military"),m||null,"military");
 }
+// ───────── 全屏二级页(见上面 #view 的说明) ─────────
+// 一层一层推进去：pushView 推一层(记进浏览器历史，手机的返回键、左上的 ‹ 都是退一层)；refreshView 在数据回来后重画当前这层(留住滚动)
+var views=[];
+function pushView(v){closeSheet();views.push(v);try{history.pushState({ecv:views.length},"")}catch(e){}showView(true)}
+function showView(top){
+  var root=$("view"),v=views[views.length-1];
+  if(!v){root.hidden=true;$("v-body").textContent="";$("v-dock").textContent="";return}
+  root.hidden=false;
+  var body=$("v-body"),keep=top?0:body.scrollTop;
+  $("v-title").textContent=v.title||"";
+  var tg=$("v-tag");tg.textContent="";if(v.tag)tg.appendChild(toneTag(v.tag,v.tagTone));
+  body.textContent="";v.render(body,v);
+  var dock=$("v-dock");dock.textContent="";
+  if(v.dock)v.dock(dock,v);
+  dock.hidden=!dock.firstChild;
+  body.scrollTop=keep;
+}
+function refreshView(v){if(views[views.length-1]===v)showView(false)}
+function popTo(depth){
+  var popped=false;
+  while(views.length>depth){var v=views.pop();clearTimeout(v.tm);popped=true}
+  if(popped){closeSheet();showView(true)}
+}
+window.addEventListener("popstate",function(e){var d=e.state&&e.state.ecv||0;if(views.length>d)popTo(d)});
+$("v-back").onclick=function(){if(views.length)history.back()};
+// 退出所有二级页(去别的页时)：浏览器历史一并退回去
+function closeViews(){var n=views.length;if(!n)return;popTo(0);try{history.go(-n)}catch(e){}}
+
+// ───────── 律法与量刑天平(见 TerminalHost.Law) ─────────
+// 国势里一屏总览(state.law)，四个入口推进到二级页：量刑天平名单 → 一人的天平；近来卷宗；现行律条；在押之人。
+// 游戏里悬停看的(宽严构成、律文、改刑缘由、卷宗量刑)一律点一下就地展开。二级页点进去才向游戏要(/api/law)
+var lawOpen={};
+function lawFace(look,pid,size){return look!=null&&PORTRAIT?portrait(look,pid,size):ic("k_people",Math.round(size*0.65))}
+function renderLaw(){
+  var card=$("law-card"),box=$("law"),L=state.law;
+  card.hidden=!L;
+  var sig=JSON.stringify([L,lang,lawOpen]);
+  if(box._sig===sig)return;box._sig=sig;box.textContent="";
+  if(!L)return;
+  lawHub(box,L,lawOpen,renderLaw);
+}
+// 总览：国势里那一节，管理员从舆图点一国的君主进来是一层二级页(同样的内容)
+function lawHub(box,L,lawOpen,renderLaw){
+  var c=el("div","card x-gold");
+  c.appendChild(hd("g_law",t("lw_title")));
+  if(L.off){var off=el("div","sub",L.off);off.style.color=XC.a;c.appendChild(off)}
+  var s=L.stance,dial=el("div","lw-dial"),u=el("u");u.style.left=Math.round((s.v+1)/2*100)+"%";dial.appendChild(u);
+  var ends=el("div","lw-ends"),mid=el("span",null,s.name+" "+s.signed);mid.style.color=xCol(s.tone==="m"?"o":s.tone);
+  ends.appendChild(el("span",null,t("lw_lenient")));ends.appendChild(mid);ends.appendChild(el("span",null,t("lw_harsh")));
+  var tap=el("div");tap.style.cursor="pointer";tap.appendChild(dial);tap.appendChild(ends);
+  var line=el("div","sub",s.line);line.style.marginTop="3px";tap.appendChild(line);
+  tap.onclick=function(){lawOpen.stance=!lawOpen.stance;renderLaw()};
+  c.appendChild(tap);
+  if(lawOpen.stance)c.appendChild(el("div","lw-why",s.why));
+  var stats=el("div","lw-stats"),why=null;
+  (L.tiles||[]).forEach(function(x,i){
+    var st=el("div","lw-stat");st.appendChild(el("div","l",x.label));
+    var b=el("b",null,x.value);if(x.tone&&x.tone!=="o")b.style.color=xCol(x.tone);st.appendChild(b);
+    if(x.why){st.onclick=function(){lawOpen.tile=lawOpen.tile===i?null:i;renderLaw()};if(lawOpen.tile===i)why=x.why}
+    stats.appendChild(st);
+  });
+  c.appendChild(stats);
+  if(why)c.appendChild(el("div","lw-why",why));
+  box.appendChild(c);
+  var icons={scale:"g_law",cases:"a_history",laws:"i_seal",prison:"i_lock"};
+  (L.go||[]).forEach(function(g){
+    var b=el("button","lw-go"),ico=el("span","ico"),tx=el("span","t");
+    ico.appendChild(ic(icons[g.icon]||"g_law",22));
+    tx.appendChild(el("div",null,g.label));
+    var sub=g.id==="scale"?t("lw_scale_sub"):g.id==="laws"&&g.n?t("lw_laws_n",g.n,g.grave)+(g.changed?" · "+t("lw_laws_changed",g.changed):""):g.id==="prisoners"&&g.n?t("lw_prison_n",g.n)+(g.graveHeld?" · "+t("lw_prison_grave",g.graveHeld):""):g.sub;
+    var sd=el("div","sub"+(g.peek?" lw-peek":""),sub);tx.appendChild(sd);
+    b.appendChild(ico);b.appendChild(tx);b.appendChild(el("span","chev","›"));
+    b.onclick=function(){openLaw(g.id,{title:g.label})};
+    box.appendChild(b);
+  });
+  if((L.judges||[]).length){
+    var jc=el("div","card");
+    L.judges.forEach(function(j){
+      jc.appendChild(li(j.post,null,toneTag(j.name,j.tone==="m"?null:j.tone),j.who?function(){openLaw("person",{who:j.who,title:j.name})}:null));
+    });
+    box.appendChild(jc);
+  }
+}
+// 管理员看的是哪一国(从舆图上点那国的君主进来)；席位不发，游戏那头取本国
+function openLaw(page,o){
+  o=o||{};
+  var v={page:page,who:o.who||"",kingdom:o.kingdom||(views.length&&views[views.length-1].kingdom)||"",title:o.title||t("lw_title"),tag:o.tag,tagTone:o.tagTone,
+    data:null,open:{},filter:"all",render:lawRender,dock:lawDock};
+  pushView(v);lawAsk(v,0);
+}
+function lawAsk(v,tries){
+  clearTimeout(v.tm);
+  api("POST","/api/law",{page:v.page,who:v.who,kingdom:v.kingdom}).then(function(r){
+    if(views.indexOf(v)<0)return;
+    var j=r.status===200?r.json:null;
+    if(j&&j.ready){v.data=j;if(j.page==="person"&&j.name)v.title=j.name;refreshView(v);if(v.after){var f=v.after;v.after=null;f()}return}
+    if(j&&tries<15){v.tm=setTimeout(function(){lawAsk(v,tries+1)},tries?500:250);return}
+    if(!v.data){v.data={gone:true,note:r.status===404?staleText():t("e_net")};refreshView(v)}
+  },function(){if(views.indexOf(v)>=0&&tries<15)v.tm=setTimeout(function(){lawAsk(v,tries+1)},700)});
+}
+function lawRender(box,v){
+  var d=v.data;
+  if(!d){box.appendChild(el("div","sub",t("an_loading")));return}
+  if(d.gone){var g=el("div","card");g.appendChild(el("div","sub",d.note||""));box.appendChild(g);return}
+  if(v.page==="hub"){lawHub(box,d,v.open,function(){refreshView(v)});return}
+  ({scale:lawBoard,person:lawPerson,laws:lawLaws,cases:lawCases,prisoners:lawPrison})[v.page](box,d,v);
+}
+// 小天平：往情面一边歪是右边沉
+function lawTiltDeg(g,m,cap){var a=Math.log(Math.max(0.01,m)/Math.max(0.01,g))*14;return Math.max(-cap,Math.min(cap,a))}
+function lawTilt(g,m){var w=el("span","lw-tilt"),i=el("i");i.style.transform="rotate("+lawTiltDeg(g,m,16).toFixed(1)+"deg)";w.appendChild(i);w.appendChild(el("b"));return w}
+function lawWhoRow(p,sub,right,fn){
+  var row=el("div","lw-who"),face=el("div","face"),tx=el("div","t"),top=el("div");
+  face.appendChild(lawFace(p.look,p.pid,40));
+  top.appendChild(el("span",null,p.name));if(p.role)top.appendChild(toneTag(p.role,p.rt==="m"?null:p.rt));
+  tx.appendChild(top);if(sub)tx.appendChild(el("div","sub",sub));
+  row.appendChild(face);row.appendChild(tx);
+  (right||[]).forEach(function(x){row.appendChild(x)});
+  if(fn){row.appendChild(el("span","chev","›"));row.onclick=fn}
+  return row;
+}
+function lawBoard(box,d,v){
+  var chips=el("div","lw-chips"),all=(d.people||[]).length;
+  [{id:"all",label:t("lw_all"),n:all}].concat(d.filters||[]).forEach(function(f){
+    var b=el("button",v.filter===f.id?"on":"",f.label+" "+f.n);
+    b.onclick=function(){v.filter=f.id;refreshView(v)};chips.appendChild(b);
+  });
+  box.appendChild(chips);
+  var note=el("div","sub",t("lw_board_note"));note.style.margin="2px 0";box.appendChild(note);
+  var c=el("div","card"),list=(d.people||[]).filter(function(p){return v.filter==="all"||p.f===v.filter});
+  if(!list.length)c.appendChild(el("div","sub",d.none||""));
+  list.forEach(function(p){
+    var verdict=toneTag(p.v,p.tone==="m"?null:p.tone);
+    c.appendChild(lawWhoRow(p,t("lw_gm",p.g.toFixed(2),p.m.toFixed(2))+(p.ignored?" "+t("lw_ignored"):""),[lawTilt(p.g,p.m),verdict],
+      function(){openLaw("person",{who:p.who,title:p.name,tag:p.role,tagTone:p.rt==="m"?null:p.rt})}));
+  });
+  box.appendChild(c);
+  lawFoldCard(box,v,"rules",t("lw_rules"),[d.intro].concat(d.rules||[]).join("\n\n"));
+}
+function lawFoldCard(box,v,key,label,text){
+  var c=el("div","card"),f=el("div","lw-fold");f.style.borderTop="0";f.style.marginTop="0";f.style.paddingTop="0";
+  f.appendChild(el("span",null,label));f.appendChild(el("span","chev",v.open[key]?"⌃":"⌄"));
+  f.onclick=function(){v.open[key]=!v.open[key];refreshView(v)};
+  c.appendChild(f);if(v.open[key])c.appendChild(el("div","lw-why",text));
+  box.appendChild(c);
+}
+// 天平图：支点在中间，横梁按两边分量歪，两头吊着秤盘写各自的分量
+function lawScaleSvg(sc){
+  var a=lawTiltDeg(sc.g,sc.ignored?1:sc.m,14)*Math.PI/180,cx=160,cy=46,L=112,dx=Math.cos(a)*L,dy=Math.sin(a)*L;
+  var lx=cx-dx,ly=cy-dy,rx=cx+dx,ry=cy+dy,E="#14160f";
+  function pan(x,y,val,label,col){
+    return '<line x1="'+x+'" y1="'+y+'" x2="'+(x-30)+'" y2="'+(y+34)+'" stroke="#8a7a52" stroke-width="2"/>'+
+      '<line x1="'+x+'" y1="'+y+'" x2="'+(x+30)+'" y2="'+(y+34)+'" stroke="#8a7a52" stroke-width="2"/>'+
+      '<rect x="'+(x-44)+'" y="'+(y+34)+'" width="88" height="34" fill="#1d201a" stroke="'+E+'" stroke-width="2"/>'+
+      '<rect x="'+(x-40)+'" y="'+(y+68)+'" width="80" height="6" fill="#8a7a52" stroke="'+E+'" stroke-width="2"/>'+
+      '<text x="'+x+'" y="'+(y+52)+'" text-anchor="middle" font-size="17" font-weight="700" fill="'+col+'">×'+val+'</text>'+
+      '<text x="'+x+'" y="'+(y+65)+'" text-anchor="middle" font-size="10" fill="#8fa0a8">'+label+'</text>';
+  }
+  return '<svg viewBox="0 0 320 168" xmlns="http://www.w3.org/2000/svg">'+
+    '<rect x="110" y="150" width="100" height="12" fill="#6e6242" stroke="'+E+'" stroke-width="2"/>'+
+    '<rect x="155" y="'+cy+'" width="10" height="106" fill="#8a7a52" stroke="'+E+'" stroke-width="2"/>'+
+    '<line x1="'+lx.toFixed(1)+'" y1="'+ly.toFixed(1)+'" x2="'+rx.toFixed(1)+'" y2="'+ry.toFixed(1)+'" stroke="'+E+'" stroke-width="10"/>'+
+    '<line x1="'+lx.toFixed(1)+'" y1="'+ly.toFixed(1)+'" x2="'+rx.toFixed(1)+'" y2="'+ry.toFixed(1)+'" stroke="#c8a75a" stroke-width="6"/>'+
+    '<rect x="154" y="'+(cy-6)+'" width="12" height="12" fill="#f3c34a" stroke="'+E+'" stroke-width="2"/>'+
+    pan(lx,ly,sc.g.toFixed(2),t("lw_guilt"),XC.b)+pan(rx,ry,sc.m.toFixed(2),t("lw_mercy")+(sc.ignored?" "+t("lw_ignored"):""),sc.ignored?XC.m:XC.g)+'</svg>';
+}
+function lawWeights(c,list,label,tone,ignored){
+  if(!list.length)return;
+  var h=el("div","sub",label);h.style.color=ignored?XC.m:xCol(tone);h.style.marginTop="6px";c.appendChild(h);
+  list.forEach(function(w){
+    var row=el("div","lw-wt"),bar=el("div","bar"),fill=el("i"),strong=tone==="b"?w.v>1:w.v>=1;
+    var col=ignored?XC.m:strong?xCol(tone):xCol(tone==="b"?"g":"b");
+    fill.style.width=Math.max(4,Math.min(100,Math.abs(Math.log(Math.max(0.01,w.v)))/Math.log(3)*100))+"%";fill.style.background=col;bar.appendChild(fill);
+    var v=el("em",null,"×"+w.v.toFixed(2));v.style.color=col;
+    row.appendChild(el("span",null,w.label));row.appendChild(bar);row.appendChild(v);c.appendChild(row);
+  });
+}
+function lawScaleCard(box,sc,head){
+  var c=el("div","card x-gold");
+  if(head)c.appendChild(el("div","sub",head));
+  var pic=el("div","lw-scale");pic.innerHTML=lawScaleSvg(sc);c.appendChild(pic);
+  var vd=el("div","lw-verdict");vd.appendChild(el("span","sub",t("lw_if")+" "));var b=el("b",null,sc.v);b.style.color=xCol(sc.tone==="m"?"o":sc.tone);vd.appendChild(b);
+  c.appendChild(vd);box.appendChild(c);
+  var w=el("div","card");
+  if(!(sc.guilt||[]).length&&!(sc.mercy||[]).length)w.appendChild(el("div","sub",t("lw_no_weights")));
+  lawWeights(w,sc.guilt||[],t("lw_guilt_side"),"b",false);
+  lawWeights(w,sc.mercy||[],t("lw_mercy_side")+(sc.ignored?" "+t("lw_ignored"):""),"g",sc.ignored);
+  box.appendChild(w);
+  return w;
+}
+function lawPerson(box,d,v){
+  if(d.home){var hm=el("div","sub",d.home);hm.style.marginTop="6px";box.appendChild(hm)}
+  if(d.prison){
+    var pc=el("div","card x-red"),pl=el("div",null,d.prison);pl.style.color=XC.a;pc.appendChild(pl);
+    if(d.prisonGrave){var pg=el("div","sub",d.prisonGrave);pg.style.color=XC.b;pc.appendChild(pg)}
+    box.appendChild(pc);
+  }
+  if(d.exempt){var ex=el("div","card x-gold");ex.appendChild(hd("i_crown",d.exempt));ex.appendChild(el("div","sub",d.exemptNote||""));box.appendChild(ex)}
+  if(d.scale){
+    var w=lawScaleCard(box,d.scale);
+    var f=el("div","lw-fold");f.appendChild(el("span",null,t("lw_rules")));f.appendChild(el("span","chev",v.open.rules?"⌃":"⌄"));
+    f.onclick=function(){v.open.rules=!v.open.rules;refreshView(v)};w.appendChild(f);
+    if(v.open.rules)w.appendChild(el("div","lw-why",(d.rules||[]).join("\n\n")));
+    if(d.renown){var rn=el("div","sub",d.renown);rn.style.marginTop="6px";w.appendChild(rn)}
+  }
+  if(d.divine&&d.divine.pending){var dv=el("div","card");var dt=el("div",null,d.divine.pendingTitle);dt.style.color=XC.a;dv.appendChild(dt);dv.appendChild(el("div","sub",d.divine.pendingText));box.appendChild(dv)}
+  if((d.priors||[]).length){
+    var pr=el("div","card");pr.appendChild(el("div","sub",t("lw_priors",d.priors.length)));
+    d.priors.forEach(function(x){
+      var r=li(x.year+" · "+x.crime,[x.realm,x.outcome].filter(Boolean).join(" · "),x.sentence?toneTag(x.sentence,x.grave?"b":null):null);
+      pr.appendChild(r);
+    });
+    box.appendChild(pr);
+  }
+}
+function lawDock(dock,v){
+  var d=v.data;if(!d||d.gone)return;
+  if(v.page==="person"){
+    if(d.charge){
+      var c=el("button","danger",t("lw_charge"));
+      c.onclick=function(){
+        openSheet({title:t("lw_charge_title",d.name),note:t("lw_charge_note"),prefix:d.name+" · ",
+          items:d.charge.list.map(function(ch){return{label:ch.name,payload:function(){setTimeout(function(){if(views.indexOf(v)>=0)lawAsk(v,0)},1500);return{id:"charge",target:d.charge.target,choice:ch.id}}}})});
+      };
+      dock.appendChild(c);
+    }
+    if(d.divine){var g=el("button","primary",t("lw_divine"));g.onclick=function(){lawDivine(v)};dock.appendChild(g)}
+    if(d.clan){
+      var cl=el("button",null,t("lw_clan"));
+      cl.onclick=function(){closeViews();annalsTab="clan";store("ec_annals","clan");if(page!=="annals")goPage("annals");clanGo(d.clan)};
+      dock.appendChild(cl);
+    }
+  }
+}
+// 神力(管理员)：底部弹层，一格一格点；点了就办，办完重取这人的天平，弹层跟着换
+function lawDivine(v){
+  var busy=false;
+  function act(id){
+    if(busy)return;busy=true;
+    api("POST","/api/law",{page:"person",who:v.who,kingdom:v.kingdom,act:id}).then(function(r){
+      if(r.status!==200){busy=false;toast(t("sent_fail"),true);return}
+      toast(t("lw_done"));
+      setTimeout(function(){v.after=function(){busy=false;if(sheet&&sheet.lawDivine===v)renderSheet()};lawAsk(v,0)},350);
+    },function(){busy=false;toast(t("e_net"),true)});
+  }
+  function grid(box,list){
+    var g=el("div","lw-grid");
+    list.forEach(function(x){
+      var b=el("button",(x.on?"on":"")+(x.tone==="b"?" danger":""));b.appendChild(document.createTextNode(x.label));
+      if(x.v){b.appendChild(el("small",null,x.v))}
+      if(x.off){b.appendChild(el("small",null,x.off));b.style.opacity=".55"}
+      b.onclick=function(){if(x.off){toast(x.label+" · "+x.off,true);return}act(x.id)};
+      g.appendChild(b);
+    });
+    box.appendChild(g);
+  }
+  openSheet({title:t("lw_divine_title",v.data.name),items:[],lawDivine:v,custom:function(box){
+    var dv=v.data&&v.data.divine;if(!dv)return;
+    box.appendChild(el("div","sub",dv.hint));
+    if(dv.pending){var pt=el("div","sub",dv.pendingText);pt.style.color=XC.a;pt.style.marginTop="6px";box.appendChild(pt)}
+    var h1=el("button","act",dv.addCrime+(v.open.crimes?" ⌃":" ⌄"));h1.style.margin="10px 0 0";h1.onclick=function(){v.open.crimes=!v.open.crimes;renderSheet()};box.appendChild(h1);
+    var on=(dv.crimes||[]).filter(function(x){return x.on});
+    if(v.open.crimes){box.appendChild(el("div","sub",dv.crimePick));grid(box,on.concat((dv.crimes||[]).filter(function(x){return !x.on})))}
+    else if(on.length)grid(box,on);
+    var h2=el("div","world",dv.bailLabel);box.appendChild(h2);var bs=el("div","sub",dv.bail);if(dv.bailTone==="b")bs.style.color=XC.b;box.appendChild(bs);grid(box,dv.bails||[]);
+    var h3=el("div","world",dv.custom);box.appendChild(h3);grid(box,dv.guilt||[]);grid(box,dv.mercy||[]);
+    var tr=el("button","pick"+(dv.pending?" primary":""),dv.trial);tr.style.marginTop="12px";tr.style.justifyContent="center";tr.disabled=!dv.pending;
+    var armed=false;
+    tr.onclick=function(){if(!armed){armed=true;tr.textContent=t("d_confirm",dv.trial);return}act("trial")};
+    box.appendChild(tr);
+  }});
+}
+function lawLaws(box,d,v){
+  var stats=el("div","lw-stats"),why=null;
+  (d.tiles||[]).forEach(function(x,i){
+    var st=el("div","lw-stat");st.appendChild(el("div","l",x.label));var b=el("b",null,x.value);if(x.tone&&x.tone!=="o")b.style.color=xCol(x.tone);st.appendChild(b);
+    if(x.why){st.onclick=function(){v.open.tile=v.open.tile===i?null:i;refreshView(v)};if(v.open.tile===i)why=x.why}
+    stats.appendChild(st);
+  });
+  box.appendChild(stats);if(why)box.appendChild(el("div","lw-why",why));
+  var groups=d.groups||[],nGrave=0,nChanged=0;
+  groups.forEach(function(g){g.laws.forEach(function(l){if(l.grave)nGrave++;if(l.changed)nChanged++})});
+  var chips=el("div","lw-chips");
+  [["all",t("lw_all")+" "+d.n],["grave",t("lw_grave")+" "+nGrave],["changed",t("lw_changed")+" "+nChanged]].forEach(function(f){
+    var b=el("button",v.filter===f[0]?"on":"",f[1]);b.onclick=function(){v.filter=f[0];refreshView(v)};chips.appendChild(b);
+  });
+  box.appendChild(chips);
+  var c=el("div","card");
+  if(!groups.length)c.appendChild(el("div","sub",d.none||""));
+  var filtered=v.filter!=="all";
+  groups.forEach(function(g,gi){
+    var laws=g.laws.filter(function(l){return v.filter==="all"||v.filter==="grave"&&l.grave||v.filter==="changed"&&l.changed});
+    if(!laws.length)return;
+    var key="g"+gi,open=filtered||(v.open[key]!=null?v.open[key]:gi===0);
+    var cat=el("div","lw-cat"),nm=el("span",null,g.name+" ");if(g.grave)nm.appendChild(toneTag(d.graveMark+" "+g.grave,"b"));
+    cat.appendChild(nm);cat.appendChild(el("span","sub",laws.length+(open?" ⌃":" ⌄")));
+    cat.onclick=function(){v.open[key]=!open;refreshView(v)};
+    c.appendChild(cat);
+    if(!open)return;
+    laws.forEach(function(l,li){
+      var lk=key+"/"+li,row=el("div","lw-law"+(v.open[lk]?" open":"")),h=el("div","h"),nm=el("span",null,l.name);
+      if(l.grave){nm.appendChild(document.createTextNode(" "));nm.appendChild(toneTag(d.graveMark,"b"))}
+      h.appendChild(nm);
+      var pun=el("span");
+      (l.parts||[]).forEach(function(p,pi){
+        if(pi)pun.appendChild(document.createTextNode("、"));
+        if(p.was){pun.appendChild(el("s",null,p.was));pun.appendChild(document.createTextNode("→"))}
+        var tt=el("span",null,p.t);if(p.tone)tt.style.color=xCol(p.tone);pun.appendChild(tt);
+      });
+      h.appendChild(pun);row.appendChild(h);
+      if(v.open[lk]&&(l.why||[]).length)row.appendChild(el("p",null,l.why.join("\n")));
+      row.onclick=function(){v.open[lk]=!v.open[lk];refreshView(v)};
+      c.appendChild(row);
+    });
+  });
+  box.appendChild(c);
+}
+function lawCases(box,d,v){
+  var head=el("div","sub",d.head);head.style.margin="8px 0 0";box.appendChild(head);
+  var c=el("div","card");
+  if(!(d.list||[]).length)c.appendChild(el("div","sub",d.none||""));
+  d.list.forEach(function(x,i){
+    var row=el("div","lw-law"+(v.open[i]?" open":"")),h=el("div","h"),left=el("span");
+    left.appendChild(el("span","sub",x.ago||x.year));left.appendChild(document.createTextNode(" "+x.name));
+    if(x.crime){var cr=el("span",null," · "+x.crime);if(x.grave)cr.style.color=XC.b;left.appendChild(cr)}
+    h.appendChild(left);h.appendChild(toneTag(x.outcome,x.ot==="m"?null:x.ot));row.appendChild(h);
+    if(x.sentence){var se=el("div","sub",x.sentence);if(x.lethal)se.style.color=XC.b;row.appendChild(se)}
+    if(v.open[i]){
+      row.appendChild(el("p",null,[x.date,x.notes].filter(Boolean).join("\n")));
+      if(x.scale){
+        var mini=el("div");mini.style.marginTop="6px";
+        var vd=el("div","sub",t("lw_gm",x.scale.g.toFixed(2),x.scale.m.toFixed(2))+" → ");var vb=el("b",null,x.scale.v);vb.style.color=xCol(x.scale.tone==="m"?"o":x.scale.tone);vd.appendChild(vb);mini.appendChild(vd);
+        lawWeights(mini,x.scale.guilt||[],t("lw_guilt_side"),"b",false);
+        lawWeights(mini,x.scale.mercy||[],t("lw_mercy_side")+(x.scale.ignored?" "+t("lw_ignored"):""),"g",x.scale.ignored);
+        row.appendChild(mini);
+      }
+      if(x.who){var go=el("button","act",t("lw_see"));go.style.margin="8px 0 0";go.onclick=function(e){e.stopPropagation();openLaw("person",{who:x.who,title:x.name})};row.appendChild(go)}
+    }
+    row.onclick=function(){v.open[i]=!v.open[i];refreshView(v)};
+    c.appendChild(row);
+  });
+  box.appendChild(c);
+}
+function lawPrison(box,d,v){
+  var c=el("div","card");c.style.marginTop="8px";
+  if(!(d.list||[]).length)c.appendChild(el("div","sub",d.none||""));
+  (d.list||[]).forEach(function(x){
+    var sub=[x.crime,t("lw_years_left",x.years),x.where].filter(Boolean).join(" · ");
+    c.appendChild(lawWhoRow({name:x.name,look:x.look,pid:x.pid,role:x.grave?d.graveMark:null,rt:"b"},sub,null,
+      function(){openLaw("person",{who:x.who,title:x.name})}));
+  });
+  if(d.more)c.appendChild(el("div","sub",d.more));
+  box.appendChild(c);
+}
 // 战事详情(见 TerminalHost.WarRoom)：照游戏的战争窗口分概况、战线、双方、战报、结算几页，卡片由游戏拼好；
 // 点进去才向游戏要(/api/war)，没备好就隔一会儿再问；开着时每 5 秒重取一回(战局在变)
 var warView=null;
@@ -1817,7 +2253,7 @@ function renderPeaceBody(box){
   });
 }
 // 国势分页：顶上一排图标，点哪个只显示那一块(没有内容的那一块不出图标，如王国没有朝局)
-var REALM_SECS=[["overview","k_trust"],["fiscal","k_treasury"],["purse","tk_money"],["modern","k_new"],["war","k_war"],["military","k_army"],["cities","k_cities"]];
+var REALM_SECS=[["overview","k_trust"],["fiscal","k_treasury"],["purse","tk_money"],["modern","k_new"],["war","k_war"],["military","k_army"],["law","g_law"],["cities","k_cities"]];
 var COURT_SECS=[["power","g_court"],["decisions","i_seal"],["review","i_office"],["papacy","k_mandate"]];
 var SECS={realm:{list:REALM_SECS,cur:store("ec_realm_sec")||"overview",first:"overview"},court:{list:COURT_SECS,cur:store("ec_court_sec")||"power",first:"power"}};
 function renderSecMenu(which){
@@ -2101,6 +2537,7 @@ function renderRealm(){
   if(!$("fixed-box").hidden)$("fixed-note").textContent=t("a2hs_fixed_note",FIXED+":"+location.port);
   renderModern();
   renderMilitary();
+  renderLaw();
   renderBuild();
   renderFiscal();
   renderCourt();
@@ -5481,15 +5918,18 @@ function adminRealm(r,title){
   if(!r){panel(title||t("m_wild"),[]);return}
   var who=r.id?(state.rulers||[]).filter(function(x){return x.kid===r.id})[0]:null;
   var view=r.id?{label:t("ah_view"),icon:"a_history",go:function(){openRealmHistory(r.id,r.name)}}:null;
+  // 这一国的律法与量刑天平(见 TerminalHost.Law)：管理员另有神力
+  var lawAct=r.id?{label:t("lw_title"),icon:"g_law",go:function(){panel();openLaw("hub",{kingdom:String(r.id),title:r.name})}}:null;
   if(!who){
     // 君主名单有上限：名单外的国按国的编号附身(游戏那头找它的君主)；有席位领着的不给
-    var acts0=view?[view]:[],mine0=state.possess&&state.possess.kid===r.id;
+    var acts0=view?[view]:[];if(lawAct)acts0.push(lawAct);var mine0=state.possess&&state.possess.kid===r.id;
     if(r.id&&!(state.seats||[]).some(function(s){return s.kid===r.id}))
       acts0.push({label:t(mine0?"adm_possess_back":"adm_possess"),icon:"i_crown",primary:true,go:function(){panel();adminPossess(null,r.id)}});
     panel(title||r.name,[title?r.name:null,belongOf(r)||null],acts0);adminFigs(r.id);return;
   }
   var seat=(state.seats||[]).filter(function(s){return s.kid===who.kid})[0],acts=[];
   if(view)acts.push(view);
+  if(lawAct)acts.push(lawAct);
   if(seat)acts.push({label:t("adm_recall"),icon:"i_return",go:function(){adminSeatSheet(seat)}});
   else if(who.held!=="admin")acts.push({label:t(who.held==="self"?"adm_possess_back":"adm_possess"),icon:"i_crown",primary:true,go:function(){panel();adminPossess(who.id,who.kid)}});
   panel(title||who.realm+" · "+who.ruler,[title?who.realm+" · "+who.ruler:null,t("ruler_detail",t("role_"+who.kind),who.cities,who.age),belongOf(r)||null,
