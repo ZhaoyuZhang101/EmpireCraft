@@ -9,7 +9,8 @@ workers_dev = true
 keep_vars = true
 
 # 原来挂 update.cmhgamedev.dpdns.org，那个域 2026-11-28 被 Cloudflare 封了、已不在账号里(部署时挂不上)，模组走 workers.dev。
-# 以后要挂自己的域名(要在同一个 Cloudflare 账号里)：routes = [ { pattern = "update.cmhai.tech", custom_domain = true } ]
+# 国内连不上 workers.dev：update.cmhai.tech 是阿里云服务器上的国内线路(大厅进程里的 Tools/TerminalLobby/update_service.py，接口同本服务)，
+# 发布脚本两边都传。2026-12-08 这个 Cloudflare 账号被限制、加不了新域名，cmhai.tech 接不进来；限制解除后才可能再挂到这里。
 
 [triggers]
 crons = ["17 3 * * *"]

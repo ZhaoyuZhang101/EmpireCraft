@@ -435,3 +435,5 @@ EmpireCraft.performance.log.previous
 
 # 联机大厅自架版运行时记的房间钥匙
 Tools/TerminalLobby/lobby_keys.json
+# update_lobby.bat reports 拉回来的错误报告(玩家日志与存档，不入库)
+/BugReports/

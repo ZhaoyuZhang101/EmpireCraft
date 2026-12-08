@@ -10,6 +10,8 @@
     房主连上时这里先发一个文本帧 "FEATURES\ngzip"：新版游戏见了就把较大的文字回复先压好，头一行写 RESZ(正文是 gzip)；
     手机收得了 gzip 就原样转过去(带 Content-Encoding)，收不了就在这里解开。旧版游戏不认 FEATURES，照旧发 RES。
 世界在房主的电脑上算，这里不存任何游戏数据；只记"房间号 → 钥匙"(lobby_keys.json)，免得别人拿着房间号顶替房主。
+另外 /releases/、/admin/、/health 是模组与编辑器更新服务的国内线路(同目录 update_service.py，2026-12-08 起)；
+Host 以 bug. 开头的请求和 /bug-report 是错误上报的国内线路(同目录 bug_report_service.py，2026-12-08 起)。
 协议与游戏里的 Scripts/Terminal/TerminalRelay.cs 对应；Cloudflare 上的 worker.js 是同一套协议的另一种实现。
 """
 import argparse
@@ -22,6 +24,9 @@ import os
 import re
 import struct
 import time
+
+import bug_report_service
+import update_service
 
 ROOM = re.compile(r'^[0-9a-f]{16}$')
 KEY = re.compile(r'^[0-9a-f]{32}$')
@@ -136,7 +141,8 @@ async def keys_loop():
 
 
 # ───────── HTTP ─────────
-async def read_request(reader, timeout):
+# 只读请求头；正文怎么收由调用方定(更新服务的上传要边收边写盘，大厅自己的请求正文很短)
+async def read_head(reader, timeout):
     try:
         head = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), timeout)
     except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
@@ -156,10 +162,9 @@ async def read_request(reader, timeout):
         length = int(headers.get('content-length', '0') or '0')
     except ValueError:
         return None
-    if length < 0 or length > MAX_BODY:
+    if length < 0 or headers.get('transfer-encoding', 'identity').lower() != 'identity':
         return None
-    body = await asyncio.wait_for(reader.readexactly(length), timeout) if length else b''
-    return first[0].upper(), first[1], headers, body
+    return first[0].upper(), first[1], headers, length
 
 
 STATUS = {200: 'OK', 302: 'Found', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed',
@@ -416,15 +421,36 @@ async def handle(reader, writer):
     direct = peer[0] if peer else '?'
     try:
         while True:
-            request = await read_request(reader, IDLE_SECONDS)
+            request = await read_head(reader, IDLE_SECONDS)
             if request is None:
                 break
-            method, target, headers, body = request
+            method, target, headers, length = request
             path, _, query = target.partition('?')
             address = client_address(direct, headers)
             if path == '/host':
                 await host_session(reader, writer, headers, query, address)
                 break
+            keep = headers.get('connection', '').lower() != 'close'
+            if bug_report_service.handles(path, headers):
+                if not allowed(address):
+                    status, content_type, payload, extra = error(429, 'slow_down')
+                    await write_response(writer, status, content_type, payload, headers, False, extra)
+                    break
+                if not await bug_report_service.serve(method, path, query, headers, length, reader, writer, address, keep):
+                    break
+                continue
+            if update_service.handles(path):
+                if not allowed(address):
+                    status, content_type, payload, extra = error(429, 'slow_down')
+                    await write_response(writer, status, content_type, payload, headers, False, extra)
+                    break
+                if not await update_service.serve(method, path, query, headers, length, reader, writer,
+                                                  direct in ('127.0.0.1', '::1'), keep):
+                    break
+                continue
+            if length > MAX_BODY:
+                break
+            body = await asyncio.wait_for(reader.readexactly(length), IDLE_SECONDS) if length else b''
             if not allowed(address):
                 status, content_type, payload, extra = error(429, 'slow_down')
             else:
@@ -433,7 +459,6 @@ async def handle(reader, writer):
                 except Exception as problem:  # 一个请求出错不拖垮服务
                     log('request failed:', repr(problem))
                     status, content_type, payload, extra = error(500, 'failed')
-            keep = headers.get('connection', '').lower() != 'close'
             await write_response(writer, status, content_type, payload, headers, keep, extra)
             if not keep:
                 break
@@ -450,9 +475,13 @@ async def main():
     parser = argparse.ArgumentParser(description='EmpireCraft terminal lobby')
     parser.add_argument('--host', default='0.0.0.0')
     parser.add_argument('--port', type=int, default=8765)
-    parser.add_argument('--data', default=HERE, help='folder for lobby_keys.json')
+    parser.add_argument('--data', default=HERE, help='folder for lobby_keys.json, release_token and releases/')
+    parser.add_argument('--update-quota-mb', type=int, default=3072, help='soft cap for stored update files')
+    parser.add_argument('--bug-report-quota-mb', type=int, default=2048, help='soft cap for stored bug reports')
     options = parser.parse_args()
     load_keys(os.path.join(options.data, 'lobby_keys.json'))
+    update_service.configure(options.data, options.update_quota_mb * 1024 * 1024)
+    bug_report_service.configure(options.data, options.bug_report_quota_mb * 1024 * 1024)
     await asyncio.start_server(handle, options.host, options.port, limit=MAX_HEAD)
     log('lobby listening on %s:%d' % (options.host, options.port))
     asyncio.ensure_future(keys_loop())

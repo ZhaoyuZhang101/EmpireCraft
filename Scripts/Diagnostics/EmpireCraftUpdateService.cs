@@ -47,8 +47,10 @@ public sealed class EmpireCraftUpdateSnapshot
 
 public static class EmpireCraftUpdateService
 {
-    // 更新服务的地址：前一个不通试后一个。cmhgamedev.dpdns.org 2026-11-28 被 Cloudflare 整个封了(403 "Website Access Blocked")，
-    // 先走 workers.dev；cmhai.tech 接到 Cloudflare 以后作另一个地址。被封的旧域名不再信任(域名日后落到别人手里也冒充不了更新)
+    // 两条更新线路，两份清单同时去拉(见 CheckWorker)：workers.dev 是 Cloudflare(Tools/UpdateService/worker.js)，
+    // 国内连不上(2026-12-08 从上海服务器实测连接超时)；update.cmhai.tech 是阿里云服务器(大厅进程里的 Tools/TerminalLobby/update_service.py，
+    // 接口相同)，国内快、但只有 3 Mbps。选版本号最新的那份，同一版本两边都有时从回得快的那个地址下，不通或校验不过再换另一个。
+    // cmhgamedev.dpdns.org 2026-11-28 被 Cloudflare 整个封了，不再信任(域名日后落到别人手里也冒充不了更新)
     private static readonly string[] ManifestEndpoints =
     {
         "https://empirecraft-update.zhangzhaoyu101.workers.dev/releases/latest.json",
@@ -263,21 +265,40 @@ public static class EmpireCraftUpdateService
 
     private static void CheckWorker()
     {
+        // 各条线路同时拉：国内打不开 workers.dev 时不用先干等它超时；按回话先后排好
+        var fetched = new List<(UpdateManifest manifest, string endpoint)>();
         var failures = new List<string>();
-        UpdateManifest newestManifest = null;
-
+        var stopwatch = Stopwatch.StartNew();
+        // 不 Dispose：等超时后还没回来的那条线路稍后照样要 Signal
+        var done = new CountdownEvent(ManifestEndpoints.Length);
         foreach (string endpoint in ManifestEndpoints)
         {
-            try
+            string address = endpoint;
+            ThreadPool.QueueUserWorkItem(_ =>
             {
-                UpdateManifest manifest = ParseManifest(DownloadText(endpoint), endpoint);
-                if (newestManifest == null || CompareVersions(manifest.Version, newestManifest.Version) > 0)
-                    newestManifest = manifest;
-            }
-            catch (Exception error)
-            {
-                failures.Add(endpoint + " -> " + error.Message);
-            }
+                try
+                {
+                    UpdateManifest manifest = ParseManifest(DownloadText(address), address);
+                    lock (fetched) fetched.Add((manifest, address));
+                }
+                catch (Exception error)
+                {
+                    lock (fetched) failures.Add(address + " -> " + error.Message);
+                }
+                finally
+                {
+                    done.Signal();
+                }
+            });
+        }
+        // DownloadText 自带超时(连上、读各 20 秒)；再多等一点兜底，免得一条线路卡住整个检查
+        done.Wait(NetworkTimeoutMilliseconds * 3);
+
+        UpdateManifest newestManifest;
+        lock (fetched)
+        {
+            newestManifest = PickNewest(fetched);
+            if (newestManifest == null && failures.Count == 0) failures.Add("timed out after " + stopwatch.ElapsedMilliseconds + " ms");
         }
 
         if (newestManifest == null)
@@ -303,6 +324,24 @@ public static class EmpireCraftUpdateService
 
         if (available)
             LogService.LogInfo("EmpireCraft update available: " + newestManifest.Version);
+    }
+
+    // fetched 按回话先后排着：取版本最新的；同一版本几条线路都有时取先回话的那份(它的下载地址头一个就是它自己的线路，
+    // 见 MirrorsOf)，其余线路的同名包接在后面作退路
+    private static UpdateManifest PickNewest(List<(UpdateManifest manifest, string endpoint)> fetched)
+    {
+        UpdateManifest best = null;
+        foreach ((UpdateManifest manifest, _) in fetched)
+            if (best == null || CompareVersions(manifest.Version, best.Version) > 0)
+                best = manifest;
+        if (best == null) return null;
+        foreach ((UpdateManifest manifest, _) in fetched)
+        {
+            if (ReferenceEquals(manifest, best) || CompareVersions(manifest.Version, best.Version) != 0) continue;
+            foreach (Uri mirror in manifest.Mirrors)
+                if (!best.Mirrors.Contains(mirror)) best.Mirrors.Add(mirror);
+        }
+        return best;
     }
 
     private static void DownloadWorker(UpdateManifest manifest, bool manualPackageMode,
@@ -441,8 +480,8 @@ public static class EmpireCraftUpdateService
         throw new Exception(string.Join("\n", failures));
     }
 
-    // 下载地址：清单写的下载链接(域名可信的话)，再是清单所在的地址、各备用地址拼同一路径(同一个更新服务挂在几个域名上，
-    // 包的路径一样)。旧清单的下载链接还写着被封的旧域名，按这里换到能通的地址
+    // 下载地址：先是清单所在的那条线路，再是清单写的下载链接(域名可信的话)、其余线路，都拼同一路径(两条线路的包路径一样，
+    // 都是 /releases/<包名>)。旧清单的下载链接还写着被封的旧域名，按这里换到能通的地址
     private static List<Uri> MirrorsOf(string downloadUrl, string endpoint)
     {
         var result = new List<Uri>();
@@ -454,8 +493,8 @@ public static class EmpireCraftUpdateService
             var uri = new UriBuilder(original) { Host = host, Port = -1 }.Uri;
             if (!result.Contains(uri)) result.Add(uri);
         }
-        Add(original.Host);
         if (Uri.TryCreate(endpoint, UriKind.Absolute, out Uri source)) Add(source.Host);
+        Add(original.Host);
         foreach (string other in ManifestEndpoints)
             if (Uri.TryCreate(other, UriKind.Absolute, out Uri mirror)) Add(mirror.Host);
         return result;

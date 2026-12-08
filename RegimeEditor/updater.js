@@ -21,7 +21,8 @@ const MANIFESTS = [
   "EmpireCraft_Ver_0.0.0EditorManifest.zip",
   "EmpireCraft_Ver_EditorManifest.zip"
 ];
-// 同模组更新用的两个地址(见 Scripts/Diagnostics/EmpireCraftUpdateService.cs)，前一个不通试后一个
+// 同模组更新用的两条线路(见 Scripts/Diagnostics/EmpireCraftUpdateService.cs)：workers.dev 是 Cloudflare，国内连不上；
+// update.cmhai.tech 是阿里云服务器(Tools/TerminalLobby/update_service.py，接口相同)。两个同时查，从先回话的那个下，下不成换另一个
 const BASES = [
   "https://empirecraft-update.zhangzhaoyu101.workers.dev/releases/",
   "https://update.cmhai.tech/releases/"
@@ -66,31 +67,70 @@ async function fetchJson(url) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8").replace(/^﻿/, ""));
 }
 
-// 查新版。bases 可以换(测试用)。返回 { current, version, available, notes, size, base, manifest } 或 { current, error }
-async function check(current, bases = BASES) {
+// 一条线路上的清单：挨个名字试，读到就返回，读不到抛最后那个错
+async function checkBase(base) {
   let last = "";
-  for (const base of bases) {
-    for (const name of MANIFESTS) {
-      try {
-        const manifest = await fetchJson(base + name);
-        if (!manifest || !manifest.version || !manifest.fileName) throw new Error("清单不完整");
-        return {
-          current, version: String(manifest.version), available: compare(manifest.version, current) > 0,
-          notes: String(manifest.notes || ""), size: Number(manifest.size) || 0, base, manifest
-        };
-      } catch (error) {
-        last = error.message;
-        // 连都连不上的地址不用再试别的名字
-        if (!/回了/.test(last) && !/清单/.test(last) && !/JSON/i.test(last)) break;
-      }
+  for (const name of MANIFESTS) {
+    try {
+      const manifest = await fetchJson(base + name);
+      if (!manifest || !manifest.version || !manifest.fileName) throw new Error("清单不完整");
+      return manifest;
+    } catch (error) {
+      last = error.message;
+      // 连都连不上的地址不用再试别的名字
+      if (!/回了/.test(last) && !/清单/.test(last) && !/JSON/i.test(last)) break;
     }
   }
-  return { current, error: "查不到更新：" + last };
+  throw new Error(last);
 }
 
-// 把安装程序下到 folder 里。onProgress(已收字节, 总字节)。大小或校验值对不上就删掉、报错
+// 查新版。bases 可以换(测试用)。各条线路同时查，头一条回话后再等别的至多 waitMs。
+// 返回 { current, version, available, notes, size, base, others, manifest } 或 { current, error }；
+// base 是版本最新、回话最早的那条，others 是有同一个安装程序(版本、校验值都一样)的其余线路，下载时作退路
+async function check(current, bases = BASES, waitMs = 3000) {
+  const answered = [], errors = [];
+  const settled = await new Promise(resolve => {
+    let pending = bases.length, timer = null;
+    const finish = () => { clearTimeout(timer); resolve(answered.slice()); };
+    if (pending === 0) finish();
+    for (const base of bases) {
+      checkBase(base).then(manifest => {
+        answered.push({ base, manifest });
+        if (!timer) timer = setTimeout(finish, waitMs);
+      }, error => errors.push(error.message)).finally(() => {
+        if (--pending === 0) finish();
+      });
+    }
+  });
+  if (settled.length === 0) return { current, error: "查不到更新：" + (errors[errors.length - 1] || "") };
+  let best = settled[0];
+  for (const entry of settled) if (compare(entry.manifest.version, best.manifest.version) > 0) best = entry;
+  const manifest = best.manifest;
+  const sameFile = entry => entry !== best && compare(entry.manifest.version, manifest.version) === 0 &&
+    String(entry.manifest.sha256 || "").toLowerCase() === String(manifest.sha256 || "").toLowerCase();
+  return {
+    current, version: String(manifest.version), available: compare(manifest.version, current) > 0,
+    notes: String(manifest.notes || ""), size: Number(manifest.size) || 0, base: best.base,
+    others: settled.filter(sameFile).map(entry => entry.base), manifest
+  };
+}
+
+// 把安装程序下到 folder 里。onProgress(已收字节, 总字节)。先从 found.base 下，不通、大小或校验值对不上就换 found.others 里的下一条；
+// 都不成就删掉、报最后那个错
 async function download(found, folder, onProgress) {
-  const manifest = found.manifest;
+  const bases = [found.base, ...(Array.isArray(found.others) ? found.others : [])];
+  let last = null;
+  for (const base of bases) {
+    try {
+      return await downloadFrom(base, found.manifest, folder, onProgress);
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw last || new Error("没有可下载的地址");
+}
+
+async function downloadFrom(base, manifest, folder, onProgress) {
   const pieces = Array.isArray(manifest.parts) && manifest.parts.length > 0 ? manifest.parts : [{ fileName: manifest.fileName }];
   const total = Number(manifest.size) || 0;
   const target = path.join(folder, path.basename(String(manifest.saveAs || manifest.fileName)));
@@ -100,7 +140,7 @@ async function download(found, folder, onProgress) {
   let received = 0, lastTold = 0;
   try {
     for (const piece of pieces) {
-      const response = await get(found.base + encodeURIComponent(String(piece.fileName)));
+      const response = await get(base + encodeURIComponent(String(piece.fileName)));
       for await (const chunk of response) {
         hash.update(chunk);
         received += chunk.length;

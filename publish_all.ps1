@@ -167,10 +167,12 @@ try {
         }
         if (-not $released) { $failed += "模组更新" }
         else {
-            try {
-                $latest = Invoke-RestMethod -Uri "https://empirecraft-update.zhangzhaoyu101.workers.dev/releases/latest.json" -TimeoutSec 20
-                Write-Host "  线上最新版本：$($latest.version)" $(if ($latest.version -eq $version) { "(对上了)" } else { "(还不是 $version，等一会儿再看)" })
-            } catch { Write-Host "  线上版本查不到：$($_.Exception.Message)" -ForegroundColor Yellow }
+            foreach ($line in @(@("Cloudflare", "https://empirecraft-update.zhangzhaoyu101.workers.dev"), @("国内线路", "https://update.cmhai.tech"))) {
+                try {
+                    $latest = Invoke-RestMethod -Uri "$($line[1])/releases/latest.json" -TimeoutSec 20
+                    Write-Host "  $($line[0]) 线上最新版本：$($latest.version)" $(if ($latest.version -eq $version) { "(对上了)" } else { "(还不是 $version，等一会儿再看)" })
+                } catch { Write-Host "  $($line[0]) 线上版本查不到：$($_.Exception.Message)" -ForegroundColor Yellow }
+            }
         }
     }
 
