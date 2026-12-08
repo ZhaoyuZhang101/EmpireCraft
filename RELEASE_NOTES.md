@@ -1,7 +1,7 @@
 # 更新内容 (Update Features)
 
-2026-12-08 · 0.4.7Beta13
+2026-12-08 · 0.4.7Beta14
 
-华夏国旗一律写国号篆字，立宪后改挂古色图案旗；游牧入主用汉制的也挂汉字旗；傀儡与属地在旗角挂宗主国旗，华夏古代属地不再称"某属某地"。新增国旗图层与厂区十七种门类；西方加冕改去罗马，封建帝国按都城法理称呼；军团寻路与纯净地图性能优化，修复开局补兵为零、自动存档失败、城主补不上等问题。
+战后改按战功结算：国战分出胜负后停火，战胜各国凭占地、破城、歼敌、会战挣得的战功报所求，三个月内裁定、和约生效，余点折赔款；城池、矿藏、远近、法理并成一张点数价目，议和台同用，战争窗口新增「结算」「点数价目」两页。各处主动开战都先集结。现代城市加古迹、政府大楼与景观；领导人标记改挂国徽；侧边页签放不下自动折列。
 
-Huaxia flags now always bear the realm's name in seal script, switching to period-colored emblem flags after a constitution; sinicized nomad conquerors use them too. Puppets and colonies carry their overlord's flag in the canton, and ancient Huaxia colonies drop the "X-held" naming. New flag map layer and 17 factory types; Western coronations go to Rome; corps pathfinding and pure-map performance improvements; fixes for zero starting troops, failed autosaves and missing city leaders.
+Decisive wars now end in a three-month settlement: victors spend merit from occupation, captured cities, kills and battles to claim cities and terms, and leftover merit becomes reparations. Cities, minerals, distance and de jure claims share one price list, also used by the peace table; the war window gains Settlement and Point Prices pages. Every offensive war musters first. Modern cities get heritage sites, government buildings and scenery; leader markers show the national emblem; side tabs wrap into columns.
