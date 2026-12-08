@@ -8,8 +8,8 @@ compatibility_date = "2026-09-08"
 workers_dev = true
 keep_vars = true
 
-# 原来挂的自定义域名(2026-11-28 起这个域被 Cloudflare 封着，模组走 workers.dev)
-routes = [ { pattern = "update.cmhgamedev.dpdns.org", custom_domain = true } ]
+# 原来挂 update.cmhgamedev.dpdns.org，那个域 2026-11-28 被 Cloudflare 封了、已不在账号里(部署时挂不上)，模组走 workers.dev。
+# 以后要挂自己的域名(要在同一个 Cloudflare 账号里)：routes = [ { pattern = "update.cmhai.tech", custom_domain = true } ]
 
 [triggers]
 crons = ["17 3 * * *"]
