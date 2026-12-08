@@ -147,6 +147,10 @@ try {
         & dotnet publish (Join-Path $Work ".server\EmpireCraft.Server.csproj") -c Release -r win-x64 --self-contained true -p:DebugType=none -o $coreOut -v q -nologo
         if ($LASTEXITCODE -ne 0) { throw "核心编译不过，模组包没打。" }
         if (-not (Test-Path (Join-Path $coreOut "EmpireCraftServer.exe"))) { throw "核心没编出来：$coreOut 里没有 EmpireCraftServer.exe。" }
+        # 只给调试器、崩溃转储用的几样运行时不进包(2026-12-08 0.4.7Beta13 包 101 MB，超过 Cloudflare 单次上传 100 MB 的上限)
+        foreach ($debugOnly in @("Microsoft.DiaSymReader.Native.amd64.dll", "mscordaccore.dll", "mscordaccore_amd64_amd64_*.dll", "mscordbi.dll", "createdump.exe")) {
+            Get-ChildItem (Join-Path $coreOut $debugOnly) -ErrorAction SilentlyContinue | Remove-Item -Force
+        }
         Write-Host "  $coreOut"
 
         Step "发布模组更新 $version"
