@@ -482,7 +482,11 @@ public static class ColonySystem
             colony.SetCustomCountrySuffix(LM.Get("colony_dominion_suffix"));
             return;
         }
-        colony.SetCustomCountryName(string.Format(LM.Get("colony_prefix_name"), Abbrev(metropole), place, SovereignName(metropole)));
+        // 华夏古代没有"某属某地"的叫法(用户 2026-12-08 "华夏是不会有什么属什么的这种称呼的""我只说古代")：
+        // 宗主是华夏一系、还没进近代政体的，国号就用地名；宗主进了近代照旧(每年核对时跟着改，见 Tick)
+        bool plain = !ModernStability.IsModern(metropole) &&
+                     InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(metropole) ?? "") == "Huaxia";
+        colony.SetCustomCountryName(plain ? place : string.Format(LM.Get("colony_prefix_name"), Abbrev(metropole), place, SovereignName(metropole)));
         colony.SetCustomCountrySuffix(kind switch
         {
             ColonyState.Mandate => LM.Get("colony_mandate_suffix"),
