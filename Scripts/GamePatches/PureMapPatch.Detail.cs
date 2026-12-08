@@ -351,7 +351,10 @@ public partial class PureMapPatch
         else
         {
             DrawUrban(c, plan, style, tint, seed);
+            // 城市景观、水岸、古桥、牌坊(见 PureMapPatch.Scenery)：画在新城区之前，干道照样穿过公园、过河
+            DrawScenery(c, plan, style, tint, seed);
             if (g.Modern) DrawModern(c, plan, g, style, tint, seed);
+            DrawWaterfront(c, plan, tint);
             // 城郊过渡带(见 PureMapPatch.Fringe)：画在村镇、田块、小路之前
             DrawFringe(c, style, tint, seed);
             DrawCountryside(c, g, style, tint, seed);
@@ -400,6 +403,12 @@ public partial class PureMapPatch
                 Fill(c, tx, ty, Clear, KWater);
                 continue;
             }
+            // 城市景观先占住(见 PureMapPatch.Scenery)，城外的也算
+            if (plan.scenery.ContainsKey(tile.zone.id))
+            {
+                Fill(c, tx, ty, block, KFixed);
+                continue;
+            }
             if (!Urban(tile, plan))
             {
                 if (plan.moat && wallsUp && BesideWall(tile, plan))
@@ -441,6 +450,12 @@ public partial class PureMapPatch
                     continue;
                 }
                 // 地标那块地其余的格往下照常画(大街、城墙、街坊)
+            }
+            // 现代国家都城的政府大楼(见 PureMapPatch.Government)，先占住
+            if (tile.zone.id == plan.government)
+            {
+                Fill(c, tx, ty, block, KFixed);
+                continue;
             }
             if (modern)
             {
@@ -518,7 +533,8 @@ public partial class PureMapPatch
         // ③ 城心的标志性建筑(两条中线交口)；城心立着都城地标的不画
         if (plan.gateX != int.MinValue && plan.built.Count >= 2 && !(modern && World.world.GetTile(plan.gateX, plan.gateY) is WorldTile center &&
                 UrbanFabric.PartAt(fabric, center, out _) != UrbanFabric.Part.None) &&
-            !(World.world.GetTile(plan.gateX, plan.gateY)?.zone is TileZone gateZone && plan.landmark.Contains(gateZone.id)))
+            !(World.world.GetTile(plan.gateX, plan.gateY)?.zone is TileZone gateZone &&
+              (plan.landmark.Contains(gateZone.id) || gateZone.id == plan.government)))
             DrawCenter(c, style, wallColor, tint, (plan.gateX - c.X0) * s + s / 2, (plan.gateY - c.Y0) * s + s / 2, seed);
         // ④ 街坊：被街围出的一片片，逐片切宅基地、盖房子
         Blocks(c, plan, style, seed);
@@ -535,6 +551,9 @@ public partial class PureMapPatch
         // ⑥ 都城宫城、地标
         if (palace) DrawPalace(c, plan, tint, seed);
         else if (landmarked) DrawLandmark(c, plan, style, tint, seed, site);
+        // 现代国家：宫城褪色成古迹，都城另画政府大楼
+        if (plan.heritage && (palace || landmarked)) Heritage(c, plan);
+        if (plan.government >= 0) DrawGovernment(c, plan, tint);
         // ⑦ 城墙
         if (wallsUp) Walls(c, plan, style, wallColor.Value);
     }

@@ -14353,5 +14353,11 @@
   "emperor_tip_heir_designated_modern": "{0}({1}岁，已指定)",
   "emperor_tip_heir_law_modern": "{0}({1}岁，按法定顺位)",
   "emperor_tip_no_heir_modern": "尚无接班人",
-  "emperor_tip_mandate_modern": "正统"
+  "emperor_tip_mandate_modern": "正统",
+  "city_plan_ui_heritage_raze": "拆古迹",
+  "city_plan_ui_heritage_rebuild": "留古迹",
+  "city_plan_ui_heritage_raze_description": "现代国家城里的旧宫城：拆掉，或保留当古迹",
+  "city_plan_heritage_not_modern": "只有现代国家的城才谈得上古迹去留",
+  "city_plan_heritage_razed": "{0}拆除了旧宫城",
+  "city_plan_heritage_kept": "{0}保留旧宫城作古迹"
 }

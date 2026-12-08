@@ -412,6 +412,17 @@ public static class CityPlanEditing
 
     // 换个样子：布局种子错开一份(城的轮廓、干道、街巷、宅基地、城外新添村镇的落点都随它；已有的村镇不挪，见 UrbanFabric.SeedOf)。
     // 手动城区的城城区按表，不随种子变
+    // 现代国家城里的宫城：保留(古迹) ↔ 拆除(见 PureMapPatch.Government)。不进撤销栈，再点一下改回来
+    public static string ToggleHeritage(City city)
+    {
+        if (!Editable(city, out string reason)) return reason;
+        if (!PureMapPatch.ModernStateCity(city)) return LM.Get("city_plan_heritage_not_modern");
+        CityExtension.CityExtraData extra = city.GetOrCreate();
+        extra.heritage_state = extra.heritage_state == 2 ? 1 : 2;
+        Changed(city, false);
+        return string.Format(LM.Get(extra.heritage_state == 2 ? "city_plan_heritage_razed" : "city_plan_heritage_kept"), city.GetCityName());
+    }
+
     public static string Reroll(City city)
     {
         if (!Editable(city, out string reason)) return reason;

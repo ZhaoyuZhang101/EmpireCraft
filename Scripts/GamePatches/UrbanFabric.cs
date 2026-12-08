@@ -1268,13 +1268,51 @@ public static class UrbanFabric
         return Mathf.Clamp((int)(a / TwoPi * g.Sectors), 0, g.Sectors - 1);
     }
 
-    // 环路：二环(城大了)、三环(现代城市规划后期)；旧城墙拆了不另画环路
-    private static bool OnRing(Geometry g, float r, float edge)
+    // 粗图上一格算不算在主干道上(按垂直距离；斜着走的干道、拐弯的环路一格接一格不断)
+    private const float CoarseRoad = 0.72f;
+
+    // 旧城的轮廓在这个方向上的半径
+    private static float FootAt(Geometry g, float angle)
     {
-        if (g.Progress >= 1.4f && g.MaxEdge > 18f && Mathf.Abs(r - edge * 0.62f) < 0.6f && edge * 0.62f > g.OldRadius + 3f)
-            return true;
-        return g.Progress >= 2.5f && Mathf.Abs(r - edge * 0.9f) < 0.6f;
+        float f = angle / TwoPi * EdgeBins - 0.5f;
+        if (f < 0f) f += EdgeBins;
+        int a = Mathf.FloorToInt(f) % EdgeBins, b = (a + 1) % EdgeBins;
+        return Mathf.Lerp(g.Foot[a], g.Foot[b], f - Mathf.Floor(f));
     }
+
+    // 放射干道从哪起：伸进旧城边一格半，和老城的街接上(以前从旧城平均半径起，旧城凸出去的方向干道悬在半空、凹进去的方向留一道缝)
+    private static float RayStart(Geometry g, float angle) => Mathf.Max(1f, Mathf.Min(g.OldRadius, FootAt(g, angle)) - 1.5f);
+
+    // 离环路中线多远：环路随城区外缘起伏，陡的地方按坡度折成垂直距离，不然拐弯处只剩一截截
+    private static float RingDistance(Geometry g, float r, float angle, float edge, float share)
+    {
+        const float step = 0.04f;
+        float ring = edge * share;
+        float slope = (EdgeAt(g, angle + step) - EdgeAt(g, angle - step + (angle < step ? TwoPi : 0f))) * share / (2f * step);
+        return Mathf.Abs(r - ring) / Mathf.Sqrt(1f + slope * slope / Mathf.Max(1f, ring * ring));
+    }
+
+    // 二环(城大了)、三环(现代城市规划后期)有没有；旧城墙拆了不另画环路
+    private static bool SecondRing(Geometry g, float edge) => g.Progress >= 1.4f && g.MaxEdge > 18f && edge * 0.62f > g.OldRadius + 3f;
+
+    // 离环路、放射干道中线多远(格)；ring 为真时最近的是环路
+    private static float MainRoadDistance(Geometry g, float r, float angle, float edge, out bool ring)
+    {
+        ring = false;
+        float best = float.MaxValue;
+        if (g.Rays.Length > 0 && r > RayStart(g, angle) && r < edge + 1f) best = RayDistance(g, angle, r);
+        float d = float.MaxValue;
+        if (SecondRing(g, edge)) d = RingDistance(g, r, angle, edge, 0.62f);
+        if (g.Progress >= 2.5f) d = Mathf.Min(d, RingDistance(g, r, angle, edge, 0.9f));
+        if (d < best)
+        {
+            best = d;
+            ring = true;
+        }
+        return best;
+    }
+
+    private static bool OnMainRoad(Geometry g, float r, float angle, float edge) => MainRoadDistance(g, r, angle, edge, out _) < CoarseRoad;
 
     // 主干道(环路、放射干道)
     public static bool Primary(Geometry g, WorldTile tile)
@@ -1282,7 +1320,7 @@ public static class UrbanFabric
         if (g == null || !g.Modern || tile == null) return false;
         float dx = tile.x - g.Cx, dy = tile.y - g.Cy;
         float r = Mathf.Sqrt(dx * dx + dy * dy), angle = Angle(dx, dy), edge = EdgeAt(g, angle);
-        return OnRing(g, r, edge) || r > g.OldRadius - 1f && r < edge + 1f && RayDistance(g, angle, r) < 0.6f;
+        return OnMainRoad(g, r, angle, edge);
     }
 
     // 山地、岩地：不起楼，留成原样
@@ -1354,7 +1392,7 @@ public static class UrbanFabric
         float r = Mathf.Sqrt(dx * dx + dy * dy), angle = Angle(dx, dy), edge = EdgeAt(g, angle);
         bool inEdge = r < edge;
         // 主干：环路、放射干道、铁路与车站
-        if (OnRing(g, r, edge) || r > g.OldRadius - 1f && r < edge + 1f && RayDistance(g, angle, r) < 0.6f)
+        if (OnMainRoad(g, r, angle, edge))
         {
             result = Paint(color, Asphalt, 0.9f);
             return true;
@@ -1402,7 +1440,7 @@ public static class UrbanFabric
             return Part.None;
         float dx = tile.x - g.Cx, dy = tile.y - g.Cy;
         float r = Mathf.Sqrt(dx * dx + dy * dy), angle = Angle(dx, dy), edge = EdgeAt(g, angle);
-        if (OnRing(g, r, edge) || r > g.OldRadius - 1f && r < edge + 1f && RayDistance(g, angle, r) < 0.6f) return Part.Road;
+        if (OnMainRoad(g, r, angle, edge)) return Part.Road;
         if (g.Progress >= 0.4f)
         {
             float rail = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, g.RailDir * Mathf.Rad2Deg)) * Mathf.Deg2Rad * r;
@@ -1437,17 +1475,8 @@ public static class UrbanFabric
     {
         float dx = x - g.Cx, dy = y - g.Cy;
         float r = Mathf.Sqrt(dx * dx + dy * dy), angle = Angle(dx, dy), edge = EdgeAt(g, angle);
-        float best = float.MaxValue;
-        along = r;
-        if (r > g.OldRadius - 1f && r < edge + 1f && g.Rays.Length > 0) best = RayDistance(g, angle, r);
-        float ring = float.MaxValue;
-        if (g.Progress >= 1.4f && g.MaxEdge > 18f && edge * 0.62f > g.OldRadius + 3f) ring = Mathf.Abs(r - edge * 0.62f);
-        if (g.Progress >= 2.5f) ring = Mathf.Min(ring, Mathf.Abs(r - edge * 0.9f));
-        if (ring < best)
-        {
-            best = ring;
-            along = angle * r;
-        }
+        float best = MainRoadDistance(g, r, angle, edge, out bool ring);
+        along = ring ? angle * r : r;
         return best;
     }
 
@@ -1615,6 +1644,17 @@ public static class UrbanFabric
     }
 
     // 城郊的路、关厢、镇、村、小路(田块、林子不算)
+    // 这块地上没有路、镇村、小路、废墟、关城(城郊景观挑地方用，见 PureMapPatch.Scenery)
+    internal static bool RuralFree(Geometry g, TileZone zone)
+    {
+        Rural rural = RuralOf(g, zone);
+        return rural.Roads.Count == 0 && rural.Towns.Count == 0 && rural.Villages.Count == 0 && rural.Paths.Count == 0 &&
+               rural.Ruins.Count == 0 && rural.Forts.Count == 0;
+    }
+
+    // 粗图上的干道颜色(景观地块里过路的那几格)
+    internal static Color32 RoadPaint(Color32 color) => Paint(color, Asphalt, 0.9f);
+
     public static bool Feature(Geometry g, WorldTile tile)
     {
         if (g == null || tile?.zone == null || g.Built.Contains(tile.zone.id) && InTown(g, tile)) return false;

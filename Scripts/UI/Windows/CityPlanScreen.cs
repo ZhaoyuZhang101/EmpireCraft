@@ -107,7 +107,7 @@ public static class CityPlanScreen
     private static RawImage _map, _over;
     private static Text _title, _subtitle, _status, _tipText, _empty, _overviewName, _overview, _mapHint;
     private static Btn _viewBtn, _zoneBtn, _palaceBtn, _wallsBtn, _moatBtn, _axisBtn, _blocksBtn, _rerollBtn, _fitBtn, _undoBtn, _resetBtn;
-    private static Btn _demolishBtn, _factoryBtn, _razeBtn, _roadBtn, _roadEraseBtn, _connectBtn;
+    private static Btn _demolishBtn, _factoryBtn, _razeBtn, _roadBtn, _roadEraseBtn, _connectBtn, _heritageBtn;
     private static readonly List<(string option, Btn button)> StyleButtons = new List<(string option, Btn button)>();
     private static readonly List<(string kind, Btn button)> BuildButtons = new List<(string kind, Btn button)>();
     private static readonly List<(string kind, Btn button)> SettleButtons = new List<(string kind, Btn button)>();
@@ -358,6 +358,11 @@ public static class CityPlanScreen
             }
         });
         _razeBtn = MakeButton(works, LM.Get("city_plan_ui_raze"), WorksColor, () => SetTool(Tool.Raze));
+        // 现代国家：宫城保留成古迹还是拆掉
+        _heritageBtn = MakeButton(works, HeritageLabel(), WorksColor, () =>
+        {
+            if (_city != null) Act(CityPlanEditing.ToggleHeritage(_city));
+        });
         Divider(works);
         _roadBtn = MakeButton(works, LM.Get("city_plan_ui_road"), WorksColor, () => SetTool(Tool.Road));
         _roadEraseBtn = MakeButton(works, LM.Get("city_plan_ui_road_erase"), WorksColor, () => SetTool(Tool.RoadErase));
@@ -1320,7 +1325,11 @@ public static class CityPlanScreen
         _roadBtn.Set(LM.Get("city_plan_ui_road"), _tool == Tool.Road ? ActiveColor : WorksColor, _editable);
         _roadEraseBtn.Set(LM.Get("city_plan_ui_road_erase"), _tool == Tool.RoadErase ? ActiveColor : WorksColor, _editable);
         _connectBtn.Set(LM.Get("city_plan_ui_connect"), WorksColor, _editable);
+        _heritageBtn.Set(HeritageLabel(), WorksColor, _editable && PureMapPatch.ModernStateCity(_city));
     }
+
+    private static string HeritageLabel() =>
+        LM.Get(_city?.data != null && _city.GetOrCreate().heritage_state == 2 ? "city_plan_ui_heritage_rebuild" : "city_plan_ui_heritage_raze");
 
     // 状态栏里当前工具怎么用；营建工具后面再说一句营建撤销不了
     private static string ToolHint()

@@ -342,6 +342,8 @@ public partial class PureMapPatch : GamePatch
             foreach (int id in plan.built) Add(id * 7919);
             foreach (int id in plan.landmark) Add(id * 104729);
             Add(plan.papal ? 1 : 0);
+            Add((plan.heritage ? 3 : 0) + plan.government * 211);
+            foreach (KeyValuePair<int, string> pair in plan.scenery) Add(pair.Key * 389 ^ pair.Value.GetHashCode());
             foreach (KeyValuePair<int, Slot[]> pair in plan.zones)
                 foreach (Slot slot in pair.Value)
                     Add(pair.Key ^ (slot.icon?.GetHashCode() ?? 0));
@@ -596,6 +598,11 @@ public partial class PureMapPatch : GamePatch
         public bool walled, axis, burning, moat;
         // 教廷驻地(普世教会的圣城、教廷握着)：城心地标画大教堂(见 PureMapPatch.Landmark 的 PapalCathedral)
         public bool papal;
+        // 现代国家：宫城是古迹(褪色画)；都城政府大楼占的地块(-1 没有，见 PureMapPatch.Government)
+        public bool heritage;
+        public int government = -1;
+        // 城市景观(园林、公园、体育场、电视塔、机场……)占的地块：地块编号 → 种类(见 PureMapPatch.Scenery)
+        public readonly Dictionary<int, string> scenery = new();
         public int axisX = int.MinValue, axisY = int.MinValue;
         // 城心那块地的中线：城门只开在这两条线与城墙相交处(东西南北四门)，钟鼓楼、广场、清真寺在两线交点
         public int gateX = int.MinValue, gateY = int.MinValue, centerZone = -1;
@@ -971,6 +978,18 @@ public partial class PureMapPatch : GamePatch
                 }
             }
         }
+        // 现代国家：宫城由地方定保留(当古迹)还是拆除，都城另起政府大楼(见 PureMapPatch.Government)
+        if (ModernState(city, camp) && centerZone != null)
+        {
+            if (plan.landmark.Count > 0 && !plan.papal && plan.family != "egypt")
+            {
+                if (extra.heritage_state == 0) extra.heritage_state = DecideHeritage(city);
+                if (extra.heritage_state == 2) plan.landmark.Clear();
+                else plan.heritage = true;
+            }
+            if (city.isCapitalCity()) plan.government = GovernmentZone(city, plan, centerZone);
+        }
+        else if (extra.heritage_state == 2 && !plan.papal) plan.landmark.Clear();
         var tech = TechnologySystem.GetState(culture);
         if (tech?.timestamps != null && tech.timestamps.TryGetValue("tech:" + ModernPlanningTech, out double since) &&
             TechnologySystem.HasTech(culture, ModernPlanningTech))
@@ -1007,13 +1026,19 @@ public partial class PureMapPatch : GamePatch
         {
             plan.walled = plan.moat = plan.axis = false;
             plan.landmark.Clear();
+            plan.heritage = false;
+            plan.government = -1;
         }
         // 手动规划(城池全图里玩家改的，见 CityPlanEditing)：自动算完再按玩家的改动改，城市以后长大、改建不覆盖。
         // 挪了中轴交点、四门，城的轮廓仍以城心那块地的中线交点为中(不跟着挪)
         int townX = plan.gateX, townY = plan.gateY;
         ApplyManual(plan, city, extra);
-        plan.fabric = UrbanFabric.Build(city, plan.built, plan.landmark, plan.family, culture, plan.gateX, plan.gateY,
+        // 政府大楼、城市景观那几块地也不让新城区开发(景观挑地方要看城区多大，城市肌理建好再挑，挑中的并进这个集合)
+        var reserved = new HashSet<int>(plan.landmark);
+        if (plan.government >= 0) reserved.Add(plan.government);
+        plan.fabric = UrbanFabric.Build(city, plan.built, reserved, plan.family, culture, plan.gateX, plan.gateY,
             plan.forced, townX, townY, extra.plan_urban != null);
+        PickScenery(city, plan, extra, reserved);
     }
 
     // 画不画宫城：大城的都城、皇宫(帝国核心的默认首都)照旧画。易主不拆宫城(用户 2026-10-20 "游牧入主中原这种情况，不能改变中原
@@ -1177,6 +1202,13 @@ public partial class PureMapPatch : GamePatch
         bool built = plan != null && Urban(tile, plan);
         UrbanFabric.Geometry fabric = plan?.fabric;
         bool wallsDown = fabric != null && fabric.WallsDown;
+        if (built && plan.government >= 0 && zone?.id == plan.government && lx >= 0 && lx < 8 && ly >= 0 && ly < 8)
+            return GovernmentCoarse(color, lx, ly);
+        // 城市景观：城里城外都画(新城区的公园、城外的机场不在建成地块里)；干道照样穿过去
+        if (plan != null && zone != null && plan.scenery.TryGetValue(zone.id, out string scenic) && lx >= 0 && lx < 8 && ly >= 0 && ly < 8)
+            return fabric != null && fabric.Modern && UrbanFabric.Primary(fabric, tile)
+                ? UrbanFabric.RoadPaint(color)
+                : SceneryCoarse(scenic, color, lx, ly);
         if (built && fabric != null && fabric.Modern && UrbanFabric.Tile(tile, color, fabric, true, out Color32 urban))
             return urban;
         if (built && lx >= 0 && lx < 8 && ly >= 0 && ly < 8)
@@ -1193,7 +1225,7 @@ public partial class PureMapPatch : GamePatch
                 bool tower = Mathf.Abs(tile.x - plan.gateX) == 1 || Mathf.Abs(tile.y - plan.gateY) == 1 || Corner(tile, plan);
                 return Lerp(color, tower ? TowerOf(wall) : wall, 0.85f);
             }
-            if (plan.landmark.Contains(zone.id)) return Landmark(tile, color, plan, lx, ly);
+            if (plan.landmark.Contains(zone.id)) return plan.heritage ? Faded(Landmark(tile, color, plan, lx, ly)) : Landmark(tile, color, plan, lx, ly);
             if (!modern && Centerpiece(tile, color, plan, family) is Color32 centerpiece) return centerpiece;
             // 中轴大道(华夏御道、罗马主街、阿兹特克堤道)
             if (plan.axis && (tile.x == plan.axisX || tile.y == plan.axisY)) return Lerp(color, AxisOf(plan.family) ?? Arterial, StreetShare);

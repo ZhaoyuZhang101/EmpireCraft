@@ -107,15 +107,9 @@ public partial class PureMapPatch
             }
             if (part == UrbanFabric.Part.Block) zones[tile.zone.id] = (tile.zone, kind);
         }
-        // 能画路、铁路的像素：新城区的格子，或还空着的、水上(桥)；不碰古城、地标
-        bool Open(int px, int py)
-        {
-            byte k = c.Kind(px, py);
-            if (k is KOff or KWall or KFixed) return false;
-            if (k is KEmpty or KWater) return true;
-            int tx = px / s, ty = py / s;
-            return modern[ty * c.W + tx] || k == KAvenue;
-        }
+        // 干道、铁路能穿过的像素：除了地标、官署、城心，老城的街巷房屋、城墙缺口、公园、城郊田地小路都让路，
+        // 不然一进老城或没开发的那片就断，环路东一截西一截连不起来
+        bool RoadOpen(int px, int py) => c.Kind(px, py) is not (KOff or KFixed or KCenter);
         // ② 环路、放射干道：宽约一格多，路肩深色、中线黄虚线，过河是桥
         for (int ty = 0; ty < c.H; ty++)
         for (int tx = 0; tx < c.W; tx++)
@@ -129,7 +123,7 @@ public partial class PureMapPatch
             {
                 int px = tx * s + sx, py = ty * s + sy;
                 float d = UrbanFabric.RoadDistance(g, wx + (sx + 0.5f) / s - 0.5f, wy + (sy + 0.5f) / s - 0.5f, out float along);
-                if (d >= 0.62f || !Open(px, py)) continue;
+                if (d >= 0.62f || !RoadOpen(px, py)) continue;
                 bool rim = d >= 0.45f, water = c.Kind(px, py) == KWater;
                 Color32 color = rim ? water ? BridgeRail : AsphaltEdge : d < 0.1f && Mathf.FloorToInt(along * s) % 10 < 4 ? LaneMark : Asphalt;
                 c.Put(px, py, color, KAvenue);
@@ -150,7 +144,7 @@ public partial class PureMapPatch
                 {
                     int px = tx * s + sx, py = ty * s + sy;
                     float x = wx + (sx + 0.5f) / s - 0.5f, y = wy + (sy + 0.5f) / s - 0.5f;
-                    if (!UrbanFabric.RailAt(g, x, y, out float across, out float along) || !Open(px, py)) continue;
+                    if (!UrbanFabric.RailAt(g, x, y, out float across, out float along) || !RoadOpen(px, py)) continue;
                     int v = Mathf.RoundToInt(across * s);
                     if (along > g.OldRadius + 1.5f && along < g.OldRadius + 4f)
                     {
@@ -181,6 +175,7 @@ public partial class PureMapPatch
             long zseed = seed * 977 + zone.id * 131L;
             float zx = zone.x * size + 4f, zy = zone.y * size + 4f, edge = UrbanFabric.EdgeOf(g, zx, zy);
             float r = Mathf.Sqrt((zx - g.Cx) * (zx - g.Cx) + (zy - g.Cy) * (zy - g.Cy));
+            int skyFrom = sky.Count;
             // 新城区地块的标注落点(地块中心)：工厂、商场、营区、写字楼；住宅按小区标
             string labelIcon = kind switch
             {
@@ -220,6 +215,10 @@ public partial class PureMapPatch
                     else LowriseLots(c, style, x0, y0, x1, y1, zseed, g.Progress);
                     break;
             }
+            // 城区外缘一圈还没盖满：越靠外缘空着的街区越多(工地、荒草地)；城区往外长，这一圈跟着往外挪，
+            // 里面的慢慢盖满——城是一点点长出来的，不是一夜之间整片起楼
+            if (kind is not (UrbanFabric.Kind.Industry or UrbanFabric.Kind.Park or UrbanFabric.Kind.Military))
+                Unfinished(c, sky, skyFrom, x0, y0, x1, y1, zseed, Mathf.Clamp01((edge - r) / GrowBand + 0.1f), tint);
         }
         // ⑤ 全城最高那栋写字楼顶有停机坪；先画楼，再落影
         Highrise top = null;
@@ -231,6 +230,82 @@ public partial class PureMapPatch
     }
 
     #region 新城区各地块
+
+    // 城区外缘多宽一圈还在盖(格)
+    private const float GrowBand = 7f;
+
+    private static readonly Color32 SiteDirt = Rgb(184, 160, 120), SiteDirtDark = Rgb(160, 136, 100), SiteSlab = Rgb(170, 170, 168),
+        SiteRebar = Rgb(120, 118, 116), Crane = Rgb(232, 176, 40), CraneDark = Rgb(170, 120, 30), WildGrass = Rgb(150, 178, 104),
+        WildGrassDark = Rgb(124, 156, 88);
+
+    // 一块地切四个街区，按盖满几成(fill)空出几个：空出来的是工地(推平的土地、打好的地基、一台塔吊)或荒草地，那里的楼也不画
+    private static void Unfinished(Canvas c, List<Highrise> sky, int skyFrom, int x0, int y0, int x1, int y1, long seed, float fill, Color32 tint)
+    {
+        if (fill >= 1f) return;
+        int mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        var vacant = new bool[4];
+        bool any = false;
+        for (int q = 0; q < 4; q++)
+        {
+            vacant[q] = DetailHash(seed, q, 81) > fill;
+            any |= vacant[q];
+        }
+        if (!any) return;
+        int Quad(int px, int py) => (px > mx ? 1 : 0) + (py > my ? 2 : 0);
+        for (int i = sky.Count - 1; i >= skyFrom; i--)
+            if (vacant[Quad(sky[i].X + sky[i].W / 2, sky[i].Y + sky[i].H / 2)]) sky.RemoveAt(i);
+        for (int q = 0; q < 4; q++)
+        {
+            if (!vacant[q]) continue;
+            int qx0 = q % 2 == 0 ? x0 : mx + 1, qx1 = q % 2 == 0 ? mx : x1, qy0 = q < 2 ? y0 : my + 1, qy1 = q < 2 ? my : y1;
+            // 离盖满越近越多是工地，刚划进城区的多是荒草地
+            bool site = DetailHash(seed, q, 82) < 0.25f + 0.6f * fill;
+            for (int py = qy0; py <= qy1; py++)
+            for (int px = qx0; px <= qx1; px++)
+            {
+                byte k = c.Kind(px, py);
+                if (k is KOff or KWater or KAvenue or KFixed or KStreet) continue;
+                float n = DetailHash(seed, px, py, 83);
+                Color32 color = site
+                    ? n < 0.12f ? SiteDirtDark : SiteDirt
+                    : Lerp(tint, n < 0.3f ? WildGrassDark : WildGrass, 0.7f);
+                c.Put(px, py, color, KGround);
+            }
+            if (!site)
+            {
+                // 荒草地里零星几棵树
+                for (int t = 0; t < 3; t++)
+                {
+                    int tx = qx0 + 1 + (int)(DetailHash(seed, q, t, 84) * Mathf.Max(1, qx1 - qx0 - 2));
+                    int ty = qy0 + 1 + (int)(DetailHash(seed, q, t, 85) * Mathf.Max(1, qy1 - qy0 - 2));
+                    if (DetailHash(seed, q, t, 86) < 0.5f && c.Kind(tx, ty) == KGround) c.Put(tx, ty, TreeDark, KGround);
+                }
+                continue;
+            }
+            // 地基：一圈灰的混凝土、里面一格格钢筋
+            int fx0 = qx0 + 2, fy0 = qy0 + 2, fx1 = qx1 - 2, fy1 = qy1 - 2;
+            if (fx1 - fx0 < 4 || fy1 - fy0 < 4) continue;
+            for (int py = fy0; py <= fy1; py++)
+            for (int px = fx0; px <= fx1; px++)
+            {
+                if (c.Kind(px, py) != KGround) continue;
+                bool rim = px == fx0 || px == fx1 || py == fy0 || py == fy1;
+                if (rim || (px - fx0) % 3 == 0 && (py - fy0) % 3 == 0) c.Put(px, py, rim ? SiteSlab : SiteRebar, KBuilding);
+            }
+            // 塔吊：一根塔身、一条长臂(朝东或朝北)
+            int cx = fx0 + 1, cy = fy0 + 1;
+            if (c.Kind(cx, cy) is KOff or KAvenue) continue;
+            c.Put(cx, cy, CraneDark, KBuilding);
+            bool east = DetailHash(seed, q, 87) < 0.5f;
+            int arm = Mathf.Min(east ? fx1 - fx0 : fy1 - fy0, 9);
+            for (int a = 1; a <= arm; a++)
+            {
+                int px = east ? cx + a : cx, py = east ? cy : cy + a;
+                if (c.Kind(px, py) is KOff or KAvenue or KStreet) break;
+                c.Put(px, py, a % 2 == 0 ? Crane : CraneDark, KBuilding);
+            }
+        }
+    }
 
     // 工厂：水泥地的厂院，一圈围墙；一两座锯齿屋顶的厂房(亮暗相间的条纹)，烟囱冒烟，储罐，铁路支线
     private static void FactoryLot(Canvas c, int x0, int y0, int x1, int y1, long seed, float progress)

@@ -166,3 +166,29 @@ Frankish,modern_ward,百合公寓|圣马丁花园|王桥住宅区|葡萄园公�
 Germanic,modern_ward,椴树公寓|橡木住宅区|汉萨花园|城堡公寓,Linden Apartments|Oak Estate|Hanse Gardens|Burg Apartments,椴樹公寓|橡木住宅區|漢薩花園|城堡公寓
 Slavonic,modern_ward,白桦公寓|河湾住宅区|金顶庭院|椴树花园,Birch Apartments|River Estate|Golden Dome Court|Linden Gardens,白樺公寓|河灣住宅區|金頂庭院|椴樹花園
 Emperor,modern_ward,金鹰公寓|帝冠住宅区|凯旋花园|紫袍庭院,Golden Eagle Apartments|Imperial Crown Estate|Triumph Gardens|Purple Robe Court,金鷹公寓|帝冠住宅區|凱旋花園|紫袍庭院
+common,heritage,{city}故宫|{city}旧宫,{city} Old Palace|{city} Palace Museum,{city}故宮|{city}舊宮
+huaxia,heritage,{city}故宫|{city}故宫博物院,{city} Forbidden City|{city} Palace Museum,{city}故宮|{city}故宮博物院
+western,heritage,{city}旧王宫,{city} Old Royal Palace,{city}舊王宮
+roma,heritage,{city}旧皇宫,{city} Old Palatium,{city}舊皇宮
+japan,heritage,{city}御所旧址,{city} Old Gosho,{city}御所舊址
+common,government,{city}政府大楼|{city}国会大厦,{city} Government House|{city} Parliament,{city}政府大樓|{city}國會大廈
+Aosong,government,{city}元老院大楼,{city} Senate House,{city}元老院大樓
+common,garden,{city}花园|{city}御苑,{city} Gardens|{city} Pleasure Garden,{city}花園|{city}御苑
+huaxia,garden,{city}园|{city}别苑|{city}山庄,{city} Garden|{city} Villa Garden|{city} Mountain Retreat,{city}園|{city}別苑|{city}山莊
+japan,garden,{city}庭园|{city}回游园,{city} Teien|{city} Stroll Garden,{city}庭園|{city}回遊園
+persia,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園
+arab,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園
+india,garden,{city}四分园|{city}莫卧儿园,{city} Charbagh|{city} Mughal Garden,{city}四分園|{city}莫臥兒園
+common,hilltemple,{city}山祠|{city}山上圣祠,{city} Hill Shrine|{city} Hilltop Sanctuary,{city}山祠|{city}山上聖祠
+huaxia,hilltemple,{city}山寺|{city}塔寺,{city} Hill Temple|{city} Pagoda Temple,{city}山寺|{city}塔寺
+japan,hilltemple,{city}山寺|{city}五重塔,{city} Yamadera|{city} Five-Storey Pagoda,{city}山寺|{city}五重塔
+india,hilltemple,{city}山寺|{city}窣堵波,{city} Hill Temple|{city} Stupa,{city}山寺|{city}窣堵波
+western,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院
+roma,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院
+viking,hilltemple,{city}修道院|{city}山上教堂,{city} Abbey|{city} Hill Church,{city}修道院|{city}山上教堂
+common,park,{city}公园|{city}中央公园|人民公园|湖滨公园,{city} Park|{city} Central Park|People's Park|Lakeside Park,{city}公園|{city}中央公園|人民公園|湖濱公園
+common,stadium,{city}体育场|{city}奥林匹克体育场,{city} Stadium|{city} Olympic Stadium,{city}體育場|{city}奧林匹克體育場
+common,tvtower,{city}电视塔|{city}广播电视塔,{city} TV Tower|{city} Broadcasting Tower,{city}電視塔|{city}廣播電視塔
+common,monument,{city}纪念碑广场|英雄纪念碑,{city} Memorial Square|Heroes' Monument,{city}紀念碑廣場|英雄紀念碑
+common,airport,{city}国际机场|{city}机场,{city} International Airport|{city} Airport,{city}國際機場|{city}機場
+common,golf,{city}高尔夫球场|{city}乡村俱乐部,{city} Golf Club|{city} Country Club,{city}高爾夫球場|{city}鄉村俱樂部

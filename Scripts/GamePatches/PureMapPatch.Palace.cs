@@ -159,7 +159,7 @@ public partial class PureMapPatch
         // 标注落点：宫城正中
         c.Labels.Add(new DetailLabel
         {
-            Tile = c.TileAt(p.A0 + 1.5f, top - h / 2f), Icon = "palace", Key = zx0 * 7919L + zy0, Weight = h
+            Tile = c.TileAt(p.A0 + 1.5f, top - h / 2f), Icon = plan.heritage ? "heritage" : "palace", Key = zx0 * 7919L + zy0, Weight = h
         });
 
         // ① 宫城左边空出来的那几像素(城心那块地比宫城宽)：宫墙外一条街，一行树

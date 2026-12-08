@@ -14346,5 +14346,11 @@
   "emperor_tip_heir_designated_modern": "{0} (age {1}, designated)",
   "emperor_tip_heir_law_modern": "{0} (age {1}, by law)",
   "emperor_tip_no_heir_modern": "No successor yet",
-  "emperor_tip_mandate_modern": "Legitimacy"
+  "emperor_tip_mandate_modern": "Legitimacy",
+  "city_plan_ui_heritage_raze": "Raze heritage",
+  "city_plan_ui_heritage_rebuild": "Keep heritage",
+  "city_plan_ui_heritage_raze_description": "The old palace in a modern state's city: raze it or keep it as heritage",
+  "city_plan_heritage_not_modern": "Only cities of modern states decide on heritage",
+  "city_plan_heritage_razed": "{0} razed its old palace",
+  "city_plan_heritage_kept": "{0} keeps its old palace as heritage"
 }

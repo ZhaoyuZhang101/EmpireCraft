@@ -137,6 +137,12 @@ public static class CityExtension
         // 宫城(都城地标，见 PureMapPatch.Layout)：画着宫城时的主人；易主后宫城留着(palace_kept)，手动营的宫城也一直留着
         public long palace_owner = -1L;
         public bool palace_kept;
+        // 现代国家城里的宫城(古迹，见 PureMapPatch.Government)：0 还没定，1 保留，2 拆了(以后不再画宫城)
+        public int heritage_state;
+        // 城市景观占的地块(地块编号 → 种类，见 PureMapPatch.Scenery)：挑定了就一直在那儿，不随城长大挪地方
+        public Dictionary<int, string> scenery = new Dictionary<int, string>();
+        // 上回挑景观地块的时候(一年挑一回，挑不到合适的地方也不每回重找)
+        public double scenery_at = -1d;
         // 城市平面图画到过的最高时代进度、住宅代数、现代规划进度(见 UrbanFabric.Build、PureMapPatch.PlanFor)：
         // 易主给科技落后的国家、易俗，已建起的楼不退回去
         public float urban_peak_progress;

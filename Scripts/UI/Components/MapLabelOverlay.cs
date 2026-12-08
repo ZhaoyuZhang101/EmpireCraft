@@ -62,6 +62,7 @@ public static class MapLabelOverlay
     private static Sprite _backgroundSprite;
     private static object _world;
 
+    private static readonly Color SceneryColor = new(0.24f, 0.52f, 0.26f);
     private static readonly Color CivicColor = new(0.16f, 0.36f, 0.66f),
         MarketColor = new(0.86f, 0.42f, 0.10f), IndustryColor = new(0.45f, 0.36f, 0.30f), TempleColor = new(0.52f, 0.30f, 0.62f),
         MilitaryColor = new(0.40f, 0.46f, 0.30f), DockColor = new(0.10f, 0.50f, 0.66f), HouseColor = new(0.42f, 0.42f, 0.44f),
@@ -412,7 +413,10 @@ public static class MapLabelOverlay
     {
         Color color = icon.Split('_')[0] switch
         {
-            "civic" or "palace" => CivicColor,
+            "civic" or "palace" or "government" => CivicColor,
+            "heritage" or "hilltemple" => TempleColor,
+            "garden" or "park" or "golf" => SceneryColor,
+            "stadium" or "tvtower" or "monument" or "airport" => CivicColor,
             "market" => MarketColor,
             "industry" => IndustryColor,
             "temple" => TempleColor,

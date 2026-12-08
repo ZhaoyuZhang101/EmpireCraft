@@ -243,6 +243,8 @@ public partial class PureMapPatch
             case "egypt": GreatPyramid(p); break;
             case "aztec": TemploMayor(p); icon = "temple"; break;
         }
+        // 现代国家的宫室是古迹(见 PureMapPatch.Government)
+        if (icon == "palace" && plan.heritage) icon = "heritage";
         if (icon != null)
             c.Labels.Add(new DetailLabel
             {
