@@ -23,10 +23,11 @@ namespace EmpireCraft.Scripts.UI.Windows
     //   · 战线：这场仗双方交战的城(胜率、地形、城墙、登陆、本月推进)，海战；
     //   · 双方：参战国(怎么卷进来的、城、兵；中途退出的、亡于此战的)，双方主力军团；
     //   · 战报：宣战、参战退出、攻城失城、统帅阵亡、兵败、收场(见 WarChronicle)，按类筛。
-    public class WarInfoWindow : WideScrollWindow<WarInfoWindow>
+    //   · 结算、点数价目(12-08，见 WarInfoWindow.Settlement.cs)：分出胜负后按战功点数分战果，三个月了结。
+    public partial class WarInfoWindow : WideScrollWindow<WarInfoWindow>
     {
-        // 议和页追加在末尾(左栏里排在概况之后)
-        public enum Page { Overview, Fronts, Sides, Chronicle, Peace }
+        // 议和页追加在末尾(左栏里排在概况之后)；结算、点数价目再往后
+        public enum Page { Overview, Fronts, Sides, Chronicle, Peace, Settlement, Prices }
 
         private const int MaxTargets = 6, MaxBattles = 10, MaxCorps = 8, MaxParties = 10;
         // 添加条件里列几座城(全部 / 只看城池)、意愿明细里每边列几项
@@ -58,6 +59,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 _logKind = -1;
                 _peaceAdding = -1;
                 _peaceFilter = 0;
+                _settleBuyer = -1L;
+                _settleAdding = false;
+                _settleFilter = 0;
             }
             _war = _pending;
             _page = _pendingPage;
@@ -107,6 +111,11 @@ namespace EmpireCraft.Scripts.UI.Windows
                 menu.AddRailOption(Icon("iconDiplomacy", "iconWar"), LM.Get("war_page_peace"), open, _page == Page.Peace,
                     () => Go(Page.Peace), index++);
             }
+            // 分出胜负、正在分战果的仗：结算页排在概况之后
+            if (WarSettlement.Find(war) is WarSettlementData settling)
+                menu.AddRailOption(Icon("iconDiplomacy", "iconWar"), LM.Get("war_page_settlement"),
+                    string.Format(LM.Get("settle_rail_month"), Math.Min(3, WarSettlement.Months(settling) + 1)), _page == Page.Settlement,
+                    () => Go(Page.Settlement), index++);
             menu.AddRailOption(Icon("iconArmy", "iconWar"), LM.Get("war_page_fronts"), WarDisplay.Battles(war).Count.ToString(),
                 _page == Page.Fronts, () => Go(Page.Fronts), index++);
             menu.AddRailOption(Icon("iconKingdom"), LM.Get("war_page_sides"),
@@ -114,6 +123,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 () => Go(Page.Sides), index++);
             menu.AddRailOption(Icon("iconWorldLog", "iconClock"), LM.Get("war_page_chronicle"), Log().Count.ToString(),
                 _page == Page.Chronicle, () => Go(Page.Chronicle), index++);
+            menu.AddRailOption(Icon("iconMoney", "iconGold"), LM.Get("war_page_prices"), null, _page == Page.Prices, () => Go(Page.Prices), index++);
 
             rail.AddRailButton("war_open_vanilla", LM.Get("war_open_vanilla"), () => WarWindowRedirectPatch.OpenVanilla(war));
         }
@@ -144,6 +154,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 case Page.Sides: DrawSides(page); break;
                 case Page.Chronicle: DrawChronicle(page); break;
                 case Page.Peace: DrawPeace(page); break;
+                case Page.Settlement: DrawSettlement(page); break;
+                case Page.Prices: DrawPrices(page); break;
                 default: DrawOverview(page); break;
             }
         }

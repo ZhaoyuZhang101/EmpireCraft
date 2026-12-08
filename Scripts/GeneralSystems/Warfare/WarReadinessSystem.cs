@@ -26,6 +26,9 @@ public static class WarReadinessSystem
     {
         Waiting.Clear();
         WarMuster.ResetWorldState();
+        WarPointRules.ResetWorldState();
+        WarMerit.ResetWorldState();
+        WarSettlement.ResetWorldState();
     }
 
     // 朝议定策的集结(见 WarMuster)：定策的国与随同动员的成员合起来算——范围里的军补到 filled、七成五开到了边境。

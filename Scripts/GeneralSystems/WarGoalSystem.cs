@@ -621,7 +621,9 @@ public static class WarGoalSystem
             if (attackersWon)
             {
                 if (defender.isRekt()) return;
-                if (!WarObjective.SettleWin(war, attacker, defender, goal))
+                // 分出胜负的国战走战后结算：战胜各国按战功花点数，至多三个月了结(见 WarSettlement)；不走结算的照旧按目标结
+                if (WarSettlement.Begin(war, true)) { }
+                else if (!WarObjective.SettleWin(war, attacker, defender, goal))
                 switch (goal)
                 {
                     case WarGoal.赔款:
@@ -677,7 +679,9 @@ public static class WarGoalSystem
             }
             else if (defendersWon)
             {
-                if (goal != WarGoal.劫掠 && !attacker.isRekt()) WarReparationsSystem.Impose(attacker, defender);
+                if (attacker.isRekt()) { }
+                else if (WarSettlement.Begin(war, false)) { }
+                else if (goal != WarGoal.劫掠) WarReparationsSystem.Impose(attacker, defender);
             }
             if (attackersWon) Modernize(war, defender, attacker, war._list_defenders, war._list_attackers);
             else if (defendersWon) Modernize(war, attacker, defender, war._list_attackers, war._list_defenders);
@@ -939,6 +943,8 @@ public static class WarGoalSystem
     // 战争结束后几帧内逐城易主、立附庸(不在原版结束战争的同一帧里改归属)
     public static void Tick()
     {
+        // 战后结算按月推进(自己限频，见 WarSettlement)
+        WarSettlement.Tick();
         if (World.world == null) return;
         WarObjective.Tick();
         while (PendingVassals.Count > 0)

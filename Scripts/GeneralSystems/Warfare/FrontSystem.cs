@@ -1704,6 +1704,8 @@ public static partial class FrontSystem
             Engaged.Add(entry.corps.id);
         }
         bool standing = holders.Any(entry => entry.corps.org > RetreatOrg && entry.corps.strength >= 1f);
+        // 战功：两边的伤亡记成对方的歼敌，赢的一边记会战得胜(见 WarMerit)
+        WarMerit.OnBattle(attacker, owner, attackers, holders, attackStrength * attackLoss, holdStrength * holdLoss, ratio, standing);
         int taken = 0;
         if (ratio >= 0.55f && SmoothActive)
         {
@@ -1733,6 +1735,8 @@ public static partial class FrontSystem
             else Retake(city, lead, 1, holders.Select(entry => entry.corps));
         }
         else if (SmoothActive) SmoothHold(city);
+        // 城在这一仗里易手：记破城之功(见 WarMerit)
+        if (city.kingdom != owner && city.kingdom != null) WarMerit.OnCityTaken(city, city.kingdom, owner);
         Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, now, terrain, walled, breach, landing,
             battleZone);
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)

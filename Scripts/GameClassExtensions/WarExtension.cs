@@ -33,6 +33,10 @@ public static class WarExtension
         public int peace_momentum_attacker;
         public int peace_momentum_defender;
         public long war_goal_capital_id = -1L;
+        // 战功(见 WarMerit)：各参战国歼敌(人)、会战得胜记的点数；这场仗里易过手的城
+        public Dictionary<long, float> merit_kills;
+        public Dictionary<long, int> merit_battles;
+        public List<EmpireCraft.Scripts.Data.MeritCity> merit_cities;
         public MetaType metaType = MetaType.None;
         public long metaID = -1L;
         public FixedFaction belongingFaction = null;

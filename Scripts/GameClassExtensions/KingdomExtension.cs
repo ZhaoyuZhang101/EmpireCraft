@@ -489,6 +489,8 @@ public static class KingdomExtension
         public bool muster_custom;
         public int muster_gate;
         public bool muster_no_deter;
+        // 战后结算(见 WarSettlement)：这一国打输了、还没了结的仗
+        public List<EmpireCraft.Scripts.Data.WarSettlementData> settlements;
         // 察觉邻国大军集结、预先设防的时间(见 CityPopulationSystem.Alert、FrontSystem.Forewarned)
         public double forewarned_at = -1d;
         // 质子(见 HostageSystem)：送去为质的人、在哪一国为质、哪年送的、质子回国即位的时间

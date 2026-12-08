@@ -71,8 +71,41 @@ public class WarPatch: GamePatch
             prefix: new HarmonyLib.HarmonyMethod(GetType(), nameof(BeforeJoinDefenders)),
             postfix: new HarmonyLib.HarmonyMethod(GetType(), nameof(join_war_side))
         );
+#if !EC_SERVER
+        // 结算期间(至多三个月)这场仗留在记录里：原版战争多于 20 场就清最早结束的，而结算页挂在战争窗口上(见 WarSettlement)
+        if (AccessTools.Method(typeof(WarManager), "checkDeadObjects") is global::System.Reflection.MethodInfo dead)
+            new Harmony(nameof(KeepSettlingWars)).Patch(dead,
+                prefix: new HarmonyLib.HarmonyMethod(GetType(), nameof(KeepSettlingWars)),
+                postfix: new HarmonyLib.HarmonyMethod(GetType(), nameof(ReleaseSettlingWars)));
+#endif
         LogService.LogInfo("战争补丁加载成功");
     }
+
+#if !EC_SERVER
+    private static readonly List<War> _settlingKept = new();
+
+    // 原版清理时不动收藏的战争：清理这一下把结算中的仗临时标成收藏，清完就摘掉(不改存档里的收藏)
+    public static void KeepSettlingWars()
+    {
+        _settlingKept.Clear();
+        IReadOnlyList<EmpireCraft.Scripts.Data.WarSettlementData> settling = EmpireCraft.Scripts.GeneralSystems.WarSettlement.All();
+        if (settling.Count == 0 || World.world?.wars == null || World.world.wars.Count <= 20) return;
+        foreach (EmpireCraft.Scripts.Data.WarSettlementData data in settling)
+        {
+            War war = World.world.wars.get(data.war_id);
+            if (war?.data == null || war.data.favorite) continue;
+            war.data.favorite = true;
+            _settlingKept.Add(war);
+        }
+    }
+
+    public static void ReleaseSettlingWars()
+    {
+        foreach (War war in _settlingKept)
+            if (war?.data != null) war.data.favorite = false;
+        _settlingKept.Clear();
+    }
+#endif
     
     private static readonly HashSet<long> _brokenWarsLogged = new();
 

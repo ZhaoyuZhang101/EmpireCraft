@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 
@@ -36,8 +37,8 @@ public static class PeaceTermRules
     public static readonly (double share, bool installments)[] IndemnityTiers = { (0.1d, false), (0.25d, true), (0.5d, true) };
     public const int StandardIndemnity = 1;
 
-    public static int CityValue(City city) =>
-        city?.data == null || city.isRekt() ? 0 : Math.Max(1, CityPopulationSystem.Households(city));
+    // 城价：12-08 起按统一点数价目(地、户、生计、港口、关城、官道、矿藏，见 WarPointRules)，以前只按户数
+    public static int CityValue(City city) => WarPointRules.Base(city);
 
     // 一国全境的价值(只算这一国自己的城，帝国的成员国各算各的)
     public static int RealmValue(Kingdom kingdom) =>
@@ -71,6 +72,66 @@ public static class PeaceTermRules
     }
 
     public static int Share(Kingdom kingdom, double share) => (int)Math.Round(RealmValue(kingdom) * share);
+
+    // 这么多点折多少钱(MoneyValue 反过来)，再折成付方国库的几成(当场付，至多一半)
+    public static double TreasuryShareFor(Kingdom payer, int points)
+    {
+        if (points <= 0 || payer?.data == null) return 0d;
+        long treasury = Math.Max(0L, payer.GetTreasuryBalance());
+        if (treasury <= 0L) return 0d;
+        long income = StateDebtSystem.AnnualStableIncome(payer);
+        int households = CityPopulationSystem.Households(payer);
+        double money = income <= 0L || households <= 0 ? points / 50d * 1000d
+            : points * (income / (double)households) * MoneyYearsPerHousehold;
+        return Math.Max(0d, Math.Min(0.5d, money / treasury));
+    }
+
+    // 岁供某种矿十年(不割城只要矿)：出的一方最好的那处矿，按收的一方折(没有的加价、采不了的打折)，再取 WarPointRules.TributeShare
+    public static int TributeValue(Kingdom giver, Kingdom receiver, string resource)
+    {
+        if (string.IsNullOrEmpty(resource) || giver?.cities == null) return 0;
+        double best = 0d;
+        if (resource == WarObjective.PastureResource) best = WarPointRules.PastureGrade * WarPointRules.MineralPerGrade;
+        else
+            foreach (City city in giver.cities)
+            {
+                WarPointRules.CityPoints points = WarPointRules.Of(city);
+                if (points == null) continue;
+                foreach ((string id, _, int value, _) in points.minerals)
+                    if (id == resource) best = Math.Max(best, value);
+            }
+        if (best <= 0d) best = WarObjective.Value(resource) * WarPointRules.MineralPerGrade * WarPointRules.MineralDepleted;
+        if (resource != WarObjective.PastureResource && receiver?.data != null)
+        {
+            int level = receiver.capital?.data != null ? MineralResourceSystem.MiningLevel(receiver.capital) : 1;
+            best *= WarPointRules.MineralBuyerFactor(WarPointRules.MineralsOf(receiver).Contains(resource),
+                MineralResourceSystem.RequiredTier(resource) <= level);
+        }
+        return WarPointRules.TributePrice(best);
+    }
+
+    // 岁供列几种矿
+    private const int TributeChoices = 2;
+
+    // 出的一方有、收的一方没有的矿，挑最值钱的几种
+    public static List<string> TributeMinerals(Kingdom giver, Kingdom receiver)
+    {
+        var ours = new HashSet<string>();
+        foreach (City city in receiver.cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            foreach ((string id, _, _, float chance) in MineralResourceSystem.Minerals)
+                if (!ours.Contains(id) && MineralResourceSystem.HasDeposit(city, id, chance)) ours.Add(id);
+        }
+        var theirs = new HashSet<string>();
+        foreach (City city in giver.cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            foreach ((string id, _, _, float chance) in MineralResourceSystem.Minerals)
+                if (!ours.Contains(id) && !theirs.Contains(id) && MineralResourceSystem.HasDeposit(city, id, chance)) theirs.Add(id);
+        }
+        return theirs.OrderByDescending(WarObjective.Value).Take(TributeChoices).ToList();
+    }
 
     #region 民族意识、立傀儡、占领(近代)
 

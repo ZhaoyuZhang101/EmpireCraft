@@ -352,6 +352,15 @@ public static class WarObjective
         try
         {
             if (TakesCapital(war)) return;
+            // 失点过半即判负(主攻或主守丢的城加被占的地到全境一半，见 WarMerit)：进战后结算
+            if (WarSettlement.Applies(war) && WarMerit.Defeated(war) is Kingdom beaten)
+            {
+                bool attackersWon = beaten == war.main_defender;
+                WarChronicle.Record(war, WarChronicle.Goal, string.Format(LM.Get("war_log_capitulated"), beaten.GetKingdomName(),
+                    (attackersWon ? war.main_attacker : war.main_defender).GetKingdomName()));
+                World.world.wars.endWar(war, attackersWon ? WarWinner.Attackers : WarWinner.Defenders);
+                if (war.hasEnded()) return;
+            }
             WarExtension.WarExtraData data = war.GetOrCreate();
             WarGoal goal = WarGoalSystem.Get(war);
             if (!Achievable(goal) || data.goal_achieved || data.goal_main_city_id < 0) return;
@@ -460,6 +469,25 @@ public static class WarObjective
                 return true;
         }
         return false;
+    }
+
+    // 战后结算只跟主守国算账(见 WarSettlement.Begin)：开战目标里落在守方别国手里的城，照以前的规矩当场割给攻方——
+    // 主城池到手了就全给，没到手的只给占着过半的
+    internal static List<City> CedeAlliedTargets(War war, Kingdom attacker, Kingdom defender)
+    {
+        var ceded = new List<City>();
+        if (WarGoalSystem.Get(war) is not (WarGoal.夺城 or WarGoal.侵略 or WarGoal.争夺资源 or WarGoal.争法理)) return ceded;
+        WarExtension.WarExtraData data = war.GetOrCreate();
+        bool got = data.goal_achieved || Main(data) is City main && Held(war, main);
+        foreach (City city in Targets(war, data))
+        {
+            if (city.kingdom == defender || city.kingdom == attacker || !got && !Held(war, city)) continue;
+            TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_ceded_named"), city.kingdom.GetKingdomName(),
+                attacker.GetKingdomName(), city.GetCityName()), attacker);
+            WarGoalSystem.QueueCession(city, attacker);
+            ceded.Add(city);
+        }
+        return ceded;
     }
 
     public static City Main(WarExtension.WarExtraData data) =>

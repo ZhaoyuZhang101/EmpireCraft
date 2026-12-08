@@ -141,11 +141,36 @@ namespace EmpireCraft.Scripts.UI.Windows
                          .Distinct().OrderByDescending(war => war.data.created_time))
             {
                 War target = war;
-                var warText = front.AddTextIntoVertLayout($"{war.data.name.ColorString("#F3C34A")}  {LM.Get("war_open_window").ColorString("#8FA0A8")}",
+                // 走战后结算的仗带上眼下两边的战功(本国一边在前，见 WarMerit)
+                string merit = "";
+                if (WarSettlement.Applies(war))
+                {
+                    WarMerit.Sheet sheet = WarMerit.Of(war);
+                    bool attacking = realms.Any(kingdom => war.isAttacker(kingdom));
+                    merit = "  " + string.Format(LM.Get("settle_military_live"), (attacking ? sheet.attackers : sheet.defenders).ToString("#,0"),
+                        (attacking ? sheet.defenders : sheet.attackers).ToString("#,0")).ColorString("#C8C2B4");
+                }
+                var warText = front.AddTextIntoVertLayout(
+                    $"{war.data.name.ColorString("#F3C34A")}{merit}  {LM.Get("war_open_window").ColorString("#8FA0A8")}",
                     true, TextAnchor.MiddleLeft, new Vector2(half, 11f));
                 warText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
                 HoverMarqueeText.Attach(warText);
                 UIHelper.MakeClickable(warText.gameObject, () => WarInfoWindow.Open(target));
+            }
+            // 分出胜负、正在按战功分战果的仗(见 WarSettlement)：点开战争窗口的结算页
+            foreach (WarSettlementData settling in WarSettlement.Involving(realms))
+            {
+                War ended = World.world.wars.get(settling.war_id);
+                bool won = realms.Any(kingdom => settling.victors.Any(victor => victor.kingdom_id == kingdom.id));
+                string line = string.Format(LM.Get("settle_military_row"), settling.war_name,
+                    LM.Get(won ? "settle_military_won" : "settle_military_lost"), Mathf.Min(3, WarSettlement.Months(settling) + 1));
+                var settleText = front.AddTextIntoVertLayout($"{line.ColorString(won ? "#F3C34A" : "#FF8A73")}  " +
+                                                             LM.Get("settle_military_open").ColorString("#8FA0A8"),
+                    true, TextAnchor.MiddleLeft, new Vector2(half, 11f));
+                settleText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+                HoverMarqueeText.Attach(settleText);
+                if (ended?.data != null)
+                    UIHelper.MakeClickable(settleText.gameObject, () => WarInfoWindow.Open(ended, WarInfoWindow.Page.Settlement));
             }
             foreach (FrontSystem.BattleView battle in battles.OrderBy(battle => battle.city_id == focusCity ? 0 : 1)
                          .ThenByDescending(battle => battle.attack + battle.defend))

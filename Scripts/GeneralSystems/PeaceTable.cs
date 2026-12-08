@@ -353,7 +353,7 @@ public static class PeaceTable
             Add(new PeaceTerm { kind = PeaceTermKind.Mandate, by_attacker = byAttacker, city_id = colony.capital.id });
         for (int tier = 0; tier < PeaceTermRules.IndemnityTiers.Length; tier++)
             Add(new PeaceTerm { kind = PeaceTermKind.Indemnity, by_attacker = byAttacker, tier = tier });
-        List<string> minerals = TributeResources(giver, receiver);
+        List<string> minerals = PeaceTermRules.TributeMinerals(giver, receiver);
         if (minerals.Count == 0) list.Add((new PeaceTerm { kind = PeaceTermKind.Tribute, by_attacker = byAttacker }, "peace_reason_no_mineral"));
         foreach (string mineral in minerals) Add(new PeaceTerm { kind = PeaceTermKind.Tribute, by_attacker = byAttacker, resource = mineral });
         Add(new PeaceTerm { kind = PeaceTermKind.Vassal, by_attacker = byAttacker });
@@ -384,30 +384,13 @@ public static class PeaceTable
         return false;
     }
 
-    // 出的一方有、收的一方没有的矿，挑最值钱的几种
-    private static List<string> TributeResources(Kingdom giver, Kingdom receiver)
-    {
-        var ours = new HashSet<string>();
-        foreach (City city in receiver.cities)
-        {
-            if (city?.data == null || city.isRekt()) continue;
-            foreach ((string id, _, _, float chance) in MineralResourceSystem.Minerals)
-                if (!ours.Contains(id) && MineralResourceSystem.HasDeposit(city, id, chance)) ours.Add(id);
-        }
-        var theirs = new HashSet<string>();
-        foreach (City city in giver.cities)
-        {
-            if (city?.data == null || city.isRekt()) continue;
-            foreach ((string id, _, _, float chance) in MineralResourceSystem.Minerals)
-                if (!ours.Contains(id) && !theirs.Contains(id) && MineralResourceSystem.HasDeposit(city, id, chance)) theirs.Add(id);
-        }
-        return theirs.OrderByDescending(WarObjective.Value).Take(TributeChoices).ToList();
-    }
 
     // 这一项出不了的原因键；出得了返回 null
-    public static string Unavailable(War war, PeaceTerm term)
+    public static string Unavailable(War war, PeaceTerm term) => UnavailableBetween(Giver(war, term), Receiver(war, term), term);
+
+    // 同上，直接给出的一方、收的一方(战后结算里随战的各国也来求，不止主攻主守，见 WarSettlement)
+    public static string UnavailableBetween(Kingdom giver, Kingdom receiver, PeaceTerm term)
     {
-        Kingdom giver = Giver(war, term), receiver = Receiver(war, term);
         if (giver?.data == null || receiver?.data == null || giver.isRekt() || receiver.isRekt()) return "peace_reason_gone";
         // 别国的附从(傀儡、属地、宗主国不在图上的剧本属地)不收附庸、保护国、租借、托管、傀儡，也不被第三国收作附庸、另立君主
         // (以前葡属澳门收闽系军阀作附庸)
@@ -496,13 +479,14 @@ public static class PeaceTable
         int realm = basis == null ? PeaceTermRules.RealmValue(giver) : term.by_attacker ? basis.attackerRealm : basis.defenderRealm;
         switch (term.kind)
         {
+            // 城价按收的一方算(远近、法理、占着、矿藏，见 WarPointRules)；够不着的城在议和台上照底价的最远一档算(两国自己愿意就行)
             case PeaceTermKind.City:
             case PeaceTermKind.Puppet:
                 City city = World.world.cities.get(term.city_id);
-                return city?.kingdom == giver ? PeaceTermRules.CityValue(city) : 0;
+                return city?.kingdom == giver ? CityPrice(war, term, city) : 0;
             case PeaceTermKind.Lease:
                 City port = World.world.cities.get(term.city_id);
-                return port?.kingdom == giver ? (int)Math.Round(PeaceTermRules.CityValue(port) * PeaceTermRules.LeaseShare) : 0;
+                return port?.kingdom == giver ? (int)Math.Round(CityPrice(war, term, port) * PeaceTermRules.LeaseShare) : 0;
             case PeaceTermKind.Protectorate:
                 return (int)Math.Round(realm * PeaceTermRules.ProtectorateShare);
             case PeaceTermKind.Mandate:
@@ -511,8 +495,7 @@ public static class PeaceTable
             case PeaceTermKind.Indemnity:
                 return PeaceTermRules.MoneyValue(giver, PeaceTermRules.IndemnityAmount(giver, term.tier));
             case PeaceTermKind.Tribute:
-                int grade = term.resource == WarObjective.PastureResource ? 4 : WarObjective.Value(term.resource ?? "");
-                return Math.Max(10, (int)Math.Round(realm * PeaceTermRules.TributeSharePerGrade * grade));
+                return Math.Max(WarPointRules.TributeFloor, PeaceTermRules.TributeValue(giver, Receiver(war, term), term.resource));
             case PeaceTermKind.Vassal:
                 return (int)Math.Round(realm * PeaceTermRules.VassalShare);
             case PeaceTermKind.Install:
@@ -523,6 +506,25 @@ public static class PeaceTable
                 return Math.Max(5, (int)Math.Round(realm * PeaceTermRules.TradeShare));
         }
         return 0;
+    }
+
+    private static int CityPrice(War war, PeaceTerm term, City city)
+    {
+        Kingdom receiver = Receiver(war, term);
+        // 收的一方占着几成、它的盟友占着几成
+        float own = 0f, ally = 0f;
+        int total = city.zones?.Count ?? 0;
+        if (total > 0 && city.HasOccupiedZones())
+            foreach (Kingdom kingdom in term.by_attacker ? war._list_defenders : war._list_attackers)
+            {
+                if (kingdom?.data == null || kingdom.isRekt()) continue;
+                float share = Math.Min(1f, city.GetOccupiedTileZoneCount(kingdom) / (float)total);
+                if (kingdom == receiver) own = share;
+                else ally = Math.Max(ally, share);
+            }
+        WarPointRules.Quote quote = WarPointRules.QuoteFor(city, receiver, own, ally);
+        return quote.Reachable ? quote.price
+            : WarPointRules.CityPrice(quote.land, quote.minerals, WarPointRules.HopFactors[WarPointRules.HopFactors.Length - 1], quote.ownership);
     }
 
     // 两国各自的意愿账
