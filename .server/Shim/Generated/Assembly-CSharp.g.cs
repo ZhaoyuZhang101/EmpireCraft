@@ -8,6 +8,8 @@ public static partial class ActionLibrary
     public static global::System.Boolean spawnSkeleton(global::BaseSimObject pCaster, global::WorldTile pTile = null) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("ActionLibrary::spawnSkeleton"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static global::System.Boolean tryToMakeFloraAlive(global::Building pBuilding, global::System.Boolean pFullyGrownOnly = true) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("ActionLibrary::tryToMakeFloraAlive"); }
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static global::System.Boolean turnIntoSkeleton(global::BaseSimObject pTarget, global::WorldTile pTile = null) { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("ActionLibrary::turnIntoSkeleton"); }
 }
 public partial class Actor : global::BaseSimObject, global::ILoadable<global::ActorData>, global::IFavoriteable
 {
@@ -2007,6 +2009,8 @@ public partial class DisasterAsset : global::Asset
 }
 public partial class DisasterLibrary : global::AssetLibrary<global::DisasterAsset>
 {
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public void spawnNecromancer(global::DisasterAsset pAsset) { global::EmpireCraft.Server.Shim.Miss("DisasterLibrary::spawnNecromancer"); }
     public DisasterLibrary() { }
 }
 public partial class Docks : global::BaseBuildingComponent
