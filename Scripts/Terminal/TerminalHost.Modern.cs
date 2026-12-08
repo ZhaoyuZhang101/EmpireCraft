@@ -512,7 +512,7 @@ public static partial class TerminalHost
         });
         foreach (FactorySite site in sites.OrderByDescending(site => site.units.Sum(FactorySystem.ValueOf)).Take(12))
             rows.Add(ModLine(FactorySystem.CityOf(site)?.GetCityName() ?? "", string.Join("、", site.units.GroupBy(unit => unit.type)
-                .Select(group => FactorySystem.TypeName(group.Key) + (group.Count() > 1 ? "×" + group.Count() : ""))), ""));
+                .Select(group => FactorySystem.TypeName(group.Key, FactorySystem.CityOf(site)) + (group.Count() > 1 ? "×" + group.Count() : ""))), ""));
         if (company.notes != null && company.notes.Count > 0)
         {
             rows.Add(new JObject { ["head"] = LM.Get("company_card_notes") });

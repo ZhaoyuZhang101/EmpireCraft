@@ -1907,6 +1907,165 @@ def obj_motorcar(img):
     over(img, shade(ellipse([214, 126, 238, 150]), GILT, bevel=4, gloss=1.0))
 
 
+# 各地物产的工场与近代新厂(用户 2026-12-08 "工厂类型多一点")
+def obj_salt_pile(img):
+    """盐场：一垛白盐，旁边一柄木耙，脚下一道海水。"""
+    over(img, shade(rrect([12, 196, 244, 230], 10), TEAL, bevel=6, gloss=0.8))
+    over(img, shade(poly([(40, 204), (120, 70), (208, 204)]), BONE, bevel=12, grain=0.5))
+    over(img, shade(lines([[(204, 40), (168, 196)]], 12), WOOD, bevel=3))
+    over(img, shade(rrect([176, 26, 240, 46], 5), WOOD, bevel=4))
+
+
+def obj_bolt_cloth(img):
+    """织坊：木织机架上绷着一匹蓝布，布上几道经线。"""
+    over(img, shade(rrect([36, 30, 56, 230], 5), WOOD, bevel=4, grain=0.4))
+    over(img, shade(rrect([200, 30, 220, 230], 5), WOOD, bevel=4, grain=0.4))
+    over(img, shade(rrect([24, 40, 232, 62], 8), WOOD, bevel=5, grain=0.4))
+    over(img, shade(rrect([64, 70, 192, 196], 6), NAVY, bevel=8, gloss=0.6))
+    over(img, shade(lines([[(88, 72), (88, 194)], [(128, 72), (128, 194)], [(168, 72), (168, 194)]], 4), BONE, bevel=1, flat=True))
+    over(img, shade(rrect([24, 196, 232, 218], 8), WOOD, bevel=5, grain=0.4))
+
+
+def obj_water_wheel(img):
+    """碾坊：一只木水轮，轮前一口面粉袋。"""
+    wheel = sub(ellipse([20, 20, 196, 196]), ellipse([44, 44, 172, 172]))
+    for k in range(8):
+        a = k * math.pi / 4
+        wheel = union(wheel, rotate(rrect([102, 22, 114, 108], 3), -math.degrees(a), 108, 108))
+    over(img, shade(wheel, WOOD, bevel=6, grain=0.5))
+    over(img, shade(ellipse([92, 92, 124, 124]), IRON, bevel=4))
+    over(img, shade(union(rrect([136, 132, 236, 236], 22), poly([(150, 140), (186, 112), (222, 140)])), PARCH, bevel=10, grain=0.4))
+    over(img, shade(rrect([160, 128, 212, 140], 4), OCHRE, bevel=3))
+
+
+def obj_wine_jar(img):
+    """酒坊：一只大肚酒坛，坛口红布封着。"""
+    over(img, shade(union(ellipse([44, 70, 212, 236]), rrect([92, 46, 164, 96], 10)), OCHRE, bevel=12, grain=0.4))
+    over(img, shade(union(ellipse([80, 20, 176, 64]), rrect([80, 40, 176, 64], 4)), RED, bevel=8, gloss=0.7))
+    over(img, shade(rrect([84, 58, 172, 68], 3), BRASS, bevel=3))
+    over(img, shade(rrect([88, 130, 168, 182], 6), PARCH, bevel=5))
+
+
+def obj_hide(img):
+    """皮坊：木框上绷着一张兽皮。"""
+    over(img, shade(rrect([16, 16, 240, 240], 10), WOOD, bevel=6, grain=0.4))
+    over(img, shade(rrect([36, 36, 220, 220], 6), LACQ, bevel=2))
+    hide = poly([(128, 44), (164, 62), (206, 52), (196, 104), (214, 150), (180, 162), (196, 210), (128, 196),
+                 (60, 210), (76, 162), (42, 150), (60, 104), (50, 52), (92, 62)])
+    over(img, shade(hide, OCHRE, bevel=10, grain=0.6))
+
+
+def obj_cocoons(img):
+    """缫丝坊：一束金丝绕成的丝绞，前面三只白蚕茧。"""
+    over(img, shade(sub(ellipse([40, 24, 216, 152]), ellipse([80, 56, 176, 120])), GILT, bevel=8, gloss=1.0))
+    for x, y in ((40, 150), (104, 170), (168, 150)):
+        over(img, shade(ellipse([x, y, x + 56, y + 76]), BONE, bevel=10, grain=0.3))
+
+
+def obj_tea_leaf(img):
+    """茶坊：一只白瓷茶盏，盏后两片嫩茶叶。"""
+    for deg, cx in ((30, 92), (-30, 164)):
+        over(img, shade(rotate(ellipse([cx - 30, 20, cx + 30, 140]), deg, cx, 80), FOREST, bevel=8, gloss=0.6))
+    over(img, shade(union(ellipse([40, 120, 216, 230]), rrect([40, 120, 216, 160], 4)), BONE, bevel=10, gloss=0.8))
+    over(img, shade(ellipse([56, 124, 200, 156]), MOSS, bevel=3))
+    over(img, shade(rrect([92, 220, 164, 240], 6), BONE, bevel=4))
+
+
+def obj_sugar_cane(img):
+    """糖坊：三根甘蔗，旁边一块圆锥糖块。"""
+    for x in (36, 76, 116):
+        over(img, shade(rrect([x, 20, x + 28, 236], 8), MOSS, bevel=6, gloss=0.6))
+        for y in (70, 130, 190):
+            over(img, shade(rrect([x - 2, y, x + 30, y + 8], 3), FOREST, bevel=2))
+    over(img, shade(poly([(150, 236), (196, 76), (242, 236)]), BONE, bevel=10, grain=0.4))
+    over(img, shade(rrect([146, 214, 246, 236], 6), NAVY, bevel=4))
+
+
+def obj_mortar(img):
+    """药坊：一只石臼插着杵，臼边一枝药草。"""
+    over(img, shade(rotate(rrect([150, 18, 176, 150], 10), 25, 163, 84), WOOD, bevel=5, grain=0.4))
+    over(img, shade(union(poly([(40, 120), (216, 120), (188, 226), (68, 226)]), ellipse([36, 104, 220, 140])), SLATE, bevel=12, grain=0.4))
+    over(img, shade(ellipse([56, 108, 200, 132]), LACQ, bevel=2))
+    over(img, shade(lines([[(30, 230), (44, 150)]], 6), FOREST, bevel=2, flat=True))
+    for y in (150, 180, 206):
+        over(img, shade(ellipse([10, y, 44, y + 18]), FOREST, bevel=4, gloss=0.6))
+
+
+def obj_tobacco(img):
+    """烟坊：两片晾黄的烟叶，前面一支烟斗。"""
+    for deg, cx in ((20, 96), (-20, 160)):
+        over(img, shade(rotate(ellipse([cx - 36, 16, cx + 36, 176]), deg, cx, 96), AMBER, bevel=8, grain=0.5))
+    over(img, shade(rrect([40, 182, 180, 200], 8), WOOD, bevel=4))
+    over(img, shade(union(rrect([168, 156, 222, 230], 12), ellipse([168, 148, 222, 172])), WOOD, bevel=8, grain=0.5))
+    over(img, shade(ellipse([176, 150, 214, 168]), LACQ, bevel=2))
+
+
+def obj_cement(img):
+    """水泥厂：一只鼓鼓的水泥袋，后面一截斜架的回转窑。"""
+    over(img, shade(rotate(rrect([16, 60, 240, 112], 24), -18, 128, 86), SLATE, bevel=10, gloss=0.6))
+    over(img, shade(rrect([60, 120, 196, 236], 24), PARCH, bevel=10, grain=0.4))
+    over(img, shade(rrect([72, 132, 184, 146], 4), STEEL, bevel=2))
+    over(img, shade(rrect([92, 166, 164, 206], 6), BONE, bevel=4))
+
+
+def obj_locomotive(img):
+    """机车厂：一台黑色蒸汽机车(侧面)，红驾驶室、三只铁轮。"""
+    over(img, shade(rrect([24, 96, 168, 168], 24), IRON, bevel=10, gloss=0.7))
+    over(img, shade(rrect([156, 60, 232, 168], 6), RED, bevel=8, gloss=0.6))
+    over(img, shade(rrect([172, 76, 216, 108], 4), PARCH, bevel=3))
+    over(img, shade(rrect([44, 52, 72, 100], 4), LACQ, bevel=4))
+    over(img, shade(rrect([36, 44, 80, 58], 4), BRASS, bevel=3))
+    for x in (56, 116, 180):
+        over(img, shade(ellipse([x - 26, 160, x + 26, 212]), LACQ, bevel=6, gloss=0.6))
+        over(img, shade(ellipse([x - 8, 178, x + 8, 194]), BRASS, bevel=3))
+    over(img, shade(rrect([12, 214, 244, 226], 3), STEEL, bevel=3))
+
+
+def obj_rifle_shells(img):
+    """兵工厂：一支步枪斜放，前面三发铜弹壳。"""
+    over(img, shade(rotate(rrect([16, 112, 240, 128], 4), -30, 128, 120), IRON, bevel=5, gloss=0.7))
+    over(img, shade(rotate(poly([(24, 112), (110, 112), (110, 150), (40, 168)]), -30, 128, 120), WOOD, bevel=6, grain=0.5))
+    for x in (120, 162, 204):
+        over(img, shade(union(rrect([x - 14, 160, x + 14, 236], 3), ellipse([x - 14, 138, x + 14, 176])), BRASS, bevel=6, gloss=1.0))
+
+
+def obj_fertilizer(img):
+    """化肥厂：一袋化肥，袋口冒出一株嫩苗。"""
+    over(img, shade(union(rrect([48, 96, 208, 236], 30), poly([(64, 108), (128, 70), (192, 108)])), PARCH, bevel=10, grain=0.4))
+    over(img, shade(lines([[(128, 96), (128, 30)]], 8), FOREST, bevel=2, flat=True))
+    over(img, shade(rotate(ellipse([128, 24, 196, 56]), -20, 128, 40), JADE, bevel=6, gloss=0.8))
+    over(img, shade(rotate(ellipse([60, 40, 128, 72]), 20, 128, 56), JADE, bevel=6, gloss=0.8))
+    over(img, shade(ellipse([100, 150, 156, 206]), FOREST, bevel=5))
+
+
+def obj_ingots(img):
+    """铝厂：一垛亮银锭，上面一道闪电。"""
+    for x, y in ((28, 176), (96, 176), (164, 176), (62, 128), (130, 128)):
+        over(img, shade(poly([(x, y + 48), (x + 64, y + 48), (x + 54, y), (x + 10, y)]), STEEL, bevel=8, gloss=1.0))
+    over(img, shade(poly([(150, 12), (96, 84), (130, 84), (104, 128), (172, 60), (136, 60), (166, 12)]), GILT, bevel=6, gloss=1.0))
+
+
+def obj_refinery(img):
+    """炼油厂：两座分馏塔，高的顶上一苗火炬，脚下一只圆储罐。"""
+    over(img, shade(rrect([60, 40, 100, 236], 10), STEEL, bevel=8, gloss=0.7))
+    over(img, shade(rrect([112, 92, 146, 236], 10), STEEL, bevel=8, gloss=0.7))
+    for y in (80, 130, 180):
+        over(img, shade(rrect([54, y, 106, y + 8], 3), IRON, bevel=2))
+    over(img, shade(ellipse([64, 6, 96, 46]), AMBER, bevel=6, gloss=1.0))
+    over(img, shade(union(rrect([156, 160, 244, 236], 6), ellipse([156, 144, 244, 176])), BONE, bevel=10, gloss=0.7))
+
+
+def obj_chip(img):
+    """电子厂：一块绿色线路板，中间一块黑芯片，四边铜脚。"""
+    over(img, shade(rrect([16, 16, 240, 240], 14), FOREST, bevel=8, gloss=0.5))
+    over(img, shade(lines([[(30, 60), (90, 60), (90, 100)], [(226, 200), (170, 200), (170, 160)], [(30, 196), (80, 196)]], 6), GILT, bevel=1, flat=True))
+    for k in range(4):
+        p = 92 + k * 24
+        over(img, shade(rrect([p, 62, p + 10, 196], 2), BRASS, bevel=2))
+        over(img, shade(rrect([62, p, 196, p + 10], 2), BRASS, bevel=2))
+    over(img, shade(rrect([82, 82, 174, 174], 8), LACQ, bevel=8, gloss=0.8))
+
+
 FACTORY_TYPES = {
     "kiln": obj_kiln,
     "mint": obj_cash_coins,
@@ -1925,6 +2084,23 @@ FACTORY_TYPES = {
     "chemical_plant": obj_flask,
     "electrical_works": obj_bulb,
     "motor_works": obj_motorcar,
+    "salt_works": obj_salt_pile,
+    "weaving_mill": obj_bolt_cloth,
+    "flour_mill": obj_water_wheel,
+    "brewery": obj_wine_jar,
+    "tannery": obj_hide,
+    "silk_filature": obj_cocoons,
+    "tea_works": obj_tea_leaf,
+    "sugar_mill": obj_sugar_cane,
+    "apothecary": obj_mortar,
+    "tobacco_works": obj_tobacco,
+    "cement_works": obj_cement,
+    "locomotive_works": obj_locomotive,
+    "arsenal": obj_rifle_shells,
+    "fertilizer_plant": obj_fertilizer,
+    "aluminium_smelter": obj_ingots,
+    "oil_refinery": obj_refinery,
+    "electronics_plant": obj_chip,
 }
 
 

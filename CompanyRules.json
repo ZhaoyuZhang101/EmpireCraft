@@ -77,7 +77,12 @@
           "iron_foundry": "{city}铁冶务|{city} Iron Bureau|{city}鐵冶務",
           "wooden_shipyard": "{city}船厂|{city} Shipyard|{city}船廠",
           "gunpowder_mill": "{city}火药局|{city} Powder Bureau|{city}火藥局",
-          "print_shop": "{city}官书局|{city} Official Press|{city}官書局"
+          "print_shop": "{city}官书局|{city} Official Press|{city}官書局",
+          "salt_works": "{city}盐课司|{city} Salt Commission|{city}鹽課司",
+          "weaving_mill": "{city}织造局|{city} Imperial Weaving Bureau|{city}織造局",
+          "brewery": "{city}酒务|{city} Wine Office|{city}酒務",
+          "tea_works": "{city}茶马司|{city} Tea and Horse Office|{city}茶馬司",
+          "apothecary": "{city}惠民药局|{city} Public Dispensary|{city}惠民藥局"
         },
         "shops": {
           "default": "号|& Co.|號",
@@ -87,7 +92,17 @@
           "print_shop": "书坊|Press|書坊",
           "iron_foundry": "冶坊|Ironworks|冶坊",
           "wooden_shipyard": "船坞|Shipwrights|船塢",
-          "gunpowder_mill": "硝坊|Powder House|硝坊"
+          "gunpowder_mill": "硝坊|Powder House|硝坊",
+          "salt_works": "盐号|Salt House|鹽號",
+          "weaving_mill": "布庄|Drapery|布莊",
+          "flour_mill": "磨坊|Mill|磨坊",
+          "brewery": "酒坊|Brewhouse|酒坊",
+          "tannery": "皮货行|Furriers|皮貨行",
+          "silk_filature": "丝行|Silk House|絲行",
+          "tea_works": "茶庄|Tea House|茶莊",
+          "sugar_mill": "糖坊|Sugar House|糖坊",
+          "apothecary": "药铺|Apothecary|藥鋪",
+          "tobacco_works": "烟行|Tobacconist|菸行"
         }
       },
       "firm": {
@@ -108,7 +123,9 @@
           "light_shipyard": "{city}船政局|{city} Navy Yard|{city}船政局",
           "heavy_shipyard": "{city}船政局|{city} Navy Yard|{city}船政局",
           "heavy_factory": "{city}机器制造局|{city} Arsenal|{city}機器製造局",
-          "gunpowder_mill": "{city}火药局|{city} Powder Bureau|{city}火藥局"
+          "gunpowder_mill": "{city}火药局|{city} Powder Bureau|{city}火藥局",
+          "arsenal": "{city}兵工厂|{city} Arsenal|{city}兵工廠",
+          "locomotive_works": "{city}机车厂|{city} Locomotive Works|{city}機車廠"
         },
         "shops": {}
       },
@@ -225,7 +242,9 @@
         "state_brief": "",
         "state_sectors": {
           "mint": "{city}铸币厂|{city} Mint|{city}鑄幣廠",
-          "wooden_shipyard": "{city}海军船坞|{city} Naval Dockyard|{city}海軍船塢"
+          "wooden_shipyard": "{city}海军船坞|{city} Naval Dockyard|{city}海軍船塢",
+          "salt_works": "皇家{city}盐场|{city} Royal Saltworks|皇家{city}鹽場",
+          "tobacco_works": "皇家{city}烟草专卖局|{city} Royal Tobacco Monopoly|皇家{city}菸草專賣局"
         },
         "shops": {
           "default": "商行|Trading House|商行",
@@ -235,7 +254,17 @@
           "print_shop": "印书馆|Press|印書館",
           "iron_foundry": "铁坊|Ironworks|鐵坊",
           "wooden_shipyard": "船坞|Shipyard|船塢",
-          "gunpowder_mill": "火药坊|Powder Mill|火藥坊"
+          "gunpowder_mill": "火药坊|Powder Mill|火藥坊",
+          "salt_works": "盐行|Salt Merchants|鹽行",
+          "weaving_mill": "织坊|Weavers|織坊",
+          "flour_mill": "磨坊|Mill|磨坊",
+          "brewery": "酿酒坊|Brewery|釀酒坊",
+          "tannery": "皮坊|Tannery|皮坊",
+          "silk_filature": "丝坊|Silk Works|絲坊",
+          "tea_works": "茶行|Tea Merchants|茶行",
+          "sugar_mill": "糖坊|Sugar House|糖坊",
+          "apothecary": "药房|Apothecary|藥房",
+          "tobacco_works": "烟行|Tobacconist|菸行"
         }
       },
       "firm": {

@@ -50,6 +50,21 @@ public sealed class CommodityRecipe
 {
     public Dictionary<string, float> inputs = new();
     public Dictionary<string, float> outputs = new();
+    // 选址(见 FactorySystem.Suits)：几条里满足一条就能建；空着哪里都能建。只管 AI 自建，神力手动不设限
+    public List<FactorySiteRule> site = new();
+}
+
+// 一条选址：写了的几项都要满足。land 是地形归类(LandKinds 的名字：Arable 耕地、Grass 草地、Steppe 草原、Forest 森林、
+// Woodland 疏林、Rough 山丘、Dry 旱地、Sand 沙地、Wet 湿地、Loess 黄土)，占本城陆地至少 land_share；biomes 是群系 id，
+// 占陆地至少 biome_share；coast 是临水(水格折算的比例，见 FactorySystem.SiteOf)至少这么多；deposits 是本城有其中一样矿藏
+public sealed class FactorySiteRule
+{
+    public List<string> land = new();
+    public float land_share;
+    public List<string> biomes = new();
+    public float biome_share;
+    public float coast;
+    public List<string> deposits = new();
 }
 
 public sealed class CommodityFileConfig
@@ -150,6 +165,9 @@ public static class CommodityMarketSystem
     }
 
     // 一样物资的底价(没有这样物资按 1)
+    // 工厂门类的配方(选址规则也在里面)；没写的返回 null
+    public static CommodityRecipe Recipe(string type) => Config.factories.TryGetValue(type ?? "", out CommodityRecipe recipe) ? recipe : null;
+
     public static float BasePrice(string good) => Goods.TryGetValue(good ?? "", out CommodityConfig config) ? config.price : 1f;
 
     private static readonly Dictionary<long, Market> Markets = new();
@@ -576,7 +594,7 @@ public static class CommodityMarketSystem
     // 各文化的科技时代(一年算一次：物资按时代出现，见 Book)
     private static readonly Dictionary<string, int> CultureEras = new();
 
-    private static int CultureEra(string culture)
+    internal static int CultureEra(string culture)
     {
         if (string.IsNullOrEmpty(culture)) return 0;
         if (CultureEras.TryGetValue(culture, out int era)) return era;

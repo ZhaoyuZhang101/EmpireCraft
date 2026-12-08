@@ -160,7 +160,7 @@ public class FactoryWindow : AbstractWideWindow<FactoryWindow>
             FactoryUnit unit = site.units[i];
             var row = list.BeginHoriGroup(new Vector2(RowWidth, 14f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
             UIHelper.AddLayoutIcon(row.transform, IconOf(unit.type), 12f);
-            row.AddTextIntoHoriLayout(string.Format(LM.Get("factory_window_unit"), FactorySystem.TypeName(unit.type), unit.level,
+            row.AddTextIntoHoriLayout(string.Format(LM.Get("factory_window_unit"), FactorySystem.TypeName(unit.type, city), unit.level,
                     FactorySystem.JobsOf(unit), Mathf.RoundToInt(FactorySystem.ValueOf(unit))).ColorString("#F2EEE2"), true,
                 TextAnchor.MiddleLeft, new Vector2(RowWidth - 62f, 12f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             if (unit.level < FactorySystem.MaxLevel)
@@ -178,22 +178,24 @@ public class FactoryWindow : AbstractWideWindow<FactoryWindow>
         {
             List<string> unlocked = FactorySystem.AllTypes();
             Line(list, LM.Get("factory_window_add").ColorString("#8FA0A8"), 6, 10f);
-            // 古代工场一排、近代厂一排(一排至多 8 个图标，多了折行)
+            // 古代工场一排、各地物产的工场一排、近代厂一排(一排至多 8 个图标，多了折行)；
+            // 物产工场的提示按本城时代叫(工业时代以前是糖坊、碾坊……)
             AutoHoriLayoutGroup add = null;
             int inRow = 0;
-            bool? ancientRow = null;
-            foreach (string type in unlocked)
+            int? groupRow = null;
+            bool oldNames = city != null && FactorySystem.EraOf(city) < FactorySystem.IndustrialEra;
+            foreach (string type in unlocked.OrderBy(type => FactorySystem.Ancient.Contains(type) ? 0 : FactorySystem.Lasting.Contains(type) ? 1 : 2))
             {
-                bool ancient = FactorySystem.Ancient.Contains(type);
-                if (add == null || inRow >= 8 || ancientRow != ancient)
+                int group = FactorySystem.Ancient.Contains(type) ? 0 : FactorySystem.Lasting.Contains(type) ? 1 : 2;
+                if (add == null || inRow >= 8 || groupRow != group)
                 {
                     add = list.BeginHoriGroup(new Vector2(RowWidth, 16f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
                     inRow = 0;
-                    ancientRow = ancient;
+                    groupRow = group;
                 }
                 inRow++;
                 string chosen = type;
-                add.AddButtonIntoHoriLayout("factory_type_" + type, "", () =>
+                add.AddButtonIntoHoriLayout("factory_type_" + type + (group == 1 && oldNames ? "_old" : ""), "", () =>
                 {
                     Tip(FactorySystem.AddUnit(FactorySystem.ById(_selected), chosen));
                     Draw();

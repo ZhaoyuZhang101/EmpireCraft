@@ -412,8 +412,8 @@ public static partial class TerminalHost
     private static int BuildCost(string kind) => kind == "village" ? RuralSettlementSystem.VillageCost
         : kind == "town" ? RuralSettlementSystem.TownCost : FactoryBuildCost;
 
-    private static string BuildName(string kind) => kind.StartsWith("factory:", StringComparison.Ordinal)
-        ? FactorySystem.TypeName(kind.Substring(8)) : LM.Get("terminal_build_" + kind);
+    private static string BuildName(string kind, City city = null) => kind.StartsWith("factory:", StringComparison.Ordinal)
+        ? FactorySystem.TypeName(kind.Substring(8), city) : LM.Get("terminal_build_" + kind);
 
     private static JObject CityBuildPage(Seat seat, string what)
     {
@@ -435,7 +435,7 @@ public static partial class TerminalHost
         {
             int cost = BuildCost(kind);
             bool factory = kind.StartsWith("factory:", StringComparison.Ordinal);
-            JObject option = XChip("build:" + city.data.id + ":" + kind, BuildName(kind), factory ? "f_" + kind.Substring(8) : "x_" + kind,
+            JObject option = XChip("build:" + city.data.id + ":" + kind, BuildName(kind, city), factory ? "f_" + kind.Substring(8) : "x_" + kind,
                 string.Format(LM.Get(factory ? "terminal_build_factory_note" : "terminal_build_" + kind + "_note"), cost),
                 !PureMapMode.Enabled ? LM.Get("settlement_need_pure_map") : money < cost ? LM.Get("terminal_build_poor") : null);
             option["cost"] = cost.ToString();
@@ -446,7 +446,7 @@ public static partial class TerminalHost
         if (sites.Count > 0) rows.Add(new JObject { ["head"] = LM.Get("terminal_build_existing") });
         foreach (FactorySite site in sites.Take(8))
             rows.Add(ModLine(TerminalIntel.Strip(FactorySystem.Label(site)), string.Join("、", site.units.GroupBy(unit => unit.type)
-                .Select(group => FactorySystem.TypeName(group.Key) + (group.Count() > 1 ? "×" + group.Count() : ""))),
+                .Select(group => FactorySystem.TypeName(group.Key, city) + (group.Count() > 1 ? "×" + group.Count() : ""))),
                 LM.Get(site.state ? "terminal_build_state_run" : "terminal_build_private_run"), site.state ? "i" : ""));
         return page;
     }
@@ -467,7 +467,7 @@ public static partial class TerminalHost
             bool factory = parts[2].StartsWith("factory:", StringComparison.Ordinal);
             if (city == null || !(parts[2] is "village" or "town" || factory && FactorySystem.TypeIndex(parts[2].Substring(8)) >= 0)) return false;
             made.Target = city.data.id;
-            made.Text = string.Format(LM.Get("terminal_order_build"), city.GetCityName(), BuildName(parts[2]));
+            made.Text = string.Format(LM.Get("terminal_order_build"), city.GetCityName(), BuildName(parts[2], city));
         }
         made.Kind = "build";
         made.Arg = id.Substring(6);

@@ -1347,7 +1347,7 @@ public class CompanyWindow : WideScrollWindow<CompanyWindow>
                 FactorySite target = site;
                 City city = FactorySystem.CityOf(site);
                 string unitText = string.Join("、", site.units.GroupBy(unit => unit.type)
-                    .Select(group => FactorySystem.TypeName(group.Key) + (group.Count() > 1 ? "×" + group.Count() : "")));
+                    .Select(group => FactorySystem.TypeName(group.Key, city) + (group.Count() > 1 ? "×" + group.Count() : "")));
                 table.AddLedgerRow(row++, null, FactoryWindow.IconOf(site.units.FirstOrDefault()?.type ?? ""),
                     $"{city?.GetCityName() ?? ""} · {FactorySystem.Label(site)}", WideKit.Value, false, () => FactoryWindow.Open(target),
                     Cell.Text(unitText, WideKit.Soft, units, TextAnchor.MiddleLeft), Cell.Text(site.units.Sum(FactorySystem.JobsOf).ToString("N0"), WideKit.Value, jobs),

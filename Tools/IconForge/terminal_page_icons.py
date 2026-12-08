@@ -154,7 +154,9 @@ ICONS = {
 }
 # 各种厂、各种矿：图标名就是 f_厂种、r_矿种
 for _name in ('chemical_plant electrical_works gunpowder_mill heavy_aircraft_factory heavy_factory heavy_shipyard iron_foundry kiln '
-              'light_aircraft_factory light_factory light_shipyard mint motor_works paper_mill print_shop steel_mill wooden_shipyard').split():
+              'light_aircraft_factory light_factory light_shipyard mint motor_works paper_mill print_shop steel_mill wooden_shipyard '
+              'salt_works weaving_mill flour_mill brewery tannery silk_filature tea_works sugar_mill apothecary tobacco_works '
+              'cement_works locomotive_works arsenal fertilizer_plant aluminium_smelter oil_refinery electronics_plant').split():
     ICONS['f_' + _name] = 'ui/icons/factories/' + _name + '.png'
 for _name in 'aluminium coal copper oil rare_earth saltpeter sulfur uranium'.split():
     ICONS['r_' + _name] = 'ui/icons/resources/iconRes_' + _name + '.png'

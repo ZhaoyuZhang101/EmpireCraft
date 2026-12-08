@@ -6,7 +6,8 @@ namespace EmpireCraft.Scripts.GamePatches;
 
 // 工厂区的画法(见 FactorySystem)：一整片成品——围墙、南面大门、厂内道路，路两边一排排厂房，按门类画：
 //   火药厂是土堤隔开的几间小库房；钢铁厂是高炉加长厂房；轻工厂是锯齿屋顶的车间；船厂是临水的滑道和船体(重型的船大、有行车)；
-//   重工厂是大厂房、两根烟囱、门式起重机；飞机厂是拱顶机库加停机坪。等级越高厂房占的地越满；布局按厂区自己的种子随机。
+//   重工厂是大厂房、两根烟囱、门式起重机；飞机厂是拱顶机库加停机坪；盐田、蔗田、茶垄、桑树、储罐、分馏塔……见 DrawWorks。
+//   古今都有的行当(糖坊、碾坊……)在作坊院里画古式，近代厂区里画厂房。等级越高厂房占的地越满；布局按厂区自己的种子随机。
 //   粗图(一格一像素)：围墙、厂内道路、屋顶、烟囱点。
 //   区里没有近代厂(只有古代手工工场、火药坊)的画成作坊院(用户 2026-10-22 "工厂区在古代为什么这么现代的感觉"，
 //   问答选"照各城的文化系")：夯土墙(平顶土屋的文化是土坯墙)、夯土地坪、土路，屋顶用本城文化系的瓦色，粗图不画烟囱点、不通铁路。
@@ -22,7 +23,12 @@ public partial class PureMapPatch
     private static long FactoryKey(FactorySite site) => site.seed + site.id * 7919L + UrbanFabric.PosKey(site.x, site.y);
 
     // 区里没有近代厂：画成作坊院
-    private static bool IsWorkshopYard(FactorySite site) => !site.units.Exists(unit => FactorySystem.IsModern(unit.type));
+    // (古今都有的行当到了工业时代算近代厂，见 FactorySystem.IsModernIn)
+    private static bool IsWorkshopYard(FactorySite site)
+    {
+        City city = FactorySystem.CityOf(site);
+        return !site.units.Exists(unit => FactorySystem.IsModernIn(unit.type, city));
+    }
 
     // 本城文化系的画法(瓦色、是不是平顶土屋)；营地、没有的按华夏
     private static DetailStyle WorkshopStyle(FactorySite site)
@@ -320,6 +326,197 @@ public partial class PureMapPatch
                 int pylon = left ? x1 : x0;
                 Rect(pylon, y0, 1, h, Rgb(70, 74, 82));
                 Rect(pylon, y0 + h - 1, 1, 1, Rgb(244, 220, 120));
+                break;
+            }
+            // ───────── 各地物产的工场：作坊院里(style 不空)画古式，近代厂区画厂房 ─────────
+            case "salt_works":
+            {
+                // 盐场：一格格盐田(白、浅蓝相间)，古代旁边一口煎盐的灶冒烟，近代是一座带烟囱的制盐车间
+                int pans = Mathf.Clamp(w / 2, 2, 4);
+                for (int k = 0; k < pans; k++)
+                    Rect(x0 + k * 2, y0, 1, Mathf.Max(2, h - 2), (k + Mathf.Clamp(unit.level, 1, 3)) % 2 == 0 ? Rgb(236, 236, 230) : Rgb(170, 200, 214));
+                if (style != null)
+                {
+                    put(x1, y1, Rgb(126, 92, 62));
+                    Smoke(x1, y1);
+                }
+                else
+                {
+                    Rect(x1 - 1, y1 - 1, 2, 2, Rgb(150, 156, 164));
+                    Chimney(x1, y1);
+                }
+                break;
+            }
+            case "weaving_mill":
+            {
+                if (style != null)
+                {
+                    // 织坊：瓦顶长屋，门前晾着几匹染好的布(蓝、红)
+                    Rect(bx0, by0, bw, bh, Darker(tile, 0.85f));
+                    Rect(bx0, by0 + bh - 1, bw, 1, tile);
+                    for (int k = 0; k < Mathf.Clamp(unit.level, 1, 3); k++)
+                        put(bx0 + 1 + k * 2, by0 > y0 ? by0 - 1 : by0, k % 2 == 0 ? Rgb(64, 92, 150) : Rgb(170, 60, 52));
+                }
+                else
+                {
+                    // 纺织厂：锯齿屋顶、红砖墙、一根烟囱
+                    for (int px = bx0; px < bx0 + bw; px++)
+                        Rect(px, by0, 1, bh, (px - bx0) % 3 == 0 ? Rgb(176, 182, 190) : Rgb(150, 86, 70));
+                    Chimney(left ? bx0 + bw : bx0 - 1, by0 + bh - 1);
+                }
+                break;
+            }
+            case "flour_mill":
+            {
+                if (style != null)
+                {
+                    // 碾坊：一道水渠，渠边一间瓦房，房边一只水轮
+                    Rect(x0, y0, w, 1, Rgb(108, 150, 196));
+                    Rect(bx0, by0 + 1, bw, Mathf.Max(1, bh - 1), tile);
+                    Rect(left ? x1 : x0, y0, 1, 2, Rgb(126, 92, 62));
+                }
+                else
+                {
+                    // 食品厂：浅色厂房，旁边两座圆筒粮仓
+                    Rect(bx0, by0, bw, bh, Rgb(178, 176, 164));
+                    Rect(bx0, by0 + bh - 1, bw, 1, Rgb(206, 204, 192));
+                    int silo = left ? x1 : x0;
+                    Rect(silo, y0, 1, Mathf.Max(2, h - 1), Rgb(214, 214, 206));
+                    Rect(silo, y0 + Mathf.Max(1, h - 2), 1, 1, Rgb(150, 156, 164));
+                }
+                break;
+            }
+            case "brewery":
+            {
+                // 酒坊：瓦屋(近代是红砖厂房)，门前一排酒坛(酒桶)
+                Rect(bx0, by0 + 1, bw, Mathf.Max(1, bh - 1), style != null ? tile : Rgb(150, 86, 70));
+                for (int px = bx0; px < bx0 + bw; px += 2) put(px, by0, style != null ? Rgb(92, 64, 46) : Rgb(126, 92, 62));
+                if (style == null) Chimney(left ? bx0 + bw : bx0 - 1, by0 + bh - 1);
+                break;
+            }
+            case "tannery":
+            {
+                // 皮坊：几口鞣皮的池子(褐、赭)，旁边一间棚子；近代换成长厂房
+                for (int k = 0; k < Mathf.Clamp(unit.level, 1, 3) + 1 && x0 + k * 2 < x1; k++)
+                    Rect(x0 + k * 2, y0, 1, 2, k % 2 == 0 ? Rgb(120, 84, 52) : Rgb(168, 124, 70));
+                Rect(bx0, Mathf.Min(y1, y0 + 3), bw, Mathf.Max(1, y1 - y0 - 2), style != null ? Rgb(126, 92, 62) : Rgb(104, 100, 96));
+                break;
+            }
+            case "silk_filature":
+            {
+                // 缫丝坊：瓦屋里几点白(蚕茧)，旁边一垄桑树；近代是一排窗的厂房
+                Rect(bx0, by0, bw, bh, style != null ? tile : Rgb(160, 164, 158));
+                for (int px = bx0 + 1; px < bx0 + bw; px += 2) put(px, by0 + bh / 2, Rgb(240, 236, 220));
+                Rect(left ? x1 : x0, y0, 1, h, Rgb(78, 120, 64));
+                break;
+            }
+            case "tea_works":
+            {
+                // 茶坊：一层层茶垄(深绿)，坡下一间焙茶的屋；近代是厂房
+                for (int py = y0; py < y0 + Mathf.Max(2, h - 3); py += 2) Rect(x0, py, w, 1, Rgb(70, 112, 62));
+                Rect(bx0, y1 - 1, bw, 2, style != null ? tile : Rgb(150, 156, 148));
+                break;
+            }
+            case "sugar_mill":
+            {
+                // 糖坊：一片甘蔗(黄绿)，旁边熬糖的灶屋冒烟；近代是带烟囱的大厂房
+                Rect(x0, y0, w, Mathf.Max(1, h / 2 - 1), Rgb(150, 176, 80));
+                Rect(bx0, y0 + h / 2, bw, Mathf.Max(1, h - h / 2), style != null ? Rgb(126, 92, 62) : Rgb(120, 112, 104));
+                if (style != null) Smoke(bx0 + bw / 2, y1);
+                else Chimney(left ? bx0 + bw - 1 : bx0, y1 - 1);
+                break;
+            }
+            case "apothecary":
+            {
+                // 药坊：瓦屋，院里晾着几匾药材(褐、绿)；近代是白墙厂房，屋顶一个红十字
+                if (style != null)
+                {
+                    Rect(bx0, by0 + 1, bw, Mathf.Max(1, bh - 1), tile);
+                    for (int px = bx0; px < bx0 + bw; px += 2) put(px, by0, (px / 2) % 2 == 0 ? Rgb(150, 112, 70) : Rgb(108, 140, 80));
+                }
+                else
+                {
+                    Rect(bx0, by0, bw, bh, Rgb(214, 214, 206));
+                    int cx = bx0 + bw / 2, cy = by0 + bh / 2;
+                    put(cx, cy, Rgb(196, 52, 48));
+                    put(cx - 1, cy, Rgb(196, 52, 48));
+                    put(cx + 1, cy, Rgb(196, 52, 48));
+                    put(cx, cy - 1, Rgb(196, 52, 48));
+                    put(cx, cy + 1, Rgb(196, 52, 48));
+                }
+                break;
+            }
+            case "tobacco_works":
+            {
+                // 烟坊：一架架晾烟叶的棚(褐黄)；近代是长厂房加烟囱
+                if (style != null)
+                    for (int px = bx0; px < bx0 + bw; px += 2) Rect(px, by0, 1, bh, Rgb(168, 130, 70));
+                else
+                {
+                    Rect(bx0, by0, bw, bh, Rgb(140, 120, 96));
+                    Chimney(left ? bx0 + bw : bx0 - 1, by0 + bh - 1);
+                }
+                break;
+            }
+            case "cement_works":
+            {
+                // 水泥厂：一条斜着的回转窑(灰)，一座高筒仓，满地灰白粉尘
+                for (int k = 0; k < bw; k++) put(bx0 + k, by0 + Mathf.Min(bh - 1, k * bh / Mathf.Max(1, bw)), Rgb(150, 150, 146));
+                int silo = left ? x1 : x0;
+                Rect(silo, y0, 1, h, Rgb(196, 196, 190));
+                Smoke(silo, y1);
+                break;
+            }
+            case "locomotive_works":
+            {
+                // 机车厂：长车间，门前一段铁轨上停着一台黑机车
+                Rect(bx0, by0 + 1, bw, Mathf.Max(1, bh - 1), Rgb(96, 100, 108));
+                for (int px = x0; px <= x1; px++) put(px, y0, px % 2 == 0 ? Rgb(96, 80, 64) : Rgb(60, 60, 64));
+                Rect(bx0, y0, Mathf.Min(3, bw), 1, Rgb(36, 36, 40));
+                Chimney(left ? bx0 + bw - 1 : bx0, by0 + bh);
+                break;
+            }
+            case "arsenal":
+            {
+                // 兵工厂：深绿厂房，旁边一溜带土堤的弹药库
+                Rect(bx0, by0, bw, bh, Rgb(84, 100, 76));
+                Rect(bx0, by0 + bh - 1, bw, 1, Rgb(110, 128, 100));
+                Rect(left ? x1 : x0, y0, 1, h, Rgb(108, 132, 76));
+                break;
+            }
+            case "fertilizer_plant":
+            {
+                // 化肥厂：两座造粒塔(高、白)，一排储罐
+                Rect(bx0, by0, 1, bh, Rgb(214, 214, 206));
+                if (bw > 2) Rect(bx0 + 2, by0, 1, bh, Rgb(214, 214, 206));
+                for (int px = bx0 + 4; px < bx0 + bw; px += 2) Rect(px, by0, 1, Mathf.Max(1, bh / 2), Rgb(176, 186, 160));
+                Smoke(bx0, by0 + bh - 1);
+                break;
+            }
+            case "aluminium_smelter":
+            {
+                // 铝厂：一长排电解槽厂房(亮银顶)，角上一座变电铁塔
+                Rect(bx0, by0, bw, bh, Rgb(186, 192, 200));
+                for (int px = bx0; px < bx0 + bw; px += 2) Rect(px, by0, 1, bh, Rgb(150, 156, 166));
+                int pylon = left ? x1 : x0;
+                Rect(pylon, y0, 1, h, Rgb(70, 74, 82));
+                break;
+            }
+            case "oil_refinery":
+            {
+                // 炼油厂：几座分馏塔、一排白储罐，塔顶一点火炬
+                for (int k = 0; k < Mathf.Clamp(bw / 2, 1, 3); k++)
+                    Rect(bx0 + k * 2, by0, 1, bh, Rgb(120, 126, 132));
+                int flare = bx0 + Mathf.Clamp(bw / 2, 1, 3) * 2 - 2;
+                put(flare, by0 + bh - 1, Rgb(236, 128, 40));
+                for (int px = x0; px <= x1; px += 2) put(px, y0, Rgb(226, 226, 220));
+                break;
+            }
+            case "electronics_plant":
+            {
+                // 电子厂：洁白平顶厂房，一排蓝玻璃窗
+                Rect(bx0, by0, bw, bh, Rgb(226, 226, 222));
+                for (int px = bx0; px < bx0 + bw; px++) put(px, by0 + bh / 2, Rgb(96, 150, 200));
                 break;
             }
             default:

@@ -346,7 +346,12 @@ public static class CompanyRules
                     ("iron_foundry", T("{city}铁冶务", "{city} Iron Bureau", "{city}鐵冶務")),
                     ("wooden_shipyard", T("{city}船厂", "{city} Shipyard", "{city}船廠")),
                     ("gunpowder_mill", T("{city}火药局", "{city} Powder Bureau", "{city}火藥局")),
-                    ("print_shop", T("{city}官书局", "{city} Official Press", "{city}官書局"))),
+                    ("print_shop", T("{city}官书局", "{city} Official Press", "{city}官書局")),
+                    ("salt_works", T("{city}盐课司", "{city} Salt Commission", "{city}鹽課司")),
+                    ("weaving_mill", T("{city}织造局", "{city} Imperial Weaving Bureau", "{city}織造局")),
+                    ("brewery", T("{city}酒务", "{city} Wine Office", "{city}酒務")),
+                    ("tea_works", T("{city}茶马司", "{city} Tea and Horse Office", "{city}茶馬司")),
+                    ("apothecary", T("{city}惠民药局", "{city} Public Dispensary", "{city}惠民藥局"))),
                 shops = D(
                     ("default", T("号", "& Co.", "號")),
                     ("kiln", T("窑", "Kilns", "窯")),
@@ -355,7 +360,17 @@ public static class CompanyRules
                     ("print_shop", T("书坊", "Press", "書坊")),
                     ("iron_foundry", T("冶坊", "Ironworks", "冶坊")),
                     ("wooden_shipyard", T("船坞", "Shipwrights", "船塢")),
-                    ("gunpowder_mill", T("硝坊", "Powder House", "硝坊")))
+                    ("gunpowder_mill", T("硝坊", "Powder House", "硝坊")),
+                    ("salt_works", T("盐号", "Salt House", "鹽號")),
+                    ("weaving_mill", T("布庄", "Drapery", "布莊")),
+                    ("flour_mill", T("磨坊", "Mill", "磨坊")),
+                    ("brewery", T("酒坊", "Brewhouse", "酒坊")),
+                    ("tannery", T("皮货行", "Furriers", "皮貨行")),
+                    ("silk_filature", T("丝行", "Silk House", "絲行")),
+                    ("tea_works", T("茶庄", "Tea House", "茶莊")),
+                    ("sugar_mill", T("糖坊", "Sugar House", "糖坊")),
+                    ("apothecary", T("药铺", "Apothecary", "藥鋪")),
+                    ("tobacco_works", T("烟行", "Tobacconist", "菸行")))
             },
             ["firm"] = new()
             {
@@ -369,7 +384,9 @@ public static class CompanyRules
                     ("light_shipyard", T("{city}船政局", "{city} Navy Yard", "{city}船政局")),
                     ("heavy_shipyard", T("{city}船政局", "{city} Navy Yard", "{city}船政局")),
                     ("heavy_factory", T("{city}机器制造局", "{city} Arsenal", "{city}機器製造局")),
-                    ("gunpowder_mill", T("{city}火药局", "{city} Powder Bureau", "{city}火藥局")))
+                    ("gunpowder_mill", T("{city}火药局", "{city} Powder Bureau", "{city}火藥局")),
+                    ("arsenal", T("{city}兵工厂", "{city} Arsenal", "{city}兵工廠")),
+                    ("locomotive_works", T("{city}机车厂", "{city} Locomotive Works", "{city}機車廠")))
             },
             ["corp"] = new()
             {
@@ -436,7 +453,9 @@ public static class CompanyRules
                 state_republic = T("{city}官办{trade}工场", "{city} Public {trade} Manufactory", "{city}官辦{trade}工場"),
                 state_sectors = D(
                     ("mint", T("{city}铸币厂", "{city} Mint", "{city}鑄幣廠")),
-                    ("wooden_shipyard", T("{city}海军船坞", "{city} Naval Dockyard", "{city}海軍船塢"))),
+                    ("wooden_shipyard", T("{city}海军船坞", "{city} Naval Dockyard", "{city}海軍船塢")),
+                    ("salt_works", T("皇家{city}盐场", "{city} Royal Saltworks", "皇家{city}鹽場")),
+                    ("tobacco_works", T("皇家{city}烟草专卖局", "{city} Royal Tobacco Monopoly", "皇家{city}菸草專賣局"))),
                 shops = D(
                     ("default", T("商行", "Trading House", "商行")),
                     ("kiln", T("陶坊", "Pottery", "陶坊")),
@@ -445,7 +464,17 @@ public static class CompanyRules
                     ("print_shop", T("印书馆", "Press", "印書館")),
                     ("iron_foundry", T("铁坊", "Ironworks", "鐵坊")),
                     ("wooden_shipyard", T("船坞", "Shipyard", "船塢")),
-                    ("gunpowder_mill", T("火药坊", "Powder Mill", "火藥坊")))
+                    ("gunpowder_mill", T("火药坊", "Powder Mill", "火藥坊")),
+                    ("salt_works", T("盐行", "Salt Merchants", "鹽行")),
+                    ("weaving_mill", T("织坊", "Weavers", "織坊")),
+                    ("flour_mill", T("磨坊", "Mill", "磨坊")),
+                    ("brewery", T("酿酒坊", "Brewery", "釀酒坊")),
+                    ("tannery", T("皮坊", "Tannery", "皮坊")),
+                    ("silk_filature", T("丝坊", "Silk Works", "絲坊")),
+                    ("tea_works", T("茶行", "Tea Merchants", "茶行")),
+                    ("sugar_mill", T("糖坊", "Sugar House", "糖坊")),
+                    ("apothecary", T("药房", "Apothecary", "藥房")),
+                    ("tobacco_works", T("烟行", "Tobacconist", "菸行")))
             },
             ["firm"] = new()
             {

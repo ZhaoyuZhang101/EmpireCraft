@@ -37,7 +37,7 @@ public static partial class CompanySystem
     public static readonly HashSet<string> Arms = new()
     {
         "iron_foundry", "gunpowder_mill", "wooden_shipyard", "steel_mill", "heavy_factory", "light_shipyard", "heavy_shipyard",
-        "light_aircraft_factory", "heavy_aircraft_factory", "chemical_plant", "motor_works"
+        "light_aircraft_factory", "heavy_aircraft_factory", "chemical_plant", "motor_works", "arsenal"
     };
 
     // 各国(王国编号)的军需供应 0~1：每年随订单重算，不进存档(读档后头一年按没有算)
