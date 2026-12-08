@@ -142,6 +142,7 @@ public static partial class CorpsSystem
         MarchBlocked.Clear();
         PathFailures.Clear();
         Pockets.Clear();
+        SharedPaths.Clear();
         EmbarkRetry.Clear();
         GrantRatio.Clear();
         MemberGaps.Clear();
@@ -2719,15 +2720,36 @@ public static partial class CorpsSystem
         return new HashSet<int>(PocketSeen);
     }
 
+    // 多军共用路线：同一国、同一兵种去同一块地的路记 SharePathSeconds(世界时间)；后来的军站在这条路上的，直接取它后半截，
+    // 不再从头寻一遍(月初一国几支军同去一处)。路上下一步走不通(城墙、无人区)照旧由各军自己重寻(见 NextStep)
+    private const double SharePathSeconds = 15d;
+    private static readonly Dictionary<(int to, int arm, long side), (double at, List<int> path)> SharedPaths = new();
+
     private static List<int> FindPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side = null)
     {
+        var key = (to.id, (int)arm, side?.id ?? -1L);
+        double now = World.world.getCurWorldTime();
+        if (SharedPaths.TryGetValue(key, out var shared) && now >= shared.at && now - shared.at < SharePathSeconds)
+        {
+            int at = shared.path.IndexOf(from.id);
+            if (at >= 0) return shared.path.GetRange(at, shared.path.Count - at);
+        }
         List<int> path = SearchPath(from, to, arm, side, ForeignStep, EnemyStep, 1f);
         // 第三国、敌占区每步加重好几倍，估价跟不上，隔着四五十块就搜不到头。以前到这里就只剩朝目标方向贴着走，
         // 碰到湖、山就停在岸边(军队卡在飞地回不来)。绕不动就不绕：不加重，按路外的走法估价，直奔目标再找一次
         if (path == null && _pathExhausted)
             path = SearchPath(from, to, arm, side, 1f, 1f, 1f / Mathf.Max(0.1f, CorpsArmSystem.OffRoad(arm)));
+        if (path != null && path.Count >= 2)
+        {
+            if (SharedPaths.Count > 1024) SharedPaths.Clear();
+            SharedPaths[key] = (now, new List<int>(path));
+        }
         return path;
     }
+
+    // 远路的估价加权(加权 A*)：估价按一块 1 算(全走官道)，路外、第三国、敌占区都比这贵，远路往四周摊得很开，
+    // 常搜满 MaxPathSearch。隔 LongPathZones 块以上的估价乘 LongPathWeight，少搜许多块，路线可能稍绕、不一定最短
+    private const float LongPathZones = 16f, LongPathWeight = 1.4f;
 
     // 还要走多远的估价：一块至少 1，斜走 1.41(以前只算直走，斜着的路估低了，要多搜很多块)。
     // 略放大一点，一样远的路先走离目标近的，不把一大片等价的路线都搜一遍
@@ -2740,7 +2762,8 @@ public static partial class CorpsSystem
     private static List<int> SearchPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side, float foreignStep, float enemyStep, float estimate)
     {
         _pathExhausted = false;
-        var passable = new Dictionary<long, bool>();
+        var passable = PathPassable;
+        passable.Clear();
         // 无人区：给了 side 才看；困在过不去的无人区里(stranded)的可以在无人区里走，好走出去
         bool wild = side != null && WildernessPassage.Active;
         int way = wild ? WildernessPassage.Way(side) : 0;
@@ -2756,7 +2779,8 @@ public static partial class CorpsSystem
             return !ok;
         }
         // 敌占区能走但要绕：一头扎进去容易被围(见 EncirclementSystem)
-        var hostile = new Dictionary<long, bool>();
+        var hostile = PathHostile;
+        hostile.Clear();
         bool Enemy(TileZone zone)
         {
             if (side == null) return false;
@@ -2772,6 +2796,7 @@ public static partial class CorpsSystem
         // 隔着过不去、绕不过去的无人区：到不了，不必搜满 MaxPathSearch
         if (wild && !stranded && from != to && !WildernessPassage.Reachable(from, to, side)) return null;
         if (walls && from != to && Enclosed(from, to, side, stranded ? 0 : way)) return null;
+        if (PathEstimate(from, to) >= LongPathZones) estimate *= LongPathWeight;
         BeginPathPass();
         PathReach(from, 0f, -1);
         PathOpen.Add((0f, from));
@@ -2839,6 +2864,8 @@ public static partial class CorpsSystem
     private static int[] _pathSeen = new int[0], _pathClosed = new int[0], _pathPrevious = new int[0];
     private static float[] _pathCost = new float[0];
     private static readonly List<(float key, TileZone zone)> PathOpen = new();
+    // 这一趟寻路里各国让不让过、是不是敌国(按国记，以前每次寻路新建两个字典)
+    private static readonly Dictionary<long, bool> PathPassable = new(), PathHostile = new();
 
     private static void BeginPathPass()
     {
