@@ -69,6 +69,8 @@ public class SimpleWindowTab : APrefab<SimpleWindowTab>
         _tab._tip_button.textOnClickDescription = LM.Has(pName + "_description") ? pName + "_description" : "";
         _tab._tip_button.text_description_2 = "";
         transform.SetParent(window.tabs.transform);
+        // 页签多了一列装不下：自动折列(见 TabColumns)
+        TabColumns.Attach(window.tabs);
         _tab.toggleActive(true);
         Icon = _tab.transform.Find("Icon").GetComponent<Image>();
         Icon.sprite = sprite ?? _default_icon;
