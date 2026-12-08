@@ -656,6 +656,7 @@ button.primary,.pick.primary,.act.primary{background-color:#3e6a34;box-shadow:in
     <div class="card" id="fiscal-card" data-sec="fiscal" hidden><h2><img class="ic" data-ic="k_treasury" width="20" height="20" alt=""><span data-t="fs_title"></span></h2><div id="fiscal"></div></div>
     <div id="modern-card" data-sec="modern" hidden><div id="modern"></div></div>
     <div class="card" data-sec="war"><h2><img class="ic" data-ic="k_war" width="20" height="20" alt=""><span data-t="wars"></span></h2><div class="rows" id="wars"></div></div>
+    <div id="military-card" data-sec="military" hidden><div id="military"></div></div>
     <div class="card" id="a2hs" data-sec="overview" hidden><h2 data-t="a2hs"></h2><div id="fixed-box" hidden><div class="sub" id="fixed-note"></div><button class="act" id="fixed-go" data-t="a2hs_fixed"></button></div><div class="sub" data-t="a2hs_ios"></div><div class="sub" data-t="a2hs_android" style="margin-top:4px"></div></div>
     <div class="card" data-sec="cities"><h2><img class="ic" data-ic="k_cities" width="20" height="20" alt=""><span data-t="cities"></span></h2><div class="sub" data-t="cities_note"></div><div class="rows" id="cities" style="margin-top:6px"></div></div>
     <div class="card" id="prov-card" data-sec="cities" hidden><h2 data-t="provinces"></h2><div class="sub" data-t="provinces_note"></div><div class="rows" id="provinces" style="margin-top:6px"></div></div>
@@ -807,6 +808,12 @@ cz:{rs_purse:"内帑",rs_overview:"总览",rs_fiscal:"财报",rs_court:"朝局",
 ch:{rs_purse:"內帑",rs_overview:"總覽",rs_fiscal:"財報",rs_court:"朝局",rs_decisions:"決議",rs_war:"戰事",rs_cities:"城池",rs_review:"考課"},
 en:{rs_purse:"Purse",rs_overview:"Overview",rs_fiscal:"Accounts",rs_court:"Court",rs_decisions:"Decisions",rs_war:"Wars",rs_cities:"Cities",rs_review:"Officials"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+// 军务一节、战事详情(见 TerminalHost.Military、TerminalHost.WarRoom)
+(function(){var A={
+cz:{rs_military:"军务",wd_open:"战事详情"},
+ch:{rs_military:"軍務",wd_open:"戰事詳情"},
+en:{rs_military:"Military",wd_open:"War details"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 // 管理员入口的文字(见 TerminalHost.Admin)
 (function(){var A={
 cz:{adm_entry:"管理员入口",adm_code:"管理员码（八位字母数字，在电脑上的终端窗口里）",adm_go:"以管理员进入",adm_e_code:"管理员码是八位字母数字",adm_e_wrong:"管理员码不对",
@@ -892,7 +899,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=22;
+var NEED=23;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1583,7 +1590,7 @@ function xItem(it,P,key){
     });
     return grid;
   case "row":
-    var fn=it.open?function(){firmSheet(it.open)}:it.go?function(){xGo(it.go)}:null;
+    var fn=it.war?function(){openWar({id:it.war,name:it.label})}:it.open?function(){firmSheet(it.open)}:it.go?function(){xGo(it.go)}:null;
     var row=li(it.label,it.sub,it.right!=null&&it.right!==""?toneTag(String(it.right),it.tone):null,fn);
     if(it.icon&&ICON[it.icon])row.insertBefore(ic(it.icon,22),row.firstChild);
     return row;
@@ -1620,11 +1627,60 @@ function modernAct(a,name){
   if(a.off)return li(a.label,a.sub,el("span","sub",a.off),null,true);
   var b=el("button","act",a.go||a.label);
   b.onclick=function(e){e.stopPropagation();b.disabled=true;
-    api("POST","/api/decree",{id:a.id}).then(function(r){
+    api("POST","/api/decree",a.target!=null?{id:a.id,target:a.target}:{id:a.id}).then(function(r){
       toast(r.status===200?t("sent_ok",a.label+(name?" · "+name:"")):t("sent_fail"),r.status!==200);setTimeout(poll,600);closeSheet();
     },function(){b.disabled=false;toast(t("e_net"),true)});
   };
   return liAct(a.label,a.sub,b);
+}
+function renderMilitary(){
+  var card=$("military-card"),m=state.military;
+  card.hidden=!m;xPanel($("military"),m||null,"military");
+}
+// 战事详情(见 TerminalHost.WarRoom)：照游戏的战争窗口分概况、战线、双方、战报、结算几页，卡片由游戏拼好；
+// 点进去才向游戏要(/api/war)，没备好就隔一会儿再问；开着时每 5 秒重取一回(战局在变)
+var warView=null;
+function openWar(w){
+  var me={id:String(w.id),page:w.page||"overview",data:null,tm:0};warView=me;
+  openSheet({title:w.name||t("wd_open"),items:[],custom:renderWarBody,war:true});
+  warAsk(me,0);
+}
+function warOpen(me){return warView===me&&sheet&&sheet.war}
+function warAsk(me,tries){
+  clearTimeout(me.tm);
+  var want=me.page;
+  api("POST","/api/war",{war:me.id,page:want}).then(function(r){
+    if(!warOpen(me)||want!==me.page)return;
+    var j=r.status===200?r.json:null;
+    if(j&&j.ready){
+      me.data=j;if(j.page)me.page=j.page;if(j.name)sheet.title=j.name;renderSheet();
+      if(!j.gone)me.tm=setTimeout(function(){if(warOpen(me))warAsk(me,0)},5000);
+      return;
+    }
+    if(j&&tries<15){me.tm=setTimeout(function(){if(warOpen(me))warAsk(me,tries+1)},tries?500:250);return}
+    if(!me.data){closeSheet();toast(t("e_net"),true)}
+  },function(){if(warOpen(me)&&tries<15)me.tm=setTimeout(function(){if(warOpen(me))warAsk(me,tries+1)},700)});
+}
+function renderWarBody(box){
+  var me=warView,d=me&&me.data;
+  if(!d){box.appendChild(el("div","sub",t("an_loading")));return}
+  if(d.gone){box.appendChild(el("div","sub",d.note||""));return}
+  if(d.sub)box.appendChild(el("div","sub",d.sub));
+  if(d.when)box.appendChild(el("div","sub",d.when));
+  if(d.att){var at=el("div","sub",d.att);at.style.color=XC.b;box.appendChild(at)}
+  if(d.def){var df=el("div","sub",d.def);df.style.color=XC.i;box.appendChild(df)}
+  if(d.table){var pb=el("button","act",t("pz_open"));pb.style.margin="6px 0 0";pb.onclick=function(){openPeace({id:d.war,enemy:d.enemy||""})};box.appendChild(pb)}
+  var seg=el("div","x-seg");seg.style.margin="8px 0 4px";
+  (d.tabs||[]).forEach(function(tb){
+    var b=el("button",tb.id===me.page?"on":"",tb.label+(tb.n!=null&&tb.n!==""?" "+tb.n:""));
+    b.onclick=function(){if(tb.id===me.page)return;me.page=tb.id;d.cards=null;renderSheet();warAsk(me,0)};
+    seg.appendChild(b);
+  });
+  box.appendChild(seg);
+  var body=el("div");box.appendChild(body);
+  if(!d.cards){body.appendChild(el("div","sub",t("an_loading")));return}
+  if(!d.cards.length){body.appendChild(el("div","sub",t("an_none")));return}
+  xPanel(body,{cards:d.cards},"war");
 }
 function renderModern(){
   var card=$("modern-card"),m=state.modern;
@@ -1761,7 +1817,7 @@ function renderPeaceBody(box){
   });
 }
 // 国势分页：顶上一排图标，点哪个只显示那一块(没有内容的那一块不出图标，如王国没有朝局)
-var REALM_SECS=[["overview","k_trust"],["fiscal","k_treasury"],["purse","tk_money"],["modern","k_new"],["war","k_war"],["cities","k_cities"]];
+var REALM_SECS=[["overview","k_trust"],["fiscal","k_treasury"],["purse","tk_money"],["modern","k_new"],["war","k_war"],["military","k_army"],["cities","k_cities"]];
 var COURT_SECS=[["power","g_court"],["decisions","i_seal"],["review","i_office"],["papacy","k_mandate"]];
 var SECS={realm:{list:REALM_SECS,cur:store("ec_realm_sec")||"overview",first:"overview"},court:{list:COURT_SECS,cur:store("ec_court_sec")||"power",first:"power"}};
 function renderSecMenu(which){
@@ -2044,6 +2100,7 @@ function renderRealm(){
   // 固定地址那句话跟着语言走(以前探到地址时界面语言还没定，留成了英文)
   if(!$("fixed-box").hidden)$("fixed-note").textContent=t("a2hs_fixed_note",FIXED+":"+location.port);
   renderModern();
+  renderMilitary();
   renderBuild();
   renderFiscal();
   renderCourt();
@@ -2059,7 +2116,13 @@ function renderRealm(){
   var wars=$("wars");wars.textContent="";
   if(!(state.wars||[]).length)wars.appendChild(el("div","sub",t("no_wars")));
   (state.wars||[]).forEach(function(w){
+    if(w.settle){
+      var srow=el("div","row"),sn=el("span",null,w.settle);sn.style.color=w.won?"var(--gold)":"var(--red)";srow.appendChild(sn);
+      srow.appendChild(el("span","sub","›"));srow.style.cursor="pointer";
+      srow.onclick=function(){openWar({id:w.id,page:"settlement",name:w.settle})};wars.appendChild(srow);return;
+    }
     var row=el("div","row"),name=el("span");
+    row.style.cursor="pointer";row.onclick=function(){openWar({id:w.id,name:t(w.attacker?"w_att":"w_def",w.enemy)})};
     var sw=el("span","sw");sw.style.background=w.color||"#888";name.appendChild(sw);
     name.appendChild(document.createTextNode(t(w.attacker?"w_att":"w_def",w.enemy)));
     if(w.player){name.appendChild(document.createTextNode(" "));name.appendChild(playerTag(w.player))}
@@ -4779,7 +4842,7 @@ function showBattle(b){
     b.me===1?t("bt_we_attack"):b.me===2?t("bt_we_defend"):null,
     t(b.l?"bt_mark_landing":"bt_mark",b.p),
     t("bt_force",short(b.fa||0),short(b.fd||0)),
-    t("bt_held",b.h,b.z),intelNote()]);
+    t("bt_held",b.h,b.z),intelNote()],b.w?[{label:t("wd_open"),icon:"k_war",go:function(){openWar({id:b.w,page:"fronts"})}}]:null);
   drawMap();
 }
 // 军队：挨得近的同一方并成一个牌子(右上角写几支)，底下写兵力；本国的军画出开往哪里

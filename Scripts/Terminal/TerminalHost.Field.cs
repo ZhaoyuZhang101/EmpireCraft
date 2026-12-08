@@ -581,6 +581,8 @@ public static partial class TerminalHost
                 };
                 if (battle.landing) row["l"] = true;
                 if (me > 0) row["me"] = me;
+                // 哪场仗(点牌子开战事详情，见 TerminalHost.WarRoom)：管理员都给，席位只给本朝在打的
+                if ((god || me > 0) && WarSituation.FindWar(attacker, defender) is { data: not null } war) row["w"] = war.data.id.ToString();
                 battles.Add(row);
             }
             catch (Exception)

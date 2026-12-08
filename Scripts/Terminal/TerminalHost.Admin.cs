@@ -96,6 +96,8 @@ public static partial class TerminalHost
         if (method == "POST" && path == "/api/admin/realm") return RealmFiguresReply(body);
         // 附身没人领着的国、换一国、放手(见 TerminalHost.Possess)
         if (method == "POST" && path == "/api/admin/possess") return PossessReply(god, body);
+        // 战事详情(见 TerminalHost.WarRoom)：管理员哪场仗都看得
+        if (method == "POST" && path == "/api/war") return WarRoomReply(god, body, true);
         if (method == "POST" && path == "/api/admin")
         {
             string id = Field(body, "id"), target = Field(body, "target"), choice = Field(body, "choice");

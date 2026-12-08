@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 22;
+    public const int Version = 23;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -699,6 +699,8 @@ public static partial class TerminalHost
         if (method == "POST" && path == "/api/firms") return FirmsReply(mine, body);
         // 议和台(见 TerminalHost.Peace)
         if (method == "POST" && path == "/api/peace") return PeaceReply(mine, body);
+        // 战事详情(见 TerminalHost.WarRoom)
+        if (method == "POST" && path == "/api/war") return WarRoomReply(mine, body, false);
         if (method == "POST" && path == "/api/choose")
         {
             if (!long.TryParse(Field(body, "id"), out long id)) return TerminalServer.Reply.Error(400, "bad_request");
@@ -1316,6 +1318,8 @@ public static partial class TerminalHost
             // 施政页的国策、营建页(见 TerminalHost.Policy.cs)
             state["govern"] = GovernJson(seat);
             state["build"] = BuildJson(seat);
+            // 军务(见 TerminalHost.Military)
+            state["military"] = MilitaryJson(seat);
         }
         catch (Exception exception)
         {
@@ -1366,6 +1370,20 @@ public static partial class TerminalHost
                 // 本国是主攻、主守的国战才上议和台(见 TerminalHost.Peace)
                 ["id"] = war.data.id.ToString(),
                 ["table"] = PeaceTable.Usable(war) && (war.main_attacker == realm || war.main_defender == realm)
+            });
+        }
+        // 分出胜负、正在按战功分战果的仗(见 WarSettlement)：点开看结算
+        // 帝国之主连各成员一起算(同军务)
+        List<Kingdom> mine = OwnEmpire(seat) is Empire own
+            ? own.kingdoms_list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt()).ToList()
+            : new List<Kingdom> { realm };
+        foreach (EmpireCraft.Scripts.Data.WarSettlementData settling in WarSettlement.Involving(mine))
+        {
+            bool won = settling.victors.Any(victor => mine.Any(kingdom => kingdom.id == victor.kingdom_id));
+            wars.Add(new JObject
+            {
+                ["id"] = settling.war_id.ToString(), ["settle"] = TerminalIntel.Strip(string.Format(LM.Get("settle_military_row"), settling.war_name,
+                    LM.Get(won ? "settle_military_won" : "settle_military_lost"), Math.Min(3, WarSettlement.Months(settling) + 1))), ["won"] = won
             });
         }
         return wars;
