@@ -1,0 +1,19 @@
+# EmpireCraft 模组更新服务(Cloudflare Workers + R2)。
+# 2026-12-08 从 Cloudflare 后台取下现行代码入库(以前只在后台)，加了分片上传(大包超过单次请求 100 MB 的上限)。
+# 发布：npx --yes wrangler@3 deploy --config Tools/UpdateService/wrangler.toml
+# 密钥 RELEASE_TOKEN 在后台设好了，部署不动它；变量 SOFT_QUOTA_BYTES 也在后台(keep_vars 保留)。
+name = "empirecraft-update"
+main = "worker.js"
+compatibility_date = "2026-09-08"
+workers_dev = true
+keep_vars = true
+
+# 原来挂的自定义域名(2026-11-28 起这个域被 Cloudflare 封着，模组走 workers.dev)
+routes = [ { pattern = "update.cmhgamedev.dpdns.org", custom_domain = true } ]
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[[r2_buckets]]
+binding = "STORAGE"
+bucket_name = "empirecraft-bug-reports"
