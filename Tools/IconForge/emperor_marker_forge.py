@@ -5,7 +5,8 @@
     华夏一线，以及暂未单画冠的文化；
   · marker_roma.png：同一枚环，冠换成西方帝冠(金冠圈嵌宝石、冠圈上的尖饰、红绒冠顶、拱架、顶上宝球与十字)——
     罗马一线(西方各族)的皇帝；
-  · marker_pope.png：同一枚环，冠换成教宗三重冕(骨白蜂巢形冠身、三道金冠、顶上宝球与十字、身后两条朱红垂带)——教宗。
+  · marker_pope.png：同一枚环，冠换成教宗三重冕(骨白蜂巢形冠身、三道金冠、顶上宝球与十字、身后两条朱红垂带)——教宗；
+  · marker_modern.png：只有环——现代国家的领导人，印面上游戏里叠本国圆徽。
 
 游戏里按文化取冠(见 EmperorMarkerRenderer.Crowns)：以后加汗、哈里发等，在这里写一个冠函数、在 CROWNS 里加一行，
 游戏里的表再加一行即可。所有图用同一套像素化流水线(imperial_forge.pixelize)，几何完全对齐。
@@ -130,6 +131,8 @@ CROWNS = {
     "marker.png": gold_crown,
     "marker_roma.png": western_crown,
     "marker_pope.png": papal_tiara,
+    # 现代国家：只有环，印面上游戏里叠本国圆徽(见 EmperorMarkerRenderer)
+    "marker_modern.png": lambda img: None,
 }
 
 

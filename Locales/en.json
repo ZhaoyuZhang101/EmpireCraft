@@ -14333,5 +14333,18 @@
   "factory_type_tea_works_old_description": "Unlocked by Coinage. Cures tea. AI cities only build it where it fits: needs hills or jungle. Each level provides 3 workshop jobs in the city (multiplied by the city's workshop stage) and 30 output per year. Called a tea house before the industrial era.",
   "factory_type_sugar_mill_old_description": "Unlocked by Ironworking. Boils sugar with a little timber. AI cities only build it where it fits: needs jungle, swamp or savanna for sugarcane. Each level provides 3 workshop jobs in the city (multiplied by the city's workshop stage) and 30 output per year. Called a sugar house before the industrial era.",
   "factory_type_apothecary_old_description": "Unlocked by Alchemy. Makes medicine. AI cities only build it where it fits: needs woods or hills for herbs. Each level provides 3 workshop jobs in the city (multiplied by the city's workshop stage) and 30 output per year. Called a apothecary before the industrial era.",
-  "factory_type_tobacco_works_old_description": "Unlocked by Ocean Navigation. Makes tobacco. AI cities only build it where it fits: needs savanna, jungle or grassland for tobacco. Each level provides 3 workshop jobs in the city (multiplied by the city's workshop stage) and 35 output per year. Called a tobacco shop before the industrial era."
+  "factory_type_tobacco_works_old_description": "Unlocked by Ocean Navigation. Makes tobacco. AI cities only build it where it fits: needs savanna, jungle or grassland for tobacco. Each level provides 3 workshop jobs in the city (multiplied by the city's workshop stage) and 35 output per year. Called a tobacco shop before the industrial era.",
+  "emperor_tip_subtitle_transmigrant": "Chairman of the Executive Committee",
+  "emperor_tip_empire_modern": "State",
+  "emperor_tip_age_modern": "Age · In office",
+  "emperor_tip_state_palace_modern": "Governing from {0}",
+  "emperor_tip_state_tour_modern": "Inspecting {0}",
+  "emperor_tip_state_visit_modern": "Visiting {0}",
+  "emperor_tip_state_campaign_modern": "At the front with {0}",
+  "emperor_tip_state_returning_modern": "Returning to the capital",
+  "emperor_tip_heir_modern": "Successor",
+  "emperor_tip_heir_designated_modern": "{0} (age {1}, designated)",
+  "emperor_tip_heir_law_modern": "{0} (age {1}, by law)",
+  "emperor_tip_no_heir_modern": "No successor yet",
+  "emperor_tip_mandate_modern": "Legitimacy"
 }

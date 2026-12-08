@@ -4728,7 +4728,7 @@
   "pope_tip_throne": "兼帝位",
   "pope_tip_state_see": "坐镇{0}圣座",
   "emperor_tip_mandate_roma": "正统",
-  "emperor_tip_state_palace_roma": "在{0}宫廷",
+  "emperor_tip_state_palace_roma": "坐镇{0}",
   "emperor_tip_state_returning_roma": "返驾途中",
   "emperor_tip_state_tour_roma": "巡游，前往{0}",
   "emperor_tip_state_campaign_roma": "亲征，随{0}",
@@ -14340,5 +14340,18 @@
   "factory_type_tea_works_old_description": "研究铸币后可建。焙制茶叶。AI 只在合适的地方建：要有丘陵、雨林，或多山。每级为本城提供 3 个工场岗位(随城市工场档位加倍)，年产值 30。工业时代以前叫「焙茶坊」。",
   "factory_type_sugar_mill_old_description": "研究冶铁后可建。用少量木材熬糖。AI 只在合适的地方建：要有雨林、沼泽或热带草原(种甘蔗)。每级为本城提供 3 个工场岗位(随城市工场档位加倍)，年产值 30。工业时代以前叫「糖坊」。",
   "factory_type_apothecary_old_description": "研究炼金术后可建。出药材。AI 只在合适的地方建：要多林地或山地(采药)。每级为本城提供 3 个工场岗位(随城市工场档位加倍)，年产值 30。工业时代以前叫「药坊」。",
-  "factory_type_tobacco_works_old_description": "研究远洋航海后可建。出烟草。AI 只在合适的地方建：要有热带草原、雨林或草地(种烟叶)。每级为本城提供 3 个工场岗位(随城市工场档位加倍)，年产值 35。工业时代以前叫「烟坊」。"
+  "factory_type_tobacco_works_old_description": "研究远洋航海后可建。出烟草。AI 只在合适的地方建：要有热带草原、雨林或草地(种烟叶)。每级为本城提供 3 个工场岗位(随城市工场档位加倍)，年产值 35。工业时代以前叫「烟坊」。",
+  "emperor_tip_subtitle_transmigrant": "执委会主席",
+  "emperor_tip_empire_modern": "国家",
+  "emperor_tip_age_modern": "年龄 · 执政",
+  "emperor_tip_state_palace_modern": "在{0}主持政务",
+  "emperor_tip_state_tour_modern": "视察{0}",
+  "emperor_tip_state_visit_modern": "出访{0}",
+  "emperor_tip_state_campaign_modern": "亲赴前线，随{0}",
+  "emperor_tip_state_returning_modern": "返回首都途中",
+  "emperor_tip_heir_modern": "接班人",
+  "emperor_tip_heir_designated_modern": "{0}({1}岁，已指定)",
+  "emperor_tip_heir_law_modern": "{0}({1}岁，按法定顺位)",
+  "emperor_tip_no_heir_modern": "尚无接班人",
+  "emperor_tip_mandate_modern": "正统"
 }

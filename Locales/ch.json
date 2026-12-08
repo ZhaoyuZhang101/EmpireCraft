@@ -4727,7 +4727,7 @@
   "pope_tip_throne": "兼帝位",
   "pope_tip_state_see": "坐鎮{0}聖座",
   "emperor_tip_mandate_roma": "正統",
-  "emperor_tip_state_palace_roma": "在{0}宮廷",
+  "emperor_tip_state_palace_roma": "坐鎮{0}",
   "emperor_tip_state_returning_roma": "返駕途中",
   "emperor_tip_state_tour_roma": "巡遊，前往{0}",
   "emperor_tip_state_campaign_roma": "親征，隨{0}",
@@ -14332,5 +14332,18 @@
   "factory_type_tea_works_old_description": "研究鑄幣後可建。焙製茶葉。AI 只在合適的地方建：要有丘陵、雨林，或多山。每級為本城提供 3 個工場崗位(隨城市工場檔位加倍)，年產值 30。工業時代以前叫「焙茶坊」。",
   "factory_type_sugar_mill_old_description": "研究冶鐵後可建。用少量木材熬糖。AI 只在合適的地方建：要有雨林、沼澤或熱帶草原(種甘蔗)。每級為本城提供 3 個工場崗位(隨城市工場檔位加倍)，年產值 30。工業時代以前叫「糖坊」。",
   "factory_type_apothecary_old_description": "研究鍊金術後可建。出藥材。AI 只在合適的地方建：要多林地或山地(採藥)。每級為本城提供 3 個工場崗位(隨城市工場檔位加倍)，年產值 30。工業時代以前叫「藥坊」。",
-  "factory_type_tobacco_works_old_description": "研究遠洋航海後可建。出菸草。AI 只在合適的地方建：要有熱帶草原、雨林或草地(種菸葉)。每級為本城提供 3 個工場崗位(隨城市工場檔位加倍)，年產值 35。工業時代以前叫「菸坊」。"
+  "factory_type_tobacco_works_old_description": "研究遠洋航海後可建。出菸草。AI 只在合適的地方建：要有熱帶草原、雨林或草地(種菸葉)。每級為本城提供 3 個工場崗位(隨城市工場檔位加倍)，年產值 35。工業時代以前叫「菸坊」。",
+  "emperor_tip_subtitle_transmigrant": "執委會主席",
+  "emperor_tip_empire_modern": "國家",
+  "emperor_tip_age_modern": "年齡 · 執政",
+  "emperor_tip_state_palace_modern": "在{0}主持政務",
+  "emperor_tip_state_tour_modern": "視察{0}",
+  "emperor_tip_state_visit_modern": "出訪{0}",
+  "emperor_tip_state_campaign_modern": "親赴前線，隨{0}",
+  "emperor_tip_state_returning_modern": "返回首都途中",
+  "emperor_tip_heir_modern": "接班人",
+  "emperor_tip_heir_designated_modern": "{0}({1}歲，已指定)",
+  "emperor_tip_heir_law_modern": "{0}({1}歲，按法定順位)",
+  "emperor_tip_no_heir_modern": "尚無接班人",
+  "emperor_tip_mandate_modern": "正統"
 }

@@ -30,6 +30,9 @@ namespace EmpireCraft.Scripts.UI.Components;
 //     兵牌让路都与皇帝标记一样，悬停显示教宗的情况——教会、圣地与所在国(是否教宗国)、年龄与在位、资质、教权、独立还是
 //     受谁挟制、近况、进行中的圣战、骑士团；兼做皇帝的再加兼帝位、储君、正统；
 //   · 教宗与别的皇帝同在一城(或在屏幕上挨着)时左右错开：皇帝在左、教宗在右，挨得越近推得越开，重叠时正好并排。
+//   · 现代国家(近代政体、穿越政权，见 ModernStability.IsModern；用户 2026-12-08 "现代化国家好像也没有现代的领导人图标"
+//     "用国徽然后再做点处理""仅限现代")：不画冠，印面上叠本国的圆徽(KingdomFlagSystem.BadgePicture)，外面一圈旧铜环
+//     (marker_modern.png，只有环)；悬停说法换现代的(元首称号、执政、接班人，见 Say)。
 public static class EmperorMarkerRenderer
 {
     private const float Size = 43f, Lift = 31f, HoverScale = 1.3f, TooltipRefresh = 1f, Gap = 2f;
@@ -37,7 +40,10 @@ public static class EmperorMarkerRenderer
     public const string TooltipType = "empirecraft_emperor_marker";
     public const string PopeTooltipType = "empirecraft_pope_marker";
 
-    private const string DefaultCrown = "ui/icons/emperor/marker", PopeCrown = "ui/icons/emperor/marker_pope";
+    private const string DefaultCrown = "ui/icons/emperor/marker", PopeCrown = "ui/icons/emperor/marker_pope",
+        ModernRing = "ui/icons/emperor/marker_modern";
+    // 国徽占印面的大小(环内径约八成)
+    private const float BadgeInset = 0.13f;
     private const string RomaSet = "roma";
 
     // 按文化取冠：谱系(CultureDoctrines.SetOf) → 冠图；没列的用华夏冕(DefaultCrown)
@@ -51,7 +57,7 @@ public static class EmperorMarkerRenderer
     private sealed class Mark
     {
         public RectTransform Root;
-        public Image Field, Overlay;
+        public Image Field, Badge, Overlay;
     }
 
     // 本帧要画的一枚：皇帝标记的 Id 是帝国 id，教宗标记的是宗教 id
@@ -62,6 +68,8 @@ public static class EmperorMarkerRenderer
         public Vector2 Screen;
         public Color Color;
         public Sprite Crown;
+        // 现代国家的国徽(其余为空)
+        public Sprite Badge;
     }
 
     private static RectTransform _root;
@@ -72,7 +80,7 @@ public static class EmperorMarkerRenderer
     private static Sprite _field;
     private static readonly Dictionary<string, Sprite> Sprites = new(StringComparer.Ordinal);
     // 各帝国取哪枚冠(隔两秒重查一次：制度文化要按治下多数城市算)
-    private static readonly Dictionary<long, (Sprite crown, float at)> EmpireCrowns = new();
+    private static readonly Dictionary<long, (Sprite crown, Sprite badge, float at)> EmpireCrowns = new();
     // 有教宗的西方宗教(每秒重查一次)
     private static readonly List<Religion> Sees = new();
     // 本帧要画的教宗，及兼做皇帝的帝国(这些帝国不再另画帝冠)
@@ -140,7 +148,8 @@ public static class EmperorMarkerRenderer
                 Vector3 at = Glide(Drawn, empire.data.id, away ?? home.posV);
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = empire.getColor()?.getColorMain() ?? Color.white;
-                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, Color = color, Crown = CrownOf(empire) });
+                Sprite crown = CrownOf(empire, out Sprite badge);
+                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, Color = color, Crown = crown, Badge = badge });
             }
             foreach (var (religion, papacy, holy, throne) in Popes)
             {
@@ -167,6 +176,9 @@ public static class EmperorMarkerRenderer
                 mark.Field.color = color;
                 Sprite crown = entry.Crown != null ? entry.Crown : Load(DefaultCrown);
                 if (mark.Overlay.sprite != crown) mark.Overlay.sprite = crown;
+                bool badged = entry.Badge != null;
+                if (mark.Badge.gameObject.activeSelf != badged) mark.Badge.gameObject.SetActive(badged);
+                if (badged && mark.Badge.sprite != entry.Badge) mark.Badge.sprite = entry.Badge;
             }
         }
         for (int i = used; i < Marks.Count; i++)
@@ -202,18 +214,29 @@ public static class EmperorMarkerRenderer
         }
     }
 
-    // 帝国的冠：按帝国制度文化的谱系查表(隔两秒重查)
-    private static Sprite CrownOf(Empire empire)
+    // 帝国的冠：按帝国制度文化的谱系查表；现代国家只画环、印面叠国徽(没有国徽的照旧画冠)。隔两秒重查
+    private static Sprite CrownOf(Empire empire, out Sprite badge)
     {
         float now = Time.unscaledTime;
         long id = empire.data.id;
         if (EmpireCrowns.TryGetValue(id, out var cached) && cached.crown != null && now - cached.at < CrownRefresh)
+        {
+            badge = cached.badge;
             return cached.crown;
-        string set = CultureDoctrines.SetOf(CultureDoctrines.CultureOf(empire));
-        Sprite crown = (Crowns.TryGetValue(set, out string path) ? Load(path) : null) ?? Load(DefaultCrown);
-        EmpireCrowns[id] = (crown, now);
+        }
+        badge = Modern(empire) ? KingdomFlagSystem.BadgePicture(empire.CoreKingdom) : null;
+        Sprite crown = badge != null ? Load(ModernRing) : null;
+        if (crown == null)
+        {
+            badge = null;
+            string set = CultureDoctrines.SetOf(CultureDoctrines.CultureOf(empire));
+            crown = (Crowns.TryGetValue(set, out string path) ? Load(path) : null) ?? Load(DefaultCrown);
+        }
+        EmpireCrowns[id] = (crown, badge, now);
         return crown;
     }
+
+    private static bool Modern(Empire empire) => empire?.CoreKingdom != null && ModernStability.IsModern(empire.CoreKingdom);
 
     // 本帧有教宗可画的西方宗教，记下兼做皇帝的帝国
     private static void CollectPopes()
@@ -347,28 +370,41 @@ public static class EmperorMarkerRenderer
         if (!emperor.Alive) return;
         tooltip.clear();
         string colorHex = empire.getColor()?.color_text ?? "#F3C34A";
-        tooltip.setTitle(emperor.Name, "emperor_tip_subtitle", colorHex);
-        tooltip.addLineText(LM.Get("emperor_tip_empire"), empire.GetEmpireFullName(), colorHex, pPercent: false, pLocalize: false);
         string culture = CultureDoctrines.CultureOf(empire);
-        tooltip.addLineText(T("emperor_tip_age", culture), string.Format(T("emperor_tip_age_value", culture), emperor.Age,
+        bool modern = Modern(empire);
+        tooltip.setTitle(emperor.Name, modern ? ModernTitle(empire) : "emperor_tip_subtitle", colorHex);
+        tooltip.addLineText(Say("emperor_tip_empire", null, modern), empire.GetEmpireFullName(), colorHex, pPercent: false, pLocalize: false);
+        tooltip.addLineText(Say("emperor_tip_age", culture, modern), string.Format(T("emperor_tip_age_value", culture), emperor.Age,
             empire.GetEmperorYear()), Plain, pPercent: false, pLocalize: false);
         AddGrade(tooltip, emperor, culture);
-        tooltip.addLineText(T("emperor_tip_state", culture), State(empire, culture), "#9FD0E8", pPercent: false, pLocalize: false);
-        AddHeirAndMandate(tooltip, empire, culture);
+        tooltip.addLineText(T("emperor_tip_state", culture), State(empire, culture, modern), "#9FD0E8", pPercent: false, pLocalize: false);
+        AddHeirAndMandate(tooltip, empire, culture, modern);
     }
 
+    // 现代国家的元首称号：穿越政权是执委会主席，别的按执政理念(主席、总统、执政……见 RepublicSystem.GetHeadOfStateTitle)
+    private static string ModernTitle(Empire empire)
+    {
+        if (TransmigrantSystem.Governs(empire) || TransmigrantSystem.IsTransmigrant(empire.CoreKingdom)) return LM.Get("emperor_tip_subtitle_transmigrant");
+        string title = RepublicSystem.GetHeadOfStateTitle(empire);
+        return string.IsNullOrEmpty(title) ? LM.Get("head_of_state") : title;
+    }
+
+    // 现代国家先找 <键>_modern，没有照文化的说法；culture 为空时照原键
+    private static string Say(string key, string culture, bool modern) =>
+        modern && LM.Has(key + "_modern") ? LM.Get(key + "_modern") : culture == null ? LM.Get(key) : T(key, culture);
+
     // 储君、天命正统(皇帝标记，与兼做皇帝的教宗共用)
-    private static void AddHeirAndMandate(Tooltip tooltip, Empire empire, string culture)
+    private static void AddHeirAndMandate(Tooltip tooltip, Empire empire, string culture, bool modern = false)
     {
         Kingdom core = empire.CoreKingdom;
         // 储君按人认：没有实体的(立储不落成)照族谱的名字、岁数
         PersonView heir = core != null ? core.GetHeirPerson() : default;
         bool designated = core != null && core.HasDesignatedHeir();
-        tooltip.addLineText(T("emperor_tip_heir", culture), !heir.Alive
-                ? T("emperor_tip_no_heir", culture)
-                : string.Format(T(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture), heir.Name, heir.Age),
+        tooltip.addLineText(Say("emperor_tip_heir", culture, modern), !heir.Alive
+                ? Say("emperor_tip_no_heir", culture, modern)
+                : string.Format(Say(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture, modern), heir.Name, heir.Age),
             !heir.Alive ? "#E07A5F" : Plain, pPercent: false, pLocalize: false);
-        tooltip.addLineText(T("emperor_tip_mandate", culture), empire.Mandate.ToString(), "#F3C34A", pPercent: false, pLocalize: false);
+        tooltip.addLineText(Say("emperor_tip_mandate", culture, modern), empire.Mandate.ToString(), "#F3C34A", pPercent: false, pLocalize: false);
     }
 
     // 按文化取说法：文化 → 谱系 → _other → 原键(见 CultureDoctrines.Key)
@@ -458,20 +494,20 @@ public static class EmperorMarkerRenderer
     }
 
     // 眼下在做什么(见 EmperorTourSystem)，说法按文化
-    private static string State(Empire empire, string culture)
+    private static string State(Empire empire, string culture, bool modern = false)
     {
         var data = empire.data;
         if (string.IsNullOrEmpty(data.tour_kind))
-            return string.Format(T("emperor_tip_state_palace", culture), EmperorTourSystem.Home(empire)?.GetCityName() ?? "");
-        if (data.tour_returning) return T("emperor_tip_state_returning", culture);
+            return string.Format(Say("emperor_tip_state_palace", culture, modern), EmperorTourSystem.Home(empire)?.GetCityName() ?? "");
+        if (data.tour_returning) return Say("emperor_tip_state_returning", culture, modern);
         if (data.tour_kind == EmperorTourSystem.Campaign)
         {
             CorpsData corps = CorpsSystem.Find(empire.CoreKingdom, data.tour_corps);
-            return string.Format(T("emperor_tip_state_campaign", culture), corps == null ? "" : CorpsSystem.Name(corps));
+            return string.Format(Say("emperor_tip_state_campaign", culture, modern), corps == null ? "" : CorpsSystem.Name(corps));
         }
         City city = World.world.cities.get(data.tour_city);
         string where = data.tour_kind == EmperorTourSystem.Visit ? city?.kingdom?.data?.name ?? "" : city?.GetCityName() ?? "";
-        return string.Format(T(data.tour_kind == EmperorTourSystem.Visit ? "emperor_tip_state_visit" : "emperor_tip_state_tour", culture), where);
+        return string.Format(Say(data.tour_kind == EmperorTourSystem.Visit ? "emperor_tip_state_visit" : "emperor_tip_state_tour", culture, modern), where);
     }
 
     // 换了位置就在一个游戏秒里匀速滑过去(太远就直接到，如换了皇帝)；暂停时不动
@@ -501,6 +537,7 @@ public static class EmperorMarkerRenderer
             {
                 Root = root,
                 Field = Layer(root, "Field", _field ??= Load("ui/icons/emperor/marker_field")),
+                Badge = Inset(Layer(root, "Badge", null), BadgeInset),
                 Overlay = Layer(root, "Overlay", Load(DefaultCrown))
             });
         }
@@ -514,6 +551,16 @@ public static class EmperorMarkerRenderer
         if (sprite != null) sprite.texture.filterMode = FilterMode.Point;
         Sprites[path] = sprite;
         return sprite;
+    }
+
+    // 国徽层缩在环里(四边各让 inset)，平滑缩放；没有国徽时藏起来
+    private static Image Inset(Image image, float inset)
+    {
+        var rect = (RectTransform)image.transform;
+        rect.anchorMin = new Vector2(inset, inset);
+        rect.anchorMax = new Vector2(1f - inset, 1f - inset);
+        image.gameObject.SetActive(false);
+        return image;
     }
 
     private static Image Layer(RectTransform parent, string name, Sprite sprite)
