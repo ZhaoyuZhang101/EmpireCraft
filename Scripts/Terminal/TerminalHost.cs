@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 28;
+    public const int Version = 29;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -116,6 +116,9 @@ public static partial class TerminalHost
         internal long PrinceKin = -1;
         // 扮演世家子弟(见 TerminalHost.Gentry)
         internal long GentryKin = -1;
+        // 扮演边将(见 TerminalHost.General)
+        internal long GeneralKin = -1;
+        internal int GeneralMonth = int.MinValue;
         internal int GentryMonth = int.MinValue;
         internal int PrinceMonth = int.MinValue;
         internal int BooksNext;
@@ -484,6 +487,7 @@ public static partial class TerminalHost
         seat.Vacate("none");
         seat.PrinceKin = -1;
         seat.GentryKin = -1;
+        seat.GeneralKin = -1;
         seat.RulerId = actorId;
         if (WorldReady()) Resolve(seat);
         return true;
@@ -498,6 +502,7 @@ public static partial class TerminalHost
             seat.Vacate("none");
             seat.PrinceKin = -1;
             seat.GentryKin = -1;
+            seat.GeneralKin = -1;
             seat.FormerRuler = seat.FormerRealm = "";
             ForgetLegacy(seat);
             seat.StateJson = null;
@@ -586,6 +591,7 @@ public static partial class TerminalHost
                 Resolve(seat);
                 RunPrince(seat);
                 RunGentry(seat);
+                RunGeneral(seat);
                 if (seat.Held)
                 {
                     any = true;
@@ -751,7 +757,8 @@ public static partial class TerminalHost
             Commands.Enqueue(() =>
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
-                if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice)) Issue(mine, id, target, choice);
+                if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
+                    !GeneralDecree(mine, id, target, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
@@ -1302,6 +1309,9 @@ public static partial class TerminalHost
             state["gentries"] = GentryList(seat);
             JObject gentry = GentryJson(seat);
             if (gentry != null) state["gentry"] = gentry;
+            state["generals"] = GeneralList(seat);
+            JObject general = GeneralJson(seat);
+            if (general != null) state["general"] = general;
             return state;
         }
         Kingdom realm = seat.Realm;

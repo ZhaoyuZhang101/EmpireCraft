@@ -77,6 +77,7 @@ public class SaveData
     // 交给服务器核心接手过的局的编号(见 Terminal.CoreGameId)
     public string core_game_id;
     // 手机终端扮演的皇子(见 Terminal.TerminalHost.Prince)
+    public List<EmpireCraft.Scripts.Terminal.GeneralRecord> terminal_generals = new List<EmpireCraft.Scripts.Terminal.GeneralRecord>();
     public List<EmpireCraft.Scripts.Terminal.GentryRecord> terminal_gentry = new List<EmpireCraft.Scripts.Terminal.GentryRecord>();
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 编年：世界上发过的消息(见 WorldChronicle)
