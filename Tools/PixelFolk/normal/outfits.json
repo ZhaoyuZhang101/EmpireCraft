@@ -1,0 +1,346 @@
+[
+  {
+    "id": "ming-m",
+    "body": "male",
+    "name": "明 · 常服仙鹤补服",
+    "hair": "short",
+    "items": [
+      "shoes-ming-zao",
+      "robe-ming-bufu-red-m",
+      "belt-ming-jade",
+      "hat-ming-wusha"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "tang-m",
+    "body": "male",
+    "name": "唐 · 幞头紫袍",
+    "hair": "tied",
+    "items": [
+      "back-tang-futou-ties",
+      "shoes-tang-boots",
+      "robe-tang-yuanling-purple-m",
+      "belt-tang-diexie",
+      "hat-tang-futou",
+      "hand-tang-hu"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "qing-m",
+    "body": "male",
+    "name": "清 · 暖帽补褂朝珠",
+    "hair": "short",
+    "items": [
+      "shoes-qing-boots",
+      "robe-qing-blue-m",
+      "outer-qing-bugua-m",
+      "outer-qing-cuffs",
+      "neck-qing-chaozhu",
+      "hat-qing-nuanmao"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "rome-m",
+    "body": "male",
+    "name": "罗马 · 月桂紫边托加",
+    "hair": "short",
+    "items": [
+      "shoes-rome-sandals",
+      "robe-rome-toga-purple-m",
+      "hat-rome-laurel"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "tang-f",
+    "body": "female",
+    "name": "唐 · 襦裙披帛",
+    "hair": "bun",
+    "items": [
+      "back-tang-pibo",
+      "shoes-tang-embroidered",
+      "legs-tang-qun-pink-f",
+      "robe-tang-ru-ivory-f",
+      "outer-tang-pibo-front",
+      "belt-tang-sash"
+    ],
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "ming-f",
+    "body": "female",
+    "name": "明 · 青袄马面裙",
+    "hair": "bun",
+    "items": [
+      "shoes-ming-embroidered",
+      "legs-ming-mamian-f",
+      "robe-ming-ao-teal-f"
+    ],
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "qing-f",
+    "body": "female",
+    "name": "清 · 旗装两把头",
+    "hair": "tied",
+    "items": [
+      "shoes-qing-embroidered",
+      "robe-qing-qizhuang-lavender-f",
+      "hat-qing-liangbatou"
+    ],
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "rome-f",
+    "body": "female",
+    "name": "罗马 · 斯托拉披巾",
+    "hair": "long",
+    "items": [
+      "back-rome-palla",
+      "shoes-rome-sandals",
+      "robe-rome-stola-ivory-f",
+      "outer-rome-palla-front",
+      "belt-rome-gold",
+      "neck-rome-bronze"
+    ],
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "ming-emperor",
+    "body": "male",
+    "name": "明 · 皇帝衮冕",
+    "hair": "tied",
+    "items": [
+      "legs-ming-xunshang-m",
+      "shoes-ming-ritual",
+      "robe-ming-gun-ink-m",
+      "outer-ming-bixi",
+      "belt-ming-dadai",
+      "hat-ming-mian"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "pope-m",
+    "body": "male",
+    "name": "教皇 · 三重冠与礼披",
+    "hair": "short",
+    "items": [
+      "shoes-pope-pair",
+      "robe-pope-alb-m",
+      "hat-pope-formal",
+      "outer-pope-cloak"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "mongol-m",
+    "body": "male",
+    "name": "蒙古 · 草原袍服",
+    "hair": "braid",
+    "items": [
+      "shoes-mongol-pair",
+      "robe-mongol-deel-m",
+      "hat-mongol-formal",
+      "legs-mongol-trousers",
+      "belt-mongol-woven"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "abbasid-m",
+    "body": "male",
+    "name": "阿拔斯 · 缠头与长衣",
+    "hair": "short",
+    "items": [
+      "shoes-abbasid-pair",
+      "robe-abbasid-qamis-m",
+      "hat-abbasid-formal",
+      "outer-abbasid-cloak"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "viking-m",
+    "body": "male",
+    "name": "维京 · 羊毛短袍",
+    "hair": "tied",
+    "items": [
+      "shoes-norse-pair",
+      "robe-norse-tunic-m",
+      "outer-norse-cloak",
+      "legs-norse-trousers",
+      "belt-norse-leather"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "asante-m",
+    "body": "asante",
+    "name": "阿散蒂 · 肯特披裹",
+    "hair": "coils",
+    "items": [
+      "shoes-asante-pair",
+      "robe-asante-kente-m",
+      "neck-asante-gold"
+    ],
+    "face_preset": "gentle",
+    "iris_palette": "brown",
+    "hair_palette": "ink",
+    "eyes": "asante",
+    "brows": "asante",
+    "mouth": "asante"
+  },
+  {
+    "id": "ming-dao",
+    "body": "male",
+    "name": "明 · 东坡帽与道袍",
+    "hair": "tied",
+    "items": [
+      "shoes-ming-cloth",
+      "robe-ming-daopao-m",
+      "hat-ming-dongpo"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "ming-casual",
+    "body": "male",
+    "name": "明 · 四方平定巾与便服",
+    "hair": "short",
+    "items": [
+      "shoes-ming-gray-cloth",
+      "robe-ming-casual-m",
+      "belt-ming-cloth",
+      "hat-ming-pingding"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "ming-dachang",
+    "body": "male",
+    "name": "明 · 唐巾与大氅",
+    "hair": "tied",
+    "items": [
+      "shoes-ming-cloth",
+      "robe-ming-inner-ivory-m",
+      "outer-ming-dachang",
+      "hat-ming-tangjin"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "ming-army",
+    "name": "明 · 布面甲",
+    "body": "male",
+    "hair": "tied",
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "back-ming-army-guard",
+      "legs-ming-army",
+      "shoes-ming-army",
+      "robe-ming-army",
+      "outer-ming-army",
+      "hat-ming-army"
+    ]
+  },
+  {
+    "id": "modern-uniform",
+    "name": "现代 · 礼服军装",
+    "body": "male",
+    "hair": "short",
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-modern-uniform",
+      "shoes-modern-uniform",
+      "robe-modern-uniform",
+      "outer-modern-uniform",
+      "hat-modern-uniform"
+    ]
+  },
+  {
+    "id": "modern-suit",
+    "name": "现代 · 男式西装",
+    "body": "male",
+    "hair": "short",
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-modern-suit",
+      "shoes-modern-suit",
+      "robe-modern-suit",
+      "outer-modern-suit"
+    ]
+  },
+  {
+    "id": "modern-casual",
+    "name": "现代 · 夹克便装",
+    "body": "male",
+    "hair": "short",
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-modern-casual",
+      "shoes-modern-casual",
+      "robe-modern-casual",
+      "outer-modern-casual",
+      "hat-modern-casual"
+    ]
+  },
+  {
+    "id": "modern-female",
+    "name": "现代 · 女式西装",
+    "body": "female",
+    "hair": "bun",
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-modern-female",
+      "shoes-modern-female",
+      "robe-modern-female",
+      "outer-modern-female"
+    ]
+  }
+]

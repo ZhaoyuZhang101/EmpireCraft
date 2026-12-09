@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "natural": {
+    "huaxia": ["ink"],
+    "western": ["blond", "copper", "ink"],
+    "mongol": ["ink"],
+    "arabic": ["ink"],
+    "asante": ["ink"],
+    "generic": ["ink"]
+  },
+  "alias": {
+    "Huaxia": "huaxia", "Origins": "huaxia", "hx": "huaxia",
+    "west": "western", "Western": "western", "Youmu": "mongol",
+    "nomad": "mongol", "Arabic": "arabic", "arab": "arabic"
+  },
+  "age_colors": {"elder": "silver"},
+  "dye": {
+    "era": "modern",
+    "price": 24,
+    "custom_price": 36,
+    "demo_balance": 120,
+    "palettes": ["ink", "blond", "copper", "chestnut", "navy", "violet", "silver", "platinum"]
+  }
+}

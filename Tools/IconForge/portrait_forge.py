@@ -15,6 +15,10 @@ CELL = (88, 136)
 COLUMNS = 10
 THUMB = (22, 0, 44, 55)
 ORDER = ("back", "base", "head", "body", "mark", "beard", "hair", "hat")
+# Enlarge the complete head assembly around the shared neck, then lower it
+# into the collar. Applying this at composition time keeps every outfit and
+# both atlas resolutions on the same source grid.
+HEAD_FIT = dict(scale=1.08, pivot=[44, 37], offset=[0, 2])
 
 # Source tile order, left to right. Periods are inclusive technology-era indices.
 # id, display name, category, allowed sex, first period, last period, preferred period, headwear
@@ -263,7 +267,7 @@ def main():
         tiles[key] = i
         atlas.paste(tile, (i % COLUMNS * width, i // COLUMNS * height))
     atlas.save(ROOT / "Terminal" / "portraits.png", optimize=True)
-    parts = dict(cell=CELL, thumb=THUMB, columns=COLUMNS, tiles=tiles, order=ORDER, faces=FACES,
+    parts = dict(cell=CELL, thumb=THUMB, columns=COLUMNS, tiles=tiles, order=ORDER, headFit=HEAD_FIT, faces=FACES,
                  palettes=PALETTES, skinBases=skin_bases, hairStyle=DEFAULT_HAIR, clip=HAT_CLIP,
                  wardrobe=wardrobe, presets=presets)
     (HERE / "portrait_parts.json").write_text(json.dumps(parts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

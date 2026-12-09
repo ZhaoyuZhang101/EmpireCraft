@@ -13,7 +13,7 @@ import webbrowser
 
 from terminal_portraits import (
     ALIGNMENT, BEGIN, END, GARMENT_NECK, GARMENT_SOLE, MAX_PAGE_BYTES, PAGE,
-    garment_soles, portrait_payload, read_alignment, validate_alignment,
+    garment_soles, page_fits_relay, portrait_payload, read_alignment, validate_alignment,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = validate_alignment(request.get('alignment'), parts)
                 parts['alignment'] = data
                 page = (before + BEGIN + portrait_payload(parts) + END + after).encode()
-                if len(page) > MAX_PAGE_BYTES:
+                if not page_fits_relay(page):
                     raise ValueError('终端网页超出中继大小限制')
                 previous = ALIGNMENT.read_bytes() if ALIGNMENT.exists() else None
                 atomic_write(ALIGNMENT, (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode())

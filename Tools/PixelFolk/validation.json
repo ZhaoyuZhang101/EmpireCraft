@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "real_item_layers": 57,
+  "body_count": 2,
+  "canvas": [
+    1254,
+    1254
+  ],
+  "outfits": 8,
+  "cross_outfits": 8,
+  "iris_changes_confined_to_iris": true,
+  "hair_changes_confined_to_hair": true,
+  "custom_RGB_iris_and_hair": true,
+  "brows_independent": true,
+  "hat_tucks_hair": true,
+  "hat_front_hair_preserved": true,
+  "hand_anchors_preserved": true,
+  "atlas_roundtrips_verified": 65,
+  "atlas_rgba32_MiB": 32.0,
+  "equivalent_untrimmed_RGBA32_MiB": 389.91,
+  "note": "Texture pixel payload, not a measured game-process memory benchmark."
+}

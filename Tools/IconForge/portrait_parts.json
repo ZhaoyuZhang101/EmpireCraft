@@ -170,6 +170,17 @@
     "hair",
     "hat"
   ],
+  "headFit": {
+    "scale": 1.08,
+    "pivot": [
+      44,
+      37
+    ],
+    "offset": [
+      0,
+      2
+    ]
+  },
   "faces": {
     "hx": [
       [

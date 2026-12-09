@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日漫像素立绘 · 分层配装</title>
+<style>
+:root{color-scheme:dark;font-family:"Microsoft YaHei",sans-serif;background:#171b18;color:#edf1eb}*{box-sizing:border-box}body{margin:0}main{max-width:1160px;margin:auto;padding:24px}h1{font-size:24px;margin:0 0 8px}p{color:#bac5bc;line-height:1.6}.layout{display:grid;grid-template-columns:340px 1fr;gap:28px}.stage{background:#282e28;display:flex;align-items:flex-end;justify-content:center;min-height:600px}.stage img,.gallery img{image-rendering:pixelated;max-width:100%;height:auto;display:block}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}.controls label{display:grid;gap:6px}select,button{font:inherit;padding:10px;border:1px solid #526253;border-radius:5px;background:#29332b;color:inherit}button{cursor:pointer}.wide{grid-column:1/-1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101610;padding:14px;border-radius:5px;margin:0}.gallery{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:24px}.gallery figure{margin:0;background:#222b24;padding:8px}.gallery figcaption{font-size:12px;line-height:1.6;text-align:center}.status{font-size:13px;min-height:20px;color:#c7d8c9}.error{color:#ffafa0}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:1fr}.stage{min-height:0}.stage img{width:224px}.gallery{grid-template-columns:repeat(3,1fr)}}
+</style>
+<main>
+<h1 id="title">像素立绘 · 分层配装</h1>
+<p>独立选择衣装、发型和面部。换衣保留面容与发型；所有图层共用同一画布和颈口位置。</p>
+<div class="layout"><div class="stage"><div style="position:relative"><img id="portrait" alt="当前配装立绘" width="280" height="640"><canvas id="guide" hidden style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></div></div>
+<div class="controls">
+<label class="wide">已配置角色<select id="preset"></select></label>
+<label>版型<select id="sex"><option value="m">男版</option><option value="f">女版</option></select></label>
+<label>面部<select id="head"></select></label><label>衣装<select id="body"></select></label><label>发型<select id="hair"></select></label><label>冠帽<select id="hat"></select></label><label>肤色<select id="skin"></select></label><label>发色<select id="hairColor"></select></label><label>瞳色<select id="eye"></select></label>
+<button id="export">导出当前角色配置</button><button id="layers">查看独立图层</button>
+<label class="wide"><span><input type="checkbox" id="show-guide"> 显示面部中轴、眼线与颈口</span></label>
+<div id="status" class="status wide" role="status"></div><pre id="config" class="wide"></pre>
+</div></div><div id="gallery" class="gallery"></div>
+</main>
+<script>
+var BASE=location.pathname.slice(0,location.pathname.lastIndexOf('/'));
+function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+var PORTRAIT={"cell":[64,160],"thumb":[18,14,28,42],"columns":3,"tiles":{"head:anime_young":0,"head:anime_mature":1,"head:anime_woman":2,"hat:anime_yishan":3,"hair:anime_topknot":4,"hair:anime_short":5,"hair:anime_bun":6,"back:anime_bun":7,"body:anime_dragon:m":8,"body:anime_plain:m":9,"body:anime_armor:m":10,"body:anime_court:f":11},"order":["back","base","head","body","mark","beard","hair","hat"],"anchors":{"crown":[32,27],"chin":[32,44],"neck":[32,47],"shoulders":46,"waist":76,"sole":150,"eyes":37.5},"palettes":{"skin":[[240,195,154],[210,155,122],[176,123,94],[139,91,67]],"hair":[[0,0,0],[17,6,-4],[33,12,-8],[75,51,13],[38,17,-6],[32,33,33],[77,72,63]],"eye":[[25,24,32],[143,103,60],[86,123,89],[71,114,157],[120,103,150]]},"skinBases":{"head:anime_young":[240,195,154],"head:anime_mature":[240,195,154],"head:anime_woman":[240,195,154],"body:anime_dragon:m":[240,195,154],"body:anime_plain:m":[240,195,154],"body:anime_armor:m":[240,195,154],"body:anime_court:f":[240,195,154]},"wardrobe":{"body":{"anime_dragon":{"name":"明黄团龙袍","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"royal","pref":4,"hat":"anime_yishan"},"anime_plain":{"name":"青灰交领常服","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"commoner","pref":4,"hat":"none"},"anime_armor":{"name":"玄朱札甲","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"armor","pref":4,"hat":"none"},"anime_court":{"name":"青朱女官服","sex":"f","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"court","pref":4,"hat":"none"}},"hair":{"anime_topknot":{"name":"束发","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"},"anime_short":{"name":"利落短发","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"},"anime_bun":{"name":"盘髻垂发","sex":"f","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"},"bald":{"name":"剃发","sex":"any","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"]}},"hat":{"anime_yishan":{"name":"乌纱翼善冠","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"}},"face":{"anime_young":{"name":"清朗成年男","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"},"anime_mature":{"name":"沉稳成年男","sex":"m","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"},"anime_woman":{"name":"端雅成年女","sex":"f","civ":"hx","period":["p0","p1","p2","p3","p4","p5","p6"],"kind":"casual","pref":4,"hat":"none"}}},"clip":{"anime_yishan":27},"labels":{"head:anime_young":"清朗成年男","head:anime_mature":"沉稳成年男","head:anime_woman":"端雅成年女","hat:anime_yishan":"乌纱翼善冠","hair:anime_topknot":"束发","hair:anime_short":"利落短发","hair:anime_bun":"盘髻垂发","back:anime_bun":"盘髻后发","body:anime_dragon:m":"明黄团龙袍","body:anime_plain:m":"青灰交领常服","body:anime_armor:m":"玄朱札甲","body:anime_court:f":"青朱女官服"},"presets":[{"id":"configured_0","beard":"none","mark":"none","name":"同一张脸 · 龙袍","sex":"m","body":"anime_dragon","head":"anime_young","hair":"anime_topknot","hat":"anime_yishan","skin":0,"hairColor":0,"eye":0},{"id":"configured_1","beard":"none","mark":"none","name":"同一张脸 · 常服","sex":"m","body":"anime_plain","head":"anime_young","hair":"anime_topknot","hat":"none","skin":0,"hairColor":0,"eye":0},{"id":"configured_2","beard":"none","mark":"none","name":"同一张脸 · 札甲","sex":"m","body":"anime_armor","head":"anime_young","hair":"anime_topknot","hat":"none","skin":0,"hairColor":0,"eye":0},{"id":"configured_3","beard":"none","mark":"none","name":"常服 · 换短发","sex":"m","body":"anime_plain","head":"anime_young","hair":"anime_short","hat":"none","skin":0,"hairColor":0,"eye":0},{"id":"configured_4","beard":"none","mark":"none","name":"常服 · 换面部","sex":"m","body":"anime_plain","head":"anime_mature","hair":"anime_topknot","hat":"none","skin":0,"hairColor":0,"eye":0},{"id":"configured_5","beard":"none","mark":"none","name":"女官 · 盘髻垂发","sex":"f","body":"anime_court","head":"anime_woman","hair":"anime_bun","hat":"none","skin":0,"hairColor":0,"eye":0}],"alignment":{},"faces":{},"hairStyle":{},"atlas":"data:image/webp;base64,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","hd":{"scale":4,"columns":3,"rows":2,"pages":["portraits-hd-00-2c01f2ab8a2c.webp","portraits-hd-01-69938d6c5ede.webp"],"skinBases":{"head:anime_young":[240,195,154],"head:anime_mature":[240,195,154],"head:anime_woman":[240,195,154],"body:anime_dragon:m":[240,195,154],"body:anime_plain:m":[240,195,154],"body:anime_armor:m":[240,195,154],"body:anime_court:f":[240,195,154]}},"pixelPalette":[[25,24,32],[39,38,48],[61,59,73],[86,82,96],[157,105,79],[211,155,120],[240,195,154],[246,226,183],[255,241,209],[121,81,35],[169,111,35],[216,167,55],[245,204,88],[84,46,49],[135,61,56],[185,91,70],[48,55,67],[77,91,117],[116,132,155],[33,61,62],[53,99,100],[96,145,140],[100,100,100],[163,160,162]]};
+
+var ptAtlas=null,ptWait=[],ptCache=new Map(),PT_BLANK="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+(function(){
+  if(!PORTRAIT||!PORTRAIT.atlas)return;
+  var img=new Image();
+  img.onload=function(){
+    var c=document.createElement("canvas");c.width=img.width;c.height=img.height;
+    var x=c.getContext("2d");x.drawImage(img,0,0);
+    try{ptAtlas=x.getImageData(0,0,c.width,c.height)}catch(e){return}
+    ptWait.forEach(function(w){if(!w.img.classList.contains("pt-hd"))w.img.src=portraitUrl(w.parts,w.thumb)});ptWait=[];
+  };
+  img.src=PORTRAIT.atlas;
+})();
+function hashStr(v){var h=2166136261;v=String(v);for(var i=0;i<v.length;i++)h=Math.imul(h^v.charCodeAt(i),16777619);return h>>>0}
+// 所有配件都在同一画布上。全包冠帽压住前后发，其余冠帽只压住帽檐以上的前发。
+function ptLayers(p){
+  var T=PORTRAIT.tiles,clip=PORTRAIT.clip[p.hat],body="body:"+p.body+":"+p.sex,out=[];
+  PORTRAIT.order.forEach(function(layer){
+    var key;
+    if(layer==="body")key=body;
+    else if(layer==="base"){if(T[body]!=null)return;key="base:"+p.sex}
+    else if(layer==="hair"||layer==="back"){if(clip==="all")return;key=layer+":"+p.hair}
+    else key=layer+":"+p[layer];
+    if(T[key]!=null)out.push({key:key,index:T[key],clip:layer==="hair"?clip||0:0});
+  });
+  return out;
+}
+function ptKey(parts,thumb){
+  return [parts.sex,parts.body,parts.head,parts.mark,parts.beard,parts.hair,parts.hat,
+    parts.skin,parts.tone,parts.hairColor,parts.eye,!!thumb].join("|");
+}
+function ptLayerOffset(parts,key){
+  var body="body:"+parts.body+":"+parts.sex;
+  var fit=PORTRAIT.alignment&&PORTRAIT.alignment[PORTRAIT.tiles[body]!=null?body:"base:"+parts.sex];
+  if(!fit)return [0,0];
+  var offset=fit[key]||[0,0];
+  var head=!/^(body|base):/.test(key)&&fit["@head"];
+  return head?[offset[0]+head[0],offset[1]+head[1]]:offset;
+}
+function ptLayerTransform(parts,key){
+  var offset=ptLayerOffset(parts,key),fit=!/^(body|base):/.test(key)&&PORTRAIT.headFit;
+  if(!fit)return [offset[0],offset[1],1];
+  return [offset[0]+fit.offset[0]+fit.pivot[0]*(1-fit.scale),
+    offset[1]+fit.offset[1]+fit.pivot[1]*(1-fit.scale),fit.scale];
+}
+function ptDrawLayer(ctx,image,transform,scale,crop){
+  ctx.drawImage(image,(transform[0]-(crop?crop[0]:0))*scale,(transform[1]-(crop?crop[1]:0))*scale,
+    image.width*transform[2],image.height*transform[2]);
+}
+function ptSnapPalette(ctx,w,h){
+  var palette=PORTRAIT.pixelPalette;if(!palette)return;
+  var pixels=ctx.getImageData(0,0,w,h),d=pixels.data,cache=new Map();
+  for(var at=0;at<d.length;at+=4){
+    if(!d[at+3])continue;
+    var key=d[at]<<16|d[at+1]<<8|d[at+2],rgb=cache.get(key);
+    if(!rgb){
+      var best=Infinity;
+      palette.forEach(function(color){
+        var r=d[at]-color[0],g=d[at+1]-color[1],b=d[at+2]-color[2],distance=r*r+g*g+b*b;
+        if(distance<best){best=distance;rgb=color}
+      });
+      cache.set(key,rgb);
+    }
+    d[at]=rgb[0];d[at+1]=rgb[1];d[at+2]=rgb[2];
+  }
+  ctx.putImageData(pixels,0,0);
+}
+function portraitUrl(parts,thumb){
+  var key=ptKey(parts,thumb);
+  if(ptCache.has(key))return ptCache.get(key);
+  var W=PORTRAIT.cell[0],H=PORTRAIT.cell[1],AW=ptAtlas.width,src=ptAtlas.data,pal=PORTRAIT.palettes;
+  var crop=thumb?PORTRAIT.thumb:[0,0,W,H],cw=crop[2],ch=crop[3];
+  var cv=document.createElement("canvas"),layerCanvas=document.createElement("canvas");cv.width=cw;cv.height=ch;
+  layerCanvas.width=W;layerCanvas.height=H;
+  var ctx=cv.getContext("2d"),layerCtx=layerCanvas.getContext("2d");ctx.imageSmoothingEnabled=false;
+  var skin=parts.tone?parts.tone.split(",").map(Number):pal.skin[parts.skin]||pal.skin[0];
+  var hair=pal.hair[parts.hairColor]||pal.hair[0],eye=pal.eye[parts.eye]||pal.eye[0];
+  ptLayers(parts).forEach(function(L){
+    var ax=L.index%PORTRAIT.columns*W,ay=Math.floor(L.index/PORTRAIT.columns)*H;
+    var out=layerCtx.createImageData(W,H),d=out.data;
+    var base=PORTRAIT.skinBases[L.key],tone=base&&base.map(function(v,c){return skin[c]/Math.max(1,v)});
+    var tintHair=/^(back|hair|beard):/.test(L.key);
+    for(var y=L.clip;y<H;y++)for(var x=0;x<W;x++){
+      var at=((ay+y)*AW+ax+x)*4,alpha=src[at+3];if(alpha<128)continue;
+      var r=src[at],g=src[at+1],b=src[at+2];
+      if(alpha===253){
+        var light=(g-100)*.55;
+        r=eye[0]+light;g=eye[1]+light;b=eye[2]+light;
+      }else if(alpha===254&&tone){
+        r*=tone[0];g*=tone[1];b*=tone[2];
+      }else if(tintHair&&r<=b+16){
+        var strength=Math.min(1,(r+g+b)/125);
+        r+=hair[0]*strength;g+=hair[1]*strength;b+=hair[2]*strength;
+      }
+      var o=(y*W+x)*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;
+    }
+    layerCtx.putImageData(out,0,0);ptDrawLayer(ctx,layerCanvas,ptLayerTransform(parts,L.key),1,crop);
+  });
+  ptSnapPalette(ctx,cw,ch);
+  var url=cv.toDataURL();
+  if(ptCache.size>=180)ptCache.delete(ptCache.keys().next().value);
+  ptCache.set(key,url);
+  return url;
+}
+var ptHdPages=new Map(),ptHdRenders=new Map();
+function ptHdPage(index){
+  var name=PORTRAIT.hd.pages[index],pending=ptHdPages.get(name);
+  if(pending){
+    ptHdPages.delete(name);ptHdPages.set(name,pending);
+    return pending;
+  }
+  pending=new Promise(function(resolve,reject){
+    var image=new Image();
+    image.onload=function(){resolve(image)};
+    image.onerror=reject;
+    image.src=BASE+"/"+name;
+  });
+  if(ptHdPages.size>=8)ptHdPages.delete(ptHdPages.keys().next().value);
+  ptHdPages.set(name,pending);
+  pending.catch(function(){if(ptHdPages.get(name)===pending)ptHdPages.delete(name)});
+  return pending;
+}
+function ptHdLayers(parts){
+  var hd=PORTRAIT.hd,capacity=hd.columns*hd.rows;
+  return ptLayers(parts).map(function(layer){
+    return {
+      key:layer.key,page:Math.floor(layer.index/capacity),slot:layer.index%capacity,
+      clip:layer.clip,transform:ptLayerTransform(parts,layer.key),base:hd.skinBases[layer.key]
+    };
+  });
+}
+function ptHdDraw(parts,layers,images){
+  var hd=PORTRAIT.hd,scale=hd.scale,w=PORTRAIT.cell[0]*scale,h=PORTRAIT.cell[1]*scale;
+  var cv=document.createElement("canvas"),layerCanvas=document.createElement("canvas");
+  cv.width=layerCanvas.width=w;cv.height=layerCanvas.height=h;
+  var ctx=cv.getContext("2d"),layerCtx=layerCanvas.getContext("2d",{willReadFrequently:true});
+  var pal=PORTRAIT.palettes;
+  var skin=parts.tone?parts.tone.split(",").map(Number):pal.skin[parts.skin]||pal.skin[0];
+  var hair=pal.hair[parts.hairColor]||pal.hair[0],eye=pal.eye[parts.eye]||pal.eye[0];
+  layers.forEach(function(layer,i){
+    var x=layer.slot%hd.columns*w,y=Math.floor(layer.slot/hd.columns)*h,clip=layer.clip*scale;
+    layerCtx.clearRect(0,0,w,h);
+    layerCtx.drawImage(images[i],x,y+clip,w,h-clip,0,clip,w,h-clip);
+    var pixels=layerCtx.getImageData(0,0,w,h),d=pixels.data;
+    var base=layer.base,tone=base&&base.map(function(v,c){return skin[c]/Math.max(1,v)});
+    var tintHair=parts.hairColor&&/^(back|hair|beard):/.test(layer.key);
+    for(var at=clip*w*4;at<d.length;at+=4){
+      var alpha=d[at+3];if(!alpha)continue;
+      var r=d[at],g=d[at+1],b=d[at+2];
+      if(alpha===253){
+        var light=(g-100)*.55;
+        d[at]=eye[0]+light;d[at+1]=eye[1]+light;d[at+2]=eye[2]+light;d[at+3]=255;
+      }else if(alpha===254){
+        if(tone){d[at]=r*tone[0];d[at+1]=g*tone[1];d[at+2]=b*tone[2]}
+        d[at+3]=255;
+      }else if(tintHair&&r<=b+16){
+        var strength=Math.min(1,(r+g+b)/125);
+        d[at]=r+hair[0]*strength;d[at+1]=g+hair[1]*strength;d[at+2]=b+hair[2]*strength;
+      }
+    }
+    layerCtx.putImageData(pixels,0,0);ptDrawLayer(ctx,layerCanvas,layer.transform,scale);
+  });
+  ptSnapPalette(ctx,w,h);
+  return cv.toDataURL();
+}
+function ptHdUrl(parts){
+  var key=ptKey(parts,false),pending=ptHdRenders.get(key);
+  if(pending)return pending;
+  var layers=ptHdLayers(parts);
+  pending=Promise.all(layers.map(function(layer){return ptHdPage(layer.page)})).then(function(images){
+    return ptHdDraw(parts,layers,images);
+  });
+  if(ptHdRenders.size>=12)ptHdRenders.delete(ptHdRenders.keys().next().value);
+  ptHdRenders.set(key,pending);
+  pending.catch(function(){
+    setTimeout(function(){if(ptHdRenders.get(key)===pending)ptHdRenders.delete(key)},3000);
+  });
+  return pending;
+}
+function ptShowHd(img,pending){
+  pending.then(function(url){img.classList.add("pt-hd");img.src=url},function(){});
+}
+// 游戏表型颜色落在自然肤色带，再掺入原有色相。过世人物或旧数据没有颜色时按文化选。
+var PT_RAMP=[[66,42,32],[104,68,48],[158,112,82],[200,158,128],[218,183,170]];
+function ptTone(hex){
+  if(!/^[0-9a-f]{6}$/i.test(hex||""))return null;
+  var g=[0,2,4].map(function(i){return parseInt(hex.substr(i,2),16)});
+  function lum(c){return .3*c[0]+.59*c[1]+.11*c[2]}
+  var f=Math.max(0,Math.min(1,(lum(g)-45)/200))*4,i=Math.min(3,Math.floor(f)),t=f-i,lo=PT_RAMP[i],hi=PT_RAMP[i+1];
+  var ramp=[0,1,2].map(function(c){return lo[c]+(hi[c]-lo[c])*t}),lr=lum(ramp),lg=lum(g)||1;
+  return ramp.map(function(v,c){return Math.round(v*.65+g[c]*lr/lg*.35)});
+}
+function portrait(look,id,size){
+  var thumb=size<=40,ratio=thumb?PORTRAIT.thumb[3]/PORTRAIT.thumb[2]:PORTRAIT.cell[1]/PORTRAIT.cell[0];
+  var img=el("img","pt");img.alt="";img.width=size;img.height=Math.round(size*ratio);img.src=PT_BLANK;
+  var parts=lookParts(look,id);
+  if(ptAtlas)img.src=portraitUrl(parts,thumb);else ptWait.push({img:img,parts:parts,thumb:thumb});
+  if(!thumb&&PORTRAIT.hd)ptShowHd(img,ptHdUrl(parts));
+  return img;
+}
+// 科技时代档 → 衣冠的时期(0 上古、1 青铜、2 铁器、3 中古、4 火药、5 近代、6 现代)；现代政体至少算近代
+function ptPeriod(tier,modern){var p=tier<=2?0:tier===3?1:tier===4?2:tier===5?3:tier===6?4:tier<=8?5:6;return modern?Math.max(5,p):p}
+function ptCiv(line){return line==="Youmu"?"nomad":line==="Arabic"?"arab":line==="Japan"?"jp":line==="Huaxia"||line==="Origins"||line===""?"hx":"west"}
+var PT_KINDS={emperor:["royal","court","commoner"],empress:["royal","lady","court","commoner"],
+  heir:["court","royal","commoner"],minister:["court","royal","commoner"],general:["armor","court","commoner"],
+  commoner:["commoner"],woman:["lady","commoner"]};
+function ptFits(g,sex){return g&&(g.sex==="any"||g.sex===sex)}
+function ptGarment(civ,period,want,sex,salt){
+  var kinds=PT_KINDS[want],W=PORTRAIT.wardrobe.body,best=null,score=-Infinity;
+  Object.keys(W).forEach(function(id){
+    var g=W[id],kind=kinds.indexOf(g.kind);
+    if(kind<0||!ptFits(g,sex)||g.civ!==civ&&g.civ!=="any"||g.period.indexOf("p"+period)<0)return;
+    var rank=(g.civ===civ?40:0)-kind*20-Math.abs(g.pref-period)*5+(g.sex===sex?12:0)+hashStr(id+salt)%3;
+    if(rank>score){best=id;score=rank}
+  });
+  return best;
+}
+function ptHatFits(g,sex,period){return ptFits(g,sex)&&g.period.indexOf("p"+period)>=0}
+function ptWear(p,slot,name){
+  var g=PORTRAIT.wardrobe[slot][name];
+  if(ptFits(g,p.sex))p[slot]=name;
+}
+function lookParts(look,id){
+  var a=String(look||"").split("|"),male=a[0]!=="f",sex=male?"m":"f",age=+a[1]||30;
+  var role=a[2]||"commoner",modern=a[4]==="1",tier=a[5]==null||a[5]===""?5:+a[5],wear=(a[6]||"").split(";");
+  var h=hashStr(id==null||id===""?look:id);
+  function roll(n,salt){return n>0?(h>>>salt)%n:0}
+  var civ=ptCiv(a[3]||""),period=ptPeriod(tier,modern),ruler=role==="emperor"||role==="king",old=age>=55;
+  var court=role==="heir"||role==="minister"||role==="governor",general=role==="general";
+  var want=ruler?(male?"emperor":"empress"):general?"general":court?(role==="heir"?"heir":"minister"):male?"commoner":"woman";
+  var W=PORTRAIT.wardrobe,styles=PORTRAIT.hairStyle[civ],qing=a[8]==="1"&&!modern&&period>=3&&period<=5&&(civ==="hx"||civ==="nomad");
+  var p={sex:sex,body:period===0?"hide":ptGarment(civ,period,want,sex,String(id)),hat:"none"};
+  var g=W.body[p.body];
+  if(g&&ptHatFits(W.hat[g.hat],sex,period)&&(ruler||W.hat[g.hat].kind!=="royal"))p.hat=g.hat;
+  if(!male&&ruler&&civ==="hx"&&period>=2&&period<=5&&!modern){p.body="zhaiyi";p.hat="fengguan"}
+  else if(!male&&ruler&&civ==="west"&&period>=2&&period<=5){p.body="gown";p.hat="crown"}
+  else if(male&&ruler&&qing){p.body="qing";p.hat="qing_hat"}
+  else if(male&&ruler&&civ==="hx"&&period>=3&&period<=4&&!modern){p.body="ming_royal";p.hat="yishan"}
+  else if(male&&ruler&&civ==="hx"&&modern){p.body="zhongshan";p.hat="peaked"}
+  else if(male&&ruler&&civ==="hx"&&period===5){p.body="zhou";p.hat="mianguan"}
+  if(qing&&court){p.body="ming";p.hat="qing_hat"}
+  if(general&&period>=6){p.body="field_jacket";p.hat="peaked"}
+  if(period>=5&&!qing&&male&&!court&&!general&&!ruler){
+    p.body={hx:"duangua",jp:period>=6?"zhongshan":"work_kimono",west:period>=6?"zhongshan":"jerkin",arab:"work_robe",nomad:"work_deel"}[civ];
+    p.hat=civ==="arab"?"keffiyeh":"none";
+  }
+  p.hair=male?(period>=5&&!qing?"short":styles[0]):period>=5?"loose_bun":styles[ruler?1:2];
+  var faces=PORTRAIT.faces[civ],options=faces[male?0:1];
+  p.head=male&&old?faces[2]:options[roll(options.length,5)];
+  if(!male){
+    p.beard="none";
+    if(roll(4,9)===0)ptWear(p,"hair","loose_bun");
+  }else if(age<25){
+    p.beard="none";
+  }else{
+    var beards=role==="general"?["none","moustache","boxed","none"]:
+      old?["none","goatee","moustache","long"]:["none","none","none","moustache","goatee"];
+    p.beard=beards[roll(beards.length,11)];
+  }
+  // 肤色、发色、瞳色：按文化给个范围，在范围里各人不同
+  var skins={hx:[0,1,1,2],nomad:[1,2,2,3],west:[0,0,1],arab:[2,2,3],jp:[0,1,1]}[civ];
+  p.skin=Math.min(PORTRAIT.palettes.skin.length-1,skins[roll(skins.length,13)]);
+  var hairs=civ==="west"?[0,1,1,2,3,4]:[0,0,0,1];
+  p.hairColor=Math.min(PORTRAIT.palettes.hair.length-1,hairs[roll(hairs.length,15)]);
+  var eyeColors=civ==="west"?[0,1,2,3,3,4]:[0,0,1];
+  p.eye=Math.min(PORTRAIT.palettes.eye.length-1,eyeColors[roll(eyeColors.length,17)]);
+  var tone=ptTone(a[7]);if(tone)p.tone=tone.join(",");
+  var nh=PORTRAIT.palettes.hair.length;
+  if(age>=65)p.hairColor=nh-1;else if(age>=50)p.hairColor=Math.max(0,nh-2);
+  var mark=roll(12,19);
+  p.mark=!male?(mark<4?"rouge":mark===5?"mole":"none"):
+    role==="general"&&mark<3?"scar":mark===4?"mole":mark===5&&p.beard==="none"&&age>=25?"stubble":"none";
+  // 君主自己买来换上的：盖过上面配的
+  ["body","hat","hair"].forEach(function(slot,i){if(wear[i])ptWear(p,slot,wear[i])});
+  return p;
+}
+
+const $=id=>document.getElementById(id);
+let current={...PORTRAIT.presets[0]},generation=0,showLayers=false;
+$('portrait').width=PORTRAIT.cell[0]*Math.max(1,Math.floor(256/PORTRAIT.cell[0]));$('portrait').height=$('portrait').width*PORTRAIT.cell[1]/PORTRAIT.cell[0];
+$('title').textContent='像素立绘 · '+PORTRAIT.cell.join('×')+' 原生网格';
+const guide=$('guide');guide.width=PORTRAIT.cell[0]*4;guide.height=PORTRAIT.cell[1]*4;
+const gx=guide.getContext('2d'),anchors=PORTRAIT.anchors||{};gx.strokeStyle='#65e4c7';gx.fillStyle='#65e4c7';gx.font='11px sans-serif';
+gx.beginPath();gx.moveTo(PORTRAIT.cell[0]*2+.5,0);gx.lineTo(PORTRAIT.cell[0]*2+.5,guide.height);gx.stroke();
+for(const [key,label] of [['eyes','眼线'],['neck','颈口'],['sole','脚底']]){const v=anchors[key];if(v==null)continue;const y=(Array.isArray(v)?v[1]:v)*4+.5;gx.beginPath();gx.moveTo(0,y);gx.lineTo(guide.width,y);gx.stroke();gx.fillText(label,4,y-3)}
+$('show-guide').onchange=()=>guide.hidden=!$('show-guide').checked;
+const labels={skin:['浅肤','暖肤','棕肤','深肤'],hairColor:['墨黑','深棕','栗棕','金棕','红棕','灰发','银发'],eye:['棕瞳','琥珀','绿瞳','蓝瞳','紫瞳']};
+async function sampleUrl(p){
+ if(location.protocol!=='file:')return ptHdUrl(p);
+ for(let attempt=0;attempt<300&&!ptAtlas;attempt++)await new Promise(resolve=>setTimeout(resolve,10));
+ if(!ptAtlas)throw Error('内嵌图集无法载入');
+ return portraitUrl(p,false);
+}
+function options(id,items,choice){$(id).replaceChildren(...items.map(([value,label])=>new Option(label,value)));if(items.some(([v])=>v===String(choice)))$(id).value=choice;else if(items.length)current[id]=$(id).value}
+function compatible(slot){return Object.entries(PORTRAIT.wardrobe[slot]).filter(([,g])=>g.sex===current.sex||g.sex==='any').map(([id,g])=>[id,g.name])}
+function controls(){
+ $('sex').value=current.sex;
+ options('body',compatible('body'),current.body);options('head',compatible('face'),current.head);options('hair',compatible('hair'),current.hair);options('hat',[['none','不戴帽'],...compatible('hat')],current.hat);
+ for(const key of ['skin','hairColor','eye'])options(key,labels[key].map((s,i)=>[String(i),s]),current[key]);
+}
+function clean(p){return {sex:p.sex,body:p.body,head:p.head,hair:p.hair,hat:p.hat,skin:+p.skin,hairColor:+p.hairColor,eye:+p.eye}}
+async function draw(){
+ const serial=++generation,p={...current};$('config').textContent=JSON.stringify(clean(p),null,2);$('status').textContent='正在合成…';$('status').classList.remove('error');
+ try{const url=await sampleUrl(p);if(serial!==generation)return;$('portrait').src=url;$('status').textContent='衣装、面部、前后发与冠帽已独立合成';if(showLayers)await layerGallery(p,serial)}catch(e){if(serial===generation){$('status').textContent='图层加载失败，请重新打开预览';$('status').classList.add('error')}}
+}
+async function layerGallery(p,serial){
+ const layers=ptHdLayers(p),images=location.protocol==='file:'?null:await Promise.all(layers.map(l=>ptHdPage(l.page)));if(serial!==generation)return;
+ $('gallery').replaceChildren(...layers.map((l,i)=>{const f=el('figure'),img=new Image();img.src=images?ptHdDraw(p,[l],[images[i]]):'layers/'+l.key.replaceAll(':','_')+'.png';img.width=PORTRAIT.cell[0]*Math.max(1,Math.floor(160/PORTRAIT.cell[0]));img.height=img.width*PORTRAIT.cell[1]/PORTRAIT.cell[0];f.append(img,el('figcaption',null,PORTRAIT.labels[l.key]+' · '+l.key));return f}));
+}
+async function presetGallery(){
+ const elements=await Promise.all(PORTRAIT.presets.map(async p=>{const f=el('figure'),img=new Image();img.src=await sampleUrl(p);img.width=PORTRAIT.cell[0]*Math.max(1,Math.floor(160/PORTRAIT.cell[0]));img.height=img.width*PORTRAIT.cell[1]/PORTRAIT.cell[0];f.append(img,el('figcaption',null,p.name));return f}));if(!showLayers)$('gallery').replaceChildren(...elements);
+}
+options('preset',PORTRAIT.presets.map((p,i)=>[String(i),p.name]),'0');
+$('preset').onchange=()=>{current={...PORTRAIT.presets[+$('preset').value]};controls();draw()};
+for(const id of ['sex','head','body','hair','hat','skin','hairColor','eye'])$(id).onchange=()=>{current[id]=['skin','hairColor','eye'].includes(id)?+$(id).value:$(id).value;controls();draw()};
+$('layers').onclick=()=>{showLayers=!showLayers;$('layers').textContent=showLayers?'查看配装组合':'查看独立图层';if(showLayers)draw();else presetGallery()};
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(clean(current),null,2)+'\n'],{type:'application/json'})),a=el('a');a.href=url;a.download='character.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+controls();draw();presetGallery();
+</script>
+</html>

@@ -1,0 +1,17 @@
+{
+  "source": "normal\\ming-master-v2-source.png",
+  "output": "normal\\ming-master.png",
+  "size": [
+    1024,
+    1536
+  ],
+  "resized": false,
+  "rgb_colors_changed": false,
+  "palette_reduced": false,
+  "alpha_threshold": 180,
+  "alpha_values": [
+    0,
+    255
+  ],
+  "detached_dust_pixels_removed": 2
+}

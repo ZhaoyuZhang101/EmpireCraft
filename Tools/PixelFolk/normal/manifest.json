@@ -1,0 +1,136 @@
+{
+  "status": "adult_layers_preview",
+  "selected_version": "normal-ming-v2",
+  "selection_basis": "User explicitly selected v2 as the visual master.",
+  "selected_source": "ming-master-v2-source.png",
+  "mode": "built-in image_gen",
+  "canvas": [
+    1024,
+    1536
+  ],
+  "proportions": "normal young adult standing illustration; chibi explicitly rejected",
+  "final": "ming-master.png",
+  "preview": "preview_ming-master.png",
+  "references": [
+    {
+      "role": "historical garment and plain black hat shape; not pose, age or rank badge",
+      "title": "故宫《紫禁城》2022年第1期，《衣冠虎豹——官员身上的虎》，第94页：明人绘官员常服像轴，济南市博物馆藏",
+      "url": "https://www.dpm.org.cn/Uploads/File/2022/01/10/u61dbe028aecce.pdf#page=11",
+      "local": "../sources/research/ming-costume-historical-reference.png"
+    },
+    {
+      "role": "user selected anime pixel art style",
+      "local": "../sources/style-v6/reference-02.webp"
+    },
+    {
+      "role": "user selected anime pixel art style",
+      "local": "../sources/style-v6/reference-03.webp"
+    },
+    {
+      "role": "costume reference",
+      "title": "唐圆领窄袖与幞头",
+      "url": "https://www.dpm.org.cn/collection/sculpture/229368.html"
+    },
+    {
+      "role": "costume reference",
+      "title": "明代冕服制度",
+      "url": "https://img.dpm.org.cn/Uploads/File/2019/11/25/u5ddbb3bf11c69.pdf#page=4"
+    },
+    {
+      "role": "costume reference",
+      "title": "唐巾、东坡巾及方巾",
+      "url": "https://www.shidianguji.com/book/HY7188/chapter/1lvuvsq72x72y"
+    },
+    {
+      "role": "costume reference",
+      "title": "清代补褂对襟和平袖",
+      "url": "https://www.sypm.org.cn/product_1/1161355420240990208.html"
+    },
+    {
+      "role": "costume reference",
+      "title": "罗马托加与罩袍",
+      "url": "https://www.metmuseum.org/art/collection/search/247105"
+    },
+    {
+      "role": "costume reference",
+      "title": "罗马斯托拉与披巾",
+      "url": "https://www.rom.on.ca/learn/resources/activity-wear-toga"
+    },
+    {
+      "role": "costume reference",
+      "title": "教皇三重冠与礼服",
+      "url": "https://ica.themorgan.org/manuscript/page/1/238229"
+    },
+    {
+      "role": "costume reference",
+      "title": "蒙古袍服",
+      "url": "https://www.metmuseum.org/exhibitions/listings/2010/khubilai-khan"
+    },
+    {
+      "role": "costume reference",
+      "title": "阿拔斯提拉兹织物",
+      "url": "https://www.metmuseum.org/art/collection/search/448298"
+    },
+    {
+      "role": "costume reference",
+      "title": "维京短袍、长裤、披风",
+      "url": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/clothes-and-jewellery/"
+    },
+    {
+      "role": "costume reference",
+      "title": "阿散蒂肯特织物及配件",
+      "url": "https://www.metmuseum.org/art/collection/search/314225"
+    },
+    {
+      "role": "four-sided cloth cap construction",
+      "title": "故宫学刊 2014 第 282 页，四方平定巾图",
+      "url": "https://img.dpm.org.cn/Uploads/File/2020/02/18/u5e4bb9f5a2628.pdf#page=3",
+      "local": "../sources/research/ming-pingding-line.png"
+    },
+    {
+      "role": "costume reference",
+      "title": "以杭州工艺美术博物馆藏明代布面甲为例的复原研究",
+      "url": "https://www.tandfonline.com/doi/full/10.1080/17416124.2024.2316985"
+    }
+  ],
+  "generations": [
+    {
+      "id": "normal-ming-v1",
+      "source": "ming-master-v1-source.png",
+      "prompt_file": "ming-master-v1.prompt.txt"
+    },
+    {
+      "id": "normal-ming-v2",
+      "source": "ming-master-v2-source.png",
+      "prompt_file": "ming-master-v2.prompt.txt"
+    }
+  ],
+  "limitations": [
+    "Equipment bonuses are prototype additive values for wardrobe and exported data. Game code is outside the task scope.",
+    "Historical sources inform shape and materials. Standing character art is an interpretation."
+  ],
+  "cleanup": {
+    "source": "normal\\ming-master-v2-source.png",
+    "output": "normal\\ming-master.png",
+    "size": [
+      1024,
+      1536
+    ],
+    "resized": false,
+    "rgb_colors_changed": false,
+    "palette_reduced": false,
+    "alpha_threshold": 180,
+    "alpha_values": [
+      0,
+      255
+    ],
+    "detached_dust_pixels_removed": 2
+  },
+  "wardrobe": "wardrobe.html",
+  "outfits": "outfits.json",
+  "accessories": "accessory_stats.json",
+  "production_prompt_set": "production_prompts.json",
+  "integration": "INTEGRATION.md",
+  "appearance_details": "preview_face_details.png",
+  "military_and_modern": "preview_uniforms.png"
+}

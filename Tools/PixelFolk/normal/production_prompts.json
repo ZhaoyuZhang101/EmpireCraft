@@ -1,0 +1,261 @@
+{
+  "mode": "built-in image_gen",
+  "master": "ming-master.png",
+  "generations": [
+    {
+      "id": "base-m",
+      "source": "sources/base-m.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nEdit the input. Remove hat, belt, robe, insignia, shoes. Keep the EXACT face, short dark hair and visible hands in place, preserving their colors. Uncover bare arms and legs in the same stance and fitted muted slate sleeveless undershirt and modest snug mid-thigh shorts. Hands hang at anatomical original anchors, bare toes front, toes reach original sole baseline. Modest neutral standing paper doll."
+    },
+    {
+      "id": "base-f",
+      "source": "sources/base-f.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nMake an adult female paper doll counterpart. Same anchors (face y197, chin y280, shoulders y335, wrists x327 and692 y830, sole y1520), same head size and front facing pose. Subtly feminine face and shoulders, gray-blue eyes, dark violet-black neat short hair pulled off face, bare arms, bare feet, muted slate modest fitted sleeveless undershirt and mid-thigh shorts. No other clothes, belt, props, or jewelry."
+    },
+    {
+      "id": "base-m-bald",
+      "source": "sources/base-m-bald.png",
+      "prompt": "Precisely edit input registered sprite on SAME 1024x1536 transparent canvas. Remove ONLY hair. Draw a bald clean smooth scalp in the same skin colors (head cranium y100..125, face eyes y197, chin y280), proportionate adult skull with smooth upper outline, ears and face geometry unchanged. Keep face, expression, eyes, lips, body, both hands and feet, sleeveless slate undershirt, shorts, every pixel below jaw and pose unchanged. No hair shadow, no hat, no background, no fog, crisp anime pixel illustration consistent with input. Native geometry."
+    },
+    {
+      "id": "base-f-bald",
+      "source": "sources/base-f-bald.png",
+      "prompt": "Precisely edit input registered sprite on SAME 1024x1536 transparent canvas. Remove ONLY hair. Draw a bald clean smooth scalp in the same skin colors (head cranium y100..125, face eyes y197, chin y280), proportionate adult skull with smooth upper outline, ears and face geometry unchanged. Keep face, expression, eyes, lips, body, both hands and feet, sleeveless slate undershirt, shorts, every pixel below jaw and pose unchanged. No hair shadow, no hat, no background, no fog, crisp anime pixel illustration consistent with input. Native geometry."
+    },
+    {
+      "id": "tang-m",
+      "source": "sources/tang-m.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nReplace outfit with a Tang adult civil official. Restrained black soft-foot futou with two separate cloth tails hanging behind head, no Ming wings. Purple Tang round collar right closing robe, small neck opening fitted to base of neck, sensible comparatively narrow sleeves, no Ming wide hanging cuffs, full but straight cloth drape, subtle woven medallions, dark Tang diexie leather belt with suspended small fittings. Black leather boots. Jade ivory slender hu tablet held pointing down near viewer-right hand, away from garment center. Distinguish this cut from Ming. Preserve skin, face, hand anchors and canvas."
+    },
+    {
+      "id": "qing-m",
+      "source": "sources/qing-m.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nReplace outfit with Qing adult civil official. Black winter court hat with red silk tassels, finial and peacock plume laid back. Stone blue FRONT OPENING short outer court coat with divided square crane badge, elbow-length broad straight outer sleeves over the blue long inner robe. Underlying rich blue Qing stand collar long robe, fitted sleeve ends with dark horseshoe cuffs and unobtrusive side slits. Clearly separate layers with coherent colors. Single strand amber court beads and tassel, no belt, black front-facing boots. Preserve all pose and anatomy."
+    },
+    {
+      "id": "rome-m",
+      "source": "sources/rome-m.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nReplace costume with Roman adult standing civic figure. White ivory toga with narrow purple border, carefully wrapped diagonal fabric layers passing over the wearer's left shoulder and around the torso over an ivory short tunic, not a monk's robe or tailored dress. Roman front-facing leather strap sandals with pale toes visible, green laurel circlet with leaves, no other ornament. Preserve exact anatomy and existing face."
+    },
+    {
+      "id": "tang-f",
+      "source": "sources/tang-f.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nCreate a Tang adult woman, same anchor geometry and pixel style. Front-facing standing. Dark high bun, fine gold hairpin, Tang light ivory cross-collar upper ru jacket with genuine asymmetric overlap (wearer's left lapel crossing on top to her right), full rose colored high-waisted long pleated skirt with tied light gold sash, soft green pibo draped over shoulders with separate small front loops and long tails behind arms, embroidered dark pink shoes visible at front. No body tilt, no dangling jewelry."
+    },
+    {
+      "id": "ming-f",
+      "source": "sources/ming-f.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nCreate a Ming adult woman, same anchors, front. Neat dark bun. Muted teal long-sleeved right-closing Ming ao jacket with ivory cross-lapel, jacket falls to upper hip, restrained floral detail; separately readable deep burgundy mamian skirt with broad smooth center face panel, pleats at the sides, subtle traditional hem band. Modest fabric silhouette, sewn construction. Dark embroidered shoes. No hat, cape or other ornament."
+    },
+    {
+      "id": "qing-f",
+      "source": "sources/qing-f.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nCreate a Qing adult woman, same anchors, face front. Distinct black liangbatou with wide transverse wings and a few delicate flowers, dark pulled-back hairstyle. Loose straight cut ankle-length lavender Qing Manchu robe (not fitted modern qipao) with rightward asymmetric fastening and small dark jade bindings, moderately narrow sleeves with practical edges, modest floral weave, dark embroidered Manchu shoes. No leg slit exposing skin. No necklace."
+    },
+    {
+      "id": "rome-f",
+      "source": "sources/rome-f.png",
+      "prompt": "Registered original pixel-art character asset, 1024x1536 portrait PNG, transparent background. Input is the accepted adult Ming sprite and exact template for pose, anatomy, size, pixel density, and coordinates. Preserve the front-facing eye-level posture, center x512, face eyes y197, chin y280, left and right wrists around (327,830) and (692,830), sole baseline y1520, legs/feet centers x404 and x595. Same adult Japanese game standing illustration, about 7.5 heads, square pixel clusters, upper-left cel light, thin dark outlines. Whole figure, no shadow/glow/text. Do not zoom, shift, stretch or change anatomy. All visible skin, hands and face stay at the same exact positions.\nCreate a Roman adult woman same exact anchors, front. Cool dark long hair over back, parted in front. Long ivory stola layered over a pale tunica with recognizable shoulder fastening, gold slim waist girdle, olive palla loosely wrapped across back and around shoulders, in front two small separate wraps with hands visible. Front-facing roman leather strap sandals. No crowns; small bronze necklace."
+    },
+    {
+      "id": "qing-inner",
+      "source": "sources/qing-inner.png",
+      "prompt": "Edit the input on exact same 1024x1536 transparent portrait canvas. Preserve native pixel style and exact body/face registration. Remove the stone blue outer coat, crane badge, and beads. Show the complete rich cobalt blue Qing inner robe (same stand collar, same skirt and hem, same narrow sleeves and separate charcoal horseshoe wrist cuffs). Simple blue silhouette, folds and traditional right closure. Keep exact existing head/hat/hands/boots/position. No belt. No background glow or shadow."
+    },
+    {
+      "id": "ming-clean",
+      "source": "sources/ming-clean.png",
+      "prompt": "Edit the input on exact same 1024x1536 transparent portrait canvas. Preserve native pixel style and exact body/face registration. Remove only jade belt, leaving fully painted continuous red traditional cloth under the former belt. Preserve waist width and folds around the waist, exact unchanged hands, color and collar; all other coordinates identical. No background glow or shadow."
+    },
+    {
+      "id": "hair-tied",
+      "source": "sources/hair-tied.png",
+      "prompt": "Edit the input on exact same 1024x1536 transparent portrait canvas. Preserve native pixel style and exact body/face registration. Remove hat and add only historically styled male dark hair: swept back from forehead into a small tied topknot near rear crown, well-defined natural hairline and small sideburns, no loose frontal modern bangs. Preserve exact face, eyes, brows and existing costume. Crop nothing. No background glow or shadow."
+    },
+    {
+      "id": "tang-f-clean",
+      "source": "sources/tang-f-clean.png",
+      "prompt": "Use case identity-preserve. Edit input, maintain EXACT 1024x1536 transparent canvas and all part coordinates. Remove the sage-green pibo entirely, draw a complete ivory jacket with both sleeves naturally down in the same pose, and finish every upper-sleeve/shoulder piece formerly obscured by green cloth. Keep full rose skirt, face, hair, hand positions and entire rest of figure identical. Remove gold sash, continue pink skirt at its waistband behind it. Crisp native Japanese anime pixel art. No shadow or glow."
+    },
+    {
+      "id": "accessories",
+      "source": "sources/accessories.png",
+      "prompt": "Use case stylized-concept. A production sprite sheet with EXACTLY four distinct isolated accessories, one centered in each quadrant of a square transparent 1024x1024 canvas. Top left at (256,256): one small vertical Ming-style pale ivory official identity plaque 牙牌 with warm etched trim and a charcoal silk cord; top right at (768,256): one burgundy embroidered drawstring incense sachet 香囊 with thin golden cord, plum blossom motifs and small tassel; bottom left at (256,768): one pair of polished rectangular bronze engraved garment fibula brooches linked by tiny chain, visually read as one small tasteful Roman cloak fastening; bottom right at (768,768): one thin horizontal plain dark gold and pale jade classical hairpin 玉簪 with tiny cloud head, no oversized decoration. Authentic decorative forms, cohesive sharp mature Japanese anime pixel illustration, deliberate fine square pixel clusters, thin dark navy contours, 3–4 cel shades, warm upper-left lighting matching the official portrait. Each item in its quadrant, occupies at most 240x240 area, generous transparent blank separation. Actually transparent background, no haze/floor/previews/labels/text/people/clothes/extra pieces. Four isolated foreground objects ready to crop by quadrant."
+    },
+    {
+      "id": "ming-emperor",
+      "source": "sources/ming-emperor.png",
+      "prompt": "Use case identity-preserve. Replace only costume of input, same 1024x1536 transparent sprite, same normal adult front-facing adult face, body scale, relaxed lowered hands (x327/692 y830) and front feet x405/595 at y1520. Chinese Ming imperial GUNMIAN ritual regalia, one frontal static portrait sprite, clearly different from Ming official. Design based on the Hongwu 26 ceremonial type as recorded in Da Ming Huidian. A tall black soft-gray ritual crown supporting flat front-to-back black rectangular board (dark outer upper surface, vermilion underside), exactly TWELVE evenly spaced hanging fine multicolor jade bead strands FROM THE FRONT EDGE ONLY, hanging to just below brow, leaving face visible in gaps; rear strands are obscured by head from straight front view. Golden small ear pendants, fine red fastening cord. No giant dragon crown/no winged wushamao/no gems on forehead. Black ink-blue cross-collared right-closing upper silk robe, white inner collar and big ceremonial sleeves drawn as hanging planar fabric with elegant straight drape. Twelve chapter emblem tradition: discreet sun and moon high shoulders, star triplet, mountain, dragon and pheasant woven on dark upper robe; rust-red muted vermilion lower ceremonial pleated skirt with small paired archaic motifs near hem. Ivory broad ritual waistband with narrow dark border, red fabric knee-covering trapezoid panel (bixi) with subdued gold mountain/flame/dragon motifs hanging at center, red ritual shoes visible. Keep black jacket/rust-red skirt, sash, bixi and red shoes legible as separate garments with clear color boundaries. NO later yellow Qing dragon robe, no armor or weapon. Upper-left fine cel pixel clusters, grown-up Japanese visual novel pixel style, no blur or dithering. True transparent background, no glow/shadow no text. Remain within canvas."
+    },
+    {
+      "id": "rome-f-clean",
+      "source": "sources/rome-f-clean.png",
+      "prompt": "Edit this same 1024x1536 full-body adult anime pixel sprite. Change only clothing by removing olive palla, bronze shoulder brooches, necklace and belt. Leave the ivory stola and underlying short-sleeved tunica: finish both shoulders and the fabric where the green mantle used to cover them. Exact same face, hair, hand, foot, scale and stance. Simple front-facing transparent isolated image. Keep all pixels outside clothing aligned, and clean native square pixel clusters."
+    },
+    {
+      "id": "pope-m",
+      "source": "sources/pope-m.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. Early 16th-century Latin Catholic pope, formal historically informed papal tiara with THREE gold circlets around a tall white crown, small cross finial and restrained rear infulae. Red shoulder-to-ankle brocade COPE clasped at upper chest, open in front, distinct ivory full-length alb beneath, sleeves separate from loose red mantle, simple red shoes. No staff, no halo, no logos. Young-adult fictional pope face slightly older than source, same face coordinates."
+    },
+    {
+      "id": "mongol-m",
+      "source": "sources/mongol-m.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. 13th century Mongol steppe court rider, narrow-sleeve deep teal cross-closing caftan with fine waist pleating and broad amber woven sash (informed by Yuan court braided-waist robe), warm light tan leather boots, dark trousers visible below below-knee coat. Small dark-brimmed pointed fur-edged hat. Two compact looped braids visible behind ears, dark neatly bound hair, no fantasy padded armor or weapons. Keep caftan visually separate from wide sash and boots."
+    },
+    {
+      "id": "abbasid-m",
+      "source": "sources/abbasid-m.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. 9th–10th century Abbasid-era Arab court scholar stylization. Black wrapped turban with neatly pleated fabric and small tail behind head, broad white linen ankle-length qamis and an open deep indigo long outer robe with fine pale embroidered tiraz-style bands near upper arms (stylized non-text geometry only). Tan soft closed shoes, thin muted woven sash at natural waist if visible. Avoid keffiyeh and modern clothing, fantasy jewels or armor. Both hands unobstructed."
+    },
+    {
+      "id": "viking-m",
+      "source": "sources/viking-m.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. 10th century Viking Age Scandinavian adult traveler. Muted reddish-brown wool knee-length gusseted long-sleeve tunic over dark slate wool trousers, puttees at shins, low brown leather turnshoes, leather belt, desaturated deep-green wool cloak over one shoulder closed by a single simple round bronze brooch. Neatly tied medium chestnut hair, limited beard. NO horned helmet, animal pelt, armor, weapons or oversized jewelry."
+    },
+    {
+      "id": "asante-m",
+      "source": "sources/asante-m.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. Asante-Akan man of distinction, 19th century Ghana, adult dark-brown skin and short tightly coiled black hair, retain precisely original adult skull size and face/hands/soles coordinates. Bright kente prestige cloth wrap with repeated narrow woven strip composition, golden and deep blue alternating geometric pattern, draped asymmetrically over one shoulder leaving other chest/shoulder and both hands free. Complete opaque garment covers from chest to below calf. Small traditional gold wrist and neck ornaments, Asante black sandals with small gold medallions. No horned, feathered or generic fantasy costume, no props. Modest adult standing pose."
+    },
+    {
+      "id": "mongol-hair",
+      "source": "sources/mongol-hair.png",
+      "prompt": "Use case identity-preserve. Input1 exact adult standing pixel-art registration template; replace costume only. Square crisp pixel clusters and native detail. 1024x1536 portrait transparent PNG with exact template pose, skull and face size, face eyes y197/chin280, center x512, front facing eye-level, lowered hands x327 and692 at wrist y830, soles y1520 at x405 and595. No shift, zoom, resize, no chibi, no background, no glow, no ground, labels or crops. Replace hat alone with the full uncovered dark haircut of a 13th century Mongol man, close neatly dressed top with two looped braids behind ears and clean front hairline, not a Qing queue, no shaved temple fantasy pattern. Keep front face geometry and all pixels of Ming robe unchanged. Hair fully visible; no hat."
+    },
+    {
+      "id": "pope-clean",
+      "source": "sources/pope-clean.png",
+      "prompt": "Edit this transparent portrait 1024x1536 exactly registered front-facing adult anime pixel sprite. Remove red cope completely, keep white alb full present: redraw white alb down to shoes, complete both long white sleeves and uncovered shoulders, no clasp. Keep exact hands, head, tiara and matching red shoes. Maintain original proportions, all placement, same crisp pixel clusters, no blur, no floor shadow or glow."
+    },
+    {
+      "id": "abbasid-clean",
+      "source": "sources/abbasid-clean.png",
+      "prompt": "Edit this transparent portrait 1024x1536 exactly registered front-facing adult anime pixel sprite. Remove blue outer coat and belt completely, draw complete natural white linen long tunic with visible full sleeves, all exact hands, head, turban and front shoes unchanged. Maintain original proportions, all placement, same crisp pixel clusters, no blur, no floor shadow or glow."
+    },
+    {
+      "id": "viking-clean",
+      "source": "sources/viking-clean.png",
+      "prompt": "Edit this transparent portrait 1024x1536 exactly registered front-facing adult anime pixel sprite. Remove green cloak and belt, draw complete chestnut wool knee-length tunic with long sleeves, natural garment shape and full right shoulder and arm in cloth. Preserve head, hands, trousers, leg wraps, and shoes exactly. Maintain original proportions, all placement, same crisp pixel clusters, no blur, no floor shadow or glow."
+    },
+    {
+      "id": "asante-base",
+      "source": "sources/asante-base.png",
+      "prompt": "Edit this transparent portrait 1024x1536 exactly registered front-facing adult anime pixel sprite. Remove all garments and jewelry. Preserve dark brown skin, facial identity, exact straight front body alignment and hair; wear a modest fitted slate sleeveless undershirt and close-fitting mid-thigh shorts plus bare feet. Maintain original proportions, all placement, same crisp pixel clusters, no blur, no floor shadow or glow."
+    },
+    {
+      "id": "ming-dao",
+      "source": "sources/ming-dao.png",
+      "prompt": "Use case identity-preserve. Edit selected v2 adult 1024x1536 anime pixel sprite. Preserve EXACT pose and alignment of all features, natural adult body, eye-level straight front, eye height y198, wrists y830, soles y1520. Replace clothing and headwear only. Ming scholar informal DAOPAO, cross-collared right-closing long robe in muted blue-gray, concealed inner side panels, matching cloth ties not official belt, no rank badge, thin ivory inner collar. Broad downward hanging and subtly rounded sleeves, natural waist fullness, clean sparse unpatterned fabric. Black square two-wall Dongpo jin scholar hat: inner square crown and a lower angular outer wall around it, no wings and no ornaments. Plain dark cloth shoes. Single character on genuinely transparent background, no floor shadow, no glow, fine pixel clusters, native scale, no text or props."
+    },
+    {
+      "id": "ming-dachang",
+      "source": "sources/ming-dachang.png",
+      "prompt": "Use case identity-preserve. Edit selected v2 adult 1024x1536 anime pixel sprite. Preserve EXACT pose and alignment of all features, natural adult body, eye-level straight front, eye height y198, wrists y830, soles y1520. Replace clothing and headwear only. Ming scholar casual layered outfit. Outer DACHANG: a roomy long muted blue-black wide-sleeved overgarment with LONG STRAIGHT BLACK PARALLEL BINDINGS DOWN THE OPEN FRONT (straight collar, symmetric open lapels), fine dark edge, NOT a cape, not a cross lapel or winged costume. Fully visible underneath a plain ivory crossover full-length robe with neat collar, simple waist tie. A black historical Ming Tang jin scholar headcloth, modest domed angled body with short soft rounded folds/ends, no official side wings/jewels. Plain dark shoes. Single character on genuinely transparent background, no floor shadow, no glow, fine pixel clusters, native scale, no text or props."
+    },
+    {
+      "id": "ming-casual",
+      "source": "sources/ming-casual.png",
+      "prompt": "Use case identity-preserve. Edit selected v2 adult 1024x1536 anime pixel sprite. Preserve EXACT pose and alignment of all features, natural adult body, eye-level straight front, eye height y198, wrists y830, soles y1520. Replace clothing and headwear only. Ming commoner's restrained informal round collar robe, medium warm taupe cotton fabric, compact sleeves, modest hem. Round collar right-closing with small overlapping panel at wearer's right, pale small inside collar, no rank badge, no embroidery, simple muted blue cloth belt. Hat is Ming FOUR-SIDED PINGDING FANGJIN (四方平定巾) dark flat-topped four-sided upright square cloth cap with folded angular corners and a clean flat front. No crown jewels, no round official top, no wings. Gray cloth footwear. Single character on genuinely transparent background, no floor shadow, no glow, fine pixel clusters, native scale, no text or props."
+    },
+    {
+      "id": "ming-inner",
+      "source": "sources/ming-inner.png",
+      "prompt": "Edit this front 1024x1536 adult anime pixel sprite preserving size, grayscale shoes, hat, face, and exact hands. Remove ONLY the open blue-black overgarment. Reveal the COMPLETE ivory underlying Ming cross-collar right-closing robe, full long sleeves with natural folds and narrow white ties, all original neck and waist positions. No floating pixels, background, shadow, no extra accessories. Exact original positioning and pixel style."
+    },
+    {
+      "id": "ming-pingding-v2",
+      "source": "sources/ming-pingding-v2.png",
+      "prompt": "Use case precise-object-edit. Input1 is the exact 1024x1536 edit target. Replace ONLY the strange dark angular hat with the historically documented plain Ming four-sided square cloth headpiece (四方平定巾, 方巾) in image2, a line reproduction from Sancai Tuhui in the Palace Museum journal. Match its upright nearly parallel side boundaries, simple gentle cloth-soft top horizontal line, slightly softened top corners and shallow bottom seam. Front view only, no visible large top plane. Fit comfortably against the head and forehead at exactly the original x512 center and same brim level y154; approximately 166-177px wide by 123-133px tall. Its top edge is no wider than the lower edge. Shape looks like a real worn black cloth cap: subtle texture and small edge folds, no big trapezoid/fan, no exaggerated cut-out side corners, no origami triangular panels, no center jewel, no piping, no wings. Restrained charcoal-black with indigo lighting and clean readable pixel shading. Preserve all parts of face, hair, clothing, body, pose, feet and all pixels below forehead. Full original canvas true transparency, no glow shadow or background."
+    },
+    {
+      "id": "age-middle-m",
+      "source": "sources/age-middle-m.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. A clean-shaven handsome mature man around 45. Add only subtle small horizontal forehead furrows, lower eyelid definition, fine eye corner folds, slightly stronger nasolabial and cheek modelling. Preserve exact eye contours, iris color, eyebrows, lips and jaw silhouette."
+    },
+    {
+      "id": "age-elder-m",
+      "source": "sources/age-elder-m.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. A clean-shaven dignified man around 70. Add controlled fine pixel clusters for three curved forehead lines, restrained crow's feet and under-eye lines, deeper natural smile folds, cheek planes, slightly fuller lower eyelids and a couple of small age spots. Keep eyes, brows, mouth and jaw silhouette exact."
+    },
+    {
+      "id": "age-middle-f",
+      "source": "sources/age-middle-f.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. A mature dignified woman around 45. Add only subtle fine shallow under-eye and forehead lines and cheek modelling. Preserve exact shapes of eyes, complexion family, eyebrow, lip, jaw and silhouette. Keep beautiful adult face palette."
+    },
+    {
+      "id": "age-elder-f",
+      "source": "sources/age-elder-f.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. A dignified spirited older woman around 70. Add natural, fine, restrained wrinkles to lower eyelids, forehead, eyes corners and nasolabial areas, slightly deeper cheek shadow. Keep exact eyes, eyebrows, lips and jaw shape; avoid caricature and sagging exaggerated facial changes."
+    },
+    {
+      "id": "beard-moustache",
+      "source": "sources/beard-moustache.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. Add only a dark, neatly trimmed thin two-part moustache just under the nose. Clear upper lip and mouth remain visible. No chin hair, no stubble."
+    },
+    {
+      "id": "beard-goatee",
+      "source": "sources/beard-goatee.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. Add only a distinct narrow dark tapered short pointed goatee starting below the lower lip, about thirty pixels length at chin scale, ends around y309, physically attached with smooth natural hairline. No moustache, no cheek hair; keep eyes and lips exactly."
+    },
+    {
+      "id": "beard-full",
+      "source": "sources/beard-full.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. Add only a substantial but neatly groomed dark short full beard with continuous sideburns, softly squared taper outside adult jaw and short connected moustache. Lips and mouth readable. Beard ends around y322. No new clothing or hairstyle."
+    },
+    {
+      "id": "beard-stubble",
+      "source": "sources/beard-stubble.png",
+      "prompt": "Use case identity-preserve. Edit this exact 1024x1536 transparent registered adult pixel character. Preserve coordinates, bald scalp, transparent margins, stand pose, head size, face skin color and all pixels outside expression/beard. Face centered x512 with eye line y197, chin y282. Changes below are only to face. Fine Japanese anime square pixel clusters, original upper-left lighting, no photorealism, blur, gradient cast, labels or glow. Add only a natural visibly stubbled shadow using tiny dark cool gray pixel pairs on upper lip, cheeks and chin. Five o'clock shadow, no long hairs, no moustache shape, sharp modest irregular hairline, exact face and mouth."
+    },
+    {
+      "id": "style-ming-army",
+      "source": "sources/style-ming-army.png",
+      "prompt": "Use case identity-preserve. Edit exact 1024x1536 transparent adult front-facing pixel game illustration. Keep exact head scale, center x512, eye y197 and chin y280, unchanged anatomy, hands at wrists around (327,830) and (692,830), vertically placed feet around x404,595, soles y1520. Fully front-facing eye-level including feet, original overall body proportions and confident natural pose. Change costume only. Late Ming officer standing military costume, close-fit practical front-opening dark navy fabric-covered BRIGANDINE, with orderly small exposed brass rivets defining hidden plates, red/burgundy narrow long-sleeve inner jacket, sectional dark thigh skirts either side of pale charcoal trousers. Under-layer sleeves and armor visibly DISTINCT colors. Compact slightly pointed iron Ming helmet with shallow visor outline and short cloth neck guard, no wings, no spikes, no Qing red tassel plume. Footwear sturdy dark leather boots to lower calf. A dark leather belt and modest understated buckle. No swords, weapons, shields or battlefield. Clear crisp hand-placed square pixel clusters matching input, thin dark contours and upper-left cel light. True transparent empty background, no halos, floor, text, extra person, or cropped shoes. Full figure on exact original canvas, no rescale."
+    },
+    {
+      "id": "style-modern-uniform",
+      "source": "sources/style-modern-uniform.png",
+      "prompt": "Use case identity-preserve. Edit exact 1024x1536 transparent adult front-facing pixel game illustration. Keep exact head scale, center x512, eye y197 and chin y280, unchanged anatomy, hands at wrists around (327,830) and (692,830), vertically placed feet around x404,595, soles y1520. Fully front-facing eye-level including feet, original overall body proportions and confident natural pose. Change costume only. Fictional 20th-century/modern army officer formal service dress, plain muted olive tailored single-breasted jacket, practical epaulettes and small neutral brass buttons, pale tan collared shirt and dark tie, dark charcoal trousers with clearly separable colors, shiny black front-facing shoes, black-brimmed olive service cap with small plain neutral diamond centered. No real-world flags, emblems, text, political insignia, weapons or camouflage. Crisp professional recognizably modern uniform. Clear crisp hand-placed square pixel clusters matching input, thin dark contours and upper-left cel light. True transparent empty background, no halos, floor, text, extra person, or cropped shoes. Full figure on exact original canvas, no rescale."
+    },
+    {
+      "id": "style-modern-suit",
+      "source": "sources/style-modern-suit.png",
+      "prompt": "Use case identity-preserve. Edit exact 1024x1536 transparent adult front-facing pixel game illustration. Keep exact head scale, center x512, eye y197 and chin y280, unchanged anatomy, hands at wrists around (327,830) and (692,830), vertically placed feet around x404,595, soles y1520. Fully front-facing eye-level including feet, original overall body proportions and confident natural pose. Change costume only. Modern business suit, charcoal blue well-tailored two-button blazer over ivory collared shirt and subdued burgundy necktie; clearly separate navy-gray modern straight trousers, black dress shoes facing front. Head with plain neat dark short hair and no hat. Dignified calm official appearance, no arms bent and no pocketed hands, no logos. Light slate pocket square. Clear crisp hand-placed square pixel clusters matching input, thin dark contours and upper-left cel light. True transparent empty background, no halos, floor, text, extra person, or cropped shoes. Full figure on exact original canvas, no rescale."
+    },
+    {
+      "id": "style-modern-casual",
+      "source": "sources/style-modern-casual.png",
+      "prompt": "Use case identity-preserve. Edit exact 1024x1536 transparent adult front-facing pixel game illustration. Keep exact head scale, center x512, eye y197 and chin y280, unchanged anatomy, hands at wrists around (327,830) and (692,830), vertically placed feet around x404,595, soles y1520. Fully front-facing eye-level including feet, original overall body proportions and confident natural pose. Change costume only. Modern daily clothes, olive green open bomber jacket with ribbed cuffs and hem over a light cream plain T-shirt fully visible in center, dark navy straight denim jeans, sand color simple low-top sneakers. Plain navy baseball cap with short frontal visor, no logo or text. Contemporary understated urban style, no combat gear. Clear crisp hand-placed square pixel clusters matching input, thin dark contours and upper-left cel light. True transparent empty background, no halos, floor, text, extra person, or cropped shoes. Full figure on exact original canvas, no rescale."
+    },
+    {
+      "id": "style-modern-female",
+      "source": "sources/style-modern-female.png",
+      "prompt": "Use case identity-preserve. Edit exact 1024x1536 transparent adult front-facing pixel game illustration. Keep exact head scale, center x512, eye y197 and chin y280, unchanged anatomy, hands at wrists around (327,830) and (692,830), vertically placed feet around x404,595, soles y1520. Fully front-facing eye-level including feet, original overall body proportions and confident natural pose. Change costume only. Modern adult female civil servant, understated charcoal navy single-breasted suit blazer open over a pale ivory round-neck blouse, smoke gray straight tailored trousers, simple dark low-heeled shoes, neat adult hairstyle. Full-body front exact arms relaxed down, not miniskirt or fashion pose, no bag or logo. Clear crisp hand-placed square pixel clusters matching input, thin dark contours and upper-left cel light. True transparent empty background, no halos, floor, text, extra person, or cropped shoes. Full figure on exact original canvas, no rescale."
+    },
+    {
+      "id": "style-ming-under",
+      "source": "sources/style-ming-under.png",
+      "prompt": "Use case identity-preserve. Edit original 1024x1536 exactly registered adult game paper doll. Remove dark navy brigandine and its waist belt, including hanging thigh armour plates. Reveal COMPLETE plain burgundy long-sleeve cross-collared tunic, hem near upper thighs. Preserve gray trousers, boots, helmet and all original pose and skin. No armor pixels below the neck, no weapons. No crop, resampling or scale changes. Exact same fine square pixel cel style, full frontal adult model, clean transparent background with no glow or floor."
+    },
+    {
+      "id": "style-uniform-under",
+      "source": "sources/style-uniform-under.png",
+      "prompt": "Use case identity-preserve. Edit original 1024x1536 exactly registered adult game paper doll. Remove olive dress jacket, paint complete pale tan long-sleeved button-up service shirt tucked into same trousers, exact matching black tie and hem, preserve hat, face, hands and shoes. No crop, resampling or scale changes. Exact same fine square pixel cel style, full frontal adult model, clean transparent background with no glow or floor."
+    },
+    {
+      "id": "style-suit-under",
+      "source": "sources/style-suit-under.png",
+      "prompt": "Use case identity-preserve. Edit only clothing. On the exact 1024x1536 adult front-facing registered transparent anime pixel sprite, remove charcoal blazer to reveal the complete tucked ivory white cuffed dress shirt, same burgundy necktie and same waistband. Keep exact trousers, shoes, skin, pose, native scale and hands. No other changes. Fine square pixel clusters, clean transparent background with no glow or floor."
+    },
+    {
+      "id": "style-casual-under",
+      "source": "sources/style-casual-under.png",
+      "prompt": "Use case identity-preserve. Edit original 1024x1536 exactly registered adult game paper doll. Remove olive bomber jacket, paint complete cream short-sleeved T-shirt, frame ends at exact same original waist, keep exact jeans, sneakers, dark cap, skin and pose. No crop, resampling or scale changes. Exact same fine square pixel cel style, full frontal adult model, clean transparent background with no glow or floor."
+    },
+    {
+      "id": "style-female-under",
+      "source": "sources/style-female-under.png",
+      "prompt": "Use case identity-preserve. Edit original 1024x1536 exactly registered adult game paper doll. Remove navy blazer, paint complete plain ivory short-sleeved blouse tucked into the same gray pants with same waistband and the same front-facing shoes. Keep exact face, hair, hand position. No crop, resampling or scale changes. Exact same fine square pixel cel style, full frontal adult model, clean transparent background with no glow or floor."
+    }
+  ]
+}

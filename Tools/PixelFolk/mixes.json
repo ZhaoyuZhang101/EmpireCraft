@@ -1,0 +1,10 @@
+[
+  {"id":"mix-tang-jade","name":"唐袍 × 玉带 × 月桂冠","body":"male","face_preset":"clear","hair":"short","hair_palette":"silver","iris_palette":"violet","items":["robe-tang-yuanling-purple-m","belt-ming-jade","shoes-rome-sandals","hat-rome-laurel","neck-qing-chaozhu"]},
+  {"id":"mix-ming-f","name":"补服 × 女底身 × 披帛","body":"female","face_preset":"gentle","hair":"long","hair_palette":"chestnut","iris_palette":"green","items":["robe-ming-bufu-red-m","belt-rome-gold","shoes-qing-boots","back-tang-pibo","outer-tang-pibo-front"]},
+  {"id":"mix-qing-inner","name":"蓝袍独穿 × 蹀躞带","body":"male","face_preset":"spirited","hair":"tied","hair_palette":"ink","iris_palette":"blue","items":["robe-qing-blue-m","belt-tang-diexie","shoes-rome-sandals","hat-ming-wusha"]},
+  {"id":"mix-toga-bugua","name":"托加 × 补褂 × 唐靴","body":"male","face_preset":"reserved","hair":"short","hair_palette":"violet","iris_palette":"rose","items":["robe-rome-toga-purple-m","outer-qing-bugua-m","belt-ming-jade","shoes-tang-boots"]},
+  {"id":"mix-ru-mingqun","name":"唐襦 × 明裙 × 玉带","body":"female","face_preset":"gentle","hair":"bun","hair_palette":"platinum","iris_palette":"violet","items":["robe-tang-ru-ivory-f","legs-ming-qun-burgundy-f","belt-ming-jade","shoes-qing-embroidered"]},
+  {"id":"mix-ao-tangqun","name":"明袄 × 唐裙 × 凉鞋","body":"female","face_preset":"clear","hair":"long","hair_palette":"navy","iris_palette":"amber","items":["robe-ming-ao-teal-f","legs-tang-qun-pink-f","belt-tang-diexie","shoes-rome-sandals"]},
+  {"id":"mix-qipao-pibo","name":"旗装 × 披帛 × 乌纱帽","body":"female","face_preset":"reserved","hair":"long","hair_palette":"silver","iris_palette":"green","items":["robe-qing-qizhuang-lavender-f","back-tang-pibo","outer-tang-pibo-front","belt-ming-sash","shoes-ming-zao","hat-ming-wusha"]},
+  {"id":"mix-stola-m","name":"斯托拉 × 男底身 × 明靴","body":"male","face_preset":"spirited","hair":"short","hair_palette":"chestnut","iris_palette":"blue","items":["robe-rome-stola-ivory-f","belt-ming-jade","shoes-ming-zao","hat-rome-laurel","neck-rome-bronze"]}
+]

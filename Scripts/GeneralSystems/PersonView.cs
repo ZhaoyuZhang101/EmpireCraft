@@ -178,9 +178,11 @@ public readonly struct PersonView
     // 才干：stewardship / warfare / intelligence / diplomacy
     public int Stat(string key)
     {
-        if (Body?.stats != null) return (int)Body.stats[key];
-        if (Record == null) return 0;
-        return key switch
+        // 终端君主戴着的佩饰的加成(见 TerminalHost.WornStat)：只在取数时加上，摘下就没了
+        int worn = EmpireCraft.Scripts.Terminal.TerminalHost.WornStat(Id, key);
+        if (Body?.stats != null) return (int)Body.stats[key] + worn;
+        if (Record == null) return worn;
+        return worn + key switch
         {
             "stewardship" => Record.stewardship,
             "warfare" => Record.warfare,

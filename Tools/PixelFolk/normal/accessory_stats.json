@@ -1,0 +1,24 @@
+{
+  "units": "additive prototype points",
+  "labels": {
+    "authority": "威望",
+    "charm": "魅力",
+    "composure": "沉着",
+    "prestige": "仪表"
+  },
+  "items": {
+    "charm-ming-yapai": {
+      "authority": 2
+    },
+    "charm-common-sachet": {
+      "charm": 1,
+      "composure": 1
+    },
+    "brooch-rome-fibula": {
+      "prestige": 1
+    },
+    "pin-common-jade": {
+      "charm": 1
+    }
+  }
+}

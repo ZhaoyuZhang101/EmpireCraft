@@ -7,7 +7,7 @@
     python Tools/IconForge/portrait_forge.py
     python Tools/IconForge/terminal_portraits.py
 """
-import base64, hashlib, io, json, os, re
+import base64, gzip, hashlib, io, json, os, re
 from PIL import Image, ImageChops
 from portrait_templates import DIRECTORY as TEMPLATE_DIRECTORY, validate_marks
 
@@ -21,6 +21,11 @@ BEGIN, END = '/*PORTRAIT-BEGIN*/', '/*PORTRAIT-END*/'
 MAX_PAGE_BYTES = 900 * 1024  # TerminalRelay.MaxReply
 GARMENT_NECK = (44, 37)
 GARMENT_SOLE = 134
+
+
+def page_fits_relay(data):
+    # TerminalRelay applies MaxReply after gzip negotiation and compression.
+    return len(data) <= MAX_PAGE_BYTES or len(gzip.compress(data, compresslevel=6, mtime=0)) <= MAX_PAGE_BYTES
 
 
 def garment_soles(parts, outfit):
@@ -211,7 +216,8 @@ def main():
             if len(text.encode('utf-8')) <= MAX_PAGE_BYTES:
                 break
         else:
-            raise SystemExit('Terminal/index.html exceeds TerminalRelay.MaxReply')
+            if not page_fits_relay(text.encode('utf-8')):
+                raise SystemExit('Terminal/index.html exceeds TerminalRelay.MaxReply after gzip')
     io.open(PAGE, 'w', encoding='utf-8', newline='').write(text)
     # 游戏服务端读取这份清单来开衣铺并计价。
     io.open(os.path.join(ROOT, 'Terminal', 'wardrobe.json'), 'w', encoding='utf-8', newline='\n').write(

@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "javascript_syntax": true,
+  "browser": "Chrome headless",
+  "real_render_variants": 44,
+  "png_export_nonempty": true,
+  "native_canvas": [
+    1254,
+    1254
+  ],
+  "screenshot": "preview_editor.png"
+}

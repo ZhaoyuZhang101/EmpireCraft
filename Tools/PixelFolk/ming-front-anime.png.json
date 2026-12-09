@@ -1,0 +1,17 @@
+{
+  "source": "Tools\\PixelFolk\\sources\\style-v3\\ming-front-anime-v5-raw.png",
+  "output": "Tools\\PixelFolk\\ming-front-anime.png",
+  "size": [
+    1254,
+    1254
+  ],
+  "resized": false,
+  "rgb_colors_changed": false,
+  "palette_reduced": false,
+  "alpha_threshold": 180,
+  "alpha_values": [
+    0,
+    255
+  ],
+  "detached_dust_pixels_removed": 0
+}

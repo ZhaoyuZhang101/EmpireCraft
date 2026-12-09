@@ -1,0 +1,98 @@
+[
+  {
+    "id": "mix-jade",
+    "body": "male",
+    "name": "明补服 · 月桂冠与小饰品",
+    "hair": "tied",
+    "items": [
+      "shoes-ming-zao",
+      "robe-ming-bufu-red-m",
+      "belt-ming-jade",
+      "hat-rome-laurel",
+      "charm-ming-yapai",
+      "brooch-rome-fibula"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "mix-indigo",
+    "body": "male",
+    "name": "靛蓝便袍 · 玉带香囊与发簪",
+    "hair": "tied",
+    "items": [
+      "robe-ming-casual-m",
+      "belt-ming-jade",
+      "shoes-ming-gray-cloth",
+      "charm-common-sachet",
+      "pin-common-jade"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "fabric_palette": "indigo"
+  },
+  {
+    "id": "mix-mongol-m",
+    "body": "male",
+    "name": "蒙古 · 松绿袍与环辫",
+    "hair": "braid",
+    "items": [
+      "shoes-mongol-pair",
+      "robe-mongol-deel-m",
+      "legs-mongol-trousers",
+      "belt-mongol-woven"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "fabric_palette": "pine"
+  },
+  {
+    "id": "mix-abbasid-m",
+    "body": "male",
+    "name": "阿拔斯 · 栗色长衣与缠头",
+    "hair": "short",
+    "items": [
+      "shoes-abbasid-pair",
+      "robe-abbasid-qamis-m",
+      "hat-abbasid-formal"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "fabric_palette": "chestnut"
+  },
+  {
+    "id": "mix-viking-m",
+    "body": "male",
+    "name": "维京 · 靛蓝短袍与腿部裹布",
+    "hair": "tied",
+    "items": [
+      "shoes-norse-pair",
+      "robe-norse-tunic-m",
+      "legs-norse-trousers",
+      "belt-norse-leather"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "fabric_palette": "indigo"
+  },
+  {
+    "id": "mix-pope-m",
+    "body": "male",
+    "name": "西方 · 白色礼衣与铜扣",
+    "hair": "short",
+    "items": [
+      "shoes-pope-pair",
+      "robe-pope-alb-m",
+      "brooch-rome-fibula"
+    ],
+    "face_preset": "clear",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "fabric_palette": "original"
+  }
+]

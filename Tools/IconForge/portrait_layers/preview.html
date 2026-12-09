@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日漫像素立绘 · 分层配装</title>
+<style>
+:root{color-scheme:dark;font-family:"Microsoft YaHei",sans-serif;background:#171b18;color:#edf1eb}*{box-sizing:border-box}body{margin:0}main{max-width:1160px;margin:auto;padding:24px}h1{font-size:24px;margin:0 0 8px}p{color:#bac5bc;line-height:1.6}.layout{display:grid;grid-template-columns:340px 1fr;gap:28px}.stage{background:#282e28;display:flex;align-items:flex-end;justify-content:center;min-height:600px}.stage img,.gallery img{image-rendering:pixelated;max-width:100%;height:auto;display:block}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}.controls label{display:grid;gap:6px}select,button{font:inherit;padding:10px;border:1px solid #526253;border-radius:5px;background:#29332b;color:inherit}button{cursor:pointer}.wide{grid-column:1/-1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101610;padding:14px;border-radius:5px;margin:0}.gallery{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:24px}.gallery figure{margin:0;background:#222b24;padding:8px}.gallery figcaption{font-size:12px;line-height:1.6;text-align:center}.status{font-size:13px;min-height:20px;color:#c7d8c9}.error{color:#ffafa0}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:1fr}.stage{min-height:0}.stage img{width:224px}.gallery{grid-template-columns:repeat(3,1fr)}}
+</style>
+<main>
+<h1 id="title">像素立绘 · 分层配装</h1>
+<p>独立选择衣装、发型和面部。换衣保留面容与发型；所有图层共用同一画布和颈口位置。</p>
+<div class="layout"><div class="stage"><div style="position:relative"><img id="portrait" alt="当前配装立绘" width="280" height="640"><canvas id="guide" hidden style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas></div></div>
+<div class="controls">
+<label class="wide">已配置角色<select id="preset"></select></label>
+<label>版型<select id="sex"><option value="m">男版</option><option value="f">女版</option></select></label>
+<label>面部<select id="head"></select></label><label>衣装<select id="body"></select></label><label>发型<select id="hair"></select></label><label>冠帽<select id="hat"></select></label><label>肤色<select id="skin"></select></label><label>发色<select id="hairColor"></select></label><label>瞳色<select id="eye"></select></label>
+<button id="export">导出当前角色配置</button><button id="layers">查看独立图层</button>
+<label class="wide"><span><input type="checkbox" id="show-guide"> 显示面部中轴、眼线与颈口</span></label>
+<div id="status" class="status wide" role="status"></div><pre id="config" class="wide"></pre>
+</div></div><div id="gallery" class="gallery"></div>
+</main>
+<script>
+var BASE=location.pathname.slice(0,location.pathname.lastIndexOf('/'));
+function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+/*PARTS*/
+/*RUNTIME*/
+const $=id=>document.getElementById(id);
+let current={...PORTRAIT.presets[0]},generation=0,showLayers=false;
+$('portrait').width=PORTRAIT.cell[0]*Math.max(1,Math.floor(256/PORTRAIT.cell[0]));$('portrait').height=$('portrait').width*PORTRAIT.cell[1]/PORTRAIT.cell[0];
+$('title').textContent='像素立绘 · '+PORTRAIT.cell.join('×')+' 原生网格';
+const guide=$('guide');guide.width=PORTRAIT.cell[0]*4;guide.height=PORTRAIT.cell[1]*4;
+const gx=guide.getContext('2d'),anchors=PORTRAIT.anchors||{};gx.strokeStyle='#65e4c7';gx.fillStyle='#65e4c7';gx.font='11px sans-serif';
+gx.beginPath();gx.moveTo(PORTRAIT.cell[0]*2+.5,0);gx.lineTo(PORTRAIT.cell[0]*2+.5,guide.height);gx.stroke();
+for(const [key,label] of [['eyes','眼线'],['neck','颈口'],['sole','脚底']]){const v=anchors[key];if(v==null)continue;const y=(Array.isArray(v)?v[1]:v)*4+.5;gx.beginPath();gx.moveTo(0,y);gx.lineTo(guide.width,y);gx.stroke();gx.fillText(label,4,y-3)}
+$('show-guide').onchange=()=>guide.hidden=!$('show-guide').checked;
+const labels={skin:['浅肤','暖肤','棕肤','深肤'],hairColor:['墨黑','深棕','栗棕','金棕','红棕','灰发','银发'],eye:['棕瞳','琥珀','绿瞳','蓝瞳','紫瞳']};
+async function sampleUrl(p){
+ if(location.protocol!=='file:')return ptHdUrl(p);
+ for(let attempt=0;attempt<300&&!ptAtlas;attempt++)await new Promise(resolve=>setTimeout(resolve,10));
+ if(!ptAtlas)throw Error('内嵌图集无法载入');
+ return portraitUrl(p,false);
+}
+function options(id,items,choice){$(id).replaceChildren(...items.map(([value,label])=>new Option(label,value)));if(items.some(([v])=>v===String(choice)))$(id).value=choice;else if(items.length)current[id]=$(id).value}
+function compatible(slot){return Object.entries(PORTRAIT.wardrobe[slot]).filter(([,g])=>g.sex===current.sex||g.sex==='any').map(([id,g])=>[id,g.name])}
+function controls(){
+ $('sex').value=current.sex;
+ options('body',compatible('body'),current.body);options('head',compatible('face'),current.head);options('hair',compatible('hair'),current.hair);options('hat',[['none','不戴帽'],...compatible('hat')],current.hat);
+ for(const key of ['skin','hairColor','eye'])options(key,labels[key].map((s,i)=>[String(i),s]),current[key]);
+}
+function clean(p){return {sex:p.sex,body:p.body,head:p.head,hair:p.hair,hat:p.hat,skin:+p.skin,hairColor:+p.hairColor,eye:+p.eye}}
+async function draw(){
+ const serial=++generation,p={...current};$('config').textContent=JSON.stringify(clean(p),null,2);$('status').textContent='正在合成…';$('status').classList.remove('error');
+ try{const url=await sampleUrl(p);if(serial!==generation)return;$('portrait').src=url;$('status').textContent='衣装、面部、前后发与冠帽已独立合成';if(showLayers)await layerGallery(p,serial)}catch(e){if(serial===generation){$('status').textContent='图层加载失败，请重新打开预览';$('status').classList.add('error')}}
+}
+async function layerGallery(p,serial){
+ const layers=ptHdLayers(p),images=location.protocol==='file:'?null:await Promise.all(layers.map(l=>ptHdPage(l.page)));if(serial!==generation)return;
+ $('gallery').replaceChildren(...layers.map((l,i)=>{const f=el('figure'),img=new Image();img.src=images?ptHdDraw(p,[l],[images[i]]):'layers/'+l.key.replaceAll(':','_')+'.png';img.width=PORTRAIT.cell[0]*Math.max(1,Math.floor(160/PORTRAIT.cell[0]));img.height=img.width*PORTRAIT.cell[1]/PORTRAIT.cell[0];f.append(img,el('figcaption',null,PORTRAIT.labels[l.key]+' · '+l.key));return f}));
+}
+async function presetGallery(){
+ const elements=await Promise.all(PORTRAIT.presets.map(async p=>{const f=el('figure'),img=new Image();img.src=await sampleUrl(p);img.width=PORTRAIT.cell[0]*Math.max(1,Math.floor(160/PORTRAIT.cell[0]));img.height=img.width*PORTRAIT.cell[1]/PORTRAIT.cell[0];f.append(img,el('figcaption',null,p.name));return f}));if(!showLayers)$('gallery').replaceChildren(...elements);
+}
+options('preset',PORTRAIT.presets.map((p,i)=>[String(i),p.name]),'0');
+$('preset').onchange=()=>{current={...PORTRAIT.presets[+$('preset').value]};controls();draw()};
+for(const id of ['sex','head','body','hair','hat','skin','hairColor','eye'])$(id).onchange=()=>{current[id]=['skin','hairColor','eye'].includes(id)?+$(id).value:$(id).value;controls();draw()};
+$('layers').onclick=()=>{showLayers=!showLayers;$('layers').textContent=showLayers?'查看配装组合':'查看独立图层';if(showLayers)draw();else presetGallery()};
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(clean(current),null,2)+'\n'],{type:'application/json'})),a=el('a');a.href=url;a.download='character.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+controls();draw();presetGallery();
+</script>
+</html>

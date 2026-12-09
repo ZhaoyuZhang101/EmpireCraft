@@ -1,0 +1,720 @@
+{
+  "version": 2,
+  "canvas": [
+    1254,
+    1254
+  ],
+  "order": [
+    "back",
+    "body",
+    "eyes",
+    "nose",
+    "mouth",
+    "brows",
+    "legs",
+    "shoes",
+    "robe",
+    "outer",
+    "belt",
+    "neck",
+    "hair",
+    "hat",
+    "hand"
+  ],
+  "assets": {
+    "eyes-common-almond": {
+      "slot": "eyes",
+      "path": "items/eyes-common-almond.png",
+      "bbox": [
+        556,
+        163,
+        700,
+        204
+      ],
+      "iris_mask": "native/masks/iris-almond.png"
+    },
+    "mouth-common-neutral": {
+      "slot": "mouth",
+      "path": "items/mouth-common-neutral.png",
+      "bbox": [
+        619,
+        235,
+        638,
+        238
+      ]
+    },
+    "nose-common-small": {
+      "slot": "nose",
+      "path": "items/nose-common-small.png",
+      "bbox": [
+        623,
+        211,
+        633,
+        223
+      ]
+    },
+    "eyes-common-soft": {
+      "slot": "eyes",
+      "path": "items/eyes-common-soft.png",
+      "bbox": [
+        556,
+        162,
+        700,
+        204
+      ],
+      "iris_mask": "native/masks/iris-soft.png"
+    },
+    "mouth-common-subtle_smile": {
+      "slot": "mouth",
+      "path": "items/mouth-common-subtle_smile.png",
+      "bbox": [
+        615,
+        228,
+        641,
+        232
+      ]
+    },
+    "eyes-common-focused": {
+      "slot": "eyes",
+      "path": "items/eyes-common-focused.png",
+      "bbox": [
+        556,
+        175,
+        700,
+        204
+      ],
+      "iris_mask": "native/masks/iris-focused.png"
+    },
+    "mouth-common-neutral-firm": {
+      "slot": "mouth",
+      "path": "items/mouth-common-neutral-firm.png",
+      "bbox": [
+        615,
+        238,
+        641,
+        241
+      ]
+    },
+    "eyes-common-relaxed_narrow": {
+      "slot": "eyes",
+      "path": "items/eyes-common-relaxed_narrow.png",
+      "bbox": [
+        556,
+        173,
+        700,
+        204
+      ],
+      "iris_mask": "native/masks/iris-relaxed_narrow.png"
+    },
+    "mouth-common-reserved": {
+      "slot": "mouth",
+      "path": "items/mouth-common-reserved.png",
+      "bbox": [
+        620,
+        238,
+        636,
+        241
+      ]
+    },
+    "brows-common-fine_straight": {
+      "slot": "brows",
+      "path": "items/brows-common-fine_straight.png",
+      "bbox": [
+        561,
+        147,
+        695,
+        155
+      ],
+      "palette_role": "brows"
+    },
+    "brows-common-soft_arc": {
+      "slot": "brows",
+      "path": "items/brows-common-soft_arc.png",
+      "bbox": [
+        561,
+        142,
+        695,
+        157
+      ],
+      "palette_role": "brows"
+    },
+    "brows-common-sword": {
+      "slot": "brows",
+      "path": "items/brows-common-sword.png",
+      "bbox": [
+        557,
+        141,
+        699,
+        162
+      ],
+      "palette_role": "brows"
+    },
+    "brows-common-low_straight": {
+      "slot": "brows",
+      "path": "items/brows-common-low_straight.png",
+      "bbox": [
+        567,
+        149,
+        689,
+        156
+      ],
+      "palette_role": "brows"
+    },
+    "brows-common-thick_straight": {
+      "slot": "brows",
+      "path": "items/brows-common-thick_straight.png",
+      "bbox": [
+        560,
+        142,
+        696,
+        154
+      ],
+      "palette_role": "brows"
+    },
+    "brows-common-willow": {
+      "slot": "brows",
+      "path": "items/brows-common-willow.png",
+      "bbox": [
+        559,
+        137,
+        696,
+        154
+      ],
+      "palette_role": "brows"
+    },
+    "hair-common-short": {
+      "slot": "hair",
+      "path": "items/hair-common-short.png",
+      "bbox": [
+        513,
+        36,
+        737,
+        266
+      ],
+      "palette_role": "hair"
+    },
+    "hair-common-tied": {
+      "slot": "hair",
+      "path": "items/hair-common-tied.png",
+      "bbox": [
+        532,
+        19,
+        724,
+        277
+      ],
+      "palette_role": "hair"
+    },
+    "hair-common-bun": {
+      "slot": "hair",
+      "path": "items/hair-common-bun.png",
+      "bbox": [
+        527,
+        13,
+        724,
+        278
+      ],
+      "palette_role": "hair"
+    },
+    "back-common-long-hair": {
+      "slot": "back",
+      "path": "items/back-common-long-hair.png",
+      "bbox": [
+        424,
+        180,
+        830,
+        633
+      ],
+      "palette_role": "hair"
+    },
+    "hair-common-long": {
+      "slot": "hair",
+      "path": "items/hair-common-long.png",
+      "bbox": [
+        484,
+        50,
+        768,
+        310
+      ],
+      "palette_role": "hair"
+    },
+    "robe-ming-bufu-red-m": {
+      "slot": "robe",
+      "path": "items/robe-ming-bufu-red-m.png",
+      "bbox": [
+        353,
+        275,
+        896,
+        1120
+      ],
+      "name": "明 · 仙鹤补服",
+      "belt_anchor_y": 550,
+      "belt_span": 242,
+      "cut_revision": "loose-v2"
+    },
+    "belt-tang-diexie": {
+      "slot": "belt",
+      "path": "items/belt-tang-diexie.png",
+      "bbox": [
+        548,
+        538,
+        705,
+        568
+      ],
+      "name": "唐 · 蹀躞带",
+      "anchor_y": 550,
+      "width_span": 147
+    },
+    "hand-tang-hu": {
+      "slot": "hand",
+      "path": "items/hand-tang-hu.png",
+      "bbox": [
+        724,
+        724,
+        758,
+        934
+      ],
+      "name": "唐 · 笏"
+    },
+    "robe-tang-yuanling-purple-m": {
+      "slot": "robe",
+      "path": "items/robe-tang-yuanling-purple-m.png",
+      "bbox": [
+        343,
+        275,
+        913,
+        1124
+      ],
+      "name": "唐 · 紫圆领袍",
+      "belt_anchor_y": 550,
+      "belt_span": 240,
+      "cut_revision": "loose-v2"
+    },
+    "hat-tang-futou": {
+      "slot": "hat",
+      "path": "items/hat-tang-futou.png",
+      "bbox": [
+        539,
+        17,
+        716,
+        177
+      ],
+      "name": "唐 · 幞头",
+      "hair_mode": "covered"
+    },
+    "back-tang-futou-ties": {
+      "slot": "back",
+      "path": "items/back-tang-futou-ties.png",
+      "bbox": [
+        532,
+        238,
+        722,
+        302
+      ],
+      "name": "唐 · 幞头后带",
+      "requires_hat": "hat-tang-futou"
+    },
+    "shoes-tang-boots": {
+      "slot": "shoes",
+      "path": "items/shoes-tang-boots.png",
+      "bbox": [
+        524,
+        1060,
+        729,
+        1220
+      ],
+      "name": "唐 · 乌皮靴",
+      "hide_feet_y": 1060
+    },
+    "belt-ming-jade": {
+      "slot": "belt",
+      "path": "items/belt-ming-jade.png",
+      "bbox": [
+        541,
+        538,
+        712,
+        568
+      ],
+      "name": "明 · 玉带",
+      "anchor_y": 550,
+      "width_span": 167
+    },
+    "hat-ming-wusha": {
+      "slot": "hat",
+      "path": "items/hat-ming-wusha.png",
+      "bbox": [
+        448,
+        10,
+        806,
+        185
+      ],
+      "name": "明 · 乌纱帽",
+      "hair_mode": "covered"
+    },
+    "shoes-ming-zao": {
+      "slot": "shoes",
+      "path": "items/shoes-ming-zao.png",
+      "bbox": [
+        520,
+        1060,
+        734,
+        1215
+      ],
+      "name": "明 · 皂靴",
+      "hide_feet_y": 1060
+    },
+    "outer-qing-horsehoof-cuffs": {
+      "slot": "outer",
+      "path": "items/outer-qing-horsehoof-cuffs.png",
+      "bbox": [
+        438,
+        598,
+        816,
+        666
+      ],
+      "name": "清 · 马蹄袖"
+    },
+    "robe-qing-blue-m": {
+      "slot": "robe",
+      "path": "items/robe-qing-blue-m.png",
+      "bbox": [
+        432,
+        275,
+        820,
+        1150
+      ],
+      "name": "清 · 蓝袍",
+      "belt_anchor_y": 550,
+      "belt_span": 235,
+      "cut_revision": "loose-v2"
+    },
+    "neck-qing-chaozhu": {
+      "slot": "neck",
+      "path": "items/neck-qing-chaozhu.png",
+      "bbox": [
+        558,
+        315,
+        696,
+        705
+      ],
+      "name": "清 · 朝珠"
+    },
+    "outer-qing-bugua-m": {
+      "slot": "outer",
+      "path": "items/outer-qing-bugua-m.png",
+      "bbox": [
+        443,
+        299,
+        813,
+        923
+      ],
+      "name": "清 · 石青仙鹤补褂",
+      "cut_revision": "loose-v2"
+    },
+    "hat-qing-nuanmao": {
+      "slot": "hat",
+      "path": "items/hat-qing-nuanmao.png",
+      "bbox": [
+        512,
+        6,
+        777,
+        193
+      ],
+      "name": "清 · 暖帽顶珠花翎",
+      "hair_mode": "covered"
+    },
+    "shoes-qing-boots": {
+      "slot": "shoes",
+      "path": "items/shoes-qing-boots.png",
+      "bbox": [
+        524,
+        1060,
+        730,
+        1219
+      ],
+      "name": "清 · 黑靴",
+      "hide_feet_y": 1060
+    },
+    "robe-rome-toga-purple-m": {
+      "slot": "robe",
+      "path": "items/robe-rome-toga-purple-m.png",
+      "bbox": [
+        510,
+        290,
+        752,
+        1030
+      ],
+      "name": "罗马 · 紫边托加",
+      "belt_anchor_y": 550,
+      "belt_span": 189,
+      "body_overlay": "bodies/male-roman-skin.png"
+    },
+    "hat-rome-laurel": {
+      "slot": "hat",
+      "path": "items/hat-rome-laurel.png",
+      "bbox": [
+        529,
+        68,
+        729,
+        170
+      ],
+      "name": "罗马 · 月桂冠",
+      "hair_mode": "crown"
+    },
+    "shoes-rome-sandals": {
+      "slot": "shoes",
+      "path": "items/shoes-rome-sandals.png",
+      "bbox": [
+        518,
+        1070,
+        737,
+        1220
+      ],
+      "name": "罗马 · 凉鞋"
+    },
+    "belt-tang-sash": {
+      "slot": "belt",
+      "path": "items/belt-tang-sash.png",
+      "bbox": [
+        565,
+        538,
+        687,
+        568
+      ],
+      "name": "唐 · 金色裙带",
+      "anchor_y": 550,
+      "width_span": 118
+    },
+    "back-tang-pibo": {
+      "slot": "back",
+      "path": "items/back-tang-pibo.png",
+      "bbox": [
+        408,
+        307,
+        846,
+        982
+      ],
+      "name": "唐 · 披帛后层"
+    },
+    "outer-tang-pibo-front": {
+      "slot": "outer",
+      "path": "items/outer-tang-pibo-front.png",
+      "bbox": [
+        454,
+        307,
+        793,
+        535
+      ],
+      "name": "唐 · 披帛前层"
+    },
+    "robe-tang-ru-ivory-f": {
+      "slot": "robe",
+      "path": "items/robe-tang-ru-ivory-f.png",
+      "bbox": [
+        464,
+        275,
+        789,
+        659
+      ],
+      "name": "唐 · 交领襦",
+      "belt_anchor_y": 510,
+      "belt_span": 118,
+      "tuck_under_skirt": true
+    },
+    "legs-tang-qun-pink-f": {
+      "slot": "legs",
+      "path": "items/legs-tang-qun-pink-f.png",
+      "bbox": [
+        428,
+        516,
+        832,
+        1157
+      ],
+      "name": "唐 · 粉色襦裙",
+      "over_shoes": true,
+      "waist_y": 491,
+      "waist_span": 1
+    },
+    "shoes-tang-embroidered": {
+      "slot": "shoes",
+      "path": "items/shoes-tang-embroidered.png",
+      "bbox": [
+        527,
+        1152,
+        726,
+        1216
+      ],
+      "name": "唐 · 绣鞋"
+    },
+    "belt-ming-sash": {
+      "slot": "belt",
+      "path": "items/belt-ming-sash.png",
+      "bbox": [
+        565,
+        538,
+        690,
+        568
+      ],
+      "name": "明 · 金色束带",
+      "anchor_y": 550,
+      "width_span": 121
+    },
+    "robe-ming-ao-teal-f": {
+      "slot": "robe",
+      "path": "items/robe-ming-ao-teal-f.png",
+      "bbox": [
+        459,
+        274,
+        794,
+        668
+      ],
+      "name": "明 · 青袄",
+      "belt_anchor_y": 510,
+      "belt_span": 121
+    },
+    "legs-ming-qun-burgundy-f": {
+      "slot": "legs",
+      "path": "items/legs-ming-qun-burgundy-f.png",
+      "bbox": [
+        428,
+        518,
+        828,
+        1157
+      ],
+      "name": "明 · 绛色马面裙",
+      "over_shoes": true,
+      "waist_y": 487,
+      "waist_span": 1
+    },
+    "shoes-ming-embroidered": {
+      "slot": "shoes",
+      "path": "items/shoes-ming-embroidered.png",
+      "bbox": [
+        528,
+        1152,
+        726,
+        1219
+      ],
+      "name": "明 · 绣鞋"
+    },
+    "robe-qing-qizhuang-lavender-f": {
+      "slot": "robe",
+      "path": "items/robe-qing-qizhuang-lavender-f.png",
+      "bbox": [
+        454,
+        275,
+        799,
+        1133
+      ],
+      "name": "清 · 紫色旗装",
+      "belt_anchor_y": 550,
+      "belt_span": 170
+    },
+    "hat-qing-liangbatou": {
+      "slot": "hat",
+      "path": "items/hat-qing-liangbatou.png",
+      "bbox": [
+        443,
+        11,
+        810,
+        156
+      ],
+      "name": "清 · 两把头",
+      "hair_mode": "liangbatou"
+    },
+    "shoes-qing-embroidered": {
+      "slot": "shoes",
+      "path": "items/shoes-qing-embroidered.png",
+      "bbox": [
+        529,
+        1152,
+        724,
+        1224
+      ],
+      "name": "清 · 平底绣鞋"
+    },
+    "belt-rome-gold": {
+      "slot": "belt",
+      "path": "items/belt-rome-gold.png",
+      "bbox": [
+        567,
+        540,
+        687,
+        568
+      ],
+      "name": "罗马 · 金色束带",
+      "anchor_y": 550,
+      "width_span": 116
+    },
+    "back-rome-palla": {
+      "slot": "back",
+      "path": "items/back-rome-palla.png",
+      "bbox": [
+        434,
+        296,
+        817,
+        946
+      ],
+      "name": "罗马 · 帕拉披帛"
+    },
+    "outer-rome-palla-front": {
+      "slot": "outer",
+      "path": "items/outer-rome-palla-front.png",
+      "bbox": [
+        475,
+        296,
+        776,
+        445
+      ],
+      "name": "罗马 · 披帛肩层"
+    },
+    "robe-rome-stola-ivory-f": {
+      "slot": "robe",
+      "path": "items/robe-rome-stola-ivory-f.png",
+      "bbox": [
+        460,
+        290,
+        793,
+        1135
+      ],
+      "name": "罗马 · 斯托拉",
+      "belt_anchor_y": 500,
+      "belt_span": 116,
+      "body_overlay": "bodies/female-roman-skin.png"
+    },
+    "neck-rome-bronze": {
+      "slot": "neck",
+      "path": "items/neck-rome-bronze.png",
+      "bbox": [
+        589,
+        295,
+        666,
+        330
+      ],
+      "name": "罗马 · 铜项链"
+    }
+  },
+  "bodies": {
+    "male": "bodies/male.png",
+    "female": "bodies/female.png"
+  },
+  "anchors": {
+    "axis_x": 627.5,
+    "skull_top": 64,
+    "chin_y": 267,
+    "eyes_y": 181,
+    "brows_y": 150,
+    "neck_y": 300,
+    "waist_y": 550,
+    "wrists_y": 650,
+    "crotch_y": 663,
+    "soles_y": 1214
+  },
+  "body_overlays": {
+    "roman": {
+      "male": "bodies/male-roman-skin.png",
+      "female": "bodies/female-roman-skin.png"
+    }
+  },
+  "art_status": "legacy_chibi_proportions_rejected",
+  "replacement_master": "normal/ming-master.png"
+}

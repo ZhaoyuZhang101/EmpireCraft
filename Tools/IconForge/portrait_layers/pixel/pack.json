@@ -1,0 +1,588 @@
+{
+  "version": 1,
+  "name": "原生像素 · 成年日漫",
+  "cell": [
+    64,
+    160
+  ],
+  "hdScale": 4,
+  "thumb": [
+    18,
+    14,
+    28,
+    42
+  ],
+  "palette": [
+    [
+      25,
+      24,
+      32
+    ],
+    [
+      39,
+      38,
+      48
+    ],
+    [
+      61,
+      59,
+      73
+    ],
+    [
+      86,
+      82,
+      96
+    ],
+    [
+      157,
+      105,
+      79
+    ],
+    [
+      211,
+      155,
+      120
+    ],
+    [
+      240,
+      195,
+      154
+    ],
+    [
+      246,
+      226,
+      183
+    ],
+    [
+      255,
+      241,
+      209
+    ],
+    [
+      121,
+      81,
+      35
+    ],
+    [
+      169,
+      111,
+      35
+    ],
+    [
+      216,
+      167,
+      55
+    ],
+    [
+      245,
+      204,
+      88
+    ],
+    [
+      84,
+      46,
+      49
+    ],
+    [
+      135,
+      61,
+      56
+    ],
+    [
+      185,
+      91,
+      70
+    ],
+    [
+      48,
+      55,
+      67
+    ],
+    [
+      77,
+      91,
+      117
+    ],
+    [
+      116,
+      132,
+      155
+    ],
+    [
+      33,
+      61,
+      62
+    ],
+    [
+      53,
+      99,
+      100
+    ],
+    [
+      96,
+      145,
+      140
+    ],
+    [
+      100,
+      100,
+      100
+    ],
+    [
+      163,
+      160,
+      162
+    ]
+  ],
+  "anchors": {
+    "crown": [
+      32,
+      27
+    ],
+    "chin": [
+      32,
+      44
+    ],
+    "neck": [
+      32,
+      47
+    ],
+    "shoulders": 46,
+    "waist": 76,
+    "sole": 150,
+    "eyes": 37.5
+  },
+  "layers": [
+    {
+      "id": "head:anime_young",
+      "name": "清朗成年男",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        8,
+        130,
+        225,
+        420
+      ],
+      "sourceAnchor": [
+        116,
+        145
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.077586,
+      "skin": "warm",
+      "pupils": [
+        [
+          29,
+          37
+        ],
+        [
+          34,
+          37
+        ]
+      ]
+    },
+    {
+      "id": "head:anime_mature",
+      "name": "沉稳成年男",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        248,
+        128,
+        472,
+        420
+      ],
+      "sourceAnchor": [
+        360,
+        139
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.07563,
+      "skin": "warm",
+      "pupils": [
+        [
+          29,
+          37
+        ],
+        [
+          34,
+          37
+        ]
+      ]
+    },
+    {
+      "id": "head:anime_woman",
+      "name": "端雅成年女",
+      "sex": "f",
+      "source": "source.png",
+      "crop": [
+        494,
+        130,
+        711,
+        420
+      ],
+      "sourceAnchor": [
+        602,
+        145
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.077586,
+      "skin": "warm",
+      "pupils": [
+        [
+          29,
+          37
+        ],
+        [
+          34,
+          37
+        ]
+      ]
+    },
+    {
+      "id": "hat:anime_yishan",
+      "name": "乌纱翼善冠",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        729,
+        128,
+        958,
+        328
+      ],
+      "sourceAnchor": [
+        844,
+        257
+      ],
+      "targetAnchor": [
+        32,
+        33
+      ],
+      "scale": 0.077586,
+      "clip": 27
+    },
+    {
+      "id": "hair:anime_topknot",
+      "name": "束发",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        6,
+        550,
+        232,
+        855
+      ],
+      "sourceAnchor": [
+        116,
+        640
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.077586,
+      "widthScale": 1.125,
+      "faceOpening": [
+        [
+          [
+            27,
+            35
+          ],
+          [
+            37,
+            35
+          ],
+          [
+            37,
+            39
+          ],
+          [
+            35,
+            43
+          ],
+          [
+            29,
+            43
+          ],
+          [
+            27,
+            39
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "hair:anime_short",
+      "name": "利落短发",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        241,
+        615,
+        480,
+        855
+      ],
+      "sourceAnchor": [
+        360,
+        652
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.077586,
+      "widthScale": 1.125,
+      "faceOpening": [
+        [
+          [
+            27,
+            35
+          ],
+          [
+            37,
+            35
+          ],
+          [
+            37,
+            39
+          ],
+          [
+            35,
+            43
+          ],
+          [
+            29,
+            43
+          ],
+          [
+            27,
+            39
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "hair:anime_bun",
+      "name": "盘髻垂发",
+      "sex": "f",
+      "source": "source.png",
+      "crop": [
+        493,
+        580,
+        717,
+        878
+      ],
+      "sourceAnchor": [
+        602,
+        650
+      ],
+      "targetAnchor": [
+        32,
+        27
+      ],
+      "scale": 0.077586,
+      "widthScale": 1.125,
+      "faceOpening": [
+        [
+          [
+            27,
+            35
+          ],
+          [
+            37,
+            35
+          ],
+          [
+            37,
+            39
+          ],
+          [
+            35,
+            43
+          ],
+          [
+            29,
+            43
+          ],
+          [
+            27,
+            39
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "back:anime_bun",
+      "name": "盘髻后发",
+      "sex": "f",
+      "source": "source.png",
+      "crop": [
+        730,
+        598,
+        949,
+        880
+      ],
+      "sourceAnchor": [
+        844,
+        650
+      ],
+      "targetAnchor": [
+        32,
+        29
+      ],
+      "scale": 0.12
+    },
+    {
+      "id": "body:anime_dragon:m",
+      "name": "明黄团龙袍",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        0,
+        998,
+        241,
+        1561
+      ],
+      "sourceAnchor": [
+        116,
+        1011
+      ],
+      "targetAnchor": [
+        32,
+        40
+      ],
+      "scale": 0.20446,
+      "skinRegions": [
+        [
+          24,
+          1244,
+          62,
+          1303
+        ],
+        [
+          181,
+          1244,
+          220,
+          1303
+        ]
+      ],
+      "kind": "royal",
+      "hat": "anime_yishan"
+    },
+    {
+      "id": "body:anime_plain:m",
+      "name": "青灰交领常服",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        241,
+        998,
+        482,
+        1561
+      ],
+      "sourceAnchor": [
+        360,
+        1011
+      ],
+      "targetAnchor": [
+        32,
+        40
+      ],
+      "scale": 0.20446,
+      "skinRegions": [
+        [
+          269,
+          1232,
+          307,
+          1296
+        ],
+        [
+          425,
+          1232,
+          460,
+          1296
+        ]
+      ],
+      "kind": "commoner",
+      "hat": "none"
+    },
+    {
+      "id": "body:anime_armor:m",
+      "name": "玄朱札甲",
+      "sex": "m",
+      "source": "source.png",
+      "crop": [
+        482,
+        998,
+        724,
+        1561
+      ],
+      "sourceAnchor": [
+        602,
+        1011
+      ],
+      "targetAnchor": [
+        32,
+        40
+      ],
+      "scale": 0.20446,
+      "skinRegions": [
+        [
+          504,
+          1228,
+          538,
+          1294
+        ],
+        [
+          668,
+          1228,
+          703,
+          1294
+        ]
+      ],
+      "kind": "armor",
+      "hat": "none"
+    },
+    {
+      "id": "body:anime_court:f",
+      "name": "青朱女官服",
+      "sex": "f",
+      "source": "source.png",
+      "crop": [
+        724,
+        998,
+        965,
+        1561
+      ],
+      "sourceAnchor": [
+        844,
+        1019
+      ],
+      "targetAnchor": [
+        32,
+        40
+      ],
+      "scale": 0.20755,
+      "skinRegions": [
+        [
+          809,
+          1180,
+          871,
+          1230
+        ]
+      ],
+      "kind": "court",
+      "hat": "none"
+    }
+  ]
+}

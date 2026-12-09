@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "日漫像素 · 成年版",
+  "cell": [112, 256],
+  "hdScale": 4,
+  "thumb": [34, 22, 44, 62],
+  "anchors": {"crown": [56, 32], "chin": [56, 60], "neck": [56, 66], "shoulders": 70, "waist": 113, "sole": 244},
+  "layers": [
+    {"id": "head:anime_young", "name": "清朗成年男", "sex": "m", "source": "source.png", "crop": [50, 45, 263, 355], "sourceAnchor": [157, 62], "targetAnchor": [56, 32], "scale": 0.124, "skin": "warm", "eyes": [[94, 168, 139, 193], [172, 168, 216, 193]]},
+    {"id": "head:anime_mature", "name": "沉稳成年男", "sex": "m", "source": "source.png", "crop": [364, 45, 578, 355], "sourceAnchor": [471, 62], "targetAnchor": [56, 32], "scale": 0.124, "skin": "warm", "eyes": [[408, 168, 453, 193], [486, 168, 530, 193]]},
+    {"id": "head:anime_woman", "name": "端雅成年女", "sex": "f", "source": "source.png", "crop": [678, 50, 892, 345], "sourceAnchor": [784, 71], "targetAnchor": [56, 32], "scale": 0.132, "skin": "warm", "eyes": [[720, 171, 768, 199], [799, 171, 847, 199]]},
+    {"id": "hat:anime_yishan", "name": "乌纱翼善冠", "sex": "m", "source": "source.png", "crop": [951, 45, 1247, 330], "sourceAnchor": [1097, 205], "targetAnchor": [56, 42], "scale": 0.124, "clip": 44},
+    {"id": "hair:anime_topknot", "name": "束发", "sex": "m", "source": "source.png", "crop": [48, 405, 270, 705], "sourceAnchor": [157, 475], "targetAnchor": [56, 32], "scale": 0.124},
+    {"id": "hair:anime_short", "name": "利落短发", "sex": "m", "source": "source.png", "crop": [348, 450, 600, 710], "sourceAnchor": [471, 476], "targetAnchor": [56, 32], "scale": 0.124},
+    {"id": "hair:anime_bun", "name": "盘髻垂发", "sex": "f", "source": "source.png", "crop": [663, 422, 906, 730], "sourceAnchor": [784, 485], "targetAnchor": [56, 32], "scale": 0.132},
+    {"id": "back:anime_bun", "name": "盘髻后发", "sex": "f", "source": "source.png", "crop": [984, 405, 1211, 775], "sourceAnchor": [1097, 460], "targetAnchor": [56, 32], "scale": 0.132},
+    {"id": "body:anime_dragon:m", "name": "明黄团龙袍", "sex": "m", "source": "source.png", "crop": [21, 794, 291, 1254], "sourceAnchor": [157, 809], "targetAnchor": [56, 64], "scale": 0.40909, "skinRegions": [[82, 982, 113, 1046], [204, 981, 234, 1046]], "kind": "royal", "hat": "anime_yishan"},
+    {"id": "body:anime_plain:m", "name": "青灰交领常服", "sex": "m", "source": "source.png", "crop": [365, 794, 573, 1254], "sourceAnchor": [471, 809], "targetAnchor": [56, 64], "scale": 0.40909, "skinRegions": [[391, 979, 420, 1046], [525, 974, 551, 1038]], "kind": "commoner", "hat": "none"},
+    {"id": "body:anime_armor:m", "name": "玄朱札甲", "sex": "m", "source": "source.png", "crop": [662, 794, 902, 1254], "sourceAnchor": [784, 809], "targetAnchor": [56, 64], "scale": 0.40909, "skinRegions": [[694, 981, 730, 1044], [849, 979, 881, 1042]], "kind": "armor", "hat": "none"},
+    {"id": "body:anime_court:f", "name": "青朱女官服", "sex": "f", "source": "source.png", "crop": [967, 794, 1248, 1254], "sourceAnchor": [1097, 809], "targetAnchor": [56, 64], "scale": 0.40909, "skinRegions": [[1088, 925, 1135, 959]], "kind": "court", "hat": "none"}
+  ]
+}

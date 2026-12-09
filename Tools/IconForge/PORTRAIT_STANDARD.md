@@ -29,7 +29,11 @@
 
 ## 图层与图集
 
+新日漫像素素材的独立 PNG、配装配置和预览在 [`portrait_layers/`](portrait_layers/README.md)。该素材包使用独立的 112×256 逻辑画布；新增部件按各自素材包的锚点绘制。
+
 图层顺序为后发、底身、脸、衣着、面纹、胡须、前发、冠帽。完整服饰已包含姿势所需的手和鞋，底身在缺少服饰时显示。衣领叠在脖子前。长发分前后层，冠帽可在 `HAT_CLIP` 指定压住帽檐以上的前发，或用 `all` 同时收起前后发。
+
+以上锚点用于源图层。终端合成时以颈根 `(44, 37)` 为中心，将脸、前后发、面纹、胡须和冠帽整组放大到 1.08 倍，再下移 2 格，使头身比例接近 6.5 头身并缩短下巴到衣领的距离。衣身保持原坐标。参数由 `portrait_forge.py` 的 `HEAD_FIT` 生成到 `headFit`，大小图集共用同一变换；衣装对位配置的位移在此之后叠加。
 
 `portrait_art.png` 每行十格，`portrait_art.json` 的序号从左上角的零开始。图格名示例为 `body:ming:m`、`body:ming:f`、`hat:yishan`、`hair:taregami` 和 `back:taregami`。Alpha 0 为空白，255 为普通像素，254 标记可换肤色的脸、颈和手，253 标记瞳孔。页面合成时保留原画的明暗，并将这些像素换成角色的肤色、瞳色。
 
@@ -59,3 +63,5 @@
    ```
 
 打包会生成 `Terminal/portraits.png`、`portrait_parts.json` 和供服务端计价的 `Terminal/wardrobe.json`，并把小图集与高清分片索引嵌入 `Terminal/index.html`。打包脚本会核对小图集的 Alpha 标记，并检查页面和各高清分片是否符合终端中继的大小上限。
+
+页面超过 900 KiB 时按 `TerminalRelay` 的 gzip 压缩后体积检查，需要支持 gzip 协商的大厅；高清图片分片仍按原始文件体积检查。

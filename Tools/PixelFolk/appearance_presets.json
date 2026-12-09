@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "status": "legacy_reference_only",
+  "display_context": "small_number_of_characters_in_detail_and_official_UI",
+  "style_references": [
+    "sources/style-v6/reference-01.webp",
+    "sources/style-v6/reference-02.webp",
+    "sources/style-v6/reference-03.webp",
+    "sources/style-v6/reference-04.webp"
+  ],
+  "defaults": {
+    "face_preset": "clear",
+    "iris_palette": "amber",
+    "hair_palette": "ink",
+    "eyebrow_palette": "follow_hair"
+  },
+  "face_presets": [
+    {
+      "id": "clear",
+      "name": "清秀",
+      "eyes": "almond",
+      "brows": "fine_straight",
+      "mouth": "neutral"
+    },
+    {
+      "id": "gentle",
+      "name": "温和",
+      "eyes": "soft",
+      "brows": "soft_arc",
+      "mouth": "subtle_smile"
+    },
+    {
+      "id": "spirited",
+      "name": "英气",
+      "eyes": "focused",
+      "brows": "sword",
+      "mouth": "neutral-firm"
+    },
+    {
+      "id": "reserved",
+      "name": "冷淡",
+      "eyes": "relaxed_narrow",
+      "brows": "low_straight",
+      "mouth": "reserved"
+    }
+  ],
+  "eyebrows": [
+    {
+      "id": "fine_straight",
+      "name": "细平眉"
+    },
+    {
+      "id": "soft_arc",
+      "name": "柔弧眉"
+    },
+    {
+      "id": "sword",
+      "name": "剑眉"
+    },
+    {
+      "id": "low_straight",
+      "name": "低平眉"
+    },
+    {
+      "id": "thick_straight",
+      "name": "粗平眉"
+    },
+    {
+      "id": "willow",
+      "name": "柳叶眉"
+    }
+  ],
+  "iris_palettes": [
+    {
+      "id": "brown",
+      "name": "棕",
+      "ramp": [
+        "#483143",
+        "#8c594c",
+        "#c78b69"
+      ]
+    },
+    {
+      "id": "amber",
+      "name": "琥珀",
+      "ramp": [
+        "#553645",
+        "#b87942",
+        "#edc276"
+      ]
+    },
+    {
+      "id": "blue",
+      "name": "灰蓝",
+      "ramp": [
+        "#343958",
+        "#6487af",
+        "#adcedc"
+      ]
+    },
+    {
+      "id": "green",
+      "name": "青绿",
+      "ramp": [
+        "#304551",
+        "#58958a",
+        "#a5cfb8"
+      ]
+    },
+    {
+      "id": "violet",
+      "name": "紫",
+      "ramp": [
+        "#483552",
+        "#8b6ca5",
+        "#c5a3d7"
+      ]
+    },
+    {
+      "id": "rose",
+      "name": "玫红",
+      "ramp": [
+        "#57324f",
+        "#ab6089",
+        "#e6a3c2"
+      ]
+    }
+  ],
+  "hair_palettes": [
+    {
+      "id": "ink",
+      "name": "墨黑",
+      "ramp": [
+        "#242638",
+        "#3d4159",
+        "#60647e",
+        "#9495af"
+      ]
+    },
+    {
+      "id": "chestnut",
+      "name": "栗棕",
+      "ramp": [
+        "#3e2c3e",
+        "#70464c",
+        "#a57160",
+        "#cfa184"
+      ]
+    },
+    {
+      "id": "navy",
+      "name": "深蓝",
+      "ramp": [
+        "#222c4c",
+        "#3b527c",
+        "#637faf",
+        "#a1b5d5"
+      ]
+    },
+    {
+      "id": "violet",
+      "name": "蓝紫",
+      "ramp": [
+        "#30294c",
+        "#585580",
+        "#8581b1",
+        "#beb0d8"
+      ]
+    },
+    {
+      "id": "silver",
+      "name": "银灰",
+      "ramp": [
+        "#494959",
+        "#7d8293",
+        "#b9bdc7",
+        "#e9e8e3"
+      ]
+    },
+    {
+      "id": "platinum",
+      "name": "白金",
+      "ramp": [
+        "#73667a",
+        "#aca0a2",
+        "#d9d1b9",
+        "#f6eed2"
+      ]
+    }
+  ],
+  "recolor_rules": {
+    "iris": "Recolor only iris-ramp masks. Preserve pupil, sclera, lashes and specular highlights.",
+    "hair": "Use named ramp masks shared by front and back hair; preserve outline contrast.",
+    "eyebrows": "Follow hair by default using its dark tones, with optional independent palette.",
+    "preset": "A preset supplies defaults only; every feature may be overridden independently."
+  },
+  "art_manifest": "catalog.json",
+  "custom_colors": "iris_palette and hair_palette accept #RRGGBB as well as the six preset IDs",
+  "art_status": "legacy_chibi_proportions_rejected",
+  "replacement_master": "normal/ming-master.png"
+}

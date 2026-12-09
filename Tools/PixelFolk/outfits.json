@@ -1,0 +1,128 @@
+[
+  {
+    "id": "tang-m",
+    "name": "唐 · 幞头紫袍",
+    "body": "male",
+    "face_preset": "clear",
+    "hair": "tied",
+    "iris_palette": "amber",
+    "hair_palette": "ink",
+    "items": [
+      "back-tang-futou-ties",
+      "robe-tang-yuanling-purple-m",
+      "belt-tang-diexie",
+      "shoes-tang-boots",
+      "hat-tang-futou",
+      "hand-tang-hu"
+    ]
+  },
+  {
+    "id": "ming-m",
+    "name": "明 · 乌纱仙鹤补服",
+    "body": "male",
+    "face_preset": "clear",
+    "hair": "tied",
+    "iris_palette": "amber",
+    "hair_palette": "ink",
+    "items": [
+      "robe-ming-bufu-red-m",
+      "belt-ming-jade",
+      "shoes-ming-zao",
+      "hat-ming-wusha"
+    ]
+  },
+  {
+    "id": "qing-m",
+    "name": "清 · 暖帽补褂朝珠",
+    "body": "male",
+    "face_preset": "reserved",
+    "hair": "tied",
+    "iris_palette": "amber",
+    "hair_palette": "ink",
+    "items": [
+      "robe-qing-blue-m",
+      "outer-qing-bugua-m",
+      "outer-qing-horsehoof-cuffs",
+      "neck-qing-chaozhu",
+      "shoes-qing-boots",
+      "hat-qing-nuanmao"
+    ]
+  },
+  {
+    "id": "rome-m",
+    "name": "罗马 · 月桂紫边托加",
+    "body": "male",
+    "face_preset": "spirited",
+    "hair": "short",
+    "iris_palette": "amber",
+    "hair_palette": "chestnut",
+    "items": [
+      "robe-rome-toga-purple-m",
+      "shoes-rome-sandals",
+      "hat-rome-laurel"
+    ]
+  },
+  {
+    "id": "tang-f",
+    "name": "唐 · 襦裙披帛",
+    "body": "female",
+    "face_preset": "gentle",
+    "hair": "bun",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-tang-qun-pink-f",
+      "robe-tang-ru-ivory-f",
+      "back-tang-pibo",
+      "outer-tang-pibo-front",
+      "belt-tang-sash",
+      "shoes-tang-embroidered"
+    ]
+  },
+  {
+    "id": "ming-f",
+    "name": "明 · 青袄绛裙",
+    "body": "female",
+    "face_preset": "clear",
+    "hair": "bun",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "legs-ming-qun-burgundy-f",
+      "robe-ming-ao-teal-f",
+      "belt-ming-sash",
+      "shoes-ming-embroidered"
+    ]
+  },
+  {
+    "id": "qing-f",
+    "name": "清 · 旗装两把头",
+    "body": "female",
+    "face_preset": "reserved",
+    "hair": "bun",
+    "iris_palette": "blue",
+    "hair_palette": "ink",
+    "items": [
+      "robe-qing-qizhuang-lavender-f",
+      "shoes-qing-embroidered",
+      "hat-qing-liangbatou"
+    ]
+  },
+  {
+    "id": "rome-f",
+    "name": "罗马 · 斯托拉披帛",
+    "body": "female",
+    "face_preset": "gentle",
+    "hair": "long",
+    "iris_palette": "blue",
+    "hair_palette": "chestnut",
+    "items": [
+      "robe-rome-stola-ivory-f",
+      "back-rome-palla",
+      "outer-rome-palla-front",
+      "belt-rome-gold",
+      "neck-rome-bronze",
+      "shoes-rome-sandals"
+    ]
+  }
+]

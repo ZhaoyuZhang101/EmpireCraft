@@ -79,6 +79,8 @@ public static partial class TerminalHost
             NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][终端] 财报没备成: {exception.Message}");
             return;
         }
+        // 头一份是"刚领这位君主时的眼下之账"，后面出了正式的半年账它就不再是"眼下"(以前一直标着，走势图头一格写成「眼下」)
+        if (!first) foreach (JObject old in seat.Fiscals) old["now"] = false;
         seat.Fiscals.Insert(0, report);
         if (seat.Fiscals.Count > MaxFiscals) seat.Fiscals.RemoveRange(MaxFiscals, seat.Fiscals.Count - MaxFiscals);
         seat.NextState = 0f;

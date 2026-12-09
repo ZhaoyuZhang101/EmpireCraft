@@ -1,0 +1,16 @@
+{
+  "outfits": 22,
+  "mixes": 6,
+  "equipment": 4,
+  "independent_image_layers": 136,
+  "atlas_roundtrips": 155,
+  "atlas_rgba32_MiB": 132.0,
+  "untrimmed_rgba32_MiB": 930.0,
+  "fabric_deltas_confined_to_mask": true,
+  "shoulders_dye_without_horizontal_cutoff": true,
+  "age_and_beard_independent": true,
+  "browser_renders": 68,
+  "browser_equipment_bonus_verified": true,
+  "browser_png_export_verified": true,
+  "passed": true
+}

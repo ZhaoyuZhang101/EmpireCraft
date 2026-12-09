@@ -1,0 +1,8 @@
+[
+  {"name": "同一张脸 · 龙袍", "sex": "m", "body": "anime_dragon", "head": "anime_young", "hair": "anime_topknot", "hat": "anime_yishan", "skin": 0, "hairColor": 0, "eye": 0},
+  {"name": "同一张脸 · 常服", "sex": "m", "body": "anime_plain", "head": "anime_young", "hair": "anime_topknot", "hat": "none", "skin": 0, "hairColor": 0, "eye": 0},
+  {"name": "同一张脸 · 札甲", "sex": "m", "body": "anime_armor", "head": "anime_young", "hair": "anime_topknot", "hat": "none", "skin": 0, "hairColor": 0, "eye": 0},
+  {"name": "常服 · 换短发", "sex": "m", "body": "anime_plain", "head": "anime_young", "hair": "anime_short", "hat": "none", "skin": 0, "hairColor": 0, "eye": 0},
+  {"name": "常服 · 换面部", "sex": "m", "body": "anime_plain", "head": "anime_mature", "hair": "anime_topknot", "hat": "none", "skin": 0, "hairColor": 0, "eye": 0},
+  {"name": "女官 · 盘髻垂发", "sex": "f", "body": "anime_court", "head": "anime_woman", "hair": "anime_bun", "hat": "none", "skin": 0, "hairColor": 0, "eye": 0}
+]
