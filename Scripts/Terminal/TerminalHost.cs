@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 29;
+    public const int Version = 30;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -112,6 +112,10 @@ public static partial class TerminalHost
         internal BookCase Books;
         // 朝会(见 TerminalHost.Session)
         internal CourtSession Session;
+        // 事件抉择(见 TerminalHost.Events)
+        internal RulerEvent Event;
+        internal int EventNext = int.MinValue;
+        internal readonly List<string> EventLog = new();
         // 扮演皇子(见 TerminalHost.Prince)：做的是哪位皇子(族谱编号)，上回发月入是哪个月
         internal long PrinceKin = -1;
         // 扮演世家子弟(见 TerminalHost.Gentry)
@@ -241,6 +245,7 @@ public static partial class TerminalHost
             BooksNext = 0;
             Wardrobe.Clear();
             Wear.Clear();
+            WornChanged();
             Charges.Clear();
             ChargeQuarter = int.MinValue;
             Tenure.Clear();
@@ -277,6 +282,7 @@ public static partial class TerminalHost
             Who = default;
             Realm = null;
             VacantReason = reason;
+            Event = null;
             ClearIntel();
         }
     }
@@ -497,12 +503,16 @@ public static partial class TerminalHost
     public static void ResetWorldState()
     {
         _clockWorld++;
+        EventCooldown.Clear();
         foreach (Seat seat in SeatByToken.Values)
         {
             seat.Vacate("none");
             seat.PrinceKin = -1;
             seat.GentryKin = -1;
             seat.GeneralKin = -1;
+            seat.Event = null;
+            seat.EventNext = int.MinValue;
+            seat.EventLog.Clear();
             seat.FormerRuler = seat.FormerRealm = "";
             ForgetLegacy(seat);
             seat.StateJson = null;
@@ -609,6 +619,7 @@ public static partial class TerminalHost
                     RunOffers(seat);
                     RunJourney(seat);
                     RunSession(seat);
+                    RunEvents(seat);
                     RunWrits(seat);
                 }
                 bool watched = seat.Watched;
@@ -758,7 +769,7 @@ public static partial class TerminalHost
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
                 if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
-                    !GeneralDecree(mine, id, target, choice)) Issue(mine, id, target, choice);
+                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
@@ -1368,6 +1379,7 @@ public static partial class TerminalHost
             state["decisions"] = DecisionScaleJson(seat);
             state["courtp"] = CourtJson(seat);
             state["session"] = SessionJson(seat);
+            state["event"] = EventJson(seat);
             state["fiscalDetail"] = FiscalDetailJson(seat);
             state["purse"] = PurseJson(seat);
             // 近世国势：市面、劳工、产业、革命形势、世界格局(见 TerminalHost.Modern.cs)

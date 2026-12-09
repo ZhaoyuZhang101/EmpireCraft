@@ -976,6 +976,7 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
 
   <div id="p-realm" hidden>
     <div class="tiles" id="realm-menu" style="margin-top:0;margin-bottom:10px"></div>
+    <div id="ev-bar" data-sec="overview" hidden></div>
     <div id="ov" data-sec="overview"></div>
     <div class="card" id="purse-card" data-sec="purse" hidden><h2><img class="ic" data-ic="tk_money" width="20" height="20" alt=""><span id="purse-title"></span></h2><div id="purse"></div></div>
     <div class="card" id="fiscal-card" data-sec="fiscal" hidden><h2><img class="ic" data-ic="k_treasury" width="20" height="20" alt=""><span data-t="fs_title"></span></h2><div id="fiscal"></div></div>
@@ -1425,7 +1426,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=29;
+var NEED=30;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1616,7 +1617,7 @@ function render(){
   $("away").hidden=!state.away;
   if(state.away)$("away").textContent=state.away.kind==="campaign"?t("away_campaign"):t("away_tour",state.away.city,state.away.left);
   $("possess-bar").hidden=!possessing();
-  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();
+  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();
   fit();
   if(map&&!map.win)drawMap();
 }
@@ -3369,7 +3370,7 @@ pr_course:"本季课业 · 选一样",pr_c0:"读经",pr_c1:"骑射",pr_c2:"观�
 pr_estate:"家业 · 月入 {0}",pr_stipend:"岁俸",pr_stipend_s:"随爵位",pr_fields:"庄田 {0} 处",pr_shops:"铺子 {0} 间",pr_retainers:"门客 {0} 人",pr_ret_s:"构陷、宫变要用",
 pr_buy_field:"置庄田 −{0}",pr_buy_shop:"开铺子 −{0}",pr_hire:"招门客五人 −{0}",pr_log:"纪事",pr_leave:"不做了",pr_leave2:"再点一下：放下皇子",
 pr_father:"父皇 {0} · {1} 岁",pr_ill:"龙体欠安",pr_hopes:"储望",pr_favor:"圣心",pr_backing:"党羽",pr_renown:"名望",pr_row_sub:"圣心 {0} · 党羽 {1}%",pr_no_father:"父皇已不在位，争储已了。",
-pr_acts:"本季可做 · 行动力 {0}/{1}",pr_tap:"再点一下：{0}",pr_confined:"圈禁中，还要 {0} 季",pr_fief_note:"已就藩，不再争储",pr_crisis:"大事 · {0} ›",
+pr_acts:"本季可做 · 行动力 {0}/{1}",pr_tap:"再点一下：{0}",pr_confined:"圈禁中，还要 {0} 季",pr_fief_note:"已就藩，不再争储",pr_crisis:"大事 · {0} ›",ev_pending:"有事待决 · {0}",ev_left:"{0} 月内不决照旧例办",ev_log:"近来之事",
 pr_kids:"子女",pr_no_kids:"还没有子女",pr_make_heir:"立为嗣子",pr_train0:"延名师",pr_train1:"习武",pr_train2:"带在身边",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身后",pr_legacy_money:"家财八成归嗣子",pr_legacy_ret:"门客留下一半",pr_legacy_estate:"庄田 {0}、铺子 {1} 全归嗣子",
 pr_feats_title:"功业 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已办：{0}"},
 ch:{pr_choose:"做皇子 · {0} 位可選 ›",pr_pick_title:"做哪位皇子",pr_pick_note:"席位不領國，走皇子的路：讀書習武、置產養士、爭儲。即位後轉成君主",pr_pick_sub:"{0} 之子 · {1} 歲 · 儲望 {2}%",pr_heir:"儲君",pr_you:"你",pr_taken:"已有人在做",
@@ -3379,7 +3380,7 @@ pr_course:"本季課業 · 選一樣",pr_c0:"讀經",pr_c1:"騎射",pr_c2:"觀�
 pr_estate:"家業 · 月入 {0}",pr_stipend:"歲俸",pr_stipend_s:"隨爵位",pr_fields:"莊田 {0} 處",pr_shops:"鋪子 {0} 間",pr_retainers:"門客 {0} 人",pr_ret_s:"構陷、宮變要用",
 pr_buy_field:"置莊田 −{0}",pr_buy_shop:"開鋪子 −{0}",pr_hire:"招門客五人 −{0}",pr_log:"紀事",pr_leave:"不做了",pr_leave2:"再點一下：放下皇子",
 pr_father:"父皇 {0} · {1} 歲",pr_ill:"龍體欠安",pr_hopes:"儲望",pr_favor:"聖心",pr_backing:"黨羽",pr_renown:"名望",pr_row_sub:"聖心 {0} · 黨羽 {1}%",pr_no_father:"父皇已不在位，爭儲已了。",
-pr_acts:"本季可做 · 行動力 {0}/{1}",pr_tap:"再點一下：{0}",pr_confined:"圈禁中，還要 {0} 季",pr_fief_note:"已就藩，不再爭儲",pr_crisis:"大事 · {0} ›",
+pr_acts:"本季可做 · 行動力 {0}/{1}",pr_tap:"再點一下：{0}",pr_confined:"圈禁中，還要 {0} 季",pr_fief_note:"已就藩，不再爭儲",pr_crisis:"大事 · {0} ›",ev_pending:"有事待決 · {0}",ev_left:"{0} 月內不決照舊例辦",ev_log:"近來之事",
 pr_kids:"子女",pr_no_kids:"還沒有子女",pr_make_heir:"立為嗣子",pr_train0:"延名師",pr_train1:"習武",pr_train2:"帶在身邊",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身後",pr_legacy_money:"家財八成歸嗣子",pr_legacy_ret:"門客留下一半",pr_legacy_estate:"莊田 {0}、鋪子 {1} 全歸嗣子",
 pr_feats_title:"功業 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已辦：{0}"},
 en:{pr_choose:"Play a prince · {0} available ›",pr_pick_title:"Which prince?",pr_pick_note:"You hold no realm: study, build wealth and a following, and fight for the succession. Take the throne and you become the ruler",pr_pick_sub:"Son of {0} · {1} · standing {2}%",pr_heir:"Heir",pr_you:"You",pr_taken:"Taken",
@@ -3389,7 +3390,7 @@ pr_course:"This season's study",pr_c0:"Classics",pr_c1:"Riding",pr_c2:"Statecraf
 pr_estate:"House · {0}/month",pr_stipend:"Stipend",pr_stipend_s:"By title",pr_fields:"{0} estates",pr_shops:"{0} shops",pr_retainers:"{0} retainers",pr_ret_s:"Needed for plots and coups",
 pr_buy_field:"Buy estate −{0}",pr_buy_shop:"Open shop −{0}",pr_hire:"Hire 5 retainers −{0}",pr_log:"Record",pr_leave:"Stop",pr_leave2:"Tap again to stop",
 pr_father:"Father {0} · {1}",pr_ill:"ailing",pr_hopes:"Standing",pr_favor:"Favour",pr_backing:"Backers",pr_renown:"Renown",pr_row_sub:"Favour {0} · backers {1}%",pr_no_father:"Your father no longer reigns; the race is over.",
-pr_acts:"This season · actions {0}/{1}",pr_tap:"Tap again: {0}",pr_confined:"Confined for {0} more seasons",pr_fief_note:"You left for your fief",pr_crisis:"Event · {0} ›",
+pr_acts:"This season · actions {0}/{1}",pr_tap:"Tap again: {0}",pr_confined:"Confined for {0} more seasons",pr_fief_note:"You left for your fief",pr_crisis:"Event · {0} ›",ev_pending:"Awaiting your decision · {0}",ev_left:"Handled by default in {0} months",ev_log:"Recent events",
 pr_kids:"Children",pr_no_kids:"No children yet",pr_make_heir:"Make heir",pr_train0:"Tutor",pr_train1:"Arms",pr_train2:"Keep close",pr_train_s:"−150/−100/0 per season",pr_successor:"Heir",pr_legacy:"After you",pr_legacy_money:"80% of wealth to the heir",pr_legacy_ret:"Half the retainers stay",pr_legacy_estate:"{0} estates, {1} shops to the heir",
 pr_feats_title:"Deeds {0}/{1}",pr_got:"Earned",pr_lock:"Not yet",pr_sent:"Done: {0}"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
@@ -3529,7 +3530,7 @@ function prRace(box,P){
   });
   a.appendChild(tiles);box.appendChild(a);
 }
-function crisisSheet(C){
+function crisisSheet(C,sendId){
   var armed=null;
   openSheet({title:C.title,note:null,custom:function(box){
     var r=el("div","row");r.style.gap="10px";if(C.look!=null)r.appendChild(prFace(C.look,"c"+C.title,54));r.appendChild(el("div","sub",C.text));box.appendChild(r);
@@ -3539,7 +3540,7 @@ function crisisSheet(C){
         var b=el("button","pr-opt"+(o.tone==="r"?" r":"")+(armed===o.key?" armed":""));b.appendChild(ic(o.icon,26));
         var nm=el("div","nm");nm.appendChild(el("div",null,armed===o.key?t("pr_tap",o.label):o.label));nm.appendChild(el("small",null,o.sub));b.appendChild(nm);
         b.appendChild(el("span","pr-odds "+o.tone,o.odds));
-        b.onclick=function(){if(armed!==o.key){armed=o.key;draw();return}closeSheet();prSend(prPfx()+"crisis",null,o.key,o.label)};
+        if(o.off)b.disabled=true;b.onclick=function(){if(armed!==o.key){armed=o.key;draw();return}closeSheet();prSend(sendId||prPfx()+"crisis",null,o.key,o.label)};
         box.appendChild(b);
       });
     }
@@ -3682,6 +3683,25 @@ function prArmy(box,P){
   if(A)tags.appendChild(el("span","tag red",t("pr_j_rebel",A.rebel)));m.appendChild(tags);
   if(P.heat>0){var h=el("div","sub s-down",t("pr_j_heat",P.heat));h.style.marginTop="6px";m.appendChild(h)}
   box.appendChild(m);
+}
+var evSeen=null;
+// 事件抉择(见 TerminalHost.Events)：概览页顶上一条待决的事，新事来了自动弹出；下面列近来几件怎么办的
+function renderEvent(){
+  var bar=$("ev-bar");if(!bar)return;
+  var W=state.event||{},E=W.event,log=W.log||[];
+  bar.textContent="";bar.hidden=!E&&!log.length;
+  if(E){
+    var key=E.kind+"|"+E.text;
+    if(evSeen!==key&&!sheet){evSeen=key;crisisSheet(E,"event:choose")}
+    var c=el("div","card x-gold"),b=el("button","act primary",t("ev_pending",E.title));
+    b.style.cssText="width:100%";b.insertBefore(ic("i_seal",16),b.firstChild);b.onclick=function(){crisisSheet(E,"event:choose")};
+    c.appendChild(b);c.appendChild(el("div","sub",t("ev_left",E.left)));bar.appendChild(c);
+  }else evSeen=null;
+  if(log.length){
+    var l=el("div","card");l.appendChild(hd("a_history",t("ev_log")));
+    log.slice(0,3).forEach(function(x){var d=el("div","sub",x);d.style.padding="3px 0";l.appendChild(d)});
+    bar.appendChild(l);
+  }
 }
 function renderCourt(){
   var box=$("court-pending");box.textContent="";box.appendChild(pendingCard());
