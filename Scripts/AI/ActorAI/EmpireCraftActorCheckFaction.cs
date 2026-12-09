@@ -28,7 +28,8 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
     // 照同样的规矩过一遍，每帝国每年至多 MaxEnrollPerYear 人。
     // 纯净地图(2026-12-01 第 7 期)：官员多半没有实体，候选另加官职表上没有实体的任上者(见 FactionPeople.VirtualHolders)，
     // 按人物视图判、入派记进扩展数据
-    private const int MaxEnrollPerYear = 12;
+    // 2026-12-10 起放开到 400(用户嫌派系人太少)；朋党朝廷按立场归最近的一派，不再按特质抽签
+    private const int MaxEnrollPerYear = 400;
     private static readonly Dictionary<long, double> LastEnroll = new();
     private static object _enrollWorld;
 
@@ -44,6 +45,20 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
         if (LastEnroll.TryGetValue(empire.getID(), out double last) && now >= last && Date.getYearsSince(last) < 1) return 0;
         LastEnroll[empire.getID()] = now;
         int joined = 0;
+        if (CliqueSystem.Applies(empire))
+        {
+            foreach (PersonView person in CliqueSystem.Courtiers(empire).Where(person => FactionPeople.FactionOf(person) == null &&
+                                                                                       (person.Body == null || !person.Body.HasFaction()))
+                         .OrderByDescending(person => person.Renown).ToList())
+            {
+                if (joined >= MaxEnrollPerYear) break;
+                FixedFaction home = CliqueSystem.NearestClique(empire, person);
+                if (home == null) break;
+                FactionPeople.Join(person, home);
+                joined++;
+            }
+            return joined;
+        }
         List<PersonView> pool = empire.getUnits()
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && !actor.HasFaction() &&
                             actor.IsOnOffice())
@@ -71,7 +86,9 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
         if (empire == null) return false;
         PersonView emperor = empire.EmperorPerson;
         if (emperor.Exists && emperor.Id == person.Id) return false;
-        FixedFaction chosen = Choose(kingdom, empire, faction => faction.CalcPossibility(person));
+        FixedFaction chosen = CliqueSystem.Applies(empire)
+            ? CliqueSystem.NearestClique(empire, person)
+            : Choose(kingdom, empire, faction => faction.CalcPossibility(person));
         if (chosen == null) return false;
         FactionPeople.Join(person, chosen);
         return true;
@@ -99,7 +116,9 @@ public class EmpireCraftActorCheckFaction : GameAIActorBase
             return false;
         }
 
-        FixedFaction chosen = Choose(pKingdom, empire, f => f.CalcPossibility(pActor));
+        FixedFaction chosen = CliqueSystem.Applies(empire)
+            ? CliqueSystem.NearestClique(empire, PersonView.Of(pActor))
+            : Choose(pKingdom, empire, f => f.CalcPossibility(pActor));
         if (chosen != null)
         {
             pActor.SetFaction(chosen);

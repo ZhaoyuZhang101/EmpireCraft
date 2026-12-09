@@ -112,6 +112,13 @@ public partial class FactionDetailWindow : AbstractWideWindow<FactionDetailWindo
         stats.AddRailRow(rowWidth, LM.Get("label_member_count"), _faction.Count.ToString(), "#F2EEE2", 0);
         stats.AddRailRow(rowWidth, LM.Get("label_central_ratio"), $"{_faction.CentralRatio}%", "#F3C34A", 1);
         stats.AddRailRow(rowWidth, LM.Get("faction_rail_class_power"), $"{_faction.ClassPower:0.#}%", "#7FD8EA", 2);
+        if (FactionStrengthSystem.TryGet(_faction, out FactionStrengthSystem.Breakdown strength))
+            stats.AddRailRow(rowWidth, LM.Get("faction_rail_strength_target"), $"{strength.Target}%", "#E8A15A", 3);
+        if (CurrentEmpire?.data?.court != null)
+        {
+            string lean = FactionStanceSystem.Describe(_faction, out string leanColor);
+            stats.AddRailRow(rowWidth, LM.Get("faction_rail_lean"), lean, leanColor, 4);
+        }
 
         var traits = _rail.BeginRailCard();
         traits.AddRailText(LM.Get("faction_required_traits").ColorString("#8FA0A8"), 6, 9f);

@@ -38,11 +38,13 @@ public static class CultureDoctrines
             PartyIdeology.Legalism, PartyIdeology.Mohism, PartyIdeology.Eunuchs, PartyIdeology.ConsortKin,
             PartyIdeology.RoyalKin
         },
-        ["arabic"] = new()
+        ["arabic"] = new(),
+        // 澳宋元老院(穿越者，见 TransmigrantSystem)：没有方士、宦官、宗室、后族
+        ["aosong"] = new() { PartyIdeology.YinYang, PartyIdeology.Eunuchs, PartyIdeology.RoyalKin, PartyIdeology.ConsortKin }
     };
 
     // 谱系的显示顺序(理念图鉴里"别的文化怎么叫")
-    public static readonly string[] Sets = { "roma", "arabic", "india", "youmu", "aztec", "ojibwe", "japan" };
+    public static readonly string[] Sets = { "roma", "arabic", "india", "youmu", "aztec", "ojibwe", "japan", "aosong" };
 
     // 同一条制度线里另有一套的文化(印度、阿兹特克、奥吉布瓦都走原始封建线)
     private static readonly HashSet<string> CultureSets = new(StringComparer.Ordinal) { "india", "aztec", "ojibwe" };
@@ -76,6 +78,8 @@ public static class CultureDoctrines
                 "Youmu" => "youmu",
                 "Japan" => "japan",
                 "Origins" => "aztec",
+                // 澳洲人(穿越者)自成一套：元老院里按议题分派(以前落到西方，派系写"属经院正统")
+                "Aosong" => "aosong",
                 _ => "roma"
             };
         }
@@ -93,8 +97,10 @@ public static class CultureDoctrines
     public static bool HasIn(string culture, PartyIdeology ideology) => Has(SetOf(culture), ideology);
 
     // 学说是否已在本文化出现：随科技(TechTree.json 的 ideology:<理念>)陆续出现；文化取不到时不拦
+    // 华夏以外没有按科技出现的诸子百家：本文化有了文字，朝中各家就都可以立(朋党推广到各文化，见 CliqueSystem.CourtSchool)
     public static bool Emerged(string culture, PartyIdeology ideology) =>
         !IdeologyFamilies.IsSchool(ideology) || !CultureService.IsValidCulture(culture) ||
+        !IsHuaxia(culture) && (!TechnologySystem.IsActiveFor(culture) || TechnologySystem.HasTech(culture, "writing")) ||
         PartySystem.IsResearched(culture, ideology) ||
         TechnologySystem.AreFeatureTechsMet(culture, IdeologySpreadSystem.FeatureKey(ideology));
 

@@ -908,6 +908,13 @@ public static class KingdomExtension
         Empire owner = kingdom.GetEmpire();
         if (owner != null) FactionClassSystem.UpdateEmpire(owner, configuredFactions);
         else FactionClassSystem.UpdateRealm(InstitutionRealm.Of(kingdom), configuredFactions);
+        // 朝堂(不开议会、没有政党)：占比向实力应得靠拢，不再人人都涨(见 FactionStrengthSystem)
+        if (owner != null && FactionStrengthSystem.Applies(owner))
+        {
+            kingdom.ReconcileFactionRatios(configuredFactions);
+            data.faction_ratio_growth_progress?.Clear();
+            return FactionStrengthSystem.Pull(kingdom, owner, configuredFactions);
+        }
         List<(FixedFaction faction, Actor leader, int influence)> activeFactions = configuredFactions
             .Where(faction => !faction.Ban)
             .Select(faction => (faction, leader: faction.GetLeader(),

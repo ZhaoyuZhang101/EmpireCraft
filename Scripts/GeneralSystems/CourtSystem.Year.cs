@@ -39,6 +39,8 @@ public static partial class CourtSystem
 
         List<PersonView> council = CouncilPeople(empire);
         foreach (FixedFaction faction in factions) Income(empire, faction, council);
+        // 战和倾向随失地、得地、久战摆动(见 FactionStanceSystem)
+        FactionStanceSystem.Yearly(empire, state, factions);
         // 帝位虚悬：没有可罢的朝、可邀的宠，各派不出招(虚悬久了无人可立就降为王国，见 EmpireCraftKingdomBehCheckKing)
         if (!empire.HasEmperorPerson()) return;
         UpdateStrategy(empire, state, factions);

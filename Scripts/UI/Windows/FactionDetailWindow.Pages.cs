@@ -1339,6 +1339,9 @@ public partial class FactionDetailWindow
         var summary = top.BeginColumnCard(Half, LM.Get("faction_card_class_summary"), WideKit.Gold);
         summary.AddMetricRow(Half, (LM.Get("faction_rail_class_power"), $"{_faction.ClassPower:0.#}%", WideKit.Cyan),
             (LM.Get("label_central_ratio"), $"{_faction.CentralRatio}%", WideKit.Gold));
+        if (FactionStrengthSystem.TryGet(_faction, out FactionStrengthSystem.Breakdown strength))
+            summary.AddParagraph(Half, string.Format(LM.Get("faction_strength_breakdown"), strength.Target, strength.Office,
+                strength.Renown, strength.Class, strength.Favor), 6, WideKit.Muted);
         summary.AddParagraph(Half, LM.Get("faction_class_model_hint"), 6, WideKit.Muted);
         var pillars = top.BeginColumnCard(Half, LM.Get("faction_card_class_top"), WideKit.Gold);
         if (classes.Count == 0) pillars.AddParagraph(Half, LM.Get("label_none"), 7, WideKit.Muted);

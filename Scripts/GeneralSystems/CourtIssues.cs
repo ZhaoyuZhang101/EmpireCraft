@@ -35,7 +35,9 @@ public static class CourtIssues
 
     // 这一派能当公共议题上奏的(读档时补进各派清单，见 FixedFaction.FixMissedTemporaryFactions)
     public static IEnumerable<TemporaryFactionType> PublicIssuesFor(FixedFaction faction) =>
-        faction?.IsClique == true ? PublicIssues.Concat(CliquePublicIssues) : PublicIssues;
+        // 朋党推广到各文化后(2026-12-10)，草原仍不给(游牧同化派当年特意去掉了统一)
+        faction?.IsClique == true && CultureDoctrines.SetOf(CultureDoctrines.CultureOf(faction)) != "youmu"
+            ? PublicIssues.Concat(CliquePublicIssues) : PublicIssues;
 
     private static readonly (TemporaryFactionType a, TemporaryFactionType b)[] Opposites =
     {
@@ -138,6 +140,8 @@ public static class CourtIssues
             score += 12f;
         if (OppositesOf(issue).Any(opposite => faction.TemporaryFactionTypes?.Contains(opposite) == true))
             score -= 12f;
+        // 战和倾向：主战的赞成兵事、主和的赞成和事(见 FactionStanceSystem)
+        score += FactionStanceSystem.StanceTerm(faction, issue);
         return Math.Max(-30f, Math.Min(30f, score));
     }
 
@@ -163,6 +167,8 @@ public static class CourtIssues
             parts.Add(("stance_part_own", "", 12f));
         foreach (TemporaryFactionType opposite in OppositesOf(issue).Where(opposite => faction.TemporaryFactionTypes?.Contains(opposite) == true).Take(1))
             parts.Add(("stance_part_opposite", EmpireCraft.Scripts.HelperFunc.TranslateHelper.GetTemporaryFactionClaimText(opposite), -12f));
+        float lean = FactionStanceSystem.StanceTerm(faction, issue);
+        if (Math.Abs(lean) >= 0.5f) parts.Add((lean > 0f ? "stance_part_lean_for" : "stance_part_lean_against", "", lean));
         float target = claim.TargetStance(faction);
         if (Math.Abs(target) >= 0.5f) parts.Add(("stance_part_target", "", target));
         return parts.OrderByDescending(part => Math.Abs(part.value)).ToList();

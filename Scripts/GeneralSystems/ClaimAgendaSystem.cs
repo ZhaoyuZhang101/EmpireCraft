@@ -89,7 +89,8 @@ public static class ClaimAgendaSystem
             faction.CentralRatio * 0.24f + view.LegislativeShare * 0.18f, 0f, 100f);
         view.Opposition = Mathf.Clamp(8f + classOpposition +
             (context.ParliamentSeats > 0 ? (100f - view.LegislativeShare) * 0.12f : 0f), 0f, 100f);
-        view.Urgency = GetUrgency(context, claim.type);
+        // 主战的一派急着提兵事、主和的急着提和事(见 FactionStanceSystem)
+        view.Urgency = FactionStanceSystem.AdjustUrgency(faction, claim.type, GetUrgency(context, claim.type));
 
         if (claim.type == TemporaryFactionType.开放党禁)
         {

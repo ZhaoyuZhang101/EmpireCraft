@@ -28,6 +28,9 @@ public sealed class CourtState
     public global::System.Collections.Generic.List<long> crisis_rebels = new();
     // 议立新君(见 SuccessionCouncilSystem)：皇位空缺、身后无子孙时朝廷议立的进程
     public CourtSuccession succession;
+    // 局势(见 FactionStanceSystem)：上一年本朝的城数(失地、得地)与连着打仗的年数；旧档 -1 / 0
+    public int last_city_count = -1;
+    public int war_years;
 }
 
 public sealed class CourtSuccession
@@ -76,6 +79,10 @@ public sealed class CourtFactionState
     // 本年掣肘力度(0~0.6)：拖慢正在施行的奏议
     public float obstruction;
     public string ally = "";
+    // 战和倾向(-100 主和 ~ 100 主战，见 FactionStanceSystem)；上回转宗的时间(学说派转向，见 CliqueSystem.TryTurn)
+    public float lean;
+    public bool lean_seeded;
+    public double last_turn = -1d;
     // 学说朋党投靠的阶级派系(见 CliqueSystem.Patron)：廷议时互相声援；patron_locked 为玩家手动指定，不再自动改投
     public string patron = "";
     public bool patron_locked;

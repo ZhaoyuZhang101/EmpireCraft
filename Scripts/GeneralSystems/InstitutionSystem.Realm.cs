@@ -126,7 +126,7 @@ public static partial class InstitutionSystem
         state.last_update_timestamp = now;
 
         Dictionary<SocialClass, float> shares = BuildClassShares(realm);
-        TickKingdomCourt(realm, shares);
+        TickKingdomCourt(realm, shares, elapsedYears);
         SyncSharedEffects(realm);
         SyncGrantedTraits(realm);
         if (state.active_reform != null &&
@@ -141,8 +141,9 @@ public static partial class InstitutionSystem
         else TryStartAiReform(realm, shares);
     }
 
-    // 简化朝堂的年度结算：阶层支持演变、派系占比对上本国政体的派系；全零时按阶层势力播种
-    private static void TickKingdomCourt(InstitutionRealm realm, Dictionary<SocialClass, float> shares)
+    // 简化朝堂的年度结算：阶层支持演变、派系占比对上本国政体的派系；全零时按阶层势力播种，
+    // 之后占比逐年向实力应得靠拢(见 FactionStrengthSystem；以前播种后就不再变)
+    private static void TickKingdomCourt(InstitutionRealm realm, Dictionary<SocialClass, float> shares, float years)
     {
         Kingdom kingdom = realm.Kingdom;
         List<FixedFaction> factions = kingdom.GetRegime()?.GetPlayerFactions()?.Where(faction => faction != null).ToList();
@@ -151,6 +152,7 @@ public static partial class InstitutionSystem
         FactionClassSystem.UpdateRealm(realm, factions, shares);
         kingdom.ReconcileFactionRatios(factions);
         if (kingdom.GetFactionRatioTotal() <= 0) SeedFactionRatios(kingdom, factions);
+        else if (FactionStrengthSystem.AppliesToKingdom(factions)) FactionStrengthSystem.Pull(kingdom, null, factions, years);
     }
 
     // 王国派系占比第一次全为零：按各派系的阶层势力(ClassPower)分掉六成，余下四成留给以后的消长

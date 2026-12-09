@@ -1,0 +1,73 @@
+{
+  // 朋党(朝中派系兴衰，见 CliqueSystem)各文化谱系的差别。谱系见 CultureDoctrines.SetOf：
+  // huaxia 华夏、roma 西方、arabic 阿拉伯、youmu 游牧、japan 日本、india 印度、aztec 原始封建、ojibwe 林地部族、aosong 澳宋。
+  // 名字(学说名、派系称号)不在这里，在语言文件 party_ideology_<理念>_<谱系>、clique_label_<理念>_<谱系>、clique_name_party_<谱系>。
+  "sets": {
+    "huaxia": {},
+    "roma": {
+      // 政体模板派系改作朋党时按什么理念(没列的按华夏：绥靖→儒、攘夷→军功、尊王→皇权、诸侯/自治/血脉→门阀、中央→法、神权→阴阳……)
+      "template_ideology": { "中央": "ImperialPower", "自治": "GreatClans", "神权": "YinYang" },
+      // 新立朋党按理念取哪类派系的诉求清单(没列的按 PartySystem.FactionTypeOf)
+      "faction_types": { "ImperialPower": "中央", "GreatClans": "自治", "YinYang": "神权", "RoyalKin": "血脉" },
+      // 常设的学说派(不并不散，没人时蛰伏)：教会
+      "permanent": [ "YinYang" ]
+    },
+    "arabic": {
+      // 逊尼、什叶两派是教门，常设
+      "template_ideology": { "僭主": "Confucianism", "血脉": "HuangLao" },
+      "faction_types": { "Confucianism": "僭主", "HuangLao": "血脉", "YinYang": "神权" },
+      "permanent": [ "Confucianism", "HuangLao" ]
+    },
+    "youmu": {
+      "faction_types": { "ImperialPower": "尊王", "GreatClans": "诸侯" }
+    },
+    "japan": {
+      "template_ideology": { "中央": "ImperialPower", "自治": "GreatClans", "尊王": "RoyalKin" },
+      "faction_types": { "ImperialPower": "中央", "GreatClans": "自治", "RoyalKin": "尊王" }
+    },
+    "india": {
+      "template_ideology": { "自治": "GreatClans", "尊王": "ImperialPower", "神权": "YinYang" },
+      "faction_types": { "GreatClans": "自治", "YinYang": "神权" },
+      "permanent": [ "YinYang" ]
+    },
+    "aztec": {
+      "template_ideology": { "自治": "GreatClans", "尊王": "ImperialPower", "神权": "YinYang" },
+      "faction_types": { "GreatClans": "自治", "YinYang": "神权" },
+      "permanent": [ "YinYang" ]
+    },
+    "ojibwe": {
+      "template_ideology": { "自治": "GreatClans", "尊王": "ImperialPower", "神权": "YinYang" },
+      "faction_types": { "GreatClans": "自治", "YinYang": "神权" }
+    },
+    "aosong": {
+      // 元老院：原著四派作开局种子，之后按议题聚散
+      "template_ideology": { "共和": "Confucianism", "同化": "Mohism", "民主": "Legalism", "攘夷": "MilitaryMerit" },
+      "faction_types": {
+        "Confucianism": "共和", "Legalism": "民主", "HuangLao": "共和", "Mohism": "同化", "Agrarianism": "共和",
+        "Strategists": "攘夷", "Diplomatists": "民主", "ImperialPower": "共和", "GreatClans": "共和", "MilitaryMerit": "攘夷"
+      }
+    }
+  },
+  // 华夏以外的官员没有民间流传的学说可信(那边民间只有保守、中间这些近代理念)：朝中站哪一家按性情与职守定——
+  // 各学说先有底数，再按特质、武职加权，以人物编号定下签(同一个人性情、官职不变就一直站这一家)
+  "court_school": {
+    "base": {
+      "Confucianism": 4, "Legalism": 2, "HuangLao": 2, "Mohism": 1, "Agrarianism": 1,
+      "Strategists": 1, "Diplomatists": 1, "YinYang": 1
+    },
+    "traits": {
+      "honest": { "Confucianism": 3 },
+      "content": { "HuangLao": 2, "Confucianism": 1 },
+      "peaceful": { "HuangLao": 3, "Agrarianism": 1 },
+      "ambitious": { "Legalism": 3, "Diplomatists": 1 },
+      "paranoid": { "Legalism": 2, "YinYang": 1 },
+      "greedy": { "Diplomatists": 3 },
+      "deceitful": { "Diplomatists": 2, "Legalism": 1 },
+      "bloodlust": { "Strategists": 4 },
+      "strong": { "Strategists": 1 },
+      "genius": { "Mohism": 2, "Legalism": 1 },
+      "stupid": { "YinYang": 2 }
+    },
+    "military_office": { "Strategists": 6 }
+  }
+}
