@@ -9,6 +9,7 @@ using NeoModLoader.General;
 using NeoModLoader.General.UI.Window.Layout;
 using NeoModLoader.services;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
@@ -273,6 +274,11 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     protected override void Prepare()
     {
         _categories.Clear();
+        // 主页排第一(打开设置先到这里)：模组简介、赞赏码
+        _categories.Add(new Category
+        {
+            Key = HomeCategory, Icon = "ui/icons/iconOptions", Headline = Array.Empty<string>(), Cards = Array.Empty<Card>()
+        });
         _categories.AddRange(Categories);
         var known = new HashSet<string>(Categories.SelectMany(category => category.Cards)
             .SelectMany(card => card.Items).Select(setting => setting.Id));
@@ -307,7 +313,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         {
             int index = i;
             menu.AddRailOption(SpriteTextureLoader.getSprite(_categories[i].Icon), LM.Get(_categories[i].Key),
-                Present(_categories[i]).Count().ToString(), i == _category, () => Select(index), i);
+                _categories[i].Key == HomeCategory ? "" : Present(_categories[i]).Count().ToString(), i == _category, () => Select(index), i);
         }
 
         var notes = rail.BeginRailCard();
@@ -334,6 +340,11 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     protected override void DrawPage(AutoVertLayoutGroup page)
     {
         Category category = Current;
+        if (category.Key == HomeCategory)
+        {
+            DrawHome(page);
+            return;
+        }
         List<Setting> present = Present(category).ToList();
         if (present.Count == 0)
         {
@@ -363,6 +374,39 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     }
 
     private const string TerminalCategory = "mod_settings_cat_terminal";
+    private const string HomeCategory = "mod_settings_cat_home";
+    private const float DonateWidth = 128f;
+
+    // 主页：简介、赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)
+    private void DrawHome(AutoVertLayoutGroup page)
+    {
+        page.AddPageHeader(PageWidth, LM.Get(HomeCategory), string.Format(LM.Get("mod_settings_rail_version"), ModClass._declare?.Version ?? ""));
+        var about = page.BeginCard(PageWidth, "mod_settings_card_about", WideKit.Gold);
+        about.AddParagraph(PageWidth, LM.Get("mod_settings_home_intro"));
+        about.AddParagraph(PageWidth, LM.Get("mod_settings_hint"), 6, WideKit.Muted);
+        // 致谢在前，码上方写明是赞赏码
+        var thanks = page.BeginCard(PageWidth, "mod_settings_card_thanks", WideKit.Gold);
+        thanks.AddParagraph(PageWidth, LM.Get("mod_settings_thanks"));
+        var support = page.BeginCard(PageWidth, "mod_settings_card_support", WideKit.Gold);
+        support.AddParagraph(PageWidth, LM.Get("mod_settings_support_label"), 7, WideKit.Gold);
+        Sprite code = SpriteTextureLoader.getSprite("ui/DonateWeChat");
+        if (code != null)
+        {
+            var holder = new GameObject("DonateWeChat", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+            var rect = holder.GetComponent<RectTransform>();
+            rect.SetParent(support.transform, false);
+            float height = DonateWidth * code.rect.height / Mathf.Max(1f, code.rect.width);
+            rect.sizeDelta = new Vector2(DonateWidth, height);
+            LayoutElement element = holder.GetComponent<LayoutElement>();
+            element.minWidth = element.preferredWidth = DonateWidth;
+            element.minHeight = element.preferredHeight = height;
+            Image image = holder.GetComponent<Image>();
+            image.sprite = code;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+        }
+        support.AddParagraph(PageWidth, LM.Get("mod_settings_support_text"));
+    }
 
     // 配对码、端口状态变了(见 TerminalHost.NotifyWindows)：正开着终端这一类就重画
     public static void RefreshTerminalPage()
