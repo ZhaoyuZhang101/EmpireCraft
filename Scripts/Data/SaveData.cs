@@ -76,6 +76,8 @@ public class SaveData
     public List<EmpireCraft.Scripts.GeneralSystems.PrivyPurseData> privy_purse = new List<EmpireCraft.Scripts.GeneralSystems.PrivyPurseData>();
     // 交给服务器核心接手过的局的编号(见 Terminal.CoreGameId)
     public string core_game_id;
+    // 手机终端扮演的皇子(见 Terminal.TerminalHost.Prince)
+    public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 编年：世界上发过的消息(见 WorldChronicle)
     public List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry> world_chronicle = new List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry>();
     public List<EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase> decisions = new List<EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase>();

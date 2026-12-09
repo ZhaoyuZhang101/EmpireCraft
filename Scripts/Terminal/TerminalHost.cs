@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 26;
+    public const int Version = 27;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -112,6 +112,9 @@ public static partial class TerminalHost
         internal BookCase Books;
         // 朝会(见 TerminalHost.Session)
         internal CourtSession Session;
+        // 扮演皇子(见 TerminalHost.Prince)：做的是哪位皇子(族谱编号)，上回发月入是哪个月
+        internal long PrinceKin = -1;
+        internal int PrinceMonth = int.MinValue;
         internal int BooksNext;
         internal readonly Dictionary<long, int> TrueBooks = new();
         // 半年财报(见 TerminalHost.Fiscal)：最近几份(新的在前)、上回是哪半年出的
@@ -476,6 +479,7 @@ public static partial class TerminalHost
         // 管理员附身着这位君主：让给来领的席位(见 TerminalHost.Possess)
         if (actorId >= 0 && seat.Possessor == null) YieldPossession(actorId);
         seat.Vacate("none");
+        seat.PrinceKin = -1;
         seat.RulerId = actorId;
         if (WorldReady()) Resolve(seat);
         return true;
@@ -488,6 +492,7 @@ public static partial class TerminalHost
         foreach (Seat seat in SeatByToken.Values)
         {
             seat.Vacate("none");
+            seat.PrinceKin = -1;
             seat.FormerRuler = seat.FormerRealm = "";
             ForgetLegacy(seat);
             seat.StateJson = null;
@@ -574,6 +579,7 @@ public static partial class TerminalHost
             try
             {
                 Resolve(seat);
+                RunPrince(seat);
                 if (seat.Held)
                 {
                     any = true;
@@ -736,7 +742,11 @@ public static partial class TerminalHost
         {
             string id = Field(body, "id"), target = Field(body, "target"), choice = Field(body, "choice");
             if (string.IsNullOrEmpty(id) || id.Length > 80) return TerminalServer.Reply.Error(400, "bad_request");
-            Commands.Enqueue(() => Issue(mine, id, target, choice));
+            Commands.Enqueue(() =>
+            {
+                // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
+                if (!PrinceDecree(mine, id, target, choice)) Issue(mine, id, target, choice);
+            });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
         return TerminalServer.Reply.Error(404, "not_found");
@@ -1279,6 +1289,10 @@ public static partial class TerminalHost
             state["rulers"] = rulers;
             // 身后可以接着领的君主：即位的子孙、原国新君、占着故都的、受天命的(见 TerminalHost.Succession)
             state["next"] = LegacyJson(seat);
+            // 扮演皇子(见 TerminalHost.Prince)：选人页的皇子名单；做着皇子时的全套
+            state["princes"] = PrinceList(seat);
+            JObject prince = PrinceJson(seat);
+            if (prince != null) state["prince"] = prince;
             return state;
         }
         Kingdom realm = seat.Realm;

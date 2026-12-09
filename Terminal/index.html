@@ -771,6 +771,56 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
 .s-bloc .pct{font-size:15px;color:var(--gold)}
 .s-hall-issue{position:absolute;left:14px;right:14px;bottom:12px}
 /*SESSION-END*/
+
+/*PRINCE-BEGIN*/
+/* 扮演皇子(见 TerminalHost.Prince；参考稿 Tasks/ui-mockups/prince-gentry.png)：竖屏一页一节、底下页签；电脑横屏三栏全摆开 */
+#s-prince{max-width:520px;margin:0 auto;padding:8px 10px calc(70px + env(safe-area-inset-bottom))}
+#pr-top{display:flex;align-items:center;gap:8px;padding:6px 2px 8px}
+#pr-top .nm{flex:1;min-width:0}#pr-top .nm b{color:var(--gold);font-weight:normal;font-size:17px;display:block}
+#pr-top .money{display:flex;align-items:center;gap:4px;color:var(--gold)}
+#pr-tabs{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;background:var(--card);border-top:2px solid #000;padding-bottom:env(safe-area-inset-bottom)}
+#pr-tabs button{flex:1;margin:0;min-height:52px;background:none;border:0;box-shadow:none;clip-path:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--soft)}
+#pr-tabs button.on{color:var(--gold);box-shadow:inset 0 3px 0 var(--gold)}
+.pr-sec.off{display:none}
+.pr-stat{display:grid;grid-template-columns:20px 36px 1fr 28px;align-items:center;gap:6px;font-size:13px;margin:3px 0}
+.pr-stat b{font-weight:normal;color:var(--gold);text-align:right}
+.pr-bar{height:10px;background:#120c0a;border:2px solid #000;position:relative}.pr-bar i{display:block;height:100%;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgba(0,0,0,.35) 6px 8px)}
+.pr-row{display:flex;align-items:center;gap:8px;padding:7px 0;background:repeating-linear-gradient(90deg,#4e3a2c 0 4px,transparent 4px 6px) top left/100% 2px no-repeat;cursor:pointer}
+.pr-row:first-of-type{background:none}
+.pr-row .nm{flex:1;min-width:0}.pr-row .nm small{display:block;color:var(--mute);font-size:11.5px}
+.pr-row .v{color:var(--gold);text-align:right;flex:none}
+.pr-row.me{box-shadow:inset 3px 0 0 #f2d27a;padding-left:6px}
+.pr-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px;margin:8px 0}
+.pr-tiles .x-big .fr{width:50px;height:50px}
+.pr-tiles .x-big.g .fr{box-shadow:inset 0 0 0 2px #3f9a48,inset 0 0 0 4px #000}
+.pr-tiles .x-big.r .fr{box-shadow:inset 0 0 0 2px #c43a2c,inset 0 0 0 4px #000}
+.pr-tiles .x-big.on .fr{outline:2px solid var(--gold);outline-offset:2px}
+.pr-tiles .x-big[disabled]{opacity:.4}
+.pr-tiles .x-big small{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.pr-kpis>div{padding:4px 6px}.pr-kpis b{display:flex;align-items:center;gap:4px;color:var(--gold);font-weight:normal;font-size:17px}
+.pr-track{display:flex;align-items:center;flex:1;max-width:110px}
+.pr-track i{flex:1;height:6px;background:#2e211b;border:1px solid #000;margin-right:1px}.pr-track i.d{background:#b08a2e}
+.pr-medals{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px;margin:6px 0}
+.pr-medal{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--soft);text-align:center;cursor:pointer}
+.pr-medal .m{width:46px;height:46px;display:flex;align-items:center;justify-content:center;border:2px solid #000;background:#2a1d12;box-shadow:inset 0 0 0 2px #b08a2e}
+.pr-medal.lock{opacity:.35}.pr-medal.lock .m{box-shadow:inset 0 0 0 2px #4e3a2c;background:#160f0c}
+.pr-opt{display:flex;align-items:center;gap:8px;padding:8px;margin-top:6px;border:2px solid #000;background:#1a1310;cursor:pointer;width:100%;text-align:left;color:inherit;font:inherit;min-height:0;clip-path:none}
+.pr-opt.armed{outline:2px solid var(--gold)}.pr-opt.r{box-shadow:inset 0 0 0 2px #c43a2c}
+.pr-opt .nm{flex:1}.pr-opt .nm small{display:block;color:var(--mute);font-size:11.5px}
+.pr-odds{font-size:12px;padding:1px 6px;border:2px solid #000;flex:none}
+.pr-odds.g{background:#24401e;color:#b6f2bc}.pr-odds.y{background:#3a3010;color:#f2dc9a}.pr-odds.r{background:#44160f;color:#ffc2b8}
+.pr-log div{font-size:12.5px;padding:3px 0;color:var(--soft)}
+.pr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pr-chips .act{margin:0;min-height:32px;padding:3px 9px;font-size:13px;display:flex;align-items:center;gap:4px}
+@media (orientation:landscape) and (min-width:1100px){
+  #s-prince{position:fixed;inset:0;overflow:auto;max-width:none;margin:0;padding:12px 24px;z-index:2;background:var(--bg)}
+  #pr-top,#pr-body{max-width:1500px;margin-left:auto;margin-right:auto}
+  #pr-tabs{display:none}
+  #pr-body{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:start}
+  .pr-sec.off{display:block}
+  .pr-sec>.card:first-child{margin-top:0}
+}
+/*PRINCE-END*/
 </style>
 </head>
 <body>
@@ -861,11 +911,14 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
     <h1 data-t="vacant_title"></h1>
     <p class="sub" id="vacant-why"></p>
     <div id="vacant-next"></div>
+    <button class="act primary" id="vacant-prince" hidden style="margin:6px 0 2px"></button>
     <p class="sub" data-t="pick_hint"></p>
     <button class="act more" id="vacant-admin" style="margin:2px 0 0"><span id="vacant-admin-t" data-t="adm_entry"></span></button>
   </div>
   <div id="vacant-map"></div>
 </section>
+
+<section id="s-prince" hidden><div id="pr-top"></div><div id="pr-body"></div><div id="pr-tabs"></div></section>
 
 <section id="s-main" hidden>
   <div id="bar">
@@ -1370,7 +1423,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=26;
+var NEED=27;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1399,7 +1452,7 @@ function api(method,path,body){
   if(body){opt.body=JSON.stringify(body);opt.headers["Content-Type"]="application/json"}
   return fetch(BASE+path,opt).then(function(r){return r.json().then(function(j){return{status:r.status,json:j}},function(){return{status:r.status,json:{}}})});
 }
-function show(id){["s-pair","s-wait","s-load","s-vacant","s-main"].forEach(function(s){$(s).hidden=s!==id});$("nav").hidden=id!=="s-main";document.body.classList.toggle("main",id==="s-main");document.body.classList.toggle("admin",id==="s-main"&&asAdmin());document.body.classList.toggle("vacant",id==="s-vacant")}
+function show(id){["s-pair","s-wait","s-load","s-vacant","s-prince","s-main"].forEach(function(s){$(s).hidden=s!==id});$("nav").hidden=id!=="s-main";document.body.classList.toggle("main",id==="s-main");document.body.classList.toggle("admin",id==="s-main"&&asAdmin());document.body.classList.toggle("vacant",id==="s-vacant")}
 
 // 配对
 $("pair-go").onclick=function(){
@@ -1528,6 +1581,8 @@ function render(){
   if(!state.loaded){show("s-wait");srvWait();waitLoad(state.loading);return}
   if(state.admin){renderAdmin();return}
   // 选人页也先过加载界面(用户 2026-11-13 "我的加载界面呢")：疆域、山川都到了再出图，不让人对着一张黑图
+  // 做着皇子(见 renderPrince)：不走选人页
+  if(state.vacant&&state.prince){if(picking){picking=false;mapInto(false);resetMap()}renderPrince();return}
   if(state.vacant){
     if(!picking){picking=true;resetMap();mapInto(true)}
     if(syncing())return;
@@ -1609,6 +1664,7 @@ function renderVacant(){
   var f=state.former||{},why=state.reason||"none";
   $("vacant-why").textContent=why==="none"||!f.realm?t("why_none"):t("why_"+why,f.realm,f.ruler);
   renderNext();admEntryLabels();
+  var pb=$("vacant-prince"),pl=state.princes||[];pb.hidden=!pl.length;pb.textContent=t("pr_choose",pl.length);pb.onclick=princeSheet;
   if(map)drawMap();
 }
 // 身后(用户 2026-11-12 "君主死后可以选择是继续玩他的子嗣, 如果亡国了可以选择是不是接着玩下一个天命或者占领首都的国家")：
@@ -3298,6 +3354,218 @@ function foundSheet(){
   var S=state.session||{},list=S.found||[];
   openSheet({title:t("ss_found"),note:t("ss_found_note"),empty:t("ss_none_found"),sent:"ss_sent",
     items:list.map(function(p){return{label:p.name,look:p.look,pid:p.pid,sub:t("ss_school",p.school)+" · "+t("ss_renown")+" "+p.renown,payload:{id:"sfound",target:p.pid}}})});
+}
+
+// ───── 扮演皇子(见 TerminalHost.Prince；用户 2026-12-10 "先做皇子") ─────
+(function(){var A={
+cz:{pr_choose:"做皇子 · {0} 位可选 ›",pr_pick_title:"做哪位皇子",pr_pick_note:"席位不领国，走皇子的路：读书习武、置产养士、争储。即位后转成君主",pr_pick_sub:"{0} 之子 · {1} 岁 · 储望 {2}%",pr_heir:"储君",pr_you:"你",pr_taken:"已有人在做",
+pr_self:"本人",pr_race:"争储",pr_house:"家业",pr_feats:"功业",pr_age:"{0} 岁",pr_wen:"文才",pr_wu:"武略",pr_mou:"权谋",pr_de:"德望",pr_tutor:"师傅：{0}（课业每季 +1）",pr_hire_tutor:"延请名师 −600",
+pr_ladders:"爵位 · 勋官 · 职事 · 品阶",pr_l_peerage:"爵位",pr_l_xun:"勋官",pr_l_office:"职事",pr_l_grade:"品阶",pr_next:"下一级：{0}",pr_top:"已到顶",pr_ways:"怎么得",
+pr_course:"本季课业 · 选一样",pr_c0:"读经",pr_c1:"骑射",pr_c2:"观政",pr_c3:"微服",pr_c0s:"文才+3",pr_c1s:"武略+3",pr_c2s:"权谋+2 名望",pr_c3s:"德望+2 奇遇",
+pr_estate:"家业 · 月入 {0}",pr_stipend:"岁俸",pr_stipend_s:"随爵位",pr_fields:"庄田 {0} 处",pr_shops:"铺子 {0} 间",pr_retainers:"门客 {0} 人",pr_ret_s:"构陷、宫变要用",
+pr_buy_field:"置庄田 −{0}",pr_buy_shop:"开铺子 −{0}",pr_hire:"招门客五人 −{0}",pr_log:"纪事",pr_leave:"不做了",pr_leave2:"再点一下：放下皇子",
+pr_father:"父皇 {0} · {1} 岁",pr_ill:"龙体欠安",pr_hopes:"储望",pr_favor:"圣心",pr_backing:"党羽",pr_renown:"名望",pr_row_sub:"圣心 {0} · 党羽 {1}%",pr_no_father:"父皇已不在位，争储已了。",
+pr_acts:"本季可做 · 行动力 {0}/{1}",pr_tap:"再点一下：{0}",pr_confined:"圈禁中，还要 {0} 季",pr_fief_note:"已就藩，不再争储",pr_crisis:"大事 · {0} ›",
+pr_kids:"子女",pr_no_kids:"还没有子女",pr_make_heir:"立为嗣子",pr_train0:"延名师",pr_train1:"习武",pr_train2:"带在身边",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身后",pr_legacy_money:"家财八成归嗣子",pr_legacy_ret:"门客留下一半",pr_legacy_estate:"庄田 {0}、铺子 {1} 全归嗣子",
+pr_feats_title:"功业 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已办：{0}"},
+ch:{pr_choose:"做皇子 · {0} 位可選 ›",pr_pick_title:"做哪位皇子",pr_pick_note:"席位不領國，走皇子的路：讀書習武、置產養士、爭儲。即位後轉成君主",pr_pick_sub:"{0} 之子 · {1} 歲 · 儲望 {2}%",pr_heir:"儲君",pr_you:"你",pr_taken:"已有人在做",
+pr_self:"本人",pr_race:"爭儲",pr_house:"家業",pr_feats:"功業",pr_age:"{0} 歲",pr_wen:"文才",pr_wu:"武略",pr_mou:"權謀",pr_de:"德望",pr_tutor:"師傅：{0}（課業每季 +1）",pr_hire_tutor:"延請名師 −600",
+pr_ladders:"爵位 · 勳官 · 職事 · 品階",pr_l_peerage:"爵位",pr_l_xun:"勳官",pr_l_office:"職事",pr_l_grade:"品階",pr_next:"下一級：{0}",pr_top:"已到頂",pr_ways:"怎麼得",
+pr_course:"本季課業 · 選一樣",pr_c0:"讀經",pr_c1:"騎射",pr_c2:"觀政",pr_c3:"微服",pr_c0s:"文才+3",pr_c1s:"武略+3",pr_c2s:"權謀+2 名望",pr_c3s:"德望+2 奇遇",
+pr_estate:"家業 · 月入 {0}",pr_stipend:"歲俸",pr_stipend_s:"隨爵位",pr_fields:"莊田 {0} 處",pr_shops:"鋪子 {0} 間",pr_retainers:"門客 {0} 人",pr_ret_s:"構陷、宮變要用",
+pr_buy_field:"置莊田 −{0}",pr_buy_shop:"開鋪子 −{0}",pr_hire:"招門客五人 −{0}",pr_log:"紀事",pr_leave:"不做了",pr_leave2:"再點一下：放下皇子",
+pr_father:"父皇 {0} · {1} 歲",pr_ill:"龍體欠安",pr_hopes:"儲望",pr_favor:"聖心",pr_backing:"黨羽",pr_renown:"名望",pr_row_sub:"聖心 {0} · 黨羽 {1}%",pr_no_father:"父皇已不在位，爭儲已了。",
+pr_acts:"本季可做 · 行動力 {0}/{1}",pr_tap:"再點一下：{0}",pr_confined:"圈禁中，還要 {0} 季",pr_fief_note:"已就藩，不再爭儲",pr_crisis:"大事 · {0} ›",
+pr_kids:"子女",pr_no_kids:"還沒有子女",pr_make_heir:"立為嗣子",pr_train0:"延名師",pr_train1:"習武",pr_train2:"帶在身邊",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身後",pr_legacy_money:"家財八成歸嗣子",pr_legacy_ret:"門客留下一半",pr_legacy_estate:"莊田 {0}、鋪子 {1} 全歸嗣子",
+pr_feats_title:"功業 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已辦：{0}"},
+en:{pr_choose:"Play a prince · {0} available ›",pr_pick_title:"Which prince?",pr_pick_note:"You hold no realm: study, build wealth and a following, and fight for the succession. Take the throne and you become the ruler",pr_pick_sub:"Son of {0} · {1} · standing {2}%",pr_heir:"Heir",pr_you:"You",pr_taken:"Taken",
+pr_self:"Self",pr_race:"Succession",pr_house:"House",pr_feats:"Deeds",pr_age:"age {0}",pr_wen:"Letters",pr_wu:"Arms",pr_mou:"Cunning",pr_de:"Virtue",pr_tutor:"Tutor: {0} (+1 per season)",pr_hire_tutor:"Hire tutor −600",
+pr_ladders:"Title · Merit · Post · Grade",pr_l_peerage:"Title",pr_l_xun:"Merit",pr_l_office:"Post",pr_l_grade:"Grade",pr_next:"Next: {0}",pr_top:"At the top",pr_ways:"How to get it",
+pr_course:"This season's study",pr_c0:"Classics",pr_c1:"Riding",pr_c2:"Statecraft",pr_c3:"Incognito",pr_c0s:"Letters +3",pr_c1s:"Arms +3",pr_c2s:"Cunning +2",pr_c3s:"Virtue +2",
+pr_estate:"House · {0}/month",pr_stipend:"Stipend",pr_stipend_s:"By title",pr_fields:"{0} estates",pr_shops:"{0} shops",pr_retainers:"{0} retainers",pr_ret_s:"Needed for plots and coups",
+pr_buy_field:"Buy estate −{0}",pr_buy_shop:"Open shop −{0}",pr_hire:"Hire 5 retainers −{0}",pr_log:"Record",pr_leave:"Stop",pr_leave2:"Tap again to stop",
+pr_father:"Father {0} · {1}",pr_ill:"ailing",pr_hopes:"Standing",pr_favor:"Favour",pr_backing:"Backers",pr_renown:"Renown",pr_row_sub:"Favour {0} · backers {1}%",pr_no_father:"Your father no longer reigns; the race is over.",
+pr_acts:"This season · actions {0}/{1}",pr_tap:"Tap again: {0}",pr_confined:"Confined for {0} more seasons",pr_fief_note:"You left for your fief",pr_crisis:"Event · {0} ›",
+pr_kids:"Children",pr_no_kids:"No children yet",pr_make_heir:"Make heir",pr_train0:"Tutor",pr_train1:"Arms",pr_train2:"Keep close",pr_train_s:"−150/−100/0 per season",pr_successor:"Heir",pr_legacy:"After you",pr_legacy_money:"80% of wealth to the heir",pr_legacy_ret:"Half the retainers stay",pr_legacy_estate:"{0} estates, {1} shops to the heir",
+pr_feats_title:"Deeds {0}/{1}",pr_got:"Earned",pr_lock:"Not yet",pr_sent:"Done: {0}"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+var prTab=store("ec_pr_tab")||"self",prArmed=null,prCrisisSeen=null;
+function prSend(id,target,choice,label){
+  api("POST","/api/decree",{id:id,target:target==null?null:String(target),choice:choice==null?null:String(choice)}).then(function(r){
+    toast(r.status===200?t("pr_sent",label||""):t("sent_fail"),r.status!==200);setTimeout(poll,500)},function(){toast(t("e_net"),true)});
+}
+function prCard(icon,title,gold){var c=el("div","card"+(gold?" x-gold":""));c.appendChild(hd(icon,title));return c}
+function prFace(look,id,size){return look!=null&&PORTRAIT?portrait(look,id,size):ic("i_heir",size>40?40:size)}
+function prIdeo(file,size){var i=el("img","ideo");i.alt="";i.width=i.height=size;i.style.display="inline-block";i.style.verticalAlign="-3px";i.style.margin="0 2px";if(file)i.src="/ideo/"+file+".png";return i}
+function princeSheet(){
+  var list=state.princes||[];
+  openSheet({title:t("pr_pick_title"),note:t("pr_pick_note"),items:list.map(function(p){
+    return{label:p.name+" · "+p.realm+(p.heir?" · "+t("pr_heir"):""),look:p.look,pid:p.kin,sub:t("pr_pick_sub",p.father,p.age,p.hope),
+      why:p.taken?t("pr_taken"):null,payload:{id:"prince:take",target:p.kin}}})});
+}
+function prStats(box,stats,small){
+  var cols=["#4a7fb0","#a83a32","#7a5aa0","#3f9a48"],icons=["x_edify","k_army","g_spy","k_trust"],names=["pr_wen","pr_wu","pr_mou","pr_de"];
+  stats.forEach(function(v,i){
+    var r=el("div","pr-stat");r.appendChild(ic(icons[i],small?14:18));r.appendChild(el("span",null,t(names[i])));
+    var bar=el("div","pr-bar"),fill=el("i");fill.style.width=v+"%";fill.style.background=cols[i];bar.appendChild(fill);r.appendChild(bar);
+    r.appendChild(el("b",null,String(v)));box.appendChild(r);
+  });
+}
+function renderPrince(){
+  show("s-prince");
+  var P=state.prince;yaqiSkin(P.virtue==null?2:P.virtue);
+  // 抬头
+  var top=$("pr-top");top.textContent="";
+  top.appendChild(prFace(P.look,P.kin,30));
+  var nm=el("div","nm");nm.appendChild(el("b",null,P.name));nm.appendChild(el("div","sub",P.realm+" · "+P.peerage+" · "+t("pr_age",P.age)));top.appendChild(nm);
+  var mo=el("span","money");mo.appendChild(ic("tk_money",16));mo.appendChild(document.createTextNode(P.money+" ("+(P.income>=0?"+":"")+P.income+")"));top.appendChild(mo);
+  var lv=el("button","act",prArmed==="leave"?t("pr_leave2"):t("pr_leave"));lv.style.margin="0";
+  lv.onclick=function(){if(prArmed!=="leave"){prArmed="leave";renderPrince();return}prArmed=null;prSend("prince:leave",null,null,t("pr_leave"))};top.appendChild(lv);
+  // 页签
+  var tabs=$("pr-tabs");tabs.textContent="";
+  [["self","h_ruler"],["race","i_crown"],["house","a_lineage"],["feats","tab_annals"]].forEach(function(x){
+    var b=el("button",prTab===x[0]?"on":null);b.appendChild(ic(x[1],22));b.appendChild(el("span",null,t("pr_"+x[0])));
+    b.onclick=function(){prTab=x[0];store("ec_pr_tab",x[0]);renderPrince();window.scrollTo(0,0)};tabs.appendChild(b);
+  });
+  var body=$("pr-body");body.textContent="";
+  var secs={self:el("div","pr-sec"),race:el("div","pr-sec"),house:el("div","pr-sec")};
+  secs.feats=secs.house;
+  prSelf(secs.self,P);prRace(secs.race,P);prHouse(secs.house,P);prFeats(secs.house,P);
+  // 竖屏一节一页(功业另起一页)；横屏三栏全摆
+  var narrow=!window.matchMedia("(orientation:landscape) and (min-width:1100px)").matches;
+  if(narrow&&(prTab==="house"||prTab==="feats")){
+    var house=el("div","pr-sec"),feats=el("div","pr-sec");prHouse(house,P);prFeats(feats,P);secs.house=house;secs.feats=feats;
+    body.appendChild(secs.self);body.appendChild(secs.race);body.appendChild(house);body.appendChild(feats);
+    [["self",secs.self],["race",secs.race],["house",house],["feats",feats]].forEach(function(x){x[1].classList.toggle("off",x[0]!==prTab)});
+  }else{
+    body.appendChild(secs.self);body.appendChild(secs.race);body.appendChild(secs.house);
+    secs.self.classList.toggle("off",prTab!=="self");secs.race.classList.toggle("off",prTab!=="race");secs.house.classList.toggle("off",prTab!=="house"&&prTab!=="feats");
+  }
+  // 大事：头一回见就弹出来
+  if(P.crisis&&prCrisisSeen!==P.crisis.kind+P.crisis.title&&!sheet){prCrisisSeen=P.crisis.kind+P.crisis.title;crisisSheet(P.crisis)}
+  if(!P.crisis)prCrisisSeen=null;
+}
+function prSelf(box,P){
+  var c=prCard("h_ruler",P.name);
+  var row=el("div","row");row.style.alignItems="flex-start";row.style.gap="10px";row.appendChild(prFace(P.look,P.kin,76));
+  var st=el("div");st.style.flex="1";prStats(st,P.stats);row.appendChild(st);c.appendChild(row);
+  if(P.tutor)c.appendChild(el("div","mini",t("pr_tutor",P.tutor)));
+  else{var tb=el("button","act x-mini",t("pr_hire_tutor"));tb.insertBefore(ic("x_minister",14),tb.firstChild);tb.onclick=function(){prSend("prince:tutor",null,null,t("pr_hire_tutor"))};c.appendChild(tb)}
+  box.appendChild(c);
+  // 四条梯子
+  var l=prCard("i_title",t("pr_ladders"),true);
+  (P.ladders||[]).forEach(function(x){
+    var r=el("div","pr-row");r.appendChild(ic(x.icon,24));
+    var nm=el("div","nm");nm.appendChild(el("div",null,t("pr_l_"+x.key)+" · "+x.now));nm.appendChild(el("small",null,x.next?t("pr_next",x.next):t("pr_top")));r.appendChild(nm);
+    var tr=el("div","pr-track");for(var i=0;i<x.max;i++)tr.appendChild(el("i",i<x.level?"d":null));r.appendChild(tr);r.appendChild(el("span",null,"›"));
+    r.onclick=function(){openSheet({title:t("pr_l_"+x.key)+" · "+x.now,note:x.next?t("pr_next",x.next):t("pr_top"),custom:function(b){
+      b.appendChild(hd("g_orders",t("pr_ways")));(x.ways||[]).forEach(function(w){var d=el("div","pr-row");d.style.cursor="default";d.appendChild(ic("i_ok",16));d.appendChild(el("div","nm",w));b.appendChild(d)})}})};
+    l.appendChild(r);
+  });
+  box.appendChild(l);
+  // 课业
+  var cc=prCard("k_years",t("pr_course"));var tiles=el("div","pr-tiles");
+  ["x_edify","arm_cavalry","x_govern","i_tour"].forEach(function(icon,i){
+    var b=el("button","x-big g"+(P.course===i?" on":"")),fr=el("span","fr");fr.appendChild(ic(icon,30));b.appendChild(fr);
+    b.appendChild(document.createTextNode(t("pr_c"+i)));b.appendChild(el("small",null,t("pr_c"+i+"s")));
+    b.onclick=function(){if(P.course!==i){P.course=i;renderPrince();prSend("prince:course",null,i,t("pr_c"+i))}};tiles.appendChild(b);
+  });
+  cc.appendChild(tiles);box.appendChild(cc);
+  // 家业
+  var E=P.estate,ec=prCard("x_palace",t("pr_estate",(P.income>=0?"+":"")+P.income));
+  function line(icon,label,sub,v){var r=el("div","pr-row");r.style.cursor="default";r.appendChild(ic(icon,22));var nm=el("div","nm");nm.appendChild(el("div",null,label));if(sub)nm.appendChild(el("small",null,sub));r.appendChild(nm);
+    r.appendChild(el("span",v>=0?"s-up":"s-down",(v>=0?"+":"")+v));ec.appendChild(r)}
+  line("i_title",t("pr_stipend"),t("pr_stipend_s"),E.stipend);
+  line("x_village",t("pr_fields",E.fields),null,E.fields*E.fieldIncome);
+  line("x_shop",t("pr_shops",E.shops),null,E.shops*E.shopIncome);
+  line("k_people",t("pr_retainers",E.retainers),t("pr_ret_s"),-E.retainers*E.retainerCost);
+  var ch=el("div","pr-chips");
+  [["field","x_village",t("pr_buy_field",E.fieldCost),E.fieldCost],["shop","x_shop",t("pr_buy_shop",E.shopCost),E.shopCost],["retainer","i_recruit",t("pr_hire",E.hire),E.hire]].forEach(function(x){
+    var b=el("button","act",x[2]);b.insertBefore(ic(x[1],14),b.firstChild);b.disabled=P.money<x[3];b.onclick=function(){prSend("prince:buy",null,x[0],x[2])};ch.appendChild(b)});
+  ec.appendChild(ch);box.appendChild(ec);
+  if(P.log&&P.log.length){var lc=prCard("a_history",t("pr_log"));var lg=el("div","pr-log");P.log.forEach(function(x){lg.appendChild(el("div",null,x))});lc.appendChild(lg);box.appendChild(lc)}
+}
+function prRace(box,P){
+  if(P.crisis){var cb=el("button","act primary",t("pr_crisis",P.crisis.title));cb.style.cssText="width:100%;margin:0 0 8px";cb.onclick=function(){crisisSheet(P.crisis)};box.appendChild(cb)}
+  if(!P.father){var n=prCard("i_crown",t("pr_race"));n.appendChild(el("div","sub",t("pr_no_father")));box.appendChild(n)}
+  else{
+    var c=prCard("i_heir",t("pr_hopes"));
+    var f=el("div","row");f.style.marginBottom="6px";f.appendChild(prFace(P.father.look,"f"+P.father.name,34));
+    var fn=el("div","sub",t("pr_father",P.father.name,P.father.age));if(P.father.ill)fn.appendChild(el("span","s-down"," · "+t("pr_ill")));f.appendChild(fn);c.appendChild(f);
+    var cols=["b","o","u","p","g","i","a","m"];
+    c.appendChild(xStack({legend:false,parts:P.race.map(function(r,i){return{label:r.name,v:r.hope,c:r.me?"o":cols[(i+2)%cols.length]}})}));
+    P.race.forEach(function(r){
+      var row=el("div","pr-row"+(r.me?" me":""));row.style.cursor="default";row.appendChild(prFace(r.look,r.kin,40));
+      var nm=el("div","nm"),top=el("div",null,(r.me?t("pr_you")+" · ":"")+r.name+" ");
+      if(r.heir)top.appendChild(el("span","tag red",t("pr_heir")));nm.appendChild(top);
+      var sm=el("small",null,t("pr_age",r.age)+" · "+t("pr_row_sub",r.favor,r.backing)+" ");(r.backers||[]).forEach(function(b){sm.appendChild(prIdeo(b.ideo,14))});nm.appendChild(sm);
+      row.appendChild(nm);row.appendChild(el("span","v",r.hope+"%"));c.appendChild(row);
+    });
+    var k=el("div","pr-kpis");
+    function kpi(icon,label,v){var d=el("div","kpi"),lb=el("div","sub");lb.appendChild(ic(icon,14));lb.appendChild(document.createTextNode(" "+label));d.appendChild(lb);d.appendChild(el("b",null,String(v)));return d}
+    k.appendChild(kpi("i_crown",t("pr_favor"),P.favor));k.appendChild(kpi("g_court",t("pr_backing"),(P.backing||0)+"%"));k.appendChild(kpi("x_talent",t("pr_renown"),P.renown));
+    c.appendChild(k);box.appendChild(c);
+  }
+  var a=prCard("g_orders",t("pr_acts",P.ap,P.apMax),true);
+  if(P.confined>0)a.appendChild(el("div","sub s-down",t("pr_confined",P.confined)));
+  if(P.fief)a.appendChild(el("div","sub",t("pr_fief_note")));
+  var tiles=el("div","pr-tiles");
+  P.acts.forEach(function(x){
+    var on=prArmed===x.kind,b=el("button","x-big "+(x.dark?"r":"g")+(on?" on":"")),fr=el("span","fr");fr.appendChild(ic(x.off?"i_lock":x.icon,30));b.appendChild(fr);
+    b.appendChild(document.createTextNode(x.label));b.appendChild(el("small",null,x.off||x.sub||""));
+    if(x.off)b.disabled=true;
+    b.onclick=function(){if(prArmed!==x.kind){prArmed=x.kind;toast(t("pr_tap",x.label));renderPrince();return}prArmed=null;prSend("prince:"+x.kind,null,null,x.label)};
+    tiles.appendChild(b);
+  });
+  a.appendChild(tiles);box.appendChild(a);
+}
+function crisisSheet(C){
+  var armed=null;
+  openSheet({title:C.title,note:null,custom:function(box){
+    var r=el("div","row");r.style.gap="10px";if(C.look!=null)r.appendChild(prFace(C.look,"c"+C.title,54));r.appendChild(el("div","sub",C.text));box.appendChild(r);
+    function draw(){
+      box.querySelectorAll(".pr-opt").forEach(function(e){e.remove()});
+      C.options.forEach(function(o){
+        var b=el("button","pr-opt"+(o.tone==="r"?" r":"")+(armed===o.key?" armed":""));b.appendChild(ic(o.icon,26));
+        var nm=el("div","nm");nm.appendChild(el("div",null,armed===o.key?t("pr_tap",o.label):o.label));nm.appendChild(el("small",null,o.sub));b.appendChild(nm);
+        b.appendChild(el("span","pr-odds "+o.tone,o.odds));
+        b.onclick=function(){if(armed!==o.key){armed=o.key;draw();return}closeSheet();prSend("prince:crisis",null,o.key,o.label)};
+        box.appendChild(b);
+      });
+    }
+    draw();
+  }});
+}
+function prHouse(box,P){
+  var c=prCard("a_lineage",t("pr_kids"),true);
+  if(!P.kids.length)c.appendChild(el("div","sub",t("pr_no_kids")));
+  P.kids.forEach(function(k){
+    var r=el("div","row");r.style.cssText="align-items:flex-start;gap:8px;padding:6px 0";r.appendChild(prFace(k.look,k.kin,54));
+    var tx=el("div");tx.style.flex="1";var top=el("div",null,k.name+" · "+t("pr_age",k.age)+" ");if(k.heir)top.appendChild(el("span","tag gold",t("pr_successor")));tx.appendChild(top);
+    prStats(tx,k.stats,true);
+    var ch=el("div","pr-chips");
+    if(!k.heir){var h=el("button","act",t("pr_make_heir"));h.insertBefore(ic("i_heir",14),h.firstChild);h.onclick=function(){prSend("prince:heir",k.kin,k.train,t("pr_make_heir"))};ch.appendChild(h)}
+    [["x_minister",0],["arm_cavalry",1],["i_tour",2]].forEach(function(x){
+      var b=el("button","act"+(k.train===x[1]?" primary":""),t("pr_train"+x[1]));b.insertBefore(ic(x[0],14),b.firstChild);
+      b.onclick=function(){prSend("prince:heir",k.kin,x[1],t("pr_train"+x[1]))};if(!k.heir)b.hidden=true;ch.appendChild(b)});
+    tx.appendChild(ch);if(k.heir)tx.appendChild(el("div","mini",t("pr_train_s")));r.appendChild(tx);c.appendChild(r);
+  });
+  box.appendChild(c);
+  var L=P.legacy,g=prCard("a_history",t("pr_legacy"));
+  [["tk_money",t("pr_legacy_money"),"≈ "+L.money],["k_people",t("pr_legacy_ret"),String(L.retainers)],["x_village",t("pr_legacy_estate",L.fields,L.shops),""]].forEach(function(x){
+    var r=el("div","pr-row");r.style.cursor="default";r.appendChild(ic(x[0],22));r.appendChild(el("div","nm",x[1]));r.appendChild(el("span","v",x[2]));g.appendChild(r)});
+  box.appendChild(g);
+}
+function prFeats(box,P){
+  var got=P.feats.filter(function(f){return f.got}),c=prCard("i_title",t("pr_feats_title",got.length,P.feats.length),true);
+  [[true,"pr_got"],[false,"pr_lock"]].forEach(function(g){
+    var list=P.feats.filter(function(f){return !!f.got===g[0]});if(!list.length)return;
+    c.appendChild(el("div","sub",t(g[1])));var m=el("div","pr-medals");
+    list.forEach(function(f){var d=el("div","pr-medal"+(f.got?"":" lock")),mm=el("span","m");mm.appendChild(ic(f.icon,28));d.appendChild(mm);d.appendChild(document.createTextNode(f.label));
+      d.onclick=function(){toast(f.label+"："+f.how)};m.appendChild(d)});
+    c.appendChild(m);
+  });
+  box.appendChild(c);
 }
 function renderCourt(){
   var box=$("court-pending");box.textContent="";box.appendChild(pendingCard());
