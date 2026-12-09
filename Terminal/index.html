@@ -912,6 +912,7 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
     <p class="sub" id="vacant-why"></p>
     <div id="vacant-next"></div>
     <button class="act primary" id="vacant-prince" hidden style="margin:6px 0 2px"></button>
+    <button class="act primary" id="vacant-gentry" hidden style="margin:6px 0 2px"></button>
     <p class="sub" data-t="pick_hint"></p>
     <button class="act more" id="vacant-admin" style="margin:2px 0 0"><span id="vacant-admin-t" data-t="adm_entry"></span></button>
   </div>
@@ -1423,7 +1424,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=27;
+var NEED=28;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1582,7 +1583,7 @@ function render(){
   if(state.admin){renderAdmin();return}
   // 选人页也先过加载界面(用户 2026-11-13 "我的加载界面呢")：疆域、山川都到了再出图，不让人对着一张黑图
   // 做着皇子(见 renderPrince)：不走选人页
-  if(state.vacant&&state.prince){if(picking){picking=false;mapInto(false);resetMap()}renderPrince();return}
+  if(state.vacant&&(state.prince||state.gentry)){if(picking){picking=false;mapInto(false);resetMap()}renderPrince();return}
   if(state.vacant){
     if(!picking){picking=true;resetMap();mapInto(true)}
     if(syncing())return;
@@ -1665,6 +1666,7 @@ function renderVacant(){
   $("vacant-why").textContent=why==="none"||!f.realm?t("why_none"):t("why_"+why,f.realm,f.ruler);
   renderNext();admEntryLabels();
   var pb=$("vacant-prince"),pl=state.princes||[];pb.hidden=!pl.length;pb.textContent=t("pr_choose",pl.length);pb.onclick=princeSheet;
+  var gb=$("vacant-gentry"),gl=state.gentries||[];gb.hidden=!gl.length;gb.textContent=t("pr_g_choose",gl.length);gb.onclick=gentrySheet;
   if(map)drawMap();
 }
 // 身后(用户 2026-11-12 "君主死后可以选择是继续玩他的子嗣, 如果亡国了可以选择是不是接着玩下一个天命或者占领首都的国家")：
@@ -3413,18 +3415,18 @@ function prStats(box,stats,small){
 }
 function renderPrince(){
   show("s-prince");
-  var P=state.prince;yaqiSkin(P.virtue==null?2:P.virtue);
+  var P=state.prince||state.gentry;yaqiSkin(P.virtue==null?2:P.virtue);
   // 抬头
   var top=$("pr-top");top.textContent="";
   top.appendChild(prFace(P.look,P.kin,30));
   var nm=el("div","nm");nm.appendChild(el("b",null,P.name));nm.appendChild(el("div","sub",P.realm+" · "+P.peerage+" · "+t("pr_age",P.age)));top.appendChild(nm);
   var mo=el("span","money");mo.appendChild(ic("tk_money",16));mo.appendChild(document.createTextNode(P.money+" ("+(P.income>=0?"+":"")+P.income+")"));top.appendChild(mo);
   var lv=el("button","act",prArmed==="leave"?t("pr_leave2"):t("pr_leave"));lv.style.margin="0";
-  lv.onclick=function(){if(prArmed!=="leave"){prArmed="leave";renderPrince();return}prArmed=null;prSend("prince:leave",null,null,t("pr_leave"))};top.appendChild(lv);
+  lv.onclick=function(){if(prArmed!=="leave"){prArmed="leave";renderPrince();return}prArmed=null;prSend(prPfx()+"leave",null,null,t("pr_leave"))};top.appendChild(lv);
   // 页签
   var tabs=$("pr-tabs");tabs.textContent="";
   [["self","h_ruler"],["race","i_crown"],["house","a_lineage"],["feats","tab_annals"]].forEach(function(x){
-    var b=el("button",prTab===x[0]?"on":null);b.appendChild(ic(x[1],22));b.appendChild(el("span",null,t("pr_"+x[0])));
+    var gc=x[0]==="race"&&P.role==="gentry",b=el("button",prTab===x[0]?"on":null);b.appendChild(ic(gc?"a_clan":x[1],22));b.appendChild(el("span",null,t(gc?"pr_clan":"pr_"+x[0])));
     b.onclick=function(){prTab=x[0];store("ec_pr_tab",x[0]);renderPrince();window.scrollTo(0,0)};tabs.appendChild(b);
   });
   var body=$("pr-body");body.textContent="";
@@ -3450,15 +3452,15 @@ function prSelf(box,P){
   var row=el("div","row");row.style.alignItems="flex-start";row.style.gap="10px";row.appendChild(prFace(P.look,P.kin,76));
   var st=el("div");st.style.flex="1";prStats(st,P.stats);row.appendChild(st);c.appendChild(row);
   if(P.tutor)c.appendChild(el("div","mini",t("pr_tutor",P.tutor)));
-  else{var tb=el("button","act x-mini",t("pr_hire_tutor"));tb.insertBefore(ic("x_minister",14),tb.firstChild);tb.onclick=function(){prSend("prince:tutor",null,null,t("pr_hire_tutor"))};c.appendChild(tb)}
+  else{var tb=el("button","act x-mini",t("pr_hire_tutor"));tb.insertBefore(ic("x_minister",14),tb.firstChild);tb.onclick=function(){prSend(prPfx()+"tutor",null,null,t("pr_hire_tutor"))};c.appendChild(tb)}
   box.appendChild(c);
   // 四条梯子
-  var l=prCard("i_title",t("pr_ladders"),true);
+  var G=P.role==="gentry",l=prCard("i_title",t(G?"pr_g_ladders":"pr_ladders"),true);
   (P.ladders||[]).forEach(function(x){
     var r=el("div","pr-row");r.appendChild(ic(x.icon,24));
-    var nm=el("div","nm");nm.appendChild(el("div",null,t("pr_l_"+x.key)+" · "+x.now));nm.appendChild(el("small",null,x.next?t("pr_next",x.next):t("pr_top")));r.appendChild(nm);
+    var nm=el("div","nm");nm.appendChild(el("div",null,t(G&&x.key==="office"?"pr_g_l_office":"pr_l_"+x.key)+" · "+x.now));nm.appendChild(el("small",null,x.next?t("pr_next",x.next):t("pr_top")));r.appendChild(nm);
     var tr=el("div","pr-track");for(var i=0;i<x.max;i++)tr.appendChild(el("i",i<x.level?"d":null));r.appendChild(tr);r.appendChild(el("span",null,"›"));
-    r.onclick=function(){openSheet({title:t("pr_l_"+x.key)+" · "+x.now,note:x.next?t("pr_next",x.next):t("pr_top"),custom:function(b){
+    r.onclick=function(){openSheet({title:t(G&&x.key==="office"?"pr_g_l_office":"pr_l_"+x.key)+" · "+x.now,note:x.next?t("pr_next",x.next):t("pr_top"),custom:function(b){
       b.appendChild(hd("g_orders",t("pr_ways")));(x.ways||[]).forEach(function(w){var d=el("div","pr-row");d.style.cursor="default";d.appendChild(ic("i_ok",16));d.appendChild(el("div","nm",w));b.appendChild(d)})}})};
     l.appendChild(r);
   });
@@ -3468,26 +3470,30 @@ function prSelf(box,P){
   ["x_edify","arm_cavalry","x_govern","i_tour"].forEach(function(icon,i){
     var b=el("button","x-big g"+(P.course===i?" on":"")),fr=el("span","fr");fr.appendChild(ic(icon,30));b.appendChild(fr);
     b.appendChild(document.createTextNode(t("pr_c"+i)));b.appendChild(el("small",null,t("pr_c"+i+"s")));
-    b.onclick=function(){if(P.course!==i){P.course=i;renderPrince();prSend("prince:course",null,i,t("pr_c"+i))}};tiles.appendChild(b);
+    b.onclick=function(){if(P.course!==i){P.course=i;renderPrince();prSend(prPfx()+"course",null,i,t("pr_c"+i))}};tiles.appendChild(b);
   });
   cc.appendChild(tiles);box.appendChild(cc);
   // 家业
   var E=P.estate,ec=prCard("x_palace",t("pr_estate",(P.income>=0?"+":"")+P.income));
   function line(icon,label,sub,v){var r=el("div","pr-row");r.style.cursor="default";r.appendChild(ic(icon,22));var nm=el("div","nm");nm.appendChild(el("div",null,label));if(sub)nm.appendChild(el("small",null,sub));r.appendChild(nm);
     r.appendChild(el("span",v>=0?"s-up":"s-down",(v>=0?"+":"")+v));ec.appendChild(r)}
-  line("i_title",t("pr_stipend"),t("pr_stipend_s"),E.stipend);
+  line("i_title",t(P.role==="gentry"?"pr_g_stipend":"pr_stipend"),t(P.role==="gentry"?"pr_g_stipend_s":"pr_stipend_s"),E.stipend);
   line("x_village",t("pr_fields",E.fields),null,E.fields*E.fieldIncome);
   line("x_shop",t("pr_shops",E.shops),null,E.shops*E.shopIncome);
-  line("k_people",t("pr_retainers",E.retainers),t("pr_ret_s"),-E.retainers*E.retainerCost);
+  if(E.ships!=null)line("d_trade",t("pr_ships",E.ships),t("pr_ships_s"),E.ships*E.shipIncome);
+  if(P.role==="gentry")line("x_barracks",t("pr_troops",E.retainers),t("pr_troops_s"),-E.retainers*E.retainerCost);
+  else line("k_people",t("pr_retainers",E.retainers),t("pr_ret_s"),-E.retainers*E.retainerCost);
+  if(E.proteges!=null)line("x_minister",t("pr_proteges",E.proteges),t("pr_proteges_s"),E.proteges);
   var ch=el("div","pr-chips");
-  [["field","x_village",t("pr_buy_field",E.fieldCost),E.fieldCost],["shop","x_shop",t("pr_buy_shop",E.shopCost),E.shopCost],["retainer","i_recruit",t("pr_hire",E.hire),E.hire]].forEach(function(x){
-    var b=el("button","act",x[2]);b.insertBefore(ic(x[1],14),b.firstChild);b.disabled=P.money<x[3];b.onclick=function(){prSend("prince:buy",null,x[0],x[2])};ch.appendChild(b)});
+  [["field","x_village",t("pr_buy_field",E.fieldCost),E.fieldCost],["shop","x_shop",t("pr_buy_shop",E.shopCost),E.shopCost]].concat(E.shipCost?[["ship","d_trade",t("pr_buy_ship",E.shipCost),E.shipCost]]:[]).concat([["retainer","i_recruit",t(P.role==="gentry"?"pr_hire_troops":"pr_hire",E.hire),E.hire]]).forEach(function(x){
+    var b=el("button","act",x[2]);b.insertBefore(ic(x[1],14),b.firstChild);b.disabled=P.money<x[3];b.onclick=function(){prSend(prPfx()+"buy",null,x[0],x[2])};ch.appendChild(b)});
   ec.appendChild(ch);box.appendChild(ec);
   if(P.log&&P.log.length){var lc=prCard("a_history",t("pr_log"));var lg=el("div","pr-log");P.log.forEach(function(x){lg.appendChild(el("div",null,x))});lc.appendChild(lg);box.appendChild(lc)}
 }
 function prRace(box,P){
   if(P.crisis){var cb=el("button","act primary",t("pr_crisis",P.crisis.title));cb.style.cssText="width:100%;margin:0 0 8px";cb.onclick=function(){crisisSheet(P.crisis)};box.appendChild(cb)}
-  if(!P.father){var n=prCard("i_crown",t("pr_race"));n.appendChild(el("div","sub",t("pr_no_father")));box.appendChild(n)}
+  if(P.role==="gentry")prClan(box,P);
+  else if(!P.father){var n=prCard("i_crown",t("pr_race"));n.appendChild(el("div","sub",t("pr_no_father")));box.appendChild(n)}
   else{
     var c=prCard("i_heir",t("pr_hopes"));
     var f=el("div","row");f.style.marginBottom="6px";f.appendChild(prFace(P.father.look,"f"+P.father.name,34));
@@ -3514,7 +3520,7 @@ function prRace(box,P){
     var on=prArmed===x.kind,b=el("button","x-big "+(x.dark?"r":"g")+(on?" on":"")),fr=el("span","fr");fr.appendChild(ic(x.off?"i_lock":x.icon,30));b.appendChild(fr);
     b.appendChild(document.createTextNode(x.label));b.appendChild(el("small",null,x.off||x.sub||""));
     if(x.off)b.disabled=true;
-    b.onclick=function(){if(prArmed!==x.kind){prArmed=x.kind;toast(t("pr_tap",x.label));renderPrince();return}prArmed=null;prSend("prince:"+x.kind,null,null,x.label)};
+    b.onclick=function(){if(prArmed!==x.kind){prArmed=x.kind;toast(t("pr_tap",x.label));renderPrince();return}prArmed=null;prSend(prPfx()+""+x.kind,null,null,x.label)};
     tiles.appendChild(b);
   });
   a.appendChild(tiles);box.appendChild(a);
@@ -3529,7 +3535,7 @@ function crisisSheet(C){
         var b=el("button","pr-opt"+(o.tone==="r"?" r":"")+(armed===o.key?" armed":""));b.appendChild(ic(o.icon,26));
         var nm=el("div","nm");nm.appendChild(el("div",null,armed===o.key?t("pr_tap",o.label):o.label));nm.appendChild(el("small",null,o.sub));b.appendChild(nm);
         b.appendChild(el("span","pr-odds "+o.tone,o.odds));
-        b.onclick=function(){if(armed!==o.key){armed=o.key;draw();return}closeSheet();prSend("prince:crisis",null,o.key,o.label)};
+        b.onclick=function(){if(armed!==o.key){armed=o.key;draw();return}closeSheet();prSend(prPfx()+"crisis",null,o.key,o.label)};
         box.appendChild(b);
       });
     }
@@ -3544,15 +3550,15 @@ function prHouse(box,P){
     var tx=el("div");tx.style.flex="1";var top=el("div",null,k.name+" · "+t("pr_age",k.age)+" ");if(k.heir)top.appendChild(el("span","tag gold",t("pr_successor")));tx.appendChild(top);
     prStats(tx,k.stats,true);
     var ch=el("div","pr-chips");
-    if(!k.heir){var h=el("button","act",t("pr_make_heir"));h.insertBefore(ic("i_heir",14),h.firstChild);h.onclick=function(){prSend("prince:heir",k.kin,k.train,t("pr_make_heir"))};ch.appendChild(h)}
-    [["x_minister",0],["arm_cavalry",1],["i_tour",2]].forEach(function(x){
+    if(!k.heir){var h=el("button","act",t("pr_make_heir"));h.insertBefore(ic("i_heir",14),h.firstChild);h.onclick=function(){prSend(prPfx()+"heir",k.kin,k.train,t("pr_make_heir"))};ch.appendChild(h)}
+    [["x_minister",0],["arm_cavalry",1],["i_tour",2]].concat(P.role==="gentry"?[["i_office",3]]:[]).forEach(function(x){
       var b=el("button","act"+(k.train===x[1]?" primary":""),t("pr_train"+x[1]));b.insertBefore(ic(x[0],14),b.firstChild);
-      b.onclick=function(){prSend("prince:heir",k.kin,x[1],t("pr_train"+x[1]))};if(!k.heir)b.hidden=true;ch.appendChild(b)});
-    tx.appendChild(ch);if(k.heir)tx.appendChild(el("div","mini",t("pr_train_s")));r.appendChild(tx);c.appendChild(r);
+      b.onclick=function(){prSend(prPfx()+"heir",k.kin,x[1],t("pr_train"+x[1]))};if(!k.heir)b.hidden=true;ch.appendChild(b)});
+    tx.appendChild(ch);if(k.heir)tx.appendChild(el("div","mini",t(P.role==="gentry"?"pr_g_train_s":"pr_train_s")));r.appendChild(tx);c.appendChild(r);
   });
   box.appendChild(c);
   var L=P.legacy,g=prCard("a_history",t("pr_legacy"));
-  [["tk_money",t("pr_legacy_money"),"≈ "+L.money],["k_people",t("pr_legacy_ret"),String(L.retainers)],["x_village",t("pr_legacy_estate",L.fields,L.shops),""]].forEach(function(x){
+  [["tk_money",t("pr_legacy_money"),"≈ "+L.money],["k_people",t(P.role==="gentry"?"pr_g_legacy_ret":"pr_legacy_ret"),String(L.retainers)],["x_village",t("pr_legacy_estate",L.fields,L.shops),""]].concat(L.proteges!=null?[["x_minister",t("pr_legacy_prot"),String(L.proteges)]]:[]).forEach(function(x){
     var r=el("div","pr-row");r.style.cursor="default";r.appendChild(ic(x[0],22));r.appendChild(el("div","nm",x[1]));r.appendChild(el("span","v",x[2]));g.appendChild(r)});
   box.appendChild(g);
 }
@@ -3566,6 +3572,57 @@ function prFeats(box,P){
     c.appendChild(m);
   });
   box.appendChild(c);
+}
+
+// ───── 扮演世家子弟(见 TerminalHost.Gentry；用户 2026-12-10 "然后做世家")：和皇子同一套页面，第二页换成宗族 ─────
+(function(){var A={
+cz:{pr_g_choose:"做世家子弟 · {0} 位可选 ›",pr_g_pick_title:"做哪位世家子弟",pr_g_pick_note:"席位不领国：入仕登阁、置产养士、主持族务。死后由嗣子接着玩",pr_g_pick_sub:"{0} · {1} · {2} 岁",pr_g_in_office:"在朝",
+pr_clan:"宗族",pr_ships:"海船 {0} 艘",pr_ships_s:"一年约一成翻船",pr_buy_ship:"造海船 −{0}",pr_troops:"部曲 {0} 人",pr_troops_s:"从军、据坞堡要用",pr_hire_troops:"招部曲五人 −{0}",
+pr_proteges:"门生故吏 {0}",pr_proteges_s:"考课加分，逢年节孝敬",pr_train3:"荫补",pr_g_train_s:"每季 −150/−100/0 · 荫补要官至郡守",pr_legacy_prot:"门生留下一半",
+pr_g_rank:"族中位次 {0}/{1}",pr_g_lead:"主持族务",pr_g_pedigree:"门第",pr_g_kin:"族众",pr_g_purse:"族产",pr_g_power:"势力",pr_g_favor:"圣眷",pr_g_patron:"靠山",pr_g_prot:"门生",
+pr_g_heat:"物议 {0}：暗事再做容易招来弹劾",pr_g_bet:"押宝：{0}",pr_g_faction:"依附 {0}",pr_g_king:"君主",pr_g_score:"{0} 分",pr_g_ladders:"仕途 · 爵位 · 勋官 · 品阶",pr_g_l_office:"仕途",pr_g_stipend:"俸禄",pr_g_stipend_s:"随官职",pr_g_legacy_ret:"部曲留下一半"},
+ch:{pr_g_choose:"做世家子弟 · {0} 位可選 ›",pr_g_pick_title:"做哪位世家子弟",pr_g_pick_note:"席位不領國：入仕登閣、置產養士、主持族務。死後由嗣子接著玩",pr_g_pick_sub:"{0} · {1} · {2} 歲",pr_g_in_office:"在朝",
+pr_clan:"宗族",pr_ships:"海船 {0} 艘",pr_ships_s:"一年約一成翻船",pr_buy_ship:"造海船 −{0}",pr_troops:"部曲 {0} 人",pr_troops_s:"從軍、據塢堡要用",pr_hire_troops:"招部曲五人 −{0}",
+pr_proteges:"門生故吏 {0}",pr_proteges_s:"考課加分，逢年節孝敬",pr_train3:"蔭補",pr_g_train_s:"每季 −150/−100/0 · 蔭補要官至郡守",pr_legacy_prot:"門生留下一半",
+pr_g_rank:"族中位次 {0}/{1}",pr_g_lead:"主持族務",pr_g_pedigree:"門第",pr_g_kin:"族眾",pr_g_purse:"族產",pr_g_power:"勢力",pr_g_favor:"聖眷",pr_g_patron:"靠山",pr_g_prot:"門生",
+pr_g_heat:"物議 {0}：暗事再做容易招來彈劾",pr_g_bet:"押寶：{0}",pr_g_faction:"依附 {0}",pr_g_king:"君主",pr_g_score:"{0} 分",pr_g_ladders:"仕途 · 爵位 · 勳官 · 品階",pr_g_l_office:"仕途",pr_g_stipend:"俸祿",pr_g_stipend_s:"隨官職",pr_g_legacy_ret:"部曲留下一半"},
+en:{pr_g_choose:"Play a clan scion · {0} available ›",pr_g_pick_title:"Which scion?",pr_g_pick_note:"You hold no realm: climb the offices, build wealth and a following, lead your clan. Your heir carries on after you",pr_g_pick_sub:"{0} · {1} · age {2}",pr_g_in_office:"In office",
+pr_clan:"Clan",pr_ships:"{0} ships",pr_ships_s:"About one in ten lost a year",pr_buy_ship:"Build ship −{0}",pr_troops:"{0} armed retainers",pr_troops_s:"For war and holding your fortress",pr_hire_troops:"Hire 5 retainers −{0}",
+pr_proteges:"{0} followers",pr_proteges_s:"Help reviews, bring gifts",pr_train3:"Privilege",pr_g_train_s:"−150/−100/0 per season · privilege needs prefect",pr_legacy_prot:"Half the followers stay",
+pr_g_rank:"Clan standing {0}/{1}",pr_g_lead:"Clan leader",pr_g_pedigree:"Pedigree",pr_g_kin:"Kin",pr_g_purse:"Clan fund",pr_g_power:"Influence",pr_g_favor:"Favour",pr_g_patron:"Patrons",pr_g_prot:"Followers",
+pr_g_heat:"Gossip {0}: more dark deeds invite impeachment",pr_g_bet:"Backing {0}",pr_g_faction:"Aligned with {0}",pr_g_king:"Ruler",pr_g_score:"{0} pts",pr_g_ladders:"Office · Title · Merit · Grade",pr_g_l_office:"Office",pr_g_stipend:"Salary",pr_g_stipend_s:"By office",pr_g_legacy_ret:"Half the retainers stay"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+function prPfx(){return state.gentry?"gentry:":"prince:"}
+function gentrySheet(){
+  var list=state.gentries||[];
+  openSheet({title:t("pr_g_pick_title"),note:t("pr_g_pick_note"),items:list.map(function(p){
+    return{label:p.name+" · "+p.clan+(p.office?" · "+t("pr_g_in_office"):""),look:p.look,pid:p.kin,sub:t("pr_g_pick_sub",p.grade,p.realm,p.age),
+      why:p.taken?t("pr_taken"):null,payload:{id:"gentry:take",target:p.kin}}})});
+}
+function prClan(box,P){
+  function kpi(icon,label,v,ideo){var d=el("div","kpi"),lb=el("div","sub");lb.appendChild(ideo?prIdeo(icon,14):ic(icon,14));lb.appendChild(document.createTextNode(" "+label));d.appendChild(lb);d.appendChild(el("b",null,String(v)));return d}
+  var C=P.clan;
+  if(C){
+    var c=prCard("a_clan",C.name,true),head=el("div","row");head.style.cssText="gap:6px;flex-wrap:wrap;margin-bottom:4px";
+    head.appendChild(el("span","tag gold",C.grade));if(C.lead)head.appendChild(el("span","tag red",t("pr_g_lead")));
+    if(C.faction){var f=el("span","sub");if(C.ideo)f.appendChild(prIdeo(C.ideo,14));f.appendChild(document.createTextNode(t("pr_g_faction",C.faction)));head.appendChild(f)}
+    c.appendChild(head);
+    var k=el("div","pr-kpis");k.appendChild(kpi("a_lineage",t("pr_g_pedigree"),C.pedigree));k.appendChild(kpi("k_people",t("pr_g_kin"),C.kin));k.appendChild(kpi("k_treasury",t("pr_g_purse"),C.purse));c.appendChild(k);
+    var rk=el("div","sub",t("pr_g_rank",C.rank,C.of));rk.style.margin="8px 0 2px";c.appendChild(rk);
+    (C.members||[]).forEach(function(m){
+      var row=el("div","pr-row"+(m.me?" me":""));row.style.cursor="default";row.appendChild(prFace(m.look,m.kin,40));
+      var nm=el("div","nm"),top=el("div",null,(m.me?t("pr_you")+" · ":"")+m.name+" ");
+      if(m.king)top.appendChild(el("span","tag red",t("pr_g_king")));else if(m.office)top.appendChild(el("span","tag gold",t("pr_g_in_office")));
+      nm.appendChild(top);nm.appendChild(el("small",null,t("pr_age",m.age)));row.appendChild(nm);row.appendChild(el("span","v",t("pr_g_score",m.score)));c.appendChild(row);
+    });
+    box.appendChild(c);
+  }
+  var p=prCard("g_court",t("pr_g_power")),k2=el("div","pr-kpis");k2.style.gridTemplateColumns="repeat(4,1fr)";
+  k2.appendChild(kpi("i_crown",t("pr_g_favor"),P.favor));k2.appendChild(kpi("k_trust",t("pr_g_patron"),P.patron));k2.appendChild(kpi("x_minister",t("pr_g_prot"),P.proteges));k2.appendChild(kpi("x_talent",t("pr_renown"),P.renown));
+  p.appendChild(k2);
+  if(P.bet){var b=el("div","row");b.style.cssText="gap:8px;margin-top:8px";b.appendChild(prFace(P.bet.look,"b"+P.bet.name,30));b.appendChild(el("div","sub",t("pr_g_bet",P.bet.name)));p.appendChild(b)}
+  if(P.heat>0){var h=el("div","sub s-down",t("pr_g_heat",P.heat));h.style.marginTop="6px";p.appendChild(h)}
+  box.appendChild(p);
 }
 function renderCourt(){
   var box=$("court-pending");box.textContent="";box.appendChild(pendingCard());

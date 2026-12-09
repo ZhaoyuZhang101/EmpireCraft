@@ -70,9 +70,19 @@ public static class PrinceBook
         return record;
     }
 
-    // 四才的底子：按人定(同一个人每回一样)，性情加减
     private static void Seed(PrinceRecord record, PersonView person)
     {
+        int[] talents = Talents(record.id, person);
+        record.wen = talents[0];
+        record.wu = talents[1];
+        record.mou = talents[2];
+        record.de = talents[3];
+    }
+
+    // 四才的底子：按人定(同一个人每回一样)，性情加减(世家子弟也用，见 GentryBook)
+    internal static int[] Talents(long id, PersonView person)
+    {
+        var record = new PrinceRecord { id = id };
         uint hash = (uint)(record.id * 2654435761L);
         int Roll(int salt) => 25 + (int)((hash >> salt) % 30u);
         record.wen = Roll(1);
@@ -94,6 +104,7 @@ public static class PrinceBook
         record.wu = Mathf.Clamp(record.wu, 5, 95);
         record.mou = Mathf.Clamp(record.mou, 5, 95);
         record.de = Mathf.Clamp(record.de, 5, 95);
+        return new[] { record.wen, record.wu, record.mou, record.de };
     }
 }
 
