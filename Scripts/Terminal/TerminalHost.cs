@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 31;
+    public const int Version = 32;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -624,6 +624,7 @@ public static partial class TerminalHost
                     RunJourney(seat);
                     RunSession(seat);
                     RunEvents(seat);
+                    RunPalace(seat);
                     RunWrits(seat);
                 }
                 bool watched = seat.Watched;
@@ -773,7 +774,7 @@ public static partial class TerminalHost
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
                 if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
-                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice)) Issue(mine, id, target, choice);
+                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
@@ -1385,6 +1386,7 @@ public static partial class TerminalHost
             state["session"] = SessionJson(seat);
             state["event"] = EventJson(seat);
             state["ambition"] = AmbitionJson(seat);
+            state["palace"] = PalaceJson(seat);
             state["fiscalDetail"] = FiscalDetailJson(seat);
             state["purse"] = PurseJson(seat);
             // 近世国势：市面、劳工、产业、革命形势、世界格局(见 TerminalHost.Modern.cs)

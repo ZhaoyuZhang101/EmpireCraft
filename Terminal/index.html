@@ -989,6 +989,7 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
     <div class="tiles" id="realm-menu" style="margin-top:0;margin-bottom:10px"></div>
     <div id="ev-bar" data-sec="overview" hidden></div>
     <div id="amb-card" data-sec="overview" hidden></div>
+    <div id="pal-card" data-sec="overview" hidden></div>
     <div id="ov" data-sec="overview"></div>
     <div id="purse-card" data-sec="purse" hidden><div id="purse"></div></div>
     <div id="fiscal-card" data-sec="fiscal" hidden><div id="fiscal"></div></div>
@@ -1459,7 +1460,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=31;
+var NEED=32;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1650,7 +1651,7 @@ function render(){
   $("away").hidden=!state.away;
   if(state.away)$("away").textContent=state.away.kind==="campaign"?t("away_campaign"):t("away_tour",state.away.city,state.away.left);
   $("possess-bar").hidden=!possessing();
-  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();renderAmbition();
+  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();renderAmbition();renderPalace();
   fit();
   if(map&&!map.win)drawMap();
 }
@@ -3553,7 +3554,7 @@ pr_course:"本季课业 · 选一样",pr_c0:"读经",pr_c1:"骑射",pr_c2:"观�
 pr_estate:"家业 · 月入 {0}",pr_stipend:"岁俸",pr_stipend_s:"随爵位",pr_fields:"庄田 {0} 处",pr_shops:"铺子 {0} 间",pr_retainers:"门客 {0} 人",pr_ret_s:"构陷、宫变要用",
 pr_buy_field:"置庄田 −{0}",pr_buy_shop:"开铺子 −{0}",pr_hire:"招门客五人 −{0}",pr_log:"纪事",pr_leave:"不做了",pr_leave2:"再点一下：放下皇子",
 pr_father:"父皇 {0} · {1} 岁",pr_ill:"龙体欠安",pr_hopes:"储望",pr_favor:"圣心",pr_backing:"党羽",pr_renown:"名望",pr_row_sub:"圣心 {0} · 党羽 {1}%",pr_no_father:"父皇已不在位，争储已了。",
-pr_acts:"本季可做 · 行动力 {0}/{1}",pr_tap:"再点一下：{0}",pr_confined:"圈禁中，还要 {0} 季",pr_fief_note:"已就藩，不再争储",pr_crisis:"大事 · {0} ›",ev_pending:"有事待决 · {0}",ev_left:"{0} 月内不决照旧例办",ev_log:"近来之事",am_title:"志向 · 青史",am_none:"尚未立志 · 点此立志 ›",am_pick:"立志",am_lock:"立志未满一年，改志要等 {0} 月",am_change:"改志记一过",am_progress:"{0} / {1}",am_shi:"照谥法拟：{0}",am_shi_none:"(王国之君不拟谥号)",am_score:"功过 {0}",am_merits:"功过簿",am_peers:"同时诸君",am_annals:"青史榜",am_years:"在位 {0} 年",am_open:"详情 ›",am_done_n:"已成 {0}",am_empty:"还没有",am_me:"(你)",am_emperor_only:"只有皇帝能立",
+pr_acts:"本季可做 · 行动力 {0}/{1}",pr_tap:"再点一下：{0}",pr_confined:"圈禁中，还要 {0} 季",pr_fief_note:"已就藩，不再争储",pr_crisis:"大事 · {0} ›",ev_pending:"有事待决 · {0}",ev_left:"{0} 月内不决照旧例办",ev_log:"近来之事",am_title:"志向 · 青史",pa_title:"宫中 · 行动力 {0}/{1}",pa_enter:"进宫 ›",pa_body:"圣躬",pa_vigor:"体魄",pa_ext:"已延寿 {0} 年",pa_ministers:"群臣",pa_sons:"皇子",pa_harem:"后宫",pa_rapport:"情谊",pa_love:"宠爱",pa_fav:"宠臣",pa_wife:"正室",pa_heir:"储君",pa_none:"没有",pa_summon:"召见",pa_favorite:"宠信",pa_rebuke:"斥责",pa_banquet:"赐宴群臣",pa_teach_wen:"授经史",pa_teach_wu:"授弓马",pa_make_heir:"立为储君",pa_love_act:"宠幸",pa_doctor:"延医调养",pa_elixir:"服食丹药",pa_restraint:"节欲修身",pa_once_year:"今年已办",pa_no_ap:"本季行动力已用完",pa_doctor_s:"体魄 +8",pa_elixir_s:"五成大补延寿，五成大伤",pa_restraint_s:"体魄 +5，一年一回",pa_banquet_s:"诸臣情谊 +5，一年一回",pa_log:"宫中纪事",am_none:"尚未立志 · 点此立志 ›",am_pick:"立志",am_lock:"立志未满一年，改志要等 {0} 月",am_change:"改志记一过",am_progress:"{0} / {1}",am_shi:"照谥法拟：{0}",am_shi_none:"(王国之君不拟谥号)",am_score:"功过 {0}",am_merits:"功过簿",am_peers:"同时诸君",am_annals:"青史榜",am_years:"在位 {0} 年",am_open:"详情 ›",am_done_n:"已成 {0}",am_empty:"还没有",am_me:"(你)",am_emperor_only:"只有皇帝能立",
 pr_kids:"子女",pr_no_kids:"还没有子女",pr_make_heir:"立为嗣子",pr_train0:"延名师",pr_train1:"习武",pr_train2:"带在身边",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身后",pr_legacy_money:"家财八成归嗣子",pr_legacy_ret:"门客留下一半",pr_legacy_estate:"庄田 {0}、铺子 {1} 全归嗣子",
 pr_feats_title:"功业 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已办：{0}"},
 ch:{pr_choose:"做皇子 · {0} 位可選 ›",pr_pick_title:"做哪位皇子",pr_pick_note:"席位不領國，走皇子的路：讀書習武、置產養士、爭儲。即位後轉成君主",pr_pick_sub:"{0} 之子 · {1} 歲 · 儲望 {2}%",pr_heir:"儲君",pr_you:"你",pr_taken:"已有人在做",
@@ -3563,7 +3564,7 @@ pr_course:"本季課業 · 選一樣",pr_c0:"讀經",pr_c1:"騎射",pr_c2:"觀�
 pr_estate:"家業 · 月入 {0}",pr_stipend:"歲俸",pr_stipend_s:"隨爵位",pr_fields:"莊田 {0} 處",pr_shops:"鋪子 {0} 間",pr_retainers:"門客 {0} 人",pr_ret_s:"構陷、宮變要用",
 pr_buy_field:"置莊田 −{0}",pr_buy_shop:"開鋪子 −{0}",pr_hire:"招門客五人 −{0}",pr_log:"紀事",pr_leave:"不做了",pr_leave2:"再點一下：放下皇子",
 pr_father:"父皇 {0} · {1} 歲",pr_ill:"龍體欠安",pr_hopes:"儲望",pr_favor:"聖心",pr_backing:"黨羽",pr_renown:"名望",pr_row_sub:"聖心 {0} · 黨羽 {1}%",pr_no_father:"父皇已不在位，爭儲已了。",
-pr_acts:"本季可做 · 行動力 {0}/{1}",pr_tap:"再點一下：{0}",pr_confined:"圈禁中，還要 {0} 季",pr_fief_note:"已就藩，不再爭儲",pr_crisis:"大事 · {0} ›",ev_pending:"有事待決 · {0}",ev_left:"{0} 月內不決照舊例辦",ev_log:"近來之事",am_title:"志向 · 青史",am_none:"尚未立志 · 點此立志 ›",am_pick:"立志",am_lock:"立志未滿一年，改志要等 {0} 月",am_change:"改志記一過",am_progress:"{0} / {1}",am_shi:"照謚法擬：{0}",am_shi_none:"(王國之君不擬謚號)",am_score:"功過 {0}",am_merits:"功過簿",am_peers:"同時諸君",am_annals:"青史榜",am_years:"在位 {0} 年",am_open:"詳情 ›",am_done_n:"已成 {0}",am_empty:"還沒有",am_me:"(你)",am_emperor_only:"只有皇帝能立",
+pr_acts:"本季可做 · 行動力 {0}/{1}",pr_tap:"再點一下：{0}",pr_confined:"圈禁中，還要 {0} 季",pr_fief_note:"已就藩，不再爭儲",pr_crisis:"大事 · {0} ›",ev_pending:"有事待決 · {0}",ev_left:"{0} 月內不決照舊例辦",ev_log:"近來之事",am_title:"志向 · 青史",pa_title:"宮中 · 行動力 {0}/{1}",pa_enter:"進宮 ›",pa_body:"聖躬",pa_vigor:"體魄",pa_ext:"已延壽 {0} 年",pa_ministers:"群臣",pa_sons:"皇子",pa_harem:"後宮",pa_rapport:"情誼",pa_love:"寵愛",pa_fav:"寵臣",pa_wife:"正室",pa_heir:"儲君",pa_none:"沒有",pa_summon:"召見",pa_favorite:"寵信",pa_rebuke:"斥責",pa_banquet:"賜宴群臣",pa_teach_wen:"授經史",pa_teach_wu:"授弓馬",pa_make_heir:"立為儲君",pa_love_act:"寵幸",pa_doctor:"延醫調養",pa_elixir:"服食丹藥",pa_restraint:"節欲修身",pa_once_year:"今年已辦",pa_no_ap:"本季行動力已用完",pa_doctor_s:"體魄 +8",pa_elixir_s:"五成大補延壽，五成大傷",pa_restraint_s:"體魄 +5，一年一回",pa_banquet_s:"諸臣情誼 +5，一年一回",pa_log:"宮中紀事",am_none:"尚未立志 · 點此立志 ›",am_pick:"立志",am_lock:"立志未滿一年，改志要等 {0} 月",am_change:"改志記一過",am_progress:"{0} / {1}",am_shi:"照謚法擬：{0}",am_shi_none:"(王國之君不擬謚號)",am_score:"功過 {0}",am_merits:"功過簿",am_peers:"同時諸君",am_annals:"青史榜",am_years:"在位 {0} 年",am_open:"詳情 ›",am_done_n:"已成 {0}",am_empty:"還沒有",am_me:"(你)",am_emperor_only:"只有皇帝能立",
 pr_kids:"子女",pr_no_kids:"還沒有子女",pr_make_heir:"立為嗣子",pr_train0:"延名師",pr_train1:"習武",pr_train2:"帶在身邊",pr_train_s:"每季 −150/−100/0",pr_successor:"嗣",pr_legacy:"身後",pr_legacy_money:"家財八成歸嗣子",pr_legacy_ret:"門客留下一半",pr_legacy_estate:"莊田 {0}、鋪子 {1} 全歸嗣子",
 pr_feats_title:"功業 {0}/{1}",pr_got:"已得",pr_lock:"未得",pr_sent:"已辦：{0}"},
 en:{pr_choose:"Play a prince · {0} available ›",pr_pick_title:"Which prince?",pr_pick_note:"You hold no realm: study, build wealth and a following, and fight for the succession. Take the throne and you become the ruler",pr_pick_sub:"Son of {0} · {1} · standing {2}%",pr_heir:"Heir",pr_you:"You",pr_taken:"Taken",
@@ -3573,7 +3574,7 @@ pr_course:"This season's study",pr_c0:"Classics",pr_c1:"Riding",pr_c2:"Statecraf
 pr_estate:"House · {0}/month",pr_stipend:"Stipend",pr_stipend_s:"By title",pr_fields:"{0} estates",pr_shops:"{0} shops",pr_retainers:"{0} retainers",pr_ret_s:"Needed for plots and coups",
 pr_buy_field:"Buy estate −{0}",pr_buy_shop:"Open shop −{0}",pr_hire:"Hire 5 retainers −{0}",pr_log:"Record",pr_leave:"Stop",pr_leave2:"Tap again to stop",
 pr_father:"Father {0} · {1}",pr_ill:"ailing",pr_hopes:"Standing",pr_favor:"Favour",pr_backing:"Backers",pr_renown:"Renown",pr_row_sub:"Favour {0} · backers {1}%",pr_no_father:"Your father no longer reigns; the race is over.",
-pr_acts:"This season · actions {0}/{1}",pr_tap:"Tap again: {0}",pr_confined:"Confined for {0} more seasons",pr_fief_note:"You left for your fief",pr_crisis:"Event · {0} ›",ev_pending:"Awaiting your decision · {0}",ev_left:"Handled by default in {0} months",ev_log:"Recent events",am_title:"Ambition · Verdict of history",am_none:"No ambition yet · tap to choose ›",am_pick:"Choose an ambition",am_lock:"Ambitions can change after {0} more months",am_change:"Changing costs a fault",am_progress:"{0} / {1}",am_shi:"Posthumous name if judged now: {0}",am_shi_none:"(Kings get no posthumous name)",am_score:"Score {0}",am_merits:"Merits and faults",am_peers:"Rulers of our time",am_annals:"Annals",am_years:"{0} years on the throne",am_open:"Details ›",am_done_n:"{0} fulfilled",am_empty:"None yet",am_me:"(you)",am_emperor_only:"Emperors only",
+pr_acts:"This season · actions {0}/{1}",pr_tap:"Tap again: {0}",pr_confined:"Confined for {0} more seasons",pr_fief_note:"You left for your fief",pr_crisis:"Event · {0} ›",ev_pending:"Awaiting your decision · {0}",ev_left:"Handled by default in {0} months",ev_log:"Recent events",am_title:"Ambition · Verdict of history",pa_title:"Palace · actions {0}/{1}",pa_enter:"Enter the palace ›",pa_body:"Your health",pa_vigor:"Vigor",pa_ext:"Life extended {0} years",pa_ministers:"Ministers",pa_sons:"Princes",pa_harem:"Harem",pa_rapport:"Rapport",pa_love:"Affection",pa_fav:"Favourite",pa_wife:"Consort",pa_heir:"Heir",pa_none:"None",pa_summon:"Summon",pa_favorite:"Favour",pa_rebuke:"Rebuke",pa_banquet:"Banquet",pa_teach_wen:"Teach classics",pa_teach_wu:"Teach arms",pa_make_heir:"Name heir",pa_love_act:"Visit",pa_doctor:"Physicians",pa_elixir:"Elixir",pa_restraint:"Temperance",pa_once_year:"Done this year",pa_no_ap:"No palace actions left this season",pa_doctor_s:"Vigor +8",pa_elixir_s:"Half: big boost and longer life; half: harm",pa_restraint_s:"Vigor +5, once a year",pa_banquet_s:"All ministers +5, once a year",pa_log:"Palace record",am_none:"No ambition yet · tap to choose ›",am_pick:"Choose an ambition",am_lock:"Ambitions can change after {0} more months",am_change:"Changing costs a fault",am_progress:"{0} / {1}",am_shi:"Posthumous name if judged now: {0}",am_shi_none:"(Kings get no posthumous name)",am_score:"Score {0}",am_merits:"Merits and faults",am_peers:"Rulers of our time",am_annals:"Annals",am_years:"{0} years on the throne",am_open:"Details ›",am_done_n:"{0} fulfilled",am_empty:"None yet",am_me:"(you)",am_emperor_only:"Emperors only",
 pr_kids:"Children",pr_no_kids:"No children yet",pr_make_heir:"Make heir",pr_train0:"Tutor",pr_train1:"Arms",pr_train2:"Keep close",pr_train_s:"−150/−100/0 per season",pr_successor:"Heir",pr_legacy:"After you",pr_legacy_money:"80% of wealth to the heir",pr_legacy_ret:"Half the retainers stay",pr_legacy_estate:"{0} estates, {1} shops to the heir",
 pr_feats_title:"Deeds {0}/{1}",pr_got:"Earned",pr_lock:"Not yet",pr_sent:"Done: {0}"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
@@ -3950,6 +3951,78 @@ function ambSheet(){
     }
     board("g_court",t("am_peers"),A.peers||[],false);
     board("a_lineage",t("am_annals"),A.annals||[],true);
+  }});
+}
+// 君臣与宫廷(见 TerminalHost.Palace)：概览页一张卡(行动力、体魄)，进宫看圣躬、群臣、皇子、后宫
+function palSend(id,target,choice,label){prSend("palace:"+id,target,choice,label)}
+function renderPalace(){
+  var box=$("pal-card");if(!box)return;
+  var G=state.palace;box.textContent="";box.hidden=!G;if(!G)return;
+  var c=el("div","card");c.appendChild(hd("g_palace",t("pa_title",G.ap,G.apMax)));
+  var r=el("div","row");r.style.gap="8px";r.appendChild(ic("h_ruler",22));
+  var tx=el("div");tx.style.flex="1";tx.appendChild(el("div",null,t("pa_vigor")+" · "+G.vigorWord+(G.years?" · "+G.years:"")));
+  tx.appendChild(ambBar(G.vigor,G.vigor>=55?"#3f9a48":G.vigor>=30?"#b08a2e":"#c43a2c"));r.appendChild(tx);r.appendChild(el("span","v",String(G.vigor)));c.appendChild(r);
+  if(G.log&&G.log.length)c.appendChild(el("div","sub",G.log[0]));
+  var b=el("button","act",t("pa_enter"));b.style.cssText="width:100%;margin-top:8px";b.onclick=palSheet;c.appendChild(b);
+  box.appendChild(c);
+}
+function palSheet(){
+  var armed=null;
+  openSheet({title:t("pa_title",state.palace?state.palace.ap:0,state.palace?state.palace.apMax:3),note:null,custom:function(box){
+    var G=state.palace;if(!G){closeSheet();return}
+    var noAp=G.ap<=0;if(noAp)box.appendChild(el("div","sub s-down",t("pa_no_ap")));
+    function chip(label,icon,id,target,choice,opts){
+      opts=opts||{};var key=id+"|"+(target||"")+"|"+(choice||"");
+      var b=el("button","act"+(opts.red?"":opts.gold?" primary":""),armed===key?t("pr_tap",label):label);b.insertBefore(ic(icon,14),b.firstChild);
+      if(opts.sub)b.appendChild(el("small",null," "+opts.sub));
+      b.disabled=noAp||!!opts.off;
+      b.onclick=function(){if(opts.confirm&&armed!==key){armed=key;renderSheet();return}closeSheet();palSend(id,target,choice,label)};
+      return b;
+    }
+    function row(look,kin,name,sub,tags){
+      var r=el("div","row");r.style.cssText="align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.08)";
+      r.appendChild(prFace(look,kin,48));var tx=el("div");tx.style.flex="1";
+      var top=el("div");top.appendChild(el("b",null,name+" "));(tags||[]).forEach(function(g){if(g)top.appendChild(el("span","tag "+(g[1]||""),g[0]))});tx.appendChild(top);
+      if(sub)tx.appendChild(el("div","sub",sub));r.appendChild(tx);return {row:r,body:tx};
+    }
+    // 圣躬
+    var h=el("div","card x-gold");h.appendChild(hd("h_ruler",t("pa_body")));
+    prMeter(h,"k_people",t("pa_vigor"),G.vigorWord+(G.years?" · "+G.years:"")+(G.extended?" · "+t("pa_ext",G.extended):""),G.vigor,G.vigor>=55?"#3f9a48":G.vigor>=30?"#b08a2e":"#c43a2c");
+    var hc=el("div","pr-chips");
+    hc.appendChild(chip(t("pa_doctor"),"f_apothecary","doctor",null,null,{sub:"−"+G.cost.doctor,off:G.money<G.cost.doctor}));
+    hc.appendChild(chip(t("pa_elixir"),"f_kiln","elixir",null,null,{sub:"−"+G.cost.elixir,off:G.money<G.cost.elixir,confirm:true,red:true}));
+    hc.appendChild(chip(t("pa_restraint"),"x_temple","restraint",null,null,{sub:G.restraintDone?t("pa_once_year"):"",off:G.restraintDone}));
+    h.appendChild(hc);h.appendChild(el("div","sub",t("pa_elixir")+"："+t("pa_elixir_s")));box.appendChild(h);
+    // 群臣
+    var m=el("div","card");m.appendChild(hd("x_minister",t("pa_ministers")));
+    var bq=el("div","pr-chips");bq.appendChild(chip(t("pa_banquet"),"f_brewery","banquet",null,null,{sub:G.banquetDone?t("pa_once_year"):"−"+G.cost.banquet,off:G.banquetDone||G.money<G.cost.banquet}));m.appendChild(bq);
+    if(!G.ministers.length)m.appendChild(el("div","sub",t("pa_none")));
+    G.ministers.forEach(function(x){
+      var o=row(x.look,x.kin,x.name,[x.office,x.faction].filter(Boolean).join(" · "),[x.favorite?[t("pa_fav"),"gold"]:null]);
+      o.body.appendChild(ambBar(x.rapport,x.rapport>=70?"#3f9a48":x.rapport<=20?"#c43a2c":"#b08a2e"));
+      o.body.appendChild(el("div","sub",t("pa_rapport")+" "+x.rapport));
+      var ch=el("div","pr-chips");ch.appendChild(chip(t("pa_summon"),"g_palace","summon",x.kin));
+      if(!x.favorite)ch.appendChild(chip(t("pa_favorite"),"i_crown","favorite",x.kin,null,{confirm:true,gold:true}));
+      ch.appendChild(chip(t("pa_rebuke"),"g_law","rebuke",x.kin,null,{confirm:true,red:true}));o.body.appendChild(ch);m.appendChild(o.row)});
+    box.appendChild(m);
+    // 皇子
+    var p=el("div","card");p.appendChild(hd("i_heir",t("pa_sons")));
+    if(!G.sons.length)p.appendChild(el("div","sub",t("pa_none")));
+    G.sons.forEach(function(x){
+      var o=row(x.look,x.kin,x.name,t("pr_age",x.age),[x.heir?[t("pa_heir"),"gold"]:null]);
+      if(x.stats&&x.stats.length)prStats(o.body,x.stats,true);
+      var ch=el("div","pr-chips");ch.appendChild(chip(t("pa_teach_wen"),"x_edify","teach",x.kin,"wen"));ch.appendChild(chip(t("pa_teach_wu"),"arm_cavalry","teach",x.kin,"wu"));
+      if(!x.heir)ch.appendChild(chip(t("pa_make_heir"),"i_heir","heir",x.kin,null,{confirm:true,gold:true}));o.body.appendChild(ch);p.appendChild(o.row)});
+    box.appendChild(p);
+    // 后宫
+    var w=el("div","card");w.appendChild(hd("d_marry",t("pa_harem")));
+    if(!G.consorts.length)w.appendChild(el("div","sub",t("pa_none")));
+    G.consorts.forEach(function(x){
+      var o=row(x.look,x.kin,x.name,t("pr_age",x.age),[x.wife?[t("pa_wife"),"gold"]:null]);
+      o.body.appendChild(ambBar(x.love,"#c0607a"));o.body.appendChild(el("div","sub",t("pa_love")+" "+x.love));
+      var ch=el("div","pr-chips");ch.appendChild(chip(t("pa_love_act"),"d_marry","love",x.kin));o.body.appendChild(ch);w.appendChild(o.row)});
+    box.appendChild(w);
+    if(G.log&&G.log.length){var l=el("div","card");l.appendChild(hd("a_history",t("pa_log")));G.log.forEach(function(x){var d=el("div","sub",x);d.style.padding="2px 0";l.appendChild(d)});box.appendChild(l)}
   }});
 }
 function renderCourt(){

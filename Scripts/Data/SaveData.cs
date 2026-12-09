@@ -79,6 +79,7 @@ public class SaveData
     // 手机终端扮演的皇子(见 Terminal.TerminalHost.Prince)
     public List<EmpireCraft.Scripts.Terminal.GeneralRecord> terminal_generals = new List<EmpireCraft.Scripts.Terminal.GeneralRecord>();
     public List<EmpireCraft.Scripts.Terminal.AmbitionRecord> terminal_ambitions = new List<EmpireCraft.Scripts.Terminal.AmbitionRecord>();
+    public List<EmpireCraft.Scripts.Terminal.PalaceRecord> terminal_palace = new List<EmpireCraft.Scripts.Terminal.PalaceRecord>();
     public List<EmpireCraft.Scripts.Terminal.GentryRecord> terminal_gentry = new List<EmpireCraft.Scripts.Terminal.GentryRecord>();
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 编年：世界上发过的消息(见 WorldChronicle)
