@@ -2818,9 +2818,14 @@ public static class KingdomExtension
         if (heir == null)
         {
             // 旧档只记了单位编号、人后来并回了人口：按旧编号认回族谱身份(虚拟族人照族谱算储君)，记下族谱身份
-            if (ed.heir_identity > 0 || ed.HeirID < 0) return default;
+            // heir_identity 为 0：这个旧编号认过、认不回(以前每次读储君都重查一遍)
+            if (ed.heir_identity >= 0 || ed.HeirID < 0) return default;
             PersonView old = PersonView.Of(ed.HeirID, -1L);
-            if (!KinRoster.Virtual(old.Identity)) return default;
+            if (!KinRoster.Virtual(old.Identity))
+            {
+                ed.heir_identity = 0;
+                return default;
+            }
             ed.heir_identity = old.Identity.id;
             return PersonView.Of(old.Identity);
         }
@@ -2979,7 +2984,8 @@ public static class KingdomExtension
     {
         var ed = k?.data == null ? null : k.GetOrCreate();
         if (ed == null) return null;
-        if (ed.scripted_heir_identities is { Count: > 0 } || ed.scripted_heirs == null || ed.scripted_heirs.Count == 0)
+        // 认过一回就不再认(一个都没认回也记下空名单；以前空名单当没迁过，每次都重认)
+        if (ed.scripted_heir_identities != null || ed.scripted_heirs == null || ed.scripted_heirs.Count == 0)
             return ed.scripted_heir_identities;
         var people = new List<long>();
         foreach (long actorId in ed.scripted_heirs)

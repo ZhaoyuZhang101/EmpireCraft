@@ -259,12 +259,10 @@ public static class CourtBodies
         }
 #if !EC_SERVER
         // 备份先成功才转(同一份存档城主、君主转换时已备过的，认出来不再备)
+        // 备份没成功也照转(同城主、君主转换)：以前就此停在旧规矩，每读一回档都再试再败，朝堂人物一直留在地图上，
+        // 每月并回人口逐个判"要角留着"，旧档一直卡(玩家 2026-12-09"旧存档会很卡")
         if (SaveBackups.Once(_root, "朝堂转换前") == null)
-        {
-            _hold = true;
-            LogService.LogWarning($"[EmpireCraft] 朝堂实体转纯数据：存档备份没成功，这一局照旧留着 {targets.Count} 人(下回读档再试)");
-            return;
-        }
+            LogService.LogWarning($"[EmpireCraft] 朝堂实体转纯数据：存档备份没成功，照转 {targets.Count} 人");
 #endif
         _queue.AddRange(targets);
         FoldBatch();

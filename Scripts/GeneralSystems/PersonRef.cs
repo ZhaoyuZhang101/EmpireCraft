@@ -14,11 +14,11 @@ public static class PersonRef
 {
     public static bool Alive(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive();
 
-    // 存着的人：单位编号(转成虚拟族人时族谱仍记着这个编号)优先，其次族谱身份编号
+    // 存着的人：有族谱身份编号的先按它找(一步查表)，其次单位编号(转成虚拟族人时族谱仍记着这个编号)
     public static PersonalClanIdentity Person(long actorId, long identityId)
     {
-        PersonalClanIdentity person = actorId > 0 ? SpecificClanManager.PersonByActorId(actorId) : null;
-        return person ?? (identityId > 0 ? SpecificClanManager.getPerson(identityId) : null);
+        PersonalClanIdentity person = identityId > 0 ? SpecificClanManager.getPerson(identityId) : null;
+        return person ?? (actorId > 0 ? SpecificClanManager.PersonByActorId(actorId) : null);
     }
 
     // 找回存着的人。actorId、identityId 就地改成最新的(落成换了编号、旧档没记族谱身份的都补上)。

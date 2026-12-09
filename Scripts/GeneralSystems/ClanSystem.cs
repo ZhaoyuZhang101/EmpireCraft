@@ -522,22 +522,44 @@ public static class SpecificClanManager
     // 原版单位身上记着父母的单位 id(parent_id_1/2)，父母死了、转成虚拟族人(实体已移除)也还在。
     // 以前入谱只认 getParents() 找得到的在世实体父母：无小人模式下父母常已转为虚拟族人或过世，
     // 孩子就记不上父亲，从此和祖上断开(皇子、藩王的后代也一样)。这里按记下的 id 去族谱里找(含已故的人)
+    // 读档时整表建好(见 RebuildCache)；之后查不到才重建，且至多每 RebuildSeconds 秒一次。
+    // 以前查不到就按族谱人数变没变来重建：读档后在世表里只有活人，读档前过世的人(先帝、旧储君、父母)一查就落空，
+    // 族谱人数又几乎每帧在变(添丁、入谱、瘦身)，于是差不多每帧整谱重扫一遍——旧档族谱几万人，一直卡(玩家 2026-12-09"旧存档会很卡")
     private static readonly Dictionary<long, PersonalClanIdentity> _anyActorLookup = new();
     private static int _anyActorLookupCount = -1;
+    private static float _anyActorRebuiltAt = float.NegativeInfinity;
+    private const float RebuildSeconds = 10f;
 
     public static PersonalClanIdentity PersonByActorId(long actorId)
     {
         if (actorId <= 0) return null;
         if (_actorToPersonLookup.TryGetValue(actorId, out PersonalClanIdentity person) && person != null) return person;
-        if (_anyActorLookupCount != _globalPersonLookup.Count)
+        if (_anyActorLookup.TryGetValue(actorId, out person) && Current(person)) return person;
+        float now = UnityEngine.Time.realtimeSinceStartup;
+        if (_anyActorLookupCount != _globalPersonLookup.Count && now - _anyActorRebuiltAt >= RebuildSeconds)
         {
-            _anyActorLookup.Clear();
-            foreach (PersonalClanIdentity identity in _globalPersonLookup.Values)
-                if (identity != null && identity.actor_id > 0 && !_anyActorLookup.ContainsKey(identity.actor_id))
-                    _anyActorLookup[identity.actor_id] = identity;
-            _anyActorLookupCount = _globalPersonLookup.Count;
+            RebuildAnyActorLookup();
+            _anyActorRebuiltAt = now;
+            if (_anyActorLookup.TryGetValue(actorId, out person) && Current(person)) return person;
         }
-        return _anyActorLookup.TryGetValue(actorId, out person) ? person : null;
+        return null;
+    }
+
+    // 瘦身删掉的人还留在表里时不认
+    private static bool Current(PersonalClanIdentity person) =>
+        person != null && _globalPersonLookup.TryGetValue(person.id, out PersonalClanIdentity current) && ReferenceEquals(current, person);
+
+    // 单位编号 → 族谱身份(含已故、虚拟的；同一编号在世的优先)
+    private static void RebuildAnyActorLookup()
+    {
+        _anyActorLookup.Clear();
+        foreach (PersonalClanIdentity identity in _globalPersonLookup.Values)
+        {
+            if (identity == null || identity.actor_id <= 0) continue;
+            if (!_anyActorLookup.TryGetValue(identity.actor_id, out PersonalClanIdentity seen) || !seen.is_alive && identity.is_alive)
+                _anyActorLookup[identity.actor_id] = identity;
+        }
+        _anyActorLookupCount = _globalPersonLookup.Count;
     }
 
     // 这个单位的父母在族谱里的身份(在世实体父母优先，其次按原版记下的父母 id 找，含已故、虚拟的)
@@ -656,6 +678,8 @@ public static class SpecificClanManager
                     pci.children.Clear();
                 }
             }
+            RebuildAnyActorLookup();
+            _anyActorRebuiltAt = UnityEngine.Time.realtimeSinceStartup;
             foreach (var sc in _specificClans)
             {
                 foreach (var pci in sc.SnapshotPeople())

@@ -570,7 +570,8 @@ public static class People
                 FillOrigin(person, identity.virtual_city_id > 0 ? World.world?.cities?.get(identity.virtual_city_id) : null);
         }
         // 凭空的人：掷法换过版本、或建条目时父母还没进表随不上的，这回再掷(种子不变，掷出来的肤色深浅不变)
-        if (!person.bodied && (person.looks < LooksVersion || !person.dressed)) Roll(person, identity);
+        // 过世的掷过一回就算(父母不在表里的老祖宗以前每轮都重掷)
+        if (!person.bodied && (person.looks < LooksVersion || !person.dressed && person.Alive)) Roll(person, identity);
         if (!person.bodied && string.IsNullOrEmpty(person.color)) person.color = ClanColor(identity);
         if (!person.ruled && (!string.IsNullOrWhiteSpace(identity.posthumous_name) ||
                               identity.actor_id > 0 && Reigned.Contains(identity.actor_id)))
