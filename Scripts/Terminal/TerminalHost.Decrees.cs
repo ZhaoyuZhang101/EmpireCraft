@@ -424,6 +424,8 @@ public static partial class TerminalHost
         if (WearDecree(seat, id, target)) return;
         // 教廷：请冕、悔罪、绝罚赦免、圣战、骑士团(见 TerminalHost.Papacy)
         if (PapacyDecree(seat, id, target)) return;
+        // 朝会：裁决议题、扶与压、另立新党(见 TerminalHost.Session)
+        if (SessionDecree(seat, id, target, choice)) return;
         if (id == "memorial")
         {
             // 批红：皇帝就在宫里，当场生效

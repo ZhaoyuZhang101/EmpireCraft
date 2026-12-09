@@ -71,8 +71,10 @@ public static class CliqueSystem
     }
 
     // 所在文化与谱系(见 CultureDoctrines)
-    private static string CultureOf(Empire empire) => CultureDoctrines.CultureOf(empire);
-    private static string SetOf(Empire empire) => CultureDoctrines.SetOf(CultureOf(empire));
+    internal static string CultureOf(Empire empire) => CultureDoctrines.CultureOf(empire);
+    internal static string SetOf(Empire empire) => CultureDoctrines.SetOf(CultureOf(empire));
+    // 某人所宗(身份立场或学说)，给终端另立新党用
+    internal static PartyIdeology StanceOf(Empire empire, PersonView person) => Stance(empire, person);
     private static bool IsHuaxia(Empire empire) => SetOf(empire) == CultureDoctrines.Huaxia;
 
     // 本谱系有的立场才算(西方没有宦官、澳宋没有宗室后族……)
@@ -363,6 +365,14 @@ public static class CliqueSystem
     {
         Regime regime = empire?.CoreKingdom?.GetRegime();
         return regime == null ? null : Create(empire, regime, ideology, default, FoundRatio);
+    }
+
+    // 钦点一人另立新党(手机朝会"另立新党"，见 TerminalHost.Session)：照他本人所宗立派、他当首领，占一成中央
+    internal static FixedFaction Found(Empire empire, PersonView leader)
+    {
+        Regime regime = empire?.CoreKingdom?.GetRegime();
+        if (regime == null || !leader.Alive) return null;
+        return Create(empire, regime, Stance(empire, leader), leader, FoundRatio);
     }
 
     // 某理念朋党的默认称号(重了加领袖之姓、籍贯或序号)

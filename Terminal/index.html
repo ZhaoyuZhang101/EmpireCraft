@@ -718,6 +718,59 @@ input{border:2px solid #000;background:#0c0807;box-shadow:inset 0 2px 0 #050302}
 .x-foot{background:var(--bg);box-shadow:inset 0 0 0 2px #aa8138}
 .lw-go{min-height:60px}
 /*YAQI-SKIN-END*/
+
+/*SESSION-BEGIN*/
+/* 朝会(见 TerminalHost.Session；参考稿 Tasks/ui-mockups/court-session.png)：温度计、各派占比(理念圆徽不套框)、议题、裁决与扶压的弹层；
+   电脑横屏(≥1100)时朝局窗口铺开成三栏，中间是殿上站班 */
+.s-gauge{position:relative;height:18px;border:2px solid #000;margin:8px 2px 2px;background:linear-gradient(90deg,#3f9a48 0 33%,#b08a2e 33% 66%,#a8402f 66% 100%)}
+.s-gauge::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 6px,rgba(0,0,0,.35) 6px 8px)}
+.s-gauge u{position:absolute;top:-6px;width:10px;height:26px;margin-left:-5px;background:#f2eee2;border:2px solid #000;z-index:2}
+.s-gauge s{position:absolute;top:-6px;width:10px;height:26px;margin-left:-5px;border:2px dashed #f2eee2;opacity:.6;z-index:1}
+.s-gl{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);gap:4px}
+.s-gl span{display:flex;align-items:center;gap:2px}
+img.ideo{display:block;flex:none;image-rendering:pixelated}
+img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
+.s-row{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer}
+.s-row .nm{width:92px;flex:none;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-row .bar{flex:1}.s-row .bar i{display:block}
+.s-row .v{min-width:56px;text-align:right;color:var(--gold);flex:none;font-size:13px}
+.s-up{color:var(--green)}.s-down{color:var(--red)}
+.s-issue{display:flex;align-items:center;gap:8px;padding:8px 2px;cursor:pointer;background:repeating-linear-gradient(90deg,#4e3a2c 0 4px,transparent 4px 6px) top left/100% 2px no-repeat}
+.s-issue .nm{flex:1;min-width:0}.s-issue .nm small{display:block;color:var(--mute);font-size:11.5px}
+.s-stance{display:inline-block;padding:0 5px;font-size:11.5px;border:2px solid #000;margin-left:4px}
+.s-st1{background:#24401e;color:#b6f2bc}.s-st-1{background:#44160f;color:#ffc2b8}.s-st0{background:#2e2a1e;color:#d8d0b0}
+.s-pred{font-size:12.5px;margin-top:8px;padding:6px 8px;background:#120c0a;border:2px solid #000}
+.s-pred div{display:flex;justify-content:space-between;gap:8px;padding:1px 0}.s-pred div span:last-child{text-align:right;color:var(--soft)}
+.s-seals{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px}
+.s-react{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:13px}
+.s-react .mini{font-size:12px}
+.s-verdict{margin:2px 0 6px;padding:6px 8px;border:2px solid #000;background:#3a2a10;box-shadow:inset 0 0 0 2px #b08a2e;color:#fff3c8;font-size:13.5px;display:flex;gap:6px;align-items:center}
+.s-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px;margin:8px 0}
+.s-tiles .x-big .fr{width:50px;height:50px}
+.s-tiles .x-big.g .fr{box-shadow:inset 0 0 0 2px #3f9a48,inset 0 0 0 4px #000}
+.s-tiles .x-big.r .fr{box-shadow:inset 0 0 0 2px #c43a2c,inset 0 0 0 4px #000}
+.s-tiles .x-big.on .fr{outline:2px solid var(--gold);outline-offset:2px}
+.s-tiles .x-big[disabled]{opacity:.4}
+.s-log div{font-size:12.5px;padding:3px 0;color:var(--soft)}
+.s-hall{display:none}
+.s-kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.s-kpis>div{padding:4px 6px}.s-kpis b{color:var(--gold);font-weight:normal;font-size:17px;display:flex;align-items:center;gap:4px}
+@media (orientation:landscape) and (min-width:1100px){
+  body.main #p-court.wide{width:calc(100vw - var(--navw) - 24px);max-width:1500px}
+  #p-court.wide #session{display:grid;grid-template-columns:330px 1fr 340px;gap:8px;align-items:start}
+  #p-court.wide .s-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+  #p-court.wide .s-col>.card{margin-top:0}
+  body.main:has(#p-court.wide:not([hidden])) #bar{display:none}
+  body.main.side:has(#p-court.wide:not([hidden])) #win-head{width:calc(100vw - var(--navw) - 48px);max-width:1476px}
+  #p-court.wide .s-hall{display:block;position:relative;min-height:600px;background:#120c0a;border:2px solid #000;box-shadow:inset 0 0 0 2px #4e3a2c}
+}
+.s-throne{position:absolute;left:50%;top:14px;transform:translateX(-50%);text-align:center;color:var(--gold);font-size:13px}
+.s-bloc{position:absolute;border:2px solid #000;padding:4px;text-align:center;font-size:12px;color:#f2eee2;box-shadow:inset 0 2px 0 rgba(255,255,255,.2)}
+.s-bloc .ppl{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:4px}
+.s-bloc .ppl i{width:14px;height:14px;border:2px solid #000;background:#2e211b;display:block}.s-bloc .ppl i.lead{background:#d6ac4e}
+.s-bloc .pct{font-size:15px;color:var(--gold)}
+.s-hall-issue{position:absolute;left:14px;right:14px;bottom:12px}
+/*SESSION-END*/
 </style>
 </head>
 <body>
@@ -884,6 +937,7 @@ input{border:2px solid #000;background:#0c0807;box-shadow:inset 0 2px 0 #050302}
 
   <div id="p-court" hidden>
     <div class="tiles" id="court-menu" style="margin-top:0;margin-bottom:10px"></div>
+    <div data-sec="session" id="session-card" hidden><div id="session"></div></div>
     <div data-sec="power"><div id="court-pending"></div><div id="courtp"></div></div>
     <div class="card" id="dscale-card" data-sec="decisions" hidden><h2><img class="ic" data-ic="k_officials" width="20" height="20" alt=""><span id="dscale-title"></span></h2><div id="dscale"></div></div>
     <div class="card" id="review-card" data-sec="review" hidden><h2><img class="ic" data-ic="k_officials" width="20" height="20" alt=""><span data-t="rv_title"></span></h2><div class="sub" data-t="rv_note"></div><div id="review" style="margin-top:6px"></div></div>
@@ -1316,7 +1370,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=25;
+var NEED=26;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -2892,8 +2946,8 @@ function renderPeaceBody(box){
 }
 // 国势分页：顶上一排图标，点哪个只显示那一块(没有内容的那一块不出图标，如王国没有朝局)
 var REALM_SECS=[["overview","k_trust"],["fiscal","k_treasury"],["purse","tk_money"],["modern","k_new"],["military","k_army"],["law","g_law"],["cities","k_cities"]];
-var COURT_SECS=[["power","g_court"],["decisions","i_seal"],["review","i_office"],["papacy","k_mandate"]];
-var SECS={realm:{list:REALM_SECS,cur:store("ec_realm_sec")||"overview",first:"overview"},court:{list:COURT_SECS,cur:store("ec_court_sec")||"power",first:"power"}};
+var COURT_SECS=[["session","i_seal"],["power","g_court"],["decisions","i_seal"],["review","i_office"],["papacy","k_mandate"]];
+var SECS={realm:{list:REALM_SECS,cur:store("ec_realm_sec")||"overview",first:"overview"},court:{list:COURT_SECS,cur:store("ec_court_sec")||"session",first:"power"}};
 function renderSecMenu(which){
   var S=SECS[which],menu=$(which+"-menu");if(!menu)return;
   var root=$("p-"+which),cards=root.querySelectorAll("[data-sec]"),has={};
@@ -2914,6 +2968,8 @@ function renderSecMenu(which){
     an.onclick=function(){goPage("annals")};menu.appendChild(an);
   }
   for(var j=0;j<cards.length;j++)cards[j].classList.toggle("sec-off",cards[j].getAttribute("data-sec")!==S.cur);
+  // 朝会在电脑横屏上铺开三栏(见 renderSession)
+  if(which==="court")root.classList.toggle("wide",S.cur==="session");
 }
 function renderRealmMenu(){renderSecMenu("realm");renderSecMenu("court")}
 function goCourt(){SECS.court.cur="power";if(page!=="court")goPage("court");renderSecMenu("court")}
@@ -3071,10 +3127,183 @@ function pendingCard(){
   });
   return pc;
 }
+
+// ───── 朝会(见 TerminalHost.Session；用户 2026-12-10 "要让玩家直观的感受到他能左右朝堂") ─────
+(function(){var A={
+cz:{rs_session:"朝会",ss_temp:"朝局温度",ss_calm:"君臣相得",ss_strife:"党争",ss_minister:"权臣当道",ss_auth:"君权",ss_angry:"最怨一派",ss_next:"下次朝会",ss_months:"{0} 月",ss_factions:"各派占比",ss_issues:"本次朝会",ss_none:"殿上无事。下次朝会 {0} 月后。",ss_queue:"准了待施行 {0} 件",ss_deferred:"交部议 {0} 件",ss_log:"朝会纪事",ss_found:"另立新党",ss_found_note:"钦点一人为首领，拉出一派(占一成，圣眷高)",ss_wait:"待裁",ss_strife_tag:"党争",ss_shelved:"留中",ss_yes:"赞成",ss_no:"反对",ss_watch:"观望",ss_approve:"准",ss_reject:"驳",ss_shelve:"留中",ss_refer:"交部议",ss_c_approve:"准奏",ss_c_reject:"驳回",ss_c_shelve:"留中",ss_c_refer:"交部议",ss_tap:"再点一下：{0}",ss_raise:"扶",ss_press:"压",ss_leader:"首领",ss_favor:"圣眷",ss_grievance:"怨望",ss_renown:"名望",ss_hawk:"主战",ss_dove:"主和",ss_hall:"御座",ss_court:"群臣",ss_after:"此奏之后",ss_sent:"已下旨：{0}",ss_found_pick:"挑一人立派",ss_school:"宗{0}",ss_none_found:"朝中没有可立派的人"},
+ch:{rs_session:"朝會",ss_temp:"朝局溫度",ss_calm:"君臣相得",ss_strife:"黨爭",ss_minister:"權臣當道",ss_auth:"君權",ss_angry:"最怨一派",ss_next:"下次朝會",ss_months:"{0} 月",ss_factions:"各派佔比",ss_issues:"本次朝會",ss_none:"殿上無事。下次朝會 {0} 月後。",ss_queue:"准了待施行 {0} 件",ss_deferred:"交部議 {0} 件",ss_log:"朝會紀事",ss_found:"另立新黨",ss_found_note:"欽點一人為首領，拉出一派(佔一成，聖眷高)",ss_wait:"待裁",ss_strife_tag:"黨爭",ss_shelved:"留中",ss_yes:"贊成",ss_no:"反對",ss_watch:"觀望",ss_approve:"准",ss_reject:"駁",ss_shelve:"留中",ss_refer:"交部議",ss_c_approve:"准奏",ss_c_reject:"駁回",ss_c_shelve:"留中",ss_c_refer:"交部議",ss_tap:"再點一下：{0}",ss_raise:"扶",ss_press:"壓",ss_leader:"首領",ss_favor:"聖眷",ss_grievance:"怨望",ss_renown:"名望",ss_hawk:"主戰",ss_dove:"主和",ss_hall:"御座",ss_court:"群臣",ss_after:"此奏之後",ss_sent:"已下旨：{0}",ss_found_pick:"挑一人立派",ss_school:"宗{0}",ss_none_found:"朝中沒有可立派的人"},
+en:{rs_session:"Session",ss_temp:"Court temper",ss_calm:"Harmony",ss_strife:"Strife",ss_minister:"Strongman",ss_auth:"Authority",ss_angry:"Most aggrieved",ss_next:"Next session",ss_months:"{0} mo",ss_factions:"Faction shares",ss_issues:"This session",ss_none:"Nothing before the throne. Next session in {0} months.",ss_queue:"{0} approved, awaiting execution",ss_deferred:"{0} with the ministries",ss_log:"Session record",ss_found:"Found a faction",ss_found_note:"Name a leader and split off a faction (10%, high favour)",ss_wait:"Pending",ss_strife_tag:"Feud",ss_shelved:"Held",ss_yes:"For",ss_no:"Against",ss_watch:"Waiting",ss_approve:"Yes",ss_reject:"No",ss_shelve:"Hold",ss_refer:"Refer",ss_c_approve:"Approve",ss_c_reject:"Reject",ss_c_shelve:"Hold back",ss_c_refer:"Refer",ss_tap:"Tap again: {0}",ss_raise:"Raise",ss_press:"Press",ss_leader:"Leader",ss_favor:"Favour",ss_grievance:"Resentment",ss_renown:"Renown",ss_hawk:"Hawk",ss_dove:"Dove",ss_hall:"Throne",ss_court:"Courtiers",ss_after:"After the ruling",ss_sent:"Decreed: {0}",ss_found_pick:"Pick a founder",ss_school:"{0}",ss_none_found:"No one at court can found a faction"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
+function ideo(file,size,small){var i=el("img","ideo"+(small?" s":""));i.alt="";i.width=i.height=size;if(file)i.src="/ideo/"+file+".png";else i.style.visibility="hidden";return i}
+function sNameIcon(f,size){var w=el("span");w.style.display="inline-flex";w.style.alignItems="center";w.style.gap="4px";w.appendChild(ideo(f.ideo,size||16,true));w.appendChild(document.createTextNode(f.name));return w}
+function sGauge(temp,prev){
+  var w=el("div"),g=el("div","s-gauge");
+  if(prev>=0&&prev!==temp){var s=el("s");s.style.left=prev+"%";g.appendChild(s)}
+  var u=el("u");u.style.left=temp+"%";g.appendChild(u);w.appendChild(g);
+  var lab=el("div","s-gl");
+  [["i_ok","ss_calm"],["k_war","ss_strife"],["i_chief","ss_minister"]].forEach(function(x){var sp=el("span");sp.appendChild(ic(x[0],14));sp.appendChild(document.createTextNode(t(x[1])));lab.appendChild(sp)});
+  w.appendChild(lab);return w;
+}
+function sDelta(f){if(f.prev==null||f.prev===f.share)return null;var d=f.share-f.prev;return el("span",d>0?"s-up":"s-down",(d>0?" ▲":" ▼")+Math.abs(d))}
+function sCard(icon,title,gold){var c=el("div","card"+(gold?" x-gold":""));c.appendChild(hd(icon,title));return c}
+var sArmed=null;
+function renderSession(){
+  var box=$("session"),card=$("session-card"),S=state.session;
+  if(!box)return;
+  card.hidden=!S;
+  if(!S){box.textContent="";renderSecMenu("court");return}
+  box.textContent="";
+  var left=el("div","s-col"),mid=el("div","s-hall"),right=el("div","s-col");
+  // 温度与三格读数
+  var tc=sCard("k_mandate",t("ss_temp")+" · "+S.temp);
+  tc.appendChild(sGauge(S.temp,S.prevTemp));
+  var k=el("div","s-kpis");
+  function kpi(icon,label,value,extra){var d=el("div","kpi"),lb=el("div","sub");lb.appendChild(ic(icon,14));lb.appendChild(document.createTextNode(" "+label));d.appendChild(lb);var b=el("b");if(extra)b.appendChild(extra);b.appendChild(document.createTextNode(value));d.appendChild(b);return d}
+  k.appendChild(kpi("i_crown",t("ss_auth"),String(S.authority)));
+  k.appendChild(kpi("k_war",t("ss_angry"),S.angry.name+" "+S.angry.v,ideo(S.angry.ideo,18)));
+  k.appendChild(kpi("k_years",t("ss_next"),t("ss_months",S.next)));
+  tc.appendChild(k);left.appendChild(tc);
+  // 刚下的旨与群臣反应
+  if(S.verdict){
+    var vc=sCard("i_seal",t("ss_court"),true);
+    var v=el("div","s-verdict");v.appendChild(ic("i_seal",18));v.appendChild(el("span",null,S.verdict.text));vc.appendChild(v);
+    (S.verdict.reactions||[]).forEach(function(r){
+      var row=el("div","s-react");row.appendChild(r.look!=null&&PORTRAIT?portrait(r.look,null,34):ideo(r.ideo,34));
+      var tx=el("div");var line=el("div");var b=el("b",null,r.name);line.appendChild(b);line.appendChild(document.createTextNode(" "+r.text));tx.appendChild(line);
+      if(r.effect){var m=el("div","mini "+(r.tone==="g"?"s-up":r.tone==="b"?"s-down":""));m.appendChild(ideo(r.ideo,14,true));m.appendChild(document.createTextNode(r.effect));tx.appendChild(m)}
+      row.appendChild(tx);vc.appendChild(row);
+    });
+    right.appendChild(vc);
+  }
+  // 各派
+  var fc=sCard("g_court",t("ss_factions")+(S.verdict?" · "+t("ss_after"):""));
+  fc.appendChild(xStack({legend:false,parts:S.factions.map(function(f){return{label:f.name,v:f.share,c:f.color}})}));
+  S.factions.forEach(function(f){
+    var row=el("div","s-row");row.appendChild(ideo(f.ideo,30));
+    var nm=el("div","nm",f.name);row.appendChild(nm);
+    var bar=el("div","bar"),fill=el("i");fill.style.width=Math.max(2,f.share)+"%";fill.style.background=xCol(f.color);fill.style.height="100%";bar.appendChild(fill);row.appendChild(bar);
+    var val=el("div","v",f.share+"%");var d=sDelta(f);if(d)val.appendChild(d);row.appendChild(val);
+    if(f.acts)row.onclick=function(){leaderSheet(f)};
+    fc.appendChild(row);
+    var sub=el("div","sub");sub.style.marginLeft="38px";
+    sub.textContent=(f.leader?f.leader+" · ":"")+t("ss_favor")+" "+f.favor+" · "+t("ss_grievance")+" "+f.grievance+(f.lean>=20?" · "+t("ss_hawk"):f.lean<=-20?" · "+t("ss_dove"):"");
+    fc.appendChild(sub);
+  });
+  left.appendChild(fc);
+  // 议题
+  var ic2=sCard("g_pending",t("ss_issues"),true);
+  if(!S.issues.length)ic2.appendChild(el("div","sub",t("ss_none",S.next)));
+  S.issues.forEach(function(x){
+    var row=el("div","s-issue");row.appendChild(ic(x.icon,24));
+    var nm=el("div","nm");nm.appendChild(el("div",null,x.title));
+    var sm=el("small");sm.appendChild(ideo(x.ideo,14,true));sm.appendChild(document.createTextNode(x.proposer+" · "+t("ss_yes")+" "+x.yes+"% · "+t("ss_no")+" "+x.no+"%"));nm.appendChild(sm);row.appendChild(nm);
+    row.appendChild(el("span","tag "+(x.shelved?"amber":x.kind==="impeach"?"red":"gold"),x.shelved?t("ss_shelved"):x.kind==="impeach"?t("ss_strife_tag"):t("ss_wait")));
+    row.appendChild(el("span",null,"›"));
+    row.onclick=function(){issueSheet(x)};ic2.appendChild(row);
+  });
+  if(S.queue)ic2.appendChild(el("div","sub",t("ss_queue",S.queue)));
+  if(S.deferred)ic2.appendChild(el("div","sub",t("ss_deferred",S.deferred)));
+  left.appendChild(ic2);
+  // 另立新党
+  if(S.found){
+    var nc=sCard("k_new",t("ss_found"));nc.appendChild(el("div","sub",t("ss_found_note")));
+    var go=el("button","act",t("ss_found_pick")+" ›");go.onclick=foundSheet;nc.appendChild(go);right.appendChild(nc);
+  }
+  // 纪事
+  if(S.log&&S.log.length){var lc=sCard("a_history",t("ss_log"));var lg=el("div","s-log");S.log.forEach(function(x){lg.appendChild(el("div",null,x))});lc.appendChild(lg);right.appendChild(lc)}
+  // 殿上站班(电脑横屏才显示)：御座在上，赞成的站右、反对的站左、观望的居中
+  sHall(mid,S);
+  box.appendChild(left);box.appendChild(mid);box.appendChild(right);
+  renderSecMenu("court");
+}
+function sHall(mid,S){
+  var th=el("div","s-throne");th.appendChild(ic("i_crown",40));th.appendChild(el("div",null,t("ss_hall")));mid.appendChild(th);
+  var x=S.issues[0],side={},ys={l:110,r:110,c:330};
+  if(x)x.stances.forEach(function(s){side[s.id]=s.stance});
+  S.factions.forEach(function(f){
+    var st=side[f.id]||0,col=st>0?"r":st<0?"l":"c";
+    var b=el("div","s-bloc");b.style.background=xCol(f.color)+"cc";
+    var w=Math.max(110,Math.min(240,80+f.share*5));b.style.width=w+"px";b.style.top=ys[col]+"px";
+    if(col==="l")b.style.left="18px";else if(col==="r")b.style.right="18px";else{b.style.left="50%";b.style.transform="translateX(-50%)"}
+    var h=el("div");h.appendChild(ideo(f.ideo,18,true));h.appendChild(document.createTextNode(f.name+" "));h.appendChild(el("span","pct",f.share+"%"));b.appendChild(h);
+    var ppl=el("div","ppl"),n=Math.max(1,Math.round(f.share/3));for(var i=0;i<n;i++)ppl.appendChild(el("i",i===0?"lead":null));b.appendChild(ppl);
+    if(x)b.appendChild(el("div","mini",st>0?t("ss_yes"):st<0?t("ss_no"):t("ss_watch")));
+    b.onclick=function(){if(f.acts)leaderSheet(f)};b.style.cursor="pointer";
+    mid.appendChild(b);ys[col]+=Math.round(52+n/ Math.max(1,Math.floor((w-8)/17))*17)+14;
+  });
+  if(x){
+    var c=el("div","card x-gold s-hall-issue");c.appendChild(hd(x.icon,x.title));
+    c.appendChild(xStack({parts:[{label:t("ss_yes"),v:x.yes,c:"g"},{label:t("ss_watch"),v:x.wait,c:"m"},{label:t("ss_no"),v:x.no,c:"b"}]}));
+    c.style.cursor="pointer";c.onclick=function(){issueSheet(x)};mid.appendChild(c);
+  }
+}
+function issueSheet(x){
+  sArmed=null;
+  openSheet({title:x.title,note:x.note,custom:function(box){
+    box.appendChild(xStack({parts:[{label:t("ss_yes"),v:x.yes,c:"g"},{label:t("ss_watch"),v:x.wait,c:"m"},{label:t("ss_no"),v:x.no,c:"b"}]}));
+    x.stances.forEach(function(s){
+      var row=el("div","s-row");row.style.cursor="default";row.appendChild(ideo(s.ideo,30));
+      var tx=el("div");tx.style.flex="1";var top=el("div",null,s.name);top.appendChild(el("span","s-stance s-st"+s.stance,s.stance>0?t("ss_yes"):s.stance<0?t("ss_no"):t("ss_watch")));tx.appendChild(top);
+      if(s.reason)tx.appendChild(el("div","sub",s.reason));row.appendChild(tx);row.appendChild(el("div","v",s.share+"%"));box.appendChild(row);
+    });
+    var pr=el("div","s-pred");
+    var icons={approve:"i_ok",reject:"c_close",shelve:"i_lock",refer:"k_officials"};
+    x.predict.forEach(function(p){var d=el("div"),a=el("span");a.appendChild(ic(icons[p.choice],14));a.appendChild(document.createTextNode(" "+t("ss_c_"+p.choice)));d.appendChild(a);d.appendChild(el("span",null,p.text));pr.appendChild(d)});
+    box.appendChild(pr);
+    var row=el("div","s-seals");
+    [["approve","g"],["reject",""],["shelve","y"],["refer",null]].forEach(function(c){
+      var on=sArmed===c[0],b;
+      if(c[1]===null){b=el("button","act"+(on?" armed":""),t("ss_refer"));b.style.margin="0"}
+      else b=el("button","x-seal wide"+(c[1]?" "+c[1]:"")+(on?" armed":""),t("ss_"+c[0]));
+      b.onclick=function(){
+        if(sArmed!==c[0]){sArmed=c[0];toast(t("ss_tap",t("ss_c_"+c[0])));renderSheet();return}
+        sArmed=null;closeSheet();
+        api("POST","/api/decree",{id:"session:"+x.id,choice:c[0]}).then(function(r){toast(r.status===200?t("ss_sent",t("ss_c_"+c[0])):t("sent_fail"),r.status!==200);setTimeout(poll,500)},function(){toast(t("e_net"),true)});
+      };
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  }});
+}
+function leaderSheet(f){
+  sArmed=null;
+  openSheet({title:f.name,note:null,custom:function(box){
+    var who=el("div","x-who");who.appendChild(f.look!=null&&PORTRAIT?portrait(f.look,f.pid,54):ideo(f.ideo,54));
+    var tx=el("div");tx.style.flex="1";tx.appendChild(el("div",null,(f.leader||"")+" · "+t("ss_leader")));
+    tx.appendChild(el("div","sub",[f.office,f.renown!=null?t("ss_renown")+" "+f.renown:null,f.lean>=20?t("ss_hawk"):f.lean<=-20?t("ss_dove"):null].filter(Boolean).join(" · ")));
+    var m=el("div","mini");m.appendChild(ideo(f.ideo,14,true));m.appendChild(document.createTextNode(f.share+"% · "+t("ss_favor")+" "+f.favor+" · "+t("ss_grievance")+" "+f.grievance));tx.appendChild(m);
+    who.appendChild(tx);box.appendChild(who);
+    var armed=null;
+    [[true,"d_opinion_up","ss_raise","g"],[false,"i_purge","ss_press","r"]].forEach(function(g){
+      var h=hd(g[1],t(g[2]));h.style.marginTop="10px";box.appendChild(h);
+      var tiles=el("div","s-tiles");
+      (f.acts||[]).filter(function(a){return a.raise===g[0]}).forEach(function(a){
+        var on=sArmed===a.kind,b=el("button","x-big "+g[3]+(on?" on":""));
+        var fr=el("span","fr");fr.appendChild(ic(a.icon,30));b.appendChild(fr);b.appendChild(document.createTextNode(a.label));b.appendChild(el("small",null,a.off||a.cost||""));
+        if(a.off)b.disabled=true;
+        if(on)armed=a;
+        b.onclick=function(){
+          if(sArmed!==a.kind){sArmed=a.kind;toast(t("ss_tap",a.label));renderSheet();return}
+          sArmed=null;closeSheet();
+          api("POST","/api/decree",{id:"sact:"+f.id,choice:a.kind}).then(function(r){toast(r.status===200?t("ss_sent",a.label):t("sent_fail"),r.status!==200);setTimeout(poll,500)},function(){toast(t("e_net"),true)});
+        };
+        tiles.appendChild(b);
+      });
+      box.appendChild(tiles);
+    });
+    if(armed){var pr=el("div","s-pred");var d=el("div");var a=el("span");a.appendChild(ic(armed.icon,14));a.appendChild(document.createTextNode(" "+armed.label));d.appendChild(a);d.appendChild(el("span",null,armed.effect));pr.appendChild(d);box.appendChild(pr)}
+  }});
+}
+function foundSheet(){
+  var S=state.session||{},list=S.found||[];
+  openSheet({title:t("ss_found"),note:t("ss_found_note"),empty:t("ss_none_found"),sent:"ss_sent",
+    items:list.map(function(p){return{label:p.name,look:p.look,pid:p.pid,sub:t("ss_school",p.school)+" · "+t("ss_renown")+" "+p.renown,payload:{id:"sfound",target:p.pid}}})});
+}
 function renderCourt(){
   var box=$("court-pending");box.textContent="";box.appendChild(pendingCard());
   badge("nb-court",((state.decrees||{}).pending||[]).length);
   xPanel($("courtp"),state.courtp||null,"court");
+  renderSession();
 }
 function renderBuild(){
   var box=$("build");
