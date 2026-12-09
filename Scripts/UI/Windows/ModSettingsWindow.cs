@@ -277,7 +277,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         // 主页排第一(打开设置先到这里)：模组简介、赞赏码
         _categories.Add(new Category
         {
-            Key = HomeCategory, Icon = "ui/icons/iconOptions", Headline = Array.Empty<string>(), Cards = Array.Empty<Card>()
+            Key = HomeCategory, Icon = "ui/icons/iconHoused", Headline = Array.Empty<string>(), Cards = Array.Empty<Card>()
         });
         _categories.AddRange(Categories);
         var known = new HashSet<string>(Categories.SelectMany(category => category.Cards)
@@ -380,10 +380,9 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     // 主页：简介、赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)
     private void DrawHome(AutoVertLayoutGroup page)
     {
-        page.AddPageHeader(PageWidth, LM.Get(HomeCategory), string.Format(LM.Get("mod_settings_rail_version"), ModClass._declare?.Version ?? ""));
+        page.AddPageHeader(PageWidth, LM.Get(HomeCategory));
         var about = page.BeginCard(PageWidth, "mod_settings_card_about", WideKit.Gold);
         about.AddParagraph(PageWidth, LM.Get("mod_settings_home_intro"));
-        about.AddParagraph(PageWidth, LM.Get("mod_settings_hint"), 6, WideKit.Muted);
         // 致谢在前，码上方写明是赞赏码
         var thanks = page.BeginCard(PageWidth, "mod_settings_card_thanks", WideKit.Gold);
         thanks.AddParagraph(PageWidth, LM.Get("mod_settings_thanks"));
