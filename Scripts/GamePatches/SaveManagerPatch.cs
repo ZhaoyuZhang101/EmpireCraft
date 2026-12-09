@@ -244,6 +244,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.Terminal.PrinceBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GentryBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GeneralBook.ResetWorldState();
+        EmpireCraft.Scripts.Terminal.AmbitionBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.CoreGameId.Value = null;
         EmpireCraft.Scripts.GeneralSystems.WorldChronicle.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapScale.ZoneKm = 0f;

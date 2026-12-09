@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 30;
+    public const int Version = 31;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -116,6 +116,8 @@ public static partial class TerminalHost
         internal RulerEvent Event;
         internal int EventNext = int.MinValue;
         internal readonly List<string> EventLog = new();
+        // 志向与青史(见 TerminalHost.Ambition)：在记的是哪位君主(族谱编号)
+        internal long AmbKin = -1;
         // 扮演皇子(见 TerminalHost.Prince)：做的是哪位皇子(族谱编号)，上回发月入是哪个月
         internal long PrinceKin = -1;
         // 扮演世家子弟(见 TerminalHost.Gentry)
@@ -510,6 +512,7 @@ public static partial class TerminalHost
             seat.PrinceKin = -1;
             seat.GentryKin = -1;
             seat.GeneralKin = -1;
+            seat.AmbKin = -1;
             seat.Event = null;
             seat.EventNext = int.MinValue;
             seat.EventLog.Clear();
@@ -602,6 +605,7 @@ public static partial class TerminalHost
                 RunPrince(seat);
                 RunGentry(seat);
                 RunGeneral(seat);
+                RunAmbition(seat);
                 if (seat.Held)
                 {
                     any = true;
@@ -769,7 +773,7 @@ public static partial class TerminalHost
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
                 if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
-                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice)) Issue(mine, id, target, choice);
+                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
@@ -1380,6 +1384,7 @@ public static partial class TerminalHost
             state["courtp"] = CourtJson(seat);
             state["session"] = SessionJson(seat);
             state["event"] = EventJson(seat);
+            state["ambition"] = AmbitionJson(seat);
             state["fiscalDetail"] = FiscalDetailJson(seat);
             state["purse"] = PurseJson(seat);
             // 近世国势：市面、劳工、产业、革命形势、世界格局(见 TerminalHost.Modern.cs)
