@@ -250,6 +250,7 @@ public static class Program
         if (!_serial) ParallelWork.MaxWorkers = Environment.ProcessorCount;
         // 存档时模组那份数据分给几个核同时写(见 ParallelSaveWriter)
         EmpireCraft.Scripts.Data.ParallelSaveWriter.Enabled = !_serial;
+        EmpireCraft.Scripts.Data.ParallelSaveWriter.SelfChecked = true;
 
         LM.Language = lang;
         LM.LoadJson("en", Path.Combine(data, "Locales", "en.json"));

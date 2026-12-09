@@ -15,10 +15,14 @@ namespace EmpireCraft.Scripts.Data;
 // 正好分给几个核同时转成文字——大的列表(族谱、各国各城各人的扩展数据)切成片、每片一个任务，其余每项一个任务；
 // 主线程一批一批收回来按原来的先后写盘。写出来的文件同一个核从头写到尾的一字不差(Verify 开着时两样都写、逐字节比)。
 // 一批只做"核数的两倍"那么多片，写完就放掉：内存里同时只有一批的文字，小内存的服务器上不会把整份存档攒在内存里。
-// 只在独立核心开(Enabled，见 .server/Program.cs)；游戏里照旧一个核写。出了岔子(设置不是默认的、哪一片转不出来)退回老办法重写一遍。
+// 独立核心和游戏里都开(用户 2026-12-10 存档一回卡 7 秒)。出了岔子(设置不是默认的、哪一片转不出来)退回老办法重写一遍。
+// 游戏里每次开游戏后头一回存档多核写完再照老办法写一份逐字节比(SelfCheck)：游戏里有核心里没有的数据(带实体的人物等)，
+// 比出不一样就这一局退回一个核写。
 public static class ParallelSaveWriter
 {
-    public static bool Enabled;
+    public static bool Enabled = true;
+    // 头一回存档自查过没有(独立核心开服时设 true 跳过，由 --verify-save 管)
+    public static bool SelfChecked;
     // 排查用(独立核心的 --verify-save)：多核写完再照老办法写一份到旁边，逐字节比
     public static bool Verify;
     public static int Written, FellBack, Verified, Mismatched;
@@ -44,6 +48,20 @@ public static class ParallelSaveWriter
                 Written++;
                 LastMilliseconds = clock.Elapsed.TotalMilliseconds;
                 if (Verify) VerifyAgainstPlain(path, data);
+                else if (!SelfChecked)
+                {
+                    SelfChecked = true;
+                    int mismatched = Mismatched;
+                    VerifyAgainstPlain(path, data);
+                    if (Mismatched != mismatched)
+                    {
+                        Enabled = false;
+                        // 老办法那份才是对的：挪回存档名
+                        File.Copy(path + ".verify", path, true);
+                        LogService.LogWarning("[EmpireCraft][存档] 多核写与单核不一致，这一局改回一个核写");
+                    }
+                    else LogService.LogInfo($"[EmpireCraft][存档] 多核写自查一致({ParallelWork.MaxWorkers} 核)");
+                }
                 return;
             }
             catch (Exception exception)
