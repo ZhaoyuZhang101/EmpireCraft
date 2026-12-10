@@ -31,6 +31,38 @@ public sealed class CourtState
     // 局势(见 FactionStanceSystem)：上一年本朝的城数(失地、得地)与连着打仗的年数；旧档 -1 / 0
     public int last_city_count = -1;
     public int war_years;
+    // 清议(士林舆论，见 QingyiSystem)：0~100，旧档 -1 读作 50
+    public float qingyi = -1f;
+    // 待皇帝定夺的朝堂之事(丁忧要不要夺情、死谏伏阙怎么处置)，一次一件
+    public CourtAffair affair;
+    // 去官守制的人(服阕起复用)
+    public List<CourtMourner> mourners = new();
+}
+
+// 待定夺的朝堂之事(见 QingyiSystem)：mourning 丁忧 / sijian 死谏 / fuque 伏阙
+public sealed class CourtAffair
+{
+    public string kind = "";
+    public double since = -1d;
+    // 当事人：丁忧的官员、领头谏诤的言官
+    public long actor = -1L;
+    public long kin = -1L;
+    public string name = "";
+    // 丁忧：任上的官职、亡故的是父还是母
+    public long office = -1L;
+    public bool mother;
+    // 死谏伏阙：所争的诉求、领头一派
+    public string claim = "";
+    public string faction = "";
+}
+
+public sealed class CourtMourner
+{
+    public long actor = -1L;
+    public long kin = -1L;
+    public string name = "";
+    public long office = -1L;
+    public double until = -1d;
 }
 
 public sealed class CourtSuccession

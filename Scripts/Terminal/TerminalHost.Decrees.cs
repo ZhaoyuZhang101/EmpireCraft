@@ -107,6 +107,18 @@ public static partial class TerminalHost
         return false;
     }
 
+    // 朝堂之事(丁忧、死谏伏阙，见 QingyiSystem)：领着这位皇帝、人在宫里(没托管、没出巡)的席位在手机上定，朝廷不替他自定
+    public static bool HoldsAffair(Empire empire)
+    {
+        if (!Enabled || !_anyRuler || empire?.CoreKingdom == null) return false;
+        foreach (Seat seat in SeatByToken.Values)
+        {
+            if (!seat.Held || seat.Realm != empire.CoreKingdom || !IsSeatRuler(seat, empire.CoreKingdom.RulerPerson())) continue;
+            return !seat.Delegated && seat.Away == null;
+        }
+        return false;
+    }
+
     private static bool RulesInPerson(Seat seat, Empire empire)
     {
         // 批红的人按人认(纯净地图下代批的首辅、权臣多半没有实体)；亲自批红的是皇帝本人(君主改纯数据后也多半没有实体)
@@ -434,7 +446,7 @@ public static partial class TerminalHost
             CourtMemorial memorial = CourtSystem.State(empire)?.memorial;
             if (memorial == null || memorial.stage != 2) return;
             string name = TerminalIntel.Strip(CourtSystem.IssueName(memorial.claim, empire));
-            if (CourtSystem.GodDecide(empire, choice))
+            if (CourtSystem.RulerDecide(empire, choice))
                 Notify(seat, string.Format(LM.Get("terminal_decided_" + choice), name));
             return;
         }

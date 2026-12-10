@@ -30,6 +30,7 @@ public static class CourtPanel
         CourtState state = CourtSystem.State(empire);
         List<FixedFaction> factions = CourtSystem.Factions(empire);
         RenderSuccession(parent, empire, state, factions, width, refresh);
+        RenderQingyi(parent, empire, state, width, refresh);
         RenderMemorial(parent, empire, state, factions, width, refresh);
         RenderFactions(parent, empire, state, factions, width);
     }
@@ -94,6 +95,48 @@ public static class CourtPanel
     #endregion
 
     #region 当前奏议
+
+    // 清议(见 QingyiSystem)：士林舆论、待定夺的丁忧死谏(神力代皇帝定)、守制中的官员
+    private static void RenderQingyi(AutoVertLayoutGroup parent, Empire empire, CourtState state, float width, Action refresh)
+    {
+        if (!QingyiSystem.Applies(empire)) return;
+        float inner = width - 12f;
+        float value = QingyiSystem.Get(empire);
+        string levelKey = QingyiSystem.LevelKey(value);
+        string hex = value >= 70f ? "#65D66E" : value <= 30f ? "#E05A4F" : "#C8C2B4";
+        var card = parent.BeginCard(width, string.Format(LM.Get("court_qingyi_title"), Mathf.RoundToInt(value)), "#F3C34A",
+            LM.Get(levelKey).ColorString(hex), "ui/icons/iconBooks");
+        var row = card.BeginHoriGroup(new Vector2(inner, 9f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
+        Meter(row, inner, value, value >= 70f ? new Color(0.4f, 0.84f, 0.43f) : value <= 30f ? new Color(0.88f, 0.35f, 0.31f)
+            : new Color(0.78f, 0.76f, 0.7f));
+        SimpleText hint = AddLine(card, inner, LM.Get("court_qingyi_hint").ColorString("#8FA0A8"), 6);
+        UIHelper.AttachTextTooltip(hint.gameObject, $"court_qingyi_{empire.id}", LM.Get("court_qingyi_name"), LM.Get("court_qingyi_desc"));
+
+        CourtAffair affair = state.affair;
+        if (affair != null)
+        {
+            AddLine(card, inner, QingyiSystem.Describe(empire, affair).ColorString("#F3C34A"), 6);
+            int left = Mathf.Max(0, QingyiSystem.AffairMonths - Date.getMonthsSince(affair.since));
+            AddLine(card, inner, string.Format(LM.Get("court_affair_left"), left).ColorString("#8FA0A8"), 6);
+            var buttons = card.BeginHoriGroup(new Vector2(inner, 13f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
+            foreach (string option in QingyiSystem.OptionsOf(affair))
+            {
+                string label = LM.Get("court_affair_o_" + option);
+                int cost = QingyiSystem.Cost(empire, option);
+                if (cost > 0) label += $" {cost}";
+                buttons.AddButtonIntoHoriLayout($"court_affair_{option}", label, () =>
+                {
+                    if (QingyiSystem.Resolve(empire, option, false) != null) refresh?.Invoke();
+                }, size: new Vector2(44f, 12f));
+            }
+        }
+
+        if (state.mourners == null || state.mourners.Count == 0) return;
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        string names = string.Join("、", state.mourners.Where(m => m != null).Take(6).Select(m =>
+            string.Format(LM.Get("court_mourner_item"), m.name, Mathf.Max(0, Mathf.CeilToInt((float)((m.until - now) / 5d))))));
+        AddLine(card, inner, string.Format(LM.Get("court_mourners"), names).ColorString("#C8C2B4"), 6);
+    }
 
     private static void RenderMemorial(AutoVertLayoutGroup parent, Empire empire, CourtState state,
         List<FixedFaction> factions, float width, Action refresh)

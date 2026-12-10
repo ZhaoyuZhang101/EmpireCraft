@@ -217,6 +217,8 @@ public static partial class CourtSystem
         YearlyIfDue(empire, state, now);
         RefreshStrategyOnRuleChange(empire, state);
         state.last_month = now;
+        // 清议：服阕起复、丁忧死谏待定的事到时自定(见 QingyiSystem)
+        QingyiSystem.Tick(empire, state, now);
         CourtMemorial memorial = state.memorial;
         if (memorial == null)
         {
@@ -233,6 +235,15 @@ public static partial class CourtSystem
         if (memorial.stage == 4)
         {
             MonitorExecution(empire, state, memorial, claim, proposer, now);
+            return;
+        }
+        // 有人死谏伏阙、皇帝还没定夺：奏议压着(见 QingyiSystem)；那件事作废了(谏者身故、朝廷不再论清议)就回到批红
+        if (memorial.decision == "remonstrance")
+        {
+            if (QingyiSystem.Pending(empire) is CourtAffair pending && pending.kind != "mourning") return;
+            memorial.decision = "";
+            memorial.stage = 2;
+            memorial.stage_time = now;
             return;
         }
         int wait = memorial.stage == 3 ? ShelveMonths : StageMonths;
@@ -538,9 +549,27 @@ public static partial class CourtSystem
                 Log(state, "court_log_shelved", who, IssueName(claim.type, empire));
                 break;
             default:
+                // 皇帝亲批驳回众望所归的奏议：提议一派可能有人死谏、伏阙，先压着等皇帝定夺(见 QingyiSystem)
+                if ((godDecision == null && role == "emperor" || _personalRuling) && QingyiSystem.TryRemonstrate(empire, state, memorial, proposer)) return;
                 AdjustAfterRuling(empire, memorial, proposer, false);
                 Reject(empire, state, memorial, proposer, "court_log_rejected", 10f, 3, who);
                 break;
+        }
+    }
+
+    // 皇帝亲自批红(手机终端领着皇帝的席位)：同神力直批，只是驳回众望所归的奏议照样可能有人死谏(见 QingyiSystem)
+    [global::System.ThreadStatic] private static bool _personalRuling;
+
+    public static bool RulerDecide(Empire empire, string decision)
+    {
+        _personalRuling = true;
+        try
+        {
+            return GodDecide(empire, decision);
+        }
+        finally
+        {
+            _personalRuling = false;
         }
     }
 
@@ -839,6 +868,40 @@ public static partial class CourtSystem
         foreach (string id in record.stances.Keys) record.names[id] = FindFaction(empire, id)?.Name ?? id;
         state.history.Insert(0, record);
         if (state.history.Count > HistorySize) state.history.RemoveRange(HistorySize, state.history.Count - HistorySize);
+    }
+
+    // 死谏伏阙之后皇帝收回成命：照准奏办(经费不足照常先留中)
+    internal static void YieldToRemonstrance(Empire empire)
+    {
+        CourtState state = State(empire);
+        CourtMemorial memorial = state?.memorial;
+        if (memorial == null) return;
+        TemporaryFaction claim = FindClaim(empire, memorial);
+        FixedFaction proposer = FindFaction(empire, memorial.proposer);
+        memorial.decision = "";
+        if (claim == null || proposer == null)
+        {
+            Close(empire, state, "court_log_void", IssueName(memorial.claim, empire));
+            return;
+        }
+        Decide(empire, state, memorial, claim, proposer, World.world.getCurWorldTime(), "approve");
+    }
+
+    // 死谏伏阙之后廷杖、留中不发：奏议驳回作罢，纪事用给的键({0} 派系 {1} 诉求 {2} 谏者)
+    internal static string RejectAfterRemonstrance(Empire empire, string logKey, float grievance, string speaker)
+    {
+        CourtState state = State(empire);
+        CourtMemorial memorial = state?.memorial;
+        FixedFaction proposer = FindFaction(empire, memorial?.proposer);
+        if (memorial == null || proposer == null)
+        {
+            if (memorial != null) Close(empire, state, "court_log_void", IssueName(memorial.claim, empire));
+            return null;
+        }
+        memorial.decision = "reject";
+        AdjustAfterRuling(empire, memorial, proposer, false);
+        Reject(empire, state, memorial, proposer, logKey, grievance, 3, speaker);
+        return state.log.FirstOrDefault()?.text;
     }
 
     public static string Log(CourtState state, string key, params object[] args)

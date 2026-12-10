@@ -215,6 +215,8 @@ public static class PersonDeath
                 : id > 0 && EmpireLawSystem.RealmRulerPerson(realm).Id == id);
             ruling = KingdomRulers.RealmOf(dead);
         });
+        // 在朝为官的子女丁忧(见 QingyiSystem)；销户不是身故
+        if (identity != null && !dispersed) Guard("丁忧", name, () => QingyiSystem.OnDeath(dead, identity));
         if (identity != null)
         {
             // 地图上的人：死前把官职、爵位、派系、享年记进族谱(销毁时不再重记，见 ActorPatch.beforeDispose)

@@ -877,6 +877,8 @@ public static class ActorExtension
         if (a == null || a.isRekt() || !a.isAlive() || a.IsWarMachine()) return false;
         // 在押的不得出任官职；不在帝国里的国家按本国的株连禁锢(见 EmpireLawSystem.IsBarredFromOffice)
         if (EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsBarredFromOffice(a, kingdom)) return false;
+        // 丁忧守制中不出仕(见 QingyiSystem)
+        if (EmpireCraft.Scripts.GeneralSystems.QingyiSystem.InMourning(a.GetPersonalIdentity())) return false;
         if (kingdom == null || !kingdom.IsInEmpire())
         {
             return true;
@@ -1424,6 +1426,7 @@ public static class ActorExtension
         PersonalClanIdentity identity = person.Identity;
         if (!person.Alive || identity == null) return false;
         if (EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(identity)) return false;
+        if (EmpireCraft.Scripts.GeneralSystems.QingyiSystem.InMourning(identity)) return false;
         if (kingdom?.data == null || kingdom.isRekt()) return true;
         if (!kingdom.IsInEmpire())
         {

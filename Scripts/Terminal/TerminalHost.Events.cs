@@ -30,6 +30,8 @@ public static partial class TerminalHost
         public long CityId = -1;
         public string Arg;
         public int Since;
+        // 朝堂之事(丁忧、死谏伏阙，见 QingyiSystem)：那件事起的时刻，用来认它还在不在
+        public double Affair = -1d;
     }
 
     private const float EventChance = 0.55f;
@@ -46,7 +48,11 @@ public static partial class TerminalHost
         ["annex"] = new[] { "survey", "curb", "leave" },
         ["palace"] = new[] { "execute", "exile", "favor" },
         ["omen_bad"] = new[] { "edict", "rites", "ignore" },
-        ["omen_good"] = new[] { "amnesty", "record", "dismiss" }
+        ["omen_good"] = new[] { "amnesty", "record", "dismiss" },
+        // 朝堂之事：选项与 QingyiSystem 的一致，最后一项是半年不定时的办法
+        ["court_mourning"] = QingyiSystem.MourningOptions,
+        ["court_sijian"] = QingyiSystem.RemonstranceOptions,
+        ["court_fuque"] = QingyiSystem.RemonstranceOptions
     };
 
     private static readonly Dictionary<string, string> EventIcons = new()
@@ -55,7 +61,9 @@ public static partial class TerminalHost
         ["suppress"] = "k_army", ["reinforce"] = "i_recruit", ["feast"] = "k_treasury", ["fortify"] = "x_barracks", ["punish"] = "g_law",
         ["fine"] = "tk_money", ["cover"] = "i_return", ["survey"] = "x_village", ["curb"] = "g_law", ["execute"] = "i_dead", ["exile"] = "i_return",
         ["favor"] = "g_palace", ["edict"] = "a_history", ["rites"] = "x_temple", ["ignore"] = "i_return", ["amnesty"] = "g_law",
-        ["record"] = "a_history", ["dismiss"] = "x_edify"
+        ["record"] = "a_history", ["dismiss"] = "x_edify",
+        ["duoqing"] = "x_minister", ["duoqing_rites"] = "x_temple", ["grant"] = "i_return", ["yield"] = "a_history", ["flog"] = "i_dead",
+        ["shelve"] = "i_return"
     };
 
     private static int CityCount(Kingdom realm) => Math.Max(1, realm?.cities?.Count ?? 1);
@@ -70,6 +78,7 @@ public static partial class TerminalHost
         "survey" => 100 * CityCount(realm),
         "rites" => 60 * CityCount(realm),
         "amnesty" => 40 * CityCount(realm),
+        "duoqing_rites" => QingyiSystem.Cost(realm?.GetEmpire(), option),
         _ => 0
     };
 
@@ -79,6 +88,14 @@ public static partial class TerminalHost
         Kingdom realm = seat.Realm;
         if (!seat.Held || realm?.data == null || !IsSeatRuler(seat, realm.RulerPerson())) return;
         int now = MonthNow();
+        // 朝堂之事(丁忧要不要夺情、死谏伏阙怎么处置)：手头没有别的事就先递上来
+        Empire court = realm.GetEmpire();
+        if (seat.Event == null && court != null && court.CoreKingdom == realm && QingyiSystem.Pending(court) is CourtAffair affair)
+        {
+            seat.Event = new RulerEvent { Kind = "court_" + affair.kind, Arg = QingyiSystem.Describe(court, affair), Since = now, Affair = affair.since };
+            Notify(seat, string.Format(LM.Get("terminal_event_new"), EventTitle(seat.Event)), "court");
+            return;
+        }
         if (seat.Event != null)
         {
             if (!EventValid(realm, seat.Event)) seat.Event = null;
@@ -153,7 +170,9 @@ public static partial class TerminalHost
 
     // 事由还在不在：城丢了的作废
     private static bool EventValid(Kingdom realm, RulerEvent ev) =>
-        ev.CityId < 0 || EventCity(ev) is City city && city.kingdom == realm;
+        ev.Affair >= 0d
+            ? QingyiSystem.Pending(realm.GetEmpire()) is CourtAffair affair && affair.since == ev.Affair
+            : ev.CityId < 0 || EventCity(ev) is City city && city.kingdom == realm;
 
     private static string EventTitle(RulerEvent ev) => LM.Get("terminal_event_" + ev.Kind);
 
@@ -189,7 +208,7 @@ public static partial class TerminalHost
             }
             cost = 0;
         }
-        if (cost > 0) realm.SubMoney(cost, option == "rites" ? TreasuryCategory.Rites : TreasuryCategory.Welfare);
+        if (cost > 0) realm.SubMoney(cost, option is "rites" or "duoqing_rites" ? TreasuryCategory.Rites : TreasuryCategory.Welfare);
         string cityName = city?.GetCityName() ?? "";
         string result;
         switch (option)
@@ -334,6 +353,14 @@ public static partial class TerminalHost
             case "record":
                 ruler.AddRenown(10);
                 result = LM.Get("terminal_event_r_record");
+                break;
+            case "duoqing":
+            case "duoqing_rites":
+            case "grant":
+            case "yield":
+            case "flog":
+            case "shelve":
+                result = QingyiSystem.Resolve(realm.GetEmpire(), option, true) ?? LM.Get("terminal_event_r_gone");
                 break;
             default: // dismiss
                 Factions(empire, "favor", 3f);
