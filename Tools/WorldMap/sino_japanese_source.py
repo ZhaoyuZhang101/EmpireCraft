@@ -155,8 +155,8 @@ RANKS = {
 # ---------------------------------------------------------------- 文化、科技、制度
 
 # 地区本时代的文化：中国本部(含东北、热河)写现代中国；新疆照旧
-CHINA_REGIONS = ["guanzhong", "longxi", "hexi", "hanzhong", "bashu", "nanzhong", "hedong", "henan", "daliang", "suiyang", "hebei", "zhongshan", "youyan", "liaodong",
-                 "qilu", "zoulu", "huaisi", "jingchu", "xiang", "jiangdong", "jiangxi", "minyue", "lingnan", "guangxi", "qiongya", "manchuria", "taiwan"]
+CHINA_REGIONS = ["guanzhong", "longxi", "hexi", "guasha", "hanzhong", "bashu", "ba", "nanzhong", "nanzhao", "yelang", "hedong", "dai", "henan", "daliang", "suiyang", "hebei", "zhongshan", "youyan", "liaodong", "liaoxi",
+                 "qilu", "zoulu", "huaisi", "huainan", "jingchu", "ezhou", "xiang", "jiangdong", "kuaiji", "jiangxi", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "manchuria", "taiwan"]
 CULTURE = {region: "China" for region in CHINA_REGIONS}
 CULTURE.update({
     "hetao": "China", "jiaozhi": "India", "champa": "India", "bohemia": "Slavonic", "crimea": "Slavonic", "pontic": "Slavonic",
@@ -228,7 +228,7 @@ def M(regime, ideology="", party=None, one=False, parties=None):
 
 ROC = polity(
     "roc", "中华民国", "Republic of China", "China", "nanjing",
-    r=["jiangdong", "huaisi", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "xiang", "henan", "daliang", "suiyang", "guanzhong", "hanzhong", "longxi"],
+    r=["jiangdong", "kuaiji", "huaisi", "huainan", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "ezhou", "xiang", "henan", "daliang", "suiyang", "guanzhong", "hanzhong", "longxi"],
     cities=["guiyang", "shanghai", "xian", "baoji"], title=T("委员长", "Generalissimo"), emp=True, old_capital="beijing",
     modern=M("republic", "Centrism", ("中国国民党", "Kuomintang"), one=True),
     ruler=person("蒋|Chiang", "中正|Chung-cheng", 49),
@@ -264,7 +264,7 @@ ROC = polity(
 
 # 地方实力派：民国的成员(of roc，autonomy)，留兵、留财政、随中央出征
 WARLORDS = [
-    polity("jinsui", "晋系军阀", "Shanxi Clique", "China", "taiyuan", r=["hedong"], cities=["baotou", "hohhot"],
+    polity("jinsui", "晋系军阀", "Shanxi Clique", "China", "taiyuan", r=["hedong", "dai"], cities=["baotou", "hohhot"],
            of="roc", autonomy=True, ruler=person("阎|Yan", "锡山|Xishan", 54),
            famous=[famous("傅|Fu", "作义|Zuoyi", 42, "general", 1, "hohhot")]),
     polity("jicha", "西北军", "Northwest Army", "China", "beijing", r=["hebei", "zhongshan"],
@@ -276,7 +276,7 @@ WARLORDS = [
                    famous("冯|Feng", "治安|Zhi'an", 41, "general", 0, "general")]),
     polity("shandong", "鲁系军阀", "Shandong Clique", "China", "jinan", r=["qilu", "zoulu"], of="roc", autonomy=True,
            ruler=person("韩|Han", "复榘|Fuju", 47)),
-    polity("sichuan", "川系军阀", "Sichuan Clique", "China", "chengdu", r=["bashu"], of="roc", autonomy=True,
+    polity("sichuan", "川系军阀", "Sichuan Clique", "China", "chengdu", r=["bashu", "ba"], of="roc", autonomy=True,
            ruler=person("刘|Liu", "湘|Xiang", 47),
            famous=[famous("刘|Liu", "文辉|Wenhui", 42, "general", 0, "general"),
                    famous("王|Wang", "缵绪|Zuanxu", 52, "general", 0, "general"),
@@ -284,13 +284,13 @@ WARLORDS = [
     polity("yunnan", "滇系军阀", "Yunnan Clique", "China", "kunming", cities=["kunming", "dali"], of="roc", autonomy=True,
            ruler=person("龙|Long", "云|Yun", 53),
            famous=[famous("卢|Lu", "汉|Han", 42, "general", 0, "general")]),
-    polity("guangxi", "桂系军阀", "Guangxi Clique", "China", "guilin", r=["guangxi"], of="roc", autonomy=True,
+    polity("guangxi", "桂系军阀", "Guangxi Clique", "China", "guilin", r=["guangxi", "yongzhou"], of="roc", autonomy=True,
            ruler=person("李|Li", "宗仁|Zongren", 46),
            famous=[famous("白|Bai", "崇禧|Chongxi", 44, "general", 2, "general"),
                    famous("黄|Huang", "绍竑|Shaohong", 42, "minister", 0, "nanning")]),
     polity("ningxia", "宁马系军阀", "Ningxia Ma Clique", "China", "yinchuan", cities=["yinchuan"], of="roc", autonomy=True,
            ruler=person("马|Ma", "鸿逵|Hongkui", 45)),
-    polity("qinghai", "青马系军阀", "Qinghai Ma Clique", "China", "xining", r=["qinghai", "hexi"], of="roc", autonomy=True,
+    polity("qinghai", "青马系军阀", "Qinghai Ma Clique", "China", "xining", r=["qinghai", "hexi", "guasha"], of="roc", autonomy=True,
            ruler=person("马|Ma", "步芳|Bufang", 34),
            famous=[famous("马|Ma", "步青|Buqing", 36, "general", 0, "wuwei")]),
     polity("xinjiang", "新疆军阀", "Xinjiang Warlord", "China", "urumqi", r=["xiyu", "dzungaria"], of="roc", autonomy=True,
@@ -361,7 +361,7 @@ TAIWAN_COLONY = polity("taiwan_gg", "日属台湾", "Japanese Taiwan", "Japan", 
 KWANTUNG = polity("kwantung", "日属关东州", "Kwantung Leased Territory", "Japan", "dalian", cities=["dalian"],
                   colony_of="japan", place="关东州|Kwantung", dependency="lease", lessor="roc", lease_years=60)
 MANCHUKUO = polity(
-    "manchukuo", "大满洲帝国", "Empire of Manchukuo", "Huaxia", "fuyu", r=["manchuria", "liaodong"], cities=["chengde", "chaghan", "hetuala", "ninguta", "harbin", "qiqihar", "jilin", "heihe", "hailar"], emp=True,
+    "manchukuo", "大满洲帝国", "Empire of Manchukuo", "Huaxia", "fuyu", r=["manchuria", "liaodong", "liaoxi"], cities=["chengde", "chaghan", "hetuala", "ninguta", "harbin", "qiqihar", "jilin", "heihe", "hailar"], emp=True,
     era_name="康德|Kangde", era_year=4, modern=M("monarchy"),
     ruler=person("爱新觉罗|Aisin Gioro", "溥仪|Puyi", 31),
     kin=[person("郭布罗|Gobulo", "婉容|Wanrong", 31, rel="wife"),

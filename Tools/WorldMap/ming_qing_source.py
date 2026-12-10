@@ -20,8 +20,8 @@ from preset_tools import T, death, event, famous, load_era, person, polity, rel_
 
 NEW_CITIES = [
     {"id": "shanhaiguan", "zh": "山海关", "en": "Shanhaiguan", "x": 119.72, "y": 39.98, "r": "youyan", "k": 3, "from": 1629},
-    {"id": "ningyuan", "zh": "宁远", "en": "Ningyuan", "x": 120.72, "y": 40.6, "r": "liaodong", "k": 3, "from": 1629},
-    {"id": "jinzhou", "zh": "锦州", "en": "Jinzhou", "x": 121.13, "y": 41.1, "r": "liaodong", "k": 3, "from": 1629},
+    {"id": "ningyuan", "zh": "宁远", "en": "Ningyuan", "x": 120.72, "y": 40.6, "r": "liaoxi", "k": 3, "from": 1629},
+    {"id": "jinzhou", "zh": "锦州", "en": "Jinzhou", "x": 121.13, "y": 41.1, "r": "liaoxi", "k": 3, "from": 1629},
     {"id": "hobok", "zh": "和布克赛尔", "en": "Hobok Sair", "x": 85.73, "y": 46.79, "r": "dzungaria", "k": 2, "from": 1629},
     {"id": "kokonor", "zh": "察罕托罗亥", "en": "Chaghan Tolgoi", "x": 100.2, "y": 37.2, "r": "qinghai", "k": 2, "from": 1629},
     {"id": "yaksa", "zh": "雅克萨", "en": "Albazin", "x": 124.2, "y": 53.4, "r": "manchuria", "k": 2, "from": 1629},
@@ -61,7 +61,7 @@ MING_FAMOUS = [
 
 QING = polity(
     "qing", "清", "Qing", "Manzhou", "shenyang",
-    r=["liaodong", "manchuria", "monan"], cities=["baotou"], emp=True, grand=True, banner=True, hero=True, core="manchuria",
+    r=["liaodong", "liaoxi", "manchuria", "monan"], cities=["baotou"], emp=True, grand=True, banner=True, hero=True, core="manchuria",
     era_name="崇德|Chongde", era_year=3, dynasty="aisin_gioro",
     ruler=person("爱新觉罗|Aisin Gioro", "皇太极|Hong Taiji", 46, f="ag01"),
     kin=[

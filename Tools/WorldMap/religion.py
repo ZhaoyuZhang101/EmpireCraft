@@ -202,6 +202,10 @@ CITIES = {
     "luanda": {1628: "catholic"}, "sofala": {1628: "catholic"},
 }
 
+# 王国法理细分：拆出的地区照原地区
+for _new, _old in {"guasha": "hexi", "ba": "bashu", "nanzhao": "nanzhong", "yelang": "nanzhong", "dai": "hedong", "huainan": "huaisi", "ezhou": "jingchu", "kuaiji": "jiangdong", "yongzhou": "guangxi", "liaoxi": "liaodong"}.items():
+    REGIONS[_new] = REGIONS[_old]
+
 
 def main():
     root = sys.argv[1]

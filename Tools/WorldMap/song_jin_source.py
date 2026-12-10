@@ -151,7 +151,7 @@ PEOPLE = {
         ],
         decline={"age": 13, "strain": 40, "graft": 45, "annexation": 50, "bloat": 55, "military": 50, "factionalism": 60, "levies": 60}),
     "jin": dict(
-        cap="huining", r=["hebei", "zhongshan", "youyan", "qilu", "zoulu", "henan", "daliang", "suiyang", "hedong", "guanzhong", "liaodong", "manchuria", "monan", "huaisi"],
+        cap="huining", r=["hebei", "zhongshan", "youyan", "qilu", "zoulu", "henan", "daliang", "suiyang", "hedong", "dai", "guanzhong", "liaodong", "liaoxi", "manchuria", "monan", "huaisi", "huainan"],
         cities=["tianshui", "lanzhou"], era_name="天眷|Tianjuan", era_year=3, old_capital=None,
         ruler=person("完颜|Wanyan", "亶|Dan", 21, f="jj_zongjun"),
         kin=[person("裴满|Peiman", "氏|Shi", 20, rel="wife"),

@@ -18,7 +18,7 @@ from preset_tools import T, death, event, famous, load_era, person, polity, rel_
 
 NEW_CITIES = [
     {"id": "shangdu", "zh": "开平", "en": "Kaiping", "x": 116.18, "y": 42.36, "r": "monan", "k": 2, "from": 1256, "to": 1430},
-    {"id": "diaoyu", "zh": "钓鱼城", "en": "Diaoyu Fortress", "x": 106.28, "y": 30.0, "r": "bashu", "k": 3, "from": 1243, "to": 1279},
+    {"id": "diaoyu", "zh": "钓鱼城", "en": "Diaoyu Fortress", "x": 106.28, "y": 30.0, "r": "ba", "k": 3, "from": 1243, "to": 1279},
     {"id": "sarai", "zh": "萨莱", "en": "Sarai", "x": 47.9, "y": 46.6, "r": "volga", "k": 1, "from": 1250, "to": 1480},
     {"id": "granada", "zh": "格拉纳达", "en": "Granada", "x": -3.6, "y": 37.18, "r": "hispania_s", "k": 2, "from": 1238, "to": 1492},
 ]
@@ -182,7 +182,7 @@ PEOPLE = {
     "salghurid": dict(ruler=person("", "阿布·伯克尔|Abu Bakr", 50)),
     "qocho": dict(of=None, ruler=person("", "撒连的斤|Salindi", 30)),
     "song": dict(
-        r=["jiangdong", "jiangxi", "jingchu", "xiang", "minyue", "lingnan", "guangxi", "qiongya", "bashu"], cities=["shouchun", "yangzhou", "diaoyu", "guiyang", "langzhong"],
+        r=["jiangdong", "kuaiji", "jiangxi", "jingchu", "ezhou", "xiang", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "bashu", "ba"], cities=["shouchun", "yangzhou", "diaoyu", "guiyang", "langzhong"],
         era_name="宝祐|Baoyou", era_year=6,
         ruler=person("赵|Zhao", "昀|Yun", 53, f="sg_xilu"),
         kin=[person("谢|Xie", "道清|Daoqing", 48, rel="wife"), person("赵|Zhao", "禥|Qi", 18, rel="son", heir=True)],
@@ -382,7 +382,7 @@ def mongol(base):
     divisions.append({"name": "云南|Yunnan", "cities": ["kunming", "dali"], "seats": dali["seats"]})
     return polity(
         "mongol", "蒙古", "Mongol", "Youmu", "ordu",
-        r=["mobei", "monan", "manchuria", "liaodong", "youyan", "hebei", "zhongshan", "hedong", "qilu", "zoulu", "henan", "daliang", "suiyang", "guanzhong", "longxi", "hexi", "hetao", "qinghai", "nanzhong", "huaisi"],
+        r=["mobei", "monan", "manchuria", "liaodong", "liaoxi", "youyan", "hebei", "zhongshan", "hedong", "dai", "qilu", "zoulu", "henan", "daliang", "suiyang", "guanzhong", "longxi", "hexi", "guasha", "hetao", "qinghai", "nanzhong", "nanzhao", "yelang", "huaisi", "huainan"],
         cities=["chengdu", "hanzhong", "shangdu"], emp=True, grand=True, core="mongolia", dynasty="yuan",
         ruler=person("孛儿只斤|Borjigin", "蒙哥|Mongke", 50, f="yu_tolui"),
         kin=MONGOL_KIN, famous=MONGOL_FAMOUS, divisions=divisions,
