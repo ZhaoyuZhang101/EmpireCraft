@@ -227,9 +227,17 @@ public static class EmpireCraftTooltipLibrary
         });
     }
 
+    // 原版人物提示框：特质图标垫内凹小格(同人物概览的特质格，见 TraitTooltipRow.InsetVanillaIcons)
+    private static void ShowActor(string pTitle, Tooltip pTooltip, TooltipData pData)
+    {
+        AssetManager.tooltips.showActor(pTitle, pTooltip, pData);
+#if !EC_SERVER
+        EmpireCraft.Scripts.UI.Components.TraitTooltipRow.InsetVanillaIcons(pTooltip);
+#endif
+    }
     private static void showActorNormal(Tooltip pTooltip, string pType, TooltipData pData)
     {
-	    AssetManager.tooltips.showActor("", pTooltip, pData);
+	    ShowActor("", pTooltip, pData);
         AddActorIdeology(pTooltip, pData?.actor);
     }
 
@@ -242,7 +250,7 @@ public static class EmpireCraftTooltipLibrary
 		    // 官职对象可能还没建好(或已失效)：没有就用原版的"城主"
 		    subTitle = city.GetOffice()?.GetName(city) ?? "";
 	    }
-	    AssetManager.tooltips.showActor(string.IsNullOrEmpty(subTitle)?"village_statistics_leader":subTitle, pTooltip, pData);
+	    ShowActor(string.IsNullOrEmpty(subTitle)?"village_statistics_leader":subTitle, pTooltip, pData);
         AddActorIdeology(pTooltip, pData?.actor);
     }
 
@@ -255,7 +263,7 @@ public static class EmpireCraftTooltipLibrary
 		    // 官职对象可能还没建好(或已失效)：没有就用原版的"国王"
 		    subTitle = kingdom.GetOffice()?.GetName(kingdom) ?? "";
 	    }
-	    AssetManager.tooltips.showActor(string.IsNullOrEmpty(subTitle)?"village_statistics_king":subTitle, pTooltip, pData);
+	    ShowActor(string.IsNullOrEmpty(subTitle)?"village_statistics_king":subTitle, pTooltip, pData);
         AddActorIdeology(pTooltip, pData?.actor);
     }
 	public static void showKingdom(Tooltip pTooltip, string pType, TooltipData pData)
@@ -747,13 +755,13 @@ public static class EmpireCraftTooltipLibrary
     }
     private static void showOfficer(Tooltip pTooltip, string pType, TooltipData pData)
     {
-        AssetManager.tooltips.showActor("actor_officer", pTooltip, pData);
+        ShowActor("actor_officer", pTooltip, pData);
         AddActorIdeology(pTooltip, pData?.actor);
     }
 
     private static void showEmperor(Tooltip pTooltip, string pType, TooltipData pData)
     {
-        AssetManager.tooltips.showActor("actor_emperor", pTooltip, pData);
+        ShowActor("actor_emperor", pTooltip, pData);
         AddActorIdeology(pTooltip, pData?.actor);
     }
 

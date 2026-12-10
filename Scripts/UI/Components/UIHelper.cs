@@ -836,6 +836,8 @@ public static class UIHelper
         comp.load(traitName);
         comp.unlockElement();
         comp.fillTooltipData(AssetManager.traits.get(traitName));
+        // 垫内凹小格(同人物概览、原版人物窗口的特质格，见 TraitButtonInset)
+        TraitButtonInset.Decorate(go.transform);
         if (go.TryGetComponent(out DraggableLayoutElement component))
         {
             component.enabled = false;

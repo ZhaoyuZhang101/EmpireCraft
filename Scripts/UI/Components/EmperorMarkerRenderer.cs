@@ -379,6 +379,8 @@ public static class EmperorMarkerRenderer
         AddGrade(tooltip, emperor, culture);
         tooltip.addLineText(T("emperor_tip_state", culture), State(empire, culture, modern), "#9FD0E8", pPercent: false, pLocalize: false);
         AddHeirAndMandate(tooltip, empire, culture, modern);
+        // 底下一行君主的特质格(资质、开国雄主等，见 TraitTooltipRow)
+        TraitTooltipRow.Show(tooltip, emperor.Traits());
     }
 
     // 现代国家的元首称号：穿越政权是执委会主席，别的按执政理念(主席、总统、执政……见 RepublicSystem.GetHeadOfStateTitle)
@@ -464,6 +466,7 @@ public static class EmperorMarkerRenderer
         int orders = PapacySystem.Orders(religion).Count();
         if (orders > 0)
             tooltip.addLineText(LM.Get("papacy_orders_title"), orders.ToString(), Plain, pPercent: false, pLocalize: false);
+        TraitTooltipRow.Show(tooltip, pope.Traits());
     }
 
     // 资质(皇帝、教宗共用)

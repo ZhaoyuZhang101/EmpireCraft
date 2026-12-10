@@ -39,6 +39,39 @@ public static class TraitTooltipRow
         row.gameObject.SetActive(sprites.Count > 0);
     }
 
+    // 原版人物提示框(tooltip_actor)的特质行：原版每格是一张图，换成"深框 + 深底 + 图标"三层。
+    // 原版每次把图标写到格子本身，这里挪到里层的图标上，格子本身改画深框
+    public static void InsetVanillaIcons(Tooltip tooltip)
+    {
+        if (tooltip == null) return;
+        foreach (TooltipActorTraitsRow row in tooltip.GetComponentsInChildren<TooltipActorTraitsRow>(false))
+        {
+            Transform parent = row.items_parent;
+            if (parent == null) continue;
+            foreach (Transform cell in parent)
+            {
+                if (!cell.gameObject.activeSelf || !cell.TryGetComponent(out Image frame)) continue;
+                Transform well = cell.Find(VanillaWell);
+                Image icon;
+                if (well == null)
+                {
+                    Image wellImage = Layer(VanillaWell, cell, WellColor, 1f, true);
+                    icon = Layer("Icon", wellImage.transform, Color.white, 0.5f, true);
+                    icon.preserveAspect = true;
+                }
+                else icon = well.GetChild(0).GetComponent<Image>();
+                if (frame.sprite != null)
+                {
+                    icon.sprite = frame.sprite;
+                    frame.sprite = null;
+                }
+                frame.color = EdgeColor;
+            }
+        }
+    }
+
+    private const string VanillaWell = "EcWell";
+
     private static Transform Row(Tooltip tooltip)
     {
         Transform row = tooltip.transform.Find(RowName);

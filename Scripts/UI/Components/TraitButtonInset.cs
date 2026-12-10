@@ -28,7 +28,7 @@ public class TraitButtonInset : MonoBehaviour
         foreach (Transform child in transform) Decorate(child);
     }
 
-    private static void Decorate(Transform button)
+    public static void Decorate(Transform button)
     {
         if (button == null || button.GetComponent<ActorTraitButton>() == null || button.Find(LayerName) != null) return;
         RectTransform edge = Layer(LayerName, button, EdgeColor, 0f);
