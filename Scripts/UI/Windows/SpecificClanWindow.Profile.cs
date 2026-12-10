@@ -27,6 +27,7 @@ public partial class SpecificClanWindow
 {
     private const string Dash = "—", ProfilePurple = "#C9A7E8", BarTrack = "#1B1E17";
     private const int ProfileTraitRows = 3, ProfileKinRows = 3;
+    private const float ProfileTraitTile = 16f, ProfileTraitGap = 2f;
     // 四项才干：键(PersonView.Stat)与条色
     private static readonly (string key, string hex)[] ProfileStats =
     {
@@ -206,32 +207,21 @@ public partial class SpecificClanWindow
                 known ? hex : WideKit.Muted, hex, BarTrack, null, labelWidth, barWidth);
         }
 
-        // 特质小标(名字走原版本地化；科名另在小标和官爵里写)：放不下就换行，至多三行
-        var chips = new List<(string text, string hex)>();
+        // 特质：原版特质格(图标、悬停说明照原版人物窗口；没有实体的照人物表的特质)，科名另在小标和官爵里写。一行摆满换行，至多三行
+        var traits = new List<string>();
         foreach (string id in view.Traits())
         {
             ActorTrait asset = string.IsNullOrEmpty(id) ? null : AssetManager.traits?.get(id);
-            if (asset == null || asset.group_id == "EmpireExam") continue;
-            string name = TraitName(asset);
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            chips.Add((name, asset.type == TraitType.Positive ? WideKit.Green : asset.type == TraitType.Negative ? WideKit.Red : WideKit.Soft));
+            if (asset == null || asset.group_id == "EmpireExam" || traits.Contains(id)) continue;
+            traits.Add(id);
         }
         float inner = width - 12f;
-        AutoHoriLayoutGroup line = null;
-        float used = 0f;
-        int rows = 0;
-        foreach ((string text, string hex) in chips)
+        int perRow = Mathf.Max(1, Mathf.FloorToInt((inner + ProfileTraitGap) / (ProfileTraitTile + ProfileTraitGap)));
+        for (int i = 0; i < traits.Count && i < perRow * ProfileTraitRows; i += perRow)
         {
-            float tag = WideKit.TagWidth(text);
-            if (line == null || used + tag > inner)
-            {
-                if (rows >= ProfileTraitRows) break;
-                line = card.BeginHoriGroup(new Vector2(inner, 12f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 1, 1));
-                rows++;
-                used = 0f;
-            }
-            line.AddTag(text, hex);
-            used += tag + 3f;
+            var line = card.BeginHoriGroup(new Vector2(inner, ProfileTraitTile + 2f), TextAnchor.MiddleLeft, (int)ProfileTraitGap,
+                new RectOffset(0, 0, 1, 1));
+            for (int j = i; j < i + perRow && j < traits.Count; j++) line.AddTraitTile(traits[j], ProfileTraitTile);
         }
     }
 

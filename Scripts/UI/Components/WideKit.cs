@@ -1197,6 +1197,34 @@ public static class WideKit
         return tag;
     }
 
+    // 原版特质格(用户 2026-12-11 定，示意图 Tasks/ui-mockups/person-trait-icons.png)：内凹小格里放原版人物窗口的特质按钮
+    // (ActorTraitButton，28×28 缩到格子大小)，图标、悬停说明、加成数值都是原版那套。按钮不参与排版，格子定大小
+    private const float TraitButtonSize = 28f;
+
+    public static void AddTraitTile(this AutoHoriLayoutGroup row, string traitId, float size = 16f)
+    {
+        ActorTrait asset = string.IsNullOrEmpty(traitId) ? null : AssetManager.traits?.get(traitId);
+        ActorTraitButton prefab = asset == null ? null : Resources.Load<ActorTraitButton>("ui/unit_window_elements/ActorTraitButton");
+        if (prefab == null) return;
+        var tile = row.BeginHoriGroup(new Vector2(size, size), TextAnchor.MiddleCenter, 0, new RectOffset(0, 0, 0, 0));
+        int order = 0;
+        SendBack(Fill(tile.transform, Rgb(Edge)), ref order);
+        SendBack(Fill(tile.transform, Rgb("#1B1E17"), 1f), ref order);
+        GameObject go = UnityEngine.Object.Instantiate(prefab.gameObject, tile.transform, false);
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(TraitButtonSize, TraitButtonSize);
+        rect.localScale = Vector3.one * ((size - 2f) / TraitButtonSize);
+        LayoutElement layout = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+        layout.ignoreLayout = true;
+        if (go.TryGetComponent(out DraggableLayoutElement drag)) drag.enabled = false;
+        var button = go.GetComponent<ActorTraitButton>();
+        button.load(traitId);
+        button.unlockElement();
+        button.fillTooltipData(asset);
+    }
+
     // 小标按字数的宽度
     public static float TagWidth(string text) => Mathf.Ceil(UIHelper.EstimateTextWidth(text ?? "", 6)) + 6f;
 
