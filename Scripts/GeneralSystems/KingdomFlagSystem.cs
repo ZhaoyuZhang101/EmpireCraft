@@ -332,6 +332,9 @@ public static class KingdomFlagSystem
     public static FlagImage FlagImageOf(Kingdom kingdom) =>
         (SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec ? FlagForge.Flag(spec) : null;
 
+    // 沿革里一面旗的成品像素(手机终端世系格挂旗，见 TerminalHost.LineageFlags)
+    public static FlagImage FlagImageOf(Data.FlagEntry entry) => entry == null ? null : FlagForge.Flag(SpecFrom(entry));
+
     // 本国五德(0 木 1 火 2 土 3 金 4 水)：手机界面主色照这个走。郡县行省照中央
     public static int VirtueOf(Kingdom kingdom)
     {

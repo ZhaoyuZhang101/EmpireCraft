@@ -243,6 +243,26 @@ body .tree.tree-full,body.main .tree.tree-full{position:fixed;left:0;top:0;right
 .node.ruler{border-color:#b08a2e;background:#4a3418}
 .node.self{box-shadow:0 0 0 2px var(--cyan)}
 .node.dead{opacity:.75}
+/* 世系格(lineFace)：左边立绘(已故的黑白遗像)，右上角即位时的国旗 */
+.node.lf{align-items:flex-start;padding-left:44px;text-align:left}
+.node.lf .no{left:auto;right:3px;top:auto;bottom:2px}
+.node .nf{position:absolute;left:3px;top:3px;bottom:3px;width:36px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;
+  background:radial-gradient(circle at 50% 35%,#4a3626,#1a110c 70%);box-shadow:inset 0 0 0 1px #000}
+.node .nf img{display:block;width:36px;height:auto}
+.node.dead .nf img{filter:grayscale(1) contrast(1.08) brightness(.95)}
+.node .nfl{position:absolute;right:3px;top:3px;width:20px;height:auto;box-shadow:0 0 0 1px #000}
+.node .nfl.fb{height:13px}
+.node.lf b{max-width:calc(100% - 22px)}
+/* 特质格(同游戏：外框 #14160F、里层 #1B1E17、内缩 1，里面原版特质图标；见 traitTile)。竖屏没有悬停，点开底部说明 */
+.trts{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.trt{display:inline-flex;flex:none;box-sizing:border-box;width:34px;height:34px;min-height:0;padding:1px;margin:0;background:#14160F;border:0;border-radius:0;cursor:pointer;vertical-align:middle}
+.trt>i{display:flex;flex:1;align-items:center;justify-content:center;background:#1B1E17;box-shadow:inset 1px 1px 0 #0b0c08,inset -1px -1px 0 #2a2e24;overflow:hidden;font-style:normal}
+.trt img{width:28px;height:28px;image-rendering:pixelated}
+.trt.s{width:28px;height:28px}.trt.s img{width:22px;height:22px}
+.trt.tx{width:auto;min-width:28px}.trt.tx>i{padding:0 4px;font-size:11px;color:var(--soft);white-space:nowrap}
+.trt-hd{display:flex;align-items:center;gap:10px;margin-bottom:6px}.trt-hd b{font-size:18px;font-weight:normal}
+.trt-bon{color:var(--cyan);font-size:13px;border-top:1px dashed var(--line);padding-top:6px;margin-top:6px}
+.mc-line .trt{margin-left:auto}
 .legend{display:flex;gap:14px;margin-top:8px;align-items:center}
 .legend .node{position:static;display:inline-block;width:14px;height:14px;padding:0;margin-right:5px;vertical-align:-2px;cursor:default}
 .hist{padding:7px 0;border-top:1px solid var(--line);font-size:14px}
@@ -2586,9 +2606,11 @@ function milSee(cityId){
 }
 // ───────── 国势总览(见 TerminalHost.Overview)：一屏看完一国 ─────────
 // 国号卡(国旗、宗主关系、天下、政体文化宗教、君主与储君、都城) → 国力四格(点了去城池、军务、财报) → 吏治 → 国中要事(点了去办) → 国运
-function ovWho(lab,face,name,sub,tag,tone){
+function ovWho(lab,face,name,sub,tag,tone,traits){
   var w=el("div","ov-who");w.appendChild(el("span","lab",lab));var f=el("div","face");f.appendChild(face);w.appendChild(f);
-  var tx=el("div","t");tx.appendChild(el("div",null,name));if(sub)tx.appendChild(el("div","sub",sub));w.appendChild(tx);
+  var tx=el("div","t");tx.appendChild(el("div",null,name));if(sub)tx.appendChild(el("div","sub",sub));
+  if(traits&&traits.length)tx.appendChild(traitTiles(traits,"s"));
+  w.appendChild(tx);
   if(tag)w.appendChild(toneTag(tag,tone));return w;
 }
 function ovFig(f){return !f?"—":f.vague?t("approx",short(f.v)):short(f.v)}
@@ -2623,12 +2645,14 @@ function renderOverview(){
   hero.appendChild(el("div","ov-sep"));
   if(u.name){
     var ru=o.ruler||{},bits=[t("ml_age",u.age)];if(ru.reign>=0)bits.push(t("ov_reign",ru.reign));if(ru.renown!=null)bits.push(t("ov_renown",ru.renown));
-    hero.appendChild(ovWho(t("ov_ruler"),u.look!=null&&PORTRAIT?portrait(u.look,u.id,40):ic("i_crown",26),u.name,bits.join(" · "),ru.grade,ru.gradeTone==="n"?null:ru.gradeTone));
+    hero.appendChild(ovWho(t("ov_ruler"),u.look!=null&&PORTRAIT?portrait(u.look,u.id,40):ic("i_crown",26),u.name,bits.join(" · "),
+      // 新主机发特质格(资质在前)，就不再写资质字；旧主机照旧
+      ru.traits?null:ru.grade,ru.gradeTone==="n"?null:ru.gradeTone,ru.traits));
   }
   if(o.heir){
     var h=o.heir;
     if(h.none)hero.appendChild(ovWho(t("ov_heir"),ic("i_heir",26),t("ov_heir_none"),h.can?t("ov_heir_can",h.can):t("ov_heir_nobody"),t("ov_heir_vacant"),"b"));
-    else hero.appendChild(ovWho(t("ov_heir"),h.look!=null&&PORTRAIT?portrait(h.look,h.pid,40):ic("i_heir",26),h.name,t("ml_age",h.age)));
+    else hero.appendChild(ovWho(t("ov_heir"),h.look!=null&&PORTRAIT?portrait(h.look,h.pid,40):ic("i_heir",26),h.name,t("ml_age",h.age),null,null,h.traits));
   }
   var cap=[o.capital?t("ov_capital",o.capital):null,r.era,t("ov_date",state.year,state.month)].filter(Boolean).join(" · ");
   hero.appendChild(el("div","lab ml-line",cap));
@@ -4526,7 +4550,7 @@ function loadAnnals(tries){
 // 开出来先对着 focus 那一格，整棵装得下就直接看全。links：前后两代君主查不到血缘、不在同一棵树上的，画一条继位虚线(同游戏里的世系窗口)；
 // 编号都是字(族中人的编号是大数，当数用会舍入撞号，见 TerminalHost.Annals)
 function drawTree(host,nodes,make,focus,tap,links){
-  var by={},roots=[],W=96,H=64,GX=10,GY=28,next=0,deep=0,view={s:1,x:0,y:0,dragged:false};
+  var by={},roots=[],W=make.wide||96,H=64,GX=10,GY=28,next=0,deep=0,view={s:1,x:0,y:0,dragged:false};
   nodes.forEach(function(n){by[n.id]={n:n,kids:[],x:0,d:0,done:false}});
   nodes.forEach(function(n){
     var v=by[n.id],p=n.parent!=null?by[n.parent]:null,up=p,loop=false,guard=0;
@@ -4630,7 +4654,10 @@ function drawTree(host,nodes,make,focus,tap,links){
   var pts={},last=null;
   function spread(){var k=Object.keys(pts);if(k.length<2)return null;var a=pts[k[0]],b=pts[k[1]];
     return{d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
+  // 单指拖动莫名缩放(用户 2026-12-11)：点一格弹出说明层，松手落在说明层上，这根手指没删掉，下一根一按就当成两指捏合。
+  // 新一轮触摸(第一根手指)先清旧记录；拖起来了再抓住指针(按下就抓，点格子的 click 会落到框上)，拖出框外松手也回到框上
   frame.addEventListener("pointerdown",function(e){
+    if(e.isPrimary)pts={};
     pts[e.pointerId]={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};
     if(Object.keys(pts).length===1)view.dragged=false;
     last=spread();
@@ -4638,7 +4665,7 @@ function drawTree(host,nodes,make,focus,tap,links){
   frame.addEventListener("pointermove",function(e){
     var p=pts[e.pointerId];if(!p)return;
     var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-    if(Math.hypot(p.x-p.x0,p.y-p.y0)>6)view.dragged=true;
+    if(!p.held&&Math.hypot(p.x-p.x0,p.y-p.y0)>6){view.dragged=true;p.held=true;try{frame.setPointerCapture(e.pointerId)}catch(x){}}
     var two=spread();
     if(two&&last){
       var r=frame.getBoundingClientRect();
@@ -4648,7 +4675,8 @@ function drawTree(host,nodes,make,focus,tap,links){
     }else if(!two){view.x+=dx;view.y+=dy;apply()}
   });
   function up(e){delete pts[e.pointerId];last=spread()}
-  frame.addEventListener("pointerup",up);frame.addEventListener("pointercancel",up);frame.addEventListener("pointerleave",up);
+  frame.addEventListener("pointerup",up);frame.addEventListener("pointercancel",up);frame.addEventListener("lostpointercapture",up);
+  frame.addEventListener("pointerleave",function(e){var p=pts[e.pointerId];if(p&&!p.held)up(e)});
   frame.addEventListener("wheel",function(e){
     e.preventDefault();var r=frame.getBoundingClientRect();zoom(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top);
   },{passive:false});
@@ -4673,6 +4701,48 @@ function nodeFace(n,box){
   if(n.title)box.appendChild(el("span","t",n.title));
   if(n.years)box.appendChild(el("span","y",n.years));
 }
+// 世系格：左边立绘(已故的去色当遗像)，右上角即位时挂的国旗(见 TerminalHost.LineageFlags)，字照 nodeFace
+function lineFace(n,box){
+  if(n.look!=null&&PORTRAIT){box.classList.add("lf");var f=el("span","nf");f.appendChild(portrait(n.look,n.pid||n.id,36));box.appendChild(f)}
+  if(n.flag){var fl=flagEl(n.flag,null,"s");fl.classList.add("nfl");box.appendChild(fl)}
+  nodeFace(n,box);
+}
+lineFace.wide=124;
+// 特质格(见 TerminalHost.Traits)：图标 trait/<编号>.png，名字说明 trait/<编号>.json(点开才取，取过记着)。
+// 取不到图的写名字。size："s" 小格(行内)，省略为大格
+var TRAIT_INFO={},TRAIT_WAIT={};
+function traitInfo(id,cb){
+  if(TRAIT_INFO[id]){cb(TRAIT_INFO[id]);return}
+  var w=TRAIT_WAIT[id];if(w){w.push(cb);return}
+  w=TRAIT_WAIT[id]=[cb];
+  function done(j){delete TRAIT_WAIT[id];if(j)TRAIT_INFO[id]=j;w.forEach(function(f){f(j)})}
+  fetch(BASE+"/trait/"+encodeURIComponent(id)+".json").then(function(r){return r.ok?r.json():null}).then(done,function(){done(null)});
+}
+function traitTile(id,size){
+  var b=el("button","trt"+(size?" "+size:"")),inner=el("i");b.appendChild(inner);
+  var img=document.createElement("img");img.alt="";img.src=BASE+"/trait/"+encodeURIComponent(id)+".png";
+  img.onerror=function(){if(img.parentNode)inner.removeChild(img);b.classList.add("tx");inner.textContent="…";
+    traitInfo(id,function(j){inner.textContent=j&&j.n||id})};
+  inner.appendChild(img);
+  b.onpointerdown=function(e){e.stopPropagation()};
+  b.onclick=function(e){e.stopPropagation();traitSheet(id)};
+  return b;
+}
+function traitTiles(ids,size){var row=el("div","trts");(ids||[]).forEach(function(id){row.appendChild(traitTile(id,size))});return row}
+function traitSheet(id){
+  openSheet({title:t("tr_title"),items:[],custom:function(box){
+    var hd=el("div","trt-hd"),big=traitTile(id);big.onclick=null;hd.appendChild(big);
+    var nm=el("b",null,"…");hd.appendChild(nm);box.appendChild(hd);
+    var d=el("div",null,"");d.style.cssText="font-size:14px;line-height:1.6;white-space:pre-wrap";box.appendChild(d);
+    traitInfo(id,function(j){
+      if(!j){nm.textContent=id;d.textContent=t("e_net");return}
+      nm.textContent=j.n||id;nm.style.color=j.tone==="g"?XC.g:j.tone==="b"?XC.b:"var(--ink)";
+      d.textContent=j.d||"";
+      if(j.bon)box.appendChild(el("div","trt-bon",j.bon));
+    });
+  }});
+}
+(function(){var A={cz:{tr_title:"特质"},ch:{tr_title:"特質"},en:{tr_title:"Trait"}};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 // 宗族页(见 TerminalHost.Clan；照游戏的宗族窗口)：页头是宗族名牌与眼下这个人，下面五页——总览、族人、大事记、亲属树、列传。
 // 点任何一个人就换成他(人在别的宗族连宗族一起换)，亲属树以他为中心，往上翻得到先祖；顶上"回到本人"。
 // 这一份是点进来才要的：发 id(族谱身份编号，当字；空的是本人)，游戏那头算好了再取
@@ -4753,8 +4823,12 @@ function renderClan(box){
     card.appendChild(legend);card.appendChild(el("div","sub",t("an_tree_hint")));card.appendChild(el("div","sub",t("cl_tap")));
   }else{
     var b=d.bio||{};
-    var bh=el("div","row");bh.appendChild(hd("k_officials",b.name||""));if(b.talent)bh.appendChild(el("span","tag gold",b.talent));card.appendChild(bh);
+    var bh=el("div","row");bh.appendChild(hd("k_officials",b.name||""));
+    // 名字后：名将名臣、科名的特质格(同游戏宗族窗)；旧主机只有名将名臣的字
+    if(b.badges)b.badges.forEach(function(id){bh.appendChild(traitTile(id,"s"))});else if(b.talent)bh.appendChild(el("span","tag gold",b.talent));
+    card.appendChild(bh);
     if(b.detail)card.appendChild(el("div","sub",b.detail));
+    if((b.traits||[]).length){card.appendChild(el("div","world",b.traitsTitle||t("tr_title")));card.appendChild(traitTiles(b.traits))}
     if(b.text){card.appendChild(el("div","world",b.textTitle||""));var bt=el("div");bt.style.cssText="font-size:14px;line-height:1.6;white-space:pre-wrap";bt.textContent=b.text;card.appendChild(bt)}
     if((b.ties||[]).length){card.appendChild(el("div","world",b.tiesTitle||""));clanRows(card,b.ties)}
     var an=el("div","card");box.appendChild(an);
@@ -4983,7 +5057,7 @@ function renderRealmHistory(box){
   if(part.note)card.appendChild(el("div","sub",part.note));
   if(r.tab==="lineage"){
     if(!(part.nodes||[]).length){card.appendChild(el("div","sub",t("an_none")));return}
-    drawTree(card,part.nodes,nodeFace,part.focus,nodeSheet,part.succ);
+    drawTree(card,part.nodes,lineFace,part.focus,nodeSheet,part.succ);
     card.appendChild(el("div","sub",t("an_tree_hint")));
     return;
   }
@@ -5029,7 +5103,7 @@ function renderAnnals(){
   if(annalsTab==="clan"){box.removeChild(card);renderClan(box);return}
   if(annalsTab==="lineage"){
     if(!(a.nodes||[]).length){card.appendChild(el("div","sub",t("an_none")));return}
-    drawTree(card,a.nodes,nodeFace,a.focus,nodeSheet,a.succ);
+    drawTree(card,a.nodes,lineFace,a.focus,nodeSheet,a.succ);
     var legend=el("div","sub legend");
     [["ruler","an_lg_ruler"],["self","an_lg_self"],["dead","an_lg_dead"]].forEach(function(x){
       var s=el("span");s.appendChild(el("i","node "+x[0]));s.appendChild(document.createTextNode(t(x[1])));legend.appendChild(s)});
@@ -7117,6 +7191,9 @@ function showCrown(c){
   var lines=[c.s];
   (c.rows||[]).forEach(function(r){lines.push(r[0]+"："+r[1])});
   panel(c.n,lines);
+  // 资质那一行第四格是特质编号(见 TerminalHost.Papacy.GradeRow)：行尾挂特质格。第一行(c.s)在头上，行与 rows 一一对上
+  var ml=$("map-panel").querySelectorAll(".mc-line");
+  (c.rows||[]).forEach(function(r,i){var m=ml[c.s?i:i-1];if(r[3]&&m)m.appendChild(traitTile(r[3],"s"))});
   drawMap();
 }
 // 点开交战牌子：攻守双方、本朝在攻在守、胜算、兵力、已占几块

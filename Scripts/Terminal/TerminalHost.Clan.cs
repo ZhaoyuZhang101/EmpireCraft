@@ -425,6 +425,12 @@ public static partial class TerminalHost
             ["talent"] = talent == null ? null : TerminalIntel.Strip(FamousTalentSystem.KindName(talent.kind) + " · " + FamousTalentSystem.RankName(talent.rank)),
             ["text"] = TerminalIntel.Strip(BiographySystem.Compose(person) ?? ""), ["textTitle"] = LM.Get("biography_heading")
         };
+        // 特质格(见 TerminalHost.Traits)：名字后的名将名臣、科名同游戏宗族窗(BadgeTraits)，全部特质另起一栏
+        PersonView view = PersonView.Of(person);
+        List<string> badges = BadgeTraitIds(person, view);
+        bio["badges"] = TraitIds(default, badges);
+        bio["traits"] = TraitIds(view, badges);
+        bio["traitsTitle"] = LM.Get("terminal_traits_title");
         // 恩怨与志向
         var ties = new JArray();
         foreach (PersonalTie tie in person.ties ?? new List<PersonalTie>())

@@ -46,7 +46,9 @@ public static partial class TerminalHost
             {
                 ["grade"] = grade[1], ["gradeTone"] = grade[2],
                 ["reign"] = realm.data.timestamp_king_rule >= 0d ? Date.getYearsSince(realm.data.timestamp_king_rule) : -1,
-                ["renown"] = ruler.Renown
+                ["renown"] = ruler.Renown,
+                // 特质格(见 TerminalHost.Traits)：资质在前
+                ["traits"] = TraitIds(ruler, new[] { GradeTrait(ruler) })
             };
         }
         // 储君：世袭的才谈立储；没立而有人可立的记进要事
@@ -55,7 +57,7 @@ public static partial class TerminalHost
         {
             PersonView heir = realm.GetHeirPerson();
             if (heir.Alive)
-                json["heir"] = new JObject { ["name"] = heir.Name, ["age"] = Math.Max(0, heir.Age), ["look"] = Look(heir, realm), ["pid"] = Pid(heir) };
+                json["heir"] = new JObject { ["name"] = heir.Name, ["age"] = Math.Max(0, heir.Age), ["look"] = Look(heir, realm), ["pid"] = Pid(heir), ["traits"] = TraitIds(heir) };
             else
             {
                 int can = (EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm)?.Count(actor => actor != null && actor.isAlive()) ?? 0) +

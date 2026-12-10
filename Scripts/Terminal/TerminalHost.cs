@@ -704,6 +704,9 @@ public static partial class TerminalHost
         // 国旗图(见 TerminalHost.Flags)：图本身不涉机密，不验令牌
         TerminalServer.Reply? flag = FlagReply(method, path);
         if (flag.HasValue) return flag.Value;
+        // 特质格的图标与说明(见 TerminalHost.Traits)：同国旗，不验令牌
+        TerminalServer.Reply? trait = TraitReply(method, path);
+        if (trait.HasValue) return trait.Value;
         if (method == "GET" && (path == "/" || path == "/index.html"))
         {
             byte[] page = Page();

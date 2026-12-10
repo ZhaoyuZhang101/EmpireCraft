@@ -193,8 +193,11 @@ public static partial class TerminalHost
             RulerQualitySystem.Grade.Tyrant => "trait_" + RulerQualitySystem.Tyrant,
             _ => "emperor_tip_grade_average"
         };
-        return Row(CT("emperor_tip_grade", culture), CT(key, culture),
+        JArray row = Row(CT("emperor_tip_grade", culture), CT(key, culture),
             grade == RulerQualitySystem.Grade.Wise ? "g" : grade is RulerQualitySystem.Grade.Average or RulerQualitySystem.Grade.Minor ? "n" : "b");
+        // 第四格：资质的特质编号，手机画成特质格(见 TerminalHost.Traits)
+        if (GradeTrait(ruler) is string trait && TraitIds(default, new[] { trait }).Count > 0) row.Add(trait);
+        return row;
     }
 
     private static void AddHeirAndMandate(JArray rows, Empire empire, string culture)

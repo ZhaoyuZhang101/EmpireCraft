@@ -119,6 +119,8 @@ public static partial class TerminalHost
     {
         // 历代君主：帝国看史册(历朝都列，用户 2026-11-12 世系图"少了人"：以前只取今上这一朝)，王国看原版记的历任国君
         var reigns = new List<(PersonalClanIdentity person, EmpireCraftHistory reign, string name)>();
+        // 各位即位是几年前(挂那时的国旗，见 LineageFlagTag)；帝国按史册在位年数倒推
+        var startAgo = new List<int>();
         string title;
         if (empire != null)
         {
@@ -142,6 +144,14 @@ public static partial class TerminalHost
                     if (reigns[i].person == null && byName.TryGetValue(reigns[i].name, out PersonalClanIdentity named) && named != null)
                         reigns[i] = (named, reigns[i].reign, reigns[i].name);
             }
+            int ago = empire.data != null && empire.data.newEmperor_timestamp > 0 ? Date.getYearsSince(empire.data.newEmperor_timestamp) : 0;
+            var backward = new int[reigns.Count];
+            for (int i = reigns.Count - 1; i >= 0; i--)
+            {
+                if (reigns[i].reign != current) ago += Math.Max(0, reigns[i].reign?.total_time ?? 0);
+                backward[i] = ago;
+            }
+            startAgo.AddRange(backward);
             // 只有一朝的照朝代叫，换过朝代的照国号叫
             List<string> dynasties = all.Select(DynastyOf).Distinct().ToList();
             title = string.Format(LM.Get("lineage_chart_title"), dynasties.Count == 1 ? dynasties[0] : NameOf(seat.Realm));
@@ -151,10 +161,18 @@ public static partial class TerminalHost
             foreach (LeaderEntry entry in seat.Realm.data.past_rulers ?? new List<LeaderEntry>())
             {
                 PersonalClanIdentity person = entry == null ? null : SpecificClanManager.PersonByActorId(entry.id);
-                if (person != null && reigns.All(found => found.person != person)) reigns.Add((person, null, person.name ?? entry.name ?? ""));
+                if (person != null && reigns.All(found => found.person != person))
+                {
+                    reigns.Add((person, null, person.name ?? entry.name ?? ""));
+                    startAgo.Add(entry.timestamp_ago > 0d ? Date.getYearsSince(entry.timestamp_ago) : -1);
+                }
             }
             PersonalClanIdentity self = seat.Who.Identity;
-            if (self != null && reigns.All(found => found.person != self)) reigns.Add((self, null, self.name ?? seat.Who.Name));
+            if (self != null && reigns.All(found => found.person != self))
+            {
+                reigns.Add((self, null, self.name ?? seat.Who.Name));
+                startAgo.Add(seat.Realm.data.timestamp_king_rule >= 0d ? Date.getYearsSince(seat.Realm.data.timestamp_king_rule) : -1);
+            }
             title = string.Format(LM.Get("lineage_chart_title"), NameOf(seat.Realm));
         }
 
@@ -242,6 +260,8 @@ public static partial class TerminalHost
                 int years = reigning && empire != null && empire.data.newEmperor_timestamp > 0
                     ? Date.getYearsSince(empire.data.newEmperor_timestamp) : node.Reign?.total_time ?? -1;
                 if (years >= 0) item["years"] = string.Format(LM.Get("lineage_reign_years"), years);
+                // 即位时挂的国旗(手机格子角上，见 TerminalHost.LineageFlags)
+                if (node.Order < startAgo.Count && LineageFlagTag(empire?.CoreKingdom ?? seat.Realm, startAgo[node.Order]) is string flag) item["flag"] = flag;
             }
             else if (node.Person != null) item["years"] = AgeText(node.Person);
             item["detail"] = LineDetail(node, empire, order, mine);
