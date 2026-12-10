@@ -16,10 +16,11 @@ namespace EmpireCraft.Scripts.UI.Components;
 // 帝国主页的"朝局"：当前奏议(五步进度、廷议条、批红者与预估、神力批红按钮) + 各派形势(势力/圣眷/怨望/资本/今年动作) + 朝局纪事
 public static class CourtPanel
 {
-    // 这回画的是哪一国：近代政权的文本照 "<键>_modern"(议案、审议、元首裁决……见 ModernWording)
+    // 这回画的是哪一国：文字按本朝文化(见 CourtCustoms)——近代照 "<键>_modern"(议案、审议、元首裁决……)，
+    // 非华夏的照各文化线或 "<键>_other"(议案、议事、君主裁决、恩宠、不满……)
     [ThreadStatic] private static Empire _words;
 
-    private static string L(string key) => ModernWording.Get(_words, key);
+    private static string L(string key) => CourtCustoms.Text(key, _words);
 
     private static readonly Color Pending = new(0.36f, 0.38f, 0.33f);
 
@@ -153,7 +154,6 @@ public static class CourtPanel
                 string.Join("\n", retirees.Take(10).Select(retiree => string.Format(LM.Get("court_retiree_item"), retiree.name, retiree.office,
                     CourtSystem.FindFaction(empire, retiree.faction)?.Name ?? "—"))));
         }
-
 
         if (state.mourners == null || state.mourners.Count == 0) return;
         double now = World.world?.getCurWorldTime() ?? 0d;

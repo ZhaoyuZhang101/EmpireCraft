@@ -55,8 +55,16 @@ public static partial class CourtSystem
         state.log ??= new List<CourtLogEntry>();
         state.history ??= new List<CourtMemorialRecord>();
         state.modern = ModernWording.Applies(empire);
+        // 记下这份朝局属于哪一国(不存档)：纪事按本朝文化取字(见 Log、CourtCustoms)
+        if (!Owners.TryGetValue(state, out Empire owner) || owner != empire)
+        {
+            Owners.Remove(state);
+            Owners.Add(state, empire);
+        }
         return state;
     }
+
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<CourtState, Empire> Owners = new();
 
     public static CourtFactionState FactionState(Empire empire, FixedFaction faction)
     {
@@ -907,7 +915,7 @@ public static partial class CourtSystem
     public static string Log(CourtState state, string key, params object[] args)
     {
         if (state == null) return null;
-        key = ModernWording.Key(state.modern, key);
+        key = Owners.TryGetValue(state, out Empire owner) && owner?.data != null ? CourtCustoms.Key(key, owner) : ModernWording.Key(state.modern, key);
         string text;
         try
         {

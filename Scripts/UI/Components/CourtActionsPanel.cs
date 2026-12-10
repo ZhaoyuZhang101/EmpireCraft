@@ -22,32 +22,33 @@ public static class CourtActionsPanel
 {
     private const float CardPadding = 12f;
 
-    private static void Tip(string failedKey, string done = null)
+    private static void Tip(string failedKey, string done = null, Empire empire = null)
     {
-        if (failedKey != null) WorldTip.showNow(LM.Get(failedKey), false, "top", 2.5f);
+        if (failedKey != null) WorldTip.showNow(empire == null ? LM.Get(failedKey) : CourtCustoms.Text(failedKey, empire), false, "top", 2.5f);
         else if (!string.IsNullOrEmpty(done)) WorldTip.showNow(done, false, "top", 2.5f);
     }
 
     // ───────── 朝局 ─────────
+    // 文字按本朝文化(见 CourtCustoms：西方叫恩宠、不满，近代叫信任……)
     public static void RenderCourt(AutoVertLayoutGroup page, Empire empire, float width, Action refresh)
     {
         if (empire?.CoreKingdom == null) return;
         var intro = page.BeginCard(width, "court_card_title", WideKit.Gold, null, "ui/icons/iconKingdom");
-        intro.AddParagraph(width, LM.Get("court_card_note"), 7, WideKit.Soft);
+        intro.AddParagraph(width, CourtCustoms.Text("court_card_note", empire), 7, WideKit.Soft);
         int crisis = CourtSystem.State(empire)?.crisis_years ?? 0;
-        if (crisis > 0) intro.AddParagraph(width, string.Format(LM.Get("court_lbl_crisis"), crisis), 7, WideKit.Red);
+        if (crisis > 0) intro.AddParagraph(width, string.Format(CourtCustoms.Text("court_lbl_crisis", empire), crisis), 7, WideKit.Red);
 
         var ministerCard = page.BeginCard(width, "court_lbl_minister", WideKit.Red);
         // 权臣按人物视图认：转成了虚拟族人的不落成，照族谱显示名字、进度。安抚、削权按 CourtSystem.MinisterPerson 认：
         // 纯净地图下没有实体的权臣也能安抚、削权(2026-12-01 第 7 期)；有小人的模式要他本人在地图上(月结要他接着专权时落成)
         PersonView ministerPerson = empire.GetPowerfulMinisterPerson();
         bool actionable = CourtSystem.MinisterPerson(empire).Alive;
-        if (!ministerPerson.Alive) ministerCard.AddParagraph(width, LM.Get("court_lbl_no_minister"), 7, WideKit.Muted);
+        if (!ministerPerson.Alive) ministerCard.AddParagraph(width, CourtCustoms.Text("court_lbl_no_minister", empire), 7, WideKit.Muted);
         else if (!actionable)
         {
             ministerCard.AddValueRow(width, 0, ministerPerson.Name, (empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · "),
                 WideKit.Value);
-            ministerCard.AddBarRow(width, 1, LM.Get("court_lbl_minister"), empire.data.powerful_minister_progress / 100f,
+            ministerCard.AddBarRow(width, 1, CourtCustoms.Text("court_lbl_minister", empire), empire.data.powerful_minister_progress / 100f,
                 empire.data.powerful_minister_progress + "%", WideKit.Red, WideKit.Red, "#3A3F44");
         }
         else
@@ -57,22 +58,22 @@ public static class CourtActionsPanel
             FixedFaction side = CourtActions.MinisterFaction(empire, ministerPerson);
             ministerCard.AddValueRow(width, 0, ministerPerson.Name, (side?.Name ?? "") + " · " +
                 (empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · "), WideKit.Value);
-            ministerCard.AddBarRow(width, 1, LM.Get("court_lbl_minister"), empire.data.powerful_minister_progress / 100f,
+            ministerCard.AddBarRow(width, 1, CourtCustoms.Text("court_lbl_minister", empire), empire.data.powerful_minister_progress / 100f,
                 empire.data.powerful_minister_progress + "%", WideKit.Red, WideKit.Red, "#3A3F44");
-            string verdict = string.Format(LM.Get(ratio >= CourtActions.CurbHigh ? "court_curb_dismiss" : ratio >= 1f ? "court_curb_ok" : "court_curb_fail"), ratio);
+            string verdict = string.Format(CourtCustoms.Text(ratio >= CourtActions.CurbHigh ? "court_curb_dismiss" : ratio >= 1f ? "court_curb_ok" : "court_curb_fail", empire), ratio);
             ministerCard.AddParagraph(width, verdict + "  " + Weights(weights), 6, WideKit.Muted);
             int appeaseWait = CourtActions.Wait(empire, "minister", "appease"), curbWait = CourtActions.Wait(empire, "minister", "curb");
             ministerCard.AddActionRow(width - CardPadding,
-                (LM.Get("court_act_appease") + " · " + (appeaseWait > 0 ? string.Format(LM.Get("court_act_wait"), appeaseWait)
-                    : string.Format(LM.Get("court_act_cost"), CourtActions.AppeaseCost(empire))), WideKit.Cyan, appeaseWait == 0, () =>
+                (CourtCustoms.Text("court_act_appease", empire) + " · " + (appeaseWait > 0 ? string.Format(CourtCustoms.Text("court_act_wait", empire), appeaseWait)
+                    : string.Format(CourtCustoms.Text("court_act_cost", empire), CourtActions.AppeaseCost(empire))), WideKit.Cyan, appeaseWait == 0, () =>
                 {
-                    Tip(CourtActions.Appease(empire));
+                    Tip(CourtActions.Appease(empire), null, empire);
                     refresh?.Invoke();
                 }),
-                (LM.Get("court_act_curb") + (curbWait > 0 ? " · " + string.Format(LM.Get("court_act_wait"), curbWait) : ""), WideKit.Red, curbWait == 0, () =>
+                (CourtCustoms.Text("court_act_curb", empire) + (curbWait > 0 ? " · " + string.Format(CourtCustoms.Text("court_act_wait", empire), curbWait) : ""), WideKit.Red, curbWait == 0, () =>
                 {
                     string failed = CourtActions.Curb(empire, out bool dismissed);
-                    Tip(failed, dismissed ? LM.Get("court_curb_dismissed") : null);
+                    Tip(failed, dismissed ? CourtCustoms.Text("court_curb_dismissed", empire) : null, empire);
                     refresh?.Invoke();
                 }));
         }
@@ -84,31 +85,31 @@ public static class CourtActionsPanel
             CourtFactionState state = CourtSystem.FactionState(empire, faction);
             string id = faction.GetID();
             PersonView leader = faction.GetLeaderPerson();
-            string line = $"{LM.Get("court_lbl_ratio")} {faction.CentralRatio}% · {LM.Get("court_lbl_leader")} {(leader.Alive ? leader.Name : "—")} · " +
-                          $"{LM.Get("court_lbl_favor")} {state.favor:0} · {LM.Get("court_lbl_grievance")} {state.grievance:0} · {LM.Get("court_lbl_capital")} {state.capital:0}";
+            string line = $"{CourtCustoms.Text("court_lbl_ratio", empire)} {faction.CentralRatio}% · {CourtCustoms.Text("court_lbl_leader", empire)} {(leader.Alive ? leader.Name : "—")} · " +
+                          $"{CourtCustoms.Text("court_lbl_favor", empire)} {state.favor:0} · {CourtCustoms.Text("court_lbl_grievance", empire)} {state.grievance:0} · {CourtCustoms.Text("court_lbl_capital", empire)} {state.capital:0}";
             factions.AddValueRow(width, index++, faction.Name ?? id, line, state.grievance >= 60f ? WideKit.Orange : WideKit.Value,
                 labelWidth: (width - CardPadding) * 0.22f);
             int rewardWait = CourtActions.Wait(empire, id, "reward"), rebukeWait = CourtActions.Wait(empire, id, "rebuke"),
                 dismissWait = CourtActions.Wait(empire, id, "dismiss");
             bool hasOffice = CourtActions.LeaderOffices(empire, faction).Count > 0;
             factions.AddActionRow(width - CardPadding,
-                (LM.Get("court_act_reward") + " · " + (rewardWait > 0 ? string.Format(LM.Get("court_act_wait"), rewardWait)
-                    : string.Format(LM.Get("court_act_cost"), CourtActions.RewardCost(empire))), WideKit.Green, rewardWait == 0, () =>
+                (CourtCustoms.Text("court_act_reward", empire) + " · " + (rewardWait > 0 ? string.Format(CourtCustoms.Text("court_act_wait", empire), rewardWait)
+                    : string.Format(CourtCustoms.Text("court_act_cost", empire), CourtActions.RewardCost(empire))), WideKit.Green, rewardWait == 0, () =>
                 {
-                    Tip(CourtActions.Reward(empire, faction));
+                    Tip(CourtActions.Reward(empire, faction), null, empire);
                     refresh?.Invoke();
                 }),
-                (LM.Get("court_act_rebuke") + (rebukeWait > 0 ? " · " + string.Format(LM.Get("court_act_wait"), rebukeWait) : ""), WideKit.Orange,
+                (CourtCustoms.Text("court_act_rebuke", empire) + (rebukeWait > 0 ? " · " + string.Format(CourtCustoms.Text("court_act_wait", empire), rebukeWait) : ""), WideKit.Orange,
                     rebukeWait == 0, () =>
                     {
-                        Tip(CourtActions.Rebuke(empire, faction));
+                        Tip(CourtActions.Rebuke(empire, faction), null, empire);
                         refresh?.Invoke();
                     }),
-                (LM.Get("court_act_dismiss") + (!hasOffice ? " · " + LM.Get("court_act_no_office")
-                    : dismissWait > 0 ? " · " + string.Format(LM.Get("court_act_wait"), dismissWait) : ""), WideKit.Red,
+                (CourtCustoms.Text("court_act_dismiss", empire) + (!hasOffice ? " · " + CourtCustoms.Text("court_act_no_office", empire)
+                    : dismissWait > 0 ? " · " + string.Format(CourtCustoms.Text("court_act_wait", empire), dismissWait) : ""), WideKit.Red,
                     hasOffice && dismissWait == 0, () =>
                     {
-                        Tip(CourtActions.DismissLeader(empire, faction));
+                        Tip(CourtActions.DismissLeader(empire, faction), null, empire);
                         refresh?.Invoke();
                     }));
         }
