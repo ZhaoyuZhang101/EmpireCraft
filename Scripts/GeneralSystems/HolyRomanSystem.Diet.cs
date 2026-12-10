@@ -52,7 +52,7 @@ public static partial class HolyRomanSystem
     public static bool HasDiet(Empire empire) =>
         empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom?.data != null &&
         !empire.CoreKingdom.isRekt() && empire.CoreKingdom.GetRegime()?.type == RegimeType.Feudalism &&
-        !PapacySystem.IsHolySee(empire) && Members(empire).Count >= 2;
+        !PapacySystem.IsHolySee(empire) && Members(empire).Count >= 2 && WesternTitles.HoldsSeveralKingdoms(empire);
 
     public static List<Kingdom> Members(Empire empire) =>
         empire?.kingdoms_list?.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom != empire.CoreKingdom &&
@@ -143,6 +143,8 @@ public static partial class HolyRomanSystem
                 if (realm.isInWarWith(subject)) score += 0.4f;
                 if (Allied(realm, subject)) score -= 0.6f;
                 if (SameHouse(realm.RulerPerson(), subject.RulerPerson())) score -= 0.5f;
+                // 皇帝先动手的仗：恶名越重、越没有宣称，诸侯越不肯应征(见 WesternRealm)
+                if (CoreWarWith(empire, subject)?.isDefender(core) != true) score -= WesternRealm.DietReluctance(core, subject);
                 break;
             case AgendaBan when subject != null:
                 if (realm == subject) return -1f;

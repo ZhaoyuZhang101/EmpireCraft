@@ -2255,7 +2255,9 @@ namespace EmpireCraft.Scripts.AI
             // 盟旗分治：外藩不许统合成大国(见 BannerSystem.Frontier)
             if (allKingdoms.Any(BannerSystem.LeagueBound)) return false;
             // 西方封建制与城邦无法整合土地，施行中央集权(直辖治理)后可以
-            if (allKingdoms.Any(k => PersonalUnionService.IsUnionRegime(k) && !FeudalVassalService.HasDirectAdministration(k)))
+            // 西方共主日久(同奉一君满两代或五十年)、同文化、彼此接壤的，不必先行中央集权也能统合(见 WesternRealm.UnionMayMerge)
+            if (allKingdoms.Any(k => PersonalUnionService.IsUnionRegime(k) && !FeudalVassalService.HasDirectAdministration(k)) &&
+                !WesternRealm.UnionMayMerge(allKingdoms))
                 return false;
             if (!TitleHolders.HasAny(king)) return false;
             if (requireCapitalTitle &&

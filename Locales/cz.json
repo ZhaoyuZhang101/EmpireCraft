@@ -15290,5 +15290,11 @@
   "city_plan_ui_heritage_raze_description": "现代国家城里的旧宫城：拆掉，或保留当古迹",
   "city_plan_heritage_not_modern": "只有现代国家的城才谈得上古迹去留",
   "city_plan_heritage_razed": "{0}拆除了旧宫城",
-  "city_plan_heritage_kept": "{0}保留旧宫城作古迹"
+  "city_plan_heritage_kept": "{0}保留旧宫城作古迹",
+  "west_coalition_formed": "{0}等{1}国忧惧{2}坐大，结成反霸同盟",
+  "west_coalition_dissolved": "{0}威势已衰，反霸同盟散去",
+  "west_coalition_aid": "反霸同盟{0}国依约出兵，援助{1}抗击{2}",
+  "west_king_title": "国王",
+  "west_emperor_proclaimed": "{0}兼有{1}个王国，加冕称帝",
+  "west_emperor_lapsed": "{0}失了诸王国，帝号不再，复称王国"
 }

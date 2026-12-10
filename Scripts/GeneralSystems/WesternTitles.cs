@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using EmpireCraft.Scripts.Enums;
+using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
+using NeoModLoader.General;
+using NeoModLoader.services;
+
+namespace EmpireCraft.Scripts.GeneralSystems;
+
+// 西方的爵级照史实分四层(用户 2026-12-10 "帝国称王国那真正的帝国是什么"，问答选"帝号凌驾几个王国""读档按新规矩归位")：
+//   伯爵领 = 一座城；公爵领 = 王国法理；王国 = 帝国法理；帝国 = 凌驾几个王国的帝号。
+//   · 封建制在一块帝国法理上建立的"帝国"其实是王国：全称后缀、国家类别都是王国，君主称国王、爵位按国王；
+//     底下兼有两块王国法理的成员降称大公国(公爵封臣)，不再王下有王。
+//   · 兼有两个王国(各握过半的城)称"诸王之王"(Rank 1)：开帝国议会，可赴教廷加冕；还是王国称呼。
+//   · 兼有两个王国、且受了加冕(教廷或自行加冕的教派)，或握普世之名(罗马正统，见 RealmNamingSystem.Universal)，才称帝(Rank 2)；
+//     不奉教廷的封建国兼有两国即可称帝。西方至多 MaxEmperors 个帝号。称帝之后后继之君未加冕也照旧称帝；
+//     诸王国丢到不足两个(又没有普世之名)满 GraceYears 年才复称王国。
+//   · 伯爵领：一座城归同一国满 LordYears 年，这国就是它的领主；被别国夺去后 ClaimYears 年内旧领主对这座城有宣称，
+//     可以为这一座城开战(并进 WarGoalSystem.Claimed，收复之仗只取这块)；夺城者占满 LordYears 年就成了新领主，旧宣称作废。
+// 每年 WesternRealm.Monthly 结算一次；旧档没算过的第一次查到当场按现状定级(不等宽限)。
+public static class WesternTitles
+{
+    public const int MaxEmperors = 2;
+    public const int GraceYears = 10;
+    public const int LordYears = 20, ClaimYears = 20;
+
+    public const int RankKing = 0, RankHighKing = 1, RankEmperor = 2;
+
+    private static Dictionary<long, int> _coreTotals;
+    private static double _totalsAt = -1d;
+
+    public static void ResetWorldState()
+    {
+        _coreTotals = null;
+        _totalsAt = -1d;
+    }
+
+    private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
+
+    // 帝国核心行封建制(西方帝号规矩管得着的)
+    public static bool FeudalCore(Kingdom core) =>
+        Alive(core) && core.IsEmpire() && core.GetEmpire()?.CoreKingdom == core &&
+        core.GetRegime()?.type == RegimeType.Feudalism;
+
+    public static int Rank(Kingdom core)
+    {
+        if (!FeudalCore(core)) return RankEmperor;
+        var data = core.GetOrCreate();
+        // 读档途中城还没齐就不定级(下次再查)
+        if (!data.west_rank_known && World.world.cities.list.Count > 0)
+            Evaluate(core.GetEmpire(), World.world.getCurWorldTime(), initial: true);
+        return data.west_rank;
+    }
+
+    // 封建制帝国只是王国(全称、类别、君主称呼都按王国)
+    public static bool StyledAsKingdom(Kingdom core) => FeudalCore(core) && Rank(core) < RankEmperor;
+
+    public static bool StyledAsKingdom(Empire empire) => empire != null && StyledAsKingdom(empire.CoreKingdom);
+
+    // 帝国议会只开在兼有几个王国的封建帝国(见 HolyRomanSystem.HasDiet)
+    public static bool HoldsSeveralKingdoms(Empire empire) =>
+        empire?.CoreKingdom == null || !FeudalCore(empire.CoreKingdom) || Rank(empire.CoreKingdom) >= RankHighKing;
+
+    // 教廷加冕(见 PapacySystem 年结)：只给兼有几个王国的；不是封建制的照旧
+    public static bool MayBeCrowned(Empire empire) => HoldsSeveralKingdoms(empire);
+
+    // 这个人是不是"称王不称帝"的封建君主(帝国核心的国君)
+    public static bool StyledKingPerson(Actor actor)
+    {
+        if (actor?.data == null) return false;
+        Kingdom realm = KingdomRulers.Active ? KingdomRulers.RealmOf(actor) ?? actor.kingdom : actor.kingdom;
+        return realm != null && StyledAsKingdom(realm);
+    }
+
+    // 国家类别(见 EmpireCraftKingdomBehCheckKingdomType.CalcKingdomType)：称王的核心按王国，它底下的王国降为大公国
+    public static KingdomType AdjustKingdomType(Kingdom kingdom, KingdomType type)
+    {
+        if (type != KingdomType.Feudalism_empire && type != KingdomType.Feudalism_kingdom) return type;
+        Empire empire = kingdom?.GetEmpire();
+        if (empire?.CoreKingdom == null) return type;
+        if (type == KingdomType.Feudalism_empire)
+            return empire.CoreKingdom == kingdom && StyledAsKingdom(kingdom) ? KingdomType.Feudalism_kingdom : type;
+        return empire.CoreKingdom != kingdom && StyledAsKingdom(empire.CoreKingdom) ? KingdomType.Feudalism_grand_duchy : type;
+    }
+
+    #region 兼有几个王国
+
+    private static Dictionary<long, int> CoreTotals(double now)
+    {
+        if (_coreTotals != null && _totalsAt >= 0d && now >= _totalsAt && Date.getYearsSince(_totalsAt) < 1) return _coreTotals;
+        var totals = new Dictionary<long, int>();
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            long core = city.GetEmpireCoreID();
+            if (core < 0) continue;
+            totals.TryGetValue(core, out int n);
+            totals[core] = n + 1;
+        }
+        _coreTotals = totals;
+        _totalsAt = now;
+        return totals;
+    }
+
+    // 帝国(连成员国)各握过半城的帝国法理有几块
+    public static int KingdomsHeld(Empire empire, double now)
+    {
+        if (empire?.kingdoms_list == null) return 0;
+        Dictionary<long, int> totals = CoreTotals(now);
+        var held = new Dictionary<long, int>();
+        foreach (Kingdom kingdom in empire.kingdoms_list)
+        {
+            if (!Alive(kingdom)) continue;
+            foreach (City city in kingdom.cities)
+            {
+                if (city?.data == null) continue;
+                long core = city.GetEmpireCoreID();
+                if (core < 0) continue;
+                held.TryGetValue(core, out int n);
+                held[core] = n + 1;
+            }
+        }
+        int count = 0;
+        foreach (var pair in held)
+        {
+            if (!totals.TryGetValue(pair.Key, out int total) || total <= 0) continue;
+            if (pair.Value * 2 >= total && pair.Value >= Math.Min(2, total)) count++;
+        }
+        return count;
+    }
+
+    private static int EmperorCount(Kingdom except)
+    {
+        int n = 0;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        {
+            Kingdom core = empire?.CoreKingdom;
+            if (core == except || !FeudalCore(core)) continue;
+            var data = core.GetOrCreate();
+            if (data.west_rank_known && data.west_rank >= RankEmperor) n++;
+        }
+        return n;
+    }
+
+    private static void Evaluate(Empire empire, double now, bool initial)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (!FeudalCore(core)) return;
+        var data = core.GetOrCreate();
+        int current = data.west_rank_known ? data.west_rank : RankKing;
+        int held = KingdomsHeld(empire, now);
+        bool universal = RealmNamingSystem.HoldsUniversal(empire);
+        bool crowned = PapacySystem.IsCrowned(empire) || !PapacySystem.Applies(empire);
+
+        int target;
+        if (universal) target = RankEmperor;
+        else if (held >= 2) target = crowned || current >= RankEmperor ? RankEmperor : RankHighKing;
+        else target = RankKing;
+        if (target == RankEmperor && current < RankEmperor && EmperorCount(core) >= MaxEmperors) target = RankHighKing;
+
+        int next = current;
+        if (initial || target > current)
+        {
+            next = target;
+            data.west_rank_short_since = -1d;
+        }
+        else if (target < current)
+        {
+            if (data.west_rank_short_since < 0d) data.west_rank_short_since = now;
+            else if (Date.getYearsSince(data.west_rank_short_since) >= GraceYears)
+            {
+                next = target;
+                data.west_rank_short_since = -1d;
+            }
+        }
+        else data.west_rank_short_since = -1d;
+
+        bool changed = !data.west_rank_known || next != data.west_rank;
+        int before = data.west_rank;
+        data.west_rank = next;
+        data.west_rank_known = true;
+        if (!changed) return;
+        // 全称后缀、类别下月按新等级重定
+        if (empire.data != null) empire.data.empire_type_key = "";
+        string name = empire.GetEmpireFullName();
+        if (initial)
+        {
+            LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，定为{RankText(next)}");
+            return;
+        }
+        LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，由{RankText(before)}改为{RankText(next)}");
+        if (next == RankEmperor)
+            Chronicle(empire, "west_emperor_proclaimed", name, held.ToString());
+        else if (before == RankEmperor)
+            Chronicle(empire, "west_emperor_lapsed", name);
+    }
+
+    private static string RankText(int rank) => rank switch
+    {
+        RankEmperor => "帝国",
+        RankHighKing => "诸王之王",
+        _ => "王国"
+    };
+
+    private static void Chronicle(Empire empire, string key, params string[] args)
+    {
+        try
+        {
+            string text = LM.Get(key);
+            if (string.IsNullOrWhiteSpace(text) || text == key) return;
+            TranslateHelper.LogEventMessage(string.Format(text, args), empire.CoreKingdom);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][西方] 帝号提示失败: {exception.Message}");
+        }
+    }
+
+    #endregion
+
+    #region 伯爵领
+
+    private static bool WesternCity(City city) =>
+        city?.data != null && !city.isRekt() && Alive(city.kingdom) && WesternRealm.Applies(city.kingdom);
+
+    private static void YearlyCounties(double now)
+    {
+        foreach (City city in World.world.cities.list)
+        {
+            if (!WesternCity(city)) continue;
+            var data = city.GetOrCreate();
+            long owner = city.kingdom.getID();
+            if (data.county_lord < 0)
+            {
+                // 头一回见：现在的主人就是领主
+                data.county_lord = owner;
+                data.county_owner = owner;
+                data.county_owner_since = now;
+                data.county_lord_lost = -1d;
+                continue;
+            }
+            if (data.county_owner != owner)
+            {
+                data.county_owner = owner;
+                data.county_owner_since = now;
+                if (data.county_lord == owner) data.county_lord_lost = -1d;
+                else if (data.county_lord_lost < 0d) data.county_lord_lost = now;
+            }
+            if (data.county_lord != owner && Date.getYearsSince(data.county_owner_since) >= LordYears)
+            {
+                data.county_lord = owner;
+                data.county_lord_lost = -1d;
+            }
+        }
+    }
+
+    // 旧领主(在攻方一方)对这座失去的伯爵领还有宣称
+    public static bool CountyClaimedBy(City city, Kingdom realm)
+    {
+        if (realm == null || !WesternCity(city) || !WesternRealm.Applies(realm)) return false;
+        var data = city.GetOrCreate();
+        if (data.county_lord < 0 || data.county_lord == city.kingdom.getID() || data.county_lord_lost < 0d) return false;
+        if (Date.getYearsSince(data.county_lord_lost) >= ClaimYears) return false;
+        Kingdom lord = World.world.kingdoms.get(data.county_lord);
+        return Alive(lord) && FrontSystem.Realm(lord) == realm;
+    }
+
+    #endregion
+
+    // WesternRealm.Monthly 每年调
+    public static void Yearly()
+    {
+        double now = World.world.getCurWorldTime();
+        _coreTotals = null;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        {
+            try
+            {
+                Evaluate(empire, now, initial: false);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][西方] 帝号结算失败: {exception.Message}");
+            }
+        }
+        YearlyCounties(now);
+    }
+}

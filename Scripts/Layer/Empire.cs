@@ -1820,7 +1820,7 @@ public class Empire : MetaObject<EmpireData>
     // 西方封建帝国称"第几帝国"；以天下之名(普世之名)为号时不排代数(见 RealmNamingSystem)
     public bool ShowsWesternOrdinal() =>
         data != null && data.western_ordinal >= 2 && data.name_source != RealmNamingSystem.SourceTianxia &&
-        CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism;
+        CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism && !WesternTitles.StyledAsKingdom(this);
 
     private static string GetOrdinalText(int ordinal)
     {

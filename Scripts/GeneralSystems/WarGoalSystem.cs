@@ -126,6 +126,14 @@ public static class WarGoalSystem
         bool zhou = regime == RegimeType.ZhouFeudalism;
         bool annexable = zhou ? false : feudal ? theirs <= AnnexSmallCities : small;
         float vassalAt = zhou ? ZhouVassalStrength : VassalStrength;
+        // 西方之国(统一战争以外)：只取宣称之地——法理宣称收那一块法理，血亲宣称打继承之战，异教割边城，别的只求赔款；
+        // 不整国吞并、不逼为附庸(用户 2026-12-10 选"要宣称、只取宣称地"，见 WesternRealm)
+        if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war))
+        {
+            WarGoal western = WesternRealm.GoalFor(attacker, defender, strength, Claimed(attacker, defender.cities).Count > 0);
+            if (war.GetEmpireWarType() == EmpireWarType.神圣 && Convertible(attacker, defender)) western = WarGoal.改宗;
+            return western;
+        }
         // 战国诸侯互伐：兵力够就以兼并(对方小)或割地为务，不再只求赔款
         if (borders && ZhouEraSystem.WarringRivals(attacker, defender) && Claimed(attacker, defender.cities).Count == 0)
             goal = strength >= ConquestStrength ? small ? WarGoal.吞并 : WarGoal.割地 : WarGoal.赔款;
@@ -482,6 +490,12 @@ public static class WarGoalSystem
             if (city?.data == null || city.isRekt() || city.kingdom != null && FrontSystem.Realm(city.kingdom) == realm) continue;
             // 兼属：这座城兼属的王国法理、帝国法理在攻方一方，也算收复(见 DeJureShareSystem)
             if (DeJureShareSystem.ClaimedBy(city, realm))
+            {
+                result.Add(city);
+                continue;
+            }
+            // 西方伯爵领：旧领主失地二十年内有宣称(见 WesternTitles)
+            if (WesternTitles.CountyClaimedBy(city, realm))
             {
                 result.Add(city);
                 continue;

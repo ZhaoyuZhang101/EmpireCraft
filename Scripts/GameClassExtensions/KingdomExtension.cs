@@ -688,6 +688,18 @@ public static class KingdomExtension
         public long union_partition_heir_identity = -1L;
         // 记下继承人的那位先君(族谱身份)：记下的继承人即位时落成复核不过，按他的子女长幼顺延
         public long union_heir_parent_identity = -1L;
+        // 西方恶名(攻占别国的城累加、每年衰减)与反霸同盟(本国加入的、针对哪国，何时)，见 WesternRealm
+        public float west_infamy;
+        public long west_coalition_against = -1L;
+        public double west_coalition_since = -1d;
+        // 共主日久(见 WesternRealm)：本国与别国同奉一君从何时起、经历了几位共主、上一位共主
+        public double union_shared_since = -1d;
+        public int union_shared_reigns;
+        public long union_shared_ruler = -1L;
+        // 西方帝号等级(见 WesternTitles)：0 王国、1 诸王之王、2 帝国；算过没有；不足现等级从何时起(满宽限才降)
+        public int west_rank;
+        public bool west_rank_known;
+        public double west_rank_short_since = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();
         // 移民的积怨(见 MigrationRelations)：哪国(帝国按核心)抽走本国人口、往本国驱逐人口，何时

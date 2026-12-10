@@ -454,9 +454,11 @@ public static class WarSettlement
         List<City> cities = loser.cities.Where(city => city?.data != null && !city.isRekt()).ToList();
         // 自家法理的城，再是自己占着过半的城(占得多的在前)
         foreach (City city in WarGoalSystem.Claimed(buyer, cities)) Want(Cession(city), city.id);
-        foreach (City city in cities.Where(city => HeldBy(data, city.id, buyer.id) >= WarPointRules.HeldShare)
-                     .OrderByDescending(city => HeldBy(data, city.id, buyer.id)))
-            Want(Cession(city), city.id);
+        // 西方之国只取宣称之地：自己占着、却没有宣称的城不要(见 WesternRealm)
+        if (!WesternRealm.Applies(buyer))
+            foreach (City city in cities.Where(city => HeldBy(data, city.id, buyer.id) >= WarPointRules.HeldShare)
+                         .OrderByDescending(city => HeldBy(data, city.id, buyer.id)))
+                Want(Cession(city), city.id);
         int budget = victor.merit - Spent(data.claims, buyer.id);
         foreach ((int index, int paid) in Pick(budget, wanted.Select(claim => (claim.price, claim.goal)).ToList()))
         {

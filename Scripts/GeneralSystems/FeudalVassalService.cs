@@ -581,6 +581,8 @@ public static class FeudalVassalService
         // 开战的由头：交恶(好感为负)且强过对方整个附庸体系；对那国王位有继承宣称(见 RoyalMarriageSystem)且实力
         // 不太悬殊；或实力是对方整个附庸体系的两倍以上(以强凌弱，好感再好也会动手)
         double ours = GetWarPower(attacker, false), theirs = GetWarPower(target, true);
+        // 西方之国开战要宣称(血亲、法理、异教)，没有宣称实力再强也不打；反霸同盟里的国要压过整个同盟(见 WesternRealm)
+        if (WesternRealm.Applies(attacker)) return WesternRealm.MayDeclare(attacker, target, ours, theirs);
         if (hostile) return ours > theirs;
         if (RoyalMarriageSystem.HasClaim(attacker, target)) return ours > theirs * 0.8d;
         return ours >= theirs * 2d;

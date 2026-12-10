@@ -526,7 +526,8 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                     if (setting == null) continue;
                     if (MatchConditions(kingdom, regime, setting.condition))
                     {
-                        return target;
+                        // 西方称王不称帝(见 WesternTitles)
+                        return regime.type == RegimeType.Feudalism ? WesternTitles.AdjustKingdomType(kingdom, target) : target;
                     } 
                 }
             }

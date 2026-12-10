@@ -311,7 +311,8 @@ public static partial class PapacySystem
             state.investiture = Investiture(empire);
             UpdateParties(empire);
             Conflict(empire, state, religion);
-            Coronation(empire, state, religion);
+            // 只领一国的西方君主是国王，不赴加冕(见 WesternTitles)
+            if (WesternTitles.MayBeCrowned(empire)) Coronation(empire, state, religion);
             Tithe(empire, state, religion);
         }
         catch (Exception exception)

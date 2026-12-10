@@ -455,6 +455,8 @@ public static class RoyalHouseSystem
             TribalFissionService.EnforceOneCity();
             TribalAssemblySystem.Monthly();
             RoyalMarriageSystem.Monthly();
+            // 西方：反霸同盟援战、恶名衰减、共主日久(见 WesternRealm)
+            WesternRealm.Monthly();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
             if (ModClass.EMPIRE_MANAGER != null)

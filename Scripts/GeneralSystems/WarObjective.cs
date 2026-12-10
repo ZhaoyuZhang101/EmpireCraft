@@ -174,6 +174,12 @@ public static class WarObjective
     {
         List<City> claimed = WarGoalSystem.Claimed(attacker, DefenderCities(war));
         if (claimed.Count == 0) return false;
+        // 西方之国一仗只收一块法理(宣称的城最多的那块，含法理都城的在先；见 WesternRealm)
+        if (WesternRealm.Applies(attacker))
+            claimed = claimed.GroupBy(city => city.GetTitle()?.id ?? -city.id)
+                .OrderByDescending(group => group.Count())
+                .ThenByDescending(group => group.Any(city => city.GetTitle()?.title_capital == city))
+                .First().ToList();
         foreach (City city in claimed) data.goal_city_ids.Add(city.id);
         City main = claimed.FirstOrDefault(city => city.GetTitle()?.title_capital == city) ??
                     claimed.OrderByDescending(Size).First();

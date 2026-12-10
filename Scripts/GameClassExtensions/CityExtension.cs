@@ -87,6 +87,11 @@ public static class CityExtension
         public double shuitu_since = -1d;
         public long shuitu_owner = -1L;
         public long conquered_by = -1L;
+        // 西方伯爵领(见 WesternTitles)：领主之国、眼下主人与何时归它、领主何时失去它(-1 = 在领主手里)
+        public long county_lord = -1L;
+        public long county_owner = -1L;
+        public double county_owner_since = -1d;
+        public double county_lord_lost = -1d;
         // 那次是在统一战争里打下的(不算"一代人侵占"的数，见 AdministrativeControlSystem.GenerationConquests)
         public bool conquered_unification;
         // 那次是从反叛本帝国的叛军手里收复的(不算"一代人侵占"，根源没消也不放作羁縻都司，见 AdministrativeControlSystem.RootCauseResolved)

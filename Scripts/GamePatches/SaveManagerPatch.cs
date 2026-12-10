@@ -282,6 +282,8 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.CompanySystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.AirPowerSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.UnificationSystem.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.WesternRealm.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.WesternTitles.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.BiographySystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.EnclaveFill.ResetWorldState();
         ModClass.EMPIRE_MANAGER = new EmpireManager();

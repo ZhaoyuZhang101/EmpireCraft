@@ -1,3 +1,4 @@
+using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using HarmonyLib;
 using NeoModLoader.api;
@@ -52,9 +53,18 @@ public class WarTargetPatch : GamePatch
         // 近邻里合条件的各国只筛一遍，四样挑法(占着本国法理城的、占着帝国法理里城的、同一天下的、照常就近)各记最近的一个。
         // 以前四样各筛一遍、每遍逐国重量一回"挨不挨着"(逐城翻邻城、量水师辐射)，独立王国的君主想一回开战要三五十毫秒
         // (性能诊断日志 [决议·慢] kingdom_declare_war 30~85 ms，2026-12-05)
-        bool claims = GeneralSystems.DeJureAgenda.Enabled;
-        bool unifies = GeneralSystems.UnificationDrive.Of(pInitiatorKingdom) > 0f;
-        NearestNeighbourTargets(pInitiatorKingdom, claims, unifies, out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any);
+        // 西方之国开战要宣称(见 WesternRealm)：只挑占着本方法理城的、或君主有血亲宣称的邻国，没有就不宣战
+        bool western = GeneralSystems.WesternRealm.Applies(pInitiatorKingdom);
+        bool claims = GeneralSystems.DeJureAgenda.Enabled || western;
+        bool unifies = !western && GeneralSystems.UnificationDrive.Of(pInitiatorKingdom) > 0f;
+        NearestNeighbourTargets(pInitiatorKingdom, claims, unifies, western, out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any,
+            out Kingdom blood);
+        if (western)
+        {
+            __result = new[] { claim, blood }.FirstOrDefault(target => target != null &&
+                                                                       GeneralSystems.WesternRealm.MayDeclare(pInitiatorKingdom, target));
+            return;
+        }
         if (claims && (claim ?? core) != null)
         {
             __result = claim ?? core;
@@ -78,10 +88,11 @@ public class WarTargetPatch : GamePatch
 
     // 与原版 getWarTarget 相同的条件，只是限定挨着(法理相连且走得通，或隔海相望，同 WarReach.WarNear)。一遍筛出四样各自最近的：
     // claim：占着本国法理城的；core：占着本国所在帝国法理里城的(这两样 claims 为真才挑)；kin：同一天下的(unifies 为真才挑)；any：不限
-    private static void NearestNeighbourTargets(Kingdom initiator, bool claims, bool unifies,
-        out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any)
+    private static void NearestNeighbourTargets(Kingdom initiator, bool claims, bool unifies, bool western,
+        out Kingdom claim, out Kingdom core, out Kingdom kin, out Kingdom any, out Kingdom blood)
     {
-        claim = core = kin = any = null;
+        claim = core = kin = any = blood = null;
+        float bloodDistance = float.MaxValue;
         if (initiator.capital == null) return;
         int ours = initiator.hasAlliance() ? initiator.getAlliance().countWarriors() : initiator.countTotalWarriors();
         float claimDistance = float.MaxValue, coreDistance = float.MaxValue, kinDistance = float.MaxValue, anyDistance = float.MaxValue;
@@ -112,7 +123,14 @@ public class WarTargetPatch : GamePatch
                 anyDistance = distance;
                 any = target;
             }
-            if (claims && distance < claimDistance && GeneralSystems.DeJureAgenda.HasClaimOn(initiator, target))
+            if (western && distance < bloodDistance && GeneralSystems.RoyalMarriageSystem.HasClaim(initiator, target))
+            {
+                bloodDistance = distance;
+                blood = target;
+            }
+            if (claims && distance < claimDistance && (western
+                    ? GeneralSystems.WesternRealm.HasDeJureClaim(initiator, target)
+                    : GeneralSystems.DeJureAgenda.HasClaimOn(initiator, target)))
             {
                 claimDistance = distance;
                 claim = target;

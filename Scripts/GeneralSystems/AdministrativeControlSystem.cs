@@ -164,6 +164,8 @@ public static class AdministrativeControlSystem
     public static void MarkConquered(City city, Kingdom receiver)
     {
         if (city?.data == null || receiver?.data == null) return;
+        // 西方之国打下别家的城记恶名(调用时城还在原主手里，见 WesternRealm)
+        WesternRealm.OnConquered(city, receiver);
         var data = city.GetOrCreate();
         data.conquered_at = World.world.getCurWorldTime();
         data.conquered_by = Realm(receiver).id;

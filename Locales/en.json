@@ -15283,5 +15283,11 @@
   "city_plan_ui_heritage_raze_description": "The old palace in a modern state's city: raze it or keep it as heritage",
   "city_plan_heritage_not_modern": "Only cities of modern states decide on heritage",
   "city_plan_heritage_razed": "{0} razed its old palace",
-  "city_plan_heritage_kept": "{0} keeps its old palace as heritage"
+  "city_plan_heritage_kept": "{0} keeps its old palace as heritage",
+  "west_coalition_formed": "{0} and {1} realms in all, fearing the rise of {2}, form a coalition against it",
+  "west_coalition_dissolved": "{0} no longer looks a threat; the coalition against it disbands",
+  "west_coalition_aid": "{0} coalition members march to aid {1} against {2}",
+  "west_king_title": "King",
+  "west_emperor_proclaimed": "{0}, holding {1} kingdoms, is crowned Emperor",
+  "west_emperor_lapsed": "{0} has lost its kingdoms; the imperial title lapses and it is a kingdom again"
 }

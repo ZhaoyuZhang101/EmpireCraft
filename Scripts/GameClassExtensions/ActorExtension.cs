@@ -1909,7 +1909,7 @@ public static class ActorExtension
     {
         if (a == null) return "";
         var data = GetOrCreate(a);
-        if (a.IsEmperorPerson())
+        if (a.IsEmperorPerson() && !EmpireCraft.Scripts.GeneralSystems.WesternTitles.StyledKingPerson(a))
         {
             if (data.peeragesLevel != PeeragesLevel.peerages_0)
             {

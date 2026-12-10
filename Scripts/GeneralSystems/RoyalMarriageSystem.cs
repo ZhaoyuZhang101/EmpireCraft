@@ -119,6 +119,10 @@ public static class RoyalMarriageSystem
 
     private static PersonalClanIdentity IdentityOf(PersonView person) => person.Identity ?? person.Body?.GetPersonalIdentity();
 
+    // 女王、女储君：西方王室议婚更看重她们(子女日后兼承两国，见 WesternRealm)
+    private static float HeiressBonus(Kingdom kingdom, float rank, bool female) =>
+        rank > 0f && female && WesternRealm.Applies(kingdom) ? 2f : 0f;
+
     private static bool Marriageable(PersonalClanIdentity person) =>
         KinRoster.Virtual(person) && person.age >= MinAge && person.age <= MaxAge && !person.is_concubine &&
         person.IsFreeToMarry(-2L);
@@ -195,7 +199,8 @@ public static class RoyalMarriageSystem
                 // 好感太差、够不着的国家不议婚(见类头)；量远近不便宜，到这里才量、一国只量一次
                 if (reach == null) reach = Liked() && Reach(kingdom, other, out contact);
                 if (reach == false) break;
-                float score = Score(KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.HasHeir() && other.GetHeir() == candidate ? 2f : 0f);
+                float rank = KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.HasHeir() && other.GetHeir() == candidate ? 2f : 0f;
+                float score = Score(rank + HeiressBonus(kingdom, rank, candidate.data.sex == ActorSex.Female));
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (candidate, null, other);
@@ -207,7 +212,8 @@ public static class RoyalMarriageSystem
                 if (reach == null) reach = Liked() && Reach(kingdom, other, out contact);
                 if (reach == false) break;
                 // 配君主、储君的更体面(没有实体的按族谱身份认)
-                float score = Score(KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.IsHeir(candidate) ? 2f : 0f);
+                float rank = KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.IsHeir(candidate) ? 2f : 0f;
+                float score = Score(rank + HeiressBonus(kingdom, rank, candidate.sex == ActorSex.Female));
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (null, candidate, other);

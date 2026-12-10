@@ -566,6 +566,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         Empire empire = kingdom.GetEmpire();
         if (empire != null && realm.GetEmpire() == empire) return false;
         if (realm.IsEmpire() && kingdom.IsEmpire()) return true;
+        // 西方共主因继承再分：文化不同的小邦每逢共主更替有三分之一不奉新君(见 WesternRealm.UnionRejects)
+        if (WesternRealm.UnionRejects(kingdom, realm)) return true;
         try
         {
             return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(kingdom)) == "Huaxia";
