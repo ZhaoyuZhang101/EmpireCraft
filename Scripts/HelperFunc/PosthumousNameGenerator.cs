@@ -152,6 +152,8 @@ namespace EmpireCraft.Scripts.HelperFunc
                 case "Weak" when reign.was_controlled:
                     return NoTemple(new[] { "献", "哀", "愍" }, "posthumous_reason_puppet");
             }
+            // 起居注里过失累累(见 QingyiSystem.Diary)
+            if (reign.diary_faults >= 4) return NoTemple(new[] { "厉", "灵", "幽" }, "posthumous_reason_diary");
             if (restorer)
                 return Temple(SuffixZong, new[] { "中", "宪", "世", "宣", "肃" }, new[] { "宣", "光", "昭", "明" },
                     "posthumous_reason_restorer");

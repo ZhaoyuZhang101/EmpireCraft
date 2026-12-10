@@ -37,6 +37,21 @@ public sealed class CourtState
     public CourtAffair affair;
     // 去官守制的人(服阕起复用)
     public List<CourtMourner> mourners = new();
+    // 起居注(见 QingyiSystem.Diary)：本朝皇帝在位以来记下的过失；换了皇帝从头记
+    public List<CourtDiaryEntry> diary = new();
+    public long diary_emperor = -1L;
+    // 文字狱之后士林寒心到何时(世界时间)
+    public double chill_until = -1d;
+}
+
+public sealed class CourtDiaryEntry
+{
+    public double time;
+    public string text = "";
+    // 皇帝看过了(观起居注之后)
+    public bool seen;
+    // 被删改掉了(不再算进谥法)
+    public bool struck;
 }
 
 // 待定夺的朝堂之事(见 QingyiSystem)：mourning 丁忧 / sijian 死谏 / fuque 伏阙
@@ -54,6 +69,8 @@ public sealed class CourtAffair
     // 死谏伏阙：所争的诉求、领头一派
     public string claim = "";
     public string faction = "";
+    // 文字狱：告发的一派
+    public string accuser = "";
 }
 
 public sealed class CourtMourner

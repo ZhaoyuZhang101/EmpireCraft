@@ -131,6 +131,19 @@ public static class CourtPanel
             }
         }
 
+        // 起居注：本朝记下的过失(没删改的计入谥法)
+        List<CourtDiaryEntry> diary = state.diary?.Where(entry => entry != null && !entry.struck).ToList() ?? new List<CourtDiaryEntry>();
+        if (diary.Count > 0)
+        {
+            int faults = QingyiSystem.Faults(empire);
+            SimpleText diaryLine = AddLine(card, inner, string.Format(LM.Get("court_diary_line"), faults)
+                .ColorString(faults >= 4 ? "#E05A4F" : "#C8C2B4"), 6);
+            UIHelper.AttachTextTooltip(diaryLine.gameObject, $"court_diary_{empire.id}", LM.Get("court_diary_title"),
+                string.Join("\n", diary.Take(8).Select(entry => entry.text)) + "\n\n" + LM.Get("court_diary_hint"));
+        }
+        if (state.chill_until > 0d && (World.world?.getCurWorldTime() ?? 0d) < state.chill_until)
+            AddLine(card, inner, LM.Get("court_chill_line").ColorString("#E05A4F"), 6);
+
         if (state.mourners == null || state.mourners.Count == 0) return;
         double now = World.world?.getCurWorldTime() ?? 0d;
         string names = string.Join("、", state.mourners.Where(m => m != null).Take(6).Select(m =>

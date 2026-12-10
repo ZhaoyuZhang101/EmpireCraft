@@ -52,7 +52,9 @@ public static partial class TerminalHost
         // 朝堂之事：选项与 QingyiSystem 的一致，最后一项是半年不定时的办法
         ["court_mourning"] = QingyiSystem.MourningOptions,
         ["court_sijian"] = QingyiSystem.RemonstranceOptions,
-        ["court_fuque"] = QingyiSystem.RemonstranceOptions
+        ["court_fuque"] = QingyiSystem.RemonstranceOptions,
+        ["court_diary"] = QingyiSystem.DiaryOptions,
+        ["court_wenziyu"] = QingyiSystem.WenziyuOptions
     };
 
     private static readonly Dictionary<string, string> EventIcons = new()
@@ -63,7 +65,8 @@ public static partial class TerminalHost
         ["favor"] = "g_palace", ["edict"] = "a_history", ["rites"] = "x_temple", ["ignore"] = "i_return", ["amnesty"] = "g_law",
         ["record"] = "a_history", ["dismiss"] = "x_edify",
         ["duoqing"] = "x_minister", ["duoqing_rites"] = "x_temple", ["grant"] = "i_return", ["yield"] = "a_history", ["flog"] = "i_dead",
-        ["shelve"] = "i_return"
+        ["shelve"] = "i_return", ["rewrite"] = "a_history", ["kill_historian"] = "i_dead", ["respect"] = "x_edify", ["purge"] = "g_law",
+        ["punish_one"] = "i_dead", ["drop_case"] = "i_return"
     };
 
     private static int CityCount(Kingdom realm) => Math.Max(1, realm?.cities?.Count ?? 1);
@@ -298,6 +301,7 @@ public static partial class TerminalHost
                 Malady(empire, MaladySystem.Graft, 6f);
                 Factions(empire, "favor", 3f);
                 result = LM.Get("terminal_event_r_cover");
+                QingyiSystem.Record(empire, "court_diary_cover");
                 break;
             case "survey":
                 Malady(empire, MaladySystem.Annexation, -10f);
@@ -326,6 +330,7 @@ public static partial class TerminalHost
                 Malady(empire, MaladySystem.Graft, 4f);
                 ruler.AddRenown(-5);
                 result = LM.Get("terminal_event_r_favor");
+                QingyiSystem.Record(empire, "court_diary_favor");
                 break;
             case "edict":
                 ruler.AddRenown(-5);
@@ -341,6 +346,7 @@ public static partial class TerminalHost
             case "ignore":
                 Factions(empire, "grievance", 4f);
                 result = LM.Get("terminal_event_r_ignore");
+                QingyiSystem.Record(empire, "court_diary_ignore");
                 break;
             case "amnesty":
             {
@@ -360,6 +366,12 @@ public static partial class TerminalHost
             case "yield":
             case "flog":
             case "shelve":
+            case "rewrite":
+            case "kill_historian":
+            case "respect":
+            case "purge":
+            case "punish_one":
+            case "drop_case":
                 result = QingyiSystem.Resolve(realm.GetEmpire(), option, true) ?? LM.Get("terminal_event_r_gone");
                 break;
             default: // dismiss

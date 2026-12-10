@@ -24,7 +24,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     皇帝收回成命(准奏，正统受损，清议涨)、廷杖(打死人清议大跌、谏者名动天下，一派怨望大涨)，或留中不发(清议跌，奏议作罢)。
 // 两件事都是"待定夺"：手机终端上领着这位皇帝的席位在终端里定(见 TerminalHost.HoldsAffair)；没人领的一个月后照皇帝性情自定；
 // 神力可在朝局页直接定。半年不定按最后一项(丁忧准其守制、死谏留中不发)。
-public static class QingyiSystem
+public static partial class QingyiSystem
 {
     public const float Neutral = 50f;
     private const float Drift = 0.1f;
@@ -35,8 +35,13 @@ public static class QingyiSystem
     public static readonly string[] MourningOptions = { "duoqing", "duoqing_rites", "grant" };
     public static readonly string[] RemonstranceOptions = { "yield", "flog", "shelve" };
 
+    // 华夏的朝廷；游牧入主而朝廷用汉制的(兼用、从俗，见 CompositeEmpireService)也算
     public static bool Applies(Empire empire) =>
-        CourtSystem.Applies(empire) && RealmNamingSystem.IsHuaxia(empire) && !ModernWording.Applies(empire);
+        CourtSystem.Applies(empire) && !ModernWording.Applies(empire) && (RealmNamingSystem.IsHuaxia(empire) || HanCourt(empire));
+
+    private static bool HanCourt(Empire empire) =>
+        CompositeEmpireService.IsComposite(empire) && CompositeEmpireService.GetRoute(empire) != CompositeEmpireService.RouteDual &&
+        InstitutionSystem.GetCultureLine(CompositeEmpireService.GetCourtCulture(empire) ?? "") == "Huaxia";
 
     public static float Get(Empire empire)
     {
@@ -56,7 +61,13 @@ public static class QingyiSystem
     // 清议的档：士林归心 / 清议平和 / 清议汹汹
     public static string LevelKey(float value) => value >= 70f ? "court_qingyi_high" : value <= 30f ? "court_qingyi_low" : "court_qingyi_mid";
 
-    public static string[] OptionsOf(CourtAffair affair) => affair?.kind == "mourning" ? MourningOptions : RemonstranceOptions;
+    public static string[] OptionsOf(CourtAffair affair) => affair?.kind switch
+    {
+        "mourning" => MourningOptions,
+        "diary" => DiaryOptions,
+        "wenziyu" => WenziyuOptions,
+        _ => RemonstranceOptions
+    };
 
     public static CourtAffair Pending(Empire empire) => Applies(empire) ? CourtSystem.State(empire)?.affair : null;
 
@@ -79,6 +90,7 @@ public static class QingyiSystem
             state.mourners.RemoveAt(i);
             Return(empire, state, mourner);
         }
+        TrackEmperor(empire, state);
         CourtAffair affair = state.affair;
         if (affair == null) return;
         if (!Valid(empire, affair))
@@ -105,13 +117,19 @@ public static class QingyiSystem
         if (value >= 70f) empire.AddMandate(1);
         else if (value <= 15f) empire.AddMandate(-2);
         else if (value <= 30f) empire.AddMandate(-1);
-        float grievance = value <= 30f ? 3f : value >= 70f ? -2f : 0f;
+        // 文字狱之后士林寒心：清议年年再跌、各派怨望再涨
+        bool chilled = state.chill_until > 0d && World.world.getCurWorldTime() < state.chill_until;
+        if (chilled) state.qingyi = value = Mathf.Max(0f, value - 3f);
+        float grievance = (value <= 30f ? 3f : value >= 70f ? -2f : 0f) + (chilled ? 2f : 0f);
         if (grievance != 0f)
             foreach (FixedFaction faction in factions)
             {
                 CourtFactionState data = CourtSystem.FactionState(empire, faction);
                 data.grievance = Mathf.Clamp(data.grievance + grievance, 0f, 100f);
             }
+        // 皇帝要观起居注、有人告发文字之过(一年至多起一件)
+        if (state.affair == null) TryDiary(empire, state);
+        if (state.affair == null) TryWenziyu(empire, state, factions);
     }
 
     #endregion
@@ -247,6 +265,7 @@ public static class QingyiSystem
             PersonView person = PersonView.Of(affair.actor, affair.kin);
             return person.Alive && OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office) && office.GetHolder().Id == person.Id;
         }
+        if (affair.kind is "diary" or "wenziyu") return ValidMore(empire, affair);
         CourtMemorial memorial = CourtSystem.State(empire)?.memorial;
         return memorial != null && memorial.decision == "remonstrance" && memorial.claim == affair.claim;
     }
@@ -261,6 +280,7 @@ public static class QingyiSystem
             return string.Format(LM.Get("court_affair_mourning"), OfficeName(office), affair.name,
                 LM.Get(affair.mother ? "court_parent_mother" : "court_parent_father"), MourningMonths);
         }
+        if (affair.kind is "diary" or "wenziyu") return DescribeMore(empire, affair);
         string faction = CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "";
         return string.Format(LM.Get("court_affair_" + affair.kind), affair.name, faction, IssueName(empire, affair.claim));
     }
@@ -272,6 +292,7 @@ public static class QingyiSystem
     private static string AiChoice(Empire empire, CourtAffair affair)
     {
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(empire);
+        if (affair.kind is "diary" or "wenziyu") return AiChoiceMore(empire, affair, grade);
         if (affair.kind == "mourning")
         {
             PersonView person = PersonView.Of(affair.actor, affair.kin);
@@ -301,6 +322,7 @@ public static class QingyiSystem
         if (!Valid(empire, affair)) return null;
         LogService.LogInfo($"[EmpireCraft][清议] {empire.GetEmpireName()} {affair.kind} {affair.name} → {option}");
         PersonView person = PersonView.Of(affair.actor, affair.kin);
+        if (affair.kind is "diary" or "wenziyu") return ResolveMore(empire, state, affair, person, option);
         if (affair.kind == "mourning")
         {
             OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office);
@@ -315,6 +337,7 @@ public static class QingyiSystem
                     return CourtSystem.Log(state, "court_log_duoqing_rites", person.Name, OfficeName(office));
                 case "duoqing":
                     Change(empire, -8f);
+                    Record(empire, "court_diary_duoqing", person.Name);
                     person.AddRenown(-20);
                     // 夺情授人以柄：别派攒下弹劾的本钱
                     FixedFaction own = CourtSystem.FactionOf(empire, person);
@@ -345,6 +368,7 @@ public static class QingyiSystem
                 bool dies = Random.value < (affair.kind == "fuque" ? 0.5f : 0.35f);
                 person.AddRenown(dies ? 80 : 40);
                 Change(empire, dies ? -20f : -12f);
+                Record(empire, dies ? "court_diary_flog_dead" : "court_diary_flog", person.Name);
                 if (dies) Flog(empire, person);
                 return CourtSystem.RejectAfterRemonstrance(empire, dies ? "court_log_remon_flog_dead" : "court_log_remon_flog", 15f, person.Name);
             }
