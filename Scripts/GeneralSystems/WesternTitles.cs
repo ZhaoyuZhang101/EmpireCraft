@@ -10,6 +10,15 @@ using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
+// 封地沿革一条：lord 转为领主、taken 被夺、regained 领主收回、abolished 改设郡县
+public class FiefEvent
+{
+    public string kind = "";
+    public string who = "";
+    public string from = "";
+    public double at;
+}
+
 // 西方的爵级照史实分四层(用户 2026-12-10 "帝国称王国那真正的帝国是什么"，问答选"帝号凌驾几个王国""读档按新规矩归位")：
 //   伯爵领 = 一座城；公爵领 = 王国法理；王国 = 帝国法理；帝国 = 凌驾几个王国的帝号。
 //   · 封建制在一块帝国法理上建立的"帝国"其实是王国：全称后缀、国家类别都是王国，君主称国王、爵位按国王；
@@ -221,51 +230,124 @@ public static class WesternTitles
 
     #endregion
 
-    #region 伯爵领
+    #region 封地(西方伯爵领、周制采邑)
 
-    private static bool WesternCity(City city) =>
-        city?.data != null && !city.isRekt() && Alive(city.kingdom) && WesternRealm.Applies(city.kingdom);
+    public enum FiefKind { None, County, Caiyi }
+
+    // 城直接所属的国行封建制是伯爵领、行周制分封是采邑(郡县制帝国底下分封的诸侯国照样有，郡国并行)；别的政体没有封地
+    public static FiefKind KindOf(City city)
+    {
+        if (city?.data == null || city.isRekt() || !Alive(city.kingdom)) return FiefKind.None;
+        return city.kingdom.GetRegime()?.type switch
+        {
+            RegimeType.Feudalism => FiefKind.County,
+            RegimeType.ZhouFeudalism => FiefKind.Caiyi,
+            _ => FiefKind.None
+        };
+    }
+
+    public const int MaxFiefHistory = 12;
+    public const string EventLord = "lord", EventTaken = "taken", EventRegained = "regained", EventAbolished = "abolished";
+
+    private static void Note(CityExtension.CityExtraData data, string kind, string who, string from, double now)
+    {
+        data.county_history ??= new List<FiefEvent>();
+        data.county_history.Insert(0, new FiefEvent { kind = kind, who = who ?? "", from = from ?? "", at = now });
+        if (data.county_history.Count > MaxFiefHistory) data.county_history.RemoveRange(MaxFiefHistory, data.county_history.Count - MaxFiefHistory);
+    }
 
     private static void YearlyCounties(double now)
     {
         foreach (City city in World.world.cities.list)
         {
-            if (!WesternCity(city)) continue;
+            if (city?.data == null || city.isRekt()) continue;
             var data = city.GetOrCreate();
+            if (KindOf(city) == FiefKind.None)
+            {
+                // 改设郡县(用户 2026-12-11 选"废封地、宣称作废")：领主与旧宣称一并取消，以后再行分封从头记起
+                if (data.county_lord >= 0)
+                {
+                    Note(data, EventAbolished, Alive(city.kingdom) ? city.kingdom.GetKingdomName() : "", "", now);
+                    data.county_lord = -1L;
+                    data.county_owner = -1L;
+                    data.county_owner_since = -1d;
+                    data.county_lord_lost = -1d;
+                }
+                continue;
+            }
             long owner = city.kingdom.getID();
+            string ownerName = city.kingdom.GetKingdomName();
             if (data.county_lord < 0)
             {
-                // 头一回见：现在的主人就是领主
+                // 头一回见(或再行分封)：现在的主人就是领主
                 data.county_lord = owner;
                 data.county_owner = owner;
+                data.county_owner_name = ownerName;
                 data.county_owner_since = now;
                 data.county_lord_lost = -1d;
+                Note(data, EventLord, ownerName, "", now);
                 continue;
             }
             if (data.county_owner != owner)
             {
+                string loser = World.world.kingdoms.get(data.county_owner) is Kingdom before && Alive(before)
+                    ? before.GetKingdomName() : data.county_owner_name;
                 data.county_owner = owner;
                 data.county_owner_since = now;
-                if (data.county_lord == owner) data.county_lord_lost = -1d;
-                else if (data.county_lord_lost < 0d) data.county_lord_lost = now;
+                if (data.county_lord == owner)
+                {
+                    data.county_lord_lost = -1d;
+                    Note(data, EventRegained, ownerName, loser, now);
+                }
+                else
+                {
+                    if (data.county_lord_lost < 0d) data.county_lord_lost = now;
+                    Note(data, EventTaken, ownerName, loser, now);
+                }
             }
+            data.county_owner_name = ownerName;
             if (data.county_lord != owner && Date.getYearsSince(data.county_owner_since) >= LordYears)
             {
                 data.county_lord = owner;
                 data.county_lord_lost = -1d;
+                Note(data, EventLord, ownerName, "", now);
             }
         }
     }
 
-    // 旧领主(在攻方一方)对这座失去的伯爵领还有宣称
+    // 领主之国(活着的)
+    public static Kingdom LordOf(City city)
+    {
+        if (KindOf(city) == FiefKind.None) return null;
+        long id = city.GetOrCreate().county_lord;
+        Kingdom lord = id < 0 ? null : World.world.kingdoms.get(id);
+        return Alive(lord) ? lord : null;
+    }
+
+    // 旧领主还能为它开战的剩余年数(没有宣称为 -1)
+    public static float ClaimYearsLeft(City city)
+    {
+        if (KindOf(city) == FiefKind.None) return -1f;
+        var data = city.GetOrCreate();
+        if (data.county_lord < 0 || data.county_lord == city.kingdom.getID() || data.county_lord_lost < 0d) return -1f;
+        if (LordOf(city) == null) return -1f;
+        float left = ClaimYears - Date.getYearsSince(data.county_lord_lost);
+        return left > 0f ? left : -1f;
+    }
+
+    // 现主人占了几年(转正还差多少看 LordYears)
+    public static float OwnerYears(City city)
+    {
+        var data = city.GetOrCreate();
+        return data.county_owner_since < 0d ? 0f : Date.getYearsSince(data.county_owner_since);
+    }
+
+    // 旧领主(在攻方一方)对这块失去的封地还有宣称
     public static bool CountyClaimedBy(City city, Kingdom realm)
     {
-        if (realm == null || !WesternCity(city) || !WesternRealm.Applies(realm)) return false;
-        var data = city.GetOrCreate();
-        if (data.county_lord < 0 || data.county_lord == city.kingdom.getID() || data.county_lord_lost < 0d) return false;
-        if (Date.getYearsSince(data.county_lord_lost) >= ClaimYears) return false;
-        Kingdom lord = World.world.kingdoms.get(data.county_lord);
-        return Alive(lord) && FrontSystem.Realm(lord) == realm;
+        if (realm == null || ClaimYearsLeft(city) < 0f) return false;
+        Kingdom lord = LordOf(city);
+        return lord != null && FrontSystem.Realm(lord) == realm;
     }
 
     #endregion

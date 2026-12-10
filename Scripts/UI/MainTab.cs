@@ -182,6 +182,8 @@ internal static class MainTab
         KingdomLawWindow.CreateAndInit(nameof(KingdomLawWindow), new Vector2(480f, 380f));
         // 一国的国务(决议、开源节流、内帑；帝国中央转到帝国窗口的天平页)
         KingdomAffairsWindow.CreateAndInit(nameof(KingdomAffairsWindow), new Vector2(480f, 380f));
+        // 封地(西方伯爵领、周制采邑，城窗口页签打开)
+        FiefWindow.CreateAndInit(nameof(FiefWindow), new Vector2(480f, 380f));
         CultureBooksWindow.CreateAndInit(nameof(CultureBooksWindow), new Vector2(480f, 380f));
         // 名臣名将名册(见 FamousTalentSystem)
         FamousTalentWindow.CreateAndInit(nameof(FamousTalentWindow), new Vector2(480f, 380f));
@@ -227,6 +229,7 @@ internal static class MainTab
             [nameof(NationWikiWindow)] = "iconBooks",
             [nameof(KingdomLawWindow)] = "iconWorldLaws",
             [nameof(KingdomAffairsWindow)] = "iconMoney",
+            [nameof(FiefWindow)] = "iconKingdom",
             [nameof(FamousTalentWindow)] = "iconKings",
             [nameof(SenateWindow)] = "iconKings",
             [nameof(DiplomacyWindow)] = "iconKingdom",

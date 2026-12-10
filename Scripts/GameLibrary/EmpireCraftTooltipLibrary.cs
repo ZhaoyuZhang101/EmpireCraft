@@ -713,6 +713,18 @@ public static class EmpireCraftTooltipLibrary
         {
             pTooltip.addLineText("empire_core_current_empires", string.Join(" / ", empires), colorText, false, true, 21);
         }
+        // 封地(西方伯爵领、周制采邑，见 WesternTitles)：领主、旧领主宣称
+        if (WesternTitles.KindOf(city) is var fiefKind && fiefKind != WesternTitles.FiefKind.None)
+        {
+            string fiefPrefix = fiefKind == WesternTitles.FiefKind.Caiyi ? "fief_tip_caiyi" : "fief_tip_county";
+            Kingdom fiefLord = WesternTitles.LordOf(city);
+            if (fiefLord != null)
+                pTooltip.addLineText(fiefPrefix + "_lord", fiefLord.GetKingdomName(), "#F2EEE2", false, true, 21);
+            float claimLeft = WesternTitles.ClaimYearsLeft(city);
+            if (claimLeft >= 0f && fiefLord != null)
+                pTooltip.addLineText(fiefPrefix + "_claim", string.Format(LM.Get("fief_tip_claim_value"), fiefLord.GetKingdomName(), (int)Math.Ceiling(claimLeft)),
+                    "#E9A85B", false, true, 21);
+        }
         // 兼属：这座城兼属的王国法理、另算进的帝国法理与天下(见 DeJureShareSystem)
         List<KingdomTitle> sharedTitles = DeJureShareSystem.SharedTitles(city);
         if (sharedTitles.Count > 0)

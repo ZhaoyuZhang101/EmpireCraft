@@ -1,4 +1,4 @@
-using EmpireCraft.Scripts.Data;
+﻿using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
@@ -92,6 +92,9 @@ public static class CityExtension
         public long county_owner = -1L;
         public double county_owner_since = -1d;
         public double county_lord_lost = -1d;
+        public string county_owner_name = "";
+        // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
+        public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 那次是在统一战争里打下的(不算"一代人侵占"的数，见 AdministrativeControlSystem.GenerationConquests)
         public bool conquered_unification;
         // 那次是从反叛本帝国的叛军手里收复的(不算"一代人侵占"，根源没消也不放作羁縻都司，见 AdministrativeControlSystem.RootCauseResolved)

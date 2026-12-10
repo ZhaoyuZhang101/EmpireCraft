@@ -341,6 +341,19 @@ public class CityWindowPatch : GamePatch
         {
             GameObject.Destroy(space.gameObject);
         }
+#if !EC_SERVER
+        // 封地页签(西方伯爵领、周制采邑，见 FiefWindow)：只在有封地的城显示
+        WindowMetaTab fiefTab = _window.tabs._tabs.FirstOrDefault(p => p.name == "fief_tab");
+        if (fiefTab == null)
+        {
+            SimpleWindowTab fief = GameObject.Instantiate(SimpleWindowTab.Prefab);
+            fief.Setup("fief_tab", _window.scroll_window, action: (_) => FiefWindow.Open(SelectedMetas.selected_city),
+                sprite: SpriteTextureLoader.getSprite("ui/icons/iconKingdom"));
+            fiefTab = fief._tab;
+        }
+        if (fiefTab != null)
+            fiefTab.gameObject.SetActive(WesternTitles.KindOf(city) != WesternTitles.FiefKind.None);
+#endif
         if (!_window.tabs._tabs.Any(p => p.name == "city_setting"))
         {
             SimpleWindowTab simpleWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
