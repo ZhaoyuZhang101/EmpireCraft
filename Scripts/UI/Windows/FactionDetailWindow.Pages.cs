@@ -474,7 +474,7 @@ public partial class FactionDetailWindow
             {
                 CourtMemorialRecord record = records[i];
                 int years = Date.getYearsSince(record.closed);
-                string when = years <= 0 ? LM.Get("court_log_this_year") : string.Format(LM.Get("court_log_years_ago"), years);
+                string when = years <= 0 ? CourtCustoms.Text("court_log_this_year", CurrentEmpire) : string.Format(CourtCustoms.Text("court_log_years_ago", CurrentEmpire), years);
                 string kind = ClaimScalePanel.OutcomeKind(record.outcome);
                 past.AddValueRow(half, i, when, LM.Get("claim_scale_outcome_" + kind),
                     ClaimScalePanel.Succeeded(record) ? WideKit.Green : kind == "void" ? WideKit.Muted : WideKit.Red, labelWidth: (half - Pad) * 0.4f);
@@ -548,7 +548,7 @@ public partial class FactionDetailWindow
             weights.AddChipRow(ContentWidth - Pad, CourtSystem.DivinePositive.Concat(CourtSystem.DivineNegative).Select(key =>
             {
                 int value = CourtSystem.DivineApproval(live, key);
-                string label = LM.Get("court_scale_divine_" + key) + (value != 0 ? $" {(value > 0 ? "+" : "")}{value}" : "");
+                string label = CourtCustoms.Text("court_scale_divine_" + key, CurrentEmpire) + (value != 0 ? $" {(value > 0 ? "+" : "")}{value}" : "");
                 return (label, value != 0, (UnityAction)(() =>
                 {
                     CourtSystem.CycleDivineApproval(empire, key);
@@ -714,9 +714,9 @@ public partial class FactionDetailWindow
                 }));
     }
 
-    private static string FactorText(CourtScaleFactor factor)
+    private string FactorText(CourtScaleFactor factor)
     {
-        string format = LM.Get(factor.key);
+        string format = CourtCustoms.Text(factor.key, CurrentEmpire);
         if (string.IsNullOrEmpty(factor.arg)) return format;
         try
         {
@@ -1408,47 +1408,47 @@ public partial class FactionDetailWindow
     {
         if (empire == null || !CourtSystem.Applies(empire))
         {
-            page.AddEmptyCard(ContentWidth, "faction_affairs_title", LM.Get("faction_affairs_no_court"));
+            page.AddEmptyCard(ContentWidth, "faction_affairs_title", CourtCustoms.Text("faction_affairs_no_court", CurrentEmpire));
             return;
         }
         float half = Half;
         CourtFactionState data = CourtSystem.FactionState(empire, _faction);
         var capital = page.BeginCard(ContentWidth, "faction_card_court_capital", WideKit.Gold,
-            CourtSystem.IsBoycotting(data) ? LM.Get("court_boycotting") : null, "ui/icons/iconKingdom");
+            CourtSystem.IsBoycotting(data) ? CourtCustoms.Text("court_boycotting", CurrentEmpire) : null, "ui/icons/iconKingdom");
         capital.AddMetricRow(ContentWidth,
-            (LM.Get("court_col_capital"), $"{data.capital:0}", WideKit.Gold),
-            (LM.Get("court_col_favor"), $"{data.favor:0}", data.favor >= 60f ? WideKit.Green : data.favor <= 30f ? WideKit.Red : WideKit.Value),
-            (LM.Get("court_col_grievance"), $"{data.grievance:0}", data.grievance >= 60f ? WideKit.Red : WideKit.Value));
+            (CourtCustoms.Text("court_col_capital", CurrentEmpire), $"{data.capital:0}", WideKit.Gold),
+            (CourtCustoms.Text("court_col_favor", CurrentEmpire), $"{data.favor:0}", data.favor >= 60f ? WideKit.Green : data.favor <= 30f ? WideKit.Red : WideKit.Value),
+            (CourtCustoms.Text("court_col_grievance", CurrentEmpire), $"{data.grievance:0}", data.grievance >= 60f ? WideKit.Red : WideKit.Value));
         void Adjust(string field, float delta)
         {
             CourtSystem.AdjustFaction(empire, _faction, field, delta);
             ShowPartyAffairs();
         }
         capital.AddActionRow(ContentWidth - Pad,
-            (LM.Get("faction_affairs_capital_up"), WideKit.Green, true, () => Adjust("capital", 10f)),
-            (LM.Get("faction_affairs_capital_down"), WideKit.Red, true, () => Adjust("capital", -10f)),
-            (LM.Get("faction_affairs_favor_up"), WideKit.Green, true, () => Adjust("favor", 10f)),
-            (LM.Get("faction_affairs_favor_down"), WideKit.Red, true, () => Adjust("favor", -10f)),
-            (LM.Get("faction_affairs_grievance_up"), WideKit.Red, true, () => Adjust("grievance", 10f)),
-            (LM.Get("faction_affairs_grievance_down"), WideKit.Green, true, () => Adjust("grievance", -10f)));
+            (CourtCustoms.Text("faction_affairs_capital_up", CurrentEmpire), WideKit.Green, true, () => Adjust("capital", 10f)),
+            (CourtCustoms.Text("faction_affairs_capital_down", CurrentEmpire), WideKit.Red, true, () => Adjust("capital", -10f)),
+            (CourtCustoms.Text("faction_affairs_favor_up", CurrentEmpire), WideKit.Green, true, () => Adjust("favor", 10f)),
+            (CourtCustoms.Text("faction_affairs_favor_down", CurrentEmpire), WideKit.Red, true, () => Adjust("favor", -10f)),
+            (CourtCustoms.Text("faction_affairs_grievance_up", CurrentEmpire), WideKit.Red, true, () => Adjust("grievance", 10f)),
+            (CourtCustoms.Text("faction_affairs_grievance_down", CurrentEmpire), WideKit.Green, true, () => Adjust("grievance", -10f)));
 
         var middle = page.BeginColumns(ContentWidth);
         var allyCard = middle.BeginColumnCard(half, LM.Get("faction_card_court_ally"), WideKit.Cyan);
         FixedFaction ally = CourtSystem.FindFaction(empire, data.ally);
         int seats = CourtSystem.Seats(empire, _faction);
-        string action = string.IsNullOrEmpty(data.last_action) ? LM.Get("label_none") : LM.Get("court_action_" + data.last_action);
+        string action = string.IsNullOrEmpty(data.last_action) ? LM.Get("label_none") : CourtCustoms.Text("court_action_" + data.last_action, CurrentEmpire);
         if (!string.IsNullOrEmpty(data.last_action_detail)) action += " " + data.last_action_detail;
-        allyCard.AddValueRow(half, 0, LM.Get("faction_affairs_ally"), ally?.Name ?? LM.Get("label_none"), WideKit.Cyan);
-        allyCard.AddValueRow(half, 1, LM.Get("faction_affairs_seats"), seats.ToString(), WideKit.Value);
-        allyCard.AddValueRow(half, 2, LM.Get("faction_affairs_action"), action, WideKit.Soft);
+        allyCard.AddValueRow(half, 0, CourtCustoms.Text("faction_affairs_ally", CurrentEmpire), ally?.Name ?? LM.Get("label_none"), WideKit.Cyan);
+        allyCard.AddValueRow(half, 1, CourtCustoms.Text("faction_affairs_seats", CurrentEmpire), seats.ToString(), WideKit.Value);
+        allyCard.AddValueRow(half, 2, CourtCustoms.Text("faction_affairs_action", CurrentEmpire), action, WideKit.Soft);
         var ledger = middle.BeginColumnCard(half, LM.Get("faction_card_court_ledger"), WideKit.Orange);
         string owes = string.Join("、", data.owed.Where(pair => pair.Value > 0).Select(pair => $"{CourtSystem.FindFaction(empire, pair.Key)?.Name ?? pair.Key} {pair.Value}"));
         string owedBy = string.Join("、", CourtSystem.Factions(empire).Where(other => other != _faction)
             .Select(other => (other, count: CourtSystem.FactionState(empire, other).owed.TryGetValue(_faction.GetID(), out int count) ? count : 0))
             .Where(item => item.count > 0).Select(item => $"{item.other.Name} {item.count}"));
-        ledger.AddValueRow(half, 0, LM.Get("faction_affairs_owes"), owes.Length == 0 ? LM.Get("label_none") : owes, WideKit.Orange);
-        ledger.AddValueRow(half, 1, LM.Get("faction_affairs_owed_by"), owedBy.Length == 0 ? LM.Get("label_none") : owedBy, WideKit.Green);
-        ledger.AddValueRow(half, 2, LM.Get("faction_affairs_reneged"), data.reneged.ToString(), data.reneged > 0 ? WideKit.Red : WideKit.Muted);
+        ledger.AddValueRow(half, 0, CourtCustoms.Text("faction_affairs_owes", CurrentEmpire), owes.Length == 0 ? LM.Get("label_none") : owes, WideKit.Orange);
+        ledger.AddValueRow(half, 1, CourtCustoms.Text("faction_affairs_owed_by", CurrentEmpire), owedBy.Length == 0 ? LM.Get("label_none") : owedBy, WideKit.Green);
+        ledger.AddValueRow(half, 2, CourtCustoms.Text("faction_affairs_reneged", CurrentEmpire), data.reneged.ToString(), data.reneged > 0 ? WideKit.Red : WideKit.Muted);
 
         // 各议题立场按赞成 / 反对 / 观望分卡(独特议题与公共议题一起排)
         var issues = CourtIssues.UniqueIssues(_faction).Concat(CourtIssues.PublicIssuesFor(_faction)).Distinct()

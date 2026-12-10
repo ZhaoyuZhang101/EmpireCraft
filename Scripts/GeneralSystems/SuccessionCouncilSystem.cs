@@ -68,7 +68,7 @@ public static class SuccessionCouncilSystem
         if (council.stage < 2) return (null, "", true);
         Actor chosen = ChosenActor(council);
         if (chosen?.data != null && !chosen.isRekt() && chosen.isAlive() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(core, chosen))
-            return (chosen, LM.Get("court_succession_relation").ColorString(pColor: new Color(0.95f, 0.76f, 0.29f)), true);
+            return (chosen, CourtCustoms.Text("court_succession_relation", empire).ColorString(pColor: new Color(0.95f, 0.76f, 0.29f)), true);
         // 迎立的人没等到登基就死了，或是不立女主的国定了女子(旧档)：重新议立
         council.attempts++;
         council.gave_up = council.attempts >= MaxAttempts;
@@ -202,9 +202,9 @@ public static class SuccessionCouncilSystem
         // 召集人按人认(纯净地图下议程官、权臣多半没有实体)
         PersonView setter = CourtSystem.AgendaSetterPerson(empire);
         if (!setter.Alive) setter = CourtSystem.MinisterPerson(empire);
-        string convener = setter.Alive ? setter.Name : LM.Get("court_succession_convener");
+        string convener = setter.Alive ? setter.Name : CourtCustoms.Text("court_succession_convener", empire);
         string names = string.Join("、", council.candidates.Select(Describe));
-        string text = string.Format(LM.Get(council.outsider ? "court_succession_open_acclaim" : "court_succession_open"),
+        string text = string.Format(CourtCustoms.Text(council.outsider ? "court_succession_open_acclaim" : "court_succession_open", empire),
             convener, names);
         Publish(empire, state, text);
     }
@@ -319,14 +319,14 @@ public static class SuccessionCouncilSystem
             if (best < 0) continue;
             council.backing[faction.GetID()] = best;
             council.weights[faction.GetID()] = weights.TryGetValue(faction, out float weight) ? weight : 0f;
-            items.Add(string.Format(LM.Get("court_succession_debate_item"), faction.Name, council.candidates[best].name));
+            items.Add(string.Format(CourtCustoms.Text("court_succession_debate_item", empire), faction.Name, council.candidates[best].name));
         }
         // 在朝的大家族也拥立一人(见 GentrySystem.BackSuccession)
         GentrySystem.BackSuccession(empire, council, items);
         council.stage = 1;
         council.stage_time = now;
         if (items.Count > 0)
-            Publish(empire, state, string.Format(LM.Get("court_succession_debate"), string.Join("，", items)));
+            Publish(empire, state, string.Format(CourtCustoms.Text("court_succession_debate", empire), string.Join("，", items)));
     }
 
     // 人选、权臣按人认(纯净地图下没有实体的权臣、阁员也算派系、名望)
@@ -439,7 +439,7 @@ public static class SuccessionCouncilSystem
             if (candidate.basis == Union)
             {
                 if (!EmpirePartitionSystem.CanUnite(empire, out Empire heirEmpire)) continue;
-                string unionText = string.Format(LM.Get("court_succession_decided_" + role), decider.Name,
+                string unionText = string.Format(CourtCustoms.Text("court_succession_decided_" + role, empire), decider.Name,
                     heirEmpire.EmperorPerson.Name);
                 Publish(empire, state, unionText);
                 state.succession = null;
@@ -459,7 +459,7 @@ public static class SuccessionCouncilSystem
             candidate.name = actor.getName();
             PrinceStruggleSystem.Note(core, actor, council.outsider && candidate.basis != Cadet
                 ? PrinceStruggleSystem.NoteAcclaimed : PrinceStruggleSystem.NoteCourtChoice);
-            string text = string.Format(LM.Get("court_succession_decided_" + role), council.decider, actor.getName());
+            string text = string.Format(CourtCustoms.Text("court_succession_decided_" + role, empire), council.decider, actor.getName());
             Publish(empire, state, text);
             // 大家族拥立的人选立了有拥立之功(见 GentrySystem.OnEnthroned)
             GentrySystem.OnEnthroned(empire, council);

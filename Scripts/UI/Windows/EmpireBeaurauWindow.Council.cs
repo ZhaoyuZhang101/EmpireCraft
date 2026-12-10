@@ -247,12 +247,12 @@ public partial class EmpireBeaurauWindow
     {
         var state = CourtSystem.State(_empire);
         if (!CourtSystem.Applies(_empire) || string.IsNullOrEmpty(state?.strategy)) return;
-        string strategy = LM.Get("court_strategy_" + state.strategy);
+        string strategy = CourtCustoms.Text("court_strategy_" + state.strategy, _empire);
         string target = CourtSystem.FindFaction(_empire, state.strategy_target)?.Name;
         if (!string.IsNullOrEmpty(target)) strategy += $"({target})";
         SimpleText line = AddFooterLine(card, inner, string.Format(LM.Get("cabinet_strategy"), strategy)
             .ColorString("#C8C2B4"), 6);
-        UIHelper.AttachTextTooltip(line.gameObject, $"cabinet_strategy_{_empire.id}", LM.Get("court_strategy_" + state.strategy),
-            LM.Get("court_strategy_desc_" + state.strategy));
+        UIHelper.AttachTextTooltip(line.gameObject, $"cabinet_strategy_{_empire.id}", CourtCustoms.Text("court_strategy_" + state.strategy, _empire),
+            CourtCustoms.Text("court_strategy_desc_" + state.strategy, _empire));
     }
 }

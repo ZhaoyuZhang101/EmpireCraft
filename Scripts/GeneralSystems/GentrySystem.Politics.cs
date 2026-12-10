@@ -198,7 +198,7 @@ public static partial class GentrySystem
         float total = council.weights.Values.Sum();
         council.backing[GentryBackerKey] = best;
         council.weights[GentryBackerKey] = Mathf.Max(0.01f, total) * picture.Share * 0.6f;
-        items?.Add(string.Format(LM.Get("court_succession_debate_item"), Term("empire_gentry", empire), council.candidates[best].name));
+        items?.Add(string.Format(CourtCustoms.Text("court_succession_debate_item", empire), Term("empire_gentry", empire), council.candidates[best].name));
     }
 
     public const string GentryBackerKey = "gentry";

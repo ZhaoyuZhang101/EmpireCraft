@@ -185,7 +185,7 @@ public static partial class CourtSystem
         empire.data.centerOffice ??= new CenterOffice();
         empire.data.centerOffice.Init(core);
         Log(state, "court_log_bureau_" + wanted);
-        empire.RecordHistory(directContent: string.Format(LM.Get("court_history_bureau_" + wanted), empire.GetEmpireName()),
+        empire.RecordHistory(directContent: string.Format(CourtCustoms.Text("court_history_bureau_" + wanted, empire), empire.GetEmpireName()),
             kingdomId: core.id);
     }
 

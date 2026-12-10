@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -25,7 +25,7 @@ public static class ClaimScalePanel
     // 这回画的是哪一国：近代政权的文本照 "<键>_modern"(议案、审议、元首裁决……见 ModernWording)
     [ThreadStatic] private static Empire _words;
 
-    private static string L(string key) => ModernWording.Get(_words, key);
+    private static string L(string key) => CourtCustoms.Text(key, _words);
 
     private const float CardPadding = 12f;
 
@@ -200,7 +200,7 @@ public static class ClaimScalePanel
                 card.AddChipRow(width - CardPadding, CourtSystem.DivinePositive.Concat(CourtSystem.DivineNegative).Select(key =>
                 {
                     int value = CourtSystem.DivineApproval(memorial, key);
-                    string label = LM.Get("court_scale_divine_" + key) + (value != 0 ? $" {(value > 0 ? "+" : "")}{value}" : "");
+                    string label = L("court_scale_divine_" + key) + (value != 0 ? $" {(value > 0 ? "+" : "")}{value}" : "");
                     return (label, value != 0, (UnityEngine.Events.UnityAction)(() =>
                     {
                         CourtSystem.CycleDivineApproval(empire, key);

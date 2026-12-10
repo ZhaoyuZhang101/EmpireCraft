@@ -4831,7 +4831,7 @@ public class Empire : MetaObject<EmpireData>
             if (realizedHeir) VirtualGenealogySystem.Unrealize(heir);
             return null;
         }
-        string content = string.Format(LM.Get("court_history_palace_coup"), faction.Name, deposed.getName(), heir.getName());
+        string content = string.Format(CourtCustoms.Text("court_history_palace_coup", this), faction.Name, deposed.getName(), heir.getName());
         TranslateHelper.LogEventOnly(content, core);
         this.RecordHistory(directContent: content, actorId: heir.id);
         deposed.RecordPersonalHistory(content, relatedActorId: heir.id);

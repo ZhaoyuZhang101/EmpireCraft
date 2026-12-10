@@ -489,7 +489,7 @@ public static partial class CourtSystem
             memorial.roll = -1f;
             memorial.decider_name = "";
         }
-        string who = decider.Alive ? decider.Name : ModernWording.Get(empire, "court_decider_" + role);
+        string who = decider.Alive ? decider.Name : CourtCustoms.Text("court_decider_" + role, empire);
         // 三省六部：皇帝画敕后门下省审核，门下侍中所属派系反对时可能封驳，奏议退回重议(只封驳一次；神力直批不受封驳)
         if (decision == "approve" && godDecision == null && !memorial.reviewed &&
             CouncilKind(empire) == CourtCouncilKind.ThreeDepartments)
@@ -598,7 +598,7 @@ public static partial class CourtSystem
             memorial.shelved_once = true;
             memorial.stage = 3;
             memorial.stage_time = World.world.getCurWorldTime();
-            Log(state, "court_log_shelved", ModernWording.Get(empire, "court_decider_emperor"), IssueName(claim.type, empire));
+            Log(state, "court_log_shelved", CourtCustoms.Text("court_decider_emperor", empire), IssueName(claim.type, empire));
             return true;
         }
         Decide(empire, state, memorial, claim, proposer, World.world.getCurWorldTime(), decision);
