@@ -332,8 +332,11 @@ public static class People
         }
         person.traits ??= new List<string>();
         person.traits.Clear();
-        foreach (ActorTrait trait in actor.getTraits())
-            if (trait?.id != null) person.traits.Add(trait.id);
+        // 没走构造的实体(特质集还是空引用)不读特质，以前在这里整条同步报错
+        IReadOnlyCollection<ActorTrait> traits = actor.getTraits();
+        if (traits != null)
+            foreach (ActorTrait trait in traits)
+                if (trait?.id != null) person.traits.Add(trait.id);
         person.religion = data.religion;
         person.culture = data.culture;
         person.subspecies = actor.subspecies?.id ?? data.subspecies;
