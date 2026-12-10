@@ -5939,7 +5939,7 @@ function wardrobeSheet(){
 //     点城、点国家在底下的条子里看是谁、能办什么。
 var FOG=254,WATER=253,WILD=252,NOCITY=65535,NOLAND=255,mv={z:1,x:0,y:0,set:false};
 var armies=null,terr=null,terrBusy=0,terrStopAt=0,sel=null,aim=false,hits=[],armyAt=0;
-var LAYERS=["pol","dj"],layer=store("ec_layer"),COVER=.35,UNCOVER=.27,CITY_PX=7,showArmy=store("ec_army")!=="0",aimView=null;
+var LAYERS=["pol","dj"],layer=store("ec_layer"),KID_PX=150,KID_PX_OFF=120,CITY_PX=7,showArmy=store("ec_army")!=="0",aimView=null;
 if(LAYERS.indexOf(layer)<0)layer="pol";
 function rleBin(bin,n){
   var out=new Uint8Array(n),at=0;
@@ -6060,6 +6060,11 @@ function applyLayer(){
     });
   }
   map.nodes=nodes;map.tops=tops;map.zLeaf=zl;map.openKey=null;map.off=null;
+  // 各家整片地有几块(连下级一起)：展开按"下一级一家在屏幕上多大"定，见 openTree
+  var area=new Float64Array(nodes.length);
+  for(var q=0;q<zl.length;q++)if(zl[q]>=0)area[zl[q]]++;
+  for(var qi=nodes.length-1;qi>=0;qi--){var qp=nodes[qi].parent;if(qp>=0)area[qp]+=area[qi]}
+  map.area=area;
 }
 // 按眼下的远近定哪几家展开了：shown[叶] 是这片叶眼下按哪一家上色、标名(自己或上头某一级)，cityOpen[叶] 是拉近到叶、该标城了；
 // front 是该标名字的那几家。展开的变了，底图按新的颜色重画
@@ -6087,8 +6092,12 @@ function openTree(x,y,w,h,kc){
   // 上面几级(天下、帝国)只按看得见的部分占屏幕几成展开，窗口多大都照这个比例；"拉近到城"只作用在叶(国、行政区)上。
   // 以前拉近到城那一档连上面几级也一并打开：窗口大的时候帝国还没占满三成五，放大就越过行政区直接到了城(用户 2026-11-18
   // "窗口太大的话，我放大就逃过行政区直接显示城市了""为什么不检测窗口大小")
+  // 展开只看远近(用户 2026-12-11 "为什么我往左边就显示省份""镜头向右就消失了")：以前按这一家看得见的部分占屏幕几成，
+  // 同一远近平移一下占比就变、行政区忽隐忽现。现在看下一级平均一家拉近后边长几点，够标名(KID_PX)才展开，缩到 KID_PX_OFF 以下收起
+  var area=map.area;
+  function kidSide(id){var k=nodes[id].kids.length;return k?Math.sqrt(area[id]/k)*kc:0}
   function walk(id,s){
-    var o=nodes[id],leaf=!o.kids.length,open=leaf?cityZoom:vis[id]>=total*(was[id]?UNCOVER:COVER);
+    var o=nodes[id],leaf=!o.kids.length,open=leaf?cityZoom:kidSide(id)>=(was[id]?KID_PX_OFF:KID_PX);
     was[id]=open?1:0;
     if(s<0&&!open){s=id;front.push(id)}
     if(!o.kids.length){shown[id]=s>=0?s:id;city[id]=s<0?1:0;return}
