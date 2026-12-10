@@ -66,6 +66,7 @@ H7 = ["huaxia"] * 7
 REGIONS = {
     "guanzhong": H7, "longxi": H7, "hanzhong": H7, "bashu": H7, "hedong": H7, "henan": H7, "hebei": H7, "youyan": H7,
     "qilu": H7, "huaisi": H7, "jingchu": H7, "jiangdong": H7, "jiangxi": H7,
+    "daliang": H7, "suiyang": H7, "zhongshan": H7, "zoulu": H7, "xiang": H7,
     "hexi": ["tengri", "huaxia", "huaxia", "huaxia", "buddhism", "buddhism", "huaxia"],
     "nanzhong": ["animism", "animism", "animism", "animism", "buddhism", "buddhism", "huaxia"],
     "liaodong": ["huaxia", "huaxia", "huaxia", "huaxia", "buddhism", "huaxia", "huaxia"],

@@ -2629,7 +2629,7 @@ public static class WorldMapScenario
             {
                 // 近代：剧本写了共和的先改现代政体，写了君主国、立宪的记为剧本君主国(见 ScenarioModernPolitics)
                 ScenarioModernPolitics.BeforeEmpire(polity.kingdom, polity.data);
-                // 挂都城所在的帝国法理(蜀汉挂漢、孙吴挂吴、唐挂秦、宋挂吴、金挂晋)；时代文件点名的优先
+                // 挂都城所在的帝国法理(蜀汉挂蜀、孙吴挂吴、宋挂吴、明挂吴)；时代文件点名的优先
                 if (!_coreById.TryGetValue(polity.data.core ?? "", out EmpireCore core) && polity.capital != null)
                     _coreByRegion.TryGetValue(polity.capital.region.id, out core);
                 Empire.ScriptedFoundingName = polity.name;

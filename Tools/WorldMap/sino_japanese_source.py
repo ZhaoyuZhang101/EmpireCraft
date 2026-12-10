@@ -40,7 +40,7 @@ NEW_CITIES = [
     {"id": "dehua", "zh": "德化", "en": "Dehua", "x": 114.01, "y": 41.9, "r": "monan", "k": 2, "from": 1923},
     {"id": "yanan", "zh": "延安", "en": "Yan'an", "x": 109.49, "y": 36.6, "r": "guanzhong", "k": 2, "from": 1639},
     {"id": "yichang", "zh": "宜昌", "en": "Yichang", "x": 111.29, "y": 30.69, "r": "jingchu", "k": 3, "from": 1639},
-    {"id": "hengyang", "zh": "衡阳", "en": "Hengyang", "x": 112.57, "y": 26.9, "r": "jingchu", "k": 3, "from": 1639},
+    {"id": "hengyang", "zh": "衡阳", "en": "Hengyang", "x": 112.57, "y": 26.9, "r": "xiang", "k": 3, "from": 1639},
     {"id": "liuzhou", "zh": "柳州", "en": "Liuzhou", "x": 109.41, "y": 24.33, "r": "guangxi", "k": 3, "from": 1639},
     {"id": "hongkong", "zh": "香港", "en": "Hong Kong", "x": 114.17, "y": 22.28, "r": "lingnan", "k": 2, "from": 1841},
     {"id": "dalian", "zh": "大连", "en": "Dalian", "x": 121.6, "y": 38.91, "r": "liaodong", "k": 2, "from": 1898},
@@ -155,8 +155,8 @@ RANKS = {
 # ---------------------------------------------------------------- 文化、科技、制度
 
 # 地区本时代的文化：中国本部(含东北、热河)写现代中国；新疆照旧
-CHINA_REGIONS = ["guanzhong", "longxi", "hexi", "hanzhong", "bashu", "nanzhong", "hedong", "henan", "hebei", "youyan", "liaodong",
-                 "qilu", "huaisi", "jingchu", "jiangdong", "jiangxi", "minyue", "lingnan", "guangxi", "qiongya", "manchuria", "taiwan"]
+CHINA_REGIONS = ["guanzhong", "longxi", "hexi", "hanzhong", "bashu", "nanzhong", "hedong", "henan", "daliang", "suiyang", "hebei", "zhongshan", "youyan", "liaodong",
+                 "qilu", "zoulu", "huaisi", "jingchu", "xiang", "jiangdong", "jiangxi", "minyue", "lingnan", "guangxi", "qiongya", "manchuria", "taiwan"]
 CULTURE = {region: "China" for region in CHINA_REGIONS}
 CULTURE.update({
     "hetao": "China", "jiaozhi": "India", "champa": "India", "bohemia": "Slavonic", "crimea": "Slavonic", "pontic": "Slavonic",
@@ -228,7 +228,7 @@ def M(regime, ideology="", party=None, one=False, parties=None):
 
 ROC = polity(
     "roc", "中华民国", "Republic of China", "China", "nanjing",
-    r=["jiangdong", "huaisi", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "henan", "guanzhong", "hanzhong", "longxi"],
+    r=["jiangdong", "huaisi", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "xiang", "henan", "daliang", "suiyang", "guanzhong", "hanzhong", "longxi"],
     cities=["guiyang", "shanghai", "xian", "baoji"], title=T("委员长", "Generalissimo"), emp=True, old_capital="beijing",
     modern=M("republic", "Centrism", ("中国国民党", "Kuomintang"), one=True),
     ruler=person("蒋|Chiang", "中正|Chung-cheng", 49),
@@ -267,14 +267,14 @@ WARLORDS = [
     polity("jinsui", "晋系军阀", "Shanxi Clique", "China", "taiyuan", r=["hedong"], cities=["baotou", "hohhot"],
            of="roc", autonomy=True, ruler=person("阎|Yan", "锡山|Xishan", 54),
            famous=[famous("傅|Fu", "作义|Zuoyi", 42, "general", 1, "hohhot")]),
-    polity("jicha", "西北军", "Northwest Army", "China", "beijing", r=["hebei"],
+    polity("jicha", "西北军", "Northwest Army", "China", "beijing", r=["hebei", "zhongshan"],
            cities=["beijing", "tianjin", "zhuozhou", "zhangjiakou"], of="roc", autonomy=True,
            ruler=person("宋|Song", "哲元|Zheyuan", 52),
            famous=[famous("张|Zhang", "自忠|Zizhong", 46, "general", 2, "tianjin"),
                    famous("佟|Tong", "麟阁|Linge", 45, "general", 0, "beijing"),
                    famous("赵|Zhao", "登禹|Dengyu", 39, "general", 0, "general"),
                    famous("冯|Feng", "治安|Zhi'an", 41, "general", 0, "general")]),
-    polity("shandong", "鲁系军阀", "Shandong Clique", "China", "jinan", r=["qilu"], of="roc", autonomy=True,
+    polity("shandong", "鲁系军阀", "Shandong Clique", "China", "jinan", r=["qilu", "zoulu"], of="roc", autonomy=True,
            ruler=person("韩|Han", "复榘|Fuju", 47)),
     polity("sichuan", "川系军阀", "Sichuan Clique", "China", "chengdu", r=["bashu"], of="roc", autonomy=True,
            ruler=person("刘|Liu", "湘|Xiang", 47),
