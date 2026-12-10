@@ -86,6 +86,10 @@ public static class WesternTitles
         return !universal || EmperorCount(founder) >= MaxEmperors;
     }
 
+    // 这一国眼下称帝会不会只称王(筹备称帝的谋划名与说明用)：封建制国家开国没有加冕、不兼两国，都只称王
+    public static bool WouldFoundAsKingdom(Kingdom kingdom) =>
+        kingdom?.GetRegime()?.type == RegimeType.Feudalism && (!FeudalCore(kingdom) || StyledAsKingdom(kingdom));
+
     // 称王说法的键：king 为真且有 key_king 就用它(建国、继位、同盟不服等文字里的"称帝"改"称王")
     public static string KingKey(string key, bool king) => king && LM.Has(key + "_king") ? key + "_king" : key;
 

@@ -444,6 +444,12 @@ namespace EmpireCraft.Scripts.AI
             {
                 // 只由王国 AI 点名发起(见 EmpireCraftKingdomBehCheckEmpire)
                 Possible = ctx => false,
+                // 西方封建制国家开国只称王(见 WesternTitles)：谋划名写"称王"
+                Begin = ctx =>
+                {
+                    if (WesternTitles.WouldFoundAsKingdom(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_king");
+                    return true;
+                },
                 // 上帝强制也要本文化已推行称帝制度(见 EmpireFormationService.HasImperialRule)
                 Forcible = ctx => !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(ctx.Realm) &&
                                   EmpireFormationService.HasImperialRule(ctx.Realm),
@@ -451,6 +457,18 @@ namespace EmpireCraft.Scripts.AI
                 Continue = ctx => ctx.RulesRealm && EmpireFormationService.ShouldContinuePreparation(ctx.Realm),
                 Execute = ctx => ByRuler(ctx, BecomeEmpireAndStartEnfeoff)
             });
+#if !EC_SERVER
+            // 谋划说明：西方封建制国家写"筹备称王"
+            PlotAsset becomeEmpire = AssetManager.plots_library.get("become_empire");
+            PlotDescription genericDescription = becomeEmpire.get_formatted_description;
+            becomeEmpire.get_formatted_description = plot =>
+            {
+                Kingdom realm = plot?.getAuthor()?.kingdom ??
+                                (plot?.data != null ? World.world.kingdoms.get(plot.data.id_initiator_kingdom) : null);
+                if (!WesternTitles.WouldFoundAsKingdom(realm)) return genericDescription?.Invoke(plot) ?? "";
+                return LM.Get("plot_become_empire_info_king").Replace("$initiator_kingdom$", realm.name ?? "");
+            };
+#endif
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
                 id = "usurp_imperial_legitimacy",

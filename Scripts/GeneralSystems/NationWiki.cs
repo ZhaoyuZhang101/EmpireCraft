@@ -127,7 +127,7 @@ public static class NationWiki
         if (!string.IsNullOrWhiteSpace(founder)) lead.Add(string.Format(LM.Get("nation_wiki_lead_founded_by"), startText, founder));
         else if (!string.IsNullOrWhiteSpace(startText)) lead.Add(string.Format(LM.Get("nation_wiki_lead_founded"), startText));
         if (empire != null && kingdom?.data != null && proclaimed > 0d && Date.getYear(proclaimed) > Date.getYear(founded))
-            lead.Add(string.Format(LM.Get("nation_wiki_lead_empire"), Year(proclaimed), article.Title));
+            lead.Add(string.Format(LM.Get(WesternTitles.KingKey("nation_wiki_lead_empire", WesternTitles.StyledAsKingdom(empire))), Year(proclaimed), article.Title));
         if (rulers > 0)
             lead.Add(string.Format(LM.Get(fallen != null ? "nation_wiki_lead_rulers_fallen" : "nation_wiki_lead_rulers_alive"), years, rulers));
         if (peak > 0)
@@ -168,7 +168,7 @@ public static class NationWiki
             founding.Paragraphs.Add(string.Format(LM.Get("nation_wiki_founding_cities"), first.initial_cities.Count,
                 string.Join(LM.Get("nation_wiki_list_sep"), first.initial_cities.Take(6))));
         if (empire != null && proclaimed > 0d)
-            founding.Paragraphs.Add(string.Format(LM.Get("nation_wiki_lead_empire"), Year(proclaimed), article.Title));
+            founding.Paragraphs.Add(string.Format(LM.Get(WesternTitles.KingKey("nation_wiki_lead_empire", WesternTitles.StyledAsKingdom(empire))), Year(proclaimed), article.Title));
         double foundingEnd = start >= 0d ? start + FoundingYears * YearTime : double.MaxValue;
         AddEvents(founding, told.Where(e => e.kind == WorldChronicle.Realm && e.t <= foundingEnd), FoundingEvents, oldest: true);
 
