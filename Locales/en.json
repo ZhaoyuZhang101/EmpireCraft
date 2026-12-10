@@ -15453,6 +15453,7 @@
   "plot_become_empire_king": "Proclaim Kingdom",
   "plot_become_empire_info_king": "$initiator_kingdom$ prepares to proclaim a kingdom",
   "nation_wiki_lead_empire_king": "Its ruler proclaimed the kingdom of {1} in {0}.",
+  "nation_wiki_lead_fall_remnant_king": "In {0} its royal line was broken; its remnant became {1}.",
   "west_king_title": "King",
   "west_emperor_proclaimed": "{0}, holding {1} kingdoms, is crowned Emperor",
   "west_emperor_lapsed": "{0} has held fewer than two kingdoms for {2} years; the imperial title lapses and it is a kingdom again",

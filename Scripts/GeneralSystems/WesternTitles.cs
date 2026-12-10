@@ -90,6 +90,16 @@ public static class WesternTitles
     public static bool WouldFoundAsKingdom(Kingdom kingdom) =>
         kingdom?.GetRegime()?.type == RegimeType.Feudalism && (!FeudalCore(kingdom) || StyledAsKingdom(kingdom));
 
+    // 亡国那一刻是不是只称王(记进亡国记录，国史条目用)：中央国已被灭的按它留下的等级
+    public static bool StyledAtFall(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.data == null) return false;
+        if (FeudalCore(core)) return StyledAsKingdom(core);
+        var data = core.GetOrCreate();
+        return core.GetRegime()?.type == RegimeType.Feudalism && data.west_rank_known && data.west_rank < RankEmperor;
+    }
+
     // 称王说法的键：king 为真且有 key_king 就用它(建国、继位、同盟不服等文字里的"称帝"改"称王")
     public static string KingKey(string key, bool king) => king && LM.Has(key + "_king") ? key + "_king" : key;
 

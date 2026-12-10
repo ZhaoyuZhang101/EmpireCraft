@@ -15452,6 +15452,7 @@
   "plot_become_empire_king": "稱王",
   "plot_become_empire_info_king": "$initiator_kingdom$籌備稱王",
   "nation_wiki_lead_empire_king": "{0}稱王，號{1}。",
+  "nation_wiki_lead_fall_remnant_king": "{0}王統中絕，餘部為{1}。",
   "west_king_title": "國王",
   "west_emperor_proclaimed": "{0}兼有{1}個王國，加冕稱帝",
   "west_emperor_lapsed": "{0}兼有的王國不足兩個已滿{2}年，帝號不再，復稱王國",

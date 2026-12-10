@@ -25,6 +25,8 @@ public class FallenEmpireRecord
     public string remnant { get; set; } = "";
     // 旗帜沿革(中央国挂过的旗，见 KingdomFlagSystem)；旧档、没有生成旗的为空
     public List<EmpireCraft.Scripts.Data.FlagEntry> flags { get; set; }
+    // 西方封建制只称王、不称帝(见 WesternTitles)：国史条目写王国、称王；旧档没有，按帝国
+    public bool styled_king { get; set; }
 }
 
 public static class FallenEmpireRecords
@@ -77,6 +79,14 @@ public static class FallenEmpireRecords
             last_ruler = ruler
         };
         if (known) NoteEnd(empire, record);
+        try
+        {
+            record.styled_king = EmpireCraft.Scripts.GeneralSystems.WesternTitles.StyledAtFall(empire);
+        }
+        catch (Exception)
+        {
+            // 取不到等级就按帝国
+        }
         try
         {
             record.flags = EmpireCraft.Scripts.GeneralSystems.KingdomFlagSystem.HistoryCopy(empire.CoreKingdom);
