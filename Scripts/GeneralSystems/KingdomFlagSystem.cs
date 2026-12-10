@@ -78,6 +78,14 @@ public static class KingdomFlagSystem
 
     // 挂谁的旗(用户 2026-12-01 选"有君主的挂自己的")：帝国里的郡县、行省、总督府这类朝廷派官的直辖行政区挂中央的；
     // 诸侯、封国、藩、附庸王国有自己的君主，挂自己的(以前帝国名下一律挂中央那一面，分封制下满图同一面旗)
+    // 旗上写的国号：帝国取核心国号(GetEmpireName，不带东吴、后汉这类方位前缀和朝、国后缀)，王国取国名
+    private static string GlyphName(Kingdom realm)
+    {
+        string name = realm.GetEmpire()?.GetEmpireName();
+        if (string.IsNullOrWhiteSpace(name)) name = realm.GetKingdomName();
+        return string.IsNullOrWhiteSpace(name) ? realm.data.name ?? "" : name;
+    }
+
     private static Kingdom FlagRealm(Kingdom kingdom)
     {
         Kingdom core = kingdom?.GetEmpire()?.CoreKingdom;
@@ -101,7 +109,7 @@ public static class KingdomFlagSystem
         bool newDynasty = UpdateDynasty(realm, state, accession && realm == kingdom, previousHouse);
         FlagSpec spec = new()
         {
-            Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = realm.data.name ?? "", Virtue = state.virtue, Shift = state.shift,
+            Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = GlyphName(realm), Virtue = state.virtue, Shift = state.shift,
         };
         if (ModernStability.IsModern(kingdom))
         {
