@@ -114,6 +114,11 @@ public class UnitWindowPatch: GamePatch
             SimpleWindowTab simpleWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
             simpleWindowTab.Setup("specific_clan", __instance.scroll_window, action:(_) => ShowSpecificClan(__instance.actor), sprite:SpriteTextureLoader.getSprite("ui/specificClanIcon"));
         }
+#if !EC_SERVER
+        // 特质栏的按钮垫内凹小格(同人物概览的特质格，见 TraitButtonInset)；特质编辑器不动
+        foreach (ActorTraitsContainer container in __instance.GetComponentsInChildren<ActorTraitsContainer>(true))
+            TraitButtonInset.Attach(container._grid);
+#endif
     }
 
     private static void ShowSpecificClan(Actor actor)
