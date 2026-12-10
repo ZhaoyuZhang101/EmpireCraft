@@ -1460,7 +1460,8 @@ pz_open:"Peace table",pz_title:"Peace · {0}",pz_gone:"This war is no longer at 
 cl_ov:"Overview",cl_members:"Members",cl_chron:"Chronicle",cl_tree:"Family tree",cl_bio:"Biography",cl_home:"Back to myself",cl_center:"Center the family tree here",cl_more:"{0} more not listed",cl_more_ev:"{0} earlier entries",cl_none:"This person has no family record.",cl_full:"Full screen",cl_tap:"Tap anyone to switch to them; the tree recenters, so you can climb to the ancestors."}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 var lang=/^zh/i.test(navigator.language||"")?(/tw|hk|hant/i.test(navigator.language)?"ch":"cz"):"en";
-function t(key){var s=(T[lang]||T.en)[key];if(s==null)s=T.en[key]||key;for(var i=1;i<arguments.length;i++)s=s.split("{"+(i-1)+"}").join(arguments[i]);return s}
+// 朝会的字各文化线说法不同(见 TerminalHost.Session 的 words)：本朝另有说法的先用它
+function t(key){var W=state&&state.session&&state.session.words,s=W&&W[key]!=null?W[key]:(T[lang]||T.en)[key];if(s==null)s=T.en[key]||key;for(var i=1;i<arguments.length;i++)s=s.split("{"+(i-1)+"}").join(arguments[i]);return s}
 function $(id){return document.getElementById(id)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function applyLang(){document.documentElement.lang=lang==="en"?"en":"zh";var n=document.querySelectorAll("[data-t]");for(var i=0;i<n.length;i++)n[i].textContent=t(n[i].getAttribute("data-t"))}
@@ -3515,7 +3516,8 @@ function issueSheet(x){
     x.predict.forEach(function(p){var d=el("div"),a=el("span");a.appendChild(ic(icons[p.choice],14));a.appendChild(document.createTextNode(" "+t("ss_c_"+p.choice)));d.appendChild(a);d.appendChild(el("span",null,p.text));pr.appendChild(d)});
     box.appendChild(pr);
     var row=el("div","s-seals");
-    [["approve","g"],["reject",""],["shelve","y"],["refer",null]].forEach(function(c){
+    var ok=(state.session&&state.session.choices)||null;
+    [["approve","g"],["reject",""],["shelve","y"],["refer",null]].filter(function(c){return !ok||ok.indexOf(c[0])>=0}).forEach(function(c){
       var on=sArmed===c[0],b;
       if(c[1]===null){b=el("button","act"+(on?" armed":""),t("ss_refer"));b.style.margin="0"}
       else b=el("button","x-seal wide"+(c[1]?" "+c[1]:"")+(on?" armed":""),t("ss_"+c[0]));

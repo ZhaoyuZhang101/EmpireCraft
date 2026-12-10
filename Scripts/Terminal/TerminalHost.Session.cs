@@ -21,7 +21,8 @@ namespace EmpireCraft.Scripts.Terminal;
 //     裁决立刻落到各派的圣眷、怨望上，再按实力把占比往前推一季(见 FactionStrengthSystem.Pull)，页面上看得见占比、温度怎么动、群臣怎么反应；
 //   · 扶与压：对一派首领召见、恩赏、倚重；申饬、罢官、抄家、赐死；另立新党(钦点一人为首领拉出一派)。
 //   · 朝局温度：各派怨望(按占比)与失衡合成，权臣坐大时直接落到"权臣当道"一段；只是读数，后果走游戏里已有的罢朝、权臣机制。
-// 数值都是我定的(用户没逐条定)，写在下面的常量里。皇帝亲自掌着时才有(王国没有朝堂)；朝会在宫里，裁决与扶压当场办
+// 数值都是我定的(用户没逐条定)，写在下面的常量里。皇帝亲自掌着时才有(王国没有朝堂)；朝会在宫里，裁决与扶压当场办。
+// 各文化线的说法与规则不同(多久一回、有没有交议、压的手段、抄没几成，见 CourtCustoms)：文字走 CW，手机页面自带的华夏原文由 words 换掉
 public static partial class TerminalHost
 {
     internal sealed class CourtSession
@@ -49,17 +50,44 @@ public static partial class TerminalHost
         public bool Shelved;
     }
 
-    private const int SessionMonths = 3, MaxSessionIssues = 3, ReferMonths = 6, QueueMonths = 24, VerdictShowMonths = 2, MaxSessionLog = 8;
+    private const int MaxSessionIssues = 3, QueueMonths = 24, VerdictShowMonths = 2, MaxSessionLog = 8;
     private const float ImpeachChance = 0.5f, ImpeachGrievance = 25f;
     private static readonly string[] SessionChoices = { "approve", "reject", "shelve", "refer" };
     private static readonly string[] RaiseActs = { "summon", "reward", "rely" };
-    private static readonly string[] PressActs = { "rebuke", "dismiss", "seize", "death" };
+    // 压的手段各文化不同(见 CourtCustom.Press)；这里是全部认得的
+    private static readonly string[] PressActs = { "rebuke", "dismiss", "seize", "death", "exile" };
     private static readonly Dictionary<string, string> SessionActIcons = new()
     {
         ["summon"] = "g_palace", ["reward"] = "k_treasury", ["rely"] = "i_chief",
-        ["rebuke"] = "g_law", ["dismiss"] = "i_office", ["seize"] = "tk_money", ["death"] = "i_dead"
+        ["rebuke"] = "g_law", ["dismiss"] = "i_office", ["seize"] = "tk_money", ["death"] = "i_dead", ["exile"] = "i_tour"
     };
-    private static readonly Dictionary<string, int> ActMonths = new() { ["summon"] = 3, ["rely"] = 12, ["seize"] = 12, ["death"] = 12 };
+    private static readonly Dictionary<string, int> ActMonths = new() { ["summon"] = 3, ["rely"] = 12, ["seize"] = 12, ["death"] = 12, ["exile"] = 12 };
+
+    // 朝堂文字按本朝文化(见 CourtCustoms)
+    private static string CW(Empire empire, string key) => CourtCustoms.Text(key, empire);
+
+    private static int ActWait(Empire empire, string kind) =>
+        kind == "seize" ? CourtCustoms.Of(empire).SeizeMonths : ActMonths.TryGetValue(kind, out int months) ? months : 0;
+
+    private static bool HasAct(Empire empire, string kind) => RaiseActs.Contains(kind) || CourtCustoms.Of(empire).Press.Contains(kind);
+
+    private static bool HasChoice(Empire empire, string choice) => SessionChoices.Contains(choice) && (choice != "refer" || CourtCustoms.HasRefer(empire));
+
+    // 手机页面上自带华夏原文的字(ss_*)：本文化另有说法的发过去换掉
+    private static readonly string[] PageWords =
+    {
+        "rs_session", "ss_temp", "ss_calm", "ss_strife", "ss_minister", "ss_auth", "ss_next", "ss_issues", "ss_none", "ss_queue", "ss_deferred",
+        "ss_log", "ss_found", "ss_found_note", "ss_found_pick", "ss_none_found", "ss_shelved", "ss_shelve", "ss_refer", "ss_approve", "ss_reject",
+        "ss_c_approve", "ss_c_reject", "ss_c_shelve", "ss_c_refer", "ss_favor", "ss_grievance", "ss_hall", "ss_court", "ss_after", "ss_sent", "ss_school"
+    };
+
+    private static JObject PageWordsOf(Empire empire)
+    {
+        var words = new JObject();
+        foreach (string word in PageWords)
+            if (CourtCustoms.Variant("terminal_" + word, empire) is string text) words[word] = text;
+        return words;
+    }
 
     // ───────── 每秒：开朝会、施行准了的诉求 ─────────
     private static void RunSession(Seat seat)
@@ -73,9 +101,9 @@ public static partial class TerminalHost
         if (session.Temp < 0f) session.Temp = Temperature(empire);
         if (session.Next != int.MinValue && now < session.Next) return;
         bool first = session.Next == int.MinValue;
-        session.Next = now + SessionMonths;
+        session.Next = now + CourtCustoms.Of(empire).SessionMonths;
         int added = OpenSession(empire, session);
-        if (!first && added > 0) Notify(seat, string.Format(LM.Get("terminal_session_open"), added), "court");
+        if (!first && added > 0) Notify(seat, string.Format(CW(empire, "terminal_session_open"), added), "court");
     }
 
     private static int OpenSession(Empire empire, CourtSession session)
@@ -174,15 +202,15 @@ public static partial class TerminalHost
         if (claim == null || now - since > QueueMonths)
         {
             session.Queue.RemoveAt(0);
-            Notify(seat, string.Format(LM.Get("terminal_session_queue_drop"), name), "court");
+            Notify(seat, string.Format(CW(empire, "terminal_session_queue_drop"), name), "court");
             return;
         }
         if (CourtSystem.State(empire)?.memorial != null || empire.RunningTemporaryFaction?.IsStarted() == true) return;
         session.Queue.RemoveAt(0);
         string blocked = ClaimTargetRules.Preview(() => CourtSystem.CannotGodPropose(empire, faction, claim));
         if (blocked == null && CourtSystem.GodPropose(empire, faction, claim) && CourtSystem.GodDecide(empire, "approve"))
-            Notify(seat, string.Format(LM.Get("terminal_session_enacted"), name), "court");
-        else Notify(seat, string.Format(LM.Get("terminal_session_queue_drop"), name), "court");
+            Notify(seat, string.Format(CW(empire, "terminal_session_enacted"), name), "court");
+        else Notify(seat, string.Format(CW(empire, "terminal_session_queue_drop"), name), "court");
     }
 
     // ───────── 朝局温度：0~33 君臣相得 / 33~66 党争 / 66~100 权臣当道 ─────────
@@ -264,7 +292,9 @@ public static partial class TerminalHost
             },
             ["next"] = Math.Max(0, session.Next - now), ["factions"] = list, ["issues"] = issues,
             ["deferred"] = session.Issues.Count(issue => issue.DeferTo > now), ["queue"] = session.Queue.Count,
-            ["log"] = new JArray(session.Log.Cast<object>().ToArray())
+            ["log"] = new JArray(session.Log.Cast<object>().ToArray()),
+            ["choices"] = new JArray(SessionChoices.Where(choice => HasChoice(empire, choice)).Cast<object>().ToArray()),
+            ["words"] = PageWordsOf(empire)
         };
         if (session.Verdict != null && now - session.VerdictMonth <= VerdictShowMonths)
             result["verdict"] = new JObject { ["text"] = session.Verdict, ["reactions"] = new JArray(session.Reactions.Cast<object>().ToArray()) };
@@ -282,7 +312,7 @@ public static partial class TerminalHost
         PersonView leader = proposer.GetLeaderPerson();
         PersonView accused = target?.GetLeaderPerson() ?? default;
         string title = claim != null ? TerminalIntel.Strip(CourtSystem.IssueName(claim.type, empire))
-            : string.Format(LM.Get("terminal_session_impeach_title"), accused.Alive ? accused.Name : TerminalIntel.Strip(target.Name ?? ""));
+            : string.Format(CW(empire, "terminal_session_impeach_title"), accused.Alive ? accused.Name : TerminalIntel.Strip(target.Name ?? ""));
         var stances = new JArray();
         float yes = 0f, wait = 0f, no = 0f;
         foreach (FixedFaction faction in factions)
@@ -299,23 +329,37 @@ public static partial class TerminalHost
             });
         }
         var predict = new JArray();
-        foreach (string choice in SessionChoices) predict.Add(new JObject { ["choice"] = choice, ["text"] = Predict(empire, issue, proposer, target, factions, choice) });
+        foreach (string choice in SessionChoices.Where(choice => HasChoice(empire, choice))) predict.Add(new JObject { ["choice"] = choice, ["text"] = Predict(empire, issue, proposer, target, factions, choice) });
         return new JObject
         {
             ["id"] = issue.Id, ["kind"] = issue.Kind, ["title"] = title, ["icon"] = claim != null ? ClaimIcon(claim.type) : "i_purge",
             ["proposer"] = TerminalIntel.Strip(proposer.Name ?? ""), ["ideo"] = IdeologyIcon(empire, proposer),
             ["leader"] = leader.Alive ? leader.Name : null, ["shelved"] = issue.Shelved,
-            ["note"] = claim != null ? string.Format(LM.Get("terminal_session_claim_note"), leader.Alive ? leader.Name : TerminalIntel.Strip(proposer.Name ?? ""), title)
-                : string.Format(LM.Get("terminal_session_impeach_note"), TerminalIntel.Strip(proposer.Name ?? ""), TerminalIntel.Strip(target.Name ?? "")),
+            ["note"] = claim != null ? string.Format(CW(empire, "terminal_session_claim_note"), leader.Alive ? leader.Name : TerminalIntel.Strip(proposer.Name ?? ""), title)
+                : string.Format(CW(empire, "terminal_session_impeach_note"), TerminalIntel.Strip(proposer.Name ?? ""), TerminalIntel.Strip(target.Name ?? "")),
             ["yes"] = Mathf.RoundToInt(yes), ["wait"] = Mathf.RoundToInt(wait), ["no"] = Mathf.RoundToInt(no),
             ["stances"] = stances, ["predict"] = predict
         };
     }
 
+    private static (float yes, float no) Tally(Empire empire, SessionIssue issue, List<FixedFaction> factions, FixedFaction proposer,
+        FixedFaction target, TemporaryFaction claim)
+    {
+        float yes = 0f, no = 0f;
+        foreach (FixedFaction faction in factions)
+        {
+            int stance = StanceOf(empire, issue, faction, proposer, target, claim).stance;
+            float share = Mathf.Max(0f, Convert.ToSingle(faction.CentralRatio));
+            if (stance > 0) yes += share;
+            else if (stance < 0) no += share;
+        }
+        return (yes, no);
+    }
+
     private static (int stance, string reason) StanceOf(Empire empire, SessionIssue issue, FixedFaction faction, FixedFaction proposer,
         FixedFaction target, TemporaryFaction claim)
     {
-        if (faction == proposer) return (1, LM.Get("terminal_session_own"));
+        if (faction == proposer) return (1, CW(empire, "terminal_session_own"));
         if (claim != null)
         {
             int level = CourtIssues.StanceLevel(faction, claim);
@@ -329,11 +373,11 @@ public static partial class TerminalHost
             return (level, reason ?? "");
         }
         string ally = CourtSystem.FactionState(empire, faction).ally;
-        if (faction == target) return (-1, LM.Get("terminal_session_accused"));
-        if (ally == target.GetID()) return (-1, LM.Get("terminal_session_ally_of_accused"));
-        if (ally == proposer.GetID()) return (1, LM.Get("terminal_session_ally_of_accuser"));
+        if (faction == target) return (-1, CW(empire, "terminal_session_accused"));
+        if (ally == target.GetID()) return (-1, CW(empire, "terminal_session_ally_of_accused"));
+        if (ally == proposer.GetID()) return (1, CW(empire, "terminal_session_ally_of_accuser"));
         float grievance = CourtSystem.FactionState(empire, faction).grievance;
-        return grievance >= 50f ? (1, LM.Get("terminal_session_discontent")) : (0, LM.Get("terminal_session_watch"));
+        return grievance >= 50f ? (1, CW(empire, "terminal_session_discontent")) : (0, CW(empire, "terminal_session_watch"));
     }
 
     private static string SafeFormat(string key, string arg)
@@ -353,6 +397,18 @@ public static partial class TerminalHost
     private static string Predict(Empire empire, SessionIssue issue, FixedFaction proposer, FixedFaction target, List<FixedFaction> factions,
         string choice)
     {
+        string text = PredictText(empire, issue, proposer, target, factions, choice);
+        if (CourtCustoms.Of(empire).Overrule > 1f && choice is "approve" or "reject")
+        {
+            (float yes, float no) = Tally(empire, issue, factions, proposer, target, issue.Kind == "claim" ? ClaimOf(proposer, issue.Claim) : null);
+            if (choice == "reject" && yes > no || choice == "approve" && no > yes) text += " · " + CW(empire, "terminal_session_p_overrule");
+        }
+        return text;
+    }
+
+    private static string PredictText(Empire empire, SessionIssue issue, FixedFaction proposer, FixedFaction target, List<FixedFaction> factions,
+        string choice)
+    {
         string p = TerminalIntel.Strip(proposer.Name ?? "");
         FixedFaction opponent = StrongestOpponent(empire, issue, proposer, target, factions);
         string o = opponent == null ? null : TerminalIntel.Strip(opponent.Name ?? "");
@@ -361,18 +417,18 @@ public static partial class TerminalHost
             string t = TerminalIntel.Strip(target.Name ?? "");
             return choice switch
             {
-                "approve" => string.Format(LM.Get("terminal_session_p_impeach_yes"), p, t),
-                "reject" => string.Format(LM.Get("terminal_session_p_impeach_no"), p, t),
-                "shelve" => string.Format(LM.Get("terminal_session_p_shelve"), p, t),
-                _ => LM.Get("terminal_session_p_refer")
+                "approve" => string.Format(CW(empire, "terminal_session_p_impeach_yes"), p, t),
+                "reject" => string.Format(CW(empire, "terminal_session_p_impeach_no"), p, t),
+                "shelve" => string.Format(CW(empire, "terminal_session_p_shelve"), p, t),
+                _ => CW(empire, "terminal_session_p_refer")
             };
         }
         return choice switch
         {
-            "approve" => o == null ? string.Format(LM.Get("terminal_session_p_yes_alone"), p) : string.Format(LM.Get("terminal_session_p_yes"), p, o),
-            "reject" => o == null ? string.Format(LM.Get("terminal_session_p_no_alone"), p) : string.Format(LM.Get("terminal_session_p_no"), p, o),
-            "shelve" => string.Format(LM.Get("terminal_session_p_shelve"), p, o ?? p),
-            _ => LM.Get("terminal_session_p_refer")
+            "approve" => o == null ? string.Format(CW(empire, "terminal_session_p_yes_alone"), p) : string.Format(CW(empire, "terminal_session_p_yes"), p, o),
+            "reject" => o == null ? string.Format(CW(empire, "terminal_session_p_no_alone"), p) : string.Format(CW(empire, "terminal_session_p_no"), p, o),
+            "shelve" => o == null ? string.Format(CW(empire, "terminal_session_p_shelve_alone"), p) : string.Format(CW(empire, "terminal_session_p_shelve"), p, o),
+            _ => CW(empire, "terminal_session_p_refer")
         };
     }
 
@@ -390,14 +446,14 @@ public static partial class TerminalHost
     {
         var acts = new JArray();
         string id = faction.GetID();
-        foreach (string kind in RaiseActs.Concat(PressActs))
+        foreach (string kind in RaiseActs.Concat(CourtCustoms.Of(empire).Press))
         {
             string off = ActBlocked(empire, faction, session, kind, now);
             acts.Add(new JObject
             {
-                ["kind"] = kind, ["label"] = LM.Get("terminal_session_act_" + kind), ["icon"] = SessionActIcons[kind],
+                ["kind"] = kind, ["label"] = CW(empire, "terminal_session_act_" + kind), ["icon"] = SessionActIcons[kind],
                 ["raise"] = RaiseActs.Contains(kind), ["cost"] = ActCost(empire, faction, kind), ["off"] = off,
-                ["effect"] = LM.Get("terminal_session_fx_" + kind)
+                ["effect"] = CW(empire, "terminal_session_fx_" + kind)
             });
         }
         return acts;
@@ -405,25 +461,26 @@ public static partial class TerminalHost
 
     private static string ActCost(Empire empire, FixedFaction faction, string kind) => kind switch
     {
-        "reward" => string.Format(LM.Get("court_act_cost"), CourtActions.RewardCost(empire)),
-        "seize" => string.Format(LM.Get("terminal_session_cost_seize"), Math.Max(0L, faction.GetLeaderPerson().Money)),
-        _ => LM.Get("terminal_session_cost_" + kind)
+        "reward" => string.Format(CW(empire, "court_act_cost"), CourtActions.RewardCost(empire)),
+        "seize" => string.Format(CW(empire, "terminal_session_cost_seize"), (long)(Math.Max(0L, faction.GetLeaderPerson().Money) * CourtCustoms.Of(empire).SeizeShare)),
+        _ => CW(empire, "terminal_session_cost_" + kind)
     };
 
     private static string ActBlocked(Empire empire, FixedFaction faction, CourtSession session, string kind, int now)
     {
         string id = faction.GetID();
         PersonView leader = faction.GetLeaderPerson();
-        if (!leader.Alive) return LM.Get("terminal_session_no_leader");
-        if (ActMonths.TryGetValue(kind, out int months) && session.Used.TryGetValue(id + ":" + kind, out int at) && now - at < months)
-            return string.Format(LM.Get("court_act_wait"), months - (now - at));
+        if (!leader.Alive) return CW(empire, "terminal_session_no_leader");
+        int months = ActWait(empire, kind);
+        if (months > 0 && session.Used.TryGetValue(id + ":" + kind, out int at) && now - at < months)
+            return string.Format(CW(empire, "court_act_wait"), months - (now - at));
         if (kind is "reward" or "rebuke" or "dismiss")
         {
             int wait = CourtActions.Wait(empire, id, kind);
-            if (wait > 0) return string.Format(LM.Get("court_act_wait"), wait);
+            if (wait > 0) return string.Format(CW(empire, "court_act_wait"), wait);
         }
-        if (kind == "dismiss" && CourtActions.LeaderOffices(empire, faction).Count == 0) return LM.Get("court_act_no_office");
-        if (kind == "death" && leader.Id == empire.EmperorPerson.Id) return LM.Get("terminal_session_no_leader");
+        if (kind == "dismiss" && CourtActions.LeaderOffices(empire, faction).Count == 0) return CW(empire, "court_act_no_office");
+        if (kind == "death" && leader.Id == empire.EmperorPerson.Id) return CW(empire, "terminal_session_no_leader");
         return null;
     }
 
@@ -533,7 +590,7 @@ public static partial class TerminalHost
         {
             ["name"] = leader.Alive ? leader.Name : TerminalIntel.Strip(faction.Name ?? ""), ["ideo"] = IdeologyIcon(empire, faction),
             ["look"] = leader.Alive ? Look(leader, empire.CoreKingdom) : null,
-            ["text"] = LM.Get(key), ["effect"] = effect, ["tone"] = tone
+            ["text"] = CW(empire, key), ["effect"] = effect, ["tone"] = tone
         });
     }
 
@@ -543,28 +600,32 @@ public static partial class TerminalHost
         float before = field == "favor" ? data.favor : data.grievance;
         CourtSystem.AdjustFaction(empire, faction, field, delta);
         float after = field == "favor" ? data.favor : data.grievance;
-        return string.Format(LM.Get("terminal_session_change_" + field), TerminalIntel.Strip(faction.Name ?? ""), Mathf.RoundToInt(before), Mathf.RoundToInt(after));
+        return string.Format(CW(empire, "terminal_session_change_" + field), TerminalIntel.Strip(faction.Name ?? ""), Mathf.RoundToInt(before), Mathf.RoundToInt(after));
     }
 
     private static void Verdict(Seat seat, Empire empire, string issueId, string choice)
     {
         CourtSession session = seat.Session;
         SessionIssue issue = session.Issues.FirstOrDefault(found => found.Id.ToString() == issueId);
-        if (issue == null || !SessionChoices.Contains(choice) || !IssueValid(empire, issue)) return;
+        if (issue == null || !HasChoice(empire, choice) || !IssueValid(empire, issue)) return;
         FixedFaction proposer = CourtSystem.FindFaction(empire, issue.Proposer);
         FixedFaction target = issue.Kind == "impeach" ? CourtSystem.FindFaction(empire, issue.Target) : null;
         List<FixedFaction> factions = CourtSystem.Factions(empire);
         FixedFaction opponent = StrongestOpponent(empire, issue, proposer, target, factions);
         TemporaryFaction claim = issue.Kind == "claim" ? ClaimOf(proposer, issue.Claim) : null;
         string title = claim != null ? TerminalIntel.Strip(CourtSystem.IssueName(claim.type, empire))
-            : string.Format(LM.Get("terminal_session_impeach_title"), target.GetLeaderPerson().Alive ? target.GetLeaderPerson().Name : TerminalIntel.Strip(target.Name ?? ""));
+            : string.Format(CW(empire, "terminal_session_impeach_title"), target.GetLeaderPerson().Alive ? target.GetLeaderPerson().Name : TerminalIntel.Strip(target.Name ?? ""));
         if (choice == "refer")
         {
-            issue.DeferTo = MonthNow() + ReferMonths;
-            Notify(seat, string.Format(LM.Get("terminal_session_v_refer"), title), "court");
+            issue.DeferTo = MonthNow() + CourtCustoms.Of(empire).ReferMonths;
+            Notify(seat, string.Format(CW(empire, "terminal_session_v_refer"), title), "court");
             return;
         }
         Snapshot(empire, session);
+        // 拂逆殿上多数：驳了多数赞成的、准了多数反对的，落下的怨望按本文化加倍(忽里勒台)
+        (float yes, float no) = Tally(empire, issue, factions, proposer, target, claim);
+        float overrule = CourtCustoms.Of(empire).Overrule;
+        float against = choice == "reject" && yes > no || choice == "approve" && no > yes ? overrule : 1f;
         switch (choice)
         {
             case "approve" when issue.Kind == "impeach":
@@ -572,7 +633,7 @@ public static partial class TerminalHost
                 string failed = CourtActions.DismissLeader(empire, target);
                 if (failed != null)
                 {
-                    Notify(seat, LM.Get(failed), "court");
+                    Notify(seat, CW(empire, failed), "court");
                     return;
                 }
                 React(empire, session, proposer, "terminal_session_r_win", Change(empire, proposer, "favor", 6f), "g");
@@ -586,12 +647,15 @@ public static partial class TerminalHost
                     CourtSystem.AdjustFaction(empire, faction, "favor", 3f);
                 foreach (FixedFaction faction in factions.Where(faction => faction != proposer && CourtIssues.StanceLevel(faction, claim) < 0))
                 {
-                    string change = Change(empire, faction, "grievance", 6f);
+                    string change = Change(empire, faction, "grievance", 6f * against);
                     if (faction == opponent) React(empire, session, faction, "terminal_session_r_sulk", change, "b");
                 }
                 break;
             case "reject":
-                React(empire, session, proposer, "terminal_session_r_rebuffed", Change(empire, proposer, "grievance", issue.Kind == "impeach" ? 8f : 10f), "b");
+                React(empire, session, proposer, "terminal_session_r_rebuffed", Change(empire, proposer, "grievance", (issue.Kind == "impeach" ? 8f : 10f) * against), "b");
+                if (against > 1f)
+                    foreach (FixedFaction faction in factions.Where(faction => faction != proposer && StanceOf(empire, issue, faction, proposer, target, claim).stance > 0))
+                        CourtSystem.AdjustFaction(empire, faction, "grievance", 3f);
                 CourtSystem.AdjustFaction(empire, proposer, "favor", -3f);
                 if (opponent != null) React(empire, session, opponent, "terminal_session_r_relief", Change(empire, opponent, "favor", issue.Kind == "impeach" ? 4f : 5f), "g");
                 if (claim != null) CourtSystem.FactionState(empire, proposer).cooldowns[issue.Claim] = World.world.getCurWorldTime() + 12 * 5d;
@@ -609,8 +673,8 @@ public static partial class TerminalHost
                                                          CourtSystem.FactionState(empire, faction).grievance >= 30f)
             .OrderByDescending(faction => CourtSystem.FactionState(empire, faction).grievance).FirstOrDefault();
         if (plotter != null && opponent != null && choice == "approve" && string.IsNullOrEmpty(CourtSystem.FactionState(empire, plotter).ally))
-            React(empire, session, plotter, "terminal_session_r_plot", string.Format(LM.Get("terminal_session_plot_with"), TerminalIntel.Strip(opponent.Name ?? "")), "a");
-        string verdict = string.Format(LM.Get("terminal_session_v_" + choice), title);
+            React(empire, session, plotter, "terminal_session_r_plot", string.Format(CW(empire, "terminal_session_plot_with"), TerminalIntel.Strip(opponent.Name ?? "")), "a");
+        string verdict = string.Format(CW(empire, "terminal_session_v_" + choice), title);
         Settle(empire, session, verdict);
         Notify(seat, verdict, "court");
     }
@@ -619,7 +683,7 @@ public static partial class TerminalHost
     {
         CourtSession session = seat.Session;
         FixedFaction faction = CourtSystem.FindFaction(empire, factionId);
-        if (faction == null || !RaiseActs.Contains(kind) && !PressActs.Contains(kind)) return;
+        if (faction == null || !HasAct(empire, kind)) return;
         int now = MonthNow();
         string off = ActBlocked(empire, faction, session, kind, now);
         if (off != null)
@@ -656,43 +720,60 @@ public static partial class TerminalHost
                 break;
             case "seize":
             {
+                CourtCustom custom = CourtCustoms.Of(empire);
                 long money = Math.Max(0L, leader.Money);
-                int taken = (int)Math.Min(int.MaxValue, money * 8 / 10);
+                int taken = (int)Math.Min(int.MaxValue, (long)(money * custom.SeizeShare));
                 if (taken > 0)
                 {
                     leader.AddMoney(-taken);
                     empire.CoreKingdom.AddMoney(taken);
                 }
-                CourtSystem.AdjustFaction(empire, faction, "capital", -15f);
+                CourtSystem.AdjustFaction(empire, faction, "capital", -custom.SeizeCapital);
                 CourtSystem.AdjustFaction(empire, faction, "favor", -12f);
                 React(empire, session, faction, "terminal_session_r_seize", Change(empire, faction, "grievance", 20f), "b");
-                foreach (FixedFaction other in others) CourtSystem.AdjustFaction(empire, other, "grievance", 2f);
+                if (custom.SeizeOthers > 0f)
+                    foreach (FixedFaction other in others) CourtSystem.AdjustFaction(empire, other, "grievance", custom.SeizeOthers);
                 break;
             }
             case "death":
             {
                 PersonView emperor = empire.EmperorPerson;
-                string cause = string.Format(LM.Get("terminal_session_death_cause"), emperor.Alive ? emperor.Name : "");
+                string cause = string.Format(CW(empire, "terminal_session_death_cause"), emperor.Alive ? emperor.Name : "");
                 if (leader.Body != null) BiographySystem.Kill(leader.Body, cause, emperor, executed: true);
                 else if (leader.Identity != null && leader.Identity.is_virtual) VirtualGenealogySystem.Kill(leader.Identity, cause, true, emperor, executed: true);
                 else failed = "court_act_fail";
                 if (failed == null)
                 {
                     CourtSystem.AdjustFaction(empire, faction, "favor", -20f);
-                    React(empire, session, faction, "terminal_session_r_death", Change(empire, faction, "grievance", 30f), "b");
-                    foreach (FixedFaction other in others) CourtSystem.AdjustFaction(empire, other, "grievance", 5f);
+                    CourtCustom custom = CourtCustoms.Of(empire);
+                    React(empire, session, faction, "terminal_session_r_death", Change(empire, faction, "grievance", custom.DeathGrievance), "b");
+                    foreach (FixedFaction other in others) CourtSystem.AdjustFaction(empire, other, "grievance", custom.DeathOthers);
                 }
+                break;
+            }
+            case "exile":
+            {
+                // 放逐(不杀)：罢去官职、逐出本派，一派失了首领
+                foreach (OfficeObject office in CourtActions.LeaderOffices(empire, faction)) office.RemoveActor();
+                FactionPeople.Dismiss(leader);
+                faction.RemoveMember(leader.Id);
+                FactionPeople.Leave(leader);
+                FactionPeople.Bio(leader, string.Format(CW(empire, "terminal_session_exile_bio"), empire.EmperorPerson.Alive ? empire.EmperorPerson.Name : ""));
+                CourtSystem.AdjustFaction(empire, faction, "capital", -20f);
+                CourtSystem.AdjustFaction(empire, faction, "favor", -10f);
+                React(empire, session, faction, "terminal_session_r_exile", Change(empire, faction, "grievance", 18f), "b");
+                foreach (FixedFaction other in others) CourtSystem.AdjustFaction(empire, other, "grievance", 2f);
                 break;
             }
         }
         if (failed != null)
         {
             session.PrevShares = null;
-            Notify(seat, LM.Get(failed), "court");
+            Notify(seat, CW(empire, failed), "court");
             return;
         }
-        if (ActMonths.ContainsKey(kind)) session.Used[factionId + ":" + kind] = now;
-        string verdict = string.Format(LM.Get("terminal_session_a_" + kind), name, TerminalIntel.Strip(faction.Name ?? ""));
+        if (ActWait(empire, kind) > 0) session.Used[factionId + ":" + kind] = now;
+        string verdict = string.Format(CW(empire, "terminal_session_a_" + kind), name, TerminalIntel.Strip(faction.Name ?? ""));
         Settle(empire, session, verdict);
         Notify(seat, verdict, "court");
     }
@@ -709,12 +790,12 @@ public static partial class TerminalHost
         if (created == null)
         {
             session.PrevShares = null;
-            Notify(seat, LM.Get("court_act_fail"), "court");
+            Notify(seat, CW(empire, "court_act_fail"), "court");
             return;
         }
         CourtSystem.AdjustFaction(empire, created, "favor", 70f);
         React(empire, session, created, "terminal_session_r_found", TerminalIntel.Strip(created.Name ?? ""), "g");
-        string verdict = string.Format(LM.Get("terminal_session_a_found"), person.Name, TerminalIntel.Strip(created.Name ?? ""));
+        string verdict = string.Format(CW(empire, "terminal_session_a_found"), person.Name, TerminalIntel.Strip(created.Name ?? ""));
         Settle(empire, session, verdict);
         Notify(seat, verdict, "court");
     }

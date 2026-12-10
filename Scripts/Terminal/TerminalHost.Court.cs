@@ -16,7 +16,7 @@ namespace EmpireCraft.Scripts.Terminal;
 // 手机上的朝局(用户 2026-11-15 "我在手机端也看不到派系和权臣等""也没法与他们互动""毕竟朝堂博弈也得有")：
 //   · 看：各派占比、首领、圣眷、怨望、资本、掣肘、盟友、今年的动作；权臣是谁、到了哪一步、削权的天平；罢朝危机几年了；
 //   · 做(见 CourtActions，照政令一个月后办)：恩赏、申饬、罢其首领；安抚权臣、削权。
-// 本朝的事，君主看得见(不受眼界遮掩)；只有帝国的皇帝亲自掌着时才有(王国没有朝堂)
+// 本朝的事，君主看得见(不受眼界遮掩)；只有帝国的皇帝亲自掌着时才有(王国没有朝堂)。文字按本朝文化(CW，见 CourtCustoms)
 public static partial class TerminalHost
 {
     private static readonly string[] FactionActs = { "reward", "rebuke", "dismiss" };
@@ -41,11 +41,11 @@ public static partial class TerminalHost
         if (factions.Count == 0 && !ministerPerson.Alive) return null;
         var cards = new List<JObject>();
 
-        JObject power = XCard(LM.Get("terminal_court_power_card"), "g_court");
+        JObject power = XCard(CW(empire, "terminal_court_power_card"), "g_court");
         int crisis = CourtSystem.State(empire)?.crisis_years ?? 0;
         if (crisis > 0)
         {
-            power["tag"] = string.Format(LM.Get("court_lbl_crisis"), crisis);
+            power["tag"] = string.Format(CW(empire, "court_lbl_crisis"), crisis);
             power["tagTone"] = "b";
         }
         var parts = new List<(string, float, string)>();
@@ -56,27 +56,27 @@ public static partial class TerminalHost
             parts.Add((TerminalIntel.Strip(factions[index].Name ?? ""), ratio, FactionColors[index % FactionColors.Length]));
             total += ratio;
         }
-        if (total < 100f) parts.Add((LM.Get("terminal_court_unaligned"), 100f - total, "k"));
+        if (total < 100f) parts.Add((CW(empire, "terminal_court_unaligned"), 100f - total, "k"));
         power.XAdd(XStack(parts));
         int authority = Authority(empire.CoreKingdom);
         power.XAdd(XGauge(LM.Get("terminal_policy_authority"), authority, 100f, authority.ToString(), "i", "k_mandate"));
         float imbalance = FactionBalanceSystem.Imbalance(empire);
         if (imbalance >= 1f)
-            power.XAdd(XGauge(LM.Get("terminal_court_imbalance"), imbalance, 100f, Mathf.RoundToInt(imbalance).ToString(), imbalance >= 60f ? "b" : null, null, 60f));
+            power.XAdd(XGauge(CW(empire, "terminal_court_imbalance"), imbalance, 100f, Mathf.RoundToInt(imbalance).ToString(), imbalance >= 60f ? "b" : null, null, 60f));
         float decay = DynasticCycleSystem.GetPressure(empire);
         if (decay >= 1f)
-            power.XAdd(XGauge(LM.Get("terminal_court_decay"), decay, 100f, Mathf.RoundToInt(decay).ToString(), "b"));
+            power.XAdd(XGauge(CW(empire, "terminal_court_decay"), decay, 100f, Mathf.RoundToInt(decay).ToString(), "b"));
         cards.Add(power);
 
         if (ministerPerson.Alive && !actionable)
         {
-            JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
+            JObject card = XCard(CW(empire, "court_lbl_minister"), "x_minister", "b");
             float progress = Convert.ToSingle(empire.data.powerful_minister_progress);
             card.XAdd(new JObject
             {
                 ["t"] = "who", ["look"] = Look(ministerPerson, empire.CoreKingdom), ["pid"] = Pid(ministerPerson), ["name"] = ministerPerson.Name,
                 ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b", ["tone"] = "b",
-                ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
+                ["bars"] = new JArray(new JObject { ["label"] = CW(empire, "terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
                 ["note"] = TerminalIntel.Strip(empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · ")
             });
             cards.Add(card);
@@ -84,7 +84,7 @@ public static partial class TerminalHost
         else if (actionable)
         {
             PersonView minister = CourtSystem.MinisterPerson(empire);
-            JObject card = XCard(LM.Get("court_lbl_minister"), "x_minister", "b");
+            JObject card = XCard(CW(empire, "court_lbl_minister"), "x_minister", "b");
             var weights = new List<ScaleWeight>();
             float ratio = CourtActions.CurbScale(empire, weights);
             FixedFaction side = CourtActions.MinisterFaction(empire, minister);
@@ -95,24 +95,24 @@ public static partial class TerminalHost
                 ["t"] = "who", ["look"] = Look(minister, empire.CoreKingdom), ["pid"] = Pid(minister), ["name"] = minister.Name,
                 ["sub"] = side == null ? null : TerminalIntel.Strip(side.Name ?? ""), ["tag"] = Mathf.RoundToInt(progress) + "%", ["tagTone"] = "b",
                 ["tone"] = "b",
-                ["bars"] = new JArray(new JObject { ["label"] = LM.Get("terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
+                ["bars"] = new JArray(new JObject { ["label"] = CW(empire, "terminal_court_minister_progress"), ["v"] = Mathf.RoundToInt(progress), ["tone"] = "b" }),
                 ["note"] = TerminalIntel.Strip(empire.GetPowerfulMinisterStatusText() ?? "").Replace("\n", " · ") + " · " +
                            string.Format(LM.Get("decision_scale_ratio"), ratio),
                 ["chips"] = new JArray(
-                    XChip("minister:appease", LM.Get("court_act_appease"), "x_wealth", string.Format(LM.Get("court_act_cost"), CourtActions.AppeaseCost(empire)),
-                        appeaseWait > 0 ? string.Format(LM.Get("court_act_wait"), appeaseWait) : null, "g"),
-                    XChip("minister:curb", LM.Get("court_act_curb"), "g_law",
-                        string.Format(LM.Get(ratio >= CourtActions.CurbHigh ? "court_curb_dismiss" : ratio >= 1f ? "court_curb_ok" : "court_curb_fail"), ratio) +
+                    XChip("minister:appease", CW(empire, "court_act_appease"), "x_wealth", string.Format(CW(empire, "court_act_cost"), CourtActions.AppeaseCost(empire)),
+                        appeaseWait > 0 ? string.Format(CW(empire, "court_act_wait"), appeaseWait) : null, "g"),
+                    XChip("minister:curb", CW(empire, "court_act_curb"), "g_law",
+                        string.Format(CW(empire, ratio >= CourtActions.CurbHigh ? "court_curb_dismiss" : ratio >= 1f ? "court_curb_ok" : "court_curb_fail"), ratio) +
                         " " + string.Join("、", WeightsJson(weights, true).Concat(WeightsJson(weights, false)).Select(token => token.ToString())),
-                        curbWait > 0 ? string.Format(LM.Get("court_act_wait"), curbWait) : null, "b"))
+                        curbWait > 0 ? string.Format(CW(empire, "court_act_wait"), curbWait) : null, "b"))
             });
             cards.Add(card);
         }
 
         if (factions.Count > 0)
         {
-            JObject card = XCard(LM.Get("terminal_court_factions_card"), "g_staff");
-            card["note"] = LM.Get("terminal_court_factions_note");
+            JObject card = XCard(CW(empire, "terminal_court_factions_card"), "g_staff");
+            card["note"] = CW(empire, "terminal_court_factions_note");
             foreach (FixedFaction faction in factions.Take(MaxCourtFactions))
             {
                 CourtFactionState state = CourtSystem.FactionState(empire, faction);
@@ -124,33 +124,33 @@ public static partial class TerminalHost
                 foreach (string kind in FactionActs)
                 {
                     int wait = CourtActions.Wait(empire, id, kind);
-                    chips.Add(XChip("faction:" + id + ":" + kind, LM.Get("court_act_" + kind), FactionActIcons[kind],
-                        kind == "reward" ? string.Format(LM.Get("court_act_cost"), CourtActions.RewardCost(empire)) : LM.Get("terminal_court_" + kind + "_tip"),
-                        wait > 0 ? string.Format(LM.Get("court_act_wait"), wait)
-                        : kind == "dismiss" && CourtActions.LeaderOffices(empire, faction).Count == 0 ? LM.Get("court_act_no_office") : null,
+                    chips.Add(XChip("faction:" + id + ":" + kind, CW(empire, "court_act_" + kind), FactionActIcons[kind],
+                        kind == "reward" ? string.Format(CW(empire, "court_act_cost"), CourtActions.RewardCost(empire)) : CW(empire, "terminal_court_" + kind + "_tip"),
+                        wait > 0 ? string.Format(CW(empire, "court_act_wait"), wait)
+                        : kind == "dismiss" && CourtActions.LeaderOffices(empire, faction).Count == 0 ? CW(empire, "court_act_no_office") : null,
                         kind == "reward" ? "g" : kind == "dismiss" ? "b" : null));
                 }
-                var notes = new List<string> { LM.Get("court_lbl_capital") + " " + Mathf.RoundToInt(state.capital) };
-                if (state.obstruction > 0f) notes.Add(LM.Get("court_lbl_obstruction") + " " + Mathf.RoundToInt(state.obstruction * 100f) + "%");
+                var notes = new List<string> { CW(empire, "court_lbl_capital") + " " + Mathf.RoundToInt(state.capital) };
+                if (state.obstruction > 0f) notes.Add(CW(empire, "court_lbl_obstruction") + " " + Mathf.RoundToInt(state.obstruction * 100f) + "%");
                 FixedFaction ally = string.IsNullOrEmpty(state.ally) ? null : CourtSystem.FindFaction(empire, state.ally);
-                if (ally != null) notes.Add(LM.Get("court_lbl_ally") + " " + TerminalIntel.Strip(ally.Name ?? ""));
+                if (ally != null) notes.Add(CW(empire, "court_lbl_ally") + " " + TerminalIntel.Strip(ally.Name ?? ""));
                 if (!string.IsNullOrEmpty(state.last_action))
-                    notes.Add(LM.Has("court_action_" + state.last_action) ? LM.Get("court_action_" + state.last_action) : state.last_action);
+                    notes.Add(LM.Has("court_action_" + state.last_action) ? CW(empire, "court_action_" + state.last_action) : state.last_action);
                 card.XAdd(new JObject
                 {
                     ["t"] = "who", ["look"] = alive ? Look(leader, empire.CoreKingdom) : null, ["pid"] = alive ? Pid(leader) : null, ["icon"] = "g_court",
-                    ["name"] = TerminalIntel.Strip(faction.Name ?? ""), ["sub"] = alive ? LM.Get("court_lbl_leader") + " " + leader.Name : null,
+                    ["name"] = TerminalIntel.Strip(faction.Name ?? ""), ["sub"] = alive ? CW(empire, "court_lbl_leader") + " " + leader.Name : null,
                     ["tag"] = Mathf.RoundToInt(Convert.ToSingle(faction.CentralRatio)) + "%", ["tagTone"] = "o",
                     ["tone"] = state.grievance >= 60f ? "b" : null,
                     ["bars"] = new JArray(
-                        new JObject { ["label"] = LM.Get("court_lbl_favor"), ["v"] = Mathf.RoundToInt(state.favor), ["tone"] = "g" },
-                        new JObject { ["label"] = LM.Get("court_lbl_grievance"), ["v"] = Mathf.RoundToInt(state.grievance), ["tone"] = "b", ["mark"] = 60 }),
+                        new JObject { ["label"] = CW(empire, "court_lbl_favor"), ["v"] = Mathf.RoundToInt(state.favor), ["tone"] = "g" },
+                        new JObject { ["label"] = CW(empire, "court_lbl_grievance"), ["v"] = Mathf.RoundToInt(state.grievance), ["tone"] = "b", ["mark"] = 60 }),
                     ["note"] = string.Join(" · ", notes), ["chips"] = chips
                 });
             }
             cards.Add(card);
         }
-        return XPanelOf(LM.Get("court_card_title"), cards);
+        return XPanelOf(CW(empire, "court_card_title"), cards);
     }
 
     // 政令：下到这里记一道命令(一个月后办)；认不得的返回 false
@@ -166,7 +166,7 @@ public static partial class TerminalHost
             if (faction == null) return false;
             made.Kind = "faction";
             made.Arg = parts[1] + ":" + parts[2];
-            made.Text = string.Format(LM.Get("terminal_order_faction_" + parts[2]), TerminalIntel.Strip(faction.Name ?? ""));
+            made.Text = string.Format(CW(empire, "terminal_order_faction_" + parts[2]), TerminalIntel.Strip(faction.Name ?? ""));
             return true;
         }
         if (id == "minister:appease" || id == "minister:curb")
@@ -178,7 +178,7 @@ public static partial class TerminalHost
             made.Arg = id.Substring(9);
             made.Target = minister.Id;
             made.Extra = (minister.Identity?.id ?? empire.data.powerful_minister_identity_id).ToString();
-            made.Text = string.Format(LM.Get("terminal_order_minister_" + made.Arg), minister.Name);
+            made.Text = string.Format(CW(empire, "terminal_order_minister_" + made.Arg), minister.Name);
             return true;
         }
         return false;
@@ -194,7 +194,7 @@ public static partial class TerminalHost
         {
             string[] parts = order.Arg.Split(':');
             FixedFaction faction = parts.Length == 2 ? CourtSystem.FindFaction(empire, parts[0]) : null;
-            if (faction == null) return LM.Get("court_act_fail");
+            if (faction == null) return CW(empire, "court_act_fail");
             failed = parts[1] switch
             {
                 "reward" => CourtActions.Reward(empire, faction),
@@ -202,20 +202,20 @@ public static partial class TerminalHost
                 "dismiss" => CourtActions.DismissLeader(empire, faction),
                 _ => "court_act_fail"
             };
-            return failed == null ? null : LM.Get(failed);
+            return failed == null ? null : CW(empire, failed);
         }
         // 还是下令时那位权臣：编号对得上，或族谱身份对得上(待办期间落成换了编号，见 Empire.ResolvePowerfulMinister)
         PersonView current = CourtSystem.MinisterPerson(empire);
         bool same = current.Alive && (current.Id == order.Target ||
                                       long.TryParse(order.Extra, out long identityId) && identityId > 0 &&
                                       (current.Identity?.id == identityId || empire.data.powerful_minister_identity_id == identityId));
-        if (!same) return LM.Get("court_act_no_minister");
+        if (!same) return CW(empire, "court_act_no_minister");
         if (order.Arg == "appease") failed = CourtActions.Appease(empire);
         else
         {
             failed = CourtActions.Curb(empire, out bool dismissed);
-            if (failed == null && dismissed) order.Note = LM.Get("court_curb_dismissed");
+            if (failed == null && dismissed) order.Note = CW(empire, "court_curb_dismissed");
         }
-        return failed == null ? null : LM.Get(failed);
+        return failed == null ? null : CW(empire, failed);
     }
 }
