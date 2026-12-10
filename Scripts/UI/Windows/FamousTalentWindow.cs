@@ -264,10 +264,18 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
             (LM.Get("talent_metric_fame"), Mathf.RoundToInt(record.fame).ToString(), WideKit.Gold),
             (LM.Get("talent_metric_age"), Age(record).ToString(), WideKit.Value),
             (LM.Get("talent_metric_years"), $"{Mathf.Max(0, Date.getYearsSince(record.founded_at))}{LM.Get("Year")}", WideKit.Cyan));
+        // 名将名臣的特质格(按档位，悬停出原版说明) + 特质属性
         string effect = FamousTalentSystem.EffectLine(record);
+        float inner = width - 12f, tile = WideKit.InlineTraitTile;
+        var traitRow = card.BeginHoriGroup(new Vector2(inner, tile + 2f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 1, 1));
+        traitRow.AddTraitTile(TraitOf(record), tile);
         if (!string.IsNullOrEmpty(effect))
-            card.AddTextIntoVertLayout(effect.ColorString(WideKit.Green), true, TextAnchor.MiddleLeft,
-                new Vector2(width - 12f, 10f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+        {
+            var text = traitRow.AddTextIntoHoriLayout(effect.ColorString(WideKit.Green), true, TextAnchor.MiddleLeft,
+                new Vector2(inner - tile - 3f, tile));
+            text.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            HoverMarqueeText.Attach(text);
+        }
         if (open != null) UIHelper.MakeClickable(card.gameObject, open);
     }
 
@@ -281,12 +289,16 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
             string line = string.Format(LM.Get("talent_fallen_line"), FamousTalentSystem.TitleText(record),
                 RealmName(record), HistoryDateFormatter.GetYear(record.died_at), record.died_age,
                 FamousTalentSystem.FallName(record.fall), Mathf.RoundToInt(record.fame));
-            card.AddListRow(PageWidth, index++, Icon(record.kind == TalentKind.General
-                    ? "iconTalentGeneralFamous" : "iconTalentMinisterFamous"),
+            // 行尾按档位的特质格(悬停出原版说明)
+            card.AddListRow(PageWidth, index++, null,
                 $"{record.name} {FamousTalentSystem.RankName(record.rank)}", line, null,
-                FamousTalentSystem.RankHex(record.rank), 70f);
+                FamousTalentSystem.RankHex(record.rank), 70f, new[] { TraitOf(record) });
         }
     }
+
+    // 档位对应的名将名臣特质(没定档的按第一档)
+    private static string TraitOf(TalentRecord record) =>
+        FamousTalentSystem.TraitOf(record.kind, record.rank == TalentRank.None ? TalentRank.Fine : record.rank);
 
     private static int Age(TalentRecord record)
     {

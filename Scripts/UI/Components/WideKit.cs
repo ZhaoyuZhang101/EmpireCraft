@@ -275,13 +275,15 @@ public static class WideKit
 
     // 列表行：隔行垫底，图标 + 标题(定宽) + 说明(其余宽度，过长悬停滚动)，可点
     public static AutoHoriLayoutGroup AddListRow(this AutoVertLayoutGroup card, float cardWidth, int index, Sprite icon,
-        string title, string detail, UnityAction action = null, string titleHex = Soft, float titleWidth = 100f)
+        string title, string detail, UnityAction action = null, string titleHex = Soft, float titleWidth = 100f,
+        IReadOnlyList<string> traits = null)
     {
         float inner = cardWidth - CardPadding;
         var row = card.BeginHoriGroup(new Vector2(inner, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
         if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, 15f));
         UIHelper.AddLayoutIcon(row.transform, icon, 10f);
-        float used = 6f + (icon != null ? 13f : 0f);
+        // 行尾的特质格(科名、名将名臣等，见 AddTraitTile)：先给它们留出宽度
+        float used = 6f + (icon != null ? 13f : 0f) + (traits?.Count ?? 0) * (InlineTraitTile + 3f);
         var name = row.AddTextIntoHoriLayout((title ?? "").ColorString(titleHex), true, TextAnchor.MiddleLeft,
             new Vector2(titleWidth, 13f));
         name.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
@@ -293,6 +295,8 @@ public static class WideKit
             text.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             HoverMarqueeText.Attach(text);
         }
+        if (traits != null)
+            foreach (string trait in traits) row.AddTraitTile(trait, InlineTraitTile);
         if (action != null) UIHelper.MakeClickable(row.gameObject, action);
         return row;
     }
@@ -1200,6 +1204,8 @@ public static class WideKit
     // 原版特质格(用户 2026-12-11 定，示意图 Tasks/ui-mockups/person-trait-icons.png)：内凹小格里放原版人物窗口的特质按钮
     // (ActorTraitButton，28×28 缩到格子大小)，图标、悬停说明、加成数值都是原版那套。按钮不参与排版，格子定大小
     private const float TraitButtonSize = 28f;
+    // 文字行里(列表行、名字旁)的特质格边长
+    public const float InlineTraitTile = 12f;
 
     public static void AddTraitTile(this AutoHoriLayoutGroup row, string traitId, float size = 16f)
     {

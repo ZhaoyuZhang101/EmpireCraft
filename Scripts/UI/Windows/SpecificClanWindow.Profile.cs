@@ -94,6 +94,14 @@ public partial class SpecificClanWindow
             room -= width;
             head.AddTag(text, hex);
         }
+        // 名将名臣、科名用特质格(悬停出原版说明)，放在小标后面
+        foreach (string trait in BadgeTraits(person, view))
+        {
+            float width = WideKit.InlineTraitTile + 3f;
+            if (width > room) break;
+            room -= width;
+            head.AddTraitTile(trait, WideKit.InlineTraitTile);
+        }
         var detail = lines.AddTextIntoVertLayout(ProfileLine(person, view).ColorString(WideKit.Soft), true, TextAnchor.MiddleLeft,
             new Vector2(textWidth, 10f));
         detail.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
@@ -136,11 +144,31 @@ public partial class SpecificClanWindow
         Kingdom realm = view.Kingdom;
         if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person))
             tags.Add((LM.Get("clan_profile_heir"), WideKit.Gold));
-        TalentRecord talent = FamousTalentSystem.OfActorId(person.actor_id);
-        if (talent != null) tags.Add((FamousTalentSystem.KindName(talent.kind), FamousTalentSystem.KindHex(talent.kind)));
-        string exam = ExamName(person, view);
-        if (!string.IsNullOrEmpty(exam)) tags.Add((exam, WideKit.Orange));
         return tags;
+    }
+
+    // 名字旁、世系行尾的特质格：名将名臣(按档位)、最高科名。宗族窗各页共用
+    internal static List<string> BadgeTraits(PersonalClanIdentity person, PersonView view)
+    {
+        var traits = new List<string>();
+        TalentRecord talent = person != null && person.actor_id > 0 ? FamousTalentSystem.OfActorId(person.actor_id) : null;
+        if (talent != null && talent.rank != TalentRank.None) traits.Add(FamousTalentSystem.TraitOf(talent.kind, talent.rank));
+        string exam = person != null ? ExamTrait(person, view) : null;
+        if (exam != null) traits.Add(exam);
+        return traits;
+    }
+
+    // 最高科名的特质编号(进士 > 贡士 > 举人)
+    private static string ExamTrait(PersonalClanIdentity person, PersonView view)
+    {
+        foreach (string id in ExamTraits)
+        {
+            bool has = view.Body != null
+                ? view.Body.hasTrait(id)
+                : view.HasTrait(id) || (person.educationLevel ?? "").Contains("trait_" + id);
+            if (has && AssetManager.traits?.get(id) != null) return id;
+        }
+        return null;
     }
 
     // 一行身份：生卒 · 性别 · 籍贯 · 现居某城(某国)

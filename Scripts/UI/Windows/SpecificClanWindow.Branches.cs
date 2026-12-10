@@ -235,8 +235,9 @@ public partial class SpecificClanWindow
             int generation = LineGeneration(person, founder, _line.IndexOf(person) + 1);
             string title = string.Format(LM.Get("clan_lineage_generation"), generation, person.name);
             PersonalClanIdentity target = person;
+            // 名将名臣、科名在行尾用特质格(见 BadgeTraits)，名号里不再写科名
             card.AddListRow(PageWidth, index++, null, title, LineDetail(person), () => Focus(target, Page.Biography),
-                person.is_alive ? WideKit.Gold : WideKit.Soft, 96f);
+                person.is_alive ? WideKit.Gold : WideKit.Soft, 96f, BadgeTraits(person, EmpireCraft.Scripts.GeneralSystems.PersonView.Of(person)));
             if (!splits.TryGetValue(person.id, out List<SpecificClan> branches)) continue;
             foreach (SpecificClan branch in branches)
             {
@@ -255,14 +256,13 @@ public partial class SpecificClanWindow
             ? person.generation - founder.generation + 1
             : fallback;
 
-    // 生卒 · 最高名号(谥号、王号、封号、爵位、官职、功名，取最先有的)
+    // 生卒 · 最高名号(谥号、王号、封号、爵位、官职，取最先有的；功名改在行尾画特质格)
     private static string LineDetail(PersonalClanIdentity person)
     {
         string rank = new[]
         {
             person.posthumous_name, person.prince_title, person.ownedTitleNames?.FirstOrDefault(),
-            UIHelper.LocalizeOrRaw(person.PeeragesLevel), person.fullOfficeName, person.officeName,
-            UIHelper.LocalizeOrRaw(person.educationLevel)
+            UIHelper.LocalizeOrRaw(person.PeeragesLevel), person.fullOfficeName, person.officeName
         }.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
         return string.IsNullOrEmpty(rank) ? Life(person) : Life(person) + " · " + rank;
     }

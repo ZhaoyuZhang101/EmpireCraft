@@ -90,17 +90,20 @@ public partial class SpecificClanWindow
         float textWidth = inner - 37f;
         var lines = row.BeginVertGroup(new Vector2(textWidth, 34f), pSpacing: 1, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(0, 0, 0, 0));
-        TalentRecord talent = FamousTalentSystem.OfActorId(person.actor_id);
-        string title = person.name.ColorString(person.is_alive ? WideKit.Gold : WideKit.Soft);
-        if (talent != null)
-            title += "  " + (FamousTalentSystem.KindName(talent.kind) + " · " + FamousTalentSystem.RankName(talent.rank))
-                .ColorString(FamousTalentSystem.KindHex(talent.kind));
-        // 在押的人名后标"在押"(详见下面的刑狱一栏)
-        if (person.is_alive && EmpireLawSystem.IsImprisoned(person))
-            title += "  " + LM.Get("law_person_imprisoned_tag").ColorString(WideKit.Orange);
-        var name = lines.AddTextIntoVertLayout(title, true, TextAnchor.MiddleLeft, new Vector2(textWidth, 15f));
+        // 姓名 + 名将名臣、科名的特质格(悬停出原版说明，见 BadgeTraits) + 在押
+        var head = lines.BeginHoriGroup(new Vector2(textWidth, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
+        List<string> badges = BadgeTraits(person, PersonView.Of(person));
+        bool imprisoned = person.is_alive && EmpireLawSystem.IsImprisoned(person);
+        string jail = imprisoned ? LM.Get("law_person_imprisoned_tag") : null;
+        float reserved = badges.Count * (WideKit.InlineTraitTile + 3f) + (jail != null ? WideKit.TagWidth(jail) + 3f : 0f);
+        float nameWidth = Mathf.Max(20f, Mathf.Min(UIHelper.EstimateTextWidth(person.name ?? "", 11) + 4f, textWidth - reserved));
+        var name = head.AddTextIntoHoriLayout((person.name ?? "?").ColorString(person.is_alive ? WideKit.Gold : WideKit.Soft), true,
+            TextAnchor.MiddleLeft, new Vector2(nameWidth, 15f));
         name.UseFixedFontSize(11, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(name);
+        foreach (string trait in badges) head.AddTraitTile(trait, WideKit.InlineTraitTile);
+        // 在押的人名后标"在押"(详见下面的刑狱一栏)
+        if (jail != null) head.AddTag(jail, WideKit.Orange);
         string where = person.is_virtual ? person.birthplace : CityName(person);
         string peerage = UIHelper.LocalizeOrRaw(person.PeeragesLevel);
         string detail = string.Join(" · ", new[]

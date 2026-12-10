@@ -1036,6 +1036,10 @@ public static class EmpireCraftTooltipLibrary
             actor?.hasFamily() == true ? actor.family.data.name : identity?.familyName, "#8CE1FF");
         AddTooltipLine(pTooltip, "empirecraft_actor_parents", GetParentNames(identity), "#F1F1F1");
         AddTooltipLine(pTooltip, "empirecraft_actor_spouse", GetSpouseName(identity), "#FF9CB9");
+#if !EC_SERVER
+        // 底下一行特质格(没有实体的照人物表记的特质，见 TraitTooltipRow)
+        EmpireCraft.Scripts.UI.Components.TraitTooltipRow.Show(pTooltip, view.Exists ? view.Traits() : null);
+#endif
     }
 
     private static PersonalClanIdentity FindIdentityByActorId(long actorId)
