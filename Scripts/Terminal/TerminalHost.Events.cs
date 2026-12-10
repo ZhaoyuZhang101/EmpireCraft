@@ -54,7 +54,11 @@ public static partial class TerminalHost
         ["court_sijian"] = QingyiSystem.RemonstranceOptions,
         ["court_fuque"] = QingyiSystem.RemonstranceOptions,
         ["court_diary"] = QingyiSystem.DiaryOptions,
-        ["court_wenziyu"] = QingyiSystem.WenziyuOptions
+        ["court_wenziyu"] = QingyiSystem.WenziyuOptions,
+        ["court_zhishi"] = QingyiSystem.ZhishiOptions,
+        ["court_qifu"] = QingyiSystem.QifuOptions,
+        ["court_mizhe_open"] = QingyiSystem.MizheOpenOptions,
+        ["court_mizhe_leak"] = QingyiSystem.MizheLeakOptions
     };
 
     private static readonly Dictionary<string, string> EventIcons = new()
@@ -66,7 +70,8 @@ public static partial class TerminalHost
         ["record"] = "a_history", ["dismiss"] = "x_edify",
         ["duoqing"] = "x_minister", ["duoqing_rites"] = "x_temple", ["grant"] = "i_return", ["yield"] = "a_history", ["flog"] = "i_dead",
         ["shelve"] = "i_return", ["rewrite"] = "a_history", ["kill_historian"] = "i_dead", ["respect"] = "x_edify", ["purge"] = "g_law",
-        ["punish_one"] = "i_dead", ["drop_case"] = "i_return"
+        ["punish_one"] = "i_dead", ["drop_case"] = "i_return", ["keep"] = "x_minister", ["grant_gold"] = "k_treasury", ["retire"] = "i_return", ["recall"] = "i_title",
+        ["consult"] = "a_history", ["adopt"] = "g_spy", ["investigate"] = "g_law", ["abolish"] = "i_return", ["no_recall"] = "i_return", ["reject_mizhe"] = "i_return", ["let_be"] = "i_return"
     };
 
     private static int CityCount(Kingdom realm) => Math.Max(1, realm?.cities?.Count ?? 1);
@@ -77,6 +82,7 @@ public static partial class TerminalHost
         "silver" => 120 * CityCount(realm),
         "remit" => 160 * CityCount(realm),
         "envoy" => 60 * CityCount(realm),
+        "grant_gold" => 60 * CityCount(realm),
         "feast" => 80 * CityCount(realm),
         "survey" => 100 * CityCount(realm),
         "rites" => 60 * CityCount(realm),
@@ -372,6 +378,17 @@ public static partial class TerminalHost
             case "purge":
             case "punish_one":
             case "drop_case":
+            case "keep":
+            case "grant_gold":
+            case "retire":
+            case "recall":
+            case "consult":
+            case "adopt":
+            case "investigate":
+            case "abolish":
+            case "no_recall":
+            case "reject_mizhe":
+            case "let_be":
                 result = QingyiSystem.Resolve(realm.GetEmpire(), option, true) ?? LM.Get("terminal_event_r_gone");
                 break;
             default: // dismiss

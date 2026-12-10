@@ -143,6 +143,17 @@ public static class CourtPanel
         }
         if (state.chill_until > 0d && (World.world?.getCurWorldTime() ?? 0d) < state.chill_until)
             AddLine(card, inner, LM.Get("court_chill_line").ColorString("#E05A4F"), 6);
+        if (state.mizhe) AddLine(card, inner, LM.Get("court_mizhe_line").ColorString("#E0B85A"), 6);
+        // 致仕在籍的老臣
+        List<CourtRetiree> retirees = state.retirees?.Where(retiree => retiree != null && PersonView.Of(retiree.actor, retiree.kin).Alive).ToList();
+        if (retirees is { Count: > 0 })
+        {
+            SimpleText line = AddLine(card, inner, string.Format(LM.Get("court_retiree_line"), retirees.Count).ColorString("#C8C2B4"), 6);
+            UIHelper.AttachTextTooltip(line.gameObject, $"court_retirees_{empire.id}", LM.Get("court_retiree_title"),
+                string.Join("\n", retirees.Take(10).Select(retiree => string.Format(LM.Get("court_retiree_item"), retiree.name, retiree.office,
+                    CourtSystem.FindFaction(empire, retiree.faction)?.Name ?? "—"))));
+        }
+
 
         if (state.mourners == null || state.mourners.Count == 0) return;
         double now = World.world?.getCurWorldTime() ?? 0d;

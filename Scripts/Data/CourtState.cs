@@ -42,6 +42,22 @@ public sealed class CourtState
     public long diary_emperor = -1L;
     // 文字狱之后士林寒心到何时(世界时间)
     public double chill_until = -1d;
+    // 致仕在籍的老臣(起复用，见 QingyiSystem.Elders)
+    public List<CourtRetiree> retirees = new();
+    // 密折之制行用中
+    public bool mizhe;
+    public double mizhe_since = -1d;
+}
+
+public sealed class CourtRetiree
+{
+    public long actor = -1L;
+    public long kin = -1L;
+    public string name = "";
+    public string office = "";
+    public long office_id = -1L;
+    public string faction = "";
+    public double since = -1d;
 }
 
 public sealed class CourtDiaryEntry

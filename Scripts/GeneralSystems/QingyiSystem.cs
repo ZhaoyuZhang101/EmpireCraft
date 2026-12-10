@@ -66,6 +66,10 @@ public static partial class QingyiSystem
         "mourning" => MourningOptions,
         "diary" => DiaryOptions,
         "wenziyu" => WenziyuOptions,
+        "zhishi" => ZhishiOptions,
+        "qifu" => QifuOptions,
+        "mizhe_open" => MizheOpenOptions,
+        "mizhe_leak" => MizheLeakOptions,
         _ => RemonstranceOptions
     };
 
@@ -130,6 +134,8 @@ public static partial class QingyiSystem
         // 皇帝要观起居注、有人告发文字之过(一年至多起一件)
         if (state.affair == null) TryDiary(empire, state);
         if (state.affair == null) TryWenziyu(empire, state, factions);
+        // 老臣乞骸骨、起复致仕之臣、密折
+        ElderYearly(empire, state, factions);
     }
 
     #endregion
@@ -266,6 +272,7 @@ public static partial class QingyiSystem
             return person.Alive && OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office) && office.GetHolder().Id == person.Id;
         }
         if (affair.kind is "diary" or "wenziyu") return ValidMore(empire, affair);
+        if (ElderKind(affair.kind)) return ValidElder(empire, affair);
         CourtMemorial memorial = CourtSystem.State(empire)?.memorial;
         return memorial != null && memorial.decision == "remonstrance" && memorial.claim == affair.claim;
     }
@@ -281,18 +288,20 @@ public static partial class QingyiSystem
                 LM.Get(affair.mother ? "court_parent_mother" : "court_parent_father"), MourningMonths);
         }
         if (affair.kind is "diary" or "wenziyu") return DescribeMore(empire, affair);
+        if (ElderKind(affair.kind)) return DescribeElder(empire, affair);
         string faction = CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "";
         return string.Format(LM.Get("court_affair_" + affair.kind), affair.name, faction, IssueName(empire, affair.claim));
     }
 
     public static int Cost(Empire empire, string option) =>
-        option == "duoqing_rites" ? RitesPerCity * Math.Max(1, empire?.CoreKingdom?.cities?.Count ?? 1) : 0;
+        option is "duoqing_rites" or "grant_gold" ? RitesPerCity * Math.Max(1, empire?.CoreKingdom?.cities?.Count ?? 1) : 0;
 
     // 照皇帝性情、事情轻重自定
     private static string AiChoice(Empire empire, CourtAffair affair)
     {
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(empire);
         if (affair.kind is "diary" or "wenziyu") return AiChoiceMore(empire, affair, grade);
+        if (ElderKind(affair.kind)) return AiChoiceElder(empire, affair, grade);
         if (affair.kind == "mourning")
         {
             PersonView person = PersonView.Of(affair.actor, affair.kin);
@@ -323,6 +332,7 @@ public static partial class QingyiSystem
         LogService.LogInfo($"[EmpireCraft][清议] {empire.GetEmpireName()} {affair.kind} {affair.name} → {option}");
         PersonView person = PersonView.Of(affair.actor, affair.kin);
         if (affair.kind is "diary" or "wenziyu") return ResolveMore(empire, state, affair, person, option);
+        if (ElderKind(affair.kind)) return ResolveElder(empire, state, affair, person, option, paid);
         if (affair.kind == "mourning")
         {
             OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office);

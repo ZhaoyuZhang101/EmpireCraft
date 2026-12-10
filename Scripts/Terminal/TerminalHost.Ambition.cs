@@ -189,7 +189,7 @@ public static partial class TerminalHost
     }
 
     // 事件抉择记功过(见 TerminalHost.Events)
-    private static readonly HashSet<string> MeritChoices = new() { "grain", "silver", "remit", "envoy", "punish", "survey", "curb", "edict", "rites", "amnesty", "dismiss", "execute", "reinforce", "yield", "grant", "respect", "drop_case" };
+    private static readonly HashSet<string> MeritChoices = new() { "grain", "silver", "remit", "envoy", "punish", "survey", "curb", "edict", "rites", "amnesty", "dismiss", "execute", "reinforce", "yield", "grant", "respect", "drop_case", "recall", "consult" };
     private static readonly HashSet<string> FaultChoices = new() { "cover", "favor", "ignore", "flog", "duoqing", "rewrite", "kill_historian", "purge", "punish_one" };
     private static void EventMerit(Seat seat, string option, string kind, string text)
     {

@@ -90,12 +90,12 @@ public static partial class TerminalHost
     private const int GuardCost = 3, GuardHire = 150, TuntianCost = 1000, TuntianIncome = 30, PetitionCost = 3000;
 
     private static readonly string[] GeneralActs =
-        { "drill", "reward", "sortie", "tuntian", "memorial", "hostage", "eunuch", "petition", "seek_command", "skim", "raid", "rebel" };
+        { "drill", "reward", "sortie", "tuntian", "memorial", "hostage", "eunuch", "petition", "seek_command", "secret", "skim", "raid", "rebel" };
 
     private static readonly Dictionary<string, string> GeneralActIcons = new()
     {
         ["drill"] = "arm_infantry", ["reward"] = "k_treasury", ["sortie"] = "i_campaign", ["tuntian"] = "x_village", ["memorial"] = "g_palace",
-        ["hostage"] = "i_heir", ["eunuch"] = "x_minister", ["petition"] = "i_title", ["seek_command"] = "x_general", ["skim"] = "tk_money",
+        ["hostage"] = "i_heir", ["eunuch"] = "x_minister", ["petition"] = "i_title", ["seek_command"] = "x_general", ["secret"] = "g_spy", ["skim"] = "tk_money",
         ["raid"] = "g_spy", ["rebel"] = "k_army"
     };
 
@@ -493,6 +493,7 @@ public static partial class TerminalHost
             "seek_command" when record.favor < 45f => string.Format(LM.Get("terminal_prince_need_favor"), 45),
             "seek_command" when FreeCorps(me.Kingdom) == null => LM.Get("terminal_general_no_free"),
             "raid" when realm == null || !CorpsSystem.IsAtWar(realm) => LM.Get("terminal_prince_no_war"),
+            "secret" when !QingyiSystem.Mizhe(me.Kingdom?.GetEmpire()) => LM.Get("terminal_general_no_mizhe"),
             "rebel" when record.loyalty < 60f => LM.Get("terminal_general_need_loyalty"),
             "rebel" when CorpsSystem.Home(corps)?.kingdom != realm => LM.Get("terminal_general_no_base"),
             _ => null
@@ -597,6 +598,21 @@ public static partial class TerminalHost
                 else text = LM.Get("terminal_general_no_free");
                 break;
             }
+            case "secret":
+                // 上密折：绕过内阁直达御前；泄露了内阁与同僚生疑
+                if (QingyiSystem.GeneralMemorialLeaks())
+                {
+                    record.favor = Mathf.Min(100f, record.favor + 2f);
+                    record.suspicion = Mathf.Min(100f, record.suspicion + 8f);
+                    text = LM.Get("terminal_general_r_secret_leak");
+                }
+                else
+                {
+                    record.favor = Mathf.Min(100f, record.favor + 6f);
+                    record.suspicion = Mathf.Max(0f, record.suspicion - 12f);
+                    text = LM.Get("terminal_general_r_secret");
+                }
+                break;
             case "skim":
             {
                 int take = Mathf.Max(100, Mathf.RoundToInt(corps.strength * 0.05f));

@@ -1555,6 +1555,9 @@ public class PersonalClanIdentity
     // 丁忧守制到何时(世界时间，见 QingyiSystem)：守制期间不出仕
     public double mourning_until = -1d;
     public bool ShouldSerializemourning_until() => mourning_until > 0d;
+    // 致仕在籍(起复之前不再出仕，见 QingyiSystem.Elders)
+    public bool retired;
+    public bool ShouldSerializeretired() => retired;
     // 禁锢(本人与子孙不得出仕)：记在族谱上，人被并回人口、再落成都还在，子孙按族谱的父母往上查(见 OfficeBans)
     public List<long> banned_office_empires { get; set; }
     public List<long> banned_office_kingdoms { get; set; }
