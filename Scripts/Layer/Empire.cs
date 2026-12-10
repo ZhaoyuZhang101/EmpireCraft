@@ -2217,7 +2217,8 @@ public class Empire : MetaObject<EmpireData>
         if (empireData.dynasty_founder_actor_id <= 0) SetDynastyFounder(kingId, kingIdentity);
         RepairFoundingEmperorMarker();
         join(pKingdom, true, true);
-        RulerTraitSystem.OnCrowned(this, king);
+        // 按人授开国之号：君主改纯数据后开国之君多没有实体(king 为空)，以前传实体，没实体就什么都不授——开国雄主从此绝迹
+        RulerTraitSystem.OnCrowned(this, king != null ? PersonView.Of(king) : founder);
     }
 
     public bool IsFoundingEmperorHistory(EmpireCraftHistory history)

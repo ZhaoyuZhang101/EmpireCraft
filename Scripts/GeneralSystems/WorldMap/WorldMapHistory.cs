@@ -158,9 +158,10 @@ internal static class WorldMapHistory
         empire.SetFounder(founder.id, founder.identity_id);
         empire.SetDynastyFounder(founder.id, founder.identity_id);
         if (empire.data.currentHistory != null) empire.data.currentHistory.is_first = false;
-        Actor emperor = empire.EmperorBody;
-        if (emperor == null || emperor.isRekt() || !emperor.hasTrait(RulerTraitSystem.Founder)) return;
-        emperor.removeTrait(RulerTraitSystem.Founder);
+        // 按人(今上可能没有实体)
+        PersonView emperor = empire.EmperorPerson;
+        if (!emperor.Alive || !emperor.HasTrait(RulerTraitSystem.Founder)) return;
+        emperor.RemoveTrait(RulerTraitSystem.Founder);
         RulerTraitSystem.OnCrowned(empire, emperor);
     }
 

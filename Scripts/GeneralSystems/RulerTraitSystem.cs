@@ -75,7 +75,19 @@ public static class RulerTraitSystem
     {
         if (!IsMonarchy(empire) || !empire.HasEmperorPerson()) return;
         RulerQualitySystem.Assess(empire, empire.EmperorPerson);
+        // 本朝开国之君在位却没有开国之号的补上：纯数据君主建国时以前授不上(见 Empire.addFounder)，旧档里这样的开国之君照此补授
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.Alive && IsDynastyFounder(empire, emperor) && !emperor.HasTrait(Founder)) emperor.AddTrait(Founder);
         CheckRestorer(empire, empire.EmperorPerson);
+    }
+
+    // 是不是本朝开国之君：按人物编号，或按族谱身份(没有实体的人落成、并回会换编号)
+    private static bool IsDynastyFounder(Empire empire, PersonView person)
+    {
+        if (empire?.data == null || person.Id <= 0) return false;
+        if (person.Id == empire.data.dynasty_founder_actor_id) return true;
+        long identity = person.Identity?.id ?? -1L;
+        return identity > 0 && identity == empire.data.dynasty_founder_identity_id;
     }
 
     private static void CheckRestorer(Empire empire, Actor actor) => CheckRestorer(empire, PersonView.Of(actor));
