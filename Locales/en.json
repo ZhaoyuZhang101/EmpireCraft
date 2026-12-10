@@ -15394,5 +15394,8 @@
   "fief_layer_click": "Click to open the fief window",
   "west_king_title": "King",
   "west_emperor_proclaimed": "{0}, holding {1} kingdoms, is crowned Emperor",
-  "west_emperor_lapsed": "{0} has lost its kingdoms; the imperial title lapses and it is a kingdom again"
+  "west_emperor_lapsed": "{0} has held fewer than two kingdoms for {2} years; the imperial title lapses and it is a kingdom again",
+  "west_rank_king_few": "{0} holds only {1} kingdom(s) and is styled a kingdom: a Western realm needs two kingdoms to be an empire (and a coronation, if it follows the Papacy)",
+  "west_rank_high_king_uncrowned": "{0} holds {1} kingdoms but is not yet crowned, so it is styled High King: coronation makes it an empire",
+  "west_rank_high_king_cap": "{0} holds {1} kingdoms, but the West already has {2} emperors; it is styled High King for now"
 }

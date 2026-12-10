@@ -168,7 +168,8 @@ public static class WesternTitles
         if (universal) target = RankEmperor;
         else if (held >= 2) target = crowned || current >= RankEmperor ? RankEmperor : RankHighKing;
         else target = RankKing;
-        if (target == RankEmperor && current < RankEmperor && EmperorCount(core) >= MaxEmperors) target = RankHighKing;
+        bool capped = target == RankEmperor && current < RankEmperor && EmperorCount(core) >= MaxEmperors;
+        if (capped) target = RankHighKing;
 
         int next = current;
         if (initial || target > current)
@@ -198,13 +199,18 @@ public static class WesternTitles
         if (initial)
         {
             LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，定为{RankText(next)}");
+            // 头一回定级不到帝国(多是更新后旧档里的"帝国"、或新立的封建帝国)：给一条提示说明为什么只称王，
+            // 免得看着像皇帝没了、帝国散了(用户 2026-12-11 "改称王国时给一条事件提示，说明为什么降级")
+            if (next < RankEmperor)
+                Chronicle(empire, held < 2 ? "west_rank_king_few" : capped ? "west_rank_high_king_cap" : "west_rank_high_king_uncrowned",
+                    name, held.ToString(), MaxEmperors.ToString());
             return;
         }
         LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，由{RankText(before)}改为{RankText(next)}");
         if (next == RankEmperor)
             Chronicle(empire, "west_emperor_proclaimed", name, held.ToString());
         else if (before == RankEmperor)
-            Chronicle(empire, "west_emperor_lapsed", name);
+            Chronicle(empire, "west_emperor_lapsed", name, held.ToString(), GraceYears.ToString());
     }
 
     private static string RankText(int rank) => rank switch

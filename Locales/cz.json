@@ -15401,5 +15401,8 @@
   "fief_layer_click": "点击打开封地窗口",
   "west_king_title": "国王",
   "west_emperor_proclaimed": "{0}兼有{1}个王国，加冕称帝",
-  "west_emperor_lapsed": "{0}失了诸王国，帝号不再，复称王国"
+  "west_emperor_lapsed": "{0}兼有的王国不足两个已满{2}年，帝号不再，复称王国",
+  "west_rank_king_few": "{0}只兼有{1}个王国，依西方帝号之制改称王国：须兼有两个王国方可称帝(奉教廷的还须受加冕)",
+  "west_rank_high_king_uncrowned": "{0}兼有{1}个王国，尚未加冕，称诸王之王：受加冕方可称帝",
+  "west_rank_high_king_cap": "{0}兼有{1}个王国，但西方已有{2}个帝号，暂称诸王之王"
 }
