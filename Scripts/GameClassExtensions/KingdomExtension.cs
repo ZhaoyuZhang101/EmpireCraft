@@ -699,6 +699,8 @@ public static class KingdomExtension
         // 西方帝号等级(见 WesternTitles)：0 王国、1 诸王之王、2 帝国；算过没有；不足现等级从何时起(满宽限才降)
         public int west_rank;
         public bool west_rank_known;
+        // 剧本开局即持普世之名的(神圣罗马，见 WorldMapScenario.Hallow)：建国就定为帝国，得名后清掉
+        public bool west_destined_emperor;
         public double west_rank_short_since = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();

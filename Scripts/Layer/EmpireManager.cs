@@ -480,7 +480,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
             // 西方封建制开国多只称王(见 WesternTitles)：提示写"即位为某国国王"
             new WorldLogMessage(WesternTitles.StyledAsKingdom(empire)
                 ? EmpireCraftWorldLogLibrary.become_new_kingdom_west_log
-                : EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
+                : EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.RulerPerson().Name,
+                string.IsNullOrWhiteSpace(empire.data.core_name) ? empire.GetEmpireName() : empire.data.core_name)
             {
                 location = pKingdom.location,
                 color_special1 = pKingdom.getColor().getColorText()

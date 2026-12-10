@@ -73,7 +73,24 @@ public static class WesternTitles
     public static void OnFounded(Empire empire)
     {
         Kingdom core = empire?.CoreKingdom;
-        if (FeudalCore(core)) core.GetOrCreate().west_rank_known = false;
+        if (!FeudalCore(core)) return;
+        var data = core.GetOrCreate();
+        if (data.west_destined_emperor)
+        {
+            data.west_rank = RankEmperor;
+            data.west_rank_known = true;
+            data.west_rank_short_since = -1d;
+            return;
+        }
+        data.west_rank_known = false;
+    }
+
+    // 剧本开局授过普世之名(见 WorldMapScenario.Hallow)：不再靠"注定称帝"撑着，往后照常定级
+    public static void OnScenarioHallowed(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.data == null) return;
+        core.GetOrCreate().west_destined_emperor = false;
     }
 
     // 开国时是不是只称王(建国提示、史册开国条用)：帝国还没挂到开国之国上时，
@@ -81,6 +98,7 @@ public static class WesternTitles
     public static bool FoundsAsKingdom(Empire empire, Kingdom founder)
     {
         if (founder?.GetRegime()?.type != RegimeType.Feudalism) return false;
+        if (founder.GetOrCreate().west_destined_emperor) return false;
         if (FeudalCore(founder) && founder.GetEmpire() == empire) return StyledAsKingdom(empire);
         bool universal = empire != null && RealmNamingSystem.HoldsUniversal(empire);
         return !universal || EmperorCount(founder) >= MaxEmperors;
@@ -199,7 +217,7 @@ public static class WesternTitles
         bool crowned = PapacySystem.IsCrowned(empire) || !PapacySystem.Applies(empire);
 
         int target;
-        if (universal) target = RankEmperor;
+        if (universal || data.west_destined_emperor) target = RankEmperor;
         else if (held >= 2) target = crowned || current >= RankEmperor ? RankEmperor : RankHighKing;
         else target = RankKing;
         bool capped = target == RankEmperor && current < RankEmperor && EmperorCount(core) >= MaxEmperors;

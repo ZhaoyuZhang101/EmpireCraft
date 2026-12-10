@@ -2633,6 +2633,8 @@ public static class WorldMapScenario
                 if (!_coreById.TryGetValue(polity.data.core ?? "", out EmpireCore core) && polity.capital != null)
                     _coreByRegion.TryGetValue(polity.capital.region.id, out core);
                 Empire.ScriptedFoundingName = polity.name;
+                // 神圣罗马开局即称帝(得普世之名在载入之后，见 Hallow)：建国就按帝国写
+                if (polity.data.holy) polity.kingdom.GetOrCreate().west_destined_emperor = true;
                 try { polity.empire = ModClass.EMPIRE_MANAGER.NewEmpire(polity.kingdom, false, true, false, null, true, core); }
                 finally { Empire.ScriptedFoundingName = null; }
                 if (polity.empire == null) continue;
@@ -3552,6 +3554,7 @@ public static class WorldMapScenario
         if (empire?.data == null || empire.isRekt() || lead == null) return;
         RealmNamingSystem.GrantUniversalAtStart(empire, lead);
         PapacySystem.GrantHoly(empire, crownFirst: true);
+        WesternTitles.OnScenarioHallowed(empire);
     }
 
     #endregion

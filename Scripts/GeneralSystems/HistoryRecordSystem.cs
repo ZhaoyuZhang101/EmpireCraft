@@ -317,7 +317,7 @@ public static class HistoryRecordSystem
         }
         else
         {
-            empire.RecordHistory(WesternTitles.StyledAsKingdom(empire)
+            empire.RecordHistory(WesternTitles.FoundsAsKingdom(empire, empire.CoreKingdom ?? emperor.Kingdom)
                 ? EmpireHistoryType.new_king_history_west : EmpireHistoryType.new_emperor_history_west, new Dictionary<string, string>()
             {
                 ["actor"] = emperor.Name,
