@@ -25,7 +25,7 @@ public static partial class TerminalHost
     private const string RomaSet = "roma";
 
     // ───────── 舆图上的标记 ─────────
-    // 一行：k 是 e 皇帝、p 教宗；x、y 画在哪；c 印面颜色；w 冠的样子(roma 西方帝冠，空是华夏冕；教宗是三重冕)；
+    // 一行：k 是 e 皇帝、p 教宗；x、y 画在哪；c 印面颜色；w 冠的样子(roma 西方帝冠，modern 近代铜环、ft 旗号，空是华夏冕；教宗是三重冕)；
     // n 名字、s 第二行(帝国、教会)、rows 点开看的几行 [名目, 值, 色调 g 好 b 坏 i 动向 n 平常]；me 本朝的
     internal static JArray SeeCrowns(Seat seat, bool god)
     {
@@ -76,6 +76,12 @@ public static partial class TerminalHost
                     ["n"] = TerminalIntel.Strip(emperor.Name), ["s"] = TerminalIntel.Strip(empire.GetEmpireFullName()),
                     ["rows"] = EmperorRows(empire, emperor, culture)
                 };
+                // 近代的帝国(同游戏里 EmperorMarkerRenderer.CrownOf)：不画冠，铜环里嵌本国的旗
+                if (empire.CoreKingdom != null && ModernStability.IsModern(empire.CoreKingdom))
+                {
+                    row["w"] = "modern";
+                    if (FlagTag(empire.CoreKingdom) is string flag) row["ft"] = flag;
+                }
                 if (own) row["me"] = true;
                 crowns.Add(row);
             }

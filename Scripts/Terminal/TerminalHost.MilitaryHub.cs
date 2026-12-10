@@ -177,7 +177,7 @@ public static partial class TerminalHost
         Kingdom main = attackers ? war.main_attacker : war.main_defender;
         var side = new JObject
         {
-            ["n"] = NameOf(main), ["v"] = Mathf.RoundToInt(WarArmy(war, attackers)), ["vT"] = WarCount(WarArmy(war, attackers)),
+            ["n"] = AdminRealmName(main), ["v"] = Mathf.RoundToInt(WarArmy(war, attackers)), ["vT"] = WarCount(WarArmy(war, attackers)),
             ["c"] = main?.data == null ? null : Hex(RealmMiniMap.KingdomColor(main))
         };
         return WithFlag(side, main);

@@ -653,6 +653,13 @@ public partial class PureMapPatch : GamePatch
         return PlanStamp(city, PlanFor(city));
     }
 
+    // 这座城眼下平面图的指纹(手机像素舆图按它判断要不要重画，见 TerminalHost.Urban)；城没了为 0
+    internal static int PlanStampOf(City city) =>
+        city?.data == null || city.isRekt() ? 0 : PlanStamp(city, PlanFor(city));
+
+    // 同上，只看已经建好的平面图，没建过的给 0(不现建：一座城建一回要几十毫秒)
+    internal static int PlanStampIfBuilt(City city) => PlanStamp(city, CachedPlan(city));
+
     private static int PlanStamp(City city, CityPlan plan)
     {
         if (plan == null) return 0;
@@ -1564,6 +1571,9 @@ public partial class PureMapPatch : GamePatch
     }
 
     // 各地形的明暗：峰顶、山地、丘陵压暗，沙地、雪地提亮
+    // 手机像素画法照这个上色(见 TerminalHost.Field 的颜色号)
+    internal static float TerrainLight(TileTypeBase type) => Light(type);
+
     private static float Light(TileTypeBase type)
     {
         if (TypeLight.TryGetValue(type, out float light)) return light;

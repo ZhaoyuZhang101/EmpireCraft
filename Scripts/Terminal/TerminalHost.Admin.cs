@@ -6,6 +6,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using EmpireCraft.Scripts.AI;
+using EmpireCraft.Scripts.AI.KingdomAI;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -37,7 +39,11 @@ public static partial class TerminalHost
     // 网页认席位用的记号(令牌的摘要，不把别人的令牌发给管理员)
     private static readonly Dictionary<string, string> SeatKeys = new();
     private static readonly HashSet<string> AdminIds = new()
-        { "kick", "recall", "speed", "pause", "new_code", "room_open", "room_name", "seat_limit", "era_lock" };
+        { "kick", "recall", "speed", "pause", "new_code", "room_open", "room_name", "seat_limit", "era_lock",
+          // 地图卡片上对没人领的国下的令：宣战、议和、拨款/抽走国库、称帝(见 AdminRealmDo)
+          "war", "peace", "treasury", "empire",
+          // 城卡上对一座城下的令：调安定、划归别国、就地成军(见 AdminCityDo)
+          "city_calm", "city_give", "city_levy" };
 
     public static string AdminCode => AdminPass.Code;
     public static int AdminCount => AdminByToken.Count;
@@ -87,6 +93,9 @@ public static partial class TerminalHost
         if (method == "GET" && path == "/api/armies") return TerminalServer.Reply.Json(god.ArmyJson ?? "{\"ready\":false}");
         if (method == "POST" && path == "/api/armies") return ArmiesReply(god, body);
         if (method == "POST" && path == "/api/terrain") return TerrainReply(god, body);
+        if (method == "POST" && path == "/api/citydetail") return CityDetailReply(god, body);
+        if (method == "POST" && path == "/api/city") return CityCardReply(god, body);
+        if (method == "POST" && path == "/api/lens") return LensReply(god);
         // 游戏里看核心的实时地图(见 TerminalHost.Live、CoreLiveMap)
         if (method == "GET" && path == "/api/admin/live/map") return LiveReply(true);
         if (method == "GET" && path == "/api/admin/live/army") return LiveReply(false);
@@ -186,21 +195,25 @@ public static partial class TerminalHost
         {
             RealmFigureWant.TryRemove(id, out _);
             var rows = new JArray();
+            string look = null;
             try
             {
-                RealmFigures(id, rows);
+                look = RealmFigures(id, rows);
             }
             catch (Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft][终端] 备一国的数值出错: {exception.Message}");
             }
             var json = new JObject { ["ready"] = true, ["id"] = id.ToString(), ["figs"] = rows };
+            // 君主立绘(卡片头上画)
+            if (!string.IsNullOrEmpty(look)) json["look"] = look;
             RealmFigureCache[id] = (json.ToString(Newtonsoft.Json.Formatting.None), DateTime.UtcNow);
         }
     }
 
     // 一行是 [名目, 数(手机照它的写法缩成几万几千)或写好的字]
-    private static void RealmFigures(long id, JArray rows)
+    // 每样第三项是手机上的图标名；回君主的立绘参数(没有回 null)
+    private static string RealmFigures(long id, JArray rows)
     {
         Kingdom kingdom = null;
         foreach (Kingdom each in World.world.kingdoms)
@@ -209,28 +222,37 @@ public static partial class TerminalHost
                 kingdom = each;
                 break;
             }
-        if (kingdom == null) return;
+        if (kingdom == null) return null;
         var empire = kingdom.GetEmpire();
         if (empire?.data != null)
         {
             if (RepublicSystem.IsRepublic(empire) || TransmigrantSystem.Governs(empire))
-                rows.Add(new JArray(LM.Get("empire_setting_calendar"), empire.GetYearNameWithTime()));
+                rows.Add(new JArray(LM.Get("empire_setting_calendar"), empire.GetYearNameWithTime(), "k_years"));
             else if (empire.EmperorPerson.Alive)
             {
                 // 通用纪年在停用年号时会拼上君主姓名，数值卡要把在位年数单独标出来。
                 if (empire.IsAllowToMakeYearName() && !string.IsNullOrWhiteSpace(empire.data.year_name))
-                    rows.Add(new JArray(LM.Get("year_name"), TerminalIntel.Strip(empire.GetYearNameWithTime())));
+                    rows.Add(new JArray(LM.Get("year_name"), TerminalIntel.Strip(empire.GetYearNameWithTime()), "k_years"));
                 else
-                    rows.Add(new JArray(LM.Get("empire_reign_duration"), string.Format(LM.Get("mod_settings_unit_years"), empire.GetEmperorYear())));
+                    rows.Add(new JArray(LM.Get("empire_reign_duration"), string.Format(LM.Get("mod_settings_unit_years"), empire.GetEmperorYear()), "k_years"));
             }
-            rows.Add(new JArray(LM.Get(empire.LegitimacyLabelKey), empire.Legitimacy));
+            rows.Add(new JArray(LM.Get(empire.LegitimacyLabelKey), empire.Legitimacy, "k_mandate"));
             if (DynasticCycleSystem.Applies(empire))
-                rows.Add(new JArray(LM.Get("label_dynastic_strain"), Mathf.RoundToInt(DynasticCycleSystem.GetPressure(empire))));
+                rows.Add(new JArray(LM.Get("label_dynastic_strain"), Mathf.RoundToInt(DynasticCycleSystem.GetPressure(empire)), "i_era"));
         }
-        rows.Add(new JArray(LM.Get("label_treasury"), kingdom.GetTreasuryBalance()));
-        rows.Add(new JArray(LM.Get("empire_rail_corruption"), Mathf.RoundToInt((float)(CorruptionSystem.GetRate(kingdom) * 100d)) + "%"));
-        rows.Add(new JArray(LM.Get("i_population"), kingdom.getPopulationPeople()));
-        rows.Add(new JArray(LM.Get("empire_rail_warriors"), kingdom.countTotalWarriors()));
+        rows.Add(new JArray(LM.Get("label_treasury"), kingdom.GetTreasuryBalance(), "k_treasury"));
+        rows.Add(new JArray(LM.Get("empire_rail_corruption"), Mathf.RoundToInt((float)(CorruptionSystem.GetRate(kingdom) * 100d)) + "%", "i_purge"));
+        rows.Add(new JArray(LM.Get("i_population"), kingdom.getPopulationPeople(), "k_people"));
+        rows.Add(new JArray(LM.Get("empire_rail_warriors"), kingdom.countTotalWarriors(), "k_army"));
+        try
+        {
+            PersonView ruler = kingdom.RulerPerson();
+            return ruler.Alive ? Look(ruler, kingdom) : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     // 各国的军都在图上，照实兵数(上帝视角不打折扣)；几秒看一回，没动就不算新军情
@@ -403,6 +425,171 @@ public static partial class TerminalHost
         string.IsNullOrEmpty(key) ? null : Seats().FirstOrDefault(seat => SeatKey(seat) == key);
 
     // 回给管理员的话：k 是哪一种(网页照它出字)，a 是要嵌进去的名字或数
+    private static Kingdom LiveKingdom(string id)
+    {
+        if (!long.TryParse(id, out long kid)) return null;
+        foreach (Kingdom each in World.world.kingdoms)
+            if (each?.data != null && !each.isRekt() && !each.wild && each.getID() == kid) return each;
+        return null;
+    }
+
+    // 有席位领着的国归那位席位办，管理员不替他下令
+    private static bool SeatHolds(Kingdom kingdom)
+    {
+        foreach (Seat seat in SeatByToken.Values)
+            if (seat.Held && seat.Realm == kingdom) return true;
+        return false;
+    }
+
+    private const int MaxAdminGrant = 1_000_000;
+
+    // 提示里写国名：帝国之主写帝国的名字(同地图卡片)
+    private static string AdminRealmName(Kingdom kingdom)
+    {
+        var court = kingdom?.GetEmpire();
+        if (court != null && court.CoreKingdom == kingdom) return TerminalIntel.Strip(EmpireLabel(court));
+        return NameOf(kingdom);
+    }
+
+    private static void AdminRealmDo(Seat god, string id, string target, string choice)
+    {
+        Kingdom realm = LiveKingdom(target);
+        if (realm == null)
+        {
+            AdminNote(god, "realm_gone");
+            return;
+        }
+        if (SeatHolds(realm))
+        {
+            AdminNote(god, "realm_held", AdminRealmName(realm));
+            return;
+        }
+        switch (id)
+        {
+            case "war":
+            {
+                Kingdom foe = LiveKingdom(choice);
+                if (foe == null || foe == realm || realm.isEnemy(foe))
+                {
+                    AdminNote(god, "war_fail", AdminRealmName(realm));
+                    return;
+                }
+                // 走开战总入口：够不着、世界法则禁了的照样拦下(见 WarReachPatch)
+                War war = World.world.diplomacy.startWar(realm, foe, WarTypeLibrary.normal);
+                AdminNote(god, war != null ? "war" : "war_fail", AdminRealmName(realm) + " → " + AdminRealmName(foe));
+                break;
+            }
+            case "peace":
+            {
+                Kingdom foe = LiveKingdom(choice);
+                War found = null;
+                if (foe != null)
+                    foreach (War war in realm.getWars())
+                        if (war?.data != null && !war.hasEnded() &&
+                            (war.main_attacker == realm && war.main_defender == foe || war.main_attacker == foe && war.main_defender == realm))
+                        {
+                            found = war;
+                            break;
+                        }
+                if (found == null)
+                {
+                    AdminNote(god, "peace_fail", AdminRealmName(realm));
+                    return;
+                }
+                World.world.wars.endWar(found, WarWinner.Peace);
+                AdminNote(god, "peace", AdminRealmName(realm) + " · " + AdminRealmName(foe));
+                break;
+            }
+            case "treasury":
+            {
+                if (!int.TryParse(choice, out int amount) || amount == 0 || Math.Abs(amount) > MaxAdminGrant) return;
+                // 抽走的不抽成负数
+                if (amount < 0) amount = -(int)Math.Min(-(long)amount, Math.Max(0L, realm.GetTreasuryBalance()));
+                if (amount != 0) realm.AddMoney(amount, TreasuryCategory.Other);
+                AdminNote(god, "treasury", AdminRealmName(realm) + " " + (amount > 0 ? "+" : "") + amount);
+                break;
+            }
+            case "empire":
+            {
+                if (realm.IsEmpire() || realm.IsInEmpire() || !EmpireCraftKingdomBehCheckEmpire.CanStartEmpireFormation(realm))
+                {
+                    AdminNote(god, "empire_fail", AdminRealmName(realm) + " · " + Words(EmpireFormationService.Diagnose(realm)));
+                    return;
+                }
+                // 称帝要君主本人出面：纯数据君主落成，办完并回
+                Actor king = KingdomRulerSummon.Take(realm, null, out bool fresh);
+                bool crowned = false;
+                try
+                {
+                    crowned = king != null && EmpireCraftPlotsAddition.BecomeEmpireAndStartEnfeoff(king);
+                }
+                finally
+                {
+                    if (king != null && !king.isRekt() && king.isAlive()) KingdomRulerSummon.Release(king, fresh);
+                }
+                AdminNote(god, crowned ? "empire" : "empire_fail", AdminRealmName(realm));
+                break;
+            }
+        }
+        RealmFigureCache.TryRemove(realm.getID(), out _);
+    }
+
+    private static void AdminCityDo(Seat god, string id, string target, string choice)
+    {
+        City city = long.TryParse(target, out long cid) ? World.world.cities.get(cid) : null;
+        if (city?.data == null || city.isRekt() || city.kingdom == null)
+        {
+            AdminNote(god, "realm_gone");
+            return;
+        }
+        if (SeatHolds(city.kingdom))
+        {
+            AdminNote(god, "realm_held", AdminRealmName(city.kingdom));
+            return;
+        }
+        string name = city.GetCityName();
+        switch (id)
+        {
+            case "city_calm":
+            {
+                if (!int.TryParse(choice, out int delta) || delta == 0 || Math.Abs(delta) > 50) return;
+                CityStabilityData state = CityStabilitySystem.State(city);
+                if (state == null) return;
+                // 推一把：月结照旧往本该有的数上漂
+                state.stability = CityStabilityRules.Clamp(state.stability + delta);
+                AdminNote(god, "city_calm", name + " " + (delta > 0 ? "+" : "") + delta);
+                break;
+            }
+            case "city_give":
+            {
+                Kingdom to = LiveKingdom(choice);
+                // 都城不划(原版换都城的路子太多，划走国都容易把国弄坏)
+                if (to == null || to == city.kingdom || city == city.kingdom.capital)
+                {
+                    AdminNote(god, "city_give_fail", name);
+                    return;
+                }
+                string from = AdminRealmName(city.kingdom);
+                city.joinAnotherKingdom(to);
+                AdminNote(god, city.kingdom == to ? "city_give" : "city_give_fail",
+                    city.kingdom == to ? name + " · " + from + " → " + AdminRealmName(to) : name);
+                break;
+            }
+            case "city_levy":
+            {
+                // 不出国库、不占手动组建的名额，就地按手动组建的规模成军
+                CorpsData corps = CorpsSystem.Enabled
+                    ? CorpsSystem.RaiseStanding(city.kingdom, city, CorpsSystem.ManualSize(city.kingdom, city))
+                    : null;
+                AdminNote(god, corps != null ? "city_levy" : "city_levy_fail",
+                    corps != null ? name + " · " + CorpsSystem.ShortStrength(corps.strength) : name);
+                break;
+            }
+        }
+        foreach (string key in CityCardCache.Keys.Where(key => key.StartsWith(god.Token + ":", StringComparison.Ordinal)).ToList())
+            CityCardCache.TryRemove(key, out _);
+    }
+
     private static void AdminNote(Seat god, string kind, string about = "")
     {
         god.Reports.Add(new Report { Id = ++_seq, Kind = kind, Text = about ?? "" });
@@ -414,6 +601,16 @@ public static partial class TerminalHost
     private static void AdminDo(Seat god, string id, string target, string choice)
     {
         if (!AdminByToken.ContainsKey(god.Token)) return;
+        if (id == "war" || id == "peace" || id == "treasury" || id == "empire")
+        {
+            AdminRealmDo(god, id, target, choice);
+            return;
+        }
+        if (id.StartsWith("city_", StringComparison.Ordinal))
+        {
+            AdminCityDo(god, id, target, choice);
+            return;
+        }
         switch (id)
         {
             case "kick":

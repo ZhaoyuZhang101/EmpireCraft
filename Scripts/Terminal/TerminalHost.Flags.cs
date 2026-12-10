@@ -21,6 +21,8 @@ public static partial class TerminalHost
     // 主线程用：国编号 → (旗参数键, 旗号)
     private static readonly Dictionary<long, (string key, string tag)> FlagTags = new();
     private static long _flagWindow;
+    private const long FlagRetrySeconds = 20;
+    private static readonly Dictionary<long, long> FlagRetryAt = new();
     private static long _flagSpentTicks;
 
     // 这国国旗的旗号；还没画好或这国不挂生成旗给 null
@@ -38,8 +40,10 @@ public static partial class TerminalHost
         }
         if (key == null) return null;
         long id = kingdom.data.id;
-        if (FlagTags.TryGetValue(id, out var known) && known.key == key) return known.tag;
         long second = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+        // 画不成的(开局时旗的字库、族谱还没齐)别一直记着没有：隔一阵再画一回
+        if (FlagTags.TryGetValue(id, out var known) && known.key == key &&
+            (known.tag != null || !FlagRetryAt.TryGetValue(id, out long retry) || second < retry)) return known.tag;
         if (second != _flagWindow)
         {
             _flagWindow = second;
@@ -66,6 +70,8 @@ public static partial class TerminalHost
         _flagSpentTicks += DateTime.UtcNow.Ticks - start;
         if (FlagTags.Count > 4000) FlagTags.Clear();
         FlagTags[id] = (key, tag);
+        if (tag == null) FlagRetryAt[id] = second + FlagRetrySeconds;
+        else FlagRetryAt.Remove(id);
         return tag;
     }
 

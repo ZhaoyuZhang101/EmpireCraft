@@ -151,6 +151,12 @@ ICONS = {
     'x_temple': 'ui/icons/citydev/temple.png',
     'x_barracks': 'ui/icons/citydev/barracks.png',
     'x_works': 'ui/icons/citydev/factory.png',
+    # 舆图上的皇帝、教宗标记：同游戏里 EmperorMarkerRenderer 一套(印面 mk_field 按国色染，上面盖冠)
+    'mk_field': 'ui/icons/emperor/marker_field.png',
+    'mk_crown': 'ui/icons/emperor/marker.png',
+    'mk_roma': 'ui/icons/emperor/marker_roma.png',
+    'mk_pope': 'ui/icons/emperor/marker_pope.png',
+    'mk_modern': 'ui/icons/emperor/marker_modern.png',
 }
 # 各种厂、各种矿：图标名就是 f_厂种、r_矿种
 for _name in ('chemical_plant electrical_works gunpowder_mill heavy_aircraft_factory heavy_factory heavy_shipyard iron_foundry kiln '

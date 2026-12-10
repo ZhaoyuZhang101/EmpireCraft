@@ -32,7 +32,7 @@ public static partial class TerminalHost
     private const int TerrainMaxWidth = 1024, TerrainMaxHeight = 768, TerrainPart = 48 * 1024, MaxMapCities = 1500, MaxArmies = 160, MaxWrits = 200;
     // 实时军情(管理员、电报时代)多久看一回：要比手机问的间隔(3 秒)短一截，手机每回来问都有新的一份，到手才等距
     // (用户 2026-11-16 "为什么地图的进程总是会顺一会儿卡一会儿"：以前也是 3 秒，两边拍子错开，军情隔 3~6 秒才到一份，军牌走走停停)
-    private const float TerrainTick = 0.25f, TerrainSeconds = 120f, LiveArmySeconds = 1.5f;
+    private const float TerrainTick = 0.25f, TerrainSeconds = 120f, UrbanRetrySeconds = 1.5f, LiveArmySeconds = 1.5f;
 
     internal sealed class ArmyReport
     {
@@ -191,6 +191,9 @@ public static partial class TerminalHost
         public uint Hash;
         public byte[] Index;
         public readonly List<long> Palette = new();
+        // 像素画法的城郭与路(见 TerminalHost.Urban)：一格一个色号，0 是没有；UrbanPalette 是 不透明度/2 << 24 | 0xRRGGBB，头一号占位
+        public byte[] Urban;
+        public List<int> UrbanPalette;
     }
 
     // 地貌种类：0 平原 1 田 2 林 3 荒漠 4 沙滩 5 雪原 6 沼泽 7 丘陵 8 山 9 高原 10 水 11 熔岩 12 冰 13 雨林 14 荒原 15 疏林
@@ -296,14 +299,20 @@ public static partial class TerminalHost
     {
         MapBox world = World.world;
         float now = Time.realtimeSinceStartup;
-        if (_terrain != null && ReferenceEquals(_terrain.World, world) && (!refresh || now - _terrain.At < TerrainSeconds && now >= _terrain.At))
+        // 城郭头一回没算完(见 TerminalHost.Urban)：隔几秒就接着算，不等两分钟
+        float every = _urbanPending ? UrbanRetrySeconds : TerrainSeconds;
+        if (_terrain != null && ReferenceEquals(_terrain.World, world) && (!refresh || now - _terrain.At < every && now >= _terrain.At))
             return _terrain;
+        if (_terrain != null && !ReferenceEquals(_terrain.World, world)) ResetUrban();
         int step = Mathf.Max(1, Mathf.CeilToInt(MapBox.width / (float)TerrainMaxWidth), Mathf.CeilToInt(MapBox.height / (float)TerrainMaxHeight));
         var built = new Terrain
         {
             World = world, At = now, Step = step, Width = Mathf.Max(1, MapBox.width / step), Height = Mathf.Max(1, MapBox.height / step)
         };
         built.Index = new byte[built.Width * built.Height];
+        built.Urban = new byte[built.Index.Length];
+        bool sameWorld = _terrain != null && ReferenceEquals(_terrain.World, world);
+        UrbanPass urban = UrbanBegin(sameWorld ? _terrain.UrbanPalette : null);
         var paletteAt = new Dictionary<long, byte>();
         // 头一号留给图外：水
         Color32 sea = RealmMiniMap.Water;
@@ -333,6 +342,7 @@ public static partial class TerminalHost
         {
             int tileX = px * step + step / 2, tileY = MapBox.height - 1 - (py * step + step / 2);
             WorldTile tile = tileX < 0 || tileY < 0 || tileX >= MapBox.width || tileY >= MapBox.height ? null : world.GetTile(tileX, tileY);
+            WorldTile center = tile;
             // 河(用户 2026-11-16 "然后就是河流太粗了")：一个点代表 step×step 块地，只看正中一格的话，两格宽的河时有时无，
             // 有的地方整块成了水，手机上画成一串蓝色大圆斑。块里的水够横穿一道(≥ step 格)就算水，河连成一条线；画细交给手机(见 G3FS 的窄水)
             if (step > 1 && tile?.Type != null && !tile.Type.liquid) tile = BlockWater(world, px * step, MapBox.height - 1 - py * step, step) ?? tile;
@@ -341,7 +351,8 @@ public static partial class TerminalHost
             {
                 // 路格当普通地面(底下那层的颜色)
                 Color32 color = tile.Type.road && tile.main_type != null ? tile.main_type.color : tile.getColor();
-                long key = PaletteKey(color, tile.Type.liquid, TerrainKind(tile, trees?[py * built.Width + px] ?? 0), TerrainElev(tile));
+                long key = PaletteKey(color, tile.Type.liquid, TerrainKind(tile, trees?[py * built.Width + px] ?? 0), TerrainElev(tile))
+                           | (long)TerrainLightByte(tile) << 48;
                 if (!paletteAt.TryGetValue(key, out index))
                 {
                     // 颜色号用完了(NoTerrain 以上留作记号)：归到头一号
@@ -354,20 +365,49 @@ public static partial class TerminalHost
                 }
             }
             built.Index[py * built.Width + px] = index;
+            byte town = 0;
+            if (tile != null && ReferenceEquals(tile, center) && tile.Type != null && !tile.Type.liquid)
+            {
+                try
+                {
+                    town = UrbanAt(urban, tile, tile.Type.road && tile.main_type != null ? tile.main_type.color : tile.getColor());
+                }
+                catch (Exception)
+                {
+                    // 这一格一时算不出：不画
+                }
+            }
+            built.Urban[py * built.Width + px] = town;
             unchecked
             {
                 hash = (hash ^ index) * 16777619u;
+                hash = (hash ^ town) * 16777619u;
             }
         }
         built.Hash = hash;
+        built.UrbanPalette = urban.Palette;
         if (_terrain == null || !ReferenceEquals(_terrain.World, world) || _terrain.Hash != hash || _terrain.Width != built.Width ||
-            _terrain.Height != built.Height || _terrain.Palette.Count != built.Palette.Count)
+            _terrain.Height != built.Height || _terrain.Palette.Count != built.Palette.Count ||
+            _terrain.UrbanPalette == null || _terrain.UrbanPalette.Count != built.UrbanPalette.Count)
             _terrainVersion++;
         built.Version = _terrainVersion;
         return _terrain = built;
     }
 
-    // 颜色号的键：高低 << 40 | 种类 << 32 | 是水 << 24 | 颜色
+    // 纯净地图的地形明暗(PureMapPatch.Shade 的 Light：峰顶、山地、丘陵压暗，沙、雪提亮)，×100 存一个字节；手机像素画法照它给国色打明暗
+    private static byte TerrainLightByte(WorldTile tile)
+    {
+        try
+        {
+            return (byte)Mathf.Clamp(Mathf.RoundToInt(GamePatches.PureMapPatch.TerrainLight(tile.Type) * 100f), 1, 255);
+        }
+        catch (Exception)
+        {
+            return 100;
+        }
+    }
+
+    // 颜色号的键：明暗 << 48 | 高低 << 40 | 种类 << 32 | 是水 << 24 | 颜色
     private static long PaletteKey(Color32 color, bool liquid, byte kind, byte elev) =>
         (long)elev << 40 | (long)kind << 32 | (liquid ? 1L << 24 : 0L) | (long)color.r << 16 | (long)color.g << 8 | color.b;
 
@@ -392,6 +432,24 @@ public static partial class TerminalHost
         if (now < _nextTerrain) return;
         _nextTerrain = now + TerrainTick;
         if (!WorldReady()) return;
+        // 城郭平面图预热(见 TerminalHost.Urban)：排空了，山川作废重取、各席位的图提早重算(手机见图的 ts 变了就来取)
+        UrbanWarm();
+        RunCityDetail();
+        RunCityCards();
+        RunLens();
+        if (_urbanWarmed && _terrain != null)
+        {
+            _urbanWarmed = false;
+            _terrain.At = -UrbanRetrySeconds * 4f - TerrainSeconds;
+            foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values)) seat.NextSight = 0f;
+        }
+        // 平面图一遍没画完(每遍限时)：各席位的图提早重算，山川跟着接着画
+        else if (_urbanPending && UrbanQueue.Count == 0 && _terrain != null && Time.realtimeSinceStartup - _terrain.At > UrbanRetrySeconds * 2f
+                 && Time.realtimeSinceStartup - _terrain.At < TerrainSeconds)
+        {
+            _terrain.At = Time.realtimeSinceStartup - TerrainSeconds - 1f;
+            foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values)) seat.NextSight = 0f;
+        }
         // 管理员看的全图同席位一样来要山川(见 TerminalHost.Admin)
         foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values))
         {
@@ -413,7 +471,11 @@ public static partial class TerminalHost
 
     private static string[] TerrainFor(Seat seat, Terrain terrain, int ts, int have)
     {
-        var masked = (byte[])terrain.Index.Clone();
+        // 前一半地貌色号、后一半城郭色号(见 TerminalHost.Urban)，迷雾里的两样都抹掉
+        int cells = terrain.Index.Length;
+        var masked = new byte[cells * 2];
+        Buffer.BlockCopy(terrain.Index, 0, masked, 0, cells);
+        if (terrain.Urban != null) Buffer.BlockCopy(terrain.Urban, 0, masked, cells, cells);
         int step = terrain.Step, tile = seat.MapTile;
         for (int py = 0; py < terrain.Height; py++)
         {
@@ -423,7 +485,9 @@ public static partial class TerminalHost
             {
                 int column = (px * step + step / 2) / tile;
                 if (column >= seat.MapW) column = seat.MapW - 1;
-                if (seat.MapCells[row * seat.MapW + column] == TerminalIntel.Fog) masked[py * terrain.Width + px] = NoTerrain;
+                if (seat.MapCells[row * seat.MapW + column] != TerminalIntel.Fog) continue;
+                masked[py * terrain.Width + px] = NoTerrain;
+                masked[cells + py * terrain.Width + px] = 0;
             }
         }
         byte[] send = masked, old = seat.TerrainBase;
@@ -442,8 +506,10 @@ public static partial class TerminalHost
         var liquid = new JArray();
         var kinds = new JArray();
         var elevs = new JArray();
+        var lights = new JArray();
         foreach (long key in terrain.Palette)
         {
+            lights.Add((int)(key >> 48 & 0xff));
             colors.Add("#" + (key & 0xffffff).ToString("x6"));
             liquid.Add((int)(key >> 24 & 1));
             kinds.Add((int)(key >> 32 & 0xff));
@@ -466,6 +532,13 @@ public static partial class TerminalHost
                 json["liq"] = liquid;
                 json["kind"] = kinds;
                 json["elev"] = elevs;
+                json["lt"] = lights;
+                // 城郭调色板：u 为 1 表示 d 里后一半是城郭色号
+                var towns = new JArray();
+                if (terrain.UrbanPalette != null)
+                    foreach (int rgb in terrain.UrbanPalette) towns.Add(rgb < 0 ? "#00000000" : "#" + (rgb & 0xffffff).ToString("x6") + ((rgb >> 24 & 0x7f) * 2 + 1).ToString("x2"));
+                json["u"] = 1;
+                json["urb"] = towns;
                 if (patchOnly) json["from"] = have;
             }
             parts[i] = json.ToString(Newtonsoft.Json.Formatting.None);

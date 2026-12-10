@@ -139,6 +139,8 @@ public static partial class TerminalHost
         internal JObject OverviewRank;
         internal float NextOverviewRank;
         internal volatile string StateJson, MapJson;
+        // 图上看得见的城(手机拉近要精细图只给这些，见 TerminalHost.CityDetail)
+        internal volatile HashSet<long> DetailCities;
         // 第二期(见 TerminalHost.Decrees.cs)：下了还没办结的命令、待批的案子、等着批红的奏议
         internal readonly List<Order> Orders = new();
         internal readonly List<Case> Cases = new();
@@ -707,6 +709,9 @@ public static partial class TerminalHost
         // 特质格的图标与说明(见 TerminalHost.Traits)：同国旗，不验令牌
         TerminalServer.Reply? trait = TraitReply(method, path);
         if (trait.HasValue) return trait.Value;
+        // 城市精细图(见 TerminalHost.CityDetail)：同国旗，地址里带指纹，不验令牌
+        TerminalServer.Reply? detail = CityDetailPng(method, path);
+        if (detail.HasValue) return detail.Value;
         if (method == "GET" && (path == "/" || path == "/index.html"))
         {
             byte[] page = Page();
@@ -747,6 +752,10 @@ public static partial class TerminalHost
         if (method == "GET" && path == "/api/armies") return TerminalServer.Reply.Json(mine.ArmyJson ?? "{\"ready\":false}");
         if (method == "POST" && path == "/api/armies") return ArmiesReply(mine, body);
         if (method == "POST" && path == "/api/terrain") return TerrainReply(mine, body);
+        if (method == "POST" && path == "/api/citydetail") return CityDetailReply(mine, body);
+        // 地图上点城的卡片(见 TerminalHost.CityCard)
+        if (method == "POST" && path == "/api/city") return CityCardReply(mine, body);
+        if (method == "POST" && path == "/api/lens") return LensReply(mine);
         if (method == "POST" && path == "/api/annals") return AnnalsReply(mine);
         // 宗族页：总览、名录、大事记、亲属树、列传(见 TerminalHost.Clan)
         if (method == "POST" && path == "/api/clan") return ClanReply(mine, body);
@@ -1924,6 +1933,8 @@ public static partial class TerminalHost
             // 帝国之主的图上，帝国的成员(行政区、羁縻、封国)标成本朝之地：手机照本国的颜色画，彼此之间画行政区界
             // (用户 2026-11-12 "地图上也要能看到行政区的边界")
             if (tier[i] == 1 && empire != null && empire.CoreKingdom == realm && court == empire) row["prov"] = true;
+            // 国旗(手机上点到这一国，条子上挂它的旗)
+            if (tier[i] == 1 && FlagTag(kingdom) is string flagTag) row["ft"] = flagTag;
             // 交战之敌：手机下令时它的城能去(同 FieldDecree 的判法)
             if (realm != null && i != self && kingdom?.data != null && realm.isInWarWith(kingdom))
             {
@@ -2009,6 +2020,7 @@ public static partial class TerminalHost
         seat.MapTile = Mathf.Max(1, MapBox.width / width);
         // 图上的城，和每块地是哪座城的(两个字节，城多的图一个字节不够)；迷雾里的、不知道的国的不给
         JArray shown = MapCities(seat, cities, out Dictionary<long, int> shownAt, out JObject dejure);
+        seat.DetailCities = new HashSet<long>(shownAt.Keys);
         var cityLow = new byte[cells.Length];
         var cityHigh = new byte[cells.Length];
         uint fog = 2166136261u;

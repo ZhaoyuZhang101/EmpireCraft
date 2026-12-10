@@ -278,7 +278,8 @@ public static partial class TerminalHost
         string culture = TechnologySystem.GetCultureOf(realm);
         return XPanelOf(LM.Get("terminal_build_title"), new[]
         {
-            string.IsNullOrEmpty(culture) ? null : EraCard(seat, culture), CitiesCard(realm), WorksCard(realm), GoodsCard(realm)
+            // 诸城的读数和营建格挪到了地图上点城的卡片(见 TerminalHost.CityCard)，这里只留国运、官道、物产
+            string.IsNullOrEmpty(culture) ? null : EraCard(seat, culture), WorksCard(realm), GoodsCard(realm)
         });
     }
 
