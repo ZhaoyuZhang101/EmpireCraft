@@ -831,6 +831,23 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
   .pr-sec.off{display:block}
   .pr-sec>.card:first-child{margin-top:0}
 }
+/* 身份页的舆图(见 TerminalHost.Whereabouts)：铺满页签栏以上；横屏没有页签栏，铺满整屏，左上角收起 */
+#pr-map{display:none}
+body.prmap #pr-body{display:none}
+body.prmap #pr-map{display:block}
+body.prmap #mapbox{position:fixed;left:0;top:0;right:0;bottom:calc(54px + env(safe-area-inset-bottom));z-index:2;margin:0;background:#0e0f0c}
+body.prmap #mapbox canvas{border:0}
+body.prmap #map-full{display:none}
+body.prmap #map-zoom,body.prmap #map-panel{bottom:8px}
+.pm-btn{display:none;position:absolute;left:8px;z-index:3;margin:0;min-height:34px;padding:3px 10px 3px 4px;align-items:center;gap:6px;font-size:13px;background:var(--card);color:var(--gold)}
+.pm-btn img{flex:none}
+body.prmap #pr-find{display:flex;top:calc(8px + env(safe-area-inset-top))}
+#pr-map-go{margin:0 6px 0 0;display:none;align-items:center;gap:4px}
+@media (orientation:landscape) and (min-width:1100px){
+  body.prmap #mapbox{bottom:0;z-index:4}
+  body.prmap #pr-back{display:flex;top:calc(50px + env(safe-area-inset-top));padding-left:10px}
+  #pr-map-go{display:flex}
+}
 /*PRINCE-END*/
 </style>
 </head>
@@ -931,7 +948,7 @@ img.ideo.s{display:inline-block;vertical-align:-3px;margin:0 2px}
   <div id="vacant-map"></div>
 </section>
 
-<section id="s-prince" hidden><div id="pr-top"></div><div id="pr-body"></div><div id="pr-tabs"></div></section>
+<section id="s-prince" hidden><div id="pr-top"></div><div id="pr-body"></div><div id="pr-map"></div><div id="pr-tabs"></div></section>
 
 <section id="s-main" hidden>
   <div id="bar">
@@ -1461,7 +1478,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=33;
+var NEED=34;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1557,7 +1574,7 @@ function poll(){
     if(state.loaded&&(!map||mapShown()&&state.mapStamp!==map.stamp)&&Date.now()-lastMapAt>2500)loadMap();
     // 山川上回没取全就停了：过几秒从头再取(不然图一直是黑的)
     else if(state.loaded&&map&&map.ts&&(!terr||terr.ts!==map.ts)&&!terrBusy&&terrStopAt&&Date.now()-terrStopAt>5000)loadTerrain();
-    if(state.loaded&&!state.vacant&&mapShown()&&state.armyStamp!=null&&(!armies||armies.stamp!==state.armyStamp))loadArmies();
+    if(state.loaded&&(!state.vacant||prPersona())&&mapShown()&&state.armyStamp!=null&&(!armies||armies.stamp!==state.armyStamp))loadArmies();
   },function(){if(asked===role&&request>pollAccepted&&++fails>=2)$("warn").style.display="block"});
 }
 
@@ -1621,6 +1638,7 @@ function render(){
   // 选人页也先过加载界面(用户 2026-11-13 "我的加载界面呢")：疆域、山川都到了再出图，不让人对着一张黑图
   // 做着皇子(见 renderPrince)：不走选人页
   if(state.vacant&&(state.prince||state.gentry||state.general)){if(picking){picking=false;mapInto(false);resetMap()}renderPrince();return}
+  if(prMapOn())prMapShow(false);
   if(state.vacant){
     if(!picking){picking=true;resetMap();mapInto(true)}
     if(syncing())return;
@@ -3613,10 +3631,15 @@ function renderPrince(){
   lv.onclick=function(){if(prArmed!=="leave"){prArmed="leave";renderPrince();return}prArmed=null;prSend(prPfx()+"leave",null,null,t("pr_leave"))};top.appendChild(lv);
   // 页签
   var tabs=$("pr-tabs");tabs.textContent="";
-  [["self","h_ruler"],["race","i_crown"],["house","a_lineage"],["feats","tab_annals"]].forEach(function(x){
+  [["self","h_ruler"],["race","i_crown"],["house","a_lineage"],["feats","tab_annals"],["map","tab_map"]].forEach(function(x){
     var gc=x[0]==="race"&&!!P.role,jg=P.role==="general",b=el("button",prTab===x[0]?"on":null);b.appendChild(ic(gc?(jg?"k_army":"a_clan"):x[1],22));b.appendChild(el("span",null,t(gc?(jg?"pr_j_army":"pr_clan"):"pr_"+x[0])));
     b.onclick=function(){prTab=x[0];store("ec_pr_tab",x[0]);renderPrince();window.scrollTo(0,0)};tabs.appendChild(b);
   });
+  // 舆图(见 TerminalHost.Whereabouts)：横屏没有页签栏，抬头上一个按钮
+  var mg=el("button","act",null);mg.id="pr-map-go";mg.appendChild(ic("tab_map",16));mg.appendChild(document.createTextNode(t("pm_tab")));
+  mg.onclick=function(){prTab="map";store("ec_pr_tab","map");renderPrince()};top.insertBefore(mg,lv);
+  prMapShow(prTab==="map");
+  if(prTab==="map")return;
   var body=$("pr-body");body.textContent="";
   var secs={self:el("div","pr-sec"),race:el("div","pr-sec"),house:el("div","pr-sec")};
   secs.feats=secs.house;
@@ -6487,7 +6510,7 @@ function loadTerrain(){
 // 旧版游戏不认这种问法(armyPost 记成 false)，照旧等数变了整份取
 var ARMY_SNAP=60,armyGot=0,armyGap=0,armyPost=null,armyRequest=null;
 function pollLiveArmies(){
-  if(state&&state.loaded&&!state.vacant&&armies&&armies.every===0&&armyPost!==false&&mapShown())loadArmies();
+  if(state&&state.loaded&&(!state.vacant||prPersona()&&prMapOn())&&armies&&armies.every===0&&armyPost!==false&&mapShown())loadArmies();
 }
 function armyPos(a,now){
   if(a.fx==null||now>=a.t1)return a;
@@ -6520,6 +6543,11 @@ function loadArmies(){
       if(!p||(p.x===a.x&&p.y===a.y)||Math.abs(p.x-a.x)+Math.abs(p.y-a.y)>ARMY_SNAP)return;
       a.fx=p.x;a.fy=p.y;a.t0=now;a.t1=now+dur;movingUntil=Math.max(movingUntil,a.t1);
     });
+    var os=armies&&armies.self,ns=r.json.self;
+    if(os&&ns&&ns.x!=null){
+      if(os.x===ns.x&&os.y===ns.y&&os.t1&&now<os.t1){ns.fx=os.fx;ns.fy=os.fy;ns.t0=os.t0;ns.t1=os.t1}
+      else{var sp=armyPos(os,now);if((sp.x!==ns.x||sp.y!==ns.y)&&Math.abs(sp.x-ns.x)+Math.abs(sp.y-ns.y)<=ARMY_SNAP){ns.fx=sp.x;ns.fy=sp.y;ns.t0=now;ns.t1=now+dur}}
+    }
     armies=r.json;armies.writOf={};armies.until=movingUntil;
     (armies.writs||[]).forEach(function(w){armies.writOf[w.corps]=w});
     drawMap();
@@ -6741,11 +6769,11 @@ function drawWars(ctx,x,y,k,dpr,cv){
 function mapFull(){return $("mapbox").classList.contains("full")}
 function drawMap(){
   // 选人时还在加载界面(选人页藏着)：先不画，出图时 renderVacant 会画
-  if(!map||!mapShown()||$("s-main").hidden&&!(picking&&!$("s-vacant").hidden))return;
+  if(!map||!mapShown()||$("s-main").hidden&&!(picking&&!$("s-vacant").hidden)&&!prMapOn())return;
   // 底图交给显卡时上面这张只画字和牌子，两倍清晰度够了(三倍的大画布每帧清空、合成都吃力)
   var cv=$("map"),v=map.view,dpr=Math.min(G3.on&&!G3.bad?2:3,window.devicePixelRatio||1),cssW=cv.clientWidth||320,cssH;
   // 图铺满页签栏以外的地方；全屏时、选人页(没有页签栏)整个屏幕都是图
-  cssH=mapFull()||picking?window.innerHeight:($("p-map").clientHeight||window.innerHeight);
+  cssH=mapFull()||picking?window.innerHeight:prMapOn()?($("mapbox").clientHeight||window.innerHeight):($("p-map").clientHeight||window.innerHeight);
   // 大小没变就不重设：重设长宽等于把整块画布(手机上七八百万字节)扔掉重开一块，以前每帧都这样(用户 2026-12-08 嫌地图卡)
   var bw0=Math.round(cssW*dpr),bh0=Math.round(cssH*dpr);
   if(cv.width!==bw0)cv.width=bw0;
@@ -6838,6 +6866,7 @@ function drawMap(){
   drawBattles(ctx,x,y,k,dpr,cv);
   drawArmies(ctx,x,y,k,dpr,cv);
   drawCrowns(ctx,x,y,k,dpr,cv);
+  drawSelf(ctx,x,y,k,dpr,cv);
   $("z-out").disabled=mv.z<=1.001;$("z-in").disabled=mv.z>=map.maxz-.001;$("z-reset").disabled=mv.z<=1.001;
   var tag=$("map-intel"),line=armies?(armies.every===0?t("intel_live"):t("intel_at",Math.floor(armies.at/12)+1,armies.at%12+1,armies.every)):"";
   $("intel-row").hidden=!line;tag.textContent=line;
@@ -6932,6 +6961,155 @@ function drawCrowns(ctx,x,y,k,dpr,cv){
     hits.push({kind:"crown",x:px/dpr,y:py/dpr,c:c});
   });
 }
+// ───────── 本人在哪(见 TerminalHost.Whereabouts；用户 2026-12-10 "个人角色最好能在地图上显示自己的位置""有代入感一点""领兵打仗也需要有图示") ─────────
+// 做皇子、世家子弟、边将时身份页多一页舆图：图上站着本人的立绘小像，脚下一圈金环，头上名牌(官爵·名字)，脚下一行在做什么。
+// 边将跟着所统的军走：身旁一面帅旗(国色、姓字)，底下兵数；行军时金色虚线流向去处、尽头一面小旗；交战时刀兵相交、朱环一明一暗，
+// 战场上一块战牌(哪座城、攻守、胜算、两边兵力的对比条)。点小像看详情
+function prPersona(){return !!(state&&state.vacant&&(state.prince||state.gentry||state.general))}
+function prMapOn(){return document.body.classList.contains("prmap")}
+var prMapCentered=null;
+function prMapShow(on){
+  var box=$("mapbox");
+  if(!mapHome){mapHome=box.parentNode;mapNext=box.nextSibling}
+  document.body.classList.toggle("prmap",!!on);
+  if(on){
+    if(box.parentNode!==$("pr-map"))$("pr-map").appendChild(box);
+    var P=state&&(state.prince||state.gentry||state.general);
+    if(!$("pr-find")){
+      var f=el("button","act pm-btn");f.id="pr-find";f.onclick=function(){prCenter(true)};box.appendChild(f);
+      var b=el("button","act pm-btn");b.id="pr-back";b.appendChild(ic("c_close",16));b.appendChild(document.createTextNode(t("pm_back")));
+      b.onclick=function(){prTab="self";store("ec_pr_tab","self");panel();renderPrince()};box.appendChild(b);
+    }
+    var fb=$("pr-find"),key=P?P.kin+"|"+P.name:"";
+    if(fb._key!==key){fb._key=key;fb.textContent="";if(P){fb.appendChild(prFace(P.look,P.kin,26));fb.appendChild(document.createTextNode(P.name))}}
+    $("pr-back").lastChild.textContent=t("pm_back");
+    // 头一回打开(或换了人)：拉近到本人
+    if(P&&prMapCentered!==P.kin&&prCenter(false))prMapCentered=P.kin;
+    if(map)drawSoon();else if(state&&state.loaded&&Date.now()-lastMapAt>2500)loadMap();
+  }else{
+    if(box.parentNode===$("pr-map")){panel();mapInto(false)}
+  }
+}
+function prSelf0(){return armies&&armies.self&&armies.self.x!=null?armies.self:null}
+function prCenter(say){
+  var s=prSelf0();
+  if(!s||!map){if(say)toast(t("pm_lost"));return false}
+  var at=armyPos(s,Date.now());
+  mv.set=true;mv.x=at.x;mv.y=at.y;mv.z=Math.max(mv.z,Math.min(map.maxz||8,6));
+  drawSoon();
+  if(say)showSelf();
+  return true;
+}
+var selfPics={};
+function selfFigure(s){
+  if(!PORTRAIT||!ptAtlas||s.look==null)return null;
+  var key=s.kin+"|"+s.look,img=selfPics[key];
+  if(!img){img=selfPics[key]=new Image();img.onload=function(){drawSoon()};img.src=portraitUrl(lookParts(s.look,s.kin),false)}
+  return img.complete&&img.naturalWidth?img:null;
+}
+function selfWhat(s){
+  var c=s.corps,at=s.at||"";
+  if(s.what==="fight"&&s.fight)return t("pm_w_fight",s.fight.c);
+  if(s.what==="march"&&c)return c.to?(c.eta?t("pm_w_march_eta",c.to,c.eta):t("pm_w_march",c.to)):t("pm_w_march0");
+  return t("pm_w_"+(s.what||"idle"),at);
+}
+function drawSelf(ctx,x,y,k,dpr,cv){
+  if(!prPersona())return;
+  var s=prSelf0();if(!s)return;
+  var now=Date.now(),at=armyPos(s,now),px=(at.x-x)*k,py=(at.y-y)*k;
+  var moving=s.t1&&now<s.t1,fight=s.what==="fight"&&s.fight,march=s.what==="march"&&s.corps&&s.corps.tx!=null;
+  // 还在走、在行军、在打：约每秒七帧重画(流动的虚线、一明一暗的朱环)；页面在后台不画
+  if((moving||fight||march)&&!document.hidden&&prMapOn()&&!drawSelf.tick)drawSelf.tick=setTimeout(function(){drawSelf.tick=0;drawSoon()},140);
+  var gold="#f3c34a",red="#e0533f",ph=(now%1600)/1600;
+  ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineJoin="round";ctx.miterLimit=2;
+  // 行军：金色虚线流向去处，尽头一面小旗
+  if(march&&!fight){
+    var tx=(s.corps.tx-x)*k,ty=(s.corps.ty-y)*k;
+    if(Math.hypot(tx-px,ty-py)>14*dpr){
+      ctx.lineCap="round";
+      ctx.strokeStyle="rgba(14,15,12,.7)";ctx.lineWidth=5*dpr;ctx.setLineDash([7*dpr,6*dpr]);ctx.lineDashOffset=-ph*26*dpr;
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(tx,ty);ctx.stroke();
+      ctx.strokeStyle=gold;ctx.lineWidth=2.5*dpr;ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
+      ctx.strokeStyle="#3a2a10";ctx.lineWidth=1.5*dpr;ctx.beginPath();ctx.moveTo(tx,ty+3*dpr);ctx.lineTo(tx,ty-14*dpr);ctx.stroke();
+      ctx.fillStyle=gold;ctx.beginPath();ctx.moveTo(tx,ty-14*dpr);ctx.lineTo(tx+11*dpr,ty-10*dpr);ctx.lineTo(tx,ty-6*dpr);ctx.closePath();ctx.fill();
+      if(s.corps.to){ctx.font="600 "+(10*dpr)+"px sans-serif";ctx.lineWidth=3*dpr;ctx.strokeStyle="rgba(14,15,12,.85)";ctx.strokeText(s.corps.to,tx,ty+16*dpr);ctx.fillStyle=gold;ctx.fillText(s.corps.to,tx,ty+16*dpr)}
+    }
+  }
+  // 交战：本人与战场间一道朱线，战场上刀兵相交、朱环向外漾开，一块战牌
+  if(fight){
+    var f=s.fight,fx=(f.x-x)*k,fy=(f.y-y)*k,far=Math.hypot(fx-px,fy-py)>20*dpr;
+    if(!far){fx=px;fy=py-62*dpr}
+    else{ctx.strokeStyle="rgba(224,83,63,.8)";ctx.lineWidth=2*dpr;ctx.setLineDash([3*dpr,4*dpr]);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(fx,fy);ctx.stroke();ctx.setLineDash([])}
+    var rr=(14+ph*18)*dpr;ctx.strokeStyle="rgba(224,83,63,"+(1-ph).toFixed(2)+")";ctx.lineWidth=2.5*dpr;ctx.beginPath();ctx.arc(fx,fy,rr,0,6.283);ctx.stroke();
+    // 两把刀交叉，随拍子微微一碰
+    var sw=Math.sin(ph*6.283)*.12;
+    [[-1,"#f4e9d6"],[1,"#f4e9d6"]].forEach(function(d){
+      var a=d[0]*(.78+sw),L=17*dpr;ctx.save();ctx.translate(fx,fy);ctx.rotate(a);
+      ctx.strokeStyle="#1c1512";ctx.lineWidth=4.5*dpr;ctx.beginPath();ctx.moveTo(0,L);ctx.lineTo(0,-L);ctx.stroke();
+      ctx.strokeStyle=d[1];ctx.lineWidth=2.2*dpr;ctx.beginPath();ctx.moveTo(0,L*.45);ctx.lineTo(0,-L);ctx.stroke();
+      ctx.strokeStyle=gold;ctx.lineWidth=2.5*dpr;ctx.beginPath();ctx.moveTo(-4*dpr,L*.45);ctx.lineTo(4*dpr,L*.45);ctx.stroke();
+      ctx.strokeStyle="#7a3b1c";ctx.lineWidth=3*dpr;ctx.beginPath();ctx.moveTo(0,L*.5);ctx.lineTo(0,L);ctx.stroke();
+      ctx.restore();
+    });
+    // 战牌：城名之战 · 攻/守；胜算；两边兵力对比条(本军金、敌朱)
+    var title=t(f.l?"bt_name_landing":"bt_name",f.c),side=f.me===1?t("pm_atk",f.foe||"?"):t("pm_def",f.foe||"?"),odds=t("pm_odds",f.p);
+    ctx.font="600 "+(10*dpr)+"px sans-serif";var w1=ctx.measureText(title).width;ctx.font=(9*dpr)+"px sans-serif";var w2=ctx.measureText(side+" · "+odds).width;
+    var bw=Math.max(w1,w2,90*dpr)+16*dpr,bh=40*dpr,bx=fx,by=fy-32*dpr-bh/2;
+    ctx.fillStyle="rgba(74,18,14,.94)";ctx.fillRect(bx-bw/2,by-bh/2,bw,bh);ctx.strokeStyle=red;ctx.lineWidth=1.5*dpr;ctx.strokeRect(bx-bw/2,by-bh/2,bw,bh);
+    ctx.font="600 "+(10*dpr)+"px sans-serif";ctx.fillStyle="#f3d27a";ctx.fillText(title,bx,by-12*dpr);
+    ctx.font=(9*dpr)+"px sans-serif";ctx.fillStyle="#f4e9d6";ctx.fillText(side+" · "+odds,bx,by+1*dpr);
+    var mineF=f.me===1?f.fa:f.fd,foeF=f.me===1?f.fd:f.fa,tot=Math.max(1,(mineF||0)+(foeF||0)),lw=bw-16*dpr,lx=bx-lw/2,ly=by+11*dpr,mw=lw*(mineF||0)/tot;
+    ctx.fillStyle=gold;ctx.fillRect(lx,ly,mw,5*dpr);ctx.fillStyle=red;ctx.fillRect(lx+mw,ly,lw-mw,5*dpr);ctx.strokeStyle="#000";ctx.lineWidth=dpr;ctx.strokeRect(lx,ly,lw,5*dpr);
+    hits.push({kind:"self",x:bx/dpr,y:by/dpr});
+  }
+  // 帅旗(边将带着兵)：旗杆立在身后，旗面国色写姓的头一个字，底下兵数
+  var realm=s.r!=null&&map.realms[s.r],flagC=realm&&realm.color||"#9a2a1c";
+  if(s.corps){
+    var fx2=px+13*dpr,top=py-40*dpr;
+    ctx.strokeStyle="#2a1d10";ctx.lineWidth=2*dpr;ctx.beginPath();ctx.moveTo(fx2,py+2*dpr);ctx.lineTo(fx2,top);ctx.stroke();
+    var wave=Math.sin(ph*6.283)*(march||fight?2:1)*dpr;
+    ctx.fillStyle=flagC;ctx.strokeStyle="#000";ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo(fx2,top);ctx.lineTo(fx2+18*dpr,top+2*dpr+wave);
+    ctx.lineTo(fx2+16*dpr,top+9*dpr+wave);ctx.lineTo(fx2+18*dpr,top+16*dpr+wave);ctx.lineTo(fx2,top+16*dpr);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle="#f4e9d6";ctx.font="700 "+(10*dpr)+"px "+LAB_FONT;ctx.fillText((s.name||"?").charAt(0),fx2+8.5*dpr,top+8.5*dpr+wave/2);
+  }
+  // 脚下金环(慢慢一呼一吸)
+  var breath=.55+.45*Math.sin(ph*6.283);
+  ctx.fillStyle="rgba(14,15,12,.55)";ctx.beginPath();ctx.ellipse(px,py+1*dpr,13*dpr,5*dpr,0,0,6.283);ctx.fill();
+  ctx.strokeStyle="rgba(243,195,74,"+(.45+.55*breath).toFixed(2)+")";ctx.lineWidth=2*dpr;ctx.beginPath();ctx.ellipse(px,py+1*dpr,(13+breath*3)*dpr,(5+breath)*dpr,0,0,6.283);ctx.stroke();
+  // 立绘小像：脚踩在点上
+  var img=selfFigure(s),fh=46*dpr,fw=img?fh*img.naturalWidth/img.naturalHeight:16*dpr;
+  if(img){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(img,px-fw/2,py-fh+3*dpr,fw,fh)}
+  else{ctx.fillStyle=gold;ctx.beginPath();ctx.arc(px,py-22*dpr,6*dpr,0,6.283);ctx.fill();ctx.fillRect(px-5*dpr,py-15*dpr,10*dpr,15*dpr)}
+  // 头上名牌：官爵 · 名字
+  var name=(s.title?s.title+" · ":"")+s.name;
+  ctx.font="600 "+(11*dpr)+"px sans-serif";var nw=ctx.measureText(name).width+14*dpr,ny=py-fh-6*dpr;
+  ctx.fillStyle="rgba(28,21,18,.94)";ctx.fillRect(px-nw/2,ny-9*dpr,nw,18*dpr);ctx.strokeStyle=gold;ctx.lineWidth=1.5*dpr;ctx.strokeRect(px-nw/2,ny-9*dpr,nw,18*dpr);
+  ctx.fillStyle="#f3d27a";ctx.fillText(name,px,ny);
+  // 脚下一行：在做什么；带兵的再写兵数
+  var what=selfWhat(s)+(s.corps?" · "+short(s.corps.n):"");
+  ctx.font=(10*dpr)+"px sans-serif";ctx.lineWidth=3*dpr;ctx.strokeStyle="rgba(14,15,12,.9)";ctx.strokeText(what,px,py+13*dpr);
+  ctx.fillStyle=fight?"#ffb4a8":"#f4e9d6";ctx.fillText(what,px,py+13*dpr);
+  ctx.restore();
+  hits.push({kind:"self",x:px/dpr,y:(py-fh/2)/dpr});
+}
+function showSelf(){
+  var s=prSelf0();if(!s)return;
+  sel=null;aim=false;mapSelZone=-1;
+  var c=s.corps,f=s.fight,lines=[selfWhat(s),s.realm||null];
+  if(c){lines.push(c.name);lines.push(t("army_line",short(c.n),short(c.full),c.org));if(c.eta&&s.what!=="fight")lines.push(t("army_eta",c.eta))}
+  if(f){
+    lines.push(t(f.l?"bt_name_landing":"bt_name",f.c)+" · "+(f.me===1?t("pm_atk",f.foe||"?"):t("pm_def",f.foe||"?")));
+    lines.push(t("pm_odds",f.p)+" · "+t("bt_force",short(f.fa||0),short(f.fd||0)));
+    lines.push(t("bt_held",f.h,f.z));
+  }
+  panel((s.title?s.title+" · ":"")+s.name,lines,[{label:t("pm_home"),icon:"h_ruler",go:function(){prTab="self";store("ec_pr_tab","self");panel();renderPrince()}}]);
+  drawMap();
+}
+(function(){var A={
+cz:{pr_map:"舆图",pm_tab:"舆图",pm_back:"收起舆图",pm_home:"回本人页",pm_lost:"还没得着行踪，稍候",pm_w_court:"在京 · {0}",pm_w_fief:"就藩 · {0}",pm_w_confined:"圈禁 · {0}",pm_w_seat:"居乡 · {0}",pm_w_post:"在任 · {0}",pm_w_camp:"驻军 · {0}",pm_w_idle:"闲居 · {0}",pm_w_sea:"渡海",pm_w_march:"行军 → {0}",pm_w_march_eta:"行军 → {0} · 约 {1} 月",pm_w_march0:"行军",pm_w_fight:"鏖战 · {0}",pm_atk:"攻{0}",pm_def:"{0}来犯",pm_odds:"胜算 {0}%"},
+ch:{pr_map:"輿圖",pm_tab:"輿圖",pm_back:"收起輿圖",pm_home:"回本人頁",pm_lost:"還沒得著行蹤，稍候",pm_w_court:"在京 · {0}",pm_w_fief:"就藩 · {0}",pm_w_confined:"圈禁 · {0}",pm_w_seat:"居鄉 · {0}",pm_w_post:"在任 · {0}",pm_w_camp:"駐軍 · {0}",pm_w_idle:"閒居 · {0}",pm_w_sea:"渡海",pm_w_march:"行軍 → {0}",pm_w_march_eta:"行軍 → {0} · 約 {1} 月",pm_w_march0:"行軍",pm_w_fight:"鏖戰 · {0}",pm_atk:"攻{0}",pm_def:"{0}來犯",pm_odds:"勝算 {0}%"},
+en:{pr_map:"Map",pm_tab:"Map",pm_back:"Close map",pm_home:"Back to profile",pm_lost:"Whereabouts not reported yet",pm_w_court:"At court · {0}",pm_w_fief:"In fief · {0}",pm_w_confined:"Confined · {0}",pm_w_seat:"Home seat · {0}",pm_w_post:"In office · {0}",pm_w_camp:"Encamped · {0}",pm_w_idle:"At leisure · {0}",pm_w_sea:"At sea",pm_w_march:"Marching → {0}",pm_w_march_eta:"Marching → {0} · ~{1} mo",pm_w_march0:"Marching",pm_w_fight:"Fighting · {0}",pm_atk:"Attacking {0}",pm_def:"{0} attacks",pm_odds:"Odds {0}%"}
+};for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 function showCrown(c){
   sel=null;aim=false;
   var lines=[c.s];
@@ -7188,6 +7366,18 @@ function pickAt(clientX,clientY){
     if(h.kind==="battle"&&d<bd){bd=d;battle=h.b}
     if(h.kind==="crown"&&d<rd){rd=d;crown=h.c}
   });
+  if(prPersona()&&!state.admin){
+    var me=null;hits.forEach(function(h){if(h.kind==="self"&&Math.hypot(h.x-px,h.y-py)<26)me=h});
+    if(me){showSelf();return}
+    if(crown){showCrown(crown);return}
+    if(battle){showBattle(battle);return}
+    if(army){showArmies(army.list);return}
+    var qx=Math.floor(win.x+px/rect.width*win.w),qy=Math.floor(win.y+py/rect.height*win.h);
+    var qc=qx<0||qy<0||qx>=map.w||qy>=map.h?FOG:map.grid[qy*map.w+qx],qr=map.realms[qc];
+    mapSelZone=qc<250?qy*map.w+qx:-1;sel=null;
+    if(city){panel(city.name,[qr&&qc<250?qr.name:null]);drawMap();return}
+    panel(qc===WATER?t("m_water"):qc<250&&qr?qr.name:t("m_wild"),[]);drawMap();return;
+  }
   if(crown&&!aim){showCrown(crown);return}
   if(army&&!aim){if(state&&state.admin)adminArmies(army.list);else showArmies(army.list);return}
   if(battle&&!aim){showBattle(battle);return}

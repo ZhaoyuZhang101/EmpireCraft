@@ -549,10 +549,11 @@ public static partial class TerminalHost
     private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<Seat, JArray> SeenBattles = new();
     private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<Seat, JArray> SeenCrowns = new();
 
-    internal static JArray SeeBattles(Seat seat, bool god)
+    internal static JArray SeeBattles(Seat seat, bool god, Kingdom side = null)
     {
         var battles = new JArray();
-        Kingdom realm = god ? null : FrontSystem.Realm(seat.Realm);
+        // side：扮演皇子、世家、边将时(席位不领国)按本人所在之国算攻守(见 TerminalHost.Whereabouts)
+        Kingdom realm = god || (side ?? seat.Realm) == null ? null : FrontSystem.Realm(side ?? seat.Realm);
         foreach (FrontSystem.BattleView battle in FrontSystem.Battles.Values.ToList())
         {
             if (battles.Count >= MaxBattles) break;
