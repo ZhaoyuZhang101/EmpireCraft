@@ -2455,7 +2455,8 @@ namespace EmpireCraft.Scripts.AI
             }
             else
             {
-                empire.RecordHistory(EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
+                empire.RecordHistory(WesternTitles.StyledAsKingdom(empire)
+                    ? EmpireHistoryType.new_kingdom_history_west : EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
                 {
                     ["actor"] = pActor.getName(),
                     ["place"] = empire.CoreKingdom.capital.GetCityName(),

@@ -1535,7 +1535,8 @@ public class Empire : MetaObject<EmpireData>
             }
             else
             {
-                this.RecordHistory(EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
+                this.RecordHistory(WesternTitles.FoundsAsKingdom(this, kingdom)
+                    ? EmpireHistoryType.new_kingdom_history_west : EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
                 {
                     ["actor"] = founder?.getName()??"",
                     ["place"] = kingdom.capital.GetCityName(),

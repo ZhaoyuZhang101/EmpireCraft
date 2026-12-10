@@ -619,8 +619,9 @@ public static class EmpireFormationService
 
         // 华夏有别家怀着传国玉玺时称帝，开国天命 -10(见 ImperialSealSystem)
         empire.data.Mandate = Math.Max(40, GetInitialMandate(route) + ImperialSealSystem.FoundingMandateAdjustment(founder));
-        string content = string.Format(LM.Get("empire_formation_route_history"), founder.RulerPerson().Name,
-            GetRouteName(route), empire.GetEmpireName());
+        bool king = WesternTitles.StyledAsKingdom(empire);
+        string content = string.Format(LM.Get(WesternTitles.KingKey("empire_formation_route_history", king)), founder.RulerPerson().Name,
+            LM.Get(WesternTitles.KingKey($"empire_formation_route_{route}", king)), empire.GetEmpireName());
         empire.RecordHistory(directContent: content, actorId: founder.RulerPerson().Id, kingdomId: founder.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, founder);
         // 阿拉伯帝国称帝就是哈里发国：国教不是伊斯兰的当场定教(见 CaliphateFaith)
@@ -695,8 +696,8 @@ public static class EmpireFormationService
                 dissenters.Add(member);
                 key = "empire_formation_ally_left";
             }
-            empire.RecordHistory(directContent: string.Format(LM.Get(key), member.GetKingdomName(),
-                empire.GetEmpireName()), kingdomId: member.id);
+            empire.RecordHistory(directContent: string.Format(LM.Get(WesternTitles.KingKey(key, WesternTitles.StyledAsKingdom(empire))),
+                member.GetKingdomName(), empire.GetEmpireName()), kingdomId: member.id);
         }
     }
 
@@ -735,7 +736,8 @@ public static class EmpireFormationService
             ModAllianceService.Mark(alliance);
             alliance.setName(string.Format(LM.Get("empire_formation_anti_alliance_name"), empire.GetEmpireName()));
             foreach (Kingdom member in group.Skip(2)) alliance.join(member, true, true);
-            empire.RecordHistory(directContent: string.Format(LM.Get("empire_formation_anti_alliance"),
+            empire.RecordHistory(directContent: string.Format(LM.Get(WesternTitles.KingKey("empire_formation_anti_alliance",
+                    WesternTitles.StyledAsKingdom(empire))),
                 string.Join("、", group.Select(kingdom => kingdom.GetKingdomName())), empire.GetEmpireName()));
         }
     }

@@ -14,6 +14,7 @@ public static class EmpireCraftWorldLogLibrary
     public static WorldLogAsset history_new_emperor;
     public static WorldLogAsset history_emperor_new_year_name;
     public static WorldLogAsset history_new_emperor_west;
+    public static WorldLogAsset history_new_king_west;
     public static WorldLogAsset empire_powerful_minister_aquire_title;
     public static WorldLogAsset powerful_minister_controls_court_log;
     public static WorldLogAsset powerful_minister_nine_bestowments_log;
@@ -31,6 +32,7 @@ public static class EmpireCraftWorldLogLibrary
     public static WorldLogAsset empire_fief_grant_log;
     public static WorldLogAsset become_new_empire_log;
     public static WorldLogAsset become_new_empire_west_log;
+    public static WorldLogAsset become_new_kingdom_west_log;
     public static WorldLogAsset minister_try_aqcuire_empire_log;
     public static WorldLogAsset minister_aqcuire_empire_log;
     public static WorldLogAsset king_take_title_log;
@@ -398,6 +400,18 @@ public static class EmpireCraftWorldLogLibrary
         history_new_emperor_west = wl.add(new WorldLogAsset
         {
             id = nameof(history_new_emperor_west),
+            group = "emperors",
+            path_icon = "ui/icons/plots/plot_become_empire",
+            color = Toolbox.color_log_good,
+            text_replacer = delegate (WorldLogMessage pMessage, ref string pText)
+            {
+                wl.updateText(ref pText, pMessage, "$actor$", 1);
+                wl.updateText(ref pText, pMessage, "$place$", 2);
+            }
+        });
+        history_new_king_west = wl.add(new WorldLogAsset
+        {
+            id = nameof(history_new_king_west),
             group = "emperors",
             path_icon = "ui/icons/plots/plot_become_empire",
             color = Toolbox.color_log_good,
@@ -1184,6 +1198,19 @@ public static class EmpireCraftWorldLogLibrary
         become_new_empire_west_log = wl.add(new WorldLogAsset
         {
             id = nameof(become_new_empire_west_log),
+            group = "emperors",
+            path_icon = "ui/icons/plots/plot_become_empire",
+            color = Toolbox.color_log_good,
+            text_replacer = delegate (WorldLogMessage pMessage, ref string pText)
+            {
+                wl.updateText(ref pText, pMessage, "$emperor$", 1);
+                wl.updateText(ref pText, pMessage, "$kingdom_name$", 2);
+            }
+        });
+        // 西方封建制开国只称王(见 WesternTitles)
+        become_new_kingdom_west_log = wl.add(new WorldLogAsset
+        {
+            id = nameof(become_new_kingdom_west_log),
             group = "emperors",
             path_icon = "ui/icons/plots/plot_become_empire",
             color = Toolbox.color_log_good,

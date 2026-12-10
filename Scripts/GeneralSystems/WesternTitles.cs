@@ -69,6 +69,26 @@ public static class WesternTitles
 
     public static bool StyledAsKingdom(Empire empire) => empire != null && StyledAsKingdom(empire.CoreKingdom);
 
+    // 新立的封建帝国开国：重新定级，不沿用这一国从前当帝国时记下的等级
+    public static void OnFounded(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (FeudalCore(core)) core.GetOrCreate().west_rank_known = false;
+    }
+
+    // 开国时是不是只称王(建国提示、史册开国条用)：帝国还没挂到开国之国上时，
+    // 按定级规矩推：刚开国没有加冕、也不兼有两国，只有持普世之名且帝号没满才称帝
+    public static bool FoundsAsKingdom(Empire empire, Kingdom founder)
+    {
+        if (founder?.GetRegime()?.type != RegimeType.Feudalism) return false;
+        if (FeudalCore(founder) && founder.GetEmpire() == empire) return StyledAsKingdom(empire);
+        bool universal = empire != null && RealmNamingSystem.HoldsUniversal(empire);
+        return !universal || EmperorCount(founder) >= MaxEmperors;
+    }
+
+    // 称王说法的键：king 为真且有 key_king 就用它(建国、继位、同盟不服等文字里的"称帝"改"称王")
+    public static string KingKey(string key, bool king) => king && LM.Has(key + "_king") ? key + "_king" : key;
+
     // 帝国议会只开在兼有几个王国的封建帝国(见 HolyRomanSystem.HasDiet)
     public static bool HoldsSeveralKingdoms(Empire empire) =>
         empire?.CoreKingdom == null || !FeudalCore(empire.CoreKingdom) || Rank(empire.CoreKingdom) >= RankHighKing;

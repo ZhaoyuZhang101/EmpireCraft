@@ -24,5 +24,8 @@ public enum EmpireHistoryType
     war_ended_defender_victory_history,
     war_ended_peace_history,
     join_taken_alliance_history,
-    leave_taken_alliance_history
+    leave_taken_alliance_history,
+    // 西方封建制只称王的开国、继位(见 WesternTitles)
+    new_kingdom_history_west,
+    new_king_history_west
 }

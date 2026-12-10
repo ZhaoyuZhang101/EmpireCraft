@@ -104,7 +104,8 @@ public class ScreenFeedPatch : GamePatch
                      EmpireCraftWorldLogLibrary.empress_dowager_installs_son_log, EmpireCraftWorldLogLibrary.restore_historcial_empire,
                      EmpireCraftWorldLogLibrary.empire_pianan, EmpireCraftWorldLogLibrary.empire_crashed,
                      EmpireCraftWorldLogLibrary.empire_division_log, EmpireCraftWorldLogLibrary.become_new_empire_log,
-                     EmpireCraftWorldLogLibrary.become_new_empire_west_log, EmpireCraftWorldLogLibrary.minister_aqcuire_empire_log,
+                     EmpireCraftWorldLogLibrary.become_new_empire_west_log, EmpireCraftWorldLogLibrary.become_new_kingdom_west_log,
+                     EmpireCraftWorldLogLibrary.history_new_king_west, EmpireCraftWorldLogLibrary.minister_aqcuire_empire_log,
                      EmpireCraftWorldLogLibrary.royal_king_become_emperor_log
                  })
             if (asset?.id != null) _major.Add(asset.id);

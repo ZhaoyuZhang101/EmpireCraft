@@ -130,6 +130,12 @@ public static class HistoryRecordSystem
             case EmpireHistoryType.new_emperor_history_west:
                 id = "history_new_emperor_west";
                 break;
+            case EmpireHistoryType.new_kingdom_history_west:
+                id = "history_new_kingdom_west";
+                break;
+            case EmpireHistoryType.new_king_history_west:
+                id = "history_new_king_west";
+                break;
             case EmpireHistoryType.new_emperor_history:
                 id = "history_new_emperor";
                 break;
@@ -311,7 +317,8 @@ public static class HistoryRecordSystem
         }
         else
         {
-            empire.RecordHistory(EmpireHistoryType.new_emperor_history_west, new Dictionary<string, string>()
+            empire.RecordHistory(WesternTitles.StyledAsKingdom(empire)
+                ? EmpireHistoryType.new_king_history_west : EmpireHistoryType.new_emperor_history_west, new Dictionary<string, string>()
             {
                 ["actor"] = emperor.Name,
                 ["place"] = empire.CoreKingdom.capital.GetCityName()

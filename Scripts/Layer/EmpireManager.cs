@@ -460,6 +460,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         RealmNamingSystem.OnEmpireBound(empire, pKingdom);
         pKingdom.GetOrCreate().isEmpire = true;
         pKingdom.SetEmpireID(empire.id);
+        // 西方封建制开国重新定级，不沿用这一国从前当帝国时的等级(见 WesternTitles)
+        WesternTitles.OnFounded(empire);
         EmpireFormationService.OnEmpireCreated(empire);
         // 称帝前王国在推的制度改革带进帝国(见 InstitutionSystem.Realm.cs)
         InstitutionSystem.OnEmpireProclaimed(empire);
@@ -475,7 +477,10 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         }
         else if (!suppressFoundingLog)
         {
-            new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
+            // 西方封建制开国多只称王(见 WesternTitles)：提示写"即位为某国国王"
+            new WorldLogMessage(WesternTitles.StyledAsKingdom(empire)
+                ? EmpireCraftWorldLogLibrary.become_new_kingdom_west_log
+                : EmpireCraftWorldLogLibrary.become_new_empire_west_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
             {
                 location = pKingdom.location,
                 color_special1 = pKingdom.getColor().getColorText()

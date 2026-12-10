@@ -1129,7 +1129,8 @@ namespace EmpireCraft.Scripts.HelperFunc
             string cityName = city?.data != null && !city.isRekt()
                 ? city.GetCityName()
                 : emperor.kingdom.capital?.GetCityName() ?? "";
-            new WorldLogMessage(EmpireCraftWorldLogLibrary.history_new_emperor_west,
+            new WorldLogMessage(EmpireCraft.Scripts.GeneralSystems.WesternTitles.StyledAsKingdom(empire)
+                    ? EmpireCraftWorldLogLibrary.history_new_king_west : EmpireCraftWorldLogLibrary.history_new_emperor_west,
                 emperor.data.name,
                 cityName)
             {
