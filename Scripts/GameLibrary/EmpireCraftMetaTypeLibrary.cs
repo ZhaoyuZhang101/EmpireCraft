@@ -262,7 +262,7 @@ public static class EmpireCraftMetaTypeLibrary
     // 封地图层(西方伯爵领、周制采邑)：结构同市场图层(见 Layer/FiefMap.cs)
     public static void AddFiefMeta()
     {
-        MetaTypeAsset asset = AddRadianceMeta("fief", "ui/icons/iconKingdom", MetaTypeExtension.Fief, "Fief");
+        MetaTypeAsset asset = AddRadianceMeta("fief", "ui/icons/godpowers/fief_layer", MetaTypeExtension.Fief, "Fief");
         EmpireCraft.Scripts.Layer.FiefMap.Configure(asset);
         fief = AssetManager.meta_type_library.add(asset);
     }

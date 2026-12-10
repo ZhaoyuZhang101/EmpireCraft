@@ -266,7 +266,7 @@ internal static class MainTab
             SpriteTextureLoader.getSprite("ui/icons/iconToolTitleLayer.png")));
         // 封地图层(西方伯爵领、周制采邑)：领主、宣称两种模式(见 Layer/FiefMap.cs)
         AddButton(KINGDOM_TITLE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Fief,
-            SpriteTextureLoader.getSprite("ui/icons/iconKingdom"), maxOption: 2));
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/fief_layer"), maxOption: 2));
         CreateTitleButton.init();
         AddButton(KINGDOM_TITLE_GROUP, Power("create_title", "ui/icons/iconToolTitleCreate.png"));
         AddTitleButton.init();
