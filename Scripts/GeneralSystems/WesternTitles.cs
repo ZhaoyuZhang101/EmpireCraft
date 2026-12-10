@@ -315,6 +315,32 @@ public static class WesternTitles
         }
     }
 
+    // 一块王国法理下的城多半是哪种封地(西方称公爵领、周制称封国，见法理窗口)；数目一并给出
+    public static FiefKind TitleKind(KingdomTitle title, out int fiefs)
+    {
+        fiefs = 0;
+        if (title?.city_list == null) return FiefKind.None;
+        int county = 0, caiyi = 0;
+        foreach (City city in title.city_list)
+        {
+            switch (KindOf(city))
+            {
+                case FiefKind.County: county++; break;
+                case FiefKind.Caiyi: caiyi++; break;
+            }
+        }
+        fiefs = county + caiyi;
+        return fiefs == 0 ? FiefKind.None : county >= caiyi ? FiefKind.County : FiefKind.Caiyi;
+    }
+
+    // 封地名(城名 + 伯爵领/采邑)；不是封地的照城名
+    public static string FiefName(City city) => KindOf(city) switch
+    {
+        FiefKind.County => city.GetCityName() + LM.Get("fief_county"),
+        FiefKind.Caiyi => city.GetCityName() + LM.Get("fief_caiyi"),
+        _ => city?.GetCityName() ?? ""
+    };
+
     // 领主之国(活着的)
     public static Kingdom LordOf(City city)
     {

@@ -15335,6 +15335,8 @@
   "fief_tip_caiyi_lord": "邑主",
   "fief_tip_caiyi_claim": "采邑宣称",
   "fief_tip_claim_value": "{0} · 还剩 {1} 年",
+  "fief_title_counties": "辖下伯爵领",
+  "fief_title_caiyi": "辖下采邑",
   "west_king_title": "国王",
   "west_emperor_proclaimed": "{0}兼有{1}个王国，加冕称帝",
   "west_emperor_lapsed": "{0}失了诸王国，帝号不再，复称王国"

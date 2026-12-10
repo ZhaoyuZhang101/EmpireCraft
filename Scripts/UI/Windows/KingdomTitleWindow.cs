@@ -212,6 +212,10 @@ namespace EmpireCraft.Scripts.UI.Windows
             var identity = _rail.BeginRailCard("FactionFrame_dominate");
             _topPart = identity;
             identity.AddRailText((title.data.name ?? LM.Get("label_none")).ColorString(pColor: GoldColor), 10, 14f);
+            // 封地：西方这块法理是公爵领、周制是封国，辖下的城是伯爵领、采邑(见 WesternTitles)
+            WesternTitles.FiefKind fiefKind = WesternTitles.TitleKind(title, out int fiefCount);
+            if (fiefKind != WesternTitles.FiefKind.None)
+                identity.AddRailText(LM.Get(fiefKind == WesternTitles.FiefKind.Caiyi ? "fief_fengguo" : "fief_duchy").ColorString("#7FD8EA"), 7, 10f);
             string capitalName = title.title_capital?.GetCityName() ?? LM.Get("label_none");
             identity.AddRailText($"{LM.Get("kingdom_title_capital")}: {capitalName}".ColorString("#C8C2B4"), 7, 10f);
             titleNameInput = identity.AddRailInput(LM.Get("title_name"), title.data.name, NameChange);
@@ -221,6 +225,9 @@ namespace EmpireCraft.Scripts.UI.Windows
             float rowWidth = UIHelper.RailWidth - 8f;
             int row = 0;
             stats.AddRailRow(rowWidth, LM.Get("kingdom_title_cities"), title.city_list.Count.ToString(), "#59D9FF", row++);
+            if (fiefKind != WesternTitles.FiefKind.None)
+                stats.AddRailRow(rowWidth, LM.Get(fiefKind == WesternTitles.FiefKind.Caiyi ? "fief_caiyi" : "fief_county").Trim(),
+                    $"{fiefCount} / {title.city_list.Count}", "#E9A85B", row++);
             stats.AddRailRow(rowWidth, LM.Get("i_population"), UIHelper.ShortCount(title.countPopulation()), "#40E68C", row++);
             stats.AddRailRow(rowWidth, LM.Get("kingdom_title_zones"), title.countZones().ToString(), "#FFC747", row++);
             string culture = CultureService.GetEffectiveTitleCulture(title);
@@ -925,7 +932,13 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         private void BuildCityGrid()
         {
-            AddSectionTitle(LM.Get("kingdom_title_cities"));
+            WesternTitles.FiefKind fiefKind = WesternTitles.TitleKind(title, out _);
+            AddSectionTitle(LM.Get(fiefKind switch
+            {
+                WesternTitles.FiefKind.County => "fief_title_counties",
+                WesternTitles.FiefKind.Caiyi => "fief_title_caiyi",
+                _ => "kingdom_title_cities"
+            }));
             var grid = _content.BeginGridGroup(GridColumns(48), GridLayoutGroup.Constraint.FixedColumnCount,
                 pCellSize: new Vector2(48, 40), pSpacing: new Vector2(2, 2));
             foreach (City city in title.city_list.Where(city => city != null && !city.isRekt())
@@ -933,7 +946,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 var card = _root.BeginVertGroup(pSize: new Vector2(48, 40), pSpacing: 0,
                     pAlignment: TextAnchor.MiddleCenter);
-                HoverMarqueeText.Attach(card.AddTextIntoVertLayout(city.GetCityName().ColorString(
+                HoverMarqueeText.Attach(card.AddTextIntoVertLayout(WesternTitles.FiefName(city).ColorString(
                         pColor: city == title.title_capital ? GoldColor : SectionColor), true,
                     TextAnchor.MiddleCenter, new Vector2(44, 11)));
                 string status = city == title.title_capital

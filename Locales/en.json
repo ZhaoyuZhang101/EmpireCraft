@@ -15328,6 +15328,8 @@
   "fief_tip_caiyi_lord": "Fief lord",
   "fief_tip_caiyi_claim": "Fief claim",
   "fief_tip_claim_value": "{0} · {1} yrs left",
+  "fief_title_counties": "Counties",
+  "fief_title_caiyi": "Fiefs",
   "west_king_title": "King",
   "west_emperor_proclaimed": "{0}, holding {1} kingdoms, is crowned Emperor",
   "west_emperor_lapsed": "{0} has lost its kingdoms; the imperial title lapses and it is a kingdom again"
