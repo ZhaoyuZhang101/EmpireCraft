@@ -31,6 +31,7 @@ public static class EmpireCraftMetaTypeLibrary
       AddCityViewMeta();
       AddTianxiaMeta();
       AddMarketMeta();
+      AddFiefMeta();
       AssetManager.meta_type_library.linkAssets();
     }
 
@@ -44,6 +45,7 @@ public static class EmpireCraftMetaTypeLibrary
     public static MetaTypeAsset cityView;
     public static MetaTypeAsset tianxia;
     public static MetaTypeAsset market;
+    public static MetaTypeAsset fief;
 
     // 天下图层：按天下给城上色(见 Layer/TianxiaMap.cs)
     public static void AddTianxiaMeta()
@@ -255,6 +257,14 @@ public static class EmpireCraftMetaTypeLibrary
         MetaTypeAsset asset = AddRadianceMeta("market", "ui/icons/godpowers/market_layer", MetaTypeExtension.Market, "Market");
         EmpireCraft.Scripts.Layer.MarketMap.Configure(asset);
         market = AssetManager.meta_type_library.add(asset);
+    }
+
+    // 封地图层(西方伯爵领、周制采邑)：结构同市场图层(见 Layer/FiefMap.cs)
+    public static void AddFiefMeta()
+    {
+        MetaTypeAsset asset = AddRadianceMeta("fief", "ui/icons/iconKingdom", MetaTypeExtension.Fief, "Fief");
+        EmpireCraft.Scripts.Layer.FiefMap.Configure(asset);
+        fief = AssetManager.meta_type_library.add(asset);
     }
 
     public static void AddGovernanceMeta()

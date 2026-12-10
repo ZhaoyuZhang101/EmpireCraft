@@ -135,6 +135,11 @@ public class ZonesPatch:GamePatch
             __result = MetaTypeExtension.Market;
             return false;
         }
+        if (EmpireCraftMetaTypeLibrary.fief?.isActive(pCheckOnlyOption) == true)
+        {
+            __result = MetaTypeExtension.Fief;
+            return false;
+        }
         __result = MetaType.City;
         return false;
     }

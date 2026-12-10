@@ -757,6 +757,19 @@ public static class EmpireCraftNamePlateLibrary
             }
         };
         AssetManager.nameplates_library.map_modes_nameplates[assetWealth.map_mode] = assetWealth;
+        // 封地图层也不画铭牌，只看色块(领主与宣称见悬停提示，见 FiefMap.ShowTooltip)
+        NameplateAsset assetFief = new NameplateAsset
+        {
+            id = "plate_fief",
+            path_sprite = "ui/nameplates/nameplate_city",
+            map_mode = MetaTypeExtension.Fief,
+            action_main = (manager, asset) =>
+            {
+                if (IsNameplateReady) TerritoryLabelRenderer.HideAll();
+            }
+        };
+        AssetManager.nameplates_library.map_modes_nameplates[assetFief.map_mode] = assetFief;
+        AssetManager.nameplates_library.dict["Fief"] = assetFief;
         AssetManager.nameplates_library.dict["Wealth"] = assetWealth;
 
         // 矿产图层不画铭牌，每帧在这里提交矿藏图标(见 Layer/MineralMap.cs)

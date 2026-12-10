@@ -104,6 +104,9 @@ public class MetaTypeExtensionsPatch:GamePatch
             case MetaTypeExtension.Market:
                 __result = "market";
                 return false;
+            case MetaTypeExtension.Fief:
+                __result = "fief";
+                return false;
             default:
                 Debug.LogError((object) ("MetaTypeExtensions.AsString missing option for : " + pType.ToString()));
                 __result = pType.ToString().ToLower();

@@ -21,6 +21,8 @@ public static class MetaTypeExtension
     public const MetaType Tianxia = (MetaType)109;
     // 商品市场图层(见 Layer/MarketMap.cs)
     public const MetaType Market = (MetaType)110;
+    // 封地图层：西方伯爵领、周制采邑(见 Layer/FiefMap.cs)
+    public const MetaType Fief = (MetaType)111;
     
     public static string ToMetaString(this MetaType type)
     {
@@ -48,6 +50,8 @@ public static class MetaTypeExtension
                 return "Tianxia";
             case (MetaType)110:
                 return "Market";
+            case (MetaType)111:
+                return "Fief";
             default:
                 return type.ToString();
         }

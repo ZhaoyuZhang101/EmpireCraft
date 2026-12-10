@@ -264,6 +264,9 @@ internal static class MainTab
         // ---- 王国法理：图层、建立、加入、兼属、移出 ----
         AddButton(KINGDOM_TITLE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.KingdomTitle,
             SpriteTextureLoader.getSprite("ui/icons/iconToolTitleLayer.png")));
+        // 封地图层(西方伯爵领、周制采邑)：领主、宣称两种模式(见 Layer/FiefMap.cs)
+        AddButton(KINGDOM_TITLE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Fief,
+            SpriteTextureLoader.getSprite("ui/icons/iconKingdom"), maxOption: 2));
         CreateTitleButton.init();
         AddButton(KINGDOM_TITLE_GROUP, Power("create_title", "ui/icons/iconToolTitleCreate.png"));
         AddTitleButton.init();
