@@ -172,7 +172,7 @@ public static class ImperialLegitimacyChallengeService
         EmpireCore falseCore = EmpireCoreManager.Get(usurper);
         if (falseCore != null) falseCore.false_core_against_empire_id = incumbent.id;
         usurper.data.Mandate = EmpireFormationService.GetUsurpationMandate(usurper.data.Mandate);
-        string content = string.Format(LM.Get("history_usurpation_declared"),
+        string content = string.Format(LM.Get(WesternTitles.KingKey("history_usurpation_declared", WesternTitles.StyledAsKingdom(usurper))),
             RulerPersonText.NameOr(usurper.EmperorPerson, usurper.GetEmpireFullName()), usurper.GetEmpireFullName(),
             incumbent.GetEmpireFullName());
         usurper.RecordHistory(directContent: content, actorId: usurper.EmperorPerson.Id,

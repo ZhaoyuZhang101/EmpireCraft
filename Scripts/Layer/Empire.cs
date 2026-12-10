@@ -320,6 +320,11 @@ public class Empire : MetaObject<EmpireData>
         return false;
     }
 
+    // 开国条写下的国号(建国提示同用)：挂上中央国之后取国号会读中央国的自定国号，那时还带着旧爵号(如"某某 边疆伯爵领")
+    private string _foundingName;
+
+    public string FoundingName() => string.IsNullOrWhiteSpace(_foundingName) ? GetEmpireName() : _foundingName;
+
     public string EnsureEmpireCoreName()
     {
         if (data == null) return "";
@@ -1535,12 +1540,13 @@ public class Empire : MetaObject<EmpireData>
             }
             else
             {
+                _foundingName = GetEmpireName();
                 this.RecordHistory(WesternTitles.FoundsAsKingdom(this, kingdom)
                     ? EmpireHistoryType.new_kingdom_history_west : EmpireHistoryType.new_empire_history_west, new Dictionary<string, string>()
                 {
                     ["actor"] = founder?.getName()??"",
                     ["place"] = kingdom.capital.GetCityName(),
-                    ["name"] = GetEmpireName(),
+                    ["name"] = _foundingName,
                 }, actorId: founder.id, kingdomId: kingdom.id, prepend: true);
             }
             founder?.GetSpecificClan()?.RecordHistoryEmpire(this, CoreKingdom.capital);

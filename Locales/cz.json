@@ -15536,6 +15536,7 @@
   "plot_become_empire_info_king": "$initiator_kingdom$筹备称王",
   "nation_wiki_lead_empire_king": "{0}称王，号{1}。",
   "nation_wiki_lead_fall_remnant_king": "{0}王统中绝，余部为{1}。",
+  "history_usurpation_declared_king": "{0}自立为王，建{1}，与{2}分庭抗礼，互争正统。",
   "west_king_title": "国王",
   "west_emperor_proclaimed": "{0}兼有{1}个王国，加冕称帝",
   "west_emperor_lapsed": "{0}兼有的王国不足两个已满{2}年，帝号不再，复称王国",
