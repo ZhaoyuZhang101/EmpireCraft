@@ -392,6 +392,7 @@ public static class DataManager
         EmpireCraft.Scripts.Terminal.GeneralBook.Load(saveData.terminal_generals);
         EmpireCraft.Scripts.Terminal.AmbitionBook.Load(saveData.terminal_ambitions);
         EmpireCraft.Scripts.Terminal.PalaceBook.Load(saveData.terminal_palace);
+        EmpireCraft.Scripts.Terminal.RitesBook.Load(saveData.terminal_rites);
         // 模组数据里没记的(旧档、核心读档时已从 world.json 头上取到)不覆盖
         if (!string.IsNullOrEmpty(saveData.core_game_id)) EmpireCraft.Scripts.Terminal.CoreGameId.Value = saveData.core_game_id;
         WorldChronicle.Load(saveData.world_chronicle);
@@ -666,6 +667,7 @@ public static class DataManager
         saveData.terminal_generals = EmpireCraft.Scripts.Terminal.GeneralBook.Save();
         saveData.terminal_ambitions = EmpireCraft.Scripts.Terminal.AmbitionBook.Save();
         saveData.terminal_palace = EmpireCraft.Scripts.Terminal.PalaceBook.Save();
+        saveData.terminal_rites = EmpireCraft.Scripts.Terminal.RitesBook.Save();
         saveData.core_game_id = EmpireCraft.Scripts.Terminal.CoreGameId.Value;
         saveData.world_chronicle = WorldChronicle.Save();
         saveData.specificClans = SpecificClanManager._specificClans;
