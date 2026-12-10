@@ -182,7 +182,7 @@ PEOPLE = {
     "salghurid": dict(ruler=person("", "阿布·伯克尔|Abu Bakr", 50)),
     "qocho": dict(of=None, ruler=person("", "撒连的斤|Salindi", 30)),
     "song": dict(
-        r=["jiangdong", "kuaiji", "jiangxi", "jingchu", "ezhou", "xiang", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "bashu", "ba"], cities=["shouchun", "yangzhou", "diaoyu", "guiyang", "langzhong"],
+        r=["jiangdong", "kuaiji", "jiangxi", "jingchu", "wan", "ezhou", "xiang", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "bashu", "ba"], cities=["shouchun", "yangzhou", "diaoyu", "guiyang", "langzhong", "xiangyang"],
         era_name="宝祐|Baoyou", era_year=6,
         ruler=person("赵|Zhao", "昀|Yun", 53, f="sg_xilu"),
         kin=[person("谢|Xie", "道清|Daoqing", 48, rel="wife"), person("赵|Zhao", "禥|Qi", 18, rel="son", heir=True)],
@@ -382,8 +382,8 @@ def mongol(base):
     divisions.append({"name": "云南|Yunnan", "cities": ["kunming", "dali"], "seats": dali["seats"]})
     return polity(
         "mongol", "蒙古", "Mongol", "Youmu", "ordu",
-        r=["mobei", "monan", "manchuria", "liaodong", "liaoxi", "youyan", "hebei", "zhongshan", "hedong", "dai", "qilu", "zoulu", "henan", "daliang", "suiyang", "guanzhong", "longxi", "hexi", "guasha", "hetao", "qinghai", "nanzhong", "nanzhao", "yelang", "huaisi", "huainan"],
-        cities=["chengdu", "hanzhong", "shangdu"], emp=True, grand=True, core="mongolia", dynasty="yuan",
+        r=["mobei", "monan", "manchuria", "liaodong", "liaoxi", "youyan", "hebei", "zhongshan", "hedong", "dai", "qilu", "zoulu", "henan", "wan", "daliang", "suiyang", "guanzhong", "longxi", "hexi", "guasha", "hetao", "qinghai", "nanzhong", "nanzhao", "yelang", "huaisi", "huainan"],
+        cities=["chengdu", "hanzhong", "shangdu", "nanyang"], emp=True, grand=True, core="mongolia", dynasty="yuan",
         ruler=person("孛儿只斤|Borjigin", "蒙哥|Mongke", 50, f="yu_tolui"),
         kin=MONGOL_KIN, famous=MONGOL_FAMOUS, divisions=divisions,
         seats=[[102.7, 47.3], [106.9, 47.9], [110.5, 48.5], [115.5, 47.3], [100.0, 49.5], [108.0, 45.5], [112.0, 45.0]])

@@ -131,7 +131,7 @@ PEOPLE = {
         person("萧|Xiao", "塔不烟|Tabuyan", 40, rel="wife"), person(None, "夷列|Yilie", 12, rel="son", heir=True, mo=0)]),
     "west_karakhanid": dict(of=None, ruler=person("", "马哈茂德|Mahmud", 30)),
     "song": dict(
-        cities=["shouchun", "yangzhou", "nanyang"], era_name="绍兴|Shaoxing", era_year=10,
+        cities=["shouchun", "yangzhou", "nanyang", "xiangyang"], era_name="绍兴|Shaoxing", era_year=10,
         ruler=person("赵|Zhao", "构|Gou", 33, f="sg08"),
         kin=[person("吴|Wu", "氏|Shi", 25, rel="wife"), person(None, "瑗|Yuan", 13, rel="son", heir=True), person(None, "璩|Qu", 10, rel="son")],
         famous=[
@@ -151,7 +151,7 @@ PEOPLE = {
         ],
         decline={"age": 13, "strain": 40, "graft": 45, "annexation": 50, "bloat": 55, "military": 50, "factionalism": 60, "levies": 60}),
     "jin": dict(
-        cap="huining", r=["hebei", "zhongshan", "youyan", "qilu", "zoulu", "henan", "daliang", "suiyang", "hedong", "dai", "guanzhong", "liaodong", "liaoxi", "manchuria", "monan", "huaisi", "huainan"],
+        cap="huining", r=["hebei", "zhongshan", "youyan", "qilu", "zoulu", "henan", "wan", "daliang", "suiyang", "hedong", "dai", "guanzhong", "liaodong", "liaoxi", "manchuria", "monan", "huaisi", "huainan"],
         cities=["tianshui", "lanzhou"], era_name="天眷|Tianjuan", era_year=3, old_capital=None,
         ruler=person("完颜|Wanyan", "亶|Dan", 21, f="jj_zongjun"),
         kin=[person("裴满|Peiman", "氏|Shi", 20, rel="wife"),

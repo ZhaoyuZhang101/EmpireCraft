@@ -156,7 +156,7 @@ RANKS = {
 
 # 地区本时代的文化：中国本部(含东北、热河)写现代中国；新疆照旧
 CHINA_REGIONS = ["guanzhong", "longxi", "hexi", "guasha", "hanzhong", "bashu", "ba", "nanzhong", "nanzhao", "yelang", "hedong", "dai", "henan", "daliang", "suiyang", "hebei", "zhongshan", "youyan", "liaodong", "liaoxi",
-                 "qilu", "zoulu", "huaisi", "huainan", "jingchu", "ezhou", "xiang", "jiangdong", "kuaiji", "jiangxi", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "manchuria", "taiwan"]
+                 "qilu", "zoulu", "huaisi", "huainan", "jingchu", "wan", "ezhou", "xiang", "jiangdong", "kuaiji", "jiangxi", "minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "manchuria", "taiwan"]
 CULTURE = {region: "China" for region in CHINA_REGIONS}
 CULTURE.update({
     "hetao": "China", "jiaozhi": "India", "champa": "India", "bohemia": "Slavonic", "crimea": "Slavonic", "pontic": "Slavonic",
@@ -228,7 +228,7 @@ def M(regime, ideology="", party=None, one=False, parties=None):
 
 ROC = polity(
     "roc", "中华民国", "Republic of China", "China", "nanjing",
-    r=["jiangdong", "kuaiji", "huaisi", "huainan", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "ezhou", "xiang", "henan", "daliang", "suiyang", "guanzhong", "hanzhong", "longxi"],
+    r=["jiangdong", "kuaiji", "huaisi", "huainan", "jiangxi", "minyue", "lingnan", "qiongya", "jingchu", "wan", "ezhou", "xiang", "henan", "daliang", "suiyang", "guanzhong", "hanzhong", "longxi"],
     cities=["guiyang", "shanghai", "xian", "baoji"], title=T("委员长", "Generalissimo"), emp=True, old_capital="beijing",
     modern=M("republic", "Centrism", ("中国国民党", "Kuomintang"), one=True),
     ruler=person("蒋|Chiang", "中正|Chung-cheng", 49),
