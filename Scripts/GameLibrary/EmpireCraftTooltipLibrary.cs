@@ -604,8 +604,9 @@ public static class EmpireCraftTooltipLibrary
         KingdomTitle title = city?.GetTitle();
         if (title == null || title.isRekt()) return;
         pTooltip.setDescription(LM.Get("kingdom_title_description"), null);
+        bool westernTitle = WesternTerms.Western(title);
         string tColorHex = title.getColor().color_text;
-        pTooltip.setTitle(title.data.name, "KingdomTitleWindowTitle", tColorHex);
+        pTooltip.setTitle(title.data.name, westernTitle ? WesternTerms.Key("west_duchy_label", true) : "KingdomTitleWindowTitle", tColorHex);
         int tAge = title.getAge();
         AssetManager.tooltips.setIconValue(pTooltip, "i_age", tAge);
         AssetManager.tooltips.setIconValue(pTooltip, "i_population", title.countPopulation());
@@ -687,8 +688,9 @@ public static class EmpireCraftTooltipLibrary
         City repCity = EmpireCoreManager.GetRepresentativeCity(core) ?? city;
         Kingdom repKingdom = repCity?.kingdom;
         string colorText = repKingdom?.getColor().color_text ?? "#FFFFFF";
-        pTooltip.setDescription(LM.Get("empire_core_description"), null);
-        pTooltip.setTitle(EmpireCoreManager.GetStatusDisplayName(core), "EmpireCoreWindowTitle", colorText);
+        bool westernCore = WesternTerms.Western(core);
+        pTooltip.setDescription(WesternTerms.Get("empire_core_description", westernCore), null);
+        pTooltip.setTitle(EmpireCoreManager.GetStatusDisplayName(core), WesternTerms.Key("EmpireCoreWindowTitle", westernCore), colorText);
         AssetManager.tooltips.setIconValue(pTooltip, "i_age", Date.getYearsSince(core.create_timestamp));
         AssetManager.tooltips.setIconValue(pTooltip, "i_population", EmpireCoreManager.GetCities(core).Sum(c => c?.CountLivingPopulation() ?? 0));
         AssetManager.tooltips.setIconValue(pTooltip, "i_army", EmpireCoreManager.GetCities(core).Sum(c => c?.CountLivingWarriors() ?? 0));
@@ -714,11 +716,11 @@ public static class EmpireCraftTooltipLibrary
         // 兼属：这座城兼属的王国法理、另算进的帝国法理与天下(见 DeJureShareSystem)
         List<KingdomTitle> sharedTitles = DeJureShareSystem.SharedTitles(city);
         if (sharedTitles.Count > 0)
-            pTooltip.addLineText("dejure_share_titles", string.Join(" / ", sharedTitles.Select(title => title.data.name)),
+            pTooltip.addLineText(WesternTerms.Key("dejure_share_titles", WesternTerms.Western(city)), string.Join(" / ", sharedTitles.Select(title => title.data.name)),
                 "#E9A85B", false, true, 21);
         List<EmpireCore> sharedCores = DeJureShareSystem.CoresOf(city).Where(other => other != core).ToList();
         if (sharedCores.Count > 0)
-            pTooltip.addLineText("dejure_share_cores",
+            pTooltip.addLineText(WesternTerms.Key("dejure_share_cores", WesternTerms.Western(city)),
                 string.Join(" / ", sharedCores.Select(EmpireCoreManager.GetStatusDisplayName)), "#E9A85B", false, true, 21);
         List<EmpireCore> leads = DeJureShareSystem.LeadsOf(city);
         if (leads.Count > 1)

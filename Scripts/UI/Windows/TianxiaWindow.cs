@@ -88,7 +88,7 @@ namespace EmpireCraft.Scripts.UI.Windows
 
             var stats = rail.BeginRailCard();
             float rowWidth = UIHelper.RailWidth - 8f;
-            stats.AddRailRow(rowWidth, LM.Get("tianxia_cores_count"), TianxiaSystem.Members(lead).Count.ToString(), WideKit.Cyan, 0);
+            stats.AddRailRow(rowWidth, WesternTerms.Get("tianxia_cores_count", WesternTerms.Western(lead)), TianxiaSystem.Members(lead).Count.ToString(), WideKit.Cyan, 0);
             stats.AddRailRow(rowWidth, LM.Get("empire_core_cities_count"), _total.ToString(), WideKit.Green, 1);
             stats.AddRailRow(rowWidth, LM.Get("tianxia_houses_count"), _held.Count.ToString(), WideKit.Orange, 2);
             stats.AddRailRow(rowWidth, LM.Get("tianxia_dynasties_count"), (lead.mandate_history?.Count ?? 0).ToString(), WideKit.Value, 3);

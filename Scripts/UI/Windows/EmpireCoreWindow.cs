@@ -117,7 +117,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 AddTitleCard(titleGrid, title);
             }
 
-            AddSectionTitle(parent, LM.Get("empire_core_history_collection"));
+            AddSectionTitle(parent, WesternTerms.Get("empire_core_history_collection", WesternTerms.Western(_core)));
             if ((_core?.empire_history_ids?.Count ?? 0) == 0)
             {
                 parent.AddTextIntoVertLayout(LM.Get("empire_core_none"), true, TextAnchor.MiddleCenter, new Vector2(80, 10));
@@ -150,7 +150,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             stats.AddRailRow(rowWidth, LM.Get("empire_core_titles_count"), EmpireCoreManager.GetTitles(_core).Count.ToString(), "#73D1FF", 0);
             stats.AddRailRow(rowWidth, LM.Get("empire_core_cities_count"), EmpireCoreManager.GetCities(_core).Count.ToString(), "#73F28C", 1);
             stats.AddRailRow(rowWidth, LM.Get("empire_core_current_empires"), empires.Count.ToString(), "#FFB852", 2);
-            stats.AddRailRow(rowWidth, LM.Get("empire_core_history_collection"), (_core.empire_history_ids?.Distinct().Count() ?? 0).ToString(), "#F2EEE2", 3);
+            stats.AddRailRow(rowWidth, WesternTerms.Get("empire_core_history_collection", WesternTerms.Western(_core)), (_core.empire_history_ids?.Distinct().Count() ?? 0).ToString(), "#F2EEE2", 3);
 
             // 天下(见 TianxiaSystem)：名号、构成、天命；可改名、退出联合天下
             EmpireCore lead = TianxiaSystem.Lead(_core);

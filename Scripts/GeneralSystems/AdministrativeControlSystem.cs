@@ -256,7 +256,7 @@ public static class AdministrativeControlSystem
         if (UnificationSystem.ExpansionExempt(war, attacker)) return false;
         (int kingdoms, int empires) = GenerationConquests(attacker);
         if (kingdoms < KingdomCoresPerGeneration && empires < EmpireCoresPerGeneration) return false;
-        why = $"{GenerationYears:0} 年内已侵占王国法理 {kingdoms} 个、帝国法理 {empires} 个";
+        why = WesternTerms.Text($"{GenerationYears:0} 年内已侵占王国法理 {kingdoms} 个、帝国法理 {empires} 个", WesternTerms.Western(attacker));
         return true;
     }
 

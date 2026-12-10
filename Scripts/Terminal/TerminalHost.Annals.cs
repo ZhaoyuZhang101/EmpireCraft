@@ -567,7 +567,7 @@ public static partial class TerminalHost
 
         var result = new JObject
         {
-            ["title"] = LM.Get(empire != null ? "terminal_an_cores" : "terminal_an_titles"),
+            ["title"] = WesternTerms.Get(empire != null ? "terminal_an_cores" : "terminal_an_titles", WesternTerms.Western(realm)),
             ["sum"] = string.Format(LM.Get("terminal_an_entries"), titles.Count),
             ["note"] = LM.Get(empire != null ? "terminal_an_cores_note" : "terminal_an_titles_note"),
             ["titles"] = titles, ["lands"] = lands

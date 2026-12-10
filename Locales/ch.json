@@ -3956,7 +3956,7 @@
   "diet_survival_low": "權威低於{0}已{1}年，滿{2}年外國強邦可拉走諸侯",
   "diet_survival_recovering": "權威尚未低於{0}，暫無外國拉人之虞",
   "hre_dissolve_history": "{0}退位，{1}解散，諸侯各自獨立。",
-  "western_capital_name_changed": "{0}都城{1}已不在本帝國法理之內，改按所在之地稱{2}。",
+  "western_capital_name_changed": "{0}都城{1}已不在本王國之內，改按所在之地稱{2}。",
   "western_capital_name_restored": "{0}還都{1}，復稱{2}。",
   "hre_dissolve_need_low": "權威尚未低於{0}",
   "hre_dissolve_need_elective": "只有選帝制的帝國會皇帝退位、帝國解散",
@@ -15286,6 +15286,7 @@
   "west_coalition_formed": "{0}等{1}國憂懼{2}坐大，結成反霸同盟",
   "west_coalition_dissolved": "{0}威勢已衰，反霸同盟散去",
   "west_coalition_aid": "反霸同盟{0}國依約出兵，援助{1}抗擊{2}",
+  "west_duchy_label": "公爵領",
   "west_king_title": "國王",
   "west_emperor_proclaimed": "{0}兼有{1}個王國，加冕稱帝",
   "west_emperor_lapsed": "{0}失了諸王國，帝號不再，復稱王國"

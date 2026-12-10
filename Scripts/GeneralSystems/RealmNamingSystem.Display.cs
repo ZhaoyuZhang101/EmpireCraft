@@ -10,7 +10,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static partial class RealmNamingSystem
 {
     // 国号来源一行(旧规则定的不显示)
-    public static string NameSourceLine(Empire empire)
+    // 西方说公爵领、王国(见 WesternTerms)
+    public static string NameSourceLine(Empire empire) =>
+        WesternTerms.Text(NameSourceLineRaw(empire), WesternTerms.Western(empire));
+
+    private static string NameSourceLineRaw(Empire empire)
     {
         if (empire?.data == null) return "";
         if (empire.data.title_claim_yielded)
