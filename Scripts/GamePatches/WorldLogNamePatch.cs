@@ -37,6 +37,12 @@ public class WorldLogNamePatch : GamePatch
         "kingdom_royal_clan_new", "kingdom_royal_clan_changed", "kingdom_royal_clan_dead"
     };
 
+    // 西方建国提示("即位为某某国王/皇帝")里写的是国号本名，不换成中央国铭牌上带爵号的全称(否则成了"某某 公国 国王")
+    private static readonly HashSet<string> KeepShortName = new()
+    {
+        "become_new_kingdom_west_log", "become_new_empire_west_log"
+    };
+
     private static bool unify_names(WorldLogMessage pMessage)
     {
         if (pMessage == null || World.world?.kingdoms == null) return true;
@@ -51,6 +57,7 @@ public class WorldLogNamePatch : GamePatch
             }
             if (string.IsNullOrEmpty(pMessage.special1) && string.IsNullOrEmpty(pMessage.special2) &&
                 string.IsNullOrEmpty(pMessage.special3)) return true;
+            if (assetId != null && KeepShortName.Contains(assetId)) return true;
             Dictionary<string, string> names = SharedNames();
             Dictionary<string, string> own = OwnNames(pMessage.kingdom_id);
             pMessage.special1 = Replace(pMessage.special1, own, names);
