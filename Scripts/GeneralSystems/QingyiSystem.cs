@@ -22,6 +22,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     皇帝可以夺情留任(清议大跌、本人名望受损、各派攒下弹劾的本钱)，或夺情并赐祭葬(花钱，清议跌得少些)。
 //   · 死谏、伏阙：皇帝亲批驳回廷议赞成六成以上的奏议，提议一派可能有人以死相争；赞成八成以上是率群臣伏阙。
 //     皇帝收回成命(准奏，正统受损，清议涨)、廷杖(打死人清议大跌、谏者名动天下，一派怨望大涨)，或留中不发(清议跌，奏议作罢)。
+// 2026-12-12 起各文化都有(见 CourtCustoms.Qingyi)：公论各有叫法，各项只开对得上的，文字按本朝文化取。
 // 两件事都是"待定夺"：手机终端上领着这位皇帝的席位在终端里定(见 TerminalHost.HoldsAffair)；没人领的一个月后照皇帝性情自定；
 // 神力可在朝局页直接定。半年不定按最后一项(丁忧准其守制、死谏留中不发)。
 public static partial class QingyiSystem
@@ -35,13 +36,12 @@ public static partial class QingyiSystem
     public static readonly string[] MourningOptions = { "duoqing", "duoqing_rites", "grant" };
     public static readonly string[] RemonstranceOptions = { "yield", "flog", "shelve" };
 
-    // 华夏的朝廷；游牧入主而朝廷用汉制的(兼用、从俗，见 CompositeEmpireService)也算
+    // 有朝议、不是近代政权，且本朝文化开了清议(见 CourtCustoms.Qingyi)
     public static bool Applies(Empire empire) =>
-        CourtSystem.Applies(empire) && !ModernWording.Applies(empire) && (RealmNamingSystem.IsHuaxia(empire) || HanCourt(empire));
+        CourtSystem.Applies(empire) && !ModernWording.Applies(empire) && CourtCustoms.Of(empire).Qingyi.Length > 0;
 
-    private static bool HanCourt(Empire empire) =>
-        CompositeEmpireService.IsComposite(empire) && CompositeEmpireService.GetRoute(empire) != CompositeEmpireService.RouteDual &&
-        InstitutionSystem.GetCultureLine(CompositeEmpireService.GetCourtCulture(empire) ?? "") == "Huaxia";
+    // 本朝开了这一项没有：mourning、remon、diary、wenziyu、elders、mizhe
+    public static bool Has(Empire empire, string item) => Applies(empire) && Array.IndexOf(CourtCustoms.Of(empire).Qingyi, item) >= 0;
 
     public static float Get(Empire empire)
     {
@@ -132,8 +132,8 @@ public static partial class QingyiSystem
                 data.grievance = Mathf.Clamp(data.grievance + grievance, 0f, 100f);
             }
         // 皇帝要观起居注、有人告发文字之过(一年至多起一件)
-        if (state.affair == null) TryDiary(empire, state);
-        if (state.affair == null) TryWenziyu(empire, state, factions);
+        if (state.affair == null && Has(empire, "diary")) TryDiary(empire, state);
+        if (state.affair == null && Has(empire, "wenziyu")) TryWenziyu(empire, state, factions);
         // 老臣乞骸骨、起复致仕之臣、密折
         ElderYearly(empire, state, factions);
     }
@@ -153,7 +153,7 @@ public static partial class QingyiSystem
             if (!child.Alive) continue;
             OfficeObject office = child.GetOffice();
             Empire empire = CourtEmpire(office);
-            if (empire == null || !Applies(empire)) continue;
+            if (empire == null || !Has(empire, "mourning")) continue;
             // 皇帝本人不丁忧(在位君主的丧礼另是一回事)
             if (empire.EmperorPerson.Alive && empire.EmperorPerson.Identity?.id == child.Identity?.id) continue;
             CourtState state = CourtSystem.State(empire);
@@ -162,7 +162,7 @@ public static partial class QingyiSystem
                 kind = "mourning", since = World.world.getCurWorldTime(), actor = child.Id, kin = child.Identity?.id ?? -1L,
                 name = child.Name, office = office.OfficeID, mother = mother
             };
-            CourtSystem.Log(state, "court_log_mourning_ask", OfficeName(office), child.Name, LM.Get(mother ? "court_parent_mother" : "court_parent_father"));
+            CourtSystem.Log(state, "court_log_mourning_ask", OfficeName(office), child.Name, CourtCustoms.Text(mother ? "court_parent_mother" : "court_parent_father", empire));
             LogService.LogInfo($"[EmpireCraft][清议] {empire.GetEmpireName()} {child.Name} 丁忧，清议 {Get(empire):0}");
             // 已有一件待定的：这件不再请旨，照礼去官守制
             if (state.affair != null) Mourn(empire, state, affair, child, office);
@@ -233,7 +233,7 @@ public static partial class QingyiSystem
     // 皇帝亲批要驳回时问这里(CourtSystem.Decide)：众望所归的奏议，提议一派有人以死相争。起了就返回 true，奏议先压着等定夺
     public static bool TryRemonstrate(Empire empire, CourtState state, CourtMemorial memorial, FixedFaction proposer)
     {
-        if (!Applies(empire) || state.affair != null || proposer == null || memorial == null) return false;
+        if (!Has(empire, "remon") || state.affair != null || proposer == null || memorial == null) return false;
         float support = memorial.support < 0f ? 0f : memorial.support;
         if (support < SijianSupport) return false;
         float chance = Mathf.Clamp(0.2f + (support - SijianSupport) / 80f + (Get(empire) - Neutral) / 200f, 0f, 0.7f);
@@ -284,13 +284,13 @@ public static partial class QingyiSystem
         if (affair.kind == "mourning")
         {
             OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office);
-            return string.Format(LM.Get("court_affair_mourning"), OfficeName(office), affair.name,
-                LM.Get(affair.mother ? "court_parent_mother" : "court_parent_father"), MourningMonths);
+            return string.Format(CourtCustoms.Text("court_affair_mourning", empire), OfficeName(office), affair.name,
+                CourtCustoms.Text(affair.mother ? "court_parent_mother" : "court_parent_father", empire), MourningMonths);
         }
         if (affair.kind is "diary" or "wenziyu") return DescribeMore(empire, affair);
         if (ElderKind(affair.kind)) return DescribeElder(empire, affair);
         string faction = CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "";
-        return string.Format(LM.Get("court_affair_" + affair.kind), affair.name, faction, IssueName(empire, affair.claim));
+        return string.Format(CourtCustoms.Text("court_affair_" + affair.kind, empire), affair.name, faction, IssueName(empire, affair.claim));
     }
 
     public static int Cost(Empire empire, string option) =>
@@ -390,7 +390,7 @@ public static partial class QingyiSystem
 
     private static void Flog(Empire empire, PersonView victim)
     {
-        string cause = LM.Get("court_death_flogged");
+        string cause = CourtCustoms.Text("court_death_flogged", empire);
         PersonView killer = empire.EmperorPerson;
         if (victim.Body != null) BiographySystem.Kill(victim.Body, cause, killer, kind: DeathKind.Killed);
         else if (victim.Identity != null) VirtualGenealogySystem.Kill(victim.Identity, cause, true, killer, kind: DeathKind.Killed);

@@ -102,7 +102,7 @@ public static partial class TerminalHost
         if (seat.Event == null && court != null && court.CoreKingdom == realm && QingyiSystem.Pending(court) is CourtAffair affair)
         {
             seat.Event = new RulerEvent { Kind = "court_" + affair.kind, Arg = QingyiSystem.Describe(court, affair), Since = now, Affair = affair.since };
-            Notify(seat, string.Format(LM.Get("terminal_event_new"), EventTitle(seat.Event)), "court");
+            Notify(seat, string.Format(LM.Get("terminal_event_new"), EventTitle(seat, seat.Event)), "court");
             return;
         }
         if (seat.Event != null)
@@ -123,7 +123,7 @@ public static partial class TerminalHost
         if (picked == null) return;
         seat.Event = picked;
         EventCooldown[(realm.id, picked.Kind)] = now;
-        Notify(seat, string.Format(LM.Get("terminal_event_new"), EventTitle(picked)), "court");
+        Notify(seat, string.Format(LM.Get("terminal_event_new"), EventTitle(seat, picked)), "court");
     }
 
     private static bool Cooling(Kingdom realm, string kind, int now) =>
@@ -183,7 +183,10 @@ public static partial class TerminalHost
             ? QingyiSystem.Pending(realm.GetEmpire()) is CourtAffair affair && affair.since == ev.Affair
             : ev.CityId < 0 || EventCity(ev) is City city && city.kingdom == realm;
 
-    private static string EventTitle(RulerEvent ev) => LM.Get("terminal_event_" + ev.Kind);
+    // 朝堂之事的叫法按本朝文化(见 CourtCustoms)；别的事照原文
+    private static string EventTitle(Seat seat, RulerEvent ev) => EvText(seat, "terminal_event_" + ev.Kind);
+
+    private static string EvText(Seat seat, string key) => CourtCustoms.Text(key, seat?.Realm?.GetEmpire());
 
     // ───────── 选了 ─────────
     private static bool EventDecree(Seat seat, string id, string choice)
@@ -397,11 +400,11 @@ public static partial class TerminalHost
                 result = LM.Get("terminal_event_r_dismiss");
                 break;
         }
-        string text = (lapsed ? LM.Get("terminal_event_lapsed") : "") + EventTitle(ev) + "：" + result;
+        string text = (lapsed ? LM.Get("terminal_event_lapsed") : "") + EventTitle(seat, ev) + "：" + result;
         seat.EventLog.Insert(0, Date.getCurrentYear() + "·" + Date.getCurrentMonth() + " " + text);
         if (seat.EventLog.Count > 8) seat.EventLog.RemoveRange(8, seat.EventLog.Count - 8);
         Notify(seat, text, "court");
-        EventMerit(seat, option, ev.Kind, EventTitle(ev) + "：" + LM.Get("terminal_event_o_" + (option == "leave" && ev.Kind == "annex" ? "annex_leave" : option)));
+        EventMerit(seat, option, ev.Kind, EventTitle(seat, ev) + "：" + EvText(seat, "terminal_event_o_" + (option == "leave" && ev.Kind == "annex" ? "annex_leave" : option)));
     }
 
     private static void Stab(City city, float delta)
@@ -441,15 +444,15 @@ public static partial class TerminalHost
             string label = key == "leave" && ev.Kind == "annex" ? "terminal_event_o_annex_leave" : "terminal_event_o_" + key;
             options.Add(new JObject
             {
-                ["key"] = key, ["icon"] = EventIcons[key], ["label"] = LM.Get(label), ["sub"] = LM.Get(label + "_sub"),
+                ["key"] = key, ["icon"] = EventIcons[key], ["label"] = EvText(seat, label), ["sub"] = EvText(seat, label + "_sub"),
                 ["odds"] = cost > 0 ? "−" + cost : LM.Get(i == keys.Length - 1 ? "terminal_event_default" : "terminal_prince_safe"),
                 ["tone"] = cost > realm.GetMoney() ? "r" : i == keys.Length - 1 ? "r" : cost > 0 ? "y" : "g", ["off"] = cost > realm.GetMoney()
             });
         }
         json["event"] = new JObject
         {
-            ["kind"] = ev.Kind, ["title"] = EventTitle(ev),
-            ["text"] = string.Format(LM.Get("terminal_event_" + ev.Kind + "_text"), cityName, ev.Arg ?? ""),
+            ["kind"] = ev.Kind, ["title"] = EventTitle(seat, ev),
+            ["text"] = string.Format(EvText(seat, "terminal_event_" + ev.Kind + "_text"), cityName, ev.Arg ?? ""),
             ["left"] = Math.Max(0, EventExpireMonths - (MonthNow() - ev.Since)), ["options"] = options
         };
         return json;

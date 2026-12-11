@@ -39,17 +39,17 @@ public static partial class QingyiSystem
     // 史官记一条过失(手机终端的事件抉择也调)
     public static void Record(Empire empire, string key, params object[] args)
     {
-        if (!Applies(empire)) return;
+        if (!Has(empire, "diary")) return;
         CourtState state = CourtSystem.State(empire);
         TrackEmperor(empire, state);
         string text;
         try
         {
-            text = string.Format(LM.Get(key), args);
+            text = string.Format(CourtCustoms.Text(key, empire), args);
         }
         catch (global::System.FormatException)
         {
-            text = LM.Get(key);
+            text = CourtCustoms.Text(key, empire);
         }
         state.diary.Insert(0, new CourtDiaryEntry { time = World.world?.getCurWorldTime() ?? 0d, text = text });
         if (state.diary.Count > DiaryCap) state.diary.RemoveRange(DiaryCap, state.diary.Count - DiaryCap);
@@ -127,10 +127,10 @@ public static partial class QingyiSystem
     private static string DescribeMore(Empire empire, CourtAffair affair)
     {
         if (affair.kind == "diary")
-            return string.Format(LM.Get("court_affair_diary"), affair.name, Unseen(CourtSystem.State(empire)).Count);
+            return string.Format(CourtCustoms.Text("court_affair_diary", empire), affair.name, Unseen(CourtSystem.State(empire)).Count);
         string accuser = CourtSystem.FindFaction(empire, affair.accuser)?.Name ?? "";
         string target = CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "";
-        return string.Format(LM.Get("court_affair_wenziyu"), accuser, target, affair.name);
+        return string.Format(CourtCustoms.Text("court_affair_wenziyu", empire), accuser, target, affair.name);
     }
 
     private static string AiChoiceMore(Empire empire, CourtAffair affair, RulerQualitySystem.Grade grade)
@@ -170,7 +170,7 @@ public static partial class QingyiSystem
                     person.AddRenown(100);
                     // 史官之弟继书：一半压不下去
                     bool suppressed = Random.value < 0.5f;
-                    FactionPeople.Execute(person, LM.Get("court_death_historian"), emperor);
+                    FactionPeople.Execute(person, CourtCustoms.Text("court_death_historian", empire), emperor);
                     if (suppressed)
                     {
                         Strike(empire, unseen);
@@ -194,7 +194,7 @@ public static partial class QingyiSystem
         {
             case "purge":
             {
-                FactionPeople.Execute(person, LM.Get("court_death_wenziyu"), emperor);
+                FactionPeople.Execute(person, CourtCustoms.Text("court_death_wenziyu", empire), emperor);
                 // 株连：同派在任的再罢两人
                 int implicated = 0;
                 if (target != null)
@@ -219,7 +219,7 @@ public static partial class QingyiSystem
                 return CourtSystem.Log(state, "court_log_wenziyu_purge", person.Name, target?.Name ?? "", implicated);
             }
             case "punish_one":
-                FactionPeople.Execute(person, LM.Get("court_death_wenziyu"), emperor);
+                FactionPeople.Execute(person, CourtCustoms.Text("court_death_wenziyu", empire), emperor);
                 if (targetState != null) targetState.grievance = Mathf.Min(100f, targetState.grievance + 10f);
                 Change(empire, -6f);
                 Record(empire, "court_diary_wenziyu_one", person.Name);

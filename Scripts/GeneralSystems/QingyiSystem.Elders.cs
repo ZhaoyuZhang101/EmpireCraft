@@ -32,7 +32,7 @@ public static partial class QingyiSystem
     // 守制或致仕在籍：不出仕
     public static bool Withdrawn(PersonalClanIdentity identity) => InMourning(identity) || identity is { retired: true };
 
-    public static bool Mizhe(Empire empire) => empire != null && Applies(empire) && CourtSystem.State(empire)?.mizhe == true;
+    public static bool Mizhe(Empire empire) => empire != null && Has(empire, "mizhe") && CourtSystem.State(empire)?.mizhe == true;
 
     public static List<CourtRetiree> Retirees(Empire empire) =>
         Applies(empire) ? CourtSystem.State(empire)?.retirees ?? new List<CourtRetiree>() : new List<CourtRetiree>();
@@ -48,9 +48,9 @@ public static partial class QingyiSystem
             if (CourtSystem.FindFaction(empire, retiree.faction) is FixedFaction faction)
                 CourtSystem.FactionState(empire, faction).capital += 2f;
         if (state.mizhe) MizheYearly(empire, state, factions);
-        if (state.affair == null) TryZhishi(empire, state);
-        if (state.affair == null) TryQifu(empire, state);
-        if (state.affair == null) TryMizhe(empire, state);
+        if (state.affair == null && Has(empire, "elders")) TryZhishi(empire, state);
+        if (state.affair == null && Has(empire, "elders")) TryQifu(empire, state);
+        if (state.affair == null && Has(empire, "mizhe")) TryMizhe(empire, state);
     }
 
     private static void TryZhishi(Empire empire, CourtState state)
@@ -223,14 +223,14 @@ public static partial class QingyiSystem
         {
             case "zhishi":
                 OfficeManager.Offices.TryGetValue(affair.office, out OfficeObject office);
-                return string.Format(LM.Get("court_affair_zhishi"), OfficeName(office), affair.name, person.Age);
+                return string.Format(CourtCustoms.Text("court_affair_zhishi", empire), OfficeName(office), affair.name, person.Age);
             case "qifu":
-                return string.Format(LM.Get("court_affair_qifu"), CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "", affair.name,
-                    CorpsSystem.IsAtWar(empire.CoreKingdom) ? LM.Get("court_qifu_war") : LM.Get("court_qifu_vacant"));
+                return string.Format(CourtCustoms.Text("court_affair_qifu", empire), CourtSystem.FindFaction(empire, affair.faction)?.Name ?? "", affair.name,
+                    CorpsSystem.IsAtWar(empire.CoreKingdom) ? CourtCustoms.Text("court_qifu_war", empire) : CourtCustoms.Text("court_qifu_vacant", empire));
             case "mizhe_open":
-                return string.Format(LM.Get("court_affair_mizhe_open"), affair.name);
+                return string.Format(CourtCustoms.Text("court_affair_mizhe_open", empire), affair.name);
             default:
-                return string.Format(LM.Get("court_affair_mizhe_leak"), affair.name);
+                return string.Format(CourtCustoms.Text("court_affair_mizhe_leak", empire), affair.name);
         }
     }
 

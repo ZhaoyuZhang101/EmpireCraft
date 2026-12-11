@@ -493,7 +493,7 @@ public static partial class TerminalHost
             "seek_command" when record.favor < 45f => string.Format(LM.Get("terminal_prince_need_favor"), 45),
             "seek_command" when FreeCorps(me.Kingdom) == null => LM.Get("terminal_general_no_free"),
             "raid" when realm == null || !CorpsSystem.IsAtWar(realm) => LM.Get("terminal_prince_no_war"),
-            "secret" when !QingyiSystem.Mizhe(me.Kingdom?.GetEmpire()) => LM.Get("terminal_general_no_mizhe"),
+            "secret" when !QingyiSystem.Mizhe(me.Kingdom?.GetEmpire()) => CourtCustoms.Text("terminal_general_no_mizhe", me.Kingdom?.GetEmpire()),
             "rebel" when record.loyalty < 60f => LM.Get("terminal_general_need_loyalty"),
             "rebel" when CorpsSystem.Home(corps)?.kingdom != realm => LM.Get("terminal_general_no_base"),
             _ => null
@@ -604,13 +604,13 @@ public static partial class TerminalHost
                 {
                     record.favor = Mathf.Min(100f, record.favor + 2f);
                     record.suspicion = Mathf.Min(100f, record.suspicion + 8f);
-                    text = LM.Get("terminal_general_r_secret_leak");
+                    text = CourtCustoms.Text("terminal_general_r_secret_leak", me.Kingdom?.GetEmpire());
                 }
                 else
                 {
                     record.favor = Mathf.Min(100f, record.favor + 6f);
                     record.suspicion = Mathf.Max(0f, record.suspicion - 12f);
-                    text = LM.Get("terminal_general_r_secret");
+                    text = CourtCustoms.Text("terminal_general_r_secret", me.Kingdom?.GetEmpire());
                 }
                 break;
             case "skim":
@@ -806,7 +806,7 @@ public static partial class TerminalHost
         foreach (string act in GeneralActs)
             acts.Add(new JObject
             {
-                ["kind"] = act, ["label"] = LM.Get("terminal_general_act_" + act), ["icon"] = GeneralActIcons[act],
+                ["kind"] = act, ["label"] = CourtCustoms.Text("terminal_general_act_" + act, me.Kingdom?.GetEmpire()), ["icon"] = GeneralActIcons[act],
                 ["sub"] = GeneralActSub(record, corps, act), ["off"] = GeneralBlocked(me, record, corps, act),
                 ["dark"] = act is "skim" or "raid" or "rebel"
             });

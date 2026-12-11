@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -105,24 +105,24 @@ public static class CourtPanel
         float value = QingyiSystem.Get(empire);
         string levelKey = QingyiSystem.LevelKey(value);
         string hex = value >= 70f ? "#65D66E" : value <= 30f ? "#E05A4F" : "#C8C2B4";
-        var card = parent.BeginCard(width, string.Format(LM.Get("court_qingyi_title"), Mathf.RoundToInt(value)), "#F3C34A",
-            LM.Get(levelKey).ColorString(hex), "ui/icons/iconBooks");
+        var card = parent.BeginCard(width, string.Format(CourtCustoms.Text("court_qingyi_title", empire), Mathf.RoundToInt(value)), "#F3C34A",
+            CourtCustoms.Text(levelKey, empire).ColorString(hex), "ui/icons/iconBooks");
         var row = card.BeginHoriGroup(new Vector2(inner, 9f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
         Meter(row, inner, value, value >= 70f ? new Color(0.4f, 0.84f, 0.43f) : value <= 30f ? new Color(0.88f, 0.35f, 0.31f)
             : new Color(0.78f, 0.76f, 0.7f));
-        SimpleText hint = AddLine(card, inner, LM.Get("court_qingyi_hint").ColorString("#8FA0A8"), 6);
-        UIHelper.AttachTextTooltip(hint.gameObject, $"court_qingyi_{empire.id}", LM.Get("court_qingyi_name"), LM.Get("court_qingyi_desc"));
+        SimpleText hint = AddLine(card, inner, CourtCustoms.Text("court_qingyi_hint", empire).ColorString("#8FA0A8"), 6);
+        UIHelper.AttachTextTooltip(hint.gameObject, $"court_qingyi_{empire.id}", CourtCustoms.Text("court_qingyi_name", empire), CourtCustoms.Text("court_qingyi_desc", empire));
 
         CourtAffair affair = state.affair;
         if (affair != null)
         {
             AddLine(card, inner, QingyiSystem.Describe(empire, affair).ColorString("#F3C34A"), 6);
             int left = Mathf.Max(0, QingyiSystem.AffairMonths - Date.getMonthsSince(affair.since));
-            AddLine(card, inner, string.Format(LM.Get("court_affair_left"), left).ColorString("#8FA0A8"), 6);
+            AddLine(card, inner, string.Format(CourtCustoms.Text("court_affair_left", empire), left).ColorString("#8FA0A8"), 6);
             var buttons = card.BeginHoriGroup(new Vector2(inner, 13f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
             foreach (string option in QingyiSystem.OptionsOf(affair))
             {
-                string label = LM.Get("court_affair_o_" + option);
+                string label = CourtCustoms.Text("court_affair_o_" + option, empire);
                 int cost = QingyiSystem.Cost(empire, option);
                 if (cost > 0) label += $" {cost}";
                 buttons.AddButtonIntoHoriLayout($"court_affair_{option}", label, () =>
@@ -137,29 +137,29 @@ public static class CourtPanel
         if (diary.Count > 0)
         {
             int faults = QingyiSystem.Faults(empire);
-            SimpleText diaryLine = AddLine(card, inner, string.Format(LM.Get("court_diary_line"), faults)
+            SimpleText diaryLine = AddLine(card, inner, string.Format(CourtCustoms.Text("court_diary_line", empire), faults)
                 .ColorString(faults >= 4 ? "#E05A4F" : "#C8C2B4"), 6);
-            UIHelper.AttachTextTooltip(diaryLine.gameObject, $"court_diary_{empire.id}", LM.Get("court_diary_title"),
-                string.Join("\n", diary.Take(8).Select(entry => entry.text)) + "\n\n" + LM.Get("court_diary_hint"));
+            UIHelper.AttachTextTooltip(diaryLine.gameObject, $"court_diary_{empire.id}", CourtCustoms.Text("court_diary_title", empire),
+                string.Join("\n", diary.Take(8).Select(entry => entry.text)) + "\n\n" + CourtCustoms.Text("court_diary_hint", empire));
         }
         if (state.chill_until > 0d && (World.world?.getCurWorldTime() ?? 0d) < state.chill_until)
-            AddLine(card, inner, LM.Get("court_chill_line").ColorString("#E05A4F"), 6);
-        if (state.mizhe) AddLine(card, inner, LM.Get("court_mizhe_line").ColorString("#E0B85A"), 6);
+            AddLine(card, inner, CourtCustoms.Text("court_chill_line", empire).ColorString("#E05A4F"), 6);
+        if (state.mizhe) AddLine(card, inner, CourtCustoms.Text("court_mizhe_line", empire).ColorString("#E0B85A"), 6);
         // 致仕在籍的老臣
         List<CourtRetiree> retirees = state.retirees?.Where(retiree => retiree != null && PersonView.Of(retiree.actor, retiree.kin).Alive).ToList();
         if (retirees is { Count: > 0 })
         {
-            SimpleText line = AddLine(card, inner, string.Format(LM.Get("court_retiree_line"), retirees.Count).ColorString("#C8C2B4"), 6);
-            UIHelper.AttachTextTooltip(line.gameObject, $"court_retirees_{empire.id}", LM.Get("court_retiree_title"),
-                string.Join("\n", retirees.Take(10).Select(retiree => string.Format(LM.Get("court_retiree_item"), retiree.name, retiree.office,
+            SimpleText line = AddLine(card, inner, string.Format(CourtCustoms.Text("court_retiree_line", empire), retirees.Count).ColorString("#C8C2B4"), 6);
+            UIHelper.AttachTextTooltip(line.gameObject, $"court_retirees_{empire.id}", CourtCustoms.Text("court_retiree_title", empire),
+                string.Join("\n", retirees.Take(10).Select(retiree => string.Format(CourtCustoms.Text("court_retiree_item", empire), retiree.name, retiree.office,
                     CourtSystem.FindFaction(empire, retiree.faction)?.Name ?? "—"))));
         }
 
         if (state.mourners == null || state.mourners.Count == 0) return;
         double now = World.world?.getCurWorldTime() ?? 0d;
         string names = string.Join("、", state.mourners.Where(m => m != null).Take(6).Select(m =>
-            string.Format(LM.Get("court_mourner_item"), m.name, Mathf.Max(0, Mathf.CeilToInt((float)((m.until - now) / 5d))))));
-        AddLine(card, inner, string.Format(LM.Get("court_mourners"), names).ColorString("#C8C2B4"), 6);
+            string.Format(CourtCustoms.Text("court_mourner_item", empire), m.name, Mathf.Max(0, Mathf.CeilToInt((float)((m.until - now) / 5d))))));
+        AddLine(card, inner, string.Format(CourtCustoms.Text("court_mourners", empire), names).ColorString("#C8C2B4"), 6);
     }
 
     private static void RenderMemorial(AutoVertLayoutGroup parent, Empire empire, CourtState state,
