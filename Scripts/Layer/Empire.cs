@@ -888,12 +888,18 @@ public class Empire : MetaObject<EmpireData>
                         DiplomacyHelpers.wars.newWar(k, CoreKingdom, WarTypeLibrary.normal);
                     }
                 }
-                bool restoredHouse = currentSpecificClan.HasHistoryEmpire();
+                // 宗族建过帝国、且旧帝国在本天下、亡了不太久，才算宗室复辟沿用旧号(见 AncestralNameRule)
+                bool restoredHouse = AncestralNameRule.Applies(this, currentSpecificClan);
                 if (restoredHouse)
                 {
+                    string beforeName = GetEmpireFullName();
                     var historyRecord = currentSpecificClan.GetHistoryEmpire();
                     data.directPre = GetDir(historyRecord.pos);
                     SetEmpireName(historyRecord.name);
+                    // 以前改了号史书一句不提，只能翻族谱才知道为什么叫这个名字
+                    if (beforeName != GetEmpireFullName())
+                        EventRecorder.Record(this, string.Format(LM.Get("realm_usurper_name_history"), actor.getName(),
+                            beforeName, GetEmpireFullName()), actor);
                 }
                 // 华夏：宗室复辟沿用旧号；其余改朝换代用篡位者的封国名，没有封国用美号(见 RealmNamingSystem.Founding)
                 if (RealmNamingSystem.Enabled && RealmNamingSystem.IsHuaxia(this))
@@ -1246,9 +1252,11 @@ public class Empire : MetaObject<EmpireData>
         DropCourtNames();
         if (conferrer?.data == null || !AllowsPosthumousNames()) return 0;
         var pending = new List<EmpireCraftHistory>();
-        foreach (EmpireCraftHistory cHistory in data.history)
+        int from = PosthumousScopeStart();
+        for (int index = from; index < data.history.Count; index++)
         {
-            if (string.IsNullOrEmpty(cHistory.emperor) || !string.IsNullOrEmpty(cHistory.shihao_name)) continue;
+            EmpireCraftHistory cHistory = data.history[index];
+            if (cHistory == null || string.IsNullOrEmpty(cHistory.emperor) || !string.IsNullOrEmpty(cHistory.shihao_name)) continue;
             // 在世的不定谥：地图上的，和退位、被废后并回人口的虚拟族人(太上皇、废帝)——以前实体一没就当死了，
             // 活着的废帝也上了谥号(见 ReignAlive)
             if (ReignAlive(cHistory)) continue;
@@ -1284,13 +1292,35 @@ public class Empire : MetaObject<EmpireData>
         return pending.Count;
     }
 
+    // 今上为哪些先帝定谥：本朝历代，加上前朝末代之君(新朝为亡国之君定谥，如唐为隋恭帝)。更早的前朝不归本朝定——
+    // 12-12 核心存档：西齐国家文化在印度、华夏之间来回换，换成印度时 DropCourtNames 把史册上的谥号全撤了，
+    // 换回华夏那年新君一口气给瞿折罗、信德、般阇罗、波罗、伐腊毗、骠国六朝五十位皇帝重定谥号庙号。
+    // 改朝换代按宗族姓氏分段(同一帝国换了姓，见 NewEmperor 篡位)；记了 ended_dynasty 的那一位之后也算新朝
+    private int PosthumousScopeStart()
+    {
+        List<EmpireCraftHistory> history = data?.history;
+        if (history == null || history.Count == 0) return 0;
+        for (int index = history.Count - 1; index > 0; index--)
+        {
+            EmpireCraftHistory previous = history[index - 1], current = history[index];
+            if (previous == null || current == null) continue;
+            bool newHouse = previous.ended_dynasty ||
+                            !string.IsNullOrEmpty(previous.royal_surname) && !string.IsNullOrEmpty(current.royal_surname) &&
+                            !string.Equals(previous.royal_surname, current.royal_surname, StringComparison.Ordinal);
+            // 本朝从 index 起；前朝末代之君(index - 1)也在内
+            if (newHouse) return index - 1;
+        }
+        return 0;
+    }
+
     // 有没有还没定谥、已经故去的先帝。以谥号判断是否已追封：失位、早夭、末代之君按谥法不立庙号，只有谥号。
     // 在世按族谱判(见 ReignAlive)：退位、被废后并回人口的还活着，不算故去
     public bool IsNeedToSetPosthumous()
     {
-        if (!AllowsPosthumousNames()) return false;
-        foreach (EmpireCraftHistory cHistory in data.history ?? new List<EmpireCraftHistory>())
+        if (!AllowsPosthumousNames() || data.history == null) return false;
+        for (int index = PosthumousScopeStart(); index < data.history.Count; index++)
         {
+            EmpireCraftHistory cHistory = data.history[index];
             if (cHistory == null || string.IsNullOrEmpty(cHistory.emperor) || !string.IsNullOrEmpty(cHistory.shihao_name)) continue;
             if (!ReignAlive(cHistory)) return true;
         }
@@ -1953,9 +1983,10 @@ public class Empire : MetaObject<EmpireData>
         newCore.ai.setTask("do_mod_empire_beh");
         newCore.SetLevel(0);
         string imperial = InstitutionSystem.GetCustomsCulture(this);
+        string previousRealm = old != null && !old.isRekt() ? CultureService.GetRealmCulture(old) : null;
         CoreKingdom = newCore;
         SyncCoreKingdomReference();
-        AlignCoreCulture(imperial);
+        AlignCoreCulture(imperial, previousRealm);
         data.centerOffice?.Init(CoreKingdom);
         recalculate();
         // 先定国号再登基：即位的史书、世界提示用的是照旧的国号
@@ -1975,19 +2006,23 @@ public class Empire : MetaObject<EmpireData>
 
     // 换了中央(原中央丢光城池、选帝、争位……)：新中央的国家文化不是本帝国这一文化圈的，改从帝国的文化(imperial：换中央之前取下的)——
     // 帝国还是那个帝国，不因接任中央的成员国(外族的都护府、改从游牧的成员)换文化、换政体(用户 2026-10-27："应该根据国家文化反向影响皇帝个人")；
-    // 同一文化圈的(选帝制下各诸侯)不动；征服王朝另有统治文化之分，不动
-    private void AlignCoreCulture(string imperial)
+    // 同一文化圈的(选帝制下各诸侯)不动；征服王朝另有统治文化之分(存在帝国上，不在中央的国家文化里)：改从原中央的国家文化
+    // (previousRealm)。以前征服王朝整个跳过——12-12 核心存档：西齐(印度统治、华夏之地)储君在华氏城自家封国即位，
+    // 封国是华夏文化，帝国就跟着变成华夏：庙号谥号重开，给六朝五十帝补谥，原始封建制没有华夏叫法，国号成了"至高王国"
+    private void AlignCoreCulture(string imperial, string previousRealm = null)
     {
         Kingdom core = CoreKingdom;
-        if (core?.data == null || core.isRekt() || !CultureService.IsValidCulture(imperial) ||
-            CompositeEmpireService.IsComposite(this)) return;
+        if (core?.data == null || core.isRekt()) return;
+        if (CompositeEmpireService.IsComposite(this)) imperial = previousRealm;
+        if (!CultureService.IsValidCulture(imperial)) return;
         string own = CultureService.GetRealmCulture(core);
         if (CultureService.IsValidCulture(own) &&
             (string.Equals(own, imperial, StringComparison.Ordinal) ||
              InstitutionSystem.GetCultureLine(own) == InstitutionSystem.GetCultureLine(imperial))) return;
         CultureService.SetRealmCulture(core, imperial, updatePoliticalSystem: false, allowLegacyInstitutions: false);
         InstitutionSystem.ResyncCulture(this);
-        CultureService.AssimilateRuler(core, core.RulerBody());
+        // 征服王朝的君主照统治族群的文化，不随中央之俗同化
+        if (!CompositeEmpireService.IsComposite(this)) CultureService.AssimilateRuler(core, core.RulerBody());
         LogService.LogInfo($"[EmpireCraft][帝国文化] {GetEmpireName()} 新中央 {core.GetKingdomName()} {own} → {imperial}，改从帝国之俗");
     }
 
@@ -2708,9 +2743,10 @@ public class Empire : MetaObject<EmpireData>
             {
                 coreChanged = candidate != currentCore;
                 string imperial = coreChanged ? InstitutionSystem.GetCustomsCulture(this) : null;
+                string previousRealm = coreChanged && currentCore?.data != null ? CultureService.GetRealmCulture(currentCore) : null;
                 CoreKingdom = candidate;
                 SyncCoreKingdomReference();
-                if (coreChanged) AlignCoreCulture(imperial);
+                if (coreChanged) AlignCoreCulture(imperial, previousRealm);
                 // 原中央灭亡或丢光城池、就地改立中央：同一个帝国，国号不随新中央改
                 if (coreChanged && currentCore != null) KeepNameOnNewCore();
                 repaired = true;
@@ -2908,9 +2944,10 @@ public class Empire : MetaObject<EmpireData>
                         ? EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.HeirBody(CoreKingdom)
                         : originalHasHeir ? CoreKingdom.GetHeir() : null;
                     string imperial = InstitutionSystem.GetCustomsCulture(this);
+                    string previousRealm = CoreKingdom?.data != null ? CultureService.GetRealmCulture(CoreKingdom) : null;
                     CoreKingdom = candidate;
                     SyncCoreKingdomReference();
-                    AlignCoreCulture(imperial);
+                    AlignCoreCulture(imperial, previousRealm);
                     data.centerOffice.Init(CoreKingdom);
                     KeepNameOnNewCore();
                     if (originalEmperor.Alive)

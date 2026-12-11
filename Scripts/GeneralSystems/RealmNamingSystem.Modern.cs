@@ -127,7 +127,7 @@ public static partial class RealmNamingSystem
         }
         // 已用天下名：仍是本天下的中央、或仍受着天命就留着；改了政体、离了那个天下、丢了天命又失了中央之位才改回
         bool sameRealm = lead != null && lead.id == state.named_after_tianxia_lead_id;
-        bool mandate = sameRealm && TianxiaSystem.MandateOf(empire.CoreKingdom) == lead;
+        bool mandate = sameRealm && TianxiaSystem.HoldsMandate(empire.CoreKingdom, lead);
         bool central = lead != null && (lead.central_empire_id <= 0 || lead.central_empire_id == empire.id);
         if (Enabled && sameRealm && IsModernGovernment(empire) && (mandate || central))
         {

@@ -1033,7 +1033,7 @@ public static class UnificationSystem
         // 残部仍是最大一家时谁都发不起统一战，天下永远乱世
         if (InGrace(candidate)) return ContestBlock.Grace;
         // 已受这个天下天命的不再起统一战(它就是天下共主)
-        if (realm.lead != null && TianxiaSystem.MandateOf(candidate) == realm.lead) return ContestBlock.Mandate;
+        if (TianxiaSystem.HoldsMandate(candidate, realm.lead)) return ContestBlock.Mandate;
         // 附庸的城在问鼎门槛里只算一半(见 VassalDiscount)；统一算不算完成照旧全算
         realm.vassalHeld.TryGetValue(candidate, out int vassalCities);
         float share = (realm.held[candidate] - vassalCities * VassalDiscount) / realm.total;
@@ -1173,7 +1173,7 @@ public static class UnificationSystem
     private static void Pacify(Realm realm)
     {
         if (realm.lead == null) return;
-        Kingdom holder = realm.members.FirstOrDefault(member => TianxiaSystem.MandateOf(member) == realm.lead);
+        Kingdom holder = realm.members.FirstOrDefault(member => TianxiaSystem.HoldsMandate(member, realm.lead));
         Empire empire = Pacifier(realm, holder);
         if (empire == null) return;
         // 不论这一年掷不掷中都记下：打着的平定之战才认得出是统一战争(B)
