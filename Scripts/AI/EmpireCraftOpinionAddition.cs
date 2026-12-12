@@ -394,6 +394,19 @@ public static class EmpireCraftOpinionAddition
                 return pTarget.GetEmpire()?.GetMinisterOppositionPenalty() ?? 0;
             }
         });
+        // 血亲之国、被宣称(见 WesternRealm)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_blood_kin",
+            translation_key = "opinion_blood_kin",
+            calc = (pMain, pTarget) => EmpireCraft.Scripts.GeneralSystems.WesternRealm.KinOpinionOf(pMain, pTarget)
+        });
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_title_claimed",
+            translation_key_negative = "opinion_title_claimed",
+            calc = (pMain, pTarget) => EmpireCraft.Scripts.GeneralSystems.WesternRealm.ClaimOpinionOf(pMain, pTarget)
+        });
         // 藩属自危：朝廷把别的藩属改设成行政区(见 VassalReduction)
         opl.add(new OpinionAsset
         {

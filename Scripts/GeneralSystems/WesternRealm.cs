@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 using NeoModLoader.services;
 
@@ -25,6 +27,15 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     (见 EmpireCraftPlotsAddition.CanCombineKingdoms)；
 //   · 共主因继承再分：文化不同的小邦，每逢共主更替有三分之一不奉新君、另立本国宗亲(见 EmpireCraftKingdomBehCheckHeir.ForeignRealm)；
 //   · 女儿可继承(封建制本来就许)：议婚时西方王室更看重女储君、女王，好让子女兼承两国(见 RoyalMarriageSystem)。
+// 2026-12-12 群友"西边大统一"，用户"法理要和血缘强绑定，通过联姻和血缘获得法理宣称去开战，偶尔会有雄主强行打一通
+// 但也仅限一代人"，问答定下三条：
+//   · 宣称只认血缘：握着法理都城、占了过半、在本帝国法理里都不再算宣称。对一座城有宣称只有两条路——本国君主与那座城的
+//     主人(或它的宗主)之君是血亲(联姻生下的后代，见 RoyalMarriageSystem.HasClaim)，或那是失掉不满 ClaimYears 年的旧领地
+//     (见 WesternTitles)。WarGoalSystem.Claimed 对西方之国改走 Claimed；
+//   · 西方君主国都管：以前只管行封建制的，改了集权就放开、照常打统一战争。现在西方文化(制度线 Roma)的国只要还是
+//     君主制都按这套；共和与近代之国不讲血缘，但也不问鼎天下(NoHegemony)；
+//   · 雄主：十位君主里出一位(按人定，资质庸弱昏聩荒淫的、幼主不算)，在位时没有宣称也能开战、照常吞并割地；
+//     他硬打下来的城记在城上(west_force_*)，他一死，这些城旧主还在的复归旧主，不在的各自复国(YearlyConquests)。
 public static class WesternRealm
 {
     // 攻占一座城记的恶名；收回本方法理的城减半
@@ -49,25 +60,111 @@ public static class WesternRealm
     {
         _months = 0;
         JoinedWars.Clear();
+        ClaimOpinionCache.Clear();
         RejectLogged.Clear();
     }
 
     // 一家之主：附庸往上算到宗主，帝国成员算到帝国核心
     private static Kingdom Top(Kingdom kingdom) => EmpireCoreControl.Sovereign(kingdom) ?? kingdom;
+    public static Kingdom TopOf(Kingdom kingdom) => Top(kingdom);
+
+    // 血亲宣称：本家之君与那国(或它的宗主)之君是血亲
+    public static bool BloodClaim(Kingdom top, Kingdom owner)
+    {
+        if (!Alive(top) || !Alive(owner)) return false;
+        if (RoyalMarriageSystem.HasClaim(top, owner)) return true;
+        Kingdom lord = Top(owner);
+        return lord != null && lord != owner && lord != top && RoyalMarriageSystem.HasClaim(top, lord);
+    }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
 
-    // 适用西方规矩：本国(帝国按核心、附庸按宗主)行封建制
+    // 雄主：按人定，ConquerorOneIn 位君主里一位；开战要实力不弱于对方
+    public const int ConquerorOneIn = 10;
+    public const float ConquerorStrength = 1f;
+
+    // 适用西方规矩：本国(帝国按核心、附庸按宗主)行封建制，或是西方文化的君主国(集权了也照旧按血缘)
     public static bool Applies(Kingdom kingdom)
     {
         if (!Alive(kingdom)) return false;
         Kingdom top = Top(kingdom);
-        return top?.GetRegime()?.type == RegimeType.Feudalism;
+        RegimeType? type = top?.GetRegime()?.type;
+        if (type == null) return false;
+        if (type == RegimeType.Feudalism) return true;
+        return RegimeManager.IsMonarchy(type) && !RepublicSystem.IsRepublic(top.GetEmpire()) && RealmNamingSystem.IsWestern(top);
+    }
+
+    // 不问鼎天下、不打统一战争：守西方规矩的，加上西方文化的共和与近代之国
+    public static bool NoHegemony(Kingdom kingdom)
+    {
+        if (!Alive(kingdom)) return false;
+        return Applies(kingdom) || RealmNamingSystem.IsWestern(Top(kingdom));
+    }
+
+    // 君主按族谱身份认(落成、并回会换单位编号，族谱身份不变)；没有族谱身份的为 -1
+    private static long RulerKey(Kingdom top)
+    {
+        PersonView ruler = top.RulerPerson();
+        return ruler.Alive && ruler.Identity != null ? ruler.Identity.id : -1L;
+    }
+
+    // 雄主在位：守西方规矩的一家之主，君主是十里挑一的那位，资质不坏、已亲政
+    public static bool Conqueror(Kingdom kingdom)
+    {
+        if (!Alive(kingdom)) return false;
+        Kingdom top = Top(kingdom);
+        if (top == null || !Applies(top)) return false;
+        long key = RulerKey(top);
+        if (key < 0) return false;
+        // 开国雄主(志在一统，见 WarlordEraSystem.FounderDrive)在西方也算雄主：他打下的地一样身后要还
+        if (RulerTraitSystem.FounderReigns(top)) return true;
+        if (!IsConquerorKey(key)) return false;
+        return RulerQualitySystem.Of(top.RulerPerson()) is RulerQualitySystem.Grade.Average or RulerQualitySystem.Grade.Wise;
+    }
+
+    private static bool IsConquerorKey(long key) =>
+        (unchecked((ulong)key * 0x9E3779B97F4A7C15UL) >> 33) % ConquerorOneIn == 0UL;
+
+    // 西方之国的宣称(WarGoalSystem.Claimed 对西方之国走这里)：cities 里不在本方手里、本方有宣称的城——
+    // 失掉不满二十年的旧领地，或城的主人(或它的宗主)之君与本国君主是血亲
+    internal static List<City> Claimed(Kingdom claimant, IEnumerable<City> cities)
+    {
+        var result = new List<City>();
+        Kingdom realm = FrontSystem.Realm(claimant);
+        if (cities == null || realm == null) return result;
+        Kingdom top = Top(claimant);
+        var kin = new Dictionary<Kingdom, bool>();
+        foreach (City city in cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            Kingdom owner = city.kingdom;
+            if (owner != null && FrontSystem.Realm(owner) == realm) continue;
+            // 宣称账本：手添的算，手否的连血亲、旧领地都不算(见 TitleClaims)
+            KingdomTitle title = city.GetTitle();
+            if (title != null && !title.isRekt())
+            {
+                if (TitleClaims.Has(title, realm))
+                {
+                    result.Add(city);
+                    continue;
+                }
+                if (top != null && TitleClaims.IsDenied(title, top)) continue;
+            }
+            if (WesternTitles.CountyClaimedBy(city, realm))
+            {
+                result.Add(city);
+                continue;
+            }
+            if (!Alive(owner) || top == null) continue;
+            if (!kin.TryGetValue(owner, out bool blood)) kin[owner] = blood = BloodClaim(top, owner);
+            if (blood) result.Add(city);
+        }
+        return result;
     }
 
     #region 宣称与开战
 
-    // 法理宣称：对方手里有本方宣称的城(宣称口径见 WarGoalSystem.ClaimsTitle，不看「先收法理」法则开没开)
+    // 法理宣称：对方手里有本方宣称的城(西方的宣称只认血缘与旧领地，见 Claimed)
     public static bool HasDeJureClaim(Kingdom attacker, Kingdom target) =>
         Alive(attacker) && Alive(target) && WarGoalSystem.Claimed(attacker, target.cities).Count > 0;
 
@@ -83,8 +180,12 @@ public static class WesternRealm
     // 要有由头、实力不弱于对方八成；对方在针对本国的反霸同盟里，实力还得压过整个同盟
     public static bool MayDeclare(Kingdom attacker, Kingdom target, double ours, double theirs)
     {
-        if (!HasCasusBelli(attacker, target)) return false;
-        if (ours < theirs * ClaimStrength) return false;
+        if (!HasCasusBelli(attacker, target))
+        {
+            // 雄主在位：没有由头也打，但实力不能弱于对方
+            if (!Conqueror(attacker) || ours < theirs * ConquerorStrength) return false;
+        }
+        else if (ours < theirs * ClaimStrength) return false;
         if (InCoalitionAgainst(target, attacker) && ours <= CoalitionPower(attacker)) return false;
         return true;
     }
@@ -97,8 +198,9 @@ public static class WesternRealm
     // 异教之国、兵力够 → 割接壤的一两座城；别的只求赔款
     public static WarGoal GoalFor(Kingdom attacker, Kingdom defender, float strength, bool claimed)
     {
-        if (claimed) return WarGoal.收复;
+        // 血亲宣称在先(宣称的城里也含血亲之国的城，够格打继承之战的不降成只收一块)
         if (!defender.IsEmpire() && RoyalMarriageSystem.HasClaim(attacker, defender) && strength >= ClaimStrength) return WarGoal.扶立;
+        if (claimed) return WarGoal.收复;
         if (Infidel(attacker, defender) && strength >= ClaimStrength) return WarGoal.割地;
         return WarGoal.赔款;
     }
@@ -124,8 +226,87 @@ public static class WesternRealm
         // 平叛收回的不算
         if (taker.GetEmpire() is Empire empire && from.HasRebelledAgainst(empire)) return;
         float add = InfamyPerCity;
-        if (WarGoalSystem.Claimed(taker, new[] { city }).Count > 0) add *= ClaimedInfamyShare;
+        bool claimed = WarGoalSystem.Claimed(taker, new[] { city }).Count > 0;
+        if (claimed) add *= ClaimedInfamyShare;
         taker.GetOrCreate().west_infamy += add;
+        // 雄主没有宣称硬打下来的城：记下是哪位君主、从谁手里打的，他身后要还(见 YearlyConquests)
+        var mark = city.GetOrCreate();
+        if (!claimed && Conqueror(taker))
+        {
+            mark.west_force_by = taker.id;
+            mark.west_force_ruler = RulerKey(taker);
+            mark.west_force_from = from.id;
+        }
+        else ClearForce(mark);
+    }
+
+    private static void ClearForce(CityExtension.CityExtraData mark)
+    {
+        mark.west_force_by = mark.west_force_ruler = mark.west_force_from = -1L;
+    }
+
+    // 没有宣称、凭雄主硬打的仗(战争目标、战后要价照常算，不限于宣称之地)
+    public static bool ByForce(Kingdom attacker, Kingdom defender) =>
+        Conqueror(attacker) && Alive(defender) && !RoyalMarriageSystem.HasClaim(Top(attacker), defender) &&
+        Claimed(attacker, defender.cities).Count == 0;
+
+    // 每年：雄主身后，他没有宣称硬打下来的城旧主还在的复归旧主，不在的(连成片的一起)各自复国；
+    // 城已不在他那一家手里的销记
+    private static void YearlyConquests()
+    {
+        Dictionary<Kingdom, List<City>> due = null;
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            var mark = city.GetOrCreate();
+            if (mark.west_force_by < 0) continue;
+            Kingdom taker = World.world.kingdoms.get(mark.west_force_by);
+            if (!Alive(taker) || !Alive(city.kingdom) || Top(city.kingdom) != taker)
+            {
+                ClearForce(mark);
+                continue;
+            }
+            if (RulerKey(taker) == mark.west_force_ruler) continue;
+            due ??= new Dictionary<Kingdom, List<City>>();
+            if (!due.TryGetValue(taker, out List<City> list)) due[taker] = list = new List<City>();
+            list.Add(city);
+        }
+        if (due == null) return;
+        foreach (var pair in due)
+        {
+            Kingdom taker = pair.Key;
+            int returned = 0, restored = 0;
+            var orphans = new List<City>();
+            foreach (City city in pair.Value)
+            {
+                var mark = city.GetOrCreate();
+                Kingdom former = World.world.kingdoms.get(mark.west_force_from);
+                ClearForce(mark);
+                if (city.kingdom?.capital == city) continue;
+                if (Alive(former) && Top(former) != taker && FrontSystem.Realm(former) != FrontSystem.Realm(taker))
+                {
+                    city.joinAnotherKingdom(former);
+                    if (city.kingdom == former) returned++;
+                }
+                else orphans.Add(city);
+            }
+            // 旧主不在了的：挨着的连成一片，由当地首领复国
+            var seen = new HashSet<City>();
+            foreach (City seed in orphans)
+            {
+                if (!seen.Add(seed) || seed.isRekt() || !Alive(seed.kingdom) || Top(seed.kingdom) != taker) continue;
+                var cluster = new List<City> { seed };
+                for (int i = 0; i < cluster.Count; i++)
+                    foreach (City next in (IEnumerable<City>)cluster[i].neighbours_cities ?? Array.Empty<City>())
+                        if (next != null && orphans.Contains(next) && next.kingdom == seed.kingdom && seen.Add(next)) cluster.Add(next);
+                if (AdministrativeControlSystem.ReleaseToLocal(seed.kingdom, cluster, _ => "restore", out _) != null) restored += cluster.Count;
+            }
+            if (returned + restored == 0) continue;
+            string text = string.Format(LM.Get("west_conqueror_died"), taker.GetKingdomName(), returned, restored);
+            TranslateHelper.LogEventMessage(text, taker);
+            EventRecorder.Record(taker, text);
+            LogService.LogInfo($"[EmpireCraft][西方] {taker.GetKingdomName()} 雄主身后，强取之地 {returned} 城复归旧主、{restored} 城复国");
+        }
     }
 
     // target 在针对 aggressor 的反霸同盟里
@@ -335,6 +516,129 @@ public static class WesternRealm
 
     #endregion
 
+    #region 身后分封
+
+    // 每年：西方之国换了君主、先君是身故的，诸子分为封臣(用户 2026-12-12 "死后也会分封的，罗马系一直都很倾向于分封"，
+    // 问答选"诸子分为封臣")。长子(即位的那位)承大位、都城和都城所在的那块法理；先君其余在世的儿子按长幼各得一块
+    // 王国法理(本国直辖、不含都城的那几块，城多的在前)，立为世袭封臣留在国内；分出去的不过直辖的一半。
+    // 兄弟叔侄之间是血亲，彼此有宣称(见 Claimed)，日后争位、绝嗣入继都从这里来。
+    // 只管自成一家、能带成员国的(帝国形态)；它底下的诸侯出缺另有分割继承(见 GraceEdictService、HolyRomanSystem.RollPartible)
+    private static void YearlySuccessions()
+    {
+        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
+        {
+            if (!Alive(kingdom)) continue;
+            long key = RulerKey(kingdom);
+            if (key < 0) continue;
+            var data = kingdom.GetOrCreate();
+            long before = data.west_ruler_key;
+            if (before == key) continue;
+            data.west_ruler_key = key;
+            if (before <= 0 || Top(kingdom) != kingdom || !Applies(kingdom)) continue;
+            try
+            {
+                Partition(kingdom, before, key);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][西方] {kingdom.GetKingdomName()} 身后分封失败: {exception.Message}");
+            }
+        }
+    }
+
+    private static void Partition(Kingdom kingdom, long lateKey, long heirKey)
+    {
+        PersonalClanIdentity late = SpecificClanManager.getPerson(lateKey);
+        // 先君还在世(退位、被废)的不分
+        if (late == null || late.is_alive) return;
+        Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
+        if (empire == null || empire.isRekt() || empire.CoreKingdom != kingdom || kingdom.capital == null || SecessionGate.Forbids()) return;
+        Regime regime = kingdom.GetRegime();
+        if (regime == null) return;
+        List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(late).Select(item => item.Item2)
+            .Where(son => son != null && son.id != heirKey && son.is_alive && son.CanHeir() &&
+                          !KingdomRulers.IsRuler(PersonView.Of(son)) && KinRoster.KingdomOf(son)?.GetEmpire() == empire)
+            .Distinct().OrderBy(son => son.rank).ToList();
+        if (sons.Count == 0) return;
+        long seatTitle = kingdom.capital.GetTitle()?.id ?? -1L;
+        List<List<City>> blocks = kingdom.cities
+            .Where(city => city?.data != null && !city.isRekt() && city != kingdom.capital && city.GetTitle() is { } title &&
+                           !title.isRekt() && title.id != seatTitle)
+            .GroupBy(city => city.GetTitle().id).Select(group => group.ToList())
+            .OrderByDescending(block => block.Count).ToList();
+        if (blocks.Count == 0) return;
+        int total = kingdom.cities.Count, given = 0;
+        var granted = new List<string>();
+        foreach (PersonalClanIdentity son in sons)
+        {
+            List<City> block = blocks.FirstOrDefault(item => (given + item.Count) * 2 <= total);
+            if (block == null) break;
+            blocks.Remove(block);
+            City seat = block.FirstOrDefault(city => city.GetTitle()?.title_capital == city) ??
+                        block.OrderByDescending(city => city.zones?.Count ?? 0).First();
+            PersonView lord = PersonView.Of(son);
+            Kingdom fief = SecessionGate.Sanctioned(() => KingdomFounding.Found(seat, lord));
+            if (fief == null || fief.isRekt() || seat.kingdom != fief) continue;
+            CityLeaders.CityOf(lord)?.removeLeader();
+            foreach (City city in block)
+                if (city != seat && city.kingdom == kingdom) city.joinAnotherKingdom(fief);
+            foreach (City city in block)
+            {
+                var mark = city.GetOrCreate();
+                mark.conquered_at = -1d;
+                mark.conquered_by = -1L;
+                ClearForce(mark);
+            }
+            fief.SetRegimeType(regime.type);
+            fief.LoadRegime();
+            fief.GetRegime()?.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
+            fief.SetFiedTimestamp(World.world.getCurWorldTime());
+            fief.GetOrCreate().west_ruler_key = son.id;
+            empire.join(fief, true, true);
+            given += block.Count;
+            granted.Add($"{son.name}({fief.GetKingdomName()})");
+        }
+        if (granted.Count == 0) return;
+        PersonView heir = kingdom.RulerPerson();
+        string text = string.Format(LM.Get("west_partition_history"), late.name, heir.Name, string.Join("、", granted));
+        empire.RecordHistory(directContent: text, kingdomId: kingdom.id);
+        TranslateHelper.LogEventMessage(text, kingdom);
+        LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分封：{string.Join("、", granted)}");
+    }
+
+    #endregion
+
+    #region 好感
+
+    // 血亲之国(见 EmpireCraftOpinionAddition)：两国之君是血亲，彼此亲近；一方是另一方之君的宣称对象照样算亲
+    public const int KinOpinion = 25, ClaimOpinion = -30;
+
+    public static int KinOpinionOf(Kingdom main, Kingdom target)
+    {
+        if (!Alive(main) || !Alive(target) || main == target || !RoyalMarriageSystem.Applies(main) || !RoyalMarriageSystem.Applies(target)) return 0;
+        return RoyalMarriageSystem.HasClaim(main, target) ? KinOpinion : 0;
+    }
+
+    // 被宣称：对方(守西方规矩的)对本国手里的地有宣称，本国提防它
+    public static int ClaimOpinionOf(Kingdom main, Kingdom target)
+    {
+        if (!Alive(main) || !Alive(target) || main == target || main.IsInSameEmpire(target)) return 0;
+        if (!Applies(target)) return 0;
+        // 好感逐对国家反复算：同一对半分钟内用上次的结果
+        var key = (main.id, target.id);
+        float now = UnityEngine.Time.unscaledTime;
+        if (ClaimOpinionCache.TryGetValue(key, out var cached) && now - cached.at < 30f && now >= cached.at) return cached.value;
+        if (ClaimOpinionCache.Count > 4000) ClaimOpinionCache.Clear();
+        int value = Claimed(target, main.cities).Count > 0 ? ClaimOpinion : 0;
+        ClaimOpinionCache[key] = (value, now);
+        return value;
+    }
+
+    private static readonly Dictionary<(long, long), (int value, float at)> ClaimOpinionCache = new();
+    public static void ClearOpinionCache() => ClaimOpinionCache.Clear();
+
+    #endregion
+
     // RoyalHouseSystem 每月调
     public static void Monthly()
     {
@@ -346,6 +650,9 @@ public static class WesternRealm
             if (++_months % 12 != 0) return;
             YearlyInfamy();
             YearlyUnions();
+            YearlyConquests();
+            YearlySuccessions();
+            TitleClaims.Prune();
             WesternTitles.Yearly();
         }
         catch (Exception exception)

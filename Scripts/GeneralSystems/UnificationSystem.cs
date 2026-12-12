@@ -862,11 +862,11 @@ public static class UnificationSystem
                 // 游牧统一者没了雄主：统一中辍(见文件头游牧难一统)
                 if (HeroLost(unifier)) continue;
                 // 西方封建之国不打统一战争(见 WesternRealm)：旧档里打着的就此中辍，打着的统一战争改名
-                if (WesternRealm.Applies(unifier))
+                if (WesternRealm.NoHegemony(unifier))
                 {
                     Halt(unifier);
                     Record(unifier, "unify_lost_history", unifier.GetKingdomName());
-                    LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{unifier.GetKingdomName()} 行封建制，西方不打统一战争，统一中辍");
+                    LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{unifier.GetKingdomName()} 是西方之国，西方不打统一战争，统一中辍");
                     continue;
                 }
                 tracked.Add(unifier);
@@ -1027,7 +1027,7 @@ public static class UnificationSystem
     {
         // 前朝失命、亡国后若干年内不能马上再问鼎(见文件头)：只挡它自己
         // 西方封建之国不问鼎：版图靠继承、共主与宣称之战慢慢合(用户 2026-12-10 选"西方不打统一战争"，见 WesternRealm)
-        if (WesternRealm.Applies(candidate)) return ContestBlock.Western;
+        if (WesternRealm.NoHegemony(candidate)) return ContestBlock.Western;
         if (FormerLocked(realm, candidate)) return ContestBlock.FormerLocked;
         // 还在开国气象里的统一者不再起统一战；气象过了，旧王朝(崩了以后的残部)也能重新问鼎——以前"统一过"的标记永远不清，
         // 残部仍是最大一家时谁都发不起统一战，天下永远乱世
@@ -1188,7 +1188,7 @@ public static class UnificationSystem
     private static Empire Pacifier(Realm realm, Kingdom holder)
     {
         if (!Alive(holder) || realm.lead.mandate_kingdom_id != holder.id || Sovereign(holder) != holder ||
-            holder.GetOrCreate().unify_since >= 0d || Exempt(holder) || WesternRealm.Applies(holder) ||
+            holder.GetOrCreate().unify_since >= 0d || Exempt(holder) || WesternRealm.NoHegemony(holder) ||
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(holder)) return null;
         Empire empire = holder.GetEmpire();
         return empire == null || empire.isRekt() || empire.IsArchived() ? null : empire;

@@ -455,7 +455,7 @@ public static class WarSettlement
         // 自家法理的城，再是自己占着过半的城(占得多的在前)
         foreach (City city in WarGoalSystem.Claimed(buyer, cities)) Want(Cession(city), city.id);
         // 西方之国只取宣称之地：自己占着、却没有宣称的城不要(见 WesternRealm)
-        if (!WesternRealm.Applies(buyer))
+        if (!WesternRealm.Applies(buyer) || WesternRealm.Conqueror(buyer))
             foreach (City city in cities.Where(city => HeldBy(data, city.id, buyer.id) >= WarPointRules.HeldShare)
                          .OrderByDescending(city => HeldBy(data, city.id, buyer.id)))
                 Want(Cession(city), city.id);

@@ -128,7 +128,8 @@ public static class WarGoalSystem
         float vassalAt = zhou ? ZhouVassalStrength : VassalStrength;
         // 西方之国(统一战争以外)：只取宣称之地——法理宣称收那一块法理，血亲宣称打继承之战，异教割边城，别的只求赔款；
         // 不整国吞并、不逼为附庸(用户 2026-12-10 选"要宣称、只取宣称地"，见 WesternRealm)
-        if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war))
+        // 雄主没有宣称硬打的仗不在此限，照常定目标
+        if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war) && !WesternRealm.ByForce(attacker, defender))
         {
             WarGoal western = WesternRealm.GoalFor(attacker, defender, strength, Claimed(attacker, defender.cities).Count > 0);
             if (war.GetEmpireWarType() == EmpireWarType.神圣 && Convertible(attacker, defender)) western = WarGoal.改宗;
@@ -482,6 +483,8 @@ public static class WarGoalSystem
     // cities 里攻方一方(帝国按整个帝国算)有宣称的、不在攻方一方手里的城；挑宣战目标也按它先收法理(见 DeJureAgenda)
     internal static List<City> Claimed(Kingdom claimant, IEnumerable<City> cities)
     {
+        // 西方之国的宣称只认血缘与旧领地：握都城、占过半、帝国法理都不算(见 WesternRealm.Claimed)
+        if (WesternRealm.Applies(claimant)) return WesternRealm.Claimed(claimant, cities);
         var result = new List<City>();
         Kingdom realm = FrontSystem.Realm(claimant);
         if (cities == null || realm == null) return result;
@@ -510,6 +513,16 @@ public static class WarGoalSystem
     // 问答选"握都城或过半就宣称整个法理"；以前只认法理主国，全图多半法理没有主国，宣称几乎没有)：
     // 法理主国或持有人在这一方；以它为行政法理的省份在这一方；法理都城在这一方手里；这一方占着它过半的城
     public static bool ClaimsTitle(Kingdom realm, KingdomTitle title)
+    {
+        if (realm == null || title == null || title.isRekt()) return false;
+        // 宣称账本：手添的算，手否的不算(见 TitleClaims)
+        if (TitleClaims.Has(title, realm)) return true;
+        if (TitleClaims.IsDenied(title, realm)) return false;
+        return ClaimsTitleByRule(realm, title);
+    }
+
+    // 照规矩算的宣称(不看账本)
+    public static bool ClaimsTitleByRule(Kingdom realm, KingdomTitle title)
     {
         if (realm == null || title == null || title.isRekt()) return false;
         Kingdom holder = title.main_kingdom ?? TitleHolders.OwnerRealm(title);

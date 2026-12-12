@@ -15,7 +15,10 @@ public class EmpireCraftActorCheckTraits: GameAIActorBase
         var office = pActor.GetOffice();
         if (office != null)
         {
-            if (office.GetActor() != pActor)
+            // 君位上的幼主也在任：GetActor 只认成年人，以前带着实体即位的幼主到这里就被摘了官身——君位上还挂着他、
+            // 人却"不在任"，王位检查当成空位重开议立，最后判成"先帝崩、皇族绝嗣"全国散伙(2026-12-12 核心日志：汉刘保、刘荫)
+            bool seated = office.ThroneRealm != null ? office.actor_id == pActor.getID() : office.GetActor() == pActor;
+            if (!seated)
             {
                 pActor.EndOffice();
             }

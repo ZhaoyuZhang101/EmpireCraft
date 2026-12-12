@@ -693,6 +693,8 @@ public static class KingdomExtension
         public long union_heir_parent_identity = -1L;
         // 西方恶名(攻占别国的城累加、每年衰减)与反霸同盟(本国加入的、针对哪国，何时)，见 WesternRealm
         public float west_infamy;
+        // 上回年度结算见到的君主(族谱身份；见 WesternRealm.YearlySuccessions，看换没换君)
+        public long west_ruler_key = -1L;
         public long west_coalition_against = -1L;
         public double west_coalition_since = -1d;
         // 共主日久(见 WesternRealm)：本国与别国同奉一君从何时起、经历了几位共主、上一位共主

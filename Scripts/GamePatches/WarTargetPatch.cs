@@ -61,7 +61,9 @@ public class WarTargetPatch : GamePatch
             out Kingdom blood);
         if (western)
         {
-            __result = new[] { claim, blood }.FirstOrDefault(target => target != null &&
+            // 雄主在位：没有宣称的邻国也挑
+            Kingdom force = GeneralSystems.WesternRealm.Conqueror(pInitiatorKingdom) ? any : null;
+            __result = new[] { claim, blood, force }.FirstOrDefault(target => target != null &&
                                                                        GeneralSystems.WesternRealm.MayDeclare(pInitiatorKingdom, target));
             return;
         }

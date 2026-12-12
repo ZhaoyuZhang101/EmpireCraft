@@ -50,6 +50,10 @@ public class KingdomTitleData: MetaObjectData
     public long dejure_last_core = -1L;
     public bool ShouldSerializedejure_last_core() => dejure_last_core >= 0;
 
+    // 宣称账本：手添、手否的宣称(见 TitleClaims)
+    public List<EmpireCraft.Scripts.GeneralSystems.TitleClaim> claims;
+    public bool ShouldSerializeclaims() => claims is { Count: > 0 };
+
     public double timestamp_been_controlled;
 
     public double timestamp_established_time;

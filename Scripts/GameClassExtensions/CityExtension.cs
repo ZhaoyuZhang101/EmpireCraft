@@ -87,6 +87,10 @@ public static class CityExtension
         public double shuitu_since = -1d;
         public long shuitu_owner = -1L;
         public long conquered_by = -1L;
+        // 西方雄主没有宣称硬打下来的城(见 WesternRealm.YearlyConquests)：哪一家打的、哪位君主(族谱身份)、从谁手里；-1 = 不是
+        public long west_force_by = -1L;
+        public long west_force_ruler = -1L;
+        public long west_force_from = -1L;
         // 西方伯爵领(见 WesternTitles)：领主之国、眼下主人与何时归它、领主何时失去它(-1 = 在领主手里)
         public long county_lord = -1L;
         public long county_owner = -1L;

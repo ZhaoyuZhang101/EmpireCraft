@@ -237,7 +237,8 @@ public static partial class WarlordEraSystem
                               kingdom.GetEmpire()?.CoreKingdom == kingdom && RulerTraitSystem.FounderReigns(kingdom) &&
                               IsCoreHolder(core, kingdom))
             .OrderByDescending(kingdom => held[kingdom]).FirstOrDefault();
-        if (founderKingdom == null) return;
+        // 西方之国不望风归附：版图靠血缘与宣称合(见 WesternRealm)
+        if (founderKingdom == null || WesternRealm.Applies(founderKingdom)) return;
         Empire founder = founderKingdom.GetEmpire();
         float share = held[founderKingdom] / (float)total;
         if (share < BandwagonShare) return;
