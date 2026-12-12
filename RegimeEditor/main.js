@@ -127,6 +127,23 @@ async function chooseModRoot() {
   return { canceled: false, path: modRoot };
 }
 
+// 源码(.cs)换了子目录：在 Scripts 下的同一个顶层目录里按文件名找，找不到返回 null
+function findMovedSource(modRoot, relPath) {
+  const parts = String(relPath || "").split(/[\\/]+/);
+  const name = parts[parts.length - 1];
+  if (parts.length < 3 || parts[0] !== "Scripts" || !name.endsWith(".cs")) return null;
+  const pending = [inModRoot(modRoot, `${parts[0]}/${parts[1]}`)];
+  while (pending.length) {
+    const dir = pending.pop();
+    if (!syncFs.existsSync(dir)) continue;
+    for (const entry of syncFs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) pending.push(path.join(dir, entry.name));
+      else if (entry.name === name) return path.join(dir, entry.name);
+    }
+  }
+  return null;
+}
+
 function sanitizeFolderName(name) {
   const safe = String(name || "").trim().replace(/[<>:"/\\|?*]/g, "_");
   if (!safe) throw new Error("政体文件夹名不能为空。");
@@ -185,7 +202,9 @@ app.whenReady().then(() => {
   ipcMain.handle("create-culture", async (_event, payload) => createCulture(resolveModRoot(), payload || {}));
 
   ipcMain.handle("read-text", async (_event, relPath) => {
-    const file = inModRoot(resolveModRoot(), relPath);
+    let file = inModRoot(resolveModRoot(), relPath);
+    // 模组 2026-12-12 把源码按功能分了子目录：选的模组是另一种布局时，按文件名在同一个系统目录里找
+    if (!syncFs.existsSync(file)) file = findMovedSource(resolveModRoot(), relPath) || file;
     if (!syncFs.existsSync(file)) return { path: file, exists: false, text: "" };
     // 去掉 BOM 再给页面，另报 bom 让页面写回时照原样带上(帝国律法等文件带 BOM)
     const raw = await fs.readFile(file, "utf8");

@@ -16,7 +16,7 @@
    `Scripts/Terminal/TerminalHost.Standalone.cs` 把独立服务器接进「终端主机」，主机本身就是跑着的游戏；服务器只负责账号、席位、上传剧本。没有另一套精简主循环。
 
 3. **模组的战略调度器两种人口模式都跑 AI 谋划，没有 server 分支。**
-   `Scripts/GeneralSystems/EmpireCraftStrategicScheduler.cs:291-350` 的 `ProcessKingdom`：
+   `Scripts/GeneralSystems/Core/EmpireCraftStrategicScheduler.cs:291-350` 的 `ProcessKingdom`：
    - 非无小人模式：`:319` 调 `PlotCheck.execute(kingdom)`；
    - 无小人模式：`:342 case 3` 同样调 `PlotCheck.execute(kingdom)`。
    `UnificationSystem.Tick`、`SchismSystem.Tick`、各 System.Tick 都在 `:70/:135` 等处无条件调用。没有 `if (server) return;` / `if (!AbstractPopulationEnabled) return;` 把这些整段跳过。
@@ -42,10 +42,10 @@
 - 独立王国：`Scripts/GamePatches/WarTargetPatch.cs:74-80`、`:93`、`:100` —— 挑宣战目标必须 `IsNeighbour=WarReach.WarNear`，不接壤/走不通就 `__result = NearestNeighbourTarget(...)`，挑不到就不宣战。
 - 帝国/成员/附庸：`Scripts/AI/EmpireCraftPlotsAddition.cs:2880`（`IsValidModWarTarget` 里 `WarReach.WarNear`）、`:2894`（`IsValidImperialWarTarget` 里 `WarReach.WarNear`）。
 - `WarReach.WarNear` 定义 `Scripts/GeneralSystems/Warfare/WarReach.cs:157-161`：`Borders(...)` 或隔海 `StraitReach`；`Borders`（`:174-199`）要求邻城之间 `WildernessPassage.Walks` 走得通。
-- `WildernessPassage.Walks`（`Scripts/GeneralSystems/WildernessPassage.cs:137-141`）：军队要能真走到，连高山、山脊、过不去的无人区一起算。无人区里**没修路**就过不去（定居之国；`Blocking` 见 `:197-213`，只有 `RoadNetwork.IsRoad / IsTrail` 或丘陵放行）。
+- `WildernessPassage.Walks`（`Scripts/GeneralSystems/Terrain/WildernessPassage.cs:137-141`）：军队要能真走到，连高山、山脊、过不去的无人区一起算。无人区里**没修路**就过不去（定居之国；`Blocking` 见 `:197-213`，只有 `RoadNetwork.IsRoad / IsTrail` 或丘陵放行）。
 
 **（B）无人区默认开，专门用来「阻隔国家军队」，把连通性切碎。**
-- `Scripts/GeneralSystems/WildernessSystem.cs:204 Enabled`，类头 `:47` 明写「模组设置『无人区』**默认开**」。
+- `Scripts/GeneralSystems/Terrain/WildernessSystem.cs:204 Enabled`，类头 `:47` 明写「模组设置『无人区』**默认开**」。
 - 类头缘由 `WildernessPassage.cs:8-9` 引用户原话：无人区「主要是为了把地图填满，同时能更有效地**阻隔国家军队**」。
 - 代码自己给的量化（`WarReach.cs:22-23` 类头注释）：三国剧本 90 年存档里，真接壤的 201 对国家里 **59 对一处都走不通**；20 场仗有 6 场两边走不到一起。这还只是旧图；新开局路网更稀，比例只会更高。
 - 通达层 `ConnectivitySystem` 读档后要几秒~几十秒才 Ready（`ConnectivitySystem.cs:205-219 PassDue`，首轮等 `RoadWaitSeconds=20s` 或路网规划完成），没算好时 `WarReach.LandCostWithin`（`WarReach.cs:289-294`）回退到沿直线估阻力——对切块地图偏保守。
@@ -88,7 +88,7 @@
 ### 证据与机制
 
 **（A）拥兵自立「加忠诚余量」：门槛从 0 抬到 −50，等于绝大多数成员永远不自立。**
-- `Scripts/GeneralSystems/RebellionSystem.cs:44 SecessionThreshold = -50`，类头 `:41-43` 原话：以前合计 <0 就自立，现在要「明显离心（−50 以下）才自立」。
+- `Scripts/GeneralSystems/Rebellion/RebellionSystem.cs:44 SecessionThreshold = -50`，类头 `:41-43` 原话：以前合计 <0 就自立，现在要「明显离心（−50 以下）才自立」。
 - `:40 SecessionLegitimacyWeight = 5`、`:54-65 SecessionAllegiance`：好感里**去掉了**「同帝国 +100」「受封 50 年内 +100」两项，但门槛整体抬了。好感平平（0）的封地要正统跌到 ~30 以下才走（类头 `:43`）。
 - 汗国兀鲁思宽一些（`:46 UlusSecessionThreshold = -20`），但只对游牧。
 
@@ -97,12 +97,12 @@
   - `GraceYearsRemaining`（`:13-21`）：受封后若干年内不反。
   - `UnificationSystem.InGrace`：统一战争期间 + 统一后 30 年（开国气象）不起事（`RebellionSystem.cs:30-33` 注释）。
   - `MembershipCooldown.ManualJoinActive`：神力/手动拉入的成员 15 年不反。
-- 现代政体硬压：`Scripts/GeneralSystems/ModernStability.cs:13-14` `RebellionFactor = 0.5`（现代国家每次满足叛乱条件只有 **50%** 真起事）、`Loyalty = 15`（忠诚 +15）。类头 `:7`。300 年后多数国家现代化 → 叛乱率直接腰斩、忠诚垫高。`RebellionSystem.ChanceFactor :67-72` 把 `LegitimacyFactor × ModernFactor × PhaseFactor` 连乘。
+- 现代政体硬压：`Scripts/GeneralSystems/Modern/ModernStability.cs:13-14` `RebellionFactor = 0.5`（现代国家每次满足叛乱条件只有 **50%** 真起事）、`Loyalty = 15`（忠诚 +15）。类头 `:7`。300 年后多数国家现代化 → 叛乱率直接腰斩、忠诚垫高。`RebellionSystem.ChanceFactor :67-72` 把 `LegitimacyFactor × ModernFactor × PhaseFactor` 连乘。
 - 天命阶段：`PhaseFactor :75-80` 治世 ×0.75。
-- 自立总闸：`RebellionsBanned()`（`:26`）= `SecessionGate.Forbids()`。`SecessionGate`（`Scripts/GeneralSystems/SecessionGate.cs`）只要「禁止AI外交/禁止AI宣战/禁止叛乱」任一开、或原版「外交/叛乱」任一关，就**一切自立一律拦**（立国、叛离帝国、起事）。这些模组法则默认都关（`EmpireCraftWorldLawLibrary.cs:281/289/298`），**但务必确认该终端世界玩家没手开**——一旦开了，叛乱会「一个都不起」，而分裂进程（割据/土崩瓦解）因为走 `Sanctioned` 仍会发生（见下），正好造成「不叛乱、却偶有行政区独立」的错觉。
+- 自立总闸：`RebellionsBanned()`（`:26`）= `SecessionGate.Forbids()`。`SecessionGate`（`Scripts/GeneralSystems/Rebellion/SecessionGate.cs`）只要「禁止AI外交/禁止AI宣战/禁止叛乱」任一开、或原版「外交/叛乱」任一关，就**一切自立一律拦**（立国、叛离帝国、起事）。这些模组法则默认都关（`EmpireCraftWorldLawLibrary.cs:281/289/298`），**但务必确认该终端世界玩家没手开**——一旦开了，叛乱会「一个都不起」，而分裂进程（割据/土崩瓦解）因为走 `Sanctioned` 仍会发生（见下），正好造成「不叛乱、却偶有行政区独立」的错觉。
 
 **（C）分封/周制世界：小乱被 `PettyRebellion` 钉死，推不翻国家。**
-- `Scripts/GeneralSystems/PettyRebellion.cs:14 MaxCities = 2`、`:17-19 Feudal`（只对周室天下或 `ZhouFeudalism` 政体）、`:46-52 Blocks`（满 2 城或攻原主都城就不给）。
+- `Scripts/GeneralSystems/Rebellion/PettyRebellion.cs:14 MaxCities = 2`、`:17-19 Feudal`（只对周室天下或 `ZhouFeudalism` 政体）、`:46-52 Blocks`（满 2 城或攻原主都城就不给）。
 - `EmpireCraftKingdomBehCheckPlots.CheckRebellionWar :103`：`PettyRebellion.IsPetty` 为真时，别的诸侯不来投（`:108-127` 的自动扩张被跳过），义军减半（`RebellionStartupService`）。
 - 所以周制/分封占多数的世界里，叛乱即便触发，也被钉成「≤2 城、攻不下原主都城、无人来投」，版图自然不变。
 
@@ -131,11 +131,11 @@
 1. **行政区就是帝国里的成员国，名字是地名（道/省/行政区名），并被标记 `place_name`。**
    - 终端新设行政区：`Scripts/Terminal/TerminalHost.Division.cs:285` `seatCity.makeOwnKingdom(head)` 建国，`:294-297` `court.join(...)` + `AsProvince`（`:48-68`）转成流官行政区。`AsProvince` **只设** `jimi_mode`、`SetAllowDiplomacy(false)` 等，**从不设 `admin_name`**。
    - 法理地名标记：`Scripts/Layer/KingdomTitle.cs:63` `data.province_name = title_capital.GetCityName()`；`:67` `data.place_name = ... RealmNamingSystem.IsPlaceName(this.data.name)`。
-   - 「行政区名算地名」的判定：`Scripts/GeneralSystems/RealmNamingSystem.Place.cs:16-28`（现存城名、`IsAdministrativeKingdomType` 的国名、`place_name` 的法理名都算地名）。
+   - 「行政区名算地名」的判定：`Scripts/GeneralSystems/Naming/RealmNamingSystem.Place.cs:16-28`（现存城名、`IsAdministrativeKingdomType` 的国名、`place_name` 的法理名都算地名）。
 
 2. **独立走 `Empire.leave(..., isLeave:true)`，它本身不改名。**
    - `Scripts/Layer/Empire.cs:2794-2841 leave`：移除成员、`pKingdom.EmpireLeave(isLeave)`（`:2819`）、记冷却、重算——**没有任何改名**。
-   - 各条独立路径都走它：分裂进程 `Scripts/GeneralSystems/SchismSystem.cs:573`、`:606`（且包在 `SecessionGate.Sanctioned` 里，所以即便开了禁叛乱法则，割据独立照样发生）；土崩瓦解/民族独立 `Scripts/GeneralSystems/ProvincialCollapseSystem.cs:505`、`:531`；神罗衰朽 `HolyRomanSystem.Decline.cs:188`；亏空自立 `LandEconomySystem.cs:338`。
+   - 各条独立路径都走它：分裂进程 `Scripts/GeneralSystems/Religion/SchismSystem.cs:573`、`:606`（且包在 `SecessionGate.Sanctioned` 里，所以即便开了禁叛乱法则，割据独立照样发生）；土崩瓦解/民族独立 `Scripts/GeneralSystems/Rebellion/ProvincialCollapseSystem.cs:505`、`:531`；神罗衰朽 `HolyRomanSystem.Decline.cs:188`；亏空自立 `LandEconomySystem.cs:338`。
 
 3. **改名逻辑存在，但条件卡死在 `admin_name`。**
    - `Scripts/GameClassExtensions/KingdomExtension.cs:3864-3873 EmpireLeave`：

@@ -633,8 +633,8 @@
 
     async function loadLookups() {
       const [sys, data, party, nat, trans, law, actor, mod, eraCs, techTree, czText] = await Promise.all([
-        "Scripts/GeneralSystems/ConstitutionSystem.cs", "Scripts/Data/ConstitutionData.cs", "Scripts/GeneralSystems/PartySystem.cs",
-        "Scripts/GeneralSystems/NaturalizationSystem.cs", "Scripts/GeneralSystems/TransmigrantSystem.cs",
+        "Scripts/GeneralSystems/Modern/ConstitutionSystem.cs", "Scripts/Data/ConstitutionData.cs", "Scripts/GeneralSystems/Modern/Parties/PartySystem.cs",
+        "Scripts/GeneralSystems/Polities/Aosong/NaturalizationSystem.cs", "Scripts/GeneralSystems/Polities/Aosong/TransmigrantSystem.cs",
         "Scripts/GeneralSystems/EmpireLaw/EmpireLawSystem.cs", "Scripts/GameClassExtensions/ActorExtension.cs", "Scripts/ModClass.cs",
         "Scripts/GeneralSystems/EmpireLaw/EmpireLawEraConfig.cs", "Technology/TechTree.json", "Locales/cz.json"
       ].map(readText));
@@ -2689,7 +2689,7 @@
     }
 
     // ================= 7. 公司与商号(CompanyRules.json) =================
-    // 游戏读法见 Scripts/GeneralSystems/CompanyRules.cs：Newtonsoft 整份读——缺的键按代码默认，不认识的键忽略；
+    // 游戏读法见 Scripts/GeneralSystems/Companies/CompanyRules.cs：Newtonsoft 整份读——缺的键按代码默认，不认识的键忽略；
     // 值的类型不对(整数写成小数、该是列表的写成别的)整份读不进、按默认(日志记 [公司])。forms / families / names / tables 写了就整项替换代码默认。
     // 显示的名字都是"简体|English|繁體"三段(同剧本地名，WorldMapData.PickParts)：只写一段三种语言都用它，English、繁體 空着用简体。
     const CO_KNOWN = ["_about", "forms", "families", "default_family", "names", "tables", "company", "guild", "charter", "stock", "conglomerate", "capital"];
@@ -2875,7 +2875,7 @@
     const coTableLocKeys = fams => ["company_prefixes_crown", "company_hao_huaxia", ...fams.flatMap(x => [`company_hao_${x}`, `company_prefixes_${x}`, `company_yago_${x}`])];
 
     async function loadCompanyLookups(st) {
-      const [cs, tree] = await Promise.all(["Scripts/GeneralSystems/CompanyRules.cs", "Technology/TechTree.json"].map(readText));
+      const [cs, tree] = await Promise.all(["Scripts/GeneralSystems/Companies/CompanyRules.cs", "Technology/TechTree.json"].map(readText));
       let parsed = null;
       try { parsed = parseCompanyDefaults(cs); } catch { parsed = null; }
       S.co.fromCode = !!parsed;

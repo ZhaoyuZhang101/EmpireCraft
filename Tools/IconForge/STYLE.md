@@ -203,7 +203,7 @@ python Tools/IconForge/imperial_forge.py --preview
 | 文化 | 纹章盾：旧铜边 + 底色 + 浮雕纹章 | `CULTURES` |
 
 - 材质渲染在 `object_forge.py`(距离场浮雕、渐变、颗粒、冷峻调色 `grade`、粗黑描边)，徽章构件在 `emblem_forge.py`。
-- 游戏里由 `Scripts/UI/Components/HiResIconFilter.cs` 把这些 ≥48px 的图标改成平滑过滤；新增目录要加进它的 `Folders`。
+- 游戏里由 `Scripts/UI/Components/Kit/HiResIconFilter.cs` 把这些 ≥48px 的图标改成平滑过滤；新增目录要加进它的 `Folders`。
 - `icon_forge.py` 不带参数运行时会跳过这些图标，不会覆盖。
 
 稳定提示词(冷峻写实)：

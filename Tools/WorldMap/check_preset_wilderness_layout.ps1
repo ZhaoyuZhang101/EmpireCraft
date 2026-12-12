@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/WildernessSystem.cs') -Raw
+$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/Terrain/WildernessSystem.cs') -Raw
 function Member([string]$signature){
  $start=$source.IndexOf($signature,[StringComparison]::Ordinal);if($start -lt 0){throw "Missing $signature"}
  $open=$source.IndexOf('{',$start);$arrow=$source.IndexOf('=>',$start)
@@ -12,10 +12,10 @@ $members=@('private static void Build(', 'private static int Regroup(', 'private
  'private struct Counts', 'private static float EdgeOf(', 'internal static bool Absorbs(',
  'private static List<(List<int> zones, WildKind kind)> PresetGroups(', 'private static bool KeepsPresetKind(')|ForEach-Object{Member $_}
 $data=(Member 'public sealed class WildRegion')+(Member 'public class WildRegionData')
-$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/AdministrationReorganizationSystem.cs') -Raw
+$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/Administration/AdministrationReorganizationSystem.cs') -Raw
 $proposal=Member 'public static bool ShouldPropose('
 $requested=Member 'private static bool Requested('
-$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/CoreCapitalRestorationSystem.cs') -Raw
+$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/Empires/CoreCapitalRestorationSystem.cs') -Raw
 $capital=Member 'private static void AlignAdministration('
 $source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/WorldMap/WorldMapScenario.cs') -Raw
 $start=$source.IndexOf('        List<City> administrativeCities =')

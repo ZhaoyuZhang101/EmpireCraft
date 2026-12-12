@@ -6,7 +6,7 @@
   · 文化(22)：纹章盾(底色 + 浮雕纹章)。
 
 配色：黑、骨白、暗血红、枪灰、氧化旧铜，统一降饱和、提对比、粗黑描边(见 object_forge.grade/finish)。
-游戏里由 Scripts/UI/Components/HiResIconFilter.cs 改成平滑过滤。
+游戏里由 Scripts/UI/Components/Kit/HiResIconFilter.cs 改成平滑过滤。
 
 用法: python Tools/IconForge/imperial_forge.py [--preview]
 """
@@ -1561,7 +1561,7 @@ RESOURCES = {
 }
 
 
-# 传国玉玺(装备，见 Scripts/GeneralSystems/ImperialSealSystem.cs)：青玉方印、盘龙钮、金镶一角、朱红绶带
+# 传国玉玺(装备，见 Scripts/GeneralSystems/Rulers/ImperialSealSystem.cs)：青玉方印、盘龙钮、金镶一角、朱红绶带
 SEAL_JADE = ((186, 214, 188), (92, 138, 106), (20, 42, 28))
 
 
@@ -1597,7 +1597,7 @@ def obj_imperial_seal_lesser(img):
 ITEMS = {"icon_imperial_seal": obj_imperial_seal, "icon_imperial_seal_lesser": obj_imperial_seal_lesser}
 
 
-# 古代理念徽章(见 Scripts/GeneralSystems/PartySystem.cs 的诸子百家与立场)：旧铜环、各家底色、中间一件器物
+# 古代理念徽章(见 Scripts/GeneralSystems/Modern/Parties/PartySystem.cs 的诸子百家与立场)：旧铜环、各家底色、中间一件器物
 NAVY = ((84, 98, 128), (30, 40, 64), (6, 8, 18))
 OCHRE = ((190, 150, 92), (120, 84, 40), (34, 22, 8))
 VIOLET = ((132, 102, 140), (66, 44, 78), (14, 8, 20))

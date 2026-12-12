@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.GamePatches;
 
-// 街区级标注(见 UI/Components/MapLabelOverlay)要的平面图数据：建成地块上每个街区的建筑、城心与地标、街格线。
+// 街区级标注(见 UI/Components/Map/MapLabelOverlay)要的平面图数据：建成地块上每个街区的建筑、城心与地标、街格线。
 public partial class PureMapPatch
 {
     internal readonly struct LabelSlot

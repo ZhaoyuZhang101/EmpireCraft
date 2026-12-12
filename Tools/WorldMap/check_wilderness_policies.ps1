@@ -1,7 +1,7 @@
 # Runs extracted production methods against a small world; no game process needed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/WildernessSystem.cs') -Raw
+$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/Terrain/WildernessSystem.cs') -Raw
 function Method([string]$signature) {
     $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
     if ($start -lt 0) { throw "Missing production method: $signature" }
@@ -33,13 +33,13 @@ $mapMethods = @('private static void ApplyNeutral(', 'public static KingdomTitle
     'private static bool LandOrigin(', 'internal static Kingdom KnownOwner(', 'internal static City KnownCity(') | ForEach-Object { Method $_ }
 $mapMethods += [regex]::Match($source, 'internal static KingdomTitle FixedTitle\([^;]+;').Value
 $mapMethods += [regex]::Match($source, 'internal static IEnumerable<int> KnownTerritory\([^;]+;').Value
-$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/SmoothBorders.Canvas.cs') -Raw
+$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/MapView/SmoothBorders.Canvas.cs') -Raw
 $fill = Method 'private static int FillAt('
-$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/WildernessPassage.cs') -Raw
+$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/Terrain/WildernessPassage.cs') -Raw
 $passage = Method 'private static byte Blocking('
 $source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/WorldMap/ScenarioWilderness.cs') -Raw
 $preview = Method 'private static void Own('
-$source = Get-Content (Join-Path $root 'Scripts/UI/Components/WorldMapLoadingScreen.cs') -Raw
+$source = Get-Content (Join-Path $root 'Scripts/UI/Components/Kit/WorldMapLoadingScreen.cs') -Raw
 $loading = Method 'private bool AfterLoadReady('
 $fixture = @'
 using System;using System.Linq;using System.Collections.Generic;

@@ -10,7 +10,7 @@
 - 帝国解体(要，慢慢来)：帝国权威长期很低时，帝国外的强国可做诸侯同盟的保护人拉走一批成员；再低下去皇帝退位、帝国解散，各家独立
 - 节奏：帝国权威先做，其它都挂在它上面；每步单独提交、能编译
 
-基线：行号以 58b5f7f 为准。修老 bug 的提交会改 HolyRomanSystem 各分部，每步开工前先 `git log -- Scripts/GeneralSystems/HolyRomanSystem*.cs` 看它改了什么、行号挪到哪；它已经修好的(如帝国战争应征、治安令重复执行、自由市收入、让步频率、帝国改革触发)以它为准，本方案只在上面加东西。
+基线：行号以 58b5f7f 为准。修老 bug 的提交会改 HolyRomanSystem 各分部，每步开工前先 `git log -- Scripts/GeneralSystems/Polities/Western/HolyRomanSystem*.cs` 看它改了什么、行号挪到哪；它已经修好的(如帝国战争应征、治安令重复执行、自由市收入、让步频率、帝国改革触发)以它为准，本方案只在上面加东西。
 
 适用范围沿用现有两个判定：`HasDiet`(封建制帝国、非圣座帝国、至少两个成员，Diet.cs:45) 管权威、私战与法院、选帝侯席位、陪臣化、解体；`IsElective`(选帝制，HolyRomanSystem.cs:42) 另管选举、对立国王、大空位。
 
@@ -139,9 +139,9 @@ Dictionary<long, long> protect_wars = new(); // 护佑之战：战争 id → 被
 `AuthorityEntry` 放 HolyRomanData.cs；DataManager.NormalizeEmpireData 补 `holy_roman ??= new()` 与各列表/字典的 `??= new()`。
 
 文件：
-- 新 Scripts/GeneralSystems/ImperialAuthorityRules.cs(纯算式：Initial、Tier、StanceBonus、RefusalFactor、ApplyGain(软顶)、Clamp；只依赖 System)
+- 新 Scripts/GeneralSystems/Rulers/ImperialAuthorityRules.cs(纯算式：Initial、Tier、StanceBonus、RefusalFactor、ApplyGain(软顶)、Clamp；只依赖 System)
 - 新 tests/ImperialAuthorityRules.Tests.ps1(照 RealmAuthorityRules.Tests.ps1：初值几例、软顶、夹值、系数两端)
-- 新 Scripts/GeneralSystems/HolyRomanSystem.Authority.cs：`Authority(empire)`、`ChangeAuthority(empire, delta, textKey, args)`(唯一入口：软顶、夹值、记账、诊断)、`CanSpend / Spend`、`AuthorityYearly`(折算、快照比对、漂移、low_since)、`OnCrowned`、`NoteProtection`
+- 新 Scripts/GeneralSystems/Polities/Western/HolyRomanSystem.Authority.cs：`Authority(empire)`、`ChangeAuthority(empire, delta, textKey, args)`(唯一入口：软顶、夹值、记账、诊断)、`CanSpend / Spend`、`AuthorityYearly`(折算、快照比对、漂移、low_since)、`OnCrowned`、`NoteProtection`
 - 改 HolyRomanSystem.cs(Yearly 里 DietYearly 之前调 AuthorityYearly；Concede、Elected、LegitimacyItems)；Diet.cs(Stance、Refuses、MarkDefiance、PickAgenda/Convene/Enact 的禁令与改革、OnWarEnded)；Reform.cs:29；Leagues.cs(OnLeagueWarEnded)；PapacySystem.cs:317；MemberWarAid.cs:118；TempFac_颁布帝国治安令.cs、TempFac_确认诸侯特权.cs；DataManager.cs:525；HolyRomanData.cs；EmpireWindow.Diet.cs；Locales/cz、ch、en
 
 AI：权威是系统自动加减；花费由现有入口带出——治安令走派系诉求(权威不够就不立项)，禁令由抗命自动付议(权威不到 20 不提，留 10 余量)，改革由 PickAgenda 自动付议。

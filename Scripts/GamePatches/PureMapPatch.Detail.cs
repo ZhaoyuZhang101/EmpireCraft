@@ -8,7 +8,7 @@ namespace EmpireCraft.Scripts.GamePatches;
 
 // 城市精细层(用户 2026-10-16："把城市像素变得更加精细""现在的城市分辨率不足以显示出城市的细节"
 // "太规整了，没有一般城市的随意中带着一丝规划""周边还要生成随机小村镇")：
-// 拉近时给镜头里最近的几座城单独画一张一格 4×4 像素的图，盖在一格一像素的平面图上(见 UI/Components/CityDetailOverlay)。
+// 拉近时给镜头里最近的几座城单独画一张一格 4×4 像素的图，盖在一格一像素的平面图上(见 UI/Components/Map/CityDetailOverlay)。
 // 用的是同一份平面图(城的轮廓、城墙、四门与中轴、各坊用途与建筑、城外的路与村镇)，只是画得细：
 //   · 骨架规划：城墙、护城河、通城门的大街与中轴、城心的标志性建筑，规整；
 //   · 肌理自然：街巷错位、弯折，宅基地一刀刀切得大小不一，留胡同，宅子临街开门，夹着菜园、空地、树；
@@ -111,7 +111,7 @@ public partial class PureMapPatch
         public List<DetailLabel> Labels;
     }
 
-    // 街区级标注的落点(见 UI/Components/MapLabelOverlay)：精细图画到哪里就记到哪里——街取实际画出来的最长一段，
+    // 街区级标注的落点(见 UI/Components/Map/MapLabelOverlay)：精细图画到哪里就记到哪里——街取实际画出来的最长一段，
     // 大街取城门大道被宫城、水面隔开的各段，建筑取实际盖了房的宅基地(同一街区同一种只留最大的一块)。
     // 以前标注按平面图的地块边、街区角摆，精细图里那条街没修、错了位，那块地是宫城、是河，字照样标上去，对不上
     internal sealed class DetailLabel

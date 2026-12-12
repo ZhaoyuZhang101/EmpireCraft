@@ -39,14 +39,14 @@
 ## 实现(分支 claude/virtual-people，未提交、未进游戏)
 
 - `Scripts/Data/Person.cs`：人物条目(对齐独立仓库 Person 的字段 + 做过君主、任过官、外貌、族谱身份)。
-- `Scripts/GeneralSystems/People.cs`：人物表。
+- `Scripts/GeneralSystems/People/People.cs`：人物表。
   - 按实体同步：每轮至少隔 3 秒、每帧至多 300 人；一轮下来没再见到的，族谱在世则是虚拟族人，否则死了(有身份的留)。
   - 族谱补建：每轮至少隔 20 秒、每帧至多 600 条；没有实体的建条目，长相随父母，其次同族在世的人。
   - 虚拟族人落成新实体时改到新编号下，长相套到实体上。
   - 编号走 `MapStats.getNextId("unit")`(独立核心替身层补了同池子的实现)。
 - 存档：`SaveData.people`；读档在族谱重建之后 `People.Load`；换档、新世界在 `ClearPersistentWorldState` 清表。
 - `PersonRef.Look`：人物视图(按单位编号、族谱编号找人，不落成)。
-- `UI/Components/PersonAvatar.cs` + `UIHelper.CreateAvatarView`：没有实体时按人物表的长相画原版头像，故人压暗；没记长相的照旧通用图标。
+- `UI/Components/People/PersonAvatar.cs` + `UIHelper.CreateAvatarView`：没有实体时按人物表的长相画原版头像，故人压暗；没记长相的照旧通用图标。
 - 编译：游戏版、独立核心都 0 错误(替身层只补 Actor.dirty_sprite_head、ActorData.head 两项)。
 
 ## 已定(12-01)

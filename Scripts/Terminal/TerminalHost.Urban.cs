@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.Terminal;
 public static partial class TerminalHost
 {
     private const int UrbanBudgetMs = 60, UrbanMaxColors = 240;
-    // 游戏里路网图层各级路的颜色(同 UI/Components/RoadOverlay.Grades；核心里没有那个界面类，照抄一份)
+    // 游戏里路网图层各级路的颜色(同 UI/Components/Map/RoadOverlay.Grades；核心里没有那个界面类，照抄一份)
     private static readonly Color32[] UrbanRoadGrades =
     {
         new(0, 0, 0, 0), new(238, 232, 220, 170), new(255, 255, 255, 215), new(255, 240, 170, 235),

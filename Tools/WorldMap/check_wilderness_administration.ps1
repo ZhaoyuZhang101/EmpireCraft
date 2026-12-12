@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/WildernessSystem.cs') -Raw
+$source=Get-Content (Join-Path $root 'Scripts/GeneralSystems/Terrain/WildernessSystem.cs') -Raw
 function Method([string]$signature){
  $start=$source.IndexOf($signature,[StringComparison]::Ordinal);if($start -lt 0){throw "Missing: $signature"}
  $open=$source.IndexOf('{',$start);$end=$open+1;$depth=1

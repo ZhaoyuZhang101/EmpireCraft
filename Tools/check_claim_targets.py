@@ -1,12 +1,12 @@
 # 诉求目标规则的一致性检查：ClaimRules.json 各决议 target 里用到的名字、_target_vocabulary 名字表、
-# 游戏代码 Scripts/GeneralSystems/ClaimTargetRules.cs 里认的名字、三份语言文件里"没过哪条"的文字，要对得上。
+# 游戏代码 Scripts/GeneralSystems/Factions/ClaimTargetRules.cs 里认的名字、三份语言文件里"没过哪条"的文字，要对得上。
 # 用法：python Tools/check_claim_targets.py   (在模组根目录；有问题退出码 1)
 import json, os, re, sys
 
 sys.stdout.reconfigure(encoding='utf-8')
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rules = json.load(open(os.path.join(root, 'ClaimRules.json'), encoding='utf-8-sig'))
-code = open(os.path.join(root, 'Scripts', 'GeneralSystems', 'ClaimTargetRules.cs'), encoding='utf-8-sig').read()
+code = open(os.path.join(root, 'Scripts', 'GeneralSystems', 'Factions', 'ClaimTargetRules.cs'), encoding='utf-8-sig').read()
 problems = []
 
 
@@ -74,8 +74,8 @@ def claim_code(claim):
 
 # 代码里写死的 claim_target_ 语言键(拼出来的 claim_target_fail_<规则> 另查)
 used_keys = set()
-sources = [os.path.join(root, 'Scripts', 'GeneralSystems', 'ClaimTargetRules.cs'),
-           os.path.join(root, 'Scripts', 'UI', 'Windows', 'ClaimTargetWindow.cs')]
+sources = [os.path.join(root, 'Scripts', 'GeneralSystems', 'Factions', 'ClaimTargetRules.cs'),
+           os.path.join(root, 'Scripts', 'UI', 'Windows', 'Factions', 'ClaimTargetWindow.cs')]
 sources += [os.path.join(claims_dir, name) for name in os.listdir(claims_dir) if name.endswith('.cs')]
 for source in sources:
     for key in re.findall(r'"(claim_target_[a-z0-9_]+)"', open(source, encoding='utf-8-sig').read()):

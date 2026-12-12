@@ -2,7 +2,7 @@
 
 八系文明各配一两首(出处、授权见 Docs/CREDITS.md)，输出到 Music/civ/<文化系>_<n>.ogg：
   huaxia 华夏、japan 日本、western 西方、norse 北欧、arab 阿拉伯、steppe 草原、india 印度、america 美洲。
-游戏里怎么放见 Scripts/GeneralSystems/CivMusic.cs。
+游戏里怎么放见 Scripts/GeneralSystems/Core/CivMusic.cs。
 
 不放 GameResources：NML 会把那里除图片、wav 以外的文件全当文本读进内存。
 

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/GentrySystem.Kin.cs') -Raw
+$source = Get-Content (Join-Path $root 'Scripts/GeneralSystems/Clans/GentrySystem.Kin.cs') -Raw
 function Method([string]$signature) {
     $start = $source.IndexOf($signature, [StringComparison]::Ordinal)
     if ($start -lt 0) { throw "Missing production method: $signature" }

@@ -247,7 +247,7 @@ BIOMES = ["grass", "savanna", "jungle", "desert", "permafrost", "birch", "maple"
 for b in BIOMES:
     TYPES.append("soil_low:%s_low" % b)
     TYPES.append("soil_high:%s_high" % b)
-# 模组自己的三种高原地面格(见 Scripts/GeneralSystems/PlateauTerrain.cs、apply_plateaus)：排在最后，旧网格的编号不变
+# 模组自己的三种高原地面格(见 Scripts/GeneralSystems/Terrain/PlateauTerrain.cs、apply_plateaus)：排在最后，旧网格的编号不变
 TYPES += ["alpine_plateau", "loess_plateau", "steppe_plateau"]
 CODE = {t: i for i, t in enumerate(TYPES)}
 # 平地的地表：沙地(沙丘、旱区海滩)另记一种，其余按生物群系分高低

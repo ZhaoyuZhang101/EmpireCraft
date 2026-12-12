@@ -44,61 +44,61 @@
 ## 现状摸底
 
 一、国号怎么来、怎么存
-- 王国：每次同步类别都重算名字，前缀依次取 行政区省名 → 主法理名 → 无法理时的城名/随机名(AI/KingdomAI/EmpireCraftKingdomBehCheckKingdomType.cs:357-376)，后缀按类别，华夏律令制按朝代改称(GeneralSystems/DynastyNaming.cs:105-127)。"华夏有王国法理用王国法理命名"已是现状。
+- 王国：每次同步类别都重算名字，前缀依次取 行政区省名 → 主法理名 → 无法理时的城名/随机名(AI/KingdomAI/EmpireCraftKingdomBehCheckKingdomType.cs:357-376)，后缀按类别，华夏律令制按朝代改称(GeneralSystems/Naming/DynastyNaming.cs:105-127)。"华夏有王国法理用王国法理命名"已是现状。
 - 帝国：国号本名存在 EmpireData.core_name(Layer/EmpireData.cs:92)，SetEmpireName 同时写到核心王国的核心名上(Layer/Empire.cs:1273-1312，第 1309 行)；每月 SyncKingdomStatus 拿核心王国的自动名回写国号(EmpireCraftKingdomBehCheckKingdomType.cs:309-316)，所以写进 core_name 的名字是稳定的；换核心王国靠 KeepNameOnNewCore 把旧名写到新核心(Empire.cs:1317-1322，提交 05eddf0a)。
 - 称帝定号：CreateNewEmpire 取 GetRiseCandidateCore 后调 SelectFoundingEmpireName(Empire.cs:1115-1119、441-484)：宗室复国路线用祖上国号并按 GetDir 加方位(463-466、479-482)；承续法统用家族发迹地的法理，其次都城法理(467-475)；其余按 EmpireFoundingNameRules.Select：主法理 → 祖上国号 → 祖地法理 → 君主持有法理 → 核心名 → 国名(Layer/EmpireFoundingNameRules.cs:45-60)。帝国法理名(核心名)只排第五，华夏称帝几乎总用王国法理名。
-- 前缀只有一个槽 EmpireData.directPre(EmpireData.cs:87)，手选前缀 prefix_manual/prefix_choice 优先(EmpireData.cs:181-186，HelperFunc/OverallHelperFunc.cs:313-326)。写它的有九处：游牧"大"(Empire.cs:1080-1083)、宗室复国(481)、律令制篡位改号(700-712)、皇族接续 ReplaceEmpire(1469-1497)、失都改称(GeneralSystems/CapitalLossNamingSystem.cs:41-79)、北归(GeneralSystems/CompositeEmpireService.Conquest.cs:158-160)、两朝分立(GeneralSystems/EmpirePartitionSystem.cs:239-246、821)、神授君权"神圣"(Regimes/TemporaryFactions/Claims/TempFac_神授君权.cs:29)、西方第二帝国清掉方位(Empire.cs:1335-1347)。
+- 前缀只有一个槽 EmpireData.directPre(EmpireData.cs:87)，手选前缀 prefix_manual/prefix_choice 优先(EmpireData.cs:181-186，HelperFunc/OverallHelperFunc.cs:313-326)。写它的有九处：游牧"大"(Empire.cs:1080-1083)、宗室复国(481)、律令制篡位改号(700-712)、皇族接续 ReplaceEmpire(1469-1497)、失都改称(GeneralSystems/Naming/CapitalLossNamingSystem.cs:41-79)、北归(GeneralSystems/Empires/CompositeEmpireService.Conquest.cs:158-160)、两朝分立(GeneralSystems/Empires/EmpirePartitionSystem.cs:239-246、821)、神授君权"神圣"(Regimes/TemporaryFactions/Claims/TempFac_神授君权.cs:29)、西方第二帝国清掉方位(Empire.cs:1335-1347)。
 - 显示：GetEmpireFullName 先看复辟帝制、军阀时期修饰(Empire.cs:377-383)；GetBaseEmpireFullName 里共和/现代有理念后缀时只拼"核心名 + 后缀"，不带方位前缀(401-417)；西方 western_ordinal ≥ 2 称"第二帝国"(428-432)。
 
 二、帝国法理与"三分之二"
 - 帝国法理 = EmpireCore(Layer/CoreEmpireTitle.cs:5-56)：名 name、首都 CoreCapital、下辖王国法理 titlesRecord，城自己记属哪个核心。新核心按称帝者的国号起名(Layer/CoreEmpireTitleManager.cs:113-134)，所以帝国法理名通常就是第一个据有它的帝国的国号；显示名 GetDisplayName(325)。
-- 称帝绑哪个核心：GetRiseCandidateCore = 主法理首府所在核心 → 都城所在核心 → 任一持有法理所在核心(CoreEmpireTitleManager.cs:486-510)；EmpireManager.NewEmpire 里该核心已归别的现存帝国就新建核心(Layer/EmpireManager.cs:306-319)；僭越称帝走 forceNewCore + DeclareUsurpation(AI/EmpireCraftPlotsAddition.cs:2683-2695，GeneralSystems/ImperialLegitimacyChallengeService.cs:146)。
-- 现有的三分之二只在王国法理一层，按地块算：宣称战与不战而得(Layer/DeJureTitleClaimRules.cs:7-31，GameClassExtensions/KingdomExtension.cs:2967-2980、3015-3059)。帝国法理一层：承续法统要核心无主、据 min(3, 总数) 个王国法理、都城法理在核心内、据过半城(GeneralSystems/EmpireFormationService.cs:135-151；GetRequiredRiseTitleCount 写死 3，CoreEmpireTitleManager.cs:519-526)。按城算控制的统一口径是 EmpireCoreControl(城归最上层宗主、帝国成员归核心王国，GeneralSystems/EmpireCoreControl.cs:9-77)，军阀时期、现代核心国号(GeneralSystems/EmpireCoreNamingSystem.cs:14-41)、天下都用它。KingdomExtension.CanBecomeEmpire(3118-3160)是没人调用的旧门槛。
+- 称帝绑哪个核心：GetRiseCandidateCore = 主法理首府所在核心 → 都城所在核心 → 任一持有法理所在核心(CoreEmpireTitleManager.cs:486-510)；EmpireManager.NewEmpire 里该核心已归别的现存帝国就新建核心(Layer/EmpireManager.cs:306-319)；僭越称帝走 forceNewCore + DeclareUsurpation(AI/EmpireCraftPlotsAddition.cs:2683-2695，GeneralSystems/Empires/ImperialLegitimacyChallengeService.cs:146)。
+- 现有的三分之二只在王国法理一层，按地块算：宣称战与不战而得(Layer/DeJureTitleClaimRules.cs:7-31，GameClassExtensions/KingdomExtension.cs:2967-2980、3015-3059)。帝国法理一层：承续法统要核心无主、据 min(3, 总数) 个王国法理、都城法理在核心内、据过半城(GeneralSystems/Empires/EmpireFormationService.cs:135-151；GetRequiredRiseTitleCount 写死 3，CoreEmpireTitleManager.cs:519-526)。按城算控制的统一口径是 EmpireCoreControl(城归最上层宗主、帝国成员归核心王国，GeneralSystems/Empires/EmpireCoreControl.cs:9-77)，军阀时期、现代核心国号(GeneralSystems/Naming/EmpireCoreNamingSystem.cs:14-41)、天下都用它。KingdomExtension.CanBecomeEmpire(3118-3160)是没人调用的旧门槛。
 - 称帝流程：王国行为里 CanStartEmpireFormation 通过就开称帝剧情(筹备期，失败冷却 10 年)(AI/KingdomAI/EmpireCraftKingdomBehCheckEmpire.cs:235-277)；剧情落定时 GetBestRoute 定路线(EmpireCraftPlotsAddition.cs:2675-2678)。基础门槛 MeetsBaseRequirements：独立、有君、主法理、国库不负、人口 200 城 3(无帝国 50/100 年放宽)(EmpireFormationService.cs:411-439)；GetBestRoute 先过"同盟里轮得到""国力胜过同文化每个帝国(连成员)"，再按 承续法统 → 宗室复国 → 怀玺 → 诸侯推戴 → 霸权 → 兜底 → 自立(97-132)。路线枚举 14-24，开国天命 49-60。Docs/plan-realm-institutions.md 第 4 步的 EmpireProclamationRules(国家阶段、直辖 8 城或附庸 3 国、文化圈唯一正统帝国)还没做，代码里没有这个类。周制另有限制(ZhouEraSystem.BlocksRivalEmpire、IsDetachedVassal，EmpireFormationService.cs:386-391)。
 
 三、复国与方位
-- 宗族只记最近一次以本族为皇族的帝国：国号 empire_name、都城 capital_city_id 与坐标、亡国时间(GeneralSystems/ClanSystem.cs:90-95，RecordHistoryEmpire 284-291，GetHistoryEmpire 311-321)；不记帝国法理(核心)编号；分家宗族(parent_clan_id，98)不继承这条记录；同世系判定 SameLineage(1316)。
+- 宗族只记最近一次以本族为皇族的帝国：国号 empire_name、都城 capital_city_id 与坐标、亡国时间(GeneralSystems/Clans/ClanSystem.cs:90-95，RecordHistoryEmpire 284-291，GetHistoryEmpire 311-321)；不记帝国法理(核心)编号；分家宗族(parent_clan_id，98)不继承这条记录；同世系判定 SameLineage(1316)。
 - 宗室复国路线：国君本宗族有记录、亡国不满百年、同世系眼下没在统治帝国(EmpireFormationService.cs:154-163)；国号沿用祖号，方位 GetDir 按新帝国都城相对祖上都城坐标取四方位，恰好重合称"后"(Empire.cs:1250-1266)。
 - DefeatedEmpireHouse 是征服者记下被灭皇族、用来封安乐公(Layer/DefeatedEmpireHouse.cs:7-33，Empire.cs:1845，GamePatches/WarPatch.cs:595)，不是复国判定。
 - 失都改称：核心首都失陷满 50 年加方位(新都相对旧都四方位)，还都恢复(CapitalLossNamingSystem.cs:17-79)；记"原前缀"时凡原前缀是方位一律记成空(第 73 行)，所以带方位的国号失都再还都会丢掉原方位。"行在"：核心首都失陷期间核心王国类别改称行在(82-92，KingdomExtension.cs:2022-2026)。
 - 北归：以旧中原核心首都为基准加方位，失都已加过的不改(CompositeEmpireService.Conquest.cs:124-160、205-210)。两朝分立：同号各加对立方位，合一时清空(EmpirePartitionSystem.cs:239-246、821-822)。
 
 四、律令制的"县道"与"行省"
-- 华夏制度树里没有叫"县道""行省"的节点(行省制度 provincial_administration 只在 InstitutionTrees/Youmu.json)。华夏律令制的区划称谓按朝廷阶段 CourtSystem.Stage(GeneralSystems/CourtSystem.Dynasty.cs:46-57)：施行三省六部制(节点 huaxia_three_departments，特性 three_departments，InstitutionTrees/Huaxia.json:918)为隋唐阶段——京畿"京畿道"、地方"道"、城"县"；施行内阁制(huaxia_grand_secretariat，特性 grand_secretariat，Huaxia.json:1025)为明阶段——京畿"直隶省"、地方"省"；更早的郡县阶段是司州/州/郡(DynastyNaming.cs:10-20、105-136，Locales/cz.json:617-622)。本方案把"县道制度"对应三省六部(Tang)阶段、"行省制度"对应内阁(Ming)阶段(默认 D5)。
+- 华夏制度树里没有叫"县道""行省"的节点(行省制度 provincial_administration 只在 InstitutionTrees/Youmu.json)。华夏律令制的区划称谓按朝廷阶段 CourtSystem.Stage(GeneralSystems/Court/CourtSystem.Dynasty.cs:46-57)：施行三省六部制(节点 huaxia_three_departments，特性 three_departments，InstitutionTrees/Huaxia.json:918)为隋唐阶段——京畿"京畿道"、地方"道"、城"县"；施行内阁制(huaxia_grand_secretariat，特性 grand_secretariat，Huaxia.json:1025)为明阶段——京畿"直隶省"、地方"省"；更早的郡县阶段是司州/州/郡(DynastyNaming.cs:10-20、105-136，Locales/cz.json:617-622)。本方案把"县道制度"对应三省六部(Tang)阶段、"行省制度"对应内阁(Ming)阶段(默认 D5)。
 - "直隶"在代码里就是帝国核心王国：律令制国家类别 LvLing_centre(条件 empire_center:true，Scripts/Regimes/Configs/LvLing/SystemConfig.json:416-430)，称谓键 dynasty_capital_*；地方 LvLing_province(考选、无外交，478-492)、军府、都护府、羁縻州、世袭封国 LvLing_kingdom；类别按配置条件逐条匹配(EmpireCraftKingdomBehCheckKingdomType.cs:43-240、442-474)。没有第二个直隶的概念。KingdomType 只能在末尾追加(Regimes/RegimeSystem.cs:17-67，旧档存的是枚举值)。
-- 王畿：核心直辖都城、主法理、都城法理的城(Empire.GetProtectedDirectCityIds，Empire.cs:4348-4362)，行政区重组把其余按王国法理划成行政区(GeneralSystems/AdministrationReorganizationSystem.cs:80-160，保护判断 137)；建行政区见 Empire.EstablishTerritorialDivision(Empire.cs:4566-4578)、诉求设置行政区。
-- 行政控制力：治所 = 本国都城(起点 0) + 各成员国都城(起点 4)，按地形最短路；满控路程 10 + 2×时代 + 科技，律令 ×1.15；直辖容量 4 + 4×时代 + 科技，律令 ×1.2(GeneralSystems/AdministrativeControlSystem.cs:15-46、49、276-303、377-410)；鞭长莫及扣自然稳定(GeneralSystems/CityStabilitySystem.cs:243-268)。
+- 王畿：核心直辖都城、主法理、都城法理的城(Empire.GetProtectedDirectCityIds，Empire.cs:4348-4362)，行政区重组把其余按王国法理划成行政区(GeneralSystems/Administration/AdministrationReorganizationSystem.cs:80-160，保护判断 137)；建行政区见 Empire.EstablishTerritorialDivision(Empire.cs:4566-4578)、诉求设置行政区。
+- 行政控制力：治所 = 本国都城(起点 0) + 各成员国都城(起点 4)，按地形最短路；满控路程 10 + 2×时代 + 科技，律令 ×1.15；直辖容量 4 + 4×时代 + 科技，律令 ×1.2(GeneralSystems/Administration/AdministrativeControlSystem.cs:15-46、49、276-303、377-410)；鞭长莫及扣自然稳定(GeneralSystems/Cities/CityStabilitySystem.cs:243-268)。
 
 五、都城、宫殿、迁都
-- 一国一都(Kingdom.capital)，帝国法理只记一个首都 CoreCapital；"还于旧都"每月把中央迁回本帝国法理首都并按新都改王畿(GeneralSystems/CoreCapitalRestorationSystem.cs:10-16、41-60)。营宫殿：帝国核心之国的城营宫殿 = 设为帝国法理首都并迁都(GeneralSystems/CityPlacementSystem.cs:122-150)，别国的城 = 迁本国都城并留宫城(153-180)。宫城画在都城、帝国法理首都，易主后、手营的留着(GamePatches/PureMapPatch.cs:830-851、898-930)。没有陪都、陪京。
+- 一国一都(Kingdom.capital)，帝国法理只记一个首都 CoreCapital；"还于旧都"每月把中央迁回本帝国法理首都并按新都改王畿(GeneralSystems/Empires/CoreCapitalRestorationSystem.cs:10-16、41-60)。营宫殿：帝国核心之国的城营宫殿 = 设为帝国法理首都并迁都(GeneralSystems/Cities/CityPlacementSystem.cs:122-150)，别国的城 = 迁本国都城并留宫城(153-180)。宫城画在都城、帝国法理首都，易主后、手营的留着(GamePatches/PureMapPatch.cs:830-851、898-930)。没有陪都、陪京。
 
 六、太子与无主政区
-- 储君 = 核心王国的 HeirID(KingdomExtension.cs:2384-2426)，钦定储君 designated_heir_id(283)，册立储君诉求只改这两项(TempFac_册立储君.cs:28-41)；皇子(储君除外)每年封王(GeneralSystems/PrinceLineage.cs:90-101)。储君本身是本帝国成员君主时可以入继，律令/周制的封国传给他的子女(EmpireCraftKingdomBehCheckKing.cs:130-196，keep_member_roles 185-196；ForeignRuler 见 EmpireCraftKingdomBehCheckHeir.cs:213)。
-- 无君容错的先例：选帝制大空位时 TryHoldElection 返回 true，王国行为直接跳过选任，中央一直无君(GeneralSystems/HolyRomanSystem.Election.cs:122-140；调用处 AI/KingdomAI/EmpireCraftKingdomBehCheckKing.cs:101)；别的无君王国会被选任，无小人模式下从人口落成一人(102-111)；帝国核心无君满一年且无成员才去帝号(21-34、78-93)。只有帝国中央验证过长时间无君。
+- 储君 = 核心王国的 HeirID(KingdomExtension.cs:2384-2426)，钦定储君 designated_heir_id(283)，册立储君诉求只改这两项(TempFac_册立储君.cs:28-41)；皇子(储君除外)每年封王(GeneralSystems/Succession/PrinceLineage.cs:90-101)。储君本身是本帝国成员君主时可以入继，律令/周制的封国传给他的子女(EmpireCraftKingdomBehCheckKing.cs:130-196，keep_member_roles 185-196；ForeignRuler 见 EmpireCraftKingdomBehCheckHeir.cs:213)。
+- 无君容错的先例：选帝制大空位时 TryHoldElection 返回 true，王国行为直接跳过选任，中央一直无君(GeneralSystems/Polities/Western/HolyRomanSystem.Election.cs:122-140；调用处 AI/KingdomAI/EmpireCraftKingdomBehCheckKing.cs:101)；别的无君王国会被选任，无小人模式下从人口落成一人(102-111)；帝国核心无君满一年且无成员才去帝号(21-34、78-93)。只有帝国中央验证过长时间无君。
 
 七、天下名号
-- 天下 = 主核心 + 并进来的核心(CoreEmpireTitle.cs:37-56；GeneralSystems/TianxiaSystem.cs:77-106，IsJoint 106)；华夏、中国、山海标 Huaxia，罗马、法兰克、日耳曼标 Roma(Locales/Cultures/Culture_*/CultureRule.jsonc 第 8~9 行)，相邻同标识的核心每年自动并成联合天下(TianxiaSystem.cs:260-316)。
-- 天下名 TianxiaSystem.Name(146-151)：有 tianxia_name 用它(整名)，否则 tianxia_default_name 格式化，{0} = 主核心显示名；按标识换词：Roma "{0}普世帝国"、Umma "{0}乌玛"、Steppe "{0}草原"(Term 54-65；cz.json:2457-2469、7302)。玩家改的是整名(tianxia_name_input，UI/Windows/TianxiaWindow.cs:68-70、UI/Windows/EmpireCoreWindow.cs:167-169)，没有单独存基名。
+- 天下 = 主核心 + 并进来的核心(CoreEmpireTitle.cs:37-56；GeneralSystems/Empires/TianxiaSystem.cs:77-106，IsJoint 106)；华夏、中国、山海标 Huaxia，罗马、法兰克、日耳曼标 Roma(Locales/Cultures/Culture_*/CultureRule.jsonc 第 8~9 行)，相邻同标识的核心每年自动并成联合天下(TianxiaSystem.cs:260-316)。
+- 天下名 TianxiaSystem.Name(146-151)：有 tianxia_name 用它(整名)，否则 tianxia_default_name 格式化，{0} = 主核心显示名；按标识换词：Roma "{0}普世帝国"、Umma "{0}乌玛"、Steppe "{0}草原"(Term 54-65；cz.json:2457-2469、7302)。玩家改的是整名(tianxia_name_input，UI/Windows/Empire/TianxiaWindow.cs:68-70、UI/Windows/Empire/EmpireCoreWindow.cs:167-169)，没有单独存基名。
 - 天命：据七成五受命，mandate_kingdom_id 记在主核心(TianxiaSystem.cs:33、407-408)；年度结算在 UnificationSystem.cs:550/674；读档首年天命得失只记史册不公告(TianxiaSystem.cs:559-574)。
 
 八、西方：加冕、神圣、教宗国
-- 教廷 = 控制本宗教圣地且奉本教的国家，其君主即教宗(GeneralSystems/PapacySystem.cs:69-86)；教廷之囚 = 圣地之主不是教宗国且在帝国里(89-93)；教宗国类别 Feudalism_papal_state(PapacySystem.PapalState.cs:11-24，5d94cc80 放宽到教权至上)；圣座帝国 = 教宗国自己是帝国中央，国号"某某圣座"(PapacySystem.Events.cs:34-39、169-177)；被挟满 20 年出对立教宗(大分裂，Events.cs:59-71)。
-- 加冕(每年随 PapacySystem.Yearly，GeneralSystems/ConstitutionalEconomySystem.cs:248)：脱离罗马或无教廷 → 自行加冕；教廷就是本国、或在本帝国(无议会)→ 直接加冕；否则每年四成机会请冕，封建制帝国先远征一年(HolyRomanSystem.Leagues.cs:33-36、238-263)，与教廷交战不冕，献礼年收入一成(PapacySystem.cs:285-320)。Crown 记 crowned_emperor_id/self_crowned(322-341；Data/PapacyData.cs:19-46)，按位君主算，换君要重冕；正统：教宗冕、自冕、未冕满三年扣分、绝罚 −20(PapacySystem.cs:41、128-166)；神罗帝国权威教宗冕 +15、自冕 +8(HolyRomanSystem.Authority.cs:116-125)。没有好感门槛，没有施压、逼冕。上帝按钮 ActCrown/CrownBlocker(PapacySystem.Actions.cs:14-32，1d018b25)。
+- 教廷 = 控制本宗教圣地且奉本教的国家，其君主即教宗(GeneralSystems/Religion/Papacy/PapacySystem.cs:69-86)；教廷之囚 = 圣地之主不是教宗国且在帝国里(89-93)；教宗国类别 Feudalism_papal_state(PapacySystem.PapalState.cs:11-24，5d94cc80 放宽到教权至上)；圣座帝国 = 教宗国自己是帝国中央，国号"某某圣座"(PapacySystem.Events.cs:34-39、169-177)；被挟满 20 年出对立教宗(大分裂，Events.cs:59-71)。
+- 加冕(每年随 PapacySystem.Yearly，GeneralSystems/Modern/ConstitutionalEconomySystem.cs:248)：脱离罗马或无教廷 → 自行加冕；教廷就是本国、或在本帝国(无议会)→ 直接加冕；否则每年四成机会请冕，封建制帝国先远征一年(HolyRomanSystem.Leagues.cs:33-36、238-263)，与教廷交战不冕，献礼年收入一成(PapacySystem.cs:285-320)。Crown 记 crowned_emperor_id/self_crowned(322-341；Data/PapacyData.cs:19-46)，按位君主算，换君要重冕；正统：教宗冕、自冕、未冕满三年扣分、绝罚 −20(PapacySystem.cs:41、128-166)；神罗帝国权威教宗冕 +15、自冕 +8(HolyRomanSystem.Authority.cs:116-125)。没有好感门槛，没有施压、逼冕。上帝按钮 ActCrown/CrownBlocker(PapacySystem.Actions.cs:14-32，1d018b25)。
 - 绝罚：与教廷交战按教权概率、叙任权之争、与挟持者交战(PapacySystem.Conflict.cs:42-91，Events.cs:73-82)；换君或教权 < 30 自动解除，可悔罪。
 - 神圣：诉求「神授君权」——帝国里有教宗国(不是皇帝本国)、宗教等级政教合一时，directPre 设"神圣"并把国号改成教宗国都城所在王国法理的名字(原型"神圣罗马")(TempFac_神授君权.cs:22-62)；05eddf0a 起第二帝国、失都改称不冲掉"神圣"(OverallHelperFunc.cs:302-311)。
 - 战争类别里没有逼冕的；诉求开战的写法见 TempFac_迫使朝贡(新开战争 + SetEmpireWarType)；EmpireWarType、TemporaryFactionType 都只能末尾追加(Enums/WarType.cs:25-53，Regimes/TemporaryFactions/TemporaryFactionType.cs:5)。
 
 九、现代：中央政府与国号
-- 军阀时期按帝国法理逐个算(GeneralSystems/WarlordEraSystem.cs:15-31、393-501)：现代政权据七成即统一该核心(UnifyShare 36，419-429；CompleteUnification 583-627，第 621 行 TryApplyCoreName 把国号本名改成核心名)；未统一时每种理念一个代表政府，最强为中央(Central)，华夏(strong_unification)中央始终是正常国家，其余代表政府为临时政府(Provisional)(482-492)，记在 core.central_empire_id/rival_central_empire_id(CoreEmpireTitle.cs:26-28)。
-- 国号：中央 = 核心名 + 理念后缀(CentralStyleName 248-264)；临时政府 = 省份名 / 八方方位名(RegionName 210-230) / 据法统过半时以核心名自居并括注都城(ProvisionalSeat 173-204，ProvisionalGovernmentName 152-168)；未建政府的地方武装按理念称呼(92-109)。后缀词库 PartySystem.PickCountrySuffix(GeneralSystems/PartySystem.cs:1068-1077)。named_after_core_id 挡住月度同步把国号改回王国法理名(Data/ConstitutionalEconomyState.cs:148，EmpireCraftKingdomBehCheckKingdomType.cs:314)。
+- 军阀时期按帝国法理逐个算(GeneralSystems/Rebellion/WarlordEraSystem.cs:15-31、393-501)：现代政权据七成即统一该核心(UnifyShare 36，419-429；CompleteUnification 583-627，第 621 行 TryApplyCoreName 把国号本名改成核心名)；未统一时每种理念一个代表政府，最强为中央(Central)，华夏(strong_unification)中央始终是正常国家，其余代表政府为临时政府(Provisional)(482-492)，记在 core.central_empire_id/rival_central_empire_id(CoreEmpireTitle.cs:26-28)。
+- 国号：中央 = 核心名 + 理念后缀(CentralStyleName 248-264)；临时政府 = 省份名 / 八方方位名(RegionName 210-230) / 据法统过半时以核心名自居并括注都城(ProvisionalSeat 173-204，ProvisionalGovernmentName 152-168)；未建政府的地方武装按理念称呼(92-109)。后缀词库 PartySystem.PickCountrySuffix(GeneralSystems/Modern/Parties/PartySystem.cs:1068-1077)。named_after_core_id 挡住月度同步把国号改回王国法理名(Data/ConstitutionalEconomyState.cs:148，EmpireCraftKingdomBehCheckKingdomType.cs:314)。
 - 代码里没有"唯一合法政府"判定。最接近的：本核心中央且无对手(rival_central_empire_id < 0)、刚统一；天下一层是受天命(TianxiaSystem.MandateOf)。联合天下里各核心各算各的中央。
-- 现代判定：RegimeType.Modern(GeneralSystems/ModernStability.cs:16)、改制共和 RepublicSystem.IsRepublic(GeneralSystems/RepublicSystem.cs:45)；复辟帝制国号"{国号}帝国"(GeneralSystems/RestorationSystem.cs:42-43)。
+- 现代判定：RegimeType.Modern(GeneralSystems/Modern/ModernStability.cs:16)、改制共和 RepublicSystem.IsRepublic(GeneralSystems/Modern/RepublicSystem.cs:45)；复辟帝制国号"{国号}帝国"(GeneralSystems/Rebellion/RestorationSystem.cs:42-43)。
 
 ## 第一章 华夏：帝国法理国号与复国
 
 ### 第 0 步：公共算式与存档字段(玩法不变)
 - 新文件 Scripts/Layer/RealmNameRules.cs(纯算式，配 tests/RealmNameRules.Tests.ps1)：`HoldsShare(held, total)`(常量 CoreNameShare = 2/3、CoreNameMinCities = 3)、`Direction4(from, to)`(东西南北取偏差大的轴；新代码统一用它，GetDir/DirectionFrom/Direction 三份旧写法不动)、`AssignJingDirections(...)`(多京按角度贪心分不重复的四方)、`SplitTianxiaBase(fullName, pattern)`(从"{0}天下""{0}普世帝国"整名拆基名)。
-- 新文件 Scripts/GeneralSystems/RealmNamingSystem.cs：华夏/西方判定(InstitutionSystem.GetCultureLine(...) 为 Huaxia/Roma)、`DominionCore(Kingdom)`、`TianxiaBaseName(EmpireCore lead)`、`RestorationHouse(Actor)`。
+- 新文件 Scripts/GeneralSystems/Naming/RealmNamingSystem.cs：华夏/西方判定(InstitutionSystem.GetCultureLine(...) 为 Huaxia/Roma)、`DominionCore(Kingdom)`、`TianxiaBaseName(EmpireCore lead)`、`RestorationHouse(Actor)`。
 - 存档字段(都有默认值，旧档读进来即"没有")：
   - SpecificClan.history_empire_core_id = -1：RecordHistoryEmpire 一并记 EmpireCoreManager.Get(empire)?.id；读档补录：核心名等于 empire_name 的正式核心 → capital_city_id 那座城眼下的核心 → 仍 -1(退回按坐标算方位)；
   - EmpireData：name_source(0 旧规则 / 1 王国法理 / 2 帝国法理 / 3 复国 / 4 天下之名)、named_core_id、founding_prefix(称帝时定下的复国方位)、pre_tianxia_name(改用天下之名前的本名)、jing(List<JingRecord>：core_id、city_id、方位、设立时间)、zhili_kingdom_id；
@@ -129,7 +129,7 @@
 
 ### 第 3 步：县道阶段的多京
 - 适用：华夏、律令制核心(RegimeType.LvLing)、CourtSystem.Stage == Tang(默认 D5)、本帝国法理所在天下是联合天下(TianxiaSystem.IsJoint)。
-- 新文件 Scripts/GeneralSystems/MultiCapitalSystem.cs，登记年度扫描"多京"(GamePatches/CityPatch.cs:1160-1192，WorldYearlyScans 与 WorldYearlyScanNames 两数组对齐)：
+- 新文件 Scripts/GeneralSystems/Empires/MultiCapitalSystem.cs，登记年度扫描"多京"(GamePatches/CityPatch.cs:1160-1192，WorldYearlyScans 与 WorldYearlyScanNames 两数组对齐)：
   - 主京 = 本帝国都城(还于旧都已保证在本帝国法理内)；
   - 陪京候选 = 同一天下里别的正式核心，按拍板 9 的条件据有；按据城数排，连主京最多四京(拍板 8)；
   - 京名(拍板 10 推荐)：按相对主京方位分东、西、南、北，各京不重复(角度最近的先挑)，主京称京师；城名不改，京名进城市提示、铭牌小字、帝国窗口；文本键 jing_name_east/west/south/north、jing_capital；
@@ -247,7 +247,7 @@
 
 ## 实施记录(2026-10-20)
 
-提交：第 0 步 2f87058c；第 1 步 bb20f643；第 2 步 de12f415；第 5 步 93aa0339；第 6 步 0f15b6a6；第 7 步 bdd52d82；第 3 步 baea37b4；第 4 步 9126f28e；第 8 步 278c8739；自查修正 e1731800。代码在 Scripts/GeneralSystems/RealmNamingSystem*.cs、MultiCapitalSystem*.cs，纯算式 Scripts/Layer/RealmNameRules.cs(单测 tests/RealmNameRules.Tests.ps1，tests 目录不进库)。
+提交：第 0 步 2f87058c；第 1 步 bb20f643；第 2 步 de12f415；第 5 步 93aa0339；第 6 步 0f15b6a6；第 7 步 bdd52d82；第 3 步 baea37b4；第 4 步 9126f28e；第 8 步 278c8739；自查修正 e1731800。代码在 Scripts/GeneralSystems/Naming/RealmNamingSystem*.cs、MultiCapitalSystem*.cs，纯算式 Scripts/Layer/RealmNameRules.cs(单测 tests/RealmNameRules.Tests.ps1，tests 目录不进库)。
 
 与上文不同之处：
 - 年度工作都挂在帝国年度结算(ConstitutionalEconomySystem → RealmNamingSystem.Yearly，各帝国错开)，没有另登记 CityPatch 年度扫描。

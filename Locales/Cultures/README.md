@@ -37,7 +37,7 @@ Locales/Cultures/
         "tianxia": "Huaxia",// 天下标识：写同一标识的文化同属一个天下，相邻的帝国法理自动并成一个天下；留空 = 本文化自成一个天下
         "archipelago": false,// 列岛天下(可省略)：true 时隔着海峡、在水师辐射里的同标识天下也自动相并，帝国法理也收隔海的同文化法理(日本用)
         "start_institution": "",     // 开局阶段：本线的一个制度节点，开局即施行它和它的全部前置；留空从根节点起步(华夏线是原始群)
-        "faith": "",                 // 本文化创的宗教的类型(可省略，见 Scripts/GeneralSystems/ReligionFaith.cs)：Folk 多神民间、Church 普世教会、
+        "faith": "",                 // 本文化创的宗教的类型(可省略，见 Scripts/GeneralSystems/Religion/ReligionFaith.cs)：Folk 多神民间、Church 普世教会、
                                      // Islam 伊斯兰、Judaism 犹太、Dharmic 法教、Sanjiao 华夏三教、Shinto 神道、Tengri 草原萨满；
                                      // 留空按天下标识取(Roma→Church、Umma→Islam、Kosher→Judaism、India→Dharmic、Huaxia→Sanjiao、Tenka→Shinto、Steppe→Tengri，其余 Folk)
         "surname_evolution": true,   // 姓氏演变(只对华夏线有效)：原始群无姓→母系有姓→贵族分氏→周制男子称氏女子称姓、平民无氏→郡县后姓氏合一
@@ -118,7 +118,7 @@ Locales/Cultures/
 ### 无人区(Wilderness)
 
 连片的山脉、沙漠、冻原、雨林、大泽划成的无人区，按**离区域最近的城的主流文化**起名：名字 = 地名 + 类型后缀，
-如 太行 + 山脉、撒哈拉 + 大沙漠、北海 + 冰原、云梦 + 泽，英文 Taihang Mountains、Sahara Desert(代码见 `Scripts/GeneralSystems/WildernessNaming.cs`)。
+如 太行 + 山脉、撒哈拉 + 大沙漠、北海 + 冰原、云梦 + 泽，英文 Taihang Mountains、Sahara Desert(代码见 `Scripts/GeneralSystems/Naming/WildernessNaming.cs`)。
 
 ```jsonc
 "Wilderness": {
@@ -222,7 +222,7 @@ LoveStory 爱情、BiologyBook 博物、Mathbook 算学、DiplomacyManual 外交
 `Technology/LandmarkBooks.json`)；`<文化>LandmarkBookLogs.csv` 是名著问世时的世界播报，`{0}` 文化、`{1}` 作者、`{2}` 书名、`{3}` 城市。
 
 理念书库 `<文化>IdeologyBooks.csv`(通用的是 `Books/IdeologyBooks.csv`，两者合并使用)：国内读书人每年写的理念著作的书名，
-数量与理念分布由宪法的"言论自由"决定(见 `Scripts/GeneralSystems/SpeechFreedomSystem.cs`)。
+数量与理念分布由宪法的"言论自由"决定(见 `Scripts/GeneralSystems/Ideology/SpeechFreedomSystem.cs`)。
 key 以 `<理念>_` 开头(如 `Socialism_3`、`Communism_Huaxia_1`)的是该理念专属书名；以 `Any_` 开头的是各理念通用的体裁模板。
 占位符：`{0}` 理念名、`{1}` 作者、`{2}` 城市、`{3}` 该理念奠基名著的书名(资本论、国富论……)。
 理念名：Anarchism、SocialDemocracy、Libertarianism、SocialLiberalism、Capitalism、ConservativeLiberalism、Centrism、

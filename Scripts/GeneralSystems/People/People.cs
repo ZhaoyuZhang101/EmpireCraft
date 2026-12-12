@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     族谱里没有实体的人(虚拟族人、故人)也建条目，外貌随父母(没有就按种族、编号散列)定下来，以后不变；
 //     虚拟族人落成新实体时，条目挪到新实体的编号下，长相套到实体上(长相不变)；
 //   · 死者：留有身份的(族谱里的人、做过君主的、任过官的、名将名臣)，只留名字外貌等；普通人死了就删；
-//   · 本期只立表、存档、画头像(见 UI/Components/PersonAvatar)，各系统还照旧读原版人物对象；改读人物表是第 2~6 期。
+//   · 本期只立表、存档、画头像(见 UI/Components/People/PersonAvatar)，各系统还照旧读原版人物对象；改读人物表是第 2~6 期。
 public static class People
 {
     private static readonly Dictionary<long, Person> ById = new();

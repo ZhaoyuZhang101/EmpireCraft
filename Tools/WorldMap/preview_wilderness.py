@@ -2,7 +2,7 @@
 
 用法：python -I preview_wilderness.py <模组目录> <输出目录> [--frame eurasia|oldworld|all] [--size 0|1|2] [--era 时代id] [--list]
   - 取样照 Scripts/GeneralSystems/WorldMap/EarthTerrain.cs：按范围与大小逐格就近取 earth.bytes，再按 rivers.bytes 画大河水道(留渡口)；
-  - 归类、连片照 Scripts/GeneralSystems/WildernessSystem.cs(阈值常量照抄，改了那边这里也要改)：
+  - 归类、连片照 Scripts/GeneralSystems/Terrain/WildernessSystem.cs(阈值常量照抄，改了那边这里也要改)：
     一块地 8×8 格，水面过四分之一、陆地不到 16 格的不算；山脉、沙漠冻原、沼泽丛林的门槛同 Classify；
     同类型四邻相连成核心，再按 Regroup 的外沿放宽往外收(大的先长，这一类地形占陆地过半的地块并进来，长到同类的小片整片并进来)，
     最后至少 4 块成一片；图上外沿收进来的地块淡一些、打斜线；

@@ -43,8 +43,8 @@
 ## 实现(未提交、未进游戏)
 
 - `Scripts/Data/PortBoats.cs` + `CityExtraData.boats`：船队账(商船、渔船艘数)。
-- `Scripts/GeneralSystems/BoatLedger.cs`：造船记账(TryBuild)、航程状态机(在港 → 出航 → 到港/打鱼 → 回航 → 卸货)、对账(每 2 秒：港口城 ↔ 航程，超出码头数的削掉)、并入原版船实体(Fold/Vanish，不炸、不记死亡)。
-- `Scripts/UI/Components/BoatMarkerRenderer.cs`：两层精灵(近景 `ec_virtual_boats` 画在 Objects 层，远景 `ec_virtual_boat_marks` 画小标记)。
+- `Scripts/GeneralSystems/Trade/BoatLedger.cs`：造船记账(TryBuild)、航程状态机(在港 → 出航 → 到港/打鱼 → 回航 → 卸货)、对账(每 2 秒：港口城 ↔ 航程，超出码头数的削掉)、并入原版船实体(Fold/Vanish，不炸、不记死亡)。
+- `Scripts/UI/Components/Map/BoatMarkerRenderer.cs`：两层精灵(近景 `ec_virtual_boats` 画在 Objects 层，远景 `ec_virtual_boat_marks` 画小标记)。
 - `BoatLanePatch.WaterPath / SearchWater`：实体船改道那套水上寻路拆出来给虚拟船用，实体船行为不变。
 - `EmpireCraftBehCheckBoat`：纯净地图下走 TryBuild。`NavySystem`：纯净地图下旗舰不下水，撤编改为不炸。`ConstitutionalEconomySystem.RecordVoyage`：船队账商船回港记海贸。
 - 独立核心替身层只并了本期新用到的原版成员(.server/Shim/Generated)。

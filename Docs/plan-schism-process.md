@@ -1,6 +1,6 @@
 # 分裂进程：预警 → 割据 → 破局 → 结局（2026-10-21）
 
-**落地情况(同日)：** 已实现，代码在 Scripts/GeneralSystems/SchismSystem.cs，验收见 Docs/test-checklist-2026-10-21.md 的"分裂进程"一节。
+**落地情况(同日)：** 已实现，代码在 Scripts/GeneralSystems/Religion/SchismSystem.cs，验收见 Docs/test-checklist-2026-10-21.md 的"分裂进程"一节。
 
 用户反馈："突然裂开这个设定很突兀，总得有点偏向现实点的吧"。用户选定四项，全部要做：预警前兆、先割据后独立、争位内战代替集体出走、连锁观望。
 

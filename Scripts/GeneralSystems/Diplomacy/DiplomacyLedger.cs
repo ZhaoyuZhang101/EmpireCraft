@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 外交的关系账(外交界面只读这里，见 UI/Windows/DiplomacyWindow；方案 Docs/plan-diplomacy-window.md)：
+// 外交的关系账(外交界面只读这里，见 UI/Windows/War/DiplomacyWindow；方案 Docs/plan-diplomacy-window.md)：
 //   · 两国之间的各种关系一处汇总(Ties)：交战、停战、同盟、同一帝国、封建宗属、殖民、朝贡与岁币、关税同盟、姻亲、兄弟之国、
 //     通好、保护约、扶立、共事部落、统一战线、穿越政权的伪装属国——每项带生效与到期(世界时间，-1 不明)；
 //     标签按"对方对我是什么"写(对方是我的附庸就写"附庸")；

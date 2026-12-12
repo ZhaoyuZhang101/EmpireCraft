@@ -11,7 +11,7 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 船队账(纯净地图，2026-11-30；剥离原版的一步，同建筑台账 CityLedger)：港口城的商船、渔船只记几艘(CityExtraData.boats)，
-// 不再有原版船的实体；船干的活照原版的节奏按世界时间结算，地图上沿航线画船标(见 UI/Components/BoatMarkerRenderer)。
+// 不再有原版船的实体；船干的活照原版的节奏按世界时间结算，地图上沿航线画船标(见 UI/Components/Map/BoatMarkerRenderer)。
 //   · 原版船在纯净地图下做的事：商船去同一片海里随机一个不敌对的码头，停一会儿身上加 5 金(BehBoatMakeTrade)，回母港卸进仓里，
 //     模组另记一次海贸(ConstitutionalEconomySystem)；渔船在港外一片片海域里一条一条地打，满 11 条回港卸货
 //     (BehBoatCheckFishingRepeat)；运输船没人叫船(人物瞬移，军队、移民、跨海建城都是虚拟的)，只在港外闲逛；

@@ -1,0 +1,90 @@
+# 源码目录说明
+
+新文件按功能放进对应子目录，不要再直接放在 `GeneralSystems`、`UI/Windows`、`UI/Components` 的根下。
+分部文件(`X.cs`、`X.Y.cs`)放在一起。
+
+命名空间没有跟着目录改：`GeneralSystems` 下新分的子目录里，文件仍是 `EmpireCraft.Scripts.GeneralSystems`，窗口、组件同理。
+原先就有自己命名空间的照旧(`WorldMap`、`EmpireLaw`、`Decisions`、`Flags` 里原有的文件)。
+
+## Scripts
+
+| 目录 | 内容 |
+|---|---|
+| `GeneralSystems` | 玩法系统，见下表 |
+| `GamePatches` | 挂在原版方法上的补丁 |
+| `UI` | `Windows` 窗口、`Components` 组件 |
+| `Terminal` | 手机终端、服务器核心接手、局域网与中转 |
+| `Layer` | 帝国、法理头衔等实体与各地图图层 |
+| `AI` | 人物、城、国、帝国的行为与谋划 |
+| `Regimes` | 政体、官职、派系与诉求；`Configs` 是政体配置 |
+| `GameClassExtensions` | 给原版对象附加的数据 |
+| `GameLibrary` | 向原版注册的内容 |
+| `Data` | 存档数据结构与配置 |
+| `GodPowers` | 神力按钮 |
+| `HelperFunc` | 通用工具、每帧预算 |
+| `Diagnostics` / `Compatibility` / `Enums` | 诊断、与别的模组兼容、枚举 |
+
+## GeneralSystems
+
+| 目录 | 内容 |
+|---|---|
+| `Core` | 调度、帧率、存档备份、声音、纯净地图开关 |
+| `History` | 史书、编年、列传、国史条目 |
+| `Naming` | 国号、王朝、地名的起名与修复 |
+| `People` | 人物表、身故、征召、寿数、名将名臣 |
+| `Clans` | 宗族、世家、族谱、姓氏 |
+| `Rulers` | 君主、权威、玉玺、巡幸、内帑、积弊 |
+| `Succession` | 继承、后宫、宗室、联姻、摄政空位 |
+| `Court` | 朝堂、清议、朋党、官阶、科举、腐败 |
+| `EmpireLaw` | 律法、量刑、罪案 |
+| `Factions` | 派系与诉求 |
+| `Decisions` | 决议与大政 |
+| `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京 |
+| `Vassals` | 附庸、分封、羁縻、朝贡 |
+| `Administration` | 行政区划、控制力、飞地、异族之地 |
+| `Diplomacy` | 邦交、同盟、质子、世界格局 |
+| `Dependencies` | 殖民地、傀儡国、流亡政府 |
+| `WarGoals` | 开战理由、目标、战局、议和、战后 |
+| `Warfare` | 军团、战线、后勤、海军、空袭、屠戮 |
+| `Rebellion` | 叛乱、自立、革命、复辟、军阀 |
+| `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal` |
+| `Finance` | 国库、预算、税、国债、钱包 |
+| `Trade` | 商品、市场、商路、船队、经济圈 |
+| `Companies` | 公司与财团 |
+| `Livelihood` | 农牧、粮仓、矿产、厂区、灾年 |
+| `Population` | 人口、阶层、就业、移民 |
+| `Cities` | 城市、村镇、城主、建筑台账、安定 |
+| `Terrain` | 高原、荒地、无人区、通达、地形阻力 |
+| `MapView` | 平滑国界、图层、配色、图层城墙 |
+| `WorldMap` | 世界地图、剧本 |
+| `Flags` | 国旗国徽 |
+| `Culture` | 文化 |
+| `Religion` | 宗教；`Papacy` 教廷 |
+| `Ideology` | 理念、舆论、传播 |
+| `Institutions` | 制度树 |
+| `Technology` | 科技 |
+| `Modern` | 宪政、共和、近代化、劳工；`Parties` 政党与议会 |
+
+## GamePatches 不分目录
+
+`ModClass.OnLoad` 按类型在程序集里的先后逐个安装补丁，而这个先后跟着源文件的编译顺序走。
+分了子目录，同一个原版方法上几个补丁的先后就可能变，所以这里保持平铺。`AI`、`Regimes` 同样靠反射登记，也不要随手挪。
+
+## UI
+
+- `Windows`：`Empire` `Kingdom` `Factions` `People` `Cities` `Economy` `Culture` `War` `Scenario` `System`
+- `Components`：`Kit` 通用控件 · `Panels` 功能卡 · `Graphs` 树与图表 · `People` 人物显示 · `Map` 地图叠层 · `MapLabels` 地图文字
+
+## 不能随便挪的文件
+
+- `Regimes/Configs/**`、`Data/PerformanceData.json`、`GeneralSystems/EmpireLaw/*.json`：游戏和编辑器按路径读取。
+- `RegimeEditor` 会读一部分 `.cs` 里的枚举和默认值。路径变了也能按文件名在 `Scripts` 里找到，但改文件名会断。
+- `.server/EmpireCraft.Server.csproj` 点名编入了几个界面文件。
+
+## 这次搬动的对照
+
+旧路径到新路径见 `Tools/SourceLayout/moves.json`。别的分支合进来后如果又冒出旧路径，重跑：
+
+```
+python Tools/SourceLayout/reorganize.py
+```

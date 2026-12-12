@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Components;
 
-// 照原版画人物表里的人(没有实体的虚拟族人、故人，见 GeneralSystems/People)：原版头像只吃一份纯数据(ActorAvatarData)——
+// 照原版画人物表里的人(没有实体的虚拟族人、故人，见 GeneralSystems/People/People)：原版头像只吃一份纯数据(ActorAvatarData)——
 // 种族资产、亚种变异皮、性别、头型(-1 时按编号散列)、表型与肤色深浅、国色、君主冠、智者……原版调试头像窗口就是凭空这样画的。
 // 国已经没了的(故人)用一种中性的国色；做过君主的戴冠
 public static class PersonAvatar

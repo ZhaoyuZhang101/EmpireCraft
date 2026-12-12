@@ -42,7 +42,7 @@
 
   <script src="common.js"></script>
   <script>
-    // 派系决议与文化、文化特性、科技时代、文化制度线的对应(游戏端见 Scripts/GeneralSystems/ClaimRules.cs)
+    // 派系决议与文化、文化特性、科技时代、文化制度线的对应(游戏端见 Scripts/GeneralSystems/Factions/ClaimRules.cs)
     // 决议列表读 C# 枚举 TemporaryFactionType；制度线读 InstitutionTrees 目录(文件名即线 id，多一个文件就多一条线)
     const FILE = "ClaimRules.json";
     const LINE_ORDER = ["Huaxia", "Roma", "Arabic", "Youmu", "Japan"];
@@ -56,7 +56,7 @@
     };
     const SPECIALS = { sinicized_nomad: "仅限已采纳中原制度的游牧政权(元、清式)" };
     const RULE_FIELDS = ["cultures", "traits", "min_era", "max_era", "lines", "target"];
-    // 目标规则(target，游戏端见 Scripts/GeneralSystems/ClaimTargetRules.cs)一条里的字段
+    // 目标规则(target，游戏端见 Scripts/GeneralSystems/Factions/ClaimTargetRules.cs)一条里的字段
     const TARGET_FIELDS = ["kind", "pool", "rules", "auto_rules", "our_power_min", "their_power_min", "army_share_min", "army_share_max", "min_cities", "prefer", "auto"];
     const LINE_FIELDS = ["any", "none", "push", "cultures", "special"];
     // 读不到 ClaimRules.cs 时的后备：自己会发起制度改革的决议
@@ -169,7 +169,7 @@
         S.claims = members ? members.map(m => m.name) : [];
         S.descriptions = members ? Object.fromEntries(members.filter(m => m.desc).map(m => [m.name, m.desc])) : {};
 
-        const rulesCode = await readFile("Scripts/GeneralSystems/ClaimRules.cs").catch(() => null);
+        const rulesCode = await readFile("Scripts/GeneralSystems/Factions/ClaimRules.cs").catch(() => null);
         const selfBlock = rulesCode?.match(/SelfReforming\s*=\s*new\(\)\s*\{([\s\S]*?)\}/);
         S.selfReforming = new Set(selfBlock
           ? [...selfBlock[1].matchAll(/TemporaryFactionType\.([\p{L}\p{N}_]+)/gu)].map(m => m[1])
@@ -216,7 +216,7 @@
             }
           } catch { /* 坏文件跳过，与游戏一致 */ }
         }
-        const partyText = await readFile("Scripts/GeneralSystems/PartySystem.cs").catch(() => null);
+        const partyText = await readFile("Scripts/GeneralSystems/Modern/Parties/PartySystem.cs").catch(() => null);
         const ideologies = partyText ? parseEnum(partyText, "PartyIdeology").map(m => m.name) : [];
         S.nodes = {}; S.nodeInfo = {}; S.claimReform = {};
         const lineKeys = {};

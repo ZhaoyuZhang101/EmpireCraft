@@ -28,7 +28,7 @@ $growth=@('public static void AfterGetZoneToClaim(', 'private static float Expan
     ForEach-Object { Member $growthPath $_ }
 $source=Get-Content (Join-Path $root $growthPath) -Raw
 $growth += [regex]::Match($source,'public static bool AtLimit\([^;]+;').Value
-$base=Member 'Scripts/GeneralSystems/TerrainResistance.cs' 'public static float Base('
+$base=Member 'Scripts/GeneralSystems/Terrain/TerrainResistance.cs' 'public static float Base('
 $fixture=@'
 using System;using System.Linq;using System.Collections.Generic;
 public enum FrontTerrain {Plains,Forest,Jungle,Hills,Mountain,River,Swamp,Desert,Snow,Urban}

@@ -8,7 +8,7 @@ function Member([string]$file,[string]$signature){
  $end=$open+1;$depth=1;while($depth -gt 0){if($source[$end] -eq '{'){$depth++};if($source[$end] -eq '}'){$depth--};$end++}
  $source.Substring($start,$end-$start)
 }
-$file='Scripts/GeneralSystems/WildernessSystem.cs'
+$file='Scripts/GeneralSystems/Terrain/WildernessSystem.cs'
 $methods=@('private static void Connect(', 'private static bool[] FollowSpread(', 'private static int Absorb(',
  'private static bool PinnedTitle(', 'private static KingdomTitle TitleOfCity(', 'private static KingdomTitle AnchorTitle(',
  'private static Kingdom RealmOf(', 'private static City NearestCity(', 'public static City OriginOf(')|ForEach-Object{Member $file $_}

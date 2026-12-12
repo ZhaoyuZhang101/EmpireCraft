@@ -113,7 +113,7 @@
 
 **已写(11-09 编译通过，0 error / 15 warning，警告全在未改动的旧文件里；未进游戏)：**
 
-- **最短战期 3 年** —— 新增 `GeneralSystems/WarPeaceRules.cs`(`MinWarYears = 3`、`MayNegotiate`)，闸设在 `WarPatch.end_war`，那里模组本来就拦过「索取法理未达成」「去帝号未达门槛」。只拦议和(`WarWinner.Peace`)，分胜负、一方亡国、同盟并战照旧立刻结束；玩家强制停战(`MembershipCooldown.GodActing`)、劫掠之战、剧本设定的仗、一方已无城的仗全部放行。
+- **最短战期 3 年** —— 新增 `GeneralSystems/WarGoals/WarPeaceRules.cs`(`MinWarYears = 3`、`MayNegotiate`)，闸设在 `WarPatch.end_war`，那里模组本来就拦过「索取法理未达成」「去帝号未达门槛」。只拦议和(`WarWinner.Peace`)，分胜负、一方亡国、同盟并战照旧立刻结束；玩家强制停战(`MembershipCooldown.GodActing`)、劫掠之战、剧本设定的仗、一方已无城的仗全部放行。
 - **战争目标每年重算** —— 把 `Ensure` 里的判定整段抽成 `WarGoalSystem.Decide`(逻辑一字未改，只把 `data.war_goal` 换成局部变量)，新增 `Review`：每年按当前兵力比、占领、接壤重算，**只升不降**，`goal_named` 时照 `Refocus` 的做法改战争名，但不再重记一次「宣战」。挂在 `WarPatch.update` 的 `Ensure` 之后。
 - `WarExtraData` 加 `war_goal_reviewed_at`、`war_goal_locked`；`DiplomacyActions` 的宣战在 `Preset` 之后置 `war_goal_locked = true`。
 
@@ -149,7 +149,7 @@
 
 ### 进度(11-10，编译通过、隔离回归 7/7，未进游戏)
 
-- 示意图定稿后照做：`GeneralSystems/PeaceTable.cs`(条款、照目标开价、能出什么、撮合、签约、两国每年自己议和、收场结算)、`PeaceTermRules.cs`(折价、筹码、疲敝、势头)；战争窗口加「议和」页，概况页算式收成四格门槛；WideKit 加 `AddActionRow`、`AddTermRow`、`AddMeterRow`、`AddGateRow`，`AddChip` 改为返回这一块好挂提示框。
+- 示意图定稿后照做：`GeneralSystems/WarGoals/PeaceTable.cs`(条款、照目标开价、能出什么、撮合、签约、两国每年自己议和、收场结算)、`PeaceTermRules.cs`(折价、筹码、疲敝、势头)；战争窗口加「议和」页，概况页算式收成四格门槛；WideKit 加 `AddActionRow`、`AddTermRow`、`AddMeterRow`、`AddGateRow`，`AddChip` 改为返回这一块好挂提示框。
 - 与示意图不同的三处：
   1. 意愿多了一项**势头**(上次议和以来新打下来的本钱)。没有它，两国一满三年总能谈拢，所有仗都会在第三年议和；
   2. 筹码去掉"年数"(两边一样多，在战局里正好抵消)，挪进疲敝：满最短战期起每年加；

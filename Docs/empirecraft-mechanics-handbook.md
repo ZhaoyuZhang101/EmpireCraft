@@ -50,7 +50,7 @@
 6. **权臣与周期**：`PowerfulMinisterRules`（`IsMandateCollapsed`、`ShouldPreferEmpressDowager`、`IsVulnerableNewEmperor`）、`DynasticCycleSystem/Rules`、`MaladySystem`（弊病）、`ImperialSealSystem`（玉玺）、`EmperorTourSystem`（巡游）、`EmpirePartitionSystem`（分裂）、`EmpireBankruptcySystem`（破产）、`ProvincialCollapseSystem`。
 
 ### 相关代码
-`Layer/Empire.cs`、`EmpireData.cs`、`EmpireManager.cs`、`EmpireMembershipService.cs`、`FallenEmpireRecords.cs`、`ImperialLegitimacyRules.cs`、`PowerfulMinisterRules.cs`；`AI/KingdomAI/EmpireCraftKingdomBehCheckEmpire.cs`；`AI/EmpireAI/*`；`GeneralSystems/EmpireFormationService.cs`、`ImperialAuthorityRules.cs`、`RegnalNameService.cs`；`GodPowers/CreateEmpireButton`、`RemoveEmpireButton`、`EmpireFormButton`、`EmpireEnfeoffButton`。
+`Layer/Empire.cs`、`EmpireData.cs`、`EmpireManager.cs`、`EmpireMembershipService.cs`、`FallenEmpireRecords.cs`、`ImperialLegitimacyRules.cs`、`PowerfulMinisterRules.cs`；`AI/KingdomAI/EmpireCraftKingdomBehCheckEmpire.cs`；`AI/EmpireAI/*`；`GeneralSystems/Empires/EmpireFormationService.cs`、`ImperialAuthorityRules.cs`、`RegnalNameService.cs`；`GodPowers/CreateEmpireButton`、`RemoveEmpireButton`、`EmpireFormButton`、`EmpireEnfeoffButton`。
 
 ### 联动
 - 法理（第 2 章）：称帝资格与帝国法理有关 [R]。
@@ -114,7 +114,7 @@
 5. **清洗**：`FactionPurgeSystem.TryRaise / Resolve`。
 
 ### 相关代码
-`Regimes/FixedFaction.cs`、`Regimes/TemporaryFactions/*`；`GeneralSystems/Court*.cs`、`Clique*`、`Faction*`、`Gentry*`、`Rebellion*`；`UI/Windows/FactionDetailWindow(.Pages).cs`、`AddFactionWindow`、`AddFactionMemberWindow`；`UI/Components/FactionPieChart`、`CourtPanel`、`CourtActionsPanel`。
+`Regimes/FixedFaction.cs`、`Regimes/TemporaryFactions/*`；`GeneralSystems/Court*.cs`、`Clique*`、`Faction*`、`Gentry*`、`Rebellion*`；`UI/Windows/Factions/FactionDetailWindow(.Pages).cs`、`AddFactionWindow`、`AddFactionMemberWindow`；`UI/Components/Graphs/FactionPieChart`、`CourtPanel`、`CourtActionsPanel`。
 `FactionDetailWindow` 有成员、诉求、制度立场、阶层基础、政党事务等页面 [推]。
 
 ### 联动

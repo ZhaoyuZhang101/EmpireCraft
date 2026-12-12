@@ -62,7 +62,7 @@
 
 ### A. 海上商路的失效端点会令当月结算提前中止
 
-位置：`Scripts/GeneralSystems/TradeRouteSystem.cs:168` 的 `Settle`。
+位置：`Scripts/GeneralSystems/Trade/TradeRouteSystem.cs:168` 的 `Settle`。
 
 当前顺序：取城市 → `Treaty(city.kingdom, partner.kingdom)` → 才检查 `Tradeable(city/partner)`。城市被毁或失效后，读取 kingdom 会抛空引用。年度建立的 Routes 不会在每月结算前自动清除全部失效记录；最外层捕获异常会结束本次结算，后续商路没有继续处理。
 

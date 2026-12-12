@@ -3,7 +3,7 @@ using Newtonsoft.Json;
 
 namespace EmpireCraft.Scripts.Data;
 
-// 人物表里的一个人(纯数据，见 GeneralSystems/People)。字段对齐独立仓库 Core/Entities/Entities.cs 的 Person
+// 人物表里的一个人(纯数据，见 GeneralSystems/People/People)。字段对齐独立仓库 Core/Entities/Entities.cs 的 Person
 // (编号、名、性别、生卒、父母配偶、宗族、所在城、君位、名望、钱、战利、四项才干、特质、宗教、文化)，另加外貌与族谱身份。
 //   · 编号用原版人物的编号池：地图上有实体的人 = 实体编号；凭空造的人从原版编号池取号(见 People.NewId)，永不重号；
 //   · 族谱(PersonalClanIdentity)只管宗族亲属与生平，按 identity 对上这里；
@@ -39,7 +39,7 @@ public class Person
     // 城市忠诚的亚种项、城的语言随城主都按它(见 CityLeaderBonus)；对象没了就当不知道
     public long subspecies = -1L, language = -1L;
 
-    // —— 外貌(照原版画头像，见 UI/Components/PersonAvatar) ——
+    // —— 外貌(照原版画头像，见 UI/Components/People/PersonAvatar) ——
     // 种族资产 id、亚种的变异皮(SubspeciesTrait id，没有为空)、头型编号(-1 按人物编号散列，同原版)、表型与肤色深浅
     public string species;
     public string skin;

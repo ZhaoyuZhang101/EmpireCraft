@@ -6,7 +6,7 @@
 2. 这一支**不经 Glide 平滑**，每帧硬贴上去；
 3. `follows` 判定是「≤2 格」一刀切，主将正好在 2 格边界时逐帧翻 true/false，目标点在「主将位置」和「军团自身 DrawPosition」间来回弹。
 
-## 改动（均在 Scripts/UI/Components/CorpsMapRenderer.cs，不碰存档）
+## 改动（均在 Scripts/UI/Components/Map/CorpsMapRenderer.cs，不碰存档）
 - 跟随目标改用**主将所在格子的中心** `current_tile.posV3`，不再取实时 `current_position`——主将在格内怎么走/晃，牌子都不动；
 - 跟随这一支也走 `Glide` 平滑（只有行军中的 `marching`，因 DrawPosition 本就逐帧匀速插值，才直接贴）；
 - `follows` 加滞回：≤2 格开始跟随，拉开到 >3 格才松开，消掉边界逐帧翻转；状态表在切换/读档世界时清空。

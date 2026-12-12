@@ -10,7 +10,7 @@
 - 节奏：先做第 0~2 步，进游戏确认制度推进速度正常，再做第 3~5 步
 
 ## 第 0 步：重构为"政权"，玩法不变
-- 新文件 Scripts/GeneralSystems/InstitutionRealm.cs：`InstitutionRealm`(Empire 或 Kingdom；Core、IsEmpire、Culture、Scope、State、Authority、Name、Ruler、Key、Record)；`Of(Empire)`、`Of(Kingdom)`、`IsSovereignKingdom(k)`(开化、非野、有都城、king.kingdom==k、不是帝国也不在帝国里、无封建宗主、无部落共主、不归古战；朝贡国算；战国脱离周室的诸侯按常量算)
+- 新文件 Scripts/GeneralSystems/Institutions/InstitutionRealm.cs：`InstitutionRealm`(Empire 或 Kingdom；Core、IsEmpire、Culture、Scope、State、Authority、Name、Ruler、Key、Record)；`Of(Empire)`、`Of(Kingdom)`、`IsSovereignKingdom(k)`(开化、非野、有都城、king.kingdom==k、不是帝国也不在帝国里、无封建宗主、无部落共主、不归古战；朝贡国算；战国脱离周室的诸侯按常量算)
 - InstitutionSystem 的核心方法改为接受 realm(EnsureEmpireState、CanStartReform、StartReform、AdvanceReform、GetReformEnvironment、CountAdvancedBorderEmpires、CompleteReform、TryStartAiReform、CalculatePoliticalBalance、GetClassContribution、GetFactionContribution、Resolve/GetReformSponsor、ApplyOppositionFactionGrowth、SyncSharedEffects、ApplyEffects/ApplyEffect、EnumerateAffectedKingdoms、SyncGrantedTraits、BuildLineView；BuildClassShares 改为按 scope)，原 Empire 签名保留为一行包装，外部调用不动
 - 只给帝国的步骤用 `if (realm.IsEmpire)` 包住(宪法、执政党与理念、复合帝国、改革冲击、社会动荡、阻力升级、外来政体同步、国名改换、教廷偏好、多数派)
 - SyncEnactedNodeForRegime 加 `(string culture, RegimeType)` 重载

@@ -12,7 +12,7 @@ function Member([string]$path, [string]$signature) {
     }
     $source.Substring($start, $end - $start)
 }
-$territory = 'Scripts/UI/Components/WildernessTerritory.cs'
+$territory = 'Scripts/UI/Components/Map/WildernessTerritory.cs'
 $helpers = @('internal static Kingdom KingdomAt(', 'internal static City AdministrativeCityAt(',
     'internal static IMetaObject ProvinceShade(', 'private static bool SameRealm(', 'private static void DrawClaimed(',
     'private static void Refresh(', 'private static void Follow(', 'private static IMetaObject MetaAt(', 'private static IMetaObject MetaOf(') |
@@ -22,9 +22,9 @@ $tip = Member $metaPath 'private static void ShowEmpireCursorTooltip('
 $callback = Member $metaPath 'pAsset13.check_cursor_tooltip = (pZone, pAsset, pZoneOption) =>'
 $callback = $callback.Substring($callback.IndexOf('{'))
 $smooth = @('private static Kingdom HoveredProvince(', 'private static IMetaObject ShadeOf(') |
-    ForEach-Object { Member 'Scripts/GeneralSystems/SmoothBorders.cs' $_ }
+    ForEach-Object { Member 'Scripts/GeneralSystems/MapView/SmoothBorders.cs' $_ }
 $smooth += @('private static void RefreshZone(', 'private static void MarkKingdom(') |
-    ForEach-Object { Member 'Scripts/GeneralSystems/SmoothBorders.Canvas.cs' $_ }
+    ForEach-Object { Member 'Scripts/GeneralSystems/MapView/SmoothBorders.Canvas.cs' $_ }
 $name = Member 'Scripts/GameLibrary/EmpireCraftNamePlateLibrary.cs' 'private static Kingdom GetHoveredKingdom('
 $fixture = @'
 using System;using System.Linq;using System.Collections.Generic;using EmpireCraft.Scripts.Layer;

@@ -1,4 +1,4 @@
-"""高原两种地面格的贴图(近看时原版地图按格子画的 8×8 小图，远看用格子颜色，见 Scripts/GeneralSystems/PlateauTerrain.cs)。
+"""高原两种地面格的贴图(近看时原版地图按格子画的 8×8 小图，远看用格子颜色，见 Scripts/GeneralSystems/Terrain/PlateauTerrain.cs)。
 
 照原版地面格的格式：8×8 RGBA、三种花样、中间 6×6 的圆角块不透明、外圈透明(透明处也填颜色，同原版)、
 最下一排不透明的(第 7 行)压暗一档当地坎；sprites.json 里每单位 1 像素、轴心居中(同原版 soil_high 的 tile_*.png)。
