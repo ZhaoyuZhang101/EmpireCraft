@@ -32,32 +32,31 @@ public static class EmpireCraftHotKeyLibrary
         EmpireLayer = lib.add(new HotkeyAsset
         {
             id = "empire_layer",
-            default_key_1 = KeyCode.E,
+            // 原版 E 是缩小镜头、T 是附身时说话，错开
+            default_key_1 = KeyCode.B,
             check_window_not_active = true,
             check_controls_locked = true,
             just_pressed_action = delegate
             {
-                switchToZones(10, lib._meta_zones);
+                ToggleLayer(MetaTypeExtension.Empire);
             }
         });
         KingdomTitleLayer = lib.add(new HotkeyAsset
         {
             id = "kingdom_title_layer",
-            default_key_1 = KeyCode.T,
+            default_key_1 = KeyCode.L,
             check_window_not_active = true,
             check_controls_locked = true,
             just_pressed_action = delegate
             {
-                switchToZones(11, lib._meta_zones);
+                ToggleLayer(MetaTypeExtension.KingdomTitle);
             }
         });
     }
-    private static void switchToZones(int pIndex, MetaType[] _meta_zones)
+    // 按图层本身认，不按 _meta_zones 里的序号：那张表是 Z/X 轮换用的，一改顺序序号就指错图层
+    public static void ToggleLayer(MetaType layer)
     {
-        MetaType currentMapBorderMode = Zones.getCurrentMapBorderMode(pCheckOnlyOption: true);
-        pIndex = Toolbox.loopIndex(pIndex, _meta_zones.Length);
-        currentMapBorderMode = _meta_zones[pIndex];
-        MetaTypeAsset asset = AssetManager.meta_type_library.getAsset(currentMapBorderMode);
+        MetaTypeAsset asset = AssetManager.meta_type_library.getAsset(layer);
         AssetManager.powers.get(asset.power_option_zone_id).toggle_action(asset.power_option_zone_id);
         PowerButtonSelector.instance.checkToggleIcons();
         GodPower pPower = AssetManager.powers.get(asset.power_option_zone_id);

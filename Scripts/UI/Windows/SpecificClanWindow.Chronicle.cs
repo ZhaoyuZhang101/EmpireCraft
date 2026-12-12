@@ -16,10 +16,11 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 宗族大事记(用户 2026-10-22 选)：一族的编年，新的在上，按年分组。
 //   · 宗族一级：立族/分出、再分出各支、列为世家、门第升降一等、家道中落(clan_history，见 GentrySystem)、绝嗣；
 //   · 族人一级：族人生平里的大事(登基、受封、入阁、拜相、权臣、政变、废立、绝罚、死因有记载的……)、名列名将名臣；
-//   筛：全部 / 宗族 / 族人。点族人那条换成他、看生平。
+//   · 门第流水：年年的涨落，单独一档，不混在前几档里；
+//   筛：全部 / 宗族 / 族人 / 门第涨落。点族人那条换成他、看生平。
 public partial class SpecificClanWindow
 {
-    private enum ChronicleFilter { All, Clan, People }
+    private enum ChronicleFilter { All, Clan, People, Trend }
 
     private const int ChronicleLimit = 120;
 
@@ -47,21 +48,28 @@ public partial class SpecificClanWindow
         public string hex;
         public PersonalClanIdentity person;
         public bool clan;
+        // 门第流水
+        public bool routine;
+        public Sprite icon;
+        public string tag, tagHex;
     }
 
     private void DrawChronicle(AutoVertLayoutGroup page)
     {
         List<ChronicleEntry> all = BuildChronicle();
-        int clanCount = all.Count(entry => entry.clan);
-        page.AddPageHeader(PageWidth, LM.Get("clan_page_chronicle"), string.Format(LM.Get("clan_chronicle_chip"), all.Count, clanCount));
+        bool Fits(ChronicleEntry entry, ChronicleFilter filter) => entry.routine == (filter == ChronicleFilter.Trend) &&
+            (filter is ChronicleFilter.All or ChronicleFilter.Trend || entry.clan == (filter == ChronicleFilter.Clan));
+        int clanCount = all.Count(entry => Fits(entry, ChronicleFilter.Clan));
+        page.AddPageHeader(PageWidth, LM.Get("clan_page_chronicle"), string.Format(LM.Get("clan_chronicle_chip"), all.Count(entry => !entry.routine), clanCount));
         page.AddChipRow(PageWidth,
             (LM.Get("clan_chronicle_all"), _chronicleFilter == ChronicleFilter.All, () => SetChronicleFilter(ChronicleFilter.All)),
             (LM.Get("clan_chronicle_clan"), _chronicleFilter == ChronicleFilter.Clan, () => SetChronicleFilter(ChronicleFilter.Clan)),
             (LM.Get("clan_chronicle_people"), _chronicleFilter == ChronicleFilter.People,
-                () => SetChronicleFilter(ChronicleFilter.People)));
+                () => SetChronicleFilter(ChronicleFilter.People)),
+            (LM.Get("clan_chronicle_trend"), _chronicleFilter == ChronicleFilter.Trend,
+                () => SetChronicleFilter(ChronicleFilter.Trend)));
 
-        List<ChronicleEntry> shown = all.Where(entry => _chronicleFilter == ChronicleFilter.All ||
-                                                        entry.clan == (_chronicleFilter == ChronicleFilter.Clan)).ToList();
+        List<ChronicleEntry> shown = all.Where(entry => Fits(entry, _chronicleFilter)).ToList();
         var card = page.BeginCard(PageWidth, LM.Get("clan_chronicle_card"), WideKit.Gold,
             string.Format(LM.Get("clan_chronicle_count"), shown.Count), "ui/icons/iconWorldLog");
         if (shown.Count == 0)
@@ -79,7 +87,7 @@ public partial class SpecificClanWindow
             {
                 PersonalClanIdentity person = entry.person;
                 card.AddTimelineRow(PageWidth, index++, HistoryDateFormatter.GetMonthDay(entry.time, entry.date), entry.text,
-                    entry.hex, person == null ? null : () => Focus(person, Page.Biography));
+                    entry.hex, person == null ? null : () => Focus(person, Page.Biography), icon: entry.icon, tag: entry.tag, tagHex: entry.tagHex);
             }
         }
         if (shown.Count > ChronicleLimit)
@@ -116,11 +124,16 @@ public partial class SpecificClanWindow
                 BranchName(sub), Reason(sub)), "#C9A7E8", subFounder);
         }
         foreach (PersonalHistoryRecord record in _sc.clan_history ?? new List<PersonalHistoryRecord>())
-            if (record != null)
-                entries.Add(new ChronicleEntry
-                {
-                    time = record.timestamp, date = record.date, text = record.content, hex = WideKit.Orange, clan = true
-                });
+        {
+            if (record == null) continue;
+            bool deed = GentrySystem.IsDeed(record);
+            (Sprite icon, string hex, string label) = DeedStyle(record);
+            entries.Add(new ChronicleEntry
+            {
+                time = record.timestamp, date = record.date, text = record.content, clan = true, routine = !deed,
+                hex = deed ? WideKit.Orange : WideKit.Soft, icon = deed ? icon : null, tag = deed ? label : null, tagHex = hex
+            });
+        }
         if (_sc.extinct_since >= 0d && _living.Count == 0)
             Clan(_sc.extinct_since, string.Format(LM.Get("clan_chronicle_extinct"), _sc.GetDisplayName()), WideKit.Red);
 

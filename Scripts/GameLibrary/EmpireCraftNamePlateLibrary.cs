@@ -745,6 +745,34 @@ public static class EmpireCraftNamePlateLibrary
             AssetManager.nameplates_library.dict[id] = plate;
         }
 
+        // 世家图层：郡望之城挂头一家的牌子，颜色是立场，世家带牌坊图标(见 GentryMap)
+        NameplateAsset assetGentry = new NameplateAsset
+        {
+            id = "plate_gentry",
+            path_sprite = "ui/nameplates/nameplate_kingdom",
+            map_mode = MetaTypeExtension.Gentry,
+            padding_left = 8,
+            padding_right = 8,
+            padding_top = -2,
+            action_main = (manager, asset) =>
+            {
+                if (!IsNameplateReady) return;
+                TerritoryLabelRenderer.HideAll();
+                int shown = 0;
+                foreach ((City city, EmpireCraft.Scripts.System.SpecificClan clan) in EmpireCraft.Scripts.Layer.GentryMap.Plates())
+                {
+                    if (!isWithinCamera(city.city_center)) continue;
+                    if (shown++ >= asset.max_nameplate_count) break;
+                    ShowTextForCity(manager.prepareNext(asset, city), city, EmpireCraft.Scripts.GeneralSystems.GentrySystem.JunWang(clan),
+                        EmpireCraft.Scripts.Layer.GentryMap.ColorOf(clan),
+                        clan.gentry ? SpriteTextureLoader.getSprite("ui/icons/godpowers/gentry_layer") : null,
+                        (clan.gentry ? 1000000 : 0) + (int)EmpireCraft.Scripts.GeneralSystems.GentrySystem.Influence(clan));
+                }
+            }
+        };
+        AssetManager.nameplates_library.map_modes_nameplates[assetGentry.map_mode] = assetGentry;
+        AssetManager.nameplates_library.dict["Gentry"] = assetGentry;
+
         // 财富图层不画任何铭牌(用户要求，只看色块；城市富庶度与国库见悬停提示，见 WealthMap.ShowTooltip)
         NameplateAsset assetWealth = new NameplateAsset
         {
@@ -931,9 +959,14 @@ public static class EmpireCraftNamePlateLibrary
         return peopled;
     }
 
-    private static void ShowTextIdeologyForCity(NameplateText plate, City city, PartyIdeology ideology)
+    // 名字前显示理念徽章
+    private static void ShowTextIdeologyForCity(NameplateText plate, City city, PartyIdeology ideology) =>
+        ShowTextForCity(plate, city, PartySystem.GetIdeologyName(ideology), GetIdeologyColor(ideology)?.getColor(),
+            SpriteTextureLoader.getSprite(IdeologyTraitIcons.Path(ideology)), city.getPopulationPeople());
+
+    // 城上一枚纯文字牌子(理念图层、世家图层)：底色、文字、名字前的小图标
+    private static void ShowTextForCity(NameplateText plate, City city, string text, ColorAsset color, Sprite emblem, int priority)
     {
-        ColorAsset color = GetIdeologyColor(ideology)?.getColor();
         if (plate == null || color == null) return;
         HideIdeologyNameplateBanners(plate);
         plate._background_image.enabled = true;
@@ -943,16 +976,15 @@ public static class EmpireCraftNamePlateLibrary
         plate.setupMeta(city.data, color);
         plate.nano_object = city;
         // A plate follows the camera even when its text and world-space city position are unchanged.
-        plate.setText(PartySystem.GetIdeologyName(ideology), city.city_center);
-        // 名字前显示理念徽章(借用铭牌左侧的物种图标位)
-        Sprite emblem = SpriteTextureLoader.getSprite(IdeologyTraitIcons.Path(ideology));
+        plate.setText(text, city.city_center);
+        // 借用铭牌左侧的物种图标位
         if (emblem != null && !plate.is_mini)
         {
             plate.showSpecies(emblem);
             if (plate._icon_species != null && !plate._icon_species.gameObject.activeSelf)
                 plate._icon_species.gameObject.SetActive(true);
         }
-        plate.setPriority(city.getPopulationPeople());
+        plate.setPriority(priority);
     }
 
     private static void HideIdeologyNameplateBanners(NameplateText plate)

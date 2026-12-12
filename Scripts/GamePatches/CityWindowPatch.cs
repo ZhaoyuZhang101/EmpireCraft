@@ -161,6 +161,22 @@ public class CityWindowPatch : GamePatch
             pIconPath: "iconChildren");
         __instance.showStatRow("city_job_seekers", employment.AvailableResidents.ToString(), "#B8C6CC",
             pIconPath: "iconChildren");
+        // 本城大族(见 GentrySystem)：郡望在此的世家豪族各一行，点开看那一家；再一行写因为他们少收的税、多出的守备
+        foreach (EmpireCraft.Scripts.System.SpecificClan clan in GentrySystem.LeadingIn(metaObject).Take(3))
+        {
+            int stance = GentrySystem.Stance(clan, GentrySystem.RealmOf(clan));
+            KeyValueField clanRow = __instance.showStatRow("city_great_clans",
+                $"{GentrySystem.JunWang(clan)} · {GentrySystem.Standing(clan)} · " +
+                LM.Get(stance > 0 ? "gentry_stance_loyal" : stance < 0 ? "gentry_stance_estranged" : "gentry_stance_neutral") + "  ›",
+                stance > 0 ? "#65D66E" : stance < 0 ? "#FF6666" : "#F3C34A", pIconPath: "iconClan");
+#if !EC_SERVER
+            EmpireCraft.Scripts.System.SpecificClan target = clan;
+            if (clanRow != null) clanRow.on_click_value = () => EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.ShowClan(target);
+#endif
+        }
+        List<(string label, string value)> sway = GentrySystem.CitySway(metaObject);
+        if (sway.Count > 0)
+            __instance.showStatRow("city_gentry_sway", string.Join(" · ", sway.Select(line => line.label + line.value)), "#B8C6CC", pIconPath: "iconMoney");
         for (int index = 0; index < land.Holders.Count; index++)
         {
             CityLandHolderView holder = land.Holders[index];

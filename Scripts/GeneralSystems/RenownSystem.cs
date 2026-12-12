@@ -95,7 +95,7 @@ public static class RenownSystem
         Add("renown_income_peerage", PeerageIncome((int)actor.GetPeeragesLevel(), actor.HasTitle()));
         if (FamousTalentSystem.OfActorId(actor.id) != null) Add("renown_income_famous", Famous);
         SpecificClan clan = actor.GetSpecificClan();
-        if (GentrySystem.IsGentry(clan)) Add("renown_income_gentry", GentryIncome(GentrySystem.Grade(GentrySystem.Pedigree(clan))));
+        if (GentrySystem.OfHouse(clan)) Add("renown_income_gentry", GentryIncome(GentrySystem.Grade(GentrySystem.Pedigree(clan))));
         return total;
     }
 
@@ -152,7 +152,7 @@ public static class RenownSystem
             HoldsTitle(identity) || (throne != null && TitleHolders.HasAny(person))));
         if (famous) Add("renown_income_famous", Famous);
         SpecificClan clan = identity._specificClan;
-        if (GentrySystem.IsGentry(clan)) Add("renown_income_gentry", GentryIncome(GentrySystem.Grade(GentrySystem.Pedigree(clan))));
+        if (GentrySystem.OfHouse(clan)) Add("renown_income_gentry", GentryIncome(GentrySystem.Grade(GentrySystem.Pedigree(clan))));
         return total;
     }
 
@@ -440,7 +440,7 @@ public static class RenownSystem
         if (data == null && !string.IsNullOrEmpty(person.PeeragesLevel) &&
             !person.PeeragesLevel.EndsWith(nameof(PeeragesLevel.peerages_6), StringComparison.Ordinal)) return true;
         if (CorpsSystem.IsNamedGeneral(person.id)) return true;
-        return person._specificClan?.gentry == true;
+        return GentrySystem.OfHouse(person._specificClan);
     }
 
     // 某位本朝君主的子女、父母、同父或同母的兄弟(同 CloseKin，按开轮时记下的各国君主)

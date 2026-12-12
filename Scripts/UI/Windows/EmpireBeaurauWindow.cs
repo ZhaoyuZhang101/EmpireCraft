@@ -118,10 +118,17 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
     private void ShowVirtualPeerages(WindowMetaTab _)
     {
         _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        if (_empire?.CoreKingdom?.GetRegime()?.enfeoff_virtual_only != true) return;
+        if (_empire?.CoreKingdom == null) return;
+        // 不行虚封的政体只有推恩令封的侯王可看(见 CityPeerageSystem)
+        bool virtualOnly = _empire.CoreKingdom.GetRegime()?.enfeoff_virtual_only == true;
+        if (!virtualOnly && GeneralSystems.CityPeerageSystem.SeatsIn(_empire).Count == 0) return;
         Clear();
-        InitialTopPartInfoLvLing();
-        BuildVirtualPeerages();
+        if (virtualOnly)
+        {
+            InitialTopPartInfoLvLing();
+            BuildVirtualPeerages();
+        }
+        BuildCityPeerages();
     }
 
     private void BuildVirtualPeerages()
@@ -173,6 +180,30 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
         }
         virtualPeeragesSpace.AddChild(honoraryGroup.gameObject);
         _root.AddChild(virtualPeeragesSpace.gameObject);
+    }
+
+    // 推恩令封的侯、王：封号、持爵人、食邑之城、传到第几代
+    private void BuildCityPeerages()
+    {
+        List<City> seats = GeneralSystems.CityPeerageSystem.SeatsIn(_empire);
+        if (seats.Count == 0) return;
+        AutoVertLayoutGroup space = _root.BeginVertGroup();
+        AddSubHeader(space, LM.Get("empire_city_peerages").ColorString("#7CD98A"));
+        var group = _root.BeginGridGroup(GridColumns, GridLayoutGroup.Constraint.FixedColumnCount, pCellSize: new Vector2(100, 55));
+        foreach (City city in seats.OrderByDescending(city => GeneralSystems.CityPeerageSystem.Of(city).level).ThenBy(city => city.id))
+        {
+            var peerage = GeneralSystems.CityPeerageSystem.Of(city);
+            GeneralSystems.PersonView holder = GeneralSystems.PersonView.Of(SpecificClanManager.getPerson(peerage.holder));
+            var lines = new List<string>
+            {
+                peerage.holder_name.ColorString(holder.Alive ? "#E6E0CF" : "#8FA0A8"),
+                $"{LM.Get("label_fief")} {city.GetCityName()}".ColorString("#A8B8BE"),
+                string.Format(LM.Get("city_peerage_generation"), peerage.generation).ColorString("#8FA0A8")
+            };
+            AddPersonCard(group, GeneralSystems.CityPeerageSystem.Name(peerage, city).ColorString("#7CD98A"), "", holder, lines, null);
+        }
+        space.AddChild(group.gameObject);
+        _root.AddChild(space.gameObject);
     }
 
     // 帝国登记的荣衔持有人里没有实体、还在世、扩展数据记着这个荣衔的人
@@ -653,8 +684,7 @@ public partial class EmpireBeaurauWindow : AbstractWideWindow<EmpireBeaurauWindo
             openKingdom = () =>
             {
                 if (province.isRekt()) return;
-                SelectedMetas.selected_kingdom = province;
-                ScrollWindow.showWindow("kingdom");
+                KingdomOverviewWindow.Open(province);
             };
         }
 

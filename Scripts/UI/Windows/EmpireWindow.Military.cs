@@ -30,12 +30,9 @@ namespace EmpireCraft.Scripts.UI.Windows
         public static void OpenMilitary(Empire empire, IEnumerable<long> focusCorps, long focusCity)
         {
             if (empire?.CoreKingdom == null || empire.isRekt()) return;
-            SelectedMetas.selected_kingdom = empire.CoreKingdom;
-            EmpireCraftMetaTypeLibrary.selected_empire = empire;
             _militaryFocusCorps = focusCorps == null ? null : new HashSet<long>(focusCorps);
             _militaryFocusCity = focusCity;
-            _pendingTab = "empire_military";
-            ScrollWindow.showWindow(nameof(EmpireWindow));
+            Open(empire, "empire_military");
         }
 
         private static void ClearMilitaryFocus()

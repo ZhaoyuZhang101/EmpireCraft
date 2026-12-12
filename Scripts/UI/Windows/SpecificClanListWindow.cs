@@ -21,7 +21,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 各族的人数、物种、门第在打开窗口时算一遍(族多时逐族取族人要些工夫)，筛选翻页只用算好的。
 public class SpecificClanListWindow : WideScrollWindow<SpecificClanListWindow>
 {
-    private enum Filter { All, Ruling, Gentry, Extinct }
+    private enum Filter { All, Ruling, Gentry, Local, Extinct }
 
     private sealed class Entry
     {
@@ -88,6 +88,7 @@ public class SpecificClanListWindow : WideScrollWindow<SpecificClanListWindow>
         {
             Filter.Ruling => list.Where(entry => entry.ruling != null),
             Filter.Gentry => list.Where(entry => entry.clan.gentry && entry.living > 0),
+            Filter.Local => list.Where(entry => entry.clan.gentry_local && entry.living > 0),
             Filter.Extinct => list.Where(entry => entry.living == 0),
             _ => list.Where(entry => entry.living > 0)
         };
@@ -131,6 +132,7 @@ public class SpecificClanListWindow : WideScrollWindow<SpecificClanListWindow>
                      (Filter.All, "clan_list_all", "iconFamilyList", alive.Count),
                      (Filter.Ruling, "clan_list_ruling", "iconCrown", _entries.Count(entry => entry.ruling != null)),
                      (Filter.Gentry, "clan_list_gentry", "iconKingdom", alive.Count(entry => entry.clan.gentry)),
+                     (Filter.Local, "clan_list_local", "iconCity", alive.Count(entry => entry.clan.gentry_local)),
                      (Filter.Extinct, "clan_list_extinct", "iconFamilyDestroyed", _entries.Count(entry => entry.living == 0))
                  })
         {

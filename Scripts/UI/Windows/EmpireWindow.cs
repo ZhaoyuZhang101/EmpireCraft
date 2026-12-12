@@ -30,7 +30,6 @@ namespace EmpireCraft.Scripts.UI.Windows
     public partial class EmpireWindow : AbstractWideWindow<EmpireWindow>, IBackRestorable
     {
         private AutoVertLayoutGroup _root;
-        private ScrollWindow TabsWindow => GetComponent<ScrollWindow>();
         // The ruler card is 68 units high with a 72-unit frame. Keep the scroll content just
         // below it; a larger shared padding creates a conspicuous hole on short tabs.
         private TextInput _empireNameInput;
@@ -79,146 +78,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
             _groups.Clear();
         }
-        private void InitialTabButtons()
-        {
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_finance"))
-            {
-                var financeTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                financeTab.Setup("empire_finance", TabsWindow, action: ShowFinance,
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/iconMoney"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_controlled_kingdoms"))
-            {
-                var kingdomsWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                kingdomsWindowTab.Setup("empire_controlled_kingdoms", this.TabsWindow, action:ShowKingdomListHelp,
-                    sprite: SpriteTextureLoader.getSprite("SplitAllUnderHeaven"));
-            }
-
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_dependencies"))
-            {
-                var dependenciesTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                dependenciesTab.Setup("empire_dependencies", this.TabsWindow, action: ShowDependencies,
-                    sprite: SpriteTextureLoader.getSprite("TabDependencies"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_papacy"))
-            {
-                var papacyTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                papacyTab.Setup("empire_papacy", this.TabsWindow, action: ShowPapacy,
-                    sprite: SpriteTextureLoader.getSprite("TabPapacy"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_diet"))
-            {
-                var dietTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                dietTab.Setup("empire_diet", this.TabsWindow, action: ShowDiet,
-                    sprite: SpriteTextureLoader.getSprite("TabDiet"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_gentry"))
-            {
-                var gentryTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                gentryTab.Setup("empire_gentry", this.TabsWindow, action: ShowGentry,
-                    sprite: SpriteTextureLoader.getSprite("TabGentry"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "past_emperors"))
-            {
-                var pastEmperorsWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                pastEmperorsWindowTab.Setup("past_emperors", this.TabsWindow, action:ShowEmperors, sprite:SpriteTextureLoader.getSprite("TabDynasty"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_bureau"))
-            {
-                var bureauWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                bureauWindowTab.Setup("empire_bureau", this.TabsWindow, action:ShowBureau, sprite:SpriteTextureLoader.getSprite("TabBureau"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_setting"))
-            {
-                var settingWindowTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                settingWindowTab.Setup("empire_setting", this.TabsWindow, action:OpenEmpireSettingWindow,
-                    sprite: SpriteTextureLoader.getSprite("TabSetting"));
-            }
-            // 外交：以帝国核心国为发起方打开外交窗口(用户 10-30 "帝国界面怎么没有外交")，在总览里点一国进两国双边页
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_diplomacy"))
-            {
-                var diplomacyTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                diplomacyTab.Setup("empire_diplomacy", this.TabsWindow, action: _ => DiplomacyWindow.Open(_empire?.CoreKingdom),
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/godpowers/diplomacy"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_military"))
-            {
-                var militaryTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                militaryTab.Setup("empire_military", this.TabsWindow, action: ShowMilitary,
-                    sprite: SpriteTextureLoader.getSprite("TabMilitary"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_constitution"))
-            {
-                var constitutionTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                constitutionTab.Setup("empire_constitution", this.TabsWindow, action: ShowConstitution,
-                    sprite: SpriteTextureLoader.getSprite("TabConstitution"));
-            }
-            // 律法：现行律条、宽严与司法、近来的卷宗与在押之人(见 EmpireWindow.Law、LawPanel)
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_law"))
-            {
-                var lawTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                lawTab.Setup("empire_law", this.TabsWindow, action: ShowLaw,
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/iconWorldLaws"));
-            }
-            // 天平：量刑天平与诉求天平合一个页签，页内切换(用户 2026-11-10 "左侧按钮已经要超出了怎么办"，问答选"两个天平合成一页"；
-            // 见 EmpireWindow.ClaimScale)
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_scales"))
-            {
-                var scalesTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                scalesTab.Setup("empire_scales", this.TabsWindow, action: ShowScales,
-                    sprite: SpriteTextureLoader.getSprite("TabSentencing"));
-            }
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_institutions"))
-            {
-                var institutionTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                institutionTab.Setup("empire_institutions", this.TabsWindow,
-                    action: OpenInstitutionWindow, sprite: SpriteTextureLoader.getSprite("TabInstitutions"));
-            }
-            // 科技：显示本文化的科技树和整个帝国的采纳进度、传播媒介
-            if (TabsWindow.tabs._tabs.All(p => p.name != "empire_technology"))
-            {
-                var techTab = GameObject.Instantiate(SimpleWindowTab.Prefab);
-                techTab.Setup("empire_technology", this.TabsWindow, action: _ => TechWindow.Open(_empire),
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/iconKnowledge"));
-            }
-        }
-
-        // 制度上没有的页签不显示(用户 2026-10-27："如果一个帝国制度上就没有教廷之类的，那么他的卡片就不要加那个侧边按钮"
-        // "就像西方没有世家一样，也不要加上去")：教廷只给西方一系；帝国议会只给封建制帝国(教宗国除外)；
-        // 世家只给华夏一系(或本朝已有世家)；宪法只给已立宪的。每次打开、换帝国时重排
-        private void SyncTabs()
-        {
-            if (_empire?.data == null || _empire.CoreKingdom == null) return;
-            SetTab("empire_papacy", PapacySystem.IsWestern(_empire));
-            SetTab("empire_diet", _empire.CoreKingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Feudalism &&
-                                  !PapacySystem.IsHolySee(_empire));
-            // 各文明各有一套大家族(世家、名门、名家、望族、贵种，见 GentrySystem.Lines)
-            SetTab("empire_gentry", GentrySystem.Lines.Contains(InstitutionSystem.GetCultureLine(CultureService.GetInstitutionCulture(_empire.CoreKingdom)) ?? "") ||
-                                    GentrySystem.Of(_empire).Count > 0);
-            SetTab("empire_constitution", ConstitutionSystem.Get(_empire) != null);
-        }
-
-        private void SetTab(string name, bool visible)
-        {
-            WindowMetaTab tab = TabsWindow.tabs._tabs.FirstOrDefault(item => item.name == name);
-            if (tab != null && tab.gameObject.activeSelf != visible) tab.gameObject.SetActive(visible);
-        }
-
-        private void ShowKingdomListHelp(WindowMetaTab pArg0)
-        {
-            StartCoroutine(ShowKingdomList());
-        }
-        private void OpenEmpireSettingWindow(WindowMetaTab pArg0)
-        {
-            ScrollWindow.showWindow(nameof(EmpireSettingWindow));
-        }
-
-        private void OpenInstitutionWindow(WindowMetaTab pArg0)
-        {
-            // 制度窗口也从王国打开(简化朝堂)，这里指明看的是本帝国
-            InstitutionWindow.Open(_empire);
-        }
-
         public void ShowTopPart()
         {
             InitialTextInput();
@@ -264,7 +123,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 _empireNameInput.input.text = _empire.GetEmpireFullName();
         }
 
-        // 左栏国家档案(所有页签共用)：身份(国号/政体文化/纪年) → 人物(元首与身边要人) → 关键数据
+        // 左栏(各页共用)：身份卡(国号、政体文化、纪年)，下面是归类目录(见 EmpireWindow.Pages)
         private void DrawRail(AutoVertLayoutGroup rail)
         {
             bool republic = RepublicSystem.IsRepublic(_empire);
@@ -285,15 +144,12 @@ namespace EmpireCraft.Scripts.UI.Windows
                 true, TextAnchor.MiddleLeft, new Vector2(inner, 9f));
             regimeLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             HoverMarqueeText.Attach(regimeLine);
-            // 身份卡实际画了多高(内边距 + 国号 + 政体行，下面每加一行累加)，国势卡据此算放几行
-            float identityUsed = 4f + 5f + nameHeight + 9f;
             // 傀儡政权(伪满)：标明扶植者，悬停看傀儡的约束(见 PuppetStateSystem)
             if (PuppetStateSystem.StandingLine(_empire.CoreKingdom) is string puppetLine)
             {
                 var line = identity.AddTextIntoVertLayout(puppetLine.ColorString("#F08A4B"), true, TextAnchor.MiddleLeft,
                     new Vector2(inner, 9f));
                 line.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-                identityUsed += 9f;
                 UIHelper.AttachTextTooltip(line.gameObject, $"puppet_standing_{_empire.CoreKingdom.id}",
                     LM.Get("puppet_standing_tip_title"), PuppetStateSystem.StandingTooltip(_empire.CoreKingdom));
             }
@@ -303,7 +159,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                 var legacyLine = identity.AddTextIntoVertLayout(LegacyInstitutionSystem.Label(legacy).ColorString("#E9A85B"),
                     true, TextAnchor.MiddleLeft, new Vector2(inner, 9f));
                 legacyLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-                identityUsed += 9f;
                 UIHelper.AttachTextTooltip(legacyLine.gameObject, $"legacy_institution_{_empire.CoreKingdom.id}",
                     LM.Get("legacy_institution_tip_title"), LegacyInstitutionSystem.Tooltip(_empire.CoreKingdom, legacy));
             }
@@ -320,7 +175,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                     new Vector2(inner, 9f));
                 realmLine.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
                 HoverMarqueeText.Attach(realmLine);
-                identityUsed += 9f;
             }
             // 共和国显示其选定的纪年方式
             string yearText = republic ? RepublicSystem.GetCalendarText(_empire)
@@ -328,37 +182,56 @@ namespace EmpireCraft.Scripts.UI.Windows
                 : _empire.GetYearNameWithTime();
             identity.AddTextIntoVertLayout(yearText.ColorString(pColor: _empire.getColor()._color_text), true,
                 TextAnchor.MiddleLeft, new Vector2(inner, 11f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-            identityUsed += 11f;
             // 君主国再标历代君主数(共和国的纪年行已经是"共和 N 年"，不重复)
             if (!republic && !transmigrant)
             {
                 identity.AddTextIntoVertLayout("format_past_emperor".LocalFormat(_empire?.data?.history_emperrors?.Count ?? 0)
                     .ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(inner, 9f))
                     .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-                identityUsed += 9f;
             }
-            // 国旗与旗帜框里的圆徽(按帝国中央，见 KingdomFlagSystem)；这一行高 38+12，以前没算进左栏高度，国势放多了把左栏撑出窗口
-            Sprite railFlag = KingdomFlagSystem.FlagPicture(_empire.CoreKingdom);
-            Sprite railBadge = KingdomFlagSystem.BadgePicture(_empire.CoreKingdom);
-            identity.AddFlagPair(RailWidth, railFlag, railBadge, LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 10f);
-            if (railFlag != null || railBadge != null) identityUsed += 38f + 12f;
+            DrawNav(rail);
+        }
 
-            // 人物卡：头像或职位取不到时不连累下面两张卡(以前这里抛错，左栏就只剩国号和元首)
-            int peopleRows = 1;
+        // 总览页的国家档案(两栏)：左栏国旗与人物，右栏关键数据与国势(原来常驻左栏，左栏改放目录后挪到这里)
+        private void DrawDossier(AutoVertLayoutGroup page)
+        {
+            bool republic = RepublicSystem.IsRepublic(_empire);
+            bool transmigrant = _empire.CoreKingdom.GetRegime()?.type == RegimeType.Transmigrant;
+            var columns = page.BeginColumns(MainWidth);
+            var left = columns.BeginVertGroup(pSpacing: UIHelper.CardGap, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(0, 0, 0, 0));
+            UIHelper.FixPanelWidth(left.transform, HalfWidth);
+            var right = columns.BeginVertGroup(pSpacing: UIHelper.CardGap, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(0, 0, 0, 0));
+            UIHelper.FixPanelWidth(right.transform, HalfWidth);
+
+            // 国旗与旗帜框里的圆徽(按帝国中央，见 KingdomFlagSystem)
+            Sprite flag = KingdomFlagSystem.FlagPicture(_empire.CoreKingdom);
+            Sprite badge = KingdomFlagSystem.BadgePicture(_empire.CoreKingdom);
+            if (flag != null || badge != null)
+            {
+                var flags = left.BeginVertGroup(pSpacing: 0, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(5, 5, 4, 5));
+                UIHelper.FixPanelWidth(flags.transform, HalfWidth);
+                UIHelper.AddCardFrame(flags.transform);
+                flags.AddFlagPair(HalfWidth, flag, badge, LM.Get("nation_wiki_flag"), LM.Get("nation_wiki_badge"), 38f, 34f, 10f, 10f);
+            }
+            // 人物卡：头像或职位取不到时不连累下面两张卡
             try
             {
-                peopleRows = DrawPeople(rail, republic, transmigrant);
+                DrawPeople(left, republic, transmigrant);
             }
             catch (Exception exception)
             {
                 NeoModLoader.services.LogService.LogError($"帝国窗口人物卡绘制失败({_empire?.data?.name}): {exception}");
             }
+            DrawState(right, republic, transmigrant);
+        }
 
-            // 关键数据(紧凑行：一行一项、不折行，左栏才放得下)
-            var stats = rail.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
-            UIHelper.FixPanelWidth(stats.transform, RailWidth);
+        private void DrawState(AutoVertLayoutGroup column, bool republic, bool transmigrant)
+        {
+            // 关键数据(紧凑行：一行一项、不折行)
+            var stats = column.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
+            UIHelper.FixPanelWidth(stats.transform, HalfWidth);
             UIHelper.AddCardFrame(stats.transform);
-            float rowWidth = RailWidth - 8f;
+            float rowWidth = HalfWidth - 8f;
             int statRows = 0;
             void Stat(string label, string value, string hex) => AddRailRow(stats, rowWidth, label, value, hex, statRows++);
             if (republic)
@@ -399,12 +272,12 @@ namespace EmpireCraft.Scripts.UI.Windows
             if (TreasurySystem.Enabled(_empire.CoreKingdom))
                 Stat(LM.Get("label_national_treasury"), MoneyDisplay.Format(_empire.CoreKingdom.GetTreasuryBalance()), "#F3C34A");
 
-            // 国势：按重要程度排好，左栏剩多少高度放多少项(至少放法统一项)
+            // 国势：按重要程度排好
             var stateItems = new List<(string label, string value, string hex)>
             {
                 (LM.Get(_empire.LegitimacyLabelKey), _empire.Legitimacy.ToString(), "#FFCF55")
             };
-            // 分裂进程(见 SchismSystem)：紧跟正统，左栏放得下
+            // 分裂进程(见 SchismSystem)：紧跟正统
             if (SchismSystem.Active(_empire))
                 stateItems.Add((LM.Get("schism_rail"), $"{SchismSystem.KindLabel(_empire)}·{SchismSystem.StageLabel(_empire)}",
                     SchismSystem.StageOf(_empire) >= SchismSystem.Breakaway ? "#FF6666" : "#E9A85B"));
@@ -433,7 +306,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                 stateItems.Add((LM.Get("label_dynastic_strain"), $"{DynasticCycleSystem.GetPressure(_empire):0}",
                     DynasticCycleSystem.InCrisis(_empire) ? "#FF6666" : "#F2EEE2"));
             }
-            // 以下按重要程度往后排，左栏放不下的自然截掉
             stateItems.Add((LM.Get("empire_rail_warriors"), ShortCount(_empire.countWarriors()), "#F2EEE2"));
             if (TreasurySystem.Enabled(core))
             {
@@ -468,20 +340,11 @@ namespace EmpireCraft.Scripts.UI.Windows
                 stateItems.Add((LM.Get("empire_rail_granary"), $"{GranarySystem.Stock(core):0}", "#F2EEE2"));
             string alliance = core.getAlliance()?.data?.name;
             if (!string.IsNullOrWhiteSpace(alliance)) stateItems.Add((LM.Get("empire_rail_alliance"), alliance, "#7FD8EA"));
-            // 左栏可用高度 = 窗口高 - 上下边距；前三张卡按固定行高估算
-            float available = ((RectTransform)BackgroundTransform).sizeDelta.y - (UIHelper.WideWindowTopMargin + 3f) - 10f;
-            float used = identityUsed
-                         + (8f + peopleRows * 32f + Mathf.Max(0, peopleRows - 1) * 2f)
-                         + (8f + statRows * RailRowHeight + Mathf.Max(0, statRows - 1))
-                         + 3 * 4f;
-            int fit = Mathf.Clamp((int)((available - used - (8f + 18f)) / (RailRowHeight + 1f)), 1, stateItems.Count);
-            var state = rail.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
-            UIHelper.FixPanelWidth(state.transform, RailWidth);
+            var state = column.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
+            UIHelper.FixPanelWidth(state.transform, HalfWidth);
             UIHelper.AddCardFrame(state.transform);
-            UIHelper.AddCardTitle(state, RailWidth + 4f, LM.Get("empire_rail_state"), "#F3C34A", null, 0f, "ui/icons/iconKingdom");
-            // 国势是左栏最后一张卡：底边拉到窗口底，放不满时卡里留空
-            state.gameObject.AddComponent<FillToWindowBottom>().Background = (RectTransform)BackgroundTransform;
-            for (int index = 0; index < fit; index++)
+            UIHelper.AddCardTitle(state, HalfWidth + 4f, LM.Get("empire_rail_state"), "#F3C34A", null, 0f, "ui/icons/iconKingdom");
+            for (int index = 0; index < stateItems.Count; index++)
                 AddRailRow(state, rowWidth, stateItems[index].label, stateItems[index].value, stateItems[index].hex, index);
         }
 
@@ -489,12 +352,12 @@ namespace EmpireCraft.Scripts.UI.Windows
         private static void AddRailRow(AutoVertLayoutGroup card, float width, string label, string value, string hex, int index) =>
             card.AddRailRow(width, label, value, hex, index);
 
-        // 左栏人物卡：返回画了几行
-        private int DrawPeople(AutoVertLayoutGroup rail, bool republic, bool transmigrant)
+        // 人物卡：元首与身边要人
+        private void DrawPeople(AutoVertLayoutGroup column, bool republic, bool transmigrant)
         {
             // 人物：元首 + 身边要人(共和国是反对党领袖；君主国是储君、权臣或议会总理、皇后)
-            var people = rail.BeginVertGroup(pSpacing: 2, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
-            UIHelper.FixPanelWidth(people.transform, RailWidth);
+            var people = column.BeginVertGroup(pSpacing: 2, pAlignment: TextAnchor.UpperLeft, pPadding: new RectOffset(4, 4, 4, 4));
+            UIHelper.FixPanelWidth(people.transform, HalfWidth);
             UIHelper.AddCardFrame(people.transform);
             RegimeType regimeType = _empire.CoreKingdom.GetRegime()?.type ?? RegimeType.Feudalism;
             string rulerRole = republic
@@ -508,25 +371,24 @@ namespace EmpireCraft.Scripts.UI.Windows
                         ? LM.Get("bakufu_emperor")
                         : LM.Get(_empire.EmperorPerson is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B");
             if (_empire.data.is_been_controlled) rulerRole += " · " + LM.Get("powerful_minister_status_puppet");
-            int peopleRows = 0;
             // 幕府：征夷大将军掌实权排在最上，天皇挂在他下面(用户 2026-10-29 "这里的皇帝应该变成将军""然后天皇挂在他的下面")
             Actor shogun = !republic && !transmigrant && MilitaryRegency.KindOf(_empire) == MilitaryRegency.Shogun
                 ? MilitaryRegency.Regent(_empire) : null;
-            if (shogun != null && AddPersonRow(people, shogun, LM.Get(MilitaryRegency.TitleKey(_empire)), "#FFCC00", true)) peopleRows++;
+            if (shogun != null) AddPersonRow(people, shogun, LM.Get(MilitaryRegency.TitleKey(_empire)), "#FFCC00", true);
             // 皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
-            if (AddPersonRow(people, _empire.EmperorPerson, rulerRole, shogun != null ? "#E0B0FF" : "#FFCC00", true)) peopleRows++;
+            AddPersonRow(people, _empire.EmperorPerson, rulerRole, shogun != null ? "#E0B0FF" : "#FFCC00", true);
             if (republic)
             {
                 // 一党领导、统一战线、民主集中制没有反对党(其他党派参加政治协商)
                 bool congress = RepublicSystem.IsOneParty(_empire) || PartyBanSystem.UsesDemocraticCentralism(_empire);
-                if (!congress && AddPersonRow(people, RepublicSystem.GetOppositionLeader(_empire),
-                        LM.Get("republic_opposition_leader"), "#59D9FF")) peopleRows++;
+                if (!congress) AddPersonRow(people, RepublicSystem.GetOppositionLeader(_empire),
+                        LM.Get("republic_opposition_leader"), "#59D9FF");
             }
             // 穿越政体没有储君、权臣、后宫
             else if (!transmigrant)
             {
                 // 储君按人认：没有实体的(立储不落成)照人物视图显示名字与头像
-                if (AddPersonRow(people, _empire.CoreKingdom.GetHeirPerson(), LM.Get("empire_heir"), "#CC66FF")) peopleRows++;
+                AddPersonRow(people, _empire.CoreKingdom.GetHeirPerson(), LM.Get("empire_heir"), "#CC66FF");
                 if (ParliamentSystem.HasParliament(_empire))
                 {
                     // 议会存续期间，权臣的位置改由议会选出的总理大臣占据
@@ -536,7 +398,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                         role += " · " + string.Format(LM.Get("prime_minister_status"),
                             LM.Get($"parliament_government_{parliament.GovernmentType}"),
                             parliament.GovernmentSeats, parliament.TotalSeats);
-                    if (AddPersonRow(people, parliament.PrimeMinisterPerson, role, "#59D9FF")) peopleRows++;
+                    AddPersonRow(people, parliament.PrimeMinisterPerson, role, "#59D9FF");
                 }
                 else
                 {
@@ -551,7 +413,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     string status = _empire.GetPowerfulMinisterStatusText();
                     if (!string.IsNullOrWhiteSpace(status)) role += " · " + status;
                     // 将军已排在最上
-                    if (shogun == null && AddPersonRow(people, minister, role, "#FF8C1A")) peopleRows++;
+                    if (shogun == null) AddPersonRow(people, minister, role, "#FF8C1A");
                 }
                 // 皇帝的配偶按人认：有实体的照实体的伴侣；没有实体的皇帝(见 KingdomRulers)照族谱记的正配
                 PersonView reigning = _empire.EmperorPerson;
@@ -559,9 +421,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 if (reigning.Body == null && reigning.Identity is { } self && self.hasLover() &&
                     EmpireCraft.Scripts.System.SpecificClanManager.getPerson(self.lover.identity) is { is_alive: true } spouse)
                     consort = PersonView.Of(spouse);
-                if (AddPersonRow(people, consort, LM.Get(consort.Exists && consort.Male ? "empire_lover_B" : "empire_lover_G"), "#FF4D94")) peopleRows++;
+                AddPersonRow(people, consort, LM.Get(consort.Exists && consort.Male ? "empire_lover_B" : "empire_lover_G"), "#FF4D94");
             }
-            return peopleRows;
         }
 
         // 人物行：头像(可点开人物) + 职位 / 姓名；空缺的要人不占行(元首除外)。
@@ -570,7 +431,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         {
             bool alive = actor?.data != null && !actor.isRekt();
             if (!alive && !always) return false;
-            float inner = RailWidth - 8f;
+            float inner = HalfWidth - 8f;
             var row = people.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
             row.transform.localPosition = Vector3.zero;
             row.AddActorViewIntoHoriLayout(alive ? actor : null);
@@ -588,7 +449,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private static bool AddPersonRow(AutoVertLayoutGroup people, PersonView person, string role, string roleHex, bool always = false)
         {
             if (person.Body != null || !person.Alive || person.Identity == null) return AddPersonRow(people, person.Body, role, roleHex, always);
-            float inner = RailWidth - 8f;
+            float inner = HalfWidth - 8f;
             var row = people.BeginHoriGroup(new Vector2(inner, 32f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
             row.transform.localPosition = Vector3.zero;
             row.AddIdentityAvatar(person.Identity, null);
@@ -649,12 +510,14 @@ namespace EmpireCraft.Scripts.UI.Windows
                 reformChip = string.Format(LM.Get("empire_reform_chip"),
                     InstitutionSystem.ReformName(renderedEmpire, activeReform),
                     activeReform.progress.ToString("0.0"));
-            var parent = BeginPage("empire_controlled_kingdoms", reformChip);
+            var parent = BeginPage("empire_page_overview", reformChip);
             if (parent == null) yield break;
             yield return CoroutineHelper.wait_for_next_frame;
             if (!IsCurrentRender(renderGeneration, renderedEmpire, parent)) yield break;
             try
             {
+                DrawSummary(parent);
+                DrawDossier(parent);
                 UIHelper.InitialEmpireFactionOverview(parent.BeginHoriGroup(pAlignment: TextAnchor.UpperLeft,
                     pPadding: new RectOffset(0, 0, 0, 0)), renderedEmpire.CoreKingdom, MainWidth);
                 // 朝局：当前奏议、各派形势、朝局纪事(没有议会的帝国)
@@ -1460,12 +1323,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 正在打仗的国家行首换成战争图标，点图标看战争详情(见 WarBadge)；点行打开国家窗口。
             // 名字是现成的国名(陪臣带"└"缩进)，不当翻译键查(以前每行都报 missing text)
             KeyValueField field = rows.IShowStatsRow(name ?? kingdom.GetKingdomName(), value, kingdom.getColor().color_text,
-                pIconPath: WarBadge.IconFor(kingdom, "iconKings"), pLocalize: false, action: () =>
-                {
-                    if (kingdom == null || kingdom.isRekt()) return;
-                    SelectedMetas.selected_kingdom = kingdom;
-                    ScrollWindow.showWindow("kingdom");
-                });
+                pIconPath: WarBadge.IconFor(kingdom, "iconKings"), pLocalize: false,
+                action: () => KingdomOverviewWindow.Open(kingdom));
             WarBadge.Bind(field, kingdom);
         }
 
@@ -1693,7 +1552,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     contentRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, preferredHeight);
             }
 
-            ScrollRect scrollRect = TabsWindow?.scrollRect;
+            ScrollRect scrollRect = GetComponent<ScrollWindow>()?.scrollRect;
             if (scrollRect == null) yield break;
             scrollRect.vertical = true;
             scrollRect.StopMovement();
@@ -1731,56 +1590,10 @@ namespace EmpireCraft.Scripts.UI.Windows
             StartCoroutine(RefreshScrollLayout(resetToTop: true));
         }
 
-        public IEnumerator ShowKingdoms(AutoVertLayoutGroup parent, int renderGeneration, Empire renderedEmpire)
-        {
-            foreach (var e in renderedEmpire.kingdoms_list.ToList())
-            {
-                if (!IsCurrentRender(renderGeneration, renderedEmpire, parent)) yield break;
-                if (e == null || e.isRekt()) continue;
-                PrepareKingdom(e, parent);
-                yield return CoroutineHelper.wait_for_next_frame;
-            }
-        }
-
         private bool IsCurrentRender(int generation, Empire renderedEmpire, AutoVertLayoutGroup parent)
         {
             return generation == _renderGeneration && renderedEmpire != null && renderedEmpire == _empire &&
                    !renderedEmpire.isRekt() && parent != null && parent.gameObject != null;
-        }
-
-        public void PrepareKingdom(Kingdom e, AutoVertLayoutGroup parent)
-        {
-            if (e == null || e.isRekt() || parent == null) return;
-            GameObject kingdomListElement = PrefabHelper.FindPrefabByName("list_element_kingdom");
-            if (kingdomListElement == null) return;
-            GameObject inst = GameObject.Instantiate(kingdomListElement);
-            KingdomListElement kl = inst.GetComponent<KingdomListElement>();
-            if (kl == null)
-            {
-                Destroy(inst);
-                return;
-            }
-            // 分裂进程里离心、割据的成员在名字后注明(见 SchismSystem)
-            string schism = SchismSystem.StatusText(e);
-            kl.kingdomName.text = e.GetKingdomFullName() + (schism == null ? "" : $" [{schism}]".ColorString("#FF6666"));
-            kl.textAge._text.text = e.getAge().ToString();
-            kl.textPopulation._text.text = e.countUnits().ToString();
-            kl.textArmy._text.text = e.countTotalWarriors().ToString();
-            kl.textCities._text.text = e.countCities().ToString();
-            kl.textZones._text.text = e.countZones().ToString();
-            // 君主按人认：纯数据君主按人物表画、挂君主底(见 KingdomRulerViews、CityLeaderViews.ShowAvatar)
-            PersonView king = e.RulerPerson();
-            if (king.Body != null || !king.Exists)
-            {
-                kl.avatarLoader.load(king.Body);
-                if (king.Body != null && e.king == null) CityLeaderViews.KingFrame(kl.avatarLoader);
-            }
-            else if (CityLeaderViews.ShowAvatar(kl.avatarLoader, king, e, false)) CityLeaderViews.KingFrame(kl.avatarLoader);
-            kl.meta_object = e;
-            kl.loadBanner();
-            inst.name = "list_element_kingdom";
-            inst.SetActive(true);
-            parent.AddChild(inst);
         }
 
         public override void OnFirstEnable()
@@ -1794,20 +1607,18 @@ namespace EmpireCraft.Scripts.UI.Windows
                 return;
             }
             SyncEmpireNameInput(forceValueSync: true);
-            InitialTabButtons();
-            SyncTabs();
         }
-        // 打开窗口时直接切到的页签(只用一次)，如地图兵牌点进来的军团页
+        // 打开窗口时直接切到的页(只用一次)，如地图兵牌点进来的军团页
         private static string _pendingTab;
 
-        // 返回时停在原来那页(见 WindowBackState)：记下在看的帝国与页签，返回时按待开页签切回
+        // 返回时停在原来那页(见 WindowBackState)：记下在看的帝国与页，返回时按待开页切回
         private sealed class BackState
         {
             public Empire empire;
             public string tab;
         }
 
-        public object CaptureBackState() => new BackState { empire = _empire, tab = SimpleWindowTab.CurrentOf(TabsWindow) };
+        public object CaptureBackState() => new BackState { empire = _empire, tab = _page };
 
         public void PrepareBackRestore(object state)
         {
@@ -1831,20 +1642,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
             // 国号可能在窗口关闭期间变了(军阀时期改称中央、临时政府等)，每次打开都按当前完整国号刷新
             SyncEmpireNameInput(forceValueSync: true);
-            InitialTabButtons();
-            SyncTabs();
-            StartCoroutine(pendingTab == null ? ShowKingdomList() : OpenTabNextFrame(pendingTab));
-        }
-
-        // 等页签按钮自己的初始动作做完，再按页签按钮的方式切过去(页签高亮一起换)
-        private IEnumerator OpenTabNextFrame(string tabName)
-        {
-            Clear();
-            yield return CoroutineHelper.wait_for_next_frame;
-            WindowMetaTab tab = TabsWindow.tabs._tabs.FirstOrDefault(item => item.name == tabName);
-            // 换了帝国、那一页制度上没有了(见 SyncTabs)：回主页
-            if (tab != null && tab.gameObject.activeSelf) tab.doAction();
-            else yield return ShowKingdomList();
+            OpenPage(pendingTab ?? Overview);
         }
 
         public override void OnNormalDisable()

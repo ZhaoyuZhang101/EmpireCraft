@@ -23,7 +23,7 @@ namespace EmpireCraft.Scripts.Layer
             return null;
         }
 
-        // A vacant hereditary title remains reserved for its recorded lineage.
+        // A vacant hereditary title remains reserved for its recorded lineage until that lineage dies out (Empire.ReleaseHonoraryPeerage).
         public static bool IsReserved<TKey>(IDictionary<TKey, long> holders, TKey title)
         {
             return holders != null && holders.ContainsKey(title);

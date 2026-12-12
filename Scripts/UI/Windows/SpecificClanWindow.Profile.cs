@@ -37,7 +37,7 @@ public partial class SpecificClanWindow
     private static readonly string[] ExamTraits = { "jingshi", "gongshi", "juren" };
 
     // 宗族一组的页(没有宗族的人到不了)
-    private static bool IsClanPage(Page page) => page is Page.Overview or Page.Members or Page.Branches or Page.Chronicle;
+    private static bool IsClanPage(Page page) => page is Page.Overview or Page.Members or Page.Branches or Page.Chronicle or Page.Dynasties;
 
     private void DrawProfile(AutoVertLayoutGroup page)
     {
@@ -360,6 +360,9 @@ public partial class SpecificClanWindow
             string title = person.ownedTitleNames?.FirstOrDefault(titleName => !string.IsNullOrWhiteSpace(titleName));
             if (title != null && !parts.Any(part => part != null && part.Contains(title))) parts.Add(title);
         }
+        // 世家的世爵、以城为食邑的侯王(见 HeldPeerages)
+        string house = GeneralSystems.Succession.HeldPeerages.NameOf(person);
+        if (house.Length > 0 && !parts.Contains(house)) parts.Insert(0, house);
         if (!string.IsNullOrWhiteSpace(person.prince_title) && !parts.Any(part => part != null && part.Contains(person.prince_title)))
             parts.Add(person.prince_title);
         parts = parts.Where(part => !string.IsNullOrWhiteSpace(part)).Distinct().ToList();

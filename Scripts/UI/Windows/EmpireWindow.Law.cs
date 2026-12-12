@@ -9,24 +9,10 @@ namespace EmpireCraft.Scripts.UI.Windows
     public partial class EmpireWindow
     {
         // 直接打开某帝国的律法页(独立王国的律法窗口遇到帝国治下的国家时转到这里)
-        public static void OpenLaw(Empire empire)
-        {
-            if (empire?.CoreKingdom == null || empire.isRekt()) return;
-            SelectedMetas.selected_kingdom = empire.CoreKingdom;
-            EmpireCraftMetaTypeLibrary.selected_empire = empire;
-            _pendingTab = "empire_law";
-            ScrollWindow.showWindow(nameof(EmpireWindow));
-        }
+        public static void OpenLaw(Empire empire) => Open(empire, "empire_law");
 
         // 天平页(国务窗口对帝国中央转到这里，见 KingdomAffairsWindow.Open)
-        public static void OpenScales(Empire empire)
-        {
-            if (empire?.CoreKingdom == null || empire.isRekt()) return;
-            SelectedMetas.selected_kingdom = empire.CoreKingdom;
-            EmpireCraftMetaTypeLibrary.selected_empire = empire;
-            _pendingTab = "empire_scales";
-            ScrollWindow.showWindow(nameof(EmpireWindow));
-        }
+        public static void OpenScales(Empire empire) => Open(empire, "empire_scales");
 
         public void ShowLaw(WindowMetaTab pArg0)
         {

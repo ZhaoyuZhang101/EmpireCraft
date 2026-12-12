@@ -267,6 +267,7 @@ public static class ClanBranchSystem
         if (members.Count == 0) return null;
         // 分家析产：记下时间，那一年本宗田产少了记作分家(见 GentrySystem.OnSplit)
         GentrySystem.OnSplit(parent);
+        int before = parent.LivingPeople.Count;
         Actor founderActor = vanillaFounder?.is_virtual == false ? vanillaFounder._actor : null;
         if (founderActor == null || founderActor.isRekt())
             founderActor = members.Where(identity => !identity.is_virtual).Select(identity => identity._actor)
@@ -328,6 +329,8 @@ public static class ClanBranchSystem
 
         foreach (KeyValuePair<City, float> pair in landRatios)
             LandEconomySystem.TransferClanLand(pair.Key, parent, branch, pair.Value);
+        // 门第、族众、积蓄也按人数分(见 GentrySystem.Grades)
+        GentrySystem.DivideHouse(parent, branch, members.Count, before);
         return branch;
     }
 

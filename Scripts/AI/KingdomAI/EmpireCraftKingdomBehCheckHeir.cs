@@ -828,7 +828,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     }
 
     // 往上八代的祖先 → 隔几代
-    private static Dictionary<long, int> Ancestors(PersonalClanIdentity person)
+    internal static Dictionary<long, int> Ancestors(PersonalClanIdentity person)
     {
         var result = new Dictionary<long, int>();
         PersonalClanIdentity current = person;
@@ -841,7 +841,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     }
 
     // 亲疏：两人各自往上几代到共同的祖先，合起来的代数(找不到算很远)
-    private static int Kinship(PersonalClanIdentity person, Dictionary<long, int> ancestors)
+    internal static int Kinship(PersonalClanIdentity person, Dictionary<long, int> ancestors)
     {
         PersonalClanIdentity current = person;
         for (int up = 0; current != null && up <= 8; up++)

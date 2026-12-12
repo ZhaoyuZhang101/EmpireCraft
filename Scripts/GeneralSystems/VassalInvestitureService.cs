@@ -8,6 +8,7 @@ using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
+using NeoModLoader.services;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -83,11 +84,12 @@ public static class VassalInvestitureService
                ?? 0f;
     }
 
-    private static FixedFaction GetVassalFaction(Empire empire)
+    private static FixedFaction GetVassalFaction(Empire empire) => StrongestFaction(empire, FactionType.诸侯, FactionType.自治);
+
+    private static FixedFaction StrongestFaction(Empire empire, params FactionType[] types)
     {
         return empire.CoreKingdom?.GetRegime()?.GetPlayerFactions()
-            ?.Where(faction => faction != null && !faction.Ban &&
-                               faction.Type is FactionType.诸侯 or FactionType.自治)
+            ?.Where(faction => faction != null && !faction.Ban && types.Contains(faction.Type))
             .OrderByDescending(faction => faction.CentralRatio).FirstOrDefault();
     }
 
@@ -96,7 +98,9 @@ public static class VassalInvestitureService
     private static float GetMilitaryStrength(Kingdom kingdom, Empire empireOfCore = null)
     {
         if (kingdom == null || kingdom.isRekt()) return 0f;
-        float strength = Math.Max(0, kingdom.countTotalWarriors());
+        // 按军团实额算：原版口径的兵数是折过的，小国都折成一两个兵，比不出强弱(2026-12-12)；没有军团的才用它
+        float strength = CorpsSystem.Of(kingdom).Sum(corps => corps.strength);
+        if (strength <= 0f) strength = Math.Max(0, kingdom.countTotalWarriors());
         if (kingdom.GetMoney() <= 0) strength *= 0.7f;
         if (empireOfCore != null) strength *= 0.5f + 0.5f * Mathf.Clamp(empireOfCore.Mandate, 0, 100) / 100f;
         return strength;
@@ -187,6 +191,24 @@ public static class VassalInvestitureService
         }
     }
 
+    // 推恩令下封国抗不抗命：看兵力对比与积怨(算式见 GraceEdictRules)
+    public static bool DefiesPartition(Empire empire, Kingdom vassal)
+    {
+        float strength = GetMilitaryStrength(vassal) / Mathf.Max(1f, GetMilitaryStrength(empire.CoreKingdom, empire));
+        int opinion = World.world?.diplomacy?.getOpinion(vassal, empire.CoreKingdom)?.total ?? 0;
+        bool defies = Randy.randomChance(GraceEdictRules.DefianceChance(strength, opinion));
+        LogService.LogInfo($"[EmpireCraft][推恩] {vassal.GetKingdomName()}：兵力为朝廷 {strength:0.00} 倍，对朝廷好感 {opinion}，{(defies ? "抗命" : "奉诏")}");
+        return defies;
+    }
+
+    // 封国拒行推恩令：朝廷打得过就兴兵(胜则除国，见 ResolveDefianceWar)，打不过只得作罢。返回开战了没有
+    public static bool AnswerDefiance(Empire empire, Kingdom vassal, Actor heir)
+    {
+        if (WillWageDefianceWar(empire, vassal) && StartDefianceWar(empire, vassal, heir, default, graceEdict: true)) return true;
+        PunishRefusal(empire);
+        return false;
+    }
+
     // 请封：封国越占上风，天子越不敢驳回。差值 0~20 时驳回概率约 25%~50%，更大则更低。
     private static bool RefusesPetition(float authority, float autonomy)
     {
@@ -210,6 +232,12 @@ public static class VassalInvestitureService
         empire.AddMandate(-3);
         FixedFaction vassalFaction = GetVassalFaction(empire);
         if (vassalFaction != null) empire.CoreKingdom.TryIncreaseFactionRatio(vassalFaction, 3);
+    }
+
+    // 朝廷一派添几分声势
+    public static void RaiseCourtFaction(Empire empire, int amount)
+    {
+        if (StrongestFaction(empire, FactionType.尊王, FactionType.中央) is { } court) empire.CoreKingdom.TryIncreaseFactionRatio(court, amount);
     }
 
     private static bool ReplaceKing(Kingdom vassal, Actor replacement)
@@ -241,7 +269,8 @@ public static class VassalInvestitureService
 
     #region 不奉诏战争
 
-    private static bool StartDefianceWar(Empire empire, Kingdom vassal, Actor heir, PersonView replacement)
+    private static bool StartDefianceWar(Empire empire, Kingdom vassal, Actor heir, PersonView replacement,
+        bool graceEdict = false)
     {
         War war = DiplomacyHelpers.diplomacy.startWar(empire.CoreKingdom, vassal, WarTypeLibrary.normal);
         if (war == null) return false;
@@ -250,6 +279,9 @@ public static class VassalInvestitureService
         data.investiture_vassal_kingdom_id = vassal.id;
         data.investiture_heir_id = heir.id;
         data.investiture_replacement_id = EncodeReplacement(replacement);
+        data.grace_edict_defiance = graceEdict;
+        data.defender_kingdom_name = vassal.GetKingdomName();
+        if (graceEdict) data.grace_edict_city_ids = vassal.cities.OrderByDescending(city => city == vassal.capital).Select(city => city.id).ToList();
         return true;
     }
 
@@ -268,9 +300,13 @@ public static class VassalInvestitureService
     public static bool IsDefiantCapitalTaken(War war)
     {
         Kingdom vassal = war?.getMainDefender();
-        City capital = vassal?.capital;
+        // 都城一失国都就迁走，所以抗命推恩的认开战时的都城
+        List<long> opening = war?.GetOrCreate().grace_edict_city_ids;
+        City capital = opening?.Count > 0 ? World.world.cities.get(opening[0]) : vassal?.capital;
         if (capital?.zones == null || capital.isRekt()) return false;
         if (war._list_attackers.Contains(capital.kingdom)) return true;
+        // 攻下的城常直接划给当地的郡，郡未必列在攻方名单里：只要已在帝国别家手里就算拿下
+        if (capital.kingdom != vassal && war.getMainAttacker()?.GetEmpire() is { } empire && capital.kingdom?.GetEmpire() == empire) return true;
         int total = 0;
         int controlled = 0;
         foreach (TileZone zone in capital.zones)
@@ -299,7 +335,16 @@ public static class VassalInvestitureService
         Kingdom vassal = World.world.kingdoms.get(data.investiture_vassal_kingdom_id);
         Kingdom core = war.getMainAttacker();
         Empire empire = core?.GetEmpire();
-        if (vassal == null || vassal.isRekt() || empire == null || empire.isRekt()) return;
+        if (empire == null || empire.isRekt()) return;
+        // 推恩令除国：封国可能已在战中被打光，照样要收城设郡
+        if (winner == WarWinner.Attackers && data.grace_edict_defiance)
+        {
+            string defiant = World.world.units.get(data.investiture_heir_id)?.getName() ??
+                             SpecificClanManager.PersonByActorId(data.investiture_heir_id)?.name ?? data.defender_kingdom_name;
+            GraceEdictService.Abolish(empire, vassal, data.defender_kingdom_name, defiant, data.grace_edict_city_ids);
+            return;
+        }
+        if (vassal == null || vassal.isRekt()) return;
         Actor heir = World.world.units.get(data.investiture_heir_id);
         // 原嗣君仗打着打着死了(或并回了人口)：按族谱认他，照样找他的兄弟改立
         PersonalClanIdentity heirIdentity = heir?.GetPersonalIdentity() ?? SpecificClanManager.PersonByActorId(data.investiture_heir_id);
@@ -335,7 +380,7 @@ public static class VassalInvestitureService
         // 封国守住了：天子只能承认，封国此后三十年更加自主
         vassal.GetOrCreate().investiture_defiance_victory_timestamp = World.world.getCurWorldTime();
         empire.AddMandate(-5);
-        Record(empire, vassal, vassal.RulerBody(), "investiture_defiance_vassal_won_history", RulerPersonText.NameOr(vassal.RulerPerson(), heirName),
+        Record(empire, vassal, vassal.RulerBody(), data.grace_edict_defiance ? "grace_edict_defiance_won_history" : "investiture_defiance_vassal_won_history", RulerPersonText.NameOr(vassal.RulerPerson(), heirName),
             vassalName);
     }
 

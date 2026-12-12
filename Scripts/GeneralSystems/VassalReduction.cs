@@ -293,7 +293,6 @@ public static class VassalReduction
     {
         Kingdom core = empire?.CoreKingdom;
         if (core == null || amount <= 0) return;
-        double now = World.world.getCurWorldTime();
         var others = new HashSet<Kingdom>();
         foreach (Kingdom member in empire.kingdoms_list)
             if (member != core && Alive(member) && (!member.IsAdministrativeKingdomType() || JimiSystem.IsJimiAdministration(member))) others.Add(member);
@@ -302,14 +301,17 @@ public static class VassalReduction
         foreach (Kingdom vassal in FeudalVassalService.GetDirectVassals(core))
             if (Alive(vassal)) others.Add(vassal);
         others.Remove(except);
-        foreach (Kingdom other in others)
-        {
-            var data = other.GetOrCreate();
-            int left = data.vassal_alarm_empire == empire.getID() ? VassalReductionRules.AlarmNow(data.vassal_alarm, Years(data.vassal_alarm_at)) : 0;
-            data.vassal_alarm = VassalReductionRules.AlarmAdd(left, amount);
-            data.vassal_alarm_at = now;
-            data.vassal_alarm_empire = empire.getID();
-        }
+        foreach (Kingdom other in others) Resent(empire, other, amount);
+    }
+
+    // 一国对朝廷添一笔不满(会淡去)
+    public static void Resent(Empire empire, Kingdom realm, int amount)
+    {
+        var data = realm.GetOrCreate();
+        int left = data.vassal_alarm_empire == empire.getID() ? VassalReductionRules.AlarmNow(data.vassal_alarm, Years(data.vassal_alarm_at)) : 0;
+        data.vassal_alarm = VassalReductionRules.AlarmAdd(left, amount);
+        data.vassal_alarm_at = World.world.getCurWorldTime();
+        data.vassal_alarm_empire = empire.getID();
     }
 
     private static float Years(double at) => at < 0d || World.world.getCurWorldTime() < at ? 0f : Date.getYearsSince(at);

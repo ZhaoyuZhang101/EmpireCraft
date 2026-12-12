@@ -19,8 +19,8 @@ public static class EmpireEnfeoffButton
 
     private static bool enfeoff_action(WorldTile pTile, string pPower)
     {
-        if (!pTile.hasCity()) return false;
-        if (!pTile.zone_city.kingdom.IsInEmpire()) return false;
+        if (!pTile.hasCity()) return PowerTip.Fail("power_need_city");
+        if (pTile.zone_city.kingdom?.IsInEmpire() != true) return PowerTip.Fail("remove_empire_not_member");
         // 神力分出的成员：十五年内不因离心自行离开(见 MembershipCooldown)
         Empire empire = pTile.zone_city.kingdom.GetEmpire();
         EmpireCraft.Scripts.GeneralSystems.MembershipCooldown.ByGod(() => empire.AutoEnfeoff());

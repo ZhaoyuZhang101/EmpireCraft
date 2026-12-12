@@ -26,14 +26,14 @@ public static class EmpireFormButton
 
     private static bool crown_become_action(WorldTile pTile, string pPower)
     {
-        if (!pTile.hasCity()) return true;
+        if (!pTile.hasCity()) return PowerTip.Fail("power_need_city");
         Kingdom kingdom = pTile.zone_city.kingdom;
         if (kingdom == null || kingdom.isRekt() || kingdom.isNeutral()) return true;
         bool modern = kingdom.GetRegime()?.type == RegimeType.Modern;
 
         if (kingdom.IsEmpire())
         {
-            if (!modern) return true;
+            if (!modern) return PowerTip.Fail("empire_form_already", kingdom.GetKingdomName());
             Empire existing = kingdom.GetEmpire();
             if (!MakeNormalGovernment(existing)) return true;
             ActionLibrary.showWhisperTip("empire_form_modern");

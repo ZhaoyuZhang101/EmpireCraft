@@ -107,6 +107,9 @@ public class MetaTypeExtensionsPatch:GamePatch
             case MetaTypeExtension.Fief:
                 __result = "fief";
                 return false;
+            case MetaTypeExtension.Gentry:
+                __result = "gentry";
+                return false;
             default:
                 Debug.LogError((object) ("MetaTypeExtensions.AsString missing option for : " + pType.ToString()));
                 __result = pType.ToString().ToLower();

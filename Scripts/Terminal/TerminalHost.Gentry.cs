@@ -491,7 +491,7 @@ public static partial class TerminalHost
                 record.fields++;
                 // 置田也替本族在郡望买进田产(钱付给卖地的百姓)
                 SpecificClan clan = ClanOf(me);
-                if (clan != null && clan.gentry) GentrySystem.BuyLandWith(clan.id, FieldCost);
+                if (GentrySystem.IsLanded(clan)) GentrySystem.BuyLandWith(clan.id, FieldCost);
                 GLog(record, LM.Get("terminal_prince_log_field"));
                 break;
             case "shop" when me.Money >= ShopCost:
@@ -593,7 +593,7 @@ public static partial class TerminalHost
             {
                 record.lastRecommendYear = Date.getCurrentYear();
                 int tier = clan != null && clan.gentry ? GentrySystem.Grade(clan.gentry_pedigree) : 4;
-                float chance = RecommendChance[tier] * (clan != null && clan.gentry ? 1f : 0.5f) + me.Renown / 2000f + record.de / 400f;
+                float chance = RecommendChance[tier] * (GentrySystem.OfHouse(clan) ? 1f : 0.5f) + me.Renown / 2000f + record.de / 400f;
                 if (roll < chance)
                 {
                     record.office = 1;
@@ -705,7 +705,7 @@ public static partial class TerminalHost
                 record.fields++;
                 record.de = Math.Max(5, record.de - 3);
                 record.heat += 2;
-                if (clan != null && clan.gentry) GentrySystem.BuyLandWith(clan.id, FieldCost * 0.3f);
+                if (GentrySystem.IsLanded(clan)) GentrySystem.BuyLandWith(clan.id, FieldCost * 0.3f);
                 text = LM.Get("terminal_gentry_r_annex");
                 break;
         }

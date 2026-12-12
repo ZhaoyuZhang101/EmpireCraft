@@ -471,6 +471,8 @@ public static class RoyalHouseSystem
                     PrinceLineage.GrantPrinces(empire);
                 }
             foreach (Kingdom kingdom in World.world.kingdoms.list.ToList()) Enfeoff(kingdom);
+            // 食邑之爵：承袭、除爵、借故夺爵(见 CityPeerageSystem)
+            CityPeerageSystem.Yearly();
             // 质子：即位、身故、宗属关系没了(见 HostageSystem)
             HostageSystem.Yearly();
             // 个人恩怨：构陷、复仇、投敌(见 PersonalTieSystem)；志向(见 AmbitionSystem)

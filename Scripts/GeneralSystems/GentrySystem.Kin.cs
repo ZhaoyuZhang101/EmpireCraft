@@ -138,7 +138,7 @@ public static partial class GentrySystem
     private static void UpdateKin(SpecificClan clan, City seat, int named)
     {
         float kin = clan.gentry_kin;
-        if (!clan.gentry || seat == null)
+        if (!IsLanded(clan) || seat == null)
         {
             if (kin > named) kin -= Mathf.Max(1f, (kin - named) * KinDisperse);
             clan.gentry_kin = kin > named ? kin : 0f;
@@ -164,18 +164,13 @@ public static partial class GentrySystem
     public static float Influence(IEnumerable<SpecificClan> clans) => clans.Sum(clan => Influence(clan));
 
     // 谱上的人死尽而族众还在、等着远支入谱的世家：绝户田不放(见 LandEconomySystem.ReleaseExtinctLand)
-    public static bool KeepsLand(SpecificClan clan) => clan != null && clan.gentry && clan.gentry_kin >= KinRevive;
+    public static bool KeepsLand(SpecificClan clan) => IsLanded(clan) && clan.gentry_kin >= KinRevive;
 
     // 本宗凋尽而族众还在：族中远支记一人入谱为宗子(见 VirtualGenealogySystem.RecordKinsman)
     private static bool Revive(SpecificClan clan)
     {
-        if (clan.gentry_kin < KinRevive || !CityPopulationSystem.AbstractPopulationEnabled) return false;
-        City seat = Seat(clan);
-        if (seat == null) return false;
-        PersonalClanIdentity head = VirtualGenealogySystem.RecordKinsman(clan, seat);
+        PersonalClanIdentity head = RecordHead(clan);
         if (head == null) return false;
-        // 只是把已有族众中的一人记入族谱，族众总数不变。
-        clan.extinct_since = -1d;
         string text = string.Format(LM.Get("gentry_kin_revive_history"), JunWang(clan), head.name);
         NoteClan(clan, "clan_history_gentry_adopt", text);
         LogService.LogInfo("[EmpireCraft][世家] " + text);
@@ -189,7 +184,7 @@ public static partial class GentrySystem
     // 兼并：郡望之城开了土地买卖，族众越多占田越多
     private static void Annex(SpecificClan clan, City seat)
     {
-        if (!clan.gentry || seat?.kingdom == null || clan.gentry_kin <= 0f || !CityPopulationSystem.AbstractPopulationEnabled ||
+        if (!IsLanded(clan) || seat?.kingdom == null || clan.gentry_kin <= 0f || !CityPopulationSystem.AbstractPopulationEnabled ||
             !LandEconomySystem.IsLandMarketOpen(seat.kingdom)) return;
         float people = Mathf.Max(1f, CityPopulationSystem.GetBackgroundTotal(seat));
         float target = Mathf.Min(AnnexCap, 100f * clan.gentry_kin * AnnexPerKin / people);
@@ -214,7 +209,7 @@ public static partial class GentrySystem
     public static int ShelteredBy(SpecificClan clan)
     {
         City seat = Seat(clan);
-        if (clan == null || !clan.gentry || seat == null) return 0;
+        if (!IsLanded(clan) || seat == null) return 0;
         float people = CityPopulationSystem.GetBackgroundTotal(seat);
         return Mathf.RoundToInt(people * Mathf.Min(ShelterCap, ShelterOf(clan, seat, people)));
     }
@@ -264,7 +259,7 @@ public static partial class GentrySystem
             List<PersonalClanIdentity> living = clan.LivingPeople;
             if (living.Count == 0) continue;
             City seat = FindSeat(clan, living);
-            Empire realm = RealmOf(seat);
+            Empire realm = EmpireOf(seat);
             if (realm == null || !Huaxia(seat)) continue;
             candidates.Add((clan, seat, realm, Standing(living), living.Count));
         }
@@ -277,11 +272,15 @@ public static partial class GentrySystem
                 Mathf.Max(SeedMin, empire.countCities() / SeedCitiesPer));
             if (quota <= 0) continue;
             var picks = candidates.Where(entry => entry.realm == empire).OrderByDescending(entry => entry.score)
-                .ThenByDescending(entry => entry.named).Take(quota).ToList();
+                .ThenByDescending(entry => entry.named)
+                // 同源各支只立一家
+                .GroupBy(entry => entry.clan.SurnameRoot()?.id ?? entry.clan.id).Select(house => house.First()).Take(quota).ToList();
             for (int i = 0; i < picks.Count; i++)
             {
                 SpecificClan clan = picks[i].clan;
                 clan.gentry = true;
+                clan.gentry_local = false;
+                clan.gentry_revision = HouseRevision;
                 clan.gentry_assessed = true;
                 clan.gentry_pedigree = Mathf.Max(clan.gentry_pedigree, SeedPedigree[Mathf.Min(i, SeedPedigree.Length - 1)]);
                 clan.gentry_since = now;

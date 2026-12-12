@@ -111,7 +111,7 @@ public static class CliqueSystem
         SpecificClan clan = FactionPeople.ClanOf(person);
         if (empire.EmpireSpecificClan != null && SpecificClanManager.SameLineage(clan, empire.EmpireSpecificClan))
             return PartyIdeology.RoyalKin;
-        if (GentrySystem.IsGentry(clan) || FactionPeople.Ennobled(person)) return PartyIdeology.GreatClans;
+        if (GentrySystem.OfHouse(clan) || FactionPeople.Ennobled(person)) return PartyIdeology.GreatClans;
         if (empire.data?.CabinetMembers?.Contains(person.Id) == true) return PartyIdeology.ImperialPower;
         if (IsMilitary(person)) return PartyIdeology.MilitaryMerit;
         return null;

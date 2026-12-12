@@ -23,9 +23,9 @@ public static class ActorCreateKingdom
         Actor actor = null;
         actor = ((pTile != null) ? getActorFromTile(pTile) : World.world.getActorNearCursor());
         if (actor == null)
-        {
-            return false;
-        }
+            // 纯净地图不画小人，没处可点：指到「建城」
+            return PowerTip.Fail(EmpireCraft.Scripts.GeneralSystems.PureMapMode.Enabled
+                ? "actor_create_kingdom_pure_map" : "actor_create_kingdom_no_actor");
         // 就任推迟到首城建好、定了都城之后(见 KingdomRulers.NewCivRealm)：点到的是别国在位之君的，那边先出缺、改当新国之君，
         // 不算兼领；没启用纯数据君主的国照旧当场就任
         Kingdom obj = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.NewCivRealm(actor);
@@ -35,6 +35,7 @@ public static class ActorCreateKingdom
         actor.createDefaultCultureAndLanguageAndClan(city.name);
         obj.setUnitMetas(actor);
         city.setUnitMetas(actor);
+        PowerTip.Say("actor_create_kingdom_done", city.GetCityName());
         return true;
     }
 

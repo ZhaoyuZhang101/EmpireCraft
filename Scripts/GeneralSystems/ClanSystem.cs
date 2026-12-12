@@ -134,7 +134,7 @@ public class SpecificClan
     // 大事记上次记下的门第等第(1 甲 ~ 4 丁，0 = 还没记过)：离分界 2 分以上才算换了等，免得在分界上下晃时年年记
     public int gentry_noted_grade { get; set; }
     public bool ShouldSerializegentry_noted_grade() => gentry_noted_grade > 0;
-    // 宗族一级的大事(列为世家、门第升降一等、家道中落)，族人生平里查不到，留最近 40 条(见 GentrySystem、宗族窗口大事记)
+    // 宗族一级的大事(列为世家、门第升降一等、家道中落)，族人生平里查不到；年年的门第流水也在内(major 为假)，各有上限(见 GentrySystem.Bonds)
     public List<PersonalHistoryRecord> clan_history { get; set; }
     public bool ShouldSerializeclan_history() => clan_history != null && clan_history.Count > 0;
     // 门第分项(官爵、先世、田产、名望、族大、年深、联姻、家资，见 GentrySystem.Part*)：上一年评的，界面画官·田·商三足，年年比较记兴衰缘由
@@ -154,6 +154,22 @@ public class SpecificClan
     // 庄园积蓄(真钱：田租、承办官办厂的分成；花在开作坊、置田、本地奢靡上，见 GentrySystem.Estate)
     public float gentry_purse { get; set; }
     public bool ShouldSerializegentry_purse() => gentry_purse > 0f;
+
+    // 豪族：门第够、只在地方上有势力的大族(世家另有条件，见 GentrySystem.Grades)
+    public bool gentry_local { get; set; }
+    public bool ShouldSerializegentry_local() => gentry_local;
+    // 同源各支都没人做官是从哪年起的(-1 = 有人做官)
+    public double gentry_idle_since { get; set; } = -1d;
+    public bool ShouldSerializegentry_idle_since() => gentry_idle_since >= 0d;
+    // 按哪一版条件列的世家(0 = 旧档，读进来后重新过一遍)
+    public int gentry_revision { get; set; }
+    public bool ShouldSerializegentry_revision() => gentry_revision > 0;
+    // 世家的历代宗子与世爵(见 GentrySystem.House)：同源各支共一份，记在挂世家之名的那一支
+    public EmpireCraft.Scripts.Data.GentryHouse house { get; set; }
+    public bool ShouldSerializehouse() => house != null;
+    // 与历朝的往来：起止、历任中枢、后妃、抄没、恩怨(见 GentrySystem.Bonds)
+    public List<EmpireCraft.Scripts.Data.GentryBond> bonds { get; set; }
+    public bool ShouldSerializebonds() => bonds != null && bonds.Count > 0;
 
     // 姓氏体系(华夏，用户 2026-10-16 选定"姓—氏两层")：始祖宗族是"姓"(姬姓)，支脉是"氏"(鲁氏)，原版氏族是每个氏的实体；
     // 姓氏合一(郡县)以后，有氏的支脉升为新的姓(鲁氏宗族，出自姬姓)，再往下分的是郡望、房支。见 PrehistoricClanSystem

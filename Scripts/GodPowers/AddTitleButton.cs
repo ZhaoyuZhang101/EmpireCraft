@@ -20,18 +20,7 @@ public static class AddTitleButton
     private static bool add_create_action(WorldTile pTile, string pPower)
     {
         City city = pTile.zone.city;
-        if (city.isRekt())
-        {
-            return false;
-        }
-        if (city.isRekt())
-        {
-            return false;
-        }
-        if (city.isNeutral())
-        {
-            return false;
-        }
+        if (city.isRekt() || city.isNeutral()) return PowerTip.Fail("power_need_city");
         if (ConfigData.selected_cityA == null)
         {
             ConfigData.selected_cityA = city;

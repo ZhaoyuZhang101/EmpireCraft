@@ -32,6 +32,7 @@ public static class EmpireCraftMetaTypeLibrary
       AddTianxiaMeta();
       AddMarketMeta();
       AddFiefMeta();
+      AddGentryMeta();
       AssetManager.meta_type_library.linkAssets();
     }
 
@@ -46,6 +47,7 @@ public static class EmpireCraftMetaTypeLibrary
     public static MetaTypeAsset tianxia;
     public static MetaTypeAsset market;
     public static MetaTypeAsset fief;
+    public static MetaTypeAsset gentry;
 
     // 天下图层：按天下给城上色(见 Layer/TianxiaMap.cs)
     public static void AddTianxiaMeta()
@@ -265,6 +267,14 @@ public static class EmpireCraftMetaTypeLibrary
         MetaTypeAsset asset = AddRadianceMeta("fief", "ui/icons/godpowers/fief_layer", MetaTypeExtension.Fief, "Fief");
         EmpireCraft.Scripts.Layer.FiefMap.Configure(asset);
         fief = AssetManager.meta_type_library.add(asset);
+    }
+
+    // 世家图层：结构同封地图层(见 Layer/GentryMap.cs)
+    public static void AddGentryMeta()
+    {
+        MetaTypeAsset asset = AddRadianceMeta("gentry", "ui/icons/godpowers/gentry_layer", MetaTypeExtension.Gentry, "Gentry");
+        EmpireCraft.Scripts.Layer.GentryMap.Configure(asset);
+        gentry = AssetManager.meta_type_library.add(asset);
     }
 
     public static void AddGovernanceMeta()

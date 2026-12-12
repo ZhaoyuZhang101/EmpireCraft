@@ -156,7 +156,7 @@ public static partial class CompanySystem
         if (!PureMapMode.Enabled || !RealmForm(realm).guild || UnityEngine.Random.value >= GentryBranchChance) return;
         Kingdom core = realm.Core;
         CompanyData merchant = own.Where(company => !company.state && company.foreign_empire_id < 0 && company.foreign_company_id <= 0 &&
-                                                    GentrySystem.IsGentry(SpecificClanManager.Get(company.clan_id)) &&
+                                                    GentrySystem.IsLanded(SpecificClanManager.Get(company.clan_id)) &&
                                                     company.capital >= GentryBranchCost * K.invest_cover)
             .OrderByDescending(company => company.capital).FirstOrDefault();
         CommodityMarketSystem.Market market = core == null ? null : CommodityMarketSystem.MarketOf(core);
@@ -199,7 +199,7 @@ public static partial class CompanySystem
         List<SpecificClan> courtGentry = null;
         foreach (CompanyData company in own.Where(company => !company.state && company.foreign_empire_id < 0 && company.foreign_company_id <= 0 &&
                                                              company.group_clan_id < 0 && !Protected(company) &&
-                                                             !GentrySystem.IsGentry(SpecificClanManager.Get(company.clan_id)))
+                                                             !GentrySystem.IsLanded(SpecificClanManager.Get(company.clan_id)))
                      .OrderBy(company => company.scale).ToList())
         {
             if (left <= 0) break;
@@ -270,7 +270,7 @@ public static partial class CompanySystem
                 continue;
             }
             SpecificClan holder = company.contractor_clan_id >= 0 ? SpecificClanManager.Get(company.contractor_clan_id) : null;
-            if (company.contractor_clan_id >= 0 && (!shop || holder == null || !holder.gentry))
+            if (company.contractor_clan_id >= 0 && (!shop || !GentrySystem.IsLanded(holder)))
             {
                 if (holder != null) Note(company, string.Format(LM.Get("company_contract_ended_note"), GentrySystem.JunWang(holder)));
                 company.contractor_clan_id = -1L;

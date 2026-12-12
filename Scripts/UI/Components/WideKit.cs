@@ -74,39 +74,73 @@ public static class WideKit
 
     // 左栏可选一行：图标 + 名称 + 右侧数量，选中的金字垫深色底，整行可点(筛选、翻页、主从列表)
     public static AutoHoriLayoutGroup AddRailOption(this AutoVertLayoutGroup menu, Sprite icon, string label, string count,
-        bool selected, UnityAction action, int index)
+        bool selected, UnityAction action, int index, float height = 15f)
     {
         float inner = UIHelper.RailWidth - 8f;
-        var row = menu.BeginHoriGroup(new Vector2(inner, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
-        if (selected || index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, 15f));
+        var row = menu.BeginHoriGroup(new Vector2(inner, height), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
+        if (selected || index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, height));
         UIHelper.AddLayoutIcon(row.transform, icon, 10f);
         float countWidth = string.IsNullOrEmpty(count) ? 0f : 21f;
         float labelWidth = inner - 6f - (icon != null ? 13f : 0f) - countWidth - (countWidth > 0f ? 3f : 0f);
         var text = row.AddTextIntoHoriLayout(label.ColorString(selected ? Gold : Value), true, TextAnchor.MiddleLeft,
-            new Vector2(labelWidth, 13f));
+            new Vector2(labelWidth, height - 2f));
         text.UseFixedFontSize(selected ? 8 : 7, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(text);
         if (countWidth > 0f)
             row.AddTextIntoHoriLayout(count.ColorString(selected ? Gold : Muted), true, TextAnchor.MiddleRight,
-                new Vector2(countWidth, 13f)).UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+                new Vector2(countWidth, height - 2f)).UseFixedFontSize(7, HorizontalWrapMode.Overflow);
         UIHelper.MakeClickable(row.gameObject, action);
+        bool backed = selected || index % 2 == 0;
+        if (selected) AddLeadBar(row.transform);
+        if (action != null) AddHoverTintAt(row.gameObject, backed ? 1 : 0);
         return row;
+    }
+
+    // 行左缘一条金边(选中、眼下这一步)：压在垫底上面、文字下面，行里须先垫了底
+    public static void AddLeadBar(Transform row) =>
+        Layer(row, Rgb(Gold), Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(1.5f, 0f)).transform.SetSiblingIndex(1);
+
+    // 描在别的控件外面的金框(引导指着的按钮)：不挡点击，带 CanvasGroup 好做闪动
+    public static GameObject CreateRing(Transform parent, string name, float thick = 2f)
+    {
+        var ring = new GameObject(name, typeof(RectTransform), typeof(CanvasGroup));
+        ring.transform.SetParent(parent, false);
+        CanvasGroup group = ring.GetComponent<CanvasGroup>();
+        group.interactable = group.blocksRaycasts = false;
+        Color gold = Rgb(Gold);
+        Layer(ring.transform, gold, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, thick));
+        Layer(ring.transform, gold, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -thick), Vector2.zero);
+        Layer(ring.transform, gold, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(thick, 0f));
+        Layer(ring.transform, gold, new Vector2(1f, 0f), Vector2.one, new Vector2(-thick, 0f), Vector2.zero);
+        return ring;
+    }
+
+    // 说明框下沿朝下的尖角：一级一级收窄的金条
+    public static GameObject CreateArrow(Transform parent, string name)
+    {
+        var arrow = new GameObject(name, typeof(RectTransform), typeof(LayoutElement));
+        arrow.transform.SetParent(parent, false);
+        ((RectTransform)arrow.transform).sizeDelta = Vector2.zero;
+        arrow.GetComponent<LayoutElement>().ignoreLayout = true;
+        for (int i = 0; i < 5; i++)
+            Layer(arrow.transform, Rgb(Gold), Vector2.zero, Vector2.zero, new Vector2(i - 5f, -i - 1f), new Vector2(5f - i, -i));
+        return arrow;
     }
 
     // 左栏去处一行(打开别的窗口、做一件事)：小图标 + 名称 + 右侧"›"，等宽，悬停整行垫金(见 AddHoverTint)。
     // 放在 BeginRailMenu 开的卡里，一张卡列几行
     public static AutoHoriLayoutGroup AddRailLink(this AutoVertLayoutGroup menu, Sprite icon, string label, UnityAction action,
-        string hex = null)
+        string hex = null, float height = 15f)
     {
         float inner = UIHelper.RailWidth - 8f;
-        var row = menu.BeginHoriGroup(new Vector2(inner, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
+        var row = menu.BeginHoriGroup(new Vector2(inner, height), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
         row.gameObject.name = "RailLink";
         UIHelper.AddLayoutIcon(row.transform, icon, 10f);
         float labelWidth = inner - 6f - (icon != null ? 13f : 0f) - 9f;
-        var text = row.AddTextIntoHoriLayout(label.ColorString(hex ?? Value), true, TextAnchor.MiddleLeft, new Vector2(labelWidth, 13f));
+        var text = row.AddTextIntoHoriLayout(label.ColorString(hex ?? Value), true, TextAnchor.MiddleLeft, new Vector2(labelWidth, height - 2f));
         text.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(text);
-        row.AddTextIntoHoriLayout("›".ColorString(Muted), true, TextAnchor.MiddleRight, new Vector2(6f, 13f))
+        row.AddTextIntoHoriLayout("›".ColorString(Muted), true, TextAnchor.MiddleRight, new Vector2(6f, height - 2f))
             .UseFixedFontSize(8, HorizontalWrapMode.Overflow);
         UIHelper.MakeClickable(row.gameObject, action);
         AddHoverTint(row.gameObject);
@@ -521,12 +555,11 @@ public static class WideKit
 
     // 意愿条(议和台)：左边名字，中间以 0 为中线的条(正绿负红)，右边数值；scale = 半条对应的数
     public static AutoHoriLayoutGroup AddMeterRow(this AutoVertLayoutGroup card, float cardWidth, int index, string name,
-        string nameHex, float value, float scale, string text, string textHex)
+        string nameHex, float value, float scale, string text, string textHex, float nameWidth = 52f, float textWidth = 78f)
     {
         float inner = cardWidth - CardPadding;
         var row = card.BeginHoriGroup(new Vector2(inner, 14f), TextAnchor.MiddleLeft, 4, new RectOffset(3, 3, 0, 0));
         if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, 14f));
-        const float nameWidth = 52f, textWidth = 78f;
         var label = row.AddTextIntoHoriLayout((name ?? "").ColorString(nameHex ?? Gold), true, TextAnchor.MiddleLeft,
             new Vector2(nameWidth, 12f));
         label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
@@ -612,6 +645,49 @@ public static class WideKit
             new Vector2(width, Mathf.Max(lineHeight, height)));
         label.UseFixedFontSize(fontSize, HorizontalWrapMode.Wrap);
         return label;
+    }
+
+    // 计分行：图标、缘由(过长悬停滚动)、右侧分数，隔行垫底
+    public static AutoHoriLayoutGroup AddScoreRow(this AutoVertLayoutGroup card, float cardWidth, int index, Sprite icon, string label,
+        string value, string hex)
+    {
+        float inner = cardWidth - CardPadding;
+        var row = card.BeginHoriGroup(new Vector2(inner, 13f), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
+        if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, 13f));
+        UIHelper.AddLayoutIcon(row.transform, icon, 9f);
+        float valueWidth = Mathf.Min(inner * 0.5f, Mathf.Ceil(UIHelper.EstimateTextWidth(value ?? "", 7)) + 4f);
+        float labelWidth = inner - 6f - (icon != null ? 12f : 0f) - valueWidth - 3f;
+        var text = row.AddTextIntoHoriLayout((label ?? "").ColorString(Soft), true, TextAnchor.MiddleLeft, new Vector2(labelWidth, 12f));
+        text.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(text);
+        var score = row.AddTextIntoHoriLayout((value ?? "").ColorString(hex ?? Value), true, TextAnchor.MiddleRight, new Vector2(valueWidth, 12f));
+        score.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(score);
+        return row;
+    }
+
+    // 去处行：图标 + 一句话 + 右侧金字"去哪儿 ›"，整行可点(眼下最要紧、入门步骤这类"看到了就去办"的列表)
+    public static AutoHoriLayoutGroup AddGoRow(this AutoVertLayoutGroup card, float cardWidth, int index, Sprite icon, string text,
+        string go, UnityAction action, string hex = Value)
+    {
+        float inner = cardWidth - CardPadding;
+        var row = card.BeginHoriGroup(new Vector2(inner, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(3, 3, 0, 0));
+        bool backed = index % 2 == 0;
+        if (backed) UIHelper.AddInsetBackground(row, new Vector2(inner, 15f));
+        UIHelper.AddLayoutIcon(row.transform, icon, 10f);
+        string right = string.IsNullOrEmpty(go) ? "" : go + " ›";
+        float goWidth = right.Length == 0 ? 0f : UIHelper.EstimateTextWidth(right, 7) + 4f;
+        var label = row.AddTextIntoHoriLayout((text ?? "").ColorString(hex), true, TextAnchor.MiddleLeft,
+            new Vector2(inner - 9f - (icon != null ? 13f : 0f) - goWidth, 13f));
+        label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(label);
+        if (goWidth > 0f)
+            row.AddTextIntoHoriLayout(right.ColorString(Gold), true, TextAnchor.MiddleRight, new Vector2(goWidth, 13f))
+                .UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+        if (action == null) return row;
+        UIHelper.MakeClickable(row.gameObject, action);
+        AddHoverTintAt(row.gameObject, backed ? 1 : 0);
+        return row;
     }
 
     // 键值行：左灰标签、右彩色数值，隔行垫底，可点
@@ -754,21 +830,24 @@ public static class WideKit
     }
 
     // 编年一行：左边日期(青)，右边事件(按字数折行定高)，隔行垫底，可点
-    // extra：行尾再放一个小图标按钮(比如"打开史书")，跟整行的 action 各管各的
+    // extra：行尾再放一个小图标按钮(比如"打开史书")，跟整行的 action 各管各的；icon：行首图标；tag：行尾贴一枚结果标签
     public static AutoHoriLayoutGroup AddTimelineRow(this AutoVertLayoutGroup card, float cardWidth, int index, string date,
         string text, string hex = Soft, UnityAction action = null, float dateWidth = 44f, UnityAction extra = null,
-        Sprite extraIcon = null)
+        Sprite extraIcon = null, Sprite icon = null, string tag = null, string tagHex = null)
     {
         float inner = cardWidth - CardPadding;
-        float textWidth = inner - 6f - 3f - dateWidth - (extra != null ? 15f : 0f);
+        float textWidth = inner - 6f - 3f - dateWidth - (extra != null ? 15f : 0f) - (icon != null ? 12f : 0f) -
+                          (string.IsNullOrEmpty(tag) ? 0f : TagWidth(tag) + 3f);
         float height = Mathf.Max(12f,
             Mathf.Ceil((UIHelper.EstimateTextWidth(text ?? "", 7) * 1.08f + 7f) / textWidth) * 9.5f + 2f);
         var row = card.BeginHoriGroup(new Vector2(inner, height), TextAnchor.UpperLeft, 3, new RectOffset(3, 3, 1, 1));
         if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, height));
+        UIHelper.AddLayoutIcon(row.transform, icon, 9f);
         row.AddTextIntoHoriLayout((date ?? "").ColorString(Cyan), true, TextAnchor.UpperLeft, new Vector2(dateWidth, 10f))
             .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
         row.AddTextIntoHoriLayout((text ?? "").ColorString(hex), true, TextAnchor.UpperLeft, new Vector2(textWidth, height - 2f))
             .UseFixedFontSize(7, HorizontalWrapMode.Wrap);
+        if (!string.IsNullOrEmpty(tag)) row.AddTag(tag, tagHex ?? Muted);
         if (extra != null)
             row.AddButtonIntoHoriLayout("wide_timeline_extra", "", extra, extraIcon, size: new Vector2(12f, 12f), showTip: false);
         if (action != null) UIHelper.MakeClickable(row.gameObject, action);

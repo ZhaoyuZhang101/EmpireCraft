@@ -13,8 +13,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 世家在朝(用户 2026-10-27 问答选"朝堂话语权")：
 //   · 朝廷与世家(帝国的 gentry_favor，-100~100)：每年向选官之制定的底色靠一成——九品中正 30、察举 15、世卿世禄 5、科举 -20；
 //     世家子弟补官 +0.5、修氏族志(升的家数×2 − 降的家数×3)、抑豪强 -25、世家女入宫 +10、篡位者出自世家 +10 / 起于寒门 -15、
-//     世家相争 -3。40 以上法统每年 +1，-40 以下 -1(世家势力合计每 500 再多 1，至多 3)，且郡望不在京城的强宗据城自守的机会加倍；
-//   · 各家立场：朝廷关系 + 族中在任官员每人 10(至多 30)，30 以上亲附、-30 以下离心，其余中立(世家页显示)；
+//     世家相争 -3。40 以上法统每年 +1，-40 以下 -1(世家势力合计每 500 再多 1，至多 3)；
+//   · 各家立场：看每家与本朝的恩义(朝廷关系折半 + 在任的人 + 恩怨，见 GentrySystem.Bonds)，30 以上亲附、-30 以下离心，其余中立；
 //   · 改革阻力：推改革的政权里世家的势力合计(门第 × 族众系数，每 150 算 1，至多 4，见 GentrySystem.Kin)——
 //     触动世家利益的(科举、均田，或反对贵族、地主的)反对 +8×权重(至多 35)；
 //     合世家心意的(九品中正、察举，或贵族、地主支持的)支持 +6×权重(至多 25)。
@@ -24,12 +24,14 @@ public static partial class GentrySystem
     private const float FavorDrift = 0.1f, FavorNineRank = 30f, FavorRecommendation = 15f, FavorHereditary = 5f, FavorExam = -20f;
     public const float FavorAppoint = 0.5f, FavorCurb = -25f, FavorEmpress = 10f, FavorGentryUsurper = 10f, FavorUpstart = -15f,
         FavorFeud = -3f;
-    private const float StanceOffice = 10f, StanceOfficeCap = 30f, StanceLine = 30f;
     private const float LeanOppose = 8f, LeanOpposeCap = 35f, LeanSupport = 6f, LeanSupportCap = 25f, LeanWeightCap = 4f,
         LeanPer = 150f, CourtSwayPer = 500f;
     private const int CourtSwayMax = 3;
 
     public static float Favor(Empire empire) => empire?.data?.gentry_favor ?? 0f;
+
+    // 王国不记朝廷关系，只按选官之制的底色
+    public static float Favor(CompanyRealm realm) => realm == null ? 0f : realm.IsEmpire ? Favor(realm.Empire) : FavorBase(realm.Core);
 
     public static void ShiftFavor(Empire empire, float delta)
     {
@@ -38,9 +40,9 @@ public static partial class GentrySystem
     }
 
     // 选官之制定的底色(照帝国核心的制度文化)
-    private static float FavorBase(Empire empire)
+    private static float FavorBase(Kingdom core)
     {
-        string culture = CultureService.GetInstitutionCulture(empire.CoreKingdom);
+        string culture = CultureService.GetInstitutionCulture(core);
         if (!CultureService.IsValidCulture(culture)) return 0f;
         if (InstitutionSystem.IsEnacted(culture, ExamNode)) return FavorExam;
         if (InstitutionSystem.IsEnacted(culture, NineRankNode)) return FavorNineRank;
@@ -57,7 +59,7 @@ public static partial class GentrySystem
             List<SpecificClan> clans = Of(empire);
             if (clans.Count == 0) continue;
             float favor = empire.data.gentry_favor;
-            empire.data.gentry_favor = Mathf.Clamp(favor + (FavorBase(empire) - favor) * FavorDrift, -100f, 100f);
+            empire.data.gentry_favor = Mathf.Clamp(favor + (FavorBase(empire.CoreKingdom) - favor) * FavorDrift, -100f, 100f);
             // 世家势力越大，亲睦时托举、猜忌时掣肘越重
             int sway = Mathf.Min(CourtSwayMax, 1 + Mathf.FloorToInt(Influence(clans) / CourtSwayPer));
             if (empire.data.gentry_favor >= FavorHigh) empire.AddMandate(sway);
@@ -69,15 +71,8 @@ public static partial class GentrySystem
         }
     }
 
-    // 立场：1 亲附、0 中立、-1 离心
-    public static int Stance(SpecificClan clan, Empire empire)
-    {
-        float score = Favor(empire) + Mathf.Min(StanceOfficeCap, InOffice(clan) * StanceOffice);
-        return score >= StanceLine ? 1 : score <= -StanceLine ? -1 : 0;
-    }
-
     // 族中在任的(纯净地图下的纯数据官员、城主也算，见 Serving)
-    private static int InOffice(SpecificClan clan) => clan.LivingPeople.Count(Serving);
+    public static int InOffice(SpecificClan clan) => clan.LivingPeople.Count(Serving);
 
     // 改革阻力(见 InstitutionSystem.CalculatePoliticalBalance)：返回要加的支持、反对
     public static (float support, float opposition) ReformLean(InstitutionRealm realm, InstitutionNodeConfig node)

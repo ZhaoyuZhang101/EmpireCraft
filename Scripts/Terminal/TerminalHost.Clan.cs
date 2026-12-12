@@ -152,6 +152,7 @@ public static partial class TerminalHost
         int pedigree = Mathf.RoundToInt(GentrySystem.Pedigree(clan));
         return GentrySystem.IsGentry(clan)
             ? (string.Format(LM.Get("clan_standing_gentry"), GentrySystem.GradeName(clan), pedigree), "y")
+            : clan.gentry_local ? (string.Format(LM.Get("clan_standing_local"), pedigree), "y")
             : (string.Format(LM.Get("clan_standing_commoner"), pedigree), "n");
     }
 
@@ -251,7 +252,12 @@ public static partial class TerminalHost
         {
             pedigree.Add(ClanRow(LM.Get("clan_pedigree_seat"), GentrySystem.JunWang(clan), "y"));
             pedigree.Add(ClanRow(LM.Get("clan_pedigree_score"), Mathf.RoundToInt(GentrySystem.Pedigree(clan)).ToString(), "y"));
-            if (clan.gentry)
+            if (GentrySystem.HoldsPeerage(clan))
+                pedigree.Add(ClanRow(LM.Get("clan_pedigree_peerage"), string.Format(LM.Get(clan.house.peerage.perpetual
+                    ? "clan_pedigree_peerage_perpetual" : "clan_pedigree_peerage_value"), GentrySystem.PeerageName(clan), clan.house.peerage.generation), "y"));
+            if (GentrySystem.HeadOf(clan) is { } head)
+                pedigree.Add(ClanRow(LM.Get("clan_pedigree_head"), string.Format(LM.Get("clan_pedigree_head_value"), head.name, clan.house.heads.Count), "y"));
+            if (GentrySystem.IsLanded(clan))
             {
                 City seat = GentrySystem.Seat(clan);
                 int cap = Mathf.RoundToInt(Mathf.Max(GentrySystem.KinCap(clan, seat), living.Count));
@@ -362,7 +368,7 @@ public static partial class TerminalHost
             Add(sub.established_timestamp, string.Format(LM.Get("clan_chronicle_sub_branch"), subFounder?.name ?? "?", ClanBranchName(sub), ClanReason(sub)), "n", subFounder);
         }
         foreach (PersonalHistoryRecord record in clan.clan_history ?? new List<PersonalHistoryRecord>())
-            if (record != null) Add(record.timestamp, record.content, "y", null, record.date);
+            if (GentrySystem.IsDeed(record)) Add(record.timestamp, record.content, "y", null, record.date);
         if (clan.extinct_since >= 0d && living.Count == 0) Add(clan.extinct_since, string.Format(LM.Get("clan_chronicle_extinct"), clan.GetDisplayName()), "b");
         foreach (PersonalClanIdentity person in people)
         {

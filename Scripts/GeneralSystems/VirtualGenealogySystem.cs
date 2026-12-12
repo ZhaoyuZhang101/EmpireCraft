@@ -1288,11 +1288,12 @@ public static partial class VirtualGenealogySystem
         }
         // 平民宗族：不落成族长；整族虚拟沉寂太久就销户(族人编入所在城的普通百姓)。地方豪强照常落成族长。
         // 族中有人挂名统着军、或是名将名臣，不算沉寂(兵出身的统领多是一人一家，以前正中销户、按死了算)
+        // 世家豪族也不算沉寂(以前没排除：谱上的人一沉寂就全销户，族众还在，每年又补记一位远支入谱、来年再销)
         if (!ruling && !IsMagnate(clan))
         {
             if (rulingLineage) return;
             double now = World.world.getCurWorldTime();
-            if (clan.virtual_since < 0d || now < clan.virtual_since || virtuals.Any(Serving)) clan.virtual_since = now;
+            if (clan.virtual_since < 0d || now < clan.virtual_since || GentrySystem.IsLanded(clan) || virtuals.Any(Serving)) clan.virtual_since = now;
             else if (Date.getYearsSince(clan.virtual_since) >= DormantYears)
             {
                 // 真要销户：先把各国各朝记着的人重收一遍(同一帧里刚记上的储君、权臣……也认得)，有人在任上就不算沉寂
@@ -1369,7 +1370,7 @@ public static partial class VirtualGenealogySystem
     private const float RoyalBirthChance = 0.16f;
     private const int RoyalMaxChildren = 8, RoyalBirthMaxAge = 50;
 
-    // 世家(见 GentrySystem)：妻妾多、子嗣多，生育按宗室与平民之间(用户 2026-10-27："世家……经常绝嗣"——
+    // 世家与豪族(见 GentrySystem)：妻妾多、子嗣多，生育按宗室与平民之间(用户 2026-10-27："世家……经常绝嗣"——
     // 平民的生法每代平均只留下约一个儿子，世家几代就断)
     private const float GentryBirthChance = 0.14f;
     private const int GentryMaxChildren = 6, GentryBirthMaxAge = 45, MaxGentryClanAlive = 50;
@@ -1380,7 +1381,7 @@ public static partial class VirtualGenealogySystem
         SpecificClan clan = parent._specificClan;
         if (clan == null) return;
         bool royal = IsRulingLineage(clan);
-        bool gentry = !royal && clan.gentry;
+        bool gentry = !royal && GentrySystem.IsLanded(clan);
         int age = parent.age;
         if (age < BirthMinAge || age > (royal ? RoyalBirthMaxAge : gentry ? GentryBirthMaxAge : BirthMaxAge) ||
             UnityEngine.Random.value >= (royal ? RoyalBirthChance : gentry ? GentryBirthChance : BirthChance)) return;
@@ -1418,7 +1419,9 @@ public static partial class VirtualGenealogySystem
 
     // 过继(世家无男丁可承，见 GentrySystem.TryAdopt)：有支脉、旁系里未成年或年轻的男丁(不是本支的继承人)就把他过继过来，
     // 记为养父之子(义父 father_in_law)；都没有就从族中远房记一位年轻的族子入谱。返回过继来的人
-    public static PersonalClanIdentity AdoptHeir(SpecificClan clan, PersonalClanIdentity adopter, IEnumerable<SpecificClan> kin)
+    // invent：没有支脉可过继时补记一位远房族子(世爵承袭不补，另走远支，见 GentrySystem.Peerage)
+    public static PersonalClanIdentity AdoptHeir(SpecificClan clan, PersonalClanIdentity adopter, IEnumerable<SpecificClan> kin,
+        bool invent = true)
     {
         if (clan == null || adopter == null || World.world == null) return null;
         EnsureIndex();
@@ -1434,6 +1437,7 @@ public static partial class VirtualGenealogySystem
             SpecificClanManager.MoveToClan(heir, clan);
             break;
         }
+        if (heir == null && !invent) return null;
         if (heir == null)
         {
             double now = World.world.getCurWorldTime();

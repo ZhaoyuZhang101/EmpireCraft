@@ -20,22 +20,11 @@ public static class AddProvinceButton
     private static bool add_create_action(WorldTile pTile, string pPower)
     {
         City city = pTile.zone.city;
-        if (city.isRekt())
-        {
-            return false;
-        }
-        if (city.isRekt())
-        {
-            return false;
-        }
-        if (city.isNeutral())
-        {
-            return false;
-        }
+        if (city.isRekt() || city.isNeutral()) return PowerTip.Fail("power_need_city");
         if (ConfigData.selected_cityA == null)
         {
             ConfigData.selected_cityA = city;
-            ActionLibrary.showWhisperTip("city_selected_first");
+            PowerTip.Say("add_province_first", city.GetCityName());
             return false;
         }
         if (ConfigData.selected_cityA == city)
@@ -65,6 +54,7 @@ public static class AddProvinceButton
             if (ConfigData.selected_cityB.hasKingdom())
             {
                 ConfigData.selected_cityA.joinAnotherKingdom(ConfigData.selected_cityB.kingdom);
+                PowerTip.Say("add_province_done", ConfigData.selected_cityA.GetCityName(), ConfigData.selected_cityB.kingdom.GetKingdomName());
             }
         }
         ConfigData.selected_cityA = null;

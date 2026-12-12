@@ -350,7 +350,9 @@ public static class TreasurySystem
         }
         // 保留原城市征税 AI 的政治拒缴规则；恢复忠诚后只分配新税款，不追抽留存余额。
         if (city.getLoyalty() <= 0 && !CityStabilitySystem.ControlsTax(city)) return;
-        var share = TreasuryRules.SplitTax(amount - stolen, cityPercent, centralPercent,
+        // 封在这座城的侯、王先食一份(见 CityPeerageSystem)
+        int fed = taxed ? CityPeerageSystem.Feed(city, amount - stolen) : 0;
+        var share = TreasuryRules.SplitTax(amount - stolen - fed, cityPercent, centralPercent,
             ref data.tax_city_carry, ref data.tax_central_carry);
         int localShare = share.local, centralShare = share.central;
         // 地方截留：吏治坏了，省里把该解送中央的截下一部分(见 TaxErosionSystem)——截下的一半落入经手官吏私囊，

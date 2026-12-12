@@ -135,6 +135,10 @@ namespace EmpireCraft.Scripts.Data
         public static void PerformanceDiagnosticsCallBack(bool on)
         {
             FrameProfiler.SetEnabled(on);
+#if !EC_SERVER
+            // 性能面板、战线调试两个按钮跟着显隐
+            EmpireCraft.Scripts.UI.MainTab.ShowDebugButtons(on);
+#endif
         }
         // 稳定帧率：锁每秒 30 帧、关垂直同步(见 StableFrameRate)
         public static void StableFrameRateCallBack(bool on)

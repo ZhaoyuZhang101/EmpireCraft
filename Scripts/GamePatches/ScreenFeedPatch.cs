@@ -32,6 +32,9 @@ public class ScreenFeedPatch : GamePatch
     // 眼下正在发的模组通用提示是哪一档、关于哪国(TranslateHelper 发之前设，原版 add 同步上屏，发完复原)
     public static Level Pending = Level.None;
     public static Kingdom PendingKingdom;
+    // 眼下正在发的提示说的是哪一家大族(见 GentrySystem.Herald)：屏上那条点开就是这一家
+    public static long PendingClan = -1L;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<WorldLogMessage, object> ClanLinks = new();
     // 原版的宣战、议和提示不带国家(只有国名)：发之前在原版 WorldLog 里算好牵不牵涉帝国或大国
     private static bool? _warMajor;
 
@@ -61,12 +64,27 @@ public class ScreenFeedPatch : GamePatch
                 prefix: new HarmonyMethod(typeof(ScreenFeedPatch), nameof(BeforeWarEnded)), finalizer: finalizer);
             harmony.Patch(AccessTools.Method(typeof(WorldLog), nameof(WorldLog.logNewTotalWar)),
                 prefix: new HarmonyMethod(typeof(ScreenFeedPatch), nameof(BeforeTotalWar)), finalizer: finalizer);
+#if !EC_SERVER
+            harmony.Patch(AccessTools.Method(typeof(WorldLogMessageExtensions), nameof(WorldLogMessageExtensions.jumpToLocation)),
+                prefix: new HarmonyMethod(typeof(ScreenFeedPatch), nameof(OpenClan)));
+#endif
         }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft] 屏幕提示筛选未生效: {exception.Message}");
         }
     }
+
+#if !EC_SERVER
+    // 点屏上说大族的那条提示：打开这一家，不跳地图
+    public static bool OpenClan(WorldLogMessage pMessage)
+    {
+        if (pMessage == null || !ClanLinks.TryGetValue(pMessage, out object id) ||
+            EmpireCraft.Scripts.System.SpecificClanManager.Get((long)id) is not { } clan) return true;
+        EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.ShowClan(clan);
+        return false;
+    }
+#endif
 
     public static void BeforeNewWar(Kingdom pKingdom1, Kingdom pKingdom2) => _warMajor = MajorRealm(pKingdom1) || MajorRealm(pKingdom2);
 
@@ -167,6 +185,7 @@ public class ScreenFeedPatch : GamePatch
         try
         {
             if (!Show(pMessage)) return false;
+            if (PendingClan >= 0 && !ClanLinks.TryGetValue(pMessage, out _)) ClanLinks.Add(pMessage, PendingClan);
             // 同一种提示(模组通用提示按内容)两秒内只上一条
             string key = pMessage.asset_id == EmpireCraftWorldLogLibrary.empirecraft_event_log?.id
                 ? pMessage.special1 ?? ""

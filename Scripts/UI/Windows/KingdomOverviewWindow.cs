@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
@@ -15,10 +16,10 @@ using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 国情(「卷册」宽窗口，组件见 WideScrollWindow / WideKit)：帝国图层上点不属于帝国、也没被帝国覆盖的国家时打开，
+// 国情(「卷册」宽窗口，组件见 WideScrollWindow / WideKit)：不管从地图、铭牌、列表还是别的窗口点一国都开这个窗口(见 KingdomWindowRedirectPatch)，
 // 只放看一国时最常看的模组信息，详细的再跳到各自的窗口：
 //   · 左栏(固定)：国名、国家类别、身份(独立 / 某朝诸侯 / 某帝国朝贡国 / 某国附庸) → 君主、首都、政体、文化、宗教、同盟
-//     → 去处(军事、外交、市场、政体、科技、制度、律法、原版王国界面，一张卡一行一项) → 地图颜色；
+//     → 归类目录(国政、对外、民生、传承，见 RailNav) → 地图颜色；
 //   · 右栏：页头(身份 · 战事) → 主指标(国力与排名、城池、人口、兵力) → 实力 | 经济 两栏 → 物资产需(见 GoodsCard) → 科技
 //     → 战事(一场一行，点开战争详情)。
 public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
@@ -91,37 +92,7 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
         stats.AddRailRow(width, LM.Get("kov_alliance"), alliance?.name ?? LM.Get("label_none"),
             alliance == null ? WideKit.Muted : WideKit.Value, row);
 
-        // 去处：一张卡一行一项(群友 10-30 "王国界面要美化一下，这个太丑了"：以前一个个原版大红按钮叠着、各自一张金角框)
-        var links = rail.BeginRailMenu(LM.Get("kov_links"));
-        // 国史条目(帝国中央国即帝国的条目，见 NationWikiWindow)
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("nation_wiki_open"), () => NationWikiWindow.Open(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("TabMilitary"), LM.Get("kingdom_military"), () => KingdomMilitaryWindow.Open(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/diplomacy"), LM.Get("diplomacy_window"),
-            () => DiplomacyWindow.Open(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/market_layer"), LM.Get("market_window"),
-            () => MarketWindow.Open(kingdom));
-        // 公司、商号(帝国成员看所在帝国的，见 CompanyWindow)
-        if (CompanySystem.RealmLine(CompanyRealm.Of(kingdom)) != null)
-            links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/companies"), LM.Get("company_landscape_button"),
-                () => CompanyWindow.OpenRealm(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconBooks"), LM.Get("kov_open_regime"), () =>
-        {
-            SelectedMetas.selected_kingdom = kingdom;
-            ScrollWindow.showWindow(nameof(RegimeWindow));
-        });
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconKnowledge"), LM.Get("TechWindow Title"), () => TechWindow.Open(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("TabInstitutions"), LM.Get("kingdom_institutions"), () => InstitutionWindow.Open(kingdom));
-        // 律法：独立王国也按本国政体的律法执法(现行律条、宽严与司法、卷宗、在押，见 KingdomLawWindow)
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconWorldLaws"), LM.Get("kov_open_law"), () => KingdomLawWindow.Open(kingdom));
-        // 法理与宣称：实际法理、宣称法理，可增删(见 KingdomClaimsWindow)
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconKingdom"), LM.Get("kcl_page"), () => KingdomClaimsWindow.Open(kingdom));
-        // 国务：决议、开源节流、内帑(见 KingdomAffairsWindow)
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconMoney"), LM.Get("kingdom_affairs"), () => KingdomAffairsWindow.Open(kingdom));
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconKingdom"), LM.Get("kov_open_vanilla"), () =>
-        {
-            SelectedMetas.selected_kingdom = kingdom;
-            ScrollWindow.showWindow("kingdom");
-        });
+        DrawNav(rail, kingdom);
 
         // 地图颜色：小标题、当前国色色块、#RRGGBB 输入框(空着灰字写"原版"，留空恢复原版颜色，见 CustomColorSystem)
         var look = rail.BeginRailMenu(LM.Get("custom_color_title"));
@@ -144,6 +115,59 @@ public class KingdomOverviewWindow : WideScrollWindow<KingdomOverviewWindow>
         if (colorInput.input.placeholder is Text placeholder) placeholder.text = LM.Get("custom_color_placeholder");
         line.AddChild(colorInput.gameObject);
         look.AddRailText(LM.Get("custom_color_hint").ColorString(WideKit.Muted), 6, 9f);
+    }
+
+    // 归类目录(与帝国窗口同一套分类、同一个叫法，见 RailNav)：属于帝国的先给"所属帝国"，国务、律法这些帝国中央国的由各窗口自己转到帝国窗口
+    private static void DrawNav(AutoVertLayoutGroup rail, Kingdom kingdom)
+    {
+        static RailNavItem Link(string key, string icon, UnityEngine.Events.UnityAction open, bool visible = true) => new()
+        {
+            Id = key, Label = LM.Get(key), Icon = RailNav.Icon(icon), Tip = RailNav.TipOf(key), Leaves = true, Open = open, Visible = visible
+        };
+        Empire empire = kingdom.GetEmpire();
+        bool inEmpire = empire?.CoreKingdom != null && !empire.isRekt() && !empire.IsArchived();
+        rail.AddRailNav(null,
+            (RailNav.State, new[]
+            {
+                new RailNavItem
+                {
+                    Id = "kov_open_empire", Label = inEmpire ? string.Format(LM.Get("kov_open_empire"), empire.GetEmpireName()) : "",
+                    Icon = RailNav.Icon("ui/icons/iconCrown"), Tip = RailNav.TipOf("kov_open_empire"), Leaves = true, Visible = inEmpire,
+                    Open = () => empire.SelectAndInspect()
+                },
+                // 国务：决议、开源节流、内帑(见 KingdomAffairsWindow)
+                Link("kingdom_affairs", "ui/icons/iconMoney", () => KingdomAffairsWindow.Open(kingdom)),
+                Link("kov_open_regime", "TabConstitution", () =>
+                {
+                    SelectedMetas.selected_kingdom = kingdom;
+                    ScrollWindow.showWindow(nameof(RegimeWindow));
+                }),
+                // 律法：独立王国也按本国政体的律法执法(见 KingdomLawWindow)
+                Link("kov_open_law", "ui/icons/iconWorldLaws", () => KingdomLawWindow.Open(kingdom)),
+                Link("empire_page_institutions", "TabInstitutions", () => InstitutionWindow.Open(kingdom))
+            }),
+            (RailNav.Foreign, new[]
+            {
+                Link("kingdom_military", "TabMilitary", () => KingdomMilitaryWindow.Open(kingdom)),
+                Link("diplomacy_window", "ui/icons/godpowers/diplomacy", () => DiplomacyWindow.Open(kingdom)),
+                // 法理与宣称：实际法理、宣称法理，可增删(见 KingdomClaimsWindow)
+                Link("kcl_page", "ui/icons/iconToolTitleLayer", () => KingdomClaimsWindow.Open(kingdom))
+            }),
+            (RailNav.Livelihood, new[]
+            {
+                Link("market_window", "ui/icons/godpowers/market_layer", () => MarketWindow.Open(kingdom)),
+                // 公司、商号(帝国成员看所在帝国的，见 CompanyWindow)
+                Link("company_landscape_button", "ui/icons/godpowers/companies", () => CompanyWindow.OpenRealm(kingdom),
+                    CompanySystem.RealmLine(CompanyRealm.Of(kingdom)) != null)
+            }),
+            (RailNav.Legacy, new[]
+            {
+                // 国史条目(帝国中央国即帝国的条目，见 NationWikiWindow)
+                Link("nation_wiki_open", "ui/icons/iconBooks", () => NationWikiWindow.Open(kingdom)),
+                Link("empire_page_technology", "ui/icons/iconKnowledge", () => TechWindow.Open(kingdom)),
+                // 旗帜、特质、原版统计只有原版界面有
+                Link("kov_open_vanilla", "ui/icons/iconKingdom", () => KingdomWindowRedirectPatch.OpenVanilla(kingdom))
+            }));
     }
 
     // 色块：一个方形纯色图(不接收点击)

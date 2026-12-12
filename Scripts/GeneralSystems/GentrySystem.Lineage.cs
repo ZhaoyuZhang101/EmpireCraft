@@ -12,13 +12,12 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 过继：每年结算门第时，世家在世族人里没有能承嗣的男丁(承嗣一方、AdoptAge 岁以下)，族里还有成年人，
 //     就从同一世系的支脉过继一位年轻男丁为嗣(本支至少留一个)，没有支脉可过继就从族中远房记一位族子入谱
 //     (无小人模式；有实体小人时照原版生育)；
-//   · 支脉承嗣：本宗凋尽(族众不到二十、远支也补不上宗子，见 GentrySystem.Kin)，同一世系里在世族人最多、
-//     还不是世家的一支承其门第与族众(打九折)、郡望与列为世家的时间，
+//   · 支脉承嗣：本宗凋尽(族众不到二十、远支也补不上宗子，见 GentrySystem.Kin)，同一世系里在世族人最多的一支
+//     承其门第(与本支的取高)、族众、积蓄、商号、世爵、郡望与列为世家的时间(支脉自己是不是豪族都行)，
 //     史书记"某氏本宗凋尽，某支承其门第郡望"；没有支脉才是"世家遂绝"。
 public static partial class GentrySystem
 {
     private const int AdoptAge = 50, AdopterMinAge = 25;
-    private const float BranchPedigreeShare = 0.9f;
 
     // 同一世系里别的支(不是皇族)，族人多的在前
     private static IEnumerable<SpecificClan> Kin(SpecificClan clan) =>
@@ -47,22 +46,26 @@ public static partial class GentrySystem
     // 本宗凋尽：支脉承嗣；返回是否有支承了
     private static bool BranchSucceeds(SpecificClan clan)
     {
-        SpecificClan heir = Kin(clan).FirstOrDefault(other => other.extinct_since < 0d && !other.gentry && other.LivingPeople.Count > 0);
+        SpecificClan heir = Kin(clan).FirstOrDefault(other => other.extinct_since < 0d && other.LivingPeople.Count > 0);
         if (heir == null) return false;
         string from = JunWang(clan);
-        heir.gentry = true;
+        bool great = clan.gentry;
+        heir.gentry_since = heir.gentry && heir.gentry_since >= 0d ? heir.gentry_since : clan.gentry_since;
+        heir.gentry |= great;
+        heir.gentry_local = !heir.gentry;
+        heir.gentry_revision = clan.gentry_revision;
         heir.gentry_assessed = true;
-        heir.gentry_pedigree = Mathf.Max(heir.gentry_pedigree, clan.gentry_pedigree * BranchPedigreeShare);
+        heir.gentry_pedigree = Mathf.Max(heir.gentry_pedigree, clan.gentry_pedigree);
         heir.gentry_seat_city_id = clan.gentry_seat_city_id;
-        heir.gentry_since = clan.gentry_since;
         heir.gentry_patron_empire_id = clan.gentry_patron_empire_id;
         // 族众随门第归承嗣的一支(见 GentrySystem.Kin)
-        heir.gentry_kin = Mathf.Max(heir.gentry_kin, clan.gentry_kin * BranchPedigreeShare);
+        heir.gentry_kin += clan.gentry_kin;
         clan.gentry_kin = 0f;
-        clan.gentry = false;
+        clan.gentry = clan.gentry_local = false;
+        HandEstate(clan, heir);
         string branch = string.IsNullOrWhiteSpace(heir.branch_label) ? LM.Get("gentry_branch_default") : heir.branch_label;
         string text = string.Format(LM.Get("gentry_branch_succession_history"), from, branch);
-        Record(Seat(heir), text, force: true);
+        if (great) Record(Seat(heir), text, force: true, clan: heir);
         NoteClan(heir, "clan_history_gentry_branch", text);
         NoteClan(clan, "clan_history_gentry_branch", text);
         return true;

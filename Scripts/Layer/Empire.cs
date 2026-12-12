@@ -17,6 +17,7 @@ using EmpireCraft.Scripts.Regimes.TemporaryFactions;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.EmpireLaw;
+using EmpireCraft.Scripts.GeneralSystems.Succession;
 using NCMS;
 using UnityEngine;
 using Random = System.Random;
@@ -2579,23 +2580,19 @@ public class Empire : MetaObject<EmpireData>
     }
 
     // fresh：挑中的嗣子是为这次承袭刚落成的(没封成要并回人口，见 PersonRef.Release)
-    private Actor FindPeerageDescendant(PersonalClanIdentity predecessor, Func<Actor, bool> isAvailable, out bool fresh)
+    // nearKinSteps：没有子孙时近支往上认几代(0 = 只传子孙)。找嗣的步骤见 HereditaryLine
+    private Actor FindPeerageDescendant(PersonalClanIdentity predecessor, Func<Actor, bool> isAvailable, out bool fresh,
+        int nearKinSteps = 0)
     {
         fresh = false;
         if (predecessor?._specificClan == null) return null;
         // 嗣子连虚拟族人一起按长幼排(纯净地图下多不在地图上；以前只认地图上的，支系承袭几乎总落空，爵位改由朝廷另封)：
         // 挑中虚拟族人才落成，落成后不合格的并回人口、往下再找
         var rejected = new HashSet<long>();
+        var line = new EmpirePeerageLine(this, predecessor, isAvailable, rejected, nearKinSteps);
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            PersonalClanIdentity found = PeerageSuccessionRules.FindDescendant(predecessor,
-                person => SpecificClanManager.getChildren(person).Select(item => item.Item2)
-                    .OrderBy(child => child.rank).ThenBy(child => child.id),
-                person => person.specific_clan_id == predecessor.specific_clan_id && person.is_main && person.IsHeirPriority(),
-                person => !rejected.Contains(person.id) && person.CanHeir(predecessor) &&
-                          (!person.is_virtual && isAvailable(person._actor) ||
-                           KinRoster.Virtual(person) && KinRoster.KingdomOf(person)?.GetEmpire() == this),
-                person => person.id);
+            PersonalClanIdentity found = line.FindHeir(predecessor, out _);
             if (found == null) return null;
             if (!found.is_virtual) return found._actor;
             Actor realized = KinRoster.RealizeFirst(new[] { found }, isAvailable, 1);
@@ -2607,6 +2604,25 @@ public class Empire : MetaObject<EmpireData>
             rejected.Add(found.id);
         }
         return null;
+    }
+
+    // 恩赏爵位没有子孙时，近支往上认几代
+    private const int HonoraryKinSteps = 2;
+
+    // 持爵之家绝嗣：爵除，名额空出来另封(用户 2026-12-12 定；以前一直给绝了嗣的人家留着，能封的爵位越来越少)
+    private void ReleaseHonoraryPeerage(string peerageKey, Actor holder)
+    {
+        data.honorary_peerage_holder_names.TryGetValue(peerageKey, out string name);
+        if (holder != null)
+        {
+            holder.GetOrCreate().honorary_peerage_key = "";
+            holder.GetOrCreate().honorary_peerage_empire_id = -1L;
+        }
+        data.honorary_peerage_holders.Remove(peerageKey);
+        data.honorary_peerage_holder_identities.Remove(peerageKey);
+        data.honorary_peerage_holder_names.Remove(peerageKey);
+        if (!string.IsNullOrEmpty(name))
+            this.RecordHistory(directContent: string.Format(LM.Get("honorary_peerage_lapsed"), name, LM.Get(peerageKey)));
     }
 
     private void ProcessHonoraryPeerageInheritance(Regime regime)
@@ -2651,8 +2667,12 @@ public class Empire : MetaObject<EmpireData>
                 continue;
             }
             Actor heir = FindPeerageDescendant(predecessor, a => a != null && !a.isRekt() && !a.IsRulerPerson() &&
-                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage() && !IsInnerPalace(a), out _);
-            if (heir == null) continue;
+                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage() && !IsInnerPalace(a), out _, HonoraryKinSteps);
+            if (heir == null)
+            {
+                if (LivingKinLine.Extinct(predecessor, HonoraryKinSteps)) ReleaseHonoraryPeerage(peerageKey, holder);
+                continue;
+            }
 
             if (holder != null)
             {
@@ -5685,6 +5705,8 @@ public class Empire : MetaObject<EmpireData>
     {
         Kingdom source = city?.kingdom;
         if (source == null || target == null || source == target || EnfeoffmentHelper.IsRealmCapital(city)) return false;
+        // 推恩分出来、改设郡县的城不再还给封国(见 CityPeerageSystem)
+        if (CityPeerageSystem.Of(city) != null && !target.IsAdministrativeKingdomType()) return false;
         if (source == CoreKingdom) return true;
         if (source.GetEmpire() != this || AncientWarfareCompatibility.Owns(source)) return false;
         // 郡国并行：郡的土地不能被分封出去
@@ -5897,13 +5919,28 @@ public class Empire : MetaObject<EmpireData>
     {
         region = scripted ? region?.Where(city => city != null).ToList() ?? new List<City>() : WithoutDeferred(region);
         if (region.Count == 0) return null;
-        Regime regime = CoreKingdom?.GetRegime();
-        // 政体没有行政区类型(比如还是分封制)时不建行政区，城市就留在王畿直辖；
-        // 施行了郡国并行的分封制可以设郡
-        if (regime == null || !(RegimeSupportsProvince(regime) || GraceEdictService.IsCommanderyKingdomActive(this) ||
-                                IsWesternCentralized()))
-            return null;
-        return CreateTerritorialPartition(region, title, regime, createAdministration: true, seat: seat);
+        if (!SupportsAdministration()) return null;
+        return CreateTerritorialPartition(region, title, CoreKingdom.GetRegime(), createAdministration: true, seat: seat);
+    }
+
+    // 设得了行政区的政体：有行政区类型的；施行了郡国并行的分封制可以设郡；西方中央集权。别的(比如还是分封制)城市就留在王畿直辖
+    public bool SupportsAdministration() => CoreKingdom?.GetRegime() is { } regime &&
+        (RegimeSupportsProvince(regime) || GraceEdictService.IsCommanderyKingdomActive(this) || IsWesternCentralized());
+
+    // 已收归核心王国的城改设郡县：这个法理已有行政区的并进最近的一处，没有的合起来新设。返回所归的行政区(留在直辖的返回 null)
+    public Kingdom SettleAdministration(List<City> region, KingdomTitle title)
+    {
+        List<Kingdom> existing = KingdomTitleRelationResolver.FindCurrentAdministrations(title).Where(IsValidTerritorialPartition).ToList();
+        var rest = new List<City>();
+        Kingdom joined = null;
+        foreach (City city in WithoutDeferred(region))
+        {
+            Kingdom target = SelectNearestPartition(city, existing);
+            if (target == null) rest.Add(city);
+            else city.joinAnotherKingdom(joined = target);
+        }
+        if (joined != null) EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(joined);
+        return rest.Count > 0 ? EstablishAdministrativeDivision(rest, title) ?? joined : joined;
     }
 
     private List<City> WithoutDeferred(List<City> region)

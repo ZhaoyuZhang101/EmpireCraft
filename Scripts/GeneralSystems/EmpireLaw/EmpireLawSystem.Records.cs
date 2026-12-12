@@ -85,6 +85,9 @@ public static partial class EmpireLawSystem
     {
         if (context == null || context.CaseRecorded || context.Kingdom == null) return;
         context.CaseRecorded = true;
+        // 削爵、降爵牵连到所持的世爵(见 GentrySystem.Peerage)
+        GentrySystem.OnSentenced(context);
+        CityPeerageSystem.OnSentenced(context);
         List<PunishmentLevel> applied = (context.AppliedPunishments ?? new List<PunishmentLevel>())
             .Where(p => p != PunishmentLevel.无罪).Distinct().ToList();
         if (context.RansomPaid > 0) context.Outcome = LawCaseOutcome.赎罪;

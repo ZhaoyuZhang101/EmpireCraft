@@ -419,7 +419,18 @@ def b_war(img):
         over(img, shade(ellipse([x - 9, BY + 21, x + 9, BY + 39]), BRASS, bevel=4))
 
 
-BADGES = {"plus": b_plus, "cross": b_cross, "arrow": b_arrow, "back": b_back, "up": b_up, "down": b_down, "minus": b_minus,
+def b_share(img):
+    """兼属：一枚两色圆环，半边骨白半边朱红(一块地两家都算)。"""
+    ring = sub(ellipse([BX - 44, BY - 44, BX + 44, BY + 44]), ellipse([BX - 14, BY - 14, BX + 14, BY + 14]))
+    over(img, shade(ring.filter(of.ImageFilter.MaxFilter(9)), LACQ, bevel=2, flat=True))
+    over(img, shade(ring, BONE, bevel=9, gloss=0.8))
+    right = rrect([BX, BY - 50, BX + 50, BY + 50], 0)
+    half = Image.fromarray(np.minimum(np.asarray(ring), np.asarray(right)))
+    over(img, shade(half, RED, bevel=6, gloss=0.4))
+
+
+# 角标含义(同一件事只用一种，入门窗口「按钮角标」页照此写)：plus 新建、arrow 归入、minus 移出、cross 撤销、up 提升、share 兼属、swap 互换
+BADGES = {"share": b_share, "plus": b_plus, "cross": b_cross, "arrow": b_arrow, "back": b_back, "up": b_up, "down": b_down, "minus": b_minus,
           "swap": b_swap, "check": b_check, "star": b_star, "alert": b_alert, "seal": b_seal, "war": b_war}
 
 
@@ -1197,6 +1208,16 @@ def obj_factory(img):
     over(img, shade(sub(gear, ellipse([174, 164, 198, 188])), BRASS, bevel=8, gloss=0.9))
 
 
+def obj_factories(img, count):
+    """厂区大小：一、二、三座厂房，后面的先画。"""
+    spots = {1: [(0.62, 108, 132)], 2: [(0.56, 166, 84), (0.56, 84, 150)],
+             3: [(0.5, 128, 64), (0.5, 66, 136), (0.5, 188, 122)]}[count]
+    for scale, cx, cy in spots:
+        one = np.zeros_like(img)
+        obj_factory(one)
+        over(img, np.asarray(inset(one, scale, cx, cy), dtype=img.dtype))
+
+
 def obj_houses(img):
     """居住区：一排三座民居，骨白墙、暗红坡顶、黑胡桃门窗。"""
     for x0, h, pal in ((24, 96, BONE), (92, 70, BONE), (164, 100, BONE)):
@@ -1327,6 +1348,7 @@ GODPOWERS = {
     "edification_layer": (obj_edification, None),
     "market_layer": (obj_market, None),
     "governance_layer": (obj_governance, None),
+    "gentry_layer": (obj_gentry, None),
     "zhou_conference": (obj_banners, "plus"),
     "zhou_bestow": (obj_ding, "up"),
     "zhou_advance": (obj_calendar, "arrow"),
@@ -1334,9 +1356,9 @@ GODPOWERS = {
     "empire_layer": (obj_title, "crown"),
     "flag_layer": (obj_flag_map, None),
     "flag_layer_labels": (obj_flag_map_plate, "cross"),
-    "create_empire": (obj_crown, "plus"),
+    "create_empire": (obj_crown, "arrow"),
     "empire_form": (obj_crown, "up"),
-    "remove_empire": (obj_crown, "cross"),
+    "remove_empire": (obj_crown, "minus"),
     "empire_list": (obj_list, None),
     "actor_create_kingdom": (obj_flag, "plus"),
     "territory_font": (obj_calligraphy, None),
@@ -1381,13 +1403,13 @@ def obj_lock(img):
 TOOLS = {
     "iconLock": (obj_lock, None),
     "iconToolTitleLayer": (obj_title, None),
-    "iconToolTitleCreate": (obj_title, "star"),
+    "iconToolTitleCreate": (obj_title, "plus"),
     "iconToolTitleAdd": (obj_title, "arrow"),
     "iconToolTitleRemove": (obj_title, "minus"),
-    "iconToolProvinceCreate": (obj_stamp, "star"),
+    "iconToolProvinceCreate": (obj_stamp, "plus"),
     "iconToolProvinceAdd": (obj_stamp, "arrow"),
     "iconToolProvinceRemove": (obj_stamp, "minus"),
-    "iconToolCoreCreate": (obj_seal, "star"),
+    "iconToolCoreCreate": (obj_seal, "plus"),
     "iconToolCoreAddTitle": (obj_seal, "arrow"),
     "iconToolCoreRemoveTitle": (obj_seal, "minus"),
     "iconToolCoreDestroy": (obj_seal, "cross"),
@@ -1395,10 +1417,10 @@ TOOLS = {
     "iconToolTianxiaJoin": (obj_ding, "arrow"),
     "iconToolTianxiaLeave": (obj_ding, "minus"),
     # 兼属(见 DeJureShareSystem)：一座城、一个王国法理、一个帝国法理另挂一个上级
-    "iconToolTitleShare": (obj_title, "plus"),
+    "iconToolTitleShare": (obj_title, "share"),
     "iconToolCoreLayer": (obj_seal, None),
-    "iconToolCoreShare": (obj_seal, "plus"),
-    "iconToolTianxiaShare": (obj_ding, "plus"),
+    "iconToolCoreShare": (obj_seal, "share"),
+    "iconToolTianxiaShare": (obj_ding, "share"),
     "iconNationLayer": (obj_heat_flag, None),
     # 指定圣地(见 HolyCityPower)
     "iconToolHolyCity": (obj_temple, "arrow"),
@@ -1735,10 +1757,10 @@ GODPOWERS.update({
     # 城貌：城池加互换角标(换成别的文化风格)
     "restyle_city": (obj_city, "swap"),
     "build_palace": (obj_palace, "up"),
-    # 小、中、大厂区
-    "factory_small": (obj_factory, "plus"),
-    "factory_medium": (obj_factory, "up"),
-    "factory_large": (obj_factory, "star"),
+    # 小、中、大厂区：一、二、三座厂房，角标都是新建
+    "factory_small": (lambda i: obj_factories(i, 1), "plus"),
+    "factory_medium": (lambda i: obj_factories(i, 2), "plus"),
+    "factory_large": (lambda i: obj_factories(i, 3), "plus"),
 })
 
 

@@ -18,13 +18,13 @@ public static class RemoveTitleButton
 
     private static bool title_remove_action(WorldTile pTile, string pPower)
     {
-        if (pTile.hasCity())
-        {
-            if (pTile.zone_city.hasTitle()) 
-            {
-                pTile.zone_city.GetTitle().removeCity(pTile.zone_city, byPlayer: true);
-            }
-        }
+        if (!pTile.hasCity()) return PowerTip.Fail("power_need_city");
+        City city = pTile.zone_city;
+        if (!city.hasTitle()) return PowerTip.Fail("remove_title_none", city.GetCityName());
+        var title = city.GetTitle();
+        string titleName = title.data.name;
+        title.removeCity(city, byPlayer: true);
+        PowerTip.Say("remove_title_done", city.GetCityName(), titleName);
         return true;
     }
 }

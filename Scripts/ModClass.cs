@@ -131,6 +131,10 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         using (FrameProfiler.Measure("后台·无人区")) EmpireCraft.Scripts.GeneralSystems.WildernessSystem.Tick();
         // 高原画笔：松手后给新画的高原铺外缘(暂停时也做)
         EmpireCraft.Scripts.GodPowers.PlateauPowers.Tick();
+        // 首次引导：地图右上角的「初识帝国」(见 GuideCard)
+#if !EC_SERVER
+        EmpireCraft.Scripts.UI.Guide.GuideCard.Tick();
+#endif
         // 上一帧网格超限的文字在这里删减(重建当中不能改字，见 TextOverflowGuardPatch)
         EmpireCraft.Scripts.GamePatches.TextOverflowGuardPatch.Tick();
         using (FrameProfiler.Measure("后台·图层诊断")) EmpireCraft.Scripts.GeneralSystems.LayerDiagnostics.Tick();

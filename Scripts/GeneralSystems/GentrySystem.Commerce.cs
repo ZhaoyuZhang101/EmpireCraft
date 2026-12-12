@@ -81,8 +81,8 @@ public static partial class GentrySystem
     }
 
     private static void NoteCauseLine(SpecificClan clan, string cause, string part, float delta) =>
-        NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_cause_line"), JunWang(clan), cause, part,
-            (delta >= 0f ? "+" : "−") + Mathf.Abs(delta).ToString("0")));
+        NoteClan(clan, TrendKey, string.Format(LM.Get("gentry_cause_line"), JunWang(clan), cause, part,
+            (delta >= 0f ? "+" : "−") + Mathf.Abs(delta).ToString("0")), routine: true);
 
     // 当场的事：门第直接涨落一截，记缘由
     private static void Jolt(SpecificClan clan, string causeKey, float delta, params object[] args)
@@ -91,7 +91,7 @@ public static partial class GentrySystem
         clan.gentry_pedigree = Mathf.Clamp(clan.gentry_pedigree + delta, 0f, 100f);
         // 门第大跌牵连所依附的派系(见 GentrySystem.Politics)
         if (delta <= -5f) Implicate(clan);
-        NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_event_line"), JunWang(clan),
+        NoteClan(clan, causeKey, string.Format(LM.Get("gentry_event_line"), JunWang(clan),
             string.Format(LM.Get(causeKey), args), (delta >= 0f ? "+" : "−") + Mathf.Abs(delta).ToString("0")));
     }
 
@@ -105,7 +105,7 @@ public static partial class GentrySystem
     public static void OnExamPassed(Actor actor, bool jinshi)
     {
         SpecificClan clan = actor?.GetSpecificClan();
-        if (clan == null || !clan.gentry) return;
+        if (!IsLanded(clan)) return;
         Jolt(clan, jinshi ? "gentry_cause_jinshi" : "gentry_cause_juren", jinshi ? 2f : 1f, actor.getName());
     }
 
@@ -118,7 +118,7 @@ public static partial class GentrySystem
             return;
         }
         SpecificClan clan = person.Identity?._specificClan;
-        if (clan == null || !clan.gentry) return;
+        if (!IsLanded(clan)) return;
         Jolt(clan, jinshi ? "gentry_cause_jinshi" : "gentry_cause_juren", jinshi ? 2f : 1f, person.Name);
     }
 
@@ -126,7 +126,7 @@ public static partial class GentrySystem
     public static void OnFortuneSeized(long clanId, string company, int seized)
     {
         SpecificClan clan = SpecificClanManager.Get(clanId);
-        if (clan == null || !clan.gentry) return;
+        if (!IsLanded(clan)) return;
         CompanySystem.RevokeContracts(clanId);
         Jolt(clan, "gentry_cause_seized", -Mathf.Min(10f, 3f + seized / 200f), company);
     }
@@ -135,7 +135,7 @@ public static partial class GentrySystem
     public static void OnFirmLost(long clanId, string company)
     {
         SpecificClan clan = SpecificClanManager.Get(clanId);
-        if (clan == null || !clan.gentry) return;
+        if (!IsLanded(clan)) return;
         Jolt(clan, "gentry_cause_bankrupt", -2f, company);
     }
 
@@ -147,7 +147,7 @@ public static partial class GentrySystem
     public static float BuyLandWith(long clanId, float money)
     {
         SpecificClan clan = SpecificClanManager.Get(clanId);
-        if (clan == null || !clan.gentry || money <= 0f || !CityPopulationSystem.AbstractPopulationEnabled) return 0f;
+        if (!IsLanded(clan) || money <= 0f || !CityPopulationSystem.AbstractPopulationEnabled) return 0f;
         City seat = Seat(clan);
         if (seat == null) return 0f;
         float price = LandEconomySystem.LandPrice(1f);
@@ -243,12 +243,14 @@ public static partial class GentrySystem
                 clan.gentry_kin *= 1f - SeatKinLoss;
                 Jolt(clan, "gentry_cause_seat_fell", -GentryRules.SeatFall, city.GetCityName(), conqueror.GetKingdomName());
                 int grade = Grade(clan.gentry_pedigree);
-                if (!foreign || refuge == null || UnityEngine.Random.value >= GentryRules.ExileChance(grade)) continue;
+                // 举族南渡的是世家，地方豪族留在本地
+                if (!clan.gentry || !foreign || refuge == null || UnityEngine.Random.value >= GentryRules.ExileChance(grade)) continue;
                 brought += TakeWealth(clan, GentryRules.ExileShare(grade));
                 clan.gentry_exile_city_id = refuge.data.id;
                 clan.gentry_exile_at = World.world.getCurWorldTime();
                 clan.gentry_patron_empire_id = home?.data?.id ?? -1L;
-                NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_exile_clan"), JunWang(clan), refuge.GetCityName()));
+                Mark(clan, home, "exile");
+                NoteClan(clan, "gentry_cause_exile", string.Format(LM.Get("gentry_exile_clan"), JunWang(clan), refuge.GetCityName()));
                 fled.Add(clan);
             }
             if (fled.Count == 0) return;
@@ -256,7 +258,7 @@ public static partial class GentrySystem
             home?.AddMandate(GentryRules.ExileMandate(fled.Count));
             string names = string.Join("、", fled.Take(3).Select(JunWang));
             Record(refuge, string.Format(Term("gentry_exile_history", seatLine), names, fled.Count, home?.GetEmpireFullName() ?? court.GetKingdomFullName(),
-                refuge.GetCityName(), brought), force: true);
+                refuge.GetCityName(), brought), force: true, clan: fled[0]);
         }
         catch (Exception exception)
         {
@@ -274,13 +276,20 @@ public static partial class GentrySystem
                 foreach (SpecificClan clan in SeatedIn(city))
                 {
                     int grade = Grade(clan.gentry_pedigree);
-                    if (UnityEngine.Random.value >= GentryRules.BackChance(grade)) continue;
+                    // 起兵所反的那一朝：离心的更肯出钱，亲附的少出
+                    CompanyRealm crown = RealmOf(CurrentBond(clan));
+                    if (crown?.Core == rebel) crown = null;
+                    float lean = crown == null ? 1f : GentryBondRules.RevoltFactor(Stance(clan, crown));
+                    if (UnityEngine.Random.value >= GentryRules.BackChance(grade) * lean) continue;
                     int money = TakeWealth(clan, GentryRules.BackShare(grade));
                     if (money > 0) rebel.AddMoney(money, TreasuryCategory.Other);
                     clan.gentry_backed_kingdom_id = rebel.data.id;
                     string text = string.Format(Term("gentry_back_history", clan), JunWang(clan), rebel.GetKingdomName(), money);
-                    NoteClan(clan, "clan_history_gentry_cause", text);
-                    Record(city, text);
+                    Mark(clan, crown, "backed_rebel");
+                    NoteClan(clan, "gentry_cause_backed", text);
+                    // 城已随起兵的一方去了：世家的上屏并进原朝史书，豪族的照旧
+                    if (clan.gentry && crown?.Core != null) Herald(clan, crown.Core, text);
+                    else Record(city, text);
                 }
         }
         catch (Exception exception)
@@ -297,6 +306,7 @@ public static partial class GentrySystem
         if (backed?.data != null && !backed.isRekt())
         {
             if (!backed.IsEmpire()) return;
+            Mark(clan, backed.GetEmpire(), "founding");
             Jolt(clan, "gentry_cause_backed_won", GentryRules.BackedWin, backed.GetKingdomName());
         }
         else Jolt(clan, "gentry_cause_backed_lost", -GentryRules.BackedLoss, "");
@@ -365,8 +375,8 @@ public static partial class GentrySystem
                 brideName = bride.getName();
             }
             string text = string.Format(LM.Get("gentry_intermarry_history"), JunWang(a), groomName, JunWang(b), brideName);
-            NoteClan(a, "clan_history_gentry_cause", text);
-            NoteClan(b, "clan_history_gentry_cause", text);
+            NoteClan(a, "gentry_cause_intermarry", text);
+            NoteClan(b, "gentry_cause_intermarry", text);
             Record(Seat(a), text);
             TiesYear = int.MinValue;
         }

@@ -18,10 +18,10 @@ public static class CreateTitleButton
 
     private static bool title_create_action(WorldTile pTile, string pPower)
     {
-        if (pTile.hasCity())
-        {
-            ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(pTile.zone_city);
-        }
+        if (!pTile.hasCity()) return PowerTip.Fail("power_need_city");
+        var title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(pTile.zone_city);
+        if (title == null) return PowerTip.Fail("create_title_failed", pTile.zone_city.GetCityName());
+        PowerTip.Say("create_title_done", pTile.zone_city.GetCityName(), title.data.name);
         return true;
     }
 }

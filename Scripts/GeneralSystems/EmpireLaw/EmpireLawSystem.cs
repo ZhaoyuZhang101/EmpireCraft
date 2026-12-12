@@ -1731,7 +1731,7 @@ public static partial class EmpireLawSystem
 
     private const string PeerageSnapshotMark = "peerages_";
 
-    private static PeeragesLevel SnapshotPeerage(string snapshot)
+    internal static PeeragesLevel SnapshotPeerage(string snapshot)
     {
         if (string.IsNullOrEmpty(snapshot)) return PeeragesLevel.peerages_6;
         int at = snapshot.LastIndexOf(PeerageSnapshotMark, StringComparison.Ordinal);
@@ -1741,7 +1741,7 @@ public static partial class EmpireLawSystem
     }
 
     // 族谱快照里的爵位改成 level(格式同 recordAllInfo："文化_peerages_N")；没记过、又改成无爵的不动。返回改了没有
-    private static bool SetSnapshotPeerage(PersonalClanIdentity identity, PeeragesLevel level)
+    internal static bool SetSnapshotPeerage(PersonalClanIdentity identity, PeeragesLevel level)
     {
         string snapshot = identity.PeeragesLevel ?? "";
         if (snapshot.Length == 0 && level == PeeragesLevel.peerages_6) return false;

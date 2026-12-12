@@ -1945,6 +1945,9 @@ public static class ActorExtension
                 ? PeeragesLevel.peerages_2
                 : PeeragesLevel.peerages_3);
         }
+        // 世家的世爵、以城为食邑的侯王(见 HeldPeerages)："清河侯"
+        if (!honorary && !a.HasVirtualEnfeoff() && !a.HasTitle() &&
+            EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.NameOf(a.GetPersonalIdentity()) is { Length: > 0 } house) return house;
         string suffix = LM.Get(string.IsNullOrWhiteSpace(peerageKey) ? "default_" + a.GetPeeragesLevel() : peerageKey) ?? "";
         string prefix = "";
         if (!honorary && a.HasVirtualEnfeoff())

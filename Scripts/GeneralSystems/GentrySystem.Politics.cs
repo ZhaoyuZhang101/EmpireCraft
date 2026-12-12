@@ -23,7 +23,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     大家族被抄、抑豪强、门第大跌、衰落时牵连所依附的派系(圣眷 -3、资本 -5)；
 //   · 拥立：议立新君廷议时大家族也拥立一人(外家、妻族是大家族的优先，幼主便于把持)，分量按中枢席位占比；
 //     拥立的人选得立，在朝的几家有拥立之功(门第 +4、朝廷关系 +10)，没立成朝廷关系 -5；
-//   · 神力：宗族窗口「拉拢」(族中一人补中枢空缺的官、朝廷关系 +3)、「打压」(贬斥族中在中枢的一人、门第 -3、牵连派系)。
+//   · 神力：宗族窗口「施加影响」(见 GentrySystem.Acts)，举荐与贬斥在这里。
 public static partial class GentrySystem
 {
     private const float ImplicateFavor = -3f, ImplicateCapital = -5f, EnthroneJolt = 4f;
@@ -33,31 +33,45 @@ public static partial class GentrySystem
         public int seats, gentrySeats;
         // 本族在中枢的人与官(按人：纯净地图下的数据官员没有实体)
         public readonly Dictionary<long, List<(PersonView person, string office)>> byClan = new();
+        // 不属哪家世家的豪族在中枢的人(不计入世家占比)
+        public readonly Dictionary<long, List<(PersonView person, string office)>> byLocal = new();
         public float Share => seats <= 0 ? 0f : gentrySeats / (float)seats;
     }
 
     private static readonly Dictionary<long, (double at, CourtPicture picture)> Pictures = new();
 
-    // 中枢席位里的大家族(一月一算)
-    public static CourtPicture Picture(Empire empire)
+    public static CourtPicture Picture(Empire empire) => Picture(CompanyRealm.Of(empire));
+
+    // 一朝的官位与任上的人：帝国是中枢各官；王国没有中枢，是各城城守
+    private static IEnumerable<(PersonView holder, string office)> Posts(CompanyRealm realm) => realm.IsEmpire
+        ? CourtSystem.CoreOfficeObjects(realm.Empire).Concat(CourtSystem.DivisionOfficeObjects(realm.Empire)).Distinct()
+            .Where(office => office != null).Select(office => (office.GetHolder(), office.GetName()))
+        : realm.Cities.Select(city => (city.LeaderPerson(), PostName(city)));
+
+    private static string PostName(City city) => city.GetCityName() + (city.GetOffice()?.GetName() ?? "");
+
+    // 官位里的大家族(一月一算)
+    public static CourtPicture Picture(CompanyRealm realm)
     {
         var picture = new CourtPicture();
-        if (empire?.data == null) return picture;
+        if (realm == null) return picture;
         double now = World.world.getCurWorldTime();
-        if (Pictures.TryGetValue(empire.data.id, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1) return cached.picture;
+        if (Pictures.TryGetValue(realm.Key, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1) return cached.picture;
         try
         {
-            foreach (OfficeObject office in CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)).Distinct())
+            // 任上的人按人认(纯净地图下的数据官员没有实体，宗族看族谱)
+            foreach ((PersonView holder, string office) in Posts(realm))
             {
-                // 任上的人按人认(纯净地图下的数据官员没有实体，宗族看族谱)
-                PersonView holder = office?.GetHolder() ?? default;
                 if (!holder.Alive) continue;
                 picture.seats++;
-                SpecificClan clan = holder.Identity?._specificClan;
-                if (clan == null || !clan.gentry) continue;
-                picture.gentrySeats++;
-                if (!picture.byClan.TryGetValue(clan.id, out var list)) picture.byClan[clan.id] = list = new List<(PersonView, string)>();
-                list.Add((holder, office.GetName()));
+                // 支脉的人也算世家的人(同源各支合算一家)
+                SpecificClan own = holder.Identity?._specificClan, clan = GreatHouse(own);
+                if (clan == null && !IsLanded(own)) continue;
+                if (clan != null) picture.gentrySeats++;
+                var map = clan != null ? picture.byClan : picture.byLocal;
+                clan ??= own;
+                if (!map.TryGetValue(clan.id, out var list)) map[clan.id] = list = new List<(PersonView, string)>();
+                list.Add((holder, office));
             }
         }
         catch (Exception exception)
@@ -65,7 +79,7 @@ public static partial class GentrySystem
             LogService.LogWarning($"[EmpireCraft][世家] 中枢席位统计失败: {exception.Message}");
         }
         if (Pictures.Count > 256) Pictures.Clear();
-        Pictures[empire.data.id] = (now, picture);
+        Pictures[realm.Key] = (now, picture);
         return picture;
     }
 
@@ -160,7 +174,7 @@ public static partial class GentrySystem
     // 大家族失势牵连所依附的派系
     private static void Implicate(SpecificClan clan)
     {
-        Empire empire = RealmOf(Seat(clan));
+        Empire empire = RealmOf(clan)?.Empire;
         FixedFaction faction = empire == null ? null : Faction(clan);
         if (faction == null) return;
         CourtSystem.AdjustFaction(empire, faction, "favor", ImplicateFavor);
@@ -213,8 +227,15 @@ public static partial class GentrySystem
             return;
         }
         ShiftFavor(empire, 10f);
-        foreach (SpecificClan clan in InCourt(empire).Take(3))
+        List<SpecificClan> backers = InCourt(empire).Take(3).ToList();
+        if (backers.Count == 0) return;
+        foreach (SpecificClan clan in backers)
+        {
+            Mark(clan, empire, "enthroned");
             Jolt(clan, "gentry_cause_enthroned", EnthroneJolt, council.candidates[backed].name);
+        }
+        Herald(backers[0], empire.CoreKingdom, string.Format(LM.Get("gentry_enthroned_history"),
+            string.Join("、", backers.Select(JunWang)), council.candidates[backed].name));
     }
 
     #endregion
@@ -236,36 +257,66 @@ public static partial class GentrySystem
 
     #endregion
 
-    #region 神力：拉拢、打压
+    #region 神力：举荐、贬斥
 
-    // 拉拢：族中一位成年在世的人补中枢空着的官(同捐纳补官，见 CompanySystem.GrantOffice)，朝廷关系 +3
+    // 王国里能给这一家的城：出缺的在前，其次郡望之城(城守不是自家、也不是王室的人，让出来)
+    private static IEnumerable<City> OpenCities(CompanyRealm realm, SpecificClan clan)
+    {
+        bool Yields(City city)
+        {
+            SpecificClan holder = city.LeaderPerson().Identity?._specificClan;
+            return (holder == null || holder.GetRootClan() != clan.GetRootClan()) && !IsRoyal(holder, realm);
+        }
+        City seat = Seat(clan);
+        return realm.Cities.Where(city => !city.HasLeaderPerson() || city == seat && Yields(city)).OrderBy(city => city.HasLeaderPerson());
+    }
+
+    private static bool AnyOpening(CompanyRealm realm, SpecificClan clan) =>
+        realm.IsEmpire ? PrivyPurse.VacantOffices(realm.Empire).Count > 0 : OpenCities(realm, clan).Any();
+
+    // 拉拢：族中一位成年在世的人补空着的官(同捐纳补官，见 CompanySystem.GrantOffice；帝国补中枢，王国补城守)，朝廷关系 +3
     public static string Court(SpecificClan clan)
     {
-        Empire empire = RealmOf(Seat(clan));
-        if (clan == null || !clan.gentry || empire?.data == null) return "gentry_act_not_gentry";
-        List<(int slot, OfficeObject office)> vacant = PrivyPurse.VacantOffices(empire);
+        CompanyRealm realm = RealmOf(clan);
+        if (!IsLanded(clan) || realm == null) return "gentry_act_not_gentry";
+        List<OfficeObject> vacant = realm.IsEmpire
+            ? PrivyPurse.VacantOffices(realm.Empire).Select(entry => entry.office).ToList()
+            : OpenCities(realm, clan).Select(CityLeaders.Seat).ToList();
         if (vacant.Count == 0) return "gentry_act_no_vacancy";
         // 纯净地图下没有实体的族人也能补(纯数据官员，见 OfficeObject.SetPerson)；有小人的模式只挑地图上的人
         foreach (PersonView person in clan.LivingPeople.Select(member => PersonView.Of(member))
-                     .Where(person => (person.Body != null || PureMapMode.Enabled && person.Virtual) && person.Adult && !person.InOffice))
-            foreach ((int _, OfficeObject office) in vacant)
+                     .Where(person => (person.Body != null || PureMapMode.Enabled && person.Virtual) && person.Adult && !person.InOffice &&
+                                      !KingdomRulers.IsRuler(person) && (realm.IsEmpire || FactionPeople.KingdomOf(person) == realm.Kingdom)))
+            foreach (OfficeObject office in vacant)
             {
                 if (office == null || !office.Accepts(person)) continue;
                 office.SetPerson(person);
                 if (office.GetHolder().Id != person.Id) continue;
-                ShiftFavor(empire, 3f);
-                Pictures.Remove(empire.data.id);
-                NoteClan(clan, "clan_history_gentry_cause", string.Format(LM.Get("gentry_courted_history"), JunWang(clan), person.Name, office.GetName()));
+                ShiftFavor(realm.Empire, 3f);
+                Pictures.Remove(realm.Key);
+                Mark(clan, realm, "appointed");
+                NoteClan(clan, "gentry_cause_courted", string.Format(LM.Get("gentry_courted_history"), JunWang(clan), person.Name,
+                    office.meta_object is City city ? PostName(city) : office.GetName()));
                 return null;
             }
         return "gentry_act_no_candidate";
     }
 
-    // 打压：贬斥族中在中枢的一人，门第 -3、朝廷关系 -3、牵连所依附的派系
+    // 打压：贬斥族中在中枢(王国是城守)的一人，门第 -3、朝廷关系 -3、牵连所依附的派系
     public static string Suppress(SpecificClan clan)
     {
-        Empire empire = RealmOf(Seat(clan));
-        if (clan == null || !clan.gentry || empire?.data == null) return "gentry_act_not_gentry";
+        CompanyRealm realm = RealmOf(clan);
+        if (!IsLanded(clan) || realm == null) return "gentry_act_not_gentry";
+        if (!realm.IsEmpire)
+        {
+            City led = realm.Cities.FirstOrDefault(city => city.LeaderPerson().Identity?._specificClan == clan);
+            if (led == null) return "gentry_act_none_in_court";
+            string governor = led.LeaderPerson().Name, post = PostName(led);
+            led.removeLeader();
+            NoteDemoted(clan, realm, governor, post);
+            return null;
+        }
+        Empire empire = realm.Empire;
         foreach (OfficeObject office in CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire)))
         {
             // 任上的人按人认(纯净地图下的数据官员没有实体)
@@ -274,13 +325,19 @@ public static partial class GentrySystem
             string name = holder.Name, title = office.GetName();
             if (holder.Body != null) office.RemoveActor();
             else office.ReleaseVirtualHolder();
-            ShiftFavor(empire, -3f);
-            Pictures.Remove(empire.data.id);
-            Implicate(clan);
-            Jolt(clan, "gentry_cause_suppressed", -3f, name, title);
+            NoteDemoted(clan, realm, name, title);
             return null;
         }
         return "gentry_act_none_in_court";
+    }
+
+    private static void NoteDemoted(SpecificClan clan, CompanyRealm realm, string name, string title)
+    {
+        ShiftFavor(realm.Empire, -3f);
+        Pictures.Remove(realm.Key);
+        Implicate(clan);
+        Mark(clan, realm, "demoted");
+        Jolt(clan, "gentry_cause_suppressed", -3f, name, title);
     }
 
     #endregion

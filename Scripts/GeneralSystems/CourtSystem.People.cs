@@ -49,7 +49,7 @@ public static partial class CourtSystem
         if (setter.Body != null) return GentrySystem.DraftBlockChance(empire, setter.Body, issue);
         if (!setter.Alive) return 0f;
         return GentryRules.DraftBlock(GentrySystem.Grip(empire), CourtDoctrine.GreatClansInterest(issue),
-            GentrySystem.IsGentry(FactionPeople.ClanOf(setter)));
+            GentrySystem.OfHouse(FactionPeople.ClanOf(setter)));
     }
 
     // 贪腐(弹劾的罪证，同 ActorExtension.CalcCorruptionValue)：有实体的照实体算；没有实体的按人物视图的特质算个人操守

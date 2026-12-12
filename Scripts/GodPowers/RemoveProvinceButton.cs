@@ -1,5 +1,6 @@
 ﻿using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
+using System.Linq;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GodPowers;
@@ -19,21 +20,17 @@ public static class RemoveProvinceButton
 
     private static bool province_remove_action(WorldTile pTile, string pPower)
     {
-        if (pTile.hasCity())
-        {
-            if (pTile.zone_city.hasKingdom())
-            {
-                Kingdom kingdom = pTile.zone_city.kingdom;
-                if (kingdom.IsInEmpire() && !kingdom.IsEmpire())
-                {
-                    foreach (var city in kingdom.cities)
-                    {
-                        city.joinAnotherKingdom(kingdom.GetEmpire().CoreKingdom);
-                    }
-                    return true;
-                }
-            }
-        }
-        return false;
+        if (!pTile.hasCity()) return PowerTip.Fail("power_need_city");
+        Kingdom kingdom = pTile.zone_city.kingdom;
+        if (kingdom == null || kingdom.isRekt() || !kingdom.IsInEmpire() || kingdom.IsEmpire())
+            return PowerTip.Fail("remove_province_not_member");
+        Kingdom core = kingdom.GetEmpire().CoreKingdom;
+        if (core == null || core.isRekt()) return PowerTip.Fail("remove_province_not_member");
+        string name = kingdom.GetKingdomName();
+        // 并城会改动 cities，先取一份；中央直辖在循环外定下，城并完本省就不在帝国里了
+        foreach (City city in kingdom.cities.ToList())
+            city.joinAnotherKingdom(core);
+        PowerTip.Say("remove_province_done", name, core.GetKingdomName());
+        return true;
     }
 }

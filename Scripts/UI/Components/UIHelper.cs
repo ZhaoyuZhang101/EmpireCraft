@@ -725,16 +725,22 @@ public static class UIHelper
         Image hit = viewObject.GetComponent<Image>();
         hit.color = new Color(0f, 0f, 0f, 0f);
         hit.raycastTarget = true;
-        var railObject = new GameObject("WideWindowRail", typeof(RectTransform), typeof(VerticalLayoutGroup),
-            typeof(ContentSizeFitter));
-        var rect = railObject.GetComponent<RectTransform>();
-        rect.SetParent(view, false);
+        AutoVertLayoutGroup rail = CreateColumn(view, "WideWindowRail", width);
+        viewObject.AddComponent<RailScroller>().Rail = (RectTransform)rail.transform;
+        return rail;
+    }
+
+    // 不随窗口滚动的一列(左栏、地图上的引导卡)：定宽、高度随内容，左上角对齐父物体
+    public static AutoVertLayoutGroup CreateColumn(Transform parent, string name, float width)
+    {
+        var columnObject = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        var rect = columnObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = Vector2.zero;
         rect.localScale = Vector3.one;
-        viewObject.AddComponent<RailScroller>().Rail = rect;
-        AutoVertLayoutGroup rail = railObject.AddComponent<AutoVertLayoutGroup>();
-        VerticalLayoutGroup layout = rail.layout;
+        AutoVertLayoutGroup column = columnObject.AddComponent<AutoVertLayoutGroup>();
+        VerticalLayoutGroup layout = column.layout;
         layout.childAlignment = TextAnchor.UpperLeft;
         layout.childControlHeight = false;
         layout.childControlWidth = false;
@@ -742,9 +748,9 @@ public static class UIHelper
         layout.childForceExpandWidth = false;
         layout.spacing = 4f;
         layout.padding = new RectOffset(0, 0, 0, 0);
-        FixPanelWidth(railObject.transform, width);
-        railObject.AddComponent<RailSettler>();
-        return rail;
+        FixPanelWidth(columnObject.transform, width);
+        columnObject.AddComponent<RailSettler>();
+        return column;
     }
 
     // 原版返回按钮(empty 窗口预制体的 BackButtonContainer，挂在窗口根上、居中)按 240×320 的窄窗摆在左上角外缘；

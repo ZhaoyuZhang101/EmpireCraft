@@ -176,6 +176,12 @@ public static class EmpireCraftTooltipLibrary
         });
         AddOrReplace(tl, new TooltipAsset
         {
+            id = EmpireCraft.Scripts.Layer.GentryMap.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = EmpireCraft.Scripts.Layer.GentryMap.ShowTooltip
+        });
+        AddOrReplace(tl, new TooltipAsset
+        {
             id = EmpireCraft.Scripts.Layer.GovernanceMap.TooltipType,
             prefab_id = "tooltips/tooltip_normal",
             callback = EmpireCraft.Scripts.Layer.GovernanceMap.ShowTooltip
@@ -739,6 +745,9 @@ public static class EmpireCraftTooltipLibrary
                 pTooltip.addLineText(fiefPrefix + "_claim", string.Format(LM.Get("fief_tip_claim_value"), fiefLord.GetKingdomName(), (int)Math.Ceiling(claimLeft)),
                     "#E9A85B", false, true, 21);
         }
+        // 食邑：封在这座城的侯、王(见 CityPeerageSystem)
+        if (CityPeerageSystem.Of(city) is { } peerage)
+            pTooltip.addLineText("city_peerage_tip", $"{CityPeerageSystem.Name(peerage, city)} {peerage.holder_name}", "#FFBF33", false, true, 21);
         // 兼属：这座城兼属的王国法理、另算进的帝国法理与天下(见 DeJureShareSystem)
         List<KingdomTitle> sharedTitles = DeJureShareSystem.SharedTitles(city);
         if (sharedTitles.Count > 0)
@@ -1166,6 +1175,8 @@ public static class EmpireCraftTooltipLibrary
             string peerage = actor.GetPeerageDisplayName();
             if (!string.IsNullOrWhiteSpace(peerage)) return peerage;
         }
+        string house = EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.NameOf(identity);
+        if (house.Length > 0) return house;
         if (string.IsNullOrWhiteSpace(identity?.PeeragesLevel)) return "";
         return TranslateHelper.PeerageName(identity.PeeragesLevel);
     }

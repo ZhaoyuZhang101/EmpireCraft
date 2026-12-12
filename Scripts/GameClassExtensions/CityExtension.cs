@@ -99,6 +99,9 @@ public static class CityExtension
         public string county_owner_name = "";
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
+        // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空
+        public EmpireCraft.Scripts.Data.CityPeerage peerage;
+        public bool ShouldSerializepeerage() => peerage != null;
         // 那次是在统一战争里打下的(不算"一代人侵占"的数，见 AdministrativeControlSystem.GenerationConquests)
         public bool conquered_unification;
         // 那次是从反叛本帝国的叛军手里收复的(不算"一代人侵占"，根源没消也不放作羁縻都司，见 AdministrativeControlSystem.RootCauseResolved)

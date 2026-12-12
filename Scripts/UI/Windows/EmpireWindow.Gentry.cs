@@ -35,7 +35,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                                                                       actor.IsOnOffice() && actor.id != _empire.EmperorPerson.Id).ToList();
             int fromGentry = officials.Count(GentrySystem.IsGentry);
             float officialShare = officials.Count == 0 ? 0f : fromGentry / (float)officials.Count;
-            var page = BeginPage(GentrySystem.Term("empire_gentry", _empire), string.Format(LM.Get("gentry_chip"), clans.Count));
+            var page = BeginPage(GentrySystem.Term("empire_gentry", _empire), string.Format(LM.Get("gentry_chip_local"), clans.Count, GentrySystem.LocalCount(_empire)));
             page.AddKpiRow(MainWidth,
                 (LM.Get("gentry_kpi_count"), clans.Count.ToString(), WideKit.Gold),
                 (LM.Get("gentry_kpi_first"), clans.Count(clan => GentrySystem.Grade(clan.gentry_pedigree) == 1).ToString(), WideKit.Orange),
@@ -68,6 +68,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 table.AddTextIntoVertLayout(string.Format(LM.Get("gentry_table_more"), stats.Count - GentryRows).ColorString(WideKit.Muted),
                     true, TextAnchor.MiddleLeft, new Vector2(MainWidth - 12f, 10f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
 
+            AddGentryPeerages(page, clans);
             AddGentryLegs(page, clans);
             AddGentryCauses(page, clans);
             page.AddTextIntoVertLayout(LM.Get("gentry_rules_hint").ColorString(WideKit.Muted), true, TextAnchor.UpperLeft,
@@ -77,6 +78,23 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 官·田·商相连、兴衰与天下(见 GentrySystem.Commerce)
             page.AddParagraph(MainWidth, LM.Get("gentry_rules_hint_trade"), 6, WideKit.Muted);
             StartCoroutine(RefreshScrollLayout(resetToTop: true));
+        }
+
+        // 世爵：爵名、持爵人、传了几代(见 GentrySystem.Peerage)；点一行看那一家的世系表
+        private void AddGentryPeerages(AutoVertLayoutGroup page, List<SpecificClan> clans)
+        {
+            List<SpecificClan> held = clans.Where(GentrySystem.HoldsPeerage).OrderBy(clan => clan.house.peerage.step)
+                .ThenByDescending(clan => clan.gentry_pedigree).ToList();
+            var card = page.BeginCard(MainWidth, "gentry_peerage_card", WideKit.Gold, held.Count.ToString(), "TabGentry");
+            for (int i = 0; i < held.Count; i++)
+            {
+                SpecificClan target = held[i];
+                card.AddValueRow(MainWidth, i, GentrySystem.JunWang(target),
+                    string.Format(LM.Get(target.house.peerage.perpetual ? "gentry_peerage_row_perpetual" : "gentry_peerage_row"),
+                        GentrySystem.PeerageName(target), GentrySystem.HeadOf(target)?.name, target.house.peerage.generation),
+                    target.house.peerage.step <= 4 ? WideKit.Orange : WideKit.Gold, () => GentryLineageWindow.Open(target));
+            }
+            card.AddParagraph(MainWidth, LM.Get("gentry_peerage_hint"), 6, WideKit.Muted);
         }
 
         // 名录一行：族人(族众与谱上在世的取大)、在任官员(含城主)、爵位与头衔、田产(各城所占分数之和)
@@ -113,7 +131,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 议程官按人认(纯净地图下多半没有实体，宗族看族谱)
             PersonView setter = CourtSystem.AgendaSetterPerson(empire);
             bool setterGentry = setter.Alive && (setter.Body != null ? GentrySystem.IsGentry(setter.Body)
-                : GentrySystem.IsGentry(EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(setter)));
+                : GentrySystem.OfHouse(EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(setter)));
             string setterText = !setter.Alive ? "—" : setter.Name + (setterGentry ? LM.Get("gentry_setter_gentry") : "");
             card.AddMetricRow(MainWidth,
                 (LM.Get("gentry_court_seats"), $"{picture.gentrySeats}/{picture.seats}", levelHex),
@@ -188,7 +206,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private static void AddGentryCauses(AutoVertLayoutGroup page, List<SpecificClan> clans)
         {
             var notes = clans.SelectMany(clan => (clan.clan_history ?? new List<PersonalHistoryRecord>())
-                    .Where(record => record != null && record.event_key == "clan_history_gentry_cause").Select(record => (clan, record)))
+                    .Where(record => GentrySystem.IsCause(record)).Select(record => (clan, record)))
                 .OrderByDescending(entry => entry.record.timestamp).Take(8).ToList();
             if (notes.Count == 0) return;
             var card = page.BeginCard(MainWidth, "gentry_causes_title", WideKit.Gold, LM.Get("gentry_causes_hint"), "TabGentry");
@@ -210,7 +228,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         // 立场(亲附、中立、离心)，筑了坞堡的标出
         private (string, string) StanceCell(SpecificClan clan)
         {
-            int stance = GentrySystem.Stance(clan, _empire);
+            int stance = GentrySystem.Stance(clan, CompanyRealm.Of(_empire));
             string text = LM.Get(stance > 0 ? "gentry_stance_loyal" : stance < 0 ? "gentry_stance_estranged" : "gentry_stance_neutral");
             City seat = GentrySystem.Seat(clan);
             if (seat != null && GentrySystem.FortressOf(seat) == clan) text += "·" + LM.Get("gentry_fortress_mark");

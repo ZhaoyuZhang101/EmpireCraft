@@ -81,13 +81,19 @@ public static partial class GentrySystem
         Ruling.Clear();
         Recorded.Clear();
         Registry.Clear();
+        Facts.Clear();
+        Regards.Clear();
+        Seated.Clear();
+        _seatedAt = -1d;
+        ResetHouses();
     }
 
     #region 查询
 
     public static bool IsGentry(SpecificClan clan) => clan != null && clan.gentry;
 
-    public static bool IsGentry(Actor actor) => IsGentry(actor?.GetSpecificClan());
+    // 世家子弟：同源支脉的也算(见 GreatHouse)
+    public static bool IsGentry(Actor actor) => OfHouse(actor?.GetSpecificClan());
 
     public static float Pedigree(SpecificClan clan) => clan?.gentry_pedigree ?? 0f;
 
@@ -156,12 +162,12 @@ public static partial class GentrySystem
         return null;
     }
 
-    // 郡望在这座城的世家(公司挑东家用，见 CompanySystem.PickOwner)
+    // 郡望在这座城的世家与豪族(公司挑东家用，见 CompanySystem.PickOwner)
     public static List<SpecificClan> SeatedIn(City city)
     {
         if (city?.data == null) return new List<SpecificClan>();
         long id = city.data.id;
-        return SpecificClanManager._specificClans.Where(clan => clan != null && clan.gentry && clan.Count > 0 && clan.gentry_seat_city_id == id).ToList();
+        return SpecificClanManager._specificClans.Where(clan => IsLanded(clan) && clan.Count > 0 && clan.gentry_seat_city_id == id).ToList();
     }
 
     // 郡望在本帝国的世家，门第从高到低
@@ -169,11 +175,12 @@ public static partial class GentrySystem
     {
         if (empire?.data == null) return new List<SpecificClan>();
         return SpecificClanManager._specificClans
-            .Where(clan => clan != null && clan.gentry && clan.Count > 0 && RealmOf(Seat(clan)) == empire)
+            .Where(clan => clan != null && clan.gentry && clan.Count > 0 && EmpireOf(Seat(clan)) == empire)
             .OrderByDescending(clan => clan.gentry_pedigree).ToList();
     }
 
-    private static Empire RealmOf(City city)
+    // 只认帝国(中枢、选官、正统这些帝国朝廷的事用)；独立王国也算的见 RealmOf
+    private static Empire EmpireOf(City city)
     {
         Kingdom kingdom = city?.kingdom;
         if (kingdom == null || kingdom.isRekt()) return null;
@@ -246,7 +253,7 @@ public static partial class GentrySystem
             .Select(office => office?.GetHolder().Identity?._specificClan?.id ?? -1L).Where(id => id >= 0));
         return SpecificClanManager._specificClans.Where(clan => clan != null && !clan.gentry && clan.Count > 0 &&
                                                                 (court.Contains(clan.id) ||
-                                                                 clan.gentry_pedigree >= RisingFrom && RealmOf(Seat(clan)) == empire))
+                                                                 clan.gentry_pedigree >= RisingFrom && EmpireOf(Seat(clan)) == empire))
             .OrderByDescending(clan => clan.gentry_pedigree);
     }
 
@@ -417,11 +424,13 @@ public static partial class GentrySystem
         if (_lastMonth >= 0d && now >= _lastMonth && Date.getMonthsSince(_lastMonth) < 1) return;
         _lastMonth = now;
         if (!CorpsSystem.Enabled) return;
+        // 同城几家合成一条消息
+        var mustered = new Dictionary<City, List<(SpecificClan clan, int raised)>>();
         foreach (long id in GentryIds)
         {
             SpecificClan clan = SpecificClanManager.Get(id);
             City seat = Seat(clan);
-            if (clan == null || !clan.gentry || seat?.kingdom == null || !Threatened(seat)) continue;
+            if (!IsLanded(clan) || seat?.kingdom == null || !Threatened(seat)) continue;
             if (clan.gentry_retainers_at >= 0d && now >= clan.gentry_retainers_at &&
                 Date.getYearsSince(clan.gentry_retainers_at) < RetainerCooldownYears) continue;
             float before = CityPopulationSystem.GetBackgroundTotal(seat);
@@ -432,7 +441,21 @@ public static partial class GentrySystem
             int raised = Mathf.Max(0, Mathf.RoundToInt(before - CityPopulationSystem.GetBackgroundTotal(seat)));
             if (raised <= 0) continue;
             clan.gentry_retainers_at = now;
-            Record(seat, string.Format(LM.Get("gentry_retainers_history"), JunWang(clan), raised, seat.GetCityName()), force: true);
+            if (!mustered.TryGetValue(seat, out var list)) mustered[seat] = list = new List<(SpecificClan clan, int raised)>();
+            list.Add((clan, raised));
+            if (raised >= MusterNoteMen && clan.clan_history?.Any(record => record.event_key == "gentry_cause_retainers" &&
+                    Date.getYearsSince(record.timestamp) < MusterNoteYears) != true)
+                NoteClan(clan, "gentry_cause_retainers", string.Format(LM.Get("gentry_retainers_history"), JunWang(clan), raised, seat.GetCityName(), Standing(clan)));
+        }
+        foreach (KeyValuePair<City, List<(SpecificClan clan, int raised)>> pair in mustered)
+        {
+            SpecificClan first = pair.Value.OrderByDescending(entry => entry.raised).First().clan;
+            int total = pair.Value.Sum(entry => entry.raised);
+            if (!NoteMuster(pair.Key, total)) continue;
+            Record(pair.Key, pair.Value.Count == 1
+                ? string.Format(LM.Get("gentry_retainers_history"), JunWang(first), total, pair.Key.GetCityName(), Standing(first))
+                : string.Format(LM.Get("gentry_retainers_many_history"), JunWang(first), total, pair.Key.GetCityName(), Standing(first),
+                    pair.Value.Count), force: true, clan: first);
         }
     }
 
@@ -451,6 +474,7 @@ public static partial class GentrySystem
         if (SecessionGate.Forbids()) return false;
         if (seat?.kingdom == null || seat.kingdom.capital == seat) return false;
         Kingdom former = seat.kingdom;
+        CompanyRealm lost = CompanyRealm.Of(seat);
         List<PersonalClanIdentity> living = clan.LivingPeople;
         Actor head = living.Where(person => !person.is_virtual).Select(person => person._actor)
             .Where(actor => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && actor.city == seat &&
@@ -473,21 +497,26 @@ public static partial class GentrySystem
         Kingdom own = KingdomFounding.Found(seat, chief,
             fit: actor => actor.isAlive() && actor.isAdult() && !actor.IsRulerPerson());
         if (own == null) return false;
-        Record(seat, string.Format(LM.Get(key), JunWang(clan), seat.GetCityName(), former.GetKingdomName()), force: true);
+        // 这时城已不属原朝：史书、提示都归原朝
+        string text = string.Format(LM.Get(key), JunWang(clan), seat.GetCityName(), former.GetKingdomName());
+        Mark(clan, lost, "autonomy");
+        NoteClan(clan, "gentry_cause_autonomy", text);
+        LogService.LogInfo("[EmpireCraft][世家] " + text);
+        Herald(clan, lost?.Core ?? former, text);
         return true;
     }
 
-    // 乱世里的强宗：每年(Assess)。筑了坞堡的丙等也算强宗、机会加倍；朝廷与世家交恶(关系 FavorLow 以下)机会再加倍
+    // 乱世里的强宗：每年(Assess)。筑了坞堡的丙等也算强宗、机会加倍；离心的机会再加倍，亲附的减半
     private static void TryAutonomy(SpecificClan clan, City seat)
     {
         bool fortress = HasFortress(seat);
         if (Grade(clan.gentry_pedigree) > (fortress ? 3 : 2) || seat?.kingdom == null || seat.kingdom.capital == seat ||
             !seat.kingdom.hasEnemies())
             return;
-        Empire realm = RealmOf(seat);
+        Empire realm = EmpireOf(seat);
         bool weak = realm == null ? !seat.kingdom.HasRulerPerson()
             : realm.Mandate <= AutonomyMandate || !realm.HasEmperorPerson();
-        float chance = AutonomyChance * (fortress ? 2f : 1f) * (realm != null && Favor(realm) <= FavorLow ? 2f : 1f);
+        float chance = AutonomyChance * (fortress ? 2f : 1f) * GentryBondRules.RevoltFactor(Stance(clan, RealmOf(clan)));
         if (!weak || UnityEngine.Random.value >= chance) return;
         Autonomy(clan, seat, "gentry_autonomy_history");
     }
@@ -594,11 +623,13 @@ public static partial class GentrySystem
             if (office > 0)
             {
                 clan.gentry_pedigree = Mathf.Min(100f, clan.gentry_pedigree + 5f * Mathf.Min(3, office));
+                Mark(clan, empire, "register_up");
                 raised++;
             }
             else
             {
                 clan.gentry_pedigree = Mathf.Max(0f, clan.gentry_pedigree - 15f);
+                Mark(clan, empire, "register_down");
                 lowered++;
             }
         }
@@ -619,25 +650,7 @@ public static partial class GentrySystem
         if (empire?.data == null || empire.CoreKingdom == null) return (0, 0);
         empire.data.gentry_curbed_at = World.world.getCurWorldTime();
         List<SpecificClan> targets = Of(empire).Take(CurbClans).ToList();
-        int money = targets.Sum(clan => CurbMoneyPerClan + Mathf.RoundToInt(clan.gentry_kin * KinCurbMoney));
-        foreach (SpecificClan clan in targets)
-        {
-            string key = $"s:{clan.id}";
-            foreach (City city in World.world.cities.list)
-            {
-                if (city?.data == null || city.isRekt()) continue;
-                Dictionary<string, float> shares = city.GetOrCreate().household_land_shares;
-                if (shares != null && shares.TryGetValue(key, out float share) && share > 0f) shares[key] = share * 0.5f;
-            }
-            clan.gentry_pedigree = Mathf.Max(0f, clan.gentry_pedigree - 10f);
-            clan.gentry_kin *= 1f - KinCurbLoss;
-            // 庄园积蓄抄一半入国库、承办的官办厂收回(见 GentrySystem.Commerce)
-            int seizedPurse = Mathf.FloorToInt(Mathf.Max(0f, clan.gentry_purse) * 0.5f);
-            clan.gentry_purse -= seizedPurse;
-            money += seizedPurse;
-            CompanySystem.RevokeContracts(clan.id);
-            Implicate(clan);
-        }
+        int money = targets.Sum(clan => SeizeEstate(clan, CompanyRealm.Of(empire)));
         if (money > 0) empire.CoreKingdom.AddMoney(money, TreasuryCategory.RecoveredFunds);
         ShiftFavor(empire, FavorCurb);
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Noble, 6f);
@@ -647,6 +660,26 @@ public static partial class GentrySystem
             empire.RecordHistory(directContent: string.Format(LM.Get("gentry_curb_history"), empire.GetEmpireFullName(),
                 string.Join("、", targets.Select(JunWang))));
         return (targets.Count, money);
+    }
+
+    // 抄没一家：田产减半、族众折三成、积蓄抄一半、承办的官办厂收回，门第 -10(牵连依附的派系，见 Jolt)；返回该入国库的钱
+    private static int SeizeEstate(SpecificClan clan, CompanyRealm realm)
+    {
+        string key = $"s:{clan.id}";
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            Dictionary<string, float> shares = city.GetOrCreate().household_land_shares;
+            if (shares != null && shares.TryGetValue(key, out float share) && share > 0f) shares[key] = share * 0.5f;
+        }
+        int money = CurbMoneyPerClan + Mathf.RoundToInt(clan.gentry_kin * KinCurbMoney);
+        clan.gentry_kin *= 1f - KinCurbLoss;
+        int seizedPurse = Mathf.FloorToInt(Mathf.Max(0f, clan.gentry_purse) * 0.5f);
+        clan.gentry_purse -= seizedPurse;
+        CompanySystem.RevokeContracts(clan.id);
+        if (Mark(clan, realm, "seized") is { } bond) bond.seizures++;
+        Jolt(clan, "gentry_cause_curbed", -10f, realm.ShortName);
+        return money + seizedPurse;
     }
 
     #endregion
@@ -660,7 +693,7 @@ public static partial class GentrySystem
         Monthly();
         if (Queue.Active)
         {
-            Queue.Tick();
+            if (Queue.Tick()) FinishPass();
             return;
         }
         double now = World.world.getCurWorldTime();
@@ -668,20 +701,28 @@ public static partial class GentrySystem
         if (SpecificClanManager._specificClans.Count == 0) return;
         _lastPass = now;
         GentryIds.Clear();
-        GentryIds.AddRange(SpecificClanManager._specificClans.Where(clan => clan != null && clan.gentry).Select(clan => clan.id));
+        GentryIds.AddRange(SpecificClanManager._specificClans.Where(IsLanded).Select(clan => clan.id));
         BuildLand();
         BuildRuling();
         SeedScenario();
         Recorded.Clear();
+        Facts.Clear();
         BuildFortresses();
         YearlyCourt();
         // 天下最富的几家跨国联姻(见 GentrySystem.Commerce)
         Intermarry();
         // 已绝嗣的世家也要评：本宗凋尽由支脉承嗣或除名(以前只排没绝的宗族，绝了的世家一直挂在名录上，
         // 玩家 10-30 反馈"经常 0 族人挂空在榜上")
-        Queue.Start(SpecificClanManager._specificClans.Where(clan => clan != null && (clan.extinct_since < 0d || clan.gentry))
+        Queue.Start(SpecificClanManager._specificClans.Where(clan => clan != null && (clan.extinct_since < 0d || IsLanded(clan)))
             .Select(clan => clan.id).ToList());
-        Queue.Tick();
+        if (Queue.Tick()) FinishPass();
+    }
+
+    // 各族门第都评完：合起同源各支定世家(见 GentrySystem.Grades)，再办宗子承袭与世爵(见 GentrySystem.House、GentrySystem.Peerage)
+    private static void FinishPass()
+    {
+        RankHouses();
+        TendHouses();
     }
 
     // 各宗族的私田：合计占地(按城的分数加总)、占地最多的城
@@ -700,7 +741,7 @@ public static partial class GentrySystem
                     !long.TryParse(pair.Key.Substring(2), out long clanId)) continue;
                 // 荫户：世家在这座城的田产(份额是百分数)
                 SpecificClan owner = SpecificClanManager.Get(clanId);
-                if (owner != null && owner.gentry)
+                if (IsLanded(owner))
                 {
                     Sheltered.TryGetValue(city.data.id, out float sheltered);
                     Sheltered[city.data.id] = sheltered + pair.Value / 100f * ShelterPerShare * owner.gentry_pedigree / 100f;
@@ -716,7 +757,7 @@ public static partial class GentrySystem
         foreach (long id in GentryIds)
         {
             SpecificClan clan = SpecificClanManager.Get(id);
-            City seat = clan?.gentry == true && clan.gentry_kin > 0f ? Seat(clan) : null;
+            City seat = IsLanded(clan) && clan.gentry_kin > 0f ? Seat(clan) : null;
             if (seat == null) continue;
             float people = CityPopulationSystem.GetBackgroundTotal(seat);
             float extra = ShelterOf(clan, seat, people) - SeatLand(clan, seat) / 100f * ShelterPerShare * clan.gentry_pedigree / 100f;
@@ -746,23 +787,24 @@ public static partial class GentrySystem
         City seat = living.Count == 0 ? null : FindSeat(clan, living);
         if (living.Count == 0 || Ruling.Contains(clan) || !Eligible(seat))
         {
-            if (clan.gentry && living.Count == 0)
+            if (IsLanded(clan) && living.Count == 0)
             {
                 // 族众还在：族中远支记一人入谱为宗子(见 GentrySystem.Kin)
                 if (Revive(clan)) return;
                 // 旧档里早已绝嗣、一直没除名的：悄悄除名，不再补记史书
                 if (clan.extinct_since >= 0d && World.world.getCurWorldTime() >= clan.extinct_since &&
-                    Date.getYearsSince(clan.extinct_since) >= 2) clan.gentry = false;
+                    Date.getYearsSince(clan.extinct_since) >= 2) clan.gentry = clan.gentry_local = false;
                 // 本宗凋尽：最大的一支承嗣，门第、郡望归之(见 GentrySystem.Lineage)
                 else if (!BranchSucceeds(clan)) Decline(clan, extinct: true);
             }
-            else if (clan.gentry) clan.gentry = false;
+            else clan.gentry = clan.gentry_local = false;
             UpdateKin(clan, null, living.Count);
             return;
         }
-        // 世家无男丁可承：从支脉或族中过继一人(见 GentrySystem.Lineage)
-        if (clan.gentry) TryAdopt(clan, living);
+        // 无男丁可承：从支脉或族中过继一人(见 GentrySystem.Lineage)
+        if (IsLanded(clan)) TryAdopt(clan, living);
         clan.gentry_seat_city_id = seat.data.id;
+        Observe(clan, living);
         float target = Target(clan, living, seat, out float[] parts);
         if (!clan.gentry_assessed)
         {
@@ -770,8 +812,8 @@ public static partial class GentrySystem
             clan.gentry_assessed = true;
             clan.gentry_pedigree = target;
             clan.gentry_parts = parts.ToList();
-            clan.gentry = target >= EnterAt;
-            if (clan.gentry) clan.gentry_since = World.world.getCurWorldTime();
+            clan.gentry_local = target >= EnterAt;
+            clan.gentry_revision = HouseRevision;
             NoteTrend(clan);
             UpdateKin(clan, seat, living.Count);
             return;
@@ -784,20 +826,19 @@ public static partial class GentrySystem
         pedigree += (target - pedigree) * (target > pedigree ? RiseRate : fall);
         clan.gentry_pedigree = Mathf.Clamp(pedigree, 0f, 100f);
         NoteTrend(clan);
-        if (!clan.gentry && clan.gentry_pedigree >= EnterAt)
+        if (!IsLanded(clan) && clan.gentry_pedigree >= EnterAt)
         {
-            clan.gentry = true;
-            clan.gentry_since = World.world.getCurWorldTime();
-            string rise = string.Format(Term("gentry_rise_history", clan), JunWang(clan), GradeName(clan));
-            Record(seat, rise);
-            NoteClan(clan, "clan_history_gentry_rise", rise);
-            clan.gentry_noted_grade = Grade(clan.gentry_pedigree);
+            // 先是一方豪族；够不够世家等各族评完再合起同源各支来定(见 RankHouses)
+            clan.gentry_local = true;
+            clan.gentry_revision = HouseRevision;
+            NoteClan(clan, "clan_history_gentry_rise", string.Format(Term("gentry_local_rise", clan), JunWang(clan)));
         }
-        else if (clan.gentry && clan.gentry_pedigree < LeaveAt) Decline(clan, extinct: false);
+        else if (IsLanded(clan) && clan.gentry_pedigree < LeaveAt) Decline(clan, extinct: false);
         else if (clan.gentry) NoteGrade(clan);
         // 族众长落、兼并郡望的田(见 GentrySystem.Kin)
         UpdateKin(clan, seat, living.Count);
-        if (clan.gentry)
+        TendBond(clan, seat);
+        if (IsLanded(clan))
         {
             Annex(clan, seat);
             // 庄园收租、开作坊商号、置田(见 GentrySystem.Commerce)
@@ -810,6 +851,13 @@ public static partial class GentrySystem
     private static void Decline(SpecificClan clan, bool extinct)
     {
         string name = JunWang(clan);
+        if (!clan.gentry)
+        {
+            // 豪族没落只记家史，不上国史
+            clan.gentry_local = false;
+            NoteClan(clan, "clan_history_gentry_decline", string.Format(LM.Get(extinct ? "gentry_local_extinct" : "gentry_local_decline"), name));
+            return;
+        }
         // 衰落牵连所依附的派系(见 GentrySystem.Politics)
         if (!extinct) Implicate(clan);
         City seat = Seat(clan);
@@ -819,7 +867,7 @@ public static partial class GentrySystem
         NoteClan(clan, "clan_history_gentry_decline", text);
     }
 
-    private const int TrendYears = 80, ClanHistoryCap = 40;
+    private const int TrendYears = 80;
     // 门第走势只给世家与够得着世家的(门第 20 以上)记，跌到 20 以下再记一笔就停，免得每个寒门都存八十年
     public const float TrendFloor = 20f;
     private const float GradeMargin = 2f;
@@ -867,18 +915,6 @@ public static partial class GentrySystem
         }
     }
 
-    // 宗族大事记一条(宗族窗口大事记用)
-    private static void NoteClan(SpecificClan clan, string key, string content)
-    {
-        clan.clan_history ??= new List<PersonalHistoryRecord>();
-        clan.clan_history.Add(new PersonalHistoryRecord
-        {
-            timestamp = World.world.getCurWorldTime(), date = Date.getDate(World.world.getCurWorldTime()),
-            content = content, event_key = key, major = true
-        });
-        if (clan.clan_history.Count > ClanHistoryCap) clan.clan_history.RemoveAt(0);
-    }
-
     // 郡望：南渡寄居的城(见 GentrySystem.Commerce)；田产最多的城；没有田产按祖籍；再没有按族人最多的城
     private static City FindSeat(SpecificClan clan, List<PersonalClanIdentity> living)
     {
@@ -924,14 +960,18 @@ public static partial class GentrySystem
             SpecificClan spouse = person.lover.identity > 0 ? SpecificClanManager.getPerson(person.lover.identity)?._specificClan : null;
             if (spouse != null && spouse != clan && (spouse.gentry || Ruling.Contains(spouse))) marriage += 2f;
         }
+        // 世爵(见 GentrySystem.Peerage)：公 12 ~ 伯 2
+        if (HoldsPeerage(clan)) office += 2f * (GentryHouseRules.StepLow + 1 - clan.house.peerage.step);
         parts[PartOffice] = Mathf.Min(OfficeCap, office);
-        parts[PartAncestry] = Ancestry(clan, living);
+        // 几代无人出仕：先世官爵、族大两项逐年减(见 GentrySystem.Grades)
+        float fade = GentryHouseRules.Fade(IdleYears(clan));
+        parts[PartAncestry] = Ancestry(clan, living) * fade;
         // 田产、族大开方算：一族多是几个人、一两份地(玩家 10-30 存档：在世宗族九成五不到五人)，照人头、份数算到不了顶
         if (Land.TryGetValue(clan.id, out var held)) parts[PartLand] = Mathf.Min(15f, 5f * Mathf.Sqrt(held.share));
         parts[PartRenown] = Mathf.Min(10f, renown.OrderByDescending(value => value).Take(3).Sum() / 30f);
         // 族大：谱上在世的(小族)与族众(大族，百人 10、千人 15)取大
         parts[PartSize] = Mathf.Min(SizeCap, Mathf.Max(Mathf.Min(10f, 2f * Mathf.Sqrt(living.Count)),
-            5f * Mathf.Log10(Mathf.Max(1f, clan.gentry_kin))));
+            5f * Mathf.Log10(Mathf.Max(1f, clan.gentry_kin)))) * fade;
         // 年深：开局就有的宗族(剧本里的官员、开局的部落首领)立族时间是 0，以前不算，存档里最老的几家世家吃了亏
         if (clan.established_timestamp >= 0d && World.world.getCurWorldTime() >= clan.established_timestamp)
             parts[PartAge] = Mathf.Min(10f, Date.getYearsSince(clan.established_timestamp) / 15f);
@@ -954,7 +994,10 @@ public static partial class GentrySystem
         foreach (PersonalClanIdentity person in clan.SnapshotPeople())
         {
             if (person == null || person.is_alive) continue;
-            float points = (string.IsNullOrEmpty(person.officeName) && string.IsNullOrEmpty(person.PeeragesLevel) ? 0f : AncestorOffice) +
+            // 爵位快照无爵的也写着"文化_peerages_6"，不能按有没有字判
+            bool titled = !string.IsNullOrEmpty(person.officeName) ||
+                          EmpireLaw.EmpireLawSystem.SnapshotPeerage(person.PeeragesLevel) != Enums.PeeragesLevel.peerages_6;
+            float points = (titled ? AncestorOffice : 0f) +
                            AncestorTitle * (person.ownedTitleNames?.Count ?? 0) +
                            (string.IsNullOrEmpty(person.prince_title) ? 0f : AncestorOffice);
             if (points <= 0f) continue;
@@ -964,16 +1007,21 @@ public static partial class GentrySystem
         return score;
     }
 
-    private static void Record(City seat, string content, bool force = false)
+    private static void Record(City seat, string content, bool force = false, SpecificClan clan = null)
     {
         LogService.LogInfo("[EmpireCraft][世家] " + content);
-        Empire empire = RealmOf(seat);
-        if (empire == null) return;
+        Empire empire = EmpireOf(seat);
+        if (empire == null)
+        {
+            // 独立王国没有史书，要紧的照样上世界日志(上不上屏看是不是大国)
+            if (force) Herald(clan, seat?.kingdom, content);
+            return;
+        }
         Recorded.TryGetValue(empire.data.id, out int count);
         if (!force && count >= MaxRecordsPerEmpire) return;
         Recorded[empire.data.id] = count + 1;
         empire.RecordHistory(directContent: content);
-        if (force) TranslateHelper.LogEventMessage(content, seat?.kingdom);
+        if (force) Herald(clan, seat?.kingdom, content);
     }
 
     #endregion

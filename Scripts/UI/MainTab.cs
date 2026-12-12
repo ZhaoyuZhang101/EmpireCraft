@@ -145,6 +145,8 @@ internal static class MainTab
         EmpireHistoryWindow.CreateAndInit(nameof(EmpireHistoryWindow), new Vector2(480f, 380f));
         // 世系图(历代君主窗口左栏打开)
         DynastyLineageWindow.CreateAndInit(nameof(DynastyLineageWindow), new Vector2(480f, 380f));
+        // 世家世系表(宗族窗口概览、帝国窗口世家页打开)
+        GentryLineageWindow.CreateAndInit(nameof(GentryLineageWindow), new Vector2(480f, 380f));
         EmpireCoreWindow.CreateAndInit(nameof(EmpireCoreWindow), new Vector2(480f, 380f));
         TianxiaWindow.CreateAndInit(nameof(TianxiaWindow), new Vector2(480f, 380f));
         // 加载器模组列表里「设置」按钮打开的分类设置窗口(见 ModSettingsPatch)
@@ -201,6 +203,8 @@ internal static class MainTab
         WildernessWindow.CreateAndInit(nameof(WildernessWindow), new Vector2(480f, 380f));
         // 发起诉求时选目标(派系窗口诉求页的「发起」打开，见 ClaimTargetWindow)
         ClaimTargetWindow.CreateAndInit(nameof(ClaimTargetWindow), new Vector2(480f, 380f));
+        // 入门：几步上手、看懂地图、词语与角标(见 GuideWindow)
+        GuideWindow.CreateAndInit(nameof(GuideWindow), new Vector2(480f, 380f));
         WildernessWindow.HookClicks();
         SetWindowIcons();
     }
@@ -221,6 +225,7 @@ internal static class MainTab
             [nameof(EmpireListWindow)] = "iconKingdomList",
             [nameof(EmpireHistoryWindow)] = "iconClock",
             [nameof(DynastyLineageWindow)] = "iconFamily",
+            [nameof(GentryLineageWindow)] = "iconFamily",
             [nameof(SpecificClanWindow)] = "iconFamily",
             [nameof(SpecificClanListWindow)] = "iconFamilyList",
             [nameof(InstitutionWindow)] = "iconKnowledge",
@@ -243,6 +248,7 @@ internal static class MainTab
             [nameof(WarInfoWindow)] = "iconWar",
             [nameof(WildernessWindow)] = "iconLand",
             [nameof(ClaimTargetWindow)] = "iconKingdom",
+            [nameof(GuideWindow)] = "iconBooks",
         };
         foreach (KeyValuePair<string, string> pair in icons)
         {
@@ -358,18 +364,23 @@ internal static class MainTab
         AddButton(DISPLAY_GROUP, PowerButtonCreator.CreateToggleButton("civ_music",
             SpriteTextureLoader.getSprite("ui/icons/godpowers/civ_music")));
 
-        // ---- 工具：性能面板、战线调试、反馈与更新 ----
-        // 原版性能面板：打开原版自带的计时窗口
-        VanillaBenchmarkButton.init();
-        AddButton(TOOL_GROUP, Power("vanilla_benchmark", "ui/icons/iconClock"));
-        DebugFrontLineButton.init();
-        AddButton(TOOL_GROUP, Power("debug_frontline", "ui/icons/iconWar"));
+        // ---- 工具：模组设置、反馈与更新；性能面板、战线调试只在开着「性能诊断日志」时显示 ----
+        AddButton(TOOL_GROUP, WindowButton("guide_button", nameof(GuideWindow),
+            SpriteTextureLoader.getSprite("ui/icons/iconBooks"), "guide_button"));
+        // 模组设置(用户 2026-12-13 梳理界面：以前只能从加载器的模组列表进，开局提示却叫人去那里关纯净地图)
+        AddButton(TOOL_GROUP, WindowButton("mod_settings_button", nameof(ModSettingsWindow),
+            SpriteTextureLoader.getSprite("ui/icons/iconOptions"), "mod_settings_button"));
         AddButton(TOOL_GROUP, WindowButton("bug_report_button", nameof(BugReportWindow), GetOriginalBugIcon(), "bug_report_button"));
         Sprite updateIcon = SpriteTextureLoader.getSprite("ui/icons/iconArrowUP") ??
                             SpriteTextureLoader.getSprite("ui/icons/iconSteam");
         PowerButton updateButton = WindowButton("online_update_button", nameof(OnlineUpdateWindow), updateIcon, "online_update_button");
         AddButton(TOOL_GROUP, updateButton);
         EmpireCraft.Scripts.UI.Components.UpdateBadge.Attach(updateButton);
+        // 原版性能面板：打开原版自带的计时窗口
+        VanillaBenchmarkButton.init();
+        AddDebugButton(Power("vanilla_benchmark", "ui/icons/iconClock"));
+        DebugFrontLineButton.init();
+        AddDebugButton(Power("debug_frontline", "ui/icons/iconWar"));
     }
 
     // ======== 列国与人物 ========
@@ -385,7 +396,7 @@ internal static class MainTab
         // ---- 征伐：太平时期的驻军兵牌；军令(先点一国的城，再点目标城：本国的城固守，交战敌国的城集中攻打，见 CorpsCommandSystem) ----
         SwitchGarrisonButton.init();
         AddButton(WAR_GROUP, PowerButtonCreator.CreateToggleButton("show_garrison",
-            SpriteTextureLoader.getSprite("ui/icons/iconWar")));
+            SpriteTextureLoader.getSprite("TabMilitary")));
         CorpsCommandPower.init();
         AddButton(WAR_GROUP, Power(CorpsCommandPower.Id, "ui/icons/godpowers/" + CorpsCommandPower.Id));
 
@@ -395,7 +406,9 @@ internal static class MainTab
         AddButton(ZHOU_GROUP, Power("zhou_bestow", "ui/icons/godpowers/zhou_bestow"));
         AddButton(ZHOU_GROUP, Power("zhou_advance", "ui/icons/godpowers/zhou_advance"));
 
-        // ---- 人物：名臣名将名册、册封名将与名臣(点人物直接封，再点晋一档)、宗族列表 ----
+        // ---- 人物：世家图层、名臣名将名册、册封名将与名臣(点人物直接封，再点晋一档)、宗族列表 ----
+        AddButton(PEOPLE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Gentry,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/gentry_layer"), maxOption: 2));
         AddButton(PEOPLE_GROUP, WindowButton("famous_talents", nameof(FamousTalentWindow),
             SpriteTextureLoader.getSprite("ui/icons/godpowers/famous_talents"), "show_famous_talents"));
         FamousTalentPowers.init();
@@ -541,8 +554,43 @@ internal static class MainTab
         }
     }
 
+    // 调试按钮：随设置「性能诊断日志」显隐(见 ConfigActions.PerformanceDiagnosticsCallBack)，平时不摆出来
+    private static readonly List<PowerButton> _debugButtons = new();
+
+    private static void AddDebugButton(PowerButton button)
+    {
+        if (button == null) return;
+        AddButton(TOOL_GROUP, button);
+        button.gameObject.SetActive(false);
+        _debugButtons.Add(button);
+    }
+
+    public static void ShowDebugButtons(bool show)
+    {
+        if (tab == null || _debugButtons.Count == 0) return;
+        foreach (PowerButton button in _debugButtons)
+            if (button != null) button.gameObject.SetActive(show);
+        // 按钮个数没变，原版不会自己重排(它跳过隐藏的按钮)
+        tab.sortButtons();
+        tab.setNewWidth();
+    }
+
     // 各组的按钮(按加入顺序)，用于自行分组排版
     private static readonly List<KeyValuePair<string, PowerButton>> _buttonsInOrder = new();
+
+    // 按名字找模组自己的按钮和它所在的标签页(首次引导指着它，见 GuideCard)；标签页没打开过时 PowerButton.get 还认不得它们
+    public static bool TryFindButton(string name, out PowerButton button, out PowersTab powersTab)
+    {
+        foreach (KeyValuePair<string, PowerButton> pair in _buttonsInOrder)
+        {
+            if (pair.Value == null || pair.Value.name != name) continue;
+            button = pair.Value;
+            return _tabOfGroup.TryGetValue(pair.Key, out powersTab);
+        }
+        button = null;
+        powersTab = null;
+        return false;
+    }
 
     private static void AddButton(string group, PowerButton button)
     {

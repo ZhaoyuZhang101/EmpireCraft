@@ -84,6 +84,10 @@ public static class WarExtension
         public long investiture_vassal_kingdom_id = -1L;
         public long investiture_heir_id = -1L;
         public long investiture_replacement_id = -1L;
+        // 这一仗因封国拒行推恩令而起(见 GraceEdictService)：朝廷得胜就除国，不改立
+        public bool grace_edict_defiance;
+        // 开战时封国的城(都城排第一)：仗打着打着被别家诸侯占去的，除国时一并收归朝廷
+        public List<long> grace_edict_city_ids;
         public long institution_reform_empire_id = -1L;
         public string institution_reform_node_id = "";
         public string institution_reform_reason_key = "";
