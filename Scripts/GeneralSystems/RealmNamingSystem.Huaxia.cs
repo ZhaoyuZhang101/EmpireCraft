@@ -190,14 +190,16 @@ public static partial class RealmNamingSystem
         if (!Enabled || empire?.data == null ||
             empire.data.name_source != SourceEmpireTitle && empire.data.name_source != SourceRestoration) return null;
         string own = EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName());
-        bool Taken(string name) => EmpireCoreManager.EmpireCores.Values.Any(core =>
-            core != null && string.Equals(CoreName(core), name, StringComparison.Ordinal));
-        if (!Taken(own)) return null;
+        if (!CoreNameTaken(own)) return null;
         // 不再拿都城名给帝国法理起名：后来绑上这个法理的国家国号就成了城名(用户 2026-11-08 "这种应该是绝对避免的")
         KingdomTitle main = empire.CoreKingdom?.GetMainTitle();
         string title = EmpireCoreManager.NormalizeCoreName(main?.data?.name);
-        return !string.IsNullOrWhiteSpace(title) && !Taken(title) && !PlaceTitle(main) ? title : null;
+        return !string.IsNullOrWhiteSpace(title) && !CoreNameTaken(title) && !PlaceTitle(main) ? title : null;
     }
+
+    // 已有帝国法理叫这个名字(新建、改名的帝国法理不与它重名)
+    public static bool CoreNameTaken(string name) => EmpireCoreManager.EmpireCores.Values.Any(core =>
+        core != null && string.Equals(CoreName(core), name, StringComparison.Ordinal));
 
     // 帝国绑完法理(EmpireManager.NewEmpire 末尾)：开国之君的宗族补记祖上帝国法理
     public static void OnEmpireBound(Empire empire, Kingdom founder)

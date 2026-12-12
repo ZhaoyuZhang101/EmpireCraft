@@ -60,7 +60,12 @@ public static class WorldMapScenario
         // 城心那块地；建城时原版顺手领的一圈退过了没有(见 ReleaseFoundingRings)
         public TileZone seat;
         public bool ringReleased;
+        // 州府治所建的城(见 AddSeatCities)：属本国哪个行政区(-1 都城直辖)；剧本城为 NotSeat，照 era 文件的城单
+        public int seatDivision = NotSeat;
+        public bool IsSeat => seatDivision != NotSeat;
     }
+
+    private const int NotSeat = int.MinValue;
 
     private sealed class PlannedPolity
     {
@@ -244,7 +249,87 @@ public static class WorldMapScenario
             }
         }
         _polities.RemoveAll(polity => polity.capital == null);
-        LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}：{_cities.Count} 城，{_polities.Count} 国");
+        int seats = AddSeatCities(era, frame, size, sizeIndex);
+        LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}：{_cities.Count} 城(州府治所 {seats})，{_polities.Count} 国");
+    }
+
+    // 州府治所建城(用户 2026-12-11 "之前不是让你用详尽的历史地图和数据去一比一的刻画城市吗"，转群友"洛阳干到长江边上了""郑州干到晋阳去了"
+    // "幽州一路打到辽东半岛""整个台湾都算福州"：宋金剧本中国本部只有 68 座剧本城，一座城分到四五个州的地)：
+    // era 文件里各国、各行政区的治所锚点(见 Tools/WorldMap/anchors_source.py)，对得上州府名的(seat_names.json，属县、边缘县没有名字)，
+    // 离剧本城 SeatMergeDegrees 以外的各建一座三等城，用当年的州府名，归本国、本行政区；文化、地区随本国最近的剧本城。
+    // 小图一块地一百多 km，装不下，不建。建城排在各国剧本城之后，选址不占剧本城史实位置那块地(见 _reservedZones)
+    private const float SeatMergeDegrees = 0.3f;
+    private const float SeatSeatMergeDegrees = 0.12f, SeatRenameDegrees = 1f;
+    private const int SeatRank = 3;
+    // 剧本城史实位置所在的地块(区块坐标)：州府城选址避开，名城不被先建的州府城挤走
+    private static readonly HashSet<Vector2Int> _reservedZones = new();
+
+    private static int AddSeatCities(WorldMapEra era, WorldMapFrame frame, Vector2Int size, int sizeIndex)
+    {
+        _reservedZones.Clear();
+        foreach (PlannedCity city in _cities.Where(city => !city.random)) _reservedZones.Add(new Vector2Int(city.tile.x / 8, city.tile.y / 8));
+        if (sizeIndex == 0) return 0;
+        int width = size.x * 64, height = size.y * 64, added = 0;
+        float merge = SeatMergeDegrees * SeatMergeDegrees, seatMerge = SeatSeatMergeDegrees * SeatSeatMergeDegrees;
+        var taken = new HashSet<string>();
+        foreach (PlannedPolity polity in _polities.Where(polity => polity.data != null).ToList())
+        {
+            List<PlannedCity> own = polity.cities.Where(city => city.data != null).ToList();
+            if (own.Count == 0) continue;
+            void Add(List<float[]> seats, int division)
+            {
+                if (seats == null) return;
+                foreach (float[] seat in seats)
+                {
+                    if (seat == null || seat.Length < 2) continue;
+                    float lon = seat[0], lat = seat[1];
+                    if (!WorldMapData.SeatName(era.id, lon, lat, out string zh, out string tw)) continue;
+                    string id = $"seat:{polity.data.id}:{lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)},{lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)}";
+                    if (!taken.Add(id)) continue;
+                    Vector2Int tile = EarthTerrain.TileOf(frame, size, lon, lat);
+                    if (tile.x < 4 || tile.y < 4 || tile.x >= width - 4 || tile.y >= height - 4) continue;
+                    // 本国同名的剧本城就是这个州府，挪到治所(宋金剧本把郑州放在新郑，金郑州治管城)
+                    PlannedCity same = own.FirstOrDefault(city => !city.IsSeat && (city.name == zh || city.data.zh == zh) &&
+                                                                  Distance(city.data.lon, city.data.lat, lon, lat) < SeatRenameDegrees * SeatRenameDegrees);
+                    if (same != null)
+                    {
+                        if (same.city == null && Distance(same.data.lon, same.data.lat, lon, lat) >= merge)
+                        {
+                            _reservedZones.Remove(new Vector2Int(same.tile.x / 8, same.tile.y / 8));
+                            same.tile = tile;
+                            _reservedZones.Add(new Vector2Int(tile.x / 8, tile.y / 8));
+                        }
+                        continue;
+                    }
+                    // 剧本城附近的治所就是那座城；州府城之间只合并几乎重合的(均州离光化军才二十多公里，也是两个州)
+                    // 行政区治所(WorldMapDivision.capital)照建，除非有城几乎就在那里(金凤翔路治凤翔府，剧本只在二十多公里外的宝鸡有陈仓)
+                    WorldMapDivision owned = division >= 0 ? polity.data.divisions[division] : null;
+                    bool capital = owned?.capital is { Length: >= 2 } && Distance(owned.capital[0], owned.capital[1], lon, lat) < 0.0004f;
+                    if (_cities.Any(city => Distance(city.data.lon, city.data.lat, lon, lat) < (city.IsSeat || capital ? seatMerge : merge))) continue;
+                    PlannedCity near = own.OrderBy(city => Distance(city.data.lon, city.data.lat, lon, lat)).First();
+                    var data = new WorldMapCity { id = id, zh = zh, tw = tw, en = zh, lon = lon, lat = lat, region = near.data.region, rank = SeatRank };
+                    var planned = new PlannedCity
+                    {
+                        data = data, region = near.region, rank = SeatRank, name = WorldMapData.Pick(zh, tw, zh), tile = tile,
+                        culture = near.culture, species = near.species, owner = polity, seatDivision = division
+                    };
+                    _cities.Add(planned);
+                    polity.cities.Add(planned);
+                    added++;
+                }
+            }
+            Add(polity.data.seats, -1);
+            for (int d = 0; d < (polity.data.divisions?.Count ?? 0); d++) Add(polity.data.divisions[d].seats, d);
+        }
+        return added;
+    }
+
+    private static float Distance(float lonA, float latA, float lonB, float latB)
+    {
+        float lat = (latA + latB) * 0.5f * Mathf.Deg2Rad;
+        float dx = (lonA - lonB) * Mathf.Cos(lat);
+        float dy = latA - latB;
+        return dx * dx + dy * dy;
     }
 
     private static float Distance(WorldMapCity a, WorldMapCity b)
@@ -329,7 +414,7 @@ public static class WorldMapScenario
             WorldMapPerson ruler = polity.data?.ruler;
             foreach (PlannedCity planned in polity.cities)
             {
-                TileZone zone = FindZone(planned.tile, planned.random && !polity.tribe);
+                TileZone zone = FindZone(planned.tile, planned.random && !polity.tribe, !planned.random, planned.IsSeat);
                 if (zone == null) continue;
                 _usedZones.Add(zone);
                 MakeOasis(zone);
@@ -367,6 +452,7 @@ public static class WorldMapScenario
                     polity.kingdom.setUnitMetas(actor);
                     planned.city.setUnitMetas(actor);
                     actor.GetModName().SetName(actor);
+                    SyncEarlyRecord(actor);
                     KingdomRulers.CompleteFounding(polity.kingdom, planned.city);
                     founder = actor;
                     // 都城单设了别的种族：君主照国家的，城里另落一户本城种族的百姓
@@ -393,7 +479,7 @@ public static class WorldMapScenario
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"[EmpireCraft][世界地图] 建国 {polity.name} 失败: {exception.Message}");
+            LogService.LogWarning($"[EmpireCraft][世界地图] 建国 {polity.name} 失败: {exception}");
         }
         finally
         {
@@ -1123,6 +1209,7 @@ public static class WorldMapScenario
         if (name == null) return;
         name.firstName = null;
         name.familyName = null;
+        NameEarlyClan(actor, native, culture);
         if (native != null && actor.culture != native) actor.setCulture(native);
         actor.initializeActorName();
         // 中文界面：原版按种族起的名(兽人的"Zoko Bak")混进来就成了"Zoko Bak乌吉斯古楞"，拉丁字母的名、姓都不要，
@@ -1138,6 +1225,30 @@ public static class WorldMapScenario
                 ?.generateName(actor.isSexMale() ? ActorSex.Male : ActorSex.Female);
             if (!string.IsNullOrEmpty(first)) actor.SetFirstName(first.UseLocalizedNameSeparator());
         }
+    }
+
+    // 载入途中立国，原版 setKing 一建国就跑了即位入口，当场给开国之君立了族——那时他还没换本国文化，族名是按种族起的
+    // (核心里是"#3"这样的占位名)，换文化时又拿这族名当了他的姓(2026-12-12 核心跑宋金局，近百个宗族叫"#编号")。
+    // 换文化之前先把族名按本国文化起好；剧本写了姓、家族名的随后照剧本改
+    private static void NameEarlyClan(Actor actor, Culture native, string culture)
+    {
+        if (native == null || actor.clan?.data == null) return;
+        string surname = PrehistoricClanSystem.AncientNaming(culture) ? PrehistoricClanSystem.PickAncientSurname(culture) : null;
+        if (string.IsNullOrEmpty(surname))
+            surname = TemplateNameRepair.SurnameOf(CultureService.GenerateNativeName(native, MetaType.Clan, actor.clan.getID()), culture);
+        if (string.IsNullOrEmpty(surname)) return;
+        SpecificClan specific = actor.clan.GetSpecificClan();
+        if (specific != null) specific.name = surname;
+        NameClan(actor.clan, surname);
+    }
+
+    // 同上，族谱身份也是起名之前就立了的：照定好的姓名重记(没有姓的君主，SetName 不动族谱上的名字，族谱里就还是原先的名)
+    private static void SyncEarlyRecord(Actor actor)
+    {
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        if (identity == null) return;
+        identity.recordAllInfo();
+        identity.name = actor.getName();
     }
 
     private static bool Latin(string text) => !string.IsNullOrEmpty(text) && text.Any(c => c < 128 && char.IsLetter(c));
@@ -1178,9 +1289,15 @@ public static class WorldMapScenario
     // 目标格所在区块附近找一块空地：先找四周都还没城的，再退一步只要本区块空着。
     // 平地优先(用户 2026-10-29："为什么城市会建造在山上")：以前丘陵、雪丘也算能建的地，又在找到的第一圈就停，
     // 克什米尔谷地这类被山夹着的城常落在山坡上；现在在找到的那一圈再往外看两圈，按平地多少、山多少、离史实位置多远挑
+    // 剧本写了的城(不是补空的随机城)要贴着史实位置(用户 2026-12-11 "剧本模式的城市位置和历史根本对不上"，
+    // 核心开十字军大图：克里特的坎迪亚偏 333 km，锡诺普、哥本哈根、底比斯、马尔萨拉、阿卡都偏一百多 km；小图耶路撒冷偏三百多 km)：
+    //   · 不要求四邻没有城(黎凡特、意大利、希腊史实上城距只有几十 km，小图一块地就一百多 km，隔一块放就只能往外挤)，本块空着就行；
+    //   · 偏一块扣 ScriptedStepCost 分，平地、山地只在原位附近一块地里左右取舍(城心一带的山坡另由 MakeValley 平成台地)；
+    //   · 陆地 ScriptedMinLand 格就够、城心那格不必是陆地(海港、岛城不再被推进内陆、推到别的岛上；落脚格见 LandTile)
     private const int MinFlat = 16;
+    private const int ScriptedStepCost = 150, ScriptedMinLand = 16;
 
-    private static TileZone FindZone(Vector2Int tile, bool filler = false)
+    private static TileZone FindZone(Vector2Int tile, bool filler = false, bool scripted = false, bool seat = false)
     {
         int zx = tile.x / 8, zy = tile.y / 8;
         for (int pass = 0; pass < 2; pass++)
@@ -1196,8 +1313,9 @@ public static class WorldMapScenario
                     if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != radius) continue;
                     TileZone zone = ZoneAt(zx + dx, zy + dy);
                     if (zone == null || zone.city != null || _usedZones.Contains(zone)) continue;
+                    if (seat && _reservedZones.Contains(new Vector2Int(zx + dx, zy + dy))) continue;
                     if (filler && !_fillerSites.Contains(WorldMapZones.IndexOf(zone))) continue;
-                    if (pass == 0 && zone.neighbours_all.Any(near => near.city != null)) continue;
+                    if (pass == 0 && !scripted && zone.neighbours_all.Any(near => near.city != null)) continue;
                     int land = 0, flat = 0, rough = 0;
                     foreach (WorldTile t in zone.tiles)
                     {
@@ -1208,8 +1326,18 @@ public static class WorldMapScenario
                         }
                         else if (t?.Type != null && (t.Type.mountains || t.Type.summit)) rough++;
                     }
-                    if (land < 32 || !Buildable(zone.centerTile)) continue;
-                    int score = flat * 3 + land - rough * 2 - (Mathf.Abs(dx) + Mathf.Abs(dy)) * 30 - (flat < MinFlat ? 120 : 0);
+                    int steps = Mathf.Abs(dx) + Mathf.Abs(dy);
+                    int score;
+                    if (scripted)
+                    {
+                        if (land < ScriptedMinLand) continue;
+                        score = flat + land - rough - steps * ScriptedStepCost - (flat < MinFlat ? 60 : 0);
+                    }
+                    else
+                    {
+                        if (land < 32 || !Buildable(zone.centerTile)) continue;
+                        score = flat * 3 + land - rough * 2 - steps * 30 - (flat < MinFlat ? 120 : 0);
+                    }
                     if (score > bestScore)
                     {
                         bestScore = score;
@@ -1239,7 +1367,8 @@ public static class WorldMapScenario
         {
             float r = 4.2f + 0.9f * Mathf.Sin(dx * 1.7f + dy * 0.9f);
             if (dx * dx + dy * dy > r * r) continue;
-            WorldTile tile = World.world.GetTileSimple(center.x + dx, center.y + dy);
+            // 城挨着地图边的会伸出图外：用查边界的 GetTile(以前越界抛错，这一国就建了一半)
+            WorldTile tile = World.world.GetTile(center.x + dx, center.y + dy);
             TileTypeBase type = tile?.Type;
             if (type == null || type.liquid || type.lava || Flat(tile)) continue;
             if (!(type.mountains || type.summit || type.rocks || type.id == "hills" || type.id == "snow_hills")) continue;
@@ -1368,12 +1497,17 @@ public static class WorldMapScenario
                 {
                     City city = planned.city;
                     if (planned.random) RandomNames(planned, polity);
+                    // 先定文化再定名：易俗会按新文化的起名模板给城另起一个名(见 CultureService.ApplyCulturalCityRename)，
+                    // 以前先写史实城名再易俗，安条克、伊斯法罕、佛罗伦萨这些城开局就成了"马利基""安努沙加尔""圣伯多禄"
+                    // (用户 2026-12-11 "剧本模式的城市位置和历史根本对不上"，核心开十字军大图 214 城里 64 城叫错)
+                    if (CultureService.IsValidCulture(planned.culture)) CultureService.ForceCityCulture(city, planned.culture);
                     city.data.name = planned.name;
                     city.data.custom_name = true;
                     var extra = city.GetOrCreate();
                     extra.core_name = planned.name;
                     extra.core_name_source = planned.name;
-                    if (CultureService.IsValidCulture(planned.culture)) CultureService.ForceCityCulture(city, planned.culture);
+                    // 记成本文化下的城名：以后易俗再改回本文化时恢复的是史实名，不是易俗时起的随机名
+                    if (CultureService.IsValidCulture(planned.culture)) CultureService.RecordCityCulturalName(city, planned.culture, planned.name);
                     if (CityPopulationSystem.AbstractPopulationEnabled)
                     {
                         float people = TargetPeople(planned, city);
@@ -2128,6 +2262,8 @@ public static class WorldMapScenario
     // 分到的地，道里只有墙北的丰州、灵州，以前一股脑归了灵州，行政区跨过秦长城伸到长安北面)：归本国在墙这一侧、按地形走得到的最近的城
     // (这些地块离本国各城另走一遍，见 WorldMapZones.Partition)；墙这一侧本国也没有城的不归，留给铺辖地、铺满
     private const float StrayBudget = 60f;
+    // 零散地块至多离城这么多块地(区块)
+    private const int StrayReach = 4;
 
     private static Dictionary<int, PlannedCity> SameSide(AnchorPlan plan, int[] owner, List<int> stray, bool wild)
     {
@@ -2153,12 +2289,30 @@ public static class WorldMapScenario
         int[] owner = WorldMapZones.RootedPartition(plan.seeds, plan.roots);
         int claimed = 0;
         var stray = new List<int>();
+        // 剧本名城先守住城周一圈(本行政区的地)：州府治所建了城以后(见 AddSeatCities)，城心落在河流、台地边上的名城按地形走出门就吃亏，
+        // 宋金太原、襄阳四周全被旁边的州城分走，只剩城心一块
+        var ring = new Dictionary<int, PlannedCity>();
+        foreach (PlannedCity city in _cities.Where(city => !city.IsSeat && !city.random && city.city != null && !city.city.isRekt() &&
+                                                           city.owner != null && plan.set.Contains(city.owner)))
+        {
+            Vector2Int seat = Seat(city);
+            int label = plan.LabelOf(city.owner, DivisionOf(city.owner, city));
+            int zx = seat.x / 8, zy = seat.y / 8;
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int i = WorldMapZones.IndexOf(new Vector2Int((zx + dx) * 8 + 4, (zy + dy) * 8 + 4));
+                if (i < 0 || i >= owner.Length || owner[i] != label || ring.ContainsKey(i) || !WorldMapZones.SettledLand(i) ||
+                    WorldMapZones.Behind(seat, i)) continue;
+                ring[i] = city;
+            }
+        }
         for (int i = 0; i < owner.Length; i++)
         {
             List<PlannedCity> cities = plan.CitiesOf(owner[i]);
             TileZone zone = WorldMapZones.Zone(i);
             if (cities == null || zone?.centerTile == null || zone.city != null) continue;
-            PlannedCity city = NearestOf(cities, zone, i);
+            PlannedCity city = ring.TryGetValue(i, out PlannedCity guard) ? guard : NearestOf(cities, zone, i);
             if (city == null) { stray.Add(i); continue; }
             city.city.addZone(zone);
             claimed++;
@@ -2167,6 +2321,9 @@ public static class WorldMapScenario
         {
             TileZone zone = WorldMapZones.Zone(pair.Key);
             if (zone == null || zone.city != null) continue;
+            // 离那座城太远的不硬塞(宋金陈仓分到兰州北面 490 km 外的两块飞地)：留给铺辖地、铺满归挨着的城
+            Vector2Int from = Seat(pair.Value);
+            if (Mathf.Max(Mathf.Abs(zone.x - from.x / 8), Mathf.Abs(zone.y - from.y / 8)) > StrayReach) continue;
             pair.Value.city.addZone(zone);
             claimed++;
         }
@@ -2365,6 +2522,7 @@ public static class WorldMapScenario
     {
         List<WorldMapDivision> divisions = polity?.data?.divisions;
         if (divisions == null || city?.data == null || polity.capital == city) return -1;
+        if (city.IsSeat) return city.seatDivision;
         for (int d = 0; d < divisions.Count; d++)
             if (divisions[d].cities?.Contains(city.data.id) == true) return d;
         return -1;
@@ -2935,6 +3093,7 @@ public static class WorldMapScenario
                 founder.GetModName().familyName = founder.clan.GetMemberSurname();
             polity.kingdom.setUnitMetas(founder);
             founder.GetModName().SetName(founder);
+            SyncEarlyRecord(founder);
             // 流亡的国没有城：不定都，只就任
             KingdomRulers.CompleteFounding(polity.kingdom, null);
             polity.founder = founder;
@@ -3033,10 +3192,22 @@ public static class WorldMapScenario
     // 剧本国 id → 国家(进世界后的安排用，如租借地的出租国)
     private static readonly Dictionary<string, Kingdom> _scenarioRealms = new();
 
+    // 剧本 era 文件写明的行政区 → 所属国家 id(进世界后设行政区时 _polities 已清空，排队时先记下，见 DivisionParts)
+    private static readonly Dictionary<WorldMapDivision, string> _scriptedDivisions = new();
+
     private static void QueueAfterLoad()
     {
         _afterLoad.Clear();
         _scenarioRealms.Clear();
+        _scriptedDivisions.Clear();
+        foreach (PlannedPolity polity in _polities.Where(polity => polity.data?.divisions != null))
+        {
+            foreach (WorldMapDivision division in polity.data.divisions.Where(division => division != null))
+                _scriptedDivisions[division] = polity.data.id ?? "";
+            // 行政区多半叫"某某路"的(宋、金)按宋制称路(见 KingdomExtraData.circuit_lu)
+            int lu = polity.data.divisions.Count(division => (division?.name ?? "").Split('|')[0].EndsWith("路"));
+            if (polity.kingdom?.data != null && lu > 0 && lu * 2 >= polity.data.divisions.Count) polity.kingdom.GetOrCreate().circuit_lu = true;
+        }
         foreach (PlannedPolity polity in _polities.Where(polity => !string.IsNullOrEmpty(polity.data?.id) && polity.kingdom?.data != null))
             _scenarioRealms[polity.data.id] = polity.kingdom;
         _afterLoadWorld = World.world;
@@ -3045,8 +3216,12 @@ public static class WorldMapScenario
         foreach (PlannedPolity polity in _polities.Where(polity => polity.data != null && polity.kingdom != null))
         {
             PlannedPolity p = polity;
+            // 州府治所建的城(见 AddSeatCities)不在 era 文件的城单里，按记下的行政区并进去
             List<(WorldMapDivision data, List<City> cities)> divisions = p.data.divisions.Concat(p.autoDivisions)
-                .Select(division => (division, CitiesOf(division.cities))).Where(entry => entry.Item2.Count > 0).ToList();
+                .Select((division, d) => (division, SeatFirst(division, CitiesOf(division.cities).Concat(p.cities
+                    .Where(city => city.IsSeat && city.seatDivision == d && city.city != null && !city.city.isRekt())
+                    .Select(city => city.city)).ToList())))
+                .Where(entry => entry.Item2.Count > 0).ToList();
             if (divisions.Count > 0 && p.empire != null)
                 _afterLoad.Add(($"{p.name} 行政区", () =>
                 {
@@ -3363,11 +3538,34 @@ public static class WorldMapScenario
         kingdoms.beginChecksCities();
     }
 
+    // 剧本给了治所(WorldMapDivision.capital)：本区离它最近的城(SeatCapitalDegrees 以内)排第一，设行政区时当治所(见 Divide)
+    private const float SeatCapitalDegrees = 0.35f;
+
+    private static List<City> SeatFirst(WorldMapDivision division, List<City> cities)
+    {
+        if (division?.capital == null || division.capital.Length < 2 || cities.Count == 0) return cities;
+        // 按城实际落的格子比：同名挪到治所的剧本城(唐蒲州剧本放在安邑，见 AddSeatCities)经纬度还是旧的
+        Vector2Int at = EarthTerrain.TileOf(_frame, _size, division.capital[0], division.capital[1]);
+        _frame.Bounds(_size, out _, out float degrees);
+        float reach = SeatCapitalDegrees / Mathf.Max(degrees, 0.0001f);
+        // 照这个治所建的州府城优先(金凤翔府城落位被挤开一格，格子上反倒是陈仓近)
+        PlannedCity best = _cities.FirstOrDefault(city => city.IsSeat && city.city != null && cities.Contains(city.city) &&
+                                                          Distance(city.data.lon, city.data.lat, division.capital[0], division.capital[1]) < 0.0004f)
+                           ?? _cities.Where(city => city.city != null && cities.Contains(city.city))
+            .OrderBy(city => (Seat(city) - at).sqrMagnitude).FirstOrDefault();
+        if (best == null || (Seat(best) - at).magnitude > reach) return cities;
+        cities.Remove(best.city);
+        cities.Insert(0, best.city);
+        return cities;
+    }
+
     private static List<City> CitiesOf(IEnumerable<string> ids)
     {
-        var wanted = new HashSet<string>(ids ?? Enumerable.Empty<string>());
+        // 照城单的顺序(行政区排第一的是治所，见 Divide)
+        List<string> order = (ids ?? Enumerable.Empty<string>()).ToList();
+        var wanted = new HashSet<string>(order);
         return _cities.Where(city => wanted.Contains(city.data.id) && city.city != null && !city.city.isRekt())
-            .Select(city => city.city).ToList();
+            .OrderBy(city => order.IndexOf(city.data.id)).Select(city => city.city).ToList();
     }
 
     // 行政区：核心王国直辖的城按剧本划省(明两京十三布政使司；陪京那一省多京时改为直隶，见 MultiCapitalSystem.Zhili)
@@ -3383,7 +3581,8 @@ public static class WorldMapScenario
             List<City> all = cities.Where(city => city.kingdom == empire.CoreKingdom && city != empire.CoreKingdom.capital).ToList();
             if (all.Count == 0) continue;
             // 明确的历史辖境优先；只有没有范围数据的推算行政区才按边墙分设。
-            string polity = _polities.FirstOrDefault(item => item.empire == empire)?.data?.id ?? "";
+            string polity = _scriptedDivisions.TryGetValue(data, out string owner) ? owner
+                : _polities.FirstOrDefault(item => item.empire == empire)?.data?.id ?? "";
             List<List<City>> parts = DivisionParts(polity, data, all);
             if (parts.Count > 1)
                 LogService.LogInfo($"[EmpireCraft][世界地图] {empire.GetEmpireName()} {data.Name} 隔着长城分设 {parts.Count} 区：" +
@@ -3397,7 +3596,10 @@ public static class WorldMapScenario
                 KingdomTitle title = region[0].GetTitle();
                 if (title == null || title.isRekt() || title != shared && !titled.Add(title)) title = null;
                 if (part == 0) shared = title;
-                Kingdom province = empire.EstablishAdministrativeDivision(region, title, true);
+                // 剧本城单排第一的城当治所(剧本照路治排在头一个：金河南路开封、京兆府路京兆、河北西路真定)；给了治所坐标的按坐标挑(见 SeatFirst)。
+                // 以前按法理首府、战略价值挑，宋金十几路落错：金河南路治洛阳、京兆府路治丹州、宋江南东路治宣州(用户 2026-12-11 "优先省会")
+                City seat = region.Contains(cities[0]) ? cities[0] : null;
+                Kingdom province = empire.EstablishAdministrativeDivision(region, title, true, seat);
                 if (province == null)
                 {
                     HashSet<long> kept = empire.GetProtectedDirectCityIds();
@@ -3439,13 +3641,18 @@ public static class WorldMapScenario
     }
 
     // 山西本有大同，明确的历史辖境不能因为一道边墙自动另立“大同省”。
-    // 缺乏明确范围的推算行政区仍沿用原有隔墙分设规则。
+    // 剧本 era 文件写明的行政区就是当年的建置，一律不拆(用户 2026-12-11 "优先省会"：以前没有边界数据的照拆，明山西拆出"代北省"、
+    // 陕西拆出"宁夏后卫省"、唐关内道拆出"鄜州道"、魏雍州凉州各拆两半)；按共用省界推算的行政区(autoDivisions)仍隔墙分设。
     private static List<List<City>> DivisionParts(string polity, WorldMapDivision data, List<City> cities)
     {
-        bool bounded = data.boundary is { Count: > 0 } ||
+        bool scripted = _scriptedDivisions.ContainsKey(data);
+        bool bounded = scripted || data.boundary is { Count: > 0 } ||
             WorldMapAdministrativeBoundaries.For(_era, polity, (data.name ?? "").Split('|')[0]).Count > 0;
-        return bounded ? new List<List<City>> { cities }
-            : FrontierWalls.Split(cities).OrderByDescending(part => part.Count).ToList();
+        if (bounded) return new List<List<City>> { cities };
+        // 只按长城分，不按台地分(用户 2026-12-11 "优先省会"：金京兆府路隔着黄土台地边缘拆成"关中""京兆府路"两省，路名给了陕北那块、
+        // 治所成了绥德州)；治所(排第一的城)那一组排第一，接着用本路的名，别的组按城数
+        List<List<City>> parts = FrontierWalls.Split(cities, plateau: false);
+        return parts.Take(1).Concat(parts.Skip(1).OrderByDescending(part => part.Count)).ToList();
     }
 
     // 都护府、长史府、都督府这类统辖羁縻州的(照中文名)

@@ -31,6 +31,9 @@ public static class CapitalLossNamingSystem
         double now = World.world.getCurWorldTime();
         if (_lastScan >= 0d && now >= _lastScan && Date.getYearsSince(_lastScan) < 1) return;
         _lastScan = now;
+        // 先补记地名，再查国号是不是地名(见 RealmNamingSystem.TryRetitlePlaceName)
+        try { RealmNamingSystem.MarkPlaceTitles(); }
+        catch (Exception exception) { LogService.LogWarning($"[EmpireCraft] 补记地名失败: {exception.Message}"); }
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             try
@@ -55,6 +58,9 @@ public static class CapitalLossNamingSystem
             return;
         }
         if (core.HasCustomCountryNaming()) return;
+        // 国号是城名、州名的，改国号(见 RealmNamingSystem.TryRetitlePlaceName)
+        // 立国后攀附同姓前代改号(李寿改成为汉、刘䶮改越为汉，见 RealmNamingSystem.TryAncestralRename)
+        if (!RealmNamingSystem.TryRetitlePlaceName(empire)) RealmNamingSystem.TryAncestralRename(empire);
         City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
         if (oldCapital == null || oldCapital.isRekt()) return;
         EmpireData data = empire.data;

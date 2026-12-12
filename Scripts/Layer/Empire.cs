@@ -546,11 +546,15 @@ public class Empire : MetaObject<EmpireData>
     private void RecordFoundingNameHistory(EmpireFoundingNameChoice choice, Actor founder)
     {
         if (choice == null || founder == null) return;
-        string source = string.Format(LM.Get(choice.SourceLocalizationKey), choice.SourceName);
-        string content = string.Format(LM.Get("history_empire_name_selected"), founder.getName(), source,
-            GetEmpireName());
+        // 华夏照史书口吻写为什么叫这个名字(用户 2026-12-12 "给世界提示，比如为什么叫这个名字")，并上世界提示
+        string reason = EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.FoundingNameReason(this, choice, founder.getName());
+        string content = !string.IsNullOrWhiteSpace(reason)
+            ? reason
+            : string.Format(LM.Get("history_empire_name_selected"), founder.getName(),
+                string.Format(LM.Get(choice.SourceLocalizationKey), choice.SourceName), GetEmpireName());
         this.RecordHistory(directContent: content, actorId: founder.id,
             kingdomId: CoreKingdom?.id ?? -1L, prepend: true);
+        if (!string.IsNullOrWhiteSpace(reason)) TranslateHelper.LogEventMessage(reason, CoreKingdom);
     }
 
     private void MoveToEmpireCapital(Actor actor)
@@ -872,6 +876,8 @@ public class Empire : MetaObject<EmpireData>
                 if (previousRoyalClan != null)
                     EmpirePartitionSystem.QueueRestoration(this, previousRoyalClan, data.core_name, Mandate,
                         _completingMinisterUsurpation);
+                // 前朝宗室：先封宗子奉祀，三成过后仍诛除(见 FallenDynastySystem)；改国号之前办，史书写的是旧号
+                if (previousRoyalClan != null) FallenDynastySystem.OnUsurped(this, previousRoyalClan, actor);
                 AddMandate(-30);
                 // 世家：篡位者出自世家则多附之，起于寒门则耻之(见 GentrySystem)
                 GentrySystem.OnUsurpation(this, actor);
@@ -889,11 +895,12 @@ public class Empire : MetaObject<EmpireData>
                     }
                 }
                 // 宗族建过帝国、且旧帝国在本天下、亡了不太久，才算宗室复辟沿用旧号(见 AncestralNameRule)
-                bool restoredHouse = AncestralNameRule.Applies(this, currentSpecificClan);
+                SpecificClan oldHouse = AncestralNameRule.House(this, currentSpecificClan);
+                bool restoredHouse = oldHouse != null;
                 if (restoredHouse)
                 {
                     string beforeName = GetEmpireFullName();
-                    var historyRecord = currentSpecificClan.GetHistoryEmpire();
+                    var historyRecord = oldHouse.GetHistoryEmpire();
                     data.directPre = GetDir(historyRecord.pos);
                     SetEmpireName(historyRecord.name);
                     // 以前改了号史书一句不提，只能翻族谱才知道为什么叫这个名字
@@ -2428,7 +2435,7 @@ public class Empire : MetaObject<EmpireData>
             data.last_honorary_peerage_timestamp = World.world.getCurWorldTime();
 
             List<Actor> candidates = getUnits()
-                .Where(a => a != null && !a.isRekt() && !a.IsRulerPerson() && !a.HasHonoraryPeerage())
+                .Where(a => a != null && !a.isRekt() && !a.IsRulerPerson() && !a.HasHonoraryPeerage() && !IsInnerPalace(a))
                 .ToList();
             foreach (string peerageKey in regime.virtual_honorary_peerages ?? new List<string>())
             {
@@ -2441,6 +2448,15 @@ public class Empire : MetaObject<EmpireData>
         {
             _updatingHonoraryPeerages = false;
         }
+    }
+
+    // 后妃、太后不封公侯，也不袭爵：她们在后宫有位号、攒政绩，以前年年按政绩挑人就挑到了皇后(金皇后裴满氏封了怀德侯)。
+    // 后族要封赏另走诉求，封的是外戚首领(见 TempFac_封赏后族)
+    private bool IsInnerPalace(Actor actor)
+    {
+        if (actor.IsHaremOrConsort()) return true;
+        PersonView dowager = EmpressDowagerPerson();
+        return dowager.Exists && dowager.Body == actor;
     }
 
     private Actor GetHonoraryPeerageCandidate(IEnumerable<Actor> candidates, string peerageKey)
@@ -2635,7 +2651,7 @@ public class Empire : MetaObject<EmpireData>
                 continue;
             }
             Actor heir = FindPeerageDescendant(predecessor, a => a != null && !a.isRekt() && !a.IsRulerPerson() &&
-                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage(), out _);
+                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage() && !IsInnerPalace(a), out _);
             if (heir == null) continue;
 
             if (holder != null)
@@ -5681,14 +5697,15 @@ public class Empire : MetaObject<EmpireData>
 
     // grantee：指定的受封人(亲王封地、附庸王国的王，见 PartialEnfeoffment)；不合格或没给就照常挑
     private Kingdom CreateTerritorialPartition(List<City> region, KingdomTitle title, Regime regime,
-        bool createAdministration, Actor grantee = null)
+        bool createAdministration, Actor grantee = null, City seat = null)
     {
         HashSet<long> protectedCities = GetProtectedDirectCityIds();
         region = region?.Where(city => IsDirectPartitionCandidate(city, protectedCities))
             .Distinct().ToList() ?? new List<City>();
         if (region.Count == 0) return null;
 
-        City capital = title?.title_capital != null && region.Contains(title.title_capital)
+        City capital = seat != null && region.Contains(seat) ? seat
+            : title?.title_capital != null && region.Contains(title.title_capital)
             ? title.title_capital
             : region.OrderByDescending(city => city.GetCityStrategicValue().Total)
                 .ThenBy(city => city.id).First();
@@ -5875,7 +5892,8 @@ public class Empire : MetaObject<EmpireData>
     // 把一片已收归核心王国的城市设为行政区(郡县)；title 不为空时由该行政区接管这个法理。
     // 政体不支持行政区时返回 null，城市留在核心王国直辖。scripted：剧本开局照史实设(见 WorldMapScenario.Divide)，
     // 战时前线的城也一起划进去(开局就在打仗的帝国，前线的城以前全留在了直辖)
-    public Kingdom EstablishAdministrativeDivision(List<City> region, KingdomTitle title, bool scripted = false)
+    // seat：剧本照史料指定的治所城(见 WorldMapScenario.Divide、WorldMapDivision.capital)；不给照法理首府、战略价值挑
+    public Kingdom EstablishAdministrativeDivision(List<City> region, KingdomTitle title, bool scripted = false, City seat = null)
     {
         region = scripted ? region?.Where(city => city != null).ToList() ?? new List<City>() : WithoutDeferred(region);
         if (region.Count == 0) return null;
@@ -5885,7 +5903,7 @@ public class Empire : MetaObject<EmpireData>
         if (regime == null || !(RegimeSupportsProvince(regime) || GraceEdictService.IsCommanderyKingdomActive(this) ||
                                 IsWesternCentralized()))
             return null;
-        return CreateTerritorialPartition(region, title, regime, createAdministration: true);
+        return CreateTerritorialPartition(region, title, regime, createAdministration: true, seat: seat);
     }
 
     private List<City> WithoutDeferred(List<City> region)

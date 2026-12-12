@@ -387,6 +387,9 @@ public static class KingdomExtension
         public bool scenario_autonomy;
         // 剧本写明的属地、宗主国不在图上(东亚半幅里的葡属澳门、英属香港……)：不算本天下的地方武装(见 WarlordEraSystem.Dependent)
         public bool scenario_dependent;
+        // 帝国核心：行政区称"路"(宋、金。用户 2026-12-11 "宋朝是路，唐朝是道")。三省六部阶段的地方称谓照宋制改：路、京畿路、转运使、知县、知府
+        // (见 DynastyNaming.NamingStage)；剧本开局按本国行政区名设(见 WorldMapScenario.QueueAfterLoad)
+        public bool circuit_lu;
         // 剧本给的简称("简体|英文|繁体")：属地国号"某属某地"的那个"某"(见 ColonySystem.Abbrev)
         public string country_abbrev;
         // 立国出身(见 StateModernization)：1 从共和国分出、共和派起事或剧本按文化立(本文化已废君就能一立国即现代政体)；

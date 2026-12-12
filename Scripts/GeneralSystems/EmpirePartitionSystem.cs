@@ -959,6 +959,12 @@ public static class EmpirePartitionSystem
         Kingdom core = empire.CoreKingdom;
         string emperorName = emperor.Name, ministerName = minister.Name;
         Actor puppet = PickRoyal(empire, emperor, preferYoung: true, out _);
+        // 宗室一个可立的都没有：先从远支记一位宗亲入谱再挑(同继承，见 EmpireCraftKingdomBehCheckHeir.EnsureKinsman)
+        if (puppet == null && emperor.Identity != null)
+        {
+            EmpireCraftKingdomBehCheckHeir.EnsureKinsman(core, emperor.Identity, force: true);
+            puppet = PickRoyal(empire, emperor, preferYoung: true, out _);
+        }
         if (puppet == null)
         {
             // 宗室无人可立：权臣据京称帝，这时才落成(见 Empire.TakePowerfulMinister)

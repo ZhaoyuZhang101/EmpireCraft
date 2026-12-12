@@ -276,6 +276,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
                                 !EmpireCoreManager.GetEmpires(falseCore)
                                     .Any(other => other != pEmpire && !other.IsArchived());
         bool destroyOwnCore = silent && OwnsCoreAlone(pEmpire, falseCore);
+        // 打下来的帝国：征服者处置前朝宗室，多半封公奉祀(见 FallenDynastySystem)；皇族王国接续的不算亡国
+        if (!silent && !continued) EmpireCraft.Scripts.GeneralSystems.FallenDynastySystem.OnDissolving(pEmpire);
         if (!silent) EmpireFormationService.OnEmpireDissolving(pEmpire);
         // 静默撤去的部落帝国：科技采纳记在帝国身上(见 TechnologySystem.GetRealmState)，交回本国，不退回它自立前的旧记录
         else HandBackRealmTech(pEmpire);
@@ -496,6 +498,14 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
     private static void BindFoundingCore(Empire empire, Kingdom kingdom, bool forceNewCore, EmpireCore bindCore, Empire replacing)
     {
         Empire predecessor = ModClass.KINGDOM_TITLE_FREEZE ? replacing : null;
+        // 选号时按一片地方的帝国法理起了国号(天下裂土据地称帝，见 RealmNamingSystem.BeginFractureFounding)：绑那个法理，不另立伪法理
+        if (forceNewCore && bindCore == null &&
+            empire.data.name_source == EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.SourceEmpireTitle &&
+            EmpireCoreManager.Get(empire.data.named_core_id) is EmpireCore named)
+        {
+            bindCore = named;
+            forceNewCore = false;
+        }
         var riseCore = forceNewCore ? null : bindCore ?? EmpireCoreManager.Get(predecessor) ?? EmpireCoreManager.GetRiseCandidateCore(kingdom);
         // 候选核心已归属别的现存帝国时不能抢过来(主法理在别国核心里的根本不能称帝，见 EmpireFormationService)；
         // 此时只可能是都城/其他法理落在别国核心里，主法理本身没有核心，按规则新建核心

@@ -1068,6 +1068,7 @@ public static partial class VirtualGenealogySystem
 
     // 和正在统治的宗族同一世系(分出去的诸王各支)：不销户、添丁不受宗族人数上限，皇统绝嗣时从这些真实支脉里找人
     private static readonly HashSet<long> RulingRoots = new();
+    private const int RoyalLineageMinCities = 3;
     private static float _rulingRootsAt = -100f;
 
     private static bool IsRulingLineage(SpecificClan clan)
@@ -1083,10 +1084,25 @@ public static partial class VirtualGenealogySystem
                 if (kingdom?.data == null || kingdom.isRekt()) continue;
                 SpecificClan ruling = kingdom.IsEmpire() ? kingdom.GetEmpire()?.EmpireSpecificClan : null;
                 ruling ??= KingdomRulers.HouseOf(kingdom);
-                if (ruling != null) RulingRoots.Add(ruling.GetRootClan().id);
+                if (ruling == null) continue;
+                SpecificClan root = ruling.GetRootClan();
+                RulingRoots.Add(root.id);
+                // 亡国后不销户的只记帝国皇族、据有三城以上王国的王族(用户 2026-12-12 选"要")：
+                // 部落、小国的酋长家照旧可以销户，不然几百年下来族谱越积越大(核心实测 223 年记了 884 家)
+                if (kingdom.IsEmpire() || (kingdom.cities?.Count ?? 0) >= RoyalLineageMinCities) root.royal_lineage = true;
             }
         }
         return RulingRoots.Contains(clan.GetRootClan().id);
+    }
+
+    // 当过统治家族的世系(亡国的帝国皇族、三城以上王国的王族，连同分出去的各支)：不整族销户(见 SpecificClan.royal_lineage)；
+    // 旧档没有标记的，统治过帝国的照帝国名认
+    private static bool IsFormerRoyal(SpecificClan clan)
+    {
+        SpecificClan root = clan?.GetRootClan();
+        // 建过帝国的：沿分家往上找(称帝的可能是分支，旧档始祖没记 royal_lineage)，同复国认祖上那一家(见 RealmNamingSystem.RestorationHouse)；
+        // 本世系正在别处称帝的那里返回空，但正在统治的另有 ruling、IsRulingLineage 管
+        return root != null && (root.royal_lineage || RealmNamingSystem.RestorationHouse(clan) != null);
     }
 
     // 正在统治某个王国或帝国的宗族(永不销户)
@@ -1260,8 +1276,8 @@ public static partial class VirtualGenealogySystem
         }
         List<PersonalClanIdentity> virtuals = people.Where(person => person.is_alive && person.is_virtual).ToList();
         if (virtuals.Count == 0) return;
-        // 统治家族(连同它分出去的诸王各支)永不销户
-        bool rulingLineage = ruling || IsRulingLineage(clan);
+        // 统治家族(连同它分出去的诸王各支)永不销户；亡了国的前朝皇族、王族也不销户
+        bool rulingLineage = ruling || IsRulingLineage(clan) || IsFormerRoyal(clan);
         if (clan.head_lost_to_calamity && !rulingLineage)
         {
             // 还在任上的不销户(挂名统领、名将名臣、在任官员、储君……见 Serving)；真要销户先把各国各朝记着的人重收一遍
@@ -1451,7 +1467,8 @@ public static partial class VirtualGenealogySystem
 
     // 世家本宗凋尽而族众还在(见 GentrySystem.Revive)：族中远支记一位成年族人入谱为宗子，
     // 照谱上辈分最晚的族人取姓、文化、物种、辈分，住郡望之城。返回入谱的人
-    public static PersonalClanIdentity RecordKinsman(SpecificClan clan, City city)
+    // sex：指定性别(只立男子的国补男嗣)，在起名之前定，名字跟着性别起
+    public static PersonalClanIdentity RecordKinsman(SpecificClan clan, City city, ActorSex? sex = null)
     {
         if (clan == null || city?.data == null || World.world == null) return null;
         EnsureIndex();
@@ -1473,7 +1490,7 @@ public static partial class VirtualGenealogySystem
             recordedAge = years,
             birthday = Date.getDate(born),
             birth_time = born,
-            sex = clan.isMalePriority() ? ActorSex.Male : ActorSex.Female,
+            sex = sex ?? (clan.isMalePriority() ? ActorSex.Male : ActorSex.Female),
             species = last.species,
             culture = last.culture,
             generation = last.generation,

@@ -342,7 +342,7 @@ public static class ClanBranchSystem
     #region 工具
 
     // 在世族人：有实体的，加上虚拟族人
-    private static List<PersonalClanIdentity> LivingMembers(SpecificClan clan) =>
+    internal static List<PersonalClanIdentity> LivingMembers(SpecificClan clan) =>
         clan.SnapshotPeople().Where(identity => identity != null && identity.is_alive &&
                                                 (identity.is_virtual || identity._actor != null && !identity._actor.isRekt()))
             .ToList();
@@ -351,7 +351,7 @@ public static class ClanBranchSystem
     private static City CityOf(PersonalClanIdentity identity) => identity == null ? null : PersonView.Of(identity).City;
 
     // 宗子 = 原版氏族族长；取本宗族在世成员所在的原版氏族。整族虚拟(没有原版氏族)时取辈分最高、最年长的正支族人
-    private static PersonalClanIdentity GetChief(SpecificClan clan, List<PersonalClanIdentity> living)
+    internal static PersonalClanIdentity GetChief(SpecificClan clan, List<PersonalClanIdentity> living)
     {
         Clan vanilla = living.Where(identity => !identity.is_virtual).Select(identity => identity._actor?.clan)
             .FirstOrDefault(candidate => candidate != null && candidate.GetSpecificClan() == clan);

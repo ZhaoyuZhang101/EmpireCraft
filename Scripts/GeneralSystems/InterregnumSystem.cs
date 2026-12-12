@@ -90,13 +90,19 @@ public static class InterregnumSystem
         {
             Kingdom region = regions[i];
             string ruler = region.RulerPerson().Name, seatName = region.capital.GetCityName();
+            // 行政区名(离开帝国前认，离开后就不算行政区了)：称帝时不拿它当国号(见 RealmNamingSystem.BeginFractureFounding)
+            string regionName = region.EnsureKingdomCoreName();
             empire.leave(region, isLeave: false);
             Empire rival = null;
             // 禁止帝国：强藩不据地称帝，只自立(下面按称帝不成走，用户 2026-12-08 "世界法则不生效")
             try
             {
                 if (!EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled())
-                    rival = ModClass.EMPIRE_MANAGER.NewEmpire(region, allowCultureRival: true, forceNewCore: true);
+                {
+                    RealmNamingSystem.BeginFractureFounding(regionName);
+                    try { rival = ModClass.EMPIRE_MANAGER.NewEmpire(region, allowCultureRival: true, forceNewCore: true); }
+                    finally { RealmNamingSystem.EndFractureFounding(); }
+                }
             }
             catch (Exception exception)
             {
@@ -106,7 +112,9 @@ public static class InterregnumSystem
             InheritDecline(empire, rival);
             // 一片地一个帝国法理(用户 2026-10-20 定)：据地称帝者另立的法理只是与京城朝廷并立时的伪法理，
             // 不把旧法理的王国法理挖走；朝廷亡了、自己据有旧法理过半时并回旧法理(见 ImperialLegitimacyChallengeService.TryLegitimizeFalseCore)
-            RealmNamingSystem.MarkProvisionalCore(rival, empire);
+            // 据的是一片地方自己的帝国法理(按它起了国号、绑了它)的不算伪法理
+            if (rival?.data == null || rival.data.name_source != RealmNamingSystem.SourceEmpireTitle)
+                RealmNamingSystem.MarkProvisionalCore(rival, empire);
             if (rival?.data == null)
             {
                 texts.Add(string.Format(LM.Get("interregnum_claim_independent_history"), ruler, seatName));

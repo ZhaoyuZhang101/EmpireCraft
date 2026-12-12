@@ -43,8 +43,6 @@ public static partial class CorpsSystem
     private const double NamedRetrySeconds = 5d;
     // 统领阵亡、被俘时组织度大挫(同统领实体)
     private const float GeneralLossOrg = 20f;
-    // 记一位新人入谱：从军的年纪
-    private const int RecruitMinAge = 24, RecruitMaxAge = 40;
 
     // 战场上斩杀统领(BattleDrama 经 KillGeneral)：这时死的统领记"阵亡"，别的死因记"身故"
     private static bool _fallingInBattle;
@@ -53,10 +51,7 @@ public static partial class CorpsSystem
     private const string CommandKey = "corps_command", RecruitKey = "corps_recruit";
     // 本世界在世的旧统领(族谱身份)与各城兵出身的人家(城 → 宗族)：读档后头一回挑人时从族谱生平里扫一遍，之后随任命补记
     private static readonly HashSet<long> FormerGenerals = new();
-    private static readonly Dictionary<long, long> RecruitClans = new();
     private static bool _formerScanned;
-    // 兵出身的人家记到几个在世的人就另立一家
-    private const int RecruitClanMax = 4;
 
     // 统领挂名(军团开着、统领实体关着)
     public static bool NamedGenerals => Enabled && !GeneralUnits;
@@ -69,7 +64,6 @@ public static partial class CorpsSystem
         _namedPicks = 0;
         _fallingInBattle = false;
         FormerGenerals.Clear();
-        RecruitClans.Clear();
         // 补官、补宦官的新人入谱(见 PersonRecruit)：换世界时一并忘掉各城的人家
         PersonRecruit.ResetWorldState();
         _formerScanned = false;
@@ -318,7 +312,7 @@ public static partial class CorpsSystem
             }
             if (commanded && person.is_alive) FormerGenerals.Add(person.id);
             if (recruit && person._specificClan is SpecificClan clan && clan.ancestral_city_id > 0)
-                RecruitClans[clan.ancestral_city_id] = clan.id;
+                PersonRecruit.RememberHouse(PersonRecruit.Kind.Soldier, clan.ancestral_city_id, clan.id);
         }
     }
 
@@ -480,124 +474,9 @@ public static partial class CorpsSystem
         return empire != null && OfficeBans.Banned(identity, empire.id, false);
     }
 
-    // 驻地记一位兵出身的新人入谱：从驻地背景人口里定种族文化(同统领实体从人口里抽兵)，不生成实体，
-    // 也不从人口里扣(他本来就算在这座城的人口里，同虚拟族人)。驻地已有兵出身的人家、在世的还不到 RecruitClanMax 人的，
-    // 记进那一家(同姓同辈)；不然自立一家。出仕前不添丁(is_main 为假，见 VirtualGenealogySystem.TryBirth)，免得族谱越滚越大。
-    // 人物编号从原版编号池取(见 People.NewId)，官身、名册都按它认
-    private static PersonalClanIdentity RecordRecruit(City home)
-    {
-        if (home?.data == null || home.isRekt() || World.world == null) return null;
-        PopGroup group = CityPopulationSystem.DrawBackground(home, candidate => SlaverySystem.CanRecruit(candidate) &&
-                                                                               !string.IsNullOrEmpty(candidate.species));
-        if (group == null) return null;
-        string culture = group.culture ?? "";
-        long id = OverallHelperFunc.IdGenerator.NextId();
-        SpecificClan house = RecruitClans.TryGetValue(home.data.id, out long houseId) ? SpecificClanManager.Get(houseId) : null;
-        PersonalClanIdentity elder = house?.SnapshotPeople().Where(member => member != null && member.culture == culture)
-            .OrderBy(member => member.generation).FirstOrDefault();
-        if (house == null || elder == null || house.LivingPeople.Count >= RecruitClanMax) house = null;
-        long clanId = house?.id ?? OverallHelperFunc.IdGenerator.NextId();
-        if (!RecruitName(home, culture, id, clanId, out string given, out string surname)) return null;
-        if (house != null)
-        {
-            string kinName = SurnameInheritanceSystem.SurnameOf(elder);
-            surname = !string.IsNullOrWhiteSpace(kinName) ? kinName : house.name;
-        }
-        double now = World.world.getCurWorldTime();
-        int years = UnityEngine.Random.Range(RecruitMinAge, RecruitMaxAge + 1);
-        // 出生时刻(族谱年纪按它算，见 PersonalClanIdentity.birth_time)
-        double born = VirtualGenealogySystem.BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
-        bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out var rule) && rule?.Unit?.is_invert == true;
-        var person = new PersonalClanIdentity
-        {
-            id = id,
-            specific_clan_id = clanId,
-            actor_id = People.NewId(),
-            is_alive = true,
-            is_virtual = true,
-            virtual_since = now,
-            virtual_city_id = home.data.id,
-            recordedAge = years,
-            birthday = Date.getDate(born),
-            birth_time = born,
-            sex = ActorSex.Male,
-            species = group.species,
-            culture = culture,
-            generation = house != null ? elder.generation : 1,
-            is_main = false,
-            given_name = given,
-            surname = surname ?? "",
-            birthplace = home.GetCityName() ?? ""
-        };
-        person.name = string.IsNullOrWhiteSpace(surname) ? given
-            : invert ? OverallHelperFunc.JoinNameParts(given, surname) : OverallHelperFunc.JoinNameParts(surname, given);
-        SpecificClan clan = house;
-        if (clan == null)
-        {
-            clan = new SpecificClan
-            {
-                _cache = new Dictionary<long, PersonalClanIdentity>(),
-                id = clanId,
-                name = string.IsNullOrWhiteSpace(surname) ? given : surname,
-                established_timestamp = now,
-                clan_sex_priority = SpecificClanType.MalePriority,
-                color = ColorSelector.NextColor(),
-                founder = person.id
-            };
-            clan.RecordAncestralCity(home);
-            SpecificClanManager.AddClan(clan);
-            RecruitClans[home.data.id] = clan.id;
-        }
-        clan.Upsert(person);
-        SpecificClanManager._globalPersonLookup[person.id] = person;
-        SpecificClanManager._actorToPersonLookup[person.actor_id] = person;
-        PersonView.Of(person).Note(string.Format(LM.Get("bio_corps_recruit"), home.GetCityName()), RecruitKey);
-        return person;
-    }
-
-    // 新人的名与姓：名照族谱添丁的起法(按文化字表起，取末段)，姓照本文化新立氏族的起法(取氏族名里姓的那段)
-    private static bool RecruitName(City home, string culture, long id, long clanId, out string given, out string surname)
-    {
-        given = "";
-        surname = "";
-        for (int attempt = 0; attempt < 5 && string.IsNullOrWhiteSpace(given); attempt++)
-        {
-            string generated = CultureService.GenerateCulturalName(MetaType.Unit, id + attempt, culture, ActorSex.Male) ??
-                               Borrowed(home, MetaType.Unit, id + attempt, ActorSex.Male);
-            string[] parts = (generated ?? "").SplitNameParts();
-            given = parts.Length > 0 ? parts[parts.Length - 1] : "";
-        }
-        if (string.IsNullOrWhiteSpace(given)) return false;
-        string clanName = CultureService.GenerateCulturalName(MetaType.Clan, clanId, culture) ??
-                          Borrowed(home, MetaType.Clan, clanId, ActorSex.None);
-        string[] clanParts = (clanName ?? "").SplitNameParts();
-        if (clanParts.Length > 0)
-        {
-            int pos = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out var rule) && rule?.Clan != null &&
-                      rule.Clan.name_pos >= 0 && rule.Clan.name_pos < clanParts.Length ? rule.Clan.name_pos : 0;
-            surname = clanParts[pos];
-        }
-        return true;
-    }
-
-    // 本文化一个人都不在地图上时借城主、君主的文化起名(城主要有实体：纯净地图下城主多是纯数据人，见 CityLeaders，就借君主的)
-    private static string Borrowed(City home, MetaType type, long id, ActorSex sex)
-    {
-        Actor template = home.LeaderBody() ?? home.kingdom.RulerBody();
-        // 城主、君主也没有实体(纯数据人)：借这座城、这个国的原版文化对象的字表起
-        if (template?.data == null || template.isRekt())
-            return CultureService.GenerateNativeName(home.culture, type, id, sex) ??
-                   CultureService.GenerateNativeName(home.kingdom?.culture, type, id, sex);
-        try
-        {
-            string generated = template.generateName(type, id, sex);
-            return string.IsNullOrWhiteSpace(generated) ? null : generated;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+    // 驻地记一位兵出身的新人入谱：同补官、补宦官的新人一样走 PersonRecruit(阶层、立场、心性特质、人物表都记上)。
+    // 以前这里另抄了一份，漏了阶层、立场和特质，兵出身的统领入不了派系、也没有贪婪野心这些心性
+    private static PersonalClanIdentity RecordRecruit(City home) => PersonRecruit.Record(home, PersonRecruit.Kind.Soldier);
 
     #endregion
 

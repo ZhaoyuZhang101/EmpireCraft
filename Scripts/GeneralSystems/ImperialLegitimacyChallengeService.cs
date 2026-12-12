@@ -251,10 +251,11 @@ public static class ImperialLegitimacyChallengeService
             EmpireCoreManager.GetLegitimateEmpire(falseCore) != null) return false;
         EmpireCore lawful = FindLawfulCore(empire, falseCore);
         if (lawful == null || EmpireCoreManager.GetEmpires(lawful)
-                .Any(other => other != null && other != empire && !other.IsArchived() && !other.isRekt())) return false;
+                .Any(other => other != null && other != empire && !other.IsArchived() && !other.isRekt()))
+            return TryEstablishFalseCore(empire, falseCore, lawful);
         List<City> cities = EmpireCoreManager.GetCities(lawful);
         if (cities.Count == 0 || cities.Count(city => Holds(empire, city)) * 2 <= cities.Count)
-            return false;
+            return TryEstablishFalseCore(empire, falseCore, lawful);
         EmpireCoreManager.DestroyEmpireCore(falseCore);
         EmpireCoreManager.RebindEmpire(empire, lawful);
         ClearRivalry(empire);
@@ -263,6 +264,46 @@ public static class ImperialLegitimacyChallengeService
             EmpireCoreManager.GetDisplayName(lawful));
         empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
         TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
+        return true;
+    }
+
+    // 伪法理自立为正(用户 2026-12-12 "伪法理也不能就一直是伪法理呀")：割据一方的(南唐、后蜀、吴越)
+    // 与旧朝并立满一世(三十年)、或所针对的旧朝已亡，天下渐以一国视之——伪法理转为正式法理，
+    // 只留本国眼下实据的王国法理，并从旧法理里分出来；旧法理首府所在的那块不分(旧朝的根本)。一块实据的都没有的照旧
+    private const int EstablishYears = 30;
+
+    private static bool TryEstablishFalseCore(Empire empire, EmpireCore falseCore, EmpireCore lawful)
+    {
+        Empire rival = ModClass.EMPIRE_MANAGER?.get(falseCore.false_core_against_empire_id);
+        bool rivalGone = rival?.data == null || rival.isRekt() || rival.IsArchived();
+        int years = falseCore.create_timestamp > 0d ? (int)Date.getYearsSince(falseCore.create_timestamp) : 0;
+        if (!rivalGone && years < EstablishYears) return false;
+        // 固定法理(模组设置)：法理不自动挪动，同 EmpireCoreManager.TryAbsorbTitle
+        if (ModClass.KINGDOM_TITLE_FREEZE) return false;
+        City lawfulSeat = lawful?.GetCoreCapital();
+        List<KingdomTitle> titles = EmpireCoreManager.GetTitles(falseCore).ToList();
+        List<KingdomTitle> keep = titles.Where(title => title?.title_capital != null && !title.title_capital.isRekt() &&
+                                                        Holds(empire, title.title_capital) &&
+                                                        (lawfulSeat == null || !title.getCities().Contains(lawfulSeat))).ToList();
+        if (keep.Count == 0) return false;
+        falseCore.false_core_against_empire_id = -1L;
+        foreach (KingdomTitle title in titles.Where(title => title != null && !keep.Contains(title)))
+            EmpireCoreManager.RemoveTitleFromCore(falseCore, title);
+        foreach (KingdomTitle title in keep)
+            foreach (EmpireCore other in EmpireCoreManager.EmpireCores.Values.ToList())
+                if (other != null && other != falseCore && EmpireCoreManager.ContainsTitle(other, title))
+                    EmpireCoreManager.RemoveTitleFromCore(other, title);
+        // 法理名是城名、州名的(以前裂土称帝照国号起名)，改成国号
+        string coreName = EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName());
+        if (RealmNamingSystem.IsPlaceName(falseCore.name) && !RealmNamingSystem.CoreNameTaken(coreName))
+            falseCore.name = coreName;
+        ClearRivalry(empire);
+        empire.recalculate();
+        string text = string.Format(LM.Get(rivalGone ? "history_false_core_established_fallen" : "history_false_core_established"),
+            empire.GetEmpireFullName(), years, EmpireCoreManager.GetDisplayName(falseCore), keep.Count);
+        empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom?.id ?? -1L);
+        TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][伪法理转正] {text}");
         return true;
     }
 
@@ -458,7 +499,8 @@ public static class ImperialLegitimacyChallengeService
 
     // 封安乐公：地图上的照旧；并回人口的虚拟族人只记在他名下，落成时爵位接回他身上(见 Empire.ReattachHonoraryPeerages)。
     // 本朝恩赏爵位里没有安乐公、没人管承袭的不给没实体的人记名(记了名额一直空占着)
-    private static bool ForceGrantAnlePeerage(PersonView person, Empire empire)
+    // 前朝宗室受封也走这里(见 FallenDynastySystem)
+    internal static bool ForceGrantAnlePeerage(PersonView person, Empire empire)
     {
         if (person.Body != null) return ForceGrantAnlePeerage(person.Body, empire);
         if (!KinRoster.Virtual(person.Identity) || empire?.data == null || !empire.KeepsHonoraryPeerage(AnlePeerageKey))

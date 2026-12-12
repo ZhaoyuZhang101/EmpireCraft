@@ -191,10 +191,11 @@ public static class FrontierWalls
     }
 
     // 两城隔着长城(见 Separates)
-    public static bool Separates(City a, City b)
+    // plateau：台地两侧也算隔开(剧本开局分行政区不算，见 WorldMapScenario.DivisionParts)
+    public static bool Separates(City a, City b, bool plateau = true)
     {
         if (a == null || b == null || a == b) return false;
-        if (PlateauSides.Differ(a, b)) return true;
+        if (plateau && PlateauSides.Differ(a, b)) return true;
         if (!Any) return false;
         Vector2? p = Seat(a), q = Seat(b);
         return p != null && q != null && Separates(_lines, p.Value, q.Value);
@@ -212,13 +213,13 @@ public static class FrontierWalls
 
     // 一组城按长城分开(组里任两城都不隔墙)：照给的先后，每座城进头一个跟组里各城都不隔墙的组，都隔着就另起一组。
     // 头一组是排在最前的城那一组(法理首府排最前，它那一组接着用这个法理的名)
-    public static List<List<City>> Split(IEnumerable<City> cities)
+    public static List<List<City>> Split(IEnumerable<City> cities, bool plateau = true)
     {
         var groups = new List<List<City>>();
         foreach (City city in cities ?? Enumerable.Empty<City>())
         {
             if (city == null) continue;
-            List<City> home = groups.FirstOrDefault(group => group.All(other => !Separates(city, other)));
+            List<City> home = groups.FirstOrDefault(group => group.All(other => !Separates(city, other, plateau)));
             if (home == null) groups.Add(home = new List<City>());
             home.Add(city);
         }

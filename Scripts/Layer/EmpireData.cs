@@ -128,6 +128,8 @@ public class EmpireData : MetaObjectData
     // 国号来由的补充(帝国界面左栏)：握着首府、却因别国已用其名而没用上的帝国法理；因是地名而没用上的王国法理
     public string name_blocked_core = "";
     public string name_place_title = "";
+    // 攀附同姓前代国号的姓(刘氏称汉、李氏称唐，见 RealmNamingSystem.SelectAncestralName)
+    public string ancestral_surname = "";
     public string founding_prefix = "";
     public string rival_name_prefix = "";
     public string pre_tianxia_name = "";

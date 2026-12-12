@@ -150,6 +150,12 @@ public static class SuccessionCouncilSystem
         council.chosen_actor = -1L;
         council.outsider = false;
         if (predecessor != null) Nominate(core, predecessor, council.candidates);
+        // 宗室里开列不出人：远支宗亲入谱再开列一次(见 EmpireCraftKingdomBehCheckHeir.EnsureKinsman)，不轻易"皇族绝嗣、天下无主"
+        if (council.candidates.Count == 0 && predecessor != null)
+        {
+            EmpireCraftKingdomBehCheckHeir.EnsureKinsman(core, predecessor, force: true);
+            Nominate(core, predecessor, council.candidates);
+        }
         if (council.candidates.Count == 0)
         {
             council.outsider = true;

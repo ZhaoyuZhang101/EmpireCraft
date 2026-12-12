@@ -33,6 +33,12 @@ public static class PersonRecruit
 
     public static void ResetWorldState() => Houses.Clear();
 
+    // 读档后认回的人家(挂名统领从族谱生平里认出兵出身的人家，见 CorpsSystem.EnsureFormerScan)
+    public static void RememberHouse(Kind kind, long cityId, long clanId)
+    {
+        if (cityId > 0 && clanId > 0) Houses[(kind, cityId)] = clanId;
+    }
+
     // group：指定从哪组背景人口出(科举照应考的那组，种族、文化与考分一致，见 ExamSystem)；不给、给的不够一人的照出身抽
     public static PersonalClanIdentity Record(City home, Kind kind, PopGroup group = null)
     {

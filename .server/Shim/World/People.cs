@@ -325,7 +325,16 @@ public partial class Actor
     public override City getCity() => city;
     // 人的颜色随他的国
     public override ColorAsset getColor() => kingdom?.getColor() ?? ShimColors.ById(0);
-    public string getName() => string.IsNullOrEmpty(data?.name) ? "#" + id : data.name;
+    // 同原版：还没名字的当场照本人文化起一个记下(种子也照原版)；没有文化、起不出的才给占位的"#编号"
+    public string getName()
+    {
+        if (data != null && string.IsNullOrEmpty(data.name))
+        {
+            string generated = generateName(MetaType.Unit, (World.world?.map_stats?.life_dna ?? 0) + id * 543);
+            if (!string.IsNullOrEmpty(generated)) data.name = generated;
+        }
+        return string.IsNullOrEmpty(data?.name) ? "#" + id : data.name;
+    }
     public ActorAsset getActorAsset() => asset;
 
     // 过一岁：原版每年对每个人调一次(MapBox.updateObjectAge)，服务器每年由 ServerAi.Birthdays 调。
@@ -782,7 +791,9 @@ public partial class ClanManager
     {
         Clan clan = newObject();
         clan.data.original_actor_asset = pFounder?.asset?.id;
-        clan.data.name = pFounder?.getName();
+        // 族名照创立者的文化起(同原版 Clan.newClan)，不是拿创立者的人名当族名；起不出的才用人名占位
+        string clanName = pFounder?.generateName(MetaType.Clan, clan.id);
+        clan.data.name = string.IsNullOrEmpty(clanName) ? pFounder?.getName() : clanName;
         clan.generateColor();
         clan.newClan(pFounder, pAddDefaultTraits);
         pFounder?.setClan(clan);

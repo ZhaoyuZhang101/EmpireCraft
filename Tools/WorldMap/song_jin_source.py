@@ -342,10 +342,16 @@ def main():
             division = dict(division, cities=division["cities"] + ["lanzhou"])
         new_divisions.append(division)
     jin["divisions"] = new_divisions
-    # 宋：襄阳六郡含唐、邓(南阳)
+    # 宋：襄阳六郡含唐、邓(南阳)。唐州、邓州的治所锚点也从金河南路挪回宋京西南路(底稿 1190 是隆兴和议后归金的样子；
+    # 1134 岳飞收复襄阳六郡，1141 绍兴和议才割给金。用户 2026-12-11 一比一刻画州府)
+    tang_deng = [[112.83, 32.68], [112.09, 32.69]]
+    for division in jin["divisions"]:
+        if division["name"].startswith("河南路"):
+            division["seats"] = [seat for seat in division.get("seats", []) if seat not in tang_deng]
     for division in realms["song"]["divisions"]:
         if division["name"].startswith("京西南路"):
             division["cities"] = division["cities"] + ["nanyang"]
+            division["seats"] = division.get("seats", []) + tang_deng
     # 拜占庭：1137 收回奇里乞亚；保加利亚仍是行省(1185 才复国)
     byz = realms["byzantium"]
     byz["divisions"] = byz["divisions"] + [

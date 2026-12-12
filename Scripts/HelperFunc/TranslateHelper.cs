@@ -321,11 +321,19 @@ namespace EmpireCraft.Scripts.HelperFunc
         {
             LogPeerageGranted(actor, empire, LM.Get(peerageKey));
         }
+        // 授爵、袭爵日志里的人：本帝国的封君只写人名——爵位就是他的封国，再冠上国名官称就成了"册封坚昆王某某为坚昆王"
+        private static string PeerageLogName(Actor actor, Empire empire)
+        {
+            Kingdom realm = EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RealmOf(actor);
+            return realm != null && actor.IsRulerPerson() && realm.GetEmpire() == empire
+                ? GetBaseActorLogName(actor)
+                : GetActorFullLogName(actor);
+        }
         public static void LogPeerageGranted(Actor actor, Empire empire, string titleName)
         {
             if (actor == null || empire == null) return;
             new WorldLogMessage(EmpireCraftWorldLogLibrary.honorary_peerage_granted_log,
-                empire.GetEmpireFullName(), GetActorFullLogName(actor), titleName)
+                empire.GetEmpireFullName(), PeerageLogName(actor, empire), titleName)
             {
                 color_special1 = empire.CoreKingdom.getColor()._color_text,
                 color_special2 = actor.getColor()._color_text,
@@ -346,7 +354,7 @@ namespace EmpireCraft.Scripts.HelperFunc
             if (heir == null || empire == null) return;
             predecessorName = predecessor?.name ?? predecessorName ?? "";
             new WorldLogMessage(EmpireCraftWorldLogLibrary.honorary_peerage_inherited_log,
-                GetActorFullLogName(heir), predecessorName,
+                PeerageLogName(heir, empire), predecessorName,
                 $"{titleName} ({empire.GetEmpireFullName()})")
             {
                 color_special1 = heir.getColor()._color_text,
@@ -626,7 +634,10 @@ namespace EmpireCraft.Scripts.HelperFunc
             OfficeObject office = actor.GetOffice();
             if (office != null)
             {
-                string officeName = office.GetOfficeName(office.meta_object);
+                // 国君、城主的 GetOfficeName 只有地名，日志里成了"复州县殳和勇"：取带官名的全称
+                string officeName = office.meta_object?.meta_type is MetaType.Kingdom or MetaType.City
+                    ? office.GetName(office.meta_object)
+                    : office.GetOfficeName(office.meta_object);
                 if (!string.IsNullOrWhiteSpace(officeName))
                 {
                     return officeName;

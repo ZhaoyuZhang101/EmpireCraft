@@ -216,7 +216,9 @@ public partial class KingdomManager
         Kingdom kingdom = newObject(fresh => fresh.asset = AssetManager.kingdoms.get(kind));
         kingdom.wild = false;
         kingdom.data.original_actor_asset = species;
-        kingdom.data.name = pActor?.getName();
+        // 国名照立国者的文化起(同原版 Kingdom.newCivKingdom)，不是拿他的人名当国名；起不出的才用人名占位
+        string realmName = pActor?.generateName(MetaType.Kingdom, kingdom.id);
+        kingdom.data.name = string.IsNullOrEmpty(realmName) ? pActor?.getName() : realmName;
         kingdom.generateColor();
         kingdom.newCivKingdom(pActor);
         if (pActor != null)

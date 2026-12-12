@@ -228,8 +228,13 @@ public class NoCommonersPatch : GamePatch
 
     // 民居上限：原版每块地许盖一座民居(文化特性另乘)，这里每块地按宜居度折算——草地、可耕地算一整块，
     // 沙漠、荒原、山石只算零点几块(见 TerrainSystem.Livability；用户 2026-10-22 见荒漠帐地大房多、人比中原还多)；
-    // 篝火、水井、神殿这些建筑许的民居照旧。再 × (1 + 富庶度)：最富的城可以盖到两倍的民居。
+    // 篝火、水井、雕像、训练假人、寺庙这些建筑许的民居，按全城平均宜居度折算(至少 BuildingHousesMinShare)：
+    // 原版每城都能盖出十几座这样的许可(训练假人、寺庙还只给满 20 块地的城)，比地块宜居度之和大得多，
+    // 不折算时民居上限几乎只看"盖了哪些建筑、地块够不够 20 块"，荒漠大城反倒比中原小城人多(用户 2026-12-11 转群友
+    // "阿拉伯沙漠中心十格几万人口、耶路撒冷四格几千")。再 × (1 + 富庶度)：最富的城可以盖到两倍的民居。
     // 手动城区的城(城池全图里改过规划，见 CityZoningSystem)：城区建筑位 − 非民居建筑，不看宜居、富庶，由玩家定
+    private const float BuildingHousesMinShare = 0.2f;
+
     public static void AfterRecalculateMaxHouses(City __instance)
     {
         using var timing = FrameProfiler.Measure("建造钩子·房屋上限加成");
@@ -250,11 +255,14 @@ public class NoCommonersPatch : GamePatch
             if (__instance.culture.hasTrait("solitude_seekers")) perZone = 1f / 3f;
             if (__instance.culture.hasTrait("hive_society")) perZone = 3f;
         }
-        float houses = Mathf.Max(1f, livable) * perZone;
+        float granted = 0f;
         foreach (Building building in __instance.buildings)
-            if (building?.asset != null) houses += building.asset.max_houses;
+            if (building?.asset != null) granted += building.asset.max_houses;
         // 记在建筑台账里的篝火、水井之类(见 CityLedger)
-        houses += CityLedger.MaxHouses(__instance);
+        granted += CityLedger.MaxHouses(__instance);
+        int zones = __instance.zones.Count;
+        float share = zones > 0 ? Mathf.Clamp(livable / zones, BuildingHousesMinShare, 1f) : 1f;
+        float houses = Mathf.Max(1f, livable) * perZone + granted * share;
         __instance.status.houses_max = Mathf.RoundToInt(houses * (1f + CityConstructionSystem.Wealth(__instance) +
                                                                   CityConstructionSystem.SeatBonus(__instance)));
     }

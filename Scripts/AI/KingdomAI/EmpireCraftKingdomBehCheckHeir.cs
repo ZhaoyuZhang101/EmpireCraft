@@ -287,6 +287,9 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             }
         }
         if (result.heir.Alive || !allowFallback) return result;
+        // 宗室里一个可立的人都没有：先从族中远支记一位成年宗亲入谱(用户 2026-12-11 "至少皇室绝嗣是不合理的"——
+        // 历代皇帝无子常有，整个皇族绝嗣几乎没有，总能从远支宗室里过继、入继大统)。以前旁支一空就"皇族绝嗣、天下无主"
+        EnsureKinsman(kingdom, parent);
         // 帝国皇位：先君的孙辈仍是直系；子孙都没有、生前又未立储的，交群臣议立(见 SuccessionCouncilSystem)
         if (SuccessionCouncilSystem.Applies(kingdom))
         {
@@ -753,6 +756,24 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     }
 
     // 议立新君的宗室人选池：先君以外、可以继位的宗亲(兄弟、叔侄、族人)，附亲疏(隔几代)
+    // 世袭君主的宗族里没有可立之人时，族中远支记一位成年宗亲入谱(见 VirtualGenealogySystem.RecordKinsman)，住都城；
+    // 只立男子的国记男子。共和、选举、强者继承等不按血缘的不补
+    // force：调用方已经确认开列不出可立之人(议立、权臣废帝)。宗室池里还有人、却都不可立(女子、未成年、在别国为君)时
+    // 以前照样不入谱，议立就走了"皇族绝嗣、天下无主"(核心实测"皇室活人 2、合法继承人 0")
+    public static void EnsureKinsman(Kingdom kingdom, PersonalClanIdentity parent, bool force = false)
+    {
+        SpecificClan clan = parent?._specificClan;
+        City capital = kingdom?.capital;
+        if (clan == null || capital?.data == null || capital.isRekt() ||
+            !EmpireCraft.Scripts.Regimes.RegimeManager.IsMonarchy(kingdom.GetRegime()?.type) ||
+            (!force && CollateralPool(kingdom, parent).Count > 0)) return;
+        PersonalClanIdentity kinsman = VirtualGenealogySystem.RecordKinsman(clan, capital,
+            MaleOnlyThrone(kingdom) ? ActorSex.Male : null);
+        if (kinsman == null) return;
+        NeoModLoader.services.LogService.LogInfo(
+            $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 宗室无人可立，{clan.name}远支宗亲 {kinsman.name}({kinsman.age} 岁)入谱");
+    }
+
     public static List<(PersonalClanIdentity person, int kinship)> CollateralPool(Kingdom kingdom, PersonalClanIdentity parent)
     {
         var result = new List<(PersonalClanIdentity, int)>();

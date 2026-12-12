@@ -45,6 +45,8 @@ public static partial class RealmNamingSystem
                 return string.Format(LM.Get("realm_name_source_usurper"), empire.GetEmpireName());
             case SourceEnfeoffed:
                 return string.Format(LM.Get("realm_name_source_enfeoffed"), empire.GetEmpireName());
+            case SourceAncestral:
+                return string.Format(LM.Get("realm_name_source_ancestral"), empire.GetEmpireName(), empire.data.ancestral_surname ?? "");
             case SourceTianxia:
             {
                 EmpireCore lead = NamedTianxia(empire);
@@ -53,6 +55,47 @@ public static partial class RealmNamingSystem
             default:
                 return "";
         }
+    }
+
+    // 称帝定号的来由(华夏)，照史书口吻：据某故地、兴于某地、先封某王、取美名(连同取义)、复祖号、打前朝旗号、攀附同姓；
+    // 与前朝同号加了方位的补一句"史称某"。别的来源、别的文化返回空(照旧写"以某为依据，定国号为某")
+    public static string FoundingNameReason(Empire empire, EmpireFoundingNameChoice choice, string founder)
+    {
+        if (!Enabled || empire?.data == null || choice == null || !IsHuaxia(empire)) return "";
+        string name = EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName());
+        string extra = "", key;
+        switch (choice.Source)
+        {
+            case EmpireFoundingNameSource.DominionCore:
+                key = "empire_name_reason_dominion";
+                break;
+            case EmpireFoundingNameSource.Ancestral:
+                key = "empire_name_reason_ancestral";
+                extra = choice.SourceName;
+                break;
+            case EmpireFoundingNameSource.Enfeoffed:
+                key = "empire_name_reason_enfeoffed";
+                break;
+            case EmpireFoundingNameSource.GrandName:
+                extra = GrandNameMeaning(CultureService.GetRealmCulture(empire.CoreKingdom), choice.Name);
+                key = string.IsNullOrWhiteSpace(extra) ? "empire_name_reason_grand" : "empire_name_reason_grand_meaning";
+                break;
+            case EmpireFoundingNameSource.RestoredAncestral:
+                key = "empire_name_reason_restored";
+                break;
+            case EmpireFoundingNameSource.RebelBanner:
+                key = "empire_name_reason_banner";
+                break;
+            case EmpireFoundingNameSource.MainTitle when empire.data.name_source == SourceKingdomTitle:
+                key = "empire_name_reason_own";
+                break;
+            default:
+                return "";
+        }
+        string text = string.Format(LM.Get(key), founder, name, extra);
+        if (choice.Source != EmpireFoundingNameSource.GrandName && !string.IsNullOrWhiteSpace(empire.data.directPre))
+            text += string.Format(LM.Get("empire_name_reason_prefix"), empire.GetEmpireFullName());
+        return text;
     }
 
     // 各京一行：京师 某城 · 东京 某城……

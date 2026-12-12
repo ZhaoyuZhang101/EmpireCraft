@@ -67,7 +67,7 @@ public static class SettlementNaming
     }
 
     // 读当前语言那一列；"_"开头换成空格，单个"_"是空串
-    private static List<string> Read(string path)
+    internal static List<string> Read(string path)
     {
         string language = Language();
         if (_language != language)

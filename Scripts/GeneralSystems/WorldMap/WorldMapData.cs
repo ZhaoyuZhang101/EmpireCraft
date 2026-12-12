@@ -390,6 +390,9 @@ public sealed class WorldMapDivision
     public List<float[]> seats;
     // 自定剧本可直接给本行政区的历史范围(GeoJSON MultiPolygon 经纬度坐标)。没有面数据时按治所与地形推算。
     public List<List<List<float[]>>> boundary;
+    // 当年本行政区治所(路治、道治、布政使司治所)的经纬度：开局设行政区时离它最近的本区城当治所，州府治所城照建
+    // (用户 2026-12-11 "优先省会 要保证几个重要的城市和省会是对的"；以前按法理首府、战略价值挑，金山东西路落到曲阜、明山东落到青州)
+    public float[] capital;
 
     public string Name => WorldMapData.PickParts(name);
 }
@@ -612,6 +615,24 @@ public static class WorldMapData
     }
 
     private static DemographyFile _demography;
+
+    // 州府治所城名(WorldMaps/seat_names.json，由 Tools/WorldMap/seat_names_source.py 生成)：时代 id → "经度,纬度"(两位小数) → [简体, 繁体]。
+    // 只收州、府、军、监、郡这一级；属县、边缘县没有名字，不建城(见 WorldMapScenario.AddSeatCities)
+    private static readonly Dictionary<string, Dictionary<string, string[]>> _seatNames = new();
+
+    public static bool SeatName(string era, float lon, float lat, out string zh, out string tw)
+    {
+        zh = tw = null;
+        string key = lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture) + "," +
+                     lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture);
+        // 复制的剧本时代 id 不同、治所照抄：本时代没有就在各时代里找
+        string[] names = era != null && _seatNames.TryGetValue(era, out var table) && table.TryGetValue(key, out string[] own) ? own
+            : _seatNames.Values.Select(other => other.TryGetValue(key, out string[] found) ? found : null).FirstOrDefault(found => found != null);
+        if (names == null || names.Length == 0 || string.IsNullOrWhiteSpace(names[0])) return false;
+        zh = names[0];
+        tw = names.Length > 1 && !string.IsNullOrWhiteSpace(names[1]) ? names[1] : zh;
+        return true;
+    }
 
     // 某地区某年的人口(人)：表上两年之间按前后插值，表外取两端；没有数据为 0
     public static float RegionPopulation(string region, int year)
@@ -901,6 +922,12 @@ public static class WorldMapData
             string demographyPath = Path.Combine(Folder, "demography.json");
             if (File.Exists(demographyPath))
                 _demography = JsonConvert.DeserializeObject<DemographyFile>(File.ReadAllText(demographyPath));
+            _seatNames.Clear();
+            string seatNamesPath = Path.Combine(Folder, "seat_names.json");
+            if (File.Exists(seatNamesPath))
+                foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(seatNamesPath)))
+                    if (pair.Value is Newtonsoft.Json.Linq.JObject table)
+                        _seatNames[pair.Key] = table.ToObject<Dictionary<string, string[]>>();
             var eras = new List<WorldMapEra>();
             string eraFolder = Path.Combine(Folder, "eras");
             if (Directory.Exists(eraFolder))

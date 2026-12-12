@@ -45,7 +45,19 @@ public class OnomasticsData : IDisposable
 
     public string generateName(ActorSex pSex = ActorSex.None, int pCalls = 0, long? pSeed = null)
     {
+        if (_template.Count == 0) return "";
         var random = pSeed.HasValue ? new Random(unchecked((int)pSeed.Value)) : Random.Shared;
+        // 同原版：收尾去掉末尾的"-"(字表拿"-"表示这一段空着，如游牧的第二个名)，去完是空的重抽
+        for (int call = pCalls; call <= 100; call++)
+        {
+            string name = Compose(pSex, random);
+            if (name.Length > 0) return name;
+        }
+        return "";
+    }
+
+    private string Compose(ActorSex pSex, Random random)
+    {
         var name = new StringBuilder();
         for (int i = 0; i < _template.Count; i++)
         {
@@ -81,7 +93,7 @@ public class OnomasticsData : IDisposable
                     break;
             }
         }
-        string result = name.ToString().Trim(Divider, ' ');
+        string result = name.ToString().TrimStart(Divider, ' ').TrimEnd(Divider, ' ', '-');
         return result.Length > MAX_NAME_LENGTH ? result.Substring(0, MAX_NAME_LENGTH) : result;
     }
 

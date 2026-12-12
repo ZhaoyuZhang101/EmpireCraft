@@ -426,9 +426,12 @@ public static partial class GentrySystem
                 Date.getYearsSince(clan.gentry_retainers_at) < RetainerCooldownYears) continue;
             float before = CityPopulationSystem.GetBackgroundTotal(seat);
             float share = RetainerShare(clan, before);
-            if (CorpsSystem.RaiseMilitia(seat, 1, share) <= 0) continue;
-            clan.gentry_retainers_at = now;
+            // 同城几家世家各聚各的部曲，加在本城义军上(用户 2026-12-11 转群友"一堆 0 部曲家族找存在"：以前第二家起只补足到
+            // 头一家的规模，一个人也没加，照样记"聚部曲 0 人")；真没聚起人的不记、不算冷却
+            if (CorpsSystem.RaiseMilitia(seat, 1, share, additive: true) <= 0) continue;
             int raised = Mathf.Max(0, Mathf.RoundToInt(before - CityPopulationSystem.GetBackgroundTotal(seat)));
+            if (raised <= 0) continue;
+            clan.gentry_retainers_at = now;
             Record(seat, string.Format(LM.Get("gentry_retainers_history"), JunWang(clan), raised, seat.GetCityName()), force: true);
         }
     }

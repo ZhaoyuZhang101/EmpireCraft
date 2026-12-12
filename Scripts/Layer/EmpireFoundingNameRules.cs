@@ -17,7 +17,10 @@ public enum EmpireFoundingNameSource
     RestoredAncestral,
     // 选定国号(见 RealmNamingSystem.Founding)：美号、起义军打的前朝旗号
     GrandName,
-    RebelBanner
+    RebelBanner,
+    // 攀附同姓前代(刘氏称汉、李氏称唐)、先受封为某王再称帝
+    Ancestral,
+    Enfeoffed
 }
 
 public sealed class EmpireFoundingNameChoice
@@ -39,14 +42,16 @@ public sealed class EmpireFoundingNameChoice
         EmpireFoundingNameSource.RestoredAncestral => "empire_name_source_restored",
         EmpireFoundingNameSource.GrandName => "empire_name_source_grand",
         EmpireFoundingNameSource.RebelBanner => "empire_name_source_rebel_banner",
+        EmpireFoundingNameSource.Ancestral => "empire_name_source_ancestral",
+        EmpireFoundingNameSource.Enfeoffed => "empire_name_source_enfeoffed",
         _ => "empire_name_source_kingdom_name"
     };
 
-    public EmpireFoundingNameChoice(string name, EmpireFoundingNameSource source)
+    public EmpireFoundingNameChoice(string name, EmpireFoundingNameSource source, string sourceName = null)
     {
         Name = name ?? "";
         Source = source;
-        SourceName = Name;
+        SourceName = string.IsNullOrWhiteSpace(sourceName) ? Name : sourceName;
     }
 }
 

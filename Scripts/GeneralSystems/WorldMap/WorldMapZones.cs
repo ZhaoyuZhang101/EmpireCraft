@@ -195,7 +195,7 @@ internal static class WorldMapZones
             {
                 if (wild ? _land[next] < MinLand || Blocked(index, next)
                         : !_claimable[next] || _land[next] < MinLand || _barren[next] != BarrenLandSystem.None || !Open(index, next)) continue;
-                float total = at + Step(index, next) * Grain(next);
+                float total = at + Step(index, next, at == 0f) * Grain(next);
                 if (total > limit[index] || total >= cost[next]) continue;
                 cost[next] = total;
                 label[next] = label[index];
@@ -294,7 +294,7 @@ internal static class WorldMapZones
                 if (Blocked(index, next)) continue;
                 if (landOnly && (!_claimable[next] || _land[next] < MinLand ||
                     _barren[next] != BarrenLandSystem.None || !Open(index, next))) continue;
-                float total = at + Step(index, next);
+                float total = at + Step(index, next, at == 0f);
                 if (total >= cost[next]) continue;
                 cost[next] = total;
                 label[next] = label[index];
@@ -306,6 +306,18 @@ internal static class WorldMapZones
 
     // 从 a 走到相邻的 b：按要进的那块的地形，山脉腹地(从山里再往山里走)加倍，过河另加，再乘平滑起伏
     private static float Grain(int index) => index < _grain.Length ? _grain[index] : 1f;
+
+    // seat：a 是起点(城心、治所)那块。城多半依河而建，河两岸都是它的(襄阳—樊城)：从城心那块出去不加过河代价。
+    // 以前城心落在河流区块的(宋金襄阳)出门每步都多 2，周围的地全被旁边不临河的州府城抢走，襄阳只剩城心一块(用户 2026-12-11 一比一刻画)
+    private static float Step(int a, int b, bool seat)
+    {
+        if (!seat) return Step(a, b);
+        float travel = _travel[b];
+        if (travel >= Mountain && _travel[a] >= Mountain) travel *= 2f;
+        else if (!_claimable[b] && !_claimable[a]) travel *= 1.4f;
+        float step = (travel * 0.7f + _travel[a] * 0.3f) * (Diagonal(a, b) ? 1.414f : 1f);
+        return step * (b < _noise.Length ? _noise[b] : 1f);
+    }
 
     private static float Step(int a, int b)
     {

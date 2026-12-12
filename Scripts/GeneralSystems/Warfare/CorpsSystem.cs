@@ -1972,7 +1972,8 @@ public static partial class CorpsSystem
     #region 义军
 
     // 起义、革命：在本城武装一支义军(取代原来的 count 个实体义军兵)，返回动员的人数
-    public static int RaiseMilitia(City city, int count, float share)
+    // additive：本城已有义军时这次的人另外加上去(世家各聚部曲，见 GentrySystem.Monthly)；不给照旧补足到这次的规模
+    public static int RaiseMilitia(City city, int count, float share, bool additive = false)
     {
         if (city?.kingdom == null || city.isRekt() || count <= 0) return 0;
         float people = Mathf.Min(CityPopulationSystem.GetBackgroundTotal(city) * Mathf.Clamp01(share) * CityPopulationSystem.MilitiaTurnout,
@@ -1983,8 +1984,8 @@ public static partial class CorpsSystem
         CorpsData existing = Of(city.kingdom).FirstOrDefault(corps => corps.militia && corps.home_city_id == city.id);
         if (existing != null)
         {
-            existing.legions = Mathf.Max(existing.legions, count);
-            existing.full = Mathf.Max(existing.full, people);
+            existing.legions = additive ? existing.legions + count : Mathf.Max(existing.legions, count);
+            existing.full = additive ? existing.full + people : Mathf.Max(existing.full, people);
             Reinforce(city.kingdom, existing, people, city);
             RebuildIndex();
             return count;

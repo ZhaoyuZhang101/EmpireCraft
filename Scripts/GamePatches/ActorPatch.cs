@@ -515,7 +515,23 @@ public class ActorPatch : GamePatch
         Actor namingParent = SurnameInheritanceSystem.SelectParent(child.getParents()) ?? parent;
         PersonalClanIdentity parentIdentity = parent.GetPersonalIdentity();
         if (parentIdentity?.is_main == true && parentIdentity._specificClan != null)
-            parentIdentity.addChild(child, true);
+        {
+            // 孩子入哪一族同随谁的姓(宗室优先，再按宗族的男女先后，见 SurnameInheritanceSystem.SelectParent)。
+            // 以前父母两边各调一次、谁先调入谁的族(入族只收还没有族的人)：母亲那边先调到，宗室子弟的孩子就入了母族，
+            // 宗室一代代只剩在位君主一支(用户 2026-12-11 "至少皇室绝嗣是不合理的"；核心实测四百多年赵宋宗室在世只剩两人)
+            PersonalClanIdentity existing = child.GetPersonalIdentity();
+            SpecificClan home = parentIdentity._specificClan;
+            if (existing?._specificClan == null)
+                parentIdentity.addChild(child, true);
+            else if (namingParent == parent && existing._specificClan != home)
+            {
+                SpecificClanManager.MoveToClan(existing, home);
+                parentIdentity.addChild(child, true);
+            }
+            else if (existing._specificClan == home)
+                parentIdentity.addChild(child, true);
+            else existing.setParent(parentIdentity, false);
+        }
         if (namingParent.hasClan() && namingParent.GetPersonalIdentity()?.is_main != false)
             child.setClan(namingParent.clan);
         SurnameInheritanceSystem.TryInheritSurname(child, overwrite: true);

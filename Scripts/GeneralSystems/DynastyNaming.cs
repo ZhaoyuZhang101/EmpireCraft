@@ -195,8 +195,27 @@ public static class DynastyNaming
             _ => null
         };
         if (key == null) return type.ToString();
-        string stage = StageSuffix(StageOf(kingdom));
-        return stage != null && LM.Has($"{key}_{stage}") ? $"{key}_{stage}" : type.ToString();
+        return StagedKey(key, kingdom) ?? type.ToString();
+    }
+
+    // 宋制：三省六部阶段里行政区称"路"的帝国(宋、金，见 KingdomExtraData.circuit_lu)，称谓先找 "_song" 的，没有的照唐
+    // (用户 2026-12-11 "宋朝是路，唐朝是道"：以前宋金各路显示成"两浙西路 道")
+    private const string SongStage = "song";
+
+    private static bool CircuitLu(Kingdom kingdom)
+    {
+        Empire empire = kingdom?.data != null && kingdom.IsInEmpire() ? kingdom.GetEmpire() : null;
+        Kingdom core = empire?.CoreKingdom ?? kingdom;
+        return core?.data != null && core.GetOrCreate().circuit_lu;
+    }
+
+    private static string StagedKey(string key, Kingdom kingdom)
+    {
+        HuaxiaCourtStage stageOf = StageOf(kingdom);
+        string stage = StageSuffix(stageOf);
+        if (stage == null) return null;
+        if (stageOf == HuaxiaCourtStage.Tang && CircuitLu(kingdom) && LM.Has($"{key}_{SongStage}")) return $"{key}_{SongStage}";
+        return LM.Has($"{key}_{stage}") ? $"{key}_{stage}" : null;
     }
 
     private static string StageSuffix(HuaxiaCourtStage stage) => stage switch
@@ -246,9 +265,20 @@ public static class DynastyNaming
             Army army => army.getKingdom(),
             _ => null
         };
-        string stage = StageSuffix(StageOf(kingdom));
+        HuaxiaCourtStage stageOf = StageOf(kingdom);
+        string stage = StageSuffix(stageOf);
         if (stage == null) return key;
         KingdomType realmType = kingdom?.GetKingdomType() ?? KingdomType.default_country_post;
+        // 宋制(行政区称路)：有 "_song" 称谓的先用(转运使、知县、知府)；都护府、羁縻州照唐
+        if (stageOf == HuaxiaCourtStage.Tang && CircuitLu(kingdom) &&
+            realmType != KingdomType.LvLing_duhufu && realmType != KingdomType.LvLing_jimizhou)
+        {
+            string song = officeType == 8 && city != null && city.kingdom?.capital == city &&
+                          city.GetCitySuffixKey() == "city_suffix_prefecture"
+                ? $"{key}_fu_{SongStage}"
+                : $"{key}_{SongStage}";
+            if (LM.Has(song)) return song;
+        }
         string variant = officeType switch
         {
             6 when realmType == KingdomType.LvLing_duhufu => $"{key}_duhufu_{stage}",
@@ -281,7 +311,7 @@ public static class DynastyNaming
     {
         HuaxiaCourtStage stage = StageOf(core);
         if (stage == HuaxiaCourtStage.Zhou) return "";
-        string key = StageSuffix(stage) is string suffix ? "dynasty_capital_" + suffix : null;
-        return key != null && LM.Has(key) ? LM.Get(key) : null;
+        string key = StagedKey("dynasty_capital", core);
+        return key != null ? LM.Get(key) : null;
     }
 }

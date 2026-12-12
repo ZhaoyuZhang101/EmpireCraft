@@ -17,14 +17,39 @@ public static partial class RealmNamingSystem
     {
         string plain = EmpireCoreManager.NormalizeCoreName(name);
         if (string.IsNullOrWhiteSpace(plain) || World.world == null) return false;
-        bool Same(string other) => string.Equals(EmpireCoreManager.NormalizeCoreName(other), plain, StringComparison.Ordinal);
-        foreach (City city in World.world.cities?.list ?? Enumerable.Empty<City>())
-            if (city?.data != null && !city.isRekt() && Same(city.GetCityName())) return true;
-        foreach (Kingdom kingdom in World.world.kingdoms?.list ?? Enumerable.Empty<Kingdom>())
-            if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsAdministrativeKingdomType() && Same(kingdom.EnsureKingdomCoreName()))
-                return true;
+        if (LivePlaceNames().Contains(plain)) return true;
         return ModClass.KINGDOM_TITLE_MANAGER != null &&
-               ModClass.KINGDOM_TITLE_MANAGER.Any(title => title?.data != null && title.data.place_name && Same(title.data.name));
+               ModClass.KINGDOM_TITLE_MANAGER.Any(title => title?.data != null && title.data.place_name &&
+                                                          string.Equals(EmpireCoreManager.NormalizeCoreName(title.data.name), plain, StringComparison.Ordinal));
+    }
+
+    // 现存的城名、行政区名(IsPlaceName 与 MarkPlaceTitles 共用)
+    private static global::System.Collections.Generic.HashSet<string> LivePlaceNames()
+    {
+        var names = new global::System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        if (World.world == null) return names;
+        foreach (City city in World.world.cities?.list ?? Enumerable.Empty<City>())
+            if (city?.data != null && !city.isRekt())
+                names.Add(EmpireCoreManager.NormalizeCoreName(city.GetCityName()));
+        foreach (Kingdom kingdom in World.world.kingdoms?.list ?? Enumerable.Empty<Kingdom>())
+            if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsAdministrativeKingdomType())
+                names.Add(EmpireCoreManager.NormalizeCoreName(kingdom.EnsureKingdomCoreName()));
+        names.Remove("");
+        return names;
+    }
+
+    // 补记地名(用户 2026-12-12 "而是用的城市名称")：王国法理生成时只认得当时现存的行政区名；行政区后来才起这个名(设某路)、
+    // 或后来改了名(淮南路分成淮南东路、西路)，法理上的"淮南"就当成了古国名，篡位定号、裂土称帝拿它当了国号。
+    // 每年一检(见 CapitalLossNamingSystem.TryYearlyScan)，规则同法理生成、改名时(见 KingdomTitle：首府没有古国名、名字是地名)
+    public static void MarkPlaceTitles()
+    {
+        if (World.world == null || ModClass.KINGDOM_TITLE_MANAGER == null) return;
+        var names = LivePlaceNames();
+        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
+        {
+            if (title?.data == null || title.data.place_name || title.title_capital?.HasKingdomName() == true) continue;
+            if (names.Contains(EmpireCoreManager.NormalizeCoreName(title.data.name))) title.data.place_name = true;
+        }
     }
 
     // 王国法理名能不能当帝国号

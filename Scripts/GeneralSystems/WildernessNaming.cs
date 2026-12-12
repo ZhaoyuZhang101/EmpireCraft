@@ -42,8 +42,6 @@ public static class WildernessNaming
 
     #region 词库
 
-    private static readonly Dictionary<string, List<string>> Cache = new();
-    private static string _language;
 
     private static string Language()
     {
@@ -60,43 +58,8 @@ public static class WildernessNaming
 
     private static string Root => Path.Combine(ModClass._declare.FolderPath, "Locales", "Cultures");
 
-    // 读当前语言那一列(空着退回英文、简体)；"_"开头换成空格，单个"_"是空串(同村镇词库)
-    private static List<string> Read(string path)
-    {
-        string language = Language();
-        if (_language != language)
-        {
-            Cache.Clear();
-            _language = language;
-        }
-        if (Cache.TryGetValue(path, out List<string> cached)) return cached;
-        var words = new List<string>();
-        try
-        {
-            if (File.Exists(path))
-            {
-                string[] lines = File.ReadAllLines(path);
-                string[] header = lines.Length > 0 ? lines[0].Split(',') : Array.Empty<string>();
-                int[] columns = new[] { Array.IndexOf(header, language), Array.IndexOf(header, "en"), Array.IndexOf(header, "cz") }
-                    .Where(index => index > 0).Distinct().ToArray();
-                for (int i = 1; i < lines.Length && columns.Length > 0; i++)
-                {
-                    string[] cells = lines[i].Split(',');
-                    if (cells.Length == 0 || string.IsNullOrWhiteSpace(cells[0])) continue;
-                    string text = columns.Where(index => index < cells.Length).Select(index => cells[index].Trim())
-                        .FirstOrDefault(value => value.Length > 0);
-                    if (text == null) continue;
-                    words.Add(text == "_" ? "" : text.StartsWith("_") ? " " + text.Substring(1) : text);
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][无人区命名] 读词库失败 {path}: {exception.Message}");
-        }
-        Cache[path] = words;
-        return words;
-    }
+    // 读词库：同村镇词库一个读法(见 SettlementNaming.Read)
+    private static List<string> Read(string path) => SettlementNaming.Read(path);
 
     // 文化配的词库(可写"别的文化:词库名")；没配或读不到是空表
     private static List<string> Own(string culture, string configured)
