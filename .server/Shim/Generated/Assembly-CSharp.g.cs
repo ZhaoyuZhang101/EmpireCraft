@@ -4239,10 +4239,6 @@ public partial class War : global::MetaObject<global::WarData>
     public global::System.Int32 getDeadAttackers() { return global::EmpireCraft.Server.Shim.Miss<global::System.Int32>("War::getDeadAttackers"); }
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::System.Int32 getDeadDefenders() { return global::EmpireCraft.Server.Shim.Miss<global::System.Int32>("War::getDeadDefenders"); }
-    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    public void lostWar(global::Kingdom pKingdom) { global::EmpireCraft.Server.Shim.Miss("War::lostWar"); }
-    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    public void update() { global::EmpireCraft.Server.Shim.Miss("War::update"); }
     public War() { }
 }
 public partial class WarData : global::MetaObjectData

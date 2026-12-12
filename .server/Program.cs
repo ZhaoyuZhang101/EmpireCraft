@@ -387,6 +387,7 @@ public static class Program
                                                                         WildernessSystem.VerifyIncrementalMs.ToString("0") + " 毫秒" : ""));
                 if (profile) PrintLedger(world.getCurWorldTime() - startedWorld);
                 Console.WriteLine("  " + WorldSave.Tally());
+                Console.WriteLine("  " + WarManager.ShimEndingsLine());
                 Console.WriteLine("  跑了 " + frames + " 步(出错 " + failures + " 步)，到 " + Date.getCurrentYear() + " 年 " + Date.getCurrentMonth() + " 月：" + world.kingdoms.Count + " 国，" +
                                   world.cities.Count + " 城，" + world.units.Count + " 人，" + world.wars.Count + " 场战事");
                 Console.WriteLine("  战线段多核：" + FrontSystem.ParallelBatches + " 批、" + FrontSystem.ParallelSides + " 份(用 " + ParallelWork.MaxWorkers + " 个线程)" +

@@ -1,6 +1,6 @@
 // 战争、同盟、国与国的好感。只管名册(谁在哪一边、谁同谁结盟)和好感的加总；
 // 仗怎么打、何时议和是模组军团与战争系统的事，它们的补丁挂在这里的开战、停战、退出上。
-//# hand War: Dispose getAsset getAttackers getDefenders getDuration getMainAttacker getMainDefender getYearStarted hasEnded hasKingdom isAttacker isDefender isInWarWith isMainAttacker isMainDefender isSameAs isTotalWar joinAttackers joinDefenders leaveWar prepare removeFromWar setWinner
+//# hand War: Dispose getAsset getAttackers getDefenders getDuration getMainAttacker getMainDefender getYearStarted hasEnded hasKingdom isAttacker isDefender isInWarWith isMainAttacker isMainDefender isSameAs isTotalWar joinAttackers joinDefenders leaveWar lostWar prepare removeFromWar setWinner update
 //# hand WarManager: endWar getNeutralKingdoms getWars hasWars newWar warStateChanged
 //# hand Alliance: canJoin countWarriors hasWars isSame join leave hasSupremeKingdom hasSharedBordersWithKingdom isForcedType
 //# hand AllianceManager: anyAlliances dissolveAlliance forceAlliance newAlliance
@@ -58,7 +58,8 @@ public partial class War
     public bool isSameAs(War pWar) => pWar == this;
     public WarTypeAsset getAsset() => AssetManager.war_types_library.get(data?.war_type ?? "normal");
     public bool isTotalWar() => getAsset()?.total_war == true;
-    public bool hasEnded() => !isAlive() || data.winner != WarWinner.Nobody;
+    // 缺了主攻主守的坏仗不分胜负就收场(见 WarPatch.DropBrokenWar)，只记了收场的时候
+    public bool hasEnded() => !isAlive() || data.winner != WarWinner.Nobody || data.died_time > 0d;
     internal bool ShimHasBothSides() => _list_attackers.Any(side => side?.isAlive() == true) &&
                                         _list_defenders.Any(side => side?.isAlive() == true);
     public int getDuration() => getAge();
@@ -81,6 +82,7 @@ public partial class War
     // 分了胜负这场仗就算结束(hasEnded)：两国交战的那张表跟着重建
     public void setWinner(WarWinner pWinner)
     {
+        if (!hasEnded()) WarManager.ShimCount(this, pWinner);
         data.winner = pWinner;
         WarManager.ShimMembership++;
     }
@@ -109,26 +111,56 @@ public partial class War
     [MethodImpl(P.N)]
     public void leaveWar(Kingdom pKingdom) => removeFromWar(pKingdom, true);
 
-    // 一国退出：主攻、主守退了，这场仗就结束
+    // 一国退出。主攻、主守退了由同边兵最多的接着打，没人接才收场。议和退出的记为和，败亡的记为负
     [MethodImpl(P.N)]
     public void removeFromWar(Kingdom pKingdom, bool pInPeace)
     {
-        if (pKingdom == null) return;
+        if (pKingdom == null || !isAlive()) return;
+        bool died = !pInPeace || !pKingdom.isAlive();
+        bool attacker = isAttacker(pKingdom);
+        if (data.list_attackers.Remove(pKingdom.id)) (died ? data.died_attackers : data.past_attackers).Add(pKingdom.id);
+        if (data.list_defenders.Remove(pKingdom.id)) (died ? data.died_defenders : data.past_defenders).Add(pKingdom.id);
+        foreach (Kingdom foe in attacker ? _list_defenders : _list_attackers)
+            if (World.world.diplomacy.getRelation(pKingdom, foe)?.data is { } relation) relation.timestamp_last_war_ended = World.world.getCurWorldTime();
+
+        // 收场时两边名单还带着退出的这一国(同游戏里)：模组的结算要按名单认败方
+        if (pKingdom == main_attacker)
+        {
+            if (Strongest(_list_attackers, pKingdom) is { } next) data.main_attacker = (main_attacker = next).id;
+            else World.world.wars.endWar(this, pInPeace ? WarWinner.Peace : WarWinner.Defenders);
+        }
+        else if (pKingdom == main_defender)
+        {
+            if (Strongest(_list_defenders, pKingdom) is { } next) data.main_defender = (main_defender = next).id;
+            else World.world.wars.endWar(this, pInPeace ? WarWinner.Peace : WarWinner.Attackers);
+        }
+        _list_attackers.Remove(pKingdom);
+        _list_defenders.Remove(pKingdom);
         WarManager.ShimMembership++;
-        if (_list_attackers.Remove(pKingdom))
-        {
-            data.list_attackers.Remove(pKingdom.id);
-            data.past_attackers.Add(pKingdom.id);
-        }
-        if (_list_defenders.Remove(pKingdom))
-        {
-            data.list_defenders.Remove(pKingdom.id);
-            data.past_defenders.Add(pKingdom.id);
-        }
-        if (!isAlive()) return;
-        if (pKingdom == main_attacker || pKingdom == main_defender || _list_attackers.Count == 0 || _list_defenders.Count == 0)
-            World.world.wars.endWar(this, pInPeace ? WarWinner.Peace : pKingdom == main_attacker ? WarWinner.Defenders : WarWinner.Attackers);
     }
+
+    private static Kingdom Strongest(List<Kingdom> side, Kingdom leaving) =>
+        side.Where(kingdom => kingdom != null && kingdom != leaving && kingdom.isAlive()).OrderByDescending(kingdom => kingdom.countTotalWarriors()).FirstOrDefault();
+
+    // 一国败亡出局
+    [MethodImpl(P.N)]
+    public void lostWar(Kingdom pKingdom) => removeFromWar(pKingdom, false);
+
+    // 丢光了城的主攻、主守，开战满这些年才判负(同游戏里)
+    private const int CitylessYears = 10;
+
+    // 每一步查一遍有没有人出局。战争目标、议和、判负都挂在这个方法的补丁上(见模组 WarPatch.update)，
+    // 所以主循环一定要对每场在打的仗调它(见 ServerAi.StepWars)
+    [MethodImpl(P.N)]
+    public void update()
+    {
+        if (hasEnded()) return;
+        Kingdom gone = Gone(main_attacker) ? main_attacker : Gone(main_defender) ? main_defender :
+            _list_attackers.Concat(_list_defenders).FirstOrDefault(kingdom => !kingdom.isAlive());
+        if (gone != null) lostWar(gone);
+    }
+
+    private bool Gone(Kingdom side) => side != null && (!side.isAlive() || side.countCities() == 0 && getDuration() > CitylessYears);
 
     [MethodImpl(P.N)]
     public override void Dispose()
@@ -198,6 +230,24 @@ public partial class WarManager
     }
 
     // 结束了的仗清出名册(原版隔一会儿查一遍，见 ServerAi)。模组在结束那一刻要读的名单、战果当场都读完了
+    // 收场的账(--run 收尾时报)：各种结局几场、平均打几年；没分胜负就清出名册的记在 Nobody 下
+    private static readonly int[] ShimEndings = new int[5], ShimYears = new int[5];
+
+    internal static void ShimCount(War pWar, WarWinner pWinner)
+    {
+        int at = Math.Clamp((int)pWinner, 0, 4);
+        ShimEndings[at]++;
+        ShimYears[at] += pWar.getDuration();
+    }
+
+    internal static string ShimEndingsLine()
+    {
+        string[] names = { "无果", "攻胜", "守胜", "议和", "并入" };
+        int all = ShimEndings.Sum();
+        return "收场 " + all + " 场，平均 " + (ShimYears.Sum() / (double)Math.Max(1, all)).ToString("0.0") + " 年：" +
+               string.Join("、", names.Select((name, i) => name + " " + ShimEndings[i] + "(" + (ShimYears[i] / (double)Math.Max(1, ShimEndings[i])).ToString("0.0") + " 年)"));
+    }
+
     internal int ShimSweepEnded()
     {
         int removed = 0;
@@ -208,6 +258,7 @@ public partial class WarManager
             if (war == null) list.RemoveAt(i);
             else
             {
+                if (!war.hasEnded()) ShimCount(war, WarWinner.Nobody);
                 removeObject(war);
                 war.Dispose();
             }

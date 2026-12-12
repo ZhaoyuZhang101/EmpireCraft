@@ -116,6 +116,7 @@ internal static class ServerAi
                 Report("City.update", exception);
             }
         }
+        using (FrameProfiler.Measure("服务器·战争")) StepWars(world);
         using (FrameProfiler.Measure("服务器·人物行为")) StepActors(world, elapsed);
         using (FrameProfiler.Measure("服务器·过生日")) Birthdays(world, elapsed);
         if (++_sweep % SweepEvery == 0)
@@ -202,6 +203,23 @@ internal static class ServerAi
     }
 
     private const int SweepEvery = 25;
+    // 每场在打的仗走一步(原版 WarManager.update)：模组的战争目标、议和、判负挂在 War.update 上
+    private static void StepWars(MapBox world)
+    {
+        foreach (War war in world.wars.list.ToArray())
+        {
+            if (war?.data == null || war.hasEnded()) continue;
+            try
+            {
+                war.update();
+            }
+            catch (Exception exception)
+            {
+                Report("War.update", exception);
+            }
+        }
+    }
+
     private static int _sweep;
 
     // 没城没人的国撤掉(原版每隔一会儿查一遍)：先退出战事、同盟，再从国册里除名(模组挂在除名上的善后照常跑)
@@ -223,7 +241,7 @@ internal static class ServerAi
             if (!ready) continue;
             try
             {
-                foreach (War war in world.wars.getWars(kingdom).ToArray()) war.removeFromWar(kingdom, true);
+                foreach (War war in world.wars.getWars(kingdom).ToArray()) war.lostWar(kingdom);
                 kingdom.getAlliance()?.leave(kingdom);
                 world.kingdoms.removeObject(kingdom);
             }
