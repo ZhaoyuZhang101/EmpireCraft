@@ -1,7 +1,7 @@
 # 更新内容 (Update Features)
 
-2026-12-11 · 0.4.8
+2026-12-13 · 0.4.8Beta1
 
-朝堂大改：派系占比随实力消长、立场会变，新增清议、丁忧夺情、死谏、起居注与文字狱、致仕与密折，说法按文化区分。手机终端可扮演皇子、世家子弟、边将，新增朝会、宫廷、典礼、事件抉择；舆图改为像素画法，点城、点国、点战牌即可就地营建、外交、议和。西方改按血缘与宣称统一，新增封地图层；华夏法理细分。特质统一用特质格。
+新增入门窗口与地图引导，帝国窗口归类成左栏目录。世家分豪族、世家两级，爵位随宗子承袭，有世系表、恩怨账和世家图层，可举荐、联姻、封爵、打压。推恩令改为封侯食邑、城归郡县，封国可能抗命。西方宣称只认血缘与旧领地，君主身后分封诸子，雄主全西方同时一位。周制改宗法继承，华夏宣称写明来由。
 
-Court overhaul: factions rise and fall with power, plus remonstrance, mourning leave, court diaries and retirement. The phone terminal adds prince, gentry and general roles, court sessions and ceremonies; its pixel map lets you build, negotiate and make peace by tapping. The West unifies by blood and claims, with a new fief layer.
+New starter guide and map hints; the empire window now has a grouped sidebar. Great clans gain two ranks, inherited titles, lineage charts, grudges, a map layer and ways to influence them. The Grace Edict grants fiefs while cities become commanderies, and vassals may resist. Western claims follow blood and lost lands, with estates divided among sons. Zhou succession stays within each house.
