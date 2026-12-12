@@ -522,7 +522,11 @@ public static class WesternRealm
     // 问答选"诸子分为封臣")。长子(即位的那位)承大位、都城和都城所在的那块法理；先君其余在世的儿子按长幼各得一块
     // 王国法理(本国直辖、不含都城的那几块，城多的在前)，立为世袭封臣留在国内；分出去的不过直辖的一半。
     // 兄弟叔侄之间是血亲，彼此有宣称(见 Claimed)，日后争位、绝嗣入继都从这里来。
-    // 只管自成一家、能带成员国的(帝国形态)；它底下的诸侯出缺另有分割继承(见 GraceEdictService、HolyRomanSystem.RollPartible)
+    // 只管自成一家的；它底下的诸侯、附庸出缺另有分割继承(见 GraceEdictService、HolyRomanSystem.RollPartible)。
+    // 2026-12-12 放宽(核心两局各约 170 次独立王国换君因不是帝国被跳过，够格的十几次里又大半因没有整块法理分不出)：
+    //   · 独立王国也分：次子立国后做长兄的附庸(帝国形态的照旧作成员国)；
+    //   · 有整块法理先分整块，没有就从都城以外的城里每子分一城(离都城远的在前)；直辖不足 MinPartitionCities 城的不分
+    public const int MinPartitionCities = 3;
     private static void YearlySuccessions()
     {
         foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
@@ -552,12 +556,16 @@ public static class WesternRealm
         // 先君还在世(退位、被废)的不分
         if (late == null || late.is_alive) return;
         Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
-        if (empire == null || empire.isRekt() || empire.CoreKingdom != kingdom || kingdom.capital == null || SecessionGate.Forbids()) return;
+        if (empire != null && (empire.isRekt() || empire.CoreKingdom != kingdom)) return;
+        // 别人的成员国不在这里分
+        if (empire == null && kingdom.GetEmpire() != null) return;
+        if (kingdom.capital == null || kingdom.cities.Count < MinPartitionCities || SecessionGate.Forbids()) return;
         Regime regime = kingdom.GetRegime();
         if (regime == null) return;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(late).Select(item => item.Item2)
             .Where(son => son != null && son.id != heirKey && son.is_alive && son.CanHeir() &&
-                          !KingdomRulers.IsRuler(PersonView.Of(son)) && KinRoster.KingdomOf(son)?.GetEmpire() == empire)
+                          !KingdomRulers.IsRuler(PersonView.Of(son)) &&
+                          (empire != null ? KinRoster.KingdomOf(son)?.GetEmpire() == empire : KinRoster.KingdomOf(son) == kingdom))
             .Distinct().OrderBy(son => son.rank).ToList();
         if (sons.Count == 0) return;
         long seatTitle = kingdom.capital.GetTitle()?.id ?? -1L;
@@ -566,6 +574,12 @@ public static class WesternRealm
                            !title.isRekt() && title.id != seatTitle)
             .GroupBy(city => city.GetTitle().id).Select(group => group.ToList())
             .OrderByDescending(block => block.Count).ToList();
+        // 整块之外：都城以外的城一城一份，离都城远的在前
+        var whole = new HashSet<City>(blocks.SelectMany(block => block));
+        UnityEngine.Vector2 center = kingdom.capital.city_center;
+        blocks.AddRange(kingdom.cities
+            .Where(city => city?.data != null && !city.isRekt() && city != kingdom.capital && !whole.Contains(city))
+            .OrderByDescending(city => UnityEngine.Vector2.Distance(center, city.city_center)).Select(city => new List<City> { city }));
         if (blocks.Count == 0) return;
         int total = kingdom.cities.Count, given = 0;
         var granted = new List<string>();
@@ -579,6 +593,12 @@ public static class WesternRealm
             PersonView lord = PersonView.Of(son);
             Kingdom fief = SecessionGate.Sanctioned(() => KingdomFounding.Found(seat, lord));
             if (fief == null || fief.isRekt() || seat.kingdom != fief) continue;
+            // 独立王国：次子做长兄的附庸；立不成(世界法则禁附庸等)就把城收回，不凭空多出独立之国
+            if (empire == null && !FeudalVassalService.ForceBind(kingdom, fief))
+            {
+                seat.joinAnotherKingdom(kingdom);
+                continue;
+            }
             CityLeaders.CityOf(lord)?.removeLeader();
             foreach (City city in block)
                 if (city != seat && city.kingdom == kingdom) city.joinAnotherKingdom(fief);
@@ -594,14 +614,14 @@ public static class WesternRealm
             fief.GetRegime()?.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
             fief.SetFiedTimestamp(World.world.getCurWorldTime());
             fief.GetOrCreate().west_ruler_key = son.id;
-            empire.join(fief, true, true);
+            empire?.join(fief, true, true);
             given += block.Count;
             granted.Add($"{son.name}({fief.GetKingdomName()})");
         }
         if (granted.Count == 0) return;
         PersonView heir = kingdom.RulerPerson();
         string text = string.Format(LM.Get("west_partition_history"), late.name, heir.Name, string.Join("、", granted));
-        empire.RecordHistory(directContent: text, kingdomId: kingdom.id);
+        empire?.RecordHistory(directContent: text, kingdomId: kingdom.id);
         TranslateHelper.LogEventMessage(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分封：{string.Join("、", granted)}");
     }
