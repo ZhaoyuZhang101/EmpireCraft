@@ -59,6 +59,7 @@ public static class WesternRealm
     public static void ResetWorldState()
     {
         _months = 0;
+        HuaxiaClaims.ClearCache();
         _conquerorEndedAt = -1d;
         _conquerorSeated = false;
         JoinedWars.Clear();
@@ -221,11 +222,68 @@ public static class WesternRealm
         return result;
     }
 
+    #region 一代只取一块王国法理
+
+    // 西方之国的君主在位期间只从别家手里取一块王国级法理：打下头一座城就定下是哪一块(KingdomExtraData.west_take_*)，
+    // 此后这位君主开战挑目标、定收复之地、战后要价都只认这一块，换了君主重新算。
+    // 不在此限：失掉不满二十年的旧领地、手添的宣称(见 TitleClaims)、不属哪块王国法理的城、雄主在位(TakeOnceBindsConqueror)。
+    // 血亲继承(扶立兼领、外家入继)不是打下来的，不算。
+    public const bool TakeOnceBindsConqueror = false;
+
+    // 这位君主已经取过的那块王国法理(没取过为 -1)
+    public static long TakenTitle(Kingdom kingdom)
+    {
+        Kingdom top = Alive(kingdom) ? Top(kingdom) : null;
+        if (top == null) return -1L;
+        var data = top.GetOrCreate();
+        return data.west_take_title >= 0 && data.west_take_ruler == RulerKey(top) ? data.west_take_title : -1L;
+    }
+
+    // 这座城眼下还取不取得(只管西方之国；别的国一律放行)
+    public static bool MayTake(Kingdom kingdom, City city)
+    {
+        if (city?.data == null || !Alive(kingdom) || !Applies(kingdom)) return true;
+        long taken = TakenTitle(kingdom);
+        if (taken < 0) return true;
+        if (!TakeOnceBindsConqueror && Conqueror(kingdom)) return true;
+        KingdomTitle title = city.GetTitle();
+        if (title == null || title.isRekt() || title.id == taken) return true;
+        Kingdom realm = FrontSystem.Realm(kingdom);
+        return realm != null && (TitleClaims.Has(title, realm) || WesternTitles.CountyClaimedBy(city, realm));
+    }
+
+    // 本方有宣称、眼下也取得的城
+    public static List<City> Takeable(Kingdom claimant, IEnumerable<City> cities)
+    {
+        List<City> claimed = WarGoalSystem.Claimed(claimant, cities);
+        if (TakenTitle(claimant) >= 0) claimed.RemoveAll(city => !MayTake(claimant, city));
+        return claimed;
+    }
+
+    // 打下一座城时记账(OnConquered)：这位君主头一回取别家王国法理里的城，定下是这一块
+    private static void NoteTaken(Kingdom taker, City city)
+    {
+        KingdomTitle title = city.GetTitle();
+        if (title == null || title.isRekt() || TakenTitle(taker) >= 0) return;
+        long ruler = RulerKey(taker);
+        if (ruler < 0) return;
+        Kingdom realm = FrontSystem.Realm(taker);
+        // 收回旧领地不算取
+        if (realm != null && WesternTitles.CountyClaimedBy(city, realm)) return;
+        var data = taker.GetOrCreate();
+        data.west_take_ruler = ruler;
+        data.west_take_title = title.id;
+        ClearOpinionCache();
+        LogService.LogInfo($"[EmpireCraft][西方] {taker.GetKingdomName()} {taker.RulerPerson().Name} 本代取 {title.data?.name}(自 {city.kingdom?.GetKingdomName()})");
+    }
+
+    #endregion
+
     #region 宣称与开战
 
-    // 法理宣称：对方手里有本方宣称的城(西方的宣称只认血缘与旧领地，见 Claimed)
+    // 法理宣称：对方手里有本方宣称、眼下也取得的城(西方的宣称只认血缘与旧领地，见 Claimed；一代只取一块，见 MayTake)
     public static bool HasDeJureClaim(Kingdom attacker, Kingdom target) =>
-        Alive(attacker) && Alive(target) && WarGoalSystem.Claimed(attacker, target.cities).Count > 0;
+        Alive(attacker) && Alive(target) && Takeable(attacker, target.cities).Count > 0;
 
     // 异教之国
     public static bool Infidel(Kingdom attacker, Kingdom target) =>
@@ -243,6 +301,8 @@ public static class WesternRealm
         {
             // 雄主在位：没有由头也打，但实力不能弱于对方
             if (!Conqueror(attacker) || ours < theirs * ConquerorStrength) return false;
+            // 雄主也受一代一块之限时：对方手里得有那一块里的城
+            if (TakeOnceBindsConqueror && TakenTitle(attacker) >= 0 && !target.cities.Any(city => MayTake(attacker, city))) return false;
         }
         else if (ours < theirs * ClaimStrength) return false;
         if (InCoalitionAgainst(target, attacker) && ours <= CoalitionPower(attacker)) return false;
@@ -288,6 +348,7 @@ public static class WesternRealm
         bool claimed = WarGoalSystem.Claimed(taker, new[] { city }).Count > 0;
         if (claimed) add *= ClaimedInfamyShare;
         taker.GetOrCreate().west_infamy += add;
+        NoteTaken(taker, city);
         // 雄主没有宣称硬打下来的城：记下是哪位君主、从谁手里打的，他身后要还(见 YearlyConquests)
         var mark = city.GetOrCreate();
         if (!claimed && Conqueror(taker))
@@ -628,11 +689,15 @@ public static class WesternRealm
             .Distinct().OrderBy(son => son.rank).ToList();
         if (sons.Count == 0) return;
         long seatTitle = kingdom.capital.GetTitle()?.id ?? -1L;
+        // 先君在位时取来的那块王国法理(见 MayTake)先分出去：一代打下一块，身后封给次子
+        var extra = kingdom.GetOrCreate();
+        long lateTaken = extra.west_take_ruler == lateKey ? extra.west_take_title : -1L;
         List<List<City>> blocks = kingdom.cities
             .Where(city => city?.data != null && !city.isRekt() && city != kingdom.capital && city.GetTitle() is { } title &&
                            !title.isRekt() && title.id != seatTitle)
             .GroupBy(city => city.GetTitle().id).Select(group => group.ToList())
-            .OrderByDescending(block => block.Count).ToList();
+            .OrderByDescending(block => block[0].GetTitle().id == lateTaken)
+            .ThenByDescending(block => block.Count).ToList();
         // 整块之外：都城以外的城一城一份，离都城远的在前
         var whole = new HashSet<City>(blocks.SelectMany(block => block));
         UnityEngine.Vector2 center = kingdom.capital.city_center;
@@ -726,6 +791,7 @@ public static class WesternRealm
         try
         {
             MonthlyCoalitionAid();
+            HuaxiaClaims.ClearCache();
             if (++_months % 12 != 0) return;
             YearlyInfamy();
             YearlyUnions();
@@ -734,6 +800,7 @@ public static class WesternRealm
             YearlySuccessions();
             TitleClaims.Prune();
             WesternTitles.Yearly();
+            HuaxiaClaims.Yearly();
         }
         catch (Exception exception)
         {

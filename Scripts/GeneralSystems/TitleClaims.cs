@@ -27,7 +27,7 @@ public static class TitleClaims
     public class Entry
     {
         public KingdomTitle title;
-        // 来由：god 手添、blood 血亲、lost 旧领地、dejure 握都城/占过半/帝国法理
+        // 来由：god 手添、blood 血亲、lost 旧领地、dejure 握都城/占过半；华夏另有 homeland 故土、former 前朝旧疆、clan 宗藩、unity 一统
         public string source;
         // 那块地眼下在谁手里(城最多的一家)
         public Kingdom holder;
@@ -165,11 +165,12 @@ public static class TitleClaims
             bool added = Find(title, kingdom, Added) != null || Has(title, realm);
             bool denied = IsDenied(title, top) || IsDenied(title, kingdom);
             string source = added ? "god" : western ? blood ? "blood" : years >= 0f ? "lost" : null
-                : WarGoalSystem.ClaimsTitleByRule(realm, title) ? "dejure" : null;
+                : WarGoalSystem.HoldsTitle(realm, title) ? "dejure" : HuaxiaClaims.Source(realm, title, out years);
             if (source == null) continue;
             result.Add(new Entry
             {
-                title = title, source = source, cities = foreign, denied = denied && !added, years = source == "lost" ? years : -1f,
+                title = title, source = source, cities = foreign, denied = denied && !added,
+                years = source is "lost" or "homeland" or "former" ? years : -1f,
                 holder = outside.Count == 0 ? null : outside.OrderByDescending(pair => pair.Value).First().Key
             });
         }

@@ -84,7 +84,8 @@ public static class ZhouEraSystem
 
     // 春秋、战国王室衰微：天子不能再从诸侯手里收地。削藩、收回法理、按法理整合与划界、
     // 战时代管、收复旧都、绝嗣收归都不再发生；诸侯打下的地归自己(尽有其地)，王畿只靠自己的兵守土开疆
-    public static bool RoyalReclaimBlocked(Empire empire) => Applies(empire) && State(empire).era >= Spring;
+    public static bool RoyalReclaimBlocked(Empire empire) =>
+        Applies(empire) && (State(empire).era >= Spring || State(empire).regent_kingdom >= 0);
 
     // 这国所属的周室：周制帝国的成员，或战国时离开帝国、仍记着所属周室的诸侯；都不是返回 null
     public static Empire SphereOf(Kingdom kingdom)
@@ -560,6 +561,8 @@ public static class ZhouEraSystem
         state.kings.RemoveAll(id => SphereOf(World.world.kingdoms.get(id)) != empire);
         state.reforms.RemoveAll(id => SphereOf(World.world.kingdoms.get(id)) != empire);
         AutoZuo(empire, state);
+        // 公子争立、出奔、大国送公子归国、王位之争(见 ZhouSuccession)
+        if (state.era < Unified) ZhouSuccession.Yearly(empire, state);
         switch (state.era)
         {
             case WesternZhou:
@@ -1273,7 +1276,7 @@ public static class ZhouEraSystem
     #endregion
 
     // 大事：记进列国纪事，并弹世界提示；history 为真时连史册一起记(史册另有写法的只弹提示)
-    private static void Announce(Empire empire, string text, Kingdom kingdom = null, bool history = false)
+    internal static void Announce(Empire empire, string text, Kingdom kingdom = null, bool history = false)
     {
         Log(empire, text);
         kingdom ??= empire?.CoreKingdom;

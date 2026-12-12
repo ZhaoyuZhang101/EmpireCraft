@@ -115,8 +115,12 @@ public class KingdomClaimsWindow : WideScrollWindow<KingdomClaimsWindow>
 
     private void DrawClaims(AutoVertLayoutGroup page, Kingdom kingdom)
     {
-        page.AddPageHeader(PageWidth, "kcl_page",
-            LM.Get(WesternRealm.Applies(kingdom) ? "kcl_rule_blood" : "kcl_rule_dejure"));
+        string rule = LM.Get(WesternRealm.Applies(kingdom) ? "kcl_rule_blood" : HuaxiaClaims.Applies(kingdom) ? "kcl_rule_huaxia" : "kcl_rule_dejure");
+        // 西方之国：这位君主已取过一块王国法理的，写明是哪一块(见 WesternRealm.MayTake)
+        long taken = WesternRealm.Applies(kingdom) ? WesternRealm.TakenTitle(kingdom) : -1L;
+        if (taken >= 0) rule += " · " + string.Format(LM.Get("kcl_taken"), NameOf(ModClass.KINGDOM_TITLE_MANAGER?.get(taken)));
+        else if (WesternRealm.Applies(kingdom)) rule += " · " + LM.Get("kcl_take_free");
+        page.AddPageHeader(PageWidth, "kcl_page", rule);
         var columns = page.BeginColumns(PageWidth);
 
         var held = columns.BeginColumnCard(HalfWidth, "kcl_held", WideKit.Green, string.Format(LM.Get("kcl_blocks"), _held.Count),
@@ -170,8 +174,8 @@ public class KingdomClaimsWindow : WideScrollWindow<KingdomClaimsWindow>
         page.AddParagraph(PageWidth, LM.Get("kcl_hint").ColorString(WideKit.Muted), 6);
     }
 
-    private static string SourceText(TitleClaims.Entry entry) => entry.source == "lost" && entry.years >= 0f
-        ? string.Format(LM.Get("kcl_source_lost_years"), Mathf.CeilToInt(entry.years))
+    private static string SourceText(TitleClaims.Entry entry) => entry.years >= 0f && LM.Has("kcl_source_" + entry.source + "_years")
+        ? string.Format(LM.Get("kcl_source_" + entry.source + "_years"), Mathf.CeilToInt(entry.years))
         : LM.Get("kcl_source_" + entry.source);
 
     private void DrawAdd(AutoVertLayoutGroup page, Kingdom kingdom)

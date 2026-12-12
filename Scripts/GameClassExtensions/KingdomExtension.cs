@@ -698,6 +698,13 @@ public static class KingdomExtension
         // 西方雄主一席(见 WesternRealm.YearlyConquerorSeat)：点中的君主(族谱身份；-1 = 不是)、本国上一位雄主何时身后
         public long west_conqueror_ruler = -1L;
         public double west_conqueror_ended = -1d;
+        // 西方一代只取一块王国法理(见 WesternRealm.MayTake)：哪位君主(族谱身份)、取的哪一块；-1 = 还没取
+        public long west_take_ruler = -1L;
+        public long west_take_title = -1L;
+        // 分封制之国上回年度结算见到的君主(族谱身份；见 ZhouSuccession.Yearly，看换没换君)
+        public long zhou_ruler_key = -1L;
+        // 华夏之国握过的王国法理(法理 id → 最后一回握着的时间；见 HuaxiaClaims，故土之名)
+        public Dictionary<long, double> held_titles;
         public long west_coalition_against = -1L;
         public double west_coalition_since = -1d;
         // 共主日久(见 WesternRealm)：本国与别国同奉一君从何时起、经历了几位共主、上一位共主

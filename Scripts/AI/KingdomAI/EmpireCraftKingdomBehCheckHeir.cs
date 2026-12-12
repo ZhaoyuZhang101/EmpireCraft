@@ -189,7 +189,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         kingdom.RemoveHeir();
         PrepareForSuccession(kingdom);
         Actor next = kingdom.GetHeir();
-        if (next == null || next == barred || BarredBySex(kingdom, next) || ForeignRuler(kingdom, next))
+        if (next == null || next == barred || BarredBySex(kingdom, next) || ForeignRuler(kingdom, next) ||
+            InJail(next.GetPersonalIdentity()))
         {
             kingdom.RemoveHeir();
             kingdom.StartToChooseHeir();
@@ -567,6 +568,13 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     {
         if (realm == null || realm == kingdom) return false;
         Empire empire = kingdom.GetEmpire();
+        // 分封制按宗法各传各的：已在别国为君的一概不入继——天子不承袭封国，诸侯不入继大统，诸侯之间也不兼领(见 ZhouSuccession)
+        if (ZhouSuccession.Applies(kingdom)) return true;
+        // 本帝国在位的皇帝不下来承袭封国(律令制)：这一制入继的人把原来的国留给子女(见 ChooseKingFromHeir)，
+        // 封国立了皇帝，就成了皇帝退位去做藩王、帝位传给皇子，朝廷再兴兵讨自己原来的皇帝(群友 2026-12-12 "宗族国立天子为君")。
+        // 封国另从宗室里择人
+        if (empire != null && !kingdom.IsEmpire() && realm.IsEmpire() && empire.CoreKingdom == realm &&
+            realm.GetRegime() is { type: RegimeType.LvLing }) return true;
         if (empire != null && realm.GetEmpire() == empire) return false;
         if (realm.IsEmpire() && kingdom.IsEmpire()) return true;
         // 西方共主因继承再分：文化不同的小邦每逢共主更替有三分之一不奉新君(见 WesternRealm.UnionRejects)
@@ -603,10 +611,17 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     private static bool ThroneBoundRealm(Kingdom kingdom) =>
         kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire());
 
+    // 在押的人不立：君位不收在押的人(见 OfficeObject.Accepts)，以前照样把他排成储君，先君一去他即不了位、储君又不换，
+    // 君位一直空着(核心实测战国剧本一局 27 回"君主之位不收"，全是储君在押，2026-12-13)。刑满出狱后照常可立
+    public static bool InJail(PersonalClanIdentity person) =>
+        EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.IsImprisoned(person);
+
     // 有实体的人能不能立(同以前 Pick 的判法)：能执政、没被废储、不是按规矩不该入继的别国君主、不立女主的国是男子、
     // 万世一系的在皇室世系里。族谱记的性别和落成的人对不上时以人为准(即位时看的是人，见 BarredBySex)
     private static bool FitBody(Kingdom kingdom, Actor actor, PersonalClanIdentity parent) =>
         IsFitCandidate(actor, parent) && !ForeignRuler(kingdom, actor) && !BarredBySex(kingdom, actor) &&
+        !InJail(actor.GetPersonalIdentity()) &&
+        !ZhouSuccession.OutsideHouse(kingdom, actor.GetPersonalIdentity(), parent) &&
         (!ThroneBoundRealm(kingdom) || ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), actor));
 
     // 没有实体的族谱人(虚拟族人)按族谱能不能立：族谱在世、不是先君、没被废储；不立女主的国只立男子(族谱记的性别)；
@@ -616,6 +631,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     private static bool FitPerson(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent) =>
         KinRoster.Virtual(person) && person.id != parent?.id && !person.disinherited && !RecentlyFailed(person.id) &&
         !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) && !ForeignRuler(kingdom, person) &&
+        !InJail(person) &&
+        !ZhouSuccession.OutsideHouse(kingdom, person, parent) &&
         (!ThroneBoundRealm(kingdom) || ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), person));
 
     // 候选能不能立：在地图上的照实体判；虚拟族人按族谱判，不落成(立储不落成，即位才落成，见 ResolveHeir)；
@@ -793,7 +810,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             if (person != null) people[person.id] = person;
         foreach (PersonalClanIdentity person in people.Values)
             if (IsEligibleRelative(person, parent, allowFemale, maleOnly) && !ReignsAsEmperor(person) &&
-                !ForeignRuler(kingdom, person._actor) && !ForeignRuler(kingdom, person))
+                !ForeignRuler(kingdom, person._actor) && !ForeignRuler(kingdom, person) &&
+                !ZhouSuccession.OutsideHouse(kingdom, person, parent))
                 result.Add((person, Kinship(person, ancestors)));
         // 先君的子孙不算旁支，照常；旁支入继先从藩王一系里找(见 PrinceLineage)
         var direct = result.Where(item => item.Item1.father == parent.id || item.Item1.mother == parent.id).ToList();

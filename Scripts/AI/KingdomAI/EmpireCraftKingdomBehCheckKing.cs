@@ -188,6 +188,17 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             if (heir == null) return;
             lastKingdom = RealmRuledBy(heir, pKingdom);
         }
+        // 储君在押(立储之后才下的狱，或旧档里留下的)：君位不收在押的人，储位作废，当场照继承顺序另立一位接着即位；
+        // 没有别人可立，储位空着，下一轮照无人可立处理
+        if (EmpireCraftKingdomBehCheckHeir.InJail(heir.GetPersonalIdentity()))
+        {
+            Actor jailed = heir;
+            heir = EmpireCraftKingdomBehCheckHeir.ReplaceBarredHeir(pKingdom, jailed);
+            LogService.LogInfo($"[EmpireCraft][继承] {pKingdom.GetKingdomName()} 的储君 {jailed.getName()} 在押，不得即位：" +
+                               (heir == null ? "储位作废，暂无别人可立" : $"改立 {heir.getName()}"));
+            if (heir == null) return;
+            lastKingdom = RealmRuledBy(heir, pKingdom);
+        }
         if (lastKingdom != null && EmpireCraftKingdomBehCheckHeir.ForeignRuler(pKingdom, heir))
         {
             pKingdom.RemoveHeir();

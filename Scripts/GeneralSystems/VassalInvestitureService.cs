@@ -323,7 +323,16 @@ public static class VassalInvestitureService
             if (realized) VirtualGenealogySystem.Unrealize(replacement);
         }
 
-        // 封国守住了(或者帝国胜了却找不到人可立)：天子只能承认，封国此后三十年更加自主
+        // 王师打赢了却无人可立：仍认原来的嗣君，但不算封国得胜(不添自主、不损天命)，史书照实写
+        // (以前也记成"抗诏得胜"，和同一天的"大破某国，凯旋还朝"对不上，群友 2026-12-12)
+        if (winner == WarWinner.Attackers)
+        {
+            Record(empire, vassal, vassal.RulerBody(), "investiture_defiance_no_heir_history",
+                RulerPersonText.NameOr(vassal.RulerPerson(), heirName), vassalName);
+            return;
+        }
+
+        // 封国守住了：天子只能承认，封国此后三十年更加自主
         vassal.GetOrCreate().investiture_defiance_victory_timestamp = World.world.getCurWorldTime();
         empire.AddMandate(-5);
         Record(empire, vassal, vassal.RulerBody(), "investiture_defiance_vassal_won_history", RulerPersonText.NameOr(vassal.RulerPerson(), heirName),
@@ -396,6 +405,8 @@ public static class VassalInvestitureService
         PersonalClanIdentity emperorIdentity = empire.EmperorPerson.Identity;
         IEnumerable<PersonalClanIdentity> result = Enumerable.Empty<PersonalClanIdentity>();
         if (heirIdentity != null) result = result.Concat(Ordered(SpecificClanManager.GetSiblingsWithRelation(heirIdentity)));
+        // 分封制：天子另立只在这一国先君的诸子里挑，不派王室的人去(见 ZhouSuccession)
+        if (ZhouSuccession.Applies(empire.CoreKingdom)) return result;
         if (emperorIdentity != null)
             result = result.Concat(Ordered(SpecificClanManager.GetSiblingsWithRelation(emperorIdentity)))
                 .Concat(Ordered(SpecificClanManager.getChildren(emperorIdentity)));

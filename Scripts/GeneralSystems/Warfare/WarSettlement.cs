@@ -453,10 +453,12 @@ public static class WarSettlement
         }
         List<City> cities = loser.cities.Where(city => city?.data != null && !city.isRekt()).ToList();
         // 自家法理的城，再是自己占着过半的城(占得多的在前)
-        foreach (City city in WarGoalSystem.Claimed(buyer, cities)) Want(Cession(city), city.id);
+        // 西方之国的君主一代只取一块王国法理，那一块以外的城不要(见 WesternRealm.MayTake)
+        foreach (City city in WesternRealm.Takeable(buyer, cities)) Want(Cession(city), city.id);
         // 西方之国只取宣称之地：自己占着、却没有宣称的城不要(见 WesternRealm)
         if (!WesternRealm.Applies(buyer) || WesternRealm.Conqueror(buyer))
-            foreach (City city in cities.Where(city => HeldBy(data, city.id, buyer.id) >= WarPointRules.HeldShare)
+            foreach (City city in cities.Where(city => HeldBy(data, city.id, buyer.id) >= WarPointRules.HeldShare &&
+                                                       WesternRealm.MayTake(buyer, city))
                          .OrderByDescending(city => HeldBy(data, city.id, buyer.id)))
                 Want(Cession(city), city.id);
         int budget = victor.merit - Spent(data.claims, buyer.id);

@@ -38,4 +38,21 @@ public sealed class ZhouEraState
     // 本文化第一次进宗法分封时按资历选定为唯一王室的时间(-1 = 不是这样定的，旧档或别的途径改的周制；
     // 见 TribalFissionService.SettleRoyalHouse、ZhouEraSystem.RealmOfCulture)
     public double royal_settled_at = -1d;
+    // 出奔在外的公子、失位之君(见 ZhouSuccession)；争立的王子(族谱身份，-1 = 没有)与起事的时间
+    public List<ZhouExile> exiles = new();
+    public long royal_rival_id = -1L;
+    public double royal_rival_since = -1d;
+    // 诸侯摄政(国人暴动、天子出奔，见 ZhouSuccession.Regency)：摄政之国、出奔的天子(族谱身份)、何时起；-1 = 没有
+    public long regent_kingdom = -1L;
+    public long regent_king = -1L;
+    public double regent_since = -1d;
+}
+
+// 出奔之人：族谱身份、本国、寄居之国、何时出奔
+public sealed class ZhouExile
+{
+    public long person;
+    public long home;
+    public long host;
+    public double since;
 }

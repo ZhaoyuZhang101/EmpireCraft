@@ -172,7 +172,8 @@ public static class WarObjective
     // 收复：对方一边手里本方法理的城；主城池是其中的法理都城，否则最大的一座
     private static bool SetReclaim(War war, Kingdom attacker, WarExtension.WarExtraData data)
     {
-        List<City> claimed = WarGoalSystem.Claimed(attacker, DefenderCities(war));
+        // 西方之国的君主一代只取一块王国法理，已取过的只认那一块(见 WesternRealm.MayTake)
+        List<City> claimed = WesternRealm.Takeable(attacker, DefenderCities(war));
         if (claimed.Count == 0) return false;
         // 西方之国一仗只收一块法理(宣称的城最多的那块，含法理都城的在先；见 WesternRealm)
         if (WesternRealm.Applies(attacker))

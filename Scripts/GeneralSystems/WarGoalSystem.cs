@@ -131,7 +131,7 @@ public static class WarGoalSystem
         // 雄主没有宣称硬打的仗不在此限，照常定目标
         if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war) && !WesternRealm.ByForce(attacker, defender))
         {
-            WarGoal western = WesternRealm.GoalFor(attacker, defender, strength, Claimed(attacker, defender.cities).Count > 0);
+            WarGoal western = WesternRealm.GoalFor(attacker, defender, strength, WesternRealm.Takeable(attacker, defender.cities).Count > 0);
             if (war.GetEmpireWarType() == EmpireWarType.神圣 && Convertible(attacker, defender)) western = WarGoal.改宗;
             return western;
         }
@@ -521,8 +521,12 @@ public static class WarGoalSystem
         return ClaimsTitleByRule(realm, title);
     }
 
-    // 照规矩算的宣称(不看账本)
-    public static bool ClaimsTitleByRule(Kingdom realm, KingdomTitle title)
+    // 照规矩算的宣称(不看账本)：握着的，或华夏之国的故土、前朝旧疆、宗藩、一统(见 HuaxiaClaims)
+    public static bool ClaimsTitleByRule(Kingdom realm, KingdomTitle title) =>
+        HoldsTitle(realm, title) || HuaxiaClaims.Claims(realm, title);
+
+    // 这一方握着这块王国法理：法理主国或持有人、以它为行政法理的省份、法理都城在这一方，或占着过半的城
+    public static bool HoldsTitle(Kingdom realm, KingdomTitle title)
     {
         if (realm == null || title == null || title.isRekt()) return false;
         Kingdom holder = title.main_kingdom ?? TitleHolders.OwnerRealm(title);

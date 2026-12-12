@@ -64,6 +64,9 @@ public class EmpireCore
     public List<EmpireCraft.Scripts.GeneralSystems.DeJureShare> shared_titles { get; set; }
     public List<EmpireCraft.Scripts.GeneralSystems.DeJureShare> shared_tianxia { get; set; }
     public bool ShouldSerializeshared_titles() => shared_titles != null && shared_titles.Count > 0;
+    // 历朝握过的王国法理(法理 id → 最后一回握着的时间；见 HuaxiaClaims，前朝旧疆之名)
+    public Dictionary<long, double> held_titles { get; set; }
+    public bool ShouldSerializeheld_titles() => held_titles != null && held_titles.Count > 0;
     public bool ShouldSerializeshared_tianxia() => shared_tianxia != null && shared_tianxia.Count > 0;
 
     public bool SetCoreCapital(City city)

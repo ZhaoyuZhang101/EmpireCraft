@@ -884,8 +884,9 @@ public class WarPatch: GamePatch
 
     private static string GetPolityHistoryName(Kingdom kingdom)
     {
+        // 只有中央才用朝代名；成员国用自己的国名(以前成员国也写成朝代名，朝廷讨封国就成了"梁朝向梁朝宣战"，群友 2026-12-12)
         Empire empire = kingdom?.GetEmpire();
-        string name = empire?.GetEmpireFullName();
+        string name = empire != null && empire.CoreKingdom == kingdom ? empire.GetEmpireFullName() : null;
         if (!string.IsNullOrWhiteSpace(name)) return name;
         name = kingdom?.GetKingdomFullName();
         return string.IsNullOrWhiteSpace(name) ? kingdom?.name ?? "" : name;
