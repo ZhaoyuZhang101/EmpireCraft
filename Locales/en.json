@@ -15497,6 +15497,7 @@
   "west_coalition_formed": "{0} and {1} realms in all, fearing the rise of {2}, form a coalition against it",
   "west_coalition_dissolved": "{0} no longer looks a threat; the coalition against it disbands",
   "west_conqueror_died": "The conqueror of {0} is dead: of the lands he seized without claim, {1} cities return to their former lords and {2} restore their own realms",
+  "west_conqueror_rises": "{1} of {0} proves a conqueror; the neighbours tremble.",
   "KingdomClaimsWindow Title": "De Jure & Claims",
   "kcl_page": "De jure & claims",
   "kcl_map": "Pick on the map",

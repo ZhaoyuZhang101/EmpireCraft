@@ -695,6 +695,9 @@ public static class KingdomExtension
         public float west_infamy;
         // 上回年度结算见到的君主(族谱身份；见 WesternRealm.YearlySuccessions，看换没换君)
         public long west_ruler_key = -1L;
+        // 西方雄主一席(见 WesternRealm.YearlyConquerorSeat)：点中的君主(族谱身份；-1 = 不是)、本国上一位雄主何时身后
+        public long west_conqueror_ruler = -1L;
+        public double west_conqueror_ended = -1d;
         public long west_coalition_against = -1L;
         public double west_coalition_since = -1d;
         // 共主日久(见 WesternRealm)：本国与别国同奉一君从何时起、经历了几位共主、上一位共主

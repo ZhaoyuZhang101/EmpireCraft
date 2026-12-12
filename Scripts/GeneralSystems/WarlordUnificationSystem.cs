@@ -274,7 +274,8 @@ public static partial class WarlordEraSystem
                               kingdom.GetEmpire()?.CoreKingdom == kingdom && RulerTraitSystem.FounderReigns(kingdom) &&
                               IsCoreHolder(core, kingdom))
             .OrderByDescending(kingdom => held[kingdom]).FirstOrDefault();
-        if (founderKingdom == null || CorpsSystem.CannotFundWar(founderKingdom)) return;
+        // 西方的开国之君不是那一位雄主就不兴一统之兵(见 WesternRealm.YearlyConquerorSeat)
+        if (founderKingdom == null || CorpsSystem.CannotFundWar(founderKingdom) || WesternRealm.HoldsFounderBack(founderKingdom)) return;
         Empire founder = founderKingdom.GetEmpire();
         int wars = founderKingdom.getWars().Count(RulerTraitSystem.IsFounderUnificationWar);
         foreach (Kingdom target in held.Keys

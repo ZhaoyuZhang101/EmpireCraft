@@ -59,6 +59,8 @@ public static class WesternRealm
     public static void ResetWorldState()
     {
         _months = 0;
+        _conquerorEndedAt = -1d;
+        _conquerorSeated = false;
         JoinedWars.Clear();
         ClaimOpinionCache.Clear();
         RejectLogged.Clear();
@@ -79,8 +81,14 @@ public static class WesternRealm
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
 
-    // 雄主：按人定，ConquerorOneIn 位君主里一位；开战要实力不弱于对方
-    public const int ConquerorOneIn = 10;
+    // 雄主：整个西方同时至多一位(用户 2026-12-12 "偶尔出现一个雄主就好了")。上一位身后要隔 ConquerorGapYears 年，
+    // 之后每年 1/ConquerorChanceOneIn 的机会从够格的君主(ConquerorOneIn 位里一位，或开国雄主)里出一位，见 YearlyConquerorSeat；
+    // 开战要实力不弱于对方
+    public const int ConquerorOneIn = 10, ConquerorGapYears = 60, ConquerorChanceOneIn = 8;
+    // 上一位雄主何时身后(国亡了记不到国上时用)
+    private static double _conquerorEndedAt = -1d;
+    // 上回年结时有没有雄主在位(他的国亡了、被并了，城上国上都记不到，靠它知道这一席刚空出来)
+    private static bool _conquerorSeated;
     public const float ConquerorStrength = 1f;
 
     // 适用西方规矩：本国(帝国按核心、附庸按宗主)行封建制，或是西方文化的君主国(集权了也照旧按血缘)
@@ -108,18 +116,69 @@ public static class WesternRealm
         return ruler.Alive && ruler.Identity != null ? ruler.Identity.id : -1L;
     }
 
-    // 雄主在位：守西方规矩的一家之主，君主是十里挑一的那位，资质不坏、已亲政
+    // 雄主在位：守西方规矩的一家之主，眼下的君主就是点中的那位(见 YearlyConquerorSeat)
     public static bool Conqueror(Kingdom kingdom)
     {
         if (!Alive(kingdom)) return false;
         Kingdom top = Top(kingdom);
-        if (top == null || !Applies(top)) return false;
+        if (top == null) return false;
+        long seated = top.GetOrCreate().west_conqueror_ruler;
+        return seated >= 0 && seated == RulerKey(top) && Applies(top);
+    }
+
+    // 够格当雄主的：开国雄主(志在一统，见 WarlordEraSystem.FounderDrive)，或十里挑一、资质不坏的那位
+    private static bool ConquerorCandidate(Kingdom top)
+    {
+        if (!Alive(top) || Top(top) != top || !Applies(top)) return false;
         long key = RulerKey(top);
         if (key < 0) return false;
-        // 开国雄主(志在一统，见 WarlordEraSystem.FounderDrive)在西方也算雄主：他打下的地一样身后要还
         if (RulerTraitSystem.FounderReigns(top)) return true;
         if (!IsConquerorKey(key)) return false;
         return RulerQualitySystem.Of(top.RulerPerson()) is RulerQualitySystem.Grade.Average or RulerQualitySystem.Grade.Wise;
+    }
+
+    // 守西方规矩、却不是雄主的开国之君不兴"志在一统"之兵(WarlordEraSystem.FounderDrive 用)
+    public static bool HoldsFounderBack(Kingdom kingdom) => Alive(kingdom) && Applies(kingdom) && !Conqueror(kingdom);
+
+    // 每年：雄主一席。在位的那位换了君、身故、不再守西方规矩就空出来；空着且离上一位身后满 ConquerorGapYears 年，
+    // 每年 1/ConquerorChanceOneIn 的机会从够格的里出一位(开国雄主在先，其次城多的)
+    private static void YearlyConquerorSeat()
+    {
+        double now = World.world.getCurWorldTime();
+        bool seated = false;
+        double ended = _conquerorEndedAt;
+        foreach (Kingdom kingdom in World.world.kingdoms.list)
+        {
+            if (!Alive(kingdom)) continue;
+            var data = kingdom.GetOrCreate();
+            if (data.west_conqueror_ruler >= 0)
+            {
+                // 同时只留一位：旧档或并国后多出来的也撤
+                if (!seated && Conqueror(kingdom)) seated = true;
+                else
+                {
+                    data.west_conqueror_ruler = -1L;
+                    data.west_conqueror_ended = now;
+                }
+            }
+            if (data.west_conqueror_ended > ended) ended = data.west_conqueror_ended;
+        }
+        // 上回还在位、这回连国都找不到了(亡国、被并)：也从现在起算间隔
+        if (!seated && _conquerorSeated) ended = now;
+        _conquerorSeated = seated;
+        _conquerorEndedAt = ended;
+        if (seated) return;
+        if (ended >= 0d && Date.getYearsSince(ended) < ConquerorGapYears) return;
+        if (Randy.randomInt(0, ConquerorChanceOneIn) != 0) return;
+        Kingdom chosen = World.world.kingdoms.list.Where(ConquerorCandidate)
+            .OrderByDescending(RulerTraitSystem.FounderReigns).ThenByDescending(kingdom => kingdom.countCities()).FirstOrDefault();
+        if (chosen == null) return;
+        chosen.GetOrCreate().west_conqueror_ruler = RulerKey(chosen);
+        _conquerorSeated = true;
+        string text = string.Format(LM.Get("west_conqueror_rises"), chosen.GetKingdomName(), chosen.RulerPerson().Name);
+        chosen.GetEmpire()?.RecordHistory(directContent: text, kingdomId: chosen.id);
+        TranslateHelper.LogEventMessage(text, chosen);
+        LogService.LogInfo($"[EmpireCraft][西方] {chosen.GetKingdomName()} {chosen.RulerPerson().Name} 成为雄主");
     }
 
     private static bool IsConquerorKey(long key) =>
@@ -670,6 +729,7 @@ public static class WesternRealm
             if (++_months % 12 != 0) return;
             YearlyInfamy();
             YearlyUnions();
+            YearlyConquerorSeat();
             YearlyConquests();
             YearlySuccessions();
             TitleClaims.Prune();
