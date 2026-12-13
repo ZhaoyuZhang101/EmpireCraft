@@ -589,7 +589,7 @@ public static class DeJureShareSystem
         if (meta == null) return null;
         ColorAsset color = CustomColorSystem.Of(meta) ?? (meta as IMetaObject)?.getColor();
         if (color == null) return null;
-        Color32 fill = color.getColorBorderInsideAlpha32();
+        Color32 fill = MapTone.Nation(color.getColorBorderInsideAlpha32());
         fill.a = byte.MaxValue;
         return fill;
     }

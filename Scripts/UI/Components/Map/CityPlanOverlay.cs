@@ -316,7 +316,8 @@ public static class CityPlanOverlay
     {
         // 国旗图层(见 SmoothBorders.Flags)：色块远近都不透明，同小地图模式放到色块之上；
         // 开着「隐藏铭牌」时拉近到城市才显示(见 MapZoomTier.FlagCityFade)
-        bool above = MapBox.isRenderMiniMap() || SmoothBorders.FlagFillVisible;
+        // 纯净地图下一直在上面(见 MapInkWash.PlansAbove)
+        bool above = MapInkWash.PlansAbove;
         float fade = MapZoomTier.FlagCityFade;
         var tint = new Color(1f, 1f, 1f, fade);
         foreach (Chunk chunk in Chunks.Values)

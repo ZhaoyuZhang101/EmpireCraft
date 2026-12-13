@@ -663,7 +663,7 @@ public static class CityPlanEditing
         for (int tx = 0; tx < w; tx++)
         {
             WorldTile tile = World.world.GetTile(minX + tx, minY + ty);
-            Color32 color = PureMapPatch.TerrainColor(tile);
+            Color32 color = MapTone.Washed(PureMapPatch.TerrainColor(tile));
             bool mine = tile?.zone != null && tile.zone.city == city;
             own[ty * w + tx] = mine;
             if (mine && tile.Type != null && !tile.Type.liquid)

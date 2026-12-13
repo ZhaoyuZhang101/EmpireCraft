@@ -329,13 +329,13 @@ public static class WildernessOverlay
         }
         Alphas();
         bool province = _look == Look.Province;
-        Color32 fill = ColorOf(region);
+        Color32 fill = MapTone.Nation(ColorOf(region));
         // 开发中的雨林大泽淡一点(见 WildernessDevelopmentSystem.Fade)
         fill.a = province ? _inside : (byte)(_inside * FillShare * WildernessDevelopmentSystem.Fade(zone));
         // 城界画法：深一档的实线；类型色画法：浅色虚线
-        Color32 edge = province ? Shade(fill, 0.62f) : Mix(fill, new Color32(255, 255, 255, 255), 0.55f);
+        Color32 edge = province ? Shade(fill, 0.62f) : Mix(fill, MapTone.Paper, 0.4f);
         edge.a = province ? _edge : (byte)(_edge * 0.8f);
-        Color32 mark = MarkOf(region.Kind);
+        Color32 mark = MapTone.Nation(MarkOf(region.Kind));
         mark.a = MarkAlpha;
         bool marks = !province && !_bare && !absorbed;
         bool up = Line(zone.zone_up, region), down = Line(zone.zone_down, region);
@@ -453,11 +453,11 @@ public static class WildernessOverlay
                 region = WildernessShape.RegionOfSlot(slot);
                 if (region != null)
                 {
-                    fill = ColorOf(region);
+                    fill = MapTone.Nation(ColorOf(region));
                     fill.a = province ? _inside : (byte)(_inside * FillShare * fade);
-                    edge = province ? Shade(fill, 0.62f) : Mix(fill, new Color32(255, 255, 255, 255), 0.55f);
+                    edge = province ? Shade(fill, 0.62f) : Mix(fill, MapTone.Paper, 0.4f);
                     edge.a = province ? _edge : (byte)(_edge * 0.8f);
-                    mark = MarkOf(region.Kind);
+                    mark = MapTone.Nation(MarkOf(region.Kind));
                     mark.a = MarkAlpha;
                     plotEdge = PlotEdge(fill, province);
                 }

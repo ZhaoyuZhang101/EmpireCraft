@@ -36,8 +36,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 public static class CorpsMapRenderer
 {
     // 以屏幕像素计(镜头远近再乘 0.85~1.15)；框的九宫格边距 6，见 frame_forge.py
-    private const float CounterWidth = 74f, CounterHeight = 26f;
-    private const float MarkerWidth = 84f, MarkerHeight = 26f;   // 两行：上行战役名，下行胜算与已占地块
+    private const float CounterWidth = 64f, CounterHeight = 20f;
+    private const float MarkerWidth = 88f, MarkerHeight = 24f;   // 上行战役名，下行双方国色的胜算条
     private const float FrameBorder = 6f;
     private const float HoverScale = 1.4f;
     private const float LineWidth = 2.5f;
@@ -110,9 +110,10 @@ public static class CorpsMapRenderer
     {
         public RectTransform Root;
         public Image Frame, Attacker, Defender;
-        public Text Title, Label;
-        public float TitleWidth, LabelWidth;
-        // 两行字的缓存：同一场交战半秒内不重拼字、不重数已占地块(每帧给每块牌子格式化三段字、数一遍城里各地块归谁太费)
+        public RectTransform Tick;
+        public Text Title;
+        public float TitleWidth;
+        // 战役名的缓存：同一场交战半秒内不重拼字
         public long TextKey = long.MinValue;
         public float TextAt = float.NegativeInfinity;
 
@@ -394,14 +395,16 @@ public static class CorpsMapRenderer
 
     private static readonly Dictionary<(int zone, long kingdom), CounterGroup> Groups = new();
 
-    private static readonly Color PieceColor = new Color32(240, 232, 210, 255);
-    private static readonly Color InkColor = new Color32(20, 22, 15, 255);
-    private static readonly Color LabelColor = new Color32(236, 226, 198, 255);
-    private static readonly Color StrengthColor = new Color32(101, 214, 110, 255);
-    private static readonly Color OrgColor = new Color32(127, 216, 234, 255);
-    private static readonly Color OrgLowColor = new Color32(232, 88, 79, 255);
+    private static readonly Color PieceColor = new Color32(255, 239, 196, 255);
+    private static readonly Color InkColor = new Color32(15, 13, 10, 255);
+    private static readonly Color LabelColor = new Color32(230, 224, 208, 255);
+    private static readonly Color StrengthColor = new Color32(125, 184, 106, 255);
+    private static readonly Color OrgColor = new Color32(143, 184, 188, 255);
+    private static readonly Color OrgLowColor = new Color32(208, 96, 76, 255);
+    private static readonly Color BandColor = new Color32(122, 44, 32, 255);
+    private static readonly Color GoldColor = new Color32(232, 188, 85, 255);
     // 战线朱红：帝国、周室外围边框是金色，战线不能同色
-    private static readonly Color FrontColor = new Color32(226, 64, 52, 235);
+    private static readonly Color FrontColor = new Color32(214, 98, 78, 235);
 
     private static bool ShowsCorps(Kingdom kingdom, CorpsData corps) =>
         corps.task != "reserve" || SwitchGarrisonButton.Shown || CorpsSystem.IsAtWar(kingdom) || Located(corps);
@@ -528,8 +531,22 @@ public static class CorpsMapRenderer
         rect.offsetMax = offsetMax;
     }
 
-    // 兵牌(单位：像素，左下为原点)：框 74×26；印面 (5,5)-(21,21) 外描 1 像素墨线；
-    // 兵力字在 (25,11) 起；条槽 (24,4)-(右-4,11)，兵力条 (25,8)-(…,10)，组织度条 (25,6)-(…,8)
+    // 织纹底(见 frame_forge.weave)：灰度图，染成国色
+    private static Image NewWeave(Transform parent, string name, Color color)
+    {
+        Image image = NewImage(parent, name, color);
+        Sprite source = SpriteTextureLoader.getSprite("ui/MapWeave");
+        if (source == null) return image;
+        source.texture.filterMode = FilterMode.Point;
+        SetFrame(image, source);
+        image.type = Image.Type.Tiled;
+        return image;
+    }
+
+    // 兵牌(单位：像素，左下为原点)：框 64×20；左边国色织纹印面 (3,3)-(19,17)，一道墨线隔开；
+    // 兵力字在 (22,8) 起；条槽 (22,3)-(右-4,8)，兵力条 (…,6)-(…,8)，组织度条 (…,3)-(…,5)
+    private const float BarLeft = 22f, CounterExtra = 26f;
+
     private static Counter GetCounter(int index)
     {
         while (Counters.Count <= index)
@@ -539,17 +556,17 @@ public static class CorpsMapRenderer
             var counter = new Counter { Root = go.GetComponent<RectTransform>() };
             counter.Root.sizeDelta = new Vector2(CounterWidth, CounterHeight);
             counter.Frame = NewFrame(go.transform, TaskFrame("reserve"));
-            Image plateEdge = NewImage(go.transform, "PlateEdge", InkColor);
-            Place(plateEdge.rectTransform, Vector2.zero, Vector2.zero, new Vector2(4f, 4f), new Vector2(22f, 22f));
-            counter.Plate = NewImage(go.transform, "Plate", Color.gray);
-            Place(counter.Plate.rectTransform, Vector2.zero, Vector2.zero, new Vector2(5f, 5f), new Vector2(21f, 21f));
+            counter.Plate = NewWeave(go.transform, "Plate", Color.gray);
+            Place(counter.Plate.rectTransform, Vector2.zero, Vector2.zero, new Vector2(3f, 3f), new Vector2(19f, 17f));
+            Image rule = NewImage(go.transform, "Rule", InkColor);
+            Place(rule.rectTransform, Vector2.zero, Vector2.zero, new Vector2(19f, 3f), new Vector2(20f, 17f));
             counter.Piece = NewImage(go.transform, "Piece", PieceColor);
             counter.Piece.preserveAspect = true;
-            Place(counter.Piece.rectTransform, Vector2.zero, Vector2.zero, new Vector2(6f, 6f), new Vector2(20f, 20f));
-            counter.Label = NewText(go.transform, 11);
-            Place(counter.Label.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(25f, 11f), new Vector2(-4f, 23f));
+            Place(counter.Piece.rectTransform, Vector2.zero, Vector2.zero, new Vector2(4f, 3f), new Vector2(18f, 17f));
+            counter.Label = NewText(go.transform, 10);
+            Place(counter.Label.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(BarLeft, 8.5f), new Vector2(-3f, 18f));
             Image track = NewImage(go.transform, "Track", InkColor);
-            Place(track.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(24f, 4f), new Vector2(-4f, 11f));
+            Place(track.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(BarLeft, 3f), new Vector2(-4f, 8f));
             counter.Strength = NewImage(go.transform, "Strength", StrengthColor);
             counter.Org = NewImage(go.transform, "Org", OrgColor);
             Counters.Add(counter);
@@ -557,8 +574,26 @@ public static class CorpsMapRenderer
         return Counters[index];
     }
 
-    // 交战标记：框 84×26(字长时加宽)；两侧国色小旗 (5,9)-(10,17)，中间两行——上行战役名(金)，下行胜算与已占地块
-    // (用户 2026-11-09"牌子也可以改一下变得大一点再细节点""加上交战的战役名称")
+    // 兵牌上的国色、字与两根条；字长时加宽，条随之拉长。返回牌宽
+    private static float FillCounter(Counter counter, Kingdom kingdom, string label, float strength, float org)
+    {
+        counter.Plate.color = KingdomColor(kingdom);
+        if (counter.Label.text != label)
+        {
+            counter.Label.text = label;
+            counter.LabelWidth = counter.Label.preferredWidth;
+        }
+        float width = Mathf.Max(CounterWidth, CounterExtra + counter.LabelWidth);
+        counter.Root.sizeDelta = new Vector2(width, CounterHeight);
+        float bar = width - CounterExtra;
+        Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 6f), new Vector2(BarLeft + bar * strength, 8f));
+        Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 3f), new Vector2(BarLeft + bar * org, 5f));
+        counter.Org.color = org < 0.3f ? OrgLowColor : OrgColor;
+        return width;
+    }
+
+    // 交战标记：框 88×24(字长时加宽)；上面暗朱织纹底写战役名，下面一根胜算条——左边攻方国色、右边守方国色，交界处一道金线。
+    // 胜算几成、占了几块地写在悬停提示里
     private static Marker GetMarker(int index)
     {
         while (Markers.Count <= index)
@@ -568,25 +603,41 @@ public static class CorpsMapRenderer
             var marker = new Marker { Root = go.GetComponent<RectTransform>() };
             marker.Root.sizeDelta = new Vector2(MarkerWidth, MarkerHeight);
             marker.Frame = NewFrame(go.transform, Frame("CorpsBattle"));
-            Image leftEdge = NewImage(go.transform, "AttackerEdge", InkColor);
-            Place(leftEdge.rectTransform, Vector2.zero, Vector2.zero, new Vector2(4f, 8f), new Vector2(11f, 18f));
+            Image band = NewWeave(go.transform, "Band", BandColor);
+            Place(band.rectTransform, Vector2.zero, Vector2.one, new Vector2(3f, 10f), new Vector2(-3f, -3f));
+            Image rule = NewImage(go.transform, "Rule", InkColor);
+            Place(rule.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(3f, 9f), new Vector2(-3f, 10f));
             marker.Attacker = NewImage(go.transform, "Attacker", Color.gray);
-            Place(marker.Attacker.rectTransform, Vector2.zero, Vector2.zero, new Vector2(5f, 9f), new Vector2(10f, 17f));
-            Image rightEdge = NewImage(go.transform, "DefenderEdge", InkColor);
-            Place(rightEdge.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-11f, 8f), new Vector2(-4f, 18f));
             marker.Defender = NewImage(go.transform, "Defender", Color.gray);
-            Place(marker.Defender.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 9f), new Vector2(-5f, 17f));
-            marker.Title = NewText(go.transform, 9);
+            marker.Tick = NewImage(go.transform, "Tick", GoldColor).rectTransform;
+            marker.Title = NewText(go.transform, 10);
             marker.Title.alignment = TextAnchor.MiddleCenter;
-            marker.Title.color = new Color32(243, 195, 74, 255);
-            Place(marker.Title.rectTransform, new Vector2(0f, 0.5f), Vector2.one, new Vector2(11f, 0f), new Vector2(-11f, -1f));
-            marker.Label = NewText(go.transform, 10);
-            marker.Label.alignment = TextAnchor.MiddleCenter;
-            marker.Label.color = new Color32(255, 222, 204, 255);
-            Place(marker.Label.rectTransform, Vector2.zero, new Vector2(1f, 0.5f), new Vector2(11f, 1f), new Vector2(-11f, 0f));
+            marker.Title.color = PieceColor;
+            Place(marker.Title.rectTransform, Vector2.zero, Vector2.one, new Vector2(3f, 10f), new Vector2(-3f, -3f));
             Markers.Add(marker);
         }
         return Markers[index];
+    }
+
+    // 交战标记的战役名与胜算条。返回牌宽
+    private static float FillMarker(Marker marker, long attacker, long defender, float odds)
+    {
+        float width = Mathf.Max(MarkerWidth, 14f + marker.TitleWidth);
+        marker.Root.sizeDelta = new Vector2(width, MarkerHeight);
+        marker.Attacker.color = KingdomColor(attacker);
+        marker.Defender.color = KingdomColor(defender);
+        float split = 5f + Mathf.Round((width - 10f) * Mathf.Clamp01(odds));
+        Place(marker.Attacker.rectTransform, Vector2.zero, Vector2.zero, new Vector2(5f, 4f), new Vector2(split, 8f));
+        Place(marker.Defender.rectTransform, Vector2.zero, Vector2.zero, new Vector2(split, 4f), new Vector2(width - 5f, 8f));
+        Place(marker.Tick, Vector2.zero, Vector2.zero, new Vector2(split - 1f, 3f), new Vector2(split + 1f, 9f));
+        return width;
+    }
+
+    private static void SetTitle(Marker marker, string title)
+    {
+        if (marker.Title.text == title) return;
+        marker.Title.text = title;
+        marker.TitleWidth = marker.Title.preferredWidth;
     }
 
     private static Image GetLine(int index)
@@ -887,26 +938,11 @@ public static class CorpsMapRenderer
                         SetFrame(counter.Frame, Frame("CorpsFrame_gold"));
                 }
                 counter.Piece.sprite = group.Embarked ? Troopship(group.Rank) : ArmIcon(group.Arm);
-                counter.Plate.color = group.Kingdom.getColor()?.getColorMain() ?? Color.gray;
                 string label = group.Count > 1
-                    ? $"{CorpsSystem.ShortStrength(group.Strength)}<color=#F3C34A>×{group.Count}</color>"
+                    ? $"{CorpsSystem.ShortStrength(group.Strength)}<color=#E8BC55>×{group.Count}</color>"
                     : CorpsSystem.ShortStrength(group.Strength);
-                if (counter.Label.text != label)
-                {
-                    counter.Label.text = label;
-                    counter.LabelWidth = counter.Label.preferredWidth;
-                }
-                // 字长时加宽，条随之拉长
-                float width = Mathf.Max(CounterWidth, 29f + counter.LabelWidth);
-                counter.Root.sizeDelta = new Vector2(width, CounterHeight);
-                float barLength = width - 30f;
-                float strength = group.Full <= 0f ? 0f : Mathf.Clamp01(group.Strength / group.Full);
-                float org = Mathf.Clamp01(group.Org / group.Count / 100f);
-                Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(25f, 8f),
-                    new Vector2(25f + barLength * strength, 10f));
-                Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(25f, 6f),
-                    new Vector2(25f + barLength * org, 8f));
-                counter.Org.color = org < 0.3f ? OrgLowColor : OrgColor;
+                float width = FillCounter(counter, group.Kingdom, label,
+                    group.Full <= 0f ? 0f : Mathf.Clamp01(group.Strength / group.Full), Mathf.Clamp01(group.Org / group.Count / 100f));
                 // 同一地块的第二国、第三国往右错开(途中的不错开)
                 float offset = 0f;
                 if (!group.Moving && !group.Located)
@@ -943,34 +979,12 @@ public static class CorpsMapRenderer
                 SetFrame(marker.Frame, Frame("CorpsBattle"));
                 if (marker.TextStale(battle.city_id * 2 + (battle.landing ? 1 : 0), Time.unscaledTime))
                 {
-                    // 上行：战役名(辽阳之战 / 辽阳登陆战)
+                    // 战役名(辽阳之战 / 辽阳登陆战)；渡海登陆的一仗画在抢滩的那块地(见 FrontSystem.Record)
                     City seat = World.world.cities.get(battle.city_id);
-                    string title = seat?.data == null ? ""
-                        : string.Format(LM.Get(battle.landing ? "corps_battle_name_landing" : "corps_battle_name"),
-                            seat.GetCityName());
-                    if (marker.Title.text != title)
-                    {
-                        marker.Title.text = title;
-                        marker.TitleWidth = marker.Title.preferredWidth;
-                    }
-                    // 下行：攻方胜算 + 已占地块(同提示里的那两行，不必悬停也看得见)
-                    // 渡海登陆的一仗标"登陆"，画在抢滩的那块地(见 FrontSystem.Record)
-                    int zones = seat?.zones?.Count ?? 0, held = 0;
-                    for (int i = 0; i < zones; i++)
-                        if (FrontSystem.Hostile(seat.kingdom, FrontSystem.Controller(seat.zones[i]))) held++;
-                    string label = string.Format(LM.Get(battle.landing ? "corps_battle_marker_landing" : "corps_battle_marker"),
-                                       Mathf.RoundToInt(battle.ratio * 100f)) +
-                                   string.Format(LM.Get("corps_battle_marker_tiles"), held, zones);
-                    if (marker.Label.text != label)
-                    {
-                        marker.Label.text = label;
-                        marker.LabelWidth = marker.Label.preferredWidth;
-                    }
+                    SetTitle(marker, seat?.data == null ? ""
+                        : string.Format(LM.Get(battle.landing ? "corps_battle_name_landing" : "corps_battle_name"), seat.GetCityName()));
                 }
-                float width = Mathf.Max(MarkerWidth, 26f + Mathf.Max(marker.TitleWidth, marker.LabelWidth));
-                marker.Root.sizeDelta = new Vector2(width, MarkerHeight);
-                marker.Attacker.color = KingdomColor(battle.attacker_id);
-                marker.Defender.color = KingdomColor(battle.defender_id);
+                float width = FillMarker(marker, battle.attacker_id, battle.defender_id, battle.ratio);
                 Vector3 center = screen - new Vector3(0f, (CounterHeight + MarkerHeight) * 0.5f * zoom + 3f);
                 marker.Root.position = center;
                 Hits.Add(new Hit
@@ -1043,25 +1057,11 @@ public static class CorpsMapRenderer
                 counter.Root.localScale = pixelScale;
                 SetFrame(counter.Frame, FleetFrame(group.Task));
                 counter.Piece.sprite = Ship(kingdom);
-                counter.Plate.color = kingdom.getColor()?.getColorMain() ?? Color.gray;
                 string label = (group.Transports > 0
                     ? $"{group.Warships}<color=#C8C2B4>+{group.Transports}</color>"
-                    : group.Warships.ToString()) + (group.Count > 1 ? $"<color=#F3C34A>×{group.Count}</color>" : "");
-                if (counter.Label.text != label)
-                {
-                    counter.Label.text = label;
-                    counter.LabelWidth = counter.Label.preferredWidth;
-                }
-                float width = Mathf.Max(CounterWidth, 29f + counter.LabelWidth);
-                counter.Root.sizeDelta = new Vector2(width, CounterHeight);
-                float barLength = width - 30f;
-                float ships = Mathf.Clamp01(group.Warships / (6f * group.Count));
-                float org = Mathf.Clamp01(group.Org / group.Count / 100f);
-                Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(25f, 8f),
-                    new Vector2(25f + barLength * ships, 10f));
-                Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(25f, 6f),
-                    new Vector2(25f + barLength * org, 8f));
-                counter.Org.color = org < 0.3f ? OrgLowColor : OrgColor;
+                    : group.Warships.ToString()) + (group.Count > 1 ? $"<color=#E8BC55>×{group.Count}</color>" : "");
+                float width = FillCounter(counter, kingdom, label,
+                    Mathf.Clamp01(group.Warships / (6f * group.Count)), Mathf.Clamp01(group.Org / group.Count / 100f));
                 float offset = 0f;
                 if (!sailing)
                 {
@@ -1098,26 +1098,12 @@ public static class CorpsMapRenderer
                 // 海战的键取负数，不跟陆上交战(城编号)撞
                 if (marker.TextStale(~unchecked(battle.attacker_id * 1000003L + battle.defender_id), Time.unscaledTime))
                 {
-                    // 上行：交战两国
-                    string title = string.Format(LM.Get("navy_battle_name"),
+                    // 交战两国
+                    SetTitle(marker, string.Format(LM.Get("navy_battle_name"),
                         World.world.kingdoms.get(battle.attacker_id)?.GetKingdomName() ?? "?",
-                        World.world.kingdoms.get(battle.defender_id)?.GetKingdomName() ?? "?");
-                    if (marker.Title.text != title)
-                    {
-                        marker.Title.text = title;
-                        marker.TitleWidth = marker.Title.preferredWidth;
-                    }
-                    string label = string.Format(LM.Get("navy_battle_marker"), Mathf.RoundToInt(battle.ratio * 100f));
-                    if (marker.Label.text != label)
-                    {
-                        marker.Label.text = label;
-                        marker.LabelWidth = marker.Label.preferredWidth;
-                    }
+                        World.world.kingdoms.get(battle.defender_id)?.GetKingdomName() ?? "?"));
                 }
-                float width = Mathf.Max(MarkerWidth, 26f + Mathf.Max(marker.TitleWidth, marker.LabelWidth));
-                marker.Root.sizeDelta = new Vector2(width, MarkerHeight);
-                marker.Attacker.color = KingdomColor(battle.attacker_id);
-                marker.Defender.color = KingdomColor(battle.defender_id);
+                float width = FillMarker(marker, battle.attacker_id, battle.defender_id, battle.ratio);
                 Vector3 center = screen - new Vector3(0f, (CounterHeight + MarkerHeight) * 0.5f * zoom + 3f);
                 marker.Root.position = center;
                 Hits.Add(new Hit
@@ -1143,8 +1129,11 @@ public static class CorpsMapRenderer
         }
     }
 
-    private static Color KingdomColor(long id) =>
-        World.world.kingdoms.get(id)?.getColor()?.getColorMain() ?? Color.gray;
+    private static Color KingdomColor(long id) => KingdomColor(World.world.kingdoms.get(id));
+
+    // 同地图上的国色一个色调
+    private static Color KingdomColor(Kingdom kingdom) =>
+        kingdom?.getColor() is { } color ? (Color)MapTone.Nation(color.getColorMain()) : Color.gray;
 
     #region 悬停
 

@@ -30,19 +30,19 @@ public partial class PureMapPatch
 
     private static Color32 Rgb(int r, int g, int b) => new((byte)r, (byte)g, (byte)b, 255);
 
-    private static readonly Color32 Clear = new(0, 0, 0, 0), Court = Rgb(222, 214, 196), Door = Rgb(150, 60, 50),
-        TreeDark = Rgb(92, 146, 80), TreeLight = Rgb(128, 178, 106), Palm = Rgb(86, 140, 70), Dirt = Rgb(214, 196, 160),
-        Thatch = Rgb(156, 132, 92), Threshing = Rgb(232, 220, 190), Stall = Rgb(200, 120, 70), StallLight = Rgb(220, 150, 90),
-        TempleRoof = Rgb(82, 70, 64), TempleYard = Rgb(226, 216, 196), Garden = Rgb(170, 196, 130), Workshop = Rgb(132, 110, 90),
+    private static readonly Color32 Clear = new(0, 0, 0, 0), Court = Rgb(168, 152, 118), Door = Rgb(150, 60, 50),
+        TreeDark = Rgb(92, 146, 80), TreeLight = Rgb(128, 178, 106), Palm = Rgb(86, 140, 70), Dirt = Rgb(196, 176, 134),
+        Thatch = Rgb(156, 132, 92), Threshing = Rgb(182, 166, 126), Stall = Rgb(200, 120, 70), StallLight = Rgb(220, 150, 90),
+        TempleRoof = Rgb(82, 70, 64), TempleYard = Rgb(180, 164, 130), Garden = Rgb(170, 196, 130), Workshop = Rgb(132, 110, 90),
         WaterBlue = Rgb(140, 185, 235), Ripple = Rgb(176, 210, 240),
         White = Rgb(255, 255, 255), Fence = Rgb(124, 96, 64);
-    private static readonly Color32[] SlateRoofs = { Rgb(96, 98, 108), Rgb(104, 102, 108), Rgb(90, 94, 104), Rgb(110, 106, 100), Rgb(98, 92, 96) };
+    private static readonly Color32[] SlateRoofs = { Rgb(126, 146, 168), Rgb(136, 152, 168), Rgb(116, 138, 162), Rgb(130, 148, 156), Rgb(164, 122, 100) };
 
     // 各文化系的画法
     private sealed class DetailStyle
     {
         public string Layout = "grid", House = "courtyard", Center = "drum", Temple = "compound", Market = "shops", Tower = "square";
-        public float Jitter = 2.2f, Skip = 0.18f, Half = 0.35f, AlleyP = 0.45f;
+        public float Jitter = 0f, Skip = 0.04f, Half = 0.08f, AlleyP = 0.45f;
         public Color32[] Roofs = SlateRoofs;
         public Color32 Dome = Rgb(90, 140, 120);
         public bool Gardens, Palms;
@@ -55,7 +55,7 @@ public partial class PureMapPatch
         ["huaxia"] = new DetailStyle(),
         ["japan"] = new DetailStyle
         {
-            Jitter = 0.8f, Skip = 0.06f, Half = 0.15f, AlleyP = 0.6f, House = "machiya", Center = "shrine", Temple = "shrine",
+            Skip = 0.06f, Half = 0.1f, AlleyP = 0.6f, House = "machiya", Center = "shrine", Temple = "shrine",
             Roofs = new[] { Rgb(70, 72, 80), Rgb(84, 84, 92), Rgb(64, 66, 74), Rgb(92, 88, 84) }
         },
         ["western"] = new DetailStyle
@@ -65,7 +65,7 @@ public partial class PureMapPatch
         },
         ["roma"] = new DetailStyle
         {
-            Jitter = 0.5f, Skip = 0.04f, Half = 0.08f, AlleyP = 0.25f, House = "insula", Center = "forum", Temple = "roman_temple",
+            Skip = 0.04f, Half = 0.08f, AlleyP = 0.25f, House = "insula", Center = "forum", Temple = "roman_temple",
             Roofs = new[] { Rgb(192, 112, 82), Rgb(202, 126, 94), Rgb(178, 102, 76) }
         },
         ["viking"] = new DetailStyle
@@ -85,7 +85,7 @@ public partial class PureMapPatch
         },
         ["egypt"] = new DetailStyle
         {
-            Jitter = 2.5f, Skip = 0.2f, Half = 0.3f, AlleyP = 0.5f, House = "mudbrick", Center = "pylon", Temple = "pylon_small",
+            Jitter = 1.2f, Skip = 0.12f, Half = 0.2f, AlleyP = 0.5f, House = "mudbrick", Center = "pylon", Temple = "pylon_small",
             Market = "stalls", Palms = true, Roofs = new[] { Rgb(206, 186, 146), Rgb(196, 174, 134), Rgb(214, 196, 158) }
         },
         ["india"] = new DetailStyle
@@ -158,15 +158,20 @@ public partial class PureMapPatch
     // 精细图的指纹：平面图变了、底色(图层)变了就重画
     internal static int DetailKey(City city, Color32 tint) => unchecked(StampOf(city) * 31 + (tint.r << 16 | tint.g << 8 | tint.b));
 
-    // 底色：当前图层里城心那块地的颜色(国家、帝国……)，没有就用本国颜色
-    internal static Color32 DetailTint(City city)
+    // 底色：当前图层里城心那块地的颜色(国家、帝国……)，没有就用本国颜色。raw：不套地图色调(手机舆图另有一套配色)
+    internal static Color32 DetailTint(City city, bool raw = false)
     {
         Color32 tint = new(160, 160, 160, 255);
         try
         {
             TileZone center = city.getTile()?.zone;
+            if (!raw && SmoothBorders.DisplayTint(center, out Color32 shown))
+            {
+                shown.a = 255;
+                return shown;
+            }
             ColorAsset color = SmoothBorders.DisplayColor(center) ?? CustomColorSystem.Of(city.kingdom) ?? city.kingdom?.getColor();
-            if (color != null) tint = color.getColorBorderInsideAlpha32();
+            if (color != null) tint = raw ? color.getColorBorderInsideAlpha32() : MapTone.Nation(color.getColorBorderInsideAlpha32());
         }
         catch
         {
@@ -225,8 +230,8 @@ public partial class PureMapPatch
 
         public WorldTile Tile(int px, int py) => World.world.GetTile(X0 + Mathf.FloorToInt(px / (float)DetailScale), Y0 + Mathf.FloorToInt(py / (float)DetailScale));
 
-        // 画村镇、小路、废墟时不看归属(见 DrawCountryside)
-        public bool Spill;
+        // 画村镇、小路、废墟时不看归属(见 DrawCountryside)；本城筑没筑墙(城外的路到墙根为止，从城门进)
+        public bool Spill, Walled;
 
         // 这一像素落在能盖房子的地上(不是水、山、城墙，属于本城或无主)；关城压着的关门算地，关城画在上面(见 WallGateSystem)
         public bool Land(int px, int py)
@@ -282,9 +287,12 @@ public partial class PureMapPatch
 
     // 画一座城的精细图(连同城外的关厢、镇、村)。maxTiles：图最多多大(格)，太大就以城心为中截一块；
     // 城池全图的预览(见 CityPlanEditing.RenderPreview)放宽到整座城，地图上照旧 MaxDetailTiles。
-    // 只有地图上那一版(照旧的上限)记标注落点，预览的图范围不同，不记
-    internal static DetailImage BuildDetail(City city, Color32 tint, int maxTiles = MaxDetailTiles)
+    // 只有地图上那一版(照旧的上限)记标注落点，预览的图范围不同，不记。
+    // raw：不套地图色调(见 MapTone.City)，配着 DetailTint 的 raw 用
+    internal static DetailImage BuildDetail(City city, Color32 tint, int maxTiles = MaxDetailTiles, bool raw = false)
     {
+        int key = DetailKey(city, tint);
+        if (!raw) tint = MapTone.Uncity(tint);
         CityPlan plan = PlanFor(city);
         UrbanFabric.Geometry g = plan.fabric;
         DetailStyle style = StyleOf(plan.family);
@@ -361,6 +369,8 @@ public partial class PureMapPatch
         }
         // 厂区：营地、原始聚落里手动放的也画(见 FactorySystem.Place)
         DrawFactories(c, plan);
+        if (!raw)
+            for (int i = 0; i < c.Pixels.Length; i++) c.Pixels[i] = MapTone.City(c.Pixels[i]);
         List<DetailLabel> labels = ReduceLabels(c.Labels);
         if (record)
         {
@@ -369,7 +379,7 @@ public partial class PureMapPatch
                 foreach (long stale in new List<long>(DrawnLabels.Keys))
                     if (World.world.cities.get(stale) == null) DrawnLabels.Remove(stale);
         }
-        return new DetailImage { X0 = x0, Y0 = y0, W = c.W, H = c.H, Pixels = c.Pixels, Key = DetailKey(city, tint), Labels = labels };
+        return new DetailImage { X0 = x0, Y0 = y0, W = c.W, H = c.H, Pixels = c.Pixels, Key = key, Labels = labels };
     }
 
     #region 城里
@@ -413,7 +423,7 @@ public partial class PureMapPatch
             {
                 if (plan.moat && wallsUp && BesideWall(tile, plan))
                 {
-                    bool bridge = tile.x == plan.gateX || tile.y == plan.gateY;
+                    bool bridge = OnArm(plan, tile.x, tile.y);
                     for (int sy = 0; sy < s; sy++)
                     for (int sx = 0; sx < s; sx++)
                     {
@@ -472,8 +482,8 @@ public partial class PureMapPatch
                 Fill(c, tx, ty, wallColor.Value, KWall);
                 continue;
             }
-            bool onAxis = plan.axis && (tile.x == plan.axisX || tile.y == plan.axisY);
-            bool onGate = tile.x == plan.gateX || tile.y == plan.gateY;
+            bool onAxis = plan.axis && plan.cross && (tile.x == plan.axisX || tile.y == plan.axisY);
+            bool onGate = OnArm(plan, tile.x, tile.y);
             int lx = tile.x - tile.zone.x * size, ly = tile.y - tile.zone.y * size;
             // 阿兹特克：地块之间是水渠(堤道、中轴除外)
             if (canal && (lx == 0 || ly == 0) && !onGate && !onAxis)
@@ -489,16 +499,25 @@ public partial class PureMapPatch
             // 迷宫式的城没有笔直的大街(主街另画成弯的)
             if (onAxis || onGate && !maze)
             {
-                bool vertical = onAxis ? tile.x == plan.axisX : tile.x == plan.gateX;
-                Color32 road = onAxis ? axis : avenue;
+                // 路面居中两像素，两边各一像素路缘；十字路口两个方向都通
+                bool up = onAxis && tile.x == plan.axisX || tile.x == plan.gateX, across = onAxis && tile.y == plan.axisY || tile.y == plan.gateY;
+                if (!plan.cross)
+                {
+                    // 没有完整十字的城：这一格是竖街还是横街，看它两头哪边还是大街
+                    up = up && (OnArm(plan, tile.x, tile.y + 1) && tile.x == plan.gateX || OnArm(plan, tile.x, tile.y - 1) && tile.x == plan.gateX);
+                    across = across && (OnArm(plan, tile.x + 1, tile.y) && tile.y == plan.gateY || OnArm(plan, tile.x - 1, tile.y) && tile.y == plan.gateY);
+                }
+                Color32 road = onAxis ? axis : avenue, kerb = Darker(block, 0.82f);
                 for (int sy = 0; sy < s; sy++)
                 for (int sx = 0; sx < s; sx++)
                 {
-                    bool edge = vertical ? sx == 0 || sx == s - 1 : sy == 0 || sy == s - 1;
-                    c.Put(tx * s + sx, ty * s + sy, edge ? Lerp(road, Rgb(150, 120, 70), 0.35f) : road, KAvenue);
+                    bool paved = up && sx > 0 && sx < s - 1 || across && sy > 0 && sy < s - 1;
+                    c.Put(tx * s + sx, ty * s + sy, paved ? road : kerb, KAvenue);
                 }
                 continue;
             }
+            // 城里的山不铺成平地，露出山来(见 DrawFringe 的过渡)
+            if (tile.Type.mountains || tile.Type.block) continue;
             Fill(c, tx, ty, block, KGround);
         }
         // 城门大道的标注落点：通城门的那一列、一行上连成一段的大道(被宫城、水面隔开就各算一段)
@@ -507,6 +526,8 @@ public partial class PureMapPatch
             AvenueLabels(c, true, plan.gateX - c.X0);
             AvenueLabels(c, false, plan.gateY - c.Y0);
         }
+        TownRoads(c, plan, axis);
+        TownSquare(c, plan, Lerp(block, axis, 0.5f));
         // ② 街：方格(沿地块边错位微弯)、放射弯街、迷宫主街；阿兹特克靠水渠
         switch (style.Layout)
         {
@@ -521,7 +542,6 @@ public partial class PureMapPatch
                     for (int line = c.Y0 / size; line <= (c.Y0 + c.H) / size; line++)
                         StreetLine(c, false, line * size + size / 2 - c.Y0, plan, style, seed, line + MidStreetKey, street);
                 }
-                if (DetailHash(seed, 7) < 0.4f) Diagonal(c, seed, street);
                 break;
             case "organic":
                 OrganicStreets(c, plan, style, seed, street);
@@ -543,7 +563,10 @@ public partial class PureMapPatch
             for (int py = 0; py < c.PH; py++)
             for (int px = 0; px < c.PW; px++)
             {
-                if (c.Kind(px, py) != KGround || DetailHash(seed, px, py, 77) >= 0.05f) continue;
+                if (c.Kind(px, py) != KGround) continue;
+                // 大街两旁每隔四像素一棵，排成行；小街上零星几棵
+                bool beside = c.Kind(px + 1, py) == KAvenue || c.Kind(px - 1, py) == KAvenue || c.Kind(px, py + 1) == KAvenue || c.Kind(px, py - 1) == KAvenue;
+                if (beside ? (px + py) % 4 != 0 : DetailHash(seed, px, py, 77) >= 0.06f) continue;
                 if (c.Kind(px + 1, py) is KStreet or KAvenue || c.Kind(px - 1, py) is KStreet or KAvenue ||
                     c.Kind(px, py + 1) is KStreet or KAvenue || c.Kind(px, py - 1) is KStreet or KAvenue)
                     c.Put(px, py, TreeDark, KGround);
@@ -560,7 +583,7 @@ public partial class PureMapPatch
 
     // 农田一律画成条田(用户 2026-10-17 "农田不要用奇怪的纹路了，就用这个绿黄色条纹的""一小块一小块就行""不要大片")：
     // 庄稼色与垄沟色相间，每三行(列)一道垄沟，横条或竖条；村边、城郊、农耕区都是一小块一小块，块间留空地
-    private static readonly Color32 FieldCropColor = Rgb(186, 196, 110), FieldFurrowColor = Rgb(150, 128, 84);
+    private static readonly Color32 FieldCropColor = Rgb(150, 152, 92), FieldFurrowColor = Rgb(126, 122, 78);
 
     private static Color32 FieldColor(Color32 tint, int px, int py, bool vertical) =>
         Lerp(tint, ((vertical ? px : py) % 3 + 3) % 3 == 0 ? FieldFurrowColor : FieldCropColor, 0.85f);
@@ -575,7 +598,7 @@ public partial class PureMapPatch
     // 坊市密时地块正中那几条街的编号(与地块边的街错开，各自起种子)
     private const int MidStreetKey = 1 << 20;
 
-    // 一条次级街道(格坐标 at 处的地块边)：不修、只修半截(到中线为止)、错位、宽 2(偶尔 3)、沿途微弯——各系比例不同；
+    // 一条次级街道(格坐标 at 处的地块边)：一像素宽；有的不修、有的只修半截(到中线为止)，有的文化系错位、沿途微弯——各系比例不同；
     // 坊市疏密(手动规划)：密的街几乎都修，疏的多一些不修(坊连成大坊)
     private static void StreetLine(Canvas c, bool vertical, int at, CityPlan plan, DetailStyle style, long seed, int line, Color32 street)
     {
@@ -593,7 +616,7 @@ public partial class PureMapPatch
             else from = middle;
         }
         int offset = Mathf.RoundToInt((DetailHash(id, 4) - 0.5f) * 6f * style.Jitter / 2.2f);
-        int width = DetailHash(id, 5) < 0.75f ? 2 : 3;
+        const int width = 1;
         // 标注落在实际修出来的最长一段的中间
         int run = 0, bestLength = 0, bestEnd = -1;
         for (int t = from; t <= to; t++)
@@ -604,6 +627,8 @@ public partial class PureMapPatch
             {
                 int px = vertical ? at * s + wob + d - 1 : t, py = vertical ? t : at * s + wob + d - 1;
                 if (c.Kind(px, py) != KGround) continue;
+                // 只在街坊之间修：一侧已经出了城的是城边，不给城描一圈边
+                if (vertical ? c.Kind(px - 3, py) == KEmpty || c.Kind(px + 3, py) == KEmpty : c.Kind(px, py - 3) == KEmpty || c.Kind(px, py + 3) == KEmpty) continue;
                 c.Put(px, py, street, KStreet);
                 drawn = true;
             }
@@ -621,6 +646,56 @@ public partial class PureMapPatch
             Tile = vertical ? c.TileAt(across, labelAt) : c.TileAt(labelAt, across), Icon = "street", Vertical = vertical,
             Key = id, Weight = bestLength
         });
+    }
+
+    // 没筑墙的小城：官道、小路从城外怎么来，就照原来的弯法一直通到城心，街坊围着它盖(见 Blocks)，不另画笔直的十字
+    private static void TownRoads(Canvas c, CityPlan plan, Color32 road)
+    {
+        UrbanFabric.Geometry g = plan.fabric;
+        c.Walled = plan.walled;
+        if (g == null || plan.cross || plan.walled) return;
+        int s = DetailScale;
+        void Stamp(Vector2 at, int width)
+        {
+            float fx = (at.x - c.X0 + 0.5f) * s, fy = (at.y - c.Y0 + 0.5f) * s;
+            int x0 = Mathf.RoundToInt(fx - width / 2f), y0 = Mathf.RoundToInt(fy - width / 2f);
+            for (int dy = 0; dy < width; dy++)
+            for (int dx = 0; dx < width; dx++)
+                if (c.Kind(x0 + dx, y0 + dy) == KGround) c.Put(x0 + dx, y0 + dy, road, KStreet);
+        }
+        foreach (UrbanFabric.Road link in g.Roads)
+        {
+            if (!link.Link || link.Spur) continue;
+            int steps = link.Length * s * 2;
+            for (int k = 0; k <= steps; k++) Stamp(UrbanFabric.RoadPointF(link, k / (float)steps * link.Length), 2);
+        }
+        // 城心那一格偏在一角的：从那里再接一小段到街坊正中
+        if (plan.gateX != int.MinValue && plan.city.getTile() is WorldTile heart && g.Roads.Exists(road => road.Link))
+        {
+            var a = new Vector2(heart.x, heart.y);
+            var b = new Vector2(plan.gateX, plan.gateY);
+            int steps = Mathf.CeilToInt(Vector2.Distance(a, b) * s * 2f);
+            for (int k = 0; k <= steps; k++) Stamp(Vector2.Lerp(a, b, k / (float)Mathf.Max(1, steps)), 2);
+        }
+        foreach (Vector2[] trail in g.Paths)
+            for (int k = 0; k + 1 < trail.Length; k++)
+            {
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(trail[k], trail[k + 1]) * s * 2f));
+                for (int i = 0; i <= steps; i++) Stamp(Vector2.Lerp(trail[k], trail[k + 1], i / (float)steps), 1);
+            }
+    }
+
+    // 没有完整十字的城：路都通到城心，城心一小片空场，路到这里有个去处，不是戛然而止
+    private static void TownSquare(Canvas c, CityPlan plan, Color32 road)
+    {
+        if (plan.cross || plan.gateX == int.MinValue) return;
+        int s = DetailScale, cx = (plan.gateX - c.X0) * s + s / 2, cy = (plan.gateY - c.Y0) * s + s / 2;
+        for (int dy = -3; dy <= 2; dy++)
+        for (int dx = -4; dx <= 3; dx++)
+        {
+            bool corner = (dx == -4 || dx == 3) && (dy == -3 || dy == 2);
+            if (!corner && c.Kind(cx + dx, cy + dy) == KGround) c.Put(cx + dx, cy + dy, road, KPlaza);
+        }
     }
 
     // 城门大道上连成一段(至少三格)的各段，各记一个标注落点
@@ -646,20 +721,6 @@ public partial class PureMapPatch
                 });
             }
             start = -1;
-        }
-    }
-
-    // 斜街一条(顺着旧河道、旧路)
-    private static void Diagonal(Canvas c, long seed, Color32 street)
-    {
-        int ax = (int)(c.PW * (0.2f + 0.3f * DetailHash(seed, 8))), ay = (int)(c.PH * (0.25f + 0.3f * DetailHash(seed, 9)));
-        int length = (int)(Mathf.Min(c.PW, c.PH) * 0.35f);
-        float slope = 0.35f + 0.5f * DetailHash(seed, 10);
-        for (int t = 0; t < length; t++)
-        {
-            int px = ax + t, py = ay + (int)(t * slope + 2f * Mathf.Sin(t / 9f));
-            for (int d = 0; d < 2; d++)
-                if (c.Kind(px, py + d) == KGround) c.Put(px, py + d, street, KStreet);
         }
     }
 
@@ -786,17 +847,17 @@ public partial class PureMapPatch
 
     private static bool CanRoof(byte k, bool force) => force ? Paintable(k) : k is KGround or KBuilding or KPlaza;
 
-    // 有屋脊的屋顶：屋脊一道亮线、檐口暗
+    // 有屋脊的屋顶：光从西北来
     private static void Roof(Canvas c, int x0, int y0, int x1, int y1, bool horizontal, Color32 roof, byte kind = KBuilding, bool force = false)
     {
-        Color32 high = Darker(roof, 1.32f), low = Darker(roof, 0.72f);
+        Color32 high = Darker(roof, 1.38f), low = Darker(roof, 0.68f);
         for (int py = y0; py <= y1; py++)
         for (int px = x0; px <= x1; px++)
         {
             if (!CanRoof(c.Kind(px, py), force)) continue;
-            float m = horizontal ? (y0 + y1) / 2f : (x0 + x1) / 2f, at = horizontal ? py : px;
-            bool rim = horizontal ? py == y0 || py == y1 : px == x0 || px == x1;
-            c.Put(px, py, Mathf.Abs(at - m) < 0.6f ? high : rim ? low : roof, kind);
+            // 进深够的在正中起脊(受光的半边本色、背光的半边暗)；小房子一边亮檐、一边暗檐，一栋是一栋
+            int at = horizontal ? y1 - py : px - x0, deep = horizontal ? y1 - y0 : x1 - x0, ridge = deep >= 4 ? deep / 2 : 0;
+            c.Put(px, py, at == ridge ? high : at == deep || deep >= 4 && at > ridge + 1 ? low : roof, kind);
         }
     }
 
@@ -828,7 +889,7 @@ public partial class PureMapPatch
     // 东南一侧落一道影子
     private static void Shadow(Canvas c, int x0, int y0, int x1, int y1)
     {
-        Color32 shade = Darker(c.Block, 0.84f);
+        Color32 shade = Darker(c.Block, 0.62f);
         for (int px = x0 + 1; px <= x1 + 1; px++)
             if (c.Kind(px, y0 - 1) == KGround) c.Put(px, y0 - 1, shade, KGround);
         for (int py = y0 - 1; py < y1; py++)
@@ -1031,9 +1092,40 @@ public partial class PureMapPatch
             // 街坊外沿留一像素(人行道；平顶房挤着街盖，不留)，里面再切
             Subdivide(c, plan, style, minX + pad, minY + pad, maxX - pad, maxY - pad, 0, seed * 131 + index++);
         }
+        if (!style.Camp && style.House is "courtyard" or "gabled" or "machiya" or "insula") Infill(c, plan, style, seed);
     }
 
-    // 一刀刀切：沿长边在 35%~65% 处切开，大块偶尔留一条胡同(迷宫式的城胡同多、常常是死胡同)；够小或随机停下就盖房。
+    // 临水、缺角的街坊切不出整块宅基地，空着一大片：按一样的行距、间距补小房子，放得下整栋(连四周一像素)才盖
+    private static void Infill(Canvas c, CityPlan plan, DetailStyle style, long seed)
+    {
+        bool Free(int x0, int y0, int x1, int y1)
+        {
+            for (int py = y0; py <= y1; py++)
+            for (int px = x0; px <= x1; px++)
+            {
+                if (c.Kind(px, py) != KGround) return false;
+                Color32 at = c.Pixels[py * c.PW + px];
+                if (at.r != c.Block.r || at.g != c.Block.g || at.b != c.Block.b) return false;
+            }
+            return true;
+        }
+        for (int py = 1; py < c.PH - 4; py++)
+        for (int px = 1; px < c.PW - 5; px++)
+        {
+            if (!Free(px - 1, py - 1, px + 4, py + 3)) continue;
+            TileZone zone = c.Tile(px + 1, py + 1)?.zone;
+            if (zone == null || FarmlandSystem.IsPlanned(c.City, zone) || DetailHash(seed, zone.id, 15) < 0.06f) continue;
+            if (DetailHash(seed, px, py, 17) < 0.2f)
+            {
+                Crown(c, px + 1, py + 1, TreeDark, TreeLight);
+                continue;
+            }
+            Shadow(c, px, py, px + 3, py + 2);
+            Roof(c, px, py, px + 3, py + 2, true, Pick(style.Roofs, DetailHash(seed, px, py, 16)));
+        }
+    }
+
+    // 一刀刀切：沿长边对半切开，两边之间总留一像素空地(房子挨着街盖的平顶城除外)，大块偶尔留一条胡同(迷宫式的城胡同多、常常是死胡同)；够小或随机停下就盖房。
     // 坊市疏密(手动规划，见 CityPlanEditing.CycleBlocks)：密的宅基地切得小(约一半大)、胡同多；疏的切得大(约两倍)、胡同少
     private static void Subdivide(Canvas c, CityPlan plan, DetailStyle style, int x0, int y0, int x1, int y1, int depth, long seed)
     {
@@ -1050,7 +1142,8 @@ public partial class PureMapPatch
         }
         bool alley = area > (maze ? 140 : 260) * lot && DetailHash(seed, depth, 2) < (maze ? 0.85f : alleyP);
         bool deadEnd = maze && DetailHash(seed, depth, 4) < 0.5f;
-        float cut = 0.35f + 0.3f * DetailHash(seed, depth, 3);
+        float cut = maze ? 0.35f + 0.3f * DetailHash(seed, depth, 3) : 0.5f;
+        int gap = maze ? 0 : 1;
         Color32 alleyColor = Lerp(c.Block, White, maze ? 0.55f : 0.45f);
         if (w >= h)
         {
@@ -1061,7 +1154,7 @@ public partial class PureMapPatch
                 for (int py = y0; py <= end; py++)
                     if (c.Kind(m, py) == KGround) c.Put(m, py, alleyColor, KAlley);
             }
-            Subdivide(c, plan, style, x0, y0, alley ? m - 1 : m, y1, depth + 1, seed * 3 + 1);
+            Subdivide(c, plan, style, x0, y0, alley ? m - 1 : m - gap, y1, depth + 1, seed * 3 + 1);
             Subdivide(c, plan, style, m + 1, y0, x1, y1, depth + 1, seed * 3 + 2);
         }
         else
@@ -1073,9 +1166,18 @@ public partial class PureMapPatch
                 for (int px = x0; px <= end; px++)
                     if (c.Kind(px, m) == KGround) c.Put(px, m, alleyColor, KAlley);
             }
-            Subdivide(c, plan, style, x0, y0, x1, alley ? m - 1 : m, depth + 1, seed * 3 + 1);
+            Subdivide(c, plan, style, x0, y0, x1, alley ? m - 1 : m - gap, depth + 1, seed * 3 + 1);
             Subdivide(c, plan, style, x0, m + 1, x1, y1, depth + 1, seed * 3 + 2);
         }
+    }
+
+    private static float GroundShare(Canvas c, int x0, int y0, int x1, int y1)
+    {
+        int ok = 0;
+        for (int py = y0; py <= y1; py++)
+        for (int px = x0; px <= x1; px++)
+            if (c.Kind(px, py) == KGround) ok++;
+        return ok / (float)((x1 - x0 + 1) * (y1 - y0 + 1));
     }
 
     // 没排建筑的宅基地多大就再切成几户(像素面积)
@@ -1086,6 +1188,15 @@ public partial class PureMapPatch
     {
         int w = x1 - x0 + 1, h = y1 - y0 + 1;
         if (w < 4 || h < 4) return;
+        // 被水切掉一角的地再切小，小到不能再切仍缺角的空着，免得只剩半栋
+        if (GroundShare(c, x0, y0, x1, y1) < 0.9f)
+        {
+            if (Mathf.Max(w, h) < 9) return;
+            int mx = w >= h ? (x0 + x1) / 2 : x1, my = w >= h ? y1 : (y0 + y1) / 2;
+            Lot(c, plan, style, x0, y0, w >= h ? mx - 1 : mx, w >= h ? my : my - 1, seed * 7 + 3);
+            Lot(c, plan, style, w >= h ? mx + 1 : x0, w >= h ? y0 : my + 1, x1, y1, seed * 7 + 4);
+            return;
+        }
         WorldTile tile = c.Tile((x0 + x1) / 2, (y0 + y1) / 2);
         TileZone zone = tile?.zone;
         if (zone == null) return;
@@ -1099,21 +1210,16 @@ public partial class PureMapPatch
         float r = DetailHash(seed, 11);
         // 没排建筑的宅基地(房子少的城大半是这样)：以前三成种树、两成多画菜畦、余下才盖一户，城里大片空着，
         // 拉近看像粗图放大(用户 10-29 "非繁荣的主城像素是否太低了")。改成城墙里照样挤满小户人家：
-        // 大块先切成几户(各自再看落在哪个建筑位)，一成种树、不到一成菜畦，其余盖民居
+        // 大块先切成几户(各自再看落在哪个建筑位)，不到一成种树，其余盖民居
         if (icon == null && !farm)
         {
-            if (r < 0.1f)
+            if (r < 0.15f)
             {
                 if (style.Gardens && w >= 9 && h >= 9) Charbagh(c, x0, y0, x1, y1);
                 else Trees(c, style, x0, y0, x1, y1, seed);
                 return;
             }
-            if (r < 0.18f)
-            {
-                Plots(c, x0, y0, x1, y1, w > h, seed);
-                return;
-            }
-            if (w * h > SmallLot && Mathf.Max(w, h) >= 9)
+            if (style.House != "courtyard" && w * h > SmallLot && Mathf.Max(w, h) >= 9)
             {
                 if (w >= h)
                 {
@@ -1181,8 +1287,8 @@ public partial class PureMapPatch
         if (kind.StartsWith("house_") && int.TryParse(kind.Substring(6), out int parsed)) tier = parsed;
         switch (style.House)
         {
-            case "machiya": RowHouses(c, style, x0, y0, x1, y1, seed, 3, 4, 8, true); break;
-            case "gabled": RowHouses(c, style, x0, y0, x1, y1, seed, 3, 5, 6, false); break;
+            case "machiya": RowHouses(c, style, x0, y0, x1, y1, seed, 4, 5, 6, true); break;
+            case "gabled": RowHouses(c, style, x0, y0, x1, y1, seed, 4, 5, 6, false); break;
             case "insula": Insula(c, x0, y0, x1, y1, roof); break;
             case "longhouse": Longhouse(c, x0, y0, x1, y1, roof, seed); break;
             case "flat": FlatHouse(c, x0, y0, x1, y1, roof, seed); break;
@@ -1192,74 +1298,59 @@ public partial class PureMapPatch
         }
     }
 
-    // 华夏宅子：小户两排(或一排)平房，中户三合院(背街正房、两侧厢房)，大户两进四合院；临街开门
+    // 华夏宅子：小户一排排平房，中户以上是院子(正房坐北，东西厢房)，地大的两进
     private static void Courtyard(Canvas c, int x0, int y0, int x1, int y1, int tier, Color32 roof, long seed)
     {
-        int ax0 = x0 + (DetailHash(seed, 21) < 0.5f ? 1 : 0), ay0 = y0 + (DetailHash(seed, 22) < 0.5f ? 1 : 0);
-        int ax1 = x1 - (DetailHash(seed, 23) < 0.4f ? 1 : 0), ay1 = y1 - (DetailHash(seed, 24) < 0.4f ? 1 : 0);
+        int ax0 = x0, ay0 = y0, ax1 = x1, ay1 = y1;
         int w = ax1 - ax0 + 1, h = ay1 - ay0 + 1;
         if (w < 4 || h < 4) return;
+        if (tier < 3 || w < 9 || h < 9 || tier < 5 && DetailHash(seed, 21) < 0.45f)
+        {
+            Cottages(c, ax0, ay0, ax1, ay1, roof, seed);
+            return;
+        }
         Shadow(c, ax0, ay0, ax1, ay1);
-        int side = StreetSide(c, ax0, ay0, ax1, ay1);
-        bool horizontal = side <= 1;
-        if (tier >= 5 && w >= 9 && h >= 9 || tier >= 3 && w >= 11 && h >= 11)
+        // 正房在北、东西厢房、南面一道院墙开门；进深够的南面再起一排倒座，成两进
+        for (int py = ay0; py <= ay1; py++)
+        for (int px = ax0; px <= ax1; px++)
+            Paint(c, px, py, py == ay0 ? Darker(roof, 0.68f) : Court);
+        int front = h >= 14 ? ay0 + 3 : ay0 + 1;
+        if (h >= 14) Roof(c, ax0, ay0, ax1, ay0 + 2, true, roof);
+        Roof(c, ax0, front + 1, ax0 + 2, ay1 - 5, false, roof);
+        Roof(c, ax1 - 2, front + 1, ax1, ay1 - 5, false, roof);
+        Roof(c, ax0 + 1, ay1 - 3, ax1 - 1, ay1, true, Darker(roof, 1.08f));
+        if (w >= 11 && DetailHash(seed, 25) < 0.6f) Paint(c, (ax0 + ax1) / 2 + 1, (front + ay1) / 2 - 1, TreeDark);
+        DoorAt(c, 0, ax0, ay0, ax1, ay1);
+    }
+
+    // 寻常人家：一栋栋坐北朝南的小瓦房，横平竖直排开，四周留空，东南落影；一块地里偶尔空一处种棵树
+    private static void Cottages(Canvas c, int x0, int y0, int x1, int y1, Color32 roof, long seed)
+    {
+        int w = x1 - x0 + 1, h = y1 - y0 + 1, columns = Mathf.Max(1, (w + 2) / 7), rows = Mathf.Max(1, (h + 1) / 5);
+        for (int row = 0; row < rows; row++)
+        for (int column = 0; column < columns; column++)
         {
-            int d = Mathf.Min(w, h) < 12 ? 2 : 3;
-            for (int py = ay0; py <= ay1; py++)
-            for (int px = ax0; px <= ax1; px++)
-                Paint(c, px, py, Court);
-            Roof(c, ax0, ay0, ax1, ay0 + d - 1, true, roof);
-            Roof(c, ax0, ay1 - d + 1, ax1, ay1, true, roof);
-            Roof(c, ax0, ay0 + d, ax0 + d - 1, ay1 - d, false, roof);
-            Roof(c, ax1 - d + 1, ay0 + d, ax1, ay1 - d, false, roof);
-            if (h >= 14)
+            int left = x0 + w * column / columns, right = x0 + w * (column + 1) / columns - 2;
+            int bottom = y0 + h * row / rows + 1, top = Mathf.Min(bottom + 3, y0 + h * (row + 1) / rows - 1);
+            long key = seed * 31 + row * 8 + column;
+            if (columns * rows > 2 && DetailHash(key, 21) < 0.12f)
             {
-                int m = (ay0 + ay1) / 2;
-                Roof(c, ax0 + d, m, ax1 - d, m + 1, true, roof);
+                Crown(c, (left + right) / 2, (bottom + top) / 2, TreeDark, TreeLight);
+                continue;
             }
-            if (DetailHash(seed, 25) < 0.6f) Paint(c, (ax0 + ax1) / 2 + 1, (ay0 + ay1) / 2 - 2, TreeDark);
+            right -= (int)(DetailHash(key, 22) * 2f);
+            if (right - left < 2 || top - bottom < 2) continue;
+            Shadow(c, left, bottom, right, top);
+            Roof(c, left, bottom, right, top, true, Darker(roof, 0.92f + 0.16f * DetailHash(key, 23)));
         }
-        else if (tier >= 3 && w >= 6 && h >= 6)
-        {
-            for (int py = ay0; py <= ay1; py++)
-            for (int px = ax0; px <= ax1; px++)
-                Paint(c, px, py, Court);
-            if (horizontal)
-            {
-                (int b0, int b1) = side == 0 ? (ay1 - 1, ay1) : (ay0, ay0 + 1);
-                Roof(c, ax0, b0, ax1, b1, true, roof);
-                Roof(c, ax0, ay0, ax0 + 1, ay1, false, roof);
-                Roof(c, ax1 - 1, ay0, ax1, ay1, false, roof);
-            }
-            else
-            {
-                (int b0, int b1) = side == 2 ? (ax1 - 1, ax1) : (ax0, ax0 + 1);
-                Roof(c, b0, ay0, b1, ay1, false, roof);
-                Roof(c, ax0, ay0, ax1, ay0 + 1, true, roof);
-                Roof(c, ax0, ay1 - 1, ax1, ay1, true, roof);
-            }
-        }
-        else if (Mathf.Min(w, h) >= 7)
-        {
-            if (horizontal)
-            {
-                Roof(c, ax0, ay0, ax1, ay0 + 2, true, roof);
-                Roof(c, ax0, ay1 - 2, ax1, ay1, true, roof);
-                for (int py = ay0 + 3; py <= ay1 - 3; py++)
-                for (int px = ax0; px <= ax1; px++)
-                    Paint(c, px, py, Court);
-            }
-            else
-            {
-                Roof(c, ax0, ay0, ax0 + 2, ay1, false, roof);
-                Roof(c, ax1 - 2, ay0, ax1, ay1, false, roof);
-                for (int py = ay0; py <= ay1; py++)
-                for (int px = ax0 + 3; px <= ax1 - 3; px++)
-                    Paint(c, px, py, Court);
-            }
-        }
-        else Roof(c, ax0, ay0, ax1, ay1, w >= h, roof);
-        DoorAt(c, side, ax0, ay0, ax1, ay1);
+    }
+
+    // 一棵树：三像素见方的树冠，西北受光
+    private static void Crown(Canvas c, int x, int y, Color32 dark, Color32 light)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+            if (dx * dy == 0 || dx < 0 && dy > 0) Paint(c, x + dx, y + dy, dx <= 0 && dy >= 0 && dx + dy != 2 ? light : dark, KGround);
     }
 
     // 日本町家、西欧尖顶排屋：沿街一户挨一户，门面窄、进深长，屋后一点园子(町家屋脊与街平行，排屋山墙朝街)
@@ -1268,35 +1359,23 @@ public partial class PureMapPatch
         int side = StreetSide(c, x0, y0, x1, y1);
         bool horizontal = side <= 1;
         int length = horizontal ? x1 - x0 + 1 : y1 - y0 + 1, deep = horizontal ? y1 - y0 + 1 : x1 - x0 + 1;
-        int depth = Mathf.Min(deep, maxDepth);
-        for (int t = 0, k = 0; t < length; k++)
+        // 地够深的前后两排，中间留一道后园；户与户之间留一像素缝，一栋是一栋
+        int rows = deep >= 10 ? 2 : 1, depth = Mathf.Min(rows == 2 ? (deep - 2) / 2 : deep, maxDepth);
+        for (int row = 0; row < rows; row++)
         {
-            int width = minW + (int)(DetailHash(seed, k, 1) * (maxW - minW + 1));
-            int a = (horizontal ? x0 : y0) + t, b = Mathf.Min(a + width - 1, horizontal ? x1 : y1);
-            Color32 roof = Pick(style.Roofs, DetailHash(seed, k, 2));
-            int ax0, ay0, ax1, ay1;
-            if (horizontal)
+            bool low = (side is 0 or 2) == (row == 0);
+            for (int t = 0, k = row * 100; t < length; k++)
             {
-                ax0 = a;
-                ax1 = b;
-                if (side == 0) { ay0 = y0; ay1 = y0 + depth - 1; }
-                else { ay1 = y1; ay0 = y1 - depth + 1; }
+                int width = minW + (int)(DetailHash(seed, k, 1) * (maxW - minW + 1));
+                if (length - t - width - 1 < minW) width = length - t;
+                int a = (horizontal ? x0 : y0) + t, b = a + width - 1;
+                int near = horizontal ? low ? y0 : y1 - depth + 1 : low ? x0 : x1 - depth + 1, far = near + depth - 1;
+                Color32 roof = Pick(style.Roofs, DetailHash(seed, k, 2));
+                (int ax0, int ay0, int ax1, int ay1) = horizontal ? (a, near, b, far) : (near, a, far, b);
+                Shadow(c, ax0, ay0, ax1, ay1);
+                Roof(c, ax0, ay0, ax1, ay1, ridgeAlong ? horizontal : !horizontal, roof);
+                t += width + 1;
             }
-            else
-            {
-                ay0 = a;
-                ay1 = b;
-                if (side == 2) { ax0 = x0; ax1 = x0 + depth - 1; }
-                else { ax1 = x1; ax0 = x1 - depth + 1; }
-            }
-            Roof(c, ax0, ay0, ax1, ay1, ridgeAlong ? horizontal : !horizontal, roof);
-            if (DetailHash(seed, k, 3) < 0.5f)
-            {
-                int gx = horizontal ? (ax0 + ax1) / 2 : side == 2 ? ax1 + 2 : ax0 - 2;
-                int gy = horizontal ? side == 0 ? ay1 + 2 : ay0 - 2 : (ay0 + ay1) / 2;
-                Paint(c, gx, gy, TreeDark, KGround);
-            }
-            t += width;
         }
     }
 
@@ -1525,14 +1604,14 @@ public partial class PureMapPatch
 
     private static void Trees(Canvas c, DetailStyle style, int x0, int y0, int x1, int y1, long seed)
     {
+        // 一块园子：整片草地，树一棵棵隔开
+        Color32 lawn = Lerp(c.Block, Rgb(118, 150, 84), 0.75f);
         for (int py = y0; py <= y1; py++)
         for (int px = x0; px <= x1; px++)
-        {
-            float r = DetailHash(seed, px, py, 51);
-            if (style.Palms && r < 0.12f) Paint(c, px, py, Palm, KGround);
-            else if (r < 0.35f) Paint(c, px, py, TreeDark, KGround);
-            else if (r < 0.5f) Paint(c, px, py, TreeLight, KGround);
-        }
+            Paint(c, px, py, lawn, KGround);
+        for (int py = y0 + 1; py < y1; py += 4)
+        for (int px = x0 + 1; px < x1; px += 4)
+            if (DetailHash(seed, px, py, 51) < 0.8f) Crown(c, px + (int)(DetailHash(seed, px, py, 52) * 2f), py, style.Palms ? Palm : TreeDark, TreeLight);
     }
 
     // 波斯园林：十字水渠把园子分成四块
@@ -1596,7 +1675,7 @@ public partial class PureMapPatch
             if (c.Kind(tx * s, ty * s) != KWall) continue;
             WorldTile tile = World.world.GetTile(c.X0 + tx, c.Y0 + ty);
             if (tile == null) continue;
-            bool gate = tile.x == plan.gateX || tile.y == plan.gateY;
+            bool gate = OnArm(plan, tile.x, tile.y);
             bool corner = Corner(tile, plan);
             bool squareTower = style.Tower == "square" &&
                                (Mathf.Abs(tile.x - plan.gateX) == 1 || Mathf.Abs(tile.y - plan.gateY) == 1 || corner || (tile.x + tile.y * 3) % 7 == 0);
@@ -1650,7 +1729,8 @@ public partial class PureMapPatch
     private static void DrawCountryside(Canvas c, UrbanFabric.Geometry g, DetailStyle style, Color32 tint, long seed)
     {
         int s = DetailScale;
-        Color32 dirt = Lerp(tint, Dirt, 0.8f), ground = Lerp(tint, Threshing, 0.85f), townGround = Lerp(tint, Rgb(238, 228, 200), 0.85f);
+        Color32 dirt = Lerp(tint, Dirt, 0.8f), ground = Lerp(tint, Threshing, 0.85f), townGround = Lerp(tint, Rgb(172, 156, 118), 0.85f);
+        Color32 trailColor = Lerp(tint, RoadCore, 0.8f);
         DrawRoads(c, g, tint);
         // 村镇、小路、废墟画全：压到邻城地块上的那一截照画，不在城界上截掉(用户 2026-10-17 "而且村镇会被截掉")；田块照旧只种在本城地上
         c.Spill = true;
@@ -1664,7 +1744,14 @@ public partial class PureMapPatch
                 {
                     Vector2 p = Vector2.Lerp(a, b, i / (float)n);
                     int px = Mathf.RoundToInt((p.x - c.X0 + 0.5f) * s), py = Mathf.RoundToInt((p.y - c.Y0 + 0.5f) * s);
-                    if (c.Kind(px, py) == KEmpty && c.Land(px, py)) c.Put(px, py, dirt, KPath);
+                    WorldTile at = c.Tile(px, py);
+                    if (at?.Type != null && at.Type.liquid)
+                    {
+                        // 小路过窄水搭一道木桥，水宽的地方才断在岸边
+                        if (c.Kind(px, py) is KEmpty or KWater && UrbanFabric.Fordable(at.x, at.y)) c.Put(px, py, ArchBridge, KPath);
+                        continue;
+                    }
+                    if ((c.Kind(px, py) == KEmpty || !c.Walled && c.Kind(px, py) == KGround) && c.FortLand(px, py)) c.Put(px, py, trailColor, KPath);
                 }
             }
         // 关厢：城门外沿大路两旁一户挨一户，越远越稀
@@ -1676,13 +1763,14 @@ public partial class PureMapPatch
                 {
                     (int rx, int ry) = UrbanFabric.RoadPoint(road, d);
                     for (int sign = -1; sign <= 1; sign += 2)
-                    for (int k = 0; k < 2; k++)
                     {
-                        if (DetailHash(seed, d * 4 + k, sign, 71) > 0.85f - d * 0.04f) continue;
-                        float offset = 2.4f + DetailHash(seed, d, k, 72) * 1.2f;
-                        int px = Mathf.RoundToInt((rx - c.X0 + 0.5f - road.Dy * sign * offset) * s + road.Dx * k * 2f);
-                        int py = Mathf.RoundToInt((ry - c.Y0 + 0.5f + road.Dx * sign * offset) * s + road.Dy * k * 2f);
-                        SmallHouse(c, style, px - 2, py - 1, seed + d * 10 + k + (sign > 0 ? 5 : 0), DetailHash(seed, d, k, 73) < 0.3f);
+                        if (DetailHash(seed, d, sign, 71) > 0.95f - d * 0.04f) continue;
+                        // 沿路两侧各一排，退路一样远、朝向一致
+                        bool flat = road.Dx != 0;
+                        int px = Mathf.RoundToInt((rx - c.X0 + 0.5f) * s), py = Mathf.RoundToInt((ry - c.Y0 + 0.5f) * s);
+                        if (flat) py += sign > 0 ? 3 : -6;
+                        else px += sign > 0 ? 3 : -6;
+                        SmallHouse(c, style, px, py, seed + d * 10 + (sign > 0 ? 5 : 0), false, 3, 3);
                     }
                 }
             }
@@ -1761,12 +1849,42 @@ public partial class PureMapPatch
                 paint(x0, y0, x1, y1, attempt);
             }
         }
-        void Fields(int cx, int cy, int count, float reach, long key) =>
-            Patches(cx, cy, count, reach, key, 8, 6, 6, 4, Farmable, (x0, y0, x1, y1, attempt) =>
+        // 农田：一块块一样大，排成两行，整片落在村南或村北(哪边能种的多用哪边)，相邻两块田垄方向交错
+        void Fields(int cx, int cy, int count, float reach, long key)
+        {
+            const int w = 10, h = 7;
+            int columns = Mathf.Max(1, (count + 1) / 2), off = reach > 8f * s ? (int)(reach * 0.75f) : 12;
+            int Usable(int x0, int y0)
             {
-                bool vertical = DetailHash(key, attempt, 625) < 0.4f;
-                for (int py = y0; py <= y1; py++)
-                for (int px = x0; px <= x1; px++)
+                int ok = 0;
+                for (int py = y0; py < y0 + h; py++)
+                for (int px = x0; px < x0 + w; px++)
+                    if (Farmable(px, py)) ok++;
+                return ok;
+            }
+            (int x, int y) At(int side, int row, int column) =>
+                (cx - columns * (w + 1) / 2 + column * (w + 1), side > 0 ? cy + off + row * (h + 1) : cy - off - h - row * (h + 1));
+            int best = 0, most = -1;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int ok = 0;
+                for (int row = 0; row < 2; row++)
+                for (int column = 0; column < columns; column++)
+                {
+                    (int x, int y) = At(side, row, column);
+                    ok += Usable(x, y);
+                }
+                if (ok > most) (best, most) = (side, ok);
+            }
+            for (int row = 0; row < 2; row++)
+            for (int column = 0; column < columns; column++)
+            {
+                (int x0, int y0) = At(best, row, column);
+                if (Usable(x0, y0) * 10 < w * h * 9) continue;
+                fields.Add((x0, y0, x0 + w - 1, y0 + h - 1));
+                bool vertical = (row + column) % 2 == 0;
+                for (int py = y0; py < y0 + h; py++)
+                for (int px = x0; px < x0 + w; px++)
                 {
                     if (!Farmable(px, py)) continue;
                     if (style.Layout == "canal")
@@ -1776,7 +1894,8 @@ public partial class PureMapPatch
                     }
                     c.Put(px, py, FieldColor(tint, px, py, vertical), KEmpty);
                 }
-            });
+            }
+        }
         // 一块里的椭圆(边缘按哈希参差)
         bool InBlob(int px, int py, int x0, int y0, int x1, int y1, long key)
         {
@@ -1924,10 +2043,13 @@ public partial class PureMapPatch
     // 出城的大路、岔路(粗图上一格一像素的白路，见 UrbanFabric.Countryside)：照同一条线画成连续的路——古代是浅色土路、
     // 两侧一道暗边，近代以后是柏油路(路肩暗、中线黄虚线)；只铺在空地、小路上，城里的街和房子不压。
     // 用户 2026-10-16 "这个马路也是到了边缘就没有过渡了"：以前精细图不画城外的路，出了城就是粗图上一格一格的路
+    private static Color32 RoadCore => Arterial;
+
     private static void DrawRoads(Canvas c, UrbanFabric.Geometry g, Color32 tint)
     {
         int s = DetailScale;
-        Color32 core = Lerp(tint, Rgb(244, 238, 222), 0.85f), rim = Lerp(tint, Rgb(186, 170, 136), 0.7f);
+        // 与城里的大街同一种路面、同样深的路缘，出了城门还是一条路
+        Color32 core = Lerp(tint, RoadCore, StreetShare), rim = Darker(Lerp(tint, Block, BlockShare), 0.82f);
         // 粗图上这条路一格宽的那些格先还成地面(按地形调过的国色)，免得连续的路两旁露出一格一格的白边
         foreach (UrbanFabric.Road road in g.Roads)
             for (int d = 0; d <= road.Length; d++)
@@ -1952,12 +2074,16 @@ public partial class PureMapPatch
         var best = new Dictionary<int, (float d, float along)>();
         foreach (UrbanFabric.Road road in g.Roads)
         {
+            // 没筑墙的城官道直接弯进城心，不用再从城门拉一段
+            if (road.Spur && !c.Walled && !g.Modern) continue;
             bool wide = road.Gate || road.Link;
-            float half = g.Modern ? wide ? 1.9f : 1.4f : wide ? 1.1f : 0.8f, reach = half + 0.8f;
+            float half = g.Modern ? wide ? 1.5f : 1.1f : wide ? 1f : 0.8f, reach = half + 0.8f;
             int steps = Mathf.Max(1, road.Length * s * 2);
+            bool cut = g.LinkShown.TryGetValue(road, out (int from, int to) shown) && c.Walled;
             for (int k = 0; k <= steps; k++)
             {
                 float t = k / (float)steps * road.Length;
+                if (cut && (t < shown.from || t > shown.to)) continue;
                 Vector2 p = UrbanFabric.RoadPointF(road, t);
                 float fx = (p.x - c.X0 + 0.5f) * s, fy = (p.y - c.Y0 + 0.5f) * s;
                 int r = Mathf.CeilToInt(reach);
@@ -1975,8 +2101,19 @@ public partial class PureMapPatch
         foreach (KeyValuePair<int, (float d, float along)> pair in best)
         {
             int px = pair.Key % c.PW, py = pair.Key / c.PW;
-            if (c.Kind(px, py) is not (KEmpty or KPath) || !c.Land(px, py)) continue;
+            byte kind = c.Kind(px, py);
+            WorldTile tile = c.Tile(px, py);
+            if (tile?.Type == null || MapWallSystem.Blocks(tile) || tile.zone?.city is City owner && owner != c.City) continue;
             (float d, float along) = pair.Value;
+            // 过水架桥(官道至多过三格水，见 UrbanFabric.Links)；进了城穿过街坊的空地接上大街，不压房子
+            bool water = tile.Type.liquid;
+            if (water ? kind is not (KEmpty or KPath or KWater) : !(kind is KEmpty or KPath || !c.Walled && kind is KGround or KStreet)) continue;
+            if (kind is KGround or KStreet && d > 1f) continue;
+            if (water && !g.Modern)
+            {
+                c.Put(px, py, d > 1f ? ArchBridgeRail : ArchBridge, KAvenue);
+                continue;
+            }
             Color32 color = g.Modern
                 ? d > 1f ? AsphaltEdge : d < 0.3f && Mathf.FloorToInt(along) % 10 < 4 ? LaneMark : Asphalt
                 : d > 1f ? rim : core;
@@ -2024,19 +2161,11 @@ public partial class PureMapPatch
             if (!footprint && (k == KBuilding || k == KWall || k == KOff)) return false;
         }
         Color32 roof = thatch && !style.FlatRoofs ? Thatch : Pick(style.Roofs, DetailHash(seed, 4));
-        if (style.FlatRoofs) Flat(c, x, y, x + w - 1, y + h - 1, roof, KBuilding, true);
-        else
-        {
-            Color32 high = Darker(roof, 1.3f), low = Darker(roof, 0.72f);
-            bool horizontal = w >= h;
-            for (int py = y; py < y + h; py++)
-            for (int px = x; px < x + w; px++)
-            {
-                float m = horizontal ? y + (h - 1) / 2f : x + (w - 1) / 2f, at = horizontal ? py : px;
-                bool rim = horizontal ? py == y || py == y + h - 1 : px == x || px == x + w - 1;
-                c.Put(px, py, Mathf.Abs(at - m) < 0.6f ? high : rim ? low : roof, KBuilding);
-            }
-        }
+        for (int py = y; py < y + h; py++)
+        for (int px = x; px < x + w; px++)
+            c.Put(px, py, roof, KBuilding);
+        if (style.FlatRoofs) Flat(c, x, y, x + w - 1, y + h - 1, roof);
+        else Roof(c, x, y, x + w - 1, y + h - 1, w >= h, roof);
         for (int px = x + 1; px <= x + w; px++)
             if (c.Kind(px, y - 1) == KEmpty && c.Land(px, y - 1)) c.Put(px, y - 1, new Color32(0, 0, 0, 60), KEmpty);
         return true;
@@ -2147,18 +2276,18 @@ public partial class PureMapPatch
         for (int sign = -1; sign <= 1; sign += 2)
         for (int t = 7, k = 0; t < r - 2; k++)
         {
-            int w = 3 + (int)(DetailHash(seed, dir * 50 + k, sign, 4) * 3), depth = 3 + (int)(DetailHash(seed, dir * 50 + k, sign, 5) * 2);
+            const int w = 4, depth = 3;
             int along = dir % 2 == 0 ? t : -t - w + 1;
-            bool thatch = DetailHash(seed, k, dir, 6) < 0.2f;
+            const bool thatch = false;
             if (dir < 2) SmallHouse(c, style, cx + along, sign > 0 ? cy + 3 : cy - 1 - depth, seed + dir * 1000 + k * 7 + sign, thatch, w, depth);
             else SmallHouse(c, style, sign > 0 ? cx + 3 : cx - 1 - depth, cy + along, seed + dir * 1000 + k * 7 + sign, thatch, depth, w);
-            t += w + (DetailHash(seed, dir, k, 7) < 0.25f ? 2 : 1);
+            t += w + 1;
         }
-        for (int k = 0; k < townSize * 14; k++)
-        {
-            int px = cx + (int)((DetailHash(seed, k, 8) - 0.5f) * 2f * (r - 3)), py = cy + (int)((DetailHash(seed, k, 9) - 0.5f) * 2f * (r - 3));
-            SmallHouse(c, style, px, py, seed + 5000 + k, DetailHash(seed, k, 10) < 0.35f);
-        }
+        // 背街：横平竖直一排排，圆心以外的不盖
+        for (int py = cy - r + 2; py <= cy + r - 4; py += 5)
+        for (int px = cx - r + 2; px <= cx + r - 5; px += 6)
+            if ((px + 2 - cx) * (px + 2 - cx) + (py + 1 - cy) * (py + 1 - cy) < (r - 3) * (r - 3))
+                SmallHouse(c, style, px, py, seed + 5000 + px * 31L + py, false, 4, 3);
         if (!walled) return;
         Color32 rammed = Lerp(Rgb(124, 112, 100), Rgb(210, 190, 150), 0.5f);
         for (int deg = 0; deg < 360; deg++)
@@ -2170,60 +2299,32 @@ public partial class PureMapPatch
         }
     }
 
-    // 村：打谷场居中，十几户人家沿村里一条弯路、围着打谷场挤在一起(维京是小长屋)；树、池塘、菜园
+    // 村：一条直路横过打谷场，路两侧各一排人家，朝向一致、间隔一致(维京是小长屋)；村口几棵树
     private static void Village(Canvas c, DetailStyle style, Color32 tint, int cx, int cy, Color32 dirt, Color32 ground, long seed)
     {
         if (!c.In(cx, cy) || !c.Land(cx, cy)) return;
-        for (int py = cy - 3; py <= cy + 3; py++)
-        for (int px = cx - 3; px <= cx + 3; px++)
-            if ((px - cx) * (px - cx) + (py - cy) * (py - cy) <= 7 && c.Kind(px, py) is KEmpty or KPath && c.Land(px, py))
-                c.Put(px, py, ground, KPlaza);
-        float angle = DetailHash(seed, 1) * Mathf.PI;
-        var along = new List<(int x, int y)>();
-        for (int t = -16; t <= 16; t++)
+        bool longhouse = style.House == "longhouse";
+        int w = longhouse ? 6 : 4, half = 2 + (int)(DetailHash(seed, 5) * 2), reach = half * (w + 1) + 2;
+        for (int px = cx - reach; px <= cx + reach; px++)
+            if (c.Kind(px, cy) == KEmpty && c.Land(px, cy)) c.Put(px, cy, dirt, KPath);
+        for (int py = cy - 2; py <= cy + 2; py++)
+        for (int px = cx - 2; px <= cx + 2; px++)
+            if (c.Kind(px, py) is KEmpty or KPath && c.Land(px, py)) c.Put(px, py, ground, KPlaza);
+        for (int side = -1; side <= 1; side += 2)
+        for (int k = 0; k < half; k++)
+        for (int row = -1; row <= 1; row += 2)
         {
-            float sway = 2.5f * (DetailNoise(t + 20, 9f, seed) - 0.5f);
-            int px = cx + Mathf.RoundToInt(Mathf.Cos(angle) * t - Mathf.Sin(angle) * sway);
-            int py = cy + Mathf.RoundToInt(Mathf.Sin(angle) * t * 0.8f + Mathf.Cos(angle) * sway);
-            along.Add((px, py));
-            if (c.Kind(px, py) == KEmpty && c.Land(px, py)) c.Put(px, py, dirt, KPath);
+            int px = side > 0 ? cx + 4 + k * (w + 1) : cx - 3 - w - k * (w + 1), py = row > 0 ? cy + 2 : cy - 4;
+            SmallHouse(c, style, px, py, seed + 100 + k * 4 + side + row * 2, longhouse || DetailHash(seed, k, side, row) < 0.3f, w, 3);
         }
-        if (DetailHash(seed, 2) < 0.6f)
+        Color32 tree = style.Palms ? Palm : TreeDark;
+        for (int side = -1; side <= 1; side += 2)
         {
-            int ox = cx + (DetailHash(seed, 3) < 0.5f ? 9 : -10), oy = cy + (DetailHash(seed, 4) < 0.5f ? 6 : -7);
-            for (int py = oy - 2; py <= oy + 2; py++)
-            for (int px = ox - 3; px <= ox + 3; px++)
-                if ((px - ox) * (px - ox) / 10f + (py - oy) * (py - oy) / 4f <= 1f && c.Kind(px, py) == KEmpty && c.Land(px, py))
-                    c.Put(px, py, (px + py) % 5 == 0 ? Ripple : WaterBlue, KWater);
-        }
-        int want = 10 + (int)(DetailHash(seed, 5) * 10), placed = 0;
-        bool horizontalRoad = Mathf.Abs(Mathf.Cos(angle)) > 0.5f, longhouse = style.House == "longhouse";
-        for (int k = 0; k < want * 10 && placed < want; k++)
-        {
-            (int ax, int ay) = along[(int)(DetailHash(seed, k, 6) * along.Count) % along.Count];
-            int sign = DetailHash(seed, k, 7) < 0.5f ? 1 : -1, offset = 2 + (int)(DetailHash(seed, k, 8) * 3);
-            int jitter = (int)((DetailHash(seed, k, 9) - 0.5f) * 3f);
-            int px = horizontalRoad ? ax + jitter : ax + sign * offset - (sign < 0 ? 3 : 0);
-            int py = horizontalRoad ? ay + sign * offset - (sign < 0 ? 2 : 0) : ay + jitter;
-            bool ok = longhouse
-                ? SmallHouse(c, style, px, py, seed + 100 + k, true, horizontalRoad ? 6 : 3, horizontalRoad ? 3 : 6)
-                : SmallHouse(c, style, px, py, seed + 100 + k, DetailHash(seed, k, 10) < 0.55f);
-            if (ok) placed++;
-        }
-        for (int k = 0; k < 18; k++)
-        {
-            float a = DetailHash(seed, k, 11) * Mathf.PI * 2f, rr = 6f + DetailHash(seed, k, 12) * 14f;
-            int px = cx + Mathf.RoundToInt(Mathf.Cos(a) * rr), py = cy + Mathf.RoundToInt(Mathf.Sin(a) * rr * 0.8f);
-            if (c.Kind(px, py) == KEmpty && c.Land(px, py))
-                c.Put(px, py, style.Palms && k % 3 == 0 ? Palm : DetailHash(seed, k, 13) < 0.6f ? TreeDark : TreeLight, KBuilding);
-        }
-        for (int k = 0; k < 3; k++)
-        {
-            int ox = cx + (int)((DetailHash(seed, k, 14) - 0.5f) * 26f), oy = cy + (int)((DetailHash(seed, k, 15) - 0.5f) * 22f);
-            for (int py = oy; py < oy + 4; py++)
-            for (int px = ox; px < ox + 5; px++)
-                if (c.Kind(px, py) == KEmpty && c.Land(px, py))
-                    c.Put(px, py, px % 2 == 0 ? Lerp(tint, Rgb(150, 196, 110), 0.7f) : Lerp(tint, Rgb(120, 160, 90), 0.6f), KPlaza);
+            int x = cx + side * (reach + 2), y = cy + (side > 0 ? 3 : -3);
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (dx * dy == 0 && c.Kind(x + dx, y + dy) == KEmpty && c.Land(x + dx, y + dy))
+                    c.Put(x + dx, y + dy, dx <= 0 && dy >= 0 ? TreeLight : tree, KBuilding);
         }
     }
 

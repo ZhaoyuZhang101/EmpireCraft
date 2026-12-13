@@ -26,7 +26,6 @@ public static partial class SmoothBorders
     private const int ZoneSize = Config.CITY_ZONE_SIZE;
     private const float NoiseAmplitude = 0.28f, NoiseCell = 6f;
     internal const int ZoneReach = 1;
-    private static readonly Color32 EmpireGold = new(232, 184, 64, 255), FrontRed = new(226, 64, 52, 255);
 
     public static bool Enabled { get; private set; }
 
@@ -664,14 +663,14 @@ public static partial class SmoothBorders
             if (edge && frontLayer && (AtWar(owner, x + 1, y, width, height) || AtWar(owner, x - 1, y, width, height) ||
                                        AtWar(owner, x, y + 1, width, height) || AtWar(owner, x, y - 1, width, height)))
             {
-                pixels[id] = Marked(id, FrontRed);
+                pixels[id] = Marked(id, MapTone.Front);
                 continue;
             }
             // 纯净地图的国家图层：帝国与外界的边界描金(原版只沿地块边描，见 PureMapPatch.AfterApplyColors)
             if (edge && goldLayer && EmpireOf(owner) is Empire empire &&
                 (EmpireDiffers(empire, x + 1, y, width, height) || EmpireDiffers(empire, x - 1, y, width, height) ||
                  EmpireDiffers(empire, x, y + 1, width, height) || EmpireDiffers(empire, x, y - 1, width, height)))
-                color = EmpireGold;
+                color = MapTone.Brass;
             pixels[id] = Marked(id, color);
         }
         _paintedZone = zone.id;
@@ -2284,7 +2283,9 @@ public static partial class SmoothBorders
     }
 
     // 城市精细层的底色也从当前图层、当前选项和实际控制方取，不能固定拿国家色或选项 0。
-    internal static ColorAsset DisplayColor(TileZone zone)
+    internal static ColorAsset DisplayColor(TileZone zone) => SafeColor(DisplayMeta(zone));
+
+    private static IMetaObject DisplayMeta(TileZone zone)
     {
         MetaTypeAsset layer = World.world?.getCachedMapMetaAsset();
         if (zone == null || !Smoothable(layer)) return null;
@@ -2293,14 +2294,14 @@ public static partial class SmoothBorders
         Kingdom hover = HoveredProvince(layer, option);
         if (meta is Empire empire && hover == zone.city?.kingdom && hover != null && EmpireMembershipService.MapEmpire(hover) == empire)
             meta = hover;
-        return SafeColor(meta);
+        return meta;
     }
 
     private static void ColorsFrom(ColorAsset color, bool clearInside, ref Color32 inside, ref Color32 outside)
     {
         if (color == null) return;
-        inside = clearInside ? new Color32(0, 0, 0, 0) : color.getColorBorderInsideAlpha32();
-        outside = color.getColorMainSecond32();
+        inside = clearInside ? new Color32(0, 0, 0, 0) : MapTone.NationFill(color.getColorBorderInsideAlpha32());
+        outside = MapTone.Edge(color.getColorMainSecond32());
     }
 
     // 宣战、议和后战线(边框朱红)要变：双方各城的地块重画(WarPatch)；上色缓存按周围几方是否交战取(见 FrontSignature)，

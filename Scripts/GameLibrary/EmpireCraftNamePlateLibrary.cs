@@ -1974,6 +1974,21 @@ public static class EmpireCraftNamePlateLibrary
         pPosition = vector;
         return true;
     }
+    // 城市铭牌的底板(见 Tools/IconForge/frame_forge.py)：深底细边，都城铜边带一枚印；取不到图用原版的
+    private static readonly Sprite[] CityPlates = new Sprite[2];
+
+    private static Sprite CityPlate(bool capital)
+    {
+        ref Sprite plate = ref CityPlates[capital ? 1 : 0];
+        if (plate != null) return plate;
+        Sprite native = SpriteTextureLoader.getSprite("ui/nameplates/nameplate_city" + (capital ? "_capital" : ""));
+        Sprite source = SpriteTextureLoader.getSprite(capital ? "ui/CityPlate_capital" : "ui/CityPlate");
+        if (source == null) return plate = native;
+        source.texture.filterMode = FilterMode.Point;
+        return plate = Sprite.Create(source.texture, source.rect, new Vector2(0.5f, 0.5f), native != null ? native.pixelsPerUnit : 1f, 0,
+            SpriteMeshType.FullRect, new Vector4(8f, 8f, 8f, 8f));
+    }
+
     public static void showTextCity(NameplateText npt, City pMetaObject, Vector2 pPosition)
     {
         if (AncientWarfareCompatibility.OwnsObject(pMetaObject))
@@ -1982,14 +1997,7 @@ public static class EmpireCraftNamePlateLibrary
             return;
         }
         npt.setupMeta(pMetaObject.data, pMetaObject.kingdom.getColor());
-        if (pMetaObject.isCapitalCity())
-        {
-            npt.setNameplateSprite("ui/nameplates/nameplate_city_capital");
-        }
-        else
-        {
-            npt.setNameplateSprite("ui/nameplates/nameplate_city");
-        }
+        npt._background_image.sprite = CityPlate(pMetaObject.isCapitalCity());
         int populationPeople = pMetaObject.getPopulationPeople();
         string text = npt.getStringForNameplate(pMetaObject.GetCityFullName(), populationPeople) + additionNum;
         if (pMetaObject?.kingdom?.IsInEmpire()??false)

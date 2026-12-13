@@ -19,19 +19,19 @@ namespace EmpireCraft.Scripts.UI.Components;
 public static class RoadOverlay
 {
     private const float RedrawSeconds = 20f, MinRedrawSeconds = 10f;
-    private static readonly Color32 Lane = new(232, 244, 255, 205), Building = new(170, 170, 170, 150), Clear = new(0, 0, 0, 0),
-        Trail = new(226, 204, 158, 175);
+    private static readonly Color32 Lane = new(138, 127, 100, 190), Building = new(96, 92, 78, 170), Clear = new(0, 0, 0, 0),
+        Trail = new(163, 148, 108, 165);
     private static readonly Color32[] Grades =
     {
-        new(0, 0, 0, 0), new(238, 232, 220, 170), new(255, 255, 255, 215), new(255, 240, 170, 235),
-        new(255, 216, 110, 245), new(255, 176, 70, 250)
+        new(0, 0, 0, 0), new(141, 132, 104, 210), new(163, 148, 108, 235), new(205, 179, 122, 250),
+        new(218, 184, 116, 255), new(214, 160, 88, 255)
     };
     // 干线：官道及以上
     private const int MajorGrade = 3;
     // 描边(驿道以上)
-    private static readonly Color32 Casing = new(110, 92, 74, 120);
+    private static readonly Color32 Casing = new(26, 22, 17, 150);
     // 丝绸之路(见 WorldMap.SilkRoadSystem)：绛红，任何远近都显示(画在干线那张图上)
-    private static readonly Color32 Silk = new(214, 72, 52, 245);
+    private static readonly Color32 Silk = new(208, 96, 76, 250);
 
     // 各级路的颜色、描边(城池全图的预览照这个画，见 CityPlanWorks.DrawOverPreview)
     internal static Color32 GradeColor(int grade) => Grades[Mathf.Clamp(grade, 1, Grades.Length - 1)];
@@ -73,7 +73,7 @@ public static class RoadOverlay
         // 路在城市之下(用户 2026-10-27 "路应该在城市下面")：平常在城市平面图层(色块之下，见 CityPlanOverlay)之下；
         // 拉远到原版小地图模式时色块不透明，路放到色块之上、城市平面图之下
         // 国旗图层的色块远近都不透明(见 FlagMapPatch)：同小地图模式，放到色块之上
-        int order = MapBox.isRenderMiniMap() || SmoothBorders.FlagFillVisible ? 1 : -2;
+        int order = MapInkWash.PlansAbove ? 1 : -2;
         Show(_major, source, shown, order);
         Show(_minor, source, shown * (tiered ? MapZoomTier.Past(MapZoomTier.Near) : 1f), order);
         float now = Time.unscaledTime;
@@ -175,7 +175,8 @@ public static class RoadOverlay
             if (!Outside(tiles, pair.Key)) continue;
             int grade = Mathf.Clamp(pair.Value, 1, Grades.Length - 1);
             if (RoadPaintSystem.IsSilk(pair.Key)) Paint(_major, pair.Key, Silk);
-            else Paint(grade >= MajorGrade ? _major : _minor, pair.Key, Grades[grade]);
+            // 土路画成断续的
+            else if (grade > 1 || (tiles[pair.Key].x + tiles[pair.Key].y) % 4 != 0) Paint(grade >= MajorGrade ? _major : _minor, pair.Key, Grades[grade]);
         }
         Upload(_major);
         Upload(_minor);

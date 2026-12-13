@@ -128,8 +128,8 @@ public static class CityDetailOverlay
             if (entry.Renderer.enabled != on) entry.Renderer.enabled = on;
             if (!on) continue;
             entry.Renderer.sortingLayerID = source.sortingLayerID;
-            // 国旗图层下城市平面图也在色块之上(+2，见 CityPlanOverlay)：精细层再高一级，压在它上面
-            entry.Renderer.sortingOrder = source.sortingOrder + (GeneralSystems.SmoothBorders.FlagFillVisible ? 3 : 2);
+            // 城市平面图也在色块之上时(+2，见 MapInkWash.PlansAbove)：精细层再高一级，压在它上面
+            entry.Renderer.sortingOrder = source.sortingOrder + (MapInkWash.PlansAbove ? 3 : 2);
         }
         Trim(shown);
     }

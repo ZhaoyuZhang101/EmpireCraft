@@ -58,6 +58,8 @@ public static class UrbanFabric
         public int Tier, GateX, GateY;
         // 城郊的路：出城大路(从城门出去)与岔路(从大路上分出去)
         public readonly List<Road> Roads = new();
+        // 筑了墙的城：接到本城的官道画到哪一步为止(剩下的一段由 AddLinkSpur 绕到城门，不往墙上撞)
+        public readonly Dictionary<Road, (int from, int to)> LinkShown = new();
         public int Suburb;
         public readonly List<(int x, int y, int size, bool walled)> Towns = new();
         // 村子与通到大路的小路(竖着走为 vertical：x 固定，y 从 from 到 to；否则 y 固定)
@@ -94,18 +96,18 @@ public static class UrbanFabric
     // 高德式配色(2026-10-14 用户选定)：环路放射干道橙黄、街道白、街区浅灰、楼是灰色占地块、公园浅绿、水浅蓝；
     // 城外只留村镇(浅灰小片)与出城大路(白)，不画田块林子
     private static readonly Color32 Asphalt = new(255, 190, 96, 255), BridgeDeck = new(236, 236, 238, 255),
-        Local = new(255, 255, 255, 255), Rail = new(150, 150, 156, 255), Tie = new(232, 232, 234, 255),
-        Station = new(220, 120, 100, 255), Park = new(196, 228, 180, 255), Tree = new(170, 212, 152, 255),
-        Shadow = new(196, 196, 200, 255), Yard = new(222, 234, 206, 255), Market = new(250, 224, 196, 255),
-        TownStreet = new(255, 255, 255, 255), Chimney = new(150, 146, 146, 255), Parade = new(226, 230, 214, 255),
-        Barrack = new(208, 216, 198, 255), White = new(255, 255, 255, 255), Dirt = new(255, 255, 255, 255),
-        Lane = new(250, 249, 246, 255), TownWall = new(170, 160, 150, 255), Grove = new(170, 212, 152, 255),
-        Settlement = new(238, 236, 231, 255), Arterial = new(255, 222, 128, 255), LotGrey = new(243, 241, 237, 255);
+        Local = new(222, 203, 158, 255), Rail = new(150, 150, 156, 255), Tie = new(232, 232, 234, 255),
+        Station = new(220, 120, 100, 255), Park = new(112, 136, 90, 255), Tree = new(84, 110, 68, 255),
+        Shadow = new(96, 90, 76, 255), Yard = new(126, 134, 98, 255), Market = new(170, 138, 104, 255),
+        TownStreet = new(222, 203, 158, 255), Chimney = new(150, 146, 146, 255), Parade = new(134, 132, 104, 255),
+        Barrack = new(126, 130, 106, 255), White = new(222, 203, 158, 255), Dirt = new(236, 212, 158, 255),
+        Lane = new(158, 143, 112, 255), TownWall = new(170, 160, 150, 255), Grove = new(84, 110, 68, 255),
+        Settlement = new(120, 108, 84, 255), Arterial = new(255, 231, 174, 255), LotGrey = new(120, 108, 84, 255);
     // 规划农田：浅米色田块(绿色叠在红、紫的国色上会混成脏土色)，田埂白
     private static readonly Color32[] Crops =
     {
-        new(236, 238, 222, 255), new(230, 236, 214, 255), new(240, 240, 228, 255), new(232, 238, 218, 255),
-        new(238, 236, 220, 255)
+        new(146, 148, 98, 255), new(138, 144, 92, 255), new(154, 152, 104, 255), new(142, 148, 96, 255),
+        new(150, 146, 94, 255)
     };
     private static readonly int[] AxisX = { 1, 0, -1, 0 }, AxisY = { 0, 1, 0, -1 };
     private static readonly Color32[] Glass =
@@ -369,7 +371,11 @@ public static class UrbanFabric
     {
         public float X, Y, Dx, Dy, Amp, Freq, Phase;
         public int Length;
-        public bool Gate, Link;
+        // Spur：官道与城门之间的一小段(见 AddLinkSpur)
+        public bool Gate, Link, Spur;
+        // 绕着山、找窄水过的官道：一步一点的折线(见 Detour)；直路为空
+        public Vector2[] Bend;
+        public float BendX0, BendY0, BendX1, BendY1;
     }
 
     // 城郊：路、关厢、镇、村与小路，都只落在本城没建成的平地上。种子定：
@@ -592,6 +598,89 @@ public static class UrbanFabric
         }
         // 游牧逐水草而居，毡帐村镇之间不踩小路
         if (!nomad) PlaceTrails(g);
+        TrimRoads(g);
+    }
+
+    // 出城大路、岔路走到最后一个用得着它的地方(小路、岔路接上来，或路边有镇、村、关城)就收住；谁也不通的不画，
+    // 免得城外东一截西一截断头路。官道两头都是城，不动
+    // 城门外有没有路接上来：从城心顺着四个方向(AxisX、AxisY)走出城的轮廓，出口三格以内有出城大路或官道(连岔出来的那段)的一头。
+    // 没筑墙的城官道直接弯进城心(见 PureMapPatch.TownRoads)，只看出城大路
+    internal static void GateArms(Geometry g, bool walled, bool[] arms)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            arms[k] = false;
+            int step = 0;
+            while (step < 80 && Urban(g, World.world.GetTile(g.GateX + AxisX[k] * step, g.GateY + AxisY[k] * step))) step++;
+            var exit = new Vector2(g.GateX + AxisX[k] * step, g.GateY + AxisY[k] * step);
+            foreach (Road road in g.Roads)
+            {
+                if (!road.Gate && !(walled && road.Link)) continue;
+                for (int d = 0; d <= road.Length && !arms[k]; d++)
+                {
+                    if (road.Gate && d > 2) break;
+                    if ((RoadPointF(road, d) - exit).sqrMagnitude <= 9f) arms[k] = true;
+                }
+                if (arms[k]) break;
+            }
+        }
+    }
+
+    internal static int ArmX(int k) => AxisX[k];
+    internal static int ArmY(int k) => AxisY[k];
+
+    // 这条路最远能走到哪：过水至多 LinkFord 格，再宽就停在岸边
+    private static int DryReach(Road road)
+    {
+        int land = -1;
+        for (int d = 0; d <= road.Length; d++)
+        {
+            (int x, int y) = Point(road, d);
+            bool water = World.world.GetTile(x, y)?.Type?.liquid != false;
+            if (!water) land = d;
+            else if (d - land > LinkFord) break;
+        }
+        return land;
+    }
+
+    private static void TrimRoads(Geometry g)
+    {
+        var joints = new List<Vector2>();
+        foreach (Vector2[] path in g.Paths)
+        {
+            if (path == null || path.Length == 0) continue;
+            joints.Add(path[0]);
+            joints.Add(path[path.Length - 1]);
+        }
+        foreach ((int x, int y, int _, bool _) in g.Towns) joints.Add(new Vector2(x, y));
+        foreach ((int x, int y) in g.Villages) joints.Add(new Vector2(x, y));
+        foreach ((int x, int y, int _) in g.Forts) joints.Add(new Vector2(x, y));
+        // 岔路排在大路后面：先收岔路，留下的岔路口再算大路的接头
+        for (int i = g.Roads.Count - 1; i >= 0; i--)
+        {
+            Road road = g.Roads[i];
+            if (road.Link) continue;
+            int last = -1, reach = DryReach(road);
+            for (int d = 0; d <= reach; d++)
+            {
+                Vector2 at = RoadPointF(road, d);
+                foreach (Vector2 joint in joints)
+                    if ((joint - at).sqrMagnitude <= 9f)
+                    {
+                        last = d;
+                        break;
+                    }
+            }
+            // 大城的关厢沿大路排出去；小城的路没有去处就不画，免得城外戳着一截断头路
+            if (road.Gate && g.Built.Count >= 6 && g.Suburb > 0) last = Mathf.Max(last, Mathf.Min(reach, g.Suburb + 2));
+            if (last < 2)
+            {
+                g.Roads.RemoveAt(i);
+                continue;
+            }
+            road.Length = last;
+            if (!road.Gate) joints.Add(new Vector2(road.X, road.Y));
+        }
     }
 
     // 出城大路与岔路：linked 方向上不出大路；ownLand 为真时走到本城地界以前收住(画出来的路)，否则只遇山、城墙收住(定村镇落点用)
@@ -757,7 +846,8 @@ public static class UrbanFabric
         return true;
     }
 
-    private static Vector2[] FindTerrainTrail(int ax, int ay, int bx, int by)
+    // ford：窄水(见 Fordable)上架桥过去，官道用；avoid：不从这座城里穿
+    private static Vector2[] FindTerrainTrail(int ax, int ay, int bx, int by, bool ford = false, Geometry avoid = null)
     {
         int x0 = Mathf.Min(ax, bx) - TerrainMargin, y0 = Mathf.Min(ay, by) - TerrainMargin;
         int w = Mathf.Abs(ax - bx) + 2 * TerrainMargin + 1, h = Mathf.Abs(ay - by) + 2 * TerrainMargin + 1;
@@ -769,7 +859,9 @@ public static class UrbanFabric
         {
             WorldTile tile = World.world.GetTile(x, y);
             // 城墙只能从关门过(见 WallGateSystem)
-            if (tile?.Type == null || tile.Type.liquid || tile.Type.mountains || MapWallSystem.Blocks(tile)) return -1f;
+            if (tile?.Type == null || tile.Type.mountains || MapWallSystem.Blocks(tile)) return -1f;
+            if (avoid != null && Urban(avoid, tile)) return -1f;
+            if (tile.Type.liquid) return ford && Fordable(x, y) ? 5f : -1f;
             return tile.Type.rocks || tile.Type.block ? 4f : 1f;
         }
         float Guess(int index)
@@ -923,7 +1015,7 @@ public static class UrbanFabric
     // 出城大路、岔路：遇山、城墙为止(关门照走，见 WallGateSystem)；画出来的路走出本城的地以前就收住(离地界留一格)，不再一头撞断在地界上
     private static int Clip(Geometry g, Road road, bool ownLand)
     {
-        int lastX = int.MinValue, lastY = 0;
+        int lastX = int.MinValue, lastY = 0, land = 0;
         for (int d = 0; d <= road.Length; d++)
         {
             (int x, int y) = Point(road, d);
@@ -934,6 +1026,9 @@ public static class UrbanFabric
             lastX = x;
             lastY = y;
             if (ownLand && tile.zone?.city != g.City) return Mathf.Max(0, d - 2);
+            // 画出来的路遇上宽水停在岸边
+            if (!tile.Type.liquid) land = d;
+            else if (ownLand && d - land > LinkFord) return land;
         }
         return road.Length;
     }
@@ -1025,6 +1120,8 @@ public static class UrbanFabric
                     foreach (int index in list) yield return index;
         }
         var result = new List<CachedLink>();
+        // 寻路贵：开图头一回一次找齐，往后每回至多找这么多条，剩下的一秒后接着找
+        int searches = _links == null ? int.MaxValue : DetourSearches;
         for (int i = 0; i < centers.Count; i++)
         foreach (int j in Around(centers[i].x, centers[i].y))
         {
@@ -1076,7 +1173,17 @@ public static class UrbanFabric
                 lastX = x;
                 lastY = y;
             }
-            if (!clear) continue;
+            if (!clear)
+            {
+                // 直着走过不去的：顺着地势绕，山不能翻，水窄的地方架桥；绕不过去的才不通
+                if (!Detour(road, ax, ay, bx, by, now, ref searches)) continue;
+                result.Add(new CachedLink
+                {
+                    Road = road, A = ca.data.id, B = cb.data.id, X0 = Mathf.FloorToInt(road.BendX0), Y0 = Mathf.FloorToInt(road.BendY0),
+                    X1 = Mathf.CeilToInt(road.BendX1), Y1 = Mathf.CeilToInt(road.BendY1)
+                });
+                continue;
+            }
             int margin = Mathf.CeilToInt(road.Amp) + 1;
             result.Add(new CachedLink
             {
@@ -1084,8 +1191,73 @@ public static class UrbanFabric
                 X1 = Mathf.Max(ax, bx) + margin, Y1 = Mathf.Max(ay, by) + margin
             });
         }
+        if (searches <= 0) _linksAt = now - LinkRefreshSeconds + 1f;
         _links = result;
         return result;
+    }
+
+    private const float DetourCacheSeconds = 600f, DetourRatio = 2.2f;
+    private const int DetourSearches = 12;
+    private static readonly Dictionary<(int, int, int, int), (float at, Vector2[] path)> DetourCache = new();
+
+    // 给直着走不通的两城找一条绕行的路，找到就把这条官道改成折线；绕得太远(直线的 DetourRatio 倍以上)的不修。
+    // 寻过的记十分钟(错开一点，不在同一刻一起重寻)
+    private static bool Detour(Road road, int ax, int ay, int bx, int by, float now, ref int searches)
+    {
+        var key = (ax, ay, bx, by);
+        if (!DetourCache.TryGetValue(key, out var cached) || now < cached.at || now - cached.at > DetourCacheSeconds * (0.7f + 0.3f * H(ax * 31L + ay, bx * 31L + by, 305)))
+        {
+            if (searches <= 0)
+            {
+                if (cached.path == null) return false;
+            }
+            else
+            {
+                searches--;
+                if (DetourCache.Count > 4000) DetourCache.Clear();
+                Vector2[] found = FindTerrainTrail(ax, ay, bx, by, true);
+                cached = (now, found != null && found.Length <= road.Length * DetourRatio + 6 ? found : null);
+                DetourCache[key] = cached;
+            }
+        }
+        if (cached.path == null) return false;
+        SetBend(road, cached.path);
+        return true;
+    }
+
+    private static void SetBend(Road road, Vector2[] path)
+    {
+        road.Bend = path;
+        road.Length = path.Length - 1;
+        road.BendX0 = road.BendY0 = float.MaxValue;
+        road.BendX1 = road.BendY1 = float.MinValue;
+        foreach (Vector2 p in path)
+        {
+            road.BendX0 = Mathf.Min(road.BendX0, p.x);
+            road.BendY0 = Mathf.Min(road.BendY0, p.y);
+            road.BendX1 = Mathf.Max(road.BendX1, p.x);
+            road.BendY1 = Mathf.Max(road.BendY1, p.y);
+        }
+    }
+
+    // 这格水窄得架得起桥：横着或竖着量，两岸相距不过 LinkFord 格
+    internal static bool Fordable(int x, int y)
+    {
+        return Span(1, 0) <= LinkFord || Span(0, 1) <= LinkFord;
+
+        int Span(int dx, int dy)
+        {
+            int span = 1;
+            for (int sign = -1; sign <= 1; sign += 2)
+                for (int k = 1; k <= LinkFord; k++)
+                {
+                    WorldTile tile = World.world.GetTile(x + dx * k * sign, y + dy * k * sign);
+                    if (tile?.Type == null) return LinkFord + 1;
+                    if (!tile.Type.liquid) break;
+                    span++;
+                }
+            return span;
+        }
     }
 
     // 经过本城地块的官道；other 为官道另一头的城(本城是一头时)，穿城而过的为 null
@@ -1124,13 +1296,18 @@ public static class UrbanFabric
     private static void AddLinkSpur(Geometry g, Road link)
     {
         bool fromStart = Mathf.RoundToInt(link.X) == g.City.getTile()?.x && Mathf.RoundToInt(link.Y) == g.City.getTile()?.y;
+        // 从城外往城里走，头一回碰到城的轮廓，前一步就是出城处(城里隔着河、轮廓有缺口也不会认错)
         int exitX = int.MinValue, exitY = 0;
         for (int k = 0; k <= link.Length; k++)
         {
-            (int x, int y) = Point(link, fromStart ? k : link.Length - k);
-            if (Urban(g, World.world.GetTile(x, y))) continue;
-            exitX = x;
-            exitY = y;
+            (int x, int y) = Point(link, fromStart ? link.Length - k : k);
+            if (!Urban(g, World.world.GetTile(x, y)))
+            {
+                exitX = x;
+                exitY = y;
+                continue;
+            }
+            if (k > 0) g.LinkShown[link] = fromStart ? (link.Length - k + 1, link.Length) : (0, k - 1);
             break;
         }
         if (exitX == int.MinValue) return;
@@ -1149,9 +1326,24 @@ public static class UrbanFabric
         }
         float length = Mathf.Sqrt(best);
         if (length < 2.5f) return;
+        // 绕着城墙走到城门
+        var key = (-1 - gx, gy, exitX, exitY);
+        float now = Time.unscaledTime;
+        if (!TrailCache.TryGetValue(key, out var around) || now < around.at || now - around.at >= TrailCacheSeconds)
+        {
+            if (TrailCache.Count > 4000) TrailCache.Clear();
+            TrailCache[key] = around = (now, FindTerrainTrail(gx, gy, exitX, exitY, true, g));
+        }
+        if (around.path != null)
+        {
+            var bend = new Road { X = gx, Y = gy, Dx = (exitX - gx) / length, Dy = (exitY - gy) / length, Link = true, Spur = true };
+            SetBend(bend, around.path);
+            g.Roads.Add(bend);
+            return;
+        }
         g.Roads.Add(new Road
         {
-            X = gx, Y = gy, Dx = (exitX - gx) / length, Dy = (exitY - gy) / length, Length = Mathf.RoundToInt(length), Link = true,
+            X = gx, Y = gy, Dx = (exitX - gx) / length, Dy = (exitY - gy) / length, Length = Mathf.RoundToInt(length), Link = true, Spur = true,
             Amp = 0.6f, Freq = 0.1f, Phase = H(g.Seed, link.Length, 304) * TwoPi
         });
     }
@@ -1212,6 +1404,7 @@ public static class UrbanFabric
     // 粗图把这一格画成这条路(一格宽，与 Countryside 同一个判定；精细图先把这些格还成地面，再画连续的路)
     internal static bool OnRoadTile(Road road, int x, int y)
     {
+        if (road.Bend != null) return NearBend(road, x, y);
         float rx = x - road.X, ry = y - road.Y;
         float along = rx * road.Dx + ry * road.Dy;
         if (along < -0.5f || along > road.Length + 0.5f) return false;
@@ -1222,12 +1415,31 @@ public static class UrbanFabric
     // 路上第 d 格的连续坐标(不取整，精细图沿它画连续的路)
     internal static Vector2 RoadPointF(Road road, float d)
     {
+        if (road.Bend != null)
+        {
+            int at = Mathf.Clamp(Mathf.FloorToInt(d), 0, road.Bend.Length - 1), next = Mathf.Min(at + 1, road.Bend.Length - 1);
+            return Vector2.Lerp(road.Bend[at], road.Bend[next], d - at);
+        }
         float w = Wobble(road, d);
         return new Vector2(road.X + road.Dx * d - road.Dy * w, road.Y + road.Dy * d + road.Dx * w);
     }
 
+    // 这一格在不在折线的官道上
+    private static bool NearBend(Road road, int x, int y)
+    {
+        if (x < road.BendX0 - 1f || x > road.BendX1 + 1f || y < road.BendY0 - 1f || y > road.BendY1 + 1f) return false;
+        foreach (Vector2 p in road.Bend)
+            if (Mathf.Abs(p.x - x) <= 0.55f && Mathf.Abs(p.y - y) <= 0.55f) return true;
+        return false;
+    }
+
     private static (int x, int y) Point(Road road, int d)
     {
+        if (road.Bend != null)
+        {
+            Vector2 p = road.Bend[Mathf.Clamp(d, 0, road.Bend.Length - 1)];
+            return (Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y));
+        }
         float w = Wobble(road, d);
         return (Mathf.RoundToInt(road.X + road.Dx * d - road.Dy * w), Mathf.RoundToInt(road.Y + road.Dy * d + road.Dx * w));
     }
@@ -1561,6 +1773,12 @@ public static class UrbanFabric
         {
             // 路连两旁关厢占的范围(路会弯，两旁各再留几格)
             Road road = g.Roads[i];
+            if (road.Bend != null)
+            {
+                if (Overlaps(Mathf.FloorToInt(road.BendX0) - 1, Mathf.FloorToInt(road.BendY0) - 1, Mathf.CeilToInt(road.BendX1) + 1,
+                        Mathf.CeilToInt(road.BendY1) + 1)) rural.Roads.Add(i);
+                continue;
+            }
             float ex = road.X + road.Dx * road.Length, ey = road.Y + road.Dy * road.Length;
             int margin = Mathf.CeilToInt(road.Amp) + 3;
             if (Overlaps(Mathf.FloorToInt(Mathf.Min(road.X, ex)) - margin, Mathf.FloorToInt(Mathf.Min(road.Y, ey)) - margin,
@@ -1671,6 +1889,12 @@ public static class UrbanFabric
         foreach (int index in rural.Roads)
         {
             Road road = g.Roads[index];
+            if (road.Bend != null)
+            {
+                if (!NearBend(road, tile.x, tile.y)) continue;
+                result = Mix(color, White, 0.9f);
+                return true;
+            }
             float rx = tile.x - road.X, ry = tile.y - road.Y;
             float along = rx * road.Dx + ry * road.Dy;
             if (along < -0.5f || along > road.Length + 0.5f) continue;

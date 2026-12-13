@@ -224,6 +224,10 @@ public partial class PureMapPatch : GamePatch
             UI.Components.WildernessTerritory.Tick();
             UI.Components.WildernessOverlay.Update();
         }
+#if !EC_SERVER
+        UI.Components.MapInkWash.Update();
+        UI.Components.CityPick.Update();
+#endif
         UI.Components.TitleAffinityOverlay.EnsureHost();
         // 城市图层不论纯净地图开没开都画路网
         if (!PureMapMode.Enabled)
@@ -387,7 +391,7 @@ public partial class PureMapPatch : GamePatch
         }
     }
 
-    private static readonly Color32 EmpireGold = new(232, 184, 64, 255);
+    private static Color32 EmpireGold => MapTone.Brass;
 
     // 帝国对外的边画成金色(纯净地图模式，国家图层)：原版画完这块地后，把对面不是本帝国的那几条边重新涂一遍。
     // 战国的周室(王畿连同离开帝国的诸侯)在国家图层和帝国图层都画，而且加粗一格，用来看出是不是同一个势力
@@ -445,7 +449,7 @@ public partial class PureMapPatch : GamePatch
 
     // ───────── 地形明暗(只给城市精细层的路面用，见 PureMapPatch.Detail；国家色块不再画地形) ─────────
     // 掺地表本色的比例；块里的水掺水色的比例；高差打光的强度与上限
-    private const float TerrainTint = 0.1f, WaterTint = 0.85f, SlopeLight = 0.003f, SlopeCap = 0.06f;
+    private const float TerrainTint = 0.04f, WaterTint = 0.85f, SlopeLight = 0.0015f, SlopeCap = 0.03f;
     private static readonly Color32 Water = new(140, 185, 235, 255);
     private static readonly global::System.Collections.Generic.Dictionary<TileTypeBase, float> TypeLight = new();
     // 色块画完的收尾：水面不涂国色；被敌军占着的地块画占领纹，兼属画斜纹。边框像素(原版按 pUp…pRight 画的外框)不动，保持清楚。
@@ -532,12 +536,12 @@ public partial class PureMapPatch : GamePatch
                 TileTypeBase ground = tile.Type;
                 if (ground != null && (ground.ocean || ground.liquid && !ground.lava))
                 {
-                    put(tile, UrbanFabric.Bridge(plan.fabric, tile) ? UrbanFabric.BridgeColor : Clear);
+                    put(tile, UrbanFabric.Bridge(plan.fabric, tile) ? MapTone.City(UrbanFabric.BridgeColor) : Clear);
                     continue;
                 }
                 int lx = tile.x - ox, ly = tile.y - oy;
-                put(tile, Unblend(Plan(tile, BlackBase, farm, slots, lx, ly, plan, zone),
-                    Plan(tile, WhiteBase, farm, slots, lx, ly, plan, zone)));
+                put(tile, MapTone.City(Unblend(Plan(tile, BlackBase, farm, slots, lx, ly, plan, zone),
+                    Plan(tile, WhiteBase, farm, slots, lx, ly, plan, zone))));
             }
         }
         finally
@@ -573,7 +577,7 @@ public partial class PureMapPatch : GamePatch
         object meta = empire != null ? empire : occupier;
         ColorAsset color = CustomColorSystem.Of(meta) ?? (meta is Empire owner ? owner.getColor() : occupier.getColor());
         if (color == null) return null;
-        Color32 fill = color.getColorBorderInsideAlpha32();
+        Color32 fill = MapTone.Nation(color.getColorBorderInsideAlpha32());
         fill.a = byte.MaxValue;
         return fill;
     }
@@ -597,6 +601,9 @@ public partial class PureMapPatch : GamePatch
         // 本城的工厂区(见 FactorySystem、PureMapPatch.Factory)
         public readonly List<FactorySite> factories = new();
         public bool walled, axis, burning, moat;
+        // 城心四个方向哪几边有大街(见 SetArms)；cross 为真时四边都有(大城、京城、近代城、手动城区)
+        public readonly bool[] arms = { true, true, true, true };
+        public bool cross = true;
         // 教廷驻地(普世教会的圣城、教廷握着)：城心地标画大教堂(见 PureMapPatch.Landmark 的 PapalCathedral)
         public bool papal;
         // 现代国家：宫城是古迹(褪色画)；都城政府大楼占的地块(-1 没有，见 PureMapPatch.Government)
@@ -674,10 +681,10 @@ public partial class PureMapPatch : GamePatch
     private const float ConstructionBand = 0.12f;
     // 高德式平面图(2026-10-14 用户选定)：城区是一片浅灰街区(带一点国色)，建筑是灰色占地块；
     // 路分三级——中轴、出城大街是黄色干道，现代环路橙色，地块之间的街白色，地块里的小巷只比街区亮一点；城墙、地标是重点
-    private static readonly Color32 Ring = new(255, 178, 80, 255), Imperial = new(255, 222, 128, 255),
-        PalaceWall = new(170, 60, 45, 255), Marble = new(244, 240, 230, 255), Lane = new(250, 249, 246, 255),
-        Moat = new(164, 206, 244, 255), Chinampa = new(150, 200, 236, 255), Arterial = new(255, 222, 128, 255),
-        Footprint = new(214, 210, 204, 255);
+    private static readonly Color32 Ring = new(255, 178, 80, 255), Imperial = new(255, 231, 174, 255),
+        PalaceWall = new(170, 60, 45, 255), Marble = new(244, 240, 230, 255), Lane = new(158, 143, 112, 255),
+        Moat = new(164, 206, 244, 255), Chinampa = new(150, 200, 236, 255), Arterial = new(255, 231, 174, 255),
+        Footprint = new(84, 96, 98, 255);
     private const float BlockShare = 0.72f, StreetShare = 0.95f;
 
     // 各文化系的城墙(没有的为 null)、中轴大道、地标拼块与广场地面
@@ -690,8 +697,8 @@ public partial class PureMapPatch : GamePatch
         _ => null
     };
 
-    private static readonly Color32 Ward = new(226, 222, 214, 255), DrumRoof = new(70, 62, 66, 255),
-        Plaza = new(236, 232, 224, 255);
+    private static readonly Color32 Ward = new(138, 126, 100, 255), DrumRoof = new(70, 62, 66, 255),
+        Plaza = new(172, 157, 124, 255);
 
     // 墩台：城墙颜色压暗
     private static Color32 TowerOf(Color32 wall) => new((byte)(wall.r * 0.7f), (byte)(wall.g * 0.7f), (byte)(wall.b * 0.7f), 255);
@@ -710,8 +717,8 @@ public partial class PureMapPatch : GamePatch
 
     private static readonly Dictionary<long, CityPlan> Plans = new();
 
-    private static readonly Color32 Block = new(243, 241, 237, 255), Street = new(255, 255, 255, 255),
-        Crop = new(214, 232, 186, 255);
+    private static readonly Color32 Block = new(120, 108, 84, 255), Street = new(222, 203, 158, 255),
+        Crop = new(146, 148, 98, 255);
 
     // 城市格局换了(换种子)：丢掉缓存的平面图，重画本城在城市平面图层里的样子(国家色块不画城市，不必重画)
     internal static void Redraw(City city)
@@ -943,6 +950,7 @@ public partial class PureMapPatch : GamePatch
         plan.factories.AddRange(FactorySystem.InCity(city));
         if (centerZone != null && centerZone.city == city) plan.built.Add(centerZone.id);
         bool camp = Camp(plan.family);
+        RingPalace(plan, city, culture, centerZone, extra, camp);
         // 有城墙的文化，城一有两块地就筑墙；大城(六块以上)华夏、日本、西欧加护城河
         plan.walled = WallOf(plan.family) != null && plan.built.Count >= 2;
         plan.moat = plan.walled && plan.built.Count >= 6 && plan.family is "huaxia" or "japan" or "western";
@@ -1047,6 +1055,66 @@ public partial class PureMapPatch : GamePatch
         plan.fabric = UrbanFabric.Build(city, plan.built, reserved, plan.family, culture, plan.gateX, plan.gateY,
             plan.forced, townX, townY, extra.plan_urban != null);
         PickScenery(city, plan, extra, reserved);
+        SetArms(plan, extra);
+    }
+
+    // 大街只朝有路的方向开：以前不论城大城小，城心都画一个横平竖直的十字，与城外的路各走各的，很突兀。
+    // 大城、有宫城的京城、近代城、手动规划过的城照旧是完整的十字
+    private static void SetArms(CityPlan plan, CityExtension.CityExtraData extra)
+    {
+        UrbanFabric.Geometry g = plan.fabric;
+        plan.cross = g == null || g.Modern || plan.tribal >= 0 || Camp(plan.family) || plan.gateX == int.MinValue || extra.plan_urban != null ||
+                     extra.plan_axis == 1 || plan.landmark.Count > 0 || plan.built.Count >= 6;
+        if (!plan.cross) UrbanFabric.GateArms(g, plan.walled, plan.arms);
+    }
+
+    // 这一格在不在通城门的大街上
+    private static bool OnArm(CityPlan plan, int x, int y)
+    {
+        bool column = x == plan.gateX, row = y == plan.gateY;
+        if (!column && !row) return false;
+        if (plan.cross) return true;
+        for (int k = 0; k < 4; k++)
+        {
+            if (!plan.arms[k]) continue;
+            int along = (x - plan.gateX) * UrbanFabric.ArmX(k) + (y - plan.gateY) * UrbanFabric.ArmY(k);
+            if (along >= 0 && (UrbanFabric.ArmX(k) == 0 ? column : row)) return true;
+        }
+        return false;
+    }
+
+    // 宫城四周至少有几块街坊：刚开局、建筑还没起来的京城只有城心一块地，宫城占掉以后孤零零立在野地里。
+    // 从宫城往外挨着找(两块地以内)，只补本城自己的地、平地过四成的，不占农耕区；手动城区、营地、原始聚落照旧
+    private const float PalaceRingLand = 0.4f;
+    private const int PalaceRingZones = 6, PalaceRingReach = 2;
+
+    private static void RingPalace(CityPlan plan, City city, string culture, TileZone center, CityExtension.CityExtraData extra, bool camp)
+    {
+        if (center == null || center.city != city || camp || plan.family == "egypt" || extra.plan_urban != null) return;
+        if (!city.isCapitalCity() && !extra.palace_kept || !IsPalace(city) && !extra.palace_kept || UrbanCap(city, culture, extra) != int.MaxValue) return;
+        var queue = new Queue<TileZone>();
+        var seen = new HashSet<int> { center.id };
+        queue.Enqueue(center);
+        int wanted = PalaceRingZones + 1 - plan.built.Count;
+        while (queue.Count > 0 && wanted > 0)
+        {
+            TileZone from = queue.Dequeue();
+            foreach ((int dx, int dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                int x = from.x + dx, y = from.y + dy;
+                if (wanted <= 0 || Mathf.Max(Mathf.Abs(x - center.x), Mathf.Abs(y - center.y)) > PalaceRingReach) continue;
+                TileZone zone = World.world.zone_calculator.getZone(x, y);
+                if (zone?.tiles == null || zone.city != city || !seen.Add(zone.id) || FarmlandSystem.IsPlanned(city, zone)) continue;
+                int land = 0;
+                foreach (WorldTile tile in zone.tiles)
+                    if (tile?.Type != null && !tile.Type.liquid && !tile.Type.mountains && !tile.Type.block) land++;
+                if (land < Config.CITY_ZONE_SIZE * Config.CITY_ZONE_SIZE * PalaceRingLand) continue;
+                queue.Enqueue(zone);
+                // 整块算城里，不按城的轮廓削角
+                plan.forced.Add(zone.id);
+                if (plan.built.Add(zone.id)) wanted--;
+            }
+        }
     }
 
     // 画不画宫城：大城的都城、皇宫(帝国核心的默认首都)照旧画。易主不拆宫城(用户 2026-10-20 "游牧入主中原这种情况，不能改变中原
@@ -1227,7 +1295,7 @@ public partial class PureMapPatch : GamePatch
             // 城墙：现代规划后拆成环路；东西南北四门开在城心两条中线上，门两侧与凸角是墩台
             if (plan.walled && !wallsDown && UrbanEdge(tile, plan))
             {
-                if (tile.x == plan.gateX || tile.y == plan.gateY) return Lerp(color, Arterial, StreetShare);
+                if (OnArm(plan, tile.x, tile.y)) return Lerp(color, Arterial, StreetShare);
                 if (modern) return Lerp(color, Ring, StreetShare);
                 Color32 wall = WallOf(plan.family) ?? Ring;
                 bool tower = Mathf.Abs(tile.x - plan.gateX) == 1 || Mathf.Abs(tile.y - plan.gateY) == 1 || Corner(tile, plan);
@@ -1236,14 +1304,14 @@ public partial class PureMapPatch : GamePatch
             if (plan.landmark.Contains(zone.id)) return plan.heritage ? Faded(Landmark(tile, color, plan, lx, ly)) : Landmark(tile, color, plan, lx, ly);
             if (!modern && Centerpiece(tile, color, plan, family) is Color32 centerpiece) return centerpiece;
             // 中轴大道(华夏御道、罗马主街、阿兹特克堤道)
-            if (plan.axis && (tile.x == plan.axisX || tile.y == plan.axisY)) return Lerp(color, AxisOf(plan.family) ?? Arterial, StreetShare);
+            if (plan.axis && (plan.cross ? tile.x == plan.axisX || tile.y == plan.axisY : OnArm(plan, tile.x, tile.y))) return Lerp(color, AxisOf(plan.family) ?? Arterial, StreetShare);
             if (modern) return Grid(color, slots, lx, ly, plan, zone, true);
             if (Camp(family)) return CampLayout(color, slots, lx, ly, plan, zone);
             // 华夏里坊：每块地一坊，四面坊墙、正中开坊门，坊内十字街
             if (family == "huaxia") return WardLayout(color, slots, lx, ly, plan, zone);
             // 西欧：街巷弯曲，从广场通向各城门的大街笔直
             if (family == "western")
-                return tile.x == plan.gateX || tile.y == plan.gateY ? Lerp(color, Arterial, StreetShare) : Organic(color, slots, lx, ly, plan, zone);
+                return OnArm(plan, tile.x, tile.y) ? Lerp(color, Arterial, StreetShare) : Organic(color, slots, lx, ly, plan, zone);
             if (Maze(family))
                 return lx == 4 || ly == 4 ? Lerp(color, Lane, 0.6f) : Organic(color, slots, lx, ly, plan, zone);
             return StyleOf(family)?.Layout is "organic" ? Organic(color, slots, lx, ly, plan, zone)
@@ -1251,7 +1319,7 @@ public partial class PureMapPatch : GamePatch
         }
         // 护城河：贴着城墙外侧一圈，城门处是桥
         if (plan != null && plan.moat && !wallsDown && BesideWall(tile, plan))
-            return tile.x == plan.gateX || tile.y == plan.gateY ? Lerp(color, Arterial, StreetShare) : Lerp(color, Moat, 0.9f);
+            return OnArm(plan, tile.x, tile.y) ? Lerp(color, Arterial, StreetShare) : Lerp(color, Moat, 0.9f);
         // 城外：村镇、田块；工业化以后的新城区(见 UrbanFabric)
         if (!built && fabric != null && UrbanFabric.Tile(tile, color, fabric, false, out Color32 outside))
             return outside;
@@ -1446,7 +1514,7 @@ public partial class PureMapPatch : GamePatch
         }
         (string piece, Color32? wall, Color32 floor) = family switch
         {
-            "huaxia" => ("palace_hall", (Color32?)PalaceWall, Marble),
+            "huaxia" => ("palace_hall", (Color32?)PalaceWall, PalaceRoof),
             "japan" => ("japan_landmark", new Color32(150, 145, 135, 255), new Color32(200, 196, 186, 255)),
             "western" => ("western_landmark", new Color32(150, 145, 135, 255), new Color32(180, 176, 168, 255)),
             "roma" => ("roma_landmark", null, Marble),
@@ -1667,6 +1735,10 @@ public partial class PureMapPatch : GamePatch
             if (pColorInside.a > 0) pColorInside = Recolor(pColorInside, custom.getColorBorderInsideAlpha32());
             if (pColorOutside.a > 0) pColorOutside = Recolor(pColorOutside, custom.getColorMainSecond32());
         }
+        // 热力图层(教化、政令、财富……)的深浅是读数，不动
+        if (!SmoothBorders.Toned) return;
+        if (pColorInside.a > 0) pColorInside = MapTone.NationFill(pColorInside);
+        if (pColorOutside.a > 0) pColorOutside = MapTone.Edge(pColorOutside);
     }
 
     private static bool SmoothPaint(ZoneCalculator __instance, TileZone pZone, ref Color32 pColorInside, ref Color32 pColorOutside)

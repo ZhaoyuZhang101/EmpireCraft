@@ -164,7 +164,7 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
     }
 
     // 都城、陪京，其余写"城"
-    private static string Standing(City city) =>
+    internal static string Standing(City city) =>
         MultiCapitalSystem.IsJing(city) && MultiCapitalSystem.JingNameOf(city) is { Length: > 0 } jing ? jing
         : city.kingdom?.capital == city ? LM.Get("cityw_capital") : LM.Get("cityw_town");
 

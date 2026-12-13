@@ -130,6 +130,7 @@ public static partial class SmoothBorders
         CityHash.Clear();
         CityHash.Add(0);
         _canvasHover = null;
+        OwnerTones.Clear();
     }
 
     // 不再由画布画(换到别的图层、平滑国界关了)：下次回来整张重画
@@ -232,6 +233,7 @@ public static partial class SmoothBorders
         else
         {
             CanvasPalette(calc);
+            ToneTick();
             using (FrameProfiler.Measure("画布·巡检")) CanvasScan(calc, layer, option);
             // 镜头挪过去了的、先前在镜头外没画的块(见 SmoothBorders.View)
             ReleaseDeferred();
@@ -330,6 +332,8 @@ public static partial class SmoothBorders
         // 整张画过：镜头外记着没画的块也画了
         ForgetDeferred();
         _paletteStamp = PaletteStamp(calc);
+        // 挨着的两方太像的错开明暗(见 SmoothBorders.Tones)
+        SeparateTones(false);
         BeginCanvasColors();
         for (int zy = 0; zy < _zonesY; zy++)
         for (int zx = 0; zx < _zonesX; zx++)
@@ -1044,13 +1048,13 @@ public static partial class SmoothBorders
     #region 上色
 
     // 各方的颜色(同原版 colorZone 与 ZonePaintBudget.BeforeSelectionColors 的选中变淡)、所属帝国(金边)：一轮里按编号记一次
-    private static Color32[] _palIn = Array.Empty<Color32>(), _palOut = Array.Empty<Color32>();
+    private static Color32[] _palIn = Array.Empty<Color32>(), _palOut = Array.Empty<Color32>(), _palEdge = Array.Empty<Color32>();
     private static Empire[] _palEmpire = Array.Empty<Empire>();
     private static int[] _palEpoch = Array.Empty<int>();
     private static int _canvasEpoch;
     private static readonly Dictionary<long, bool> CanvasHostility = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
     private static readonly Dictionary<City, Color32[]> CanvasStripes = new();
-    private static bool _canvasFront, _canvasGold, _canvasPure, _canvasUnitSet;
+    private static bool _canvasFront, _canvasGold, _canvasPure, _canvasSeams, _canvasUnitSet;
     private static object _canvasUnitMeta;
 
     private static void BeginCanvasColors()
@@ -1059,8 +1063,9 @@ public static partial class SmoothBorders
         CanvasHostility.Clear();
         CanvasStripes.Clear();
         _canvasFront = CorpsSystem.Enabled && ControlLayer(_canvasLayer);
-        _canvasGold = _canvasLayer.map_mode == MetaType.Kingdom;
+        _canvasGold = ControlLayer(_canvasLayer);
         _canvasPure = PureMapMode.Enabled;
+        _canvasSeams = _canvasCityKeyed && ControlLayer(_canvasLayer);
         // 选中的单位所属的那一方(原版只显示它)：一轮取一次(没有国家的单位取联盟会出错)
         _canvasUnitSet = SelectedUnit.isSet();
         try
@@ -1081,6 +1086,7 @@ public static partial class SmoothBorders
             int size = Mathf.Max(owner + 1, _palEpoch.Length * 2, 256);
             Array.Resize(ref _palIn, size);
             Array.Resize(ref _palOut, size);
+            Array.Resize(ref _palEdge, size);
             Array.Resize(ref _palEmpire, size);
             Array.Resize(ref _palEpoch, size);
         }
@@ -1091,11 +1097,12 @@ public static partial class SmoothBorders
         try
         {
             CanvasColors(meta, out _palIn[owner], out _palOut[owner]);
-            _palEmpire[owner] = EmpireOf(meta);
+            _palEdge[owner] = MapTone.Scale(_palOut[owner], 0.5f);
+            _palEmpire[owner] = meta as Empire ?? EmpireOf(meta);
         }
         catch (Exception)
         {
-            _palIn[owner] = _palOut[owner] = new Color32(0, 0, 0, 0);
+            _palIn[owner] = _palOut[owner] = _palEdge[owner] = new Color32(0, 0, 0, 0);
             _palEmpire[owner] = null;
         }
     }
@@ -1109,8 +1116,9 @@ public static partial class SmoothBorders
             inside = outside = new Color32(0, 0, 0, 0);
             return;
         }
-        outside = color.getColorMainSecond32();
-        inside = calc._cached_should_be_clear_color ? calc._color_clear : color.getColorBorderInsideAlpha32();
+        float shift = ToneShift(meta);
+        outside = MapTone.Nation(color.getColorMainSecond32(), shift);
+        inside = calc._cached_should_be_clear_color ? calc._color_clear : MapTone.NationFill(color.getColorBorderInsideAlpha32(), shift);
         bool selected = false;
         if (calc._cached_check_animation)
         {
@@ -1142,6 +1150,8 @@ public static partial class SmoothBorders
         int width = _canvasW, height = _canvasH;
         // 国旗图层：内色换成这一方那面旗上的像素、一律不透明，没人的陆地涂素色(见 SmoothBorders.Flags)
         bool flags = FlagFillShown;
+        // 国界往里几格加深(见 SmoothBorders.Tones)；近看清空内部时没有底色可加深
+        bool glow = !flags && MeasureGlow(zx, zy);
         for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
         for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)
         {
@@ -1156,17 +1166,20 @@ public static partial class SmoothBorders
                 Palette(owner);
                 edge = x + 1 < width && Differs(t + 1, owner) || x > 0 && Differs(t - 1, owner) ||
                        y + 1 < height && Differs(t + width, owner) || y > 0 && Differs(t - width, owner);
-                if (edge)
+                // 界线一侧画线、一侧只加深，不画成两格宽(国旗图层的旗面花，照旧两侧都画)
+                bool ruled = false;
+                if (edge && !flags) edge = ruled = BorderLine(owner, x, y, t, out color);
+                else color = default;
+                if (ruled)
+                {
+                }
+                else if (edge)
                 {
                     if (_canvasFront && (Hostile(owner, x + 1 < width ? t + 1 : -1) || Hostile(owner, x > 0 ? t - 1 : -1) ||
                                          Hostile(owner, y + 1 < height ? t + width : -1) || Hostile(owner, y > 0 ? t - width : -1)))
-                        color = FrontRed;
-                    else if (_canvasGold && _palEmpire[owner] is Empire empire &&
-                             (GoldAgainst(empire, x + 1 < width ? t + 1 : -1) || GoldAgainst(empire, x > 0 ? t - 1 : -1) ||
-                              GoldAgainst(empire, y + 1 < height ? t + width : -1) || GoldAgainst(empire, y > 0 ? t - width : -1)))
-                        color = EmpireGold;
-                    else color = flags ? FlagEdgeOf(owner) : _palOut[owner];
-                    if (flags) color.a = 255;
+                        color = MapTone.Front;
+                    else color = FlagEdgeOf(owner);
+                    color.a = 255;
                 }
                 else if (flags) color = FlagTexel(owner, x, y);
                 else
@@ -1181,6 +1194,12 @@ public static partial class SmoothBorders
                             Color32 stripe = stripes[band - 1];
                             color = new Color32(stripe.r, stripe.g, stripe.b, color.a);
                         }
+                    }
+                    if (color.a != 0)
+                    {
+                        float depth = glow ? GlowZone[(y - zy * ZoneSize) * ZoneSize + x - zx * ZoneSize] : 0f;
+                        if (_canvasSeams && CitySeam(t, x, y)) depth = Mathf.Max(depth, 0.24f);
+                        if (depth > 0f) color = MapTone.Scale(color, 1f - depth);
                     }
                 }
             }
@@ -1206,16 +1225,6 @@ public static partial class SmoothBorders
         hostile = AtWarMeta(OwnerTable[owner], OwnerTable[other]);
         CanvasHostility[key] = hostile;
         return hostile;
-    }
-
-    // 相邻格不属于这个帝国(同 EmpireDiffers：水面、无主地也算外面)
-    private static bool GoldAgainst(Empire empire, int next)
-    {
-        if (next < 0) return false;
-        int other = _owner[next];
-        if (other == 0) return true;
-        Palette(other);
-        return _palEmpire[other] != empire;
     }
 
     #endregion

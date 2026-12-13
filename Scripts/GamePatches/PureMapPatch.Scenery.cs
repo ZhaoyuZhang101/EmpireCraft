@@ -766,7 +766,53 @@ public partial class PureMapPatch
     #region 水岸、古桥、牌坊
 
     private static readonly Color32 Embankment = Rgb(178, 170, 152), EmbankmentDark = Rgb(146, 138, 122), Promenade = Rgb(214, 206, 188),
-        PaifangRoof = Rgb(60, 92, 86), PaifangRed = Rgb(176, 58, 46), ArchBridge = Rgb(196, 188, 170), ArchBridgeRail = Rgb(150, 142, 128);
+        PaifangRoof = Rgb(60, 92, 86), PaifangRed = Rgb(176, 58, 46), ArchBridge = Rgb(232, 210, 164), ArchBridgeRail = Rgb(126, 104, 72);
+
+    private static readonly Color32 BankGrass = Rgb(86, 110, 66), BankMud = Rgb(112, 104, 76);
+
+    // 草岸：从水边往里三格像素，地色由草、泥参差着过渡到街坊的地面；水岸拐角处补一角，岸线不再是一级一级的台阶
+    private static void GrassBank(Canvas c, bool[] liquid, bool[] town, long seed)
+    {
+        int s = DetailScale;
+        bool Wet(int px, int py) => c.In(px, py) && liquid[py / s * c.W + px / s];
+        bool Town(int tx, int ty) => tx >= 0 && ty >= 0 && tx < c.W && ty < c.H && town[ty * c.W + tx];
+        const int reach = 4;
+        for (int ty = 0; ty < c.H; ty++)
+        for (int tx = 0; tx < c.W; tx++)
+        {
+            if (liquid[ty * c.W + tx])
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    int dx = (k & 1) == 0 ? -1 : 1, dy = k < 2 ? -1 : 1;
+                    if (!Town(tx + dx, ty) || !Town(tx, ty + dy)) continue;
+                    int cx = tx * s + (dx < 0 ? 0 : s - 1), cy = ty * s + (dy < 0 ? 0 : s - 1);
+                    for (int b = 0; b < 3; b++)
+                    for (int a = 0; a + b < 3; a++)
+                        c.Put(cx - dx * a, cy - dy * b, a + b == 2 ? BankMud : BankGrass, KWall);
+                }
+                continue;
+            }
+            if (!town[ty * c.W + tx]) continue;
+            for (int sy = 0; sy < s; sy++)
+            for (int sx = 0; sx < s; sx++)
+            {
+                int px = tx * s + sx, py = ty * s + sy;
+                if (c.Kind(px, py) is not (KGround or KLot or KEmpty or KAlley)) continue;
+                float best = reach + 1;
+                for (int oy = -reach; oy <= reach; oy++)
+                for (int ox = -reach; ox <= reach; ox++)
+                {
+                    float d2 = ox * ox + oy * oy;
+                    if (d2 < best * best && Wet(px + ox, py + oy)) best = Mathf.Sqrt(d2);
+                }
+                float d = best + (DetailNoise2(px, py, 5f, seed + 610) - 0.5f) * 2.4f;
+                if (best > reach || d > reach) continue;
+                Color32 bank = best < 1.5f && DetailNoise2(px, py, 6f, seed + 611) > 0.55f ? BankMud : BankGrass;
+                c.Put(px, py, Lerp(bank, c.Block, Mathf.Clamp01((d - 1f) / 3f)), KGround);
+            }
+        }
+    }
 
     private static void DrawWaterfront(Canvas c, CityPlan plan, Color32 tint)
     {
@@ -799,6 +845,12 @@ public partial class PureMapPatch
             if (dx == 0 && dy == 0) continue;
             if (!town[py / s * c.W + px / s]) continue;
             shore.Add((px, py, dx, dy));
+        }
+        // 古代的城：岸边是草滩、泥滩，不砌一圈石头描边
+        if (!modern)
+        {
+            GrassBank(c, liquid, town, UrbanFabric.SeedOf(c.City));
+            shore.Clear();
         }
         foreach ((int px, int py, int dx, int dy) in shore)
         {
@@ -841,7 +893,7 @@ public partial class PureMapPatch
             }
             int t1 = t0;
             while (t1 + 1 < length && At(t1 + 1)?.Type != null && At(t1 + 1).Type.liquid) t1++;
-            if (t1 - t0 < 5 && t0 > 0 && t1 + 1 < length && Ours(At(t0 - 1)) && Ours(At(t1 + 1)))
+            if (t1 - t0 < 5 && OnArm(plan, vertical ? plan.gateX : c.X0 + t0, vertical ? c.Y0 + t0 : plan.gateY) && t0 > 0 && t1 + 1 < length && Ours(At(t0 - 1)) && Ours(At(t1 + 1)))
                 for (int t = t0; t <= t1; t++)
                 for (int a = 0; a < s; a++)
                 for (int b = 0; b < s; b++)
