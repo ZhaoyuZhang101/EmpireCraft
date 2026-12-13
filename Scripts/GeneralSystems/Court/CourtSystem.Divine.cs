@@ -73,6 +73,25 @@ public static partial class CourtSystem
         return claim.HasSelectableTarget();
     }
 
+    // 在任的官替本派把一条诉求递上去(手机终端扮演官员，见 TerminalHost.OfficialBill)：门槛同 GodPropose，朝堂记事写上奏的人
+    public static bool OfficialPropose(Empire empire, FixedFaction faction, TemporaryFaction claim, string who)
+    {
+        if (CannotGodPropose(empire, faction, claim) != null) return false;
+        if (!Applies(empire))
+        {
+            ParliamentBillSystem.Propose(empire, faction, claim);
+            return true;
+        }
+        CourtState state = State(empire);
+        double now = World.world.getCurWorldTime();
+        state.memorial = new CourtMemorial
+        {
+            claim = claim.type.ToString(), proposer = faction.GetID(), stage = 0, stage_time = now - StageMonths * 5d, proposed = now
+        };
+        Log(state, "court_log_official_propose", who, faction.Name, IssueName(claim.type, empire));
+        return true;
+    }
+
     // 指定目标发起(target 为 null = 让朝廷自己挑)：指定的目标记在决议上，从上奏到施行都照它(见 TemporaryFaction.Designate)。
     // 没递上去、议会当场表决没开跑的，指定作废
     public static bool GodPropose(Empire empire, FixedFaction faction, TemporaryFaction claim, ClaimTargetOption target)

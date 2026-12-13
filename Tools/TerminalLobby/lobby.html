@@ -63,6 +63,24 @@ ol li{margin:3px 0}
 .err{color:var(--red)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){button:active{transform:none}}
+/* 新版外壳皮肤(同游戏里的统一外壳、手机终端页的 SHELL-SKIN)：橄榄灰底、黑边铜描、漆红主按钮；不再套像素框贴图 */
+:root{--bg:#12140d;--card:#2f332a;--card2:#1d1f19;--line:#454a3b;--edge:#0f0d0a;--ink:#E6E0D0;--soft:#A9AFA2;--mute:#8D9690;
+  --gold:#E8BC55;--cyan:#8FB8BC;--green:#7DB86A;--red:#D0604C;--amber:#D9934A}
+#app{background:#262921;border:4px solid #0f0d0a;box-shadow:inset 0 0 0 2px #7a6132;margin-top:10px;margin-bottom:10px}
+header{background-color:#6B2A20;background-image:repeating-linear-gradient(45deg,#0000002b 0 2px,transparent 2px 12px),repeating-linear-gradient(-45deg,#0000002b 0 2px,transparent 2px 12px);
+  border:2px solid #0f0d0a;box-shadow:inset 0 0 0 2px #b99a58;padding:8px 10px}
+header h1{color:#FFEFC4;text-shadow:none}header .sub{color:#e0d2ac}
+h1,h2{text-shadow:none;font-weight:400}
+.card,.banner{border:2px solid #121310;border-image:none;box-shadow:inset 0 0 0 2px #4d5243;background:var(--card);padding:9px 11px}
+.banner{box-shadow:inset 0 0 0 2px #b08a3e}
+.kpi{border:2px solid #151612;box-shadow:none}
+button,.lines a{border-color:#120c08;background:#45433a;box-shadow:inset 0 2px #605d50,inset 0 -2px #2d2b25;color:#ddd6c4}
+button.primary{background:#7a2c20;color:#ffe9b8;box-shadow:inset 0 2px #a04a38,inset 0 -2px #521a11}
+button[disabled]{opacity:1;background:#2b2c26;box-shadow:inset 0 2px #383a32,inset 0 -2px #20211c;color:#626860}
+.lines a.on{color:#F0CC70;background:#2a2516;border-color:#b08a3e;box-shadow:none}
+.tag{border:2px solid #4d5243;background:#1b1d17}
+.tag.green{border-color:#5f8f50}.tag.cyan{border-color:#4d7a7e}.tag.red{border-color:#a5432f}
+.seats i{border-color:#151612;background:#12130f}.seats i.on{background:#b08a3e}
 </style>
 </head>
 <body>

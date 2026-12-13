@@ -5,6 +5,8 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Diagnostics;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using NeoModLoader.General;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -22,7 +24,7 @@ public static partial class TerminalHost
 {
     private const float PersonaArmySeconds = 2f;
 
-    private static bool PersonaMode(Seat seat) => PrinceMode(seat) || GentryMode(seat) || GeneralMode(seat);
+    private static bool PersonaMode(Seat seat) => PrinceMode(seat) || GentryMode(seat) || GeneralMode(seat) || OfficialMode(seat);
 
     private static void RunPersonaArmies(Seat seat, float now)
     {
@@ -73,6 +75,19 @@ public static partial class TerminalHost
             side = CorpsRealm(mine) ?? me.Kingdom;
             what = "idle";
             if (mine == null) at = me.City ?? side?.capital;
+        }
+        else if (OfficialMode(seat))
+        {
+            // 官员(见 TerminalHost.Official)：地方官在任上的城，京官在京，闲居的在家
+            me = OfficialOf(seat);
+            if (!me.Alive) return null;
+            role = "official";
+            string kind = OfficialPost(me, out OfficeObject office, out City seatCity, out Kingdom home, out Empire court);
+            title = kind == "idle" ? "" : OfficialPostName(office, seatCity);
+            side = home ?? me.Kingdom;
+            if (kind == "city") { what = "post"; at = seatCity; }
+            else if (kind == "court") { what = "court"; at = court?.CoreKingdom?.capital ?? side?.capital ?? me.City; }
+            else { what = "idle"; at = me.City ?? side?.capital; }
         }
         else if (PrinceMode(seat))
         {

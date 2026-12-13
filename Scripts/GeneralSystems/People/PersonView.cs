@@ -167,7 +167,10 @@ public readonly struct PersonView
     {
         if (Body != null)
         {
-            foreach (ActorTrait trait in Body.getTraits())
+            // 核心里的替身人物可能还没建特质表
+            var own = Body.getTraits();
+            if (own == null) yield break;
+            foreach (ActorTrait trait in own)
                 if (trait?.id != null) yield return trait.id;
             yield break;
         }

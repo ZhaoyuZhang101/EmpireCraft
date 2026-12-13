@@ -13,6 +13,7 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.EmpireLaw;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
 using NeoModLoader.services;
@@ -39,7 +40,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 34;
+    public const int Version = 35;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -124,6 +125,9 @@ public static partial class TerminalHost
         internal long GentryKin = -1;
         // 扮演边将(见 TerminalHost.General)
         internal long GeneralKin = -1;
+        // 扮演帝国治下的官员(见 TerminalHost.Official)
+        internal long OfficialKin = -1;
+        internal int OfficialMonth = int.MinValue;
         internal int GeneralMonth = int.MinValue;
         internal int GentryMonth = int.MinValue;
         internal int PrinceMonth = int.MinValue;
@@ -498,6 +502,7 @@ public static partial class TerminalHost
         seat.PrinceKin = -1;
         seat.GentryKin = -1;
         seat.GeneralKin = -1;
+        seat.OfficialKin = -1;
         seat.RulerId = actorId;
         if (WorldReady()) Resolve(seat);
         return true;
@@ -514,6 +519,7 @@ public static partial class TerminalHost
             seat.PrinceKin = -1;
             seat.GentryKin = -1;
             seat.GeneralKin = -1;
+            seat.OfficialKin = -1;
             seat.AmbKin = -1;
             seat.Event = null;
             seat.EventNext = int.MinValue;
@@ -607,6 +613,7 @@ public static partial class TerminalHost
                 RunPrince(seat);
                 RunGentry(seat);
                 RunGeneral(seat);
+                RunOfficial(seat);
                 RunAmbition(seat);
                 if (seat.Held)
                 {
@@ -719,6 +726,9 @@ public static partial class TerminalHost
         }
         // 添加到手机桌面的资源和按内容命名的高清立绘分片。
         // 派系的理念圆徽(见 TerminalHost.Session)
+        // 新版外壳的图标(GameResources/ui/shell，见 ShellAsset)
+        if (method == "GET" && ShellAsset(path, out string shellFile))
+            return new TerminalServer.Reply { Status = 200, Type = "image/png", Body = StaticFiles.GetOrAdd(path, _ => File.ReadAllBytes(shellFile)) };
         if (method == "GET" && IdeologyAsset(path, out string ideoFile))
         {
             byte[] file = StaticFiles.GetOrAdd(path, _ => File.ReadAllBytes(ideoFile));
@@ -788,7 +798,7 @@ public static partial class TerminalHost
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
                 if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
-                    !GeneralDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice) && !RitesDecree(mine, id, choice)) Issue(mine, id, target, choice);
+                    !GeneralDecree(mine, id, target, choice) && !OfficialDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice) && !RitesDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
         }
@@ -1342,6 +1352,9 @@ public static partial class TerminalHost
             state["generals"] = GeneralList(seat);
             JObject general = GeneralJson(seat);
             if (general != null) state["general"] = general;
+            state["officials"] = OfficialList(seat);
+            JObject official = OfficialJson(seat);
+            if (official != null) state["official"] = official;
             return state;
         }
         Kingdom realm = seat.Realm;
@@ -1357,7 +1370,9 @@ public static partial class TerminalHost
             ["empire"] = empire?.data?.name, ["era"] = TechnologySystem.GetEraName(TechnologySystem.GetCultureOf(realm)),
             ["sight"] = (int)seat.Sight, ["cities"] = realm.cities?.Count ?? 0,
             // 手机界面主色照本国五德走(0 木 1 火 2 土 3 金 4 水)
-            ["virtue"] = KingdomFlagSystem.VirtueOf(realm)
+            ["virtue"] = KingdomFlagSystem.VirtueOf(realm),
+            // 新版外壳的国色(标题栏、选中页签的底色，见 FlagTint)
+            ["tint"] = FlagTint(realm)
         };
         WithFlag((JObject)state["realm"], realm);
         state["intel"] = new JObject

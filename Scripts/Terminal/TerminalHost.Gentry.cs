@@ -36,6 +36,8 @@ public sealed class GentryRecord
     public int lastExamYear = int.MinValue, lastRecommendYear = int.MinValue;
     public long bet = -1, betRuler = -1, betRealm = -1, realmId = -1;
     public long successor = -1;
+    // 仕途补给他的那个真实官职(见 TerminalHost.OfficialCareer)；旧档没有这一项，读出 -1
+    public long seat = -1;
     public Dictionary<long, int> training = new();
     public List<string> feats = new();
     public List<string> log = new();
@@ -126,7 +128,7 @@ public static partial class TerminalHost
     private static SpecificClan ClanOf(PersonView person) => person.Identity?._specificClan;
 
     private static bool GentryTaken(long kin, Seat except) =>
-        SeatByToken.Values.Any(seat => seat != except && (seat.GentryKin == kin || seat.PrinceKin == kin || seat.Held && seat.Who.Identity?.id == kin));
+        SeatByToken.Values.Any(seat => seat != except && (seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     // 选人页的世家子弟名单：门第高的世家在前，每家至多三位在世成年男丁(君主除外)
     private static JArray GentryList(Seat seat)
@@ -209,6 +211,8 @@ public static partial class TerminalHost
                 break;
         }
         record.ap = GentryAp;
+        // 仕途落到真实官职上(见 TerminalHost.OfficialCareer)
+        GentrySeatSync(me, record);
         record.patron = Mathf.Max(0f, record.patron - 1f);
         if (record.office > 0)
         {
@@ -435,6 +439,7 @@ public static partial class TerminalHost
             if (!person.Alive) return true;
             seat.Vacate("none");
             seat.GentryKin = kin;
+            seat.OfficialKin = -1;
             GentryBook.Of(person);
             seat.NextState = 0f;
             return true;
@@ -691,7 +696,7 @@ public static partial class TerminalHost
                     record.merit++;
                     record.proteges += 3;
                     record.favor = Mathf.Min(100f, record.favor + 5f);
-                    text = LM.Get("terminal_gentry_r_impeach_win");
+                    text = LM.Get("terminal_gentry_r_impeach_win") + GentryImpeachReal(me);
                 }
                 else
                 {

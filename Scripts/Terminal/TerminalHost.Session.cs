@@ -542,6 +542,19 @@ public static partial class TerminalHost
         return File.Exists(file);
     }
 
+    // 手机页面照游戏里新版外壳的图标(Tools/IconForge/shell_forge.py 导出的那一套)：/shell/<名>.png
+    private static bool ShellAsset(string path, out string file)
+    {
+        file = null;
+        if (!path.StartsWith("/shell/", StringComparison.Ordinal) || !path.EndsWith(".png", StringComparison.Ordinal)) return false;
+        string name = path.Substring(7, path.Length - 11);
+        if (name.Length is 0 or > 40) return false;
+        foreach (char ch in name)
+            if (!char.IsLetterOrDigit(ch) && ch != '_') return false;
+        file = Path.Combine(ModClass._declare.FolderPath, "GameResources", "ui", "shell", name + ".png");
+        return File.Exists(file);
+    }
+
     private static string ClaimIcon(TemporaryFactionType type) => FactionStanceSystem.Kind(type) switch
     {
         1 => "d_declare",

@@ -344,7 +344,9 @@ public static class CultureRadiation
             else if (city.kingdom.capital == city) strength *= CapitalFactor;
             strength *= 1f + TempleBonus * Mathf.Min(BuildingCap, city.countBuildingsType("type_temple")) +
                         LibraryBonus * Mathf.Min(BuildingCap, city.countBuildingsType("type_library")) +
-                        UniversityBonus * Mathf.Min(BuildingCap, city.countBuildingsType("type_university"));
+                        UniversityBonus * Mathf.Min(BuildingCap, city.countBuildingsType("type_university")) +
+                        // 长官兴学的城(手机终端扮演官员，见 OfficialBook.SchoolBonus)
+                        EmpireCraft.Scripts.Terminal.OfficialBook.SchoolBonus(city);
             // 衰减距离看本国(施教的一方)的科技(见 ConnectivitySystem.InfoLength)
             string techCulture = TechnologySystem.GetCultureOf(city);
             if (!lengths.TryGetValue(techCulture ?? "", out float length))

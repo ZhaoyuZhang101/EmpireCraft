@@ -82,6 +82,8 @@ public class SaveData
     public List<EmpireCraft.Scripts.Terminal.PalaceRecord> terminal_palace = new List<EmpireCraft.Scripts.Terminal.PalaceRecord>();
     public List<EmpireCraft.Scripts.Terminal.RitesRecord> terminal_rites = new List<EmpireCraft.Scripts.Terminal.RitesRecord>();
     public List<EmpireCraft.Scripts.Terminal.GentryRecord> terminal_gentry = new List<EmpireCraft.Scripts.Terminal.GentryRecord>();
+    // 手机终端扮演官员的进度(见 TerminalHost.Official)；旧存档没有这一项，读出来是空表
+    public List<EmpireCraft.Scripts.Terminal.OfficialRecord> terminal_official = new List<EmpireCraft.Scripts.Terminal.OfficialRecord>();
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 编年：世界上发过的消息(见 WorldChronicle)
     public List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry> world_chronicle = new List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry>();

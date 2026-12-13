@@ -121,6 +121,24 @@ tr:hover td{background:var(--card)}
 #toast.bad{border-color:var(--red-hi);color:var(--red-hi)}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--btn-hi);border:2px solid var(--panel)}::-webkit-scrollbar-track{background:var(--panel)}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}#main{overflow:auto}.page.show{flex:none}}
+/* 新版外壳皮肤(同游戏里的统一外壳 Scripts/UI/Shell/ShellPaint.cs、手机终端页的 SHELL-SKIN)：橄榄灰底、黑边铜描、国色菱格标题、漆红主按钮 */
+:root{--bg:#12140d;--bar:#0f0d0a;--panel:#262921;--card:#2f332a;--card2:#2a2516;--input:#12130f;--line:#454a3b;--edge:#0f0d0a;
+--text:#E6E0D0;--muted:#8D9690;--gold:#E8BC55;--gold-dim:#7a6132;--green:#5f8f50;--green-hi:#7DB86A;--red:#a5432f;--red-hi:#D0604C;--btn:#45433a;--btn-hi:#605d50;--n:#6B2A20}
+.frame{border:4px solid #0f0d0a;border-image:none;box-shadow:inset 0 0 0 2px #7a6132,0 4px 0 rgba(0,0,0,.35);background:var(--panel)}
+.brand{border-bottom:2px solid var(--line)}
+#nav button.active{background-color:var(--n);background-image:repeating-linear-gradient(45deg,#0000002b 0 2px,transparent 2px 12px),repeating-linear-gradient(-45deg,#0000002b 0 2px,transparent 2px 12px);
+  color:#FFEFC4;box-shadow:inset 0 0 0 2px #b99a58}
+.head{border-bottom:2px solid var(--line)}
+.card,.stat{border:2px solid #121310;box-shadow:inset 0 0 0 2px #4d5243}
+.card h3{border-bottom:2px solid var(--line)}
+.lamp{border:2px solid #151612}
+button{border-color:#120c08;box-shadow:inset 0 2px #605d50,inset 0 -2px #2d2b25;color:#ddd6c4}
+button.primary{background:#7a2c20;color:#ffe9b8;box-shadow:inset 0 2px #a04a38,inset 0 -2px #521a11}
+button.primary:hover{background:#8a3628}
+button.danger{background:#5a211a;color:#ffe2d8;box-shadow:inset 0 2px #8a3a2c,inset 0 -2px #35100b}
+button.danger:hover{background:#6a2a20}
+button:disabled{opacity:1;background:#2b2c26;box-shadow:inset 0 2px #383a32,inset 0 -2px #20211c;color:#626860}
+input{border:2px solid #151612}
 </style>
 </head>
 <body>

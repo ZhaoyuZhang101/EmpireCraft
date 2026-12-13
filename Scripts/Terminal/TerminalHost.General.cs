@@ -120,7 +120,7 @@ public static partial class TerminalHost
 
     private static bool GeneralTaken(long kin, Seat except) =>
         SeatByToken.Values.Any(seat => seat != except &&
-                                       (seat.GeneralKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin || seat.Held && seat.Who.Identity?.id == kin));
+                                       (seat.GeneralKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     private static Kingdom CorpsRealm(CorpsData corps) => corps == null ? null : World.world.kingdoms.get(corps.kingdom_id) is Kingdom kingdom &&
         kingdom.data != null && kingdom.isAlive() ? kingdom : null;
@@ -395,6 +395,7 @@ public static partial class TerminalHost
             if (!person.Alive) return true;
             seat.Vacate("none");
             seat.GeneralKin = kin;
+            seat.OfficialKin = -1;
             GeneralBook.Of(person);
             seat.NextState = 0f;
             return true;
