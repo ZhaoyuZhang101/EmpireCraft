@@ -179,6 +179,9 @@
     const tables = await Promise.all(["administrative_boundaries.json", "administrative_boundaries_ming.json", "administrative_boundaries_modern.json"]
       .map(name => IO.world(name).then(bytes => JSON.parse(text(bytes).replace(/^\uFEFF/, "")).boundaries || []).catch(() => [])));
     D.S.boundaries = tables.flat();
+    // 各地区的法理范围、州府治所的城名：预演对照法理范围归位用
+    const table = name => IO.world(name).then(bytes => JSON.parse(text(bytes).replace(/^\uFEFF/, ""))).catch(() => null);
+    [D.S.titleAreas, D.S.seatNames] = await Promise.all([table("title_areas.json").then(data => data && data.areas || []), table("seat_names.json")]);
     const data = JSON.parse(text(cities).replace(/^﻿/, ""));
     D.S.builtin = { regions: data.regions || [], cities: data.cities || [], cores: data.cores || [], tianxia: data.tianxia || {} };
     D.S.cultureKeys = cultures;

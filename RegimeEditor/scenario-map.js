@@ -436,7 +436,7 @@
         imported: M.imported ? { cols: M.imported.cols, rows: M.imported.rows, sizes: M.imported.sizes } : null,
         era: D.S.era, cities: D.cities(), regions: D.regions(), cores: D.cores(), land: D.S.land, develop: D.S.develop,
         rivers: M.imported ? [] : M.rivers, development: D.S.development || null, units: M.units.length ? M.units : null,
-        boundaries: D.S.boundaries || [], custom: true, presets: D.S.presetIds || undefined,
+        boundaries: D.S.boundaries || [], titleAreas: D.S.titleAreas || [], seatNames: D.S.seatNames || null, custom: true, presets: D.S.presetIds || undefined,
         sizeIndex: M.sizeIndex, settings: { wilderness: true, jungleDeveloped: false }
       });
       M.previewMs = performance.now() - started;
@@ -480,6 +480,12 @@
     const pieceSlot = pv.pieces.map(piece => layer !== "wild" ? slotOf(keyOfPiece(piece, layer)) : -1);
     // 预演按块给了归属(zoneHolder："p:国编号"、"c:独立的城"、"f" 补空小国)和挂的法理(zoneRegion)的，照块上色，比整片取多数准
     const byZone = Array.isArray(pv.zoneHolder) && Array.isArray(pv.zoneRegion) && layer !== "wild";
+    // 法理与所归的城不同的地块(zoneLandTitle)照法理上色
+    const titleSlots = new Map(), byTitle = Array.isArray(pv.zoneLandTitle) && ["kingdom", "empire", "tianxia"].includes(layer);
+    const titleSlot = id => {
+      if (!titleSlots.has(id)) titleSlots.set(id, slotOf(keyOfRegion(id, layer)));
+      return titleSlots.get(id);
+    };
     const wildSlots = new Map();
     const wildSlot = zone => {
       const holder = pv.zoneHolder[zone], region = pv.zoneRegion[zone];
@@ -505,7 +511,7 @@
         label[zone] = (slot + 1) | ((slot >= 0 ? 1 : filler ? 3 : 2) << 20);
       } else {
         const seat = pv.zoneOwner[zone];
-        if (seat >= 0) label[zone] = seatSlot[seat] + 1;
+        if (seat >= 0) label[zone] = (byTitle && pv.zoneLandTitle[zone] ? titleSlot(pv.zoneLandTitle[zone]) : seatSlot[seat]) + 1;
         else if (seat === -2) label[zone] = 3 << 20;
       }
     }

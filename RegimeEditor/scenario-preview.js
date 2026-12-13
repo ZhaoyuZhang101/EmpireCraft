@@ -1,4 +1,4 @@
-// 剧本编辑器(网页版)的开局预演与无人区预测：游戏里 Scripts/GeneralSystems/WorldMap/ScenarioWilderness.cs 的移植，
+// 剧本编辑器(网页版)的开局预演与无人区预测：游戏里 Scripts/GeneralSystems/WorldMap/ScenarioWilderness.cs(连同 ScenarioWilderness.TitleAreas.cs)的移植，
 // 连同它用到的 ScenarioPreviewRules(Spread、MarkWall)、ScenarioBrush.ZoneValue、ScenarioCells、WorldMapFrame.Bounds/IndexFor、
 // EarthTerrain.Frames/RiverTiles、WorldMapDevelopment(AreaAt、NearCity、ParseValue)、WorldMapWilderness.HistoricalOwner、
 // AdministrativeBoundaryRules、ScenarioEditing.ComputeOwners。规矩、门槛常量、先后顺序都照那边，改了那边这里也要改。
@@ -981,7 +981,79 @@
       }
     }
 
-    // ======== 九、归属(Own)：刷的地块 → 史实归属 → 最先走到的城的王国法理 → 周边同属一国
+    // ======== 八之二、历史范围与法理范围(BoundaryOwners、PlanTitles)：无人区的归属、预览都用
+    const drawn = new Int32Array(n).fill(-1);
+    let membersOf = null, plan = null;
+    if (!exact && seatCount > 0) {
+      // 这国某行政区(-1 京畿)放得下的城(MembersOf；ScenarioEditing.DivisionOf：都城、不在任何行政区的为 -1)
+      const membersBy = new Map();
+      for (const city of cities) {
+        if (!city || city.id === undefined || city.id === null || !seatOf.has(city.id)) continue;
+        const polity = ownerOf(city);
+        if (!polity) continue;
+        let division = -1;
+        if (Array.isArray(polity.divisions) && city.id && polity.cap !== city.id)
+          for (let d = 0; d < polity.divisions.length; d++)
+            if (polity.divisions[d] && Array.isArray(polity.divisions[d].cities) && polity.divisions[d].cities.includes(city.id)) {
+              division = d;
+              break;
+            }
+        let byDivision = membersBy.get(polity);
+        if (!byDivision) membersBy.set(polity, byDivision = new Map());
+        let list = byDivision.get(division);
+        if (!list) byDivision.set(division, list = []);
+        list.push(seatOf.get(city.id));
+      }
+      const NO_SEATS = [];
+      membersOf = (polity, division) => {
+        const byDivision = membersBy.get(polity);
+        return byDivision && byDivision.get(division) || NO_SEATS;
+      };
+
+      // 历史范围(BoundaryOwners，同 WorldMapScenario.PaintAdministrativeDefaults)：刷的、城心之外的地按范围归本行政区最近的城。
+      // 范围取行政区自己写的 boundary，没有就查行政辖境表(input.boundaries，同 WorldMapAdministrativeBoundaries.For：
+      // 本剧本编号、年份、国、行政区名对得上的；没有再按所本的预设编号查)
+            const boundaryTable = Array.isArray(input.boundaries) ? input.boundaries : [];
+      const eraId = String(era.id || "");
+      const lookup = (id, polityId, name) => boundaryTable.filter(item => item && item.era === id && item.year === year &&
+        item.polity === polityId && (item.division || "") === name && Array.isArray(item.polygons) && item.polygons.length > 0);
+      for (const polity of polities) {
+        const divisions = Array.isArray(polity.divisions) ? polity.divisions : [];
+        for (let division = -1; division < divisions.length; division++) {
+          const data = division >= 0 ? divisions[division] || null : null;
+          const name = data === null ? "_core" : String(data.name || "").split("|")[0];
+          let polygons = [];
+          const custom = data === null ? polity.boundary : data.boundary;
+          if (custom) polygons = custom;
+          else if (boundaryTable.length > 0) {
+            let found = lookup(eraId, polity.id, name);
+            if (found.length === 0 && table && table !== eraId) found = lookup(table, polity.id, name);
+            for (const item of found) polygons = polygons.concat(item.polygons);
+          }
+          const box = polygonBounds(polygons);
+          if (!box) continue;
+          const members = membersOf(polity, division);
+          if (members.length === 0) continue;
+          const x0 = Math.max(0, Math.floor(F(F(box.west - west) / zoneDegrees))), x1 = Math.min(zw - 1, Math.ceil(F(F(box.east - west) / zoneDegrees)));
+          const y0 = Math.max(0, Math.floor(F(F(box.south - bottom) / zoneDegrees))), y1 = Math.min(zh - 1, Math.ceil(F(F(box.north - bottom) / zoneDegrees)));
+          for (let zy = y0; zy <= y1; zy++)
+            for (let zx = x0; zx <= x1; zx++) {
+              const z = zy * zw + zx;
+              if (drawn[z] >= 0 || landCount[z] < 16) continue;
+              if (!polygonsContain(polygons, lon4[zx], lat4[zy])) continue;
+              drawn[z] = nearestSeat(members, zx * 8 + 4, zy * 8 + 4);
+            }
+        }
+      }
+      plan = titlePlan({
+        era, polities, eraId: input.custom ? null : eraId, seatNames: input.seatNames, ownerOf, sizeIndex, regionList: input.titleAreas,
+        ownWorld: imported !== null || era.map != null || Array.isArray(era.cities) && (era.cities.length > 0 || era.own_cities === true),
+        cities, seats, seatCity, seatTileX, seatTileY, seatZone, frame, size,
+        zw, zh, n, west, bottom, zoneDegrees, landCount, cost, region, alpineSide, acrossRim
+      });
+    }
+
+    // ======== 九、归属(Own)：刷的地块 → 法理范围 → 史实归属 → 最先走到的城的王国法理 → 周边同属一国
     const cityById = new Map();
     for (const city of cities)
       if (city && city.id !== undefined && city.id !== null && !cityById.has(city.id)) cityById.set(city.id, city);
@@ -1082,15 +1154,25 @@
             source = S_PAINT;
           }
         }
-        if (source === S_NONE && history !== null && history[z] !== null) {
-          const historical = history[z], capital = capitalOf(historical);
-          if (capital) {
-            let local = titleSeat(historyRegion[z]);
-            if (!local || ownerKey(local) !== "p:" + historical || holderOfCity(local) !== "p:" + historical) local = capital;
-            title = local.r;
-            holder = holderOfCity(local);
-            source = S_HISTORY;
+        const historical = source === S_NONE && history !== null ? history[z] : null, capital = capitalOf(historical);
+        // 法理范围：刷的、时代文件写明地区的在前，与史实归属的国家不合的照史实
+        if (source === S_NONE && plan !== null && (!capital || historyRegion[z] === null)) {
+          const before = drawn[z] >= 0 ? plan.units[drawn[z]].owner : capital ? "p:" + historical
+            : label[z] >= 0 ? plan.units[label[z]].owner : null;
+          const wild = plan.wildTitle(z, before);
+          if (wild !== null && (!capital || wild.owner === "p:" + historical)) {
+            title = wild.region;
+            // 挨着补空小国、那国又没写明据有这个地区的，归补的小国
+            holder = label[z] === FILLER && before === null && !wild.claimed ? "f" : wild.owner;
+            source = S_NEAR;
           }
+        }
+        if (source === S_NONE && capital) {
+          let local = titleSeat(historyRegion[z]);
+          if (!local || ownerKey(local) !== "p:" + historical || holderOfCity(local) !== "p:" + historical) local = capital;
+          title = local.r;
+          holder = holderOfCity(local);
+          source = S_HISTORY;
         }
         if (source === S_NONE && label[z] !== -1) {
           const near = seatCityAt(label[z]);
@@ -1112,6 +1194,7 @@
     // ======== 十、预览(Preview)：各块地开局归哪座城。先后同开局(WorldMapScenario.SpreadTerritory)：城心；刷的地块；
     // 历史范围；州府治所；再一起按地形代价往外铺(不进无人区、不过长城)。照原图分地的不往外铺
     const zoneOwner = new Int32Array(n).fill(UNCLAIMED), zonePainted = new Uint8Array(n);
+    let zoneLandTitle = null;
     for (let i = 0; i < seatCount; i++)
       if (zoneOwner[seatZone[i]] < 0) zoneOwner[seatZone[i]] = i;
     const budget = new Int32Array(seatCount), cap = new Int32Array(seatCount);
@@ -1138,72 +1221,11 @@
     }
     // 一座城也没有的图开局也不补小国(补空要照着剧本的城取文化，见 WorldMapScenario.PlanFillers)
     if (!exact && seatCount > 0) {
-      // 这国某行政区(-1 京畿)放得下的城(MembersOf；ScenarioEditing.DivisionOf：都城、不在任何行政区的为 -1)
-      const membersBy = new Map();
-      for (const city of cities) {
-        if (!city || city.id === undefined || city.id === null || !seatOf.has(city.id)) continue;
-        const polity = ownerOf(city);
-        if (!polity) continue;
-        let division = -1;
-        if (Array.isArray(polity.divisions) && city.id && polity.cap !== city.id)
-          for (let d = 0; d < polity.divisions.length; d++)
-            if (polity.divisions[d] && Array.isArray(polity.divisions[d].cities) && polity.divisions[d].cities.includes(city.id)) {
-              division = d;
-              break;
-            }
-        let byDivision = membersBy.get(polity);
-        if (!byDivision) membersBy.set(polity, byDivision = new Map());
-        let list = byDivision.get(division);
-        if (!list) byDivision.set(division, list = []);
-        list.push(seatOf.get(city.id));
-      }
-      const NO_SEATS = [];
-      const membersOf = (polity, division) => {
-        const byDivision = membersBy.get(polity);
-        return byDivision && byDivision.get(division) || NO_SEATS;
-      };
-
-      // 历史范围(BoundaryOwners，同 WorldMapScenario.PaintAdministrativeDefaults)：刷的、城心之外的地按范围归本行政区最近的城。
-      // 范围取行政区自己写的 boundary，没有就查行政辖境表(input.boundaries，同 WorldMapAdministrativeBoundaries.For：
-      // 本剧本编号、年份、国、行政区名对得上的；没有再按所本的预设编号查)
-      const drawn = new Int32Array(n).fill(-1);
-      const boundaryTable = Array.isArray(input.boundaries) ? input.boundaries : [];
-      const eraId = String(era.id || "");
-      const lookup = (id, polityId, name) => boundaryTable.filter(item => item && item.era === id && item.year === year &&
-        item.polity === polityId && (item.division || "") === name && Array.isArray(item.polygons) && item.polygons.length > 0);
-      for (const polity of polities) {
-        const divisions = Array.isArray(polity.divisions) ? polity.divisions : [];
-        for (let division = -1; division < divisions.length; division++) {
-          const data = division >= 0 ? divisions[division] || null : null;
-          const name = data === null ? "_core" : String(data.name || "").split("|")[0];
-          let polygons = [];
-          const custom = data === null ? polity.boundary : data.boundary;
-          if (custom) polygons = custom;
-          else if (boundaryTable.length > 0) {
-            let found = lookup(eraId, polity.id, name);
-            if (found.length === 0 && table && table !== eraId) found = lookup(table, polity.id, name);
-            for (const item of found) polygons = polygons.concat(item.polygons);
-          }
-          const box = polygonBounds(polygons);
-          if (!box) continue;
-          const members = membersOf(polity, division);
-          if (members.length === 0) continue;
-          const x0 = Math.max(0, Math.floor(F(F(box.west - west) / zoneDegrees))), x1 = Math.min(zw - 1, Math.ceil(F(F(box.east - west) / zoneDegrees)));
-          const y0 = Math.max(0, Math.floor(F(F(box.south - bottom) / zoneDegrees))), y1 = Math.min(zh - 1, Math.ceil(F(F(box.north - bottom) / zoneDegrees)));
-          for (let zy = y0; zy <= y1; zy++)
-            for (let zx = x0; zx <= x1; zx++) {
-              const z = zy * zw + zx;
-              if (drawn[z] >= 0 || landCount[z] < 16) continue;
-              if (!polygonsContain(polygons, lon4[zx], lat4[zy])) continue;
-              drawn[z] = nearestSeat(members, zx * 8 + 4, zy * 8 + 4);
-            }
-        }
-      }
       for (let z = 0; z < n; z++)
         if (zoneOwner[z] < 0 && drawn[z] >= 0 && region[z] < 0) zoneOwner[z] = drawn[z];
 
       // 州府治所：和城一起往外铺，铺到的地归本行政区最近的城(同 AnchorTerritory)
-      const seatCities = [];
+      const seatCities = [], seatOwners = [];
       for (const polity of polities) {
         const divisions = Array.isArray(polity.divisions) ? polity.divisions : [];
         for (let division = -1; division < divisions.length; division++) {
@@ -1221,6 +1243,7 @@
             if (zoneOwner[z] >= 0 || region[z] >= 0 || cost[z] === 0) continue;
             zoneOwner[z] = seatCount + seatCities.length;
             seatCities.push(members);
+            seatOwners.push([polity, division]);
           }
         }
       }
@@ -1239,9 +1262,36 @@
       // 铺不到的高寒高原归走得到的最近的城(同 WorldMapZones.FillAll)，不补小国
       for (let z = 0; z < n; z++)
         if (zoneOwner[z] === FILLER && raw[z] === K_PLATEAU && reach[z] >= 0) zoneOwner[z] = reach[z];
-      for (let z = 0; z < n; z++)
-        if (zoneOwner[z] >= seatCount)
-          zoneOwner[z] = nearestSeat(seatCities[zoneOwner[z] - seatCount], z % zw * 8 + 4, ((z / zw) | 0) * 8 + 4);
+      // 治所分的地先归本行政区最近的城(连同治所立的城)，再对照法理范围归位
+      const fixedZones = new Uint8Array(n);
+      for (let z = 0; z < n; z++) {
+        fixedZones[z] = zonePainted[z] || drawn[z] >= 0 ? 1 : 0;
+        const holder = zoneOwner[z];
+        if (holder < 0) continue;
+        let polity = null, division = -1;
+        if (holder >= seatCount) [polity, division] = seatOwners[holder - seatCount];
+        else if (!fixedZones[z] && plan.units[holder].polity && plan.anchored.has(plan.units[holder].polity))
+          ({ polity, division } = plan.units[holder]);
+        if (!polity || holder < seatCount && seatZone[holder] === z) continue;
+        const tx = z % zw * 8 + 4, ty = ((z / zw) | 0) * 8 + 4, near = plan.nearestUnit(plan.unitsOf(polity, division), tx, ty);
+        zoneOwner[z] = near >= 0 ? near : nearestSeat(seatCities[holder - seatCount], tx, ty);
+      }
+      zoneLandTitle = new Array(n).fill(null);
+      plan.settleFillers(zoneOwner, zoneLandTitle);
+      plan.align(zoneOwner, fixedZones, zoneLandTitle);
+      // 治所立的城图上没有，记在本行政区最近的剧本城名下，法理照治所所在的地区
+      for (let z = 0; z < n; z++) {
+        if (zoneOwner[z] < 0) continue;
+        const unit = plan.units[zoneOwner[z]];
+        if (zoneOwner[z] >= seatCount) {
+          let members = membersOf(unit.polity, unit.division);
+          if (members.length === 0) members = membersOf(unit.polity, -1);
+          if (members.length === 0) members = plan.politySeats(unit.polity);
+          zoneOwner[z] = nearestSeat(members, z % zw * 8 + 4, ((z / zw) | 0) * 8 + 4);
+        }
+        const title = zoneLandTitle[z] === null ? unit.region : zoneLandTitle[z];
+        zoneLandTitle[z] = plan.units[zoneOwner[z]].region === title ? null : title;
+      }
     }
 
     // ======== 汇总成输出
@@ -1314,9 +1364,470 @@
       sources: SOURCES.slice(),
       zoneHolder,                // 无人区地块归谁("p:国编号"、"c:独立的城"、"f" 补空小国；没有、永久中立为 null)
       zoneRegion: zoneTitle,     // 无人区地块挂哪块王国法理(地区编号；没挂为 null)
-      zoneNeutral                // 无人区地块刷了永久中立
+      zoneNeutral,               // 无人区地块刷了永久中立
+      zoneLandTitle              // 有主的地块挂哪块王国法理，只记与所归的城不同的(地区编号；一样为 null)；照原图分地的整个为 null
     };
   }
+
+  // ---------------------------------------------------------------- 对照法理范围归位(ScenarioWilderness.TitleAreas.cs，开局见
+  // WorldMapScenario.AlignTitleAreas)：规矩写在那个文件头上，改了那边这里也要改
+
+  const SEAT_GUARD = 2, MIN_AREA_ZONES = 4, MIN_FILLER_ZONES = 8, AREA_MARGIN = 8;
+  const SEAT_MERGE = 0.3, SEAT_SEAT_MERGE = 0.12, SAME_NAME_DEGREES = 1;
+
+  // 法理范围的外框只算一遍(认表)
+  let areaTable = null, areaList = [];
+  function areaListOf(table) {
+    if (table === areaTable) return areaList;
+    areaTable = table;
+    areaList = [];
+    for (const area of Array.isArray(table) ? table : []) {
+      const box = area && area.region ? polygonBounds(area.polygons) : null;
+      if (box) areaList.push({ region: area.region, polygons: area.polygons, ...box });
+    }
+    return areaList;
+  }
+
+  // 这一点在哪个地区的范围里(WorldMapTitleAreas.At)；没有为 null
+  function titleAreaAt(areas, lon, lat) {
+    for (const area of areas)
+      if (lon >= area.west && lon <= area.east && lat >= area.south && lat <= area.north && polygonsContain(area.polygons, lon, lat)) return area.region;
+    return null;
+  }
+
+  // 一块地算哪个地区：中心照中心，落在海上、缝里的看四角与四边中点里最多的(WorldMapTitleAreas.Zone)
+  function titleAreaOf(areas, lon, lat, side) {
+    const center = titleAreaAt(areas, lon, lat);
+    if (center !== null) return center;
+    const votes = new Map(), step = F(side * F(0.4));
+    let best = null;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const found = dx === 0 && dy === 0 ? null : titleAreaAt(areas, F(lon + F(dx * step)), F(lat + F(dy * step)));
+        if (found === null) continue;
+        votes.set(found, (votes.get(found) || 0) + 1);
+        if (best === null || votes.get(found) > votes.get(best)) best = found;
+      }
+    return best;
+  }
+
+  // 各块地落在哪个地区：只看范围表和网格，多边形判断慢，留着
+  let zoneAreasKey = "", zoneAreasTable = null, zoneAreas = null;
+  function zoneAreasOf(c) {
+    const key = [c.west, c.bottom, c.zoneDegrees, c.zw, c.zh].join("|"), areas = areaListOf(c.regionList);
+    // 陆地多少随地形改，够格的(陆地 6 格以上)到用时再看
+    if (zoneAreas === null || zoneAreasKey !== key || zoneAreasTable !== areas) {
+      zoneAreas = new Array(c.n).fill(undefined);
+      zoneAreasKey = key;
+      zoneAreasTable = areas;
+    }
+    const tile = F(c.zoneDegrees / 8), result = new Array(c.n).fill(null);
+    for (let z = 0; z < c.n; z++) {
+      if (c.landCount[z] < 6) continue;
+      if (zoneAreas[z] === undefined)
+        zoneAreas[z] = titleAreaOf(areas, F(c.west + F((z % c.zw * 8 + 4) * tile)), F(c.bottom + F((((z / c.zw) | 0) * 8 + 4) * tile)), c.zoneDegrees);
+      result[z] = zoneAreas[z];
+    }
+    return result;
+  }
+
+  // 州府治所的名字(WorldMapData.SeatName)：本时代没有就在各时代里找；没有为 null
+  function seatName(names, eraId, lon, lat) {
+    if (!names || typeof names !== "object") return null;
+    const key = lon.toFixed(2) + "," + lat.toFixed(2), has = table => table && typeof table === "object" && Array.isArray(table[key]);
+    const table = eraId && has(names[eraId]) ? names[eraId] : Object.values(names).find(has);
+    const name = table ? table[key][0] : null;
+    return name && String(name).trim() ? name : null;
+  }
+
+  // 边墙(FrontierWalls.Build)：折线换成格坐标，端头离别的折线不到 4 格的接成一道
+  function wallLines(era, frame, west, bottom, tile) {
+    const at = point => cuts(frame, F(point[0]), F(point[1])) ? [-1000000, -1000000]
+      : [Math.floor(F(F(F(point[0]) - west) / tile)), Math.floor(F(F(F(point[1]) - bottom) / tile))];
+    const lines = (era.walls || []).map(wall => (wall && wall.pts || []).filter(point => point && point.length >= 2).map(at)).filter(line => line.length >= 2);
+    const parent = lines.map((_, i) => i);
+    const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const near = (point, line) => line.some((to, k) => k > 0 && segmentDistance(point, line[k - 1], to) < 4);
+    for (let i = 0; i < lines.length; i++)
+      for (let j = 0; j < lines.length; j++)
+        if (i !== j && (near(lines[i][0], lines[j]) || near(lines[i][lines[i].length - 1], lines[j]))) parent[find(i)] = find(j);
+    const groups = new Map();
+    lines.forEach((line, i) => {
+      const root = find(i);
+      let wall = groups.get(root);
+      if (!wall) groups.set(root, wall = { segments: [], minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+      for (let k = 1; k < line.length; k++) wall.segments.push([line[k - 1], line[k]]);
+      for (const [x, y] of line) {
+        wall.minX = Math.min(wall.minX, x); wall.maxX = Math.max(wall.maxX, x);
+        wall.minY = Math.min(wall.minY, y); wall.maxY = Math.max(wall.maxY, y);
+      }
+    });
+    return [...groups.values()];
+  }
+
+  function segmentDistance(p, a, b) {
+    const x = b[0] - a[0], y = b[1] - a[1], length = x * x + y * y;
+    const t = length <= 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / length));
+    return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t);
+  }
+
+  // 从 p 看 q 在墙后(FrontierWalls.Behind)：连线穿过某道墙奇数次，p 压着的那段不算
+  function behindWall(lines, p, q) {
+    const side = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const minX = Math.min(p[0], q[0]), maxX = Math.max(p[0], q[0]), minY = Math.min(p[1], q[1]), maxY = Math.max(p[1], q[1]);
+    for (const line of lines) {
+      if (maxX < line.minX || minX > line.maxX || maxY < line.minY || minY > line.maxY) continue;
+      let count = 0;
+      for (const [a, b] of line.segments) {
+        if (Math.max(a[0], b[0]) < minX || Math.min(a[0], b[0]) > maxX || Math.max(a[1], b[1]) < minY || Math.min(a[1], b[1]) > maxY) continue;
+        if (side(a, b, p) > 0 === side(a, b, q) > 0 || side(p, q, a) > 0 === side(p, q, b) > 0 || segmentDistance(p, a, b) < 2) continue;
+        count++;
+      }
+      if (count % 2 === 1) return true;
+    }
+    return false;
+  }
+
+  // 补空小国并进哪国(ScenarioFillerRules.Absorptions)：只挨着一家、那家是剧本里的国就并进去，并完再看一遍
+  function absorptions(neighbours) {
+    const result = new Map(), left = new Map([...neighbours].map(([key, set]) => [key, new Set(set)]));
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const filler of [...left.keys()]) {
+        const around = left.get(filler);
+        around.delete(filler);
+        if (around.size !== 1) continue;
+        const only = around.values().next().value;
+        if (left.has(only)) continue;
+        result.set(filler, only);
+        left.delete(filler);
+        for (const other of left.values()) if (other.delete(filler)) other.add(only);
+        changed = true;
+      }
+    }
+    return result;
+  }
+
+  // PlanTitles：units 为各座城(剧本的，下标同 seats；再是州府治所立的)
+  function titlePlan(c) {
+    const { era, zw, zh, n, cost, region: pieceOf } = c;
+    const tile = F(c.zoneDegrees / 8);
+    let area = c.ownWorld ? new Array(n).fill(null) : zoneAreasOf(c);
+    // 剧本自带法理写到的地区不对照；ground 为去掉之前的全份
+    const ground = area;
+    if (Array.isArray(era.titles) && era.titles.length > 0) {
+      const titled = new Set(era.titles.flatMap(title => title && title.cities || []));
+      const ids = new Set(c.cities.filter(city => city && titled.has(city.id)).map(city => city.r));
+      if (ids.size > 0) area = area.map(id => id !== null && ids.has(id) ? null : id);
+    }
+    const units = [], placed = [], own = new Map(), anchored = new Set();
+    for (let i = 0; i < c.seats.length; i++) {
+      const city = c.seatCity[i], polity = c.ownerOf(city);
+      let division = -1;
+      if (polity && Array.isArray(polity.divisions) && city.id && polity.cap !== city.id)
+        division = polity.divisions.findIndex(item => item && Array.isArray(item.cities) && item.cities.includes(city.id));
+      units.push({ x: c.seatTileX[i], y: c.seatTileY[i], zone: c.seatZone[i], region: city.r || "", polity,
+        owner: polity ? "p:" + polity.id : "c:" + city.id, division });
+      placed.push({ lon: F(city.x), lat: F(city.y), seat: false });
+      if (!polity) continue;
+      if (!own.has(polity)) own.set(polity, []);
+      own.get(polity).push(city);
+    }
+
+    // 州府治所开局立的城(AddSeatUnits，取舍同 WorldMapScenario.AddSeatCities)
+    const apart = (lonA, latA, lonB, latB) => {
+      const dx = F(F(lonA - lonB) * F(Math.cos(F(F(F(latA + latB) * 0.5) * DEG2RAD)))), dy = F(latA - latB);
+      return F(F(dx * dx) + F(dy * dy));
+    };
+    for (const polity of c.polities) {
+      const divisions = Array.isArray(polity.divisions) ? polity.divisions : [];
+      for (let division = -1; division < divisions.length; division++) {
+        const points = division < 0 ? polity.seats : divisions[division] ? divisions[division].seats : null, cities = own.get(polity);
+        if (!points || points.length === 0 || !cities) continue;
+        anchored.add(polity);
+        if (c.sizeIndex === 0) continue;
+        for (const point of points) {
+          if (!point || point.length < 2) continue;
+          const lon = F(point[0]), lat = F(point[1]), name = seatName(c.seatNames, c.eraId, lon, lat);
+          if (name === null) continue;
+          const tx = Math.floor(F(F(lon - c.west) / tile)), ty = Math.floor(F(F(lat - c.bottom) / tile));
+          if (tx < 4 || ty < 4 || tx >= zw * 8 - 4 || ty >= zh * 8 - 4) continue;
+          if (cities.some(city => city.zh === name && apart(F(city.x), F(city.y), lon, lat) < SAME_NAME_DEGREES)) continue;
+          const home = division >= 0 ? divisions[division].capital : null;
+          const capital = !!home && home.length >= 2 && apart(F(home[0]), F(home[1]), lon, lat) < 0.0004;
+          if (placed.some(city => {
+            const merge = city.seat || capital ? SEAT_SEAT_MERGE : SEAT_MERGE;
+            return apart(city.lon, city.lat, lon, lat) < merge * merge;
+          })) continue;
+          const zone = (ty >> 3) * zw + (tx >> 3);
+          let region = titleAreaAt(areaListOf(c.regionList), lon, lat);
+          if (region === null || area[zone] === null) {
+            let nearest = Infinity;
+            for (const city of cities) {
+              const distance = apart(F(city.x), F(city.y), lon, lat);
+              if (distance < nearest) { nearest = distance; region = city.r; }
+            }
+          }
+          units.push({ x: tx, y: ty, zone, region: region || "", polity, owner: "p:" + polity.id, division });
+          placed.push({ lon, lat, seat: true });
+        }
+      }
+    }
+
+    const cityById = new Map();
+    for (const city of c.cities) if (city && city.id && !cityById.has(city.id)) cityById.set(city.id, city);
+    // whole：全图分给剧本国(WorldMapEra.FullPartition)
+    const all = units.map((_, i) => i), byRegion = new Map(), whole = era.partition === true || (era.year | 0) >= 1800;
+    units.forEach((unit, i) => {
+      const polity = unit.polity, capital = polity ? cityById.get(polity.cap || "") : null;
+      unit.side = c.alpineSide[unit.zone];
+      unit.claimant = !!polity && Array.isArray(polity.r) && polity.r.includes(unit.region);
+      unit.home = !!polity && !polity.emp && !!capital && capital.r === unit.region;
+      if (!byRegion.has(unit.region)) byRegion.set(unit.region, []);
+      byRegion.get(unit.region).push(i);
+    });
+    const boxes = new Map();
+    for (let z = 0; z < n; z++) {
+      if (area[z] === null) continue;
+      const x = z % zw, y = (z / zw) | 0, box = boxes.get(area[z]);
+      if (!box) boxes.set(area[z], [x, y, x + 1, y + 1]);
+      else {
+        box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
+        box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1);
+      }
+    }
+    const lines = wallLines(era, c.frame, c.west, c.bottom, tile);
+    const walls = new Uint8Array(n);
+    for (const item of era.walls || []) markWall(item ? item.pts : null, c.west, c.bottom, c.zoneDegrees, zw, zh, walls);
+
+    const middleX = z => z % zw * 8 + 4, middleY = z => ((z / zw) | 0) * 8 + 4;
+    function nearestUnit(list, tx, ty, match) {
+      let best = -1, nearest = Infinity;
+      for (const index of list) {
+        const unit = units[index];
+        if (match && !match(unit)) continue;
+        const dx = unit.x - tx, dy = unit.y - ty, distance = dx * dx + dy * dy;
+        if (distance < nearest) { nearest = distance; best = index; }
+      }
+      return best;
+    }
+
+    // 这国某行政区的城(连同治所立的)；一座也没有的归京畿
+    const members = new Map();
+    function unitsOf(polity, division) {
+      if (!members.has(polity)) members.set(polity, new Map());
+      const table = members.get(polity);
+      if (!table.has(division)) {
+        const list = all.filter(i => units[i].polity === polity && units[i].division === division);
+        table.set(division, list.length === 0 && division >= 0 ? unitsOf(polity, -1) : list);
+      }
+      return table.get(division);
+    }
+
+    // 一块范围里各块地走得到的最近的城(units 的下标，走不到为负)
+    function nearestWithin(list, x0, y0, width, height) {
+      const count = width * height;
+      const owner = new Int32Array(count).fill(UNCLAIMED), price = new Int32Array(count), wild = new Int32Array(count), wall = new Uint8Array(count);
+      for (let i = 0; i < count; i++) {
+        const z = (((i / width) | 0) + y0) * zw + i % width + x0;
+        price[i] = cost[z];
+        wild[i] = pieceOf[z];
+        wall[i] = walls[z];
+      }
+      const budget = new Int32Array(units.length), cap = new Int32Array(units.length);
+      for (const index of list) {
+        budget[index] = (width + height) * MASSIF_COST;
+        cap[index] = INT_MAX;
+        const x = units[index].zone % zw - x0, y = ((units[index].zone / zw) | 0) - y0;
+        if (x >= 0 && y >= 0 && x < width && y < height && owner[y * width + x] < 0) owner[y * width + x] = index;
+      }
+      spread(width, height, owner, price, wild, wall, budget, cap);
+      return owner;
+    }
+
+    // 这块地归这个地区的哪座城(owner 为只看这一国的)；没有为 -1。byLand 为真先照陆路走得到的最近的
+    const reaches = new Map();
+    function pickUnit(region, owner, z, byLand) {
+      const key = region + "|" + (owner || "");
+      let reach = reaches.get(key);
+      if (!reach) {
+        const inside = byRegion.get(region) || [];
+        let list = owner ? inside.filter(i => units[i].owner === owner) : inside.filter(i => units[i].claimant);
+        // 归别国时，先给剧本写明据有这个地区的国家
+        if (!owner && list.length === 0) list = inside;
+        reaches.set(key, reach = { units: list, near: null });
+      }
+      if (reach.units.length === 0) return -1;
+      const side = c.alpineSide[z], tx = middleX(z), ty = middleY(z);
+      const walled = unit => lines.length > 0 && behindWall(lines, [unit.x, unit.y], [tx, ty]);
+      if (byLand) {
+        if (reach.near === null) {
+          const box = boxes.get(region);
+          reach.x0 = Math.max(0, box[0] - AREA_MARGIN);
+          reach.y0 = Math.max(0, box[1] - AREA_MARGIN);
+          reach.width = Math.min(zw, box[2] + AREA_MARGIN) - reach.x0;
+          reach.near = nearestWithin(reach.units, reach.x0, reach.y0, reach.width, Math.min(zh, box[3] + AREA_MARGIN) - reach.y0);
+        }
+        const near = reach.near[(((z / zw) | 0) - reach.y0) * reach.width + z % zw - reach.x0];
+        if (near >= 0 && !c.acrossRim(units[near].side, side) && !walled(units[near])) return near;
+      }
+      let best = nearestUnit(reach.units, tx, ty, unit => !c.acrossRim(unit.side, side) && !walled(unit));
+      if (best < 0) best = nearestUnit(reach.units, tx, ty, unit => !walled(unit));
+      return best >= 0 ? best : nearestUnit(reach.units, tx, ty, unit => unit.home);
+    }
+
+    // 写明据有这个地区的国家里离这块地最近的城；没有哪国写明为 -1
+    const claimants = new Map();
+    function claimantUnit(region, z) {
+      if (region === null) return -1;
+      if (!claimants.has(region)) claimants.set(region, all.filter(i => units[i].polity && Array.isArray(units[i].polity.r) && units[i].polity.r.includes(region)));
+      return nearestUnit(claimants.get(region), middleX(z), middleY(z));
+    }
+
+    // 补空小国：归哪国的改成那国的城，title 记它落在的地区
+    function settleFillers(owner, title) {
+      const nearest = nearestWithin(all, 0, 0, zw, zh);
+      const give = (z, unit) => {
+        owner[z] = unit;
+        if (area[z] !== null) title[z] = area[z];
+      };
+      for (let z = 0; z < n; z++) {
+        if (owner[z] !== FILLER) continue;
+        const near = nearest[z];
+        let unit = claimantUnit(area[z] !== null ? area[z] : near >= 0 ? units[near].region : null, z);
+        if (unit < 0 && whole) unit = near >= 0 ? near : nearestUnit(all, middleX(z), middleY(z));
+        if (unit >= 0) give(z, unit);
+      }
+      // 剩下的按连成的片看
+      const seen = new Uint8Array(n), pieces = [], neighbours = new Map();
+      for (let start = 0; start < n; start++) {
+        if (owner[start] !== FILLER || seen[start]) continue;
+        const zones = [start], around = new Set();
+        seen[start] = 1;
+        for (let k = 0; k < zones.length; k++) {
+          const x = zones[k] % zw, y = (zones[k] / zw) | 0;
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0 || x + dx < 0 || y + dy < 0 || x + dx >= zw || y + dy >= zh) continue;
+              const next = (y + dy) * zw + x + dx;
+              if (owner[next] >= 0) around.add(units[owner[next]].owner);
+              else if (dx * dy === 0 && owner[next] === FILLER && !seen[next]) {
+                seen[next] = 1;
+                zones.push(next);
+              }
+            }
+        }
+        if (zones.length >= MIN_FILLER_ZONES) neighbours.set("f:" + pieces.length, around);
+        pieces.push(zones);
+      }
+      const absorbed = absorptions(neighbours);
+      pieces.forEach((zones, i) => {
+        const small = zones.length < MIN_FILLER_ZONES, target = absorbed.get("f:" + i);
+        if (target === undefined && !small) return;
+        const list = small ? null : all.filter(k => units[k].owner === target);
+        for (const z of zones) {
+          const unit = small ? nearest[z] : nearestUnit(list, middleX(z), middleY(z));
+          if (unit < 0) continue;
+          if (small) owner[z] = unit;
+          else give(z, unit);
+        }
+      });
+    }
+
+    // AlignAreas：owner 为往外铺完的归属(units 的下标、FILLER、UNCLAIMED)；fixedZones 为历史范围分的、刷的
+    function align(owner, fixedZones, title) {
+      const seat = new Uint8Array(n), fillers = new Map(), empty = new Map(), filled = new Set();
+      for (const unit of units) seat[unit.zone] = 1;
+      for (let z = 0; z < n; z++) {
+        const region = area[z];
+        if (region === null || pieceOf[z] >= 0 || owner[z] === UNCLAIMED) continue;
+        if (owner[z] === FILLER) fillers.set(region, (fillers.get(region) || 0) + 1);
+        if (byRegion.has(region)) continue;
+        const tally = empty.get(region) || [0, 0];
+        tally[0]++;
+        if (owner[z] >= 0) tally[1]++;
+        empty.set(region, tally);
+      }
+      // 没有城的地区：开局补不补一座城
+      for (const [region, [zones, owned]] of empty)
+        if (owned === 0 || (fillers.get(region) || 0) >= MIN_FILLER_ZONES || zones >= MIN_AREA_ZONES && owned * 2 <= zones) filled.add(region);
+      for (let z = 0; z < n; z++) {
+        const holder = owner[z], region = area[z];
+        if (holder === UNCLAIMED || pieceOf[z] >= 0 || seat[z] || region === null) continue;
+        const current = holder >= 0 ? units[holder] : null;
+        if ((title[z] !== null ? title[z] : current ? current.region : null) === region) continue;
+        const settled = fixedZones[z] === 1 || current !== null && !!current.polity && anchored.has(current.polity);
+        const free = !settled && (current === null || Math.max(Math.abs((current.x >> 3) - z % zw), Math.abs((current.y >> 3) - ((z / zw) | 0))) > SEAT_GUARD);
+        if (!byRegion.has(region)) {
+          // 补的城落在哪国写明的地区里就归那国
+          if (!free || !filled.has(region)) continue;
+          const claimant = claimantUnit(region, z);
+          owner[z] = claimant >= 0 ? claimant : FILLER;
+          title[z] = claimant >= 0 ? region : null;
+          continue;
+        }
+        // 成片的空地补的小城就在这个地区里，照旧
+        if (current === null && (fillers.get(region) || 0) >= MIN_FILLER_ZONES) continue;
+        let target = current === null ? -1 : pickUnit(region, current.owner, z, true);
+        if (target < 0 && free) target = pickUnit(region, null, z, true);
+        if (target < 0) continue;
+        owner[z] = target;
+        title[z] = null;
+      }
+    }
+
+    // 范围外的陆地离哪块范围里的地最近(四邻走，走不到为 -1)
+    let outer = null;
+    function outerOf() {
+      if (outer !== null) return outer;
+      outer = new Int32Array(n).fill(-1);
+      const queue = [];
+      for (let z = 0; z < n; z++) if (ground[z] !== null) { outer[z] = z; queue.push(z); }
+      for (let head = 0; head < queue.length; head++) {
+        const z = queue[head], x = z % zw, y = (z / zw) | 0;
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DX4[d], ny = y + DY4[d];
+          if (nx < 0 || ny < 0 || nx >= zw || ny >= zh) continue;
+          const next = ny * zw + nx;
+          if (outer[next] >= 0 || c.landCount[next] === 0) continue;
+          outer[next] = outer[z];
+          queue.push(next);
+        }
+      }
+      return outer;
+    }
+
+    // 无人区照范围挂哪块法理、归谁(WildTitle)；范围外的、补不了城的为 null
+    let settledZones = null;
+    function wildTitle(z, before) {
+      // 范围外的(极北)随陆上最近的范围
+      if (ground[z] === null) {
+        // 近代没有补的小国，先看离得最近的城是哪国的
+        if (before === null && whole) before = units[nearestUnit(all, middleX(z), middleY(z))].owner;
+        if (outerOf()[z] >= 0) z = outerOf()[z];
+      }
+      // 剧本自带的法理图上仍按地区显示，这里照全份
+      const region = ground[z];
+      if (region === null) return null;
+      if (byRegion.has(region)) {
+        let index = before === null ? -1 : pickUnit(region, before, z, false);
+        if (index < 0) index = pickUnit(region, null, z, false);
+        return index < 0 ? null : { region, owner: units[index].owner, claimed: units[index].claimant };
+      }
+      if (settledZones === null) {
+        settledZones = new Map();
+        for (let i = 0; i < n; i++)
+          if (ground[i] !== null && pieceOf[i] < 0 && cost[i] !== 0) settledZones.set(ground[i], (settledZones.get(ground[i]) || 0) + 1);
+      }
+      if ((settledZones.get(region) || 0) < MIN_AREA_ZONES) return null;
+      const claimant = claimantUnit(region, z);
+      return { region, owner: claimant >= 0 ? units[claimant].owner : "f", claimed: claimant >= 0 };
+    }
+
+    const politySeats = polity => all.filter(i => i < c.seats.length && units[i].polity === polity);
+    return { units, anchored, nearestUnit, unitsOf, politySeats, settleFillers, align, wildTitle };
+  }
+
 
   // ScenarioWilderness.Sample 的数格子那一段：每格取最近的预览像素，数各块的水面、山地、丘陵与各类地面
   // (单拎成一个小函数：近三百万格，是最费时的一段，免得跟着 compute 整个函数一起被引擎退回慢速执行)

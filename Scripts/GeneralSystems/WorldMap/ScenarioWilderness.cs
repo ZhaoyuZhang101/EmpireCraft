@@ -31,13 +31,14 @@ namespace EmpireCraft.Scripts.GeneralSystems.WorldMap;
 //   · 高寒高原算国土(用户 2026-11-13，见 WildernessSystem 类头)：开局有城走得到的高原地块归城、不划无人区(见 PlateauReach)，
 //     城周围按远近铺、铺不到的归走得到的最近的城(同 WorldMapZones.FillAll)，不补小国；高原上一座城都没有的才连成高原无人区。
 //     外缘山脊进世界才铺，这里按高原格的多少粗分两边(见 AlpineSide)：城心在平地上的城不领高原面上的地，反过来也一样；
+//   · 地块再对照法理范围归位，无人区也照范围挂(见 ScenarioWilderness.TitleAreas)；
 //   · 只是预演：村镇厂区、立城时平出的河谷绿洲、补空小国的城都不知道，与开局划出来的会差几块。
 // 三段缓存：取样(地形、地图范围、大小档变了才重算；最大一档四万多块地、近三百万格，几十毫秒)；归类、连片、辖地与挂法理的走法
 // (再加城心、刷的开发度、上面两个设置变了才重算，照原图分地的剧本再加刷的地块归属，放城挪城只算这一段)；
 // 这两段刷地形、刷开发度、刷地块拖着时不算，停手后至多每 HeavySeconds 秒一次；
 // 归属(剧本一改就重算，只看无人区的地块，几毫秒)。在同一张 0.05° 网格上逐格取样时片数、块数与 Python 版一致；
 // 编辑器的预览是 0.1°，差百分之一上下的边角块。
-public static class ScenarioWilderness
+public static partial class ScenarioWilderness
 {
     // 预览一像素的地形(见 CellOf)：低两位为起伏(平地、山地山巅、丘陵、水面)，往上三位为地面(别的、冻土雪地、沙地荒漠、丛林、沼泽、
     // 草木平地——草地、稀树草原、桦林、枫林的高低两种，时代开发度能改回丛林沼泽的，同 WorldMapDevelopment.Vegetated；岩浆，归熔岩)
@@ -162,6 +163,8 @@ public static class ScenarioWilderness
         _checkedRevision = _ownedRevision = _boundaryRevision = int.MinValue;
         _boundaryOwners = null;
         _boundaryLayout = null;
+        _plan = null;
+        _landTitle = null;
         _seatsByDivision = null;
         _seatsLayout = null;
         Version++;
@@ -1030,6 +1033,9 @@ public static class ScenarioWilderness
             return capital;
         }
 
+        TitlePlan plan = PlanTitles(layout, era);
+        int[] drawn = plan == null ? null : BoundaryOwners(layout, era);
+
         IReadOnlyDictionary<int, string> paint = ScenarioEditing.LandCells;
         for (int r = 0; r < layout.Pieces.Count; r++)
         {
@@ -1071,7 +1077,24 @@ public static class ScenarioWilderness
                         source = Source.Paint;
                     }
                 }
-                if (source == Source.None && layout.History?[z] is string historical && CapitalOf(historical) is WorldMapCity capital)
+                string historical = source == Source.None ? layout.History?[z] : null;
+                WorldMapCity capital = CapitalOf(historical);
+                // 法理范围：刷的、时代文件写明地区的在前，与史实归属的国家不合的照史实
+                if (source == Source.None && plan != null && (capital == null || layout.HistoryRegion?[z] == null))
+                {
+                    int label = layout.Label[z];
+                    string before = drawn[z] >= 0 ? plan.Units[drawn[z]].Owner : capital != null ? "p:" + historical
+                        : label >= 0 ? plan.Units[label].Owner : null;
+                    if (WildTitle(plan, z, before, out string area, out string areaOwner, out bool claimed) &&
+                        (capital == null || areaOwner == "p:" + historical))
+                    {
+                        title = area;
+                        // 挨着补空小国、那国又没写明据有这个地区的，归补的小国
+                        holder = label == ScenarioPreviewRules.Filler && before == null && !claimed ? "f" : areaOwner;
+                        source = Source.Near;
+                    }
+                }
+                if (source == Source.None && capital != null)
                 {
                     WorldMapCity local = TitleSeat(layout.HistoryRegion?[z]);
                     if (local == null || OwnerKey(local) != "p:" + historical || HolderOfCity(local) != "p:" + historical)
@@ -1123,6 +1146,7 @@ public static class ScenarioWilderness
             owner[z] = ScenarioPreviewRules.Unclaimed;
             painted[z] = false;
         }
+        _landTitle = null;
         int seats = layout.Seats.Count;
         for (int i = 0; i < seats; i++)
             if (owner[layout.SeatZone[i]] < 0) owner[layout.SeatZone[i]] = i;
@@ -1173,6 +1197,7 @@ public static class ScenarioWilderness
             if (owner[z] < 0 && drawn[z] >= 0 && layout.Region[z] < 0) owner[z] = drawn[z];
         // 州府治所：和城一起往外铺，铺到的地归本行政区最近的城(同 AnchorTerritory)
         var seatCities = new List<List<int>>();
+        var seatOwners = new List<(WorldMapPolity, int)>();
         foreach (WorldMapPolity polity in era.polities)
             for (int division = -1; division < (polity.divisions?.Count ?? 0); division++)
             {
@@ -1188,6 +1213,7 @@ public static class ScenarioWilderness
                     if (z < 0 || owner[z] >= 0 || layout.Region[z] >= 0 || layout.Cost[z] == 0) continue;
                     owner[z] = seats + seatCities.Count;
                     seatCities.Add(members);
+                    seatOwners.Add((polity, division));
                 }
             }
         var allBudget = new int[seats + seatCities.Count];
@@ -1204,8 +1230,46 @@ public static class ScenarioWilderness
         for (int z = 0; z < n; z++)
             if (owner[z] == ScenarioPreviewRules.Filler && layout.Raw[z] == (byte)WildKind.Plateau && layout.Reach[z] >= 0)
                 owner[z] = layout.Reach[z];
+        TitlePlan plan = PlanTitles(layout, era);
+        if (plan == null)
+        {
+            for (int z = 0; z < n; z++)
+                if (owner[z] >= seats) owner[z] = NearestSeat(layout, seatCities[owner[z] - seats], z % layout.W * 8 + 4, z / layout.W * 8 + 4);
+            return true;
+        }
+        // 治所分的地先归本行政区最近的城(连同治所立的城)，再对照法理范围归位
+        var fixedZones = new bool[n];
         for (int z = 0; z < n; z++)
-            if (owner[z] >= seats) owner[z] = NearestSeat(layout, seatCities[owner[z] - seats], z % layout.W * 8 + 4, z / layout.W * 8 + 4);
+        {
+            fixedZones[z] = painted[z] || drawn[z] >= 0;
+            if (owner[z] < 0) continue;
+            WorldMapPolity polity = null;
+            int division = -1;
+            if (owner[z] >= seats) (polity, division) = seatOwners[owner[z] - seats];
+            else if (!fixedZones[z] && owner[z] >= 0 && plan.Units[owner[z]] is { Polity: not null } unit && plan.Anchored.Contains(unit.Polity))
+                (polity, division) = (unit.Polity, unit.Division);
+            if (polity == null || owner[z] < seats && layout.SeatZone[owner[z]] == z) continue;
+            int near = NearestUnit(plan, UnitsOf(plan, polity, division), z % layout.W * 8 + 4, z / layout.W * 8 + 4);
+            owner[z] = near >= 0 ? near : NearestSeat(layout, seatCities[owner[z] - seats], z % layout.W * 8 + 4, z / layout.W * 8 + 4);
+        }
+        var landTitle = new string[n];
+        SettleFillers(plan, owner, landTitle);
+        AlignAreas(plan, owner, fixedZones, landTitle);
+        // 治所立的城图上没有，记在本行政区最近的剧本城名下，法理照治所所在的地区
+        for (int z = 0; z < n; z++)
+        {
+            if (owner[z] < 0) continue;
+            Unit unit = plan.Units[owner[z]];
+            if (owner[z] >= seats)
+            {
+                List<int> members = MembersOf(layout, unit.Polity, unit.Division);
+                if (members.Count == 0) members = MembersOf(layout, unit.Polity, -1);
+                owner[z] = NearestSeat(layout, members.Count > 0 ? members : PolitySeats(plan, unit.Polity), z % layout.W * 8 + 4, z / layout.W * 8 + 4);
+            }
+            string region = landTitle[z] ?? unit.Region;
+            landTitle[z] = plan.Units[owner[z]].Region == region ? null : region;
+        }
+        _landTitle = landTitle;
         return true;
     }
 

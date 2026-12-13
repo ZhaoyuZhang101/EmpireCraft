@@ -2630,6 +2630,7 @@ public static class ScenarioEditorScreen
             seatSlot[s] = area == null ? -1 : SlotOf(slots, area);
         }
         var wildArea = new Dictionary<string, string>();
+        bool byTitle = _layer is Layer.Kingdom or Layer.Empire or Layer.Tianxia;
         for (int z = 0; z < zones; z++)
         {
             int owner = _zoneOwner[z];
@@ -2645,6 +2646,13 @@ public static class ScenarioEditorScreen
             {
                 _zoneSlot[z] = owner < seatSlot.Length ? seatSlot[owner] : -1;
                 _zoneClass[z] = owner;
+                // 法理与所归的城不同的(见 ScenarioWilderness.TitleAt)照法理上色
+                if (byTitle && ScenarioWilderness.TitleAt(z) is string title)
+                {
+                    string area = LandArea(title, wildArea);
+                    _zoneSlot[z] = area == null ? -1 : SlotOf(slots, area);
+                    _zoneClass[z] = WildClass - _zoneSlot[z];
+                }
             }
             else
             {
@@ -2761,7 +2769,11 @@ public static class ScenarioEditorScreen
     {
         bool byOwner = _layer is Layer.Realm or Layer.Division;
         string raw = byOwner ? ScenarioWilderness.OwnerOf(zone) : ScenarioWilderness.TitleOf(zone);
-        if (raw == null) return null;
+        return raw == null ? null : LandArea(raw, cache);
+    }
+
+    private static string LandArea(string raw, Dictionary<string, string> cache)
+    {
         if (cache.TryGetValue(raw, out string area)) return area;
         switch (_layer)
         {
