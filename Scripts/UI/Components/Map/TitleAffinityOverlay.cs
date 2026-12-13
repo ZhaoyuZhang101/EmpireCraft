@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 namespace EmpireCraft.Scripts.UI.Components;
 
 // 法理图层(按王国法理那几档)上的亲疏(用户 2026-12-13 "法理亲疏最好能在ui上体现出来, 特别是法理图层上")：
-// 鼠标在一块法理上停稳，相邻各块就按亲疏着色——越亲越暖、越疏越冷，首府处标亲疏的数(固定过的加红框)；别处压暗。
+// 鼠标在一块法理上停稳，相邻各块就按亲疏着色——越亲越暖、越疏越冷，首府处写明「亲疏」与数(固定过的加红框)；别处压暗。
 // 自家标重要度(见 TitleImportanceSystem)，同系各块(连它自己)里最重要的那块前面加星。
 // 着色是一块地一个像素的贴图，盖在图层色块上、铭牌下；停的法理换了才重画。数字画在地图浮层画布上，按屏幕像素定大小
 public static class TitleAffinityOverlay
@@ -123,7 +123,7 @@ public static class TitleAffinityOverlay
         foreach (Link link in Enumerable.Reverse(_links))
         {
             if (link.Title.isRekt() || At(link.Title) is not Vector2 at) continue;
-            Put(at - new Vector2(0f, Below), (link.Title == _lead ? "★" : "") + $"{link.Parts.total:0}", Tint(link.Parts.total),
+            Put(at - new Vector2(0f, Below), (link.Title == _lead ? "★" : "") + $"{NeoModLoader.General.LM.Get("title_affinity_short")} {link.Parts.total:0}", Tint(link.Parts.total),
                 link.Parts.pinned ? PinFrame : Ink, scale);
         }
         if (At(title) is Vector2 home)

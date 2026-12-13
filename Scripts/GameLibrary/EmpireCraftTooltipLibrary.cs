@@ -655,9 +655,13 @@ public static class EmpireCraftTooltipLibrary
             globallyLocked || title.data.culture_locked ? "#FFD34E" : "#AEB6C2", true);
         AddTooltipLine(pTooltip, "kingdom_title_capital", title.title_capital?.GetCityName(), "#CC6CE7", true);
         AddTooltipLine(pTooltip, "title_importance", $"{TitleImportanceSystem.Of(title):0}", "#FFD34E", true);
-        AddTooltipLine(pTooltip, "title_affinity_kin", string.Join(" / ", TitleAffinitySystem.Neighbours(title)
-            .Where(entry => entry.parts.total >= TitleImportanceSystem.Kin).Take(4)
-            .Select(entry => $"{entry.title.data.name} {entry.parts.total:0}")), "#E9A85B", true);
+        // 同系各块一行一块，亲疏与它自己的重要度分开写(用户 2026-12-14 把亲疏的数当成了重要度)
+        var kin = TitleAffinitySystem.Neighbours(title).Where(entry => entry.parts.total >= TitleImportanceSystem.Kin).Take(4).ToList();
+        if (kin.Count == 0) AddTooltipLine(pTooltip, "title_affinity_kin", null, "#E9A85B", true);
+        foreach (var entry in kin)
+            pTooltip.addLineText(string.Format(LM.Get("title_affinity_kin_line"), entry.title.data.name),
+                string.Format(LM.Get("title_affinity_kin_value"), entry.parts.total.ToString("0"), TitleImportanceSystem.Of(entry.title).ToString("0")),
+                "#E9A85B", false, false, 40);
 
         List<KingdomTitleHolderRelation> holders = KingdomTitleRelationResolver.ResolveCurrentHolders(title);
         AddTooltipLine(pTooltip, "kingdom_title_administrator",
