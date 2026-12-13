@@ -7,114 +7,116 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.EmpireLaw;
 using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 本人 · 概览(用户 2026-12-01 定，示意图 Tasks/ui-mockups/person-overview.png)：
-//   人物卡(头像、姓名、小标：在地图上/族谱在世不在地图上/已故，储君、名将名臣、科名；生卒 · 性别 · 籍贯 · 现居；
-//   右侧「原版人物窗口」「镜头跟随」只有地图上的人能点) → 主指标(名望(地图上的人带年入)、家资、所在、境况)
-//   → 才干 | 官爵 → 至亲 | 恩怨与刑狱。
+// 档案(参考稿 c01)：左边一张身份卡(大头像、官职、品级爵位、生卒、宗族派系籍贯居处、镜头跟随 / 原版人物窗口 / 谋划)，
+// 右边 才具 → 特质 → 志向，底下 仕途(近几件大事) 与 近亲。
 // 数据：地图上的人读实体；虚拟族人读人物表与族谱，官身读并回人口时留的精简官身(PersonExtras)；故人读人物表与族谱快照。
-// 取不到的写"—"或"无"。没有宗族的人也走这一页(左栏只有本人一组)。
+// 取不到的写"—"或不写。没有宗族的人也走这一页。
 public partial class SpecificClanWindow
 {
-    private const string Dash = "—", ProfilePurple = "#C9A7E8", BarTrack = "#1B1E17";
-    private const int ProfileTraitRows = 3, ProfileKinRows = 3;
-    private const float ProfileTraitTile = 16f, ProfileTraitGap = 2f;
-    // 四项才干：键(PersonView.Stat)与条色
-    private static readonly (string key, string hex)[] ProfileStats =
+    private const string Dash = "—";
+    private const int CareerMarks = 5;
+    // 四项才干：键(PersonView.Stat)、图标与条色
+    private static readonly (string key, string icon, Color32 color)[] ProfileStats =
     {
-        ("stewardship", WideKit.Gold), ("warfare", WideKit.Red), ("diplomacy", WideKit.Cyan), ("intelligence", ProfilePurple)
+        ("stewardship", "governance", ShellColors.Gold), ("warfare", "sword", ShellColors.Red),
+        ("diplomacy", "envoy", ShellColors.Cyan), ("intelligence", "bulb", ShellColors.Purple)
     };
     // 科名由高到低(同 ClanSystem 记的 educationLevel)
     private static readonly string[] ExamTraits = { "jingshi", "gongshi", "juren" };
 
-    // 宗族一组的页(没有宗族的人到不了)
-    private static bool IsClanPage(Page page) => page is Page.Overview or Page.Members or Page.Branches or Page.Chronicle or Page.Dynasties;
-
-    private void DrawProfile(AutoVertLayoutGroup page)
+    private void DrawProfile(Pane page)
     {
         PersonalClanIdentity person = _identity;
-        PersonView view = PersonView.Of(person);
-        DrawProfileHead(page, person, view);
-        DrawProfileKpis(page, person, view);
+        PersonView view = _view;
+        bool known = view.Alive || view.Record != null;
+        // 名望：地图上的人悬停看年入(RenownSystem.Income)；虚拟族人逐年衰减；故人是人物表记下的
+        string renownTip = view.Body != null ? string.Format(LM.Get("clan_profile_kpi_renown_income"), RenownSystem.Income(view.Body))
+            : view.Alive ? LM.Get("clan_profile_kpi_renown_decay") : LM.Get("clan_profile_kpi_renown");
+        (string state, Color32 tone) = !view.Alive ? (LM.Get("clan_person_dead"), ShellColors.Muted)
+            : EmpireLawSystem.IsImprisoned(person) ? (LM.Get("law_person_imprisoned_tag"), ShellColors.Orange)
+            : view.OnOffice ? (LM.Get("clan_profile_state_office"), ShellColors.Gold) : (LM.Get("clan_profile_state_idle"), ShellColors.Text);
+        var chips = new List<(string, bool, UnityEngine.Events.UnityAction)>();
+        foreach ((string text, string _) in ProfileTags(person, view)) chips.Add((text, true, null));
+        RealmShell.Head(page, chips.ToArray(),
+            ("temple", known ? view.Renown.ToString() : Dash, ShellColors.Gold, renownTip),
+            ("money_bag", known ? UIHelper.ShortCount(view.Money) : Dash, ShellColors.Green, LM.Get("clan_profile_kpi_money")),
+            ("hu", state, tone, LM.Get("clan_profile_kpi_state")));
 
-        float width = UIHelper.PageColumnWidth;
-        var top = page.BeginColumns(PageWidth);
-        bool known = view.Body != null || view.Record != null;
-        DrawProfileTalents(top.BeginColumnCard(width, LM.Get("clan_profile_card_talent"), WideKit.Gold,
-            view.Body != null ? LM.Get("clan_profile_source_body") : known ? LM.Get("clan_profile_source_record") : null,
-            "ui/icons/iconStewardship", "ui/icons/iconKingdom"), view, known);
-        DrawProfileOffice(top.BeginColumnCard(width, LM.Get("clan_profile_card_office"), WideKit.Gold,
-            view.Virtual ? LM.Get("clan_profile_office_note_virtual") : null, "ui/icons/iconKings"), person, view);
-
-        var bottom = page.BeginColumns(PageWidth);
-        DrawProfileKin(bottom.BeginColumnCard(width, LM.Get("clan_profile_card_kin"), WideKit.Gold,
-            LM.Get("clan_profile_kin_more"), "ui/icons/iconFamily"), person);
-        DrawProfileJustice(bottom.BeginColumnCard(width, LM.Get("clan_profile_card_ties"), WideKit.Gold, null,
-            "ui/icons/iconWorldLaws"), person);
+        DrawIdentityCard(page.Card(0f, Top, 390f, 424f), person, view);
+        DrawTalents(page.Card(398f, Top, 600f, 138f, LM.Get("clan_profile_card_talent"), "governance",
+            view.Body != null ? LM.Get("clan_profile_source_body") : view.Record != null ? LM.Get("clan_profile_source_record") : null), view);
+        DrawTraits(page.Card(398f, Top + 146f, 600f, 170f, LM.Get("clanw_traits"), "tablet"), person, view);
+        DrawAmbition(page.Card(398f, Top + 324f, 600f, 100f, LM.Get("clan_tie_ambition"), "flag"), person);
+        DrawCareer(page.Card(0f, Top + 432f, 590f, 252f, LM.Get("clanw_career"), "hu", Count(person.personal_history?.Count)), person);
+        DrawNearKin(page.Card(598f, Top + 432f, 400f, 252f, LM.Get("clan_profile_card_kin"), "phoenix"), person);
     }
 
-    // ───────── 人物卡 ─────────
-    private void DrawProfileHead(AutoVertLayoutGroup page, PersonalClanIdentity person, PersonView view)
+    // ───────── 身份卡 ─────────
+    private void DrawIdentityCard(Pane card, PersonalClanIdentity person, PersonView view)
     {
+        const float face = 124f, left = face + 14f;
+        float wide = card.W - left;
+        card.Avatar(view, 0f, 2f, face, ShellPeople.Faction(view, Realm));
+        string post = Post(person), peerage = ProfilePeerage(person, view);
+        // 官身：地图上的人看实体的扩展数据；虚拟族人看并回人口时留下的精简官身；故人没有(看族谱快照)
+        OfficeIdentity office = view.Body != null ? view.Body.GetOrCreate()?.officeIdentity
+            : view.Alive ? PersonExtras.Get(person.actor_id)?.officeIdentity : null;
+        string rank = ProfileRank(person, view.Body, office);
+        float y = 0f;
+        void Big(string text, float size, Color32 color, string title)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text == Dash) return;
+            card.Text(text, left, y, wide, size + 9f, color, size);
+            card.Hit(left, y, wide, size + 9f, null, title, text);
+            y += size + 9f;
+        }
+        Big(post, 20f, OnOffice(person) ? ShellColors.Gold : ShellColors.Text, LM.Get("clan_profile_post"));
+        Big(peerage, 18f, ShellColors.Purple, LM.Get("clan_profile_peerage"));
+        Big(rank, 15f, ShellColors.Text, LM.Get("clan_profile_rank"));
+        Big(Life(person), 14f, ShellColors.Muted, person.name);
+
+        float at = face + 12f, foot = card.H - 38f;
+        card.Fill(0f, at - 4f, card.W, 2f, ShellColors.Rule);
+        void Row(string icon, string label, string value, Color32 color, UnityEngine.Events.UnityAction action = null, string tip = null)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value == Dash || at + 28f > foot - 4f) return;
+            card.Line(0f, at, card.W, icon, label, value, color, tip ?? value, action);
+            at += 30f;
+        }
+        Row("gentry", LM.Get("clanw_clan"), _sc == null ? LM.Get("clan_person_no_clan")
+            : _sc.GetDisplayName() + " · " + string.Format(LM.Get("clan_generation"), GenerationOf(person)), ShellColors.Text,
+            _sc == null ? null : () => Go(Page.Overview), _standing.text);
+        string faction = ProfileFaction(person, view);
+        Row("banners", LM.Get("clan_profile_faction"), faction ?? LM.Get("label_none"), faction != null ? ShellColors.Purple : ShellColors.Muted);
+        ActorSex sex = view.Exists ? view.Sex : person.sex;
+        string gender = sex == ActorSex.Male ? LM.Get("empirecraft_actor_gender_male")
+            : sex == ActorSex.Female ? LM.Get("empirecraft_actor_gender_female") : null;
+        string native = string.IsNullOrWhiteSpace(person.birthplace) ? null : string.Format(LM.Get("clan_profile_native"), person.birthplace);
+        Row("houses", LM.Get("clanw_native"), string.Join(" · ", new[] { gender, native }.Where(part => !string.IsNullOrWhiteSpace(part))), ShellColors.Text);
+        City city = view.Alive ? view.City : null;
+        Row("city", LM.Get("clan_profile_kpi_city"), ProfilePlace(view, true), ShellColors.Cyan,
+            city?.data == null || city.isRekt() ? null : () => MetaType.City.getAsset().selectAndInspect(city));
+        string merit = ProfileMerit(person, view, office), performance = office != null ? Mathf.RoundToInt((float)office.TotalPerformance).ToString() : Dash;
+        if (merit != Dash || performance != Dash) Row("seal", LM.Get("clan_profile_merit"), $"{merit} · {performance}", ShellColors.Text);
+        Row("open_book", LM.Get("clan_profile_exam"), ExamName(person, view), ShellColors.Orange);
+
+        // 没有实体的人：镜头与原版窗口到不了，灰着
         Actor body = view.Body;
-        var card = page.BeginCard(PageWidth);
-        float inner = PageWidth - 12f;
-        const float avatar = 34f, height = 36f, gap = 5f;
-        string openLabel = LM.Get("clan_profile_open_unit"), followLabel = LM.Get("clan_profile_follow");
-        float actsWidth = Mathf.Ceil(Mathf.Max(UIHelper.EstimateTextWidth(openLabel, 6), UIHelper.EstimateTextWidth(followLabel, 6))) + 10f;
-        var row = card.BeginHoriGroup(new Vector2(inner, height), TextAnchor.MiddleLeft, (int)gap, new RectOffset(0, 0, 0, 0));
-        // 头像：地图上的人点了开原版人物窗口；没有实体的不跳(已经在他的概览页上)
-        row.AddIdentityAvatar(person, () => OpenUnit(body), avatar);
-
-        float textWidth = inner - avatar - actsWidth - gap * 2f;
-        var lines = row.BeginVertGroup(new Vector2(textWidth, height), pSpacing: 2, pAlignment: TextAnchor.MiddleLeft,
-            pPadding: new RectOffset(0, 0, 0, 0));
-        var head = lines.BeginHoriGroup(new Vector2(textWidth, 15f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        string name = string.IsNullOrWhiteSpace(person.name) ? view.Name : person.name;
-        float nameWidth = Mathf.Min(UIHelper.EstimateTextWidth(name ?? "", 11) + 4f, textWidth * 0.55f);
-        var nameText = head.AddTextIntoHoriLayout((name ?? "?").ColorString(view.Alive ? WideKit.Gold : WideKit.Soft), true,
-            TextAnchor.MiddleLeft, new Vector2(nameWidth, 15f));
-        nameText.UseFixedFontSize(11, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(nameText);
-        // 小标按要紧的先后放，放不下的跳过
-        float room = textWidth - nameWidth;
-        foreach ((string text, string hex) in ProfileTags(person, view))
-        {
-            float width = WideKit.TagWidth(text) + 3f;
-            if (width > room) continue;
-            room -= width;
-            head.AddTag(text, hex);
-        }
-        // 名将名臣、科名用特质格(悬停出原版说明)，放在小标后面
-        foreach (string trait in BadgeTraits(person, view))
-        {
-            float width = WideKit.InlineTraitTile + 3f;
-            if (width > room) break;
-            room -= width;
-            head.AddTraitTile(trait, WideKit.InlineTraitTile);
-        }
-        var detail = lines.AddTextIntoVertLayout(ProfileLine(person, view).ColorString(WideKit.Soft), true, TextAnchor.MiddleLeft,
-            new Vector2(textWidth, 10f));
-        detail.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(detail);
-
-        // 去处：只有地图上的人可点，没有实体的置灰
-        bool onMap = body != null;
-        var acts = row.BeginVertGroup(new Vector2(actsWidth, height), pSpacing: 3, pAlignment: TextAnchor.MiddleRight,
-            pPadding: new RectOffset(0, 0, 0, 0));
-        acts.BeginHoriGroup(new Vector2(actsWidth, 13f), TextAnchor.MiddleRight, 0, new RectOffset(0, 0, 0, 0))
-            .AddPixelButton(openLabel, WideKit.ButtonTone.Plain, () => OpenUnit(body), onMap);
-        acts.BeginHoriGroup(new Vector2(actsWidth, 13f), TextAnchor.MiddleRight, 0, new RectOffset(0, 0, 0, 0))
-            .AddPixelButton(followLabel, WideKit.ButtonTone.Plain, () => FollowUnit(body), onMap);
+        bool onMap = OnMapNow(body);
+        float third = (card.W - 12f) / 3f;
+        card.Button(LM.Get("clan_profile_follow"), 0f, foot, third, 34f, () => FollowUnit(body), quiet: true, enabled: onMap, size: 15f);
+        card.Button(LM.Get("clanw_open_unit"), third + 6f, foot, third, 34f, () => OpenUnit(body), quiet: true, enabled: onMap,
+            title: LM.Get("clan_profile_open_unit"), size: 15f);
+        card.Button(LM.Get("scheme_page"), 2f * (third + 6f), foot, third, 34f, () => PeopleKit.Scheme(view), enabled: PeopleKit.CanScheme(view), size: 15f);
     }
 
     private static bool OnMapNow(Actor body) => body?.data != null && !body.isRekt() && body.isAlive();
@@ -132,18 +134,17 @@ public partial class SpecificClanWindow
         ScrollWindow.hideAllEvent();
     }
 
-    // 名字后的小标：在不在地图上(或已故)、储君、名将名臣、科名
+    // 页首的小标：在不在地图上(或已故)、储君
     private static List<(string text, string hex)> ProfileTags(PersonalClanIdentity person, PersonView view)
     {
-        var tags = new List<(string text, string hex)>();
-        Actor body = view.Body;
-        if (body != null) tags.Add((LM.Get("clan_profile_on_map"), WideKit.Green));
-        else if (view.Alive) tags.Add((LM.Get("clan_profile_virtual"), WideKit.Cyan));
-        else tags.Add((LM.Get("clan_person_dead"), WideKit.Muted));
+        var tags = new List<(string text, string hex)>
+        {
+            view.Body != null ? (LM.Get("clan_profile_on_map"), WideKit.Green)
+                : view.Alive ? (LM.Get("clan_profile_virtual"), WideKit.Cyan) : (LM.Get("clan_person_dead"), WideKit.Muted)
+        };
         // 储君按人认：没有实体的虚拟储君也标(见 KingdomExtension.IsHeir)
         Kingdom realm = view.Kingdom;
-        if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person))
-            tags.Add((LM.Get("clan_profile_heir"), WideKit.Gold));
+        if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person)) tags.Add((LM.Get("clan_profile_heir"), WideKit.Gold));
         return tags;
     }
 
@@ -171,20 +172,6 @@ public partial class SpecificClanWindow
         return null;
     }
 
-    // 一行身份：生卒 · 性别 · 籍贯 · 现居某城(某国)
-    private static string ProfileLine(PersonalClanIdentity person, PersonView view)
-    {
-        var parts = new List<string> { Life(person) };
-        ActorSex sex = view.Exists ? view.Sex : person.sex;
-        if (sex == ActorSex.Male) parts.Add(LM.Get("empirecraft_actor_gender_male"));
-        else if (sex == ActorSex.Female) parts.Add(LM.Get("empirecraft_actor_gender_female"));
-        if (!string.IsNullOrWhiteSpace(person.birthplace))
-            parts.Add(string.Format(LM.Get("clan_profile_native"), person.birthplace));
-        string where = ProfilePlace(view, true);
-        if (where != null) parts.Add(string.Format(LM.Get("clan_profile_lives"), where));
-        return string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
-    }
-
     // 现在在哪座城(故人、城没了为空)；withKingdom 带上所属国
     private static string ProfilePlace(PersonView view, bool withKingdom)
     {
@@ -197,69 +184,104 @@ public partial class SpecificClanWindow
         return kingdom?.data != null && !kingdom.isRekt() ? $"{name}({kingdom.GetKingdomName()})" : name;
     }
 
-    // ───────── 主指标 ─────────
-    private void DrawProfileKpis(AutoVertLayoutGroup page, PersonalClanIdentity person, PersonView view)
+    // ───────── 才具、特质、志向 ─────────
+    private static void DrawTalents(Pane card, PersonView view)
     {
-        Actor body = view.Body;
-        // 名望：地图上的人带身份年入(RenownSystem.Income)；虚拟族人按并回人口时的名望逐年衰减；故人是人物表记下的
-        string renownLabel = body != null ? string.Format(LM.Get("clan_profile_kpi_renown_income"), RenownSystem.Income(body))
-            : view.Alive ? LM.Get("clan_profile_kpi_renown_decay") : LM.Get("clan_profile_kpi_renown");
-        bool recorded = view.Alive || view.Record != null;
-        string city = ProfilePlace(view, false);
-        (string state, string stateHex) = !view.Alive ? (LM.Get("clan_person_dead"), WideKit.Muted)
-            : EmpireLawSystem.IsImprisoned(person) ? (LM.Get("law_person_imprisoned_tag"), WideKit.Orange)
-            : view.OnOffice ? (LM.Get("clan_profile_state_office"), WideKit.Gold)
-            : (LM.Get("clan_profile_state_idle"), WideKit.Soft);
-        page.AddKpiRow(PageWidth,
-            (renownLabel, recorded ? view.Renown.ToString() : Dash, WideKit.Gold),
-            (LM.Get("clan_profile_kpi_money"), recorded ? UIHelper.ShortCount(view.Money) : Dash, WideKit.Green),
-            (LM.Get("clan_profile_kpi_city"), city ?? Dash, city != null ? WideKit.Cyan : WideKit.Muted),
-            (LM.Get("clan_profile_kpi_state"), state, stateHex));
-    }
-
-    // ───────── 才干 ─────────
-    private static void DrawProfileTalents(AutoVertLayoutGroup card, PersonView view, bool known)
-    {
-        float width = UIHelper.PageColumnWidth;
+        bool known = view.Body != null || view.Record != null;
         int[] values = ProfileStats.Select(stat => known ? view.Stat(stat.key) : 0).ToArray();
-        float max = Mathf.Max(30f, values.Max());
-        string[] labels = ProfileStats.Select(stat => LM.Get("clan_profile_stat_" + stat.key)).ToArray();
-        // 名称按最长的定宽，数值留 18，其余给条(AddBarRow：内宽 = 卡宽 - 12，行内左右边距 3、间距 3)
-        float labelWidth = Mathf.Clamp(labels.Max(label => UIHelper.EstimateTextWidth(label, 7)) + 2f, 20f, 50f);
-        float barWidth = width - 12f - 12f - labelWidth - 18f;
+        float max = Mathf.Max(30f, values.Max()), half = (card.W - 12f) / 2f;
         for (int i = 0; i < ProfileStats.Length; i++)
         {
-            string hex = ProfileStats[i].hex;
-            // index 取奇数：不垫隔行底，条子更清楚
-            card.AddBarRow(width, i * 2 + 1, labels[i], known ? values[i] / max : 0f, known ? values[i].ToString() : Dash,
-                known ? hex : WideKit.Muted, hex, BarTrack, null, labelWidth, barWidth);
+            (string key, string icon, Color32 color) = ProfileStats[i];
+            card.Meter(i % 2 * (half + 12f), 4f + i / 2 * 38f, half, icon, LM.Get("clan_profile_stat_" + key), known ? values[i] / max : 0f, color,
+                known ? values[i].ToString() : Dash, 46f, 34f);
         }
+    }
 
-        // 特质：原版特质格(图标、悬停说明照原版人物窗口；没有实体的照人物表的特质)，科名另在小标和官爵里写。一行摆满换行，至多三行
-        var traits = new List<string>();
+    // 名将名臣、科名排在前头，接着是原版特质
+    private static void DrawTraits(Pane card, PersonalClanIdentity person, PersonView view)
+    {
+        List<string> traits = BadgeTraits(person, view);
         foreach (string id in view.Traits())
         {
             ActorTrait asset = string.IsNullOrEmpty(id) ? null : AssetManager.traits?.get(id);
-            if (asset == null || asset.group_id == "EmpireExam" || traits.Contains(id)) continue;
-            traits.Add(id);
+            if (asset != null && asset.group_id != "EmpireExam" && !traits.Contains(id)) traits.Add(id);
         }
-        float inner = width - 12f;
-        int perRow = Mathf.Max(1, Mathf.FloorToInt((inner + ProfileTraitGap) / (ProfileTraitTile + ProfileTraitGap)));
-        for (int i = 0; i < traits.Count && i < perRow * ProfileTraitRows; i += perRow)
-        {
-            var line = card.BeginHoriGroup(new Vector2(inner, ProfileTraitTile + 2f), TextAnchor.MiddleLeft, (int)ProfileTraitGap,
-                new RectOffset(0, 0, 1, 1));
-            for (int j = i; j < i + perRow && j < traits.Count; j++) line.AddTraitTile(traits[j], ProfileTraitTile);
-        }
+        if (traits.Count == 0) card.Text(LM.Get("label_none"), 0f, 0f, card.W, card.H, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+        else card.Traits(traits, 0f, 4f, card.W, 50f, 2);
     }
 
-    private static string TraitName(ActorTrait asset)
+    private static void DrawAmbition(Pane card, PersonalClanIdentity person)
     {
-        string key = asset?.getLocaleID();
-        if (string.IsNullOrEmpty(key)) key = "trait_" + asset?.id;
-        return LM.Has(key) ? LM.Get(key) : null;
+        if (string.IsNullOrEmpty(person.ambition))
+        {
+            card.Text(LM.Get("label_none"), 0f, 0f, card.W, card.H, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+            return;
+        }
+        bool failed = !person.ambition_done && !person.is_alive;
+        card.Icon(person.ambition_done ? "flag" : failed ? "whiteflag" : "compass", 2f, (card.H - 36f) / 2f, 36f);
+        card.Text(LM.Get("ambition_" + person.ambition), 48f, 0f, card.W - 150f, card.H, ShellColors.Text, 17f);
+        string state = person.ambition_done ? LM.Get("clan_ambition_done") : failed ? LM.Get("clan_ambition_failed") : LM.Get("clanw_ambition_open");
+        card.Text(state, card.W - 100f, 0f, 100f, card.H, person.ambition_done ? ShellColors.Green : failed ? ShellColors.Muted : ShellColors.Gold, 15f,
+            TextAnchor.MiddleRight);
     }
 
+    // ───────── 仕途、近亲 ─────────
+    // 一条横轴，从出生到如今，最近几件大事各一格；点哪都去生平
+    private void DrawCareer(Pane card, PersonalClanIdentity person)
+    {
+        List<PersonalHistoryRecord> all = (person.personal_history ?? new List<PersonalHistoryRecord>())
+            .Where(record => record != null && !string.IsNullOrWhiteSpace(record.content)).OrderBy(record => record.timestamp).ToList();
+        List<PersonalHistoryRecord> major = all.Where(record => record.major || MajorEvents.Contains(record.event_key ?? "")).ToList();
+        List<PersonalHistoryRecord> shown = (major.Count >= CareerMarks ? major : all).ToList();
+        shown = shown.Skip(Mathf.Max(0, shown.Count - CareerMarks)).ToList();
+        if (shown.Count == 0)
+        {
+            card.Text(LM.Get("personal_history_empty"), 0f, 0f, card.W, card.H, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+            return;
+        }
+        float step = card.W / CareerMarks;
+        card.Fill(0f, 62f, card.W, 4f, ShellColors.Rule);
+        for (int i = 0; i < shown.Count; i++)
+        {
+            PersonalHistoryRecord record = shown[i];
+            (string _, string icon) = PeopleKit.EventLook(record.event_key);
+            float x = i * step, middle = x + step / 2f;
+            string year = HistoryDateFormatter.GetYear(record.timestamp, record.date);
+            card.Text(year, x, 0f, step, 22f, ShellColors.Gold, 14f, TextAnchor.MiddleCenter);
+            Pane spot = card.Cell(middle - 20f, 44f, 40f, 40f, i == shown.Count - 1);
+            spot.Icon(icon, 6f, 6f);
+            card.Text(PeopleKit.Fit(record.content, step - 8f, 13f, card.H - 94f), x + 4f, 92f, step - 8f, card.H - 94f, ShellColors.Text, 13f, TextAnchor.UpperCenter, true);
+            card.Hit(x, 0f, step, card.H, () => Go(Page.Biography), year + " " + HistoryDateFormatter.GetMonthDay(record.timestamp, record.date), record.content);
+        }
+    }
+
+    // 父、母、配偶，不足四格用子女补(长幼为序)；点人换成他
+    private void DrawNearKin(Pane card, PersonalClanIdentity person)
+    {
+        var kin = new List<(ClanRelation relation, PersonalClanIdentity other)>
+        {
+            (ClanRelation.FAT, SpecificClanManager.getPerson(person.father)),
+            (ClanRelation.MOM, SpecificClanManager.getPerson(person.mother)),
+            (ClanRelation.LOV, person.hasLover() ? SpecificClanManager.getPerson(person.lover.identity) : null)
+        };
+        kin.RemoveAll(item => item.other == null);
+        kin.AddRange(SpecificClanManager.getChildren(person).Select(item => (relation: item.Item1, other: item.Item2))
+            .Where(item => item.other != null && kin.All(known => known.other.id != item.other.id))
+            .OrderBy(item => Born(item.other)).ToList());
+        if (kin.Count == 0)
+        {
+            card.Text(LM.Get("label_none"), 0f, 0f, card.W, card.H, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+            return;
+        }
+        float width = (card.W - 6f) / 2f, height = (card.H - 6f - 30f) / 2f;
+        for (int i = 0; i < Mathf.Min(4, kin.Count); i++)
+            KinCell(card, i % 2 * (width + 6f), i / 2 * (height + 6f), width, height, kin[i].relation, kin[i].other);
+        card.Button(LM.Get("clanw_nav_relatives"), 0f, card.H - 26f, width, 26f, () => Go(Page.Relatives), quiet: true, size: 14f);
+        card.Button(LM.Get("clan_page_tree"), width + 6f, card.H - 26f, width, 26f, () => Go(Page.Tree), quiet: true, size: 14f);
+    }
+
+    // ───────── 官爵 ─────────
     // 科名：进士 > 贡士 > 举人。地图上的人看实体特质；没有实体的看人物表记的特质，再看族谱记下的
     private static string ExamName(PersonalClanIdentity person, PersonView view)
     {
@@ -270,35 +292,9 @@ public partial class SpecificClanWindow
                 : view.HasTrait(id) || (person.educationLevel ?? "").Contains("trait_" + id);
             if (!has) continue;
             ActorTrait asset = AssetManager.traits?.get(id);
-            return (asset != null ? TraitName(asset) : null) ?? (LM.Has("trait_" + id) ? LM.Get("trait_" + id) : id);
+            return asset != null ? PeopleKit.TraitName(id) : LM.Has("trait_" + id) ? LM.Get("trait_" + id) : id;
         }
         return null;
-    }
-
-    // ───────── 官爵 ─────────
-    private void DrawProfileOffice(AutoVertLayoutGroup card, PersonalClanIdentity person, PersonView view)
-    {
-        float width = UIHelper.PageColumnWidth;
-        Actor body = view.Body;
-        // 官身：地图上的人看实体的扩展数据；虚拟族人看并回人口时留下的精简官身；故人没有(看族谱快照)
-        OfficeIdentity office = body != null ? body.GetOrCreate()?.officeIdentity
-            : view.Alive ? PersonExtras.Get(person.actor_id)?.officeIdentity : null;
-        int index = 0;
-        card.AddValueRow(width, index++, LM.Get("clan_profile_post"), Post(person), OnOffice(person) ? WideKit.Gold : WideKit.Muted);
-        string rank = ProfileRank(person, body, office);
-        card.AddValueRow(width, index++, LM.Get("clan_profile_rank"), rank, rank == Dash ? WideKit.Muted : WideKit.Value);
-        string merit = ProfileMerit(person, view, office);
-        string performance = office != null ? Mathf.RoundToInt((float)office.TotalPerformance).ToString() : Dash;
-        card.AddValueRow(width, index++, LM.Get("clan_profile_merit"), $"{merit} · {performance}",
-            merit == Dash && performance == Dash ? WideKit.Muted : WideKit.Soft);
-        string exam = ExamName(person, view);
-        card.AddValueRow(width, index++, LM.Get("clan_profile_exam"), exam ?? Dash, exam != null ? WideKit.Orange : WideKit.Muted);
-        string peerage = ProfilePeerage(person, view);
-        card.AddValueRow(width, index++, LM.Get("clan_profile_peerage"), peerage ?? LM.Get("label_none"),
-            peerage != null ? WideKit.Gold : WideKit.Muted);
-        string faction = ProfileFaction(person, view);
-        card.AddValueRow(width, index, LM.Get("clan_profile_faction"), faction ?? LM.Get("label_none"),
-            faction != null ? ProfilePurple : WideKit.Muted);
     }
 
     // 品级：地图上的人按政体文明显示(OfficialRankSystem)；没有实体的用族谱记下的称谓，再不然按官身的档写"几级"
@@ -378,93 +374,5 @@ public partial class SpecificClanWindow
             return string.IsNullOrWhiteSpace(name) ? null : name;
         }
         return !view.Alive && !string.IsNullOrWhiteSpace(person.factionName) ? person.factionName : null;
-    }
-
-    // ───────── 至亲 ─────────
-    // 父、母、配偶，不足三行用子女补(长幼为序)；点人换成他，点卡去亲属页
-    private void DrawProfileKin(AutoVertLayoutGroup card, PersonalClanIdentity person)
-    {
-        float width = UIHelper.PageColumnWidth;
-        var kin = new List<(ClanRelation relation, PersonalClanIdentity other)>
-        {
-            (ClanRelation.FAT, SpecificClanManager.getPerson(person.father)),
-            (ClanRelation.MOM, SpecificClanManager.getPerson(person.mother)),
-            (ClanRelation.LOV, person.hasLover() ? SpecificClanManager.getPerson(person.lover.identity) : null)
-        };
-        kin.RemoveAll(item => item.other == null);
-        if (kin.Count < ProfileKinRows)
-            kin.AddRange(SpecificClanManager.getChildren(person)
-                .Select(item => (relation: item.Item1, other: item.Item2))
-                .Where(item => item.other != null && kin.All(known => known.other.id != item.other.id))
-                .OrderBy(item => Born(item.other)).Take(ProfileKinRows - kin.Count).ToList());
-        if (kin.Count == 0) card.AddParagraph(width, LM.Get("label_none"), 7, WideKit.Muted);
-        int index = 0;
-        foreach ((ClanRelation relation, PersonalClanIdentity other) in kin.Take(ProfileKinRows))
-            KinRow(card, width, index++, relation, other);
-        UIHelper.MakeClickable(card.gameObject, () => Go(Page.Relatives));
-    }
-
-    // 至亲一行：头像 + 称谓·姓名 | 官职；整行点了换成这个人
-    private void KinRow(AutoVertLayoutGroup card, float cardWidth, int index, ClanRelation relation, PersonalClanIdentity other)
-    {
-        float inner = cardWidth - 12f;
-        const float height = 26f, avatar = 24f;
-        var row = card.BeginHoriGroup(new Vector2(inner, height), TextAnchor.MiddleLeft, 3, new RectOffset(2, 2, 0, 0));
-        if (index % 2 == 0) UIHelper.AddInsetBackground(row, new Vector2(inner, height));
-        UnityAction focus = () => Focus(other);
-        row.AddIdentityAvatar(other, focus, avatar);
-        string post = Post(other);
-        float postWidth = Mathf.Min(UIHelper.EstimateTextWidth(post, 6) + 2f, (inner - avatar - 10f) * 0.45f);
-        float nameWidth = Mathf.Max(10f, inner - 4f - avatar - postWidth - 6f);
-        string tag = RelationTag(relation, other);
-        string text = (string.IsNullOrEmpty(tag) ? "" : tag.ColorString(WideKit.Muted) + " ") +
-                      (other.name ?? "?").ColorString(other.is_alive ? WideKit.Value : WideKit.Soft);
-        var name = row.AddTextIntoHoriLayout(text, true, TextAnchor.MiddleLeft, new Vector2(nameWidth, 12f));
-        name.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(name);
-        var postText = row.AddTextIntoHoriLayout(post.ColorString(OnOffice(other) ? WideKit.Gold : WideKit.Muted), true,
-            TextAnchor.MiddleRight, new Vector2(postWidth, 12f));
-        postText.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(postText);
-        UIHelper.MakeClickable(row.gameObject, focus);
-    }
-
-    // ───────── 恩怨与刑狱 ─────────
-    // 宿敌(点了换成他)、志向、前科(点了去生平列传看刑狱)、在押
-    private void DrawProfileJustice(AutoVertLayoutGroup card, PersonalClanIdentity person)
-    {
-        float width = UIHelper.PageColumnWidth;
-        int index = 0;
-        List<(PersonalTie tie, PersonalClanIdentity other)> rivals = (person.ties ?? new List<PersonalTie>())
-            .Where(tie => tie != null && tie.kind == PersonalTieSystem.Rival)
-            .Select(tie => (tie, other: SpecificClanManager.getPerson(tie.other)))
-            .Where(item => item.other != null).ToList();
-        if (rivals.Count > 0)
-        {
-            (PersonalTie tie, PersonalClanIdentity rival) = rivals[0];
-            string value = rival.name + (string.IsNullOrEmpty(tie.cause) ? "" : $"({LM.Get("tie_cause_" + tie.cause)})");
-            if (rivals.Count > 1) value += $" +{rivals.Count - 1}";
-            card.AddValueRow(width, index++, LM.Get("clan_tie_rival"), value, WideKit.Red, () => Focus(rival));
-        }
-        else card.AddValueRow(width, index++, LM.Get("clan_tie_rival"), Dash, WideKit.Muted);
-
-        if (string.IsNullOrEmpty(person.ambition))
-            card.AddValueRow(width, index++, LM.Get("clan_tie_ambition"), Dash, WideKit.Muted);
-        else
-            card.AddValueRow(width, index++, LM.Get("clan_tie_ambition"),
-                LM.Get("ambition_" + person.ambition) + (person.ambition_done ? " · " + LM.Get("clan_ambition_done")
-                    : person.is_alive ? "" : " · " + LM.Get("clan_ambition_failed")),
-                person.ambition_done ? WideKit.Green : person.is_alive ? WideKit.Gold : WideKit.Muted);
-
-        int convictions = EmpireLawSystem.GetConvictions(person).Count;
-        card.AddValueRow(width, index++, LM.Get("clan_profile_convictions"),
-            convictions > 0 ? string.Format(LM.Get("clan_profile_conviction_count"), convictions) : LM.Get("label_none"),
-            convictions > 0 ? WideKit.Orange : WideKit.Muted, convictions > 0 ? () => Go(Page.Biography) : null);
-
-        LawImprisonment prison = person.is_alive && EmpireLawSystem.IsImprisoned(person) ? person.law_imprisonment : null;
-        card.AddValueRow(width, index, LM.Get("law_person_imprisoned_tag"),
-            prison != null ? string.Format(LM.Get("clan_profile_prison_years"), Math.Max(1, prison.years - Date.getYearsSince(prison.since)))
-                : LM.Get("clan_profile_no"),
-            prison != null ? WideKit.Orange : WideKit.Muted, prison != null ? () => Go(Page.Biography) : null);
     }
 }

@@ -27,6 +27,14 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
 
         // 在图上某一格的位置叠一行字
         public void AddLabel(float x, float y, string text, Color color, int fontSize) => Labels.Add((x, y, text, color, fontSize));
+
+        // 在图上某一格插一面旗(宽按界面单位)
+        public readonly List<(float x, float y, Sprite sprite, float width)> Marks = new();
+
+        public void AddMark(float x, float y, Sprite sprite, float width)
+        {
+            if (sprite != null) Marks.Add((x, y, sprite, width));
+        }
     }
 
     // 放得最大时图上横着还有这么多格地；滚一格放大、缩小的倍数
@@ -146,8 +154,25 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
             if (label != null) Destroy(label);
         _labels.Clear();
         foreach ((float x, float y, string text, Color color, int fontSize) in frame.Labels) PutLabel(x, y, text, color, fontSize);
+        foreach ((float x, float y, Sprite sprite, float width) in frame.Marks) PutMark(x, y, sprite, width);
         _hoverX = _hoverY = -1;
         if (!string.IsNullOrEmpty(_viewKey)) Views[_viewKey] = _tiles;
+    }
+
+    private void PutMark(float x, float y, Sprite sprite, float width)
+    {
+        var mark = new GameObject("Mark", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var rect = (RectTransform)mark.transform;
+        rect.SetParent(_rect, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(width, width * 86f / 120f);
+        Rect area = _rect.rect;
+        rect.anchoredPosition = new Vector2(((x + 0.5f) / _frame.Width - 0.5f) * area.width, ((y + 0.5f) / _frame.Height - 0.5f) * area.height);
+        Image image = mark.GetComponent<Image>();
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        _labels.Add(mark);
     }
 
     // 叠一行字(描黑边，不挡点击)

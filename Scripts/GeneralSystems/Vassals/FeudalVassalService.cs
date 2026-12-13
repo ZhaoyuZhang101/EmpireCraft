@@ -282,6 +282,13 @@ public static class FeudalVassalService
     public static Kingdom FindAnnexTarget(Kingdom lord) => GetDirectVassals(lord)
         .FirstOrDefault(subject => CanAnnex(lord, subject));
 
+    // 这国眼下肯不肯和平臣服：接壤、好感够、国力不如、没有别的宗主(同 FindPeacefulSubmissionTarget 的条件)
+    public static bool WouldSubmit(Kingdom lord, Kingdom subject) =>
+        lord?.data != null && subject?.data != null && subject != lord && !subject.isRekt() && subject.HasRulerPerson() &&
+        GetOverlord(subject) == null && lord.IsNeighbourWith(subject) &&
+        (World.world?.diplomacy?.getOpinion(subject, lord)?.total ?? 0) >= 50 &&
+        GetWarPower(lord, false) > GetWarPower(subject, true) && CanBind(lord, subject);
+
     public static Kingdom FindPeacefulSubmissionTarget(Kingdom lord)
     {
         if (lord == null || World.world?.kingdoms == null) return null;

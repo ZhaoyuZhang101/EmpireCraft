@@ -29,3 +29,10 @@ public sealed class FlagEntry
     public string name = "", ideology = "";
     public int virtue, shift;
 }
+
+// 某年起有几座城(王国的历年城数，见 NationAnnals.YearlyMarks)
+public sealed class CityMark
+{
+    public double at;
+    public int n;
+}

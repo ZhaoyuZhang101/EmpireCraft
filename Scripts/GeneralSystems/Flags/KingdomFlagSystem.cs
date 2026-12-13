@@ -498,7 +498,14 @@ public static class KingdomFlagSystem
     // 这国眼下挂的旗；没有生成旗的(原始政体、部落、穿越政权)返回 null。Key 变了就是换了旗
     public static FlagPixels PixelsOf(Kingdom kingdom)
     {
-        if ((SpecOf(kingdom) ?? Fallen(kingdom)) is not FlagSpec spec) return null;
+        return (SpecOf(kingdom) ?? Fallen(kingdom)) is FlagSpec spec ? PixelsOf(spec) : null;
+    }
+
+    // 沿革里一面旗的(国史页按那时的旗色给各朝铺底)
+    public static FlagPixels PixelsOf(Data.FlagEntry entry) => entry == null || !EnsureKit() ? null : PixelsOf(SpecFrom(entry));
+
+    private static FlagPixels PixelsOf(FlagSpec spec)
+    {
         string key = spec.Key;
         if (PixelCache.TryGetValue(key, out FlagPixels hit)) return hit;
         if (PixelCache.Count > 600) PixelCache.Clear();

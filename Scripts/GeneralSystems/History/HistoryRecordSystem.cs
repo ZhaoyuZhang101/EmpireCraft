@@ -75,6 +75,7 @@ public static class HistoryRecordSystem
                 for (int i = recent.Count - 1; i >= 0 && i >= recent.Count - 8; i--)
                     if (recent[i]?.description == directContent) return;
             LogService.LogInfo(directContent);
+            string kind = WorldChronicle.KindOfCaller();
             if (vacancyPage != null)
             {
                 vacancyPage.descriptions.Add(new HistoryDescription
@@ -84,7 +85,8 @@ public static class HistoryRecordSystem
                     description = directContent,
                     timestamp = World.world.getCurWorldTime(),
                     actor_id = actorId,
-                    kingdom_id = kingdomId
+                    kingdom_id = kingdomId,
+                    kind = kind
                 });
                 return;
             }
@@ -112,7 +114,8 @@ public static class HistoryRecordSystem
                 description = directContent,
                 timestamp = World.world.getCurWorldTime(),
                 actor_id = actorId,
-                kingdom_id = kingdomId
+                kingdom_id = kingdomId,
+                kind = kind
             };
             if (prepend) empire.data.currentHistory.descriptions.Insert(0, description);
             else empire.data.currentHistory.descriptions.Add(description);
@@ -202,7 +205,8 @@ public static class HistoryRecordSystem
                     description = replacedText,
                     timestamp = World.world.getCurWorldTime(),
                     actor_id = actorId > 0 ? actorId : FindRecordActorId(empire, recordInfo),
-                    kingdom_id = kingdomId
+                    kingdom_id = kingdomId,
+                    kind = KindOf(type)
                 });
                 return;
             }
@@ -230,13 +234,25 @@ public static class HistoryRecordSystem
                 description = replacedText,
                 timestamp = World.world.getCurWorldTime(),
                 actor_id = actorId > 0 ? actorId : FindRecordActorId(empire, recordInfo),
-                kingdom_id = kingdomId
+                kingdom_id = kingdomId,
+                kind = KindOf(type)
             };
             if (prepend) empire.data.currentHistory.descriptions.Insert(0, description);
             else empire.data.currentHistory.descriptions.Add(description);
         }
     }
     
+    private static string KindOf(EmpireHistoryType type) => type switch
+    {
+        EmpireHistoryType.war_declared_history or EmpireHistoryType.war_ended_attacker_victory_history or
+            EmpireHistoryType.war_ended_defender_victory_history or EmpireHistoryType.war_ended_peace_history => WorldChronicle.War,
+        EmpireHistoryType.join_empire_history or EmpireHistoryType.join_taken_alliance_history or
+            EmpireHistoryType.leave_taken_alliance_history => WorldChronicle.Diplomacy,
+        EmpireHistoryType.change_capital_history or EmpireHistoryType.back_to_original_capital_history => WorldChronicle.Realm,
+        EmpireHistoryType.powerful_minister_history => WorldChronicle.Court,
+        _ => WorldChronicle.Throne
+    };
+
     // 皇位空缺时的史书页：先帝那一朝(已收进 history)；有在位皇帝或本朝页已开时为空
     private static EmpireCraftHistory VacancyPage(Empire empire)
     {
@@ -301,7 +317,8 @@ public static class HistoryRecordSystem
                 cities = empire.cities_list.Select(c => c.name).ToList(),
                 description = string.Format(LM.Get("accession_history_" + accession), emperor.Name),
                 timestamp = World.world.getCurWorldTime(),
-                actor_id = emperor.Id
+                actor_id = emperor.Id,
+                kind = WorldChronicle.Throne
             });
         if (carried != null) empire.data.currentHistory.descriptions.AddRange(carried);
         ReignRecordSystem.OnReignStart(empire);

@@ -7,9 +7,8 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Windows;
@@ -20,12 +19,11 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   · 改从(制度窗口左栏，神力)：点一个文化，国家当场整个改从此俗(见 RealmCultureSystem.Convert：国家文化、各城百姓与地名、
 //     君主宗室与在任官员、法理、政体与制度，不留旧制)；从帝国窗口进来的改整个帝国(核心连同全部成员国)，从王国窗口进来的只改这一国；
 //   · 整体转化(文化窗口)：点一个文化，原文化整个改从它(见 RealmCultureSystem.ConvertCulture)，原文化就此消亡。
-// 左栏写明是哪种、改的是谁、现在是什么文化；右栏三列文化卡(纹章、名、制度线、文明等级与先进度、本局几国)，整卡可点；选完回原窗口。
-public class InstitutionCultureWindow : WideScrollWindow<InstitutionCultureWindow>
+// 左栏写明改的是谁、现在是什么文化；右边各文化一张卡(纹章、名、文明等级与先进度、几国几城)，点了选定、回原窗口。
+public class InstitutionCultureWindow : ShellWindow<InstitutionCultureWindow>
 {
     public enum Mode { Browse, Convert, Culture }
 
-    private const int Columns = 3;
     private static Mode _mode;
     // 浏览：本国(帝国或王国)的政权；改从：要改的国家、是否连帝国全体
     private static InstitutionRealm _home;
@@ -34,14 +32,13 @@ public class InstitutionCultureWindow : WideScrollWindow<InstitutionCultureWindo
     // 浏览：正在看的文化(空 = 本国文化)；整体转化：要转的文化
     private static string _culture = "";
 
-    private List<string> _cultures = new();
-    private Dictionary<string, int> _realms = new(StringComparer.Ordinal);
+    private string _search = "";
 
     // 随制度窗口一起注册(见 InstitutionWindow.Init)；没注册上的话打开时补
     public static void Register()
     {
         if (Instance != null) return;
-        CreateAndInit(nameof(InstitutionCultureWindow), new Vector2(480f, 300f));
+        CreateAndInit(nameof(InstitutionCultureWindow), new Vector2(590f, 380f));
     }
 
     public static void OpenBrowse(InstitutionRealm home, string browsing)
@@ -132,19 +129,6 @@ public class InstitutionCultureWindow : WideScrollWindow<InstitutionCultureWindo
 
     #endregion
 
-    protected override void Prepare()
-    {
-        _cultures = Ordered();
-        _realms = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (Kingdom kingdom in World.world?.kingdoms ?? Enumerable.Empty<Kingdom>())
-        {
-            if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || (kingdom.cities?.Count ?? 0) == 0) continue;
-            string culture = CultureService.GetRealmCulture(kingdom);
-            if (!CultureService.IsValidCulture(culture)) continue;
-            _realms[culture] = (_realms.TryGetValue(culture, out int count) ? count : 0) + 1;
-        }
-    }
-
     // 卡片上标出的那个文化：浏览时是正在看的(没在浏览就是本国的)，改从时是现俗，整体转化时是要转的文化
     private static string Marked() => _mode switch
     {
@@ -162,100 +146,73 @@ public class InstitutionCultureWindow : WideScrollWindow<InstitutionCultureWindo
         return _wholeEmpire && empire?.data != null && !empire.isRekt() ? empire.GetEmpireName() : _kingdom.GetKingdomName();
     }
 
-    // ───────── 左栏 ─────────
-    protected override void DrawRail(AutoVertLayoutGroup rail)
+    protected override void OnOpen() => _search = "";
+
+    private static string Title() => LM.Get(_mode switch
+    {
+        Mode.Browse => "institution_culture_browse",
+        Mode.Convert => "institution_culture_convert",
+        _ => "culture_convert_all"
+    });
+
+    private static string Hint() => _mode switch
+    {
+        Mode.Browse => LM.Get("institution_culture_browse_hint"),
+        Mode.Convert => string.Format(LM.Get(_wholeEmpire ? "institution_culture_convert_tip_empire" : "institution_culture_convert_tip_kingdom"), TargetName()),
+        _ => string.Format(LM.Get("culture_convert_all_tip"), _culture.GetCultureTranslate())
+    };
+
+    protected override void DrawRail()
     {
         string marked = Marked();
-        string title = _mode switch
+        bool known = CultureService.IsValidCulture(marked);
+        var head = new RealmShell.RailHead
         {
-            Mode.Browse => LM.Get("institution_culture_browse"),
-            Mode.Convert => LM.Get("institution_culture_convert"),
-            _ => LM.Get("culture_convert_all")
+            Centered = true, Icon = known ? CultureIcons.Get(marked) : ShellArt.Icon("open_book"), Nation = known ? (Color32)marked.GetCultureColor() : ShellArt.DefaultNation,
+            Name = known ? marked.GetCultureTranslate() : LM.Get("label_none"),
+            Line = _mode switch { Mode.Browse => _home?.Name ?? "", Mode.Convert => TargetName(), _ => LM.Get("culture_convert_all_tag") },
+            Title = Title(), Facts = Hint(), Foot = new List<(Sprite, string, UnityEngine.Events.UnityAction, string)>()
         };
-        string subtitle = _mode switch
+        bool browsing = _mode == Mode.Browse && !string.IsNullOrEmpty(_culture) && !string.Equals(_culture, HomeCulture(), StringComparison.Ordinal);
+        if (browsing) head.Foot.Add((ShellArt.Icon("flag"), LM.Get("institution_culture_home"), () => Pick(""), null));
+        head.Foot.Add((ShellArt.Icon("bamboo"), LM.Get("shell_back"), Back, null));
+        Shell.DrawRail(head, "pick", new[]
         {
-            Mode.Browse => _home?.Name ?? "",
-            Mode.Convert => TargetName(),
-            _ => _culture.GetCultureTranslate()
-        };
-        rail.AddRailTitle(title, subtitle);
-
-        var card = rail.BeginRailCard();
-        float inner = UIHelper.RailWidth - 8f;
-        var now = card.BeginHoriGroup(new Vector2(inner, 14f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        if (CultureService.IsValidCulture(marked)) UIHelper.AddLayoutIcon(now.transform, CultureIcons.Get(marked), 12f);
-        string label = LM.Get(_mode switch
-        {
-            Mode.Browse => "institution_culture_now_viewing",
-            Mode.Convert => "institution_culture_now_custom",
-            _ => "culture_convert_all_from"
+            new RailNavItem
+            {
+                Id = "pick", Label = LM.Get("institution_culture_pick"), Icon = ShellArt.Icon(_mode == Mode.Browse ? "open_book" : "imperial_seal"), Open = () => Refresh()
+            }
         });
-        SimpleText nowText = now.AddTextIntoHoriLayout(label.ColorString(WideKit.Muted) +
-            (CultureService.IsValidCulture(marked) ? marked.GetCultureTranslate() : LM.Get("label_none")).ColorString(WideKit.Gold),
-            true, TextAnchor.MiddleLeft, new Vector2(inner - 15f, 13f));
-        nowText.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(nowText);
-        string hint = _mode switch
+    }
+
+    protected override void DrawPage(Pane page)
+    {
+        List<string> cultures = Ordered().Where(culture => _search == "" ||
+            culture.GetCultureTranslate().IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        float title = page.IconText(_mode == Mode.Browse ? "open_book" : "imperial_seal", Title(), 0f, 1f, ShellColors.Gold, 18f);
+        page.Hit(0f, 0f, title, 30f, null, Title(), Hint());
+        string count = string.Format(LM.Get("institution_culture_count"), cultures.Count);
+        float wide = Pane.TextWidth(count) + 4f;
+        page.Text(count, page.W - wide, 0f, wide, 30f, ShellColors.Muted, 16f, TextAnchor.MiddleRight);
+        page.Search(page.W - wide - 252f, 0f, 240f, _search, LM.Get("institution_culture_pick"), text =>
         {
-            Mode.Browse => LM.Get("institution_culture_browse_hint"),
-            Mode.Convert => string.Format(LM.Get(_wholeEmpire ? "institution_culture_convert_tip_empire"
-                : "institution_culture_convert_tip_kingdom"), TargetName()),
-            _ => string.Format(LM.Get("culture_convert_all_tip"), _culture.GetCultureTranslate())
-        };
-        // 说明按长短给高(英文、整体转化的长)
-        card.AddRailText(hint.ColorString("#9FB0B6"), 6, _mode switch { Mode.Browse => 54f, Mode.Convert => 70f, _ => 88f },
-            wrap: true);
-
-        bool browsing = _mode == Mode.Browse && !string.IsNullOrEmpty(_culture) &&
-                        !string.Equals(_culture, HomeCulture(), StringComparison.Ordinal);
-        if (browsing) rail.AddRailButton("institution_culture_home", LM.Get("institution_culture_home"), () => Pick(""));
-    }
-
-    // ───────── 右栏 ─────────
-    protected override void DrawPage(AutoVertLayoutGroup page)
-    {
-        page.AddPageHeader(PageWidth, LM.Get("institution_culture_pick"),
-            string.Format(LM.Get("institution_culture_count"), _cultures.Count));
-        string marked = Marked();
-        page.AddCardGrid(PageWidth, _cultures, Columns, (row, width, culture) => DrawCulture(row, width, culture, marked));
-    }
-
-    // 文化卡：纹章 + 名 / 制度线 / 文明等级 · 先进度 / 本局几国(标出本国、浏览中、现俗)
-    private void DrawCulture(AutoHoriLayoutGroup row, float width, string culture, string marked)
-    {
-        var card = row.BeginColumnCard(width);
-        float inner = width - 12f;
-        bool mark = string.Equals(culture, marked, StringComparison.Ordinal);
-        var head = card.BeginHoriGroup(new Vector2(inner, 14f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        UIHelper.AddLayoutIcon(head.transform, CultureIcons.Get(culture), 12f);
-        SimpleText name = head.AddTextIntoHoriLayout(culture.GetCultureTranslate().ColorString(mark ? WideKit.Gold : WideKit.Value),
-            true, TextAnchor.MiddleLeft, new Vector2(inner - 15f, 13f));
-        name.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(name);
-
-        InstitutionCultureRanking ranking = InstitutionSystem.GetCultureRanking(culture);
-        Line(card, inner, (LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(ranking.Line)) + LM.Get("institution_line_label"))
-            .ColorString(WideKit.Cyan));
-        Line(card, inner, $"{ranking.LevelName} · {LM.Get("institution_advancement")} {ranking.Advancement}".ColorString(WideKit.Soft));
-        int realms = _realms.TryGetValue(culture, out int count) ? count : 0;
-        string footer = (realms > 0
-            ? string.Format(LM.Get("institution_culture_realms"), realms)
-            : LM.Get("institution_culture_no_realm")).ColorString(WideKit.Muted);
-        if (mark) footer += "  " + LM.Get(_mode switch
+            _search = text;
+            Refresh();
+        });
+        const float top = 38f;
+        Pane card = page.Card(0f, top, page.W, page.H - top);
+        if (cultures.Count == 0)
+        {
+            card.Empty("open_book", LM.Get("label_none"));
+            return;
+        }
+        string tag = LM.Get(_mode switch
         {
             Mode.Browse => string.IsNullOrEmpty(_culture) ? "institution_culture_tag_home" : "institution_culture_tag_browsing",
             Mode.Convert => "institution_culture_tag_current",
             _ => "culture_convert_all_tag"
-        }).ColorString(WideKit.Orange);
-        Line(card, inner, footer);
-        UIHelper.MakeClickable(card.gameObject, () => Pick(culture));
-    }
-
-    private static void Line(AutoVertLayoutGroup card, float width, string text)
-    {
-        SimpleText line = card.AddTextIntoVertLayout(text, true, TextAnchor.MiddleLeft, new Vector2(width, 10f));
-        line.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(line);
+        });
+        CultureNav.Grid(card, cultures, Marked(), tag, Pick, "cultures:pick");
     }
 
     // ───────── 选定 ─────────

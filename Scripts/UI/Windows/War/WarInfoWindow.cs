@@ -6,801 +6,694 @@ using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
-using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
 using UnityEngine;
+using UnityEngine.Events;
 
-namespace EmpireCraft.Scripts.UI.Windows
+namespace EmpireCraft.Scripts.UI.Windows;
+
+// 战争窗口(参考稿 Tasks/ui-mockups/full/b07.png、b08.png)：原版战争链接、战争徽标、战争列表都打开这里(见 WarWindowRedirectPatch)。
+//   · 左栏：两面旗对摆、战争名、第几年；页目；底下是原版战争窗口；
+//   · 战局：两军(旗、君主、统帅、盟国、兵力之比)、战场图(攻红守蓝、目标城金斜纹)、对比、目标(目标城进度 / 门槛 / 改目标)；
+//   · 战线：交战的城与胜算、海战；兵力：参战各国与主力军团；战报：编年，按类筛；
+//   · 议和(WarInfoWindow.Peace.cs)：两国各自所求，点图取舍城池，成否看两国意愿；
+//   · 结算、战功(WarInfoWindow.Settlement.cs)：分出胜负后按战功点数分战果，三个月了结；点数价目
+public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
 {
-    // 战争窗口(用户 2026-10-27 定稿示意图 Tasks/ui-mockups/war-wide.png ①~④)：原版战争链接、战争徽标、战争列表都打开这里
-    // (见 WarWindowRedirectPatch)。
-    //   · 左栏：战争名、类型与标签(夺城、统一天下……)、宣战年与第几年、攻守双方主国、四页目、原版战争窗口；
-    //   · 概况：兵力、伤亡、失城、战局；战争目标(目标城逐座进度、主城池、拿到会怎样、门槛格、此刻议和会怎样、强制停战)；两军对比；
-    //   · 议和(11-10 定稿示意图 Tasks/ui-mockups/peace-table.png)：两国各出条件，可加可撤，每项折价，天平算两国肯不肯(见 PeaceTable)；
-    //   · 战线：这场仗双方交战的城(胜率、地形、城墙、登陆、本月推进)，海战；
-    //   · 双方：参战国(怎么卷进来的、城、兵；中途退出的、亡于此战的)，双方主力军团；
-    //   · 战报：宣战、参战退出、攻城失城、统帅阵亡、兵败、收场(见 WarChronicle)，按类筛。
-    //   · 结算、点数价目(12-08，见 WarInfoWindow.Settlement.cs)：分出胜负后按战功点数分战果，三个月了结。
-    public partial class WarInfoWindow : WideScrollWindow<WarInfoWindow>
+    public enum Page { Overview, Fronts, Sides, Chronicle, Peace, Settlement, Prices }
+
+    private const float Left = 586f, Gap = 8f;
+    private static readonly Color32 AttackTone = new(141, 53, 38, 255), DefendTone = new(63, 90, 134, 255), GoalTone = new(232, 188, 85, 255);
+    private static readonly Color32 AttackInk = HexOf(WarDisplay.AttackText), DefendInk = HexOf(WarDisplay.DefendText);
+
+    private static War _pending;
+    private static Page _pendingPage;
+    private War _war;
+    private Page _page;
+    private int _logKind = -1;
+    // 目标卡：0 目标城、1 门槛、2 改目标
+    private int _goalTab;
+
+    public Kingdom ShellRealm => WarDisplay.Alive(_war) && _war.main_attacker?.data != null ? _war.main_attacker : null;
+
+    public static void Open(War war, Page page = Page.Overview)
     {
-        // 议和页追加在末尾(左栏里排在概况之后)；结算、点数价目再往后
-        public enum Page { Overview, Fronts, Sides, Chronicle, Peace, Settlement, Prices }
+        if (!WarDisplay.Alive(war)) return;
+        _pending = war;
+        _pendingPage = page;
+        ScrollWindow.showWindow(nameof(WarInfoWindow));
+    }
 
-        private const int MaxTargets = 6, MaxBattles = 10, MaxCorps = 8, MaxParties = 10;
-        // 添加条件里列几座城(全部 / 只看城池)、意愿明细里每边列几项
-        private const int MaxPickCitiesAll = 6, MaxPickCities = 30, MaxTipItems = 4;
-        private const float ColumnWidth = UIHelper.PageColumnWidth;
-
-        private static War _pending;
-        private static Page _pendingPage;
-        private War _war;
-        private Page _page;
-        private int _logKind = -1;
-        // 议和页：正在给哪一方添加条件(-1 没开、0 守方出、1 攻方出)，按哪类筛
-        private int _peaceAdding = -1;
-        private int _peaceFilter;
-
-        public static void Open(War war, Page page = Page.Overview)
+    protected override void OnOpen()
+    {
+        RealmMiniMap.Invalidate();
+        if (_pending == null) return;
+        if (_pending != _war)
         {
-            if (!WarDisplay.Alive(war)) return;
-            _pending = war;
-            _pendingPage = page;
-            ScrollWindow.showWindow(nameof(WarInfoWindow));
+            _logKind = -1;
+            _goalTab = 0;
+            _peaceByAttacker = false;
+            _peaceKind = -1;
+            _willSide = -1;
+            _settleBuyer = -1L;
+            _settleFilter = 0;
+            _priceTab = 0;
         }
+        _war = _pending;
+        _page = _pendingPage;
+        _pending = null;
+    }
 
-        protected override void OnOpen()
+    private void Go(Page page)
+    {
+        _page = page;
+        Refresh();
+    }
+
+    private void Set(Action change)
+    {
+        change();
+        Refresh();
+    }
+
+    private static Color32 HexOf(string hex) => ColorUtility.TryParseHtmlString(hex, out Color color) ? (Color32)color : ShellColors.Text;
+    private static string N(int value) => value.ToString("#,0");
+    private static string Signed(int value) => value > 0 ? "+" + N(value) : N(value);
+    private static string Format(string key, params object[] parts) => string.Format(LM.Get(key), parts);
+    private static string NameOf(Kingdom kingdom) => kingdom?.data != null ? kingdom.GetKingdomName() : "—";
+    private static Sprite Banner(Kingdom kingdom) => kingdom?.data == null ? null : KingdomFlagSystem.FlagPicture(kingdom) ?? KingdomFlagSystem.VanillaBanner(kingdom);
+    private List<WarChronicleEntry> Log() => _war?.GetOrCreate().chronicle ?? new List<WarChronicleEntry>();
+
+    // ───────── 左栏 ─────────
+    protected override void DrawRail()
+    {
+        if (!WarDisplay.Alive(_war))
         {
-            if (_pending == null) return;
-            if (_pending != _war)
+            Shell.DrawRail(new RealmShell.RailHead
             {
-                _logKind = -1;
-                _peaceAdding = -1;
-                _peaceFilter = 0;
-                _settleBuyer = -1L;
-                _settleAdding = false;
-                _settleFilter = 0;
-            }
-            _war = _pending;
-            _page = _pendingPage;
-            _pending = null;
+                Centered = true, Icon = ShellArt.Icon("swords"), Nation = ShellArt.DefaultNation, Name = LM.Get("WarInfoWindow Title"), Line = ""
+            }, "", new List<RailNavItem>());
+            return;
         }
-
-        private void Go(Page page)
+        War war = _war;
+        string kinds = WarCatalog.Kind(war).ColorString(WarCatalog.Color(war)) + string.Concat(WarCatalog.Tags(war).Select(tag => " · " + tag));
+        string when = war.hasEnded() ? Format("war_rail_ended", war.getYearStarted(), war.getYearEnded()) : WarDisplay.Started(war);
+        var items = new List<RailNavItem>();
+        void Add(Page page, string icon, string key, string count = null) => items.Add(new RailNavItem
         {
-            _page = page;
-            Refresh(resetScroll: true);
-        }
-
-        private List<WarChronicleEntry> Log() => _war?.GetOrCreate().chronicle ?? new List<WarChronicleEntry>();
-
-        // ───────── 左栏 ─────────
-        protected override void DrawRail(AutoVertLayoutGroup rail)
+            Id = page.ToString(), Label = LM.Get(key), Icon = ShellArt.Icon(icon), Count = count, Open = () => Go(page)
+        });
+        Add(Page.Overview, "swords", "war_rail_state");
+        Add(Page.Fronts, "title", "war_page_fronts", WarDisplay.Battles(war).Count.ToString());
+        Add(Page.Sides, "helmet", "war_rail_forces", (WarDisplay.Side(war, true).Count + WarDisplay.Side(war, false).Count).ToString());
+        if (PeaceTable.Usable(war)) Add(Page.Peace, "whiteflag", "war_page_peace");
+        // 分出胜负、正在分战果的仗才有结算
+        if (WarSettlement.Find(war) is WarSettlementData settling) Add(Page.Settlement, "ding", "war_page_settlement", Math.Min(3, WarSettlement.Months(settling) + 1) + "/3");
+        Add(Page.Chronicle, "book", "war_page_chronicle", Log().Count.ToString());
+        Add(Page.Prices, "ingots", "war_rail_merit");
+        Shell.DrawRail(new RealmShell.RailHead
         {
-            if (!WarDisplay.Alive(_war))
-            {
-                rail.AddRailTitle(LM.Get("WarInfoWindow Title"));
-                return;
-            }
-            War war = _war;
-            float cardWidth = UIHelper.RailWidth + 4f;
-            var head = rail.BeginRailCard("FactionFrame_dominate");
-            head.AddRailText(war.data.name.ColorString(WideKit.Gold), 9, 24f);
-            string kinds = WarCatalog.Kind(war).ColorString(WarCatalog.Color(war));
-            foreach (string tag in WarCatalog.Tags(war)) kinds += " · " + tag.ColorString(WideKit.Cyan);
-            head.AddRailText(kinds, 7, 10f);
-            head.AddRailText((war.hasEnded()
-                ? string.Format(LM.Get("war_rail_ended"), war.getYearStarted(), war.getYearEnded())
-                : WarDisplay.Started(war)).ColorString(WideKit.Muted), 6, 9f);
+            Centered = true, Flag = Banner(war.main_attacker), Rival = Banner(war.main_defender),
+            Nation = ShellArt.Nation(war.main_attacker), Name = war.data.name, Line = war.hasEnded() ? WarDisplay.Standing(war).text : Format("war_year_n", war.getDuration() + 1),
+            Title = war.data.name, Facts = kinds + "\n" + when,
+            Foot = new List<(Sprite, string, UnityAction, string)> { (ShellArt.Icon("list"), LM.Get("war_foot_vanilla"), () => WarWindowRedirectPatch.OpenVanilla(war), LM.Get("war_open_vanilla")) }
+        }, _page.ToString(), items);
+    }
 
-            var sides = rail.BeginRailCard();
-            AddSide(sides, cardWidth, war.main_attacker, true, WarDisplay.Side(war, true).Count);
-            sides.AddRailText(LM.Get("war_rail_versus").ColorString(WideKit.Muted), 6, 9f);
-            AddSide(sides, cardWidth, war.main_defender, false, WarDisplay.Side(war, false).Count);
-
-            var menu = rail.BeginRailMenu(LM.Get("war_rail_group"));
-            int index = 0;
-            menu.AddRailOption(Icon("iconWar"), LM.Get("war_page_overview"), null, _page == Page.Overview, () => Go(Page.Overview), index++);
-            if (PeaceTable.Usable(war))
-            {
-                int years = (int)WarSituation.WarYears(war);
-                string open = years >= WarPeaceRules.MinWarYears ? LM.Get("peace_rail_open")
-                    : string.Format(LM.Get("peace_rail_wait"), WarPeaceRules.MinWarYears - years);
-                menu.AddRailOption(Icon("iconDiplomacy", "iconWar"), LM.Get("war_page_peace"), open, _page == Page.Peace,
-                    () => Go(Page.Peace), index++);
-            }
-            // 分出胜负、正在分战果的仗：结算页排在概况之后
-            if (WarSettlement.Find(war) is WarSettlementData settling)
-                menu.AddRailOption(Icon("iconDiplomacy", "iconWar"), LM.Get("war_page_settlement"),
-                    string.Format(LM.Get("settle_rail_month"), Math.Min(3, WarSettlement.Months(settling) + 1)), _page == Page.Settlement,
-                    () => Go(Page.Settlement), index++);
-            menu.AddRailOption(Icon("iconArmy", "iconWar"), LM.Get("war_page_fronts"), WarDisplay.Battles(war).Count.ToString(),
-                _page == Page.Fronts, () => Go(Page.Fronts), index++);
-            menu.AddRailOption(Icon("iconKingdom"), LM.Get("war_page_sides"),
-                (WarDisplay.Side(war, true).Count + WarDisplay.Side(war, false).Count).ToString(), _page == Page.Sides,
-                () => Go(Page.Sides), index++);
-            menu.AddRailOption(Icon("iconWorldLog", "iconClock"), LM.Get("war_page_chronicle"), Log().Count.ToString(),
-                _page == Page.Chronicle, () => Go(Page.Chronicle), index++);
-            menu.AddRailOption(Icon("iconMoney", "iconGold"), LM.Get("war_page_prices"), null, _page == Page.Prices, () => Go(Page.Prices), index++);
-
-            rail.AddRailButton("war_open_vanilla", LM.Get("war_open_vanilla"), () => WarWindowRedirectPatch.OpenVanilla(war));
-        }
-
-        private static void AddSide(AutoVertLayoutGroup card, float cardWidth, Kingdom kingdom, bool attackers, int count)
+    // ───────── 右边 ─────────
+    protected override void DrawPage(Pane page)
+    {
+        if (!WarDisplay.Alive(_war))
         {
-            string caption = string.Format(LM.Get(attackers ? "war_rail_attackers" : "war_rail_defenders"), count);
-            card.AddRailText(caption.ColorString(WideKit.Muted), 6, 9f);
-            string name = kingdom?.data != null ? kingdom.GetKingdomName() : "—";
-            Sprite badge = KingdomFlagSystem.BadgeIcon(kingdom);
-            var row = card.AddListRow(cardWidth, 1, badge, name, null, kingdom?.data != null ? () => OpenKingdom(kingdom) : null,
-                attackers ? WarDisplay.AttackText : WarDisplay.DefendText, UIHelper.RailWidth - 14f - (badge != null ? 13f : 0f));
+            page.Card(0f, 0f, page.W, page.H, LM.Get("WarInfoWindow Title"), "swords").Empty("swords", LM.Get("war_gone_hint"));
+            return;
         }
-
-        private static Sprite Icon(params string[] names) => UIHelper.FirstSprite(names.Select(name => "ui/icons/" + name).ToArray());
-
-        // ───────── 右栏 ─────────
-        protected override void DrawPage(AutoVertLayoutGroup page)
+        switch (_page)
         {
-            if (!WarDisplay.Alive(_war))
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("WarInfoWindow Title"), LM.Get("war_gone_hint"));
-                return;
-            }
-            switch (_page)
-            {
-                case Page.Fronts: DrawFronts(page); break;
-                case Page.Sides: DrawSides(page); break;
-                case Page.Chronicle: DrawChronicle(page); break;
-                case Page.Peace: DrawPeace(page); break;
-                case Page.Settlement: DrawSettlement(page); break;
-                case Page.Prices: DrawPrices(page); break;
-                default: DrawOverview(page); break;
-            }
+            case Page.Fronts: DrawFronts(page); break;
+            case Page.Sides: DrawSides(page); break;
+            case Page.Chronicle: DrawChronicle(page); break;
+            case Page.Peace: DrawPeace(page); break;
+            case Page.Settlement: DrawSettlement(page); break;
+            case Page.Prices: DrawPrices(page); break;
+            default: DrawOverview(page); break;
         }
+    }
 
-        // 概况
-        private void DrawOverview(AutoVertLayoutGroup page)
+    // 页首：同 RealmShell.Head，右侧读数的悬停拆成题目(第一行)与说明
+    private static float Head(Pane page, (string text, bool on, UnityAction action)[] chips, params (string icon, string text, Color32 color, string tip)[] facts)
+    {
+        float top = RealmShell.Head(page, chips, facts.Select(fact => (fact.icon, fact.text, fact.color, (string)null)).ToArray()), right = page.W;
+        foreach ((string _, string text, Color32 _, string tip) in facts.Reverse())
         {
-            War war = _war;
-            string chip = string.Join(" · ", WarCatalog.Tags(war));
-            page.AddPageHeader(PageWidth, LM.Get("war_page_overview"), string.IsNullOrEmpty(chip) ? WarCatalog.Kind(war) : chip);
-            (string standing, string standingHex) = WarDisplay.Standing(war);
-            page.AddKpiRow(PageWidth,
-                (LM.Get("war_kpi_army"), $"{WarDisplay.Count(WarDisplay.Army(war, true))} / {WarDisplay.Count(WarDisplay.Army(war, false))}",
-                    WarDisplay.AttackText),
-                (LM.Get("war_kpi_losses"), $"{WarDisplay.Losses(war, true)} / {WarDisplay.Losses(war, false)}", WideKit.Orange),
-                (LM.Get("war_kpi_lost_cities"), $"{WarDisplay.CitiesLost(war, true)} / {WarDisplay.CitiesLost(war, false)}", WideKit.Green),
-                (LM.Get("war_kpi_standing"), standing, standingHex));
-            DrawGoal(page, war);
-            DrawVersus(page, war);
+            float width = 33f + Pane.TextWidth(text);
+            right -= width;
+            string[] parts = (tip ?? "").Split(new[] { '\n' }, 2);
+            if (parts[0].Length > 0) page.Hit(right, 0f, width, 30f, null, parts[0], parts.Length > 1 ? parts[1] : null);
+            right -= 12f;
         }
+        return top;
+    }
 
-        private void DrawGoal(AutoVertLayoutGroup page, War war)
+    // ───────── 战局 ─────────
+    private void DrawOverview(Pane page)
+    {
+        War war = _war;
+        (string standing, string standingHex) = WarDisplay.Standing(war);
+        var facts = new List<(string, string, Color32, string)>
+        {
+            ("calendar", war.hasEnded() ? war.getYearStarted() + " – " + war.getYearEnded() : Format("war_year_n", war.getDuration() + 1), ShellColors.Text, WarDisplay.Started(war)),
+            ("token", WarGoalSystem.Get(war) == WarGoal.None ? WarCatalog.Kind(war) : WarCatalog.GoalText(war), ShellColors.Gold, LM.Get("war_goal")),
+            ("sun", standing, HexOf(standingHex), LM.Get("war_kpi_standing"))
+        };
+        float top = Head(page, Array.Empty<(string, bool, UnityAction)>(), facts.ToArray());
+
+        const float armies = 232f, versus = 234f;
+        DrawArmies(page.Card(0f, top, page.W, armies, LM.Get("war_card_armies"), "swords"), war);
+        float y = top + armies + Gap, x = Left + Gap, width = page.W - x;
+        DrawField(page.Card(0f, y, Left, page.H - y, LM.Get("war_card_field"), "title", Legend(war)), war, false);
+        DrawVersus(page.Card(x, y, width, versus, LM.Get("war_card_compare"), "military"), war);
+        y += versus + Gap;
+        DrawGoal(page, x, y, width, page.H - y, war);
+    }
+
+    private static string Legend(War war) => NameOf(war.main_attacker).ColorString(WarDisplay.AttackText) + "   " + NameOf(war.main_defender).ColorString(WarDisplay.DefendText) + "   " +
+                                             LM.Get("war_goal").ColorString("#E8BC55");
+
+    private static void DrawArmies(Pane card, War war)
+    {
+        float attack = WarDisplay.Army(war, true), defend = WarDisplay.Army(war, false), total = attack + defend;
+        float share = total > 0f ? attack / total : 0.5f;
+        const int radius = 34;
+        float ring = (2f * radius + 6f) * 2f, x = (card.W - ring) / 2f;
+        card.Pie(new List<(float, Color32, Sprite)> { (share, AttackTone, null), (1f - share, DefendTone, null) }, x, 0f, radius, 20, ShellArt.Icon("swords"));
+        int percent = Mathf.RoundToInt(share * 100f);
+        card.Text(percent + " : " + (100 - percent), x - 20f, card.H - 32f, ring + 40f, 30f, ShellColors.Gold, 22f, TextAnchor.MiddleCenter);
+        card.Hit(x, 0f, ring, card.H, null, LM.Get("war_kpi_army"), WarDisplay.Count(attack) + " / " + WarDisplay.Count(defend));
+        DrawArmy(card, war, true, x - 24f);
+        DrawArmy(card, war, false, x - 24f);
+    }
+
+    // 一边：旗、君主头像、国名、攻守与君主、统帅、动员；下面一排盟国小旗
+    private static void DrawArmy(Pane card, War war, bool attackers, float width)
+    {
+        Kingdom main = attackers ? war.main_attacker : war.main_defender;
+        const float flag = 84f, face = 62f;
+        float X(float at, float wide) => attackers ? at : card.W - at - wide;
+        TextAnchor side = attackers ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+        if (main?.data == null || main.isRekt())
+        {
+            card.Text(LM.Get("war_party_died"), X(0f, width), 40f, width, 30f, ShellColors.Muted, 18f, side);
+            return;
+        }
+        Kingdom realm = FrontSystem.Realm(main) ?? main;
+        PersonView ruler = main.RulerPerson(), commander = WarCommandSystem.CommanderPerson(realm);
+        card.Flag(main, X(0f, flag), 20f, flag, () => OpenKingdom(main));
+        card.Avatar(ruler, X(flag + 12f, face), 19f, face, null, ruler.Exists ? () => ShellPeople.Open(ruler) : null, main);
+        float at = flag + face + 24f, wide = width - at;
+        card.Text(main.GetKingdomName(), X(at, wide), 6f, wide, 26f, ShellColors.Text, 20f, side);
+        card.Text(LM.Get(attackers ? "war_card_attackers" : "war_card_defenders") + (ruler.Exists ? " · " + ruler.Name : ""), X(at, wide), 32f, wide, 22f, ShellColors.Muted, 14f, side);
+        card.Text(commander.Alive ? WarCommandSystem.TitleOf(realm) + " " + commander.Name : LM.Get("war_vs_commander") + " —", X(at, wide), 54f, wide, 22f, ShellColors.Gold, 14f, side);
+        if (commander.Alive) card.Hit(X(at, wide), 54f, wide, 22f, () => ShellPeople.Open(commander), LM.Get("war_vs_commander"), commander.Name);
+        Kingdom rival = attackers ? war.main_defender : war.main_attacker;
+        bool broken = !war.hasEnded() && rival?.data != null && FrontCollapse.Collapsing(realm, FrontSystem.Realm(rival) ?? rival);
+        card.Text(LM.Get("kov_mobilization_" + WarScopeSystem.Level(realm)) + (broken ? "  " + LM.Get("war_vs_collapsing").ColorString("#E0604F") : ""), X(at, wide), 76f, wide, 22f, ShellColors.Muted, 14f, side);
+
+        List<Kingdom> allies = WarDisplay.Side(war, attackers).Where(kingdom => kingdom != main).ToList();
+        int room = Mathf.Max(1, (int)((width - 40f) / 48f));
+        for (int i = 0; i < allies.Count && i < room; i++)
+        {
+            Kingdom ally = allies[i];
+            card.Flag(ally, X(i * 48f, 40f), 122f, 40f, () => OpenKingdom(ally));
+            card.Hit(X(i * 48f, 40f), 122f, 40f, 29f, () => OpenKingdom(ally), ally.GetKingdomFullName(), WarDisplay.Role(war, ally, attackers));
+        }
+        if (allies.Count > room) card.Text("+" + (allies.Count - room), X(room * 48f, 40f), 122f, 40f, 29f, ShellColors.Muted, 15f, side);
+    }
+
+    // 目标城：主城池排头；叛乱打的是京城
+    private static List<City> Targets(War war)
+    {
+        if (WarGoalSystem.Get(war) != WarGoal.None)
         {
             WarExtension.WarExtraData data = war.GetOrCreate();
-            WarGoal goal = WarGoalSystem.Get(war);
-            string outcome = WarCatalog.Outcome(war);
-            var card = page.BeginCard(PageWidth, string.Format(LM.Get("war_card_goal"), WarCatalog.Kind(war)), WideKit.Gold,
-                WarObjective.Achievable(goal) ? LM.Get("war_goal_rule") : null);
-            // 神力点名战争目标：一排可点的目标，不要代价、不受门槛限制(见 WarGoalSystem.SetByPlayer)；说明挂在各块的提示框里
-            if (!war.hasEnded() && WarGoalSystem.Switchable(war))
-            {
-                var chips = card.AddChipRow(PageWidth - 12f);
-                WarGoal current = WarGoalSystem.Coarse(goal);
-                foreach (WarGoal option in WarGoalSystem.PlayerGoals)
-                {
-                    WarGoal chosen = option;
-                    string name = WarGoalSystem.Name(option, war.main_attacker);
-                    var chip = chips.AddChip(name, option == current, () =>
-                    {
-                        if (WarGoalSystem.SetByPlayer(war, chosen)) Refresh();
-                    });
-                    UIHelper.AttachTextTooltip(chip.gameObject, "war_goal_chip_" + (int)option, name, LM.Get("war_goal_chip_tip"));
-                }
-            }
-            int row = 0;
-            if (goal != WarGoal.None)
-            {
-                card.AddValueRow(PageWidth, row++, LM.Get("war_row_goal"), WarCatalog.GoalText(war), WideKit.Gold);
-                City main = WarObjective.Main(data);
-                List<City> targets = WarCatalog.Cities(data);
-                if (main != null && !targets.Contains(main)) targets.Insert(0, main);
-                foreach (City city in targets.OrderByDescending(city => city == main).Take(MaxTargets))
-                {
-                    (float share, string text, string hex) = WarDisplay.Progress(war, city);
-                    string label = city == main ? city.GetCityName() + LM.Get("war_main_city_mark") : city.GetCityName();
-                    City target = city;
-                    card.AddBarRow(PageWidth, row++, label, share, text, hex, WarDisplay.AttackBar, WarDisplay.DefendBar,
-                        () => OpenCity(target), 80f, 120f);
-                }
-            }
-            else if (WarObjective.RebelWar(war) && war.main_defender?.capital is City capital)
-            {
-                (float share, string text, string hex) = WarDisplay.Progress(war, capital);
-                card.AddBarRow(PageWidth, row++, capital.GetCityName() + LM.Get("war_capital_mark"), share, text, hex,
-                    WarDisplay.AttackBar, WarDisplay.DefendBar, () => OpenCity(capital), 80f, 120f);
-            }
-            else DrawSpecialGoal(card, war, ref row);
-            if (!string.IsNullOrEmpty(outcome)) card.AddValueRow(PageWidth, row++, LM.Get("war_row_outcome"), outcome, WideKit.Soft);
-            if (war.hasEnded()) return;
-            // 为什么是这个目标、还差什么才能升到割地或吞并：四格门槛(以前是十几行数值，用户 11-10"这样子也不美观")
-            if (goal != WarGoal.None && WarGoalSystem.Facts(war) is WarGoalSystem.GoalFacts facts) DrawGates(card, war, facts);
-            (string preview, string previewHex) = PeaceTable.Preview(war);
-            if (preview != null)
-                card.AddValueRow(PageWidth, row++, LM.Get("war_row_peace_now"), preview + " ›", previewHex, () => Go(Page.Peace),
-                    (PageWidth - 20f) * 0.3f);
-            else if (goal != WarGoal.None)
-                card.AddValueRow(PageWidth, row++, LM.Get("war_row_peace_now"), WarDisplay.PeacePreview(war), WideKit.Orange);
-            card.AddValueRow(PageWidth, row, LM.Get("war_row_truce"), WarDisplay.TruceLimit(war), WideKit.Muted);
-        }
-
-        // 门槛格：兵力对比、割地、吞并·臣服、城数(与 WarGoalSystem.Decide 同一套算式)；绿 = 已达，橙 = 还差
-        private static void DrawGates(AutoVertLayoutGroup card, War war, WarGoalSystem.GoalFacts facts)
-        {
-            float cede = WarGoalSystem.ConquestStrength, annex = WarGoalSystem.AnnexStrength;
-            int small = WarGoalSystem.AnnexSmallCities;
-            string cityHex = facts.SmallEnough ? WideKit.Green : WideKit.Orange;
-            card.AddGateRow(PageWidth,
-                (LM.Get("war_gate_strength"), null, null, string.Format(LM.Get("war_gate_ratio"), facts.strength), WideKit.Value,
-                    facts.strength / annex),
-                (LM.Get("war_gate_cede"), string.Format(LM.Get("war_gate_cede_rule"), cede), facts.CanCede,
-                    facts.borders ? string.Format(LM.Get("war_gate_cede_value"), facts.strength) : LM.Get("war_gate_no_border"),
-                    facts.CanCede ? WideKit.Green : WideKit.Orange, facts.borders ? facts.strength / cede : 0f),
-                (LM.Get("war_gate_annex"), string.Format(LM.Get("war_gate_annex_rule"), annex), facts.CanAnnex,
-                    string.Format(LM.Get("war_gate_annex_value"), facts.strength, annex), facts.CanAnnex ? WideKit.Green : WideKit.Orange,
-                    facts.strength / annex),
-                (LM.Get("war_gate_cities"), string.Format(LM.Get("war_gate_cities_rule"), small), facts.SmallEnough,
-                    string.Format(LM.Get("war_gate_cities_value"), war.main_defender.GetKingdomName(), facts.theirs), cityHex,
-                    facts.SmallEnough || facts.theirs <= 0 ? 1f : Mathf.Max(small, facts.ours / 2) / (float)facts.theirs));
-            string note = LM.Get("war_gate_note_" + facts.rule);
-            if (!facts.SmallEnough) note += " · " + string.Format(LM.Get("war_gate_annex_short"), small, facts.ours / 2);
-            card.AddParagraph(PageWidth, note, 6, WideKit.Muted);
-        }
-
-        // ───────── 议和(示意图 ①②③) ─────────
-        private void DrawPeace(AutoVertLayoutGroup page)
-        {
-            War war = _war;
-            if (!PeaceTable.Usable(war))
-            {
-                page.AddPageHeader(PageWidth, LM.Get("war_page_peace"));
-                page.AddEmptyCard(PageWidth, LM.Get("war_page_peace"), LM.Get("peace_unusable_hint"));
-                return;
-            }
-            PeaceDeal deal = PeaceTable.Draft(war);
-            PeaceBasis basis = PeaceTable.Basis(war);
-            (PeaceOpinion a, PeaceOpinion d) = PeaceTable.Evaluate(war, deal, basis);
-            int years = (int)WarSituation.WarYears(war);
-            page.AddPageHeader(PageWidth, LM.Get("war_page_peace"), string.Format(LM.Get(years >= WarPeaceRules.MinWarYears
-                ? "peace_header_open" : "peace_header_wait"), years, WarPeaceRules.MinWarYears));
-            // 照目标开价一格放不下就只写几项，悬停看全文
-            PeaceDeal offer = PeaceTable.Offer(war);
-            string summary = PeaceTable.Summary(war, offer);
-            float tile = (PageWidth - 2f * UIHelper.CardGap) / 3f;
-            string shown = UIHelper.EstimateTextWidth(summary, 12) <= tile - 9f ? summary
-                : string.Format(LM.Get("peace_offer_count"), offer.terms.Count);
-            var kpis = page.AddKpiRow(PageWidth,
-                (LM.Get("peace_kpi_leverage"), $"{N(basis.attacker.Total)} / {N(basis.defender.Total)}", WarDisplay.AttackText),
-                (LM.Get("peace_kpi_wear"), $"{N(basis.attackerWear.Total)} / {N(basis.defenderWear.Total)}", WideKit.Orange),
-                (LM.Get("peace_kpi_offer"), shown, WideKit.Gold));
-            if (kpis.transform.childCount >= 3)
-            {
-                UIHelper.AttachTextTooltip(kpis.transform.GetChild(0).gameObject, "peace_tip_leverage",
-                    LM.Get("peace_tip_leverage_title"), LeverageTip(war, basis));
-                UIHelper.AttachTextTooltip(kpis.transform.GetChild(1).gameObject, "peace_tip_wear",
-                    LM.Get("peace_tip_wear_title"), WearTip(war, basis));
-                UIHelper.AttachTextTooltip(kpis.transform.GetChild(2).gameObject, "peace_tip_offer",
-                    LM.Get("peace_kpi_offer"), PeaceTable.Describe(war, offer));
-            }
-            DrawPeaceGoal(page, war);
-            var columns = page.BeginColumns(PageWidth);
-            DrawGives(columns, war, deal, basis, false, d);
-            DrawGives(columns, war, deal, basis, true, a);
-            if (_peaceAdding >= 0) DrawPicker(page, war, deal, basis, _peaceAdding == 1);
-            DrawWill(page, war, deal, basis, a, d);
-            bool both = a.Accepts && d.Accepts;
-            page.AddActionRow(PageWidth,
-                (LM.Get("peace_btn_offer"), WideKit.Value, true, () =>
-                {
-                    PeaceTable.ResetToOffer(war);
-                    Refresh();
-                }),
-                (LM.Get("peace_btn_mediate"), WideKit.Value, true, () =>
-                {
-                    PeaceTable.Mediate(war);
-                    Refresh();
-                }),
-                (LM.Get("peace_btn_clear"), WideKit.Value, true, () =>
-                {
-                    PeaceTable.Clear(war);
-                    Refresh();
-                }),
-                (LM.Get("peace_btn_sign"), WideKit.Green, both, () => Sign(false)),
-                (LM.Get("peace_btn_force"), WideKit.Gold, true, () => Sign(true)),
-                // 开战的一方自己收兵：算打输了、照败方赔款(见 PeaceTable.Withdraw)
-                (string.Format(LM.Get("peace_btn_withdraw"), war.main_attacker.GetKingdomName()), WideKit.Orange, true, () =>
-                {
-                    if (!PeaceTable.Withdraw(_war, true))
-                    {
-                        Refresh();
-                        return;
-                    }
-                    _peaceAdding = -1;
-                    Go(Page.Chronicle);
-                }));
-        }
-
-        private void Sign(bool forced)
-        {
-            if (!PeaceTable.Sign(_war, forced))
-            {
-                Refresh();
-                return;
-            }
-            _peaceAdding = -1;
-            // 签下了：去战报看和约那一条
-            Go(Page.Chronicle);
-        }
-
-        // 战争目标单列在两边砝码之上(用户 11-10"割让什么什么的是战争目标，应该单独列出来，而双方的砝码是希望停战的代价")：
-        // 攻方要什么、各目标城占了多少；「照目标开价」照它出价
-        private void DrawPeaceGoal(AutoVertLayoutGroup page, War war)
-        {
-            WarGoal goal = WarGoalSystem.Get(war);
-            if (goal == WarGoal.None) return;
-            WarExtension.WarExtraData data = war.GetOrCreate();
-            var card = page.BeginCard(PageWidth, string.Format(LM.Get("peace_card_goal"), war.main_attacker.GetKingdomName()), WideKit.Gold,
-                LM.Get("peace_goal_hint"));
-            int row = 0;
-            card.AddValueRow(PageWidth, row++, LM.Get("war_row_goal"), WarCatalog.GoalText(war), WideKit.Gold);
             City main = WarObjective.Main(data);
-            List<City> targets = WarCatalog.Cities(data);
-            if (main != null && !targets.Contains(main)) targets.Insert(0, main);
-            foreach (City city in targets.OrderByDescending(city => city == main).Take(MaxTargets))
-            {
-                (float share, string text, string hex) = WarDisplay.Progress(war, city);
-                string label = city == main ? city.GetCityName() + LM.Get("war_main_city_mark") : city.GetCityName();
-                City target = city;
-                card.AddBarRow(PageWidth, row++, label, share, text, hex, WarDisplay.AttackBar, WarDisplay.DefendBar,
-                    () => OpenCity(target), 80f, 120f);
-            }
+            List<City> cities = WarCatalog.Cities(data).ToList();
+            if (main != null && !cities.Contains(main)) cities.Insert(0, main);
+            return cities.Where(city => city?.data != null && !city.isRekt()).OrderByDescending(city => city == main).ToList();
         }
+        return WarObjective.RebelWar(war) && war.main_defender?.capital is City capital ? new List<City> { capital } : new List<City>();
+    }
 
-        // 一方的砝码 = 它为停战付的代价(左栏守方、右栏攻方)。以前标题写"中华民国 出"，像是中国主动给的
-        private void DrawGives(AutoHoriLayoutGroup columns, War war, PeaceDeal deal, PeaceBasis basis, bool byAttacker, PeaceOpinion giverOpinion)
+    private static City MainCity(War war) => WarGoalSystem.Get(war) == WarGoal.None ? null : WarObjective.Main(war.GetOrCreate());
+
+    // 战场图：攻方一边红、守方一边蓝(主国深、盟国淡)，目标城金斜纹，交战处插双剑、海战插锚；点城开城池窗口
+    private void DrawField(Pane card, War war, bool fronts)
+    {
+        var attackers = new HashSet<Kingdom>(WarDisplay.Side(war, true));
+        var defenders = new HashSet<Kingdom>(WarDisplay.Side(war, false));
+        var targets = new HashSet<City>(Targets(war));
+        var marks = new List<WarMap.Mark>();
+        foreach (FrontSystem.BattleView battle in WarDisplay.Battles(war))
         {
-            Kingdom giver = byAttacker ? war.main_attacker : war.main_defender;
-            Kingdom taker = byAttacker ? war.main_defender : war.main_attacker;
-            List<PeaceTerm> terms = deal.terms.Where(term => term.by_attacker == byAttacker).ToList();
-            string hex = byAttacker ? WarDisplay.AttackText : WarDisplay.DefendText;
-            var card = columns.BeginColumnCard(ColumnWidth, string.Format(LM.Get("peace_gives"), taker.GetKingdomName(), giver.GetKingdomName()), hex,
-                string.Format(LM.Get("peace_items"), terms.Count));
-            int row = 0;
-            // 开战一方台上没放东西：直接列出它罢兵要付的赔款(具体数目与折价)，点一下放上台(用户 11-10"直接把赔款算成具体的条件""干嘛要空")
-            if (terms.Count == 0 && byAttacker && PeaceTable.WithdrawTerm(war) is PeaceTerm pay)
-            {
-                (string payLabel, string _, string _) = PeaceTable.Label(war, pay);
-                card.AddValueRow(ColumnWidth, row++, payLabel + " " + LM.Get("peace_tag_withdraw").ColorString(WideKit.Orange),
-                    N(PeaceTable.Value(war, pay, basis)), WideKit.Soft, () =>
+            City city = World.world.cities.get(battle.city_id);
+            if (city?.data == null || !WarMap.TryTile(city, out Vector2 at)) continue;
+            marks.Add(new WarMap.Mark { Tile = at, Picture = ShellArt.Icon(battle.landing ? "anchor" : "swords"), Text = BattleText(battle, city), Action = () => OpenCity(city) });
+        }
+        if (!fronts)
+            foreach (City city in targets)
+                if (WarDisplay.Battles(war).All(battle => battle.city_id != city.id) && WarMap.TryTile(city, out Vector2 at))
+                    marks.Add(new WarMap.Mark
                     {
-                        PeaceTable.Toggle(war, pay);
-                        Refresh();
-                    }, (ColumnWidth - 20f) * 0.7f);
-            }
-            else if (terms.Count == 0)
-                card.AddParagraph(ColumnWidth, string.Format(LM.Get(byAttacker ? "peace_gives_none_attacker" : "peace_gives_none"),
-                    taker.GetKingdomName(), giver.GetKingdomName()), 7, WideKit.Muted);
-            foreach (PeaceTerm term in terms)
+                        Tile = at, Picture = ShellArt.Icon("city"), Text = city.GetCityName() + "  " + WarDisplay.Progress(war, city).text, Action = () => OpenCity(city)
+                    });
+        WarMap.Draw(card, 0f, 0f, card.W, card.H, (fronts ? "war:fronts:" : "war:field:") + war.data.id, new WarMap.Look
+        {
+            Focus = attackers.Concat(defenders).ToList(), Tone = kingdom => ToneOf(war, kingdom, attackers, defenders),
+            Stripe = city => targets.Contains(city) ? GoalTone : (Color32?)null, Flags = new[] { war.main_attacker, war.main_defender }.Where(Living).ToList(), MoreFlags = 8, Marks = marks,
+            Tell = (kingdom, city) => Tell(war, kingdom, city, attackers, defenders), PickCity = OpenCity
+        });
+    }
+
+    private static bool Living(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
+
+    private static Color32? ToneOf(War war, Kingdom kingdom, HashSet<Kingdom> attackers, HashSet<Kingdom> defenders)
+    {
+        bool attack = attackers.Contains(kingdom);
+        if (!attack && !defenders.Contains(kingdom)) return null;
+        Color32 tone = attack ? AttackTone : DefendTone;
+        return kingdom == war.main_attacker || kingdom == war.main_defender ? tone : RealmMiniMap.Mix(tone, RealmMiniMap.QuietColor, 0.3f);
+    }
+
+    private static string Tell(War war, Kingdom kingdom, City city, HashSet<Kingdom> attackers, HashSet<Kingdom> defenders)
+    {
+        string text = (city != null ? city.GetCityName() + "  " : "") + kingdom.GetKingdomName();
+        if (attackers.Contains(kingdom)) text += "  " + WarDisplay.Role(war, kingdom, true).ColorString(WarDisplay.AttackText);
+        else if (defenders.Contains(kingdom)) text += "  " + WarDisplay.Role(war, kingdom, false).ColorString(WarDisplay.DefendText);
+        return text;
+    }
+
+    // 对比：兵力、伤亡、占城、军团满编、粮、饷；说法细的悬停看
+    private static void DrawVersus(Pane card, War war)
+    {
+        Kingdom attacker = FrontSystem.Realm(war.main_attacker), defender = FrontSystem.Realm(war.main_defender);
+        float y = 0f;
+        void Row(string icon, string key, string left, float leftShare, string right, float rightShare, string body = null)
+        {
+            WarMap.Versus(card, 0f, y, card.W, icon, left, leftShare, right, rightShare, AttackTone, DefendTone, LM.Get(key), body);
+            y += 30f;
+        }
+        float attack = WarDisplay.Army(war, true), defend = WarDisplay.Army(war, false);
+        (float a, float d) = WarMap.Shares(attack, defend);
+        Row("helmet", "war_kpi_army", WarDisplay.Count(attack), a, WarDisplay.Count(defend), d);
+        (a, d) = WarMap.Shares(WarChronicle.Losses(war, true), WarChronicle.Losses(war, false));
+        Row("tablet", "war_kpi_losses", WarDisplay.Losses(war, true), a, WarDisplay.Losses(war, false), d);
+        int attackerLost = WarDisplay.CitiesLost(war, true), defenderLost = WarDisplay.CitiesLost(war, false);
+        (a, d) = WarMap.Shares(attackerLost, defenderLost);
+        Row("city", "war_kpi_lost_cities", attackerLost.ToString(), a, defenderLost.ToString(), d);
+        if (!Living(attacker) || !Living(defender)) return;
+        (string count, float full) one = Corps(attacker), two = Corps(defender);
+        Row("shield", "war_vs_corps", one.count, one.full, two.count, two.full, Percent(one.full) + " / " + Percent(two.full));
+        float attackFood = Fed(attacker), defendFood = Fed(defender);
+        Row("wheat", "war_vs_food", Percent(attackFood), attackFood, Percent(defendFood), defendFood);
+        (string text, float share) ours = Paid(attacker), theirs = Paid(defender);
+        Row("cash_coins", "war_vs_pay", ours.text, ours.share, theirs.text, theirs.share);
+    }
+
+    private static (string count, float full) Corps(Kingdom realm)
+    {
+        List<CorpsData> corps = CorpsSystem.Of(realm);
+        float strength = corps.Sum(item => item.strength), full = corps.Sum(item => item.full);
+        return (corps.Count == 0 ? "—" : Format("war_corps_n", corps.Count), full > 0f ? Mathf.Clamp01(strength / full) : 0f);
+    }
+
+    private static float Fed(Kingdom realm)
+    {
+        var data = realm.GetOrCreate();
+        return data.war_food_need <= 0f || data.war_food_short <= 0f ? 1f : Mathf.Clamp01(1f - data.war_food_short / data.war_food_need);
+    }
+
+    private static (string, float) Paid(Kingdom realm)
+    {
+        int months = realm.GetOrCreate().corps_unpaid_months;
+        return months > 0 ? (Format("war_unpaid_n", months), Mathf.Clamp01(1f - months / 12f)) : (LM.Get("war_vs_paid"), 1f);
+    }
+
+    // ───────── 目标 ─────────
+    private void DrawGoal(Pane page, float x, float y, float width, float height, War war)
+    {
+        bool switchable = !war.hasEnded() && WarGoalSystem.Switchable(war);
+        WarGoalSystem.GoalFacts? facts = !war.hasEnded() && WarGoalSystem.Get(war) != WarGoal.None ? WarGoalSystem.Facts(war) : null;
+        int tab = _goalTab == 1 && facts == null || _goalTab == 2 && !switchable ? 0 : _goalTab;
+        Pane card = page.Card(x, y, width, height, LM.Get("war_goal"), "token");
+        var chips = new List<(string, bool, UnityAction)> { (LM.Get("war_goal_tab_targets"), tab == 0, () => Set(() => _goalTab = 0)) };
+        if (facts != null) chips.Add((LM.Get("war_goal_tab_gates"), tab == 1, () => Set(() => _goalTab = 1)));
+        if (switchable) chips.Add((LM.Get("war_goal_tab_change"), tab == 2, () => Set(() => _goalTab = 2)));
+        if (chips.Count > 1) page.Choice(x + width - 9f, y + 5f, chips.ToArray());
+        if (tab == 1 && facts != null) DrawGates(card, war, facts.Value);
+        else if (tab == 2) DrawSwitch(card, war);
+        else DrawTargets(card, war);
+    }
+
+    private void DrawTargets(Pane card, War war)
+    {
+        List<City> targets = Targets(war);
+        City main = MainCity(war);
+        var lines = new List<(string icon, string label, string value, Color32 color, string tip, UnityAction action)>();
+        if (targets.Count == 0) lines.AddRange(SpecialGoal(war));
+        string outcome = WarCatalog.Outcome(war);
+        if (!string.IsNullOrEmpty(outcome)) lines.Add(("ding", LM.Get("war_row_outcome"), outcome, ShellColors.Text, outcome, null));
+        if (!war.hasEnded())
+        {
+            (string preview, string hex) = PeaceTable.Preview(war);
+            if (preview != null) lines.Add(("whiteflag", LM.Get("war_row_peace_now"), preview + " ›", HexOf(hex), preview, () => Go(Page.Peace)));
+            else if (WarGoalSystem.Get(war) != WarGoal.None) lines.Add(("whiteflag", LM.Get("war_row_peace_now"), WarDisplay.PeacePreview(war), ShellColors.Orange, null, null));
+            lines.Add(("calendar", LM.Get("war_row_truce"), WarDisplay.TruceLimit(war), ShellColors.Muted, null, null));
+        }
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, targets.Count * 44f + lines.Count * 32f, "war_goal:" + war.data.id);
+        float y = 0f;
+        foreach (City city in targets)
+        {
+            (float share, string text, string hex) = WarDisplay.Progress(war, city);
+            Pane row = list.Cell(0f, y, list.W, 40f, city == main);
+            row.Icon("city", 8f, 6f);
+            float wide = Pane.TextWidth(text, 15f) + 4f;
+            row.Text(city.GetCityName(), 42f, 0f, 96f, 40f);
+            if (share < 1f) row.Bar(144f, 15f, list.W - 162f - wide, 10f, (share, ShellColors.Gold));
+            row.Text(text, list.W - 10f - wide, 0f, wide, 40f, HexOf(hex), 15f, TextAnchor.MiddleRight);
+            row.Hit(0f, 0f, list.W, 40f, () => OpenCity(city), city.GetCityName() + (city == main ? LM.Get("war_main_city_mark") : ""), LM.Get("war_goal_rule"));
+            y += 44f;
+        }
+        foreach ((string icon, string label, string value, Color32 color, string tip, UnityAction action) in lines)
+        {
+            list.Line(0f, y + 2f, list.W, icon, label, value, color, tip, action);
+            y += 32f;
+        }
+    }
+
+    // 没有目标城的仗：按类型写清楚要什么
+    private static IEnumerable<(string, string, string, Color32, string, UnityAction)> SpecialGoal(War war)
+    {
+        WarExtension.WarExtraData data = war.GetOrCreate();
+        if (WarGoalSystem.Get(war) != WarGoal.None)
+        {
+            yield return ("token", LM.Get("war_row_goal"), WarCatalog.GoalText(war), ShellColors.Gold, null, null);
+            yield break;
+        }
+        switch (war.GetEmpireWarType())
+        {
+            case EmpireWarType.劫掠 when data.raid != null:
+                yield return ("axe", LM.Get("war_row_raid_goal"), Format("war_raid_progress", data.raid.sacked, data.raid.goal), ShellColors.Orange, null, null);
+                string loot = Format("war_raid_loot", MoneyDisplay.Format((long)data.raid.loot_money), (int)data.raid.loot_food, UIHelper.ShortCount(data.raid.loot_people));
+                yield return ("money_bag", LM.Get("war_row_raid_loot"), loot, ShellColors.Gold, loot, null);
+                break;
+            case EmpireWarType.索取法理 when war.GetTitleTarget() is var title && title != null:
+                yield return ("title", LM.Get("war_row_goal"), Format("war_goal_text_claim", title.data.name), ShellColors.Gold, null, null);
+                break;
+            default:
+                yield return ("token", LM.Get("war_row_goal"), WarCatalog.Kind(war), ShellColors.Gold, null, null);
+                break;
+        }
+    }
+
+    // 门槛：兵力对比、割地、吞并·臣服、城数(与 WarGoalSystem.Decide 同一套算式)；绿 = 已达，橙 = 还差
+    private static void DrawGates(Pane card, War war, WarGoalSystem.GoalFacts facts)
+    {
+        float cede = WarGoalSystem.ConquestStrength, annex = WarGoalSystem.AnnexStrength, y = 0f, step = Mathf.Min(34f, card.H / 4f);
+        int small = WarGoalSystem.AnnexSmallCities;
+        string note = LM.Get("war_gate_note_" + facts.rule);
+        if (!facts.SmallEnough) note += "\n" + Format("war_gate_annex_short", small, facts.ours / 2);
+        void Gate(string icon, string key, float share, bool done, string value, string rule)
+        {
+            card.Meter(0f, y, card.W, icon, LM.Get(key), Mathf.Clamp01(share), done ? ShellColors.Green : ShellColors.Orange, value, 92f, 96f, (rule == null ? "" : rule + "\n") + note);
+            y += step;
+        }
+        Gate("helmet", "war_gate_strength", facts.strength / annex, facts.strength >= 1f, Format("war_gate_ratio", facts.strength), null);
+        Gate("title", "war_gate_cede", facts.borders ? facts.strength / cede : 0f, facts.CanCede, facts.borders ? Format("war_gate_ratio", facts.strength) : LM.Get("war_gate_no_border"), Format("war_gate_cede_rule", cede));
+        Gate("chain", "war_gate_annex", facts.strength / annex, facts.CanAnnex, Format("war_gate_annex_value", facts.strength, annex), Format("war_gate_annex_rule", annex));
+        Gate("city", "war_gate_cities", facts.SmallEnough || facts.theirs <= 0 ? 1f : Mathf.Max(small, facts.ours / 2) / (float)facts.theirs, facts.SmallEnough,
+            Format("war_gate_cities_value", "", facts.theirs).Trim(), NameOf(war.main_defender) + " " + Format("war_gate_cities_rule", small));
+    }
+
+    // 神力点名战争目标：不要代价、不受门槛限制(见 WarGoalSystem.SetByPlayer)
+    private void DrawSwitch(Pane card, War war)
+    {
+        const int columns = 4;
+        const float gap = 6f;
+        WarGoal current = WarGoalSystem.Coarse(WarGoalSystem.Get(war));
+        List<WarGoal> goals = WarGoalSystem.PlayerGoals.ToList();
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, Mathf.Ceil(goals.Count / (float)columns) * 36f, "war_switch");
+        float width = (list.W - gap * (columns - 1)) / columns;
+        for (int i = 0; i < goals.Count; i++)
+        {
+            WarGoal goal = goals[i];
+            string name = WarGoalSystem.Name(goal, war.main_attacker);
+            Chip(list, i % columns * (width + gap), i / columns * 36f, width, name, goal == current, () =>
             {
-                (string label, string tag, string tagHex) = PeaceTable.Label(war, term);
-                if (term.added)
-                {
-                    string mark = LM.Get("peace_tag_new").ColorString(WideKit.Orange);
-                    tag = string.IsNullOrEmpty(tag) ? mark : tag.ColorString(tagHex ?? WideKit.Muted) + " " + mark;
-                    tagHex = WideKit.Muted;
-                }
-                PeaceTerm target = term;
-                card.AddTermRow(ColumnWidth, row++, TermIcon(term), label, tag, tagHex, N(PeaceTable.Value(war, term, basis)), () =>
-                {
-                    PeaceTable.Remove(war, target);
-                    Refresh();
-                });
-            }
-            bool open = _peaceAdding == (byAttacker ? 1 : 0);
-            card.AddActionRow(ColumnWidth - 12f, (string.Format(LM.Get("peace_add"), taker.GetKingdomName(), giver.GetKingdomName()),
-                open ? WideKit.Gold : WideKit.Cyan, true, () =>
-                {
-                    _peaceAdding = open ? -1 : byAttacker ? 1 : 0;
-                    _peaceFilter = 0;
-                    Refresh();
-                }));
-            card.AddValueRow(ColumnWidth, 1, LM.Get("peace_sum"), N(giverOpinion.loss), hex);
+                if (WarGoalSystem.SetByPlayer(war, goal)) Refresh();
+            }, LM.Get("war_goal_chip_tip"));
         }
+    }
 
-        // 添加条件(示意图 ②)：按类列出这一方能出的，标折价；出不了的灰着写原因；已在台上的点了撤下
-        private void DrawPicker(AutoVertLayoutGroup page, War war, PeaceDeal deal, PeaceBasis basis, bool byAttacker)
+    // 定宽的一块可点小签(高 30)
+    private static void Chip(Pane pane, float x, float y, float width, string text, bool on, UnityAction action, string tip = null)
+    {
+        Pane chip = pane.Sub(x, y, width, 30f, "Chip").Style(on ? ShellStyle.ChipOn : ShellStyle.Chip);
+        chip.Text(text, 4f, 0f, width - 8f, 30f, on ? ShellColors.TabOn : ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+        chip.Hit(0f, 0f, width, 30f, action, text, tip);
+    }
+
+    // ───────── 战线 ─────────
+    private static string BattleTags(FrontSystem.BattleView battle)
+    {
+        string tags = WarWeather.Tag(battle.terrain);
+        if (battle.wall) tags += " · " + LM.Get(battle.wall_breach ? "war_front_wall_breached" : "war_front_wall");
+        if (battle.landing) tags += " · " + LM.Get("war_front_landing");
+        return tags;
+    }
+
+    private static string BattleText(FrontSystem.BattleView battle, City city) => city.GetCityName() + "  " +
+        Format("war_front_detail", Mathf.Clamp01(battle.ratio), BattleTags(battle), battle.taken, city.GetOccupiedTileZoneRate(World.world.kingdoms.get(battle.attacker_id)));
+
+    private void DrawFronts(Pane page)
+    {
+        War war = _war;
+        List<FrontSystem.BattleView> battles = WarDisplay.Battles(war).Where(battle => World.world.cities.get(battle.city_id)?.data != null).ToList();
+        List<NavySystem.BattleView> naval = WarDisplay.NavalBattles(war);
+        int attackTaken = battles.Where(battle => WarDisplay.AttackerSide(war, World.world.kingdoms.get(battle.attacker_id))).Sum(battle => battle.taken);
+        int defendTaken = battles.Sum(battle => battle.taken) - attackTaken;
+        float top = Head(page, Array.Empty<(string, bool, UnityAction)>(),
+            ("swords", battles.Count.ToString(), ShellColors.Gold, LM.Get("war_kpi_fronts")),
+            ("flag", Format("war_push_value", attackTaken, defendTaken), AttackInk, LM.Get("war_kpi_push")),
+            ("sailboat", naval.Count.ToString(), ShellColors.Cyan, LM.Get("war_kpi_naval")),
+            ("anchor", battles.Count(battle => battle.landing).ToString(), ShellColors.Orange, LM.Get("war_kpi_landing")));
+        const float sea = 190f;
+        float x = Left + Gap, width = page.W - x, map = naval.Count > 0 ? page.H - top - sea - Gap : page.H - top;
+        DrawField(page.Card(0f, top, Left, map, LM.Get("war_card_field"), "title", Legend(war)), war, true);
+        if (naval.Count > 0)
         {
-            Kingdom giver = byAttacker ? war.main_attacker : war.main_defender;
-            Kingdom taker = byAttacker ? war.main_defender : war.main_attacker;
-            var card = page.BeginCard(PageWidth, string.Format(LM.Get("peace_pick_title"), taker.GetKingdomName(), giver.GetKingdomName()), WideKit.Cyan,
-                LM.Get("peace_pick_hint"));
-            card.AddChipRow(PageWidth - 12f,
-                (LM.Get("peace_cat_all"), _peaceFilter == 0, () => SetPeaceFilter(0)),
-                (LM.Get("peace_cat_city"), _peaceFilter == 1, () => SetPeaceFilter(1)),
-                (LM.Get("peace_cat_money"), _peaceFilter == 2, () => SetPeaceFilter(2)),
-                (LM.Get("peace_cat_realm"), _peaceFilter == 3, () => SetPeaceFilter(3)),
-                (LM.Get("peace_cat_other"), _peaceFilter == 4, () => SetPeaceFilter(4)));
-            int row = 0, cities = 0;
-            foreach ((PeaceTerm term, string reason) in PeaceTable.Options(war, byAttacker))
+            Pane card = page.Card(0f, top + map + Gap, Left, sea, LM.Get("war_card_naval"), "anchor", naval.Count.ToString());
+            Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, naval.Count * 34f, "war_naval");
+            for (int i = 0; i < naval.Count; i++)
             {
-                int category = PeaceTable.Category(term);
-                if (_peaceFilter != 0 && category != _peaceFilter) continue;
-                if (category == 1 && ++cities > (_peaceFilter == 1 ? MaxPickCities : MaxPickCitiesAll)) continue;
-                (string label, string tag, string tagHex) = PeaceTable.Label(war, term);
-                bool on = deal.Has(term);
-                string text = label.ColorString(reason != null ? WideKit.Muted : on ? WideKit.Gold : WideKit.Value);
-                if (!string.IsNullOrEmpty(tag)) text += " " + tag.ColorString(reason != null ? WideKit.Muted : tagHex ?? WideKit.Muted);
-                int value = reason == null ? PeaceTable.Value(war, term, basis) : 0;
-                string right = reason != null ? LM.Get(reason) : on ? string.Format(LM.Get("peace_on_table"), N(value)) : N(value);
-                PeaceTerm target = term;
-                card.AddValueRow(PageWidth, row++, text, right, reason != null ? WideKit.Muted : on ? WideKit.Gold : WideKit.Soft,
-                    reason == null ? () =>
-                    {
-                        PeaceTable.Toggle(war, target);
-                        Refresh();
-                    } : null, (PageWidth - 20f) * 0.62f);
-            }
-        }
-
-        private void SetPeaceFilter(int filter)
-        {
-            _peaceFilter = filter;
-            Refresh();
-        }
-
-        // 两国意愿(示意图 ①③)：以 0 为中线的条，悬停看明细；下面一行写还差多少、撤哪项就够
-        private static void DrawWill(AutoVertLayoutGroup page, War war, PeaceDeal deal, PeaceBasis basis, PeaceOpinion a, PeaceOpinion d)
-        {
-            var card = page.BeginCard(PageWidth, LM.Get("peace_card_will"), WideKit.Gold, LM.Get("peace_will_hint"));
-            float scale = Mathf.Max(1f, Mathf.Max(Mathf.Abs(a.Total), Mathf.Abs(d.Total)) * 1.15f);
-            Meter(card, war, 0, true, a, scale, basis);
-            Meter(card, war, 1, false, d, scale, basis);
-            (string left, string right) = PeaceTable.Hint(war, deal, basis, a, d);
-            card.AddValueRow(PageWidth, 2, left, right, a.Accepts && d.Accepts ? WideKit.Green : WideKit.Soft, null,
-                (PageWidth - 20f) * 0.3f);
-        }
-
-        private static void Meter(AutoVertLayoutGroup card, War war, int index, bool attacker, PeaceOpinion opinion, float scale,
-            PeaceBasis basis)
-        {
-            Kingdom kingdom = attacker ? war.main_attacker : war.main_defender;
-            string text = $"{Signed(opinion.Total)} · {LM.Get(opinion.Accepts ? "peace_accept" : "peace_refuse")}";
-            var row = card.AddMeterRow(PageWidth, index, kingdom.GetKingdomName(), attacker ? WarDisplay.AttackText : WarDisplay.DefendText,
-                opinion.Total, scale, text, opinion.Accepts ? WideKit.Green : WideKit.Red);
-            UIHelper.AttachTextTooltip(row.gameObject, attacker ? "peace_tip_will_attacker" : "peace_tip_will_defender",
-                string.Format(LM.Get("peace_tip_will_title"), kingdom.GetKingdomName(), text), WillTip(war, opinion, attacker, basis));
-        }
-
-        // 意愿明细：所得、所失、战局、疲敝、势头、死战逐项
-        private static string WillTip(War war, PeaceOpinion opinion, bool attacker, PeaceBasis basis)
-        {
-            Kingdom self = attacker ? war.main_attacker : war.main_defender, other = attacker ? war.main_defender : war.main_attacker;
-            int selfLeverage = attacker ? basis.attacker.Total : basis.defender.Total;
-            int otherLeverage = attacker ? basis.defender.Total : basis.attacker.Total;
-            PeaceTermRules.Wear wear = attacker ? basis.attackerWear : basis.defenderWear;
-            var lines = new List<string>
-            {
-                LM.Get("peace_tip_formula"),
-                string.Format(LM.Get("peace_tip_gain"), Signed(opinion.gain)) + Items(war, opinion.gains),
-                string.Format(LM.Get("peace_tip_loss"), Signed(-opinion.loss)) + Items(war, opinion.losses),
-                string.Format(LM.Get("peace_tip_standing"), Signed(opinion.standing), other.GetKingdomName(), N(otherLeverage),
-                    self.GetKingdomName(), N(selfLeverage)),
-                string.Format(LM.Get("peace_tip_wear"), Signed(opinion.wear)) + WearParts(wear),
-                string.Format(LM.Get("peace_tip_momentum"), Signed(-opinion.momentum)),
-                opinion.desperate > 0 ? string.Format(LM.Get("peace_tip_desperate"), Signed(-opinion.desperate))
-                    : LM.Get("peace_tip_desperate_none")
-            };
-            // 民族意识：近代割让、立傀儡他国本土，失地一方另记(见 PeaceTermRules 民族意识一节)
-            if (opinion.nation > 0) lines.Add(string.Format(LM.Get("peace_tip_nation"), Signed(-opinion.nation)) + Items(war, opinion.nations));
-            return string.Join("\n", lines);
-        }
-
-        private static string Items(War war, List<(PeaceTerm term, int value)> items)
-        {
-            if (items.Count == 0) return "";
-            string list = string.Join(LM.Get("list_separator"), items.Take(MaxTipItems)
-                .Select(item => $"{PeaceTable.Label(war, item.term).label} {N(item.value)}"));
-            if (items.Count > MaxTipItems) list += LM.Get("peace_tip_more");
-            return LM.Get("peace_tip_colon") + list;
-        }
-
-        private static string WearParts(PeaceTermRules.Wear wear)
-        {
-            var parts = new List<string>();
-            if (wear.years > 0) parts.Add(string.Format(LM.Get("peace_wear_years"), wear.yearCount, N(wear.years)));
-            if (wear.unpaid > 0) parts.Add(string.Format(LM.Get("peace_wear_unpaid"), wear.unpaidMonths, N(wear.unpaid)));
-            if (wear.food > 0) parts.Add(string.Format(LM.Get("peace_wear_food"), Mathf.RoundToInt(wear.foodShort * 100f), N(wear.food)));
-            if (wear.collapse > 0) parts.Add(string.Format(LM.Get("peace_wear_collapse"), N(wear.collapse)));
-            if (wear.occupation > 0) parts.Add(string.Format(LM.Get("peace_wear_occupation"), wear.occupiedCities, N(wear.occupation)));
-            return parts.Count == 0 ? "" : LM.Get("peace_tip_colon") + string.Join(LM.Get("list_separator"), parts);
-        }
-
-        // 筹码明细：两边各一行
-        private static string LeverageTip(War war, PeaceBasis basis)
-        {
-            string Line(Kingdom kingdom, PeaceTermRules.Leverage leverage) => string.Format(LM.Get("peace_tip_leverage_line"),
-                kingdom.GetKingdomName(), N(leverage.Total), N(leverage.taken), N(leverage.occupied), leverage.ratio, N(leverage.strength));
-            return Line(war.main_attacker, basis.attacker) + "\n" + Line(war.main_defender, basis.defender) + "\n" +
-                   string.Format(LM.Get("peace_tip_leverage_note"), PeaceTermRules.StrengthCap);
-        }
-
-        private static string WearTip(War war, PeaceBasis basis)
-        {
-            string Line(Kingdom kingdom, PeaceTermRules.Wear wear)
-            {
-                string parts = WearParts(wear);
-                return kingdom.GetKingdomName() + " " + N(wear.Total) + (parts.Length > 0 ? parts : LM.Get("peace_tip_colon") + LM.Get("peace_wear_none"));
-            }
-            return Line(war.main_attacker, basis.attackerWear) + "\n" + Line(war.main_defender, basis.defenderWear) + "\n" +
-                   string.Format(LM.Get("peace_tip_wear_note"), WarPeaceRules.MinWarYears);
-        }
-
-        private static Sprite TermIcon(PeaceTerm term) => term.kind switch
-        {
-            PeaceTermKind.City => Icon("iconCity"),
-            PeaceTermKind.Puppet => Icon("iconKings", "iconCity"),
-            PeaceTermKind.Lease => Icon("iconCity"),
-            PeaceTermKind.Protectorate => Icon("iconCrown"),
-            PeaceTermKind.Mandate => Icon("iconKings", "iconCrown"),
-            PeaceTermKind.Indemnity => Icon("iconMoney"),
-            PeaceTermKind.Tribute => Icon("iconGold", "iconMoney"),
-            PeaceTermKind.Vassal => Icon("iconCrown"),
-            PeaceTermKind.Install => Icon("iconKings", "iconCrown"),
-            PeaceTermKind.Trade => Icon("iconMoneyFlow", "iconDiplomacy"),
-            PeaceTermKind.Renounce => Icon("iconDiplomacy", "iconCrown"),
-            _ => Icon("iconReligion")
-        };
-
-        private static string N(int value) => value.ToString("#,0");
-
-        private static string Signed(int value) => value > 0 ? "+" + N(value) : N(value);
-
-        // 没有开战目标的仗：按类型写清楚要什么
-        private static void DrawSpecialGoal(AutoVertLayoutGroup card, War war, ref int row)
-        {
-            WarExtension.WarExtraData data = war.GetOrCreate();
-            switch (war.GetEmpireWarType())
-            {
-                case EmpireWarType.劫掠 when data.raid != null:
-                    card.AddValueRow(PageWidth, row++, LM.Get("war_row_raid_goal"),
-                        string.Format(LM.Get("war_raid_progress"), data.raid.sacked, data.raid.goal), WideKit.Orange);
-                    card.AddValueRow(PageWidth, row++, LM.Get("war_row_raid_loot"),
-                        string.Format(LM.Get("war_raid_loot"), MoneyDisplay.Format((long)data.raid.loot_money), (int)data.raid.loot_food,
-                            UIHelper.ShortCount(data.raid.loot_people)), WideKit.Gold);
-                    break;
-                case EmpireWarType.索取法理 when war.GetTitleTarget() is var title && title != null:
-                    card.AddValueRow(PageWidth, row++, LM.Get("war_row_goal"), string.Format(LM.Get("war_goal_text_claim"), title.data.name),
-                        WideKit.Gold);
-                    break;
-                default:
-                    card.AddValueRow(PageWidth, row++, LM.Get("war_row_goal"), WarCatalog.Kind(war), WideKit.Gold);
-                    break;
-            }
-        }
-
-        private static void DrawVersus(AutoVertLayoutGroup page, War war)
-        {
-            Kingdom attacker = FrontSystem.Realm(war.main_attacker), defender = FrontSystem.Realm(war.main_defender);
-            if (attacker?.data == null || defender?.data == null) return;
-            var card = page.BeginCard(PageWidth, LM.Get("war_card_versus"), WideKit.Gold, LM.Get("war_versus_by_realm"));
-            int row = 0;
-            card.AddVersusRow(PageWidth, row++, Commander(attacker), LM.Get("war_vs_commander"), Commander(defender), WideKit.Gold, WideKit.Gold);
-            card.AddVersusRow(PageWidth, row++, Corps(attacker), LM.Get("war_vs_corps"), Corps(defender));
-            (string af, string afHex) = Food(attacker);
-            (string df, string dfHex) = Food(defender);
-            card.AddVersusRow(PageWidth, row++, af, LM.Get("war_vs_food"), df, afHex, dfHex);
-            (string ap, string apHex) = Pay(attacker);
-            (string dp, string dpHex) = Pay(defender);
-            card.AddVersusRow(PageWidth, row++, ap, LM.Get("war_vs_pay"), dp, apHex, dpHex);
-            card.AddVersusRow(PageWidth, row++, LM.Get("kov_mobilization_" + WarScopeSystem.Level(attacker)), LM.Get("war_vs_mobilization"),
-                LM.Get("kov_mobilization_" + WarScopeSystem.Level(defender)), WideKit.Soft, WideKit.Soft);
-            bool attackerBroken = FrontCollapse.Collapsing(attacker, defender), defenderBroken = FrontCollapse.Collapsing(defender, attacker);
-            card.AddVersusRow(PageWidth, row, LM.Get(attackerBroken ? "war_vs_collapsing" : "war_vs_holding"), LM.Get("war_vs_collapse"),
-                LM.Get(defenderBroken ? "war_vs_collapsing" : "war_vs_holding"), attackerBroken ? WideKit.Red : WideKit.Soft,
-                defenderBroken ? WideKit.Red : WideKit.Soft);
-        }
-
-        private static string Commander(Kingdom realm)
-        {
-            // 统帅按人(御驾亲征的君主没有实体时也显示，见 WarCommandSystem.CommanderPerson)
-            PersonView commander = WarCommandSystem.CommanderPerson(realm);
-            return commander.Alive ? $"{WarCommandSystem.TitleOf(realm)} {commander.Name}" : LM.Get("label_none");
-        }
-
-        private static string Corps(Kingdom realm)
-        {
-            List<CorpsData> corps = CorpsSystem.Of(realm);
-            if (corps.Count == 0) return LM.Get("war_vs_no_corps");
-            float strength = corps.Sum(item => item.strength), full = corps.Sum(item => item.full);
-            return string.Format(LM.Get("war_vs_corps_value"), corps.Count, full > 0f ? strength / full : 0f);
-        }
-
-        private static (string, string) Food(Kingdom realm)
-        {
-            var data = realm.GetOrCreate();
-            if (data.war_food_need <= 0f || data.war_food_short <= 0f) return (LM.Get("war_vs_enough"), WideKit.Green);
-            return (string.Format(LM.Get("war_vs_food_short"), data.war_food_short / data.war_food_need), WideKit.Red);
-        }
-
-        private static (string, string) Pay(Kingdom realm)
-        {
-            int months = realm.GetOrCreate().corps_unpaid_months;
-            return months > 0 ? (string.Format(LM.Get("war_vs_unpaid"), months), WideKit.Red) : (LM.Get("war_vs_paid"), WideKit.Green);
-        }
-
-        // 战线
-        private void DrawFronts(AutoVertLayoutGroup page)
-        {
-            War war = _war;
-            List<FrontSystem.BattleView> battles = WarDisplay.Battles(war);
-            List<NavySystem.BattleView> naval = WarDisplay.NavalBattles(war);
-            page.AddPageHeader(PageWidth, LM.Get("war_page_fronts"), string.Format(LM.Get("war_fronts_count"), battles.Count));
-            if (!CorpsSystem.Enabled)
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("war_page_fronts"), LM.Get("war_fronts_no_corps"));
-                return;
-            }
-            int attackTaken = battles.Where(battle => WarDisplay.AttackerSide(war, World.world.kingdoms.get(battle.attacker_id)))
-                .Sum(battle => battle.taken);
-            int defendTaken = battles.Sum(battle => battle.taken) - attackTaken;
-            page.AddKpiRow(PageWidth,
-                (LM.Get("war_kpi_fronts"), battles.Count.ToString(), WideKit.Gold),
-                (LM.Get("war_kpi_push"), string.Format(LM.Get("war_push_value"), attackTaken, defendTaken), WarDisplay.AttackText),
-                (LM.Get("war_kpi_naval"), naval.Count.ToString(), WideKit.Cyan),
-                (LM.Get("war_kpi_landing"), battles.Count(battle => battle.landing).ToString(), WideKit.Orange));
-            var card = page.BeginCard(PageWidth, LM.Get("war_card_land"), WideKit.Gold, LM.Get("war_land_hint"));
-            if (battles.Count == 0) card.AddParagraph(PageWidth, LM.Get("war_fronts_none"), hex: WideKit.Muted);
-            int row = 0;
-            foreach (FrontSystem.BattleView battle in battles.Take(MaxBattles))
-            {
-                City city = World.world.cities.get(battle.city_id);
-                if (city?.data == null) continue;
-                Kingdom attacker = World.world.kingdoms.get(battle.attacker_id);
-                bool ours = WarDisplay.AttackerSide(war, attacker);
-                float odds = Mathf.Clamp01(battle.ratio);
-                string tags = WarWeather.Tag(battle.terrain);
-                if (battle.wall) tags += " · " + LM.Get(battle.wall_breach ? "war_front_wall_breached" : "war_front_wall");
-                if (battle.landing) tags += " · " + LM.Get("war_front_landing");
-                string detail = string.Format(LM.Get("war_front_detail"), odds, tags, battle.taken,
-                    city.GetOccupiedTileZoneRate(attacker));
-                City target = city;
-                card.AddBarRow(PageWidth, row++, $"{city.GetCityName()}({city.kingdom?.GetKingdomName() ?? ""})", ours ? odds : 1f - odds,
-                    detail, ours ? WarDisplay.AttackText : WarDisplay.DefendText, WarDisplay.AttackBar, WarDisplay.DefendBar,
-                    () => OpenCity(target), 110f, 70f);
-            }
-            if (naval.Count == 0) return;
-            var sea = page.BeginCard(PageWidth, LM.Get("war_card_naval"), WideKit.Cyan, naval.Count.ToString());
-            row = 0;
-            foreach (NavySystem.BattleView battle in naval.Take(MaxBattles))
-            {
+                NavySystem.BattleView battle = naval[i];
                 Kingdom a = World.world.kingdoms.get(battle.attacker_id), d = World.world.kingdoms.get(battle.defender_id);
-                sea.AddValueRow(PageWidth, row++, string.Format(LM.Get("war_naval_sides"), a?.GetKingdomName() ?? "?", d?.GetKingdomName() ?? "?"),
-                    string.Format(LM.Get("war_naval_value"), battle.attacker_ships, battle.defender_ships, battle.sunk_attacker,
-                        battle.sunk_defender), WideKit.Cyan);
+                (float left, float right) = WarMap.Shares(battle.attacker_ships, battle.defender_ships);
+                bool ours = WarDisplay.AttackerSide(war, a);
+                WarMap.Versus(list, 0f, i * 34f, list.W, "sailboat", NameOf(a) + " " + battle.attacker_ships, left, battle.defender_ships + " " + NameOf(d), right, ours ? AttackTone : DefendTone,
+                    ours ? DefendTone : AttackTone, Format("war_naval_sides", NameOf(a), NameOf(d)),
+                    Format("war_naval_value", battle.attacker_ships, battle.defender_ships, battle.sunk_attacker, battle.sunk_defender), 110f);
             }
         }
-
-        // 双方
-        private void DrawSides(AutoVertLayoutGroup page)
+        Pane land = page.Card(x, top, width, page.H - top, LM.Get("war_card_land"), "swords", battles.Count.ToString());
+        if (!CorpsSystem.Enabled || battles.Count == 0)
         {
-            War war = _war;
-            List<Kingdom> attackers = WarDisplay.Side(war, true), defenders = WarDisplay.Side(war, false);
-            int left = war.getPastAttackers().Count() + war.getPastDefenders().Count();
-            page.AddPageHeader(PageWidth, LM.Get("war_page_sides"), string.Format(LM.Get("war_sides_summary"), attackers.Count, defenders.Count, left));
-            var columns = page.BeginColumns(PageWidth);
-            DrawParty(columns, war, true, attackers);
-            DrawParty(columns, war, false, defenders);
+            land.Empty("swords", LM.Get(CorpsSystem.Enabled ? "war_fronts_none" : "war_fronts_off"));
+            if (!CorpsSystem.Enabled) land.Hit(0f, 0f, land.W, land.H, null, LM.Get("war_page_fronts"), LM.Get("war_fronts_no_corps"));
+            return;
+        }
+        const float step = 84f;
+        Pane rows = land.Scroll(0f, 0f, land.W + 6f, land.H, battles.Count * step, "war_land");
+        for (int i = 0; i < battles.Count; i++)
+        {
+            FrontSystem.BattleView battle = battles[i];
+            City city = World.world.cities.get(battle.city_id);
+            Kingdom attacker = World.world.kingdoms.get(battle.attacker_id), defender = World.world.kingdoms.get(battle.defender_id);
+            bool ours = WarDisplay.AttackerSide(war, attacker);
+            float odds = Mathf.Clamp01(battle.ratio);
+            Pane row = rows.Cell(0f, i * step, rows.W, step - 6f);
+            row.Icon(battle.landing ? "anchor" : "city", 8f, 4f);
+            row.Text(city.GetCityName(), 42f, 4f, 150f, 28f);
+            row.Text(BattleTags(battle), 196f, 4f, rows.W - 206f, 28f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            row.Flag(attacker, 8f, 37f, 34f);
+            row.Flag(defender, rows.W - 42f, 37f, 34f);
+            row.Bar(50f, 38f, rows.W - 100f, 12f, (odds, ours ? AttackTone : DefendTone), (1f - odds, ours ? DefendTone : AttackTone));
+            row.Text(Percent(odds), 50f, 52f, 60f, 22f, ours ? AttackInk : DefendInk, 14f);
+            row.Text("+" + battle.taken + " · " + Percent(Mathf.Clamp01(city.GetOccupiedTileZoneRate(attacker))), 110f, 52f, rows.W - 220f, 22f, ShellColors.Gold, 14f, TextAnchor.MiddleCenter);
+            row.Text(Percent(1f - odds), rows.W - 110f, 52f, 60f, 22f, ours ? DefendInk : AttackInk, 14f, TextAnchor.MiddleRight);
+            row.Hit(0f, 0f, rows.W, step - 6f, () => OpenCity(city), city.GetCityName(), BattleText(battle, city));
+        }
+    }
 
-            var corps = page.BeginCard(PageWidth, LM.Get("war_card_corps"), WideKit.Gold);
-            int row = 0;
-            foreach ((CorpsData item, bool attack) in WarDisplay.Realms(war, true).SelectMany(CorpsSystem.Of).Select(item => (item, true))
-                         .Concat(WarDisplay.Realms(war, false).SelectMany(CorpsSystem.Of).Select(item => (item, false)))
-                         .OrderByDescending(pair => pair.item.strength).Take(MaxCorps))
+    // ───────── 兵力 ─────────
+    private void DrawSides(Pane page)
+    {
+        War war = _war;
+        int left = war.getPastAttackers().Count() + war.getPastDefenders().Count();
+        float top = Head(page, Array.Empty<(string, bool, UnityAction)>(),
+            ("helmet", WarDisplay.Count(WarDisplay.Army(war, true)) + " / " + WarDisplay.Count(WarDisplay.Army(war, false)), ShellColors.Gold, LM.Get("war_kpi_army")),
+            ("city", WarDisplay.Cities(war, true) + " / " + WarDisplay.Cities(war, false), ShellColors.Text, LM.Get("war_gate_cities")),
+            ("whiteflag", left.ToString(), ShellColors.Muted, LM.Get("war_party_left")));
+        float half = (page.W - Gap) / 2f, tall = (page.H - top - Gap) / 2f;
+        for (int i = 0; i < 2; i++)
+        {
+            bool attackers = i == 0;
+            float x = i * (half + Gap);
+            Kingdom main = attackers ? war.main_attacker : war.main_defender;
+            DrawParty(page.Card(x, top, half, tall, LM.Get(attackers ? "war_card_attackers" : "war_card_defenders"), KingdomFlagSystem.BadgePicture(main),
+                Format("war_party_summary", WarDisplay.Cities(war, attackers), WarDisplay.Count(WarDisplay.Army(war, attackers)))), war, attackers);
+            DrawCorps(page.Card(x, top + tall + Gap, half, tall, LM.Get("war_card_corps"), "banners"), war, attackers);
+        }
+    }
+
+    private static void DrawParty(Pane card, War war, bool attackers)
+    {
+        var rows = WarDisplay.Side(war, attackers).Select(kingdom => (kingdom, note: WarDisplay.Role(war, kingdom, attackers), color: attackers ? AttackInk : DefendInk, live: true))
+            .OrderByDescending(entry => entry.kingdom == (attackers ? war.main_attacker : war.main_defender)).ThenByDescending(entry => entry.kingdom.cities?.Count ?? 0).ToList();
+        rows.AddRange((attackers ? war.getPastAttackers() : war.getPastDefenders()).Where(kingdom => kingdom?.data != null)
+            .Select(kingdom => (kingdom, LM.Get("war_party_left"), ShellColors.Muted, false)));
+        rows.AddRange((attackers ? war.getDiedAttackers() : war.getDiedDefenders()).Where(kingdom => kingdom?.data != null)
+            .Select(kingdom => (kingdom, LM.Get("war_party_died"), ShellColors.Red, false)));
+        if (rows.Count == 0)
+        {
+            card.Empty("flag", LM.Get("war_party_died"));
+            return;
+        }
+        float most = Mathf.Max(1f, rows.Max(row => row.kingdom.cities?.Count ?? 0));
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, rows.Count * 44f, attackers ? "war_attackers" : "war_defenders");
+        for (int i = 0; i < rows.Count; i++)
+        {
+            (Kingdom kingdom, string note, Color32 color, bool live) = rows[i];
+            int cities = live ? kingdom.cities?.Count ?? 0 : 0;
+            Pane row = list.Cell(0f, i * 44f, list.W, 40f);
+            row.Flag(kingdom, 6f, 5f, 42f);
+            row.Text(live ? kingdom.GetKingdomName() : kingdom.data.name, 58f, 0f, 130f, 40f, live ? ShellColors.Text : ShellColors.Muted);
+            row.Text(note, 192f, 0f, 100f, 40f, color, 14f);
+            if (live)
             {
-                // 统领按人物视图(统领实体，或挂名的人)
-                string general = CorpsSystem.GeneralName(item);
-                City sector = item.sector_city_id >= 0 ? World.world.cities.get(item.sector_city_id) : null;
-                string task = LM.Get("corps_task_" + item.task) + (sector != null ? " " + sector.GetCityName() : "") +
-                              (!string.IsNullOrEmpty(general) ? " · " + general : "");
-                corps.AddTableRow(PageWidth, row++, null, CorpsSystem.Name(item).ColorString(attack ? WarDisplay.AttackText : WarDisplay.DefendText),
-                    90f, (CorpsArmSystem.Name(CorpsArmSystem.Of(item)), WideKit.Soft),
-                    ($"{WarDisplay.Count(item.strength)} / {WarDisplay.Count(item.full)}", WideKit.Value), (task, WideKit.Muted));
+                row.Bar(298f, 15f, list.W - 298f - 50f, 10f, (cities / most, attackers ? AttackTone : DefendTone));
+                row.Text(cities.ToString(), list.W - 46f, 0f, 38f, 40f, ShellColors.Text, 15f, TextAnchor.MiddleRight);
             }
-            if (row == 0) corps.AddParagraph(PageWidth, LM.Get("war_corps_none"), hex: WideKit.Muted);
+            row.Hit(0f, 0f, list.W, 40f, live ? () => OpenKingdom(kingdom) : null, live ? kingdom.GetKingdomFullName() : kingdom.data.name,
+                live ? Format("war_party_detail", note, cities) : note);
         }
+    }
 
-        private static void DrawParty(AutoHoriLayoutGroup columns, War war, bool attackers, List<Kingdom> kingdoms)
+    private static void DrawCorps(Pane card, War war, bool attackers)
+    {
+        List<CorpsData> corps = WarDisplay.Realms(war, attackers).SelectMany(CorpsSystem.Of).OrderByDescending(item => item.strength).Take(30).ToList();
+        if (corps.Count == 0)
         {
-            var card = columns.BeginColumnCard(ColumnWidth, LM.Get(attackers ? "war_card_attackers" : "war_card_defenders"),
-                attackers ? WarDisplay.AttackText : WarDisplay.DefendText,
-                string.Format(LM.Get("war_party_summary"), WarDisplay.Cities(war, attackers), WarDisplay.Count(WarDisplay.Army(war, attackers))));
-            int row = 0;
-            foreach (Kingdom kingdom in kingdoms.Take(MaxParties))
+            card.Empty("banners", LM.Get("war_vs_no_corps"));
+            return;
+        }
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, corps.Count * 56f, attackers ? "war_corps_a" : "war_corps_d");
+        for (int i = 0; i < corps.Count; i++)
+        {
+            CorpsData item = corps[i];
+            // 统领按人物视图(统领实体，或挂名的人)
+            string general = CorpsSystem.GeneralName(item), name = CorpsSystem.Name(item), arm = CorpsArmSystem.Name(CorpsArmSystem.Of(item));
+            City sector = item.sector_city_id >= 0 ? World.world.cities.get(item.sector_city_id) : null;
+            string task = LM.Get("corps_task_" + item.task) + (sector?.data != null ? " " + sector.GetCityName() : "");
+            Pane row = list.Cell(0f, i * 56f, list.W, 52f);
+            row.Icon("helmet", 8f, 12f);
+            row.Text(name, 42f, 4f, 170f, 22f, attackers ? AttackInk : DefendInk, 15f);
+            row.Text(string.IsNullOrEmpty(general) ? arm : general + " · " + arm, 42f, 26f, 170f, 20f, ShellColors.Muted, 13f);
+            row.Bar(218f, 11f, list.W - 218f - 112f, 10f, (item.full > 0f ? Mathf.Clamp01(item.strength / item.full) : 0f, attackers ? AttackTone : DefendTone));
+            row.Text(WarDisplay.Count(item.strength) + " / " + WarDisplay.Count(item.full), list.W - 108f, 4f, 100f, 22f, ShellColors.Text, 14f, TextAnchor.MiddleRight);
+            row.Text(task, 218f, 26f, list.W - 226f, 20f, ShellColors.Gold, 13f, TextAnchor.MiddleRight);
+            row.Hit(0f, 0f, list.W, 52f, sector?.data != null ? () => OpenCity(sector) : null, name, arm + "\n" + task);
+        }
+    }
+
+    // ───────── 战报 ─────────
+    private static string KindIcon(int kind) => kind switch
+    {
+        WarChronicle.Declare => "flag",
+        WarChronicle.City => "city",
+        WarChronicle.Commander => "helmet",
+        WarChronicle.Collapse => "broken_chain",
+        WarChronicle.Goal => "token",
+        WarChronicle.End => "whiteflag",
+        _ => "envoy"
+    };
+
+    private static Color32 KindColor(int kind) => kind switch
+    {
+        WarChronicle.Declare => ShellColors.Gold,
+        WarChronicle.City => AttackInk,
+        WarChronicle.Commander => ShellColors.Red,
+        WarChronicle.Collapse => ShellColors.Red,
+        WarChronicle.Goal => ShellColors.Green,
+        WarChronicle.End => ShellColors.Cyan,
+        _ => ShellColors.Text
+    };
+
+    private void DrawChronicle(Pane page)
+    {
+        War war = _war;
+        List<WarChronicleEntry> log = Log();
+        (string, bool, UnityAction) Filter(string key, int kind) => (LM.Get(key), _logKind == kind, () => Set(() => _logKind = kind));
+        float top = Head(page, new[]
             {
-                Kingdom target = kingdom;
-                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(),
-                    string.Format(LM.Get("war_party_detail"), WarDisplay.Role(war, kingdom, attackers), kingdom.cities?.Count ?? 0),
-                    () => OpenKingdom(target), WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white), 70f);
-            }
-            foreach (Kingdom kingdom in (attackers ? war.getPastAttackers() : war.getPastDefenders()).Where(k => k?.data != null).Take(3))
-                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(), LM.Get("war_party_left"), null, WideKit.Muted, 70f);
-            foreach (Kingdom kingdom in (attackers ? war.getDiedAttackers() : war.getDiedDefenders()).Where(k => k?.data != null).Take(3))
-                card.AddListRow(ColumnWidth, row++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.data.name, LM.Get("war_party_died"), null, WideKit.Red, 70f);
-        }
-
-        // 战报
-        private void DrawChronicle(AutoVertLayoutGroup page)
+                Filter("war_log_filter_all", -1), Filter("war_log_filter_city", WarChronicle.City), Filter("war_log_filter_commander", WarChronicle.Commander),
+                Filter("war_log_filter_diplomacy", WarChronicle.Diplomacy)
+            }, ("tablet", WarDisplay.Losses(war, true) + " / " + WarDisplay.Losses(war, false), ShellColors.Orange, LM.Get("war_kpi_losses")),
+            ("city", WarDisplay.CitiesLost(war, true) + " / " + WarDisplay.CitiesLost(war, false), ShellColors.Text, LM.Get("war_kpi_lost_cities")));
+        List<WarChronicleEntry> shown = Enumerable.Reverse(log).Where(entry => _logKind < 0 || entry.kind == _logKind ||
+            _logKind == WarChronicle.Diplomacy && entry.kind is WarChronicle.Declare or WarChronicle.End).ToList();
+        Pane card = page.Card(0f, top, page.W, page.H - top, LM.Get("war_card_chronicle"), "book", shown.Count.ToString());
+        if (shown.Count == 0)
         {
-            List<WarChronicleEntry> log = Log();
-            page.AddPageHeader(PageWidth, LM.Get("war_page_chronicle"), string.Format(LM.Get("war_log_count"), log.Count));
-            page.AddChipRow(PageWidth,
-                (LM.Get("war_log_filter_all"), _logKind < 0, () => SetLog(-1)),
-                (LM.Get("war_log_filter_city"), _logKind == WarChronicle.City, () => SetLog(WarChronicle.City)),
-                (LM.Get("war_log_filter_commander"), _logKind == WarChronicle.Commander, () => SetLog(WarChronicle.Commander)),
-                (LM.Get("war_log_filter_diplomacy"), _logKind == WarChronicle.Diplomacy, () => SetLog(WarChronicle.Diplomacy)));
-            List<WarChronicleEntry> shown = Enumerable.Reverse(log).Where(entry => _logKind < 0 || entry.kind == _logKind ||
-                                                                                   _logKind == WarChronicle.Diplomacy &&
-                                                                                   entry.kind is WarChronicle.Declare or WarChronicle.End)
-                .ToList();
-            var card = page.BeginCard(PageWidth, LM.Get("war_card_chronicle"), WideKit.Gold, shown.Count.ToString());
-            if (shown.Count == 0)
-            {
-                card.AddParagraph(PageWidth, LM.Get("war_log_none"), hex: WideKit.Muted);
-                return;
-            }
-            int row = 0;
-            foreach (WarChronicleEntry entry in shown)
-                card.AddTimelineRow(PageWidth, row++, HistoryDateFormatter.GetYear(entry.time), entry.text, KindHex(entry.kind), dateWidth: 56f);
+            card.Empty("book", LM.Get("war_log_none"));
+            return;
         }
-
-        private static string KindHex(int kind) => kind switch
+        float room = card.W - 130f;
+        List<float> heights = shown.Select(entry => Mathf.Max(34f, PixelLabel.HeightOf(entry.text, 15f, room) + 10f)).ToList();
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, heights.Sum(), "war_log:" + war.data.id + ":" + _logKind);
+        float y = 0f;
+        for (int i = 0; i < shown.Count; i++)
         {
-            WarChronicle.Declare => WideKit.Gold,
-            WarChronicle.City => WarDisplay.AttackText,
-            WarChronicle.Commander => WideKit.Red,
-            WarChronicle.Collapse => WideKit.Red,
-            WarChronicle.Goal => WideKit.Green,
-            WarChronicle.End => WideKit.Cyan,
-            _ => WideKit.Soft
-        };
-
-        private void SetLog(int kind)
-        {
-            _logKind = kind;
-            Refresh();
+            list.Text(HistoryDateFormatter.GetYear(shown[i].time), 0f, y, 70f, 32f, ShellColors.Gold, 14f);
+            list.Fill(89f, y, 2f, heights[i], ShellColors.Rule);
+            list.Icon(KindIcon(shown[i].kind), 76f, y + 2f);
+            list.Text(shown[i].text, 114f, y, room, heights[i], KindColor(shown[i].kind), 15f, wrap: true);
+            y += heights[i];
         }
+    }
 
-        private static void OpenCity(City city)
-        {
-            if (city?.data == null || city.isRekt()) return;
-            SelectedMetas.selected_city = city;
-            ScrollWindow.showWindow("city");
-        }
+    // ───────── 去处 ─────────
+    private static void OpenCity(City city)
+    {
+        if (city?.data == null || city.isRekt()) return;
+        SelectedMetas.selected_city = city;
+        ScrollWindow.showWindow("city");
+    }
 
-        private static void OpenKingdom(Kingdom kingdom)
+    private static void OpenKingdom(Kingdom kingdom)
+    {
+        if (!Living(kingdom)) return;
+        Empire empire = kingdom.GetEmpire();
+        if (empire != null && empire.CoreKingdom == kingdom && !empire.isRekt())
         {
-            if (kingdom?.data == null || kingdom.isRekt()) return;
-            Empire empire = kingdom.GetEmpire();
-            if (empire != null && empire.CoreKingdom == kingdom && !empire.isRekt())
-            {
-                SelectedMetas.selected_kingdom = empire.CoreKingdom;
-                GameLibrary.EmpireCraftMetaTypeLibrary.selected_empire = empire;
-                ScrollWindow.showWindow(nameof(EmpireWindow));
-                return;
-            }
-            KingdomOverviewWindow.Open(kingdom);
+            SelectedMetas.selected_kingdom = empire.CoreKingdom;
+            GameLibrary.EmpireCraftMetaTypeLibrary.selected_empire = empire;
+            ScrollWindow.showWindow(nameof(EmpireWindow));
+            return;
         }
+        KingdomOverviewWindow.Open(kingdom);
     }
 }

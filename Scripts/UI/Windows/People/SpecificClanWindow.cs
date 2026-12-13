@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -6,29 +5,31 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using NeoModLoader.services;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 宗族(「卷册」宽窗口，用户 2026-10-22 定"宗族与人物合成一个宽窗口"，示意图 Tasks/ui-mockups/clan-wide.png)：
-//   · 左栏(固定)：宗族名牌(族色、族名、门第、郡望 · 立族之年 · 世数) → 当前人物(头像、第几世、姓名、官职；
-//     换过人就多一个"回到某某") → 宗族一组页(总览、世系表、与王朝、家族往事、族人名录、支派)与本人一组页(概览、亲属、族谱树、生平列传、相关记事) → 改族名；
-//   · 右栏按页画，各页在分部文件：.Overview(总览、门第走势)、.House(大族：等第、恩义、施加影响、与王朝)、.Members(族人名录)、.Branches(支派)、.Chronicle(大事记)、
-//     .Profile(本人概览)、.Relatives(亲属、族谱树)、.Biography(生平列传、相关记事)。
-// 有族谱身份、没入哪一族的人(2026-12-01 起)也能打开：左栏只有人物卡与本人一组，默认停在概览，宗族一组的页到不了。
-// 点任何一个人都是"换成这个人"：左栏人物跟着换，人在别的宗族就连宗族一起换。
+// 宗族与人物(用户 2026-10-22 定"宗族与人物合成一个宽窗口"，2026-12-13 换统一外壳，参考稿 Tasks/ui-mockups/full/c01~c05)。
+// 左栏两副面孔：
+//   · 本人：大头像、姓名、官职 → 档案、生平、亲属、恩怨、刑狱、家族树、记事，末尾「本族」换到宗族那一副；
+//   · 本族：族名、等第 → 门第、族人、家族树、房支、田产、族史、历朝、世系表，底下点回当前人物。
+// 各页在分部文件：.Profile(档案)、.Biography(生平、记事)、.Grudge(恩怨)、.Justice(刑狱)、.Relatives(亲属)、.Tree(家族树)、
+//   .Overview 与 .House(门第)、.Members(族人)、.Branches(房支)、.Land(田产)、.Chronicle(族史)、.Dynasties(历朝)。
+// 没入哪一族的人(2026-12-01 起)也能打开：只有本人一副，宗族的页到不了。
+// 点任何一个人都是"换成这个人"：人在别的宗族就连宗族一起换。
 // 入口：人物窗口的宗族页签(选中的人，默认亲属页)、ShowFor(族谱身份, 页)、ShowClan(宗族, 页)；OpenIdentity 是旧入口，照旧可用。
-public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
+public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShellRealm
 {
-    // Profile 是本人一组的概览、Dynasties 是与王朝(都加在末尾，各页的编号不变)；Overview 是宗族总览
-    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties }
+    // 编号别处存着、传着：新页只往末尾加。Overview 是门第，Profile 是档案，Related 是记事，Dynasties 是历朝
+    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties, Grudge, Justice, Land }
+
+    private const float Top = 38f, BodyH = 684f, Gap = 8f;
 
     // 下次打开时按这个族谱身份显示(整族虚拟的宗族没有实体可选)
     public static PersonalClanIdentity OpenIdentity;
@@ -37,15 +38,21 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
     private static bool _pendingOpen;
 
     private Page _page = Page.Relatives;
+    // 左栏眼下是本族那一副(家族树两副都有，光看页认不出)
+    private bool _clanRail;
     private SpecificClan _sc;
     // 当前人物；_home 是打开窗口时的那个人
     private PersonalClanIdentity _identity, _home;
+    private PersonView _view;
+    private Kingdom _realm;
     // 每次重画前取一遍：全族(历代)与在世族人、门第名牌、本宗往下的支数(后两样要扫全部宗族，不在画的时候各算一遍)
     private List<PersonalClanIdentity> _people = new(), _living = new();
     private (string text, string hex) _standing;
     // 这一族所属的在位皇室的帝国(皇族不评门第)
     private Empire _ruling;
     private int _branchCount;
+
+    public Kingdom ShellRealm => _realm;
 
     // identity 为空(这人没有族谱)也打开，显示空状态，不留上一次的宗族
     public static void ShowFor(PersonalClanIdentity identity, Page page = Page.Relatives)
@@ -65,6 +72,8 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
 
     protected override void OnOpen()
     {
+        RealmMiniMap.Invalidate();
+        ClaimTargetMap.ForgetViews();
         PersonalClanIdentity identity = OpenIdentity;
         bool fresh = _pendingOpen || identity != null || _identity == null;
         OpenIdentity = null;
@@ -80,15 +89,13 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         _sc = identity?._specificClan;
         _page = _pendingPage ?? Page.Relatives;
         _pendingPage = null;
-        // 没有宗族的人：默认(亲属)与宗族一组的页都改停在概览
+        // 没有宗族的人：默认(亲属)与宗族一组的页都改停在档案
         if (_sc == null && (_page == Page.Relatives || IsClanPage(_page))) _page = Page.Profile;
+        _clanRail = IsClanPage(_page);
         ResetClanState();
-    }
-
-    public override void OnNormalDisable()
-    {
-        base.OnNormalDisable();
-        SetOuterScroll(true);
+        _treeScope = _sc == null || !_clanRail && _page == Page.Tree ? TreeScope.Self : TreeScope.Main;
+        _picked = null;
+        ForgetScrolls();
     }
 
     // 换了宗族：各页的筛选、翻页、选中的支都回到初始
@@ -102,107 +109,141 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         _chronicleFilter = ChronicleFilter.All;
         _side = Side.Home;
         _relativeSearch = "";
+        _landCity = -1L;
+        _treeSearch = "";
+        _treeKey = null;
     }
 
-    protected override void Prepare()
+    private static void ForgetScrolls()
     {
+        foreach (string keep in new[]
+                 {
+                     "clan_annals", "clan_biography", "clan_related", "clan_relatives", "clan_grudge", "clan_standing", "clan_branches", "clan_line",
+                     "clan_land", "clan_chronicle", "clan_dynasties", "clan_crimes", "clan_divine", "clan_convictions", "clanw_regard", "clan_pick", "clan_links", "clan_spread"
+                 }) Pane.ForgetScroll(keep);
+    }
+
+    // 宗族一组的页(没有宗族的人到不了)
+    private static bool IsClanPage(Page page) =>
+        page is Page.Overview or Page.Members or Page.Branches or Page.Chronicle or Page.Dynasties or Page.Land;
+
+    private void Prepare()
+    {
+        KeepTreeView();
         if (_sc == null && IsClanPage(_page)) _page = Page.Profile;
+        if (_sc == null) _clanRail = false;
+        _view = _identity == null ? default : PersonView.Of(_identity);
         _people = _sc?.SnapshotPeople().Where(person => person != null).ToList() ?? new List<PersonalClanIdentity>();
         _living = _sc?.LivingPeople ?? new List<PersonalClanIdentity>();
         _ruling = RulingEmpire(_sc);
         _standing = _sc == null ? ("", WideKit.Muted) : Standing(_sc, _ruling);
         _branchCount = BranchCount();
+        Kingdom own = _view.Alive ? _view.Kingdom : null, house = _sc == null ? null : _ruling?.CoreKingdom ?? GentrySystem.RealmOf(_sc)?.Core;
+        _realm = Usable(_clanRail ? house : own) ?? Usable(_clanRail ? own : house);
         if (_page == Page.Branches) PrepareBranches();
     }
 
+    private static Kingdom Usable(Kingdom kingdom) => kingdom?.data == null || kingdom.isRekt() ? null : kingdom;
+
+    private Empire Realm => _realm?.GetEmpire();
+
     // ───────── 左栏 ─────────
-    protected override void DrawRail(AutoVertLayoutGroup rail)
+    protected override void DrawRail()
     {
+        Prepare();
         if (_identity == null)
         {
-            rail.AddRailTitle(LM.Get("SpecificClanWindow Title"));
+            Shell.DrawRail(new RealmShell.RailHead
+            {
+                Centered = true, Icon = ShellArt.Icon("gentry"), Nation = ShellArt.DefaultNation, Name = LM.Get("SpecificClanWindow Title"), Line = ""
+            }, null, new List<RailNavItem>());
             return;
         }
-        // 没有宗族的人：不画宗族名牌、宗族一组和改族名
-        if (_sc != null)
-        {
-            var head = rail.BeginRailCard("FactionFrame_dominate");
-            if (ColorUtility.TryParseHtmlString(ClanHex(_sc), out Color clanColor)) head.AddColorStrip(UIHelper.RailWidth + 4f, clanColor, 3f);
-            bool landed = _ruling == null && GentrySystem.IsLanded(_sc);
-            head.AddRailText((landed ? GentrySystem.JunWang(_sc) : _sc.GetDisplayName()).ColorString(WideKit.Gold), 10, 14f);
-            head.AddRailText(_standing.text.ColorString(_standing.hex), 7, 10f);
-            if (landed && GentrySystem.HoldsPeerage(_sc))
-                head.AddRailText(string.Format(LM.Get("clan_rail_peerage"), GentrySystem.PeerageName(_sc), _sc.house.peerage.generation)
-                    .ColorString(WideKit.Orange), 6, 9f);
-            head.AddRailText(string.Format(LM.Get("clan_rail_summary"), Year(_sc.established_timestamp), Generations())
-                .ColorString(WideKit.Muted), 6, 9f);
-        }
-
-        var who = rail.BeginRailCard();
-        var line = who.BeginHoriGroup(new Vector2(UIHelper.RailWidth - 8f, 30f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        line.AddIdentityAvatar(_identity, () => Go(Page.Profile), 28f);
-        float textWidth = UIHelper.RailWidth - 8f - 31f;
-        var lines = line.BeginVertGroup(new Vector2(textWidth, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
-            pPadding: new RectOffset(0, 0, 0, 0));
-        lines.AddTextIntoVertLayout(Caption(_identity).ColorString(WideKit.Muted), true, TextAnchor.MiddleLeft,
-            new Vector2(textWidth, 9f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        var name = lines.AddTextIntoVertLayout(_identity.name.ColorString(_identity.is_alive ? WideKit.Gold : WideKit.Soft), true,
-            TextAnchor.MiddleLeft, new Vector2(textWidth, 11f));
-        name.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(name);
-        var post = lines.AddTextIntoVertLayout(Post(_identity).ColorString(OnOffice(_identity) ? WideKit.Gold : WideKit.Soft), true,
-            TextAnchor.MiddleLeft, new Vector2(textWidth, 9f));
-        post.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        HoverMarqueeText.Attach(post);
-        if (_home != null && _home != _identity)
-        {
-            PersonalClanIdentity home = _home;
-            who.AddButtonIntoVertLayout("clan_rail_back_home", string.Format(LM.Get("clan_rail_back_home"), home.name),
-                () => Focus(home), size: new Vector2(UIHelper.RailWidth - 8f, 13f));
-        }
-
-        int index = 0;
-        if (_sc != null)
-        {
-            var clanMenu = rail.BeginRailMenu(LM.Get("clan_rail_group_clan"));
-            clanMenu.AddRailOption(Icon("iconClanList", "iconClan"), LM.Get("clan_page_overview"), null, _page == Page.Overview,
-                () => Go(Page.Overview), index++);
-            SpecificClan house = GentrySystem.GreatHouse(_sc) ?? _sc;
-            if (GentrySystem.HeadOf(house) != null)
-                clanMenu.AddRailOption(SpriteTextureLoader.getSprite("ui/specificClanIcon"), LM.Get("clan_page_lineage"),
-                    string.Format(LM.Get("clan_rail_generations"), house.house.heads.Count), false, () => GentryLineageWindow.Open(house), index++);
-            if (_sc.bonds is { Count: > 0 } || GentrySystem.IsLanded(_sc))
-                clanMenu.AddRailOption(Icon("iconKingdom"), LM.Get("clan_page_dynasties"),
-                    string.Format(LM.Get("clan_rail_dynasties"), _sc.bonds?.Count ?? 0), _page == Page.Dynasties, () => Go(Page.Dynasties), index++);
-            clanMenu.AddRailOption(Icon("iconWorldLog", "iconClock"), LM.Get("clan_page_chronicle"), Deeds().Count.ToString(),
-                _page == Page.Chronicle, () => Go(Page.Chronicle), index++);
-            clanMenu.AddRailOption(Icon("iconPopulation"), LM.Get("clan_page_members"), UIHelper.ShortCount(_living.Count),
-                _page == Page.Members, () => Go(Page.Members), index++);
-            clanMenu.AddRailOption(Icon("iconFamily"), LM.Get("clan_page_branches"), _branchCount.ToString(), _page == Page.Branches,
-                () => Go(Page.Branches), index++);
-        }
-
-        bool leads = _sc != null && GentrySystem.HeadOf(GentrySystem.GreatHouse(_sc) ?? _sc)?.identity == _identity.id;
-        var personMenu = rail.BeginRailMenu(leads ? string.Format(LM.Get("clan_rail_group_head"), _identity.name) : LM.Get("clan_rail_group_person"));
-        index = 0;
-        personMenu.AddRailOption(Icon("iconMainInfo", "iconWorldInfo"), LM.Get("clan_page_profile"), null, _page == Page.Profile,
-            () => Go(Page.Profile), index++);
-        personMenu.AddRailOption(Icon("iconFamilyList", "iconFamily"), LM.Get("clan_page_relatives"), null, _page == Page.Relatives,
-            () => Go(Page.Relatives), index++);
-        personMenu.AddRailOption(SpriteTextureLoader.getSprite("ui/specificClanIcon"), LM.Get("clan_page_tree"), null,
-            _page == Page.Tree, () => Go(Page.Tree), index++);
-        personMenu.AddRailOption(Icon("iconWorldInfo"), LM.Get("clan_page_biography"),
-            (_identity.personal_history?.Count ?? 0).ToString(), _page == Page.Biography, () => Go(Page.Biography), index++);
-        personMenu.AddRailOption(Icon("iconPlotList", "iconWorldLog"), LM.Get("clan_page_related"),
-            (_identity.related_history_records?.Count ?? 0).ToString(), _page == Page.Related, () => Go(Page.Related), index++);
-
-        if (_sc == null) return;
-        var rename = rail.BeginRailCard();
-        rename.AddRailInput(LM.Get("clan_rail_rename"), _sc.name, Rename);
+        if (_clanRail) DrawClanRail();
+        else DrawPersonRail();
     }
 
-    private static Sprite Icon(params string[] names) =>
-        UIHelper.FirstSprite(names.Select(name => "ui/icons/" + name).ToArray());
+    private RailNavItem Nav(string icon, string labelKey, Page page, string count = null, string tip = null, bool visible = true) => new()
+    {
+        Id = page.ToString(), Icon = ShellArt.Icon(icon), Label = LM.Get(labelKey), Count = count, Tip = tip, Visible = visible, Open = () => Go(page)
+    };
+
+    private void DrawPersonRail()
+    {
+        PersonalClanIdentity person = _identity;
+        bool leads = _sc != null && GentrySystem.HeadOf(GentrySystem.GreatHouse(_sc) ?? _sc)?.identity == person.id;
+        string line = (leads ? LM.Get("clan_pedigree_head") + " · " : "") + Post(person);
+        if (person.is_alive) line += " · " + string.Format(LM.Get("realm_age"), person.age);
+        var foot = new List<(Sprite, string, global::UnityEngine.Events.UnityAction, string)>();
+        if (_home != null && _home != person)
+        {
+            PersonalClanIdentity home = _home;
+            foot.Add((null, string.Format(LM.Get("clan_rail_back_home"), home.name), () => Focus(home), null));
+        }
+        AddRealmFoot(foot);
+        Shell.DrawRail(new RealmShell.RailHead
+        {
+            Centered = true, Portrait = true, Person = _view, Faction = ShellPeople.Faction(_view, Realm),
+            Nation = _realm != null ? ShellArt.Nation(_realm) : ShellArt.DefaultNation, Name = person.name, Line = line,
+            Title = person.name, Facts = Caption(person) + "\n" + Life(person), Open = () => Go(Page.Profile), Foot = foot
+        }, _page.ToString(), new List<RailNavItem>
+        {
+            Nav("minister", "clanw_nav_profile", Page.Profile),
+            Nav("tablet", "clanw_nav_biography", Page.Biography, Count(person.personal_history?.Count)),
+            Nav("phoenix", "clanw_nav_relatives", Page.Relatives),
+            Nav("swords", "clanw_nav_grudge", Page.Grudge, Count(person.ties?.Count)),
+            Nav("chain", "clanw_nav_justice", Page.Justice, Count(person.law_convictions?.Count)),
+            Nav("houses", "clan_page_tree", Page.Tree),
+            Nav("list", "clanw_nav_related", Page.Related, Count(person.related_history_records?.Count)),
+            Nav("gentry", "clanw_nav_clan", Page.Overview, tip: _sc?.GetDisplayName(), visible: _sc != null)
+        });
+    }
+
+    private void DrawClanRail()
+    {
+        bool landed = _ruling == null && GentrySystem.IsLanded(_sc);
+        SpecificClan house = GentrySystem.GreatHouse(_sc) ?? _sc;
+        bool headed = GentrySystem.HeadOf(house) != null;
+        var facts = new List<string> { _sc.GetDisplayName(), string.Format(LM.Get("clan_rail_summary"), Year(_sc.established_timestamp), Generations()) };
+        if (landed && GentrySystem.HoldsPeerage(_sc))
+            facts.Add(string.Format(LM.Get("clan_rail_peerage"), GentrySystem.PeerageName(_sc), _sc.house.peerage.generation));
+        var foot = new List<(Sprite, string, global::UnityEngine.Events.UnityAction, string)>
+        {
+            (ShellArt.Icon("minister"), _identity.name, () => Go(Page.Profile), Post(_identity))
+        };
+        AddRealmFoot(foot);
+        Shell.DrawRail(new RealmShell.RailHead
+        {
+            Centered = true, Icon = ShellArt.Icon(_ruling != null ? "crown" : "gentry"), Nation = PeopleKit.Tone(ClanHex(_sc)),
+            Name = landed ? GentrySystem.JunWang(_sc) : _sc.GetDisplayName(), Line = _standing.text,
+            Title = _sc.GetDisplayName(), Facts = string.Join("\n", facts), Open = () => Go(Page.Overview), Foot = foot
+        }, _page.ToString(), new List<RailNavItem>
+        {
+            Nav("gentry", "clanw_nav_overview", Page.Overview),
+            Nav("people", "clanw_nav_members", Page.Members, UIHelper.ShortCount(_living.Count)),
+            Nav("phoenix", "clan_page_tree", Page.Tree),
+            Nav("houses", "clanw_nav_branches", Page.Branches, _branchCount.ToString()),
+            Nav("farmland", "clanw_nav_land", Page.Land),
+            Nav("book", "clanw_nav_chronicle", Page.Chronicle, Count(Deeds().Count)),
+            Nav("calendar", "clanw_nav_dynasties", Page.Dynasties, Count(_sc.bonds?.Count),
+                visible: _sc.bonds is { Count: > 0 } || GentrySystem.IsLanded(_sc)),
+            new()
+            {
+                Id = "lineage", Icon = ShellArt.Icon("tablet"), Label = LM.Get("clan_page_lineage"), Leaves = true, Visible = headed,
+                Count = headed ? house.house.heads.Count.ToString() : null, Open = () => GentryLineageWindow.Open(house)
+            }
+        });
+    }
+
+    private void AddRealmFoot(List<(Sprite, string, global::UnityEngine.Events.UnityAction, string)> foot)
+    {
+        Kingdom realm = _realm;
+        if (realm == null) return;
+        foot.Add((KingdomFlagSystem.FlagPicture(realm) ?? KingdomFlagSystem.BadgePicture(realm), realm.GetKingdomName(),
+            () => KingdomOverviewWindow.Open(realm), realm.GetKingdomFullName()));
+    }
+
+    private static string Count(int? count) => count is > 0 ? UIHelper.ShortCount(count.Value) : null;
 
     // 改族名：本族在世的人姓氏、原版氏族名一起改
     private void Rename(string text)
@@ -219,16 +260,15 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
                 view.Body.clan.data.name = OverallHelperFunc.JoinNameParts(parts[0], LM.Get("Clan"));
         }
         LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + parts[0]);
-        if (gameObject.activeInHierarchy) StartCoroutine(RefreshNextFrame());
+        this.Later(Refresh);
     }
 
     // ───────── 右栏 ─────────
-    protected override void DrawPage(AutoVertLayoutGroup page)
+    protected override void DrawPage(Pane page)
     {
-        SetOuterScroll(_page != Page.Tree);
         if (_identity == null)
         {
-            page.AddEmptyCard(PageWidth, LM.Get("clan_window_empty"));
+            page.Empty("gentry", LM.Get("clan_window_empty"));
             return;
         }
         switch (_page)
@@ -243,26 +283,28 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
             case Page.Related: DrawRelated(page); break;
             case Page.Profile: DrawProfile(page); break;
             case Page.Dynasties: DrawDynasties(page); break;
+            case Page.Grudge: DrawGrudge(page); break;
+            case Page.Justice: DrawJustice(page); break;
+            case Page.Land: DrawLand(page); break;
         }
-    }
-
-    // 族谱树自带拖拽缩放，外层滚动要关掉，两层滚动会互相抢事件
-    private void SetOuterScroll(bool enabled)
-    {
-        ScrollRect scroll = GetComponent<ScrollWindow>()?.scrollRect;
-        if (scroll == null) return;
-        scroll.vertical = enabled;
-        if (!enabled) scroll.verticalNormalizedPosition = 1f;
     }
 
     private void Go(Page page)
     {
-        if (_page == page) return;
+        bool clan = IsClanPage(page) || page == Page.Tree && _clanRail;
+        if (_page == page && clan == _clanRail) return;
+        // 从本人那副进家族树看他的近亲，从本族那副进看宗子一线
+        if (page == Page.Tree && _page != Page.Tree)
+        {
+            _treeScope = clan ? TreeScope.Main : TreeScope.Self;
+            _picked = null;
+        }
         _page = page;
-        Refresh(resetScroll: true);
+        _clanRail = clan;
+        Refresh();
     }
 
-    // 换成这个人(人在别的宗族就连宗族一起换；没有宗族的人也换，宗族一组的页改到概览)；page 为空则留在当前页
+    // 换成这个人(人在别的宗族就连宗族一起换；没有宗族的人也换，宗族一组的页改到档案)；page 为空则留在当前页
     private void Focus(PersonalClanIdentity person, Page? page = null)
     {
         if (person == null) return;
@@ -275,13 +317,27 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         }
         if (page.HasValue) _page = page.Value;
         if (_sc == null && IsClanPage(_page)) _page = Page.Profile;
-        Refresh(resetScroll: true);
+        _clanRail = IsClanPage(_page) || _page == Page.Tree && _clanRail && _sc != null;
+        _picked = null;
+        ForgetScrolls();
+        Refresh();
     }
 
-    private IEnumerator RefreshNextFrame()
+    // 人物格：头像、称谓·姓名、官职、生卒；点一下换成这个人(留在当前页)
+    private void KinCell(Pane pane, float x, float y, float width, float height, ClanRelation relation, PersonalClanIdentity person, Page? page = null)
     {
-        yield return null;
-        Refresh();
+        string tag = RelationTag(relation, person), post = Post(person);
+        PersonView view = PersonView.Of(person);
+        Pane cell = pane.Cell(x, y, width, height, person == _identity);
+        float size = Mathf.Min(64f, height - 12f), left = size + 16f, wide = width - left - 8f;
+        float tagWidth = string.IsNullOrEmpty(tag) ? 0f : Pane.TextWidth(tag, 14f) + 4f;
+        cell.Avatar(view, 7f, (height - size) / 2f, size, ShellPeople.Faction(view, Realm));
+        float top = (height - 58f) / 2f;
+        cell.Text(person.name, left, top, wide - tagWidth, 20f, person.is_alive ? ShellColors.Text : ShellColors.Muted);
+        if (tagWidth > 0f) cell.Text(tag, left + wide - tagWidth, top, tagWidth, 20f, PeopleKit.Tone(RelationHex(relation)), 14f, TextAnchor.MiddleRight);
+        cell.Text(post, left, top + 20f, wide, 19f, OnOffice(person) ? ShellColors.Gold : ShellColors.Muted, 14f);
+        cell.Text(Life(person), left, top + 39f, wide, 19f, ShellColors.Muted, 13f);
+        cell.Hit(0f, 0f, width, height, () => Focus(person, page), $"{tag} {person.name}".Trim(), post + "\n" + Life(person));
     }
 
     // ───────── 人物文字 ─────────
@@ -404,25 +460,6 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
             ClanRelation.SDGB or ClanRelation.SDGG => WideKit.Green,
         _ => WideKit.Soft
     };
-
-    // 人物格：点一下换成这个人(留在当前页)
-    private void DrawTiles(AutoVertLayoutGroup card, IEnumerable<(ClanRelation relation, PersonalClanIdentity person)> people,
-        int perRow = 3, Page? page = null)
-    {
-        List<(ClanRelation relation, PersonalClanIdentity person)> list = people.Where(item => item.person != null).ToList();
-        float inner = PageWidth - 12f;
-        float width = (inner - UIHelper.CardGap * (perRow - 1)) / perRow;
-        for (int start = 0; start < list.Count; start += perRow)
-        {
-            var row = card.BeginColumns(inner);
-            for (int i = start; i < Mathf.Min(list.Count, start + perRow); i++)
-            {
-                (ClanRelation relation, PersonalClanIdentity person) = list[i];
-                row.AddPersonTile(width, person, RelationTag(relation, person), RelationHex(relation), Life(person), Post(person),
-                    OnOffice(person) ? WideKit.Gold : WideKit.Muted, person == _identity, () => Focus(person, page));
-            }
-        }
-    }
 
     // 官职栏：当过皇帝的换成帝号——在位的"国号+年号+皇帝"(明永乐皇帝)，已故有庙号的"国号+庙号(年号)"(明成祖(永乐))，
     // 只有谥号的用"国号+谥号+帝"；已故有谥号的封君、藩王显示谥号(湘文侯、湘献王，见 FeudalPosthumousSystem、PrinceLineage)；

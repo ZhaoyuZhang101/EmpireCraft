@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -56,6 +57,7 @@ public static class DiplomacySchemes
             requires_diplomacy = true
         }), Guarded(DeclareWar, new SchemeDef
         {
+            Aims = WarAims,
             Possible = WarPossible,
             Forcible = ctx => Independent(ctx) is Kingdom realm && AimWar(ctx, realm),
             Begin = ctx => ctx.TargetKingdom != null || Independent(ctx) is Kingdom realm && AimWar(ctx, realm),
@@ -155,8 +157,23 @@ public static class DiplomacySchemes
         return false;
     }
 
+    // 能对谁宣战(亲自发起时点对象)：同 WarGate 的闸门，走得到的；强弱、好感由点的人自己掂量
+    private static bool CanAimWar(Kingdom realm, Kingdom target) =>
+        realm?.capital != null && target?.capital != null && target.hasCities() &&
+        target.getAge() >= SimGlobals.m.minimum_kingdom_age_for_attack && realm.capital.reachableFrom(target.capital) &&
+        WarGate.CanDeclare(realm, target);
+
+    private static IEnumerable<Kingdom> WarAims(SchemeContext ctx)
+    {
+        Kingdom realm = Independent(ctx);
+        if (realm == null) return Enumerable.Empty<Kingdom>();
+        using ListPool<Kingdom> neutral = World.world.wars.getNeutralKingdoms(realm);
+        return neutral.Where(target => CanAimWar(realm, target)).OrderBy(target => Kingdom.distanceBetweenKingdom(realm, target)).ToList();
+    }
+
     private static bool AimWar(SchemeContext ctx, Kingdom realm)
     {
+        if (ctx.TargetKingdom != null && CanAimWar(realm, ctx.TargetKingdom)) return true;
         Kingdom target = DiplomacyHelpers.getWarTarget(realm);
         if (target?.data == null) return false;
         ctx.TargetKingdom = target;

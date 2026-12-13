@@ -852,7 +852,7 @@ public static partial class DecisionSystem
     }
 
     // 可否发起(身份、定义自己的条件)：ctx 带上 Possible 顺手挑好的目标，发起时沿用
-    private static bool Fits(PersonView person, PlotAsset def, out SchemeContext ctx)
+    private static bool Fits(PersonView person, PlotAsset def, out SchemeContext ctx, Kingdom aim = null)
     {
         ctx = null;
         SchemeDef scheme = SchemeOf(def);
@@ -860,6 +860,7 @@ public static partial class DecisionSystem
         SchemeRole role = PrimaryRole(person, AllowedRoles(def));
         if (role == SchemeRole.None) return false;
         ctx = NewContext(person, def, scheme, role, null, true);
+        if (aim != null) ctx.TargetKingdom = aim;
         return Guarded(scheme.Possible, ctx, "Possible");
     }
 
@@ -976,8 +977,26 @@ public static partial class DecisionSystem
         return list;
     }
 
+    // 这件事能对哪几国办(亲自发起时从里头点)；对象由定义自己挑的返回空名单
+    public static List<Kingdom> AimsOf(PersonView person, string id)
+    {
+        PlotAsset def = Def(id);
+        SchemeDef scheme = SchemeOf(def);
+        if (scheme?.Aims == null || !person.Alive || Isolated(person)) return new List<Kingdom>();
+        try
+        {
+            SchemeContext ctx = NewContext(person, def, scheme, PrimaryRole(person, AllowedRoles(def)), null, true);
+            return scheme.Aims(ctx).Where(kingdom => kingdom?.data != null && !kingdom.isRekt()).Distinct().ToList();
+        }
+        catch (Exception exception)
+        {
+            NoteFailure(id, "Aims", exception);
+            return new List<Kingdom>();
+        }
+    }
+
     // 亲自发起：到了办的时候再验一遍条件与用度，过了就立项付钱；成了返回 null，否则返回缘由的文字键
-    // target：要点一座城的大政(见 RulerDecrees)点的那座城
+    // target：要点一座城的大政(见 RulerDecrees)点的那座城；能点对象国的(见 AimsOf)点的那一国
     public static string Launch(Actor actor, string id, long target = -1L) => Launch(PersonView.Of(actor), id, target);
 
     // 按人发起(君主改纯数据后亲自发起决议的君主多半没有实体，不用为点一下落成，见 KingdomRulers)
@@ -987,7 +1006,10 @@ public static partial class DecisionSystem
         if (def == null || !Initiable.Contains(def) || !person.Alive || RealmOf(person) == null) return "decision_outcome_unfit";
         if (Schemes.Busy(person)) return "decision_fail_busy";
         bool major = RulerDecrees.IsManual(id);
-        if (!Fits(person, def, out SchemeContext ctx)) return major ? RulerDecrees.WhyNot(id, person) : "decision_outcome_unfit";
+        Kingdom aim = !major && target >= 0L && SchemeOf(def)?.Aims != null ? World.world.kingdoms.get(target) : null;
+        if (!Fits(person, def, out SchemeContext ctx, aim)) return major ? RulerDecrees.WhyNot(id, person) : "decision_outcome_unfit";
+        // 点的那国已经不合适了(定义改挑了别国)：不替人换对象
+        if (aim != null && ctx.TargetKingdom != null && ctx.TargetKingdom != aim) return "decision_outcome_aim";
         if (!CanPay(person, def.money_cost)) return "decision_outcome_cost";
         List<Advice> scale = null;
         City city = null;

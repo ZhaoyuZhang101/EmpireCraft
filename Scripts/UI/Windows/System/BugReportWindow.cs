@@ -1,313 +1,159 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using EmpireCraft.Scripts.Diagnostics;
-using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-public class BugReportWindow : AutoLayoutWindow<BugReportWindow>
+// 报错(参考稿 Tasks/ui-mockups/full/e07.png)：左边写遇到了什么，右边是寄出哪些东西(日志必寄，存档默认不寄)、隐私说明、寄出与结果。
+// 寄出的只有这里列的几样；写的话在重画、换窗口时留着
+public class BugReportWindow : ShellWindow<BugReportWindow>
 {
-    private readonly List<GameObject> _groups = new();
-    private SimpleText _status;
-    private AdvancedButton _saveDataToggle;
-    private TextInput _description;
     private bool _includeSaveData;
+    private string _draft = "";
+    // 打开文件夹成没成的一句话；寄送有新进展就让开
+    private string _note;
     private long _lastSendRevision = -1;
     private float _nextStatusRefresh;
 
-    protected override void Init()
-    {
-        layout.spacing = 4;
-        layout.padding = new RectOffset(4, 4, 6, 4);
-    }
+    protected override void OnOpen() => _note = null;
 
-    public override void OnNormalEnable()
-    {
-        base.OnNormalEnable();
-        Rebuild();
-        RefreshSendStatus(true);
-    }
-
+    // 寄送在后台走：有新进展只重画右边，不动正在写的字
     private void Update()
     {
-        if (Time.unscaledTime < _nextStatusRefresh)
-            return;
-
+        if (Time.unscaledTime < _nextStatusRefresh) return;
         _nextStatusRefresh = Time.unscaledTime + 0.25f;
-        RefreshSendStatus(false);
+        if (BugReportService.GetSendSnapshot().Revision == _lastSendRevision) return;
+        _note = null;
+        DrawSide();
     }
 
-    private void Rebuild()
+    protected override void DrawRail() => Shell.DrawRail(new RealmShell.RailHead
     {
-        foreach (GameObject group in _groups)
+        Centered = true, Icon = ShellArt.Icon("heat_flag"), Nation = ShellArt.DefaultNation, Name = LM.Get("bug_report_nav"),
+        Line = LM.Get("bug_report_recipient") + BugReportService.GetModAuthor(),
+        Foot = new List<(Sprite, string, UnityAction, string)>
         {
-            if (group != null)
-                Destroy(group);
+            (ShellArt.Icon("book"), LM.Get("bug_report_open_log"), () => Say(BugReportService.OpenPlayerLogFolder()
+                ? "bug_report_log_opened" : "bug_report_log_missing"), LM.Get("bug_report_open_log_description")),
+            (ShellArt.Icon("seal"), LM.Get("bug_report_open_save"), () => Say(BugReportService.OpenEmpireCraftSaveFolder()
+                ? "bug_report_save_opened" : "bug_report_save_missing"), LM.Get("bug_report_open_save_description"))
         }
+    }, nameof(BugReportWindow), OnlineUpdateWindow.Siblings());
 
-        _groups.Clear();
-
-        AutoVertLayoutGroup panel = this.BeginVertGroup(
-            new Vector2(196, 234),
-            pSpacing: 4,
-            pAlignment: TextAnchor.UpperCenter,
-            pPadding: new RectOffset(3, 3, 3, 3)
-        );
-
-        SimpleText recipient = panel.AddTextIntoVertLayout(
-            LM.Get("bug_report_recipient") +
-            BugReportService.GetModAuthor(),
-            true,
-            TextAnchor.MiddleCenter,
-            new Vector2(188, 18)
-        );
-
-        recipient.UseFixedFontSize(
-            8,
-            HorizontalWrapMode.Overflow
-        );
-
-        SimpleText notice = panel.AddTextIntoVertLayout(
-            LM.Get("bug_report_privacy_notice"),
-            true,
-            TextAnchor.MiddleLeft,
-            new Vector2(188, 44)
-        );
-
-        notice.UseFixedFontSize(
-            7,
-            HorizontalWrapMode.Wrap
-        );
-
-        notice.RefreshAutoHeight(44, 4);
-
-        _status = panel.AddTextIntoVertLayout(
-            GetInitialStatus(),
-            true,
-            TextAnchor.MiddleCenter,
-            new Vector2(188, 28)
-        );
-
-        _status.UseFixedFontSize(
-            7,
-            HorizontalWrapMode.Wrap
-        );
-
-        AutoHoriLayoutGroup saveDataOption =
-            panel.BeginHoriGroup(
-                new Vector2(188, 18),
-                TextAnchor.MiddleCenter,
-                4
-            );
-
-        _saveDataToggle = panel.transform.AddNormalOptionIntoHori(
-            saveDataOption,
-            "bug_report_include_save_data",
-            ToggleSaveData,
-            _includeSaveData,
-            size: new Vector2(12, 12)
-        );
-
-        // 问题描述：多行输入，发送时写进报告摘要的开头(重建窗口时保留已写的内容)
-        string draft = _description != null ? _description.input.text : "";
-        _description = Instantiate(TextInput.Prefab, panel.transform);
-        _description.Setup("", _ => { });
-        _description.SetSize(new Vector2(184, 44));
-        _description.input.GetComponent<RectTransform>().sizeDelta = new Vector2(184, 44);
-        _description.input.lineType = InputField.LineType.MultiLineNewline;
-        _description.input.characterLimit = BugReportService.MaximumDescriptionLength;
-        _description.input.textComponent.alignment = TextAnchor.UpperLeft;
-        _description.input.textComponent.horizontalOverflow = HorizontalWrapMode.Wrap;
-        _description.input.textComponent.verticalOverflow = VerticalWrapMode.Truncate;
-        if (_description.input.placeholder == null)
-            _description.input.SetupPlaceholder(_description.text.font, LM.Get("bug_report_description_placeholder"),
-                new Color(1f, 1f, 1f, 0.45f));
-        _description.input.text = draft;
-        panel.AddChild(_description.gameObject);
-
-        AutoHoriLayoutGroup buttons =
-            panel.BeginHoriGroup(
-                new Vector2(188, 22),
-                TextAnchor.MiddleCenter,
-                4
-            );
-
-        buttons.AddButtonIntoHoriLayout(
-            "bug_report_send",
-            LM.Get("bug_report_send"),
-            SendReport,
-            size: new Vector2(180, 20),
-            showTip: true
-        );
-
-        AutoHoriLayoutGroup fileButtons =
-            panel.BeginHoriGroup(
-                new Vector2(188, 22),
-                TextAnchor.MiddleCenter,
-                4
-            );
-
-        fileButtons.AddButtonIntoHoriLayout(
-            "bug_report_open_log",
-            LM.Get("bug_report_open_log"),
-            OpenLog,
-            size: new Vector2(88, 20),
-            showTip: true
-        );
-
-        fileButtons.AddButtonIntoHoriLayout(
-            "bug_report_open_save",
-            LM.Get("bug_report_open_save"),
-            OpenSave,
-            size: new Vector2(88, 20),
-            showTip: true
-        );
-
-        panel.transform.AddStretchBackground(
-            "regimeFrame",
-            new Vector2(196, 234)
-        );
-
-        _groups.Add(panel.gameObject);
-    }
-
-    private string GetInitialStatus()
+    private void Say(string key)
     {
-        string logStatus = global::System.IO.File.Exists(
-            BugReportService.FindPlayerLog()
-        )
-            ? LM.Get("bug_report_log_found")
-            : LM.Get("bug_report_log_missing");
-
-        string saveStatus;
-        if (!_includeSaveData)
-        {
-            saveStatus = LM.Get("bug_report_save_disabled");
-        }
-        else
-        {
-            saveStatus = global::System.IO.File.Exists(
-                BugReportService.FindEmpireCraftSaveData()
-            )
-                ? LM.Get("bug_report_save_found")
-                : LM.Get("bug_report_save_missing");
-        }
-
-        return logStatus + "\n" + saveStatus;
+        _note = LM.Get(key);
+        DrawSide();
     }
 
-    private void ToggleSaveData()
+    // ───────── 右边 ─────────
+    private const float Side = 400f, Gap = 8f;
+    private Pane _host, _side;
+
+    protected override void DrawPage(Pane page)
     {
-        _includeSaveData = !_includeSaveData;
-        _saveDataToggle?.SetStatus(_includeSaveData);
-        RefreshSendStatus(true);
+        _host = page;
+        _side = null;
+        DrawDescription(page);
+        DrawSide();
     }
+
+    private void DrawDescription(Pane page)
+    {
+        Pane card = page.Card(0f, 0f, page.W - Side - Gap, page.H, LM.Get("bug_report_describe"), "brush");
+        string Count() => $"{_draft.Length} / {BugReportService.MaximumDescriptionLength}";
+        PixelLabel count = card.Text(Count(), card.W - 120f, -38f, 120f, 26f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+        InputField input = card.Input(0f, 0f, card.W, card.H, _draft, null, text => _draft = text ?? "", BugReportService.MaximumDescriptionLength);
+        input.lineType = InputField.LineType.MultiLineNewline;
+        ((RectTransform)input.transform).sizeDelta = new Vector2(card.W - 20f, card.H - 16f) * Pane.K;
+        Text body = input.textComponent;
+        body.alignment = TextAnchor.UpperLeft;
+        body.horizontalOverflow = HorizontalWrapMode.Wrap;
+        body.verticalOverflow = VerticalWrapMode.Truncate;
+        body.resizeTextForBestFit = false;
+        body.fontSize = 8;
+        PixelLabel hint = card.Text(LM.Get("bug_report_description_placeholder"), 14f, 12f, card.W - 28f, 60f, ShellColors.Locked, 15f, TextAnchor.UpperLeft, true);
+        hint.gameObject.SetActive(_draft.Length == 0);
+        input.onValueChanged.AddListener(text =>
+        {
+            _draft = text ?? "";
+            count.Text = Count();
+            hint.gameObject.SetActive(_draft.Length == 0);
+        });
+    }
+
+    private void DrawSide()
+    {
+        if (_host?.Rect == null) return;
+        if (_side?.Rect != null) UnityEngine.Object.Destroy(_side.Object);
+        BugReportSendResult result = BugReportService.GetSendSnapshot();
+        _lastSendRevision = result.Revision;
+        _side = _host.Sub(_host.W - Side, 0f, Side, _host.H, "Side");
+
+        string privacy = LM.Get("bug_report_privacy_notice");
+        float inner = Side - 2f * Pane.CardPadX, notice = ShellText.HeightOf(privacy, inner, 14f), tall = 54f + 2f * 50f + notice + 8f;
+        Pane attach = _side.Card(0f, 0f, Side, tall, LM.Get("bug_report_attach"), "list");
+        bool log = File.Exists(BugReportService.FindPlayerLog());
+        Pane first = attach.Cell(0f, 0f, attach.W, 44f);
+        first.Line(8f, 8f, attach.W - 18f, "book", LM.Get("bug_report_log"), LM.Get(log ? "bug_report_always" : "bug_report_absent"), log ? ShellColors.Green : ShellColors.Red,
+            LM.Get(log ? "bug_report_log_found" : "bug_report_log_missing"));
+        Pane second = attach.Cell(0f, 50f, attach.W, 44f);
+        void ToggleSaveData()
+        {
+            _includeSaveData = !_includeSaveData;
+            _note = null;
+            DrawSide();
+        }
+        string tip = LM.Get("bug_report_include_save_data_description") + "\n\n" + SaveStatus();
+        second.Line(8f, 8f, attach.W - 70f, "seal", LM.Get("bug_report_include_save_data"), null, null, tip, ToggleSaveData);
+        second.Toggle(attach.W - 54f, 11f, _includeSaveData, ToggleSaveData, LM.Get("bug_report_include_save_data"), tip);
+        attach.Paragraph(0f, 102f, attach.W, privacy, ShellColors.Muted, 14f);
+
+        bool sending = result.Status == BugReportSendStatus.Sending;
+        Pane send = _side.Card(0f, tall + Gap, Side, _host.H - tall - Gap, LM.Get("bug_report_result"), "envoy", null, true);
+        (string text, Color32 color) = _note != null ? (_note, ShellColors.Text) : Describe(result);
+        send.Scroll(0f, 0f, send.W, send.H - 56f, ShellText.HeightOf(text, send.W - 14f)).Paragraph(0f, 0f, send.W - 14f, text, color);
+        send.Button(LM.Get("bug_report_send"), 0f, send.H - 48f, send.W, 48f, SendReport, false, !sending, LM.Get("bug_report_send"), LM.Get("bug_report_send_description"), 19f);
+    }
+
+    private string SaveStatus() => LM.Get(!_includeSaveData ? "bug_report_save_disabled"
+        : File.Exists(BugReportService.FindEmpireCraftSaveData()) ? "bug_report_save_found" : "bug_report_save_missing");
 
     private void SendReport()
     {
-        BugReportSendResult result =
-            BugReportService.BeginSend(_includeSaveData, _description?.input.text ?? "");
-
-        ApplySendResult(result);
+        _note = null;
+        BugReportService.BeginSend(_includeSaveData, _draft);
+        DrawSide();
     }
 
-    private void RefreshSendStatus(bool force)
+    private (string text, Color32 color) Describe(BugReportSendResult result)
     {
-        BugReportSendResult result =
-            BugReportService.GetSendSnapshot();
-
-        if (!force && result.Revision == _lastSendRevision)
-            return;
-
-        _lastSendRevision = result.Revision;
-        ApplySendResult(result);
-    }
-
-    private void ApplySendResult(BugReportSendResult result)
-    {
-        if (result == null || result.Status == BugReportSendStatus.Idle)
+        if (result.Status == BugReportSendStatus.Idle)
+            return (LM.Get(File.Exists(BugReportService.FindPlayerLog()) ? "bug_report_log_found" : "bug_report_log_missing") + "\n" + SaveStatus(), ShellColors.Text);
+        string text = LM.Get(result.Status switch
         {
-            SetStatus(GetInitialStatus());
-            return;
-        }
-
-        string key = result.Status switch
+            BugReportSendStatus.Sending => "bug_report_sending",
+            BugReportSendStatus.Sent when result.SaveDataIncluded => "bug_report_sent_with_save",
+            BugReportSendStatus.Sent => "bug_report_sent",
+            BugReportSendStatus.PlayerLogMissing => "bug_report_log_missing",
+            BugReportSendStatus.SaveDataMissing => "bug_report_save_required_missing",
+            BugReportSendStatus.PayloadTooLarge => "bug_report_too_large",
+            _ => "bug_report_failed"
+        });
+        if (result.Status == BugReportSendStatus.Sent && !string.IsNullOrWhiteSpace(result.ReportId))
+            text += "\n" + string.Format(LM.Get("bug_report_report_id"), result.ReportId);
+        if (result.Status is BugReportSendStatus.Failed or BugReportSendStatus.PayloadTooLarge && !string.IsNullOrWhiteSpace(result.Error)) text += "\n" + result.Error;
+        return (text, result.Status switch
         {
-            BugReportSendStatus.Sending =>
-                "bug_report_sending",
-
-            BugReportSendStatus.Sent when result.SaveDataIncluded =>
-                "bug_report_sent_with_save",
-
-            BugReportSendStatus.Sent =>
-                "bug_report_sent",
-
-            BugReportSendStatus.PlayerLogMissing =>
-                "bug_report_log_missing",
-
-            BugReportSendStatus.SaveDataMissing =>
-                "bug_report_save_required_missing",
-
-            BugReportSendStatus.PayloadTooLarge =>
-                "bug_report_too_large",
-
-            _ =>
-                "bug_report_failed"
-        };
-
-        string text = LM.Get(key);
-
-        if (result.Status == BugReportSendStatus.Sent &&
-            !string.IsNullOrWhiteSpace(result.ReportId))
-        {
-            text += "\n" + string.Format(
-                LM.Get("bug_report_report_id"),
-                result.ReportId
-            );
-        }
-
-        if (
-            (result.Status == BugReportSendStatus.Failed ||
-             result.Status == BugReportSendStatus.PayloadTooLarge) &&
-            !string.IsNullOrWhiteSpace(result.Error)
-        )
-        {
-            text += "\n" + result.Error;
-        }
-
-        SetStatus(text);
-    }
-
-    private void OpenLog()
-    {
-        SetStatus(
-            BugReportService.OpenPlayerLogFolder()
-                ? LM.Get("bug_report_log_opened")
-                : LM.Get("bug_report_log_missing")
-        );
-    }
-
-    private void OpenSave()
-    {
-        SetStatus(
-            BugReportService.OpenEmpireCraftSaveFolder()
-                ? LM.Get("bug_report_save_opened")
-                : LM.Get("bug_report_save_missing")
-        );
-    }
-
-    private void SetStatus(string text)
-    {
-        if (_status == null)
-            return;
-
-        _status.text.text = text;
-        _status.RefreshAutoHeight(28, 4);
+            BugReportSendStatus.Sent => ShellColors.Green,
+            BugReportSendStatus.Sending => ShellColors.Gold,
+            _ => ShellColors.Orange
+        });
     }
 }

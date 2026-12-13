@@ -489,7 +489,7 @@ public class EmpireCraftHistory
     public bool was_controlled { get; set; }
     // 起居注记下、没被删改的过失(见 QingyiSystem.Diary)：多了得恶谥
     public int diary_faults { get; set; }
-    // 怎么继的位：废立(deposed)、兵变夺位(coup)、诸王争位(strife)、宫廷政变(palace_coup)；空为照常继位(世系图标出，见 DynastyLineageWindow)
+    // 怎么继的位：废立(deposed)、兵变夺位(coup)、诸王争位(strife)、宫廷政变(palace_coup)；空为照常继位(世系图标出，见 NationAnnals)
     public string succession_note { get; set; } = "";
 
     public List<string> initial_cities = new List<string>();
@@ -513,4 +513,7 @@ public class HistoryDescription
     public double timestamp = -1L;
     public long actor_id = -1L;
     public long kingdom_id = -1L;
+    // 类别(WorldChronicle.Kinds 之一，国史页筛选用)；旧档、剧本写的没有
+    public string kind;
+    public bool ShouldSerializekind() => !string.IsNullOrEmpty(kind);
 }

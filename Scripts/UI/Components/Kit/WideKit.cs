@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.System;
 using NeoModLoader.General.UI.Prefabs;
@@ -198,6 +199,34 @@ public static class WideKit
         if (tiles.Length == 0) return row;
         float tile = (width - (tiles.Length - 1) * UIHelper.CardGap) / tiles.Length;
         foreach ((string label, string value, string hex) in tiles) UIHelper.AddKpiTile(row, tile, label, value, hex);
+        return row;
+    }
+
+    // 一排带图标的主指标格：左图标，右边上小灰标签、下大字数值，数值后可跟一小段补充(增减)
+    public static AutoHoriLayoutGroup AddIconKpiRow(this AutoVertLayoutGroup page, float width,
+        params (Sprite icon, string label, string value, string hex, string extra, string extraHex)[] tiles)
+    {
+        var row = page.BeginColumns(width);
+        if (tiles.Length == 0) return row;
+        const float height = 28f, icon = 14f;
+        float tile = (width - (tiles.Length - 1) * UIHelper.CardGap) / tiles.Length, text = tile - icon - 11f;
+        foreach (var item in tiles)
+        {
+            var cell = row.BeginHoriGroup(new Vector2(tile, height), TextAnchor.MiddleLeft, 3, new RectOffset(4, 4, 0, 0));
+            UIHelper.AddInsetBackground(cell, new Vector2(tile, height));
+            UIHelper.AddLayoutIcon(cell.transform, item.icon, icon);
+            var lines = cell.BeginVertGroup(new Vector2(text, height - 2f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
+                pPadding: new RectOffset(0, 0, 0, 0));
+            string head = (item.label ?? "").ColorString(Muted);
+            if (!string.IsNullOrEmpty(item.extra)) head += " " + item.extra.ColorString(item.extraHex ?? Muted);
+            var top = lines.AddTextIntoVertLayout(head, true, TextAnchor.MiddleLeft, new Vector2(text, 9f));
+            top.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            HoverMarqueeText.Attach(top);
+            var value = lines.AddTextIntoVertLayout((item.value ?? "").ColorString(item.hex ?? Value), true, TextAnchor.MiddleLeft,
+                new Vector2(text, 14f));
+            value.UseFixedFontSize(10, HorizontalWrapMode.Overflow);
+            HoverMarqueeText.Attach(value);
+        }
         return row;
     }
 
@@ -488,10 +517,46 @@ public static class WideKit
         return row;
     }
 
+    // 一串小切换块，排不下自动折行(派系名、名单类的筛选，长短不一、个数不定)
+    public static void AddChipFlow(this AutoVertLayoutGroup parent, float width, params (string label, bool on, UnityAction action)[] chips)
+    {
+        const float gap = 3f;
+        AutoHoriLayoutGroup row = null;
+        float used = 0f;
+        foreach ((string label, bool on, UnityAction action) in chips)
+        {
+            float chip = ChipWidth(label);
+            if (row == null || used + chip > width)
+            {
+                row = parent.BeginHoriGroup(new Vector2(width, 15f), TextAnchor.MiddleLeft, gap, new RectOffset(0, 0, 0, 0));
+                used = 0f;
+            }
+            used += chip + gap;
+            AddChip(row, label, on, action);
+        }
+    }
+
+    // 左边标题、右边一排小切换块，占一行(页头带分页、图名带上色方式)
+    public static AutoHoriLayoutGroup AddTitleChips(this AutoVertLayoutGroup parent, float width, string title, int fontSize,
+        params (string label, bool on, UnityAction action)[] chips)
+    {
+        const float gap = 3f;
+        var row = parent.BeginHoriGroup(new Vector2(width, 15f), TextAnchor.MiddleLeft, gap, new RectOffset(0, 0, 0, 0));
+        float room = width - chips.Sum(chip => ChipWidth(chip.label) + gap);
+        var name = row.AddTextIntoHoriLayout((UIHelper.LocalizeOrRaw(title) ?? "").ColorString(Gold), true, TextAnchor.MiddleLeft,
+            new Vector2(Mathf.Max(20f, room), 14f));
+        name.UseFixedFontSize(fontSize, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(name);
+        foreach ((string label, bool on, UnityAction action) in chips) AddChip(row, label, on, action);
+        return row;
+    }
+
+    private static float ChipWidth(string label) => Mathf.Max(26f, UIHelper.EstimateTextWidth(label, 7) + 12f);
+
     // 返回这一块，调用方可以再挂提示框(UIHelper.AttachTextTooltip)
     public static AutoHoriLayoutGroup AddChip(this AutoHoriLayoutGroup row, string label, bool on, UnityAction action)
     {
-        float width = Mathf.Max(26f, UIHelper.EstimateTextWidth(label, 7) + 12f);
+        float width = ChipWidth(label);
         var chip = row.BeginHoriGroup(new Vector2(width, 14f), TextAnchor.MiddleCenter, 0, new RectOffset(0, 0, 0, 0));
         UIHelper.AddInsetBackground(chip, new Vector2(width, 14f));
         chip.AddTextIntoHoriLayout((label ?? "").ColorString(on ? Gold : Soft), true, TextAnchor.MiddleCenter,
@@ -515,7 +580,8 @@ public static class WideKit
             (string label, string hex, bool enabled, UnityAction action) = buttons[i];
             float w = total > 0f ? natural[i] / total * room : room / buttons.Length;
             var box = row.BeginHoriGroup(new Vector2(w, 16f), TextAnchor.MiddleCenter, 0, new RectOffset(0, 0, 0, 0));
-            UIHelper.AddInsetBackground(box, new Vector2(w, 16f));
+            EmpireCraft.Scripts.UI.Shell.ShellPaint.Underlay(box.transform, enabled
+                ? EmpireCraft.Scripts.UI.Shell.ShellStyle.ButtonQuiet : EmpireCraft.Scripts.UI.Shell.ShellStyle.ButtonOff);
             box.AddTextIntoHoriLayout((label ?? "").ColorString(enabled ? hex ?? Value : Muted), true, TextAnchor.MiddleCenter,
                 new Vector2(w, 14f)).UseFixedFontSize(7, HorizontalWrapMode.Overflow);
             if (enabled && action != null)
@@ -687,6 +753,60 @@ public static class WideKit
         if (action == null) return row;
         UIHelper.MakeClickable(row.gameObject, action);
         AddHoverTintAt(row.gameObject, backed ? 1 : 0);
+        return row;
+    }
+
+    // 两列点选格：每格 图标 + 名字 + 右侧灰字，选中的左缘描金；长名单配翻页用，比一行一项省一半高
+    public static void AddPickGrid(this AutoVertLayoutGroup card, float cardWidth,
+        IList<(Sprite icon, string name, string hex, string detail, bool selected, UnityAction action)> items)
+    {
+        const float gap = 4f, height = 15f;
+        float cell = (cardWidth - CardPadding - gap) / 2f;
+        for (int start = 0; start < items.Count; start += 2)
+        {
+            var line = card.BeginHoriGroup(new Vector2(cardWidth - CardPadding, height), TextAnchor.MiddleLeft, gap, new RectOffset(0, 0, 0, 0));
+            for (int i = start; i < Mathf.Min(items.Count, start + 2); i++)
+            {
+                (Sprite icon, string name, string hex, string detail, bool selected, UnityAction action) = items[i];
+                var row = line.BeginHoriGroup(new Vector2(cell, height), TextAnchor.MiddleLeft, 3, new RectOffset(4, 3, 0, 0));
+                UIHelper.AddInsetBackground(row, new Vector2(cell, height));
+                if (selected) AddLeadBar(row.transform);
+                UIHelper.AddLayoutIcon(row.transform, icon, 9f);
+                float room = cell - 10f - (icon != null ? 12f : 0f);
+                float right = Mathf.Min(room * 0.65f, UIHelper.EstimateTextWidth(detail ?? "", 6) + 3f);
+                var label = row.AddTextIntoHoriLayout((name ?? "").ColorString(selected ? Gold : hex ?? Value), true, TextAnchor.MiddleLeft,
+                    new Vector2(room - right, 13f));
+                label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
+                HoverMarqueeText.Attach(label);
+                var note = row.AddTextIntoHoriLayout((detail ?? "").ColorString(Muted), true, TextAnchor.MiddleRight, new Vector2(right, 13f));
+                note.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+                HoverMarqueeText.Attach(note);
+                if (action == null) continue;
+                UIHelper.MakeClickable(row.gameObject, action);
+                AddHoverTintAt(row.gameObject, selected ? 2 : 1);
+            }
+        }
+    }
+
+    // 选中条：眼下选中的是谁、几句情况，右侧一个按钮去看它
+    public static AutoHoriLayoutGroup AddPickedRow(this AutoVertLayoutGroup card, float cardWidth, Sprite icon, string name, string hex,
+        string detail, string button, UnityAction action)
+    {
+        float inner = cardWidth - CardPadding;
+        var row = card.BeginHoriGroup(new Vector2(inner, 17f), TextAnchor.MiddleLeft, 4, new RectOffset(5, 3, 0, 0));
+        UIHelper.AddInsetBackground(row, new Vector2(inner, 17f));
+        AddLeadBar(row.transform);
+        UIHelper.AddLayoutIcon(row.transform, icon, 12f);
+        float buttonWidth = Mathf.Ceil(UIHelper.EstimateTextWidth(button ?? "", 6)) + 10f;
+        float room = inner - 8f - (icon != null ? 16f : 0f) - buttonWidth - 8f;
+        float nameWidth = Mathf.Min(room * 0.45f, UIHelper.EstimateTextWidth(name ?? "", 8) + 3f);
+        var label = row.AddTextIntoHoriLayout((name ?? "").ColorString(hex ?? Gold), true, TextAnchor.MiddleLeft, new Vector2(nameWidth, 15f));
+        label.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(label);
+        var text = row.AddTextIntoHoriLayout((detail ?? "").ColorString(Soft), true, TextAnchor.MiddleLeft, new Vector2(room - nameWidth, 13f));
+        text.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+        HoverMarqueeText.Attach(text);
+        row.AddPixelButton(button, ButtonTone.Gold, action);
         return row;
     }
 

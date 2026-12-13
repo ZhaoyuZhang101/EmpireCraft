@@ -6,27 +6,32 @@ using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows
 {
-    // 天下窗口(见 TianxiaSystem、Layer/TianxiaMap)，「卷册」宽窗口(用户 2026-10-19："太丑了，能不能用卡片展示天下和法理并且给点信息")：
-    //   · 左栏：天下名片(名号、标识、天命一句、改名) → 天下一览(各天下一行，城数，点了换看) → 规模(法理、城、诸家、历代共主)；
-    //   · 右栏：页头(名号 · 天命周期) → 主指标(共主、据有、城数、周期) → 天命卡(共主君主头像、正统、开国气象、动荡缘由、官学、规则)
-    //     → 天下诸家(两栏卡片：国色条、国号与共主标记、君主、城数/据有/国力/正统，点开帝国或国情窗口)
-    //     → 构成法理(两栏卡片：法理名、所属帝国、城数/法理数/文化/立核，点开帝国法理窗口) → 来朝诸国 → 历代共主。
-    public class TianxiaWindow : WideScrollWindow<TianxiaWindow>
+    // 天下窗口(见 TianxiaSystem、Layer/TianxiaMap)：
+    //   天下 = 版图(点图开国家)、天命、周期、诸家；诸家、法理、来朝、历代各一页；一览 = 各天下切换与改名；帝国 = 帝国列表窗口
+    public class TianxiaWindow : ShellWindow<TianxiaWindow>, IShellRealm
     {
-        private const int MaxHouses = 8, MaxRailTianxia = 16, MaxHistory = 20;
+        private const string Main = "main", Houses = "houses", Cores = "cores", Tribute = "tribute", Dynasties = "dynasties", All = "all", Empires = "empires";
+        private const int HousesPerPage = 18, RowsPerPage = 16;
 
         private static EmpireCore _selected;
+        private string _page = Main;
+        private int _turn;
         private Dictionary<Kingdom, int> _held = new();
+        private List<KeyValuePair<Kingdom, int>> _houses = new();
         private int _total;
         private Kingdom _holder;
         private List<EmpireCore> _leads = new();
+
+        public Kingdom ShellRealm => _holder;
 
         public static void Open(EmpireCore core)
         {
@@ -35,237 +40,427 @@ namespace EmpireCraft.Scripts.UI.Windows
             ScrollWindow.showWindow(nameof(TianxiaWindow));
         }
 
-        protected override void Prepare()
+        protected override void OnOpen()
+        {
+            _page = Main;
+            _turn = 0;
+            RealmMiniMap.Invalidate();
+            ClaimTargetMap.ForgetViews();
+        }
+
+        private void Prepare()
         {
             _leads = TianxiaSystem.Leads().OrderByDescending(lead => TianxiaSystem.Cities(lead).Count).ToList();
             _selected = TianxiaSystem.Lead(_selected);
             if (_selected == null || !EmpireCoreManager.EmpireCores.ContainsKey(_selected.id)) _selected = _leads.FirstOrDefault();
-            if (_selected == null) return;
-            (_held, _total) = TianxiaSystem.Holdings(_selected);
-            _holder = TianxiaSystem.Holder(_selected);
+            _held = new Dictionary<Kingdom, int>();
+            _total = 0;
+            _holder = null;
+            if (_selected != null)
+            {
+                (_held, _total) = TianxiaSystem.Holdings(_selected);
+                _holder = TianxiaSystem.Holder(_selected);
+            }
+            _houses = _held.OrderByDescending(pair => pair.Key == _holder).ThenByDescending(pair => pair.Value).ToList();
         }
 
-        private void Select(EmpireCore lead)
+        private void Go(string page)
         {
-            _selected = lead;
-            Refresh(resetScroll: true);
+            _page = page;
+            _turn = 0;
+            Refresh();
         }
 
-        // ───────── 左栏 ─────────
-        protected override void DrawRail(AutoVertLayoutGroup rail)
+        private void Turn(int page)
+        {
+            _turn = page;
+            Refresh();
+        }
+
+        private RailNavItem Nav(string id, string key, string icon, int count = 0, UnityAction open = null) => new()
+        {
+            Id = id, Label = LM.Get(key), Icon = ShellArt.Icon(icon), Count = count > 0 ? count.ToString() : null, Open = open ?? (() => Go(id)), Leaves = open != null
+        };
+
+        protected override void DrawRail()
+        {
+            Prepare();
+            var head = new RealmShell.RailHead
+            {
+                Centered = true, Icon = ShellArt.Icon("sun"), Nation = ShellArt.Nation(_holder),
+                Name = _selected == null ? LM.Get("tianxia_label") : TianxiaSystem.Name(_selected),
+                Line = _holder != null ? $"{LM.Get("tianxia_holder_mark")} {_holder.GetKingdomName()}" : LM.Get("tianxia_vacant_short"),
+                Facts = _selected == null ? null : Facts(_selected)
+            };
+            if (_holder != null)
+            {
+                Kingdom holder = _holder;
+                head.Foot = new List<(Sprite, string, UnityAction, string)>
+                {
+                    (KingdomFlagSystem.FlagPicture(holder) ?? KingdomFlagSystem.BadgePicture(holder), LM.Get("tianxia_holder_mark") + " ›", () => OpenHouse(holder),
+                        holder.GetKingdomFullName())
+                };
+            }
+            Shell.DrawRail(head, _page, _selected == null ? new[] { Nav(Empires, "tianxia_nav_empires", "crown", 0, OpenEmpires) } : new[]
+            {
+                Nav(Main, "tianxia_label", "sun"), Nav(Houses, "tianxia_houses_count", "banners", _held.Count),
+                Nav(Cores, "tianxia_metric_titles", "title", TianxiaSystem.Members(_selected).Count),
+                Nav(Tribute, "tianxia_metric_tributaries", "envoy", TianxiaSystem.Tributaries(_selected).Count),
+                Nav(Dynasties, "tianxia_nav_dynasties", "tablet", _selected.mandate_history?.Count ?? 0),
+                Nav(All, "tianxia_nav_all", "list", _leads.Count), Nav(Empires, "tianxia_nav_empires", "crown", 0, OpenEmpires)
+            });
+        }
+
+        private static void OpenEmpires() => ScrollWindow.showWindow(nameof(EmpireListWindow));
+
+        // 天命一句、天下标识、受命的规矩：都进左栏抬头的悬停
+        private static string Facts(EmpireCore lead)
+        {
+            string id = TianxiaSystem.TianxiaId(lead);
+            return TianxiaSystem.MandateText(lead) + (id != "" ? "\n" + string.Format(LM.Get("tianxia_id_label"), id) : "") + "\n" + Rule();
+        }
+
+        private static string Rule() => string.Format(LM.Get("tianxia_rule_hint"), $"{TianxiaSystem.ClaimShare:P0}", $"{TianxiaSystem.SealClaimShare:P0}",
+            $"{TianxiaSystem.KeepShare:P0}", TianxiaSystem.MinMandateCities);
+
+        protected override void DrawPage(Pane page)
         {
             if (_selected == null)
             {
-                rail.AddRailTitle(LM.Get("tianxia_label"));
+                page.Empty("sun", LM.Get("tianxia_none_hint"));
                 return;
             }
+            float top = RealmShell.Head(page, global::System.Array.Empty<(string, bool, UnityAction)>(),
+                ("city", string.Format(LM.Get("empire_cities_value"), _total), ShellColors.Text, null),
+                ("banners", string.Format(LM.Get("tianxia_houses_value"), _held.Count), ShellColors.Text, null),
+                ("sun", TianxiaSystem.PhaseName(TianxiaSystem.Phase(_selected)), PhaseColor(TianxiaSystem.Phase(_selected)), TianxiaSystem.MandateText(_selected)));
+            float height = page.H - top;
+            switch (_page)
+            {
+                case Houses: DrawHouses(page, top, height); break;
+                case Cores: DrawCores(page, top, height); break;
+                case Tribute: DrawTribute(page, top, height); break;
+                case Dynasties: DrawDynasties(page, top, height); break;
+                case All: DrawAll(page, top, height); break;
+                default: DrawMain(page, top, height); break;
+            }
+        }
+
+        private static Color32 PhaseColor(int phase) => phase switch
+        {
+            TianxiaSystem.Peace => ShellColors.Green,
+            TianxiaSystem.Unrest => ShellColors.Orange,
+            TianxiaSystem.Chaos => ShellColors.Red,
+            _ => ShellColors.Muted
+        };
+
+        private float Share(Kingdom kingdom) => _total > 0 && _held.TryGetValue(kingdom, out int cities) ? cities / (float)_total : 0f;
+
+        // ───────── 天下 ─────────
+        private void DrawMain(Pane page, float top, float height)
+        {
+            const float upper = 444f, left = 630f;
+            DrawMap(page.Card(0f, top, left, upper, LM.Get("empire_rail_territory"), "title", LM.Get("tianxia_map_hint")));
+            float x = left + 8f, right = page.W - x;
+            DrawMandate(page.Card(x, top, right, 252f, LM.Get("tianxia_mandate_short"), "sun", null, true));
+            DrawPhase(page.Card(x, top + 260f, right, upper - 260f, LM.Get("tianxia_phase_label"), "calendar"));
+            float below = top + upper + 8f;
+            Pane card = page.Card(0f, below, page.W, page.H - below, LM.Get("tianxia_houses_count"), "banners", _held.Count.ToString());
+            Grid(card, _houses.Take(6).ToList(), 2);
+        }
+
+        private void DrawMap(Pane card)
+        {
+            var cities = new HashSet<City>(TianxiaSystem.Cities(_selected));
+            ShellMap.Cities(card, 0f, 0f, card.W, card.H, "tianxia:" + _selected.id, _held.Keys.ToList(), LM.Get("mini_map_zoom_hint"),
+                city => cities.Contains(city) && city.kingdom != null ? ShellMap.Tone(city.kingdom, false) : (Color32?)null,
+                city => cities.Contains(city) ? city.kingdom : null,
+                city => _holder != null && city.kingdom == _holder && cities.Contains(city),
+                city => cities.Contains(city) && city.kingdom?.capital == city ? KingdomFlagSystem.FlagPicture(city.kingdom) : null,
+                city => city.kingdom == null ? city.name : $"{city.kingdom.GetKingdomFullName()} · {city.name}",
+                city => OpenHouse(city.kingdom));
+        }
+
+        private void DrawMandate(Pane card)
+        {
+            float share = _holder == null ? 0f : Share(_holder);
+            var parts = new List<(float, Color32, Sprite)>();
+            if (share > 0f) parts.Add((share, ShellArt.Nation(_holder), null));
+            parts.Add((Mathf.Max(0.0001f, 1f - share), ShellColors.Blank, null));
+            float side = card.Pie(parts, 0f, 14f, 34, 20, ShellArt.Icon("sun"));
+            card.Text($"{share:P0}", 0f, side + 16f, side, 24f, ShellColors.Gold, 18f, TextAnchor.MiddleCenter);
+            card.Hit(0f, 14f, side, side + 26f, null, LM.Get("tianxia_kpi_share"), Rule());
+            float x = side + 14f, width = card.W - x;
+            if (_holder == null)
+            {
+                int phase = TianxiaSystem.Phase(_selected);
+                card.Text(LM.Get("tianxia_vacant_short"), x, 0f, width, 30f, ShellColors.Muted, 20f);
+                card.Text(phase == TianxiaSystem.Minor ? string.Format(LM.Get("tianxia_minor_hint"), TianxiaSystem.MinMandateCities)
+                    : TianxiaSystem.MandateText(_selected), x, 38f, width, 110f, ShellColors.Muted, 15f, TextAnchor.UpperLeft, true);
+                return;
+            }
+            Empire empire = _holder.GetEmpire();
+            PersonView ruler = _holder.RulerPerson();
+            card.Avatar(ruler.Alive ? ruler : default, x, 0f, 48f, null, ruler.Alive ? () => ShellPeople.Open(ruler) : null);
+            card.Text(_holder.GetKingdomName(), x + 56f, 0f, width - 56f, 26f, ShellColors.Gold, 20f);
+            card.Text(ruler.Alive ? ruler.Name : LM.Get("office_vacant"), x + 56f, 26f, width - 56f, 20f, ShellColors.Muted, 14f);
+            float y = 56f;
+            if (empire != null)
+            {
+                int legitimacy = empire.Legitimacy;
+                card.Meter(x, y, width, "imperial_seal", LM.Get("empire_list_metric_legitimacy"), legitimacy / 100f, ShellColors.Gold, legitimacy.ToString(), 40f, 34f);
+                float pressure = DynasticCycleSystem.GetPressure(empire);
+                card.Meter(x, y + 30f, width, "heat_flag", LM.Get("tianxia_metric_pressure"), pressure / 100f, ShellColors.Against, $"{pressure:0}", 40f, 34f);
+                y += 60f;
+            }
+            int grace = UnificationSystem.GraceYearsLeft(_holder);
+            card.Line(x, y, width, "wheat", LM.Get("tianxia_metric_grace"), grace >= 0 ? string.Format(LM.Get("tianxia_years_value"), grace) : "—",
+                grace >= 0 ? ShellColors.Green : ShellColors.Muted);
+            y += 30f;
+            PartyIdeology? school = CliqueSystem.OfficialSchool(empire);
+            if (school != null)
+                card.Line(x, y, width, ShellArt.Emblem(school.Value, empire.GetCulture()), LM.Get("tianxia_school"), PartySystem.GetIdeologyName(school.Value), ShellColors.Cyan);
+        }
+
+        private void DrawPhase(Pane card)
+        {
+            int phase = TianxiaSystem.Phase(_selected);
+            if (phase == TianxiaSystem.Minor)
+            {
+                card.Icon("peaks", card.W / 2f - 28f, 12f, 56f, true);
+                card.Text(TianxiaSystem.PhaseName(phase), 0f, 70f, card.W, 24f, ShellColors.Muted, 18f, TextAnchor.MiddleCenter);
+                card.Hit(0f, 0f, card.W, card.H, null, TianxiaSystem.PhaseName(phase), string.Format(LM.Get("tianxia_minor_hint"), TianxiaSystem.MinMandateCities));
+                return;
+            }
+            var steps = new[] { (TianxiaSystem.Chaos, "swords"), (TianxiaSystem.Peace, "wheat"), (TianxiaSystem.Unrest, "heat_flag") };
+            float part = card.W / 3f;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                (int at, string icon) = steps[i];
+                bool on = at == phase;
+                float size = on ? 56f : 28f;
+                card.Icon(icon, i * part + (part - size) / 2f, 34f - size / 2f, size, !on);
+                card.Text(TianxiaSystem.PhaseName(at), i * part, 66f, part, 24f, on ? PhaseColor(at) : ShellColors.Locked, on ? 18f : 16f, TextAnchor.MiddleCenter);
+                if (i < 2) card.Text("›", (i + 1) * part - 10f, 20f, 20f, 28f, ShellColors.Muted, 18f, TextAnchor.MiddleCenter);
+            }
+            string since = _selected.tianxia_phase_since >= 0d
+                ? string.Format(LM.Get("tianxia_years_value"), Date.getYearsSince(_selected.tianxia_phase_since)) : "";
+            List<string> reasons = phase == TianxiaSystem.Unrest ? TianxiaSystem.ShakenReasons(_selected) : null;
+            card.Text(reasons is { Count: > 0 } ? string.Join(" · ", reasons) : $"{TianxiaSystem.PhaseName(phase)} {since}", 0f, card.H - 26f, card.W, 24f,
+                reasons is { Count: > 0 } ? ShellColors.Orange : ShellColors.Muted, 14f);
+        }
+
+        // 各家：旗、君主、国名、城数、占几成
+        private void Grid(Pane card, List<KeyValuePair<Kingdom, int>> houses, int rows)
+        {
+            if (houses.Count == 0)
+            {
+                card.Empty("banners", LM.Get("empire_core_none"));
+                return;
+            }
+            float width = (card.W - 12f) / 3f, tall = Mathf.Min(96f, (card.H - 6f * (rows - 1)) / rows);
+            for (int i = 0; i < houses.Count; i++)
+            {
+                Kingdom kingdom = houses[i].Key;
+                PersonView ruler = kingdom.RulerPerson();
+                Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
+                Pane cell = card.Cell(i % 3 * (width + 6f), i / 3 * (tall + 6f), width, tall, kingdom == _holder);
+                cell.Flag(kingdom, 8f, (tall - 40f) / 2f, 56f);
+                cell.Avatar(ruler.Alive ? ruler : default, 72f, (tall - 48f) / 2f, 48f);
+                string cities = string.Format(LM.Get("empire_cities_value"), houses[i].Value);
+                float wide = Pane.TextWidth(cities) + 4f, middle = tall / 2f;
+                cell.Text(empire != null ? empire.GetEmpireFullName() : kingdom.GetKingdomName(), 128f, middle - 30f, width - 142f - wide, 22f, ShellColors.Text);
+                cell.Text(cities, width - wide - 8f, middle - 30f, wide, 22f, ShellColors.Gold, 16f, TextAnchor.MiddleRight);
+                cell.Text(ruler.Alive ? ruler.Name : LM.Get("office_vacant"), 128f, middle - 9f, width - 136f, 18f, ShellColors.Muted, 13f);
+                float share = Share(kingdom);
+                cell.Bar(128f, middle + 16f, width - 138f, 8f, (share, ShellArt.Nation(kingdom)));
+                cell.Hit(0f, 0f, width, tall, () => OpenHouse(kingdom), kingdom.GetKingdomFullName(),
+                    $"{LM.Get("tianxia_kpi_share")} {share:P0}\n{LM.Get("tianxia_metric_power")} {UIHelper.ShortCount(WarSituation.Power(kingdom))}");
+            }
+        }
+
+        private void DrawHouses(Pane page, float top, float height)
+        {
+            int pages = Mathf.Max(1, (_houses.Count + HousesPerPage - 1) / HousesPerPage);
+            _turn = Mathf.Clamp(_turn, 0, pages - 1);
+            Pane card = page.Card(0f, top, page.W, height, LM.Get("tianxia_section_houses"), "banners", pages > 1 ? null : _houses.Count.ToString());
+            card.Pager(card.W, -36f, _turn, pages, Turn);
+            Grid(card, _houses.Skip(_turn * HousesPerPage).Take(HousesPerPage).ToList(), 6);
+        }
+
+        // ───────── 法理 ─────────
+        private void DrawCores(Pane page, float top, float height)
+        {
+            List<EmpireCore> cores = TianxiaSystem.Members(_selected);
+            Pane map = page.Card(0f, top, 560f, height, LM.Get("tianxia_section_cores"), "title", LM.Get("tianxia_core_map_hint"));
+            CoreMap(map, 0f, 0f, map.W, map.H, "tianxia_cores:" + _selected.id, cores, null, OpenCore);
+            Pane card = page.Card(568f, top, page.W - 568f, height, LM.Get("tianxia_cores_count"), "imperial_seal", cores.Count.ToString());
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, cores.Count * 106f - 6f, "tianxia_cores");
+            for (int i = 0; i < cores.Count; i++)
+            {
+                EmpireCore core = cores[i];
+                Empire owner = EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived());
+                City capital = core.GetCoreCapital();
+                Pane cell = list.Cell(0f, i * 106f, list.W, 100f, core == _selected && cores.Count > 1);
+                cell.Fill(2f, 2f, 5f, 96f, CoreColor(core));
+                if (owner?.CoreKingdom != null) cell.Flag(owner.CoreKingdom, 14f, 10f, 56f);
+                else cell.Icon("title", 28f, 14f, 28f, true);
+                cell.Text(EmpireCoreManager.GetStatusDisplayName(core), 80f, 8f, cell.W - 90f, 22f, ShellColors.Gold);
+                cell.Text(string.Format(LM.Get("tianxia_core_owner"), owner != null ? owner.GetEmpireFullName() : LM.Get("tianxia_core_unclaimed"),
+                    capital?.data != null && !capital.isRekt() ? capital.name : "—"), 80f, 30f, cell.W - 90f, 20f, ShellColors.Muted, 14f);
+                string culture = CultureService.IsValidCulture(core.default_culture) ? core.default_culture.GetCultureTranslate() : "—";
+                float part = (cell.W - 20f) / 4f;
+                cell.IconText("city", EmpireCoreManager.GetCities(core).Count.ToString(), 14f, 62f, null, 15f, part);
+                cell.IconText("title", EmpireCoreManager.GetTitles(core).Count.ToString(), 14f + part, 62f, null, 15f, part);
+                cell.IconText("open_book", culture, 14f + 2f * part, 62f, null, 15f, part - 33f);
+                cell.IconText("calendar", HistoryDateFormatter.GetYear(core.create_timestamp), 14f + 3f * part, 62f, ShellColors.Muted, 14f, part - 33f);
+                cell.Hit(0f, 0f, cell.W, 100f, () => OpenCore(core));
+            }
+        }
+
+        internal static Color32 CoreColor(EmpireCore core)
+        {
+            Color? color = EmpireCoreManager.GetColorTitle(core)?.getColor()?.getColorMain();
+            return color.HasValue ? ShellColors.Shade(color.Value, 0.85f) : ShellColors.Neutral;
+        }
+
+        // 各帝国法理着色的图；picked 描金边
+        internal static void CoreMap(Pane pane, float x, float y, float width, float height, string key, ICollection<EmpireCore> cores, EmpireCore picked,
+            global::System.Action<EmpireCore> pick)
+        {
+            var colors = cores.ToDictionary(core => core, CoreColor);
+            var seats = new Dictionary<City, EmpireCore>();
+            foreach (EmpireCore core in cores)
+                if (EmpireCoreManager.GetRepresentativeCity(core) is City seat) seats[seat] = core;
+            IEnumerable<Kingdom> focus = (picked != null ? new[] { picked } : cores).SelectMany(EmpireCoreManager.EnumerateCities)
+                .Select(city => city.kingdom).Where(kingdom => kingdom != null).Distinct().ToList();
+            ShellMap.Cities(pane, x, y, width, height, key, focus, LM.Get("mini_map_zoom_hint"),
+                city => city.GetEmpireCore() is EmpireCore core && colors.TryGetValue(core, out Color32 color) ? color : (Color32?)null,
+                city => city.GetEmpireCore(), city => picked != null && city.GetEmpireCore() == picked,
+                city => seats.TryGetValue(city, out EmpireCore core) && EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived())?.CoreKingdom is Kingdom owner
+                    ? KingdomFlagSystem.FlagPicture(owner) : null,
+                city => city.GetEmpireCore() is EmpireCore core ? $"{EmpireCoreManager.GetDisplayName(core)} · {city.name}" : city.name,
+                city =>
+                {
+                    if (city.GetEmpireCore() is EmpireCore core) pick(core);
+                });
+        }
+
+        internal static void OpenCore(EmpireCore core)
+        {
+            if (core == null) return;
+            EmpireCraftMetaTypeLibrary.selected_empireCore = core;
+            ScrollWindow.showWindow(nameof(EmpireCoreWindow));
+        }
+
+        // ───────── 来朝 ─────────
+        private void DrawTribute(Pane page, float top, float height)
+        {
+            List<Kingdom> tributaries = TianxiaSystem.Tributaries(_selected);
+            Pane card = page.Card(0f, top, page.W, height, LM.Get("tianxia_section_tributaries"), "envoy", tributaries.Count.ToString());
+            if (tributaries.Count == 0)
+            {
+                card.Empty("envoy", LM.Get("tianxia_no_tributaries"));
+                return;
+            }
+            float width = (card.W - 26f) / 3f;
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, (tributaries.Count + 2) / 3 * 82f, "tianxia_tribute");
+            for (int i = 0; i < tributaries.Count; i++)
+            {
+                Kingdom kingdom = tributaries[i];
+                PersonView ruler = kingdom.RulerPerson();
+                Pane cell = list.Cell(i % 3 * (width + 6f), i / 3 * 82f, width, 76f);
+                cell.Flag(kingdom, 8f, 18f, 56f);
+                cell.Avatar(ruler.Alive ? ruler : default, 72f, 14f, 48f);
+                cell.Text(kingdom.GetKingdomName(), 128f, 16f, width - 136f, 22f);
+                cell.Text($"{(ruler.Alive ? ruler.Name : LM.Get("office_vacant"))} · {string.Format(LM.Get("tianxia_tributary_detail"), kingdom.cities?.Count ?? 0)}",
+                    128f, 39f, width - 136f, 20f, ShellColors.Muted, 14f);
+                cell.Hit(0f, 0f, width, 76f, () => OpenHouse(kingdom));
+            }
+        }
+
+        // ───────── 历代共主 ─────────
+        private void DrawDynasties(Pane page, float top, float height)
+        {
+            List<MandateRecord> history = Enumerable.Reverse(_selected.mandate_history ?? new List<MandateRecord>()).ToList();
+            int pages = Mathf.Max(1, (history.Count + RowsPerPage - 1) / RowsPerPage);
+            _turn = Mathf.Clamp(_turn, 0, pages - 1);
+            Pane card = page.Card(0f, top, page.W, height, LM.Get("tianxia_section_history"), "tablet", pages > 1 ? null : history.Count.ToString());
+            card.Pager(card.W, -36f, _turn, pages, Turn);
+            if (history.Count == 0)
+            {
+                card.Empty("tablet", LM.Get("tianxia_mandate_never"));
+                return;
+            }
+            double first = history[history.Count - 1].claimed_at, now = World.world.getCurWorldTime(), span = global::System.Math.Max(1d, now - first);
+            float row = 0f;
+            foreach (MandateRecord record in history.Skip(_turn * RowsPerPage).Take(RowsPerPage))
+            {
+                bool current = record.lost_at < 0d;
+                Kingdom kingdom = World.world.kingdoms.get(record.kingdom_id);
+                bool living = kingdom?.data != null && !kingdom.isRekt();
+                Pane cell = card.Cell(0f, row, card.W, 34f, current);
+                if (living) cell.Flag(kingdom, 8f, 3f, 39f);
+                else cell.Icon("tablet", 14f, 3f, 28f, true);
+                cell.Text(string.IsNullOrWhiteSpace(record.dynasty) ? record.kingdom_name : $"{record.kingdom_name} · {record.dynasty}", 56f, 0f, 250f, 34f,
+                    current ? ShellColors.Gold : ShellColors.Text);
+                // 这一家在整段历史里占哪一截
+                float from = (float)((record.claimed_at - first) / span), to = (float)(((current ? now : record.lost_at) - first) / span);
+                cell.Fill(316f, 12f, 400f, 10f, ShellColors.Trough);
+                cell.Fill(316f + from * 400f, 12f, Mathf.Max(3f, (to - from) * 400f), 10f, living ? ShellArt.Nation(kingdom) : ShellColors.Neutral);
+                cell.Text($"{HistoryDateFormatter.GetYear(record.claimed_at)} — {(current ? LM.Get("tianxia_until_now") : HistoryDateFormatter.GetYear(record.lost_at))}",
+                    730f, 0f, card.W - 740f, 34f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+                if (living) cell.Hit(0f, 0f, card.W, 34f, () => OpenHouse(kingdom));
+                row += 39f;
+            }
+        }
+
+        // ───────── 一览与改名 ─────────
+        private void DrawAll(Pane page, float top, float height)
+        {
             EmpireCore lead = _selected;
-            var identity = rail.BeginRailCard("FactionFrame_dominate");
-            identity.AddRailText(TianxiaSystem.Name(lead).ColorString(TianxiaMap.HexOf(lead)), 10, 14f);
-            string id = TianxiaSystem.TianxiaId(lead);
-            if (id != "") identity.AddRailText(string.Format(LM.Get("tianxia_id_label"), id).ColorString(WideKit.Muted), 6, 9f);
-            identity.AddRailText(TianxiaSystem.MandateText(lead).ColorString("#FF8A7A"), 6, 9f);
-            identity.AddRailInput(LM.Get("tianxia_name_input"), TianxiaSystem.Name(lead), value =>
+            Pane card = page.Card(0f, top, 620f, height, LM.Get("tianxia_section_all"), "list", _leads.Count.ToString());
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, _leads.Count * 56f, "tianxia_all");
+            for (int i = 0; i < _leads.Count; i++)
+            {
+                EmpireCore target = _leads[i];
+                Kingdom holder = TianxiaSystem.Holder(target);
+                Pane cell = list.Cell(0f, i * 56f, list.W, 50f, target == lead);
+                if (ColorUtility.TryParseHtmlString(TianxiaMap.HexOf(target), out Color color)) cell.Fill(2f, 2f, 5f, 46f, color);
+                if (holder != null) cell.Flag(holder, 14f, 8f, 48f);
+                else cell.Icon("sun", 24f, 11f, 28f, true);
+                cell.Text(TianxiaSystem.Name(target), 74f, 4f, 250f, 22f, target == lead ? ShellColors.Gold : ShellColors.Text);
+                cell.Text(holder != null ? holder.GetKingdomName() : LM.Get("tianxia_vacant_short"), 74f, 26f, 250f, 18f, ShellColors.Muted, 13f);
+                int phase = TianxiaSystem.Phase(target);
+                cell.Text(TianxiaSystem.PhaseName(phase), 330f, 0f, 80f, 50f, PhaseColor(phase));
+                cell.IconText("city", TianxiaSystem.Cities(target).Count.ToString(), 430f, 11f);
+                cell.Hit(0f, 0f, cell.W, 50f, () =>
+                {
+                    _selected = target;
+                    Refresh();
+                });
+            }
+            Pane edit = page.Card(628f, top, page.W - 628f, height, TianxiaSystem.Name(lead), "brush", null, true);
+            edit.Text(LM.Get("tianxia_name_input"), 0f, 0f, edit.W, 24f, ShellColors.Muted, 14f);
+            edit.Input(0f, 26f, edit.W, 34f, TianxiaSystem.Name(lead), null, value =>
             {
                 TianxiaSystem.Rename(lead, value);
                 Refresh();
             });
             // 天下基名：普世之名、唯一合法政府国号所用(见 RealmNamingSystem)
-            identity.AddRailInput(LM.Get("tianxia_base_input"), RealmNamingSystem.TianxiaBaseName(lead), value =>
+            edit.Text(LM.Get("tianxia_base_input"), 0f, 72f, edit.W, 24f, ShellColors.Muted, 14f);
+            edit.Input(0f, 98f, edit.W, 34f, RealmNamingSystem.TianxiaBaseName(lead), null, value =>
             {
                 RealmNamingSystem.SetTianxiaBase(lead, value);
                 Refresh();
             });
-
-            var menu = rail.BeginRailMenu(LM.Get("tianxia_section_all"));
-            int index = 0;
-            foreach (EmpireCore other in _leads.Take(MaxRailTianxia))
-            {
-                EmpireCore target = other;
-                menu.AddRailOption(null, TianxiaSystem.Name(other).ColorString(TianxiaMap.HexOf(other)),
-                    TianxiaSystem.Cities(other).Count.ToString(), other == lead, () => Select(target), index++);
-            }
-
-            var stats = rail.BeginRailCard();
-            float rowWidth = UIHelper.RailWidth - 8f;
-            stats.AddRailRow(rowWidth, WesternTerms.Get("tianxia_cores_count", WesternTerms.Western(lead)), TianxiaSystem.Members(lead).Count.ToString(), WideKit.Cyan, 0);
-            stats.AddRailRow(rowWidth, LM.Get("empire_core_cities_count"), _total.ToString(), WideKit.Green, 1);
-            stats.AddRailRow(rowWidth, LM.Get("tianxia_houses_count"), _held.Count.ToString(), WideKit.Orange, 2);
-            stats.AddRailRow(rowWidth, LM.Get("tianxia_dynasties_count"), (lead.mandate_history?.Count ?? 0).ToString(), WideKit.Value, 3);
+            edit.Line(0f, 150f, edit.W, "title", LM.Get("tianxia_cores_count"), TianxiaSystem.Members(lead).Count.ToString());
+            edit.Line(0f, 182f, edit.W, "city", LM.Get("empire_core_cities_count"), _total.ToString());
+            edit.Line(0f, 214f, edit.W, "banners", LM.Get("tianxia_houses_count"), _held.Count.ToString());
+            edit.Line(0f, 246f, edit.W, "tablet", LM.Get("tianxia_dynasties_count"), (lead.mandate_history?.Count ?? 0).ToString());
         }
 
-        // ───────── 右栏 ─────────
-        protected override void DrawPage(AutoVertLayoutGroup page)
-        {
-            if (_selected == null)
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("tianxia_label"), LM.Get("tianxia_none_hint"));
-                return;
-            }
-            EmpireCore lead = _selected;
-            int phase = TianxiaSystem.Phase(lead);
-            page.AddPageHeader(PageWidth, TianxiaSystem.Name(lead), TianxiaSystem.PhaseName(phase));
-
-            float share = _holder != null && _total > 0 && _held.TryGetValue(_holder, out int holderCities)
-                ? holderCities / (float)_total : 0f;
-            page.AddKpiRow(PageWidth,
-                (LM.Get("tianxia_kpi_holder"), _holder != null ? _holder.GetKingdomName() : LM.Get("tianxia_vacant_short"),
-                    _holder != null ? WideKit.Gold : WideKit.Muted),
-                (LM.Get("tianxia_kpi_share"), _holder != null ? $"{share:P0}" : "—", WideKit.Grade(share, TianxiaSystem.ClaimShare, TianxiaSystem.KeepShare)),
-                (LM.Get("empire_core_cities_count"), _total.ToString(), WideKit.Green),
-                (LM.Get("tianxia_phase_label"), TianxiaSystem.PhaseName(phase), PhaseHex(phase)));
-
-            DrawMandate(page, lead, phase);
-            DrawHouses(page);
-            DrawCores(page, lead);
-            DrawTributaries(page, lead);
-            DrawHistory(page, lead);
-        }
-
-        private static string PhaseHex(int phase) => phase switch
-        {
-            TianxiaSystem.Peace => WideKit.Green,
-            TianxiaSystem.Unrest => WideKit.Orange,
-            TianxiaSystem.Chaos => WideKit.Red,
-            _ => WideKit.Muted
-        };
-
-        private void DrawMandate(AutoVertLayoutGroup page, EmpireCore lead, int phase)
-        {
-            var card = page.BeginCard(PageWidth, LM.Get("tianxia_mandate_short"), WideKit.Gold, TianxiaSystem.PhaseName(phase));
-            Empire empire = _holder?.GetEmpire();
-            if (_holder != null)
-            {
-                // 君主按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
-                PersonView ruler = _holder.RulerPerson();
-                bool living = ruler.Alive;
-                card.AddPersonRow(PageWidth, living ? ruler : default, LM.Get("tianxia_holder_mark"),
-                    empire != null ? empire.GetEmpireFullName() : _holder.GetKingdomName(),
-                    living ? ruler.Name : null);
-                int grace = UnificationSystem.GraceYearsLeft(_holder);
-                card.AddMetricRow(PageWidth,
-                    (LM.Get("empire_list_metric_legitimacy"), empire != null ? empire.Legitimacy.ToString() : "—",
-                        empire != null ? WideKit.Grade(empire.Legitimacy, 70, 30) : WideKit.Muted),
-                    (LM.Get("tianxia_metric_pressure"), empire != null ? $"{DynasticCycleSystem.GetPressure(empire):0}" : "—",
-                        empire != null ? WideKit.Grade(DynasticCycleSystem.GetPressure(empire), 30, 60, false) : WideKit.Muted),
-                    (LM.Get("tianxia_metric_grace"), grace >= 0 ? string.Format(LM.Get("tianxia_years_value"), grace) : "—",
-                        grace >= 0 ? WideKit.Green : WideKit.Muted),
-                    (LM.Get("tianxia_metric_tributaries"), TianxiaSystem.Tributaries(lead).Count.ToString(), WideKit.Cyan));
-                if (phase == TianxiaSystem.Unrest && TianxiaSystem.ShakenReasons(lead) is List<string> reasons && reasons.Count > 0)
-                    Note(card, string.Format(LM.Get("tianxia_shaken_reasons"), string.Join("、", reasons)), WideKit.Orange);
-                PartyIdeology? school = CliqueSystem.OfficialSchool(empire);
-                if (school != null)
-                    Note(card, string.Format(LM.Get("tianxia_official_school"), PartySystem.GetIdeologyName(school.Value)), WideKit.Cyan);
-            }
-            else if (phase == TianxiaSystem.Minor)
-                Note(card, string.Format(LM.Get("tianxia_minor_hint"), TianxiaSystem.MinMandateCities), WideKit.Muted);
-            else
-                Note(card, TianxiaSystem.MandateText(lead), WideKit.Muted);
-            Note(card, string.Format(LM.Get("tianxia_rule_hint"), $"{TianxiaSystem.ClaimShare:P0}", $"{TianxiaSystem.SealClaimShare:P0}",
-                $"{TianxiaSystem.KeepShare:P0}", TianxiaSystem.MinMandateCities), WideKit.Muted);
-        }
-
-        // 天下诸家：两栏卡片
-        private void DrawHouses(AutoVertLayoutGroup page)
-        {
-            page.AddSectionHeader(PageWidth, string.Format(LM.Get("tianxia_section_houses_count"), _held.Count), WideKit.Cyan, false);
-            List<KeyValuePair<Kingdom, int>> houses = _held.OrderByDescending(pair => pair.Value).Take(MaxHouses).ToList();
-            if (houses.Count == 0)
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("empire_core_none"));
-                return;
-            }
-            page.AddCardGrid(PageWidth, houses, 2, (row, width, pair) =>
-            {
-                Kingdom kingdom = pair.Key;
-                Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
-                var card = row.BeginColumnCard(width);
-                card.AddColorStrip(width, kingdom.getColor()?.getColorMain() ?? Color.gray);
-                string name = empire != null ? empire.GetEmpireFullName() : kingdom.GetKingdomName();
-                card.AddBadgeTitle(width, KingdomFlagSystem.BadgeIcon(kingdom), name, WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white),
-                    kingdom == _holder ? LM.Get("tianxia_holder_mark") : "");
-                PersonView ruler = kingdom.RulerPerson();
-                bool living = ruler.Alive;
-                card.AddPersonRow(width, living ? ruler : default, LM.Get(empire != null ? "tianxia_house_emperor" : "tianxia_house_king"),
-                    living ? ruler.Name : LM.Get("label_none"));
-                float share = _total > 0 ? pair.Value / (float)_total : 0f;
-                card.AddMetricRow(width,
-                    (LM.Get("empire_list_metric_cities"), pair.Value.ToString(), WideKit.Green),
-                    (LM.Get("tianxia_kpi_share"), $"{share:P0}", WideKit.Grade(share, TianxiaSystem.ClaimShare, 0.3f)),
-                    (LM.Get("tianxia_metric_power"), UIHelper.ShortCount(WarSituation.Power(kingdom)), WideKit.Orange));
-                UIHelper.MakeClickable(card.gameObject, () => OpenHouse(kingdom));
-            });
-            if (_held.Count > MaxHouses)
-                Note(page, string.Format(LM.Get("tianxia_more_houses"), _held.Count - MaxHouses), WideKit.Muted);
-        }
-
-        // 构成：各帝国法理一张卡
-        private void DrawCores(AutoVertLayoutGroup page, EmpireCore lead)
-        {
-            List<EmpireCore> cores = TianxiaSystem.Members(lead);
-            page.AddSectionHeader(PageWidth, string.Format(LM.Get("tianxia_section_cores_count"), cores.Count), WideKit.Cyan, false);
-            page.AddCardGrid(PageWidth, cores, 2, (row, width, core) =>
-            {
-                Empire owner = EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived());
-                var card = row.BeginColumnCard(width);
-                card.AddColorStrip(width, owner?.getColor()?.getColorMain() ?? Color.gray);
-                UIHelper.AddCardTitle(card, width, EmpireCoreManager.GetStatusDisplayName(core), WideKit.Gold,
-                    core == lead && cores.Count > 1 ? LM.Get("tianxia_core_main") : "", 0f);
-                string culture = CultureService.IsValidCulture(core.default_culture) ? core.default_culture.GetCultureTranslate() : "—";
-                City capital = core.GetCoreCapital();
-                Note(card, string.Format(LM.Get("tianxia_core_owner"),
-                    owner != null ? owner.GetEmpireFullName() : LM.Get("tianxia_core_unclaimed"),
-                    capital?.data != null && !capital.isRekt() ? capital.GetCityName() : "—"), WideKit.Soft, width);
-                card.AddMetricRow(width,
-                    (LM.Get("empire_list_metric_cities"), EmpireCoreManager.GetCities(core).Count.ToString(), WideKit.Green),
-                    (LM.Get("tianxia_metric_titles"), EmpireCoreManager.GetTitles(core).Count.ToString(), WideKit.Cyan),
-                    (LM.Get("tianxia_metric_culture"), culture, WideKit.Value),
-                    (LM.Get("tianxia_metric_founded"), HistoryDateFormatter.GetYear(core.create_timestamp), WideKit.Muted));
-                EmpireCore target = core;
-                UIHelper.MakeClickable(card.gameObject, () =>
-                {
-                    EmpireCraftMetaTypeLibrary.selected_empireCore = target;
-                    ScrollWindow.showWindow(nameof(EmpireCoreWindow));
-                });
-            });
-        }
-
-        private void DrawTributaries(AutoVertLayoutGroup page, EmpireCore lead)
-        {
-            List<Kingdom> tributaries = TianxiaSystem.Tributaries(lead);
-            if (tributaries.Count == 0) return;
-            var card = page.BeginCard(PageWidth, LM.Get("tianxia_section_tributaries"), WideKit.Cyan, tributaries.Count.ToString());
-            int index = 0;
-            foreach (Kingdom kingdom in tributaries)
-            {
-                Kingdom target = kingdom;
-                card.AddListRow(PageWidth, index++, KingdomFlagSystem.BadgeIcon(kingdom), kingdom.GetKingdomName(),
-                    string.Format(LM.Get("tianxia_tributary_detail"), kingdom.cities?.Count ?? 0), () => OpenHouse(target),
-                    WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white));
-            }
-        }
-
-        private void DrawHistory(AutoVertLayoutGroup page, EmpireCore lead)
-        {
-            List<MandateRecord> history = lead.mandate_history ?? new List<MandateRecord>();
-            var card = page.BeginCard(PageWidth, LM.Get("tianxia_section_history"), WideKit.Gold, history.Count.ToString());
-            if (history.Count == 0)
-            {
-                Note(card, LM.Get("tianxia_mandate_never"), WideKit.Muted);
-                return;
-            }
-            int index = 0;
-            foreach (MandateRecord record in Enumerable.Reverse(history).Take(MaxHistory))
-            {
-                string to = record.lost_at < 0d ? LM.Get("tianxia_until_now") : HistoryDateFormatter.GetYear(record.lost_at);
-                string from = HistoryDateFormatter.GetYear(record.claimed_at);
-                string name = string.IsNullOrWhiteSpace(record.dynasty) ? record.kingdom_name : $"{record.kingdom_name}({record.dynasty})";
-                card.AddListRow(PageWidth, index++, null, name, $"{from} — {to}", null,
-                    record.lost_at < 0d ? WideKit.Gold : WideKit.Soft, 120f);
-            }
-        }
-
-        private static void OpenHouse(Kingdom kingdom)
+        internal static void OpenHouse(Kingdom kingdom)
         {
             if (kingdom?.data == null || kingdom.isRekt()) return;
             Empire empire = kingdom.GetEmpire();
@@ -277,15 +472,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                 return;
             }
             KingdomOverviewWindow.Open(kingdom);
-        }
-
-        // 卡片里一段灰字说明(自动换行)
-        private static void Note(AutoVertLayoutGroup card, string text, string hex, float width = PageWidth)
-        {
-            SimpleText label = card.AddTextIntoVertLayout(text.ColorString(hex), true, TextAnchor.UpperLeft,
-                new Vector2(width - 12f, 11f));
-            label.UseFixedFontSize(7, HorizontalWrapMode.Wrap);
-            label.RefreshAutoHeight(11f, 2f);
         }
     }
 }

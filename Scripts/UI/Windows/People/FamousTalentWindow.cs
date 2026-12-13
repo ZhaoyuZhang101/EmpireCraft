@@ -1,78 +1,53 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
 using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 名臣名将窗口(「卷册」宽窗口，组件见 WideScrollWindow / WideKit；名册见 FamousTalentSystem)：
-//   · 左栏(固定)：名册概览 → 在世 / 青史 / 全部 → 按类别(名将、名臣) → 青史页再按陨落方式 → 按势力 → 排序；
-//   · 右栏：页头(页名 · 人数) → 主指标(在世人数、名将·名臣、国柱) → 在世的按势力分节、两栏卡片
-//     (势力色条、头像、称号、官职、功业/年龄/成名年数、特质带来的属性，整卡点开此人)；
-//     青史收在一张卡里一行一人(称号、势力、卒年、享年、陨落方式、功业)；
-//   · 名册为空时显示空状态与成名条件。
-// 图标复用名将名臣特质的图标(IconForge 的 TRAITS)。
-public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
+// 名臣名将(参考稿 c07，名册见 FamousTalentSystem)：左栏在世 / 名臣 / 名将 / 青史 / 全部；页首排序、青史的陨落方式、按势力筛；
+// 左边一人一条(头像、官职、旗、称号、功业条)，点了右边出这人的详情：大头像、品爵、功业年龄、特质与加成，看人、谋划。
+// 默认页是「凌烟阁」场景(见 .Scene)，这里的名册是第二种看法
+public partial class FamousTalentWindow : ShellWindow<FamousTalentWindow>
 {
     private enum View { Alive, Fallen, All }
-
     private enum Sort { Realm, Fame, Age }
 
-    private const string TraitIconPath = "ui/icons/actor_traits/";
-    private const int RailRealmRows = 8;
+    private const int RealmChips = 6;
+    private const float Top = 38f, ListW = 646f;
 
     private View _view = View.Alive;
     private Sort _sort = Sort.Realm;
-    // -1 = 全部类别
-    private int _kind = -1;
-    // 空 = 全部势力
+    // -1 = 全部类别、全部陨落方式；空 = 全部势力
+    private int _kind = -1, _fall = -1;
     private string _realm = "";
-    // -1 = 全部陨落方式
-    private int _fall = -1;
+    private TalentRecord _picked;
 
-    private List<TalentRecord> _alive = new(), _fallen = new(), _shownAlive = new(), _shownFallen = new();
-    private List<IGrouping<string, TalentRecord>> _realms = new();
+    private List<TalentRecord> _alive = new(), _fallen = new();
 
     protected override void OnOpen()
     {
         _realm = "";
-        _kind = -1;
-        _fall = -1;
+        _kind = _fall = -1;
+        _picked = null;
+        Pane.ForgetScroll("talent_list");
     }
 
-    // ───────── 数据(每次重画前取一遍) ─────────
-    protected override void Prepare()
+    private void Set(Action change)
     {
-        _alive = FamousTalentSystem.Alive().ToList();
-        _fallen = FamousTalentSystem.Fallen().ToList();
-        IEnumerable<TalentRecord> scope = _view switch
-        {
-            View.Alive => _alive,
-            View.Fallen => _fallen,
-            _ => _alive.Concat(_fallen)
-        };
-        _realms = scope.GroupBy(RealmKey).OrderByDescending(group => group.Count())
-            .ThenBy(group => RealmName(group.First())).ToList();
-        if (!string.IsNullOrEmpty(_realm) && _realms.All(group => group.Key != _realm)) _realm = "";
-        _shownAlive = Filter(_view == View.Fallen ? new List<TalentRecord>() : _alive, false);
-        _shownFallen = Filter(_view == View.Alive ? new List<TalentRecord>() : _fallen, true);
-    }
-
-    private List<TalentRecord> Filter(IEnumerable<TalentRecord> records, bool fallen)
-    {
-        IEnumerable<TalentRecord> result = records;
-        if (_kind >= 0) result = result.Where(record => (int)record.kind == _kind);
-        if (!string.IsNullOrEmpty(_realm)) result = result.Where(record => RealmKey(record) == _realm);
-        if (fallen && _fall >= 0) result = result.Where(record => (int)record.fall == _fall);
-        return result.ToList();
+        change();
+        Pane.ForgetScroll("talent_list");
+        Refresh();
     }
 
     private static string RealmName(TalentRecord record) =>
@@ -81,219 +56,202 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
     private static string RealmKey(TalentRecord record) =>
         record.empire_id >= 0 ? "e" + record.empire_id : "k" + record.kingdom_id;
 
-    // ───────── 左栏 ─────────
-    protected override void DrawRail(AutoVertLayoutGroup rail)
+    protected override void DrawRail()
     {
-        rail.AddRailTitle(LM.Get("talent_window"),
-            string.Format(LM.Get("talent_rail_summary"), _alive.Count, _fallen.Count));
-
-        var views = rail.BeginRailMenu();
-        views.AddRailOption(null, LM.Get("talent_view_alive"), _alive.Count.ToString(), _view == View.Alive,
-            () => SetView(View.Alive), 0);
-        views.AddRailOption(null, LM.Get("talent_view_fallen"), _fallen.Count.ToString(), _view == View.Fallen,
-            () => SetView(View.Fallen), 1);
-        views.AddRailOption(null, LM.Get("talent_view_all"), (_alive.Count + _fallen.Count).ToString(),
-            _view == View.All, () => SetView(View.All), 2);
-
-        IEnumerable<TalentRecord> scope = _view switch
+        _alive = FamousTalentSystem.Alive().ToList();
+        _fallen = FamousTalentSystem.Fallen().ToList();
+        RailNavItem Nav(string icon, string key, View view, int kind, int count) => new()
         {
-            View.Alive => _alive,
-            View.Fallen => _fallen,
-            _ => _alive.Concat(_fallen)
+            Id = view + "_" + kind, Icon = ShellArt.Icon(icon), Label = LM.Get(key), Count = count.ToString(), Open = () => Set(() =>
+            {
+                (_view, _kind, _fall, _realm) = (view, kind, -1, "");
+                _picked = null;
+            })
         };
-        List<TalentRecord> scoped = scope.ToList();
-        var kinds = rail.BeginRailMenu(LM.Get("talent_by_kind"));
-        kinds.AddRailOption(null, LM.Get("talent_all"), scoped.Count.ToString(), _kind < 0, () => SetKind(-1), 0);
-        kinds.AddRailOption(Icon("iconTalentGeneralFamous"), LM.Get("talent_kind_general"),
-            scoped.Count(record => record.kind == TalentKind.General).ToString(), _kind == (int)TalentKind.General,
-            () => SetKind((int)TalentKind.General), 1);
-        kinds.AddRailOption(Icon("iconTalentMinisterFamous"), LM.Get("talent_kind_minister"),
-            scoped.Count(record => record.kind == TalentKind.Minister).ToString(), _kind == (int)TalentKind.Minister,
-            () => SetKind((int)TalentKind.Minister), 2);
+        int pillars = _alive.Count(record => record.rank == TalentRank.Pillar);
+        Shell.DrawRail(new RealmShell.RailHead
+        {
+            Centered = true, Icon = ShellArt.Icon("flag"), Nation = ShellArt.DefaultNation, Name = LM.Get("talent_window"),
+            Line = string.Format(LM.Get("talent_rail_summary"), _alive.Count, _fallen.Count), Title = LM.Get("talent_window"),
+            Facts = $"{LM.Get("talent_kpi_pillar")} {pillars}\n{LM.Get("talent_empty_hint")}"
+        }, _view + "_" + _kind, new List<RailNavItem>
+        {
+            Nav("people", "talent_view_alive", View.Alive, -1, _alive.Count),
+            Nav("hu", "talent_kind_minister", View.Alive, (int)TalentKind.Minister, _alive.Count(record => record.kind == TalentKind.Minister)),
+            Nav("swords", "talent_kind_general", View.Alive, (int)TalentKind.General, _alive.Count(record => record.kind == TalentKind.General)),
+            Nav("tablet", "talent_view_fallen", View.Fallen, -1, _fallen.Count),
+            Nav("list", "talent_view_all", View.All, -1, _alive.Count + _fallen.Count)
+        });
+    }
 
+    protected override void DrawPage(Pane page)
+    {
+        List<TalentRecord> scope = (_view == View.Alive ? _alive : _view == View.Fallen ? _fallen : _alive.Concat(_fallen))
+            .Where(record => _kind < 0 || (int)record.kind == _kind).ToList();
+        List<IGrouping<string, TalentRecord>> realms = scope.GroupBy(RealmKey).OrderByDescending(group => group.Count())
+            .ThenBy(group => RealmName(group.First())).ToList();
+        if (_realm.Length > 0 && realms.All(group => group.Key != _realm)) _realm = "";
+        List<TalentRecord> shown = Order(scope.Where(record => (_realm.Length == 0 || RealmKey(record) == _realm) &&
+            (_view != View.Fallen || _fall < 0 || (int)record.fall == _fall))).ToList();
+        if (!_listed)
+        {
+            DrawGallery(page, realms, shown);
+            return;
+        }
+        DrawHead(page, realms, shown.Count);
+
+        Pane card = page.Card(0f, Top, ListW, page.H - Top);
+        if (shown.Count == 0)
+        {
+            bool fallen = _view == View.Fallen;
+            card.Empty(fallen ? "tablet" : "flag", LM.Get(fallen ? "talent_empty_fallen" : "talent_empty"));
+            page.Card(ListW + 8f, Top, page.W - ListW - 8f, page.H - Top).Empty("book", LM.Get("talent_empty_hint"));
+            return;
+        }
+        if (_picked == null || !shown.Contains(_picked)) _picked = shown[0];
+        const float step = 88f;
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, shown.Count * step, "talent_list");
+        float most = Mathf.Max(1f, shown.Max(record => record.fame));
+        for (int i = 0; i < shown.Count; i++) DrawRow(list, i * step, step - 6f, shown[i], most);
+        DrawPicked(page.Card(ListW + 8f, Top, page.W - ListW - 8f, page.H - Top, null, (Sprite)null, null, true), _picked);
+    }
+
+    // 在世的在前；青史按卒年从近到远
+    private IEnumerable<TalentRecord> Order(IEnumerable<TalentRecord> records)
+    {
+        List<TalentRecord> list = records.ToList();
+        Dictionary<string, int> size = list.GroupBy(RealmKey).ToDictionary(group => group.Key, group => group.Count());
+        IOrderedEnumerable<TalentRecord> ordered = list.OrderByDescending(record => record.alive);
+        ordered = _view == View.Fallen && _sort == Sort.Realm ? ordered.ThenByDescending(record => record.died_at) : _sort switch
+        {
+            Sort.Fame => ordered.ThenByDescending(record => record.fame),
+            Sort.Age => ordered.ThenByDescending(Age),
+            _ => ordered.ThenByDescending(record => size[RealmKey(record)]).ThenBy(RealmName).ThenByDescending(record => record.rank)
+        };
+        return ordered.ThenByDescending(record => record.fame);
+    }
+
+    private void DrawHead(Pane page, List<IGrouping<string, TalentRecord>> realms, int count)
+    {
+        RealmShell.Head(page, new (string, bool, UnityAction)[0], ("people", count.ToString(), ShellColors.Gold, string.Format(LM.Get("talent_chip_count"), count)));
+        float at = Views(page);
+        void SortChip(string icon, Sort sort, string key) => at += page.IconChip(icon, at, 0f, _sort == sort, () => Set(() => _sort = sort),
+            LM.Get("talent_sort") + " · " + LM.Get(key)) + 5f;
+        SortChip(_view == View.Fallen ? "tablet" : "banners", Sort.Realm, _view == View.Fallen ? "talent_view_fallen" : "talent_sort_realm");
+        SortChip("seal", Sort.Fame, "talent_sort_fame");
+        SortChip("calendar", Sort.Age, "talent_sort_age");
         if (_view == View.Fallen)
         {
-            var falls = rail.BeginRailMenu(LM.Get("talent_by_fall"));
-            falls.AddRailOption(null, LM.Get("talent_all"), _fallen.Count.ToString(), _fall < 0, () => SetFall(-1), 0);
-            int index = 1;
-            foreach (TalentFall fall in new[] { TalentFall.Battle, TalentFall.Age, TalentFall.Illness, TalentFall.Executed, TalentFall.Other })
+            at += 10f;
+            foreach ((TalentFall fall, string icon) in new[]
+                     {
+                         (TalentFall.Battle, "swords"), (TalentFall.Age, "staff"), (TalentFall.Illness, "ding"), (TalentFall.Executed, "axe"), (TalentFall.Other, "tablet")
+                     })
             {
-                int count = _fallen.Count(record => record.fall == fall);
-                if (count == 0 && _fall != (int)fall) continue;
-                falls.AddRailOption(null, FamousTalentSystem.FallName(fall), count.ToString(), _fall == (int)fall,
-                    () => SetFall((int)fall), index++);
+                int fell = _fallen.Count(record => record.fall == fall);
+                if (fell == 0 && _fall != (int)fall) continue;
+                at += page.IconChip(icon, at, 0f, _fall == (int)fall, () => Set(() => _fall = _fall == (int)fall ? -1 : (int)fall),
+                    FamousTalentSystem.FallName(fall) + " · " + fell) + 5f;
             }
         }
+        if (realms.Count >= 2) RealmChipsAt(page, realms, at + 10f);
+    }
 
-        if (_realms.Count > 1)
+    private void RealmChipsAt(Pane page, List<IGrouping<string, TalentRecord>> realms, float at)
+    {
+        foreach (IGrouping<string, TalentRecord> group in realms.Take(RealmChips))
         {
-            var realms = rail.BeginRailMenu(LM.Get("talent_by_realm"));
-            realms.AddRailOption(null, LM.Get("talent_all_realms"), _realms.Sum(group => group.Count()).ToString(),
-                string.IsNullOrEmpty(_realm), () => SetRealm(""), 0);
-            int index = 1;
-            foreach (var group in _realms.Take(RailRealmRows))
-            {
-                string key = group.Key;
-                realms.AddRailOption(null, RealmName(group.First()), group.Count().ToString(), _realm == key,
-                    () => SetRealm(key), index++);
-            }
-        }
-
-        if (_view != View.Fallen)
-        {
-            var sorts = rail.BeginRailMenu(LM.Get("talent_sort"));
-            sorts.AddRailOption(null, LM.Get("talent_sort_realm"), null, _sort == Sort.Realm, () => SetSort(Sort.Realm), 0);
-            sorts.AddRailOption(null, LM.Get("talent_sort_fame"), null, _sort == Sort.Fame, () => SetSort(Sort.Fame), 1);
-            sorts.AddRailOption(null, LM.Get("talent_sort_age"), null, _sort == Sort.Age, () => SetSort(Sort.Age), 2);
+            TalentRecord first = group.First();
+            Kingdom kingdom = KingdomOf(first);
+            Sprite flag = kingdom == null ? null : KingdomFlagSystem.FlagPicture(kingdom);
+            at += page.SpriteChip(flag != null ? flag : ShellArt.Icon("banners"), at, 0f, _realm == group.Key, () => Set(() => _realm = _realm == group.Key ? "" : group.Key),
+                string.Format(LM.Get("talent_section_realm"), RealmName(first), group.Count())) + 5f;
         }
     }
 
-    private void SetView(View view)
+    // 名册上记的国；亡了为空
+    private static Kingdom KingdomOf(TalentRecord record)
     {
-        if (_view == view) return;
-        _view = view;
-        _realm = "";
-        _fall = -1;
-        Refresh(resetScroll: true);
+        Empire empire = record.empire_id >= 0 ? ModClass.EMPIRE_MANAGER?.get(record.empire_id) : null;
+        Kingdom kingdom = empire?.data != null && !empire.isRekt() ? empire.CoreKingdom : World.world?.kingdoms?.get(record.kingdom_id);
+        return kingdom?.data == null || kingdom.isRekt() ? null : kingdom;
     }
 
-    private void SetKind(int kind)
-    {
-        if (_kind == kind) return;
-        _kind = kind;
-        Refresh(resetScroll: true);
-    }
+    private static string KindIcon(TalentRecord record) => record.kind == TalentKind.General ? "swords" : "hu";
 
-    private void SetFall(int fall)
-    {
-        if (_fall == fall) return;
-        _fall = fall;
-        Refresh(resetScroll: true);
-    }
+    private static string LastLine(TalentRecord record) => record.alive ? FamousTalentSystem.PostText(record)
+        : $"{HistoryDateFormatter.GetYear(record.died_at)} · {FamousTalentSystem.FallName(record.fall)}";
 
-    private void SetRealm(string realm)
+    private void DrawRow(Pane list, float y, float height, TalentRecord record, float most)
     {
-        if (_realm == realm) return;
-        _realm = realm;
-        Refresh(resetScroll: true);
-    }
-
-    private void SetSort(Sort sort)
-    {
-        if (_sort == sort) return;
-        _sort = sort;
-        Refresh(resetScroll: true);
-    }
-
-    // ───────── 右栏 ─────────
-    protected override void DrawPage(AutoVertLayoutGroup page)
-    {
-        string title = _view switch
+        Color32 tone = PeopleKit.Tone(FamousTalentSystem.RankHex(record.rank));
+        Kingdom kingdom = KingdomOf(record);
+        Pane row = list.Cell(0f, y, list.W, height, record == _picked);
+        void Pick()
         {
-            View.Alive => LM.Get("talent_view_alive"),
-            View.Fallen => LM.Get("talent_view_fallen"),
-            _ => LM.Get("talent_window")
-        };
-        page.AddPageHeader(PageWidth, title,
-            string.Format(LM.Get("talent_chip_count"), _shownAlive.Count + _shownFallen.Count));
-
-        if (_shownAlive.Count == 0 && _shownFallen.Count == 0)
-        {
-            bool fallenOnly = _view == View.Fallen;
-            page.AddEmptyCard(PageWidth, fallenOnly ? "talent_empty_fallen" : "talent_empty",
-                fallenOnly ? null : LM.Get("talent_empty_hint"));
-            return;
+            _picked = record;
+            Refresh();
         }
-
-        if (_shownAlive.Count > 0)
-        {
-            page.AddKpiRow(PageWidth,
-                (LM.Get("talent_kpi_alive"), _shownAlive.Count.ToString(), WideKit.Green),
-                (LM.Get("talent_kpi_kinds"),
-                    $"{_shownAlive.Count(record => record.kind == TalentKind.General)} · " +
-                    $"{_shownAlive.Count(record => record.kind == TalentKind.Minister)}", WideKit.Cyan),
-                (LM.Get("talent_kpi_pillar"),
-                    _shownAlive.Count(record => record.rank == TalentRank.Pillar).ToString(), WideKit.Gold));
-            DrawAlive(page);
-        }
-        if (_shownFallen.Count > 0) DrawFallen(page);
+        row.Hit(0f, 0f, list.W, height, Pick, record.name, FamousTalentSystem.TitleText(record) + "\n" + LastLine(record));
+        row.Avatar(FamousTalentSystem.ViewOf(record), 8f, (height - 58f) / 2f, 58f, action: Pick);
+        row.Text(record.name, 78f, 12f, 150f, 24f, record.alive ? ShellColors.Text : ShellColors.Muted, 18f);
+        row.Text(LastLine(record), 78f, 40f, 160f, 22f, record.alive ? ShellColors.Gold : ShellColors.Muted, 14f);
+        if (kingdom != null) row.Flag(kingdom, 244f, (height - 32f) / 2f, 44f, () => KingdomOverviewWindow.Open(kingdom));
+        else row.Text(RealmName(record), 238f, 0f, 60f, height, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
+        row.Icon(KindIcon(record), 302f, (height - 32f) / 2f, 32f, !record.alive);
+        row.Text(FamousTalentSystem.TitleText(record), 344f, 12f, list.W - 352f, 24f, PeopleKit.Tone(FamousTalentSystem.KindHex(record.kind)), 16f);
+        row.Bar(344f, 46f, list.W - 410f, 10f, (Mathf.Clamp01(record.fame / most), tone));
+        row.Text(Mathf.RoundToInt(record.fame).ToString(), list.W - 60f, 38f, 52f, 26f, tone, 16f, TextAnchor.MiddleRight);
     }
 
-    private void DrawAlive(AutoVertLayoutGroup page)
-    {
-        if (_sort == Sort.Realm)
-        {
-            foreach (var group in _shownAlive.GroupBy(RealmKey)
-                         .OrderByDescending(group => group.Count()).ThenBy(group => RealmName(group.First())))
-            {
-                TalentRecord first = group.First();
-                page.AddSectionHeader(PageWidth,
-                    string.Format(LM.Get("talent_section_realm"), RealmName(first), group.Count()),
-                    string.IsNullOrEmpty(first.realm_text_color) ? WideKit.Cyan : first.realm_text_color, false);
-                page.AddCardGrid(PageWidth,
-                    group.OrderByDescending(record => record.rank).ThenByDescending(record => record.fame).ToList(),
-                    2, AddAliveCard);
-            }
-            return;
-        }
-        List<TalentRecord> ordered = _sort == Sort.Fame
-            ? _shownAlive.OrderByDescending(record => record.fame).ToList()
-            : _shownAlive.OrderByDescending(record => Age(record)).ToList();
-        page.AddCardGrid(PageWidth, ordered, 2, AddAliveCard);
-    }
-
-    // 在世者卡：势力色条 → 头像、称号、姓名与档位、官职 → 功业/年龄/成名年数 → 特质属性
-    private void AddAliveCard(AutoHoriLayoutGroup row, float width, TalentRecord record)
+    private void DrawPicked(Pane card, TalentRecord record)
     {
         PersonView view = FamousTalentSystem.ViewOf(record);
-        Actor actor = view.Body;
-        var card = row.BeginColumnCard(width);
-        card.AddColorStrip(width, ParseColor(record.realm_color, Color.gray));
-        string caption = FamousTalentSystem.TitleText(record).ColorString(FamousTalentSystem.KindHex(record.kind));
-        string name = $"{record.name} {FamousTalentSystem.RankName(record.rank).ColorString(FamousTalentSystem.RankHex(record.rank))}";
-        // 转成了虚拟族人的：头像按人物表画，点了去宗族窗的本人概览(没有实体打不开原版人物窗)
-        UnityAction open = actor != null ? () => UIHelper.actorClick(actor)
-            : view.Identity != null ? () => SpecificClanWindow.ShowFor(view.Identity, SpecificClanWindow.Page.Profile)
-            : null;
-        if (actor == null && view.Identity != null)
-            card.AddIdentityRow(width, view.Identity,
-                $"{caption} {FamousTalentSystem.RankName(record.rank).ColorString(FamousTalentSystem.RankHex(record.rank))}",
-                FamousTalentSystem.PostText(record), open);
-        else card.AddPersonRow(width, actor, caption, name, FamousTalentSystem.PostText(record));
-        card.AddMetricRow(width,
-            (LM.Get("talent_metric_fame"), Mathf.RoundToInt(record.fame).ToString(), WideKit.Gold),
-            (LM.Get("talent_metric_age"), Age(record).ToString(), WideKit.Value),
-            (LM.Get("talent_metric_years"), $"{Mathf.Max(0, Date.getYearsSince(record.founded_at))}{LM.Get("Year")}", WideKit.Cyan));
-        // 名将名臣的特质格(按档位，悬停出原版说明) + 特质属性
-        string effect = FamousTalentSystem.EffectLine(record);
-        float inner = width - 12f, tile = WideKit.InlineTraitTile;
-        var traitRow = card.BeginHoriGroup(new Vector2(inner, tile + 2f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 1, 1));
-        traitRow.AddTraitTile(TraitOf(record), tile);
-        if (!string.IsNullOrEmpty(effect))
+        Color32 tone = PeopleKit.Tone(FamousTalentSystem.RankHex(record.rank));
+        card.Avatar(view, (card.W - 108f) / 2f, 4f, 108f, ShellPeople.Faction(view, view.Kingdom?.GetEmpire()));
+        float at = 118f;
+        void Line(string text, float size, Color32 color)
         {
-            var text = traitRow.AddTextIntoHoriLayout(effect.ColorString(WideKit.Green), true, TextAnchor.MiddleLeft,
-                new Vector2(inner - tile - 3f, tile));
-            text.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-            HoverMarqueeText.Attach(text);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            card.Text(text, 0f, at, card.W, size + 8f, color, size, TextAnchor.MiddleCenter);
+            at += size + 8f;
         }
-        if (open != null) UIHelper.MakeClickable(card.gameObject, open);
-    }
+        Line(record.name, 20f, record.alive ? ShellColors.Text : ShellColors.Muted);
+        Line(FamousTalentSystem.TitleText(record), 17f, PeopleKit.Tone(FamousTalentSystem.KindHex(record.kind)));
+        Line(view.Alive ? ShellPeople.Rank(view) : null, 14f, ShellColors.Text);
+        Line(view.Alive ? ShellPeople.Peerage(view) : null, 14f, ShellColors.Purple);
+        at += 6f;
 
-    // 青史：一张卡，一行一人
-    private void DrawFallen(AutoVertLayoutGroup page)
-    {
-        var card = page.BeginCard(PageWidth, "talent_fallen_title", WideKit.Muted, _shownFallen.Count.ToString());
-        int index = 0;
-        foreach (TalentRecord record in _shownFallen.OrderByDescending(record => record.died_at))
+        const float tall = 50f, gap = 6f;
+        float half = (card.W - gap) / 2f;
+        int cell = 0;
+        void Stat(string icon, string key, string value, Color32 color, UnityAction action = null)
         {
-            string line = string.Format(LM.Get("talent_fallen_line"), FamousTalentSystem.TitleText(record),
-                RealmName(record), HistoryDateFormatter.GetYear(record.died_at), record.died_age,
-                FamousTalentSystem.FallName(record.fall), Mathf.RoundToInt(record.fame));
-            // 行尾按档位的特质格(悬停出原版说明)
-            card.AddListRow(PageWidth, index++, null,
-                $"{record.name} {FamousTalentSystem.RankName(record.rank)}", line, null,
-                FamousTalentSystem.RankHex(record.rank), 70f, new[] { TraitOf(record) });
+            card.Stat(cell % 2 * (half + gap), at + cell / 2 * (tall + gap), half, tall, icon, LM.Get(key), value, color, action: action);
+            cell++;
         }
+        Stat(KindIcon(record), record.kind == TalentKind.General ? "talent_kind_general" : "talent_kind_minister", FamousTalentSystem.RankName(record.rank), tone);
+        Stat("seal", "talent_metric_fame", Mathf.RoundToInt(record.fame).ToString(), ShellColors.Gold);
+        Stat("calendar", "talent_metric_age", Age(record).ToString(), ShellColors.Text);
+        Stat("flag", "talent_metric_years", $"{Mathf.Max(0, Date.getYearsSince(record.founded_at))}{LM.Get("Year")}", ShellColors.Cyan);
+        at += 2f * (tall + gap) + 4f;
+        Kingdom kingdom = KingdomOf(record);
+        card.Line(0f, at, card.W, kingdom == null ? ShellArt.Icon("banners") : KingdomFlagSystem.FlagPicture(kingdom) ?? ShellArt.Icon("banners"), RealmName(record),
+            null, ShellColors.Text, null, kingdom == null ? null : () => KingdomOverviewWindow.Open(kingdom));
+        at += 32f;
+        card.Line(0f, at, card.W, record.alive ? "hu" : "tablet", LastLine(record), null, ShellColors.Text);
+        at += 38f;
+        card.Fill(0f, at, card.W, 2f, ShellColors.Rule);
+        at += 10f;
+        card.Trait(TraitOf(record), 0f, at, 48f);
+        card.Text(FamousTalentSystem.EffectLine(record), 58f, at, card.W - 58f, 48f, ShellColors.Green, 14f, TextAnchor.MiddleLeft, true);
+
+        PersonalClanIdentity identity = view.Identity;
+        // 没有实体的去宗族窗口的档案页，有实体没有族谱的开原版人物窗口
+        UnityAction open = identity?._specificClan != null ? () => SpecificClanWindow.ShowFor(identity, SpecificClanWindow.Page.Profile)
+            : view.Body != null ? () => UIHelper.actorClick(view.Body) : null;
+        card.Button(LM.Get("court_page_view"), 0f, card.H - 74f, card.W, 34f, open, enabled: open != null);
+        card.Button(LM.Get("scheme_page"), 0f, card.H - 34f, card.W, 34f, () => PeopleKit.Scheme(view), quiet: true, enabled: PeopleKit.CanScheme(view));
     }
 
     // 档位对应的名将名臣特质(没定档的按第一档)
@@ -305,9 +263,4 @@ public class FamousTalentWindow : WideScrollWindow<FamousTalentWindow>
         PersonView view = record.alive ? FamousTalentSystem.ViewOf(record) : default;
         return view.Alive ? Mathf.Max(0, view.Age) : record.died_age;
     }
-
-    private static Sprite Icon(string name) => SpriteTextureLoader.getSprite(TraitIconPath + name);
-
-    private static Color ParseColor(string hex, Color fallback) =>
-        !string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out Color color) ? color : fallback;
 }

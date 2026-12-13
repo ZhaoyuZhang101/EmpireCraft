@@ -8,7 +8,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 // "科技树"式布局：节点按 lane(车道/分支) 分列、按 tier(等级/世代) 分行——tier 落在
 // rootTier 以内的节点当根节点、单独一行居中；其余节点各自落在自己车道那一列里，
 // 同一车道同一层如果有好几个节点，就在这一格里再拆几个子列摆开。
-// 从 InstitutionGraphView 原来内嵌的分支排列算法搬出来、把"branch/advancement"这两个
+// 从制度树窗口原来内嵌的分支排列算法搬出来、把"branch/advancement"这两个
 // 专属字段换成通用的 Lane/Tier，这样任何"节点按类别分道、按等级分层"形状的树状图
 // (不只是文明制度)都能直接复用这份布局，不用再抄一遍这套折算车道宽度/居中的数学。
 public static class GraphLayout

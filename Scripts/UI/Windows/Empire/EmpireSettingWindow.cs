@@ -1,217 +1,209 @@
-﻿using EmpireCraft.Scripts.Data;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
-using System;
-using EmpireCraft.Scripts.GameClassExtensions;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
-using UnityEngine.Serialization;
-using NeoModLoader.api;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 宽窗口(480×180)：两张半宽卡——左「纪年」右「外观」，与帝国窗口同一套卡片设计语言
-public class EmpireSettingWindow : AbstractWideWindow<EmpireSettingWindow>
+// 帝国设置(照参考稿 Tasks/ui-mockups/full/e08.png 的排法)：左边旗与地图色，右边国号前缀、纪年与谥号
+public class EmpireSettingWindow : ShellWindow<EmpireSettingWindow>, IShellRealm
 {
-    private Empire _empire;
-    private const float CardWidth = (UIHelper.WidePanelWidth - UIHelper.CardGap) / 2f;
-    private AutoVertLayoutGroup _root;
-    private SimpleText _calendarLabel;
-    [FormerlySerializedAs("year_name_button")] public SimpleButton yearNameButton;
-    private SimpleButton _longNameButton;
-    private GameObject _longNameRow;
-    // 国号前缀：自动、不加、方位词，或自己写
-    private static readonly string[] PrefixChoices = { "", "Eastern", "Western", "Southern", "Northern", "Former", "Later", "great" };
-    private AutoHoriLayoutGroup _prefixRow, _prefixRow2;
-    private TextInput _prefixInput, _colorInput;
-    protected override void Init()
+    // 国号前缀：自动、不加之外的方位词与"大"，还可以自己写
+    private static readonly string[] Prefixes = { "Eastern", "Western", "Southern", "Northern", "Former", "Later", "great" };
+    private static readonly string[] Palette =
     {
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 3f, new RectOffset(3, 3, 3, 3));
-        var columns = _root.BeginColumns(UIHelper.WidePanelWidth);
+        "#8D3526", "#A0603A", "#B08A3E", "#8A8A4A", "#5B6B3A", "#4C7A55", "#3F7A70", "#4A7F86", "#3F5A86", "#5D5F86",
+        "#6D4A7C", "#7C4658", "#C8BFA4", "#8D9690", "#4D5243", "#1D1F19", "#C8503A", "#E08A4A", "#E8BC55", "#7DB86A"
+    };
 
-        // 纪年卡：君主制切年号，共和国切纪年方式
-        var calendarCard = columns.BeginColumnCard(CardWidth, "empire_setting_calendar", icons: "ui/icons/iconClock");
-        var toggleRow = calendarCard.BeginHoriGroup(new Vector2(CardWidth - 8f, 18f), TextAnchor.MiddleLeft, 4);
-        _calendarLabel = Instantiate(SimpleText.Prefab, null);
-        _calendarLabel.Setup(LM.Get("open_year_name"), TextAnchor.MiddleLeft, new Vector2(CardWidth - 40f, 15f));
-        _calendarLabel.background.enabled = false;
-        _calendarLabel.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        yearNameButton = Instantiate(SimpleButton.Prefab, null);
-        yearNameButton.Setup(ToggleYearName, SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"));
-        yearNameButton.Background.enabled = false;
-        yearNameButton.SetSize(new Vector2(14, 14));
-        toggleRow.AddChild(_calendarLabel.gameObject);
-        toggleRow.AddChild(yearNameButton.gameObject);
+    private static Empire Selected => EmpireCraftMetaTypeLibrary.selected_empire;
 
-        // 长谥号：关着显示"国号某帝"，打开后有庙号的先帝显示明式长谥(共和国没有谥号，不显示这一行)
-        var longRow = calendarCard.BeginHoriGroup(new Vector2(CardWidth - 8f, 18f), TextAnchor.MiddleLeft, 4);
-        _longNameRow = longRow.gameObject;
-        SimpleText longLabel = Instantiate(SimpleText.Prefab, null);
-        longLabel.Setup(LM.Get("open_long_posthumous"), TextAnchor.MiddleLeft, new Vector2(CardWidth - 40f, 15f));
-        longLabel.background.enabled = false;
-        longLabel.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        _longNameButton = Instantiate(SimpleButton.Prefab, null);
-        _longNameButton.Setup(ToggleLongName, SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"));
-        _longNameButton.Background.enabled = false;
-        _longNameButton.SetSize(new Vector2(14, 14));
-        longRow.AddChild(longLabel.gameObject);
-        longRow.AddChild(_longNameButton.gameObject);
+    public Kingdom ShellRealm => Selected?.CoreKingdom;
 
-        // 外观卡：颜色与旗帜借原版"自定义王国"窗口编辑核心王国，见 EmpireColorPatch
-        var lookCard = columns.BeginColumnCard(CardWidth, "empire_setting_look", icons: "ui/icons/iconColor");
-        SimpleButton colorButton = Instantiate(SimpleButton.Prefab, null);
-        colorButton.Setup(() => EmpireColorPatch.Open(EmpireCraftMetaTypeLibrary.selected_empire),
-            SpriteTextureLoader.getSprite("TabColor"), LM.Get("empire_change_color"), new Vector2(CardWidth - 12f, 18f));
-        lookCard.AddChild(colorButton.gameObject);
+    private UnityAction Then(Action action) => () =>
+    {
+        if (Selected?.data == null) return;
+        action();
+        Refresh();
+    };
 
-        // 自定义地图色(#RRGGBB，留空恢复原版颜色，见 CustomColorSystem)
-        lookCard.AddRailText(LM.Get("custom_color_label").ColorString("#8FA0A8"), 6, 10f);
-        _colorInput = Instantiate(TextInput.Prefab, null);
-        _colorInput.Setup("", text =>
-        {
-            _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-            if (!CustomColorSystem.Set(_empire, text)) _colorInput.input.SetTextWithoutNotify(CustomColorSystem.Hex(_empire));
-        });
-        _colorInput.SetSize(new Vector2(CardWidth - 12f, 18f));
-        Text colorText = _colorInput.input.textComponent;
-        if (colorText != null)
-        {
-            colorText.resizeTextMinSize = 6;
-            colorText.resizeTextMaxSize = 10;
-        }
-        _colorInput.input.characterLimit = 7;
-        lookCard.AddChild(_colorInput.gameObject);
-
-        // 国号前缀(东汉、西汉、北魏、后唐之类)：自动跟随迁都、复国，或手选、自己写
-        lookCard.AddRailText(LM.Get("empire_prefix_label").ColorString("#8FA0A8"), 6, 10f);
-        _prefixRow = lookCard.BeginHoriGroup(new Vector2(CardWidth - 8f, 16f), TextAnchor.MiddleLeft, 2);
-        _prefixRow2 = lookCard.BeginHoriGroup(new Vector2(CardWidth - 8f, 16f), TextAnchor.MiddleLeft, 2);
-        _prefixInput = Instantiate(TextInput.Prefab, null);
-        _prefixInput.Setup("", SetCustomPrefix);
-        _prefixInput.SetSize(new Vector2(CardWidth - 12f, 18f));
-        Text inputText = _prefixInput.input.textComponent;
-        if (inputText != null)
-        {
-            inputText.resizeTextMinSize = 6;
-            inputText.resizeTextMaxSize = 10;
-        }
-        _prefixInput.input.characterLimit = 4;
-        lookCard.AddChild(_prefixInput.gameObject);
+    // 输入框的回车、失焦事件里不能当场拆掉它：放到下一帧重画
+    private void Later()
+    {
+        if (gameObject.activeInHierarchy) StartCoroutine(NextFrame());
     }
 
-    private void SetCustomPrefix(string text)
+    private IEnumerator NextFrame()
     {
-        _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        if (_empire?.data == null) return;
-        string value = (text ?? "").Trim();
-        if (value.Length == 0 && !_empire.data.prefix_manual) return;
-        _empire.data.prefix_manual = true;
-        _empire.data.prefix_choice = value;
-        RefreshPrefix();
+        yield return null;
+        Refresh();
     }
 
-    private void ChoosePrefix(bool manual, string key)
+    protected override void DrawRail()
     {
-        _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        if (_empire?.data == null) return;
-        _empire.data.prefix_manual = manual;
-        _empire.data.prefix_choice = key;
-        if (_prefixInput != null) _prefixInput.input.SetTextWithoutNotify("");
-        RefreshPrefix();
-    }
-
-    // 两行按钮：自动、不加、东西南北、前后、大；选中的加括号
-    private void RefreshPrefix()
-    {
-        if (_empire?.data == null || _prefixRow == null) return;
-        _prefixRow.transform.ClearChildren();
-        _prefixRow2.transform.ClearChildren();
-        var data = _empire.data;
-        string Mark(string text, bool on) => on ? $"【{text}】".ColorString("#F3C34A") : text;
-        _prefixRow.AddButtonIntoHoriLayout("empire_prefix_auto", Mark(LM.Get("empire_prefix_auto"), !data.prefix_manual),
-            () => ChoosePrefix(false, ""), size: new Vector2(40f, 14f));
-        _prefixRow.AddButtonIntoHoriLayout("empire_prefix_none", Mark(LM.Get("empire_prefix_none"),
-            data.prefix_manual && string.IsNullOrEmpty(data.prefix_choice)), () => ChoosePrefix(true, ""), size: new Vector2(34f, 14f));
-        for (int i = 1; i < PrefixChoices.Length; i++)
+        Empire empire = Selected;
+        Kingdom core = empire?.CoreKingdom;
+        Shell.DrawRail(new RealmShell.RailHead
         {
-            string key = PrefixChoices[i];
-            AutoHoriLayoutGroup row = i <= 4 ? _prefixRow : _prefixRow2;
-            row.AddButtonIntoHoriLayout("empire_prefix_" + key, Mark(LM.Get(key), data.prefix_manual && data.prefix_choice == key),
-                () => ChoosePrefix(true, key), size: new Vector2(24f, 14f));
-        }
-        bool custom = data.prefix_manual && !string.IsNullOrEmpty(data.prefix_choice) &&
-                      Array.IndexOf(PrefixChoices, data.prefix_choice) < 0;
-        _prefixRow2.AddTextIntoHoriLayout((custom
-                ? string.Format(LM.Get("empire_prefix_custom_now"), data.prefix_choice)
-                : LM.Get("empire_prefix_custom_hint")).ColorString(custom ? "#F3C34A" : "#8FA0A8"), true,
-            TextAnchor.MiddleLeft, new Vector2(CardWidth - 8f - 4 * 26f, 14f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
+            Centered = true, Flag = KingdomFlagSystem.FlagPicture(core), Nation = ShellArt.Nation(core), Name = empire?.data?.name ?? "",
+            Line = LM.Get("empire_setting"), Foot = empire?.data == null ? null : new List<(Sprite, string, UnityAction, string)>
+            {
+                (ShellArt.Icon("palace"), LM.Get("EmpireWindow Title"), () => EmpireWindow.Open(empire), null)
+            }
+        }, null, Array.Empty<RailNavItem>());
     }
 
-    private void ToggleYearName()
+    protected override void DrawPage(Pane page)
     {
-        _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        if (_empire == null) return;
-        if (RepublicSystem.IsRepublic(_empire))
+        Empire empire = Selected;
+        if (empire?.data == null || empire.isRekt())
         {
-            int mode = RepublicSystem.GetCalendarMode(_empire) == RepublicSystem.CommonEraCalendar
-                ? RepublicSystem.RepublicEraCalendar : RepublicSystem.CommonEraCalendar;
-            RepublicSystem.SetCalendarMode(_empire, mode);
-            RefreshToggle();
+            page.Card(0f, 0f, page.W, page.H, LM.Get("empire_setting"), "keys").Empty("keys", LM.Get("nation_wiki_gone"));
             return;
         }
-        _empire.data.has_year_name = !_empire.data.has_year_name;
-        _empire.data.year_name_off_by_player = !_empire.data.has_year_name;
-        RefreshToggle();
+        const float side = 440f, gap = 8f, calendar = 170f;
+        float width = page.W - side - gap;
+        DrawLook(page.Card(0f, 0f, width, page.H, LM.Get("empire_setting_look"), "banners", null, true), empire);
+        DrawPrefix(page.Card(width + gap, 0f, side, page.H - calendar - gap, LM.Get("empire_setting_prefix"), "calligraphy"), empire);
+        DrawCalendar(page.Card(width + gap, page.H - calendar, side, calendar, LM.Get("empire_setting_calendar"), "calendar"), empire);
     }
 
-    private void ToggleLongName()
+    // ───────── 外观 ─────────
+    private void DrawLook(Pane card, Empire empire)
     {
-        _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        if (_empire?.data == null) return;
-        _empire.data.show_long_posthumous = !_empire.data.show_long_posthumous;
-        if (_empire.data.show_long_posthumous) PosthumousNameGenerator.EnsureLong(_empire);
-        RefreshToggle();
+        Kingdom core = empire.CoreKingdom;
+        const float colors = 190f, button = 40f;
+        float room = card.H - colors - button - 16f, flag = Mathf.Min(card.W - 60f, (room - 80f) * 120f / 86f), tall = flag * 86f / 120f;
+        card.Fill(0f, 0f, card.W, room, ShellColors.Trough);
+        card.Flag(core, (card.W - flag) / 2f, 14f, flag);
+        Sprite badge = KingdomFlagSystem.BadgePicture(core);
+        float row = 14f + tall + 8f;
+        card.Picture(KingdomFlagSystem.FlagPicture(core), card.W / 2f - 120f, row, 70f, 50f);
+        card.Picture(badge, card.W / 2f - 25f, row, 50f, 50f);
+        card.Picture(badge, card.W / 2f + 60f, row + 11f, 28f, 28f);
+        // 颜色与旗帜借原版"自定义王国"窗口编辑核心王国，见 EmpireColorPatch
+        card.Button(LM.Get("empire_change_color"), 0f, room + 8f, card.W, button, () => EmpireColorPatch.Open(empire));
+
+        // 自定义地图色(#RRGGBB，留空恢复原版颜色，见 CustomColorSystem)
+        float top = card.H - colors;
+        string hex = CustomColorSystem.Hex(empire);
+        card.Fill(0f, top, card.W, 2f, ShellColors.Rule);
+        card.Icon("title", 0f, top + 8f);
+        card.Text(LM.Get("empire_setting_map_color"), 34f, top + 8f, 160f, 28f);
+        card.Hit(0f, top + 8f, 190f, 28f, null, LM.Get("empire_setting_map_color"), LM.Get("custom_color_label"));
+        InputField input = null;
+        input = card.Input(card.W - 250f, top + 7f, 130f, 30f, hex, "#RRGGBB", text =>
+        {
+            if ((text ?? "").Trim() == hex) return;
+            if (CustomColorSystem.Set(Selected, text)) Later();
+            else input.SetTextWithoutNotify(CustomColorSystem.Hex(Selected));
+        }, 7);
+        card.Button(LM.Get("empire_setting_reset"), card.W - 112f, top + 7f, 112f, 30f, Then(() => CustomColorSystem.Set(Selected, "")), true, !string.IsNullOrEmpty(hex));
+        const int columns = 10;
+        const float gap = 6f;
+        float width = (card.W - (columns - 1) * gap) / columns, height = (colors - 48f - gap) / 2f;
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            string color = Palette[i];
+            bool on = string.Equals(color, hex, StringComparison.OrdinalIgnoreCase);
+            float x = i % columns * (width + gap), y = top + 48f + i / columns * (height + gap);
+            ColorUtility.TryParseHtmlString(color, out Color tone);
+            card.Fill(x, y, width, height, tone);
+            card.Outline(x, y, width, height, on ? ShellColors.Gold : ShellColors.Edge, on ? 4f : 2f);
+            card.Hit(x, y, width, height, Then(() => CustomColorSystem.Set(Selected, color)), color);
+        }
     }
 
-    public override void OnNormalEnable()
+    // ───────── 国号前缀 ─────────
+    // 东汉、西汉、北魏、后唐之类：自动跟随迁都、复国，或手选、自己写
+    private void DrawPrefix(Pane card, Empire empire)
     {
-        _empire = EmpireCraftMetaTypeLibrary.selected_empire;
-        base.OnNormalEnable();
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        RefreshToggle();
+        EmpireData data = empire.data;
+        string choice = data.prefix_choice ?? "";
+        bool custom = data.prefix_manual && choice.Length > 0 && !Prefixes.Contains(choice);
+        card.Hit(0f, -40f, card.W, 34f, null, LM.Get("empire_setting_prefix"), LM.Get("empire_prefix_label"));
+        var cells = new List<(string text, bool on, UnityAction pick)>
+        {
+            (LM.Get("empire_prefix_auto"), !data.prefix_manual, Then(() => Choose(false, ""))),
+            (LM.Get("empire_prefix_none"), data.prefix_manual && choice.Length == 0, Then(() => Choose(true, "")))
+        };
+        cells.AddRange(Prefixes.Select(key => (LM.Get(key), data.prefix_manual && choice == key, Then(() => Choose(true, key)))));
+        const float gap = 6f, foot = 46f;
+        float width = (card.W - 2f * gap) / 3f, height = (card.H - foot - 2f * gap) / 3f;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            (string text, bool on, UnityAction pick) = cells[i];
+            Pane cell = card.Cell(i % 3 * (width + gap), i / 3 * (height + gap), width, height, on);
+            cell.Text(text, 4f, 0f, width - 8f, height, on ? ShellColors.Gold : ShellColors.Text, Pane.TextWidth(text, 34f) > width - 16f ? 20f : 34f, TextAnchor.MiddleCenter);
+            cell.Hit(0f, 0f, width, height, pick);
+        }
+        float top = card.H - foot + 12f;
+        card.Icon("brush", 0f, top + 2f);
+        card.Text(LM.Get("empire_setting_prefix_own"), 34f, top, 130f, 32f, custom ? ShellColors.Gold : ShellColors.Text);
+        card.Input(170f, top, card.W - 170f, 32f, custom ? choice : "", LM.Get("empire_setting_prefix_hint"), text =>
+        {
+            string value = (text ?? "").Trim();
+            // 空着离开不算改
+            if (value.Length == 0 && !custom || custom && value == choice) return;
+            Choose(true, value);
+            Later();
+        }, 4);
     }
 
-    private void RefreshToggle()
+    private static void Choose(bool manual, string key)
     {
-        if (_empire == null) return;
-        bool republic = RepublicSystem.IsRepublic(_empire);
-        string label = republic
-            ? LM.Get(RepublicSystem.GetCalendarMode(_empire) == RepublicSystem.CommonEraCalendar
-                ? "republic_common_era_label" : "republic_era_label")
-            : LM.Get("open_year_name");
-        _calendarLabel.Setup(label, TextAnchor.MiddleLeft, new Vector2(CardWidth - 40f, 15f));
-        _calendarLabel.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        SetToggle(republic
-            ? RepublicSystem.GetCalendarMode(_empire) == RepublicSystem.CommonEraCalendar
-            : _empire.data.has_year_name);
-        _longNameRow.SetActive(!republic);
-        RefreshPrefix();
-        _colorInput?.input.SetTextWithoutNotify(CustomColorSystem.Hex(_empire));
-        _longNameButton.Icon.sprite = SpriteTextureLoader.getSprite(_empire.data.show_long_posthumous ? "ui/toggle_open" : "ui/toggle_close");
+        if (Selected?.data == null) return;
+        Selected.data.prefix_manual = manual;
+        Selected.data.prefix_choice = key;
     }
 
-    public void SetToggle (bool toggle)
+    // ───────── 纪年、谥号 ─────────
+    // 君主制切年号，共和国切公元或共和纪年；长谥号关着显示"国号某帝"，打开后有庙号的先帝显示明式长谥(共和国没有谥号，不列)
+    private void DrawCalendar(Pane card, Empire empire)
     {
-        yearNameButton.Icon.sprite = SpriteTextureLoader.getSprite(toggle ? "ui/toggle_open" : "ui/toggle_close");
+        bool republic = RepublicSystem.IsRepublic(empire);
+        bool on = republic ? RepublicSystem.GetCalendarMode(empire) == RepublicSystem.CommonEraCalendar : empire.data.has_year_name;
+        Row(card, 0f, "calendar", LM.Get(!republic ? "open_year_name" : on ? "republic_common_era_label" : "republic_era_label"), on, ToggleYearName);
+        if (!republic) Row(card, 58f, "temple", LM.Get("open_long_posthumous"), empire.data.show_long_posthumous, ToggleLongName);
+    }
+
+    private void Row(Pane card, float y, string icon, string label, bool on, Action flip)
+    {
+        Pane row = card.Cell(0f, y, card.W, 52f);
+        row.Icon(icon, 12f, 12f);
+        row.Text(label, 50f, 0f, card.W - 116f, 52f);
+        row.Hit(0f, 0f, card.W, 52f, Then(flip));
+        row.Toggle(card.W - 58f, 15f, on, Then(flip));
+    }
+
+    private static void ToggleYearName()
+    {
+        Empire empire = Selected;
+        if (RepublicSystem.IsRepublic(empire))
+        {
+            RepublicSystem.SetCalendarMode(empire, RepublicSystem.GetCalendarMode(empire) == RepublicSystem.CommonEraCalendar
+                ? RepublicSystem.RepublicEraCalendar : RepublicSystem.CommonEraCalendar);
+            return;
+        }
+        empire.data.has_year_name = !empire.data.has_year_name;
+        empire.data.year_name_off_by_player = !empire.data.has_year_name;
+    }
+
+    private static void ToggleLongName()
+    {
+        Empire empire = Selected;
+        empire.data.show_long_posthumous = !empire.data.show_long_posthumous;
+        if (empire.data.show_long_posthumous) PosthumousNameGenerator.EnsureLong(empire);
     }
 }

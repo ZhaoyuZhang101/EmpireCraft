@@ -8,465 +8,80 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
-using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
-using NeoModLoader.api;
-using NeoModLoader.api.attributes;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
-using NeoModLoader.services;
 using UnityEngine;
 using UnityEngine.Events;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 宽窗口(480×380)横屏骨架：左栏国名、政体与自定义命名固定不随滚动，右侧是政体选择、派系格局、地方政治与政体选项
-public class RegimeWindow : AbstractWideWindow<RegimeWindow>
+// 政体窗口(参考稿 Tasks/ui-mockups/full/b04.png)：
+//   政体 → 左上各政体一格，左下政体选项(开关与档位)，右边是点中的政体：今 › 改、派系格局、规矩差在哪、改行
+//   国名 → 自定义国名与后缀；地方政治(办地方选举的行政区才有) → 各党在本省几成、资助与打压
+public class RegimeWindow : ShellWindow<RegimeWindow>, IShellRealm
 {
-    private AutoVertLayoutGroup _root;
-    private AutoVertLayoutGroup _rail;
-    private AutoVertLayoutGroup _content;
-    private TextInput _regimeInput;
-    private TextInput _customCountryNameInput;
-    private TextInput _customCountrySuffixInput;
-    private bool _refreshingNameInputs;
+    private const string Main = "regime", Naming = "naming", Local = "local";
+    private const float Top = 38f;
+
     private Kingdom _kingdom;
-    private Regime _regime => _kingdom.GetRegime();
-    private Dictionary<string, AdvancedButton> _toggleButtons = new Dictionary<string, AdvancedButton>();
-    private Dictionary<string, List<AdvancedButton>> _optionButtons = new Dictionary<string, List<AdvancedButton>>();
-    private List<GameObject> _groups = new List<GameObject>();
-    private Dictionary<RegimeType, AdvancedButton> _regimeButtons = new Dictionary<RegimeType, AdvancedButton>();
-    protected override void Init()
+    private string _page = Main;
+    // 右边看的是哪个政体：空 = 现行的
+    private int _looking = -1;
+
+    public Kingdom ShellRealm => _kingdom?.data != null && !_kingdom.isRekt() ? _kingdom : null;
+
+    protected override void OnOpen()
     {
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 3f, new RectOffset(3, 3, 3, 3));
-        _rail = UIHelper.CreateWideWindowRail(BackgroundTransform, UIHelper.RailWidth, UIHelper.RailInset);
-        _regimeInput = Instantiate(TextInput.Prefab, this.transform);
-        // 宽窗口脚本挂在窗口根上：输入框挂窗口根并脱离布局、锚点居中(同帝国窗口)
-        var inputElement = _regimeInput.gameObject.GetComponent<LayoutElement>() ?? _regimeInput.gameObject.AddComponent<LayoutElement>();
-        inputElement.ignoreLayout = true;
-        var inputRect = (RectTransform)_regimeInput.transform;
-        inputRect.anchorMin = inputRect.anchorMax = inputRect.pivot = new Vector2(0.5f, 0.5f);
-        _regimeInput.Setup("", ChangeKingdomName);
+        _kingdom = SelectedMetas.selected_kingdom;
+        _page = Main;
+        _looking = -1;
+        if (_kingdom?.data != null && _kingdom.GetRegime() == null) _kingdom.LoadRegime();
+        RefreshKingdomStatus();
     }
 
-    public override void OnNormalEnable()
+    protected override void DrawRail()
     {
-        base.OnNormalEnable();
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        StartCoroutine(UIHelper.StabilizeWideWindowScrollArea(BackgroundTransform));
-        InitialTextInput();
-        InitialContent();
+        if (ShellRealm != null) RealmNav.Draw(Shell, ShellRealm, RealmNav.Regime);
     }
 
-    private void InitialContent()
+    private void Go(string page)
     {
-        Clear();
-        DrawRail();
-        _content = _root.BeginVertGroup(pSpacing: 4, pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(0, 0, 0, 6));
-        UIHelper.FixPanelWidth(_content.transform, ContentWidth);
-        _groups.Add(_content.gameObject);
-        _content.AddPageHeader(ContentWidth, "regime_title", _kingdom.GetKingdomName());
-        InitialRegimeSelection();
-        // 派系格局与帝国主页同一套：占比扇形图 + 2×n 派系卡
-        UIHelper.InitialEmpireFactionOverview(_content.BeginHoriGroup(pAlignment: TextAnchor.UpperLeft,
-            pPadding: new RectOffset(0, 0, 0, 0)), _kingdom, ContentWidth);
-        InitialLocalPolitics();
-        InitialSetting();
+        _page = page;
+        Refresh();
     }
 
-    // 左栏：国名、政体与国家类别 → 自定义命名(国名、后缀)
-    private void DrawRail()
+    // 地方政治(见 ProvincialPoliticsSystem)：帝国办选举、本国是它的行政区才有
+    private bool HasLocalPolitics(out Empire empire)
     {
-        UIHelper.ClearRail(_rail);
-        if (_rail == null) return;
-        var identity = _rail.BeginRailCard("FactionFrame_dominate");
-        identity.AddRailText(_kingdom.GetKingdomFullName().ColorString(_kingdom.getColor().color_text), 10, 26f, wrap: true);
-        identity.AddRailText(CompositeEmpireService.GetRegimeName(_kingdom.GetRegime().type).ColorString("#F3C34A"), 7, 10f);
-        identity.AddRailText(LM.Get(_kingdom.GetKingdomTypeDisplayKey()).ColorString("#8FE7FF"), 7, 10f);
-        Empire empire = _kingdom.GetEmpire();
-        if (empire != null)
-            identity.AddRailText(empire.GetEmpireFullName().ColorString("#8FA0A8"), 6, 9f);
-        InitialCustomNaming();
+        empire = _kingdom.GetEmpire();
+        return ProvincialPoliticsSystem.IsProvince(empire, _kingdom) && PartySystem.IsActive(empire) && ProvincialPoliticsSystem.GetShares(empire, _kingdom).Count > 0;
     }
 
-    // 地方政治(见 ProvincialPoliticsSystem)：本省执政党、各党支持率，玩家可花国库资助/打压某党
-    private void InitialLocalPolitics()
+    protected override void DrawPage(Pane page)
     {
-        Empire empire = _kingdom?.GetEmpire();
-        if (!ProvincialPoliticsSystem.IsProvince(empire, _kingdom) || !PartySystem.IsActive(empire)) return;
-        List<(FixedFaction party, float share)> shares = ProvincialPoliticsSystem.GetShares(empire, _kingdom);
-        if (shares.Count == 0) return;
-        float height = 32f + shares.Count * 14f;
-        var panel = _content.BeginVertGroup(new Vector2(ContentWidth, height), pSpacing: 1, pAlignment: TextAnchor.UpperCenter,
-            pPadding: new RectOffset(4, 4, 3, 3));
-        _groups.Add(panel.gameObject);
-
-        FixedFaction governing = ProvincialPoliticsSystem.GetGoverningParty(empire, _kingdom);
-        bool opposition = ProvincialPoliticsSystem.IsOppositionHeld(empire, _kingdom);
-        string title = LM.Get("local_politics_title").ColorString("#7FD8EA");
-        if (governing != null)
-            title += " · " + string.Format(LM.Get("local_politics_governing"), governing.Name)
-                .ColorString(opposition ? "#E9A85B" : "#65D66E");
-        panel.AddTextIntoVertLayout(title, true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 8f, 11))
-            .UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        int years = ProvincialPoliticsSystem.YearsUntilLocalElection(empire);
-        string status = years < 0 ? LM.Get("local_politics_no_elections")
-            : string.Format(LM.Get("local_politics_next_election"), years) +
-              (opposition ? "  " + LM.Get("local_politics_resistance") : "");
-        SimpleText statusText = panel.AddTextIntoVertLayout(status.ColorString("#A8B8BE"), true, TextAnchor.MiddleLeft,
-            new Vector2(ContentWidth - 8f, 9));
-        statusText.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-        UIHelper.AttachTextTooltip(statusText.gameObject, "local_politics_help", LM.Get("local_politics_title"),
-            LM.Get("local_politics_help_body"));
-
-        int cost = ProvincialPoliticsSystem.InfluenceCost(_kingdom);
-        foreach ((FixedFaction party, float share) in shares)
+        Regime regime = ShellRealm?.GetRegime();
+        if (regime == null)
         {
-            FixedFaction target = party;
-            var row = panel.BeginHoriGroup(new Vector2(ContentWidth - 8f, 13), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
-            UIHelper.AddLayoutIcon(row.transform,
-                SpriteTextureLoader.getSprite(EmpireCraft.Scripts.GameLibrary.IdeologyTraitIcons.Path(party.Ideology)), 10f);
-            string line = party.Name.ColorString(party == governing ? "#F3C34A" : "#E6E0CF") +
-                          $" {share * 100f:0}%".ColorString("#C9A7E8");
-            float influence = ProvincialPoliticsSystem.GetInfluence(empire, _kingdom, party);
-            if (Mathf.Abs(influence) >= 0.01f)
-                line += " " + string.Format(LM.Get("local_politics_influence"),
-                        (influence > 0 ? "+" : "") + Mathf.RoundToInt(influence * 100f))
-                    .ColorString(influence > 0 ? "#65D66E" : "#E05A4F");
-            row.AddTextIntoHoriLayout(line, true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 90f, 12))
-                .UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-            var fund = row.AddButtonIntoHoriLayout($"local_fund_{party.GetID()}", LM.Get("local_politics_fund"),
-                () => ApplyLocalInfluence(empire, target, 1), size: new Vector2(31, 11));
-            UIHelper.AttachTextTooltip(fund.gameObject, "local_fund_tip", LM.Get("local_politics_fund"),
-                string.Format(LM.Get("local_politics_fund_tip"), cost));
-            var suppress = row.AddButtonIntoHoriLayout($"local_suppress_{party.GetID()}",
-                LM.Get("local_politics_suppress"), () => ApplyLocalInfluence(empire, target, -1),
-                size: new Vector2(31, 11));
-            UIHelper.AttachTextTooltip(suppress.gameObject, "local_suppress_tip", LM.Get("local_politics_suppress"),
-                string.Format(LM.Get("local_politics_suppress_tip"), cost));
-        }
-        panel.transform.AddStretchBackground("regimeFrame", new Vector2(ContentWidth, height));
-    }
-
-    private void ApplyLocalInfluence(Empire empire, FixedFaction party, int direction)
-    {
-        string error = ProvincialPoliticsSystem.Influence(empire, _kingdom, party, direction);
-        if (error != null)
-        {
-            ActionLibrary.showWhisperTip(error);
+            page.Empty("token", LM.Get("label_none"));
             return;
         }
-        InitialContent();
+        bool named = !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(_kingdom), local = HasLocalPolitics(out Empire empire);
+        if (_page == Naming && !named || _page == Local && !local) _page = Main;
+        var tabs = new List<(string, bool, UnityAction)> { (LM.Get("regime_title"), _page == Main, () => Go(Main)) };
+        if (named) tabs.Add((LM.Get("regime_tab_naming"), _page == Naming, () => Go(Naming)));
+        if (local) tabs.Add((LM.Get("local_politics_title"), _page == Local, () => Go(Local)));
+        page.Chips(0f, 0f, tabs.ToArray());
+        DrawFacts(page, regime);
+        if (_page == Naming) DrawNaming(page);
+        else if (_page == Local) DrawLocalPolitics(page, empire);
+        else DrawMain(page, regime);
     }
 
-    private void InitialCustomNaming()
+    // 页首右边：国家类别、君主立宪到了哪一步
+    private void DrawFacts(Pane page, Regime regime)
     {
-        if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(_kingdom)) return;
-        var namingSpace = _rail.BeginRailCard();
-        namingSpace.AddRailText(LM.Get("kingdom_custom_naming").ColorString("#7FD8EA"), 8, 12f);
-        _refreshingNameInputs = true;
-        try
-        {
-            _customCountryNameInput = namingSpace.AddRailInput(LM.Get("kingdom_custom_name"),
-                _kingdom.GetCustomCountryName(), ChangeCustomCountryName);
-            _customCountrySuffixInput = namingSpace.AddRailInput(LM.Get("kingdom_custom_suffix"),
-                _kingdom.GetCustomCountrySuffix(), ChangeCustomCountrySuffix);
-        }
-        finally
-        {
-            _refreshingNameInputs = false;
-        }
-    }
-
-    private static void AddNamingInputRow(AutoVertLayoutGroup parent, string label, string value,
-        UnityAction<string> action, out TextInput input)
-    {
-        var row = parent.BeginHoriGroup(pSize: new Vector2(194, 19), pSpacing: 2,
-            pAlignment: TextAnchor.MiddleCenter);
-        var labelText = row.AddTextIntoHoriLayout(label, true, TextAnchor.MiddleRight,
-            new Vector2(64, 15));
-        labelText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        input = UnityEngine.Object.Instantiate(TextInput.Prefab, null);
-        input.Setup(value ?? "", action);
-        input.SetSize(new Vector2(124, 18));
-        row.AddChild(input.gameObject);
-    }
-
-    // ── 政体选项：每行 = 游戏图标 + 选项名 + 带文字的档位按钮（开关类为 开/关）──
-    private const float ContentWidth = UIHelper.PageMainWidth;
-    private const float SettingWidth = ContentWidth - 4f;
-    private static readonly Color ChoiceOnColor = new Color(0.95f, 0.76f, 0.29f);
-    private static readonly Color ChoiceOffColor = new Color(0.72f, 0.72f, 0.72f);
-    private static readonly Color ChoiceLockedColor = new Color(0.4f, 0.4f, 0.4f);
-
-    // 每个选项行用的图标：依次尝试，取第一个能加载到的游戏自带图标
-    private static readonly Dictionary<string, string[]> OptionIcons = new()
-    {
-        ["toggle_allow_diplomacy"] = new[] { "ui/icons/iconAlliance", "ui/icons/iconDiplomacy" },
-        ["toggle_allow_army"] = new[] { "ui/icons/iconWar", "ui/icons/iconArmy" },
-        ["toggle_support_army_to_center"] = new[] { "ui/icons/iconKingdom", "ui/icons/iconWar" },
-        ["option_tax_level"] = new[] { "ui/icons/iconMoney", "ui/icons/iconGold", "ui/icons/iconKingdom" },
-        ["option_leader_select_method"] = new[] { "ui/icons/iconKings", "ui/icons/actor_traits/iconJingshi" },
-        ["option_religion_type"] = new[] { "ui/icons/iconReligion", "ui/icons/iconCulture" },
-        ["option_succession_law"] = new[] { "ui/icons/iconChildren", "ui/icons/iconFamily", "ui/specificClanIcon" }
-    };
-
-    private static Sprite LoadFirstSprite(IEnumerable<string> paths, string fallback = "ui/icons/iconOptions")
-    {
-        foreach (string path in paths ?? Array.Empty<string>())
-        {
-            Sprite sprite = SpriteTextureLoader.getSprite(path);
-            if (sprite != null) return sprite;
-        }
-        return SpriteTextureLoader.getSprite(fallback);
-    }
-
-    private void InitialSetting()
-    {
-        var options = _kingdom.GetRegime().options;
-        int rows = options.Keys.Count(key => key.Contains("toggle_") || key.Contains("option_"));
-        float height = 6f + rows * 17f;
-        var settingSpace = _content.BeginVertGroup(new Vector2(SettingWidth, height), pSpacing: 1,
-            pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(3, 3, 3, 3));
-        foreach (var option in options)
-        {
-            if (option.Key.Contains("toggle_")) AddToggleRow(settingSpace, option.Key, option.Value[0] != 0);
-            // 税级按实际生效的那档高亮：存着的值超过可选档数时(见 Regime.MaxTaxLevel)按最高一档算；
-            // 按钮也只画到可选的最高一档(游牧政体配了三档，真游牧只能到"低"，阿兹特克、奥吉布瓦能到"中"，用户 2026-10-21 选)
-            else if (option.Key == "option_tax_level")
-                AddChoiceRow(settingSpace, option.Key, (int)_kingdom.GetRegime().GetTaxLevel(),
-                    Math.Min(option.Value[1], (int)_kingdom.GetRegime().MaxTaxLevel() + 1));
-            else if (option.Key.Contains("option_")) AddChoiceRow(settingSpace, option.Key, option.Value[0], option.Value[1]);
-        }
-        settingSpace.transform.AddStretchBackground("regimeFrame", size: new Vector2(SettingWidth + 4f, height));
-        _groups.Add(settingSpace.gameObject);
-    }
-
-    private AutoHoriLayoutGroup BeginSettingRow(AutoVertLayoutGroup parent, string key)
-    {
-        var row = parent.BeginHoriGroup(new Vector2(SettingWidth - 6f, 16), TextAnchor.MiddleLeft, 2);
-        OptionIcons.TryGetValue(key, out string[] icons);
-        row.AddButtonIntoHoriLayout(key, "", () => { }, LoadFirstSprite(icons), size: new Vector2(12, 12),
-            showTip: true, hideBackground: true);
-        var label = row.AddTextIntoHoriLayout(LM.Get(key), true, TextAnchor.MiddleLeft, new Vector2(84, 14));
-        label.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        return row;
-    }
-
-    private void AddToggleRow(AutoVertLayoutGroup parent, string key, bool on)
-    {
-        var row = BeginSettingRow(parent, key);
-        var button = row.AddButtonIntoHoriLayout($"{key}_switch", LM.Get(on ? "regime_switch_on" : "regime_switch_off"),
-            () => Toggle(key), size: new Vector2(34, 12));
-        ApplyChoiceVisual(button, on, true);
-        _toggleButtons[key] = button;
-    }
-
-    private void AddChoiceRow(AutoVertLayoutGroup parent, string key, int current, int count)
-    {
-        var row = BeginSettingRow(parent, key);
-        float width = Math.Max(14f, (SettingWidth - 112f) / Math.Max(1, count) - 2f);
-        var buttons = new List<AdvancedButton>();
-        var laws = (SuccessionLawType[])Enum.GetValues(typeof(SuccessionLawType));
-        for (int i = 0; i < count; i++)
-        {
-            int index = i;
-            string shortKey = $"{key}{i}_short";
-            string label = LM.Has(shortKey) ? LM.Get(shortKey) : LM.Get($"{key}{i}");
-            var button = row.AddButtonIntoHoriLayout($"{key}{i}", label, () => Option(key, index),
-                size: new Vector2(width, 12), showTip: true);
-            bool enabled = key != "option_succession_law" || i >= laws.Length ||
-                           SuccessionLawSystem.IsSuccessionLawUnlocked(_kingdom, laws[i]);
-            if (!enabled && button.TipButton != null)
-                button.TipButton.textOnClickDescription = "succession_law_locked_description";
-            ApplyChoiceVisual(button, i == current, enabled);
-            buttons.Add(button);
-        }
-        _optionButtons[key] = buttons;
-    }
-
-    private static void ApplyChoiceVisual(AdvancedButton button, bool selected, bool enabled)
-    {
-        if (button == null) return;
-        button.Button.interactable = enabled;
-        if (button.Text != null)
-        {
-            button.Text.color = !enabled ? ChoiceLockedColor : selected ? ChoiceOnColor : ChoiceOffColor;
-            button.Text.fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
-        }
-        if (button.Background != null)
-            button.Background.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.35f);
-    }
-
-    private void Option(string title, int option)
-    {
-        Regime regime = _kingdom.GetRegime();
-        if (title == "option_succession_law")
-        {
-            regime.SetSuccessionLaw((SuccessionLawType)option);
-        }
-        else if (title == "option_tax_level")
-        {
-            // 议会掌握征税同意权时，税率可能被否决：以实际生效的值为准
-            regime.SetTaxLevel((TaxLevel)option);
-            option = (int)regime.GetTaxLevel();
-        }
-        else
-        {
-            regime.options[title][0] = option;
-        }
-        if (_optionButtons.TryGetValue(title, out List<AdvancedButton> buttons))
-        {
-            var laws = (SuccessionLawType[])Enum.GetValues(typeof(SuccessionLawType));
-            for (int i = 0; i < buttons.Count; i++)
-            {
-                bool enabled = title != "option_succession_law" || i >= laws.Length ||
-                               SuccessionLawSystem.IsSuccessionLawUnlocked(_kingdom, laws[i]);
-                ApplyChoiceVisual(buttons[i], i == option, enabled);
-            }
-        }
-        RefreshKingdomStatus();
-    }
-
-    private void Toggle(string option)
-    {
-        int[] value = _kingdom.GetRegime().options[option];
-        value[0] = value[0] == 0 ? 1 : 0;
-        if (_toggleButtons.TryGetValue(option, out AdvancedButton button))
-        {
-            bool on = value[0] != 0;
-            if (button.Text != null) button.Text.text = LM.Get(on ? "regime_switch_on" : "regime_switch_off");
-            ApplyChoiceVisual(button, on, true);
-        }
-        RefreshKingdomStatus();
-    }
-
-    private void RefreshKingdomStatus()
-    {
-        if (_kingdom == null || _kingdom.isRekt()) return;
-        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(_kingdom);
-        RefreshNameInputs();
-    }
-
-    private void RefreshNameInputs()
-    {
-        if (_kingdom?.data == null) return;
-        _refreshingNameInputs = true;
-        try
-        {
-            if (_regimeInput?.input != null) _regimeInput.input.text = _kingdom.GetKingdomFullName();
-            if (_customCountryNameInput?.input != null)
-                _customCountryNameInput.input.text = _kingdom.GetCustomCountryName();
-            if (_customCountrySuffixInput?.input != null)
-                _customCountrySuffixInput.input.text = _kingdom.GetCustomCountrySuffix();
-        }
-        finally
-        {
-            _refreshingNameInputs = false;
-        }
-    }
-
-    private void RefreshHeaderName()
-    {
-        if (_kingdom?.data == null || _regimeInput?.input == null) return;
-        _refreshingNameInputs = true;
-        try
-        {
-            _regimeInput.input.text = _kingdom.GetKingdomFullName();
-        }
-        finally
-        {
-            _refreshingNameInputs = false;
-        }
-    }
-
-    private void Clear()
-    {
-        UIHelper.ClearRail(_rail);
-        foreach (var regimeOption in _regimeButtons)
-        {
-            Destroy(regimeOption.Value.gameObject);
-        }
-        _regimeButtons.Clear();
-        foreach (var group in _groups)
-        {
-            Destroy(group.gameObject);
-        }
-        foreach (var button in _toggleButtons)
-        {
-            Destroy(button.Value.gameObject);
-        }
-        _toggleButtons.Clear();
-        _optionButtons.Clear();
-        _groups.Clear();
-        _customCountryNameInput = null;
-        _customCountrySuffixInput = null;
-    }
-    // ── 政体选择：列出所有已注册政体（读配置，不写死），图标 + 名称的网格；当前政体高亮，
-    //    下方给出当前政体说明与君主立宪状态 ──
-    private const int RegimesPerRow = 7;
-
-    // 没有专属按钮图标的政体借用相近的图标，最后退回游戏自带的王国图标
-    private static readonly Dictionary<RegimeType, RegimeType> RegimeIconFallback = new()
-    {
-        [RegimeType.ClassicalRepublic] = RegimeType.Republic,
-        [RegimeType.Modern] = RegimeType.Republic
-    };
-
-    private static Sprite GetRegimeIcon(RegimeType type, bool selected)
-    {
-        string state = selected ? "On" : "Off";
-        var paths = new List<string> { $"ui/buttons/{type}{state}" };
-        if (RegimeIconFallback.TryGetValue(type, out RegimeType alias)) paths.Add($"ui/buttons/{alias}{state}");
-        paths.Add("ui/icons/iconKingdom");
-        return LoadFirstSprite(paths);
-    }
-
-    [Hotfixable]
-    private void InitialRegimeSelection()
-    {
-        RegimeType current = _kingdom.GetRegime().type;
         Empire empire = _kingdom.GetEmpire();
-        bool partyPoliticsLocked = empire?.CoreKingdom == _kingdom && PartySystem.IsActive(empire);
-        List<RegimeType> regimes = (RegimeManager.regimes?.Keys ?? Enumerable.Empty<RegimeType>())
-            .OrderBy(type => (int)type).ToList();
-        int rows = (regimes.Count + RegimesPerRow - 1) / RegimesPerRow;
-        float height = 18f + rows * 36f + 30f;
-        var regimeSpace = _content.BeginVertGroup(new Vector2(SettingWidth, height), pSpacing: 1,
-            pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(3, 3, 3, 3));
-        var title = regimeSpace.AddTextIntoVertLayout(LM.Get("regime_title"), true, TextAnchor.MiddleCenter,
-            new Vector2(SettingWidth - 6f, 13));
-        title.UseFixedFontSize(9, HorizontalWrapMode.Overflow);
-
-        for (int start = 0; start < regimes.Count; start += RegimesPerRow)
-        {
-            var row = regimeSpace.BeginHoriGroup(new Vector2(SettingWidth - 6f, 35), TextAnchor.MiddleCenter, 3);
-            foreach (RegimeType type in regimes.Skip(start).Take(RegimesPerRow))
-            {
-                bool selected = type == current;
-                var cell = row.BeginVertGroup(new Vector2(34, 35), pSpacing: 0, pAlignment: TextAnchor.UpperCenter);
-                RegimeType target = type;
-                var button = cell.AddButtonIntoVertLayout(type.ToString(), "", () => ChangeRegime(target),
-                    GetRegimeIcon(type, selected), size: new Vector2(22, 22));
-                button.Background.enabled = selected;
-                button.Button.interactable = !partyPoliticsLocked;
-                UIHelper.AttachTextTooltip(button.gameObject, $"regime_select_{type}",
-                    CompositeEmpireService.GetRegimeName(type), partyPoliticsLocked
-                        ? LM.Get("regime_party_transition_locked") : RegimeManager.GetTemplate(type)?.description ?? "");
-                _regimeButtons[type] = button;
-                var name = cell.AddTextIntoVertLayout(CompositeEmpireService.GetRegimeName(type)
-                        .ColorString(pColor: selected ? ChoiceOnColor : ChoiceOffColor), true,
-                    TextAnchor.MiddleCenter, new Vector2(34, 10));
-                name.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-            }
-        }
-
-        // 当前政体说明 + 君主立宪状态
         string status = LM.Get("constitution_status_pending");
         if (empire?.CoreKingdom == _kingdom)
         {
@@ -474,33 +89,236 @@ public class RegimeWindow : AbstractWideWindow<RegimeWindow>
             if (economy.constitutional) status = LM.Get("constitution_status_enacted");
             else if (economy.reforming) status = LM.Get("constitution_status_reforming");
         }
-        var summary = regimeSpace.AddTextIntoVertLayout(
-            string.Format(LM.Get("regime_current_line"),
-                CompositeEmpireService.GetRegimeName(current).ColorString(pColor: ChoiceOnColor),
-                LM.Get("constitution_title"), status), true, TextAnchor.MiddleCenter,
-            new Vector2(SettingWidth - 6f, 11));
-        summary.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        string description = partyPoliticsLocked ? LM.Get("regime_party_transition_locked") :
-            RegimeManager.GetTemplate(current)?.description ?? "";
+        string tip = string.Format(LM.Get("regime_current_line"), CompositeEmpireService.GetRegimeName(regime.type), LM.Get("constitution_title"), status);
+        float right = page.W;
+        foreach ((string icon, string text, Color32 color) in new[]
+                 {
+                     ("diet", status, ShellColors.Text), ("banners", LM.Get(_kingdom.GetKingdomTypeDisplayKey()), ShellColors.Cyan),
+                     (IconOf(regime.type), CompositeEmpireService.GetRegimeName(regime.type), ShellColors.Gold)
+                 })
+        {
+            float wide = Pane.TextWidth(text) + 33f;
+            right -= wide;
+            page.IconText(icon, text, right, 1f, color);
+            page.Hit(right, 0f, wide, 30f, null, LM.Get("regime_title"), tip);
+            right -= 12f;
+        }
+    }
+
+    // ───────── 政体 ─────────
+    private static string IconOf(RegimeType type) => type switch
+    {
+        RegimeType.LvLing => "hall_huaxia", RegimeType.Feudalism => "crown", RegimeType.ZhouFeudalism => "token", RegimeType.Modern => "party_affairs",
+        RegimeType.Arabic => "temple", RegimeType.YouMu => "banners", RegimeType.Republic => "diet", RegimeType.Origin => "axe", RegimeType.HuaxiaOrigin => "ding",
+        RegimeType.ClassicalRepublic => "hall_stone", RegimeType.Bakufu => "helmet", RegimeType.NomadFeudalism => "cocoons", RegimeType.Transmigrant => "locomotive",
+        RegimeType.Colonial => "sailboat", RegimeType.Company => "ingots", RegimeType.OriginFeudalism => "tower", _ => "governance"
+    };
+
+    // 帝国核心开放党禁以后，政体只能靠革命或改制换
+    private bool PartyLocked()
+    {
+        Empire empire = _kingdom.GetEmpire();
+        return empire?.CoreKingdom == _kingdom && PartySystem.IsActive(empire);
+    }
+
+    private void DrawMain(Pane page, Regime regime)
+    {
+        const float side = 372f, gap = 8f;
+        float left = page.W - side - gap;
+        bool locked = PartyLocked();
+        List<RegimeType> regimes = (RegimeManager.regimes?.Keys ?? Enumerable.Empty<RegimeType>()).OrderBy(type => (int)type).ToList();
+        const int columns = 6;
+        const float tall = 86f, space = 6f;
+        int rows = Math.Max(1, (regimes.Count + columns - 1) / columns);
+        float height = 54f + Math.Min(3, rows) * (tall + space);
+        RegimeType looking = _looking >= 0 && regimes.Contains((RegimeType)_looking) ? (RegimeType)_looking : regime.type;
+
+        Pane grid = page.Card(0f, Top, left, height, LM.Get("regime_card_change"), "token", regimes.Count.ToString());
+        Pane list = grid.Scroll(0f, 0f, grid.W, grid.H, rows * (tall + space) - space, "regime:grid");
+        float width = (list.W - space * (columns - 1)) / columns;
+        for (int i = 0; i < regimes.Count; i++)
+        {
+            RegimeType type = regimes[i];
+            bool now = type == regime.type;
+            list.Tile(i % columns * (width + space), i / columns * (tall + space), width, tall, ShellArt.Icon(IconOf(type)), CompositeEmpireService.GetRegimeName(type),
+                now ? LM.Get("regime_now") : null, ShellColors.Gold, type == looking, true, () =>
+                {
+                    _looking = (int)type;
+                    Refresh();
+                }, locked ? LM.Get("regime_party_transition_locked") : RegimeManager.GetTemplate(type)?.description ?? "", 38f);
+        }
+        DrawOptions(page.Card(0f, Top + height + gap, left, page.H - Top - height - gap, LM.Get("regime_card_options"), "seal"), regime);
+        DrawLooking(page.Card(left + gap, Top, side, page.H - Top, CompositeEmpireService.GetRegimeName(looking), IconOf(looking), looking == regime.type ? LM.Get("regime_now") : null, true),
+            regime, looking, locked);
+    }
+
+    // 右边：今 › 改、说明、规矩差在哪、派系格局(点某派进派系窗口)、改行
+    private void DrawLooking(Pane card, Regime regime, RegimeType looking, bool locked)
+    {
+        Regime target = RegimeManager.GetTemplate(looking);
+        bool same = looking == regime.type;
+        float y = 0f;
+        if (!same)
+        {
+            const float cell = 108f;
+            card.Tile(0f, 0f, cell, 86f, ShellArt.Icon(IconOf(regime.type)), CompositeEmpireService.GetRegimeName(regime.type), LM.Get("regime_now"), ShellColors.Muted, false, true, null, null, 38f);
+            card.Text("›", cell, 0f, card.W - cell * 2f, 86f, ShellColors.Gold, 34f, TextAnchor.MiddleCenter);
+            card.Tile(card.W - cell, 0f, cell, 86f, ShellArt.Icon(IconOf(looking)), CompositeEmpireService.GetRegimeName(looking), null, null, true, true, null, null, 38f);
+            y = 96f;
+        }
+        string description = locked && !same ? LM.Get("regime_party_transition_locked") : target?.description ?? "";
         if (!string.IsNullOrWhiteSpace(description))
         {
-            var desc = regimeSpace.AddTextIntoVertLayout(description.ColorString("#B8C6CC"), true,
-                TextAnchor.UpperCenter, new Vector2(SettingWidth - 8f, 18));
-            desc.UseFixedFontSize(6, HorizontalWrapMode.Wrap);
+            float need = ShellText.HeightOf(description, card.W - 14f, 14f), room = Mathf.Min(need, 96f);
+            Pane text = card.Scroll(0f, y, card.W, room, need, "regime:about");
+            text.Paragraph(0f, 0f, card.W - 14f, description, locked && !same ? ShellColors.Orange : ShellColors.Muted, 14f);
+            y += room + 8f;
         }
 
-        regimeSpace.transform.AddStretchBackground("regimeFrame", size: new Vector2(SettingWidth + 4f, height));
-        _groups.Add(regimeSpace.gameObject);
+        // 规矩：君主世袭、内阁、地主、成员能否自立；与现行不同的亮出来
+        Regime mine = RegimeManager.GetTemplate(regime.type);
+        (string icon, string key, Func<Regime, bool> read)[] rules =
+        {
+            ("crown", "regime_rule_monarchy", item => item.is_monarchy), ("hall_seat", "regime_rule_cabinet", item => item.has_cabinet),
+            ("houses", "regime_rule_landlord", item => item.allows_landlord_class), ("broken_chain", "regime_rule_secede", item => item.members_can_secede)
+        };
+        if (target != null)
+        {
+            float half = (card.W - 10f) / 2f;
+            for (int i = 0; i < rules.Length; i++)
+            {
+                bool on = rules[i].read(target), changed = mine != null && rules[i].read(mine) != on;
+                card.Line(i % 2 * (half + 10f), y + i / 2 * 28f, half, rules[i].icon, LM.Get(rules[i].key), on ? "✔" : "✘", changed ? ShellColors.Gold : on ? ShellColors.Green : ShellColors.Muted);
+            }
+            y += 64f;
+        }
+
+        float foot = same ? 0f : 42f;
+        if (!same && target?.options != null)
+        {
+            // 换过去以后各项的起始档位(改行后照新政体的底子来)
+            List<string> differ = Keys(target).Where(key => regime.options.TryGetValue(key, out int[] old) && Value(regime, key, old) != Value(target, key, target.options[key])).Take(4).ToList();
+            foreach (string key in differ)
+            {
+                card.Line(0f, y, card.W, OptionIcon(key), LM.Get(key), $"{Label(key, Value(regime, key, regime.options[key]))} › {Label(key, Value(target, key, target.options[key]))}", ShellColors.Gold);
+                y += 28f;
+            }
+            if (differ.Count > 0) y += 6f;
+        }
+        DrawFactions(card, y, card.H - y - foot);
+        if (!same) card.Button(LM.Get("regime_card_change"), 0f, card.H - 34f, card.W, 34f, () => ChangeRegime(looking), false, !locked, LM.Get("regime_card_change"),
+            locked ? LM.Get("regime_party_transition_locked") : null);
+    }
+
+    // 派系格局：各派占中央几成；点一行进派系窗口
+    private void DrawFactions(Pane card, float y, float height)
+    {
+        if (height < 90f) return;
+        List<FixedFaction> factions = _kingdom.GetRegime()?.GetPlayerFactions()?.Where(faction => faction != null).ToList() ?? new List<FixedFaction>();
+        card.Fill(0f, y, card.W, 2f, ShellColors.Rule);
+        card.Text(LM.Get(factions.Any(faction => faction.IsParty) ? "empire_party_landscape" : "empire_faction_landscape"), 0f, y + 4f, card.W, 24f, ShellColors.Muted, 14f);
+        y += 32f;
+        height -= 32f;
+        List<FixedFaction> shown = factions.OrderByDescending(faction => faction.CentralRatio).ToList();
+        if (shown.Count == 0)
+        {
+            card.Text(LM.Get("faction_group_empty"), 0f, y, card.W, height, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
+            return;
+        }
+        float total = Mathf.Max(1f, shown.Sum(faction => Mathf.Max(0, faction.CentralRatio))), left = 0f;
+        if (shown.Any(faction => faction.CentralRatio > 0) && height >= 130f)
+            left = card.Pie(shown.Where(faction => faction.CentralRatio > 0).Select(faction => ((float)faction.CentralRatio, ShellArt.ColorOf(faction), ShellArt.Emblem(faction, _kingdom))).ToList(),
+                0f, y, 30) + 12f;
+        Pane list = card.Scroll(left, y, card.W - left, height, shown.Count * 30f, "regime:factions");
+        for (int i = 0; i < shown.Count; i++)
+        {
+            FixedFaction faction = shown[i];
+            list.Fill(0f, i * 30f + 2f, 3f, 26f, ShellArt.ColorOf(faction));
+            list.Picture(ShellArt.Emblem(faction, _kingdom), 8f, i * 30f + 2f, 26f, 26f);
+            list.Text(faction.Name, 40f, i * 30f, list.W - 92f, 30f, null, 15f);
+            list.Text($"{Mathf.Max(0, faction.CentralRatio) / total * 100f:0}%", list.W - 50f, i * 30f, 48f, 30f, ShellColors.Text, 15f, TextAnchor.MiddleRight);
+            list.Hit(0f, i * 30f, list.W, 30f, () => UIHelper.OpenFactionDetail(faction, _kingdom));
+        }
+    }
+
+    // ───────── 政体选项 ─────────
+    private static IEnumerable<string> Keys(Regime regime) => regime.options.Keys.Where(key => key.Contains("toggle_") || key.Contains("option_"));
+
+    private static bool IsToggle(string key) => key.Contains("toggle_");
+
+    // 税级按实际生效的那档：存着的值超过可选档数时(见 Regime.MaxTaxLevel)按最高一档算
+    private static int Value(Regime regime, string key, int[] option) => key == "option_tax_level" ? (int)regime.GetTaxLevel() : option.Length > 0 ? option[0] : 0;
+
+    private static int Count(Regime regime, string key, int[] option) => IsToggle(key) ? 2
+        : key == "option_tax_level" ? Math.Min(option[1], (int)regime.MaxTaxLevel() + 1) : option.Length > 1 ? option[1] : 1;
+
+    private static string Label(string key, int index) => IsToggle(key) ? LM.Get(index != 0 ? "regime_switch_on" : "regime_switch_off")
+        : LM.Has($"{key}{index}_short") ? LM.Get($"{key}{index}_short") : LM.Get($"{key}{index}");
+
+    private static string OptionIcon(string key) => key switch
+    {
+        "toggle_allow_diplomacy" => "envoy", "toggle_allow_army" => "swords", "toggle_support_army_to_center" => "helmet", "option_tax_level" => "cash_coins",
+        "option_leader_select_method" => "crown", "option_religion_type" => "temple", "option_succession_law" => "people", _ => "seal"
+    };
+
+    private void DrawOptions(Pane card, Regime regime)
+    {
+        List<string> keys = Keys(regime).ToList();
+        if (keys.Count == 0)
+        {
+            card.Empty("seal", LM.Get("label_none"));
+            return;
+        }
+        float row = Mathf.Clamp(card.H / keys.Count, 38f, 46f);
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, row * keys.Count, "regime:options");
+        var laws = (SuccessionLawType[])Enum.GetValues(typeof(SuccessionLawType));
+        for (int i = 0; i < keys.Count; i++)
+        {
+            string key = keys[i];
+            int now = Value(regime, key, regime.options[key]), count = Count(regime, key, regime.options[key]);
+            Pane cell = list.Cell(0f, i * row, list.W, row - 4f);
+            float middle = (cell.H - 28f) / 2f;
+            cell.IconText(OptionIcon(key), LM.Get(key), 8f, middle, ShellColors.Text, 15f);
+            cell.Hit(0f, 0f, 166f, cell.H, null, LM.Get(key), LM.Has(key + "_description") ? LM.Get(key + "_description") : null);
+            float room = cell.W - 174f, wide = Mathf.Min(96f, (room - 4f * (count - 1)) / Math.Max(1, count));
+            for (int at = 0; at < count; at++)
+            {
+                // 开关：先「开」后「关」
+                int index = IsToggle(key) ? 1 - at : at;
+                bool on = IsToggle(key) ? now != 0 == (index != 0) : index == now;
+                bool open = key != "option_succession_law" || index >= laws.Length || SuccessionLawSystem.IsSuccessionLawUnlocked(_kingdom, laws[index]);
+                Pane chip = cell.Sub(168f + at * (wide + 4f), middle, wide, 28f, "Choice").Style(on ? ShellStyle.ChipOn : ShellStyle.Chip);
+                chip.Text(Label(key, index), 1f, 0f, wide - 2f, 28f, on ? ShellColors.TabOn : open ? ShellColors.Tab : ShellColors.Locked, 14f, TextAnchor.MiddleCenter);
+                string about = $"{key}{index}_description", tip = !open ? LM.Get("succession_law_locked_description") : LM.Has(about) ? LM.Get(about) : null;
+                chip.Hit(0f, 0f, wide, 28f, !open || on ? null : () => Choose(key, index), IsToggle(key) ? null : LM.Get($"{key}{index}"), tip);
+            }
+        }
+    }
+
+    private void Choose(string key, int option)
+    {
+        Regime regime = _kingdom.GetRegime();
+        if (key == "option_succession_law") regime.SetSuccessionLaw((SuccessionLawType)option);
+        // 议会掌握征税同意权时，税率可能被否决：重画时以实际生效的值为准
+        else if (key == "option_tax_level") regime.SetTaxLevel((TaxLevel)option);
+        else regime.options[key][0] = option;
+        RefreshKingdomStatus();
+        Refresh();
+    }
+
+    private void RefreshKingdomStatus()
+    {
+        if (_kingdom?.data == null || _kingdom.isRekt()) return;
+        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(_kingdom);
     }
 
     private void ChangeRegime(RegimeType pType)
     {
         RegimeType? previous = _kingdom.GetRegime()?.type;
-        if (previous == pType) return;
+        if (previous == pType || PartyLocked()) return;
         Empire empire = _kingdom.GetEmpire();
-        if (empire?.CoreKingdom == _kingdom && PartySystem.IsActive(empire)) return;
         // 有政党的话换政体时保留下来；帝国核心国换政体后立即同步共和/君主状态
-        GeneralSystems.RepublicSystem.CarryPartiesAcrossRegimeChange(_kingdom, () =>
+        RepublicSystem.CarryPartiesAcrossRegimeChange(_kingdom, () =>
         {
             _kingdom.SetRegimeType(pType);
             _kingdom.GetOrCreate().regime_manually_selected = true;
@@ -510,63 +328,94 @@ public class RegimeWindow : AbstractWideWindow<RegimeWindow>
         });
         if (empire != null && empire.CoreKingdom == _kingdom)
         {
-            GeneralSystems.RepublicSystem.SyncWithRegime(empire, manual: true);
-            // 帝国核心手动换政体同样开幕府/大政奉还、离开阿拉伯政体时不再分苏丹哈里发(以前手动换政体跳过这些)
-            GeneralSystems.BakufuSystem.OnRegimeChanged(empire, previous, pType);
-            GeneralSystems.EmirateSystem.OnRegimeChanged(empire, previous, pType);
+            RepublicSystem.SyncWithRegime(empire, manual: true);
+            // 帝国核心手动换政体同样开幕府/大政奉还、离开阿拉伯政体时不再分苏丹哈里发
+            BakufuSystem.OnRegimeChanged(empire, previous, pType);
+            EmirateSystem.OnRegimeChanged(empire, previous, pType);
         }
         RefreshKingdomStatus();
-        InitialContent();
+        _looking = -1;
+        Refresh();
     }
 
-    public void InitialTextInput()
+    // ───────── 国名 ─────────
+    private void DrawNaming(Pane page)
     {
-        _kingdom = SelectedMetas.selected_kingdom;
-        RefreshKingdomStatus();
-        _refreshingNameInputs = true;
-        try
-        {
-            UIHelper.GenerateTextInput(this.transform, offset: new Vector2(0, 218),
-                default_text: _kingdom.GetKingdomFullName(), input: _regimeInput);
-        }
-        finally
-        {
-            _refreshingNameInputs = false;
-        }
+        Pane card = page.Card(0f, Top, page.W, 260f, LM.Get("kingdom_custom_naming"), "flag");
+        card.Flag(_kingdom, 0f, 0f, 190f, null);
+        const float left = 214f, label = 110f;
+        card.Text(_kingdom.GetKingdomFullName(), left, 0f, card.W - left, 34f, ShellColors.Gold, 24f);
+        card.Text(LM.Get("kingdom_custom_name"), left, 52f, label, 34f, ShellColors.Muted);
+        card.Input(left + label, 52f, 280f, 34f, _kingdom.GetCustomCountryName(), _kingdom.GetKingdomName(), ChangeKingdomName);
+        card.Text(LM.Get("kingdom_custom_suffix"), left, 96f, label, 34f, ShellColors.Muted);
+        card.Input(left + label, 96f, 280f, 34f, _kingdom.GetCustomCountrySuffix(), LM.Get("kingdom_custom_suffix"), ChangeCustomCountrySuffix);
     }
 
     public void ChangeKingdomName(string text)
     {
-        if (_refreshingNameInputs || _kingdom?.data == null) return;
+        if (_kingdom?.data == null || text == _kingdom.GetCustomCountryName()) return;
         _kingdom.SetCustomCountryName(text);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            RefreshNameInputs();
-            return;
-        }
-        if (_customCountryNameInput?.input == null) return;
-        _refreshingNameInputs = true;
-        try
-        {
-            _customCountryNameInput.input.text = text ?? "";
-        }
-        finally
-        {
-            _refreshingNameInputs = false;
-        }
-    }
-
-    private void ChangeCustomCountryName(string text)
-    {
-        if (_refreshingNameInputs || _kingdom?.data == null) return;
-        _kingdom.SetCustomCountryName(text);
-        RefreshHeaderName();
+        RefreshKingdomStatus();
+        Refresh();
     }
 
     private void ChangeCustomCountrySuffix(string text)
     {
-        if (_refreshingNameInputs || _kingdom?.data == null) return;
+        if (_kingdom?.data == null || text == _kingdom.GetCustomCountrySuffix()) return;
         _kingdom.SetCustomCountrySuffix(text);
-        RefreshHeaderName();
+        RefreshKingdomStatus();
+        Refresh();
+    }
+
+    // ───────── 地方政治 ─────────
+    // 各党在本省几成；可花国库资助、打压某党
+    private void DrawLocalPolitics(Pane page, Empire empire)
+    {
+        List<(FixedFaction party, float share)> shares = ProvincialPoliticsSystem.GetShares(empire, _kingdom).OrderByDescending(item => item.share).ToList();
+        FixedFaction governing = ProvincialPoliticsSystem.GetGoverningParty(empire, _kingdom);
+        bool opposition = ProvincialPoliticsSystem.IsOppositionHeld(empire, _kingdom);
+        int years = ProvincialPoliticsSystem.YearsUntilLocalElection(empire), cost = ProvincialPoliticsSystem.InfluenceCost(_kingdom);
+        const float side = 330f;
+        Pane pie = page.Card(0f, Top, side, page.H - Top, LM.Get("local_politics_title"), "diet");
+        float wide = pie.Pie(shares.Where(item => item.share > 0f).Select(item => (item.share, ShellArt.ColorOf(item.party), ShellArt.Emblem(item.party, _kingdom))).ToList(),
+            (pie.W - 212f) / 2f, 4f, 50);
+        float y = wide + 18f;
+        if (governing != null)
+        {
+            pie.Text(string.Format(LM.Get("local_politics_governing"), governing.Name), 0f, y, pie.W, 28f, opposition ? ShellColors.Orange : ShellColors.Green, 17f, TextAnchor.MiddleCenter);
+            y += 32f;
+        }
+        string status = years < 0 ? LM.Get("local_politics_no_elections")
+            : string.Format(LM.Get("local_politics_next_election"), years) + (opposition ? "\n" + LM.Get("local_politics_resistance") : "");
+        y += pie.Paragraph(0f, y, pie.W, status, ShellColors.Text) + 8f;
+        pie.Paragraph(0f, y, pie.W, LM.Get("local_politics_help_body"), ShellColors.Muted, 13f);
+
+        Pane card = page.Card(side + 8f, Top, page.W - side - 8f, page.H - Top, LM.Get("regime_local_parties"), "party_affairs", shares.Count.ToString());
+        const float row = 60f;
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, shares.Count * row, "regime:local");
+        for (int i = 0; i < shares.Count; i++)
+        {
+            (FixedFaction party, float share) = shares[i];
+            Pane cell = list.Cell(0f, i * row, list.W, row - 6f, party == governing);
+            cell.Picture(ShellArt.Emblem(party, _kingdom), 8f, 8f, 38f, 38f);
+            cell.Text(party.Name, 54f, 4f, 170f, 26f, party == governing ? ShellColors.Gold : ShellColors.Text);
+            cell.Bar(54f, 36f, cell.W - 290f, 8f, (Mathf.Clamp01(share), ShellArt.ColorOf(party)));
+            cell.Text($"{share * 100f:0}%", cell.W - 290f, 4f, 54f, 26f, ShellColors.Purple, 16f, TextAnchor.MiddleRight);
+            float influence = ProvincialPoliticsSystem.GetInfluence(empire, _kingdom, party);
+            if (Mathf.Abs(influence) >= 0.01f)
+                cell.Text(string.Format(LM.Get("local_politics_influence"), (influence > 0 ? "+" : "") + Mathf.RoundToInt(influence * 100f)), 226f, 4f, 110f, 26f,
+                    influence > 0 ? ShellColors.Green : ShellColors.Red, 14f);
+            cell.Button(LM.Get("local_politics_fund"), cell.W - 218f, 11f, 100f, 32f, () => Influence(empire, party, 1), true, true, LM.Get("local_politics_fund"),
+                string.Format(LM.Get("local_politics_fund_tip"), cost), 15f);
+            cell.Button(LM.Get("local_politics_suppress"), cell.W - 110f, 11f, 100f, 32f, () => Influence(empire, party, -1), true, true, LM.Get("local_politics_suppress"),
+                string.Format(LM.Get("local_politics_suppress_tip"), cost), 15f);
+        }
+    }
+
+    private void Influence(Empire empire, FixedFaction party, int direction)
+    {
+        string error = ProvincialPoliticsSystem.Influence(empire, _kingdom, party, direction);
+        if (error != null) ActionLibrary.showWhisperTip(error);
+        else Refresh();
     }
 }

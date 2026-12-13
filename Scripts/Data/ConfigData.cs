@@ -18,8 +18,6 @@ namespace EmpireCraft.Scripts.Data
         [JsonIgnore]
         public static KingdomTitle CURRENT_SELECTED_TITLE;
         [JsonIgnore]
-        public static EmpireCraftHistory CURRENT_SELECTED_HISTORY;
-        [JsonIgnore]
         public static OfficeObject CURRENT_SELECTED_OFFICE;
         [JsonIgnore]
         public static BureauSetting CURRENT_SELECTED_BUREAU_SETTING;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -7,828 +8,467 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
 using UnityEngine;
+using UnityEngine.Events;
 
-namespace EmpireCraft.Scripts.UI.Windows
+namespace EmpireCraft.Scripts.UI.Windows;
+
+// 宗教窗口(参考稿 Tasks/ui-mockups/full/d10.png、d11.png)：点宗教图层、原版宗教链接(见 ReligionWindowRedirectPatch)、天下诸教打开。
+//   概况 → 奉教各城的图、教首、教规、国教之国、近事；第二签「教义」：本有与融来的教义、近况、融合进度、奉本教的天下(本文件)
+//   教廷 → 教首与正统、天下之名、各帝国、历代教首；西方大分裂、伊斯兰的对立哈里发各一签(ReligionInfoWindow.See.cs)
+//   分布、源流、圣战、编年 → ReligionInfoWindow.Spread.cs
+public partial class ReligionInfoWindow : ShellWindow<ReligionInfoWindow>
 {
-    // 宗教窗口(用户 2026-10-27 定稿示意图 Tasks/ui-mockups/religion-wide.png ②~⑥)：点宗教图层、原版宗教链接
-    // (见 ReligionWindowRedirectPatch)、天下宗教名册打开。
-    //   · 左栏：宗教档案(名、地位、类型 · 天下 · 立教)、圣地(伊斯兰分出的另标分支：什叶派、伊斯玛仪派、对立哈里发自成一派)、
-    //     教首(教宗、哈里发、兼管的皇帝；大分裂中加对立教宗)、页目、原版宗教窗口；
-    //   · 右栏六页：概况(主指标、宗教性质、近况、奉为国教的国家——大分裂中标出各国奉哪位教宗)、
-    //     教廷(教权、教宗正统构成、西方大分裂两边与各自服从的国、对立一线历任或上次大分裂、各帝国与教廷；
-    //     伊斯兰是哈里发座：对立哈里发、各对立哈里发的历任、已废的对立哈里发、复古运动，见 IslamicSchismSystem)、
-    //     分布(各国信众、本教为国教的国家里的异教城)、谱系(母教与分出的教会、宗教改革各支的改革者与传布、并入的地方教会、与各分支的关系)、
-    //     圣战与骑士团、大事记(按类筛选，见 ReligionChronicle)。
-    //   · 概况页另有教义卡与融合进度卡(用户 2026-11-06，见 ReligionInfoWindow.Tenets.cs)。
-    public partial class ReligionInfoWindow : WideScrollWindow<ReligionInfoWindow>
+    public enum Page { Overview, Papacy, Distribution, Lineage, HolyWar, Chronicle }
+
+    private const int StatesPerPage = 5, RecentEvents = 6, SyncretismSources = 5;
+    private const float Gap = 8f;
+
+    private static Religion _pending;
+    private static Page _pendingPage;
+    private Religion _religion;
+    private Page _page;
+    private int _tab, _statePage, _chronicleKind = -1, _distributionFilter;
+    // 源流页右边看的那一支
+    private Religion _branch;
+
+    private readonly List<City> _cities = new();
+    private readonly Dictionary<Kingdom, (float faithful, float all)> _realmShares = new();
+    private float _people, _worldPeople;
+    private List<Kingdom> _states = new();
+    // 各天下：本教信众、天下总人口
+    private readonly Dictionary<EmpireCore, float> _realmFollowers = new(), _realmPeople = new();
+
+    private static string L(string key) => LM.Get(key);
+    private static string F(string key, params object[] args) => string.Format(LM.Get(key), args);
+
+    public static void Open(Religion religion, Page page = Page.Overview)
     {
-        public enum Page { Overview, Papacy, Distribution, Lineage, HolyWar, Chronicle }
+        if (!ReligionDisplay.Alive(religion)) return;
+        _pending = religion;
+        _pendingPage = page;
+        ScrollWindow.showWindow(nameof(ReligionInfoWindow));
+    }
 
-        private const int MaxStates = 6, MaxHolders = 12, MaxEvents = ReligionChronicle.MaxEvents, MaxRealms = 8, MaxHeads = 20;
-        private const float ColumnWidth = UIHelper.PageColumnWidth;
-
-        private static Religion _pending;
-        private static Page _pendingPage;
-        private Religion _religion;
-        private Page _page;
-        private int _chronicleKind = -1;
-        private int _distributionFilter;
-
-        private readonly List<City> _cities = new();
-        private float _people, _worldPeople;
-        private List<Kingdom> _states = new();
-        // 各天下：本教信众、天下总人口(概况页"奉本教的天下")
-        private readonly Dictionary<EmpireCore, float> _realmFollowers = new(), _realmPeople = new();
-
-        public static void Open(Religion religion, Page page = Page.Overview)
+    protected override void OnOpen()
+    {
+        if (_pending == null) return;
+        if (_pending != _religion)
         {
-            if (!ReligionDisplay.Alive(religion)) return;
-            _pending = religion;
-            _pendingPage = page;
-            ScrollWindow.showWindow(nameof(ReligionInfoWindow));
+            _chronicleKind = -1;
+            _distributionFilter = _statePage = 0;
+            _branch = null;
         }
+        _religion = _pending;
+        _page = _pendingPage;
+        _tab = 0;
+        _pending = null;
+        RealmMiniMap.Invalidate();
+        ClaimTargetMap.ForgetViews();
+    }
 
-        protected override void OnOpen()
+    private void Go(Page page)
+    {
+        _page = page;
+        _tab = 0;
+        Refresh();
+    }
+
+    private void Turn(int tab)
+    {
+        _tab = tab;
+        Refresh();
+    }
+
+    private void Survey()
+    {
+        _cities.Clear();
+        _people = _worldPeople = 0f;
+        _realmShares.Clear();
+        _realmFollowers.Clear();
+        _realmPeople.Clear();
+        ReligionHeads.Note(_religion);
+        foreach (City city in World.world.cities.list)
         {
-            if (_pending == null) return;
-            if (_pending != _religion)
+            if (city?.data == null || city.isRekt()) continue;
+            float count = city.CountLivingPopulation(), faithful = city.religion == _religion ? count : 0f;
+            _worldPeople += count;
+            _people += faithful;
+            if (city.religion == _religion) _cities.Add(city);
+            if (city.kingdom != null)
             {
-                _chronicleKind = -1;
-                _distributionFilter = 0;
+                _realmShares.TryGetValue(city.kingdom, out (float faithful, float all) share);
+                _realmShares[city.kingdom] = (share.faithful + faithful, share.all + count);
             }
-            _religion = _pending;
-            _page = _pendingPage;
-            _pending = null;
+            EmpireCore realm = TianxiaSystem.LeadOf(city);
+            if (realm == null) continue;
+            _realmPeople.TryGetValue(realm, out float all);
+            _realmPeople[realm] = all + count;
+            if (city.religion != _religion) continue;
+            _realmFollowers.TryGetValue(realm, out float followers);
+            _realmFollowers[realm] = followers + faithful;
         }
+        _states = World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild && kingdom.religion == _religion)
+            .OrderByDescending(kingdom => kingdom.cities.Count).ToList();
+    }
 
-        private void Go(Page page)
+    private float ShareOf(Kingdom kingdom) => _realmShares.TryGetValue(kingdom, out (float faithful, float all) share) && share.all > 0f ? share.faithful / share.all : 0f;
+    private string Share() => _worldPeople > 0f ? $"{_people / _worldPeople:P0}" : "—";
+
+    // ReligionDisplay 的颜色是给提示框用的色码，画窗口要换成颜色
+    private static Color32 Ink(string hex) => ColorUtility.TryParseHtmlString(hex, out Color color) ? color : ShellColors.Text;
+
+    // ───────── 左栏 ─────────
+    protected override void DrawRail()
+    {
+        var foot = new List<(Sprite, string, UnityAction, string)> { (ShellArt.Icon("list"), L("religion_nav_all"), () => ScrollWindow.showWindow(nameof(WorldReligionsWindow)), null) };
+        if (!ReligionDisplay.Alive(_religion))
         {
-            _page = page;
-            Refresh(resetScroll: true);
+            Shell.DrawRail(new RealmShell.RailHead { Centered = true, Icon = ShellArt.Icon("temple"), Nation = ShellArt.DefaultNation, Name = L("ReligionInfoWindow Title"), Foot = foot },
+                "", Array.Empty<RailNavItem>());
+            return;
         }
-
-        protected override void Prepare()
+        Religion religion = _religion;
+        Survey();
+        foot.Add((ShellArt.Icon("keys"), L("religion_nav_vanilla"), () => ReligionWindowRedirectPatch.OpenVanilla(religion), L("religion_open_vanilla")));
+        (string standing, _) = ReligionDisplay.Standing(religion);
+        string branch = IslamicSchismSystem.BranchLabel(religion);
+        Color.RGBToHSV(ReligionDisplay.MainColor(religion), out float hue, out float saturation, out float value);
+        var head = new RealmShell.RailHead
         {
-            _cities.Clear();
-            _people = _worldPeople = 0f;
-            _states = new List<Kingdom>();
-            _realmFollowers.Clear();
-            _realmPeople.Clear();
-            if (!ReligionDisplay.Alive(_religion)) return;
-            ReligionHeads.Note(_religion);
-            foreach (City city in World.world.cities.list)
-            {
-                if (city?.data == null || city.isRekt()) continue;
-                float count = city.CountLivingPopulation();
-                _worldPeople += count;
-                EmpireCore realm = TianxiaSystem.LeadOf(city);
-                if (realm != null)
-                {
-                    _realmPeople.TryGetValue(realm, out float all);
-                    _realmPeople[realm] = all + count;
-                }
-                if (city.religion != _religion) continue;
-                _cities.Add(city);
-                _people += count;
-                if (realm == null) continue;
-                _realmFollowers.TryGetValue(realm, out float followers);
-                _realmFollowers[realm] = followers + count;
-            }
-            _states = World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild &&
-                                                                  kingdom.religion == _religion)
-                .OrderByDescending(kingdom => kingdom.cities.Count).ToList();
-        }
-
-        // ───────── 左栏 ─────────
-        protected override void DrawRail(AutoVertLayoutGroup rail)
+            Centered = true, Icon = ReligionBadge.Of(religion), Nation = Color.HSVToRGB(hue, Mathf.Min(saturation, 0.78f), Mathf.Clamp(value, 0.28f, 0.5f)),
+            Name = religion.name, Line = F("religion_rail_age", religion.getAge()), Title = $"{religion.name} · {standing}",
+            Facts = F("religion_rail_summary", ReligionDisplay.FaithName(religion), ReligionDisplay.SphereName(religion)) +
+                    (branch.Length > 0 ? $"\n{L("religion_row_branch")} {branch}" : ""),
+            Foot = foot
+        };
+        RailNavItem Item(Page page, string label, string icon, int count = 0) => new()
         {
-            if (!ReligionDisplay.Alive(_religion))
-            {
-                rail.AddRailTitle(LM.Get("ReligionInfoWindow Title"));
-                return;
-            }
-            Religion religion = _religion;
-            float cardWidth = UIHelper.RailWidth + 4f, rowWidth = UIHelper.RailWidth - 8f;
-            var head = rail.BeginRailCard("FactionFrame_dominate");
-            head.AddColorStrip(cardWidth, ReligionDisplay.MainColor(religion), 3f);
-            head.AddRailText(religion.name.ColorString(WideKit.Gold), 10, 14f);
-            (string standing, string standingHex) = ReligionDisplay.Standing(religion);
-            head.AddRailText(standing.ColorString(standingHex), 7, 10f);
-            head.AddRailText(string.Format(LM.Get("religion_rail_summary"), ReligionDisplay.FaithName(religion),
-                ReligionDisplay.SphereName(religion)).ColorString(WideKit.Muted), 6, 9f);
-            head.AddRailText(string.Format(LM.Get("religion_rail_age"), religion.getAge()).ColorString(WideKit.Muted), 6, 9f);
-
-            // 圣地一个天下一处：教派随本宗，地方教会没有；它们自己那座城只是中心(见 ReligionSphere"教派与圣地")
-            City holy = ReligionSphere.HolySite(religion), center = ReligionSphere.Center(religion);
-            bool local = ReligionSphere.IsLocalChurch(religion);
-            var seat = rail.BeginRailCard();
-            int seatRow = 0;
-            seat.AddRailRow(rowWidth, LM.Get("papacy_holy_city"),
-                holy != null ? holy.GetCityName() : LM.Get(local ? "label_none" : "papacy_see_lost"),
-                holy != null ? WideKit.Gold : local ? WideKit.Soft : WideKit.Red, seatRow++);
-            if (holy?.kingdom != null)
-                seat.AddRailRow(rowWidth, LM.Get("religion_holy_owner"), holy.kingdom.GetKingdomName(), WideKit.Soft, seatRow++);
-            if (center != null && center != holy)
-                seat.AddRailRow(rowWidth, LM.Get("religion_center_city"), center.GetCityName(), WideKit.Soft, seatRow++);
-            City crusadeCity = PapacySystem.CallsHolyWar(religion) ? PapacySystem.CrusadeCity(religion) : null;
-            if (crusadeCity != null && crusadeCity != holy && crusadeCity != religion.GetCity())
-                seat.AddRailRow(rowWidth, LM.Get("religion_crusade_city"), crusadeCity.GetCityName(), WideKit.Red, seatRow++);
-            // 伊斯兰分出的分支(见 IslamicSchismSystem.BranchLabel)
-            string branch = IslamicSchismSystem.BranchLabel(religion);
-            if (branch.Length > 0) seat.AddRailRow(rowWidth, LM.Get("religion_row_branch"), branch, ReligionDisplay.Purple, seatRow);
-
-            Religion root = ReligionSphere.Root(religion);
-            if (PapacySystem.HasSee(religion))
-            {
-                // 教宗按人认(君主改纯数据后多半没有实体，见 PapacySystem.PopePerson)
-                PersonView leader = PapacySystem.PopePerson(religion);
-                var who = rail.BeginRailCard();
-                who.AddPersonRow(cardWidth, leader, ReligionDisplay.HeadCaption(religion, leader),
-                    leader.Exists ? leader.Name : LM.Get("label_none"),
-                    PopeLegitimacy.Applies(religion)
-                        ? string.Format(LM.Get("religion_pope_legitimacy_short"), PopeLegitimacy.Get(religion))
-                        : null);
-                // 西方大分裂：对立教宗与对立教廷
-                PapalSchismData schism = PapacySystem.ActiveSchism(religion);
-                if (schism != null)
-                {
-                    // 对立教宗按人认：并回人口的照族谱画(见 PapacySystem.AntipopePerson)
-                    PersonView antipope = PapacySystem.AntipopePerson(religion);
-                    if (antipope.Body == null && antipope.Identity != null)
-                        who.AddIdentityRow(cardWidth, antipope.Identity, LM.Get("papacy_antipope"), schism.see_city_name);
-                    else
-                        who.AddPersonRow(cardWidth, antipope.Body, LM.Get("papacy_antipope"),
-                            antipope.Body != null ? antipope.Name : LM.Get("label_none"), schism.see_city_name);
-                }
-            }
-            else if (root != religion && ReligionDisplay.Alive(root))
-            {
-                // 教派没有自己的教宗：号召力在本宗，这里给出本宗的教宗
-                PersonView leader = PapacySystem.PopePerson(root);
-                var who = rail.BeginRailCard();
-                who.AddPersonRow(cardWidth, leader, string.Format(LM.Get("religion_hierarchy_branch"), root.name),
-                    leader.Exists ? leader.Name : LM.Get("label_none"), null);
-            }
-
-            var menu = rail.BeginRailMenu(LM.Get("religion_rail_group"));
-            int index = 0;
-            menu.AddRailOption(Icon("iconReligion"), LM.Get("religion_page_overview"), null, _page == Page.Overview,
-                () => Go(Page.Overview), index++);
-            menu.AddRailOption(Icon("iconKings", "iconKingdom"), ReligionDisplay.HierarchyName(religion), null, _page == Page.Papacy,
-                () => Go(Page.Papacy), index++);
-            menu.AddRailOption(Icon("iconCity"), LM.Get("religion_page_distribution"), _cities.Count.ToString(),
-                _page == Page.Distribution, () => Go(Page.Distribution), index++);
-            menu.AddRailOption(Icon("iconFamily"), LM.Get("religion_page_lineage"),
-                ReligionDisplay.Children(religion).Count.ToString(), _page == Page.Lineage, () => Go(Page.Lineage), index++);
-            menu.AddRailOption(Icon("iconWar"), LM.Get("religion_page_holywar"), PapacySystem.Orders(religion).Count().ToString(),
-                _page == Page.HolyWar, () => Go(Page.HolyWar), index++);
-            menu.AddRailOption(Icon("iconWorldLog", "iconClock"), LM.Get("religion_page_chronicle"),
-                ReligionChronicle.Events(religion).Count.ToString(), _page == Page.Chronicle, () => Go(Page.Chronicle), index++);
-
-            rail.AddRailButton("religion_open_vanilla", LM.Get("religion_open_vanilla"),
-                () => ReligionWindowRedirectPatch.OpenVanilla(religion));
-        }
-
-        private static Sprite Icon(params string[] names) => UIHelper.FirstSprite(names.Select(name => "ui/icons/" + name).ToArray());
-
-        // ───────── 右栏 ─────────
-        protected override void DrawPage(AutoVertLayoutGroup page)
+            Id = page.ToString(), Label = label, Icon = ShellArt.Icon(icon), Open = () => Go(page), Count = count > 0 ? count.ToString() : null
+        };
+        Shell.DrawRail(head, _page.ToString(), new[]
         {
-            if (!ReligionDisplay.Alive(_religion))
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("ReligionInfoWindow Title"), LM.Get("religion_gone_hint"));
-                return;
-            }
-            switch (_page)
-            {
-                case Page.Papacy: DrawPapacy(page); break;
-                case Page.Distribution: DrawDistribution(page); break;
-                case Page.Lineage: DrawLineage(page); break;
-                case Page.HolyWar: DrawHolyWar(page); break;
-                case Page.Chronicle: DrawChronicle(page); break;
-                default: DrawOverview(page); break;
-            }
-        }
+            Item(Page.Overview, L("religion_page_overview"), "temple"), Item(Page.Papacy, ReligionDisplay.HierarchyName(religion), "staff"),
+            Item(Page.Distribution, L("religion_page_distribution"), "title", _cities.Count), Item(Page.Lineage, L("religion_page_lineage"), "tablet", ReligionDisplay.Children(religion).Count),
+            Item(Page.HolyWar, L("papacy_crusade_title"), "swords", PapacySystem.Orders(religion).Count()),
+            Item(Page.Chronicle, L("religion_page_chronicle"), "book", ReligionChronicle.Events(religion).Count)
+        });
+    }
 
-        private string Share() => _worldPeople > 0f ? $"{_people / _worldPeople:P0}" : "—";
-
-        // 概况
-        private void DrawOverview(AutoVertLayoutGroup page)
+    protected override void DrawPage(Pane page)
+    {
+        if (!ReligionDisplay.Alive(_religion))
         {
-            Religion religion = _religion;
-            (string standing, _) = ReligionDisplay.Standing(religion);
-            page.AddPageHeader(PageWidth, LM.Get("religion_page_overview"), standing);
-            bool hierarchy = PapacySystem.HasSee(religion);
-            page.AddKpiRow(PageWidth,
-                (string.Format(LM.Get("religion_kpi_people"), Share()), UIHelper.ShortCount(_people), WideKit.Green),
-                (LM.Get("religion_kpi_cities"), _cities.Count.ToString(), WideKit.Gold),
-                (LM.Get("religion_kpi_states"), _states.Count.ToString(), WideKit.Cyan),
-                hierarchy
-                    ? (LM.Get("papacy_authority"), $"{PapacySystem.Authority(religion):0}", WideKit.Orange)
-                    : (LM.Get("religion_kpi_age"), religion.getAge().ToString(), WideKit.Muted));
-
-            var columns = page.BeginColumns(PageWidth);
-            var nature = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_card_nature"), WideKit.Gold,
-                ReligionDisplay.FaithName(religion));
-            int row = 0;
-            nature.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_hierarchy"), ReligionDisplay.HierarchyValue(religion),
-                hierarchy ? WideKit.Gold : WideKit.Soft);
-            nature.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_exclusive"), ReligionDisplay.ExclusiveName(religion));
-            nature.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_mission"), ReligionDisplay.MissionName(religion), WideKit.Green);
-            nature.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_inertia"), ReligionDisplay.InertiaName(religion));
-            nature.AddValueRow(ColumnWidth, row, LM.Get("religion_row_holywar"), ReligionDisplay.HolyWarName(religion),
-                ReligionFaith.WagesHolyWar(religion) ? WideKit.Red : WideKit.Soft);
-
-            var data = religion.GetOrCreate();
-            War crusade = PapacySystem.ActiveCrusade(religion);
-            var recent = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_card_recent"), WideKit.Gold);
-            row = 0;
-            recent.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_crusade"),
-                crusade != null ? crusade.data.name : LM.Get("label_none"), crusade != null ? WideKit.Red : WideKit.Soft);
-            recent.AddValueRow(ColumnWidth, row++, LM.Get("papacy_orders_title"), PapacySystem.Orders(religion).Count().ToString(), WideKit.Gold);
-            PapalSchismData schism = PapacySystem.ActiveSchism(religion);
-            recent.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_antipope"),
-                schism != null
-                    ? $"{PapacySystem.AntipopeName(religion)} · {schism.see_city_name}"
-                    : LM.Get(data.Schism ? "religion_yes" : "religion_no"), data.Schism ? WideKit.Red : WideKit.Green);
-            recent.AddValueRow(ColumnWidth, row++, LM.Get("papacy_state_captive"),
-                LM.Get(PapacySystem.IsCaptive(religion) ? "religion_yes" : "religion_no"),
-                PapacySystem.IsCaptive(religion) ? WideKit.Red : WideKit.Green);
-            recent.AddValueRow(ColumnWidth, row++, LM.Get("religion_row_children"), ReligionDisplay.Children(religion).Count.ToString(),
-                ReligionDisplay.Purple);
-            // 分出的教会：发端；有教廷的普世教会：宗教改革分出几支(见 PapacySystem.Reformation)
-            string origin = ReligionDisplay.OriginText(religion);
-            if (origin.Length > 0)
-                recent.AddValueRow(ColumnWidth, row, LM.Get("religion_row_origin"), origin, ReligionDisplay.Purple);
-            else if (ReligionFaith.IsPapal(religion))
-                recent.AddValueRow(ColumnWidth, row, LM.Get("religion_row_reformations"),
-                    PapacySystem.Reformations(religion).Count.ToString(), ReligionDisplay.Purple);
-
-            DrawTenets(page);
-
-            var states = page.BeginCard(PageWidth, LM.Get("religion_card_states"), WideKit.Gold, _states.Count.ToString());
-            if (_states.Count == 0) states.AddParagraph(PageWidth, LM.Get("religion_states_none"), hex: WideKit.Muted);
-            int index = 0;
-            foreach (Kingdom kingdom in _states.Take(MaxStates))
-            {
-                Kingdom target = kingdom;
-                states.AddListRow(PageWidth, index++, null, kingdom.GetKingdomName(), StateDetail(kingdom), () => OpenKingdom(target),
-                    WideKit.Hex(kingdom.getColor()?._color_text ?? Color.white), 110f);
-            }
-
-            // 奉本教的天下：信众多的在前，教廷所在的标出来(天下之名只有它能授，见 RealmNamingSystem.SeeLead)
-            EmpireCore see = RealmNamingSystem.SeeLead(religion);
-            var realms = _realmFollowers.Where(pair => pair.Value > 0f).OrderByDescending(pair => pair.Value).ToList();
-            var realmCard = page.BeginCard(PageWidth, LM.Get("religion_card_realms"), WideKit.Gold, realms.Count.ToString());
-            if (realms.Count == 0) realmCard.AddParagraph(PageWidth, LM.Get("religion_realms_none"), hex: WideKit.Muted);
-            index = 0;
-            foreach (KeyValuePair<EmpireCore, float> pair in realms.Take(MaxRealms))
-            {
-                EmpireCore realm = pair.Key;
-                _realmPeople.TryGetValue(realm, out float all);
-                string detail = string.Format(LM.Get("religion_realm_detail"), UIHelper.ShortCount(pair.Value),
-                    all > 0f ? $"{pair.Value / all:P0}" : "—");
-                if (realm == see) detail += " · " + LM.Get("religion_realm_see");
-                realmCard.AddListRow(PageWidth, index++, null, TianxiaSystem.Name(realm), detail, () => TianxiaWindow.Open(realm),
-                    realm == see ? WideKit.Gold : WideKit.Soft, 110f);
-            }
+            page.Empty("temple", L("religion_gone_hint"));
+            return;
         }
-
-        private static string StateDetail(Kingdom kingdom)
+        switch (_page)
         {
-            string detail = string.Format(LM.Get("religion_state_cities"), kingdom.cities.Count);
-            Empire empire = kingdom.GetEmpire();
-            if (empire != null && empire.CoreKingdom == kingdom && PapacySystem.Applies(empire))
-            {
-                var state = PapacySystem.State(empire);
-                detail += " · " + LM.Get(PapacySystem.IsCrowned(empire)
-                    ? state.self_crowned ? "papacy_crown_self" : "papacy_crown_pope"
-                    : "papacy_crown_none");
-            }
-            if (ReligionConversionSystem.RecentlyConverted(kingdom)) detail += " · " + LM.Get("religion_state_converted");
-            string obedience = ReligionDisplay.ObedienceTag(kingdom);
-            if (obedience.Length > 0) detail += " · " + obedience;
-            return detail;
+            case Page.Papacy: DrawPapacy(page); break;
+            case Page.Distribution: DrawDistribution(page); break;
+            case Page.Lineage: DrawLineage(page); break;
+            case Page.HolyWar: DrawHolyWar(page); break;
+            case Page.Chronicle: DrawChronicle(page); break;
+            default: DrawOverview(page); break;
         }
+    }
 
-        // 教廷
-        private void DrawPapacy(AutoVertLayoutGroup page)
+    // ───────── 概况 ─────────
+    private void DrawOverview(Pane page)
+    {
+        bool see = PapacySystem.HasSee(_religion);
+        float top = RealmShell.Head(page, new (string, bool, UnityAction)[]
+            {
+                (L("religion_page_overview"), _tab == 0, () => Turn(0)), (L("religion_card_tenets"), _tab == 1, () => Turn(1))
+            },
+            ("people", $"{UIHelper.ShortCount(_people)} · {Share()}", ShellColors.Text, F("religion_kpi_people", Share())),
+            ("city", _cities.Count.ToString(), ShellColors.Text, L("religion_kpi_cities")), ("banners", _states.Count.ToString(), ShellColors.Text, L("religion_kpi_states")),
+            ("staff", see ? $"{PapacySystem.Authority(_religion):0}" : "—", ShellColors.Gold, L("papacy_authority")));
+        if (_tab == 1)
         {
-            Religion religion = _religion;
-            if (!ReligionFaith.HasHierarchy(religion))
-            {
-                page.AddEmptyCard(PageWidth, ReligionDisplay.HierarchyName(religion), LM.Get("religion_no_hierarchy_hint"));
-                return;
-            }
-            if (!PapacySystem.HasSee(religion))
-            {
-                DrawNoSee(page, religion);
-                return;
-            }
-            Kingdom see = PapacySystem.Papacy(religion);
-            page.AddPageHeader(PageWidth, ReligionDisplay.HierarchyName(religion),
-                see != null ? see.GetKingdomName() : LM.Get("papacy_see_lost"), SeeState(religion));
-            List<Empire> empires = EmpiresOf(religion);
-            int crowned = empires.Count(PapacySystem.IsCrowned), banned = empires.Count(PapacySystem.IsExcommunicated);
-            bool papal = PopeLegitimacy.Applies(religion);
-            int legitimacy = PopeLegitimacy.Get(religion);
-            // 伊斯兰没有绝罚：第四格换成对立哈里发几位(见 IslamicSchismSystem)
-            bool caliphal = ReligionFaith.IsCaliphal(religion);
-            int rivals = caliphal ? IslamicSchismSystem.ActiveRivals(religion).Count : 0;
-            page.AddKpiRow(PageWidth,
-                (LM.Get("papacy_authority"), $"{PapacySystem.Authority(religion):0}", WideKit.Orange),
-                (LM.Get("religion_pope_legitimacy"), papal ? legitimacy.ToString() : "—",
-                    papal ? WideKit.Grade(legitimacy, 60, PopeLegitimacy.AntipopeBelow) : WideKit.Muted),
-                (LM.Get("religion_kpi_crowned"), $"{crowned} / {empires.Count}", WideKit.Cyan),
-                caliphal
-                    ? (LM.Get("religion_card_rival_caliphs"), rivals.ToString(), rivals > 0 ? WideKit.Red : WideKit.Green)
-                    : (LM.Get("religion_kpi_banned"), banned.ToString(), banned > 0 ? WideKit.Red : WideKit.Green));
-
-            var columns = page.BeginColumns(PageWidth);
-            PersonView head = PapacySystem.PopePerson(religion);
-            var who = columns.BeginColumnCard(ColumnWidth, ReligionDisplay.HeadTitle(religion), WideKit.Gold);
-            who.AddPersonRow(ColumnWidth, head, ReligionDisplay.HeadCaption(religion, head),
-                head.Exists ? head.Name : LM.Get("label_none"));
-            var data = religion.GetOrCreate();
-            // 记着的现任教宗是不是他：单位编号、族谱编号两种记法都认(见 RulerKeys)
-            int chosen = head.Exists && RulerKeys.Is(PapacySystem.Papacy(religion), head, data.LeaderID) ? data.PopeChosenBy : 0;
-            who.AddValueRow(ColumnWidth, 0, LM.Get("religion_row_chosen"), LM.Get("religion_chosen_" + chosen),
-                chosen == PapalElection.ByConclave ? WideKit.Green : chosen == PapalElection.ByImposition ? WideKit.Red : WideKit.Soft);
-            who.AddValueRow(ColumnWidth, 1, LM.Get("papacy_holy_city"), PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost"),
-                WideKit.Gold);
-
-            var parts = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_card_pope_legitimacy"), WideKit.Gold,
-                papal ? legitimacy.ToString() : "—");
-            if (!papal)
-                parts.AddParagraph(ColumnWidth, LM.Get("religion_caliph_legitimacy_hint"), hex: WideKit.Muted);
-            int row = 0;
-            foreach ((string key, int value) in PopeLegitimacy.Breakdown(religion))
-                parts.AddValueRow(ColumnWidth, row++, LM.Get(key), value > 0 && key != "pope_legit_base" ? $"+{value}" : value.ToString(),
-                    value < 0 ? WideKit.Red : key == "pope_legit_base" ? WideKit.Soft : WideKit.Green);
-
-            // 伊斯兰：对立哈里发、各自的历任、已废的对立哈里发、复古运动
-            if (caliphal) DrawCaliphates(page, religion);
-
-            // 西方大分裂：两位教宗与各自服从的国；没在闹的列上次(见 PapacySystem.Antipope)
-            PapalSchismData schism = PapacySystem.ActiveSchism(religion);
-            if (schism != null) DrawSchism(page, religion, schism);
-            else if (data.PapalSchism != null && data.PapalSchism.ended_at >= 0d)
-            {
-                var last = page.BeginCard(PageWidth, LM.Get("religion_schism_last"), WideKit.Muted);
-                last.AddValueRow(PageWidth, 0, ReligionDisplay.SchismCause(data.PapalSchism),
-                    string.Format(LM.Get("religion_schism_last_value"), HistoryDateFormatter.GetYear(data.PapalSchism.started_at),
-                        HistoryDateFormatter.GetYear(data.PapalSchism.ended_at), ReligionDisplay.SchismOutcome(data.PapalSchism)),
-                    WideKit.Soft);
-            }
-
-            // 天下之名：只有教廷能授，也只授教廷所在天下这一个(见 RealmNamingSystem.SeeLead)
-            if (ReligionFaith.IsPapal(religion))
-            {
-                EmpireCore realm = RealmNamingSystem.SeeLead(religion);
-                Empire universal = realm == null ? null : RealmNamingSystem.OtherUniversal(realm, null);
-                string baseName = realm == null ? "" : RealmNamingSystem.TianxiaBaseName(realm);
-                var naming = page.BeginCard(PageWidth, LM.Get("religion_card_tianxia_name"), WideKit.Gold,
-                    string.IsNullOrWhiteSpace(baseName) ? LM.Get("label_none") : baseName);
-                naming.AddValueRow(PageWidth, 0, LM.Get("religion_row_see_realm"),
-                    realm == null ? LM.Get("label_none") : TianxiaSystem.Name(realm), WideKit.Gold);
-                naming.AddValueRow(PageWidth, 1, LM.Get("religion_row_grant_name"),
-                    string.IsNullOrWhiteSpace(baseName) ? LM.Get("label_none") : baseName, WideKit.Gold);
-                naming.AddValueRow(PageWidth, 2, LM.Get("religion_row_universal"),
-                    universal != null ? universal.GetEmpireFullName() : LM.Get("religion_universal_none"),
-                    universal != null ? WideKit.Cyan : WideKit.Soft);
-                naming.AddParagraph(PageWidth, LM.Get("religion_tianxia_name_hint"), hex: WideKit.Muted);
-            }
-
-            DrawEmpires(page, empires);
-
-            // 历代教首：新的在前
-            List<ReligionExtension.ReligionHeadRecord> heads = ReligionHeads.Of(religion);
-            var lineage = page.BeginCard(PageWidth, string.Format(LM.Get("religion_card_heads"), ReligionDisplay.HeadTitle(religion)),
-                WideKit.Gold, heads.Count.ToString());
-            if (heads.Count == 0) lineage.AddParagraph(PageWidth, LM.Get("religion_heads_none"), hex: WideKit.Muted);
-            int index = 0;
-            foreach (ReligionExtension.ReligionHeadRecord record in Enumerable.Reverse(heads).Take(MaxHeads))
-            {
-                // 按族谱认人(并回人口的也取得到现在的名字，见 ReligionHeads.Person)
-                PersonView person = ReligionHeads.Person(record);
-                lineage.AddListRow(PageWidth, index++, null, ReligionHeads.Alive(person) ? person.Name : record.name, HeadDetail(record), null,
-                    record.to < 0d ? WideKit.Gold : WideKit.Soft, 110f);
-            }
+            DrawDoctrine(page, top);
+            return;
         }
+        const float upper = 440f, left = 586f;
+        Pane map = page.Card(0f, top, left, upper, L("world_religions_people"), "title", L("religion_map_hint"));
+        DrawMap(map, 0f, 0f, map.W, map.H);
+        float x = left + Gap, side = page.W - x;
+        DrawHead(page.Card(x, top, side, 246f, PapacySystem.HasSee(_religion) ? ReligionDisplay.HeadTitle(_religion) : ReligionDisplay.HierarchyName(_religion), "staff", null, true));
+        DrawRules(page.Card(x, top + 254f, side, upper - 254f, L("religion_card_nature"), "edict", ReligionDisplay.FaithName(_religion)));
 
-        // 伊斯兰分裂(见 IslamicSchismSystem)：现存对立哈里发(点开其国)、各对立哈里发的历任、已废的(新的在前)、复古运动(新的在前)
-        private void DrawCaliphates(AutoVertLayoutGroup page, Religion religion)
+        float below = top + upper + Gap, tall = page.H - below;
+        const float recent = 340f;
+        DrawStates(page.Card(0f, below, page.W - recent - Gap, tall, L("religion_card_states"), "banners", _states.Count.ToString()));
+        DrawRecent(page.Card(page.W - recent, below, recent, tall, L("religion_card_lately"), "book"));
+    }
+
+    // 奉本教的城着本教的颜色，圣地与中心插徽，奉为国教的国在都城插旗
+    private void DrawMap(Pane card, float x, float y, float width, float height)
+    {
+        Color32 ink = ReligionDisplay.MainColor(_religion);
+        City holy = ReligionSphere.HolySite(_religion), center = ReligionSphere.Center(_religion);
+        Sprite badge = ReligionBadge.Of(_religion);
+        ShellMap.Cities(card, x, y, width, height, "religion:" + _religion.id, _cities.Select(city => city.kingdom).Where(kingdom => kingdom != null).Distinct().ToList(),
+            L("mini_map_zoom_hint"), city => city.religion == _religion ? RealmMiniMap.Mix(RealmMiniMap.QuietColor, ink, city.kingdom?.religion == _religion ? 0.95f : 0.6f) : null,
+            null, city => city == holy, city => city == holy || city == center ? badge
+                : city.kingdom?.capital == city && city.kingdom.religion == _religion ? KingdomFlagSystem.FlagPicture(city.kingdom) : null,
+            city => $"{city.kingdom?.GetKingdomName()} · {city.name}  {(city.hasReligion() ? city.religion.name : L("religion_tip_no_faith"))}", CultureNav.OpenCity);
+    }
+
+    // 教首：有教廷的是本教的；教派、地方教会看号召力所在的那一教
+    private void DrawHead(Pane card)
+    {
+        Religion religion = _religion;
+        bool see = PapacySystem.HasSee(religion);
+        Religion root = see ? religion : RootOf(religion);
+        City holy = ReligionSphere.HolySite(religion), center = ReligionSphere.Center(religion), target = PapacySystem.CallsHolyWar(religion) ? PapacySystem.CrusadeCity(religion) : null;
+        float y = 0f;
+        if (root != null && PapacySystem.HasSee(root))
         {
-            List<RivalCaliphateData> active = IslamicSchismSystem.ActiveRivals(religion);
-            var card = page.BeginCard(PageWidth, LM.Get("religion_card_rival_caliphs"), WideKit.Red, active.Count.ToString());
-            if (active.Count == 0) card.AddParagraph(PageWidth, LM.Get("religion_rival_caliphs_none"), hex: WideKit.Muted);
-            int index = 0;
-            foreach (RivalCaliphateData rival in active)
+            PersonView leader = PapacySystem.PopePerson(root);
+            card.Person(0f, 0f, card.W, 64f, leader, leader.Exists ? leader.Name : L("label_none"), ReligionDisplay.HeadCaption(root, leader),
+                see ? SeeState(religion) : F("religion_hierarchy_branch", root.name), false, null, PapacySystem.Papacy(root));
+            y = 68f;
+            if (PopeLegitimacy.Applies(root))
             {
-                Kingdom seat = IslamicSchismSystem.Seat(rival);
-                card.AddListRow(PageWidth, index++, null, IslamicSchismSystem.RivalSummary(rival), null,
-                    seat != null ? () => OpenKingdom(seat) : null, WideKit.Gold, PageWidth - 20f);
+                int legitimacy = PopeLegitimacy.Get(root);
+                card.Meter(0f, y, card.W, "seal", L("religion_pope_legitimacy"), legitimacy / 100f, ShellColors.Gold, legitimacy.ToString(), 70f);
+                y += 27f;
             }
-            foreach (RivalCaliphateData rival in active)
+            float authority = PapacySystem.Authority(root);
+            card.Meter(0f, y, card.W, "staff", L("papacy_authority"), authority / 100f, ShellColors.Purple, $"{authority:0}", 70f);
+            y += 27f;
+        }
+        else
+        {
+            card.Paragraph(0f, 0f, card.W, L("religion_no_hierarchy_hint"), ShellColors.Muted, 14f);
+            y = 66f;
+        }
+        void Place(string icon, string label, City city, Color32 color)
+        {
+            if (y + 28f > card.H + 2f) return;
+            card.Line(0f, y, card.W, icon, label, city.kingdom != null ? $"{city.name} · {city.kingdom.GetKingdomName()}" : city.name, color, null, () => CultureNav.OpenCity(city));
+            y += 27f;
+        }
+        if (holy != null) Place("sun", L("papacy_holy_city"), holy, ShellColors.Gold);
+        else if (!ReligionSphere.IsLocalChurch(religion))
+        {
+            card.Line(0f, y, card.W, "sun", L("papacy_holy_city"), L("papacy_see_lost"), ShellColors.Red);
+            y += 27f;
+        }
+        if (target != null && target != holy) Place("swords", L("religion_crusade_city"), target, ShellColors.Red);
+        if (center != null && center != holy) Place("temple", L("religion_center_city"), center, ShellColors.Text);
+    }
+
+    // 号召力所在：教派看本宗，地方教会看本天下的正教；没有的给空
+    private static Religion RootOf(Religion religion)
+    {
+        Religion root = ReligionSphere.IsBranch(religion) ? ReligionSphere.Root(religion) : ReligionSphere.OrthodoxOf(ReligionSphere.SphereOf(religion));
+        return ReligionDisplay.Alive(root) && root != religion && ReligionFaith.HasHierarchy(religion) ? root : null;
+    }
+
+    private void DrawRules(Pane card)
+    {
+        Religion religion = _religion;
+        float half = (card.W - 6f) / 2f;
+        (string icon, string label, string value, Color32 color)[] rules =
+        {
+            ("staff", "religion_row_hierarchy", ReligionDisplay.HierarchyValue(religion), PapacySystem.HasSee(religion) ? ShellColors.Gold : ShellColors.Text),
+            ("lock", "religion_row_exclusive", ReligionDisplay.ExclusiveName(religion), ReligionFaith.IsExclusive(religion) ? ShellColors.Orange : ShellColors.Text),
+            ("envoy", "religion_row_mission", ReligionDisplay.MissionName(religion), ShellColors.Green),
+            ("shield", "religion_row_inertia", ReligionDisplay.InertiaName(religion), ShellColors.Text),
+            ("swords", "religion_row_holywar", ReligionDisplay.HolyWarName(religion), ReligionFaith.WagesHolyWar(religion) ? ShellColors.Red : ShellColors.Text),
+            ("compass", "religion_tip_standing", ReligionDisplay.Standing(religion).text, ShellColors.Text)
+        };
+        for (int i = 0; i < rules.Length; i++)
+            card.Stat(i % 2 * (half + 6f), i / 2 * 45f, half, 42f, rules[i].icon, L(rules[i].label), rules[i].value, rules[i].color, rules[i].value);
+    }
+
+    private void DrawStates(Pane card)
+    {
+        if (_states.Count == 0)
+        {
+            card.Empty("banners", L("religion_states_none"));
+            return;
+        }
+        int pages = (_states.Count + StatesPerPage - 1) / StatesPerPage;
+        _statePage = Mathf.Clamp(_statePage, 0, pages - 1);
+        float width = (card.W - 5f * (StatesPerPage - 1)) / StatesPerPage, tall = card.H - (pages > 1 ? 32f : 0f);
+        for (int i = 0; i < StatesPerPage; i++)
+        {
+            int at = _statePage * StatesPerPage + i;
+            if (at >= _states.Count) break;
+            Kingdom kingdom = _states[at];
+            Pane cell = card.Cell(i * (width + 5f), 0f, width, tall);
+            float from = (tall - 102f) / 2f;
+            cell.Flag(kingdom, (width - 78f) / 2f, from, 78f);
+            cell.Text(kingdom.GetKingdomName(), 4f, from + 60f, width - 8f, 22f, ShellColors.Text, 15f, TextAnchor.MiddleCenter);
+            cell.Text($"{ShareOf(kingdom):P0}", 4f, from + 82f, width - 8f, 20f, ShellColors.Purple, 14f, TextAnchor.MiddleCenter);
+            cell.Hit(0f, 0f, width, tall, () => OpenKingdom(kingdom), kingdom.GetKingdomFullName(), StateDetail(kingdom));
+        }
+        if (pages > 1)
+            card.Pager(card.W, card.H - 28f, _statePage, pages, turn =>
             {
-                List<ReligionExtension.ReligionHeadRecord> heads = rival.heads ?? new List<ReligionExtension.ReligionHeadRecord>();
-                if (heads.Count == 0) continue;
-                Kingdom seat = IslamicSchismSystem.Seat(rival);
-                string realm = seat?.capital?.GetCityName() ?? rival.seat_name;
-                var lineage = page.BeginCard(PageWidth, string.Format(LM.Get("religion_card_rival_heads"), realm), WideKit.Gold,
-                    heads.Count.ToString());
-                index = 0;
-                foreach (ReligionExtension.ReligionHeadRecord record in Enumerable.Reverse(heads).Take(MaxHeads))
-                {
-                    PersonView person = ReligionHeads.Person(record);
-                    lineage.AddListRow(PageWidth, index++, null, ReligionHeads.Alive(person) ? person.Name : record.name, HeadDetail(record),
-                        null, record.to < 0d ? WideKit.Gold : WideKit.Soft, 110f);
-                }
-            }
-            List<RivalCaliphateData> ended = IslamicSchismSystem.AllRivals(religion).Where(rival => rival.ended_at >= 0d)
-                .OrderByDescending(rival => rival.ended_at).ToList();
-            if (ended.Count > 0)
-            {
-                var past = page.BeginCard(PageWidth, LM.Get("religion_card_rival_caliphs_ended"), WideKit.Muted, ended.Count.ToString());
-                index = 0;
-                foreach (RivalCaliphateData rival in ended.Take(MaxHolders))
-                    past.AddListRow(PageWidth, index++, null, IslamicSchismSystem.RivalEndedSummary(rival), null, null, WideKit.Soft,
-                        PageWidth - 20f);
-            }
-            List<ReformMovementData> movements = IslamicSchismSystem.Movements(religion).OrderByDescending(movement => movement.founded_at)
-                .ToList();
-            if (movements.Count == 0) return;
-            var reform = page.BeginCard(PageWidth, LM.Get("religion_card_reform_movements"), WideKit.Orange, movements.Count.ToString());
-            index = 0;
-            foreach (ReformMovementData movement in movements.Take(MaxHolders))
-                reform.AddListRow(PageWidth, index++, null, IslamicSchismSystem.MovementSummary(movement), null, null,
-                    movement.stage == 2 ? WideKit.Soft : WideKit.Orange, PageWidth - 20f);
-        }
+                _statePage = turn;
+                Refresh();
+            });
+    }
 
-        // 西方大分裂：页眉一行起因与年数、对立一线历任，下面两栏各一位教宗与服从的国
-        private void DrawSchism(AutoVertLayoutGroup page, Religion religion, PapalSchismData schism)
+    private static string StateDetail(Kingdom kingdom)
+    {
+        string detail = F("religion_state_cities", kingdom.cities.Count);
+        Empire empire = kingdom.GetEmpire();
+        if (empire != null && empire.CoreKingdom == kingdom && PapacySystem.Applies(empire))
+            detail += " · " + L(PapacySystem.IsCrowned(empire) ? PapacySystem.State(empire).self_crowned ? "papacy_crown_self" : "papacy_crown_pope" : "papacy_crown_none");
+        if (ReligionConversionSystem.RecentlyConverted(kingdom)) detail += " · " + L("religion_state_converted");
+        string obedience = ReligionDisplay.ObedienceTag(kingdom);
+        return obedience.Length > 0 ? detail + " · " + obedience : detail;
+    }
+
+    private void DrawRecent(Pane card)
+    {
+        List<ReligionExtension.ReligionEventData> events = Enumerable.Reverse(ReligionChronicle.Events(_religion)).Take(RecentEvents).ToList();
+        if (events.Count == 0)
         {
-            (List<Kingdom> rome, List<Kingdom> rival) = PapacySystem.Obediences(religion);
-            float share = PapacySystem.AntipopeShare(religion);
-            var card = page.BeginCard(PageWidth, LM.Get("religion_card_schism"), WideKit.Red,
-                string.Format(LM.Get("religion_schism_header"), Date.getYearsSince(schism.started_at), ReligionDisplay.SchismCause(schism)));
-            string line = string.Join("、", (schism.line ?? new List<RivalPopeRecord>()).Select(record =>
-                string.Format(LM.Get("religion_schism_line_entry"), record.name, HistoryDateFormatter.GetYear(record.from),
-                    record.to < 0d ? LM.Get("religion_head_now") : HistoryDateFormatter.GetYear(record.to))));
-            card.AddValueRow(PageWidth, 0, LM.Get("religion_schism_line"), line.Length > 0 ? line : LM.Get("label_none"), WideKit.Soft);
-
-            var columns = page.BeginColumns(PageWidth);
-            PersonView pope = PapacySystem.PopePerson(religion);
-            var left = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_schism_side_rome"), WideKit.Gold,
-                string.Format(LM.Get("religion_schism_side_detail"), rome.Count, $"{1f - share:P0}"));
-            left.AddPersonRow(ColumnWidth, pope, LM.Get("papacy_pope"), pope.Exists ? pope.Name : LM.Get("label_none"),
-                PapacySystem.HolyCity(religion)?.GetCityName() ?? LM.Get("papacy_see_lost"));
-            left.AddParagraph(ColumnWidth, ReligionDisplay.RealmNames(rome), hex: WideKit.Soft);
-
-            PersonView antipope = PapacySystem.AntipopePerson(religion);
-            Kingdom patron = PapacySystem.AntipopeSee(religion);
-            var right = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_schism_side_antipope"), WideKit.Red,
-                string.Format(LM.Get("religion_schism_side_detail"), rival.Count, $"{share:P0}"));
-            string seeDetail = string.Format(LM.Get("religion_schism_see_detail"), schism.see_city_name,
-                patron?.GetKingdomName() ?? LM.Get("label_none"));
-            // 对立教宗按人认：并回人口的照族谱画
-            if (antipope.Body == null && antipope.Identity != null)
-                right.AddIdentityRow(ColumnWidth, antipope.Identity, LM.Get("papacy_antipope"), seeDetail);
-            else
-                right.AddPersonRow(ColumnWidth, antipope.Body, LM.Get("papacy_antipope"),
-                    antipope.Body != null ? antipope.Name : LM.Get("label_none"), seeDetail);
-            right.AddParagraph(ColumnWidth, ReligionDisplay.RealmNames(rival), hex: WideKit.Soft);
+            card.Empty("book", L("religion_chronicle_none"));
+            return;
         }
-
-        private static string HeadDetail(ReligionExtension.ReligionHeadRecord record)
+        float step = Mathf.Min(34f, card.H / events.Count);
+        for (int i = 0; i < events.Count; i++)
         {
-            bool reigning = record.to < 0d;
-            int years = reigning ? Date.getYearsSince(record.from) : Mathf.Max(0, Date.getYear(record.to) - Date.getYear(record.from));
-            string chosen = LM.Get(record.chosen_by > 0 ? "religion_chosen_" + record.chosen_by : "religion_head_succeeded");
-            string detail = string.Format(LM.Get("religion_head_detail"), HistoryDateFormatter.GetYear(record.from),
-                reigning ? LM.Get("religion_head_now") : HistoryDateFormatter.GetYear(record.to), years, chosen);
-            return reigning || string.IsNullOrEmpty(record.end) ? detail : detail + " · " + LM.Get(record.end);
+            ReligionExtension.ReligionEventData entry = events[i];
+            string year = HistoryDateFormatter.GetYear(entry.at);
+            float wide = Mathf.Min(110f, Pane.TextWidth(year, 14f) + 4f);
+            card.Icon(KindIcon(entry.kind), 0f, i * step);
+            card.Text(entry.text, 34f, i * step, card.W - 40f - wide, 28f, ShellColors.Text, 14f);
+            card.Text(year, card.W - wide, i * step, wide, 28f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            card.Hit(0f, i * step, card.W, 28f, () => Go(Page.Chronicle), $"{year} · {ReligionDisplay.KindName(entry.kind)}", entry.text);
         }
+    }
 
-        private static List<Empire> EmpiresOf(Religion religion) =>
-            (ModClass.EMPIRE_MANAGER?.ToList() ?? new List<Empire>())
-            .Where(empire => empire?.data != null && !empire.IsArchived() && !empire.isRekt() &&
-                             PapacySystem.ReligionOf(empire) == religion).ToList();
+    private static string KindIcon(int kind) => kind switch
+    {
+        ReligionChronicle.KindPapacy => "staff", ReligionChronicle.KindHolyWar => "swords", ReligionChronicle.KindSchism => "broken_chain",
+        ReligionChronicle.KindConversion => "envoy", ReligionChronicle.KindSyncretism => "ding", _ => "sun"
+    };
 
-        private void DrawEmpires(AutoVertLayoutGroup page, List<Empire> empires)
+    // ───────── 教义 ─────────
+    // 教义：本有的(金)、融来的(紫，效果按六成)；近况；融合进度(条满可融，点开来源宗教)；奉本教的天下(教廷所在的标金)
+    private void DrawDoctrine(Pane page, float top)
+    {
+        Religion religion = _religion;
+        List<string> innate = ReligionTenets.Innate(religion);
+        List<ReligionExtension.SyncreticTenetData> absorbed = ReligionTenets.Absorbed(religion);
+        bool tolerant = ReligionTenets.Tolerant(religion);
+        int slots = ReligionTenets.Slots(religion, tolerant);
+        const float left = 590f;
+        Pane card = page.Card(0f, top, left, page.H - top, L("religion_card_tenets"), "open_book", F("religion_tenets_header", innate.Count, absorbed.Count, slots));
+        var rows = innate.Select(id => (name: ReligionDisplay.TenetName(id, null), detail: ReligionDisplay.TenetDetail(id, null, 1f, true), own: true))
+            .Concat(absorbed.Select(entry => (name: ReligionDisplay.TenetName(entry.tenet, entry.sphere), detail: ReligionDisplay.AbsorbedDetail(entry), own: false))).ToList();
+        const float row = 62f, foot = 46f;
+        if (rows.Count == 0) card.Empty("open_book", L("religion_tenets_none"));
+        Pane list = card.Scroll(0f, 0f, card.W, card.H - foot, rows.Count * row, "religion:tenets");
+        for (int i = 0; i < rows.Count; i++)
         {
-            var relations = page.BeginCard(PageWidth, LM.Get("religion_card_empires"), WideKit.Gold, empires.Count.ToString());
-            if (empires.Count == 0) relations.AddParagraph(PageWidth, LM.Get("religion_empires_none"), hex: WideKit.Muted);
-            int index = 0;
-            foreach (Empire empire in empires)
-            {
-                Kingdom core = empire.CoreKingdom;
-                relations.AddListRow(PageWidth, index++, null, empire.GetEmpireFullName(), EmpireDetail(empire),
-                    () => OpenKingdom(core), WideKit.Hex(core?.getColor()?._color_text ?? Color.white), 120f);
-            }
+            Pane cell = list.Cell(0f, i * row, list.W, row - 6f);
+            cell.Fill(2f, 2f, 4f, row - 10f, rows[i].own ? ShellColors.Gold : ShellColors.Purple);
+            cell.Icon(rows[i].own ? "open_book" : "ding", 14f, 14f);
+            cell.Text(rows[i].name, 50f, 0f, 116f, row - 6f, rows[i].own ? ShellColors.Gold : ShellColors.Purple);
+            cell.Text(rows[i].detail, 172f, 0f, cell.W - 180f, row - 6f, ShellColors.Text, 14f, TextAnchor.MiddleLeft, true);
+            cell.Hit(0f, 0f, cell.W, row - 6f, null, rows[i].own ? rows[i].name : $"{rows[i].name} {L("religion_tenet_absorbed_tag")}", rows[i].detail);
         }
+        card.Text(ReligionDisplay.HomeSummary(religion), 0f, card.H - foot + 4f, card.W, foot - 4f, ShellColors.Muted, 14f, TextAnchor.MiddleLeft, true);
 
-        // 教派、地方教会没有教廷(一个天下一处圣地、一位教宗，见 ReligionSphere"教派与圣地")：给出号召力所在的本宗/正教与本教的中心
-        private void DrawNoSee(AutoVertLayoutGroup page, Religion religion)
+        float x = left + Gap, side = page.W - x;
+        const float state = 222f, sync = 224f;
+        DrawState(page.Card(x, top, side, state, L("religion_card_recent"), "compass"));
+        DrawSyncretism(page.Card(x, top + state + Gap, side, sync, L("religion_card_syncretism"), "ding", F("religion_syncretism_header", ReligionTenets.Openness(religion, tolerant))), slots, absorbed.Count);
+        float below = top + state + sync + 2f * Gap;
+        DrawRealms(page.Card(x, below, side, page.H - below, L("religion_card_realms"), "hall_seat"));
+    }
+
+    private void DrawState(Pane card)
+    {
+        Religion religion = _religion;
+        var data = religion.GetOrCreate();
+        War crusade = PapacySystem.ActiveCrusade(religion);
+        PapalSchismData schism = PapacySystem.ActiveSchism(religion);
+        bool captive = PapacySystem.IsCaptive(religion);
+        string origin = ReligionDisplay.OriginText(religion);
+        void Row(int at, string icon, string label, string value, Color32 color, UnityAction go) => card.Line(0f, at * 28f, card.W, icon, L(label), value, color, value, go);
+        Row(0, "swords", "religion_row_crusade", crusade != null ? crusade.data.name : L("label_none"), crusade != null ? ShellColors.Red : ShellColors.Muted, () => Go(Page.HolyWar));
+        Row(1, "helmet", "papacy_orders_title", PapacySystem.Orders(religion).Count().ToString(), ShellColors.Gold, () => Go(Page.HolyWar));
+        Row(2, "broken_chain", "religion_row_antipope", schism != null ? $"{PapacySystem.AntipopeName(religion)} · {schism.see_city_name}" : L(data.Schism ? "religion_yes" : "religion_no"),
+            data.Schism ? ShellColors.Red : ShellColors.Green, () => Go(Page.Papacy));
+        Row(3, "chain", "papacy_state_captive", L(captive ? "religion_yes" : "religion_no"), captive ? ShellColors.Red : ShellColors.Green, () => Go(Page.Papacy));
+        Row(4, "tablet", "religion_row_children", ReligionDisplay.Children(religion).Count.ToString(), ShellColors.Purple, () => Go(Page.Lineage));
+        // 分出的教会：发端；有教廷的普世教会：宗教改革分出几支
+        if (origin.Length > 0) Row(5, "sun", "religion_row_origin", origin, ShellColors.Purple, () => Go(Page.Lineage));
+        else if (ReligionFaith.IsPapal(religion)) Row(5, "book", "religion_row_reformations", PapacySystem.Reformations(religion).Count.ToString(), ShellColors.Purple, () => Go(Page.Lineage));
+    }
+
+    private void DrawSyncretism(Pane card, int slots, int absorbed)
+    {
+        var config = ReligionTenets.Syncretism;
+        var progress = SyncretismSystem.Progress(_religion, SyncretismSources);
+        string hint = slots <= 0 ? L("religion_syncretism_closed") : absorbed >= slots ? L("religion_syncretism_full") : progress.Count == 0 ? L("religion_syncretism_none") : null;
+        if (progress.Count == 0)
         {
-            bool branch = ReligionSphere.IsBranch(religion);
-            Religion root = branch ? ReligionSphere.Root(religion) : ReligionSphere.OrthodoxOf(ReligionSphere.SphereOf(religion));
-            bool rooted = ReligionDisplay.Alive(root) && root != religion;
-            page.AddPageHeader(PageWidth, ReligionDisplay.HierarchyName(religion), ReligionDisplay.HierarchyValue(religion));
-            List<Empire> empires = EmpiresOf(religion);
-            page.AddKpiRow(PageWidth,
-                (LM.Get("papacy_authority"), rooted && PapacySystem.HasSee(root) ? $"{PapacySystem.Authority(root):0}" : "—",
-                    WideKit.Orange),
-                (LM.Get("religion_kpi_crowned"), $"{empires.Count(PapacySystem.IsCrowned)} / {empires.Count}", WideKit.Cyan),
-                (LM.Get("religion_kpi_cities"), _cities.Count.ToString(), WideKit.Gold));
-
-            var columns = page.BeginColumns(PageWidth);
-            PersonView pope = rooted ? PapacySystem.PopePerson(root) : default;
-            Kingdom papacy = rooted ? PapacySystem.Papacy(root) : null;
-            City holy = ReligionSphere.HolySite(religion) ?? (rooted ? PapacySystem.HolyCity(root) : null);
-            var see = columns.BeginColumnCard(ColumnWidth, LM.Get("religion_card_root_see"), WideKit.Gold,
-                rooted ? root.name : LM.Get("label_none"));
-            see.AddPersonRow(ColumnWidth, pope, rooted ? ReligionDisplay.HeadCaption(root, pope) : LM.Get("label_none"),
-                pope.Exists ? pope.Name : LM.Get("label_none"));
-            see.AddValueRow(ColumnWidth, 0, LM.Get("papacy_holy_city"), holy?.GetCityName() ?? LM.Get("label_none"), WideKit.Gold);
-            see.AddValueRow(ColumnWidth, 1, rooted ? ReligionDisplay.HierarchyName(root) : LM.Get("religion_hierarchy_papacy"),
-                papacy != null ? papacy.GetKingdomName() : LM.Get("papacy_see_lost"), papacy != null ? WideKit.Soft : WideKit.Red);
-
-            City center = ReligionSphere.Center(religion);
-            var own = columns.BeginColumnCard(ColumnWidth, religion.name, ReligionDisplay.Purple);
-            int row = 0;
-            own.AddValueRow(ColumnWidth, row++, LM.Get("religion_center_city"), center?.GetCityName() ?? LM.Get("label_none"));
-            own.AddValueRow(ColumnWidth, row++, LM.Get("religion_holy_owner"), center?.kingdom?.GetKingdomName() ?? LM.Get("label_none"));
-            if (branch)
-                own.AddValueRow(ColumnWidth, row, LM.Get("religion_row_split_cause"), ReligionDisplay.SplitCause(religion), ReligionDisplay.Purple);
-            string rootName = rooted ? root.name : LM.Get("label_none");
-            own.AddParagraph(ColumnWidth, string.Format(LM.Get(branch ? "religion_branch_hint" : "religion_local_hint"), religion.name, rootName,
-                    rooted ? ReligionDisplay.HeadTitle(root) : LM.Get("papacy_pope"), holy?.GetCityName() ?? LM.Get("label_none"),
-                    center?.GetCityName() ?? LM.Get("label_none")),
-                hex: WideKit.Muted);
-
-            DrawEmpires(page, empires);
+            card.Empty("ding", hint);
+            return;
         }
-
-        private static string SeeState(Religion religion)
+        float y = 0f;
+        if (hint != null)
         {
-            var data = religion.GetOrCreate();
-            if (data.Caesaropapist) return LM.Get("religion_state_caesaropapist");
-            if (data.Schism) return LM.Get("papacy_state_schism");
-            if (PapacySystem.IsCaptive(religion)) return LM.Get("papacy_state_captive");
-            if (PapacySystem.Papacy(religion) == null) return LM.Get("papacy_see_lost");
-            return LM.Get("papacy_state_free");
+            card.Text(hint, 0f, 0f, card.W, 24f, ShellColors.Muted, 14f);
+            y = 26f;
         }
-
-        private static string EmpireDetail(Empire empire)
+        foreach ((Religion source, float exposure, int years) in progress)
         {
-            // 大分裂中先标奉哪位教宗(见 PapacySystem.Antipope)；有对立哈里发时末尾标奉哪位哈里发(见 IslamicSchismSystem)
-            string obedience = ReligionDisplay.ObedienceTag(empire.CoreKingdom);
-            string detail = EmpirePapalDetail(empire);
-            if (obedience.Length > 0) detail = obedience + " · " + detail;
-            string caliph = IslamicSchismSystem.ObedienceLabel(empire);
-            return caliph.Length > 0 ? detail + " · " + caliph : detail;
+            if (y + 28f > card.H + 2f) break;
+            Religion target = source;
+            float share = config.min_exposure > 0f ? Mathf.Clamp01(exposure / config.min_exposure) : 1f;
+            bool ready = exposure >= config.min_exposure && years >= config.min_years;
+            card.Meter(0f, y, card.W, ReligionBadge.Of(source), source.name, share, ready ? ShellColors.Green : ShellColors.Purple, $"{share:P0}", 110f, 50f,
+                F("religion_syncretism_value", exposure, config.min_exposure, years, config.min_years), () => Open(target));
+            y += 32f;
         }
+    }
 
-        private static string EmpirePapalDetail(Empire empire)
+    private void DrawRealms(Pane card)
+    {
+        EmpireCore see = RealmNamingSystem.SeeLead(_religion);
+        var realms = _realmFollowers.Where(pair => pair.Value > 0f).OrderByDescending(pair => pair.Value).ToList();
+        if (realms.Count == 0)
         {
-            if (!PapacySystem.Applies(empire) && !PapacySystem.AppliesCaliphal(empire)) return LM.Get("religion_empire_na");
-            var state = PapacySystem.State(empire);
-            if (PapacySystem.IsExcommunicated(empire)) return LM.Get("papacy_crown_banned");
-            string crown = LM.Get(PapacySystem.IsCrowned(empire)
-                ? state.self_crowned ? "papacy_crown_self" : state.crowned_by_rival ? "papacy_crown_antipope" : "papacy_crown_pope"
-                : HolyRomanSystem.Romzug(empire) == HolyRomanSystem.RomzugTravelling ? "religion_romzug" : "papacy_crown_none");
-            if (!PapacySystem.Applies(empire)) return crown;
-            return string.Format(LM.Get("religion_empire_detail"), crown, LM.Get("papacy_investiture_" + PapacySystem.Investiture(empire)),
-                MoneyDisplay.Format(state.tithe_paid));
+            card.Empty("hall_seat", L("religion_realms_none"));
+            return;
         }
-
-        // 分布
-        private void DrawDistribution(AutoVertLayoutGroup page)
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, realms.Count * 30f, "religion:realms");
+        for (int i = 0; i < realms.Count; i++)
         {
-            Religion religion = _religion;
-            page.AddPageHeader(PageWidth, LM.Get("religion_page_distribution"), string.Format(LM.Get("religion_state_cities"), _cities.Count));
-            page.AddChipRow(PageWidth,
-                (LM.Get("religion_filter_all"), _distributionFilter == 0, () => SetDistribution(0)),
-                (LM.Get("religion_filter_state"), _distributionFilter == 1, () => SetDistribution(1)),
-                (LM.Get("religion_filter_minority"), _distributionFilter == 2, () => SetDistribution(2)));
-            int stateCities = _cities.Count(city => city.kingdom?.religion == religion);
-            page.AddKpiRow(PageWidth,
-                (LM.Get("religion_kpi_cities"), _cities.Count.ToString(), WideKit.Gold),
-                (LM.Get("religion_kpi_state_cities"), stateCities.ToString(), WideKit.Cyan),
-                (LM.Get("religion_kpi_minority_cities"), (_cities.Count - stateCities).ToString(), WideKit.Orange),
-                (LM.Get("religion_kpi_share"), Share(), WideKit.Green));
-
-            var holders = _cities.Where(city => city.kingdom != null)
-                .Where(city => _distributionFilter == 0 || (_distributionFilter == 1) == (city.kingdom.religion == religion))
-                .GroupBy(city => city.kingdom).OrderByDescending(group => group.Count()).ToList();
-            var card = page.BeginCard(PageWidth, LM.Get("religion_card_holders"), WideKit.Gold, holders.Count.ToString());
-            if (holders.Count == 0) card.AddParagraph(PageWidth, LM.Get("religion_holders_none"), hex: WideKit.Muted);
-            int index = 0;
-            foreach (IGrouping<Kingdom, City> group in holders.Take(MaxHolders))
-            {
-                Kingdom kingdom = group.Key;
-                bool state = kingdom.religion == religion;
-                string detail = state
-                    ? string.Format(LM.Get("religion_holder_state"), group.Count())
-                    : string.Format(LM.Get("religion_holder_minority"), group.Count(),
-                        LM.Get("religion_policy_" + ReligiousTension.PolicyOf(kingdom)));
-                card.AddListRow(PageWidth, index++, null, kingdom.GetKingdomName(), detail, () => OpenKingdom(kingdom),
-                    state ? WideKit.Gold : WideKit.Red, 110f);
-            }
-
-            // 本教为国教的国家里的异教城
-            var heterodox = _states.SelectMany(kingdom => kingdom.cities).Where(ReligiousTension.IsHeterodox).ToList();
-            var tension = page.BeginCard(PageWidth, LM.Get("religion_card_heterodox"), WideKit.Gold, heterodox.Count.ToString());
-            int row = 0;
-            foreach (ReligiousTension.Policy policy in new[]
-                         { ReligiousTension.Policy.Intolerant, ReligiousTension.Policy.PollTax, ReligiousTension.Policy.Tolerant })
-            {
-                int count = heterodox.Count(city => ReligiousTension.PolicyOf(city.kingdom) == policy);
-                tension.AddValueRow(PageWidth, row++, LM.Get("religion_policy_" + policy),
-                    string.Format(LM.Get("religion_heterodox_" + policy), count),
-                    policy == ReligiousTension.Policy.Tolerant ? WideKit.Green : policy == ReligiousTension.Policy.PollTax ? WideKit.Orange : WideKit.Red);
-            }
-            int persecuted = heterodox.Count(city => ReligiousPersecution.StabilityLoss(city) > 0f);
-            tension.AddValueRow(PageWidth, row, LM.Get("stability_persecution_detail"),
-                string.Format(LM.Get("religion_heterodox_persecuted"), persecuted), persecuted > 0 ? WideKit.Red : WideKit.Soft);
+            EmpireCore realm = realms[i].Key;
+            _realmPeople.TryGetValue(realm, out float all);
+            float share = all > 0f ? realms[i].Value / all : 0f;
+            string detail = F("religion_realm_detail", UIHelper.ShortCount(realms[i].Value), $"{share:P0}") + (realm == see ? " · " + L("religion_realm_see") : "");
+            list.Meter(0f, i * 30f, list.W, realm == see ? "staff" : "hall_seat", TianxiaSystem.Name(realm), share, realm == see ? ShellColors.Gold : ShellColors.Purple, $"{share:P0}", 120f, 50f,
+                detail, () => TianxiaWindow.Open(realm));
         }
+    }
 
-        private void SetDistribution(int filter)
+    private static void OpenKingdom(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt()) return;
+        Empire empire = kingdom.GetEmpire();
+        if (empire != null && empire.CoreKingdom != null && !empire.isRekt())
         {
-            _distributionFilter = filter;
-            Refresh();
+            SelectedMetas.selected_kingdom = empire.CoreKingdom;
+            GameLibrary.EmpireCraftMetaTypeLibrary.selected_empire = empire;
+            ScrollWindow.showWindow(nameof(EmpireWindow));
+            return;
         }
-
-        // 谱系
-        private void DrawLineage(AutoVertLayoutGroup page)
-        {
-            Religion religion = _religion;
-            Religion root = religion;
-            for (int depth = 0; depth < 8 && ReligionDisplay.Parent(root) is Religion parent; depth++) root = parent;
-            List<Religion> children = ReligionDisplay.Children(root);
-            var absorbed = root.GetOrCreate().Absorbed ?? new List<ReligionExtension.ReligionEventData>();
-            page.AddPageHeader(PageWidth, LM.Get("religion_page_lineage"),
-                string.Format(LM.Get("religion_lineage_summary"), children.Count, absorbed.Count));
-
-            var tree = page.BeginCard(PageWidth, LM.Get("religion_card_tree"), WideKit.Gold);
-            int index = 0;
-            AddTreeRow(tree, index++, root, "", religion);
-            for (int i = 0; i < children.Count; i++)
-            {
-                Religion child = children[i];
-                AddTreeRow(tree, index++, child, i == children.Count - 1 ? "└ " : "├ ", religion);
-                foreach (Religion grandchild in ReligionDisplay.Children(child))
-                    AddTreeRow(tree, index++, grandchild, "　└ ", religion);
-            }
-
-            // 宗教改革各支：改革者、发端之城与年份、传布到几城几国(见 PapacySystem.Reformation)
-            if (ReligionFaith.IsPapal(root))
-            {
-                List<Religion> reforms = PapacySystem.Reformations(root);
-                var reformCard = page.BeginCard(PageWidth, LM.Get("religion_card_reformation"), WideKit.Gold, reforms.Count.ToString());
-                if (reforms.Count == 0) reformCard.AddParagraph(PageWidth, LM.Get("religion_reformation_none"), hex: WideKit.Muted);
-                index = 0;
-                foreach (Religion church in reforms.Take(MaxHolders))
-                {
-                    Religion target = church;
-                    reformCard.AddListRow(PageWidth, index++, null, church.name, ReligionDisplay.ReformationDetail(church),
-                        church == religion ? null : () => Open(target, Page.Lineage), church == religion ? WideKit.Gold : ReligionDisplay.TextHex(church),
-                        110f);
-                }
-            }
-
-            var merged = page.BeginCard(PageWidth, LM.Get("religion_card_absorbed"), WideKit.Gold, absorbed.Count.ToString());
-            if (absorbed.Count == 0) merged.AddParagraph(PageWidth, LM.Get("religion_absorbed_none"), hex: WideKit.Muted);
-            index = 0;
-            foreach (var entry in Enumerable.Reverse(absorbed).Take(MaxHolders))
-                merged.AddListRow(PageWidth, index++, null, entry.text,
-                    string.Format(LM.Get("religion_absorbed_at"), HistoryDateFormatter.GetYear(entry.at)), null, WideKit.Soft);
-
-            if (children.Count == 0) return;
-            var relations = page.BeginCard(PageWidth, LM.Get("religion_card_branch_relations"), WideKit.Gold);
-            index = 0;
-            foreach (Religion child in children)
-            {
-                bool heretic = ReligionDisplay.Heretic(child, out string until);
-                relations.AddValueRow(PageWidth, index++, child.name,
-                    heretic ? string.Format(LM.Get("religion_branch_heretic"), until) : LM.Get("religion_branch_peace"),
-                    heretic ? WideKit.Red : WideKit.Green);
-            }
-        }
-
-        private void AddTreeRow(AutoVertLayoutGroup card, int index, Religion religion, string branch, Religion current)
-        {
-            var data = religion.GetOrCreate();
-            int cities = religion.cities?.Count ?? 0;
-            string detail = data.ParentReligionId >= 0
-                ? string.Format(LM.Get("religion_tree_split"), ReligionDisplay.SplitCause(religion), HistoryDateFormatter.GetYear(data.SplitAt),
-                    cities)
-                : string.Format(LM.Get("religion_tree_native"), HistoryDateFormatter.GetYear(religion.data.created_time), cities);
-            Religion target = religion;
-            card.AddListRow(PageWidth, index, null, branch + religion.name, detail,
-                religion == current ? null : () => Open(target, Page.Lineage), religion == current ? WideKit.Gold : ReligionDisplay.TextHex(religion),
-                120f);
-        }
-
-        // 圣战与骑士团
-        private void DrawHolyWar(AutoVertLayoutGroup page)
-        {
-            Religion religion = _religion;
-            if (!ReligionFaith.WagesHolyWar(religion))
-            {
-                page.AddEmptyCard(PageWidth, LM.Get("religion_page_holywar"), LM.Get("religion_no_holywar_hint"));
-                return;
-            }
-            var data = religion.GetOrCreate();
-            War active = PapacySystem.ActiveCrusade(religion);
-            List<KnightOrderData> orders = PapacySystem.Orders(religion).ToList();
-            page.AddPageHeader(PageWidth, LM.Get("religion_page_holywar"), ReligionDisplay.HolyWarName(religion));
-            page.AddKpiRow(PageWidth,
-                (LM.Get("religion_kpi_crusades"), data.CrusadeCount.ToString(), WideKit.Gold),
-                (LM.Get("religion_kpi_crusade_losses"), data.CrusadeLosses.ToString(), data.CrusadeLosses > 0 ? WideKit.Red : WideKit.Green),
-                (LM.Get("religion_row_crusade"), active != null ? LM.Get("religion_yes") : LM.Get("religion_no"),
-                    active != null ? WideKit.Red : WideKit.Soft),
-                (LM.Get("papacy_orders_title"), orders.Count.ToString(), WideKit.Cyan));
-
-            var war = page.BeginCard(PageWidth, LM.Get("religion_card_crusade"), WideKit.Red);
-            if (active == null)
-                war.AddParagraph(PageWidth, World.world.getCurWorldTime() < data.CrusadeCooldownUntil
-                    ? string.Format(LM.Get("religion_crusade_cooldown"), HistoryDateFormatter.GetYear(data.CrusadeCooldownUntil))
-                    : LM.Get("papacy_crusade_idle"), hex: WideKit.Muted);
-            else
-            {
-                war.AddValueRow(PageWidth, 0, LM.Get("religion_row_crusade"), active.data.name, WideKit.Red);
-                war.AddValueRow(PageWidth, 1, LM.Get("religion_crusade_sides"),
-                    string.Format(LM.Get("religion_crusade_sides_value"), active.main_attacker?.GetKingdomName() ?? "—",
-                        active._list_attackers.Count, active.main_defender?.GetKingdomName() ?? "—", active._list_defenders.Count));
-            }
-
-            var card = page.BeginCard(PageWidth, LM.Get("papacy_orders_title"), WideKit.Gold, orders.Count.ToString());
-            if (orders.Count == 0) card.AddParagraph(PageWidth, LM.Get("papacy_orders_hint"), hex: WideKit.Muted);
-            for (int i = 0; i < orders.Count; i++)
-            {
-                KnightOrderData order = orders[i];
-                List<CorpsData> corps = PapacySystem.OrderCorps(order);
-                card.AddListRow(PageWidth, i, null, order.name, string.Format(LM.Get("papacy_order_detail"),
-                    PapacySystem.GrandMasterName(order),
-                    PapacySystem.Host(order)?.GetKingdomName() ?? LM.Get("label_none"),
-                    corps.Count, UIHelper.ShortCount(corps.Sum(item => item.strength)), MoneyDisplay.Format(order.treasury)), titleWidth: 110f);
-            }
-        }
-
-        // 大事记
-        private void DrawChronicle(AutoVertLayoutGroup page)
-        {
-            List<ReligionExtension.ReligionEventData> events = ReligionChronicle.Events(_religion);
-            page.AddPageHeader(PageWidth, LM.Get("religion_page_chronicle"), string.Format(LM.Get("religion_chronicle_count"), events.Count));
-            page.AddChipRow(PageWidth,
-                (LM.Get("religion_filter_all"), _chronicleKind < 0, () => SetChronicle(-1)),
-                (ReligionDisplay.KindName(ReligionChronicle.KindPapacy), _chronicleKind == ReligionChronicle.KindPapacy,
-                    () => SetChronicle(ReligionChronicle.KindPapacy)),
-                (ReligionDisplay.KindName(ReligionChronicle.KindHolyWar), _chronicleKind == ReligionChronicle.KindHolyWar,
-                    () => SetChronicle(ReligionChronicle.KindHolyWar)),
-                (ReligionDisplay.KindName(ReligionChronicle.KindSchism), _chronicleKind == ReligionChronicle.KindSchism,
-                    () => SetChronicle(ReligionChronicle.KindSchism)),
-                (ReligionDisplay.KindName(ReligionChronicle.KindConversion), _chronicleKind == ReligionChronicle.KindConversion,
-                    () => SetChronicle(ReligionChronicle.KindConversion)),
-                (ReligionDisplay.KindName(ReligionChronicle.KindSyncretism), _chronicleKind == ReligionChronicle.KindSyncretism,
-                    () => SetChronicle(ReligionChronicle.KindSyncretism)));
-            List<ReligionExtension.ReligionEventData> shown = Enumerable.Reverse(events)
-                .Where(entry => _chronicleKind < 0 || entry.kind == _chronicleKind).Take(MaxEvents).ToList();
-            var card = page.BeginCard(PageWidth, LM.Get("religion_card_chronicle"), WideKit.Gold, shown.Count.ToString());
-            if (shown.Count == 0)
-            {
-                card.AddParagraph(PageWidth, LM.Get("religion_chronicle_none"), hex: WideKit.Muted);
-                return;
-            }
-            int index = 0;
-            foreach (ReligionExtension.ReligionEventData entry in shown)
-                card.AddTimelineRow(PageWidth, index++, HistoryDateFormatter.GetYear(entry.at), entry.text, ReligionDisplay.KindHex(entry.kind),
-                    dateWidth: 56f);
-        }
-
-        private void SetChronicle(int kind)
-        {
-            _chronicleKind = kind;
-            Refresh();
-        }
-
-        private static void OpenKingdom(Kingdom kingdom)
-        {
-            if (kingdom?.data == null || kingdom.isRekt()) return;
-            Empire empire = kingdom.GetEmpire();
-            if (empire != null && empire.CoreKingdom != null && !empire.isRekt())
-            {
-                SelectedMetas.selected_kingdom = empire.CoreKingdom;
-                GameLibrary.EmpireCraftMetaTypeLibrary.selected_empire = empire;
-                ScrollWindow.showWindow(nameof(EmpireWindow));
-                return;
-            }
-            KingdomOverviewWindow.Open(kingdom);
-        }
+        KingdomOverviewWindow.Open(kingdom);
     }
 }

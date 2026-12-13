@@ -81,21 +81,21 @@ public class KingdomWindowPatch: GamePatch
         {
             SimpleWindowTab militaryTab = Object.Instantiate(SimpleWindowTab.Prefab);
             militaryTab.Setup("kingdom_military", __instance.scroll_window,
-                action:(_) => KingdomMilitaryWindow.Open(_kingdom), sprite:SpriteTextureLoader.getSprite("TabMilitary"));
+                action:(_) => KingdomOverviewWindow.Open(_kingdom, KingdomOverviewWindow.Military), sprite:SpriteTextureLoader.getSprite("TabMilitary"));
         }
-        // 律法：独立王国开本国律法窗口，帝国治下的转到帝国窗口的律法页(见 KingdomLawWindow.Open)
+        // 律法：独立王国开本国律法窗口，帝国治下的转到帝国窗口的律法页(见 KingdomOverviewWindow)
         if (__instance.tabs._tabs.All(p => p.name != "empire_law"))
         {
             SimpleWindowTab lawTab = Object.Instantiate(SimpleWindowTab.Prefab);
             lawTab.Setup("empire_law", __instance.scroll_window,
-                action:(_) => KingdomLawWindow.Open(_kingdom), sprite:SpriteTextureLoader.getSprite("ui/icons/iconWorldLaws"));
+                action:(_) => KingdomOverviewWindow.Open(_kingdom, KingdomOverviewWindow.Law), sprite:SpriteTextureLoader.getSprite("ui/icons/iconWorldLaws"));
         }
-        // 国务：决议、开源节流、内帑(见 KingdomAffairsWindow；帝国中央转到帝国窗口的天平页)
+        // 国务：决议、开源节流、内帑(见 KingdomOverviewWindow；帝国中央转到帝国窗口的天平页)
         if (__instance.tabs._tabs.All(p => p.name != "kingdom_affairs"))
         {
             SimpleWindowTab affairsTab = Object.Instantiate(SimpleWindowTab.Prefab);
             affairsTab.Setup("kingdom_affairs", __instance.scroll_window,
-                action:(_) => KingdomAffairsWindow.Open(_kingdom), sprite:SpriteTextureLoader.getSprite("ui/icons/iconMoney"));
+                action:(_) => KingdomOverviewWindow.Open(_kingdom, KingdomOverviewWindow.Scales), sprite:SpriteTextureLoader.getSprite("ui/icons/iconMoney"));
         }
     }
     public static bool showStatsRows(KingdomWindow __instance)

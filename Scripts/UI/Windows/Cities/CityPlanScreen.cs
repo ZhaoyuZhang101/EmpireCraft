@@ -2,6 +2,9 @@ using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -14,16 +17,16 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 城池全图(用户 2026-10-28 "能不能在宽窗口直接显示这个城镇的形状和完整城市样式, 然后允许玩家随意修改"，确认示意后要
 // "窗口全屏，整座城显示完整")：自建一块全屏画布(不用 ScrollWindow，那个窗口大小固定)，盖在原版界面之上，深色底板挡住地图点击——
 //   左「城池全图」：打开时缩放到整座城连同城郊村镇田路都看得见(纹理见 CityPlanEditing.RenderPreview)；滚轮以光标为中心缩放，
-//     右键、中键拖动平移(选「查看」时左键也拖)；上方工具栏两行——
-//       规划行：查看、城区、宫城、城墙、护城河、中轴·城门、坊市疏密、换个样子 | 看全城、撤销、交还规矩(五秒内再点一次才交还)；
+//     右键、中键拖动平移(选「查看」时左键也拖)；左边工具栏四组图标(2026-12-13 换统一外壳重排)——
+//       规划：查看、城区、宫城、中轴·城门、城墙、护城河、坊市疏密、换个样子、古迹拆留；看全城、撤销、交还规矩(五秒内再点一次才交还)在标题行；
 //         城区按住拖着刷，一笔只记一步撤销；宫城工具下右键点一下宫城交还规矩；
-//       营建行(用户 2026-10-28 "修建的建筑都会改变实际人口也会影响城市功能的"，"道路可以自动链接也可以手动"，
+//       营建、村镇、道路(用户 2026-10-28 "修建的建筑都会改变实际人口也会影响城市功能的"，"道路可以自动链接也可以手动"，
 //         "画完村镇和城市后可以一键自动连接")：市集、寺庙、书院、兵营、码头、拆(点城区里一块地) | 村、镇、关、厂区(小/中/大)、
 //         毁弃(点本城城郊一格) | 画路、擦路(按住拖，笔刷 3×3)、一键连路(立即)；营建都是真盖真拆，不能撤销。
-//     规划走 CityPlanEditing、营建走 CityPlanEditing/CityPlanWorks，返回的提示写在底部状态栏；改不了时工具栏变灰、状态栏写原因，右栏照常能用；
-//   右窄栏(可收成一道边)：概况、营建、城貌，取数与按钮同城池小窗口(CityStyleWindow)；
+//     规划走 CityPlanEditing、营建走 CityPlanEditing/CityPlanWorks，返回的提示写在底部状态栏；改不了时工具栏变灰、状态栏写原因，右栏照常能用；指着工具时状态栏写它的全名与用法；
+//   右窄栏(可收成一道边)：概况、营建、城貌，取数与按钮同城市窗口的营建页(CityOverviewWindow)；
 //   纯净地图下街道一级点主城城区、「城貌」神力点城打开(见 MapLabelOverlay.HandleClick、SettlementPowers.ClickRestyle)，
-//   城池小窗口里「全城规划」也打开；Esc、右上角关闭；城没了、换存档时自己关掉。
+//   城市窗口里「全景」「规划」也打开；Esc、右上角关闭；城没了、换存档时自己关掉。
 public static class CityPlanScreen
 {
     // 规划：查看、城区、宫城、中轴；营建：功能建筑(种类见 _buildKind)、拆、村镇(种类见 _settleKind)、毁弃、画路、擦路
@@ -37,8 +40,8 @@ public static class CityPlanScreen
 
     // 画布按 1600×900 参考、只照高度缩放：1080p 下一单位 1.2 像素，正文 15 号约 18 像素高；宽屏、窄屏高度都是 900 单位
     private const float RefWidth = 1600f, RefHeight = 900f;
-    private const float HeaderHeight = 46f, StatusHeight = 30f, Margin = 10f, SideWidth = 320f, SideFolded = 30f;
-    private const float CellWidth = (SideWidth - 20f - 8f) / 2f;
+    private const float HeaderHeight = 52f, StatusHeight = 30f, Margin = 10f, ToolWidth = 230f, SideWidth = 320f, SideFolded = 30f,
+        BodyHeight = RefHeight - HeaderHeight - StatusHeight - 14f;
     private const float RenderSeconds = 5f, PanelSeconds = 1f, ConfirmSeconds = 5f, MessageSeconds = 6f;
     // 拖着刷城区时每块地都改一次，全图(一次几十到一百多毫秒)至多每 0.3 秒重画一次，松手立刻补画
     private const float StrokeRenderSeconds = 0.3f;
@@ -50,23 +53,7 @@ public static class CityPlanScreen
     private const int FlagEditable = 1, FlagTown = 2, FlagOwn = 4, FlagAllowed = 8;
 
     private static readonly Color Backdrop = new Color(0.06f, 0.07f, 0.07f, 0.92f);
-    private static readonly Color PanelColor = new Color(0.14f, 0.15f, 0.14f, 0.97f);
-    private static readonly Color FrameColor = new Color(0.78f, 0.62f, 0.26f, 0.9f);
     private static readonly Color MapBack = new Color(0.04f, 0.05f, 0.04f, 1f);
-    private static readonly Color StatusBack = new Color(0.1f, 0.11f, 0.1f, 0.97f);
-    private static readonly Color TipBack = new Color(0.03f, 0.03f, 0.03f, 0.9f);
-    // 红：工具；绿褐：营建(真盖真拆)；橙：选中的工具、现城貌；蓝灰：看全城、撤销、交还规矩、关闭；褐灰：开关关着
-    private static readonly Color ToolColor = new Color(0.66f, 0.2f, 0.16f, 1f);
-    private static readonly Color WorksColor = new Color(0.33f, 0.43f, 0.2f, 1f);
-    private static readonly Color DividerColor = new Color(0.78f, 0.62f, 0.26f, 0.45f);
-    private static readonly Color ActiveColor = new Color(0.86f, 0.58f, 0.22f, 1f);
-    private static readonly Color ViewColor = new Color(0.23f, 0.35f, 0.47f, 1f);
-    private static readonly Color OffColor = new Color(0.36f, 0.31f, 0.29f, 1f);
-    private static readonly Color TextColor = new Color(0.95f, 0.93f, 0.89f, 1f);
-    private static readonly Color DimText = new Color(0.56f, 0.63f, 0.66f, 1f);
-    private static readonly Color TitleColor = new Color(0.95f, 0.84f, 0.58f, 1f);
-    private static readonly Color HeadColor = new Color(0.55f, 0.84f, 0.56f, 1f);
-    private static readonly Color CyanText = new Color(0.5f, 0.85f, 0.92f, 1f);
 
     // 叠加层(每格一像素)：城区——可并入的淡绿、可划出的淡红、地块网格；宫城——本城的地淡金、现宫城红底金边；中轴——现中轴两条金线；
     // 功能建筑——能盖的城区地块淡绿；拆——本城城区淡红；村镇、毁弃——本城城郊淡绿、城区灰；画路、擦路——本城领地淡黄
@@ -87,30 +74,13 @@ public static class CityPlanScreen
     private static readonly Color32 CrossLine = new Color32(255, 255, 255, 90), CrossCenter = new Color32(255, 230, 120, 255);
     private static readonly Color32 RoadBrushColor = new Color32(255, 225, 110, 170), RoadEraseColor = new Color32(255, 110, 90, 170);
 
-    private sealed class Btn
-    {
-        public Button Button;
-        public Image Image;
-        public Text Label;
-
-        public void Set(string text, Color color, bool interactable)
-        {
-            if (Label.text != text) Label.text = text;
-            Image.color = color;
-            Button.interactable = interactable;
-            Label.color = interactable ? TextColor : DimText;
-        }
-    }
-
     private static GameObject _root;
-    private static RectTransform _canvasRect, _mapArea, _side, _strip, _viewport, _tip;
+    private static RectTransform _canvasRect, _mapArea, _side, _strip, _viewport, _tip, _toolHost, _titleHost;
     private static RawImage _map, _over;
-    private static Text _title, _subtitle, _status, _tipText, _empty, _overviewName, _overview, _mapHint;
-    private static Btn _viewBtn, _zoneBtn, _palaceBtn, _wallsBtn, _moatBtn, _axisBtn, _blocksBtn, _rerollBtn, _fitBtn, _undoBtn, _resetBtn;
-    private static Btn _demolishBtn, _factoryBtn, _razeBtn, _roadBtn, _roadEraseBtn, _connectBtn, _heritageBtn;
-    private static readonly List<(string option, Btn button)> StyleButtons = new List<(string option, Btn button)>();
-    private static readonly List<(string kind, Btn button)> BuildButtons = new List<(string kind, Btn button)>();
-    private static readonly List<(string kind, Btn button)> SettleButtons = new List<(string kind, Btn button)>();
+    private static PixelLabel _title, _subtitle, _status, _tipText, _empty, _mapHint;
+    private static ShellPaint _header;
+    // 工具栏、右栏上回画的样子：没变就不重画
+    private static string _toolKey, _panelKey, _hoverText;
 
     private static City _city;
     private static long _cityId = -1L;
@@ -210,9 +180,7 @@ public static class CityPlanScreen
         _baseKind = null;
         _infoText = null;
         _infoZone = int.MinValue;
-        StyleButtons.Clear();
-        BuildButtons.Clear();
-        SettleButtons.Clear();
+        _toolKey = _panelKey = _hoverText = null;
         ZoneFlags.Clear();
     }
 
@@ -239,141 +207,55 @@ public static class CityPlanScreen
         Place(backdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         Fill(backdrop, Backdrop, true);
 
-        // 标题行：城池 · 城名，国家 · 现城貌 · 怎么关；右上角关闭
+        // 标题行：城池 · 城名，国家 · 现城貌；右边看全城、撤销、交还规矩、关闭(见 RefreshToolbar)
         RectTransform header = Child("Header", _canvasRect);
-        Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(Margin, -HeaderHeight), new Vector2(-Margin, 0f));
-        Row(header, 18f, new RectOffset(6, 0, 6, 6));
-        _title = Label(header, "Title", 24, TitleColor, TextAnchor.MiddleLeft);
-        _subtitle = Label(header, "Subtitle", 16, CyanText, TextAnchor.MiddleLeft);
-        Spacer(header);
-        MakeButton(header, LM.Get("city_plan_ui_close"), ViewColor, Close, 16, 32f);
+        Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(Margin, 4f - HeaderHeight), new Vector2(-Margin, -4f));
+        _header = ShellPaint.Attach(header.gameObject, ShellStyle.Header);
+        _title = Label(header, "Title", 22f, ShellColors.Cream, TextAnchor.MiddleLeft, new Vector2(14f, 0f), Vector2.zero);
+        Place(_title.rectTransform, Vector2.zero, new Vector2(0f, 1f), new Vector2(14f, 0f), new Vector2(430f, 0f));
+        _subtitle = Label(header, "Subtitle", 15f, ShellColors.Text, TextAnchor.MiddleLeft, new Vector2(440f, 0f), new Vector2(-360f, 0f));
+        _titleHost = Host(header, "Actions", true);
 
-        // 底部状态栏：操作提示、各操作返回的提示、改不了的原因
+        // 底部状态栏：操作提示、各操作返回的提示、改不了的原因、指着的工具叫什么
         RectTransform status = Child("Status", _canvasRect);
         Place(status, Vector2.zero, new Vector2(1f, 0f), new Vector2(Margin, 4f), new Vector2(-Margin, 4f + StatusHeight));
-        Fill(status, StatusBack);
-        _status = Label(status, "Text", 15, TextColor, TextAnchor.MiddleLeft);
-        Place(_status.rectTransform, Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f));
+        ShellPaint.Attach(status.gameObject, ShellStyle.Cell);
+        _status = Label(status, "Text", 15f, ShellColors.Text, TextAnchor.MiddleLeft, new Vector2(12f, 0f), new Vector2(-12f, 0f));
 
         RectTransform body = Child("Body", _canvasRect);
-        Place(body, Vector2.zero, Vector2.one, new Vector2(Margin, StatusHeight + 12f), new Vector2(-Margin, -HeaderHeight));
+        Place(body, Vector2.zero, Vector2.one, new Vector2(Margin, StatusHeight + 9f), new Vector2(-Margin, -HeaderHeight));
+        _toolHost = Host(body, "Tools", false);
         BuildMap(body);
-        BuildSide(body);
+        _side = Host(body, "Side", true);
+        // 收起后剩的一道边：点开再展开
+        _strip = Host(body, "SideStrip", true);
+        Pane strip = Pane.Create(_strip, -SideFolded, 0f, SideFolded, BodyHeight, "Strip").Style(ShellStyle.Card);
+        strip.Text("‹", 0f, 0f, SideFolded, BodyHeight, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
+        Tap(strip, () => Fold(false), LM.Get("city_plan_ui_overview"));
+        _strip.gameObject.SetActive(false);
 
-        // 光标旁的小提示(并入、划出、挪宫城……)
+        // 光标旁的小提示(并入、划出、挪宫城……)，大小随字(见 UpdateTip)
         _tip = Child("Tip", _canvasRect);
         _tip.anchorMin = _tip.anchorMax = new Vector2(0.5f, 0.5f);
         _tip.pivot = new Vector2(0f, 1f);
-        Fill(_tip, TipBack);
-        Row(_tip, 0f, new RectOffset(8, 8, 4, 4));
-        var fitter = _tip.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        _tipText = Label(_tip, "Text", 15, TextColor, TextAnchor.MiddleLeft);
+        ShellPaint.Attach(_tip.gameObject, ShellStyle.Slot);
+        _tipText = Label(_tip, "Text", 15f, ShellColors.Text, TextAnchor.MiddleLeft, new Vector2(9f, 4f), new Vector2(0f, -4f));
         _tip.gameObject.SetActive(false);
     }
 
     private static void BuildMap(RectTransform body)
     {
         _mapArea = Child("MapArea", body);
-        Place(_mapArea, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-(SideWidth + Margin), 0f));
-        Fill(_mapArea, PanelColor);
-        Frame(_mapArea);
-        Text title = Label(_mapArea, "MapTitle", 18, HeadColor, TextAnchor.MiddleLeft);
-        Place(title.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(10f, -32f), new Vector2(-10f, -4f));
-        title.text = LM.Get("city_plan_ui_map");
-        _mapHint = Label(_mapArea, "MapHint", 13, DimText, TextAnchor.MiddleRight);
-        Place(_mapHint.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(120f, -32f), new Vector2(-10f, -4f));
-        _mapHint.text = LM.Get("city_plan_ui_map_hint");
-
-        // 工具栏两行。规划行：左边是改画法的，右边是看的与撤回的
-        RectTransform bar = Child("Toolbar", _mapArea);
-        Place(bar, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -68f), new Vector2(-8f, -36f));
-        Row(bar, 6f, new RectOffset(0, 0, 0, 0));
-        RowTitle(bar, LM.Get("city_plan_ui_row_plan"));
-        _viewBtn = MakeButton(bar, LM.Get("city_plan_ui_tool_view"), ToolColor, () => SetTool(Tool.View));
-        _zoneBtn = MakeButton(bar, LM.Get("city_plan_ui_tool_zone"), ToolColor, () => SetTool(Tool.Zone));
-        _palaceBtn = MakeButton(bar, LM.Get("city_plan_ui_tool_palace"), ToolColor, () => SetTool(Tool.Palace));
-        _wallsBtn = MakeButton(bar, "", ToolColor, () => Act(CityPlanEditing.ToggleWalls(_city)));
-        _moatBtn = MakeButton(bar, "", ToolColor, () => Act(CityPlanEditing.ToggleMoat(_city)));
-        // 中轴·城门：头一下选这个工具(点格挪中轴交点)，已选着再点一下开关中轴
-        _axisBtn = MakeButton(bar, "", ToolColor, () =>
-        {
-            if (_tool == Tool.Axis) Act(CityPlanEditing.ToggleAxis(_city));
-            else SetTool(Tool.Axis);
-        });
-        _blocksBtn = MakeButton(bar, "", ToolColor, () => Act(CityPlanEditing.CycleBlocks(_city)));
-        _rerollBtn = MakeButton(bar, LM.Get("city_plan_ui_reroll"), ToolColor, () => Act(CityPlanEditing.Reroll(_city)));
-        Spacer(bar);
-        _fitBtn = MakeButton(bar, LM.Get("city_plan_ui_fit"), ViewColor, Fit);
-        // 撤销只撤规划；营建是真盖真拆，提示里顺带说一句撤不回
-        _undoBtn = MakeButton(bar, LM.Get("city_plan_ui_undo"), ViewColor, () =>
-        {
-            if (_city == null) return;
-            Say(LM.Get(CityPlanEditing.Undo(_city) ? "city_plan_ui_undo_done" : "city_plan_ui_undo_none") + "  " +
-                LM.Get("city_plan_ui_works_no_undo").ColorString("#8FA0A8"));
-            RefreshToolbar();
-        });
-        _resetBtn = MakeButton(bar, LM.Get("city_plan_ui_reset"), ViewColor, ClickReset);
-
-        // 营建行：功能建筑与拆 | 村镇、厂区与毁弃 | 画路、擦路、一键连路；除一键连路外都是选了再点(拖)地图
-        RectTransform works = Child("Works", _mapArea);
-        Place(works, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -102f), new Vector2(-8f, -70f));
-        Row(works, 6f, new RectOffset(0, 0, 0, 0));
-        RowTitle(works, LM.Get("city_plan_ui_row_works"));
-        BuildButtons.Clear();
-        foreach (string kind in BuildKinds)
-        {
-            string choice = kind;
-            BuildButtons.Add((choice, MakeButton(works, LM.Get("city_plan_ui_b_" + choice), WorksColor, () =>
-            {
-                _buildKind = choice;
-                SetTool(Tool.Building);
-            })));
-        }
-        _demolishBtn = MakeButton(works, LM.Get("city_plan_ui_demolish"), WorksColor, () => SetTool(Tool.Demolish));
-        Divider(works);
-        SettleButtons.Clear();
-        foreach (string kind in SettleKinds)
-        {
-            string choice = kind;
-            SettleButtons.Add((choice, MakeButton(works, LM.Get("city_plan_ui_s_" + choice), WorksColor, () =>
-            {
-                _settleKind = choice;
-                SetTool(Tool.Settle);
-            })));
-        }
-        // 厂区：头一下选这个工具(照上回的档)，已选着再点一下在小、中、大三档间轮换
-        _factoryBtn = MakeButton(works, FactoryLabel(), WorksColor, () =>
-        {
-            if (_tool == Tool.Settle && _settleKind == "factory")
-            {
-                _factory = (_factory + 1) % FactoryKinds.Length;
-                _message = null;
-                RefreshToolbar();
-            }
-            else
-            {
-                _settleKind = "factory";
-                SetTool(Tool.Settle);
-            }
-        });
-        _razeBtn = MakeButton(works, LM.Get("city_plan_ui_raze"), WorksColor, () => SetTool(Tool.Raze));
-        // 现代国家：宫城保留成古迹还是拆掉
-        _heritageBtn = MakeButton(works, HeritageLabel(), WorksColor, () =>
-        {
-            if (_city != null) Act(CityPlanEditing.ToggleHeritage(_city));
-        });
-        Divider(works);
-        _roadBtn = MakeButton(works, LM.Get("city_plan_ui_road"), WorksColor, () => SetTool(Tool.Road));
-        _roadEraseBtn = MakeButton(works, LM.Get("city_plan_ui_road_erase"), WorksColor, () => SetTool(Tool.RoadErase));
-        _connectBtn = MakeButton(works, LM.Get("city_plan_ui_connect"), WorksColor, () =>
-        {
-            if (_city != null) Works(CityPlanWorks.ConnectAll(_city));
-        });
+        Place(_mapArea, Vector2.zero, Vector2.one, new Vector2(ToolWidth + Margin, 0f), new Vector2(-(SideWidth + Margin), 0f));
+        ShellPaint.Attach(_mapArea.gameObject, ShellStyle.CardOn);
+        Label(_mapArea, "MapTitle", 17f, ShellColors.Gold, TextAnchor.MiddleLeft, new Vector2(12f, BodyHeight - 36f), new Vector2(-12f, -4f)).Text =
+            LM.Get("city_plan_ui_map");
+        _mapHint = Label(_mapArea, "MapHint", 14f, ShellColors.Muted, TextAnchor.MiddleRight, new Vector2(120f, BodyHeight - 36f), new Vector2(-12f, -4f));
+        _mapHint.Text = LM.Get("city_plan_ui_map_hint");
 
         // 视口：裁掉放大后伸出去的部分；预览与叠加层同尺寸叠在一起，按视图摆放(见 Layout)
         _viewport = Child("Viewport", _mapArea);
-        Place(_viewport, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -108f));
+        Place(_viewport, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -38f));
         Fill(_viewport, MapBack, true);
         _viewport.gameObject.AddComponent<RectMask2D>();
         RectTransform preview = Child("Preview", _viewport);
@@ -386,55 +268,7 @@ public static class CityPlanScreen
         _over = overlay.gameObject.AddComponent<RawImage>();
         _over.raycastTarget = false;
         _over.enabled = false;
-        _empty = Label(_viewport, "Empty", 18, DimText, TextAnchor.MiddleCenter, true);
-        Place(_empty.rectTransform, Vector2.zero, Vector2.one, new Vector2(40f, 40f), new Vector2(-40f, -40f));
-    }
-
-    private static void BuildSide(RectTransform body)
-    {
-        _side = Child("Side", body);
-        Place(_side, new Vector2(1f, 0f), Vector2.one, new Vector2(-SideWidth, 0f), Vector2.zero);
-        var column = _side.gameObject.AddComponent<VerticalLayoutGroup>();
-        column.spacing = 8f;
-        column.childAlignment = TextAnchor.UpperCenter;
-        column.childControlWidth = column.childControlHeight = true;
-        column.childForceExpandWidth = true;
-        column.childForceExpandHeight = false;
-        MakeButton(_side, LM.Get("city_plan_ui_fold"), ViewColor, () => Fold(true), 14, 26f);
-
-        // 概况：城名、国家、人口与上限、民居与富庶、城区容量、城郊生计、现城貌、规划
-        RectTransform overview = Card(_side, LM.Get("city_plan_ui_overview"));
-        _overviewName = Label(overview, "Name", 20, TextColor, TextAnchor.MiddleLeft, true);
-        _overview = Label(overview, "Lines", 15, TextColor, TextAnchor.UpperLeft, true);
-        _overview.lineSpacing = 1.1f;
-
-        // 营建：繁荣、加减人口、营宫殿(同城池小窗口，同神力)
-        RectTransform build = Card(_side, LM.Get("city_window_build"));
-        RectTransform actions = Columns(build, 30f);
-        MakeButton(actions, LM.Get("city_flourish"), ToolColor, Flourish);
-        MakeButton(actions, LM.Get("city_window_people_add"), ToolColor, () => People(true));
-        MakeButton(actions, LM.Get("city_window_people_remove"), ToolColor, () => People(false));
-        MakeButton(actions, LM.Get("build_palace"), ToolColor, BuildPalace);
-
-        // 城貌：各文化系画法，末尾「照现文化」(同城池小窗口，见 CityStyleSystem.SetByHand、FollowCulture)
-        RectTransform styles = Card(_side, LM.Get("city_style_window_styles"));
-        RectTransform grid = Columns(styles, 28f);
-        StyleButtons.Clear();
-        foreach (string option in CityStyleSystem.ManualStyles)
-        {
-            string choice = option;
-            StyleButtons.Add((choice, MakeButton(grid, CityStyleSystem.StyleName(choice), ToolColor, () => Restyle(choice), 15, 28f)));
-        }
-        MakeButton(grid, LM.Get("city_style_follow"), ViewColor, () => Restyle(null), 15, 28f);
-        Text hint = Label(styles, "Hint", 13, DimText, TextAnchor.UpperLeft, true);
-        hint.text = LM.Get("city_style_window_hint");
-
-        // 收起后剩的一道边：点开再展开
-        _strip = Child("SideStrip", body);
-        Place(_strip, new Vector2(1f, 0f), Vector2.one, new Vector2(-SideFolded, 0f), Vector2.zero);
-        Btn open = MakeButton(_strip, "<", ViewColor, () => Fold(false), 16, 0f);
-        Place((RectTransform)open.Button.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        _strip.gameObject.SetActive(false);
+        _empty = Label(_viewport, "Empty", 18f, ShellColors.Muted, TextAnchor.MiddleCenter, new Vector2(40f, 40f), new Vector2(-40f, -40f), true);
     }
 
     private static RectTransform Child(string name, Transform parent)
@@ -460,120 +294,52 @@ public static class CityPlanScreen
         return image;
     }
 
-    // 金色细边(方块描一圈)
-    private static void Frame(RectTransform rect)
+    // 外壳的面板(Pane)按参考稿像素量、每像素半个界面单位；这块画布一单位就是一像素，所以放它的底座放大一倍。
+    // 钉在上沿的左角或右角(右角的面板往左量，x 给负的)
+    private static RectTransform Host(Transform parent, string name, bool right)
     {
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = FrameColor;
-        outline.effectDistance = new Vector2(1.5f, 1.5f);
+        RectTransform rect = Child(name, parent);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(right ? 1f : 0f, 1f);
+        rect.sizeDelta = Vector2.zero;
+        rect.anchoredPosition = Vector2.zero;
+        rect.localScale = new Vector3(1f / Pane.K, 1f / Pane.K, 1f);
+        return rect;
     }
 
-    private static void Row(RectTransform rect, float spacing, RectOffset padding)
+    private static void Empty(Transform host)
     {
-        var row = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
-        row.spacing = spacing;
-        row.padding = padding;
-        row.childAlignment = TextAnchor.MiddleLeft;
-        row.childControlWidth = row.childControlHeight = true;
-        row.childForceExpandWidth = row.childForceExpandHeight = false;
+        for (int i = host.childCount - 1; i >= 0; i--) Object.Destroy(host.GetChild(i).gameObject);
     }
 
-    private static void Spacer(RectTransform parent) => Child("Spacer", parent).gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-
-    // 工具栏一行打头的小字(规划、营建)
-    private static void RowTitle(RectTransform parent, string text)
+    // 铺满父物体(四边各让 from、to)的一行像素字
+    private static PixelLabel Label(Transform parent, string name, float size, Color32 color, TextAnchor anchor, Vector2 from, Vector2 to, bool wrap = false)
     {
-        Text title = Label(parent, "RowTitle", 13, HeadColor, TextAnchor.MiddleLeft);
-        title.text = text;
+        RectTransform rect = Child(name, parent);
+        Place(rect, Vector2.zero, Vector2.one, from, to);
+        PixelLabel label = rect.gameObject.AddComponent<PixelLabel>();
+        label.Setup("", size, color, anchor, wrap);
+        return label;
     }
 
-    // 工具栏里分组的竖线
-    private static void Divider(RectTransform parent)
+    // 整格可点，指着时状态栏写 tip(这块画布盖在原版提示框上面，用不了悬停框)；点完取消选中，免得空格、回车又按一次
+    private static void Tap(Pane cell, UnityAction action, string tip)
     {
-        RectTransform line = Child("Divider", parent);
-        Fill(line, DividerColor);
-        LayoutElement element = line.gameObject.AddComponent<LayoutElement>();
-        element.minWidth = element.preferredWidth = 2f;
-        element.minHeight = element.preferredHeight = 22f;
-    }
-
-    private static Text Label(Transform parent, string name, int size, Color color, TextAnchor anchor, bool wrap = false)
-    {
-        Text text = Child(name, parent).gameObject.AddComponent<Text>();
-        text.font = LocalizedTextManager.current_font;
-        text.fontSize = size;
-        text.color = color;
-        text.alignment = anchor;
-        text.supportRichText = true;
-        text.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    // 平色按钮：宽随字(按钮自带横排把字撑开)，高由 height 定；点完取消选中，免得空格、回车又按一次
-    private static Btn MakeButton(Transform parent, string text, Color color, UnityAction action, int size = 15, float height = 28f)
-    {
-        RectTransform rect = Child("Button", parent);
-        var button = new Btn { Image = Fill(rect, color, true) };
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
-        outline.effectDistance = new Vector2(1f, -1f);
-        button.Button = rect.gameObject.AddComponent<Button>();
-        button.Button.targetGraphic = button.Image;
-        ColorBlock colors = ColorBlock.defaultColorBlock;
-        colors.normalColor = new Color(0.9f, 0.9f, 0.9f, 1f);
-        colors.highlightedColor = Color.white;
-        colors.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
-        colors.selectedColor = colors.normalColor;
-        colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.7f);
-        colors.fadeDuration = 0.06f;
-        button.Button.colors = colors;
-        button.Button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.Button.onClick.AddListener(() =>
+        Pane holder = cell.Sub(0f, 0f, cell.W, cell.H, "Tap");
+        Image area = holder.Object.AddComponent<Image>();
+        area.color = Color.clear;
+        holder.Object.AddComponent<CityPlanHover>().Text = tip;
+        if (action == null) return;
+        UIHelper.MakeClickable(holder.Object, () =>
         {
             EventSystem.current?.SetSelectedGameObject(null);
             action();
         });
-        var inner = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
-        inner.padding = new RectOffset(12, 12, 2, 2);
-        inner.childAlignment = TextAnchor.MiddleCenter;
-        inner.childControlWidth = inner.childControlHeight = true;
-        inner.childForceExpandWidth = inner.childForceExpandHeight = true;
-        var element = rect.gameObject.AddComponent<LayoutElement>();
-        if (height > 0f) element.minHeight = element.preferredHeight = height;
-        button.Label = Label(rect, "Text", size, TextColor, TextAnchor.MiddleCenter);
-        button.Label.text = text;
-        return button;
     }
 
-    // 右栏的一段：深底金边，段名在上，下面竖排
-    private static RectTransform Card(Transform parent, string title)
+    internal static void Hover(string text, bool on)
     {
-        RectTransform card = Child("Card", parent);
-        Fill(card, PanelColor);
-        Frame(card);
-        var layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.padding = new RectOffset(10, 10, 8, 10);
-        layout.spacing = 6f;
-        layout.childControlWidth = layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-        Label(card, "Title", 18, HeadColor, TextAnchor.MiddleLeft).text = title;
-        return card;
-    }
-
-    // 两列按钮
-    private static RectTransform Columns(Transform parent, float cellHeight)
-    {
-        RectTransform rect = Child("Grid", parent);
-        var grid = rect.gameObject.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(CellWidth, cellHeight);
-        grid.spacing = new Vector2(8f, 6f);
-        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        grid.constraintCount = 2;
-        grid.childAlignment = TextAnchor.UpperLeft;
-        return rect;
+        if (on) _hoverText = text;
+        else if (_hoverText == text) _hoverText = null;
     }
 
     private static void Fold(bool folded)
@@ -884,7 +650,7 @@ public static class CityPlanScreen
             _w = _h = 0;
             _map.enabled = _over.enabled = false;
             CityPlanEditing.Editable(_city, out string reason);
-            _empty.text = string.IsNullOrEmpty(reason) ? LM.Get("city_plan_ui_no_preview") : reason;
+            _empty.Text = string.IsNullOrEmpty(reason) ? LM.Get("city_plan_ui_no_preview") : reason;
             return;
         }
         if (_w <= 0) _autoFit = 3;
@@ -892,10 +658,10 @@ public static class CityPlanScreen
         texture.wrapMode = TextureWrapMode.Clamp;
         _map.texture = texture;
         _map.enabled = true;
-        _empty.text = "";
+        _empty.Text = "";
         // 城太大、全图只画了城心附近时，标题行右边写一句(见 CityPlanEditing.PreviewNote)
         string note = CityPlanEditing.PreviewNote;
-        _mapHint.text = string.IsNullOrEmpty(note) ? LM.Get("city_plan_ui_map_hint") : note.ColorString("#E9A85B");
+        _mapHint.Text = string.IsNullOrEmpty(note) ? LM.Get("city_plan_ui_map_hint") : note.ColorString("#E9A85B");
         _x0 = x0;
         _y0 = y0;
         _w = width;
@@ -1164,7 +930,11 @@ public static class CityPlanScreen
             if (_tip.gameObject.activeSelf) _tip.gameObject.SetActive(false);
             return;
         }
-        if (_tipText.text != text) _tipText.text = text;
+        if (_tipText.Text != text)
+        {
+            _tipText.Text = text;
+            _tip.sizeDelta = new Vector2(PixelFont.Measure(text, 15f) + 22f, PixelLabel.HeightOf(text, 15f, 4000f) + 12f);
+        }
         if (!_tip.gameObject.activeSelf) _tip.gameObject.SetActive(true);
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, Input.mousePosition, null, out Vector2 local)) return;
         // 靠右边时提示翻到光标左边(多了一行建筑，提示可能更宽，按实际宽度算)
@@ -1287,10 +1057,10 @@ public static class CityPlanScreen
     private static string OnOff(string key, bool on) =>
         string.Format(LM.Get("city_plan_ui_toggle"), LM.Get(key), LM.Get(on ? "city_plan_ui_on" : "city_plan_ui_off"));
 
-    // 工具栏：能不能改、城墙护城河中轴开没开、坊市哪一档
+    // 工具栏：能不能改、城墙护城河中轴开没开、坊市哪一档；跟上回画的一样就不动
     private static void RefreshToolbar()
     {
-        if (_viewBtn == null || _city == null) return;
+        if (_toolHost == null || _city == null) return;
         _editable = CityPlanEditing.Editable(_city, out _reason);
         if (!_editable && _tool != Tool.View)
         {
@@ -1301,31 +1071,124 @@ public static class CityPlanScreen
         var state = CityPlanEditing.State(_city);
         _palaceZone = state.palaceZone;
         bool armed = _resetArmedAt > 0f && Time.unscaledTime - _resetArmedAt <= ConfirmSeconds;
-        _viewBtn.Set(LM.Get("city_plan_ui_tool_view"), _tool == Tool.View ? ActiveColor : ToolColor, true);
-        _zoneBtn.Set(LM.Get("city_plan_ui_tool_zone"), _tool == Tool.Zone ? ActiveColor : ToolColor, _editable);
-        _palaceBtn.Set(LM.Get("city_plan_ui_tool_palace"), _tool == Tool.Palace ? ActiveColor : ToolColor, _editable);
-        _wallsBtn.Set(OnOff("city_plan_ui_walls", state.walls), state.walls ? ToolColor : OffColor, _editable);
-        _moatBtn.Set(OnOff("city_plan_ui_moat", state.moat), state.moat ? ToolColor : OffColor, _editable);
-        _axisBtn.Set(OnOff("city_plan_ui_tool_axis", state.axis), _tool == Tool.Axis ? ActiveColor : state.axis ? ToolColor : OffColor,
-            _editable);
-        _blocksBtn.Set(string.Format(LM.Get("city_plan_ui_blocks"), LM.Get("city_plan_ui_blocks_" + Mathf.Clamp(state.blocks, 0, 2))),
-            ToolColor, _editable);
-        _rerollBtn.Set(LM.Get("city_plan_ui_reroll"), ToolColor, _editable);
-        _fitBtn.Set(LM.Get("city_plan_ui_fit"), ViewColor, true);
-        _undoBtn.Set(LM.Get("city_plan_ui_undo"), ViewColor, _editable);
-        _resetBtn.Set(LM.Get("city_plan_ui_reset"), armed ? ActiveColor : ViewColor, _editable && CityPlanEditing.IsManual(_city));
-        // 营建行：选着的工具(种类)橙色
-        foreach ((string kind, Btn button) in BuildButtons)
-            button.Set(LM.Get("city_plan_ui_b_" + kind), _tool == Tool.Building && _buildKind == kind ? ActiveColor : WorksColor, _editable);
-        _demolishBtn.Set(LM.Get("city_plan_ui_demolish"), _tool == Tool.Demolish ? ActiveColor : WorksColor, _editable);
-        foreach ((string kind, Btn button) in SettleButtons)
-            button.Set(LM.Get("city_plan_ui_s_" + kind), _tool == Tool.Settle && _settleKind == kind ? ActiveColor : WorksColor, _editable);
-        _factoryBtn.Set(FactoryLabel(), _tool == Tool.Settle && _settleKind == "factory" ? ActiveColor : WorksColor, _editable);
-        _razeBtn.Set(LM.Get("city_plan_ui_raze"), _tool == Tool.Raze ? ActiveColor : WorksColor, _editable);
-        _roadBtn.Set(LM.Get("city_plan_ui_road"), _tool == Tool.Road ? ActiveColor : WorksColor, _editable);
-        _roadEraseBtn.Set(LM.Get("city_plan_ui_road_erase"), _tool == Tool.RoadErase ? ActiveColor : WorksColor, _editable);
-        _connectBtn.Set(LM.Get("city_plan_ui_connect"), WorksColor, _editable);
-        _heritageBtn.Set(HeritageLabel(), WorksColor, _editable && PureMapPatch.ModernStateCity(_city));
+        bool manual = CityPlanEditing.IsManual(_city), modern = PureMapPatch.ModernStateCity(_city);
+        int blocks = Mathf.Clamp(state.blocks, 0, 2);
+        string key = $"{_editable}|{_tool}|{_buildKind}|{_settleKind}|{_factory}|{state.walls}|{state.moat}|{state.axis}|{blocks}|{armed}|{manual}|{modern}|" +
+                     HeritageLabel();
+        if (key == _toolKey) return;
+        _toolKey = key;
+
+        Empty(_titleHost);
+        Pane head = Pane.Create(_titleHost, -350f, 5f, 344f, 34f, "HeadActions");
+        void Action(string text, float x, float width, UnityAction action, bool enabled, bool hot = false)
+        {
+            head.Button(text, x, 1f, width, 32f, null, !hot, enabled, null, null, 15f);
+            Tap(head.Sub(x, 1f, width, 32f), enabled ? action : null, text);
+        }
+        Action(LM.Get("city_plan_ui_fit"), 0f, 96f, Fit, true);
+        // 撤销只撤规划；营建是真盖真拆，提示里顺带说一句撤不回
+        Action(LM.Get("city_plan_ui_undo"), 102f, 84f, () =>
+        {
+            if (_city == null) return;
+            Say(LM.Get(CityPlanEditing.Undo(_city) ? "city_plan_ui_undo_done" : "city_plan_ui_undo_none") + "  " +
+                LM.Get("city_plan_ui_works_no_undo").ColorString("#8FA0A8"));
+            RefreshToolbar();
+        }, _editable);
+        Action(LM.Get("city_plan_ui_reset"), 192f, 106f, ClickReset, _editable && manual, armed);
+        Action("×", 306f, 34f, Close, true);
+
+        Empty(_toolHost);
+        Pane bar = Pane.Create(_toolHost, 0f, 0f, ToolWidth, BodyHeight, "ToolBar").Style(ShellStyle.Card);
+        const float wide = (ToolWidth - 22f - 10f) / 3f, tall = 70f;
+        float top = 8f;
+        int slot = 0;
+        void Group(string caption)
+        {
+            if (slot > 0) top += ((slot + 2) / 3) * (tall + 5f) + 5f;
+            slot = 0;
+            bar.Text(caption, 11f, top, ToolWidth - 22f, 24f, ShellColors.Gold, 15f);
+            top += 26f;
+        }
+        // 一格工具：on 选着(描金)，lit 是开着的(灰的就是关着)；指着时状态栏写全名
+        void Tile(string icon, string text, bool on, UnityAction action, bool lit = true, bool enabled = true, string tip = null,
+            bool always = false)
+        {
+            enabled &= _editable || always;
+            Pane cell = bar.Cell(11f + slot % 3 * (wide + 5f), top + slot / 3 * (tall + 5f), wide, tall, on);
+            slot++;
+            cell.Icon(icon, (wide - 34f) / 2f, 7f, 34f, !lit || !enabled);
+            cell.Text(text, 2f, 45f, wide - 4f, 20f, !enabled ? ShellColors.Locked : on ? ShellColors.Gold : lit ? ShellColors.Text : ShellColors.Muted, 13f,
+                TextAnchor.MiddleCenter);
+            Tap(cell, enabled ? action : null, tip ?? text);
+        }
+
+        Group(LM.Get("city_plan_ui_row_plan"));
+        Tile("compass", LM.Get("city_plan_ui_tool_view"), _tool == Tool.View, () => SetTool(Tool.View), tip: LM.Get("city_plan_ui_hint_view"), always: true);
+        Tile("city", LM.Get("city_plan_ui_tool_zone"), _tool == Tool.Zone, () => SetTool(Tool.Zone), true, true, LM.Get("city_plan_ui_hint_zone"));
+        Tile("palace", LM.Get("city_plan_ui_tool_palace"), _tool == Tool.Palace, () => SetTool(Tool.Palace), true, true, LM.Get("city_plan_ui_hint_palace"));
+        Tile("wall", OnOff("city_plan_ui_walls", state.walls), false, () => Act(CityPlanEditing.ToggleWalls(_city)), state.walls);
+        Tile("water_wheel", OnOff("city_plan_ui_moat", state.moat), false, () => Act(CityPlanEditing.ToggleMoat(_city)), state.moat);
+        // 中轴·城门：头一下选这个工具(点格挪中轴交点)，已选着再点一下开关中轴
+        Tile("staff", OnOff("city_plan_part_axis", state.axis), _tool == Tool.Axis, () =>
+        {
+            if (_tool == Tool.Axis) Act(CityPlanEditing.ToggleAxis(_city));
+            else SetTool(Tool.Axis);
+        }, state.axis, true, OnOff("city_plan_ui_tool_axis", state.axis) + "  " + LM.Get("city_plan_ui_hint_axis"));
+        Tile("houses", string.Format(LM.Get("city_plan_ui_blocks"), LM.Get("city_plan_ui_blocks_" + blocks)), false, () => Act(CityPlanEditing.CycleBlocks(_city)));
+        Tile("brush", LM.Get("city_plan_ui_reroll"), false, () => Act(CityPlanEditing.Reroll(_city)));
+        // 现代国家：宫城保留成古迹还是拆掉
+        Tile("tablet", HeritageLabel(), false, () =>
+        {
+            if (_city != null) Act(CityPlanEditing.ToggleHeritage(_city));
+        }, modern, modern, LM.Get("city_plan_ui_heritage_raze_description"));
+
+        Group(LM.Get("city_plan_ui_row_works"));
+        foreach (string kind in BuildKinds)
+        {
+            string choice = kind, icon = kind switch { "market" => "market", "temple" => "temple", "library" => "book", "barracks" => "sword", _ => "anchor" };
+            Tile(icon, LM.Get("city_plan_ui_b_" + choice), _tool == Tool.Building && _buildKind == choice, () =>
+            {
+                _buildKind = choice;
+                SetTool(Tool.Building);
+            }, true, true, string.Format(LM.Get("city_plan_ui_hint_building"), LM.Get("city_plan_ui_b_" + choice)));
+        }
+        Tile("axe", LM.Get("city_plan_ui_demolish"), _tool == Tool.Demolish, () => SetTool(Tool.Demolish), true, true, LM.Get("city_plan_ui_hint_demolish"));
+
+        Group(LM.Get("cityw_villages"));
+        foreach (string kind in SettleKinds)
+        {
+            string choice = kind, icon = kind switch { "village" => "houses", "town" => "market", _ => "tower" };
+            Tile(icon, LM.Get("city_plan_ui_s_" + choice), _tool == Tool.Settle && _settleKind == choice, () =>
+            {
+                _settleKind = choice;
+                SetTool(Tool.Settle);
+            }, true, true, string.Format(LM.Get("city_plan_ui_hint_settle"), LM.Get("city_plan_ui_s_" + choice)));
+        }
+        // 厂区：头一下选这个工具(照上回的档)，已选着再点一下在小、中、大三档间轮换
+        Tile("factory", FactoryLabel(), _tool == Tool.Settle && _settleKind == "factory", () =>
+        {
+            if (_tool == Tool.Settle && _settleKind == "factory")
+            {
+                _factory = (_factory + 1) % FactoryKinds.Length;
+                _message = null;
+                RefreshToolbar();
+            }
+            else
+            {
+                _settleKind = "factory";
+                SetTool(Tool.Settle);
+            }
+        }, true, true, string.Format(LM.Get("city_plan_ui_hint_factory"), FactoryLabel()));
+        Tile("broken_chain", LM.Get("city_plan_ui_raze"), _tool == Tool.Raze, () => SetTool(Tool.Raze), true, true, LM.Get("city_plan_ui_hint_raze"));
+
+        Group(LM.Get("cityw_plan_roads"));
+        Tile("road_connect", LM.Get("city_plan_ui_road"), _tool == Tool.Road, () => SetTool(Tool.Road), true, true, LM.Get("city_plan_ui_hint_road"));
+        Tile("broken_chain", LM.Get("city_plan_ui_road_erase"), _tool == Tool.RoadErase, () => SetTool(Tool.RoadErase), true, true,
+            LM.Get("city_plan_ui_hint_road_erase"));
+        Tile("chain", LM.Get("city_plan_ui_connect"), false, () =>
+        {
+            if (_city != null) Works(CityPlanWorks.ConnectAll(_city));
+        });
     }
 
     private static string HeritageLabel() =>
@@ -1351,13 +1214,14 @@ public static class CityPlanScreen
         return _tool >= Tool.Building ? hint + "  " + LM.Get("city_plan_ui_works_no_undo").ColorString("#C9A76B") : hint;
     }
 
-    // 状态栏：刚返回的提示 > 改不了的原因 > 当前工具怎么用
+    // 状态栏：刚返回的提示 > 指着的工具 > 改不了的原因 > 当前工具怎么用
     private static void UpdateStatus()
     {
         string text = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds ? _message.ColorString("#F2EEE2")
+            : !string.IsNullOrEmpty(_hoverText) ? _hoverText.ColorString("#C9D2C4")
             : !_editable && !string.IsNullOrEmpty(_reason) ? _reason.ColorString("#E9A85B")
             : ToolHint().ColorString("#8FA0A8");
-        if (_status.text != text) _status.text = text;
+        _status.Text = text;
     }
 
     private static string PeopleLine(City city) => string.Format(LM.Get("city_window_people"),
@@ -1371,21 +1235,22 @@ public static class CityPlanScreen
         return string.Format(LM.Get("city_plan_ui_capacity"), zones, slots, houses, housesMax);
     }
 
-    // 标题与右栏文字(每秒一次，营建、城貌按过当场)：取数同城池小窗口(CityStyleWindow.Draw)
+    // 标题与右栏(每秒一次，营建、城貌按过当场；跟上回画的一样就不动)：取数同城市窗口的概况、营建
     private static void RefreshPanel()
     {
         _panelAt = Time.unscaledTime;
         City city = _city;
-        if (city?.data == null || _overview == null) return;
+        if (city?.data == null || _side == null) return;
         bool byHand = city.GetOrCreate().map_style_by_hand;
         string family = CityStyleSystem.Established(city);
         (string target, float progress) = CityStyleSystem.Rebuild(city);
         bool winter = PureMapMode.Enabled && family == "nomad" && PureMapPatch.WinterCamp(city);
         _option = CityStyleSystem.OptionOf(city, winter);
-        string kingdom = city.kingdom?.GetKingdomName() ?? LM.Get("settlement_unowned");
-        _title.text = string.Format(LM.Get("city_plan_ui_title"), city.GetCityName());
-        _subtitle.text = string.Format(LM.Get("city_plan_ui_subtitle"), kingdom, CityStyleSystem.StyleName(_option));
-        _overviewName.text = city.GetCityName();
+        string kingdom = city.kingdom?.GetKingdomName() ?? LM.Get("settlement_unowned"), style = CityStyleSystem.StyleName(_option);
+        _title.Text = string.Format(LM.Get("city_plan_ui_title"), city.GetCityName());
+        _subtitle.Text = $"{kingdom} · {style}";
+        _header.Nation = ShellArt.Nation(city.kingdom);
+        _styleLine = string.Format(LM.Get(byHand ? "city_style_now_hand" : "city_style_now_culture"), style);
 
         var trades = new List<string>();
         for (int trade = 0; trade < LivelihoodSystem.Count; trade++)
@@ -1393,33 +1258,73 @@ public static class CityPlanScreen
             float shares = LivelihoodSystem.Shares(city, trade);
             if (shares > 0f) trades.Add(LivelihoodSystem.Name(trade) + " " + shares.ToString("0"));
         }
-        _styleLine = string.Format(LM.Get(byHand ? "city_style_now_hand" : "city_style_now_culture"), CityStyleSystem.StyleName(_option));
-        var lines = new List<string>
-        {
-            kingdom.ColorString("#7FD8EA"),
-            PeopleLine(city).ColorString("#65D66E"),
-            string.Format(LM.Get("city_window_houses"), city.countBuildingsType("type_house", false), city.status?.houses_max ?? 0,
-                Mathf.RoundToInt(CityConstructionSystem.Wealth(city) * 100f)).ColorString("#F2EEE2"),
-            (trades.Count == 0 ? LM.Get("city_window_trades_none")
-                : string.Format(LM.Get("city_window_trades"), string.Join(LM.Get("city_window_trades_separator"), trades))).ColorString("#7FD8EA"),
-            _styleLine.ColorString("#65D66E")
-        };
-        // 城区容量接在民居那行后面(纯净地图没开、城没了时不写)
-        string capacity = CapacityLine(city);
-        if (capacity != null) lines.Insert(3, capacity.ColorString("#F2EEE2"));
-        if (target != null)
-            lines.Add(string.Format(LM.Get("city_style_rebuilding"), CityStyleSystem.StyleName(target), Mathf.RoundToInt(progress * 100f))
-                .ColorString("#E9A85B"));
-        lines.Add(string.Format(LM.Get("city_style_culture"), CityStyleSystem.StyleName(CityStyleSystem.CurrentFamily(city)))
-            .ColorString("#8FA0A8"));
-        lines.Add(CityPlanEditing.Summary(city).ColorString("#E9A85B"));
-        _overview.text = string.Join("\n", lines);
+        string work = trades.Count == 0 ? LM.Get("city_window_trades_none")
+            : string.Format(LM.Get("city_window_trades"), string.Join(LM.Get("city_window_trades_separator"), trades));
+        int people = Mathf.RoundToInt(CityPopulationSystem.GetTotal(city)), most = city.getPopulationMaximum();
+        int houses = city.countBuildingsType("type_house", false), housesMax = city.status?.houses_max ?? 0;
+        float wealth = CityConstructionSystem.Wealth(city);
+        string capacity = CapacityLine(city) ?? "", summary = CityPlanEditing.Summary(city) ?? "", culture = CityStyleSystem.StyleName(CityStyleSystem.CurrentFamily(city));
+        string key = $"{city.GetCityName()}|{kingdom}|{people}|{most}|{houses}|{housesMax}|{wealth:P0}|{capacity}|{work}|{_option}|{byHand}|{target}|{progress:P0}|{culture}|{summary}";
+        if (key == _panelKey) return;
+        _panelKey = key;
 
-        foreach ((string option, Btn button) in StyleButtons)
+        Empty(_side);
+        const float inner = SideWidth - 22f, buildHeight = 130f, overviewHeight = 336f;
+        Pane side = Pane.Create(_side, -SideWidth, 0f, SideWidth, BodyHeight, "SidePane");
+        Pane overview = side.Card(0f, 0f, SideWidth, overviewHeight, LM.Get("city_plan_ui_overview"), "city");
+        overview.Square(SideWidth - 37f, 8f, "›", null);
+        Tap(overview.Sub(SideWidth - 37f, 8f, 26f, 26f), () => Fold(true), LM.Get("city_plan_ui_fold"));
+        if (city.kingdom != null) overview.Flag(city.kingdom, 11f, 47f, 50f);
+        overview.Text(city.GetCityName(), 70f, 44f, inner - 60f, 22f, ShellColors.Gold, 18f);
+        overview.Text(kingdom, 70f, 66f, inner - 60f, 20f, ShellColors.Muted, 14f);
+        void Meter(float y, string icon, string label, float share, Color32 color, string value, string tip)
         {
-            bool current = option == _option;
-            string text = CityStyleSystem.StyleName(option);
-            button.Set(current ? "· " + text + " ·" : text, current ? ActiveColor : ToolColor, true);
+            overview.Meter(11f, y, inner, icon, label, share, color, value, 48f, 92f);
+            Tap(overview.Sub(11f, y, inner, 28f), null, tip);
+        }
+        Meter(92f, "people", LM.Get("cityw_population"), most > 0 ? people / (float)most : 0f, ShellColors.Green, UIHelper.ShortCount(people), PeopleLine(city));
+        Meter(122f, "houses", LM.Get("city_plan_kind_house"), housesMax > 0 ? houses / (float)housesMax : 0f, ShellColors.Cyan, $"{houses}/{housesMax}",
+            string.Format(LM.Get("city_window_houses"), houses, housesMax, Mathf.RoundToInt(wealth * 100f)));
+        Meter(152f, "ingots", LM.Get("cityw_wealth"), wealth, ShellColors.Gold, $"{wealth:P0}", capacity);
+        overview.Text(work, 11f, 183f, inner, 40f, ShellColors.Text, 14f, TextAnchor.UpperLeft, true);
+        if (target != null)
+            Meter(226f, "axe", CityStyleSystem.StyleName(target), progress, ShellColors.Orange, $"{progress:P0}",
+                string.Format(LM.Get("city_style_rebuilding"), CityStyleSystem.StyleName(target), Mathf.RoundToInt(progress * 100f)));
+        else overview.Line(11f, 226f, inner, "calligraphy", LM.Get("cityw_style_of_culture"), culture);
+        overview.Text(summary, 11f, 260f, inner, 68f, ShellColors.Orange, 14f, TextAnchor.UpperLeft, true);
+
+        // 营建：繁荣、加减人口、营宫殿(同神力)
+        Pane build = side.Card(0f, overviewHeight + 10f, SideWidth, buildHeight, LM.Get("city_window_build"), "axe");
+        const float half = (inner - 8f) / 2f;
+        void Work(int index, string text, UnityAction action, string tip)
+        {
+            float x = 11f + index % 2 * (half + 8f), y = 45f + index / 2 * 40f;
+            build.Button(text, x, y, half, 34f, null, true, true, null, null, 15f);
+            Tap(build.Sub(x, y, half, 34f), action, tip);
+        }
+        Work(0, LM.Get("city_flourish"), Flourish, LM.Get("cityw_flourish_tip"));
+        Work(1, LM.Get("build_palace"), BuildPalace, LM.Get("build_palace_description"));
+        Work(2, LM.Get("city_window_people_add"), () => People(true), PeopleLine(city));
+        Work(3, LM.Get("city_window_people_remove"), () => People(false), PeopleLine(city));
+
+        // 城貌：各文化系画法，末尾「照现文化」(见 CityStyleSystem.SetByHand、FollowCulture)
+        float low = overviewHeight + buildHeight + 20f;
+        Pane styles = side.Card(0f, low, SideWidth, BodyHeight - low, LM.Get("city_style_window_styles"), "brush");
+        string[] options = CityStyleSystem.ManualStyles;
+        const int columns = 4;
+        int rows = (options.Length + columns) / columns;
+        const float wide = (inner - (columns - 1) * 5f) / columns;
+        float tall = (BodyHeight - low - 54f - (rows - 1) * 5f) / rows;
+        for (int i = 0; i <= options.Length; i++)
+        {
+            string option = i < options.Length ? options[i] : null;
+            bool on = option == null ? !byHand : option == _option;
+            Pane cell = styles.Cell(11f + i % columns * (wide + 5f), 45f + i / columns * (tall + 5f), wide, tall, on);
+            string text = option == null ? LM.Get("city_style_follow") : CityStyleSystem.StyleName(option);
+            float size = Mathf.Min(36f, tall - 26f);
+            cell.Picture(option == null ? ShellArt.Icon("calligraphy") : CityOverviewWindow.StyleIcon(option), (wide - size) / 2f, 4f, size, size);
+            cell.Text(text, 2f, tall - 21f, wide - 4f, 18f, on ? ShellColors.Gold : ShellColors.Text, 13f, TextAnchor.MiddleCenter);
+            Tap(cell, () => Restyle(option), option == null ? LM.Get("city_style_window_hint") : text);
         }
     }
 
@@ -1473,4 +1378,14 @@ public static class CityPlanScreen
 public sealed class CityPlanScreenHost : MonoBehaviour
 {
     private void Update() => CityPlanScreen.Tick(this);
+}
+
+// 指着一格时把它的说明送到状态栏
+public sealed class CityPlanHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+{
+    public string Text;
+
+    public void OnPointerEnter(PointerEventData data) => CityPlanScreen.Hover(Text, true);
+    public void OnPointerExit(PointerEventData data) => CityPlanScreen.Hover(Text, false);
+    private void OnDisable() => CityPlanScreen.Hover(Text, false);
 }

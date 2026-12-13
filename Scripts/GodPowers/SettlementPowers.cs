@@ -84,10 +84,6 @@ public static class SettlementPowers
         foreach (string id in new[] { FactorySmall, FactoryMedium, FactoryLarge })
             AssetManager.powers.add(new GodPower { id = id, name = id, click_action = (tile, power) => Tip(Build(tile, id)) });
         AssetManager.powers.add(new GodPower { id = Assign, name = Assign, click_action = ClickAssign });
-        // 城貌小窗口随营建神力一起注册(标题用 "<窗口id> Title" 约定 key；返回按钮显示城市图标)
-        CityStyleWindow.CreateAndInit(nameof(CityStyleWindow), new Vector2(480f, 200f));
-        WindowAsset window = AssetManager.window_library.get(nameof(CityStyleWindow));
-        if (window != null && SpriteTextureLoader.getSprite("ui/Icons/iconCity") != null) window.icon_path = "iconCity";
     }
 
     // 城貌：点一座城(它地界里任一块地)打开城貌小窗口；纯净地图开着时打开城池全图

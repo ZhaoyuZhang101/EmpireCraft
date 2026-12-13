@@ -702,13 +702,8 @@ public static partial class TransmigrantSystem
             if (year - seat.birth_year < ChairmanMinAge || seat.seat == state.barred_seat || !Alive(seat, out _)) continue;
             bool isIncumbent = seat == incumbent && incumbentAlive;
             if (isIncumbent && (!termEnd || state.chairman_terms >= ChairmanMaxTerms)) continue;
-            double score = Unit(kingdom.id, seat.seat, year * 13L) * 30d;
-            if (seat.roster >= 0 && seat.roster < CoreRoster) score += 40d - seat.roster * 2d;
-            if (seat.generation == 1) score += 10d;
+            double score = Unit(kingdom.id, seat.seat, year * 13L) * 30d + Standing(state, seat);
             if (isIncumbent) score += 30d;
-            // 元老院内阁时期：原著里的元老院主席占优
-            if (state.stage >= 5 && seat.roster >= 0 && seat.roster < Roster.Count && Roster[seat.roster].cabinet == RosterChairman)
-                score += 60d;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -735,6 +730,100 @@ public static partial class TransmigrantSystem
         TranslateHelper.LogEventMessage(text, kingdom);
         actor.RecordPersonalHistory(text);
         return actor;
+    }
+
+    // 院内声望：原著执委会的核心人物、原班穿越者占优；元老院内阁时期，原著里的元老院主席占优
+    private static double Standing(TransmigrantState state, SenatorSeat seat)
+    {
+        double score = 0d;
+        if (seat.roster >= 0 && seat.roster < CoreRoster) score += 40d - seat.roster * 2d;
+        if (seat.generation == 1) score += 10d;
+        if (state.stage >= 5 && seat.roster >= 0 && seat.roster < Roster.Count && Roster[seat.roster].cabinet == RosterChairman) score += 60d;
+        return score;
+    }
+
+    // 提请换任(元老院窗口的「换任」，用户 2026-12-13 定要做)：全体元老表决，过半才换人，一年至多一次。
+    //   · 点着主席提请：由声望最高的另一位元老接；点着别的元老提请：推他接任；
+    //   · 每席投不投赞成看两人声望之差；同组的多半帮自己人；主席上任头三年有余望，往后一年不如一年
+    public readonly struct RecallPoll
+    {
+        public readonly SenatorSeat Chair, Nominee;
+        // 预计赞成、反对多少席；Block 是不能提请的缘由(语言键)，能提请为 null
+        public readonly int For, Against;
+        public readonly string Block;
+
+        public RecallPoll(SenatorSeat chair, SenatorSeat nominee, int yes, int no, string block)
+        {
+            Chair = chair;
+            Nominee = nominee;
+            For = yes;
+            Against = no;
+            Block = block;
+        }
+    }
+
+    private static bool CanChair(TransmigrantState state, SenatorSeat seat, int year) =>
+        seat != null && seat.seat != state.barred_seat && year - seat.birth_year >= ChairmanMinAge && Alive(seat, out _);
+
+    // picked：窗口里点着的那一席
+    public static RecallPoll PollRecall(Kingdom kingdom, SenatorSeat picked)
+    {
+        TransmigrantState state = Of(kingdom);
+        SenatorSeat chair = state?.seats.FirstOrDefault(seat => seat.seat == state.chairman_seat);
+        if (chair == null || picked == null || !KingdomRulers.IsRulerOf(PersonOf(chair), kingdom))
+            return new RecallPoll(chair, null, 0, 0, "senate_recall_vacant");
+        int year = Date.getCurrentYear();
+        SenatorSeat nominee = picked != chair ? picked : state.seats.Where(seat => seat != chair && CanChair(state, seat, year))
+            .OrderByDescending(seat => Standing(state, seat)).ThenBy(seat => seat.seat).FirstOrDefault();
+        if (nominee == null || !CanChair(state, nominee, year)) return new RecallPoll(chair, nominee, 0, 0, "senate_recall_unfit");
+        double yes = state.seats.Sum(seat => Support(state, seat, chair, nominee));
+        int votes = (int)Math.Round(yes);
+        return new RecallPoll(chair, nominee, votes, state.seats.Count - votes, state.recall_year == year ? "senate_recall_once" : null);
+    }
+
+    // 这一席赞成换人的把握 0~1
+    private static double Support(TransmigrantState state, SenatorSeat voter, SenatorSeat chair, SenatorSeat nominee)
+    {
+        if (voter == chair) return 0d;
+        if (voter == nominee) return 1d;
+        double served = Math.Max(0, Date.getYearsSince(state.chairman_elected_at)) + Math.Max(0, state.chairman_terms - 1) * ChairmanTermYears;
+        double lean = 0.5d + (Standing(state, nominee) - Standing(state, chair) - (30d - served * 10d)) / 160d;
+        string group = GroupOf(voter);
+        if (!string.IsNullOrEmpty(group))
+        {
+            if (group == GroupOf(nominee)) lean += 0.3d;
+            if (group == GroupOf(chair)) lean -= 0.3d;
+        }
+        return Math.Min(0.95d, Math.Max(0.05d, lean));
+    }
+
+    // 表决；返回换成了没有
+    public static bool CallRecall(Kingdom kingdom, SenatorSeat picked)
+    {
+        TransmigrantState state = Of(kingdom);
+        RecallPoll poll = PollRecall(kingdom, picked);
+        if (state == null || poll.Block != null) return false;
+        int year = Date.getCurrentYear();
+        state.recall_year = year;
+        int yes = state.seats.Count(seat => Unit(kingdom.id, seat.seat, year * 29L + poll.Nominee.seat) < Support(state, seat, poll.Chair, poll.Nominee));
+        int no = state.seats.Count - yes;
+        string old = FullName(poll.Chair), name = FullName(poll.Nominee);
+        Actor actor = yes > no ? Realize(kingdom, state, poll.Nominee, kingdom.capital) : null;
+        if (actor == null)
+        {
+            TranslateHelper.LogEventMessage(string.Format(LM.Get("transmigrant_recall_failed"), old, name, yes, no), kingdom);
+            return false;
+        }
+        // 连任到头的照旧隔一届才能再选
+        state.barred_seat = state.chairman_terms >= ChairmanMaxTerms ? poll.Chair.seat : -1;
+        state.chairman_seat = poll.Nominee.seat;
+        state.chairman_terms = 1;
+        state.chairman_elected_at = World.world.getCurWorldTime();
+        InstallRuler(kingdom, actor);
+        string text = string.Format(LM.Get("transmigrant_recall_passed"), name, old, yes, no);
+        TranslateHelper.LogEventMessage(text, kingdom);
+        actor.RecordPersonalHistory(text);
+        return true;
     }
 
     // 换上新的首领(执委会主席、殖民地总督)：原首领卸任留在原地

@@ -1,115 +1,127 @@
-using EmpireCraft.Scripts.Data;
-using EmpireCraft.Scripts.GamePatches;
-using EmpireCraft.Scripts.HelperFunc;
-using EmpireCraft.Scripts.UI.Components;
-using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
-using NeoModLoader.services;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.GamePatches;
+using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
+using NeoModLoader.General;
+using NeoModLoader.services;
+using Newtonsoft.Json;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 文化配置：给每个文明种族指定文化模板。
-// 布局：顶部一行提示 + "注入文化"；文化面板(图标 + 名字)；搜索框；种族列表(种族 → 当前文化)。
-// 用法：先点种族所在的一行(选中后高亮)，再点上方文化面板里的文化即完成分配。
-public class CultureSpeciesPairWindow : AutoLayoutWindow<CultureSpeciesPairWindow>
+// 族群文化：给每个文明种族指定文化模板。左边各族群一格(图标、名字、现在用哪种文化)，点一个；右边点一种文化就赋予它。
+// 「注入文化」按现在的搭配给地图上已有的文化补上模板
+public class CultureSpeciesPairWindow : ShellWindow<CultureSpeciesPairWindow>
 {
-    private const string Highlight = "#F3961F";
-    private static readonly Vector2 CellSize = new(30, 30);
+    // 从哪个文化的窗口过来的(左栏抬头用)；从工具栏直接打开为空
+    private static string _pendingCulture = "";
+    private string _culture = "", _search = "", _selected = "";
 
-    private readonly List<GameObject> _rows = new();
-    private TextInput _searchInput;
-    private string _search = "";
-    private string _selectedSpecies = "";
-    private AutoGridLayoutGroup _palette;
-
-    protected override void Init()
+    public static void Open(string culture)
     {
-        layout.spacing = 4;
-        AutoHoriLayoutGroup header = this.BeginHoriGroup(pSpacing: 4, pAlignment: TextAnchor.MiddleCenter);
-        SimpleText hint = Instantiate(SimpleText.Prefab);
-        hint.Setup(LM.Get("culture_pair_hint"), TextAnchor.MiddleLeft, new Vector2(130, 16));
-        hint.background.enabled = false;
-        header.AddChild(hint.gameObject);
-        SimpleButton insertAllCulture = Instantiate(SimpleButton.Prefab);
-        insertAllCulture.Setup(InsertAllCulture, SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"),
-            LM.Get("insert_all_culture"), new Vector2(45, 16));
-        insertAllCulture.Button.OnHover(() => Tooltip.show(insertAllCulture.gameObject, "normal", new TooltipData
-        {
-            tip_name = "insert_all_culture",
-            tip_description = "insert_all_culture_description"
-        }));
-        insertAllCulture.Button.OnHoverOut(Tooltip.hideTooltip);
-        header.AddChild(insertAllCulture.gameObject);
-        AddChild(header.gameObject);
-
-        _palette = this.BeginGridGroup(6, GridLayoutGroup.Constraint.FixedColumnCount, pCellSize: CellSize,
-            pSpacing: new Vector2(2, 2));
-        AddChild(_palette.gameObject);
-
-        _searchInput = Instantiate(TextInput.Prefab);
-        _searchInput.Setup(LM.Get("input_species"), StartSearch);
-        _searchInput.SetSize(new Vector2(180, 18));
-        AddChild(_searchInput.gameObject);
+        _pendingCulture = culture ?? "";
+        ScrollWindow.showWindow(nameof(CultureSpeciesPairWindow));
     }
 
-    public override void OnFirstEnable()
+    protected override void OnOpen()
     {
-        base.OnFirstEnable();
-        foreach (string culture in ConfigData.currentExistCulture.OrderBy(c => c.GetCultureTranslate()))
-        {
-            string key = culture;
-            AutoVertLayoutGroup cell = _palette.BeginVertGroup(pSize: CellSize, pSpacing: 0,
-                pAlignment: TextAnchor.UpperCenter);
-            AdvancedButton button = cell.AddButtonIntoVertLayout("culture_" + key, "", () => SetCulture(key),
-                CultureIcons.Get(key), size: new Vector2(18, 18));
-            button.Background.enabled = false;
-            cell.AddTextIntoVertLayout(key.GetCultureTranslate(), true, TextAnchor.MiddleCenter, new Vector2(30, 10));
-            _palette.AddChild(cell.gameObject);
-        }
+        _culture = _pendingCulture;
+        _pendingCulture = "";
+        _selected = _search = "";
     }
 
-    public override void OnNormalEnable()
+    protected override void DrawRail() => CultureNav.Draw(Shell, _culture, CultureNav.Species);
+
+    private static string CultureOf(string species) => ConfigData.speciesCulturePair.TryGetValue(species, out string culture) ? culture ?? "" : "";
+
+    private void Select(string species)
     {
-        base.OnNormalEnable();
-        _selectedSpecies = "";
+        _selected = _selected == species ? "" : species;
         Refresh();
     }
 
-    private void StartSearch(string input)
+    protected override void DrawPage(Pane page)
     {
-        _search = input == LM.Get("input_species") ? "" : input ?? "";
-        Refresh();
-    }
-
-    private void SelectSpecies(string species)
-    {
-        _selectedSpecies = _selectedSpecies == species ? "" : species;
-        if (!string.IsNullOrEmpty(_selectedSpecies))
-            WorldTip.showNow("speciesSelected", true, "top", 3f, Highlight);
-        Refresh();
-    }
-
-    private void SetCulture(string cultureName)
-    {
-        if (string.IsNullOrEmpty(_selectedSpecies))
+        page.Search(0f, 0f, 260f, _search, LM.Get("culture_pair_search"), text =>
         {
-            WorldTip.showNow("please_select_species_first", true, "top", 3f, Highlight);
+            _search = text;
+            Refresh();
+        });
+        float button = Pane.TextWidth(LM.Get("insert_all_culture"), 15f) + 60f;
+        page.Button(LM.Get("insert_all_culture"), page.W - button, 0f, button, 30f, InsertAllCulture, true, true, LM.Get("insert_all_culture"),
+            LM.Get("insert_all_culture_description"), 15f);
+
+        const float top = 38f;
+        float left = Mathf.Round(page.W * 0.56f);
+        List<ActorAsset> species = ConfigData.AllCivSpecies.Where(asset => _search == "" || asset.id.Contains(_search) ||
+            asset.getLocalizedName().IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        DrawSpecies(page.Card(0f, top, left, page.H - top, LM.Get("culture_pair_species"), "people", species.Count.ToString()), species);
+        float x = left + 8f;
+        ActorAsset chosen = string.IsNullOrEmpty(_selected) ? null : AssetManager.actor_library.get(_selected);
+        DrawCultures(page.Card(x, top, page.W - x, page.H - top,
+            chosen == null ? LM.Get("culture_pair_pick") : string.Format(LM.Get("culture_pair_give"), chosen.getLocalizedName()),
+            chosen == null ? ShellArt.Icon("open_book") : chosen.getSpriteIcon(), null, chosen != null), chosen);
+    }
+
+    private void DrawSpecies(Pane card, List<ActorAsset> species)
+    {
+        if (species.Count == 0)
+        {
+            card.Empty("people", LM.Get("label_none"));
             return;
         }
-        ConfigData.speciesCulturePair[_selectedSpecies] = cultureName;
+        const int columns = 3;
+        const float tall = 60f, gap = 6f;
+        int rows = (species.Count + columns - 1) / columns;
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, rows * (tall + gap) - gap, "species:list");
+        float width = (list.W - gap * (columns - 1)) / columns;
+        for (int i = 0; i < species.Count; i++)
+        {
+            ActorAsset asset = species[i];
+            string culture = CultureOf(asset.id);
+            bool known = !string.IsNullOrEmpty(culture), on = asset.id == _selected;
+            Pane cell = list.Cell(i % columns * (width + gap), i / columns * (tall + gap), width, tall, on);
+            cell.Picture(asset.getSpriteIcon(), 8f, 12f, 36f, 36f);
+            cell.Text(asset.getLocalizedName(), 52f, 8f, width - 94f, 22f, on ? ShellColors.Gold : ShellColors.Text);
+            cell.Text(known ? culture.GetCultureTranslate() : LM.Get("culture_pair_unset"), 52f, 31f, width - 94f, 20f, known ? ShellColors.Muted : ShellColors.Orange, 14f);
+            if (known) cell.Picture(CultureIcons.Get(culture), width - 38f, 14f, 32f, 32f);
+            cell.Hit(0f, 0f, width, tall, () => Select(asset.id));
+        }
+    }
+
+    private void DrawCultures(Pane card, ActorAsset chosen)
+    {
+        string now = chosen == null ? "" : CultureOf(chosen.id);
+        List<string> cultures = ConfigData.currentExistCulture.OrderBy(culture => culture.GetCultureTranslate(), StringComparer.Ordinal).ToList();
+        const int columns = 4;
+        const float tall = 88f, gap = 6f;
+        int rows = (cultures.Count + columns - 1) / columns;
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, rows * (tall + gap) - gap, "species:cultures");
+        float width = (list.W - gap * (columns - 1)) / columns;
+        for (int i = 0; i < cultures.Count; i++)
+        {
+            string culture = cultures[i];
+            list.Tile(i % columns * (width + gap), i / columns * (tall + gap), width, tall, CultureIcons.Get(culture), culture.GetCultureTranslate(), null, null,
+                culture == now, true, () => SetCulture(culture), chosen == null ? LM.Get("culture_pair_pick") : null, 44f);
+        }
+    }
+
+    private void SetCulture(string culture)
+    {
+        if (string.IsNullOrEmpty(_selected))
+        {
+            WorldTip.showNow("please_select_species_first", true, "top", 3f, "#F3961F");
+            return;
+        }
+        ConfigData.speciesCulturePair[_selected] = culture;
         SavePairs();
-        WorldTip.showNow("set_culture_complete", true, "top", 3f, Highlight);
-        _selectedSpecies = "";
+        WorldTip.showNow("set_culture_complete", true, "top", 3f, "#F3961F");
         Refresh();
     }
 
@@ -138,50 +150,5 @@ public class CultureSpeciesPairWindow : AutoLayoutWindow<CultureSpeciesPairWindo
             if (!OnomasticsRule.ALL_CULTURE_RULE.ContainsKey(cultureName)) continue;
             CulturePatch.insertCultureTemplate(culture, cultureName);
         }
-    }
-
-    private void Refresh()
-    {
-        foreach (GameObject row in _rows)
-        {
-            row.SetActive(false);
-            Destroy(row);
-        }
-        _rows.Clear();
-        IEnumerable<ActorAsset> species = ConfigData.AllCivSpecies;
-        if (!string.IsNullOrWhiteSpace(_search))
-            species = species.Where(a => a.id.Contains(_search) || a.getLocalizedName().Contains(_search));
-        foreach (ActorAsset civSpecies in species) AddRow(civSpecies);
-    }
-
-    // 一行：种族图标 种族名 → 文化图标 文化名；整行点哪里都是选中该种族
-    private void AddRow(ActorAsset civSpecies)
-    {
-        string id = civSpecies.id;
-        bool selected = id == _selectedSpecies;
-        string culture = ConfigData.speciesCulturePair.TryGetValue(id, out string c) ? c : "";
-        AutoHoriLayoutGroup row = this.BeginHoriGroup(pSpacing: 3, pAlignment: TextAnchor.MiddleLeft);
-
-        AdvancedButton speciesIcon = row.AddButtonIntoHoriLayout("species_" + id, "", () => SelectSpecies(id),
-            civSpecies.getSpriteIcon(), size: new Vector2(15, 15));
-        speciesIcon.Background.enabled = false;
-        AdvancedButton speciesName = row.AddButtonIntoHoriLayout("species_name_" + id,
-            (selected ? "▶ " : "") + civSpecies.getLocalizedName(), () => SelectSpecies(id), size: new Vector2(55, 15),
-            hideBackground: true);
-        speciesName.Text.color = selected ? Toolbox.makeColor(Highlight) : Color.white;
-        speciesName.Text.alignment = TextAnchor.MiddleLeft;
-
-        row.AddTextIntoHoriLayout("→", true, TextAnchor.MiddleCenter, new Vector2(12, 15));
-        AdvancedButton cultureIcon = row.AddButtonIntoHoriLayout("species_culture_icon_" + id, "",
-            () => SelectSpecies(id), CultureIcons.Get(culture), size: new Vector2(15, 15));
-        cultureIcon.Background.enabled = false;
-        AdvancedButton cultureName = row.AddButtonIntoHoriLayout("species_culture_" + id,
-            string.IsNullOrEmpty(culture) ? LM.Get("culture_pair_unset") : culture.GetCultureTranslate(),
-            () => SelectSpecies(id), size: new Vector2(60, 15), hideBackground: true);
-        cultureName.Text.color = selected ? Toolbox.makeColor(Highlight) : new Color(0.85f, 0.85f, 0.85f);
-        cultureName.Text.alignment = TextAnchor.MiddleLeft;
-
-        AddChild(row.gameObject);
-        _rows.Add(row.gameObject);
     }
 }

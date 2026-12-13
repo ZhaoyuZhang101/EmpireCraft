@@ -1313,7 +1313,7 @@ public static class CorpsMapRenderer
         if (war != null) { WarInfoWindow.Open(war, WarInfoWindow.Page.Fronts); return true; }
         Empire empire = kingdom.GetEmpire();
         if (empire?.CoreKingdom != null && !empire.isRekt()) EmpireWindow.OpenMilitary(empire, corps, city);
-        else KingdomMilitaryWindow.Open(kingdom, corps, city);
+        else KingdomOverviewWindow.OpenMilitary(kingdom, corps, city);
         return true;
     }
 

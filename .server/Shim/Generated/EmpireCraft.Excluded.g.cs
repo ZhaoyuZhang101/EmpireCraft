@@ -16,6 +16,7 @@ namespace EmpireCraft.Scripts.Diagnostics
     public static partial class EmpireCraftUpdateService
     {
         public const global::System.String CoreManifestName = "EmpireCraftCore_win-x64.json";
+        public const global::System.String GitHubManifestEndpoint = "https://github.com/ZhaoyuZhang101/EmpireCraft/releases/latest/download/latest.json";
         public const global::System.String InstallResultFileName = "install-result.json";
         public const global::System.String InstallStateFileName = "install-state.json";
         public const global::System.Int32 MaximumArchiveEntries = (global::System.Int32)(20000);
@@ -54,6 +55,16 @@ namespace EmpireCraft.Scripts.Diagnostics
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Ensure() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.Diagnostics.FramePhaseProbe::Ensure"); }
         public FramePhaseProbe() { }
+    }
+    public static partial class MemoryLedger
+    {
+        public const global::System.Single FirstDelaySeconds = 120f;
+        public const global::System.Single IntervalSeconds = 600f;
+        public const global::System.Int32 MaxDepth = (global::System.Int32)(8);
+        public const global::System.Int32 SampleLimit = (global::System.Int32)(2048);
+        public const global::System.Int32 TopCount = (global::System.Int32)(30);
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Tick() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.Diagnostics.MemoryLedger::Tick"); }
     }
     public static partial class NativeBenchmarkSnapshot
     {
@@ -155,6 +166,8 @@ namespace EmpireCraft.Scripts.UI
         public const global::System.String ZHOU_GROUP = "zhou_era_group";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Init() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.MainTab::Init"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void ShowDebugButtons(global::System.Boolean show) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.MainTab::ShowDebugButtons"); }
     }
 }
 namespace EmpireCraft.Scripts.UI.Components
@@ -202,6 +215,8 @@ namespace EmpireCraft.Scripts.UI.Components
     {
         public const global::System.Double BuildBudgetMs = 3d;
         public const global::System.Int32 ChunkTiles = (global::System.Int32)(64);
+        public const global::System.Double FastFrameMs = 25d;
+        public const global::System.Double MinBudgetMs = 1d;
         public const global::System.Int32 SweepPerFrame = (global::System.Int32)(256);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void MarkCity(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.CityPlanOverlay::MarkCity"); }
@@ -267,11 +282,13 @@ namespace EmpireCraft.Scripts.UI.Components
     }
     public static partial class EmperorMarkerRenderer
     {
+        public const global::System.Single BadgeInset = 0.13f;
         public const global::System.Single CrownRefresh = 2f;
         public const global::System.String DefaultCrown = "ui/icons/emperor/marker";
         public const global::System.Single Gap = 2f;
         public const global::System.Single HoverScale = 1.3f;
         public const global::System.Single Lift = 31f;
+        public const global::System.String ModernRing = "ui/icons/emperor/marker_modern";
         public const global::System.String Plain = "#D8D2B8";
         public const global::System.String PopeCrown = "ui/icons/emperor/marker_pope";
         public const global::System.String PopeTooltipType = "empirecraft_pope_marker";
@@ -348,6 +365,7 @@ namespace EmpireCraft.Scripts.UI.Components
     }
     public partial class SimpleWindowTab : global::NeoModLoader.General.UI.Prefabs.APrefab<global::EmpireCraft.Scripts.UI.Components.SimpleWindowTab>
     {
+        public global::WindowMetaTab _tab { get; set; }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Forget(global::ScrollWindow window) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.SimpleWindowTab::Forget"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -411,6 +429,33 @@ namespace EmpireCraft.Scripts.UI.Components
         public global::System.Boolean wrap_english_name;
         public TerritoryLabelStyle() { }
     }
+    public static partial class TitleAffinityOverlay
+    {
+        public const global::System.Single Below = 26f;
+        public const global::System.Single Refresh = 1f;
+        public const global::System.Single Rest = 0.5f;
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void EnsureHost() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TitleAffinityOverlay::EnsureHost"); }
+    }
+    public partial class TraitButtonInset : global::UnityEngine.MonoBehaviour
+    {
+        public const global::System.String LayerName = "EcTraitInset";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Attach(global::UnityEngine.Transform grid) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TraitButtonInset::Attach"); }
+        public TraitButtonInset() { }
+    }
+    public static partial class TraitTooltipRow
+    {
+        public const global::System.Single Cell = 14f;
+        public const global::System.Int32 MaxTraits = (global::System.Int32)(21);
+        public const global::System.String RowName = "EcTraitRow";
+        public const global::System.String VanillaWell = "EcWell";
+        public const global::System.Single Width = 104f;
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void InsetVanillaIcons(global::Tooltip tooltip) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TraitTooltipRow::InsetVanillaIcons"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Show(global::Tooltip tooltip, global::System.Collections.Generic.IEnumerable<global::System.String> traitIds) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TraitTooltipRow::Show"); }
+    }
     public static partial class UIHelper
     {
         public const global::System.Single AvatarRefHeight = 16f;
@@ -420,13 +465,13 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Single FactionPieSize = 104f;
         public const global::System.Int32 FactionRatioStep = (global::System.Int32)(5);
         public const global::System.Single FactionTileHeight = 36f;
-        public const global::System.Single PageColumnWidth = 152f;
+        public const global::System.Single PageColumnWidth = 207f;
         public const global::System.Single PageGap = 4f;
-        public const global::System.Single PageMainWidth = 308f;
+        public const global::System.Single PageMainWidth = 418f;
         public const global::System.Single RailInset = 138f;
         public const global::System.Single RailRowHeight = 11f;
         public const global::System.Single RailWidth = 128f;
-        public const global::System.Single WidePanelWidth = 440f;
+        public const global::System.Single WidePanelWidth = 550f;
         public const global::System.Single WideWindowTopMargin = 12f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static global::UnityEngine.RectTransform CreateHorizontalLayoutContainer(global::System.String name, global::UnityEngine.Vector2 size) { return global::EmpireCraft.Server.Shim.Miss<global::UnityEngine.RectTransform>("EmpireCraft.Scripts.UI.Components.UIHelper::CreateHorizontalLayoutContainer"); }
@@ -441,6 +486,7 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.String Edge = "#14160F";
         public const global::System.String Gold = "#F3C34A";
         public const global::System.String Green = "#65D66E";
+        public const global::System.Single InlineTraitTile = 12f;
         public const global::System.String InsetBack = "#1D2019";
         public const global::System.String InsetDark = "#0B0C08";
         public const global::System.String InsetLight = "#4A5040";
@@ -452,20 +498,8 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.String StripeRow = "#262A21";
         public const global::System.String TagBack = "#22261F";
         public const global::System.String TrackBack = "#11130D";
+        public const global::System.Single TraitButtonSize = 28f;
         public const global::System.String Value = "#F2EEE2";
-    }
-    public static partial class TitleAffinityOverlay
-    {
-        public const global::System.Single Below = 26f;
-        public const global::System.Single Refresh = 1f;
-        public const global::System.Single Rest = 0.5f;
-        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static void EnsureHost() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TitleAffinityOverlay::EnsureHost"); }
-    }
-    public partial class WideScrollWindow<T> : global::NeoModLoader.api.AbstractWideWindow<T> where T : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<T>
-    {
-        public const global::System.Single PageWidth = 308f;
-        public WideScrollWindow() { }
     }
     public static partial class WildernessOverlay
     {
@@ -528,22 +562,61 @@ namespace EmpireCraft.Scripts.UI.Components
         public static void Hide(global::System.Boolean release = true) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.ZoneFlipOverlay::Hide"); }
     }
 }
+namespace EmpireCraft.Scripts.UI.Guide
+{
+    public static partial class GuideCard
+    {
+        public const global::System.Single PollSeconds = 0.3f;
+        public const global::System.Single TipPixels = 340f;
+        public const global::System.Single TipWidth = 170f;
+        public const global::System.Single Width = 300f;
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Tick() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Guide.GuideCard::Tick"); }
+    }
+}
+namespace EmpireCraft.Scripts.UI.Shell
+{
+    public static partial class ShellColors
+    {
+        public static global::UnityEngine.Color32 Cell;
+        public static global::UnityEngine.Color32 CellEdge;
+        public static global::UnityEngine.Color32 Edge;
+        public static global::UnityEngine.Color32 Gold;
+        public static global::UnityEngine.Color32 RingOn;
+        public static global::UnityEngine.Color32 Rule;
+        public static global::UnityEngine.Color32 Trim;
+    }
+    public partial class ShellWindow<T> : global::NeoModLoader.api.AbstractWideWindow<T> where T : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<T>
+    {
+        public ShellWindow() { }
+    }
+}
 namespace EmpireCraft.Scripts.UI.Windows
 {
-    public partial class CityNameHistoryWindow : global::NeoModLoader.General.UI.Window.AutoLayoutWindow<global::EmpireCraft.Scripts.UI.Windows.CityNameHistoryWindow>
+    public partial class CityOverviewWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.CityOverviewWindow>
     {
-        public CityNameHistoryWindow() { }
+        public const global::System.String Build = "build";
+        public const global::System.String Fiscal = "fiscal";
+        public const global::System.String Industry = "industry";
+        public const global::System.String Land = "land";
+        public const global::System.String Names = "names";
+        public const global::System.String Overview = "overview";
+        public const global::System.String People = "people";
+        public const global::System.String Villages = "villages";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Open(global::City city, global::System.String page = null, global::System.Int32 tab = (global::System.Int32)(0)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CityOverviewWindow::Open"); }
+        public CityOverviewWindow() { }
     }
     public static partial class CityPlanScreen
     {
-        public const global::System.Single CellWidth = 146f;
+        public const global::System.Single BodyHeight = 804f;
         public const global::System.Single ClickSlop = 6f;
         public const global::System.Single ConfirmSeconds = 5f;
         public const global::System.Int32 FlagAllowed = (global::System.Int32)(8);
         public const global::System.Int32 FlagEditable = (global::System.Int32)(1);
         public const global::System.Int32 FlagOwn = (global::System.Int32)(4);
         public const global::System.Int32 FlagTown = (global::System.Int32)(2);
-        public const global::System.Single HeaderHeight = 46f;
+        public const global::System.Single HeaderHeight = 52f;
         public const global::System.Single Margin = 10f;
         public const global::System.Single MessageSeconds = 6f;
         public const global::System.Single PanelSeconds = 1f;
@@ -555,131 +628,137 @@ namespace EmpireCraft.Scripts.UI.Windows
         public const global::System.Single SideWidth = 320f;
         public const global::System.Single StatusHeight = 30f;
         public const global::System.Single StrokeRenderSeconds = 0.3f;
+        public const global::System.Single ToolWidth = 230f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CityPlanScreen::Open"); }
     }
-    public partial class CityStyleWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.CityStyleWindow>
+    public static partial class CityStyleWindow
     {
-        public const global::System.Single CardWidth = 218f;
-        public const global::System.Int32 PerRow = (global::System.Int32)(5);
-        public const global::System.Single RowWidth = 206f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CityStyleWindow::Open"); }
-        public CityStyleWindow() { }
     }
-    public partial class CompanyWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.CompanyWindow>
+    public partial class CompanyWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.CompanyWindow>
     {
-        public const global::System.Single CityMapHeight = 180f;
-        public const global::System.Int32 CityMapLabels = (global::System.Int32)(12);
-        public const global::System.Int32 CityMapLabelsNear = (global::System.Int32)(24);
-        public const global::System.Int32 CityMapSteps = (global::System.Int32)(5);
-        public const global::System.Single CityMapWidth = 296f;
-        public const global::System.String Rest = "#5D6450";
+        public const global::System.Int32 DirectoryPageSize = (global::System.Int32)(20);
+        public const global::System.Int32 RealmPageSize = (global::System.Int32)(12);
+        public const global::System.Int32 StockPageSize = (global::System.Int32)(8);
+        public const global::System.Int32 TradePageSize = (global::System.Int32)(8);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void OpenCity(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CompanyWindow::OpenCity"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void OpenRealm(global::Kingdom kingdom, global::System.Int32 page = (global::System.Int32)(4)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CompanyWindow::OpenRealm"); }
         public CompanyWindow() { }
     }
-    public partial class CultureInfoWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.CultureInfoWindow>
+    public partial class CultureInfoWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.CultureInfoWindow>
     {
-        public const global::System.Single GraphHeight = 220f;
-        public const global::System.Single PanelWidth = 440f;
+        public const global::System.Int32 RealmsPerPage = (global::System.Int32)(5);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::System.String culture) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.CultureInfoWindow::Open"); }
         public CultureInfoWindow() { }
     }
-    public partial class EmpireCoreWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.EmpireCoreWindow>
+    public partial class EmpireCoreWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.EmpireCoreWindow>
     {
-        public const global::System.Single ContentWidth = 308f;
-        public const global::System.Int32 HistoryPageSize = (global::System.Int32)(12);
+        public const global::System.String Colors = "colors";
+        public const global::System.String Culture = "culture";
+        public const global::System.String Dynasties = "dynasties";
+        public const global::System.String Overview = "overview";
+        public const global::System.Int32 RulersPerPage = (global::System.Int32)(14);
+        public const global::System.String Tianxia = "tianxia";
         public EmpireCoreWindow() { }
     }
     public partial class EmpireWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.EmpireWindow>
     {
+        public const global::System.String Affairs = "affairs_page";
+        public const global::System.String Annals = "past_emperors";
+        public const global::System.String Claims = "kcl_page";
         public const global::System.Single FinanceRefreshSeconds = 3f;
-        public const global::System.Int32 GentryRows = (global::System.Int32)(30);
-        public const global::System.Single HalfWidth = 152f;
-        public const global::System.Int32 LineageColumns = (global::System.Int32)(3);
-        public const global::System.Int32 LineagePageSize = (global::System.Int32)(12);
-        public const global::System.Single LineageTileHeight = 36f;
-        public const global::System.Single MainWidth = 308f;
-        public const global::System.Single RailInset = 138f;
-        public const global::System.Single RailRowHeight = 11f;
-        public const global::System.Single RailWidth = 128f;
-        public const global::System.Int32 RaiseSeats = (global::System.Int32)(5);
-        public const global::System.String RepublicGroupKey = "\u0001republic";
+        public const global::System.Single MainWidth = 474f;
+        public const global::System.String Members = "empire_members";
+        public const global::System.String Military = "empire_military";
+        public const global::System.String Overview = "empire_controlled_kingdoms";
+        public const global::System.String Schemes = "scheme_page";
         public EmpireWindow() { }
     }
-    public partial class IdeologyInfoWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.IdeologyInfoWindow>
+    public partial class FiefWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.FiefWindow>
     {
-        public const global::System.Single ChipHeight = 12f;
-        public const global::System.Single Gap = 4f;
-        public const global::System.Single PanelWidth = 440f;
+        public const global::System.String FiefPage = "fief";
+        public const global::System.String PastPage = "past";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Open(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.FiefWindow::Open"); }
+        public FiefWindow() { }
+    }
+    public partial class IdeologyInfoWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.IdeologyInfoWindow>
+    {
+        public const global::System.Single Gap = 8f;
+        public const global::System.Int32 Overview = (global::System.Int32)(0);
+        public const global::System.Int32 Parties = (global::System.Int32)(1);
+        public const global::System.Int32 Town = (global::System.Int32)(3);
+        public const global::System.Int32 Tree = (global::System.Int32)(2);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::City city) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.IdeologyInfoWindow::Open"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::EmpireCraft.Scripts.GeneralSystems.PartyIdeology ideology) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.IdeologyInfoWindow::Open"); }
         public IdeologyInfoWindow() { }
     }
-    public partial class InstitutionWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.InstitutionWindow>
+    public partial class InstitutionWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.InstitutionWindow>
     {
-        public const global::System.Single CardGap = 4f;
-        public const global::System.Single CardHeaderHeight = 12f;
-        public const global::System.Single CardLineHeight = 11f;
-        public const global::System.Single CardSpacing = 2f;
-        public const global::System.Single ChipHeight = 12f;
-        public const global::System.Single GraphHeight = 220f;
-        public const global::System.Single PanelWidth = 308f;
+        public const global::System.String Economy = "economy";
+        public const global::System.String Mood = "mood";
+        public const global::System.String Ranks = "ranks";
+        public const global::System.Single Side = 252f;
+        public const global::System.String Street = "street";
+        public const global::System.Single Top = 38f;
+        public const global::System.String Tree = "tree";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.InstitutionWindow::Open"); }
         public InstitutionWindow() { }
     }
-    public partial class KingdomAffairsWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomAffairsWindow>
+    public partial class KingdomOverviewWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomOverviewWindow>
     {
-        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static void Open(global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.KingdomAffairsWindow::Open"); }
-        public KingdomAffairsWindow() { }
-    }
-    public partial class KingdomLawWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomLawWindow>
-    {
-        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static void Open(global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.KingdomLawWindow::Open"); }
-        public KingdomLawWindow() { }
-    }
-    public partial class KingdomMilitaryWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomMilitaryWindow>
-    {
-        public const global::System.Single HalfWidth = 152f;
-        public const global::System.Single MainWidth = 308f;
-        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static void Open(global::Kingdom kingdom, global::System.Collections.Generic.IEnumerable<global::System.Int64> focusCorps = null, global::System.Int64 focusCity = -1L) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.KingdomMilitaryWindow::Open"); }
-        public KingdomMilitaryWindow() { }
-    }
-    public partial class KingdomOverviewWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomOverviewWindow>
-    {
-        public const global::System.Single HalfWidth = 152f;
+        public const global::System.String Affairs = "affairs_page";
+        public const global::System.String Annals = "annals_title";
+        public const global::System.String Claims = "kcl_page";
+        public const global::System.String Court = "empire_page_bureau";
+        public const global::System.String Law = "kov_open_law";
+        public const global::System.String Military = "kingdom_military";
+        public const global::System.Single PageWidth = 474f;
+        public const global::System.String Scales = "empire_decision_scale";
+        public const global::System.String Schemes = "scheme_page";
+        public const global::System.String Summary = "realm_summary";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.KingdomOverviewWindow::Open"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Open(global::Kingdom kingdom, global::System.String page) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.KingdomOverviewWindow::Open"); }
         public KingdomOverviewWindow() { }
     }
-    public partial class KingdomTitleWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomTitleWindow>
+    public partial class KingdomTitleWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.KingdomTitleWindow>
     {
-        public const global::System.Single ContentWidth = 308f;
+        public const global::System.String Affinity = "affinity";
+        public const global::System.String Cities = "cities";
+        public const global::System.Int32 CitiesPerPage = (global::System.Int32)(12);
+        public const global::System.String Colors = "colors";
+        public const global::System.String Culture = "culture";
+        public const global::System.Int32 CultureRows = (global::System.Int32)(9);
+        public const global::System.Int32 HistoryPerPage = (global::System.Int32)(5);
+        public const global::System.String Names = "names";
+        public const global::System.String Overview = "overview";
         public KingdomTitleWindow() { }
     }
-    public partial class MarketWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.MarketWindow>
+    public partial class MarketWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.MarketWindow>
     {
-        public const global::System.Single HalfWidth = 152f;
-        public const global::System.Int32 MemberPageSize = (global::System.Int32)(30);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::Kingdom kingdom, global::System.Boolean country = true) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.MarketWindow::Open"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void OpenGood(global::Kingdom kingdom, global::System.String good) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.MarketWindow::OpenGood"); }
         public MarketWindow() { }
     }
-    public partial class ModSettingsWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.ModSettingsWindow>
+    public partial class ModSettingsWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.ModSettingsWindow>
     {
         public const global::System.String ConfigGroup = "Default";
+        public const global::System.String DisplayCategory = "mod_settings_cat_display";
+        public const global::System.String HomeCategory = "mod_settings_cat_home";
+        public const global::System.Single RowGap = 5f;
+        public const global::System.Single RowHeight = 50f;
         public const global::System.String TerminalCategory = "mod_settings_cat_terminal";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static global::System.Boolean Open() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("EmpireCraft.Scripts.UI.Windows.ModSettingsWindow::Open"); }
@@ -691,23 +770,23 @@ namespace EmpireCraft.Scripts.UI.Windows
         public static void SetText(global::System.String id, global::System.String text) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.ModSettingsWindow::SetText"); }
         public ModSettingsWindow() { }
     }
-    public partial class PureMapNoticeWindow : global::NeoModLoader.General.UI.Window.AutoLayoutWindow<global::EmpireCraft.Scripts.UI.Windows.PureMapNoticeWindow>
+    public partial class PureMapNoticeWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.PureMapNoticeWindow>
     {
         public const global::System.Single DelaySeconds = 2f;
         public const global::System.String HiddenKey = "EmpireCraft_PureMapNoticeHidden";
-        public const global::System.Single Width = 196f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void TryShow() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.PureMapNoticeWindow::TryShow"); }
         public PureMapNoticeWindow() { }
     }
-    public partial class RegimeWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.RegimeWindow>
+    public partial class RegimeWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.RegimeWindow>
     {
-        public const global::System.Single ContentWidth = 308f;
-        public const global::System.Int32 RegimesPerRow = (global::System.Int32)(7);
-        public const global::System.Single SettingWidth = 304f;
+        public const global::System.String Local = "local";
+        public const global::System.String Main = "regime";
+        public const global::System.String Naming = "naming";
+        public const global::System.Single Top = 38f;
         public RegimeWindow() { }
     }
-    public partial class ReligionInfoWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow>
+    public partial class ReligionInfoWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow>
     {
         public enum Page : global::System.Int32
         {
@@ -718,18 +797,20 @@ namespace EmpireCraft.Scripts.UI.Windows
             HolyWar = 4,
             Chronicle = 5,
         }
-        public const global::System.Single ColumnWidth = 152f;
-        public const global::System.Int32 MaxEvents = (global::System.Int32)(100);
-        public const global::System.Int32 MaxHeads = (global::System.Int32)(20);
-        public const global::System.Int32 MaxHolders = (global::System.Int32)(12);
-        public const global::System.Int32 MaxRealms = (global::System.Int32)(8);
-        public const global::System.Int32 MaxStates = (global::System.Int32)(6);
-        public const global::System.Int32 MaxSyncretismSources = (global::System.Int32)(3);
+        public const global::System.Single Gap = 8f;
+        public const global::System.Int32 LastColumn = (global::System.Int32)(3);
+        public const global::System.Int32 RecentEvents = (global::System.Int32)(6);
+        public const global::System.Int32 SeeEmpires = (global::System.Int32)(1);
+        public const global::System.Int32 SeeHeads = (global::System.Int32)(2);
+        public const global::System.Int32 SeeMain = (global::System.Int32)(0);
+        public const global::System.Int32 SeeRift = (global::System.Int32)(3);
+        public const global::System.Int32 StatesPerPage = (global::System.Int32)(5);
+        public const global::System.Int32 SyncretismSources = (global::System.Int32)(5);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::Religion religion, global::EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow.Page page = (global::EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow.Page)(0)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.ReligionInfoWindow::Open"); }
         public ReligionInfoWindow() { }
     }
-    public partial class SpecificClanWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow>
+    public partial class SpecificClanWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow>
     {
         public enum Page : global::System.Int32
         {
@@ -742,48 +823,90 @@ namespace EmpireCraft.Scripts.UI.Windows
             Biography = 6,
             Related = 7,
             Profile = 8,
+            Dynasties = 9,
+            Grudge = 10,
+            Justice = 11,
+            Land = 12,
         }
-        public const global::System.String BarTrack = "#1B1E17";
+        public const global::System.Single BelowH = 464f;
+        public const global::System.Single BelowTop = 258f;
+        public const global::System.Single BodyH = 684f;
+        public const global::System.Int32 CareerMarks = (global::System.Int32)(5);
         public const global::System.Int32 ChronicleLimit = (global::System.Int32)(120);
+        public const global::System.Single CourtH = 134f;
+        public const global::System.Int32 CourtSeats = (global::System.Int32)(3);
         public const global::System.String Dash = "—";
-        public const global::System.Int32 MaxDepthIndent = (global::System.Int32)(4);
+        public const global::System.Int32 DynastyDeeds = (global::System.Int32)(8);
+        public const global::System.Single ElbowDown = 90f;
+        public const global::System.Single Gap = 8f;
+        public const global::System.Single LadderH = 212f;
+        public const global::System.String ListSeparator = " · ";
+        public const global::System.Int32 MainChildren = (global::System.Int32)(4);
+        public const global::System.Int32 MarkRows = (global::System.Int32)(5);
+        public const global::System.Int32 MateCount = (global::System.Int32)(6);
+        public const global::System.Int32 MatterCount = (global::System.Int32)(6);
+        public const global::System.Int32 MaxDepthIndent = (global::System.Int32)(6);
+        public const global::System.Int32 MaxLine = (global::System.Int32)(60);
         public const global::System.Int32 MaxLineRows = (global::System.Int32)(60);
-        public const global::System.Int32 MaxTreeBranches = (global::System.Int32)(40);
-        public const global::System.Int32 MembersPerPage = (global::System.Int32)(20);
+        public const global::System.Int32 MaxSpouses = (global::System.Int32)(3);
+        public const global::System.Int32 MaxTreePeople = (global::System.Int32)(180);
+        public const global::System.Int32 MemberColumns = (global::System.Int32)(3);
+        public const global::System.Int32 MemberRows = (global::System.Int32)(8);
+        public const global::System.Single NodeH = 66f;
+        public const global::System.Single NodeW = 150f;
         public const global::System.Int32 NotableCount = (global::System.Int32)(6);
-        public const global::System.Int32 OverviewRows = (global::System.Int32)(5);
-        public const global::System.Int32 ProfileKinRows = (global::System.Int32)(3);
-        public const global::System.String ProfilePurple = "#C9A7E8";
-        public const global::System.Int32 ProfileTraitRows = (global::System.Int32)(3);
-        public const global::System.Single TreeHeight = 300f;
+        public const global::System.Int32 RecentDeeds = (global::System.Int32)(3);
+        public const global::System.Single RowH = 108f;
+        public const global::System.Single SpouseW = 60f;
+        public const global::System.Single Top = 38f;
+        public const global::System.Single TreeHead = 22f;
+        public const global::System.Single TreePad = 70f;
+        public const global::System.Single TrendH = 176f;
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static global::System.Collections.Generic.List<global::System.String> BadgeTraits(global::EmpireCraft.Scripts.System.PersonalClanIdentity person, global::EmpireCraft.Scripts.GeneralSystems.PersonView view) { return global::EmpireCraft.Server.Shim.Miss<global::System.Collections.Generic.List<global::System.String>>("EmpireCraft.Scripts.UI.Windows.SpecificClanWindow::BadgeTraits"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void ShowClan(global::EmpireCraft.Scripts.System.SpecificClan clan, global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page page = (global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page)(0)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.SpecificClanWindow::ShowClan"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ShowFor(global::EmpireCraft.Scripts.System.PersonalClanIdentity identity, global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page page = (global::EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.Page)(4)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.SpecificClanWindow::ShowFor"); }
         public SpecificClanWindow() { }
     }
-    public partial class TechWindow : global::NeoModLoader.api.AbstractWideWindow<global::EmpireCraft.Scripts.UI.Windows.TechWindow>
+    public partial class TechWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.TechWindow>
     {
-        public const global::System.Single DetailChrome = 36f;
-        public const global::System.Single DetailMinHeight = 96f;
-        public const global::System.Single GraphHeight = 230f;
-        public const global::System.Int32 MaterialsPerRow = (global::System.Int32)(7);
-        public const global::System.Single PanelWidth = 440f;
+        public const global::System.String MaterialPrefix = "material:";
+        public const global::System.String Materials = "materials";
         public const global::System.Single ResetConfirmSeconds = 5f;
+        public const global::System.Single Side = 264f;
+        public const global::System.String Spread = "spread";
+        public const global::System.Single Top = 38f;
+        public const global::System.String Tree = "tree";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.TechWindow::Open"); }
         public TechWindow() { }
     }
-    public partial class TerminalWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.TerminalWindow>
+    public partial class TerminalWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.TerminalWindow>
     {
-        public const global::System.Int32 MaxListed = (global::System.Int32)(60);
+        public const global::System.String Admin = "admin";
+        public const global::System.String Connect = "connect";
+        public const global::System.Single Gap = 8f;
+        public const global::System.String Lines = "lines";
+        public const global::System.Int32 PerPage = (global::System.Int32)(10);
+        public const global::System.String Seats = "seats";
+        public const global::System.Single Side = 300f;
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void RefreshIfOpen() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.TerminalWindow::RefreshIfOpen"); }
         public TerminalWindow() { }
     }
-    public partial class TianxiaWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.TianxiaWindow>
+    public partial class TianxiaWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.TianxiaWindow>
     {
-        public const global::System.Int32 MaxHistory = (global::System.Int32)(20);
-        public const global::System.Int32 MaxHouses = (global::System.Int32)(8);
-        public const global::System.Int32 MaxRailTianxia = (global::System.Int32)(16);
+        public const global::System.String All = "all";
+        public const global::System.String Cores = "cores";
+        public const global::System.String Dynasties = "dynasties";
+        public const global::System.String Empires = "empires";
+        public const global::System.String Houses = "houses";
+        public const global::System.Int32 HousesPerPage = (global::System.Int32)(18);
+        public const global::System.String Main = "main";
+        public const global::System.Int32 RowsPerPage = (global::System.Int32)(16);
+        public const global::System.String Tribute = "tribute";
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::EmpireCore core) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.TianxiaWindow::Open"); }
         public TianxiaWindow() { }
@@ -800,7 +923,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ShowTooltip(global::Tooltip tooltip, global::System.String type, global::TooltipData data) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.WarDisplay::ShowTooltip"); }
     }
-    public partial class WarInfoWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.WarInfoWindow>
+    public partial class WarInfoWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.WarInfoWindow>
     {
         public enum Page : global::System.Int32
         {
@@ -809,24 +932,26 @@ namespace EmpireCraft.Scripts.UI.Windows
             Sides = 2,
             Chronicle = 3,
             Peace = 4,
+            Settlement = 5,
+            Prices = 6,
         }
-        public const global::System.Single ColumnWidth = 152f;
-        public const global::System.Int32 MaxBattles = (global::System.Int32)(10);
-        public const global::System.Int32 MaxCorps = (global::System.Int32)(8);
-        public const global::System.Int32 MaxParties = (global::System.Int32)(10);
-        public const global::System.Int32 MaxPickCities = (global::System.Int32)(30);
-        public const global::System.Int32 MaxPickCitiesAll = (global::System.Int32)(6);
-        public const global::System.Int32 MaxTargets = (global::System.Int32)(6);
+        public const global::System.Single Gap = 8f;
+        public const global::System.Single Left = 586f;
+        public const global::System.Int32 MaxPickCities = (global::System.Int32)(40);
+        public const global::System.Int32 MaxSettleCities = (global::System.Int32)(60);
         public const global::System.Int32 MaxTipItems = (global::System.Int32)(4);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void Open(global::War war, global::EmpireCraft.Scripts.UI.Windows.WarInfoWindow.Page page = (global::EmpireCraft.Scripts.UI.Windows.WarInfoWindow.Page)(0)) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Windows.WarInfoWindow::Open"); }
         public WarInfoWindow() { }
     }
-    public partial class WorldMapWindow : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<global::EmpireCraft.Scripts.UI.Windows.WorldMapWindow>
+    public partial class WorldMapWindow : global::EmpireCraft.Scripts.UI.Shell.ShellWindow<global::EmpireCraft.Scripts.UI.Windows.WorldMapWindow>
     {
-        public const global::System.Single CardLine = 12f;
-        public const global::System.Single CardSubLine = 9f;
-        public const global::System.String MapIcon = "ui/icons/iconKingdomZones";
+        public const global::System.String Custom = "custom";
+        public const global::System.String Frames = "frames";
+        public const global::System.Single Gap = 8f;
+        public const global::System.Single ListWidth = 686f;
+        public const global::System.Int32 PerPage = (global::System.Int32)(9);
+        public const global::System.String Presets = "presets";
         public WorldMapWindow() { }
     }
 }

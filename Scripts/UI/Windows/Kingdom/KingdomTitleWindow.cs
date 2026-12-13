@@ -1,171 +1,76 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
-using EmpireCraft.Scripts.Layer;
-using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.GeneralSystems;
-using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.api;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
-using NeoModLoader.services;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows
 {
-    // 宽窗口(480×380)：法理概览、文化、名册与城市网格窄窗里挤不下
-    public class KingdomTitleWindow : AbstractWideWindow<KingdomTitleWindow>
+    // 王国法理：概况(辖地图、归属与上级、属城、沿革)、各城(改名)、亲疏、文化(各城占比、默认文化)、地名(各文化叫法)、旗色(颜色旗帜窗口)
+    public class KingdomTitleWindow : ShellWindow<KingdomTitleWindow>, IShellRealm
     {
-        private AutoVertLayoutGroup _root;
-        // 横屏骨架：左栏法理档案固定不随滚动，右侧滚动区是当前页签
-        private AutoVertLayoutGroup _rail;
-        private const float ContentWidth = UIHelper.PageMainWidth;
-        private static int GridColumns(float cell) => Mathf.Max(1, (int)((ContentWidth + 2f) / (cell + 2f)));
-        private ScrollWindow TabsWindow => GetComponent<ScrollWindow>();
-        private static readonly Color SectionColor = new Color(0.7f, 0.9f, 1f);
-        private static readonly Color CyanColor = new Color(0.35f, 0.85f, 1f);
-        private static readonly Color GreenColor = new Color(0.25f, 0.9f, 0.55f);
-        private static readonly Color GoldColor = new Color(1f, 0.78f, 0.28f);
+        private const string Overview = "overview", Cities = "cities", Affinity = "affinity", Culture = "culture", Names = "names", Colors = "colors";
+        private const int CitiesPerPage = 12, HistoryPerPage = 5, CultureRows = 9;
 
-        private enum ContentTab
-        {
-            Overview,
-            Culture,
-            NameHistory
-        }
+        private string _page = Overview;
+        private int _turn, _past;
+        private string _selectedCulture;
+        private bool _defaults, _pickingParent;
+        private long _cityId = -1L;
+
+        // 「地名」页里点了添加、还没输入名字的文化：空名字不进存档，窗口关掉前靠这个占个位置，输入了就转成正式记录
+        private HashSet<string> _manualNameHistoryCultures = new();
 
         public KingdomTitle title { get; set; }
-        public TextInput titleNameInput;
-        public TextInput provinceNameInput;
-        private AutoVertLayoutGroup _topPart;
-        private AutoVertLayoutGroup _content;
-        private ContentTab _activeTab;
-        private string _selectedCulture;
 
-        // Phase 16.6：玩家在"文化地名历史"标签页里手动点了"添加文化"按钮、但还没输入
-        // 名字的候选文化。CultureService.RecordTitleCulturalName/RecordProvinceCulturalName
-        // 对空字符串直接无视（不会写进存档），所以这些还没起名的候选文化本身没有任何
-        // 持久化记录可言——只能靠这个纯 UI 层的瞬时集合让它们在窗口关闭之前先"占个位置"，
-        // 一旦玩家真正输入了名字，就会自动转成 title_name_history/province_name_history
-        // 里的正式记录，不再需要靠这个集合撑着。跟 _selectedCulture 一样，只在切换选中
-        // 头衔（OnNormalEnable）时才重置，RefreshContent 触发的重建不会清空它。
-        private HashSet<string> _manualNameHistoryCultures = new HashSet<string>();
+        public Kingdom ShellRealm => Holder;
 
-        protected override void Init()
+        private Kingdom Holder => title?.main_kingdom != null && !title.main_kingdom.isRekt() ? title.main_kingdom : null;
+
+        private List<City> Towns => title.city_list.Where(city => city != null && !city.isRekt())
+            .OrderByDescending(city => city == title.title_capital).ThenBy(city => city.GetCityName()).ToList();
+
+        protected override void OnOpen()
         {
-            UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-            _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 3f, new RectOffset(3, 3, 3, 3));
-            _rail = UIHelper.CreateWideWindowRail(BackgroundTransform, UIHelper.RailWidth, UIHelper.RailInset);
+            _page = Overview;
+            Pick(EmpireCraftMetaTypeLibrary.selected_kingdomTitle);
+            RealmMiniMap.Invalidate();
+            ClaimTargetMap.ForgetViews();
         }
 
-        public override void OnNormalEnable()
+        private void Pick(KingdomTitle picked)
         {
-            base.OnNormalEnable();
-            UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-            title = EmpireCraftMetaTypeLibrary.selected_kingdomTitle;
-            Clear();
-            if (title == null || title.isRekt() || title.data == null) return;
+            title = picked;
+            _turn = _past = 0;
+            _cityId = -1L;
+            _pickingParent = false;
+            _manualNameHistoryCultures = new HashSet<string>();
+            if (title?.data == null || title.isRekt()) return;
+            EmpireCraftMetaTypeLibrary.selected_kingdomTitle = title;
             title.checkActive();
             title.isBeenControlled();
-            _activeTab = ContentTab.Overview;
             _selectedCulture = CultureService.GetEffectiveTitleCulture(title);
-            _manualNameHistoryCultures = new HashSet<string>();
-            InitialTabButtons();
-            ActivateTab("kingdom_title_overview_tab");
-            BuildContent();
-            StartCoroutine(UIHelper.StabilizeWideWindowScrollArea(BackgroundTransform));
         }
 
-        private void Clear()
+        private void Go(string page)
         {
-            UIHelper.ClearRail(_rail);
-            if (_topPart != null)
-            {
-                Destroy(_topPart.gameObject);
-                _topPart = null;
-            }
-            if (_content != null)
-            {
-                Destroy(_content.gameObject);
-                _content = null;
-            }
-            titleNameInput = null;
-            provinceNameInput = null;
-        }
-
-        private void BuildContent()
-        {
-            BuildIdentityCard();
-
-            _content = _root.BeginVertGroup(pSpacing: 4, pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(0, 0, 0, 6));
-            UIHelper.FixPanelWidth(_content.transform, ContentWidth);
-            _content.AddPageHeader(ContentWidth, _activeTab switch
-            {
-                ContentTab.Culture => "kingdom_title_culture_tab",
-                ContentTab.NameHistory => "kingdom_title_name_history_tab",
-                _ => "kingdom_title_overview_tab"
-            }, title.data.name);
-
-            switch (_activeTab)
-            {
-                case ContentTab.Culture:
-                    BuildCultureSection();
-                    return;
-                case ContentTab.NameHistory:
-                    BuildNameHistorySection();
-                    return;
-            }
-
-            List<Kingdom> administrations = FindCurrentAdministrations();
-            BuildCurrentRelations(administrations);
-            BuildAffinity();
-            BuildJurisdictionHistory(administrations);
-            BuildCityGrid();
-        }
-
-        private void InitialTabButtons()
-        {
-            if (TabsWindow.tabs._tabs.All(tab => tab.name != "kingdom_title_overview_tab"))
-            {
-                SimpleWindowTab overviewTab = Instantiate(SimpleWindowTab.Prefab);
-                overviewTab.Setup("kingdom_title_overview_tab", TabsWindow,
-                    action: _ => ShowTab(ContentTab.Overview),
-                    sprite: SpriteTextureLoader.getSprite("ui/iconHistory"));
-            }
-            if (TabsWindow.tabs._tabs.All(tab => tab.name != "kingdom_title_culture_tab"))
-            {
-                SimpleWindowTab cultureTab = Instantiate(SimpleWindowTab.Prefab);
-                cultureTab.Setup("kingdom_title_culture_tab", TabsWindow,
-                    action: _ => ShowTab(ContentTab.Culture),
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/iconOptions"));
-            }
-            if (TabsWindow.tabs._tabs.All(tab => tab.name != "kingdom_title_name_history_tab"))
-            {
-                SimpleWindowTab nameHistoryTab = Instantiate(SimpleWindowTab.Prefab);
-                nameHistoryTab.Setup("kingdom_title_name_history_tab", TabsWindow,
-                    action: _ => ShowTab(ContentTab.NameHistory),
-                    sprite: SpriteTextureLoader.getSprite("ui/icons/iconCulture"));
-            }
-            if (TabsWindow.tabs._tabs.All(tab => tab.name != "kingdom_title_color_tab"))
-            {
-                SimpleWindowTab colorTab = Instantiate(SimpleWindowTab.Prefab);
-                colorTab.Setup("kingdom_title_color_tab", TabsWindow,
-                    action: _ => OpenColorWindow(),
-                    sprite: SpriteTextureLoader.getSprite("TabColor"));
-            }
+            _page = page;
+            _turn = 0;
+            Refresh();
         }
 
         // 法理颜色与旗帜：原版色板任选一色、原版旗帜库切换底纹和纹章，法理图层和铭牌随之变化
-        private void OpenColorWindow()
+        internal static void OpenColors(KingdomTitle target)
         {
-            KingdomTitle target = title;
             if (target == null || target.isRekt() || target.data == null) return;
             BannerAsset Banners()
             {
@@ -188,627 +93,161 @@ namespace EmpireCraft.Scripts.UI.Windows
                 });
         }
 
-        private void ShowTab(ContentTab tab)
+        // ───────── 左栏 ─────────
+        protected override void DrawRail()
         {
-            _activeTab = tab;
-            if (tab != ContentTab.Overview && !CultureService.IsValidCulture(_selectedCulture))
-                _selectedCulture = CultureService.GetEffectiveTitleCulture(title);
-            // 切换 Tab 时视为进入新的内容区域，滚动条回到顶部符合预期，不需要保留旧位置。
-            RefreshContent(preserveScroll: false);
-        }
-
-        private void ActivateTab(string tabName)
-        {
-            WindowMetaTab tab = TabsWindow.tabs._tabs.FirstOrDefault(item => item.name == tabName);
-            if (tab == null) return;
-            TabsWindow.tabs.disableTabs();
-            TabsWindow.tabs.enableTab(tab);
-        }
-
-        // 左栏法理档案(固定不随滚动)：名号、都城、两个改名框，下面是规模与归属
-        private void BuildIdentityCard()
-        {
-            UIHelper.ClearRail(_rail);
-            if (_rail == null) return;
-            var identity = _rail.BeginRailCard("FactionFrame_dominate");
-            _topPart = identity;
-            identity.AddRailText((title.data.name ?? LM.Get("label_none")).ColorString(pColor: GoldColor), 10, 14f);
+            if (title?.data == null || title.isRekt())
+            {
+                Shell.DrawRail(new RealmShell.RailHead { Centered = true, Icon = ShellArt.Icon("title"), Nation = ShellArt.DefaultNation, Name = LM.Get("label_none") },
+                    "", Array.Empty<RailNavItem>());
+                return;
+            }
+            RailNavItem Nav(string id, string key, string icon, UnityAction open = null) => new()
+                { Id = id, Label = LM.Get(key), Icon = ShellArt.Icon(icon), Open = open ?? (() => Go(id)), Leaves = open != null };
+            Kingdom holder = Holder;
+            WesternTitles.FiefKind kind = WesternTitles.TitleKind(title, out int fiefs);
+            string facts = $"{LM.Get("kingdom_title_capital")} {title.title_capital?.GetCityName() ?? LM.Get("label_none")}\n" +
+                           $"{LM.Get("kingdom_title_zones")} {title.countZones()}";
             // 封地：西方这块法理是公爵领、周制是封国，辖下的城是伯爵领、采邑(见 WesternTitles)
-            WesternTitles.FiefKind fiefKind = WesternTitles.TitleKind(title, out int fiefCount);
-            if (fiefKind != WesternTitles.FiefKind.None)
-                identity.AddRailText(LM.Get(fiefKind == WesternTitles.FiefKind.Caiyi ? "fief_fengguo" : "fief_duchy").ColorString("#7FD8EA"), 7, 10f);
-            string capitalName = title.title_capital?.GetCityName() ?? LM.Get("label_none");
-            identity.AddRailText($"{LM.Get("kingdom_title_capital")}: {capitalName}".ColorString("#C8C2B4"), 7, 10f);
-            titleNameInput = identity.AddRailInput(LM.Get("title_name"), title.data.name, NameChange);
-            provinceNameInput = identity.AddRailInput(LM.Get("province_name"), title.data.province_name, ProvinceNameChange);
+            if (kind != WesternTitles.FiefKind.None)
+                facts = LM.Get(kind == WesternTitles.FiefKind.Caiyi ? "fief_fengguo" : "fief_duchy") + " · " +
+                        $"{LM.Get(kind == WesternTitles.FiefKind.Caiyi ? "fief_caiyi" : "fief_county").Trim()} {fiefs} / {title.city_list.Count}\n" + facts;
+            EmpireCore core = EmpireCoreManager.LawfulCoreOf(title);
+            Shell.DrawRail(new RealmShell.RailHead
+            {
+                Centered = true, Flag = holder == null ? null : KingdomFlagSystem.FlagPicture(holder) ?? KingdomFlagSystem.BadgePicture(holder),
+                Icon = holder == null ? ShellArt.Icon("title") : null, Nation = ShellArt.Nation(holder), Name = title.data.name ?? LM.Get("label_none"),
+                Line = core != null ? string.Format(LM.Get("title_under_core"), EmpireCoreManager.GetDisplayName(core)) : LM.Get("title_no_core"), Facts = facts
+            }, _page, new[]
+            {
+                Nav(Overview, "title_nav_overview", "title"), Nav(Cities, "title_nav_cities", "city"), Nav(Affinity, "title_nav_affinity", "road_connect"),
+                Nav(Culture, "title_nav_culture", "open_book"), Nav(Names, "title_nav_names", "tablet"), Nav(Colors, "title_nav_colors", "banners", () => OpenColors(title))
+            });
+        }
 
-            var stats = _rail.BeginRailCard();
-            float rowWidth = UIHelper.RailWidth - 8f;
-            int row = 0;
-            stats.AddRailRow(rowWidth, LM.Get("kingdom_title_cities"), title.city_list.Count.ToString(), "#59D9FF", row++);
-            if (fiefKind != WesternTitles.FiefKind.None)
-                stats.AddRailRow(rowWidth, LM.Get(fiefKind == WesternTitles.FiefKind.Caiyi ? "fief_caiyi" : "fief_county").Trim(),
-                    $"{fiefCount} / {title.city_list.Count}", "#E9A85B", row++);
-            stats.AddRailRow(rowWidth, LM.Get("i_population"), UIHelper.ShortCount(title.countPopulation()), "#40E68C", row++);
-            stats.AddRailRow(rowWidth, LM.Get("kingdom_title_zones"), title.countZones().ToString(), "#FFC747", row++);
+        protected override void DrawPage(Pane page)
+        {
+            if (title?.data == null || title.isRekt())
+            {
+                page.Empty("title", LM.Get("label_none"));
+                return;
+            }
             string culture = CultureService.GetEffectiveTitleCulture(title);
-            stats.AddRailRow(rowWidth, LM.Get("kingdom_title_effective_culture"),
-                CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : LM.Get("label_none"), "#F2EEE2", row++);
-            Kingdom holderKingdom = title.main_kingdom;
-            stats.AddRailRow(rowWidth, LM.Get("kingdom_title_holder"),
-                holderKingdom != null && !holderKingdom.isRekt() ? holderKingdom.GetKingdomName() : LM.Get("label_none"), "#F2EEE2", row++);
-            Kingdom controller = title.control_kingdom;
-            if (controller != null && !controller.isRekt() && controller != holderKingdom)
-                stats.AddRailRow(rowWidth, LM.Get("kingdom_title_controller"), controller.GetKingdomName(), "#FF8A7A", row++);
-        }
-
-        private static void AddInputRow(AutoVertLayoutGroup parent, string label, string value,
-            UnityEngine.Events.UnityAction<string> action, out TextInput input)
-        {
-            var row = parent.BeginHoriGroup(pSize: new Vector2(ContentWidth - 4f, 19), pSpacing: 2,
-                pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
-            var labelText = row.AddTextIntoHoriLayout(label, true, TextAnchor.MiddleRight, new Vector2(64, 15));
-            labelText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-            input = UnityEngine.Object.Instantiate(TextInput.Prefab, null);
-            input.Setup(value ?? "", action);
-            input.SetSize(new Vector2(ContentWidth - 74f, 18));
-            row.AddChild(input.gameObject);
-        }
-
-        private void BuildMetrics()
-        {
-            var metrics = _content.BeginHoriGroup(pSpacing: 3, pAlignment: TextAnchor.MiddleCenter);
-            AddMetricCard(metrics, LM.Get("kingdom_title_cities"), title.city_list.Count.ToString(), CyanColor);
-            AddMetricCard(metrics, LM.Get("i_population"), title.countPopulation().ToString(), GreenColor);
-            AddMetricCard(metrics, LM.Get("kingdom_title_zones"), title.countZones().ToString(), GoldColor);
-        }
-
-        private static void AddMetricCard(AutoHoriLayoutGroup parent, string label, string value, Color color)
-        {
-            var card = parent.BeginVertGroup(pSize: new Vector2(140, 28), pSpacing: -2,
-                pAlignment: TextAnchor.MiddleCenter);
-            card.AddTextIntoVertLayout(value.ColorString(pColor: color), true, TextAnchor.MiddleCenter,
-                new Vector2(130, 12));
-            var labelText = card.AddTextIntoVertLayout(label, true, TextAnchor.MiddleCenter,
-                new Vector2(130, 10));
-            labelText.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(140, 28));
-        }
-
-        private void BuildCultureSection()
-        {
-            AddSectionTitle(LM.Get("kingdom_title_culture"));
-            string effectiveCulture = CultureService.GetEffectiveTitleCulture(title);
-            if (!CultureService.IsValidCulture(_selectedCulture)) _selectedCulture = effectiveCulture;
-            string displayCulture = CultureService.IsValidCulture(effectiveCulture)
-                ? effectiveCulture.GetCultureTranslate()
-                : LM.Get("label_none");
-            string source = CultureService.IsInheritingEmpireCulture(title)
-                ? LM.Get("kingdom_title_inherits_empire_culture")
-                : LM.Get("kingdom_title_explicit_culture");
-            string lockState = title.data.culture_locked
-                ? LM.Get("kingdom_title_culture_locked")
-                : LM.Get("kingdom_title_culture_unlocked");
-
-            // 初始文化(见 CultureService.GetInitialTitleCulture)：可设为所选文化，或一键恢复
-            string initialCulture = CultureService.GetInitialTitleCulture(title);
-            string initialDisplay = CultureService.IsValidCulture(initialCulture)
-                ? initialCulture.GetCultureTranslate()
-                : LM.Get("label_none");
-            var card = _content.BeginVertGroup(pSize: new Vector2(ContentWidth, 92), pSpacing: 1,
-                pAlignment: TextAnchor.MiddleCenter);
-            card.AddTextIntoVertLayout($"{LM.Get("kingdom_title_effective_culture")}: {displayCulture}", true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 12));
-            card.AddTextIntoVertLayout($"{LM.Get("kingdom_title_initial_culture")}: {initialDisplay}", true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 10));
-            card.AddTextIntoVertLayout($"{source} · {lockState}", true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 10));
-            string selectedDisplay = CultureService.IsValidCulture(_selectedCulture)
-                ? _selectedCulture.GetCultureTranslate()
-                : LM.Get("label_none");
-            card.AddTextIntoVertLayout($"{LM.Get("kingdom_title_selected_culture")}: {selectedDisplay}", true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 10));
-            var actions = card.BeginHoriGroup(pSize: new Vector2(ContentWidth - 10f, 16), pSpacing: 3,
-                pAlignment: TextAnchor.MiddleCenter);
-            actions.AddButtonIntoHoriLayout("set_title_culture", LM.Get("kingdom_title_set_default_culture"),
-                SetSelectedTitleCulture, SpriteTextureLoader.getSprite("ui/changeOfficer"),
-                size: new Vector2(61, 15), showTip: false);
-            actions.AddButtonIntoHoriLayout("toggle_title_culture_lock", lockState, ToggleCultureLock,
-                SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"), size: new Vector2(61, 15), showTip: false);
-            actions.AddButtonIntoHoriLayout("clear_title_culture_override", LM.Get("kingdom_title_clear_override"),
-                ClearCultureOverride, SpriteTextureLoader.getSprite("ui/changeOfficer"),
-                size: new Vector2(61, 15), showTip: false);
-            var initialActions = card.BeginHoriGroup(pSize: new Vector2(ContentWidth - 10f, 16), pSpacing: 3,
-                pAlignment: TextAnchor.MiddleCenter);
-            initialActions.AddButtonIntoHoriLayout("set_title_initial_culture", LM.Get("kingdom_title_set_initial_culture"),
-                SetInitialCulture, SpriteTextureLoader.getSprite("ui/changeOfficer"), size: new Vector2(92, 15), showTip: false);
-            initialActions.AddButtonIntoHoriLayout("restore_title_initial_culture", LM.Get("kingdom_title_restore_initial_culture"),
-                RestoreInitialCulture, SpriteTextureLoader.getSprite("ui/icons/godpowers/restore_title_culture"),
-                size: new Vector2(92, 15), showTip: false);
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(ContentWidth, 92));
-
-            AddSectionTitle(LM.Get("kingdom_title_select_culture"));
-            AutoGridLayoutGroup palette = _content.BeginGridGroup(GridColumns(60), GridLayoutGroup.Constraint.FixedColumnCount,
-                pCellSize: new Vector2(60, 16), pSpacing: new Vector2(2, 2));
-            foreach (string culture in CultureService.CultureKeys)
+            (string, string, Color32, string) lockFact = ("lock", LM.Get(title.data.culture_locked ? "title_locked" : "title_unlocked"),
+                title.data.culture_locked ? ShellColors.Gold : ShellColors.Muted,
+                LM.Get(title.data.culture_locked ? "kingdom_title_culture_locked" : "kingdom_title_culture_unlocked"));
+            if (_page == Culture)
             {
-                string cultureKey = culture;
-                string label = culture.GetCultureTranslate();
-                if (culture == _selectedCulture) label = label.ColorString(pColor: GoldColor);
-                // 带文化图标(玩家反馈"文化图标没有适配到法理界面")
-                palette.AddButtonIntoGirdLayout($"select_culture_{culture}", label,
-                    () => SelectCulture(cultureKey), EmpireCraft.Scripts.UI.Components.CultureIcons.Get(culture),
-                    size: new Vector2(60, 16));
-            }
-
-            AddSectionTitle(LM.Get("kingdom_title_city_cultures"));
-            // 一次改全部城(玩家反馈"更改很麻烦")：占比全设为所选文化；或整城易俗(百姓、人物、城名、主流文化一并改)
-            var bulk = _content.BeginHoriGroup(pSize: new Vector2(ContentWidth - 10f, 16), pSpacing: 3,
-                pAlignment: TextAnchor.MiddleCenter);
-            bulk.AddButtonIntoHoriLayout("title_all_cities_share", LM.Get("kingdom_title_all_cities_share"),
-                SetAllCitiesShare, SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"), size: new Vector2(120, 15), showTip: false);
-            bulk.AddButtonIntoHoriLayout("title_all_cities_convert", LM.Get("kingdom_title_all_cities_convert"),
-                ConvertAllCities, SpriteTextureLoader.getSprite("ui/changeOfficer"), size: new Vector2(120, 15), showTip: false);
-            foreach (City city in title.city_list.Where(city => city != null && !city.isRekt())
-                         .OrderByDescending(city => city == title.title_capital).ThenBy(city => city.GetCityName()))
-            {
-                AddCityCultureCard(city);
-            }
-        }
-
-        private void AddCityCultureCard(City city)
-        {
-            Dictionary<string, float> shares = CultureService.GetCityCultureShares(city);
-            string mainCulture = CultureService.GetMainCulture(city);
-            string mainDisplay = CultureService.IsValidCulture(mainCulture)
-                ? mainCulture.GetCultureTranslate()
-                : LM.Get("label_none");
-            string shareText = string.Join(" · ", shares.OrderByDescending(pair => pair.Value)
-                .Select(pair => $"{pair.Key.GetCultureTranslate()} {pair.Value:0.#}%"));
-            // 卡片实际内容：标题行(12) + 改名输入行(19) + 占比汇总行(11) + 每个文化一行(16×N)
-            // + 底部"添加所选文化"按钮(15)，一共 4+N 个元素，元素之间还有 pSpacing=1 的间距，
-            // 即 (4+N-1) 段空隙——加起来正好是 60+17×N。旧公式算出来的是 54+17×N，
-            // 固定少算了 6，导致按钮和卡片背景框的下边缘对不上：背景框比实际内容矮一截，
-            // 按钮视觉上探出框外，紧接着的下一张卡片又从这个偏矮的位置起画，看起来又挤
-            // 又乱、也不对称。这里按元素实际高度重新算一遍，不再是拍脑袋的经验值。
-            float cardHeight = 60 + shares.Count * 17;
-            var card = _content.BeginVertGroup(pSize: new Vector2(ContentWidth, cardHeight), pSpacing: 1,
-                pAlignment: TextAnchor.MiddleCenter);
-            HoverMarqueeText.Attach(card.AddTextIntoVertLayout(
-                $"{city.GetCityName()} · {LM.Get("kingdom_title_main_culture")}: {mainDisplay}", true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 12)));
-            AddInputRow(card, LM.Get("kingdom_title_city_name"), city.data.name,
-                value => CityNameChange(city, value), out _);
-            HoverMarqueeText.Attach(card.AddTextIntoVertLayout(shareText, true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 11)));
-            foreach (KeyValuePair<string, float> share in shares.OrderByDescending(pair => pair.Value))
-            {
-                string cultureKey = share.Key;
-                var row = card.BeginHoriGroup(pSize: new Vector2(ContentWidth - 10f, 16), pSpacing: 2,
-                    pAlignment: TextAnchor.MiddleCenter);
-                HoverMarqueeText.Attach(row.AddTextIntoHoriLayout(
-                    $"{cultureKey.GetCultureTranslate()} {share.Value:0.#}%", true,
-                    TextAnchor.MiddleLeft, new Vector2(92, 14)));
-                row.AddButtonIntoHoriLayout($"decrease_{city.id}_{cultureKey}", "-5%",
-                    () => AdjustCityCulture(city, cultureKey, -5f), size: new Vector2(45, 14));
-                row.AddButtonIntoHoriLayout($"increase_{city.id}_{cultureKey}", "+5%",
-                    () => AdjustCityCulture(city, cultureKey, 5f), size: new Vector2(45, 14));
-                row.AddButtonIntoHoriLayout($"full_{city.id}_{cultureKey}", "100%",
-                    () => AdjustCityCulture(city, cultureKey, 100f), size: new Vector2(45, 14));
-            }
-            card.AddButtonIntoVertLayout($"add_selected_culture_{city.id}",
-                LM.Get("kingdom_title_add_selected_culture"), () => AddSelectedCulture(city),
-                SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"),
-                size: new Vector2(150, 15), showTip: false);
-            card.transform.AddStretchBackground(city == title.title_capital ? "FactionFrame_dominate" : "FactionFrame",
-                new Vector2(ContentWidth, cardHeight));
-        }
-
-        private void SelectCulture(string culture)
-        {
-            if (!CultureService.IsValidCulture(culture)) return;
-            _selectedCulture = culture;
-            RefreshContent();
-        }
-
-        private void SetSelectedTitleCulture()
-        {
-            if (!CultureService.SetTitleCulture(title, _selectedCulture, explicitCulture: true,
-                    locked: title?.data?.culture_locked == true))
-            {
-                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-                return;
-            }
-            RefreshContent();
-        }
-
-        // 把所选文化设为这块法理的初始文化(不改现在的文化)
-        private void SetInitialCulture()
-        {
-            if (!CultureService.SetInitialTitleCulture(title, _selectedCulture))
-            {
-                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-                return;
-            }
-            RefreshContent();
-        }
-
-        private void RestoreInitialCulture()
-        {
-            if (title?.data == null) return;
-            CultureService.RestoreInitialTitleCulture(title);
-            RefreshContent();
-        }
-
-        private void ToggleCultureLock()
-        {
-            if (title?.data == null) return;
-            CultureService.SetTitleCultureLock(title, !title.data.culture_locked);
-            RefreshContent();
-        }
-
-        private void ClearCultureOverride()
-        {
-            if (title?.data == null) return;
-            title.data.culture_explicit = false;
-            CultureService.RefreshCultureDependents(title);
-            RefreshContent();
-        }
-
-        private void AddSelectedCulture(City city)
-        {
-            if (!CultureService.IsValidCulture(_selectedCulture))
-            {
-                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-                return;
-            }
-            float current = CultureService.GetCultureShare(city, _selectedCulture);
-            CultureService.SetCityCultureShare(city, _selectedCulture, Math.Min(100f, current + 5f));
-            // 城市/法理的主流文化不再在这里自动切换：城市主流文化要靠城主发起决议，
-            // 法理主流文化要靠"文治"派系发起决议（见 TempFac_文化转化），这里只改占比。
-            RefreshContent();
-        }
-
-        private void SetAllCitiesShare()
-        {
-            if (!CultureService.IsValidCulture(_selectedCulture))
-            {
-                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-                return;
-            }
-            foreach (City city in title.city_list.Where(city => city != null && !city.isRekt()).ToList())
-                CultureService.SetCityCultureShare(city, _selectedCulture, 100f);
-            RefreshContent();
-        }
-
-        private void ConvertAllCities()
-        {
-            if (!CultureService.IsValidCulture(_selectedCulture))
-            {
-                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-                return;
-            }
-            foreach (City city in title.city_list.Where(city => city != null && !city.isRekt()).ToList())
-                CultureService.ForceCityCulture(city, _selectedCulture);
-            RefreshContent();
-        }
-
-        private void AdjustCityCulture(City city, string culture, float delta)
-        {
-            float current = CultureService.GetCultureShare(city, culture);
-            CultureService.SetCityCultureShare(city, culture, Math.Max(0f, Math.Min(100f, current + delta)));
-            RefreshContent();
-        }
-
-        // 第三个 Tab：按文化列出这个法理头衔/省份历史上用过的所有名字。
-        // 之前头衔名称和省份名称是两份各自独立的列表，同一个文化会拆成两条互不相干的
-        // 记录，可以只删头衔不删省份（或反过来），导致同一个文化的记录出现"一半有一半
-        // 没有"的不一致状态。用户明确指出这里应该以文化为单位：一个文化一张卡片，
-        // 头衔名称和省份名称放在同一张卡片里一起改，删除也是把这个文化的两条记录一起删掉。
-        private void BuildNameHistorySection()
-        {
-            AddSectionTitle(LM.Get("kingdom_title_name_history"));
-            _content.AddTextIntoVertLayout(LM.Get("kingdom_title_name_history_hint"), true,
-                TextAnchor.MiddleCenter, new Vector2(ContentWidth - 10f, 22));
-
-            // 头衔/省份现在生效的文化，就算还没被记录进历史，也要在列表里露面——不然
-            // 玩家永远看不到"现在这个名字属于哪个文化"，也没法从这里改名。第一次显示
-            // 就直接把当前名字写进历史，而不是只临时展示。
-            string effectiveCulture = CultureService.GetEffectiveTitleCulture(title);
-            Dictionary<string, string> titleHistory = title.data.title_name_history;
-            Dictionary<string, string> provinceHistory = title.data.province_name_history;
-            // Phase 16.6：法理范围内每个文化现在大致占多少比重，现算现用（法理本身不
-            // 持久化这份占比）。除了已经有名字记录的文化，占比明显大于零、但还没触发过
-            // "文治"改名决议的文化也应该露面——标成"未成为主流文化"，玩家可以提前给它
-            // 预设一个名字，等这个文化真的成为主流、决议实际执行的那一刻就会直接用上。
-            Dictionary<string, float> shares = CultureService.GetTitleCultureShares(title);
-
-            List<string> cultures = (titleHistory?.Keys ?? Enumerable.Empty<string>())
-                .Concat(provinceHistory?.Keys ?? Enumerable.Empty<string>())
-                .Concat(shares.Where(pair => pair.Value > 0.01f).Select(pair => pair.Key))
-                .Concat(_manualNameHistoryCultures)
-                .Where(CultureService.IsValidCulture)
-                .Distinct()
-                .ToList();
-            if (CultureService.IsValidCulture(effectiveCulture) && !cultures.Contains(effectiveCulture))
-                cultures.Add(effectiveCulture);
-            cultures = cultures
-                .OrderByDescending(culture => string.Equals(culture, effectiveCulture, StringComparison.Ordinal))
-                .ThenByDescending(culture => shares.TryGetValue(culture, out float share) ? share : 0f)
-                .ThenBy(culture => culture.GetCultureTranslate())
-                .ToList();
-
-            if (cultures.Count == 0)
-            {
-                _content.AddTextIntoVertLayout(LM.Get("label_none"), true, TextAnchor.MiddleCenter,
-                    new Vector2(100, 12));
-            }
-            else
-            {
-                foreach (string culture in cultures)
+                float down = RealmShell.Head(page, new (string, bool, UnityAction)[]
                 {
-                    bool isCurrent = string.Equals(culture, effectiveCulture, StringComparison.Ordinal);
-                    float sharePercent = shares.TryGetValue(culture, out float share) ? share : 0f;
-
-                    // 只有"现在生效的这个文化"才用头衔/省份现在的真实名字兜底并顺便记录下来；
-                    // 其它文化如果只在两份历史里的一份中有记录，另一份就留空，不能借用现在的
-                    // 真实名字冒充——那是当前文化专属的，不该串到别的文化头上。候选/手动添加
-                    // 的文化两边都留空，等玩家自己输入预设名字。
-                    string titleName =
-                        titleHistory != null && titleHistory.TryGetValue(culture, out string historicTitle)
-                            ? historicTitle
-                            : (isCurrent ? title.data.name : "");
-                    if (isCurrent && (titleHistory == null || !titleHistory.ContainsKey(culture)) &&
-                        !string.IsNullOrWhiteSpace(titleName))
-                        CultureService.RecordTitleCulturalName(title, culture, titleName);
-
-                    string provinceName = provinceHistory != null &&
-                                           provinceHistory.TryGetValue(culture, out string historicProvince)
-                        ? historicProvince
-                        : (isCurrent ? title.data.province_name : "");
-                    if (isCurrent && (provinceHistory == null || !provinceHistory.ContainsKey(culture)) &&
-                        !string.IsNullOrWhiteSpace(provinceName))
-                        CultureService.RecordProvinceCulturalName(title, culture, provinceName);
-
-                    AddNameHistoryCard(culture, titleName, provinceName, isCurrent, sharePercent);
-                }
+                    (LM.Get("title_nav_cities"), !_defaults, () => { _defaults = false; Refresh(); }), (LM.Get("title_tab_default"), _defaults, () => { _defaults = true; Refresh(); })
+                }, ("open_book", Label(culture), ShellColors.Gold, LM.Get("kingdom_title_effective_culture")), lockFact);
+                if (_defaults) DrawDefaultCulture(page, down, culture);
+                else DrawCityCultures(page, down);
+                return;
             }
-
-            // Phase 16.6：玩家也可以手动把一个到目前为止完全没出现过（占比为 0）的文化
-            // 加进这个列表，直接复用 BuildCultureSection 里选择文化用的那一套调色板网格
-            // 按钮样式——只列出还没在上面出现过的文化，点一下就临时加进列表，等玩家输入
-            // 名字后自动转成正式记录。
-            List<string> addableCultures = CultureService.CultureKeys.Where(c => !cultures.Contains(c)).ToList();
-            if (addableCultures.Count > 0)
+            float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityAction)>(),
+                ("city", string.Format(LM.Get("empire_cities_value"), title.city_list.Count), ShellColors.Text, null),
+                ("people", UIHelper.ShortCount(title.countPopulation()), ShellColors.Text, null),
+                ("open_book", Label(culture), ShellColors.Gold, LM.Get("kingdom_title_effective_culture")));
+            switch (_page)
             {
-                AddSectionTitle(LM.Get("kingdom_title_name_history_add_culture"));
-                AutoGridLayoutGroup addGrid = _content.BeginGridGroup(GridColumns(48), GridLayoutGroup.Constraint.FixedColumnCount,
-                    pCellSize: new Vector2(48, 16), pSpacing: new Vector2(2, 2));
-                foreach (string culture in addableCultures)
+                case Cities: DrawCities(page, top); break;
+                case Affinity: DrawAffinity(page, top); break;
+                case Names: DrawNames(page, top, culture); break;
+                default: DrawOverview(page, top); break;
+            }
+        }
+
+        private static string Label(string culture) => CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : LM.Get("label_none");
+
+        private static Sprite Mark(string culture) => CultureIcons.Get(culture) ?? ShellArt.Icon("open_book");
+
+        // 各文化的颜色：按文化清单的次序轮着取
+        private static readonly Color32[] CultureTones =
+        {
+            ShellColors.Hex(0x8F3428), ShellColors.Hex(0x8A7434), ShellColors.Hex(0x3F5A8F), ShellColors.Hex(0x4E7F55), ShellColors.Hex(0x7A4F86), ShellColors.Hex(0x4A7F86),
+            ShellColors.Hex(0xA0653A), ShellColors.Hex(0x66703C), ShellColors.Hex(0x7F4760), ShellColors.Hex(0x6A7078), ShellColors.Hex(0xA58B5E), ShellColors.Hex(0x35655C)
+        };
+
+        internal static Color32 CultureTone(string culture)
+        {
+            int index = 0;
+            foreach (string key in CultureService.CultureKeys)
+            {
+                if (key == culture) return CultureTones[index % CultureTones.Length];
+                index++;
+            }
+            return ShellColors.Neutral;
+        }
+
+        private static Color32 CultureText(string culture) => Color32.Lerp(CultureTone(culture), new Color32(255, 250, 235, 255), 0.45f);
+
+        // ───────── 概况 ─────────
+        private void DrawOverview(Pane page, float top)
+        {
+            const float left = 586f, upper = 412f;
+            List<Kingdom> administrations = KingdomTitleRelationResolver.FindCurrentAdministrations(title);
+            DrawMap(page.Card(0f, top, left, upper, LM.Get("title_land"), "title", LM.Get("title_map_hint")));
+            DrawBelonging(page.Card(left + 8f, top, page.W - left - 8f, upper, LM.Get("title_belong"), "imperial_seal", null, true), administrations);
+
+            float below = top + upper + 8f, lower = page.H - below;
+            List<City> towns = Towns;
+            WesternTitles.FiefKind kind = WesternTitles.TitleKind(title, out _);
+            int pages = Mathf.Max(1, (towns.Count + CitiesPerPage - 1) / CitiesPerPage);
+            _turn = Mathf.Clamp(_turn, 0, pages - 1);
+            Pane card = page.Card(0f, below, 690f, lower, LM.Get(kind switch
+            {
+                WesternTitles.FiefKind.County => "fief_title_counties",
+                WesternTitles.FiefKind.Caiyi => "fief_title_caiyi",
+                _ => "kingdom_title_cities"
+            }), "city", pages > 1 ? null : towns.Count.ToString());
+            card.Pager(card.W, -36f, _turn, pages, turn => { _turn = turn; Refresh(); });
+            float width = (card.W - 12f) / 3f, tall = (card.H - 18f) / 4f;
+            for (int i = 0; i < CitiesPerPage && _turn * CitiesPerPage + i < towns.Count; i++)
+            {
+                City city = towns[_turn * CitiesPerPage + i];
+                bool seat = city == title.title_capital;
+                Pane cell = card.Cell(i % 3 * (width + 6f), i / 3 * (tall + 6f), width, tall, seat);
+                cell.Icon("city", 8f, (tall - 28f) / 2f);
+                cell.Text(WesternTitles.FiefName(city), 42f, 0f, width - 152f, tall, seat ? ShellColors.Gold : ShellColors.Text);
+                cell.Text(UIHelper.ShortCount(city.getPopulationPeople()), width - 108f, 0f, 60f, tall, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+                if (city.kingdom != null) cell.Flag(city.kingdom, width - 42f, (tall - 24f) / 2f, 34f);
+                cell.Hit(0f, 0f, width, tall, () => MetaType.City.getAsset().selectAndInspect(city), WesternTitles.FiefName(city),
+                    (seat ? LM.Get("kingdom_title_capital") + " · " : "") + (city.kingdom?.GetKingdomName() ?? LM.Get("label_none")));
+            }
+            DrawPast(page, 698f, below, page.W - 698f, lower, administrations);
+        }
+
+        private void DrawMap(Pane card)
+        {
+            var shared = new HashSet<City>(DeJureShareSystem.SharedCities(title));
+            var tones = new Dictionary<KingdomTitle, Color32>();
+            Color32 Tone(KingdomTitle of)
+            {
+                if (!tones.TryGetValue(of, out Color32 tone))
+                    tones[of] = tone = ShellColors.Shade(ColorOf(of), of == title ? 0.95f : 0.5f);
+                return tone;
+            }
+            List<Kingdom> focus = title.city_list.Where(city => city?.kingdom != null).Select(city => city.kingdom).Distinct().ToList();
+            ShellMap.Cities(card, 0f, 0f, card.W, card.H, "title:" + title.id, focus,
+                shared.Count > 0 ? string.Format(LM.Get("title_map_shared"), shared.Count) : LM.Get("mini_map_zoom_hint"),
+                city => shared.Contains(city) ? ShellColors.Shade(Tone(title), 0.7f) : city.GetTitle() is KingdomTitle of && of.data != null ? Tone(of) : (Color32?)null,
+                city => shared.Contains(city) ? "shared" : city.GetTitle(), city => city.GetTitle() == title,
+                city => city.kingdom?.capital == city ? KingdomFlagSystem.FlagPicture(city.kingdom) : null,
+                city => $"{city.GetTitle()?.data?.name ?? LM.Get("label_none")} · {city.GetCityName()}{(shared.Contains(city) ? " · " + LM.Get("title_shared") : "")}",
+                city =>
                 {
-                    string cultureKey = culture;
-                    addGrid.AddButtonIntoGirdLayout($"add_name_history_{culture}", culture.GetCultureTranslate(),
-                        () => AddManualNameHistoryCulture(cultureKey), size: new Vector2(48, 16));
-                }
-            }
+                    if (city.GetTitle() is not KingdomTitle other || other == title) return;
+                    Pick(other);
+                    Refresh();
+                });
         }
 
-        private void AddManualNameHistoryCulture(string culture)
+        internal static Color32 ColorOf(KingdomTitle of)
         {
-            if (!CultureService.IsValidCulture(culture)) return;
-            _manualNameHistoryCultures.Add(culture);
-            RefreshContent();
-        }
-
-        private void AddNameHistoryCard(string culture, string titleName, string provinceName, bool isCurrent,
-            float sharePercent)
-        {
-            const float cardHeight = 20 + 12 + 19 + 19 + 4;
-            var card = _content.BeginVertGroup(pSize: new Vector2(ContentWidth, cardHeight), pSpacing: 1,
-                pAlignment: TextAnchor.MiddleCenter);
-
-            var header = card.BeginHoriGroup(pSize: new Vector2(ContentWidth - 4f, 18), pSpacing: 2,
-                pAlignment: TextAnchor.MiddleCenter);
-            string labelText = culture.GetCultureTranslate();
-            if (isCurrent) labelText = labelText.ColorString(pColor: GoldColor);
-            var label = header.AddTextIntoHoriLayout(labelText, true, TextAnchor.MiddleLeft,
-                new Vector2(ContentWidth - 40f, 16));
-            label.UseFixedFontSize(9, HorizontalWrapMode.Overflow);
-            header.AddButtonIntoHoriLayout($"delete_name_history_{culture}", "",
-                () => DeleteNameHistoryForCulture(culture), SpriteTextureLoader.getSprite("ui/iconRemove"),
-                size: new Vector2(18, 18), showTip: true);
-
-            // 占比只是现算现用的参考值，真正的"主流文化"判定仍然只看 GetEffectiveTitleCulture——
-            // 占比再高，只要"文治"改名决议还没实际触发，就还是"未成为主流文化"的候选状态。
-            string shareLabel = $"{LM.Get("kingdom_title_culture_share")}: {sharePercent:0.#}%";
-            if (!isCurrent)
-                shareLabel += $" · {LM.Get("kingdom_title_not_mainstream_culture").ColorString(pColor: Color.gray)}";
-            var shareText = card.AddTextIntoVertLayout(shareLabel, true, TextAnchor.MiddleCenter,
-                new Vector2(ContentWidth - 10f, 11));
-            shareText.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-
-            AddInputRow(card, LM.Get("kingdom_title_name_history_title_section"), titleName,
-                value => TitleHistoryNameChange(culture, value), out _);
-            AddInputRow(card, LM.Get("kingdom_title_name_history_province_section"), provinceName,
-                value => ProvinceHistoryNameChange(culture, value), out _);
-
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(ContentWidth, cardHeight));
-        }
-
-        private void TitleHistoryNameChange(string culture, string value)
-        {
-            if (title?.data == null || string.IsNullOrWhiteSpace(value)) return;
-            CultureService.RecordTitleCulturalName(title, culture, value);
-            // 如果改的正是头衔现在生效的那个文化对应的名字，顺便同步一下头衔当前显示的名字。
-            if (string.Equals(CultureService.GetEffectiveTitleCulture(title), culture, StringComparison.Ordinal))
-                title.data.name = value;
-            RefreshContent();
-        }
-
-        private void ProvinceHistoryNameChange(string culture, string value)
-        {
-            if (title?.data == null || string.IsNullOrWhiteSpace(value)) return;
-            CultureService.RecordProvinceCulturalName(title, culture, value);
-            if (string.Equals(CultureService.GetEffectiveTitleCulture(title), culture, StringComparison.Ordinal))
-            {
-                title.data.province_name = value;
-                title.RefreshAdministrativeDivisionNames();
-            }
-            RefreshContent();
-        }
-
-        // 一张卡片对应一个文化，头衔名称和省份名称是同一个文化在这个法理下的完整记录，
-        // 所以删除也是一起删——不再允许只删其中一个，避免同一个文化留下不完整的记录。
-        private void DeleteNameHistoryForCulture(string culture)
-        {
-            if (title?.data == null) return;
-            CultureService.RemoveTitleCulturalName(title, culture);
-            CultureService.RemoveProvinceCulturalName(title, culture);
-            _manualNameHistoryCultures.Remove(culture);
-            RefreshContent();
-        }
-
-        // 每次点击“+5%/-5%”“绑定文化”等按钮都会 Clear()+BuildContent() 整个窗口内容，
-        // 这会让承载内容的 ScrollRect 丢失当前滚动位置，表现为“每次新增/修改城市文化，
-        // 整个窗口都被重置回顶部”。这里在重建前记录滚动位置，重建后立即恢复。
-        private ScrollRect _cachedScrollRect;
-
-        // 重画后保持滚动位置(玩家反馈 2026-10-19 "改文化占比时按钮每按一次窗口就重置到最上面")：以前往父物体找滚动框，
-        // 宽窗口的滚动框在子物体里，找不到就回到顶部。改照宽窗口基类：记下内容的位置，重画后下一帧排好版再放回去
-        private int _refreshGeneration;
-
-        private void RefreshContent(bool preserveScroll = true)
-        {
-            ScrollWindow window = GetComponent<ScrollWindow>();
-            Vector3? keep = preserveScroll && window?.transform_content != null ? window.transform_content.localPosition : null;
-
-            Clear();
-            if (title == null || title.isRekt() || title.data == null) return;
-            BuildContent();
-
-            if (keep.HasValue && gameObject.activeInHierarchy) StartCoroutine(KeepScroll(++_refreshGeneration, keep.Value));
-        }
-
-        private global::System.Collections.IEnumerator KeepScroll(int generation, Vector3 keep)
-        {
-            ScrollWindow window = GetComponent<ScrollWindow>();
-            if (window?.transform_content != null) window.transform_content.localPosition = keep;
-            yield return CoroutineHelper.wait_for_next_frame;
-            if (generation != _refreshGeneration || !gameObject.activeInHierarchy || window?.transform_content == null) yield break;
-            for (int pass = 0; pass < 3; pass++) LayoutRebuilder.ForceRebuildLayoutImmediate(window.transform_content);
-            window.transform_content.localPosition = keep;
-            window.scrollRect?.StopMovement();
-        }
-
-        private ScrollRect GetOwningScrollRect()
-        {
-            if (_cachedScrollRect == null)
-                _cachedScrollRect = GetComponentInParent<ScrollRect>();
-            return _cachedScrollRect;
-        }
-
-        private static void RestoreScrollPosition(ScrollRect scrollRect, float anchoredY)
-        {
-            if (scrollRect == null || scrollRect.content == null) return;
-            // 强制立即完成布局重建，这样下面读取到的 content 高度才是重建后的真实高度，
-            // 否则用旧高度换算出来的位置在下一帧又会被 ScrollRect 自己钳制掉。
-            Canvas.ForceUpdateCanvases();
-            RectTransform viewport = scrollRect.viewport != null
-                ? scrollRect.viewport
-                : scrollRect.GetComponent<RectTransform>();
-            float viewportHeight = viewport != null ? viewport.rect.height : 0f;
-            float maxY = Mathf.Max(0f, scrollRect.content.rect.height - viewportHeight);
-            Vector2 pos = scrollRect.content.anchoredPosition;
-            pos.y = Mathf.Clamp(anchoredY, 0f, maxY);
-            scrollRect.content.anchoredPosition = pos;
-        }
-
-        private void BuildCurrentRelations(List<Kingdom> administrations)
-        {
-            AddSectionTitle(LM.Get("kingdom_title_current_relations"));
-            var grid = _content.BeginGridGroup(GridColumns(100), GridLayoutGroup.Constraint.FixedColumnCount,
-                pCellSize: new Vector2(100, 62), pSpacing: new Vector2(2, 2));
-
-            List<KingdomTitleHolderRelation> holders = ResolveCurrentHolders();
-            if (holders.Count == 0)
-            {
-                AddHolderCard(grid, null, null, true);
-            }
-            else
-            {
-                foreach (KingdomTitleHolderRelation holder in holders)
-                {
-                    AddHolderCard(grid, holder.Holder, holder.Empire, holder.Unlanded, holder.Person);
-                }
-            }
-            if (administrations.Count == 0)
-            {
-                AddKingdomCard(grid, LM.Get("kingdom_title_administration"), null,
-                    LM.Get("kingdom_title_no_administration"));
-            }
-            else
-            {
-                foreach (Kingdom administration in administrations)
-                {
-                    // 直接按这个 administration 实际的 KingdomType 显示真实后缀（军/都护府/道/
-                    // 羁縻州/国……），不再把非"军"一律显示成"道"——都护府现在是政体引擎真实
-                    // 判定出来的国家类型，跟其他类型是平等的，见 GetKingdomTypeSuffixText。
-                    AddKingdomCard(grid, LM.Get("kingdom_title_administration"), administration,
-                        administration.GetKingdomTypeSuffixText());
-                }
-            }
-
-            Kingdom controller = title.control_kingdom;
-            if (controller != null && !controller.isRekt() && administrations.All(k => k != controller) &&
-                controller != title.main_kingdom)
-            {
-                AddKingdomCard(grid, LM.Get("kingdom_title_controller"), controller,
-                    LM.Get("title_been_controlled"));
-            }
-        }
-
-        private List<KingdomTitleHolderRelation> ResolveCurrentHolders()
-        {
-            return KingdomTitleRelationResolver.ResolveCurrentHolders(title);
-        }
-
-        private List<Kingdom> FindCurrentAdministrations()
-        {
-            return KingdomTitleRelationResolver.FindCurrentAdministrations(title);
-        }
-
-        // person：持有人没有实体时(纯数据君主，见 TitleHolders)按人显示名字与头像
-        private void AddHolderCard(AutoGridLayoutGroup parent, Actor holder, Empire empire, bool unlanded,
-            PersonView person = default)
-        {
-            bool vacant = holder == null && !person.Exists;
-            var card = _root.BeginVertGroup(pSize: new Vector2(100, 62), pSpacing: 1,
-                pAlignment: TextAnchor.MiddleCenter);
-            string heading = unlanded
-                ? LM.Get("kingdom_title_unlanded_holder")
-                : LM.Get("kingdom_title_holder");
-            card.AddTextIntoVertLayout(heading.ColorString(pColor: CyanColor), true,
-                TextAnchor.MiddleCenter, new Vector2(94, 11));
-            var body = card.BeginHoriGroup(pSize: new Vector2(94, 43), pSpacing: 3,
-                pAlignment: TextAnchor.MiddleCenter);
-            AddAvatarSlot(body, holder?.id ?? (person.Exists ? person.Id : -1L));
-            var details = body.BeginVertGroup(pSize: new Vector2(58, 40), pSpacing: 0,
-                pAlignment: TextAnchor.MiddleLeft);
-            string holderName = holder?.getName() ?? (person.Exists ? person.Name : LM.Get("label_vacant"));
-            HoverMarqueeText.Attach(details.AddTextIntoVertLayout(holderName.ColorString(
-                    pColor: vacant ? Color.gray : GreenColor), true, TextAnchor.MiddleLeft,
-                new Vector2(56, 12)));
-            string status = vacant ? LM.Get("label_vacant") :
-                unlanded ? LM.Get("label_unlanded_fief") : LM.Get("label_landed_fief");
-            details.AddTextIntoVertLayout(status, true, TextAnchor.MiddleLeft, new Vector2(56, 10));
-            if (holder != null)
-            {
-                HoverMarqueeText.Attach(details.AddTextIntoVertLayout(FormatPeerageName(holder, empire), true,
-                    TextAnchor.MiddleLeft, new Vector2(56, 10)));
-            }
-            parent.AddChild(card.gameObject);
-            card.transform.AddStretchBackground(vacant ? "FactionFrame" : "FactionFrame_dominate",
-                new Vector2(100, 62));
+            ColorAsset color = of?.getColor();
+            return color == null ? ShellColors.Neutral : (Color32)color.getColorMain();
         }
 
         private static string FormatPeerageName(Actor holder, Empire empire)
@@ -816,236 +255,522 @@ namespace EmpireCraft.Scripts.UI.Windows
             string peerageName = holder?.GetPeerageDisplayName() ?? "";
             string empireName = empire?.GetEmpireName() ?? "";
             if (string.IsNullOrWhiteSpace(empireName)) return peerageName;
-            if (string.IsNullOrWhiteSpace(peerageName)) return empireName;
-            return $"{empireName} · {peerageName}";
+            return string.IsNullOrWhiteSpace(peerageName) ? empireName : $"{empireName} · {peerageName}";
         }
 
-        private void AddKingdomCard(AutoGridLayoutGroup parent, string heading, Kingdom kingdom, string status)
+        // 归属：持有者、授权的行政区、各国据有几城、上级帝国法理(含兼属)
+        private void DrawBelonging(Pane card, List<Kingdom> administrations)
         {
-            var card = _root.BeginVertGroup(pSize: new Vector2(100, 62), pSpacing: 1,
-                pAlignment: TextAnchor.MiddleCenter);
-            card.AddTextIntoVertLayout(heading.ColorString(pColor: CyanColor), true,
-                TextAnchor.MiddleCenter, new Vector2(94, 11));
-            var body = card.BeginHoriGroup(pSize: new Vector2(94, 43), pSpacing: 3,
-                pAlignment: TextAnchor.MiddleCenter);
-            AddAvatarSlot(body, kingdom.RulerPerson().Id);
-            var details = body.BeginVertGroup(pSize: new Vector2(58, 40), pSpacing: 0,
-                pAlignment: TextAnchor.MiddleLeft);
-            string kingdomName = kingdom?.GetKingdomFullName() ?? LM.Get("label_none");
-            HoverMarqueeText.Attach(details.AddTextIntoVertLayout(kingdomName.ColorString(
-                    pColor: kingdom == null ? Color.gray : GoldColor), true, TextAnchor.MiddleLeft,
-                new Vector2(56, 12)));
-            details.AddTextIntoVertLayout(status, true, TextAnchor.MiddleLeft, new Vector2(56, 10));
-            if (kingdom != null)
+            const float foot = 42f;
+            List<KingdomTitleHolderRelation> holders = KingdomTitleRelationResolver.ResolveCurrentHolders(title);
+            List<(Kingdom kingdom, int cities)> held = title.city_list.Where(city => city?.kingdom != null && !city.isRekt()).GroupBy(city => city.kingdom)
+                .Select(group => (group.Key, group.Count())).OrderByDescending(item => item.Item2).ToList();
+            EmpireCore lawful = EmpireCoreManager.LawfulCoreOf(title);
+            List<EmpireCore> shared = DeJureShareSystem.SharedCores(title);
+            Kingdom controller = title.control_kingdom;
+            if (controller?.isRekt() == true || controller == title.main_kingdom || administrations.Contains(controller)) controller = null;
+            List<EmpireCore> options = !_pickingParent ? new List<EmpireCore>()
+                : EmpireCoreManager.EmpireCores.Values.Where(core => core != null && core != lawful && !shared.Contains(core)).OrderBy(EmpireCoreManager.GetDisplayName).ToList();
+
+            float content = _pickingParent ? options.Count * 42f + 30f
+                : Mathf.Max(1, holders.Count) * 74f + administrations.Count * 44f + (controller != null ? 44f : 0f) + 8f + held.Count * 32f + 34f +
+                  Mathf.Max(1, shared.Count + (lawful != null ? 1 : 0)) * 44f;
+            Pane list = card.Scroll(0f, 0f, card.W, card.H - foot, content, (_pickingParent ? "title_parents:" : "title_belong:") + title.id);
+            float y = 0f, width = list.W;
+            if (_pickingParent)
             {
-                details.AddButtonIntoVertLayout("open_kingdom", LM.Get("kingdom_title_details"), () =>
-                    MetaType.Kingdom.getAsset().selectAndInspect(kingdom),
-                    SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(48, 13), showTip: true);
-            }
-            parent.AddChild(card.gameObject);
-            card.transform.AddStretchBackground(kingdom == null ? "FactionFrame" : "FactionFrame_dominate",
-                new Vector2(100, 62));
-        }
-
-        private static void AddAvatarSlot(AutoHoriLayoutGroup parent, long actorId)
-        {
-            var avatarSlot = parent.BeginVertGroup(new Vector2(30, 40), pSpacing: 0,
-                pAlignment: TextAnchor.MiddleCenter, pPadding: new RectOffset(0, 0, 0, 0));
-            SimpleButton avatar = UIHelper.CreateAvatarView(actorId);
-            avatar.GetComponent<RectTransform>().sizeDelta = new Vector2(30, 30);
-            avatarSlot.AddChild(avatar.gameObject);
-            avatarSlot.transform.localPosition = Vector3.zero;
-        }
-
-        private void BuildJurisdictionHistory(List<Kingdom> administrations)
-        {
-            if (title.main_kingdom != null && !title.main_kingdom.isRekt())
-                title.RecordJurisdiction(title.main_kingdom, KingdomTitle.JurisdictionHolder);
-            foreach (Kingdom administration in administrations)
-                title.RecordJurisdiction(administration, KingdomTitle.JurisdictionAdministration);
-
-            AddSectionTitle(LM.Get("kingdom_title_history"));
-            List<KingdomTitleJurisdictionRecord> records = title.data.jurisdiction_history?.Where(record =>
-                    record != null).OrderByDescending(record => record.start_time).ToList()
-                ?? new List<KingdomTitleJurisdictionRecord>();
-            foreach (KingdomTitleJurisdictionRecord record in records)
-            {
-                AddHistoryCard(record);
-            }
-
-            bool founderAlreadyShown = records.Any(record => record.kingdom_id == title.data.founder_kingdom_id);
-            if (!founderAlreadyShown && !string.IsNullOrWhiteSpace(title.data.founder_kingdom_name))
-            {
-                AddFounderCard();
-            }
-            if (records.Count == 0 && string.IsNullOrWhiteSpace(title.data.founder_kingdom_name))
-            {
-                _content.AddTextIntoVertLayout(LM.Get("label_none"), true, TextAnchor.MiddleCenter,
-                    new Vector2(100, 12));
-            }
-        }
-
-        private void AddHistoryCard(KingdomTitleJurisdictionRecord record)
-        {
-            Kingdom liveKingdom = World.world.kingdoms.get(record.kingdom_id);
-            if (liveKingdom?.isRekt() == true) liveKingdom = null;
-            bool current = record.end_time < 0;
-            string relation = record.relation == KingdomTitle.JurisdictionAdministration
-                ? LM.Get("kingdom_title_history_administration")
-                : LM.Get("kingdom_title_history_holder");
-            string kingdomName = liveKingdom?.GetKingdomFullName();
-            if (string.IsNullOrWhiteSpace(kingdomName)) kingdomName = record.kingdom_name;
-            if (string.IsNullOrWhiteSpace(kingdomName)) kingdomName = LM.Get("label_none");
-
-            var card = _content.BeginHoriGroup(pSize: new Vector2(ContentWidth, 36), pSpacing: 2,
-                pAlignment: TextAnchor.MiddleCenter);
-            var details = card.BeginVertGroup(pSize: new Vector2(ContentWidth - 24f, 32), pSpacing: -1,
-                pAlignment: TextAnchor.MiddleLeft);
-            HoverMarqueeText.Attach(details.AddTextIntoVertLayout(
-                $"{relation} · {kingdomName}".ColorString(pColor: current ? GoldColor : SectionColor), true,
-                TextAnchor.MiddleLeft, new Vector2(ContentWidth - 28f, 12)));
-            details.AddTextIntoVertLayout(FormatPeriod(record.start_time, record.end_time), true,
-                TextAnchor.MiddleLeft, new Vector2(ContentWidth - 28f, 10));
-            if (liveKingdom != null)
-            {
-                Kingdom target = liveKingdom;
-                card.AddButtonIntoHoriLayout("open_history_kingdom", "", () =>
-                    MetaType.Kingdom.getAsset().selectAndInspect(target),
-                    SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(16, 16), showTip: true);
-            }
-            card.transform.AddStretchBackground(current ? "FactionFrame_dominate" : "FactionFrame",
-                new Vector2(ContentWidth, 36));
-        }
-
-        private void AddFounderCard()
-        {
-            var card = _content.BeginVertGroup(pSize: new Vector2(ContentWidth, 30), pSpacing: -1,
-                pAlignment: TextAnchor.MiddleLeft, pPadding: new RectOffset(5, 5, 1, 1));
-            HoverMarqueeText.Attach(card.AddTextIntoVertLayout(
-                $"{LM.Get("kingdom_title_history_founder")} · {title.data.founder_kingdom_name}"
-                    .ColorString(pColor: SectionColor), true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 12f, 12)));
-            string date = title.data.timestamp_established_time > 0
-                ? Date.getDate(title.data.timestamp_established_time)
-                : LM.Get("kingdom_title_unknown_date");
-            card.AddTextIntoVertLayout(date, true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 12f, 10));
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(ContentWidth, 30));
-        }
-
-        private void BuildCityGrid()
-        {
-            WesternTitles.FiefKind fiefKind = WesternTitles.TitleKind(title, out _);
-            AddSectionTitle(LM.Get(fiefKind switch
-            {
-                WesternTitles.FiefKind.County => "fief_title_counties",
-                WesternTitles.FiefKind.Caiyi => "fief_title_caiyi",
-                _ => "kingdom_title_cities"
-            }));
-            var grid = _content.BeginGridGroup(GridColumns(48), GridLayoutGroup.Constraint.FixedColumnCount,
-                pCellSize: new Vector2(48, 40), pSpacing: new Vector2(2, 2));
-            foreach (City city in title.city_list.Where(city => city != null && !city.isRekt())
-                         .OrderByDescending(city => city == title.title_capital).ThenBy(city => city.GetCityName()))
-            {
-                var card = _root.BeginVertGroup(pSize: new Vector2(48, 40), pSpacing: 0,
-                    pAlignment: TextAnchor.MiddleCenter);
-                HoverMarqueeText.Attach(card.AddTextIntoVertLayout(WesternTitles.FiefName(city).ColorString(
-                        pColor: city == title.title_capital ? GoldColor : SectionColor), true,
-                    TextAnchor.MiddleCenter, new Vector2(44, 11)));
-                string status = city == title.title_capital
-                    ? LM.Get("kingdom_title_capital")
-                    : city.kingdom?.GetKingdomName() ?? LM.Get("label_none");
-                HoverMarqueeText.Attach(card.AddTextIntoVertLayout(status, true, TextAnchor.MiddleCenter,
-                    new Vector2(44, 9)));
-                City target = city;
-                card.AddButtonIntoVertLayout("open_title_city", "", () =>
-                    MetaType.City.getAsset().selectAndInspect(target),
-                    SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(14, 14), showTip: true);
-                grid.AddChild(card.gameObject);
-                card.transform.AddStretchBackground(city == title.title_capital ? "FactionFrame_dominate" : "FactionFrame",
-                    new Vector2(48, 40));
-            }
-        }
-
-        // 法理亲疏(见 TitleAffinitySystem)：重要度一行，下面相邻各块一块一行，亲的在前；悬停看分项，加减即固定，恢复回到自己算
-        private void BuildAffinity()
-        {
-            AddSectionTitle(LM.Get("title_affinity"));
-            var card = _content.BeginCard(ContentWidth);
-            TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);
-            AddScoreRow(card, 0, LM.Get("title_importance"), weight.total, weight.pinned, "#F3C34A", null,
-                string.Format(LM.Get("title_importance_parts"), Score(weight.size), Score(weight.seat), Score(weight.centre), Score(weight.prestige)),
-                value => TitleImportanceSystem.Pin(title, value));
-            int index = 1;
-            foreach ((KingdomTitle other, TitleAffinitySystem.Parts parts) in TitleAffinitySystem.Neighbours(title))
-            {
-                KingdomTitle next = other;
-                AddScoreRow(card, index++, next.data.name, parts.total, parts.pinned,
-                    "#" + ColorUtility.ToHtmlStringRGB(TitleAffinityOverlay.Tint(parts.total)), () =>
+                list.Text(LM.Get("title_pick_parent"), 0f, 0f, width, 24f, ShellColors.Muted, 14f);
+                y = 30f;
+                foreach (EmpireCore core in options)
+                {
+                    EmpireCore option = core;
+                    Parent(list, y, width, core, null).Hit(0f, 0f, width, 36f, () =>
                     {
-                        title = next;
-                        EmpireCraftMetaTypeLibrary.selected_kingdomTitle = next;
-                        _selectedCulture = CultureService.GetEffectiveTitleCulture(next);
-                        RefreshContent(preserveScroll: false);
-                    },
-                    string.Format(LM.Get("title_affinity_parts"), Score(parts.geography), Score(parts.culture), Score(parts.core), Score(parts.history)),
+                        if (!DeJureShareSystem.ShareCore(title, option, true)) ActionLibrary.showWhisperTip("title_share_failed");
+                        _pickingParent = false;
+                        Refresh();
+                    });
+                    y += 42f;
+                }
+                card.Button(LM.Get("shell_back"), 0f, card.H - 34f, card.W, 34f, () => { _pickingParent = false; Refresh(); }, true);
+                return;
+            }
+
+            if (holders.Count == 0)
+            {
+                list.Avatar(default, 0f, 0f, 64f);
+                list.Text(LM.Get("kingdom_title_holder"), 78f, 10f, width - 78f, 22f, ShellColors.Muted, 14f);
+                list.Text(LM.Get("label_vacant"), 78f, 32f, width - 78f, 22f, ShellColors.Orange);
+                y = 74f;
+            }
+            foreach (KingdomTitleHolderRelation relation in holders)
+            {
+                // 持有人没有实体时(纯数据君主，见 TitleHolders)按人显示名字与头像
+                Actor holder = relation.Holder;
+                PersonView person = relation.Person.Exists ? relation.Person : holder != null ? PersonView.Of(holder) : default;
+                bool vacant = holder == null && !person.Exists;
+                list.Avatar(person, 0f, y, 64f, null, vacant ? null : () => ShellPeople.Open(person));
+                list.Text(LM.Get(relation.Unlanded ? "kingdom_title_unlanded_holder" : "kingdom_title_holder"), 78f, y + 2f, width - 78f, 20f, ShellColors.Muted, 14f);
+                list.Text(vacant ? LM.Get("label_vacant") : holder?.getName() ?? person.Name, 78f, y + 22f, width - 78f, 22f, vacant ? ShellColors.Orange : ShellColors.Gold, 18f);
+                list.Text(holder != null ? FormatPeerageName(holder, relation.Empire) : "", 78f, y + 44f, width - 78f, 19f, ShellColors.Purple, 14f);
+                y += 74f;
+            }
+            foreach ((Kingdom kingdom, string note) in administrations.Select(kingdom => (kingdom, kingdom.GetKingdomTypeSuffixText()))
+                         .Concat(controller == null ? Array.Empty<(Kingdom, string)>() : new[] { (controller, LM.Get("kingdom_title_controller")) }))
+            {
+                Kingdom realm = kingdom;
+                Pane row = list.Cell(0f, y, width, 38f);
+                row.Flag(kingdom, 8f, 4f, 42f);
+                float wide = Pane.TextWidth(note, 14f) + 4f;
+                row.Text(kingdom.GetKingdomFullName(), 58f, 0f, width - 74f - wide, 38f);
+                row.Text(note, width - wide - 8f, 0f, wide, 38f, kingdom == controller ? ShellColors.Red : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+                row.Hit(0f, 0f, width, 38f, () => MetaType.Kingdom.getAsset().selectAndInspect(realm),
+                    LM.Get(kingdom == controller ? "kingdom_title_controller" : "kingdom_title_administration"));
+                y += 44f;
+            }
+            list.Fill(0f, y, width, 2f, ShellColors.Rule);
+            y += 8f;
+            foreach ((Kingdom kingdom, int cities) in held)
+            {
+                Kingdom realm = kingdom;
+                list.Flag(kingdom, 0f, y + 3f, 32f);
+                list.Text(kingdom.GetKingdomName(), 40f, y, 84f, 28f, ShellColors.Text, 15f);
+                list.Bar(130f, y + 9f, width - 190f, 10f, (cities / (float)Mathf.Max(1, title.city_list.Count), ShellArt.Nation(kingdom)));
+                list.Text(string.Format(LM.Get("empire_cities_value"), cities), width - 54f, y, 54f, 28f, ShellColors.Text, 15f, TextAnchor.MiddleRight);
+                list.Hit(0f, y, width, 28f, () => MetaType.Kingdom.getAsset().selectAndInspect(realm));
+                y += 32f;
+            }
+            list.Text(LM.Get("title_parents"), 0f, y + 4f, width, 24f, ShellColors.Muted, 14f);
+            y += 34f;
+            if (lawful != null)
+            {
+                Pane row = Parent(list, y, width, lawful, null);
+                row.Icon("imperial_seal", width - 36f, 4f);
+                row.Hit(0f, 0f, width, 36f, () => TianxiaWindow.OpenCore(lawful));
+                y += 44f;
+            }
+            else if (shared.Count == 0) list.Text(LM.Get("title_no_core"), 0f, y, width, 36f, ShellColors.Muted);
+            foreach (EmpireCore core in shared)
+            {
+                EmpireCore parent = core;
+                Pane row = Parent(list, y, width, core, LM.Get("title_shared"));
+                row.Hit(0f, 0f, width - 36f, 36f, () => TianxiaWindow.OpenCore(parent));
+                row.Square(width - 32f, 5f, "×", () =>
+                {
+                    DeJureShareSystem.UnshareCore(title, parent);
+                    Refresh();
+                }, LM.Get("title_unshare"));
+                y += 44f;
+            }
+            float button = (card.W - 8f) / 2f;
+            card.Button(LM.Get("title_add_parent"), 0f, card.H - 34f, button, 34f, () => { _pickingParent = true; Refresh(); }, true,
+                shared.Count < DeJureShareSystem.CoreShareLimit, LM.Get("title_add_parent"), LM.Get("title_add_parent_hint"));
+            card.Button(LM.Get("empire_list_open_core"), button + 8f, card.H - 34f, button, 34f, () => TianxiaWindow.OpenCore(lawful), false, lawful != null);
+        }
+
+        private static Pane Parent(Pane list, float y, float width, EmpireCore core, string note)
+        {
+            Pane row = list.Cell(0f, y, width, 36f);
+            Kingdom owner = EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived())?.CoreKingdom;
+            if (owner != null) row.Flag(owner, 8f, 4f, 40f);
+            else row.Icon("title", 14f, 4f, 28f, true);
+            row.Text(EmpireCoreManager.GetDisplayName(core), 56f, 0f, width - 150f, 36f);
+            if (note != null) row.Text(note, width - 96f, 0f, 56f, 36f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            return row;
+        }
+
+        private static string FormatPeriod(double start, double end) =>
+            $"{(start > 0 ? HistoryDateFormatter.GetYear(start) : LM.Get("kingdom_title_unknown_date"))} — {(end < 0 ? LM.Get("kingdom_title_current") : HistoryDateFormatter.GetYear(end))}";
+
+        // 沿革：历代封国与行政区，新的在前；创建的国家排在最后
+        private void DrawPast(Pane page, float x, float y, float width, float height, List<Kingdom> administrations)
+        {
+            if (Holder != null) title.RecordJurisdiction(title.main_kingdom, KingdomTitle.JurisdictionHolder);
+            foreach (Kingdom administration in administrations) title.RecordJurisdiction(administration, KingdomTitle.JurisdictionAdministration);
+            var rows = new List<(Kingdom live, string name, string period, string relation, bool current)>();
+            foreach (KingdomTitleJurisdictionRecord record in (title.data.jurisdiction_history ?? new List<KingdomTitleJurisdictionRecord>())
+                         .Where(record => record != null).OrderByDescending(record => record.start_time))
+            {
+                Kingdom live = World.world.kingdoms.get(record.kingdom_id);
+                if (live?.isRekt() == true) live = null;
+                string name = live?.GetKingdomFullName();
+                if (string.IsNullOrWhiteSpace(name)) name = string.IsNullOrWhiteSpace(record.kingdom_name) ? LM.Get("label_none") : record.kingdom_name;
+                rows.Add((live, name, FormatPeriod(record.start_time, record.end_time),
+                    LM.Get(record.relation == KingdomTitle.JurisdictionAdministration ? "kingdom_title_history_administration" : "kingdom_title_history_holder"), record.end_time < 0));
+            }
+            if (!string.IsNullOrWhiteSpace(title.data.founder_kingdom_name) &&
+                title.data.jurisdiction_history?.Any(record => record?.kingdom_id == title.data.founder_kingdom_id) != true)
+                rows.Add((null, title.data.founder_kingdom_name, title.data.timestamp_established_time > 0
+                    ? HistoryDateFormatter.GetYear(title.data.timestamp_established_time) : LM.Get("kingdom_title_unknown_date"), LM.Get("kingdom_title_history_founder"), false));
+            int pages = Mathf.Max(1, (rows.Count + HistoryPerPage - 1) / HistoryPerPage);
+            _past = Mathf.Clamp(_past, 0, pages - 1);
+            Pane card = page.Card(x, y, width, height, LM.Get("title_past"), "tablet");
+            card.Pager(card.W, -36f, _past, pages, turn => { _past = turn; Refresh(); });
+            if (rows.Count == 0) card.Empty("tablet", LM.Get("label_none"));
+            float tall = card.H / HistoryPerPage;
+            for (int i = 0; i < HistoryPerPage && _past * HistoryPerPage + i < rows.Count; i++)
+            {
+                var row = rows[_past * HistoryPerPage + i];
+                float at = i * tall;
+                if (row.live != null) card.Flag(row.live, 0f, at + 5f, 36f);
+                else card.Icon("tablet", 4f, at + 4f, 28f, true);
+                card.Text(row.name, 44f, at, card.W - 44f, 20f, row.current ? ShellColors.Gold : ShellColors.Text, 15f);
+                card.Text(row.period, 44f, at + 19f, card.W - 44f, 17f, ShellColors.Muted, 13f);
+                Kingdom target = row.live;
+                card.Hit(0f, at, card.W, tall, target == null ? null : () => MetaType.Kingdom.getAsset().selectAndInspect(target), row.name, $"{row.relation}\n{row.period}");
+            }
+        }
+
+        // ───────── 各城 ─────────
+        private void DrawCities(Pane page, float top)
+        {
+            List<City> towns = Towns;
+            Pane card = page.Card(0f, top, page.W, page.H - top, LM.Get("kingdom_title_cities"), "city", towns.Count.ToString());
+            if (towns.Count == 0) card.Empty("city", LM.Get("label_none"));
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, towns.Count * 50f, "title_cities:" + title.id);
+            for (int i = 0; i < towns.Count; i++)
+            {
+                City city = towns[i];
+                bool seat = city == title.title_capital;
+                Pane row = list.Cell(0f, i * 50f, list.W, 44f, seat);
+                row.Icon(seat ? "palace" : "city", 10f, 8f);
+                row.Text(WesternTitles.FiefName(city), 46f, 0f, 150f, 44f, seat ? ShellColors.Gold : ShellColors.Text);
+                row.Hit(0f, 0f, 200f, 44f, () => MetaType.City.getAsset().selectAndInspect(city), WesternTitles.FiefName(city), seat ? LM.Get("kingdom_title_capital") : null);
+                row.Input(206f, 6f, 190f, 32f, city.data.name, LM.Get("kingdom_title_city_name"), value => CityNameChange(city, value));
+                row.IconText("people", UIHelper.ShortCount(city.getPopulationPeople()), 420f, 8f);
+                string main = CultureService.GetMainCulture(city);
+                row.IconText(Mark(main), Label(main), 540f, 8f, CultureText(main), 16f, 100f);
+                if (city.kingdom == null) continue;
+                Kingdom realm = city.kingdom;
+                row.Flag(realm, 690f, 6f, 44f);
+                row.Text(realm.GetKingdomFullName(), 742f, 0f, list.W - 752f, 44f, ShellColors.Text);
+                row.Hit(690f, 0f, list.W - 694f, 44f, () => MetaType.Kingdom.getAsset().selectAndInspect(realm));
+            }
+        }
+
+        // ───────── 亲疏(见 TitleAffinitySystem)：重要度在上，相邻各块亲的在前；悬停看分项，加减即固定，恢复回到自己算 ─────────
+        private void DrawAffinity(Pane page, float top)
+        {
+            List<(KingdomTitle other, TitleAffinitySystem.Parts parts)> near = TitleAffinitySystem.Neighbours(title).Select(item => (item.title, item.parts)).ToList();
+            TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);
+            Pane upper = page.Card(0f, top, page.W, 102f, LM.Get("title_importance"), "crown", null, true);
+            Score(upper, 0f, title.data.name, weight.total, weight.pinned, ShellColors.Gold, null,
+                string.Format(LM.Get("title_importance_parts"), Number(weight.size), Number(weight.seat), Number(weight.centre), Number(weight.prestige)),
+                value => TitleImportanceSystem.Pin(title, value));
+            Pane card = page.Card(0f, top + 110f, page.W, page.H - top - 110f, LM.Get("title_affinity"), "road_connect", near.Count.ToString());
+            if (near.Count == 0) card.Empty("road_connect", LM.Get("label_none"));
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, near.Count * 48f, "title_affinity:" + title.id);
+            for (int i = 0; i < near.Count; i++)
+            {
+                (KingdomTitle next, TitleAffinitySystem.Parts parts) = near[i];
+                Score(list, i * 48f, next.data.name, parts.total, parts.pinned, TitleAffinityOverlay.Tint(parts.total), () => { Pick(next); Refresh(); },
+                    string.Format(LM.Get("title_affinity_parts"), Number(parts.geography), Number(parts.culture), Number(parts.core), Number(parts.history)),
                     value => TitleAffinitySystem.Pin(title, next, value));
             }
         }
 
-        private static string Score(float value) => value.ToString("0");
+        private static string Number(float value) => value.ToString("0");
 
-        private void AddScoreRow(AutoVertLayoutGroup card, int index, string label, float value, bool pinned, string hex,
-            UnityEngine.Events.UnityAction open, string detail, Action<float?> pin)
+        private void Score(Pane list, float y, string label, float value, bool pinned, Color32 color, UnityAction open, string detail, Action<float?> pin)
         {
-            var row = card.AddBarRow(ContentWidth - 78f, index, label, value / 100f, Score(value), hex, hex, "#11130D", open,
-                64f, ContentWidth - 190f);
-            UIHelper.AttachTextTooltip(row.gameObject, $"title_score_{index}", label + " " + Score(value), detail);
             void Set(float? number)
             {
                 pin(number);
-                RefreshContent();
+                Refresh();
             }
-            row.AddPixelButton("-", WideKit.ButtonTone.Plain, () => Set(Mathf.Max(0f, Mathf.Round(value) - 5f)), value > 0f);
-            row.AddPixelButton("+", WideKit.ButtonTone.Plain, () => Set(Mathf.Min(100f, Mathf.Round(value) + 5f)), value < 100f);
-            if (pinned) row.AddPixelButton(LM.Get("title_affinity_restore"), WideKit.ButtonTone.Gold, () => Set(null));
-            else row.AddPixelButton(LM.Get("title_affinity_pin"), WideKit.ButtonTone.Plain, () => Set(Mathf.Round(value)));
+            Pane row = list.Cell(0f, y, list.W, 42f);
+            row.Icon("title", 10f, 7f);
+            row.Text(label, 46f, 0f, 150f, 42f);
+            float bar = list.W - 206f - 290f;
+            row.Bar(206f, 15f, bar, 12f, (value / 100f, color));
+            row.Hit(0f, 0f, 206f + bar, 42f, open, label + " " + Number(value), detail);
+            row.Stepper(list.W - 278f, 8f, 120f, Number(value), value > 0f ? () => Set(Mathf.Max(0f, Mathf.Round(value) - 5f)) : null,
+                value < 100f ? () => Set(Mathf.Min(100f, Mathf.Round(value) + 5f)) : null);
+            row.Button(LM.Get(pinned ? "title_affinity_restore" : "title_affinity_pin"), list.W - 140f, 6f, 130f, 30f, () => Set(pinned ? null : (float?)Mathf.Round(value)), !pinned,
+                size: 15f);
         }
 
-        private void AddSectionTitle(string text)
+        // ───────── 文化 ─────────
+        private void DrawCityCultures(Pane page, float top)
         {
-            _content.AddSectionHeader(ContentWidth, text, "#B3E6FF", false);
+            List<City> towns = Towns;
+            City picked = towns.FirstOrDefault(city => city.id == _cityId) ?? towns.FirstOrDefault();
+            float height = page.H - top;
+            int pages = Mathf.Max(1, (towns.Count + CultureRows - 1) / CultureRows);
+            _turn = Mathf.Clamp(_turn, 0, pages - 1);
+            Pane card = page.Card(0f, top, 650f, height, LM.Get("title_city_cultures"), "city", pages > 1 ? null : towns.Count.ToString());
+            card.Pager(card.W, -36f, _turn, pages, turn => { _turn = turn; Refresh(); });
+            if (towns.Count == 0) card.Empty("city", LM.Get("label_none"));
+            float tall = (card.H - 6f * (CultureRows - 1)) / CultureRows;
+            for (int i = 0; i < CultureRows && _turn * CultureRows + i < towns.Count; i++)
+            {
+                City city = towns[_turn * CultureRows + i];
+                List<KeyValuePair<string, float>> shares = CultureService.GetCityCultureShares(city).OrderByDescending(pair => pair.Value).ToList();
+                string main = CultureService.GetMainCulture(city);
+                Pane row = card.Cell(0f, i * (tall + 6f), card.W, tall, city == picked);
+                row.Icon(city == title.title_capital ? "palace" : "city", 10f, (tall - 28f) / 2f);
+                row.Text(city.GetCityName(), 46f, 0f, 100f, tall);
+                row.Bar(150f, (tall - 12f) / 2f, card.W - 250f, 12f, shares.Select(pair => (pair.Value / 100f, CultureTone(pair.Key))).ToArray());
+                row.Text(Label(main), card.W - 90f, 0f, 80f, tall, CultureText(main), 15f);
+                row.Hit(0f, 0f, card.W, tall, () => { _cityId = city.id; Refresh(); }, city.GetCityName(),
+                    string.Join("\n", shares.Select(pair => $"{Label(pair.Key)} {pair.Value:0.#}%")));
+            }
+            const float x = 658f;
+            float width = page.W - x, upper = height - 258f;
+            if (picked != null) DrawOneCity(page.Card(x, top, width, upper, picked.GetCityName(), "city", UIHelper.ShortCount(picked.getPopulationPeople()), true), picked);
+            Pane all = page.Card(x, top + upper + 8f, width, 250f, LM.Get("title_all_cities"), "edification", Label(_selectedCulture));
+            float cell = (all.W - 6f) / 2f, half = (all.H - 6f) / 2f;
+            all.Tile(0f, 0f, cell, half, Mark(_selectedCulture), LM.Get("title_convert_all"), Label(_selectedCulture), action: ConvertAllCities,
+                body: LM.Get("kingdom_title_all_cities_convert"));
+            all.Tile(cell + 6f, 0f, cell, half, "people", LM.Get("title_share_all"), Label(_selectedCulture) + " 100%", action: SetAllCitiesShare,
+                body: LM.Get("kingdom_title_all_cities_share"));
+            all.Tile(0f, half + 6f, cell, half, "imperial_seal", LM.Get("title_make_default"), Label(_selectedCulture), action: SetSelectedTitleCulture,
+                body: LM.Get("kingdom_title_set_default_culture"));
+            all.Tile(cell + 6f, half + 6f, cell, half, "lock", LM.Get(title.data.culture_locked ? "title_unlock" : "title_lock"), on: title.data.culture_locked,
+                action: ToggleCultureLock, body: LM.Get(title.data.culture_locked ? "kingdom_title_culture_locked" : "kingdom_title_culture_unlocked"));
         }
 
-        private static string FormatPeriod(double start, double end)
+        // 选中那座城：饼图、各文化加减、添一种
+        private void DrawOneCity(Pane card, City city)
         {
-            string startText = start > 0 ? Date.getDate(start) : LM.Get("kingdom_title_unknown_date");
-            string endText = end < 0 ? LM.Get("kingdom_title_current") : Date.getDate(end);
-            return $"{startText} - {endText}";
+            List<KeyValuePair<string, float>> shares = CultureService.GetCityCultureShares(city).OrderByDescending(pair => pair.Value).ToList();
+            const float foot = 42f;
+            float side = 0f;
+            if (shares.Count > 0)
+                side = card.Pie(shares.Select(pair => (pair.Value, CultureTone(pair.Key), (Sprite)null)).ToList(), 0f, 0f, 30, 16, ShellArt.Icon("open_book"));
+            string main = CultureService.GetMainCulture(city);
+            card.Text(LM.Get("kingdom_title_main_culture"), side + 14f, 6f, card.W - side - 14f, 20f, ShellColors.Muted, 14f);
+            card.Text(Label(main), side + 14f, 26f, card.W - side - 14f, 26f, CultureText(main), 18f);
+            card.Input(side + 14f, 62f, card.W - side - 14f, 32f, city.data.name, LM.Get("kingdom_title_city_name"), value => CityNameChange(city, value));
+            float y = Mathf.Max(side, 100f) + 8f;
+            Pane list = card.Scroll(0f, y, card.W, card.H - y - foot, shares.Count * 40f, "title_city_culture:" + city.id);
+            for (int i = 0; i < shares.Count; i++)
+            {
+                string culture = shares[i].Key;
+                float share = shares[i].Value;
+                Pane row = list.Cell(0f, i * 40f, list.W, 35f, culture == _selectedCulture);
+                row.Picture(Mark(culture), 8f, 4f, 28f, 28f);
+                row.Text(Label(culture), 42f, 0f, list.W - 222f, 35f, ShellColors.Text, 15f);
+                row.Hit(0f, 0f, list.W - 180f, 35f, () => { _selectedCulture = culture; Refresh(); });
+                row.Stepper(list.W - 178f, 4f, 112f, $"{share:0.#}%", share > 0f ? () => AdjustCityCulture(city, culture, -5f) : null,
+                    share < 100f ? () => AdjustCityCulture(city, culture, 5f) : null);
+                row.Button("100%", list.W - 60f, 4f, 54f, 27f, () => AdjustCityCulture(city, culture, 100f), true, share < 100f, size: 13f);
+            }
+            float half = (card.W - 8f) / 2f;
+            card.Button(LM.Get("title_pick_culture"), 0f, card.H - 34f, half, 34f, () => { _defaults = true; Refresh(); }, true);
+            card.Button(string.Format(LM.Get("title_add_culture"), Label(_selectedCulture)), half + 8f, card.H - 34f, half, 34f, () => AddSelectedCulture(city), size: 15f);
         }
 
-        private void NameChange(string value)
+        // 默认文化：左边各文化点选，右边这块法理的默认、初始、继承与锁
+        private void DrawDefaultCulture(Pane page, float top, string effective)
         {
-            if (title?.data == null) return;
-            title.data.name = value;
+            if (!CultureService.IsValidCulture(_selectedCulture)) _selectedCulture = effective;
+            List<string> cultures = CultureService.CultureKeys.ToList();
+            Pane card = page.Card(0f, top, 650f, page.H - top, LM.Get("kingdom_title_select_culture"), "open_book", cultures.Count.ToString());
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, (cultures.Count + 3) / 4 * 98f, "title_palette");
+            float width = (list.W - 18f) / 4f;
+            for (int i = 0; i < cultures.Count; i++)
+            {
+                string culture = cultures[i];
+                list.Tile(i % 4 * (width + 6f), i / 4 * 98f, width, 92f, Mark(culture), Label(culture),
+                    culture == effective ? LM.Get("title_tab_default") : null, ShellColors.Gold, culture == _selectedCulture, true, () => { _selectedCulture = culture; Refresh(); },
+                    iconSize: 36f);
+            }
+            const float x = 658f;
+            Pane side = page.Card(x, top, page.W - x, page.H - top, Label(_selectedCulture), Mark(_selectedCulture), null, true);
+            side.Line(0f, 0f, side.W, "imperial_seal", LM.Get("kingdom_title_effective_culture"), Label(effective), ShellColors.Gold);
+            side.Line(0f, 32f, side.W, "tablet", LM.Get("kingdom_title_initial_culture"), Label(CultureService.GetInitialTitleCulture(title)));
+            side.Line(0f, 64f, side.W, "chain", LM.Get("title_culture_source"),
+                LM.Get(CultureService.IsInheritingEmpireCulture(title) ? "title_source_empire" : "title_source_own"), ShellColors.Muted);
+            side.Line(0f, 96f, side.W - 52f, "lock", LM.Get("title_lock"), "");
+            side.Toggle(side.W - 46f, 99f, title.data.culture_locked, ToggleCultureLock, LM.Get("title_lock"),
+                LM.Get(title.data.culture_locked ? "kingdom_title_culture_locked" : "kingdom_title_culture_unlocked"));
+            float y = side.H - 4f * 40f;
+            side.Button(LM.Get("title_restore_initial"), 0f, y, side.W, 34f, RestoreInitialCulture, true, true, LM.Get("title_restore_initial"), LM.Get("kingdom_title_restore_initial_culture"));
+            side.Button(LM.Get("title_follow_empire"), 0f, y + 40f, side.W, 34f, ClearCultureOverride, true, !CultureService.IsInheritingEmpireCulture(title),
+                LM.Get("title_follow_empire"), LM.Get("kingdom_title_clear_override"));
+            side.Button(LM.Get("title_make_initial"), 0f, y + 80f, side.W, 34f, SetInitialCulture, true, true, LM.Get("title_make_initial"), LM.Get("kingdom_title_set_initial_culture"));
+            side.Button(LM.Get("title_make_default"), 0f, y + 120f, side.W, 34f, SetSelectedTitleCulture, false, true, LM.Get("title_make_default"),
+                LM.Get("kingdom_title_set_default_culture"));
         }
 
-        private void ProvinceNameChange(string value)
+        private bool Picked()
         {
-            if (title?.data == null) return;
-            title.data.province_name = value;
-            title.RefreshAdministrativeDivisionNames();
+            if (CultureService.IsValidCulture(_selectedCulture)) return true;
+            ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
+            return false;
         }
 
-        // 手动改城市名字：直接改名，同时把新名字记进这座城市当前主流文化的历史里，
-        // 这样以后文化换来换去、又换回这个文化时，玩家手打的这个名字也不会丢。
+        private void SetSelectedTitleCulture()
+        {
+            if (!CultureService.SetTitleCulture(title, _selectedCulture, explicitCulture: true, locked: title?.data?.culture_locked == true))
+                ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
+            else Refresh();
+        }
+
+        // 把所选文化设为这块法理的初始文化(不改现在的文化)
+        private void SetInitialCulture()
+        {
+            if (!CultureService.SetInitialTitleCulture(title, _selectedCulture)) ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
+            else Refresh();
+        }
+
+        private void RestoreInitialCulture()
+        {
+            CultureService.RestoreInitialTitleCulture(title);
+            Refresh();
+        }
+
+        private void ToggleCultureLock()
+        {
+            CultureService.SetTitleCultureLock(title, !title.data.culture_locked);
+            Refresh();
+        }
+
+        private void ClearCultureOverride()
+        {
+            title.data.culture_explicit = false;
+            CultureService.RefreshCultureDependents(title);
+            Refresh();
+        }
+
+        // 只改占比：城市主流文化要靠城主发起决议，法理主流文化要靠"文治"派系发起决议(见 TempFac_文化转化)
+        private void AddSelectedCulture(City city)
+        {
+            if (!Picked()) return;
+            CultureService.SetCityCultureShare(city, _selectedCulture, Math.Min(100f, CultureService.GetCultureShare(city, _selectedCulture) + 5f));
+            Refresh();
+        }
+
+        private void AdjustCityCulture(City city, string culture, float delta)
+        {
+            CultureService.SetCityCultureShare(city, culture, Mathf.Clamp(CultureService.GetCultureShare(city, culture) + delta, 0f, 100f));
+            Refresh();
+        }
+
+        // 一次改全部城(玩家反馈"更改很麻烦")：占比全设为所选文化；或整城易俗(百姓、人物、城名、主流文化一并改)
+        private void SetAllCitiesShare()
+        {
+            if (!Picked()) return;
+            foreach (City city in Towns) CultureService.SetCityCultureShare(city, _selectedCulture, 100f);
+            Refresh();
+        }
+
+        private void ConvertAllCities()
+        {
+            if (!Picked()) return;
+            foreach (City city in Towns) CultureService.ForceCityCulture(city, _selectedCulture);
+            Refresh();
+        }
+
+        // ───────── 地名：一个文化一行，法理名与省名一起改、一起删 ─────────
+        private void DrawNames(Pane page, float top, string effective)
+        {
+            Dictionary<string, string> titles = title.data.title_name_history, provinces = title.data.province_name_history;
+            // 占比明显大于零、还没成为主流的文化也露面，可以提前给它定个名字
+            Dictionary<string, float> shares = CultureService.GetTitleCultureShares(title);
+            float Share(string culture) => shares.TryGetValue(culture, out float share) ? share : 0f;
+            List<string> cultures = (titles?.Keys ?? Enumerable.Empty<string>()).Concat(provinces?.Keys ?? Enumerable.Empty<string>())
+                .Concat(shares.Where(pair => pair.Value > 0.01f).Select(pair => pair.Key)).Concat(_manualNameHistoryCultures).Append(effective)
+                .Where(CultureService.IsValidCulture).Distinct().OrderByDescending(culture => culture == effective).ThenByDescending(Share).ThenBy(Label).ToList();
+
+            const float left = 690f;
+            Pane card = page.Card(0f, top, left, page.H - top, LM.Get("kingdom_title_name_history"), "tablet", cultures.Count.ToString());
+            card.Text(LM.Get("kingdom_title_name_history_title_section"), 170f, 0f, 210f, 24f, ShellColors.Muted, 14f);
+            card.Text(LM.Get("kingdom_title_name_history_province_section"), 396f, 0f, 210f, 24f, ShellColors.Muted, 14f);
+            if (cultures.Count == 0) card.Empty("tablet", LM.Get("label_none"));
+            Pane list = card.Scroll(0f, 28f, card.W, card.H - 28f, cultures.Count * 56f, "title_names:" + title.id);
+            for (int i = 0; i < cultures.Count; i++)
+            {
+                string culture = cultures[i];
+                bool current = culture == effective;
+                // 现在这个文化的名字还没记过就顺手记下；别的文化没记的留空
+                string Name(Dictionary<string, string> history, string now, Action<string> record)
+                {
+                    if (history != null && history.TryGetValue(culture, out string name)) return name;
+                    if (!current) return "";
+                    if (!string.IsNullOrWhiteSpace(now)) record(now);
+                    return now;
+                }
+                string titleName = Name(titles, title.data.name, name => CultureService.RecordTitleCulturalName(title, culture, name));
+                string provinceName = Name(provinces, title.data.province_name, name => CultureService.RecordProvinceCulturalName(title, culture, name));
+                Pane row = list.Cell(0f, i * 56f, list.W, 50f, current);
+                row.Picture(Mark(culture), 8f, 11f, 28f, 28f);
+                row.Text(Label(culture), 42f, 5f, 120f, 22f, current ? ShellColors.Gold : ShellColors.Text);
+                row.Text($"{Share(culture):0.#}%", 42f, 26f, 120f, 18f, ShellColors.Muted, 13f);
+                row.Hit(0f, 0f, 160f, 50f, null, Label(culture), $"{LM.Get("kingdom_title_culture_share")} {Share(culture):0.#}%" +
+                    (current ? "" : "\n" + LM.Get("kingdom_title_not_mainstream_culture")));
+                row.Input(170f, 8f, 216f, 34f, titleName, null, value => TitleHistoryNameChange(culture, value));
+                row.Input(396f, 8f, 216f, 34f, provinceName, null, value => ProvinceHistoryNameChange(culture, value));
+                row.Square(list.W - 34f, 12f, "×", () => DeleteNameHistoryForCulture(culture), LM.Get("title_drop_name"));
+            }
+
+            const float x = left + 8f;
+            float width = page.W - x;
+            Pane now = page.Card(x, top, width, 196f, LM.Get("title_name_now"), "brush", null, true);
+            now.Text(LM.Get("title_name"), 0f, 0f, now.W, 22f, ShellColors.Muted, 14f);
+            now.Input(0f, 24f, now.W, 34f, title.data.name, null, value =>
+            {
+                if (!string.IsNullOrWhiteSpace(value)) title.data.name = value;
+                Refresh();
+            });
+            now.Text(LM.Get("province_name"), 0f, 68f, now.W, 22f, ShellColors.Muted, 14f);
+            now.Input(0f, 92f, now.W, 34f, title.data.province_name, null, value =>
+            {
+                title.data.province_name = value;
+                title.RefreshAdministrativeDivisionNames();
+            });
+            List<string> addable = CultureService.CultureKeys.Where(culture => !cultures.Contains(culture)).ToList();
+            Pane add = page.Card(x, top + 204f, width, page.H - top - 204f, LM.Get("kingdom_title_name_history_add_culture"), "open_book", addable.Count.ToString());
+            Pane grid = add.Scroll(0f, 0f, add.W, add.H, (addable.Count + 1) / 2 * 42f, "title_names_add");
+            float half = (grid.W - 6f) / 2f;
+            for (int i = 0; i < addable.Count; i++)
+            {
+                string culture = addable[i];
+                Pane cell = grid.Cell(i % 2 * (half + 6f), i / 2 * 42f, half, 36f);
+                cell.Picture(Mark(culture), 6f, 4f, 28f, 28f);
+                cell.Text(Label(culture), 38f, 0f, half - 42f, 36f, ShellColors.Text, 15f);
+                cell.Hit(0f, 0f, half, 36f, () => { _manualNameHistoryCultures.Add(culture); Refresh(); });
+            }
+        }
+
+        private void TitleHistoryNameChange(string culture, string value)
+        {
+            if (title?.data == null || string.IsNullOrWhiteSpace(value)) return;
+            CultureService.RecordTitleCulturalName(title, culture, value);
+            // 改的正是现在生效的那个文化：同步现在的名字
+            if (CultureService.GetEffectiveTitleCulture(title) == culture) title.data.name = value;
+            Refresh();
+        }
+
+        private void ProvinceHistoryNameChange(string culture, string value)
+        {
+            if (title?.data == null || string.IsNullOrWhiteSpace(value)) return;
+            CultureService.RecordProvinceCulturalName(title, culture, value);
+            if (CultureService.GetEffectiveTitleCulture(title) == culture)
+            {
+                title.data.province_name = value;
+                title.RefreshAdministrativeDivisionNames();
+            }
+            Refresh();
+        }
+
+        private void DeleteNameHistoryForCulture(string culture)
+        {
+            CultureService.RemoveTitleCulturalName(title, culture);
+            CultureService.RemoveProvinceCulturalName(title, culture);
+            _manualNameHistoryCultures.Remove(culture);
+            Refresh();
+        }
+
+        // 手动改城市名字：新名字记进这座城当前主流文化的历史里，以后文化换来换去又换回来，这个名字不会丢
         private void CityNameChange(City city, string value)
         {
-            if (city?.data == null || string.IsNullOrWhiteSpace(value)) return;
-            if (string.Equals(city.data.name, value, StringComparison.Ordinal)) return;
+            if (city?.data == null || string.IsNullOrWhiteSpace(value) || city.data.name == value) return;
             city.setName(value);
-            string mainCulture = CultureService.GetMainCulture(city);
-            if (CultureService.IsValidCulture(mainCulture))
-                CultureService.RecordCityCulturalName(city, mainCulture, value);
-            RefreshContent();
+            string main = CultureService.GetMainCulture(city);
+            if (CultureService.IsValidCulture(main)) CultureService.RecordCityCulturalName(city, main, value);
+            Refresh();
         }
     }
 }

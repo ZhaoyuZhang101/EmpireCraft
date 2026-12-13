@@ -1,197 +1,121 @@
+using System;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.UI.Components;
-using NeoModLoader.api;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 村镇小窗口(用户 2026-10-17 "点击后打开一个很小的窗口, 就像那个帝国设置的界面一样……升级降级, 改名")：
-// 拉近到看得见镇村时点一下镇村打开(见 MapLabelOverlay.HandleClick)。宽窗口 480×200、两张半宽卡，同帝国设置——
-//   左「概况」：名字(可改)、档位(村 → 镇 → 有墙大镇，升级降级；毡帐的有墙大营围木栅；废墟也能改)、约多少人、属哪座城哪国、完好或毁了几年；
-//   右「营建」：生计(务农、伐木、采矿、放牧、打鱼，可改，见 LivelihoodSystem；毡帐的也能改)与一年的出产，林场、矿、牧的官营民营(可改)；
-//     换个样子(只换这一处的布局种子)、毁弃(完好的毁为废墟，废墟彻底抹去)或重建废墟，改隶与固定城乡格局的说明；
-//   下「样式」(关城没有)：随所在的城、各文化系的画法、毡帐，点哪个当场换成哪个(用户 2026-10-20 "什么文化风格都可以转换"，
-//     见 RuralSettlementSystem.SetStyle)。手动的一概不设限，见 RuralSettlementSystem 开头。
-public class SettlementWindow : AbstractWideWindow<SettlementWindow>
+// 一处村镇、关城的卡(2026-12-13 起并进城市窗口的村镇页，见 CityOverviewWindow.DrawVillages，这里只画那张卡、留开窗的入口)：
+//   名字(可改)、档位(村 → 镇 → 有墙大镇，升降；毡帐的有墙大营围木栅；废墟也能改)、约多少人、完好或毁了几年；
+//   生计(务农、伐木、采矿、放牧、打鱼，见 LivelihoodSystem；毡帐的也能改)与一年的出产，林场、矿、牧的官营民营；
+//   样式(关城没有)：随所在的城、各文化系的画法、毡帐(见 RuralSettlementSystem.SetStyle)；
+//   换个样子(只换这一处的布局种子)、毁弃(完好的毁为废墟，废墟彻底抹去)或重建废墟。手动的一概不设限
+public static class SettlementWindow
 {
-    private const float CardWidth = (UIHelper.WidePanelWidth - UIHelper.CardGap) / 2f;
-    private const float RowWidth = CardWidth - 12f;
-    private static int _selected = -1;
-    private AutoVertLayoutGroup _root;
+    // 四百宽、四百三十八高的卡里，内容的左边与宽
+    internal const float Left = 11f, Width = 378f;
 
     public static void Open(RuralSettlement settlement)
     {
-        if (settlement == null) return;
-        _selected = settlement.id;
-        ScrollWindow.showWindow(nameof(SettlementWindow));
+        if (settlement != null) CityOverviewWindow.OpenSite("s" + settlement.id, RuralSettlementSystem.CityOf(settlement));
     }
 
-    protected override void Init()
+    internal static void Tip(string text)
     {
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 3f, new RectOffset(3, 3, 3, 3));
+        if (!string.IsNullOrEmpty(text)) WorldTip.showNow(text, false, "top", 3f);
     }
 
-    public override void OnNormalEnable()
-    {
-        base.OnNormalEnable();
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        Draw();
-    }
+    // 哪座城、哪国的；无主的说无主
+    internal static string Owner(City city) => city == null ? LM.Get("settlement_unowned")
+        : string.Format(LM.Get("settlement_owner"), city.GetCityName(), city.kingdom?.GetKingdomName() ?? "");
 
-    private static SimpleText Line(AutoVertLayoutGroup card, string text, int size = 7, float height = 11f)
+    internal static void Draw(Pane card, RuralSettlement site, Action redraw)
     {
-        SimpleText label = card.AddTextIntoVertLayout(text, true, TextAnchor.MiddleLeft, new Vector2(RowWidth, height));
-        label.UseFixedFontSize(size, HorizontalWrapMode.Overflow);
-        return label;
-    }
-
-    private void Draw()
-    {
-        if (_root == null) return;
-        _root.transform.ClearChildren();
-        RuralSettlement settlement = RuralSettlementSystem.ById(_selected);
-        if (settlement == null)
+        City city = RuralSettlementSystem.CityOf(site);
+        bool ruined = site.ruined_at >= 0d;
+        int tier = RuralSettlementSystem.Tier(site), trade = LivelihoodSystem.Of(site);
+        void Then(Action act)
         {
-            Line(_root.BeginCard(UIHelper.WidePanelWidth), LM.Get("settlement_none").ColorString("#8FA0A8"), 8, 14f);
-            return;
+            act();
+            redraw();
         }
-        City city = RuralSettlementSystem.CityOf(settlement);
-        bool ruined = settlement.ruined_at >= 0d;
-        int tier = RuralSettlementSystem.Tier(settlement);
-        var columns = _root.BeginColumns(UIHelper.WidePanelWidth);
 
-        // 概况
-        var info = columns.BeginColumnCard(CardWidth, "settlement_window_overview", icons: "ui/icons/iconCity");
-        Line(info, LM.Get("settlement_window_name").ColorString("#8FA0A8"), 6, 9f);
-        TextInput nameInput = Instantiate(TextInput.Prefab, null);
-        nameInput.Setup(RuralSettlementSystem.Label(settlement), text =>
-        {
-            RuralSettlementSystem.Rename(RuralSettlementSystem.ById(_selected), text);
-            Draw();
-        });
-        nameInput.SetSize(new Vector2(RowWidth, 18f));
-        Text inputText = nameInput.input.textComponent;
-        if (inputText != null)
-        {
-            inputText.resizeTextMinSize = 6;
-            inputText.resizeTextMaxSize = 10;
-        }
-        nameInput.input.characterLimit = 8;
-        info.AddChild(nameInput.gameObject);
-        var tierRow = info.BeginHoriGroup(new Vector2(RowWidth, 16f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        tierRow.AddTextIntoHoriLayout(RuralSettlementSystem.TierName(settlement).ColorString("#F2EEE2"), true, TextAnchor.MiddleLeft,
-            new Vector2(RowWidth - 80f, 14f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
-        if (tier < RuralSettlementSystem.MaxTier)
-            tierRow.AddButtonIntoHoriLayout("settlement_upgrade", LM.Get("settlement_upgrade"), () => Change(+1), size: new Vector2(36f, 14f));
-        if (tier > 0)
-            tierRow.AddButtonIntoHoriLayout("settlement_downgrade", LM.Get("settlement_downgrade"), () => Change(-1), size: new Vector2(36f, 14f));
-        Line(info, (ruined
-            ? string.Format(LM.Get("settlement_window_ruined"), Mathf.Max(0, Date.getYearsSince(settlement.ruined_at)))
-            : settlement.fort
-                ? string.Format(LM.Get("fort_window_defense"), (tier + 1) * 30)
-                : string.Format(LM.Get("settlement_window_people"), Mathf.RoundToInt(RuralSettlementSystem.PeopleOf(settlement, city))))
-            .ColorString(ruined ? "#E9A85B" : "#65D66E"));
-        Line(info, (city == null
-            ? LM.Get("settlement_unowned")
-            : string.Format(LM.Get("settlement_owner"), city.GetCityName(), city.kingdom?.GetKingdomName() ?? "")).ColorString("#7FD8EA"));
+        card.Icon(site.fort ? "tower" : !site.town ? "houses" : site.walled ? "wall" : "market", Left, 12f, 84f, ruined);
+        card.Input(106f, 12f, 283f, 32f, RuralSettlementSystem.Label(site), null, text => Then(() => RuralSettlementSystem.Rename(site, text)), 8);
+        card.Text(RuralSettlementSystem.TierName(site), 106f, 47f, 180f, 26f, ShellColors.Gold, 16f);
+        card.Square(335f, 48f, "\u2212", tier > 0 ? () => Then(() => RuralSettlementSystem.SetTier(site, tier - 1)) : null, LM.Get("settlement_downgrade"));
+        card.Square(363f, 48f, "+", tier < RuralSettlementSystem.MaxTier ? () => Then(() => RuralSettlementSystem.SetTier(site, tier + 1)) : null,
+            LM.Get("settlement_upgrade"));
+        card.Text(Owner(city), 106f, 74f, 283f, 22f, ShellColors.Muted, 14f);
 
-        // 营建
-        var build = columns.BeginColumnCard(CardWidth, "settlement_window_build", icons: "ui/icons/godpowers/place_town");
-        // 生计(关城没有，见 LivelihoodSystem)：做哪一行、几级、一年出多少；林场、矿、牧分官营民营
-        int trade = LivelihoodSystem.Of(settlement);
+        float at = 106f;
+        if (ruined)
+            card.Line(Left, at, Width, "broken_chain", LM.Get("city_ruins"), string.Format(LM.Get("settlement_window_ruined"),
+                Mathf.Max(0, Date.getYearsSince(site.ruined_at))), ShellColors.Orange);
+        else if (site.fort) card.Line(Left, at, Width, "shield", LM.Get("cityw_defence"), $"+{(tier + 1) * 30}%", ShellColors.Green,
+            string.Format(LM.Get("fort_window_defense"), (tier + 1) * 30));
+        else card.Line(Left, at, Width, "people", LM.Get("cityw_population"), UIHelper.ShortCount(RuralSettlementSystem.PeopleOf(site, city)), ShellColors.Text);
+        at += 34f;
+
         if (trade >= 0)
         {
-            var tradeRow = build.BeginHoriGroup(new Vector2(RowWidth, 16f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-            string level = LivelihoodSystem.LevelText(city, trade);
-            tradeRow.AddTextIntoHoriLayout((string.Format(LM.Get("livelihood_row"), LivelihoodSystem.Name(trade)) + level).ColorString("#F2EEE2"),
-                true, TextAnchor.MiddleLeft, new Vector2(RowWidth - 46f, 14f)).UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-            tradeRow.AddButtonIntoHoriLayout("settlement_trade", LM.Get("livelihood_change"), () =>
+            // 生计：五行的图标，点哪个改哪行
+            string[] icons = { "wheat", "axe", "peaks", "cocoons", "sailboat" };
+            card.Text(LM.Get("cityw_trades"), Left, at, 60f, 30f, ShellColors.Text, 15f);
+            for (int i = 0; i < LivelihoodSystem.Count; i++)
             {
-                RuralSettlement now = RuralSettlementSystem.ById(_selected);
-                if (now != null) RuralSettlementSystem.SetTrade(now, LivelihoodSystem.Of(now) + 1);
-                Draw();
-            }, size: new Vector2(42f, 14f));
-            Line(build, LivelihoodSystem.Describe(settlement, city).ColorString(ruined ? "#E9A85B" : "#65D66E"));
+                int chosen = i;
+                card.IconChip(icons[i], Left + 66f + i * 49f, at, i == trade, () => Then(() => RuralSettlementSystem.SetTrade(site, chosen)), LivelihoodSystem.Name(i));
+            }
+            card.Text(LivelihoodSystem.Name(trade), Left + 316f, at, 62f, 30f, ShellColors.Gold, 15f, TextAnchor.MiddleRight);
+            at += 34f;
+            card.Text(LivelihoodSystem.Describe(site, city), Left, at, Width, 24f, ruined ? ShellColors.Orange : ShellColors.Green, 15f);
+            at += 28f;
             if (LivelihoodSystem.IsEnterprise(trade))
             {
-                var ownRow = build.BeginHoriGroup(new Vector2(RowWidth, 16f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-                ownRow.AddTextIntoHoriLayout(string.Format(LM.Get("enterprise_row"),
-                        LM.Get(settlement.state ? "enterprise_state" : "enterprise_private")).ColorString("#D9B36A"), true,
-                    TextAnchor.MiddleLeft, new Vector2(RowWidth - 46f, 14f)).UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-                ownRow.AddButtonIntoHoriLayout("settlement_state", LM.Get(settlement.state ? "enterprise_to_private" : "enterprise_to_state"), () =>
-                {
-                    RuralSettlement now = RuralSettlementSystem.ById(_selected);
-                    if (now != null) RuralSettlementSystem.SetState(now, !now.state);
-                    Draw();
-                }, size: new Vector2(42f, 14f));
+                card.Text(LM.Get("cityw_owned_by") + LivelihoodSystem.LevelText(city, trade), Left, at, 180f, 30f, ShellColors.Text, 15f);
+                card.Choice(Left + Width, at, (LM.Get("enterprise_state"), site.state, () => Then(() => RuralSettlementSystem.SetState(site, true))),
+                    (LM.Get("enterprise_private"), !site.state, () => Then(() => RuralSettlementSystem.SetState(site, false))));
+                at += 36f;
             }
         }
-        var buttons = build.BeginHoriGroup(new Vector2(RowWidth, 18f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-        buttons.AddButtonIntoHoriLayout("settlement_reroll", LM.Get("settlement_reroll"), () =>
+
+        if (!site.fort)
         {
-            RuralSettlementSystem.Reroll(RuralSettlementSystem.ById(_selected));
-            Draw();
-        }, size: new Vector2(64f, 16f));
+            string current = RuralSettlementSystem.StyleOf(site);
+            card.Text($"{LM.Get("settlement_window_style")} \u00b7 {RuralSettlementSystem.StyleName(current)}", Left, at, Width, 24f, ShellColors.Muted, 14f);
+            at += 26f;
+            const int perRow = 6;
+            const float wide = (Width - (perRow - 1) * 5f) / perRow;
+            string[] styles = RuralSettlementSystem.Styles;
+            for (int i = 0; i < styles.Length; i++)
+            {
+                string style = styles[i];
+                Pane cell = card.Cell(Left + i % perRow * (wide + 5f), at + i / perRow * 41f, wide, 36f, style == current);
+                cell.Picture(CityOverviewWindow.StyleIcon(style), (wide - 28f) / 2f, 4f, 28f, 28f);
+                cell.Hit(0f, 0f, wide, 36f, () => Then(() => RuralSettlementSystem.SetStyle(site, style)), RuralSettlementSystem.StyleName(style),
+                    LM.Get("settlement_style_hint"));
+            }
+        }
+
+        bool locked = RuralSettlementSystem.Fixed;
+        card.Picture(ShellArt.Icon("lock"), Left, 361f, 28f, 28f, !locked);
+        card.Hit(Left, 361f, 28f, 28f, null, LM.Get("cityw_fixed"), LM.Get(locked ? "settlement_window_fixed_on" : "settlement_window_fixed_off") + "\n" +
+            LM.Get("settlement_window_assign_hint"));
+        float part = ruined ? (Width - 12f) / 3f : (Width - 6f) / 2f, left = Left;
+        card.Button(LM.Get("settlement_reroll"), left, 393f, part, 34f, () => Then(() => RuralSettlementSystem.Reroll(site)), true, true,
+            LM.Get("settlement_reroll"), LM.Get("settlement_window_reroll_hint"));
+        left += part + 6f;
         if (ruined)
-            buttons.AddButtonIntoHoriLayout("settlement_rebuild", LM.Get("settlement_rebuild"), () =>
-            {
-                RuralSettlementSystem.Rebuild(RuralSettlementSystem.ById(_selected));
-                Draw();
-            }, size: new Vector2(64f, 16f));
-        buttons.AddButtonIntoHoriLayout("settlement_raze", LM.Get(ruined ? "settlement_erase" : "raze_settlement"), () =>
         {
-            string tip = RuralSettlementSystem.Raze(RuralSettlementSystem.ById(_selected));
-            if (!string.IsNullOrEmpty(tip)) WorldTip.showNow(tip, false, "top", 3f);
-            Draw();
-        }, size: new Vector2(64f, 16f));
-        Line(build, LM.Get("settlement_window_reroll_hint").ColorString("#8FA0A8"), 6, 10f);
-        Line(build, LM.Get("settlement_window_assign_hint").ColorString("#8FA0A8"), 6, 10f);
-        Line(build, LM.Get(RuralSettlementSystem.Fixed ? "settlement_window_fixed_on" : "settlement_window_fixed_off")
-            .ColorString(RuralSettlementSystem.Fixed ? "#F3C34A" : "#8FA0A8"), 6, 10f);
-
-        // 样式：随城、各文化系、毡帐，点哪个换哪个
-        if (settlement.fort) return;
-        var style = _root.BeginCard(UIHelper.WidePanelWidth, "settlement_window_style", icons: "ui/icons/godpowers/place_village");
-        const float Inner = UIHelper.WidePanelWidth - 12f;
-        string current = RuralSettlementSystem.StyleOf(settlement);
-        SimpleText now = style.AddTextIntoVertLayout(string.Format(LM.Get("settlement_style_now"), RuralSettlementSystem.StyleName(current))
-            .ColorString("#F2EEE2"), true, TextAnchor.MiddleLeft, new Vector2(Inner, 11f));
-        now.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-        const int PerRow = 6;
-        float buttonWidth = (Inner - (PerRow - 1) * 3f) / PerRow;
-        string[] options = RuralSettlementSystem.Styles;
-        for (int i = 0; i < options.Length; i += PerRow)
-        {
-            var row = style.BeginHoriGroup(new Vector2(Inner, 16f), TextAnchor.MiddleLeft, 3, new RectOffset(0, 0, 0, 0));
-            for (int k = i; k < Mathf.Min(options.Length, i + PerRow); k++)
-            {
-                string option = options[k];
-                string text = RuralSettlementSystem.StyleName(option);
-                if (option == current) text = "· " + text + " ·";
-                row.AddButtonIntoHoriLayout("settlement_style_" + (option.Length == 0 ? "city" : option), text, () =>
-                {
-                    RuralSettlementSystem.SetStyle(RuralSettlementSystem.ById(_selected), option);
-                    Draw();
-                }, size: new Vector2(buttonWidth, 14f));
-            }
+            card.Button(LM.Get("settlement_rebuild"), left, 393f, part, 34f, () => Then(() => RuralSettlementSystem.Rebuild(site)));
+            left += part + 6f;
         }
-        Line(style, LM.Get("settlement_style_hint").ColorString("#8FA0A8"), 6, 10f);
-    }
-
-    private void Change(int delta)
-    {
-        RuralSettlement settlement = RuralSettlementSystem.ById(_selected);
-        if (settlement == null) return;
-        RuralSettlementSystem.SetTier(settlement, RuralSettlementSystem.Tier(settlement) + delta);
-        Draw();
+        card.Button(LM.Get(ruined ? "settlement_erase" : "raze_settlement"), left, 393f, part, 34f, () => Then(() => Tip(RuralSettlementSystem.Raze(site))), true);
     }
 }

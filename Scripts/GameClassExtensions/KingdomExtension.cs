@@ -309,6 +309,9 @@ public static class KingdomExtension
         // 国旗的王朝、五德与错开号(见 KingdomFlagSystem)；没挂过生成旗的国家为空
         public EmpireCraft.Scripts.Data.FlagState flag_state;
         public bool ShouldSerializeflag_state() => flag_state != null;
+        // 历年城数，变了才记(国史页画曲线用，见 NationAnnals.YearlyMarks)
+        public List<EmpireCraft.Scripts.Data.CityMark> city_marks;
+        public bool ShouldSerializecity_marks() => city_marks is { Count: > 0 };
         // 殖民地(见 ColonySystem)：宗主国、总督府还是特许公司、总督、离心；不是殖民地的为空
         public EmpireCraft.Scripts.Data.ColonyState colony;
         public bool ShouldSerializecolony() => colony != null;

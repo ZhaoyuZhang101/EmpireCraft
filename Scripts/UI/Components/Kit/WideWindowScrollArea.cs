@@ -24,6 +24,7 @@ public sealed class WideWindowScrollArea : MonoBehaviour
     private float _sideMargin;
     private float _leftInset;
     private bool _initialized;
+    private bool _hidden;
     private Vector2 _lastSize;
 
     public void Configure(float topMargin, float bottomMargin, float sideMargin)
@@ -60,9 +61,18 @@ public sealed class WideWindowScrollArea : MonoBehaviour
         if (_background != null && _scrollView != null && _viewport != null && _scrollRect != null) ApplyLayout();
     }
 
+    // 整页自己摆(见 Shell/RealmShell)的时候收起滚动区与滚动条
+    public void SetHidden(bool hidden)
+    {
+        _hidden = hidden;
+        if (_scrollView != null) _scrollView.gameObject.SetActive(!hidden);
+        if (_scrollbar != null) _scrollbar.gameObject.SetActive(!hidden);
+        if (!hidden && _background != null && _viewport != null && _scrollRect != null) ApplyLayout();
+    }
+
     private void LateUpdate()
     {
-        if (_background == null || _scrollView == null || _viewport == null || _scrollRect == null) return;
+        if (_hidden || _background == null || _scrollView == null || _viewport == null || _scrollRect == null) return;
         foreach (Scrollbar legacy in _legacyScrollbars)
             if (legacy != null && legacy.gameObject.activeSelf) legacy.gameObject.SetActive(false);
         // 不再每帧扫描整个内容的 preferredHeight、重写所有 RectTransform。
@@ -215,7 +225,7 @@ public sealed class WideWindowScrollArea : MonoBehaviour
             scrollbarRect.anchoredPosition = new Vector2(width * 0.5f - _sideMargin - 5f, centerY);
             scrollbarRect.localScale = Vector3.one;
             scrollbarRect.SetAsLastSibling();
-            scrollbarRect.gameObject.SetActive(true);
+            scrollbarRect.gameObject.SetActive(!_hidden);
         }
 
         _scrollRect.viewport = _viewport;

@@ -6,10 +6,10 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
@@ -54,51 +54,50 @@ public partial class SpecificClanWindow
         public string tag, tagHex;
     }
 
-    private void DrawChronicle(AutoVertLayoutGroup page)
+    private void DrawChronicle(Pane page)
     {
         List<ChronicleEntry> all = BuildChronicle();
         bool Fits(ChronicleEntry entry, ChronicleFilter filter) => entry.routine == (filter == ChronicleFilter.Trend) &&
             (filter is ChronicleFilter.All or ChronicleFilter.Trend || entry.clan == (filter == ChronicleFilter.Clan));
-        int clanCount = all.Count(entry => Fits(entry, ChronicleFilter.Clan));
-        page.AddPageHeader(PageWidth, LM.Get("clan_page_chronicle"), string.Format(LM.Get("clan_chronicle_chip"), all.Count(entry => !entry.routine), clanCount));
-        page.AddChipRow(PageWidth,
-            (LM.Get("clan_chronicle_all"), _chronicleFilter == ChronicleFilter.All, () => SetChronicleFilter(ChronicleFilter.All)),
-            (LM.Get("clan_chronicle_clan"), _chronicleFilter == ChronicleFilter.Clan, () => SetChronicleFilter(ChronicleFilter.Clan)),
-            (LM.Get("clan_chronicle_people"), _chronicleFilter == ChronicleFilter.People,
-                () => SetChronicleFilter(ChronicleFilter.People)),
-            (LM.Get("clan_chronicle_trend"), _chronicleFilter == ChronicleFilter.Trend,
-                () => SetChronicleFilter(ChronicleFilter.Trend)));
+        (string, bool, UnityAction) Chip(string key, ChronicleFilter filter) => (LM.Get(key), _chronicleFilter == filter, () =>
+        {
+            _chronicleFilter = filter;
+            Pane.ForgetScroll("clan_chronicle");
+            Refresh();
+        });
+        int events = all.Count(entry => !entry.routine), clans = all.Count(entry => Fits(entry, ChronicleFilter.Clan));
+        RealmShell.Head(page, new[]
+        {
+            Chip("clan_chronicle_all", ChronicleFilter.All), Chip("clan_chronicle_clan", ChronicleFilter.Clan),
+            Chip("clan_chronicle_people", ChronicleFilter.People), Chip("clan_chronicle_trend", ChronicleFilter.Trend)
+        }, ("book", events.ToString(), ShellColors.Gold, string.Format(LM.Get("clan_chronicle_chip"), events, clans)));
 
         List<ChronicleEntry> shown = all.Where(entry => Fits(entry, _chronicleFilter)).ToList();
-        var card = page.BeginCard(PageWidth, LM.Get("clan_chronicle_card"), WideKit.Gold,
-            string.Format(LM.Get("clan_chronicle_count"), shown.Count), "ui/icons/iconWorldLog");
+        Pane card = page.Card(0f, Top, page.W, BodyH, LM.Get("clan_chronicle_card"), "book", string.Format(LM.Get("clan_chronicle_count"), shown.Count));
         if (shown.Count == 0)
         {
-            card.AddParagraph(PageWidth, LM.Get("clan_chronicle_empty"), 7, WideKit.Muted);
+            card.Empty("book", LM.Get("clan_chronicle_empty"));
             return;
         }
-        int index = 0;
-        foreach (IGrouping<string, ChronicleEntry> year in shown.Take(ChronicleLimit)
-                     .GroupBy(entry => HistoryDateFormatter.GetYear(entry.time, entry.date)))
+        List<IGrouping<string, ChronicleEntry>> years = shown.Take(ChronicleLimit).GroupBy(entry => HistoryDateFormatter.GetYear(entry.time, entry.date)).ToList();
+        bool more = shown.Count > ChronicleLimit;
+        Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H,
+            years.Count * PeopleKit.YearStep + Mathf.Min(shown.Count, ChronicleLimit) * PeopleKit.TimeStep + (more ? 28f : 0f), "clan_chronicle");
+        float y = 0f;
+        foreach (IGrouping<string, ChronicleEntry> year in years)
         {
-            card.AddTextIntoVertLayout(year.Key.ColorString(WideKit.Gold), true, TextAnchor.MiddleLeft,
-                new Vector2(PageWidth - 12f, 12f)).UseFixedFontSize(8, HorizontalWrapMode.Overflow);
+            list.YearMark(y, list.W, year.Key);
+            y += PeopleKit.YearStep;
             foreach (ChronicleEntry entry in year)
             {
                 PersonalClanIdentity person = entry.person;
-                card.AddTimelineRow(PageWidth, index++, HistoryDateFormatter.GetMonthDay(entry.time, entry.date), entry.text,
-                    entry.hex, person == null ? null : () => Focus(person, Page.Biography), icon: entry.icon, tag: entry.tag, tagHex: entry.tagHex);
+                list.TimeRow(y, list.W, HistoryDateFormatter.GetMonthDay(entry.time, entry.date), entry.icon != null ? entry.icon : ShellArt.Icon(entry.clan ? "gentry" : "people"),
+                    entry.text, PeopleKit.Tone(entry.hex), person == null ? null : () => Focus(person, Page.Biography), tag: entry.tag,
+                    tagColor: PeopleKit.Tone(entry.tagHex));
+                y += PeopleKit.TimeStep;
             }
         }
-        if (shown.Count > ChronicleLimit)
-            card.AddParagraph(PageWidth, string.Format(LM.Get("clan_chronicle_more"), shown.Count - ChronicleLimit), 6, WideKit.Muted);
-    }
-
-    private void SetChronicleFilter(ChronicleFilter filter)
-    {
-        if (_chronicleFilter == filter) return;
-        _chronicleFilter = filter;
-        Refresh(resetScroll: true);
+        if (more) list.Text(string.Format(LM.Get("clan_chronicle_more"), shown.Count - ChronicleLimit), 0f, y, list.W, 26f, ShellColors.Muted, 14f);
     }
 
     private List<ChronicleEntry> BuildChronicle()

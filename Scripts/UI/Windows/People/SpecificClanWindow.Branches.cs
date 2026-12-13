@@ -3,10 +3,10 @@ using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 族谱瘦身删去的先人追不上时，开支祖与断处之间标"中间失传"。
 public partial class SpecificClanWindow
 {
-    private const int MaxTreeBranches = 40, MaxDepthIndent = 4, MaxLineRows = 60;
+    private const int MaxDepthIndent = 6, MaxLineRows = 60;
 
     // 支派页选中的支；空 = 当前宗族
     private SpecificClan _branch;
@@ -124,92 +124,107 @@ public partial class SpecificClanWindow
     private void SelectBranch(SpecificClan clan)
     {
         _branch = clan == _sc ? null : clan;
-        Refresh(resetScroll: true);
+        Pane.ForgetScroll("clan_line");
+        Pane.ForgetScroll("clan_links");
+        Refresh();
     }
 
-    private void DrawBranches(AutoVertLayoutGroup page)
+    private void DrawBranches(Pane page)
     {
         SpecificClan selected = Selected;
-        if (selected == null || _root == null)
+        RealmShell.Head(page, new (string, bool, UnityAction)[] { (_root?.SurnameLine() ?? _sc.name, true, null) },
+            ("houses", _tree.Count.ToString(), ShellColors.Gold, string.Format(LM.Get("clan_lineage_rail_summary"), _tree.Count, _branchLiving.Values.Sum())),
+            ("people", UIHelper.ShortCount(_branchLiving.Values.Sum()), ShellColors.Green, LM.Get("clan_lineage_living")));
+
+        // 支派树：缩进表示层级，绝嗣的灰着
+        const float left = 330f, step = 48f;
+        Pane card = page.Card(0f, Top, left, BodyH, LM.Get("clan_lineage_branches"), "houses");
+        Pane tree = card.Scroll(0f, 0f, card.W + 6f, card.H, _tree.Count * step, "clan_branches");
+        for (int i = 0; i < _tree.Count; i++)
         {
-            page.AddEmptyCard(PageWidth, LM.Get("clan_lineage_window"));
+            (SpecificClan clan, int depth) = _tree[i];
+            int count = _branchLiving.TryGetValue(clan.id, out int alive) ? alive : 0;
+            float indent = Mathf.Min(depth, MaxDepthIndent) * 18f, y = i * step;
+            if (depth > 0)
+            {
+                tree.Fill(indent - 10f, y - 4f, 2f, step / 2f + 2f, ShellColors.Rule);
+                tree.Fill(indent - 10f, y + step / 2f - 4f, 10f, 2f, ShellColors.Rule);
+            }
+            Pane row = tree.Cell(indent, y, tree.W - indent, step - 6f, clan == selected);
+            string origin = depth == 0 ? LM.Get("clan_lineage_root") : Reason(clan);
+            string people = count > 0 ? count.ToString() : LM.Get("clan_branch_extinct");
+            row.Text(BranchName(clan), 8f, 2f, row.W - 66f, 20f, clan == _sc ? ShellColors.Gold : count > 0 ? ShellColors.Text : ShellColors.Muted, 15f);
+            row.Text(origin + " · " + Year(clan.established_timestamp), 8f, 21f, row.W - 66f, 18f, ShellColors.Muted, 13f);
+            row.Text(people, row.W - 60f, 0f, 52f, row.H, count > 0 ? ShellColors.Green : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            row.Hit(0f, 0f, row.W, row.H, () => SelectBranch(clan), BranchName(clan), origin + " · " + Year(clan.established_timestamp));
+        }
+
+        const float x = left + Gap;
+        float width = page.W - x;
+        PersonalClanIdentity founder = SpecificClanManager.getPerson(selected.founder);
+        int living = _branchLiving.TryGetValue(selected.id, out int n) ? n : selected.LivingPeople.Count;
+        int generations = _line.Count == 0 ? 0 : LineGeneration(_line[_line.Count - 1], founder, _line.Count);
+        float cell = (width - 3f * Gap) / 4f;
+        page.Stat(x, Top, cell, 56f, "staff", LM.Get("clan_lineage_founder"), founder?.name ?? "?", ShellColors.Gold,
+            action: founder == null ? null : () => Focus(founder, Page.Biography));
+        page.Stat(x + cell + Gap, Top, cell, 56f, "bamboo", LM.Get("clan_lineage_generations"), generations.ToString(), ShellColors.Cyan);
+        page.Stat(x + 2f * (cell + Gap), Top, cell, 56f, "people", LM.Get("clan_lineage_living"), living.ToString(), living > 0 ? ShellColors.Green : ShellColors.Red);
+        page.Stat(x + 3f * (cell + Gap), Top, cell, 56f, "tablet", LM.Get("clan_lineage_members"), selected.SnapshotPeople().Length.ToString(), ShellColors.Text);
+
+        const float origins = 196f, below = Top + 64f;
+        DrawOrigin(page.Card(x, below, width, origins, selected.GetDisplayName(), "gentry"), selected, founder);
+        DrawMainLine(page.Card(x, below + origins + Gap, width, BodyH - 64f - origins - Gap, LM.Get("clan_lineage_main_line"), "tablet",
+            _line.Count == 0 ? null : string.Format(LM.Get("clan_lineage_generations_value"), _line.Count)), selected, founder);
+    }
+
+    // 源流：一句出处，下面一排是上一支与从本支分出去的各支
+    private void DrawOrigin(Pane card, SpecificClan selected, PersonalClanIdentity founder)
+    {
+        SpecificClan parent = selected.parent_clan_id >= 0 ? SpecificClanManager.Get(selected.parent_clan_id) : null;
+        PersonalClanIdentity father = founder?.father > 0 ? SpecificClanManager.getPerson(founder.father) : null;
+        string text = selected.parent_clan_id < 0
+            ? string.Format(LM.Get("clan_lineage_origin_root"), Year(selected.established_timestamp), founder?.name ?? "?")
+            : string.Format(LM.Get("clan_lineage_origin_branch"), parent != null ? BranchName(parent) : "?", Year(selected.established_timestamp),
+                Reason(selected), founder?.name ?? "?", father != null ? string.Format(LM.Get("clan_lineage_son_of"), father.name) : "");
+        PersonalClanIdentity heir = selected != _sc ? Heir(selected) : null;
+        float wide = heir == null ? card.W : card.W - 130f;
+        card.Text(text, 0f, 0f, wide, 42f, ShellColors.Text, 15f, TextAnchor.UpperLeft, true);
+        if (heir != null) card.Button(LM.Get("clan_branch_open"), card.W - 120f, 2f, 120f, 32f, () => Focus(heir, Page.Overview), quiet: true, size: 15f);
+
+        var links = new List<(string icon, SpecificClan clan, string note, Color32 color)>();
+        if (parent != null) links.Add(("houses", parent, LM.Get("clan_lineage_parent"), ShellColors.Cyan));
+        if (_children.TryGetValue(selected.id, out List<SpecificClan> subs))
+            foreach (SpecificClan sub in subs)
+            {
+                int count = _branchLiving.TryGetValue(sub.id, out int alive) ? alive : 0;
+                links.Add(("bamboo", sub, string.Format(LM.Get("clan_lineage_sub_detail"), Year(sub.established_timestamp), Reason(sub),
+                    SpecificClanManager.getPerson(sub.founder)?.name ?? "?", count), count > 0 ? ShellColors.Text : ShellColors.Muted));
+            }
+        if (links.Count == 0)
+        {
+            card.Text(LM.Get("clan_lineage_no_branch"), 0f, 48f, card.W, 30f, ShellColors.Muted, 14f);
             return;
         }
-        page.AddPageHeader(PageWidth, LM.Get("clan_page_branches"), _root.SurnameLine(),
-            string.Format(LM.Get("clan_lineage_rail_summary"), _tree.Count, _branchLiving.Values.Sum()));
-
-        var tree = page.BeginCard(PageWidth, LM.Get("clan_lineage_branches"), WideKit.Gold, null, "ui/icons/iconFamily");
-        int index = 0;
-        foreach ((SpecificClan clan, int depth) in _tree.Take(MaxTreeBranches))
+        const float step = 34f;
+        Pane list = card.Scroll(0f, 46f, card.W + 6f, card.H - 46f, Mathf.Ceil(links.Count / 2f) * step, "clan_links");
+        float width = (list.W - 6f) / 2f;
+        for (int i = 0; i < links.Count; i++)
         {
-            int count = _branchLiving.TryGetValue(clan.id, out int n) ? n : 0;
-            string indent = new string('　', Mathf.Min(depth, MaxDepthIndent)) + (depth > 0 ? "└" : "");
-            string detail = (depth == 0 ? LM.Get("clan_lineage_root") : Reason(clan)) + " · " + Year(clan.established_timestamp) +
-                            " · " + (count > 0 ? string.Format(LM.Get("clan_kpi_people"), count) : LM.Get("clan_branch_extinct"));
-            SpecificClan target = clan;
-            tree.AddListRow(PageWidth, index++, null, indent + BranchName(clan), detail, () => SelectBranch(target),
-                clan == selected ? WideKit.Gold : count > 0 ? WideKit.Soft : WideKit.Muted, 120f);
-        }
-        if (_tree.Count > MaxTreeBranches)
-            tree.AddParagraph(PageWidth, string.Format(LM.Get("clan_lineage_more"), _tree.Count - MaxTreeBranches), 6, WideKit.Muted);
-
-        bool isRoot = selected.parent_clan_id < 0;
-        page.AddSectionHeader(PageWidth, selected.GetDisplayName(), WideKit.Gold, false, "ui/icons/iconFamily");
-        PersonalClanIdentity founder = SpecificClanManager.getPerson(selected.founder);
-        int living = _branchLiving.TryGetValue(selected.id, out int alive) ? alive : selected.LivingPeople.Count;
-        int generations = _line.Count == 0 ? 0 : LineGeneration(_line[_line.Count - 1], founder, _line.Count);
-        page.AddKpiRow(PageWidth,
-            (LM.Get("clan_lineage_founder"), founder?.name ?? "?", WideKit.Gold),
-            (LM.Get("clan_lineage_generations"), generations.ToString(), WideKit.Cyan),
-            (LM.Get("clan_lineage_living"), living.ToString(), living > 0 ? WideKit.Green : WideKit.Red),
-            (LM.Get("clan_lineage_members"), selected.SnapshotPeople().Length.ToString(), WideKit.Value));
-        if (selected != _sc && Heir(selected) is PersonalClanIdentity heir)
-            page.AddButtonRow(PageWidth + 12f, ("clan_branch_open", LM.Get("clan_branch_open"), () => Focus(heir, Page.Overview)));
-
-        DrawOrigin(page, selected, founder, isRoot);
-        DrawMainLine(page, selected, founder);
-    }
-
-    private void DrawOrigin(AutoVertLayoutGroup page, SpecificClan selected, PersonalClanIdentity founder, bool isRoot)
-    {
-        var card = page.BeginCard(PageWidth, LM.Get("clan_lineage_origin"));
-        string text;
-        if (isRoot)
-            text = string.Format(LM.Get("clan_lineage_origin_root"), Year(selected.established_timestamp), founder?.name ?? "?");
-        else
-        {
-            SpecificClan parent = SpecificClanManager.Get(selected.parent_clan_id);
-            PersonalClanIdentity father = founder?.father > 0 ? SpecificClanManager.getPerson(founder.father) : null;
-            text = string.Format(LM.Get("clan_lineage_origin_branch"), parent != null ? BranchName(parent) : "?",
-                Year(selected.established_timestamp), Reason(selected), founder?.name ?? "?",
-                father != null ? string.Format(LM.Get("clan_lineage_son_of"), father.name) : "");
-        }
-        card.AddParagraph(PageWidth, text, 7, WideKit.Soft);
-        if (!isRoot && SpecificClanManager.Get(selected.parent_clan_id) is SpecificClan up)
-            card.AddListRow(PageWidth, 0, null, LM.Get("clan_lineage_parent"), BranchName(up), () => SelectBranch(up), WideKit.Cyan, 60f);
-
-        if (!_children.TryGetValue(selected.id, out List<SpecificClan> subs) || subs.Count == 0) return;
-        card.AddSectionHeader(PageWidth - 12f, string.Format(LM.Get("clan_lineage_sub_branches"), subs.Count), WideKit.Cyan, false);
-        int index = 0;
-        foreach (SpecificClan sub in subs)
-        {
-            PersonalClanIdentity subFounder = SpecificClanManager.getPerson(sub.founder);
-            int count = _branchLiving.TryGetValue(sub.id, out int alive) ? alive : 0;
-            string detail = string.Format(LM.Get("clan_lineage_sub_detail"), Year(sub.established_timestamp), Reason(sub),
-                subFounder?.name ?? "?", count);
-            SpecificClan target = sub;
-            card.AddListRow(PageWidth, index++, null, BranchName(sub), detail, () => SelectBranch(target),
-                count > 0 ? WideKit.Soft : WideKit.Muted, 90f);
+            (string icon, SpecificClan clan, string note, Color32 color) = links[i];
+            Pane row = list.Cell(i % 2 * (width + 6f), i / 2 * step, width, step - 4f);
+            row.Icon(icon, 5f, 3f, 24f);
+            row.Text(BranchName(clan), 34f, 0f, 116f, row.H, color, 15f);
+            row.Text(note, 154f, 0f, width - 160f, row.H, ShellColors.Muted, 13f);
+            row.Hit(0f, 0f, width, row.H, () => SelectBranch(clan), BranchName(clan), note);
         }
     }
 
-    private void DrawMainLine(AutoVertLayoutGroup page, SpecificClan selected, PersonalClanIdentity founder)
+    // 宗子世系：一世开支祖到当代逐代一行，哪一代分出了哪一支挂在那一代下面
+    private void DrawMainLine(Pane card, SpecificClan selected, PersonalClanIdentity founder)
     {
-        var card = page.BeginCard(PageWidth, LM.Get("clan_lineage_main_line"), WideKit.Gold,
-            _line.Count == 0 ? null : string.Format(LM.Get("clan_lineage_generations_value"), _line.Count));
         if (_line.Count == 0)
         {
-            card.AddParagraph(PageWidth, LM.Get("clan_lineage_no_line"), 7, WideKit.Muted);
+            card.Empty("tablet", LM.Get("clan_lineage_no_line"));
             return;
         }
         // 从本支分出去的各支，按开支祖的父亲挂在世系上
@@ -222,31 +237,47 @@ public partial class SpecificClanWindow
                 if (!splits.TryGetValue(subFounder.father, out List<SpecificClan> list)) splits[subFounder.father] = list = new List<SpecificClan>();
                 list.Add(sub);
             }
-        int index = 0;
-        IEnumerable<PersonalClanIdentity> shown = _line.Count > MaxLineRows
-            ? _line.Take(1).Concat(_line.Skip(_line.Count - (MaxLineRows - 1)))
-            : _line;
-        PersonalClanIdentity previous = null;
-        foreach (PersonalClanIdentity person in shown)
+        // (第几个, 人, 分出的支)：人与支都空的是断处
+        var rows = new List<(int order, PersonalClanIdentity person, SpecificClan branch)>();
+        int skipped = Mathf.Max(0, _line.Count - MaxLineRows);
+        for (int i = 0; i < _line.Count; i++)
         {
-            if (previous != null && (_lineBroken && previous == founder || _line.IndexOf(person) - _line.IndexOf(previous) > 1))
-                card.AddListRow(PageWidth, index++, null, "…", LM.Get("clan_lineage_gap"), null, WideKit.Muted, 40f);
-            previous = person;
-            int generation = LineGeneration(person, founder, _line.IndexOf(person) + 1);
-            string title = string.Format(LM.Get("clan_lineage_generation"), generation, person.name);
-            PersonalClanIdentity target = person;
-            // 名将名臣、科名在行尾用特质格(见 BadgeTraits)，名号里不再写科名
-            card.AddListRow(PageWidth, index++, null, title, LineDetail(person), () => Focus(target, Page.Biography),
-                person.is_alive ? WideKit.Gold : WideKit.Soft, 96f, BadgeTraits(person, EmpireCraft.Scripts.GeneralSystems.PersonView.Of(person)));
-            if (!splits.TryGetValue(person.id, out List<SpecificClan> branches)) continue;
-            foreach (SpecificClan branch in branches)
+            if (i > 0 && i <= skipped) continue;
+            if (i == 1 && _lineBroken || skipped > 0 && i == skipped + 1) rows.Add((0, null, null));
+            rows.Add((i + 1, _line[i], null));
+            if (splits.TryGetValue(_line[i].id, out List<SpecificClan> branches))
+                foreach (SpecificClan branch in branches) rows.Add((0, null, branch));
+        }
+        const float tall = 58f, low = 32f;
+        Pane body = card.Scroll(0f, 0f, card.W + 6f, card.H, rows.Sum(row => row.person != null ? tall : low), "clan_line");
+        float y = 0f;
+        foreach ((int order, PersonalClanIdentity person, SpecificClan branch) in rows)
+        {
+            if (person != null)
             {
-                PersonalClanIdentity subFounder = SpecificClanManager.getPerson(branch.founder);
-                SpecificClan go = branch;
-                card.AddListRow(PageWidth, index++, null, "　↳ " + BranchName(branch),
-                    string.Format(LM.Get("clan_lineage_split_here"), subFounder?.name ?? "?", Year(branch.established_timestamp),
-                        Reason(branch)), () => SelectBranch(go), WideKit.Cyan, 96f);
+                GeneralSystems.PersonView view = GeneralSystems.PersonView.Of(person);
+                Pane row = body.Cell(0f, y, body.W, tall - 6f, person == _identity);
+                row.Avatar(view, 6f, 4f, 44f, ShellPeople.Faction(view, Realm));
+                row.Text(string.Format(LM.Get("clan_lineage_generation"), LineGeneration(person, founder, order), person.name), 58f, 5f, 220f, 22f,
+                    person.is_alive ? ShellColors.Gold : ShellColors.Text, 16f);
+                row.Text(LineDetail(person), 58f, 27f, row.W - 260f, 20f, ShellColors.Muted, 14f);
+                // 名将名臣、科名在行尾用特质格(见 BadgeTraits)，名号里不再写科名
+                row.Traits(BadgeTraits(person, view), row.W - 196f, 9f, 190f, 34f, 1);
+                row.Hit(0f, 0f, row.W - 200f, row.H, () => Focus(person, Page.Biography), person.name, LineDetail(person));
+                y += tall;
+                continue;
             }
+            if (branch == null) body.Text("… " + LM.Get("clan_lineage_gap"), 58f, y, 300f, low - 4f, ShellColors.Muted, 14f);
+            else
+            {
+                string note = string.Format(LM.Get("clan_lineage_split_here"), SpecificClanManager.getPerson(branch.founder)?.name ?? "?",
+                    Year(branch.established_timestamp), Reason(branch));
+                body.Icon("bamboo", 58f, y, 26f);
+                body.Text(BranchName(branch), 90f, y, 130f, low - 4f, ShellColors.Cyan, 15f);
+                body.Text(note, 224f, y, body.W - 228f, low - 4f, ShellColors.Muted, 14f);
+                body.Hit(58f, y, body.W - 58f, low - 4f, () => SelectBranch(branch), BranchName(branch), note);
+            }
+            y += low;
         }
     }
 

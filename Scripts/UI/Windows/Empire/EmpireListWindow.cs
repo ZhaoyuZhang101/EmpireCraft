@@ -1,229 +1,254 @@
-using EmpireCraft.Scripts.HelperFunc;
-using EmpireCraft.Scripts.Layer;
-using NeoModLoader.General.UI.Window.Layout;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using EmpireCraft.Scripts.GameClassExtensions;
-using EmpireCraft.Scripts.GeneralSystems;
-using EmpireCraft.Scripts.Regimes;
-using UnityEngine;
-using EmpireCraft.Scripts.UI.Components;
-using NeoModLoader.General;
 using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
+using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
+using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
+using NeoModLoader.General;
+using UnityEngine;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows
 {
-    // 帝国列表(「卷册」宽窗口，组件见 WideScrollWindow / WideKit)：
-    //   · 左栏(固定)：天下帝国概览 → 现存 / 已亡 / 全部 → 按文化筛选(文化纹章) → 清理百年前的历史帝国；
-    //   · 右栏：页头(当前筛选 · 国数) → 主指标(辖城、人口、最久立国) → 按文化分节：
-    //     现存帝国两栏卡片(国色条、国号与政体、元首头像与年号、城/人口/正统/立国，整卡点开帝国窗口)，
-    //     已亡帝国收在一张卡里一行一国(立国年、存续、末代君主，点开史书)；
-    //   · 没有帝国时显示空状态与称帝提示。
-    // 图标在 GameResources/ui/icons/empirelist/(Tools/IconForge/imperial_forge.py 的 EMPIRELIST)。
-    public class EmpireListWindow : WideScrollWindow<EmpireListWindow>
+    // 帝国列表：左栏按文化筛选；页首 现存 / 已亡 / 全部 与搜国号；左边各国一张卡(已亡的一行一国，点开国史条目)，
+    // 右上各帝国法理着色的图(点图选法理)，右下选中那国的法理(据有几成、默认文化、王国法理)
+    public class EmpireListWindow : ShellWindow<EmpireListWindow>
     {
         private enum Filter { Alive, Archived, All }
 
-        private const string IconPath = "ui/icons/empirelist/";
-        private const int RailCultureRows = 8;
-
         private Filter _filter = Filter.Alive;
         // 空 = 全部文化
-        private string _culture = "";
+        private string _culture = "", _search = "";
+        private long _coreId = -1L;
         private List<Empire> _alive = new();
         // 已亡帝国按名录取(解散的帝国已从帝国管理器移除，见 FallenEmpireRecords)
         private List<FallenEmpireRecord> _fallen = new();
-        // 按文化归组(筛选之后)：现存帝国、已亡名录各一份
-        private readonly Dictionary<string, List<Empire>> _aliveByCulture = new();
-        private readonly Dictionary<string, List<FallenEmpireRecord>> _fallenByCulture = new();
-        private List<string> _cultures = new();
+        // 筛选之后
+        private List<Empire> _living = new();
+        private List<FallenEmpireRecord> _gone = new();
+        private List<(string culture, int count)> _cultures = new();
 
-        // ───────── 数据(每次重画前取一遍) ─────────
-        protected override void Prepare()
+        protected override void OnOpen()
+        {
+            RealmMiniMap.Invalidate();
+            ClaimTargetMap.ForgetViews();
+            _search = "";
+        }
+
+        private void Prepare()
         {
             _alive = ModClass.EMPIRE_MANAGER.Where(empire => empire?.data != null && !empire.IsArchived()).ToList();
             _fallen = FallenEmpireRecords.Records.Where(record => record != null).ToList();
-            _aliveByCulture.Clear();
-            _fallenByCulture.Clear();
-            if (_filter != Filter.Archived)
-                foreach (Empire empire in _alive) Bucket(_aliveByCulture, GetEmpireCulture(empire)).Add(empire);
-            if (_filter != Filter.Alive)
-                foreach (FallenEmpireRecord record in _fallen) Bucket(_fallenByCulture, GetRecordCulture(record)).Add(record);
-            _cultures = _aliveByCulture.Keys.Union(_fallenByCulture.Keys)
-                .OrderByDescending(culture => AliveIn(culture).Count)
-                .ThenByDescending(culture => CountIn(culture))
-                .ThenBy(culture => GetCultureDisplayName(culture)).ToList();
-            if (!string.IsNullOrEmpty(_culture) && !_cultures.Contains(_culture)) _culture = "";
+            var living = _filter == Filter.Archived ? new List<(Empire empire, string culture)>()
+                : _alive.Select(empire => (empire, culture: GetEmpireCulture(empire))).ToList();
+            var gone = _filter == Filter.Alive ? new List<(FallenEmpireRecord record, string culture)>()
+                : _fallen.Select(record => (record, culture: GetRecordCulture(record))).ToList();
+            _cultures = living.Select(item => item.culture).Concat(gone.Select(item => item.culture)).GroupBy(culture => culture)
+                .Select(group => (group.Key, group.Count())).OrderByDescending(item => living.Count(one => one.culture == item.Key))
+                .ThenByDescending(item => item.Item2).ThenBy(item => GetCultureDisplayName(item.Key)).ToList();
+            if (_culture != "" && _cultures.All(item => item.culture != _culture)) _culture = "";
+            _living = living.Where(item => (_culture == "" || item.culture == _culture) && Matches(item.empire.GetEmpireFullName())).Select(item => item.empire)
+                .OrderByDescending(ZhouEraSystem.SphereCities).ToList();
+            _gone = gone.Where(item => (_culture == "" || item.culture == _culture) && Matches(item.record.name)).Select(item => item.record)
+                .OrderByDescending(record => record.fallen_at).ThenByDescending(record => record.established_at).ToList();
         }
 
-        private static List<T> Bucket<T>(Dictionary<string, List<T>> buckets, string culture)
+        private bool Matches(string name) => _search == "" || name != null && name.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private void Set(Filter filter)
         {
-            if (!buckets.TryGetValue(culture, out List<T> list)) buckets[culture] = list = new List<T>();
-            return list;
+            _filter = filter;
+            _culture = "";
+            Pane.ForgetScroll("empire_list");
+            Refresh();
         }
 
-        private List<Empire> AliveIn(string culture) =>
-            _aliveByCulture.TryGetValue(culture, out List<Empire> list) ? list : new List<Empire>();
-
-        private List<FallenEmpireRecord> FallenIn(string culture) =>
-            _fallenByCulture.TryGetValue(culture, out List<FallenEmpireRecord> list) ? list : new List<FallenEmpireRecord>();
-
-        private int CountIn(string culture) => AliveIn(culture).Count + FallenIn(culture).Count;
-
-        // ───────── 左栏 ─────────
-        protected override void DrawRail(AutoVertLayoutGroup rail)
+        protected override void DrawRail()
         {
-            rail.AddRailTitle(LM.Get("empire_list_rail_title"),
-                string.Format(LM.Get("empire_list_rail_summary"), _alive.Count, _fallen.Count));
-
-            var filters = rail.BeginRailMenu();
-            filters.AddRailOption(Icon("filter_alive"), LM.Get("empire_list_current"), _alive.Count.ToString(),
-                _filter == Filter.Alive, () => SetFilter(Filter.Alive), 0);
-            filters.AddRailOption(Icon("filter_archived"), LM.Get("empire_list_archived"), _fallen.Count.ToString(),
-                _filter == Filter.Archived, () => SetFilter(Filter.Archived), 1);
-            filters.AddRailOption(Icon("filter_all"), LM.Get("empire_list_all"), (_alive.Count + _fallen.Count).ToString(),
-                _filter == Filter.All, () => SetFilter(Filter.All), 2);
-
-            if (_cultures.Count > 1)
+            Prepare();
+            var items = new List<RailNavItem> { Culture("", LM.Get("empire_list_all_cultures"), ShellArt.Icon("list"), _cultures.Sum(item => item.count)) };
+            items.AddRange(_cultures.Select(item => Culture(item.culture, GetCultureDisplayName(item.culture), CultureIcons.Get(item.culture), item.count)));
+            var head = new RealmShell.RailHead
             {
-                var cultures = rail.BeginRailMenu(LM.Get("empire_list_cultures"));
-                cultures.AddRailOption(null, LM.Get("empire_list_all_cultures"), _cultures.Sum(culture => CountIn(culture)).ToString(),
-                    string.IsNullOrEmpty(_culture), () => SetCulture(""), 0);
-                int index = 1;
-                foreach (string culture in _cultures.Take(RailCultureRows))
-                {
-                    cultures.AddRailOption(CultureIcons.Get(culture), GetCultureDisplayName(culture), CountIn(culture).ToString(),
-                        _culture == culture, () => SetCulture(culture), index++);
-                }
-            }
-
+                Centered = true, Icon = ShellArt.Icon("crown"), Nation = ShellArt.DefaultNation, Name = LM.Get("empire_list_rail_title"),
+                Line = string.Format(LM.Get("empire_list_rail_summary"), _alive.Count, _fallen.Count),
+                Foot = new List<(Sprite, string, UnityAction, string)>()
+            };
             if (_filter != Filter.Alive && _fallen.Count > 0)
-                rail.AddRailButton("purge_recent_100_years", LM.Get("purge_recent_100_years"), () =>
+                head.Foot.Add((ShellArt.Icon("broken_chain"), LM.Get("empire_list_purge"), () =>
                 {
                     ModClass.EMPIRE_MANAGER.PurgeArchivedOlderThanYears(100);
                     Refresh();
-                });
+                }, LM.Get("purge_recent_100_years")));
+            if (TianxiaSystem.Leads().FirstOrDefault() is EmpireCore lead)
+                head.Foot.Add((ShellArt.Icon("sun"), LM.Get("tianxia_label") + " ›", () => TianxiaWindow.Open(Core() ?? lead), LM.Get("tianxia_open")));
+            Shell.DrawRail(head, _culture, items);
         }
 
-        private void SetFilter(Filter filter)
+        private RailNavItem Culture(string culture, string label, Sprite icon, int count) => new()
         {
-            if (_filter == filter) return;
-            _filter = filter;
-            _culture = "";
-            Refresh(resetScroll: true);
-        }
-
-        private void SetCulture(string culture)
-        {
-            if (_culture == culture) return;
-            _culture = culture;
-            Refresh(resetScroll: true);
-        }
-
-        // ───────── 右栏 ─────────
-        protected override void DrawPage(AutoVertLayoutGroup page)
-        {
-            List<string> cultures = string.IsNullOrEmpty(_culture) ? _cultures : _cultures.Where(culture => culture == _culture).ToList();
-            int shown = cultures.Sum(culture => CountIn(culture));
-            List<Empire> living = cultures.SelectMany(culture => AliveIn(culture)).ToList();
-            string title = _filter switch
+            Id = culture, Label = label, Icon = icon, Count = count.ToString(), Open = () =>
             {
-                Filter.Alive => LM.Get("empire_list_current"),
-                Filter.Archived => LM.Get("empire_list_archived"),
-                _ => LM.Get("empire_list_window")
-            };
-            if (!string.IsNullOrEmpty(_culture)) title = GetCultureDisplayName(_culture) + " · " + title;
-            page.AddPageHeader(PageWidth, title, string.Format(LM.Get("empire_list_chip_count"), shown));
+                _culture = culture;
+                Pane.ForgetScroll("empire_list");
+                Refresh();
+            }
+        };
 
-            if (shown == 0)
+        private EmpireCore Core() => EmpireCoreManager.Get(_coreId) ?? _living.Select(EmpireCoreManager.Get).FirstOrDefault(core => core != null);
+
+        protected override void DrawPage(Pane page)
+        {
+            (string, bool, UnityAction) Chip(string key, Filter filter) => (LM.Get(key), _filter == filter, () => Set(filter));
+            var chips = new[] { Chip("empire_list_tab_alive", Filter.Alive), Chip("empire_list_tab_gone", Filter.Archived), Chip("empire_list_all", Filter.All) };
+            float top = RealmShell.Head(page, chips,
+                ("crown", string.Format(LM.Get("empire_list_alive_value"), _alive.Count), ShellColors.Text, null),
+                ("tablet", string.Format(LM.Get("empire_list_gone_value"), _fallen.Count), ShellColors.Text, null));
+            float at = chips.Sum(chip => Pane.TextWidth(chip.Item1, 15f) + 31f);
+            page.Search(at, 0f, 180f, _search, LM.Get("empire_list_search"), text =>
             {
-                bool archivedOnly = _filter == Filter.Archived;
-                page.AddEmptyCard(PageWidth, archivedOnly ? "empire_list_empty_archived" : "empire_list_empty",
-                    archivedOnly ? null : LM.Get("empire_list_empty_hint"));
+                _search = text;
+                Refresh();
+            });
+
+            float height = page.H - top;
+            const float left = 396f;
+            Pane card = page.Card(0f, top, left, height, LM.Get("empire_list_rail_title"), "crown", (_living.Count + _gone.Count).ToString());
+            if (_living.Count + _gone.Count == 0)
+            {
+                card.Empty("crown", LM.Get(_filter == Filter.Archived ? "empire_list_empty_archived" : "empire_list_empty"));
+                if (_filter != Filter.Archived)
+                    card.Text(LM.Get("empire_list_empty_hint"), 10f, card.H / 2f + 50f, card.W - 20f, 120f, ShellColors.Muted, 14f, TextAnchor.UpperCenter, true);
+            }
+            else
+            {
+                const float tall = 126f, row = 50f;
+                Pane list = card.Scroll(0f, 0f, card.W, card.H, _living.Count * (tall + 6f) + _gone.Count * (row + 5f), "empire_list");
+                float y = 0f;
+                foreach (Empire empire in _living)
+                {
+                    DrawEmpire(list, y, tall, empire);
+                    y += tall + 6f;
+                }
+                foreach (FallenEmpireRecord record in _gone)
+                {
+                    DrawFallen(list, y, row, record);
+                    y += row + 5f;
+                }
+            }
+
+            const float upper = 358f, x = left + 8f;
+            List<EmpireCore> cores = EmpireCoreManager.EmpireCores.Values.Where(core => core != null).ToList();
+            EmpireCore picked = Core();
+            Pane map = page.Card(x, top, page.W - x, upper, LM.Get("tianxia_cores_count"), "title", LM.Get("empire_list_map_hint"));
+            TianxiaWindow.CoreMap(map, 0f, 0f, map.W, map.H, "empire_list", cores, picked, core =>
+            {
+                _coreId = core.id;
+                Refresh();
+            });
+            DrawCore(page, x, top + upper + 8f, page.W - x, height - upper - 8f, picked);
+        }
+
+        // 现存帝国：旗、国号与政体年份、元首，城/人口/兵与正统；点开帝国窗口，点旁边的法理签在右边看法理
+        private void DrawEmpire(Pane list, float y, float tall, Empire empire)
+        {
+            EmpireCore core = EmpireCoreManager.Get(empire);
+            bool on = core != null && core == Core();
+            Pane cell = list.Cell(0f, y, list.W, tall, on);
+            cell.Flag(empire.CoreKingdom, 9f, 9f, 80f);
+            // 战国周室：城与人口按"天下"(连同离开帝国的诸侯)算，悬停注明诸侯数
+            int detached = ZhouEraSystem.DetachedVassals(empire).Count;
+            PersonView head = empire.EmperorPerson;
+            bool republic = RepublicSystem.IsRepublic(empire);
+            string ruler = republic ? RepublicSystem.GetHeadOfStateTitle(empire) : LM.Get(DynastyNaming.Term(empire, "emperor"));
+            string reign = !head.Alive ? "" : string.Format(LM.Get("empire_list_reign"), empire.GetEmperorYear());
+            if (head.Alive && !republic && !string.IsNullOrWhiteSpace(empire.data.year_name)) reign = empire.data.year_name + " · " + reign;
+            cell.Text(empire.GetEmpireFullName(), 100f, 8f, cell.W - 172f, 24f, ShellColors.Text, 18f);
+            cell.Text($"{RegimeLabel(empire)} · {Years(empire)}{LM.Get("Year")}", 100f, 32f, cell.W - 172f, 20f, ShellColors.Muted, 14f);
+            float part = (cell.W - 18f) / 3f;
+            cell.IconText("city", ZhouEraSystem.SphereCities(empire).ToString(), 9f, 66f);
+            cell.IconText("people", UIHelper.ShortCount(ZhouEraSystem.SpherePopulation(empire)), 9f + part, 66f);
+            cell.IconText("helmet", UIHelper.ShortCount(empire.CoreKingdom == null ? 0 : WarSituation.Power(empire.CoreKingdom)), 9f + 2f * part, 66f);
+            int legitimacy = empire.Legitimacy;
+            cell.Meter(9f, 94f, cell.W - 18f, "imperial_seal", LM.Get("empire_list_metric_legitimacy"), legitimacy / 100f, ShellColors.Gold, legitimacy.ToString(), 40f, 34f);
+            cell.Hit(0f, 0f, cell.W, tall, () => OpenEmpire(empire), empire.GetEmpireFullName(),
+                detached > 0 ? string.Format(LM.Get("dependency_chip_zhou"), detached) : null);
+            cell.Avatar(head.Alive ? head : default, cell.W - 64f, 8f, 54f, null, head.Alive ? () => ShellPeople.Open(head) : null);
+            cell.Hit(cell.W - 64f, 8f, 54f, 54f, head.Alive ? () => ShellPeople.Open(head) : null, $"{ruler} {(head.Alive ? head.Name : LM.Get("label_none"))}", reign);
+            if (core == null) return;
+            cell.Hit(9f, 9f, 80f, 57f, () =>
+            {
+                _coreId = core.id;
+                Refresh();
+            }, LM.Get("empire_list_see_core"));
+        }
+
+        // 已亡：照最后一面旗，点开国史条目(条目参见里有史书原文)
+        private void DrawFallen(Pane list, float y, float tall, FallenEmpireRecord record)
+        {
+            Pane cell = list.Cell(0f, y, list.W, tall);
+            Sprite badge = record.flags is { Count: > 0 } flags ? KingdomFlagSystem.EntryIcon(flags[flags.Count - 1]) : null;
+            cell.Picture(badge ?? ShellArt.Icon("tablet"), 10f, 8f, 34f, 34f, badge == null);
+            string founded = record.established_at > 0 ? HistoryDateFormatter.GetYear(record.established_at) + " · " : "";
+            string line = $"{founded}{Mathf.Max(1, record.years)}{LM.Get("Year")}";
+            if (!string.IsNullOrWhiteSpace(record.last_ruler)) line += $" · {LM.Get("empire_list_last_ruler")} {record.last_ruler}";
+            cell.Text(record.name, 54f, 5f, cell.W - 62f, 20f, ShellColors.Text);
+            cell.Text(line, 54f, 25f, cell.W - 62f, 19f, ShellColors.Muted, 13f);
+            cell.Hit(0f, 0f, cell.W, tall, () => NationWikiWindow.Open(record));
+        }
+
+        private void DrawCore(Pane page, float x, float y, float width, float height, EmpireCore core)
+        {
+            if (core == null)
+            {
+                page.Card(x, y, width, height, LM.Get("tianxia_cores_count"), "title").Empty("title", LM.Get("empire_core_none"));
                 return;
             }
-            if (living.Count > 0)
+            Pane card = page.Card(x, y, width, height, EmpireCoreManager.GetStatusDisplayName(core), "imperial_seal", null, true);
+            List<KingdomTitle> titles = EmpireCoreManager.GetTitles(core).Where(title => title != null && !title.isRekt()).ToList();
+            Empire owner = EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived());
+            List<City> cities = EmpireCoreManager.GetCities(core);
+            int held = owner == null ? 0 : cities.Count(city => city.kingdom?.GetEmpire() == owner);
+            if (owner?.CoreKingdom != null) card.Flag(owner.CoreKingdom, 0f, 6f, 90f, () => OpenEmpire(owner));
+            else card.Icon("title", 17f, 8f, 56f, true);
+            const float at = 106f;
+            float wide = card.W - at;
+            card.Line(at, 0f, wide, "crown", LM.Get("empire_list_owner"), owner != null ? owner.GetEmpireFullName() : LM.Get("tianxia_core_unclaimed"),
+                owner != null ? ShellColors.Gold : ShellColors.Muted);
+            card.Meter(at, 30f, wide, "city", LM.Get("tianxia_kpi_share"), cities.Count == 0 ? 0f : held / (float)cities.Count, ShellColors.For,
+                $"{held} / {cities.Count}", 60f, 76f);
+            string culture = CultureService.IsValidCulture(core.default_culture) ? core.default_culture.GetCultureTranslate() : "—";
+            card.Line(at, 60f, wide, CultureIcons.Get(core.default_culture) ?? ShellArt.Icon("open_book"), LM.Get("empire_core_default_culture"), culture);
+            card.Line(at, 90f, wide, "sun", LM.Get("tianxia_label"), TianxiaSystem.Name(TianxiaSystem.Lead(core)), ShellColors.Gold, null, () => TianxiaWindow.Open(core));
+            card.Fill(0f, 124f, card.W, 2f, ShellColors.Rule);
+            // 各王国法理一个小格，挤不下的滚
+            const float cellWidth = 133f;
+            int columns = Mathf.Max(1, (int)((card.W - 8f) / (cellWidth + 6f)));
+            float room = card.H - 132f - 42f;
+            Pane list = card.Scroll(0f, 132f, card.W, room, (titles.Count + columns - 1) / columns * 35f, "empire_list_titles:" + core.id);
+            for (int i = 0; i < titles.Count; i++)
             {
-                Empire oldest = living.OrderByDescending(Years).First();
-                page.AddKpiRow(PageWidth,
-                    (LM.Get("empire_list_kpi_cities"), living.Sum(ZhouEraSystem.SphereCities).ToString(), WideKit.Green),
-                    (LM.Get("empire_list_kpi_population"),
-                        UIHelper.ShortCount(living.Sum(empire => (double)ZhouEraSystem.SpherePopulation(empire))), WideKit.Cyan),
-                    (LM.Get("empire_list_kpi_oldest"), $"{Years(oldest)}{LM.Get("Year")}", WideKit.Gold));
+                KingdomTitle title = titles[i];
+                Pane cell = list.Cell(i % columns * (cellWidth + 6f), i / columns * 35f, cellWidth, 30f);
+                cell.Fill(2f, 2f, 5f, 26f, title.getColor()?.getColorMain() ?? Color.gray);
+                cell.Text(title.data.name, 14f, 0f, cellWidth - 20f, 30f, ShellColors.Text, 15f);
+                cell.Hit(0f, 0f, cellWidth, 30f, () =>
+                {
+                    EmpireCraftMetaTypeLibrary.selected_kingdomTitle = title;
+                    ScrollWindow.showWindow(nameof(KingdomTitleWindow));
+                });
             }
-
-            foreach (string culture in cultures)
-            {
-                page.AddSectionHeader(PageWidth, $"{GetCultureDisplayName(culture)}  ×{CountIn(culture)}", WideKit.Cyan, false,
-                    "ui/icons/cultures/" + culture);
-                List<Empire> current = AliveIn(culture).OrderByDescending(ZhouEraSystem.SphereCities).ToList();
-                page.AddCardGrid(PageWidth, current, 2, AddAliveCard);
-                List<FallenEmpireRecord> fallen = FallenIn(culture).OrderByDescending(record => record.fallen_at)
-                    .ThenByDescending(record => record.established_at).ToList();
-                if (fallen.Count > 0) AddArchivedCard(page, fallen);
-            }
+            float button = (card.W - 8f) / 2f;
+            card.Button(LM.Get("empire_list_open_core"), 0f, card.H - 34f, button, 34f, () => TianxiaWindow.OpenCore(core));
+            card.Button(LM.Get("empire_list_open_empire"), button + 8f, card.H - 34f, button, 34f, () => OpenEmpire(owner), true, owner != null);
         }
-
-        // 现存帝国卡：国色条 → 国号(国色)与政体 → 元首头像、称号姓名、年号在位 → 城/人口/正统/立国
-        private void AddAliveCard(AutoHoriLayoutGroup row, float width, Empire empire)
-        {
-            var card = row.BeginColumnCard(width);
-            card.AddColorStrip(width, empire.getColor()?.getColorMain() ?? Color.gray);
-            // 战国周室：城与人口按"天下"(连同离开帝国的诸侯)算，标题条注明诸侯数
-            int detached = ZhouEraSystem.DetachedVassals(empire).Count;
-            string regime = detached > 0
-                ? RegimeLabel(empire) + " · " + string.Format(LM.Get("dependency_chip_zhou"), detached)
-                : RegimeLabel(empire);
-            card.AddBadgeTitle(width, KingdomFlagSystem.BadgeIcon(empire.CoreKingdom), empire.GetEmpireFullName(),
-                WideKit.Hex(empire.getColor()?._color_text ?? Color.white), regime);
-
-            bool republic = RepublicSystem.IsRepublic(empire);
-            // 元首按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
-            PersonView head = empire.EmperorPerson;
-            bool living = head.Alive;
-            string reign = null;
-            if (living)
-            {
-                reign = string.Format(LM.Get("empire_list_reign"), empire.GetEmperorYear());
-                if (!republic && !string.IsNullOrWhiteSpace(empire.data.year_name))
-                    reign = $"{LM.Get("year_name")} {empire.data.year_name} · {reign}";
-            }
-            card.AddPersonRow(width, living ? head : default,
-                republic ? RepublicSystem.GetHeadOfStateTitle(empire) : LM.Get(DynastyNaming.Term(empire, "emperor")),
-                living ? head.Name : LM.Get("label_none"), reign);
-
-            int legitimacy = empire.Legitimacy;
-            card.AddMetricRow(width,
-                (LM.Get("empire_list_metric_cities"), ZhouEraSystem.SphereCities(empire).ToString(), WideKit.Green),
-                (LM.Get("empire_list_metric_population"), UIHelper.ShortCount(ZhouEraSystem.SpherePopulation(empire)), WideKit.Cyan),
-                (LM.Get("empire_list_metric_legitimacy"), legitimacy.ToString(), WideKit.Grade(legitimacy, 70, 40)),
-                (LM.Get("empire_list_metric_years"), $"{Years(empire)}{LM.Get("Year")}", WideKit.Value));
-            UIHelper.MakeClickable(card.gameObject, () => OpenEmpire(empire));
-        }
-
-        // 已亡帝国：一张卡，一行一国，点开史书
-        private void AddArchivedCard(AutoVertLayoutGroup page, List<FallenEmpireRecord> fallen)
-        {
-            var card = page.BeginCard(PageWidth, "empire_list_archived", WideKit.Muted, fallen.Count.ToString(),
-                IconPath + "filter_archived");
-            Sprite tablet = Icon("filter_archived");
-            for (int i = 0; i < fallen.Count; i++)
-            {
-                FallenEmpireRecord record = fallen[i];
-                string founded = record.established_at > 0 ? HistoryDateFormatter.GetYear(record.established_at) : "";
-                string line = $"{founded} · {LM.Get("empire_core_history_duration")} {Mathf.Max(1, record.years)}{LM.Get("Year")}";
-                if (!string.IsNullOrWhiteSpace(record.last_ruler))
-                    line += $" · {LM.Get("empire_list_last_ruler")} {record.last_ruler}";
-                // 点开国史条目(条目参见里有史书原文)
-                // 亡国照最后一面旗的小圆徽(见 FallenEmpireRecord.flags)，没记下旗的照石碑
-                Sprite badge = record.flags is { Count: > 0 } flags ? KingdomFlagSystem.EntryIcon(flags[flags.Count - 1]) : null;
-                card.AddListRow(PageWidth, i, badge ?? tablet, record.name, line, () => NationWikiWindow.Open(record));
-            }
-        }
-
-        private static Sprite Icon(string name) => SpriteTextureLoader.getSprite(IconPath + name);
 
         private static string RegimeLabel(Empire empire)
         {
@@ -291,26 +316,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             SelectedMetas.selected_kingdom = empire.CoreKingdom;
             EmpireCraftMetaTypeLibrary.selected_empire = empire;
             ScrollWindow.showWindow(nameof(EmpireWindow));
-        }
-
-        private static void OpenEmpireHistory(Empire empire)
-        {
-            if (empire.CoreKingdom != null) SelectedMetas.selected_kingdom = empire.CoreKingdom;
-            EmpireCraftMetaTypeLibrary.selected_empire = empire;
-            ConfigData.CURRENT_SELECTED_HISTORY = GetRepresentativeHistory(empire);
-            ScrollWindow.showWindow(nameof(EmpireHistoryWindow));
-        }
-
-        private static void OpenFallenHistory(FallenEmpireRecord record)
-        {
-            // 旧档里还留在管理器中的已亡帝国，照旧按帝国对象打开
-            Empire legacy = ModClass.EMPIRE_MANAGER.get(record.id);
-            if (legacy?.data != null)
-            {
-                OpenEmpireHistory(legacy);
-                return;
-            }
-            EmpireHistoryWindow.ShowArchived(record.name, FallenEmpireRecords.Histories(record));
         }
     }
 }

@@ -149,8 +149,124 @@ public static class RealmMiniMap
             map.Owner[at] = owner.kingdom;
             map.City[at] = owner.city;
         }
+        FillRivers(map);
+        FillPockets(map);
         return map;
     }
+
+    // 河不是边界(用户 2026-12-13 "该显示什么边界不该显示什么边界不知道吗""只显示行政区的边界就行了")：以前河算水，两岸各描一道线，
+    // 图上一片黑网，描白框时内河也跟着圈。窄水面并给最近的岸，开阔的水(海、大湖)照旧是水
+    private const int RiverHalfWidth = 2;
+    // 夹在国土里、不到这么多块地的小湖、小块空地也并进去
+    private const int PocketTiles = 400;
+
+    private static void FillRivers(MapData map)
+    {
+        int width = map.Width, length = map.Owner.Length, reach = Mathf.Max(1, RiverHalfWidth / map.Step);
+        var distance = new int[length];
+        var source = new int[length];
+        var queue = new Queue<int>();
+        for (int at = 0; at < length; at++)
+        {
+            bool land = map.Owner[at] != -2;
+            distance[at] = land ? 0 : int.MaxValue;
+            source[at] = at;
+            if (land) queue.Enqueue(at);
+        }
+        while (queue.Count > 0)
+        {
+            int at = queue.Dequeue();
+            for (int side = 0; side < 4; side++)
+            {
+                int next = Neighbour(at, side, width, length);
+                if (next < 0 || distance[next] != int.MaxValue) continue;
+                distance[next] = distance[at] + 1;
+                source[next] = source[at];
+                queue.Enqueue(next);
+            }
+        }
+        // 离岸超过 reach 的是开阔水面，再往岸边长回 reach 格；长不到的就是河
+        var open = new int[length];
+        for (int at = 0; at < length; at++)
+        {
+            open[at] = distance[at] > reach ? 0 : int.MaxValue;
+            if (open[at] == 0) queue.Enqueue(at);
+        }
+        while (queue.Count > 0)
+        {
+            int at = queue.Dequeue();
+            if (open[at] >= reach) continue;
+            for (int side = 0; side < 4; side++)
+            {
+                int next = Neighbour(at, side, width, length);
+                if (next < 0 || open[next] != int.MaxValue || distance[next] == 0) continue;
+                open[next] = open[at] + 1;
+                queue.Enqueue(next);
+            }
+        }
+        for (int at = 0; at < length; at++)
+        {
+            if (distance[at] == 0 || open[at] != int.MaxValue) continue;
+            map.Owner[at] = map.Owner[source[at]];
+            map.City[at] = map.City[source[at]];
+        }
+    }
+
+    private static void FillPockets(MapData map)
+    {
+        int width = map.Width, length = map.Owner.Length, limit = Mathf.Max(4, PocketTiles / (map.Step * map.Step));
+        var seen = new bool[length];
+        var pocket = new List<int>();
+        var around = new Dictionary<(int owner, int city), int>();
+        for (int start = 0; start < length; start++)
+        {
+            if (seen[start] || map.Owner[start] >= 0) continue;
+            pocket.Clear();
+            around.Clear();
+            pocket.Add(start);
+            seen[start] = true;
+            bool open = false;
+            for (int i = 0; i < pocket.Count; i++)
+            for (int side = 0; side < 4; side++)
+            {
+                int next = Neighbour(pocket[i], side, width, length);
+                if (next < 0) open = true;
+                else if (map.Owner[next] >= 0)
+                {
+                    (int, int) key = (map.Owner[next], map.City[next]);
+                    around[key] = around.TryGetValue(key, out int count) ? count + 1 : 1;
+                }
+                else if (!seen[next])
+                {
+                    seen[next] = true;
+                    pocket.Add(next);
+                }
+            }
+            if (open || pocket.Count > limit || around.Count == 0) continue;
+            (int owner, int city) most = default;
+            int best = 0;
+            foreach (KeyValuePair<(int owner, int city), int> pair in around)
+            {
+                if (pair.Value <= best) continue;
+                best = pair.Value;
+                most = pair.Key;
+            }
+            foreach (int at in pocket)
+            {
+                map.Owner[at] = most.owner;
+                map.City[at] = most.city;
+            }
+        }
+    }
+
+    // 上下左右的一格；出了图 -1
+    private static int Neighbour(int at, int side, int width, int length) => side switch
+    {
+        0 => at % width > 0 ? at - 1 : -1,
+        1 => at % width < width - 1 ? at + 1 : -1,
+        2 => at >= width ? at - width : -1,
+        _ => at + width < length ? at + width : -1
+    };
 
     // 这些国家在整张图(full)上占的那一片，四周留边、凑成 aspect(宽 ÷ 高)的形状，换成地块坐标。
     // 它们不在图上、或这一片比整张图还大：给 Whole
@@ -208,8 +324,49 @@ public static class RealmMiniMap
         return Grey;
     }
 
+    // 不相干的地：连成一片底色，彼此不画线(画边线用的分组里填它)
+    public const int Quiet = -4;
+    public static readonly Color32 QuietColor = new(62, 66, 60, 255);
+
+    // 各张简图共用的边线：cell 是每格的分组(水 -2、无主 -1、不相干 Quiet、其余自定)。只画要紧的组的外沿；
+    // 海岸、不相干的地之间不画；white 为真的组外沿描白框(edge 另给颜色)
+    public static void Outline(MapData map, Color32[] pixels, int[] cell, Func<int, bool> white, Color32? edge = null)
+    {
+        Color32 bright = edge ?? White;
+        int width = map.Width, height = map.Height;
+        var done = new bool[pixels.Length];
+        var whites = new Dictionary<int, bool>();
+        bool IsWhite(int group)
+        {
+            if (group < 0) return false;
+            if (!whites.TryGetValue(group, out bool value)) whites[group] = value = white(group);
+            return value;
+        }
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int at = y * width + x, g = cell[at];
+            for (int side = 0; side < 2; side++)
+            {
+                int other = side == 0 ? (x + 1 < width ? at + 1 : -1) : (y + 1 < height ? at + width : -1);
+                if (other < 0 || cell[other] == g) continue;
+                int h = cell[other];
+                if (IsWhite(g) || IsWhite(h))
+                {
+                    pixels[at] = pixels[other] = bright;
+                    done[at] = done[other] = true;
+                }
+                else if (g != -2 && h != -2 && (g >= 0 || h >= 0) && !done[at])
+                {
+                    pixels[at] = Mix(pixels[at], Ink, 0.55f);
+                    done[at] = true;
+                }
+            }
+        }
+    }
+
     // 按国上色的整图。color[i] 第 i 国的颜色；group[i] 画边线时它算哪一组(填组里某一国的下标，自成一组填 i)：
-    // 同组之间不画线，不同组之间描深线；white[g] 为真的组外沿描白框(已选、对方)
+    // 同组之间不画线，不同组之间描深线(不相干的国填 Quiet)；white[g] 为真的组外沿描白框(已选、对方)
     public static Painted Paint(MapData map, Color32[] color, int[] group, bool[] white)
     {
         int width = map.Width, height = map.Height, kingdoms = map.Kingdoms.Count;
@@ -234,25 +391,7 @@ public static class RealmMiniMap
             painted.SumY[owner] += at / width;
             painted.Count[owner]++;
         }
-        var lit = new bool[pixels.Length];
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            int at = y * width + x, g = cell[at];
-            for (int side = 0; side < 2; side++)
-            {
-                int other = side == 0 ? (x + 1 < width ? at + 1 : -1) : (y + 1 < height ? at + width : -1);
-                if (other < 0 || cell[other] == g) continue;
-                int h = cell[other];
-                if (g >= 0 && white[g] || h >= 0 && white[h])
-                {
-                    pixels[at] = White;
-                    pixels[other] = White;
-                    lit[at] = lit[other] = true;
-                }
-                else if ((g >= 0 || h >= 0) && !lit[at]) pixels[at] = Mix(pixels[at], Ink, 0.55f);
-            }
-        }
+        Outline(map, pixels, cell, g => white[g]);
         return painted;
     }
 }

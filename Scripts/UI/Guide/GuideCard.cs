@@ -1,23 +1,20 @@
 using System;
-using EmpireCraft.Scripts.GameClassExtensions;
-using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using EmpireCraft.Scripts.UI.Windows;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using NeoModLoader.services;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Guide;
 
-// 首次引导(参考稿 Tasks/ui-mockups/friendly-ui-1.png)：地图右上角一张「初识帝国」金框卡，列出几步，眼下这步可直接办；
+// 首次引导(画法同外壳，坐标是参考稿像素)：地图右上角一张「初识帝国」描金卡，列出几步，眼下这步可直接办；
 // 这一步要按神力按钮的，按钮描金框、上方一个带尖角的说明(按钮所在的标签页没开时先指标签页)。
 // 开着窗口、在读档、藏了界面时不显示；"不再显示"记在本机，入门窗口里可以重来
 public static class GuideCard
 {
-    private const float Width = 150f, TipWidth = 170f, PollSeconds = 0.3f;
+    private const float Width = 300f, TipPixels = 340f, TipWidth = TipPixels * Pane.K, PollSeconds = 0.3f;
 
     private static GameObject _card, _tip, _ring, _arrow;
     private static float _pollAt;
@@ -90,63 +87,61 @@ public static class GuideCard
             if (old != null) UnityEngine.Object.Destroy(old);
         _tip = _ring = _arrow = null;
         Transform canvas = CanvasMain.instance.canvas_ui.transform;
-        AutoVertLayoutGroup card = Panel(canvas, "EmpireCraftGuideCard", Width, out _card);
+        GuideStep[] steps = GuideSteps.All;
+        float finished = current == null ? ShellText.HeightOf(LM.Get("guide_card_finished"), Width - 2f * Pane.CardPadX) + 6f : 0f;
+        float height = 45f + steps.Length * 40f + finished + 36f + 11f;
+        Pane card = Panel(canvas, "EmpireCraftGuideCard", Width, height, LM.Get("guide_card_title"), "compass",
+            $"{GuideSteps.DoneCount} / {steps.Length}", out _card);
         var rect = (RectTransform)_card.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
         rect.anchoredPosition = new Vector2(-6f, -6f);
 
-        const float inner = Width - 12f;
-        card.AddCardHead(Width, null, "guide_card_title", note: $"{GuideSteps.DoneCount} / {GuideSteps.All.Length}");
-        foreach (GuideStep step in GuideSteps.All)
+        for (int i = 0; i < steps.Length; i++)
         {
+            GuideStep step = steps[i];
             bool now = step == current;
-            var row = card.BeginHoriGroup(new Vector2(inner, 15f), TextAnchor.MiddleLeft, 4, new RectOffset(5, 3, 0, 0));
-            UIHelper.AddInsetBackground(row, new Vector2(inner, 15f));
-            if (now) WideKit.AddLeadBar(row.transform);
-            UIHelper.AddLayoutIcon(row.transform, step.Icon, 11f);
-            string hex = step.Done ? WideKit.Green : now ? WideKit.Gold : WideKit.Muted;
-            var text = row.AddTextIntoHoriLayout(step.Line.ColorString(hex), true, TextAnchor.MiddleLeft, new Vector2(inner - 23f, 13f));
-            text.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
-            HoverMarqueeText.Attach(text);
+            Pane row = card.Cell(0f, i * 40f, card.W, 36f, now);
+            row.Picture(step.Icon, 6f, 4f, 28f, 28f, !step.Done && !now);
+            row.Text(step.Line, 41f, 0f, card.W - 70f, 36f, step.Done ? ShellColors.Green : now ? ShellColors.Gold : ShellColors.Muted, 15f);
+            if (step.Done) row.Text("✓", card.W - 26f, 0f, 20f, 36f, ShellColors.Green, 16f, TextAnchor.MiddleCenter);
         }
-        if (current == null) card.AddParagraph(Width, LM.Get("guide_card_finished"));
-        var buttons = card.BeginButtonStrip(Width);
+        float top = steps.Length * 40f, half = (card.W - 6f) / 2f;
+        if (current == null) top += card.Paragraph(0f, top, card.W, LM.Get("guide_card_finished")) + 6f;
         if (current != null)
         {
-            buttons.AddPixelButton(current.DoLabel, WideKit.ButtonTone.Gold, () => current.Do());
-            buttons.AddPixelButton(LM.Get("guide_card_never"), WideKit.ButtonTone.Plain, () => GuideSteps.Hidden = true);
+            card.Button(current.DoLabel, 0f, top, half, 34f, () => current.Do());
+            card.Button(LM.Get("guide_card_never"), half + 6f, top, half, 34f, () => GuideSteps.Hidden = true, true);
         }
         else
         {
-            buttons.AddPixelButton(LM.Get("guide_card_open_window"), WideKit.ButtonTone.Gold, () =>
+            card.Button(LM.Get("guide_card_open_window"), 0f, top, half, 34f, () =>
             {
                 GuideSteps.Hidden = true;
                 ScrollWindow.showWindow(nameof(GuideWindow));
             });
-            buttons.AddPixelButton(LM.Get("guide_card_close"), WideKit.ButtonTone.Plain, () => GuideSteps.Hidden = true);
+            card.Button(LM.Get("guide_card_close"), half + 6f, top, half, 34f, () => GuideSteps.Hidden = true, true);
         }
         if (current?.PowerButton != null) DrawPointer(canvas, current);
     }
 
-    // 金框卡：垫一层深底(地图上不透出来)，也挡住点到后面地图上的点击
-    private static AutoVertLayoutGroup Panel(Transform parent, string name, float width, out GameObject root)
+    // 描金卡：底挡住点到后面地图上的点击
+    private static Pane Panel(Transform parent, string name, float width, float height, string title, string icon, string right, out GameObject root)
     {
-        AutoVertLayoutGroup column = UIHelper.CreateColumn(parent, name, width);
-        root = column.gameObject;
-        Image back = root.AddComponent<Image>();
-        back.color = new Color(0.09f, 0.1f, 0.08f, 0.95f);
-        back.raycastTarget = true;
-        return column.BeginPanel(width, gold: true);
+        Pane holder = Pane.Create(parent, 0f, 0f, width, height, name);
+        holder.Style(ShellStyle.Window).Paint.raycastTarget = true;
+        root = holder.Object;
+        return holder.Card(0f, 0f, width, height, title, icon, right, true);
     }
 
     private static void DrawPointer(Transform canvas, GuideStep step)
     {
         _ring = WideKit.CreateRing(canvas, "EmpireCraftGuideRing");
-        AutoVertLayoutGroup tip = Panel(canvas, "EmpireCraftGuideTip", TipWidth, out _tip);
+        const float inner = TipPixels - 2f * Pane.CardPadX;
+        float text = ShellText.HeightOf(step.Text, inner), more = ShellText.HeightOf(step.Tip, inner, 14f);
+        Pane tip = Panel(canvas, "EmpireCraftGuideTip", TipPixels, 45f + text + 4f + more + 9f, step.Title, null, null, out _tip);
         ((RectTransform)_tip.transform).pivot = new Vector2(0.5f, 0f);
-        tip.AddCardHead(TipWidth, null, step.Title);
-        tip.AddParagraph(TipWidth, step.Text);
-        tip.AddParagraph(TipWidth, step.Tip, 6, WideKit.Muted);
+        tip.Paragraph(0f, 0f, inner, step.Text);
+        tip.Paragraph(0f, text + 4f, inner, step.Tip, ShellColors.Muted, 14f);
         _arrow = WideKit.CreateArrow(_tip.transform, "Arrow");
         _tip.SetActive(false);
         _ring.SetActive(false);

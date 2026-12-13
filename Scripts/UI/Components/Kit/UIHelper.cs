@@ -295,8 +295,8 @@ public static class UIHelper
             storedDrawn = true;
             unitLoader._actor_image.gameObject.SetActive(true);
             FitAvatar(unitLoader);
-            // 故人褪一点色(以前压暗到五成多，小头像里谁都一个样)
-            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.8f, 0.8f, 0.8f, 0.85f);
+            // 故人压黑(用户 2026-12-13 "去世的君主avatar要是偏黑色的")
+            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.4f, 0.38f, 0.36f, 1f);
         }
         else
         {
@@ -347,7 +347,7 @@ public static class UIHelper
         return root;
     }
 
-    public const float WidePanelWidth = 440f;
+    public const float WidePanelWidth = 550f;
 
     // 分节标题：与官僚窗口同一套设计语言——深色内嵌条 + 左侧小图标 + 左对齐标题。
     // 图标路径找不到时自动降级为纯文字条，不会出白块
@@ -371,9 +371,9 @@ public static class UIHelper
     // 卡片是唯一容器：像素框 + 标题条(图标·金色标题·右侧状态值) + 细分隔线 + 内容；主指标格(AddKpiTile)大字号压阵。
     public const float RailWidth = 128f;
     public const float PageGap = 4f;
-    public const float PageMainWidth = WidePanelWidth - RailWidth - PageGap;       // 308
+    public const float PageMainWidth = WidePanelWidth - RailWidth - PageGap;       // 418
     public const float CardGap = 4f;
-    public const float PageColumnWidth = (PageMainWidth - CardGap) / 2f;           // 152
+    public const float PageColumnWidth = (PageMainWidth - CardGap) / 2f;           // 207
 
     // 定宽、高度随内容(卡片/栏用)
     public static void FixPanelWidth(Transform panel, float width)
@@ -468,23 +468,13 @@ public static class UIHelper
     // 卡片像素框：铺满父级的九宫格(自动高的卡片用；定高面板仍用 AddStretchBackground)
     public static void AddCardFrame(Transform panel, string frame = "FactionFrame")
     {
-        Sprite sliced = SlicedFrame(frame);
-        if (sliced == null) return;
-        var frameObject = new GameObject("CardFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image),
-            typeof(LayoutElement));
-        var rect = frameObject.GetComponent<RectTransform>();
-        rect.SetParent(panel, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        Image image = frameObject.GetComponent<Image>();
-        image.sprite = sliced;
-        image.type = Image.Type.Sliced;
-        image.raycastTarget = false;
-        frameObject.GetComponent<LayoutElement>().ignoreLayout = true;
-        rect.SetAsFirstSibling();
+        EmpireCraft.Scripts.UI.Shell.ShellPaint.Underlay(panel, FrameStyle(frame), "CardFrame");
     }
+
+    // 旧的像素框名对应到新外壳的卡片样式
+    private static EmpireCraft.Scripts.UI.Shell.ShellStyle FrameStyle(string frame) => frame is "FactionFrame_dominate" or "regimeFrame"
+        ? EmpireCraft.Scripts.UI.Shell.ShellStyle.CardOn
+        : EmpireCraft.Scripts.UI.Shell.ShellStyle.Card;
 
     // 卡片标题条：图标 + 标题 + 右侧状态值，下面一条细分隔线。reserveRight 给调用方在条尾追加小按钮留位置
     public static AutoHoriLayoutGroup AddCardTitle(AutoVertLayoutGroup card, float width, string title, string titleHex,
@@ -606,7 +596,7 @@ public static class UIHelper
         WideWindowScrollArea area = backgroundTransform.GetComponent<WideWindowScrollArea>();
         if (area == null) area = backgroundTransform.gameObject.AddComponent<WideWindowScrollArea>();
         area.Configure(topMargin, bottomMargin, sideMargin);
-        PlaceWideWindowBackButton(backgroundTransform);
+        EmpireCraft.Scripts.UI.Shell.ShellFrame.Attach(backgroundTransform);
     }
 
     // ── 左栏共用组件(帝国、法理、帝国核心、历史等窗口) ──
@@ -753,19 +743,6 @@ public static class UIHelper
         return column;
     }
 
-    // 原版返回按钮(empty 窗口预制体的 BackButtonContainer，挂在窗口根上、居中)按 240×320 的窄窗摆在左上角外缘；
-    // 宽窗口把整个容器平移同样的相对位置。显示/隐藏、上一窗口图标、点击返回都仍由原版 WindowHistory 负责。
-    public static void PlaceWideWindowBackButton(Transform backgroundTransform)
-    {
-        var background = backgroundTransform as RectTransform;
-        ScrollWindow window = background?.parent?.GetComponent<ScrollWindow>();
-        var container = window?._back_button_container?.transform as RectTransform;
-        if (container == null) return;
-        Vector2 size = background.sizeDelta;
-        if (size.x <= 240f && size.y <= 320f) return;
-        container.anchoredPosition = new Vector2(-(size.x - 240f) / 2f, (size.y - 320f) / 2f);
-    }
-
     public static IEnumerator StabilizeWideWindowScrollArea(Transform backgroundTransform,
         float topMargin = WideWindowTopMargin, float bottomMargin = 6f, float sideMargin = 6f)
     {
@@ -856,25 +833,6 @@ public static class UIHelper
     public static void AddTraitIntoHoriLayout(this AutoHoriLayoutGroup parent, string traitName)
     {
         parent.transform.ShowTrait(traitName);
-    }
-    [Hotfixable]
-    public static void ShowActorPowerCard(this Actor pActor, OfficerPowerType pPower, AutoHoriLayoutGroup parent, Empire empire, UnityAction action = null)
-    {
-        var contentSpace = parent.BeginVertGroup(pAlignment:TextAnchor.MiddleCenter);
-        contentSpace.AddTextIntoVertLayout(pActor.name, hideBackground:true, TextAnchor.MiddleCenter);
-        var actorSpace = contentSpace.BeginHoriGroup(pAlignment: TextAnchor.MiddleCenter);
-        actorSpace.AddActorViewIntoHoriLayout(pActor);
-        actorSpace.AddButtonIntoHoriLayout("add_member", "", action: action, SpriteTextureLoader.getSprite("ui/setOfficer"), size: new Vector2(8, 8));
-        contentSpace.AddTextIntoVertLayout(pActor.IsOnOffice() ? (pActor.GetOffice()?.GetName()??"无") : "无", hideBackground:true, TextAnchor.MiddleCenter);
-        EmpireAddition personalAddition = new EmpireAddition();
-        foreach (var power in OfficeManager.AllPower)
-        {
-            var addition = pActor.CalcPower(power, empire);
-            personalAddition.Add(addition);
-        }
-        contentSpace.AddTextIntoVertLayout($"{pPower.ToString()}: {personalAddition.addition[pPower].ToString().ColorString(pColor:personalAddition.addition[pPower]>=0? Color.green : Color.red)}", 
-            anchor: TextAnchor.MiddleCenter, size: new Vector2(80, 15));
-        contentSpace.transform.AddStretchBackground("FactionFrame", size: new Vector2(85, 90));
     }
     [Hotfixable]
     public static void ShowActorPerformanceCard(this Actor pActor, AutoHoriLayoutGroup parent, UnityAction action = null)
@@ -1378,7 +1336,7 @@ public static class UIHelper
         AttachTextTooltip(slot.gameObject, "add_faction_slot", LM.Get("add_faction"), LM.Get("add_faction_description"));
     }
 
-    private static void OpenFactionDetail(FixedFaction faction, Kingdom kingdom)
+    public static void OpenFactionDetail(FixedFaction faction, Kingdom kingdom)
     {
         if (faction == null || kingdom == null || kingdom.isRekt()) return;
         ConfigData.CURRENT_SELECTED_FACTION = faction;
@@ -1831,6 +1789,16 @@ public static class UIHelper
         tip.enabled = true;
     }
 
+    // 新界面的派系行直接要文字(见 Shell/Pages/EmpireSummaryPage)
+    public static (string title, string body) FactionTip(FixedFaction faction, Kingdom kingdom)
+    {
+        Empire empire = kingdom.GetEmpire();
+        (List<InstitutionNodeConfig> supports, List<InstitutionNodeConfig> opposes) =
+            InstitutionSystem.GetFactionInstitutionStance(CultureService.GetRealmCulture(kingdom), faction.Type);
+        (string titleKey, string bodyKey) = BuildFactionTooltip(faction, supports, opposes, empire, empire?.data.institution_state?.active_reform, true);
+        return titleKey == null ? (null, null) : (LM.Get(titleKey), LM.Get(bodyKey));
+    }
+
     // 组派系提示文本并注册到当前语言，返回(标题 key, 正文 key)；没有可显示的内容时返回 (null, null)
     private static (string titleKey, string bodyKey) BuildFactionTooltip(FixedFaction faction,
         List<InstitutionNodeConfig> supports, List<InstitutionNodeConfig> opposes,
@@ -1950,30 +1918,12 @@ public static class UIHelper
     }
 
     // 竖向布局版内嵌底(顶栏左右信息块用)，同横向版：铺满、不参与布局、不挡点击。
-    public static void AddInsetBackground(AutoVertLayoutGroup group, Vector2 size)
-    {
-        SimpleText background = group.AddTextIntoVertLayout("", false, TextAnchor.MiddleLeft, size,
-            ignorePosition: true);
-        RectTransform rect = background.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        background.transform.SetAsFirstSibling();
-    }
+    public static void AddInsetBackground(AutoVertLayoutGroup group, Vector2 size) =>
+        EmpireCraft.Scripts.UI.Shell.ShellPaint.Underlay(group.transform, EmpireCraft.Scripts.UI.Shell.ShellStyle.Cell, "Inset");
 
     // 给布局组垫一块铺满的深色内嵌底(SimpleText 自带的 windowInnerSliced)，不参与布局、不挡点击。
-    public static void AddInsetBackground(AutoHoriLayoutGroup group, Vector2 size)
-    {
-        SimpleText background = group.AddTextIntoHoriLayout("", false, TextAnchor.MiddleLeft, size,
-            ignorePosition: true);
-        RectTransform rect = background.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        background.transform.SetAsFirstSibling();
-    }
+    public static void AddInsetBackground(AutoHoriLayoutGroup group, Vector2 size) =>
+        EmpireCraft.Scripts.UI.Shell.ShellPaint.Underlay(group.transform, EmpireCraft.Scripts.UI.Shell.ShellStyle.Cell, "Inset");
 
     // 给任意界面元素挂一个悬浮说明。title/body 是已经本地化好的文字，key 用来在当前语言里注册，
     // 同一个 key 重复调用会覆盖旧内容（与派系卡片 tooltip 相同的 LM.AddToCurrentLocale 手法）。
@@ -2042,14 +1992,6 @@ public static class UIHelper
     [Hotfixable]
     public static void AddStretchBackground(this Transform personalGroup, string backAddress, Vector2 size=default, Vector2 offset=default)
     {
-        if (!CardFrames.TryGetValue(backAddress, out Sprite sliced) || sliced == null)
-        {
-            var bgSprite = SpriteTextureLoader.getSprite($"ui/{backAddress}");
-            if (bgSprite == null) return;
-            sliced = Sprite.Create(bgSprite.texture, bgSprite.rect, new Vector2(0.5f, 0.5f),
-                bgSprite.pixelsPerUnit, 0, SpriteMeshType.FullRect, new Vector4(11, 11, 24, 24));
-            CardFrames[backAddress] = sliced;
-        }
         var back = personalGroup.transform.Find("CardBackground");
         if (back != null)
         {
@@ -2074,12 +2016,8 @@ public static class UIHelper
             ? Vector2.zero 
             : new Vector2(offset.x, -offset.y);
 
-        // 3. Image + 9-slice
-        var img = bgGO.AddComponent<Image>();
-        img.sprite = sliced;
-        img.type   = Image.Type.Sliced;
-        img.color  = Color.white;
-        img.raycastTarget = false;
+        // 3. 外壳的卡片底
+        EmpireCraft.Scripts.UI.Shell.ShellPaint.Attach(bgGO, FrameStyle(backAddress));
 
         // 3.1 忽略父布局对它的控制
         var le = bgGO.AddComponent<LayoutElement>();

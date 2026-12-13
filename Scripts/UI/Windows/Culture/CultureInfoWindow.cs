@@ -3,260 +3,320 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
-using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GameLibrary;
+using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.UI.Components;
-using NeoModLoader.api;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
 // 模组文化窗口：点击文化图层（铭牌、地块）或任何原版文化链接都会打开这里（见 CultureWindowRedirectPatch）。
-//   概况  → 文化名、所属科技线、文明等级与排名、制度决定的政体
-//   分布  → 城市、人口、王国、帝国（帝国可点击跳转）
-//   制度  → 立宪所需的制度基础是否具备、已掌握/吸收的制度数
-//   科技树 → 该文化整条科技线的掌握情况（不针对某个帝国，所以不显示支持/反对）
-public class CultureInfoWindow : AbstractWideWindow<CultureInfoWindow>
+//   概况   → 分布图(各城这一文化占几成)、天下文化的饼图、文明等级与政体与各分支施行了几项、奉行的国家、神力
+//   制度   → 这个文化整条制度线的横树(不针对某个国家，所以不显示支持反对)，右边是点中的那一项
+//   天下文化 → 各文化一张卡，点了换着看
+// 科技、典籍、族群另开窗口，左栏目录是同一份(见 CultureNav)
+public class CultureInfoWindow : ShellWindow<CultureInfoWindow>
 {
-    private const float PanelWidth = 440f;
-    private const float GraphHeight = 220f;
+    private const int RealmsPerPage = 5;
 
-    private static string _pendingCulture = "";
+    private static string _pendingCulture = "", _pendingPage = CultureNav.Overview;
 
-    private readonly List<GameObject> _content = new();
-    private AutoVertLayoutGroup _root;
-    private InstitutionGraphView _graph;
-    private SimpleText _detailText;
+    private string _culture = "", _page = CultureNav.Overview, _selectedId = "";
+    private PartyIdeology _selectedIdeology = PartyIdeology.Conservatism;
+    private int _realmPage;
     private IReadOnlyList<InstitutionNodeView> _lineViews = Array.Empty<InstitutionNodeView>();
     private IReadOnlyList<InstitutionNodeView> _foreignViews = Array.Empty<InstitutionNodeView>();
-    private string _culture = "";
-    private string _selectedId = "";
-    private PartyIdeology _selectedIdeology = PartyIdeology.Conservatism;
+    private Pane _board, _detail;
 
-    public static void Open(string culture)
+    public static void Open(string culture) => Open(culture, CultureNav.Overview);
+
+    public static void Open(string culture, string page)
     {
-        if (!CultureService.IsValidCulture(culture)) return;
-        _pendingCulture = culture;
+        if (!CultureService.IsValidCulture(culture) && page != CultureNav.All) return;
+        _pendingCulture = culture ?? "";
+        _pendingPage = page;
         ScrollWindow.showWindow(nameof(CultureInfoWindow));
     }
 
-    // 整体转化之后(见 InstitutionCultureWindow)：原文化已消亡，回到本窗口时改看转成的文化
+    // 整体转化后原文化就此消亡：窗口改看转成的文化(见 InstitutionCultureWindow)
     public static void SelectCulture(string culture)
     {
-        if (CultureService.IsValidCulture(culture)) _pendingCulture = culture;
+        _pendingCulture = culture ?? "";
+        if (Instance != null) Instance._culture = _pendingCulture;
     }
 
-    protected override void Init()
+    protected override void OnOpen()
     {
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-        _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 2f, new RectOffset(3, 3, 3, 3));
-    }
-
-    public override void OnNormalEnable()
-    {
-        base.OnNormalEnable();
-        UIHelper.FixWideWindowScrollArea(BackgroundTransform);
         if (!string.Equals(_culture, _pendingCulture, StringComparison.Ordinal)) _selectedId = "";
         _culture = _pendingCulture;
-        Rebuild();
-        StartCoroutine(UIHelper.StabilizeWideWindowScrollArea(BackgroundTransform));
+        _page = _pendingPage;
+        _realmPage = 0;
+        RealmMiniMap.Invalidate();
+        ClaimTargetMap.ForgetViews();
     }
 
-    public override void OnNormalDisable()
+    protected override void DrawRail()
     {
-        base.OnNormalDisable();
-        Clear();
+        // 返回时原文化可能已整个转成别的
+        if (!CultureService.IsValidCulture(_culture)) _page = CultureNav.All;
+        CultureNav.Draw(Shell, _culture, _page);
     }
 
-    private void Clear()
+    protected override void DrawPage(Pane page)
     {
-        foreach (GameObject item in _content)
-            if (item != null) Destroy(item);
-        _content.Clear();
-        _graph = null;
-        _detailText = null;
-    }
-
-    private void Rebuild()
-    {
-        Clear();
-        if (!CultureService.IsValidCulture(_culture))
+        _board = page;
+        _detail = null;
+        if (_page == CultureNav.All)
         {
-            var empty = _root.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperCenter);
-            _content.Add(empty.gameObject);
-            empty.AddTextIntoVertLayout(LM.Get("label_none"), true, TextAnchor.MiddleCenter,
-                new Vector2(PanelWidth, 12));
+            DrawAll(page);
             return;
         }
         _lineViews = InstitutionSystem.BuildCultureLineView(_culture);
         _foreignViews = InstitutionSystem.BuildCultureForeignView(_culture);
-        if (string.IsNullOrEmpty(_selectedId))
-            _selectedId = _lineViews.FirstOrDefault(view => view.Status == InstitutionNodeStatus.Reforming)?.Node.id
-                          ?? _lineViews.FirstOrDefault(view => view.Status == InstitutionNodeStatus.Available)?.Node.id
-                          ?? _lineViews.FirstOrDefault()?.Node.id ?? "";
-        AddOverview();
-        AddDistribution();
-        AddInstitutionSummary();
-        AddGraph();
+        if (string.IsNullOrEmpty(_selectedId)) _selectedId = InstitutionTree.FirstOf(_lineViews);
+        if (_page == CultureNav.Tree) DrawTree(page);
+        else DrawOverview(page);
     }
 
-    private AutoVertLayoutGroup BeginSection(float height)
+    // ───────── 概况 ─────────
+    private void DrawOverview(Pane page)
     {
-        var panel = _root.BeginVertGroup(new Vector2(PanelWidth, height), pSpacing: 1,
-            pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(3, 3, 2, 2));
-        _content.Add(panel.gameObject);
-        return panel;
+        CultureCensus census = CultureCensus.Take();
+        CultureCensus.Entry entry = census.Of(_culture);
+        float people = 0f, world = 0f;
+        foreach (City city in World.world?.cities ?? Enumerable.Empty<City>())
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            int count = city.getPopulationPeople();
+            world += count;
+            people += count * CultureService.GetCultureShare(city, _culture) / 100f;
+        }
+        float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityEngine.Events.UnityAction)>(),
+            ("people", $"{UIHelper.ShortCount((int)people)} · {(world > 0f ? people / world * 100f : 0f):0.#}%", ShellColors.Text, LM.Get("culture_window_distribution")),
+            ("city", entry.Cities.ToString(), ShellColors.Text, null), ("banners", entry.Realms.Count.ToString(), ShellColors.Text, null),
+            ("crown", entry.Empires.Count.ToString(), ShellColors.Text, string.Join("\n", entry.Empires.Select(empire => empire.GetEmpireName()))));
+
+        const float upper = 446f, left = 626f;
+        Pane map = page.Card(0f, top, left, upper, LM.Get("culture_window_distribution"), "title", LM.Get("culture_info_map_hint"));
+        Color32 ink = _culture.GetCultureColor();
+        ShellMap.Cities(map, 0f, 0f, map.W, map.H, "culture:" + _culture, entry.Realms, LM.Get("mini_map_zoom_hint"),
+            city =>
+            {
+                float share = CultureService.GetCultureShare(city, _culture) / 100f;
+                return share < 0.02f ? null : RealmMiniMap.Mix(RealmMiniMap.QuietColor, ink, 0.2f + 0.8f * Mathf.Clamp01(share));
+            }, null, null, city => city.kingdom?.capital == city && entry.Realms.Contains(city.kingdom) ? KingdomFlagSystem.FlagPicture(city.kingdom) : null,
+            city => $"{city.kingdom?.GetKingdomName()} · {city.name}  {CultureService.GetCultureShare(city, _culture):0}%", CultureNav.OpenCity);
+
+        float x = left + 8f, right = page.W - x;
+        DrawWorld(page.Card(x, top, right, 214f, LM.Get(CultureNav.All), "open_book", census.All.Values.Count(item => item.Cities > 0).ToString()), census);
+        DrawStanding(page.Card(x, top + 222f, right, upper - 222f, LM.Get(CultureNav.Tree), "bamboo",
+            LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(InstitutionSystem.GetCultureLine(_culture)))));
+
+        float below = top + upper + 8f, tall = page.H - below;
+        const float acts = 300f;
+        DrawRealms(page.Card(0f, below, page.W - acts - 8f, tall, LM.Get("culture_info_realms"), "banners", entry.Realms.Count.ToString()), entry);
+        DrawActions(page.Card(page.W - acts, below, acts, tall, LM.Get("culture_info_actions"), "staff"));
     }
 
-    private void AddLine(AutoVertLayoutGroup panel, string text, float height = 11f) =>
-        panel.AddTextIntoVertLayout(text, true, TextAnchor.MiddleCenter, new Vector2(PanelWidth - 8f, height));
+    private void DrawWorld(Pane card, CultureCensus census)
+    {
+        List<CultureCensus.Entry> ordered = census.All.Values.Where(item => item.Cities > 0).OrderByDescending(item => item.Cities).ToList();
+        if (ordered.Count == 0)
+        {
+            card.Empty("open_book", LM.Get("label_none"));
+            return;
+        }
+        const int shown = 5;
+        List<CultureCensus.Entry> listed = ordered.Take(shown).ToList();
+        if (listed.All(item => item.Culture != _culture) && ordered.FirstOrDefault(item => item.Culture == _culture) is { } own) listed[listed.Count - 1] = own;
+        int rest = census.Cities - listed.Sum(item => item.Cities);
+        var parts = listed.Select(item => ((float)item.Cities, (Color32)item.Culture.GetCultureColor(), CultureIcons.Get(item.Culture))).ToList();
+        if (rest > 0) parts.Add((rest, ShellColors.Blank, null));
+        float side = card.Pie(parts, 0f, (card.H - 150f) / 2f, 34), at = side + 10f, wide = card.W - at, step = card.H / Mathf.Max(5, listed.Count);
+        for (int i = 0; i < listed.Count; i++)
+        {
+            CultureCensus.Entry item = listed[i];
+            float y = i * step;
+            bool on = item.Culture == _culture;
+            card.Fill(at, y + step / 2f - 6f, 12f, 12f, item.Culture.GetCultureColor());
+            card.Text(item.Culture.GetCultureTranslate(), at + 20f, y, wide - 62f, step, on ? ShellColors.Gold : ShellColors.Text, 15f);
+            card.Text($"{item.Cities * 100f / census.Cities:0}%", card.W - 42f, y, 42f, step, ShellColors.Text, 15f, TextAnchor.MiddleRight);
+            string culture = item.Culture;
+            card.Hit(at, y, wide, step, () => Switch(culture), item.Culture.GetCultureTranslate(),
+                string.Format(LM.Get("culture_nav_line"), item.Realms.Count, item.Cities));
+        }
+    }
 
-    // ── 概况 ──
-    private void AddOverview()
+    // 等级、政体、各分支施行了几项、立宪的制度基础
+    private void DrawStanding(Pane card)
     {
         InstitutionCultureRanking ranking = InstitutionSystem.GetCultureRanking(_culture);
         List<InstitutionCultureRanking> rankings = InstitutionSystem.GetCultureRankings().ToList();
         int rank = rankings.FindIndex(item => item.Culture == _culture) + 1;
-        string colorHex = "#" + ColorUtility.ToHtmlStringRGB(_culture.GetCultureColor());
-        string regime = InstitutionSystem.TryResolveCultureRegime(_culture, out RegimeType regimeType)
-            ? CompositeEmpireService.GetRegimeName(regimeType)
-            : LM.Get("label_none");
+        bool ruled = InstitutionSystem.TryResolveCultureRegime(_culture, out RegimeType type);
+        float half = (card.W - 6f) / 2f;
+        card.Stat(0f, 0f, half, 42f, "ding", LM.Get("institution_civilization_level"), ranking.LevelName, ShellColors.Gold,
+            string.Format(LM.Get("culture_window_level_line"), ranking.LevelName, ranking.Advancement, rank > 0 ? rank : rankings.Count + 1, Math.Max(1, rankings.Count)));
+        string regime = ruled ? CompositeEmpireService.GetRegimeName(type) : LM.Get("label_none");
+        card.Stat(half + 6f, 0f, half, 42f, "token", LM.Get("kov_regime"), regime, null, string.Format(LM.Get("culture_window_regime_line"), regime));
 
-        var panel = BeginSection(48f);
-        AddLine(panel, $"{_culture.GetCultureTranslate().ColorString(colorHex)}  ·  " +
-                       $"{LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(ranking.Line)).ColorString("#7FD8EA")}" +
-                       $"{LM.Get("institution_line_label")}", 12f);
-        AddLine(panel, string.Format(LM.Get("culture_window_level_line"), ranking.LevelName.ColorString("#F3C34A"),
-            ranking.Advancement, rank > 0 ? rank : rankings.Count + 1, Math.Max(1, rankings.Count)));
-        AddLine(panel, string.Format(LM.Get("culture_window_regime_line"), regime.ColorString("#C9A7E8")));
+        int absorbed = InstitutionSystem.GetOrCreateCultureState(_culture)?.absorbed_node_ids.Count ?? 0;
+        var branches = _lineViews.Where(view => !IdeologyInstitutionPaths.TryGetIdeology(view.Node.branch, out _)).GroupBy(view => view.Node.branch)
+            .Select(group => (group.Key, held: group.Count(view => view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed or InstitutionNodeStatus.Superseded), all: group.Count()))
+            .OrderByDescending(item => item.all).Take(6).ToList();
+        float y = 48f, step = Mathf.Min(28f, (card.H - y - 26f) / 3f);
+        for (int i = 0; i < branches.Count; i++)
+        {
+            (string branch, int held, int all) = branches[i];
+            float x = i % 2 * (half + 6f), line = y + i / 2 * step;
+            card.Picture(NodeIcons.Branch(branch), x, line, 24f, 24f);
+            card.Bar(x + 30f, line + 9f, half - 74f, 8f, (held / (float)Mathf.Max(1, all), ShellColors.Gold));
+            card.Text($"{held}/{all}", x + half - 42f, line, 42f, 26f, ShellColors.Text, 14f, TextAnchor.MiddleRight);
+            card.Hit(x, line, half, 26f, () => Go(CultureNav.Tree), InstitutionTree.BranchName(branch, _culture),
+                string.Format(LM.Get("culture_window_institution_line"), held, all, absorbed));
+        }
+        List<(string name, bool held)> features = InstitutionDefinitionRegistry.GetConstitutionRequiredFeatures(InstitutionSystem.GetCultureLine(_culture)).Select(feature =>
+        {
+            string key = $"institution_feature_{feature}", name = LM.Get(key);
+            return (string.IsNullOrWhiteSpace(name) || name == key ? feature : name, InstitutionSystem.HasFeature(_culture, feature));
+        }).ToList();
+        if (features.Count == 0) return;
+        card.Line(0f, card.H - 26f, card.W, "diet", LM.Get("culture_window_constitution_basis"), $"{features.Count(item => item.held)}/{features.Count}",
+            features.All(item => item.held) ? ShellColors.Green : ShellColors.Text,
+            string.Join("\n", features.Select(item => item.name.ColorString(item.held ? "#65D66E" : "#D98C8C"))));
+    }
 
-        var buttons = panel.BeginHoriGroup(new Vector2(PanelWidth - 8f, 13), TextAnchor.MiddleCenter, 4);
-        buttons.AddButtonIntoHoriLayout("culture_window_open_vanilla", LM.Get("culture_window_open_vanilla"),
-            () => CultureWindowRedirectPatch.OpenVanilla(_culture), size: new Vector2(70, 11));
-        buttons.AddButtonIntoHoriLayout("institution_graph_reset", LM.Get("institution_graph_reset"),
-            () => _graph?.ResetView(), size: new Vector2(40, 11));
-        buttons.AddButtonIntoHoriLayout("culture_window_open_tech", LM.Get("culture_window_open_tech"),
-            () => TechWindow.Open(_culture), size: new Vector2(60, 11));
-        buttons.AddButtonIntoHoriLayout("culture_window_open_books", LM.Get("culture_window_open_books"),
-            () => CultureBooksWindow.Open(_culture), size: new Vector2(50, 11));
-        buttons.AddButtonIntoHoriLayout("culture_window_modernize", LM.Get("culture_window_modernize"),
-            ModernizeWorld, size: new Vector2(90, 11));
-        // 整体转化(神力)：选一个文化，这个文化整个改从它
-        var convertAll = buttons.AddButtonIntoHoriLayout("culture_convert_all", LM.Get("culture_convert_all"),
-            () => InstitutionCultureWindow.OpenCulture(_culture), size: new Vector2(60, 11));
-        UIHelper.AttachTextTooltip(convertAll.gameObject, "culture_convert_all_tip", LM.Get("culture_convert_all"),
+    private void DrawRealms(Pane card, CultureCensus.Entry entry)
+    {
+        if (entry.Realms.Count == 0)
+        {
+            card.Empty("banners", LM.Get("culture_info_no_realm"));
+            return;
+        }
+        int pages = (entry.Realms.Count + RealmsPerPage - 1) / RealmsPerPage;
+        _realmPage = Mathf.Clamp(_realmPage, 0, pages - 1);
+        float room = pages > 1 ? card.H - 30f : card.H, width = (card.W - 8f * (RealmsPerPage - 1)) / RealmsPerPage;
+        List<Kingdom> shown = entry.Realms.Skip(_realmPage * RealmsPerPage).Take(RealmsPerPage).ToList();
+        for (int i = 0; i < shown.Count; i++)
+        {
+            Kingdom kingdom = shown[i];
+            Empire empire = entry.Empires.FirstOrDefault(item => item.CoreKingdom == kingdom);
+            Pane cell = card.Cell(i * (width + 8f), 0f, width, room, empire != null);
+            float flag = Mathf.Min(84f, (room - 46f) * 120f / 86f);
+            cell.Flag(kingdom, (width - flag) / 2f, 6f, flag);
+            cell.Text(empire != null ? empire.GetEmpireName() : kingdom.GetKingdomName(), 4f, room - 44f, width - 8f, 20f, empire != null ? ShellColors.Gold : ShellColors.Text, 15f,
+                TextAnchor.MiddleCenter);
+            cell.Text(string.Format(LM.Get("empire_cities_value"), kingdom.cities?.Count ?? 0), 4f, room - 24f, width - 8f, 18f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
+            cell.Hit(0f, 0f, width, room, () =>
+            {
+                if (empire != null) empire.SelectAndInspect();
+                else KingdomOverviewWindow.Open(kingdom);
+            }, empire != null ? empire.GetEmpireName() : kingdom.GetKingdomFullName());
+        }
+        card.Pager(card.W, card.H - 26f, _realmPage, pages, turn =>
+        {
+            _realmPage = turn;
+            Refresh();
+        });
+    }
+
+    private void DrawActions(Pane card)
+    {
+        float half = (card.W - 6f) / 2f, tall = (card.H - 6f) / 2f;
+        card.Tile(0f, 0f, half, tall, "factory", LM.Get("culture_window_modernize"), null, null, false, true, ModernizeWorld, LM.Get("culture_info_modernize_tip"));
+        card.Tile(half + 6f, 0f, half, tall, "imperial_seal", LM.Get("culture_convert_all"), null, null, false, true, () => InstitutionCultureWindow.OpenCulture(_culture),
             string.Format(LM.Get("culture_convert_all_tip"), _culture.GetCultureTranslate()));
-        panel.transform.AddStretchBackground("FactionFrame_dominate", new Vector2(PanelWidth, 48f));
+        card.Tile(0f, tall + 6f, half, tall, "bamboo", LM.Get("institution_force_enact_all"), null, null, false, true, () => ForceEnact(true));
+        card.Tile(half + 6f, tall + 6f, half, tall, "keys", LM.Get("culture_window_open_vanilla"), null, null, false, true,
+            () => CultureWindowRedirectPatch.OpenVanilla(_culture), LM.Get("culture_info_vanilla_tip"));
     }
 
     private void ModernizeWorld()
     {
         CultureModernizationResult result = CultureModernizationSystem.ModernizeWorld();
-        WorldTip.showNow(string.Format(LM.Get("culture_window_modernize_result"),
-            result.Realms, result.States, result.Citizens, result.Parties), false, "top", 4f);
-        Rebuild();
+        WorldTip.showNow(string.Format(LM.Get("culture_window_modernize_result"), result.Realms, result.States, result.Citizens, result.Parties), false, "top", 4f);
+        Refresh();
     }
 
-    // ── 分布 ──
-    private void AddDistribution()
+    private void Go(string page)
     {
-        int cities = 0;
-        float people = 0f;
-        float worldPeople = 0f;
-        foreach (City city in World.world?.cities ?? Enumerable.Empty<City>())
-        {
-            if (city?.data == null || city.isRekt()) continue;
-            int population = city.getPopulationPeople();
-            worldPeople += population;
-            people += population * CultureService.GetCultureShare(city, _culture) / 100f;
-            if (string.Equals(CultureService.GetMainCulture(city, initialize: false), _culture, StringComparison.Ordinal))
-                cities++;
-        }
-        List<Kingdom> kingdoms = (World.world?.kingdoms ?? Enumerable.Empty<Kingdom>())
-            .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.cities?.Count > 0 &&
-                              string.Equals(CultureService.GetRealmCulture(kingdom), _culture, StringComparison.Ordinal))
-            .ToList();
-        List<Empire> empires = (ModClass.EMPIRE_MANAGER ?? Enumerable.Empty<Empire>())
-            .Where(empire => empire?.data != null && !empire.IsArchived() && !empire.isRekt() &&
-                             string.Equals(CultureService.GetEmpireDefaultCulture(empire), _culture, StringComparison.Ordinal))
-            .ToList();
+        _page = page;
+        Refresh();
+    }
 
-        float height = 36f + (empires.Count > 0 ? 16f : 0f);
-        var panel = BeginSection(height);
-        AddLine(panel, LM.Get("culture_window_distribution").ColorString("#7FD8EA"), 12f);
-        float share = worldPeople <= 0f ? 0f : people / worldPeople * 100f;
-        AddLine(panel, string.Format(LM.Get("culture_window_distribution_line"), cities, (int)people, share,
-            kingdoms.Count, empires.Count));
-        if (empires.Count > 0)
-        {
-            var row = panel.BeginHoriGroup(new Vector2(PanelWidth - 8f, 14), TextAnchor.MiddleCenter, 3);
-            foreach (Empire empire in empires.OrderByDescending(item => item.CountPopulation()).Take(5))
+    private void Switch(string culture)
+    {
+        _pendingCulture = _culture = culture;
+        _selectedId = "";
+        _realmPage = 0;
+        Go(CultureNav.Overview);
+    }
+
+    // ───────── 天下文化 ─────────
+    private void DrawAll(Pane page)
+    {
+        List<string> cultures = InstitutionCultureWindow.Ordered();
+        float top = RealmShell.Head(page, new (string, bool, UnityEngine.Events.UnityAction)[] { (LM.Get(CultureNav.All), true, null) },
+            ("open_book", string.Format(LM.Get("institution_culture_count"), cultures.Count), ShellColors.Text, null));
+        Pane card = page.Card(0f, top, page.W, page.H - top);
+        CultureNav.Grid(card, cultures, _culture, null, Switch, "cultures:all");
+    }
+
+    // ───────── 制度树 ─────────
+    private void DrawTree(Pane page)
+    {
+        InstitutionCultureRanking ranking = InstitutionSystem.GetCultureRanking(_culture);
+        int held = _lineViews.Count(view => view.Status == InstitutionNodeStatus.Enacted);
+        page.IconText("ding", $"{ranking.LevelName} · {ranking.Advancement}", 0f, 1f, ShellColors.Gold);
+        page.IconText("bamboo", $"{held}/{_lineViews.Count}", 190f, 1f);
+        page.Hit(0f, 0f, 280f, 30f, null, LM.Get(CultureNav.Tree), LM.Get("culture_window_tree_hint"));
+        float picked = InstitutionTree.IdeologyPicker(page, page.W, 0f, _selectedIdeology, _culture, PickIdeology);
+        InstitutionTree.Legend(page, page.W - picked - 16f, 3f, false);
+        const float top = 38f, side = 262f;
+        InstitutionTree.Draw(page, 0f, top, page.W - side - 8f, page.H - top, IdeologyInstitutionPaths.Visible(_lineViews, _selectedIdeology),
+            IdeologyInstitutionPaths.Visible(_foreignViews, _selectedIdeology), _culture, ranking.Advancement, _selectedId, id =>
             {
-                Empire target = empire;
-                row.AddButtonIntoHoriLayout($"culture_window_empire_{empire.id}", empire.GetEmpireName(),
-                    () => target.SelectAndInspect(), size: new Vector2(80, 12));
-            }
+                _selectedId = id;
+                DrawDetail();
+            }, Describe, "culture:" + _culture);
+        DrawDetail();
+    }
+
+    private void PickIdeology(PartyIdeology ideology)
+    {
+        _selectedIdeology = ideology;
+        _selectedId = _lineViews.FirstOrDefault(view => view.Node.branch == IdeologyInstitutionPaths.Branch(ideology))?.Node.id ?? _selectedId;
+        Refresh();
+    }
+
+    private InstitutionNodeView FindView(string id) =>
+        _lineViews.FirstOrDefault(view => view.Node.id == id) ?? _foreignViews.FirstOrDefault(view => view.Node.id == id);
+
+    private void DrawDetail()
+    {
+        if (_detail != null) Destroy(_detail.Object);
+        const float top = 38f, side = 262f;
+        _detail = _board.Sub(_board.W - side, top, side, _board.H - top, "Detail");
+        InstitutionNodeView view = FindView(_selectedId);
+        if (view == null)
+        {
+            _detail.Style(ShellStyle.Card);
+            _detail.Empty("bamboo", LM.Get("label_none"));
+            return;
         }
-        panel.transform.AddStretchBackground("FactionFrame", new Vector2(PanelWidth, height));
-    }
-
-    // ── 制度概况 ──
-    private void AddInstitutionSummary()
-    {
-        CultureInstitutionState state = InstitutionSystem.GetOrCreateCultureState(_culture);
-        int enacted = _lineViews.Count(view => view.Status is InstitutionNodeStatus.Enacted);
-        int absorbed = state?.absorbed_node_ids.Count ?? 0;
-        string line = InstitutionSystem.GetCultureLine(_culture);
-        List<string> features = InstitutionDefinitionRegistry.GetConstitutionRequiredFeatures(line)
-            .Select(feature =>
+        NodeDetail.Draw(_detail, InstitutionTree.IconOf(view), InstitutionSystem.GetNodeName(view.Node, _culture),
+            InstitutionTree.BranchName(view.Node.branch, _culture) + " · " + InstitutionTree.StatusName(view.Status, true), InstitutionTree.ColorOf(view.Status),
+            Describe(view).body, null, new[]
             {
-                string key = $"institution_feature_{feature}";
-                string name = LM.Get(key);
-                if (string.IsNullOrWhiteSpace(name) || name == key) name = feature;
-                return InstitutionSystem.HasFeature(_culture, feature)
-                    ? $"✔{name}".ColorString("#65D66E")
-                    : $"✘{name}".ColorString("#D98C8C");
-            }).ToList();
-
-        var panel = BeginSection(36f);
-        AddLine(panel, string.Format(LM.Get("culture_window_institution_line"), enacted, _lineViews.Count, absorbed));
-        AddLine(panel, $"{LM.Get("culture_window_constitution_basis")}: {string.Join("  ", features)}");
-        panel.transform.AddStretchBackground("FactionFrame", new Vector2(PanelWidth, 36f));
-    }
-
-    // ── 科技树 ──
-    private void AddGraph()
-    {
-        var section = _root.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperCenter);
-        _content.Add(section.gameObject);
-        var ideologyRow = section.BeginHoriGroup(new Vector2(PanelWidth, 14), TextAnchor.MiddleCenter, 4);
-        ideologyRow.AddButtonIntoHoriLayout("ideology_previous", "◀", () => CycleIdeology(-1),
-            size: new Vector2(18, 12));
-        ideologyRow.AddTextIntoHoriLayout(PartySystem.GetIdeologyName(_selectedIdeology, _culture), true,
-            TextAnchor.MiddleCenter, new Vector2(150, 12));
-        ideologyRow.AddButtonIntoHoriLayout("ideology_next", "▶", () => CycleIdeology(1),
-            size: new Vector2(18, 12));
-        section.AddTextIntoVertLayout(LM.Get("culture_window_tree_hint").ColorString("#B8C6CC"), true,
-            TextAnchor.MiddleCenter, new Vector2(PanelWidth, 11));
-        _graph = InstitutionGraphView.Create(section.transform, new Vector2(PanelWidth, GraphHeight));
-        RefreshGraph();
-        // 上帝模式：强制点亮选中节点（连同前置）/ 点亮整条线
-        var actions = section.BeginHoriGroup(new Vector2(PanelWidth, 14), TextAnchor.MiddleCenter, 4);
-        actions.AddButtonIntoHoriLayout("institution_force_enact", LM.Get("institution_force_enact"),
-            () => ForceEnact(false), size: new Vector2(110, 12));
-        actions.AddButtonIntoHoriLayout("institution_force_enact_all", LM.Get("institution_force_enact_all"),
-            () => ForceEnact(true), size: new Vector2(110, 12));
-        _detailText = section.AddTextIntoVertLayout("", true, TextAnchor.UpperCenter, new Vector2(PanelWidth, 40),
-            mode: HorizontalWrapMode.Wrap);
-        RefreshDetail();
+                new NodeDetail.Action { Text = LM.Get("institution_force_enact"), Run = () => ForceEnact(false), Off = view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed },
+                new NodeDetail.Action { Text = LM.Get("institution_force_enact_all"), Run = () => ForceEnact(true), Quiet = true }
+            });
     }
 
     private void ForceEnact(bool all)
@@ -264,122 +324,28 @@ public class CultureInfoWindow : AbstractWideWindow<CultureInfoWindow>
         if (!CultureService.IsValidCulture(_culture)) return;
         if (all) InstitutionSystem.ForceEnactAll(_culture);
         else if (!string.IsNullOrEmpty(_selectedId)) InstitutionSystem.ForceEnactNode(_culture, _selectedId);
-        Rebuild();
+        Refresh();
     }
 
-    private void RefreshGraph() =>
-        _graph?.Rebuild(IdeologyInstitutionPaths.Visible(_lineViews, _selectedIdeology),
-            IdeologyInstitutionPaths.Visible(_foreignViews, _selectedIdeology), _selectedId,
-            OnNodeSelected, BuildTooltip, BuildCard);
-
-    private void CycleIdeology(int direction)
+    // 理念窗口的路线树也用这份说明
+    internal static (string title, string body) Describe(InstitutionNodeView view)
     {
-        PartyIdeology[] values = Enum.GetValues(typeof(PartyIdeology)).Cast<PartyIdeology>().ToArray();
-        _selectedIdeology = values[(Array.IndexOf(values, _selectedIdeology) + direction + values.Length) % values.Length];
-        _selectedId = _lineViews.FirstOrDefault(view => view.Node.branch ==
-            IdeologyInstitutionPaths.Branch(_selectedIdeology))?.Node.id ?? "";
-        Rebuild();
-    }
-
-    private void OnNodeSelected(string nodeId)
-    {
-        _selectedId = nodeId ?? "";
-        RefreshGraph();
-        RefreshDetail();
-    }
-
-    private InstitutionNodeView FindView(string nodeId) =>
-        _lineViews.FirstOrDefault(view => view.Node.id == nodeId) ??
-        _foreignViews.FirstOrDefault(view => view.Node.id == nodeId);
-
-    private void RefreshDetail()
-    {
-        if (_detailText == null) return;
-        InstitutionNodeView view = FindView(_selectedId);
-        if (view == null)
-        {
-            _detailText.text.text = "";
-            return;
-        }
-        (string title, string body) = BuildTooltip(view);
-        _detailText.text.text = title + "\n" + body;
-    }
-
-    private static InstitutionGraphView.NodeCardInfo BuildCard(InstitutionNodeView view)
-    {
-        string status = GetStatusName(view.Status).ColorString(GetStatusHex(view.Status));
-        string info = view.Status is InstitutionNodeStatus.ForeignLocked or InstitutionNodeStatus.ForeignContacting
-            or InstitutionNodeStatus.ForeignReady
-            ? $"{LM.Get("institution_exposure")} {view.Exposure:0}/{view.RequiredExposure:0}"
-            : InstitutionDefinitionRegistry.TryGetNodeRegime(view.Node, out RegimeType regime)
-                ? $"→ {CompositeEmpireService.GetRegimeName(regime)}".ColorString("#C9A7E8")
-                : GetBranchName(view.Node.branch, view.Culture);
-        return new InstitutionGraphView.NodeCardInfo(status, info, -1f);
-    }
-
-    private static (string title, string body) BuildTooltip(InstitutionNodeView view)
-    {
-        string title = $"{InstitutionSystem.GetNodeName(view.Node, view.Culture).ColorString("#F3C34A")}  " +
-                       $"{LM.Get("institution_advancement")} {view.Node.advancement}  ·  " +
-                       $"{GetBranchName(view.Node.branch, view.Culture)}  ·  " +
-                       $"{GetStatusName(view.Status).ColorString(GetStatusHex(view.Status))}";
+        string title = $"{InstitutionSystem.GetNodeName(view.Node, view.Culture)} · {InstitutionTree.StatusName(view.Status, true)}";
         var lines = new List<string> { InstitutionSystem.GetNodeDescription(view.Node, view.Culture) };
-        string techLine = TechnologySystem.DescribeInstitutionTechLine(_pendingCulture, view.Node);
+        string techLine = TechnologySystem.DescribeInstitutionTechLine(view.Culture, view.Node);
         if (techLine != null) lines.Add(techLine.ColorString("#9EF2FF"));
+        if (InstitutionDefinitionRegistry.TryGetNodeRegime(view.Node, out RegimeType regime)) lines.Add($"→ {CompositeEmpireService.GetRegimeName(regime)}".ColorString("#C9A7E8"));
         if (!string.IsNullOrEmpty(view.Reason)) lines.Add(LM.Get(view.Reason).ColorString("#D98C8C"));
-        if (view.Status is InstitutionNodeStatus.ForeignLocked or InstitutionNodeStatus.ForeignContacting
-            or InstitutionNodeStatus.ForeignReady)
+        if (InstitutionTree.IsForeign(view))
             lines.Add($"{LM.Get("institution_absorbed_from").Replace("{0}", LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(view.Node.line)))}  ·  " +
+                      $"{LM.Get("institution_exposure")} {view.Exposure:0}/{view.RequiredExposure:0}  ·  " +
                       $"{LM.Get("institution_contact_years")} {view.ContactYears}/{view.RequiredContactYears}");
         if (view.Node.politics.support_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_benefits"),
-                string.Join("、", view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}"))))
-                .ColorString("#65D66E"));
+                string.Join("、", view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#65D66E"));
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
-                string.Join("、", view.Node.politics.oppose_classes.Keys.Select(item => LM.Get($"class_{item}"))))
-                .ColorString("#D98C8C"));
+                string.Join("、", view.Node.politics.oppose_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#D98C8C"));
         return (title, string.Join("\n", lines));
-    }
-
-    // 理念分支按这棵树的文化叫(古代学说各文化线另有说法，见 CultureDoctrines)
-    private static string GetBranchName(string branch, string culture)
-    {
-        if (IdeologyInstitutionPaths.TryGetIdeology(branch, out PartyIdeology ideology))
-            return PartySystem.GetIdeologyName(ideology, culture);
-        string key = $"institution_branch_{branch}";
-        string value = LM.Get(key);
-        return string.IsNullOrWhiteSpace(value) || value == key ? branch : value;
-    }
-
-    private static string GetStatusName(InstitutionNodeStatus status)
-    {
-        return status switch
-        {
-            InstitutionNodeStatus.Enacted => LM.Get("institution_status_enacted"),
-            InstitutionNodeStatus.Absorbed => LM.Get("institution_status_absorbed"),
-            InstitutionNodeStatus.Reforming => LM.Get("institution_status_reforming"),
-            InstitutionNodeStatus.Available => LM.Get("culture_window_status_researchable"),
-            InstitutionNodeStatus.ForeignLocked => LM.Get("institution_status_foreign_locked"),
-            InstitutionNodeStatus.ForeignContacting => LM.Get("institution_status_foreign_contacting"),
-            InstitutionNodeStatus.ForeignReady => LM.Get("institution_status_foreign_ready"),
-            InstitutionNodeStatus.Superseded => LM.Get("institution_status_superseded"),
-            _ => LM.Get("institution_status_locked")
-        };
-    }
-
-    private static string GetStatusHex(InstitutionNodeStatus status)
-    {
-        return status switch
-        {
-            InstitutionNodeStatus.Enacted => "#65D66E",
-            InstitutionNodeStatus.Absorbed => "#F3C34A",
-            InstitutionNodeStatus.Reforming => "#65D6C4",
-            InstitutionNodeStatus.Available => "#F3C34A",
-            InstitutionNodeStatus.ForeignReady => "#C9A7E8",
-            InstitutionNodeStatus.ForeignContacting => "#A79BC4",
-            InstitutionNodeStatus.Superseded => "#8CA8C8",
-            _ => "#B8B8B8"
-        };
     }
 }

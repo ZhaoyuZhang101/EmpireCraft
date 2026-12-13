@@ -75,6 +75,14 @@ public static class PersonalTieSystem
         b.Note(string.Format(LM.Get("bio_tie_rival"), a.Name, text), relatedActorId: a.Id, relatedIdentityId: ia.id, major: true);
     }
 
+    // 化解：两边都不再记着这桩仇
+    public static void Reconcile(PersonalClanIdentity a, PersonalClanIdentity b)
+    {
+        if (a == null || b == null) return;
+        a.ties?.RemoveAll(tie => tie == null || tie.other == b.id && tie.kind == Rival);
+        b.ties?.RemoveAll(tie => tie == null || tie.other == a.id && tie.kind == Rival);
+    }
+
     public static void MakePatron(Actor protege, Actor patron, string cause)
     {
         PersonalClanIdentity ip = protege?.GetPersonalIdentity(), ia = patron?.GetPersonalIdentity();

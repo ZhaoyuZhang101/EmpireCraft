@@ -58,6 +58,10 @@ public sealed class SchemeDef
     // 办成之后(可空，同原版 post_action)
     public Action<SchemeContext> After;
 
+    // 能对哪几国办(可空 = 对象由定义自己挑)：亲自发起时可以从里头点一国，点的那国先写进 ctx.TargetKingdom，
+    // Possible、Begin 见到它还合适就照用(见 SchemeContext.Aimed)，不合适再自己挑
+    public Func<SchemeContext, IEnumerable<Kingdom>> Aims;
+
     // 上帝强令时可否(可空 = 同 Possible)；原版谋划窗口的强令走 PlotAsset.check_can_be_forced，已转到这里
     public Func<SchemeContext, bool> Forcible;
 }
@@ -95,6 +99,13 @@ public sealed class SchemeContext
     // 发起人是本国之主(以前的 actor.kingdom.king == actor)
     // 按人认：原版 king 实体，或君主改纯数据的国里国官职的任上者(见 KingdomRulers)
     public bool RulesRealm => Realm?.data != null && !Realm.isRekt() && KingdomRulers.IsRulerOf(Person, Realm);
+
+    // 对象：已经写好的那国还合适就照用，不然现找一国写进去
+    public Kingdom Aimed(Func<Kingdom, bool> fits, Func<Kingdom> find)
+    {
+        if (TargetKingdom?.data != null && !TargetKingdom.isRekt() && fits(TargetKingdom)) return TargetKingdom;
+        return TargetKingdom = find();
+    }
 
     public bool Is(SchemeRole role) => (Role & role) != 0;
 

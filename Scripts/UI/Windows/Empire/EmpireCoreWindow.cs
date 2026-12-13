@@ -1,385 +1,252 @@
-using EmpireCraft.Scripts.HelperFunc;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
+using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.services;
-using NeoModLoader.General.UI.Window;
-using NeoModLoader.api;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
-using UnityEngine.UI;
-using EmpireCraft.Scripts.GeneralSystems;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows
 {
-    // 宽窗口(480×380)：法理头衔网格与历代帝国名录窄窗里挤不下
-    public class EmpireCoreWindow : AbstractWideWindow<EmpireCoreWindow>
+    // 帝国法理：概况(版图、称帝的各国、王国法理)、历代(此法理上的各朝与君主)、文化(默认文化、锁定)、天下(所属天下、改名、退出联合)
+    public class EmpireCoreWindow : ShellWindow<EmpireCoreWindow>, IShellRealm
     {
-        private AutoVertLayoutGroup _root;
-        private readonly Dictionary<string, GameObject> _groups = new Dictionary<string, GameObject>();
-        private readonly Dictionary<long, bool> _historyExpandedStates = new Dictionary<long, bool>();
-        private readonly Dictionary<long, int> _historyPages = new();
-        private const int HistoryPageSize = 12;
+        private const string Overview = "overview", Dynasties = "dynasties", Culture = "culture", Tianxia = "tianxia", Colors = "colors";
+        private const int RulersPerPage = 14;
+
+        private string _page = Overview;
         private EmpireCore _core;
-        private AutoVertLayoutGroup _topPart;
-        // 横屏骨架：左栏核心档案固定不随滚动，右侧滚动区放帝国、法理与历代
-        private AutoVertLayoutGroup _rail;
-        private const float ContentWidth = UIHelper.PageMainWidth;
+        private long _dynasty = -1L;
+        private int _turn;
 
-        protected override void Init()
-        {
-            UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-            _root = UIHelper.SetupWideWindowContentRoot(ContentTransform, 3f, new RectOffset(3, 3, 3, 3));
-            _rail = UIHelper.CreateWideWindowRail(BackgroundTransform, UIHelper.RailWidth, UIHelper.RailInset);
-        }
+        private Empire Owner => _core == null ? null : EmpireCoreManager.GetEmpires(_core).FirstOrDefault(empire => !empire.IsArchived());
+        public Kingdom ShellRealm => Owner?.CoreKingdom;
 
-        public void Clear()
+        protected override void OnOpen()
         {
-            foreach (var container in _groups)
-            {
-                if (container.Value == null) continue;
-                container.Value.SetActive(false);
-                Destroy(container.Value);
-            }
-            _groups.Clear();
-            UIHelper.ClearRail(_rail);
-            if (_topPart != null)
-            {
-                _topPart.gameObject.SetActive(false);
-                Destroy(_topPart.gameObject);
-                _topPart = null;
-            }
-        }
-
-        public override void OnNormalEnable()
-        {
-            base.OnNormalEnable();
-            UIHelper.FixWideWindowScrollArea(BackgroundTransform);
-            StartCoroutine(UIHelper.StabilizeWideWindowScrollArea(BackgroundTransform));
             _core = EmpireCraftMetaTypeLibrary.selected_empireCore;
-            Clear();
-            if (_core == null) return;
-            ShowOverview();
+            _page = Overview;
+            _dynasty = -1L;
+            _turn = 0;
+            RealmMiniMap.Invalidate();
+            ClaimTargetMap.ForgetViews();
         }
 
-        private AutoVertLayoutGroup CommonInitial(string titleName)
+        private void Go(string page)
         {
-            var container = _root.BeginVertGroup(pSpacing: 3, pAlignment: TextAnchor.UpperCenter);
-            SimpleText title = Object.Instantiate(SimpleText.Prefab, null);
-            title.Setup(LM.Get(titleName), TextAnchor.MiddleCenter, new Vector2(60, 15));
-            title.background.enabled = false;
-            container.AddChild(title.gameObject);
-            var content = _root.BeginVertGroup(pSpacing: 3);
-            container.AddChild(content.gameObject);
-            if (!_groups.ContainsKey(titleName)) _groups.Add(titleName, container.gameObject);
-            return content;
+            _page = page;
+            Refresh();
         }
 
-        private void ShowOverview()
+        private void Pick(EmpireCore core)
         {
-            var empires = EmpireCoreManager.GetEmpires(_core);
-            DrawRail(empires);
+            if (core == null || core == _core) return;
+            _core = EmpireCraftMetaTypeLibrary.selected_empireCore = core;
+            _dynasty = -1L;
+            _turn = 0;
+            Refresh();
+        }
 
-            var parent = _root.BeginVertGroup(pSpacing: 4, pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(0, 0, 0, 6));
-            UIHelper.FixPanelWidth(parent.transform, ContentWidth);
-            _groups["EmpireCoreWindowContent"] = parent.gameObject;
-            parent.AddPageHeader(ContentWidth, EmpireCoreManager.GetStatusDisplayName(_core),
-                EmpireCoreManager.GetPlateName(_core));
-            AddSectionTitle(parent, LM.Get("empire_core_current_empires"));
-
-            if (empires.Count == 0)
+        protected override void DrawRail()
+        {
+            if (_core == null)
             {
-                parent.AddTextIntoVertLayout(LM.Get("empire_core_none"), true, TextAnchor.MiddleCenter, new Vector2(80, 10));
-            }
-            else
-            {
-                foreach (var empire in empires)
-                {
-                    AddEmpireCard(parent, empire);
-                }
-            }
-
-            AddCulturePicker(parent);
-
-            AddSectionTitle(parent, LM.Get("all_titles"));
-            var titleGrid = parent.BeginGridGroup(Mathf.Max(1, (int)((ContentWidth + 2f) / 50f)), GridLayoutGroup.Constraint.FixedColumnCount,
-                pCellSize: new Vector2(48, 34), pSpacing: new Vector2(2, 2));
-            foreach (var title in EmpireCoreManager.GetTitles(_core))
-            {
-                if (title == null || title.isRekt()) continue;
-                AddTitleCard(titleGrid, title);
-            }
-
-            AddSectionTitle(parent, WesternTerms.Get("empire_core_history_collection", WesternTerms.Western(_core)));
-            if ((_core?.empire_history_ids?.Count ?? 0) == 0)
-            {
-                parent.AddTextIntoVertLayout(LM.Get("empire_core_none"), true, TextAnchor.MiddleCenter, new Vector2(80, 10));
+                Shell.DrawRail(new RealmShell.RailHead { Centered = true, Icon = ShellArt.Icon("title"), Nation = ShellArt.DefaultNation, Name = LM.Get("label_none") },
+                    "", Array.Empty<RailNavItem>());
                 return;
             }
-            ShowHistoryCards(parent, empires);
-        }
-
-        // 左栏核心档案(固定不随滚动)：名号与状态 → 规模 → 默认文化(可改、可锁)
-        private void DrawRail(List<Empire> empires)
-        {
-            UIHelper.ClearRail(_rail);
-            if (_rail == null) return;
-            var identity = _rail.BeginRailCard("FactionFrame_dominate");
-            _topPart = identity;
-            identity.AddRailText(EmpireCoreManager.GetStatusDisplayName(_core).ColorString(pColor: new Color(1f, 0.78f, 0.28f)), 10, 14f);
-            identity.AddRailText($"{LM.Get("empire_core_plate_name")}: {EmpireCoreManager.GetPlateName(_core)}".ColorString("#C8C2B4"), 7, 10f);
-            string foundingEmpire = EmpireCoreManager.GetFoundingEmpireName(_core);
-            identity.AddRailText($"{LM.Get("empire_core_founding_empire")}: " +
-                (string.IsNullOrWhiteSpace(foundingEmpire) ? LM.Get("empire_core_none") : foundingEmpire), 6, 9f);
-            identity.AddRailText($"{LM.Get("empire_core_created_time")}: {Date.getDate(_core.create_timestamp)}".ColorString("#8FA0A8"), 6, 9f);
+            RailNavItem Nav(string id, string key, string icon, UnityAction open = null) => new()
+                { Id = id, Label = LM.Get(key), Icon = ShellArt.Icon(icon), Open = open ?? (() => Go(id)), Leaves = open != null };
+            Kingdom owner = ShellRealm;
+            string founding = EmpireCoreManager.GetFoundingEmpireName(_core);
             Empire legitimate = EmpireCoreManager.GetLegitimateEmpire(_core);
-            if (legitimate != null)
-                identity.AddRailText($"{LM.Get("empire_core_legitimate_empire")}: {legitimate.GetEmpireFullName()}".ColorString("#FF8A7A"), 6, 9f);
-            // 改名框放在左栏档案里(同法理窗口)：以前浮在标题栏上方，改成横屏骨架后被盖住，改不了名
-            identity.AddRailInput(LM.Get("empire_core_name"), EmpireCoreManager.GetDisplayName(_core), ChangeName);
-
-            var stats = _rail.BeginRailCard();
-            float rowWidth = UIHelper.RailWidth - 8f;
-            stats.AddRailRow(rowWidth, LM.Get("empire_core_titles_count"), EmpireCoreManager.GetTitles(_core).Count.ToString(), "#73D1FF", 0);
-            stats.AddRailRow(rowWidth, LM.Get("empire_core_cities_count"), EmpireCoreManager.GetCities(_core).Count.ToString(), "#73F28C", 1);
-            stats.AddRailRow(rowWidth, LM.Get("empire_core_current_empires"), empires.Count.ToString(), "#FFB852", 2);
-            stats.AddRailRow(rowWidth, WesternTerms.Get("empire_core_history_collection", WesternTerms.Western(_core)), (_core.empire_history_ids?.Distinct().Count() ?? 0).ToString(), "#F2EEE2", 3);
-
-            // 天下(见 TianxiaSystem)：名号、构成、天命；可改名、退出联合天下
-            EmpireCore lead = TianxiaSystem.Lead(_core);
-            List<EmpireCore> members = TianxiaSystem.Members(lead);
-            var tianxia = _rail.BeginRailCard();
-            tianxia.AddRailText($"{LM.Get("tianxia_label")}: {TianxiaSystem.Name(lead)}".ColorString("#E8C66A"), 7, 10f);
-            string tianxiaId = TianxiaSystem.TianxiaId(lead);
-            if (tianxiaId != "")
-                tianxia.AddRailText(string.Format(LM.Get("tianxia_id_label"), tianxiaId).ColorString("#8FA0A8"), 6, 9f);
-            if (members.Count > 1)
-                tianxia.AddRailText(string.Format(LM.Get("tianxia_members"),
-                    string.Join("、", members.Select(EmpireCoreManager.GetDisplayName))).ColorString("#C8C2B4"), 6, 9f);
-            tianxia.AddRailText(TianxiaSystem.MandateText(lead).ColorString("#FF8A7A"), 6, 9f);
-            tianxia.AddRailInput(LM.Get("tianxia_name_input"), TianxiaSystem.Name(lead), value =>
+            string facts = $"{LM.Get("empire_core_plate_name")} {EmpireCoreManager.GetPlateName(_core)}\n" +
+                           $"{LM.Get("empire_core_founding_empire")} {(string.IsNullOrWhiteSpace(founding) ? LM.Get("empire_core_none") : founding)}\n" +
+                           $"{LM.Get("empire_core_created_time")} {Date.getDate(_core.create_timestamp)}" +
+                           (legitimate != null ? $"\n{LM.Get("empire_core_legitimate_empire")} {legitimate.GetEmpireFullName()}" : "");
+            Shell.DrawRail(new RealmShell.RailHead
             {
-                TianxiaSystem.Rename(_core, value);
-                RefreshWindow();
+                Centered = true, Flag = owner == null ? null : KingdomFlagSystem.FlagPicture(owner) ?? KingdomFlagSystem.BadgePicture(owner),
+                Icon = owner == null ? ShellArt.Icon("title") : null, Nation = ShellArt.Nation(owner), Name = EmpireCoreManager.GetStatusDisplayName(_core),
+                Line = string.Format(LM.Get("title_under_core"), TianxiaSystem.Name(TianxiaSystem.Lead(_core))), Facts = facts,
+                Foot = new List<(Sprite, string, UnityAction, string)> { (ShellArt.Icon("sun"), LM.Get("tianxia_label"), () => TianxiaWindow.Open(_core), LM.Get("tianxia_open")) }
+            }, _page, new[]
+            {
+                Nav(Overview, "title_nav_overview", "title"), Nav(Dynasties, "core_nav_dynasties", "tablet"), Nav(Culture, "title_nav_culture", "open_book"),
+                Nav(Tianxia, "tianxia_label", "sun"), Nav(Colors, "title_nav_colors", "banners", () => KingdomTitleWindow.OpenColors(EmpireCoreManager.GetColorTitle(_core)))
             });
-            tianxia.AddButtonIntoVertLayout("tianxia_open_button", LM.Get("tianxia_open"), () => TianxiaWindow.Open(_core),
-                SpriteTextureLoader.getSprite("ui/icons/godpowers/tianxia_layer"), size: new Vector2(UIHelper.RailWidth - 8f, 14), showTip: false);
-            if (members.Count > 1)
-                tianxia.AddButtonIntoVertLayout("tianxia_leave_button", LM.Get("tianxia_leave"), () =>
-                {
-                    TianxiaSystem.Leave(_core);
-                    RefreshWindow();
-                }, SpriteTextureLoader.getSprite("ui/icons/iconToolTianxiaLeave"), size: new Vector2(UIHelper.RailWidth - 8f, 14), showTip: false);
-
-            string culture = _core.default_culture;
-            if (!CultureService.IsValidCulture(culture))
-            {
-                culture = CultureService.GetRealmCulture(empires.FirstOrDefault()?.CoreKingdom ?? _core.GetCoreCapital()?.kingdom);
-                _core.default_culture = culture;
-            }
-            var cultureCard = _rail.BeginRailCard();
-            string display = CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : LM.Get("label_none");
-            cultureCard.AddRailText($"{LM.Get("kingdom_title_effective_culture")}: {display}", 7, 10f);
-            // 改默认文化在右栏点选(带文化图标)：以前要手打英文的文化名(玩家反馈"帝国法理不好改，英文不认识")
-            cultureCard.AddRailText(LM.Get("empire_core_pick_culture_hint").ColorString("#8FA0A8"), 6, 9f);
-            string lockText = _core.culture_locked
-                ? LM.Get("kingdom_title_culture_locked")
-                : LM.Get("kingdom_title_culture_unlocked");
-            cultureCard.AddButtonIntoVertLayout("toggle_empire_core_culture_lock", lockText, () =>
-            {
-                // 锁定状态经 CultureService 级联到帝国旗下所有王国法理
-                CultureService.SetEmpireCultureLock(_core, !_core.culture_locked);
-                RefreshWindow();
-            }, SpriteTextureLoader.getSprite("ui/icons/iconArrowUP"), size: new Vector2(UIHelper.RailWidth - 8f, 14), showTip: false);
         }
 
-        private void ChangeCulture(string value)
+        protected override void DrawPage(Pane page)
         {
-            if (!CultureService.SetEmpireDefaultCulture(_core, value?.Trim(), _core.culture_locked))
+            if (_core == null)
             {
-                ActionLibrary.showWhisperTip("empire_core_culture_taken");
+                page.Empty("title", LM.Get("empire_core_none"));
                 return;
             }
-            RefreshWindow();
-        }
-
-        // 默认文化：各文化一个按钮(图标 + 名字)，现在的标金色；另可一键把本核心全部法理恢复初始文化
-        private void AddCulturePicker(AutoVertLayoutGroup parent)
-        {
-            AddSectionTitle(parent, LM.Get("empire_core_default_culture"));
-            var grid = parent.BeginGridGroup(Mathf.Max(1, (int)((ContentWidth + 2f) / 62f)), GridLayoutGroup.Constraint.FixedColumnCount,
-                pCellSize: new Vector2(60, 16), pSpacing: new Vector2(2, 2));
-            foreach (string culture in CultureService.CultureKeys)
+            float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityAction)>(),
+                ("title", string.Format(LM.Get("core_titles_value"), EmpireCoreManager.GetTitles(_core).Count), ShellColors.Text, null),
+                ("city", string.Format(LM.Get("empire_cities_value"), EmpireCoreManager.GetCities(_core).Count), ShellColors.Text, null),
+                ("tablet", string.Format(LM.Get("core_dynasties_value"), _core.empire_history_ids?.Distinct().Count() ?? 0), ShellColors.Text, null));
+            switch (_page)
             {
-                string key = culture;
-                string label = culture.GetCultureTranslate();
-                if (string.Equals(culture, _core.default_culture, global::System.StringComparison.Ordinal))
-                    label = label.ColorString("#F3C34A");
-                grid.AddButtonIntoGirdLayout($"empire_core_culture_{culture}", label, () => ChangeCulture(key),
-                    EmpireCraft.Scripts.UI.Components.CultureIcons.Get(culture), size: new Vector2(60, 16));
+                case Dynasties: DrawDynasties(page, top); break;
+                case Culture: DrawCulture(page, top); break;
+                case Tianxia: DrawTianxia(page, top); break;
+                default: DrawOverview(page, top); break;
             }
-            parent.AddButtonIntoVertLayout("empire_core_restore_titles", LM.Get("empire_core_restore_title_cultures"), () =>
+        }
+
+        // ───────── 概况 ─────────
+        private void DrawOverview(Pane page, float top)
+        {
+            const float left = 586f, upper = 412f, x = left + 8f;
+            List<Empire> empires = EmpireCoreManager.GetEmpires(_core).ToList();
+            Pane map = page.Card(0f, top, left, upper, LM.Get("empire_rail_territory"), "title", LM.Get("tianxia_core_map_hint"));
+            TianxiaWindow.CoreMap(map, 0f, 0f, map.W, map.H, "core:" + _core.id, EmpireCoreManager.EmpireCores.Values.Where(core => core != null).ToList(), _core, Pick);
+            Pane side = page.Card(x, top, page.W - x, upper, LM.Get("empire_core_current_empires"), "crown", empires.Count.ToString(), true);
+            side.Text(LM.Get("empire_core_name"), 0f, 0f, side.W, 20f, ShellColors.Muted, 14f);
+            side.Input(0f, 22f, side.W, 34f, EmpireCoreManager.GetDisplayName(_core), null, value =>
             {
-                int restored = EmpireCoreManager.GetTitles(_core).Count(CultureService.RestoreInitialTitleCulture);
-                ActionLibrary.showWhisperTip(string.Format(LM.Get("empire_core_restored_title_cultures"), restored));
-                RefreshWindow();
-            }, SpriteTextureLoader.getSprite("ui/icons/godpowers/restore_title_culture"), size: new Vector2(150, 15), showTip: false);
+                _core.name = value;
+                Refresh();
+            });
+            if (empires.Count == 0) side.Text(LM.Get("tianxia_core_unclaimed"), 0f, 70f, side.W, 60f, ShellColors.Muted, 16f, TextAnchor.MiddleCenter);
+            float Tall(Empire empire) => CompositeEmpireService.IsComposite(empire) ? 200f : 104f;
+            Pane list = side.Scroll(0f, 68f, side.W, side.H - 68f, empires.Sum(empire => Tall(empire) + 6f), "core_empires:" + _core.id);
+            float y = 0f;
+            foreach (Empire empire in empires)
+            {
+                DrawEmpire(list, y, Tall(empire), empire);
+                y += Tall(empire) + 6f;
+            }
+
+            List<KingdomTitle> titles = EmpireCoreManager.GetTitles(_core).Where(title => title?.data != null && !title.isRekt()).ToList();
+            float below = top + upper + 8f;
+            Pane card = page.Card(0f, below, page.W, page.H - below, LM.Get("core_titles"), "imperial_seal", titles.Count.ToString());
+            if (titles.Count == 0) card.Empty("title", LM.Get("empire_core_none"));
+            Pane grid = card.Scroll(0f, 0f, card.W, card.H, (titles.Count + 3) / 4 * 52f, "core_titles:" + _core.id);
+            float width = (grid.W - 18f) / 4f;
+            for (int i = 0; i < titles.Count; i++)
+            {
+                KingdomTitle title = titles[i];
+                Pane cell = grid.Cell(i % 4 * (width + 6f), i / 4 * 52f, width, 46f);
+                cell.Fill(2f, 2f, 5f, 42f, KingdomTitleWindow.ColorOf(title));
+                Kingdom holder = title.main_kingdom;
+                bool living = holder != null && !holder.isRekt();
+                if (living) cell.Flag(holder, 14f, 8f, 40f);
+                else cell.Icon("title", 20f, 9f, 28f, true);
+                cell.Text(title.data.name, 62f, 0f, width - 130f, 46f);
+                cell.Text(string.Format(LM.Get("empire_cities_value"), title.city_list.Count), width - 68f, 0f, 60f, 46f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+                cell.Hit(0f, 0f, width, 46f, () =>
+                {
+                    EmpireCraftMetaTypeLibrary.selected_kingdomTitle = title;
+                    ScrollWindow.showWindow(nameof(KingdomTitleWindow));
+                }, title.data.name, living ? holder.GetKingdomFullName() : null);
+            }
         }
 
-        private void AddMetricCard(AutoHoriLayoutGroup parent, string label, string value, Color color)
-        {
-            var card = parent.BeginVertGroup(pSize: new Vector2(140, 28), pSpacing: -2, pAlignment: TextAnchor.MiddleCenter);
-            card.AddTextIntoVertLayout(value.ColorString(pColor: color), true, TextAnchor.MiddleCenter, new Vector2(130, 12));
-            card.AddTextIntoVertLayout(label, true, TextAnchor.MiddleCenter, new Vector2(130, 10));
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(140, 28));
-        }
-
-        private void AddSectionTitle(AutoVertLayoutGroup parent, string title)
-        {
-            parent.AddSectionHeader(ContentWidth, title, "#B3E6FF", false);
-        }
-
-        private void AddEmpireCard(AutoVertLayoutGroup parent, Empire empire)
+        // 称帝的一国；辽金清这类复合帝国另写统治族、制度、军制与两重正统
+        private static void DrawEmpire(Pane list, float y, float tall, Empire empire)
         {
             bool composite = CompositeEmpireService.IsComposite(empire);
-            float cardHeight = composite ? 72f : 42f;
-            var card = parent.BeginHoriGroup(pSize: new Vector2(ContentWidth, cardHeight), pSpacing: 2, pAlignment: TextAnchor.MiddleCenter);
-            var details = card.BeginVertGroup(pSize: new Vector2(ContentWidth - 25f, cardHeight - 4f), pSpacing: 1, pAlignment: TextAnchor.MiddleLeft);
-            HoverMarqueeText.Attach(details.AddTextIntoVertLayout(empire.GetEmpireFullName().ColorString(empire.getColor().color_text), true,
-                TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 12)));
-            HoverMarqueeText.Attach(details.AddTextIntoVertLayout($"{LM.Get("empire_core_royal_surname")}: {empire.EmpireSpecificClan?.name ?? LM.Get("empire_core_none")}",
-                true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10)));
-            details.AddTextIntoVertLayout($"{LM.Get("i_population")}: {empire.CountPopulation()}  |  {LM.Get(empire.LegitimacyLabelKey)}: {empire.Legitimacy}",
-                true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 60f, 10));
+            Pane cell = list.Cell(0f, y, list.W, tall);
+            if (empire.CoreKingdom != null) cell.Flag(empire.CoreKingdom, 8f, 8f, 66f);
+            cell.Text(empire.GetEmpireFullName(), 84f, 6f, cell.W - 92f, 24f, ShellColors.Gold);
+            cell.Text($"{LM.Get("empire_core_royal_surname")} {empire.EmpireSpecificClan?.name ?? LM.Get("empire_core_none")}", 84f, 30f, cell.W - 92f, 20f, ShellColors.Muted, 14f);
+            cell.IconText("people", UIHelper.ShortCount(empire.CountPopulation()), 8f, 64f);
+            cell.Meter(120f, 64f, cell.W - 128f, "imperial_seal", LM.Get(empire.LegitimacyLabelKey), empire.Legitimacy / 100f, ShellColors.Gold, empire.Legitimacy.ToString(), 50f, 32f);
             if (composite)
             {
-                string ruling = CompositeEmpireService.GetRulingCulture(empire);
-                string institution = CompositeEmpireService.GetInstitutionalCulture(empire);
-                ruling = CultureService.IsValidCulture(ruling) ? ruling.GetCultureTranslate() : ruling;
-                institution = CultureService.IsValidCulture(institution) ? institution.GetCultureTranslate() : institution;
-                details.AddTextIntoVertLayout($"{LM.Get("composite_empire_ruling_culture")}: {ruling}  |  {LM.Get("composite_empire_institutional_culture")}: {institution}",
-                    true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10));
-                details.AddTextIntoVertLayout($"{LM.Get("composite_empire_military_tradition")}: {CompositeEmpireService.GetMilitaryTraditionName(empire)}  |  {CompositeEmpireService.GetStageName(empire)} {empire.data.composite_integration}%",
-                    true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10));
-                details.AddTextIntoVertLayout($"{LM.Get("composite_empire_dual_legitimacy")}: {empire.data.central_plains_legitimacy}/{empire.data.ruling_tradition_legitimacy}  |  {LM.Get("composite_route_label")}: {CompositeEmpireService.GetRouteName(empire)}",
-                    true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10));
+                string Name(string culture) => CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : culture;
+                cell.Line(8f, 94f, cell.W - 16f, "crown", LM.Get("composite_empire_ruling_culture"), Name(CompositeEmpireService.GetRulingCulture(empire)));
+                cell.Line(8f, 119f, cell.W - 16f, "bamboo", LM.Get("composite_empire_institutional_culture"), Name(CompositeEmpireService.GetInstitutionalCulture(empire)));
+                cell.Line(8f, 144f, cell.W - 16f, "military", LM.Get("composite_empire_military_tradition"), CompositeEmpireService.GetMilitaryTraditionName(empire));
+                cell.Line(8f, 169f, cell.W - 16f, "chain", CompositeEmpireService.GetStageName(empire), empire.data.composite_integration + "%");
             }
-            card.AddButtonIntoHoriLayout("open_empire", "", () =>
+            cell.Hit(0f, 0f, cell.W, tall, () =>
             {
                 EmpireCraftMetaTypeLibrary.selected_empire = empire;
                 ScrollWindow.showWindow(nameof(EmpireWindow));
-            }, SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(16, 16), showTip: true);
-            card.transform.AddStretchBackground("FactionFrame_dominate", new Vector2(ContentWidth, cardHeight));
+            }, empire.GetEmpireFullName(), composite
+                ? $"{LM.Get("composite_empire_dual_legitimacy")} {empire.data.central_plains_legitimacy} / {empire.data.ruling_tradition_legitimacy}\n{LM.Get("composite_route_label")} {CompositeEmpireService.GetRouteName(empire)}"
+                : null);
         }
 
-        private void AddTitleCard(AutoGridLayoutGroup parent, KingdomTitle title)
+        // ───────── 历代 ─────────
+        private void DrawDynasties(Pane page, float top)
         {
-            var card = parent.BeginVertGroup(pSize: new Vector2(48, 34), pSpacing: 2, pAlignment: TextAnchor.MiddleCenter);
-            HoverMarqueeText.Attach(card.AddTextIntoVertLayout(title.data.name.ColorString(pColor: new Color(0.82f, 0.9f, 1f)), true,
-                TextAnchor.MiddleCenter, new Vector2(44, 12)));
-            card.AddButtonIntoVertLayout("open_title", "", () =>
+            List<Empire> living = EmpireCoreManager.GetEmpires(_core).ToList();
+            var all = (_core.empire_history_ids ?? new List<long>()).Distinct().Select(id => (id, histories: GetHistoriesForEmpire(id))).Where(item => item.histories.Count > 0).ToList();
+            string heading = WesternTerms.Get("empire_core_history_collection", WesternTerms.Western(_core));
+            Pane card = page.Card(0f, top, 450f, page.H - top, heading, "tablet", all.Count.ToString());
+            if (all.Count == 0)
             {
-                EmpireCraftMetaTypeLibrary.selected_kingdomTitle = title;
-                ScrollWindow.showWindow(nameof(KingdomTitleWindow));
-            }, SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(14, 14), showTip: true);
-            card.transform.AddStretchBackground("FactionFrame", new Vector2(48, 34));
-        }
-
-        private void ShowHistoryCards(AutoVertLayoutGroup parent, List<Empire> currentEmpires)
-        {
-            foreach (long empireId in _core.empire_history_ids.Distinct())
+                card.Empty("tablet", LM.Get("empire_core_none"));
+                page.Card(458f, top, page.W - 458f, page.H - top, LM.Get("empire_core_history_emperors"), "crown").Empty("crown", LM.Get("empire_core_none"));
+                return;
+            }
+            if (all.All(item => item.id != _dynasty)) _dynasty = all[all.Count - 1].id;
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, all.Count * 70f, "core_dynasties:" + _core.id);
+            string picked = "";
+            for (int i = 0; i < all.Count; i++)
             {
-                var histories = GetHistoriesForEmpire(empireId);
-                if (histories.Count == 0) continue;
+                (long id, List<EmpireCraftHistory> histories) = all[i];
+                Empire live = living.FirstOrDefault(empire => empire != null && empire.id == id);
+                Empire stored = ModClass.EMPIRE_MANAGER.get(id);
+                EmpireCraftHistory last = histories[histories.Count - 1];
+                string name = live?.GetEmpireFullName() ?? EmpireHistoryDisplay.FullName(last?.empire_full_name, last?.empire_name, stored?.data?.name,
+                    string.IsNullOrWhiteSpace(stored?.data?.name) ? null : stored.GetEmpireName(), LM.Get("empire_core_none"));
+                string surnames = string.Join(" / ", histories.Select(history => history.royal_surname).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
+                if (string.IsNullOrWhiteSpace(surnames)) surnames = stored?.EmpireSpecificClan?.name ?? LM.Get("empire_core_none");
+                bool exists = live != null && !live.isRekt() && !live.IsArchived();
+                if (id == _dynasty) picked = name;
+                Pane cell = list.Cell(0f, i * 70f, list.W, 64f, id == _dynasty);
+                if (exists && live.CoreKingdom != null) cell.Flag(live.CoreKingdom, 8f, 12f, 56f);
+                else cell.Icon("tablet", 22f, 18f, 28f, true);
+                cell.Text(name, 74f, 8f, cell.W - 170f, 24f, exists ? ShellColors.Gold : ShellColors.Text);
+                cell.Text(surnames, 74f, 33f, cell.W - 170f, 20f, ShellColors.Muted, 14f);
+                cell.Text($"{histories.Sum(history => GetReignDuration(history, live))}{LM.Get("Year")}", cell.W - 92f, 8f, 84f, 24f, ShellColors.Text, 16f, TextAnchor.MiddleRight);
+                cell.Text(LM.Get(exists ? "core_alive" : "core_gone"), cell.W - 92f, 33f, 84f, 20f, exists ? ShellColors.Green : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+                cell.Hit(0f, 0f, cell.W, 64f, () =>
+                {
+                    _dynasty = id;
+                    _turn = 0;
+                    Refresh();
+                });
+            }
 
-                Empire liveEmpire = currentEmpires.FirstOrDefault(e => e != null && e.id == empireId);
-                Empire storedEmpire = ModClass.EMPIRE_MANAGER.get(empireId);
-                EmpireCraftHistory lastHistory = histories.LastOrDefault();
-                string empireName = liveEmpire?.GetEmpireFullName() ?? EmpireHistoryDisplay.FullName(
-                    lastHistory?.empire_full_name, lastHistory?.empire_name, storedEmpire?.data?.name,
-                    string.IsNullOrWhiteSpace(storedEmpire?.data?.name) ? null : storedEmpire.GetEmpireName(), LM.Get("empire_core_none"));
-                string royalSurnames = string.Join(" / ", histories.Select(h => h.royal_surname)
-                    .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct());
-                if (string.IsNullOrWhiteSpace(royalSurnames))
-                    royalSurnames = storedEmpire?.EmpireSpecificClan?.name ?? LM.Get("empire_core_none");
-                int duration = histories.Sum(h => GetReignDuration(h, liveEmpire));
-                bool exists = liveEmpire != null && !liveEmpire.isRekt() && !liveEmpire.IsArchived();
-                string stateText = exists ? LM.Get("empire_core_history_exists") : LM.Get("empire_core_history_gone");
-                var historyCard = parent.BeginHoriGroup(pSize: new Vector2(ContentWidth, 42), pSpacing: 2,
-                    pAlignment: TextAnchor.MiddleCenter);
-                var historyDetails = historyCard.BeginVertGroup(pSize: new Vector2(ContentWidth - 25f, 38), pSpacing: 1,
-                    pAlignment: TextAnchor.MiddleLeft);
-                Color empireColor = liveEmpire?.getColor()._color_main ?? new Color(0.68f, 0.88f, 1f);
-                HoverMarqueeText.Attach(historyDetails.AddTextIntoVertLayout(empireName.ColorString(pColor: empireColor), true,
-                    TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 12)));
-                HoverMarqueeText.Attach(historyDetails.AddTextIntoVertLayout($"{LM.Get("empire_core_royal_surname")}: {royalSurnames}",
-                    true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10)));
-                historyDetails.AddTextIntoVertLayout($"{LM.Get("empire_core_history_duration")}: {duration}{LM.Get("Year")}  |  {stateText}", true,
-                    TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 10));
-                historyCard.AddButtonIntoHoriLayout("empire_core_history_card", "", () =>
-                {
-                    _historyExpandedStates[empireId] = !_historyExpandedStates.TryGetValue(empireId, out bool expanded) || !expanded;
-                    RefreshWindow();
-                }, SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(16, 16), showTip: true);
-                historyCard.transform.AddStretchBackground(exists ? "FactionFrame_dominate" : "FactionFrame", new Vector2(ContentWidth, 42));
-
-                if (!_historyExpandedStates.TryGetValue(empireId, out bool isExpanded) || !isExpanded)
-                {
-                    continue;
-                }
-
-                parent.AddTextIntoVertLayout(LM.Get("empire_core_history_emperors"), true, TextAnchor.MiddleCenter, new Vector2(100, 10));
-                int page = _historyPages.TryGetValue(empireId, out int savedPage) ? savedPage : 0;
-                int pages = global::System.Math.Max(1, (histories.Count + HistoryPageSize - 1) / HistoryPageSize);
-                page = global::System.Math.Max(0, global::System.Math.Min(page, pages - 1));
-                if (pages > 1)
-                {
-                    int currentPage = page;
-                    var navigation = parent.BeginHoriGroup(new Vector2(ContentWidth, 18f),
-                        TextAnchor.MiddleCenter, 8f);
-                    navigation.AddButtonIntoHoriLayout("lineage_previous", LM.Get("lineage_previous"), () =>
-                    {
-                        if (currentPage == 0) return;
-                        _historyPages[empireId] = currentPage - 1; RefreshWindow();
-                    }, size: new Vector2(62f, 16f));
-                    navigation.AddTextIntoHoriLayout(string.Format(LM.Get("lineage_page"), page + 1, pages, histories.Count),
-                        true, TextAnchor.MiddleCenter, new Vector2(150f, 16f));
-                    navigation.AddButtonIntoHoriLayout("lineage_next", LM.Get("lineage_next"), () =>
-                    {
-                        if (currentPage + 1 >= pages) return;
-                        _historyPages[empireId] = currentPage + 1; RefreshWindow();
-                    }, size: new Vector2(62f, 16f));
-                }
-                foreach (var history in histories.Skip(page * HistoryPageSize).Take(HistoryPageSize))
-                {
-                    if (history == null) continue;
-                    var emperorCard = parent.BeginHoriGroup(pSize: new Vector2(ContentWidth, 26), pSpacing: 2,
-                        pAlignment: TextAnchor.MiddleCenter);
-                    var emperorDetails = emperorCard.BeginVertGroup(pSize: new Vector2(ContentWidth - 25f, 24), pSpacing: -2,
-                        pAlignment: TextAnchor.MiddleLeft);
-                    string titleText = BuildEmperorTitleText(history);
-                    string displayName = string.IsNullOrEmpty(titleText)
-                        ? history.emperor
-                        : $"{history.emperor}  |  {titleText}";
-                    emperorDetails.AddTextIntoVertLayout(displayName.ColorString(pColor: new Color(0.82f, 0.9f, 1f)), true,
-                        TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 11));
-                    string reignText = $"{history.year_name}  ·  {GetReignDuration(history, liveEmpire)}{LM.Get("Year")}";
-                    emperorDetails.AddTextIntoVertLayout(reignText, true, TextAnchor.MiddleLeft, new Vector2(ContentWidth - 32f, 9));
-                    emperorCard.AddButtonIntoHoriLayout("open_history", "", () =>
-                    {
-                        ConfigData.CURRENT_SELECTED_HISTORY = history;
-                        EmpireCraftMetaTypeLibrary.selected_empire = liveEmpire ?? currentEmpires.FirstOrDefault();
-                        ScrollWindow.showWindow(nameof(EmpireHistoryWindow));
-                    }, SpriteTextureLoader.getSprite("ui/iconHistory"), size: new Vector2(14, 14), showTip: true);
-                    emperorCard.transform.AddStretchBackground("clanFrame", new Vector2(ContentWidth, 26));
-                }
+            List<EmpireCraftHistory> rulers = all.First(item => item.id == _dynasty).histories;
+            Empire current = living.FirstOrDefault(empire => empire != null && empire.id == _dynasty);
+            int pages = Mathf.Max(1, (rulers.Count + RulersPerPage - 1) / RulersPerPage);
+            _turn = Mathf.Clamp(_turn, 0, pages - 1);
+            Pane side = page.Card(458f, top, page.W - 458f, page.H - top, $"{picked} · {LM.Get("empire_core_history_emperors")}", "crown", pages > 1 ? null : rulers.Count.ToString(), true);
+            side.Pager(side.W, -36f, _turn, pages, turn =>
+            {
+                _turn = turn;
+                Refresh();
+            });
+            float tall = (side.H - 5f * (RulersPerPage - 1)) / RulersPerPage, longest = Mathf.Max(1, rulers.Max(history => GetReignDuration(history, current)));
+            for (int i = 0; i < RulersPerPage && _turn * RulersPerPage + i < rulers.Count; i++)
+            {
+                EmpireCraftHistory history = rulers[_turn * RulersPerPage + i];
+                long id = _dynasty;
+                int years = GetReignDuration(history, current);
+                Pane row = side.Cell(0f, i * (tall + 5f), side.W, tall);
+                row.Text((_turn * RulersPerPage + i + 1).ToString(), 8f, 0f, 26f, tall, ShellColors.Muted, 14f);
+                row.Text(history.emperor ?? "", 38f, 0f, 110f, tall, ShellColors.Text, 15f);
+                row.Text(BuildEmperorTitleText(history), 152f, 0f, 156f, tall, ShellColors.Gold, 14f);
+                row.Text(history.year_name ?? "", 312f, 0f, 70f, tall, ShellColors.Muted, 14f);
+                row.Bar(386f, (tall - 8f) / 2f, side.W - 386f - 62f, 8f, (years / longest, ShellColors.Gold));
+                row.Text($"{years}{LM.Get("Year")}", side.W - 56f, 0f, 50f, tall, ShellColors.Text, 14f, TextAnchor.MiddleRight);
+                row.Hit(0f, 0f, side.W, tall, () => EmpireHistoryWindow.Open(id, history));
             }
         }
 
@@ -443,17 +310,100 @@ namespace EmpireCraft.Scripts.UI.Windows
             return titleText;
         }
 
-        private void RefreshWindow()
+        // ───────── 文化 ─────────
+        private void DrawCulture(Pane page, float top)
         {
-            Clear();
-            if (_core == null) return;
-            ShowOverview();
+            if (!CultureService.IsValidCulture(_core.default_culture))
+                _core.default_culture = CultureService.GetRealmCulture(Owner?.CoreKingdom ?? _core.GetCoreCapital()?.kingdom);
+            List<string> cultures = CultureService.CultureKeys.ToList();
+            Pane card = page.Card(0f, top, 650f, page.H - top, LM.Get("empire_core_default_culture"), "open_book", cultures.Count.ToString());
+            Pane list = card.Scroll(0f, 0f, card.W, card.H, (cultures.Count + 3) / 4 * 94f, "core_cultures");
+            float width = (list.W - 18f) / 4f;
+            for (int i = 0; i < cultures.Count; i++)
+            {
+                string culture = cultures[i];
+                list.Tile(i % 4 * (width + 6f), i / 4 * 94f, width, 88f, CultureIcons.Get(culture) ?? ShellArt.Icon("open_book"), culture.GetCultureTranslate(),
+                    on: culture == _core.default_culture, action: () => ChangeCulture(culture), iconSize: 36f);
+            }
+            string now = CultureService.IsValidCulture(_core.default_culture) ? _core.default_culture.GetCultureTranslate() : LM.Get("label_none");
+            Pane side = page.Card(658f, top, page.W - 658f, page.H - top, now, CultureIcons.Get(_core.default_culture) ?? ShellArt.Icon("open_book"), null, true);
+            side.Line(0f, 0f, side.W - 52f, "lock", LM.Get("title_lock"), "");
+            side.Toggle(side.W - 46f, 3f, _core.culture_locked, () =>
+            {
+                // 锁定状态经 CultureService 级联到帝国旗下所有王国法理
+                CultureService.SetEmpireCultureLock(_core, !_core.culture_locked);
+                Refresh();
+            }, LM.Get("title_lock"), LM.Get(_core.culture_locked ? "kingdom_title_culture_locked" : "kingdom_title_culture_unlocked"));
+            // 各王国法理现用的文化占几块
+            var parts = EmpireCoreManager.GetTitles(_core).Where(title => title?.data != null).GroupBy(title => CultureService.GetEffectiveTitleCulture(title))
+                .Select(group => (culture: group.Key, count: group.Count())).OrderByDescending(item => item.count).ToList();
+            if (parts.Count > 0)
+            {
+                side.Pie(parts.Select(item => ((float)item.count, KingdomTitleWindow.CultureTone(item.culture), (Sprite)null)).ToList(),
+                    (side.W - 172f) / 2f, 42f, 40, 22, ShellArt.Icon("title"));
+                Pane legend = side.Scroll(0f, 224f, side.W, side.H - 224f - 44f, parts.Count * 30f, "core_culture_parts");
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    legend.Fill(0f, i * 30f + 3f, 4f, 22f, KingdomTitleWindow.CultureTone(parts[i].culture));
+                    legend.Line(10f, i * 30f, legend.W - 10f, CultureIcons.Get(parts[i].culture) ?? ShellArt.Icon("open_book"),
+                        CultureService.IsValidCulture(parts[i].culture) ? parts[i].culture.GetCultureTranslate() : LM.Get("label_none"), parts[i].count.ToString());
+                }
+            }
+            side.Button(LM.Get("core_restore_cultures"), 0f, side.H - 34f, side.W, 34f, () =>
+            {
+                int restored = EmpireCoreManager.GetTitles(_core).Count(CultureService.RestoreInitialTitleCulture);
+                ActionLibrary.showWhisperTip(string.Format(LM.Get("empire_core_restored_title_cultures"), restored));
+                Refresh();
+            }, true, true, LM.Get("core_restore_cultures"), LM.Get("empire_core_restore_title_cultures"));
         }
 
-        private void ChangeName(string value)
+        private void ChangeCulture(string value)
         {
-            if (_core == null) return;
-            _core.name = value;
+            if (!CultureService.SetEmpireDefaultCulture(_core, value, _core.culture_locked)) ActionLibrary.showWhisperTip("empire_core_culture_taken");
+            else Refresh();
+        }
+
+        // ───────── 天下 ─────────
+        private void DrawTianxia(Pane page, float top)
+        {
+            EmpireCore lead = TianxiaSystem.Lead(_core);
+            List<EmpireCore> members = TianxiaSystem.Members(lead).ToList();
+            Kingdom holder = TianxiaSystem.Holder(lead);
+            Pane card = page.Card(0f, top, 490f, page.H - top, TianxiaSystem.Name(lead), "sun", null, true);
+            if (holder != null) card.Flag(holder, 0f, 4f, 80f);
+            else card.Icon("sun", 12f, 4f, 56f, true);
+            card.Text(holder != null ? holder.GetKingdomName() : LM.Get("label_vacant"), 92f, 2f, card.W - 92f, 26f, ShellColors.Gold, 18f);
+            card.Text(TianxiaSystem.MandateText(lead), 92f, 30f, card.W - 92f, 44f, ShellColors.Muted, 14f, TextAnchor.UpperLeft, true);
+            card.Text(LM.Get("tianxia_name_input"), 0f, 88f, card.W, 22f, ShellColors.Muted, 14f);
+            card.Input(0f, 112f, card.W, 34f, TianxiaSystem.Name(lead), null, value =>
+            {
+                TianxiaSystem.Rename(_core, value);
+                Refresh();
+            });
+            string id = TianxiaSystem.TianxiaId(lead);
+            if (!string.IsNullOrEmpty(id)) card.Text(string.Format(LM.Get("tianxia_id_label"), id), 0f, 156f, card.W, 24f, ShellColors.Muted, 14f);
+            float half = (card.W - 8f) / 2f;
+            card.Button(LM.Get("tianxia_leave"), 0f, card.H - 34f, half, 34f, () =>
+            {
+                TianxiaSystem.Leave(_core);
+                Refresh();
+            }, true, members.Count > 1);
+            card.Button(LM.Get("tianxia_open"), half + 8f, card.H - 34f, half, 34f, () => TianxiaWindow.Open(_core));
+
+            Pane side = page.Card(498f, top, page.W - 498f, page.H - top, LM.Get("tianxia_section_cores"), "title", members.Count.ToString());
+            Pane list = side.Scroll(0f, 0f, side.W, side.H, members.Count * 56f, "core_tianxia:" + lead.id);
+            for (int i = 0; i < members.Count; i++)
+            {
+                EmpireCore core = members[i];
+                Kingdom owner = EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => !empire.IsArchived())?.CoreKingdom;
+                Pane cell = list.Cell(0f, i * 56f, list.W, 50f, core == _core);
+                cell.Fill(2f, 2f, 5f, 46f, TianxiaWindow.CoreColor(core));
+                if (owner != null) cell.Flag(owner, 14f, 8f, 46f);
+                else cell.Icon("title", 24f, 11f, 28f, true);
+                cell.Text(EmpireCoreManager.GetStatusDisplayName(core), 70f, 0f, cell.W - 180f, 50f);
+                cell.Text(string.Format(LM.Get("empire_cities_value"), EmpireCoreManager.GetCities(core).Count), cell.W - 108f, 0f, 100f, 50f, ShellColors.Muted, 15f, TextAnchor.MiddleRight);
+                cell.Hit(0f, 0f, cell.W, 50f, () => Pick(core));
+            }
         }
     }
 }

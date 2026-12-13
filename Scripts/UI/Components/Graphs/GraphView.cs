@@ -17,8 +17,8 @@ public enum GraphOrientation
 //   2. 按两点画折线(方向按 orientation 决定是"竖-横-竖"还是"横-竖-横")或直线段；
 //   3. 记住"整张图装得下的缩放/位置"，负责回正(ResetView)。
 // 节点具体长什么样、坐标怎么算——这两件事完全不归这个类管，调用方自己算坐标、自己在
-// ContentTransform 下面建节点。InstitutionGraphView(纵向·科技树排列)和
-// SpecificClanGraphView(横向·家谱排列)都是在这上面搭的薄壳，各自只保留"这门业务的节点
+// ContentTransform 下面建节点。(制度树、科技树现在由 Shell/ShellTree 画)；
+// 宗族窗口的家族树、世家世系表(TreeKit)都是在这上面搭的薄壳，各自只保留"这门业务的节点
 // 坐标该怎么算、节点该长什么样"，viewport/拖拽/缩放/连线这些通用的活都丢给这个类。
 // 以后要加新的树状图，不用再重抄一遍这一整套 viewport+拖拽+缩放+连线，只需要:
 //   1. GraphView.Create(...) 开视口；
@@ -183,6 +183,17 @@ public class GraphView : MonoBehaviour, IBeginDragHandler, IDragHandler, IScroll
         _scale = _fitScale;
         _content.localScale = new Vector3(_scale, _scale, 1f);
         _content.anchoredPosition = _fitPosition;
+        ClampPosition();
+    }
+
+    // 眼下的缩放与位置：整页重画时取下来、画好再还回去
+    public (float scale, Vector2 at) View => (_scale, _content.anchoredPosition);
+
+    public void RestoreView(float scale, Vector2 at)
+    {
+        _scale = Mathf.Clamp(scale, MinScale, MaxScale);
+        _content.localScale = new Vector3(_scale, _scale, 1f);
+        _content.anchoredPosition = at;
         ClampPosition();
     }
 

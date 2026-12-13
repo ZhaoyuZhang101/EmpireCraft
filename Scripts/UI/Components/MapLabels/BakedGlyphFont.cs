@@ -14,7 +14,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 public sealed class BakedGlyphFont
 {
     // 只存透明度(Alpha8，和原版动态字体的贴图一样)：4096 见方也只占 16MB，128 号字能放下千来个
-    private const int AtlasSize = 4096;
+    private const int LabelAtlasSize = 4096;
+    private readonly int AtlasSize;
     private const int Padding = 2;
     public const int ReferenceSize = TerritoryLabelProjection.ReferenceFontSize;
 
@@ -42,8 +43,9 @@ public sealed class BakedGlyphFont
     // 一行的高度(参考字号下)
     public float LineHeight => (_ascent + _descent) * Scale;
 
-    private BakedGlyphFont(string name, byte[] data)
+    private BakedGlyphFont(string name, byte[] data, int atlasSize)
     {
+        AtlasSize = atlasSize;
         _data = data;
         if (data.Length < 24 || data[0] != 'E' || data[1] != 'C' || data[2] != 'S' || data[3] != 'G')
             throw new InvalidDataException("不是字形包");
@@ -78,12 +80,12 @@ public sealed class BakedGlyphFont
         Font.characterInfo = Array.Empty<CharacterInfo>();
     }
 
-    public static BakedGlyphFont TryLoad(string path, string name)
+    public static BakedGlyphFont TryLoad(string path, string name, int atlasSize = LabelAtlasSize)
     {
         if (!File.Exists(path)) return null;
         try
         {
-            var font = new BakedGlyphFont(name, File.ReadAllBytes(path));
+            var font = new BakedGlyphFont(name, File.ReadAllBytes(path), atlasSize);
             LogService.LogInfo($"[EmpireCraft] 字形包已加载: {name} 字数={font.Count} 字号={font._cell}");
             return font;
         }
@@ -92,6 +94,52 @@ public sealed class BakedGlyphFont
             LogService.LogWarning($"[EmpireCraft] 字形包加载失败 {path}: {exception.Message}");
             return null;
         }
+    }
+
+    // ───────── 自己排版的文字(见 UI/Shell/PixelLabel)：直接取字形的贴图位置，不经 Unity 的 Text ─────────
+    // 尺寸按字号为 1 折算；Left/Top 从笔位、基线量起
+    public struct Glyph
+    {
+        public float Advance, Left, Top, Width, Height;
+        public Rect Uv;
+    }
+
+    private readonly Dictionary<int, Glyph> _glyphs = new();
+    private bool _dirty;
+
+    public Texture2D Atlas => _atlas;
+    public float Ascent => (float)_ascent / _cell;
+    public float Descent => (float)_descent / _cell;
+
+    public float Advance(char character) => _index.TryGetValue(character, out Entry entry) ? (float)entry.advance / _cell : 0f;
+
+    // 取一个字；没拼进贴图的先拼，一批取完调 Flush 上传
+    public bool TryGlyph(char character, out Glyph glyph)
+    {
+        if (_glyphs.TryGetValue(character, out glyph)) return true;
+        if (!_index.TryGetValue(character, out Entry entry)) return false;
+        if (!_placed.Contains(character))
+        {
+            if (!Place(character, entry)) return false;
+            _dirty = true;
+        }
+        CharacterInfo info = _infos.Find(item => item.index == character);
+        float cell = _cell;
+        glyph = new Glyph
+        {
+            Advance = entry.advance / cell, Left = entry.left / cell, Top = entry.top / cell, Width = entry.width / cell,
+            Height = entry.height / cell,
+            Uv = Rect.MinMaxRect(info.uvBottomLeft.x, info.uvBottomLeft.y, info.uvTopRight.x, info.uvTopRight.y)
+        };
+        _glyphs[character] = glyph;
+        return true;
+    }
+
+    public void Flush()
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        _atlas.Apply(false);
     }
 
     public bool Supports(int codepoint) => _index.ContainsKey(codepoint);

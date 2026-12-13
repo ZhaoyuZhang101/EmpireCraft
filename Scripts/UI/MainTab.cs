@@ -12,6 +12,7 @@ using NeoModLoader.General.UI.Tab;
 using NeoModLoader.services;
 using NeoModLoader.utils;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI;
 
@@ -94,6 +95,10 @@ internal static class MainTab
     {
         PowersTab created = TabManager.CreateTab(id, titleKey, descriptionKey,
             SpriteLoadUtils.LoadSingleSprite(ModClass._declare.FolderPath + "/GameResources/" + iconFile));
+        // NML 照原版生物页克隆，powerButton 还指着生物页签，换成自己的(首次引导按它指页签，见 GuideCard)
+        Transform entry = CanvasMain.instance.canvas_ui.transform.Find(
+            "CanvasBottom/BottomElements/BottomElementsMover/TabsButtons/Button_" + id);
+        if (entry != null) created.powerButton = entry.GetComponent<Button>();
         created.SetLayout(new List<string>(groups));
         foreach (string group in groups) _tabOfGroup[group] = created;
         _tabs.Add((created, groups));
@@ -102,109 +107,80 @@ internal static class MainTab
 
     private static void _createWindows()
     {
-        EmpireListWindow.CreateAndInit(nameof(EmpireListWindow), new Vector2(480f, 380f));
-        CultureSpeciesPairWindow.CreateWindow(nameof(CultureSpeciesPairWindow),
-            nameof(CultureSpeciesPairWindow) + "Title");
+        EmpireListWindow.CreateAndInit(nameof(EmpireListWindow), new Vector2(590f, 380f));
+        CultureSpeciesPairWindow.CreateAndInit(nameof(CultureSpeciesPairWindow), new Vector2(590f, 380f));
         // 帝国窗口换宽窗口(标题用 "<窗口id> Title" 约定 key)
-        EmpireWindow.CreateAndInit(nameof(EmpireWindow), new Vector2(480f, 380f));
+        EmpireWindow.CreateAndInit(nameof(EmpireWindow), new Vector2(590f, 380f));
         // 法理窗口换宽窗口(标题用 "<窗口id> Title" 约定 key)
-        KingdomTitleWindow.CreateAndInit(nameof(KingdomTitleWindow), new Vector2(480f, 380f));
-        // Phase 16 加的 CityNameHistoryWindow 当时漏掉了这一步——每一个自定义
-        // AutoLayoutWindow<T> 窗口都得在这里调一次 CreateWindow 完成注册（标题文本、
-        // WindowLibrary/WindowToolbar 等原版系统需要用到的 WindowAsset 记录都是这一步
-        // 建立的），跟有没有单独的顶栏按钮无关。没注册就直接 ScrollWindow.showWindow(...)
-        // 打开，原版那些"窗口切换时通知所有监听者"的代码（HoveringBgIconManager.animate、
-        // WindowToolbar.toggleShow 等）在自己内部查不到这个窗口 ID 对应的记录，就会各自
-        // 抛空引用异常，把窗口内容还没来得及构建的那一步给打断——表现出来就是点了按钮以后
-        // 窗口只有个空壳，内容一直是原版兜底的"未找到/开发中"占位页。
-        CityNameHistoryWindow.CreateWindow(nameof(CityNameHistoryWindow),
-            nameof(CityNameHistoryWindow) + "Title");
+        KingdomTitleWindow.CreateAndInit(nameof(KingdomTitleWindow), new Vector2(590f, 380f));
+        // 城市窗口：村镇、厂区、城貌、地名都是它的一页(改道见 CityWindowRedirectPatch)
+        CityOverviewWindow.CreateAndInit(nameof(CityOverviewWindow), new Vector2(590f, 380f));
         // 官僚管理换成宽窗口：标题用 "<窗口id> Title"(带空格)约定 key，见下面 InstitutionWindow 的说明
-        EmpireBeaurauWindow.CreateAndInit(nameof(EmpireBeaurauWindow), new Vector2(480f, 380f));
-        ChangeUnitWindow.CreateWindow(nameof(ChangeUnitWindow),
-            nameof(ChangeUnitWindow) + "Title");
+        EmpireBeaurauWindow.CreateAndInit(nameof(EmpireBeaurauWindow), new Vector2(590f, 380f));
+        ChangeUnitWindow.CreateAndInit(nameof(ChangeUnitWindow), new Vector2(590f, 380f));
         // 宗族与天下宗族名册：卷册宽窗口(支派、族谱树都并在宗族窗口里)，标题用 "<窗口id> Title" 约定 key
-        SpecificClanWindow.CreateAndInit(nameof(SpecificClanWindow), new Vector2(480f, 380f));
-        // 设置窗口换宽窗口(标题用 "<窗口id> Title" 约定 key)，内容只有两张卡，窗口矮一些
-        EmpireSettingWindow.CreateAndInit(nameof(EmpireSettingWindow), new Vector2(480f, 180f));
-        // 村镇小窗口(点地图上的镇村打开)
-        SettlementWindow.CreateAndInit(nameof(SettlementWindow), new Vector2(480f, 200f));
-        // 厂区小窗口(点地图上的厂区打开)
-        FactoryWindow.CreateAndInit(nameof(FactoryWindow), new Vector2(480f, 200f));
-        MetaColorWindow.CreateWindow(nameof(MetaColorWindow),
-            nameof(MetaColorWindow) + "Title");
+        SpecificClanWindow.CreateAndInit(nameof(SpecificClanWindow), new Vector2(590f, 380f));
+        // 帝国设置：国号前缀、纪年谥号、旗色地图色
+        EmpireSettingWindow.CreateAndInit(nameof(EmpireSettingWindow), new Vector2(590f, 380f));
+        MetaColorWindow.CreateAndInit(nameof(MetaColorWindow), new Vector2(590f, 380f));
         // 政体、派系详情改宽窗口(标题用 "<窗口id> Title" 约定 key)
-        RegimeWindow.CreateAndInit(nameof(RegimeWindow), new Vector2(480f, 380f));
-        SpecificClanListWindow.CreateAndInit(nameof(SpecificClanListWindow), new Vector2(480f, 380f));
-        FactionDetailWindow.CreateAndInit(nameof(FactionDetailWindow), new Vector2(480f, 380f));
-        TraitsSelectWindow.CreateWindow(nameof(TraitsSelectWindow),
-            nameof(TraitsSelectWindow) + "Title");
-        AddFactionMemberWindow.CreateWindow(nameof(AddFactionMemberWindow),
-            nameof(AddFactionMemberWindow) + "Title");
-        AddFactionWindow.CreateAndInit(nameof(AddFactionWindow), new Vector2(480f, 380f));
-        EmpireHistoryWindow.CreateAndInit(nameof(EmpireHistoryWindow), new Vector2(480f, 380f));
+        RegimeWindow.CreateAndInit(nameof(RegimeWindow), new Vector2(590f, 380f));
+        SpecificClanListWindow.CreateAndInit(nameof(SpecificClanListWindow), new Vector2(590f, 380f));
+        FactionDetailWindow.CreateAndInit(nameof(FactionDetailWindow), new Vector2(590f, 380f));
+        TraitsSelectWindow.CreateAndInit(nameof(TraitsSelectWindow), new Vector2(590f, 380f));
+        AddFactionMemberWindow.CreateAndInit(nameof(AddFactionMemberWindow), new Vector2(590f, 380f));
+        AddFactionWindow.CreateAndInit(nameof(AddFactionWindow), new Vector2(590f, 380f));
+        EmpireHistoryWindow.CreateAndInit(nameof(EmpireHistoryWindow), new Vector2(590f, 380f));
         // 世系图(历代君主窗口左栏打开)
-        DynastyLineageWindow.CreateAndInit(nameof(DynastyLineageWindow), new Vector2(480f, 380f));
         // 世家世系表(宗族窗口概览、帝国窗口世家页打开)
-        GentryLineageWindow.CreateAndInit(nameof(GentryLineageWindow), new Vector2(480f, 380f));
-        EmpireCoreWindow.CreateAndInit(nameof(EmpireCoreWindow), new Vector2(480f, 380f));
-        TianxiaWindow.CreateAndInit(nameof(TianxiaWindow), new Vector2(480f, 380f));
+        GentryLineageWindow.CreateAndInit(nameof(GentryLineageWindow), new Vector2(590f, 380f));
+        EmpireCoreWindow.CreateAndInit(nameof(EmpireCoreWindow), new Vector2(590f, 380f));
+        TianxiaWindow.CreateAndInit(nameof(TianxiaWindow), new Vector2(590f, 380f));
         // 加载器模组列表里「设置」按钮打开的分类设置窗口(见 ModSettingsPatch)
-        ModSettingsWindow.CreateAndInit(nameof(ModSettingsWindow), new Vector2(480f, 380f));
+        ModSettingsWindow.CreateAndInit(nameof(ModSettingsWindow), new Vector2(590f, 380f));
         // 终端模式的电脑这一头：配对码、席位、各席位领哪位君主(模组设置左栏打开)
-        TerminalWindow.CreateAndInit(nameof(TerminalWindow), new Vector2(480f, 380f));
-        BugReportWindow.CreateWindow(nameof(BugReportWindow),
-            "bug_report_window_title");
-        PureMapNoticeWindow.CreateWindow(nameof(PureMapNoticeWindow), "pure_map_notice_title");
+        TerminalWindow.CreateAndInit(nameof(TerminalWindow), new Vector2(590f, 380f));
+        BugReportWindow.CreateAndInit(nameof(BugReportWindow), new Vector2(590f, 380f));
+        PureMapNoticeWindow.CreateAndInit(nameof(PureMapNoticeWindow), new Vector2(590f, 380f));
         // 世界地图(原版新世界窗口的模板按钮打开，见 WorldMapTemplatePatch)
-        WorldMapWindow.CreateAndInit(nameof(WorldMapWindow), new Vector2(480f, 380f));
-        TerritoryFontWindow.CreateWindow(nameof(TerritoryFontWindow),
-            "territory_font_window_title");
-        OnlineUpdateWindow.CreateWindow(nameof(OnlineUpdateWindow),
-            "online_update_window_title");
+        WorldMapWindow.CreateAndInit(nameof(WorldMapWindow), new Vector2(590f, 380f));
+        TerritoryFontWindow.CreateAndInit(nameof(TerritoryFontWindow), new Vector2(590f, 380f));
+        OnlineUpdateWindow.CreateAndInit(nameof(OnlineUpdateWindow), new Vector2(590f, 380f));
         // InstitutionWindow 换成了 AbstractWideWindow(真宽窗口)，注册方式跟其它
         // AutoLayoutWindow<T> 窗口不一样：CreateAndInit 只认 (窗口id, 尺寸)，标题固定用
         // "<窗口id> Title"(带空格)这个约定 key，不能像 CreateWindow 那样自己传 titleKey。
-        InstitutionWindow.CreateAndInit(nameof(InstitutionWindow), new Vector2(480f, 380f));
+        InstitutionWindow.CreateAndInit(nameof(InstitutionWindow), new Vector2(590f, 380f));
         // 模组文化窗口（点击文化图层/原版文化链接时打开，见 CultureWindowRedirectPatch）
-        CultureInfoWindow.CreateAndInit(nameof(CultureInfoWindow), new Vector2(480f, 380f));
+        CultureInfoWindow.CreateAndInit(nameof(CultureInfoWindow), new Vector2(590f, 380f));
         // 宗教窗口(点宗教图层、原版宗教链接时打开，见 ReligionWindowRedirectPatch)与天下宗教名册
-        ReligionInfoWindow.CreateAndInit(nameof(ReligionInfoWindow), new Vector2(480f, 380f));
-        WorldReligionsWindow.CreateAndInit(nameof(WorldReligionsWindow), new Vector2(480f, 380f));
+        ReligionInfoWindow.CreateAndInit(nameof(ReligionInfoWindow), new Vector2(590f, 380f));
+        WorldReligionsWindow.CreateAndInit(nameof(WorldReligionsWindow), new Vector2(590f, 380f));
         // 战争窗口(原版战争链接、战争徽标、战争列表打开，见 WarWindowRedirectPatch)
-        WarInfoWindow.CreateAndInit(nameof(WarInfoWindow), new Vector2(480f, 380f));
-        IdeologyInfoWindow.CreateAndInit(nameof(IdeologyInfoWindow), new Vector2(480f, 380f));
-        TechWindow.CreateAndInit(nameof(TechWindow), new Vector2(480f, 380f));
-        // 一国的军事(不属于帝国的王国点地图兵牌时、原版王国窗口"军事"页签打开)
-        KingdomMilitaryWindow.CreateAndInit(nameof(KingdomMilitaryWindow), new Vector2(480f, 380f));
+        WarInfoWindow.CreateAndInit(nameof(WarInfoWindow), new Vector2(590f, 380f));
+        IdeologyInfoWindow.CreateAndInit(nameof(IdeologyInfoWindow), new Vector2(590f, 380f));
+        TechWindow.CreateAndInit(nameof(TechWindow), new Vector2(590f, 380f));
         // 国情(帝国图层上点不属于帝国的国家时打开)
-        KingdomOverviewWindow.CreateAndInit(nameof(KingdomOverviewWindow), new Vector2(480f, 380f));
-        NationWikiWindow.CreateAndInit(nameof(NationWikiWindow), new Vector2(480f, 380f));
-        // 一国的律法(国情窗口"去处"打开；帝国治下的国家转到帝国窗口的律法页)
-        KingdomLawWindow.CreateAndInit(nameof(KingdomLawWindow), new Vector2(480f, 380f));
-        // 一国的法理与宣称(国情窗口"去处"打开，见 TitleClaims)
-        KingdomClaimsWindow.CreateAndInit(nameof(KingdomClaimsWindow), new Vector2(480f, 380f));
-        // 一国的国务(决议、开源节流、内帑；帝国中央转到帝国窗口的天平页)
-        KingdomAffairsWindow.CreateAndInit(nameof(KingdomAffairsWindow), new Vector2(480f, 380f));
+        KingdomOverviewWindow.CreateAndInit(nameof(KingdomOverviewWindow), new Vector2(590f, 380f));
+        NationWikiWindow.CreateAndInit(nameof(NationWikiWindow), new Vector2(590f, 380f));
         // 封地(西方伯爵领、周制采邑，城窗口页签打开)
-        FiefWindow.CreateAndInit(nameof(FiefWindow), new Vector2(480f, 380f));
-        CultureBooksWindow.CreateAndInit(nameof(CultureBooksWindow), new Vector2(480f, 380f));
+        FiefWindow.CreateAndInit(nameof(FiefWindow), new Vector2(590f, 380f));
+        CultureBooksWindow.CreateAndInit(nameof(CultureBooksWindow), new Vector2(590f, 380f));
         // 名臣名将名册(见 FamousTalentSystem)
-        FamousTalentWindow.CreateAndInit(nameof(FamousTalentWindow), new Vector2(480f, 380f));
+        FamousTalentWindow.CreateAndInit(nameof(FamousTalentWindow), new Vector2(590f, 380f));
         // 元老院名册(见 TransmigrantSystem)
-        SenateWindow.CreateAndInit(nameof(SenateWindow), new Vector2(480f, 380f));
+        SenateWindow.CreateAndInit(nameof(SenateWindow), new Vector2(590f, 380f));
         // 外交(见 DiplomacyLedger、DiplomacyActions)
-        DiplomacyWindow.CreateAndInit(nameof(DiplomacyWindow), new Vector2(480f, 380f));
+        DiplomacyWindow.CreateAndInit(nameof(DiplomacyWindow), new Vector2(590f, 380f));
         // 市场汇总(见 CommodityMarketSystem、MarketWindow)
-        MarketWindow.CreateAndInit(nameof(MarketWindow), new Vector2(480f, 380f));
+        MarketWindow.CreateAndInit(nameof(MarketWindow), new Vector2(590f, 380f));
         // 公司、财富榜、股市(见 CompanySystem、StockMarketSystem、CompanyWindow)
-        CompanyWindow.CreateAndInit(nameof(CompanyWindow), new Vector2(480f, 380f));
+        CompanyWindow.CreateAndInit(nameof(CompanyWindow), new Vector2(590f, 380f));
         // 无人区(地图上点无人区、营建页「无人区」按钮打开，见 WildernessWindow)；各图层点地块没接的、点在无人区上的交给它
-        WildernessWindow.CreateAndInit(nameof(WildernessWindow), new Vector2(480f, 380f));
+        WildernessWindow.CreateAndInit(nameof(WildernessWindow), new Vector2(590f, 380f));
         // 发起诉求时选目标(派系窗口诉求页的「发起」打开，见 ClaimTargetWindow)
-        ClaimTargetWindow.CreateAndInit(nameof(ClaimTargetWindow), new Vector2(480f, 380f));
+        ClaimTargetWindow.CreateAndInit(nameof(ClaimTargetWindow), new Vector2(590f, 380f));
         // 入门：几步上手、看懂地图、词语与角标(见 GuideWindow)
-        GuideWindow.CreateAndInit(nameof(GuideWindow), new Vector2(480f, 380f));
+        GuideWindow.CreateAndInit(nameof(GuideWindow), new Vector2(590f, 380f));
         WildernessWindow.HookClicks();
         SetWindowIcons();
     }
@@ -217,26 +193,21 @@ internal static class MainTab
             [nameof(EmpireWindow)] = "iconKings",
             [nameof(WorldMapWindow)] = "iconKingdomZones",
             [nameof(EmpireSettingWindow)] = "iconOptions",
-            [nameof(SettlementWindow)] = "iconCity",
-            [nameof(FactoryWindow)] = "iconCity",
+            [nameof(CityOverviewWindow)] = "iconCity",
+            [nameof(MetaColorWindow)] = "iconKingdom",
             [nameof(EmpireBeaurauWindow)] = "iconKingdom",
             [nameof(KingdomTitleWindow)] = "iconWorldLaws",
             [nameof(EmpireCoreWindow)] = "iconCity",
             [nameof(EmpireListWindow)] = "iconKingdomList",
             [nameof(EmpireHistoryWindow)] = "iconClock",
-            [nameof(DynastyLineageWindow)] = "iconFamily",
             [nameof(GentryLineageWindow)] = "iconFamily",
             [nameof(SpecificClanWindow)] = "iconFamily",
             [nameof(SpecificClanListWindow)] = "iconFamilyList",
             [nameof(InstitutionWindow)] = "iconKnowledge",
             [nameof(FactionDetailWindow)] = "iconFamily",
             [nameof(RegimeWindow)] = "iconBooks",
-            [nameof(KingdomMilitaryWindow)] = "iconWar",
             [nameof(KingdomOverviewWindow)] = "iconKingdom",
             [nameof(NationWikiWindow)] = "iconBooks",
-            [nameof(KingdomLawWindow)] = "iconWorldLaws",
-            [nameof(KingdomClaimsWindow)] = "iconKingdom",
-            [nameof(KingdomAffairsWindow)] = "iconMoney",
             [nameof(FiefWindow)] = "iconKingdom",
             [nameof(FamousTalentWindow)] = "iconKings",
             [nameof(SenateWindow)] = "iconKings",
@@ -568,8 +539,15 @@ internal static class MainTab
     public static void ShowDebugButtons(bool show)
     {
         if (tab == null || _debugButtons.Count == 0) return;
+        // 启动时应用设置，页签还没排过，重排会空引用；按钮本就藏着，没变就不动
+        bool changed = false;
         foreach (PowerButton button in _debugButtons)
-            if (button != null) button.gameObject.SetActive(show);
+        {
+            if (button == null || button.gameObject.activeSelf == show) continue;
+            button.gameObject.SetActive(show);
+            changed = true;
+        }
+        if (!changed) return;
         // 按钮个数没变，原版不会自己重排(它跳过隐藏的按钮)
         tab.sortButtons();
         tab.setNewWidth();

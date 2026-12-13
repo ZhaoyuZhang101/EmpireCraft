@@ -4,6 +4,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.WorldMap;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -58,16 +59,16 @@ public static class ScenarioEditorScreen
     private enum LandMode { Realm, Region, City, Neutral }
 
     // 工具分组(按做剧本的先后)
-    private static readonly (string key, Tool[] tools)[] ToolGroups =
+    private static readonly Tool[][] ToolGroups =
     {
-        ("map", new[] { Tool.View, Tool.City, Tool.Realm, Tool.Land, Tool.Division }),
-        ("title", new[] { Tool.Kingdom, Tool.Empire }),
-        ("story", new[] { Tool.Relation, Tool.Event }),
-        ("land", new[] { Tool.Terrain, Tool.Wall, Tool.Pass, Tool.Tribe })
+        new[] { Tool.View, Tool.City, Tool.Realm, Tool.Land, Tool.Division },
+        new[] { Tool.Kingdom, Tool.Empire },
+        new[] { Tool.Relation, Tool.Event },
+        new[] { Tool.Terrain, Tool.Wall, Tool.Pass, Tool.Tribe }
     };
 
     private const float RefWidth = 1600f, RefHeight = 900f;
-    private const float HeaderHeight = 46f, StatusHeight = 30f, Margin = 10f, SideWidth = 340f, ToolbarHeight = 72f;
+    private const float HeaderHeight = 46f, StatusHeight = 30f, Margin = 10f, SideWidth = 340f, TileHeight = 54f, ToolbarHeight = 98f;
     private const float ConfirmSeconds = 5f, MessageSeconds = 6f, ClickSlop = 6f;
     // 地形预览每几格取一格(网格 0.05°，取 2 即 0.1°)；图层颜色再粗一倍；从城往外铺至多几格(粗格)
     private const int Stride = 2, FillFactor = 2;
@@ -97,22 +98,18 @@ public static class ScenarioEditorScreen
         (PlateauTerrain.SteppeId, "iconTileSteppePlateau", "steppe_plateau")
     };
 
-    // 工具、图层按钮的图标(原版 ui/icons 与本模组 GameResources)
+    // 工具、图层按钮的图标(外壳图标 ui/shell；刷子、无人区用原来的)
     private static readonly Dictionary<Tool, string> ToolIcons = new()
     {
-        [Tool.View] = "ui/icons/iconCityInspect", [Tool.City] = "ui/icons/godpowers/place_city", [Tool.Realm] = "ui/icons/iconKingdom",
-        [Tool.Land] = "ui/icons/iconBorderBrush",
-        [Tool.Kingdom] = "ui/icons/iconToolTitleLayer", [Tool.Empire] = "ui/icons/iconToolCoreLayer", [Tool.Relation] = "ui/icons/iconDiplomacy",
-        [Tool.Wall] = "ui/icons/iconWallOrder", [Tool.Pass] = "ui/icons/godpowers/place_fort", [Tool.Event] = "ui/icons/iconWorldLog",
-        [Tool.Tribe] = "ui/icons/godpowers/place_village", [Tool.Terrain] = "ui/icons/iconTileHills",
-        [Tool.Division] = "ui/icons/iconToolProvinceCreate"
+        [Tool.View] = "compass", [Tool.City] = "city", [Tool.Realm] = "flag", [Tool.Land] = "brush", [Tool.Division] = "governance",
+        [Tool.Kingdom] = "title", [Tool.Empire] = "crown", [Tool.Relation] = "envoy", [Tool.Event] = "tablet",
+        [Tool.Terrain] = "peaks", [Tool.Wall] = "wall", [Tool.Pass] = "tower", [Tool.Tribe] = "houses"
     };
 
     private static readonly Dictionary<Layer, string> LayerIcons = new()
     {
-        [Layer.Terrain] = "ui/icons/iconTileMountains", [Layer.Realm] = "ui/icons/iconNationLayer", [Layer.Kingdom] = "ui/icons/iconTitleLayer",
-        [Layer.Empire] = "ui/icons/godpowers/empire_layer", [Layer.Tianxia] = "ui/icons/godpowers/tianxia_layer",
-        [Layer.Division] = "ui/icons/godpowers/governance_layer", [Layer.Wild] = "ui/icons/godpowers/wild_neutral"
+        [Layer.Terrain] = "peaks", [Layer.Wild] = "ui/icons/godpowers/wild_neutral", [Layer.Realm] = "flag", [Layer.Division] = "governance",
+        [Layer.Kingdom] = "title", [Layer.Empire] = "crown", [Layer.Tianxia] = "sun"
     };
     // 城点在屏幕上约多大(画布单位)；放大到一格多少单位以上写城名、至多写几个；最大放大到一格多少单位
     private const float MarkerScreen = 7f, LabelZoom = 2.2f, MaxZoom = 12f;
@@ -120,23 +117,12 @@ public static class ScenarioEditorScreen
     // 无人区图层写类型名：至少几块的那几片
     private const int MinLabelZones = 6;
 
-    private static readonly Color Backdrop = new Color(0.06f, 0.07f, 0.07f, 0.94f);
-    private static readonly Color PanelColor = new Color(0.14f, 0.15f, 0.14f, 0.97f);
-    private static readonly Color FrameColor = new Color(0.78f, 0.62f, 0.26f, 0.9f);
-    private static readonly Color MapBack = new Color(0.04f, 0.05f, 0.04f, 1f);
-    private static readonly Color StatusBack = new Color(0.1f, 0.11f, 0.1f, 0.97f);
-    private static readonly Color TipBack = new Color(0.03f, 0.03f, 0.03f, 0.9f);
-    private static readonly Color InputBack = new Color(0.07f, 0.08f, 0.08f, 1f);
-    private static readonly Color ToolColor = new Color(0.66f, 0.2f, 0.16f, 1f);
-    private static readonly Color ActiveColor = new Color(0.86f, 0.58f, 0.22f, 1f);
-    private static readonly Color ViewColor = new Color(0.23f, 0.35f, 0.47f, 1f);
-    private static readonly Color SaveColor = new Color(0.33f, 0.43f, 0.2f, 1f);
-    private static readonly Color DangerColor = new Color(0.5f, 0.18f, 0.16f, 1f);
-    private static readonly Color TextColor = new Color(0.95f, 0.93f, 0.89f, 1f);
-    private static readonly Color DimText = new Color(0.56f, 0.63f, 0.66f, 1f);
-    private static readonly Color TitleColor = new Color(0.95f, 0.84f, 0.58f, 1f);
-    private static readonly Color HeadColor = new Color(0.55f, 0.84f, 0.56f, 1f);
-    private static readonly Color CyanText = new Color(0.5f, 0.85f, 0.92f, 1f);
+    // 配色与外壳同一套(ShellColors)，底框、卡片、按钮都用 ShellPaint 画
+    private static readonly Color MapBack = ShellColors.Trough, TextColor = ShellColors.Text, DimText = ShellColors.Muted, TitleColor = ShellColors.Gold;
+
+    // 按钮的样子：寻常、选中(描金)、换值、主按钮(红)、删除(寻常底红字)
+    private enum Skin { Tool, On, View, Primary, Danger }
+
     private static readonly Color AreaText = new Color(1f, 0.95f, 0.75f, 1f);
     private static readonly Color32 Clear = new Color32(0, 0, 0, 0);
     private static readonly Color32 Edge = new Color32(20, 20, 20, 255), Gold = new Color32(255, 214, 90, 255);
@@ -153,18 +139,63 @@ public static class ScenarioEditorScreen
     private sealed class Btn
     {
         public Button Button;
-        public Image Image;
+        public ShellPaint Frame;
         public Text Label;
 
-        public void Set(string text, Color color, bool interactable = true)
+        public void Set(string text, Skin skin, bool interactable = true)
         {
             if (text != null && Label.text != text) Label.text = text;
-            Image.color = color;
+            Frame.Style = !interactable ? ShellStyle.ButtonOff : skin switch
+            {
+                Skin.On => ShellStyle.CellOn, Skin.View => ShellStyle.Chip, Skin.Primary => ShellStyle.Button, _ => ShellStyle.ButtonQuiet
+            };
             Button.interactable = interactable;
-            Label.color = interactable ? TextColor : DimText;
+            Label.color = !interactable ? ShellColors.Locked : skin switch
+            {
+                Skin.On => ShellColors.Gold, Skin.Danger => ShellColors.Red, Skin.Primary => ShellColors.Cream, _ => ShellColors.Text
+            };
         }
     }
 
+    // 像素字：自己按字形包排版、量宽高，布局组照量出来的摆；字形包没读到就还是 Unity 原来的字
+    private sealed class PixelText : Text
+    {
+        private static bool Ready => PixelFont.Font?.Font != null;
+
+        public override float preferredWidth => Ready ? PixelFont.Measure(text, fontSize) + 1f : base.preferredWidth;
+
+        public override float preferredHeight => !Ready ? base.preferredHeight
+            : PixelLabel.HeightOf(text, fontSize, horizontalOverflow == HorizontalWrapMode.Wrap ? rectTransform.rect.width : float.MaxValue);
+
+        protected override void OnPopulateMesh(VertexHelper toFill)
+        {
+            if (!Ready)
+            {
+                base.OnPopulateMesh(toFill);
+                return;
+            }
+            toFill.Clear();
+            PixelLabel.Draw(toFill, text, fontSize, rectTransform.rect, alignment, horizontalOverflow == HorizontalWrapMode.Wrap, false, color);
+        }
+    }
+
+    // 停在上面时，光标旁的提示条写这一句
+    private sealed class HoverHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        public string Words;
+
+        public void OnPointerEnter(PointerEventData data) => _hint = Words;
+
+        public void OnPointerExit(PointerEventData data) => OnDisable();
+
+        private void OnDisable()
+        {
+            if (_hint == Words) _hint = null;
+        }
+    }
+
+    private static string _hint;
+    private static LayoutElement _tipWidth;
     private static GameObject _root;
     private static RectTransform _canvasRect, _mapArea, _viewport, _labels, _areaLabels, _tip;
     private static RawImage _map, _fillImage, _marksImage;
@@ -279,7 +310,6 @@ public static class ScenarioEditorScreen
     private static Text _newCitySpeciesNote;
     private static bool _bucket;
     private static RectTransform _placeCard;
-    private static Text _placeInfo;
     private static Btn _newCityCultureBtn, _cityCultureBtn, _bucketBtn;
     private static bool Bucketing => _tool == Tool.Terrain && !_developBrush && _bucket;
     private static int _developValue = 30, _wildInfoVersion = int.MinValue;
@@ -410,7 +440,7 @@ public static class ScenarioEditorScreen
         _fillKey = _marksKey = _areaKey = int.MinValue;
         _dragButton = -1;
         _pressed = _rightPressed = _moving = _stroking = false;
-        _message = null;
+        _message = _hint = null;
         _closeArmedAt = -100f;
         LabelPool.Clear();
         AreaPool.Clear();
@@ -571,37 +601,40 @@ public static class ScenarioEditorScreen
 
         RectTransform backdrop = Child("Backdrop", _canvasRect);
         Place(backdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        Fill(backdrop, Backdrop, true);
+        Frame(backdrop, ShellStyle.Window, true);
 
         RectTransform header = Child("Header", _canvasRect);
-        Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(Margin, -HeaderHeight), new Vector2(-Margin, 0f));
-        Row(header, 18f, new RectOffset(6, 0, 6, 6));
-        _title = Label(header, "Title", 24, TitleColor, TextAnchor.MiddleLeft);
-        _subtitle = Label(header, "Subtitle", 16, CyanText, TextAnchor.MiddleLeft);
+        Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(Margin, -HeaderHeight - 2f), new Vector2(-Margin, -6f));
+        Frame(header, ShellStyle.Header);
+        Row(header, 12f, new RectOffset(12, 6, 4, 4));
+        MakeIcon(header, "book", 26f);
+        _title = Label(header, "Title", 24, ShellColors.Cream, TextAnchor.MiddleLeft);
+        _subtitle = Label(header, "Subtitle", 16, ShellColors.Text, TextAnchor.MiddleLeft);
         Spacer(header);
-        MakeButton(header, LM.Get("scenario_editor_help"), ViewColor, () => SetGuide(!_guideOpen), 16, 32f);
-        _saveBtn = MakeButton(header, LM.Get("scenario_editor_save"), SaveColor, Save, 16, 32f);
-        _closeBtn = MakeButton(header, LM.Get("scenario_editor_close"), ViewColor, () => Close(), 16, 32f);
+        MakeButton(header, LM.Get("scenario_editor_help"), Skin.View, () => SetGuide(!_guideOpen), 15, 30f);
+        _saveBtn = MakeButton(header, LM.Get("scenario_editor_save"), Skin.Primary, Save, 15, 30f);
+        _closeBtn = MakeButton(header, LM.Get("scenario_editor_close"), Skin.View, () => Close(), 15, 30f);
 
         RectTransform status = Child("Status", _canvasRect);
         Place(status, Vector2.zero, new Vector2(1f, 0f), new Vector2(Margin, 4f), new Vector2(-Margin, 4f + StatusHeight));
-        Fill(status, StatusBack);
+        Frame(status, ShellStyle.Cell);
         _status = Label(status, "Text", 15, TextColor, TextAnchor.MiddleLeft);
         Place(_status.rectTransform, Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f));
 
         RectTransform body = Child("Body", _canvasRect);
-        Place(body, Vector2.zero, Vector2.one, new Vector2(Margin, StatusHeight + 12f), new Vector2(-Margin, -HeaderHeight));
+        Place(body, Vector2.zero, Vector2.one, new Vector2(Margin, StatusHeight + 12f), new Vector2(-Margin, -HeaderHeight - 8f));
         BuildMap(body);
         BuildSide(body);
 
         _tip = Child("Tip", _canvasRect);
         _tip.anchorMin = _tip.anchorMax = new Vector2(0.5f, 0.5f);
         _tip.pivot = new Vector2(0f, 1f);
-        Fill(_tip, TipBack);
-        Row(_tip, 0f, new RectOffset(8, 8, 4, 4));
+        Frame(_tip, ShellStyle.Window);
+        Row(_tip, 0f, new RectOffset(10, 10, 7, 7));
         var fitter = _tip.gameObject.AddComponent<ContentSizeFitter>();
         fitter.horizontalFit = fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         _tipText = Label(_tip, "Text", 15, TextColor, TextAnchor.MiddleLeft);
+        _tipWidth = _tipText.gameObject.AddComponent<LayoutElement>();
         _tip.gameObject.SetActive(false);
     }
 
@@ -609,37 +642,38 @@ public static class ScenarioEditorScreen
     {
         _mapArea = Child("MapArea", body);
         Place(_mapArea, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-(SideWidth + Margin), 0f));
-        Fill(_mapArea, PanelColor);
-        Frame(_mapArea);
+        Frame(_mapArea, ShellStyle.Card);
 
+        // 上一行：工具，一组一框，图标在上、字在下；下一行：图层，右边是画法、撤销、看全图
         RectTransform tools = Child("Tools", _mapArea);
-        Place(tools, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -38f), new Vector2(-8f, -6f));
-        Row(tools, 5f, new RectOffset(0, 0, 0, 0));
-        foreach ((string key, Tool[] group) in ToolGroups)
+        Place(tools, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -8f - TileHeight), new Vector2(-8f, -8f));
+        Row(tools, 8f, new RectOffset(0, 0, 0, 0));
+        foreach (Tool[] group in ToolGroups)
         {
-            RowTitle(tools, LM.Get("scenario_editor_group_" + key));
+            RectTransform box = Child("Group", tools);
+            Frame(box, ShellStyle.Cell);
+            Row(box, 3f, new RectOffset(3, 3, 3, 3));
             foreach (Tool tool in group)
             {
                 Tool choice = tool;
-                ToolButtons.Add((choice, MakeButton(tools, LM.Get("scenario_editor_tool_" + choice.ToString().ToLowerInvariant()), ToolColor,
-                    () => SetTool(choice), 13, 28f, Icon(ToolIcons[choice]))));
+                ToolButtons.Add((choice, MakeTile(box, LM.Get("scenario_editor_tool_" + choice.ToString().ToLowerInvariant()), ToolIcons[choice],
+                    () => SetTool(choice))));
             }
         }
 
         RectTransform layers = Child("Layers", _mapArea);
-        Place(layers, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -ToolbarHeight), new Vector2(-8f, -40f));
-        Row(layers, 5f, new RectOffset(0, 0, 0, 0));
-        RowTitle(layers, LM.Get("scenario_editor_row_layers"));
+        Place(layers, new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -ToolbarHeight), new Vector2(-8f, -ToolbarHeight + 28f));
+        Row(layers, 4f, new RectOffset(0, 0, 0, 0));
         foreach (Layer layer in new[] { Layer.Terrain, Layer.Wild, Layer.Realm, Layer.Division, Layer.Kingdom, Layer.Empire, Layer.Tianxia })
         {
             Layer choice = layer;
-            LayerButtons.Add((choice, MakeButton(layers, LM.Get("scenario_editor_layer_" + choice.ToString().ToLowerInvariant()), ViewColor,
+            LayerButtons.Add((choice, MakeButton(layers, LM.Get("scenario_editor_layer_" + choice.ToString().ToLowerInvariant()), Skin.View,
                 () => SetLayer(choice), 13, 28f, Icon(LayerIcons[choice]))));
         }
         Spacer(layers);
-        _styleBtn = MakeButton(layers, "", ViewColor, () => _smoothFill = !_smoothFill, 13, 28f);
-        _undoBtn = MakeButton(layers, LM.Get("scenario_editor_undo"), ViewColor, Undo, 13, 28f, Icon("ui/icons/iconGoBack"));
-        MakeButton(layers, LM.Get("scenario_editor_fit"), ViewColor, Fit, 13, 28f, Icon("ui/icons/iconMapWidth"));
+        _styleBtn = MakeButton(layers, "", Skin.View, () => _smoothFill = !_smoothFill, 13, 28f);
+        _undoBtn = MakeButton(layers, LM.Get("scenario_editor_undo"), Skin.Tool, Undo, 13, 28f, Icon("ui/icons/iconGoBack"));
+        MakeButton(layers, LM.Get("scenario_editor_fit"), Skin.Tool, Fit, 13, 28f, Icon("compass"));
 
         _viewport = Child("Viewport", _mapArea);
         Place(_viewport, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -(ToolbarHeight + 6f)));
@@ -708,24 +742,23 @@ public static class ScenarioEditorScreen
         column.childForceExpandHeight = false;
 
         // 上手步骤：每步一个按钮，点了切到那一步的工具，做完打勾
-        _guideCard = Card(side, LM.Get("scenario_editor_card_guide"));
+        _guideCard = Card(side, LM.Get("scenario_editor_card_guide"), "bulb", "scenario_editor_guide_mouse");
         for (int i = 0; i < GuideSteps; i++)
         {
             int step = i;
-            GuideBtns[i] = MakeButton(_guideCard, "", ViewColor, () => GuideGo(step), 14, 26f);
+            GuideBtns[i] = MakeButton(_guideCard, "", Skin.View, () => GuideGo(step), 14, 26f);
         }
-        Label(_guideCard, "Mouse", 13, DimText, TextAnchor.UpperLeft, true).text = LM.Get("scenario_editor_guide_mouse");
-        MakeButton(_guideCard, LM.Get("scenario_editor_guide_close"), ViewColor, () => SetGuide(false), 13, 24f);
+        MakeButton(_guideCard, LM.Get("scenario_editor_guide_close"), Skin.View, () => SetGuide(false), 13, 24f);
 
         // 点地图时：国家、王国法理、帝国法理、行政区工具默认只选中，选了划入才改归属
-        _modeCard = Card(side, LM.Get("scenario_editor_card_mode"));
+        _modeCard = Card(side, LM.Get("scenario_editor_card_mode"), "compass", "scenario_editor_mode_select_info");
         RectTransform modeRow = Columns(_modeCard);
-        _modeSelectBtn = MakeButton(modeRow, LM.Get("scenario_editor_mode_select"), ToolColor, () => _mode = Mode.Select);
-        _modeWriteBtn = MakeButton(modeRow, "", ToolColor, () => _mode = Mode.Write);
-        _modeShareBtn = MakeButton(modeRow, LM.Get("scenario_editor_mode_share"), ToolColor, () => _mode = Mode.Share);
+        _modeSelectBtn = MakeButton(modeRow, LM.Get("scenario_editor_mode_select"), Skin.Tool, () => _mode = Mode.Select);
+        _modeWriteBtn = MakeButton(modeRow, "", Skin.Tool, () => _mode = Mode.Write);
+        _modeShareBtn = MakeButton(modeRow, LM.Get("scenario_editor_mode_share"), Skin.Tool, () => _mode = Mode.Share);
         _modeInfo = Label(_modeCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
 
-        _scenarioCard = Card(side, LM.Get("scenario_editor_card_scenario"));
+        _scenarioCard = Card(side, LM.Get("scenario_editor_card_scenario"), "book");
         _nameInput = Field(_scenarioCard, LM.Get("scenario_editor_name"), ScenarioEditing.SetName);
         _yearInput = Field(_scenarioCard, LM.Get("scenario_editor_year"), ScenarioEditing.SetYear);
         _authorInput = Field(_scenarioCard, LM.Get("scenario_editor_author"), ScenarioEditing.SetAuthor);
@@ -734,7 +767,7 @@ public static class ScenarioEditorScreen
         // 地图范围(生成时默认选这档，地图上画出框)
         _frameBtn = Cycler(_scenarioCard, LM.Get("scenario_editor_frame"), ScenarioEditing.CycleFrame);
         // 地图：地球 / 导入(map.png)；导入时：颜色图或灰度高程、海平面、读入地图、打开剧本文件夹
-        _mapBtn = MakeButton(_scenarioCard, "", ToolColor, ToggleImport);
+        _mapBtn = MakeButton(_scenarioCard, "", Skin.Tool, ToggleImport);
         _importBox = Child("Import", _scenarioCard);
         var importLayout = _importBox.gameObject.AddComponent<VerticalLayoutGroup>();
         importLayout.spacing = 5f;
@@ -752,34 +785,33 @@ public static class ScenarioEditorScreen
             ReloadTerrain();
         });
         RectTransform importActions = Columns(_importBox);
-        MakeButton(importActions, LM.Get("scenario_editor_import_reload"), ToolColor, ReloadTerrain);
-        MakeButton(importActions, LM.Get("world_map_custom_folder"), ViewColor, OpenFolder);
+        MakeButton(importActions, LM.Get("scenario_editor_import_reload"), Skin.Tool, ReloadTerrain);
+        MakeButton(importActions, LM.Get("world_map_custom_folder"), Skin.View, OpenFolder);
         _importInfo = Label(_importBox, "Info", 14, DimText, TextAnchor.UpperLeft, true);
         _frameInfo = Label(_scenarioCard, "FrameInfo", 14, DimText, TextAnchor.UpperLeft, true);
         // 地图大小：直接填长宽(格)就定死，空着开局时选大中小
         _sizeWInput = Field(_scenarioCard, LM.Get("scenario_editor_map_width"), text => ScenarioEditing.SetMapSide(false, text));
         _sizeHInput = Field(_scenarioCard, LM.Get("scenario_editor_map_height"), text => ScenarioEditing.SetMapSide(true, text));
         _sizeInfo = Label(_scenarioCard, "SizeInfo", 14, DimText, TextAnchor.UpperLeft, true);
-        _exactBtn = MakeButton(_scenarioCard, "", ToolColor, ScenarioEditing.ToggleExact);
+        _exactBtn = MakeButton(_scenarioCard, "", Skin.Tool, ScenarioEditing.ToggleExact);
         _exactInfo = Label(_scenarioCard, "ExactInfo", 14, DimText, TextAnchor.UpperLeft, true);
-        _scenarioWildBtn = MakeButton(_scenarioCard, "", ToolColor, ScenarioEditing.ToggleOwnWilderness);
-        _clearCitiesBtn = MakeButton(_scenarioCard, "", DangerColor, () => ArmClear("cities"));
+        _scenarioWildBtn = MakeButton(_scenarioCard, "", Skin.Tool, ScenarioEditing.ToggleOwnWilderness);
+        _clearCitiesBtn = MakeButton(_scenarioCard, "", Skin.Danger, () => ArmClear("cities"));
 
         // 无人区(预测)：按哪档大小预测(世界地图窗口里生成时选的那档)、预测出几片几块、开发度按哪个时代的表
-        _wildCard = Card(side, LM.Get("scenario_editor_card_wild"));
+        _wildCard = Card(side, LM.Get("scenario_editor_card_wild"), "peaks");
         _wildSizeBtn = Cycler(_wildCard, LM.Get("scenario_editor_wild_size"), step => ScenarioWilderness.SizeIndex = ((ScenarioWilderness.SizeIndex + step) % 3 + 3) % 3);
         _wildOwnBtn = Cycler(_wildCard, LM.Get("scenario_editor_wild_own"), _ => ScenarioEditing.ToggleOwnWilderness());
         _wildInfo = Label(_wildCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
 
         // 放城：新放的城用哪种文化(随所在地，或指定一种，见 ScenarioEditing.AddCity)
-        _placeCard = Card(side, LM.Get("scenario_editor_card_place"));
+        _placeCard = Card(side, LM.Get("scenario_editor_card_place"), "city", "scenario_editor_place_info");
         _newCityCultureBtn = Cycler(_placeCard, LM.Get("scenario_editor_culture"), StepNewCityCulture);
         _newCitySpeciesBtn = Cycler(_placeCard, LM.Get("scenario_editor_species"), StepNewCitySpecies);
         _newCitySpeciesNote = Label(_placeCard, "SpeciesNote", 13, DimText, TextAnchor.UpperLeft, true);
         _newCityRegionBtn = Cycler(_placeCard, LM.Get("scenario_editor_card_region"), _ => _newCityOwnRegion = !_newCityOwnRegion);
-        _placeInfo = Label(_placeCard, "Info", 14, DimText, TextAnchor.UpperLeft, true);
 
-        _cityCard = Card(side, LM.Get("scenario_editor_card_city"));
+        _cityCard = Card(side, LM.Get("scenario_editor_card_city"), "city");
         _cityNameInput = Field(_cityCard, LM.Get("scenario_editor_name"), text =>
         {
             if (_cityId != null) ScenarioEditing.RenameCity(_cityId, text);
@@ -796,41 +828,41 @@ public static class ScenarioEditorScreen
         _citySpeciesNote = Label(_cityCard, "SpeciesNote", 13, DimText, TextAnchor.UpperLeft, true);
         _cityInfo = Label(_cityCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
         RectTransform cityActions = Columns(_cityCard);
-        _rankBtn = MakeButton(cityActions, "", ToolColor, () =>
+        _rankBtn = MakeButton(cityActions, "", Skin.Tool, () =>
         {
             if (_cityId != null) ScenarioEditing.CycleRank(_cityId);
         });
-        _capitalBtn = MakeButton(cityActions, LM.Get("scenario_editor_set_capital"), ToolColor, () =>
+        _capitalBtn = MakeButton(cityActions, LM.Get("scenario_editor_set_capital"), Skin.Tool, () =>
         {
             WorldMapPolity polity = ScenarioEditing.Polity(_realmId);
             if (polity != null && _cityId != null) Say(ScenarioEditing.SetCapital(polity, _cityId));
         });
-        _foundBtn = MakeButton(cityActions, LM.Get("scenario_editor_found"), ToolColor, () =>
+        _foundBtn = MakeButton(cityActions, LM.Get("scenario_editor_found"), Skin.Tool, () =>
         {
             if (_cityId == null) return;
             WorldMapPolity polity = ScenarioEditing.NewPolity(_cityId, out string message);
             if (polity != null) _realmId = polity.id;
             Say(message);
         });
-        _deleteCityBtn = MakeButton(cityActions, LM.Get("scenario_editor_delete_city"), DangerColor, () => ArmDeleteCity(_cityId));
+        _deleteCityBtn = MakeButton(cityActions, LM.Get("scenario_editor_delete_city"), Skin.Danger, () => ArmDeleteCity(_cityId));
 
-        _realmCard = Card(side, LM.Get("scenario_editor_card_realm"));
+        _realmCard = Card(side, LM.Get("scenario_editor_card_realm"), "flag");
         _realmPickBtn = Cycler(_realmCard, LM.Get("scenario_editor_realm_pick"), StepRealm);
         _realmNameInput = Field(_realmCard, LM.Get("scenario_editor_name"), text => ScenarioEditing.RenamePolity(ScenarioEditing.Polity(_realmId), text));
         _cultureBtn = Cycler(_realmCard, LM.Get("scenario_editor_culture"), step => ScenarioEditing.CycleCulture(ScenarioEditing.Polity(_realmId), step));
         _realmSpeciesBtn = Cycler(_realmCard, LM.Get("scenario_editor_species"), step => ScenarioEditing.CycleSpecies(ScenarioEditing.Polity(_realmId), step));
         _realmSpeciesNote = Label(_realmCard, "SpeciesNote", 13, DimText, TextAnchor.UpperLeft, true);
-        _empireBtn = MakeButton(_realmCard, "", ToolColor, () => ScenarioEditing.ToggleEmpire(ScenarioEditing.Polity(_realmId)));
+        _empireBtn = MakeButton(_realmCard, "", Skin.Tool, () => ScenarioEditing.ToggleEmpire(ScenarioEditing.Polity(_realmId)));
         _famInput = Field(_realmCard, LM.Get("scenario_editor_ruler_family"), text => ScenarioEditing.SetRuler(ScenarioEditing.Polity(_realmId), text, null, null));
         _givInput = Field(_realmCard, LM.Get("scenario_editor_ruler_given"), text => ScenarioEditing.SetRuler(ScenarioEditing.Polity(_realmId), null, text, null));
         _ageInput = Field(_realmCard, LM.Get("scenario_editor_ruler_age"), text => ScenarioEditing.SetRuler(ScenarioEditing.Polity(_realmId), null, null, text));
         _realmInfo = Label(_realmCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        _claimBtn = MakeButton(_realmCard, "", ToolColor, () => Say(ScenarioEditing.ToggleClaim(ScenarioEditing.Polity(_realmId), ScenarioEditing.City(_cityId)?.region)));
-        _deleteRealmBtn = MakeButton(_realmCard, LM.Get("scenario_editor_delete_realm"), DangerColor, ArmDeleteRealm);
+        _claimBtn = MakeButton(_realmCard, "", Skin.Tool, () => Say(ScenarioEditing.ToggleClaim(ScenarioEditing.Polity(_realmId), ScenarioEditing.City(_cityId)?.region)));
+        _deleteRealmBtn = MakeButton(_realmCard, LM.Get("scenario_editor_delete_realm"), Skin.Danger, ArmDeleteRealm);
 
         // 国祚与积弊：开局国祚、王朝积弊、六弊(写进国家的 decline，见 ScenarioEditing.SetDecline)；空着照默认，框里灰字是默认值。
         // 只对开局称帝的国家生效
-        _declineCard = Card(side, LM.Get("scenario_editor_card_decline"));
+        _declineCard = Card(side, LM.Get("scenario_editor_card_decline"), "broken_chain");
         foreach (string key in ScenarioEditing.DeclineKeys)
         {
             string field = key;
@@ -839,20 +871,20 @@ public static class ScenarioEditorScreen
             DeclineInputs[field] = (input, Placeholder(input));
         }
         _declineInfo = Label(_declineCard, "Info", 13, DimText, TextAnchor.UpperLeft, true);
-        _declineClearBtn = MakeButton(_declineCard, LM.Get("scenario_editor_decline_clear"), ToolColor,
+        _declineClearBtn = MakeButton(_declineCard, LM.Get("scenario_editor_decline_clear"), Skin.Tool,
             () => Say(ScenarioEditing.ClearDecline(ScenarioEditing.Polity(_realmId))));
 
         // 王国法理：地区名、法理名、文化、首都、兼属
-        _regionCard = Card(side, LM.Get("scenario_editor_card_region"));
+        _regionCard = Card(side, LM.Get("scenario_editor_card_region"), "title");
         _regionPickBtn = Cycler(_regionCard, LM.Get("scenario_editor_region_pick"), StepRegion);
         _regionNameInput = Field(_regionCard, LM.Get("scenario_editor_region_name"), text => ScenarioEditing.RenameRegion(_regionId, text));
         _regionTitleInput = Field(_regionCard, LM.Get("scenario_editor_region_title"), text => ScenarioEditing.SetRegionTitle(_regionId, text));
         _regionCultureBtn = Cycler(_regionCard, LM.Get("scenario_editor_culture"), step => ScenarioEditing.CycleRegionCulture(_regionId, step));
         _regionInfo = Label(_regionCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
         RectTransform regionActions = Columns(_regionCard);
-        _regionCapitalBtn = MakeButton(regionActions, LM.Get("scenario_editor_title_capital"), ToolColor,
+        _regionCapitalBtn = MakeButton(regionActions, LM.Get("scenario_editor_title_capital"), Skin.Tool,
             () => Say(ScenarioEditing.SetRegionCapital(_regionId, _cityId)));
-        _newRegionBtn = MakeButton(regionActions, LM.Get("scenario_editor_new_region_from_city"), ToolColor, () =>
+        _newRegionBtn = MakeButton(regionActions, LM.Get("scenario_editor_new_region_from_city"), Skin.Tool, () =>
         {
             string id = ScenarioEditing.NewRegion(_cityId);
             if (id != null)
@@ -861,18 +893,18 @@ public static class ScenarioEditorScreen
                 Say(LM.Get("scenario_editor_region_created"));
             }
         });
-        _deleteRegionBtn = MakeButton(regionActions, LM.Get("scenario_editor_delete_region"), DangerColor,
+        _deleteRegionBtn = MakeButton(regionActions, LM.Get("scenario_editor_delete_region"), Skin.Danger,
             () => Say(ScenarioEditing.DeleteRegion(_regionId)));
 
         // 帝国法理：名、首都、收的王国法理、所属天下与天下名
-        _coreCard = Card(side, LM.Get("scenario_editor_card_core"));
+        _coreCard = Card(side, LM.Get("scenario_editor_card_core"), "crown");
         _corePickBtn = Cycler(_coreCard, LM.Get("scenario_editor_core_pick"), StepCore);
         _coreNameInput = Field(_coreCard, LM.Get("scenario_editor_name"), text => ScenarioEditing.RenameCore(_coreId, text));
         _coreInfo = Label(_coreCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
         RectTransform coreActions = Columns(_coreCard);
-        _coreCapitalBtn = MakeButton(coreActions, LM.Get("scenario_editor_core_capital"), ToolColor,
+        _coreCapitalBtn = MakeButton(coreActions, LM.Get("scenario_editor_core_capital"), Skin.Tool,
             () => Say(ScenarioEditing.SetCoreCapital(_coreId, _cityId)));
-        _newCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_new_core"), ToolColor, () =>
+        _newCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_new_core"), Skin.Tool, () =>
         {
             string id = ScenarioEditing.NewCore(_regionId);
             if (id != null)
@@ -881,8 +913,8 @@ public static class ScenarioEditorScreen
                 Say(LM.Get("scenario_editor_core_created"));
             }
         });
-        _leaveCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_leave_core"), ToolColor, () => Say(ScenarioEditing.RemoveRegionFromCore(_regionId)));
-        _deleteCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_delete_core"), DangerColor, () =>
+        _leaveCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_leave_core"), Skin.Tool, () => Say(ScenarioEditing.RemoveRegionFromCore(_regionId)));
+        _deleteCoreBtn = MakeButton(coreActions, LM.Get("scenario_editor_delete_core"), Skin.Danger, () =>
         {
             ScenarioEditing.DeleteCore(_coreId);
             _coreId = null;
@@ -892,10 +924,10 @@ public static class ScenarioEditorScreen
         Row(tianxiaRow, 6f, new RectOffset(0, 0, 0, 0));
         _tianxiaNameInput = Field(tianxiaRow, LM.Get("scenario_editor_tianxia_name"),
             text => ScenarioEditing.RenameTianxia(ScenarioEditing.Core(_coreId)?.group, text));
-        MakeButton(tianxiaRow, LM.Get("scenario_editor_new_tianxia"), ToolColor, () => ScenarioEditing.NewTianxia(_coreId), 14, 28f);
+        MakeButton(tianxiaRow, LM.Get("scenario_editor_new_tianxia"), Skin.Tool, () => ScenarioEditing.NewTianxia(_coreId), 14, 28f);
 
         // 行政区：选中国家的哪个行政区(京畿在头)、名、城与治所；新行政区、删、点图加治所、清掉治所
-        _divisionCard = Card(side, LM.Get("scenario_editor_card_division"));
+        _divisionCard = Card(side, LM.Get("scenario_editor_card_division"), "governance");
         _divisionHead = Label(_divisionCard, "Head", 14, TextColor, TextAnchor.UpperLeft, true);
         _divisionBtn = Cycler(_divisionCard, LM.Get("scenario_editor_division_pick_label"), step =>
         {
@@ -906,7 +938,7 @@ public static class ScenarioEditorScreen
             text => ScenarioEditing.RenameDivision(ScenarioEditing.Polity(_realmId), _divisionIndex, text));
         _divisionInfo = Label(_divisionCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
         RectTransform divisionActions = Columns(_divisionCard);
-        _newDivisionBtn = MakeButton(divisionActions, LM.Get("scenario_editor_new_division_btn"), ToolColor, () =>
+        _newDivisionBtn = MakeButton(divisionActions, LM.Get("scenario_editor_new_division_btn"), Skin.Tool, () =>
         {
             WorldMapPolity polity = ScenarioEditing.Polity(_realmId);
             if (polity == null) return;
@@ -915,27 +947,27 @@ public static class ScenarioEditorScreen
             _mode = Mode.Write;
             Say(LM.Get("scenario_editor_division_created"));
         });
-        _deleteDivisionBtn = MakeButton(divisionActions, LM.Get("scenario_editor_delete_division"), DangerColor, () =>
+        _deleteDivisionBtn = MakeButton(divisionActions, LM.Get("scenario_editor_delete_division"), Skin.Danger, () =>
         {
             ScenarioEditing.DeleteDivision(ScenarioEditing.Polity(_realmId), _divisionIndex);
             _divisionIndex = -1;
         });
-        _seatModeBtn = MakeButton(divisionActions, "", ToolColor, () => _seatMode = !_seatMode);
-        _clearSeatsBtn = MakeButton(divisionActions, LM.Get("scenario_editor_clear_seats"), DangerColor,
+        _seatModeBtn = MakeButton(divisionActions, "", Skin.Tool, () => _seatMode = !_seatMode);
+        _clearSeatsBtn = MakeButton(divisionActions, LM.Get("scenario_editor_clear_seats"), Skin.Danger,
             () => ScenarioEditing.ClearSeats(ScenarioEditing.Polity(_realmId), _divisionIndex));
 
         // 关系：种类、战争目标、起始的国家与它的关系
-        _relationCard = Card(side, LM.Get("scenario_editor_card_relation"));
+        _relationCard = Card(side, LM.Get("scenario_editor_card_relation"), "envoy");
         _kindBtn = Cycler(_relationCard, LM.Get("scenario_editor_kind"), step =>
             _kind = (_kind + step + ScenarioEditing.RelationKinds.Length) % ScenarioEditing.RelationKinds.Length);
         _goalBtn = Cycler(_relationCard, LM.Get("scenario_editor_goal"), step =>
             _goal = (_goal + step + ScenarioEditing.WarGoals.Length) % ScenarioEditing.WarGoals.Length);
         _goalRow = (RectTransform)_goalBtn.Button.transform.parent;
         _relationInfo = Label(_relationCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        MakeButton(_relationCard, LM.Get("scenario_editor_relation_clear"), ViewColor, () => _relationFrom = null);
+        MakeButton(_relationCard, LM.Get("scenario_editor_relation_clear"), Skin.View, () => _relationFrom = null);
 
         // 长城：哪一道、名、几个点；新长城、去掉最后一点、删长城
-        _wallCard = Card(side, LM.Get("scenario_editor_card_wall"));
+        _wallCard = Card(side, LM.Get("scenario_editor_card_wall"), "wall");
         _wallBtn = Cycler(_wallCard, LM.Get("scenario_editor_wall_pick"), step =>
         {
             int count = ScenarioEditing.Walls.Count;
@@ -944,9 +976,9 @@ public static class ScenarioEditorScreen
         _wallNameInput = Field(_wallCard, LM.Get("scenario_editor_name"), text => ScenarioEditing.RenameWall(_wallIndex, text));
         _wallInfo = Label(_wallCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
         RectTransform wallActions = Columns(_wallCard);
-        MakeButton(wallActions, LM.Get("scenario_editor_new_wall_btn"), ToolColor, () => _wallIndex = ScenarioEditing.NewWall());
-        MakeButton(wallActions, LM.Get("scenario_editor_wall_pop"), ToolColor, () => ScenarioEditing.RemoveWallPoint(_wallIndex));
-        MakeButton(wallActions, LM.Get("scenario_editor_delete_wall"), DangerColor, () =>
+        MakeButton(wallActions, LM.Get("scenario_editor_new_wall_btn"), Skin.Tool, () => _wallIndex = ScenarioEditing.NewWall());
+        MakeButton(wallActions, LM.Get("scenario_editor_wall_pop"), Skin.Tool, () => ScenarioEditing.RemoveWallPoint(_wallIndex));
+        MakeButton(wallActions, LM.Get("scenario_editor_delete_wall"), Skin.Danger, () =>
         {
             ScenarioEditing.DeleteWall(_wallIndex);
             // 不选上一道：再点地图是另起一道，不从上一道的末尾拉线
@@ -954,7 +986,7 @@ public static class ScenarioEditorScreen
         });
 
         // 剧情事件：选哪条、新事件、删事件；下面那一块随选中的事件重搭(见 RefreshEvent)
-        _eventCard = Card(side, LM.Get("scenario_editor_card_event"));
+        _eventCard = Card(side, LM.Get("scenario_editor_card_event"), "tablet");
         _eventBtn = Cycler(_eventCard, LM.Get("scenario_editor_event_pick"), step =>
         {
             int count = ScenarioEditing.Events.Count;
@@ -962,12 +994,12 @@ public static class ScenarioEditorScreen
             _pickSlot = null;
         });
         RectTransform eventActions = Columns(_eventCard);
-        MakeButton(eventActions, LM.Get("scenario_editor_new_event_btn"), ToolColor, () =>
+        MakeButton(eventActions, LM.Get("scenario_editor_new_event_btn"), Skin.Tool, () =>
         {
             _eventIndex = ScenarioEditing.NewEvent();
             _pickSlot = null;
         });
-        MakeButton(eventActions, LM.Get("scenario_editor_delete_event"), DangerColor, () =>
+        MakeButton(eventActions, LM.Get("scenario_editor_delete_event"), Skin.Danger, () =>
         {
             ScenarioEditing.DeleteEvent(_eventIndex);
             _eventIndex = ScenarioEditing.Events.Count - 1;
@@ -981,19 +1013,19 @@ public static class ScenarioEditorScreen
         bodyLayout.childForceExpandHeight = false;
 
         // 刷地块：刷给谁(或永久中立区)、笔刷粗细、清掉全部
-        _landCard = Card(side, LM.Get("scenario_editor_card_land"));
+        _landCard = Card(side, LM.Get("scenario_editor_card_land"), "brush");
         _landBrushBtn = Cycler(_landCard, LM.Get("scenario_editor_brush"), StepBrush);
         _landShapeBtn = Cycler(_landCard, LM.Get("scenario_editor_brush_shape"), StepShape);
         _landModeBtn = Cycler(_landCard, LM.Get("scenario_editor_land_mode"), StepLandMode);
         _landInfo = Label(_landCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        _clearLandBtn = MakeButton(_landCard, LM.Get("scenario_editor_clear_land"), DangerColor, () => ArmClear("land"));
+        _clearLandBtn = MakeButton(_landCard, LM.Get("scenario_editor_clear_land"), Skin.Danger, () => ArmClear("land"));
 
         // 刷地形：笔刷粗细、地形/开发度、十六种地表(或开发度刷几)、清掉全部
-        _terrainCard = Card(side, LM.Get("scenario_editor_card_terrain"));
+        _terrainCard = Card(side, LM.Get("scenario_editor_card_terrain"), "peaks");
         _terrainBrushBtn = Cycler(_terrainCard, LM.Get("scenario_editor_brush"), StepBrush);
         _terrainShapeBtn = Cycler(_terrainCard, LM.Get("scenario_editor_brush_shape"), StepShape);
-        _bucketBtn = MakeButton(_terrainCard, "", ToolColor, () => _bucket = !_bucket);
-        _developBrushBtn = MakeButton(_terrainCard, "", ToolColor, () =>
+        _bucketBtn = MakeButton(_terrainCard, "", Skin.Tool, () => _bucket = !_bucket);
+        _developBrushBtn = MakeButton(_terrainCard, "", Skin.Tool, () =>
         {
             _developBrush = !_developBrush;
             _layer = _developBrush ? Layer.Wild : Layer.Terrain;
@@ -1004,30 +1036,30 @@ public static class ScenarioEditorScreen
         for (int i = 0; i < TerrainPalette.Length; i++)
         {
             int index = i;
-            TerrainButtons.Add((TerrainPalette[i].type, MakeButton(palette, LM.Get("scenario_terrain_" + TerrainPalette[i].name), ToolColor,
+            TerrainButtons.Add((TerrainPalette[i].type, MakeButton(palette, LM.Get("scenario_terrain_" + TerrainPalette[i].name), Skin.Tool,
                 () => _terrainType = index, 13, 28f, Icon("ui/icons/" + TerrainPalette[i].icon))));
         }
         _terrainInfo = Label(_terrainCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        _clearTerrainBtn = MakeButton(_terrainCard, LM.Get("scenario_editor_clear_terrain"), DangerColor, () => ArmClear("terrain"));
-        _clearDevelopBtn = MakeButton(_terrainCard, LM.Get("scenario_editor_clear_develop"), DangerColor, () => ArmClear("develop"));
+        _clearTerrainBtn = MakeButton(_terrainCard, LM.Get("scenario_editor_clear_terrain"), Skin.Danger, () => ArmClear("terrain"));
+        _clearDevelopBtn = MakeButton(_terrainCard, LM.Get("scenario_editor_clear_develop"), Skin.Danger, () => ArmClear("develop"));
 
         // 部落圈：文化、几个部落、删掉
-        _tribeCard = Card(side, LM.Get("scenario_editor_card_tribe"));
+        _tribeCard = Card(side, LM.Get("scenario_editor_card_tribe"), "houses");
         _tribeCultureBtn = Cycler(_tribeCard, LM.Get("scenario_editor_culture"), step => ScenarioEditing.CycleTribesCulture(_tribeIndex, step));
         _tribeSpeciesBtn = Cycler(_tribeCard, LM.Get("scenario_editor_species"), step => ScenarioEditing.CycleTribesSpecies(_tribeIndex, step));
         _tribeSpeciesNote = Label(_tribeCard, "SpeciesNote", 13, DimText, TextAnchor.UpperLeft, true);
         _tribeCountBtn = Cycler(_tribeCard, LM.Get("scenario_editor_tribe_count"), step => ScenarioEditing.CycleTribesCount(_tribeIndex, step));
         _tribeInfo = Label(_tribeCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        _deleteTribeBtn = MakeButton(_tribeCard, LM.Get("scenario_editor_delete_tribe"), DangerColor, () =>
+        _deleteTribeBtn = MakeButton(_tribeCard, LM.Get("scenario_editor_delete_tribe"), Skin.Danger, () =>
         {
             ScenarioEditing.DeleteTribes(_tribeIndex);
             _tribeIndex = -1;
         });
 
-        _passCard = Card(side, LM.Get("scenario_editor_card_pass"));
+        _passCard = Card(side, LM.Get("scenario_editor_card_pass"), "tower");
         _passNameInput = Field(_passCard, LM.Get("scenario_editor_name"), text => ScenarioEditing.RenamePass(_passIndex, text));
         _passInfo = Label(_passCard, "Info", 14, TextColor, TextAnchor.UpperLeft, true);
-        MakeButton(_passCard, LM.Get("scenario_editor_delete_pass"), DangerColor, () =>
+        MakeButton(_passCard, LM.Get("scenario_editor_delete_pass"), Skin.Danger, () =>
         {
             ScenarioEditing.DeletePass(_passIndex);
             _passIndex = -1;
@@ -1057,12 +1089,7 @@ public static class ScenarioEditorScreen
         return image;
     }
 
-    private static void Frame(RectTransform rect)
-    {
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = FrameColor;
-        outline.effectDistance = new Vector2(1.5f, 1.5f);
-    }
+    private static ShellPaint Frame(RectTransform rect, ShellStyle style, bool raycast = false) => ShellPaint.Attach(rect.gameObject, style, raycast);
 
     private static void Row(RectTransform rect, float spacing, RectOffset padding)
     {
@@ -1076,12 +1103,10 @@ public static class ScenarioEditorScreen
 
     private static void Spacer(RectTransform parent) => Child("Spacer", parent).gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-    private static void RowTitle(RectTransform parent, string text) => Label(parent, "RowTitle", 13, HeadColor, TextAnchor.MiddleLeft).text = text;
-
     private static Text Label(Transform parent, string name, int size, Color color, TextAnchor anchor, bool wrap = false)
     {
-        Text text = Child(name, parent).gameObject.AddComponent<Text>();
-        text.font = LocalizedTextManager.current_font;
+        Text text = Child(name, parent).gameObject.AddComponent<PixelText>();
+        text.font = PixelFont.Font?.Font ?? LocalizedTextManager.current_font;
         text.fontSize = size;
         text.color = color;
         text.alignment = anchor;
@@ -1096,7 +1121,7 @@ public static class ScenarioEditorScreen
     {
         try
         {
-            return string.IsNullOrEmpty(path) ? null : SpriteTextureLoader.getSprite(path);
+            return ShellArt.Icon(path);
         }
         catch
         {
@@ -1104,22 +1129,31 @@ public static class ScenarioEditorScreen
         }
     }
 
-    private static Btn MakeButton(Transform parent, string text, Color color, UnityAction action, int size = 15, float height = 28f,
-        Sprite icon = null)
+    private static void MakeIcon(Transform parent, string icon, float size) => MakeIcon(parent, Icon(icon), size);
+
+    private static void MakeIcon(Transform parent, Sprite icon, float size)
+    {
+        RectTransform rect = Child("Icon", parent);
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = icon;
+        image.enabled = icon != null;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        var element = rect.gameObject.AddComponent<LayoutElement>();
+        element.minWidth = element.preferredWidth = element.minHeight = element.preferredHeight = size;
+        element.flexibleWidth = 0f;
+    }
+
+    // 按钮的底、按下变暗、点了做事并刷新右栏；里头摆什么由调用的排
+    private static Btn Press(Transform parent, Skin skin, UnityAction action, float height)
     {
         RectTransform rect = Child("Button", parent);
-        var button = new Btn { Image = Fill(rect, color, true) };
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
-        outline.effectDistance = new Vector2(1f, -1f);
-        button.Button = rect.gameObject.AddComponent<Button>();
-        button.Button.targetGraphic = button.Image;
+        var button = new Btn { Frame = Frame(rect, ShellStyle.ButtonQuiet, true), Button = rect.gameObject.AddComponent<Button>() };
+        button.Button.targetGraphic = button.Frame;
         ColorBlock colors = ColorBlock.defaultColorBlock;
-        colors.normalColor = new Color(0.9f, 0.9f, 0.9f, 1f);
-        colors.highlightedColor = Color.white;
+        colors.normalColor = colors.selectedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
+        colors.highlightedColor = colors.disabledColor = Color.white;
         colors.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
-        colors.selectedColor = colors.normalColor;
-        colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.7f);
         colors.fadeDuration = 0.06f;
         button.Button.colors = colors;
         button.Button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -1129,46 +1163,77 @@ public static class ScenarioEditorScreen
             action();
             RefreshAll();
         });
-        var inner = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
-        inner.padding = new RectOffset(10, 10, 2, 2);
-        inner.childAlignment = TextAnchor.MiddleCenter;
-        inner.childControlWidth = inner.childControlHeight = true;
-        inner.childForceExpandWidth = inner.childForceExpandHeight = true;
         var element = rect.gameObject.AddComponent<LayoutElement>();
         if (height > 0f) element.minHeight = element.preferredHeight = height;
-        // 带图标：图标在左、字在右，边距收窄
-        if (icon != null)
-        {
-            inner.padding = new RectOffset(5, 8, 3, 3);
-            inner.spacing = 4f;
-            inner.childForceExpandWidth = false;
-            RectTransform iconRect = Child("Icon", rect);
-            Image image = iconRect.gameObject.AddComponent<Image>();
-            image.sprite = icon;
-            image.preserveAspect = true;
-            image.raycastTarget = false;
-            var iconElement = iconRect.gameObject.AddComponent<LayoutElement>();
-            iconElement.minWidth = iconElement.preferredWidth = 18f;
-            iconElement.minHeight = iconElement.preferredHeight = 18f;
-            iconElement.flexibleWidth = 0f;
-        }
-        button.Label = Label(rect, "Text", size, TextColor, TextAnchor.MiddleCenter);
-        button.Label.text = text;
         return button;
     }
 
-    private static RectTransform Card(Transform parent, string title)
+    private static Btn MakeButton(Transform parent, string text, Skin skin, UnityAction action, int size = 15, float height = 28f,
+        Sprite icon = null)
+    {
+        Btn button = Press(parent, skin, action, height);
+        Transform rect = button.Button.transform;
+        // 带图标：图标在左、字在右，边距收窄
+        var inner = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
+        inner.padding = icon != null ? new RectOffset(5, 8, 3, 3) : new RectOffset(10, 10, 2, 2);
+        inner.spacing = 4f;
+        inner.childAlignment = TextAnchor.MiddleCenter;
+        inner.childControlWidth = inner.childControlHeight = true;
+        inner.childForceExpandWidth = icon == null;
+        inner.childForceExpandHeight = true;
+        if (icon != null) MakeIcon(rect, icon, 20f);
+        button.Label = Label(rect, "Text", size, TextColor, TextAnchor.MiddleCenter);
+        button.Set(text, skin);
+        return button;
+    }
+
+    // 工具格：图标在上、字在下
+    private static Btn MakeTile(Transform parent, string text, string icon, UnityAction action)
+    {
+        Btn button = Press(parent, Skin.Tool, action, TileHeight - 6f);
+        Transform rect = button.Button.transform;
+        rect.GetComponent<LayoutElement>().minWidth = 62f;
+        var inner = rect.gameObject.AddComponent<VerticalLayoutGroup>();
+        inner.padding = new RectOffset(5, 5, 3, 3);
+        inner.childAlignment = TextAnchor.MiddleCenter;
+        inner.childControlWidth = inner.childControlHeight = true;
+        inner.childForceExpandWidth = inner.childForceExpandHeight = false;
+        MakeIcon(rect, icon, 26f);
+        button.Label = Label(rect, "Text", 12, TextColor, TextAnchor.MiddleCenter);
+        button.Set(text, Skin.Tool);
+        return button;
+    }
+
+    // 一张卡：图标、标题，有细说的右边一个"?"，停上去看
+    private static RectTransform Card(Transform parent, string title, string icon, string hint = null)
     {
         RectTransform card = Child("Card", parent);
-        Fill(card, PanelColor);
-        Frame(card);
+        Frame(card, ShellStyle.Card);
         var layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.padding = new RectOffset(10, 10, 8, 10);
         layout.spacing = 5f;
         layout.childControlWidth = layout.childControlHeight = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
-        Label(card, "Title", 17, HeadColor, TextAnchor.MiddleLeft).text = title;
+        RectTransform head = Child("Head", card);
+        Row(head, 6f, new RectOffset(0, 0, 0, 0));
+        MakeIcon(head, icon, 24f);
+        Label(head, "Title", 17, TextColor, TextAnchor.MiddleLeft).text = title;
+        if (hint != null)
+        {
+            Spacer(head);
+            RectTransform ask = Child("Hint", head);
+            Frame(ask, ShellStyle.Chip, true);
+            var element = ask.gameObject.AddComponent<LayoutElement>();
+            element.minWidth = element.preferredWidth = element.minHeight = element.preferredHeight = 22f;
+            Text mark = Label(ask, "Text", 14, DimText, TextAnchor.MiddleCenter);
+            mark.text = "?";
+            Place(mark.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            ask.gameObject.AddComponent<HoverHint>().Words = LM.Get(hint);
+        }
+        RectTransform rule = Child("Rule", card);
+        Fill(rule, ShellColors.Rule);
+        rule.gameObject.AddComponent<LayoutElement>().preferredHeight = 2f;
         return card;
     }
 
@@ -1192,10 +1257,10 @@ public static class ScenarioEditorScreen
         label.text = caption;
         var captionElement = label.gameObject.AddComponent<LayoutElement>();
         captionElement.minWidth = captionElement.preferredWidth = 64f;
-        MakeButton(row, "<", ViewColor, () => step(-1), 15, 26f);
-        Btn value = MakeButton(row, "", ViewColor, () => step(1), 15, 26f);
+        MakeButton(row, "‹", Skin.View, () => step(-1), 15, 26f);
+        Btn value = MakeButton(row, "", Skin.View, () => step(1), 15, 26f);
         value.Button.GetComponent<LayoutElement>().flexibleWidth = 1f;
-        MakeButton(row, ">", ViewColor, () => step(1), 15, 26f);
+        MakeButton(row, "›", Skin.View, () => step(1), 15, 26f);
         return value;
     }
 
@@ -1210,11 +1275,19 @@ public static class ScenarioEditorScreen
         var captionElement = label.gameObject.AddComponent<LayoutElement>();
         captionElement.minWidth = captionElement.preferredWidth = 64f;
         RectTransform box = Child("Input", row);
-        Image back = Fill(box, InputBack, true);
+        ShellPaint back = Frame(box, ShellStyle.Slot, true);
         var element = box.gameObject.AddComponent<LayoutElement>();
         element.minHeight = element.preferredHeight = height;
         element.flexibleWidth = 1f;
-        Text text = Label(box, "Text", 15, TextColor, multi ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft, multi);
+        // 输入框的光标、选区按 Unity 自己的排版算，字不能换成像素字
+        Text text = Child("Text", box).gameObject.AddComponent<Text>();
+        text.font = LocalizedTextManager.current_font;
+        text.fontSize = 15;
+        text.color = TextColor;
+        text.alignment = multi ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
+        text.horizontalOverflow = multi ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
         text.supportRichText = false;
         Place(text.rectTransform, Vector2.zero, Vector2.one, new Vector2(6f, 2f), new Vector2(-6f, -2f));
         InputField input = box.gameObject.AddComponent<InputField>();
@@ -3120,8 +3193,8 @@ public static class ScenarioEditorScreen
         if (ScenarioEditing.Division(ScenarioEditing.Polity(_realmId), _divisionIndex) == null) _divisionIndex = -1;
 
         _title.text = string.Format(LM.Get("scenario_editor_title"), era.Name);
-        _subtitle.text = era.YearText + (era.exact ? "  " + LM.Get("scenario_editor_exact_on").ColorString("#F3C34A") : "") +
-                         (ScenarioEditing.Dirty ? "  " + LM.Get("scenario_editor_unsaved").ColorString("#E9A85B") : "");
+        _subtitle.text = era.YearText + (era.exact ? "  " + LM.Get("scenario_editor_exact_on").ColorString("#E8BC55") : "") +
+                         (ScenarioEditing.Dirty ? "  " + LM.Get("scenario_editor_unsaved").ColorString("#D9934A") : "");
 
         if (_eventIndex >= ScenarioEditing.Events.Count) _eventIndex = ScenarioEditing.Events.Count - 1;
         bool showScenario = _tool is Tool.View or Tool.City;
@@ -3139,15 +3212,14 @@ public static class ScenarioEditorScreen
         _placeCard.gameObject.SetActive(_tool == Tool.City);
         if (_tool == Tool.City)
         {
-            _newCityCultureBtn.Set(CultureService.IsValidCulture(_newCityCulture) ? CultureName(_newCityCulture) : LM.Get("scenario_editor_culture_auto"), ViewColor);
+            _newCityCultureBtn.Set(CultureService.IsValidCulture(_newCityCulture) ? CultureName(_newCityCulture) : LM.Get("scenario_editor_culture_auto"), Skin.View);
             // 种族：没选的随文化(文化也没选就等放下才知道)；选了又和选的文化不配套的，灰字说一声
             bool cultured = CultureService.IsValidCulture(_newCityCulture);
             string autoSpecies = cultured ? WorldMapScenario.SpeciesFor(_newCityCulture) : "";
             _newCitySpeciesBtn.Set(string.IsNullOrEmpty(_newCitySpecies) && !cultured ? LM.Get("scenario_editor_species_auto")
-                : SpeciesText(_newCitySpecies, autoSpecies, false), ViewColor);
+                : SpeciesText(_newCitySpecies, autoSpecies, false), Skin.View);
             SetNote(_newCitySpeciesNote, string.IsNullOrEmpty(_newCitySpecies) || !cultured ? "" : SpeciesNote(_newCitySpecies, autoSpecies, _newCityCulture));
-            _newCityRegionBtn.Set(LM.Get(_newCityOwnRegion ? "scenario_editor_place_region_own" : "scenario_editor_place_region_join"), ViewColor);
-            _placeInfo.text = LM.Get("scenario_editor_place_info");
+            _newCityRegionBtn.Set(LM.Get(_newCityOwnRegion ? "scenario_editor_place_region_own" : "scenario_editor_place_region_join"), Skin.View);
         }
         _realmCard.gameObject.SetActive(showRealm);
         _declineCard.gameObject.SetActive(showRealm && ScenarioEditing.Polity(_realmId) != null);
@@ -3188,7 +3260,7 @@ public static class ScenarioEditorScreen
         for (int i = 0; i < GuideSteps; i++)
         {
             bool done = GuideDone(i);
-            GuideBtns[i].Set((done ? "√ " : "") + LM.Get("scenario_editor_guide_" + i), done ? SaveColor : ViewColor);
+            GuideBtns[i].Set((done ? "✓ " : "") + LM.Get("scenario_editor_guide_" + i), done ? Skin.Primary : Skin.View);
         }
     }
 
@@ -3196,12 +3268,12 @@ public static class ScenarioEditorScreen
     private static void RefreshMode()
     {
         string tool = _tool.ToString().ToLowerInvariant();
-        _modeSelectBtn.Set(null, _mode == Mode.Select ? ActiveColor : ToolColor);
-        _modeWriteBtn.Set(LM.Get("scenario_editor_mode_write_" + tool), _mode == Mode.Write ? ActiveColor : ToolColor);
+        _modeSelectBtn.Set(null, _mode == Mode.Select ? Skin.On : Skin.Tool);
+        _modeWriteBtn.Set(LM.Get("scenario_editor_mode_write_" + tool), _mode == Mode.Write ? Skin.On : Skin.Tool);
         bool share = _tool == Tool.Kingdom;
         if (!share && _mode == Mode.Share) _mode = Mode.Select;
         _modeShareBtn.Button.gameObject.SetActive(share);
-        _modeShareBtn.Set(null, _mode == Mode.Share ? ActiveColor : ToolColor);
+        _modeShareBtn.Set(null, _mode == Mode.Share ? Skin.On : Skin.Tool);
         _modeInfo.text = _mode == Mode.Select ? LM.Get("scenario_editor_mode_select_info") : ModeHint();
     }
 
@@ -3224,9 +3296,9 @@ public static class ScenarioEditorScreen
     private static void RefreshLand()
     {
         string key = BrushKey();
-        _landBrushBtn.Set(BrushText(), ViewColor);
-        _landShapeBtn.Set(ShapeText(), ViewColor);
-        _landModeBtn.Set(LM.Get("scenario_editor_land_mode_" + _landMode.ToString().ToLowerInvariant()), ViewColor);
+        _landBrushBtn.Set(BrushText(), Skin.View);
+        _landShapeBtn.Set(ShapeText(), Skin.View);
+        _landModeBtn.Set(LM.Get("scenario_editor_land_mode_" + _landMode.ToString().ToLowerInvariant()), Skin.View);
         string target = key == null ? LM.Get("scenario_editor_land_no_target") : AreaName(key);
         _landInfo.text = string.Format(LM.Get("scenario_editor_land_info"), target, ScenarioEditing.LandCount(key), ScenarioEditing.LandCells.Count) +
                          "\n" + LM.Get("scenario_editor_land_note_" + _landMode.ToString().ToLowerInvariant()) +
@@ -3234,29 +3306,29 @@ public static class ScenarioEditorScreen
                          (ScenarioEditing.RestoresBase ? "\n" + LM.Get("scenario_editor_land_base_note") : "");
         bool restores = ScenarioEditing.RestoresBase;
         _clearLandBtn.Set(LM.Get(Armed("land") ? "scenario_editor_clear_armed" : restores ? "scenario_editor_clear_land_base" : "scenario_editor_clear_land"),
-            DangerColor, ScenarioEditing.LandEdited);
+            Skin.Danger, ScenarioEditing.LandEdited);
     }
 
     private static void RefreshTerrain()
     {
-        _terrainBrushBtn.Set(BrushText(), ViewColor);
-        _terrainShapeBtn.Set(ShapeText(), ViewColor);
+        _terrainBrushBtn.Set(BrushText(), Skin.View);
+        _terrainShapeBtn.Set(ShapeText(), Skin.View);
         _bucketBtn.Button.gameObject.SetActive(!_developBrush);
-        _bucketBtn.Set(LM.Get(_bucket ? "scenario_editor_bucket_on" : "scenario_editor_bucket_off"), _bucket ? ActiveColor : ToolColor);
-        _developBrushBtn.Set(LM.Get(_developBrush ? "scenario_editor_develop_on" : "scenario_editor_develop_off"), _developBrush ? ActiveColor : ToolColor);
+        _bucketBtn.Set(LM.Get(_bucket ? "scenario_editor_bucket_on" : "scenario_editor_bucket_off"), _bucket ? Skin.On : Skin.Tool);
+        _developBrushBtn.Set(LM.Get(_developBrush ? "scenario_editor_develop_on" : "scenario_editor_develop_off"), _developBrush ? Skin.On : Skin.Tool);
         _developValueBtn.Button.transform.parent.gameObject.SetActive(_developBrush);
-        _developValueBtn.Set(_developValue.ToString(), ViewColor);
+        _developValueBtn.Set(_developValue.ToString(), Skin.View);
         _terrainPalette.gameObject.SetActive(!_developBrush);
         string chosen = TerrainPalette[Mathf.Clamp(_terrainType, 0, TerrainPalette.Length - 1)].type;
-        foreach ((string type, Btn button) in TerrainButtons) button.Set(null, type == chosen ? ActiveColor : ToolColor);
+        foreach ((string type, Btn button) in TerrainButtons) button.Set(null, type == chosen ? Skin.On : Skin.Tool);
         _terrainInfo.text = _developBrush
             ? string.Format(LM.Get("scenario_editor_develop_info"), _developValue, ScenarioEditing.DevelopCells.Count)
             : string.Format(LM.Get("scenario_editor_terrain_info"), ScenarioEditing.TerrainCells.Count);
         _clearTerrainBtn.Button.gameObject.SetActive(!_developBrush);
         _clearDevelopBtn.Button.gameObject.SetActive(_developBrush);
-        _clearTerrainBtn.Set(LM.Get(Armed("terrain") ? "scenario_editor_clear_armed" : "scenario_editor_clear_terrain"), DangerColor,
+        _clearTerrainBtn.Set(LM.Get(Armed("terrain") ? "scenario_editor_clear_armed" : "scenario_editor_clear_terrain"), Skin.Danger,
             ScenarioEditing.TerrainCells.Count > 0);
-        _clearDevelopBtn.Set(LM.Get(Armed("develop") ? "scenario_editor_clear_armed" : "scenario_editor_clear_develop"), DangerColor,
+        _clearDevelopBtn.Set(LM.Get(Armed("develop") ? "scenario_editor_clear_armed" : "scenario_editor_clear_develop"), Skin.Danger,
             ScenarioEditing.DevelopCells.Count > 0);
     }
 
@@ -3265,23 +3337,23 @@ public static class ScenarioEditorScreen
     {
         WorldMapPolity polity = ScenarioEditing.Polity(_realmId);
         _divisionNameInput.interactable = polity != null && _divisionIndex >= 0;
-        _seatModeBtn.Set(LM.Get(_seatMode ? "scenario_editor_seat_mode_on" : "scenario_editor_seat_mode_off"), _seatMode ? ActiveColor : ToolColor,
+        _seatModeBtn.Set(LM.Get(_seatMode ? "scenario_editor_seat_mode_on" : "scenario_editor_seat_mode_off"), _seatMode ? Skin.On : Skin.Tool,
             polity != null);
         if (polity == null)
         {
             _divisionHead.text = LM.Get("scenario_editor_division_pick");
-            _divisionBtn.Set(LM.Get("scenario_editor_none"), ViewColor, false);
+            _divisionBtn.Set(LM.Get("scenario_editor_none"), Skin.View, false);
             SetInput(_divisionNameInput, "");
             _divisionInfo.text = LM.Get("scenario_editor_division_help");
-            _newDivisionBtn.Set(null, ToolColor, false);
-            _deleteDivisionBtn.Set(null, DangerColor, false);
-            _clearSeatsBtn.Set(null, DangerColor, false);
+            _newDivisionBtn.Set(null, Skin.Tool, false);
+            _deleteDivisionBtn.Set(null, Skin.Danger, false);
+            _clearSeatsBtn.Set(null, Skin.Danger, false);
             return;
         }
         List<WorldMapDivision> divisions = ScenarioEditing.Divisions(polity);
         _divisionHead.text = string.Format(LM.Get("scenario_editor_division_head"), polity.Name, divisions.Count) +
-                             (polity.empire ? "" : "\n" + LM.Get("scenario_editor_division_not_empire").ColorString("#E9A85B"));
-        _divisionBtn.Set(ScenarioEditing.DivisionName(polity, _divisionIndex), ViewColor);
+                             (polity.empire ? "" : "\n" + LM.Get("scenario_editor_division_not_empire").ColorString("#D9934A"));
+        _divisionBtn.Set(ScenarioEditing.DivisionName(polity, _divisionIndex), Skin.View);
         SetInput(_divisionNameInput, _divisionIndex >= 0 ? ScenarioEditing.DivisionName(polity, _divisionIndex) : "");
         // 这一块的城：本国开局归它的城里，在这个行政区的(京畿连同都城)
         List<string> names = ScenarioEditing.Cities
@@ -3295,18 +3367,18 @@ public static class ScenarioEditorScreen
                              string.Format(LM.Get("scenario_editor_division_capital_note"),
                                  capital == null ? LM.Get("scenario_editor_none") : ScenarioEditing.CityName(capital)) + "\n" +
                              LM.Get("scenario_editor_division_seat_note");
-        _newDivisionBtn.Set(null, ToolColor);
-        _deleteDivisionBtn.Set(null, DangerColor, _divisionIndex >= 0);
-        _clearSeatsBtn.Set(null, DangerColor, seats > 0);
+        _newDivisionBtn.Set(null, Skin.Tool);
+        _deleteDivisionBtn.Set(null, Skin.Danger, _divisionIndex >= 0);
+        _clearSeatsBtn.Set(null, Skin.Danger, seats > 0);
     }
 
     // 无人区卡：按哪个范围、哪档大小预测，一块地多大，几片几块(各类)，永久中立几片，开发度按哪个时代的表
     private static void RefreshWild()
     {
         _wildInfoVersion = ScenarioWilderness.Version;
-        _wildSizeBtn.Set(SizeText(), ViewColor, ScenarioEditing.Era?.HasSize != true);
+        _wildSizeBtn.Set(SizeText(), Skin.View, ScenarioEditing.Era?.HasSize != true);
         bool ownWild = ScenarioEditing.Era?.own_wilderness == true;
-        _wildOwnBtn.Set(LM.Get(ownWild ? "scenario_editor_wild_own_on" : "scenario_editor_wild_own_follow"), ViewColor);
+        _wildOwnBtn.Set(LM.Get(ownWild ? "scenario_editor_wild_own_on" : "scenario_editor_wild_own_follow"), Skin.View);
         // 按类型编号记(1 山脉 … 6 熔岩，见 WildKind)；多了类型这里跟着放大
         int kindCount = (int)WildKind.Plateau + 1;
         var regions = new int[kindCount];
@@ -3342,17 +3414,17 @@ public static class ScenarioEditorScreen
     private static void RefreshTribe()
     {
         WorldMapTribes tribes = ScenarioEditing.TribesOf(_tribeIndex);
-        _tribeCultureBtn.Set(tribes == null ? LM.Get("scenario_editor_none") : CultureName(tribes.culture), ViewColor, tribes != null);
+        _tribeCultureBtn.Set(tribes == null ? LM.Get("scenario_editor_none") : CultureName(tribes.culture), Skin.View, tribes != null);
         string tribeSpecies = tribes == null ? "" : WorldMapScenario.SpeciesFor(tribes.culture);
-        _tribeSpeciesBtn.Set(tribes == null ? LM.Get("scenario_editor_none") : SpeciesText(tribes.species, tribeSpecies, false), ViewColor, tribes != null);
+        _tribeSpeciesBtn.Set(tribes == null ? LM.Get("scenario_editor_none") : SpeciesText(tribes.species, tribeSpecies, false), Skin.View, tribes != null);
         SetNote(_tribeSpeciesNote, tribes == null || string.IsNullOrEmpty(tribes.species) ? "" : SpeciesNote(tribes.species, tribeSpecies, tribes.culture));
-        _tribeCountBtn.Set(tribes == null ? "" : TribeCount(tribes), ViewColor, tribes != null);
+        _tribeCountBtn.Set(tribes == null ? "" : TribeCount(tribes), Skin.View, tribes != null);
         _tribeInfo.text = tribes == null
             ? string.Format(LM.Get("scenario_editor_tribe_none"), ScenarioEditing.Tribes.Count)
             : string.Format(LM.Get("scenario_editor_tribe_info"), tribes.radius.ToString("0.#"), tribes.at[0].ToString("0.0"),
                 tribes.at[1].ToString("0.0"), ScenarioEditing.Tribes.Count);
         if (ScenarioEditing.Era?.exact == true) _tribeInfo.text += "\n" + LM.Get("scenario_editor_tribe_exact");
-        _deleteTribeBtn.Set(null, DangerColor, tribes != null);
+        _deleteTribeBtn.Set(null, Skin.Danger, tribes != null);
     }
 
     private static string TribeCount(WorldMapTribes tribes) => tribes.count <= 0 ? LM.Get("scenario_editor_tribe_auto") : tribes.count.ToString();
@@ -3360,21 +3432,21 @@ public static class ScenarioEditorScreen
     private static void RefreshScenario(WorldMapEra era)
     {
         bool imported = era.map != null;
-        _mapBtn.Set(LM.Get(imported ? "scenario_editor_map_imported" : "scenario_editor_map_earth"), imported ? ActiveColor : ToolColor);
+        _mapBtn.Set(LM.Get(imported ? "scenario_editor_map_imported" : "scenario_editor_map_earth"), imported ? Skin.On : Skin.Tool);
         _importBox.gameObject.SetActive(imported);
         if (imported)
         {
             bool height = era.map.mode == "height";
-            _importModeBtn.Set(LM.Get(height ? "scenario_editor_import_height" : "scenario_editor_import_color"), ViewColor);
+            _importModeBtn.Set(LM.Get(height ? "scenario_editor_import_height" : "scenario_editor_import_color"), Skin.View);
             _seaInput.transform.parent.gameObject.SetActive(height);
             SetInput(_seaInput, era.map.sea.ToString("0.00"));
             _importInfo.text = _importError != null
-                ? LM.Get(_importError).ColorString("#E9A85B")
+                ? LM.Get(_importError).ColorString("#D9934A")
                 : string.Format(LM.Get("scenario_editor_import_info"), _w, _h);
         }
         _frameBtn.Button.transform.parent.gameObject.SetActive(!imported);
         _scenarioVersion = ScenarioWilderness.Version;
-        _frameBtn.Set(string.IsNullOrEmpty(era.frame) ? LM.Get("scenario_editor_frame_any") : LM.Get("world_map_frame_" + era.frame), ViewColor);
+        _frameBtn.Set(string.IsNullOrEmpty(era.frame) ? LM.Get("scenario_editor_frame_any") : LM.Get("world_map_frame_" + era.frame), Skin.View);
         _frameInfo.text = !imported && string.IsNullOrEmpty(era.frame) && ScenarioWilderness.Frame != null
             ? string.Format(LM.Get("scenario_editor_frame_preview"), LM.Get("world_map_frame_" + ScenarioWilderness.Frame.id)) : "";
         // 地图大小
@@ -3389,11 +3461,11 @@ public static class ScenarioEditorScreen
         bool canExact = ScenarioEditing.CanExact;
         _exactBtn.Button.gameObject.SetActive(canExact);
         _exactInfo.gameObject.SetActive(canExact);
-        _exactBtn.Set(LM.Get(era.exact ? "scenario_editor_exact_on" : "scenario_editor_exact_off"), era.exact ? ActiveColor : ToolColor);
+        _exactBtn.Set(LM.Get(era.exact ? "scenario_editor_exact_on" : "scenario_editor_exact_off"), era.exact ? Skin.On : Skin.Tool);
         _exactInfo.text = LM.Get(era.exact ? "scenario_editor_exact_note_on" : "scenario_editor_exact_note_off");
         _scenarioWildBtn.Set(LM.Get("scenario_editor_wild_own") + "：" + LM.Get(era.own_wilderness ? "scenario_editor_wild_own_on" : "scenario_editor_wild_own_follow"),
-            era.own_wilderness ? ActiveColor : ToolColor);
-        _clearCitiesBtn.Set(LM.Get(Armed("cities") ? "scenario_editor_clear_armed" : "scenario_editor_clear_cities"), DangerColor,
+            era.own_wilderness ? Skin.On : Skin.Tool);
+        _clearCitiesBtn.Set(LM.Get(Armed("cities") ? "scenario_editor_clear_armed" : "scenario_editor_clear_cities"), Skin.Danger,
             ScenarioEditing.Cities.Count > 0);
         SetInput(_nameInput, era.Name);
         SetInput(_yearInput, era.year.ToString());
@@ -3420,25 +3492,25 @@ public static class ScenarioEditorScreen
             : "";
         // 城在无人区里：只留城心那块(见 ScenarioWilderness)
         WildKind wild = ScenarioWilderness.KindNear(city.lon, city.lat);
-        string wildLine = wild == WildKind.None ? "" : "\n" + string.Format(LM.Get("scenario_editor_city_in_wild"), KindName(wild)).ColorString("#E9A85B");
+        string wildLine = wild == WildKind.None ? "" : "\n" + string.Format(LM.Get("scenario_editor_city_in_wild"), KindName(wild)).ColorString("#D9934A");
         _cityInfo.text = string.Format(LM.Get("scenario_editor_city_info"), region?.TitleName ?? city.region,
             owner == null ? LM.Get("scenario_editor_independent") : owner.Name + (capital ? LM.Get("scenario_editor_is_capital") : ""),
             string.Format("{0:0.0}, {1:0.0}", city.lon, city.lat)) + shares + wildLine +
-            (ScenarioWilderness.PlaceProblem(city) is string problem ? "\n" + LM.Get(problem).ColorString("#E9A85B") : "");
-        _cityCultureBtn.Set(CultureName(ScenarioEditing.CityCulture(city.id)), ViewColor);
-        _rankBtn.Set(LM.Get("scenario_editor_rank_" + Mathf.Clamp(ScenarioEditing.RankOf(city), 1, 3)), ToolColor);
+            (ScenarioWilderness.PlaceProblem(city) is string problem ? "\n" + LM.Get(problem).ColorString("#D9934A") : "");
+        _cityCultureBtn.Set(CultureName(ScenarioEditing.CityCulture(city.id)), Skin.View);
+        _rankBtn.Set(LM.Get("scenario_editor_rank_" + Mathf.Clamp(ScenarioEditing.RankOf(city), 1, 3)), Skin.Tool);
         // 写明立给谁：选中的国家可能不是这座城所在的国
         _capitalBtn.Set(realm == null ? LM.Get("scenario_editor_set_capital") : string.Format(LM.Get("scenario_editor_set_capital_of"),
-            realm.Name.Length > 5 ? realm.Name.Substring(0, 5) + "…" : realm.Name), ToolColor, realm != null && realm.capital != city.id);
-        _foundBtn.Set(null, ToolColor, !capital);
-        _deleteCityBtn.Set(null, DangerColor);
+            realm.Name.Length > 5 ? realm.Name.Substring(0, 5) + "…" : realm.Name), Skin.Tool, realm != null && realm.capital != city.id);
+        _foundBtn.Set(null, Skin.Tool, !capital);
+        _deleteCityBtn.Set(null, Skin.Danger);
     }
 
     private static void RefreshRealm()
     {
         WorldMapPolity realm = ScenarioEditing.Polity(_realmId);
         List<WorldMapPolity> polities = ScenarioEditing.Era.polities;
-        _realmPickBtn.Set(realm?.Name ?? LM.Get("scenario_editor_none"), ViewColor, polities.Count > 0);
+        _realmPickBtn.Set(realm?.Name ?? LM.Get("scenario_editor_none"), Skin.View, polities.Count > 0);
         _realmNameInput.interactable = _famInput.interactable = _givInput.interactable = _ageInput.interactable = realm != null;
         WorldMapCity picked = ScenarioEditing.City(_cityId);
         if (realm == null)
@@ -3447,19 +3519,19 @@ public static class ScenarioEditorScreen
             SetInput(_famInput, "");
             SetInput(_givInput, "");
             SetInput(_ageInput, "");
-            _cultureBtn.Set(LM.Get("scenario_editor_none"), ViewColor, false);
-            _realmSpeciesBtn.Set(LM.Get("scenario_editor_none"), ViewColor, false);
+            _cultureBtn.Set(LM.Get("scenario_editor_none"), Skin.View, false);
+            _realmSpeciesBtn.Set(LM.Get("scenario_editor_none"), Skin.View, false);
             SetNote(_realmSpeciesNote, "");
-            _empireBtn.Set(LM.Get("scenario_editor_empire_off"), ToolColor, false);
+            _empireBtn.Set(LM.Get("scenario_editor_empire_off"), Skin.Tool, false);
             _realmInfo.text = LM.Get(polities.Count > 0 ? "scenario_editor_realm_pick_hint" : "scenario_editor_realm_none");
-            _claimBtn.Set(LM.Get("scenario_editor_claim_add"), ToolColor, false);
-            _deleteRealmBtn.Set(null, DangerColor, false);
+            _claimBtn.Set(LM.Get("scenario_editor_claim_add"), Skin.Tool, false);
+            _deleteRealmBtn.Set(null, Skin.Danger, false);
             return;
         }
         SetInput(_realmNameInput, realm.Name);
-        _cultureBtn.Set(CultureName(realm.culture), ViewColor);
+        _cultureBtn.Set(CultureName(realm.culture), Skin.View);
         RefreshRealmSpecies(realm);
-        _empireBtn.Set(LM.Get(realm.empire ? "scenario_editor_empire_on" : "scenario_editor_empire_off"), realm.empire ? ActiveColor : ToolColor);
+        _empireBtn.Set(LM.Get(realm.empire ? "scenario_editor_empire_on" : "scenario_editor_empire_off"), realm.empire ? Skin.On : Skin.Tool);
         SetInput(_famInput, realm.ruler?.fam == null ? "" : WorldMapData.PickParts(realm.ruler.fam));
         SetInput(_givInput, realm.ruler?.giv == null ? "" : WorldMapData.PickParts(realm.ruler.giv));
         SetInput(_ageInput, realm.ruler != null && realm.ruler.age > 0 ? realm.ruler.age.ToString() : "");
@@ -3467,11 +3539,11 @@ public static class ScenarioEditorScreen
         string claims = string.Join(LM.Get("list_separator"), (realm.regions ?? new List<string>()).Take(8).Select(id => ScenarioEditing.Region(id)?.TitleName ?? id));
         _realmInfo.text = string.Format(LM.Get("scenario_editor_realm_info"),
                               seat == null ? LM.Get("scenario_editor_none") : ScenarioEditing.CityName(seat), ScenarioEditing.CityCount(realm)) +
-                          (seat == null ? "\n" + LM.Get("scenario_editor_realm_no_capital").ColorString("#E9A85B") : "") +
+                          (seat == null ? "\n" + LM.Get("scenario_editor_realm_no_capital").ColorString("#D9934A") : "") +
                           (realm.regions is { Count: > 0 } ? "\n" + string.Format(LM.Get("scenario_editor_realm_claims"), claims) : "");
         bool claimed = picked != null && realm.regions?.Contains(picked.region) == true;
-        _claimBtn.Set(LM.Get(claimed ? "scenario_editor_claim_remove" : "scenario_editor_claim_add"), claimed ? ActiveColor : ToolColor, picked != null);
-        _deleteRealmBtn.Set(null, DangerColor);
+        _claimBtn.Set(LM.Get(claimed ? "scenario_editor_claim_remove" : "scenario_editor_claim_add"), claimed ? Skin.On : Skin.Tool, picked != null);
+        _deleteRealmBtn.Set(null, Skin.Danger);
     }
 
     // 国祚与积弊卡：写了的照写的显示，空着的框里灰字是开局会给的默认值；不称帝的国家不生效，框灰掉(写了的照样显示，可清回默认)
@@ -3488,7 +3560,7 @@ public static class ScenarioEditorScreen
                 ScenarioEditing.DeclineFormat(key, ScenarioEditing.DeclineDefault(realm, key))) : "";
         }
         _declineInfo.text = LM.Get(on ? "scenario_editor_decline_hint" : "scenario_editor_decline_off");
-        _declineClearBtn.Set(null, ToolColor, realm?.decline is { Count: > 0 });
+        _declineClearBtn.Set(null, Skin.Tool, realm?.decline is { Count: > 0 });
     }
 
     private static string DeclineCaption(string key) => key switch
@@ -3502,49 +3574,49 @@ public static class ScenarioEditorScreen
     {
         WorldMapRegion region = ScenarioEditing.Region(_regionId);
         WorldMapCity city = ScenarioEditing.City(_cityId);
-        _regionPickBtn.Set(region?.TitleName ?? LM.Get("scenario_editor_none"), ViewColor, ScenarioEditing.Regions.Count > 0);
+        _regionPickBtn.Set(region?.TitleName ?? LM.Get("scenario_editor_none"), Skin.View, ScenarioEditing.Regions.Count > 0);
         _regionNameInput.interactable = _regionTitleInput.interactable = region != null;
         if (region == null)
         {
             SetInput(_regionNameInput, "");
             SetInput(_regionTitleInput, "");
-            _regionCultureBtn.Set(LM.Get("scenario_editor_none"), ViewColor, false);
+            _regionCultureBtn.Set(LM.Get("scenario_editor_none"), Skin.View, false);
             _regionInfo.text = LM.Get("scenario_editor_region_none");
-            _regionCapitalBtn.Set(null, ToolColor, false);
-            _newRegionBtn.Set(null, ToolColor, city != null);
-            _deleteRegionBtn.Set(null, DangerColor, false);
+            _regionCapitalBtn.Set(null, Skin.Tool, false);
+            _newRegionBtn.Set(null, Skin.Tool, city != null);
+            _deleteRegionBtn.Set(null, Skin.Danger, false);
             return;
         }
         SetInput(_regionNameInput, region.Name);
         SetInput(_regionTitleInput, region.TitleName);
-        _regionCultureBtn.Set(CultureName(ScenarioEditing.RegionCulture(region)), ViewColor);
+        _regionCultureBtn.Set(CultureName(ScenarioEditing.RegionCulture(region)), Skin.View);
         WorldMapCore core = ScenarioEditing.CoreOfRegion(region.id);
         WorldMapPolity named = ScenarioEditing.RegionNamedAfter(region, out List<WorldMapPolity> others);
         _regionInfo.text = string.Format(LM.Get("scenario_editor_region_info"), ScenarioEditing.RegionCapitalName(region),
                                ScenarioEditing.RegionCityCount(region.id), core?.Name ?? LM.Get("scenario_editor_none")) +
-                           (named != null ? "\n" + string.Format(LM.Get("scenario_editor_region_named_after"), named.Name).ColorString("#E9A85B") : "") +
+                           (named != null ? "\n" + string.Format(LM.Get("scenario_editor_region_named_after"), named.Name).ColorString("#D9934A") : "") +
                            (others.Count > 0 ? "\n" + string.Format(LM.Get("scenario_editor_region_own_titles"),
-                               string.Join(LM.Get("list_separator"), others.Select(item => item.Name))).ColorString("#E9A85B") : "");
-        _regionCapitalBtn.Set(null, ToolColor, city != null && city.region == region.id && region.capital != city.id);
-        _newRegionBtn.Set(null, ToolColor, city != null);
-        _deleteRegionBtn.Set(null, DangerColor, ScenarioEditing.Cities.All(item => item.region != region.id));
+                               string.Join(LM.Get("list_separator"), others.Select(item => item.Name))).ColorString("#D9934A") : "");
+        _regionCapitalBtn.Set(null, Skin.Tool, city != null && city.region == region.id && region.capital != city.id);
+        _newRegionBtn.Set(null, Skin.Tool, city != null);
+        _deleteRegionBtn.Set(null, Skin.Danger, ScenarioEditing.Cities.All(item => item.region != region.id));
     }
 
     private static void RefreshCore()
     {
         WorldMapCore core = ScenarioEditing.Core(_coreId);
         WorldMapCity city = ScenarioEditing.City(_cityId);
-        _corePickBtn.Set(core?.Name ?? LM.Get("scenario_editor_none"), ViewColor, ScenarioEditing.Cores.Count > 0);
+        _corePickBtn.Set(core?.Name ?? LM.Get("scenario_editor_none"), Skin.View, ScenarioEditing.Cores.Count > 0);
         _coreNameInput.interactable = core != null;
         if (core == null)
         {
             SetInput(_coreNameInput, "");
             _coreInfo.text = LM.Get("scenario_editor_core_none");
-            _coreCapitalBtn.Set(null, ToolColor, false);
-            _newCoreBtn.Set(null, ToolColor, _regionId != null);
-            _leaveCoreBtn.Set(null, ToolColor, false);
-            _deleteCoreBtn.Set(null, DangerColor, false);
-            _tianxiaBtn.Set(ScenarioEditing.TianxiaName(""), ViewColor, false);
+            _coreCapitalBtn.Set(null, Skin.Tool, false);
+            _newCoreBtn.Set(null, Skin.Tool, _regionId != null);
+            _leaveCoreBtn.Set(null, Skin.Tool, false);
+            _deleteCoreBtn.Set(null, Skin.Danger, false);
+            _tianxiaBtn.Set(ScenarioEditing.TianxiaName(""), Skin.View, false);
             SetInput(_tianxiaNameInput, "");
             _tianxiaNameInput.interactable = false;
             return;
@@ -3553,11 +3625,11 @@ public static class ScenarioEditorScreen
         _coreInfo.text = string.Format(LM.Get("scenario_editor_core_info"), ScenarioEditing.CoreCapitalName(core), core.regions?.Count ?? 0,
             string.Join(LM.Get("list_separator"), (core.regions ?? new List<string>()).Take(8)
                 .Select(id => ScenarioEditing.Region(id)?.TitleName ?? id)));
-        _coreCapitalBtn.Set(null, ToolColor, city != null && core.regions?.Contains(city.region) == true && core.capital != city.id);
-        _newCoreBtn.Set(null, ToolColor, _regionId != null);
-        _leaveCoreBtn.Set(null, ToolColor, _regionId != null && core.regions?.Contains(_regionId) == true);
-        _deleteCoreBtn.Set(null, DangerColor);
-        _tianxiaBtn.Set(ScenarioEditing.TianxiaName(core.group), ViewColor, true);
+        _coreCapitalBtn.Set(null, Skin.Tool, city != null && core.regions?.Contains(city.region) == true && core.capital != city.id);
+        _newCoreBtn.Set(null, Skin.Tool, _regionId != null);
+        _leaveCoreBtn.Set(null, Skin.Tool, _regionId != null && core.regions?.Contains(_regionId) == true);
+        _deleteCoreBtn.Set(null, Skin.Danger);
+        _tianxiaBtn.Set(ScenarioEditing.TianxiaName(core.group), Skin.View, true);
         SetInput(_tianxiaNameInput, string.IsNullOrEmpty(core.group) ? "" : ScenarioEditing.TianxiaName(core.group));
         _tianxiaNameInput.interactable = !string.IsNullOrEmpty(core.group);
     }
@@ -3565,9 +3637,9 @@ public static class ScenarioEditorScreen
     private static void RefreshRelation()
     {
         string kind = ScenarioEditing.RelationKinds[_kind];
-        _kindBtn.Set(ScenarioEditing.KindName(kind), ViewColor);
+        _kindBtn.Set(ScenarioEditing.KindName(kind), Skin.View);
         _goalRow.gameObject.SetActive(kind == "war");
-        _goalBtn.Set(ScenarioEditing.GoalName(ScenarioEditing.WarGoals[_goal]), ViewColor);
+        _goalBtn.Set(ScenarioEditing.GoalName(ScenarioEditing.WarGoals[_goal]), Skin.View);
         WorldMapPolity from = ScenarioEditing.Polity(_relationFrom);
         if (from == null)
         {
@@ -3585,12 +3657,12 @@ public static class ScenarioEditorScreen
     {
         List<WorldMapWall> walls = ScenarioEditing.Walls;
         WorldMapWall wall = _wallIndex >= 0 && _wallIndex < walls.Count ? walls[_wallIndex] : null;
-        _wallBtn.Set(wall == null ? LM.Get("scenario_editor_none") : ScenarioEditing.WallName(wall), ViewColor, walls.Count > 0);
+        _wallBtn.Set(wall == null ? LM.Get("scenario_editor_none") : ScenarioEditing.WallName(wall), Skin.View, walls.Count > 0);
         SetInput(_wallNameInput, wall == null ? "" : ScenarioEditing.WallName(wall));
         _wallNameInput.interactable = wall != null;
         _wallInfo.text = string.Format(LM.Get("scenario_editor_wall_info"), walls.Count, wall?.pts?.Count ?? 0) + "\n" +
                          LM.Get(wall == null ? "scenario_editor_wall_start" : "scenario_editor_wall_continue") +
-                         (wall != null && (wall.pts?.Count ?? 0) < 2 ? "\n" + LM.Get("scenario_editor_wall_short").ColorString("#E9A85B") : "") + "\n" +
+                         (wall != null && (wall.pts?.Count ?? 0) < 2 ? "\n" + LM.Get("scenario_editor_wall_short").ColorString("#D9934A") : "") + "\n" +
                          LM.Get("scenario_editor_wall_note");
     }
 
@@ -3606,7 +3678,7 @@ public static class ScenarioEditorScreen
     {
         List<WorldMapEvent> events = ScenarioEditing.Events;
         WorldMapEvent item = ScenarioEditing.Event(_eventIndex);
-        _eventBtn.Set(item == null ? LM.Get("scenario_editor_none") : item.name, ViewColor, events.Count > 0);
+        _eventBtn.Set(item == null ? LM.Get("scenario_editor_none") : item.name, Skin.View, events.Count > 0);
         // 内容没变不重搭；鼠标按着或刚松开也先不搭：按着的按钮一拆，这一下点击就白点了(打完字直接点别的按钮时最常见)
         string signature = item == null ? "" : Newtonsoft.Json.JsonConvert.SerializeObject(item) + "|" + _eventIndex + "|" + _pickSlot + "|" + _pickStep + "|" + _pickEffect +
                                                 "|" + ScenarioEditing.EventProblems(item);
@@ -3628,12 +3700,12 @@ public static class ScenarioEditorScreen
         int problems = ScenarioEditing.EventProblems(item);
         if (problems > 0)
             Label(_eventBody, "Problems", 14, TextColor, TextAnchor.UpperLeft, true).text =
-                string.Format(LM.Get("scenario_editor_event_problems"), problems).ColorString("#E9A85B");
+                string.Format(LM.Get("scenario_editor_event_problems"), problems).ColorString("#D9934A");
         SetInput(Field(_eventBody, LM.Get("scenario_editor_name"), text => ScenarioEditing.RenameEvent(index, text)), item.name);
         SetInput(Field(_eventBody, LM.Get("scenario_editor_event_text"), text => ScenarioEditing.SetEventText(index, text), 52f, true), item.text);
         SetInput(Field(_eventBody, LM.Get("scenario_editor_event_after"), text => ScenarioEditing.SetEventAfter(index, text)), item.after.ToString());
         MakeButton(_eventBody, LM.Get(item.repeat ? "scenario_editor_event_repeat" : "scenario_editor_event_once"),
-            item.repeat ? ActiveColor : ToolColor, () => ScenarioEditing.ToggleEventRepeat(index));
+            item.repeat ? Skin.On : Skin.Tool, () => ScenarioEditing.ToggleEventRepeat(index));
         StepList(item.when, false, index);
         StepList(item.then, true, index);
     }
@@ -3641,7 +3713,7 @@ public static class ScenarioEditorScreen
     // 条件或结果：标题、一条条(种类前后换、删；要填的各项)、加一条
     private static void StepList(List<WorldMapEventStep> steps, bool effect, int index)
     {
-        Label(_eventBody, "Head", 15, HeadColor, TextAnchor.MiddleLeft).text =
+        Label(_eventBody, "Head", 15, TitleColor, TextAnchor.MiddleLeft).text =
             LM.Get(effect ? "scenario_editor_event_then" : "scenario_editor_event_when");
         for (int j = 0; j < steps.Count; j++)
         {
@@ -3649,19 +3721,19 @@ public static class ScenarioEditorScreen
             int at = j;
             RectTransform head = Child("Step", _eventBody);
             Row(head, 6f, new RectOffset(0, 0, 0, 0));
-            MakeButton(head, "<", ViewColor, () => ScenarioEditing.CycleStepKind(index, effect, at, -1), 15, 26f);
-            Btn kind = MakeButton(head, LM.Get((effect ? "scenario_event_do_" : "scenario_event_if_") + step.kind), ToolColor,
+            MakeButton(head, "‹", Skin.View, () => ScenarioEditing.CycleStepKind(index, effect, at, -1), 15, 26f);
+            Btn kind = MakeButton(head, LM.Get((effect ? "scenario_event_do_" : "scenario_event_if_") + step.kind), Skin.Tool,
                 () => ScenarioEditing.CycleStepKind(index, effect, at, 1), 14, 26f);
             kind.Button.GetComponent<LayoutElement>().flexibleWidth = 1f;
-            MakeButton(head, ">", ViewColor, () => ScenarioEditing.CycleStepKind(index, effect, at, 1), 15, 26f);
-            MakeButton(head, "×", DangerColor, () =>
+            MakeButton(head, "›", Skin.View, () => ScenarioEditing.CycleStepKind(index, effect, at, 1), 15, 26f);
+            MakeButton(head, "×", Skin.Danger, () =>
             {
                 ScenarioEditing.RemoveStep(index, effect, at);
                 _pickSlot = null;
             }, 15, 26f);
             foreach (string slot in ScenarioEditing.SlotsOf(step, effect)) SlotLine(step, effect, index, at, slot);
         }
-        MakeButton(_eventBody, LM.Get(effect ? "scenario_editor_event_add_then" : "scenario_editor_event_add_when"), SaveColor,
+        MakeButton(_eventBody, LM.Get(effect ? "scenario_editor_event_add_then" : "scenario_editor_event_add_when"), Skin.Primary,
             () => ScenarioEditing.AddStep(index, effect));
     }
 
@@ -3685,7 +3757,7 @@ public static class ScenarioEditorScreen
                 string value = slot switch { "a" => step.a, "b" => step.b, "city" => step.city, _ => step.region };
                 bool picking = _pickSlot == slot && _pickStep == at && _pickEffect == effect;
                 Btn pick = MakeButton(line, picking ? LM.Get("scenario_editor_event_picking") : SlotText(slot, value),
-                    picking ? ActiveColor : ViewColor, () =>
+                    picking ? Skin.On : Skin.View, () =>
                     {
                         _pickSlot = slot;
                         _pickStep = at;
@@ -3706,20 +3778,20 @@ public static class ScenarioEditorScreen
                 // 人物只认剧本写了名字的：填错当场说，别等开局才发现事件没做成
                 List<string> unknown = ScenarioEditing.UnknownPeople(step.person);
                 Label(_eventBody, "Note", 13, DimText, TextAnchor.UpperLeft, true).text = unknown.Count > 0
-                    ? string.Format(LM.Get("scenario_editor_event_person_unknown"), string.Join(LM.Get("list_separator"), unknown)).ColorString("#E9A85B")
+                    ? string.Format(LM.Get("scenario_editor_event_person_unknown"), string.Join(LM.Get("list_separator"), unknown)).ColorString("#D9934A")
                     : LM.Get("scenario_editor_event_person_note");
                 break;
             case "relation":
                 Cycler(_eventBody, caption, delta => ScenarioEditing.CycleStepRelation(index, at, delta))
-                    .Set(ScenarioEditing.KindName(step.relation), ViewColor);
+                    .Set(ScenarioEditing.KindName(step.relation), Skin.View);
                 break;
             case "goal":
                 Cycler(_eventBody, caption, delta => ScenarioEditing.CycleStepGoal(index, at, delta))
-                    .Set(ScenarioEditing.GoalName(string.IsNullOrEmpty(step.goal) ? ScenarioEditing.WarGoals[0] : step.goal), ViewColor);
+                    .Set(ScenarioEditing.GoalName(string.IsNullOrEmpty(step.goal) ? ScenarioEditing.WarGoals[0] : step.goal), Skin.View);
                 break;
             case "culture":
                 Cycler(_eventBody, caption, delta => ScenarioEditing.CycleStepCulture(index, at, delta))
-                    .Set(string.IsNullOrEmpty(step.culture) ? LM.Get("scenario_editor_none") : CultureName(step.culture), ViewColor);
+                    .Set(string.IsNullOrEmpty(step.culture) ? LM.Get("scenario_editor_none") : CultureName(step.culture), Skin.View);
                 break;
         }
     }
@@ -3768,7 +3840,7 @@ public static class ScenarioEditorScreen
     {
         string own = ScenarioEditing.OwnSpecies(city);
         string auto = ScenarioEditing.AutoCitySpecies(city, out bool fromRealm);
-        _citySpeciesBtn.Set(SpeciesText(own, auto, fromRealm), ViewColor);
+        _citySpeciesBtn.Set(SpeciesText(own, auto, fromRealm), Skin.View);
         string culture = ScenarioEditing.RegionCulture(ScenarioEditing.Region(city.region));
         var lines = new List<string>();
         // 随国家单设的也提示不配套；随文化的本来就配套
@@ -3785,7 +3857,7 @@ public static class ScenarioEditorScreen
     private static void RefreshRealmSpecies(WorldMapPolity realm)
     {
         string auto = ScenarioEditing.AutoRealmSpecies(realm);
-        _realmSpeciesBtn.Set(SpeciesText(realm.species, auto, false), ViewColor);
+        _realmSpeciesBtn.Set(SpeciesText(realm.species, auto, false), Skin.View);
         SetNote(_realmSpeciesNote, SpeciesNote(realm.species, auto, realm.culture));
     }
 
@@ -3808,13 +3880,13 @@ public static class ScenarioEditorScreen
     private static void RefreshButtons()
     {
         if (_closeBtn == null) return;
-        foreach ((Tool tool, Btn button) in ToolButtons) button.Set(null, _tool == tool ? ActiveColor : ToolColor);
-        foreach ((Layer layer, Btn button) in LayerButtons) button.Set(null, _layer == layer ? ActiveColor : ViewColor);
-        _undoBtn.Set(null, ViewColor, ScenarioEditing.CanUndo);
-        _styleBtn.Set(LM.Get(_smoothFill ? "scenario_editor_style_smooth" : "scenario_editor_style_square"), ViewColor);
-        _saveBtn.Set(null, ScenarioEditing.Dirty ? ActiveColor : SaveColor);
+        foreach ((Tool tool, Btn button) in ToolButtons) button.Set(null, _tool == tool ? Skin.On : Skin.Tool);
+        foreach ((Layer layer, Btn button) in LayerButtons) button.Set(null, _layer == layer ? Skin.On : Skin.View);
+        _undoBtn.Set(null, Skin.Tool, ScenarioEditing.CanUndo);
+        _styleBtn.Set(LM.Get(_smoothFill ? "scenario_editor_style_smooth" : "scenario_editor_style_square"), Skin.View);
+        _saveBtn.Set(null, ScenarioEditing.Dirty ? Skin.On : Skin.Primary);
         bool armed = _closeArmedAt > 0f && Time.unscaledTime - _closeArmedAt <= ConfirmSeconds;
-        _closeBtn.Set(LM.Get(armed ? "scenario_editor_close_armed" : "scenario_editor_close"), armed ? DangerColor : ViewColor);
+        _closeBtn.Set(LM.Get(armed ? "scenario_editor_close_armed" : "scenario_editor_close"), armed ? Skin.Danger : Skin.View);
     }
 
     private static void UpdateTip()
@@ -3826,7 +3898,7 @@ public static class ScenarioEditorScreen
             // 拖着城：落在这里会不会在无人区里
             WildKind kind = ScenarioWilderness.KindNear(TexelToLon(_hoverTexel.x), TexelToLat(_hoverTexel.y));
             text = ScenarioEditing.CityName(moving) + (kind == WildKind.None ? ""
-                : "  " + string.Format(LM.Get("scenario_editor_city_in_wild_short"), KindName(kind)).ColorString("#E9A85B"));
+                : "  " + string.Format(LM.Get("scenario_editor_city_in_wild_short"), KindName(kind)).ColorString("#D9934A"));
         }
         else if (city != null)
         {
@@ -3836,9 +3908,9 @@ public static class ScenarioEditorScreen
             WildKind kind = ScenarioWilderness.KindNear(city.lon, city.lat);
             string wild = kind == WildKind.None ? "" : "  " + string.Format(LM.Get("scenario_editor_city_in_wild_short"), KindName(kind));
             text = ScenarioEditing.CityName(city) + "  " +
-                   (owner == null ? LM.Get("scenario_editor_independent") : owner.Name).ColorString("#7FD8EA") + area.ColorString("#F3C34A") +
-                   wild.ColorString("#E9A85B") +
-                   (ScenarioWilderness.PlaceProblem(city) is string problem ? "\n" + LM.Get(problem).ColorString("#E9A85B") : "");
+                   (owner == null ? LM.Get("scenario_editor_independent") : owner.Name).ColorString("#8FB8BC") + area.ColorString("#E8BC55") +
+                   wild.ColorString("#D9934A") +
+                   (ScenarioWilderness.PlaceProblem(city) is string problem ? "\n" + LM.Get(problem).ColorString("#D9934A") : "");
         }
         else if (_hoverPass >= 0 && _hoverPass < ScenarioEditing.Passes.Count) text = ScenarioEditing.Passes[_hoverPass].Name;
         else if (ScenarioEditing.TribesOf(_hoverTribe) is WorldMapTribes tribes)
@@ -3848,15 +3920,21 @@ public static class ScenarioEditorScreen
             int zone = ScenarioWilderness.ZoneAt(TexelToLon(_hoverTexel.x), TexelToLat(_hoverTexel.y));
             text = WildTip(zone) ?? ZoneTip(zone);
         }
+        if (_hint != null) text = _hint;
         if (text == null || _dragButton >= 0)
         {
             if (_tip.gameObject.activeSelf) _tip.gameObject.SetActive(false);
             return;
         }
+        // 右栏上的细说写长了折行、往左上摆，别伸出屏外
+        bool wide = _hint != null;
+        _tipText.horizontalOverflow = wide ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        _tipWidth.preferredWidth = wide ? 360f : -1f;
+        _tip.pivot = new Vector2(wide ? 1f : 0f, 1f);
         _tipText.text = text;
         if (!_tip.gameObject.activeSelf) _tip.gameObject.SetActive(true);
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, Input.mousePosition, null, out Vector2 local))
-            _tip.anchoredPosition = local + new Vector2(16f, -12f);
+            _tip.anchoredPosition = local + new Vector2(wide ? -16f : 16f, -12f);
     }
 
     // 悬停一块地：开局归哪座城、哪国(刷的注明)；补小国、没人领的也说一声
@@ -3882,7 +3960,7 @@ public static class ScenarioEditorScreen
         string head = string.Format(LM.Get("scenario_editor_wild_tip_head"), KindName(kind), ScenarioWilderness.Pieces[region].Zones.Count);
         float dev = ScenarioWilderness.DevOf(zone);
         if (dev >= 0f) head += "  " + string.Format(LM.Get("scenario_editor_wild_tip_dev"), dev.ToString("0"));
-        var lines = new List<string> { head.ColorString("#F3C34A") };
+        var lines = new List<string> { head.ColorString("#E8BC55") };
         ScenarioWilderness.Source source = ScenarioWilderness.SourceOf(zone);
         string title = ScenarioWilderness.TitleOf(zone);
         if (title != null)

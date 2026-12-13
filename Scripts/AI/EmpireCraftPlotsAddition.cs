@@ -365,7 +365,7 @@ namespace EmpireCraft.Scripts.AI
             });
             // 封建外交四项：上下文版定义的样板(2026-12-02 谋划框架，见 DecisionSystem.Schemes.cs)。只读发起人的国：
             // 条件结果收 SchemeContext，ctx.RulesRealm 即以前的 actor.kingdom.king == actor，ctx.Realm 即 actor.kingdom；
-            // 目标照以前每回现找(找到的记进 ctx.TargetKingdom，谋划数据与牌子上看得到)
+            // 目标记进 ctx.TargetKingdom，还合适就一直是它，不合适再另找(亲自发起的可以点，见 SchemeDef.Aims)
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
                 id = "feudal_offer_vassalage",
@@ -376,11 +376,10 @@ namespace EmpireCraft.Scripts.AI
                 progress_needed = 15f
             }), new SchemeDef
             {
-                Possible = ctx => ctx.RulesRealm &&
-                    (ctx.TargetKingdom = FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm)) != null,
-                Continue = ctx => ctx.RulesRealm && FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm) != null,
-                Execute = ctx => ctx.RulesRealm &&
-                    FeudalVassalService.Bind(ctx.Realm, FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm))
+                Aims = ctx => World.world.kingdoms.list.Where(k => FeudalVassalService.WouldSubmit(ctx.Realm, k)),
+                Possible = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.WouldSubmit(ctx.Realm, k), () => FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm)) != null,
+                Continue = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.WouldSubmit(ctx.Realm, k), () => FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm)) != null,
+                Execute = ctx => ctx.RulesRealm && FeudalVassalService.Bind(ctx.Realm, ctx.Aimed(k => FeudalVassalService.WouldSubmit(ctx.Realm, k), () => FeudalVassalService.FindPeacefulSubmissionTarget(ctx.Realm)))
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -392,10 +391,10 @@ namespace EmpireCraft.Scripts.AI
                 progress_needed = 10f
             }), new SchemeDef
             {
-                Possible = ctx => ctx.RulesRealm && (ctx.TargetKingdom = FeudalVassalService.FindControlTarget(ctx.Realm)) != null,
-                Continue = ctx => ctx.RulesRealm && FeudalVassalService.FindControlTarget(ctx.Realm) != null,
-                Execute = ctx => ctx.RulesRealm &&
-                    FeudalVassalService.IncreaseControl(ctx.Realm, FeudalVassalService.FindControlTarget(ctx.Realm))
+                Aims = ctx => FeudalVassalService.GetDirectVassals(ctx.Realm).Where(k => FeudalVassalService.CanIncreaseControl(ctx.Realm, k)),
+                Possible = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.CanIncreaseControl(ctx.Realm, k), () => FeudalVassalService.FindControlTarget(ctx.Realm)) != null,
+                Continue = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.CanIncreaseControl(ctx.Realm, k), () => FeudalVassalService.FindControlTarget(ctx.Realm)) != null,
+                Execute = ctx => ctx.RulesRealm && FeudalVassalService.IncreaseControl(ctx.Realm, ctx.Aimed(k => FeudalVassalService.CanIncreaseControl(ctx.Realm, k), () => FeudalVassalService.FindControlTarget(ctx.Realm)))
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -407,10 +406,10 @@ namespace EmpireCraft.Scripts.AI
                 progress_needed = 25f
             }), new SchemeDef
             {
-                Possible = ctx => ctx.RulesRealm && (ctx.TargetKingdom = FeudalVassalService.FindAnnexTarget(ctx.Realm)) != null,
-                Continue = ctx => ctx.RulesRealm && FeudalVassalService.FindAnnexTarget(ctx.Realm) != null,
-                Execute = ctx => ctx.RulesRealm &&
-                    FeudalVassalService.Annex(ctx.Realm, FeudalVassalService.FindAnnexTarget(ctx.Realm))
+                Aims = ctx => FeudalVassalService.GetDirectVassals(ctx.Realm).Where(k => FeudalVassalService.CanAnnex(ctx.Realm, k)),
+                Possible = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.CanAnnex(ctx.Realm, k), () => FeudalVassalService.FindAnnexTarget(ctx.Realm)) != null,
+                Continue = ctx => ctx.RulesRealm && ctx.Aimed(k => FeudalVassalService.CanAnnex(ctx.Realm, k), () => FeudalVassalService.FindAnnexTarget(ctx.Realm)) != null,
+                Execute = ctx => ctx.RulesRealm && FeudalVassalService.Annex(ctx.Realm, ctx.Aimed(k => FeudalVassalService.CanAnnex(ctx.Realm, k), () => FeudalVassalService.FindAnnexTarget(ctx.Realm)))
             });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
@@ -809,12 +808,15 @@ namespace EmpireCraft.Scripts.AI
             {
                 // 派系首领(纯净地图下可以没有实体)
                 Roles = SchemeRole.FactionLeader,
-                Possible = ctx => FindFactionLeaderLocalInfluenceTarget(ctx.Person) != null,
+                Aims = ctx => FactionPeople.EmpireOf(ctx.Person)?.kingdoms_list.Where(target =>
+                    CanFactionLeaderInfluenceLocalKingdom(ctx.Person, target)) ?? Enumerable.Empty<Kingdom>(),
+                Possible = ctx => ctx.Aimed(k => CanFactionLeaderInfluenceLocalKingdom(ctx.Person, k),
+                    () => FindFactionLeaderLocalInfluenceTarget(ctx.Person)) != null,
                 Begin = ctx =>
                 {
-                    Kingdom target = FindFactionLeaderLocalInfluenceTarget(ctx.Person);
+                    Kingdom target = ctx.Aimed(k => CanFactionLeaderInfluenceLocalKingdom(ctx.Person, k),
+                        () => FindFactionLeaderLocalInfluenceTarget(ctx.Person));
                     if (target == null) return false;
-                    ctx.TargetKingdom = target;
                     ctx.Label = $"{ctx.Person.Name}正在扩大派系对{target.name}的影响";
                     return true;
                 },
@@ -1514,6 +1516,10 @@ namespace EmpireCraft.Scripts.AI
                 check_target_kingdom = true
             }), new SchemeDef
             {
+                Aims = ctx => RulerOf(ctx) is { Exists: true } claimant
+                    ? TitleHolders.Acquirable(claimant).Where(title => !title.isRekt()).Select(title => (title, holder: title.FindRealmTitleHolder()))
+                        .Where(item => ctx.Realm.CanDeclareDeJureTitleWar(item.holder, item.title)).Select(item => item.holder)
+                    : Enumerable.Empty<Kingdom>(),
                 // 头衔记在君主本人身上
                 Possible = ctx =>
                 {
@@ -1538,7 +1544,9 @@ namespace EmpireCraft.Scripts.AI
                         if (title.isRekt()) continue;
                         Kingdom targetKingdom = title.FindRealmTitleHolder();
                         if (!kingdom.CanDeclareDeJureTitleWar(targetKingdom, title)) continue;
-                        if (kingdom.isOpinionTowardsKingdomGood(targetKingdom)) continue;
+                        // 点了对象的只认那一国，关系好坏由点的人自己掂量
+                        if (ctx.TargetKingdom != null ? targetKingdom != ctx.TargetKingdom
+                                : kingdom.isOpinionTowardsKingdomGood(targetKingdom)) continue;
                         ctx.TargetKingdom = targetKingdom;
                         ctx.Label = $"{kingdom.name}试图索取{targetKingdom.name}的{title.name}法理";
                         return true;
@@ -1999,6 +2007,7 @@ namespace EmpireCraft.Scripts.AI
                 unlocked_with_achievement = false
             }), new SchemeDef
             {
+                Aims = ModWarAims,
                 Possible = CanStartModWar,
                 Begin = BeginModWar,
                 Continue = ShouldContinueModWar,
@@ -2776,8 +2785,17 @@ namespace EmpireCraft.Scripts.AI
                 }
             }
             // 挑好的目标发起时沿用(见 BeginModWar)
-            ctx.TargetKingdom = GetWarTarget(kingdom);
-            return ctx.TargetKingdom != null;
+            return ctx.Aimed(target => IsValidModWarTarget(kingdom, target), () => GetWarTarget(kingdom)) != null;
+        }
+
+        // 能对谁开战(亲自发起时点对象)
+        private static IEnumerable<Kingdom> ModWarAims(SchemeContext ctx)
+        {
+            Kingdom kingdom = ctx.Realm;
+            if (kingdom?.data == null || World.world?.wars == null) return Enumerable.Empty<Kingdom>();
+            using ListPool<Kingdom> neutral = DiplomacyHelpers.wars.getNeutralKingdoms(kingdom, false, false);
+            return neutral.Where(target => IsValidModWarTarget(kingdom, target))
+                .OrderBy(target => Kingdom.distanceBetweenKingdom(kingdom, target)).ToList();
         }
 
         private static bool BeginModWar(SchemeContext ctx)

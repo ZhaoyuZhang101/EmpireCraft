@@ -19,6 +19,8 @@ public sealed class TransmigrantState
     public double chairman_elected_at = -1d;
     public int chairman_terms;
     public int barred_seat = -1;
+    // 上回提请换任主席是哪一年(一年至多表决一次，见 TransmigrantSystem.CallRecall)
+    public int recall_year = -1;
     // 已宣布的阶段：1 降临·临时执委会，2 第一届执委会，3 共同纲领，4 大宋澳洲行在，5 元老院内阁，6 北伐功成(澳宋帝国)
     public int stage = 1;
     // 出版指导小组：下回刊行的时间、刊行过的技术

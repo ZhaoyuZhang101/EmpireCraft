@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.UI.Shell;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -20,6 +21,7 @@ public sealed class HoverMarqueeText : MonoBehaviour, IPointerEnterHandler, IPoi
     private float _endX;
     private float _lastViewportWidth = -1f;
     private string _lastText;
+    private bool _lastPixel;
     private bool _hovered;
     private bool _overflows;
     private float _hoverStartTime;
@@ -119,11 +121,14 @@ public sealed class HoverMarqueeText : MonoBehaviour, IPointerEnterHandler, IPoi
         if (viewportWidth <= 0f && _root != null) viewportWidth = _root.rect.width;
         if (viewportWidth <= 0f && _root != null) viewportWidth = _root.sizeDelta.x;
         if (viewportWidth <= 0f) return;
-        if (!force && Mathf.Approximately(viewportWidth, _lastViewportWidth) && _lastText == _text.text) return;
+        // 外壳窗口里的字画成像素字(见 ShellTextPatch)，宽度按像素字量
+        bool pixel = PixelFont.Font?.Font != null && _text.font == PixelFont.Font.Font;
+        if (!force && pixel == _lastPixel && Mathf.Approximately(viewportWidth, _lastViewportWidth) && _lastText == _text.text) return;
+        _lastPixel = pixel;
 
         _lastViewportWidth = viewportWidth;
         _lastText = _text.text;
-        float contentWidth = Mathf.Ceil(_text.preferredWidth) + EdgePadding * 2f;
+        float contentWidth = Mathf.Ceil(pixel ? PixelFont.Measure(_text.text, _text.resizeTextForBestFit ? _text.resizeTextMaxSize : _text.fontSize) : _text.preferredWidth) + EdgePadding * 2f;
         _overflows = contentWidth > viewportWidth;
 
         _content.anchorMin = new Vector2(0f, 0.5f);

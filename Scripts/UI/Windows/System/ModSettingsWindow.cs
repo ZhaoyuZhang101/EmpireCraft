@@ -3,23 +3,25 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.api;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Window.Layout;
 using NeoModLoader.services;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 模组设置(「卷册」宽窗口)：加载器模组列表里点本模组的「设置」打开这里(见 ModSettingsPatch)，代替加载器的统一清单。
-//   · 左栏：模组名与版本 → 五个分类(画面与性能、帝国与天下、法理、战争与乱世、城市与营建，各带项数) → 说明、恢复本类默认、在线更新；
-//   · 右栏：页头(分类名 · 项数 · 已开) → 主指标(本类最要紧的几项当前值) → 分组卡片，一行一项：开关行点整行切换，数值行加减或直接输入；
-//   · 改动当场调设置回调并存盘(与加载器窗口关上时的效果一样)；纯净地图这类标"重启生效"。
+// 模组设置(参考稿 Tasks/ui-mockups/full/e01.png)：加载器模组列表里点本模组的「设置」打开这里(见 ModSettingsPatch)，代替加载器的统一清单。
+//   · 左栏：设置、版本 → 主页与各分类(带项数) → 恢复本类默认、终端、在线更新；
+//   · 右边：搜设置、已开几项 → 分组卡片两栏，一项一格：开关点一下切换，数值加减或直接输入；细说在悬停里；
+//     画面一类空着的地方摆一张天下各国图；终端开着时另给扫码卡；
+//   · 改动当场调设置回调并存盘(与加载器窗口关上时的效果一样)；纯净地图这类标"重启"。
 // 设置项仍是 default_config.json 的 Default 组，分类只在这里排：不改组名，免得已存的设置读不回来。
 // 新加设置项：default_config.json 加一项，再在下面 Categories 里挂到某张卡上(没挂上的不显示)。
-public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
+public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
 {
     private const string ConfigGroup = "Default";
 
@@ -47,7 +49,6 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     private sealed class Category
     {
         public string Key, Icon;
-        public string[] Headline;
         public Card[] Cards;
     }
 
@@ -62,13 +63,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     {
         new()
         {
-            Key = "mod_settings_cat_display", Icon = "ui/icons/iconSpeed",
-            Headline = new[] { "pure_map_toggle", "smooth_borders_toggle", "performance_stable_framerate_toggle" },
+            Key = "mod_settings_cat_display", Icon = "sun",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_map", Icon = "ui/icons/iconKingdomZones", Items = new[]
+                    Key = "mod_settings_card_map", Icon = "title", Items = new[]
                     {
                         Switch("pure_map_toggle", true, restart: true),
                         Switch("smooth_borders_toggle", true),
@@ -77,7 +77,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_speed", Icon = "ui/icons/iconSpeed", Items = new[]
+                    Key = "mod_settings_card_speed", Icon = "locomotive", Items = new[]
                     {
                         Switch("performance_high_population_toggle", true),
                         Switch("performance_adaptive_throughput_toggle", true),
@@ -88,7 +88,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_save", Icon = "ui/icons/iconSaveLocal", Items = new[]
+                    Key = "mod_settings_card_save", Icon = "tablet", Items = new[]
                     {
                         Switch("save_freeze_toggle_Text", false),
                     }
@@ -97,13 +97,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         },
         new()
         {
-            Key = "mod_settings_cat_empire", Icon = "ui/icons/iconCrown",
-            Headline = new[] { "Feudal_Union_Realm_Limit_Text", "Same_Culture_Empire_Limit_Text", "realm_name_rules_toggle" },
+            Key = "mod_settings_cat_empire", Icon = "crown",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_names", Icon = "ui/icons/iconCrown", Items = new[]
+                    Key = "mod_settings_card_names", Icon = "imperial_seal", Items = new[]
                     {
                         Switch("realm_name_rules_toggle", true),
                         Switch("multi_capital_toggle", true),
@@ -111,7 +110,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_rise", Icon = "ui/icons/iconKnowledge", Items = new[]
+                    Key = "mod_settings_card_rise", Icon = "governance", Items = new[]
                     {
                         Switch("kingdom_institution_reforms_toggle", true),
                         Switch("hre_dissolution_toggle", true),
@@ -119,7 +118,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_limits", Icon = "ui/icons/iconKingdom", Items = new[]
+                    Key = "mod_settings_card_limits", Icon = "list", Items = new[]
                     {
                         Number("Feudal_Union_Realm_Limit_Text", 3, 1, 99, 1, "mod_settings_unit_realms"),
                         Number("Same_Culture_Empire_Limit_Text", 2, 1, 99, 1, "mod_settings_unit_empires"),
@@ -129,13 +128,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         },
         new()
         {
-            Key = "mod_settings_cat_title", Icon = "ui/icons/iconTitleLayer",
-            Headline = new[] { "Title_Freeze_Toggle", "Title_Been_Destroy_Text", "Title_Max_Cities_Text" },
+            Key = "mod_settings_cat_title", Icon = "seal",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_title", Icon = "ui/icons/iconTitleLayer", Items = new[]
+                    Key = "mod_settings_card_title", Icon = "seal", Items = new[]
                     {
                         Switch("Title_Freeze_Toggle", true),
                         Number("Title_Been_Destroy_Text", 50, 1, 9999, 10, "mod_settings_unit_years"),
@@ -149,13 +147,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         },
         new()
         {
-            Key = "mod_settings_cat_war", Icon = "ui/icons/iconWar",
-            Headline = new[] { "war_end_year_Text", "Warlord_Era_Years_Text" },
+            Key = "mod_settings_cat_war", Icon = "swords",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_war", Icon = "ui/icons/iconWar", Items = new[]
+                    Key = "mod_settings_card_war", Icon = "swords", Items = new[]
                     {
                         Number("war_end_year_Text", 10, 1, 9999, 5, "mod_settings_unit_years"),
                         Number("Warlord_Era_Years_Text", 200, 0, 9999, 10, "mod_settings_unit_years", "mod_settings_never"),
@@ -165,13 +162,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         },
         new()
         {
-            Key = "mod_settings_cat_city", Icon = "ui/icons/iconCity",
-            Headline = new[] { "Settlement_Base_Gold_Text", "Settlement_Target_Households_Text", "Settlement_Cooldown_Months_Text" },
+            Key = "mod_settings_cat_city", Icon = "city",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_city", Icon = "ui/icons/iconCityZones", Items = new[]
+                    Key = "mod_settings_card_city", Icon = "houses", Items = new[]
                     {
                         Number("City_Max_Zones_Text", 100, 0, 99999, 10, "mod_settings_unit_zones", "mod_settings_unlimited"),
                         Switch("wilderness_toggle", true),
@@ -180,7 +176,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_cost", Icon = "ui/icons/iconMoney", Items = new[]
+                    Key = "mod_settings_card_cost", Icon = "cash_coins", Items = new[]
                     {
                         Number("Settlement_Base_Gold_Text", 200, 50, 100000, 50, "mod_settings_unit_gold"),
                         Number("Settlement_Per_City_Gold_Text", 25, 0, 100000, 5, "mod_settings_unit_gold"),
@@ -191,7 +187,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_migrants", Icon = "ui/icons/iconFamily", Items = new[]
+                    Key = "mod_settings_card_migrants", Icon = "people", Items = new[]
                     {
                         Number("Settlement_Min_Households_Text", 10, 10, 1000, 5, "mod_settings_unit_households"),
                         Number("Settlement_Target_Households_Text", 20, 10, 1000, 5, "mod_settings_unit_households"),
@@ -201,7 +197,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
                 },
                 new Card
                 {
-                    Key = "mod_settings_card_timing", Icon = "ui/icons/iconClock", Items = new[]
+                    Key = "mod_settings_card_timing", Icon = "calendar", Items = new[]
                     {
                         Number("Settlement_Food_Years_Text", 2, 1, 20, 1, "mod_settings_unit_years"),
                         Number("Settlement_Preparation_Months_Text", 6, 1, 120, 1, "mod_settings_unit_months"),
@@ -213,13 +209,12 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         // 终端模式(手机网页接着管一国，见 TerminalHost)；配对码、各席位领哪位君主在终端窗口里(左栏按钮)
         new()
         {
-            Key = "mod_settings_cat_terminal", Icon = "ui/icons/iconClock",
-            Headline = new[] { "terminal_mode_toggle", "Terminal_Speed_Text", "Terminal_Port_Text" },
+            Key = "mod_settings_cat_terminal", Icon = "envoy",
             Cards = new[]
             {
                 new Card
                 {
-                    Key = "mod_settings_card_terminal", Icon = "ui/icons/iconClock", Items = new[]
+                    Key = "mod_settings_card_terminal", Icon = "envoy", Items = new[]
                     {
                         Switch("terminal_mode_toggle", false),
                         Switch(EmpireCraft.Scripts.Terminal.LightweightHostMode.SettingId, false),
@@ -236,7 +231,6 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         },
     };
 
-    // 别的窗口改开关项(终端窗口开关终端模式)：当场调回调并存盘
     // 别的窗口改文字项(终端窗口填外网地址)
     public static void SetText(string id, string text)
     {
@@ -246,6 +240,7 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         Save();
     }
 
+    // 别的窗口改开关项(终端窗口开关终端模式)：当场调回调并存盘
     public static void SetSwitch(string id, bool on)
     {
         ModConfigItem item = Item(id);
@@ -257,6 +252,8 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     private int _category;
     // 恢复默认要点两下：第一下按钮变成"再点一次确认"
     private bool _confirmReset;
+    // 搜设置：按名字与说明在全部分类里找
+    private string _search = "";
     // 这次画的分类：固定的五类，加上没排进分类的设置项归成的"其他"(有才加)
     private readonly List<Category> _categories = new();
 
@@ -268,16 +265,20 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         return true;
     }
 
-    protected override void OnOpen() => _confirmReset = false;
+    protected override void OnOpen()
+    {
+        _confirmReset = false;
+        _search = "";
+    }
 
     // 以后 default_config.json 新加了设置项却没排进上面的分类，也不能看不到：开关、整数两类归进"其他"，没有默认值可恢复
-    protected override void Prepare()
+    private void Prepare()
     {
         _categories.Clear();
         // 主页排第一(打开设置先到这里)：模组简介、赞赏码
         _categories.Add(new Category
         {
-            Key = HomeCategory, Icon = "ui/icons/iconHoused", Headline = Array.Empty<string>(), Cards = Array.Empty<Card>()
+            Key = HomeCategory, Icon = "palace", Cards = Array.Empty<Card>()
         });
         _categories.AddRange(Categories);
         var known = new HashSet<string>(Categories.SelectMany(category => category.Cards)
@@ -294,8 +295,8 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         if (others.Count > 0)
             _categories.Add(new Category
             {
-                Key = "mod_settings_cat_other", Icon = "ui/icons/iconOptions", Headline = Array.Empty<string>(),
-                Cards = new[] { new Card { Key = "mod_settings_card_other", Icon = "ui/icons/iconOptions", Items = others.ToArray() } }
+                Key = "mod_settings_cat_other", Icon = "list",
+                Cards = new[] { new Card { Key = "mod_settings_card_other", Icon = "list", Items = others.ToArray() } }
             });
         _category = Mathf.Clamp(_category, 0, _categories.Count - 1);
     }
@@ -303,139 +304,203 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
     private Category Current => _categories[_category];
 
     // ───────── 左栏 ─────────
-    protected override void DrawRail(AutoVertLayoutGroup rail)
+    protected override void DrawRail()
     {
-        rail.AddRailTitle(LM.Get("mod_settings_rail_title"),
-            string.Format(LM.Get("mod_settings_rail_version"), ModClass._declare?.Version ?? ""));
-
-        var menu = rail.BeginRailMenu(LM.Get("mod_settings_categories"));
-        for (int i = 0; i < _categories.Count; i++)
+        Prepare();
+        var foot = new List<(Sprite, string, UnityEngine.Events.UnityAction, string)>();
+        if (_search.Length == 0 && Present(Current).Any(setting => setting.HasDefault))
+            foot.Add((null, LM.Get(_confirmReset ? "mod_settings_reset_confirm" : "mod_settings_reset"), ResetCategory, null));
+        foot.Add((ShellArt.Icon("envoy"), LM.Get("terminal_open"), () => ScrollWindow.showWindow(nameof(TerminalWindow)), null));
+        foot.Add((ShellArt.Icon("edict"), LM.Get("online_update_button"), () => ScrollWindow.showWindow(nameof(OnlineUpdateWindow)), null));
+        Shell.DrawRail(new RealmShell.RailHead
         {
-            int index = i;
-            menu.AddRailOption(SpriteTextureLoader.getSprite(_categories[i].Icon), LM.Get(_categories[i].Key),
-                _categories[i].Key == HomeCategory ? "" : Present(_categories[i]).Count().ToString(), i == _category, () => Select(index), i);
-        }
-
-        var notes = rail.BeginRailCard();
-        string hint = LM.Get("mod_settings_hint");
-        notes.AddRailText(hint.ColorString(WideKit.Muted), 6,
-            Mathf.Ceil((UIHelper.EstimateTextWidth(hint, 6) * 1.1f + 6f) / (UIHelper.RailWidth - 8f)) * 8f + 2f, wrap: true);
-        if (Present(Current).Any(setting => setting.HasDefault))
-            rail.AddRailButton("mod_settings_reset", LM.Get(_confirmReset ? "mod_settings_reset_confirm" : "mod_settings_reset"),
-                ResetCategory);
-        rail.AddRailButton("terminal_open", LM.Get("terminal_open"), () => ScrollWindow.showWindow(nameof(TerminalWindow)));
-        rail.AddRailButton("online_update_button", LM.Get("online_update_button"),
-            () => ScrollWindow.showWindow(nameof(OnlineUpdateWindow)));
+            Centered = true, Icon = ShellArt.Icon("governance"), Nation = ShellArt.DefaultNation, Name = LM.Get("mod_settings_button"),
+            Line = ModClass._declare?.Version ?? "", Title = LM.Get("mod_settings_rail_title"), Facts = LM.Get("mod_settings_hint"), Foot = foot
+        }, _search.Length > 0 ? null : Current.Key, _categories.Select((category, index) => new RailNavItem
+        {
+            Id = category.Key, Label = LM.Get(category.Key), Icon = ShellArt.Icon(category.Icon), Open = () => Select(index),
+            Count = category.Key == HomeCategory ? null : Present(category).Count().ToString()
+        }));
     }
 
     private void Select(int index)
     {
-        if (index == _category) return;
         _category = index;
         _confirmReset = false;
-        Refresh(resetScroll: true);
+        _search = "";
+        Refresh();
     }
 
-    // ───────── 右栏 ─────────
-    protected override void DrawPage(AutoVertLayoutGroup page)
+    // ───────── 右边 ─────────
+    private const string TerminalCategory = "mod_settings_cat_terminal", DisplayCategory = "mod_settings_cat_display", HomeCategory = "mod_settings_cat_home";
+    private const float RowHeight = 50f, RowGap = 5f;
+
+    protected override void DrawPage(Pane page)
     {
-        Category category = Current;
-        if (category.Key == HomeCategory)
+        List<Setting> shown = _search.Length > 0 ? Found() : Present(Current).ToList();
+        string enabled = EnabledChip(shown);
+        float top = enabled == null ? RealmShell.Head(page, Array.Empty<(string, bool, UnityEngine.Events.UnityAction)>())
+            : RealmShell.Head(page, Array.Empty<(string, bool, UnityEngine.Events.UnityAction)>(), ("token", enabled, ShellColors.Text, null));
+        page.Search(0f, 0f, 220f, _search, LM.Get("mod_settings_search"), text =>
         {
-            DrawHome(page);
+            _search = text;
+            _confirmReset = false;
+            Refresh();
+        });
+        Pane body = page.Sub(0f, top, page.W, page.H - top, "Body");
+        if (_search.Length > 0)
+        {
+            DrawFound(body, shown);
             return;
         }
-        List<Setting> present = Present(category).ToList();
-        if (present.Count == 0)
+        if (Current.Key == HomeCategory)
         {
-            page.AddPageHeader(PageWidth, LM.Get(category.Key));
-            page.AddEmptyCard(PageWidth, LM.Get("mod_settings_empty"));
+            DrawHome(body);
             return;
         }
+        if (shown.Count == 0)
+        {
+            body.Style(ShellStyle.Card).Empty("list", LM.Get("mod_settings_empty"));
+            return;
+        }
+        DrawCards(body);
+    }
 
-        page.AddPageHeader(PageWidth, LM.Get(category.Key), string.Format(LM.Get("mod_settings_count"), present.Count),
-            EnabledChip(present));
+    private List<Setting> Found() => _categories.SelectMany(Present).Where(setting =>
+        LM.Get(setting.Id).IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+        (Detail(setting)?.IndexOf(_search, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0).ToList();
 
-        var headline = category.Headline.Select(id => present.FirstOrDefault(setting => setting.Id == id))
-            .Where(setting => setting != null)
-            .Select(setting => (LM.Get(setting.Id), Display(setting), Hex(setting))).ToArray();
-        if (headline.Length > 0) page.AddKpiRow(PageWidth, headline);
+    private void DrawFound(Pane body, List<Setting> found)
+    {
+        Pane card = body.Card(0f, 0f, body.W, body.H, _search, "list", found.Count.ToString());
+        if (found.Count == 0)
+        {
+            card.Empty("list", LM.Get("mod_settings_search_none"));
+            return;
+        }
+        float width = (card.W - 14f - RowGap) / 2f;
+        Pane list = card.Scroll(0f, 0f, card.W, card.H, (found.Count + 1) / 2 * (RowHeight + RowGap) - RowGap);
+        for (int i = 0; i < found.Count; i++) DrawSetting(list, found[i], i % 2 * (width + RowGap), i / 2 * (RowHeight + RowGap), width);
+    }
 
-        foreach (Card card in category.Cards)
+    // 分组卡两栏，下一张总接在矮的那栏；剩下的空处摆图或扫码卡
+    private void DrawCards(Pane body)
+    {
+        const float gap = 8f;
+        float width = (body.W - gap) / 2f;
+        var tall = new float[2];
+        bool terminal = Current.Key == TerminalCategory;
+        foreach (Card card in Current.Cards)
         {
             List<Setting> items = card.Items.Where(setting => Item(setting.Id) != null).ToList();
             if (items.Count == 0) continue;
-            var block = page.BeginCard(PageWidth, card.Key, WideKit.Gold,
-                EnabledChip(items) ?? string.Format(LM.Get("mod_settings_count"), items.Count), card.Icon);
-            for (int i = 0; i < items.Count; i++) DrawSetting(block, items[i], i);
+            int column = terminal || tall[0] <= tall[1] ? 0 : 1;
+            float height = 54f + items.Count * (RowHeight + RowGap) - RowGap + 2f;
+            // 没排进分类的设置多得摆不下时才滚
+            float room = Mathf.Min(height, body.H - tall[column]);
+            Pane inner = body.Card(column * (width + gap), tall[column], width, room, LM.Get(card.Key), card.Icon, EnabledChip(items));
+            Pane list = room < height ? inner.Scroll(0f, 0f, inner.W, inner.H, items.Count * (RowHeight + RowGap)) : inner;
+            for (int i = 0; i < items.Count; i++) DrawSetting(list, items[i], 0f, i * (RowHeight + RowGap), list.W);
+            tall[column] += room + gap;
         }
-        // 终端模式开着：当场给二维码、地址、配对码(不用再去找终端窗口)
-        if (category.Key == TerminalCategory) TerminalConnectCard.Draw(page, PageWidth);
+        if (terminal) TerminalConnectCard.Draw(body, width + gap, 0f, width, Mathf.Min(620f, body.H), Refresh);
+        if (Current.Key != DisplayCategory || World.world?.kingdoms == null) return;
+        int low = tall[0] <= tall[1] ? 0 : 1;
+        float left = body.H - tall[low];
+        if (left < 160f) return;
+        Pane map = body.Card(low * (width + gap), tall[low], width, left, LM.Get("mod_settings_preview"), "title");
+        ShellMap.Realms(map, 0f, 0f, map.W, map.H, "mod_settings", Array.Empty<Kingdom>(), "", kingdom => kingdom.GetKingdomFullName(), null);
     }
 
-    private const string TerminalCategory = "mod_settings_cat_terminal";
-    private const string HomeCategory = "mod_settings_cat_home";
-    private const float DonateWidth = 128f;
-
-    // 主页：简介、赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)
-    private void DrawHome(AutoVertLayoutGroup page)
+    // 主页：简介与致谢在左，赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)在右
+    private static void DrawHome(Pane body)
     {
-        page.AddPageHeader(PageWidth, LM.Get(HomeCategory));
-        var about = page.BeginCard(PageWidth, "mod_settings_card_about", WideKit.Gold);
-        about.AddParagraph(PageWidth, LM.Get("mod_settings_home_intro"));
-        // 致谢在前，码上方写明是赞赏码
-        var thanks = page.BeginCard(PageWidth, "mod_settings_card_thanks", WideKit.Gold);
-        thanks.AddParagraph(PageWidth, LM.Get("mod_settings_thanks"));
-        var support = page.BeginCard(PageWidth, "mod_settings_card_support", WideKit.Gold);
-        support.AddParagraph(PageWidth, LM.Get("mod_settings_support_label"), 7, WideKit.Gold);
+        const float side = 330f, gap = 8f;
+        float width = body.W - side - gap;
+        string intro = LM.Get("mod_settings_home_intro"), thanks = LM.Get("mod_settings_thanks");
+        float tall = Mathf.Min(body.H - 200f, ShellText.HeightOf(intro, width - 36f) + 60f);
+        Pane about = body.Card(0f, 0f, width, tall, LM.Get("mod_settings_card_about"), "palace");
+        about.Scroll(0f, 0f, about.W, about.H, ShellText.HeightOf(intro, width - 36f)).Paragraph(0f, 0f, width - 36f, intro);
+        Pane praise = body.Card(0f, tall + gap, width, body.H - tall - gap, LM.Get("mod_settings_card_thanks"), "people");
+        praise.Scroll(0f, 0f, praise.W, praise.H, ShellText.HeightOf(thanks, width - 36f)).Paragraph(0f, 0f, width - 36f, thanks);
+        Pane support = body.Card(width + gap, 0f, side, body.H, LM.Get("mod_settings_card_support"), "cash_coins", null, true);
+        support.Paragraph(0f, 2f, support.W, LM.Get("mod_settings_support_label"), ShellColors.Gold);
         Sprite code = SpriteTextureLoader.getSprite("ui/DonateWeChat");
+        float at = 32f;
         if (code != null)
         {
-            var holder = new GameObject("DonateWeChat", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
-            var rect = holder.GetComponent<RectTransform>();
-            rect.SetParent(support.transform, false);
-            float height = DonateWidth * code.rect.height / Mathf.Max(1f, code.rect.width);
-            rect.sizeDelta = new Vector2(DonateWidth, height);
-            LayoutElement element = holder.GetComponent<LayoutElement>();
-            element.minWidth = element.preferredWidth = DonateWidth;
-            element.minHeight = element.preferredHeight = height;
-            Image image = holder.GetComponent<Image>();
-            image.sprite = code;
-            image.preserveAspect = true;
-            image.raycastTarget = false;
+            float height = Mathf.Min(420f, support.W * code.rect.height / Mathf.Max(1f, code.rect.width));
+            support.Picture(code, 0f, at, support.W, height);
+            at += height + 10f;
         }
-        support.AddParagraph(PageWidth, LM.Get("mod_settings_support_text"));
+        string note = LM.Get("mod_settings_support_text");
+        support.Scroll(0f, at, support.W, support.H - at, ShellText.HeightOf(note, support.W - 14f, 14f)).Paragraph(0f, 0f, support.W - 14f, note, ShellColors.Muted, 14f);
     }
 
     // 配对码、端口状态变了(见 TerminalHost.NotifyWindows)：正开着终端这一类就重画
     public static void RefreshTerminalPage()
     {
         if (Instance == null || !Instance.gameObject.activeInHierarchy || Instance._categories.Count == 0) return;
-        if (Instance.Current.Key == TerminalCategory) Instance.Refresh();
+        if (Instance._search.Length == 0 && Instance.Current.Key == TerminalCategory) Instance.Refresh();
     }
 
-    private void DrawSetting(AutoVertLayoutGroup card, Setting setting, int index)
+    private static string Detail(Setting setting)
     {
-        string name = LM.Get(setting.Id);
-        string detailKey = setting.Id + " Description";
-        string detail = LM.Has(detailKey) ? LM.Get(detailKey) : null;
-        string badge = setting.Restart ? LM.Get("mod_settings_restart") : null;
-        if (setting.Kind == Kind.Switch)
+        string key = setting.Id + " Description";
+        return LM.Has(key) ? LM.Get(key) : null;
+    }
+
+    // 图标照设置的内容挑；没列的用所在分类的
+    private static readonly Dictionary<string, string> Icons = new()
+    {
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["performance_stable_framerate_toggle"] = "calendar",
+        ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
+        ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
+        ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",
+        ["kingdom_institution_reforms_toggle"] = "governance", ["hre_dissolution_toggle"] = "broken_chain", ["Feudal_Union_Realm_Limit_Text"] = "crown",
+        ["Same_Culture_Empire_Limit_Text"] = "banners", ["Title_Freeze_Toggle"] = "lock", ["Title_Been_Destroy_Text"] = "calendar",
+        ["Title_Max_Cities_Text"] = "city", ["Title_Share_Limit_Text"] = "chain", ["Core_Share_Limit_Text"] = "title", ["Tianxia_Share_Limit_Text"] = "sun",
+        ["war_end_year_Text"] = "whiteflag", ["Warlord_Era_Years_Text"] = "broken_chain", ["City_Max_Zones_Text"] = "title", ["wilderness_toggle"] = "peaks",
+        ["wilderness_jungle_developed_toggle"] = "bamboo", ["Settlement_Base_Gold_Text"] = "cash_coins", ["Settlement_Per_City_Gold_Text"] = "money_bag",
+        ["Settlement_Reserve_Gold_Text"] = "ingots", ["Settlement_Wood_Text"] = "axe", ["Settlement_Stone_Text"] = "wall",
+        ["Settlement_Min_Households_Text"] = "people", ["Settlement_Target_Households_Text"] = "houses", ["Settlement_Retain_Households_Text"] = "city",
+        ["Settlement_Migration_Percent_Text"] = "road_connect", ["Settlement_Food_Years_Text"] = "wheat", ["Settlement_Preparation_Months_Text"] = "brush",
+        ["Settlement_Cooldown_Months_Text"] = "calendar", ["terminal_mode_toggle"] = "envoy", ["Terminal_Speed_Text"] = "locomotive",
+        ["Terminal_Port_Text"] = "anchor", ["Terminal_Max_Seats_Text"] = "crown", ["terminal_lobby_toggle"] = "road_connect",
+        ["terminal_room_open_toggle"] = "keys", [EmpireCraft.Scripts.Terminal.LightweightHostMode.SettingId] = "bulb",
+        [EmpireCraft.Scripts.Terminal.CoreHost.SettingId] = "tower"
+    };
+
+    private void DrawSetting(Pane list, Setting setting, float x, float y, float width)
+    {
+        Pane row = list.Cell(x, y, width, RowHeight);
+        string name = LM.Get(setting.Id), detail = Detail(setting);
+        row.Icon(Icons.TryGetValue(setting.Id, out string icon) ? icon : "list", 10f, (RowHeight - 28f) / 2f);
+        bool isSwitch = setting.Kind == Kind.Switch;
+        float control = isSwitch ? 60f : 186f, badge = setting.Restart ? Pane.TextWidth(LM.Get("mod_settings_restart"), 13f) + 8f : 0f;
+        float room = width - 48f - control - badge, wide = Mathf.Min(room, Pane.TextWidth(name) + 2f);
+        row.Text(name, 48f, 0f, wide, RowHeight);
+        if (badge > 0f) row.Text(LM.Get("mod_settings_restart"), 48f + wide + 8f, 0f, badge, RowHeight, ShellColors.Orange, 13f);
+        row.Hit(0f, 0f, width - control, RowHeight, isSwitch ? () => SetSwitch(setting, !Item(setting.Id).BoolVal) : null, name, detail);
+        if (isSwitch)
         {
             bool on = Item(setting.Id).BoolVal;
-            card.AddToggleRow(PageWidth, index, name, detail, on, LM.Get(on ? "mod_settings_on" : "mod_settings_off"),
-                () => SetSwitch(setting, !on), badge);
+            row.Toggle(width - 54f, (RowHeight - 22f) / 2f, on, () => SetSwitch(setting, !on), name, detail);
             return;
         }
         int value = ValueOf(setting);
-        card.AddStepperRow(PageWidth, index, name, detail, value.ToString(), UnitWord(setting),
-            text =>
-            {
-                // 输入框回车或失焦时：当场存值(随后关窗也不丢)，重画放到下一帧，不在输入框自己的事件里拆掉它
-                if (int.TryParse(text, out int typed)) Apply(setting, typed);
-                if (gameObject.activeInHierarchy) StartCoroutine(RefreshNextFrame());
-            },
-            () => SetNumber(setting, value - setting.Step), () => SetNumber(setting, value + setting.Step), badge);
+        float top = (RowHeight - 26f) / 2f, at = width - control + 4f;
+        row.Square(at, top, "−", value > setting.Min ? () => SetNumber(setting, value - setting.Step) : null);
+        row.Input(at + 29f, top - 1f, 72f, 28f, value.ToString(), null, text =>
+        {
+            // 输入框回车或失焦时：当场存值(随后关窗也不丢)，重画放到下一帧，不在输入框自己的事件里拆掉它
+            if (!int.TryParse(text, out int typed) || typed == value) return;
+            Apply(setting, typed);
+            if (gameObject.activeInHierarchy) StartCoroutine(RefreshNextFrame());
+        }, 8);
+        row.Square(at + 104f, top, "+", value < setting.Max ? () => SetNumber(setting, value + setting.Step) : null);
+        bool zero = value == 0 && !string.IsNullOrEmpty(setting.Zero);
+        row.Text(zero ? LM.Get(setting.Zero) : UnitWord(setting), at + 134f, 0f, 44f, RowHeight, zero ? ShellColors.Cyan : ShellColors.Muted, 14f);
     }
 
     // ───────── 取值、显示 ─────────
@@ -471,20 +536,6 @@ public class ModSettingsWindow : WideScrollWindow<ModSettingsWindow>
         List<Setting> switches = settings.Where(setting => setting.Kind == Kind.Switch).ToList();
         if (switches.Count == 0) return null;
         return string.Format(LM.Get("mod_settings_enabled"), switches.Count(setting => Item(setting.Id).BoolVal), switches.Count);
-    }
-
-    private static string Display(Setting setting)
-    {
-        if (setting.Kind == Kind.Switch) return LM.Get(Item(setting.Id).BoolVal ? "mod_settings_on" : "mod_settings_off");
-        int value = ValueOf(setting);
-        if (value == 0 && !string.IsNullOrEmpty(setting.Zero)) return LM.Get(setting.Zero);
-        return string.IsNullOrEmpty(setting.Unit) ? value.ToString() : string.Format(LM.Get(setting.Unit), value);
-    }
-
-    private static string Hex(Setting setting)
-    {
-        if (setting.Kind == Kind.Switch) return Item(setting.Id).BoolVal ? WideKit.Green : WideKit.Muted;
-        return ValueOf(setting) == 0 && !string.IsNullOrEmpty(setting.Zero) ? WideKit.Cyan : WideKit.Gold;
     }
 
     // 输入框旁的单位字(格式里去掉数字)

@@ -450,7 +450,7 @@ public class CityWindowPatch : GamePatch
         // 城市改名 + 文化地名历史不再直接摊在设置面板里了（之前那版每次点开设置都要
         // 把整份可编辑列表都画出来，用户明确要求挪到单独的窗口）。这里只留一个入口
         // 按钮，点了以后按跟法理窗口"文化地名历史"标签页同一套规范打开的独立窗口
-        // （CityNameHistoryWindow：文化标签 + 可编辑输入框 + 删除按钮，一行一条）。
+        // （城市窗口的地名页，见 CityOverviewWindow）。
         SimpleText nameHistoryTitle = GameObject.Instantiate(SimpleText.Prefab);
         nameHistoryTitle.Setup(LM.Get("city_setting_name_history_title"), TextAnchor.MiddleCenter, new Vector2(180, 30));
         nameHistoryTitle.background.enabled = false;
@@ -501,7 +501,9 @@ public class CityWindowPatch : GamePatch
     {
         City city = SelectedMetas.selected_city;
         if (city == null) return;
-        ScrollWindow.showWindow(nameof(CityNameHistoryWindow));
+#if !EC_SERVER
+        CityOverviewWindow.Open(city, CityOverviewWindow.Names);
+#endif
     }
 
     public static void InputCityPopLimit(string pName, TextInput textInput)

@@ -6,25 +6,22 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.WorldMap;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
-using NeoModLoader.General.UI.Prefabs;
-using NeoModLoader.General.UI.Window.Layout;
-using NeoModLoader.General.UI.Window.Utils.Extensions;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 无人区(「卷册」宽窗口，组件见 WideScrollWindow / WideKit；用户 2026-11-08 "无人区没法自定义命名, 也没有无人区的界面")：
+// 无人区(2026-12-13 照 Tasks/ui-mockups/full/d06；用户 2026-11-08 "无人区没法自定义命名, 也没有无人区的界面")：
 // 地图上点一片无人区(那个图层自己不接这一下时，见 HookClicks)打开这一片；营建页「无人区」按钮打开名册。
-//   · 左栏(固定)：名字、类型、名字怎么来的 → 命名(输入框，留空恢复自动起名，见 WildernessSystem.Rename) → 地块、面积、归属、中立
-//     → 查看(本片 / 名册) → 去处(定位、设为或取消永久中立)；
-//   · 右栏「本片」：页头 → 主指标(地块、面积、分属几国、挂几个法理) → 分属 | 辖属城池(点开国情、城) → 法理 → 通行 | 开发；
-//   · 右栏「名册」：按类型筛，全图各片按大小排，一页 ListPageSize 片，点一片切到它。
-public class WildernessWindow : WideScrollWindow<WildernessWindow>
+//   · 本片：页首定位、命名(留空恢复自动起名，见 WildernessSystem.Rename) → 地图(点邻片切过去，点城、点国开它) | 分属、地力(通行、开发、永久中立)
+//     → 辖属城池 | 法理；
+//   · 名册：按类型筛，全图各片按大小排，一页 ListPageSize 片，点一片切到它。
+public class WildernessWindow : ShellWindow<WildernessWindow>, IShellRealm
 {
-    private const float HalfWidth = UIHelper.PageColumnWidth;
-    private const int ListPageSize = 18, CityRows = 8;
+    private const int ListPageSize = 30;
+    private const string RegionPage = "region", ListPage = "list";
     private static int _pendingId = -1;
 
     // 状态(返回时还原)：看哪一片、本片还是名册、名册的类型筛选与页码
@@ -33,7 +30,7 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
     private WildKind _kind = WildKind.None;
     private int _listPage;
 
-    // 每次重画前算(Prepare)
+    // 每次重画前算(Prepare)。不进返回状态的都 readonly 或重算
     private WildRegion _region;
     private int _zones, _neutral, _unowned, _untitled, _developing, _passable, _developed;
     private float _devSum;
@@ -41,7 +38,8 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
     private readonly List<(City city, int zones)> _cities = new();
     private readonly List<(KingdomTitle title, int zones)> _titles = new();
     private readonly List<(string key, int zones)> _passages = new();
-    private readonly List<WildRegion> _listed = new();
+
+    public Kingdom ShellRealm => _realms.Count > 0 && Alive(_realms[0].kingdom) ? _realms[0].kingdom : null;
 
     public static void Open(WildRegion region)
     {
@@ -83,9 +81,11 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         _regionId = _pendingId;
         _pendingId = -1;
         _listPage = 0;
+        RealmMiniMap.Invalidate();
+        ClaimTargetMap.ForgetViews();
     }
 
-    protected override void Prepare()
+    private void Prepare()
     {
         _region = WildernessSystem.ById(_regionId);
         _zones = _neutral = _unowned = _untitled = _developing = _passable = _developed = 0;
@@ -94,15 +94,8 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         _cities.Clear();
         _titles.Clear();
         _passages.Clear();
-        _listed.Clear();
         if (_region == null) _list = true;
         else Tally(_region);
-        if (!_list) return;
-        _listed.AddRange(WildernessSystem.Regions.Where(region => region != null && region.Kind != WildKind.None &&
-                                                                  (_kind == WildKind.None || region.Kind == _kind))
-            .OrderByDescending(region => region.Zones.Count).ThenBy(region => region.Id));
-        int pages = Mathf.Max(1, (_listed.Count + ListPageSize - 1) / ListPageSize);
-        _listPage = Mathf.Clamp(_listPage, 0, pages - 1);
     }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
@@ -149,83 +142,53 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         counts[key] = count + 1;
     }
 
-    // ───────── 左栏 ─────────
-    protected override void DrawRail(AutoVertLayoutGroup rail)
+    private void Pick(WildRegion region)
     {
-        WildRegion region = _region;
-        float inner = UIHelper.RailWidth - 8f;
-        if (region != null)
-        {
-            var identity = rail.BeginRailCard("FactionFrame_dominate");
-            identity.AddRailText(WildernessSystem.DisplayName(region).ColorString(RegionHex(region)), 10, 26f, wrap: true);
-            identity.AddRailText(KindName(region.Kind).ColorString(WideKit.Cyan), 7, 10f);
-            identity.AddRailText(NamingNote(region).ColorString(WideKit.Muted), 6, 9f);
-
-            // 命名：输入框里是现在的名字(还没起名的空着、灰字写类型)；改了回车生效，留空恢复自动起名
-            var naming = rail.BeginRailMenu(LM.Get("wild_window_rename"));
-            var line = naming.BeginHoriGroup(new Vector2(inner, 18f), TextAnchor.MiddleLeft, 0, new RectOffset(0, 0, 0, 0));
-            TextInput input = Object.Instantiate(TextInput.Prefab, null);
-            input.Setup(region.Name ?? "", text =>
-            {
-                string name = (text ?? "").Trim();
-                bool same = name == (region.Name ?? "") && (region.CustomName || name.Length > 0);
-                if (!same && WildernessSystem.Rename(region, name))
-                {
-                    Refresh();
-                    return;
-                }
-                input.input.SetTextWithoutNotify(region.Name ?? "");
-            });
-            input.SetSize(new Vector2(inner, 18f));
-            if (input.input.textComponent != null)
-            {
-                input.input.textComponent.resizeTextMinSize = 6;
-                input.input.textComponent.resizeTextMaxSize = 10;
-            }
-            input.input.characterLimit = WildernessSystem.MaxNameLength;
-            if (input.input.placeholder is Text placeholder) placeholder.text = KindName(region.Kind);
-            line.AddChild(input.gameObject);
-            naming.AddRailText(LM.Get("wild_window_rename_hint").ColorString(WideKit.Muted), 6, 18f, wrap: true);
-
-            var stats = rail.BeginRailCard();
-            int row = 0;
-            stats.AddRailRow(inner, LM.Get("wild_window_kpi_zones"), string.Format(LM.Get("wild_tooltip_zones_value"), _zones),
-                WideKit.Value, row++);
-            if (WorldMapScale.ZoneKm > 0f)
-                stats.AddRailRow(inner, LM.Get("wild_window_kpi_area"), Area(_zones), WideKit.Value, row++);
-            stats.AddRailRow(inner, LM.Get("wild_tooltip_owner"), OwnerSummary(), _realms.Count > 0 ? WideKit.Gold : WideKit.Muted, row++);
-            if (_neutral > 0)
-                stats.AddRailRow(inner, LM.Get("wild_tooltip_neutral"),
-                    _neutral >= _zones ? LM.Get("wild_window_neutral_all") : string.Format(LM.Get("wild_tooltip_zones_value"), _neutral),
-                    "#BFD8E6", row);
-        }
-
-        // 查看：本片 / 名册
-        var view = rail.BeginRailMenu(LM.Get("wild_window_view"));
-        if (region != null)
-            view.AddRailOption(null, LM.Get("wild_window_tab_region"), null, !_list, () =>
-            {
-                _list = false;
-                Refresh(resetScroll: true);
-            }, 0);
-        view.AddRailOption(null, LM.Get("wild_window_tab_list"), WildernessSystem.Regions.Count.ToString(), _list, () =>
-        {
-            _list = true;
-            Refresh(resetScroll: true);
-        }, 1);
-
-        if (region == null) return;
-        // 去处：定位(关窗、镜头移到这一片中间)、整片设为 / 取消永久中立(同神力「中立区」)
-        var links = rail.BeginRailMenu(LM.Get("kov_links"));
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/iconKingdomZones"), LM.Get("wild_window_locate"), () => Locate(region));
-        bool allNeutral = _zones > 0 && _neutral >= _zones;
-        links.AddRailLink(SpriteTextureLoader.getSprite("ui/icons/godpowers/wild_neutral"),
-            LM.Get(allNeutral ? "wild_window_neutral_off" : "wild_window_neutral_on"), () =>
-            {
-                WildernessSystem.SetNeutral(region, !allNeutral);
-                Refresh();
-            });
+        _regionId = region.Id;
+        _list = false;
+        ClaimTargetMap.ForgetViews();
+        Refresh();
     }
+
+    // ───────── 左栏 ─────────
+    protected override void DrawRail()
+    {
+        Prepare();
+        WildRegion region = _region;
+        int total = WildernessSystem.Regions.Count(each => each != null && each.Kind != WildKind.None);
+        Shell.DrawRail(new RealmShell.RailHead
+        {
+            Centered = true, Nation = ShellArt.Nation(ShellRealm), Icon = KindIcon(region?.Kind ?? WildKind.None),
+            Name = region == null ? LM.Get("wild_window") : WildernessSystem.DisplayName(region),
+            Line = region == null ? string.Format(LM.Get("wild_window_list_count"), total) : $"{KindName(region.Kind)} · {OwnerSummary()}",
+            Title = region == null ? null : WildernessSystem.DisplayName(region), Facts = region == null ? null : NamingNote(region),
+            Open = region == null ? null : () => Locate(region)
+        }, _list ? ListPage : RegionPage, new[]
+        {
+            new RailNavItem
+            {
+                Id = RegionPage, Label = LM.Get("wild_window_tab_region"), Icon = ShellArt.Icon("title"), Visible = region != null, Open = () =>
+                {
+                    _list = false;
+                    Refresh();
+                }
+            },
+            new RailNavItem
+            {
+                Id = ListPage, Label = LM.Get("wildw_list"), Icon = ShellArt.Icon("list"), Count = total.ToString(), Open = () =>
+                {
+                    _list = true;
+                    Refresh();
+                }
+            }
+        });
+    }
+
+    // 各类地貌的图标
+    private static Sprite KindIcon(WildKind kind) => ShellArt.Icon(kind switch
+    {
+        WildKind.Desert => "sun", WildKind.Jungle => "bamboo", WildKind.Swamp => "water_wheel", WildKind.Lava => "furnace", _ => "peaks"
+    });
 
     private static void Locate(WildRegion region)
     {
@@ -236,94 +199,221 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         MoveCamera.instance.focusOn(tile.posV3);
     }
 
-    // ───────── 右栏 ─────────
-    protected override void DrawPage(AutoVertLayoutGroup page)
+    // ───────── 页面 ─────────
+    protected override void DrawPage(Pane page)
     {
-        if (_list)
-        {
-            DrawList(page);
-            return;
-        }
-        WildRegion region = _region;
-        page.AddPageHeader(PageWidth, "wild_window_page", KindName(region.Kind), OwnerSummary());
-        var kpis = new List<(string, string, string)>
-        {
-            (LM.Get("wild_window_kpi_zones"), _zones.ToString(), WideKit.Green)
-        };
-        if (WorldMapScale.ZoneKm > 0f) kpis.Add((LM.Get("wild_window_kpi_area"), Area(_zones), WideKit.Cyan));
-        kpis.Add((LM.Get("wild_window_kpi_realms"), string.Format(LM.Get("wild_window_realms_value"), _realms.Count), WideKit.Gold));
-        kpis.Add((LM.Get("wild_window_kpi_titles"), _titles.Count.ToString(), WideKit.Orange));
-        page.AddKpiRow(PageWidth, kpis.ToArray());
-
-        var columns = page.BeginColumns(PageWidth);
-        DrawRealms(columns.BeginColumnCard(HalfWidth, "wild_window_card_realms", WideKit.Gold,
-            string.Format(LM.Get("wild_window_realms_value"), _realms.Count), "ui/icons/iconKingdom"));
-        DrawCities(columns.BeginColumnCard(HalfWidth, "wild_window_card_cities", WideKit.Cyan, _cities.Count.ToString(), "ui/icons/iconCity"));
-        DrawTitles(page);
-        bool develops = _developing > 0;
-        if (develops)
-        {
-            var lower = page.BeginColumns(PageWidth);
-            DrawPassage(lower.BeginColumnCard(HalfWidth, "wild_tooltip_passage", "#BFD8E6"), HalfWidth);
-            DrawDevelopment(lower.BeginColumnCard(HalfWidth, "wild_tooltip_development", "#9FD38A"));
-        }
-        else DrawPassage(page.BeginCard(PageWidth, "wild_tooltip_passage", "#BFD8E6"), PageWidth);
+        if (_list || _region == null) DrawList(page);
+        else DrawRegion(page, _region);
     }
 
-    // 分属：各国占几块(条按占这一片的比例)，再列永久中立、无主的块数；点一国打开国情
-    private void DrawRealms(AutoVertLayoutGroup card)
+    private void DrawRegion(Pane page, WildRegion region)
     {
-        int index = 0;
-        foreach ((Kingdom kingdom, int zones) in _realms)
+        var facts = new List<(string, string, Color32, string)> { ("title", Zones(_zones), ShellColors.Text, LM.Get("wild_window_kpi_zones")) };
+        if (WorldMapScale.ZoneKm > 0f) facts.Add(("peaks", Area(_zones), ShellColors.Muted, LM.Get("wild_window_kpi_area")));
+        if (_developing > 0) facts.Add(("farmland", $"{Mathf.FloorToInt(_devSum / _developing)}%", ShellColors.Green, LM.Get("wild_window_dev_average")));
+        float top = RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("wild_window_locate"), false, () => Locate(region)) }, facts.ToArray());
+
+        // 命名：框里是现在的名字(还没起名的空着、灰字写类型)；改了回车生效，留空恢复自动起名
+        float left = Pane.TextWidth(LM.Get("wild_window_locate"), 15f) + 40f;
+        page.Input(left, 0f, 220f, 30f, region.Name ?? "", KindName(region.Kind), text =>
         {
-            Kingdom target = kingdom;
-            card.AddBarRow(HalfWidth, index++, kingdom.GetKingdomName(), Share(zones), Zones(zones), WideKit.Value, KingdomHex(kingdom),
-                "#2A2F33", () => KingdomOverviewWindow.Open(target), 52f, 40f);
+            string name = (text ?? "").Trim();
+            bool same = name == (region.Name ?? "") && (region.CustomName || name.Length > 0);
+            if (!same) WildernessSystem.Rename(region, name);
+            Refresh();
+        }, WildernessSystem.MaxNameLength);
+        page.Square(left + 226f, 2f, "?", null, LM.Get("wild_window_rename_hint"));
+
+        Pane map = page.Card(0f, top, 626f, 498f, WildernessSystem.DisplayName(region), KindIcon(region.Kind), null);
+        DrawMap(map, region);
+        DrawRealms(page.Card(638f, top, 360f, 214f, LM.Get("wild_window_card_realms"), "flag", string.Format(LM.Get("wild_window_realms_value"), _realms.Count)));
+        DrawGround(page.Card(638f, top + 226f, 360f, 272f, LM.Get("wildw_ground"), "farmland", null, true), region);
+        float low = top + 510f, tall = 722f - low;
+        DrawCities(page.Card(0f, low, 493f, tall, LM.Get("wild_window_card_cities"), "city", _cities.Count.ToString()));
+        DrawTitles(page.Card(505f, low, 493f, tall, LM.Get("wild_tooltip_title_line"), "title", _titles.Count.ToString()));
+    }
+
+    // 本片提亮描金，归了哪国的那几块掺一点它的国色；别的无人区压暗，城照国旗色
+    private void DrawMap(Pane card, WildRegion region)
+    {
+        ZoneCalculator calc = World.world?.zone_calculator;
+        if (calc == null) return;
+        LandMap.Place(card, 11f, 45f, 604f, 444f, "wild_region", region.Zones.Select(calc.getZoneByID), LM.Get("mini_map_zoom_hint"), (map, say) =>
+        {
+            int kingdoms = map.Kingdoms.Count, count = map.Width * map.Height, size = Config.CITY_ZONE_SIZE;
+            var pixels = new Color32[count];
+            var cell = new int[count];
+            var tones = new Color32[kingdoms];
+            for (int i = 0; i < kingdoms; i++) tones[i] = ShellMap.Tone(map.Kingdoms[i], false);
+            var seen = new Dictionary<int, (Color32 color, int cell)>();
+            Color32 bright = RealmMiniMap.Mix(WildernessOverlay.ColorOf(region), RealmMiniMap.White, 0.3f);
+            TileZone At(int px, int py) => px < 0 ? null : calc.getZone((map.X0 + px * map.Step) / size, (map.Y0 + py * map.Step) / size);
+            for (int at = 0; at < count; at++)
+            {
+                int owner = map.Owner[at];
+                if (map.City[at] >= 0 && owner >= 0)
+                {
+                    pixels[at] = tones[owner];
+                    cell[at] = owner;
+                    continue;
+                }
+                bool water = owner == -2;
+                pixels[at] = water ? RealmMiniMap.Water : RealmMiniMap.Wild;
+                cell[at] = water ? -2 : -1;
+                if (water || At(at % map.Width, at / map.Width) is not { } zone || zone.city != null) continue;
+                if (!seen.TryGetValue(zone.id, out (Color32 color, int cell) paint))
+                {
+                    WildRegion part = WildernessSystem.RegionOf(zone);
+                    paint = (RealmMiniMap.Wild, -1);
+                    if (part != null && part.Kind != WildKind.None)
+                    {
+                        Color32 color = part == region ? bright : ShellColors.Shade(WildernessOverlay.ColorOf(part), 0.55f);
+                        if (part == region && WildernessSystem.OwnerOf(zone) is Kingdom holder && Alive(holder))
+                            color = RealmMiniMap.Mix(color, ShellArt.Nation(holder), 0.4f);
+                        paint = (color, kingdoms + Mathf.Max(0, part.Id));
+                    }
+                    seen[zone.id] = paint;
+                }
+                pixels[at] = paint.color;
+                cell[at] = paint.cell;
+            }
+            int own = kingdoms + Mathf.Max(0, region.Id);
+            RealmMiniMap.Outline(map, pixels, cell, part => part == own, ShellColors.Gold);
+            City CityAt(int px, int py)
+            {
+                int city = px < 0 ? -1 : map.City[py * map.Width + px];
+                return city < 0 ? null : map.Cities[city];
+            }
+            WildRegion RegionAt(int px, int py) => At(px, py) is { city: null } zone && WildernessSystem.RegionOf(zone) is { } part && part.Kind != WildKind.None ? part : null;
+            var frame = new ClaimTargetMap.Frame
+            {
+                Width = map.Width, Height = map.Height, Pixels = pixels,
+                OnClick = (px, py) =>
+                {
+                    if (CityAt(px, py) is City city) CityOverviewWindow.Open(city);
+                    else if (RegionAt(px, py) is { } part)
+                    {
+                        if (part != region) Pick(part);
+                        else if (WildernessSystem.OwnerOf(At(px, py)) is Kingdom owner && Alive(owner)) KingdomOverviewWindow.Open(owner);
+                    }
+                },
+                OnHover = (px, py) =>
+                {
+                    if (CityAt(px, py) is City city) say($"{city.GetCityName()} · {city.kingdom?.GetKingdomName()}");
+                    else if (RegionAt(px, py) is { } part)
+                        say(WildernessSystem.DisplayName(part) + (WildernessSystem.OwnerOf(At(px, py)) is Kingdom owner && Alive(owner) ? " · " + owner.GetKingdomName() : ""));
+                    else say(null);
+                }
+            };
+            ShellMap.PlantFlags(frame, map, _realms.Select(pair => pair.kingdom).ToList(), 8);
+            return frame;
+        });
+    }
+
+    // 分属：各国占几块，再列永久中立、无主的；点一国打开国情
+    private void DrawRealms(Pane card)
+    {
+        var rows = new List<(Sprite icon, string name, int zones, Color32 color, UnityAction open)>();
+        foreach ((Kingdom kingdom, int zones) in _realms)
+            rows.Add((KingdomFlagSystem.FlagPicture(kingdom) ?? KingdomFlagSystem.BadgePicture(kingdom), kingdom.GetKingdomName(), zones, ShellArt.Nation(kingdom),
+                () => KingdomOverviewWindow.Open(kingdom)));
+        if (_neutral > 0) rows.Add((ShellArt.Icon("lock"), LM.Get("wild_tooltip_neutral"), _neutral, ShellColors.Cyan, null));
+        if (_unowned > 0 || rows.Count == 0) rows.Add((ShellArt.Icon("whiteflag"), LM.Get("wild_window_unowned"), _unowned, ShellColors.Neutral, null));
+        card.Pie(rows.Select(row => (Share(row.zones), row.color, (Sprite)null)).ToList(), 9f, 60f, 28);
+        Pane list = card.Scroll(146f, 45f, 203f, 160f, rows.Count * 33f, "wild_realms");
+        for (int i = 0; i < rows.Count; i++)
+        {
+            (Sprite icon, string name, int zones, Color32 color, UnityAction open) = rows[i];
+            list.Fill(0f, i * 33f + 2f, 4f, 28f, color);
+            list.Line(10f, i * 33f, list.W - 10f, icon, name, $"{Share(zones):P0}", null, $"{name} {Zones(zones)}", open);
         }
-        if (_neutral > 0)
-            card.AddBarRow(HalfWidth, index++, LM.Get("wild_tooltip_neutral"), Share(_neutral), Zones(_neutral), "#BFD8E6", "#BFD8E6",
-                "#2A2F33", null, 52f, 40f);
-        if (_unowned > 0)
-            card.AddBarRow(HalfWidth, index++, LM.Get("wild_window_unowned"), Share(_unowned), Zones(_unowned), WideKit.Muted, WideKit.Muted,
-                "#2A2F33", null, 52f, 40f);
-        if (index == 0) card.AddListRow(HalfWidth, 0, null, LM.Get("wild_window_unowned"), "", titleWidth: 120f);
+    }
+
+    // 地力：军队在各块怎么走(有路、小径、丘陵、游牧能走、过不去)各占多少；雨林、大泽开发到哪；永久中立
+    private void DrawGround(Pane card, WildRegion region)
+    {
+        int lines = Mathf.Max(1, _passages.Count) + (_developing > 0 ? 3 : 0);
+        Pane list = card.Scroll(11f, 45f, 338f, 172f, lines * 30f, "wild_ground");
+        float at = 0f;
+        if (_passages.Count == 0)
+        {
+            list.Line(0f, at, list.W, "road_connect", LM.Get("wild_tooltip_passage"), LM.Get("wild_window_passage_open"), ShellColors.Green);
+            at += 30f;
+        }
+        foreach ((string key, int zones) in _passages)
+        {
+            list.Meter(0f, at, list.W, "road_connect", LM.Get(key), Share(zones), ShellColors.Gold, $"{Share(zones):P0}", 150f, 44f, $"{LM.Get(key)} {Zones(zones)}");
+            at += 30f;
+        }
+        if (_developing > 0)
+        {
+            float average = _devSum / _developing;
+            list.Meter(0f, at, list.W, "farmland", LM.Get("wild_window_dev_average"), average / 100f, ShellColors.Green, $"{Mathf.FloorToInt(average)}%", 150f, 44f);
+            list.Meter(0f, at + 30f, list.W, "axe", LM.Get("wild_window_dev_passable"), _passable / (float)_developing, ShellColors.Orange, _passable.ToString(), 150f, 44f);
+            list.Meter(0f, at + 60f, list.W, "wheat", LM.Get("wild_window_dev_done"), _developed / (float)_developing, ShellColors.Gold, _developed.ToString(), 150f, 44f);
+        }
+        bool all = _zones > 0 && _neutral >= _zones;
+        card.Button(LM.Get(all ? "wild_window_neutral_off" : "wild_window_neutral_on"), 11f, 226f, 338f, 36f, () =>
+        {
+            WildernessSystem.SetNeutral(region, !all);
+            RealmMiniMap.Invalidate();
+            Refresh();
+        }, all);
     }
 
     // 辖属城池：行政上各块跟着哪座城(城归谁，它辖下的无人区就归谁，见 WildernessSystem.OriginOf)；点开城
-    private void DrawCities(AutoVertLayoutGroup card)
+    private void DrawCities(Pane card)
     {
         if (_cities.Count == 0)
         {
-            card.AddListRow(HalfWidth, 0, null, LM.Get("label_none"), "", titleWidth: 120f);
+            card.Empty("city", LM.Get("label_none"));
             return;
         }
-        int shown = Mathf.Min(_cities.Count, CityRows);
-        for (int i = 0; i < shown; i++)
+        const float step = 42f;
+        Pane list = card.Scroll(11f, 45f, 471f, card.H - 54f, (_cities.Count + 1) / 2 * step, "wild_cities");
+        float wide = (list.W - 8f) / 2f;
+        for (int i = 0; i < _cities.Count; i++)
         {
-            City city = _cities[i].city;
-            card.AddValueRow(HalfWidth, i, city.GetCityName(), Zones(_cities[i].zones), WideKit.Value,
-                () => MetaType.City.getAsset().selectAndInspect(city), 80f);
+            (City city, int zones) = _cities[i];
+            Pane cell = list.Cell(i % 2 * (wide + 8f), i / 2 * step, wide, step - 5f);
+            cell.Flag(city.kingdom, 6f, 5f, 36f);
+            cell.Text(city.GetCityName(), 49f, 0f, wide - 120f, step - 5f);
+            cell.Text(Zones(zones), wide - 74f, 0f, 66f, step - 5f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            cell.Hit(0f, 0f, wide, step - 5f, () => CityOverviewWindow.Open(city), city.GetCityName(), city.kingdom?.GetKingdomName());
         }
-        if (_cities.Count > shown)
-            card.AddListRow(HalfWidth, shown, null, string.Format(LM.Get("wild_window_more_cities"), _cities.Count - shown), "",
-                titleHex: WideKit.Muted, titleWidth: 120f);
     }
 
-    // 法理：挂了哪几个法理、各几块、法理归谁(没人取得的写明)；没挂法理的块数单列
-    private void DrawTitles(AutoVertLayoutGroup page)
+    // 法理：挂了哪几个法理、各几块、法理归谁；没挂法理的块数单列
+    private void DrawTitles(Pane card)
     {
-        var card = page.BeginCard(PageWidth, "wild_tooltip_title_line", "#D9C79A", _titles.Count.ToString(), "ui/icons/iconWorldLaws");
-        int index = 0;
-        foreach ((KingdomTitle title, int zones) in _titles)
+        const float step = 42f;
+        int rows = _titles.Count + (_untitled > 0 ? 1 : 0);
+        if (rows == 0)
         {
-            Kingdom holder = TitleHolder(title);
-            string detail = holder != null
-                ? string.Format(LM.Get("wild_window_title_held"), zones, holder.GetKingdomName())
-                : string.Format(LM.Get("wild_window_title_free"), zones);
-            card.AddListRow(PageWidth, index++, null, title.data?.name ?? "?", detail, null, "#D9C79A", 110f);
+            card.Empty("title", LM.Get("wild_tooltip_title_none"));
+            return;
         }
-        if (_untitled > 0)
-            card.AddListRow(PageWidth, index, null, LM.Get("wild_tooltip_title_none"), Zones(_untitled), null, WideKit.Muted, 110f);
+        Pane list = card.Scroll(11f, 45f, 471f, card.H - 54f, rows * step, "wild_titles");
+        for (int i = 0; i < _titles.Count; i++)
+        {
+            (KingdomTitle title, int zones) = _titles[i];
+            Kingdom holder = TitleHolder(title);
+            Pane cell = list.Cell(0f, i * step, list.W, step - 5f);
+            if (holder != null) cell.Flag(holder, 6f, 5f, 36f);
+            else cell.Icon("title", 10f, 4f, 28f, true);
+            cell.Text(title.data?.name ?? "?", 49f, 0f, 160f, step - 5f);
+            cell.Text(holder?.GetKingdomName() ?? LM.Get("wild_tooltip_holder_none"), 214f, 0f, list.W - 290f, step - 5f, holder != null ? ShellColors.Gold : ShellColors.Muted, 14f);
+            cell.Text(Zones(zones), list.W - 74f, 0f, 66f, step - 5f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            cell.Hit(0f, 0f, list.W, step - 5f, () =>
+            {
+                EmpireCraft.Scripts.GameLibrary.EmpireCraftMetaTypeLibrary.selected_kingdomTitle = title;
+                ScrollWindow.showWindow(nameof(KingdomTitleWindow));
+            });
+        }
+        if (_untitled <= 0) return;
+        Pane rest = list.Cell(0f, _titles.Count * step, list.W, step - 5f);
+        rest.Text(LM.Get("wild_tooltip_title_none"), 49f, 0f, 200f, step - 5f, ShellColors.Muted);
+        rest.Text(Zones(_untitled), list.W - 74f, 0f, 66f, step - 5f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
     }
 
     // 法理归谁：这一片里挂这个法理的随便哪块问一次(同一法理各块一样，见 WildernessSystem.HolderOf)
@@ -339,77 +429,50 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         return null;
     }
 
-    // 通行：军队在各块怎么走(有路、小径、丘陵、游牧能走、过不去)各几块；开发过半能走的块算在开发里
-    private void DrawPassage(AutoVertLayoutGroup card, float width)
+    // 名册：类型筛选(只列这张图上有的类型) → 各片按大小排 → 翻页
+    private void DrawList(Pane page)
     {
-        if (_passages.Count == 0)
+        List<WildRegion> all = WildernessSystem.Regions.Where(region => region != null && region.Kind != WildKind.None).ToList();
+        if (all.Count == 0)
         {
-            card.AddListRow(width, 0, null, LM.Get("wild_window_passage_open"), "", titleWidth: width - 30f);
+            page.Empty("peaks", LM.Get("wild_window_list_empty"));
+            page.Text(LM.Get("wild_window_list_empty_hint"), 200f, page.H / 2f + 46f, page.W - 400f, 60f, ShellColors.Muted, 14f, TextAnchor.UpperCenter, true);
             return;
         }
-        for (int i = 0; i < _passages.Count; i++)
-            card.AddValueRow(width, i, LM.Get(_passages[i].key), Zones(_passages[i].zones), "#BFD8E6", null, (width - 20f) * 0.72f);
-    }
-
-    // 开发(雨林、大泽，见 WildernessDevelopmentSystem)：平均开发度、过半能走的、开发完的
-    private void DrawDevelopment(AutoVertLayoutGroup card)
-    {
-        float average = _developing > 0 ? _devSum / _developing : 0f;
-        card.AddMetricRow(HalfWidth,
-            (LM.Get("wild_window_dev_average"), $"{Mathf.FloorToInt(average)}%", WideKit.Green),
-            (LM.Get("wild_window_dev_passable"), _passable.ToString(), WideKit.Value),
-            (LM.Get("wild_window_dev_done"), _developed.ToString(), WideKit.Gold));
-    }
-
-    // 名册：类型筛选(只列这张图上有的类型) → 各片按大小排、一页 ListPageSize 片 → 翻页
-    private void DrawList(AutoVertLayoutGroup page)
-    {
-        int total = WildernessSystem.Regions.Count(region => region != null && region.Kind != WildKind.None);
-        page.AddPageHeader(PageWidth, "wild_window_tab_list", string.Format(LM.Get("wild_window_list_count"), total));
-        if (total == 0)
+        var chips = new List<(string, bool, UnityAction)> { (LM.Get("wild_window_all"), _kind == WildKind.None, () => SetKind(WildKind.None)) };
+        foreach (WildKind kind in all.Select(region => region.Kind).Distinct().OrderBy(kind => (int)kind))
+            chips.Add((KindName(kind), _kind == kind, () => SetKind(kind)));
+        List<WildRegion> listed = all.Where(region => _kind == WildKind.None || region.Kind == _kind)
+            .OrderByDescending(region => region.Zones.Count).ThenBy(region => region.Id).ToList();
+        float top = RealmShell.Head(page, chips.ToArray(), ("list", string.Format(LM.Get("wild_window_list_count"), listed.Count), ShellColors.Text, null));
+        int pages = Mathf.Max(1, (listed.Count + ListPageSize - 1) / ListPageSize);
+        _listPage = Mathf.Clamp(_listPage, 0, pages - 1);
+        Pane card = page.Card(0f, top, 998f, 722f - top, LM.Get("wild_window_tab_list"), "list", null);
+        card.Pager(987f, 8f, _listPage, pages, to =>
         {
-            page.AddEmptyCard(PageWidth, "wild_window_list_empty", LM.Get("wild_window_list_empty_hint"));
-            return;
-        }
-        var chips = new List<(string, bool, UnityEngine.Events.UnityAction)>
-        {
-            (LM.Get("wild_window_all"), _kind == WildKind.None, () => SetKind(WildKind.None))
-        };
-        foreach (WildKind kind in WildernessSystem.Regions.Where(region => region != null && region.Kind != WildKind.None)
-                     .Select(region => region.Kind).Distinct().OrderBy(kind => (int)kind))
-        {
-            WildKind pick = kind;
-            chips.Add((KindName(kind), _kind == kind, () => SetKind(pick)));
-        }
-        page.AddChipRow(PageWidth, chips.ToArray());
-
-        var card = page.BeginCard(PageWidth, _kind == WildKind.None ? "wild_window_tab_list" : KindName(_kind), WideKit.Gold,
-            string.Format(LM.Get("wild_window_list_count"), _listed.Count));
-        int pages = Mathf.Max(1, (_listed.Count + ListPageSize - 1) / ListPageSize);
-        int start = _listPage * ListPageSize;
-        for (int i = start; i < Mathf.Min(_listed.Count, start + ListPageSize); i++)
-        {
-            WildRegion region = _listed[i];
-            string detail = string.Format(LM.Get("wild_window_list_row"), KindName(region.Kind), region.Zones.Count, OwnerSummary(region));
-            card.AddListRow(PageWidth, i - start, null, WildernessSystem.DisplayName(region), detail, () =>
-            {
-                _regionId = region.Id;
-                _list = false;
-                Refresh(resetScroll: true);
-            }, RegionHex(region), 120f);
-        }
-        page.AddPager(PageWidth, _listPage, pages, LM.Get("wild_window_pager"), go =>
-        {
-            _listPage = go;
-            Refresh(resetScroll: true);
+            _listPage = to;
+            Refresh();
         });
+        const float wide = (976f - 16f) / 3f, step = 63f;
+        for (int i = 0; i < ListPageSize && _listPage * ListPageSize + i < listed.Count; i++)
+        {
+            WildRegion region = listed[_listPage * ListPageSize + i];
+            bool on = region.Id == _regionId;
+            Pane cell = card.Cell(11f + i % 3 * (wide + 8f), 45f + i / 3 * step, wide, step - 6f, on);
+            cell.Fill(2f, 2f, 5f, step - 10f, WildernessOverlay.ColorOf(region));
+            cell.Picture(KindIcon(region.Kind), 14f, 11f, 34f, 34f);
+            cell.Text(WildernessSystem.DisplayName(region), 57f, 8f, wide - 130f, 21f, on ? ShellColors.Gold : ShellColors.Text);
+            cell.Text($"{KindName(region.Kind)} · {OwnerSummary(region)}", 57f, 29f, wide - 130f, 20f, ShellColors.Muted, 14f);
+            cell.Text(Zones(region.Zones.Count), wide - 76f, 0f, 68f, step - 6f, ShellColors.Text, 15f, TextAnchor.MiddleRight);
+            cell.Hit(0f, 0f, wide, step - 6f, () => Pick(region));
+        }
     }
 
     private void SetKind(WildKind kind)
     {
         _kind = kind;
         _listPage = 0;
-        Refresh(resetScroll: true);
+        Refresh();
     }
 
     // ───────── 文字 ─────────
@@ -458,18 +521,5 @@ public class WildernessWindow : WideScrollWindow<WildernessWindow>
         if (realms.Count == 0) return LM.Get(neutral ? "wild_tooltip_neutral" : "wild_window_unowned");
         if (realms.Count == 1) return realms[0].GetKingdomName();
         return string.Format(LM.Get("wild_window_realms_more"), realms[0].GetKingdomName(), realms.Count);
-    }
-
-    private static string RegionHex(WildRegion region)
-    {
-        Color32 color = WildernessOverlay.ColorOf(region);
-        // 底色偏暗的(山脉、熔岩)提亮一点，左栏深底上看得清
-        return WideKit.Hex(Color.Lerp(color, Color.white, 0.35f));
-    }
-
-    private static string KingdomHex(Kingdom kingdom)
-    {
-        ColorAsset color = CustomColorSystem.Of(kingdom) ?? kingdom.getColor();
-        return color == null ? WideKit.Gold : WideKit.Hex(color.getColorMain());
     }
 }
