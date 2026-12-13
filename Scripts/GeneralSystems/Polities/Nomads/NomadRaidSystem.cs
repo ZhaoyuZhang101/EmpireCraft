@@ -393,10 +393,11 @@ public static partial class NomadRaidSystem
             var candidates = new List<Kingdom>();
             foreach (City city in from.cities)
                 foreach (Kingdom next in city?.neighbours_kingdoms ?? new HashSet<Kingdom>())
-                    if (next != null && !candidates.Contains(next)) candidates.Add(next);
+                    // 邻国表隔一阵才重算，刚灭的国还留在里面(数据已空，取编号就报错，整场召集作废)
+                    if (Alive(next) && !candidates.Contains(next)) candidates.Add(next);
             if (from == leader && own?.CoreKingdom == leader)
                 foreach (Kingdom member in own.kingdoms_list)
-                    if (member != null && !candidates.Contains(member)) candidates.Add(member);
+                    if (Alive(member) && !candidates.Contains(member)) candidates.Add(member);
             foreach (Kingdom candidate in candidates.OrderBy(kingdom => kingdom.id))
             {
                 if (members.Count >= MaxMembers) break;

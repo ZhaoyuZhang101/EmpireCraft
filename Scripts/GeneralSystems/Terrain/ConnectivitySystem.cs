@@ -73,6 +73,7 @@ public static class ConnectivitySystem
     private static readonly List<string> PassCultures = new();
     private static readonly Dictionary<string, int> PassCultureIndex = new(StringComparer.Ordinal);
     private static readonly List<Kingdom> PassRealms = new();
+    private static readonly List<long> PassRealmIds = new();
     private static readonly Dictionary<long, int> PassRealmIndex = new();
     private static readonly List<ConnectivityLandLink> PassLinks = new();
     private static readonly HashSet<(long, long)> PassPairs = new();
@@ -145,6 +146,7 @@ public static class ConnectivitySystem
         PassCultures.Clear();
         PassCultureIndex.Clear();
         PassRealms.Clear();
+        PassRealmIds.Clear();
         PassRealmIndex.Clear();
         PassLinks.Clear();
         PassPairs.Clear();
@@ -194,7 +196,7 @@ public static class ConnectivitySystem
         }
         catch (Exception exception)
         {
-            LogService.LogWarning($"{LogTag} 结算失败: {exception.Message}");
+            LogService.LogWarning($"{LogTag} 结算失败({_phase}): {exception}");
             _job?.Cancel();
             _job = null;
             // 后台线程可能还在读这份快照：另起一份
@@ -387,6 +389,7 @@ public static class ConnectivitySystem
             realmIndex = PassRealms.Count;
             PassRealmIndex[realm.id] = realmIndex;
             PassRealms.Add(realm);
+            PassRealmIds.Add(realm.id);
         }
         string culture = TechnologySystem.GetCultureOf(city);
         int cultureIndex = -1;
@@ -445,6 +448,8 @@ public static class ConnectivitySystem
             {
                 if (other <= index) continue;
                 City near = PassNodeCities[other];
+                // 分帧途中没了的城
+                if (!ValidCity(near)) continue;
                 WorldTile at = near.getTile();
                 if (at == null) continue;
                 float ox = at.x - tile.x, oy = at.y - tile.y;
@@ -491,8 +496,8 @@ public static class ConnectivitySystem
 
     private static void StartCompute()
     {
-        var realms = new long[PassRealms.Count];
-        for (int i = 0; i < realms.Length; i++) realms[i] = PassRealms[i].id;
+        // 快照分好多帧取，政权可能中途灭亡(数据已空)：编号用当初记下的
+        long[] realms = PassRealmIds.ToArray();
         _job = new ConnectivityJob(++_generation, Config, _grid, PassNodes.ToArray(), new List<ConnectivityLandLink>(PassLinks),
             PassCultures.ToArray(), _passCultureIdeas, realms, _passRealmIdeas, _passRealmPeople, _passRealmEnemies);
         _computeStarted = _lastProgressAt = UnityEngine.Time.realtimeSinceStartup;

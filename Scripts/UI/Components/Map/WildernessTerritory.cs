@@ -63,6 +63,7 @@ public static class WildernessTerritory
     private static readonly Dictionary<int, int> Regions = new(), Fresh = new();
     private static float _next;
     private static object _world;
+    private static TileZone _firstZone;
     private static MetaTypeAsset _shown;
     private static int _shownOption = -1;
     private static int _version = int.MinValue;
@@ -79,10 +80,14 @@ public static class WildernessTerritory
             layer.owners.Clear();
             layer.byOwner.Clear();
             layer.byOrigin.Clear();
+            layer.spareFill.Clear();
+            layer.spareOwners.Clear();
+            layer.spareByOrigin.Clear();
             layer.logged = -1;
         }
         Regions.Clear();
         _world = null;
+        _firstZone = null;
         _next = 0f;
         _version = int.MinValue;
         _layoutVersion = int.MinValue;
@@ -305,10 +310,13 @@ public static class WildernessTerritory
         MapBox world = World.world;
         if (world?.zone_calculator?.zones == null || !Config.game_loaded) return;
         Hook();
-        if (!ReferenceEquals(_world, world))
+        // 换了世界：MapBox 始终是同一个，要看地块换没换。旧世界的地块留在表里，重画时会去画已经清空的地块
+        TileZone first = world.zone_calculator.zones.Count > 0 ? world.zone_calculator.zones[0] : null;
+        if (!ReferenceEquals(_world, world) || !ReferenceEquals(_firstZone, first))
         {
             ResetWorldState();
             _world = world;
+            _firstZone = first;
         }
         // 与整图画布、原版巡检画的同一个图层(见 SmoothBorders.DrawCanvas)
         MetaTypeAsset shown = world.zone_calculator._mode_asset ?? world.getCachedMapMetaAsset();

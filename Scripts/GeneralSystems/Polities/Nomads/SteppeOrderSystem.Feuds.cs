@@ -115,7 +115,7 @@ public static partial class SteppeOrderSystem
         var result = new List<Kingdom>();
         foreach (City city in kingdom.cities)
             foreach (Kingdom next in city?.neighbours_kingdoms ?? new HashSet<Kingdom>())
-                if (next != null && next != kingdom && !result.Contains(next)) result.Add(next);
+                if (Alive(next) && next != kingdom && !result.Contains(next)) result.Add(next);
         return result;
     }
 

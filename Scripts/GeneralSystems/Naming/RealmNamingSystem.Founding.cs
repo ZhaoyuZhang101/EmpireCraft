@@ -123,7 +123,8 @@ public static partial class RealmNamingSystem
     // 君主的姓：照族谱记的姓(见 SurnameInheritanceSystem.SurnameOf)
     private static string Surname(PersonView ruler) => SurnameInheritanceSystem.SurnameOf(ruler.Identity)?.Trim() ?? "";
 
-    // 历代同姓国号表里这个姓能攀附的国号("刘|汉"、"萧|梁,齐"，按当前语言)
+    // 历代同姓国号表里这个姓能攀附的国号("刘|汉"、"萧|梁/齐"，按当前语言)。
+    // 并列的用 / 隔开：加载器按逗号切列，格里有逗号整份表就读不进来
     private static List<string> HistoricAncestralNames(string surname)
     {
         var result = new List<string>();
@@ -136,8 +137,8 @@ public static partial class RealmNamingSystem
             string entry = LM.Get(key);
             int bar = entry?.IndexOf('|') ?? -1;
             if (bar <= 0) continue;
-            if (!entry.Substring(0, bar).Split(',').Any(part => string.Equals(part.Trim(), surname, StringComparison.Ordinal))) continue;
-            result.AddRange(entry.Substring(bar + 1).Split(',').Select(part => part.Trim()).Where(part => part.Length > 0));
+            if (!entry.Substring(0, bar).Split('/').Any(part => string.Equals(part.Trim(), surname, StringComparison.Ordinal))) continue;
+            result.AddRange(entry.Substring(bar + 1).Split('/').Select(part => part.Trim()).Where(part => part.Length > 0));
         }
         return result;
     }

@@ -18544,5 +18544,9 @@
   "terminal_official_term_dismissed": "任满考课{0}，罢{1}。",
   "terminal_gentry_log_seat": "补{0}。",
   "terminal_gentry_log_unseat": "{0}一职交还。",
-  "terminal_gentry_r_impeach_real": "{0}{1}交部议罪。"
+  "terminal_gentry_r_impeach_real": "{0}{1}交部议罪。",
+  "ui_zone_mode_fief_0": "领主：按领主之国着色，写城主",
+  "ui_zone_mode_fief_1": "宣称：按领主与宣称着色",
+  "ui_zone_mode_fief_2": "私兵：城主截留多少兵",
+  "religion_sphere_Nanyang": "南洋天下"
 }

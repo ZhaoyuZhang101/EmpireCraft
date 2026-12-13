@@ -17763,5 +17763,9 @@
   "terminal_official_term_dismissed": "Term review: {0}. Dismissed as {1}.",
   "terminal_gentry_log_seat": "Appointed {0}.",
   "terminal_gentry_log_unseat": "Gave up the post of {0}.",
-  "terminal_gentry_r_impeach_real": " {0} {1} is sent up for trial."
+  "terminal_gentry_r_impeach_real": " {0} {1} is sent up for trial.",
+  "ui_zone_mode_fief_0": "Lords: by the realm that holds the fief",
+  "ui_zone_mode_fief_1": "Claims: colored by lord and claim",
+  "ui_zone_mode_fief_2": "Private troops: what each lord withholds",
+  "religion_sphere_Nanyang": "Southeast Asia"
 }
