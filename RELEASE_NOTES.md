@@ -1,7 +1,7 @@
 # 更新内容 (Update Features)
 
-2026-12-13 · 0.4.8Beta1
+2026-12-14 · 0.4.9
 
-新增入门窗口与地图引导，帝国窗口归类成左栏目录。世家分豪族、世家两级，爵位随宗子承袭，有世系表、恩怨账和世家图层，可举荐、联姻、封爵、打压。推恩令改为封侯食邑、城归郡县，封国可能抗命。西方宣称只认血缘与旧领地，君主身后分封诸子，雄主全西方同时一位。周制改宗法继承，华夏宣称写明来由。
+全部窗口换成统一的像素界面，地图图层换配色，城市近景重画，纯净地图点城市先选中。近代国家加外交五级、条约、危机、公会与国情页，新增 1950 冷战、西周、春秋剧本和四种地图范围。法理照实际政区划界，行省按法理亲疏组成。附庸会离心，西方贵族按爵位，剧本加骑士团国。修拖图卡顿、新帝国没有年号、蒙古灭宋开局崩解。
 
-New starter guide and map hints; the empire window now has a grouped sidebar. Great clans gain two ranks, inherited titles, lineage charts, grudges, a map layer and ways to influence them. The Grace Edict grants fiefs while cities become commanderies, and vassals may resist. Western claims follow blood and lost lands, with estates divided among sons. Zhou succession stays within each house.
+All windows share one pixel interface, with new map colours and redrawn city close-ups. Modern states gain treaties, crises, a world assembly and a national page. New 1950, Western Zhou and Spring-Autumn scenarios, plus four map frames. Titles now follow real regions. Vassals may drift away, and knightly orders hold states. Fixed map-drag stutter, missing era names and the Mongol opening collapse.
