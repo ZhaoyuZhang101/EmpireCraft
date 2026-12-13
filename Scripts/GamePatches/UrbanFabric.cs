@@ -1631,7 +1631,6 @@ public static class UrbanFabric
             }
             if (rail < 2f && r > g.OldRadius + 1f && r < g.OldRadius + 4f) { result = Paint(color, Station, 0.9f); return true; }
         }
-        if (Rough(tile)) return false;
         (Kind kind, bool developed) = ZoneOf(g, tile.zone);
         if (kind == Kind.Farm) return !built && Countryside(g, tile, color, out result);
         // 公园(保护区)：城里是公园，城外留原野
@@ -1671,7 +1670,7 @@ public static class UrbanFabric
             if (rail < 0.5f && r > g.OldRadius + 1f && r < edge) return Part.Rail;
             if (rail < 2f && r > g.OldRadius + 1f && r < g.OldRadius + 4f) return Part.Station;
         }
-        if (Rough(tile)) return Part.None;
+        // 丘陵、山地上的新城区照样盖楼(以前山格留成原样，山上的城只剩零星几栋)
         (Kind zoneKind, bool developed) = ZoneOf(g, tile.zone);
         kind = zoneKind;
         if (kind == Kind.Farm) return Part.None;

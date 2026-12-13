@@ -45,6 +45,12 @@ public partial class PureMapPatch
         public float Tone;
     }
 
+    // 路面：近代(工业化、电气)是浅色的碎石路；现代(城市规划以后)铺柏油，深色路面、更深的路肩
+    private static readonly Color32 Tar = Rgb(104, 106, 112), TarEdge = Rgb(80, 82, 88), TarStreet = Rgb(124, 126, 130);
+    private static bool Tarmac(UrbanFabric.Geometry g) => g != null && g.Progress >= 2f;
+    private static Color32 RoadFace(UrbanFabric.Geometry g) => Tarmac(g) ? Tar : Asphalt;
+    private static Color32 RoadRim(UrbanFabric.Geometry g) => Tarmac(g) ? TarEdge : AsphaltEdge;
+
     private static Color32 Rgba(int r, int g, int b, int a) => new((byte)r, (byte)g, (byte)b, (byte)a);
 
     // 只画在新城区空地上
@@ -69,7 +75,7 @@ public partial class PureMapPatch
     }
 
     // 一格环路(古城墙拆了修的)：正中两像素的路，两边留着街坊的地
-    private static void AsphaltTile(Canvas c, int tx, int ty, bool vertical)
+    private static void AsphaltTile(Canvas c, int tx, int ty, bool vertical, UrbanFabric.Geometry g)
     {
         int s = DetailScale;
         for (int sy = 0; sy < s; sy++)
@@ -77,7 +83,7 @@ public partial class PureMapPatch
         {
             int across = vertical ? sx : sy;
             bool road = across is 1 or 2;
-            c.Put(tx * s + sx, ty * s + sy, road ? Asphalt : c.Block, road ? KAvenue : KGround);
+            c.Put(tx * s + sx, ty * s + sy, road ? RoadFace(g) : c.Block, road ? KAvenue : KGround);
         }
     }
 
@@ -88,7 +94,7 @@ public partial class PureMapPatch
     private static void DrawModern(Canvas c, CityPlan plan, UrbanFabric.Geometry g, DetailStyle style, Color32 tint, long seed)
     {
         int s = DetailScale, size = Config.CITY_ZONE_SIZE;
-        Color32 local = Lerp(tint, Rgb(222, 222, 226), 0.9f);
+        Color32 local = Lerp(tint, Tarmac(g) ? TarStreet : Rgb(222, 222, 226), 0.9f);
         var modern = new bool[c.W * c.H];
         var zones = new Dictionary<int, (TileZone zone, UrbanFabric.Kind kind)>();
         // ① 新城区一格格铺底：古城、地标、旧城墙那圈环路已经画过的不动
@@ -130,7 +136,7 @@ public partial class PureMapPatch
                 float d = UrbanFabric.RoadDistance(g, wx + (sx + 0.5f) / s - 0.5f, wy + (sy + 0.5f) / s - 0.5f, out float along);
                 if (d >= AvenueHalf || !RoadOpen(px, py)) continue;
                 bool rim = d >= AvenueHalf - 0.25f, water = c.Kind(px, py) == KWater;
-                Color32 color = rim ? water ? BridgeRail : AsphaltEdge : Asphalt;
+                Color32 color = rim ? water ? BridgeRail : RoadRim(g) : RoadFace(g);
                 c.Put(px, py, color, KAvenue);
             }
         }
@@ -223,7 +229,7 @@ public partial class PureMapPatch
             // 城区外缘一圈还没盖满：越靠外缘空着的街区越多(工地、荒草地)；城区往外长，这一圈跟着往外挪，
             // 里面的慢慢盖满——城是一点点长出来的，不是一夜之间整片起楼
             if (kind is not (UrbanFabric.Kind.Industry or UrbanFabric.Kind.Park or UrbanFabric.Kind.Military))
-                Unfinished(c, sky, skyFrom, x0, y0, x1, y1, zseed, Mathf.Clamp01((edge - r) / GrowBand + 0.1f), tint);
+                Unfinished(c, sky, skyFrom, x0, y0, x1, y1, zseed, Mathf.Clamp01((edge - r) / GrowBand + 0.55f), tint);
         }
         // ⑤ 全城最高那栋写字楼顶有停机坪；先画楼，再落影
         Highrise top = null;
@@ -237,7 +243,7 @@ public partial class PureMapPatch
     #region 新城区各地块
 
     // 城区外缘多宽一圈还在盖(格)
-    private const float GrowBand = 7f;
+    private const float GrowBand = 4f;
 
     private static readonly Color32 SiteDirt = Rgb(184, 160, 120), SiteDirtDark = Rgb(160, 136, 100), SiteSlab = Rgb(170, 170, 168),
         SiteRebar = Rgb(120, 118, 116), Crane = Rgb(232, 176, 40), CraneDark = Rgb(170, 120, 30), WildGrass = Rgb(150, 178, 104),
@@ -527,6 +533,17 @@ public partial class PureMapPatch
         }
     }
 
+    // 小区的地面：水泥铺地为主，成片的小绿地(草坪上几棵树)，不整块铺草——整块草绿看着像田野，不像现代的城
+    private static Color32 EstateGround(long seed, int px, int py)
+    {
+        if (DetailNoise2(px, py, 7f, seed + 31) > 0.6f)
+        {
+            float r = DetailHash(seed, px, py, 1);
+            return r < 0.08f ? TreeDark : r < 0.3f ? LawnDark : Lawn;
+        }
+        return (px + py) % 5 == 0 ? Rgb(160, 160, 160) : Rgb(170, 170, 168);
+    }
+
     // 板楼小区：一圈院墙，里面一排排五六层的长条楼(多朝南)，楼间绿地，楼也落影
     private static List<Highrise> LayoutSlabs(Canvas c, int x0, int y0, int x1, int y1, long seed)
     {
@@ -538,8 +555,7 @@ public partial class PureMapPatch
             if (rim && !gate) OnLot(c, px, py, Rgb(150, 146, 140), KAlley);
             else
             {
-                float r = DetailHash(seed, px, py, 1);
-                OnLot(c, px, py, r < 0.08f ? TreeDark : r < 0.4f ? Rgb(150, 184, 120) : Rgb(164, 196, 132), KLot);
+                OnLot(c, px, py, EstateGround(seed, px, py), KLot);
             }
         }
         bool horizontal = DetailHash(seed, 2) < 0.8f;
@@ -571,8 +587,7 @@ public partial class PureMapPatch
         for (int py = y0; py <= y1; py++)
         for (int px = x0; px <= x1; px++)
         {
-            float r = DetailHash(seed, px, py, 1);
-            OnLot(c, px, py, r < 0.1f ? TreeDark : r < 0.4f ? LawnDark : Lawn, KLot);
+            OnLot(c, px, py, EstateGround(seed, px, py), KLot);
         }
         int midY = (y0 + y1) / 2;
         for (int px = x0; px <= x1; px++) OnLot(c, px, midY, LaneLight, KAlley);
@@ -864,16 +879,18 @@ public partial class PureMapPatch
             for (int px = b.X; px < b.X + b.W; px++)
             {
                 if (!TowerCovers(b, px, py)) continue;
-                for (int d = 1; d <= height; d++)
+                // 影子只拖楼高的三成(至多七像素)：拖满的话一栋高楼盖住半个街区，城里一片灰
+                int reach = Mathf.Min(7, 1 + height * 3 / 10);
+                for (int d = 1; d <= reach; d++)
                 {
                     // 影子往东南拖(画布的行往北增，往南是减)
                     int x = px + d, y = py - Mathf.RoundToInt(d * 0.7f);
-                    if (c.In(x, y) && top[y * c.PW + x] < height - d) shade[y * c.PW + x] = true;
+                    if (c.In(x, y) && top[y * c.PW + x] < height - d * 3) shade[y * c.PW + x] = true;
                 }
             }
         for (int i = 0; i < shade.Length; i++)
             if (shade[i] && c.Kinds[i] != KOff)
-                c.Put(i % c.PW, i / c.PW, Rgba(18, 24, 48, top[i] > 0 ? 84 : 112), c.Kinds[i]);
+                c.Put(i % c.PW, i / c.PW, Rgba(30, 30, 40, top[i] > 0 ? 56 : 78), c.Kinds[i]);
     }
 
     #endregion

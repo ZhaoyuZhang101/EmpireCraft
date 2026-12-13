@@ -391,7 +391,7 @@ public partial class PureMapPatch
             axis = Lerp(tint, AxisOf(plan.family) ?? Arterial, StreetShare), moat = Lerp(tint, Moat, 0.9f),
             street = Lerp(tint, Street, StreetShare);
         // 近代以后老城的大街也铺成一样的路面
-        if (plan.fabric != null && plan.fabric.Modern) avenue = axis = Lerp(tint, Asphalt, StreetShare);
+        if (plan.fabric != null && plan.fabric.Modern) avenue = axis = Lerp(tint, RoadFace(plan.fabric), StreetShare);
         c.Block = block;
         c.Street = street;
         Color32? wallColor = WallOf(plan.family);
@@ -474,7 +474,7 @@ public partial class PureMapPatch
                 // 近代：有城墙的城拆了城墙，原址修成柏油环路；开发了的地块、干道、铁路留给新城区的画法(见 DrawModern)
                 if (plan.walled && fabric.WallsDown && UrbanEdge(tile, plan) && plan.gateX != int.MinValue)
                 {
-                    AsphaltTile(c, tx, ty, Mathf.Abs(tile.x - plan.gateX) > Mathf.Abs(tile.y - plan.gateY));
+                    AsphaltTile(c, tx, ty, Mathf.Abs(tile.x - plan.gateX) > Mathf.Abs(tile.y - plan.gateY), fabric);
                     continue;
                 }
                 if (UrbanFabric.PartAt(fabric, tile, out _) != UrbanFabric.Part.None) continue;
@@ -2117,7 +2117,7 @@ public partial class PureMapPatch
                 continue;
             }
             Color32 color = g.Modern
-                ? d > 1f ? AsphaltEdge : Asphalt
+                ? d > 1f ? RoadRim(g) : RoadFace(g)
                 : d > 1f ? rim : core;
             c.Put(px, py, color, KAvenue);
         }
