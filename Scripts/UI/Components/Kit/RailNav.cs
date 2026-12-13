@@ -15,6 +15,8 @@ public sealed class RailNavItem
     public Sprite Icon;
     public UnityAction Open;
     public bool Leaves;
+    // 数目是要紧事：画成红底
+    public bool Alarm;
     public bool Visible = true;
 }
 

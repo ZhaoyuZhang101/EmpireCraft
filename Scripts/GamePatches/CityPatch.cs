@@ -1009,8 +1009,8 @@ public class CityPatch : GamePatch
         // 游牧营地只算四成(见 CityStyleSystem.CapacityFactor)；原版按住房位数读的不打折，免得原版以为住满了一直盖房
         if (CityPopulationSystem.VanillaScale) __result = cap;
         else if (!CityPopulationSystem.AbstractPopulationEnabled) __result = cap * CityPopulationSystem.PeoplePerSlot(__instance);
-        else __result = Mathf.CeilToInt(cap * CityPopulationSystem.PeoplePerSlot(__instance) * CityStyleSystem.CapacityFactor(__instance) +
-                                        CityPopulationSystem.BrushCapacity(__instance));
+        else __result = Mathf.CeilToInt(cap * CityPopulationSystem.PeoplePerSlot(__instance) * CityStyleSystem.CapacityFactor(__instance) *
+                                        (1f + UrbanizationSystem.Of(__instance).Housing) + CityPopulationSystem.BrushCapacity(__instance));
         return false;
     }
     public static bool HasReachedWorldLawLimit(City __instance, ref bool __result)
@@ -1342,6 +1342,7 @@ public class CityPatch : GamePatch
         ("年度扫描·国家文教", KingdomIdentityEvents.TryYearlyScan),
         ("年度扫描·大国通好", GreatPowerDiplomacy.TryYearlyScan),
         ("年度扫描·世界格局", WorldOrderSystem.TryYearlyScan),
+        ("年度扫描·近代外交", ModernDiplomacySystem.TryMonthlyScan),
         ("年度扫描·制度接触", InstitutionSystem.TryYearlyWorldPass),
         ("年度扫描·制度·王国", InstitutionSystem.TryYearlyKingdomScan),
         ("年度扫描·教廷诊断", PapacySystem.TryYearlyDiagnose),

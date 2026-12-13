@@ -263,6 +263,19 @@ public sealed class SceneCanvas
         }
     }
 
+    // 剪下一块放大(取最近的格子)：右栏大像用
+    public SceneCanvas Crop(int x, int y, int wide, int tall, float width, float height)
+    {
+        var part = new SceneCanvas(width, height, Ink);
+        for (int py = 0; py < part.H; py++)
+            for (int px = 0; px < part.W; px++)
+            {
+                int fromX = x + px * wide / part.W, fromY = y + py * tall / part.H;
+                if (fromX >= 0 && fromY >= 0 && fromX < W && fromY < H) part._cells[py * part.W + px] = _cells[fromY * W + fromX];
+            }
+        return part;
+    }
+
     // 画好了贴到页面上；返回同样大小的一块，人和牌子往上摆(坐标仍是参考稿像素)
     public Pane Place(Pane page, float x, float y, float width, float height)
     {

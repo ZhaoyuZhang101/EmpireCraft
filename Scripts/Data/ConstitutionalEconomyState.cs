@@ -260,6 +260,8 @@ public sealed class ConstitutionalEconomyState
     public bool founding_nationalized;
     public int education_level;
     public bool education_funded;
+    // 军备、航天、空军三项国策(见 NationalProgramSystem)。旧档空，用到时补
+    public List<NationalProgram> programs = new();
     // —— 公司(见 CompanySystem) ——
     // 各行业垄断加价按规模加权的平均(负 = 在打价格战)；已经记过"把持行业、哄抬市价"的行业
     public float price_gouging;
@@ -401,6 +403,8 @@ public sealed class ConstitutionalEconomyState
     // 现代国家的街头抗争：0 平静 / 1 游行示威 / 2 冲突 / 3 大规模暴乱；暴乱持续年数、连续镇压年数
     public int street_unrest_stage;
     public int street_unrest_years;
+    // 街头抗争各类消息上回记史的时间：同一类几年内只记一条(见 HarshRuleSystem.Note)
+    public Dictionary<string, double> street_noted;
     public int repression_years;
     public double last_repression = -1d;
     // 上一次回应街头抗争的时间与方式(repress / concede)、是否玩家亲自拍板

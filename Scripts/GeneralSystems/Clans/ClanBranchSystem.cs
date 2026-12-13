@@ -120,7 +120,7 @@ public static class ClanBranchSystem
                 branch = Split(clan, identity, identity, members, ReasonEnfeoff,
                     string.Format(LM.Get("clan_branch_label_fief"), fief), realm.capital, fief);
                 if (branch == null) continue;
-                Announce(branch, realm, string.Format(LM.Get("clan_branch_enfeoff_history"),
+                Announce(branch, realm, string.Format(LM.Get(ModernWording.Key(StateModernization.IsModernPower(realm), "clan_branch_enfeoff_history")),
                     identity.name, fief, clan.GetDisplayName(), branch.GetDisplayName()), identity);
                 return true;
             }
@@ -129,7 +129,7 @@ public static class ClanBranchSystem
             branch = Split(clan, identity, identity, members, ReasonEnfeoff, string.Format(LM.Get("clan_branch_label_fief"), title),
                 seat, title);
             if (branch == null) continue;
-            Announce(branch, seat?.kingdom ?? chiefRealm, string.Format(LM.Get("clan_branch_prince_history"),
+            Announce(branch, seat?.kingdom ?? chiefRealm, string.Format(LM.Get(ModernWording.Key(StateModernization.IsModernPower(chiefRealm), "clan_branch_prince_history")),
                 identity.name, title, clan.GetDisplayName(), branch.GetDisplayName()), identity);
             return true;
         }

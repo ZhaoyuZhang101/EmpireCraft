@@ -131,7 +131,8 @@ public static class PartyRelations
             if (organiser != null && organiser.CentralRatio >= 10)
             {
                 state.party_street_pressure += RallyPressure;
-                PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_rally_history"), country, organiser.Name), organiser.GetLeaderPerson());
+                if (!HarshRuleSystem.Noted(state, "rally"))
+                    PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_rally_history"), country, organiser.Name), organiser.GetLeaderPerson());
             }
         }
         foreach (FixedFaction party in opposition.Where(party => IdeologyFamilies.IsSocialist(party.Ideology)))
@@ -140,7 +141,8 @@ public static class PartyRelations
             if (labour < 40f || opinion < PublicOpinionSystem.Dissidents) continue;
             PartyFinanceSystem.Adjust(empire, "approval_strike", -4f);
             state.party_street_pressure += RallyPressure * 0.5f;
-            PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_strike_history"), country, party.Name), party.GetLeaderPerson());
+            if (!HarshRuleSystem.Noted(state, "strike"))
+                PartyPeople.RecordRoutine(empire, string.Format(LM.Get("party_strike_history"), country, party.Name), party.GetLeaderPerson());
             break;
         }
         if (approval < 35f)

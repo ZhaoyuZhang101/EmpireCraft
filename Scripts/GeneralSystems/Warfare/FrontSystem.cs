@@ -1456,6 +1456,8 @@ public static partial class FrontSystem
     internal static float Firepower(Kingdom kingdom, CorpsData corps) =>
         (PureMapMode.Enabled ? CorpsArmSystem.Power(CorpsArmSystem.Of(corps)) : Firepower(kingdom)) *
         // 制空权与末代的军事精进(见 AirPowerSystem)；军工订单供得足的军需(见 CompanySystem.MunitionsFirepower)
+        // 军备国策与收到的军事援助(见 NationalProgramSystem、ForeignAidSystem)
+        NationalProgramSystem.FireFactor(kingdom) * ForeignAidSystem.FireFactor(kingdom) *
         AirPowerSystem.FirepowerFactor(kingdom) * CompanySystem.MunitionsFirepower(kingdom);
 
     private static float Firepower(Kingdom kingdom)

@@ -27,6 +27,10 @@ public static class WarGate
         // 傀儡不自行宣战，随主国参战(见 PuppetStateSystem)；流亡政府没有城，不开新仗；保护国、托管地、租借地外交归宗主(见 ColonySystem)
         if (PuppetStateSystem.IsPuppet(attacker) || ExileGovernmentSystem.IsExiled(attacker) ||
             ColonySystem.ForeignAffairsByMetropole(attacker)) return false;
+        // 宗主国不在图上的属地有宗主撑腰，只有大国敢碰(见 ColonySystem.AbsentMetropole)
+        if (ColonySystem.AbsentMetropole(target) && !WorldOrderSystem.IsGreatPower(attacker.GetEmpire())) return false;
+        // 两国正闹着外交危机：打不打等危机走到头(见 CrisisSystem)
+        if (ModernDiplomacySystem.InCrisis(attacker, target)) return false;
         if (Forbidden(attacker, target, ownTributary)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
@@ -46,6 +50,8 @@ public static class WarGate
         if (attacker.IsInSameEmpire(target)) return true;
         // 同一阵营的国互不开战(见 WorldOrderSystem)
         if (WorldOrderSystem.SameBloc(attacker, target)) return true;
+        // 互不侵犯、共同防御、驻军、公会维和(见 TreatySystem)
+        if (ModernDiplomacySystem.Bound(attacker, target)) return true;
         Empire own = attacker.GetEmpire(), theirs = target.GetEmpire();
         if (own != null && (target.GetGivenAllianceEmpire() == own || target.GetTakenAllianceEmpire() == own && !ownTributary)) return true;
         if (theirs != null && (attacker.GetGivenAllianceEmpire() == theirs || attacker.GetTakenAllianceEmpire() == theirs)) return true;

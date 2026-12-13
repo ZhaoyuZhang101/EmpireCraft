@@ -106,7 +106,9 @@ public static class NuclearDoctrineSystem
     public static bool IsNuclearPower(Kingdom kingdom)
     {
         Kingdom realm = Realm(kingdom);
-        return Available && realm != null && !realm.GetOrCreate().nuclear_renounced && HasNukes(realm);
+        return Available && realm != null && !realm.GetOrCreate().nuclear_renounced &&
+               // 属地、傀儡没有自己的核武器(宗主的文化会核裂变，不等于殖民地也有：英属东非联名逼苏联弃核)
+               !EmpireCraft.Scripts.GeneralSystems.WarlordEraSystem.Dependent(realm) && HasNukes(realm);
     }
 
     public static bool IsRenounced(Kingdom kingdom) => Realm(kingdom)?.GetOrCreate().nuclear_renounced == true;
@@ -285,7 +287,9 @@ public static class NuclearDoctrineSystem
                 }
                 continue;
             }
-            if (pressurers.Count == 0 || realm.hasEnemies())
+            // 大国不受胁迫，逼弃核只对中小国家管用
+            if (pressurers.Count == 0 || realm.hasEnemies() ||
+                EmpireCraft.Scripts.GeneralSystems.WorldOrderSystem.IsGreatPower(realm.GetEmpire()))
             {
                 data.nuclear_sanctioned = false;
                 continue;

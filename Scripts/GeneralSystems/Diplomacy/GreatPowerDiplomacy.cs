@@ -109,7 +109,8 @@ public static class GreatPowerDiplomacy
         double now = World.world.getCurWorldTime();
         Pacts(a)[b.id] = now;
         Pacts(b)[a.id] = now;
-        string text = string.Format(LM.Get("great_power_pact_history"), a.GetEmpireName(), b.GetEmpireName(), Title(ca), Title(cb));
+        bool modern = StateModernization.IsModernPower(ca) && StateModernization.IsModernPower(cb);
+        string text = string.Format(LM.Get(modern ? "great_power_pact_history_modern" : "great_power_pact_history"), a.GetEmpireName(), b.GetEmpireName(), Title(ca), Title(cb));
         a.RecordHistory(directContent: text, kingdomId: ca.id);
         b.RecordHistory(directContent: text, kingdomId: cb.id);
         TranslateHelper.LogEventMessage(text, ca);

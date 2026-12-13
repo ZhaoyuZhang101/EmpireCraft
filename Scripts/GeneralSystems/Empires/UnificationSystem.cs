@@ -928,7 +928,7 @@ public static class UnificationSystem
                 continue;
             }
             // 乱世(两家以上)：逐家看有没有天命所归的
-            Kingdom top = PickContender(realm, powers.Where(holder => !Exempt(holder)).ToList());
+            Kingdom top = PickContender(realm, powers.Where(holder => !Exempt(holder) && !WarlordEraSystem.Dependent(holder)).ToList());
             if (top == null) continue;
             float topShare = realm.held[top] / (float)realm.total;
             // 游牧政权只有雄主在位才能发动统一战争，发动时记下这位雄主(见文件头游牧难一统)

@@ -42,7 +42,7 @@
 | `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京 |
 | `Vassals` | 附庸、分封、羁縻、朝贡 |
 | `Administration` | 行政区划、控制力、飞地、异族之地 |
-| `Diplomacy` | 邦交、同盟、质子、世界格局 |
+| `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
 | `WarGoals` | 开战理由、目标、战局、议和、战后 |
 | `Warfare` | 军团、战线、后勤、海军、空袭、屠戮 |
@@ -63,7 +63,7 @@
 | `Ideology` | 理念、舆论、传播 |
 | `Institutions` | 制度树 |
 | `Technology` | 科技 |
-| `Modern` | 宪政、共和、近代化、劳工；`Parties` 政党与议会 |
+| `Modern` | 宪政、共和、近代化、劳工、国策(数值在根目录 `ModernRules.json`)；`Parties` 政党与议会 |
 
 ## GamePatches 不分目录
 

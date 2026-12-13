@@ -936,7 +936,7 @@ public static class CityPopulationSystem
     public static float BrushCapacity(City city)
     {
         CityPopulationData data = city?.data == null ? null : city.GetOrCreate().population;
-        return data == null ? 0f : Mathf.Max(0f, data.brush_capacity);
+        return UrbanizationSystem.Scaled(city, data);
     }
 
     // ---- 城市间迁徙(无小人模式) ----
@@ -955,7 +955,7 @@ public static class CityPopulationSystem
         if (factors.Capacity > 0f && factors.Total > factors.Capacity) push += Mathf.Clamp01(factors.Total / factors.Capacity - 1f);
         if (data.last_food_shortage > 0f || factors.Famine) push += 0.5f;
         if (data.last_workforce > 0f) push += 0.5f * (1f - Mathf.Clamp01(data.last_jobs / data.last_workforce));
-        return Mathf.Clamp01(push);
+        return Mathf.Clamp01(push + UrbanizationSystem.Push(city, data));
     }
 
     private static float Pull(City city, CityPopulationData data)
@@ -965,7 +965,7 @@ public static class CityPopulationSystem
         float room = Mathf.Clamp01((factors.Capacity - factors.Total) / factors.Capacity);
         float jobs = data.last_workforce > 0f ? Mathf.Clamp01(data.last_jobs / data.last_workforce) : 1f;
         // 人往地利好的地方走(见 CityGeographySystem)
-        return room * (0.5f + 0.5f * jobs) * CityGeographySystem.Factor(city);
+        return room * (0.5f + 0.5f * jobs) * CityGeographySystem.Factor(city) * UrbanizationSystem.Pull(city, data);
     }
 
     private static void Migrate(City city, CityPopulationData data, double now)
@@ -1374,9 +1374,11 @@ public static class CityPopulationSystem
         float employment = data != null && data.last_workforce > 0f
             ? Mathf.Clamp01(data.last_jobs / data.last_workforce) : 1f;
         float employmentFactor = 0.5f + 0.5f * employment;
+        // 近代科技：死得少，后来生得也少(见 UrbanizationSystem)
+        UrbanizationSystem.Demography demography = UrbanizationSystem.Of(city);
         float birth = BaseBirthRate * foodFactor * (1f - ProsperityBirthReduction * prosperity) * housingFactor *
-                      employmentFactor;
-        float death = BaseDeathRate * (1f - ProsperityDeathReduction * prosperity) +
+                      employmentFactor * demography.Birth;
+        float death = BaseDeathRate * (1f - ProsperityDeathReduction * prosperity) * demography.Death +
                       (famine ? FamineDeathRate : 0f) + (war ? WarDeathRate : 0f);
         return new GrowthFactors(total, capacity, foodPerCapita, prosperity, birth, death, famine, war);
     }

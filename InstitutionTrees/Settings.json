@@ -55,6 +55,40 @@
     "advanced_border_bonus": 1.0,
     "maximum_speed_multiplier": 3.0
   },
+  "outdated_from_era": {
+    "7": [
+      "huaxia_primitive_band", "huaxia_patrilineal_clan", "huaxia_tribal_alliance", "huaxia_hereditary_kingship", "huaxia_sacrifice",
+      "huaxia_slavery", "huaxia_guoye", "huaxia_patriarchal_clan", "zhou_enfeoffment", "huaxia_well_field",
+      "zhou_vassal_self_succession", "huaxia_commandery_kingdom", "zhou_forbid_private_wars", "huaxia_recommendation", "huaxia_grace_edict",
+      "huaxia_orthodoxy", "huaxia_merit_ranks", "huaxia_land_equalization", "zhou_reduce_vassals", "huaxia_nine_rank",
+      "huaxia_military_garrison", "japan_jomon_tribes", "japan_yayoi_kuni", "japan_yamato_kingship", "japan_kabane_ranks",
+      "japan_shinbutsu_shugo", "japan_handen", "japan_sekkan_regency", "japan_samurai_bands", "japan_shoen_estates",
+      "arabic_bedouin_clans", "arabic_tribal_union", "arabic_tribal_shura", "arabic_slavery", "arabic_caliphal_diwan",
+      "arabic_jizya_tax", "arabic_iqta_military_fiscal", "arabic_mamluk_corps", "youmu_steppe_clans", "youmu_clan_union",
+      "youmu_khuriltai_election", "youmu_steppe_law", "youmu_ulus_appanage", "youmu_decimal_army", "youmu_four_classes",
+      "youmu_keshig_guard", "youmu_horse_archer_doctrine", "western_primitive_tribe", "western_tribal_meeting", "western_slavery",
+      "western_classical_city_republic", "western_civic_legion", "western_primitive_religion", "western_manorial_economy", "western_feudalization",
+      "western_knighthood", "western_feudal_contract", "western_clerical_supremacy", "origins_primitive_tribe", "origins_tribal_meeting",
+      "origins_slavery", "origins_primitive_religion", "origins_tribal_alliance", "origins_city_state", "origins_feudalization",
+      "origins_caste_system", "origins_feudal_alliance"
+    ],
+    "8": [
+      "huaxia_imperial_rule", "huaxia_tributary_system", "huaxia_land_sale_decree", "huaxia_jimi_system", "huaxia_salt_iron_monopoly",
+      "huaxia_prefecture_county_bureaucracy", "huaxia_two_tax_law", "huaxia_three_departments", "huaxia_examination_officialdom", "huaxia_three_teachings",
+      "huaxia_warlord_succession", "huaxia_single_whip_reform", "huaxia_recruited_army", "huaxia_grand_secretariat", "huaxia_tusi_reform",
+      "huaxia_secret_succession", "huaxia_grand_council", "huaxia_land_poll_merger", "japan_imperial_rule", "japan_ritsuryo_state",
+      "japan_bakufu", "japan_sankin_kotai", "japan_sakoku", "arabic_imperial_rule", "arabic_caravan_trade",
+      "arabic_bayt_al_mal", "arabic_ulama_jurisprudence", "arabic_waqf_endowment", "arabic_sultanate_bureaucracy", "arabic_caliphal_theocracy",
+      "arabic_madrasa_network", "arabic_gunpowder_army", "arabic_iqta_abolition", "youmu_imperial_rule", "youmu_subject_register",
+      "youmu_provincial_tax_farming", "youmu_dual_administration", "youmu_post_relay_network", "youmu_religious_tolerance", "youmu_eight_banners",
+      "youmu_provincial_system", "youmu_fugitive_household_law", "youmu_sedentarization", "youmu_firearms", "youmu_settled_bureaucracy",
+      "western_caravan_trade", "western_senate", "western_roman_law", "western_imperial_rule", "western_principate",
+      "western_burgher_charters", "western_secular_estates", "western_concordat", "western_mercantilism", "western_centralized_monarchy",
+      "western_theocratic_state", "western_great_charter", "western_imperial_reform", "western_parliamentary_taxation", "western_reformation",
+      "western_military_revolution", "western_absolutism", "origins_caravan_trade", "origins_hereditary", "origins_royal_power",
+      "origins_tax_reform", "origins_theocracy", "origins_imperial_guard_officer", "origins_provincial_system"
+    ]
+  },
   "constitution": {
     "enabled": true,
     "required_features": [

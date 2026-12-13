@@ -68,6 +68,12 @@ public sealed class TechResearchConfig
     // 已研最高时代档超过 era_output_from_tier 后，每高一档年产科技点多 era_output_per_tier 倍
     public int era_output_from_tier = 2;
     public float era_output_per_tier = 0.75f;
+    // 剧本世界里近代科技跟上年代：本文化到了 pace_from_tier 档、科技又在眼下年代开放的档次以内时，科技产出最高的文化每年至少出 pace_per_year 项，
+    // 其余按产出比例慢(不低于 pace_min_share)，每落后年代一档再快 pace_per_lag。以前 1937 剧本到 1983 年才研成核裂变，卫星到 2004 年也没上天
+    public int pace_from_tier = 7;
+    public float pace_per_year = 0.5f;
+    public float pace_per_lag = 0.3f;
+    public float pace_min_share = 0.6f;
     // 超出时代的科技(用户 2026-11-04 转群友"超出时代的科技，研究需求提高一百倍"，随后改口"数值算错了，超时代科技的花费调整为十倍就行")：
     // 档次高过本文化时代 beyond_era_margin 档以上的(下一个时代的科技照常——进下一时代要的节点科技就在那一档)，费用乘 beyond_era_cost_multiplier
     public int beyond_era_margin = 1;
@@ -146,6 +152,12 @@ public sealed class TechNodeConfig
     // 解锁单位(别的模组的载具：坦克、飞机、炮艇等 ActorAsset id)
     public List<string> unlock_units = new();
     public float research_bonus;
+    // 近代的城市化与人口转型(见 UrbanizationSystem)：住房 +比例、死亡率 -比例、生育意愿 -比例
+    public float housing_bonus;
+    // 剧本世界里最早公元几年能自己研究(时代放开了、这一项还早的，如互联网)；0 不限
+    public int open_year;
+    public float mortality_cut;
+    public float birth_drop;
     public int research_slots;
     public List<TechBoostConfig> boosts = new();
     // 海军科技线(branch = naval，见 NavySystem)：水师辐射 +格数、舰船战力 +比例、舰种(战力倍率 1.5/2.5/4，取已研究的最高)
@@ -330,6 +342,7 @@ public static partial class TechnologySystem
         _config.eras.RemoveAll(era => era == null);
         _eraOpenings = null;
         _priorTechs = null;
+        UrbanizationSystem.Clear();
         EraCache.Clear();
         _config.research ??= new TechResearchConfig();
         _config.mod_gates ??= new List<TechModGateConfig>();
@@ -502,7 +515,7 @@ public static partial class TechnologySystem
         return state;
     }
 
-    private static HashSet<string> Researched(string culture)
+    internal static HashSet<string> Researched(string culture)
     {
         if (string.IsNullOrWhiteSpace(culture)) return new HashSet<string>();
         if (ResearchedCache.TryGetValue(culture, out HashSet<string> cached)) return cached;
@@ -868,7 +881,8 @@ public static partial class TechnologySystem
                      GetSizeCostFactor(culture) *
                      (tech.tier <= Config.research.early_cost_max_tier ? Math.Max(0.05f, Config.research.early_cost_multiplier) : 1f);
         if (BeyondEra(culture, tech)) cost *= Math.Max(1f, Config.research.beyond_era_cost_multiplier);
-        return cost * (1f - GetDiffusionDiscount(culture, tech.id));
+        cost *= 1f - GetDiffusionDiscount(culture, tech.id);
+        return BeyondEra(culture, tech) ? cost : Math.Min(cost, CalendarCostCap(culture, tech));
     }
 
     // 超出时代的科技(见 TechResearchConfig.beyond_era_cost_multiplier)：档次高过本文化时代 beyond_era_margin 档以上
@@ -881,8 +895,31 @@ public static partial class TechnologySystem
 
     // 时代产出倍率(见 ResearchConfig.era_output_per_tier)：青铜 ×1.75、火药 ×4、电气 ×5.5、原子 ×7
     public static float GetEraOutputMultiplier(string culture) =>
-        1f + Math.Max(0f, Config.research.era_output_per_tier) *
-        Math.Max(0, GetEraTier(culture) - Config.research.era_output_from_tier);
+        (1f + Math.Max(0f, Config.research.era_output_per_tier) *
+            Math.Max(0, GetEraTier(culture) - Config.research.era_output_from_tier));
+
+    // 剧本世界里近代文化研究一项科技至多要这么多点(见 TechResearchConfig.pace_from_tier)：科技产出最高的文化每 1/pace 年至少出一项，
+    // 产出低的按比例慢，比年代落后的更快。只压低上限，本来就研究得快的不受影响
+    private static float CalendarCostCap(string culture, TechNodeConfig tech)
+    {
+        TechResearchConfig research = Config.research;
+        if (research.pace_per_year <= 0f || !CalendarActive) return float.MaxValue;
+        int tier = GetEraTier(culture), open = CalendarMaxTier();
+        if (tier < research.pace_from_tier || tech.tier < research.pace_from_tier || tech.tier > open) return float.MaxValue;
+        float points = GetState(culture).last_yearly_points;
+        if (points <= 0f) return float.MaxValue;
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        if (_paceLeader <= 0f || Math.Abs(now - _paceAt) >= Date.getMonthTime())
+        {
+            _paceAt = now;
+            _paceLeader = _states.Values.Max(state => state.last_yearly_points);
+        }
+        float share = Math.Max(research.pace_min_share, (float)Math.Sqrt(points / Math.Max(points, _paceLeader)));
+        return points / (research.pace_per_year * share * (1f + Math.Max(0f, research.pace_per_lag) * Math.Max(0, open - tier)));
+    }
+
+    private static double _paceAt;
+    private static float _paceLeader;
 
     #region 剧本按年代封顶(见 TechCalendarRules)
 
@@ -917,9 +954,14 @@ public static partial class TechnologySystem
     public static int CalendarMaxTier() => !CalendarActive ? TechCalendarRules.NoLimit
         : TechCalendarRules.MaxTier(CalendarYear(), _calendar.floor, EraOpenings());
 
+    // 时代已经放开、这一项自己的年份还没到；剧本开局的科技本就超出年代的(作者自定的世界)不拦
+    public static bool TooEarly(TechNodeConfig tech) => CalendarActive && tech is { open_year: > 0 } &&
+                                                        _calendar.floor <= TechCalendarRules.MaxTier(_calendar.year, 0, EraOpenings()) &&
+                                                        CalendarYear() < tech.open_year;
+
     // 年代未到的科技：穿越者自带的知识不受限；接触到的文化已经掌握的可以学过来，年代只拦自己发明
     public static bool BeyondCalendar(string culture, TechNodeConfig tech) =>
-        tech != null && tech.tier > CalendarMaxTier() && culture != TransmigrantSystem.Culture &&
+        tech != null && (tech.tier > CalendarMaxTier() || TooEarly(tech)) && culture != TransmigrantSystem.Culture &&
         CountContactsKnowing(culture, tech.id) == 0;
 
     // 这一档开放的年份(科技窗口写明)：往下数到第一个写了年份的时代

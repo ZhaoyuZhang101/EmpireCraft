@@ -1888,6 +1888,24 @@ public class Empire : MetaObject<EmpireData>
     // 帝国换了核心王国(选帝换家族、储君带着封国入继、中央丢光城池就地改立)：国号照旧。
     // 国号存在核心王国的核心名上，每月 SyncKingdomStatus 按核心王国的名字重设国号；不先把帝国的名字写到新核心上，
     // 下个月国号就成了新核心自己的法理名(西方选帝制每换一家就改一次国号)
+    // 定死的国号(剧本给的、手改的)记在中央王国身上：换了中央跟着帝国走，接任的不再用自己原来的名号。
+    // (1937 剧本南京陷落后由山东接任中央，中华民国就叫了六十多年"鲁系军阀"，办大选、当盟主都是这个名)
+    private void CarryStateName(Kingdom old)
+    {
+        Kingdom core = CoreKingdom;
+        if (old?.data == null || core?.data == null || old == core) return;
+        KingdomExtension.KingdomExtraData from = old.GetOrCreate(), to = core.GetOrCreate();
+        to.custom_country_name = from.custom_country_name ?? "";
+        to.custom_country_prefix = from.custom_country_prefix ?? "";
+        to.custom_country_suffix = from.custom_country_suffix ?? "";
+        to.custom_country_short_name = from.custom_country_short_name ?? "";
+        if (!string.IsNullOrWhiteSpace(from.ideology_country_suffix)) to.ideology_country_suffix = from.ideology_country_suffix;
+        if (old.isRekt()) return;
+        // 原中央还在的降为普通成员：不再顶着国家的名字
+        from.custom_country_name = from.custom_country_prefix = from.custom_country_suffix = from.custom_country_short_name = "";
+        from.ideology_country_suffix = "";
+    }
+
     public void KeepNameOnNewCore()
     {
         if (CoreKingdom?.data == null || CoreKingdom.isRekt() || string.IsNullOrWhiteSpace(data?.core_name)) return;
@@ -2031,7 +2049,11 @@ public class Empire : MetaObject<EmpireData>
         data.centerOffice?.Init(CoreKingdom);
         recalculate();
         // 先定国号再登基：即位的史书、世界提示用的是照旧的国号
-        if (keepName) KeepNameOnNewCore();
+        if (keepName)
+        {
+            CarryStateName(old);
+            KeepNameOnNewCore();
+        }
         bool completing = _completingMinisterUsurpation;
         if (settledContest) _completingMinisterUsurpation = true;
         // 即位登记要新君本人：没有实体的这时落成，登记完并回
@@ -2817,7 +2839,11 @@ public class Empire : MetaObject<EmpireData>
                 SyncCoreKingdomReference();
                 if (coreChanged) AlignCoreCulture(imperial, previousRealm);
                 // 原中央灭亡或丢光城池、就地改立中央：同一个帝国，国号不随新中央改
-                if (coreChanged && currentCore != null) KeepNameOnNewCore();
+                if (coreChanged && currentCore != null)
+                {
+                    CarryStateName(currentCore);
+                    KeepNameOnNewCore();
+                }
                 repaired = true;
             }
         }

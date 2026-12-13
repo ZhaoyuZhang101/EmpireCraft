@@ -5,7 +5,7 @@ import inspect, math, os, pathlib, sys
 from PIL import Image, ImageDraw
 HERE = pathlib.Path(__file__).resolve().parent
 os.chdir(HERE); sys.path.insert(0, str(HERE))
-import imperial_forge as jf, company_forge as cf
+import imperial_forge as jf, company_forge as cf, modern_icons
 OUT = HERE.parent.parent / 'GameResources/ui/shell'
 ICONS = ('seal cash_coins banners envoy palace sentencing gentry edict bamboo military hu tablet compass crown brush ingots people market heat_flag '
          'token diet wheat water_wheel farmland broken_chain open_book cocoons book road_connect ding salt_pile whiteflag peaks sailboat minister '
@@ -91,6 +91,7 @@ def main():
         jf.make_tab(obj).convert('RGBA').save(OUT / f'{name}.png')
     jf.make_tab(lambda i: jf.obj_helmet(i, jf.IRON, jf.RED)).convert('RGBA').save(OUT / 'helmet.png')
     jf.make_tab(cf.obj_money_bag).convert('RGBA').save(OUT / 'money_bag.png')
+    modern_icons.export(OUT)
     for theme in ('huaxia', 'stone'):
         base, tint, seat = hall(theme); base.save(OUT / f'hall_{theme}.png')
     tint.save(OUT / 'hall_tint.png'); seat.save(OUT / 'hall_seat.png')

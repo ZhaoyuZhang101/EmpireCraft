@@ -59,6 +59,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private Shell.Pages.DietPage _diet;
         private Shell.Pages.ConstitutionPage _constitution;
         private Shell.Pages.PapacyPage _papacy;
+        private Shell.Pages.ConditionPage _condition;
 
         public Kingdom ShellRealm => _empire?.CoreKingdom;
 
@@ -82,6 +83,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             _diet = new Shell.Pages.DietPage(() => OpenPage("empire_diet"), () => ScrollWindow.hideAllEvent());
             _constitution = new Shell.Pages.ConstitutionPage(() => OpenPage("empire_constitution"));
             _papacy = new Shell.Pages.PapacyPage(() => OpenPage("empire_papacy"));
+            _condition = new Shell.Pages.ConditionPage(() => OpenPage(Condition), OpenPage);
             _court.SchemeRequested = person => OpenSchemes(person);
             _affairs.SchemeRequested = OpenSchemes;
             _law = new Shell.Pages.LawPage(() => OpenPage("empire_law"));
@@ -373,6 +375,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             _diet.Reset();
             _constitution.Reset();
             _papacy.Reset();
+            _condition.Reset();
             _court.Reset();
             _schemes.Reset();
             _affairs.Reset();

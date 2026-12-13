@@ -248,7 +248,42 @@ public static partial class InstitutionSystem
         state != null && (state.enacted_node_ids.Contains(nodeId) || IsSuperseded(state, nodeId));
 
     public static bool IsPrerequisiteHeld(string culture, string nodeId) =>
-        IsPrerequisiteHeld(GetOrCreateCultureState(culture), nodeId);
+        IsPrerequisiteHeld(GetOrCreateCultureState(culture), nodeId) || IsOutdated(culture, nodeId);
+
+    #region 过时的制度
+
+    // 电气时代的国家不该再去推秘密立储、摊丁入亩、怯薛宿卫(1937 剧本跑下来各国都在补行古制)：
+    // 哪些制度从哪个科技时代起过时写在 InstitutionTrees/Settings.json 的 outdated_from_era
+    private static Dictionary<string, int> _outdatedTiers;
+    private static InstitutionGlobalConfig _outdatedSource;
+
+    private static int OutdatedTier(InstitutionNodeConfig node)
+    {
+        InstitutionGlobalConfig config = InstitutionDefinitionRegistry.Global;
+        if (_outdatedTiers == null || !ReferenceEquals(_outdatedSource, config))
+        {
+            var tiers = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (KeyValuePair<int, List<string>> pair in config?.outdated_from_era ?? new Dictionary<int, List<string>>())
+            foreach (string id in pair.Value ?? new List<string>())
+                if (!string.IsNullOrWhiteSpace(id)) tiers[id] = tiers.TryGetValue(id, out int known) ? Math.Min(known, pair.Key) : pair.Key;
+            _outdatedTiers = tiers;
+            _outdatedSource = config;
+        }
+        return node != null && _outdatedTiers.TryGetValue(node.id, out int tier) ? tier : int.MaxValue;
+    }
+
+    // 这项制度对本文化是否已经过时(已施行的不动)。仍是君主国、立宪还缺它给的基础的，照旧可以补行
+    public static bool IsOutdated(string culture, InstitutionNodeConfig node)
+    {
+        if (OutdatedTier(node) > TechnologySystem.GetEraTier(culture)) return false;
+        if (GetFeature(culture, RepublicSystem.FeatureAbolishMonarchy) > 0f) return true;
+        return !node.features.Keys.Any(feature => feature.StartsWith("constitution_basis_", StringComparison.Ordinal) &&
+                                                  GetFeature(culture, feature) <= 0f);
+    }
+
+    private static bool IsOutdated(string culture, string nodeId) => IsOutdated(culture, InstitutionDefinitionRegistry.Get(nodeId));
+
+    #endregion
 
     #region 制度特性
 
@@ -352,7 +387,7 @@ public static partial class InstitutionSystem
         if (node == null || IsSameLine(node.line, targetLine) || node.absorb?.enabled != true ||
             IdeologyInstitutionPaths.TryGetIdeology(node.branch, out _)) return false;
         if (!InstitutionDefinitionRegistry.FitsCulture(node, targetCulture)) return false;
-        if (TechnologySystem.ModernInstitutionBlocked(node)) return false;
+        if (TechnologySystem.ModernInstitutionBlocked(node) || OutdatedTier(node) <= TechnologySystem.GetEraTier(targetCulture)) return false;
         if (HasEquivalentEnacted(target, node)) return false;
         return !InstitutionDefinitionRegistry.GetForLine(targetLine).Any(own =>
             string.Equals(own.equivalence_key, node.equivalence_key, StringComparison.Ordinal));
@@ -923,7 +958,12 @@ public static partial class InstitutionSystem
             reason = "institution_reform_already_enacted";
             return false;
         }
-        if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(cultureState, id)))
+        if (IsOutdated(culture, node))
+        {
+            reason = "institution_reform_outdated";
+            return false;
+        }
+        if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(cultureState, id) || IsOutdated(culture, id)))
         {
             reason = "institution_reform_missing_requirement";
             return false;
@@ -1679,7 +1719,8 @@ public static partial class InstitutionSystem
         if (node.branch == IdeologyBranch || IdeologyInstitutionPaths.TryGetIdeology(node.branch, out _)) return false;
         if (node.requires_composite_empire || node.requires_cities > 0) return false;
         if (state.enacted_node_ids.Contains(node.id) || IsSuperseded(state, node.id)) return false;
-        if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(state, id))) return false;
+        if (IsOutdated(culture, node)) return false;
+        if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(state, id) || IsOutdated(culture, id))) return false;
         if (node.exclusive_with.Any(state.enacted_node_ids.Contains)) return false;
         if (TechnologySystem.ModernInstitutionBlocked(node)) return false;
         return TechnologySystem.AreInstitutionTechsMet(culture, node, out _);

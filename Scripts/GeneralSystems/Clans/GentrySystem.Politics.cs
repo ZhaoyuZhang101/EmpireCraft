@@ -249,7 +249,8 @@ public static partial class GentrySystem
     {
         int level = GripLevel(empire);
         if (level >= 2) empire.AddMandate(-1);
-        if (NotedLevel.TryGetValue(empire.data.id, out int noted) && noted != level)
+        if (NotedLevel.TryGetValue(empire.data.id, out int noted) && noted != level &&
+            !StateModernization.IsModernPower(empire.CoreKingdom))
             empire.RecordHistory(directContent: string.Format(Term("gentry_grip_history_" + level, empire), empire.GetEmpireFullName(),
                 Mathf.RoundToInt(Picture(empire).Share * 100f), Leaders(empire)));
         NotedLevel[empire.data.id] = level;

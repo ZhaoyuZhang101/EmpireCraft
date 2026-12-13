@@ -3431,6 +3431,12 @@ public static class WorldMapScenario
         foreach (PlannedPolity polity in _polities.Where(polity => polity.data != null && polity.kingdom != null))
         {
             PlannedPolity p = polity;
+            // 国号简称(以前只有流亡政府那一路记了，大日本帝国的属地成了"大属台湾")、主权国家
+            if (p.kingdom.data != null)
+            {
+                if (!string.IsNullOrWhiteSpace(p.data.abbr)) p.kingdom.GetOrCreate().country_abbrev = p.data.abbr;
+                if (p.data.modern?.sovereign == true) p.kingdom.GetOrCreate().scenario_sovereign = true;
+            }
             // 州府治所建的城(见 AddSeatCities)不在 era 文件的城单里，按记下的行政区并进去
             List<(WorldMapDivision data, List<City> cities)> divisions = p.data.divisions.Concat(p.autoDivisions)
                 .Select((division, d) => (division, SeatFirst(division, CitiesOf(division.cities).Concat(p.cities
@@ -3452,9 +3458,15 @@ public static class WorldMapScenario
             // 自成一国的殖民地(英属印度、朝鲜总督府)：宗主国在图上就挂过去
             PlannedPolity metropole = string.IsNullOrEmpty(p.data.colonyOf) ? null
                 : _polities.FirstOrDefault(other => other.data?.id == p.data.colonyOf && other.kingdom != null);
+            // 挂上宗主之前先当别国的附从：进世界头一趟军阀年度扫描在这之前，香港、澳门会被本天下的政府当地方武装并走
+            if (metropole != null && p.kingdom.data != null) p.kingdom.GetOrCreate().scenario_dependent = true;
             if (metropole != null) _afterLoad.Add(($"{p.name} 归 {metropole.name}", () => AnnexColony(p, metropole)));
             // 宗主国不在图上(东亚半幅的葡属澳门、英属香港)：照旧自成一国，只是不当本天下的地方武装
-            else if (!string.IsNullOrEmpty(p.data.colonyOf) && p.kingdom.data != null) p.kingdom.GetOrCreate().scenario_dependent = true;
+            else if (!string.IsNullOrEmpty(p.data.colonyOf) && p.kingdom.data != null)
+            {
+                p.kingdom.GetOrCreate().scenario_dependent = true;
+                p.kingdom.GetOrCreate().scenario_place = PlaceOf(p.data) ?? "";
+            }
             // 幕府：将军家的君主就任征夷大将军(天皇是宗主帝国的君主；开国之君在位本来不立幕府，剧本照史当场立)
             if (p.data.shogun) _afterLoad.Add(($"{p.name} 征夷大将军", () => Shogunate(p)));
             if (p.data.holy && p.empire != null)
@@ -3616,6 +3628,9 @@ public static class WorldMapScenario
             }));
         }
         if (relations.Count > 0) _afterLoad.Add(("开局外交", () => ApplyRelations(relations, realms)));
+        WorldMapEra opening = _era;
+        if (opening?.blocs is { Count: > 0 } || opening?.league is { Count: > 0 })
+            _afterLoad.Add(("开局阵营", () => WorldOrderSystem.SeedScenario(opening, realms)));
         _afterLoad.Add(("开局国库", SeedTreasuries));
         // 商品市场当场结算一轮：市场图层、外交界面的市场页一进世界就有数
         _afterLoad.Add(("市场开市", CommodityMarketSystem.SettleNow));
@@ -3688,7 +3703,7 @@ public static class WorldMapScenario
                 for (int i = 0; i < rounds; i++) CityConstructionSystem.Flourish(city);
                 CityPopulationData data = city.GetOrCreate().population;
                 if (data == null) continue;
-                float housing = Mathf.Max(0f, city.getPopulationMaximum() - Mathf.Max(0f, data.brush_capacity));
+                float housing = Mathf.Max(0f, city.getPopulationMaximum() - CityPopulationSystem.BrushCapacity(city));
                 data.brush_capacity = Mathf.Max(data.brush_capacity, CityPopulationSystem.GetTotal(city) - housing);
                 float households = CityPopulationSystem.GetTotal(city) / Mathf.Max(1, CityPopulationSystem.PeoplePerSlot(city));
                 if (households >= 1f) PopulationEconomySystem.Deposit(city, data, "wheat", households, income: false, made: false);
@@ -3943,6 +3958,7 @@ public static class WorldMapScenario
         Kingdom kingdom = colony.kingdom;
         if (kingdom?.data == null || kingdom.isRekt() || metropole.kingdom?.data == null || metropole.kingdom.isRekt() ||
             ColonySystem.IsColony(kingdom)) return;
+        kingdom.GetOrCreate().scenario_dependent = false;
         Actor governor = colony.data.ruler != null ? colony.founder : null;
         int kind = DependencyKind(colony.data);
         Kingdom lessor = kind == ColonyState.Lease

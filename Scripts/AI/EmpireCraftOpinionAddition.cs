@@ -74,6 +74,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_world_bloc_rival",
             calc = EmpireCraft.Scripts.GeneralSystems.WorldOrderSystem.BlocOpinionOf
         });
+        // 近代的邦交、条约、承认与旧怨(见 ModernDiplomacySystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_modern_diplomacy",
+            translation_key = "opinion_modern_diplomacy_good",
+            translation_key_negative = "opinion_modern_diplomacy_bad",
+            calc = EmpireCraft.Scripts.GeneralSystems.ModernDiplomacySystem.OpinionOf
+        });
         // 关税战：互加关税 −15，断绝通商 −25(见 TradeWarSystem)
         opl.add(new OpinionAsset
         {

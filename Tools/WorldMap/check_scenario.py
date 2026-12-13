@@ -11,7 +11,8 @@ import sys
 TOP = {"id", "year", "focus", "order", "zh", "en", "tw", "dzh", "den", "dtw", "author", "tech", "techExtra", "techSkip", "inst",
        "culture", "ranks", "transmigrant", "relations", "walls", "passes", "wilderness", "silk", "events", "cores", "titles", "polities",
        "regions", "cities", "tianxia", "map", "paint", "terrain", "tribes", "frame", "wilderness_regions",
-       "exact", "own_wilderness", "paint_base", "base_stale", "size", "own_cities", "independent", "develop", "base", "species"}
+       "exact", "own_wilderness", "paint_base", "base_stale", "size", "own_cities", "independent", "develop", "base", "species",
+       "blocs", "cold_war", "league"}
 POLITY = {"id", "zh", "en", "tw", "c", "cap", "r", "cities", "seats", "boundary", "of", "emp", "banner", "hero", "court", "shogun", "core", "zhou", "king", "hegemon", "quality", "ruler", "kin",
           "era_name", "dynasty", "era_year", "grand", "holy", "old_capital", "divisions", "colonies", "famous", "conquest",
           "conquest_city", "decline", "modern", "autonomy", "exile", "colony_of", "company", "dependency", "place", "lessor",
@@ -19,7 +20,7 @@ POLITY = {"id", "zh", "en", "tw", "c", "cap", "r", "cities", "seats", "boundary"
 DEPENDENCIES = {"governorate", "company", "protectorate", "dominion", "mandate", "lease"}
 # 君主称谓样式(见 WorldMapPolity.style)：Arabic/OfficialType.csv 里有 _sultan、_shah 译文
 STYLES = {"sultan", "shah"}
-MODERN = {"regime", "ideology", "party", "one_party", "parties"}
+MODERN = {"regime", "ideology", "party", "one_party", "parties", "sovereign"}
 REGIMES = {"republic", "constitutional", "monarchy"}
 IDEOLOGIES = {"Anarchism", "SocialDemocracy", "Libertarianism", "SocialLiberalism", "Capitalism", "ConservativeLiberalism", "Centrism",
               "Socialism", "Communism", "ReligiousDemocracy", "Authoritarianism", "Conservatism", "Fascism"}
@@ -345,6 +346,25 @@ def main():
             if r.get("kind") != "war":
                 err("%s：只有宣战(war)才写目标城" % where)
             city(r["city"], where + " city")
+
+    seated = set()
+    for i, b in enumerate(era.get("blocs", [])):
+        where = "blocs[%d]" % i
+        if set(b) - {"members", "arms"} or not b.get("members"):
+            err(where + "：写成 {members:[国…], arms:0~3}")
+        for pid in b.get("members", []):
+            if pid not in by_id:
+                err("%s：%s 不是本剧本的国" % (where, pid))
+            elif not by_id[pid].get("modern") or not by_id[pid].get("emp"):
+                err("%s：%s 要有 modern 与 emp 才入得了阵营" % (where, pid))
+            if pid in seated:
+                err("%s：%s 已在别的阵营" % (where, pid))
+            seated.add(pid)
+    for pid in era.get("league", []):
+        if pid not in by_id:
+            err("league：%s 不是本剧本的国" % pid)
+    if not 0 <= era.get("cold_war", 0) <= 95:
+        err("cold_war 是两大阵营的紧张，0~95")
 
     realms = set(by_id)
     for i, e in enumerate(era.get("events", [])):

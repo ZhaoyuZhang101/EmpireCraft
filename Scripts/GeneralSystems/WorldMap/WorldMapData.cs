@@ -252,6 +252,9 @@ public sealed class WorldMapModern
     public string party = "";
     // 一党专政(训政、苏联、纳粹德国)
     [JsonProperty("one_party")] public bool oneParty;
+    // 主权国家：同一天下里有别国统一时不被当成地方武装并进去(分治的朝鲜、德国，别国天下里的小国)
+    public bool sovereign;
+    public bool ShouldSerializesovereign() => sovereign;
     // 另外开局就有的政党(在野党、联合政府的友党)
     public List<WorldMapParty> parties = new();
 }
@@ -288,6 +291,13 @@ public sealed class WorldMapRelation
     public int value;
     // 宣战的目标城(剧本的城 id，可空)：夺城之战打下它就算赢，不写就照常取对方都城(见 WarObjective.Aim)
     public string city = "";
+}
+
+// 开局的阵营：members 按次序，头一个在图上、够格的当盟主(选小范围地图时盟主可能不在图上)；arms 军备 0~3
+public sealed class WorldMapBloc
+{
+    public List<string> members = new();
+    public int arms = 1;
 }
 
 // 名将名臣(见 Tools/WorldMap/famous_source.py)：kind general/minister，rank 0 良才 1 名 2 国柱，
@@ -488,6 +498,13 @@ public sealed class WorldMapEra
     [JsonIgnore] public UnityEngine.Vector2Int FixedSize => HasSize ? new UnityEngine.Vector2Int(size[0], size[1]) : default;
     // 开局外交关系(在打的仗、朝贡、和亲、同盟、旧谊宿怨)
     public List<WorldMapRelation> relations = new();
+    // 开局就有的阵营、两边的紧张(0~100)、万国公会成员(1950 冷战；见 WorldOrderSystem.SeedScenario)
+    public List<WorldMapBloc> blocs;
+    public bool ShouldSerializeblocs() => blocs is { Count: > 0 };
+    public float cold_war;
+    public bool ShouldSerializecold_war() => cold_war > 0f;
+    public List<string> league;
+    public bool ShouldSerializeleague() => league is { Count: > 0 };
     // 丝绸之路(陆路修成路、沿途市场互市，见 Tools/WorldMap/silkroad_source.py、SilkRoadSystem)
     public List<WorldMapSilkRoute> silk = new();
     // 长城、边墙与关隘(见 Tools/WorldMap/walls_source.py、WorldMapWalls)

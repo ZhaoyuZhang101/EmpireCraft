@@ -25,7 +25,7 @@ public static class ImperialLegitimacyChallengeService
             kingdom.GetMoney() < 0 || AncientWarfareCompatibility.BlocksEmpireFormation(kingdom) ||
             EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return false;
         // 现代政体没有僭越称帝：政权只能组建政府(见 ModernStateFormationSystem)
-        if (kingdom.GetRegime()?.type == RegimeType.Modern) return false;
+        if (kingdom.GetRegime()?.type == RegimeType.Modern || StateModernization.IsModernPower(kingdom)) return false;
         // 别国的从属(附庸、朝贡国、属地、傀儡)不僭越称帝(见 EmpireFormationService.IsSubject)
         if (EmpireFormationService.IsSubject(kingdom)) return false;
         // 战国的周诸侯仍奉王室，只称王不称帝；王畿只剩几城，按国力比较人人都能压倒它(王室亡了才各自独立)
@@ -56,6 +56,8 @@ public static class ImperialLegitimacyChallengeService
         foreach (Empire incumbent in sameCultureEmpires.OrderByDescending(empire => empire.GetNationalPower()))
         {
             if (incumbent.data.legitimacy_rivalry_recognized) continue;
+            // 近代国家没有帝号可去、天命可争
+            if (StateModernization.IsModernPower(incumbent.CoreKingdom)) continue;
             // 够不着的不挑(见 WarReach)：先立了帝国再开不成战，又得把它解散
             if (!WarReach.Reachable(kingdom, incumbent.CoreKingdom)) continue;
             if (!ImperialLegitimacyRules.CanChallenge(power, incumbent.GetNationalPower(), sameCultureEmpires.Count,
@@ -192,6 +194,8 @@ public static class ImperialLegitimacyChallengeService
         Kingdom rivalCore = rival.CoreKingdom;
         if (core == null || rivalCore == null || core.isRekt() || rivalCore.isRekt()) return false;
         if (core.isInWarWith(rivalCore) || core.GetMoney() < 0) return false;
+        // 近代国家之间不再为帝号开战(要统一走统一战争，见 NationalUnification)
+        if (StateModernization.IsModernPower(core) || StateModernization.IsModernPower(rivalCore)) return false;
         if (empire.GetNationalPower() <= rival.GetNationalPower()) return false;
         if (!SharesLandBorder(empire, rival)) return false;
         if (UnityEngine.Random.value > RivalryWarChance) return false;

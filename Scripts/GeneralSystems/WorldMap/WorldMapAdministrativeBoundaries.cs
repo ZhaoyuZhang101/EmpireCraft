@@ -29,8 +29,23 @@ internal static class WorldMapAdministrativeBoundaries
         List<WorldMapAdministrativeBoundary> own = For(era.id, era.year, polity, division);
         if (own.Count > 0) return own;
         // 复制剧本沿用默认地块数据，但仍严格匹配年份；自定范围优先，不跨时代套省界。
-        string basis = WorldMapData.BaseOf(era);
-        return string.IsNullOrEmpty(basis) || basis == era.id ? own : For(basis, era.year, polity, division);
+        (string basis, int year) = Basis(era);
+        return string.IsNullOrEmpty(basis) || basis == era.id ? own : For(basis, year, polity, division);
+    }
+
+    // 沿用哪个剧本的省界：自定剧本照来源时代、同一年份才算；内置剧本写明 base 的(如 1950 沿用 1937 的)连年份照那一份取
+    private static (string id, int year) Basis(WorldMapEra era)
+    {
+        if (era.Custom)
+        {
+            // 照内置剧本存出来的(如"冷战")：那个剧本自己也是沿用的，跟着往上找
+            string id = WorldMapData.BaseOf(era);
+            WorldMapEra preset = WorldMapData.Eras.FirstOrDefault(item => item.id == id);
+            return preset != null && preset.year == era.year && !string.IsNullOrEmpty(preset.@base) ? Basis(preset) : (id, era.year);
+        }
+        if (string.IsNullOrEmpty(era.@base) || era.@base == era.id) return (era.id, era.year);
+        WorldMapEra source = WorldMapData.Eras.FirstOrDefault(item => item.id == era.@base);
+        return source == null ? (null, era.year) : (source.id, source.year);
     }
 
     // 共用省界(不分哪一国，见 WorldMapScenario.ConformSharedBorders)：本剧本的，没有就照所本的剧本
@@ -41,9 +56,9 @@ internal static class WorldMapAdministrativeBoundaries
         List<WorldMapAdministrativeBoundary> own = _boundaries.Where(item => item != null && item.era == era.id && item.year == era.year &&
             item.polity == "*" && item.polygons is { Count: > 0 }).ToList();
         if (own.Count > 0) return own;
-        string basis = WorldMapData.BaseOf(era);
+        (string basis, int year) = Basis(era);
         return string.IsNullOrEmpty(basis) || basis == era.id ? own
-            : _boundaries.Where(item => item != null && item.era == basis && item.year == era.year && item.polity == "*" &&
+            : _boundaries.Where(item => item != null && item.era == basis && item.year == year && item.polity == "*" &&
                                         item.polygons is { Count: > 0 }).ToList();
     }
 

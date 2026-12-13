@@ -721,7 +721,7 @@ public static partial class WarlordEraSystem
     // 天下里的势力：都城在这个天下(按法理所属的核心，零星城并入相邻天下)，或主法理在这个天下的某个核心里
     private static bool IsLocalHolder(EmpireCore lead, Kingdom holder)
     {
-        if (lead == null || holder == null || holder.isRekt() || Dependent(holder)) return false;
+        if (lead == null || holder == null || holder.isRekt() || Dependent(holder) || Sovereign(holder)) return false;
         if (holder.capital != null && TianxiaSystem.LeadOf(holder.capital) == lead) return true;
         KingdomTitle title = holder.GetMainTitle();
         return title != null && MembersOf(lead).Any(member => EmpireCoreManager.ContainsTitle(member, title));
@@ -729,6 +729,9 @@ public static partial class WarlordEraSystem
 
     // 别国的附从：傀儡、属地(连同宗主国不在图上的剧本属地)、流亡政府。不是这个天下自己的势力——不算地方武装、不争中央、
     // 不被易帜归附、不当统一战争的目标(1937 剧本开局冀东、葡属澳门被叫成"某某系军阀")
+    // 剧本写明的主权国家(见 KingdomExtraData.scenario_sovereign)
+    internal static bool Sovereign(Kingdom kingdom) => kingdom?.data != null && kingdom.GetOrCreate().scenario_sovereign;
+
     internal static bool Dependent(Kingdom kingdom) =>
         kingdom?.data != null && (PuppetStateSystem.IsPuppet(kingdom) || ColonySystem.IsColony(kingdom) ||
                                   ExileGovernmentSystem.IsExiled(kingdom) || kingdom.GetOrCreate().scenario_dependent);

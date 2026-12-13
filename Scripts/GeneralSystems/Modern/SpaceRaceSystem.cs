@@ -21,7 +21,7 @@ public static class SpaceRaceSystem
 {
     public const int Satellite = 1, Crewed = 2, Moon = 3;
     public const string RocketTech = "rocketry", SatelliteTech = "satellites", ProgramTech = "space_program";
-    private const float YearlyProgress = 20f, ColdWarProgress = 10f, EducationProgress = 5f, RivalSpur = 15f;
+    private const float ColdWarProgress = 10f, EducationProgress = 5f, RivalSpur = 15f;
     public const float ResearchPerLevel = 0.03f;
 
     private static WorldOrderData Data => WorldOrderSystem.Data;
@@ -42,6 +42,7 @@ public static class SpaceRaceSystem
         Data.space_levels ??= new Dictionary<long, int>();
         Data.space_progress ??= new Dictionary<long, float>();
         Data.space_firsts ??= new List<SpaceFirstData>();
+        double standard = greats.Count == 0 ? 0d : greats.Average(great => great.GetNationalPower());
         foreach (Empire empire in states)
         {
             int level = Level(empire);
@@ -50,15 +51,14 @@ public static class SpaceRaceSystem
             int next = level + 1;
             if (!TechnologySystem.HasTech(culture, RocketTech) || !TechnologySystem.HasTech(culture, TechFor(next))) continue;
             BlocData bloc = WorldOrderSystem.BlocOf(empire);
-            if (!greats.Contains(empire) && bloc == null) continue;
-            Kingdom core = empire.CoreKingdom;
-            int cost = Math.Max(10, ConstitutionalEconomySystem.GetWelfareAnnualCost(empire, 1));
-            if (core.GetMoney() < cost * 2) continue;
-            core.SubMoney(cost, TreasuryCategory.Research);
+            // 拨了款的才往下走，档高的走得快(花费在国策那里已经拨了，见 NationalProgramSystem)
+            float yearly = NationalProgramSystem.SpaceProgress(empire);
+            if (yearly <= 0f) continue;
             bool coldWar = bloc != null && WorldOrderSystem.ColdWars.Any(war => war.a == bloc.id || war.b == bloc.id);
             ConstitutionalEconomyState state = empire.data?.constitutional_economy;
-            float gain = YearlyProgress + (coldWar ? ColdWarProgress : 0f) +
+            float gain = yearly + (coldWar ? ColdWarProgress : 0f) +
                          (state is { education_funded: true } ? EducationProgress * state.education_level : 0f);
+            gain *= Pace(empire.GetNationalPower(), standard, next);
             float progress = Progress(empire) + gain;
             if (progress < 100f)
             {
@@ -89,6 +89,10 @@ public static class SpaceRaceSystem
             }
         }
     }
+
+    // 同样的档，国力不及大国平均的按比例慢，越往后的一步越难
+    internal static float Pace(double power, double standard, int step) =>
+        (standard <= 0d ? 1f : Mathf.Clamp((float)(power / standard), 0.02f, 1.25f)) / Mathf.Max(0.1f, ModernRules.At(ModernRules.Programs.space_effort, step));
 
     public static string StepName(int step) => LM.Get("space_step_" + Mathf.Clamp(step, 0, Moon));
 }

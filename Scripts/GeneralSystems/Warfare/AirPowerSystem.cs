@@ -57,6 +57,8 @@ public static class AirPowerSystem
             };
             if (air <= 0f) continue;
             if (Has(kingdom, JetTech)) air *= 1.3f;
+            // 空军国策(见 NationalProgramSystem)
+            air *= NationalProgramSystem.AirFactor(kingdom);
             fighters[kingdom.id] = (fighters.TryGetValue(kingdom.id, out float sum) ? sum : 0f) + air;
             if (arm == CorpsArmSystem.Arm.Bomber)
                 bombers[kingdom.id] = (bombers.TryGetValue(kingdom.id, out float load) ? load : 0f) + corps.strength;
@@ -150,6 +152,20 @@ public static class AirPowerSystem
     public static float FirepowerFactor(Kingdom kingdom) => kingdom?.data == null ? 1f
         : (Fire.TryGetValue(kingdom.id, out float value) ? value : 1f) *
           TechnologySystem.RepeatFactor(TechnologySystem.GetCultureOf(kingdom), "military");
+
+    // 眼下在战争里是占着制空权还是落了下风(1 / 0 / -1)
+    public static int Standing(Kingdom kingdom) => kingdom?.data == null || !Fire.TryGetValue(kingdom.id, out float value) ? 0 : value > 1.01f ? 1 : value < 0.99f ? -1 : 0;
+
+    // 一国的飞机兵额(战斗机、轰炸机、直升机)：国情页比空中力量用
+    public static float Strength(Empire empire)
+    {
+        float total = 0f;
+        if (empire?.kingdoms_list == null) return total;
+        foreach (Kingdom kingdom in empire.kingdoms_list)
+            foreach (CorpsData corps in CorpsSystem.Of(kingdom))
+                if (corps != null && CorpsArmSystem.Of(corps) is CorpsArmSystem.Arm.Fighter or CorpsArmSystem.Arm.Bomber or CorpsArmSystem.Arm.Helicopter) total += corps.strength;
+        return total;
+    }
 
     // 挨了轰炸的城工厂减产(见 FactorySystem.Produce)
     public static float BombedFactor(City city) =>

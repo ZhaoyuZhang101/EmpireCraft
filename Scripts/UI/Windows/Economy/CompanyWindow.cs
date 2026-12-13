@@ -219,7 +219,7 @@ public partial class CompanyWindow : ShellWindow<CompanyWindow>, IShellRealm
     private static Sprite CompanyIcon(CompanyData company) => CompanySystem.IsCharter(company) ? CharterIcon
         : TradeIcon(company.sector);
 
-    private static Sprite TradeIcon(string type) => Icon("ui/icons/factories/" + type, "ui/icons/citydev/factory");
+    internal static Sprite TradeIcon(string type) => Icon("ui/icons/factories/" + type, "ui/icons/citydev/factory");
 
     private static string TradeName(CompanyData company) => CompanyNaming.SectorName(company.sector);
 

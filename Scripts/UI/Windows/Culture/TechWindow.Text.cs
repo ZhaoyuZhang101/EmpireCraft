@@ -64,9 +64,11 @@ public partial class TechWindow
             requires.Add(Mark(false) + string.Format(LM.Get("tech_requires_era_lock"),
                 TechnologySystem.EraNameOfTier(TechnologySystem.EraLockTier)));
         // 剧本世界的年代：只有这一档还没开放才写
-        if (tech.tier > TechnologySystem.CalendarMaxTier() && TechnologySystem.CalendarOpenYear(tech.tier) is int opens)
+        int? opens = TechnologySystem.TooEarly(tech) ? tech.open_year
+            : tech.tier > TechnologySystem.CalendarMaxTier() ? TechnologySystem.CalendarOpenYear(tech.tier) : null;
+        if (opens is int year)
             requires.Add(Mark(!TechnologySystem.BeyondCalendar(_culture, tech)) +
-                         string.Format(LM.Get("tech_requires_calendar"), TechnologySystem.CalendarYearText(opens),
+                         string.Format(LM.Get("tech_requires_calendar"), TechnologySystem.CalendarYearText(year),
                              TechnologySystem.CalendarYearText(TechnologySystem.CalendarYear())));
         requires.AddRange(tech.requires_institutions.Select(requirement =>
             Mark(TechnologySystem.IsInstitutionRequirementMet(_culture, requirement)) +
@@ -92,6 +94,12 @@ public partial class TechWindow
         }
         if (tech.research_bonus > 0f)
             unlocks.Add(string.Format(LM.Get("tech_research_bonus"), (tech.research_bonus * 100f).ToString("0")));
+        if (tech.housing_bonus > 0f)
+            unlocks.Add(string.Format(LM.Get("tech_housing_bonus"), (tech.housing_bonus * 100f).ToString("0")));
+        if (tech.mortality_cut > 0f)
+            unlocks.Add(string.Format(LM.Get("tech_mortality_cut"), (tech.mortality_cut * 100f).ToString("0")));
+        if (tech.birth_drop > 0f)
+            unlocks.Add(string.Format(LM.Get("tech_birth_drop"), (tech.birth_drop * 100f).ToString("0")));
         if (tech.research_slots > 0)
             unlocks.Add(string.Format(LM.Get("tech_research_slots"), tech.research_slots));
         unlocks.AddRange(TechnologySystem.DescribeNaval(tech).Select(line => line.ColorString("#7FD8EA")));

@@ -70,6 +70,8 @@ public static class TradeWarSystem
         if (Between(a, b) != null) return "trade_war_reason_already";
         if (CommodityMarketSystem.RootOf(a.CoreKingdom) == CommodityMarketSystem.RootOf(b.CoreKingdom)) return "diplomacy_reason_same_market";
         if (WorldOrderSystem.SameBloc(a.CoreKingdom, b.CoreKingdom)) return "trade_war_reason_same_bloc";
+        // 有贸易条约(见 TreatySystem)
+        if (TreatySystem.Find(a, b, TreatySystem.Trade) != null) return "diplomacy_reason_treaty";
         // 关键行业操在对方资本手里的，不敢同它打关税战(见 CompanySystem)
         if (CompanySystem.Beholden(a.CoreKingdom, b.CoreKingdom)) return "trade_war_reason_beholden";
         return null;

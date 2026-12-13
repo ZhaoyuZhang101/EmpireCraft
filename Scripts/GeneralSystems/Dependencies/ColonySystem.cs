@@ -107,7 +107,8 @@ public static class ColonySystem
     }
 
     // 外交归宗主、不自行宣战的：保护国、委任统治地、租借地(见 WarGate)
-    public static bool ForeignAffairsByMetropole(Kingdom kingdom) =>
+    // 宗主国不在图上的剧本属地也一样(东亚半幅的英属印度以前自己发动统一战争，并了英属锡兰、缅甸，还打起了世界大战)
+    public static bool ForeignAffairsByMetropole(Kingdom kingdom) => AbsentMetropole(kingdom) ||
         Of(kingdom)?.kind is ColonyState.Protectorate or ColonyState.Mandate or ColonyState.Lease && MetropoleOf(kingdom) != null;
 
     // 建殖民城时挡住建城后的钩子(见 CityPatch.CityBuilt)；殖民地起兵独立时放行开战闸(见 WarReach.MayDeclare)
@@ -283,11 +284,12 @@ public static class ColonySystem
         if (home == null) return;
         int homeCount = realm.cities.Count(city => IslandOf(city) == home);
         // 海外看行政控制力算出的"必须走海路才连得上"(见 AdministrativeControlSystem)：原版的岛会被山脉、高峰切开，
-        // 同一块大陆上隔着山的城不能当成海外
+        // 同一块大陆上隔着山的城不能当成海外。隔着海也还是本天下的地方(中国收复的海南)、都城同一块法理的离岛，是本土不是殖民地
+        EmpireCore homeland = TianxiaSystem.LeadOf(realm.capital);
         var groups = realm.cities
             .Where(city => city != null && !city.isRekt() && city != realm.capital && IslandOf(city) is object island &&
                            island != home && AdministrativeControlSystem.Known(city) && city.GetOrCreate().admin_overseas &&
-                           FarOverseas(city, realm.capital))
+                           FarOverseas(city, realm.capital) && (homeland == null || TianxiaSystem.LeadOf(city) != homeland))
             .GroupBy(IslandOf).ToList();
         HashSet<int> basins = null;
         foreach (var group in groups)
@@ -835,6 +837,63 @@ public static class ColonySystem
         else if (Of(colony) is ColonyState state) state.autonomy = 30f;
     }
 
+    // 剧本写明的属地、宗主国不在图上的(见 KingdomExtraData.scenario_dependent)
+    public static bool AbsentMetropole(Kingdom kingdom) =>
+        kingdom?.data != null && !kingdom.isRekt() && kingdom.GetOrCreate().scenario_dependent;
+
+    // 宗主国不在图上的属地独立(去殖民浪潮，见 DecolonizationSystem)：按本文化重定政体，去掉"某属"的名号
+    public static void ReleaseAbsent(Kingdom colony, string historyKey)
+    {
+        if (!AbsentMetropole(colony)) return;
+        var data = colony.GetOrCreate();
+        string before = colony.GetKingdomFullName(), branded = colony.GetCustomCountryShortName();
+        string place = !string.IsNullOrWhiteSpace(data.scenario_place)
+            ? StripBrand(WorldMap.WorldMapData.PickParts(data.scenario_place)) : StripBrand(branded);
+        if (string.IsNullOrWhiteSpace(place)) place = Place(colony, null);
+        data.scenario_dependent = false;
+        data.scenario_place = "";
+        data.regime_manually_selected = false;
+        string culture = CultureService.GetRealmCulture(colony);
+        if (CultureService.IsValidCulture(culture))
+            CultureService.SetRealmCulture(colony, culture, updatePoliticalSystem: true, allowLegacyInstitutions: false);
+        FoundModern(colony);
+        colony.SetCustomCountryName("");
+        colony.SetCustomCountrySuffix("");
+        Unbrand(colony, branded, place);
+        if (!string.IsNullOrWhiteSpace(place)) colony.SetKingdomCoreName(place);
+        FormRepublic(colony);
+        TranslateHelper.LogEventMessage(string.Format(LM.Get(historyKey), before), colony);
+        LogService.LogInfo($"[EmpireCraft][去殖民] {before} 独立，今称 {colony.GetKingdomFullName()}，{colony.cities?.Count ?? 0} 城");
+    }
+
+    // 近代的殖民地独立建的是共和国：科技进了工业时代、或去殖民浪潮里独立的定现代政体，组建政府照近代国家走(见 ModernStateFormationSystem)。
+    // 以前一律按本文化定，天竺一系的制度线没有废君，英属缅甸 1970 年代独立成了"缅甸土邦"
+    private const int ModernFoundingEra = 7;
+
+    private static void FoundModern(Kingdom colony)
+    {
+        if (colony.GetRegime()?.type == Regimes.RegimeType.Modern ||
+            TechnologySystem.GetEraTier(CultureService.GetRealmCulture(colony)) < ModernFoundingEra && !DecolonizationSystem.Active) return;
+        KingdomExtension.KingdomExtraData data = colony.GetOrCreate();
+        colony.SetRegimeType(Regimes.RegimeType.Modern);
+        colony.LoadRegime();
+        colony.SystemChange();
+        data.regime_manually_selected = true;
+        data.modern_origin = 1;
+    }
+
+    // 名号改回之后组建政府。组建政府时又按本文化解析一遍政体(没废君的文化回到君主国，独立的马来亚成了"马来亚王国")，
+    // 同剧本开局的共和国一样再定回来(见 ScenarioModernPolitics.AfterEmpire)
+    private static void FormRepublic(Kingdom colony)
+    {
+        if (colony.GetRegime()?.type != Regimes.RegimeType.Modern) return;
+        if (colony.IsEmpire()) Settle(colony.GetEmpire());
+        else ModernStateFormationSystem.TryUpdate(colony, Settle);
+
+        void Settle(Layer.Empire empire) => WorldMap.ScenarioModernPolitics.AfterEmpire(colony, empire,
+            new WorldMap.WorldMapPolity { modern = new WorldMap.WorldMapModern { regime = "republic" } }, null);
+    }
+
     // 殖民地脱离宗主：按本文化重定政体、去掉殖民地名号与合成色；friendly 和平独立的(自治领、委任统治期满)与旧宗主交好
     public static void Release(Kingdom colony, string reason, Kingdom friendly = null)
     {
@@ -847,9 +906,11 @@ public static class ColonySystem
         string culture = CultureService.GetRealmCulture(colony);
         if (CultureService.IsValidCulture(culture))
             CultureService.SetRealmCulture(colony, culture, updatePoliticalSystem: true, allowLegacyInstitutions: false);
+        FoundModern(colony);
         colony.SetCustomCountryName("");
         colony.SetCustomCountrySuffix("");
         Unbrand(colony, branded, place);
+        FormRepublic(colony);
         VassalColorService.Clear(colony);
         if (friendly?.data != null && !friendly.isRekt()) DiplomacyActions.ApplyScenario("friend", colony, friendly, value: 40);
         if (!string.IsNullOrEmpty(reason)) TranslateHelper.LogEventMessage(reason, colony);

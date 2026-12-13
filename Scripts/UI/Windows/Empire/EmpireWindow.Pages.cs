@@ -54,6 +54,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 "empire_gentry" => GentrySystem.Lines.Contains(InstitutionSystem.GetCultureLine(CultureService.GetInstitutionCulture(core)) ?? "") ||
                                    GentrySystem.Of(_empire).Count > 0,
                 "empire_constitution" => ConstitutionSystem.Get(_empire) != null,
+                Condition => NationalProgramSystem.Applies(_empire),
                 _ => true
             };
         }
@@ -68,6 +69,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                     DrawShellPage(() => _treasury.Draw(_shell, _empire.CoreKingdom));
                     if (gameObject.activeInHierarchy) StartCoroutine(RefreshFinanceLater(_renderGeneration));
                     break;
+                case Condition: DrawShellPage(() => _condition.Draw(_shell, _empire.CoreKingdom)); break;
                 case Members: DrawShellPage(() => _members.Draw(_shell, _empire.CoreKingdom)); break;
                 case "empire_dependencies": DrawShellPage(() => _subjects.Draw(_shell, _empire.CoreKingdom)); break;
                 case "empire_bureau": ShowBureau(null); break;
@@ -89,7 +91,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
         }
 
-        private const string Schemes = "scheme_page", Affairs = "affairs_page", Annals = "past_emperors", Claims = "kcl_page";
+        private const string Condition = "empire_condition", Schemes = "scheme_page", Affairs = "affairs_page", Annals = "past_emperors", Claims = "kcl_page";
 
         // 翻到谋划页，选好这个人(matter 不为空时连事也选好)
         private void OpenSchemes(PersonView person, string matter = null)
@@ -115,6 +117,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 Page(Overview, "empire_page_overview", "seal"),
                 Page("empire_finance", "empire_page_treasury", "cash_coins"),
+                // 近代国家的国情：工潮、市面、民情、核与航天，阵营与公会(用户 2026-12-13)
+                Page(Condition, "empire_condition", "globe"),
                 Page(Members, "empire_members", "banners"),
                 Page("empire_dependencies", "empire_dependencies", "envoy"),
                 Page("empire_bureau", "empire_page_bureau", "palace"),

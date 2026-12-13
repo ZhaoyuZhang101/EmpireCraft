@@ -496,6 +496,7 @@
       { id: "lawEras", label: "律法时代与宽严", icon: "iconBooks", path: "Scripts/GeneralSystems/EmpireLaw/EmpireLawEras.json", kind: "json", empty: "{}\n", render: renderLawEras },
       { id: "performance", label: "官员考绩事件", icon: "iconHistory", path: "Scripts/Data/PerformanceData.json", kind: "json", empty: "{}\n", render: renderPerformance },
       { id: "companies", label: "公司与商号", icon: "iconMoney", path: "CompanyRules.json", kind: "json", empty: "{}\n", render: renderCompanies },
+      { id: "modern", label: "近代国策与外交", icon: "iconWorldInfo", path: "ModernRules.json", kind: "json", empty: "{}\n", render: renderModern },
       { id: "peerages", label: "爵位名称", icon: "iconTitleLayer", path: "Locales/PeeragesLevelNames.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch\n", render: renderLocaleTable,
         about: "人物爵位的显示名。键 = 文化_peerages_档位：0 最高(皇帝、天子)，6 为无爵；本文化没配的档位退回 default_peerages_档位。default_peerages_2(王)还用作封王的后缀。" },
       { id: "honorary", label: "散官名称", icon: "iconKings", path: "Locales/HonoraryOfficial.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch\n", render: renderLocaleTable,
@@ -3711,6 +3712,81 @@
     document.addEventListener("keydown", e => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); document.activeElement?.blur?.(); save([S.cur]); }
     });
+    // ================= 近代国策与外交 =================
+    // 分组、参数、说明、默认值都从 ModernRules.cs 现读：代码添了参数，这一页自动跟着有
+    const MR_TITLES = { programs: "三项国策", statecraft: "制裁、峰会与援助", envoys: "邦交与承认", treaties: "条约", crises: "危机", league: "公会表决", intel: "谍报" };
+    const MR_LEVELS = ["零档", "一档", "二档", "三档"], MR_ENVOY = ["断交", "未建交", "代办", "大使", "盟好"],
+      MR_TREATY = ["互不侵犯", "共同防御", "贸易", "驻军", "军控"], MR_INTEL = ["窃密", "扶植", "策反", "舆论", "破坏", "接应"];
+    const MR_SLOTS = { programs: MR_LEVELS, envoys: MR_ENVOY, treaties: MR_TREATY, intel: MR_INTEL };
+    function mrParse(cs) {
+      if (!cs) return [];
+      const root = (cs.match(/class ModernRulesConfig\s*\{([\s\S]*?)\n\}/) || [])[1] || "";
+      return [...root.matchAll(/public (\w+) (\w+) = new\(\);/g)].map(([, cls, id]) => {
+        const body = (cs.match(new RegExp(`class ${cls}\\s*\\{([\\s\\S]*?)\\n\\}`)) || [])[1] || "";
+        const rows = [];
+        let note = "";
+        for (const line of body.split("\n").map(x => x.trim())) {
+          if (line.startsWith("//")) { note = line.slice(2).trim(); continue; }
+          const m = line.match(/^public (float|int)(\[\])? (.+);$/);
+          if (!m) continue;
+          const num = s => Number(s.trim().replace(/f$/, ""));
+          const fields = m[2] ? [m[3].match(/^(\w+) = \{(.*)\}$/)].filter(Boolean).map(x => ({ k: x[1], def: x[2].split(",").map(num) }))
+            : [...m[3].matchAll(/(\w+) = (-?[\d.]+)f?/g)].map(x => ({ k: x[1], def: num(x[2]) }));
+          rows.push({ note, int: m[1] === "int", fields });
+          note = "";
+        }
+        return { id, rows };
+      });
+    }
+    function renderModern(panel, st, f) {
+      const d = st.data;
+      if (!isObj(d)) return badRoot(panel, f, st, "最外层应该是 { } 对象");
+      if (!S.mr) {
+        panel.innerHTML = fileHead(f, st) + `<p class="hint">正在读代码里的参数…</p>`;
+        readText("Scripts/GeneralSystems/Modern/ModernRules.cs").then(cs => { S.mr = mrParse(cs); if (S.cur === "modern") renderCurrent(); });
+        return;
+      }
+      const valueOf = (g, k) => isObj(d[g]) && has(d[g], k) ? d[g][k] : undefined;
+      const okNum = (v, int) => typeof v === "number" && Number.isFinite(v) && (!int || Number.isInteger(v));
+      const cell = (g, row, x) => {
+        const v = valueOf(g, x.k), list = Array.isArray(x.def);
+        const input = (val, def, at) => `<input type="number" step="${row.int ? 1 : "any"}" data-mr="${esc(g)}" data-k="${esc(x.k)}" ${at === undefined ? "" : `data-at="${at}"`} ` +
+          `value="${typeof val === "number" ? val : ""}" placeholder="${def}" title="代码默认 ${def}" class="${val !== undefined && !okNum(val, row.int) ? "bad" : ""}">`;
+        return list
+          ? `<div class="natf" style="grid-column:1/-1"><span class="fname">${esc(x.k)}</span><span class="field-row">${x.def.map((def, i) =>
+              `<label class="kv">${esc((MR_SLOTS[g] || [])[i] || String(i))}${input(Array.isArray(v) ? v[i] : undefined, def, i)}</label>`).join("")}</span></div>`
+          : `<div class="natf"><label class="field"><span class="fname">${esc(x.k)}</span>${input(v, x.def)}</label></div>`;
+      };
+      panel.innerHTML = fileHead(f, st) + `<p class="hint">近代国家的国策拨款、制裁与援助、邦交、条约、危机、公会表决、谍报的数值。留空按代码默认(灰字)。花费都是“一档福利一年的开支”的倍数；机会与比例是 0~1 的小数。改完重启游戏生效。</p>` +
+        (S.mr.length ? "" : `<p class="hint warn">没读出 ModernRules.cs 里的参数，请直接改 json。</p>`) +
+        S.mr.map(g => {
+          const bad = d[g.id] !== undefined && !isObj(d[g.id]);
+          return `<h3>${esc(MR_TITLES[g.id] || g.id)}<span class="fname">${esc(g.id)}</span><button type="button" class="small" data-mr-reset="${esc(g.id)}">本组恢复默认</button></h3>` +
+            (bad ? `<p class="hint warn">${esc(g.id)} 不是 { } 对象：游戏会整份按代码默认</p>` : "") +
+            g.rows.map(row => (row.note ? `<p class="hint">${esc(row.note)}</p>` : "") + `<div class="grid three">${row.fields.map(x => cell(g.id, row, x)).join("")}</div>`).join("");
+        }).join("");
+      panel.querySelectorAll("[data-mr]").forEach(el => el.addEventListener("change", () => {
+        const g = el.dataset.mr, k = el.dataset.k, row = S.mr.find(x => x.id === g).rows.find(r => r.fields.some(x => x.k === k));
+        const def = row.fields.find(x => x.k === k).def;
+        const v = el.value.trim() === "" ? undefined : Number(el.value);
+        el.classList.toggle("bad", v !== undefined && !okNum(v, row.int));
+        if (v !== undefined && !okNum(v, row.int)) return toast(row.int ? "这一项要整数" : "这一项要数字");
+        if (!isObj(d[g])) d[g] = {};
+        if (el.dataset.at !== undefined) {
+          const at = +el.dataset.at, list = def.map((x, i) => Array.isArray(d[g][k]) && typeof d[g][k][i] === "number" ? d[g][k][i] : x);
+          list[at] = v === undefined ? def[at] : v;
+          d[g][k] = list;
+          el.value = list[at];
+        } else if (v === undefined) delete d[g][k]; else d[g][k] = v;
+        markDirty("modern");
+      }));
+      panel.querySelectorAll("[data-mr-reset]").forEach(b => b.addEventListener("click", () => {
+        d[b.dataset.mrReset] = Object.fromEntries(S.mr.find(x => x.id === b.dataset.mrReset).rows.flatMap(r => r.fields.map(x => [x.k, structuredClone(x.def)])));
+        markDirty("modern");
+        renderCurrent();
+      }));
+    }
+
     window.addEventListener("beforeunload", e => { if (Object.values(S.files).some(st => st.dirty)) { e.preventDefault(); e.returnValue = ""; } });
     init();
   </script>

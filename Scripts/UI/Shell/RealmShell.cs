@@ -174,9 +174,15 @@ public sealed class RealmShell
             Pane line = list.Sub(0f, i * step, list.W, Mathf.Min(34f, step), "NavRow");
             if (on) line.Style(ShellStyle.NavOn, nation);
             line.Picture(item.Icon, 4f, (line.H - 28f) / 2f, 28f, 28f);
-            float count = string.IsNullOrEmpty(item.Count) ? 0f : Pane.TextWidth(item.Count, 13f) + 4f;
+            float count = string.IsNullOrEmpty(item.Count) ? 0f : Pane.TextWidth(item.Count, 13f) + (item.Alarm ? 10f : 4f);
             line.Text(item.Label, 39f, 0f, line.W - 42f - count, line.H, on ? ShellColors.Cream : ShellColors.Text);
-            if (count > 0f) line.Text(item.Count, line.W - count - 2f, 0f, count, line.H, ShellColors.Muted, 13f, TextAnchor.MiddleRight);
+            if (count > 0f && item.Alarm)
+            {
+                Pane alarm = line.Sub(line.W - count - 4f, (line.H - 20f) / 2f, count, 20f, "Alarm");
+                alarm.Fill(0f, 0f, count, 20f, ShellColors.Hex(0x96281E));
+                alarm.Text(item.Count, 0f, 0f, count, 20f, ShellColors.Cream, 13f, TextAnchor.MiddleCenter);
+            }
+            else if (count > 0f) line.Text(item.Count, line.W - count - 2f, 0f, count, line.H, ShellColors.Muted, 13f, TextAnchor.MiddleRight);
             line.Hit(0f, 0f, line.W, line.H, item.Open, string.IsNullOrEmpty(item.Tip) ? null : item.Label, item.Tip);
         }
     }

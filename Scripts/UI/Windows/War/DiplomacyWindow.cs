@@ -23,11 +23,12 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   · 双边：两国位置、双向的态度构成、力量对比(本国 / 连同附属)、条约(生效、到期)与往来大事；
 //   · 操作：每项一格，做不了的压灰写原因，有顾虑的橙字照常能点(用户 2026-11-09"给予玩家充分的打仗裁定权"，见 DiplomacyActions)；宣战先挑目标；
 //   · 市场：焦点国所在的共同市场——各物资的产量需求价格缺口进出口、通商政策、成员、关税同盟的签与退、各大市场；
-//   · 体系图：焦点国所在的宗主一系、世界格局(阵营、冷战、万国公会、航天、关税战)、所在天下的各家占比。
+//   · 体系图：焦点国所在的宗主一系、世界格局(阵营、冷战、万国公会、航天、关税战)、所在天下的各家占比；
+//   · 焦点是近代国家时另有邦交、危机、公会、谍报(见 DiplomacyWindow.Modern.cs)。
 // 入口：帝国页的「外交」权能(先点发起国、再点对象国直接进两国的双边页，同一国点两下进总览，见 DiplomacyPower)；国情窗口左栏的「外交」
 public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
 {
-    private enum Page { Overview, Bilateral, Actions, Market, System }
+    private enum Page { Overview, Bilateral, Actions, Market, System, Envoys, Crises, League, Intel }
     private enum Filter { All, Neighbours, Tianxia, Empire, Market, War }
     private enum Trade { Members, Union, Markets }
 
@@ -79,6 +80,10 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         }
         _pendingFocus = _pendingOther = -1L;
         _pendingMarket = false;
+        // 两家都是近代国家：直接进谈判厅
+        bool pair = _page == Page.Bilateral && Sovereign(World.world?.kingdoms?.get(_focusId)) != null && Sovereign(World.world?.kingdoms?.get(_otherId)) != null;
+        if (pair) _page = Page.Envoys;
+        _embassy.Reset(pair);
         RealmMiniMap.Invalidate();
         ClaimTargetMap.ForgetViews();
         _filter = Filter.All;
@@ -99,6 +104,7 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         _other = World.world?.kingdoms?.get(_otherId);
         // 没选过对方：名单上头一个(关系最密的)
         if (!Alive(_other) || _other == _focus) _other = _rows.FirstOrDefault() ?? (Alive(_focus) ? DiplomacyLedger.Realms().FirstOrDefault(kingdom => kingdom != _focus) : null);
+        SettlePage();
     }
 
     private List<Kingdom> Rows()
@@ -130,7 +136,12 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
     private void Choose(Kingdom kingdom)
     {
         if (!Alive(kingdom) || kingdom == _focus) return;
-        if (kingdom == _other) _page = Page.Bilateral;
+        if (kingdom == _other && _page < Page.Envoys)
+        {
+            bool pair = Modern && Sovereign(kingdom) != null;
+            _page = pair ? Page.Envoys : Page.Bilateral;
+            if (pair) _embassy.Reset(true);
+        }
         _otherId = kingdom.id;
         Refresh();
     }
@@ -179,13 +190,17 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         {
             Centered = true, Flag = KingdomFlagSystem.FlagPicture(_focus), Nation = ShellArt.Nation(_focus), Name = _focus.GetKingdomName(),
             Line = DiplomacyLedger.Standing(_focus), Title = _focus.GetKingdomFullName(), Open = () => KingdomOverviewWindow.Open(_focus), Foot = foot
-        }, _page.ToString(), new[]
+        }, RailPage.ToString(), (Modern
+            ? new[]
+            {
+                (Page.Overview, "compass"), (Page.Envoys, "embassy"), (Page.Crises, "fire"), (Page.League, "globe"), (Page.Intel, "eye"), (Page.Market, "market"), (Page.System, "chain")
+            }
+            : new[] { (Page.Overview, "compass"), (Page.Bilateral, "banners"), (Page.Actions, "envoy"), (Page.Market, "market"), (Page.System, "chain") }
+        ).Select(entry => new RailNavItem
         {
-            (Page.Overview, "compass"), (Page.Bilateral, "banners"), (Page.Actions, "envoy"), (Page.Market, "market"), (Page.System, "chain")
-        }.Select(entry => new RailNavItem
-        {
-            Id = entry.Item1.ToString(), Label = LM.Get(PageKey(entry.Item1)), Icon = ShellArt.Icon(entry.Item2),
-            Count = entry.Item1 == Page.Overview ? _rows.Count.ToString() : null, Open = () => Go(entry.Item1)
+            Id = entry.Item1.ToString(), Label = LM.Get(PageKey(entry.Item1)), Icon = ShellArt.Icon(entry.Item2), Alarm = entry.Item1 == Page.Crises,
+            Count = entry.Item1 == Page.Overview ? _rows.Count.ToString() : entry.Item1 == Page.Crises && CrisisSystem.Active.Count() is > 0 and var crises ? crises.ToString() : null,
+            Open = () => Go(entry.Item1)
         }));
     }
 
@@ -208,6 +223,7 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
             case Page.Actions: DrawActions(page); break;
             case Page.Market: DrawMarket(page); break;
             case Page.System: DrawSystem(page); break;
+            case >= Page.Envoys: DrawEmbassy(page); break;
             default: DrawOverview(page); break;
         }
     }
@@ -352,10 +368,11 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         // 两国自己的城挨着的有几座(隔着无人区、经成员国接壤的数不出来，只写接壤)
         int touching = _focus.cities?.Count(city => city?.neighbours_cities != null && city.neighbours_cities.Any(next => next != null && next.kingdom == _other)) ?? 0;
         string border = touching > 0 ? TextOf("diplomacy_map_adjacent", touching) : LM.Get(near ? "diplomacy_map_adjacent_plain" : "diplomacy_map_apart");
-        float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityAction)>(),
+        (string, bool, UnityAction)[] tabs = PairChips();
+        float top = RealmShell.Head(page, tabs,
             (war ? "swords" : "bamboo", LM.Get(war ? "diplomacy_chip_war" : "diplomacy_chip_peace"), war ? ShellColors.Red : ShellColors.Green, null),
             ("title", border, ShellColors.Text, LM.Get("diplomacy_map_pair_title")));
-        page.Text(_focus.GetKingdomFullName() + " — " + _other.GetKingdomFullName(), 2f, 0f, 520f, 30f, ShellColors.Gold, 18f);
+        if (tabs.Length == 0) page.Text(_focus.GetKingdomFullName() + " — " + _other.GetKingdomFullName(), 2f, 0f, 520f, 30f, ShellColors.Gold, 18f);
 
         const float map = 336f, pair = 400f;
         DrawPairMap(page.Card(0f, top, Left, map, LM.Get("diplomacy_map_pair_title"), "title"));
@@ -488,6 +505,11 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         const int columns = 5;
         const float gap = 6f, step = 98f;
         float x = Left + Gap;
+        if (PairChips() is { Length: > 0 } tabs)
+        {
+            float head = RealmShell.Head(page, tabs);
+            page = page.Sub(0f, head, page.W, page.H - head, "Actions");
+        }
         Pane card = page.Card(0f, 0f, Left, page.H, _focus.GetKingdomName() + " → " + _other.GetKingdomName(), "envoy");
         int goalRows = Mathf.CeilToInt(DiplomacyActions.Goals.Length / (float)columns);
         float content = DiplomacyActions.Groups.Sum(group => 30f + Mathf.Ceil(group.actions.Count / (float)columns) * step + (group.withGoals ? goalRows * 34f + 4f : 0f) + 4f);

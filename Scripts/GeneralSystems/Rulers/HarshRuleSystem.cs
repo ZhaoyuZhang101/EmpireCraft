@@ -403,16 +403,33 @@ public static class HarshRuleSystem
         else if (target < previous) state.street_unrest_stage = previous - 1;
         string country = empire.GetEmpireFullName();
         if (state.street_unrest_stage > previous)
-            EventRecorder.Record(empire, string.Format(LM.Get($"street_unrest_log_{state.street_unrest_stage}"),
+            Note(empire, state, "stage_" + state.street_unrest_stage, string.Format(LM.Get($"street_unrest_log_{state.street_unrest_stage}"),
                 country, Cause(state)));
         else if (state.street_unrest_stage == Calm && previous > Calm)
-            EventRecorder.Record(empire, string.Format(LM.Get("street_unrest_calm_log"), country));
+            Note(empire, state, "calm", string.Format(LM.Get("street_unrest_calm_log"), country));
 
         // 玩家一年内亲自回应过的不再由 AI 重复回应
         bool responded = state.last_street_response >= 0d && Date.getYearsSince(state.last_street_response) < 1;
         if (state.street_unrest_stage >= Clashes && !responded) Respond(empire, state, AiChoosesRepression(empire, state), false);
         state.street_unrest_years = state.street_unrest_stage == Riots ? state.street_unrest_years + 1 : 0;
         if (state.street_unrest_years >= RiotYearsToCrisis) Crisis(empire, state);
+    }
+
+    // 抗争起落、镇压让步年年都有，十年能记上百条：同一类 NoteYears 年内只记一条；亲自下的令每次都记
+    private const int NoteYears = 8;
+
+    internal static bool Noted(ConstitutionalEconomyState state, string kind)
+    {
+        state.street_noted ??= new Dictionary<string, double>();
+        double now = World.world.getCurWorldTime();
+        if (state.street_noted.TryGetValue(kind, out double at) && now >= at && Date.getYearsSince(at) < NoteYears) return true;
+        state.street_noted[kind] = now;
+        return false;
+    }
+
+    private static void Note(Empire empire, ConstitutionalEconomyState state, string kind, string text, bool always = false)
+    {
+        if (!Noted(state, kind) || always) EventRecorder.Record(empire, text);
     }
 
     // AI 的回应：言论严格倾向镇压，威权/法西斯政府在合法性尚可时也镇压；连续镇压两年无效改为让步
@@ -456,13 +473,13 @@ public static class HarshRuleSystem
             state.last_repression = World.world.getCurWorldTime();
             bool quelled = UnityEngine.Random.value < RepressionSuccess;
             if (quelled) state.street_unrest_stage--;
-            EventRecorder.Record(empire, string.Format(LM.Get(quelled ? "street_repression_quelled_log"
-                : "street_repression_failed_log"), country));
+            Note(empire, state, quelled ? "quelled" : "failed", string.Format(LM.Get(quelled ? "street_repression_quelled_log"
+                : "street_repression_failed_log"), country), byPlayer);
             return;
         }
         state.repression_years = 0;
         Concede(empire, 0.1f, 0.05);
-        EventRecorder.Record(empire, string.Format(LM.Get("street_concession_log"), country, Cause(state)));
+        Note(empire, state, "concede", string.Format(LM.Get("street_concession_log"), country, Cause(state)), byPlayer);
         // 民怨主要来自土地兼并：让步包括在兼并最严重的两座城市重分土地
         if (state.harsh_main_cause == "harsh_land") RedistributeWorstCities(empire, 2);
     }

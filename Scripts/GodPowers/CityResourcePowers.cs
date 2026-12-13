@@ -171,7 +171,7 @@ public static class CityResourcePowers
         }
         // 住房装不下的那部分另给容量(见类头)：上限里扣掉原有的另给，剩下的就是住房给的
         float after = CityPopulationSystem.GetTotal(city);
-        float housing = Mathf.Max(0f, city.getPopulationMaximum() - Mathf.Max(0f, data.brush_capacity));
+        float housing = Mathf.Max(0f, city.getPopulationMaximum() - CityPopulationSystem.BrushCapacity(city));
         data.brush_capacity = add
             ? Mathf.Max(data.brush_capacity, after - housing)
             : Mathf.Clamp(after - housing, 0f, Mathf.Max(0f, data.brush_capacity));

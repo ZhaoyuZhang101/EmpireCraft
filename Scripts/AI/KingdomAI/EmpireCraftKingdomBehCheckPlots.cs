@@ -41,6 +41,8 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
         if (pKingdom.IsEmpire()) GreatPowerDiplomacy.Aid(pKingdom);
         // 同阵营的国挨了阵营外的打，盟友来援(见 WorldOrderSystem)
         if (pKingdom.IsEmpire()) WorldOrderSystem.Aid(pKingdom);
+        // 共同防御、驻军的条约：对方挨了打就参战(见 TreatySystem)
+        if (pKingdom.IsEmpire()) TreatySystem.Aid(pKingdom);
 
         CheckProgress(pKingdom);
         CheckPowerfulMinisterPlot(pKingdom);

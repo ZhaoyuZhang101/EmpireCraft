@@ -53,6 +53,9 @@
 | `polities` | 国家列表，见第五节 |
 | `relations` | 开局外交，见第七节 |
 | `events` | 剧情事件，见第八节 |
+| `blocs` | 近代：开局就有的阵营，`[{"members": [国 id…], "arms": 2}]`。成员按次序写，头一个在图上的当盟主；都要写 `emp` 与 `modern`；`arms` 军备 0~3。可不写 |
+| `cold_war` | 近代：理念相左的两个阵营开局的紧张(0~95)，不写就没有开局的冷战 |
+| `league` | 近代：万国公会的开局成员(国 id)，第一个是发起国，头五个占常任席(有否决权)。可不写 |
 | `walls`/`passes` | 长城折线与关隘(抄 `walls_source.py` 的格式，不确定就整段从相近时代拷) |
 | `wilderness` | 无人区地理单元 → 政权 id(可不写) |
 | `wilderness_regions` | 地理单元 → 当地地区 id；须有对应的 `wilderness` 国家声明及同政权治所，可不写 |
@@ -125,6 +128,7 @@
 | `ideology` | 执政理念：`Anarchism` `SocialDemocracy` `Libertarianism` `SocialLiberalism` `Capitalism` `ConservativeLiberalism` `Centrism` `Socialism` `Communism` `ReligiousDemocracy` `Authoritarianism` `Conservatism` `Fascism` |
 | `party` | 执政党名号 `"简体\|英文\|繁体"`；共和国的党魁是元首本人，立宪国的是首相 |
 | `one_party` | `true` 一党专政(训政、联共、纳粹) |
+| `sovereign` | `true` 主权国家：都城在别国的天下里也不算地方武装，不随那边"统一""易帜"并进去(1950 的朝鲜半岛两国、东欧诸国) |
 | `parties` | 开局就有的别的政党：`ideology`、`name`，`leader` 写剧本人物的"简体姓+名"(可省) |
 
 名将名臣 `post` 写 `pm` 的是首相、总理：开局第一届议会由他组阁。写了 `modern` 的国家国号照剧本锁定，不被军阀时期的"临时政府""某系军阀"、天下之名改掉。
@@ -304,6 +308,7 @@
 
 ## 十、近代(1937 日军侵华)
 
+内置预设「冷战」(`WorldMaps/eras/cold_war.json`，1950 年，由 `Tools/WorldMap/cold_war_source.py` 生成)是阵营、冷战、公会、分治国家的写法样板。
 内置预设「日军侵华」(`WorldMaps/eras/sino_japanese.json`，由 `Tools/WorldMap/sino_japanese_source.py` 生成)是近代写法的样板，可以"存为自定剧本"再改。几条机制写剧本时要心里有数：
 
 - **近代化按国家各自走**：文化里的制度只代表思潮传到了。新立的国家照出身定政体(从共和国分出来、共和派起事所立的是现代政体，从君主国割据的照旧君主)；独立君主国按本国条件掷共和革命(共和派人口、民心离散、邻国共和)；同文化先立宪的只是示范，不再带着别国立宪。所以近代剧本里的共和国、立宪国都要写 `modern`。

@@ -28,14 +28,18 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 世界大战：参战各国倾国而战(军费照生死存亡之战拨)，打到第三年起工农怨气逐年加码；打完战败国正统大跌、革命形势陡增，
 //     战胜国发起万国公会。
 // 世界法则「禁止AI结盟」关着阵营与公会的组建，「禁止AI宣战」照旧拦着开战(见 WarGate)。
-public static class WorldOrderSystem
+public static partial class WorldOrderSystem
 {
     private const float CloseIdeology = 30f, FarIdeology = 60f, OpposedIdeology = 90f;
     private const int MaxGreatPowers = 6, GreatPowerMinCities = 5;
     private const float GreatPowerShare = 0.3f;
+    // 一家独大时别家都够不上三成，大国只剩一个，阵营、冷战、公会几十年都立不起来(1937 剧本 1940~1987 年)：
+    // 国力最强的前几家、有一定城池的，一成出头也算大国
+    private const int PolesKept = 3, PoleMinCities = 12;
+    private const float PoleShare = 0.1f;
     // 盟主保位的门槛(最强国国力的这一成)：比立阵营的门槛低。以前一跌出大国就散，1937 剧本里苏联开局国力 561、次年 430，
     // 跌破最强国(1686)的三成，社会主义阵营立了当年就"群龙无首，土崩瓦解"(用户 2026-11-25 "修这个")
-    private const float LeaderKeepShare = 0.2f;
+    private const float LeaderKeepShare = 0.1f;
     private const float JoinChance = 0.25f, ThreatenedJoinChance = 0.6f, JoinMinOpinion = -20f;
     private const int UnopposedYears = 15;
     private const int KinOpinion = 25, WaryOpinion = -20, FoeOpinion = -40, RevolutionaryOpinion = -30;
@@ -49,7 +53,9 @@ public static class WorldOrderSystem
     private const int DetenteYears = 8, CrisisGapYears = 2;
     private const float AidChance = 0.2f;
     private const float LeagueFoundChance = 0.05f, LeagueJoinChance = 0.4f;
-    private const int LeagueMinStates = 6, LeagueMinGreats = 3, CouncilSeats = 5, SanctionYears = 10;
+    // 束手几回、比议成的多一倍以上才散；太平一年忘掉一回(以前三回就散，1950 剧本里开局的老账、两大阵营互相否决，公会第三年就没了)
+    private const int LeagueFailuresMax = 8;
+    private const int LeagueMinStates = 6, LeagueMinGreats = 3;
     private const int WearyFromYear = 2;
     private const float ArmsPoolPerLevel = 0.08f, ArmsBudgetPerLevel = 0.08f;
 
@@ -62,6 +68,9 @@ public static class WorldOrderSystem
 
     public static void Load(WorldOrderData data)
     {
+        ModernRules.Reload();
+        _greatsKnown = false;
+        GreatIds.Clear();
         _data = data ?? new WorldOrderData();
         _data.blocs ??= new List<BlocData>();
         _data.cold_wars ??= new List<ColdWarData>();
@@ -70,9 +79,12 @@ public static class WorldOrderSystem
         _data.space_levels ??= new Dictionary<long, int>();
         _data.space_progress ??= new Dictionary<long, float>();
         _data.space_firsts ??= new List<SpaceFirstData>();
+        _data.foreign_aid ??= new List<ForeignAidData>();
+        _data.bloc_left ??= new Dictionary<long, double>();
         _lastScan = -1d;
         _indexDirty = true;
         Profiles.Clear();
+        ModernDiplomacySystem.Load();
     }
 
     public static WorldOrderData Save() => _data;
@@ -85,6 +97,14 @@ public static class WorldOrderSystem
     public static void ResetWorldState() => Load(null);
 
     public static IReadOnlyList<BlocData> Blocs => _data.blocs;
+
+    // 最近一回年度结算认定的大国(还没结算过时按近代国家算，免得刚读档就谁也不敢动)
+    private static readonly HashSet<long> GreatIds = new();
+    private static bool _greatsKnown;
+
+    public static bool IsGreatPower(Empire empire) => empire?.CoreKingdom != null &&
+        (_greatsKnown ? GreatIds.Contains(empire.id) : StateModernization.IsModernPower(empire.CoreKingdom));
+
     public static IReadOnlyList<ColdWarData> ColdWars => _data.cold_wars;
     public static LeagueData League => _data.league;
     public static IReadOnlyList<SanctionData> Sanctions => _data.sanctions;
@@ -104,7 +124,9 @@ public static class WorldOrderSystem
 
     public static BlocData Bloc(int id) => _data.blocs.FirstOrDefault(bloc => bloc.id == id);
 
-    public static string BlocName(BlocData bloc) => bloc == null ? "" : string.Format(LM.Get("world_bloc_name"),
+    public static string BlocName(BlocData bloc) => bloc == null ? "" :
+        (PartyIdeology)bloc.ideology is PartyIdeology.Centrism or PartyIdeology.SocialLiberalism or PartyIdeology.ConservativeLiberalism
+            or PartyIdeology.Capitalism or PartyIdeology.Libertarianism or PartyIdeology.SocialDemocracy ? LM.Get("world_bloc_name_free") : string.Format(LM.Get("world_bloc_name"),
         PartySystem.GetIdeologyName(Enum.IsDefined(typeof(PartyIdeology), bloc.ideology) ? (PartyIdeology)bloc.ideology : PartyIdeology.Centrism));
 
     private static void Reindex()
@@ -149,6 +171,10 @@ public static class WorldOrderSystem
     // 核恐怖平衡：冷战双方的盟主都有核，盟主之间不直接开战(各自的盟友、第三国的仗不拦)
     public static bool MutuallyDeterred(Kingdom attacker, Kingdom target)
     {
+        // 两个有核的大国：不论在不在冷战、是不是盟主，都不直接开战
+        Kingdom own = Realm(attacker), theirs = Realm(target);
+        if (_greatsKnown && own != theirs && IsGreatPower(own?.GetEmpire()) && IsGreatPower(theirs?.GetEmpire()) &&
+            Compatibility.NuclearDoctrineSystem.IsNuclearPower(own) && Compatibility.NuclearDoctrineSystem.IsNuclearPower(theirs)) return true;
         if (_data.cold_wars.Count == 0) return false;
         BlocData x = BlocOf(attacker), y = BlocOf(target);
         if (ColdWarBetween(x, y) == null) return false;
@@ -173,6 +199,11 @@ public static class WorldOrderSystem
         if (ea == null || eb == null || ea == eb) return false;
         foreach (SanctionData sanction in _data.sanctions)
         {
+            if (sanction.by_empire >= 0)
+            {
+                if (sanction.target_id == ea.id && sanction.by_empire == eb.id || sanction.target_id == eb.id && sanction.by_empire == ea.id) return true;
+                continue;
+            }
             if (sanction.by_bloc >= 0) continue;
             if (sanction.target_id == ea.id && IsLeagueMember(eb) || sanction.target_id == eb.id && IsLeagueMember(ea)) return true;
         }
@@ -180,8 +211,9 @@ public static class WorldOrderSystem
     }
 
     // 军备竞赛(见 CorpsSystem)：平时兵源多征的成数、军费多拨的份额
-    public static float ArmsPool(Kingdom kingdom) => (BlocOf(kingdom)?.arms_level ?? 0) * ArmsPoolPerLevel;
-    public static float ArmsBudget(Kingdom kingdom) => (BlocOf(kingdom)?.arms_level ?? 0) * ArmsBudgetPerLevel;
+    // 再加本国自己定的军备国策(见 NationalProgramSystem)
+    public static float ArmsPool(Kingdom kingdom) => (BlocOf(kingdom)?.arms_level ?? 0) * ArmsPoolPerLevel + NationalProgramSystem.ArmsPool(kingdom);
+    public static float ArmsBudget(Kingdom kingdom) => (BlocOf(kingdom)?.arms_level ?? 0) * ArmsBudgetPerLevel + NationalProgramSystem.ArmsBudget(kingdom);
 
     // 正在打世界大战(见 WorldWarSystem)：倾国而战
     public static bool InWorldWar(Kingdom kingdom)
@@ -246,15 +278,18 @@ public static class WorldOrderSystem
     // 阵营与制裁
     public static int BlocOpinionOf(Kingdom main, Kingdom target)
     {
-        if (_data.blocs.Count == 0 && _data.sanctions.Count == 0) return 0;
+        if (_data.blocs.Count == 0 && _data.sanctions.Count == 0 && _data.foreign_aid.Count == 0) return 0;
         if (main?.data == null || target?.data == null || main == target || main.IsInSameEmpire(target)) return 0;
         int value = 0;
         BlocData x = BlocOf(main), y = BlocOf(target);
         if (x != null && x == y) value += BlocOpinion;
         else if (ColdWarBetween(x, y) != null) value += RivalOpinion;
         if (_data.sanctions.Count > 0 && _data.league != null && IsLeagueMember(main.GetEmpire()) &&
-            _data.sanctions.Any(sanction => sanction.by_bloc < 0 && sanction.target_id == target.GetEmpire()?.id))
+            _data.sanctions.Any(sanction => OfLeague(sanction) && sanction.target_id == target.GetEmpire()?.id))
             value += SanctionOpinion;
+        // 单方面制裁本国的、援助本国的、赖本国账的(见 WorldOrderSystem.Statecraft、ForeignAidSystem)
+        Empire self = main.GetEmpire(), them = target.GetEmpire();
+        if (self != null && them != null) value += SanctionGrudge(self, them) + ForeignAidSystem.OpinionOf(self, them);
         return value;
     }
 
@@ -312,9 +347,16 @@ public static class WorldOrderSystem
             _data.trade_wars.Count == 0 && _data.depression_since < 0d) return;
         Dictionary<long, double> power = states.ToDictionary(empire => empire.id, empire => empire.GetNationalPower());
         double strongest = power.Count == 0 ? 0d : power.Values.Max();
-        List<Empire> greats = states.Where(empire => power[empire.id] >= strongest * GreatPowerShare &&
-                                                     Cities(empire) >= GreatPowerMinCities)
-            .OrderByDescending(empire => power[empire.id]).Take(MaxGreatPowers).ToList();
+        List<Empire> greats = states.OrderByDescending(empire => power[empire.id])
+            .Where((empire, rank) =>
+            {
+                int cities = Cities(empire);
+                return power[empire.id] >= strongest * GreatPowerShare && cities >= GreatPowerMinCities ||
+                       rank < PolesKept && power[empire.id] >= strongest * PoleShare && cities >= PoleMinCities;
+            }).Take(MaxGreatPowers).ToList();
+        _greatsKnown = true;
+        GreatIds.Clear();
+        foreach (Empire great in greats) GreatIds.Add(great.id);
         var alive = new HashSet<long>(states.Select(empire => empire.id));
 
         PruneBlocs(alive, greats, power, now);
@@ -329,6 +371,12 @@ public static class WorldOrderSystem
         UpdateLeague(states, greats, power, alive, now);
         ExpireSanctions(now);
         WarWeariness();
+        // 单方面制裁、峰会、援助；三项国策拨款
+        Deliberate(states, now);
+        NationalProgramSystem.Yearly(states, greats);
+        // 邦交、条约、危机、谍报；公会的议程
+        ModernDiplomacySystem.Yearly(states, greats, now);
+        AgendaYearly(states, greats);
         // 关税战的升级与收场、世界性大萧条(见 TradeWarSystem、EconomicCycleSystem)
         TradeWarSystem.Yearly(states, now);
         EconomicCycleSystem.WorldScan(_data, greats, now);
@@ -352,13 +400,64 @@ public static class WorldOrderSystem
 
     #endregion
 
+    // 剧本开局就有的阵营、冷战、万国公会(1950 冷战)：国得是近代国家，理念与盟主合不来的不算；少于一国的不立
+    public static void SeedScenario(WorldMap.WorldMapEra era, Dictionary<string, Kingdom> realms)
+    {
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        List<Empire> Pick(IEnumerable<string> ids) => (ids ?? Enumerable.Empty<string>())
+            .Select(id => realms.TryGetValue(id ?? "", out Kingdom realm) && realm?.data != null && !realm.isRekt() ? realm.GetEmpire() : null)
+            .Where(empire => empire?.CoreKingdom != null && StateModernization.IsModernPower(empire.CoreKingdom)).Distinct().ToList();
+
+        foreach (WorldMap.WorldMapBloc planned in era.blocs ?? new List<WorldMap.WorldMapBloc>())
+        {
+            List<Empire> members = Pick(planned?.members).Where(empire => BlocOf(empire) == null).ToList();
+            if (members.Count == 0) continue;
+            Empire leader = members[0];
+            _data.blocs.Add(new BlocData
+            {
+                id = _data.next_bloc_id++, leader_id = leader.id, ideology = (int)Ideology(leader), since = now,
+                members = members.Select(empire => empire.id).ToList(), arms_level = Math.Max(0, Math.Min(3, planned.arms))
+            });
+            _indexDirty = true;
+        }
+        Dictionary<long, double> power = _data.blocs.Select(LeaderOf).Where(leader => leader != null)
+            .ToDictionary(leader => leader.id, leader => leader.GetNationalPower());
+        for (int i = 0; i < _data.blocs.Count; i++)
+        for (int j = i + 1; j < _data.blocs.Count && era.cold_war > 0f; j++)
+        {
+            BlocData x = _data.blocs[i], y = _data.blocs[j];
+            if (PartySystem.IdeologyDistance((PartyIdeology)x.ideology, (PartyIdeology)y.ideology) < FarIdeology || ColdWarBetween(x, y) != null) continue;
+            _data.cold_wars.Add(new ColdWarData
+            {
+                a = x.id, b = y.id, since = now, tension = Mathf.Clamp(era.cold_war, 10f, 95f),
+                power_a = power.TryGetValue(x.leader_id, out double px) ? px : -1d, power_b = power.TryGetValue(y.leader_id, out double py) ? py : -1d
+            });
+        }
+        foreach (BlocData bloc in _data.blocs) bloc.members.RemoveAll(id => id != bloc.leader_id && !Fits(Living(id), bloc));
+        List<Empire> league = Pick(era.league);
+        if (_data.league == null && league.Count > 1)
+            // 名单排在前头的五国占常任席
+            _data.league = new LeagueData
+            {
+                since = now, founder_id = league[0].id, members = league.Select(empire => empire.id).ToList(),
+                permanent = league.Take(ModernRules.Config.league.seats).Select(empire => empire.id).ToList()
+            };
+        // 开局就在打的仗是公会成立以前的旧账，不再议处
+        if (_data.league != null)
+            foreach (War war in World.world.wars.list.ToList())
+                if (war?.data != null && !war.hasEnded()) war.GetOrCreate().league_case = true;
+        LogService.LogInfo($"[EmpireCraft][世界格局] 开局：" + string.Join("；", _data.blocs.Select(bloc =>
+            $"{BlocName(bloc)} {LeaderOf(bloc)?.GetEmpireFullName()} 等 {bloc.members.Count} 国")) +
+                           $"；冷战 {_data.cold_wars.Count}，公会 {_data.league?.members.Count ?? 0} 国");
+    }
+
     #region 阵营
 
     private static void PruneBlocs(HashSet<long> alive, List<Empire> greats, Dictionary<long, double> power, double now)
     {
         double strongest = power.Count == 0 ? 0d : power.Values.Max();
         bool Keeps(Empire empire) => empire != null && alive.Contains(empire.id) && power.TryGetValue(empire.id, out double value) &&
-                                     value >= strongest * LeaderKeepShare && Cities(empire) >= GreatPowerMinCities;
+                                     (greats.Contains(empire) || value >= strongest * LeaderKeepShare && Cities(empire) >= GreatPowerMinCities);
         foreach (BlocData bloc in _data.blocs.ToList())
         {
             bloc.members.RemoveAll(id => !alive.Contains(id));
@@ -391,7 +490,7 @@ public static class WorldOrderSystem
             {
                 Empire member = Living(id);
                 if (member == null || member == leader) continue;
-                if (Distance(member, bloc) < FarIdeology)
+                if (Fits(member, bloc))
                 {
                     // 理念本就合得来的战时盟友：仗打完留下，算正经的盟友
                     if (bloc.wartime.Contains(id) && CommonEnemy(member, bloc) == null) bloc.wartime.Remove(id);
@@ -416,6 +515,18 @@ public static class WorldOrderSystem
         _indexDirty = true;
     }
 
+    // 留在阵营里合不合适：理念相近；或这个阵营正与别的阵营冷战，自己离这边比离对面近(自由阵营里保守、中间派都有，
+    // 以前离盟主的理念六十以上就退，工党执政的盟主一来只剩五国)
+    private static bool Fits(Empire member, BlocData bloc)
+    {
+        if (member == null) return false;
+        float own = Distance(member, bloc);
+        if (own < FarIdeology) return true;
+        List<BlocData> rivals = _data.cold_wars.Where(war => war.a == bloc.id || war.b == bloc.id)
+            .Select(war => Bloc(war.a == bloc.id ? war.b : war.a)).Where(rival => rival != null).ToList();
+        return rivals.Count > 0 && rivals.All(rival => own < Distance(member, rival));
+    }
+
     private static void Dissolve(BlocData bloc, Empire leader, string key)
     {
         string name = BlocName(bloc);
@@ -432,7 +543,7 @@ public static class WorldOrderSystem
     {
         foreach (Empire great in greats)
         {
-            if (BlocOf(great) != null) continue;
+            if (BlocOf(great) != null || Aloof(great)) continue;
             // 正在交战的也算(以前要求没在交战：两个对立的大国开局就在打，阵营永远立不起来，仗也就只是两国的仗)
             Empire rival = greats.FirstOrDefault(other => other != great && Distance(great, other) >= OpposedIdeology &&
                                                           (Contact(great, other) || great.CoreKingdom.isInWarWith(other.CoreKingdom)));
@@ -440,6 +551,11 @@ public static class WorldOrderSystem
             // 已有同道的阵营就入盟，不另起炉灶；够不着它的盟主就先等着(免得同一面旗号下立两个阵营)
             BlocData kin = _data.blocs.Where(bloc => Distance(great, bloc) <= CloseIdeology && LeaderOf(bloc) != null)
                 .OrderBy(bloc => Distance(great, bloc)).FirstOrDefault();
+            // 那个对头已有别的阵营在对抗：投过去或者两不相帮，不再另立第三个(伊朗、埃塞俄比亚各立一个"自由阵营")
+            BlocData against = BlocOf(rival);
+            kin ??= against == null ? null : _data.cold_wars.Where(war => war.a == against.id || war.b == against.id)
+                .Select(war => Bloc(war.a == against.id ? war.b : war.a)).FirstOrDefault(bloc => LeaderOf(bloc) != null);
+            if (kin != null && !Fits(great, kin)) continue;
             if (kin != null)
             {
                 if (Contact(great, LeaderOf(kin))) Join(kin, great);
@@ -505,7 +621,7 @@ public static class WorldOrderSystem
         if (_data.blocs.Count == 0) return;
         foreach (Empire state in states)
         {
-            if (BlocOf(state) != null) continue;
+            if (BlocOf(state) != null || Aloof(state)) continue;
             Kingdom core = state.CoreKingdom;
             BlocData best = _data.blocs.Where(bloc => Distance(state, bloc) <= CloseIdeology && LeaderOf(bloc) is Empire leader &&
                                                      !core.isInWarWith(leader.CoreKingdom) &&
@@ -548,19 +664,25 @@ public static class WorldOrderSystem
             if (id == empire.id) continue;
             Kingdom ally = Living(id)?.CoreKingdom;
             if (ally == null) continue;
-            War war = ally.getWars().FirstOrDefault(candidate =>
-                candidate?.data != null && candidate.isAlive() && !candidate.hasEnded() && candidate.isDefender(ally) &&
-                !candidate.hasKingdom(core) && candidate.main_attacker != null && !SameBloc(candidate.main_attacker, core));
-            Kingdom attacker = war?.main_attacker;
-            if (attacker?.data == null || attacker.isRekt() || MutuallyDeterred(core, attacker) ||
-                EmpirePeacePatch.HasLeft(core, war, joiningAttackers: false) || WarSituation.TooBusyForWar(core) ||
-                CorpsSystem.CannotFundWar(core) || !WarGate.CanDeclare(core, attacker) || !WarReach.Reachable(core, attacker)) continue;
-            war.joinDefenders(core);
-            if (!war._list_defenders.Contains(core)) continue;
+            if (JoinDefence(core, ally) is not { } attacker) continue;
             TranslateHelper.LogEventMessage(string.Format(LM.Get("world_bloc_aid"), empire.GetEmpireFullName(),
                 ally.GetEmpire()?.GetEmpireFullName() ?? ally.GetKingdomName(), BlocName(bloc), attacker.GetKingdomName()), core);
             return;
         }
+    }
+
+    // 一方挨了打，core 站到守方去：返回攻方；不该去、去不了返回 null(阵营与共同防御共用，见 TreatySystem.Aid)
+    internal static Kingdom JoinDefence(Kingdom core, Kingdom ally)
+    {
+        War war = ally.getWars().FirstOrDefault(candidate =>
+            candidate?.data != null && candidate.isAlive() && !candidate.hasEnded() && candidate.isDefender(ally) &&
+            !candidate.hasKingdom(core) && candidate.main_attacker != null && !SameBloc(candidate.main_attacker, core));
+        Kingdom attacker = war?.main_attacker;
+        if (attacker?.data == null || attacker.isRekt() || MutuallyDeterred(core, attacker) ||
+            EmpirePeacePatch.HasLeft(core, war, joiningAttackers: false) || WarSituation.TooBusyForWar(core) ||
+            CorpsSystem.CannotFundWar(core) || !WarGate.CanDeclare(core, attacker) || !WarReach.Reachable(core, attacker)) return null;
+        war.joinDefenders(core);
+        return war._list_defenders.Contains(core) ? attacker : null;
     }
 
     #endregion
@@ -568,6 +690,8 @@ public static class WorldOrderSystem
     #region 冷战
 
     private static double Years(int years) => years * 12d * Date.getMonthTime();
+
+    private static BlocData Faces(ColdWarData war, BlocData bloc) => war.a == bloc.id ? Bloc(war.b) : war.b == bloc.id ? Bloc(war.a) : null;
 
     private static void UpdateColdWars(Dictionary<long, double> power, double now)
     {
@@ -581,6 +705,8 @@ public static class WorldOrderSystem
             bool hostile = PartySystem.IdeologyDistance((PartyIdeology)x.ideology, (PartyIdeology)y.ideology) >= FarIdeology;
             ColdWarData war = ColdWarBetween(x, y);
             bool fighting = lx.CoreKingdom.isInWarWith(ly.CoreKingdom);
+            // 同在对抗第三个阵营的，彼此不另开冷战(真打起来的除外)
+            if (hostile && war == null && !fighting && _data.cold_wars.Any(other => Faces(other, x) is { } foe && ColdWarBetween(foe, y) != null)) continue;
             if (hostile && war == null && (fighting || Contact(lx, ly)))
             {
                 _data.cold_wars.Add(new ColdWarData
@@ -638,6 +764,12 @@ public static class WorldOrderSystem
             string nameX = lx.GetEmpireFullName(), nameY = ly.GetEmpireFullName();
             bool nuclearX = Compatibility.NuclearDoctrineSystem.IsNuclearPower(cx);
             bool nuclearY = Compatibility.NuclearDoctrineSystem.IsNuclearPower(cy);
+            // 两边盟主正闹着危机：等它走到头，紧张不先满(见 CrisisSystem)
+            if (ModernDiplomacySystem.Crisis(lx, ly) != null)
+            {
+                war.tension = Mathf.Min(war.tension, 99f);
+                continue;
+            }
             if (!detente && (war.last_crisis < 0d || Date.getYearsSince(war.last_crisis) >= CrisisGapYears) &&
                 UnityEngine.Random.value < CrisisBase + war.tension / 400f)
             {
@@ -647,6 +779,16 @@ public static class WorldOrderSystem
                 war.last_crisis = now;
                 war.crises++;
                 Record(string.Format(LM.Get("cold_war_crisis_" + kind + "_history"), nameX, nameY), lx, new[] { ly });
+                // 国力强的一方多半先发难
+                bool firstX = UnityEngine.Random.value < (px >= py ? 0.6f : 0.4f);
+                if (CrisisSystem.Begin(firstX ? lx : ly, firstX ? ly : lx, kind switch
+                    {
+                        "proxy" => CrisisSystem.Proxy, "nuclear" => CrisisSystem.Nuclear, "border" => CrisisSystem.Border, "arms" => CrisisSystem.Arms, _ => -1
+                    }) == null)
+                {
+                    war.tension = Mathf.Min(war.tension, 99f);
+                    continue;
+                }
             }
             if (war.tension < 100f) continue;
             // 紧张到头：都有核、或打不成，就缓和；不然国力强的一方动手
@@ -740,14 +882,15 @@ public static class WorldOrderSystem
         if (!DiplomacyLaws.AllianceBlocked)
             foreach (Empire state in states)
             {
-                if (league.members.Contains(state.id) || IsSanctioned(state) ||
+                // 受公会制裁的、还没得到各国承认的不收
+                if (league.members.Contains(state.id) || _data.sanctions.Any(item => OfLeague(item) && item.target_id == state.id) ||
+                    EnvoySystem.Pending(state) != null ||
                     state.CoreKingdom.isInWarWith(founder.CoreKingdom) || UnityEngine.Random.value >= LeagueJoinChance) continue;
                 league.members.Add(state.id);
                 EventRecorder.RecordRoutine(state, string.Format(LM.Get("world_league_joined_history"), state.GetEmpireFullName()));
             }
+        if (league.failures > 0) league.failures--;
         // 议处新起的战事
-        List<Empire> council = league.members.Select(Living).Where(member => member != null)
-            .OrderByDescending(member => power.TryGetValue(member.id, out double value) ? value : 0d).Take(CouncilSeats).ToList();
         foreach (War war in World.world.wars.list.ToList())
         {
             if (war?.data == null || war.hasEnded() || !war.isAlive()) continue;
@@ -761,8 +904,7 @@ public static class WorldOrderSystem
                 victim.CoreKingdom != defender || attacker.IsFactionRebelling() || attacker.IsLocalRebelling() ||
                 RepublicSystem.IsRevolutionWar(war) || WarlordEraSystem.IsCivilWar(war)) continue;
             if (!league.members.Contains(victim.id) && !league.members.Contains(aggressor.id)) continue;
-            Decide(league, council, aggressor, victim, founder);
-            if (_data.league == null) return;
+            Accuse(aggressor, victim, founder);
         }
     }
 
@@ -777,44 +919,17 @@ public static class WorldOrderSystem
         Record(string.Format(LM.Get(key), founder.GetEmpireFullName()), founder, _data.league.members.Select(Living));
     }
 
-    private static void Decide(LeagueData league, List<Empire> council, Empire aggressor, Empire victim, Empire founder)
+    // 兴兵的：挨打的一方(不在会里就由发起国)提制裁案，几个月后唱票(见 WorldOrderSystem.Motions)
+    private static void Accuse(Empire aggressor, Empire victim, Empire founder)
     {
-        string a = aggressor.GetEmpireFullName(), v = victim.GetEmpireFullName();
-        Kingdom ca = aggressor.CoreKingdom, cv = victim.CoreKingdom;
-        Empire veto = council.FirstOrDefault(seat => seat == aggressor || SameBloc(seat.CoreKingdom, ca));
-        if (veto != null)
-        {
-            league.failures++;
-            Record(string.Format(LM.Get("world_league_veto_history"), a, v, veto.GetEmpireFullName()), founder, new[] { aggressor, victim });
-        }
-        else
-        {
-            int yes = council.Count(seat => seat == victim || SameBloc(seat.CoreKingdom, cv) ||
-                                            ColdWarBetween(seat.CoreKingdom, ca) != null ||
-                                            (World.world.diplomacy?.getOpinion(seat.CoreKingdom, ca)?.total ?? 0f) <
-                                            (World.world.diplomacy?.getOpinion(seat.CoreKingdom, cv)?.total ?? 0f));
-            if (yes * 2 > council.Count)
-            {
-                league.resolutions++;
-                Sanction(aggressor, SanctionYears, -1, "aggression");
-                league.members.Remove(aggressor.id);
-                Record(string.Format(LM.Get("world_league_sanction_history"), a, v), founder, new[] { aggressor, victim });
-                return;
-            }
-            league.failures++;
-            Record(string.Format(LM.Get("world_league_failed_history"), a, v), founder, new[] { aggressor, victim });
-        }
-        // 屡屡束手，威信扫地
-        if (league.failures < 3 || league.failures <= league.resolutions * 2) return;
-        List<Empire> members = league.members.Select(Living).Where(member => member != null).ToList();
-        _data.league = null;
-        _data.sanctions.RemoveAll(sanction => sanction.by_bloc < 0);
-        Record(LM.Get("world_league_dissolved_history"), founder, members);
+        Empire proposer = IsLeagueMember(victim) ? victim : founder != aggressor ? founder : null;
+        if (proposer != null) Move(Embargo, proposer, aggressor, victim);
     }
 
     private static void Sanction(Empire target, int years, int byBloc, string reason)
     {
-        SanctionData existing = _data.sanctions.FirstOrDefault(sanction => sanction.target_id == target.id && sanction.by_bloc == byBloc);
+        SanctionData existing = _data.sanctions.FirstOrDefault(sanction =>
+            sanction.target_id == target.id && sanction.by_bloc == byBloc && sanction.by_empire < 0);
         if (existing != null) _data.sanctions.Remove(existing);
         _data.sanctions.Add(new SanctionData
         {

@@ -905,9 +905,9 @@ namespace EmpireCraft.Scripts.HelperFunc
         }
         public static void LogNewJingShi(Empire empire, Actor pActor)
         {
-            // 现代国家的科举就是常规的公务员考试：照常选拔官员，但不再发"殿试已毕、授进士第"的世界提示
-            if (empire?.CoreKingdom == null || pActor == null ||
-                empire.CoreKingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return;
+            // 近代国家(连同立宪君主国)的科举就是常规的公务员考试：照常选拔官员，但不再发"殿试已毕、授进士第"的世界提示
+            // 没有科举的文化(暹罗、波斯……)也只按常规选拔官员，不说"殿试"
+            if (pActor == null || !EmpireCraft.Scripts.GeneralSystems.ExamSystem.HasPalaceExam(empire)) return;
 
             new WorldLogMessage(EmpireCraftWorldLogLibrary.new_jingshi_log,
                 empire.data.name,

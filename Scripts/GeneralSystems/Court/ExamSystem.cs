@@ -136,8 +136,7 @@ public static class ExamSystem
 
     private static string PassedText(Kingdom kingdom, string level)
     {
-        bool modern = kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern;
-        return LM.Get(modern ? $"personal_history_civil_exam_{level}_passed" : $"personal_history_exam_{level}_passed");
+        return LM.Get(StateModernization.IsModernPower(kingdom) ? $"personal_history_civil_exam_{level}_passed" : $"personal_history_exam_{level}_passed");
     }
 
     // 没有实体的举人、贡士(纯净地图)：本国(会试)或这些国(殿试)里在世、没有实体、有这个科名的人，考分按人物表的才干
@@ -180,11 +179,14 @@ public static class ExamSystem
         if (identity != null) identity.TotalPerformance += performance;
     }
 
-    // 新科进士的世界提示与国史(同 TranslateHelper.LogNewJingShi，按人)：现代国家的公务员考试不发
+    // 新科进士的世界提示与国史(同 TranslateHelper.LogNewJingShi，按人)：只有行科举那一系的文化、还没近代化的国家才发
+    internal static bool HasPalaceExam(Empire empire) => empire?.CoreKingdom != null && !StateModernization.IsModernPower(empire.CoreKingdom) &&
+        InstitutionSystem.GetCultureLine(CultureService.GetInstitutionCulture(empire.CoreKingdom)) == "Huaxia";
+
     private static void AnnounceJinshi(PersonView person)
     {
         Empire empire = person.Kingdom?.GetEmpire();
-        if (empire?.CoreKingdom == null || empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern) return;
+        if (!HasPalaceExam(empire)) return;
         var log = new WorldLogMessage(GameLibrary.EmpireCraftWorldLogLibrary.new_jingshi_log, empire.data.name, person.Name)
         {
             color_special1 = empire.CoreKingdom.getColor()._color_text,

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
@@ -237,6 +238,15 @@ public static class DiplomacyLedger
         if (WorldOrderSystem.SameBloc(a, b)) Add("diplomacy_tie_bloc", Green);
         else if (WorldOrderSystem.ColdWarBetween(a, b) != null) Add("diplomacy_tie_cold_war", Red);
         if (WorldOrderSystem.TradeCut(a, b)) Add("diplomacy_tie_trade_cut", Orange);
+        // 近代的邦交与条约、正闹着的危机(见 GeneralSystems/Diplomacy/Modern)
+        if (WorldOrderSystem.Sovereign(ea) && WorldOrderSystem.Sovereign(eb) && ea != eb)
+        {
+            int envoy = EnvoySystem.Level(ea, eb);
+            ties.Add(new Tie { text = EnvoySystem.LevelName(envoy), hex = envoy >= EnvoySystem.Ambassador ? Green : envoy == EnvoySystem.Severed ? Red : Soft });
+            foreach (TreatyData treaty in ModernDiplomacySystem.Treaties(ea, eb))
+                ties.Add(new Tie { text = TreatySystem.KindName(treaty.kind), hex = Green, since = treaty.since, until = treaty.since + treaty.years * Year });
+            if (CrisisSystem.Of(ea, eb) is { } crisis) Add("diplomacy_tie_crisis", Red, crisis.since, -1d, CrisisSystem.StageName(crisis.stage));
+        }
         // 外国资本(见 CompanySystem)：关键行业操在对方手里
         if (CompanySystem.Beholden(a, b)) Add("diplomacy_tie_beholden", Orange);
         else if (CompanySystem.Beholden(b, a)) Add("diplomacy_tie_capital", Green);

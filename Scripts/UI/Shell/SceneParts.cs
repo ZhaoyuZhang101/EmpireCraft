@@ -81,11 +81,11 @@ public static class SceneParts
     }
 
     // 成算环：绿的那一段是 value(0 ~ 1)，当中一个图标
-    public static float Ring(this Pane pane, float x, float y, int radius, float value, Sprite middle, Color32? color = null)
+    public static float Ring(this Pane pane, float x, float y, int radius, float value, Sprite middle, Color32? color = null, float scale = 2f)
     {
         value = Mathf.Clamp01(value);
         return pane.Pie(new List<(float, Color32, Sprite)> { (Mathf.Max(0.001f, value), color ?? ShellColors.For, null), (Mathf.Max(0.001f, 1f - value), ShellColors.Blank, null) }, x, y, radius,
-            Mathf.RoundToInt(radius * 0.62f), middle);
+            Mathf.RoundToInt(radius * 0.62f), middle, scale);
     }
 
     public const float Banner = 144f;

@@ -317,7 +317,7 @@ public static partial class TransmigrantSystem
         CityPopulationData data = CityPopulationSystem.Get(city);
         if (data != null)
         {
-            float housing = Mathf.Max(0f, city.getPopulationMaximum() - Mathf.Max(0f, data.brush_capacity));
+            float housing = Mathf.Max(0f, city.getPopulationMaximum() - CityPopulationSystem.BrushCapacity(city));
             data.brush_capacity = Mathf.Max(data.brush_capacity, CityPopulationSystem.GetTotal(city) - housing);
         }
         CityPopulationSystem.InvalidateHouseholdCaches();
