@@ -13367,6 +13367,7 @@
   "world_map_frame_europe": "歐洲",
   "world_map_frame_asia": "亞洲",
   "world_map_frame_fareast": "東亞(不含印度)",
+  "world_map_frame_eastcore": "純東亞",
   "scenario_editor_tool_land": "刷地塊",
   "scenario_editor_tool_tribe": "部落",
   "scenario_editor_tool_terrain": "刷地形",

@@ -132,7 +132,15 @@ public static class EarthTerrain
         }
     };
 
-    public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld, Steppe, Europe, Asia, FarEast };
+    // 纯东亚(用户 2026-12-14 按欧亚那局截图框的一块)：西起川滇、河套，东到日本，北过外兴安岭，南到吕宋；
+    // 西域、青藏大半、印度、中南半岛西边都在图外
+    public static readonly WorldMapFrame EastCore = new()
+    {
+        id = "eastcore", west = 95f, east = 150f, top = 71f,
+        sizes = new[] { new Vector2Int(10, 10), new Vector2Int(20, 20), new Vector2Int(24, 24) }
+    };
+
+    public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld, Steppe, Europe, Asia, FarEast, EastCore };
 
     private static int _cols, _rows;
     private static float _lon0, _lat0, _step;

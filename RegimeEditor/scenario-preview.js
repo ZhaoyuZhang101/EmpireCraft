@@ -92,7 +92,8 @@
     { id: "eurasia_north", west: -13, east: 150, top: 72, centerLat: 0, sizes: [[15, 5], [32, 11], [40, 14]] },
     { id: "europe", west: -14, east: 60, top: 71, centerLat: 0, sizes: [[12, 7], [24, 15], [30, 18]] },
     { id: "asia", west: 34, east: 150, top: 60, centerLat: 0, sizes: [[14, 7], [28, 14], [36, 18]] },
-    { id: "fareast", west: 72, east: 148, top: 55, centerLat: 0, sizes: [[13, 7], [26, 14], [32, 17]], cut: FAREAST_CUT }
+    { id: "fareast", west: 72, east: 148, top: 55, centerLat: 0, sizes: [[13, 7], [26, 14], [32, 17]], cut: FAREAST_CUT },
+    { id: "eastcore", west: 95, east: 150, top: 71, centerLat: 0, sizes: [[10, 10], [20, 20], [24, 24]] }
   ];
 
   // WorldMapFrame.Cuts：挖成海的那片，里头的城按图外算

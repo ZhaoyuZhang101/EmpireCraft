@@ -13366,6 +13366,7 @@
   "world_map_frame_europe": "Europe",
   "world_map_frame_asia": "Asia",
   "world_map_frame_fareast": "East Asia (without India)",
+  "world_map_frame_eastcore": "East Asia only",
   "scenario_editor_tool_land": "Land",
   "scenario_editor_tool_tribe": "Tribes",
   "scenario_editor_tool_terrain": "Terrain",
