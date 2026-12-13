@@ -227,6 +227,7 @@ public partial class PureMapPatch : GamePatch
 #if !EC_SERVER
         UI.Components.MapInkWash.Update();
         UI.Components.CityPick.Update();
+        UI.Components.MapDeskScene.Update();
 #endif
         UI.Components.TitleAffinityOverlay.EnsureHost();
         // 城市图层不论纯净地图开没开都画路网

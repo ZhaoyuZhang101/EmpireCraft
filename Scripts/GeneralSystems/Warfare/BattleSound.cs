@@ -418,7 +418,7 @@ public static class BattleSound
     private static float ZoomGain(Camera camera, out float farness)
     {
         float ortho = camera.orthographicSize;
-        float max = World.world.move_camera != null ? World.world.move_camera.orthographic_size_max : 130f;
+        float max = MapZoomLimit.Full;
         float far = Mathf.Min(FarOrtho, Mathf.Max(30f, max * 0.6f));
         float near = Mathf.Min(NearOrtho, far * 0.4f);
         farness = Mathf.InverseLerp(near, far, ortho);

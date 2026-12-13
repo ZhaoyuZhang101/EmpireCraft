@@ -147,6 +147,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.PowerCategories.Single = on;
 #endif
         }
+        // 图外场景：地图外铺案面、裱边与陈设，镜头最远收到看得全整张图(见 MapDeskScene)；设置里没有这一项时默认开
+        public static void MapDeskCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.MapDeskScene.Set(on);
+#endif
+        }
         // 稳定帧率：锁每秒 30 帧、关垂直同步(见 StableFrameRate)
         public static void StableFrameRateCallBack(bool on)
         {

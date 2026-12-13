@@ -289,7 +289,7 @@ public static class CivMusic
     private static string Sample(Camera camera)
     {
         float ortho = camera.orthographicSize;
-        float max = World.world.move_camera != null ? World.world.move_camera.orthographic_size_max : 130f;
+        float max = MapZoomLimit.Full;
         float enter = Mathf.Min(EnterOrtho, Mathf.Max(30f, max * 0.7f));
         float leave = Mathf.Min(LeaveOrtho, Mathf.Max(36f, max * 0.8f));
         _zoomedIn = _zoomedIn ? ortho <= leave : ortho <= enter;

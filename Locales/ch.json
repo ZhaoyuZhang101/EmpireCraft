@@ -5515,6 +5515,8 @@
   "ProvinceWindowTitle": "省份",
   "empire_tab_name": "帝國盒子",
   "empire_tab_description": "全部圖層與工具。點頁首的分類開關，換看哪一類。",
+  "map_desk_toggle": "圖外場景",
+  "map_desk_toggle Description": "地圖裱起來擺在案上，裱邊與陳設隨時代更換；鏡頭最遠收到剛好看全整張圖。關掉後圖外是一片底色。",
   "power_tab_single_toggle": "神力欄一次只看一類",
   "power_tab_single_toggle Description": "點一個分類開關就只擺出那一類的按鈕；關掉後可以幾類同開。",
   "empire_category_law": "法理與帝國",

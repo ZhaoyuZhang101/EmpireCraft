@@ -1818,7 +1818,7 @@ public static class EmpireCraftNamePlateLibrary
         bool bannerLoaded = TryLoadKingdomBanner(npt, pMetaObject);
         npt._show_banner_kingdom = bannerLoaded;
         npt._banner_kingdoms.enabled = bannerLoaded;
-        float scale = (MoveCamera.instance.orthographic_size_max-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
+        float scale = (MapZoomLimit.Full-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
         npt.forceScale((scale>0.4f?0.4f:scale)*Vector2.one);
         Clan kingClan = pMetaObject.getKingClan();
         // 原版只照君主实体取氏族：没有实体的君主(见 KingdomRulers)照本国记着的王族挂旗
@@ -1944,7 +1944,7 @@ public static class EmpireCraftNamePlateLibrary
         {
             npt._text_name.color = Color.white;
         }
-        float scale = (MoveCamera.instance.orthographic_size_max-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
+        float scale = (MapZoomLimit.Full-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
         npt.forceScale((scale>0.4f?0.4f:scale)*Vector2.one);
         // 给文字加蓝色边框（描边）
         var outline = npt._text_name.GetComponent<Outline>();
@@ -2076,7 +2076,7 @@ public static class EmpireCraftNamePlateLibrary
         {
             outline.enabled = false;
         }
-        float scale = (MoveCamera.instance.orthographic_size_max-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
+        float scale = (MapZoomLimit.Full-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
         npt.forceScale((scale>0.4f?0.4f:scale)*Vector2.one);
         npt._text_name.supportRichText = true;
         npt._show_banner_city = true;
@@ -2492,7 +2492,7 @@ public static class EmpireCraftNamePlateLibrary
         outline.effectColor = new Color(0f, 0f, 0f, containsLatin ? 0.92f : 0.75f);
         outline.effectDistance = new Vector2(outlineDistance, -outlineDistance);
         
-        float scale = (MoveCamera.instance.orthographic_size_max-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
+        float scale = (MapZoomLimit.Full-MoveCamera.instance.main_camera.orthographicSize+100)*0.001f*3;
         plateText.forceScale((scale > 0.4f ? 0.5f : scale * 1.25f) * Vector2.one);
         plateText._background_image.enabled = SimplifiedNameplatesEnabled;
         plateText._text_name.color = Color.white;

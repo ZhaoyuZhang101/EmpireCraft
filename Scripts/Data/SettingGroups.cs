@@ -15,7 +15,7 @@ public static class SettingGroups
     {
         ("mod_settings_cat_display", new[]
         {
-            "pure_map_toggle", "smooth_borders_toggle", "performance_stable_framerate_toggle", "performance_high_population_toggle",
+            "pure_map_toggle", "smooth_borders_toggle", "map_desk_toggle", "performance_stable_framerate_toggle", "performance_high_population_toggle",
             "performance_adaptive_throughput_toggle", "performance_hidden_visuals_toggle", "performance_nameplate_overlap_toggle",
             "performance_diagnostics_toggle", "save_freeze_toggle_Text"
         }),

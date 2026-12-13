@@ -72,6 +72,7 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                     {
                         Switch("pure_map_toggle", true, restart: true),
                         Switch("smooth_borders_toggle", true),
+                        Switch("map_desk_toggle", true),
                         Switch("power_tab_single_toggle", true),
                         Switch("performance_stable_framerate_toggle", false),
                     }
@@ -454,7 +455,7 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     // 图标照设置的内容挑；没列的用所在分类的
     private static readonly Dictionary<string, string> Icons = new()
     {
-        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["performance_stable_framerate_toggle"] = "calendar",
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["performance_stable_framerate_toggle"] = "calendar",
         ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
         ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
         ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",

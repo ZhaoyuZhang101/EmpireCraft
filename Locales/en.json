@@ -5424,6 +5424,8 @@
   "ProvinceWindowTitle": "Province",
   "empire_tab_name": "EmpireCraft",
   "empire_tab_description": "All layers and tools. The switches at the front pick which category is shown.",
+  "map_desk_toggle": "Desk around the map",
+  "map_desk_toggle Description": "The map lies framed on a desk whose trim and objects change with the age. The camera zooms out only far enough to show the whole map. Turn off for a plain background.",
   "power_tab_single_toggle": "Power bar: one category at a time",
   "power_tab_single_toggle Description": "Each category switch shows only its own buttons. Turn off to keep several categories open.",
   "empire_category_law": "De Jure & Empires",
