@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -847,16 +848,58 @@ public static partial class VirtualGenealogySystem
         return false;
     }
 
-    // 只留要人与他们在本族的祖先；返回是否整族都可以销户
-    private static bool ThinCentury(SpecificClan clan, PersonalClanIdentity[] people)
+    // 还有后人的宗族也清去世满百年的(用户 2026-12-13 定，规矩同绝嗣百年)：以前绝嗣才清，核心跑到一千四百多年时族谱 334 万人、
+    // 在世的只有 30 万，存档 3.9 GB。在世的、去世不满百年的、要人都留，连同他们在本族的祖先；其余旁支删去。
+    // 各宗族错开，每 LivingThinYears 年轮到一次
+    private const int LivingThinYears = 10;
+    private static readonly Dictionary<long, int> LivingThinDue = new();
+    private static object _livingThinWorld;
+
+    private static void ThinLiving(SpecificClan clan, PersonalClanIdentity[] people)
+    {
+        if (people.Length <= SmallClanSize) return;
+        if (!ReferenceEquals(_livingThinWorld, World.world?.map_stats))
+        {
+            _livingThinWorld = World.world?.map_stats;
+            LivingThinDue.Clear();
+        }
+        int year = Date.getCurrentYear();
+        if (!LivingThinDue.TryGetValue(clan.id, out int due) || due > year + LivingThinYears)
+            LivingThinDue[clan.id] = due = year + (int)(clan.id % LivingThinYears);
+        if (year < due) return;
+        LivingThinDue[clan.id] = year + LivingThinYears;
+        ThinCentury(clan, people, person => !person.is_alive && DiedYear(person) is int died && year - died >= CenturyYears);
+    }
+
+    private static readonly Regex DeathYear =
+        new(@"([\d,]+)\s*年|,\s*([\d,]+)\s*$", RegexOptions.Compiled);
+
+    // 卒年：记的日期有时不带日("475年6月")，只认年份；认不出返回 null(当作不满百年，不删)
+    private static int? DiedYear(PersonalClanIdentity person)
+    {
+        if (string.IsNullOrEmpty(person.deathday)) return null;
+        Match match = DeathYear.Match(person.deathday);
+        if (!match.Success) return null;
+        string text = match.Groups[match.Groups[1].Success ? 1 : 2].Value.Replace(",", "");
+        return int.TryParse(text, out int year) ? year : null;
+    }
+
+    // 只留要人与他们在本族的祖先；返回是否整族都可以销户。old：哪些人算去世已久，不给就是全族(绝嗣百年)
+    private static bool ThinCentury(SpecificClan clan, PersonalClanIdentity[] people, Func<PersonalClanIdentity, bool> old = null)
     {
         var byId = new Dictionary<long, PersonalClanIdentity>();
+        var recent = new HashSet<long>();
         foreach (PersonalClanIdentity person in people)
-            if (person != null) byId[person.id] = person;
+        {
+            if (person == null) continue;
+            byId[person.id] = person;
+            if (old != null && !old(person)) recent.Add(person.id);
+        }
+        if (recent.Count == byId.Count && old != null) return false;
         var keep = new HashSet<long>();
         var queue = new Queue<PersonalClanIdentity>();
         foreach (PersonalClanIdentity person in byId.Values)
-            if ((Notable(person) || LinksOut(person, clan)) && keep.Add(person.id)) queue.Enqueue(person);
+            if ((recent.Contains(person.id) || Notable(person) || LinksOut(person, clan)) && keep.Add(person.id)) queue.Enqueue(person);
         bool dynasty = clan.HasHistoryEmpire() || !string.IsNullOrEmpty(clan.empire_name) || ParentClans.Contains(clan.id);
         if (keep.Count == 0 && !dynasty) return true;
         if (byId.TryGetValue(clan.founder, out PersonalClanIdentity founder) && keep.Add(founder.id)) queue.Enqueue(founder);
@@ -869,6 +912,7 @@ public static partial class VirtualGenealogySystem
         int removed = 0;
         foreach (PersonalClanIdentity person in byId.Values)
         {
+            if (recent.Contains(person.id)) continue;
             if (keep.Contains(person.id))
             {
                 // 留下的人：生平只留大事，不留罪案
@@ -913,6 +957,7 @@ public static partial class VirtualGenealogySystem
         if (anyAlive)
         {
             clan.extinct_since = -1d;
+            ThinLiving(clan, people);
             return;
         }
         if (clan.extinct_since < 0d || now < clan.extinct_since)
@@ -972,7 +1017,7 @@ public static partial class VirtualGenealogySystem
     {
         if (PrunedClans.Count > 0)
             SpecificClanManager.RemoveClans(PrunedClans);
-        LogService.LogInfo($"[EmpireCraft][族谱瘦身] 删去绝嗣宗族 {PrunedClans.Count} 个、绝嗣百年只留要人 {_thinnedClans} 个(共删 {_prunedPeople} 人)，" +
+        LogService.LogInfo($"[EmpireCraft][族谱瘦身] 删去绝嗣宗族 {PrunedClans.Count} 个、去世百年只留要人 {_thinnedClans} 族(共删 {_prunedPeople} 人)，" +
                            $"精简死者生平 {_trimmedRecords} 条；现有宗族 {SpecificClanManager._specificClans.Count} 个、" +
                            $"族谱身份 {SpecificClanManager._globalPersonLookup.Count} 人");
         PrunedClans.Clear();

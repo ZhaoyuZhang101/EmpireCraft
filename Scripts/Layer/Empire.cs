@@ -1271,6 +1271,29 @@ public class Empire : MetaObject<EmpireData>
             if (ReignAlive(cHistory)) continue;
             pending.Add(cHistory);
         }
+        // 同一人几度在位(失位后复位)只定一个谥：按最后一段在位来定，前几段照抄、不另记(以前每段各定一个，
+        // 同一天"追谥为怀""追谥为哀""谥号烈庙号宣宗"连出三条，用户 2026-12-13 截图)
+        long PersonKey(EmpireCraftHistory item) => item.identity_id > 0 ? item.identity_id : item.id;
+        var earlier = new List<(EmpireCraftHistory part, EmpireCraftHistory last)>();
+        foreach (var group in pending.Where(item => PersonKey(item) > 0).GroupBy(PersonKey).Where(group => group.Count() > 1).ToList())
+        {
+            EmpireCraftHistory last = group.Last();
+            foreach (EmpireCraftHistory part in group.Where(item => item != last))
+            {
+                pending.Remove(part);
+                earlier.Add((part, last));
+            }
+        }
+        // 前几段已经定过谥的(旧档)：后一段跟着用，不再另定
+        foreach (EmpireCraftHistory item in pending.ToList())
+        {
+            long key = PersonKey(item);
+            EmpireCraftHistory named = key <= 0 ? null : data.history.LastOrDefault(other => other != null && other != item &&
+                PersonKey(other) == key && !string.IsNullOrEmpty(other.shihao_name));
+            if (named == null) continue;
+            pending.Remove(item);
+            earlier.Add((item, named));
+        }
         foreach (EmpireCraftHistory cHistory in pending)
         {
             if (IsFoundingEmperorHistory(cHistory)) cHistory.is_first = true;
@@ -1297,6 +1320,13 @@ public class Empire : MetaObject<EmpireData>
                 actorId: conferrer.data.id);
             if (announceAll || cHistory == pending[pending.Count - 1])
                 TranslateHelper.LogEmpeorNamingPreviousEmperor(conferrer, cHistory.emperor);
+        }
+        foreach ((EmpireCraftHistory part, EmpireCraftHistory last) in earlier)
+        {
+            part.shihao_name = last.shihao_name;
+            part.shihao_long = last.shihao_long;
+            part.miaohao_name = last.miaohao_name;
+            part.miaohao_suffix = last.miaohao_suffix;
         }
         return pending.Count;
     }

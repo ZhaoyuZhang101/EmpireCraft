@@ -1360,7 +1360,12 @@ public class CityPatch : GamePatch
     {
         int frame = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame;
         if (frame == _worldScanFrame) return;
+#if EC_SERVER
+        // 独立核心隔几十帧才更新一遍城，只做当帧那一项的话，间隔与项数有公约数时一半的项永远轮不到：隔过去的帧都补上
+        int span = Math.Min(_worldScanFrame < 0 ? 1 : Math.Max(1, frame - _worldScanFrame), WorldYearlyScans.Length);
+#else
         int span = Math.Min(EmpireCraft.Scripts.HelperFunc.SimTicks.Span, WorldYearlyScans.Length);
+#endif
         int from = _worldScanFrame < 0 || frame < _worldScanFrame ? frame - span + 1 : Math.Max(_worldScanFrame + 1, frame - span + 1);
         _worldScanFrame = frame;
         for (int at = from; at <= frame; at++)

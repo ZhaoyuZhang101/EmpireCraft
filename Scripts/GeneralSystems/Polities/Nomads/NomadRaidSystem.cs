@@ -168,7 +168,7 @@ public static partial class NomadRaidSystem
                     }
                     catch (Exception exception)
                     {
-                        LogService.LogWarning($"{LogTag} {leader.GetKingdomName()} 结盟劫掠失败: {exception.Message}");
+                        LogService.LogWarning($"{LogTag} {leader.GetKingdomName()} 结盟劫掠失败: {exception}");
                     }
                 }
                 if (_yearCursor < YearLeaders.Count) return true;
