@@ -223,7 +223,12 @@ public class KingdomPatch : GamePatch
         LogService.LogWarning($"[EmpireCraft] 王国 {kingdom.id} 缺少王国资产，已补为 {kingdom.asset?.id}");
     }
 
-    public static void RepairBeforeRemoval(Kingdom pKingdom) => RepairKingdomAsset(pKingdom);
+    public static void RepairBeforeRemoval(Kingdom pKingdom)
+    {
+        RepairKingdomAsset(pKingdom);
+        // 分封制王室的城都丢光了：取而代之或同姓承统。要赶在政体、宗族清掉之前(见 ZhouAllegiance.Extinct)
+        EmpireCraft.Scripts.GeneralSystems.ZhouAllegiance.Extinct(pKingdom);
+    }
 
     public static void RepairAfterLoad(Kingdom __instance) => RepairKingdomAsset(__instance);
 

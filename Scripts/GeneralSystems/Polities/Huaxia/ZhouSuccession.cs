@@ -245,6 +245,46 @@ public static class ZhouSuccession
         }
     }
 
+    // 失都之后的王位(见 ZhouAllegiance)：王位空缺、在位的是昏暴之君，或诸侯另有主张，从王室族人里推一位即位；
+    // 不然旧王随朝廷迁到新都。储君、先王之子在先，其次兄弟，再其次王室族人里年长的；已在别国为君的不推
+    internal static void SettleKing(Empire empire, ZhouEraState state, Kingdom core, Kingdom usurper, City seat)
+    {
+        PersonView king = core.RulerPerson();
+        PersonalClanIdentity old = king.Alive ? king.Identity : null;
+        bool bad = old != null && RulerQualitySystem.Of(king) is RulerQualitySystem.Grade.Tyrant or RulerQualitySystem.Grade.Fatuous
+            or RulerQualitySystem.Grade.Dissolute;
+        if (old == null || bad || Random.value < ZhouRules.Config.elect_chance)
+        {
+            PersonalClanIdentity heir = core.GetHeirPerson().Identity, late = old ?? heir;
+            bool maleOnly = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(core);
+            var kin = new List<PersonalClanIdentity> { heir };
+            if (late != null)
+            {
+                kin.AddRange(KinRoster.Children(late).OrderBy(son => son?.rank ?? 99));
+                kin.AddRange(KinRoster.Siblings(late));
+            }
+            if (empire.EmpireSpecificClan != null)
+                kin.AddRange(KinRoster.Lineage(empire.EmpireSpecificClan).Where(person => person != null && person.is_alive)
+                    .OrderByDescending(person => person.age));
+            foreach (PersonalClanIdentity person in kin.Where(person => person != null && person != old && person.is_alive &&
+                         KinRoster.Adult(person) && person.CanHeir() && !person.disinherited && !KingdomRulers.IsRuler(PersonView.Of(person)) &&
+                         !IsExile(core, person) && (!maleOnly || KinRoster.Male(person))).Distinct().Take(3).ToList())
+            {
+                PersonView.Of(person).MoveTo(seat);
+                if (!Enthrone(core, person)) continue;
+                core.GetOrCreate().zhou_ruler_key = person.id;
+                state.royal_rival_id = -1L;
+                if (old != null) Flee(state, old, core, usurper);
+                ZhouEraSystem.Announce(empire, old != null
+                    ? string.Format(LM.Get("zhou_log_elect"), person.name, old.name)
+                    : string.Format(LM.Get("zhou_log_elect_vacant"), person.name), core, history: true);
+                LogService.LogInfo($"[EmpireCraft][宗法] {empire.GetEmpireName()} 诸侯推举 {person.name} 为王，旧王 {old?.name ?? "无"}");
+                return;
+            }
+        }
+        if (old != null) core.RulerPerson().MoveTo(seat);
+    }
+
     // 国人暴动：天子昏暴每年起事的概率、天命低落(不到 RegencyMandate、天子不算明君)时的概率；摄政至多几年
     public const float RegencyChance = 0.05f, RegencyLowMandateChance = 0.02f;
     public const int RegencyMandate = 30, RegencyMaxYears = 20;

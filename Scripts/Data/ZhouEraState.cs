@@ -46,6 +46,14 @@ public sealed class ZhouEraState
     public long regent_kingdom = -1L;
     public long regent_king = -1L;
     public double regent_since = -1d;
+    // 王畿各城；逐王的国、他是不是诸侯出身(待时代下移)、何时、上回议勤王、失去的都城；上回诸侯献城(见 ZhouAllegiance)
+    public List<long> royal_domain = new();
+    public long usurper_id = -1L;
+    public bool usurper_vassal;
+    public double usurped_at = -1d;
+    public double rallied_at = -1d;
+    public long lost_capital_id = -1L;
+    public double refuge_at = -1d;
 }
 
 // 出奔之人：族谱身份、本国、寄居之国、何时出奔

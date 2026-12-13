@@ -14,7 +14,8 @@ public class ZhouEraPatch : GamePatch
     public void Initialize()
     {
         new Harmony(nameof(ZhouEraPatch)).Patch(AccessTools.Method(typeof(City), nameof(City.joinAnotherKingdom)),
-            prefix: new HarmonyMethod(typeof(ZhouEraPatch), nameof(Before)),
+            // 要赶在 CityPatch 的前置(接管整个方法、返回 false)之前：排在后面 Harmony 就不跑它了，都城城破一直没认出来
+            prefix: new HarmonyMethod(typeof(ZhouEraPatch), nameof(Before)) { priority = Priority.First },
             postfix: new HarmonyMethod(typeof(ZhouEraPatch), nameof(After)));
     }
 

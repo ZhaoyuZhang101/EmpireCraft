@@ -2183,6 +2183,8 @@ public class Empire : MetaObject<EmpireData>
         }
         
         newKingdom.SetKingdomCoreName(newEmpire.GetEmpireName(), newEmpire.data.name);
+        // 分封制的春秋战国：时代、诸侯归属接着走(以前换一家核心就从头算起)
+        ZhouEraSystem.CarryOver(data.zhou, id, newEmpire);
         ModClass.EMPIRE_MANAGER.dissolveEmpire(this, continued: true);
         return true;
     }

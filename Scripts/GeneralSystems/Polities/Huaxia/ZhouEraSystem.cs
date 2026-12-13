@@ -22,8 +22,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     · 攘夷：夷狄(他族、他文化之国)攻打任一诸侯，天子与霸主出兵来援(诸侯军团随之同上战线)；
 //     · 霸主会盟：最强且尊王的诸侯受天子赐胙为霸主，诸侯每年以赋税一成纳贡，霸主可令交战诸侯罢兵、讨伐不朝之国与僭王；
 //     · 卿大夫专权：大国可能被权臣瓜分(三家分晋)或篡位(田氏代齐)；子爵的夷狄大国可能僭越称王；
-//   战国(发生权臣瓜分、诸侯兼并到七国以下、或天命 < 30)：
-//     · 大国相继称王，霸主与会盟废止，可以攻王畿、灭周；
+//   战国(臣下逐君(见 ZhouAllegiance)、发生权臣瓜分、诸侯兼并到七国以下、或天命 < 30)：
+//     · 大国相继称王，霸主与会盟废止，可以攻王畿、灭周(王室还有别的城就迁都，城都丢了才亡)；
 //     · 变法：大国推行变法，战时兵额 +25%、赋税每年多收一成，旧贵族怨望；
 //     · 合纵连横：最强一国独大时，其余诸侯合纵，它攻打合纵之国则各国来援；弱小之国可能连横依附于它，彼此不攻；
 //   统一：攻下王畿(或在和约中割得王畿)者取周而代之(接续为新王朝)；天子(或代周者)直辖天下一半的城，
@@ -347,6 +347,11 @@ public static class ZhouEraSystem
     public static void QueueCapitalTaken(City city, Kingdom loser, Kingdom winner, bool royal)
     {
         if (city == null || loser == null || winner == null) return;
+        // 战国以前丢了王畿：迁都，诸侯迎王(见 ZhouAllegiance)
+        if (royal && SphereOf(loser) is Empire sphere && State(sphere).era < Warring)
+        {
+            if (ZhouAllegiance.CapitalLost(sphere, city, winner)) return;
+        }
         Pending.Add((city.id, loser.id, winner.id, royal));
     }
 
@@ -394,31 +399,69 @@ public static class ZhouEraSystem
         }
     }
 
-    // 战国攻下王畿：周亡，攻者取周而代之
-    public static void OnRoyalCapitalTaken(City city, Kingdom royal, Kingdom winner)
+    // 战国攻下王畿：王室还有别的城就迁都，城都丢了才亡，攻者取而代之。force：神力推进，不看剩几座城
+    public static void OnRoyalCapitalTaken(City city, Kingdom royal, Kingdom winner, bool force = false)
     {
         Empire empire = royal?.GetEmpire();
         if (!Applies(empire) || empire.CoreKingdom != royal || winner?.data == null || SphereOf(winner) != empire ||
             State(empire).era < Warring) return;
+        if (!force && royal.cities?.FirstOrDefault(other => other != null && other != city && !other.isRekt() && other.kingdom == royal) is City left)
+        {
+            City seat = royal.capital is City now && now != city && now.kingdom == royal ? now : left;
+            royal.setCapital(seat);
+            State(empire).royal_capital_id = seat.id;
+            Announce(empire, string.Format(LM.Get("zhou_log_relocate"), city?.GetCityName() ?? "", winner.GetKingdomName(), seat.GetCityName()),
+                royal, history: true);
+            return;
+        }
+        Succeed(empire, winner);
+    }
+
+    // 核心国已亡、城破的账还没结：取出攻下末城的是谁(见 ZhouAllegiance.Extinct)
+    internal static (City city, Kingdom winner) TakeFall(Kingdom royal)
+    {
+        int index = Pending.FindLastIndex(item => item.royal && item.loser == royal.id);
+        if (index < 0) return (null, null);
+        var fall = Pending[index];
+        Pending.RemoveAll(item => item.royal && item.loser == royal.id);
+        return (World.world.cities.get(fall.city), World.world.kingdoms.get(fall.winner));
+    }
+
+    // 取王室而代之：诸侯不随之归附，战国照旧
+    internal static bool Succeed(Empire empire, Kingdom winner)
+    {
         string zhou = empire.GetEmpireName();
         Announce(empire, string.Format(LM.Get("zhou_log_zhou_fell"), winner.GetKingdomName(), zhou), winner);
-        ZhouEraState carried = State(empire);
-        long oldId = empire.id;
-        if (!empire.ReplaceEmpire(winner)) return;
+        if (!empire.ReplaceEmpire(winner)) return false;
         Empire successor = winner.GetEmpire();
-        if (successor?.data == null) return;
-        // 各诸侯改奉代周者
-        winner.GetOrCreate().zhou_sphere_id = -1L;
-        foreach (Kingdom kingdom in World.world.kingdoms)
-            if (kingdom?.data != null && kingdom.GetOrCreate().zhou_sphere_id == oldId) kingdom.GetOrCreate().zhou_sphere_id = successor.id;
-        successor.data.zhou = carried;
-        RedrawMap();
-        carried.hegemon_id = -1L;
-        carried.royal_capital_id = winner.capital?.id ?? -1L;
-        carried.coalition.Clear();
-        carried.coalition_target = -1L;
+        if (successor?.data == null) return true;
         successor.RecordHistory(directContent: string.Format(LM.Get("zhou_history_zhou_fell"), winner.GetKingdomName(), zhou),
             kingdomId: winner.id);
+        return true;
+    }
+
+    // 王统换了一家核心(同姓诸侯承统、取而代之，见 Empire.ReplaceEmpire)：时代接着走，各诸侯改记新的王室
+    public static void CarryOver(ZhouEraState carried, long oldId, Empire successor)
+    {
+        if (carried == null || carried.era >= Unified || !Applies(successor)) return;
+        Kingdom core = successor.CoreKingdom;
+        foreach (Kingdom kingdom in World.world.kingdoms)
+            if (kingdom?.data != null && kingdom.GetOrCreate().zhou_sphere_id == oldId) kingdom.GetOrCreate().zhou_sphere_id = successor.id;
+        core.GetOrCreate().zhou_sphere_id = -1L;
+        successor.data.zhou = carried;
+        RedrawMap();
+        if (carried.era >= Warring || carried.hegemon_id == core.id) carried.hegemon_id = -1L;
+        if (carried.usurper_id == core.id) carried.usurper_id = -1L;
+        if (carried.regent_kingdom == core.id)
+        {
+            carried.regent_kingdom = carried.regent_king = -1L;
+            carried.regent_since = -1d;
+        }
+        carried.kings.Remove(core.id);
+        carried.royal_capital_id = core.capital?.id ?? -1L;
+        carried.royal_domain = new List<long>();
+        carried.coalition.Clear();
+        carried.coalition_target = -1L;
     }
 
     #endregion
@@ -438,6 +481,8 @@ public static class ZhouEraSystem
             state.era_since = now;
             state.royal_capital_id = empire.CoreKingdom.capital?.id ?? -1L;
         }
+        // 剧本直接从春秋、战国开局的没走上面那一步
+        if (state.royal_capital_id < 0) state.royal_capital_id = empire.CoreKingdom.capital?.id ?? -1L;
         if (state.last_month >= 0d && now >= state.last_month && Date.getMonthsSince(state.last_month) < 1) return;
         state.last_month = now;
         try
@@ -457,6 +502,7 @@ public static class ZhouEraSystem
 
     private static void Monthly(Empire empire, ZhouEraState state)
     {
+        ZhouAllegiance.Monthly(empire, state);
         if (state.era < Spring) return;
         // 战国：诸侯离开帝国(读档、新并入的诸侯也是)
         if (state.era == Warring) Detach(empire);
@@ -472,7 +518,8 @@ public static class ZhouEraSystem
             if (war == null || war.hasEnded()) continue;
             bool coreAttacker = war.isAttacker(core);
             Kingdom foe = coreAttacker ? war.main_defender : war.main_attacker;
-            if (foe == null || SphereOf(foe) != empire) continue;
+            // 起兵的诸侯当场就被请出帝国，按反叛认，不然霸主与诸侯谁也不来救
+            if (foe == null || SphereOf(foe) != empire && !ZhouAllegiance.Rebel(empire, foe)) continue;
             if (state.era >= Warring) continue;
             var rallied = new List<string>();
             foreach (Kingdom loyal in Loyalists(empire, state, foe).Take(3))
@@ -525,13 +572,13 @@ public static class ZhouEraSystem
         (uint)(member.id * 31 + war.data.id * 17) % 10 < CoalitionAnswer;
 
     // 尊王的诸侯：不是犯上者、不在与天子交战，按国力排序，霸主优先，受胙之国其次
-    private static IEnumerable<Kingdom> Loyalists(Empire empire, ZhouEraState state, Kingdom rebel) =>
+    internal static IEnumerable<Kingdom> Loyalists(Empire empire, ZhouEraState state, Kingdom rebel) =>
         Vassals(empire).Where(kingdom => kingdom != rebel && !kingdom.isInWarWith(empire.CoreKingdom) &&
                                          !state.kings.Contains(kingdom.id))
             .OrderByDescending(kingdom => kingdom.id == state.hegemon_id).ThenByDescending(kingdom => HasZuo(state, kingdom))
             .ThenByDescending(Power);
 
-    private static void JoinSide(War war, Kingdom kingdom, bool attackerSide)
+    internal static void JoinSide(War war, Kingdom kingdom, bool attackerSide)
     {
         if (war == null || kingdom?.data == null || kingdom.isRekt() || war.hasEnded()) return;
         if (war.isAttacker(kingdom) || war.isDefender(kingdom)) return;
@@ -553,6 +600,7 @@ public static class ZhouEraSystem
     private static void Yearly(Empire empire, ZhouEraState state)
     {
         Kingdom core = empire.CoreKingdom;
+        ZhouAllegiance.RecordDomain(empire, state);
         // 新加入的诸侯在春秋、战国也有外交与征伐之权(郡除外)
         if (state.era >= Spring)
             foreach (Kingdom vassal in Vassals(empire))
@@ -1288,7 +1336,7 @@ public static class ZhouEraSystem
                 if (strongest != null && Power(strongest) > Power(empire.CoreKingdom))
                 {
                     City royal = empire.CoreKingdom.capital;
-                    OnRoyalCapitalTaken(royal, empire.CoreKingdom, strongest);
+                    OnRoyalCapitalTaken(royal, empire.CoreKingdom, strongest, force: true);
                     empire = SphereOf(strongest);
                     if (!Applies(empire)) return;
                 }

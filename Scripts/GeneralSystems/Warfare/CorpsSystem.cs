@@ -1178,17 +1178,43 @@ public static partial class CorpsSystem
         Lap("补员·编补");
         AutoMerge(kingdom, awayByParent, surplus);
         if (war) EnsureVanguard(kingdom);
-        // 手动组建的军：只补员，不随兵额增减
+        // 手动组建的军：只补员，不随兵额增减，但不超出人口养得出的数
+        float manualScale = ManualScale(kingdom, background + levied, doctrine.LevyShare);
         if (!unpaid)
             foreach (CorpsData corps in list.Where(corps => corps.manual && !corps.embarked && corps.supply >= 0.5f &&
                                                             Deficit(kingdom, corps) >= 1f).ToList())
-                Reinforce(kingdom, corps, corps.full * ReinforceShare * _span * FormationSystem.RaiseFactor(corps) * corps.supply *
-                                          CompanySystem.MunitionsReinforce(kingdom));
+                Reinforce(kingdom, corps, Mathf.Min(ManualRoom(kingdom, corps, manualScale), corps.full * ReinforceShare * _span *
+                                          FormationSystem.RaiseFactor(corps) * corps.supply * CompanySystem.MunitionsReinforce(kingdom)));
+        // 人口养不起的，逐月放归(见 ManualCorpsRules)
+        if (manualScale < 1f)
+            foreach (CorpsData corps in list.Where(corps => CapsManual(corps) && !corps.embarked).ToList())
+            {
+                awayByParent.TryGetValue(corps.id, out float away);
+                Demobilize(kingdom, corps, ManualCorpsRules.Release(corps.strength + away, corps.full * manualScale,
+                    (war ? OverCeilingShare : DemobilizeShare) * _span));
+            }
         // 义军：仗打完就地解散
         if (!war)
             foreach (CorpsData corps in list.Where(corps => corps.militia).ToList()) Disband(kingdom, corps);
         Lap("补员·收尾");
     }
+
+    // 澳宋伏波军另有定额，不按本地人口限
+    private static bool CapsManual(CorpsData corps) => corps.manual && corps.formation != FormationSystem.Fubo;
+
+    // 手动组建的各军照满编的几成养(见 ManualCorpsRules)；extra：打算再编多少人
+    private static float ManualScale(Kingdom kingdom, float people, float levyShare, float extra = 0f) =>
+        Insurgent(kingdom) || BannerSystem.SelfSupplied(kingdom) ? 1f
+            : ManualCorpsRules.Scale(Of(kingdom).Where(CapsManual).Sum(corps => Mathf.Max(0f, corps.full)) + extra, people, levyShare);
+
+    // 人口连在军中的(义军、骑士团不算)
+    private static float PeopleUnderArms(Kingdom kingdom) =>
+        CityPopulationSystem.KingdomLevyBackground(kingdom) +
+        Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0).Sum(corps => Mathf.Max(0f, corps.strength));
+
+    // 这支手动组建的军还能补多少人
+    private static float ManualRoom(Kingdom kingdom, CorpsData corps, float scale) =>
+        Mathf.Max(0f, Deficit(kingdom, corps) - corps.full * (1f - (CapsManual(corps) ? scale : 1f)));
 
     #region 手动组建(军事页"组建新军"，玩家反馈"在这两个界面里，弄一个添加……"，选"手动组建军团")
 
@@ -1303,8 +1329,11 @@ public static partial class CorpsSystem
 
     // 招募新军(见 TempFac_招募新军)(用户 2026-11-11 转群友"目前诉求没有招募新军吗？或加强军备"，"可以加")：兵源最多、够得上成军的几座城各成一军，
     // 兵额照本国一军的平均，按手动组建的军算(不按军制裁撤)，经费走诉求经费不另扣。返回成了的军
+    // 已有的新军把人口养得出的数占满了的，不再招
     public static int RecruitSeats(Kingdom kingdom, int count) =>
-        ManualSeats(kingdom, count).Count(city => CityPopulationSystem.LevyBackground(city) >= ManualMin);
+        kingdom?.capital == null || ManualScale(kingdom, PeopleUnderArms(kingdom), CityPopulationSystem.DoctrineOf(kingdom).LevyShare,
+            ManualSize(kingdom, kingdom.capital)) < 1f ? 0
+        : ManualSeats(kingdom, count).Count(city => CityPopulationSystem.LevyBackground(city) >= ManualMin);
 
     public static List<CorpsData> RecruitNew(Kingdom kingdom, int count)
     {
@@ -1325,9 +1354,11 @@ public static partial class CorpsSystem
     {
         if (!Enabled || kingdom?.data == null || kingdom.isRekt()) return 0;
         int count = 0;
+        float scale = ManualScale(kingdom, PeopleUnderArms(kingdom), CityPopulationSystem.DoctrineOf(kingdom).LevyShare);
         foreach (CorpsData corps in Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0).ToList())
         {
-            if (corps.strength < corps.full) Reinforce(kingdom, corps, corps.full - corps.strength);
+            if (corps.strength < corps.full)
+                Reinforce(kingdom, corps, corps.manual ? ManualRoom(kingdom, corps, scale) : corps.full - corps.strength);
             corps.org = 100f;
             corps.rations = 1f;
             corps.supply = Mathf.Max(corps.supply, 1f);

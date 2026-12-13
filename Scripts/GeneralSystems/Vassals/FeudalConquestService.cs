@@ -68,6 +68,8 @@ public static class FeudalConquestService
             ModClass.EMPIRE_MANAGER?.dissolveEmpire(conquered.GetEmpire());
         if (conquered.IsEmpire() || (empire != null && conquered.GetEmpire() == empire) || conquered.capital != city)
             return false;
+        // 叛军从王畿占去的城：打回来照旧归王室，不就地另立诸侯(以前饥民占了王畿一城，平定后那城就封给了本地贵族)
+        if (zhou && ZhouAllegiance.RoyalDomain(empire, city)) return false;
         if (conquered.GetEmpire() != null && !RealmDiplomacySystem.CanChooseOverlord(conquered)) return false;
         // 一城小国(只剩都城)：不论集权与否都不再留作附庸，照普通攻城易主——这座城就是它的全部，等于整国并入，
         // 民心、天命、新征服城的治理度照普通攻城算(用户 2026-10-21 选"西欧能整合、帝国能倒")

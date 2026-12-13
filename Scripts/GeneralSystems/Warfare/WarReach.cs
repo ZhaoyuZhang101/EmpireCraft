@@ -64,6 +64,8 @@ public static class WarReach
         if (!ExemptType(type) && !ColonySystem.Rising && ColonySystem.Bound(attacker, defender)) return false;
         // 穿越政权伪装成属国期间：朝廷与各省(连统一战争)不来开战(见 TransmigrantSystem.DisguiseForbids)
         if (!ExemptType(type) && TransmigrantSystem.DisguiseForbids(attacker, defender)) return false;
+        // 战国列国不轻攻王畿(见 ZhouAllegiance.Shielded)
+        if (!ScenarioDeclaring && !ExemptType(type) && !MembershipCooldown.GodActing && ZhouAllegiance.Shielded(attacker, defender)) return false;
         if (ScenarioDeclaring || ExemptType(type) || Related(attacker, defender) || Young(attacker)) return true;
         if (Reachable(attacker, defender)) return true;
         string caller = Caller();

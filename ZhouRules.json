@@ -1,0 +1,11 @@
+{
+  "refuge_min_cities": 2,
+  "refuge_cooldown_years": 10,
+  "elect_chance": 0.35,
+  "mandate_loss": 15,
+  "royal_respite_years": 30,
+  "rally_max": 5,
+  "rally_power": 0.8,
+  "rally_retry_years": 5,
+  "rally_years": 20
+}
