@@ -615,7 +615,22 @@ public static class ZhouEraSystem
                vassals.Any(vassal => vassal.GetKingdomType() != KingdomType.ZhouFeudalism_jun && vassal.countTotalWarriors() > royal);
     }
 
-    public static void EnterSpring(Empire empire, ZhouEraState state)
+    // 正统崩坏时(见 ExclaveMaintenanceSystem.ReleaseDistantMembers)：周室不走"远方诸侯各自独立"，改为礼崩乐坏、往下走一个时代——
+    // 西周入春秋(诸侯仍奉周室，互相征伐)，春秋入战国(诸侯离开帝国、仍记所属周室)。下一时代的科技还没有的照旧各自独立
+    // (用户 2026-12-13 "尽量还原历史"：西周、春秋剧本里周室三四十年正统崩坏，诸侯一哄而散，春秋那一套跟着没了)
+    public static bool DeclineInstead(Empire empire)
+    {
+        if (!Applies(empire)) return false;
+        ZhouEraState state = State(empire);
+        if (state.era == WesternZhou && TechReady(empire, WesternZhou)) EnterSpring(empire, state);
+        else if (state.era == Spring && TechReady(empire, Spring)) EnterWarring(empire, state);
+        else return false;
+        LogService.LogInfo($"[EmpireCraft][天下大势] {empire.GetEmpireName()} 正统崩坏，周室不散，时代下移到 {state.era}");
+        return true;
+    }
+
+    // hegemon：入春秋时指定的霸主(剧本点名，见 WorldMapScenario)；不给照国力选
+    public static void EnterSpring(Empire empire, ZhouEraState state, Kingdom hegemon = null)
     {
         if (state.era >= Spring) return;
         state.era = Spring;
@@ -629,7 +644,7 @@ public static class ZhouEraSystem
         string spring = string.Format(LM.Get("zhou_history_spring"), empire.GetEmpireName());
         empire.RecordHistory(directContent: spring, kingdomId: empire.CoreKingdom.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventOnly(spring, empire.CoreKingdom);
-        HoldConference(empire, state, null);
+        HoldConference(empire, state, hegemon);
     }
 
     public static void EnterWarring(Empire empire, ZhouEraState state)
@@ -653,9 +668,11 @@ public static class ZhouEraSystem
     private static void SpringYear(Empire empire, ZhouEraState state)
     {
         Kingdom hegemon = World.world.kingdoms.get(state.hegemon_id);
+        // 霸业一届之内(ConferenceYears)不因一时强弱易主：以前每年比国力，齐、秦一两年一换(用户 2026-12-13 春秋剧本)
         bool valid = hegemon != null && !hegemon.isRekt() && SphereOf(hegemon) == empire &&
-                     !hegemon.isInWarWith(empire.CoreKingdom) && !state.kings.Contains(hegemon.id) &&
-                     Power(hegemon) >= 0.7f * Vassals(empire).Where(other => other != hegemon).Select(Power).DefaultIfEmpty(0).Max();
+                     !hegemon.isInWarWith(empire.CoreKingdom) && !state.kings.Contains(hegemon.id) && SameKinAsRoyal(empire, hegemon) &&
+                     (Date.getYearsSince(state.hegemon_since) < ConferenceYears ||
+                      Power(hegemon) >= 0.7f * Vassals(empire).Where(other => other != hegemon).Select(Power).DefaultIfEmpty(0).Max());
         if (!valid)
         {
             if (hegemon != null) Announce(empire, string.Format(LM.Get("zhou_log_hegemon_lost"), hegemon.GetKingdomName()), hegemon);
@@ -680,12 +697,19 @@ public static class ZhouEraSystem
         }
     }
 
+    // 霸主尊王攘夷：得与王室同一文化系，归附的戎狄不主盟(西周剧本里猃狁归附后称霸、代周而立)
+    private static bool SameKinAsRoyal(Empire empire, Kingdom kingdom)
+    {
+        string royal = CultureService.GetRealmCulture(empire.CoreKingdom), own = CultureService.GetRealmCulture(kingdom);
+        return !CultureService.IsValidCulture(royal) || !CultureService.IsValidCulture(own) || CultureService.SameKin(royal, own);
+    }
+
     // 会盟：最强且尊王的诸侯为霸主；chosen 不为空时由天子直接赐胙
     public static Kingdom HoldConference(Empire empire, ZhouEraState state, Kingdom chosen)
     {
         if (state.era != Spring) return null;
         Kingdom hegemon = chosen ?? Vassals(empire)
-            .Where(kingdom => !kingdom.isInWarWith(empire.CoreKingdom) && !state.kings.Contains(kingdom.id) &&
+            .Where(kingdom => !kingdom.isInWarWith(empire.CoreKingdom) && !state.kings.Contains(kingdom.id) && SameKinAsRoyal(empire, kingdom) &&
                               kingdom.GetKingdomType() != KingdomType.ZhouFeudalism_jun)
             .OrderByDescending(Power).FirstOrDefault();
         if (hegemon == null) return null;

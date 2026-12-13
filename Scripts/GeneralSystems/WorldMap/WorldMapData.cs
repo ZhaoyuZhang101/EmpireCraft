@@ -328,10 +328,14 @@ public sealed class WorldMapPolity
     // 幕府将军家(临高的德川)：本国君主进世界后就任宗主帝国的征夷大将军，天皇照旧在位当虚君(见 MilitaryRegency.Appoint)
     public bool shogun;
     public string core = "";
-    // 周室：开局把周室的阶段设到这里("warring" = 战国)
+    // 周室：开局把周室的阶段设到这里("western" = 西周、"spring" = 春秋、"warring" = 战国)
     public string zhou = "";
-    // 周制战国：开局已称王
+    // 周制春秋、战国：开局已称王(春秋是僭越称王的大国)
     public bool king;
+    // 周制春秋：开局的霸主(不写的照国力选)
+    public bool hegemon;
+    // 开局君主的资质(wise 明君 / weak 庸主 / fatuous 昏君 / dissolute 荒淫 / tyrant 暴君；不写为中主，见 RulerQualitySystem)
+    public string quality = "";
     // 剧本君主与宗室子嗣；华夏年号与开局是年号的第几年
     public WorldMapPerson ruler;
     public List<WorldMapPerson> kin = new();

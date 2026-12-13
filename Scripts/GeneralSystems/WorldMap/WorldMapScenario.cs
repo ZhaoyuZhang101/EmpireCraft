@@ -3038,6 +3038,31 @@ public static class WorldMapScenario
                 LogService.LogWarning($"[EmpireCraft][世界地图] {polity.name} 入 {lord.name} 失败: {exception.Message}");
             }
         }
+        // 周室开局在西周、春秋：西周从开局起算开国保护期(王室强盛，诸侯不得擅自开战)；春秋诸侯仍在帝国里互相征伐，
+        // 剧本点名的霸主主盟、点名的大国已僭越称王
+        foreach (PlannedPolity royal in byId.Values.Where(polity => polity.data.zhou is "western" or "spring" && polity.empire != null))
+        {
+            try
+            {
+                if (!ZhouEraSystem.Applies(royal.empire)) continue;
+                ZhouEraState state = ZhouEraSystem.State(royal.empire);
+                state.era = ZhouEraSystem.WesternZhou;
+                state.era_since = World.world.getCurWorldTime();
+                if (royal.data.zhou != "spring") continue;
+                List<PlannedPolity> lords = byId.Values
+                    .Where(polity => polity.data.overlord == royal.data.id && polity.kingdom != null && !polity.kingdom.isRekt()).ToList();
+                ZhouEraSystem.EnterSpring(royal.empire, state, lords.FirstOrDefault(polity => polity.data.hegemon && !polity.data.king)?.kingdom);
+                foreach (PlannedPolity vassal in lords.Where(polity => polity.data.king))
+                {
+                    ZhouEraSystem.ProclaimKing(royal.empire, state, vassal.kingdom, false);
+                    vassal.kingdom.SetKingdomName(vassal.name);
+                }
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][世界地图] 周室开局定阶段失败: {exception.Message}");
+            }
+        }
         // 周室：诸侯先入宗法分封的周室，再把阶段推到战国(诸侯脱离、自行其是)，七国称王
         foreach (PlannedPolity royal in byId.Values.Where(polity => polity.data.zhou == "warring" && polity.empire != null))
         {
@@ -3146,6 +3171,19 @@ public static class WorldMapScenario
             if (polity.empire != null) VirtualGenealogySystem.EnsureYoungRulerHouse(polity.founder);
             // 剧本点名的雄主(用户 2026-11-08 "清怎么没有开国雄主特质")：中途开局的今上不算开国(见 WorldMapHistory.NotFounder)，
             // 皇太极这样的照样给开国雄主
+            // 剧本写了资质的君主(暴君、昏君、明君……)：给对应的资质特质，别的资质特质去掉
+            string quality = polity.data?.quality switch
+            {
+                "wise" => RulerQualitySystem.Wise, "weak" => RulerQualitySystem.Weak, "fatuous" => RulerQualitySystem.Fatuous,
+                "dissolute" => RulerQualitySystem.Dissolute, "tyrant" => RulerQualitySystem.Tyrant, _ => null
+            };
+            if (quality != null)
+            {
+                foreach (string other in new[] { RulerQualitySystem.Wise, RulerQualitySystem.Weak, RulerQualitySystem.Fatuous,
+                             RulerQualitySystem.Dissolute, RulerQualitySystem.Tyrant })
+                    if (other != quality && polity.founder.hasTrait(other)) polity.founder.removeTrait(other);
+                if (!polity.founder.hasTrait(quality)) polity.founder.addTrait(quality);
+            }
             if (polity.data?.hero == true && polity.empire != null && !polity.founder.hasTrait(RulerTraitSystem.Founder))
             {
                 polity.founder.addTrait(RulerTraitSystem.Founder);
