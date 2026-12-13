@@ -11,7 +11,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // Puppet：割地立傀儡(近代割他国本土，城交给战胜国这一片的傀儡政府，见 OccupationPuppetSystem)；追加在末尾
 // Protectorate 立为保护国、Lease 租借某城、Mandate 移交殖民地(委任统治，city_id 记那块殖民地的首府)：属地条款，见 ColonySystem
-public enum PeaceTermKind { City, Indemnity, Tribute, Vassal, Install, Trade, Convert, Puppet, Protectorate, Lease, Mandate }
+// Renounce 弃权：若干年内不再向对方主张宣称(见 ClaimRenunciation)
+public enum PeaceTermKind { City, Indemnity, Tribute, Vassal, Install, Trade, Convert, Puppet, Protectorate, Lease, Mandate, Renounce }
 
 // 和约里的一项：谁出(by_attacker = 攻方出)、出什么
 public sealed class PeaceTerm
@@ -302,6 +303,9 @@ public static class PeaceTable
                 Give(PeaceTermKind.Trade);
                 break;
         }
+        // 为收复、继承而战的，拿到所求就放弃余下的宣称(让地换弃权；谈不拢时撮合可以撤掉它)
+        if (goal is WarGoal.收复 or WarGoal.继承 && deal.terms.Count > 0)
+            deal.terms.Add(new PeaceTerm { kind = PeaceTermKind.Renounce, by_attacker = true });
         Prune(war, deal);
         // 目标落不到台子上(赔款、目标城已经不在对方手里、条件不成立)：退为赔款
         if (deal.terms.Count == 0)
@@ -360,6 +364,8 @@ public static class PeaceTable
         Add(new PeaceTerm { kind = PeaceTermKind.Install, by_attacker = byAttacker });
         Add(new PeaceTerm { kind = PeaceTermKind.Trade, by_attacker = byAttacker });
         Add(new PeaceTerm { kind = PeaceTermKind.Convert, by_attacker = byAttacker });
+        // 让地换弃权：只有手里有宣称的西方之国列这一项
+        if (ClaimRenunciation.HasAny(giver, receiver)) Add(new PeaceTerm { kind = PeaceTermKind.Renounce, by_attacker = byAttacker });
         return list;
 
         void Add(PeaceTerm term) => list.Add((term, Unavailable(war, term)));
@@ -440,6 +446,8 @@ public static class PeaceTable
                     : TradeRouteSystem.TreatyPartner(giver) == receiver ? "peace_reason_trading" : null;
             case PeaceTermKind.Convert:
                 return WarGoalSystem.Convertible(receiver, giver) ? null : "peace_reason_same_faith";
+            case PeaceTermKind.Renounce:
+                return ClaimRenunciation.HasAny(giver, receiver) ? null : "peace_reason_no_claim";
         }
         return null;
     }
@@ -507,6 +515,8 @@ public static class PeaceTable
                 return (int)Math.Round(realm * PeaceTermRules.ConvertShare);
             case PeaceTermKind.Trade:
                 return Math.Max(5, (int)Math.Round(realm * PeaceTermRules.TradeShare));
+            case PeaceTermKind.Renounce:
+                return ClaimRenunciation.Value(giver, Receiver(war, term));
         }
         return 0;
     }
@@ -821,6 +831,9 @@ public static class PeaceTable
                     case PeaceTermKind.Convert:
                         WarGoalSystem.Convert(giver, receiver);
                         break;
+                    case PeaceTermKind.Renounce:
+                        ClaimRenunciation.Impose(giver, receiver);
+                        break;
                 }
             }
             catch (Exception exception)
@@ -919,6 +932,8 @@ public static class PeaceTable
                 return (LM.Get("peace_term_trade"), null, null);
             case PeaceTermKind.Convert:
                 return (string.Format(LM.Get("peace_term_convert"), receiver?.religion?.name ?? ""), null, null);
+            case PeaceTermKind.Renounce:
+                return (string.Format(LM.Get("peace_term_renounce"), receiver?.GetKingdomName() ?? "", ClaimRenunciation.Years), null, null);
         }
         return ("—", null, null);
     }
@@ -929,7 +944,7 @@ public static class PeaceTable
         PeaceTermKind.City or PeaceTermKind.Puppet or PeaceTermKind.Lease => 1,
         PeaceTermKind.Protectorate or PeaceTermKind.Mandate => 3,
         PeaceTermKind.Indemnity or PeaceTermKind.Tribute => 2,
-        PeaceTermKind.Vassal or PeaceTermKind.Install => 3,
+        PeaceTermKind.Vassal or PeaceTermKind.Install or PeaceTermKind.Renounce => 3,
         _ => 4
     };
 

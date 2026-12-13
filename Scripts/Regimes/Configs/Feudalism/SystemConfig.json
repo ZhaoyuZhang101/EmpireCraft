@@ -119,6 +119,20 @@
           "condition": ["empire_center:false", "holy_city:true", "religion_level:>=|3", "papal_rule:true"],
           "city_type": "Feudalism_religion_district"
         },
+        // 骑士团国(大团长由团中推举)，见 PapacySystem.OrderStates
+        "Feudalism_order_state": {
+          "pre": "",
+          "type": 10,
+          "description": "",
+          "powers": [],
+          "merit": -1,
+          "honorary": -1,
+          "select_from_local": false,
+          "leader_select_method": "Default",
+          "require_traits": [],
+          "condition": ["empire_center:false", "knight_order:true"],
+          "city_type": "Feudalism_city"
+        },
         // 帝国自由城市(市长)、教会诸侯(主教领，大主教)：帝国的特殊成员，紧接教宗国判定(见 HolyRomanSystem.Members)
         "Feudalism_free_city": {
           "pre": "",
@@ -223,7 +237,7 @@
           "select_from_local": false,
           "leader_select_method": "Default",
           "require_traits": [],
-          "condition": ["is_border:true", "empire_center:false"],
+          "condition": ["march_border:true", "empire_center:false"],
           "city_type": "Feudalism_city"
         },
         "Feudalism_county": {

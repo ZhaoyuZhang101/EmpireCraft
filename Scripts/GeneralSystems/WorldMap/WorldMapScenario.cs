@@ -3563,6 +3563,19 @@ public static class WorldMapScenario
         var realms = _polities.Where(polity => polity.data != null && polity.kingdom != null)
             .GroupBy(polity => polity.data.id).ToDictionary(group => group.Key, group => group.First().kingdom);
         var relations = _era?.relations?.ToList() ?? new List<WorldMapRelation>();
+        // 教廷所在立为教宗国，骑士团与骑士团国各就各位(宗教立好之后，见 PapacySystem.OrderStates)
+        _afterLoad.Add(("教宗国", PapacySystem.SeatPapalStates));
+        foreach (PlannedPolity polity in _polities.Where(polity => polity.data != null && polity.kingdom != null &&
+                                                                   (polity.data.knights || polity.data.orders?.Count > 0)))
+        {
+            PlannedPolity seat = polity;
+            List<string> hosted = polity.data.orders ?? new List<string>();
+            _afterLoad.Add(($"{seat.name} 骑士团", () =>
+            {
+                if (seat.data.knights) PapacySystem.SeatScenarioOrder(seat.kingdom, seat.data.Name, own: true);
+                foreach (string order in hosted) PapacySystem.SeatScenarioOrder(seat.kingdom, WorldMapData.PickParts(order), own: false);
+            }));
+        }
         if (relations.Count > 0) _afterLoad.Add(("开局外交", () => ApplyRelations(relations, realms)));
         _afterLoad.Add(("开局国库", SeedTreasuries));
         // 商品市场当场结算一轮：市场图层、外交界面的市场页一进世界就有数

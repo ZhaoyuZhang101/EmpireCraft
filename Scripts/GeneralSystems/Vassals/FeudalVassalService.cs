@@ -92,6 +92,8 @@ public static class FeudalVassalService
             IsInChain(lord, subject) || SubjectChain.Under(lord, subject)) return false;
         // 神力放出的保护期内原宗主收不得(见 MembershipCooldown)；这里是挑对象，不记日志
         if (MembershipCooldown.BlocksVassal(subject, lord, log: false)) return false;
+        // 闹翻走了的，二十年内不再和平归附旧主(见 VassalLoyalty)
+        if (VassalLoyalty.Estranged(lord, subject)) return false;
         return UsesFeudalVassals(lord) && !TooFar(lord, subject);
     }
 
@@ -193,6 +195,7 @@ public static class FeudalVassalService
         data.feudal_last_control_timestamp = -1d;
         data.feudal_vassal_since = World.world.getCurWorldTime();
         data.feudal_annex_failed_at = -1d;
+        VassalLoyalty.Reset(subject);
         if (subject.hasAlliance() && lord.hasAlliance() && subject.getAlliance() == lord.getAlliance())
             subject.getAlliance().leave(subject);
         VassalColorService.Apply(subject, lord);
@@ -399,6 +402,7 @@ public static class FeudalVassalService
         {
             data.feudal_annex_failed_at = World.world.getCurWorldTime();
             data.feudal_vassal_progress = 0;
+            VassalLoyalty.OnAnnexAttempt(lord, subject, false);
             string failed = string.Format(LM.Get("feudal_annex_failed_history"), lord.GetKingdomName(), subject.GetKingdomName());
             TranslateHelper.LogEventMessage(failed, lord);
             if (UnityEngine.Random.value < 0.35f)
@@ -409,6 +413,7 @@ public static class FeudalVassalService
             return false;
         }
         string subjectName = subject.GetKingdomName();
+        VassalLoyalty.OnAnnexAttempt(lord, subject, true);
         // 宗主能容纳多个法理与城市(集权君主、共和、现代)：附庸真正并入，城市与法理归宗主；否则由宗主兼领(共主)
         if (IsPostMonarchy(lord) || HasDirectAdministration(lord))
         {
@@ -618,6 +623,8 @@ public static class FeudalVassalService
             if (lord == null || lord.isRekt() ||
                 AncientWarfareCompatibility.Owns(subject) || AncientWarfareCompatibility.Owns(lord)) continue;
             long tribute = YearlyTribute(subject);
+            // 离心的少交乃至不交，立了特许约的减半(见 VassalLoyalty)
+            tribute = (long)(tribute * VassalLoyalty.TributeFactor(subject));
             if (TreasurySystem.Enabled(subject))
                 tribute = Math.Min(tribute, Math.Max(0L, subject.GetTreasuryBalance()));
             if (tribute <= 0L) continue;
@@ -627,6 +634,10 @@ public static class FeudalVassalService
             FiscalDiagnostics.Count("封建贡赋");
         }
         ReleaseDistantVassals();
+        // 西方封建：王权与城主私兵、附庸离心、俘君赎金(见 RoyalPower、VassalLoyalty、RoyalCaptivity)
+        RoyalPower.Yearly();
+        VassalLoyalty.Yearly();
+        RoyalCaptivity.Yearly();
     }
 
     // 鞭长莫及的封建附庸每年结算时当场脱离(见 TooFar)；神力强制附庸的保护期内不走
@@ -670,6 +681,10 @@ public static class FeudalVassalService
             Date.getYearsSince(since) < RebellionRules.LocalGraceYears) return false;
         // 开国气象(统一战争期间、统一后三十年)附庸不独立(见 UnificationSystem)
         if (lord != null && UnificationSystem.InGrace(lord)) return false;
+        // 行封建制的宗主：看离心，算国力只算宗主本国与忠心的附庸，离心的几家一起算(见 VassalLoyalty)
+        if (VassalLoyalty.Governs(lord))
+            return subject.HasRulerPerson() && !subject.getWars().Any(war => war != null && !war.hasEnded()) &&
+                   VassalLoyalty.RipeForWar(subject, lord);
         return lord != null && subject.HasRulerPerson() &&
                !subject.getWars().Any(war => war != null && !war.hasEnded()) &&
                GetWarPower(subject, false) > GetWarPower(lord, false, subject);
@@ -678,11 +693,7 @@ public static class FeudalVassalService
     public static bool StartIndependenceWar(Kingdom subject)
     {
         if (!CanSeekIndependence(subject)) return false;
-        Kingdom lord = GetOverlord(subject);
-        War war = World.world.diplomacy.startWar(subject, lord, WarTypeLibrary.normal);
-        if (war == null) return false;
-        war.SetEmpireWarType(EmpireWarType.附庸独立);
-        return true;
+        return VassalLoyalty.Rise(subject, GetOverlord(subject)) != null;
     }
 
     public static void ResolveIndependenceWar(War war, WarWinner winner)
@@ -734,6 +745,8 @@ public static class FeudalVassalService
             foreach (Kingdom follower in followers)
             {
                 if (follower == null || follower.isRekt() || opposite.Contains(follower)) continue;
+                // 离心的附庸不应征(见 VassalLoyalty.SitsOut)
+                if (!side.Contains(follower) && VassalLoyalty.SitsOut(war, current, follower, attackers)) continue;
                 if (!side.Contains(follower))
                 {
                     if (attackers) war.joinAttackers(follower);

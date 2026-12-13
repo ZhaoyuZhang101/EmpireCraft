@@ -84,6 +84,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         if (TransmigrantSystem.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         // 教宗国：教宗出缺由枢机推举或世俗强立，不传子孙(见 PapalElection)
         if (PapalElection.TryHandleVacancy(pKingdom)) return BehResult.Continue;
+        // 骑士团国：大团长由团中推举(见 PapacySystem.OrderStates)
+        if (PapacySystem.TryElectGrandMaster(pKingdom)) return BehResult.Continue;
         if (ConstitutionalSuccessionSystem.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         // 共主联盟：城邦跟随盟主新君、封建共主的王国按长幼分给子女
         if (PersonalUnionService.TryHandleVacancy(pKingdom))

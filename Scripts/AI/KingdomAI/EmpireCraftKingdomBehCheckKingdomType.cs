@@ -36,7 +36,9 @@ public enum ConditionType
     holy_city,
     papal_rule,
     None,
-    zhili // 内阁阶段归储君的第二直隶(见 MultiCapitalSystem.Zhili)
+    zhili, // 内阁阶段归储君的第二直隶(见 MultiCapitalSystem.Zhili)
+    march_border, // 替主君守着异文化、异教之国的边(见 WesternMarch)
+    knight_order // 骑士团立的国(见 PapacySystem.OrderStates)
 }
 public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
 {
@@ -185,6 +187,12 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                     if (actual != expect) return false;
                     break;
                 }
+                case ConditionType.march_border:
+                {
+                    var expect = val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    if (WesternMarch.Is(kingdom) != expect) return false;
+                    break;
+                }
                 case ConditionType.culture_mismatch:
                 {
                     // 都护府/羁縻州判定用：这个 administration 实际统治的文化（主流文化）
@@ -243,6 +251,11 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                     // 握有本国所奉宗教的圣地(教宗国只认圣城之主，地方教会的不算，见 Feudalism 配置与 PapacySystem.HoldsHolyCity)
                     var expect = val.Equals("true", StringComparison.OrdinalIgnoreCase);
                     if (PapacySystem.HoldsHolyCity(kingdom) != expect) return false;
+                    break;
+                }
+                case ConditionType.knight_order:
+                {
+                    if (PapacySystem.IsOrderState(kingdom) != val.Equals("true", StringComparison.OrdinalIgnoreCase)) return false;
                     break;
                 }
                 case ConditionType.papal_rule:

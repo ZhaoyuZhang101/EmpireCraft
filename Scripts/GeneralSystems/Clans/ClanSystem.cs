@@ -160,6 +160,11 @@ public class SpecificClan
     public bool ShouldSerializegentry_local() => gentry_local;
     // 同源各支都没人做官是从哪年起的(-1 = 有人做官)
     public double gentry_idle_since { get; set; } = -1d;
+    // 西方贵族的爵级与丢了封地的时间(见 GentrySystem.Nobility、NobilityRules)
+    public int noble_title { get; set; }
+    public bool ShouldSerializenoble_title() => noble_title > 0;
+    public double noble_lost_at { get; set; } = -1d;
+    public bool ShouldSerializenoble_lost_at() => noble_lost_at >= 0d;
     public bool ShouldSerializegentry_idle_since() => gentry_idle_since >= 0d;
     // 按哪一版条件列的世家(0 = 旧档，读进来后重新过一遍)
     public int gentry_revision { get; set; }

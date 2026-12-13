@@ -90,7 +90,9 @@ namespace EmpireCraft.Scripts.HelperFunc
             string word = StateWords.FirstOrDefault(item => trimmed.EndsWith(item, StringComparison.Ordinal));
             if (word == null)
             {
-                if (trimmed.EndsWith(tail, StringComparison.Ordinal)) suffix = "";
+                // "某某骑士团"不再补"骑士团国"
+                string body = tail.TrimEnd('国', '國');
+                if (trimmed.EndsWith(tail, StringComparison.Ordinal) || body.Length > 1 && trimmed.EndsWith(body, StringComparison.Ordinal)) suffix = "";
                 return;
             }
             if (tail == word || tail == "国" || tail == "國" || word.EndsWith(tail, StringComparison.Ordinal))

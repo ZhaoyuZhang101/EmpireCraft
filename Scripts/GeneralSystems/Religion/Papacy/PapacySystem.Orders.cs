@@ -18,11 +18,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 成立：圣战告捷后有一半可能成立(每个宗教最多 3 个)，驻在号召国；名号按游戏里的地名取(某某圣殿骑士团、某某医院骑士团、某某骑士团)；
 //   · 大团长：驻在国里兵略最好的成年人(不是君主)，死了另选；
 //   · 团库：同教国家每年捐献(政教合一捐年度经常收入的 1%，国教限制 0.5%)，养军花销从团库出；
-//   · 军：团库够养几支就养几支(最多 3 支，每支 2 万人)，驻在国都；攻防按 1.4 倍计、缺粮断供只受一半损耗，
+//   · 军：团库够养几支就养几支(最多 3 支，兵额按本教人口算、每支至多 2 万人)，驻在国都；攻防按 1.4 倍计、缺粮断供只受一半损耗，
 //     不随驻在国动员复员(见 CorpsSystem)；驻在国有圣战时响应概率 +40%；
 //   · 镇压：驻在国欠着国债、团库超过它两年经常收入，而教权不到 40 或教廷落在世俗强国手里，每年三成可能被镇压——
 //     团库充公、在该国的军就地解散；教权不到 30 或教廷之囚时骑士团就此解散，否则迁到教廷另起炉灶；
-//   · 骑士团国：在圣战中收复圣地而当时没有教廷，骑士团就在圣地立国，大团长为君(原型条顿骑士团)。
+//   · 骑士团国：在圣战中收复圣地而当时没有教廷，骑士团就在圣地立国，大团长为君(原型条顿骑士团)。君位推举、类别见 OrderStates。
 public static partial class PapacySystem
 {
     private const int MaxOrders = 3;
@@ -84,6 +84,13 @@ public static partial class PapacySystem
         }
         // 记进族谱(没有宗族的先立一族)：并回人口后照样认得是他，不算出缺(见 GrandMasterPerson)
         best?.CheckSpecificClan(false);
+        // 纯净地图上没有小人可挑：从本教同文化的城里记一位入谱
+        if (best == null && RoleRecruit.Active && host.capital?.data != null && RecruitBrother(host) is { Identity: not null } recruit)
+        {
+            SeatGrandMaster(order, recruit);
+            recruit.Identity.RecordPersonalHistory(string.Format(LM.Get("knight_order_master_history"), order.name));
+            return;
+        }
         order.grand_master_id = best?.id ?? -1L;
         order.grand_master_identity = best?.GetPersonalIdentity()?.id ?? -1L;
         best?.RecordPersonalHistory(string.Format(LM.Get("knight_order_master_history"), order.name));
@@ -93,6 +100,8 @@ public static partial class PapacySystem
     // 要他在圣地立国为君时才落成(见 TryFoundOrderState)。故去的、"悬空"的算出缺
     public static PersonView GrandMasterPerson(KnightOrderData order)
     {
+        // 骑士团国的国君就是大团长
+        if (OrderState(order)?.RulerPerson() is { Exists: true } ruler) return ruler;
         if (order == null || order.grand_master_id < 0 && order.grand_master_identity <= 0) return default;
         // 族谱判不在世时再看记着的编号上的实体(见 Empire.LivingPerson)
         PersonView person = Empire.LivingPerson(order.grand_master_id, order.grand_master_identity);
@@ -148,6 +157,7 @@ public static partial class PapacySystem
     private static void UpdateOrder(Religion religion, KnightOrderData order)
     {
         if (SecularizeOrderState(order)) return;
+        CheckOrderState(religion, order);
         Kingdom host = Host(order);
         if (host == null || host.religion != religion)
         {
@@ -162,7 +172,7 @@ public static partial class PapacySystem
         }
         // 大团长按人认：并回人口的照样在任；故去了、不在驻在国了才另选
         PersonView master = GrandMasterPerson(order);
-        if (!master.Exists || master.Kingdom != host) PickGrandMaster(order, host);
+        if (OrderState(order) == null && (!master.Exists || master.Kingdom != host)) PickGrandMaster(order, host);
         // 捐献
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
@@ -191,14 +201,23 @@ public static partial class PapacySystem
             corps.RemoveAt(corps.Count - 1);
             order.treasury = 0;
         }
-        long perCorps = (long)Math.Max(1d, CityStabilityRules.CorpsAnnual(OrderCorpsPeople, false) * 2d);
+        float people = OrderPeople(religion);
+        long perCorps = (long)Math.Max(1d, CityStabilityRules.CorpsAnnual(people, false) * 2d);
         int affordable = (int)Mathf.Clamp(order.treasury / perCorps, 0, MaxOrderCorps);
         City seat = host.capital;
         if (seat != null)
             for (int i = corps.Count; i < affordable; i++)
-                if (CorpsSystem.RaiseOrderCorps(host, seat, OrderCorpsPeople, order.id) is CorpsData raised) corps.Add(raised);
+            {
+                Volunteers(religion, seat, people);
+                if (CorpsSystem.RaiseOrderCorps(host, seat, people, order.id) is CorpsData raised) corps.Add(raised);
+            }
         foreach (CorpsData item in corps)
-            if (item.strength < OrderCorpsPeople) CorpsSystem.ReinforceOrderCorps(host, item, (OrderCorpsPeople - item.strength) * 0.5f);
+            if (item.strength < people)
+            {
+                float lack = (people - item.strength) * 0.5f;
+                Volunteers(religion, seat, lack);
+                CorpsSystem.ReinforceOrderCorps(host, item, lack);
+            }
         TrySuppress(religion, order, host);
     }
 
@@ -257,10 +276,8 @@ public static partial class PapacySystem
         order.grand_master_id = seated.Exists && seated.Identity != null && seated.Identity == person.Identity ? seated.Id : person.Id;
 
         holy.setReligion(religion);
-        state.data.name = order.name;
-        order.state_kingdom_id = state.id;
         foreach (CorpsData item in OrderCorps(order)) CorpsSystem.Disband(former, item);
-        order.host_kingdom_id = state.id;
+        Proclaim(order, state);
         TranslateHelper.LogEventMessage(string.Format(LM.Get("knight_order_state_history"), order.name, holy.GetCityName()), state);
         RecordReligion(former, string.Format(LM.Get("knight_order_state_history"), order.name, holy.GetCityName()));
         return true;

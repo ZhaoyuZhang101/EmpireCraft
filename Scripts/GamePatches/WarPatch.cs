@@ -316,6 +316,11 @@ public class WarPatch: GamePatch
             RememberDefeatedWarHouses(pWar, pWinner);
             RecordWarEnded(pWar, pWinner);
             WarChronicle.Ended(pWar, pWinner);
+            // 西方封建：附庸起兵的结局、宗主胜败与王权、俘君、弃权之约作废
+            ClaimRenunciation.OnWarEnded(pWar);
+            VassalLoyalty.OnWarEnded(pWar, pWinner);
+            RoyalPower.OnWarEnded(pWar, pWinner);
+            RoyalCaptivity.OnWarEnded(pWar, pWinner);
             // 按开战目标结算和约(赔款、割地、吞并，见 WarGoalSystem)
             EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Settle(pWar, pWinner);
             // 凯旋受赏：胜方统帅记功，十万之师的赐爵、册为名将(见 WarCommandSystem.OnWarEnded)

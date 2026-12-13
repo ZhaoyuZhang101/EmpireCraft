@@ -737,6 +737,24 @@ public static class KingdomExtension
         public double feudal_vassal_since = -1d;
         public double feudal_annex_failed_at = -1d;
         public double feudal_last_control_timestamp = -1d;
+        // 附庸离心(见 VassalLoyalty)：离心 0–100；宗主立特许约的时间；上回行礼时的宗主之君、本国之君(族谱身份)；
+        // 最近脱离的宗主与时间；改投而来的原是谁家的附庸
+        public float vassal_grudge;
+        public double vassal_charter_at = -1d;
+        public long vassal_homage_lord = -1L, vassal_homage_self = -1L;
+        public long vassal_left_lord = -1L;
+        public double vassal_left_at = -1d;
+        public long vassal_switched_from = -1L;
+        // 封建王国的王权 0–100(见 RoyalPower；-1 = 没算过)、上回有大领主自成一国的时间
+        public float royal_power = -1f;
+        public double royal_split_at = -1d;
+        // 弃权之约(对方国 id → 到期时间，见 ClaimRenunciation)
+        public Dictionary<long, double> renounced_claims;
+        // 君主被俘(见 RoyalCaptivity)：在哪国手里、是哪位君主(族谱身份)、何时被俘、赎金应付与已付
+        public long captive_holder = -1L;
+        public long captive_ruler = -1L;
+        public double captive_since = -1d;
+        public long ransom_due, ransom_paid;
         // 土地制度属于政权本身，不依赖其是否加入或建立帝国。
         public bool private_land_market_open = false;
         public bool fugitive_household_law_enacted = false;

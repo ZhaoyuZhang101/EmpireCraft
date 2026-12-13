@@ -12,6 +12,7 @@ Feudalism_intendancy,辖区,Bailiwick,轄區
 Feudalism_diocese,教区,Diocese,教區
 Feudalism_free_city,自由市,Free City,自由市
 Feudalism_prince_bishopric,主教领,Prince-Bishopric,主教領
+Feudalism_order_state,骑士团国,Order State,騎士團國
 
 Feudalism_officiallevel_0,皇帝,Emperor,皇帝
 Feudalism_officiallevel_1,教皇,Pope,教皇
@@ -23,6 +24,7 @@ Feudalism_officiallevel_5,公爵,Duke,公爵
 Feudalism_officiallevel_6,边疆伯爵,Margrave,邊疆伯爵
 Feudalism_officiallevel_7,伯爵,Count,伯爵
 Feudalism_officiallevel_8,市长,Mayor,市長
+Feudalism_officiallevel_10,大团长,Grand Master,大團長
 
 Feudalism_officiallevel_13,皇后,Empress,皇后
 

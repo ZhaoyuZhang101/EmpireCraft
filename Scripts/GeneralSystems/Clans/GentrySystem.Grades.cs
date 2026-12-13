@@ -29,6 +29,10 @@ public static partial class GentrySystem
     {
         public readonly Dictionary<long, int> cities = new();
         public bool office;
+        // 族中有人统领一军
+        public bool arms;
+        // 族中最高的爵级(见 GentrySystem.Nobility)
+        public int title;
     }
 
     private static readonly Dictionary<long, HouseFacts> Facts = new();
@@ -97,6 +101,8 @@ public static partial class GentrySystem
             PersonView view = PersonView.Of(person);
             long city = view.City?.data?.id ?? -1L;
             if (city > 0) facts.cities[city] = facts.cities.TryGetValue(city, out int count) ? count + 1 : 1;
+            facts.title = Mathf.Max(facts.title, TitleOf(view));
+            facts.arms |= CorpsSystem.IsGeneral(view);
             if (!facts.office) facts.office = !string.IsNullOrEmpty(person.officeName) || Serving(person) || view.IsKing;
         }
         return facts;
@@ -150,6 +156,10 @@ public static partial class GentrySystem
         foreach (KeyValuePair<long, List<SpecificClan>> house in houses)
         {
             List<SpecificClan> landed = house.Value.Where(IsLanded).ToList();
+            // 西方贵族各支按各自的爵位算(见 GentrySystem.Nobility)，不参加同源合算
+            List<SpecificClan> nobles = landed.Where(IsNobility).ToList();
+            RankNobles(nobles);
+            landed.RemoveAll(nobles.Contains);
             if (landed.Count == 0) continue;
             bool office = false;
             var cities = new Dictionary<long, int>();
@@ -181,7 +191,7 @@ public static partial class GentrySystem
                 else if (clan.gentry) Demote(clan, quiet: old || great);
                 clan.gentry_revision = HouseRevision;
             }
-            foreach (SpecificClan branch in house.Value.Where(clan => clan != main)) MoveHouse(branch, main);
+            foreach (SpecificClan branch in house.Value.Where(clan => clan != main && !nobles.Contains(clan))) MoveHouse(branch, main);
         }
     }
 
@@ -203,7 +213,7 @@ public static partial class GentrySystem
         clan.gentry_local = true;
         if (quiet) return;
         Implicate(clan);
-        string text = IdleYears(clan) >= GentryHouseRules.IdleGrace
+        string text = IsNobility(clan) ? string.Format(LM.Get(clan.noble_title == NobilityRules.Knight ? "noble_sunk_knight_history" : "noble_sunk_history"), JunWang(clan)) : IdleYears(clan) >= GentryHouseRules.IdleGrace
             ? string.Format(Term("gentry_to_local_history", clan), JunWang(clan))
             : string.Format(LM.Get("gentry_to_local_weak"), JunWang(clan), Term("gentry_word_local", clan));
         Record(Seat(clan), text);

@@ -559,6 +559,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             PeaceTermKind.Vassal => Icon("iconCrown"),
             PeaceTermKind.Install => Icon("iconKings", "iconCrown"),
             PeaceTermKind.Trade => Icon("iconMoneyFlow", "iconDiplomacy"),
+            PeaceTermKind.Renounce => Icon("iconDiplomacy", "iconCrown"),
             _ => Icon("iconReligion")
         };
 

@@ -199,6 +199,8 @@ public static class WesternRealm
             if (city?.data == null || city.isRekt()) continue;
             Kingdom owner = city.kingdom;
             if (owner != null && FrontSystem.Realm(owner) == realm) continue;
+            // 立约弃了权的年限内一概不算(见 ClaimRenunciation)
+            if (ClaimRenunciation.Binds(claimant, owner)) continue;
             // 宣称账本：手添的算，手否的连血亲、旧领地都不算(见 TitleClaims)
             KingdomTitle title = city.GetTitle();
             if (title != null && !title.isRekt())

@@ -97,6 +97,12 @@ public static class CityExtension
         public double county_owner_since = -1d;
         public double county_lord_lost = -1d;
         public string county_owner_name = "";
+        // 伯爵领城主的私兵占比(0–0.6，见 RoyalPower)；被哪座城的领主夺了去；正跟哪座城私战、是不是挑起的、何时起(见 FiefFeud)
+        public float fief_private;
+        public long fief_over = -1L;
+        public long fief_feud = -1L;
+        public bool fief_feud_lead;
+        public double fief_feud_at = -1d;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空

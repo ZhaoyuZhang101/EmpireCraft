@@ -481,6 +481,8 @@ public static class RoyalMarriageSystem
 
     public static bool HasClaim(Kingdom claimant, Kingdom target)
     {
+        // 立约弃了权的年限内不算(见 ClaimRenunciation)
+        if (ClaimRenunciation.Binds(claimant, target)) return false;
         // 两国之君按人认(血缘只看族谱，用不着实体)
         PersonView a = claimant.RulerPerson(), b = target.RulerPerson();
         if (!a.Exists || !b.Exists || a.Id == b.Id) return false;

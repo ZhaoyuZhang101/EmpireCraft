@@ -391,7 +391,9 @@ public static class CityPopulationSystem
     // 军团与实体征召共用的有效兵源；手动组军也不能绕过役籍、宗教和水土限制。
     public static float LevyBackground(City city) => city?.data == null || city.isRekt() ? 0f
         : Mathf.Max(0f, GetBackgroundTotal(city) - SlaverySystem.Unfree(city)) *
-          ReligiousTension.LevyFactor(city) * AdministrativeControlSystem.Yield(city) * ShuiTuSystem.LevyFactor(city);
+          ReligiousTension.LevyFactor(city) * AdministrativeControlSystem.Yield(city) * ShuiTuSystem.LevyFactor(city) *
+          // 伯爵领城主的私兵国王征不到(见 RoyalPower)
+          RoyalPower.LevyFactor(city);
 
     public static float KingdomLevyBackground(Kingdom kingdom) =>
         kingdom?.cities?.Sum(LevyBackground) ?? 0f;

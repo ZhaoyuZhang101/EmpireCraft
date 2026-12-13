@@ -339,9 +339,11 @@ public partial class SpecificClanWindow : WideScrollWindow<SpecificClanWindow>
         if (!clan.gentry_assessed) return (LM.Get("clan_standing_unassessed"), WideKit.Muted);
         int pedigree = Mathf.RoundToInt(GentrySystem.Pedigree(clan));
         return GentrySystem.IsGentry(clan)
-            ? (string.Format(LM.Get("clan_standing_gentry"), GentrySystem.GradeName(clan), pedigree), WideKit.Orange)
-            : clan.gentry_local ? (string.Format(LM.Get("clan_standing_local"), pedigree), WideKit.Gold)
-            : (string.Format(LM.Get("clan_standing_commoner"), pedigree), WideKit.Soft);
+            ? (string.Format(GentrySystem.Term("clan_standing_gentry", clan), GentrySystem.GradeName(clan), pedigree), WideKit.Orange)
+            : clan.gentry_local ? (clan.noble_title == NobilityRules.Knight
+                ? string.Format(GentrySystem.Term("clan_standing_gentry", clan), GentrySystem.GradeName(clan), pedigree)
+                : string.Format(GentrySystem.Term("clan_standing_local", clan), pedigree), WideKit.Gold)
+            : (string.Format(GentrySystem.Term("clan_standing_commoner", clan), pedigree), WideKit.Soft);
     }
 
     // 在位皇帝的宗室(连同分出去的各支)

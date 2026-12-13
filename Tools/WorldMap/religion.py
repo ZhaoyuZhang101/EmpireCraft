@@ -186,6 +186,7 @@ CITIES = {
     "kashgar": {1190: "islam"},
     "balasagun": {1190: "buddhism"},
     "antioch": {1190: "catholic"}, "acre": {1190: "catholic"}, "tyre": {1190: "catholic"}, "tripoli_lb": {1190: "catholic"},
+    "tortosa": {1190: "catholic"}, "krak": {1190: "catholic"},
     "lisbon": {1190: "catholic"}, "toledo": {1190: "catholic"},
     "trebizond": {1190: "orthodox"},
     "derbent": {750: "islam", 800: "islam", 1190: "islam", 1628: "islam"},

@@ -785,15 +785,28 @@ public static class EmpireCraftNamePlateLibrary
             }
         };
         AssetManager.nameplates_library.map_modes_nameplates[assetWealth.map_mode] = assetWealth;
-        // 封地图层也不画铭牌，只看色块(领主与宣称见悬停提示，见 FiefMap.ShowTooltip)
+        // 封地图层：一城一枚牌子——领主模式写城名与城主，宣称模式写谁还有几年宣称，私兵模式写私兵与私战(见 FiefMap.PlateText)
         NameplateAsset assetFief = new NameplateAsset
         {
             id = "plate_fief",
             path_sprite = "ui/nameplates/nameplate_city",
             map_mode = MetaTypeExtension.Fief,
+            padding_left = 8,
+            padding_right = 8,
+            padding_top = -2,
             action_main = (manager, asset) =>
             {
-                if (IsNameplateReady) TerritoryLabelRenderer.HideAll();
+                if (!IsNameplateReady) return;
+                TerritoryLabelRenderer.HideAll();
+                int mode = EmpireCraftMetaTypeLibrary.fief.getZoneOptionState(), shown = 0;
+                foreach (City city in EmpireCraft.Scripts.Layer.FiefMap.Plates())
+                {
+                    if (!isWithinCamera(city.city_center)) continue;
+                    if (shown++ >= asset.max_nameplate_count) break;
+                    ShowTextForCity(manager.prepareNext(asset, city), city, EmpireCraft.Scripts.Layer.FiefMap.PlateText(city, mode),
+                        EmpireCraft.Scripts.Layer.FiefMap.PlateColor(city, mode), EmpireCraft.Scripts.Layer.FiefMap.PlateIcon(city, mode),
+                        city.getPopulationPeople());
+                }
             }
         };
         AssetManager.nameplates_library.map_modes_nameplates[assetFief.map_mode] = assetFief;

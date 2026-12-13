@@ -30,15 +30,17 @@ public sealed class FiefMapColor : MetaObject<IdeologyMapColorData>
 
 // 封地图层(用户 2026-12-11 "给伯爵领和采邑也做个地图图层"，选"两种模式切换")：只给西方伯爵领、周制采邑着色，郡县的城留空(见 WesternTitles)。
 //   0 领主：按领主之国的颜色，同一领主的连成一片，只描领主交界；
-//   1 宣称：在领主手里绿；被占、旧领主还有宣称橙(剩的年数越少越淡)；领主之国已亡灰；每城单独描边。
-// 悬停显示领主、现主人、宣称，点击打开封地窗口
+//   1 宣称：在领主手里绿；被占、旧领主还有宣称橙(剩的年数越少越淡)；领主之国已亡灰；每城单独描边；
+//   2 私兵：城主截留得越多越红，国王直辖的都城、没有私兵的绿；正在私战的紫；不论私兵的(采邑)灰(见 RoyalPower、FiefFeud)。
+// 每城一枚铭牌(PlateText)；悬停显示领主、现主人、宣称、城主、私兵，点击打开封地窗口
 public static class FiefMap
 {
     public const string TooltipType = "empirecraft_city_fief";
-    public const int LordMode = 0, ClaimMode = 1;
+    public const int LordMode = 0, ClaimMode = 1, PrivateMode = 2;
 
-    // 在领主手里、宣称还多、宣称过半、宣称将尽、领主已亡
-    private static readonly string[] StateHex = { "#3fb24f", "#e8792a", "#f0a85a", "#f3d29a", "#8a8a8a" };
+    // 在领主手里、宣称还多、宣称过半、宣称将尽、领主已亡；私兵少、私兵半、私兵多、私战中
+    private static readonly string[] StateHex =
+        { "#3fb24f", "#e8792a", "#f0a85a", "#f3d29a", "#8a8a8a", "#d8c34a", "#e08a35", "#c8402f", "#8c4fc0" };
     private static FiefMapColor[] _colors;
 
     private static FiefMapColor ColorOf(int state)
@@ -66,10 +68,20 @@ public static class FiefMap
         return share > 2f / 3f ? 1 : share > 1f / 3f ? 2 : 3;
     }
 
+    private static int PrivateState(City city)
+    {
+        if (!RoyalPower.Applies(city.kingdom)) return 4;
+        if (FiefFeud.Opponent(city) != null) return 8;
+        float share = RoyalPower.PrivateShare(city);
+        return share < 0.05f ? 0 : share < 0.2f ? 5 : share < 0.4f ? 6 : 7;
+    }
+
+    private static int StateOf(City city, int mode) => mode == PrivateMode ? PrivateState(city) : State(city);
+
     private static IMetaObject MetaOf(City city, int mode)
     {
         if (!Shown(city)) return null;
-        if (mode == ClaimMode) return ColorOf(State(city));
+        if (mode != LordMode) return ColorOf(StateOf(city, mode));
         Kingdom lord = WesternTitles.LordOf(city);
         return lord != null ? lord : ColorOf(4);
     }
@@ -77,7 +89,7 @@ public static class FiefMap
     private static long Key(City city, int mode)
     {
         if (!Shown(city)) return long.MinValue;
-        if (mode == ClaimMode) return city.getID();
+        if (mode != LordMode) return city.getID();
         Kingdom lord = WesternTitles.LordOf(city);
         return lord != null ? lord.getID() : -2L - city.getID();
     }
@@ -88,6 +100,75 @@ public static class FiefMap
         if (other == city) return false;
         return Key(other, mode) != Key(city, mode);
     }
+
+    #region 铭牌
+
+    private static readonly List<City> _plates = new();
+    private static readonly Dictionary<(long city, int mode), string> _texts = new();
+    private static float _platesAt = -10f;
+    private const float PlateSeconds = 2f;
+
+    public static void ResetWorldState()
+    {
+        _plates.Clear();
+        _texts.Clear();
+        _platesAt = -10f;
+    }
+
+    // 有封地的城，人多的在前(隔两秒重排一次，文字跟着重写)
+    public static List<City> Plates()
+    {
+        float now = Time.unscaledTime;
+        if (now - _platesAt >= PlateSeconds || now < _platesAt)
+        {
+            ResetWorldState();
+            _platesAt = now;
+            foreach (City city in World.world.cities.list)
+                if (Shown(city)) _plates.Add(city);
+            _plates.Sort((a, b) => b.getPopulationPeople().CompareTo(a.getPopulationPeople()));
+        }
+        _plates.RemoveAll(city => city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.wild);
+        return _plates;
+    }
+
+    public static string PlateText(City city, int mode)
+    {
+        if (_texts.TryGetValue((city.id, mode), out string text)) return text;
+        text = city.GetCityName();
+        if (mode == ClaimMode)
+        {
+            float left = WesternTitles.ClaimYearsLeft(city);
+            if (left >= 0f) text += " " + string.Format(LM.Get("fief_plate_claim"), WesternTitles.LordOf(city).GetKingdomName(), Mathf.CeilToInt(left));
+        }
+        else if (mode == PrivateMode)
+        {
+            if (PrivateText(city) is string troops) text += " " + troops;
+            if (FiefFeud.Opponent(city) is City foe) text += " " + string.Format(LM.Get("fief_plate_feud"), foe.GetCityName());
+            else if (RoyalPower.SeatOf(city) is City seat && seat != city) text += " " + string.Format(LM.Get("fief_plate_over"), seat.GetCityName());
+        }
+        else
+        {
+            PersonView leader = city.LeaderPerson();
+            if (city.kingdom.capital == city) leader = city.kingdom.RulerPerson();
+            if (leader.Exists) text += " " + leader.Name;
+        }
+        return _texts[(city.id, mode)] = text;
+    }
+
+    public static ColorAsset PlateColor(City city, int mode) =>
+        mode == LordMode && WesternTitles.LordOf(city) is Kingdom lord ? lord.getColor() : ColorOf(StateOf(city, mode)).getColor();
+
+    public static Sprite PlateIcon(City city, int mode) => SpriteTextureLoader.getSprite(
+        mode == PrivateMode && FiefFeud.Opponent(city) != null || mode == ClaimMode && WesternTitles.ClaimYearsLeft(city) >= 0f
+            ? "ui/Icons/iconWar" : city.kingdom.capital == city ? "ui/Icons/iconKings" : "ui/icons/godpowers/fief_layer");
+
+    // 私兵：人数与占比；都城归国王自己，不论私兵的国没有
+    public static string PrivateText(City city) =>
+        !RoyalPower.Applies(city?.kingdom) ? null
+        : city == city.kingdom.capital ? LM.Get("fief_royal")
+        : string.Format(LM.Get("fief_private_value"), RoyalPower.PrivateTroops(city), Mathf.RoundToInt(RoyalPower.PrivateShare(city) * 100f));
+
+    #endregion
 
     public static void Configure(MetaTypeAsset asset)
     {
@@ -118,7 +199,7 @@ public static class FiefMap
         asset.tile_get_metaobject = (zone, option) => MetaOf(zone?.city, option);
         asset.tile_get_metaobject_0 = zone => MetaOf(zone?.city, LordMode);
         asset.tile_get_metaobject_1 = zone => MetaOf(zone?.city, ClaimMode);
-        asset.tile_get_metaobject_2 = zone => MetaOf(zone?.city, ClaimMode);
+        asset.tile_get_metaobject_2 = zone => MetaOf(zone?.city, PrivateMode);
         // 原版每帧无条件调用这两个委托，不设会每帧抛空引用
         asset.check_tile_has_meta = (MetaZoneTooltipAction)((zone, meta, option) => Shown(zone?.city));
         asset.check_cursor_tooltip = (zone, meta, option) =>
@@ -163,6 +244,16 @@ public static class FiefMap
                 ? string.Format(LM.Get("fief_tip_claim_value"), lord.GetKingdomName(), Mathf.CeilToInt(left))
                 : LM.Get("fief_no_claim"),
             left >= 0f ? "#E9A85B" : "#65D66E", pPercent: false, pLocalize: false);
+        PersonView leader = city.LeaderPerson();
+        if (leader.Exists) tooltip.addLineText(LM.Get("fief_count"), leader.Name, "#F2EEE2", pPercent: false, pLocalize: false);
+        if (PrivateText(city) is string troops)
+            tooltip.addLineText(LM.Get("fief_private"), troops, StateHex[PrivateState(city)], pPercent: false, pLocalize: false);
+        if (RoyalPower.SeatOf(city) is City seat && seat != city)
+            tooltip.addLineText(LM.Get("fief_over"), seat.GetCityName(), "#FF6666", pPercent: false, pLocalize: false);
+        if (FiefFeud.Opponent(city) is City foe)
+            tooltip.addLineText(LM.Get("fief_feud"), foe.GetCityName(), "#FF6666", pPercent: false, pLocalize: false);
+        (string power, string powerHex) = RoyalPower.Text(city.kingdom);
+        if (power != null) tooltip.addLineText(LM.Get("royal_power"), power, powerHex, pPercent: false, pLocalize: false);
         tooltip.addLineText(LM.Get("fief_layer_click"), "", "#8FA0A8", pPercent: false, pLocalize: false);
     }
 }

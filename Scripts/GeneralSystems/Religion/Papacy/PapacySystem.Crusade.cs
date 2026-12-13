@@ -120,8 +120,10 @@ public static partial class PapacySystem
 
     private static void Declare(Religion religion, Kingdom caller, Kingdom target, int kind)
     {
-        // 远距离不开战：发起国(帝国按全体成员)与目标接壤或隔海相望才发(见 StraitReach.Within)
-        if (!StraitReach.Within(caller, target)) return;
+        // 远距离不开战：领兵的国(帝国按全体成员)与目标接壤或隔海相望才发；教廷够不着就由够得着的同教国领兵(见 CrusadeLeader)
+        Kingdom summoner = caller;
+        caller = CrusadeLeader(religion, summoner, target, out War standing);
+        if (caller == null) return;
         // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
         void Begun(War war)
         {
@@ -134,7 +136,7 @@ public static partial class PapacySystem
             snapshot.crusade_kind = kind;
             City holyLand = CrusadeCity(religion);
             snapshot.crusade_city_id = holyLand?.data?.id ?? -1L;
-            WarGoalSystem.Preset(war, WarGoal.割地);
+            if (standing == null) WarGoalSystem.Preset(war, WarGoal.割地);
             war.data.name = string.Format(LM.Get("crusade_war_name"), data.CrusadeCount, religion.name);
             string goal = kind switch
             {
@@ -143,15 +145,21 @@ public static partial class PapacySystem
                 CrusadeHeretic => LM.Get("crusade_kind_heretic"),
                 _ => LM.Get("crusade_kind_infidel")
             };
-            string caller_name = PopePerson(religion) is { Alive: true } pope && Papacy(religion) == caller
+            string caller_name = PopePerson(religion) is { Alive: true } pope && Papacy(religion) == summoner
                 ? string.Format(LM.Get("crusade_caller_pope"), pope.Name)
-                : caller.GetKingdomName();
+                : summoner.GetKingdomName();
             TranslateHelper.LogEventMessage(string.Format(LM.Get("crusade_called_history"), caller_name, goal,
                 target.GetKingdomName(), religion.name), caller);
             string calledText = string.Format(LM.Get("crusade_called_history"), caller_name, goal, target.GetKingdomName(), religion.name);
             RecordReligion(caller, calledText);
             ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, calledText);
+            LogService.LogInfo($"[EmpireCraft][圣战] {calledText} 领兵 {caller.GetKingdomName()}{(standing != null ? "(原有之战)" : "")}");
             Rally(religion, war, caller, target);
+        }
+        if (standing != null)
+        {
+            Begun(standing);
+            return;
         }
         if (!WarMuster.Declare(caller, target, EmpireWarType.神圣, WarGoal.割地, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
     }
@@ -181,7 +189,8 @@ public static partial class PapacySystem
             chance *= IslamicSchismSystem.RallyFactor(kingdom, religion, caller);
             if (seat != null && kingdom.capital != null)
                 chance -= Vector2.Distance(kingdom.capital.city_center, seat.city_center) / 8f / 20f * 0.05f;
-            if (UnityEngine.Random.value >= chance) continue;
+            // 骑士团国为圣战而立，必定响应
+            if (!IsOrderState(kingdom) && UnityEngine.Random.value >= chance) continue;
             war.joinAttackers(kingdom);
             joined++;
             TranslateHelper.LogEventMessage(string.Format(LM.Get("crusade_join_log"), kingdom.GetKingdomName(),

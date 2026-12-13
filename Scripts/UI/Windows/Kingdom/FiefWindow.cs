@@ -70,6 +70,18 @@ public class FiefWindow : WideScrollWindow<FiefWindow>
         stats.AddRailRow(width, L("fief_claim"), claimLeft >= 0f ? lord.GetKingdomName() : L("fief_no_claim"),
             claimLeft >= 0f ? WideKit.Orange : WideKit.Green, row);
 
+        var count = rail.BeginRailCard();
+        row = 0;
+        PersonView leader = city.LeaderPerson();
+        count.AddRailRow(width, L("fief_count"), leader.Exists ? leader.Name : L("fief_vacant"), WideKit.Value, row++);
+        if (FiefMap.PrivateText(city) is string troops)
+            count.AddRailRow(width, L("fief_private"), troops, RoyalPower.PrivateTroops(city) > 0 ? WideKit.Orange : WideKit.Green, row++);
+        if (RoyalPower.SeatOf(city) is City seat && seat != city)
+            count.AddRailRow(width, L("fief_over"), seat.GetCityName(), WideKit.Red, row++);
+        if (FiefFeud.Opponent(city) is City foe) count.AddRailRow(width, L("fief_feud"), foe.GetCityName(), WideKit.Red, row++);
+        (string power, string powerHex) = RoyalPower.Text(city.kingdom);
+        if (power != null) count.AddRailRow(width, L("royal_power"), power, powerHex, row);
+
         var rules = rail.BeginRailCard();
         rules.AddRailText(L("fief_rules").ColorString(WideKit.Gold), 8, 11f);
         rules.AddRailText(string.Format(L("fief_rules_text"), WesternTitles.LordYears, WesternTitles.ClaimYears).ColorString(WideKit.Soft),

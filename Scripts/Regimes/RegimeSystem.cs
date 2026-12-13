@@ -69,6 +69,7 @@ public enum KingdomType
     Transmigrant_region, // 穿越政体的大区(早期叫特区，见 TransmigrantSystem.IsRegion)；只追加
     OriginFeudalism_centre,
     OriginFeudalism_tribe,
+    Feudalism_order_state, // 骑士团国(见 PapacySystem.OrderStates)；只追加
 }
 
 public enum ArmyOfficialType

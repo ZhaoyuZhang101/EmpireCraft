@@ -345,6 +345,8 @@
     {"id": "tyre", "zh": "推罗", "en": "Tyre", "x": 35.2, "y": 33.27, "r": "palestine", "k": 2, "tw": "推羅"},
     {"id": "acre", "zh": "阿卡", "en": "Acre", "x": 35.07, "y": 32.92, "r": "palestine", "k": 2, "alt": ["-261|阿科|Akko|阿科", "640|托勒密斯|Ptolemais|托勒密斯"], "tw": "阿卡", "share": ["syria"]},
     {"id": "tripoli_lb", "zh": "的黎波里", "en": "Tripoli", "x": 35.84, "y": 34.44, "r": "palestine", "k": 3, "tw": "的黎波裏"},
+    {"id": "tortosa", "zh": "托尔托萨", "en": "Tortosa", "x": 35.88, "y": 34.89, "r": "palestine", "k": 3, "from": 1150, "to": 1230, "tw": "托爾托薩"},
+    {"id": "krak", "zh": "骑士堡", "en": "Krak des Chevaliers", "x": 36.29, "y": 34.76, "r": "palestine", "k": 3, "from": 1150, "to": 1230, "tw": "騎士堡"},
     {"id": "cyprus", "zh": "尼科西亚", "en": "Nicosia", "x": 33.36, "y": 35.17, "r": "cyprus", "k": 2, "alt": ["1000|萨拉米斯|Salamis|薩拉米斯"], "tw": "尼科西亞"},
     {"id": "artaxata", "zh": "埃里温", "en": "Erivan", "x": 44.57, "y": 39.97, "r": "armenia", "k": 1, "alt": ["335|阿尔塔沙特|Artaxata|阿爾塔沙特", "1300|德温|Dvin|德溫"], "tw": "埃裏溫"},
     {"id": "ani", "zh": "阿尼", "en": "Ani", "x": 43.57, "y": 40.51, "r": "armenia", "k": 2, "from": 900, "tw": "阿尼", "to": 1350},

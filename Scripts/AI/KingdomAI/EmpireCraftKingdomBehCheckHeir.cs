@@ -27,7 +27,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             return BehResult.Continue;
         // 穿越政权不立储：主席由元老院选(见 TransmigrantSystem.TryHandleVacancy)
         if (EmpireCraft.Scripts.GeneralSystems.TransmigrantSystem.IsTransmigrant(kingdom)) return BehResult.Continue;
-        if (!EmpireCraftKingdomBehCheckKing.NeedSuccession(kingdom))
+        // 教宗国、骑士团国的君位靠推举，不立储
+        if (!EmpireCraftKingdomBehCheckKing.NeedSuccession(kingdom) || PapacySystem.ElectsRuler(kingdom))
         {
             kingdom.RecoverToDefaultHeir();
             return BehResult.Continue;

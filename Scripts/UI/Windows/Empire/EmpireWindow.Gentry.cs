@@ -26,7 +26,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             if (clans.Count == 0)
             {
                 var none = BeginPage(GentrySystem.Term("empire_gentry", _empire));
-                none.AddEmptyCard(MainWidth, "gentry_page_none_title", LM.Get("gentry_page_none_hint"));
+                none.AddEmptyCard(MainWidth, GentrySystem.Term("gentry_page_none_title", _empire), GentrySystem.Term("gentry_page_none_hint", _empire));
                 StartCoroutine(RefreshScrollLayout(resetToTop: true));
                 return;
             }
@@ -35,19 +35,19 @@ namespace EmpireCraft.Scripts.UI.Windows
                                                                       actor.IsOnOffice() && actor.id != _empire.EmperorPerson.Id).ToList();
             int fromGentry = officials.Count(GentrySystem.IsGentry);
             float officialShare = officials.Count == 0 ? 0f : fromGentry / (float)officials.Count;
-            var page = BeginPage(GentrySystem.Term("empire_gentry", _empire), string.Format(LM.Get("gentry_chip_local"), clans.Count, GentrySystem.LocalCount(_empire)));
+            var page = BeginPage(GentrySystem.Term("empire_gentry", _empire), string.Format(GentrySystem.Term("gentry_chip_local", _empire), clans.Count, GentrySystem.LocalCount(_empire)));
             page.AddKpiRow(MainWidth,
-                (LM.Get("gentry_kpi_count"), clans.Count.ToString(), WideKit.Gold),
-                (LM.Get("gentry_kpi_first"), clans.Count(clan => GentrySystem.Grade(clan.gentry_pedigree) == 1).ToString(), WideKit.Orange),
-                (LM.Get("gentry_kpi_officials"), $"{officialShare * 100f:0}%", WideKit.Grade(officialShare * 100f, 60, 30, higherIsBetter: false)),
+                (GentrySystem.Term("gentry_kpi_count", _empire), clans.Count.ToString(), WideKit.Gold),
+                (GentrySystem.Term("gentry_kpi_first", _empire), clans.Count(clan => GentrySystem.Grade(clan.gentry_pedigree) == 1).ToString(), WideKit.Orange),
+                (GentrySystem.Term("gentry_kpi_officials", _empire), $"{officialShare * 100f:0}%", WideKit.Grade(officialShare * 100f, 60, 30, higherIsBetter: false)),
                 (LM.Get("gentry_kpi_kin"), UIHelper.ShortCount(stats.Sum(entry => entry.row.members)), WideKit.Cyan),
                 (LM.Get("gentry_kpi_favor"), FavorLabel(GentrySystem.Favor(_empire)), FavorHex(GentrySystem.Favor(_empire))));
 
             AddGentryCourt(page, _empire);
-            var table = page.BeginCard(MainWidth, "gentry_table_title", WideKit.Gold, clans.Count.ToString(), "TabGentry");
+            var table = page.BeginCard(MainWidth, GentrySystem.Term("gentry_table_title", _empire), WideKit.Gold, clans.Count.ToString(), "TabGentry");
             const float NameWidth = 104f;
             table.AddTableRow(MainWidth, -1, null, LM.Get("gentry_col_name"), NameWidth,
-                (LM.Get("gentry_col_grade"), null), (LM.Get("gentry_col_members"), null), (LM.Get("gentry_col_influence"), null),
+                (GentrySystem.Term("gentry_col_grade", _empire), null), (LM.Get("gentry_col_members"), null), (LM.Get("gentry_col_influence"), null),
                 (LM.Get("gentry_col_office"), null), (LM.Get("gentry_col_land"), null), (LM.Get("gentry_col_wealth"), null),
                 (LM.Get("gentry_col_stance"), null));
             for (int i = 0; i < stats.Count && i < GentryRows; i++)
@@ -71,9 +71,9 @@ namespace EmpireCraft.Scripts.UI.Windows
             AddGentryPeerages(page, clans);
             AddGentryLegs(page, clans);
             AddGentryCauses(page, clans);
-            page.AddTextIntoVertLayout(LM.Get("gentry_rules_hint").ColorString(WideKit.Muted), true, TextAnchor.UpperLeft,
+            page.AddTextIntoVertLayout(GentrySystem.Term("gentry_rules_hint", _empire).ColorString(WideKit.Muted), true, TextAnchor.UpperLeft,
                 new Vector2(MainWidth - 4f, 30f)).UseFixedFontSize(6, HorizontalWrapMode.Wrap);
-            page.AddTextIntoVertLayout(LM.Get("gentry_rules_hint_more").ColorString(WideKit.Muted), true, TextAnchor.UpperLeft,
+            page.AddTextIntoVertLayout(GentrySystem.Term("gentry_rules_hint_more", _empire).ColorString(WideKit.Muted), true, TextAnchor.UpperLeft,
                 new Vector2(MainWidth - 4f, 30f)).UseFixedFontSize(6, HorizontalWrapMode.Wrap);
             // 官·田·商相连、兴衰与天下(见 GentrySystem.Commerce)
             page.AddParagraph(MainWidth, LM.Get("gentry_rules_hint_trade"), 6, WideKit.Muted);

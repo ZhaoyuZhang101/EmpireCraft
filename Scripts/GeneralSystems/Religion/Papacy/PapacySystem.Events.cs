@@ -192,6 +192,7 @@ public static partial class PapacySystem
             return false;
         string name = string.Format(LM.Get("order_duchy_name"), state.capital?.GetCityName() ?? state.GetKingdomName());
         state.data.name = name;
+        state.SetCustomCountryName("");
         order.dissolved = true;
         TranslateHelper.LogEventMessage(string.Format(LM.Get("order_secularized_log"), order.name, name), state);
         return true;

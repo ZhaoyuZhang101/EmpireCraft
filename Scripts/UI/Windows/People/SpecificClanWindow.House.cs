@@ -96,6 +96,7 @@ public partial class SpecificClanWindow
         (float years, int cities, bool office) = GentrySystem.HouseProgress(_sc);
         int met = (years >= GentryHouseRules.HouseYears ? 1 : 0) + (cities >= GentryHouseRules.HouseCities ? 1 : 0) +
                   (office ? 1 : 0) + (pedigree >= GentryHouseRules.HouseEnter ? 1 : 0);
+        bool noble = GentrySystem.IsNobility(_sc);
         string Hex(bool reached, bool current) => current ? WideKit.Gold : reached ? WideKit.Green : WideKit.Muted;
         card.AddGateRow(PageWidth,
             (LM.Get("clan_ladder_clan"), LM.Get("clan_ladder_clan_rule"), true,
@@ -103,7 +104,9 @@ public partial class SpecificClanWindow
             (GentrySystem.Term("gentry_word_local", _sc), string.Format(LM.Get("clan_ladder_local_rule"), GentrySystem.EnterAt), landed,
                 string.Format(LM.Get("clan_ladder_local_value"), Mathf.RoundToInt(pedigree)), Hex(landed, landed && !great),
                 pedigree / GentrySystem.EnterAt),
-            (GentrySystem.Term("gentry_word_house", _sc), string.Format(LM.Get("clan_ladder_house_rule"), GentryHouseRules.HouseYears,
+            noble ? (GentrySystem.Term("gentry_word_house", _sc), LM.Get("noble_ladder_rule"), great,
+                great ? GentrySystem.GradeName(_sc) : LM.Get("noble_ladder_none"), Hex(great, great), great ? 1f : 0f)
+            : (GentrySystem.Term("gentry_word_house", _sc), string.Format(LM.Get("clan_ladder_house_rule"), GentryHouseRules.HouseYears,
                     GentryHouseRules.HouseCities, GentryHouseRules.HouseEnter), great,
                 string.Format(LM.Get("clan_ladder_house_value"), Mathf.RoundToInt(years), cities,
                     LM.Get(office ? "clan_ladder_office" : "clan_ladder_no_office")), Hex(great, great), great ? 1f : met / 4f));

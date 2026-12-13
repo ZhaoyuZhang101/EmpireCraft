@@ -306,7 +306,9 @@ public static class TreasurySystem
         // 不服水土的旱地城再少收(见 ShuiTuSystem.TaxFactor)
         if (TaxErosionSystem.IsTax(category))
         {
-            amount = (int)Math.Round(amount * (double)(AdministrativeControlSystem.Yield(city) * ShuiTuSystem.TaxFactor(city)));
+            amount = (int)Math.Round(amount * (double)(AdministrativeControlSystem.Yield(city) * ShuiTuSystem.TaxFactor(city) *
+                // 养着私兵的城主截留一份税(见 RoyalPower)
+                RoyalPower.TaxFactor(city)));
             if (amount <= 0) return;
         }
         var local = city.kingdom;

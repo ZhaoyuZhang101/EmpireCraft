@@ -138,7 +138,7 @@ public static partial class PapacySystem
         (Kingdom target, int kind) = FindTarget(religion, papacy, Authority(religion));
         if (target == null || target == papacy) return "no_target";
         // 远距离不开战(同 Declare)；战端开不了(停战、法则)的也不成
-        if (!StraitReach.Within(papacy, target)) return "far";
+        if (CrusadeLeader(religion, papacy, target, out _) == null) return "far";
         Declare(religion, papacy, target, kind);
         return ActiveCrusade(religion) != null ? SeatOk : "no_war";
     }

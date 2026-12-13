@@ -151,9 +151,11 @@ public static partial class TerminalHost
         if (!clan.gentry_assessed) return (LM.Get("clan_standing_unassessed"), "n");
         int pedigree = Mathf.RoundToInt(GentrySystem.Pedigree(clan));
         return GentrySystem.IsGentry(clan)
-            ? (string.Format(LM.Get("clan_standing_gentry"), GentrySystem.GradeName(clan), pedigree), "y")
-            : clan.gentry_local ? (string.Format(LM.Get("clan_standing_local"), pedigree), "y")
-            : (string.Format(LM.Get("clan_standing_commoner"), pedigree), "n");
+            ? (string.Format(GentrySystem.Term("clan_standing_gentry", clan), GentrySystem.GradeName(clan), pedigree), "y")
+            : clan.gentry_local ? (clan.noble_title == NobilityRules.Knight
+                ? string.Format(GentrySystem.Term("clan_standing_gentry", clan), GentrySystem.GradeName(clan), pedigree)
+                : string.Format(GentrySystem.Term("clan_standing_local", clan), pedigree), "y")
+            : (string.Format(GentrySystem.Term("clan_standing_commoner", clan), pedigree), "n");
     }
 
     private static Empire ClanRulingEmpire(SpecificClan clan)

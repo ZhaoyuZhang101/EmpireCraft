@@ -363,6 +363,9 @@ public sealed class WorldMapPolity
     // 开局的王朝积弊("strain")与六弊(graft、annexation、bloat、military、factionalism、levies，0~100；明末之类，
     // 见 WorldMapScenario.ApplyDecline)；不写的照国祚给同岁数最少该有的
     public Dictionary<string, float> decline = new();
+    // 本身就是骑士团国(国名即团名，国君即大团长)；驻在本国的骑士团("简|英|繁")。见 PapacySystem.OrderStates
+    public bool knights;
+    public List<string> orders;
     // 近代政治：政体、执政理念与政党(见 WorldMapModern、ScenarioModernPolitics)
     public WorldMapModern modern;
     // 地方实力派(民国的晋绥、桂系、川系、滇系、西北马家)：写了 of 的现代政体成员保留自己的军队、财政与名号，随中央出征，

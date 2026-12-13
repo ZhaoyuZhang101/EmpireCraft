@@ -86,6 +86,7 @@ public static partial class GentrySystem
         Seated.Clear();
         _seatedAt = -1d;
         ResetHouses();
+        _noblesQuiet = true;
     }
 
     #region 查询
@@ -100,7 +101,7 @@ public static partial class GentrySystem
     // 门第等第：1 甲、2 乙、3 丙、4 丁
     public static int Grade(float pedigree) => pedigree >= 70f ? 1 : pedigree >= 55f ? 2 : pedigree >= 40f ? 3 : 4;
 
-    public static string GradeName(SpecificClan clan) => Term("gentry_grade_" + Grade(Pedigree(clan)), clan);
+    public static string GradeName(SpecificClan clan) => clan?.noble_title > NobilityRules.None ? NobleName(clan.noble_title) : Term("gentry_grade_" + Grade(Pedigree(clan)), clan);
 
     public static City Seat(SpecificClan clan)
     {
@@ -554,7 +555,7 @@ public static partial class GentrySystem
             int bonus = Mathf.Min(SidesMandateMax, Mathf.RoundToInt(Influence(clans) / SidesMandatePer));
             if (bonus > 0) realm.AddMandate(bonus);
             string names = string.Join("、", clans.Take(2).Select(JunWang));
-            string content = string.Format(LM.Get("gentry_sides_history"), names, clans.Count, realm.GetEmpireFullName());
+            string content = string.Format(Term("gentry_sides_history", realm), names, clans.Count, realm.GetEmpireFullName());
             LogService.LogInfo("[EmpireCraft][世家] " + content);
             realm.RecordHistory(directContent: content);
         }
@@ -570,7 +571,7 @@ public static partial class GentrySystem
         {
             empire.AddMandate(UsurperGentryMandate);
             ShiftFavor(empire, FavorGentryUsurper);
-            content = string.Format(LM.Get("gentry_usurper_history"), JunWang(clan), usurper.getName());
+            content = string.Format(Term("gentry_usurper_history", empire), JunWang(clan), usurper.getName());
         }
         else
         {
@@ -578,7 +579,7 @@ public static partial class GentrySystem
             if (proud == 0) return;
             empire.AddMandate(-Mathf.Min(UsurperDisdainMax, proud * UsurperDisdainPer));
             ShiftFavor(empire, FavorUpstart);
-            content = string.Format(LM.Get("gentry_upstart_history"), usurper.getName());
+            content = string.Format(Term("gentry_upstart_history", empire), usurper.getName());
         }
         LogService.LogInfo("[EmpireCraft][世家] " + content);
         empire.RecordHistory(directContent: content, actorId: usurper.id);
@@ -722,6 +723,7 @@ public static partial class GentrySystem
     private static void FinishPass()
     {
         RankHouses();
+        _noblesQuiet = false;
         TendHouses();
     }
 
@@ -806,6 +808,13 @@ public static partial class GentrySystem
         clan.gentry_seat_city_id = seat.data.id;
         Observe(clan, living);
         float target = Target(clan, living, seat, out float[] parts);
+        // 西方贵族：声望看爵位，别的只加一点(见 GentrySystem.Nobility)
+        bool nobility = IsNobility(clan);
+        if (nobility)
+        {
+            TendNobility(clan, target);
+            target = NobilityRules.Target(clan.noble_title, target);
+        }
         if (!clan.gentry_assessed)
         {
             // 头一次直接到位、不记史
@@ -824,6 +833,7 @@ public static partial class GentrySystem
         // 九品中正：门第固化，跌得慢一半
         float fall = FallRate * (InstitutionSystem.IsEnacted(CultureService.GetMainCulture(seat, initialize: false), NineRankNode) ? 0.5f : 1f);
         pedigree += (target - pedigree) * (target > pedigree ? RiseRate : fall);
+        if (nobility) pedigree = Mathf.Max(pedigree, NobilityRules.Floor(clan.noble_title));
         clan.gentry_pedigree = Mathf.Clamp(pedigree, 0f, 100f);
         NoteTrend(clan);
         if (!IsLanded(clan) && clan.gentry_pedigree >= EnterAt)
@@ -834,7 +844,7 @@ public static partial class GentrySystem
             NoteClan(clan, "clan_history_gentry_rise", string.Format(Term("gentry_local_rise", clan), JunWang(clan)));
         }
         else if (IsLanded(clan) && clan.gentry_pedigree < LeaveAt) Decline(clan, extinct: false);
-        else if (clan.gentry) NoteGrade(clan);
+        else if (clan.gentry && !nobility) NoteGrade(clan);
         // 族众长落、兼并郡望的田(见 GentrySystem.Kin)
         UpdateKin(clan, seat, living.Count);
         TendBond(clan, seat);
@@ -855,7 +865,7 @@ public static partial class GentrySystem
         {
             // 豪族没落只记家史，不上国史
             clan.gentry_local = false;
-            NoteClan(clan, "clan_history_gentry_decline", string.Format(LM.Get(extinct ? "gentry_local_extinct" : "gentry_local_decline"), name));
+            NoteClan(clan, "clan_history_gentry_decline", string.Format(Term(extinct ? "gentry_local_extinct" : "gentry_local_decline", clan), name));
             return;
         }
         // 衰落牵连所依附的派系(见 GentrySystem.Politics)
