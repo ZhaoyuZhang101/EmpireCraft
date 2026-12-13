@@ -97,7 +97,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         float top = RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("color_random"), false, Randomize) },
             ("brush", hex, ShellColors.Text, LM.Get("metaw_color")));
 
-        Pane flag = page.Card(0f, top, 548f, 684f, LM.Get("metaw_flag"), "flag", null, true);
+        Pane flag = page.WholeCard(0f, top, 548f, 684f, LM.Get("metaw_flag"), "flag", null, true);
         Pane field = flag.Cell(11f, 45f, 526f, 514f);
         Sprite background = _banner?.background?.Invoke(), icon = _banner?.icon?.Invoke();
         DrawFlag(field, 43f, 37f, 440f, background, icon, color);
@@ -108,14 +108,14 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         float at = top;
         if (_banner != null)
         {
-            DrawDesigns(page.Card(560f, at, 438f, 216f, LM.Get("banner_design"), "list"), _banner.background, _banner.background_get, _banner.background_set,
+            DrawDesigns(page.WholeCard(560f, at, 438f, 216f, LM.Get("banner_design"), "list"), _banner.background, _banner.background_get, _banner.background_set,
                 _banner.background_count, _backgroundPage, to => _backgroundPage = to, true);
             at += 228f;
-            DrawDesigns(page.Card(560f, at, 438f, 216f, LM.Get("banner_emblem"), "seal"), _banner.icon, _banner.icon_get, _banner.icon_set,
+            DrawDesigns(page.WholeCard(560f, at, 438f, 216f, LM.Get("banner_emblem"), "seal"), _banner.icon, _banner.icon_get, _banner.icon_set,
                 _banner.icon_count, _iconPage, to => _iconPage = to, false);
             at += 228f;
         }
-        DrawColors(page.Card(560f, at, 438f, 722f - at, LM.Get("metaw_color"), "brush", $"{_get() + 1} / {_library().list.Count}"));
+        DrawColors(page.WholeCard(560f, at, 438f, 722f - at, LM.Get("metaw_color"), "brush", $"{_get() + 1} / {_library().list.Count}"));
     }
 
     // 一面旗：底纹染底色、纹章染纹章色；没有旗帜的只画一块色

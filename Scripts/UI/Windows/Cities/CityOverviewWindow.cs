@@ -212,17 +212,17 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
     private void DrawOverview(Pane page, City city)
     {
         float top = Head(page, city);
-        Pane plan = page.Card(0f, top, 586f, 438f, LM.Get("cityw_plan"), "city");
+        Pane plan = page.WholeCard(0f, top, 586f, 438f, LM.Get("cityw_plan"), "city");
         DrawTownView(plan, 11f, 45f, 564f, 382f, city);
         if (PureMapMode.Enabled) plan.Button(LM.Get("cityw_panorama"), 490f, 7f, 85f, 30f, () => OpenPlan(city));
 
-        DrawLeader(page.Card(598f, top, 400f, 172f, LM.Get("cityw_leader"), "diet"), city);
-        DrawState(page.Card(598f, top + 184f, 400f, 254f, LM.Get("cityw_state"), "list"), city);
+        DrawLeader(page.WholeCard(598f, top, 400f, 172f, LM.Get("cityw_leader"), "diet"), city);
+        DrawState(page.WholeCard(598f, top + 184f, 400f, 254f, LM.Get("cityw_state"), "list"), city);
 
         float low = top + 450f, tall = 722f - low;
-        DrawResidents(page.Card(0f, low, 375f, tall, LM.Get("cityw_residents"), "people"), city);
-        DrawClans(page.Card(387f, low, 375f, tall, LM.Get("city_great_clans"), "gentry"), city, 3);
-        DrawClaims(page.Card(774f, low, 224f, tall, LM.Get("cityw_claims"), "title"), city);
+        DrawResidents(page.WholeCard(0f, low, 375f, tall, LM.Get("cityw_residents"), "people"), city);
+        DrawClans(page.WholeCard(387f, low, 375f, tall, LM.Get("city_great_clans"), "gentry"), city, 3);
+        DrawClaims(page.WholeCard(774f, low, 224f, tall, LM.Get("cityw_claims"), "title"), city);
     }
 
     private static void OpenPlan(City city)
@@ -503,16 +503,16 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
 
         float row = top + 64f;
         const float third = (998f - 24f) / 3f, tall = 290f;
-        PieList(page.Card(0f, row, third, tall, LM.Get("cityw_classes"), "people"), 11f, 45f, third - 22f, tall - 54f, 34, "people", Classes(city),
+        PieList(page.WholeCard(0f, row, third, tall, LM.Get("cityw_classes"), "people"), 11f, 45f, third - 22f, tall - 54f, 34, "people", Classes(city),
             "city_classes");
         string main = CultureService.GetMainCulture(city, false);
-        Pane cultures = page.Card(third + 12f, row, third, tall, LM.Get("cityw_cultures"), "calligraphy",
+        Pane cultures = page.WholeCard(third + 12f, row, third, tall, LM.Get("cityw_cultures"), "calligraphy",
             string.IsNullOrEmpty(main) ? null : main.GetCultureTranslate());
         PieList(cultures, 11f, 45f, third - 22f, tall - 54f, 34, "calligraphy", Cultures(city), "city_cultures");
         (string strong, float strongShare) = CultureRadiation.Ready ? CultureRadiation.Dominant(city) : (null, 0f);
         if (!string.IsNullOrEmpty(strong))
             cultures.Hit(0f, 0f, third, 40f, null, LM.Get("cityw_edification"), $"{strong.GetCultureTranslate()} {strongShare:P0}");
-        Pane species = page.Card(2f * (third + 12f), row, third, tall, LM.Get("cityw_species"), "banners", city.getFounderSpecies()?.id is { } founder
+        Pane species = page.WholeCard(2f * (third + 12f), row, third, tall, LM.Get("cityw_species"), "banners", city.getFounderSpecies()?.id is { } founder
             ? string.Format(LM.Get("cityw_founded_by"), LM.Get(founder)) : null);
         List<(string name, float share)> kinds = data != null ? Shares(CityPopulationSystem.GetSpeciesCounts(city), id => LM.Get(id))
             : new List<(string, float)>();
@@ -524,8 +524,8 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
 
         row += tall + 12f;
         float rest = 722f - row;
-        DrawJobs(page.Card(0f, row, 560f, rest, LM.Get("cityw_employment"), "axe"), city, data);
-        DrawLimits(page.Card(572f, row, 426f, rest, LM.Get("cityw_people_tools"), "houses"), city);
+        DrawJobs(page.WholeCard(0f, row, 560f, rest, LM.Get("cityw_employment"), "axe"), city, data);
+        DrawLimits(page.WholeCard(572f, row, 426f, rest, LM.Get("cityw_people_tools"), "houses"), city);
     }
 
     private static void DrawJobs(Pane card, City city, CityPopulationData data)

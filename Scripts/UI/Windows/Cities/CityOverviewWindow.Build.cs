@@ -47,7 +47,7 @@ public partial class CityOverviewWindow
         int ruins = CityConstructionSystem.CountRuins(city);
         int cleared = CityConstructionSystem.LastRuinsCleared.TryGetValue(city, out int last) ? last : 0;
 
-        Pane card = page.Card(0f, top, 626f, 684f, LM.Get("cityw_build_works"), "wall");
+        Pane card = page.WholeCard(0f, top, 626f, 684f, LM.Get("cityw_build_works"), "wall");
         const float wide = (604f - 3f * 8f) / 4f, tall = 156f;
         int index = 0;
         Pane Cell()
@@ -109,9 +109,9 @@ public partial class CityOverviewWindow
         }, false, true, LM.Get("city_flourish"), LM.Get("cityw_flourish_tip"));
         card.Button(LM.Get("city_plan_ui_open"), 19f + half, 632f, half, 38f, () => OpenPlan(city), true, editable, LM.Get("city_plan_ui_open"), reason ?? "");
 
-        DrawRoads(page.Card(638f, top, 360f, 366f, LM.Get("cityw_roads"), "road_connect"), city);
+        DrawRoads(page.WholeCard(638f, top, 360f, 366f, LM.Get("cityw_roads"), "road_connect"), city);
 
-        Pane look = page.Card(638f, top + 378f, 360f, 306f, LM.Get("city_style_window_styles"), "brush");
+        Pane look = page.WholeCard(638f, top + 378f, 360f, 306f, LM.Get("city_style_window_styles"), "brush");
         string option = StyleNow(city);
         const float cellWide = (338f - 16f) / 3f, cellTall = 120f;
         string[] shown = new[] { option }.Concat(CityStyleSystem.ManualStyles.Where(style => style != option)).Where(style => !string.IsNullOrEmpty(style)).Take(5).ToArray();
@@ -215,7 +215,7 @@ public partial class CityOverviewWindow
         string option = StyleNow(city), family = CityStyleSystem.Established(city);
         (string target, float progress) = CityStyleSystem.Rebuild(city);
         bool byHand = city.GetOrCreate().map_style_by_hand;
-        Pane now = page.Card(0f, top, 300f, 684f, LM.Get("city_style_window_styles"), "brush", null, true);
+        Pane now = page.WholeCard(0f, top, 300f, 684f, LM.Get("city_style_window_styles"), "brush", null, true);
         now.Picture(StyleIcon(option), 94f, 60f, 112f, 112f);
         now.Text(CityStyleSystem.StyleName(option), 11f, 182f, 278f, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
         now.Text(LM.Get(byHand ? "cityw_style_hand" : "cityw_style_culture"), 11f, 212f, 278f, 24f, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
@@ -234,7 +234,7 @@ public partial class CityOverviewWindow
 
         string[] styles = CityStyleSystem.ManualStyles;
         const int columns = 4;
-        Pane all = page.Card(312f, top, 686f, 684f, LM.Get("cityw_style_choose"), "banners");
+        Pane all = page.WholeCard(312f, top, 686f, 684f, LM.Get("cityw_style_choose"), "banners");
         int rows = (styles.Length + columns - 1) / columns;
         float wide = (664f - (columns - 1) * 8f) / columns, tall = (630f - (rows - 1) * 8f) / rows;
         for (int i = 0; i < styles.Length; i++)
@@ -302,13 +302,13 @@ public partial class CityOverviewWindow
             });
         }
         if (city.getTile() is { } seat) marks.Add(new LandMark { X = seat.x, Y = seat.y, Icon = ShellArt.Icon("city"), Tell = city.name });
-        Pane map = page.Card(0f, top, 586f, 438f, LM.Get("cityw_reach"), "city");
+        Pane map = page.WholeCard(0f, top, 586f, 438f, LM.Get("cityw_reach"), "city");
         LandMap.Town(map, 11f, 45f, 564f, 384f, "city_reach", city, LM.Get("mini_map_zoom_hint"), marks, Visit);
 
         DrawSite(page, 598f, top, city);
 
         float low = top + 450f, tall = 722f - low;
-        Pane all = page.Card(0f, low, 998f, tall, LM.Get("cityw_everywhere"), "list", null);
+        Pane all = page.WholeCard(0f, low, 998f, tall, LM.Get("cityw_everywhere"), "list", null);
         int count = rural.Count + works.Count;
         if (count == 0)
         {
@@ -353,7 +353,7 @@ public partial class CityOverviewWindow
 
     private void DrawSite(Pane page, float x, float y, City city)
     {
-        Pane card = page.Card(x, y, 400f, 438f, null, (string)null, null, true);
+        Pane card = page.WholeCard(x, y, 400f, 438f, null, (string)null, null, true);
         if (RuralSettlementSystem.ById(SiteId(_site, 's')) is { } rural) SettlementWindow.Draw(card, rural, Refresh);
         else if (FactorySystem.ById(SiteId(_site, 'f')) is { } works) FactoryWindow.Draw(card, works, Refresh);
         else card.Empty("houses", LM.Get(_site == null ? "cityw_pick_site" : _site[0] == 'f' ? "factory_none" : "settlement_none"));
@@ -374,7 +374,7 @@ public partial class CityOverviewWindow
         }
 
         // 曾用名：后改的在前，现名描金、可改
-        Pane past = page.Card(0f, top, 650f, 362f, LM.Get("cityw_past_names"), "tablet");
+        Pane past = page.WholeCard(0f, top, 650f, 362f, LM.Get("cityw_past_names"), "tablet");
         List<NameEntry> names = city.data.past_names == null ? new List<NameEntry>() : city.data.past_names.AsEnumerable().Reverse().ToList();
         if (names.Count > 0 && names[0].name == city.data.name) names.RemoveAt(0);
         Pane own = past.Cell(11f, 45f, 628f, 54f, true);
@@ -405,7 +405,7 @@ public partial class CityOverviewWindow
 
         // 历任守臣
         float low = top + 374f;
-        Pane rulers = page.Card(0f, low, 650f, 722f - low, LM.Get("cityw_past_rulers"), "diet");
+        Pane rulers = page.WholeCard(0f, low, 650f, 722f - low, LM.Get("cityw_past_rulers"), "diet");
         List<LeaderEntry> leaders = city.data.past_rulers == null ? new List<LeaderEntry>() : city.data.past_rulers.AsEnumerable().Reverse().ToList();
         if (leaders.Count == 0) rulers.Empty("diet", LM.Get("label_none"));
         else
@@ -429,7 +429,7 @@ public partial class CityOverviewWindow
             .Concat(_added).Append(main).Where(CultureService.IsValidCulture).Distinct()
             .OrderByDescending(culture => culture == main).ThenByDescending(culture => shares.TryGetValue(culture, out float share) ? share : 0f)
             .ThenBy(culture => culture.GetCultureTranslate()).ToList();
-        Pane calls = page.Card(662f, top, 336f, 684f, LM.Get("cityw_calls"), "calligraphy");
+        Pane calls = page.WholeCard(662f, top, 336f, 684f, LM.Get("cityw_calls"), "calligraphy");
         Pane lines = calls.Scroll(11f, 45f, 314f, 430f, cultures.Count * 60f, "city_calls");
         for (int i = 0; i < cultures.Count; i++)
         {

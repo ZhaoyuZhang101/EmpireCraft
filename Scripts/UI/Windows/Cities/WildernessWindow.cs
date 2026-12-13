@@ -224,13 +224,13 @@ public class WildernessWindow : ShellWindow<WildernessWindow>, IShellRealm
         }, WildernessSystem.MaxNameLength);
         page.Square(left + 226f, 2f, "?", null, LM.Get("wild_window_rename_hint"));
 
-        Pane map = page.Card(0f, top, 626f, 498f, WildernessSystem.DisplayName(region), KindIcon(region.Kind), null);
+        Pane map = page.WholeCard(0f, top, 626f, 498f, WildernessSystem.DisplayName(region), KindIcon(region.Kind), null);
         DrawMap(map, region);
-        DrawRealms(page.Card(638f, top, 360f, 214f, LM.Get("wild_window_card_realms"), "flag", string.Format(LM.Get("wild_window_realms_value"), _realms.Count)));
-        DrawGround(page.Card(638f, top + 226f, 360f, 272f, LM.Get("wildw_ground"), "farmland", null, true), region);
+        DrawRealms(page.WholeCard(638f, top, 360f, 214f, LM.Get("wild_window_card_realms"), "flag", string.Format(LM.Get("wild_window_realms_value"), _realms.Count)));
+        DrawGround(page.WholeCard(638f, top + 226f, 360f, 272f, LM.Get("wildw_ground"), "farmland", null, true), region);
         float low = top + 510f, tall = 722f - low;
-        DrawCities(page.Card(0f, low, 493f, tall, LM.Get("wild_window_card_cities"), "city", _cities.Count.ToString()));
-        DrawTitles(page.Card(505f, low, 493f, tall, LM.Get("wild_tooltip_title_line"), "title", _titles.Count.ToString()));
+        DrawCities(page.WholeCard(0f, low, 493f, tall, LM.Get("wild_window_card_cities"), "city", _cities.Count.ToString()));
+        DrawTitles(page.WholeCard(505f, low, 493f, tall, LM.Get("wild_tooltip_title_line"), "title", _titles.Count.ToString()));
     }
 
     // 本片提亮描金，归了哪国的那几块掺一点它的国色；别的无人区压暗，城照国旗色
@@ -447,7 +447,7 @@ public class WildernessWindow : ShellWindow<WildernessWindow>, IShellRealm
         float top = RealmShell.Head(page, chips.ToArray(), ("list", string.Format(LM.Get("wild_window_list_count"), listed.Count), ShellColors.Text, null));
         int pages = Mathf.Max(1, (listed.Count + ListPageSize - 1) / ListPageSize);
         _listPage = Mathf.Clamp(_listPage, 0, pages - 1);
-        Pane card = page.Card(0f, top, 998f, 722f - top, LM.Get("wild_window_tab_list"), "list", null);
+        Pane card = page.WholeCard(0f, top, 998f, 722f - top, LM.Get("wild_window_tab_list"), "list", null);
         card.Pager(987f, 8f, _listPage, pages, to =>
         {
             _listPage = to;

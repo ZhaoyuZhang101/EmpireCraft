@@ -31,11 +31,11 @@ public partial class CityOverviewWindow
     private void DrawFlows(Pane page, City city, float top)
     {
         bool on = TreasurySystem.Enabled(city);
-        Pane chart = page.Card(0f, top, 736f, 298f, LM.Get("fiscal_chart_title"), "cash_coins");
+        Pane chart = page.WholeCard(0f, top, 736f, 298f, LM.Get("fiscal_chart_title"), "cash_coins");
         if (on) DrawChart(chart, 11f, 45f, 714f, 242f, MonthlyFlows(city));
         else chart.Empty("cash_coins", LM.Get("fiscal_chart_no_record"));
 
-        Pane kept = page.Card(748f, top, 250f, 298f, LM.Get("cityw_kept"), "money_bag");
+        Pane kept = page.WholeCard(748f, top, 250f, 298f, LM.Get("cityw_kept"), "money_bag");
         long cash = city.GetTreasuryBalance();
         kept.Stat(11f, 45f, 228f, 54f, "cash_coins", LM.Get("cityw_coffer"), Money(cash), Sign(cash), LM.Get("ruler_money"));
         if (on)
@@ -67,11 +67,11 @@ public partial class CityOverviewWindow
             spent = report.expense_sources;
             shared = report.tax_transfer_sources;
         }
-        DrawSources(page.Card(0f, low, 305f, tall, LM.Get("fiscal_chart_in"), "ingots", on ? Money(TreasurySystem.Report(city).income) : null), earned, shared,
+        DrawSources(page.WholeCard(0f, low, 305f, tall, LM.Get("fiscal_chart_in"), "ingots", on ? Money(TreasurySystem.Report(city).income) : null), earned, shared,
             ShellColors.For, "city_income");
-        DrawSources(page.Card(317f, low, 305f, tall, LM.Get("fiscal_chart_out"), "money_bag", on ? Money(TreasurySystem.Report(city).expense) : null), spent, null,
+        DrawSources(page.WholeCard(317f, low, 305f, tall, LM.Get("fiscal_chart_out"), "money_bag", on ? Money(TreasurySystem.Report(city).expense) : null), spent, null,
             ShellColors.Against, "city_expense");
-        DrawPolicies(page.Card(634f, low, 364f, tall, LM.Get("cityw_policy"), "edict", null, true), city, 342f);
+        DrawPolicies(page.WholeCard(634f, low, 364f, tall, LM.Get("cityw_policy"), "edict", null, true), city, 342f);
     }
 
     // 近十二个月逐月的进出(国家的见 TreasurySystem.MonthlyFlows)：下标 0 是十一个月前
@@ -187,7 +187,7 @@ public partial class CityOverviewWindow
     {
         CityStabilityData state = CityStabilitySystem.State(city);
         const float half = 493f, inner = half - 22f;
-        Pane calm = page.Card(0f, top, half, 300f, LM.Get("city_stability"), "heat_flag");
+        Pane calm = page.WholeCard(0f, top, half, 300f, LM.Get("city_stability"), "heat_flag");
         if (state == null) calm.Empty("heat_flag", LM.Get("label_none"));
         else
         {
@@ -206,7 +206,7 @@ public partial class CityOverviewWindow
             if (MultiCapitalSystem.IsJing(city))
                 calm.Line(11f, 223f, inner, "crown", Standing(city), MultiCapitalSystem.DescribeStability(city), ShellColors.Gold);
         }
-        Pane pressure = page.Card(half + 12f, top, half, 300f, LM.Get("city_stability_pressure"), "heat_flag");
+        Pane pressure = page.WholeCard(half + 12f, top, half, 300f, LM.Get("city_stability_pressure"), "heat_flag");
         List<string> lines = string.IsNullOrWhiteSpace(state?.pressure_detail) ? new List<string>() : RebellionSystem.DetailLines(state.pressure_detail).ToList();
         if (lines.Count == 0) pressure.Empty("heat_flag", LM.Get("label_none"));
         else
@@ -219,7 +219,7 @@ public partial class CityOverviewWindow
         }
 
         float low = top + 312f, tall = 722f - low;
-        Pane reach = page.Card(0f, low, half, tall, LM.Get("admin_control"), "edict");
+        Pane reach = page.WholeCard(0f, low, half, tall, LM.Get("admin_control"), "edict");
         float control = AdministrativeControlSystem.Get(city);
         bool known = AdministrativeControlSystem.Known(city);
         reach.Meter(11f, 49f, inner, "edict", LM.Get("cityw_control"), control, ShellColors.Gold, known ? $"{control:P0}" : "-", 110f, 60f);
@@ -229,7 +229,7 @@ public partial class CityOverviewWindow
         CityValueSnapshot value = city.GetCityStrategicValue();
         reach.Meter(11f, 151f, inner, "city", LM.Get("city_value"), value.Total / 100f, ShellColors.Gold, value.Total.ToString(), 110f, 60f);
         if (value.IsIsolated) reach.Text(LM.Get("city_value_isolated"), 44f, 181f, inner - 33f, 26f, ShellColors.Orange, 14f);
-        DrawPolicies(page.Card(half + 12f, low, half, tall, LM.Get("cityw_policy"), "edict", null, true), city, inner);
+        DrawPolicies(page.WholeCard(half + 12f, low, half, tall, LM.Get("cityw_policy"), "edict", null, true), city, inner);
     }
 
     // ───────── 产业 ─────────
@@ -244,7 +244,7 @@ public partial class CityOverviewWindow
             ? (data != null && data.siege_famine_months > 0 ? string.Format(LM.Get("city_market_siege_famine"), data.siege_famine_months)
                 : LM.Get("city_market_blockaded"), ShellColors.Red)
             : city.kingdom != null && city.kingdom.hasEnemies() ? (LM.Get("city_market_embargo"), ShellColors.Orange) : (LM.Get("cityw_trade_open"), ShellColors.Green);
-        Pane market = page.Card(0f, top, half, 164f, LM.Get("city_market_prices"), "market");
+        Pane market = page.WholeCard(0f, top, half, 164f, LM.Get("city_market_prices"), "market");
         const float quarter = (half - 22f - 18f) / 4f;
         (string icon, string key, MarketSystem.Good good)[] goods =
         {
@@ -260,7 +260,7 @@ public partial class CityOverviewWindow
                 Mathf.RoundToInt(data.last_market_bought), Mathf.RoundToInt(Mathf.Max(data.last_market_sold, data.market_sold_month))));
 
         // 民间的钱
-        Pane purse = page.Card(half + 12f, top, half, 164f, LM.Get("cityw_private"), "money_bag");
+        Pane purse = page.WholeCard(half + 12f, top, half, 164f, LM.Get("cityw_private"), "money_bag");
         if (data == null) purse.Empty("money_bag", LM.Get("cityw_need_pure_map"));
         else
         {
@@ -283,15 +283,15 @@ public partial class CityOverviewWindow
         // 生计、公司、矿藏
         float row = top + 176f;
         const float part = (998f - 24f) / 3f, tall = 252f;
-        DrawTrades(page.Card(0f, row, part, tall, LM.Get("cityw_trades"), "bamboo"), city, data);
-        DrawCompanies(page.Card(part + 12f, row, part, tall, LM.Get("city_companies"), "locomotive"), city);
-        DrawDeposits(page.Card(2f * (part + 12f), row, part, tall, LM.Get("city_deposits"), "peaks"), city);
+        DrawTrades(page.WholeCard(0f, row, part, tall, LM.Get("cityw_trades"), "bamboo"), city, data);
+        DrawCompanies(page.WholeCard(part + 12f, row, part, tall, LM.Get("city_companies"), "locomotive"), city);
+        DrawDeposits(page.WholeCard(2f * (part + 12f), row, part, tall, LM.Get("city_deposits"), "peaks"), city);
 
         // 厂区
         row += tall + 12f;
         List<FactorySite> sites = FactorySystem.InCity(city);
         float rest = 722f - row;
-        Pane works = page.Card(0f, row, 998f, rest, LM.Get("cityw_factories"), "factory");
+        Pane works = page.WholeCard(0f, row, 998f, rest, LM.Get("cityw_factories"), "factory");
         if (sites.Count == 0)
         {
             works.Empty("factory", LM.Get("cityw_no_factories"));
@@ -414,7 +414,7 @@ public partial class CityOverviewWindow
     {
         float top = Head(page, city);
         CityLandReport land = LandEconomySystem.GetReport(city);
-        Pane owners = page.Card(0f, top, 600f, 330f, LM.Get("cityw_owners"), "farmland");
+        Pane owners = page.WholeCard(0f, top, 600f, 330f, LM.Get("cityw_owners"), "farmland");
         if (land.Holders.Count == 0) owners.Empty("farmland", LM.Get("label_none"));
         else
         {
@@ -424,7 +424,7 @@ public partial class CityOverviewWindow
             PieList(owners, 11f, 45f, 578f, 276f, 60, "farmland", holders, "city_owners");
         }
 
-        Pane rules = page.Card(612f, top, 386f, 330f, LM.Get("city_land_system"), "edict");
+        Pane rules = page.WholeCard(612f, top, 386f, 330f, LM.Get("city_land_system"), "edict");
         const float width = 364f;
         rules.Line(11f, 49f, width, "seal", LM.Get("city_land_system"), LM.Get(land.MarketOpen ? "cityw_land_open" : "cityw_land_closed"),
             land.MarketOpen ? ShellColors.Green : ShellColors.Gold, LM.Get(land.MarketOpen ? "city_land_system_open" : "city_land_system_closed"));
@@ -450,8 +450,8 @@ public partial class CityOverviewWindow
         }
 
         float low = top + 342f, tall = 722f - low;
-        DrawClans(page.Card(0f, low, 600f, tall, LM.Get("city_great_clans"), "gentry"), city, 4);
-        Pane sway = page.Card(612f, low, 386f, tall, LM.Get("city_gentry_sway"), "shield");
+        DrawClans(page.WholeCard(0f, low, 600f, tall, LM.Get("city_great_clans"), "gentry"), city, 4);
+        Pane sway = page.WholeCard(612f, low, 386f, tall, LM.Get("city_gentry_sway"), "shield");
         List<(string label, string value)> effects = GentrySystem.CitySway(city);
         if (effects.Count == 0) sway.Empty("shield", LM.Get("label_none"));
         for (int i = 0; i < effects.Count; i++)

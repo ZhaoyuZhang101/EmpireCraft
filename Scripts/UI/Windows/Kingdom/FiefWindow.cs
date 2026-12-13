@@ -127,15 +127,15 @@ public class FiefWindow : ShellWindow<FiefWindow>, IShellRealm
             ("people", UIHelper.ShortCount(holdings.Sum(each => (double)each.getPopulationPeople())), ShellColors.Text, L("cityw_population")));
         if (_page == PastPage)
         {
-            DrawHistory(page.Card(0f, top, 998f, 722f - top, L("fief_history"), "tablet"), city, 44f, 16f);
+            DrawHistory(page.WholeCard(0f, top, 998f, 722f - top, L("fief_history"), "tablet"), city, 44f, 16f);
             return;
         }
-        DrawMap(page.Card(0f, top, 586f, 456f, LayerName(city, 0), "title"), city, holdings);
-        DrawLadder(page.Card(598f, top, 400f, 456f, L("fief_ladder"), "flag"), city);
+        DrawMap(page.WholeCard(0f, top, 586f, 456f, LayerName(city, 0), "title"), city, holdings);
+        DrawLadder(page.WholeCard(598f, top, 400f, 456f, L("fief_ladder"), "flag"), city);
         float low = top + 468f, tall = 722f - low;
-        DrawState(page.Card(0f, low, 420f, tall, L("fiefw_state"), "wheat"), city, seat);
-        DrawHistory(page.Card(432f, low, 278f, tall, L("fief_history"), "tablet"), city, 40f, 14f);
-        DrawClaim(page.Card(722f, low, 276f, tall, L("fief_claim"), "edict", null, true), city);
+        DrawState(page.WholeCard(0f, low, 420f, tall, L("fiefw_state"), "wheat"), city, seat);
+        DrawHistory(page.WholeCard(432f, low, 278f, tall, L("fief_history"), "tablet"), city, 40f, 14f);
+        DrawClaim(page.WholeCard(722f, low, 276f, tall, L("fief_claim"), "edict", null, true), city);
     }
 
     // 这位城主手里的几城描金，同国的提亮，别国压暗；点别的封地就看它，点不是封地的城开城市窗口
