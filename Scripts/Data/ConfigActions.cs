@@ -140,6 +140,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.MainTab.ShowDebugButtons(on);
 #endif
         }
+        // 神力栏一次只看一类(见 PowerCategories)；设置里没有这一项时默认开
+        public static void PowerTabSingleCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.PowerCategories.Single = on;
+#endif
+        }
         // 稳定帧率：锁每秒 30 帧、关垂直同步(见 StableFrameRate)
         public static void StableFrameRateCallBack(bool on)
         {

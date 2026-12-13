@@ -10,7 +10,7 @@ using UnityEngine.UI;
 namespace EmpireCraft.Scripts.UI.Guide;
 
 // 首次引导(画法同外壳，坐标是参考稿像素)：地图右上角一张「初识帝国」描金卡，列出几步，眼下这步可直接办；
-// 这一步要按神力按钮的，按钮描金框、上方一个带尖角的说明(按钮所在的标签页没开时先指标签页)。
+// 这一步要按神力按钮的，按钮描金框、上方一个带尖角的说明(按钮所在的标签页、分类没开时先指它们)。
 // 开着窗口、在读档、藏了界面时不显示；"不再显示"记在本机，入门窗口里可以重来
 public static class GuideCard
 {
@@ -174,13 +174,14 @@ public static class GuideCard
         _arrow.transform.localPosition = new Vector3(Mathf.Clamp(middle - x, -TipWidth / 2f + 8f, TipWidth / 2f - 8f), 0f);
     }
 
-    // 指哪儿：按钮看得见就指按钮，所在标签页没开就指标签页
+    // 指哪儿：按钮看得见就指按钮，标签页开着就指它那一类的开关，没开就指标签页
     private static RectTransform Target()
     {
         string name = GuideSteps.Current?.PowerButton;
-        if (name == null || !MainTab.TryFindButton(name, out PowerButton button, out PowersTab tab)) return null;
+        if (name == null || !MainTab.TryFindButton(name, out PowerButton button, out PowerButton category)) return null;
         if (button.gameObject.activeInHierarchy) return (RectTransform)button.transform;
-        Button tabButton = tab?.powerButton;
+        if (category != null && category.gameObject.activeInHierarchy) return (RectTransform)category.transform;
+        Button tabButton = MainTab.tab?.powerButton;
         return tabButton != null && tabButton.gameObject.activeInHierarchy ? (RectTransform)tabButton.transform : null;
     }
 }

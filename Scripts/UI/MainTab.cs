@@ -18,14 +18,14 @@ namespace EmpireCraft.Scripts.UI;
 
 internal static class MainTab
 {
-    // 五个标签页(用户 2026-11-10 "godpower好乱"后重排)，每页按组排，组与组之间画分隔线(同原版标签页)。
-    // 每组先放本组的图层、再放本组的工具；按钮多的笔刷组放在页尾，前面的短组不用滚动就看得到：
+    // 一个标签页，页首五个分类开关(见 PowerCategories)；每类按组排，组与组之间画分隔线(同原版标签页)。
+    // 每组先放本组的图层、再放本组的工具；按钮多的笔刷组放在类尾，前面的短组不用滚动就看得到：
     //   法理与帝国：王国法理 | 帝国法理 | 天下 | 帝国 | 行政区 | 显示 | 工具
     //   列国与人物：邦交 | 征伐 | 春秋战国 | 人物 | 穿越
     //   文化与宗教：文化 | 宗教 | 科技 | 易俗
     //   营建：城池 | 村镇 | 厂区 | 道路 | 无人区 | 高原 | 民生 | 矿藏
     //   理念种子：理念图层 | 各派种子
-    // 排版只看这里各页的组顺序，跟 _addButtons 里加按钮的先后无关
+    // 排版只看这里各类的组顺序，跟 _addButtons 里加按钮的先后无关
     // ---- 法理与帝国 ----
     public const string KINGDOM_TITLE_GROUP = "kingdom_title_group";
     public const string EMPIRE_CORE_GROUP = "empire_core_group";
@@ -58,51 +58,53 @@ internal static class MainTab
     public const string IDEOLOGY_GROUP = "ideology_layer_group";
     public const string IDEOLOGY_SEED_GROUP = "ideology_seed_group";
 
-    public static PowersTab tab;
-    public static PowersTab warTab;
-    public static PowersTab cultureTab;
-    public static PowersTab buildTab;
-    public static PowersTab ideologyTab;
+    public const string LAW_CATEGORY = "empire_category_law";
+    public const string REALM_CATEGORY = "empire_category_realm";
+    public const string CULTURE_CATEGORY = "empire_category_culture";
+    public const string BUILD_CATEGORY = "empire_category_build";
+    public const string IDEOLOGY_CATEGORY = "empire_category_ideology";
 
-    // 每页的组顺序；组归哪一页也由这里定
-    private static readonly List<(PowersTab tab, string[] groups)> _tabs = new();
-    private static readonly Dictionary<string, PowersTab> _tabOfGroup = new();
+    public static PowersTab tab;
+
+    // 分类开关的图标与组顺序；组归哪一类也由这里定
+    private static readonly (string id, string icon, string[] groups)[] _layout =
+    {
+        (LAW_CATEGORY, "TabEmpire.png", new[]
+            { KINGDOM_TITLE_GROUP, EMPIRE_CORE_GROUP, TIANXIA_GROUP, EMPIRE_GROUP, PROVINCE_GROUP, DISPLAY_GROUP, TOOL_GROUP }),
+        (REALM_CATEGORY, "TabWarfare.png", new[]
+            { DIPLOMACY_GROUP, WAR_GROUP, ZHOU_GROUP, PEOPLE_GROUP, TRANSMIGRANT_GROUP }),
+        (CULTURE_CATEGORY, "TabCulturePlanning.png", new[]
+            { CULTURE_GROUP, RELIGION_GROUP, TECH_GROUP, CULTURE_BRUSH_GROUP }),
+        (BUILD_CATEGORY, "TabBuild.png", new[]
+            { CITY_GROUP, SETTLEMENT_GROUP, FACTORY_GROUP, ROAD_GROUP, WILD_GROUP, PLATEAU_GROUP, LIVELIHOOD_GROUP, RESOURCE_BRUSH_GROUP }),
+        (IDEOLOGY_CATEGORY, "TabIdeologySeed.png", new[] { IDEOLOGY_GROUP, IDEOLOGY_SEED_GROUP }),
+    };
 
     public static void Init()
     {
-        tab = CreateTab("EmpireTab", "empire_tab_name", "empire_tab_description", "TabEmpire.png",
-            KINGDOM_TITLE_GROUP, EMPIRE_CORE_GROUP, TIANXIA_GROUP, EMPIRE_GROUP, PROVINCE_GROUP, DISPLAY_GROUP, TOOL_GROUP);
-        warTab = CreateTab("EmpireWarTab", "empire_war_tab_name", "empire_war_tab_description", "TabWarfare.png",
-            DIPLOMACY_GROUP, WAR_GROUP, ZHOU_GROUP, PEOPLE_GROUP, TRANSMIGRANT_GROUP);
-        cultureTab = CreateTab("EmpireCultureTab", "empire_culture_tab_name", "empire_culture_tab_description", "TabCulturePlanning.png",
-            CULTURE_GROUP, RELIGION_GROUP, TECH_GROUP, CULTURE_BRUSH_GROUP);
-        buildTab = CreateTab("EmpireBuildTab", "empire_build_tab_name", "empire_build_tab_description", "TabBuild.png",
-            CITY_GROUP, SETTLEMENT_GROUP, FACTORY_GROUP, ROAD_GROUP, WILD_GROUP, PLATEAU_GROUP, LIVELIHOOD_GROUP, RESOURCE_BRUSH_GROUP);
-        ideologyTab = CreateTab("EmpireIdeologyTab", "empire_ideology_tab_name", "empire_ideology_tab_description", "TabIdeologySeed.png",
-            IDEOLOGY_GROUP, IDEOLOGY_SEED_GROUP);
-        _addButtons();
-        _createWindows();
-        // 当前加载器版本的 UpdateLayout 把所有按钮排成一整列，不分组也不画分隔线：
-        // 在它排好的基础上按组重新排，组与组之间留空并画分隔线(同原版标签页)
-        foreach ((PowersTab powersTab, string[] groups) in _tabs)
-        {
-            powersTab.UpdateLayout();
-            ApplyGroupedLayout(powersTab, groups);
-        }
-    }
-
-    private static PowersTab CreateTab(string id, string titleKey, string descriptionKey, string iconFile, params string[] groups)
-    {
-        PowersTab created = TabManager.CreateTab(id, titleKey, descriptionKey,
-            SpriteLoadUtils.LoadSingleSprite(ModClass._declare.FolderPath + "/GameResources/" + iconFile));
+        tab = TabManager.CreateTab("EmpireTab", "empire_tab_name", "empire_tab_description", TabIcon("TabEmpire.png"));
         // NML 照原版生物页克隆，powerButton 还指着生物页签，换成自己的(首次引导按它指页签，见 GuideCard)
         Transform entry = CanvasMain.instance.canvas_ui.transform.Find(
-            "CanvasBottom/BottomElements/BottomElementsMover/TabsButtons/Button_" + id);
-        if (entry != null) created.powerButton = entry.GetComponent<Button>();
-        created.SetLayout(new List<string>(groups));
-        foreach (string group in groups) _tabOfGroup[group] = created;
-        _tabs.Add((created, groups));
-        return created;
+            "CanvasBottom/BottomElements/BottomElementsMover/TabsButtons/Button_EmpireTab");
+        if (entry != null) tab.powerButton = entry.GetComponent<Button>();
+        foreach ((string id, string icon, string[] _) in _layout) Place(PowerCategories.Create(id, TabIcon(icon)));
+        // 模组设置挨着开关，哪一类都看得到
+        Place(WindowButton("mod_settings_button", nameof(ModSettingsWindow),
+            SpriteTextureLoader.getSprite("ui/icons/iconOptions"), "mod_settings_button"));
+        _addButtons();
+        _createWindows();
+        PlaceGroups();
+        PowerCategories.Attach(tab);
+    }
+
+    private static Sprite TabIcon(string file) =>
+        SpriteLoadUtils.LoadSingleSprite(ModClass._declare.FolderPath + "/GameResources/" + file);
+
+    private static string CategoryOf(string group)
+    {
+        foreach ((string id, string _, string[] groups) in _layout)
+            if (Array.IndexOf(groups, group) >= 0) return id;
+        return null;
     }
 
     private static void _createWindows()
@@ -335,12 +337,9 @@ internal static class MainTab
         AddButton(DISPLAY_GROUP, PowerButtonCreator.CreateToggleButton("civ_music",
             SpriteTextureLoader.getSprite("ui/icons/godpowers/civ_music")));
 
-        // ---- 工具：模组设置、反馈与更新；性能面板、战线调试只在开着「性能诊断日志」时显示 ----
+        // ---- 工具：入门、反馈与更新；性能面板、战线调试只在开着「性能诊断日志」时显示 ----
         AddButton(TOOL_GROUP, WindowButton("guide_button", nameof(GuideWindow),
             SpriteTextureLoader.getSprite("ui/icons/iconBooks"), "guide_button"));
-        // 模组设置(用户 2026-12-13 梳理界面：以前只能从加载器的模组列表进，开局提示却叫人去那里关纯净地图)
-        AddButton(TOOL_GROUP, WindowButton("mod_settings_button", nameof(ModSettingsWindow),
-            SpriteTextureLoader.getSprite("ui/icons/iconOptions"), "mod_settings_button"));
         AddButton(TOOL_GROUP, WindowButton("bug_report_button", nameof(BugReportWindow), GetOriginalBugIcon(), "bug_report_button"));
         Sprite updateIcon = SpriteTextureLoader.getSprite("ui/icons/iconArrowUP") ??
                             SpriteTextureLoader.getSprite("ui/icons/iconSteam");
@@ -532,54 +531,53 @@ internal static class MainTab
     {
         if (button == null) return;
         AddButton(TOOL_GROUP, button);
-        button.gameObject.SetActive(false);
+        PowerCategories.Hide(button.gameObject, !_showDebug);
         _debugButtons.Add(button);
     }
 
+    // 启动时应用设置可能早于建标签页，先记着
+    private static bool _showDebug;
+
     public static void ShowDebugButtons(bool show)
     {
-        if (tab == null || _debugButtons.Count == 0) return;
-        // 启动时应用设置，页签还没排过，重排会空引用；按钮本就藏着，没变就不动
-        bool changed = false;
+        _showDebug = show;
         foreach (PowerButton button in _debugButtons)
-        {
-            if (button == null || button.gameObject.activeSelf == show) continue;
-            button.gameObject.SetActive(show);
-            changed = true;
-        }
-        if (!changed) return;
-        // 按钮个数没变，原版不会自己重排(它跳过隐藏的按钮)
-        tab.sortButtons();
-        tab.setNewWidth();
+            if (button != null) PowerCategories.Hide(button.gameObject, !show);
     }
 
     // 各组的按钮(按加入顺序)，用于自行分组排版
     private static readonly List<KeyValuePair<string, PowerButton>> _buttonsInOrder = new();
 
-    // 按名字找模组自己的按钮和它所在的标签页(首次引导指着它，见 GuideCard)；标签页没打开过时 PowerButton.get 还认不得它们
-    public static bool TryFindButton(string name, out PowerButton button, out PowersTab powersTab)
+    // 按名字找模组自己的按钮和它那一类的开关(首次引导指着它，见 GuideCard)；标签页没打开过时 PowerButton.get 还认不得它们
+    public static bool TryFindButton(string name, out PowerButton button, out PowerButton category)
     {
         foreach (KeyValuePair<string, PowerButton> pair in _buttonsInOrder)
         {
             if (pair.Value == null || pair.Value.name != name) continue;
             button = pair.Value;
-            return _tabOfGroup.TryGetValue(pair.Key, out powersTab);
+            category = PowerCategories.SwitchOf(CategoryOf(pair.Key));
+            return true;
         }
-        button = null;
-        powersTab = null;
+        button = category = null;
         return false;
     }
 
     private static void AddButton(string group, PowerButton button)
     {
         if (button == null) return;
-        if (!_tabOfGroup.TryGetValue(group, out PowersTab target))
+        if (CategoryOf(group) == null)
         {
-            LogService.LogWarning($"[EmpireCraft] 按钮 {button.name} 的组 {group} 没有归到任何标签页");
+            LogService.LogWarning($"[EmpireCraft] 按钮 {button.name} 的组 {group} 没有归到任何分类");
             return;
         }
-        target.AddPowerButton(group, button);
         _buttonsInOrder.Add(new KeyValuePair<string, PowerButton>(group, button));
+    }
+
+    private static void Place(PowerButton button)
+    {
+        if (button == null) return;
+        button.transform.SetParent(tab.transform);
+        button.transform.localScale = Vector3.one;
     }
 
     private static PowerButton Power(string powerId, string iconPath, bool setTip = false) =>
@@ -627,45 +625,25 @@ internal static class MainTab
         tip.type = "normal";
     }
 
-    // 原版 PowersTab.sortButtons 按子物体顺序排版(子物体数量变化时重排)，会覆盖任何手动坐标；
-    // 但它认得名字以 "_line" 开头的子物体：遇到就收尾当前列、画一条分隔线再继续。
-    // 所以这里按本页的组顺序(组内按加入先后)调整子物体顺序，并在组与组之间插入一条 "_line" 分隔线，交给原版排版
-    private static void ApplyGroupedLayout(PowersTab target, string[] groups)
+    // 原版 PowersTab.sortButtons 按子物体顺序排版，跳过没摆出来的；名字以 "_line" 开头的子物体是分隔线，
+    // 遇到就收尾当前列、画一条线再继续。所以按分类、组的顺序放子物体，每组前面放一条线，线也归那一类跟着显隐
+    private static void PlaceGroups()
     {
-        try
-        {
-            Transform parent = target.transform;
-            var buttons = new List<KeyValuePair<string, PowerButton>>();
-            int index = int.MaxValue;
-            foreach (var pair in _buttonsInOrder)
-            {
-                if (pair.Value == null || pair.Value.transform.parent != parent) continue;
-                buttons.Add(pair);
-                index = Mathf.Min(index, pair.Value.transform.GetSiblingIndex());
-            }
-            if (buttons.Count == 0) return;
-            GameObject template = FindVanillaLine(target);
-            string current = null;
-            int lineCount = 0;
+        GameObject template = FindVanillaLine(tab);
+        int lines = 0;
+        foreach ((string id, string _, string[] groups) in _layout)
             foreach (string group in groups)
             {
-                foreach (var pair in buttons)
+                bool first = true;
+                foreach (KeyValuePair<string, PowerButton> pair in _buttonsInOrder)
                 {
-                    if (pair.Key != group) continue;
-                    if (current != null && current != group)
-                    {
-                        GameObject line = CreateLine(parent, template, lineCount++);
-                        line.transform.SetSiblingIndex(index++);
-                    }
-                    current = group;
-                    pair.Value.transform.SetSiblingIndex(index++);
+                    if (pair.Key != group || pair.Value == null) continue;
+                    if (first) PowerCategories.Add(id, CreateLine(tab.transform, template, lines++));
+                    first = false;
+                    Place(pair.Value);
+                    PowerCategories.Add(id, pair.Value.gameObject);
                 }
             }
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 标签页 {target?.name} 分组排版失败: {exception.Message}");
-        }
     }
 
     // 从原版标签页里找一条现成的分隔线做模板，外观与原版一致
@@ -673,7 +651,7 @@ internal static class MainTab
     {
         foreach (PowersTab other in Resources.FindObjectsOfTypeAll<PowersTab>())
         {
-            if (other == null || other == target || _tabs.Exists(entry => entry.tab == other)) continue;
+            if (other == null || other == target) continue;
             foreach (Transform child in other.transform)
                 if (child.name.StartsWith("_line")) return child.gameObject;
         }

@@ -72,6 +72,7 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                     {
                         Switch("pure_map_toggle", true, restart: true),
                         Switch("smooth_borders_toggle", true),
+                        Switch("power_tab_single_toggle", true),
                         Switch("performance_stable_framerate_toggle", false),
                     }
                 },
