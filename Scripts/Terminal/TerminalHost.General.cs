@@ -485,12 +485,12 @@ public static partial class TerminalHost
             "hostage" when record.hostage => LM.Get("terminal_prince_done"),
             "hostage" when me.Identity == null || !KinRoster.Children(me.Identity).Any() => LM.Get("terminal_general_no_son"),
             "eunuch" when money < 800 => LM.Get("terminal_prince_poor"),
-            "petition" when record.peerage >= 6 && record.favor < 90f => string.Format(LM.Get("terminal_prince_need_favor"), 90),
+            "petition" when record.peerage >= 6 && record.favor < 90f => string.Format(GW(me, "terminal_prince_need_favor"), 90),
             "petition" when record.peerage >= GeneralMaxPeerage => LM.Get("terminal_prince_done"),
             "petition" when money < PetitionCost => LM.Get("terminal_prince_poor"),
-            "petition" when record.favor < 50f => string.Format(LM.Get("terminal_prince_need_favor"), 50),
+            "petition" when record.favor < 50f => string.Format(GW(me, "terminal_prince_need_favor"), 50),
             "seek_command" when corps != null => LM.Get("terminal_prince_done"),
-            "seek_command" when record.favor < 45f => string.Format(LM.Get("terminal_prince_need_favor"), 45),
+            "seek_command" when record.favor < 45f => string.Format(GW(me, "terminal_prince_need_favor"), 45),
             "seek_command" when FreeCorps(me.Kingdom) == null => LM.Get("terminal_general_no_free"),
             "raid" when realm == null || !CorpsSystem.IsAtWar(realm) => LM.Get("terminal_prince_no_war"),
             "secret" when !QingyiSystem.Mizhe(me.Kingdom?.GetEmpire()) => CourtCustoms.Text("terminal_general_no_mizhe", me.Kingdom?.GetEmpire()),
@@ -780,7 +780,8 @@ public static partial class TerminalHost
                 ["shopIncome"] = ShopIncome, ["retainerCost"] = GuardCost, ["hire"] = GuardHire * 5
             },
             ["log"] = new JArray(record.log.Cast<object>().ToArray()),
-            ["ladders"] = GeneralLadders(record)
+            ["ladders"] = GeneralLadders(me, record),
+            ["words"] = GeneralWords(me)
         };
         if (corps != null)
         {
@@ -807,7 +808,7 @@ public static partial class TerminalHost
             acts.Add(new JObject
             {
                 ["kind"] = act, ["label"] = CourtCustoms.Text("terminal_general_act_" + act, me.Kingdom?.GetEmpire()), ["icon"] = GeneralActIcons[act],
-                ["sub"] = GeneralActSub(record, corps, act), ["off"] = GeneralBlocked(me, record, corps, act),
+                ["sub"] = GeneralActSub(me, record, corps, act), ["off"] = GeneralBlocked(me, record, corps, act),
                 ["dark"] = act is "skim" or "raid" or "rebel"
             });
         json["acts"] = acts;
@@ -843,7 +844,7 @@ public static partial class TerminalHost
         return json;
     }
 
-    private static JArray GeneralLadders(GeneralRecord record)
+    private static JArray GeneralLadders(PersonView me, GeneralRecord record)
     {
         JObject Ladder(string key, string icon, int level, int max, string now, string next, params string[] ways) =>
             new()
@@ -856,12 +857,12 @@ public static partial class TerminalHost
         return new JArray
         {
             Ladder("office", "x_general", o, GeneralMaxPost, Post(o), o < GeneralMaxPost ? Post(o + 1) : null,
-                o < GeneralMaxPost ? string.Format(LM.Get("terminal_general_way_post"), record.merit, PostMerit[o + 1], Mathf.RoundToInt(record.favor), PostFavor[o + 1]) : null,
-                LM.Get("terminal_general_way_sortie"), o == 0 ? LM.Get("terminal_general_way_command") : null),
+                o < GeneralMaxPost ? string.Format(GW(me, "terminal_general_way_post"), record.merit, PostMerit[o + 1], Mathf.RoundToInt(record.favor), PostFavor[o + 1]) : null,
+                LM.Get("terminal_general_way_sortie"), o == 0 ? GW(me, "terminal_general_way_command") : null),
             Ladder("peerage", "i_title", p, GeneralMaxPeerage, PeerageNameG(p), p < GeneralMaxPeerage ? PeerageNameG(p + 1) : null,
                 p < 6 ? string.Format(LM.Get("terminal_gentry_way_peerage_merit"), record.merit, GeneralPeerageMerit[p + 1]) : null,
-                string.Format(LM.Get("terminal_general_way_petition"), PetitionCost),
-                LM.Get("terminal_general_way_king")),
+                string.Format(GW(me, "terminal_general_way_petition"), PetitionCost),
+                GW(me, "terminal_general_way_king")),
             Ladder("xun", "k_mandate", record.xun, 12, record.xun > 0 ? LM.Get("terminal_prince_xun_" + record.xun) : LM.Get("terminal_prince_none"),
                 record.xun < 12 ? LM.Get("terminal_prince_xun_" + (record.xun + 1)) : null,
                 record.xun < 12 ? string.Format(LM.Get("terminal_prince_way_xun_merit"), record.merit, XunMerit[record.xun + 1]) : null),
@@ -870,7 +871,22 @@ public static partial class TerminalHost
         };
     }
 
-    private static string GeneralActSub(GeneralRecord record, CorpsData corps, string act) => act switch
+    // 手机页面自带的华夏原文(军心 · 猜忌 · 圣眷)，本朝另有说法的由 words 换掉
+    private static readonly string[] GeneralPageWords = { "pr_j_three", "pr_j_favor" };
+
+    private static JObject GeneralWords(PersonView me)
+    {
+        var words = new JObject();
+        Empire empire = me.Kingdom?.GetEmpire();
+        foreach (string word in GeneralPageWords)
+            if (CourtCustoms.Variant("terminal_" + word, empire) is string text) words[word] = text;
+        return words;
+    }
+
+    // 带圣眷的字按本朝文化换说法(恩宠、信任……，见 CourtCustoms)
+    private static string GW(PersonView me, string key) => CourtCustoms.Text(key, me.Kingdom?.GetEmpire());
+
+    private static string GeneralActSub(PersonView me, GeneralRecord record, CorpsData corps, string act) => act switch
     {
         "drill" => "−300",
         "reward" => "−" + RewardCost(corps),
@@ -882,14 +898,14 @@ public static partial class TerminalHost
         "skim" when corps != null => "+" + Mathf.Max(100, Mathf.RoundToInt(corps.strength * 0.05f)),
         "raid" when corps != null => "+" + Mathf.Max(200, Mathf.RoundToInt(corps.strength * 0.08f)),
         "rebel" when corps != null => string.Format(LM.Get("terminal_prince_odds"), Mathf.RoundToInt(RebelChance(record, corps) * 100f)),
-        _ => LM.Get("terminal_general_sub_" + act)
+        _ => GW(me, "terminal_general_sub_" + act)
     };
 
     private static JObject GeneralCrisisJson(PersonView me, GeneralRecord record, CorpsData corps)
     {
         JObject Option(string key, string icon, string odds, string tone) =>
             new() { ["key"] = key, ["icon"] = icon, ["label"] = LM.Get("terminal_general_c_" + record.crisis + "_" + key),
-                ["sub"] = LM.Get("terminal_general_c_" + record.crisis + "_" + key + "_sub"), ["odds"] = odds, ["tone"] = tone };
+                ["sub"] = GW(me, "terminal_general_c_" + record.crisis + "_" + key + "_sub"), ["odds"] = odds, ["tone"] = tone };
         if (record.crisis == "recall")
             return new JObject
             {
