@@ -390,6 +390,8 @@ public partial class PureMapPatch
         Color32 block = Lerp(tint, Block, BlockShare), avenue = Lerp(tint, Arterial, StreetShare),
             axis = Lerp(tint, AxisOf(plan.family) ?? Arterial, StreetShare), moat = Lerp(tint, Moat, 0.9f),
             street = Lerp(tint, Street, StreetShare);
+        // 近代以后老城的大街也铺成一样的路面
+        if (plan.fabric != null && plan.fabric.Modern) avenue = axis = Lerp(tint, Asphalt, StreetShare);
         c.Block = block;
         c.Street = street;
         Color32? wallColor = WallOf(plan.family);
@@ -2077,7 +2079,7 @@ public partial class PureMapPatch
             // 没筑墙的城官道直接弯进城心，不用再从城门拉一段
             if (road.Spur && !c.Walled && !g.Modern) continue;
             bool wide = road.Gate || road.Link;
-            float half = g.Modern ? wide ? 1.5f : 1.1f : wide ? 1f : 0.8f, reach = half + 0.8f;
+            float half = wide ? 1f : 0.8f, reach = half + 0.8f;
             int steps = Mathf.Max(1, road.Length * s * 2);
             bool cut = g.LinkShown.TryGetValue(road, out (int from, int to) shown) && c.Walled;
             for (int k = 0; k <= steps; k++)
@@ -2115,7 +2117,7 @@ public partial class PureMapPatch
                 continue;
             }
             Color32 color = g.Modern
-                ? d > 1f ? AsphaltEdge : d < 0.3f && Mathf.FloorToInt(along) % 10 < 4 ? LaneMark : Asphalt
+                ? d > 1f ? AsphaltEdge : Asphalt
                 : d > 1f ? rim : core;
             c.Put(px, py, color, KAvenue);
         }

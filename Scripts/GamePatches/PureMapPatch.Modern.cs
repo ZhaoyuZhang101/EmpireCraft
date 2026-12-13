@@ -22,7 +22,7 @@ public partial class PureMapPatch
     // 新城区的空地(新城区的画法只画在这上面，不碰古城)
     private const byte KLot = 12;
 
-    private static readonly Color32 Asphalt = Rgb(104, 106, 112), AsphaltEdge = Rgb(84, 86, 92), LaneMark = Rgb(214, 204, 150),
+    private static readonly Color32 Asphalt = Rgb(206, 198, 180), AsphaltEdge = Rgb(132, 124, 110), LaneMark = Rgb(214, 204, 150),
         BridgeRail = Rgb(150, 140, 128), Steel = Rgb(150, 150, 158), Sleeper = Rgb(104, 82, 64), Ballast = Rgb(124, 116, 106),
         Platform = Rgb(214, 210, 200), Lawn = Rgb(160, 194, 128), LawnDark = Rgb(146, 182, 116), Yard = Rgb(178, 198, 150),
         LaneLight = Rgb(216, 212, 206), Paving = Rgb(216, 214, 208), PavingLine = Rgb(206, 204, 198), Smoke = Rgb(236, 236, 236);
@@ -68,18 +68,21 @@ public partial class PureMapPatch
         return true;
     }
 
-    // 一格柏油路(古城墙拆了修的环路)：两边深色路肩，中间黄虚线
+    // 一格环路(古城墙拆了修的)：正中两像素的路，两边留着街坊的地
     private static void AsphaltTile(Canvas c, int tx, int ty, bool vertical)
     {
         int s = DetailScale;
         for (int sy = 0; sy < s; sy++)
         for (int sx = 0; sx < s; sx++)
         {
-            int across = vertical ? sx : sy, along = vertical ? ty * s + sy : tx * s + sx;
-            Color32 color = across == 0 || across == s - 1 ? AsphaltEdge : across == 1 && along % 10 < 4 ? LaneMark : Asphalt;
-            c.Put(tx * s + sx, ty * s + sy, color, KAvenue);
+            int across = vertical ? sx : sy;
+            bool road = across is 1 or 2;
+            c.Put(tx * s + sx, ty * s + sy, road ? Asphalt : c.Block, road ? KAvenue : KGround);
         }
     }
+
+    // 环路、放射干道半宽(格)：路面两像素，两边各一像素路肩
+    private const float AvenueHalf = 0.5f;
 
     // 近代以后的新城区：① 铺底(地块之间两像素的街) ② 环路、放射干道 ③ 铁路车站 ④ 逐地块按用途画 ⑤ 高楼与楼影
     private static void DrawModern(Canvas c, CityPlan plan, UrbanFabric.Geometry g, DetailStyle style, Color32 tint, long seed)
@@ -117,15 +120,17 @@ public partial class PureMapPatch
             int wx = c.X0 + tx, wy = c.Y0 + ty;
             WorldTile tile = World.world.GetTile(wx, wy);
             if (tile?.zone == null || tile.zone.city != c.City || plan.landmark.Contains(tile.zone.id)) continue;
+            // 干道只修在开发了的新城区里：老城照古城画的地块有自己的街巷；没开发的地上不留光杆一条；宽水面不架桥
+            if (!zones.ContainsKey(tile.zone.id) || tile.Type != null && tile.Type.liquid && !UrbanFabric.Fordable(wx, wy)) continue;
             if (UrbanFabric.RoadDistance(g, wx, wy, out _) > 1.4f) continue;
             for (int sy = 0; sy < s; sy++)
             for (int sx = 0; sx < s; sx++)
             {
                 int px = tx * s + sx, py = ty * s + sy;
                 float d = UrbanFabric.RoadDistance(g, wx + (sx + 0.5f) / s - 0.5f, wy + (sy + 0.5f) / s - 0.5f, out float along);
-                if (d >= 0.62f || !RoadOpen(px, py)) continue;
-                bool rim = d >= 0.45f, water = c.Kind(px, py) == KWater;
-                Color32 color = rim ? water ? BridgeRail : AsphaltEdge : d < 0.1f && Mathf.FloorToInt(along * s) % 10 < 4 ? LaneMark : Asphalt;
+                if (d >= AvenueHalf || !RoadOpen(px, py)) continue;
+                bool rim = d >= AvenueHalf - 0.25f, water = c.Kind(px, py) == KWater;
+                Color32 color = rim ? water ? BridgeRail : AsphaltEdge : Asphalt;
                 c.Put(px, py, color, KAvenue);
             }
         }

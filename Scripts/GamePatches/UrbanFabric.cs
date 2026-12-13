@@ -54,6 +54,8 @@ public static class UrbanFabric
         public readonly Dictionary<long, string> Styles = new();
         public int CbdX, CbdY;
         public bool Perimeter;
+        // 方城(华夏、日本)：新城区的干道顺着老城十字街往外接，横平竖直，不斜着切街坊
+        public bool Grid;
         // 城郊：档位、城门(城心两条中线)、四条出城大路(东北西南)是否修了、从城门到城外的距离、路长、关厢长
         public int Tier, GateX, GateY;
         // 城郊的路：出城大路(从城门出去)与岔路(从大路上分出去)
@@ -201,6 +203,7 @@ public static class UrbanFabric
             Perimeter = family is "western" or "roma" or "viking",
             Nomad = family == "nomad"
         };
+        g.Grid = family is "huaxia" or "japan";
         // 发展快慢：种子定一个底(0.7~1.3 倍)，城大的、都城快些
         float pace = (0.7f + 0.6f * H(seed, 50)) * (0.85f + 0.3f * Mathf.Clamp01(built.Count / 12f)) *
                      (city.isCapitalCity() ? 1.15f : 1f);
@@ -260,9 +263,16 @@ public static class UrbanFabric
             float a = H(seed, 2, attempt) * TwoPi;
             if (!Near(rays, a, 360f / (MaxSeededRays + 2))) rays.Add(a);
         }
+        if (g.Grid)
+        {
+            rays.Clear();
+            for (int k = 0; k < 4; k++) rays.Add(k * Mathf.PI / 2f);
+        }
         if (rays.Count > 0) g.RailDir = rays[(int)(H(seed, 4) * rays.Count) % rays.Count] + 0.25f;
+        // 通往邻城的方向：方城不另开(官道自己接进城，见 Links)
         foreach (KeyValuePair<(long, long), RoadLink> pair in RoadBuildingSystem.All)
         {
+            if (g.Grid) break;
             long other = pair.Key.Item1 == city.data.id ? pair.Key.Item2 : pair.Key.Item2 == city.data.id ? pair.Key.Item1 : -1L;
             WorldTile there = other < 0 ? null : World.world.cities.get(other)?.getTile();
             if (there == null) continue;
@@ -1467,6 +1477,8 @@ public static class UrbanFabric
 
     private static float RayDistance(Geometry g, float angle, float r)
     {
+        if (g.Grid)
+            return Mathf.Min(Mathf.Abs(g.Cx + r * Mathf.Cos(angle) - g.GateX), Mathf.Abs(g.Cy + r * Mathf.Sin(angle) - g.GateY));
         float best = float.MaxValue;
         for (int k = 0; k < g.Rays.Length; k++)
             best = Mathf.Min(best, Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, RayAt(g, k, r) * Mathf.Rad2Deg)) * Mathf.Deg2Rad * r);
@@ -1539,7 +1551,7 @@ public static class UrbanFabric
     private static bool Rough(WorldTile tile) => tile.Type != null && (tile.Type.mountains || tile.Type.rocks || tile.Type.block);
 
     // 河上过桥：干道、环路跨水处(城市平面图层的水面分支调用，见 PureMapPatch.PlanZone)
-    public static bool Bridge(Geometry g, WorldTile tile) => Primary(g, tile);
+    public static bool Bridge(Geometry g, WorldTile tile) => Primary(g, tile) && Fordable(tile.x, tile.y);
 
     public static Color32 BridgeColor => BridgeDeck;
 
