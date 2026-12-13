@@ -116,6 +116,8 @@ RELATIONS = {
         R("dutch", "spain", "war", "夺城"),         # 八十年战争
         R("england", "dutch", "alliance"),          # 南安普敦条约
         R("spain", "hre", "alliance"),              # 哈布斯堡两家
+        R("spain", "hospitallers", "friend", value=40),  # 马耳他岛是西班牙国王封给骑士团的
+        R("hospitallers", "ottoman", "feud", value=60),
         R("ottoman", "persia", "war", "夺城"),      # 巴格达之争
         R("mughal", "persia", "feud"),              # 坎大哈之争
         R("ottoman", "crimea", "vassal"), R("ottoman", "wallachia", "vassal"),

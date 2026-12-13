@@ -23,7 +23,9 @@ ALTS = {
 
 # 1190 年以后才有的国，或 1140 年已经没了的
 # 贝宁：1180 年埃韦卡一世立奥巴王朝以前，伊戈多米戈多照独立的城
-DROP = {"leon", "bulgaria", "cilicia", "almohad", "ghurid", "cyprus", "ayyubid", "salghurid", "chahamana", "yadava", "benin"}
+DROP = {"leon", "bulgaria", "cilicia", "almohad", "ghurid", "cyprus", "ayyubid", "salghurid", "chahamana", "yadava", "benin",
+        # 1140 年骑士团还没有自己的领地(医院骑士团 1142 年得骑士堡、圣殿骑士团 1152 年得托尔托萨)，都驻在耶路撒冷王国
+        "templars", "hospitallers"}
 
 REPLACE = {
     "ayyubid": [
@@ -119,7 +121,7 @@ PEOPLE = {
         decline={"age": 59, "strain": 35, "graft": 40, "annexation": 50, "bloat": 45, "military": 40, "factionalism": 40, "levies": 45}),
     "rum": dict(r=["cappadocia"], cities=[], ruler=person("塞尔柱|Seljuk", "麦苏德|Mesud", 45), kin=[]),
     "georgia": dict(ruler=person("巴格拉季昂|Bagrationi", "德米特里|Demetrius", 47)),
-    "jerusalem": dict(cap="jerusalem", cities=["jerusalem", "acre", "tyre"], ruler=person("安茹|Anjou", "富尔克|Fulk", 49), famous=[], kin=[
+    "jerusalem": dict(faith="catholic", orders=[T("圣殿骑士团", "Knights Templar"), T("医院骑士团", "Knights Hospitaller")], cap="jerusalem", cities=["jerusalem", "acre", "tyre"], ruler=person("安茹|Anjou", "富尔克|Fulk", 49), famous=[], kin=[
         person("", "梅利桑德|Melisende", 35, rel="wife"), person(None, "鲍德温|Baldwin", 10, rel="son", heir=True, mo=0)]),
     "tripoli": dict(ruler=person("图卢兹|Toulouse", "雷蒙|Raymond", 25)),
     "antioch": dict(ruler=person("普瓦捷|Poitiers", "雷蒙|Raymond", 25), kin=[person("", "安条克的康斯坦丝|Constance of Antioch", 12, rel="wife")]),
@@ -301,7 +303,7 @@ def main():
             "through Yancheng and Yingchang towards Bianjing, with Han Shizhong, Liu Qi and Wu Lin holding the Huai and Sichuan fronts. "
             "But at Lin'an, Zhao Gou and Qin Hui want only peace. The Mongols stir in the north, Yelü Dashi's Qara Khitai is about to win Central Asia, "
             "and in the West Zengi eyes Edessa on the eve of the Second Crusade.")
-    ranks = dict(era["ranks"])
+    ranks = {cid: rank for cid, rank in era["ranks"].items() if cid not in ("tortosa", "krak")}
     ranks.update(huining=1, edessa=2, tours=2, cirta=2, kairouan=2, caesarea=2, kalyani=2, champa=1, nanyang=2, suzdal=2)
     era["ranks"] = ranks
 

@@ -15,7 +15,7 @@ TOP = {"id", "year", "focus", "order", "zh", "en", "tw", "dzh", "den", "dtw", "a
 POLITY = {"id", "zh", "en", "tw", "c", "cap", "r", "cities", "seats", "boundary", "of", "emp", "banner", "hero", "court", "shogun", "core", "zhou", "king", "hegemon", "quality", "ruler", "kin",
           "era_name", "dynasty", "era_year", "grand", "holy", "old_capital", "divisions", "colonies", "famous", "conquest",
           "conquest_city", "decline", "modern", "autonomy", "exile", "colony_of", "company", "dependency", "place", "lessor",
-          "lease_years", "title", "abbr", "species", "style"}
+          "lease_years", "title", "abbr", "species", "style", "knights", "orders", "faith"}
 DEPENDENCIES = {"governorate", "company", "protectorate", "dominion", "mandate", "lease"}
 # 君主称谓样式(见 WorldMapPolity.style)：Arabic/OfficialType.csv 里有 _sultan、_shah 译文
 STYLES = {"sultan", "shah"}

@@ -370,6 +370,8 @@ public sealed class WorldMapPolity
     // 本身就是骑士团国(国名即团名，国君即大团长)；驻在本国的骑士团("简|英|繁")。见 PapacySystem.OrderStates
     public bool knights;
     public List<string> orders;
+    // 都城所奉之教(religions.json 的宗教 id)，国教随都城；不写的照宗教表当年的地方信仰(1140 年耶路撒冷在十字军手里，表上是 1190 年的伊斯兰教)
+    public string faith = "";
     // 近代政治：政体、执政理念与政党(见 WorldMapModern、ScenarioModernPolitics)
     public WorldMapModern modern;
     // 地方实力派(民国的晋绥、桂系、川系、滇系、西北马家)：写了 of 的现代政体成员保留自己的军队、财政与名号，随中央出征，

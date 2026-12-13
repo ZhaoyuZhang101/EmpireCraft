@@ -21,6 +21,10 @@ NEW_CITIES = [
     {"id": "diaoyu", "zh": "钓鱼城", "en": "Diaoyu Fortress", "x": 106.28, "y": 30.0, "r": "ba", "k": 3, "from": 1243, "to": 1279},
     {"id": "sarai", "zh": "萨莱", "en": "Sarai", "x": 47.9, "y": 46.6, "r": "volga", "k": 1, "from": 1250, "to": 1480},
     {"id": "granada", "zh": "格拉纳达", "en": "Granada", "x": -3.6, "y": 37.18, "r": "hispania_s", "k": 2, "from": 1238, "to": 1492},
+    # 条顿骑士团国的驻地：普鲁士的埃尔宾、柯尼斯堡，立窝尼亚的文登
+    {"id": "elbing", "zh": "埃尔宾", "en": "Elbing", "x": 19.4, "y": 54.16, "r": "poland", "k": 3, "from": 1237, "to": 1466},
+    {"id": "konigsberg", "zh": "柯尼斯堡", "en": "Königsberg", "x": 20.51, "y": 54.71, "r": "poland", "k": 3, "from": 1255, "to": 1525},
+    {"id": "wenden", "zh": "文登", "en": "Wenden", "x": 25.27, "y": 57.31, "r": "poland", "k": 3, "from": 1237, "to": 1561},
 ]
 
 DROP = {"jin", "xixia", "dali", "keraites", "khamag", "tatars", "naimans", "leon", "tripoli", "abbasid", "seljuk", "khwarazm", "ghurid",
@@ -78,6 +82,10 @@ SONG_FAMOUS = [
 ]
 
 NEW_POLITIES = {
+    "hospitallers": [
+        polity("teutonic", "条顿骑士团", "Teutonic Order", "Germanic", "elbing", cities=["elbing", "konigsberg", "wenden"], knights=True,
+               ruler=person("桑格豪森|Sangerhausen", "安诺|Anno", 45)),
+    ],
     # 插在底稿哪一国后面
     "song": [
         polity("chagatai", "察合台", "Chagatai", "Youmu", "almaliq", r=["sogdiana", "ferghana", "kazakh", "dzungaria", "xiyu"],
@@ -175,7 +183,9 @@ PEOPLE = {
     "rum": dict(cities=["attalia"], ruler=person("塞尔柱|Seljuk", "基利杰·阿尔斯兰|Kilij Arslan", 20), kin=[]),
     "cilicia": dict(ruler=person("", "赫图姆|Hethum", 45)),
     "georgia": dict(ruler=person("巴格拉季昂|Bagrationi", "大卫|David", 33)),
-    "jerusalem": dict(cap="acre", cities=["acre", "tyre", "tripoli_lb"], ruler=person("吕西尼昂|Lusignan", "休|Hugh", 23), kin=[], famous=[]),
+    "jerusalem": dict(cap="acre", cities=["acre", "tyre", "tripoli_lb"], ruler=person("吕西尼昂|Lusignan", "休|Hugh", 23), kin=[], famous=[], orders=None),
+    "templars": dict(ruler=person("贝拉尔|Bérard", "托马|Thomas", 45)),
+    "hospitallers": dict(ruler=person("雷韦尔|Revel", "于格|Hugues", 45)),
     "antioch": dict(zh="安条克-的黎波里", en="Antioch-Tripoli", ruler=person("普瓦捷|Poitiers", "博希蒙德|Bohemond", 21), kin=[]),
     "ayyubid": dict(zh="阿尤布", cap="damascus", r=[], cities=["damascus", "aleppo", "jerusalem"], emp=None, dynasty=None, divisions=None,
                     ruler=person("阿尤布|Ayyubid", "纳西尔·优素福|an-Nasir Yusuf", 30), kin=[], famous=[]),
@@ -225,6 +235,9 @@ RELATIONS = [
     relation("salghurid", "ilkhanate", "tribute"),
     relation("cilicia", "ilkhanate", "alliance"),
     relation("antioch", "ilkhanate", "alliance"),
+    relation("jerusalem", "templars", "friend", value=40),
+    relation("jerusalem", "hospitallers", "friend", value=40),
+    relation("teutonic", "novgorod", "feud", value=40),
     relation("mamluk", "ayyubid", "feud", value=40),
     relation("mamluk", "ilkhanate", "feud", value=40),
     relation("vladimir", "golden_horde", "tribute"),
@@ -408,7 +421,8 @@ def main():
     # 女真：金末已用火器(震天雷)
     era["techExtra"]["Manzhou"] = list(era["techExtra"].get("Manzhou", [])) + ["gunpowder"]
     ranks = {cid: rank for cid, rank in era["ranks"].items() if cid in active}
-    ranks.update(timbuktu=2, tabriz=2, langzhong=2, quanzhou=2, almaliq=2, shigatse=2, diaoyu=2, tuul=2, onon=2, kerulen=2, khovd=2, edessa=2, tripoli_lb=2, cirta=2, crete=2)
+    ranks.update(timbuktu=2, tabriz=2, langzhong=2, quanzhou=2, almaliq=2, shigatse=2, diaoyu=2, tuul=2, onon=2, kerulen=2, khovd=2, edessa=2, tripoli_lb=2, cirta=2, crete=2, tortosa=2, krak=2,
+                 elbing=2, konigsberg=2, wenden=2)
     era["ranks"] = ranks
 
     base = {p["id"]: p for p in era["polities"]}

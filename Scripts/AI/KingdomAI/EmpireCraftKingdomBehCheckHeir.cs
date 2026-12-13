@@ -801,7 +801,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         City capital = kingdom?.capital;
         if (clan == null || capital?.data == null || capital.isRekt() ||
             !EmpireCraft.Scripts.Regimes.RegimeManager.IsMonarchy(kingdom.GetRegime()?.type) ||
-            (!force && CollateralPool(kingdom, parent).Count > 0)) return;
+            (!force && (PapacySystem.ElectsRuler(kingdom) || CollateralPool(kingdom, parent).Count > 0))) return;
         PersonalClanIdentity kinsman = VirtualGenealogySystem.RecordKinsman(clan, capital,
             MaleOnlyThrone(kingdom) ? ActorSex.Male : null);
         if (kinsman == null) return;

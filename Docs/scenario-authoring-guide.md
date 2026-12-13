@@ -84,6 +84,8 @@
 | `grand` | `true` 国号前加"大"(明、元) |
 | `core` | 帝国法理核心 id(`cities.json` 的 `cores`，如明是 `wu`) |
 | `dynasty` | 前史里的朝代 id(`WorldMaps/history.json`，如 `ming`、`aisin_gioro`)，开局前的君主进史书；不知道就不写 |
+| `knights` | `true` 骑士团国：国名就是团名，君主就是大团长，由团中推举、不传子孙；都城要奉天主教会。`orders` 写驻在本国、没有领地的骑士团，`["简\|英\|繁"…]` |
+| `faith` | 都城所奉之教(`religions.json` 的宗教 id，如 `catholic`)，国教随都城；不写就照宗教表当年的地方信仰 |
 | `era_name`、`era_year` | 年号 `"崇祯|Chongzhen"` 与开局是第几年 |
 | `old_capital` | 旧都(作留都、陪京) |
 | `divisions` | 行政区：`[{"name": "陕西|Shaanxi", "cities": ["xian", ...]}]`，核心直辖以外的各省(可省，省了按法理自动设) |

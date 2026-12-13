@@ -34,6 +34,8 @@ public static class WorldMapReligion
     public sealed class Place
     {
         public string id, region;
+        // 剧本给都城写明的教(见 WorldMapPolity.faith)，不写为空
+        public string faith;
         public int rank;
         public City city;
     }
@@ -88,8 +90,8 @@ public static class WorldMapReligion
         var faithOf = new Dictionary<City, string>();
         foreach (Place place in places.Where(place => place.city?.data != null && !place.city.isRekt()))
         {
-            string religion = null;
-            if (file.cities != null && file.cities.TryGetValue(place.id, out Dictionary<string, string> row))
+            string religion = string.IsNullOrEmpty(place.faith) ? null : place.faith;
+            if (religion == null && file.cities != null && file.cities.TryGetValue(place.id, out Dictionary<string, string> row))
                 row.TryGetValue(yearKey, out religion);
             if (religion == null && place.region != null && file.regions.TryGetValue(place.region, out List<string> columns) &&
                 column < columns.Count)

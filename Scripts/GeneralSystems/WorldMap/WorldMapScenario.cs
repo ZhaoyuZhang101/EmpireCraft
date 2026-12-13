@@ -3214,7 +3214,8 @@ public static class WorldMapScenario
         Guard("宗教", () => WorldMapReligion.Apply(_era.year,
             _cities.Where(planned => planned.city != null).Select(planned => new WorldMapReligion.Place
             {
-                id = planned.data.id, region = planned.region?.id ?? planned.data.region, rank = planned.rank, city = planned.city
+                id = planned.data.id, region = planned.region?.id ?? planned.data.region, rank = planned.rank, city = planned.city,
+                faith = _polities.FirstOrDefault(polity => polity.capital == planned && polity.data != null)?.data.faith
             }).ToList(),
             _polities.Where(polity => polity.kingdom != null).Select(polity => (polity.kingdom, polity.capital?.city, polity.empire)).ToList()));
         Guard("天下", ArrangeTianxia);
