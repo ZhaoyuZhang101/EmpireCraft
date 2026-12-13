@@ -103,6 +103,16 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.HelperFunc.FrameStamp.Current++;
         EmpireCraft.Scripts.HelperFunc.FrameStamp.MainThread = global::System.Environment.CurrentManagedThreadId;
         FrameProfiler.FrameTick();
+#if !EC_SERVER
+        // 一帧超过一秒时记一行停在哪(常开，见 StallWatch)
+        EmpireCraft.Scripts.Diagnostics.StallWatch.FrameTick();
+        // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头
+        if (EmpireCraft.Scripts.Data.BackgroundSave.Tick())
+        {
+            if (!EmpireCraft.Scripts.Terminal.LightweightHostMode.SkipDrawing) EmpireCraft.Scripts.GeneralSystems.SmoothBorders.FrameTick();
+            return;
+        }
+#endif
         // 增量 GC 跟不上分配时加大每帧时间片，免得整段停顿一两秒(见 GcPacing)
         EmpireCraft.Scripts.GeneralSystems.GcPacing.Tick();
         // 终端模式：给手机备状态、办手机发来的事(暂停时也走；没开时什么都不做)
@@ -191,6 +201,10 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
 
     private void OnDisable()
     {
+        EmpireCraft.Scripts.Data.BackgroundSave.Finish();
+#if !EC_SERVER
+        EmpireCraft.Scripts.Diagnostics.StallWatch.Stop();
+#endif
         EmpireCraft.Scripts.Terminal.CoreHost.Shutdown();
         EmpireCraft.Scripts.Terminal.LightweightHostMode.Restore();
     }

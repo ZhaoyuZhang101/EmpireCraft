@@ -11,12 +11,19 @@ namespace EmpireCraft.Scripts.Diagnostics;
 //     减去"总·原版主循环"与模组后台各项，剩下的就是没计时的脚本与等待；
 //   · 画面·界面重建：开始重建界面(各画布的网格、排版、文字)到第一台相机开始剔除；
 //   · 画面·渲染：第一台相机开始剔除到这一帧画完(剔除、合批、提交绘制，主线程这一侧)。
-// 开性能诊断时才挂上(见 FrameProfiler.SetEnabled)；只在主线程记，独立核心不编
+// 进游戏就挂上(长停顿记录要用，见 StallWatch)，开性能诊断时才写进分项；只在主线程记，独立核心不编
 public sealed class FramePhaseProbe : MonoBehaviour
 {
     private static FramePhaseProbe _instance;
     private long _endAt, _canvasAt, _cullAt;
     private int _canvasFrame = -1, _cullFrame = -1;
+
+    // 上一帧三段各多久(长停顿记录用，见 StallWatch)
+    private static double _scriptMs, _canvasMs, _renderMs;
+    private static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
+    internal static string Describe() =>
+        $"上一帧脚本 {_scriptMs:0} ms、界面重建 {_canvasMs:0} ms、渲染 {_renderMs:0} ms，画完到现在 " +
+        $"{(_instance != null && _instance._endAt > 0L ? Ms(Stopwatch.GetTimestamp() - _instance._endAt) : 0d):0} ms";
 
     internal static void Ensure()
     {
@@ -45,6 +52,7 @@ public sealed class FramePhaseProbe : MonoBehaviour
         if (frame == _canvasFrame) return;
         _canvasFrame = frame;
         _canvasAt = Stopwatch.GetTimestamp();
+        if (_endAt > 0L) _scriptMs = Ms(_canvasAt - _endAt);
         if (FrameProfiler.Enabled && _endAt > 0L && _canvasAt > _endAt) FrameProfiler.Record("帧·脚本阶段", _canvasAt - _endAt);
     }
 
@@ -54,6 +62,7 @@ public sealed class FramePhaseProbe : MonoBehaviour
         if (frame == _cullFrame) return;
         _cullFrame = frame;
         _cullAt = Stopwatch.GetTimestamp();
+        if (_canvasFrame == frame) _canvasMs = Ms(_cullAt - _canvasAt);
         if (FrameProfiler.Enabled && _canvasFrame == frame && _cullAt > _canvasAt)
             FrameProfiler.Record("画面·界面重建", _cullAt - _canvasAt);
     }
@@ -65,6 +74,7 @@ public sealed class FramePhaseProbe : MonoBehaviour
         {
             yield return wait;
             long now = Stopwatch.GetTimestamp();
+            if (_cullFrame == Time.frameCount) _renderMs = Ms(now - _cullAt);
             if (FrameProfiler.Enabled && _cullFrame == Time.frameCount && now > _cullAt)
                 FrameProfiler.Record("画面·渲染", now - _cullAt);
             _endAt = now;

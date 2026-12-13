@@ -31,6 +31,14 @@ public class SaveManagerPatch : GamePatch
             prefix: new HarmonyMethod(GetType(), nameof(save_mod_data)),
             postfix: new HarmonyMethod(GetType(), nameof(ClearCachesAfterSave))
         );
+#if !EC_SERVER
+        // 自动存档时模组数据转后台写(见 BackgroundSave)
+        new Harmony("autosave_background").Patch(
+            AccessTools.Method(typeof(AutoSaveManager), nameof(AutoSaveManager.autoSave)),
+            prefix: new HarmonyMethod(typeof(BackgroundSave), nameof(BackgroundSave.BeforeAutoSave)),
+            finalizer: new HarmonyMethod(typeof(BackgroundSave), nameof(BackgroundSave.AfterAutoSave))
+        );
+#endif
         new Harmony(nameof(loadActors)).Patch(
             AccessTools.Method(typeof(SaveManager), nameof(SaveManager.loadActors)),
             prefix: new HarmonyMethod(GetType(), nameof(BeforeLoadActors)),
@@ -83,6 +91,7 @@ public class SaveManagerPatch : GamePatch
 
     public static void BeforeClearWorld()
     {
+        BackgroundSave.Finish();
         ModClass.IS_CLEAR = true;
         EnsureCompatPatches();
         DBManagerPatch.AllClear();

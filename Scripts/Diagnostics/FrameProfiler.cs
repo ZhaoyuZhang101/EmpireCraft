@@ -116,8 +116,12 @@ public static class FrameProfiler
         Reset();
     }
 
+    // 最后进的计时段，关着诊断也记(只是存一个引用)：长停顿时旁边的线程拿它看主线程停在哪(见 StallWatch)
+    public static volatile string LastLabel;
+
     public static Scope Measure(string label)
     {
+        LastLabel = label;
         if (Enabled) return new(label);
         EmpireCraft.Scripts.Diagnostics.StackGuard.Probe();
         return default;
