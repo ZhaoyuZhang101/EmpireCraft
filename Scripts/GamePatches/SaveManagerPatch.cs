@@ -226,6 +226,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.SmoothBorders.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.WarReach.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.DeJureShareSystem.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.BarrenLandSystem.ResetWorldState();
         // 共事关系的按月反查表(见 TribalFissionService.VassalIndex)
         EmpireCraft.Scripts.GeneralSystems.TribalFissionService.ResetWorldState();

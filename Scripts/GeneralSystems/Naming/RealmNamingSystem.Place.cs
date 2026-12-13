@@ -12,11 +12,14 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 王国法理生成时名字取自城名、或当时所属行政区的名字，记下 place_name，那个行政区没了也认得出来。
 public static partial class RealmNamingSystem
 {
+    // 单字的汉名是古国名(吴、蜀、魏)，哪座城、哪个州恰好也叫这个也不算地名
+    private static bool StateName(string plain) => plain.Length == 1 && plain[0] >= 0x4E00 && plain[0] <= 0x9FFF;
+
     // 这个名字是不是地名：现存的城名、现存行政区的名字、照地名起的王国法理名
     public static bool IsPlaceName(string name)
     {
         string plain = EmpireCoreManager.NormalizeCoreName(name);
-        if (string.IsNullOrWhiteSpace(plain) || World.world == null) return false;
+        if (string.IsNullOrWhiteSpace(plain) || World.world == null || StateName(plain)) return false;
         if (LivePlaceNames().Contains(plain)) return true;
         return ModClass.KINGDOM_TITLE_MANAGER != null &&
                ModClass.KINGDOM_TITLE_MANAGER.Any(title => title?.data != null && title.data.place_name &&
@@ -32,7 +35,9 @@ public static partial class RealmNamingSystem
             if (city?.data != null && !city.isRekt())
                 names.Add(EmpireCoreManager.NormalizeCoreName(city.GetCityName()));
         foreach (Kingdom kingdom in World.world.kingdoms?.list ?? Enumerable.Empty<Kingdom>())
-            if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsAdministrativeKingdomType())
+            if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsAdministrativeKingdomType() &&
+                // 汉制的州名取自王国法理(见 KingdomExtension.ProvinceFront)，是州随国名，不是国随地名
+                !kingdom.NamedByTitle())
                 names.Add(EmpireCoreManager.NormalizeCoreName(kingdom.EnsureKingdomCoreName()));
         names.Remove("");
         return names;
@@ -48,7 +53,8 @@ public static partial class RealmNamingSystem
         foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
         {
             if (title?.data == null || title.data.place_name || title.title_capital?.HasKingdomName() == true) continue;
-            if (names.Contains(EmpireCoreManager.NormalizeCoreName(title.data.name))) title.data.place_name = true;
+            string plain = EmpireCoreManager.NormalizeCoreName(title.data.name);
+            if (!StateName(plain) && names.Contains(plain)) title.data.place_name = true;
         }
     }
 

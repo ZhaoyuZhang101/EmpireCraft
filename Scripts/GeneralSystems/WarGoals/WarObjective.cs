@@ -202,14 +202,18 @@ public static class WarObjective
         bool sameRealm = FrontSystem.Realm(defender) == realm;
         KingdomTitle bestTitle = null;
         List<City> bestCities = null;
+        float bestScore = 0f;
         foreach (KingdomTitle title in border.Select(city => city.GetTitle()).Where(title => !sameRealm && title != null && !title.isRekt())
                      .Distinct())
         {
             if (!WarGoalSystem.ClaimsTitle(realm, title)) continue;
             List<City> theirs = title.getCities().Where(city => city?.data != null && !city.isRekt() && city.kingdom != null &&
                                                                  defenders.Contains(city.kingdom)).ToList();
-            if (theirs.Count > (bestCities?.Count ?? 0))
+            // 城多的在前，重要的法理抵得上多几座城(见 TitleImportanceSystem)
+            float score = theirs.Count * (1f + TitleImportanceSystem.Of(title) / 50f);
+            if (score > bestScore)
             {
+                bestScore = score;
                 bestTitle = title;
                 bestCities = theirs;
             }

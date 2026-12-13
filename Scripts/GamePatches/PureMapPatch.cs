@@ -224,6 +224,7 @@ public partial class PureMapPatch : GamePatch
             UI.Components.WildernessTerritory.Tick();
             UI.Components.WildernessOverlay.Update();
         }
+        UI.Components.TitleAffinityOverlay.EnsureHost();
         // 城市图层不论纯净地图开没开都画路网
         if (!PureMapMode.Enabled)
         {

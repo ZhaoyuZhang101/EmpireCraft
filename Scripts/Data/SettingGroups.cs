@@ -57,6 +57,7 @@ public static class SettingGroups
         ("law_group_realm", new[]
         {
             "world_law_rebellions", "empirecraft_law_ban_rebellion", "empirecraft_law_ban_empire", "empirecraft_law_dejure_first",
+            "empirecraft_law_fixed_title_weight",
             "empirecraft_law_fixed_de_jure_culture", "empirecraft_law_enforce_laws", "empirecraft_law_surname_dynasty",
             "empirecraft_law_combine_houses"
         }),

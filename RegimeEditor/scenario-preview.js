@@ -82,12 +82,29 @@
 
   // ---------------------------------------------------------------- 地图范围(EarthTerrain.Frames、WorldMapFrame)
 
+  const FAREAST_CUT = [[70, 5], [70, 38.5], [73.2, 37.2], [74.6, 36.9], [76.2, 35.7], [78, 35.3], [78.9, 33.6], [79, 32.3], [81, 30.4], [83.5, 29.2], [86, 28.1], [88.2, 27.9], 
+    [89.2, 27.6], [91.7, 27.8], [94, 29], [96.3, 29], [97.1, 28.2], [96.8, 27.3], [95.2, 26.5], [94.6, 25], [94.1, 23.9], [93.3, 22.8], [92.5, 21.4], [92.2, 20.5], [92, 5]];
   const FRAMES = [
     { id: "eurasia", west: -25, east: 153, top: 77.5, centerLat: 0, sizes: [[16, 7], [32, 15], [40, 18]] },
     { id: "oldworld", west: -26, east: 155, top: NaN, centerLat: 21, sizes: [[14, 9], [28, 18], [34, 22]] },
     { id: "eastasia", west: 62, east: 152, top: 62, centerLat: 0, sizes: [[14, 10], [28, 20], [32, 23]] },
-    { id: "westworld", west: -26, east: 64, top: NaN, centerLat: 21, sizes: [[10, 13], [20, 25], [24, 30]] }
+    { id: "westworld", west: -26, east: 64, top: NaN, centerLat: 21, sizes: [[10, 13], [20, 25], [24, 30]] },
+    { id: "eurasia_north", west: -13, east: 150, top: 72, centerLat: 0, sizes: [[15, 5], [32, 11], [40, 14]] },
+    { id: "europe", west: -14, east: 60, top: 71, centerLat: 0, sizes: [[12, 7], [24, 15], [30, 18]] },
+    { id: "asia", west: 34, east: 150, top: 60, centerLat: 0, sizes: [[14, 7], [28, 14], [36, 18]] },
+    { id: "fareast", west: 72, east: 148, top: 55, centerLat: 0, sizes: [[13, 7], [26, 14], [32, 17]], cut: FAREAST_CUT }
   ];
+
+  // WorldMapFrame.Cuts：挖成海的那片，里头的城按图外算
+  function cuts(frame, lon, lat) {
+    const cut = frame.cut;
+    if (!cut) return false;
+    let inside = false;
+    for (let i = 0, j = cut.length - 1; i < cut.length; j = i++)
+      if (cut[i][1] > lat !== cut[j][1] > lat &&
+        lon < (cut[j][0] - cut[i][0]) * (lat - cut[i][1]) / (cut[j][1] - cut[i][1]) + cut[i][0]) inside = !inside;
+    return inside;
+  }
 
   // 这份剧本按哪个范围预演(ScenarioWilderness.Update)：导入地图按 imported(同 WorldMapImporter.FrameOf：西 0、东 cols*0.1、北 rows*0.1)；
   // 地球地图按 era.frame 那一档，没定、对不上的按欧亚非
@@ -488,7 +505,13 @@
       const py = roundEven(F(F(F(bottom + F((y + 0.5) * degrees)) - lat0) / step));
       row[y] = py >= 0 && py < gridH ? py * gridW : -1;
     }
-    const river = imported ? null : riverTiles(input.rivers, west, bottom, degrees, tw, th);
+    let river = imported ? null : riverTiles(input.rivers, west, bottom, degrees, tw, th);
+    if (frame.cut) {
+      river = river || new Uint8Array(tw * th);
+      for (let y = 0; y < th; y++)
+        for (let x = 0; x < tw; x++)
+          if (cuts(frame, west + (x + 0.5) * degrees, bottom + (y + 0.5) * degrees)) river[y * tw + x] = 1;
+    }
     const water = new Uint8Array(n), rock = new Uint8Array(n), hills = new Uint8Array(n);
     // 地面按类型分段记在一张表里：ground[类型 * n + 地块]
     const ground = new Uint8Array(8 * n);
@@ -515,7 +538,7 @@
       if (!activeIn(city, year) || !regionIds.has(city.r === undefined || city.r === null ? "" : city.r) || seatOf.has(city.id)) continue;
       const lon = F(city.x), lat = F(city.y);
       const tx = Math.floor(F(F(lon - west) / degrees)), ty = Math.floor(F(F(lat - bottom) / degrees));
-      if (tx < 4 || ty < 4 || tx >= tw - 4 || ty >= th - 4) continue;
+      if (tx < 4 || ty < 4 || tx >= tw - 4 || ty >= th - 4 || cuts(frame, lon, lat)) continue;
       if (sizeIndex === 0 && rankOf(era, city) > 2) continue;
       const z = (ty >> 3) * zw + (tx >> 3);
       seatOf.set(city.id, seats.length);

@@ -350,7 +350,7 @@ public static class EmperorMarkerRenderer
     }
 
     // 鼠标压在界面面板上(地名画布、地图浮层以外的 UI)时不算悬停
-    private static bool PointerOverPanels()
+    internal static bool PointerOverPanels()
     {
         if (EventSystem.current == null) return false;
         _pointer ??= new PointerEventData(EventSystem.current);

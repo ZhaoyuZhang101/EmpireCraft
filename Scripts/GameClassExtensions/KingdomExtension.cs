@@ -3410,11 +3410,19 @@ public static class KingdomExtension
             // 行政区自己握有一块法理(例如由王国转成的军府)时不算"受托管理"，拿不到托管法理——
             // 但它仍然是行政区，名字要用这块法理的省份名，而不是法理名本身(否则"江"法理的军府就叫"江军")。
             KingdomTitle ownTitle = kingdom.IsAdministrativeKingdomType() ? kingdom.GetMainTitle() : null;
-            return ownTitle == null || ownTitle.isRekt() ? null : GetProvinceName(ownTitle);
+            return ownTitle == null || ownTitle.isRekt() ? null : ProvinceFront(kingdom, ownTitle);
         }
         if (!kingdom.CanUseAdministrativeProvinceName(title)) return null;
-        return GetProvinceName(title);
+        return ProvinceFront(kingdom, title);
     }
+
+    // 郡县制的"州"直接用王国法理的名(魏州、齐州)，不套省份名(用户 2026-12-13)；道、路、省照省份名
+    private static string ProvinceFront(Kingdom kingdom, KingdomTitle title) =>
+        kingdom.NamedByTitle() && !string.IsNullOrWhiteSpace(title.data?.name) ? title.data.name : GetProvinceName(title);
+
+    public static bool NamedByTitle(this Kingdom kingdom) =>
+        kingdom.GetOrCreate().kingdomType == KingdomType.LvLing_province &&
+        EmpireCraft.Scripts.GeneralSystems.DynastyNaming.KingdomTypeKey(kingdom, KingdomType.LvLing_province) == "dynasty_province_han";
 
     // 法理对应的省份名(法理上记录的省份名，没有则用法理首府城名)
     public static string GetTitleProvinceName(this KingdomTitle title) => GetProvinceName(title);

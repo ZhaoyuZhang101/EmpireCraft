@@ -1186,6 +1186,8 @@ public static class ScenarioEditing
         Before();
         EnsureOwnWorld();
         Region(id).title = (title ?? "").Trim();
+        // 自己起的名不再按年代换
+        Region(id).alt = null;
         Changed();
     }
 

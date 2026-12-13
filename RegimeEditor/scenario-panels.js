@@ -110,7 +110,8 @@
           if (!confirm("更换地图将清空城市、国家、法理、关系、长城与事件(可撤销)。确定更换？")) { UI.refresh(); return; }
           UI.setImport(value === "import");
         })),
-        era.map ? null : field("范围", select([["", "生成时再选"], ["eurasia", "欧亚非"], ["oldworld", "亚欧非全图"], ["eastasia", "东亚(半幅)"], ["westworld", "欧非西亚(半幅)"]],
+        era.map ? null : field("范围", select([["", "生成时再选"], ["eurasia", "欧亚非"], ["oldworld", "亚欧非全图"], ["eastasia", "东亚(半幅)"], ["westworld", "欧非西亚(半幅)"],
+          ["eurasia_north", "欧亚(撒哈拉以北)"], ["europe", "欧洲"], ["asia", "亚洲"], ["fareast", "东亚(不含印度)"]],
           era.frame || "", value => { mutate(() => setKey(era, "frame", value)); SM.fit(); })),
         field("列在", select([["east", "东方"], ["west", "西方"]], era.focus || "east", value => mutate(() => { era.focus = value; })))),
       era.map ? el("div", { class: "row" },

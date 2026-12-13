@@ -649,6 +649,10 @@ public static class EmpireCraftTooltipLibrary
         AddTooltipLine(pTooltip, "kingdom_title_culture_status", cultureStatus,
             globallyLocked || title.data.culture_locked ? "#FFD34E" : "#AEB6C2", true);
         AddTooltipLine(pTooltip, "kingdom_title_capital", title.title_capital?.GetCityName(), "#CC6CE7", true);
+        AddTooltipLine(pTooltip, "title_importance", $"{TitleImportanceSystem.Of(title):0}", "#FFD34E", true);
+        AddTooltipLine(pTooltip, "title_affinity_kin", string.Join(" / ", TitleAffinitySystem.Neighbours(title)
+            .Where(entry => entry.parts.total >= TitleImportanceSystem.Kin).Take(4)
+            .Select(entry => $"{entry.title.data.name} {entry.parts.total:0}")), "#E9A85B", true);
 
         List<KingdomTitleHolderRelation> holders = KingdomTitleRelationResolver.ResolveCurrentHolders(title);
         AddTooltipLine(pTooltip, "kingdom_title_administrator",

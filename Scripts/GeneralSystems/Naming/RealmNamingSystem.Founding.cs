@@ -17,7 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   ① 中兴沿用旧号(皇族接续，见 Empire.ReplaceEmpire)、复国用祖号(方位或"后"，见 SelectRestorationName)；
 //   ② 帝国法理：据有它三分之二、占着它的首府(旧都)、它眼下无主且这个名字没人在用 → 用帝国法理名；几个都够格取主法理所在的那个；
 //      名字已有人用、或它还归现存帝国 → 算挑战、僭越(建伪法理)，转③；挑战、去帝号战争、绝嗣裂土等非称帝剧情的不走这一步；
-//   ③ 自家王国法理名：主法理，其次都城所在的王国法理(据点)；起义军打了前朝旗号的用前朝号；
+//   ③ 自家王国法理名：手里跟起家法理同系的各块里最重要的那块(用户 2026-12-13，见 TitleImportanceSystem)，
+//      没有合用的照旧主法理、都城所在的王国法理(据点)；起义军打了前朝旗号的用前朝号；
 //   ③' 先封王再受禅(用户 2026-11-10 "每次莫名其妙篡位的用的都是美号, 美号尽量留给游牧吧, 华夏有自己的规则"，问答选"先封王再受禅")：
 //      自家的法理都是地名，或篡位的权臣手里没有封国，以籍贯(宗族郡望)、驻地为本，就近取一块不是地名的王国法理封为某王，
 //      以封国为国号(曹魏、司马晋、刘宋、杨隋)。地名照旧不当国号(见 PlaceTitle)，找不到才用美号(见 EnfeoffedName)；
@@ -247,7 +248,7 @@ public static partial class RealmNamingSystem
         // ③ 起义军打的前朝旗号
         if (_challengeFounding == 0 && _retitling == 0 && SelectBannerName(empire, kingdom) is EmpireFoundingNameChoice banner) return banner;
         // ③ 自家王国法理名(地名起的王国法理不当帝国号)
-        string own = OwnTitleName(kingdom, out string place);
+        string own = OwnTitleName(kingdom, empire, out string place);
         empire.data.name_place_title = place ?? "";
         if (!string.IsNullOrWhiteSpace(own))
         {
@@ -323,9 +324,15 @@ public static partial class RealmNamingSystem
                                                                                string.Equals(other.GetEmpireName(), name, StringComparison.Ordinal)) == true;
 
     // ③ 自家王国法理名：发家的主法理，其次都城所在的王国法理(据点)；照地名起的跳过，place 带回第一个跳过的
-    private static string OwnTitleName(Kingdom kingdom, out string place)
+    // 同系里最重要的那块别国已用作国号的轮到下一块
+    private static string OwnTitleName(Kingdom kingdom, Empire founding, out string place)
     {
         place = null;
+        foreach (KingdomTitle title in TitleImportanceSystem.HeldKin(kingdom))
+        {
+            string name = EmpireCoreManager.NormalizeCoreName(title.data.name);
+            if (!string.IsNullOrWhiteSpace(name) && !PlaceTitle(title) && !FractureRegionName(name) && !NameInUse(name, founding)) return name;
+        }
         foreach (KingdomTitle title in new[] { kingdom.GetMainTitle(), kingdom.capital?.GetTitle() })
         {
             string name = EmpireCoreManager.NormalizeCoreName(title?.data?.name);

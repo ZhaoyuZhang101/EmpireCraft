@@ -50,6 +50,20 @@ public class KingdomTitleData: MetaObjectData
     public long dejure_last_core = -1L;
     public bool ShouldSerializedejure_last_core() => dejure_last_core >= 0;
 
+    // 法理亲疏：与编号更大的那些法理的同省之谊、手动固定的数(见 TitleAffinitySystem)
+    public Dictionary<long, float> province_bonds;
+    public bool ShouldSerializeprovince_bonds() => province_bonds is { Count: > 0 };
+    public Dictionary<long, float> affinity_pins;
+    public bool ShouldSerializeaffinity_pins() => affinity_pins is { Count: > 0 };
+    // 法理重要度：做京师、国都攒下的底蕴，手动固定的数(见 TitleImportanceSystem)
+    public float prestige;
+    public bool ShouldSerializeprestige() => prestige > 0f;
+    public float? importance_pin;
+    public bool ShouldSerializeimportance_pin() => importance_pin != null;
+    // 世界法则「法理亲疏固定」开着时停在的数
+    public float? importance_frozen;
+    public bool ShouldSerializeimportance_frozen() => importance_frozen != null;
+
     // 宣称账本：手添、手否的宣称(见 TitleClaims)
     public List<EmpireCraft.Scripts.GeneralSystems.TitleClaim> claims;
     public bool ShouldSerializeclaims() => claims is { Count: > 0 };

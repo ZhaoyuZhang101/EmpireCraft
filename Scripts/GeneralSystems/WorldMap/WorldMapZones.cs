@@ -124,8 +124,12 @@ internal static class WorldMapZones
 
     // 从 seat(城心)看这块地在墙后，或隔着高原外缘(见 PlateauSides)：城不领它(见 FrontierWalls.Behind)
     public static bool Behind(Vector2Int seat, int index) =>
-        index >= 0 && (_lines.Count > 0 && FrontierWalls.Behind(_lines, seat, new Vector2(index % Width * 8 + 4, index / Width * 8 + 4)) ||
+        index >= 0 && (Walled(seat, index) ||
                        PlateauSides.Differ(World.world?.GetTile(seat.x, seat.y)?.zone, Zone(index)));
+
+    // 只看边墙
+    public static bool Walled(Vector2Int seat, int index) =>
+        index >= 0 && _lines.Count > 0 && FrontierWalls.Behind(_lines, seat, new Vector2(index % Width * 8 + 4, index / Width * 8 + 4));
 
     private static bool Behind(City city, int index)
     {

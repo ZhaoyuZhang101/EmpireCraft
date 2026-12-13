@@ -12,6 +12,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 国内行政区按王国法理划界(与国家海外飞地的维护、放弃分开，见 ExclaveMaintenanceSystem)：
 //   每座城有自己所属的王国法理；帝国里管这片法理的成员(持有该法理的行政区，或王畿/都城法理所在的中央)
 //   才是它该归的行政区。城落在别的行政区或中央名下时，改隶管它法理的那个成员。
+//   省由几块法理拼成(见 ProvinceLayoutSystem)：跟本省的城挨着的，法理不同也不动，只理插花地；
 //   本区法理里的城(哪怕不连成一片)不动；没有法理的城、帝国里还没有成员管的法理也不动，
 //   留待"按法理整合行政区"决议整体重划。首都、王畿等受保护的直辖城、战时代管的城不动。
 //   战时只动不在前线的城(见 EnfeoffmentHelper.DeferCity；以前帝国一有战事就整年不做，常年打仗的帝国从不划界)，
@@ -94,6 +95,8 @@ public static class InternalBoundarySystem
                 if (!holders.TryGetValue(title, out List<Kingdom> owners)) continue;
                 Kingdom target = owners.FirstOrDefault(owner => owner == core || !WorldMap.FrontierWalls.Separates(city, owner.capital));
                 if (target == null || target == source) continue;
+                // 省可以跨法理(见 ProvinceLayoutSystem)：省里的城只有成了插花地、四邻没有一座本省的城才改隶
+                if (source != core && city.neighbours_cities?.Any(next => next != null && next.kingdom == source) == true) continue;
                 city.joinAnotherKingdom(target);
                 if (city.kingdom != target) continue;
                 FiscalDiagnostics.Count("行政区划界");

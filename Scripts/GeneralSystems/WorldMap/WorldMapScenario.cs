@@ -122,6 +122,7 @@ public static class WorldMapScenario
         step(() => SettleRealms(_fillerStart), "World Map: Fill", false);
         step(FillTerritory, "World Map: Territory", false);
         step(AbsorbEnclosedFillers, "World Map: Fill", false);
+        step(AlignTitleAreas, "World Map: Fill", false);
         step(ConformSharedBorders, "World Map: Fill", false);
         step(BuildTitles, "World Map: De Jure", false);
         step(BuildEmpires, "World Map: Empires", false);
@@ -151,6 +152,8 @@ public static class WorldMapScenario
         _cityTerrainReach.Clear();
         _wildAnchors.Clear();
         _fillerSites.Clear();
+        _paintedZones.Clear();
+        _anchoredZones.Clear();
         _cities = new List<PlannedCity>();
         _polities = new List<PlannedPolity>();
         _subspecies.Clear();
@@ -249,6 +252,7 @@ public static class WorldMapScenario
             }
         }
         _polities.RemoveAll(polity => polity.capital == null);
+        MarkTitledRegions(era);
         int seats = AddSeatCities(era, frame, size, sizeIndex);
         LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}：{_cities.Count} 城(州府治所 {seats})，{_polities.Count} 国");
     }
@@ -307,10 +311,14 @@ public static class WorldMapScenario
                     bool capital = owned?.capital is { Length: >= 2 } && Distance(owned.capital[0], owned.capital[1], lon, lat) < 0.0004f;
                     if (_cities.Any(city => Distance(city.data.lon, city.data.lat, lon, lat) < (city.IsSeat || capital ? seatMerge : merge))) continue;
                     PlannedCity near = own.OrderBy(city => Distance(city.data.lon, city.data.lat, lon, lat)).First();
-                    var data = new WorldMapCity { id = id, zh = zh, tw = tw, en = zh, lon = lon, lat = lat, region = near.data.region, rank = SeatRank };
+                    // 地区照它落在哪块范围里(南宋楚州在淮泗，不随扬州算淮南)，范围外的随最近的剧本城
+                    WorldMapRegion local = UsesTitleAreas ? WorldMapData.Region(WorldMapTitleAreas.At(lon, lat) ?? "") : null;
+                    if (local != null && _eraTitled.Contains(local.id)) local = null;
+                    WorldMapRegion region = local ?? near.region;
+                    var data = new WorldMapCity { id = id, zh = zh, tw = tw, en = zh, lon = lon, lat = lat, region = region.id, rank = SeatRank };
                     var planned = new PlannedCity
                     {
-                        data = data, region = near.region, rank = SeatRank, name = WorldMapData.Pick(zh, tw, zh), tile = tile,
+                        data = data, region = region, rank = SeatRank, name = WorldMapData.Pick(zh, tw, zh), tile = tile,
                         culture = near.culture, species = near.species, owner = polity, seatDivision = division
                     };
                     _cities.Add(planned);
@@ -1587,6 +1595,8 @@ public static class WorldMapScenario
         if (planned != polity.capital) return;
         string kingdom = FreshName(native, MetaType.Kingdom);
         polity.name = string.IsNullOrWhiteSpace(kingdom) ? planned.name : kingdom;
+        // 剧本的地区各国共用，只给补空时现起的那块起名
+        if (planned.region.id != planned.data.id) return;
         planned.region.zh = planned.region.tw = planned.region.en = planned.name;
         planned.region.title = polity.name;
     }
@@ -1749,8 +1759,10 @@ public static class WorldMapScenario
         PlannedCity near = target.cities.Where(city => !city.random).OrderBy(city => (city.tile - planned.tile).sqrMagnitude).FirstOrDefault() ??
                            target.cities.OrderBy(city => (city.tile - planned.tile).sqrMagnitude).FirstOrDefault();
         if (near == null) return false;
-        planned.region = near.region;
-        planned.data.region = near.region.id;
+        // 落在法理范围里的照范围，范围外的随那国最近的城
+        WorldMapRegion local = AreaRegion(WorldMapZones.IndexOf(planned.tile));
+        planned.region = local ?? near.region;
+        planned.data.region = planned.region.id;
         planned.owner = target;
         planned.random = false;
         planned.city.joinAnotherKingdom(target.kingdom);
@@ -1825,13 +1837,16 @@ public static class WorldMapScenario
         List<PlannedCity> anchors = _cities.Where(city => city.city != null && !city.random && CultureService.IsValidCulture(city.culture)).ToList();
         int[] reach = WorldMapZones.NearestOf(anchors.Select(city => WorldMapZones.IndexOf(city.tile)).ToList());
         // 原始部落圈里不另补小国(圈里只有部落)，补空时离部落也要够远
-        List<int> gaps = WorldMapZones.Gaps(GapCost, MaxFillers[Mathf.Clamp(_sizeIndex, 0, MaxFillers.Length - 1)], index =>
+        bool Open(int index)
         {
             TileZone zone = WorldMapZones.Zone(index);
-            return _fillerSites.Contains(index) && zone?.centerTile != null && !_usedZones.Contains(zone) && !_tribeArea.Contains(index) && Buildable(zone.centerTile) &&
+            return zone?.centerTile != null && !_usedZones.Contains(zone) && !_tribeArea.Contains(index) && Buildable(zone.centerTile) &&
                    zone.tiles.Count(Buildable) >= 32 && BarrenLandSystem.KindOf(zone) == BarrenLandSystem.None &&
                    !WorldMapWalls.OnPlanned(zone);
-        }, _tribeSeeds);
+        }
+        List<int> gaps = WorldMapZones.Gaps(GapCost, MaxFillers[Mathf.Clamp(_sizeIndex, 0, MaxFillers.Length - 1)],
+            index => _fillerSites.Contains(index) && Open(index), _tribeSeeds);
+        AddEmptyAreas(gaps, anchors, Open);
         var fillers = new List<PlannedPolity>();
         foreach (int index in gaps)
         {
@@ -1842,6 +1857,14 @@ public static class WorldMapScenario
             string culture = from >= 0 ? anchors[from].culture : nearest.culture;
             WorldMapRegion home = from >= 0 ? anchors[from].region : nearest.region;
             PlannedPolity homeOwner = from >= 0 ? anchors[from].owner : null;
+            // 落在哪个地区的范围里就归那块法理(法理名照当时的地名)，文化也随当地的剧本城、没有就随那个地区；范围外的照旧自成一块
+            WorldMapRegion local = AreaRegion(index);
+            if (local != null)
+            {
+                PlannedCity native = anchors.Where(city => city.region.id == local.id).OrderBy(city => (city.tile - tile).sqrMagnitude).FirstOrDefault();
+                string custom = native?.culture ?? _era.RegionCulture(local);
+                if (CultureService.IsValidCulture(custom)) culture = custom;
+            }
             // 种族随走得到的最近剧本城单设的(城的，再国家的)；都没设照文化，同以前
             string species = from >= 0 ? anchors[from].species ?? anchors[from].owner?.species : null;
             PlannedPolity polity = fillers.Where(other => other.culture == culture && other.species == species && other.cities.Count < CitiesPerFiller &&
@@ -1850,9 +1873,9 @@ public static class WorldMapScenario
             string id = "filler_" + _cities.Count(city => city.random);
             var planned = new PlannedCity
             {
-                data = new WorldMapCity { id = id, region = polity?.capital.region.id ?? id, rank = 3 }, rank = 3,
-                region = polity?.capital.region ?? new WorldMapRegion { id = id, culture = culture },
-                tile = tile, culture = culture, species = species, random = true, home = home, homeOwner = homeOwner
+                data = new WorldMapCity { id = id, region = (local ?? polity?.capital.region)?.id ?? id, rank = 3 }, rank = 3,
+                region = local ?? polity?.capital.region ?? new WorldMapRegion { id = id, culture = culture },
+                tile = tile, culture = culture, species = species, random = true, home = local ?? home, homeOwner = homeOwner
             };
             if (polity == null)
             {
@@ -1911,10 +1934,10 @@ public static class WorldMapScenario
                 if (placed >= want) break;
                 if (taken.Any(other => (other - tile).sqrMagnitude < TribeSpacing * 8 * TribeSpacing * 8)) continue;
                 string id = "tribe_" + made;
-                var region = new WorldMapRegion { id = id, culture = area.culture };
+                WorldMapRegion region = AreaRegion(WorldMapZones.IndexOf(zone)) ?? new WorldMapRegion { id = id, culture = area.culture };
                 var planned = new PlannedCity
                 {
-                    data = new WorldMapCity { id = id, region = id, rank = 3 }, rank = 3, region = region, tile = tile,
+                    data = new WorldMapCity { id = id, region = region.id, rank = 3 }, rank = 3, region = region, tile = tile,
                     culture = area.culture, random = true
                 };
                 var polity = new PlannedPolity { culture = area.culture, species = KnownSpecies(area.species), capital = planned, tribe = true };
@@ -2005,6 +2028,7 @@ public static class WorldMapScenario
             if (city == null) continue;
             TileZone zone = ZoneAt(zx, zy);
             city.city.addZone(zone);
+            _paintedZones.Add(zone.id);
             if (exact[zy * zw + zx]) PaintedCityZones.Add(zone.id);
             claimed++;
         }
@@ -2315,6 +2339,7 @@ public static class WorldMapScenario
             PlannedCity city = ring.TryGetValue(i, out PlannedCity guard) ? guard : NearestOf(cities, zone, i);
             if (city == null) { stray.Add(i); continue; }
             city.city.addZone(zone);
+            _anchoredZones.Add(zone.id);
             claimed++;
         }
         foreach (KeyValuePair<int, PlannedCity> pair in SameSide(plan, owner, stray, false))
@@ -2518,6 +2543,150 @@ public static class WorldMapScenario
         return made;
     }
 
+    #region 法理范围
+
+    // 剧本刷的、州府锚点分的地块：归属是剧本定好的，对照法理范围时不改国家
+    private static readonly HashSet<int> _paintedZones = new(), _anchoredZones = new();
+    // 剧本自带法理(WorldMapEra.titles)写到的城原来所在的地区：那一带照剧本自己的法理，不对照范围
+    private static readonly HashSet<string> _eraTitled = new();
+
+    // 整份另写城与地区的剧本(编辑器改过地区归属的)、照原图分地的不对照
+    private static bool UsesTitleAreas => _era != null && !_era.exact && !_era.OwnWorld && !EarthTerrain.Imported;
+
+    private static void MarkTitledRegions(WorldMapEra era)
+    {
+        _eraTitled.Clear();
+        if (era?.titles is not { Count: > 0 }) return;
+        var titled = new HashSet<string>(era.titles.Where(title => title?.cities != null).SelectMany(title => title.cities));
+        foreach (WorldMapCity city in WorldMapData.Cities)
+            if (titled.Contains(city.id)) _eraTitled.Add(city.region);
+    }
+
+    // 剧本城近旁(城心两块以内)：不因法理范围划给别国，免得小国(纳瓦拉、的黎波里)只剩城心一块
+    private const int SeatGuard = 2;
+
+    private static bool NearSeat(PlannedCity city, int index)
+    {
+        Vector2Int seat = Seat(city);
+        return Mathf.Max(Mathf.Abs(seat.x / 8 - index % WorldMapZones.Width), Mathf.Abs(seat.y / 8 - index / WorldMapZones.Width)) <= SeatGuard;
+    }
+
+    private static string AreaAt(int index)
+    {
+        if (!UsesTitleAreas || index < 0 || _frame == null) return null;
+        _frame.Bounds(_size, out float bottom, out float degrees);
+        string region = WorldMapTitleAreas.Zone(_frame.west + (index % WorldMapZones.Width * 8 + 4) * degrees,
+            bottom + (index / WorldMapZones.Width * 8 + 4) * degrees, degrees * 8f);
+        return region == null || _eraTitled.Contains(region) ? null : region;
+    }
+
+    private static WorldMapRegion AreaRegion(int index) => AreaAt(index) is string id ? WorldMapData.Region(id) : null;
+
+    // 法理范围里大半没人领、一座城也没有的地区(1624 年以前的台湾……)补一座城，免得整块并给海对岸、山那边的法理
+    private const int MinAreaZones = 4;
+
+    private static void AddEmptyAreas(List<int> gaps, List<PlannedCity> anchors, Func<int, bool> site)
+    {
+        if (!UsesTitleAreas) return;
+        var taken = new HashSet<string>(_cities.Select(city => city.region?.id).Where(id => id != null));
+        foreach (int index in gaps) if (AreaAt(index) is string id) taken.Add(id);
+        var lands = new Dictionary<string, List<int>>();
+        for (int i = 0; i < WorldMapZones.Width * WorldMapZones.Height; i++)
+            if (WorldMapZones.SettledLand(i) && AreaAt(i) is string id && !taken.Contains(id))
+                (lands.TryGetValue(id, out List<int> list) ? list : lands[id] = new List<int>()).Add(i);
+        var added = new List<string>();
+        int[] walk = WorldMapZones.NearestOf(anchors.Select(city => WorldMapZones.IndexOf(city.tile)).ToList(), true);
+        foreach (KeyValuePair<string, List<int>> pair in lands)
+        {
+            // 陆上哪座剧本城都走不到的(海岛)，被隔海铺过去也照补；陆上连着的，大半有主就随那些城
+            bool island = pair.Value.All(i => walk[i] < 0);
+            if (!island && pair.Value.Count < MinAreaZones || !island && pair.Value.Count(i => WorldMapZones.Zone(i)?.city != null) * 2 > pair.Value.Count ||
+                pair.Value.Any(i => _tribeArea.Contains(i))) continue;
+            List<int> sites = pair.Value.Where(i => WorldMapZones.Zone(i)?.city == null && site(i)).ToList();
+            if (sites.Count == 0) continue;
+            // 雨林、山地一类补空本不落城的地方，这里放行(见 BuildPolity 的落位)
+            _fillerSites.UnionWith(sites);
+            float x = (float)pair.Value.Average(i => i % WorldMapZones.Width), y = (float)pair.Value.Average(i => i / WorldMapZones.Width);
+            gaps.Add(sites.OrderBy(i => (i % WorldMapZones.Width - x) * (i % WorldMapZones.Width - x) +
+                                        (i / WorldMapZones.Width - y) * (i / WorldMapZones.Width - y)).First());
+            added.Add(pair.Key);
+        }
+        if (added.Count > 0) LogService.LogInfo($"[EmpireCraft][世界地图] 没有城的法理范围补城：{string.Join("、", added)}");
+    }
+
+    // 法理范围各时代一套，不照当时的省改(用户 2026-12-13 "只需要一套法理就可以模拟整个历史时代")：
+    // 省由几块法理拼，开局的省记进法理亲疏(见 TitleAffinitySystem.SeedProvinces)，以后改划照它
+    // 各块地对照法理范围归位：范围里有城的地区，地块归这个地区的城——本国在这里有城的归本国最近的那座，没有的归这个地区里最近的；
+    // 剧本刷的、历史行政范围、州府锚点分的地块只在本国的城之间换。城心那块不动，长城那一侧的城不领这一侧的地，高原外缘那一侧的排在后面。
+    // 无人区的默认归属也照范围挂(见 _wildAnchors)。一座城都没有的地区照旧
+    private static void AlignTitleAreas()
+    {
+        if (!UsesTitleAreas) return;
+        var byRegion = _cities.Where(city => city.city?.data != null && !city.city.isRekt() && city.owner != null)
+            .GroupBy(city => city.region.id).ToDictionary(group => group.Key, group => group.ToList());
+        var planned = new Dictionary<City, PlannedCity>();
+        foreach (PlannedCity city in byRegion.Values.SelectMany(list => list)) planned[city.city] = city;
+        var reaches = new Dictionary<(string, PlannedPolity), (List<PlannedCity> cities, int[] near)>();
+        PlannedCity Pick(string region, PlannedPolity polity, int index, bool land)
+        {
+            if (!reaches.TryGetValue((region, polity), out var entry))
+            {
+                // 归别国时，先给剧本写明据有这个地区的国家(漠南归契丹，不归在边上设府的唐)
+                List<PlannedCity> claimants = byRegion[region].Where(city => city.owner.data?.regions?.Contains(region) == true).ToList();
+                entry.cities = polity == null ? claimants.Count > 0 ? claimants : byRegion[region] : byRegion[region].Where(city => city.owner == polity).ToList();
+                entry.near = entry.cities.Count == 0 ? null
+                    : WorldMapZones.NearestOf(entry.cities.Select(city => WorldMapZones.IndexOf(Seat(city))).ToList(), true);
+                reaches[(region, polity)] = entry;
+            }
+            if (entry.near == null) return null;
+            if (land && entry.near[index] >= 0 && !WorldMapZones.Behind(Seat(entry.cities[entry.near[index]]), index)) return entry.cities[entry.near[index]];
+            var at = new Vector2Int(index % WorldMapZones.Width * 8 + 4, index / WorldMapZones.Width * 8 + 4);
+            // 先取高原外缘、边墙这一侧的；都在那一侧的(漠南诸城多在高原坡下)只避开边墙：法理照史实，不按外缘切(见 PlateauSides)
+            return entry.cities.Where(city => !WorldMapZones.Behind(Seat(city), index)).OrderBy(city => (Seat(city) - at).sqrMagnitude).FirstOrDefault() ??
+                   entry.cities.Where(city => !WorldMapZones.Walled(Seat(city), index)).OrderBy(city => (Seat(city) - at).sqrMagnitude).FirstOrDefault() ??
+                   // 都在墙那侧：只有国都就在这个地区的国家(契丹之于漠南)跨得过去
+                   entry.cities.Where(city => city.owner.capital?.region == city.region && city.owner.data?.empire == false)
+                       .OrderBy(city => (Seat(city) - at).sqrMagnitude).FirstOrDefault();
+        }
+        int count = WorldMapZones.Width * WorldMapZones.Height, inside = 0, moved = 0, wild = 0;
+        using (CityExpansionPatch.Manual())
+            for (int i = 0; i < count; i++)
+            {
+                TileZone zone = WorldMapZones.Zone(i);
+                if (zone?.centerTile == null || zone.tiles_with_ground < 6 || AreaAt(i) is not string region || !byRegion.ContainsKey(region)) continue;
+                inside++;
+                City holder = zone.city;
+                PlannedCity current = holder != null && planned.TryGetValue(holder, out PlannedCity found) ? found : null;
+                bool settled = _paintedZones.Contains(zone.id) || _anchoredZones.Contains(zone.id) || _defaultAdministrativeCities.ContainsKey(i);
+                // 部落圈、城心那块不动
+                bool seat = holder != null && holder.getTile()?.zone == zone;
+                if (!seat && current?.region?.id != region && !(current?.owner?.tribe == true) && (holder != null || WorldMapZones.SettledLand(i)))
+                {
+                    PlannedCity target = current?.owner == null ? null : Pick(region, current.owner, i, true);
+                    if (target == null && !settled && !(current is { random: false } && NearSeat(current, i))) target = Pick(region, null, i, true);
+                    if (target?.city != null && target.city != holder)
+                    {
+                        target.city.addZone(zone);
+                        if (zone.city == target.city) moved++;
+                    }
+                }
+                if (zone.city != null && !WorldMapZones.Rough(i)) continue;
+                // 无人区：原来的默认归属(州府锚点、历史范围)是哪国的，还跟那国在这个地区的城
+                City anchored = _wildAnchors.TryGetValue(zone.id, out long id) ? World.world.cities.get(id) : null;
+                PlannedCity before = anchored != null && planned.TryGetValue(anchored, out PlannedCity known) ? known : null;
+                if (before?.region?.id == region) continue;
+                PlannedCity wildTarget = before?.owner == null ? null : Pick(region, before.owner, i, false);
+                if (wildTarget == null && (before == null || !_defaultAdministrativeCities.ContainsKey(i))) wildTarget = Pick(region, null, i, false);
+                if (wildTarget?.city?.data == null) continue;
+                _wildAnchors[zone.id] = wildTarget.city.data.id;
+                wild++;
+            }
+        World.world.zone_calculator?.setDrawnZonesDirty();
+        LogService.LogInfo($"[EmpireCraft][世界地图] 对照法理范围：{inside} 块，归位 {moved} 块，无人区改挂 {wild} 块");
+    }
+
+    #endregion
+
     private static int DivisionOf(PlannedPolity polity, PlannedCity city)
     {
         List<WorldMapDivision> divisions = polity?.data?.divisions;
@@ -2627,9 +2796,14 @@ public static class WorldMapScenario
             {
                 // 法理首都：剧本定了的(剧本编辑器)，再是地区里的国都，再是最大的城
                 string chosen = group.First().region.capital;
+                // 别国在这个地区的城更多的小国，都城不当地区法理的首府(安条克不代表整个叙利亚)，它另立自己的法理(见 OwnTitles)
+                List<PlannedCity> written = group.Where(city => !city.random).ToList();
+                bool Corner(PlannedCity city) => city.owner?.data != null && !city.owner.data.empire && city.owner.capital == city &&
+                                                 written.Where(other => other.owner != null).GroupBy(other => other.owner)
+                                                     .Any(other => other.Count() > written.Count(own => own.owner == city.owner));
                 PlannedCity seat = (string.IsNullOrEmpty(chosen) ? null : group.FirstOrDefault(city => city.data.id == chosen)) ??
-                                   group.Where(city => city.owner?.capital == city).OrderBy(city => city.rank).FirstOrDefault() ??
-                                   group.OrderBy(city => city.rank).First();
+                                   written.Where(city => city.owner?.capital == city && !Corner(city)).OrderBy(city => city.rank).FirstOrDefault() ??
+                                   group.OrderBy(city => city.random ? 2 : Corner(city) ? 1 : 0).ThenBy(city => city.rank).First();
                 KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.newKingdomTitle(seat.city);
                 if (title == null) continue;
                 foreach (PlannedCity city in group.Where(city => city != seat)) title.addCity(city.city);
@@ -2641,7 +2815,7 @@ public static class WorldMapScenario
                 title.data.name = realm?.data != null && !realm.data.empire && realm.capital == seat && !IsFanzhen(realm) &&
                                   !_eraTitleIds.Contains(seat.region.id)
                     ? realm.name
-                    : seat.region.TitleName;
+                    : seat.region.TitleIn(_era.year);
                 title.data.province_name = seat.region.Name;
                 if (CultureService.IsValidCulture(seat.culture)) CultureService.SetTitleCulture(title, seat.culture, true, false);
                 Kingdom kingdom = seat.city.kingdom;
@@ -2711,6 +2885,8 @@ public static class WorldMapScenario
         int[] reach = anchors.Count == 0 ? new int[0] : WorldMapZones.NearestOf(anchors.Select(city => WorldMapZones.IndexOf(city.tile)).ToList());
         foreach (IGrouping<string, PlannedCity> filler in _cities.Where(city => city.random && city.city != null).GroupBy(city => city.region.id))
         {
+            // 补空的城落在剧本地区里的，那块法理已经随地区入了帝国法理
+            if (_coreByRegion.ContainsKey(filler.Key)) continue;
             if (!_titleByRegion.TryGetValue(filler.Key, out KingdomTitle title) || anchors.Count == 0) continue;
             Vector2Int at = filler.First().tile;
             int index = WorldMapZones.IndexOf(at);
@@ -3420,6 +3596,7 @@ public static class WorldMapScenario
         // 城记的帝国法理按法理对齐(收尾时对过一回，设行政区、重组这些进世界的安排之后各城记的核心又空了，帝国法理图层开局头一年
         // 画成王国法理的颜色，等天下大势年结才对上——用户 10-30 "我的帝国核心层级好像也消失了""只有文字""图层还是王国的")
         _afterLoad.Add(("城的帝国法理", () => EmpireCoreManager.ReconcileCityCores()));
+        _afterLoad.Add(("法理亲疏", TitleAffinitySystem.SeedProvinces));
         // Finish 随后会清空 _cities；延迟回调必须持有独立快照，不能执行时再读临时城表。
         List<City> administrativeCities = _cities.Where(city => city.owner?.data?.divisions is { Count: > 0 } || city.owner?.autoDivisions.Count > 0)
             .Select(city => city.city).Where(city => city != null).ToList();

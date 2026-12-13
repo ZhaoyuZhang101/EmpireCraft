@@ -19,6 +19,33 @@ public sealed class WorldMapFrame
     public float centerLat;
     // 三档大小(区块数，一区块 64 格)：小、中、大
     public Vector2Int[] sizes;
+    // 这片不要(经纬度多边形)：铺成海，里头的城、治所、地区按范围外算(单东亚不带印度)
+    public float[][] cut;
+
+    public bool Cuts(float lon, float lat)
+    {
+        if (cut == null) return false;
+        bool inside = false;
+        for (int i = 0, j = cut.Length - 1; i < cut.Length; j = i++)
+            if (cut[i][1] > lat != cut[j][1] > lat &&
+                lon < (cut[j][0] - cut[i][0]) * (lat - cut[i][1]) / (cut[j][1] - cut[i][1]) + cut[i][0]) inside = !inside;
+        return inside;
+    }
+
+    // 挖掉的这片里离边多远(度)：靠岸浅、远处深
+    public string CutSea(float lon, float lat)
+    {
+        float nearest = float.MaxValue;
+        var at = new Vector2(lon, lat);
+        for (int i = 0, j = cut.Length - 1; i < cut.Length; j = i++)
+        {
+            var a = new Vector2(cut[j][0], cut[j][1]);
+            Vector2 side = new Vector2(cut[i][0], cut[i][1]) - a;
+            float along = Mathf.Clamp01(Vector2.Dot(at - a, side) / Mathf.Max(side.sqrMagnitude, 0.0001f));
+            nearest = Mathf.Min(nearest, (at - a - side * along).sqrMagnitude);
+        }
+        return nearest < 0.04f ? "shallow_waters" : nearest < 0.81f ? "close_ocean" : "deep_ocean";
+    }
 
     public float DegreesPerTile(int chunksWide) => (east - west) / (chunksWide * 64f);
 
@@ -70,7 +97,42 @@ public static class EarthTerrain
         sizes = new[] { new Vector2Int(10, 13), new Vector2Int(20, 25), new Vector2Int(24, 30) }
     };
 
-    public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld };
+    // 小一号的范围(群友 2026-12-13 "把范围裁剪到只留撒哈拉沙漠以北"，用户 "只要欧亚中亚、单欧洲、单亚洲、单东亚，不要印度什么的")
+    // 欧亚：撒哈拉以北，西起爱尔兰、东到日本；欧洲：连北非沿海、西亚西半；亚洲：西亚到日本，连印度、东南亚
+    public static readonly WorldMapFrame Steppe = new()
+    {
+        id = "eurasia_north", west = -13f, east = 150f, top = 72f,
+        sizes = new[] { new Vector2Int(15, 5), new Vector2Int(32, 11), new Vector2Int(40, 14) }
+    };
+
+    public static readonly WorldMapFrame Europe = new()
+    {
+        id = "europe", west = -14f, east = 60f, top = 71f,
+        sizes = new[] { new Vector2Int(12, 7), new Vector2Int(24, 15), new Vector2Int(30, 18) }
+    };
+
+    public static readonly WorldMapFrame Asia = new()
+    {
+        id = "asia", west = 34f, east = 150f, top = 60f,
+        sizes = new[] { new Vector2Int(14, 7), new Vector2Int(28, 14), new Vector2Int(36, 18) }
+    };
+
+    // 单东亚：西域到日本，北到贝加尔湖南、南到中南半岛北半；喜马拉雅以南、印缅山地以西挖成海
+    public static readonly WorldMapFrame FarEast = new()
+    {
+        id = "fareast", west = 72f, east = 148f, top = 55f,
+        sizes = new[] { new Vector2Int(13, 7), new Vector2Int(26, 14), new Vector2Int(32, 17) },
+        cut = new[]
+        {
+            new[] { 70f, 5f }, new[] { 70f, 38.5f }, new[] { 73.2f, 37.2f }, new[] { 74.6f, 36.9f }, new[] { 76.2f, 35.7f },
+            new[] { 78f, 35.3f }, new[] { 78.9f, 33.6f }, new[] { 79f, 32.3f }, new[] { 81f, 30.4f }, new[] { 83.5f, 29.2f },
+            new[] { 86f, 28.1f }, new[] { 88.2f, 27.9f }, new[] { 89.2f, 27.6f }, new[] { 91.7f, 27.8f }, new[] { 94f, 29f },
+            new[] { 96.3f, 29f }, new[] { 97.1f, 28.2f }, new[] { 96.8f, 27.3f }, new[] { 95.2f, 26.5f }, new[] { 94.6f, 25f },
+            new[] { 94.1f, 23.9f }, new[] { 93.3f, 22.8f }, new[] { 92.5f, 21.4f }, new[] { 92.2f, 20.5f }, new[] { 92f, 5f }
+        }
+    };
+
+    public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld, Steppe, Europe, Asia, FarEast };
 
     private static int _cols, _rows;
     private static float _lon0, _lat0, _step;
@@ -318,7 +380,7 @@ public static class EarthTerrain
                 float lat = bottom + (y + 0.5f) * degrees;
                 bool cell = _overrides != null && _overrides.ContainsKey(ScenarioCells.Key(lon, lat, ScenarioCells.TerrainStep));
                 bool dabbed = dabs != null && !cell && dabs.ContainsKey(y * width + x);
-                string id = dabbed ? dabs[y * width + x] : TypeAt(lon, lat);
+                string id = dabbed ? dabs[y * width + x] : frame.Cuts(lon, lat) ? frame.CutSea(lon, lat) : TypeAt(lon, lat);
                 if (_paintedTiles != null && (cell || dabbed)) _paintedTiles[y * width + x] = true;
                 if (!resolved.TryGetValue(id, out var parts))
                 {
@@ -435,8 +497,10 @@ public static class EarthTerrain
         tile.Height = tile.Type.height_min;
     }
 
+    // 挖掉的那片(见 WorldMapFrame.cut)给图外的坐标：各处都按不在图上略过
     public static Vector2Int TileOf(WorldMapFrame frame, Vector2Int size, float lon, float lat)
     {
+        if (frame.Cuts(lon, lat)) return new Vector2Int(-1000000, -1000000);
         frame.Bounds(size, out float bottom, out float degrees);
         return new Vector2Int(Mathf.FloorToInt((lon - frame.west) / degrees), Mathf.FloorToInt((lat - bottom) / degrees));
     }

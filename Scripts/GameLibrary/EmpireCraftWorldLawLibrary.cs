@@ -35,6 +35,7 @@ public static class EmpireCraftWorldLawLibrary
     public static WorldLawAsset empirecraft_law_fixed_city_borders;
     public static WorldLawAsset empirecraft_law_surname_dynasty;
     public static WorldLawAsset empirecraft_law_dejure_first;
+    public static WorldLawAsset empirecraft_law_fixed_title_weight;
     public static WorldLawAsset empirecraft_law_enforce_laws;
     public static WorldLawAsset empirecraft_law_ban_rebellion;
     public static WorldLawAsset empirecraft_law_ban_diplomacy;
@@ -258,6 +259,14 @@ public static class EmpireCraftWorldLawLibrary
             group_id = "EmpireCraftCommonSetting",
             icon_path = "ui/icons/iconKingdom",
             default_state = true
+        });
+        // 法理亲疏固定(默认关)：各块法理的重要度、相互的亲疏停在开的那一刻，不再随年月变(见 TitleImportanceSystem)
+        AssetManager.world_laws_library.add(empirecraft_law_fixed_title_weight = new WorldLawAsset()
+        {
+            id = nameof(empirecraft_law_fixed_title_weight),
+            group_id = "EmpireCraftCommonSetting",
+            icon_path = "ui/icons/iconCityZones",
+            default_state = false
         });
         // 执行律法(默认开)：帝国按政体的律法定罪量刑(见 EmpireLawSystem)；关了不再自动查案，揭发罪行也定不了罪
         AssetManager.world_laws_library.add(empirecraft_law_enforce_laws = new WorldLawAsset()

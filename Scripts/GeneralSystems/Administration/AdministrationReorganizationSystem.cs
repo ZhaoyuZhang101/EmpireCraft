@@ -16,7 +16,9 @@ public static class AdministrationReorganizationSystem
 {
     private sealed class Region
     {
+        // 打头的法理(省名照它)；拼进这个省的法理都在 Titles 里
         public KingdomTitle Title;
+        public HashSet<KingdomTitle> Titles;
         public List<City> Cities;
         public Kingdom Target;
         public int Cursor;
@@ -49,11 +51,14 @@ public static class AdministrationReorganizationSystem
     public static bool ShouldPropose(Actor actor) => KingdomRulers.RealmOf(actor) is Kingdom realm && ShouldPropose(realm);
 
     public static bool ShouldPropose(Kingdom kingdom) => CanPropose(kingdom) &&
-        // 历史剧本不每五年自动把各道、省改成通用法理分区；玩家仍可通过 CanPropose 明确发动重组。
-        !WorldMap.WorldMapWilderness.FixedLayout &&
-        !WorldMap.WorldMapWilderness.HasPreservedAdministration(kingdom.GetEmpire()) &&
+        // 剧本里还照开局样子的国家不自动改；换了朝代的先沿用前朝的省，省数离谱了才改划(见 ProvinceLayoutSystem.NeedsRedraw)。
+        // 玩家仍可通过 CanPropose 明确发动重组
         (kingdom.GetEmpire().data.last_administrative_reorganization_timestamp < 0 ||
-         Date.getYearsSince(kingdom.GetEmpire().data.last_administrative_reorganization_timestamp) >= 5);
+         Date.getYearsSince(kingdom.GetEmpire().data.last_administrative_reorganization_timestamp) >= RedrawYears) &&
+        ProvinceLayoutSystem.NeedsRedraw(kingdom.GetEmpire()) &&
+        !WorldMap.WorldMapWilderness.HasPreservedAdministration(kingdom.GetEmpire());
+
+    private const int RedrawYears = 20;
 
     public static bool CanContinue(Empire empire) => empire?.data != null && !empire.isRekt() &&
         !empire.IsArchived() && empire.CoreKingdom != null && !empire.CoreKingdom.isRekt() &&
@@ -88,17 +93,44 @@ public static class AdministrationReorganizationSystem
             empire.data.administrative_reorganization_pending = false;
             return;
         }
+        var work = new Work { Empire = empire };
+        RefreshProtected(work);
         // 长城作行政区的天然界线(见 FrontierWalls)：一个法理里隔着长城的城分成几片，各设各的行政区(共用这个法理)，法理首府那片在前
-        var groups = empire.kingdoms_list.Where(kingdom => Eligible(empire, kingdom))
+        var units = empire.kingdoms_list.Where(kingdom => Eligible(empire, kingdom))
             .SelectMany(kingdom => kingdom.cities ?? new List<City>())
             .Where(city => city != null && !city.isRekt() && city.hasTitle() && city.GetTitle()?.isRekt() == false)
             .Distinct().GroupBy(city => city.GetTitle()).OrderBy(group => group.Key.id)
             .SelectMany(group => WorldMap.FrontierWalls.Split(group.OrderBy(city => city == group.Key.title_capital ? 0 : 1).ThenBy(city => city.id))
-                .Select((cities, part) => new Region { Title = group.Key, Cities = cities, Detached = part > 0 }));
-        var work = new Work { Empire = empire, Regions = new Queue<Region>(groups) };
-        RefreshProtected(work);
+                .Select((cities, part) => new ProvinceLayoutSystem.Unit { Title = group.Key, Cities = cities, Detached = part > 0 })).ToList();
+        work.Regions = new Queue<Region>(Layout(work, units));
         Pending.Enqueue(work);
         Active.Add(empire.id);
+    }
+
+    // 设行政区的国家把几块法理拼成一个省(见 ProvinceLayoutSystem)；王畿、封了国的法理、分封的国家照旧一块法理一片
+    private static List<Region> Layout(Work work, List<ProvinceLayoutSystem.Unit> units)
+    {
+        Region Single(ProvinceLayoutSystem.Unit unit) => new()
+            { Title = unit.Title, Titles = new HashSet<KingdomTitle> { unit.Title }, Cities = unit.Cities, Detached = unit.Detached };
+        Empire empire = work.Empire;
+        if (!ProvinceLayoutSystem.Applies(empire)) return units.Select(Single).ToList();
+        bool modern = empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern;
+        bool Apart(ProvinceLayoutSystem.Unit unit) =>
+            !modern && (unit.Title == work.MainTitle || unit.Title == work.CapitalTitle || unit.Cities.All(city => work.Protected.Contains(city.id))) ||
+            unit.Cities.Any(city => city.kingdom != empire.CoreKingdom && city.kingdom?.GetMainTitle() == unit.Title &&
+                                    !city.kingdom.IsAdministrativeKingdomType());
+        List<Region> regions = units.Where(Apart).Select(Single).ToList();
+        foreach (List<ProvinceLayoutSystem.Unit> group in ProvinceLayoutSystem.Group(empire, units.Where(unit => !Apart(unit)).ToList()))
+        {
+            // 打头的法理：最重要的那块(见 TitleImportanceSystem)
+            ProvinceLayoutSystem.Unit lead = group.OrderByDescending(unit => TitleImportanceSystem.Of(unit.Title)).ThenBy(unit => unit.Title.id).First();
+            regions.Add(new Region
+            {
+                Title = lead.Title, Titles = group.Select(unit => unit.Title).ToHashSet(), Detached = lead.Detached,
+                Cities = lead.Cities.Concat(group.Where(unit => unit != lead).SelectMany(unit => unit.Cities)).ToList()
+            });
+        }
+        return regions;
     }
 
     private static bool Requested(Empire empire) =>
@@ -156,7 +188,7 @@ public static class AdministrationReorganizationSystem
             return;
         }
         City city = region.Cities[region.Cursor++];
-        if (city == null || city.isRekt() || city.GetTitle() != region.Title || !Eligible(empire, city.kingdom))
+        if (city == null || city.isRekt() || !region.Titles.Contains(city.GetTitle()) || !Eligible(empire, city.kingdom))
         { Pending.Enqueue(work); return; }
 
         // 王畿、开国法理和现首都法理归核心直辖，核心首都始终不会被转出。
@@ -168,8 +200,8 @@ public static class AdministrationReorganizationSystem
         bool modern = empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern;
         bool protectedCity = modern
             ? city == capital
-            : work.Protected.Contains(city.id) || city == capital || region.Title == empire.CoreKingdom.GetMainTitle() ||
-              region.Title == capital?.GetTitle();
+            : work.Protected.Contains(city.id) || city == capital || city.GetTitle() == empire.CoreKingdom.GetMainTitle() ||
+              city.GetTitle() == capital?.GetTitle();
         if (protectedCity) region.Target = empire.CoreKingdom;
         else
         {
@@ -180,8 +212,8 @@ public static class AdministrationReorganizationSystem
             {
                 region.Target = empire.kingdoms_list.Where(kingdom => Eligible(empire, kingdom) &&
                     kingdom != empire.CoreKingdom && kingdom.capital?.kingdom == kingdom &&
-                    kingdom.capital.GetTitle() == region.Title && !WorldMap.FrontierWalls.Separates(city, kingdom.capital))
-                    .OrderBy(kingdom => kingdom.GetMainTitle() == region.Title ? 0 : 1).ThenBy(kingdom => kingdom.id)
+                    (kingdom.capital.GetTitle() == region.Title || region.Titles.Count > 1 && region.Cities.Contains(kingdom.capital)) && !WorldMap.FrontierWalls.Separates(city, kingdom.capital))
+                    .OrderBy(kingdom => kingdom.GetMainTitle() == region.Title ? 0 : kingdom.capital.GetTitle() == region.Title ? 1 : 2).ThenBy(kingdom => kingdom.id)
                     .FirstOrDefault();
                 if (region.Target == null)
                 {

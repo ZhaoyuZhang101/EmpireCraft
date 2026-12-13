@@ -22,7 +22,23 @@ public sealed class WorldMapRegion
     [JsonProperty("cap")] public string capital = "";
 
     public string Name => WorldMapData.Pick(zh, tw, en);
-    public string TitleName => string.IsNullOrEmpty(title) ? Name : WorldMapData.PickParts(title);
+    // 按时代的旧称(同城的 alt："到某年为止|简体|英文|繁体"，从早到晚排)：同一块地 627 年以前叫扶南、801 年以前叫真腊、1431 年以前叫吴哥
+    public List<string> alt;
+    public bool ShouldSerializealt() => alt is { Count: > 0 };
+
+    // 剧本编辑器里看的：照正在编辑的剧本的年份
+    public string TitleName => TitleIn(ScenarioEditing.Era?.year ?? int.MaxValue);
+
+    public string TitleIn(int year)
+    {
+        foreach (string entry in alt ?? new List<string>())
+        {
+            string[] parts = entry.Split('|');
+            if (parts.Length < 3 || !int.TryParse(parts[0], out int until) || year > until) continue;
+            return WorldMapData.Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2]);
+        }
+        return string.IsNullOrEmpty(title) ? Name : WorldMapData.PickParts(title);
+    }
 }
 
 // 剧本自带的王国法理(WorldMapEra.titles)：不照城表的地区分，写明哪些城本属这一块、哪些城兼属(1937 照玩家的帝盒法理地图，省为王国法理)。

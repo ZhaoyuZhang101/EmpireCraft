@@ -5600,7 +5600,15 @@ public class Empire : MetaObject<EmpireData>
                     partitionAsAdministration = false;
                 // 行政区不跨长城：先设法理首府那边的一片，长城那边的下一趟另设(封国照旧整片法理一起封)
                 if (partitionAsAdministration)
+                {
                     region = GeneralSystems.WorldMap.FrontierWalls.Split(region.OrderBy(city => city == title.title_capital ? 0 : 1)).First();
+                    // 先归现成的省：跟这块法理最亲的那个；都不亲、或那个省满了才另设(见 ProvinceLayoutSystem)
+                    if (ProvinceLayoutSystem.HostFor(this, region, title, atWar) is Kingdom host)
+                    {
+                        JoinProvince(region, host, atWar);
+                        continue;
+                    }
+                }
                 // 新设的行政区、封国以整片法理为单位：还有城在前线就整片等下一趟，免得治所落到别的城上
                 Kingdom created = null;
                 if ((existingPartitions.Count == 0 || partitionAsAdministration) && !region.Any(city => DeferPartition(city, atWar)))
@@ -5618,6 +5626,19 @@ public class Empire : MetaObject<EmpireData>
         }
 
         AutoEstablishUntitledExclaveDivisions(regime, createAdministration, protectedCities, atWar);
+    }
+
+    // 一片直辖的城并进现成的省；前线的先留着，等下一趟
+    private void JoinProvince(List<City> region, Kingdom host, bool atWar)
+    {
+        foreach (City city in region)
+        {
+            if (DeferPartition(city, atWar)) continue;
+            city.joinAnotherKingdom(host);
+            if (city.kingdom == host) _partitionMoves++;
+        }
+        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(host);
+        ProvinceLayoutSystem.RefreshLead(this, host);
     }
 
     public HashSet<long> GetProtectedDirectCityIds()
@@ -5712,6 +5733,8 @@ public class Empire : MetaObject<EmpireData>
         if (CityPeerageSystem.Of(city) != null && !target.IsAdministrativeKingdomType()) return false;
         if (source == CoreKingdom) return true;
         if (source.GetEmpire() != this || AncientWarfareCompatibility.Owns(source)) return false;
+        // 省不照法理补齐：一块法理分在两个省里不算错，要动省界走改划(见 ProvinceLayoutSystem)
+        if (source.IsAdministrativeKingdomType() && target.IsAdministrativeKingdomType()) return false;
         // 郡国并行：郡的土地不能被分封出去
         if (source.GetKingdomType() == KingdomType.ZhouFeudalism_jun) return false;
         Regime sourceRegime = source.GetRegime();
@@ -5930,7 +5953,8 @@ public class Empire : MetaObject<EmpireData>
     public bool SupportsAdministration() => CoreKingdom?.GetRegime() is { } regime &&
         (RegimeSupportsProvince(regime) || GraceEdictService.IsCommanderyKingdomActive(this) || IsWesternCentralized());
 
-    // 已收归核心王国的城改设郡县：这个法理已有行政区的并进最近的一处，没有的合起来新设。返回所归的行政区(留在直辖的返回 null)
+    // 已收归核心王国的城改设郡县：这个法理已有行政区的并进最近的一处，没有的归最亲的省(见 ProvinceLayoutSystem)，
+    // 都不亲的合起来新设。返回所归的行政区(留在直辖的返回 null)
     public Kingdom SettleAdministration(List<City> region, KingdomTitle title)
     {
         List<Kingdom> existing = KingdomTitleRelationResolver.FindCurrentAdministrations(title).Where(IsValidTerritorialPartition).ToList();
@@ -5941,6 +5965,12 @@ public class Empire : MetaObject<EmpireData>
             Kingdom target = SelectNearestPartition(city, existing);
             if (target == null) rest.Add(city);
             else city.joinAnotherKingdom(joined = target);
+        }
+        if (rest.Count > 0 && ProvinceLayoutSystem.HostFor(this, rest, title, HasTerritorialWar()) is Kingdom host)
+        {
+            foreach (City city in rest) city.joinAnotherKingdom(host);
+            rest.Clear();
+            joined ??= host;
         }
         if (joined != null) EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(joined);
         return rest.Count > 0 ? EstablishAdministrativeDivision(rest, title) ?? joined : joined;

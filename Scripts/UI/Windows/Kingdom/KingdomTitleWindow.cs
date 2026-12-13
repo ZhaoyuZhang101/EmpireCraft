@@ -125,6 +125,7 @@ namespace EmpireCraft.Scripts.UI.Windows
 
             List<Kingdom> administrations = FindCurrentAdministrations();
             BuildCurrentRelations(administrations);
+            BuildAffinity();
             BuildJurisdictionHistory(administrations);
             BuildCityGrid();
         }
@@ -962,6 +963,51 @@ namespace EmpireCraft.Scripts.UI.Windows
                 card.transform.AddStretchBackground(city == title.title_capital ? "FactionFrame_dominate" : "FactionFrame",
                     new Vector2(48, 40));
             }
+        }
+
+        // 法理亲疏(见 TitleAffinitySystem)：重要度一行，下面相邻各块一块一行，亲的在前；悬停看分项，加减即固定，恢复回到自己算
+        private void BuildAffinity()
+        {
+            AddSectionTitle(LM.Get("title_affinity"));
+            var card = _content.BeginCard(ContentWidth);
+            TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);
+            AddScoreRow(card, 0, LM.Get("title_importance"), weight.total, weight.pinned, "#F3C34A", null,
+                string.Format(LM.Get("title_importance_parts"), Score(weight.size), Score(weight.seat), Score(weight.centre), Score(weight.prestige)),
+                value => TitleImportanceSystem.Pin(title, value));
+            int index = 1;
+            foreach ((KingdomTitle other, TitleAffinitySystem.Parts parts) in TitleAffinitySystem.Neighbours(title))
+            {
+                KingdomTitle next = other;
+                AddScoreRow(card, index++, next.data.name, parts.total, parts.pinned,
+                    "#" + ColorUtility.ToHtmlStringRGB(TitleAffinityOverlay.Tint(parts.total)), () =>
+                    {
+                        title = next;
+                        EmpireCraftMetaTypeLibrary.selected_kingdomTitle = next;
+                        _selectedCulture = CultureService.GetEffectiveTitleCulture(next);
+                        RefreshContent(preserveScroll: false);
+                    },
+                    string.Format(LM.Get("title_affinity_parts"), Score(parts.geography), Score(parts.culture), Score(parts.core), Score(parts.history)),
+                    value => TitleAffinitySystem.Pin(title, next, value));
+            }
+        }
+
+        private static string Score(float value) => value.ToString("0");
+
+        private void AddScoreRow(AutoVertLayoutGroup card, int index, string label, float value, bool pinned, string hex,
+            UnityEngine.Events.UnityAction open, string detail, Action<float?> pin)
+        {
+            var row = card.AddBarRow(ContentWidth - 78f, index, label, value / 100f, Score(value), hex, hex, "#11130D", open,
+                64f, ContentWidth - 190f);
+            UIHelper.AttachTextTooltip(row.gameObject, $"title_score_{index}", label + " " + Score(value), detail);
+            void Set(float? number)
+            {
+                pin(number);
+                RefreshContent();
+            }
+            row.AddPixelButton("-", WideKit.ButtonTone.Plain, () => Set(Mathf.Max(0f, Mathf.Round(value) - 5f)), value > 0f);
+            row.AddPixelButton("+", WideKit.ButtonTone.Plain, () => Set(Mathf.Min(100f, Mathf.Round(value) + 5f)), value < 100f);
+            if (pinned) row.AddPixelButton(LM.Get("title_affinity_restore"), WideKit.ButtonTone.Gold, () => Set(null));
+            else row.AddPixelButton(LM.Get("title_affinity_pin"), WideKit.ButtonTone.Plain, () => Set(Mathf.Round(value)));
         }
 
         private void AddSectionTitle(string text)

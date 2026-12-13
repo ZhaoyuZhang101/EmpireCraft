@@ -521,9 +521,9 @@ public static class WarGoalSystem
         return ClaimsTitleByRule(realm, title);
     }
 
-    // 照规矩算的宣称(不看账本)：握着的，或华夏之国的故土、前朝旧疆、宗藩、一统(见 HuaxiaClaims)
+    // 照规矩算的宣称(不看账本)：握着的，或华夏之国的故土、前朝旧疆、宗藩、一统(见 HuaxiaClaims)，或跟自家起家的法理同系的(见 TitleImportanceSystem)
     public static bool ClaimsTitleByRule(Kingdom realm, KingdomTitle title) =>
-        HoldsTitle(realm, title) || HuaxiaClaims.Claims(realm, title);
+        HoldsTitle(realm, title) || HuaxiaClaims.Claims(realm, title) || TitleImportanceSystem.ClaimsKin(realm, title);
 
     // 这一方握着这块王国法理：法理主国或持有人、以它为行政法理的省份、法理都城在这一方，或占着过半的城
     public static bool HoldsTitle(Kingdom realm, KingdomTitle title)

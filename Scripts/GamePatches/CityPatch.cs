@@ -1328,6 +1328,7 @@ public class CityPatch : GamePatch
         ("年度扫描·战后分配", WartimeCustodySystem.TryMonthlyScan),
         ("年度扫描·羁縻边防", JimiSystem.TryMonthlyScan),
         ("年度扫描·行政区划界", InternalBoundarySystem.TryYearlyScan),
+        ("年度扫描·法理亲疏", TitleAffinitySystem.TryYearlyScan),
         ("年度扫描·国债", StateDebtSystem.TryMonthlyScan),
         ("年度扫描·还于旧都", CoreCapitalRestorationSystem.TryMonthlyScan),
         ("年度扫描·战争赔款", WarReparationsSystem.TryMonthlyScan),

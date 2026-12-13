@@ -322,7 +322,7 @@ public static class ScenarioWilderness
             {
                 if (!ScenarioEditing.Active(city)) continue;
                 int tx = Mathf.FloorToInt((city.lon - frame.west) / degrees), ty = Mathf.FloorToInt((city.lat - bottom) / degrees);
-                if (tx < 4 || ty < 4 || tx >= width - 4 || ty >= height - 4) continue;
+                if (tx < 4 || ty < 4 || tx >= width - 4 || ty >= height - 4 || frame.Cuts(city.lon, city.lat)) continue;
                 int rank = ScenarioEditing.RankOf(city);
                 if (sizeIndex == 0 && rank > 2) continue;
                 hash = (hash * 31 + (city.id ?? "").GetHashCode()) * 31 + (ty / 8 * (width / 8) + tx / 8);
@@ -365,7 +365,7 @@ public static class ScenarioWilderness
         {
             if (!ScenarioEditing.Active(city) || !regions.Contains(city.region ?? "") || layout.SeatOf.ContainsKey(city.id)) continue;
             int tx = Mathf.FloorToInt((city.lon - frame.west) / degrees), ty = Mathf.FloorToInt((city.lat - bottom) / degrees);
-            if (tx < 4 || ty < 4 || tx >= tw - 4 || ty >= th - 4) continue;
+            if (tx < 4 || ty < 4 || tx >= tw - 4 || ty >= th - 4 || frame.Cuts(city.lon, city.lat)) continue;
             if (sizeIndex == 0 && ScenarioEditing.RankOf(city) > 2) continue;
             int z = ty / 8 * zw + tx / 8;
             layout.SeatOf[city.id] = layout.Seats.Count;
@@ -757,6 +757,14 @@ public static class ScenarioWilderness
         {
             if (x >= 1 && y >= 1 && x < tw - 1 && y < th - 1) river[y * tw + x] = true;
         });
+        // 挖成海的那片也按水面算(见 WorldMapFrame.cut)
+        if (frame.cut != null)
+        {
+            frame.Bounds(size, out float bottom, out float degrees);
+            for (int y = 0; y < th; y++)
+            for (int x = 0; x < tw; x++)
+                if (frame.Cuts(frame.west + (x + 0.5f) * degrees, bottom + (y + 0.5f) * degrees)) river[y * tw + x] = true;
+        }
         _river = river;
         _riverKey = key;
         return river;

@@ -454,6 +454,14 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.String TrackBack = "#11130D";
         public const global::System.String Value = "#F2EEE2";
     }
+    public static partial class TitleAffinityOverlay
+    {
+        public const global::System.Single Below = 26f;
+        public const global::System.Single Refresh = 1f;
+        public const global::System.Single Rest = 0.5f;
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void EnsureHost() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TitleAffinityOverlay::EnsureHost"); }
+    }
     public partial class WideScrollWindow<T> : global::NeoModLoader.api.AbstractWideWindow<T> where T : global::EmpireCraft.Scripts.UI.Components.WideScrollWindow<T>
     {
         public const global::System.Single PageWidth = 308f;

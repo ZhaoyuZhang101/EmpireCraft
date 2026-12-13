@@ -15,7 +15,11 @@
     { id: "eurasia", west: -25, east: 153, top: 77.5, sizes: [[16, 7], [32, 15], [40, 18]] },
     { id: "oldworld", west: -26, east: 155, centerLat: 21, sizes: [[14, 9], [28, 18], [34, 22]] },
     { id: "eastasia", west: 62, east: 152, top: 62, sizes: [[14, 10], [28, 20], [32, 23]] },
-    { id: "westworld", west: -26, east: 64, centerLat: 21, sizes: [[10, 13], [20, 25], [24, 30]] }
+    { id: "westworld", west: -26, east: 64, centerLat: 21, sizes: [[10, 13], [20, 25], [24, 30]] },
+    { id: "eurasia_north", west: -13, east: 150, top: 72, sizes: [[15, 5], [32, 11], [40, 14]] },
+    { id: "europe", west: -14, east: 60, top: 71, sizes: [[12, 7], [24, 15], [30, 18]] },
+    { id: "asia", west: 34, east: 150, top: 60, sizes: [[14, 7], [28, 14], [36, 18]] },
+    { id: "fareast", west: 72, east: 148, top: 55, sizes: [[13, 7], [26, 14], [32, 17]] }
   ];
 
   const S = {
