@@ -1934,7 +1934,7 @@
   "custom_color_placeholder": "原版",
   "custom_color_hint": "填寫 #RRGGBB 色值，清空則恢復預設",
   "performance_stable_framerate_toggle": "穩定幀率(鎖 30 幀)",
-  "performance_stable_framerate_toggle Description": "將幀率鎖定在每秒 30 幀並關閉垂直同步，使畫面輸出均勻平穩，避免幀率忽高忽低。關閉後恢復原先的設置。",
+  "performance_stable_framerate_toggle Description": "將幀率鎖定在每秒 30 幀並關閉垂直同步，使畫面輸出均勻平穩，避免幀率忽高忽低；拖動、縮放地圖時自動提到 60 幀。關閉後恢復原先的設置。",
   "accession_history_deposed": "{0}以廢立得儲位，登基",
   "accession_history_coup": "{0}兵變奪位，登基",
   "accession_history_strife": "{0}起兵爭位，弒兄弟自立",

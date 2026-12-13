@@ -103,7 +103,6 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.HelperFunc.FrameStamp.Current++;
         EmpireCraft.Scripts.HelperFunc.FrameStamp.MainThread = global::System.Environment.CurrentManagedThreadId;
         FrameProfiler.FrameTick();
-        EmpireCraft.Scripts.GeneralSystems.StableFrameRate.Tick();
         // 增量 GC 跟不上分配时加大每帧时间片，免得整段停顿一两秒(见 GcPacing)
         EmpireCraft.Scripts.GeneralSystems.GcPacing.Tick();
         // 终端模式：给手机备状态、办手机发来的事(暂停时也走；没开时什么都不做)
@@ -186,6 +185,9 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         if (!populationRan)
             using (FrameProfiler.Measure("后台·人口")) EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.TickFoldsOnly();
     }
+
+    // 排在各模组的 Update、协程之后(见 StableFrameRate.Tick)
+    private void LateUpdate() => EmpireCraft.Scripts.GeneralSystems.StableFrameRate.Tick();
 
     private void OnDisable()
     {

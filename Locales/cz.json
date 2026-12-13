@@ -1935,7 +1935,7 @@
   "custom_color_placeholder": "原版",
   "custom_color_hint": "填写 #RRGGBB 色值，清空则恢复默认",
   "performance_stable_framerate_toggle": "稳定帧率(锁 30 帧)",
-  "performance_stable_framerate_toggle Description": "将帧率锁定在每秒 30 帧并关闭垂直同步，使画面输出均匀平稳，避免帧率忽高忽低。关闭后恢复原先的设置。",
+  "performance_stable_framerate_toggle Description": "将帧率锁定在每秒 30 帧并关闭垂直同步，使画面输出均匀平稳，避免帧率忽高忽低；拖动、缩放地图时自动提到 60 帧。关闭后恢复原先的设置。",
   "accession_history_deposed": "{0}以废立得储位，登基",
   "accession_history_coup": "{0}兵变夺位，登基",
   "accession_history_strife": "{0}起兵争位，弑兄弟自立",

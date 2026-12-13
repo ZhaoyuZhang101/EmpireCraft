@@ -185,7 +185,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 君主国再标历代君主数(共和国的纪年行已经是"共和 N 年"，不重复)
             if (!republic && !transmigrant)
             {
-                identity.AddTextIntoVertLayout("format_past_emperor".LocalFormat(_empire?.data?.history_emperrors?.Count ?? 0)
+                // 名单里只有离位的，在位的另加一位(用户 2026-12-13：新朝头一位皇帝在位，显示"历经 0 帝")
+                identity.AddTextIntoVertLayout("format_past_emperor".LocalFormat((_empire?.data?.history_emperrors?.Count ?? 0) + (_empire?.HasEmperorPerson() == true ? 1 : 0))
                     .ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(inner, 9f))
                     .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
             }

@@ -1932,7 +1932,7 @@
   "custom_color_placeholder": "Default",
   "custom_color_hint": "Enter #RRGGBB; clear to reset",
   "performance_stable_framerate_toggle": "Stable 30 FPS",
-  "performance_stable_framerate_toggle Description": "Caps the frame rate at 30 FPS and turns off V-Sync so frames arrive at an even pace instead of jumping around. Turning it off restores your previous settings.",
+  "performance_stable_framerate_toggle Description": "Caps the frame rate at 30 FPS and turns off V-Sync so frames arrive at an even pace instead of jumping around. Rises to 60 FPS while you drag or zoom the map. Turning it off restores your previous settings.",
   "accession_history_deposed": "{0} takes the throne after the former heir was deposed",
   "accession_history_coup": "{0} takes the throne by a coup against his family",
   "accession_history_strife": "{0} seizes the throne in a war among the princes",

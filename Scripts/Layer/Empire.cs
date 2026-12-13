@@ -1242,8 +1242,9 @@ public class Empire : MetaObject<EmpireData>
     public bool AdoptCourtNames()
     {
         if (data == null || data.has_year_name || data.year_name_off_by_player || NoDynasty) return false;
-        Actor emperor = Emperor;
-        if (emperor == null || emperor.isRekt() || CoreKingdom?.GetRegime()?.HasEraName() != true) return false;
+        // 按人认：君主改纯数据后原版 king 是空的，按实体认就一直补不上
+        PersonView emperor = EmperorPerson;
+        if (!emperor.Exists || CoreKingdom?.GetRegime()?.HasEraName() != true) return false;
         if (!EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(this)) return false;
         data.has_year_name = true;
         ChangeYearName();
@@ -1527,7 +1528,9 @@ public class Empire : MetaObject<EmpireData>
             {
                 data.directPre = "great";
             }
-            data.has_year_name = regime.HasEraName() && EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(this);
+            // 按立国之国判文化线：这时 CoreKingdom 还没指过来(在下面)，按帝国判一律不用年号
+            // (用户 2026-12-13 "咸运霖8年"：荆、燕、越开国都没年号，界面退回写皇帝的名字)
+            data.has_year_name = regime.HasEraName() && EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(kingdom);
             regime.GetPlayerFactions().ForEach(f=>
             {
                 f.EmpireId = this.getID();
