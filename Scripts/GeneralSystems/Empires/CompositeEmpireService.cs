@@ -284,7 +284,8 @@ public static partial class CompositeEmpireService
     {
         AdoptionStatus status = new AdoptionStatus
         {
-            Mandate = empire?.Mandate ?? 0
+            // 异族之地扣的那份不计：采用了当地制度那里就不算异族，计进来反倒永远够不上(见 ForeignLandSystem)
+            Mandate = empire == null ? 0 : empire.Mandate - (MonarchyLegitimacy.Applies(empire) ? ForeignLandSystem.LegitimacyItem(empire).value : 0)
         };
         if (empire?.data == null || empire.IsArchived() || empire.isRekt() ||
             empire.CoreKingdom == null || empire.CoreKingdom.isRekt() || IsComposite(empire))

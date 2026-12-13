@@ -168,7 +168,9 @@ public static class ExclaveMaintenanceSystem
         // 陆上飞地整片自立；正统崩坏的帝国隔海的也放弃(见文件头)
         WorldTile seat = work.capital.getTile();
         Layer.Empire empire = work.realm.IsEmpire() ? work.realm.GetEmpire() : null;
-        bool faltering = empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.Legitimacy < FalterLegitimacy;
+        // 够格采用当地制度的(入主中原正筹备)：异族之地那笔扣分采用了就消，不算崩坏(见 CompositeEmpireService.GetAdoptionStatus)
+        bool faltering = empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.Legitimacy < FalterLegitimacy &&
+                         !CompositeEmpireService.GetAdoptionStatus(empire).IsEligible;
         foreach (List<TileZone> part in remote.Where(part => faltering || seat != null && part.FirstOrDefault()?.centerTile is WorldTile at &&
                                                               at.isSameIsland(seat)).ToList())
             if (Secede(work, part)) remote.Remove(part);

@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     不算异族。城里主流文化改成同族(同化)就不再算。每年扫一遍，城上记归本帝国的时间(foreign_since)：本帝国打下的按打下时，
 //     成员国的城按成员入帝国时，都没有的从第一次看到起算；
 //   · 正统：异族人口(隔海的按 OverseasWeight 倍)占治下人口过 FreeShare 起扣，每多一成扣 PenaltyPerShare/10，至多 MaxPenalty
-//     (见 MonarchyLegitimacy)；
+//     (见 MonarchyLegitimacy)；统治文化、制度文化改了(入主中原兼用汉制……)当月就重算，不等下一年；
 //   · 胡无百年：归本帝国满 OverdueYears(三代 90 年)仍未同化的异族之地，正统一跌破 BreakLegitimacy，先拿国库出兵镇压——
 //     付一年驻防军费(这些城人口占比 × 一年岁入 × GarrisonShare，至少每城 GarrisonFloor，记战争开支)，付得起就压住一年；
 //     付不起就全部自立：都城是这样的城的成员国连国离开帝国，中央直辖的(京城所在的王国法理除外)按王国法理各自立国，都和平离开、不开战；
@@ -32,6 +32,8 @@ public static class ForeignLandSystem
     private static double _lastYear = -1d, _lastMonth = -1d;
     // 有满三代仍未同化的异族之地的帝国(年度扫描时记)
     private static readonly HashSet<long> Overdue = new();
+    // 各帝国上回算时的统治文化、制度文化
+    private static readonly Dictionary<long, (string ruling, string institutional)> Regimes = new();
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
 
@@ -44,6 +46,7 @@ public static class ForeignLandSystem
             _world = world;
             _lastYear = _lastMonth = -1d;
             Overdue.Clear();
+            Regimes.Clear();
         }
         double now = world.getCurWorldTime();
         try
@@ -56,6 +59,7 @@ public static class ForeignLandSystem
             if (_lastMonth < 0d || now < _lastMonth || Date.getMonthsSince(_lastMonth) >= 1)
             {
                 _lastMonth = now;
+                if (RegimeChanged()) Scan(now);
                 CheckBreakaways(now);
             }
         }
@@ -63,6 +67,21 @@ public static class ForeignLandSystem
         {
             LogService.LogWarning($"[EmpireCraft][异族之地] 结算失败: {exception.Message}");
         }
+    }
+
+    // 有帝国改了统治文化、制度文化：哪些城算异族变了
+    private static bool RegimeChanged()
+    {
+        bool changed = false;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER?.ToList() ?? new List<Empire>())
+        {
+            if (empire?.data == null || empire.isRekt() || empire.IsArchived() || !Alive(empire.CoreKingdom)) continue;
+            var regime = (CompositeEmpireService.GetRulingCulture(empire),
+                CompositeEmpireService.IsComposite(empire) ? CompositeEmpireService.GetInstitutionalCulture(empire) : null);
+            if (Regimes.TryGetValue(empire.id, out var last) && !last.Equals(regime)) changed = true;
+            Regimes[empire.id] = regime;
+        }
+        return changed;
     }
 
     // 这座城对这个帝国是异族之地：主流文化与统治文化不同族，复合帝国也不是制度文化那一族
