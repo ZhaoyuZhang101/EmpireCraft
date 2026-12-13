@@ -15802,6 +15802,7 @@
   "kcl_rule_dejure": "握都城、占过半，或与起家法理同系即有宣称",
   "kcl_hint": "点一条宣称选中：否掉＝这条宣称不作数；撤回＝回到照规矩算。添加的宣称不问血缘、不问占了多少，开战挑目标与战后要价都认。",
   "west_partition_history": "{0}身故，{1}承大位，诸子分封：{2}",
+  "west_division_history": "{0}身故，国分为{1}：{2}承大位，{3}各自为君",
   "opinion_blood_kin": "血亲之国",
   "opinion_title_claimed": "对本国之地有宣称",
   "west_coalition_aid": "反霸同盟{0}国依约出兵，援助{1}抗击{2}",

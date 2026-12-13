@@ -291,6 +291,23 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         if (result.heir.Alive || !allowFallback) return result;
         // 宗室里一个可立的人都没有：先从族中远支记一位成年宗亲入谱(用户 2026-12-11 "至少皇室绝嗣是不合理的"——
         // 历代皇帝无子常有，整个皇族绝嗣几乎没有，总能从远支宗室里过继、入继大统)。以前旁支一空就"皇族绝嗣、天下无主"
+        // 西方之国(见 WesternRealm.Applies)：子孙、兄弟都没有时，先由外嫁女儿、姐妹一系的近亲入继(四步之内，哈布斯堡式联姻得国)，
+        // 入继者本是别国之君的两国共主；没有这样的血亲才从远支入谱。以前远支入谱在前，外家入继几乎从不发生
+        // (核心十字军局 94 年远支入谱 53 次、外家入继 0 次；用户 2026-12-13 "还有联姻扩版图呢，哈布斯堡这种")
+        if (WesternRealm.Applies(kingdom))
+        {
+            var brother = start == EmpireHeirLawType.siblings ? result : CheckHeir(kingdom, EmpireHeirLawType.siblings, law, parent, skip, bodies);
+            if (brother.heir.Alive) return brother;
+            var grandchild = CheckHeir(kingdom, EmpireHeirLawType.grand_child_generation, law, parent, skip, bodies);
+            if (grandchild.heir.Alive) return grandchild;
+            var cognate = CognaticHeir(kingdom, parent, skip, 4);
+            if (cognate.heir.Alive)
+            {
+                NeoModLoader.services.LogService.LogInfo(
+                    $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 本宗无子孙兄弟，外家血亲 {cognate.heir.Name} 入继");
+                return cognate;
+            }
+        }
         EnsureKinsman(kingdom, parent);
         // 帝国皇位：先君的孙辈仍是直系；子孙都没有、生前又未立储的，交群臣议立(见 SuccessionCouncilSystem)
         if (SuccessionCouncilSystem.Applies(kingdom))
@@ -759,10 +776,10 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
 
     // 外家入继：沿父母、子女找先君六步以内的血亲(含外嫁女子的后代)，近的在前；入继者本是别国君主的两国共主。
     // 虚拟族人只看前六个(以前是至多落成六个)，按族谱判、不落成
-    private static (PersonView heir, string relation) CognaticHeir(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
+    private static (PersonView heir, string relation) CognaticHeir(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip, int steps = 6)
     {
         int counted = 0;
-        foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, 6))
+        foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, steps))
         {
             if (person.is_virtual && counted >= 6) continue;
             if (person.is_virtual) counted++;

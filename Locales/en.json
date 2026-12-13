@@ -15794,6 +15794,7 @@
   "kcl_rule_dejure": "Holding the capital or a majority, or a title kindred to your own, gives a claim",
   "kcl_hint": "Click a claim to select it. Deny: the claim no longer counts. Reset: back to the normal rules. Added claims count regardless of blood or holdings.",
   "west_partition_history": "{0} is dead; {1} takes the throne and the younger sons are enfeoffed: {2}",
+  "west_division_history": "{0} is dead and the realm is divided in {1}: {2} keeps the throne, while {3} rule realms of their own",
   "opinion_blood_kin": "Kindred dynasty",
   "opinion_title_claimed": "Claims our lands",
   "west_coalition_aid": "{0} coalition members march to aid {1} against {2}",

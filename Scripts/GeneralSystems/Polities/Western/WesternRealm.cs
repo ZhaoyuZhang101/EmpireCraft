@@ -254,6 +254,23 @@ public static class WesternRealm
         return realm != null && (TitleClaims.Has(title, realm) || WesternTitles.CountyClaimedBy(city, realm));
     }
 
+    // 整国收进来(君主兼领附庸、吞并附庸、议和纳土归附)也算取：这位君主已取过别的法理就不许，许了记在对方都城那块法理上。
+    // 以前只管打下城：查理曼剧本里法兰克四十来年靠兼领附庸、议和纳土，从 23% 涨到 34%(用户 2026-12-13 截图"太容易大一统")
+    public static bool MayTakeRealm(Kingdom taker, Kingdom subject)
+    {
+        if (!Alive(taker) || !Alive(subject) || !Applies(taker)) return true;
+        if (!TakeOnceBindsConqueror && Conqueror(taker)) return true;
+        long taken = TakenTitle(taker);
+        return taken < 0 || subject.capital != null && subject.capital.GetTitle()?.id == taken &&
+            subject.cities.All(city => city.GetTitle() == null || city.GetTitle().id == taken);
+    }
+
+    public static void NoteRealmTaken(Kingdom taker, Kingdom subject, City formerCapital)
+    {
+        if (!Alive(taker) || !Applies(taker) || formerCapital?.data == null) return;
+        NoteTaken(Top(taker), formerCapital);
+    }
+
     // 本方有宣称、眼下也取得的城
     public static List<City> Takeable(Kingdom claimant, IEnumerable<City> cities)
     {
@@ -690,6 +707,7 @@ public static class WesternRealm
                           (empire != null ? KinRoster.KingdomOf(son)?.GetEmpire() == empire : KinRoster.KingdomOf(son) == kingdom))
             .Distinct().OrderBy(son => son.rank).ToList();
         if (sons.Count == 0) return;
+        if (Divide(kingdom, empire, late, sons, regime)) return;
         long seatTitle = kingdom.capital.GetTitle()?.id ?? -1L;
         // 先君在位时取来的那块王国法理(见 MayTake)先分出去：一代打下一块，身后封给次子
         var extra = kingdom.GetOrCreate();
@@ -750,6 +768,97 @@ public static class WesternRealm
         empire?.RecordHistory(directContent: text, kingdomId: kingdom.id);
         TranslateHelper.LogEventMessage(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分封：{string.Join("、", granted)}");
+    }
+
+    // 大国诸子分国(用户 2026-12-13 "西方分封的逻辑我完全没看出来"：封臣留在帝国里，图上颜色不变)：
+    // 连诸侯在内握着 DivideTitles 块以上王国法理、DivideCities 城以上的，君主身故后按法理分成几份——长子留都城那一份和帝号，
+    // 帝国只剩这一份；其余诸子各得一份、各自独立为君，那一份里的诸侯改做他的附庸。至多分 DivideShares 份；
+    // 每份以一块有直辖城的法理起头(离都城、离别的份远的在前)，别的法理就近归份。兄弟是血亲，彼此有宣称，日后再争。
+    public const int DivideTitles = 3, DivideCities = 6, DivideShares = 4;
+
+    private static bool Divide(Kingdom kingdom, Empire empire, PersonalClanIdentity late, List<PersonalClanIdentity> sons, Regime regime)
+    {
+        List<Kingdom> members = empire?.kingdoms_list.Where(member => Alive(member) && member != kingdom && member.capital != null).ToList()
+                                ?? new List<Kingdom>();
+        List<City> direct = kingdom.cities.Where(city => city?.data != null && !city.isRekt()).ToList();
+        List<City> all = direct.Concat(members.SelectMany(member => member.cities.Where(city => city?.data != null && !city.isRekt()))).ToList();
+        long TitleOf(City city) => city.GetTitle() is { } title && !title.isRekt() ? title.id : -1L;
+        long seatTitle = TitleOf(kingdom.capital);
+        Dictionary<long, UnityEngine.Vector2> centers = all.Where(city => TitleOf(city) >= 0).GroupBy(TitleOf).ToDictionary(group => group.Key,
+            group => new UnityEngine.Vector2(group.Average(city => city.city_center.x), group.Average(city => city.city_center.y)));
+        if (seatTitle < 0 || centers.Count < DivideTitles || all.Count < DivideCities) return false;
+        // 起头的法理：有直辖城、不是都城那块
+        List<long> open = direct.Where(city => city != kingdom.capital).Select(TitleOf).Where(id => id >= 0 && id != seatTitle).Distinct().ToList();
+        var seeds = new List<long> { seatTitle };
+        int shares = Math.Min(DivideShares, sons.Count + 1);
+        while (seeds.Count < shares && open.Count > 0)
+        {
+            long next = open.OrderByDescending(id => seeds.Min(seed => UnityEngine.Vector2.Distance(centers[id], centers[seed]))).First();
+            open.Remove(next);
+            seeds.Add(next);
+        }
+        if (seeds.Count < 2) return false;
+        long ShareOf(City city)
+        {
+            long id = TitleOf(city);
+            UnityEngine.Vector2 at = id >= 0 ? centers[id] : city.city_center;
+            return seeds.Contains(id) ? id : seeds.OrderBy(seed => UnityEngine.Vector2.Distance(at, centers[seed])).First();
+        }
+        var parts = new List<string>();
+        // 直辖城大致均分：每份先拿起头法理一带的城，不够数就近补(别人起头的那块不动)
+        int target = Math.Max(1, direct.Count / seeds.Count);
+        var dealt = new HashSet<City>();
+        for (int index = 1; index < seeds.Count; index++)
+        {
+            long share = seeds[index];
+            PersonalClanIdentity son = sons[index - 1];
+            List<City> block = direct.Where(city => city != kingdom.capital && city.kingdom == kingdom && !dealt.Contains(city) &&
+                                                    ShareOf(city) == share).ToList();
+            if (block.Count == 0) continue;
+            if (block.Count < target)
+                block.AddRange(direct.Where(city => city != kingdom.capital && city.kingdom == kingdom && !dealt.Contains(city) &&
+                                                    !block.Contains(city) && !seeds.Skip(1).Contains(TitleOf(city)))
+                    .OrderBy(city => UnityEngine.Vector2.Distance(city.city_center, centers[share])).Take(target - block.Count).ToList());
+            dealt.UnionWith(block);
+            City seat = block.FirstOrDefault(city => city.GetTitle()?.title_capital == city) ??
+                        block.OrderByDescending(city => city.zones?.Count ?? 0).First();
+            PersonView lord = PersonView.Of(son);
+            Kingdom realm = SecessionGate.Sanctioned(() => KingdomFounding.Found(seat, lord));
+            if (realm == null || realm.isRekt() || seat.kingdom != realm) continue;
+            CityLeaders.CityOf(lord)?.removeLeader();
+            foreach (City city in block)
+                if (city != seat && city.kingdom == kingdom) city.joinAnotherKingdom(realm);
+            foreach (City city in block)
+            {
+                var mark = city.GetOrCreate();
+                mark.conquered_at = -1d;
+                mark.conquered_by = -1L;
+                ClearForce(mark);
+            }
+            realm.SetRegimeType(regime.type);
+            realm.LoadRegime();
+            realm.GetRegime()?.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
+            realm.SetFiedTimestamp(World.world.getCurWorldTime());
+            realm.GetOrCreate().west_ruler_key = son.id;
+            // 这一份里的诸侯跟着走，改做他的附庸；绑不上的就此自立
+            int followers = 0;
+            foreach (Kingdom member in members.Where(member => Alive(member) && member.GetEmpire() == empire && ShareOf(member.capital) == share).ToList())
+            {
+                empire.leave(member, true, false);
+                if (member.GetEmpire() == empire) continue;
+                SecessionGate.Sanctioned(() => FeudalVassalService.ForceBind(realm, member));
+                followers++;
+            }
+            parts.Add($"{son.name}({realm.GetKingdomName()}，{block.Count}城{(followers > 0 ? $"、诸侯{followers}" : "")})");
+        }
+        if (parts.Count == 0) return false;
+        PersonView heir = kingdom.RulerPerson();
+        string text = string.Format(LM.Get("west_division_history"), late.name, parts.Count + 1, heir.Name,
+            string.Join("、", parts.Select(part => part.Substring(0, part.IndexOf('(')))));
+        empire?.RecordHistory(directContent: text, kingdomId: kingdom.id);
+        TranslateHelper.LogMajor(text, kingdom);
+        LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分国：{string.Join("；", parts)}");
+        return true;
     }
 
     #endregion

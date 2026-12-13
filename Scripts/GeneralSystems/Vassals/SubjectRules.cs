@@ -37,6 +37,9 @@ public static class SubjectRules
     public static bool Incorporate(Kingdom lord, Kingdom subject)
     {
         if (!Alive(lord) || !Alive(subject) || lord == subject || subject.IsEmpire()) return false;
+        // 西方一代只取一块王国法理：整国纳土也算(见 WesternRealm.MayTakeRealm)，取不得的由调用方改赔款
+        if (!WesternRealm.MayTakeRealm(lord, subject)) return false;
+        WesternRealm.NoteRealmTaken(lord, subject, subject.capital);
         if (FeudalVassalService.GetOverlord(subject) != null) FeudalVassalService.Break(subject);
         if (PuppetStateSystem.IsPuppet(subject)) PuppetStateSystem.Release(subject, null);
         Empire court = lord.GetEmpire();

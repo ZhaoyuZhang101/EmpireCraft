@@ -374,7 +374,7 @@ public static class FeudalVassalService
 
     public static bool CanAnnex(Kingdom lord, Kingdom subject)
     {
-        if (!lord.HasRulerPerson() || GetOverlord(subject) != lord ||
+        if (!lord.HasRulerPerson() || GetOverlord(subject) != lord || !WesternRealm.MayTakeRealm(lord, subject) ||
             lord.getWars().Any(war => war != null && !war.hasEnded()) ||
             subject.getWars().Any(war => war != null && !war.hasEnded())) return false;
         var data = subject.GetOrCreate();
@@ -421,6 +421,7 @@ public static class FeudalVassalService
         }
         string subjectName = subject.GetKingdomName();
         VassalLoyalty.OnAnnexAttempt(lord, subject, true);
+        WesternRealm.NoteRealmTaken(lord, subject, subject.capital);
         // 宗主能容纳多个法理与城市(集权君主、共和、现代)：附庸真正并入，城市与法理归宗主；否则由宗主兼领(共主)
         if (IsPostMonarchy(lord) || HasDirectAdministration(lord))
         {
