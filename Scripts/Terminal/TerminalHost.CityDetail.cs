@@ -80,7 +80,8 @@ public static partial class TerminalHost
             DetailReady[id] = new DetailEntry { Json = "{\"ready\":true,\"none\":true}", At = now };
             return;
         }
-        Color32 tint = PureMapPatch.DetailTint(city, raw: true);
+        // 色调同游戏里的新版地图(见 MapTone)：国色先压过，精细图出来时再过一遍城市的色调
+        Color32 tint = MapTone.Nation(PureMapPatch.DetailTint(city, raw: true));
         int key = PureMapPatch.DetailKey(city, tint);
         string tag = id + "-" + ((uint)key).ToString("x8");
         if (DetailReady.TryGetValue(id, out DetailEntry old) && DetailPngs.ContainsKey(tag) && old.Json.Contains(tag))
@@ -88,7 +89,7 @@ public static partial class TerminalHost
             old.At = now;
             return;
         }
-        PureMapPatch.DetailImage image = PureMapPatch.BuildDetail(city, tint, raw: true);
+        PureMapPatch.DetailImage image = PureMapPatch.BuildDetail(city, tint);
         if (image?.Pixels == null) return;
         int scale = PureMapPatch.DetailScale, pw = image.W * scale, ph = image.H * scale;
         if (image.Pixels.Length < pw * ph) return;

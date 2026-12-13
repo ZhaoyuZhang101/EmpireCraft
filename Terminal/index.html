@@ -6551,6 +6551,11 @@ var G3FS=["precision highp float;",
   " return g0.y*(g0.x*tx(t,h0)+g1.x*tx(t,vec2(h1.x,h0.y)))+g1.y*(g0.x*tx(t,vec2(h0.x,h1.y))+g1.x*tx(t,h1));}",
   "float fl(vec4 o){return floor(o.a*255.+.5);}",
   "float bit(float f,float b){return mod(floor(f/b),2.);}",
+  // 像素画法的色调同游戏里新版地图(见 MapTone)：ntone 是国色(明度压进 .3~.64、饱和度至多 .66)，ctone 是城郭与路(压暗、降饱和、偏暖；浅蓝的水另算)，
+  // WASH 是垫在地形上的墨色(六成六)
+  "vec3 ntone(vec3 c){float v=max(c.r,max(c.g,c.b));vec3 s=v>0.?c/v:vec3(1.);float t=clamp(.3+.34*v,.2,.78),sa=1.-min(s.r,min(s.g,s.b)),k=sa>0.?min(sa*.85,.66)/sa:1.;return (1.-(1.-s)*k)*t;}",
+  "vec3 ctone(vec3 c){if(c.b>=.843&&c.b-c.r>=.274&&c.b>=c.g)return c*vec3(.36,.43,.46);float v=max(c.r,max(c.g,c.b));vec3 s=v>0.?c/v:vec3(1.);s=1.-(1.-s)*.85;s.g*=.951;s.b*=.86;return s*v*(.92-.2*v);}",
+  "const vec3 WASH=vec3(.102,.133,.133);",
   "float eq(vec3 a,vec3 b){vec3 d=abs(a-b);return step(max(d.x,max(d.y,d.z)),.002);}",
   // 一家的边界噪声(各家错开取样)
   "vec3 sn(vec4 q,vec2 p){vec4 z=nt(p*1.3333+vec2(dot(q.rgb,vec3(311.7,173.3,97.1)),dot(q.rgb,vec3(127.1,269.5,183.3)))*7.);return vec3(.14*(z.x-.5),.1867*z.yz);}",
@@ -6621,7 +6626,7 @@ var G3FS=["precision highp float;",
   "  if(gNc>2.5&&gW2>s1){s1=gW2;g1=gD2;oa=gC2;}",
   "  if(gNc>3.5&&gW3>s1){s1=gW3;g1=gD3;oa=gC3;}}",
   " float dl=1e4,lv=4.,fr=0.,wd=1e4,Fo=fl(oa);vec4 own=vec4(0.);",
-  " if(s1>-9.){own=texture2D(uF1,fuv(oa));",
+  " if(s1>-9.){own=texture2D(uF1,fuv(oa));if(uPm>.5)own.rgb=ntone(own.rgb);",
   "  if(gNc>1.5){gS=s1;gG=g1;gFo=Fo;gOa=oa;gPa=texture2D(uF2,fuv(oa));gSc=1e5;gDl=1e4;gLv=4.;gFr=0.;gWd=1e4;",
   "   ed(gC0,gW0,gD0);ed(gC1,gW1,gD1);if(gNc>2.5)ed(gC2,gW2,gD2);if(gNc>3.5)ed(gC3,gW3,gD3);",
   "   dl=gDl;lv=gLv;fr=gFr;wd=gWd;}}",
@@ -6629,7 +6634,7 @@ var G3FS=["precision highp float;",
   " vec3 col=vec3(.204,.224,.18);float land,rk=0.,fo=0.,h=0.;vec4 B,C,PX=vec4(0.);",
   // 像素画法(uPm)：uC 换成一格一个原色(城郭、路已合进去，a 是陆地)，最近取样，不抹圆、不打光
   " vec4 UR=vec4(0.);",
-  " if(uPm>.5){PX=texture2D(uC,c/uT);UR=texture2D(uB,c/uT);land=PX.a>0.?1.:0.;col=PX.rgb;B=vec4(.5,.5,0.,0.);C=vec4(0.);}",
+  " if(uPm>.5){PX=texture2D(uC,c/uT);UR=texture2D(uB,c/uT);land=PX.a>0.?1.:0.;col=mix(PX.rgb*(PX.a>0.?PX.a*1.275:1.),WASH,.66);B=vec4(.5,.5,0.,0.);C=vec4(0.);}",
   " else if(uTer>.5){",
   // 种类的分界(林、田、山色、荒漠、雪)也走圆滑的曲线(用户 2026-11-16 "边界还是好乱"：拉近到城县一级，一个地貌点在屏幕上十几二十个点，
   // 成块的林地、山色照取样格露出横平竖直的直角，同圆滑的界线对不上)：贴图里各种类先抹圆了(见 g3Soft)，取样处再按一层低频噪声挪开
@@ -6653,7 +6658,8 @@ var G3FS=["precision highp float;",
   // 国色：本家颜色压在地貌上(传闻之国是斜纹)，靠各家之间界线的一圈深一些；无主之地压暗；选中的那一家提亮
   " if(uPm>.5&&s1>-9.&&bit(Fo,2.)>.5){bool rm=bit(Fo,4.)>.5&&mod(floor((c.x+c.y)/2.),3.)>.5;",
   // 水照原色不掺国色：水的归属是按格取的，掺了色沿海岸露出一格一格的方块(用户 2026-12-11 "这不还是方块")
-  "  if(!rm&&land>.5&&bit(F4,16.)>.5)col=clamp(mix(own.rgb,PX.rgb,.1)*PX.a*1.275,0.,1.);",
+  // 国色八成四盖在垫了墨的地形上(同游戏里纯净地图的色块)；国界往里三格逐渐加深
+  "  if(!rm&&land>.5&&bit(F4,16.)>.5){col=mix(col,own.rgb,.84);if(lv<1.5)col*=1.-.3*smoothstep(3.*cp,0.,dl);}",
   "  if(bit(Fo,32.)>.5)col=mix(col,vec3(1.),.14);}",
   " else if(s1>-9.){if(bit(Fo,2.)>.5){float P=max(.375,7.*gPx/uK),st=mod(floor((p.x+p.y)/P),3.),m=uPm>.5?(bit(Fo,4.)>.5?(st<1.?.45:.12):.42):uTer>.5?(bit(Fo,4.)>.5?(st<1.?.5:.15):.55):(bit(Fo,4.)>.5?(st<1.?.75:.3):.92);",
   "  if(lv<2.5)m+=.16*smoothstep(10.*gPx,0.,dl);col=mix(col,own.rgb,m*(1.-rk*.3));if(bit(Fo,32.)>.5)col=mix(col,vec3(1.),.14);}",
@@ -6672,11 +6678,11 @@ var G3FS=["precision highp float;",
   " col*=1.-.3*smoothstep(1.3*gPx,0.,abs(land-WL)*cp*1.4)*clamp(cp/4.-.5,0.,1.)*(1.-uPm);",
   // 像素画法：城郭与路盖在国色上；界线一格宽、不透明(各家边上那一圈描本家的深色，战线朱红，本朝疆界金色)，同游戏里平滑国界一格一格描
   // 界格只落在陆地和有主的湖河上：平滑后的归属曲线贴着海岸会划进海里，海上不描(同游戏里海不参与归属)
-  " if(uPm>.5){col=mix(col,UR.rgb,UR.a);bool onL=land>.5;",
+  " if(uPm>.5){col=mix(col,ctone(UR.rgb),UR.a);bool onL=land>.5;",
   // 界格另用一种颜色(同游戏里边界用国色的边色，不是地貌那样压暗)：山、丘压暗到六七成，界格要么更深(国与国)要么偏浅(省与省、城与城)，才不同山色混在一起
-  "  if(onL&&lv<2.5&&bit(Fo,2.)>.5&&s1>-9.&&dl<.72*cp){vec3 dk=own.rgb*.4;dk=clamp(mix(vec3(dot(dk,vec3(.3,.59,.11))),dk,1.4),0.,1.);",
-  "   col=fr>.5?vec3(.91,.24,.15):lv<1.5?dk:mix(own.rgb,vec3(1.),.36);}",
-  "  else if(onL&&lv<3.5&&dl<.3*cp&&cp>5.)col=mix(col,vec3(1.),.22);",
+  "  if(onL&&lv<2.5&&bit(Fo,2.)>.5&&s1>-9.&&dl<.72*cp){vec3 dk=own.rgb*.45;",
+  "   col=fr>.5?vec3(.84,.384,.306):lv<1.5?dk:mix(own.rgb,vec3(.9,.88,.82),.28);}",
+  "  else if(onL&&lv<3.5&&dl<.3*cp&&cp>5.)col=mix(col,vec3(.9,.88,.82),.16);",
   // 选中的那一家：边上一格描白(实的一格，不是细线)
   "  if(onL&&wd<.72*cp)col=vec3(.97,.96,.9);}",
   " else",
