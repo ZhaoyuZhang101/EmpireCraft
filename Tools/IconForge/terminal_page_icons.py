@@ -152,6 +152,10 @@ ICONS = {
     'x_barracks': 'ui/icons/citydev/barracks.png',
     'x_works': 'ui/icons/citydev/factory.png',
     # 舆图上的皇帝、教宗标记：同游戏里 EmperorMarkerRenderer 一套(印面 mk_field 按国色染，上面盖冠)
+    # 舆图上的兵牌、战牌：同游戏里 CorpsMapRenderer 一套框(九宫格，四边各 6 像素)与织纹底(灰度，按国色染)
+    'pl_olive': 'ui/CorpsFrame_olive.png', 'pl_lacquer': 'ui/CorpsFrame_lacquer.png', 'pl_azure': 'ui/CorpsFrame_azure.png',
+    'pl_ash': 'ui/CorpsFrame_ash.png', 'pl_gold': 'ui/CorpsFrame_gold.png', 'pl_sea': 'ui/CorpsFrame_sea.png',
+    'pl_battle': 'ui/CorpsBattle.png', 'pl_battle_gold': 'ui/CorpsBattle_gold.png', 'pl_weave': 'ui/MapWeave.png',
     'mk_field': 'ui/icons/emperor/marker_field.png',
     'mk_crown': 'ui/icons/emperor/marker.png',
     'mk_roma': 'ui/icons/emperor/marker_roma.png',
