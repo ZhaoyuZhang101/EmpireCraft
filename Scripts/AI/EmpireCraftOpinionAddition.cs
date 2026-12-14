@@ -20,6 +20,12 @@ public static class EmpireCraftOpinionAddition
         // 原版按君主算的七项好感(对方君主外交、我方君主脾性、同种异种、特质相性、亚种、同族、幼主)：君主改纯数据的国
         // Kingdom.king 空着，按君主这个人照原版算法补(见 KingdomRulerBonus)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.WrapVanillaOpinion();
+        // 「实力」：原版按(对方人口 − 本国人口)÷10、不封顶，人口记账后动辄几十万，这一项就上万(群友 2026-12-14 法蒂玛对拜占庭 +20448)，
+        // 弱国对强国永远亲善。改按两国国力之比：强一倍 +20、封顶 +40(数值见 ConnectivityConfig.PowerRespect)
+        OpinionAsset power = opl.get("opinion_power");
+        if (power != null)
+            power.calc = (main, target) => EmpireCraft.Scripts.GeneralSystems.ConnectivitySystem.Config.PowerRespect(
+                main.GetNationalPower(), target.GetNationalPower());
         // 神力修正的好感(外交界面，见 DiplomacyActions.GodOpinion)
         opl.add(new OpinionAsset
         {

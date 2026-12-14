@@ -126,6 +126,35 @@ public sealed class ConnectivityConfig
     public float marriage_bonus = 1.5f;
     public float rivalry_far_isolation = 0.8f, rivalry_mid_isolation = 0.5f;
     public int rivalry_far = -5, rivalry_mid = -20, rivalry_near = -50;
+    // 通好是交情好出来的(见 GreatPowerDiplomacy)：两边好感都不低于 pact_min_opinion(亲善)才谈；有共同的敌人放宽到
+    // pact_min_opinion_common_enemy。每年机会 = pact_chance + 超出门槛的好感(取低的一边) × pact_chance_per_opinion，
+    // 有共同的敌人另加 pact_chance_common_enemy，封顶 pact_chance_max。
+    // 信仰相斥的两国(各奉各的排他之教)没有共同的敌人不通好，有也要好感到 pact_min_opinion。
+    // 一个帝国同时至多与 pact_max_partners 国通好；约满后隔 pact_renew_gap_years 年才再议
+    public int pact_min_opinion = 25, pact_min_opinion_common_enemy = 0;
+    public float pact_chance = 0.03f, pact_chance_per_opinion = 0.004f, pact_chance_common_enemy = 0.2f, pact_chance_max = 0.5f;
+    public int pact_max_partners = 2, pact_renew_gap_years = 20;
+
+    // 敬畏强国(好感「实力」一项，见 EmpireCraftOpinionAddition)：对方国力每强一倍 +power_respect_per_double，封顶 power_respect_max
+    public int power_respect_per_double = 20, power_respect_max = 40;
+
+    public int PowerRespect(double mainPower, double targetPower)
+    {
+        if (mainPower <= 0d || targetPower <= mainPower) return 0;
+        double doubles = Math.Log(targetPower / mainPower, 2d);
+        return (int)Math.Min(power_respect_max, Math.Round(doubles * power_respect_per_double));
+    }
+
+    // 两个帝国今年通好的机会；好感不够返回 0
+    public float PactChance(int opinionA, int opinionB, bool commonEnemy, bool rivalFaith)
+    {
+        if (rivalFaith && !commonEnemy) return 0f;
+        int low = Math.Min(opinionA, opinionB);
+        int need = commonEnemy && !rivalFaith ? pact_min_opinion_common_enemy : pact_min_opinion;
+        if (low < need) return 0f;
+        float chance = pact_chance + (low - need) * pact_chance_per_opinion + (commonEnemy ? pact_chance_common_enemy : 0f);
+        return Math.Min(chance, pact_chance_max);
+    }
     // 结算：几年一轮；主线程取快照每帧几毫秒；后台线程开不起来时主线程每帧算几毫秒；城际寻路最多展开几块；同岛多近的两城连线
     public float pass_years = 1f;
     public float frame_ms = 1f, inline_frame_ms = 2f;
