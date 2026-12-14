@@ -38,6 +38,7 @@ dotnet build EmpireCraft.csproj -v q -nologo
 dotnet build .server/EmpireCraft.Server.csproj -v q -nologo
 ```
 
+- 再跑 `python tests/NmlCompile/run.py`：照加载器的方式引用游戏全部程序集来编。工程只引用了一部分，类名、静态成员名和游戏自带程序集撞名时，工程编得过、游戏里编不过。
 - 跑 `tests/` 里相关的脚本。新规则补测试，并改回旧逻辑确认它会报错。
 - `tests/` 不进 git；本机是 PowerShell 5.1，含中文的 `.ps1` 要带 BOM；替身源码存成 `.cs.txt`，不然会被编进模组。
 - 有些旧脚本本来就跑不过，要和改动前对比，不要把旧失败算成新问题，也不要因此略过新失败。
