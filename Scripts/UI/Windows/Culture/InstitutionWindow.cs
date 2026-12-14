@@ -459,7 +459,7 @@ public partial class InstitutionWindow : ShellWindow<InstitutionWindow>, IShellR
             return;
         }
         string body = BuildNodeTooltip(view).body;
-        if (_browsing) body += "\n" + LM.Get("institution_culture_readonly").ColorString("#E9A85B");
+        if (_browsing) body += "\n" + LM.Get("institution_culture_readonly").ColorString("#D9934A");
         bool held = view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed;
         bool open = _realm != null && !held && !InstitutionTree.IsForeign(view) && view.Status != InstitutionNodeStatus.Superseded;
         InstitutionReformState reform = view.Status == InstitutionNodeStatus.Reforming ? _realm?.State?.active_reform : null;

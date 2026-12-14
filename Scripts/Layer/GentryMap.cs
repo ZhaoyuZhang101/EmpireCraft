@@ -75,7 +75,7 @@ public static class GentryMap
                 pPercent: false, pLocalize: false);
         }
         foreach ((string label, string value) in GentrySystem.CitySway(city))
-            tooltip.addLineText(label, value, "#F3C34A", pPercent: false, pLocalize: false);
-        tooltip.addLineText(LM.Get("gentry_layer_click"), "", "#8FA0A8", pPercent: false, pLocalize: false);
+            tooltip.addLineText(label, value, "#E8BC55", pPercent: false, pLocalize: false);
+        tooltip.addLineText(LM.Get("gentry_layer_click"), "", "#8D9690", pPercent: false, pLocalize: false);
     }
 }

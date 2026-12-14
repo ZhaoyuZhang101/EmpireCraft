@@ -234,26 +234,26 @@ public static class FiefMap
         tooltip.setTitle(WesternTitles.FiefName(city), "fief_tab", StateHex[state]);
         Kingdom lord = WesternTitles.LordOf(city);
         tooltip.addLineText(LM.Get("fief_lord"), lord != null ? lord.GetKingdomName() : LM.Get("fief_vacant"),
-            "#F3C34A", pPercent: false, pLocalize: false);
+            "#E8BC55", pPercent: false, pLocalize: false);
         tooltip.addLineText(LM.Get("fief_owner"), city.kingdom.GetKingdomName(),
-            lord != null && lord != city.kingdom ? "#FF6666" : "#F2EEE2", pPercent: false, pLocalize: false);
+            lord != null && lord != city.kingdom ? "#D0604C" : "#E6E0D0", pPercent: false, pLocalize: false);
         tooltip.addLineText(LM.Get(lord != null && lord != city.kingdom ? "fief_occupied" : "fief_held"),
             string.Format(LM.Get("fief_years"), (int)WesternTitles.OwnerYears(city)), "#D8D2B8", pPercent: false, pLocalize: false);
         float left = WesternTitles.ClaimYearsLeft(city);
         tooltip.addLineText(LM.Get("fief_claim"), left >= 0f && lord != null
                 ? string.Format(LM.Get("fief_tip_claim_value"), lord.GetKingdomName(), Mathf.CeilToInt(left))
                 : LM.Get("fief_no_claim"),
-            left >= 0f ? "#E9A85B" : "#65D66E", pPercent: false, pLocalize: false);
+            left >= 0f ? "#D9934A" : "#7DB86A", pPercent: false, pLocalize: false);
         PersonView leader = city.LeaderPerson();
-        if (leader.Exists) tooltip.addLineText(LM.Get("fief_count"), leader.Name, "#F2EEE2", pPercent: false, pLocalize: false);
+        if (leader.Exists) tooltip.addLineText(LM.Get("fief_count"), leader.Name, "#E6E0D0", pPercent: false, pLocalize: false);
         if (PrivateText(city) is string troops)
             tooltip.addLineText(LM.Get("fief_private"), troops, StateHex[PrivateState(city)], pPercent: false, pLocalize: false);
         if (RoyalPower.SeatOf(city) is City seat && seat != city)
-            tooltip.addLineText(LM.Get("fief_over"), seat.GetCityName(), "#FF6666", pPercent: false, pLocalize: false);
+            tooltip.addLineText(LM.Get("fief_over"), seat.GetCityName(), "#D0604C", pPercent: false, pLocalize: false);
         if (FiefFeud.Opponent(city) is City foe)
-            tooltip.addLineText(LM.Get("fief_feud"), foe.GetCityName(), "#FF6666", pPercent: false, pLocalize: false);
+            tooltip.addLineText(LM.Get("fief_feud"), foe.GetCityName(), "#D0604C", pPercent: false, pLocalize: false);
         (string power, string powerHex) = RoyalPower.Text(city.kingdom);
         if (power != null) tooltip.addLineText(LM.Get("royal_power"), power, powerHex, pPercent: false, pLocalize: false);
-        tooltip.addLineText(LM.Get("fief_layer_click"), "", "#8FA0A8", pPercent: false, pLocalize: false);
+        tooltip.addLineText(LM.Get("fief_layer_click"), "", "#8D9690", pPercent: false, pLocalize: false);
     }
 }

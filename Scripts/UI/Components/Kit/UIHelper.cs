@@ -352,7 +352,7 @@ public static class UIHelper
     // 分节标题：与官僚窗口同一套设计语言——深色内嵌条 + 左侧小图标 + 左对齐标题。
     // 图标路径找不到时自动降级为纯文字条，不会出白块
     public static SimpleText AddSectionHeader(this AutoVertLayoutGroup layout, float width, string text,
-        string hex = "#F3C34A", bool localize = true, params string[] icons)
+        string hex = "#E8BC55", bool localize = true, params string[] icons)
     {
         string label = localize ? LM.Get(text) : text;
         var bar = layout.BeginHoriGroup(new Vector2(width, 15f), TextAnchor.MiddleCenter, 3);
@@ -407,7 +407,7 @@ public static class UIHelper
 
     // 卡片(竖排父级里)
     public static AutoVertLayoutGroup BeginCard(this AutoVertLayoutGroup parent, float width, string title = null,
-        string titleHex = "#F3C34A", string headerValue = null, params string[] icons)
+        string titleHex = "#E8BC55", string headerValue = null, params string[] icons)
     {
         var card = parent.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(6, 6, 5, 6));
         return SetupCard(card, width, title, titleHex, headerValue, icons);
@@ -415,7 +415,7 @@ public static class UIHelper
 
     // 卡片(横排父级里，即多栏中的一栏)
     public static AutoVertLayoutGroup BeginColumnCard(this AutoHoriLayoutGroup columns, float width, string title = null,
-        string titleHex = "#F3C34A", string headerValue = null, params string[] icons)
+        string titleHex = "#E8BC55", string headerValue = null, params string[] icons)
     {
         var card = columns.BeginVertGroup(pSpacing: 1, pAlignment: TextAnchor.UpperCenter, pPadding: new RectOffset(6, 6, 5, 6));
         return SetupCard(card, width, title, titleHex, headerValue, icons);
@@ -503,33 +503,33 @@ public static class UIHelper
     }
 
     // 主指标：小灰标签 + 大字号数值，一张卡放一个压阵
-    public static void AddHeroStat(this AutoVertLayoutGroup card, float width, string label, string value, string hex = "#F3C34A")
+    public static void AddHeroStat(this AutoVertLayoutGroup card, float width, string label, string value, string hex = "#E8BC55")
     {
         float inner = width - 12f;
         var row = card.BeginHoriGroup(new Vector2(inner, 18f), TextAnchor.MiddleLeft, 4, new RectOffset(0, 0, 0, 0));
-        var l = row.AddTextIntoHoriLayout(label.ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(inner * 0.42f, 16f));
+        var l = row.AddTextIntoHoriLayout(label.ColorString("#8D9690"), true, TextAnchor.MiddleLeft, new Vector2(inner * 0.42f, 16f));
         l.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
         var v = row.AddTextIntoHoriLayout(value.ColorString(hex), true, TextAnchor.MiddleRight, new Vector2(inner * 0.58f - 4f, 16f));
         v.UseFixedFontSize(12, HorizontalWrapMode.Overflow);
     }
 
     // 主指标格：深色内嵌底，上行小灰标签、下行大字号数值；页面顶部一排三格用
-    public static void AddKpiTile(AutoHoriLayoutGroup row, float width, string label, string value, string hex = "#F3C34A")
+    public static void AddKpiTile(AutoHoriLayoutGroup row, float width, string label, string value, string hex = "#E8BC55")
     {
         var tile = row.BeginVertGroup(new Vector2(width, 30f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft,
             pPadding: new RectOffset(5, 4, 2, 2));
         AddInsetBackground(tile, new Vector2(width, 30f));
-        tile.AddTextIntoVertLayout(label.ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(width - 9f, 9f))
+        tile.AddTextIntoVertLayout(label.ColorString("#8D9690"), true, TextAnchor.MiddleLeft, new Vector2(width - 9f, 9f))
             .UseFixedFontSize(6, HorizontalWrapMode.Overflow);
         tile.AddTextIntoVertLayout(value.ColorString(hex), true, TextAnchor.MiddleLeft, new Vector2(width - 9f, 16f))
             .UseFixedFontSize(12, HorizontalWrapMode.Overflow);
     }
 
     // 指标格：上行小灰标签、下行亮色数值；卡片里一排多格并列用
-    public static void AddMetricCell(AutoHoriLayoutGroup row, float width, string label, string value, string hex = "#F2EEE2")
+    public static void AddMetricCell(AutoHoriLayoutGroup row, float width, string label, string value, string hex = "#E6E0D0")
     {
         var cell = row.BeginVertGroup(new Vector2(width, 22f), pSpacing: 0, pAlignment: TextAnchor.MiddleLeft, pPadding: new RectOffset(2, 2, 0, 0));
-        var l = cell.AddTextIntoVertLayout(label.ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft, new Vector2(width - 4f, 9f));
+        var l = cell.AddTextIntoVertLayout(label.ColorString("#8D9690"), true, TextAnchor.MiddleLeft, new Vector2(width - 4f, 9f));
         l.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
         var v = cell.AddTextIntoVertLayout(value.ColorString(hex), true, TextAnchor.MiddleLeft, new Vector2(width - 4f, 12f));
         v.UseFixedFontSize(9, HorizontalWrapMode.Overflow);
@@ -641,7 +641,7 @@ public static class UIHelper
     // 左栏输入框：小字标签 + 整宽输入框
     public static TextInput AddRailInput(this AutoVertLayoutGroup card, string label, string value, UnityAction<string> action)
     {
-        card.AddRailText(label.ColorString("#8FA0A8"), 6, 9f);
+        card.AddRailText(label.ColorString("#8D9690"), 6, 9f);
         TextInput input = Object.Instantiate(TextInput.Prefab, null);
         input.Setup(value ?? "", action);
         // NML 输入框的文字开了自动适配字号：框太矮时最小字号放不下，整段文字就不画了(看起来输入不进去)。
@@ -676,7 +676,7 @@ public static class UIHelper
         float room = width - 8f;
         float titleWidth = Mathf.Clamp(EstimateTextWidth(titleText, 10) + 6f, room * 0.3f, room * 0.75f);
         float chipWidth = chipText.Length == 0 ? 0f : room - titleWidth;
-        var label = header.AddTextIntoHoriLayout(titleText.ColorString("#F3C34A"), true,
+        var label = header.AddTextIntoHoriLayout(titleText.ColorString("#E8BC55"), true,
             TextAnchor.MiddleLeft, new Vector2(chipText.Length == 0 ? room : titleWidth, 15f));
         label.UseFixedFontSize(10, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(label);
@@ -1111,7 +1111,7 @@ public static class UIHelper
         var header = panel.BeginHoriGroup(new Vector2(rowWidth, 13), TextAnchor.MiddleCenter, 2);
         // 开放党禁后派系已改组为政党
         string landscapeKey = factions.Any(faction => faction.IsParty) ? "empire_party_landscape" : "empire_faction_landscape";
-        var title = header.AddTextIntoHoriLayout(LM.Get(landscapeKey).ColorString("#7FD8EA"),
+        var title = header.AddTextIntoHoriLayout(LM.Get(landscapeKey).ColorString("#8FB8BC"),
             true, TextAnchor.MiddleLeft, new Vector2(rowWidth - 30f, 12));
         title.UseFixedFontSize(8, HorizontalWrapMode.Overflow);
         header.AddButtonIntoHoriLayout("recover_faction", "", () =>
@@ -1153,7 +1153,7 @@ public static class UIHelper
                     bool can = PartySystem.CanPlayerFound(empire, target, out string reason);
                     var button = foundRow.AddButtonIntoHoriLayout($"party_found_{target}",
                         string.Format(LM.Get("party_found_button"), PartySystem.GetIdeologyName(target))
-                            .ColorString(can ? "#FFFFFF" : "#8FA0A8"),
+                            .ColorString(can ? "#FFFFFF" : "#8D9690"),
                         () =>
                         {
                             if (PartySystem.PlayerFoundParty(empire, target) != null)
@@ -1226,7 +1226,7 @@ public static class UIHelper
         string landscapeKey = factions.Any(faction => faction.IsParty) ? "empire_party_landscape" : "empire_faction_landscape";
         string headerValue = dominant != null ? string.Format(LM.Get("faction_overview_dominant"), dominant.Name) : null;
         var card = host.BeginColumnCard(width);
-        var titleBar = AddCardTitle(card, width, LM.Get(landscapeKey), "#7FD8EA", headerValue, 26f, "ui/icons/iconPopulation20");
+        var titleBar = AddCardTitle(card, width, LM.Get(landscapeKey), "#8FB8BC", headerValue, 26f, "ui/icons/iconPopulation20");
         titleBar.AddButtonIntoHoriLayout("recover_faction", "", () =>
         {
             regime.RecoverFactions();
@@ -1310,7 +1310,7 @@ public static class UIHelper
             if (!partyMode && FactionEditor.HasRoom(kingdom) && (!cliqueMode || header == LM.Get("faction_group_school")))
                 cells.Add(row => AddFactionSlot(row, kingdom, new Vector2(tileWidth, FactionTileHeight)));
             if (header != null && cells.Count == 0)
-                grid.AddTextIntoVertLayout(LM.Get("faction_group_empty").ColorString("#8FA0A8"), true, TextAnchor.MiddleLeft,
+                grid.AddTextIntoVertLayout(LM.Get("faction_group_empty").ColorString("#8D9690"), true, TextAnchor.MiddleLeft,
                     new Vector2(gridWidth, 9f)).UseFixedFontSize(5, HorizontalWrapMode.Overflow);
             for (int index = 0; index < cells.Count; index += 2)
             {
@@ -1372,19 +1372,19 @@ public static class UIHelper
         // 朋党：阶级派系写权(并入投靠它的学说朋党)，学说朋党写影响(见 CliqueSystem.Power)
         bool school = faction.IsClique && !CliqueSystem.IsClassClique(faction);
         float shareWidth = school ? 38f : 24f;
-        var name = top.AddTextIntoHoriLayout(CliqueTitle(faction).ColorString(isDominate ? "#FFE9A8" : "#F2EEE2"), true,
+        var name = top.AddTextIntoHoriLayout(CliqueTitle(faction).ColorString(isDominate ? "#FFE9A8" : "#E6E0D0"), true,
             TextAnchor.MiddleLeft, new Vector2(inner - 14f - shareWidth, 10f));
         name.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
         HoverMarqueeText.Attach(name);
         string share = school ? string.Format(LM.Get("faction_influence_share"), faction.CentralRatio).ColorString("#A8B8BE")
-            : $"{CliqueSystem.Power(faction)}%".ColorString(isDominate ? "#F3C34A" : "#E6E0CF");
+            : $"{CliqueSystem.Power(faction)}%".ColorString(isDominate ? "#E8BC55" : "#E6E0CF");
         top.AddTextIntoHoriLayout(share, true, TextAnchor.MiddleRight, new Vector2(shareWidth, 10f))
             .UseFixedFontSize(school ? 6 : 7, HorizontalWrapMode.Overflow);
         // 第二行：地位 · 理念
-        string state = isDominate ? LM.Get("empire_faction_dominant_short").ColorString("#F3C34A")
+        string state = isDominate ? LM.Get("empire_faction_dominant_short").ColorString("#E8BC55")
             : !kingdom.IsEmpire() ? LM.Get("empire_faction_inactive_short").ColorString("#D98C8C") : "";
         if (faction.IsParty && empire != null && PartyBanSystem.IsConsultative(empire, faction))
-            state = (string.IsNullOrEmpty(state) ? "" : state + " ") + LM.Get("party_consultative_short").ColorString("#7FD8EA");
+            state = (string.IsNullOrEmpty(state) ? "" : state + " ") + LM.Get("party_consultative_short").ColorString("#8FB8BC");
         // 古代学说按本朝堂的文化线叫(西方写"属经院正统"，见 CultureDoctrines)
         string ideologyLabel = IdeologyFamilies.FactionLeaning(faction, FactionEditor.CultureOf(kingdom))
             .ColorString(pColor: Color.Lerp(ideologyColor, Color.white, 0.35f));
@@ -1392,15 +1392,15 @@ public static class UIHelper
         if (faction.IsClique && empire != null)
         {
             if (CliqueSystem.IsClassClique(faction) && !faction.HasLeader)
-                ideologyLabel += " · " + LM.Get("faction_dormant").ColorString("#8FA0A8");
+                ideologyLabel += " · " + LM.Get("faction_dormant").ColorString("#8D9690");
             else if (!CliqueSystem.IsClassClique(faction))
             {
                 if (CliqueSystem.OfficialSchool(empire) == faction.Ideology)
-                    ideologyLabel += " · " + LM.Get("faction_official_school").ColorString("#F3C34A");
+                    ideologyLabel += " · " + LM.Get("faction_official_school").ColorString("#E8BC55");
                 FixedFaction patron = CliqueSystem.Patron(empire, faction);
                 string patronText = patron == null ? LM.Get("faction_patron_none")
                     : string.Format(LM.Get("faction_patron"), patron.Name);
-                ideologyLabel += " · " + patronText.ColorString(patron == null ? "#8FA0A8" : "#F2C66D");
+                ideologyLabel += " · " + patronText.ColorString(patron == null ? "#8D9690" : "#F2C66D");
             }
         }
         var stateLine = info.AddTextIntoVertLayout(string.IsNullOrEmpty(state) ? ideologyLabel : $"{state} · {ideologyLabel}",
@@ -1490,7 +1490,7 @@ public static class UIHelper
                 if (!leadAdded)
                 {
                     leadAdded = true;
-                    var lead = row.AddTextIntoHoriLayout(LM.Get("party_found_strip").ColorString("#8FA0A8"), true,
+                    var lead = row.AddTextIntoHoriLayout(LM.Get("party_found_strip").ColorString("#8D9690"), true,
                         TextAnchor.MiddleLeft, new Vector2(leadWidth, 13f));
                     lead.UseFixedFontSize(6, HorizontalWrapMode.Overflow);
                     used += leadWidth + chipGap;
@@ -1507,7 +1507,7 @@ public static class UIHelper
         bool can = PartySystem.CanPlayerFound(empire, ideology, out string reason);
         var chip = row.BeginHoriGroup(new Vector2(width, 13f), TextAnchor.MiddleLeft, 2, new RectOffset(0, 0, 0, 0));
         AddLayoutIcon(chip.transform, SpriteTextureLoader.getSprite(EmpireCraft.Scripts.GameLibrary.IdeologyTraitIcons.Path(ideology)), 12f);
-        chip.AddTextIntoHoriLayout(name.ColorString(can ? "#F3C34A" : "#8FA0A8"), true, TextAnchor.MiddleLeft,
+        chip.AddTextIntoHoriLayout(name.ColorString(can ? "#E8BC55" : "#8D9690"), true, TextAnchor.MiddleLeft,
             new Vector2(width - 14f, 12f)).UseFixedFontSize(6, HorizontalWrapMode.Overflow);
         if (!can)
             foreach (Image icon in chip.GetComponentsInChildren<Image>(true)) icon.color = new Color(1f, 1f, 1f, 0.45f);
@@ -1557,13 +1557,13 @@ public static class UIHelper
         var details = row.BeginVertGroup(new Vector2(infoWidth, FactionCardHeight - 2f), pSpacing: 1,
             pAlignment: TextAnchor.MiddleLeft);
         string state = addMode ? "" : kingdom.IsEmpire()
-            ? isDominate ? LM.Get("empire_faction_dominant_short").ColorString("#F3C34A") : ""
+            ? isDominate ? LM.Get("empire_faction_dominant_short").ColorString("#E8BC55") : ""
             : LM.Get("empire_faction_inactive_short").ColorString("#D98C8C");
         if (!addMode && faction.IsParty && empire != null && PartyBanSystem.IsConsultative(empire, faction))
             state = (string.IsNullOrEmpty(state) ? "" : state + " ") +
-                    LM.Get("party_consultative_short").ColorString("#7FD8EA");
+                    LM.Get("party_consultative_short").ColorString("#8FB8BC");
         // 第一行：名称(主导派系标金色"主导")
-        string title = CliqueTitle(faction).ColorString(isDominate ? "#FFE9A8" : "#F2EEE2");
+        string title = CliqueTitle(faction).ColorString(isDominate ? "#FFE9A8" : "#E6E0D0");
         var name = details.AddTextIntoVertLayout(string.IsNullOrEmpty(state) ? title : $"{title} {state}", true,
             TextAnchor.MiddleLeft, new Vector2(infoWidth, 8.5f));
         name.UseFixedFontSize(7, HorizontalWrapMode.Overflow);
@@ -1823,19 +1823,19 @@ public static class UIHelper
         var lines = new List<string>();
         if (includeBasicInfo)
         {
-            lines.Add($"{LM.Get("label_central_ratio")}: {faction.CentralRatio}%".ColorString("#7FD8EA") +
-                      "  ·  " + $"人数: {faction.Count}".ColorString("#7FD8EA"));
+            lines.Add($"{LM.Get("label_central_ratio")}: {faction.CentralRatio}%".ColorString("#8FB8BC") +
+                      "  ·  " + $"人数: {faction.Count}".ColorString("#8FB8BC"));
         }
         if (supports.Count > 0)
             lines.Add(($"{LM.Get("institution_support")}: " + string.Join("、", supports.Select(node =>
                 $"{InstitutionSystem.GetNodeName(empire, node)}({FormatClassContributions(node.politics.support_classes, empire, classShares)}){MarkIfActive(node)}")))
-                .ColorString("#65D66E"));
+                .ColorString("#7DB86A"));
         if (opposes.Count > 0)
             lines.Add(($"{LM.Get("institution_opposition")}: " + string.Join("、", opposes.Select(node =>
                 $"{InstitutionSystem.GetNodeName(empire, node)}({FormatClassContributions(node.politics.oppose_classes, empire, classShares)}){MarkIfActive(node)}")))
                 .ColorString("#D98C8C"));
         if (supports.Count > 0 || opposes.Count > 0)
-            lines.Add(LM.Get("institution_contribution_hint").ColorString("#8FA0A8"));
+            lines.Add(LM.Get("institution_contribution_hint").ColorString("#8D9690"));
 
         // 诉求分三种状态显示，用颜色区分：正在推进中(青)、眼下条件已经满足、可以推进(绿)、
         // 其它(暂时不满足条件/冷却中/未激活，灰)——CheckCondition 本来就是游戏每月都会调用
@@ -1855,7 +1855,7 @@ public static class UIHelper
             }
             else if (!tempFac.Active || tempFac.CountDown > 0)
             {
-                claimLines.Add((label + (!tempFac.Active ? "(未激活)" : "(冷却中)")).ColorString("#8FA0A8"));
+                claimLines.Add((label + (!tempFac.Active ? "(未激活)" : "(冷却中)")).ColorString("#8D9690"));
             }
             else
             {
@@ -1867,7 +1867,7 @@ public static class UIHelper
                 catch { ready = false; }
                 finally { tempFac.RestoreTarget(savedTarget); }
                 claimLines.Add(ready
-                    ? (label + $"({LM.Get("faction_claim_ready")})").ColorString("#65D66E")
+                    ? (label + $"({LM.Get("faction_claim_ready")})").ColorString("#7DB86A")
                     : label.ColorString("#B8B8B8"));
             }
         }

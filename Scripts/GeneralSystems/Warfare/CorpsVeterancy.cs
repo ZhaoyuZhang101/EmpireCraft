@@ -36,10 +36,10 @@ public static class CorpsVeterancy
 
     public static string TierHex(CorpsData corps) => Tier(corps) switch
     {
-        3 => "#F3C34A",
+        3 => "#E8BC55",
         2 => "#E6DCA8",
         1 => "#C9E6A8",
-        _ => "#8FA0A8"
+        _ => "#8D9690"
     };
 
     // 一月交战后；performance：本方这一仗打得如何(0 惨败 ~ 1 大胜)

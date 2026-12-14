@@ -871,22 +871,22 @@ public static class PeaceTable
                 City city = World.world.cities.get(term.city_id);
                 if (city?.data == null) return ("—", null, null);
                 var tags = new List<string>();
-                string hex = "#8FA0A8";
+                string hex = "#8D9690";
                 if (WarObjective.Main(war.GetOrCreate()) == city)
                 {
                     tags.Add(LM.Get("peace_tag_main"));
-                    hex = "#F3C34A";
+                    hex = "#E8BC55";
                 }
                 if (giver?.capital == city)
                 {
                     tags.Add(LM.Get("peace_tag_capital"));
-                    hex = "#FF6666";
+                    hex = "#D0604C";
                 }
                 float held = PeaceTermRules.OccupiedShare(war, city, !term.by_attacker);
                 if (held > 0f)
                 {
                     tags.Add(string.Format(LM.Get("peace_tag_held"), Math.Round(held * 100f)));
-                    if (tags.Count == 1) hex = held >= 0.5f ? "#65D66E" : "#E9A85B";
+                    if (tags.Count == 1) hex = held >= 0.5f ? "#7DB86A" : "#D9934A";
                 }
                 return (string.Format(LM.Get("peace_term_city"), city.GetCityName()), string.Join(" · ", tags), hex);
             }
@@ -911,7 +911,7 @@ public static class PeaceTable
             }
             case PeaceTermKind.Indemnity:
                 return (string.Format(LM.Get("peace_term_indemnity"), MoneyDisplay.Format(PeaceTermRules.IndemnityAmount(giver, term.tier))),
-                    LM.Get("peace_tier_" + term.tier), "#8FA0A8");
+                    LM.Get("peace_tier_" + term.tier), "#8D9690");
             case PeaceTermKind.Tribute:
                 return string.IsNullOrEmpty(term.resource)
                     ? (LM.Get("peace_term_tribute_any"), null, null)
@@ -986,10 +986,10 @@ public static class PeaceTable
         PeaceDeal offer = Offer(war);
         (PeaceOpinion a, PeaceOpinion d) = Evaluate(war, offer, Basis(war));
         string summary = Summary(war, offer);
-        if (a.Accepts && d.Accepts) return (string.Format(LM.Get("peace_preview_both"), summary), "#65D66E");
-        if (!a.Accepts && !d.Accepts) return (string.Format(LM.Get("peace_preview_neither"), summary), "#FF6666");
+        if (a.Accepts && d.Accepts) return (string.Format(LM.Get("peace_preview_both"), summary), "#7DB86A");
+        if (!a.Accepts && !d.Accepts) return (string.Format(LM.Get("peace_preview_neither"), summary), "#D0604C");
         Kingdom refusing = a.Accepts ? war.main_defender : war.main_attacker;
-        return (string.Format(LM.Get("peace_preview_refuse"), refusing.GetKingdomName(), summary), "#E9A85B");
+        return (string.Format(LM.Get("peace_preview_refuse"), refusing.GetKingdomName(), summary), "#D9934A");
     }
 
     // 议和页天平下的一行提示：(左、右)

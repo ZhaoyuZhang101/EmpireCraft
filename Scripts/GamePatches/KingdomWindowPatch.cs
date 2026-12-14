@@ -141,7 +141,7 @@ public class KingdomWindowPatch: GamePatch
         if (EmpireCraft.Scripts.GeneralSystems.CompanySystem.RealmLine(EmpireCraft.Scripts.GeneralSystems.CompanyRealm.Of(metaObject)) is string companyLine)
         {
             Kingdom companyKingdom = metaObject;
-            KeyValueField companyRow = __instance.showStatRow("kingdom_companies", companyLine + "  ›", "#F3C34A", pIconPath: "iconMoney");
+            KeyValueField companyRow = __instance.showStatRow("kingdom_companies", companyLine + "  ›", "#E8BC55", pIconPath: "iconMoney");
 #if !EC_SERVER
             if (companyRow != null) companyRow.on_click_value = () => CompanyWindow.OpenRealm(companyKingdom);
 #endif
@@ -203,7 +203,7 @@ public class KingdomWindowPatch: GamePatch
                     "#E6A166", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_flows", EmpireCraft.Scripts.GeneralSystems.TreasurySystem.FlowText(fiscal), "#B8C6CC", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_transfers", EmpireCraft.Scripts.GeneralSystems.TreasurySystem.TransferText(fiscal), "#B8C6CC", pIconPath: "iconMoney");
-            __instance.showStatRow("fiscal_spending", EmpireCraft.Scripts.GeneralSystems.TreasurySystem.SpendingText(fiscal), "#F3C34A", pIconPath: "iconMoney");
+            __instance.showStatRow("fiscal_spending", EmpireCraft.Scripts.GeneralSystems.TreasurySystem.SpendingText(fiscal), "#E8BC55", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_operating_balance", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(fiscal.operating_balance),
                 fiscal.operating_balance >= 0 ? "#66D98A" : "#E66B66", pIconPath: "iconMoney");
             foreach (var item in EmpireCraft.Scripts.GeneralSystems.TreasurySystem.Details(fiscal))
@@ -219,7 +219,7 @@ public class KingdomWindowPatch: GamePatch
             __instance.showStatRow("tribute", (object) metaObject.GetTaxRate().ToString("0%"), "#43FF43", pIconPath: "kingdom_traits/kingdom_trait_tax_rate_tribute_high");
         if (EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.AbstractPopulationEnabled && !metaObject.wild)
             __instance.showStatRow("state_settlement", EmpireCraft.Scripts.GeneralSystems.StateSettlementSystem.Status(metaObject),
-                "#F3C34A", pIconPath: "iconCity");
+                "#E8BC55", pIconPath: "iconCity");
         __instance.showStatRow("national_power", (object) metaObject.GetNationalPower().ToString("0.##"), "#FFD34E", pIconPath: "iconKings");
         // 水土(按所属政权)：生活方式、直辖城与旱地城、离草或不服水土的境况，到档的写折损(见 ShuiTuSystem)
         if (EmpireCraft.Scripts.GeneralSystems.ShuiTuSystem.DescribeKingdom(metaObject, out string soil, out string soilState,

@@ -511,7 +511,7 @@ public class WarPatch: GamePatch
             {
                 bool switchable = EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Switchable(war);
                 string hint = switchable ? NeoModLoader.General.LM.Get("war_goal_switch_hint") : "";
-                KeyValueField row = __instance.showStatRow("war_goal", goal + hint, "#F3C34A", pIconPath: "iconWar");
+                KeyValueField row = __instance.showStatRow("war_goal", goal + hint, "#E8BC55", pIconPath: "iconWar");
                 // 点一下换一个目标(行从对象池复用，原版每次显示都会清掉 on_click_value)
                 if (switchable && row != null)
                     row.on_click_value = () =>

@@ -21,7 +21,7 @@ public static class DiplomacyLedger
 {
     public sealed class Tie
     {
-        public string text = "", hex = "#F2EEE2";
+        public string text = "", hex = "#E6E0D0";
         public double since = -1d, until = -1d;
     }
 
@@ -30,7 +30,7 @@ public static class DiplomacyLedger
         public float power, army, navy, cities, population, money;
     }
 
-    private const string Green = "#65D66E", Red = "#FF6666", Cyan = "#7FD8EA", Gold = "#F3C34A", Orange = "#E9A85B", Soft = "#C8C2B4";
+    private const string Green = "#7DB86A", Red = "#D0604C", Cyan = "#8FB8BC", Gold = "#E8BC55", Orange = "#D9934A", Soft = "#C8C2B4";
     private const double Year = 60d;
 
     // ───────── 名单与筛选 ─────────

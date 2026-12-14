@@ -717,16 +717,16 @@ public static class WarSettlement
                     : string.Format(LM.Get("peace_term_lease"), city.GetCityName(), ColonySystem.LeaseYears);
                 if (buyer?.data == null) return (label, null, null);
                 var tags = new List<string>();
-                string hex = "#8FA0A8";
+                string hex = "#8D9690";
                 if (claim.goal || city.id == data.main_city_id)
                 {
                     tags.Add(LM.Get("settle_tag_goal"));
-                    hex = "#F3C34A";
+                    hex = "#E8BC55";
                 }
                 if (loser?.capital == city)
                 {
                     tags.Add(LM.Get("peace_tag_capital"));
-                    hex = "#FF6666";
+                    hex = "#D0604C";
                 }
                 WarPointRules.Quote quote = Quote(data, buyer, city);
                 if (quote.deJure) tags.Add(string.Format(LM.Get("settle_tag_dejure"), WarPointRules.DeJureFactor));
@@ -736,17 +736,17 @@ public static class WarSettlement
                 else if (quote.hops > 0 && quote.hops <= WarPointRules.MaxHops)
                     tags.Add(string.Format(LM.Get("settle_tag_hops"), quote.hops, quote.distance));
                 else if (quote.hops != 0 && quote.Reachable) tags.Add(string.Format(LM.Get("settle_tag_far"), quote.distance));
-                if (tags.Count > 0 && hex == "#8FA0A8" && (quote.deJure || quote.ownHeld >= WarPointRules.HeldShare)) hex = "#65D66E";
+                if (tags.Count > 0 && hex == "#8D9690" && (quote.deJure || quote.ownHeld >= WarPointRules.HeldShare)) hex = "#7DB86A";
                 return (label, tags.Count > 0 ? string.Join(" · ", tags) : null, hex);
             }
             case PeaceTermKind.Protectorate:
                 return (string.Format(LM.Get("peace_term_protectorate"), buyer?.GetKingdomName() ?? ""), null, null);
             case PeaceTermKind.Indemnity:
                 return (string.Format(LM.Get("peace_term_indemnity"), MoneyDisplay.Format(PeaceTermRules.IndemnityAmount(loser, claim.tier))),
-                    LM.Get("peace_tier_" + claim.tier), "#8FA0A8");
+                    LM.Get("peace_tier_" + claim.tier), "#8D9690");
             case PeaceTermKind.Tribute:
                 return (string.Format(LM.Get("peace_term_tribute"), WarCatalog.ResourceName(claim.resource)),
-                    string.Format(LM.Get("settle_tag_grade"), WarObjective.Value(claim.resource ?? "")), "#7FD8EA");
+                    string.Format(LM.Get("settle_tag_grade"), WarObjective.Value(claim.resource ?? "")), "#8FB8BC");
             case PeaceTermKind.Vassal:
                 if (SubjectRules.SameTianxia(Loser(data), buyer))
                     return (string.Format(LM.Get("peace_term_incorporate"), buyer?.GetKingdomName() ?? ""), null, null);

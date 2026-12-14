@@ -299,8 +299,8 @@ public static partial class TerminalHost
 
     private static string HexTone(string hex) => hex switch
     {
-        "#65D66E" => "g",
-        "#FF6666" => "b",
+        "#7DB86A" => "g",
+        "#D0604C" => "b",
         _ => "a"
     };
 

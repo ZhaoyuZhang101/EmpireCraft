@@ -369,7 +369,7 @@ public static class EmperorMarkerRenderer
         PersonView emperor = empire == null ? default : empire.EmperorPerson;
         if (!emperor.Alive) return;
         tooltip.clear();
-        string colorHex = empire.getColor()?.color_text ?? "#F3C34A";
+        string colorHex = empire.getColor()?.color_text ?? "#E8BC55";
         string culture = CultureDoctrines.CultureOf(empire);
         bool modern = Modern(empire);
         tooltip.setTitle(emperor.Name, modern ? ModernTitle(empire) : "emperor_tip_subtitle", colorHex);
@@ -406,7 +406,7 @@ public static class EmperorMarkerRenderer
                 ? Say("emperor_tip_no_heir", culture, modern)
                 : string.Format(Say(designated ? "emperor_tip_heir_designated" : "emperor_tip_heir_law", culture, modern), heir.Name, heir.Age),
             !heir.Alive ? "#E07A5F" : Plain, pPercent: false, pLocalize: false);
-        tooltip.addLineText(Say("emperor_tip_mandate", culture, modern), empire.Mandate.ToString(), "#F3C34A", pPercent: false, pLocalize: false);
+        tooltip.addLineText(Say("emperor_tip_mandate", culture, modern), empire.Mandate.ToString(), "#E8BC55", pPercent: false, pLocalize: false);
     }
 
     // 按文化取说法：文化 → 谱系 → _other → 原键(见 CultureDoctrines.Key)
@@ -422,7 +422,7 @@ public static class EmperorMarkerRenderer
         City holy = PapacySystem.HolyCity(religion);
         if (!pope.Exists || papacy == null || holy == null) return;
         tooltip.clear();
-        string colorHex = papacy.getColor()?.color_text ?? "#F3C34A";
+        string colorHex = papacy.getColor()?.color_text ?? "#E8BC55";
         tooltip.setTitle(pope.Name, "pope_tip_subtitle", colorHex);
         tooltip.addLineText(LM.Get("pope_tip_church"), religion.name, colorHex, pPercent: false, pLocalize: false);
         bool papalState = papacy.GetKingdomType() == KingdomType.Feudalism_papal_state;

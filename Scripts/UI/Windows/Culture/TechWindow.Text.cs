@@ -16,7 +16,7 @@ public partial class TechWindow
 {
     private (string title, string body) BuildTechTooltip(TechNodeConfig tech, TechNodeStatus status)
     {
-        string title = $"{TechnologySystem.GetTechName(tech.id, _culture).ColorString("#F3C34A")}  ·  " +
+        string title = $"{TechnologySystem.GetTechName(tech.id, _culture).ColorString("#E8BC55")}  ·  " +
                        $"{TechnologySystem.GetBranchName(tech.branch)}  ·  " +
                        $"{GetStatusName(status).ColorString(GetStatusHex(status))}";
         var lines = new List<string> { TechnologySystem.GetTechDescription(tech.id, _culture) };
@@ -26,7 +26,7 @@ public partial class TechWindow
         if (stored > 0f && status != TechNodeStatus.Researched) costLine += $"  ({LM.Get("tech_progress_stored")} {stored:0})";
         if (_kingdom != null && status == TechNodeStatus.Researched && !TechnologySystem.RealmHasTech(_kingdom, tech.id))
             costLine += "  " + string.Format(LM.Get("tech_realm_not_adopted"),
-                (TechnologySystem.GetRealmAdoption(_kingdom, tech.id) * 100f).ToString("0")).ColorString("#E9A85B");
+                (TechnologySystem.GetRealmAdoption(_kingdom, tech.id) * 100f).ToString("0")).ColorString("#D9934A");
         float size = TechnologySystem.GetSizeCostFactor(_culture) - 1f;
         if (size > 0.005f)
             costLine += "  " + string.Format(LM.Get("tech_cost_size"), (size * 100f).ToString("0")).ColorString("#D98C8C");
@@ -102,7 +102,7 @@ public partial class TechWindow
             unlocks.Add(string.Format(LM.Get("tech_birth_drop"), (tech.birth_drop * 100f).ToString("0")));
         if (tech.research_slots > 0)
             unlocks.Add(string.Format(LM.Get("tech_research_slots"), tech.research_slots));
-        unlocks.AddRange(TechnologySystem.DescribeNaval(tech).Select(line => line.ColorString("#7FD8EA")));
+        unlocks.AddRange(TechnologySystem.DescribeNaval(tech).Select(line => line.ColorString("#8FB8BC")));
         // 解锁内容并成一两行，详情框放得下(以前一项一行，长的科技溢出框外)
         if (unlocks.Count > 0) lines.Add(LM.Get("tech_unlocks") + string.Join("；", unlocks));
         return (title, string.Join("\n", lines));
@@ -147,12 +147,12 @@ public partial class TechWindow
                 ? TechnologySystem.DescribeMaterialCondition(material).Replace("\n", " ")
                 : "";
             parts.Add(string.Format(LM.Get("tech_chain_material"), TechnologySystem.GetMaterialName(id), condition)
-                .ColorString("#E9A85B"));
+                .ColorString("#D9934A"));
         }
         if (blocked.Count > 0)
             parts.Add(string.Format(LM.Get("tech_chain_blocked"), string.Join("、", blocked.Take(4))).ColorString("#FF8A7A"));
         if (dated.Count > 0)
-            parts.Add(string.Format(LM.Get("tech_chain_calendar"), string.Join("、", dated.Take(4))).ColorString("#E9A85B"));
+            parts.Add(string.Format(LM.Get("tech_chain_calendar"), string.Join("、", dated.Take(4))).ColorString("#D9934A"));
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 

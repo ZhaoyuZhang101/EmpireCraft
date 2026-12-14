@@ -79,7 +79,7 @@ public class TempFac_宗教融入 : TemporaryFaction
             ClaimTargetOption option = ClaimTargetOption.Of(religion, blocked == null ? "" : LM.Get(blocked));
             option.Selectable = blocked == null;
             option.Figure = string.Format(LM.Get("claim_target_share"), share * 100d);
-            option.FigureHex = share > MajorityShare ? "#65D66E" : "#F2EEE2";
+            option.FigureHex = share > MajorityShare ? "#7DB86A" : "#E6E0D0";
             result.Add(option);
         }
         return result;

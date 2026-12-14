@@ -204,6 +204,6 @@ public static class RoyalPower
         if (!Applies(kingdom)) return (null, null);
         float power = Of(kingdom);
         int grade = RoyalPowerRules.Grade(power);
-        return ($"{power:0} · {LM.Get("royal_power_grade_" + grade)}", new[] { "#65D66E", "#E9A85B", "#FF6666" }[grade]);
+        return ($"{power:0} · {LM.Get("royal_power_grade_" + grade)}", new[] { "#7DB86A", "#D9934A", "#D0604C" }[grade]);
     }
 }

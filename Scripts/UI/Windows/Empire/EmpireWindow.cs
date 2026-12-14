@@ -168,7 +168,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 旧制犹存：核心改从了文明更落后的文化，帝国的制度仍照旧制所属的文化(见 LegacyInstitutionSystem)
             if (LegacyInstitutionSystem.TryGet(core, out string legacy))
             {
-                facts.Add(LegacyInstitutionSystem.Label(legacy).ColorString("#E9A85B"));
+                facts.Add(LegacyInstitutionSystem.Label(legacy).ColorString("#D9934A"));
                 facts.Add(LegacyInstitutionSystem.Tooltip(core, legacy));
             }
             // 天下之名：国号来源(据有帝国法理、复国、天下之名)、各京、第二直隶(见 RealmNamingSystem)

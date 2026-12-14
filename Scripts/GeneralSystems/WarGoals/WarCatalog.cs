@@ -65,14 +65,14 @@ public static class WarCatalog
     // 类型的颜色(与示意图一致)
     public static string Color(War war) => KindKey(war) switch
     {
-        "goal_夺城" or "goal_争夺资源" or "raid" or "type_草场之争" or "peasant_revolt" => "#E9A85B",
-        "goal_侵略" or "goal_吞并" or "type_去帝号" or "type_藩王索取皇位" => "#FF6666",
-        "goal_争法理" or "goal_通商" or "type_附庸独立" or "type_地方独立" => "#7FD8EA",
-        "goal_收复" => "#65D66E",
+        "goal_夺城" or "goal_争夺资源" or "raid" or "type_草场之争" or "peasant_revolt" => "#D9934A",
+        "goal_侵略" or "goal_吞并" or "type_去帝号" or "type_藩王索取皇位" => "#D0604C",
+        "goal_争法理" or "goal_通商" or "type_附庸独立" or "type_地方独立" => "#8FB8BC",
+        "goal_收复" => "#7DB86A",
         _ => CategoryOf(war) switch
         {
-            Category.Religion => "#F3C34A",
-            Category.Rebellion => "#FF6666",
+            Category.Religion => "#E8BC55",
+            Category.Rebellion => "#D0604C",
             Category.Revolution or Category.Demand or Category.Throne => "#C9A7E8",
             _ => "#C8C2B4"
         }

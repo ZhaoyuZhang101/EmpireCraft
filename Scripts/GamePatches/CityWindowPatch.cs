@@ -71,7 +71,7 @@ public class CityWindowPatch : GamePatch
                 fiscal.cash_balance), fiscal.cash_balance >= 0 ? "#66D98A" : "#E66B66", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_flows", TreasurySystem.FlowText(fiscal), "#B8C6CC", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_transfers", TreasurySystem.TransferText(fiscal), "#B8C6CC", pIconPath: "iconMoney");
-            __instance.showStatRow("fiscal_spending", TreasurySystem.SpendingText(fiscal), "#F3C34A", pIconPath: "iconMoney");
+            __instance.showStatRow("fiscal_spending", TreasurySystem.SpendingText(fiscal), "#E8BC55", pIconPath: "iconMoney");
             __instance.showStatRow("fiscal_operating_balance", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(
                 fiscal.operating_balance), fiscal.operating_balance >= 0 ? "#66D98A" : "#E66B66", pIconPath: "iconMoney");
             foreach (var item in TreasurySystem.Details(fiscal))
@@ -79,21 +79,21 @@ public class CityWindowPatch : GamePatch
         }
         if (CityStabilitySystem.State(metaObject) is CityStabilityData stability)
         {
-            __instance.showStatRow("city_stability", $"{CityStabilitySystem.Effective(metaObject):0}/100", "#7FD8EA", pIconPath: "iconKings");
+            __instance.showStatRow("city_stability", $"{CityStabilitySystem.Effective(metaObject):0}/100", "#8FB8BC", pIconPath: "iconKings");
             __instance.showStatRow("city_stability_base", $"{stability.stability:0} / {stability.natural_stability:0}", "#B8C6CC", pIconPath: "iconKings");
-            __instance.showStatRow("city_garrison", CityStabilitySystem.GarrisonText(metaObject), "#F3C34A", pIconPath: "iconWar");
+            __instance.showStatRow("city_garrison", CityStabilitySystem.GarrisonText(metaObject), "#E8BC55", pIconPath: "iconWar");
             __instance.showStatRow("city_stability_cost", CityStabilitySystem.CostText(stability), "#B8C6CC", pIconPath: "iconMoney");
             __instance.showStatRow("city_stability_unfunded", stability.unfunded_months.ToString(), "#E6A166", pIconPath: "iconClock");
             __instance.showStatRow("city_stability_arrears", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(stability.arrears), "#E6A166", pIconPath: "iconMoney");
-            __instance.showStatRow("city_governance_quality", $"{stability.governance_quality:0}/100", "#7FD8EA", pIconPath: "iconKings");
+            __instance.showStatRow("city_governance_quality", $"{stability.governance_quality:0}/100", "#8FB8BC", pIconPath: "iconKings");
             if (!string.IsNullOrEmpty(stability.pressure_detail))
                 foreach (string line in RebellionSystem.DetailLines(stability.pressure_detail))
                     __instance.showStatRow("city_stability_pressure", line, "#E6A166", pIconPath: "iconKings");
         }
         if (EmpireCraft.Scripts.GeneralSystems.AdministrativeControlSystem.Describe(metaObject) is string control)
-            __instance.showStatRow("admin_control", control, "#7FD8EA", pIconPath: "iconKings");
+            __instance.showStatRow("admin_control", control, "#8FB8BC", pIconPath: "iconKings");
         if (EmpireCraft.Scripts.GeneralSystems.AdministrativeControlSystem.DescribeCapacity(metaObject.kingdom) is string capacity)
-            __instance.showStatRow("admin_capacity", capacity, "#7FD8EA", pIconPath: "iconKings");
+            __instance.showStatRow("admin_capacity", capacity, "#8FB8BC", pIconPath: "iconKings");
         // 水土：旱地还是农地、离草或不服水土几年第几档，到档的另起一行写折损(见 ShuiTuSystem)
         if (ShuiTuSystem.DescribeCity(metaObject, out string soil, out string soilEffect, out string soilColor))
         {
@@ -122,17 +122,17 @@ public class CityWindowPatch : GamePatch
             ? LM.Get("city_land_system_open")
             : LM.Get("city_land_system_closed");
         __instance.showStatRow("city_land_system", landSystem,
-            land.MarketOpen ? "#66D98A" : "#F3C34A", pIconPath: "iconKings");
+            land.MarketOpen ? "#66D98A" : "#E8BC55", pIconPath: "iconKings");
         __instance.showStatRow("city_household_migration",
             LM.Get(land.MigrationBlocked ? "city_household_migration_blocked" : "city_household_migration_free"),
             land.MigrationBlocked ? "#E66B66" : "#66D98A", pIconPath: "iconChildren");
         if (metaObject.GetOrCreate().manchu_city)
-            __instance.showStatRow("city_manchu_city", LM.Get("city_manchu_city_value"), "#F3C34A", pIconPath: "iconKings");
+            __instance.showStatRow("city_manchu_city", LM.Get("city_manchu_city_value"), "#E8BC55", pIconPath: "iconKings");
         // 族群等第(见 EthnicRankSystem)：城里人数最多的一等
         int mainRank = EthnicRankSystem.MainRank(metaObject, out EthnicRankRules.Scheme rankScheme);
         if (rankScheme != EthnicRankRules.Scheme.None)
             __instance.showStatRow("city_ethnic_rank", EthnicRankSystem.RankName(rankScheme, mainRank, metaObject.kingdom?.GetEmpire()),
-                mainRank == EthnicRankRules.Ruling ? "#F3C34A" : mainRank == EthnicRankRules.Late ? "#E66B66" : "#B8C6CC",
+                mainRank == EthnicRankRules.Ruling ? "#E8BC55" : mainRank == EthnicRankRules.Late ? "#E66B66" : "#B8C6CC",
                 pIconPath: "iconKings");
         __instance.showStatRow("city_landless_population", $"{land.LandlessPopulationRatio:P0}",
             land.LandlessPopulationRatio >= LandEconomySystem.RebellionLandlessThreshold ? "#E66B66" : "#B8C6CC",
@@ -141,9 +141,9 @@ public class CityWindowPatch : GamePatch
         ShowZoneRows(__instance, metaObject);
         UrbanEmploymentReport employment = UrbanEmploymentSystem.GetReport(metaObject);
         __instance.showStatRow("city_production_stage",
-            LM.Get($"urban_production_stage_{employment.Stage}"), "#F3C34A", pIconPath: "iconMoney");
+            LM.Get($"urban_production_stage_{employment.Stage}"), "#E8BC55", pIconPath: "iconMoney");
         __instance.showStatRow("city_workshop_employment",
-            $"{employment.Employed}/{employment.Capacity}", "#7FD8EA", pIconPath: "iconMoney");
+            $"{employment.Employed}/{employment.Capacity}", "#8FB8BC", pIconPath: "iconMoney");
         __instance.showStatRow("city_job_sources",
             string.Format(LM.Get("city_job_sources_format"), employment.Buildings, employment.Merchants,
                 employment.RecentVoyages, employment.Factories), "#B8C6CC", pIconPath: "iconMoney");
@@ -152,12 +152,12 @@ public class CityWindowPatch : GamePatch
         if (CompanyCityLine(metaObject) is string companies)
         {
             City city = metaObject;
-            KeyValueField companyRow = __instance.showStatRow("city_companies", companies + "  ›", "#F3C34A", pIconPath: "iconMoney");
+            KeyValueField companyRow = __instance.showStatRow("city_companies", companies + "  ›", "#E8BC55", pIconPath: "iconMoney");
 #if !EC_SERVER
             if (companyRow != null) companyRow.on_click_value = () => CompanyWindow.OpenCity(city);
 #endif
         }
-        __instance.showStatRow("city_worker_population", employment.Workers.ToString(), "#7FD8EA",
+        __instance.showStatRow("city_worker_population", employment.Workers.ToString(), "#8FB8BC",
             pIconPath: "iconChildren");
         __instance.showStatRow("city_job_seekers", employment.AvailableResidents.ToString(), "#B8C6CC",
             pIconPath: "iconChildren");
@@ -168,7 +168,7 @@ public class CityWindowPatch : GamePatch
             KeyValueField clanRow = __instance.showStatRow("city_great_clans",
                 $"{GentrySystem.JunWang(clan)} · {GentrySystem.Standing(clan)} · " +
                 LM.Get(stance > 0 ? "gentry_stance_loyal" : stance < 0 ? "gentry_stance_estranged" : "gentry_stance_neutral") + "  ›",
-                stance > 0 ? "#65D66E" : stance < 0 ? "#FF6666" : "#F3C34A", pIconPath: "iconClan");
+                stance > 0 ? "#7DB86A" : stance < 0 ? "#D0604C" : "#E8BC55", pIconPath: "iconClan");
 #if !EC_SERVER
             EmpireCraft.Scripts.System.SpecificClan target = clan;
             if (clanRow != null) clanRow.on_click_value = () => EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.ShowClan(target);
@@ -182,7 +182,7 @@ public class CityWindowPatch : GamePatch
             CityLandHolderView holder = land.Holders[index];
             __instance.showStatRow("city_land_owner",
                 $"{index + 1}. {holder.Name}  {holder.Share:0.#}%",
-                holder.Institutional ? "#F3C34A" : "#7FD8EA", pIconPath: "iconKings");
+                holder.Institutional ? "#E8BC55" : "#8FB8BC", pIconPath: "iconKings");
         }
         return false;
     }
@@ -266,7 +266,7 @@ public class CityWindowPatch : GamePatch
         int people = city.getPopulationPeople();
         int households = CityPopulationSystem.Households(city);
         window.showStatRow("city_pop_scale", string.Format(LM.Get("city_pop_scale_format"), people, households,
-            CityPopulationSystem.PeoplePerSlot(city)), "#F3C34A", pIconPath: "iconPopulation");
+            CityPopulationSystem.PeoplePerSlot(city)), "#E8BC55", pIconPath: "iconPopulation");
         window.showStatRow("city_pop_economy_scale", string.Format(LM.Get("city_pop_economy_scale_format"),
             CityPopulationSystem.PeoplePerSlot(city)), "#B8C6CC", pIconPath: "iconMoney");
         CityPopulationSystem.GrowthFactors factors = CityPopulationSystem.GetGrowthFactors(city, data);
@@ -278,7 +278,7 @@ public class CityWindowPatch : GamePatch
         window.showStatRow("city_pop_food", food, factors.Famine ? "#E66B66" : "#B8C6CC", pIconPath: "iconPopulation");
         if (data.last_workforce > 0f)
             window.showStatRow("city_pop_employment", $"{Mathf.Clamp01(data.last_jobs / data.last_workforce):P0}",
-                "#7FD8EA", pIconPath: "iconMoney");
+                "#8FB8BC", pIconPath: "iconMoney");
         if (MarketSystem.Blockaded(city))
             window.showStatRow("city_market_status", data.siege_famine_months > 0
                 ? string.Format(LM.Get("city_market_siege_famine"), data.siege_famine_months)
@@ -288,12 +288,12 @@ public class CityWindowPatch : GamePatch
         window.showStatRow("city_market_prices", string.Format(LM.Get("city_market_prices_format"),
                 MarketSystem.Price(city, MarketSystem.Good.Food), MarketSystem.Price(city, MarketSystem.Good.Wood),
                 MarketSystem.Price(city, MarketSystem.Good.Stone), MarketSystem.Price(city, MarketSystem.Good.Metal)),
-            "#F3C34A", pIconPath: "iconMoney");
+            "#E8BC55", pIconPath: "iconMoney");
         if (data.last_market_bought > 0f || data.last_market_sold > 0f || data.market_sold_month > 0f)
             window.showStatRow("city_market_trade", string.Format(LM.Get("city_market_trade_format"),
                     Mathf.RoundToInt(data.last_market_bought),
                     Mathf.RoundToInt(Mathf.Max(data.last_market_sold, data.market_sold_month))),
-                "#7FD8EA", pIconPath: "iconMoney");
+                "#8FB8BC", pIconPath: "iconMoney");
         window.showStatRow("city_pop_income", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(data.last_income), "#C8E66A",
             pIconPath: "iconMoney");
         if (data.private_savings >= 0f)

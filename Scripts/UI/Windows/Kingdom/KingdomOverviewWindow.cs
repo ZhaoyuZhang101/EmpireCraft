@@ -300,7 +300,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         yield return LM.Get("kov_culture") + "  " + CultureName(CultureService.GetRealmCulture(kingdom));
         if (kingdom.religion != null && !kingdom.religion.isRekt()) yield return LM.Get("kov_religion") + "  " + kingdom.religion.name;
         if (!LegacyInstitutionSystem.TryGet(kingdom, out string legacy)) yield break;
-        yield return LegacyInstitutionSystem.Label(legacy).ColorString("#E9A85B");
+        yield return LegacyInstitutionSystem.Label(legacy).ColorString("#D9934A");
         yield return LegacyInstitutionSystem.Tooltip(kingdom, legacy);
     }
 

@@ -35,7 +35,7 @@ public class FamilyPatch : GamePatch
         Family family = __instance?.meta_object;
         if (family == null) return;
         SocialClass socialClass = LandEconomySystem.GetFamilyEconomicClass(family);
-        __instance.showStatRow("family_economic_class", LM.Get($"class_{socialClass}"), "#F3C34A",
+        __instance.showStatRow("family_economic_class", LM.Get($"class_{socialClass}"), "#E8BC55",
             pIconPath: "iconKings");
         List<FamilyLandHoldingView> holdings = LandEconomySystem.GetFamilyHoldings(family);
         if (holdings.Count == 0)
@@ -50,7 +50,7 @@ public class FamilyPatch : GamePatch
                 ? string.Format(LM.Get("family_land_private_share"), holding.CityName, holding.OwnershipShare)
                 : string.Format(LM.Get("family_land_feudal_tenure"), holding.CityName, holding.TenureShare);
             string color = holding.MarketOpen && holding.OwnershipShare <= 0f ? "#E66B66" :
-                holding.MarketOpen ? "#7FD8EA" : "#B8C6CC";
+                holding.MarketOpen ? "#8FB8BC" : "#B8C6CC";
             __instance.showStatRow("family_land_share", value, color, pIconPath: "iconKings");
         }
     }

@@ -296,7 +296,7 @@ public static class TianxiaMap
         if (realm == null || realm.Count == 0) return;
         tooltip.clear();
         tooltip.setTitle(UncoredName(whole), "tianxia_label", UncoredHex);
-        tooltip.addLineText(LM.Get("tianxia_mandate_short"), LM.Get("tianxia_uncored_hint"), "#8FA0A8", pPercent: false,
+        tooltip.addLineText(LM.Get("tianxia_mandate_short"), LM.Get("tianxia_uncored_hint"), "#8D9690", pPercent: false,
             pLocalize: false);
         Dictionary<Kingdom, int> held = EmpireCoreControl.CountHolders(realm);
         foreach (KeyValuePair<Kingdom, int> pair in held.OrderByDescending(pair => pair.Value).Take(5))

@@ -63,7 +63,7 @@ public partial class InstitutionWindow
             .ToList();
         if (grantedTraitLines.Count > 0)
             lines.Add(string.Format(LM.Get("institution_grants_trait"),
-                string.Join("、", grantedTraitLines)).ColorString("#E9A85B"));
+                string.Join("、", grantedTraitLines)).ColorString("#D9934A"));
 
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
@@ -72,7 +72,7 @@ public partial class InstitutionWindow
         if (view.Node.politics.support_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_benefits"),
                 string.Join("、", view.Node.politics.support_classes.Keys.Select(socialClass =>
-                    LM.Get($"class_{socialClass}")))).ColorString("#65D66E"));
+                    LM.Get($"class_{socialClass}")))).ColorString("#7DB86A"));
 
         if (foreign)
         {
@@ -102,11 +102,11 @@ public partial class InstitutionWindow
         // 都可能完全不一样，不会互相同步。这里把帝国名字钉在数字前面，切换帝国查看时
         // 才不会把"这个帝国的态势"误当成"整个文化的态势"。
         lines.Add(string.Format(LM.Get(_realm.IsEmpire ? "institution_empire_scope_note" : "institution_realm_scope_note"),
-                _realm.Name).ColorString("#8FA0A8"));
+                _realm.Name).ColorString("#8D9690"));
         InstitutionReformEnvironment environment = InstitutionSystem.GetReformEnvironment(_realm, view.Node);
         lines.Add(FormatEnvironment(environment, "#B8C6CC"));
         // 王国比的是君威(见 RealmAuthority)，帝国比正统
-        lines.Add($"{LM.Get("institution_support")} {view.Support.ToString("0").ColorString("#65D66E")}%  ·  " +
+        lines.Add($"{LM.Get("institution_support")} {view.Support.ToString("0").ColorString("#7DB86A")}%  ·  " +
                    $"{LM.Get("institution_opposition")} {view.Opposition.ToString("0").ColorString("#D98C8C")}%  ·  " +
                    $"{LM.Get("institution_minimum_years")} {environment.EffectiveMinimumYears}  ·  " +
                    $"{LM.Get(_realm.IsEmpire ? "institution_mandate_required" : "institution_authority_required")} " +
@@ -136,7 +136,7 @@ public partial class InstitutionWindow
             (socialClass, weight) => InstitutionSystem.GetClassContribution(_realm, socialClass, weight, classShares));
         if (!string.IsNullOrEmpty(classLine)) lines.Add(classLine);
         if (!string.IsNullOrEmpty(factionLine) || !string.IsNullOrEmpty(classLine))
-            lines.Add(LM.Get("institution_contribution_hint").ColorString("#8FA0A8"));
+            lines.Add(LM.Get("institution_contribution_hint").ColorString("#8D9690"));
 
         InstitutionReformState activeReform = _realm.State?.active_reform;
         if (activeReform != null && activeReform.node_id == view.Node.id)
@@ -144,7 +144,7 @@ public partial class InstitutionWindow
             FixedFaction sponsor = InstitutionSystem.GetReformSponsor(_realm, activeReform);
             string sponsorName = sponsor?.Name ?? LM.Get("institution_reform_origin_ruler");
             lines.Add(string.Format(LM.Get("institution_reform_sponsor"), sponsorName)
-                .ColorString("#F3C34A"));
+                .ColorString("#E8BC55"));
         }
         if (view.Node.politics.oppose_factions.Count > 0 || view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_rebellion_reason_preview"),
@@ -236,7 +236,7 @@ public partial class InstitutionWindow
         if (string.IsNullOrEmpty(supportText) && string.IsNullOrEmpty(opposeText)) return "";
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(supportText))
-            parts.Add($"{LM.Get("institution_support")}: {supportText}".ColorString("#65D66E"));
+            parts.Add($"{LM.Get("institution_support")}: {supportText}".ColorString("#7DB86A"));
         if (!string.IsNullOrEmpty(opposeText))
             parts.Add($"{LM.Get("institution_opposition")}: {opposeText}".ColorString("#D98C8C"));
         return string.Join("  ", parts);
@@ -248,7 +248,7 @@ public partial class InstitutionWindow
     private static string FormatEnvironment(InstitutionReformEnvironment environment, string calmHex)
     {
         string hex = environment.AdvancedBorderEmpires > 0 ? "#65D6C4" :
-            environment.SameCultureRealms > 1 ? "#F3C34A" : calmHex;
+            environment.SameCultureRealms > 1 ? "#E8BC55" : calmHex;
         return string.Format(LM.Get("institution_reform_environment_realms"),
             environment.SameCultureCountries, environment.SameCultureRealms,
             environment.AdvancedBorderEmpires, environment.SpeedMultiplier,
@@ -262,7 +262,7 @@ public partial class InstitutionWindow
         var lines = items.Select(item =>
             $"{LM.Get(item.key)}  {(item.value >= 0 ? "+" : "")}{item.value}"
                 .ColorString(item.value >= 0 ? "#B8C6CC" : "#D98C8C")).ToList();
-        lines.Add(LM.Get("realm_authority_tip").ColorString("#8FA0A8"));
+        lines.Add(LM.Get("realm_authority_tip").ColorString("#8D9690"));
         return string.Join("\n", lines);
     }
 
@@ -270,7 +270,7 @@ public partial class InstitutionWindow
     // 顺带返回一个 0~1 的进度给旁边的进度条用(已满级返回 1)。
     private (string text, float progress) BuildLevelLine(InstitutionCultureRanking ranking)
     {
-        string level = $"{LM.Get("institution_civilization_level")} {ranking.LevelName.ColorString("#F3C34A")}";
+        string level = $"{LM.Get("institution_civilization_level")} {ranking.LevelName.ColorString("#E8BC55")}";
         List<InstitutionCultureLevelConfig> levels = InstitutionDefinitionRegistry.Global.culture_levels
             .OrderBy(item => item.level).ToList();
         InstitutionCultureLevelConfig next = levels
@@ -296,7 +296,7 @@ public partial class InstitutionWindow
         CultureInstitutionState cultureConstitution = ConstitutionalEconomySystem.GetCultureConstitution(_empire);
         if (cultureConstitution?.constitutional_monarchy == true)
             notes.Add(string.Format(LM.Get("constitution_culture_pioneer_line"),
-                cultureConstitution.constitutional_monarchy_pioneer_name).ColorString("#65D66E"));
+                cultureConstitution.constitutional_monarchy_pioneer_name).ColorString("#7DB86A"));
         if (!parliament.Exists && !view.constitutional)
         {
             // 还没有议会时，把"哪些派系算支持制宪"摊开：数字是按这些派系的中央占比加出来的

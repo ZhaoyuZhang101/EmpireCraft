@@ -1378,9 +1378,9 @@ public static class CorpsMapRenderer
         float strength = list.Sum(corps => corps.strength), full = list.Sum(corps => corps.full);
         float org = list.Average(corps => corps.org);
         tooltip.addLineText(LM.Get("corps_col_strength"),
-            $"{CorpsSystem.ShortStrength(strength)}/{CorpsSystem.ShortStrength(full)}", "#65D66E",
+            $"{CorpsSystem.ShortStrength(strength)}/{CorpsSystem.ShortStrength(full)}", "#7DB86A",
             pPercent: false, pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("corps_col_org"), Mathf.RoundToInt(org).ToString(), org < 30f ? "#E8584F" : "#7FD8EA",
+        tooltip.addLineText(LM.Get("corps_col_org"), Mathf.RoundToInt(org).ToString(), org < 30f ? "#E8584F" : "#8FB8BC",
             pPercent: false, pLocalize: false);
         // 后勤(见 LogisticsSystem)：补给、口粮、海上航行
         float supply = list.Average(corps => corps.supply);
@@ -1435,7 +1435,7 @@ public static class CorpsMapRenderer
             // 统领按人认(纯净地图下是没有实体的挂名统领，见 CorpsSystem.GeneralName)
             string general = CorpsSystem.GeneralName(corps);
             if (!string.IsNullOrEmpty(general))
-                tooltip.addLineText(LM.Get("corps_tip_general"), general, "#F3C34A", pPercent: false,
+                tooltip.addLineText(LM.Get("corps_tip_general"), general, "#E8BC55", pPercent: false,
                     pLocalize: false, pLimitValue: 40);
             City home = CorpsSystem.Home(corps);
             if (home != null)
@@ -1476,18 +1476,18 @@ public static class CorpsMapRenderer
         tooltip.clear();
         tooltip.setTitle($"{kingdom.GetKingdomName()} · {NavySystem.Name(fleet)}", "navy_task_" + fleet.task,
             kingdom.getColor()?.color_text ?? "#FFFFFF");
-        tooltip.addLineText(LM.Get("navy_tip_tier"), LM.Get(NavySystem.TierKey(kingdom)), "#F3C34A", pPercent: false,
+        tooltip.addLineText(LM.Get("navy_tip_tier"), LM.Get(NavySystem.TierKey(kingdom)), "#E8BC55", pPercent: false,
             pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("navy_tip_warships"), fleet.warships.ToString(), "#65D66E", pPercent: false, pLocalize: false);
+        tooltip.addLineText(LM.Get("navy_tip_warships"), fleet.warships.ToString(), "#7DB86A", pPercent: false, pLocalize: false);
         float capacity = fleet.transports * NavySystem.ShipCapacity(kingdom);
         tooltip.addLineText(LM.Get("navy_tip_transports"),
             string.Format(LM.Get("navy_tip_capacity"), fleet.transports, CorpsSystem.ShortStrength(capacity)), "#C8C2B4",
             pPercent: false, pLocalize: false, pLimitValue: 40);
         tooltip.addLineText(LM.Get("corps_col_org"), Mathf.RoundToInt(fleet.org).ToString(),
-            fleet.org < 30f ? "#E8584F" : "#7FD8EA", pPercent: false, pLocalize: false);
+            fleet.org < 30f ? "#E8584F" : "#8FB8BC", pPercent: false, pLocalize: false);
         Kingdom controller = NavySystem.Controller(SeaRegionSystem.Get(fleet.region_id));
         tooltip.addLineText(LM.Get("navy_tip_control"), controller?.GetKingdomName() ?? LM.Get("navy_tip_none"),
-            controller?.getColor()?.color_text ?? "#8FA0A8", pPercent: false, pLocalize: false, pLimitValue: 40);
+            controller?.getColor()?.color_text ?? "#8D9690", pPercent: false, pLocalize: false, pLimitValue: 40);
         // 镜头远时几支舰队并成一块：这里只列领头的一支
         string folded = FoldedFleetCounts.TryGetValue(fleet.id, out int count) && count > 1
             ? string.Format(LM.Get("navy_tip_folded"), count) + "\n"

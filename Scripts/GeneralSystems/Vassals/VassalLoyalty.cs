@@ -401,6 +401,6 @@ public static class VassalLoyalty
         int mood = VassalLoyaltyRules.Mood(grudge);
         string text = $"{LM.Get("vassal_mood_" + mood)} {grudge:0}";
         if (Chartered(subject)) text += " · " + LM.Get("vassal_chartered");
-        return (text, new[] { "#65D66E", "#E7D36A", "#E9A85B", "#FF6666" }[mood]);
+        return (text, new[] { "#7DB86A", "#E7D36A", "#D9934A", "#D0604C" }[mood]);
     }
 }

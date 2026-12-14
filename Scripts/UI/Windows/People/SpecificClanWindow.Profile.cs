@@ -123,7 +123,7 @@ public partial class SpecificClanWindow
 
     private static void OpenUnit(Actor body)
     {
-        if (OnMapNow(body)) UIHelper.actorClick(body);
+        if (OnMapNow(body)) EmpireCraft.Scripts.GamePatches.UnitWindowRedirectPatch.OpenVanilla(body);
     }
 
     // 镜头跟随(同原版人物窗口的跟随：跟上这个人并关掉窗口)

@@ -538,7 +538,7 @@ public static class CityPlanScreen
         _empty.Text = "";
         // 城太大、全图只画了城心附近时，标题行右边写一句(见 CityPlanEditing.PreviewNote)
         string note = CityPlanEditing.PreviewNote;
-        _mapHint.Text = string.IsNullOrEmpty(note) ? LM.Get("city_plan_ui_map_hint") : note.ColorString("#E9A85B");
+        _mapHint.Text = string.IsNullOrEmpty(note) ? LM.Get("city_plan_ui_map_hint") : note.ColorString("#D9934A");
         _x0 = x0;
         _y0 = y0;
         _w = width;
@@ -928,7 +928,7 @@ public static class CityPlanScreen
         {
             if (_city == null) return;
             Say(LM.Get(CityPlanEditing.Undo(_city) ? "city_plan_ui_undo_done" : "city_plan_ui_undo_none") + "  " +
-                LM.Get("city_plan_ui_works_no_undo").ColorString("#8FA0A8"));
+                LM.Get("city_plan_ui_works_no_undo").ColorString("#8D9690"));
             RefreshToolbar();
         }, _editable);
         Action(LM.Get("city_plan_ui_reset"), 192f, 106f, ClickReset, _editable && manual, armed);
@@ -1054,10 +1054,10 @@ public static class CityPlanScreen
     // 状态栏：刚返回的提示 > 指着的工具 > 改不了的原因 > 当前工具怎么用
     private static void UpdateStatus()
     {
-        string text = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds ? _message.ColorString("#F2EEE2")
+        string text = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds ? _message.ColorString("#E6E0D0")
             : !string.IsNullOrEmpty(HoverLine) ? HoverLine.ColorString("#C9D2C4")
-            : !_editable && !string.IsNullOrEmpty(_reason) ? _reason.ColorString("#E9A85B")
-            : ToolHint().ColorString("#8FA0A8");
+            : !_editable && !string.IsNullOrEmpty(_reason) ? _reason.ColorString("#D9934A")
+            : ToolHint().ColorString("#8D9690");
         _status.Text = text;
     }
 

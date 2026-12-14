@@ -11,7 +11,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 // 进度取原版加载队列(SmoothLoader)已走的步数/总步数；摆城建国时队列会一批批往后加，进度只进不退
 public class WorldMapLoadingScreen : MonoBehaviour
 {
-    private const string Gold = "#F3C34A";
+    private const string Gold = "#E8BC55";
     private static WorldMapLoadingScreen _instance;
     private Text _title, _subtitle, _description, _stage, _percent;
     private RectTransform _fill;

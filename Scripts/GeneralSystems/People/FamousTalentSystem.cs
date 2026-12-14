@@ -681,12 +681,12 @@ public static class FamousTalentSystem
 
     public static string RankHex(TalentRank rank) => rank switch
     {
-        TalentRank.Pillar => "#F3C34A",
-        TalentRank.Famous => "#7FD8EA",
-        _ => "#8FA0A8"
+        TalentRank.Pillar => "#E8BC55",
+        TalentRank.Famous => "#8FB8BC",
+        _ => "#8D9690"
     };
 
-    public static string KindHex(TalentKind kind) => kind == TalentKind.General ? "#E9A85B" : "#7FD8EA";
+    public static string KindHex(TalentKind kind) => kind == TalentKind.General ? "#D9934A" : "#8FB8BC";
 
     // 在世者现取官职(统领、统帅、官位都会变)，没取到用快照
     public static string PostText(TalentRecord record)

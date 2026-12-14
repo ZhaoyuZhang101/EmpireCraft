@@ -197,7 +197,7 @@ public static class GovernanceMap
         if (!string.IsNullOrEmpty(where))
             tooltip.addLineText(LM.Get("governance_reach"), where.Substring(where.IndexOf('·') + 1).Trim(), "#D8D2B8",
                 pPercent: false, pLocalize: false);
-        tooltip.addLineText(LM.Get("governance_yield"), $"{AdministrativeControlSystem.Yield(city):P0}", "#F3C34A",
+        tooltip.addLineText(LM.Get("governance_yield"), $"{AdministrativeControlSystem.Yield(city):P0}", "#E8BC55",
             pPercent: false, pLocalize: false);
     }
 }

@@ -119,10 +119,10 @@ public class IdeologyRowPatch : GamePatch
     {
         int total = counts.Values.Sum();
         if (!string.IsNullOrWhiteSpace(scope))
-            tooltip.addLineText("ideology_tooltip_scope", scope, "#8FA0A8");
+            tooltip.addLineText("ideology_tooltip_scope", scope, "#8D9690");
         if (total <= 0)
         {
-            tooltip.addLineText("ideology_tooltip_none", "-", "#8FA0A8");
+            tooltip.addLineText("ideology_tooltip_none", "-", "#8D9690");
             return;
         }
         foreach (KeyValuePair<PartyIdeology, int> pair in counts.Where(pair => pair.Value > 0)
@@ -235,7 +235,7 @@ public class IdeologyRowPatch : GamePatch
     private static string Hex(PartyIdeology ideology)
     {
         ColorAsset color = EmpireCraftNamePlateLibrary.GetIdeologyColorAsset(ideology);
-        return color == null ? "#7FD8EA" : "#" + ColorUtility.ToHtmlStringRGB(color.getColorBanner());
+        return color == null ? "#8FB8BC" : "#" + ColorUtility.ToHtmlStringRGB(color.getColorBanner());
     }
 
     #endregion

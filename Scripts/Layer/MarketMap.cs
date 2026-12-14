@@ -304,7 +304,7 @@ public static class MarketMap
         CommodityMarketSystem.Market market = CommodityMarketSystem.MarketOf(city.kingdom);
         if (market == null)
         {
-            tooltip.addLineText(LM.Get("diplomacy_market_pending"), LM.Get("diplomacy_market_pending_hint"), "#8FA0A8",
+            tooltip.addLineText(LM.Get("diplomacy_market_pending"), LM.Get("diplomacy_market_pending_hint"), "#8D9690",
                 pPercent: false, pLocalize: false);
         }
         else
@@ -315,17 +315,17 @@ public static class MarketMap
             {
                 float made = CommodityMarketSystem.CityMade(city, selected.id);
                 tooltip.addLineText(string.Format(LM.Get("market_layer_good_made"), DiplomacyLedger.GoodName(selected)),
-                    made > 0f ? made.ToString(made >= 10f ? "0" : "0.0") : LM.Get("market_layer_good_none"), made > 0f ? GoodHex[GoodBucket(made)] : "#8FA0A8",
+                    made > 0f ? made.ToString(made >= 10f ? "0" : "0.0") : LM.Get("market_layer_good_none"), made > 0f ? GoodHex[GoodBucket(made)] : "#8D9690",
                     pPercent: false, pLocalize: false);
                 market.price.TryGetValue(selected.id, out float price);
                 market.shortage.TryGetValue(selected.id, out float lacking);
-                tooltip.addLineText(LM.Get("diplomacy_goods_price"), (price > 0f ? price : selected.price).ToString("0.0"), "#F3C34A",
+                tooltip.addLineText(LM.Get("diplomacy_goods_price"), (price > 0f ? price : selected.price).ToString("0.0"), "#E8BC55",
                     pPercent: false, pLocalize: false);
                 tooltip.addLineText(LM.Get("diplomacy_goods_short"), Percent(lacking), lacking >= 0.5f ? "#E07A5F" : "#D8D2B8",
                     pPercent: false, pLocalize: false);
             }
             tooltip.addLineText(LM.Get("diplomacy_market_leader"),
-                LM.Get(market.great ? "diplomacy_market_great" : "diplomacy_market_minor"), market.great ? "#F3C34A" : "#D8D2B8",
+                LM.Get(market.great ? "diplomacy_market_great" : "diplomacy_market_minor"), market.great ? "#E8BC55" : "#D8D2B8",
                 pPercent: false, pLocalize: false);
             tooltip.addLineText(LM.Get("diplomacy_market_members"),
                 string.Format(LM.Get("diplomacy_chip_count"), market.members.Count), "#D8D2B8", pPercent: false, pLocalize: false);

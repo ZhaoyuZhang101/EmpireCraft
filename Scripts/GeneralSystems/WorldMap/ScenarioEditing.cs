@@ -1511,7 +1511,7 @@ public static class ScenarioEditing
         Changed();
         string problem = RelationProblem(a, b, kind);
         return string.Format(LM.Get("scenario_editor_relation_added"), RelationSentence(kind, a.Name, b.Name)) +
-               (problem == null ? "" : "  " + problem.ColorString("#E9A85B"));
+               (problem == null ? "" : "  " + problem.ColorString("#D9934A"));
     }
 
     public static string RelationText(WorldMapRelation relation)
@@ -1520,7 +1520,7 @@ public static class ScenarioEditing
         string text = RelationSentence(relation.kind, a?.Name ?? relation.a, b?.Name ?? relation.b);
         if (relation.kind == "war" && !string.IsNullOrEmpty(relation.goal)) text += "·" + GoalName(relation.goal);
         string problem = RelationProblem(a, b, relation.kind);
-        return problem == null ? text : text + "\n  " + problem.ColorString("#E9A85B");
+        return problem == null ? text : text + "\n  " + problem.ColorString("#D9934A");
     }
 
     #endregion

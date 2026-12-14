@@ -189,7 +189,7 @@ public class CultureInfoWindow : ShellWindow<CultureInfoWindow>
         if (features.Count == 0) return;
         card.Line(0f, card.H - 26f, card.W, "diet", LM.Get("culture_window_constitution_basis"), $"{features.Count(item => item.held)}/{features.Count}",
             features.All(item => item.held) ? ShellColors.Green : ShellColors.Text,
-            string.Join("\n", features.Select(item => item.name.ColorString(item.held ? "#65D66E" : "#D98C8C"))));
+            string.Join("\n", features.Select(item => item.name.ColorString(item.held ? "#7DB86A" : "#D98C8C"))));
     }
 
     private void DrawRealms(Pane card, CultureCensus.Entry entry)
@@ -342,7 +342,7 @@ public class CultureInfoWindow : ShellWindow<CultureInfoWindow>
                       $"{LM.Get("institution_contact_years")} {view.ContactYears}/{view.RequiredContactYears}");
         if (view.Node.politics.support_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_benefits"),
-                string.Join("、", view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#65D66E"));
+                string.Join("、", view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#7DB86A"));
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
                 string.Join("、", view.Node.politics.oppose_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#D98C8C"));

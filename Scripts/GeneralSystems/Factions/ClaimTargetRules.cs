@@ -35,7 +35,7 @@ public sealed class ClaimTargetOption
     public string Why = "";
     // 名单中间那一列(国力比、城数、人口、年岁、信众占比)与它的颜色
     public string Figure = "";
-    public string FigureHex = "#F2EEE2";
+    public string FigureHex = "#E6E0D0";
     // 朝廷自己挑时的分
     public float Score;
     // 还没落成的族谱人：有的规则按族谱判不准(如族谱记的城没了，落成时另找城，归哪国说不定)，先算过关、落成后照实体复核
@@ -151,7 +151,7 @@ public static class ClaimTargetRules
         public List<ClaimTargetOption> Builtin => _builtin ??= Claim.BuiltinCandidates() ?? new List<ClaimTargetOption>();
     }
 
-    private const string Green = "#65D66E", Gold = "#F3C34A", Red = "#FF6666";
+    private const string Green = "#7DB86A", Gold = "#E8BC55", Red = "#D0604C";
     private static Dictionary<string, List<Spec>> _specs;
     private static readonly HashSet<string> Reported = new();
 

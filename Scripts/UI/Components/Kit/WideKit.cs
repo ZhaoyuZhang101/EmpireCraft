@@ -41,8 +41,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   card.AddStepperRow(PageWidth, 1, "战争强制结束", "打满这么多年……", "10", "年", text => {...}, () => {...}, () => {...});
 public static class WideKit
 {
-    public const string Gold = "#F3C34A", Cyan = "#7FD8EA", Muted = "#8FA0A8", Green = "#65D66E",
-        Red = "#FF6666", Orange = "#E9A85B", Value = "#F2EEE2", Soft = "#C8C2B4";
+    public const string Gold = "#E8BC55", Cyan = "#8FB8BC", Muted = "#8D9690", Green = "#7DB86A",
+        Red = "#D0604C", Orange = "#D9934A", Value = "#E6E0D0", Soft = "#C8C2B4";
 
     private const float CardPadding = 12f;
 
