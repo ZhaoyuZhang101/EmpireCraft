@@ -25,11 +25,16 @@ public sealed class FlagSpec
     public int Virtue;          // 五德 0 木 1 火 2 土 3 金 4 水
     public int Shift;           // 与同文化别国撞了时往后错开的号
     public FlagSpec Canton;     // 傀儡、属地：左上角挂的宗主国旗(照英国属地旗)；没有为空
+    // 亲手改过的(旗帜与颜色窗口，只对古代本文化旗起效)：纹样种子、旗面三色(0xRRGGBB)；-1 = 照抽出来的
+    public long Charge = -1;
+    public int A = -1, B = -1, C = -1;
+
+    public bool Tuned => Charge >= 0 || A >= 0 || B >= 0 || C >= 0;
 
     public FlagSpec Copy() => (FlagSpec)MemberwiseClone();
 
     public string Key => Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift +
-                         (Canton == null ? "" : "|c:" + Canton.Key);
+                         (Tuned ? "|t:" + Charge + "," + A + "," + B + "," + C : "") + (Canton == null ? "" : "|c:" + Canton.Key);
 
     public long DesignSeed => ((Realm * 1000003L + Dynasty * 7919L) & 0x3FFFFFFFFFFFL) + Shift * 104729L;
 }
@@ -120,15 +125,46 @@ public static class FlagForge
             if (kind == 1) return FlagModern.Yaqi(s.Virtue, s.Name, new PyRandom(s.DesignSeed + 13).Random() < 0.4);
             if (kind == 2) return FlagModern.DragonFlag(s.Virtue, s.DesignSeed, true);
         }
-        return FlagAncient.Render(FlagAncient.Make(s.Civ, s.DesignSeed, s.Name));
+        return FlagAncient.Render(DesignOf(s));
     }
+
+    // 古代本文化旗的设计：先照种子抽，亲手改过的几项再盖上去
+    private static FlagAncient.Design DesignOf(FlagSpec s)
+    {
+        FlagAncient.Design d = FlagAncient.Make(s.Civ, s.DesignSeed, s.Name);
+        if (s.Charge >= 0) d.ChargeSeed = s.Charge;
+        if (s.A >= 0) d.A = s.A;
+        if (s.B >= 0) d.B = s.B;
+        if (s.C >= 0) d.Cc = s.C;
+        return d;
+    }
+
+    // 这面旗能改什么(旗帜与颜色窗口)：0 只能整面换一式(近代旗、华夏新式国旗)，1 古代本文化旗(另可换纹样、旗面三色)，
+    // 2 按五德定色的(五德牙旗、三辰旗、龙旗)
+    public static int EditKind(FlagSpec s)
+    {
+        if (s == null || !Supports(s.Civ) || s.Stage == FlagStage.Modern) return 0;
+        if (s.Stage == FlagStage.Transition && s.Civ == "华夏") return new PyRandom(s.DesignSeed + 5).Random() < 0.62 ? 2 : 0;
+        return s.Civ == "华夏" && HuaxiaAncientKind(s) != 0 ? 2 : 1;
+    }
+
+    // 古代本文化旗眼下的旗面三色(底、辅、点缀)；别的种类给 null
+    public static int[] DesignColours(FlagSpec s)
+    {
+        if (EditKind(s) != 1) return null;
+        FlagAncient.Design d = DesignOf(s);
+        return new[] { d.A, d.B, d.Cc };
+    }
+
+    // 本文化的旗色池(旗帜与颜色窗口里旗面三色从这里挑)
+    public static int[] Palette(string civ) => Supports(civ) ? FlagAncient.Cultures[civ].Colours : new int[0];
 
     // 古代本文化旗的签名(构图、主纹、底色、辅色)：同文化两国撞了三项以上就错开；别的种类不查
     public static string[] Signature(FlagSpec s)
     {
         if (!Supports(s.Civ) || s.Stage != FlagStage.Ancient) return null;
         if (s.Civ == "华夏" && HuaxiaAncientKind(s) != 0) return new[] { "yaqi" + s.Virtue + HuaxiaAncientKind(s), s.Name, "", "" };
-        FlagAncient.Design d = FlagAncient.Make(s.Civ, s.DesignSeed, s.Name);
+        FlagAncient.Design d = DesignOf(s);
         bool keep = FlagArt.BadgeMode;
         FlagArt.BadgeMode = true;   // 只为得出签名：不成图
         try

@@ -23,7 +23,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // (用户："能帮我把这一套逻辑用在模组吗"，选"游戏里实时生成""按新旗重排一枚圆徽")：规则见 Scripts/GeneralSystems/Flags，
 // 同文化各国各不相同；换王朝(古代整面重抽、华夏五德相生)、进入工业时代(华夏三辰旗、龙旗)、改近代政体、换执政理念，旗都跟着变。
 // 别的文化照旧挂上面的静态旗。
-public static class KingdomFlagSystem
+public static partial class KingdomFlagSystem
 {
     private const string Folder = "ui/flags/";
     private const string SenateIcon = "ui/banners/aosong_senate";
@@ -110,6 +110,7 @@ public static class KingdomFlagSystem
         FlagSpec spec = new()
         {
             Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = GlyphName(realm), Virtue = state.virtue, Shift = state.shift,
+            Charge = state.charge, A = state.colorA, B = state.colorB, C = state.colorC,
         };
         if (ModernStability.IsModern(kingdom))
         {
@@ -218,12 +219,15 @@ public static class KingdomFlagSystem
     }
 
     // 法理图层铭牌：挂持有这个法理之国的圆徽，没人持有挂占着首府的国；原始部落、无主之地照原版
-    public static Sprite TitleBadge(KingdomTitle title)
+    public static Sprite TitleBadge(KingdomTitle title) => TitleHolder(title) is Kingdom holder ? RecentBadge(holder) : null;
+
+    // 法理挂谁的旗：持有这个法理之国，没人持有是占着首府的国
+    public static Kingdom TitleHolder(KingdomTitle title)
     {
         Kingdom holder = title?.main_kingdom;
         if (holder?.data == null || holder.isRekt()) holder = TitleHolders.OwnerRealm(title);
         if (holder?.data == null || holder.isRekt()) holder = title?.title_capital?.kingdom;
-        return holder?.data == null || holder.isRekt() ? null : RecentBadge(holder);
+        return holder?.data == null || holder.isRekt() ? null : holder;
     }
 
     // 列表行里的小圆徽(十来格高)：92 格的圆徽直接缩这么小，最近邻会掉格成锯齿，生成时另合一张一半大的(2×2 并一格)平滑显示
@@ -282,6 +286,7 @@ public static class KingdomFlagSystem
         {
             at = now, reason = reason, civ = spec.Civ, stage = (int)spec.Stage, realm = spec.Realm, dynasty = spec.Dynasty, name = spec.Name,
             ideology = spec.Ideology, virtue = spec.Virtue, shift = spec.Shift,
+            charge = spec.Charge, colorA = spec.A, colorB = spec.B, colorC = spec.C,
         });
         if (state.history.Count > FlagHistoryCap) state.history.RemoveAt(1);   // 头一面(立国)留着
     }
@@ -290,6 +295,7 @@ public static class KingdomFlagSystem
     private static bool Same(Data.FlagEntry e, FlagSpec s)
     {
         if (e.civ != s.Civ || e.stage != (int)s.Stage || e.shift != s.Shift) return false;
+        if (e.charge != s.Charge || e.colorA != s.A || e.colorB != s.B || e.colorC != s.C) return false;
         if (s.Stage == FlagStage.Modern) return e.ideology == s.Ideology;
         return e.dynasty == s.Dynasty && e.virtue == s.Virtue && (s.Civ != "华夏" || e.name == s.Name);
     }
@@ -299,7 +305,7 @@ public static class KingdomFlagSystem
     private static FlagSpec SpecFrom(Data.FlagEntry e) => new()
     {
         Civ = e.civ, Stage = (FlagStage)e.stage, Realm = e.realm, Dynasty = e.dynasty, Name = e.name ?? "", Ideology = e.ideology ?? "中间派",
-        Virtue = e.virtue, Shift = e.shift,
+        Virtue = e.virtue, Shift = e.shift, Charge = e.charge, A = e.colorA, B = e.colorB, C = e.colorC,
     };
 
     // 共用的即位入口在宗族更新后调用，沿革按实际改朝年份记。

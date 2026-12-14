@@ -87,29 +87,15 @@ namespace EmpireCraft.Scripts.UI.Windows
             Refresh();
         }
 
-        // 法理颜色与旗帜：原版色板任选一色、原版旗帜库切换底纹和纹章，法理图层和铭牌随之变化
+        // 法理颜色：原版色板任选一色，法理图层和铭牌随之变化。法理自己没有旗，铭牌上挂的是持有之国的圆徽，
+        // 窗口左边照样挂那面旗看个样子(改旗到那一国的旗帜与颜色里改)
         internal static void OpenColors(KingdomTitle target)
         {
             if (target == null || target.isRekt() || target.data == null) return;
-            BannerAsset Banners()
-            {
-                ActorAsset asset = target.getActorAsset();
-                return asset == null ? null : AssetManager.kingdom_banners_library.get(asset.banner_id);
-            }
             MetaColorWindow.Open("kingdom_title_color", () => AssetManager.kingdom_colors_library,
                 () => target.data.color_id,
                 index => target.updateColor(AssetManager.kingdom_colors_library.list[index]),
-                new MetaColorWindow.BannerSpec
-                {
-                    background = target.getElementBackground,
-                    icon = target.getElementIcon,
-                    background_get = () => target.data.banner_background_id,
-                    background_set = value => target.data.banner_background_id = value,
-                    background_count = () => Banners()?.backgrounds.Count ?? 0,
-                    icon_get = () => target.data.banner_icon_id,
-                    icon_set = value => target.data.banner_icon_id = value,
-                    icon_count = () => Banners()?.icons.Count ?? 0
-                });
+                () => KingdomFlagSystem.TitleHolder(target));
         }
 
         // ───────── 左栏 ─────────
