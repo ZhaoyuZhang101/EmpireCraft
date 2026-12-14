@@ -27,6 +27,9 @@ public sealed class ScenarioEventSave
     public Dictionary<string, long> people_identity = new();
     public double started = -1d;
     public double last_check = -1d;
+    // 这一年的事件查到第几条(-1 为查完了)、按开局满几年查的：分到多帧做(见 Step)，存档时可能正做到一半
+    public int sweep = -1;
+    public int sweep_years;
     public int era_year;
     public List<int> fired = new();
     // 开局不任官、等事件起事的人(famous 的 post 写 none，见 Reserved)：单位编号(有实体的)与族谱身份
@@ -132,6 +135,7 @@ public static class ScenarioEventSystem
 
     public static void ResetWorldState()
     {
+        Sweep.Cancel();
         _namesRepaired = false;
         _identitiesBackfilled = false;
         _state = null;
@@ -314,17 +318,38 @@ public static class ScenarioEventSystem
         }
         WatchRebelLeaders();
         double now = World.world.getCurWorldTime();
-        if (_state.last_check >= 0d && now >= _state.last_check && Date.getYearsSince(_state.last_check) < 1) return;
-        _state.last_check = now;
-        NotePeaks();
-        if (!_namesRepaired)
+        if (_state.last_check < 0d || now < _state.last_check || Date.getYearsSince(_state.last_check) >= 1)
         {
-            _namesRepaired = true;
-            RepairProclaimedNames();
+            // 倍速太快、上一年的还没查完：先补完
+            Sweep.Drain();
+            _state.last_check = now;
+            NotePeaks();
+            if (!_namesRepaired)
+            {
+                _namesRepaired = true;
+                RepairProclaimedNames();
+            }
+            _state.sweep_years = YearsSinceStart();
+            _state.sweep = 0;
         }
-        int years = _state.started < 0d ? 0 : Math.Max(0, Date.getYearsSince(_state.started));
-        for (int i = 0; i < _state.events.Count; i++)
+        if (_state.sweep < 0) return;
+        // 没在推进：新的一年，或读档时上一年正做到一半，接着做
+        if (Sweep.Running) Sweep.Pump();
+        else Sweep.Start(null, Step);
+    }
+
+    // 一年的事件分到多帧(2026-12-15 明清鼎革：迁都、圈地、南下几件撞在同一帧，一顿一秒多)：按原来的次序逐条查，
+    // 触发了一件就算一步，这一帧的预算用完了下一帧接着查。一件事里的几条结果仍在同一帧做完，不留半截(都城献了、朝廷还没迁)
+    private static readonly YearlySlices Sweep = new("剧情事件", selfPumped: true);
+
+    // 往下查，直到触发一件；返回还有没有。查完了最后号召归附
+    private static bool Step()
+    {
+        if (_state == null || _state.sweep < 0) return false;
+        int years = _state.sweep_years;
+        while (_state.sweep < _state.events.Count)
         {
+            int i = _state.sweep++;
             WorldMapEvent item = _state.events[i];
             if (item == null || years < item.after) continue;
             bool fired = _state.fired.Contains(i);
@@ -352,15 +377,18 @@ public static class ScenarioEventSystem
             {
                 LogService.LogWarning($"[EmpireCraft][剧情事件] {item.name} 出错: {exception.Message}");
             }
+            return true;
         }
+        _state.sweep = -1;
         try
         {
-            Rally();
+            using (FrameProfiler.Measure("剧情事件·号召归附")) Rally();
         }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][剧情事件] 号召归附出错: {exception.Message}");
         }
+        return false;
     }
 
     #region 对上
@@ -489,7 +517,8 @@ public static class ScenarioEventSystem
             WorldMapEventStep step = steps[index];
             Kingdom a = Realm(step.a);
             first ??= a;
-            string failed = Apply(step, a);
+            string failed;
+            using (FrameProfiler.Measure("剧情事件·" + step.kind)) failed = Apply(step, a);
             if (failed == null) done.Add(step.kind);
             else if (failed != ScenarioPlotRules.AlreadyAtWar)
             {

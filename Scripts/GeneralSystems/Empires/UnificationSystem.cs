@@ -136,6 +136,13 @@ public static class UnificationSystem
         NoHeroLogged.Clear();
         GraceEndLogged.Clear();
         ContestLogged.Clear();
+        YearSlices.Cancel();
+        MonthSlices.Cancel();
+        MonthQueue.Clear();
+        _monthBegun = false;
+        Adjacency.Clear();
+        _adjacencyFrame = -1;
+        _adjacencyAt = -1d;
     }
 
     #region 查询
@@ -761,7 +768,8 @@ public static class UnificationSystem
     private static bool Belongs(Kingdom sovereign, Realm realm) => Alive(sovereign) && realm.members.Contains(sovereign);
 
     // 两家接壤：法理相连且走得通(邻城地块相接、或只隔着无人区，两边军队走得到一起，见 WarReach.WalkableNeighbours)，或隔海相望(见 StraitReach)。
-    // 各家的接壤表每帧建一次(以前每问一次就把全世界的城扫一遍，统一者对每个对手各问一次)。
+    // 各家的接壤表一轮结算建一次(以前每问一次就把全世界的城扫一遍，统一者对每个对手各问一次)：月结一家一段分到多帧(见 MonthStep)，
+    // 半个月内的照用，不逐帧重建；各处都先核对两家还在不在，半个月里易手的几座城下个月就认得。
     // 2026-11-07 群友"然后还是老问题，帝国不会主动出击统一天下"：以前只认原版邻城(地块真正相接)。10-29 起连片的山脉沙漠划成无人区、
     // 不归任何城，隔着它的两座城不再是原版邻城(三国剧本 90 年存档：法理相邻却不接壤的城 429 对)；11-04 开战闸与 AI 挑目标已改成
     // "法理相连且走得通才算邻国"(见 WarReach)，这里漏了——隔着无人区的天下各家：问鼎时算"够不着别家"、统一者不对它们宣战、
@@ -769,12 +777,17 @@ public static class UnificationSystem
     // 真接壤却走不通的(隔着过不去的高山)同样不算，同 11-04 的定案；没开无人区时与原版邻城一样
     private static readonly Dictionary<Kingdom, HashSet<Kingdom>> Adjacency = new();
     private static int _adjacencyFrame = -1;
+    private static double _adjacencyAt = -1d;
+    private const double AdjacencyKeep = 2.5d;
 
     private static bool Borders(Kingdom sovereign, Kingdom rival)
     {
-        if (_adjacencyFrame != UnityEngine.Time.frameCount)
+        double now = World.world.getCurWorldTime();
+        if (_adjacencyFrame != UnityEngine.Time.frameCount && (_adjacencyAt < 0d || now < _adjacencyAt || now - _adjacencyAt >= AdjacencyKeep))
         {
+            using var measure = FrameProfiler.Measure("天下大势·接壤表");
             _adjacencyFrame = UnityEngine.Time.frameCount;
+            _adjacencyAt = now;
             Adjacency.Clear();
             foreach (City city in World.world.cities.list)
             {
@@ -817,15 +830,22 @@ public static class UnificationSystem
             if (_lastYear < 0d || now < _lastYear || Date.getYearsSince(_lastYear) >= 1)
             {
                 _lastYear = now;
-                // 先把城记的核心按法理对齐，天下才认得全(见 EmpireCoreManager.ReconcileCityCores)
-                using (FrameProfiler.Measure("天下大势·法理对齐")) EmpireCoreManager.ReconcileCityCores();
-                Yearly();
+                MonthSlices.Drain();
+                YearSlices.Start(() => _yearStep = 0, YearStep);
+                if (YearSlices.Running) return;
+            }
+            // 年结没做完，月结等着(照旧先年后月：月结要看年结排出的对手)
+            if (YearSlices.Running)
+            {
+                YearSlices.Pump();
+                return;
             }
             if (_lastMonth < 0d || now < _lastMonth || Date.getMonthsSince(_lastMonth) >= 1)
             {
                 _lastMonth = now;
-                Monthly();
+                MonthSlices.Start(() => _monthBegun = false, MonthStep);
             }
+            else if (MonthSlices.Running) MonthSlices.Pump();
         }
         catch (Exception exception)
         {
@@ -833,18 +853,42 @@ public static class UnificationSystem
         }
     }
 
+    // 年结、月结分到多帧(2026-12-15 明清鼎革，这一项一顿一秒上下)：会开战、归附、并国，由 Tick 自己推进(见 YearlySlices)
+    private static readonly YearlySlices YearSlices = new("天下大势·年结", selfPumped: true);
+    private static readonly YearlySlices MonthSlices = new("天下大势·月结", selfPumped: true);
+    private static int _yearStep;
+
+    // 年结一步一帧。清点天下到统一结算那一步不拆：对手表清了又重排，拆开的话中间几帧统一者一个对手都没有
+    private static bool YearStep()
+    {
+        switch (_yearStep++)
+        {
+            case 0:
+                // 先把城记的核心按法理对齐，天下才认得全(见 EmpireCoreManager.ReconcileCityCores)
+                using (FrameProfiler.Measure("天下大势·法理对齐")) EmpireCoreManager.ReconcileCityCores();
+                return true;
+            case 1:
+                // 天下自动并分(按文化配置的天下标识，见 TianxiaSystem.AutoArrange)
+                using (FrameProfiler.Measure("天下大势·自动并分")) TianxiaSystem.AutoArrange();
+                return true;
+            case 2:
+                Yearly();
+                return true;
+            default:
+                // 称帝、开战卡在哪一关(诊断，只记日志，自己再分帧)
+                FormationDiagnostics.Yearly();
+                return false;
+        }
+    }
+
     private static void Yearly()
     {
-        // 称帝、开战卡在哪一关(诊断，只记日志)；各步分开计时(性能日志里"天下大势"每年那一下峰值一秒多)
-        using (FrameProfiler.Measure("天下大势·称帝诊断")) FormationDiagnostics.Yearly();
         CarryOver();
         // 去年的对手表留一份：今年一时算不进天下的统一者照旧按它打(见末尾)
         var lastRivals = new Dictionary<long, List<Kingdom>>(Rivals);
         Rivals.Clear();
         Pacifying.Clear();
         double now = World.world.getCurWorldTime();
-        // 天下自动并分(按文化配置的天下标识，见 TianxiaSystem.AutoArrange)
-        using (FrameProfiler.Measure("天下大势·自动并分")) TianxiaSystem.AutoArrange();
         List<Realm> realms;
         using (FrameProfiler.Measure("天下大势·清点")) realms = Survey();
         RememberUncored(realms);
@@ -1350,17 +1394,63 @@ public static class UnificationSystem
         }
     }
 
-    private static void Monthly()
+    // 月结还没做的几段：一家统一者一段，一个等着收拾残局的天下一段
+    private static readonly Queue<Action> MonthQueue = new();
+    private static bool _monthBegun;
+
+    private static bool MonthStep()
+    {
+        if (!_monthBegun)
+        {
+            _monthBegun = true;
+            MonthQueue.Clear();
+            using (FrameProfiler.Measure("天下大势·月初清理")) MonthBegin();
+        }
+        else if (MonthQueue.Count > 0)
+        {
+            Action next = MonthQueue.Dequeue();
+            try
+            {
+                next();
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][天下大势] 月结失败: {exception.Message}");
+            }
+        }
+        if (MonthQueue.Count > 0) return true;
+        _monthBegun = false;
+        return false;
+    }
+
+    private static void MonthBegin()
     {
         CarryOver();
         FrontCollapse.Prune();
         // 游牧雄主还在不在位(见文件头游牧难一统)
         WatchHeroes();
-        foreach (Kingdom unifier in World.world.kingdoms.list.Where(kingdom => Alive(kingdom) &&
-                     kingdom.GetOrCreate().unify_since >= 0d && Sovereign(kingdom) == kingdom).ToList())
-        {
-            if (HeroLost(unifier)) continue;
-            // 正规军打垮、又丢了都城或三分之一的城：兵败如山倒(见 FrontCollapse)
+        foreach (Kingdom unifier in World.world.kingdoms.list.Where(Campaigning).ToList())
+            MonthQueue.Enqueue(() => MonthUnifier(unifier));
+        // 动荡期有统一倾向的共主按月收拾残局(用户 2026-11-07 选 C「动荡期按月挑」，见 PacifyMonthly)：天下按年度结算记下的那一片
+        foreach (Realm realm in Pacifying.Values.ToList())
+            MonthQueue.Enqueue(() =>
+            {
+                using var measure = FrameProfiler.Measure("天下大势·月度收拾残局");
+                Kingdom holder = TianxiaSystem.Holder(realm.lead);
+                Empire empire = Pacifier(realm, holder);
+                if (empire != null && PacifyMonthly(holder, realm.lead)) PacifyOne(realm, holder, empire, monthly: true);
+            });
+    }
+
+    private static bool Campaigning(Kingdom kingdom) =>
+        Alive(kingdom) && kingdom.GetOrCreate().unify_since >= 0d && Sovereign(kingdom) == kingdom;
+
+    private static void MonthUnifier(Kingdom unifier)
+    {
+        // 排着队的几帧里可能已经亡了、中辍了
+        if (!Campaigning(unifier) || HeroLost(unifier)) return;
+        // 正规军打垮、又丢了都城或三分之一的城：兵败如山倒(见 FrontCollapse)
+        using (FrameProfiler.Measure("天下大势·兵败核对"))
             foreach (War war in unifier.getWars().ToList())
             {
                 if (war?.data == null || war.hasEnded() || !IsUnificationWar(war)) continue;
@@ -1369,15 +1459,7 @@ public static class UnificationSystem
                 if (!Alive(foe) || foe == unifier) continue;
                 FrontCollapse.Check(unifier, foe, war);
             }
-            Declare(unifier);
-        }
-        // 动荡期有统一倾向的共主按月收拾残局(用户 2026-11-07 选 C「动荡期按月挑」，见 PacifyMonthly)：天下按年度结算记下的那一片
-        foreach (Realm realm in Pacifying.Values.ToList())
-        {
-            Kingdom holder = TianxiaSystem.Holder(realm.lead);
-            Empire empire = Pacifier(realm, holder);
-            if (empire != null && PacifyMonthly(holder, realm.lead)) PacifyOne(realm, holder, empire, monthly: true);
-        }
+        using (FrameProfiler.Measure("天下大势·统一开战")) Declare(unifier);
     }
 
     // 开战：手上的统一战争不到两场(有统一倾向的随占地加场，见 MaxWarsOf)、养得起兵，就挑接壤(或隔海相望)的一家开战(目标吞并)，

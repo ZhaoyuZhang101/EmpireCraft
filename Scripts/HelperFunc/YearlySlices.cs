@@ -11,7 +11,8 @@ namespace EmpireCraft.Scripts.HelperFunc;
 //   · 预算按欠账加码，不看帧时长、倍速：开轮后过了半年还没做完，每帧逐步多给，到一年时给到 5 倍；
 //   · 每段(step)只做一小块，返回"还有没有"；推进途中各国各城可能灭亡易主，各段自己做存活判断；
 //   · 换了世界(读档时各系统的 ResetWorldState 也会 Cancel)就作废没做完的；
-//   · 独立核心(EC_SERVER)照旧到期一次做完。
+//   · 独立核心(EC_SERVER)照旧到期一次做完；
+//   · selfPumped：由所属系统自己每帧调 Pump，PumpAll 不管。PumpAll 在原版逐城更新的途中跑，会建国、亡国、整国易主的活不能放在那里做。
 public sealed class YearlySlices
 {
     // 所有分帧年度扫描每帧共用的预算(毫秒)
@@ -26,10 +27,10 @@ public sealed class YearlySlices
     private object _world;
     private double _startedAt;
 
-    public YearlySlices(string label)
+    public YearlySlices(string label, bool selfPumped = false)
     {
         _label = label;
-        All.Add(this);
+        if (!selfPumped) All.Add(this);
     }
 
     public bool Running => _step != null;

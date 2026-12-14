@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using NeoModLoader.services;
 
@@ -15,38 +16,66 @@ public static class FormationDiagnostics
 {
     private const float QuietYears = 20f;
 
+    // 只写日志，却是天下大势年结里最重的一步(挑开战对象要逐国量走不走得到)：一个文化、一家宣战门槛各算一段，分到多帧
+    private static readonly YearlySlices Slices = new("天下大势·称帝诊断");
+    private static readonly Queue<Action> Left = new();
+
     public static void Yearly()
     {
         if (World.world?.kingdoms == null || ModClass.EMPIRE_MANAGER == null) return;
+        Slices.Start(Prepare, Step);
+    }
+
+    private static bool Independent(Kingdom kingdom) =>
+        kingdom?.data != null && !kingdom.isRekt() && kingdom.HasRulerPerson() && !kingdom.IsEmpire() && !kingdom.IsInEmpire();
+
+    private static void Prepare()
+    {
+        Left.Clear();
+        foreach (var group in World.world.kingdoms.list.Where(Independent).GroupBy(kingdom => CultureService.GetRealmCulture(kingdom))
+                     .Where(group => CultureService.IsValidCulture(group.Key)))
+        {
+            string culture = group.Key;
+            List<Kingdom> kingdoms = group.ToList();
+            Left.Enqueue(() => Report(culture, kingdoms));
+        }
+    }
+
+    private static bool Step()
+    {
+        if (Left.Count == 0) return false;
+        Action next = Left.Dequeue();
         try
         {
-            var groups = World.world.kingdoms.list
-                .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.HasRulerPerson() && !kingdom.IsEmpire() &&
-                                  !kingdom.IsInEmpire())
-                .GroupBy(kingdom => CultureService.GetRealmCulture(kingdom))
-                .Where(group => CultureService.IsValidCulture(group.Key));
-            foreach (var group in groups)
-            {
-                string culture = group.Key;
-                List<Kingdom> ranked = group.OrderByDescending(EmpireFormationService.GetBlocPower).ToList();
-                float noEmpire = EmpireFormationService.GetYearsWithoutEmpire(culture);
-                if (noEmpire >= QuietYears && !HasEmpire(culture))
-                {
-                    Kingdom best = ranked[0];
-                    LogService.LogInfo($"[EmpireCraft][称帝诊断] {culture} 无帝国 {noEmpire:0} 年，最强 {best.GetKingdomName()}" +
-                                       $"(城{best.cities?.Count ?? 0} 人口{EmpireFormationService.Population(best)} 国库{best.GetMoney()})：" +
-                                       EmpireFormationService.Diagnose(best));
-                }
-                if (ranked.Any(kingdom => kingdom.hasEnemies() || YearsSinceWar(kingdom) < QuietYears)) continue;
-                foreach (Kingdom kingdom in ranked.Take(2))
-                    LogService.LogInfo($"[EmpireCraft][开战诊断] {culture} {kingdom.GetKingdomName()} {YearsSinceWar(kingdom):0} 年没打仗：" +
-                                       WarGate(kingdom));
-            }
+            next();
         }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][称帝诊断] 失败: {exception.Message}");
         }
+        return Left.Count > 0;
+    }
+
+    private static void Report(string culture, List<Kingdom> kingdoms)
+    {
+        List<Kingdom> ranked = kingdoms.Where(Independent).OrderByDescending(EmpireFormationService.GetBlocPower).ToList();
+        if (ranked.Count == 0) return;
+        float noEmpire = EmpireFormationService.GetYearsWithoutEmpire(culture);
+        if (noEmpire >= QuietYears && !HasEmpire(culture))
+        {
+            Kingdom best = ranked[0];
+            LogService.LogInfo($"[EmpireCraft][称帝诊断] {culture} 无帝国 {noEmpire:0} 年，最强 {best.GetKingdomName()}" +
+                               $"(城{best.cities?.Count ?? 0} 人口{EmpireFormationService.Population(best)} 国库{best.GetMoney()})：" +
+                               EmpireFormationService.Diagnose(best));
+        }
+        if (ranked.Any(kingdom => kingdom.hasEnemies() || YearsSinceWar(kingdom) < QuietYears)) return;
+        foreach (Kingdom kingdom in ranked.Take(2))
+            Left.Enqueue(() =>
+            {
+                if (!Independent(kingdom)) return;
+                LogService.LogInfo($"[EmpireCraft][开战诊断] {culture} {kingdom.GetKingdomName()} {YearsSinceWar(kingdom):0} 年没打仗：" +
+                                   WarGate(kingdom));
+            });
     }
 
     private static bool HasEmpire(string culture) => ModClass.EMPIRE_MANAGER.Any(empire =>
