@@ -9,7 +9,7 @@ namespace EmpireCraft.Scripts.UI.Shell;
 
 // 全屏界面(城池全图 CityPlanScreen、法理台 DeJureDeskScreen)共用的搭法：自建一块盖在原版界面之上的画布，
 // 按 1600×900 参考、只照高度缩放；深色底板铺满接住射线，点不到地图、放不了神力。
-// 这块画布盖在原版提示框上面，用不了悬停框，说明写到底部状态栏(见 Tap、HoverText)
+// 这块画布盖在原版提示框上面，用不了悬停框，说明写到底部状态栏(见 Tap、HoverLine)
 public static class FullScreen
 {
     public const float RefWidth = 1600f, RefHeight = 900f;
@@ -22,7 +22,7 @@ public static class FullScreen
     public static bool IsOpen => _open != null;
 
     // 指着的那一格的说明
-    public static string HoverText { get; private set; }
+    public static string HoverLine { get; private set; }
 
     public static GameObject Create<THost>(string name) where THost : MonoBehaviour
     {
@@ -40,7 +40,7 @@ public static class FullScreen
         RectTransform backdrop = Child("Backdrop", root.transform);
         Place(backdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         Fill(backdrop, Backdrop, true);
-        HoverText = null;
+        HoverLine = null;
         return _open = root;
     }
 
@@ -111,8 +111,8 @@ public static class FullScreen
 
     internal static void Hover(string text, bool on)
     {
-        if (on) HoverText = text;
-        else if (HoverText == text) HoverText = null;
+        if (on) HoverLine = text;
+        else if (HoverLine == text) HoverLine = null;
     }
 }
 

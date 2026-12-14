@@ -1055,7 +1055,7 @@ public static class CityPlanScreen
     private static void UpdateStatus()
     {
         string text = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds ? _message.ColorString("#F2EEE2")
-            : !string.IsNullOrEmpty(HoverText) ? HoverText.ColorString("#C9D2C4")
+            : !string.IsNullOrEmpty(HoverLine) ? HoverLine.ColorString("#C9D2C4")
             : !_editable && !string.IsNullOrEmpty(_reason) ? _reason.ColorString("#E9A85B")
             : ToolHint().ColorString("#8FA0A8");
         _status.Text = text;

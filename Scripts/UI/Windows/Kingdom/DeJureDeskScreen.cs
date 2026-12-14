@@ -478,7 +478,7 @@ public static class DeJureDeskScreen
     private static void UpdateStatus()
     {
         bool fresh = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds;
-        string text = fresh ? _message.ColorString("#F2EEE2") : !string.IsNullOrEmpty(HoverText) ? HoverText.ColorString("#C9D2C4")
+        string text = fresh ? _message.ColorString("#F2EEE2") : !string.IsNullOrEmpty(HoverLine) ? HoverLine.ColorString("#C9D2C4")
             : (ToolHint(_tool) + T("hint_view")).ColorString("#8FA0A8");
         if (_status.Text != text) _status.Text = text;
     }
