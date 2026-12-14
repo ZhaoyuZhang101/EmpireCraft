@@ -444,6 +444,8 @@ public static class WorldMapWilderness
         _neutral = null;
         _frontierPending = false;
         _frontierYear = int.MinValue;
+        _frontierSet = null;
+        _frontierSetOf = null;
         _kept = null;
         _ownWild = false;
         _cityClaims = null;
@@ -1000,7 +1002,26 @@ public static class WorldMapWilderness
         LogService.LogInfo($"[EmpireCraft][世界地图] 化外之地：{_state.frontier.Count} 块里 {count} 块设成中立无人区");
     }
 
-    // 每年看一次：挨着化外之地的城，它的国家进了近代没有
+    // 还没放开的化外之地(没划进无人区的零碎地块也算)：城不往里扩(见 CityExpansionPatch.CanAddZone)
+    private static HashSet<int> _frontierSet;
+    private static List<int> _frontierSetOf;
+
+    internal static bool IsFrontier(TileZone zone)
+    {
+        List<int> list = _state?.frontier;
+        if (list == null || zone == null) return false;
+        if (!ReferenceEquals(list, _frontierSetOf))
+        {
+            _frontierSet = new HashSet<int>(list);
+            _frontierSetOf = list;
+        }
+        return _frontierSet.Contains(zone.id);
+    }
+
+    // 每年看一次：进了近代的国家，从它挨着化外之地的城往里 FrontierReach 块以内的放开；城往里扩了、建了新城，来年接着往里放。
+    // 没进近代的国家挨着的照旧不放
+    private const int FrontierReach = 10;
+
     internal static void TickFrontier()
     {
         if (_state?.frontier == null || _frontierPending || World.world == null) return;
@@ -1017,27 +1038,43 @@ public static class WorldMapWilderness
         if (!any) return;
         List<TileZone> all = World.world.zone_calculator?.zones;
         if (all == null) return;
-        var byId = new Dictionary<int, TileZone>();
+        var left = new Dictionary<int, TileZone>();
+        var wanted = new HashSet<int>(_state.frontier);
         foreach (TileZone zone in all)
-            if (zone != null) byId[zone.id] = zone;
+            if (zone != null && wanted.Contains(zone.id)) left[zone.id] = zone;
+        // 从挨着近代国家的城的地块起，一圈圈往里
+        var depth = new Dictionary<int, int>();
+        var queue = new Queue<TileZone>();
         Kingdom opener = null;
-        foreach (int id in _state.frontier)
-        {
-            if (!byId.TryGetValue(id, out TileZone zone) || zone.neighbours_all == null) continue;
-            foreach (TileZone next in zone.neighbours_all)
+        foreach (TileZone zone in left.Values)
+            foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
             {
                 Kingdom owner = next?.city?.kingdom;
                 if (owner == null || owner.isRekt() || !ModernStability.IsModern(owner)) continue;
-                opener = owner;
+                depth[zone.id] = 1;
+                queue.Enqueue(zone);
+                opener ??= owner;
                 break;
             }
-            if (opener != null) break;
+        if (queue.Count == 0) return;
+        while (queue.Count > 0)
+        {
+            TileZone zone = queue.Dequeue();
+            int at = depth[zone.id];
+            if (at >= FrontierReach) continue;
+            foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
+            {
+                if (next == null || depth.ContainsKey(next.id) || !left.ContainsKey(next.id)) continue;
+                depth[next.id] = at + 1;
+                queue.Enqueue(next);
+            }
         }
-        if (opener == null) return;
-        int count = WildernessSystem.SetNeutralZones(_state.frontier, false);
-        _state.frontier = null;
+        var opened = depth.Keys.ToList();
+        var kept = _state.frontier.Where(id => !depth.ContainsKey(id)).ToList();
+        int count = WildernessSystem.SetNeutralZones(opened, false);
+        _state.frontier = kept.Count > 0 ? kept : null;
         WildernessSystem.RequestReattach();
-        LogService.LogInfo($"[EmpireCraft][世界地图] {opener.data.name} 进了近代，化外之地 {count} 块放开");
+        LogService.LogInfo($"[EmpireCraft][世界地图] {opener.data.name} 等进了近代，挨着的化外之地放开 {opened.Count} 块(其中中立无人区 {count} 块)，还剩 {kept.Count} 块");
     }
 
     // 刷了永久中立的：盖到的那几片设为永久中立区(头一回划区挂法理时，这时各片已划好)，设过就清掉

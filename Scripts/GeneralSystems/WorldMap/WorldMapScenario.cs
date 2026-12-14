@@ -1634,14 +1634,34 @@ public static class WorldMapScenario
     // 补的城按走得到的最近剧本城算成落在满洲，整片并给了金、清。现在不补城、铺满时谁都不领、无人区不挂州府锚点，进世界设成中立无人区，
     // 挨着的国家进了近代才放开(见 WorldMapWilderness.SetFrontier)。全图分给剧本国的时代(近代以后)照旧分完
     private static readonly HashSet<int> _frontier = new();
+    private const int MinFrontierZones = 12;
 
     private static void MarkFrontier()
     {
         _frontier.Clear();
         WorldMapZones.SetClosed(null);
         if (!UsesTitleAreas || _era.FullPartition()) return;
+        // 只算陆地，而且要连成一大片(MinFrontierZones 块以上)：海岸、小岛上范围没画到的零碎地块照旧分给走得到的最近的城
+        var open = new Dictionary<int, TileZone>();
         for (int i = 0; i < WorldMapZones.Width * WorldMapZones.Height; i++)
-            if (WorldMapZones.Zone(i) is TileZone zone && zone.city == null && DrawnAreaAt(i) == null) _frontier.Add(zone.id);
+            if (WorldMapZones.Zone(i) is TileZone zone && zone.city == null && WorldMapZones.HasLand(i) && DrawnAreaAt(i) == null) open[zone.id] = zone;
+        var piece = new List<int>();
+        var stack = new Stack<TileZone>();
+        while (open.Count > 0)
+        {
+            KeyValuePair<int, TileZone> start = open.First();
+            open.Remove(start.Key);
+            stack.Push(start.Value);
+            piece.Clear();
+            while (stack.Count > 0)
+            {
+                TileZone zone = stack.Pop();
+                piece.Add(zone.id);
+                foreach (TileZone next in zone.neighbours_all ?? global::System.Array.Empty<TileZone>())
+                    if (next != null && open.Remove(next.id)) stack.Push(next);
+            }
+            if (piece.Count >= MinFrontierZones) _frontier.UnionWith(piece);
+        }
         WorldMapZones.SetClosed(_frontier);
     }
 

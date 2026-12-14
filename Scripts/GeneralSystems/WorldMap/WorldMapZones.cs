@@ -45,6 +45,8 @@ internal static class WorldMapZones
     // 铺地时谁都不领的地块(地块编号，见 WorldMapScenario.MarkFrontier)：补空城铺辖地、铺满都不进；剧本城头一轮照预算铺的不管
     private static HashSet<int> _closed;
     public static void SetClosed(HashSet<int> zoneIds) => _closed = zoneIds is { Count: > 0 } ? zoneIds : null;
+    // 这块地有没有陆地(够得上分给城的，见 MinLand)
+    public static bool HasLand(int index) => index >= 0 && index < _land.Length && _land[index] >= MinLand;
     private static bool Closed(int index) => _closed != null && _zones[index] != null && _closed.Contains(_zones[index].id);
 
     public const float SeaCost = 6f;

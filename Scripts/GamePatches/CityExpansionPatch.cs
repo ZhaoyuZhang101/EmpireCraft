@@ -130,6 +130,9 @@ public class CityExpansionPatch : GamePatch
         if (city.zones?.Contains(zone) == true || ModClass.IS_CLEAR || !Config.game_loaded || SmoothLoader.isLoading() ||
             AncientWarfareCompatibility.OwnsObject(city)) return true;
         if (CityTerritoryProtection.LocksAdd(city)) return false;
+        // 化外之地(剧本里哪块法理范围都不在的地，见 WorldMapWilderness.SetFrontier)：放开以前城不往里扩，没划进无人区的零碎地块、
+        // 里头的高原也一样；神力手动划地、建城与新城落脚的头一块地照旧放行
+        if (!ManualClaim && !WildernessSystem.CanTake(city) && GeneralSystems.WorldMap.WorldMapWilderness.IsFrontier(zone)) return false;
         if (WildernessSystem.IsWild(zone) && !WildernessSystem.CanTake(city) && !WildernessSystem.SettlesPlateau(city, zone)) return false;
         // 高原外缘作界线(见 PlateauSides)：城不翻外缘往那边扩；神力手动划地、建城与新城落脚的头一块地照旧放行
         if (!ManualClaim && !WildernessSystem.CanTake(city) && PlateauSides.Differ(city, zone)) return false;
