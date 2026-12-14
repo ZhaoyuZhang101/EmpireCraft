@@ -154,7 +154,10 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
     private static int Years(Book book) => Math.Max(0, Date.getYearsSince(book.data.created_time));
     private static string Place(Book book) => book.data.author_city_name ?? book.data.author_kingdom_name ?? "";
 
-    private static string CategoryIcon(Book book) => GetCategory(book) switch
+    private static string CategoryIcon(Book book) => IconOfCategory(GetCategory(book));
+
+    // 语言窗口的典籍也用这套图标
+    internal static string IconOfCategory(string category) => category switch
     {
         "politics" => "governance", "economy" => "market", "military" => "swords", "science" => "compass", "history" => "tablet", _ => "brush"
     };

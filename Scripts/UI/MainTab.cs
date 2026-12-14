@@ -154,6 +154,9 @@ internal static class MainTab
         InstitutionWindow.CreateAndInit(nameof(InstitutionWindow), new Vector2(590f, 380f));
         // 模组文化窗口（点击文化图层/原版文化链接时打开，见 CultureWindowRedirectPatch）
         CultureInfoWindow.CreateAndInit(nameof(CultureInfoWindow), new Vector2(590f, 380f));
+        // 语言窗口、家族窗口(原版语言、家族链接改道过来，见 LanguageWindowRedirectPatch、FamilyWindowRedirectPatch)
+        LanguageInfoWindow.CreateAndInit(nameof(LanguageInfoWindow), new Vector2(590f, 380f));
+        FamilyInfoWindow.CreateAndInit(nameof(FamilyInfoWindow), new Vector2(590f, 380f));
         // 宗教窗口(点宗教图层、原版宗教链接时打开，见 ReligionWindowRedirectPatch)与天下宗教名册
         ReligionInfoWindow.CreateAndInit(nameof(ReligionInfoWindow), new Vector2(590f, 380f));
         WorldReligionsWindow.CreateAndInit(nameof(WorldReligionsWindow), new Vector2(590f, 380f));
@@ -217,6 +220,8 @@ internal static class MainTab
             [nameof(MarketWindow)] = "iconMoney",
             [nameof(CompanyWindow)] = "iconMoney",
             [nameof(ReligionInfoWindow)] = "iconReligion",
+            [nameof(LanguageInfoWindow)] = "iconLanguage",
+            [nameof(FamilyInfoWindow)] = "iconFamily",
             [nameof(WorldReligionsWindow)] = "iconReligion",
             [nameof(WarInfoWindow)] = "iconWar",
             [nameof(WildernessWindow)] = "iconLand",
