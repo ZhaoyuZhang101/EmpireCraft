@@ -42,6 +42,11 @@ internal static class WorldMapZones
     private static readonly HashSet<long> _blocked = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
     private static readonly (int dx, int dy)[] HalfNeighbours = { (1, 0), (0, 1), (1, 1), (1, -1) };
 
+    // 铺地时谁都不领的地块(地块编号，见 WorldMapScenario.MarkFrontier)：补空城铺辖地、铺满都不进；剧本城头一轮照预算铺的不管
+    private static HashSet<int> _closed;
+    public static void SetClosed(HashSet<int> zoneIds) => _closed = zoneIds is { Count: > 0 } ? zoneIds : null;
+    private static bool Closed(int index) => _closed != null && _zones[index] != null && _closed.Contains(_zones[index].id);
+
     public const float SeaCost = 6f;
     private const float Mountain = 6f, RiverCost = TerrainResistance.RiverCrossing, NoiseCell = 4f, NoiseAmplitude = 0.25f;
 
@@ -481,7 +486,7 @@ internal static class WorldMapZones
             }
             foreach (int next in Neighbours(index))
             {
-                if (!_claimable[next] || owner[next] >= 0) continue;
+                if (!_claimable[next] || owner[next] >= 0 || Closed(next)) continue;
                 TileZone zone = _zones[next];
                 if (zone == null || zone.city != null || !Open(index, next)) continue;
                 float total = at + Step(index, next) * Grain(next);
@@ -650,7 +655,7 @@ internal static class WorldMapZones
                 int inward = _travel[next] >= Mountain ? depth[index] + 1 : 0;
                 if (inward > mountainDepth) continue;
                 // 整块荒漠、冻土哪座城都不进也不穿过去(进世界后划成无人区)
-                if (_barren[next] != BarrenLandSystem.None) continue;
+                if (_barren[next] != BarrenLandSystem.None || Closed(next)) continue;
                 TileZone zone = _zones[next];
                 if (zone == null || zone.city != null) continue;
                 // 进哪块地都要交界有路口(用户 10-29 "为什么你这个城市边界总是会跨山""印度都管到西藏去了，这么大个喜马拉雅")：

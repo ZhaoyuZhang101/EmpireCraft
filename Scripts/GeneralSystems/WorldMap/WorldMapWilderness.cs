@@ -110,6 +110,12 @@ public class WorldMapWildSave
     // 本剧本开无人区(见 WorldMapEra.own_wilderness)：随存档，这一局一直开着；照原图归城的地块 → 那座城
     public bool own_wild;
     public Dictionary<int, long> city_claims;
+    // 化外之地(见 WorldMapWilderness.SetFrontier)：开局设成中立无人区的地块，挨着的国家进了近代放开后清空
+    public List<int> frontier;
+    public bool ShouldSerializefrontier() => frontier is { Count: > 0 };
+    // 已经设成中立无人区了(没设上就存了档的，读档后头一回挂法理时补设)
+    public bool frontier_applied;
+    public bool ShouldSerializefrontier_applied() => frontier_applied;
 }
 
 public static class WorldMapWilderness
@@ -399,6 +405,7 @@ public static class WorldMapWilderness
         _ownWild = saved.own_wild;
         SetCityClaims(saved.city_claims);
         _state = saved;
+        _frontierPending = saved.frontier is { Count: > 0 } && !saved.frontier_applied;
         Bind();
         if (_painted != null || _neutral != null || _state?.regional is { Count: > 0 } || NeedsBoundaryRepair) WildernessSystem.RequestReattach();
     }
@@ -435,6 +442,8 @@ public static class WorldMapWilderness
         _paintTitles = null;
         _painted = null;
         _neutral = null;
+        _frontierPending = false;
+        _frontierYear = int.MinValue;
         _kept = null;
         _ownWild = false;
         _cityClaims = null;
@@ -959,6 +968,76 @@ public static class WorldMapWilderness
     {
         ResolvePaint();
         if (WildernessSystem.Regions.Count > 0) ApplyNeutral();
+        if (WildernessSystem.Regions.Count > 0) ApplyFrontier();
+    }
+
+    // 化外之地：哪块法理范围都不在的陆地(见 WorldMapScenario.MarkFrontier)，开局设成中立无人区——不挂法理、不认领、不开发；
+    // 挨着它的国家里有进了近代的(国界划定)就整片放开，之后照普通无人区认领、开发。地块记在存档里，放开后清空
+    private static bool _frontierPending;
+    private static int _frontierYear = int.MinValue;
+
+    public static void SetFrontier(IEnumerable<int> zones)
+    {
+        if (_state == null) return;
+        _state.frontier = zones?.OrderBy(id => id).ToList();
+        if (_state.frontier is not { Count: > 0 })
+        {
+            _state.frontier = null;
+            return;
+        }
+        _state.frontier_applied = false;
+        _frontierPending = true;
+        WildernessSystem.RequestReattach();
+    }
+
+    private static void ApplyFrontier()
+    {
+        if (!_frontierPending) return;
+        _frontierPending = false;
+        if (_state?.frontier == null) return;
+        int count = WildernessSystem.SetNeutralZones(_state.frontier, true);
+        _state.frontier_applied = true;
+        LogService.LogInfo($"[EmpireCraft][世界地图] 化外之地：{_state.frontier.Count} 块里 {count} 块设成中立无人区");
+    }
+
+    // 每年看一次：挨着化外之地的城，它的国家进了近代没有
+    internal static void TickFrontier()
+    {
+        if (_state?.frontier == null || _frontierPending || World.world == null) return;
+        int year = Date.getCurrentYear();
+        if (year == _frontierYear) return;
+        _frontierYear = year;
+        bool any = false;
+        foreach (Kingdom kingdom in World.world.kingdoms.list)
+            if (kingdom?.data != null && !kingdom.isRekt() && ModernStability.IsModern(kingdom))
+            {
+                any = true;
+                break;
+            }
+        if (!any) return;
+        List<TileZone> all = World.world.zone_calculator?.zones;
+        if (all == null) return;
+        var byId = new Dictionary<int, TileZone>();
+        foreach (TileZone zone in all)
+            if (zone != null) byId[zone.id] = zone;
+        Kingdom opener = null;
+        foreach (int id in _state.frontier)
+        {
+            if (!byId.TryGetValue(id, out TileZone zone) || zone.neighbours_all == null) continue;
+            foreach (TileZone next in zone.neighbours_all)
+            {
+                Kingdom owner = next?.city?.kingdom;
+                if (owner == null || owner.isRekt() || !ModernStability.IsModern(owner)) continue;
+                opener = owner;
+                break;
+            }
+            if (opener != null) break;
+        }
+        if (opener == null) return;
+        int count = WildernessSystem.SetNeutralZones(_state.frontier, false);
+        _state.frontier = null;
+        WildernessSystem.RequestReattach();
+        LogService.LogInfo($"[EmpireCraft][世界地图] {opener.data.name} 进了近代，化外之地 {count} 块放开");
     }
 
     // 刷了永久中立的：盖到的那几片设为永久中立区(头一回划区挂法理时，这时各片已划好)，设过就清掉

@@ -853,6 +853,8 @@ public static class WildernessSystem
             }
             // 雨林、大泽的开发(每年一推、每帧改一批格子；出错自己兜着，不连累划区)
             WildernessDevelopmentSystem.Tick();
+            // 化外之地：挨着的国家进了近代就放开(每年看一次)
+            WorldMap.WorldMapWilderness.TickFrontier();
         }
         catch (Exception exception)
         {

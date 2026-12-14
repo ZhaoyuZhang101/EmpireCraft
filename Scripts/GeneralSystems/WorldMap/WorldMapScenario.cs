@@ -152,6 +152,8 @@ public static class WorldMapScenario
         _cityTerrainReach.Clear();
         _wildAnchors.Clear();
         _fillerSites.Clear();
+        _frontier.Clear();
+        WorldMapZones.SetClosed(null);
         _paintedZones.Clear();
         _anchoredZones.Clear();
         _cities = new List<PlannedCity>();
@@ -1627,6 +1629,21 @@ public static class WorldMapScenario
     private const int FillerJoinTiles = 80;
     private const int MinFillerZones = 8;
     private static readonly HashSet<int> _fillerSites = new();
+    // 化外之地(地块编号)：哪块法理范围都不在的陆地(北纬 56 度以北的远东、极北……)。用户 2026-12-15 "金朝还是大清北边为什么都会有这么大片
+    // 的多余的土地""如果没有就设置为无人区""不挂任何法理和城市""直到近代才开发，至少在国界的体系建立之后才会有"：以前这里照样补城，
+    // 补的城按走得到的最近剧本城算成落在满洲，整片并给了金、清。现在不补城、铺满时谁都不领、无人区不挂州府锚点，进世界设成中立无人区，
+    // 挨着的国家进了近代才放开(见 WorldMapWilderness.SetFrontier)。全图分给剧本国的时代(近代以后)照旧分完
+    private static readonly HashSet<int> _frontier = new();
+
+    private static void MarkFrontier()
+    {
+        _frontier.Clear();
+        WorldMapZones.SetClosed(null);
+        if (!UsesTitleAreas || _era.FullPartition()) return;
+        for (int i = 0; i < WorldMapZones.Width * WorldMapZones.Height; i++)
+            if (WorldMapZones.Zone(i) is TileZone zone && zone.city == null && DrawnAreaAt(i) == null) _frontier.Add(zone.id);
+        WorldMapZones.SetClosed(_frontier);
+    }
 
     // 地都分完了：只挨着一家的补空小国并进那一国(规则见 ScenarioFillerRules)。排在立法理之前，城直接算那国最近的城所在的地区，
     // 不留下一块只属于小国的法理；预设里被大国包着的"桂国""代国"这类飞地就没有了
@@ -1826,6 +1843,7 @@ public static class WorldMapScenario
         WorldMapZones.Build();
         _fillerSites.Clear();
         _fillerSites.UnionWith(WorldMapZones.FillerSites(MinFillerZones));
+        MarkFrontier();
         PlanTribes();
         var centers = _cities.Where(city => city.city != null && !city.random && CultureService.IsValidCulture(city.culture))
             .GroupBy(city => city.region.id)
@@ -1840,7 +1858,8 @@ public static class WorldMapScenario
         bool Open(int index)
         {
             TileZone zone = WorldMapZones.Zone(index);
-            return zone?.centerTile != null && !_usedZones.Contains(zone) && !_tribeArea.Contains(index) && Buildable(zone.centerTile) &&
+            return zone?.centerTile != null && !_usedZones.Contains(zone) && !_tribeArea.Contains(index) && !_frontier.Contains(zone.id) &&
+                   Buildable(zone.centerTile) &&
                    zone.tiles.Count(Buildable) >= 32 && BarrenLandSystem.KindOf(zone) == BarrenLandSystem.None &&
                    !WorldMapWalls.OnPlanned(zone);
         }
@@ -2438,6 +2457,8 @@ public static class WorldMapScenario
         foreach (KeyValuePair<int, PlannedCity> pair in _defaultAdministrativeCities)
             if (pair.Value.city?.data != null && WorldMapZones.Zone(pair.Key) is TileZone zone)
                 _wildAnchors[zone.id] = pair.Value.city.data.id;
+        // 化外之地不挂州府
+        foreach (int id in _frontier) _wildAnchors.Remove(id);
         LogService.LogInfo($"[EmpireCraft][世界地图] 无人区默认归属：{_wildAnchors.Count} 块");
     }
 
@@ -2573,11 +2594,17 @@ public static class WorldMapScenario
 
     private static string AreaAt(int index)
     {
+        string region = DrawnAreaAt(index);
+        return region == null || _eraTitled.Contains(region) ? null : region;
+    }
+
+    // 这块地落在哪个画了的法理范围里(这一时代另立法理的地区也算)；范围之外为 null
+    private static string DrawnAreaAt(int index)
+    {
         if (!UsesTitleAreas || index < 0 || _frame == null) return null;
         _frame.Bounds(_size, out float bottom, out float degrees);
-        string region = WorldMapTitleAreas.Zone(_frame.west + (index % WorldMapZones.Width * 8 + 4) * degrees,
+        return WorldMapTitleAreas.Zone(_frame.west + (index % WorldMapZones.Width * 8 + 4) * degrees,
             bottom + (index / WorldMapZones.Width * 8 + 4) * degrees, degrees * 8f);
-        return region == null || _eraTitled.Contains(region) ? null : region;
     }
 
     private static WorldMapRegion AreaRegion(int index) => AreaAt(index) is string id ? WorldMapData.Region(id) : null;
@@ -3230,6 +3257,7 @@ public static class WorldMapScenario
             .GroupBy(polity => polity.data.id).ToDictionary(group => group.Key, group => group.First().capital.city), _titleByRegion));
         if (!EarthTerrain.Imported) Guard("无人区的行政区", () => WorldMapWilderness.SetAnchors(_wildAnchors,
             _defaultAdministrativeCities.Keys.Select(index => WorldMapZones.Zone(index)?.id ?? -1).Where(id => id >= 0)));
+        if (!EarthTerrain.Imported) Guard("化外之地", () => WorldMapWilderness.SetFrontier(_frontier));
         // 长城随存档留着：之后设行政区、重组行政区都以它为界(见 FrontierWalls)
         Guard("长城为界", () => FrontierWalls.Set(_wallLines ?? WallLines(_era, _frame, _size)));
         // 剧情事件：记下剧本里的国、城、地区各对上了哪个国家、城、王国法理，剧本人物的名字对上了哪个人(见 ScenarioEventSystem)
