@@ -6,7 +6,7 @@
 //# hand BaseSystemData: get
 //# hand MetaObjectData: setColorID
 //# hand BaseSystemManager: Count checkLists clear hasAny startCollectHistoryData
-//# hand SystemManager`2: addObject clear get newObjectFromID removeObject update
+//# hand SystemManager`2: addObject clear get loadObject newObjectFromID removeObject update
 //# hand CoreSystemManager`2: GetEnumerator addObject clear removeObject
 //# hand MetaSystemManager`2: addObject startCollectHistoryData updateDirtyUnits
 //# hand Date: getCurrentMonth getCurrentYear getDate getMonth getMonthTime getMonthsSince getYear getYearsSince
@@ -166,6 +166,8 @@ public partial class SystemManager<TObject, TData>
         addObject(created);
         return created;
     }
+
+    public virtual TObject loadObject(TData pData) => ShimRestore(pData);
 
     // 下一个新对象的编号：随档存着，读档后不把已故之人、已亡之国的编号再发一遍(族谱、史书里还记着它们)
     internal long ShimNextId

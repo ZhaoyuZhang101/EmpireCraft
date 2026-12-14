@@ -243,7 +243,10 @@ internal static class MainTab
     // ======== 法理与帝国 ========
     private static void _addEmpireButtons()
     {
-        // ---- 王国法理：图层、建立、加入、兼属、移出 ----
+        // ---- 王国法理：法理台、图层、建立、加入、兼属、移出 ----
+        // 法理台：三层法理在一张全屏图上划(见 DeJureDeskScreen)
+        AddButton(KINGDOM_TITLE_GROUP, HoverTip(PowerButtonCreator.CreateSimpleButton("dejure_desk", DeJureDeskScreen.Open,
+            SpriteTextureLoader.getSprite("ui/icons/iconToolDeJureDesk.png")), "dejure_desk"));
         AddButton(KINGDOM_TITLE_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.KingdomTitle,
             SpriteTextureLoader.getSprite("ui/icons/iconToolTitleLayer.png")));
         // 封地图层(西方伯爵领、周制采邑)：领主、宣称、私兵三种模式(见 Layer/FiefMap.cs)
@@ -599,7 +602,11 @@ internal static class MainTab
     // 打开窗口的按钮；悬停提示用 <tipKey>、<tipKey>_description
     private static PowerButton WindowButton(string id, string windowId, Sprite icon, string tipKey)
     {
-        PowerButton button = PowerButtonCreator.CreateWindowButton(id, windowId, icon);
+        return HoverTip(PowerButtonCreator.CreateWindowButton(id, windowId, icon), tipKey);
+    }
+
+    private static PowerButton HoverTip(PowerButton button, string tipKey)
+    {
         if (button == null) return null;
         button._button.OnHover(() =>
         {

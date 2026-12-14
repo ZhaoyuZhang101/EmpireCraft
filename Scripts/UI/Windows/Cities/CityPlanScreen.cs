@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using static EmpireCraft.Scripts.UI.Shell.FullScreen;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
@@ -39,7 +40,6 @@ public static class CityPlanScreen
     private static readonly string[] FactoryKinds = { "factory_small", "factory_medium", "factory_large" };
 
     // 画布按 1600×900 参考、只照高度缩放：1080p 下一单位 1.2 像素，正文 15 号约 18 像素高；宽屏、窄屏高度都是 900 单位
-    private const float RefWidth = 1600f, RefHeight = 900f;
     private const float HeaderHeight = 52f, StatusHeight = 30f, Margin = 10f, ToolWidth = 230f, SideWidth = 320f, SideFolded = 30f,
         BodyHeight = RefHeight - HeaderHeight - StatusHeight - 14f;
     private const float RenderSeconds = 5f, PanelSeconds = 1f, ConfirmSeconds = 5f, MessageSeconds = 6f;
@@ -52,7 +52,6 @@ public static class CityPlanScreen
     // 地块标记：能并入/划出、眼下是城区、归本城、能盖眼下选的功能建筑(只在功能建筑工具下问)
     private const int FlagEditable = 1, FlagTown = 2, FlagOwn = 4, FlagAllowed = 8;
 
-    private static readonly Color Backdrop = new Color(0.06f, 0.07f, 0.07f, 0.92f);
     private static readonly Color MapBack = new Color(0.04f, 0.05f, 0.04f, 1f);
 
     // 叠加层(每格一像素)：城区——可并入的淡绿、可划出的淡红、地块网格；宫城——本城的地淡金、现宫城红底金边；中轴——现中轴两条金线；
@@ -80,7 +79,7 @@ public static class CityPlanScreen
     private static PixelLabel _title, _subtitle, _status, _tipText, _empty, _mapHint;
     private static ShellPaint _header;
     // 工具栏、右栏上回画的样子：没变就不重画
-    private static string _toolKey, _panelKey, _hoverText;
+    private static string _toolKey, _panelKey;
 
     private static City _city;
     private static long _cityId = -1L;
@@ -98,10 +97,8 @@ public static class CityPlanScreen
     private static int _x0, _y0, _w, _h, _scale = 1, _revision = int.MinValue, _renderSerial, _planKey;
     // 营建、换城貌之后下一帧补画一次
     private static bool _renderDue;
-    // 视图：视口中心对着的世界格坐标、每格多少画布单位；打开后头几帧跟着视口大小整图适配(画布头一帧还没量好尺寸)
-    private static Vector2 _center;
-    private static float _zoom = 1f;
-    private static int _autoFit;
+    // 视图：缩放、平移(见 MapView)
+    private static MapView _view;
 
     // 叠加层：底层随工具、重渲变才重建，光标换地块(中轴换格)只在底层上补画
     private static Color32[] _base, _pixels;
@@ -113,10 +110,9 @@ public static class CityPlanScreen
     private static string _baseKind;
     private static readonly Dictionary<int, int> ZoneFlags = new Dictionary<int, int>();
 
-    // 鼠标：平移用哪个键、上一帧的视口坐标；左键按下的位置；城区、路拖着画时的模式与上一处
+    // 鼠标：左键按下的位置；城区、路拖着画时的模式与上一处
     private static WorldTile _hoverTile;
-    private static int _dragButton = -1;
-    private static Vector2 _dragLast, _pressAt, _rightAt, _paintWorld;
+    private static Vector2 _pressAt, _rightAt, _paintWorld;
     private static bool _pressed, _rightPressed, _painting, _paintAdd;
     private static TileZone _paintZone;
     // 拖着画路(擦路)：这一笔是路不是城区；笔刷扫过的格(一笔里每格只问一次)；铺上(擦掉)了几格；笔刷中心上一格
@@ -142,7 +138,7 @@ public static class CityPlanScreen
         {
             Build();
             Fold(_folded);
-            _autoFit = 3;
+            _view.FitSoon();
             Rerender();
             RefreshToolbar();
             RefreshPanel();
@@ -171,7 +167,6 @@ public static class CityPlanScreen
         _baseSerial = -1;
         _hoverKey = int.MinValue;
         _hoverTile = null;
-        _dragButton = -1;
         _pressed = _rightPressed = _renderDue = _baseDirty = false;
         _paintZone = null;
         _message = null;
@@ -180,7 +175,7 @@ public static class CityPlanScreen
         _baseKind = null;
         _infoText = null;
         _infoZone = int.MinValue;
-        _toolKey = _panelKey = _hoverText = null;
+        _toolKey = _panelKey = null;
         ZoneFlags.Clear();
     }
 
@@ -188,24 +183,8 @@ public static class CityPlanScreen
 
     private static void Build()
     {
-        _root = new GameObject("EmpireCraftCityPlanScreen", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
-            typeof(GraphicRaycaster), typeof(CityPlanScreenHost));
-        Object.DontDestroyOnLoad(_root);
-        Canvas canvas = _root.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        // 盖过原版各层界面(窗口、提示)
-        canvas.sortingOrder = 30000;
-        CanvasScaler scaler = _root.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(RefWidth, RefHeight);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 1f;
+        _root = Create<CityPlanScreenHost>("EmpireCraftCityPlanScreen");
         _canvasRect = (RectTransform)_root.transform;
-
-        // 底板：铺满全屏接住射线，原版 World.world.isOverUI() 为真，点不到地图、放不了神力
-        RectTransform backdrop = Child("Backdrop", _canvasRect);
-        Place(backdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        Fill(backdrop, Backdrop, true);
 
         // 标题行：城池 · 城名，国家 · 现城貌；右边看全城、撤销、交还规矩、关闭(见 RefreshToolbar)
         RectTransform header = Child("Header", _canvasRect);
@@ -268,78 +247,8 @@ public static class CityPlanScreen
         _over = overlay.gameObject.AddComponent<RawImage>();
         _over.raycastTarget = false;
         _over.enabled = false;
+        _view = new MapView(_viewport, preview);
         _empty = Label(_viewport, "Empty", 18f, ShellColors.Muted, TextAnchor.MiddleCenter, new Vector2(40f, 40f), new Vector2(-40f, -40f), true);
-    }
-
-    private static RectTransform Child(string name, Transform parent)
-    {
-        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
-        rect.SetParent(parent, false);
-        return rect;
-    }
-
-    private static void Place(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
-    {
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.offsetMin = offsetMin;
-        rect.offsetMax = offsetMax;
-    }
-
-    private static Image Fill(RectTransform rect, Color color, bool raycast = false)
-    {
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.color = color;
-        image.raycastTarget = raycast;
-        return image;
-    }
-
-    // 外壳的面板(Pane)按参考稿像素量、每像素半个界面单位；这块画布一单位就是一像素，所以放它的底座放大一倍。
-    // 钉在上沿的左角或右角(右角的面板往左量，x 给负的)
-    private static RectTransform Host(Transform parent, string name, bool right)
-    {
-        RectTransform rect = Child(name, parent);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(right ? 1f : 0f, 1f);
-        rect.sizeDelta = Vector2.zero;
-        rect.anchoredPosition = Vector2.zero;
-        rect.localScale = new Vector3(1f / Pane.K, 1f / Pane.K, 1f);
-        return rect;
-    }
-
-    private static void Empty(Transform host)
-    {
-        for (int i = host.childCount - 1; i >= 0; i--) Object.Destroy(host.GetChild(i).gameObject);
-    }
-
-    // 铺满父物体(四边各让 from、to)的一行像素字
-    private static PixelLabel Label(Transform parent, string name, float size, Color32 color, TextAnchor anchor, Vector2 from, Vector2 to, bool wrap = false)
-    {
-        RectTransform rect = Child(name, parent);
-        Place(rect, Vector2.zero, Vector2.one, from, to);
-        PixelLabel label = rect.gameObject.AddComponent<PixelLabel>();
-        label.Setup("", size, color, anchor, wrap);
-        return label;
-    }
-
-    // 整格可点，指着时状态栏写 tip(这块画布盖在原版提示框上面，用不了悬停框)；点完取消选中，免得空格、回车又按一次
-    private static void Tap(Pane cell, UnityAction action, string tip)
-    {
-        Pane holder = cell.Sub(0f, 0f, cell.W, cell.H, "Tap");
-        Image area = holder.Object.AddComponent<Image>();
-        area.color = Color.clear;
-        holder.Object.AddComponent<CityPlanHover>().Text = tip;
-        if (action == null) return;
-        UIHelper.MakeClickable(holder.Object, () =>
-        {
-            EventSystem.current?.SetSelectedGameObject(null);
-            action();
-        });
-    }
-
-    internal static void Hover(string text, bool on)
-    {
-        if (on) _hoverText = text;
-        else if (_hoverText == text) _hoverText = null;
     }
 
     private static void Fold(bool folded)
@@ -349,7 +258,7 @@ public static class CityPlanScreen
         _side.gameObject.SetActive(!folded);
         _strip.gameObject.SetActive(folded);
         _mapArea.offsetMax = new Vector2(-((folded ? SideFolded : SideWidth) + Margin), 0f);
-        Layout();
+        _view.Layout();
     }
 
     #endregion
@@ -386,11 +295,7 @@ public static class CityPlanScreen
                 Rerender();
                 RefreshToolbar();
             }
-            if (_autoFit > 0)
-            {
-                _autoFit--;
-                Fit();
-            }
+            _view.Tick();
             if (_resetArmedAt > 0f && now - _resetArmedAt > ConfirmSeconds)
             {
                 _resetArmedAt = -100f;
@@ -429,29 +334,9 @@ public static class CityPlanScreen
         _hoverTile = onTile ? World.world.GetTile(tx, ty) : null;
         TileZone zone = _hoverTile?.zone;
 
-        // 滚轮：以光标为中心缩放
-        float wheel = Input.mouseScrollDelta.y;
-        if (inside && Mathf.Abs(wheel) > 0.01f) ZoomAt(mouse, Mathf.Pow(1.2f, wheel));
-
-        // 平移：右键、中键拖动；选「查看」(或改不了)时左键也拖
+        // 滚轮缩放；右键、中键拖动平移，选「查看」(或改不了)时左键也拖
         bool leftPans = _tool == Tool.View || !_editable;
-        if (_dragButton < 0)
-        {
-            int button = Input.GetMouseButtonDown(1) ? 1 : Input.GetMouseButtonDown(2) ? 2
-                : Input.GetMouseButtonDown(0) && leftPans ? 0 : -1;
-            if (button >= 0 && inside && RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewport, mouse, null, out _dragLast))
-            {
-                _dragButton = button;
-                _autoFit = 0;
-            }
-        }
-        else if (!Input.GetMouseButton(_dragButton)) _dragButton = -1;
-        else if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewport, mouse, null, out Vector2 local))
-        {
-            _center -= (local - _dragLast) / _zoom;
-            _dragLast = local;
-            Layout();
-        }
+        _view.HandleMouse(mouse, inside, leftPans);
 
         // 宫城工具下右键点一下(没拖)：宫城交还规矩
         if (Input.GetMouseButtonDown(1) && inside)
@@ -620,15 +505,7 @@ public static class CityPlanScreen
         return x < _x0 + _w && y < _y0 + _h;
     }
 
-    // 屏幕点 → 世界格坐标(带小数，视口中心对着 _center)
-    private static bool ScreenToWorld(Vector2 screen, out Vector2 world)
-    {
-        world = default;
-        if (_zoom <= 0f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewport, screen, null, out Vector2 local))
-            return false;
-        world = _center + (local - _viewport.rect.center) / _zoom;
-        return true;
-    }
+    private static bool ScreenToWorld(Vector2 screen, out Vector2 world) => _view.ScreenToWorld(screen, out world);
 
     #endregion
 
@@ -653,7 +530,7 @@ public static class CityPlanScreen
             _empty.Text = string.IsNullOrEmpty(reason) ? LM.Get("city_plan_ui_no_preview") : reason;
             return;
         }
-        if (_w <= 0) _autoFit = 3;
+        if (_w <= 0) _view.FitSoon();
         texture.filterMode = FilterMode.Point;
         texture.wrapMode = TextureWrapMode.Clamp;
         _map.texture = texture;
@@ -667,47 +544,7 @@ public static class CityPlanScreen
         _w = width;
         _h = height;
         _scale = Mathf.Max(1, scale);
-        Layout();
-    }
-
-    private static float FitZoom()
-    {
-        Rect view = _viewport.rect;
-        return _w <= 0 || view.width < 2f || view.height < 2f ? 0f : Mathf.Min(view.width / _w, view.height / _h);
-    }
-
-    // 看全城：整座城(连同城郊)正好装进视口
-    private static void Fit()
-    {
-        float fit = FitZoom();
-        if (fit <= 0f) return;
-        _zoom = fit * 0.97f;
-        _center = new Vector2(_x0 + _w / 2f, _y0 + _h / 2f);
-        Layout();
-    }
-
-    // 以光标为中心缩放：光标下那一格缩放前后不动；最小到整图一半大，最大到一格 36 单位(或整图两倍)
-    private static void ZoomAt(Vector2 screen, float factor)
-    {
-        float fit = FitZoom();
-        if (fit <= 0f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewport, screen, null, out Vector2 local)) return;
-        _autoFit = 0;
-        local -= _viewport.rect.center;
-        Vector2 world = _center + local / _zoom;
-        _zoom = Mathf.Clamp(_zoom * factor, fit * 0.5f, Mathf.Max(fit * 2f, 36f));
-        _center = world - local / _zoom;
-        Layout();
-    }
-
-    // 按视图摆预览：中心别拖出整图
-    private static void Layout()
-    {
-        if (_map == null || _w <= 0) return;
-        _center.x = Mathf.Clamp(_center.x, _x0, _x0 + _w);
-        _center.y = Mathf.Clamp(_center.y, _y0, _y0 + _h);
-        RectTransform rect = _map.rectTransform;
-        rect.sizeDelta = new Vector2(_w * _zoom, _h * _zoom);
-        rect.anchoredPosition = (new Vector2(_x0 + _w / 2f, _y0 + _h / 2f) - _center) * _zoom;
+        _view.Bounds(x0, y0, width, height);
     }
 
     #endregion
@@ -924,7 +761,7 @@ public static class CityPlanScreen
 
     private static void UpdateTip()
     {
-        string text = _dragButton < 0 && _editable ? TipText() : null;
+        string text = !_view.Panning && _editable ? TipText() : null;
         if (string.IsNullOrEmpty(text))
         {
             if (_tip.gameObject.activeSelf) _tip.gameObject.SetActive(false);
@@ -1085,7 +922,7 @@ public static class CityPlanScreen
             head.Button(text, x, 1f, width, 32f, null, !hot, enabled, null, null, 15f);
             Tap(head.Sub(x, 1f, width, 32f), enabled ? action : null, text);
         }
-        Action(LM.Get("city_plan_ui_fit"), 0f, 96f, Fit, true);
+        Action(LM.Get("city_plan_ui_fit"), 0f, 96f, _view.Fit, true);
         // 撤销只撤规划；营建是真盖真拆，提示里顺带说一句撤不回
         Action(LM.Get("city_plan_ui_undo"), 102f, 84f, () =>
         {
@@ -1218,7 +1055,7 @@ public static class CityPlanScreen
     private static void UpdateStatus()
     {
         string text = !string.IsNullOrEmpty(_message) && Time.unscaledTime - _messageAt <= MessageSeconds ? _message.ColorString("#F2EEE2")
-            : !string.IsNullOrEmpty(_hoverText) ? _hoverText.ColorString("#C9D2C4")
+            : !string.IsNullOrEmpty(HoverText) ? HoverText.ColorString("#C9D2C4")
             : !_editable && !string.IsNullOrEmpty(_reason) ? _reason.ColorString("#E9A85B")
             : ToolHint().ColorString("#8FA0A8");
         _status.Text = text;
@@ -1378,14 +1215,4 @@ public static class CityPlanScreen
 public sealed class CityPlanScreenHost : MonoBehaviour
 {
     private void Update() => CityPlanScreen.Tick(this);
-}
-
-// 指着一格时把它的说明送到状态栏
-public sealed class CityPlanHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
-{
-    public string Text;
-
-    public void OnPointerEnter(PointerEventData data) => CityPlanScreen.Hover(Text, true);
-    public void OnPointerExit(PointerEventData data) => CityPlanScreen.Hover(Text, false);
-    private void OnDisable() => CityPlanScreen.Hover(Text, false);
 }

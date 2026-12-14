@@ -46,6 +46,8 @@ public static class TitleImportanceSystem
     public static Parts Explain(KingdomTitle title)
     {
         if (title?.data == null || title.isRekt() || World.world == null) return default;
+        // 法理变过的先把交界重算，重要度跟着清(见 TitleAffinitySystem.Ensure)
+        TitleAffinitySystem.Ensure();
         double now = World.world.getCurWorldTime();
         if (_cachedAt < 0d || now < _cachedAt || Date.getYearsSince(_cachedAt) >= 1)
         {

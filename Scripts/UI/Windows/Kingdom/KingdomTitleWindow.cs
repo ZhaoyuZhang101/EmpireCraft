@@ -470,6 +470,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         // ───────── 亲疏(见 TitleAffinitySystem)：重要度在上，相邻各块翻到这页时亲的在前；悬停看分项，加减即固定，恢复回到自己算 ─────────
         private void DrawAffinity(Pane page, float top)
         {
+            TitleAffinitySystem.Fresh();
             List<(KingdomTitle other, TitleAffinitySystem.Parts parts)> near = TitleAffinitySystem.Neighbours(title).Select(item => (item.title, item.parts)).ToList();
             near = Keep(near, _affinityOrder, item => item.other.id);
             TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);

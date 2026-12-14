@@ -33,6 +33,11 @@ public static class TitleAffinitySystem
     private static readonly Dictionary<long, int> Borders = new();
     private static readonly Dictionary<(long, long), Parts> Cache = new();
     private static double _builtAt = -1d, _lastScan = -1d;
+    // 法理的城、所属帝国法理、兼属、文化或暂停时的城界变过几回；算交界那时是几回、无人区是第几版
+    private static int _changes, _builtChanges, _builtWild;
+    private static float _builtReal;
+    // 没人看着时，变了也至多隔这么久(真实秒)才重算，免得世界里法理一动就扫全图
+    private const float QuietSeconds = 5f;
 
     public static void ResetWorldState()
     {
@@ -46,11 +51,28 @@ public static class TitleAffinitySystem
     private static (long, long) Key(long a, long b) => a < b ? (a, b) : (b, a);
     private static bool Usable(KingdomTitle title) => title?.data != null && !title.isRekt();
 
-    private static void Ensure()
+    // 法理变了(见 CityExtension.SetTitle、EmpireCore.AddTitle、DeJureShareSystem、CultureService)。以前满一年才重算，
+    // 新建、改划的法理当年看不到亲疏，暂停着设计法理时一直不变(用户 2026-12-14 转群友)
+    public static void Touch() => _changes++;
+
+    private static bool Stale => _changes != _builtChanges || WildernessSystem.Version != _builtWild;
+
+    // 界面读之前调：变过就当场重算，暂停着也一样
+    public static void Fresh()
+    {
+        if (Stale) _builtAt = -1d;
+    }
+
+    internal static void Ensure()
     {
         double now = World.world.getCurWorldTime();
-        if (_builtAt >= 0d && now >= _builtAt && Date.getYearsSince(_builtAt) < 1) return;
+        if (_builtAt >= 0d && now >= _builtAt && Date.getYearsSince(_builtAt) < 1 &&
+            !(Stale && Mathf.Abs(Time.realtimeSinceStartup - _builtReal) >= QuietSeconds)) return;
         _builtAt = now;
+        _builtChanges = _changes;
+        _builtWild = WildernessSystem.Version;
+        _builtReal = Time.realtimeSinceStartup;
+        TitleImportanceSystem.Clear();
         Contacts.Clear();
         Borders.Clear();
         Cache.Clear();

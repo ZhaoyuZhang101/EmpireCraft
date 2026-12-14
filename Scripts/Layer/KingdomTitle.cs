@@ -482,7 +482,12 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
         if (city.hasTitle())
         {
             KingdomTitle oldTitle = city.GetTitle();
-            oldTitle.removeCity(city);
+            // 本来就在这块法理里的不摘：以前照摘，只有一座城的法理一摘就空、当场解散，城成了无主
+            if (oldTitle != this)
+            {
+                oldTitle.removeCity(city);
+                oldTitle.ReplaceSeat(city);
+            }
         }
         city.SetTitle(this);
         city_list_hash.Add(city);
@@ -509,11 +514,19 @@ public class KingdomTitle : MetaObject<KingdomTitleData>
             city.SetEmpireCore(null);
         }
         this.recalculate();
+        if (byPlayer) ReplaceSeat(city);
         if (this.city_list_hash.Count <= 0 && (byPlayer || !ModClass.KINGDOM_TITLE_FREEZE))
         {
             ModClass.KINGDOM_TITLE_MANAGER.dissolveTitle(this);
         }
     }
+
+    // 首府划走了就换一座。平时由 checkActive 换，它暂停时不走
+    private void ReplaceSeat(City lost)
+    {
+        if (title_capital == lost && city_list.Count > 0) title_capital = city_list[0];
+    }
+
     public override bool isReadyForRemoval()
     {
         return false;

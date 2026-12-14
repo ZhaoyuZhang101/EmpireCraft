@@ -1180,8 +1180,16 @@ public class CityPatch : GamePatch
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
         if (!CityTerritoryProtection.CanRemoveZone(__instance, pZone)) return false;
         OccupationReadIndex.Invalidate(__instance, pZone);
+        TouchPausedBorder();
         return true;
     }
+
+    // 暂停时城界只会是手动改的，法理交界跟着重算；世界走着时城自己天天扩，照旧一年算一次
+    private static void TouchPausedBorder()
+    {
+        if (Config.paused) TitleAffinitySystem.Touch();
+    }
+
     public static bool addZone(City __instance, TileZone pZone)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return true;
@@ -1198,6 +1206,7 @@ public class CityPatch : GamePatch
             }
             __instance.zones.Add(pZone);
             pZone.setCity(__instance);
+            TouchPausedBorder();
             __instance.updateCityCenter();
             if (World.world.city_zone_helper.city_place_finder.hasPossibleZones())
             {

@@ -654,6 +654,7 @@ public static class EmpireCraftTooltipLibrary
         AddTooltipLine(pTooltip, "kingdom_title_culture_status", cultureStatus,
             globallyLocked || title.data.culture_locked ? "#FFD34E" : "#AEB6C2", true);
         AddTooltipLine(pTooltip, "kingdom_title_capital", title.title_capital?.GetCityName(), "#CC6CE7", true);
+        TitleAffinitySystem.Fresh();
         AddTooltipLine(pTooltip, "title_importance", $"{TitleImportanceSystem.Of(title):0}", "#FFD34E", true);
         // 同系各块一行一块，亲疏与它自己的重要度分开写(用户 2026-12-14 把亲疏的数当成了重要度)
         var kin = TitleAffinitySystem.Neighbours(title).Where(entry => entry.parts.total >= TitleImportanceSystem.Kin).Take(4).ToList();

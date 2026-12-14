@@ -61,7 +61,11 @@ public static class DeJureShareSystem
         _version++;
     }
 
-    private static void Changed() => _version++;
+    private static void Changed()
+    {
+        _version++;
+        TitleAffinitySystem.Touch();
+    }
 
     private static void EnsureIndex()
     {

@@ -1992,6 +1992,7 @@ public static class CultureService
     public static void RefreshCultureDependents(KingdomTitle title)
     {
         if (title == null) return;
+        TitleAffinitySystem.Touch();
         title.recalculate();
         string culture = GetEffectiveTitleCulture(title);
         foreach (Kingdom kingdom in World.world.kingdoms)

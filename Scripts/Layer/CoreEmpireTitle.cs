@@ -69,6 +69,10 @@ public class EmpireCore
     public bool ShouldSerializeheld_titles() => held_titles != null && held_titles.Count > 0;
     public bool ShouldSerializeshared_tianxia() => shared_tianxia != null && shared_tianxia.Count > 0;
 
+    // 法理图层上手动定的颜色(DeJureMap 调色板里第几色)；-1 自动着色
+    public int map_color { get; set; } = -1;
+    public bool ShouldSerializemap_color() => map_color >= 0;
+
     public bool SetCoreCapital(City city)
     {
         if (city.isRekt())  return false;
@@ -85,6 +89,7 @@ public class EmpireCore
         titlesRecord ??= new List<(double time, long titleId)>();
         if (titlesRecord.Any(a => a.titleId == title.id)) return false;
         titlesRecord.Add((World.world.getCurWorldTime(), title.id));
+        EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Touch();
         return true;
     }
     public bool RemoveTitle(KingdomTitle title)
@@ -93,6 +98,7 @@ public class EmpireCore
         titlesRecord ??= new List<(double time, long titleId)>();
         if (titlesRecord.All(a => a.titleId != title.id)) return false;
         titlesRecord.RemoveAll(c => c.titleId == title.id);
+        EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Touch();
         return true;
     }
 }

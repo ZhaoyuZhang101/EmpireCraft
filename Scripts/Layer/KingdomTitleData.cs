@@ -64,6 +64,10 @@ public class KingdomTitleData: MetaObjectData
     public float? importance_frozen;
     public bool ShouldSerializeimportance_frozen() => importance_frozen != null;
 
+    // 法理图层上手动定的颜色(DeJureMap 调色板里第几色)；-1 自动着色
+    public int map_color = -1;
+    public bool ShouldSerializemap_color() => map_color >= 0;
+
     // 宣称账本：手添、手否的宣称(见 TitleClaims)
     public List<EmpireCraft.Scripts.GeneralSystems.TitleClaim> claims;
     public bool ShouldSerializeclaims() => claims is { Count: > 0 };

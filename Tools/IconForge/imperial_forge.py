@@ -429,9 +429,26 @@ def b_share(img):
     over(img, shade(half, RED, bevel=6, gloss=0.4))
 
 
-# 角标含义(同一件事只用一种，入门窗口「按钮角标」页照此写)：plus 新建、arrow 归入、minus 移出、cross 撤销、up 提升、share 兼属、swap 互换
+def b_brush(img, cx=BX, cy=BY):
+    """角标：斜放的朱笔(朱漆笔杆、旧铜箍、骨白笔毫蘸朱砂)，笔杆朝右上、笔尖朝左下落在诏书上。"""
+    handle = rrect([cx - 15, cy - 70, cx + 15, cy + 16], 7)
+    cap = rrect([cx - 16, cy - 80, cx + 16, cy - 64], 5)
+    band = rrect([cx - 17, cy + 10, cx + 17, cy + 26], 4)
+    hair = poly([(cx - 16, cy + 24), (cx + 16, cy + 24), (cx + 12, cy + 50), (cx, cy + 76), (cx - 12, cy + 50)])
+    ink = poly([(cx - 10, cy + 54), (cx + 10, cy + 54), (cx, cy + 76)])
+    parts = [rotate(m, -45, cx, cy) for m in (handle, cap, band, hair, ink)]
+    halo = union(*parts).filter(of.ImageFilter.MaxFilter(11))
+    over(img, shade(halo, LACQ, bevel=2, flat=True))
+    over(img, shade(parts[0], RED, bevel=8, gloss=0.8, grain=0.2))
+    for m in (parts[1], parts[2]):
+        over(img, shade(m, BRASS, bevel=4, gloss=0.9))
+    over(img, shade(parts[3], BONE, bevel=6, gloss=0.5, grain=0.3))
+    over(img, shade(parts[4], BLOOD, bevel=4))
+
+
+# 角标含义(同一件事只用一种，入门窗口「按钮角标」页照此写)：plus 新建、arrow 归入、minus 移出、cross 撤销、up 提升、share 兼属、swap 互换、brush 在图上划
 BADGES = {"share": b_share, "plus": b_plus, "cross": b_cross, "arrow": b_arrow, "back": b_back, "up": b_up, "down": b_down, "minus": b_minus,
-          "swap": b_swap, "check": b_check, "star": b_star, "alert": b_alert, "seal": b_seal, "war": b_war}
+          "swap": b_swap, "check": b_check, "star": b_star, "alert": b_alert, "seal": b_seal, "war": b_war, "brush": b_brush}
 
 
 def make_plot(obj, badge):
@@ -1402,6 +1419,8 @@ def obj_lock(img):
 
 TOOLS = {
     "iconLock": (obj_lock, None),
+    # 法理台(见 DeJureDeskScreen)
+    "iconToolDeJureDesk": (obj_title, "brush"),
     "iconToolTitleLayer": (obj_title, None),
     "iconToolTitleCreate": (obj_title, "plus"),
     "iconToolTitleAdd": (obj_title, "arrow"),

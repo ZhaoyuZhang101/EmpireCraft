@@ -35,28 +35,11 @@ def obj_edict_bold(img):
         over(img, shade(imf.ellipse([206, y - 14, 226, y + 14]), imf.BRASS, bevel=5))
 
 
-def badge_brush(img, cx=imf.BX, cy=imf.BY):
-    """角标：斜放的朱笔(朱漆笔杆、旧铜箍、骨白笔毫蘸朱砂)，笔杆朝右上、笔尖朝左下落在诏书上。"""
-    handle = rrect([cx - 15, cy - 70, cx + 15, cy + 16], 7)
-    cap = rrect([cx - 16, cy - 80, cx + 16, cy - 64], 5)
-    band = rrect([cx - 17, cy + 10, cx + 17, cy + 26], 4)
-    hair = poly([(cx - 16, cy + 24), (cx + 16, cy + 24), (cx + 12, cy + 50), (cx, cy + 76), (cx - 12, cy + 50)])
-    ink = poly([(cx - 10, cy + 54), (cx + 10, cy + 54), (cx, cy + 76)])
-    parts = [rotate(m, -45, cx, cy) for m in (handle, cap, band, hair, ink)]
-    halo = imf.union(*parts).filter(of.ImageFilter.MaxFilter(11))
-    over(img, shade(halo, imf.LACQ, bevel=2, flat=True))
-    over(img, shade(parts[0], imf.RED, bevel=8, gloss=0.8, grain=0.2))
-    for m in (parts[1], parts[2]):
-        over(img, shade(m, imf.BRASS, bevel=4, gloss=0.9))
-    over(img, shade(parts[3], imf.BONE, bevel=6, gloss=0.5, grain=0.3))
-    over(img, shade(parts[4], imf.BLOOD, bevel=4))
-
-
 def build_pixel():
     layer = imf.canvas()
     obj_edict_bold(layer)
     img = imf.inset(layer, 0.86, imf.C - 14, imf.C - 14)
-    badge_brush(img)
+    imf.b_brush(img)
     return imf.pixelize(img)
 
 

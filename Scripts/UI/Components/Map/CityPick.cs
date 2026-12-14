@@ -93,7 +93,7 @@ public static class CityPick
         }
         Ensure();
         // 开着窗口时让开，关了窗口还选着
-        bool show = !ScrollWindow.isWindowActive() && !CityPlanScreen.IsOpen;
+        bool show = !ScrollWindow.isWindowActive() && !Shell.FullScreen.IsOpen;
         if (_root.activeSelf != show) _root.SetActive(show);
         if (!show) return;
         string key = Key(_selected);

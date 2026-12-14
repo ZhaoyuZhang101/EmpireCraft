@@ -113,6 +113,7 @@ public static class TitleAffinityOverlay
         {
             _shown = title;
             _at = Time.unscaledTime;
+            TitleAffinitySystem.Fresh();
             _links = TitleAffinitySystem.Neighbours(title).Select(entry => new Link { Title = entry.title, Parts = entry.parts }).ToList();
             _lead = _links.Where(link => link.Parts.total >= TitleImportanceSystem.Kin).Select(link => link.Title).Append(title)
                 .OrderByDescending(TitleImportanceSystem.Of).First();

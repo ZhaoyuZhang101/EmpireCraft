@@ -2772,6 +2772,7 @@ public static class CityExtension
     public static void SetTitleID(this City c, long id)
     {
         GetOrCreate(c).title_id = id;
+        TitleAffinitySystem.Touch();
     }
 
     public static KingdomTitle GetTitle(this City c)
@@ -2788,11 +2789,13 @@ public static class CityExtension
     {
         var ed = GetOrCreate(c);
         ed.title_id = title.getID();
+        TitleAffinitySystem.Touch();
     }
 
     public static void RemoveTitle(this City c)
     {
         GetOrCreate(c).title_id = -1L;
+        TitleAffinitySystem.Touch();
     }
 
     public static string EnsureCityCoreName(this City city)
