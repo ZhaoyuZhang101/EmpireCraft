@@ -5964,6 +5964,7 @@
   "plot_empire_move_back_to_capital": "Move the Capital",
   "plot_empire_move_back_to_capital_base_info": "The empire moves its capital to the capital of its imperial title, or back to its founding capital if that city is not held.",
   "empire_move_capital_history": "{0} moves its capital to {1}.",
+  "empire_capital_retreat_history": "{0} falls to {1}; {2} moves its capital to {3} and fights on.",
   "empire_return_capital_history": "{0} returns to its old capital, {1}.",
   "emperor_get_back_province": "De Jure Recovery War",
   "insert_all_culture": "Inject Cultures",

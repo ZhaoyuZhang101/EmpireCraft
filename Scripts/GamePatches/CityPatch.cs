@@ -654,6 +654,7 @@ public class CityPatch : GamePatch
             {
                 return false;
             }
+            if (isEmpireCapital) CapitalRetreat.Move(targetEmpire, __instance, joinAfterCapture);
             if (!__instance.checkRebelWar(joinAfterCapture, pWars))
                 joinAfterCapture.data.timestamp_new_conquest = World.world.getCurWorldTime();
             if (custodian != null && joinAfterCapture == custodian)
@@ -810,6 +811,8 @@ public class CityPatch : GamePatch
         // 迫降要攻城一方在两国的仗里真占上风。以前不看战况：国库一时见底(+35)、都城一失(+25)就近乎必降，
         // 打着胜仗的帝国也会把核心国连同各行省整个交出去
         if (!CapturerAhead(attackerKingdom, defenderEmpire.CoreKingdom, defenderKingdom)) return false;
+        // 开战时的城还握着过半就不降，丢了都城也只是迁都再战(见 CapitalRetreat)
+        if (HoldsMajority(attackerKingdom, defenderEmpire.CoreKingdom, defenderKingdom, totalCities, totalCities - occupiedCities)) return false;
 
         int surrenderChance = CalculateEmpirePressureSurrenderChance(defenderEmpire, hitEmpireCapital, reachedThird);
         if (surrenderChance <= 0) return false;
@@ -860,6 +863,17 @@ public class CityPatch : GamePatch
             any = true;
         }
         return any && gained > lost;
+    }
+
+    // 守方(帝国连同各成员)除开落入敌手的，还剩的城过没过开战时的一半。几场仗一起打，照开战时城最多的那场算；
+    // 没记开战城数的(旧存档)照眼下的城数算
+    internal static bool HoldsMajority(Kingdom capturer, Kingdom core, Kingdom owner, int cities, int held)
+    {
+        int before = cities;
+        foreach (War war in capturer.getWars().ToList())
+            if (IsWarRelevantToCapture(war, capturer, capturer, core) || IsWarRelevantToCapture(war, capturer, capturer, owner))
+                before = Mathf.Max(before, cities + WarSituation.CitiesLost(war, core));
+        return held * 2 > before;
     }
 
     // loser 在与 victor(连同各自帝国)交战的各场仗里认输：主攻、主守认输即整场以对方胜收场，盟国认输只退出

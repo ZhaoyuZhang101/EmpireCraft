@@ -7252,6 +7252,7 @@
   "plot_empire_move_back_to_capital": "迁都",
   "plot_empire_move_back_to_capital_base_info": "帝国迁都回帝国法理的首都；若未占据该城，则迁回建国时的旧都。",
   "empire_move_capital_history": "{0}迁都{1}。",
+  "empire_capital_retreat_history": "{0}陷于{1}，{2}迁都{3}再战。",
   "empire_return_capital_history": "{0}还于旧都{1}。",
   "emperor_get_back_province": "收复法理战争",
   "insert_all_culture": "注入文化",
