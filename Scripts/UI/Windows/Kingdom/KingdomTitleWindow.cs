@@ -27,6 +27,21 @@ namespace EmpireCraft.Scripts.UI.Windows
         private bool _defaults, _pickingParent;
         private long _cityId = -1L;
 
+        // 亲疏页各行的次序：翻到这页时按亲疏排好就不动，免得加减时两行对调、连点点到别的法理上
+        private readonly List<long> _affinityOrder = new();
+
+        // 「文化」页选中那座城的各文化，同上；换一座城重排
+        private readonly List<string> _shareOrder = new();
+        private long _shareCity = -1L;
+
+        // 次序里没有的按现在的先后添在后面，再照记着的次序排
+        private static List<T> Keep<T, TKey>(List<T> items, List<TKey> order, Func<T, TKey> key)
+        {
+            foreach (T item in items)
+                if (!order.Contains(key(item))) order.Add(key(item));
+            return items.OrderBy(item => order.IndexOf(key(item))).ToList();
+        }
+
         // 「地名」页里点了添加、还没输入名字的文化：空名字不进存档，窗口关掉前靠这个占个位置，输入了就转成正式记录
         private HashSet<string> _manualNameHistoryCultures = new();
 
@@ -52,6 +67,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             title = picked;
             _turn = _past = 0;
             _cityId = -1L;
+            _affinityOrder.Clear();
+            _shareOrder.Clear();
             _pickingParent = false;
             _manualNameHistoryCultures = new HashSet<string>();
             if (title?.data == null || title.isRekt()) return;
@@ -65,6 +82,8 @@ namespace EmpireCraft.Scripts.UI.Windows
         {
             _page = page;
             _turn = 0;
+            _affinityOrder.Clear();
+            _shareOrder.Clear();
             Refresh();
         }
 
@@ -448,10 +467,11 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
         }
 
-        // ───────── 亲疏(见 TitleAffinitySystem)：重要度在上，相邻各块亲的在前；悬停看分项，加减即固定，恢复回到自己算 ─────────
+        // ───────── 亲疏(见 TitleAffinitySystem)：重要度在上，相邻各块翻到这页时亲的在前；悬停看分项，加减即固定，恢复回到自己算 ─────────
         private void DrawAffinity(Pane page, float top)
         {
             List<(KingdomTitle other, TitleAffinitySystem.Parts parts)> near = TitleAffinitySystem.Neighbours(title).Select(item => (item.title, item.parts)).ToList();
+            near = Keep(near, _affinityOrder, item => item.other.id);
             TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);
             Pane upper = page.Card(0f, top, page.W, 102f, LM.Get("title_importance"), "crown", null, true);
             Score(upper, 0f, title.data.name, weight.total, weight.pinned, ShellColors.Gold, null,
@@ -534,6 +554,9 @@ namespace EmpireCraft.Scripts.UI.Windows
         private void DrawOneCity(Pane card, City city)
         {
             List<KeyValuePair<string, float>> shares = CultureService.GetCityCultureShares(city).OrderByDescending(pair => pair.Value).ToList();
+            if (_shareCity != city.id) _shareOrder.Clear();
+            _shareCity = city.id;
+            shares = Keep(shares, _shareOrder, pair => pair.Key);
             const float foot = 42f;
             float side = 0f;
             if (shares.Count > 0)
