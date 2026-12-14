@@ -264,7 +264,7 @@ public static class DataManager
             {
                 NormalizeEmpireData(empireData);
                 // 旧版"减税随时能提、加税几乎提不成"把基础税率压到了 0(见 TempFac_提高赋税)：恢复默认税率
-                if (empireData.TaxRate < Empire.MinimumTaxRate) empireData.TaxRate = 0.2f;
+                if (empireData.TaxRate < Empire.MinimumTaxRate - 0.001f) empireData.TaxRate = 0.2f;
                 Empire empire = new Empire();
                 empire.loadData(empireData);
                 ModClass.EMPIRE_MANAGER.addObject(empire);

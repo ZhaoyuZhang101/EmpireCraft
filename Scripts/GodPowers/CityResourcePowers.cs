@@ -142,14 +142,33 @@ public static class CityResourcePowers
         return true;
     }
 
-    // 按原有的阶层、文化、种族、理念比例增减；空城按本城主文化加农民(城池小窗口的加减人口也走这里，见 CityStyleWindow)
+    // 一回加减现有人口的 4%(至少 50 人；城池窗口的加减人口也走这里)
     public static bool ChangePopulation(City city, bool add)
     {
         if (city?.data == null || city.isRekt()) return false;
+        float amount = Mathf.Max(MinStep, CityPopulationSystem.GetBackgroundTotal(city) * StepShare);
+        return Shift(city, add ? amount : -amount);
+    }
+
+    public const int MaxPeople = 99999999;
+
+    // 直接定成多少人(连在地图上的人一起算)。开着「人口上限」的不超过上限，定多了也留不住
+    public static bool SetPopulation(City city, int people)
+    {
+        if (city?.data == null || city.isRekt() || !CityPopulationSystem.AbstractPopulationEnabled) return false;
+        people = Mathf.Clamp(people, 0, city.GetMaxPopulationLimitStats() ? Mathf.Max(0, city.getPopulationMaximum()) : MaxPeople);
+        int change = people - city.getPopulationPeople();
+        return change != 0 && Shift(city, change);
+    }
+
+    // 按原有的阶层、文化、种族、理念比例增减；空城按本城主文化加农民
+    private static bool Shift(City city, float change)
+    {
         CityPopulationData data = CityPopulationSystem.Get(city);
         if (data?.groups == null) return false;
         float total = CityPopulationSystem.GetBackgroundTotal(city);
-        float amount = Mathf.Max(MinStep, total * StepShare);
+        bool add = change > 0f;
+        float amount = Mathf.Abs(change);
         if (add)
         {
             if (total < 1f)

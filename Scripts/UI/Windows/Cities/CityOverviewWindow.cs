@@ -558,27 +558,41 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
         bool on = city.GetMaxPopulationLimitStats();
         card.Line(11f, 47f, width, "houses", LM.Get("cityw_capacity"), Count(city.getPopulationMaximum()));
         card.Line(11f, 77f, width, "city", LM.Get("city_plan_kind_house"), $"{city.countBuildingsType("type_house", false)}/{city.status?.houses_max ?? 0}");
-        card.Icon("lock", 11f, 115f);
-        card.Text(LM.Get("cityw_limit"), 44f, 115f, 130f, 28f, ShellColors.Text, 15f);
-        card.Toggle(180f, 118f, on, () =>
+        // 人口：直接填数
+        bool can = CityPopulationSystem.AbstractPopulationEnabled;
+        card.Icon("people", 11f, 109f);
+        card.Text(LM.Get("cityw_population"), 44f, 109f, 130f, 28f, ShellColors.Text, 15f);
+        if (can)
+        {
+            string now = city.getPopulationPeople().ToString();
+            card.Input(236f, 108f, 179f, 30f, now, null, text =>
+            {
+                // 没改过的不算：离开输入框也会交一回，这工夫人口可能已经涨了
+                if (text == now || !int.TryParse(text, out int people) || people < 0) return;
+                EmpireCraft.Scripts.GodPowers.CityResourcePowers.SetPopulation(city, people);
+                Refresh();
+            }, 8);
+        }
+        card.Icon("lock", 11f, 145f);
+        card.Text(LM.Get("cityw_limit"), 44f, 145f, 130f, 28f, ShellColors.Text, 15f);
+        card.Toggle(180f, 148f, on, () =>
         {
             if (on) city.CloseMaxPopulationLimit();
             else city.OpenMaxPopulationLimit();
             Refresh();
         }, LM.Get("population_limit_title"));
         if (on)
-            card.Input(236f, 114f, 179f, 30f, city.GetMaxPopulation().ToString(), null, text =>
+            card.Input(236f, 144f, 179f, 30f, city.GetMaxPopulation().ToString(), null, text =>
             {
                 if (int.TryParse(text, out int limit) && limit > 0) city.SetMaxPopulation(limit);
                 Refresh();
             }, 9);
-        bool can = CityPopulationSystem.AbstractPopulationEnabled;
         void Change(bool more)
         {
             EmpireCraft.Scripts.GodPowers.CityResourcePowers.ChangePopulation(city, more);
             Refresh();
         }
-        card.Button(LM.Get("city_window_people_add"), 11f, 164f, half, 34f, () => Change(true), false, can);
-        card.Button(LM.Get("city_window_people_remove"), 19f + half, 164f, half, 34f, () => Change(false), true, can);
+        card.Button(LM.Get("city_window_people_add"), 11f, 186f, half, 34f, () => Change(true), false, can);
+        card.Button(LM.Get("city_window_people_remove"), 19f + half, 186f, half, 34f, () => Change(false), true, can);
     }
 }

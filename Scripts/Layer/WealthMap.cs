@@ -180,6 +180,9 @@ public static class WealthMap
         tooltip.addLineText(LM.Get("wealth_parts_label"),
             string.Format(LM.Get("wealth_parts_value"), Percent(parts.Output), Percent(parts.Population), Percent(parts.Commerce),
                 Percent(parts.Assets)), "#D8D2B8", pPercent: false, pLocalize: false);
+        float bonus = CityConstructionSystem.WealthBonus(city);
+        if (Mathf.Abs(bonus) > 0.001f)
+            tooltip.addLineText(LM.Get("wealth_bonus_label"), $"{bonus:+0%;-0%}", "#D8D2B8", pPercent: false, pLocalize: false);
         float geography = CityGeographySystem.Factor(city);
         tooltip.addLineText(LM.Get("city_geography_label"),
             string.Format(LM.Get("city_geography_value"), geography, CityGeographySystem.Commerce(city), CityGeographySystem.Industry(city)),

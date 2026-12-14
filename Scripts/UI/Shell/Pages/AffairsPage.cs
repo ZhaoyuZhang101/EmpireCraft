@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
 // 内政(用户 2026-12-13 "内政能不能再丰富点")：君主自己能做的事归到一处——大政(迁都、设京、改制)、恩典(大赦、改元)、
 // 赋税与内帑、权臣与各派、裁军。规则都在各系统里(RulerDecrees、CourtActions、PrivyPurse、CorpsSystem)，这里只摆按钮；
-// 帝国、王国共用，王国没有的(税率、权臣、朝争)不列
+// 帝国、王国共用，王国没有的(权臣、朝争)不列
 public sealed class AffairsPage
 {
     private static readonly string[] Decrees =
@@ -166,27 +166,27 @@ public sealed class AffairsPage
     {
         Pane card = page.Card(x, y, width, height, LM.Get("affairs_purse_page"), "cash_coins");
         float at = 0f;
-        if (_empire != null)
-        {
-            bool allowed = ConstitutionalEconomySystem.CanChangeTax(_empire);
-            float rate = _empire.data.TaxRate;
-            card.IconText("ingots", $"{Mathf.RoundToInt(rate * 100f)}%", 0f, at, ShellColors.Gold, 20f);
-            card.Hit(0f, at, 110f, 28f, null, FiscalAdjustment.RateLabel(_empire), LM.Get(allowed ? "fiscal_tax_step_note" : "fiscal_tax_locked"));
-            int[] steps = { -10, -5, -1, 1, 5, 10 };
-            float cell = (card.W - 116f - 5f * 5f) / 6f;
-            for (int i = 0; i < steps.Length; i++)
+        // 帝国、王国都能调(见 KingdomTax)；王国自定过的多一个「×」，点了不再自定
+        card.IconText("ingots", $"{Mathf.RoundToInt(KingdomTax.BaseRate(_realm) * 100f)}%", 0f, at, ShellColors.Gold, 20f);
+        card.Hit(0f, at, 84f, 28f, null, FiscalAdjustment.RateLabel(_realm), KingdomTax.Note(_realm));
+        if (KingdomTax.Custom(_realm))
+            card.Square(86f, at + 1f, "×", KingdomTax.Allowed(_realm) ? () =>
             {
-                int step = steps[i];
-                bool open = allowed && (step > 0 ? rate < 1f - 0.001f : rate > Empire.MinimumTaxRate + 0.001f);
-                card.Button((step > 0 ? "+" : "-") + Math.Abs(step), 116f + i * (cell + 5f), at, cell, 28f, () =>
-                {
-                    if (step > 0) _empire.AddTaxRate(step * Empire.TaxStep);
-                    else _empire.SubTaxRate(-step * Empire.TaxStep);
-                    _redraw();
-                }, quiet: true, enabled: open, title: LM.Get(step > 0 ? "fiscal_tax_up" : "fiscal_tax_down"));
-            }
-            at += 36f;
+                KingdomTax.Reset(_realm);
+                _redraw();
+            } : null, LM.Get("fiscal_tax_reset"));
+        int[] steps = { -10, -5, -1, 1, 5, 10 };
+        float cell = (card.W - 116f - 5f * 5f) / 6f;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            int step = steps[i];
+            card.Button((step > 0 ? "+" : "-") + Math.Abs(step), 116f + i * (cell + 5f), at, cell, 28f, () =>
+            {
+                KingdomTax.Step(_realm, step);
+                _redraw();
+            }, quiet: true, enabled: KingdomTax.CanStep(_realm, step), title: LM.Get(step > 0 ? "fiscal_tax_up" : "fiscal_tax_down"), body: KingdomTax.Note(_realm));
         }
+        at += 36f;
         if (!ruler.Alive) return;
 
         // 内帑：每月拨多少

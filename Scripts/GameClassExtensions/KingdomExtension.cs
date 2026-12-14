@@ -475,6 +475,8 @@ public static class KingdomExtension
         public RegimeType saved_regime_options_type;
         // 存的税级是哪一种编号：0 旧四级，Regime.TaxScaleVersion 七级(见 TaxLevel)
         public int saved_tax_scale;
+        // 本国自定的基础税率(0.01~1，见 KingdomTax)；-1 = 没定过，照帝国的或默认
+        public float own_tax_rate = -1f;
         // 野战军饷按月开票的尾数(见 CorpsSystem.PayUpkeep)
         public double corps_upkeep_carry;
         // 战时多出来的军饷的月结尾数(见 CorpsSystem.PayUpkeep，记"战争开支")
@@ -2397,15 +2399,7 @@ public static class KingdomExtension
 
     public static double GetTaxRate(this Kingdom k)
     {
-        var baseTax = 0.1f;
-        if (k != null && k.IsInEmpire())
-        {
-            Empire empire = k.GetEmpire();
-            if (empire != null && !empire.isRekt() && !empire.IsArchived())
-            {
-                baseTax = empire.data.TaxRate;
-            }
-        }
+        float baseTax = KingdomTax.BaseRate(k);
 
         var regime = k?.GetRegime();
         if (regime != null)
@@ -2438,6 +2432,8 @@ public static class KingdomExtension
                     rate = baseTax;
                     break;
             }
+            // 基础税率能调到十成，加上税级不能超过全部收入
+            rate = Math.Min(1f, rate);
             return IsTrueNomad(k, regime.type) ? rate * NomadTaxFactorOf(k) : rate;
         }
         return baseTax;

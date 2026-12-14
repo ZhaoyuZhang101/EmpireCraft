@@ -12,12 +12,12 @@ namespace EmpireCraft.Scripts.Terminal;
 
 // 财报页的明细与开源节流(用户 2026-11-15 "我的收入支出来源也要清晰啊""收入不好的之后至少可以让我能调整税收,裁军或者别的什么")：
 //   · 明细：收入、支出各按游戏账上的细目(fiscal_source_*)列，照朝廷报上来的数(积弊越重越失真，同总账)；
-//   · 赋税：帝国才有统一的基础税率，一回加减 TaxStep(加税损天命、减税增天命，见 Empire.AddTaxRate)；有议会掌征税权的要议会点头；
+//   · 赋税：一回加减 TaxSteps 个百分点，帝国、王国都行(见 KingdomTax；帝国加税损天命、减税增天命)；有议会掌征税权的要议会点头；
 //   · 裁军：没在打仗的军可以裁撤，省下军饷(见 CorpsSystem.Disband)；
 // 都照政令一个月后办
 public static partial class TerminalHost
 {
-    private const float TaxStep = 0.05f;
+    private const int TaxSteps = 5;
     private const int MaxDetailLines = 8, MaxDisband = 8;
 
     // 细目：键 → 报上来的数，从大到小
@@ -57,22 +57,17 @@ public static partial class TerminalHost
     {
         Kingdom realm = seat.Realm;
         var levers = new JObject { ["title"] = LM.Get("fiscal_lever_title"), ["note"] = LM.Get("fiscal_lever_note") };
-        Empire empire = OwnEmpire(seat);
-        if (empire != null)
+        bool imperial = KingdomTax.Realm(realm) != null;
+        var tax = new JObject
         {
-            bool can = ConstitutionalEconomySystem.CanChangeTax(empire);
-            var tax = new JObject
-            {
-                ["label"] = FiscalAdjustment.RateLabel(empire),
-                ["acts"] = new JArray(
-                    new JObject { ["id"] = "fiscal:tax_up", ["label"] = LM.Get("fiscal_tax_up"), ["note"] = LM.Get("fiscal_tax_up_note") },
-                    new JObject { ["id"] = "fiscal:tax_down", ["label"] = LM.Get("fiscal_tax_down"), ["note"] = LM.Get("fiscal_tax_down_note") })
-            };
-            if (!can)
-                foreach (JObject act in (JArray)tax["acts"]) act["off"] = LM.Get("fiscal_tax_locked");
-            levers["tax"] = tax;
-        }
-        else levers["taxNote"] = LM.Get("fiscal_tax_kingdom");
+            ["label"] = FiscalAdjustment.RateLabel(realm),
+            ["acts"] = new JArray(
+                new JObject { ["id"] = "fiscal:tax_up", ["label"] = LM.Get("fiscal_tax_up"), ["note"] = imperial ? LM.Get("fiscal_tax_up_note") : $"+{TaxSteps}%" },
+                new JObject { ["id"] = "fiscal:tax_down", ["label"] = LM.Get("fiscal_tax_down"), ["note"] = imperial ? LM.Get("fiscal_tax_down_note") : $"−{TaxSteps}%" })
+        };
+        if (!KingdomTax.Allowed(realm))
+            foreach (JObject act in (JArray)tax["acts"]) act["off"] = LM.Get("fiscal_tax_locked");
+        if (SetsTax(seat)) levers["tax"] = tax;
         var corps = new JArray();
         foreach (CorpsData item in CorpsSystem.Of(realm).Where(Idle).OrderByDescending(item => item.strength).Take(MaxDisband))
         {
@@ -89,6 +84,10 @@ public static partial class TerminalHost
         return levers;
     }
 
+    // 税率只由君主本人定，别的席位(官员、皇子……)不行
+    private static bool SetsTax(Seat seat) => seat.Realm?.data != null &&
+        (KingdomTax.Realm(seat.Realm) != null ? OwnEmpire(seat) != null : IsSeatRuler(seat, seat.Realm.RulerPerson()));
+
     private static bool Idle(CorpsData corps) => corps != null && corps.task is not ("attack" or "defend");
 
     private static bool FiscalOrder(Seat seat, string id, Order made)
@@ -96,7 +95,7 @@ public static partial class TerminalHost
         Kingdom realm = seat.Realm;
         if (id == "fiscal:tax_up" || id == "fiscal:tax_down")
         {
-            if (OwnEmpire(seat) == null) return false;
+            if (!SetsTax(seat)) return false;
             made.Kind = "fiscal";
             made.Arg = id.Substring(7);
             made.Text = LM.Get("terminal_order_" + made.Arg);
@@ -123,13 +122,12 @@ public static partial class TerminalHost
             case "tax_up":
             case "tax_down":
             {
-                Empire empire = OwnEmpire(seat);
-                if (empire == null) return LM.Get("terminal_fail_generic");
-                if (!ConstitutionalEconomySystem.CanChangeTax(empire)) return LM.Get("fiscal_tax_locked");
-                float before = empire.data.TaxRate;
-                if (order.Arg == "tax_up") empire.AddTaxRate(TaxStep);
-                else empire.SubTaxRate(TaxStep);
-                return Math.Abs(empire.data.TaxRate - before) < 0.001f ? LM.Get("fiscal_tax_limit") : null;
+                if (!SetsTax(seat)) return LM.Get("terminal_fail_generic");
+                if (!KingdomTax.Allowed(realm)) return LM.Get("fiscal_tax_locked");
+                int steps = order.Arg == "tax_up" ? TaxSteps : -TaxSteps;
+                if (!KingdomTax.CanStep(realm, steps)) return LM.Get("fiscal_tax_limit");
+                KingdomTax.Step(realm, steps);
+                return null;
             }
             case "disband":
             {

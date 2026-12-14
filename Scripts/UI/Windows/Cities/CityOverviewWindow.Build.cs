@@ -98,7 +98,24 @@ public partial class CityOverviewWindow
         Amount("broken_chain", LM.Get("city_ruins"), ruins.ToString(), -1f, null, string.Format(LM.Get("city_ruins_format"), ruins, cleared));
 
         float wealth = CityConstructionSystem.Wealth(city);
-        card.Meter(11f, 544f, 604f, "ingots", LM.Get("cityw_wealth"), wealth, ShellColors.Gold, $"{wealth:P0}", 60f, 56f, "");
+        // 富庶度能拉：点在哪就定到哪(5% 一档)；拉过的多一个「×」，点了回到城市自身的
+        float bonus = CityConstructionSystem.WealthBonus(city);
+        card.Icon("ingots", 11f, 544f);
+        card.Text(LM.Get("cityw_wealth"), 44f, 544f, 56f, 28f, ShellColors.Text, 15f);
+        card.Hit(11f, 544f, 89f, 28f, null, LM.Get("cityw_wealth"), string.Format(LM.Get("cityw_wealth_tip"),
+            $"{CityConstructionSystem.WealthBreakdown(city).Own:P0}"));
+        card.Slider(104f, 547f, 420f, wealth, 20, share =>
+        {
+            CityConstructionSystem.SetWealth(city, share);
+            Refresh();
+        });
+        card.Text($"{wealth:P0}", 528f, 544f, 54f, 28f, ShellColors.Gold, 16f, TextAnchor.MiddleRight);
+        if (Mathf.Abs(bonus) > 0.001f)
+            card.Square(589f, 545f, "×", () =>
+            {
+                CityConstructionSystem.ResetWealth(city);
+                Refresh();
+            }, LM.Get("cityw_wealth_reset"));
         if (editable) card.Text(CityPlanEditing.Summary(city), 11f, 580f, 604f, 40f, ShellColors.Muted, 15f, TextAnchor.UpperLeft, true);
         const float half = (604f - 8f) / 2f;
         card.Button(LM.Get("city_flourish"), 11f, 632f, half, 38f, () =>

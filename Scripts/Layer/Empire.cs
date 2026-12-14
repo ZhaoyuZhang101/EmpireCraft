@@ -195,17 +195,18 @@ public class Empire : MetaObject<EmpireData>
         AddMandate(-(int)Math.Round((data.TaxRate - before) * 100f));
     }
 
-    // 帝国基础税率的下限：地方实际税率 = 基础税率 + 政体税级加成，税级为"低"时没有加成，
-    // 基础税率减到 0 就整个帝国一分税都收不上
-    public const float MinimumTaxRate = 0.05f;
+    // 基础税率的下限：地方实际税率 = 基础税率 + 政体税级加成，税级为"低"时没有加成，
+    // 基础税率减到 0 就整个帝国一分税都收不上。亲手调能低到 1%；朝议、度支、街头让步这些自动减税只减到 AutoMinimumTaxRate
+    public const float MinimumTaxRate = 0.01f;
+    public const float AutoMinimumTaxRate = 0.05f;
 
-    public void SubTaxRate(float substraction = 0.1f)
+    public void SubTaxRate(float substraction = 0.1f, float floor = MinimumTaxRate)
     {
         if (!ConstitutionalEconomySystem.CanChangeTax(this)) return;
         float before = data.TaxRate;
-        if (data.TaxRate > MinimumTaxRate)
+        if (data.TaxRate > floor)
         {
-            data.TaxRate = Math.Max(MinimumTaxRate, (float)Math.Round((data.TaxRate - substraction) * 100f) / 100f);
+            data.TaxRate = Math.Max(floor, (float)Math.Round((data.TaxRate - substraction) * 100f) / 100f);
         }
         //减少税收增加正统性
         AddMandate((int)Math.Round((before - data.TaxRate) * 100f));
@@ -1580,6 +1581,9 @@ public class Empire : MetaObject<EmpireData>
         data.banner_icon_id = kingdom.data.banner_icon_id;
         data.banner_background_id = kingdom.data.banner_background_id;
         data.timestamp_established_time = World.world.getCurWorldTime();
+        // 称帝前自定过税率的接着用
+        float ownTax = kingdom.GetOrCreate().own_tax_rate;
+        if (ownTax > 0f) data.TaxRate = ownTax;
         try
         {
             _capitalCenter = kingdom.capital.city_center;

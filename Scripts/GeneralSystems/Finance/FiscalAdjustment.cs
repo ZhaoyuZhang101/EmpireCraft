@@ -9,7 +9,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 以前基础税率只靠朝议的「提高赋税」「降低赋税」两条诉求改，存档里几乎从没办成过，国库亏空也没人加赋。
 // 现在每年年结看一回中央的账(见 ConstitutionalEconomySystem.Update)：
 //   · 加赋：近一年(账上满 12 个月)经常收支亏空，库银又不到半年开支 → 加基础税率，至多加到 AutoCeiling；
-//   · 减赋：经常收支有余，库银够两年开支，苛政又在 60 以上 → 减基础税率，至少留 Empire.MinimumTaxRate；
+//   · 减赋：经常收支有余，库银够两年开支，苛政又在 60 以上 → 减基础税率，至少留 Empire.AutoMinimumTaxRate；
 //   · 照旧走 Empire.AddTaxRate/SubTaxRate：加税扣正统、减税添正统；议会掌征税权而不同意的不动(CanChangeTax)。
 // 朝议的两条诉求照常能提，这里只是每年兜底的一回。
 // 一回调几档看缺口、盈余有多大(用户 2026-12-07 "税率可以多改几个档"，问答四项全选；一档 1%，见 Empire.TaxStep)：
@@ -24,7 +24,7 @@ public static class FiscalAdjustment
     public const int MinMonths = 12;
     public const float RaiseReserveMonths = 6f, CutReserveMonths = 24f, CutBurden = 60f;
 
-    // 纯判定(回归测这一段)：正数加几档，负数减几档，0 不动；不越过 AutoCeiling、Empire.MinimumTaxRate
+    // 纯判定(回归测这一段)：正数加几档，负数减几档，0 不动；不越过 AutoCeiling、Empire.AutoMinimumTaxRate
     public static int Decide(float baseRate, long operatingBalance, int months, long expense, long money, float burden)
     {
         if (months < MinMonths || expense <= 0) return 0;
@@ -36,10 +36,10 @@ public static class FiscalAdjustment
             return Math.Max(1, Math.Min(steps, (int)Math.Round((AutoCeiling - baseRate) / Empire.TaxStep)));
         }
         if (operatingBalance > 0 && money > monthly * CutReserveMonths && burden >= CutBurden &&
-            baseRate > Empire.MinimumTaxRate + 0.001f)
+            baseRate > Empire.AutoMinimumTaxRate + 0.001f)
         {
             int steps = money > monthly * CutLargeReserveMonths && burden >= CutLargeBurden ? CutLarge : CutSmall;
-            return -Math.Max(1, Math.Min(steps, (int)Math.Round((baseRate - Empire.MinimumTaxRate) / Empire.TaxStep)));
+            return -Math.Max(1, Math.Min(steps, (int)Math.Round((baseRate - Empire.AutoMinimumTaxRate) / Empire.TaxStep)));
         }
         return 0;
     }
@@ -70,10 +70,14 @@ public static class FiscalAdjustment
 
     // 税率标签：实征 = 基础税率 + 政体税级(两税法、一条鞭法这类改革会提到中、高)。苛政里的"重税"按实征算，
     // 以前只写基础税率，"苛政 85、税率才 5%"看着自相矛盾；两者不同时一起写
-    public static string RateLabel(Empire empire)
+    public static string RateLabel(Empire empire) => Label(empire?.data?.TaxRate ?? 0f, empire?.CoreKingdom);
+
+    // 王国自定的也这么写(见 KingdomTax)
+    public static string RateLabel(Kingdom kingdom) => Label(KingdomTax.BaseRate(kingdom), kingdom);
+
+    private static string Label(float rate, Kingdom core)
     {
-        double baseRate = Math.Round((empire?.data?.TaxRate ?? 0f) * 100f);
-        Kingdom core = empire?.CoreKingdom;
+        double baseRate = Math.Round(rate * 100f);
         double actual = core == null || core.isRekt() ? baseRate : Math.Round(core.GetTaxRate() * 100d);
         return actual != baseRate
             ? string.Format(LM.Get("fiscal_tax_rate_actual"), baseRate, actual)
@@ -91,7 +95,7 @@ public static class FiscalAdjustment
             HarshRuleSystem.GetBurden(empire));
         if (step == 0) return;
         if (step > 0) empire.AddTaxRate(step * Empire.TaxStep);
-        else empire.SubTaxRate(-step * Empire.TaxStep);
+        else empire.SubTaxRate(-step * Empire.TaxStep, Empire.AutoMinimumTaxRate);
         int rate = (int)Math.Round(empire.data.TaxRate * 100f);
         EventRecorder.Record(empire, string.Format(LM.Get(step > 0 ? "fiscal_auto_raise_log" : "fiscal_auto_cut_log"),
             empire.GetEmpireFullName(), rate));

@@ -212,13 +212,11 @@ public sealed class TreasuryPage
         card.Meter(0f, 34f, card.W, "people", LM.Get("label_harsh_rule"), burden / 100f, PageBits.WorryBar(burden), $"{burden:0}", 64f, 30f, FiscalAdjustment.RateLabel(_empire));
     }
 
-    private bool CanTax(int steps) => _empire != null && ConstitutionalEconomySystem.CanChangeTax(_empire) &&
-                                      (steps > 0 ? _empire.data.TaxRate < 1f - 0.001f : _empire.data.TaxRate > Empire.MinimumTaxRate + 0.001f);
+    private bool CanTax(int steps) => _empire != null && KingdomTax.CanStep(_empire.CoreKingdom, steps);
 
     private void ChangeTax(int steps)
     {
-        if (steps > 0) _empire.AddTaxRate(steps * Empire.TaxStep);
-        else _empire.SubTaxRate(-steps * Empire.TaxStep);
+        KingdomTax.Step(_empire.CoreKingdom, steps);
         _redraw();
     }
 

@@ -316,7 +316,7 @@ public static partial class HolyRomanSystem
             return;
         }
 
-        // 以前最低让到 0.02，比帝国税下限(Empire.MinimumTaxRate)还低，读档时又被重置回两成
+        // 以前最低让到 0.02，比自动减税的下限(Empire.AutoMinimumTaxRate)还低，读档时又被重置回两成
         string LowerTax()
         {
             if (empire.data.TaxRate <= ConcessionTaxFloor + 0.001f) return null;
