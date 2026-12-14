@@ -182,6 +182,12 @@ public static class EmpireCraftTooltipLibrary
         });
         AddOrReplace(tl, new TooltipAsset
         {
+            id = EmpireCraft.Scripts.Layer.RelationMap.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = EmpireCraft.Scripts.Layer.RelationMap.ShowTooltip
+        });
+        AddOrReplace(tl, new TooltipAsset
+        {
             id = EmpireCraft.Scripts.Layer.GovernanceMap.TooltipType,
             prefab_id = "tooltips/tooltip_normal",
             callback = EmpireCraft.Scripts.Layer.GovernanceMap.ShowTooltip

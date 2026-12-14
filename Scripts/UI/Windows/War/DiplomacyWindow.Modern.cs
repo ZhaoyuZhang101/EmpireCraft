@@ -25,6 +25,7 @@ public partial class DiplomacyWindow
     private void SettlePage()
     {
         if (_page >= Page.Envoys && !Modern) _page = _page == Page.Envoys ? Page.Bilateral : Page.Overview;
+        if (_page == Page.Alliance && !(Alive(_focus) && _focus.hasAlliance())) _page = Page.Overview;
     }
 
     // 左栏亮着哪一项：双边、操作在近代归在邦交里

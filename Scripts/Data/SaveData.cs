@@ -93,6 +93,7 @@ public class SaveData
     public Dictionary<string, bool> empirecraft_world_laws = new Dictionary<string, bool>();
     public bool switch_real_num = false;
     public bool switch_simple_nameplate = false;
+    // 2026-12-15 起不用：帝国图层的「显示同盟」开关撤了(同盟在邦交图层看)，留着只为读旧档
     public bool switch_empire_show_alliance = false;
     public List<SpecificClan> specificClans = new List<SpecificClan>();
     // 人物表(见 People)：朝堂人物、虚拟族人、有身份的故人。旧档没有，读档后从实体与族谱补建

@@ -293,10 +293,6 @@ internal static class MainTab
         // 国旗图层铺着时隐藏铭牌(主纹摆在领土中间，铭牌会压在上面)
         AddButton(EMPIRE_GROUP, PowerButtonCreator.CreateToggleButton(FlagMapButton.LabelsPowerId,
             SpriteTextureLoader.getSprite("ui/icons/godpowers/flag_layer_labels")));
-        // 帝国视图下是否叠加显示同盟
-        SwitchEmpireAllianceButton.init();
-        AddButton(EMPIRE_GROUP, PowerButtonCreator.CreateToggleButton("empire_show_alliance",
-            SpriteTextureLoader.getSprite("plots/icons/plot_alliance_create")));
         CreateEmpireButton.init();
         AddButton(EMPIRE_GROUP, Power("create_empire", "ui/icons/godpowers/create_empire"));
         EmpireFormButton.init();

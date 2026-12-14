@@ -773,6 +773,43 @@ public static class EmpireCraftNamePlateLibrary
         AssetManager.nameplates_library.map_modes_nameplates[assetGentry.map_mode] = assetGentry;
         AssetManager.nameplates_library.dict["Gentry"] = assetGentry;
 
+        // 邦交图层(原版同盟图层改的，见 Layer.RelationMap)：按阵营时一家一枚牌子挂在为首之国，按关系时各国一枚、名字前一个字标关系；
+        // 牌子带国旗，底色同地块
+        NameplateAsset assetRelation = new NameplateAsset
+        {
+            id = "plate_relation",
+            path_sprite = "ui/nameplates/nameplate_kingdom",
+            map_mode = MetaType.Alliance,
+            padding_left = 26,
+            padding_right = 8,
+            padding_top = -2,
+            banner_only_mode_scale = 2.5f,
+            action_main = (manager, asset) =>
+            {
+                if (!IsNameplateReady) return;
+                TerritoryLabelRenderer.HideAll();
+                int shown = 0;
+                foreach ((Kingdom kingdom, EmpireCraft.Scripts.Layer.RelationMap.Entry entry, string text, int priority) in
+                         EmpireCraft.Scripts.Layer.RelationMap.Plates().OrderByDescending(plate => plate.priority))
+                {
+                    if (!isWithinCamera(kingdom.capital.city_center)) continue;
+                    if (shown++ >= asset.max_nameplate_count) break;
+                    NameplateText plate = manager.prepareNext(asset, kingdom);
+                    ShowTextForCity(plate, kingdom.capital, text, entry.color.getColor(), null, priority);
+                    // 点牌子按国家认(见 KingdomOverviewPatch)
+                    plate.nano_object = kingdom;
+                    plate._show_banner_kingdom = true;
+                    if (plate._banner_kingdoms != null)
+                    {
+                        plate._banner_kingdoms.gameObject.SetActive(true);
+                        plate._banner_kingdoms.load(kingdom);
+                    }
+                }
+            }
+        };
+        AssetManager.nameplates_library.map_modes_nameplates[assetRelation.map_mode] = assetRelation;
+        AssetManager.nameplates_library.dict["plate_relation"] = assetRelation;
+
         // 财富图层不画任何铭牌(用户要求，只看色块；城市富庶度与国库见悬停提示，见 WealthMap.ShowTooltip)
         NameplateAsset assetWealth = new NameplateAsset
         {

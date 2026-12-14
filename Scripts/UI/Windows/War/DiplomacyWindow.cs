@@ -28,7 +28,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 入口：帝国页的「外交」权能(先点发起国、再点对象国直接进两国的双边页，同一国点两下进总览，见 DiplomacyPower)；国情窗口左栏的「外交」
 public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
 {
-    private enum Page { Overview, Bilateral, Actions, Market, System, Envoys, Crises, League, Intel }
+    private enum Page { Overview, Bilateral, Actions, Market, System, Alliance, Envoys, Crises, League, Intel }
     private enum Filter { All, Neighbours, Tianxia, Empire, Market, War }
     private enum Trade { Members, Union, Markets }
 
@@ -76,10 +76,10 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         {
             _focusId = _pendingFocus;
             _otherId = _pendingOther;
-            _page = _pendingMarket ? Page.Market : _otherId >= 0 ? Page.Bilateral : Page.Overview;
+            _page = _pendingAlliance ? Page.Alliance : _pendingMarket ? Page.Market : _otherId >= 0 ? Page.Bilateral : Page.Overview;
         }
         _pendingFocus = _pendingOther = -1L;
-        _pendingMarket = false;
+        _pendingMarket = _pendingAlliance = false;
         // 两家都是近代国家：直接进谈判厅
         bool pair = _page == Page.Bilateral && Sovereign(World.world?.kingdoms?.get(_focusId)) != null && Sovereign(World.world?.kingdoms?.get(_otherId)) != null;
         if (pair) _page = Page.Envoys;
@@ -193,12 +193,14 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         }, RailPage.ToString(), (Modern
             ? new[]
             {
-                (Page.Overview, "compass"), (Page.Envoys, "embassy"), (Page.Crises, "fire"), (Page.League, "globe"), (Page.Intel, "eye"), (Page.Market, "market"), (Page.System, "chain")
+                (Page.Overview, "compass"), (Page.Envoys, "embassy"), (Page.Crises, "fire"), (Page.League, "globe"), (Page.Intel, "eye"), (Page.Market, "market"), (Page.System, "chain"), (Page.Alliance, "shield")
             }
-            : new[] { (Page.Overview, "compass"), (Page.Bilateral, "banners"), (Page.Actions, "envoy"), (Page.Market, "market"), (Page.System, "chain") }
+            : new[] { (Page.Overview, "compass"), (Page.Bilateral, "banners"), (Page.Actions, "envoy"), (Page.Market, "market"), (Page.System, "chain"), (Page.Alliance, "shield") }
         ).Select(entry => new RailNavItem
         {
             Id = entry.Item1.ToString(), Label = LM.Get(PageKey(entry.Item1)), Icon = ShellArt.Icon(entry.Item2), Alarm = entry.Item1 == Page.Crises,
+            // 没有同盟的国家不列「同盟」页
+            Visible = entry.Item1 != Page.Alliance || _focus.hasAlliance(),
             Count = entry.Item1 == Page.Overview ? _rows.Count.ToString() : entry.Item1 == Page.Crises && CrisisSystem.Active.Count() is > 0 and var crises ? crises.ToString() : null,
             Open = () => Go(entry.Item1)
         }));
@@ -223,6 +225,7 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
             case Page.Actions: DrawActions(page); break;
             case Page.Market: DrawMarket(page); break;
             case Page.System: DrawSystem(page); break;
+            case Page.Alliance: DrawAlliance(page); break;
             case >= Page.Envoys: DrawEmbassy(page); break;
             default: DrawOverview(page); break;
         }

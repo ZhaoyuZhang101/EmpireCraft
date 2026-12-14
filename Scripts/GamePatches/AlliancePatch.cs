@@ -20,7 +20,15 @@ public class AlliancePatch : GamePatch
             AccessTools.Method(typeof(Alliance), nameof(Alliance.canJoin)),
             prefix: new HarmonyMethod(GetType(), nameof(can_join))
         );
+        // 退盟记进盟事(见 AllianceChronicle)
+        new Harmony(nameof(after_leave)).Patch(
+            AccessTools.Method(typeof(Alliance), nameof(Alliance.leave)),
+            postfix: new HarmonyMethod(GetType(), nameof(after_leave))
+        );
     }
+
+    public static void after_leave(Alliance __instance, Kingdom pKingdom) =>
+        EmpireCraft.Scripts.GeneralSystems.AllianceChronicle.OnLeft(__instance, pKingdom);
 
     public static bool can_join(Alliance __instance, Kingdom pKingdom, ref bool __result)
     {

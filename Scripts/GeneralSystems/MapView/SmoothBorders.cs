@@ -99,15 +99,8 @@ public static partial class SmoothBorders
         return meta != null && meta.isAlive() ? meta : null;
     }
 
-    // 联盟图层(原版没有按地块取归属的函数，结盟的国家按联盟画、没结盟的按城画，见 MetaTypeLibrary.alliance.draw_zones)：
-    // 同样的规则逐格平滑(用户 2026-10-17 "明明是平滑地图模式我选择联盟图层居然还是原版的")
-    private static IMetaObject AllianceMeta(TileZone zone, int option)
-    {
-        City city = zone.city;
-        if (city?.data == null || city.isRekt()) return null;
-        Alliance alliance = zone.getAllianceOnZone(option);
-        return alliance != null && alliance.isAlive() ? alliance : city;
-    }
+    // 邦交图层(原版的同盟图层改的，原版没有按地块取归属的函数)：归属是各国自己，颜色换成阵营或关系的(见 Layer.RelationMap、SafeColor)
+    private static IMetaObject AllianceMeta(TileZone zone, int option) => EmpireCraft.Scripts.Layer.RelationMap.MetaOf(zone);
 
     // 平滑国界接手的图层：城市、联盟，以及原版按地块取归属的图层
     private static bool Smoothable(MetaTypeAsset layer) =>
@@ -2274,7 +2267,7 @@ public static partial class SmoothBorders
         if (meta == null) return null;
         try
         {
-            return CustomColorSystem.Of(meta) ?? meta.getColor();
+            return EmpireCraft.Scripts.Layer.RelationMap.Tint(meta) ?? CustomColorSystem.Of(meta) ?? meta.getColor();
         }
         catch
         {

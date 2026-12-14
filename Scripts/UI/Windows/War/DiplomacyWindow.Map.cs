@@ -22,23 +22,15 @@ public partial class DiplomacyWindow
     // 总览图的上色：0 态度、1 关系、2 势力
     private int _mapMode;
 
-    private enum Relation { Self, Side, Ally, Subject, Overlord, Pact, War, None }
+    private static Color32 Tone(string hex) => ColorUtility.TryParseHtmlString(hex, out Color color) ? (Color32)color : new Color32(107, 112, 104, 255);
 
-    internal static readonly Color32 RelSide = new(160, 138, 82, 255), RelAlly = new(79, 174, 98, 255), RelSubject = new(63, 167, 184, 255),
-        RelOverlord = new(138, 111, 184, 255), RelPact = new(79, 127, 201, 255), RelWar = new(201, 80, 74, 255),
-        RelNone = new(107, 112, 104, 255), RelColony = new(201, 138, 74, 255), RelOther = new(90, 140, 150, 255);
+    // 关系的颜色同地图上的邦交图层(见 RealmRelations)
+    internal static readonly Color32 RelSide = Tone(RealmRelations.SideHex), RelAlly = Tone(RealmRelations.AllyHex),
+        RelSubject = Tone(RealmRelations.SubjectHex), RelOverlord = Tone(RealmRelations.OverlordHex), RelPact = Tone(RealmRelations.PactHex),
+        RelWar = Tone(RealmRelations.WarHex), RelNone = Tone(RealmRelations.NoneHex), RelColony = new(201, 138, 74, 255), RelOther = new(90, 140, 150, 255);
 
-    private static Color32 RelationColor(Relation relation) => relation switch
-    {
-        Relation.Self => RealmMiniMap.OwnGold,
-        Relation.Side => RelSide,
-        Relation.Ally => RelAlly,
-        Relation.Subject => RelSubject,
-        Relation.Overlord => RelOverlord,
-        Relation.Pact => RelPact,
-        Relation.War => RelWar,
-        _ => RelNone
-    };
+    private static Color32 RelationColor(RealmRelation relation) =>
+        relation == RealmRelation.Self ? RealmMiniMap.OwnGold : Tone(RealmRelations.Hex(relation));
 
     // 态度色阶：−80 以下红、0 灰、+80 以上绿
     private static Color32 OpinionColor(int opinion) => opinion >= 0
@@ -75,23 +67,9 @@ public partial class DiplomacyWindow
     {
         var realms = new HashSet<Kingdom>(DiplomacyLedger.Realms());
         var listed = new HashSet<Kingdom>(_rows) { _focus };
-        var dependents = new HashSet<Kingdom>(DiplomacyLedger.Dependents(_focus));
-        HashSet<Kingdom> overlords = DiplomacyLedger.Overlords(_focus);
-        Empire own = _focus.GetEmpire();
+        global::System.Func<Kingdom, RealmRelation> relationOf = RealmRelations.From(_focus);
 
-        Relation RelationOf(Kingdom kingdom)
-        {
-            if (kingdom == _focus) return Relation.Self;
-            if (_focus.isEnemy(kingdom)) return Relation.War;
-            if (overlords.Contains(kingdom)) return Relation.Overlord;
-            // 帝国的成员算同一系，别的附属(附庸、殖民地、朝贡国)算附属
-            if (dependents.Contains(kingdom)) return own != null && kingdom.GetEmpire() == own ? Relation.Side : Relation.Subject;
-            if (DiplomacyLedger.SameBloc(_focus, kingdom)) return Relation.Side;
-            if (DiplomacyLedger.Allied(_focus, kingdom)) return Relation.Ally;
-            return DiplomacyLedger.Ties(_focus, kingdom).Count > 0 ? Relation.Pact : Relation.None;
-        }
-
-        Color32? Tone(Kingdom kingdom)
+        Color32? ToneOf(Kingdom kingdom)
         {
             if (!realms.Contains(kingdom) || !listed.Contains(kingdom)) return null;
             if (_mapMode == 2)
@@ -102,8 +80,8 @@ public partial class DiplomacyWindow
             }
             if (kingdom == _focus) return RealmMiniMap.OwnGold;
             if (_mapMode == 0) return OpinionColor(DiplomacyLedger.Opinion(_focus, kingdom));
-            Relation relation = RelationOf(kingdom);
-            return relation == Relation.None ? (Color32?)null : RelationColor(relation);
+            RealmRelation relation = relationOf(kingdom);
+            return relation == RealmRelation.None ? (Color32?)null : RelationColor(relation);
         }
 
         string legend = _mapMode switch
@@ -117,7 +95,7 @@ public partial class DiplomacyWindow
         WarMap.Draw(card, 0f, 0f, card.W, card.H, "diplomacy:overview:" + _focusId, new WarMap.Look
         {
             Focus = realms.Where(kingdom => kingdom == _focus || near.Contains(kingdom) || DiplomacyLedger.SameBloc(_focus, kingdom)).ToList(),
-            Legend = legend, Tone = Tone, Group = _mapMode == 2 ? DiplomacyLedger.TopOf : null,
+            Legend = legend, Tone = ToneOf, Group = _mapMode == 2 ? DiplomacyLedger.TopOf : null,
             Ring = kingdom => kingdom == _focus || kingdom == _other || _mapMode == 2 && DiplomacyLedger.SameBloc(_focus, kingdom),
             Flags = new[] { _focus, _other }.Where(Alive).ToList(), MoreFlags = 12,
             Tell = (kingdom, _) => Tell(kingdom, _mapMode == 2 ? BlocName(DiplomacyLedger.TopOf(kingdom)) : null),

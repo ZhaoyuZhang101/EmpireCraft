@@ -41,7 +41,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
     public static KingdomTitleManager KINGDOM_TITLE_MANAGER;
     public static bool REAL_NUM_SWITCH = false;
     public static bool SIMPLE_NAMEPLATE_SWITCH = false;
-    public static bool EMPIRE_SHOW_ALLIANCE_SWITCH = false;
+    // 帝国图层叠加显示同盟：2026-12-15 开关撤了(同盟改在邦交图层看，见 Layer.RelationMap)，恒为假
+    public static readonly bool EMPIRE_SHOW_ALLIANCE_SWITCH = false;
     public static bool KINGDOM_TITLE_FREEZE = false;
     public static int TITLE_BEEN_DESTROY_TIME = 50;
     // 法理扩张(未冻结法理)时单个法理最多容纳的城市数，0 表示不限

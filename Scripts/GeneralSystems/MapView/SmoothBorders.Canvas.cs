@@ -1070,7 +1070,9 @@ public static partial class SmoothBorders
         _canvasUnitSet = SelectedUnit.isSet();
         try
         {
-            _canvasUnitMeta = _canvasUnitSet ? SelectedUnit.unit.getMetaObjectOfType(_canvasLayer.map_mode) : null;
+            // 邦交图层的归属是各国自己(见 AllianceMeta)
+            _canvasUnitMeta = !_canvasUnitSet ? null : _canvasLayer.map_mode == MetaType.Alliance ? SelectedUnit.unit.kingdom
+                : SelectedUnit.unit.getMetaObjectOfType(_canvasLayer.map_mode);
         }
         catch (Exception)
         {

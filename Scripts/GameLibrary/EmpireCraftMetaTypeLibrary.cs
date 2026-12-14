@@ -33,6 +33,8 @@ public static class EmpireCraftMetaTypeLibrary
       AddMarketMeta();
       AddFiefMeta();
       AddGentryMeta();
+      // 原版的同盟图层改成邦交图层(见 Layer/RelationMap.cs)
+      EmpireCraft.Scripts.Layer.RelationMap.Configure(AssetManager.meta_type_library.get("alliance"));
       AssetManager.meta_type_library.linkAssets();
     }
 

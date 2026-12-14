@@ -412,11 +412,6 @@ public static class DataManager
             simpleNameplateOption.boolVal = saveData.switch_simple_nameplate;
         }
         ModClass.SIMPLE_NAMEPLATE_SWITCH = saveData.switch_simple_nameplate;
-        if (PlayerConfig.dict.TryGetValue("switch_empire_show_alliance", out PlayerOptionData empireAllianceOption))
-        {
-            empireAllianceOption.boolVal = saveData.switch_empire_show_alliance;
-        }
-        ModClass.EMPIRE_SHOW_ALLIANCE_SWITCH = saveData.switch_empire_show_alliance;
         // 世界法则跟着存档走：存档里没记的法则回到各自的默认值
         EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.Apply(saveData.empirecraft_world_laws);
         foreach (var worldKingdom in World.world.kingdoms)
@@ -683,7 +678,6 @@ public static class DataManager
         saveData.world_map_silk = EmpireCraft.Scripts.GeneralSystems.WorldMap.SilkRoadSystem.Save();
         saveData.world_map_walls = EmpireCraft.Scripts.GeneralSystems.WorldMap.FrontierWalls.Save();
         saveData.switch_simple_nameplate = ModClass.SIMPLE_NAMEPLATE_SWITCH;
-        saveData.switch_empire_show_alliance = ModClass.EMPIRE_SHOW_ALLIANCE_SWITCH;
         saveData.empirecraft_world_laws = EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.Capture();
         double collectMs = saveTimer.Elapsed.TotalMilliseconds;
         // 自动存档：转后台写，画面不停(见 BackgroundSave)
