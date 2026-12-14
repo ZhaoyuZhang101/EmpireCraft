@@ -26,6 +26,7 @@ public static class FlagAncient
         public long Seed, ChargeSeed;
         public int A, B, Cc;
         public bool Damask, Frame2, Corners;
+        public int Trim = -1;   // 镶边、角饰、飘带的颜色；-1 = 照规则抽
         public string[] Signature;
     }
 
@@ -734,6 +735,29 @@ public static class FlagAncient
 
     private static readonly int[] StarCounts = { 5, 7, 9, 12 };
 
+    // 镶边、角饰、飘带用的颜色：亲手定过的照定的，不然照规则抽
+    public static int TrimOf(Design d) => d.Trim >= 0 ? d.Trim : InkFor(Cultures[d.Culture], d.A, new PyRandom(d.ChargeSeed + 2));
+
+    // 这面旗上有没有用到镶边色的地方(条件同 Render 里画镶边的各处)
+    public static bool HasTrim(Design d)
+    {
+        if (d.Shape == "yaqi" || d.Deco is not ("none" or "top_bar")) return true;
+        bool plainEdge = d.Shape is "plain" or "swallowtail" or "arched";
+        if (d.Frame2 && plainEdge) return true;
+        return d.Corners && plainEdge ? d.Culture is "华夏" or "伊斯兰" or "埃及" or "西方" : d.Deco == "top_bar";
+    }
+
+    // 镶边色从哪些颜色里挑：本文化的金属色与深色
+    public static int[] TrimPalette(string culture)
+    {
+        List<int> all = new();
+        foreach (int c in Cultures[culture].Metals)
+            if (!all.Contains(c)) all.Add(c);
+        foreach (int c in Cultures[culture].Darks)
+            if (!all.Contains(c)) all.Add(c);
+        return all.ToArray();
+    }
+
     public static FlagImage Render(Design d)
     {
         Culture spec = Cultures[d.Culture];
@@ -782,7 +806,7 @@ public static class FlagAncient
             PyRandom crnd = new(d.ChargeSeed);
             sig.Add(spec.Charge(f, spot.X, spot.Y, spot.Size, ink, ground, crnd, d.Name));
         }
-        int decoColor = InkFor(spec, d.A, new PyRandom(d.ChargeSeed + 2));
+        int decoColor = TrimOf(d);
         switch (d.Deco)
         {
             case "clouds": f.Clouds(decoColor); break;

@@ -110,7 +110,7 @@ public static partial class KingdomFlagSystem
         FlagSpec spec = new()
         {
             Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = GlyphName(realm), Virtue = state.virtue, Shift = state.shift,
-            Charge = state.charge, A = state.colorA, B = state.colorB, C = state.colorC,
+            Charge = state.charge, A = state.colorA, B = state.colorB, C = state.colorC, D = state.colorD,
         };
         if (ModernStability.IsModern(kingdom))
         {
@@ -286,7 +286,7 @@ public static partial class KingdomFlagSystem
         {
             at = now, reason = reason, civ = spec.Civ, stage = (int)spec.Stage, realm = spec.Realm, dynasty = spec.Dynasty, name = spec.Name,
             ideology = spec.Ideology, virtue = spec.Virtue, shift = spec.Shift,
-            charge = spec.Charge, colorA = spec.A, colorB = spec.B, colorC = spec.C,
+            charge = spec.Charge, colorA = spec.A, colorB = spec.B, colorC = spec.C, colorD = spec.D,
         });
         if (state.history.Count > FlagHistoryCap) state.history.RemoveAt(1);   // 头一面(立国)留着
     }
@@ -295,7 +295,7 @@ public static partial class KingdomFlagSystem
     private static bool Same(Data.FlagEntry e, FlagSpec s)
     {
         if (e.civ != s.Civ || e.stage != (int)s.Stage || e.shift != s.Shift) return false;
-        if (e.charge != s.Charge || e.colorA != s.A || e.colorB != s.B || e.colorC != s.C) return false;
+        if (e.charge != s.Charge || e.colorA != s.A || e.colorB != s.B || e.colorC != s.C || e.colorD != s.D) return false;
         if (s.Stage == FlagStage.Modern) return e.ideology == s.Ideology;
         return e.dynasty == s.Dynasty && e.virtue == s.Virtue && (s.Civ != "华夏" || e.name == s.Name);
     }
@@ -305,7 +305,7 @@ public static partial class KingdomFlagSystem
     private static FlagSpec SpecFrom(Data.FlagEntry e) => new()
     {
         Civ = e.civ, Stage = (FlagStage)e.stage, Realm = e.realm, Dynasty = e.dynasty, Name = e.name ?? "", Ideology = e.ideology ?? "中间派",
-        Virtue = e.virtue, Shift = e.shift, Charge = e.charge, A = e.colorA, B = e.colorB, C = e.colorC,
+        Virtue = e.virtue, Shift = e.shift, Charge = e.charge, A = e.colorA, B = e.colorB, C = e.colorC, D = e.colorD,
     };
 
     // 共用的即位入口在宗族更新后调用，沿革按实际改朝年份记。

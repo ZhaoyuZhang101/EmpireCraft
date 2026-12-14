@@ -23,11 +23,11 @@ public static partial class KingdomFlagSystem
         index <= 0 || spec == null ? -1L : (spec.DesignSeed * 31L + index * 7919L) & 0x3FFFFFFFL;
 
     // 眼下的参数(「还原」用)
-    public static (int shift, int virtue, long charge, int a, int b, int c)? EditState(Kingdom kingdom)
+    public static (int shift, int virtue, long charge, int a, int b, int c, int d)? EditState(Kingdom kingdom)
     {
         if (SpecOf(kingdom) == null) return null;
         Data.FlagState state = FlagRealm(kingdom)?.GetOrCreate().flag_state;
-        return state == null ? null : (state.shift, state.virtue, state.charge, state.colorA, state.colorB, state.colorC);
+        return state == null ? null : (state.shift, state.virtue, state.charge, state.colorA, state.colorB, state.colorC, state.colorD);
     }
 
     // 改旗：change 里改 FlagState 的参数。亲手改不算换了一面旗，沿革里不另起一条，记在眼下这一条上

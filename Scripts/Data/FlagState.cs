@@ -16,11 +16,12 @@ public sealed class FlagState
     public int shift;
     // 亲手改过的(旗帜与颜色窗口，见 FlagSpec)：纹样种子、旗面三色；-1 = 照抽出来的。旧档没有这几项，读进来就是 -1
     public long charge = -1L;
-    public int colorA = -1, colorB = -1, colorC = -1;
+    public int colorA = -1, colorB = -1, colorC = -1, colorD = -1;
     public bool ShouldSerializecharge() => charge >= 0;
     public bool ShouldSerializecolorA() => colorA >= 0;
     public bool ShouldSerializecolorB() => colorB >= 0;
     public bool ShouldSerializecolorC() => colorC >= 0;
+    public bool ShouldSerializecolorD() => colorD >= 0;
     // 旗帜沿革(国史条目里列)：每换一面旗记一条，至多留 FlagHistoryCap 条
     public List<FlagEntry> history;
 }
@@ -36,11 +37,12 @@ public sealed class FlagEntry
     public string name = "", ideology = "";
     public int virtue, shift;
     public long charge = -1L;
-    public int colorA = -1, colorB = -1, colorC = -1;
+    public int colorA = -1, colorB = -1, colorC = -1, colorD = -1;
     public bool ShouldSerializecharge() => charge >= 0;
     public bool ShouldSerializecolorA() => colorA >= 0;
     public bool ShouldSerializecolorB() => colorB >= 0;
     public bool ShouldSerializecolorC() => colorC >= 0;
+    public bool ShouldSerializecolorD() => colorD >= 0;
 }
 
 // 某年起有几座城(王国的历年城数，见 NationAnnals.YearlyMarks)

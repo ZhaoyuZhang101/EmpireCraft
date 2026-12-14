@@ -27,14 +27,14 @@ public sealed class FlagSpec
     public FlagSpec Canton;     // 傀儡、属地：左上角挂的宗主国旗(照英国属地旗)；没有为空
     // 亲手改过的(旗帜与颜色窗口，只对古代本文化旗起效)：纹样种子、旗面三色(0xRRGGBB)；-1 = 照抽出来的
     public long Charge = -1;
-    public int A = -1, B = -1, C = -1;
+    public int A = -1, B = -1, C = -1, D = -1;   // D 镶边
 
-    public bool Tuned => Charge >= 0 || A >= 0 || B >= 0 || C >= 0;
+    public bool Tuned => Charge >= 0 || A >= 0 || B >= 0 || C >= 0 || D >= 0;
 
     public FlagSpec Copy() => (FlagSpec)MemberwiseClone();
 
     public string Key => Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift +
-                         (Tuned ? "|t:" + Charge + "," + A + "," + B + "," + C : "") + (Canton == null ? "" : "|c:" + Canton.Key);
+                         (Tuned ? "|t:" + Charge + "," + A + "," + B + "," + C + "," + D : "") + (Canton == null ? "" : "|c:" + Canton.Key);
 
     public long DesignSeed => ((Realm * 1000003L + Dynasty * 7919L) & 0x3FFFFFFFFFFFL) + Shift * 104729L;
 }
@@ -136,6 +136,7 @@ public static class FlagForge
         if (s.A >= 0) d.A = s.A;
         if (s.B >= 0) d.B = s.B;
         if (s.C >= 0) d.Cc = s.C;
+        if (s.D >= 0) d.Trim = s.D;
         return d;
     }
 
@@ -148,16 +149,17 @@ public static class FlagForge
         return s.Civ == "华夏" && HuaxiaAncientKind(s) != 0 ? 2 : 1;
     }
 
-    // 古代本文化旗眼下的旗面三色(底、辅、点缀)；别的种类给 null
+    // 古代本文化旗眼下的四色(底、辅、点缀、镶边)；这面旗上没有镶边的第四项是 -1。别的种类给 null
     public static int[] DesignColours(FlagSpec s)
     {
         if (EditKind(s) != 1) return null;
         FlagAncient.Design d = DesignOf(s);
-        return new[] { d.A, d.B, d.Cc };
+        return new[] { d.A, d.B, d.Cc, FlagAncient.HasTrim(d) ? FlagAncient.TrimOf(d) : -1 };
     }
 
-    // 本文化的旗色池(旗帜与颜色窗口里旗面三色从这里挑)
-    public static int[] Palette(string civ) => Supports(civ) ? FlagAncient.Cultures[civ].Colours : new int[0];
+    // 本文化的旗色池(旗帜与颜色窗口里旗面三色从这里挑)；trim 为真给镶边色的池
+    public static int[] Palette(string civ, bool trim = false) =>
+        !Supports(civ) ? new int[0] : trim ? FlagAncient.TrimPalette(civ) : FlagAncient.Cultures[civ].Colours;
 
     // 古代本文化旗的签名(构图、主纹、底色、辅色)：同文化两国撞了三项以上就错开；别的种类不查
     public static string[] Signature(FlagSpec s)

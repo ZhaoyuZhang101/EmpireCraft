@@ -3,6 +3,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.GeneralSystems.Flags;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Components;
 using EmpireCraft.Scripts.UI.Shell;
@@ -13,7 +14,8 @@ using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 旗帜与颜色(2026-12-13 照 Tasks/ui-mockups/full/e08)：左边大旗连三个小样，右边旗式、纹样、颜色三块格子，点哪个换哪个。
+// 旗帜与颜色(2026-12-13 照 Tasks/ui-mockups/full/e08)：左边大旗连三个小样，右边旗式、纹样、颜色三块格子，点哪个换哪个；
+// 国家另有「沿革」一页，列挂过的每一面旗。
 // 旗是模组按国生成的那一面(KingdomFlagSystem)，不是原版的底纹加纹章：原版旗除了原始部落哪儿都不挂了，改它看不见。
 //   · 国家、帝国(OpenKingdom，原版"自定义王国"窗口改道到这里，见 KingdomCustomizeRedirectPatch)：
 //     整面换一式；古代本文化旗另可换纹样、旗面三色；五德牙旗、三辰旗、龙旗换五德；再加地图颜色。
@@ -21,8 +23,8 @@ namespace EmpireCraft.Scripts.UI.Windows;
 public class MetaColorWindow : ShellWindow<MetaColorWindow>
 {
     private const int PerRow = 4, PerPage = 8, Columns = 10;
-    // 颜色卡里改哪一处：旗面三色(底、辅、点缀)与地图颜色
-    private const int PartMap = 3;
+    // 颜色卡里改哪一处：旗面三色(底、辅、点缀)、镶边、地图颜色
+    private const int PartTrim = 3, PartMap = 4;
 
     private static string _titleKey;
     private static Func<ColorLibrary> _library;
@@ -33,9 +35,10 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
     private static Func<Kingdom> _shown;
     // 打开时的样子，「还原」回到这里
     private static int _firstColor;
-    private static (int shift, int virtue, long charge, int a, int b, int c)? _firstFlag;
+    private static (int shift, int virtue, long charge, int a, int b, int c, int d)? _firstFlag;
 
     private int _stylePage, _chargePage, _part = PartMap;
+    private string _tab = "flag";
 
     public static void Open(string titleKey, Func<ColorLibrary> library, Func<int> get, Action<int> set, Func<Kingdom> shown = null)
     {
@@ -76,6 +79,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             for (int i = 1; i < KingdomFlagSystem.ChargeCount; i++)
                 if (KingdomFlagSystem.ChargeAt(spec, i) == spec.Charge) _chargePage = i / PerPage;
         _part = PartMap;
+        _tab = "flag";
     }
 
     private static bool Ready => _library?.Invoke() != null && _get != null && _set != null;
@@ -121,8 +125,19 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             {
                 (null, LM.Get("metaw_restore"), Restore, LM.Get("metaw_restore_tip"))
             }
-        }, "flag", new[] { new RailNavItem { Id = "flag", Label = LM.Get("metaw_flag"), Icon = ShellArt.Icon("flag"), Open = Refresh } });
+        }, _tab, Realm == null
+            ? new[] { Nav("flag", "metaw_flag", "flag") }
+            : new[] { Nav("flag", "metaw_flag", "flag"), Nav("history", "metaw_history", "tablet") });
     }
+
+    private RailNavItem Nav(string id, string key, string icon) => new()
+    {
+        Id = id, Label = LM.Get(key), Icon = ShellArt.Icon(icon), Open = () =>
+        {
+            _tab = id;
+            Refresh();
+        }
+    };
 
     protected override void DrawPage(Pane page)
     {
@@ -131,9 +146,16 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             page.Empty("banners", LM.Get("label_none"));
             return;
         }
+        if (_tab == "history" && Realm != null)
+        {
+            DrawHistory(page);
+            return;
+        }
         FlagSpec spec = Spec;
         int kind = spec == null ? -1 : FlagForge.EditKind(spec);
-        if (kind != 1 && _part != PartMap) _part = PartMap;
+        int[] now = kind == 1 ? FlagForge.DesignColours(spec) : null;
+        bool trimmed = now != null && now[PartTrim] >= 0;
+        if (now == null || _part == PartTrim && !trimmed) _part = PartMap;
         string hex = ShellColors.Tag(Cloth);
         float top = RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("color_random"), false, Randomize) },
             ("brush", hex, ShellColors.Text, LM.Get("metaw_color")));
@@ -169,7 +191,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                     FlagSpec other = spec.Copy();
                     other.Shift = index;
                     other.Charge = -1;
-                    other.A = other.B = other.C = -1;
+                    other.A = other.B = other.C = other.D = -1;
                     return KingdomFlagSystem.Preview(other, false);
                 },
                 index => index == spec.Shift,
@@ -178,7 +200,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                     // 整面换一式：上一式上改的纹样、颜色不带过来
                     state.shift = index;
                     state.charge = -1;
-                    state.colorA = state.colorB = state.colorC = -1;
+                    state.colorA = state.colorB = state.colorC = state.colorD = -1;
                 }, true),
                 index => $"{index + 1} / {KingdomFlagSystem.StyleCount}");
             at += 228f;
@@ -221,11 +243,44 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                 _part = part;
                 Refresh();
             });
-            colors.Chips(11f, 45f, Part(0, "metaw_part_field"), Part(1, "metaw_part_second"), Part(2, "metaw_part_third"), Part(PartMap, "metaw_part_map"));
+            // 这面旗上没有镶边的不给「镶边」一档
+            if (trimmed)
+                colors.Chips(11f, 45f, Part(0, "metaw_part_field"), Part(1, "metaw_part_second"), Part(2, "metaw_part_third"),
+                    Part(PartTrim, "metaw_part_trim"), Part(PartMap, "metaw_part_map"));
+            else
+                colors.Chips(11f, 45f, Part(0, "metaw_part_field"), Part(1, "metaw_part_second"), Part(2, "metaw_part_third"), Part(PartMap, "metaw_part_map"));
             from = 83f;
         }
         if (_part == PartMap) DrawColors(colors, from);
-        else DrawPalette(colors, from, spec);
+        else DrawPalette(colors, from, spec, now);
+    }
+
+    // 沿革：挂过的每一面旗，从早到晚一格一面(同国史条目里那一节)，眼下这面描金
+    private void DrawHistory(Pane page)
+    {
+        global::System.Collections.Generic.List<Data.FlagEntry> flags = KingdomFlagSystem.History(Realm);
+        Pane card = page.WholeCard(0f, 0f, 998f, 722f, LM.Get("metaw_history"), "tablet", flags.Count.ToString());
+        if (flags.Count == 0)
+        {
+            card.Empty("banners", LM.Get("label_none"));
+            return;
+        }
+        const int columns = 5;
+        const float gap = 8f, height = 196f;
+        float width = (976f - 14f - (columns - 1) * gap) / columns;
+        int rows = (flags.Count + columns - 1) / columns;
+        Pane list = card.Scroll(11f, 45f, 976f, 668f, rows * (height + gap) - gap, "meta_flag_history");
+        for (int i = 0; i < flags.Count; i++)
+        {
+            Data.FlagEntry entry = flags[i];
+            bool current = i == flags.Count - 1;
+            string year = entry.at >= 0d ? HistoryDateFormatter.GetYear(entry.at) : "", told = KingdomFlagSystem.Describe(entry);
+            Pane cell = list.Cell(i % columns * (width + gap), i / columns * (height + gap), width, height, current);
+            cell.Picture(KingdomFlagSystem.PictureOf(entry, false), 14f, 12f, width - 28f, 124f);
+            cell.Text(year, 6f, 142f, width - 12f, 22f, ShellColors.Cyan, 15f, TextAnchor.MiddleCenter);
+            cell.Text(told, 6f, 166f, width - 12f, 22f, current ? ShellColors.Gold : ShellColors.Text, 14f, TextAnchor.MiddleCenter);
+            cell.Hit(0f, 0f, width, height, null, year.Length > 0 ? year : LM.Get("metaw_flag"), told);
+        }
     }
 
     // 一卡格子：每格一面试画出来的旗，点哪个换哪个
@@ -276,12 +331,13 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         }
     }
 
-    // 旗面三色：从本文化的旗色里挑
-    private void DrawPalette(Pane card, float from, FlagSpec spec)
+    // 旗面三色从本文化的旗色里挑，镶边从本文化的金属色与深色里挑
+    private void DrawPalette(Pane card, float from, FlagSpec spec, int[] now)
     {
-        int[] pool = FlagForge.Palette(spec.Civ), now = FlagForge.DesignColours(spec);
+        int part = _part;
+        int[] pool = FlagForge.Palette(spec.Civ, part == PartTrim);
         if (pool.Length == 0 || now == null) return;
-        int part = _part, current = now[part];
+        int current = now[part];
         const int columns = 5;
         const float gap = 6f;
         int rows = (pool.Length + columns - 1) / columns;
@@ -298,7 +354,8 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             {
                 if (part == 0) state.colorA = value;
                 else if (part == 1) state.colorB = value;
-                else state.colorC = value;
+                else if (part == 2) state.colorC = value;
+                else state.colorD = value;
             }), ShellColors.Tag(color));
         }
     }
@@ -334,7 +391,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         {
             state.shift = shift;
             state.charge = -1;
-            state.colorA = state.colorB = state.colorC = -1;
+            state.colorA = state.colorB = state.colorC = state.colorD = -1;
         }, true);
     }
 
@@ -350,6 +407,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                 state.colorA = first.a;
                 state.colorB = first.b;
                 state.colorC = first.c;
+                state.colorD = first.d;
             });
         }
         OnOpen();
