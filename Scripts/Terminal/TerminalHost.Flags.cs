@@ -42,8 +42,11 @@ public static partial class TerminalHost
         long id = kingdom.data.id;
         long second = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
         // 画不成的(开局时旗的字库、族谱还没齐)别一直记着没有：隔一阵再画一回
+        // 记着旗号也要图还在：旗图同沿革旗共用一个仓，满了整仓清掉(见 MaxFlagPngs)，那之后记着的旗号都取不到图，
+        // 手机上国旗全成了色块且不再重画(世界开久了、沿革旗多了就会碰上)。图没了的照没画过重画
         if (FlagTags.TryGetValue(id, out var known) && known.key == key &&
-            (known.tag != null || !FlagRetryAt.TryGetValue(id, out long retry) || second < retry)) return known.tag;
+            (known.tag != null ? FlagPngs.ContainsKey(known.tag) : !FlagRetryAt.TryGetValue(id, out long retry) || second < retry))
+            return known.tag;
         if (second != _flagWindow)
         {
             _flagWindow = second;
