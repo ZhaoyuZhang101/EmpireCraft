@@ -287,7 +287,7 @@ public static class DeJureEditing
 
     public static void PinAffinity(KingdomTitle a, KingdomTitle b, float? value) => Record(() => TitleAffinitySystem.Pin(a, b, value));
 
-    public static void PinImportance(KingdomTitle title, float? value) => Record(() => TitleImportanceSystem.Pin(title, value));
+    public static void SetCentre(KingdomTitle title, bool on) => Record(() => TitleImportanceSystem.SetCentre(title, on));
 
     // 亲手划走了最后一座城的法理当场撤销(冻结法理时也是)，不留没有城的空法理
     private static void DropEmpty(KingdomTitle title)
@@ -451,6 +451,9 @@ public static class DeJureEditing
         from.RemoveAt(from.Count - 1);
         Apply(back ? step.After : step.Before, back ? step.Before : step.After);
         to.Add(step);
+        // 固定过的亲疏、重要度是直接还回数据里的，算好存着的跟着作废，不然撤销了排位还照撤销前的
+        TitleAffinitySystem.Touch();
+        TitleAffinitySystem.Fresh();
         Refresh();
         return true;
     }

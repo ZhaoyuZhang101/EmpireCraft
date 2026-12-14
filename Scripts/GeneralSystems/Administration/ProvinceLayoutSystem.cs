@@ -18,7 +18,7 @@ public static class ProvinceLayoutSystem
 {
     public const float MinHost = 35f, MinMerge = 30f;
     // 固定到这么高的两块一定同省，固定到这么低的一定不直接拼
-    private const float PinTogether = 80f, PinApart = 10f;
+    public const float PinTogether = 80f, PinApart = 10f;
     private const float CapFactor = 2f, SmallShare = 0.3f, SmallBonus = 25f;
     private const int MinCap = 6;
 
@@ -87,6 +87,77 @@ public static class ProvinceLayoutSystem
         return touching && weight > 0f ? sum / weight : -1f;
     }
 
+    // 这些城据着这块法理：握着首府，或占着过半的城
+    private static bool Seated(KingdomTitle title, ICollection<City> cities) =>
+        cities.Contains(title.title_capital) || cities.Count(city => city?.GetTitle() == title) * 2 > title.city_list.Count;
+
+    // 据着的地区中心(见 TitleImportanceSystem.IsCentre)
+    private static List<KingdomTitle> Centres(ICollection<City> cities) => cities.Where(city => city?.data != null && !city.isRekt())
+        .Select(city => city.GetTitle()).Where(title => title?.isRekt() == false).Distinct()
+        .Where(title => TitleImportanceSystem.IsCentre(title) && Seated(title, cities)).ToList();
+
+    private static bool Bound(KingdomTitle a, KingdomTitle b) => a != b && TitleAffinitySystem.Explain(a, b) is { pinned: true, total: >= PinTogether };
+
+    // 两块一定拼不到一起：隔着墙、固定成不相干、各是地区中心
+    private static bool Barred(KingdomTitle a, KingdomTitle b) => Divided(a, a.title_capital, b, b.title_capital) ||
+        TitleImportanceSystem.IsCentre(a) && TitleImportanceSystem.IsCentre(b) ||
+        TitleAffinitySystem.Explain(a, b) is { pinned: true, total: <= PinApart };
+
+    // 跟京畿(开国法理、都城法理)固定成同系的各块，一块连一块：也归京畿直辖(见 Empire.GetProtectedDirectCityIds)。
+    // 隔着墙的、自己是地区中心的不归；近代的京城只管一城，照常拼省
+    public static List<KingdomTitle> PinnedDomain(Empire empire, IEnumerable<KingdomTitle> seats)
+    {
+        var domain = new List<KingdomTitle>();
+        if (!Applies(empire) || empire.CoreKingdom.GetRegime().type == RegimeType.Modern) return domain;
+        List<KingdomTitle> all = ModClass.KINGDOM_TITLE_MANAGER.list.Where(title => title?.data != null && !title.isRekt()).ToList();
+        if (!all.Any(title => title.data.affinity_pins?.Values.Any(value => value >= PinTogether) == true)) return domain;
+        List<KingdomTitle> chain = seats.Where(title => title?.data != null && !title.isRekt()).Distinct().ToList();
+        int own = chain.Count;
+        for (int i = 0; i < chain.Count; i++)
+            foreach (KingdomTitle next in all)
+                if (!chain.Contains(next) && !TitleImportanceSystem.IsCentre(next) && Bound(chain[i], next) && !chain.Any(title => Barred(title, next)))
+                    chain.Add(next);
+        domain.AddRange(chain.Skip(own));
+        return domain;
+    }
+
+    // 固定过亲疏、省界还没跟上的：固定成不相干的挤在一个省，固定成同省的分在几个省。
+    // 一串固定成同省的里有两块拼不到一起的不算，改划也办不到，免得反复改划
+    private static bool Unsettled(List<Kingdom> provinces)
+    {
+        var home = new Dictionary<KingdomTitle, Kingdom>();
+        foreach (Kingdom province in provinces)
+        foreach ((KingdomTitle title, _) in Holdings(province))
+            if (!home.ContainsKey(title) && Seated(title, province.cities)) home[title] = province;
+        List<KingdomTitle> pinned = home.Keys.Where(title => home.Keys.Any(other => other != title && TitleAffinitySystem.Explain(title, other).pinned)).ToList();
+        if (pinned.Any(a => pinned.Any(b => a != b && home[a] == home[b] && TitleAffinitySystem.Explain(a, b) is { pinned: true, total: <= PinApart }))) return true;
+        var left = new HashSet<KingdomTitle>(pinned);
+        while (left.Count > 0)
+        {
+            var chain = new List<KingdomTitle> { left.First() };
+            left.Remove(chain[0]);
+            for (int i = 0; i < chain.Count; i++)
+                foreach (KingdomTitle next in left.Where(title => Bound(chain[i], title)).ToList())
+                {
+                    left.Remove(next);
+                    chain.Add(next);
+                }
+            if (chain.Select(title => home[title]).Distinct().Count() > 1 && !chain.Any(a => chain.Any(b => a != b && Barred(a, b)))) return true;
+        }
+        return false;
+    }
+
+    // 各有各的地区中心，不拼进同一个省；固定成同系的也不拼
+    private static bool Clash(ICollection<City> a, ICollection<City> b)
+    {
+        List<KingdomTitle> left = Centres(a);
+        return left.Count > 0 && Centres(b).Any(title => !left.Contains(title) || left.Count > 1);
+    }
+
+    // 几块法理拼成的省由哪块打头：据着的里最重要的
+    public static Unit Lead(List<Unit> group) => group.OrderByDescending(unit => Seated(unit.Title, unit.Cities))
+        .ThenByDescending(unit => TitleImportanceSystem.Of(unit.Title)).ThenBy(unit => unit.Title.id).First();
+
     private static List<(KingdomTitle title, int cities)> Holdings(Kingdom kingdom) => kingdom.cities
         .Where(city => city != null && !city.isRekt() && city.GetTitle()?.isRekt() == false)
         .GroupBy(city => city.GetTitle()).Select(group => (group.Key, group.Count())).ToList();
@@ -106,7 +177,9 @@ public static class ProvinceLayoutSystem
         if (lead == null || lead == current) return;
         bool kept = current != null && (current.title_capital?.kingdom == province ||
                                         province.cities.Count(city => city?.GetTitle() == current) * 2 > current.city_list.Count);
-        if (kept && TitleImportanceSystem.Of(lead) < TitleImportanceSystem.Of(current) + RenameMargin) return;
+        // 地区中心当即换上
+        bool centre = TitleImportanceSystem.IsCentre(lead) && !TitleImportanceSystem.IsCentre(current);
+        if (kept && !centre && TitleImportanceSystem.Of(lead) < TitleImportanceSystem.Of(current) + RenameMargin) return;
         province.SetAdministrativeTitle(lead);
     }
 
@@ -184,6 +257,8 @@ public static class ProvinceLayoutSystem
     public static Kingdom HostFor(Empire empire, List<City> region, KingdomTitle title, bool atWar, Kingdom except = null)
     {
         if (title == null || region == null || region.Count == 0 || !Applies(empire)) return null;
+        // 地区中心自成一省，不并进别的省；已有它的城的那个省还可以归(见下)
+        bool centre = TitleImportanceSystem.IsCentre(title) && Seated(title, region);
         var own = new List<(KingdomTitle title, int cities)> { (title, region.Count) };
         List<Kingdom> provinces = empire.kingdoms_list.Where(kingdom => kingdom != except && IsProvince(empire, kingdom) &&
             !(atWar && EnfeoffmentHelper.Contested(kingdom, empire.CoreKingdom))).ToList();
@@ -197,7 +272,10 @@ public static class ProvinceLayoutSystem
             List<(KingdomTitle title, int cities)> holdings = Holdings(province);
             int same = holdings.Where(entry => entry.title == title).Sum(entry => entry.cities);
             // 这块法理本来就有城在那个省的，不管满没满
-            if (same == 0 && province.cities.Count + region.Count > cap) continue;
+            // 固定成同省的不管满没满
+            bool bound = holdings.Any(entry => Bound(title, entry.title));
+            if (same == 0 && (centre || !bound && province.cities.Count + region.Count > cap)) continue;
+            if (centre && Clash(region, province.cities)) continue;
             if (region.Any(city => Divided(title, city, province.capital?.GetTitle(), province.capital))) continue;
             float link = same > 0 ? 100f + same : Link(own, holdings);
             if (link < bestLink || link == bestLink && best != null) continue;
@@ -216,6 +294,7 @@ public static class ProvinceLayoutSystem
         int Size(List<Unit> group) => group.Sum(unit => unit.Cities.Count);
         float Between(List<Unit> a, List<Unit> b)
         {
+            if (Clash(a.SelectMany(unit => unit.Cities).ToList(), b.SelectMany(unit => unit.Cities).ToList())) return -1f;
             foreach (Unit left in a)
             foreach (Unit right in b)
                 if (Divided(left.Title, left.Cities[0], right.Title, right.Cities[0])) return -1f;
@@ -237,8 +316,7 @@ public static class ProvinceLayoutSystem
                 if (link < MinMerge) continue;
                 int left = Size(groups[i]), right = Size(groups[j]);
                 // 固定死要同省的不管省数、大小
-                bool pinned = groups[i].Any(a => groups[j].Any(b => a.Title != b.Title &&
-                    TitleAffinitySystem.Explain(a.Title, b.Title) is { pinned: true, total: >= PinTogether }));
+                bool pinned = groups[i].Any(a => groups[j].Any(b => Bound(a.Title, b.Title)));
                 if (!pinned && left + right > cap) continue;
                 if (!pinned && groups.Count <= target && Mathf.Min(left, right) > small) continue;
                 float score = link + (pinned ? 1000f : SmallBonus * (1f - (left + right) / (float)cap));
@@ -257,7 +335,7 @@ public static class ProvinceLayoutSystem
         return groups;
     }
 
-    // 省界到了该改划的地步：省数离该有的差得远，或有拼起来的省大得管不过来。刚换朝代、占了地的照旧沿用前朝的省
+    // 省界到了该改划的地步：省数离该有的差得远，有两个地区中心挤在一个省里，固定过的亲疏还没照办，或有拼起来的省大得管不过来。刚换朝代、占了地的照旧沿用前朝的省
     public static bool NeedsRedraw(Empire empire)
     {
         if (!Applies(empire)) return false;
@@ -266,6 +344,10 @@ public static class ProvinceLayoutSystem
         if (cities == 0) return false;
         int target = Target(empire, cities), cap = Cap(cities, target);
         if (provinces.Count > target * 1.6f + 1f || provinces.Count < target * 0.5f) return true;
+        if (provinces.Any(kingdom => Centres(kingdom.cities).Count > 1) || Unsettled(provinces)) return true;
+        // 固定了归京畿的还在省里
+        List<KingdomTitle> domain = PinnedDomain(empire, new[] { empire.CoreKingdom.GetMainTitle(), empire.CoreKingdom.capital?.GetTitle() });
+        if (domain.Count > 0 && provinces.Any(kingdom => domain.Any(title => Seated(title, kingdom.cities)))) return true;
         return provinces.Any(kingdom => kingdom.cities.Count > cap * 1.5f && Holdings(kingdom).Count > 1);
     }
 }

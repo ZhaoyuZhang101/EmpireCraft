@@ -285,6 +285,14 @@ public static partial class RealmNamingSystem
             : null;
     }
 
+    // 这块王国法理上面够格当国号的帝国法理(韩赵魏之上的晋)：据有它首府的称帝就用它的名字，同系打头的那块是退路。
+    // 只看法理本身，不管眼下归谁、名字有没有别国在用(界面用，见 KingdomTitleWindow 的排位)
+    public static EmpireCore NameCore(KingdomTitle title)
+    {
+        EmpireCore core = title == null ? null : EmpireCoreManager.LawfulCoreOf(title);
+        return IsFormalCore(core) && EmpireCoreControl.GetHolders(core).total >= RealmNameRules.CoreNameMinCities && !IsPlaceName(CoreName(core)) ? core : null;
+    }
+
     // 握着首府的帝国法理(至少三城)：主法理所在的那个优先，其次据城多的
     public static EmpireCore SeatCore(Kingdom kingdom, Empire founding = null)
     {

@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.UI.Shell;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -12,21 +13,22 @@ using Object = UnityEngine.Object;
 namespace EmpireCraft.Scripts.UI.Components;
 
 // 法理图层(按王国法理那几档)上的亲疏(用户 2026-12-13 "法理亲疏最好能在ui上体现出来, 特别是法理图层上")：
-// 鼠标在一块法理上停稳，相邻各块就按亲疏着色——越亲越暖、越疏越冷，首府处写明「亲疏」与数(固定过的加红框)；别处压暗。
-// 自家标重要度(见 TitleImportanceSystem)，同系各块(连它自己)里最重要的那块前面加星。
-// 着色是一块地一个像素的贴图，盖在图层色块上、铭牌下；停的法理换了才重画。数字画在地图浮层画布上，按屏幕像素定大小
+// 鼠标在一块法理上停稳，相邻各块就按档着色——同系、可同省、不相干各一色，首府处挂那档的图标(固定过的加红框)；别处压暗。
+// 设为地区中心的加冠(见 TitleImportanceSystem.IsCentre)。左下有图例；分数不写在图上，到法理窗口里悬停看。
+// 着色是一块地一个像素的贴图，盖在图层色块上、铭牌下；停的法理换了才重画。牌子画在地图浮层画布上，按屏幕像素定大小
 public static class TitleAffinityOverlay
 {
     // 停稳多久才显示；显示着时隔多久重算；数字牌在首府下面多远
-    private const float Rest = 0.5f, Refresh = 1f, Below = 26f;
+    private const float Rest = 0.5f, Refresh = 1f, Below = 32f;
     private static readonly Color32 Dim = new(18, 20, 16, 120), Own = new(255, 226, 140, 80), Clear = new(0, 0, 0, 0);
     private static readonly Color Ink = new(0.06f, 0.07f, 0.05f, 0.92f), Gold = new(0.95f, 0.76f, 0.29f), PinFrame = new(0.86f, 0.32f, 0.24f);
+    // 图例离屏幕左边多远、底边在屏幕高的几成处(让开底下的按钮栏)
+    private const float LegendLeft = 12f, LegendBottom = 0.3f;
 
     private sealed class Pill
     {
         public RectTransform Root;
-        public Image Frame, Fill;
-        public Text Label;
+        public Image Frame, Tone, Fill, Icon, Crown;
     }
 
     private struct Link
@@ -38,7 +40,7 @@ public static class TitleAffinityOverlay
     private static RectTransform _root;
     private static readonly List<Pill> Pills = new();
     private static int _pills;
-    private static KingdomTitle _resting, _shown, _lead;
+    private static KingdomTitle _resting, _shown;
     private static float _restedAt, _at = float.NegativeInfinity;
     private static GameObject _object;
     private static SpriteRenderer _renderer;
@@ -46,6 +48,7 @@ public static class TitleAffinityOverlay
     private static Color32[] _pixels;
     private static List<Link> _links = new();
     private static bool _failed;
+    private static Pane _legend;
 
     public static void EnsureHost()
     {
@@ -57,6 +60,7 @@ public static class TitleAffinityOverlay
         _root = rootObject.GetComponent<RectTransform>();
         _root.SetParent(canvas.transform, false);
         Stretch(_root, 0f);
+        _legend = null;
     }
 
     internal static void HostLateUpdate()
@@ -105,6 +109,7 @@ public static class TitleAffinityOverlay
     {
         _shown = null;
         if (_renderer != null) _renderer.enabled = false;
+        if (_legend?.Rect != null && _legend.Object.activeSelf) _legend.Object.SetActive(false);
     }
 
     private static void Draw(KingdomTitle title, float scale)
@@ -115,8 +120,6 @@ public static class TitleAffinityOverlay
             _at = Time.unscaledTime;
             TitleAffinitySystem.Fresh();
             _links = TitleAffinitySystem.Neighbours(title).Select(entry => new Link { Title = entry.title, Parts = entry.parts }).ToList();
-            _lead = _links.Where(link => link.Parts.total >= TitleImportanceSystem.Kin).Select(link => link.Title).Append(title)
-                .OrderByDescending(TitleImportanceSystem.Of).First();
             Paint(title);
         }
         if (_renderer != null && World.world.zone_calculator?.sprRnd is { } source) _renderer.enabled = source.enabled;
@@ -124,11 +127,19 @@ public static class TitleAffinityOverlay
         foreach (Link link in Enumerable.Reverse(_links))
         {
             if (link.Title.isRekt() || At(link.Title) is not Vector2 at) continue;
-            Put(at - new Vector2(0f, Below), (link.Title == _lead ? "★" : "") + $"{NeoModLoader.General.LM.Get("title_affinity_short")} {link.Parts.total:0}", Tint(link.Parts.total),
-                link.Parts.pinned ? PinFrame : Ink, scale);
+            Put(at - new Vector2(0f, Below), TitleAffinitySystem.Bond(link.Parts), TitleImportanceSystem.IsCentre(link.Title), link.Parts.pinned, scale);
         }
-        if (At(title) is Vector2 home)
-            Put(home - new Vector2(0f, Below), (title == _lead ? "★" : "") + Weight(title), Gold, title.data.importance_pin != null ? PinFrame : Ink, scale);
+        if (TitleImportanceSystem.IsCentre(title) && At(title) is Vector2 home) Put(home - new Vector2(0f, Below), null, true, false, scale);
+        if (_links.Count > 0) ShowLegend(scale);
+    }
+
+    private static void ShowLegend(float scale)
+    {
+        if (_legend?.Rect == null) _legend = TitleBondView.Legend(_root, 0f, 0f);
+        if (!_legend.Object.activeSelf) _legend.Object.SetActive(true);
+        // 面板一像素是 Pane.K 个单位，折成屏幕像素
+        _legend.Rect.localScale = Vector3.one / (Pane.K * scale);
+        _legend.Rect.position = new Vector3(LegendLeft, UnityEngine.Screen.height * LegendBottom + TitleBondView.LegendHeight, _root.position.z);
     }
 
     private static void Paint(KingdomTitle title)
@@ -138,8 +149,9 @@ public static class TitleAffinityOverlay
         var tints = new Dictionary<KingdomTitle, Color32>();
         foreach (Link link in _links)
         {
-            Color color = Tint(link.Parts.total);
-            color.a = 0.72f;
+            TitleBond bond = TitleAffinitySystem.Bond(link.Parts);
+            Color color = TitleBondView.Tint(bond);
+            color.a = bond == TitleBond.Apart ? 0.5f : 0.75f;
             tints[link.Title] = color;
         }
         tints[title] = Own;
@@ -181,15 +193,6 @@ public static class TitleAffinityOverlay
         return true;
     }
 
-    private static string Weight(KingdomTitle title) => $"{NeoModLoader.General.LM.Get("title_importance")} {TitleImportanceSystem.Of(title):0}";
-
-    // 冷(疏) → 灰 → 暖(亲)
-    public static Color Tint(float value)
-    {
-        Color cold = new(0.42f, 0.60f, 0.78f), plain = new(0.78f, 0.77f, 0.70f), warm = new(0.95f, 0.62f, 0.22f);
-        return value < 40f ? Color.Lerp(cold, plain, value / 40f) : Color.Lerp(plain, warm, (value - 40f) / 40f);
-    }
-
     private static Vector2? At(KingdomTitle title)
     {
         City seat = title.title_capital ?? title.city_list.FirstOrDefault();
@@ -199,38 +202,44 @@ public static class TitleAffinityOverlay
 
     private static Vector2 Screen(Vector2 world) => World.world.camera.WorldToScreenPoint(new Vector3(world.x + 0.5f, world.y + 0.5f));
 
-    private static void Put(Vector2 at, string text, Color color, Color frame, float scale)
+    // 一面牌子：档的图标，地区中心再加一顶冠；bond 为空只画冠(自家)
+    private static void Put(Vector2 at, TitleBond? bond, bool centre, bool pinned, float scale)
     {
         if (_pills >= Pills.Count)
         {
-            Image outer = Box(_root, "Pill");
-            Image inner = Box((RectTransform)outer.transform, "Fill");
-            Stretch((RectTransform)inner.transform, 2f);
-            inner.color = new Color(0.12f, 0.13f, 0.10f, 0.95f);
-            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-            var rect = labelObject.GetComponent<RectTransform>();
-            rect.SetParent(outer.transform, false);
-            Stretch(rect, 0f);
-            Text label = labelObject.GetComponent<Text>();
-            label.font = MapOverlayCanvas.NameplateFont();
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            Pills.Add(new Pill { Root = (RectTransform)outer.transform, Frame = outer, Fill = inner, Label = label });
+            Image frame = Box(_root, "Pill"), tone = Box((RectTransform)frame.transform, "Tone"), fill = Box((RectTransform)frame.transform, "Fill");
+            fill.color = new Color(0.12f, 0.13f, 0.10f, 0.95f);
+            Pills.Add(new Pill
+            {
+                Root = (RectTransform)frame.transform, Frame = frame, Tone = tone, Fill = fill,
+                Icon = Box((RectTransform)frame.transform, "Icon"), Crown = Box((RectTransform)frame.transform, "Crown")
+            });
+            Pills[Pills.Count - 1].Crown.sprite = ShellArt.Icon("crown");
         }
         Pill pill = Pills[_pills++];
         pill.Root.gameObject.SetActive(true);
-        pill.Frame.color = frame;
-        pill.Label.color = color;
-        if (pill.Label.text != text) pill.Label.text = text;
-        int size = Mathf.Max(1, Mathf.RoundToInt(14f / scale));
-        if (pill.Label.fontSize != size) pill.Label.fontSize = size;
-        float width = pill.Label.preferredWidth * scale + 12f;
+        pill.Root.SetAsLastSibling();
+        pill.Frame.color = pinned ? PinFrame : Ink;
+        pill.Tone.color = bond is TitleBond known ? TitleBondView.Tint(known) : Gold;
+        pill.Icon.enabled = bond != null;
+        if (bond is TitleBond shown) pill.Icon.sprite = ShellArt.Icon(TitleBondView.Icon(shown));
+        pill.Crown.enabled = centre;
+        const float cell = 30f;
+        float width = (bond != null && centre ? 2f : 1f) * cell;
         pill.Root.position = at;
-        pill.Root.sizeDelta = new Vector2(width, 21f) / scale;
-        ((RectTransform)pill.Fill.transform).offsetMin = Vector2.one * (2f / scale);
-        ((RectTransform)pill.Fill.transform).offsetMax = Vector2.one * (-2f / scale);
+        pill.Root.sizeDelta = new Vector2(width + 8f, cell + 8f) / scale;
+        Stretch((RectTransform)pill.Tone.transform, 2f / scale);
+        Stretch((RectTransform)pill.Fill.transform, 4f / scale);
+        Spot(pill.Icon, centre ? -cell / 2f : 0f, scale);
+        Spot(pill.Crown, bond != null ? cell / 2f : 0f, scale);
+    }
+
+    private static void Spot(Image image, float x, float scale)
+    {
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(x / scale, 0f);
+        rect.sizeDelta = Vector2.one * (28f / scale);
     }
 
     private static Image Box(RectTransform parent, string name)

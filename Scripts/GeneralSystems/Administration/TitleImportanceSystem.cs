@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
+using NeoModLoader.General;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -14,7 +15,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 居中 0~20：同系的邻居多(四个给满)，大家都跟它亲；
 //   · 底蕴 0~30：做帝国的京师每年加 0.3，正有帝国以它为国号每年加 0.2，做独立之国的国都每年加 0.1；一样都不占的每年减 0.1，
 //     攒满的旧都三百年淡尽。剧本开局的京师、国号所出、国都先给一截。
-// 固定：单独一块(importance_pin)，或整个世界(世界法则「法理亲疏固定」：开着时各块停在开的那一刻，同省之谊也不再增减)。
+// 地区中心(用户 2026-12-14 转群友"改成地区中心开关，打开以后就一定会围绕这个法理建立省份")：开着的重要度算 100，省名、国号都先取它，
+// 两个中心不拼进同一个省(见 ProvinceLayoutSystem.Clash)；省界等下次改划才变。
+// 固定：单独一块(importance_pin，只剩地区中心在用，旧存档里手动定的别的数照旧算)，或整个世界(世界法则「法理亲疏固定」：开着时各块停在开的那一刻，同省之谊也不再增减)。
 // 同系：亲疏到 Kin 的两块。一国起家的那块(主法理，没有就看国都所在)同系的各块，它可以宣称(见 ClaimsKin)；
 // 称帝取号用手里同系法理中最重要的那块(见 LeadTitle)；几块法理拼成的省也由最重要的打头(见 AdministrationReorganizationSystem)
 public static class TitleImportanceSystem
@@ -82,6 +85,21 @@ public static class TitleImportanceSystem
         title.data.importance_pin = value is float number ? Mathf.Clamp(number, 0f, 100f) : null;
         Cache.Remove(title.id);
     }
+
+    // 它与同系各块按重要度排，头一名打头：拼成的省、称帝的国号先取它(界面只写名次，不写分数)
+    public static List<KingdomTitle> Rank(KingdomTitle title) => title?.data == null || title.isRekt() ? new List<KingdomTitle>()
+        : TitleAffinitySystem.Neighbours(title).Where(entry => entry.parts.total >= Kin).Select(entry => entry.title).Prepend(title)
+            .OrderByDescending(Of).ThenBy(item => item.id).ToList();
+
+    // 「同系 4 块里第 2」
+    public static string PlaceText(int count, int place) =>
+        count <= 1 ? LM.Get("title_rank_alone") : string.Format(LM.Get("title_rank"), count, place);
+
+    public const float CentreScore = 100f;
+
+    public static bool IsCentre(KingdomTitle title) => title?.data?.importance_pin >= CentreScore;
+
+    public static void SetCentre(KingdomTitle title, bool on) => Pin(title, on ? CentreScore : null);
 
     // 一国起家的那块法理：主法理，没有就看国都所在
     public static KingdomTitle Origin(Kingdom kingdom)

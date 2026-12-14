@@ -13,6 +13,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 文化 0~15：法理文化相同给满，同一族类给一半；
 //   · 帝国法理 0~15：主属同一个给满，兼属沾边给一半；
 //   · 同省之谊 0~30：在同一个省里每十年加 3，分开后每二十年减 1。剧本开局就同省的直接给满。
+// 界面不写分数，只写它管出来的结果(用户 2026-12-14 转群友"根本不知道什么对应什么")：同系、可同省、不相干三档，见 Bond。
 // 固定了的照固定的数算，不随别的变。同省之谊、固定值存在编号小的那块法理上(见 KingdomTitleData)
 public static class TitleAffinitySystem
 {
@@ -144,6 +145,20 @@ public static class TitleAffinitySystem
         return Cache[key] = parts;
     }
 
+    // 两块能不能直接拼进一个省(与 ProvinceLayoutSystem.Link 一致)：够亲，还得挨着；固定死要同省的不管挨不挨着
+    public static bool CanMerge(Parts parts) =>
+        parts.total >= ProvinceLayoutSystem.MinMerge && (parts.adjacent || parts.pinned && parts.total >= ProvinceLayoutSystem.PinTogether);
+
+    public static TitleBond Bond(Parts parts) => parts.total >= TitleImportanceSystem.Kin ? TitleBond.Kin : CanMerge(parts) ? TitleBond.Province : TitleBond.Apart;
+
+    // 固定成哪一档用的数：同系的一定同省，不相干的一定不直接拼，可同省的取中间
+    public static float PinOf(TitleBond bond) => bond switch
+    {
+        TitleBond.Kin => ProvinceLayoutSystem.PinTogether,
+        TitleBond.Province => Mathf.Round((ProvinceLayoutSystem.MinMerge + TitleImportanceSystem.Kin) / 2f),
+        _ => ProvinceLayoutSystem.PinApart
+    };
+
     private static (KingdomTitle keeper, long other) Keeper(KingdomTitle a, KingdomTitle b) => a.id < b.id ? (a, b.id) : (b, a.id);
 
     // 固定成这个数；value 不给就恢复自己算
@@ -268,4 +283,10 @@ public static class TitleAffinitySystem
     }
 
     #endregion
+}
+
+public enum TitleBond
+{
+    // 不直接拼进同一个省 / 可以拼进同一个省 / 同系：还可以宣称(西方之国只认血缘、旧领地)
+    Apart, Province, Kin
 }

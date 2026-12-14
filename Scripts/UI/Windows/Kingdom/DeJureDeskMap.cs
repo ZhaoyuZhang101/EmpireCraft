@@ -40,9 +40,9 @@ internal sealed class DeJureDeskMap
 
     private readonly RectTransform _lines, _names, _pills;
     private readonly RawImage _image;
-    private readonly List<Image> _linePool = new(), _boxPool = new();
-    private readonly List<PixelLabel> _namePool = new(), _numberPool = new();
-    private int _lineCount, _nameCount, _numberCount, _boxCount;
+    private readonly List<Image> _linePool = new(), _boxPool = new(), _iconPool = new();
+    private readonly List<PixelLabel> _namePool = new();
+    private int _lineCount, _nameCount, _iconCount, _boxCount;
 
     private Texture2D _texture;
     private Color32[] _pixels;
@@ -348,10 +348,11 @@ internal sealed class DeJureDeskMap
 
     private readonly List<Rect> _taken = new();
 
-    // links：与选中的亲疏；先摆选中的、相邻的，再按大小摆别的，压着别人的不摆
-    public void Label(DeJureLayer layer, MapView view, Rect frame, object selected, List<(KingdomTitle title, TitleAffinitySystem.Parts parts)> links, HashSet<object> pending)
+    // links：与选中的亲疏；地区中心带冠；先摆选中的、相邻的，再按大小摆别的，压着别人的不摆
+    public void Label(DeJureLayer layer, MapView view, Rect frame, object selected, List<(KingdomTitle title, TitleAffinitySystem.Parts parts)> links,
+        HashSet<object> pending)
     {
-        _lineCount = _nameCount = _numberCount = _boxCount = 0;
+        _lineCount = _nameCount = _iconCount = _boxCount = 0;
         _taken.Clear();
         var value = new Dictionary<object, TitleAffinitySystem.Parts>();
         foreach ((KingdomTitle title, TitleAffinitySystem.Parts parts) in links) value[title] = parts;
@@ -364,9 +365,10 @@ internal sealed class DeJureDeskMap
             {
                 if (!_groupIndex.TryGetValue(title, out int other) || _groups[other].Count == 0) continue;
                 Vector2 to = view.WorldToView(_groups[other].Centre);
-                float width = Mathf.Max(3f, parts.total / 8f);
+                TitleBond bond = TitleAffinitySystem.Bond(parts);
+                float width = bond == TitleBond.Kin ? 9f : bond == TitleBond.Province ? 6f : 3f;
                 Line(from, to, width + 4f, Ink);
-                Line(from, to, width, TitleAffinityOverlay.Tint(parts.total));
+                Line(from, to, width, TitleBondView.Tint(bond));
             }
         }
         foreach (Info info in _groups.Where(info => info.Count > 0).OrderByDescending(info => info == home).ThenByDescending(info => value.ContainsKey(info.Group))
@@ -377,6 +379,8 @@ internal sealed class DeJureDeskMap
             float size = main ? 38f : linked ? 26f : selected == null ? 22f : 17f;
             Name(DeJureEditing.GroupName(layer, info.Group), spot + new Vector2(0f, main ? 22f : linked ? 10f : 0f), size,
                 main ? ShellColors.Cream : linked || selected == null ? ShellColors.Text : ShellColors.Muted, frame, main || linked);
+            Vector2 crown = spot + new Vector2(0f, main ? 58f : linked ? 40f : 26f);
+            if (info.Group is KingdomTitle centre && TitleImportanceSystem.IsCentre(centre) && frame.Contains(crown)) Icon("crown", crown);
         }
         // 首府、城点
         foreach (Cell cell in _cells)
@@ -393,20 +397,22 @@ internal sealed class DeJureDeskMap
             Box(spot, size - 4f, size - 4f, seat ? Gold : Cream);
             if (view.Zoom >= 2.5f) Name(cell.City.GetCityName(), spot - new Vector2(0f, 16f), 14f, ShellColors.Text, frame, false);
         }
-        // 数字牌压在最上
+        // 档的牌子压在最上，固定过的红边
         foreach ((KingdomTitle title, TitleAffinitySystem.Parts parts) in links)
         {
             if (home == null || !_groupIndex.TryGetValue(title, out int other) || _groups[other].Count == 0) continue;
-            Vector2 below = view.WorldToView(_groups[other].Centre) - new Vector2(0f, 20f);
+            Vector2 below = view.WorldToView(_groups[other].Centre) - new Vector2(0f, 24f);
             if (!frame.Contains(below)) continue;
-            Box(below, 44f, 24f, parts.pinned ? ShellColors.Red : Ink);
-            Box(below, 40f, 20f, TitleAffinityOverlay.Tint(parts.total));
-            Number(Mathf.RoundToInt(parts.total).ToString(), below);
+            TitleBond bond = TitleAffinitySystem.Bond(parts);
+            Box(below, 38f, 34f, parts.pinned ? ShellColors.Red : Ink);
+            Box(below, 34f, 30f, TitleBondView.Tint(bond));
+            Box(below, 30f, 26f, ShellColors.Cell);
+            Icon(TitleBondView.Icon(bond), below);
         }
         for (int i = _lineCount; i < _linePool.Count; i++) _linePool[i].enabled = false;
         for (int i = _boxCount; i < _boxPool.Count; i++) _boxPool[i].enabled = false;
         for (int i = _nameCount; i < _namePool.Count; i++) _namePool[i].enabled = false;
-        for (int i = _numberCount; i < _numberPool.Count; i++) _numberPool[i].enabled = false;
+        for (int i = _iconCount; i < _iconPool.Count; i++) _iconPool[i].enabled = false;
     }
 
     private static Image Take(List<Image> pool, ref int count, Transform parent)
@@ -454,14 +460,15 @@ internal sealed class DeJureDeskMap
         label.Setup(text, size, color, TextAnchor.MiddleCenter, false);
     }
 
-    private void Number(string text, Vector2 at)
+    private void Icon(string name, Vector2 at)
     {
-        PixelLabel label = TakeLabel(_numberPool, ref _numberCount, _pills, false);
-        // 牌子是复用的，数字得排在牌子后面才看得见
-        label.transform.SetAsLastSibling();
-        label.rectTransform.anchoredPosition = at;
-        label.rectTransform.sizeDelta = new Vector2(44f, 24f);
-        label.Setup(text, 16f, Ink, TextAnchor.MiddleCenter, false);
+        Image image = Take(_iconPool, ref _iconCount, _pills);
+        // 底牌是复用的，图标得排在底牌后面才看得见
+        image.transform.SetAsLastSibling();
+        image.sprite = ShellArt.Icon(name);
+        image.rectTransform.anchoredPosition = at;
+        image.rectTransform.sizeDelta = new Vector2(28f, 28f);
+        image.color = Color.white;
     }
 
     private static PixelLabel TakeLabel(List<PixelLabel> pool, ref int count, Transform parent, bool outlined)

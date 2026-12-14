@@ -5710,7 +5710,9 @@ public class Empire : MetaObject<EmpireData>
         if (capital != null && !capital.isRekt()) protectedCities.Add(capital.id);
 
         // 开国法理和迁都后的首都法理都保留，不能只保护其中一个。
-        foreach (KingdomTitle foundingTitle in new[] { CoreKingdom?.GetMainTitle(), capital?.GetTitle() }.Distinct())
+        // 跟这两块固定成同系的也归直辖(见 ProvinceLayoutSystem.PinnedDomain)
+        KingdomTitle[] seats = { CoreKingdom?.GetMainTitle(), capital?.GetTitle() };
+        foreach (KingdomTitle foundingTitle in seats.Concat(ProvinceLayoutSystem.PinnedDomain(this, seats)).Distinct())
         {
             if (foundingTitle == null || foundingTitle.isRekt()) continue;
             foreach (City city in GetPartitionTitleCities(foundingTitle))

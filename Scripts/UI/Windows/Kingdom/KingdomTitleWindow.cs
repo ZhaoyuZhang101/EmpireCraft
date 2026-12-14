@@ -467,48 +467,101 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
         }
 
-        // ───────── 亲疏(见 TitleAffinitySystem)：重要度在上，相邻各块翻到这页时亲的在前；悬停看分项，加减即固定，恢复回到自己算 ─────────
+        // ───────── 亲疏(见 TitleAffinitySystem)：上面是同系各块的排位，下面相邻各块一行写明是哪一档、管出什么，翻到这页时亲的在前；
+        // 点图标即固定，再点恢复自动；分数与分项在悬停里(画法见 TitleBondView) ─────────
         private void DrawAffinity(Pane page, float top)
         {
             TitleAffinitySystem.Fresh();
             List<(KingdomTitle other, TitleAffinitySystem.Parts parts)> near = TitleAffinitySystem.Neighbours(title).Select(item => (item.title, item.parts)).ToList();
             near = Keep(near, _affinityOrder, item => item.other.id);
-            TitleImportanceSystem.Parts weight = TitleImportanceSystem.Explain(title);
-            Pane upper = page.Card(0f, top, page.W, 102f, LM.Get("title_importance"), "crown", null, true);
-            Score(upper, 0f, title.data.name, weight.total, weight.pinned, ShellColors.Gold, null,
-                string.Format(LM.Get("title_importance_parts"), Number(weight.size), Number(weight.seat), Number(weight.centre), Number(weight.prestige)),
-                value => TitleImportanceSystem.Pin(title, value));
-            Pane card = page.Card(0f, top + 110f, page.W, page.H - top - 110f, LM.Get("title_affinity"), "road_connect", near.Count.ToString());
+            DrawRank(page.Card(0f, top, page.W, 102f, LM.Get("title_importance"), "crown", LM.Get("title_rank_hint"), true));
+            Pane card = page.Card(0f, top + 110f, page.W, page.H - top - 110f, LM.Get("title_affinity"), "road_connect", LM.Get("title_bond_hint"));
             if (near.Count == 0) card.Empty("road_connect", LM.Get("label_none"));
             Pane list = card.Scroll(0f, 0f, card.W, card.H, near.Count * 48f, "title_affinity:" + title.id);
             for (int i = 0; i < near.Count; i++)
             {
                 (KingdomTitle next, TitleAffinitySystem.Parts parts) = near[i];
-                Score(list, i * 48f, next.data.name, parts.total, parts.pinned, TitleAffinityOverlay.Tint(parts.total), () => { Pick(next); Refresh(); },
-                    string.Format(LM.Get("title_affinity_parts"), Number(parts.geography), Number(parts.culture), Number(parts.core), Number(parts.history)),
-                    value => TitleAffinitySystem.Pin(title, next, value));
+                TitleBond bond = TitleAffinitySystem.Bond(parts);
+                Pane row = list.Cell(0f, i * 48f, list.W, 42f);
+                Swatch(row, 12f, 12f, next);
+                row.Text(next.data.name, 40f, 0f, 130f, 42f);
+                row.Text(TitleBondView.Label(bond), 176f, 0f, 100f, 42f, TitleBondView.Tint(bond));
+                float x = 286f, choice = list.W - 234f;
+                // 隔着长城、不接壤、各是地区中心的同系宣称得了，拼不进一个省
+                if (TitleAffinitySystem.CanMerge(parts) && !(TitleImportanceSystem.IsCentre(title) && TitleImportanceSystem.IsCentre(next))) x += row.IconText("governance", LM.Get("title_bond_effect_province"), x, 7f, null, 15f) + 18f;
+                if (bond == TitleBond.Kin) row.IconText("flag", LM.Get("title_bond_effect_claim"), x, 7f, null, 15f);
+                row.Hit(0f, 0f, choice - 8f, 42f, () => { Pick(next); Refresh(); }, title.data.name + " · " + next.data.name + "  " + TitleBondView.Score(parts),
+                    TitleBondView.Detail(parts));
+                TitleBondView.Choice(row, choice, 5f, 60f, 32f, parts, value =>
+                {
+                    TitleAffinitySystem.Pin(title, next, value);
+                    Refresh();
+                }, (cell, action, head, body) => cell.Hit(0f, 0f, cell.W, cell.H, action, head, body));
+                if (parts.pinned) row.Icon("lock", list.W - 36f, 7f);
             }
         }
 
-        private static string Number(float value) => value.ToString("0");
-
-        private void Score(Pane list, float y, string label, float value, bool pinned, Color32 color, UnityAction open, string detail, Action<float?> pin)
+        private static void Swatch(Pane pane, float x, float y, KingdomTitle of)
         {
-            void Set(float? number)
+            pane.Fill(x, y, 18f, 18f, ShellColors.Edge);
+            pane.Fill(x + 2f, y + 2f, 14f, 14f, ColorOf(of));
+        }
+
+        // 同系各块按名次排开，地区中心带冠：点哪块哪块设为地区中心，再点撤掉。排不下的省去后面的，自己那块总在
+        private void DrawRank(Pane card)
+        {
+            List<KingdomTitle> rank = TitleImportanceSystem.Rank(title);
+            // 右边写明省名、国号各取哪个：上面有帝国法理的，国号先取它
+            EmpireCore core = RealmNamingSystem.NameCore(title);
+            string none = LM.Get("label_none"), first = LM.Get("title_rank_first"), seat = EmpireCoreManager.GetRepresentativeCity(core)?.GetCityName();
+            string empireName = core != null ? RealmNamingSystem.CoreName(core)
+                : rank.Select(item => item.data.name).FirstOrDefault(name => !RealmNamingSystem.IsPlaceName(name)) ?? none;
+            float end = card.W;
+            foreach ((string icon, string label, string name, string tip) in new[]
+                     {
+                         ("imperial_seal", LM.Get("title_rank_empire"), empireName, core == null ? first : string.Format(LM.Get("title_rank_core"), seat ?? none)),
+                         ("tablet", LM.Get("title_rank_province"), rank[0].GetTitleProvinceName() ?? none, first)
+                     })
             {
-                pin(number);
-                Refresh();
+                float wide = Pane.TextWidth(label, 14f) + 6f, value = Mathf.Min(110f, Pane.TextWidth(name, 16f) + 2f), all = 31f + wide + value;
+                end -= all;
+                card.Icon(icon, end, 8f);
+                card.Text(label, end + 31f, 0f, wide, 44f, ShellColors.Muted, 14f);
+                card.Text(name, end + 31f + wide, 0f, value, 44f, ShellColors.Gold);
+                card.Hit(end, 0f, all, 44f, null, label + " " + name, tip);
+                end -= 16f;
             }
-            Pane row = list.Cell(0f, y, list.W, 42f);
-            row.Icon("title", 10f, 7f);
-            row.Text(label, 46f, 0f, 150f, 42f);
-            float bar = list.W - 206f - 290f;
-            row.Bar(206f, 15f, bar, 12f, (value / 100f, color));
-            row.Hit(0f, 0f, 206f + bar, 42f, open, label + " " + Number(value), detail);
-            row.Stepper(list.W - 278f, 8f, 120f, Number(value), value > 0f ? () => Set(Mathf.Max(0f, Mathf.Round(value) - 5f)) : null,
-                value < 100f ? () => Set(Mathf.Min(100f, Mathf.Round(value) + 5f)) : null);
-            row.Button(LM.Get(pinned ? "title_affinity_restore" : "title_affinity_pin"), list.W - 140f, 6f, 130f, 30f, () => Set(pinned ? null : (float?)Mathf.Round(value)), !pinned,
-                size: 15f);
+            float Width(KingdomTitle of) => 64f + Mathf.Min(120f, Pane.TextWidth(of.data.name, 16f) + 2f) + (TitleImportanceSystem.IsCentre(of) ? 32f : 0f);
+            float room = end - 16f, used = 0f;
+            var shown = new List<KingdomTitle>();
+            foreach (KingdomTitle item in rank)
+            {
+                float width = Width(item) + 8f;
+                // 还没排到自己，先给自己留出位子
+                float keep = item == title || shown.Contains(title) ? 0f : Width(title) + 8f;
+                if (used + width + keep > room) continue;
+                shown.Add(item);
+                used += width;
+            }
+            float x = 0f;
+            foreach (KingdomTitle item in shown)
+            {
+                KingdomTitle of = item;
+                bool lead = of == rank[0], centre = TitleImportanceSystem.IsCentre(of);
+                float width = Width(of);
+                Pane cell = card.Cell(x, 0f, width, 44f, of == title);
+                cell.Text((rank.IndexOf(of) + 1).ToString(), 10f, 0f, 20f, 44f, lead ? ShellColors.Gold : ShellColors.Muted);
+                Swatch(cell, 30f, 13f, of);
+                float at = width - 6f;
+                if (centre) cell.Icon("crown", at -= 28f, 8f);
+                cell.Text(of.data.name, 56f, 0f, at - 58f, 44f, lead ? ShellColors.Gold : ShellColors.Text);
+                cell.Hit(0f, 0f, width, 44f, () =>
+                {
+                    TitleImportanceSystem.SetCentre(of, !centre);
+                    Refresh();
+                }, LM.Get(centre ? "title_centre_unset" : "title_centre_set"), LM.Get("title_centre_note") + "\n" + TitleBondView.Detail(TitleImportanceSystem.Explain(of)));
+                x += width + 8f;
+            }
         }
 
         // ───────── 文化 ─────────

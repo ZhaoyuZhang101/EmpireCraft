@@ -41,7 +41,7 @@ public static class DeJureDeskScreen
     private const float PanelSeconds = 1f, MessageSeconds = 6f, ClickSlop = 6f;
 
     private static GameObject _root;
-    private static RectTransform _canvasRect, _viewport, _left, _right, _headHost, _tip;
+    private static RectTransform _canvasRect, _viewport, _left, _right, _headHost, _tip, _legend;
     private static PixelLabel _status, _tipText;
     private static MapView _view;
     private static DeJureDeskMap _map;
@@ -152,6 +152,14 @@ public static class DeJureDeskScreen
         RectTransform lines = Over("Lines"), names = Over("Names"), pills = Over("Pills");
         _map = new DeJureDeskMap(image, lines, names, pills);
         _view = new MapView(_viewport, picture);
+        // 亲疏图例：地图左下角，选中王国法理时才有
+        _legend = Child("Legend", _viewport);
+        _legend.anchorMin = _legend.anchorMax = _legend.pivot = Vector2.zero;
+        _legend.anchoredPosition = new Vector2(8f, 8f + TitleBondView.LegendHeight);
+        _legend.sizeDelta = Vector2.zero;
+        _legend.localScale = new Vector3(1f / Pane.K, 1f / Pane.K, 1f);
+        TitleBondView.Legend(_legend, 0f, 0f);
+        _legend.gameObject.SetActive(false);
         _left = Host(body, "Left", false);
         _right = Host(body, "Right", true);
 
@@ -259,6 +267,7 @@ public static class DeJureDeskScreen
         }
         if (!Same(links, _links)) _repaint = true;
         _links = links;
+        _legend.gameObject.SetActive(_links.Count > 0);
         RefreshHead();
         // 正在打字时不重排，免得输入框没了
         if (Typing()) return;
@@ -613,8 +622,10 @@ public static class DeJureDeskScreen
         City seat = _selected == null ? null : DeJureEditing.Seat(_layer, _selected);
         var title = _selected as KingdomTitle;
         EmpireCore above = Above();
-        TitleImportanceSystem.Parts weight = title == null ? default : TitleImportanceSystem.Explain(title);
-        var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{weight.total:0}|{weight.pinned}");
+        List<KingdomTitle> rank = TitleImportanceSystem.Rank(title);
+        int place = rank.IndexOf(title) + 1;
+        bool centre = TitleImportanceSystem.IsCentre(title);
+        var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{place}/{rank.Count}|{centre}");
         if (_selected != null) key.Append(ShellColors.Tag(ColorOf(_layer, _selected)));
         foreach (object unit in units.Concat(shared).Concat(Pending)) key.Append('|').Append(Id(unit)).Append(DeJureEditing.UnitName(unit));
         key.Append('#').Append(units.Count).Append('#').Append(shared.Count);
@@ -630,7 +641,7 @@ public static class DeJureDeskScreen
             none.Text(T("empty", LayerName), 11f, 45f, RightWidth - 22f, 60f, ShellColors.Muted, 15f, TextAnchor.MiddleLeft, true);
             return;
         }
-        float top = Details(side, title, seat, above, weight) + 8f, height = title != null ? 160f : BodyHeight - top;
+        float top = Details(side, title, seat, above, rank.Count, place, centre) + 8f, height = title != null ? 160f : BodyHeight - top;
         UnitCard(side, top, height, units, shared);
         if (title != null) LinkCard(side, top + height + 8f, BodyHeight - top - height - 8f, title);
         if (_palette && _layer != DeJureLayer.Tianxia) Palette(side);
@@ -648,7 +659,7 @@ public static class DeJureDeskScreen
         above == null ? T("none") : DeJureEditing.GroupName(_layer == DeJureLayer.Title ? DeJureLayer.Core : DeJureLayer.Tianxia, above);
 
     // 选中那片的名字、颜色、首府、上级；返回卡片的高
-    private static float Details(Pane side, KingdomTitle title, City seat, EmpireCore above, TitleImportanceSystem.Parts weight)
+    private static float Details(Pane side, KingdomTitle title, City seat, EmpireCore above, int kin, int place, bool centre)
     {
         const float inner = RightWidth - 22f;
         object group = _selected;
@@ -685,7 +696,7 @@ public static class DeJureDeskScreen
             });
             y += 33f;
         }
-        Caption("crown", T("tool_seat"));
+        Caption("city", T("tool_seat"));
         card.Text(seat == null ? T("none") : seat.GetCityName(), 130f, y, inner - 119f, 30f, null, 15f, TextAnchor.MiddleRight);
         y += 32f;
         if (layer == DeJureLayer.Tianxia) return height;
@@ -697,14 +708,16 @@ public static class DeJureDeskScreen
         y += 32f;
         if (title != null)
         {
-            Caption("people", LM.Get("title_importance"));
-            card.Slider(116f, y + 4f, 126f, weight.total / 100f, 20, at =>
+            // 地区中心的开关，旁边写同系里按重要度排第几
+            Caption("crown", LM.Get("title_centre"));
+            card.Text(TitleImportanceSystem.PlaceText(kin, place), 122f, y, 132f, 30f, kin > 1 && place == 1 ? ShellColors.Gold : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            Pane toggle = card.Sub(261f, y + 4f, 44f, 22f, "Centre");
+            toggle.Toggle(0f, 0f, centre, null);
+            Tap(toggle, () =>
             {
-                DeJureEditing.PinImportance(title, at * 100f);
+                DeJureEditing.SetCentre(title, !centre);
                 Changed();
-            });
-            card.Text($"{weight.total:0}", 240f, y, 34f, 30f, ShellColors.Gold, 15f, TextAnchor.MiddleRight);
-            if (weight.pinned) Lock(card, 278f, y + 1f, () => DeJureEditing.PinImportance(title, null));
+            }, LM.Get(centre ? "title_centre_unset" : "title_centre_set") + " · " + LM.Get("title_centre_note"));
             y += 34f;
         }
         const float half = (inner - 8f) / 2f;
@@ -810,19 +823,54 @@ public static class DeJureDeskScreen
         {
             (KingdomTitle other, TitleAffinitySystem.Parts parts) = _links[i];
             float top = i * 40f;
-            Color32 tint = TitleAffinityOverlay.Tint(parts.total);
-            Pane name = list.Sub(0f, top, 74f, 34f, "Other");
+            Pane row = list.Sub(0f, top, 276f, 38f, "Link");
+            Pane name = row.Sub(0f, 2f, 84f, 34f, "Other");
             Swatch(name, 0f, 8f, 18f, 18f, ColorOf(DeJureLayer.Title, other));
-            name.Text(other.data.name, 24f, 0f, 50f, 34f);
+            name.Text(other.data.name, 24f, 0f, 60f, 34f);
             Tap(name, () => Select(other), other.data.name);
-            list.Slider(78f, top + 6f, 130f, parts.total / 100f, 20, at =>
+            TitleBondView.Choice(row, 90f, 2f, 48f, 32f, parts, value =>
             {
-                DeJureEditing.PinAffinity(title, other, at * 100f);
+                DeJureEditing.PinAffinity(title, other, value);
                 Changed();
-            }, tint);
-            list.Text($"{parts.total:0}", 208f, top, 34f, 34f, tint, 16f, TextAnchor.MiddleRight);
-            if (parts.pinned) Lock(list, 246f, top + 3f, () => DeJureEditing.PinAffinity(title, other, null));
+            }, (cell, action, head, body) => Tap(cell, action, body == null ? head : head + " · " + body));
+            if (parts.pinned) Lock(row, 246f, 4f, () => DeJureEditing.PinAffinity(title, other, null));
+            // 整行垫一块接悬停的底，指着哪一行就在旁边摆出缘由
+            row.Object.AddComponent<Image>().color = Color.clear;
+            row.Object.AddComponent<FullScreenPeek>().Shown = on => Peek(on ? row : null, title, other, parts);
         }
+    }
+
+    private static GameObject _peek;
+
+    // 亲疏的缘由：档、分数与四个分项，摆在右栏左边、与那一行齐平；右栏重排时跟着清掉
+    private static void Peek(Pane row, KingdomTitle title, KingdomTitle other, TitleAffinitySystem.Parts parts)
+    {
+        if (_peek != null) UnityEngine.Object.Destroy(_peek);
+        _peek = null;
+        if (row == null || _right == null || title.isRekt() || other.isRekt()) return;
+        const float width = 270f;
+        TitleBond bond = TitleAffinitySystem.Bond(parts);
+        string[] lines = TitleBondView.Detail(parts).Split('\n');
+        float[] shares =
+        {
+            parts.geography / TitleAffinitySystem.MaxGeography, parts.culture / TitleAffinitySystem.MaxCulture,
+            parts.core / TitleAffinitySystem.MaxCore, parts.history / TitleAffinitySystem.MaxHistory
+        };
+        float height = 54f + lines.Length * 26f, at = -_right.InverseTransformPoint(row.Rect.position).y / Pane.K;
+        Pane card = Pane.Create(_right, -RightWidth - width - 6f, Mathf.Clamp(at - 10f, 0f, BodyHeight - height), width, height, "Peek").Style(ShellStyle.CardOn);
+        _peek = card.Object;
+        card.Icon(TitleBondView.Icon(bond), 12f, 8f);
+        string score = TitleBondView.Score(parts);
+        float tail = Pane.TextWidth(score, 14f) + 2f;
+        card.Text(title.data.name + " · " + other.data.name, 46f, 8f, width - 66f - tail, 28f, ShellColors.Gold);
+        card.Text(score, width - 12f - tail, 8f, tail, 28f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+        card.Fill(12f, 40f, width - 24f, 2f, ShellColors.Rule);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            card.Text(lines[i], 14f, 46f + i * 26f, 148f, 26f, null, 15f);
+            if (i < shares.Length) card.Bar(166f, 54f + i * 26f, 90f, 10f, (Mathf.Clamp01(shares[i]), TitleBondView.Tint(bond)));
+        }
+        foreach (Graphic part in card.Object.GetComponentsInChildren<Graphic>()) part.raycastTarget = false;
     }
 
     #endregion

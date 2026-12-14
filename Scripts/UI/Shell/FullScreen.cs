@@ -126,6 +126,15 @@ public sealed class FullScreenHover : MonoBehaviour, IPointerEnterHandler, IPoin
     private void OnDisable() => FullScreen.Hover(Text, false);
 }
 
+// 指着一块(连它里面的格子)时叫一声，离开再叫一声；里面的格子各有自己的说明
+public sealed class FullScreenPeek : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+{
+    public global::System.Action<bool> Shown;
+
+    public void OnPointerEnter(PointerEventData data) => Shown?.Invoke(true);
+    public void OnPointerExit(PointerEventData data) => Shown?.Invoke(false);
+}
+
 // 能缩放、拖动的一块图：content 按世界格 (X0, Y0) 起、W×H 格摆在视口里；滚轮以光标为中心缩放，右键、中键(panLeft 时连左键)拖动平移
 public sealed class MapView
 {

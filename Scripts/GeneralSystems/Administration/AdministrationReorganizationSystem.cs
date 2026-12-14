@@ -123,7 +123,7 @@ public static class AdministrationReorganizationSystem
         foreach (List<ProvinceLayoutSystem.Unit> group in ProvinceLayoutSystem.Group(empire, units.Where(unit => !Apart(unit)).ToList()))
         {
             // 打头的法理：最重要的那块(见 TitleImportanceSystem)
-            ProvinceLayoutSystem.Unit lead = group.OrderByDescending(unit => TitleImportanceSystem.Of(unit.Title)).ThenBy(unit => unit.Title.id).First();
+            ProvinceLayoutSystem.Unit lead = ProvinceLayoutSystem.Lead(group);
             regions.Add(new Region
             {
                 Title = lead.Title, Titles = group.Select(unit => unit.Title).ToHashSet(), Detached = lead.Detached,
@@ -132,6 +132,10 @@ public static class AdministrationReorganizationSystem
         }
         return regions;
     }
+
+    // 治所在这一片里的，拼省时已经看过高原(固定成同系的可以跨，见 ProvinceLayoutSystem.Divided)，落地只看长城
+    private static bool Walled(Region region, City city, City seat) =>
+        WorldMap.FrontierWalls.Separates(city, seat, !region.Cities.Contains(seat));
 
     private static bool Requested(Empire empire) =>
         !WorldMap.WorldMapWilderness.FixedLayout || empire.data.administrative_reorganization_explicit;
@@ -207,12 +211,12 @@ public static class AdministrationReorganizationSystem
         {
             if (region.Target == empire.CoreKingdom) region.Target = null;
             // 治所在长城那边的行政区不归(这一片里的城本就互不隔墙，治所可能是别片的城)
-            if (Eligible(empire, region.Target) && WorldMap.FrontierWalls.Separates(city, region.Target.capital)) region.Target = null;
+            if (Eligible(empire, region.Target) && Walled(region, city, region.Target.capital)) region.Target = null;
             if (!Eligible(empire, region.Target))
             {
                 region.Target = empire.kingdoms_list.Where(kingdom => Eligible(empire, kingdom) &&
                     kingdom != empire.CoreKingdom && kingdom.capital?.kingdom == kingdom &&
-                    (kingdom.capital.GetTitle() == region.Title || region.Titles.Count > 1 && region.Cities.Contains(kingdom.capital)) && !WorldMap.FrontierWalls.Separates(city, kingdom.capital))
+                    (kingdom.capital.GetTitle() == region.Title || region.Titles.Count > 1 && region.Cities.Contains(kingdom.capital)) && !Walled(region, city, kingdom.capital))
                     .OrderBy(kingdom => kingdom.GetMainTitle() == region.Title ? 0 : kingdom.capital.GetTitle() == region.Title ? 1 : 2).ThenBy(kingdom => kingdom.id)
                     .FirstOrDefault();
                 if (region.Target == null)
