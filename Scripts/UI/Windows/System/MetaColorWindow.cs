@@ -1,4 +1,5 @@
 using System;
+using EmpireCraft.Scripts.AI.KingdomAI;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -15,7 +16,7 @@ using UnityEngine.UI;
 namespace EmpireCraft.Scripts.UI.Windows;
 
 // 旗帜与颜色(2026-12-13 照 Tasks/ui-mockups/full/e08)：左边大旗连三个小样，右边旗式、纹样、颜色三块格子，点哪个换哪个；
-// 国家另有「沿革」一页，列挂过的每一面旗。
+// 国家另有「国号」一页(改国名，旗上的字跟着走)与「沿革」一页(列挂过的每一面旗)。
 // 旗是模组按国生成的那一面(KingdomFlagSystem)，不是原版的底纹加纹章：原版旗除了原始部落哪儿都不挂了，改它看不见。
 //   · 国家、帝国(OpenKingdom，原版"自定义王国"窗口改道到这里，见 KingdomCustomizeRedirectPatch)：
 //     整面换一式；古代本文化旗另可换纹样、旗面三色；五德牙旗、三辰旗、龙旗换五德；再加地图颜色。
@@ -127,7 +128,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             }
         }, _tab, Realm == null
             ? new[] { Nav("flag", "metaw_flag", "flag") }
-            : new[] { Nav("flag", "metaw_flag", "flag"), Nav("history", "metaw_history", "tablet") });
+            : new[] { Nav("flag", "metaw_flag", "flag"), Nav("name", "metaw_name", "calligraphy"), Nav("history", "metaw_history", "tablet") });
     }
 
     private RailNavItem Nav(string id, string key, string icon) => new()
@@ -149,6 +150,11 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         if (_tab == "history" && Realm != null)
         {
             DrawHistory(page);
+            return;
+        }
+        if (_tab == "name" && Realm != null)
+        {
+            DrawNaming(page);
             return;
         }
         FlagSpec spec = Spec;
@@ -253,6 +259,51 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
         }
         if (_part == PartMap) DrawColors(colors, from);
         else DrawPalette(colors, from, spec, now);
+    }
+
+    // 国号：帝国改帝国国号(同帝国窗口)，别的国改国名与后缀(同国家窗口的自定义国名)；旗上写字的跟着国号换字
+    private void DrawNaming(Pane page)
+    {
+        Kingdom realm = Realm;
+        Empire empire = realm.GetEmpire();
+        bool core = empire != null && !empire.isRekt() && empire.CoreKingdom == realm;
+        Pane flag = page.WholeCard(0f, 0f, 548f, 722f, LM.Get("metaw_flag"), "flag", null, true);
+        Pane field = flag.Cell(11f, 45f, 526f, 666f);
+        Sprite whole = KingdomFlagSystem.FlagPicture(realm);
+        if (whole != null) field.Picture(whole, 43f, 175f, 440f, 316f);
+
+        Pane card = page.WholeCard(560f, 0f, 438f, 722f, LM.Get("metaw_name"), "calligraphy");
+        const float left = 11f, wide = 416f;
+        card.Text(core ? empire.GetEmpireFullName() : realm.GetKingdomFullName(), left, 49f, wide, 40f, ShellColors.Gold, 24f);
+        void Named()
+        {
+            EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(realm);
+            KingdomFlagSystem.NameChanged();
+            Refresh();
+        }
+        if (core)
+        {
+            card.Text(LM.Get("empire_name"), left, 104f, wide, 26f, ShellColors.Muted);
+            card.Input(left, 132f, wide, 34f, empire.GetEmpireFullName(), null, text =>
+            {
+                if (EmpireWindow.Rename(empire, text)) Named();
+            });
+            return;
+        }
+        card.Text(LM.Get("kingdom_custom_name"), left, 104f, wide, 26f, ShellColors.Muted);
+        card.Input(left, 132f, wide, 34f, realm.GetCustomCountryName(), realm.GetKingdomName(), text =>
+        {
+            if (realm.data == null || text == realm.GetCustomCountryName()) return;
+            realm.SetCustomCountryName(text);
+            Named();
+        });
+        card.Text(LM.Get("kingdom_custom_suffix"), left, 184f, wide, 26f, ShellColors.Muted);
+        card.Input(left, 212f, wide, 34f, realm.GetCustomCountrySuffix(), LM.Get("kingdom_custom_suffix"), text =>
+        {
+            if (realm.data == null || text == realm.GetCustomCountrySuffix()) return;
+            realm.SetCustomCountrySuffix(text);
+            Named();
+        });
     }
 
     // 沿革：挂过的每一面旗，从早到晚一格一面(同国史条目里那一节)，眼下这面描金

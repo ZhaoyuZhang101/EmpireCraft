@@ -407,20 +407,24 @@ namespace EmpireCraft.Scripts.UI.Windows
         }
 
         // 名称框显示与提示框、地图铭牌相同的完整国号；只有玩家真的改了名才生效
-        public void name_change(string name)
+        public void name_change(string name) => Rename(_empire, name);
+
+        // 改帝国国号(旗帜与颜色窗口的国号页也走这里)；没改成答 false
+        public static bool Rename(Empire empire, string name)
         {
-            if (_empire?.CoreKingdom == null) return;
+            if (empire?.CoreKingdom == null) return false;
             name = name?.Trim() ?? "";
-            if (name.Length == 0 || name == _empire.GetEmpireFullName()) return;
+            if (name.Length == 0 || name == empire.GetEmpireFullName()) return false;
             // 现代政权、军阀时期改称的政权(中央、临时政府)：国号不是"名号 + 类型"拼出来的，按玩家输入的完整国号定名
-            if (_empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern ||
-                _empire.GetEmpireFullName() != _empire.GetBaseEmpireFullName())
+            if (empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern ||
+                empire.GetEmpireFullName() != empire.GetBaseEmpireFullName())
             {
-                _empire.CoreKingdom.SetCustomCountryName(name);
-                _empire.CoreKingdom.SetCustomCountrySuffix("");
-                return;
+                empire.CoreKingdom.SetCustomCountryName(name);
+                empire.CoreKingdom.SetCustomCountrySuffix("");
+                return true;
             }
-            _empire.SetEmpireName(name);
+            empire.SetEmpireName(name);
+            return true;
         }
 
         public void AddIntoGroup(string title, GameObject obj)

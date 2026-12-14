@@ -30,6 +30,13 @@ public static partial class KingdomFlagSystem
         return state == null ? null : (state.shift, state.virtue, state.charge, state.colorA, state.colorB, state.colorC, state.colorD);
     }
 
+    // 国号改了(旗上的字跟着国号走)：各处一秒一算的缓存、地图铺旗的像素清掉，下回照新国号画
+    public static void NameChanged()
+    {
+        Recent.Clear();
+        ForgetPixels();
+    }
+
     // 改旗：change 里改 FlagState 的参数。亲手改不算换了一面旗，沿革里不另起一条，记在眼下这一条上
     public static void Edit(Kingdom kingdom, Action<Data.FlagState> change)
     {
