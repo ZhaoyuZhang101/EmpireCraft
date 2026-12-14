@@ -1271,7 +1271,7 @@ public static class CityPlanScreen
         Empty(_side);
         const float inner = SideWidth - 22f, buildHeight = 130f, overviewHeight = 336f;
         Pane side = Pane.Create(_side, -SideWidth, 0f, SideWidth, BodyHeight, "SidePane");
-        Pane overview = side.Card(0f, 0f, SideWidth, overviewHeight, LM.Get("city_plan_ui_overview"), "city");
+        Pane overview = side.WholeCard(0f, 0f, SideWidth, overviewHeight, LM.Get("city_plan_ui_overview"), "city");
         overview.Square(SideWidth - 37f, 8f, "›", null);
         Tap(overview.Sub(SideWidth - 37f, 8f, 26f, 26f), () => Fold(true), LM.Get("city_plan_ui_fold"));
         if (city.kingdom != null) overview.Flag(city.kingdom, 11f, 47f, 50f);
@@ -1294,7 +1294,7 @@ public static class CityPlanScreen
         overview.Text(summary, 11f, 260f, inner, 68f, ShellColors.Orange, 14f, TextAnchor.UpperLeft, true);
 
         // 营建：繁荣、加减人口、营宫殿(同神力)
-        Pane build = side.Card(0f, overviewHeight + 10f, SideWidth, buildHeight, LM.Get("city_window_build"), "axe");
+        Pane build = side.WholeCard(0f, overviewHeight + 10f, SideWidth, buildHeight, LM.Get("city_window_build"), "axe");
         const float half = (inner - 8f) / 2f;
         void Work(int index, string text, UnityAction action, string tip)
         {
@@ -1309,7 +1309,7 @@ public static class CityPlanScreen
 
         // 城貌：各文化系画法，末尾「照现文化」(见 CityStyleSystem.SetByHand、FollowCulture)
         float low = overviewHeight + buildHeight + 20f;
-        Pane styles = side.Card(0f, low, SideWidth, BodyHeight - low, LM.Get("city_style_window_styles"), "brush");
+        Pane styles = side.WholeCard(0f, low, SideWidth, BodyHeight - low, LM.Get("city_style_window_styles"), "brush");
         string[] options = CityStyleSystem.ManualStyles;
         const int columns = 4;
         int rows = (options.Length + columns) / columns;
