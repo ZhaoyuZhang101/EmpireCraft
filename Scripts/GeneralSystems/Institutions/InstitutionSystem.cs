@@ -667,9 +667,33 @@ public static partial class InstitutionSystem
         // 华夏的梁继承了游牧政权"西苏"的法统(法统文化不能改：一种文化同时只能有一个正统帝国)，
         // 以前按法统的游牧文化走游牧制度、改游牧政体，国号也成了"匈鲁斯"
         if (!composite && empire?.data != null && RulingMajorityCulture(empire) is string local) culture = local;
+        // 核心已经改从别的文化、那个文化走出了原始阶段，而法统缓存的文化还在原始政体：制度照核心本国的
+        // (用户 2026-12-15 "已经汉化的直接律令就好"：汉化了的遼握着法理称帝，帝国的制度文化却照法统取女真，还是原始政体，
+        // 称帝后国名成了"遼部落"，再被当成空壳部落联盟撤掉帝号)
+        else if (!composite && empire?.data != null && SettledCoreCulture(empire, culture) is string settled) culture = settled;
         return CultureService.IsValidCulture(culture)
             ? culture
             : CultureService.GetRealmCulture(empire?.CoreKingdom);
+    }
+
+    // 核心本国的制度文化与 cached 不同、它解析出的政体不是原始政体、而 cached 解析出来还是原始政体(或解析不出)时返回它，否则 null
+    // (按帝国缓存，一年重算一次；法统文化变了当即重算)
+    private static readonly Dictionary<long, (string from, string culture, double at)> SettledCore = new();
+
+    private static string SettledCoreCulture(Empire empire, string cached)
+    {
+        if (World.world == null) return null;
+        double now = World.world.getCurWorldTime();
+        if (SettledCore.TryGetValue(empire.data.id, out var hit) && hit.from == cached && now >= hit.at && Date.getYearsSince(hit.at) < 1)
+            return hit.culture;
+        string result = null;
+        string own = CultureService.GetInstitutionCulture(empire.CoreKingdom);
+        if (CultureService.IsValidCulture(own) && !string.Equals(own, cached, StringComparison.Ordinal) &&
+            TryResolveCultureRegime(own, out RegimeType mine) && !RegimeManager.IsPrimitive(mine) &&
+            (!TryResolveCultureRegime(cached, out RegimeType theirs) || RegimeManager.IsPrimitive(theirs)))
+            result = own;
+        SettledCore[empire.data.id] = (cached, result, now);
+        return result;
     }
 
     // 统治文化同时也是治下多数城市的主流文化时返回它，否则 null(按帝国缓存，一年重算一次)
@@ -678,7 +702,7 @@ public static partial class InstitutionSystem
     // 统治文化变了(易俗改制等)：丢掉缓存，下次重算
     public static void ForgetRulingMajority(Empire empire)
     {
-        if (empire?.data != null) RulingMajority.Remove(empire.data.id);
+        if (empire?.data != null) { RulingMajority.Remove(empire.data.id); SettledCore.Remove(empire.data.id); }
     }
 
     private static string RulingMajorityCulture(Empire empire)
@@ -875,6 +899,7 @@ public static partial class InstitutionSystem
     {
         if (empire?.data == null) return;
         RulingMajority.Remove(empire.data.id);
+        SettledCore.Remove(empire.data.id);
         GetOrCreateCultureState(GetPrimaryCulture(empire));
         SyncForeignRegime(empire);
     }
