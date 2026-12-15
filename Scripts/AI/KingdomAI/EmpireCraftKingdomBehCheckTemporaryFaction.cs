@@ -121,7 +121,8 @@ public class EmpireCraftKingdomBehCheckTemporaryFaction: GameAIKingdomBase
         if (court)
         {
             // 挑战皇权的诉求(索取皇位)不经朝议，仍由最大派系直接发动
-            TryStartDirectAction(empire, dominateFaction);
+            // 各派还在评议上奏的，等评完没人上奏再判(见 CourtSystem.ProposeTick)
+            if (!CourtSystem.DeferDirectAction(empire)) TryStartDirectAction(empire, dominateFaction, context);
             return;
         }
         // 议会：由执政一方提案、议会表决(见 ParliamentBillSystem；用户 2026-11-10 选「议会表决诉求」)。
@@ -173,12 +174,14 @@ public class EmpireCraftKingdomBehCheckTemporaryFaction: GameAIKingdomBase
         return;
     }
 
-    private static void TryStartDirectAction(Empire empire, FixedFaction dominateFaction)
+    public static void StartDirectAction(Empire empire, ClaimAgendaContext context) =>
+        TryStartDirectAction(empire, empire.CoreKingdom?.GetRegime()?.GetDominateFaction(), context);
+
+    private static void TryStartDirectAction(Empire empire, FixedFaction dominateFaction, ClaimAgendaContext context)
     {
         if (empire.RunningTemporaryFaction?.IsStarted() == true || CourtSystem.State(empire)?.memorial != null) return;
         if (dominateFaction?.TemporaryFactions == null || dominateFaction.Ban) return;
         if (!dominateFaction.HasLeader && empire.CoreKingdom.GetRegime()?.type != RegimeType.Feudalism) return;
-        ClaimAgendaContext context = ClaimAgendaSystem.BuildContext(empire);
         foreach (var tf in dominateFaction.TemporaryFactions)
         {
             if (tf == null || !tf.Active || tf.CountDown > 0 || !CourtIssues.IsDirectAction(tf.type)) continue;
