@@ -253,7 +253,18 @@ public partial class PureMapPatch : GamePatch
     // 平面图只在这里按轮重建(PlanFor 只在没有时现算)：以前平面图五秒过期，上色、灯光、精细层谁先用到谁重建，
     // 好几座城赶在同一帧过期就卡一下。每帧至多重建 MaxPlanRebuilds 座，用满约 PlanRebuildBudgetMs 毫秒就停，
     // 没轮到的额度留到下一帧
-    private const float UrbanCycleSeconds = 10f;
+    // (用户 2026-12-15 查地图图层：五百座城十秒一轮，每帧重建约三座城、城市平面图层跟着整城重画，合计约三毫秒，
+    // 镜头外和拉远时的城画出来看不出差别)
+    private const float UrbanCycleSeconds = 10f, FarCycleSeconds = 60f;
+    // 一块地在屏幕上至少几像素才算看得清街巷
+    private const float CloseZonePixels = 8f;
+
+    private static bool CloseView()
+    {
+        Camera camera = World.world?.camera;
+        if (camera == null) return true;
+        return Screen.height * Config.CITY_ZONE_SIZE / (2f * Mathf.Max(1f, camera.orthographicSize)) >= CloseZonePixels;
+    }
     private const int MaxPlanRebuilds = 4;
     private const double PlanRebuildBudgetMs = 2d;
     private static readonly List<City> UrbanQueue = new();
@@ -320,12 +331,17 @@ public partial class PureMapPatch : GamePatch
         long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
         long budget = (long)(PlanRebuildBudgetMs * global::System.Diagnostics.Stopwatch.Frequency / 1000d);
         int rebuilt = 0;
+        bool close = !headless && CloseView();
         while (_urbanCredit >= 1f && _urbanCursor < UrbanQueue.Count && rebuilt < MaxPlanRebuilds &&
                (rebuilt == 0 || global::System.Diagnostics.Stopwatch.GetTimestamp() - started < budget))
         {
             City city = UrbanQueue[_urbanCursor++];
             _urbanCredit -= 1f;
             if (!needed || city?.data == null || city.isRekt() || city.zones == null) continue;
+            // 镜头外、或拉远了看不清街巷的城，平面图 FarCycleSeconds 才重建一回(轮到了也跳过，不占预算)；
+            // 换格局等当场要重画的照旧当场丢掉重算(见 Redraw)
+            if (!headless && CachedPlan(city) is { } old && now - old.at < FarCycleSeconds && now >= old.at &&
+                !(close && city.getTile()?.zone?.visible == true)) continue;
             CityPlan plan;
             using (FrameProfiler.Measure("城乡·平面图重建")) plan = RebuildPlan(city);
             rebuilt++;
