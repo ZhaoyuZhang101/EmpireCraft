@@ -39,15 +39,15 @@ public static partial class SteppeOrderSystem
         NomadRaidSystem.IsNomad(empire.CoreKingdom) && !TribalFissionService.IsTribal(empire.CoreKingdom) &&
         !RepublicSystem.IsRepublic(empire);
 
-    private static void AttachYearly(List<Kingdom> nomads)
+    // 看一家；进出了汗国返回 true
+    private static bool AttachYearly(Kingdom kingdom)
     {
-        foreach (Kingdom kingdom in nomads.ToList())
-        {
-            if (!Alive(kingdom)) continue;
-            SteppeState state = NomadRaidSystem.State(kingdom);
-            if (state.attached_empire_id >= 0) Drift(kingdom, state);
-            else TryAttach(kingdom, state);
-        }
+        if (!Alive(kingdom)) return false;
+        SteppeState state = NomadRaidSystem.State(kingdom);
+        Empire before = kingdom.GetEmpire();
+        if (state.attached_empire_id >= 0) Drift(kingdom, state);
+        else TryAttach(kingdom, state);
+        return kingdom.GetEmpire() != before;
     }
 
     // 投靠：接壤的最强汗国

@@ -53,6 +53,8 @@ public static class RoadOverlay
     private static Sheet _major, _minor;
     private static int _drawnVersion = -1;
     private static float _drawnAt = -1000f;
+    // 画好了还没上传的张数(先干线后支线)
+    private static int _uploads;
 
     public static void Update()
     {
@@ -88,9 +90,15 @@ public static class RoadOverlay
         }
         float since = now - _drawnAt;
         // 神力画、擦了路：当场并进路网、马上重画(画的时候至多每四分之一秒一次，见 RoadPaintSystem)
-        bool painted = RoadPaintSystem.TakeRedraw(now);
+        bool painted = _uploads == 0 && RoadPaintSystem.TakeRedraw(now);
         bool due = painted || since < 0f || since >= RedrawSeconds ||
                    _drawnVersion != RoadNetwork.Version && since >= MinRedrawSeconds;
+        // 分三帧：画、传干线那张、传支线那张(以前一帧做完，二三十毫秒一下)
+        if (_uploads > 0)
+        {
+            using (FrameProfiler.Measure("路网·贴图上传")) Upload(_uploads-- == 2 ? _major : _minor);
+            return;
+        }
         if (!due) return;
         _drawnVersion = RoadNetwork.Version;
         _drawnAt = now;
@@ -113,6 +121,7 @@ public static class RoadOverlay
         _major = Create("EmpireCraftRoadsMajor", _major, zones, source, width, height);
         _minor = Create("EmpireCraftRoadsMinor", _minor, zones, source, width, height);
         _drawnAt = -1000f;
+        _uploads = 0;
         return true;
     }
 
@@ -178,8 +187,7 @@ public static class RoadOverlay
             // 土路画成断续的
             else if (grade > 1 || (tiles[pair.Key].x + tiles[pair.Key].y) % 4 != 0) Paint(grade >= MajorGrade ? _major : _minor, pair.Key, Grades[grade]);
         }
-        Upload(_major);
-        Upload(_minor);
+        _uploads = 2;
     }
 
     private static void Clean(Sheet sheet)

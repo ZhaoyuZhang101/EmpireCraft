@@ -60,15 +60,15 @@ public static partial class SteppeOrderSystem
             ? LiveKingdom(state.gift_cut_from)
             : null;
 
-    private static void TributeYearly(List<Kingdom> nomads)
+    // 看一家；称臣、断贡了返回 true
+    private static bool TributeYearly(Kingdom kingdom)
     {
-        foreach (Kingdom kingdom in nomads.ToList())
-        {
-            if (!Alive(kingdom) || !NomadRaidSystem.IsNomad(kingdom)) continue;
-            SteppeState state = NomadRaidSystem.State(kingdom);
-            if (kingdom.HasTakenAlliance()) Renounce(kingdom, state);
-            else TrySubmit(kingdom, state);
-        }
+        if (!Alive(kingdom) || !NomadRaidSystem.IsNomad(kingdom)) return false;
+        SteppeState state = NomadRaidSystem.State(kingdom);
+        bool before = kingdom.HasTakenAlliance();
+        if (before) Renounce(kingdom, state);
+        else TrySubmit(kingdom, state);
+        return kingdom.HasTakenAlliance() != before;
     }
 
     // 赏赐断了：不再称臣

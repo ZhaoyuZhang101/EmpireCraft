@@ -15,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   2. 部落争草场(见 SteppeOrderSystem.Feuds)；
 //   3. 依附强部(见 SteppeOrderSystem.Attach)；
 //   4. 朝贡换赏赐(见 SteppeOrderSystem.Tribute)。
-// 每年随草原压力一起结算(NomadRaidSystem 算完压力后调用 Yearly)，每月看争草场到期(Monthly)。诊断日志 [EmpireCraft][游牧常态]。
+// 每年随草原压力一起结算(NomadRaidSystem 算完压力后分段调用 StepYearlyPart)，每月看争草场到期(Monthly)。诊断日志 [EmpireCraft][游牧常态]。
 public static partial class SteppeOrderSystem
 {
     public const string LogTag = "[EmpireCraft][游牧常态]";
@@ -33,52 +33,51 @@ public static partial class SteppeOrderSystem
         return !target.IsEmpire() && !target.IsInEmpire() && (target.cities?.Count ?? 0) <= PeaceMaxCities;
     }
 
-    // 每年：nomads 是算过草原压力的有劫掠传统的国家
-    public static void Yearly(List<Kingdom> nomads)
+    // 每年(见 NomadRaidSystem.StepYear；nomads 是算过草原压力的有劫掠传统的国家)：0 争草场、1 依附强部、2 朝贡换赏赐，依次做
+    // 分帧：这一项还没轮到的政权(开头排好次序)、做到第几个、今年已经挑起几场争草场
+    private static readonly List<Kingdom> PartQueue = new();
+    private static int _part = -1, _partCursor, _feudsStarted;
+    private const int PerStep = 3;
+
+    public static void AbortYear()
     {
-        try
-        {
-            FeudsYearly(nomads);
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"{LogTag} 争草场结算失败: {exception.Message}");
-        }
-        try
-        {
-            AttachYearly(nomads);
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"{LogTag} 依附强部结算失败: {exception.Message}");
-        }
-        try
-        {
-            TributeYearly(nomads);
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"{LogTag} 朝贡换赏赐结算失败: {exception.Message}");
-        }
+        PartQueue.Clear();
+        _part = -1;
+        _partCursor = _feudsStarted = 0;
     }
 
-    // 分帧推进时一项一段(见 NomadRaidSystem.StepYear)：0 争草场、1 依附强部、2 朝贡换赏赐，同 Yearly 的先后
-    public static void YearlyPart(int part, List<Kingdom> nomads)
+    // 一项做一段(每段 PerStep 个政权，真打起来、真有人投靠或称臣就结束这一段)；这一项还有剩下的返回 true
+    public static bool StepYearlyPart(int part, List<Kingdom> nomads)
     {
-        try
+        if (_part != part)
         {
-            switch (part)
+            AbortYear();
+            _part = part;
+            PartQueue.AddRange(part == 0 ? FeudOrder(nomads) : nomads);
+        }
+        int end = Math.Min(PartQueue.Count, _partCursor + PerStep);
+        while (_partCursor < end)
+        {
+            Kingdom kingdom = PartQueue[_partCursor++];
+            try
             {
-                case 0: FeudsYearly(nomads); break;
-                case 1: AttachYearly(nomads); break;
-                case 2: TributeYearly(nomads); break;
+                bool acted = part switch
+                {
+                    0 => FeudYearly(kingdom),
+                    1 => AttachYearly(kingdom),
+                    _ => TributeYearly(kingdom)
+                };
+                if (acted) break;
+            }
+            catch (Exception exception)
+            {
+                string name = part == 0 ? "争草场" : part == 1 ? "依附强部" : "朝贡换赏赐";
+                LogService.LogWarning($"{LogTag} {name}结算失败: {exception.Message}");
             }
         }
-        catch (Exception exception)
-        {
-            string name = part == 0 ? "争草场" : part == 1 ? "依附强部" : "朝贡换赏赐";
-            LogService.LogWarning($"{LogTag} {name}结算失败: {exception.Message}");
-        }
+        if (_partCursor < PartQueue.Count && !(part == 0 && _feudsStarted >= MaxFeudsPerYear)) return true;
+        AbortYear();
+        return false;
     }
 
     public static void Monthly()

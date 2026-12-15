@@ -95,6 +95,7 @@ public static partial class NomadRaidSystem
         YearRaiders.Clear();
         YearLeaders.Clear();
         YearAssigned.Clear();
+        SteppeOrderSystem.AbortYear();
         _yearStage = _yearCursor = 0;
     }
 
@@ -142,7 +143,8 @@ public static partial class NomadRaidSystem
             case 3:
                 // 草原常态：争草场、依附强部、朝贡换赏赐(见 SteppeOrderSystem)，一项一段
                 YearRaiders.RemoveAll(kingdom => !Alive(kingdom));
-                using (FrameProfiler.Measure("游牧劫掠·草原常态")) SteppeOrderSystem.YearlyPart(_yearStage - 1, YearRaiders);
+                using (FrameProfiler.Measure("游牧劫掠·草原常态"))
+                    if (SteppeOrderSystem.StepYearlyPart(_yearStage - 1, YearRaiders)) return true;
                 _yearStage++;
                 if (_yearStage == 4)
                 {

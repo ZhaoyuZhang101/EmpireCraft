@@ -86,28 +86,28 @@ public static partial class SteppeOrderSystem
                                       city.neighbours_cities?.Any(other => other?.kingdom == attacker) == true)
             .OrderBy(city => city.zones?.Count ?? 0).ThenBy(city => city.id).Take(FeudMaxCities).ToList();
 
-    // 每年(NomadRaidSystem 算完草原压力后调用)
-    private static void FeudsYearly(List<Kingdom> nomads)
+    // 每年(NomadRaidSystem 算完草原压力后调用)：能兴兵的打乱次序，一个个看
+    private static List<Kingdom> FeudOrder(List<Kingdom> nomads) =>
+        nomads.Where(FeudCapable).OrderBy(_ => UnityEngine.Random.value).ToList();
+
+    // 这一家今年挑不挑得起一场；打起来了返回 true
+    private static bool FeudYearly(Kingdom attacker)
     {
-        int started = 0;
-        foreach (Kingdom attacker in nomads.Where(FeudCapable).OrderBy(_ => UnityEngine.Random.value).ToList())
+        if (_feudsStarted >= MaxFeudsPerYear || !FeudCapable(attacker)) return false;
+        double ours = attacker.GetNationalPower();
+        float herd = NomadRaidSystem.State(attacker).herd;
+        foreach (Kingdom defender in Neighbours(attacker).OrderBy(_ => UnityEngine.Random.value))
         {
-            if (started >= MaxFeudsPerYear) return;
-            if (!FeudCapable(attacker)) continue;
-            double ours = attacker.GetNationalPower();
-            float herd = NomadRaidSystem.State(attacker).herd;
-            foreach (Kingdom defender in Neighbours(attacker).OrderBy(_ => UnityEngine.Random.value))
-            {
-                if (!FeudPair(attacker, defender) || FeudCooling(attacker, defender)) continue;
-                double theirs = Math.Max(1d, defender.GetNationalPower());
-                if (ours < theirs * FeudMinStrength) continue;
-                float chance = SteppeRules.FeudChance(herd, NomadRaidSystem.State(defender).herd, ours / theirs);
-                if (UnityEngine.Random.value >= chance) continue;
-                if (!DeclareFeud(attacker, defender, "steppe_feud_history")) continue;
-                started++;
-                break;
-            }
+            if (!FeudPair(attacker, defender) || FeudCooling(attacker, defender)) continue;
+            double theirs = Math.Max(1d, defender.GetNationalPower());
+            if (ours < theirs * FeudMinStrength) continue;
+            float chance = SteppeRules.FeudChance(herd, NomadRaidSystem.State(defender).herd, ours / theirs);
+            if (UnityEngine.Random.value >= chance) continue;
+            if (!DeclareFeud(attacker, defender, "steppe_feud_history")) continue;
+            _feudsStarted++;
+            return true;
         }
+        return false;
     }
 
     private static List<Kingdom> Neighbours(Kingdom kingdom)

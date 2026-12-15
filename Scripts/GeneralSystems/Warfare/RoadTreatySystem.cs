@@ -64,8 +64,8 @@ public static class RoadTreatySystem
         return result;
     }
 
-    // 每年(RoadBuildingSystem 的年结)：记交好的年数；开战的作废通路之约
-    public static void Yearly()
+    // 每年(RoadBuildingSystem 的年结)：记交好的年数；开战的作废通路之约。两国好感算起来不便宜，一对一对分帧看(见 StepYear)
+    public static void BeginYear()
     {
         var alive = new HashSet<long>(World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt())
             .Select(kingdom => kingdom.id));
@@ -79,20 +79,31 @@ public static class RoadTreatySystem
         foreach (string key in _data.friendly_years.Keys.Where(Gone).ToList()) _data.friendly_years.Remove(key);
         _data.friendly.RemoveAll(Gone);
         _neighbours = Neighbours();
-        foreach ((Kingdom a, Kingdom b) in _neighbours)
+    }
+
+    // 看第几对；没有了返回 false
+    public static bool StepYear(int index)
+    {
+        if (_neighbours == null || index >= _neighbours.Count) return false;
+        (Kingdom a, Kingdom b) = _neighbours[index];
+        // 分帧的中途亡了的不看
+        if (Valid(a, b)) Review(a, b);
+        return true;
+    }
+
+    private static void Review(Kingdom a, Kingdom b)
+    {
+        string key = Key(a, b);
+        if (a.isInWarWith(b))
         {
-            string key = Key(a, b);
-            if (a.isInWarWith(b))
-            {
-                if (_data.treaties.Remove(key))
-                    TranslateHelper.LogEventMessage(string.Format(LM.Get("road_treaty_void"), a.GetKingdomName(), b.GetKingdomName()), a);
-                continue;
-            }
-            if (Opinion(a, b) < FriendlyOpinion || Opinion(b, a) < FriendlyOpinion) continue;
-            float years = (_data.friendly_years.TryGetValue(key, out float old) ? old : 0f) + 1f;
-            _data.friendly_years[key] = years;
-            if (years >= FriendlyYearsNeeded && !_data.friendly.Contains(key)) _data.friendly.Add(key);
+            if (_data.treaties.Remove(key))
+                TranslateHelper.LogEventMessage(string.Format(LM.Get("road_treaty_void"), a.GetKingdomName(), b.GetKingdomName()), a);
+            return;
         }
+        if (Opinion(a, b) < FriendlyOpinion || Opinion(b, a) < FriendlyOpinion) return;
+        float years = (_data.friendly_years.TryGetValue(key, out float old) ? old : 0f) + 1f;
+        _data.friendly_years[key] = years;
+        if (years >= FriendlyYearsNeeded && !_data.friendly.Contains(key)) _data.friendly.Add(key);
     }
 
     // 决议"通路之约"可以向谁发起：有过友好时期、还没议定、不在交战、对方对本国好感不低于 0
