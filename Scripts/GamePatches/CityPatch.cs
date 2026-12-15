@@ -1442,8 +1442,11 @@ public class CityPatch : GamePatch
             using (FrameProfiler.Measure("城市钩子·城市就业")) UrbanEmploymentSystem.UpdateCity(__instance);
         }
         // 无小人模式：城主一空缺立即从人口里补位
-        using (FrameProfiler.Measure("城市钩子·城主补位")) CityPopulationSystem.EnsureLeader(__instance);
-        using (FrameProfiler.Measure("城市钩子·年度扫描")) RunWorldYearlyScans();
+        // 这两项几乎每遍都是空跑：真轮到才开计时段(诊断日志开着时，几百座城逐遍空记比活本身还贵)
+        if (CityPopulationSystem.LeaderCheckDue(__instance))
+            using (FrameProfiler.Measure("城市钩子·城主补位")) CityPopulationSystem.EnsureLeader(__instance, spread: true);
+        if (_worldScanFrame != frame)
+            using (FrameProfiler.Measure("城市钩子·年度扫描")) RunWorldYearlyScans();
 
         /*
         if (__instance.hasTitle())

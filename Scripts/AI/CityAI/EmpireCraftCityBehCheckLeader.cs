@@ -38,7 +38,7 @@ public class EmpireCraftCityBehCheckLeader : GameAICityBase
                 leader = pCity.LeaderPerson();
             }
             if (leader.Exists) pCity.SetPersonalIdentity(leader.Identity);
-            else CityPopulationSystem.EnsureLeader(pCity);
+            else CityPopulationSystem.EnsureLeader(pCity, spread: true);
             return BehResult.Continue;
         }
         if (!pCity.units.Any()) return BehResult.Continue;

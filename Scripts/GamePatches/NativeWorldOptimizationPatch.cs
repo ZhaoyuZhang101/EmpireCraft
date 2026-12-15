@@ -93,7 +93,8 @@ public class NativeWorldOptimizationPatch : GamePatch
             finalizer: new HarmonyMethod(typeof(NativeWorldOptimizationPatch), nameof(AfterProfile)) { priority = Priority.Last });
         Profile(harmony, typeof(City), "updateCityStatus");
         Profile(harmony, typeof(City), "updateCitizens");
-        Profile(harmony, typeof(City), "updateCapture");
+        // 占城进度每座城每遍都走，逐遍计时太贵，只计真正易手的那一下
+        Profile(harmony, typeof(City), "finishCapture");
         foreach (Type type in AccessTools.AllTypes())
         {
             if (type == null || type.IsAbstract || !type.IsSubclassOf(typeof(BehaviourActionCity))) continue;

@@ -2829,6 +2829,32 @@ public static class CityPopulationSystem
     // 补不上的城以前每秒重选一遍(明清剧本几十座城，核心里城主补位九成多的开销是这样落空的)
     private const double LeaderFailedRetrySeconds = 5d;
     private static readonly Dictionary<City, double> LeaderRetryAt = new();
+    // 例行补位一帧里选官至多花多少毫秒(至少补一座)：剧本一开局几百座城同时空缺，
+    // 整套选官一次约三毫秒，以前挤在头几遍城市更新里(12-15 日志 654 座约两秒)
+    private const double LeaderFillMilliseconds = 6d;
+    private static int _leaderFillFrame = -1;
+    private static long _leaderFillTicks;
+
+    // 这座城这一遍要不要查城主(城市钩子先问这一句，没轮到的连计时段都不开)
+    public static bool LeaderCheckDue(City city)
+    {
+        if (city == null || World.world == null) return false;
+        double now = World.world.getCurWorldTime();
+        if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return false;
+        return CityLeaders.DataMode(city) || !city.hasLeader();
+    }
+
+    private static bool LeaderShareSpent()
+    {
+        // 独立核心没有画面，一步里补完
+        if (SimulationFrameBudget.ServerMilliseconds.HasValue) return false;
+        if (_leaderFillFrame != Time.frameCount)
+        {
+            _leaderFillFrame = Time.frameCount;
+            _leaderFillTicks = 0L;
+        }
+        return _leaderFillTicks * 1000d / global::System.Diagnostics.Stopwatch.Frequency >= LeaderFillMilliseconds;
+    }
 
     // 背景人口不足保底时补足：按现有人口组(没有背景人口就按名人)的构成补，一个人口组都没有时按城市的物种、主流文化补
     public static void EnsureFloor(City city)
@@ -2907,7 +2933,9 @@ public static class CityPopulationSystem
 
     // 城主空缺时立即补位(每帧由城市更新调用)：先按官职选人，选不到就从背景人口里生成一人接任。
     // 纯净地图下城主是纯数据人(见 CityLeaders)：按人选官，都没有记一位新人入谱，不生成实体
-    public static void EnsureLeader(City city)
+    // spread：逐城例行来补的(城市更新、城市 AI)，一帧里选官至多花 LeaderFillMilliseconds，用完的下一帧接着补；
+    // 建城、迁都、剧本这些当场就要有城主的不传
+    public static void EnsureLeader(City city, bool spread = false)
     {
         if (!AbstractPopulationEnabled || city?.data == null || city.isRekt() || city.kingdom == null ||
             city.kingdom.wild) return;
@@ -2918,6 +2946,8 @@ public static class CityPopulationSystem
         // 每帧每城都调：纯净地图下"有没有城主"要按人认(官职表、扩展数据、人物表、族谱十来次查找，不像原版一个字段)，
         // 放在限频后面，一座城一秒查一次(空缺照样一秒内补上)
         if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return;
+        // 这一帧的份额用完了：不记限频，下一帧接着问
+        if (spread && data && LeaderShareSpent()) return;
         // 头一回按城号错开，各城不挤在同一帧
         LeaderRetryAt[city] = now + (retry > 0d || LeaderRetryAt.ContainsKey(city) ? LeaderRetrySeconds
             : LeaderRetrySeconds * ((city.data.id & 15) + 1) / 16d);
@@ -2929,7 +2959,9 @@ public static class CityPopulationSystem
             try
             {
                 using (global::FrameProfiler.Measure("城主补位·保底人口")) EnsureFloor(city);
+                long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
                 using (global::FrameProfiler.Measure("城主补位·选官")) CityLeaders.Fill(city);
+                _leaderFillTicks += global::System.Diagnostics.Stopwatch.GetTimestamp() - started;
                 if (!city.HasLeaderPerson()) LeaderRetryAt[city] = now + LeaderFailedRetrySeconds;
             }
             catch (Exception exception)
