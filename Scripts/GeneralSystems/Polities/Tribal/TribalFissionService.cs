@@ -977,7 +977,11 @@ public static class TribalFissionService
             if (!IsTribal(kingdom) || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) continue;
             Empire empire = kingdom.GetEmpire();
             if (empire != null && empire.CoreKingdom != kingdom) continue;
-            string culture = CultureService.GetRealmCulture(kingdom);
+            // 按定政体用的那个文化看(帝国核心是帝国的制度文化，见 CultureService.GetRegimeCulture)，同修复默认值政体(RepairDefaultRegime)一个口径。
+            // 以前这里按本国文化：本国文化已走出原始阶段、帝国的制度文化还在原始阶段的部落一称帝，这里撤帝号改律令，
+            // 称帝后那边又当默认值污染改回原始政体，下个月再撤，国名在部落、朝、国之间来回跳
+            // (用户 2026-12-15 "这个遼国一直在部落朝代和王国之间反复切换"，日志里称帝、撤帝号各十六七回)
+            string culture = CultureService.GetRegimeCulture(kingdom);
             RegimeType current = kingdom.GetRegime().type, target = current;
             if (InstitutionSystem.TryResolveCultureRegime(culture, out RegimeType resolved))
                 target = resolved;
