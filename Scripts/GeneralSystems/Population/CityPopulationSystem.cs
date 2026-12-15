@@ -2928,8 +2928,8 @@ public static class CityPopulationSystem
             if (GetTotal(city) < 1f) return;
             try
             {
-                EnsureFloor(city);
-                CityLeaders.Fill(city);
+                using (global::FrameProfiler.Measure("城主补位·保底人口")) EnsureFloor(city);
+                using (global::FrameProfiler.Measure("城主补位·选官")) CityLeaders.Fill(city);
                 if (!city.HasLeaderPerson()) LeaderRetryAt[city] = now + LeaderFailedRetrySeconds;
             }
             catch (Exception exception)

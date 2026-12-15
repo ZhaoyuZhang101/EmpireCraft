@@ -177,22 +177,22 @@ public static class OfficeSelector
         switch (method)
         {
             case LeaderSelectMethod.Exam:
-                pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
+                using (global::FrameProfiler.Measure("选官·世家")) pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
                                                                      IsPreferredOfficeCandidate(person, kingdom));
-                if (!pick.Exists) pick = PersonView.Of(TryGetExamOfficer(office, kingdom));
-                if (!pick.Exists) pick = DataExamOfficer(office, kingdom);
-                if (!pick.Exists) pick = ClanPerson(office, kingdom);
-                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·科举实体")) pick = PersonView.Of(TryGetExamOfficer(office, kingdom));
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·科举数据")) pick = DataExamOfficer(office, kingdom);
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·宗族")) pick = ClanPerson(office, kingdom);
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
             case LeaderSelectMethod.Succession:
-                pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
+                using (global::FrameProfiler.Measure("选官·世家")) pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
                                                                      IsPreferredOfficeCandidate(person, kingdom));
-                if (!pick.Exists) pick = ClanPerson(office, kingdom);
-                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·宗族")) pick = ClanPerson(office, kingdom);
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
             case LeaderSelectMethod.Army:
-                pick = PersonView.Of(TryGetStrongerLeader(office, kingdom));
-                if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
+                using (global::FrameProfiler.Measure("选官·军功")) pick = PersonView.Of(TryGetStrongerLeader(office, kingdom));
+                if (!pick.Exists) using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
             case LeaderSelectMethod.Harem:
                 if (!EmpireCraftWorldLawLibrary.empirecraft_law_allow_harem.isEnabled()) break;
@@ -200,15 +200,17 @@ public static class OfficeSelector
                 break;
             default:
                 // 推举(选帝、元老院)只管君主之位；中枢官位照职业补
-                pick = ProfessionPerson(office, kingdom);
+                using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
         }
+        using var tail = global::FrameProfiler.Measure("选官·复核任命");
         // 等着起事的剧本人物不任官(没有实体的按族谱身份认)
         if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
         // 城主不挑剧本点名的人、名将名臣、在任统领(见 SpokenFor)；挑中了换一位，挑不出就记新人
         if (pick.Exists && office.is_local && office.meta_object is City && SpokenFor(pick))
         {
             City seat = (City)office.meta_object;
+            using var swap = global::FrameProfiler.Measure("选官·换人");
             pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
                 .Where(person => (!office.select_from_local || person.City == seat) && !SpokenFor(person) &&
                                  Fits(person, office, kingdom)).ToList(), kingdom);
@@ -223,11 +225,12 @@ public static class OfficeSelector
         if (pick.Exists && recruits && regime?.type != RegimeType.Transmigrant &&
             !IsPreferredOfficeCandidate(pick, kingdom) && PreferredSex(kingdom) == ActorSex.Male)
         {
-            PersonView fresh = RecruitFor(office, kingdom);
+            PersonView fresh;
+            using (global::FrameProfiler.Measure("选官·记新人")) fresh = RecruitFor(office, kingdom);
             if (fresh.Exists && office.Accepts(fresh)) pick = fresh;
         }
-        if (!pick.Exists && recruits) pick = RecruitFor(office, kingdom);
-        if (pick.Exists) office.SetPerson(pick);
+        if (!pick.Exists && recruits) using (global::FrameProfiler.Measure("选官·记新人")) pick = RecruitFor(office, kingdom);
+        if (pick.Exists) using (global::FrameProfiler.Measure("选官·上任")) office.SetPerson(pick);
     }
 
     // 君主之位(纯净地图，君主改纯数据的国；2026-12-03 第 7 期收尾)：各选法照实体那条路的先后按人挑——

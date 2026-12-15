@@ -39,22 +39,45 @@ public class PerformanceEvent
 public class PerformanceEvents
 {
     public Dictionary<string, PerformanceEvent> events = null;
-    
+
+    // 绩效事件表只读一次盘、解析一次，之后每次任官照它复制一份(各人的触发概率另算，不能共用)。
+    // 以前每任一次官都读盘加解析 JSON 两回(SetOfficeId 与 ChangeOfficialLevel 各一回)，
+    // 核心里纯数据城主上任一次约 0.6 毫秒，大半花在这里(12-15)
+    private static Dictionary<string, PerformanceEvent> _template;
+    private static bool _templateLoaded;
+
+    private static Dictionary<string, PerformanceEvent> FreshEvents()
+    {
+        if (!_templateLoaded)
+        {
+            _templateLoaded = true;
+            string filePath = Path.Combine(ModClass._declare.FolderPath, "Scripts", "Data", "PerformanceData.json");
+            if (File.Exists(filePath))
+                _template = JsonConvert.DeserializeObject<Dictionary<string, PerformanceEvent>>(File.ReadAllText(filePath));
+            else
+                LogService.LogInfo($"未发现绩效事件文件{filePath}");
+        }
+        if (_template == null) return null;
+        var copy = new Dictionary<string, PerformanceEvent>(_template.Count);
+        foreach (KeyValuePair<string, PerformanceEvent> pair in _template)
+        {
+            PerformanceEvent source = pair.Value;
+            copy[pair.Key] = source == null ? null : new PerformanceEvent
+            {
+                eventType = source.eventType,
+                is_good = source.is_good,
+                trigger_rate = source.trigger_rate,
+                performance_add_on = source.performance_add_on,
+                official_levels = source.official_levels == null ? null : new List<int>(source.official_levels)
+            };
+        }
+        return copy;
+    }
+
     public void init(Actor actor)
     {
-        string filePath = Path.Combine(ModClass._declare.FolderPath, "Scripts", "Data", "PerformanceData.json");
-        if (events == null)
-        {
-            if (File.Exists(filePath))
-            {
-                string text = File.ReadAllText(filePath);
-                events = JsonConvert.DeserializeObject<Dictionary<string, PerformanceEvent>>(text);
-            }
-            else
-            {
-                LogService.LogInfo($"未发现绩效事件文件{filePath}");
-            }
-        }
+        events ??= FreshEvents();
+        if (events == null) return;
         CalculateRate(actor);
 
 
@@ -154,14 +177,7 @@ public class PerformanceEvents
 
     public void init(GeneralSystems.PersonView person)
     {
-        if (events == null)
-        {
-            string filePath = Path.Combine(ModClass._declare.FolderPath, "Scripts", "Data", "PerformanceData.json");
-            if (File.Exists(filePath))
-                events = JsonConvert.DeserializeObject<Dictionary<string, PerformanceEvent>>(File.ReadAllText(filePath));
-            else
-                LogService.LogInfo($"未发现绩效事件文件{filePath}");
-        }
+        events ??= FreshEvents();
         if (events == null) return;
         double personal = GetPersonalPerformance(person) - 0.5f;
         foreach (KeyValuePair<string, PerformanceEvent> pairs in events)
