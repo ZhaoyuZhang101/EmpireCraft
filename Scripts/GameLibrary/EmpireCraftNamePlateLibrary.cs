@@ -68,6 +68,8 @@ public static class EmpireCraftNamePlateLibrary
         _last_nameplate_mode = MetaType.None;
         _text_cache.Clear();
         _text_position_cache.Clear();
+        _kingdom_plates.Clear();
+        _empire_plates.Clear();
     }
     public static void ResetWorldState()
     {
@@ -1397,8 +1399,79 @@ public static class EmpireCraftNamePlateLibrary
         return color;
     }
 
+    // 领土大字要交的东西(标签、样式、归哪个帝国)每国留一份，PlateSeconds 到两倍之间按国错开着过期。
+    // 以前每帧给几百国重问一遍宗主、归属、叛乱再拼标签，名字又是同一帧一起过期一起重拼，平时两毫秒、隔半秒跳一下
+    private const float PlateSeconds = 0.5f;
+
+    private sealed class KingdomPlate
+    {
+        public Kingdom Kingdom;
+        public float Until;
+        public string Id, Name, EmpireName; // EmpireName：国家图层上帝国的中央国写帝国名，不是的为 null
+        public TerritoryLabelStyle Style;
+        public bool Seal, Imperial; // Imperial：帝国的中央国，国家图层上用帝国样式
+        public Empire MapEmpire;
+    }
+
+    private sealed class EmpirePlate
+    {
+        public Empire Empire;
+        public float Until;
+        public string Name;
+        public bool Renderable, Seal;
+    }
+
+    private static readonly Dictionary<long, KingdomPlate> _kingdom_plates = new();
+    private static readonly Dictionary<long, EmpirePlate> _empire_plates = new();
+
+    private static float PlateUntil(long id, float now) => now + PlateSeconds * (1f + (id * 37 % 64 + 64) % 64 / 64f);
+
+    private static KingdomPlate PlateOf(Kingdom kingdom)
+    {
+        float now = Time.unscaledTime;
+        if (_kingdom_plates.TryGetValue(kingdom.id, out KingdomPlate plate) && ReferenceEquals(plate.Kingdom, kingdom) &&
+            now < plate.Until) return plate;
+        if (plate == null)
+        {
+            // 亡了的国不单独清，攒多了一并丢掉重来
+            if (_kingdom_plates.Count > World.world.kingdoms.Count * 2 + 64) _kingdom_plates.Clear();
+            _kingdom_plates[kingdom.id] = plate = new KingdomPlate { Id = $"political-kingdom:{kingdom.id}" };
+        }
+        Empire own = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
+        plate.Kingdom = kingdom;
+        plate.Name = GetTerritoryKingdomName(kingdom);
+        plate.Imperial = own != null;
+        plate.EmpireName = own != null && IsRenderableEmpire(own) ? GetSafeEmpireName(own) : null;
+        plate.Style = GetTerritoryKingdomStyle(kingdom);
+        plate.Seal = UseSealName(kingdom);
+        plate.MapEmpire = EmpireMembershipService.MapEmpire(kingdom);
+        plate.Until = PlateUntil(kingdom.id, now);
+        return plate;
+    }
+
+    // 有没有城要把成员国数一遍，跟着名字一起留；亡没亡、核心国还在不在每帧都看
+    private static EmpirePlate PlateOf(Empire empire)
+    {
+        if (empire?.data == null || empire.IsArchived() || empire.CoreKingdom?.data == null || empire.CoreKingdom.isRekt()) return null;
+        float now = Time.unscaledTime;
+        if (_empire_plates.TryGetValue(empire.id, out EmpirePlate plate) && ReferenceEquals(plate.Empire, empire) &&
+            now < plate.Until) return plate.Renderable ? plate : null;
+        if (plate == null)
+        {
+            if (_empire_plates.Count > 512) _empire_plates.Clear();
+            _empire_plates[empire.id] = plate = new EmpirePlate();
+        }
+        plate.Empire = empire;
+        plate.Renderable = IsRenderableEmpire(empire);
+        plate.Name = plate.Renderable ? GetSafeEmpireName(empire) : "";
+        plate.Seal = UseSealName(empire.CoreKingdom);
+        plate.Until = PlateUntil(empire.id, now);
+        return plate.Renderable ? plate : null;
+    }
+
     private static void RenderSimplifiedEmpireLayer()
     {
+        using var timing = FrameProfiler.Measure("铭牌·交国名");
         int view = EmpireCraftMetaTypeLibrary.empire.getZoneOptionState();
         Kingdom hoveredKingdom = GetHoveredKingdom();
         Empire hoveredEmpire = GetHoveredEmpire(hoveredKingdom, view);
@@ -1406,7 +1479,8 @@ public static class EmpireCraftNamePlateLibrary
         TerritoryLabelRenderer.BeginFrame(MetaTypeExtension.Empire);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
-            if (!IsRenderableEmpire(empire)) continue;
+            EmpirePlate plate = PlateOf(empire);
+            if (plate == null) continue;
             if (view == 1 && empire.CoreKingdom.HasTakenAlliance()) continue;
             if (view == 2 && empire.CoreKingdom.HasGivenAlliance()) continue;
 
@@ -1415,11 +1489,11 @@ public static class EmpireCraftNamePlateLibrary
                 : TerritoryLabelRenderer.EmpireStyle;
             TerritoryLabelRenderer.SubmitCities(
                 $"political-empire:{view}:{empire.id}",
-                GetSafeEmpireName(empire),
+                plate.Name,
                 EnumerateEmpireViewCities(empire, view),
                 style,
                 view != 0 && empire == hoveredEmpire,
-                sealFont: UseSealName(empire.CoreKingdom),
+                sealFont: plate.Seal,
                 withWilderness: true);
         }
 
@@ -1453,7 +1527,8 @@ public static class EmpireCraftNamePlateLibrary
             {
                 if (!IsRenderableKingdom(kingdom)) continue;
                 // 封建附庸画进了宗主的帝国版图，同成员国一样只在悬停那个帝国时显示
-                Empire mapEmpire = EmpireMembershipService.MapEmpire(kingdom);
+                KingdomPlate plate = PlateOf(kingdom);
+                Empire mapEmpire = plate.MapEmpire;
                 bool belongsToHoveredEmpire = mapEmpire != null && mapEmpire == hoveredEmpire;
                 if (mapEmpire != null && !belongsToHoveredEmpire) continue;
                 bool belongsToHoveredAlliance = hoveredAlliance != null && kingdom.getAlliance() == hoveredAlliance;
@@ -1467,18 +1542,18 @@ public static class EmpireCraftNamePlateLibrary
                 // 华夏朝代演进：周制写本国国名，郡县以后写司州/京畿道/直隶省(见 DynastyNaming)
                 string seatLabel = showDirectSeat ? DynastyNaming.CapitalRegionLabel(kingdom) : null;
                 if (showDirectSeat && seatLabel == null) seatLabel = directSeat.GetCityName();
-                else if (showDirectSeat && seatLabel.Length == 0) seatLabel = GetTerritoryKingdomName(kingdom);
+                else if (showDirectSeat && seatLabel.Length == 0) seatLabel = plate.Name;
                 TerritoryLabelRenderer.SubmitCities(
-                    $"political-kingdom:{kingdom.id}",
-                    showDirectSeat ? seatLabel : GetTerritoryKingdomName(kingdom),
+                    plate.Id,
+                    showDirectSeat ? seatLabel : plate.Name,
                     kingdom.cities,
-                    GetTerritoryKingdomStyle(kingdom),
+                    plate.Style,
                     kingdom == hoveredKingdom || belongsToHoveredEmpire,
                     // The faded empire caption is only contextual while hovered;
                     // its member administrative labels must render above it.
                     belongsToHoveredEmpire,
                     icon: showDirectSeat ? DirectSeatIcon : null,
-                    sealFont: UseSealName(kingdom),
+                    sealFont: plate.Seal,
                     withWilderness: true);
             }
         }
@@ -1491,22 +1566,20 @@ public static class EmpireCraftNamePlateLibrary
 
     private static void RenderSimplifiedKingdomLayer()
     {
+        using var timing = FrameProfiler.Measure("铭牌·交国名");
         Kingdom hoveredKingdom = GetHoveredKingdom();
         TerritoryLabelRenderer.BeginFrame(MetaType.Kingdom);
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
             if (!IsRenderableKingdom(kingdom)) continue;
-            Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
-            string text = empire != null && IsRenderableEmpire(empire)
-                ? GetSafeEmpireName(empire)
-                : GetTerritoryKingdomName(kingdom);
+            KingdomPlate plate = PlateOf(kingdom);
             TerritoryLabelRenderer.SubmitCities(
-                $"political-kingdom:{kingdom.id}",
-                text,
+                plate.Id,
+                plate.EmpireName ?? plate.Name,
                 kingdom.cities,
-                empire == null ? GetTerritoryKingdomStyle(kingdom) : TerritoryLabelRenderer.EmpireStyle,
+                plate.Imperial ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
                 kingdom == hoveredKingdom,
-                sealFont: UseSealName(kingdom),
+                sealFont: plate.Seal,
                 withWilderness: true);
         }
         TerritoryLabelRenderer.EndFrame();
