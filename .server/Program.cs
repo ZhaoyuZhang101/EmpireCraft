@@ -142,6 +142,10 @@ public static class Program
                     // 排查用：军团战线的陆上战线段多核算完，再照原样逐国算一遍逐城逐块比(见 FrontSystem.Parallel)，收尾时报对不上的份数
                     FrontSystem.VerifyParallelSectors = true;
                     break;
+                case "--front-background":
+                    // 排查用：战线段照游戏里那样在后台算、不等(见 FrontSystem.Parallel)；配 --verify-fronts 在交给后台的当场照原样算一份来比
+                    FrontSystem.ForceBackground = true;
+                    break;
                 case "--verify-wild":
                     // 排查用：无人区挂法理、认领按事件只改受影响的地块，每核先照整片算一遍再逐块比(见 WildernessSystem.Verified)，收尾时报对不上的块数
                     WildernessSystem.VerifyIncremental = true;
@@ -391,6 +395,8 @@ public static class Program
                 Console.WriteLine("  跑了 " + frames + " 步(出错 " + failures + " 步)，到 " + Date.getCurrentYear() + " 年 " + Date.getCurrentMonth() + " 月：" + world.kingdoms.Count + " 国，" +
                                   world.cities.Count + " 城，" + world.units.Count + " 人，" + world.wars.Count + " 场战事");
                 Console.WriteLine("  战线段多核：" + FrontSystem.ParallelBatches + " 批、" + FrontSystem.ParallelSides + " 份(用 " + ParallelWork.MaxWorkers + " 个线程)" +
+                                  (FrontSystem.ForceBackground ? "；后台 " + FrontSystem.BackgroundSides + " 份、没等到 " + FrontSystem.BackgroundMissed + " 次、外交变了重来 " +
+                                                                 FrontSystem.BackgroundDrops + " 次、取用时剔掉 " + FrontSystem.RefreshedZones + " 块" : "") +
                                   "；地形层一轮 " + FrontSystem.LayerZones + " 块、" + FrontSystem.LayerFrames + " 帧、" + FrontSystem.LayerMilliseconds.ToString("0") + " 毫秒" +
                                   (FrontSystem.VerifyParallelSectors ? "；核对 " + FrontSystem.VerifiedSides + " 份，对不上 " + FrontSystem.VerifyMismatches + " 份" +
                                                                         "；敌友表捷径核对 " + FrontSystem.RelationChecks + " 格，对不上 " + FrontSystem.RelationMismatches + " 格" : ""));

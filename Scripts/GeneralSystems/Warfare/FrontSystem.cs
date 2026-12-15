@@ -103,6 +103,7 @@ public static partial class FrontSystem
         MassSince.Clear();
         ThreatCache.Clear();
         GuestPosts.Clear();
+        StationPlans.Clear();
         CityBorders.Clear();
         Logs.Clear();
         ResetSmooth();
@@ -362,7 +363,7 @@ public static partial class FrontSystem
     // 以前每月清空，每月月初各国对近处每座敌城重新广度搜索(找不到的要搜满 6000 块)；
     // 本方的敌国一变(宣战、议和)，能走的地就变了，记下时的敌国签名对不上就重找
     private const int LandRouteSearch = 6000, LandRouteMonths = 3;
-    private static readonly Dictionary<(long, long), (bool found, double at, long signature)> LandRoutes = new();
+    private static readonly Dictionary<(long, long), (bool found, double at, long signature, bool noted)> LandRoutes = new();
     // 当前在算战线段的一方的敌国签名(见 Sectors)
     private static long _routeSignature;
     // 广度搜索用的常驻表：按地块编号记这一轮搜过没有(戳记)、待搜的队列。以前每次新建集合与队列，搜满 6000 块时一次一两百 KB，
@@ -397,7 +398,16 @@ public static partial class FrontSystem
         var key = (Realm(side).id, target.data.id);
         double now = World.world.getCurWorldTime();
         if (LandRoutes.TryGetValue(key, out var known) && known.signature == _routeSignature && now >= known.at &&
-            Date.getMonthsSince(known.at) < LandRouteMonths) return known.found;
+            Date.getMonthsSince(known.at) < LandRouteMonths)
+        {
+            // 后台提前算的，走不通还没记过借道(见 FrontSystem.Parallel)
+            if (!known.noted)
+            {
+                LandRoutes[key] = (known.found, known.at, known.signature, true);
+                if (!known.found) MilitaryAccessSystem.NoteBlocked(side, target);
+            }
+            return known.found;
+        }
         using var measure = FrameProfiler.Measure("战线段·陆路搜索");
         if (++_routeStamp == int.MaxValue)
         {
@@ -427,7 +437,7 @@ public static partial class FrontSystem
         }
         queue.Clear();
         if (LandRoutes.Count > 20000) LandRoutes.Clear();
-        LandRoutes[key] = (found, now, _routeSignature);
+        LandRoutes[key] = (found, now, _routeSignature, true);
         // 近处的敌城走不到：年底看是不是被第三国隔着，向它借道
         if (!found) MilitaryAccessSystem.NoteBlocked(side, target);
         return found;
@@ -588,8 +598,7 @@ public static partial class FrontSystem
                                                        (kingdom.hasEnemies() || Realm(kingdom).hasEnemies())).ToList();
         AtWarSet.Clear();
         AtWarSet.UnionWith(_atWar);
-        PrefetchedLand.Clear();
-        _snapshotFrame = -1;
+        BeginPipeline();
         DefenseByCity.Clear();
         CityDistricts.Reset();
         EncirclementSystem.BeginAssign();
@@ -615,8 +624,6 @@ public static partial class FrontSystem
                 list.Add((attacker, corps.strength * (distance <= 4f ? 1f : distance <= 10f ? 0.5f : 0.25f)));
             }
         MonthLandingSectors.Clear();
-        SectorCache.Clear();
-        SectorSignatures.Clear();
         _frontsNext.Clear();
     }
 
@@ -625,9 +632,10 @@ public static partial class FrontSystem
     {
         List<CorpsData> list = kingdom?.data == null || kingdom.isRekt() ? null : kingdom.GetOrCreate().corps;
         if (list == null || list.Count == 0) return;
-        // 分几帧分派时，共用的陆上战线段只在同一帧里共用：隔了几帧，逐格推进可能已改了地块归属
+        // 分几帧分派时，共用的陆上战线段只在同一帧里共用：隔了几帧，逐格推进可能已改了地块归属。
+        // 后台算的整月共用，取用时剔掉易手的地块(见 SectorsReady、Refresh)
         int frame = UnityEngine.Time.frameCount;
-        if (frame != _assignFrame)
+        if (!InBackground && frame != _assignFrame)
         {
             _assignFrame = frame;
             SectorCache.Clear();
@@ -636,7 +644,7 @@ public static partial class FrontSystem
         }
         try
         {
-            PrefetchSectors(kingdom, upcoming, maxBatch);
+            if (!InBackground) PrefetchSectors(kingdom, upcoming, maxBatch);
         }
         catch (Exception exception)
         {
@@ -658,10 +666,7 @@ public static partial class FrontSystem
     public static void EndMonth()
     {
         double now = _monthNow;
-        SectorCache.Clear();
-        SectorSignatures.Clear();
-        PrefetchedLand.Clear();
-        _snapshotFrame = -1;
+        DropSectors();
         SwapFronts();
         Engaged.Clear();
         using (FrameProfiler.Measure("战线·交战结算")) Resolve(now, MonthLandingSectors);
@@ -756,7 +761,7 @@ public static partial class FrontSystem
         // 以前没有能上阵的军就直接返回，登陆点一直没记下，隔海的仗永远开不了头。还在集结的叛乱：先不反攻叛军占的城(见 MusterSystem)
         List<Sector> sectors;
         using (FrameProfiler.Measure("战线·分派·战线段"))
-            sectors = CachedSectors(kingdom).Where(sector => !MusterSystem.Mustering(kingdom, sector.City.kingdom)).ToList();
+            sectors = Refresh(kingdom, CachedSectors(kingdom)).Where(sector => !MusterSystem.Mustering(kingdom, sector.City.kingdom)).ToList();
         foreach (Sector sector in sectors)
             if (sector.City?.kingdom != null) NoteFront(kingdom, sector.City.kingdom);
         NoteLandingWays(kingdom, sectors);
@@ -1146,6 +1151,54 @@ public static partial class FrontSystem
         List<City> cities = kingdom.cities?.Where(city => city?.data != null && city.kingdom == kingdom && !city.isRekt() && city.getTile()?.zone != null)
             .ToList() ?? new List<City>();
         if (cities.Count == 0) return result;
+        StationPlan plan = PlanStations(kingdom, cities);
+        Dictionary<long, int> pieces = plan.Pieces;
+        Dictionary<int, List<City>> groups = plan.Groups;
+        List<City> order = plan.Order;
+        int main = kingdom.capital?.data != null && pieces.TryGetValue(kingdom.capital.data.id, out int capitalPiece)
+            ? capitalPiece : pieces[order[0].data.id];
+        var turns = new Dictionary<int, int>();
+        using var placing = FrameProfiler.Measure("驻防·落点");
+        foreach (CorpsData entry in corps.Where(entry => !entry.militia).OrderBy(entry => entry.id))
+        {
+            City home = CorpsSystem.Home(entry);
+            int piece = home != null && pieces.TryGetValue(home.data.id, out int homePiece) ? homePiece : main;
+            turns.TryGetValue(piece, out int turn);
+            turns[piece] = turn + 1;
+            List<City> group = groups[piece];
+            TileZone station = group[turn % group.Count].getTile().zone;
+            result[entry.id] = Walkable(kingdom, entry, station) ? station.id : NearestStation(kingdom, entry, order);
+        }
+        Garrison(kingdom, corps, plan.Gravest, result);
+        return result;
+    }
+
+    // 一国驻防的城怎么排：先后(见 BorderThreat)、连成几片(见 StationPieces)。城没得没失、都城没迁、没换宗主、借道没变就沿用两到四个月，
+    // 各国错开重排；军走不走得到每次仍当场问(见 Walkable)
+    private sealed class StationPlan
+    {
+        public double At;
+        public long Key;
+        public List<City> Order;
+        public Dictionary<long, int> Pieces;
+        public Dictionary<int, List<City>> Groups;
+        public float Gravest;
+    }
+
+    private const double StationPlanSeconds = 10d;
+    private static readonly Dictionary<long, StationPlan> StationPlans = new();
+
+    private static StationPlan PlanStations(Kingdom kingdom, List<City> cities)
+    {
+        double now = World.world.getCurWorldTime();
+        long key;
+        unchecked
+        {
+            key = (Realm(kingdom).id * 31 + (kingdom.capital?.data?.id ?? -1L)) * 31 + MilitaryAccessSystem.Version;
+            foreach (City city in cities) key = key * 31 + city.data.id;
+        }
+        if (StationPlans.TryGetValue(kingdom.id, out StationPlan plan) && plan.Key == key && now >= plan.At &&
+            now - plan.At < StationPlanSeconds + Math.Abs(kingdom.id % 3) * 5d) return plan;
         // 边防看邻国(群友 2026-11-22 "边防驻军的数量应该与接壤国家的好感度挂钩")：以前只分"挨着外国"与否，盟友、附庸的边上
         // 同虎视眈眈的强邻边上一样驻军。现在边境的城按邻国的威胁排先后(见 BorderThreat)，军先驻到最吃紧的边上
         var threats = new Dictionary<City, float>();
@@ -1172,22 +1225,9 @@ public static partial class FrontSystem
             if (!groups.TryGetValue(piece, out List<City> group)) groups[piece] = group = new List<City>();
             group.Add(city);
         }
-        int main = kingdom.capital?.data != null && pieces.TryGetValue(kingdom.capital.data.id, out int capitalPiece)
-            ? capitalPiece : pieces[order[0].data.id];
-        var turns = new Dictionary<int, int>();
-        using var placing = FrameProfiler.Measure("驻防·落点");
-        foreach (CorpsData entry in corps.Where(entry => !entry.militia).OrderBy(entry => entry.id))
-        {
-            City home = CorpsSystem.Home(entry);
-            int piece = home != null && pieces.TryGetValue(home.data.id, out int homePiece) ? homePiece : main;
-            turns.TryGetValue(piece, out int turn);
-            turns[piece] = turn + 1;
-            List<City> group = groups[piece];
-            TileZone station = group[turn % group.Count].getTile().zone;
-            result[entry.id] = Walkable(kingdom, entry, station) ? station.id : NearestStation(kingdom, entry, order);
-        }
-        Garrison(kingdom, corps, gravest, result);
-        return result;
+        if (StationPlans.Count > 2048) StationPlans.Clear();
+        return StationPlans[kingdom.id] = new StationPlan
+            { At = now, Key = key, Order = order, Pieces = pieces, Groups = groups, Gravest = gravest };
     }
 
     // 这座城挨着的外国里威胁最大的那一家(见 BorderThreat)；不挨着外国为 -1

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.Regimes;
@@ -326,7 +327,74 @@ public static class CityLeaderBonus
         if (!kingdom.hasCapital() || city.isCapitalCity()) return 0;
         City capital = kingdom.capital;
         if (CitySpecies(capital, CapitalLeader(capital)) != CitySpecies(city, Leader(city))) return 0;
-        return city.isConnectedToCapital() ? 20 : -35;
+        return ConnectedToCapital(kingdom, city) ? 20 : -35;
+    }
+
+    // 同原版 City.isConnectedToCapital：由都城起，沿本国相邻的城走至多 31 程走得到。原版每座城每问一回都把全国各城的邻城重算一遍、
+    // 再从都城搜起，一国几十座城一轮查忠诚就是几十遍(大地图大战时每帧两毫秒多)。这里一国算一遍连通的城，ConnectedSeconds 内同国各城共用；
+    // 城数、都城变了当场重算
+    private const double ConnectedSeconds = 2d;
+    private const int ConnectedWaves = 31;
+    private sealed class Connection
+    {
+        public double At;
+        public City Capital;
+        public int Cities;
+        public readonly HashSet<City> Reached = new();
+    }
+
+    private static readonly Dictionary<long, Connection> Connections = new();
+    private static readonly List<City> Wave = new(), NextWave = new();
+    private static object _connectionWorld;
+
+    internal static bool ConnectedToCapital(Kingdom kingdom, City city)
+    {
+#if EC_SERVER
+        return city.isConnectedToCapital();
+#else
+        if (!kingdom.hasCapital()) return false;
+        if (!ReferenceEquals(_connectionWorld, World.world))
+        {
+            Connections.Clear();
+            _connectionWorld = World.world;
+        }
+        double now = World.world.getCurWorldTime();
+        int count = kingdom.cities.Count;
+        if (!Connections.TryGetValue(kingdom.id, out Connection connection))
+        {
+            if (Connections.Count > 1024) Connections.Clear();
+            Connections[kingdom.id] = connection = new Connection { At = double.NegativeInfinity };
+        }
+        if (connection.Capital != kingdom.capital || connection.Cities != count || now < connection.At || now - connection.At >= ConnectedSeconds)
+        {
+            connection.At = now;
+            connection.Capital = kingdom.capital;
+            connection.Cities = count;
+            Spread(kingdom, connection.Reached);
+        }
+        return connection.Reached.Contains(city);
+#endif
+    }
+
+    // 都城起逐程往外(同原版：都城本身不算，先重算全国各城的邻城)
+    private static void Spread(Kingdom kingdom, HashSet<City> reached)
+    {
+        reached.Clear();
+        kingdom.calculateNeighbourCities();
+        Wave.Clear();
+        NextWave.Clear();
+        foreach (City first in kingdom.capital.neighbours_cities_kingdom)
+            if (reached.Add(first)) Wave.Add(first);
+        for (int wave = 1; wave < ConnectedWaves && Wave.Count > 0; wave++)
+        {
+            foreach (City city in Wave)
+            foreach (City next in city.neighbours_cities_kingdom)
+                if (reached.Add(next)) NextWave.Add(next);
+            Wave.Clear();
+            Wave.AddRange(NextWave);
+            NextWave.Clear();
+        }
+        Wave.Clear();
     }
 
     // 异族(原版 species)：与都城不同种的城 −25，城主亲异族 −5，城主或君主排外 −50

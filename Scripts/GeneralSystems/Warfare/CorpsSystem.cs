@@ -234,11 +234,12 @@ public static partial class CorpsSystem
     // 时间片随剩余工作适度放宽。
     // 下个月到了这一轮还没结完：游戏里世界照走，不停下来等(用户 2026-11-24：卡的时候世界一顿一顿地停，像被暂停了)，
     // 也不当场一口气结完(那是单帧卡两秒)。按欠账加码——拖过月界越久时间片越大，拖满一个月到 LateMonthSliceLimit；
+    // (用户 2026-12-15 "掉帧最多的就是这个军团"：以前加码到 20 毫秒，开快速时月月拖欠，每帧就都卡在 20 毫秒；现在至多 10)。
     // 这一轮结完紧接着开下一轮，各国按欠的月数补(见 DueMonths)，战线、海军一轮结一回。
     // 独立核心没有画面要顾，仍让世界在月界等这一轮结完(见 LimitMonthElapsed)。
     private enum MonthPhase { Idle, Kingdoms, Navy, NavyEnd, FrontBegin, FrontAssign, FrontEnd }
 
-    private const double MonthSliceMilliseconds = 3d, GameMonthSliceLimit = 8d, LateMonthSliceLimit = 20d, ServerMonthSliceLimit = 64d;
+    private const double MonthSliceMilliseconds = 3d, GameMonthSliceLimit = 8d, LateMonthSliceLimit = 10d, ServerMonthSliceLimit = 64d;
     // 每步(一国征召或分派)平均耗时、一个月有几帧：滑动平均
     private static double _stepMs = 0.5d;
     private static float _framesPerMonth = 30f;
@@ -366,6 +367,8 @@ public static partial class CorpsSystem
                         _monthPhase = MonthPhase.FrontEnd;
                         break;
                     }
+                    // 这国的战线段后台还没算好：不等，这一帧先到这里(见 FrontSystem.SectorsReady)
+                    if (!FrontSystem.SectorsReady(MonthQueue.Peek(), MonthQueue)) return;
                     Kingdom assigned = MonthQueue.Dequeue();
                     int prefetch = Math.Max(1, (int)((slice - watch.Elapsed.TotalMilliseconds) / Math.Max(0.1d, _stepMs)));
                     using (FrameProfiler.Measure("军团·战线月度"))

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using NeoModLoader.services;
@@ -16,9 +18,18 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 主线程落地：陆路缓存、借道记录照顺序写回；只靠水师辐射才够得着的城(见 StraitReach)与它的可下手地块仍在主线程照原样算。
 // 结果与逐国算一样(同一帧里的世界；城心每批现取、路线现查)；地形层只看地形，一年重建一轮(第 2 档大图一轮三四十毫秒)，地形变了至多慢这么久。
 // 核对：VerifyParallelSectors 打开时每份再照原样算一遍，逐城逐块比，对不上的记下(独立服务器 --verify-fronts)
+//
+// 游戏里改在后台算(用户 2026-12-15 "能不能换个更加流畅的算法""掉帧最多的就是这个军团")：上面那套主线程要停下来等，又因为各国分几帧分派，
+// 每隔一帧快照、敌友表、战线段就全部作废重来，同一个帝国的几十个成员国跨几帧就重算几遍。现在每月战线分派：
+//   · 快照一个月取一次，拷成只读的一份交给后台；打起来、议和、进出帝国(见 DiplomacyStamp)才整份作废重取；
+//   · 后台总有 PipelineJobs 份提前在算，主线程从不等：轮到的这国还没算好，这一帧就先不分派(见 SectorsReady、CorpsSystem.AdvanceMonth)；
+//   · 同一份整月共用；取用时把这期间已经易手、不再是敌方控制的地块剔掉(见 Refresh)。
+// 独立核心照旧当场算(没有画面要顾)；--front-background 让核心也走后台，配 --verify-fronts 在交给后台的当场照原样算一份来比
 public static partial class FrontSystem
 {
     public static bool ParallelSectors = true;
+    public static bool ForceBackground;
+    private static bool InBackground => ForceBackground || !SimulationFrameBudget.ServerMilliseconds.HasValue;
     public static bool VerifyParallelSectors;
     // 核对与统计(诊断用)
     public static int ParallelBatches, ParallelSides, VerifiedSides, VerifyMismatches;
@@ -56,9 +67,20 @@ public static partial class FrontSystem
         _layerWorld = null;
         _layerZoneCount = -1;
         _layerTouchedAt = _layerDoneAt = -1d;
-        PrefetchedLand.Clear();
-        _snapshotFrame = -1;
+        DropSectors();
         AtWarSet.Clear();
+    }
+
+    // 现成的战线段、快照、后台在算的全部作废(后台那几份各拿着自己的快照，算完没人取)
+    private static void DropSectors()
+    {
+        SectorCache.Clear();
+        SectorSignatures.Clear();
+        PrefetchedLand.Clear();
+        Pending.Clear();
+        CityZones.Clear();
+        _snapshotFrame = -1;
+        _snapshotTaken = false;
     }
 
     // 每帧(CorpsSystem.Update)：在打仗时滚动重建地形层，每帧至多花这么多毫秒
@@ -149,27 +171,55 @@ public static partial class FrontSystem
     {
         public City City;
         public long CityId;
-        public List<TileZone> Zones;
+        public TileZone[] Zones;
         public bool InHome, AdjacentHome, WildAdjacent, HasTile;
         public object Island;
         public int X, Y;
+        // 城主(Slots 的下标)
+        public int Owner = -1;
         // 结果：0 不算、1 算一段、2 要看水师辐射(主线程补)
         public byte State;
         public List<TileZone> Targets;
+        // 现成的陆路(见 LandRoutes)：-1 没有、0 走不通、1 走得通；走不通的记没记过借道(见 NoteBlocked)
+        public sbyte Known = -1;
+        public bool KnownNoted;
+        public double KnownAt;
     }
 
     private sealed class SideJob
     {
         public Kingdom Side;
         public string Signature;
+        public Snapshot Snap;
+        // 交给后台的：提前替登陆算陆路(见 AheadRoutes)
+        public Task Task;
+        public bool Ahead;
+        // 本国都城(挑登陆的城按离它远近)
+        public bool HasSeat;
+        public int SeatX, SeatY;
+        // 核对用：交给后台的当场照原样算的一份
+        public List<Sector> Expected;
         public long RealmId, RouteSignature;
         public int Way;
         public byte[] Relation;
         public readonly List<Candidate> Candidates = new();
         public (object island, int x, int y)[] Home;
         // 算出来的陆路(城, 走得通)与走不通的城：主线程照顺序写回
-        public readonly List<(Candidate city, bool found)> Routes = new();
+        // noted 为假：提前替登陆算的，走不通先不记借道，真问到时再记(见 LandRoute)
+        public readonly List<(Candidate city, bool found, double at, bool noted)> Routes = new();
         public Exception Error;
+    }
+
+    // 交给工作线程的一份只读快照：建好以后不再改
+    private sealed class Snapshot
+    {
+        // 每块地眼下归谁控制(Slots 的下标，无主 -1)、是不是城心那块
+        public int[] Owner;
+        public bool[] Seat;
+        public byte[] Wild, Terrain, Cross4, Cross8;
+        public HashSet<int> Trails;
+        public HashSet<long> Spans;
+        public double Now;
     }
 
     // 工作线程各自的搜索用表
@@ -179,6 +229,10 @@ public static partial class FrontSystem
 
     // 同一帧分派只调整军团命令，多批搜索可以共用地块归属快照。
     private static int _snapshotFrame = -1;
+    private static bool _snapshotTaken;
+    private static Snapshot _snap = new();
+    // 各城的地块表(拷一份：后台读着的时候城在得失地块)
+    private static readonly Dictionary<City, TileZone[]> CityZones = new();
     private static int[] _owner = Array.Empty<int>();
     // 各城的城心那块(同 TerrainSystem 的 Seat：城心总能进、与邻块总走得通)
     private static bool[] _seat = Array.Empty<bool>();
@@ -187,8 +241,177 @@ public static partial class FrontSystem
     // 各国所在帝国的核心(同 Realm)、是否已亡(同 isRekt)：一批里每国只问一次
     private static readonly List<Kingdom> SlotRealm = new();
     private static readonly List<bool> SlotGone = new();
-    private static byte[] _wildBlock;
-    private static double _kernelNow;
+
+    #region 后台流水线
+
+    // 后台同时在算的份数；往队里看多远；等一份至多等几帧，再不来就当场逐国算
+    private const int PipelineJobs = 4, PipelineLook = 48, PipelinePatience = 180;
+    // 一个月里外交变了至多重来几回：天下大乱时天天有人开战、议和，不能老是重来，一份也用不上
+    private const int MaxDrops = 3;
+    private static readonly Dictionary<string, SideJob> Pending = new();
+    // 交出去的都记着：全算完了，归属表才能就地重写
+    private static readonly List<Task> Running = new();
+    private static int _waited, _drops, _stampFrame = -1;
+    private static long _stamp;
+    // 诊断用：后台算的份数、没等到而当场算的次数、外交变了重来的次数、取用时剔掉的地块数
+    public static int BackgroundSides, BackgroundMissed, BackgroundDrops, RefreshedZones;
+
+    private static void BeginPipeline()
+    {
+        DropSectors();
+        _waited = _drops = 0;
+        _stampFrame = -1;
+    }
+
+    // kingdom 的陆上战线段备好没有(不在打仗、没有军的不用备)；没好就别等，下一帧再来问。顺带把队里后面几国的交给后台
+    public static bool SectorsReady(Kingdom kingdom, IEnumerable<Kingdom> upcoming)
+    {
+        if (!InBackground || !ParallelSectors || !NeedsSectors(kingdom)) return true;
+        // 地形层还在建(刚开打的头几十帧)
+        if (_terrainFlags == null) return Overdue();
+        CheckDiplomacy();
+        string signature = SectorSignature(kingdom);
+        bool ready = SectorCache.ContainsKey(signature) || PrefetchedLand.ContainsKey(signature);
+        if (!ready)
+        {
+            if (!Pending.TryGetValue(signature, out SideJob job)) Submit(kingdom, signature);
+            else if (job.Task.IsCompleted)
+            {
+                Pending.Remove(signature);
+                using (FrameProfiler.Measure("战线段·落地")) Settle(job);
+                ready = true;
+            }
+        }
+        TopUp(upcoming);
+        if (!ready) return Overdue();
+        _waited = 0;
+        return true;
+    }
+
+    private static bool Overdue()
+    {
+        if (++_waited <= PipelinePatience) return false;
+        _waited = 0;
+        BackgroundMissed++;
+        return true;
+    }
+
+    private static bool NeedsSectors(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || !AtWarSet.Contains(kingdom)) return false;
+        var corps = kingdom.GetOrCreate().corps;
+        return corps != null && corps.Count > 0;
+    }
+
+    // 每问一次至多多交一份：取敌友、列敌城在主线程，摊开来做
+    private static void TopUp(IEnumerable<Kingdom> upcoming)
+    {
+        if (upcoming == null || Pending.Count >= PipelineJobs) return;
+        int looked = 0;
+        foreach (Kingdom next in upcoming)
+        {
+            if (looked++ >= PipelineLook) return;
+            if (!NeedsSectors(next)) continue;
+            string signature = SectorSignature(next);
+            if (SectorCache.ContainsKey(signature) || PrefetchedLand.ContainsKey(signature) || Pending.ContainsKey(signature)) continue;
+            Submit(next, signature);
+            return;
+        }
+    }
+
+    private static void Submit(Kingdom side, string signature)
+    {
+        SideJob job;
+        using (FrameProfiler.Measure("战线段·取快照"))
+        {
+            // 核对时每份都现取快照，好同当场照原样算的比(平时一月一取，后台那份比当场的旧几帧)
+            if (!_snapshotTaken || VerifyParallelSectors) TakeSnapshot();
+            job = PrepareJob(side, signature);
+        }
+        job.Ahead = true;
+        if (VerifyParallelSectors) job.Expected = LandSectors(side);
+        job.Task = Task.Run(() => Guarded(job));
+        Running.Add(job.Task);
+        Pending[signature] = job;
+        BackgroundSides++;
+    }
+
+    private static void Guarded(SideJob job)
+    {
+        try
+        {
+            RunJob(job);
+        }
+        catch (Exception exception)
+        {
+            job.Error = exception;
+        }
+    }
+
+    // 谁跟谁打、谁在哪个帝国、谁许谁借道变了：敌友表与敌城名单都不作数了，重来
+    private static void CheckDiplomacy()
+    {
+        int frame = UnityEngine.Time.frameCount;
+        if (_stampFrame == frame) return;
+        _stampFrame = frame;
+        long stamp = DiplomacyStamp();
+        if (_snapshotTaken && stamp != _stamp && _drops < MaxDrops)
+        {
+            _drops++;
+            BackgroundDrops++;
+            DropSectors();
+        }
+        if (!_snapshotTaken) _stamp = stamp;
+    }
+
+    private static long DiplomacyStamp()
+    {
+        unchecked
+        {
+            long stamp = MilitaryAccessSystem.Version;
+            foreach (War war in World.world.wars)
+            {
+                if (war?.data == null || war.hasEnded()) continue;
+                stamp = stamp * 31 + war.id;
+                foreach (Kingdom side in war.getAttackers()) if (side != null) stamp += side.id * 7919;
+                foreach (Kingdom side in war.getDefenders()) if (side != null) stamp += side.id * 104729;
+            }
+            foreach (Kingdom kingdom in _atWar) stamp = stamp * 31 + (Realm(kingdom)?.id ?? -1L);
+            return stamp;
+        }
+    }
+
+    // 现成的战线段是前些帧算的：把已经不在敌方手里的地块剔掉，一块不剩的整段不要。都还作数就原样返回
+    private static List<Sector> Refresh(Kingdom side, List<Sector> sectors)
+    {
+        if (!InBackground || !_snapshotTaken) return sectors;
+        List<Sector> fresh = null;
+        for (int i = 0; i < sectors.Count; i++)
+        {
+            Sector sector = sectors[i], kept = sector;
+            for (int j = 0; !sector.Landing && j < sector.Targets.Count; j++)
+            {
+                TileZone zone = sector.Targets[j];
+                Kingdom now = Controller(zone);
+                int slot = zone.id >= 0 && zone.id < _owner.Length ? _owner[zone.id] : -1;
+                if (slot >= 0 && slot < Slots.Count && ReferenceEquals(Slots[slot], now) || Hostile(side, now))
+                {
+                    if (!ReferenceEquals(kept, sector)) kept.Targets.Add(zone);
+                    continue;
+                }
+                RefreshedZones++;
+                if (!ReferenceEquals(kept, sector)) continue;
+                kept = new Sector { City = sector.City, Overland = sector.Overland };
+                for (int k = 0; k < j; k++) kept.Targets.Add(sector.Targets[k]);
+            }
+            bool gone = sector.City?.data == null || sector.City.isRekt() || !sector.Landing && kept.Targets.Count == 0;
+            if (fresh == null && (gone || !ReferenceEquals(kept, sector))) fresh = sectors.GetRange(0, i);
+            if (fresh != null && !gone) fresh.Add(kept);
+        }
+        return fresh ?? sectors;
+    }
+
+    #endregion
 
     // 分派前：kingdom 这一帧还没有现成的陆上战线段，就连同队里接下来几国一起多核算好
     private static void PrefetchSectors(Kingdom kingdom, IEnumerable<Kingdom> upcoming, int maxBatch)
@@ -229,49 +452,75 @@ public static partial class FrontSystem
         var jobs = new List<SideJob>(batch.Count);
         using (FrameProfiler.Measure("战线段·取快照"))
         {
-            if (_snapshotFrame != _assignFrame)
+            if (_snapshotFrame != _assignFrame || !_snapshotTaken)
             {
-                _kernelNow = World.world.getCurWorldTime();
-                _wildBlock = WildernessPassage.BlockSnapshot();
-                using (FrameProfiler.Measure("快照·归属")) BuildOwners();
-                BuildWarring();
+                TakeSnapshot();
                 _snapshotFrame = _assignFrame;
             }
             foreach (var (side, signature) in batch) jobs.Add(PrepareJob(side, signature));
         }
-        ParallelWork.For(jobs.Count, index =>
-        {
-            SideJob job = jobs[index];
-            try
-            {
-                RunJob(job);
-            }
-            catch (Exception exception)
-            {
-                job.Error = exception;
-            }
-        });
+        ParallelWork.For(jobs.Count, index => Guarded(jobs[index]));
         ParallelBatches++;
         using (FrameProfiler.Measure("战线段·落地"))
             foreach (SideJob job in jobs)
-            {
-                if (job.Error != null)
-                {
-                    LogService.LogWarning($"[EmpireCraft][军团] {job.Side.GetKingdomName()} 战线段多核算出错，改回逐国算: {job.Error}");
-                    continue;
-                }
-                List<Sector> land = Assemble(job);
-                if (VerifyParallelSectors) Verify(job, land);
-                // 陆路缓存、借道记录照算出来的顺序写回(同逐国算时 LandRoute 里写的)
-                foreach (var (candidate, found) in job.Routes)
-                {
-                    if (LandRoutes.Count > 20000) LandRoutes.Clear();
-                    LandRoutes[(job.RealmId, candidate.CityId)] = (found, _kernelNow, job.RouteSignature);
-                    if (!found) MilitaryAccessSystem.NoteBlocked(job.Side, candidate.City);
-                }
-                PrefetchedLand[job.Signature] = land;
-                ParallelSides++;
-            }
+                Settle(job);
+    }
+
+    // 算好的一份落地；出了错的不留，轮到时照原样逐国算
+    private static void Settle(SideJob job)
+    {
+        if (job.Error != null)
+        {
+            LogService.LogWarning($"[EmpireCraft][军团] {job.Side.GetKingdomName()} 战线段多核算出错，改回逐国算: {job.Error}");
+            return;
+        }
+        List<Sector> land = Assemble(job);
+        if (VerifyParallelSectors) Verify(job, land);
+        // 陆路缓存、借道记录照算出来的顺序写回(同逐国算时 LandRoute 里写的)
+        foreach (var (candidate, found, at, noted) in job.Routes)
+        {
+            if (LandRoutes.Count > 20000) LandRoutes.Clear();
+            LandRoutes[(job.RealmId, candidate.CityId)] = (found, at, job.RouteSignature, noted);
+            if (!found && noted) MilitaryAccessSystem.NoteBlocked(job.Side, candidate.City);
+        }
+        PrefetchedLand[job.Signature] = land;
+        ParallelSides++;
+    }
+
+    // 后台还在读上一份时归属表另起一份；会在别处就地改的表拷下来
+    private static void TakeSnapshot()
+    {
+        Running.RemoveAll(task => task.IsCompleted);
+        if (Running.Count > 0)
+        {
+            _owner = Array.Empty<int>();
+            _seat = Array.Empty<bool>();
+        }
+        // 无人区过不去的表拷一份，城里的地块(总能走)清零：后台读的时候主线程还在改地块归哪座城
+        byte[] wild = WildernessPassage.BlockSnapshot();
+        if (wild != null)
+        {
+            wild = (byte[])wild.Clone();
+            foreach (TileZone zone in World.world.zone_calculator.zones)
+                if (zone != null && zone.city != null && zone.id >= 0 && zone.id < wild.Length) wild[zone.id] = 0;
+        }
+        CityZones.Clear();
+        using (FrameProfiler.Measure("快照·归属")) BuildOwners();
+        BuildWarring();
+        _snap = new Snapshot
+        {
+            Owner = _owner, Seat = _seat, Terrain = _terrainFlags, Cross4 = _cross4, Cross8 = _cross8,
+            Wild = wild,
+            Trails = RoadNetwork.TrailZones, Spans = RoadNetwork.TrailEdges, Now = World.world.getCurWorldTime()
+        };
+        _snapshotTaken = true;
+    }
+
+    private static TileZone[] ZonesOf(City city)
+    {
+        if (city.zones == null) return null;
+        if (!CityZones.TryGetValue(city, out TileZone[] zones)) CityZones[city] = zones = city.zones.ToArray();
+        return zones;
     }
 
     // 每块地眼下归谁控制(同 Controller)：没被占的城整城归城主，有占领区的城逐块问
@@ -368,7 +617,7 @@ public static partial class FrontSystem
     // 主线程：本方的敌友、本方的城、要看的敌城(顺序同 LandSectors 的 Collect)
     private static SideJob PrepareJob(Kingdom side, string signature)
     {
-        var job = new SideJob { Side = side, Signature = signature, RealmId = Realm(side).id, Way = WildernessPassage.Way(side) };
+        var job = new SideJob { Side = side, Signature = signature, Snap = _snap, RealmId = Realm(side).id, Way = WildernessPassage.Way(side) };
         using var measure = FrameProfiler.Measure("快照·本方");
         job.Relation = new byte[Slots.Count];
         Kingdom realm = Realm(side);
@@ -409,11 +658,18 @@ public static partial class FrontSystem
         long route = Realm(side).id;
         foreach (Kingdom hostile in hostiles) route = unchecked(route * 31 + hostile.id);
         job.RouteSignature = unchecked(route * 31 + MilitaryAccessSystem.Version);
+        if (side.capital?.getTile() is WorldTile seat)
+        {
+            job.HasSeat = true;
+            job.SeatX = seat.x;
+            job.SeatY = seat.y;
+        }
         var seen = new HashSet<City>();
         void Add(City city)
         {
             if (city?.data == null || city.isRekt() || !seen.Add(city)) return;
-            var candidate = new Candidate { City = city, CityId = city.data.id, Zones = city.zones, InHome = home.Contains(city) };
+            var candidate = new Candidate { City = city, CityId = city.data.id, Zones = ZonesOf(city), InHome = home.Contains(city) };
+            if (city.kingdom != null && SlotOf.TryGetValue(city.kingdom, out int master)) candidate.Owner = master;
             if (!candidate.InHome && city.neighbours_cities != null)
                 foreach (City next in city.neighbours_cities)
                     if (next != null && home.Contains(next))
@@ -436,6 +692,13 @@ public static partial class FrontSystem
                     candidate.Island = IslandOf(tile);
                     candidate.X = tile.x;
                     candidate.Y = tile.y;
+                }
+                if (LandRoutes.TryGetValue((job.RealmId, candidate.CityId), out var known) && known.signature == job.RouteSignature &&
+                    _snap.Now >= known.at && (int)((_snap.Now - known.at) / 5.0) < LandRouteMonths)
+                {
+                    candidate.Known = (sbyte)(known.found ? 1 : 0);
+                    candidate.KnownAt = known.at;
+                    candidate.KnownNoted = known.noted;
                 }
             }
             job.Candidates.Add(candidate);
@@ -505,58 +768,95 @@ public static partial class FrontSystem
             candidate.State = targets.Count > 0 ? (byte)1 : (byte)0;
             candidate.Targets = targets;
         }
+        if (job.Ahead && job.HasSeat) AheadRoutes(job, routes);
     }
 
-    private static int OwnerOf(TileZone zone) => zone.id >= 0 && zone.id < _owner.Length ? _owner[zone.id] : -1;
+    // 没有陆上接触的敌国，落地后要挑登陆的城(见 LandingSector)：由离都城近的起逐座问陆路走不走得通，走不通的一座要搜满几千块。
+    // 先替它们算好，写进陆路缓存
+    private const int AheadCities = 12;
+
+    private static void AheadRoutes(SideJob job, Dictionary<Candidate, bool> routes)
+    {
+        var contact = new HashSet<int>();
+        var rest = new Dictionary<int, List<Candidate>>();
+        foreach (Candidate candidate in job.Candidates)
+        {
+            if (!Has(job, candidate.Owner, RelHostile)) continue;
+            if (candidate.State == 1) contact.Add(candidate.Owner);
+            else if (candidate.State == 2)
+            {
+                if (!rest.TryGetValue(candidate.Owner, out List<Candidate> list)) rest[candidate.Owner] = list = new List<Candidate>();
+                list.Add(candidate);
+            }
+        }
+        foreach (KeyValuePair<int, List<Candidate>> pair in rest)
+        {
+            if (contact.Contains(pair.Key)) continue;
+            foreach (Candidate candidate in pair.Value.OrderBy(city => Distance(job, city)).Take(AheadCities))
+                if (candidate.Known < 0 && !routes.ContainsKey(candidate)) Route(job, candidate, routes, true);
+        }
+    }
+
+    private static long Distance(SideJob job, Candidate city)
+    {
+        long dx = city.X - job.SeatX, dy = city.Y - job.SeatY;
+        return dx * dx + dy * dy;
+    }
+
+    private static int OwnerOf(SideJob job, TileZone zone)
+    {
+        int[] owner = job.Snap.Owner;
+        return zone.id >= 0 && zone.id < owner.Length ? owner[zone.id] : -1;
+    }
 
     private static bool Has(SideJob job, int slot, byte relation) => slot >= 0 && (job.Relation[slot] & relation) != 0;
 
-    private static bool Seat(TileZone zone) => zone.id >= 0 && zone.id < _seat.Length && _seat[zone.id];
+    private static bool Seat(Snapshot snap, TileZone zone) => zone.id >= 0 && zone.id < snap.Seat.Length && snap.Seat[zone.id];
 
-    // 同 TerrainSystem.Impassable(路线的地块表只在主线程改，这时主线程在等，读得)
-    private static bool Blocked(TileZone zone) =>
-        zone.id >= 0 && zone.id < _terrainFlags.Length && (_terrainFlags[zone.id] & FlagImpassable) != 0 && !Seat(zone) && !RoadNetwork.IsTrail(zone);
+    // 同 TerrainSystem.Impassable
+    private static bool Blocked(Snapshot snap, TileZone zone) =>
+        zone.id >= 0 && zone.id < snap.Terrain.Length && (snap.Terrain[zone.id] & FlagImpassable) != 0 && !Seat(snap, zone) &&
+        !snap.Trails.Contains(zone.id);
 
-    private static bool Sea(TileZone zone) => zone.id >= 0 && zone.id < _terrainFlags.Length && (_terrainFlags[zone.id] & FlagSea) != 0;
+    private static bool Sea(Snapshot snap, TileZone zone) =>
+        zone.id >= 0 && zone.id < snap.Terrain.Length && (snap.Terrain[zone.id] & FlagSea) != 0;
 
     // 同 WildernessPassage.Passable
-    private static bool WildOpen(TileZone zone, int way)
+    private static bool WildOpen(SideJob job, TileZone zone)
     {
-        byte[] block = _wildBlock;
-        if (block == null || zone.id < 0 || zone.id >= block.Length) return true;
-        byte bits = block[zone.id];
-        return bits == 0 || zone.city != null || (bits & way) == 0;
+        byte[] block = job.Snap.Wild;
+        return block == null || zone.id < 0 || zone.id >= block.Length || (block[zone.id] & job.Way) == 0;
     }
 
     // 同 TerrainSystem.Crossable(邻块, 本块)
-    private static bool CrossesInto(byte[] masks, TileZone zone, TileZone neighbour, int index) =>
-        Seat(zone) || Seat(neighbour) || RoadNetwork.Spans(neighbour, zone) ||
-        zone.id < 0 || zone.id >= masks.Length || index >= 8 || (masks[zone.id] & (1 << index)) != 0;
+    private static bool CrossesInto(Snapshot snap, byte[] masks, TileZone zone, TileZone neighbour, int index) =>
+        zone.id < 0 || zone.id >= masks.Length || index >= 8 || (masks[zone.id] & (1 << index)) != 0 ||
+        Seat(snap, zone) || Seat(snap, neighbour) || snap.Spans.Contains(RoadNetwork.EdgeKey(neighbour.id, zone.id));
 
     // 同 Passable
     private static bool Walk(SideJob job, TileZone zone)
     {
-        if (Blocked(zone) || Sea(zone) || !WildOpen(zone, job.Way)) return false;
-        int owner = OwnerOf(zone);
+        if (Blocked(job.Snap, zone) || Sea(job.Snap, zone) || !WildOpen(job, zone)) return false;
+        int owner = OwnerOf(job, zone);
         return owner < 0 || Has(job, owner, RelWild | RelFriendly | RelHostile | RelGrants);
     }
 
     // 同 TargetZones
-    private static List<TileZone> Targets(SideJob job, List<TileZone> zones)
+    private static List<TileZone> Targets(SideJob job, TileZone[] zones)
     {
         var result = new List<TileZone>();
         if (zones == null) return result;
+        Snapshot snap = job.Snap;
         foreach (TileZone zone in zones)
         {
-            if (zone == null || !Has(job, OwnerOf(zone), RelHostile) || Blocked(zone) || !WildOpen(zone, job.Way)) continue;
+            if (zone == null || !Has(job, OwnerOf(job, zone), RelHostile) || Blocked(snap, zone) || !WildOpen(job, zone)) continue;
             TileZone[] around = zone.neighbours;
             if (around == null) continue;
             for (int i = 0; i < around.Length; i++)
             {
                 TileZone neighbour = around[i];
-                if (neighbour == null || neighbour.world_edge || Blocked(neighbour) || !CrossesInto(_cross4, zone, neighbour, i) ||
-                    !WildOpen(neighbour, job.Way)) continue;
-                if (!Has(job, OwnerOf(neighbour), RelFriendly)) continue;
+                if (neighbour == null || neighbour.world_edge || !Has(job, OwnerOf(job, neighbour), RelFriendly) ||
+                    Blocked(snap, neighbour) || !CrossesInto(snap, snap.Cross4, zone, neighbour, i) || !WildOpen(job, neighbour)) continue;
                 result.Add(zone);
                 break;
             }
@@ -564,8 +864,8 @@ public static partial class FrontSystem
         return result;
     }
 
-    // 同 LandRoute：先看陆路缓存(主线程这时不写)，没有就广度搜索；算出来的记下，主线程写回
-    private static bool Route(SideJob job, Candidate target, Dictionary<Candidate, bool> computed)
+    // 同 LandRoute：先看现成的陆路(主线程备好的)，没有就广度搜索；算出来的记下，主线程写回。ahead：提前替登陆算的，先不记借道
+    private static bool Route(SideJob job, Candidate target, Dictionary<Candidate, bool> computed, bool ahead = false)
     {
         if (computed.TryGetValue(target, out bool done)) return done;
         if (target.Zones == null)
@@ -573,13 +873,15 @@ public static partial class FrontSystem
             computed[target] = false;
             return false;
         }
-        if (LandRoutes.TryGetValue((job.RealmId, target.CityId), out var known) && known.signature == job.RouteSignature &&
-            _kernelNow >= known.at && (int)((_kernelNow - known.at) / 5.0) < LandRouteMonths)
+        if (target.Known >= 0)
         {
-            computed[target] = known.found;
-            return known.found;
+            bool known = target.Known == 1;
+            computed[target] = known;
+            if (!target.KnownNoted) job.Routes.Add((target, known, target.KnownAt, true));
+            return known;
         }
-        int size = Math.Max(_layerSize, _owner.Length);
+        Snapshot snap = job.Snap;
+        int size = snap.Owner.Length;
         if (_kernelSeen == null || _kernelSeen.Length < size)
         {
             _kernelSeen = new int[size];
@@ -619,7 +921,8 @@ public static partial class FrontSystem
             {
                 TileZone next = around[i];
                 if (next == null || !Visit(next.id)) continue;
-                if (Has(job, OwnerOf(next), RelFriendly) && !Blocked(next) && CrossesInto(_cross8, zone, next, i) && WildOpen(next, job.Way))
+                if (Has(job, OwnerOf(job, next), RelFriendly) && !Blocked(snap, next) && CrossesInto(snap, snap.Cross8, zone, next, i) &&
+                    WildOpen(job, next))
                 {
                     found = true;
                     break;
@@ -629,7 +932,7 @@ public static partial class FrontSystem
         }
         queue.Clear();
         computed[target] = found;
-        job.Routes.Add((target, found));
+        job.Routes.Add((target, found, snap.Now, !ahead));
         return found;
     }
 
@@ -661,7 +964,15 @@ public static partial class FrontSystem
 
     private static void Verify(SideJob job, List<Sector> parallel)
     {
-        List<Sector> serial = LandSectors(job.Side);
+        List<Sector> serial = job.Expected ?? LandSectors(job.Side);
+        if (job.Expected != null)
+        {
+            var late = new HashSet<City>();
+            foreach (Candidate candidate in job.Candidates)
+                if (candidate.State == 2) late.Add(candidate.City);
+            serial = serial.FindAll(sector => !late.Contains(sector.City));
+            parallel = parallel.FindAll(sector => !late.Contains(sector.City));
+        }
         VerifiedSides++;
         bool same = serial.Count == parallel.Count;
         for (int i = 0; same && i < serial.Count; i++)

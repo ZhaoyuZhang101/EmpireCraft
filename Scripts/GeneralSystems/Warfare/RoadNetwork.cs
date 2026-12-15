@@ -90,8 +90,10 @@ public static class RoadNetwork
     private static readonly List<City> PortCities = new();
     private static readonly List<City> LanePicks = new();
     // 小径：规划路线经过的地块、跨过的交界、虚线落到的格(见类头、CollectTrails)
-    private static readonly HashSet<int> TrailZones = new(), TrailTiles = new();
-    private static readonly HashSet<long> TrailEdges = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
+    // 地块、交界两张表只换不改(重收时另建一份换上)：战线的后台线程正拿着旧的那份读(见 FrontSystem.Parallel)
+    internal static HashSet<int> TrailZones { get; private set; } = new();
+    internal static HashSet<long> TrailEdges { get; private set; } = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
+    private static readonly HashSet<int> TrailTiles = new();
     private static float _nextTick, _nextPorts, _nextScan, _nextTrails;
     private static bool _dirty, _trailsDirty;
     private static object _world;
@@ -156,7 +158,7 @@ public static class RoadNetwork
     // 规划路线跨过这两块地的交界：按格走得过去，山脊上一格宽的缺口也算(见 TerrainSystem.Crossable)
     public static bool Spans(TileZone a, TileZone b) => a != null && b != null && TrailEdges.Contains(EdgeKey(a.id, b.id));
 
-    private static long EdgeKey(int a, int b) => a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a;
+    internal static long EdgeKey(int a, int b) => a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a;
 
     // 地块上最好的路的等级(没有路为 0；城心按驿道算)
     public static int RoadGrade(TileZone zone)
@@ -179,9 +181,9 @@ public static class RoadNetwork
         ZoneGrades.Clear();
         MountainShares.Clear();
         PortCities.Clear();
-        TrailZones.Clear();
+        TrailZones = new HashSet<int>();
         TrailTiles.Clear();
-        TrailEdges.Clear();
+        TrailEdges = new HashSet<long>(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
         _trailsDirty = false;
         _nextTrails = 0f;
         PlansComplete = RoadPlansComplete = false;
@@ -253,8 +255,8 @@ public static class RoadNetwork
     // 小径：所有规划得出来的路线(修没修都算)
     private static void CollectTrails()
     {
-        TrailZones.Clear();
-        TrailEdges.Clear();
+        TrailZones = new HashSet<int>();
+        TrailEdges = new HashSet<long>(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
         TrailTiles.Clear();
         foreach (RoadPlan plan in Roads.Values)
         {

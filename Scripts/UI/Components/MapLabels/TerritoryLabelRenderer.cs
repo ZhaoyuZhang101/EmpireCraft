@@ -46,6 +46,17 @@ public sealed class TerritoryLabelStyle
 public static class TerritoryLabelRenderer
 {
     private const float GeometryRefreshInterval = 0.75f;
+    // 例行核国土每帧至多花的毫秒数；拖过这么多秒的不再等(见 RuntimeLabel.GeometryDue)
+    private const double GeometryBudget = 1.5d;
+    private const float GeometryPatience = 2f;
+    private static int _geometry_frame = -1;
+    private static double _geometry_spent;
+    // 收地块用的表，各铭牌轮着用
+    private static readonly List<TileZone> _zones = new List<TileZone>(1024);
+    private static readonly HashSet<int> _zone_ids = new HashSet<int>();
+
+    private static long GeometryClock() => global::System.Diagnostics.Stopwatch.GetTimestamp();
+
     private const float LatinOutlineDistance = 8f;
     private const float CollisionSeparationPixels = 2f;
     private static readonly Dictionary<string, RuntimeLabel> _labels = new Dictionary<string, RuntimeLabel>();
@@ -1018,24 +1029,9 @@ public static class TerritoryLabelRenderer
 
     private sealed class RuntimeLabel
     {
-        private const int MaxCandidateCenters = 48;
-        private const int SearchIterations = 7;
-        private const float ZoneSize = 8f;
-        private const float SampleSpacing = 3.25f;
-
         private readonly string _id;
         public bool seal_font;
         private readonly List<Vector3> _points = new List<Vector3>(64);
-        private readonly List<TileZone> _zones = new List<TileZone>(64);
-        private readonly List<TileZone> _walk_component = new List<TileZone>(64);
-        private readonly List<TileZone> _largest_component = new List<TileZone>(64);
-        private readonly HashSet<int> _zone_ids = new HashSet<int>();
-        private readonly HashSet<int> _component_zone_ids = new HashSet<int>();
-        private readonly HashSet<int> _visited_ids = new HashSet<int>();
-        private readonly Queue<TileZone> _zone_queue = new Queue<TileZone>();
-        private readonly Queue<Vector2Int> _gap_queue = new Queue<Vector2Int>();
-        private readonly HashSet<int> _gap_tiles = new HashSet<int>();
-        private readonly Dictionary<int, bool> _small_gap_cache = new Dictionary<int, bool>();
         private TerritoryPlacement _placement;
         private Text _text;
         // 字形包字体的第二行小字(宗主、周诸侯金字)：字形包字体不认 <size>、量不出行高，两行会叠在一起，拆出来另画在名字下面
@@ -1097,12 +1093,16 @@ public static class TerritoryLabelRenderer
             text = FormatDisplayText(text, style);
             last_seen_frame = Time.frameCount;
             bool inputsChanged = PlacementInputsChanged(text, style);
-            if (!_has_geometry_result || inputsChanged || Time.unscaledTime >= _next_geometry_refresh)
+            if (GeometryDue(inputsChanged))
             {
-                CollectCityZones(cities, _zones, _zone_ids);
-                if (with_wilderness) CollectWildernessZones(_zones, _zone_ids);
-                if (follow_wilderness) CollectFollowingZones(_zones, _zone_ids);
-                RefreshZonePlacement(text, style, inputsChanged);
+                long started = GeometryClock();
+                using (FrameProfiler.Measure("铭牌·收地块"))
+                {
+                    CollectCityZones(cities, _zones, _zone_ids);
+                    if (with_wilderness) CollectWildernessZones(_zones, _zone_ids);
+                    if (follow_wilderness) CollectFollowingZones(_zones, _zone_ids);
+                }
+                RefreshZonePlacement(text, style, inputsChanged, started);
             }
             QueueRender(text, style, fullyOpaque, ignoreOverlap, showCultureLock, icon);
         }
@@ -1113,12 +1113,16 @@ public static class TerritoryLabelRenderer
             text = FormatDisplayText(text, style);
             last_seen_frame = Time.frameCount;
             bool inputsChanged = PlacementInputsChanged(text, style);
-            if (!_has_geometry_result || inputsChanged || Time.unscaledTime >= _next_geometry_refresh)
+            if (GeometryDue(inputsChanged))
             {
+                long started = GeometryClock();
                 // 地名只铺在本来的城上(兼属的城两家都算，铺上去名字会压到别家)，连同跟着这些城的无人区
-                CollectCityZones(EmpireCoreManager.EnumerateOwnCities(core), _zones, _zone_ids);
-                CollectFollowingZones(_zones, _zone_ids);
-                RefreshZonePlacement(text, style, inputsChanged);
+                using (FrameProfiler.Measure("铭牌·收地块"))
+                {
+                    CollectCityZones(EmpireCoreManager.EnumerateOwnCities(core), _zones, _zone_ids);
+                    CollectFollowingZones(_zones, _zone_ids);
+                }
+                RefreshZonePlacement(text, style, inputsChanged, started);
             }
             QueueRender(text, style, fullyOpaque);
         }
@@ -1129,10 +1133,11 @@ public static class TerritoryLabelRenderer
             text = FormatDisplayText(text, style);
             last_seen_frame = Time.frameCount;
             bool inputsChanged = PlacementInputsChanged(text, style);
-            if (!_has_geometry_result || inputsChanged || Time.unscaledTime >= _next_geometry_refresh)
+            if (GeometryDue(inputsChanged))
             {
-                CollectZones(zones, _zones, _zone_ids);
-                RefreshZonePlacement(text, style, inputsChanged);
+                long started = GeometryClock();
+                using (FrameProfiler.Measure("铭牌·收地块")) CollectZones(zones, _zones, _zone_ids);
+                RefreshZonePlacement(text, style, inputsChanged, started);
             }
             QueueRender(text, style, fullyOpaque);
         }
@@ -1158,7 +1163,7 @@ public static class TerritoryLabelRenderer
                 }
                 if (!_has_geometry_result || inputsChanged || signature != _source_signature)
                 {
-                    _placement = BuildPointPlacement(_points, text, style);
+                    _placement = TerritoryLabelLayout.BuildPointPlacement(_points, text, style);
                     _source_signature = signature;
                     RememberPlacementInputs(text, style);
                     _has_geometry_result = true;
@@ -1266,25 +1271,40 @@ public static class TerritoryLabelRenderer
                    _placement_bridges_gaps != style.bridge_internal_gaps;
         }
 
-        private void RefreshZonePlacement(string text, TerritoryLabelStyle style, bool inputsChanged)
+        // 该不该重收地块、重排：没排过的、换了字的当场排；平时每 GeometryRefreshInterval 秒核一回国土，各铭牌错开，
+        // 一帧里花够了 GeometryBudget 毫秒就留到下一帧(以前一到点全部一起算，打起仗来一顿一两百毫秒)，拖久了的不再等
+        private bool GeometryDue(bool inputsChanged)
         {
-            int signature = CalculateZoneSignature(_zones);
+            if (!_has_geometry_result || inputsChanged) return true;
+            float late = Time.unscaledTime - _next_geometry_refresh;
+            if (late < 0f) return false;
+            if (_geometry_frame != Time.frameCount)
+            {
+                _geometry_frame = Time.frameCount;
+                _geometry_spent = 0d;
+            }
+            return _geometry_spent < GeometryBudget || late > GeometryPatience;
+        }
+
+        private void RefreshZonePlacement(string text, TerritoryLabelStyle style, bool inputsChanged, long started)
+        {
+            int signature = TerritoryLabelLayout.CalculateZoneSignature(_zones);
             if (!_has_geometry_result || inputsChanged || signature != _source_signature)
             {
                 // Never join exclaves. Only the dominant connected territory is allowed to host its label.
-                FindLargestConnectedComponent(_zones, _zone_ids, _walk_component, _largest_component,
-                    _visited_ids, _zone_queue);
-                _component_zone_ids.Clear();
-                for (int i = 0; i < _largest_component.Count; i++)
-                    _component_zone_ids.Add(_largest_component[i].id);
-                _small_gap_cache.Clear();
-                _placement = BuildZonePlacement(_largest_component, _component_zone_ids, text, style,
-                    style.bridge_internal_gaps);
+                using (FrameProfiler.Measure("铭牌·重排"))
+                    _placement = TerritoryLabelLayout.BuildZonePlacement(_zones, text, style);
                 _source_signature = signature;
                 RememberPlacementInputs(text, style);
                 _has_geometry_result = true;
             }
             _next_geometry_refresh = Time.unscaledTime + GeometryRefreshInterval;
+            if (_geometry_frame != Time.frameCount)
+            {
+                _geometry_frame = Time.frameCount;
+                _geometry_spent = 0d;
+            }
+            _geometry_spent += (GeometryClock() - started) * 1000d / global::System.Diagnostics.Stopwatch.Frequency;
         }
 
         private void RememberPlacementInputs(string text, TerritoryLabelStyle style)
@@ -1634,431 +1654,6 @@ public static class TerritoryLabelRenderer
                 _culture_lock_badge.gameObject.SetActive(true);
         }
 
-        private TerritoryPlacement BuildZonePlacement(List<TileZone> component, HashSet<int> zoneIds,
-            string text, TerritoryLabelStyle style, bool allowSmallEmptyGaps)
-        {
-            if (component == null || component.Count == 0) return default;
-            float textAspect = EstimateTextAspect(text, style.rich_text);
-            Vector3 centroid = CalculateZoneCentroid(component);
-            float principalAngle = CalculatePrincipalAngle(component, centroid);
-            List<float> angles = BuildCandidateAngles(principalAngle, style.orientation);
-            List<Vector3> centers = BuildCandidateCenters(component, centroid);
-            float bestHalfHeight = 0f;
-            Vector3 bestCenter = default;
-            Vector3 bestAxis = Vector3.right;
-
-            for (int angleIndex = 0; angleIndex < angles.Count; angleIndex++)
-            {
-                float radians = angles[angleIndex] * Mathf.Deg2Rad;
-                Vector3 axis = new Vector3(Mathf.Cos(radians), Mathf.Sin(radians));
-                Vector3 normal = new Vector3(-axis.y, axis.x);
-                GetProjectedBounds(component, axis, normal, out float minAlong, out float maxAlong,
-                    out float minAcross, out float maxAcross);
-                for (int centerIndex = 0; centerIndex < centers.Count; centerIndex++)
-                {
-                    Vector3 center = centers[centerIndex];
-                    float centerAlong = Vector3.Dot(center, axis);
-                    float centerAcross = Vector3.Dot(center, normal);
-                    float high = Mathf.Min(
-                        Mathf.Min(centerAlong - minAlong, maxAlong - centerAlong) / textAspect,
-                        Mathf.Min(centerAcross - minAcross, maxAcross - centerAcross));
-                    if (high <= bestHalfHeight) continue;
-                    float low = 0f;
-                    for (int iteration = 0; iteration < SearchIterations; iteration++)
-                    {
-                        float candidate = (low + high) * 0.5f;
-                        if (FitsInsideSparse(center, axis, normal, candidate * textAspect, candidate, zoneIds,
-                                allowSmallEmptyGaps)) low = candidate;
-                        else high = candidate;
-                    }
-                    if (low <= bestHalfHeight) continue;
-                    bestHalfHeight = low;
-                    bestCenter = center;
-                    bestAxis = axis;
-                }
-            }
-
-            if (bestHalfHeight <= 0.2f) return default;
-            float halfHeight = bestHalfHeight * Mathf.Clamp(style.territory_padding, 0.5f, 0.98f);
-            float halfWidth = halfHeight * textAspect;
-            Vector3 bestNormal = new Vector3(-bestAxis.y, bestAxis.x);
-            for (int attempt = 0; attempt < 12 &&
-                 !FitsInsideDense(bestCenter, bestAxis, bestNormal, halfWidth, halfHeight, zoneIds,
-                     allowSmallEmptyGaps); attempt++)
-            {
-                halfWidth *= 0.9f;
-                halfHeight *= 0.9f;
-            }
-            if (!FitsInsideDense(bestCenter, bestAxis, bestNormal, halfWidth, halfHeight, zoneIds,
-                    allowSmallEmptyGaps)) return default;
-            float curvature = CalculateTerritoryCurvature(component, bestCenter, bestAxis, halfWidth,
-                halfHeight, style.arc_curvature);
-            return TerritoryPlacement.Create(bestCenter, bestAxis, halfWidth, halfHeight, curvature);
-        }
-
-        private static TerritoryPlacement BuildPointPlacement(List<Vector3> points, string text, TerritoryLabelStyle style)
-        {
-            if (points == null || points.Count == 0) return default;
-            Vector3 centroid = Vector3.zero;
-            for (int i = 0; i < points.Count; i++) centroid += points[i];
-            centroid /= points.Count;
-            float angle = style.orientation == TerritoryLabelOrientation.Horizontal ? 0f :
-                style.orientation == TerritoryLabelOrientation.Vertical ? 90f : CalculatePrincipalAngle(points, centroid);
-            float radians = angle * Mathf.Deg2Rad;
-            Vector3 axis = new Vector3(Mathf.Cos(radians), Mathf.Sin(radians));
-            Vector3 normal = new Vector3(-axis.y, axis.x);
-            GetProjectedBounds(points, axis, normal, out float minAlong, out float maxAlong,
-                out float minAcross, out float maxAcross);
-            float aspect = EstimateTextAspect(text, style.rich_text);
-            float halfHeight = Mathf.Min((maxAlong - minAlong) / (2f * aspect),
-                (maxAcross - minAcross) * 0.5f) * Mathf.Clamp(style.territory_padding, 0.5f, 0.94f);
-            if (halfHeight <= 0.2f) return default;
-            float halfWidth = halfHeight * aspect;
-            float curvature = CalculateTerritoryCurvature(points, centroid, axis, halfWidth, halfHeight,
-                style.arc_curvature);
-            return TerritoryPlacement.Create(centroid, axis, halfWidth, halfHeight, curvature);
-        }
-
-        private bool FitsInsideSparse(Vector3 center, Vector3 axis, Vector3 normal,
-            float halfWidth, float halfHeight, HashSet<int> zoneIds, bool allowSmallEmptyGaps)
-        {
-            if (halfWidth <= 0f || halfHeight <= 0f) return false;
-            int steps = Mathf.Max(4, Mathf.CeilToInt(halfWidth * 2f / SampleSpacing));
-            for (int stripe = 0; stripe < 5; stripe++)
-            {
-                float across = Mathf.Lerp(-halfHeight, halfHeight, stripe * 0.25f);
-                for (int step = 0; step <= steps; step++)
-                {
-                    float along = Mathf.Lerp(-halfWidth, halfWidth, step / (float)steps);
-                    if (!ContainsTerritoryPoint(center + axis * along + normal * across, zoneIds,
-                            allowSmallEmptyGaps)) return false;
-                }
-            }
-            return true;
-        }
-
-        private bool FitsInsideDense(Vector3 center, Vector3 axis, Vector3 normal,
-            float halfWidth, float halfHeight, HashSet<int> zoneIds, bool allowSmallEmptyGaps)
-        {
-            int xSteps = Mathf.Max(2, Mathf.CeilToInt(halfWidth * 2f / SampleSpacing));
-            int ySteps = Mathf.Max(2, Mathf.CeilToInt(halfHeight * 2f / SampleSpacing));
-            for (int y = 0; y <= ySteps; y++)
-            {
-                float across = Mathf.Lerp(-halfHeight, halfHeight, y / (float)ySteps);
-                for (int x = 0; x <= xSteps; x++)
-                {
-                    float along = Mathf.Lerp(-halfWidth, halfWidth, x / (float)xSteps);
-                    if (!ContainsTerritoryPoint(center + axis * along + normal * across, zoneIds,
-                            allowSmallEmptyGaps)) return false;
-                }
-            }
-            return true;
-        }
-
-        private bool ContainsTerritoryPoint(Vector3 point, HashSet<int> zoneIds, bool allowSmallEmptyGaps)
-        {
-            if (World.world == null) return false;
-            int x = Mathf.FloorToInt(point.x);
-            int y = Mathf.FloorToInt(point.y);
-            WorldTile tile = World.world.GetTile(x, y);
-            if (tile?.zone != null && zoneIds.Contains(tile.zone.id)) return true;
-            return allowSmallEmptyGaps && IsSmallNeutralGap(x, y, zoneIds);
-        }
-
-        // A gap is usable only when it is a tiny, closed neutral pocket. City-owned enclaves always reject it.
-        private bool IsSmallNeutralGap(int startX, int startY, HashSet<int> zoneIds)
-        {
-            // 两三个区块大小的无主缺口也允许文字跨过(连通判断同样桥接，见 FindLargestConnectedComponent)
-            const int maxGapTiles = 160;
-            int startKey = GetTileKey(startX, startY);
-            if (_small_gap_cache.TryGetValue(startKey, out bool cached)) return cached;
-
-            _gap_queue.Clear();
-            _gap_tiles.Clear();
-            _gap_queue.Enqueue(new Vector2Int(startX, startY));
-            _gap_tiles.Add(startKey);
-            int friendlyBorder = 0;
-            bool valid = true;
-
-            while (_gap_queue.Count > 0 && valid)
-            {
-                Vector2Int point = _gap_queue.Dequeue();
-                WorldTile tile = World.world.GetTile(point.x, point.y);
-                if (tile == null || tile.zone_city != null)
-                {
-                    valid = false;
-                    break;
-                }
-
-                for (int direction = 0; direction < 4; direction++)
-                {
-                    int x = point.x + (direction == 0 ? 1 : direction == 1 ? -1 : 0);
-                    int y = point.y + (direction == 2 ? 1 : direction == 3 ? -1 : 0);
-                    WorldTile neighbour = World.world.GetTile(x, y);
-                    if (neighbour == null)
-                    {
-                        valid = false;
-                        break;
-                    }
-                    if (neighbour.zone != null && zoneIds.Contains(neighbour.zone.id))
-                    {
-                        friendlyBorder++;
-                        continue;
-                    }
-                    // Even a very small country inside another country is never treated as empty space.
-                    if (neighbour.zone_city != null)
-                    {
-                        valid = false;
-                        break;
-                    }
-                    int key = GetTileKey(x, y);
-                    if (_gap_tiles.Add(key))
-                    {
-                        if (_gap_tiles.Count > maxGapTiles)
-                        {
-                            valid = false;
-                            break;
-                        }
-                        _gap_queue.Enqueue(new Vector2Int(x, y));
-                    }
-                }
-            }
-
-            valid &= friendlyBorder >= 4;
-            foreach (int key in _gap_tiles) _small_gap_cache[key] = valid;
-            return valid;
-        }
-
-        private static int GetTileKey(int x, int y)
-        {
-            unchecked { return x * 486187739 + y; }
-        }
-
-        private static List<float> BuildCandidateAngles(float principalAngle, TerritoryLabelOrientation orientation)
-        {
-            List<float> result = new List<float>(9);
-            if (orientation == TerritoryLabelOrientation.Horizontal) result.Add(0f);
-            else if (orientation == TerritoryLabelOrientation.Vertical) result.Add(90f);
-            else
-            {
-                for (int offset = -30; offset <= 30; offset += 10) AddUniqueAngle(result, principalAngle + offset);
-                AddUniqueAngle(result, 0f);
-                AddUniqueAngle(result, 90f);
-            }
-            return result;
-        }
-
-        private static void AddUniqueAngle(List<float> angles, float angle)
-        {
-            angle = NormalizeReadableAngle(angle);
-            for (int i = 0; i < angles.Count; i++)
-                if (Mathf.Abs(Mathf.DeltaAngle(angles[i], angle)) < 1f) return;
-            angles.Add(angle);
-        }
-
-        private static float NormalizeReadableAngle(float angle)
-        {
-            while (angle > 90f) angle -= 180f;
-            while (angle < -90f) angle += 180f;
-            return angle;
-        }
-
-        private static List<Vector3> BuildCandidateCenters(List<TileZone> component, Vector3 centroid)
-        {
-            List<Vector3> result = new List<Vector3>(Mathf.Min(component.Count, MaxCandidateCenters) + 1);
-            Vector3 nearest = ZoneCenter(component[0]);
-            float nearestDistance = (nearest - centroid).sqrMagnitude;
-            for (int i = 1; i < component.Count; i++)
-            {
-                Vector3 point = ZoneCenter(component[i]);
-                float distance = (point - centroid).sqrMagnitude;
-                if (distance >= nearestDistance) continue;
-                nearestDistance = distance;
-                nearest = point;
-            }
-            result.Add(nearest);
-            int count = Mathf.Min(component.Count, MaxCandidateCenters);
-            for (int i = 0; i < count; i++)
-            {
-                int index = count == 1 ? 0 : Mathf.RoundToInt(i * (component.Count - 1f) / (count - 1f));
-                Vector3 point = ZoneCenter(component[index]);
-                if ((point - nearest).sqrMagnitude > 0.1f) result.Add(point);
-            }
-            return result;
-        }
-
-        private static float CalculatePrincipalAngle(List<TileZone> zones, Vector3 centroid)
-        {
-            float xx = 0f, xy = 0f, yy = 0f;
-            for (int i = 0; i < zones.Count; i++)
-            {
-                Vector3 delta = ZoneCenter(zones[i]) - centroid;
-                xx += delta.x * delta.x;
-                xy += delta.x * delta.y;
-                yy += delta.y * delta.y;
-            }
-            return NormalizeReadableAngle(0.5f * Mathf.Atan2(2f * xy, xx - yy) * Mathf.Rad2Deg);
-        }
-
-        private static float CalculatePrincipalAngle(List<Vector3> points, Vector3 centroid)
-        {
-            float xx = 0f, xy = 0f, yy = 0f;
-            for (int i = 0; i < points.Count; i++)
-            {
-                Vector3 delta = points[i] - centroid;
-                xx += delta.x * delta.x;
-                xy += delta.x * delta.y;
-                yy += delta.y * delta.y;
-            }
-            return NormalizeReadableAngle(0.5f * Mathf.Atan2(2f * xy, xx - yy) * Mathf.Rad2Deg);
-        }
-
-        private static Vector3 CalculateZoneCentroid(List<TileZone> zones)
-        {
-            Vector3 result = Vector3.zero;
-            for (int i = 0; i < zones.Count; i++) result += ZoneCenter(zones[i]);
-            return result / zones.Count;
-        }
-
-        // Measure the territory's middle path in seven slices. This preserves a straight label for
-        // straight countries and only bends labels where the country itself bends.
-        private static float CalculateTerritoryCurvature(List<TileZone> zones, Vector3 center, Vector3 axis,
-            float halfWidth, float halfHeight, float maximumCurvature)
-        {
-            if (zones == null || zones.Count < 3) return 0f;
-            Vector3[] points = new Vector3[zones.Count];
-            for (int i = 0; i < zones.Count; i++) points[i] = ZoneCenter(zones[i]);
-            return CalculateTerritoryCurvature(points, center, axis, halfWidth, halfHeight, maximumCurvature);
-        }
-
-        private static float CalculateTerritoryCurvature(IList<Vector3> points, Vector3 center, Vector3 axis,
-            float halfWidth, float halfHeight, float maximumCurvature)
-        {
-            const int sliceCount = 7;
-            if (points == null || points.Count < 3 || halfWidth <= 0.01f || halfHeight <= 0.01f) return 0f;
-            Vector3 normal = new Vector3(-axis.y, axis.x);
-            float minAlong = float.MaxValue;
-            float maxAlong = float.MinValue;
-            for (int i = 0; i < points.Count; i++)
-            {
-                float along = Vector3.Dot(points[i] - center, axis);
-                minAlong = Mathf.Min(minAlong, along);
-                maxAlong = Mathf.Max(maxAlong, along);
-            }
-            float span = maxAlong - minAlong;
-            if (span <= 0.1f) return 0f;
-
-            float[] offsets = new float[sliceCount];
-            int[] counts = new int[sliceCount];
-            for (int i = 0; i < points.Count; i++)
-            {
-                Vector3 delta = points[i] - center;
-                float along = Vector3.Dot(delta, axis);
-                int slice = Mathf.Clamp(Mathf.FloorToInt((along - minAlong) / span * sliceCount), 0,
-                    sliceCount - 1);
-                offsets[slice] += Vector3.Dot(delta, normal);
-                counts[slice]++;
-            }
-
-            int first = -1;
-            int last = -1;
-            for (int i = 0; i < sliceCount; i++)
-            {
-                if (counts[i] == 0) continue;
-                offsets[i] /= counts[i];
-                if (first < 0) first = i;
-                last = i;
-            }
-            if (first < 0 || last - first < 2) return 0f;
-
-            float residualSum = 0f;
-            float weightSum = 0f;
-            for (int i = first + 1; i < last; i++)
-            {
-                if (counts[i] == 0) continue;
-                float progress = (i - first) / (float)(last - first);
-                float baseline = Mathf.Lerp(offsets[first], offsets[last], progress);
-                float profile = 4f * progress * (1f - progress);
-                residualSum += (offsets[i] - baseline) * profile;
-                weightSum += profile * profile;
-            }
-            if (weightSum <= 0.01f) return 0f;
-
-            float bend = residualSum / weightSum;
-            float usableCurvature = Mathf.Min(Mathf.Abs(maximumCurvature), halfHeight * 0.45f / halfWidth);
-            return Mathf.Clamp(bend / halfWidth, -usableCurvature, usableCurvature);
-        }
-
-        private static void GetProjectedBounds(List<TileZone> zones, Vector3 axis, Vector3 normal,
-            out float minAlong, out float maxAlong, out float minAcross, out float maxAcross)
-        {
-            minAlong = minAcross = float.MaxValue;
-            maxAlong = maxAcross = float.MinValue;
-            float alongRadius = ZoneSize * 0.5f * (Mathf.Abs(axis.x) + Mathf.Abs(axis.y));
-            float acrossRadius = ZoneSize * 0.5f * (Mathf.Abs(normal.x) + Mathf.Abs(normal.y));
-            for (int i = 0; i < zones.Count; i++)
-            {
-                Vector3 center = ZoneCenter(zones[i]);
-                float along = Vector3.Dot(center, axis);
-                float across = Vector3.Dot(center, normal);
-                minAlong = Mathf.Min(minAlong, along - alongRadius);
-                maxAlong = Mathf.Max(maxAlong, along + alongRadius);
-                minAcross = Mathf.Min(minAcross, across - acrossRadius);
-                maxAcross = Mathf.Max(maxAcross, across + acrossRadius);
-            }
-        }
-
-        private static void GetProjectedBounds(List<Vector3> points, Vector3 axis, Vector3 normal,
-            out float minAlong, out float maxAlong, out float minAcross, out float maxAcross)
-        {
-            minAlong = minAcross = float.MaxValue;
-            maxAlong = maxAcross = float.MinValue;
-            for (int i = 0; i < points.Count; i++)
-            {
-                float along = Vector3.Dot(points[i], axis);
-                float across = Vector3.Dot(points[i], normal);
-                minAlong = Mathf.Min(minAlong, along);
-                maxAlong = Mathf.Max(maxAlong, along);
-                minAcross = Mathf.Min(minAcross, across);
-                maxAcross = Mathf.Max(maxAcross, across);
-            }
-        }
-
-        private static Vector3 ZoneCenter(TileZone zone)
-        {
-            return new Vector3(zone.x * ZoneSize + ZoneSize * 0.5f, zone.y * ZoneSize + ZoneSize * 0.5f);
-        }
-
-        private static float EstimateTextAspect(string value, bool richText)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return 1.5f;
-            float width = 0f;
-            float maxWidth = 0f;
-            int lineCount = 1;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char character = value[i];
-                if (richText && character == '<')
-                {
-                    int tagEnd = value.IndexOf('>', i + 1);
-                    if (tagEnd >= 0) { i = tagEnd; continue; }
-                }
-                if (character == '\n')
-                {
-                    maxWidth = Mathf.Max(maxWidth, width);
-                    width = 0f;
-                    lineCount++;
-                    continue;
-                }
-                float glyphScale = richText && lineCount > 1 ? 0.55f : 1f;
-                if (char.IsWhiteSpace(character)) width += 0.35f * glyphScale;
-                else if (character >= '\u3400' && character <= '\u9fff') width += glyphScale;
-                else if (char.IsUpper(character)) width += 0.72f * glyphScale;
-                else width += 0.58f * glyphScale;
-            }
-            maxWidth = Mathf.Max(maxWidth, width);
-            return Mathf.Clamp(maxWidth * 1.08f / Mathf.Max(1f, lineCount * 0.92f), 1.4f, 24f);
-        }
     }
 
     private readonly struct ScreenLabelBounds
@@ -2082,33 +1677,6 @@ public static class TerritoryLabelRenderer
                 _center.x, _center.y, _half_width, _half_height, _radians,
                 other._center.x, other._center.y, other._half_width, other._half_height,
                 other._radians, CollisionSeparationPixels);
-        }
-    }
-
-    private struct TerritoryPlacement
-    {
-        public bool valid;
-        public Vector3 center;
-        public Vector3 axis;
-        public Vector3 normal;
-        public float half_width;
-        public float half_height;
-        public float curvature;
-
-        public static TerritoryPlacement Create(Vector3 center, Vector3 axis, float halfWidth, float halfHeight,
-            float curvature = 0f)
-        {
-            axis.Normalize();
-            return new TerritoryPlacement
-            {
-                valid = halfWidth > 0f && halfHeight > 0f,
-                center = center,
-                axis = axis,
-                normal = new Vector3(-axis.y, axis.x),
-                half_width = halfWidth,
-                half_height = halfHeight,
-                curvature = curvature
-            };
         }
     }
 
@@ -2170,72 +1738,6 @@ public static class TerritoryLabelRenderer
         {
             if (zone == null || !zoneIds.Add(zone.id)) continue;
             zones.Add(zone);
-        }
-    }
-
-    private static int CalculateZoneSignature(List<TileZone> zones)
-    {
-        unchecked
-        {
-            int sum = 0, xor = 0;
-            for (int i = 0; i < zones.Count; i++)
-            {
-                int value = zones[i].id * 397;
-                sum += value;
-                xor ^= value + (value << 11);
-            }
-            return (zones.Count * 486187739) ^ sum ^ xor;
-        }
-    }
-
-    // 国土中间的无主空地(没有任何城市的区块)不该把领土切成两块：连通判断允许跨过最多
-    // MaxNeutralBridgeZones 个无主区块把两侧桥接起来；第三方国家的区块一律不能跨。
-    private const int MaxNeutralBridgeZones = 2;
-
-    private static void FindLargestConnectedComponent(List<TileZone> zones, HashSet<int> zoneIds,
-        List<TileZone> walk, List<TileZone> largest, HashSet<int> visited, Queue<TileZone> queue)
-    {
-        largest.Clear();
-        visited.Clear();
-        queue.Clear();
-        var bridgeQueue = new Queue<(TileZone zone, int gap)>();
-        var bridgeBest = new Dictionary<int, int>();
-        for (int i = 0; i < zones.Count; i++)
-        {
-            TileZone start = zones[i];
-            if (!visited.Add(start.id)) continue;
-            walk.Clear();
-            bridgeQueue.Clear();
-            bridgeBest.Clear();
-            bridgeQueue.Enqueue((start, 0));
-            while (bridgeQueue.Count > 0)
-            {
-                (TileZone zone, int gap) = bridgeQueue.Dequeue();
-                bool friendly = zoneIds.Contains(zone.id);
-                if (friendly) walk.Add(zone);
-                TileZone[] neighbours = zone.neighbours;
-                if (neighbours == null) continue;
-                for (int n = 0; n < neighbours.Length; n++)
-                {
-                    TileZone neighbour = neighbours[n];
-                    if (neighbour == null) continue;
-                    if (zoneIds.Contains(neighbour.id))
-                    {
-                        if (visited.Add(neighbour.id)) bridgeQueue.Enqueue((neighbour, 0));
-                        continue;
-                    }
-                    // 只有无国籍空地可以当桥；别国领土(含中立部落的城)不能跨
-                    if (neighbour.city != null) continue;
-                    int nextGap = (friendly ? 0 : gap) + 1;
-                    if (nextGap > MaxNeutralBridgeZones) continue;
-                    if (bridgeBest.TryGetValue(neighbour.id, out int best) && best <= nextGap) continue;
-                    bridgeBest[neighbour.id] = nextGap;
-                    bridgeQueue.Enqueue((neighbour, nextGap));
-                }
-            }
-            if (walk.Count <= largest.Count) continue;
-            largest.Clear();
-            largest.AddRange(walk);
         }
     }
 

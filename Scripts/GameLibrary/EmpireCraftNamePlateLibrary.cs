@@ -1434,10 +1434,11 @@ public static class EmpireCraftNamePlateLibrary
             foreach (Alliance alliance in World.world.alliances)
             {
                 if (alliance == null || !alliance.isAlive()) continue;
-                List<City> cities = alliance.kingdoms_hashset
+                // 排版时才真去数城，平时只看有没有
+                IEnumerable<City> cities = alliance.kingdoms_hashset
                     .Where(member => IsRenderableKingdom(member) && !member.IsInEmpire())
-                    .SelectMany(member => member.cities).ToList();
-                if (cities.Count == 0) continue;
+                    .SelectMany(member => member.cities);
+                if (!cities.Any()) continue;
                 TerritoryLabelRenderer.SubmitCities(
                     $"political-alliance:{alliance.id}",
                     alliance.data?.name,

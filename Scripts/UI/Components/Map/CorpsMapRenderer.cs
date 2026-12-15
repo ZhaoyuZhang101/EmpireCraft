@@ -104,6 +104,10 @@ public static class CorpsMapRenderer
         public Image Frame, Plate, Piece, Strength, Org;
         public Text Label;
         public float LabelWidth;
+        // 上一帧摆的牌宽与两根条长(没变就不重摆)
+        public float Width = -1f, StrengthBar = -1f, OrgBar = -1f;
+        public bool OrgLow;
+        public Color PlateColor;
     }
 
     private sealed class Marker
@@ -215,6 +219,14 @@ public static class CorpsMapRenderer
     private const float FoldMoversFar = 0.3f, MixRealmsFar = 0.45f;
 
     // 镜头远近：0 近、1 远(按一块地块在屏幕上的像素宽，不随分辨率与界面缩放变)
+    // 镜头看得到的世界范围，四边各放宽 margin 个屏幕像素
+    private static Rect ViewRect(Camera camera, float margin)
+    {
+        Vector3 low = camera.ScreenToWorldPoint(new Vector3(-margin, -margin, 0f));
+        Vector3 high = camera.ScreenToWorldPoint(new Vector3(Screen.width + margin, Screen.height + margin, 0f));
+        return Rect.MinMaxRect(Mathf.Min(low.x, high.x), Mathf.Min(low.y, high.y), Mathf.Max(low.x, high.x), Mathf.Max(low.y, high.y));
+    }
+
     private static float FarFactor(Camera camera)
     {
         float pixels = Mathf.Abs(camera.WorldToScreenPoint(new Vector3(Config.CITY_ZONE_SIZE, 0f)).x -
@@ -577,18 +589,37 @@ public static class CorpsMapRenderer
     // 兵牌上的国色、字与两根条；字长时加宽，条随之拉长。返回牌宽
     private static float FillCounter(Counter counter, Kingdom kingdom, string label, float strength, float org)
     {
-        counter.Plate.color = KingdomColor(kingdom);
+        Color plate = KingdomColor(kingdom);
+        if (counter.PlateColor != plate) counter.Plate.color = counter.PlateColor = plate;
         if (counter.Label.text != label)
         {
             counter.Label.text = label;
             counter.LabelWidth = counter.Label.preferredWidth;
         }
         float width = Mathf.Max(CounterWidth, CounterExtra + counter.LabelWidth);
-        counter.Root.sizeDelta = new Vector2(width, CounterHeight);
-        float bar = width - CounterExtra;
-        Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 6f), new Vector2(BarLeft + bar * strength, 8f));
-        Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 3f), new Vector2(BarLeft + bar * org, 5f));
-        counter.Org.color = org < 0.3f ? OrgLowColor : OrgColor;
+        if (counter.Width != width)
+        {
+            counter.Width = width;
+            counter.Root.sizeDelta = new Vector2(width, CounterHeight);
+        }
+        // 条长取到半个像素
+        float bar = width - CounterExtra, strengthBar = Mathf.Round(bar * strength * 2f) * 0.5f, orgBar = Mathf.Round(bar * org * 2f) * 0.5f;
+        if (counter.StrengthBar != strengthBar)
+        {
+            counter.StrengthBar = strengthBar;
+            Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 6f), new Vector2(BarLeft + strengthBar, 8f));
+        }
+        if (counter.OrgBar != orgBar)
+        {
+            counter.OrgBar = orgBar;
+            Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(BarLeft, 3f), new Vector2(BarLeft + orgBar, 5f));
+        }
+        bool low = org < 0.3f;
+        if (counter.OrgLow != low || counter.Width < 0f)
+        {
+            counter.OrgLow = low;
+            counter.Org.color = low ? OrgLowColor : OrgColor;
+        }
         return width;
     }
 
@@ -776,6 +807,9 @@ public static class CorpsMapRenderer
         Groups.Clear();
         Movers.Clear();
         _nextCorpsGliders.Clear();
+        // 镜头外一大圈(远景折叠范围加兵牌的大小)以外的军不归组：折叠时本来就丢掉，几百支军时归组、并牌占了大半
+        Rect view = ViewRect(camera, 120f);
+        var groupTiming = FrameProfiler.Measure("军团牌子·归组");
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
         {
             try
@@ -786,6 +820,12 @@ public static class CorpsMapRenderer
                 // 有统领实体时跟在统领头顶
                 // 行军途中按进度画在两块地之间，进度逐帧插值，匀速往前走(见 CorpsSystem.DrawPosition)
                 Vector3 target = CounterTarget(corps, zone, out bool follows, out bool marching);
+                if (!view.Contains(target) && !Located(corps))
+                {
+                    // 进镜头时从实际位置画起，不从老地方滑过来
+                    _nextCorpsGliders[corps.id] = new Glider { At = target, Target = target };
+                    continue;
+                }
                 // 行军中已按节拍逐帧插值的，兵牌直接画在那里；别的(跟随统领、改派、调防换位)都经 Glide 平滑。
                 // 以前行军也靠滑：每拍滑到位后被当成"已到"并进所在地块那块兵牌，下一拍又弹出来，一顿一顿。
                 // 跟随统领以前也直接贴(follows 不滑)，统领一动军牌就抽搐，改为同样走 Glide(群友 2026-11-10)
@@ -845,6 +885,7 @@ public static class CorpsMapRenderer
             }
         }
         (_corpsGliders, _nextCorpsGliders) = (_nextCorpsGliders, _corpsGliders);
+        groupTiming.Dispose();
         // 折叠(先放兵力大的，挨着它的并进去)：镜头越远并得越宽，拉近后各自分开——
         // 近处只并同一国、在屏幕上互相压住的；拉远后范围放宽到约三块兵牌，行军途中的也并进去；
         // 再远，互不交战的各国并成一块(兵力最大那国的颜色)，敌对的始终分开；船上的(运兵船)不与岸上的并
@@ -852,6 +893,7 @@ public static class CorpsMapRenderer
         bool foldMovers = far >= FoldMoversFar, mixRealms = far >= MixRealmsFar;
         float foldX = CounterWidth * zoom * Mathf.Lerp(0.9f, 3f, far), foldY = CounterHeight * zoom * Mathf.Lerp(1.3f, 4.5f, far);
         RectTransform locatedRoot = null;
+        using (FrameProfiler.Measure("军团牌子·兵牌"))
         try
         {
             Folded.Clear();
@@ -965,6 +1007,7 @@ public static class CorpsMapRenderer
         }
 
         // 交战标记(画在交战地块下方，不压住兵牌)
+        using (FrameProfiler.Measure("军团牌子·交战"))
         try
         {
             foreach (FrontSystem.BattleView battle in FrontSystem.Battles.Values)
@@ -1000,6 +1043,7 @@ public static class CorpsMapRenderer
         }
 
         // 舰队兵牌(折叠规则同上)
+        using (FrameProfiler.Measure("军团牌子·舰队"))
         try
         {
             _nextFleetGliders.Clear();
