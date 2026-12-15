@@ -112,7 +112,7 @@ public static class StallWatch
         }
         text.Append($"；回收 {collections} 次，托管堆 {_heap / 1048576L}→{GC.GetTotalMemory(false) / 1048576L} MB");
         text.Append($"；{FramePhaseProbe.Describe()}");
-        text.Append($"；{(Config.paused ? "暂停中" : "运行中")}，窗口 {(ScrollWindow.isWindowActive() ? "开" : "关")}，前台 {(Application.isFocused ? "是" : "否")}");
+        text.Append($"；{(Config.paused ? "暂停中" : "运行中")}，窗口 {(ScrollWindow.isWindowActive() ? "开 " + ScrollWindow.getCurrentWindow()?.screen_id : "关")}，前台 {(Application.isFocused ? "是" : "否")}");
         if (EmpireCraft.Scripts.Data.BackgroundSave.Busy) text.Append("，正在后台存档");
         string line = text.ToString();
         LogService.LogInfo(line);

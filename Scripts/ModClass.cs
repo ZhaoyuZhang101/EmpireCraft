@@ -105,6 +105,7 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.HelperFunc.FrameStamp.MainThread = global::System.Environment.CurrentManagedThreadId;
         FrameProfiler.FrameTick();
 #if !EC_SERVER
+        EmpireCraft.Scripts.Diagnostics.FramePhaseProbe.MarkUpdate();
         // 一帧超过一秒时记一行停在哪(常开，见 StallWatch)
         EmpireCraft.Scripts.Diagnostics.StallWatch.FrameTick();
         // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头
@@ -198,7 +199,13 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
     }
 
     // 排在各模组的 Update、协程之后(见 StableFrameRate.Tick)
-    private void LateUpdate() => EmpireCraft.Scripts.GeneralSystems.StableFrameRate.Tick();
+    private void LateUpdate()
+    {
+#if !EC_SERVER
+        EmpireCraft.Scripts.Diagnostics.FramePhaseProbe.MarkLateUpdate();
+#endif
+        EmpireCraft.Scripts.GeneralSystems.StableFrameRate.Tick();
+    }
 
     private void OnDisable()
     {
