@@ -44,11 +44,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 军功派(用户 2026-10-20 选"常设军功派")：统兵的将领、武职官员按身份归入，也是常设的阶级派系。以前律令制的武官派改作
 //   兵家学说朋党，官员按学说归党后只剩一两人、势弱就被并掉，朝中再没有主用兵的一派，天下分裂、失地也没人奏请统一。
 //   现在武官派这类模板(攘夷)改作军功派；已改成兵家的旧武官派读档时改回军功派；兵家学说照旧可另立将门。
-public static class CliqueSystem
+public static partial class CliqueSystem
 {
     public const string EunuchTrait = "eunuch";
     private const float FoundShare = 0.15f, SwitchChance = 0.35f, MergeRatio = 8f, MergeChance = 0.3f, MergeDistance = 70f,
-        SplitRatio = 40f, SplitChance = 0.1f, EunuchRiseChance = 0.2f, EunuchPurgeChance = 0.3f;
+        SplitRatio = 30f, SplitChance = 0.25f, EunuchRiseChance = 0.2f, EunuchPurgeChance = 0.3f;
     private const int FoundMinMembers = 3, MinOfficials = 4, MinCliques = 2, FoundRecruits = 6,
         MaxSwitchesPerYear = 8, MaxEnrollPerYear = 400, MinYearsBeforeMerge = 3, FoundRatio = 10, SplitMinGroup = 3, SplitMinMembers = 6,
         EunuchFoundRatio = 8;
@@ -126,7 +126,20 @@ public static class CliqueSystem
 
     // 派系里按什么归属：身份立场优先，否则按信的学说
     private static PartyIdeology Stance(Empire empire, PersonView person) =>
-        IdentityStance(empire, person) ?? (IsHuaxia(empire) ? FactionPeople.Ideology(person) : CourtSchool(empire, person));
+        IdentityStance(empire, person) ?? (IsHuaxia(empire) ? HuaxiaSchool(empire, person) : CourtSchool(empire, person));
+
+    // 华夏官员信的学说：以前纯净地图下没有实体的官员按所在城的学说人口抽，城里没有古代学说就落到近代的保守主义，
+    // 朝中人人"保守"、凑不出任何学说朋党(用户 2026-12-15 "朝堂一直都是这几个")。近代以前抽到近代理念的，
+    // 改按性情与职守抽一家古代学说(同华夏以外的朝中学说，见 CliqueRules.CourtSchool)，记下以后不再变
+    private static PartyIdeology HuaxiaSchool(Empire empire, PersonView person)
+    {
+        PartyIdeology own = FactionPeople.Ideology(person);
+        if (IdeologyFamilies.IsAncient(own) || ModernWording.Applies(empire)) return own;
+        bool military = person.GetOffice()?.peerageType == PeerageType.Military || CorpsSystem.IsGeneral(person);
+        PartyIdeology school = CliqueRules.CourtSchool(SetOf(empire), person.Id, person.HasTrait, military) ?? PartyIdeology.Confucianism;
+        FactionPeople.SetIdeology(person, school);
+        return school;
+    }
 
     // 华夏以外的官员在朝中站哪一家(民间只有近代理念，见 CliqueRules.CourtSchool)：本文化还没有文字的照旧信泛灵论
     private static PartyIdeology CourtSchool(Empire empire, PersonView person)
@@ -219,6 +232,8 @@ public static class CliqueSystem
             MandateCourt(empire, regime, officials);
             DrainDormant(empire, regime);
             TrySplit(empire, regime);
+            TryLeaderName(empire, regime);
+            EraNames(empire, regime);
         }
         catch (Exception exception)
         {
@@ -635,9 +650,9 @@ public static class CliqueSystem
 
     private static void TrySplit(Empire empire, Regime regime)
     {
-        List<FixedFaction> cliques = Schools(regime);
-        if (cliques.Count >= MaxSchoolCliques || Random.value > SplitChance) return;
-        FixedFaction big = cliques.Where(clique => Ratio(empire, clique) >= SplitRatio && clique.Count >= SplitMinMembers)
+        if (Schools(regime).Count >= MaxSchoolCliques || Random.value > SplitChance) return;
+        // 学说朋党、常设的身份派都算(世族、帝党坐大了也会裂出一乡的朋党；以前只看学说朋党，身份派占到八成也不分)
+        FixedFaction big = Cliques(regime).Where(clique => Ratio(empire, clique) >= SplitRatio && clique.Count >= SplitMinMembers)
             .OrderByDescending(clique => Ratio(empire, clique)).FirstOrDefault();
         if (big == null) return;
         PersonView boss = big.GetLeaderPerson();
@@ -652,7 +667,12 @@ public static class CliqueSystem
         string name = string.Format(LM.Get(CultureDoctrines.Key("clique_name_party", CultureOf(empire))), faction.Key);
         if (regime.GetPlayerFactions().Any(other => other?.Name == name)) name = null;
         int share = Mathf.Max(3, Mathf.RoundToInt(Ratio(empire, big) * faction.Count() / (float)Mathf.Max(1, big.Count) * 0.8f));
-        FixedFaction split = Create(empire, regime, big.Ideology, rebel, 0, name);
+        // 从身份派裂出的按这一乡人多数信的学说立派(身份派常设，不另立第二个同身份的派)
+        PartyIdeology ideology = IsClassClique(big)
+            ? faction.GroupBy(person => IsHuaxia(empire) ? HuaxiaSchool(empire, person) : CourtSchool(empire, person))
+                .OrderByDescending(group => group.Count()).First().Key
+            : big.Ideology;
+        FixedFaction split = Create(empire, regime, ideology, rebel, 0, name);
         foreach (PersonView member in faction.Where(person => person.Id != rebel.Id).ToList()) FactionPeople.Join(member, split);
         Dictionary<FixedFaction, int> ratios = empire.CoreKingdom.GetOrCreate().FactionRatio;
         if (ratios != null && ratios.TryGetValue(big, out int bigRatio))

@@ -3,7 +3,20 @@
   // huaxia 华夏、roma 西方、arabic 阿拉伯、youmu 游牧、japan 日本、india 印度、aztec 原始封建、ojibwe 林地部族、aosong 澳宋。
   // 名字(学说名、派系称号)不在这里，在语言文件 party_ideology_<理念>_<谱系>、clique_label_<理念>_<谱系>、clique_name_party_<谱系>。
   "sets": {
-    "huaxia": {},
+    "huaxia": {
+      // 随时代换的叫法(科技时代档次：3 青铜、4 铁器、5 中古、6 火药；没列的档次按最近的低一档)。
+      // 每档可写几种，同一朝代固定挑一种(换了朝代可能换一种)；名字在语言文件 clique_era_<后缀>。
+      // 只改还叫默认名的派系：手改过名字、以首领之姓称"某党"、以籍贯称"某党"的不动
+      "era_labels": {
+        "ImperialPower": { "3": ["gongshi"], "4": ["didang", "zhongchao"], "5": ["didang", "jinchen"], "6": ["didang", "tianzi_jinchen"] },
+        "RoyalKin": { "3": ["gongzu"], "4": ["zhuwang", "zongshi"], "5": ["zongshi", "zhuwang"], "6": ["zongshi", "zongfan"] },
+        "GreatClans": { "3": ["qingzu", "shiqing"], "4": ["haoqiang", "menfa"], "5": ["shizu", "shizu2"], "6": ["jinshen", "shishen"] },
+        "ConsortKin": { "3": ["waiqi"], "4": ["waiqi", "houdang"], "5": ["houdang", "waiqi"], "6": ["houdang", "waiqi"] },
+        "Eunuchs": { "3": ["siren"], "4": ["huanguan", "zhongguan"], "5": ["huanguan", "beisi"], "6": ["yandang", "neiguan"] },
+        "MilitaryMerit": { "3": ["jiangmen", "jungong"], "4": ["jiangmen", "wuguan"], "5": ["wuxun", "wuguan"], "6": ["xungui", "wuxun"] },
+        "Confucianism": { "3": ["ruzhe"], "4": ["jingxue", "qingyi"], "5": ["qingliu", "wenguan"], "6": ["qingliu", "wenguan"] }
+      }
+    },
     "roma": {
       // 政体模板派系改作朋党时按什么理念(没列的按华夏：绥靖→儒、攘夷→军功、尊王→皇权、诸侯/自治/血脉→门阀、中央→法、神权→阴阳……)
       "template_ideology": { "中央": "ImperialPower", "自治": "GreatClans", "神权": "YinYang" },

@@ -14,6 +14,8 @@ public sealed class CliqueSetRules
     public Dictionary<string, string> template_ideology = new();
     public Dictionary<string, string> faction_types = new();
     public List<string> permanent = new();
+    // 随时代换的叫法(见 CliqueSystem.EraNames)：理念 → 时代档次 → 几种叫法(语言键 clique_era_<后缀>，按朝代挑一个)
+    public Dictionary<string, Dictionary<string, List<string>>> era_labels = new();
 }
 
 public sealed class CourtSchoolRules
@@ -66,6 +68,10 @@ public static class CliqueRules
     public static FactionType FactionTypeOf(string set, PartyIdeology ideology) =>
         Set(set)?.faction_types != null && Set(set).faction_types.TryGetValue(ideology.ToString(), out string name) &&
         Enum.TryParse(name, out FactionType type) ? type : PartySystem.FactionTypeOf(ideology);
+
+    // 这一理念各时代的叫法(时代档次 → 语言键后缀)；没配的为空
+    public static Dictionary<string, List<string>> EraLabels(string set, PartyIdeology ideology) =>
+        Set(set)?.era_labels != null && Set(set).era_labels.TryGetValue(ideology.ToString(), out var byEra) ? byEra : null;
 
     public static bool Permanent(string set, PartyIdeology ideology) =>
         Set(set)?.permanent?.Contains(ideology.ToString()) == true;
