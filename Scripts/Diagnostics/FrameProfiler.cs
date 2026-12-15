@@ -315,7 +315,18 @@ public static class FrameProfiler
         return $"[EmpireCraft][帧率] 均帧 {avgMs:0.0} ms ({fps:0} fps)，最差 {_frameWorst * 1000f:0} ms，" +
                $">33ms 帧 {_slowFrames}/{_frames} ({100d * _slowFrames / _frames:0.0}%)，尖峰(≥50ms) {_spikes} 个(当帧有回收 {_gcSpikes} 个)，" +
                $"GC 0代+{gc0} 1代+{gc1} 2代+{gc2}，托管堆 {heapNow / (1024d * 1024d):0} MB({(heapDelta >= 0 ? "+" : "")}{heapDelta:0.0} MB)" +
-               UnityHeapText();
+               UnityHeapText() + ZoomText();
+    }
+
+    // 镜头远近：不少图层按远近省工，看耗时要知道当时拉到多远
+    private static string ZoomText()
+    {
+#if EC_SERVER
+        return "";
+#else
+        float pixels = EmpireCraft.Scripts.UI.Components.MapZoomTier.Current;
+        return pixels > 0f ? $"，镜头一格 {pixels:0.0} 像素" : "";
+#endif
     }
 
     // Unity 那边看到的 Mono 堆(已用 / 已向系统要的)与引擎总分配；拿不到(返回 0)就不写

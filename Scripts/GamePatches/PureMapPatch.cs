@@ -256,14 +256,19 @@ public partial class PureMapPatch : GamePatch
     // (用户 2026-12-15 查地图图层：五百座城十秒一轮，每帧重建约三座城、城市平面图层跟着整城重画，合计约三毫秒，
     // 镜头外和拉远时的城画出来看不出差别)
     private const float UrbanCycleSeconds = 10f, FarCycleSeconds = 60f;
-    // 一块地在屏幕上至少几像素才算看得清街巷
-    private const float CloseZonePixels = 8f;
+    // 村镇是重算平面图时在城郊生出来的：世界开得快时按世界时间也至少一年重建一回(同不画图时)，镜头在哪不影响各城扩张
+    private const int FarCycleMonths = 12;
 
     private static bool CloseView()
     {
+#if EC_SERVER
+        return false; // 独立核心不画图
+#else
         Camera camera = World.world?.camera;
         if (camera == null) return true;
-        return Screen.height * Config.CITY_ZONE_SIZE / (2f * Mathf.Max(1f, camera.orthographicSize)) >= CloseZonePixels;
+        // 同精细层(见 MapZoomTier)：街巷快冒出来了才算近。原先按一块地八像素算，1440 高的屏幕看全图都有十来像素，省不下来
+        return UI.Components.MapZoomTier.PixelsPerTile(camera) >= UI.Components.MapZoomTier.Near * 0.8f;
+#endif
     }
     private const int MaxPlanRebuilds = 4;
     private const double PlanRebuildBudgetMs = 2d;
@@ -341,6 +346,7 @@ public partial class PureMapPatch : GamePatch
             // 镜头外、或拉远了看不清街巷的城，平面图 FarCycleSeconds 才重建一回(轮到了也跳过，不占预算)；
             // 换格局等当场要重画的照旧当场丢掉重算(见 Redraw)
             if (!headless && CachedPlan(city) is { } old && now - old.at < FarCycleSeconds && now >= old.at &&
+                World.world.getCurWorldTime() >= old.worldAt && Date.getMonthsSince(old.worldAt) < FarCycleMonths &&
                 !(close && city.getTile()?.zone?.visible == true)) continue;
             CityPlan plan;
             using (FrameProfiler.Measure("城乡·平面图重建")) plan = RebuildPlan(city);
@@ -611,6 +617,7 @@ public partial class PureMapPatch : GamePatch
     private sealed class CityPlan
     {
         public float at;
+        public double worldAt;
         public City city;
         public readonly Dictionary<int, Slot[]> zones = new();
         // 建成的地块(有建筑的，连同城心)、都城地标所占的地块
@@ -836,7 +843,7 @@ public partial class PureMapPatch : GamePatch
         if (Plans.TryGetValue(city.data.id, out CityPlan cached) && ReferenceEquals(cached.city, city)) return cached;
         float now = Time.unscaledTime;
         // 先记下所属的城：建图途中又查到本城时直接拿这一份，不会从头再建
-        var plan = new CityPlan { at = now, city = city };
+        var plan = new CityPlan { at = now, worldAt = World.world.getCurWorldTime(), city = city };
         if (Plans.Count > 4000) Plans.Clear();
         Plans[city.data.id] = plan;
         string culture = TechnologySystem.GetCultureOf(city) ?? "";
