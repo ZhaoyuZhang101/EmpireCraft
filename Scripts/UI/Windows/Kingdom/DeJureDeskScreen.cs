@@ -56,6 +56,9 @@ public static class DeJureDeskScreen
     private static string _headKey, _leftKey, _rightKey;
     private static int _viewVersion = -1;
     private static List<(KingdomTitle title, TitleAffinitySystem.Parts parts)> _links = new();
+    // 亲疏各行的次序：选中一块时亲的在前，之后改了亲疏也不挪位置，免得接着点点到别的行；换选别的块才重排
+    private static readonly List<long> _linkOrder = new();
+    private static KingdomTitle _linkOwner;
 
     // 涂抹：按下的位置、正拖着要划过来的各块
     private static bool _pressed, _stroking;
@@ -97,6 +100,7 @@ public static class DeJureDeskScreen
         _view = null;
         _world = null;
         _selected = null;
+        _linkOwner = null;
         _links = new List<(KingdomTitle title, TitleAffinitySystem.Parts parts)>();
         _message = null;
         _filter = "";
@@ -263,7 +267,9 @@ public static class DeJureDeskScreen
         if (_selected is KingdomTitle title)
         {
             TitleAffinitySystem.Fresh();
-            links = TitleAffinitySystem.Neighbours(title);
+            if (title != _linkOwner) _linkOrder.Clear();
+            _linkOwner = title;
+            links = KingdomTitleWindow.Keep(TitleAffinitySystem.Neighbours(title), _linkOrder, link => link.title.id);
         }
         if (!Same(links, _links)) _repaint = true;
         _links = links;
@@ -423,6 +429,7 @@ public static class DeJureDeskScreen
     private static void Select(object group)
     {
         _selected = group;
+        _linkOwner = null;
         _palette = false;
         Pane.ForgetScroll("dejure_desk_links");
         Pane.ForgetScroll("dejure_desk_units");

@@ -35,7 +35,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private long _shareCity = -1L;
 
         // 次序里没有的按现在的先后添在后面，再照记着的次序排
-        private static List<T> Keep<T, TKey>(List<T> items, List<TKey> order, Func<T, TKey> key)
+        internal static List<T> Keep<T, TKey>(List<T> items, List<TKey> order, Func<T, TKey> key)
         {
             foreach (T item in items)
                 if (!order.Contains(key(item))) order.Add(key(item));
