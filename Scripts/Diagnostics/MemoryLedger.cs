@@ -15,11 +15,15 @@ namespace EmpireCraft.Scripts.Diagnostics;
 // 托管堆账(12-02 明清鼎革：一进剧本托管堆从 0.7 GB 涨到 3.3 GB，玩二十分钟到 4.1 GB)：
 // 开着性能诊断时，进图两分钟后记一次、之后每十分钟一次，把模组各静态字段挂着的数据粗估大小(数组按元素、集合按条目、
 // 模组自己的类按字段往下走，原版与 Unity 的对象只算一个引用不往下走)，列前三十名与上次相比涨了多少；
-// 另列原版各管理器的对象数。估的是量级，用来找哪张表在无限涨，不是精确字节数
+// 另列原版各管理器的对象数。估的是量级，用来找哪张表在无限涨，不是精确字节数。
+// 走一遍要一两秒(几十万个对象)，诊断日志里每十分钟一次一两秒的长停顿就是它(12-15 日志)：现在到点了先看托管堆，
+// 比上次走的时候涨了 GrowthBytes 以上才走(头一次照旧走，留个底)；走完把用时记进性能日志，长停顿对得上号
 internal static class MemoryLedger
 {
     private const float FirstDelaySeconds = 120f;
     private const float IntervalSeconds = 600f;
+    private const long GrowthBytes = 512L * 1024 * 1024;
+    private static long _lastHeap = -1L;
     private const int SampleLimit = 2048;     // 一个集合超过这么多条只走前这么多条，按平均推全体
     private const int MaxDepth = 8;
     private const int TopCount = 30;
@@ -44,6 +48,9 @@ internal static class MemoryLedger
         }
         if (now < _nextAt) return;
         _nextAt = now + IntervalSeconds;
+        long heap = GC.GetTotalMemory(false);
+        if (_lastHeap >= 0L && heap - _lastHeap < GrowthBytes) return;
+        _lastHeap = heap;
         try { Run(); }
         catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][托管堆账] 出错: {exception.Message}"); }
     }
@@ -100,6 +107,7 @@ internal static class MemoryLedger
         LastBytes.Clear();
         foreach (var pair in current) LastBytes[pair.Key] = pair.Value;
         LogService.LogInfo(text.ToString());
+        PerformanceTraceFile.Record($"[EmpireCraft][托管堆账] 走了 {walker.Nodes} 个对象、用时 {watch.ElapsedMilliseconds} ms(这一帧会停顿)，托管堆 {Mb(GC.GetTotalMemory(false))}");
 
         var vanilla = new StringBuilder("[EmpireCraft][托管堆账] 原版对象数：");
         try
