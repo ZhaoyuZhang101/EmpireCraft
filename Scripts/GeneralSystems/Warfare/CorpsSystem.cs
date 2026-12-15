@@ -377,7 +377,13 @@ public static partial class CorpsSystem
                         break;
                     }
                     // 这国的战线段后台还没算好：不等，这一帧先到这里(见 FrontSystem.SectorsReady)
-                    if (!FrontSystem.SectorsReady(MonthQueue.Peek(), MonthQueue)) return;
+                    // 备战线段出错就不等了，照常往下分派：以前异常直接抛出去，这国一直排在队头，每帧撞一次，
+                    // 战线、征召连同排在后面的人口、年结全停住(日志 12-16 徐州月中亡国后连报六百多次)
+                    try
+                    {
+                        if (!FrontSystem.SectorsReady(MonthQueue.Peek(), MonthQueue)) return;
+                    }
+                    catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][军团] 备战线段失败: {exception}"); }
                     Kingdom assigned = MonthQueue.Dequeue();
                     // 这一轮没结的太平国：军都在驻地待命，驻地照上回的，不重排
                     if (assigned?.data != null && Rested.Contains(assigned.id) && !FrontSystem.AtWar(assigned) && Calm(assigned)) break;

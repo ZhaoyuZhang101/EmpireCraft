@@ -378,10 +378,11 @@ public static partial class FrontSystem
             {
                 if (war?.data == null || war.hasEnded()) continue;
                 stamp = stamp * 31 + war.id;
-                foreach (Kingdom side in war.getAttackers()) if (side != null) stamp += side.id * 7919;
-                foreach (Kingdom side in war.getDefenders()) if (side != null) stamp += side.id * 104729;
+                foreach (Kingdom side in war.getAttackers()) if (side?.data != null) stamp += side.id * 7919;
+                foreach (Kingdom side in war.getDefenders()) if (side?.data != null) stamp += side.id * 104729;
             }
-            foreach (Kingdom kingdom in _atWar) stamp = stamp * 31 + (Realm(kingdom)?.id ?? -1L);
+            // 名单是月初列的，月中亡了的国已没有数据，读编号会报错；记 -1，照样算作外交变了
+            foreach (Kingdom kingdom in _atWar) stamp = stamp * 31 + (kingdom?.data == null || kingdom.isRekt() ? -1L : Realm(kingdom).id);
             return stamp;
         }
     }
@@ -598,7 +599,8 @@ public static partial class FrontSystem
     private static byte RelationOf(Kingdom side, Kingdom realm, bool sideGone, int i, bool shortcut)
     {
         Kingdom other = Slots[i];
-        Kingdom otherRealm = SlotRealm[i];
+        // 取快照之后帝国核心亡了的，只看本国
+        Kingdom otherRealm = SlotRealm[i]?.data == null ? other : SlotRealm[i];
         bool warring = !shortcut || i >= _slotWarring.Length || _slotWarring[i];
         byte relation = 0;
         // 同 Hostile、Friendly(各国的帝国核心先取好)
