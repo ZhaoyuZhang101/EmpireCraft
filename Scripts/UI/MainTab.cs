@@ -164,6 +164,9 @@ internal static class MainTab
         RegistryWindow.CreateAndInit(nameof(RegistryWindow), new Vector2(590f, 380f));
         // 徽记窗口：原版七个"自定义"窗口并成一个(见 EmblemRedirectPatch)
         EmblemWindow.CreateAndInit(nameof(EmblemWindow), new Vector2(590f, 380f));
+        LawsWindow.CreateAndInit(nameof(LawsWindow), new Vector2(590f, 380f));
+        WorldAffairsWindow.CreateAndInit(nameof(WorldAffairsWindow), new Vector2(590f, 380f));
+        CollectionWindow.CreateAndInit(nameof(CollectionWindow), new Vector2(590f, 380f));
         // 宗教窗口(点宗教图层、原版宗教链接时打开，见 ReligionWindowRedirectPatch)与天下宗教名册
         ReligionInfoWindow.CreateAndInit(nameof(ReligionInfoWindow), new Vector2(590f, 380f));
         WorldReligionsWindow.CreateAndInit(nameof(WorldReligionsWindow), new Vector2(590f, 380f));
@@ -233,6 +236,9 @@ internal static class MainTab
             [nameof(PlotInfoWindow)] = "iconPlot",
             [nameof(RegistryWindow)] = "iconKingdomList",
             [nameof(EmblemWindow)] = "iconClan",
+            [nameof(LawsWindow)] = "iconWorldLaws",
+            [nameof(WorldAffairsWindow)] = "iconWorldInfo",
+            [nameof(CollectionWindow)] = "iconFavoritesList",
             [nameof(WorldReligionsWindow)] = "iconReligion",
             [nameof(WarInfoWindow)] = "iconWar",
             [nameof(WildernessWindow)] = "iconLand",
