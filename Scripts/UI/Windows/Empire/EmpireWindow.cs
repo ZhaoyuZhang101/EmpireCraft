@@ -175,6 +175,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             facts.Add(RealmNamingSystem.NameSourceLine(_empire));
             facts.Add(RealmNamingSystem.JingLine(_empire));
             facts.Add(RealmNamingSystem.ZhiliLine(_empire));
+            // 兼领的称号、待复认的、得号进度(见 CoTitleSystem)
+            facts.Add(CoTitleSystem.StandingLines(_empire));
             if (!republic && !transmigrant)
                 // 名单里只有离位的，在位的另加一位(用户 2026-12-13：新朝头一位皇帝在位，显示"历经 0 帝")
                 facts.Add("format_past_emperor".LocalFormat((_empire.data?.history_emperrors?.Count ?? 0) + (_empire.HasEmperorPerson() ? 1 : 0)));

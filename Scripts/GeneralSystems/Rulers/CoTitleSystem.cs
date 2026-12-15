@@ -28,7 +28,8 @@ public sealed class CoTitleHold
 //     一条一个称号，第一条是定居帝国的君主受草原诸部共上的尊号；
 //   · 得号：够得着的那一圈政权里，臣服的(帝国成员、朝贡、封建附庸)够数、过半，又没有别的共主(那一圈里自立的帝国)，
 //     本朝正统够，诸部共上尊号；
-//   · 效果(号在、且已获认时)：那一圈的朝贡国、羁縻州离心减半有余；那一圈的劫掠联盟不以它为目标；打仗时臣服诸部从征；
+//   · 效果(号在、且已获认时)：那一圈的朝贡国、羁縻州离心减半有余；那一圈的劫掠联盟不以它为目标；打仗时臣服诸部从征、
+//     新成的军里有一份是征来的骑兵(见 CorpsArmSystem.Pick)；
 //     那一圈文化的地不算异族之地(见 ForeignLandSystem)；
 //   · 换代：君主一换，称号待认——新君正统够、臣服的还够数，下一年诸部复上尊号；满期不获认，称号失去、诸部离心；
 //     臣服的散得只剩少数也失去；
@@ -39,7 +40,14 @@ public static class CoTitleSystem
     private const string Tag = "[EmpireCraft][兼领]";
     private static double _lastScan = -1d;
 
-    public static void ResetWorldState() => _lastScan = -1d;
+    // 上回年度扫描量出的臣服数(界面上列进度用)：(帝国, 称号) → 臣服几家、够得着的共几家、有没有别的共主
+    private static readonly Dictionary<(long, string), (int subjects, int total, bool rival)> Tallies = new();
+
+    public static void ResetWorldState()
+    {
+        _lastScan = -1d;
+        Tallies.Clear();
+    }
 
     #region 查询
 
@@ -50,6 +58,13 @@ public static class CoTitleSystem
 
     private static bool InSphere(Kingdom kingdom, CoTitleRule rule) =>
         Alive(kingdom) && CultureService.GetRealmCulture(kingdom).HasPoliticalTrait(rule.sphere_trait);
+
+    private static bool SeatInSphere(Kingdom kingdom, CoTitleRule rule) =>
+        kingdom.capital?.data != null && CultureService.GetMainCulture(kingdom.capital, initialize: false).HasPoliticalTrait(rule.sphere_trait);
+
+    // 这个从属国算不算那一圈的：本国文化是，或是帝国成员而治所的风俗是
+    private static bool SubjectInSphere(Kingdom subject, Empire empire, CoTitleRule rule) =>
+        InSphere(subject, rule) || (Alive(subject) && subject.GetEmpire() == empire && SeatInSphere(subject, rule));
 
     // 帝国已获认的称号
     private static IEnumerable<CoTitleRule> Held(Empire empire)
@@ -105,12 +120,35 @@ public static class CoTitleSystem
         return Join(ids);
     }
 
+    // 帝国窗口上的几行：兼领着的、待新君复认的、还没得号但已有臣服的(进度照上回年度扫描)
+    public static string StandingLines(Empire empire)
+    {
+        if (empire?.data == null) return "";
+        var lines = new List<string>();
+        foreach (CoTitleRule rule in CoTitleRules.Titles)
+        {
+            CoTitleHold hold = empire.data.co_titles?.FirstOrDefault(item => item != null && item.id == rule.id);
+            string title = Name(rule.id);
+            if (hold != null && hold.confirmed)
+            {
+                lines.Add(LM.Get("co_title_label") + title);
+                continue;
+            }
+            if (!Tallies.TryGetValue((empire.data.id, rule.id), out var tally) || (hold == null && tally.subjects == 0)) continue;
+            string line = string.Format(LM.Get(hold != null ? "co_title_awaiting" : "co_title_progress"), title, Sphere(rule),
+                tally.subjects, tally.total);
+            if (hold == null && rule.no_rival_paramount && tally.rival) line += LM.Get("co_title_progress_rival");
+            lines.Add(line);
+        }
+        return string.Join("\n", lines);
+    }
+
     // 离心乘几(朝贡退出倾向、羁縻叛去机会)：宗主兼领着这一圈的共主之号
     public static float LeaveFactor(Kingdom subject, Empire empire)
     {
         float factor = 1f;
         foreach (CoTitleRule rule in Held(empire))
-            if (InSphere(subject, rule)) factor = Math.Min(factor, Math.Max(0f, rule.leave_factor));
+            if (SubjectInSphere(subject, empire, rule)) factor = Math.Min(factor, Math.Max(0f, rule.leave_factor));
         return factor;
     }
 
@@ -121,6 +159,15 @@ public static class CoTitleSystem
         foreach (CoTitleRule rule in Held(empire))
             if (rule.raid_immunity && InSphere(leader, rule)) return true;
         return false;
+    }
+
+    // 这国新成的军里几成是征来的骑兵：它所在帝国的君主兼领着带征调的称号
+    public static float CavalryLevy(Kingdom kingdom)
+    {
+        float share = 0f;
+        foreach (CoTitleRule rule in Held(kingdom?.GetEmpire()))
+            if (rule.levy) share = Math.Max(share, rule.levy_cavalry);
+        return Math.Min(1f, share);
     }
 
     // 这种文化的地对这个帝国不算异族之地
@@ -163,6 +210,7 @@ public static class CoTitleSystem
         string culture = InstitutionSystem.GetCustomsCulture(empire);
         if (!CultureService.IsValidCulture(culture)) return false;
         if (!string.IsNullOrEmpty(rule.holder_trait) && !culture.HasPoliticalTrait(rule.holder_trait)) return false;
+        if (rule.holder_kin is { Count: > 0 } && !rule.holder_kin.Any(kin => CultureService.SameKin(culture, kin))) return false;
         return string.IsNullOrEmpty(rule.holder_not_trait) || !culture.HasPoliticalTrait(rule.holder_not_trait);
     }
 
@@ -174,16 +222,18 @@ public static class CoTitleSystem
         Kingdom core = empire.CoreKingdom;
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
-            if (kingdom == core || !InSphere(kingdom, rule) ||
+            if (kingdom == core || !Alive(kingdom) ||
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) continue;
             Empire theirs = kingdom.GetEmpire();
+            // 帝国自己的成员：本国文化随了朝廷的都护府、羁縻州，看治所的风俗
             if (theirs == empire)
             {
+                if (!InSphere(kingdom, rule) && !SeatInSphere(kingdom, rule)) continue;
                 subjects.Add(kingdom);
                 total++;
                 continue;
             }
-            if (theirs != null && theirs.CoreKingdom != kingdom) continue;
+            if (!InSphere(kingdom, rule) || (theirs != null && theirs.CoreKingdom != kingdom)) continue;
             if (kingdom.GetTakenAllianceEmpire() == empire || FeudalVassalService.GetOverlord(kingdom) == core)
             {
                 subjects.Add(kingdom);
@@ -208,11 +258,13 @@ public static class CoTitleSystem
             CoTitleHold hold = data.co_titles.FirstOrDefault(item => item.id == rule.id);
             if (!Eligible(empire, rule))
             {
+                Tallies.Remove((data.id, rule.id));
                 if (hold != null) Lapse(empire, rule, hold, null);
                 continue;
             }
             subjects.Clear();
             Tally(empire, rule, subjects, out int total, out bool rival);
+            Tallies[(data.id, rule.id)] = (subjects.Count, total, rival);
             float share = total > 0 ? subjects.Count / (float)total : 0f;
             if (hold == null)
             {

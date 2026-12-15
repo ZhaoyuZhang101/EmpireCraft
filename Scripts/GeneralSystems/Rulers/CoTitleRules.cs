@@ -17,6 +17,8 @@ public sealed class CoTitleRule
     // 谁能兼领：帝国的风俗文化要有/不能有的政治特性(空 = 不限)
     public string holder_trait = "";
     public string holder_not_trait = "";
+    // 只有这些文化一族的帝国能兼领(空 = 不限)：称号的叫法是照这一族的说法起的
+    public List<string> holder_kin = new();
     // 被兼领的那一圈：本国文化带这个政治特性的政权
     public string sphere_trait = "";
     // 共上尊号：够得着的那一圈政权里臣服的至少几家、占几成；要不要没有别的共主(那一圈里自立的帝国)；正统门槛
@@ -30,6 +32,8 @@ public sealed class CoTitleRule
     public float leave_factor = 0.4f;
     public bool raid_immunity = true;
     public bool levy = true;
+    // 号在时新成的军里几成是从臣服诸部征来的骑兵(0 = 不征)
+    public float levy_cavalry = 0.25f;
     public bool foreign_exempt = true;
     // 换代：新君正统到这个数、臣服的还够数就重新获认；满几年没获认就失去，臣服诸部的退出倾向各加多少
     public int confirm_legitimacy = 60;
@@ -86,7 +90,7 @@ public static class CoTitleRules
             new()
             {
                 id = "heavenly_khagan", name_key = "co_title_heavenly_khagan", sphere_key = "co_title_sphere_steppe",
-                holder_not_trait = "nomad", sphere_trait = "nomad"
+                holder_not_trait = "nomad", holder_kin = new List<string> { "Huaxia" }, sphere_trait = "nomad"
             }
         }
     };

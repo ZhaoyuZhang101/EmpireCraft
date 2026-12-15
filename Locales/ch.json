@@ -18863,5 +18863,8 @@
   "co_title_reconfirmed": "{0}諸部復尊{1}{2}為{3}",
   "co_title_lapsed": "{0}諸部不復尊{1}之主為{2}",
   "co_title_levy": "{0}應{1}徵調，出騎從征",
-  "personal_history_co_title": "受{0}諸部尊為{1}"
+  "personal_history_co_title": "受{0}諸部尊為{1}",
+  "co_title_awaiting": "{0}待復認：{1}諸部臣服 {2}/{3}",
+  "co_title_progress": "{0}：{1}諸部臣服 {2}/{3}",
+  "co_title_progress_rival": "，尚有別的共主"
 }

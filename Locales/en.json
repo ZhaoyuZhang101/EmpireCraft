@@ -18089,5 +18089,8 @@
   "co_title_reconfirmed": "The {0} tribes again honor {2} of {1} as {3}",
   "co_title_lapsed": "The {0} tribes no longer honor the ruler of {1} as {2}",
   "co_title_levy": "{0} answers the levy of {1} and rides to war",
-  "personal_history_co_title": "Honored by the {0} tribes as {1}"
+  "personal_history_co_title": "Honored by the {0} tribes as {1}",
+  "co_title_awaiting": "{0} awaits renewal: {2}/{3} of the {1} tribes submit",
+  "co_title_progress": "{0}: {2}/{3} of the {1} tribes submit",
+  "co_title_progress_rival": ", but another paramount ruler remains"
 }

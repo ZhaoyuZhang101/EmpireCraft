@@ -99,6 +99,10 @@ public static class CorpsArmSystem
     {
         var (_, mix, total) = Mix(Culture(corps));
         ulong hash = (ulong)corps.id * 11400714819323198485UL;
+        // 君主兼领着草原这类共主之号(见 CoTitleSystem)：新成的军里有一份是从臣服诸部征来的骑兵；已经摩托化的不征
+        float levy = CoTitleSystem.CavalryLevy(World.world?.kingdoms?.get(corps.kingdom_id));
+        if (levy > 0f && !mix.Any(entry => entry.Item1 == Arm.Mechanized) && (hash >> 11) % 1000UL < (ulong)(levy * 1000f))
+            return Arm.Cavalry;
         int roll = (int)((hash >> 33) % (ulong)total);
         foreach ((Arm arm, int weight) in mix)
         {
