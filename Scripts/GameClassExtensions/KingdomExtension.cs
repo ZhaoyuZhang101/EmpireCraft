@@ -1640,7 +1640,7 @@ public static class KingdomExtension
         {
             if (population / 3 > (abstracted ? CityPopulationSystem.Households(empire) : empire.getUnits().Count()))
             {
-                k.GetOrCreate().leave_taken_alliance_preference += 0.05f;
+                k.GetOrCreate().leave_taken_alliance_preference += 0.05f * CoTitleSystem.LeaveFactor(k, empire);
             }
         }
 
@@ -1656,7 +1656,7 @@ public static class KingdomExtension
             return;
         }
         if (overlordPower > 0d && tributaryPower > overlordPower * 0.5d)
-            k.GetOrCreate().leave_taken_alliance_preference += 0.1f;
+            k.GetOrCreate().leave_taken_alliance_preference += 0.1f * CoTitleSystem.LeaveFactor(k, empire);
 
         if (!(k.GetOrCreate().leave_taken_alliance_preference >= 1.0)) return;
         k.RemoveTakenAlliance();

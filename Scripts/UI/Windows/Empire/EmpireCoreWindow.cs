@@ -246,7 +246,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 row.Text(history.year_name ?? "", 312f, 0f, 70f, tall, ShellColors.Muted, 14f);
                 row.Bar(386f, (tall - 8f) / 2f, side.W - 386f - 62f, 8f, (years / longest, ShellColors.Gold));
                 row.Text($"{years}{LM.Get("Year")}", side.W - 56f, 0f, 50f, tall, ShellColors.Text, 14f, TextAnchor.MiddleRight);
-                row.Hit(0f, 0f, side.W, tall, () => EmpireHistoryWindow.Open(id, history));
+                string held = CoTitleSystem.Names(history);
+                row.Hit(0f, 0f, side.W, tall, () => EmpireHistoryWindow.Open(id, history),
+                    string.IsNullOrEmpty(held) ? null : history.emperor, string.IsNullOrEmpty(held) ? null : $"{LM.Get("co_title_label")}{held}");
             }
         }
 
@@ -306,6 +308,11 @@ namespace EmpireCraft.Scripts.UI.Windows
                 }
                 titleText += PosthumousNameGenerator.ShiTitle(history);
             }
+
+            // 这一朝兼领过的称号(见 CoTitleSystem)
+            string coTitles = CoTitleSystem.Names(history);
+            if (!string.IsNullOrEmpty(coTitles))
+                titleText += string.IsNullOrEmpty(titleText) ? coTitles : LM.Get("co_title_separator") + coTitles;
 
             return titleText;
         }

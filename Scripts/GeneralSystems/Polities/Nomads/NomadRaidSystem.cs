@@ -468,6 +468,8 @@ public static partial class NomadRaidSystem
         // 劫异族：同一文化的不劫(维京不劫维京)
         if (CultureService.GetRealmCulture(Realm(target)) == CultureService.GetRealmCulture(leader)) return false;
         Empire theirs = target.GetEmpire();
+        // 对方的君主兼领着本部这一圈的共主之号(见 CoTitleSystem)：不劫共主
+        if (CoTitleSystem.ShieldsFromRaid(leader, target)) return false;
         foreach (Kingdom member in members)
         {
             if (theirs != null && member.GetEmpire() == theirs) return false;

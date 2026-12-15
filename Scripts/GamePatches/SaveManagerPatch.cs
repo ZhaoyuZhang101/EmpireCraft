@@ -286,6 +286,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.ShanrangSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.EmirateSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.FrontierRelations.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.CoTitleSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.ReligiousTension.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.ReligionSphere.ResetWorldState();
         EmpireCraft.Scripts.Layer.ReligionMap.ResetWorldState();

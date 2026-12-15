@@ -80,7 +80,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 $includeDirs = @("Locales","Technology","GameResources","InstitutionTrees","WorldMaps","Music","Assets","RegimeEditor","Terminal")
 # 要带的顶层文件
 $includeFiles = @("mod.json","icon.png","default_config.json",
-                  "ClaimRules.json","CompanyRules.json","ModernRules.json","ZhouRules.json","ConstitutionTemplates.json","IdeologyBureaus.json","ReligionTenets.json",
+                  "ClaimRules.json","CompanyRules.json","ModernRules.json","CoTitleRules.json","ZhouRules.json","ConstitutionTemplates.json","IdeologyBureaus.json","ReligionTenets.json",
                   "LICENSE","README.md")
 
 foreach ($d in $includeDirs) {

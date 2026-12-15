@@ -130,6 +130,8 @@ public static class JimiTributeSystem
         if (Uninvested(empire, region)) chance += RevoltUninvested;
         if (Due(Get(data.jimi_tribute_at, region.id), FavorYears)) chance += RevoltNeglected;
         if (!Due(Get(data.jimi_favor_at, region.id), FavorYears)) chance *= FavorFactor;
+        // 朝廷兼领着这一圈的共主之号(见 CoTitleSystem)：不轻易叛去
+        chance *= CoTitleSystem.LeaveFactor(region, empire);
         if (Random.value > chance) return false;
         string chief = region.RulerPerson().Name, name = region.GetKingdomName();
         int cost = Math.Max(40, region.cities.Count * 25);

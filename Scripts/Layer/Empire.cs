@@ -728,6 +728,8 @@ public class Empire : MetaObject<EmpireData>
         if (emperor?.data == null || data == null || data.reign_emperor_id == emperor.data.id) return;
         NewEmperor(emperor);
         if (data.reign_emperor_id != emperor.data.id) return;
+        // 兼领的称号随人不随位：新君要重新获认(见 CoTitleSystem)
+        CoTitleSystem.OnSucceeded(this, emperor);
         if (!RepublicSystem.IsRepublic(this))
             emperor.RecordPersonalHistory(string.Format(LM.Get("personal_history_became_emperor"), GetEmpireName()),
                 "personal_history_became_emperor", major: true);

@@ -91,6 +91,8 @@ public static class ForeignLandSystem
         string ruling = CompositeEmpireService.GetRulingCulture(empire);
         if (!CultureService.IsValidCulture(culture) || !CultureService.IsValidCulture(ruling) || CultureService.SameKin(culture, ruling))
             return false;
+        // 君主兼领着这一圈的共主之号(见 CoTitleSystem)：这一圈文化的地不算异族之地
+        if (CoTitleSystem.ExemptsForeign(empire, culture)) return false;
         if (!CompositeEmpireService.IsComposite(empire)) return true;
         string institutional = CompositeEmpireService.GetInstitutionalCulture(empire);
         return !CultureService.IsValidCulture(institutional) || !CultureService.SameKin(culture, institutional);

@@ -1,0 +1,24 @@
+{
+  "titles": [
+    {
+      "id": "heavenly_khagan",
+      "name_key": "co_title_heavenly_khagan",
+      "sphere_key": "co_title_sphere_steppe",
+      "holder_trait": "",
+      "holder_not_trait": "nomad",
+      "sphere_trait": "nomad",
+      "min_subjects": 2,
+      "min_share": 0.5,
+      "lose_share": 0.34,
+      "min_legitimacy": 60,
+      "no_rival_paramount": true,
+      "leave_factor": 0.4,
+      "raid_immunity": true,
+      "levy": true,
+      "foreign_exempt": true,
+      "confirm_legitimacy": 60,
+      "grace_years": 3,
+      "lapse_disaffection": 0.5
+    }
+  ]
+}

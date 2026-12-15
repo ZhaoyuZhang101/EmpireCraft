@@ -188,6 +188,8 @@ public class EmpireData : MetaObjectData
     // 异族之地(见 ForeignLandSystem)：未同化的异族人口占治下人口几成(隔海的加权，年度快照，扣正统用)；
     // 正统跌破五十时出兵镇压三代未附之地的时间(压住一年)
     public float foreign_land_share;
+    // 兼领称号(见 CoTitleSystem)：本号之外兼领的共主之号；旧档没有，读进来为空
+    public List<EmpireCraft.Scripts.GeneralSystems.CoTitleHold> co_titles = new();
     public double foreign_suppressed_at = -1d;
     // 土崩瓦解(见 ProvincialCollapseSystem.TryFall)：这一回起义各省(首义 + 响应)离开时带走的城数，收束时只按它算帝国还剩多少；
     // -1 为没记过(旧档瓦解进行到一半读进来，收束时按起义各省眼下的城数估)，首义时清零
@@ -469,6 +471,8 @@ public class EmpireCraftHistory
     // 共和国元首的任期(与君主的在位记录分开显示，不按姓氏分朝代)；office_title 为当时的元首称号(总统、主席……)
     public bool is_republic { get; set; }
     public string office_title { get; set; } = "";
+    // 这一朝兼领过的称号(规则编号，见 CoTitleSystem)；没有为 null
+    public List<string> co_titles { get; set; }
 
     // 在位生平统计(谥法依据，见 ReignRecordSystem / PosthumousNameGenerator)；-1 表示旧档没有记录
     public int start_cities { get; set; } = -1;

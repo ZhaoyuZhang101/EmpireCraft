@@ -482,9 +482,9 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             if (identity.is_alive && current != null && current.id == identity.actor_id)
             {
                 string yearName = empire.data.has_year_name ? current.year_name : "";
-                return string.IsNullOrWhiteSpace(yearName)
+                return WithCoTitles(string.IsNullOrWhiteSpace(yearName)
                     ? fallback
-                    : $"{current.empire_name}{yearName}{LM.Get("emperor")}";
+                    : $"{current.empire_name}{yearName}{LM.Get("emperor")}", identity.actor_id);
             }
         }
         if (identity.is_alive) return fallback;
@@ -502,11 +502,19 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
 
         string era = string.IsNullOrWhiteSpace(history.year_name) ? "" : $"({history.year_name})";
         if (!string.IsNullOrEmpty(history.miaohao_name))
-            return $"{history.empire_name}{LM.Get(history.miaohao_name)}{LM.Get(history.miaohao_suffix)}{era}";
+            return WithCoTitles($"{history.empire_name}{LM.Get(history.miaohao_name)}{LM.Get(history.miaohao_suffix)}{era}", history);
         if (!string.IsNullOrEmpty(history.shihao_name))
-            return $"{PosthumousNameGenerator.ShiTitle(history)}{era}";
-        return string.IsNullOrWhiteSpace(history.year_name)
+            return WithCoTitles($"{PosthumousNameGenerator.ShiTitle(history)}{era}", history);
+        return WithCoTitles(string.IsNullOrWhiteSpace(history.year_name)
             ? fallback
-            : $"{history.empire_name}{history.year_name}{LM.Get("emperor")}";
+            : $"{history.empire_name}{history.year_name}{LM.Get("emperor")}", history);
     }
+
+    // 兼领的称号跟在本号后面(见 CoTitleSystem)：人物页、世系表上都照这里
+    private static string WithCoTitles(string text, long personId) => WithCoTitles(text, CoTitleSystem.NamesOfPerson(personId));
+
+    private static string WithCoTitles(string text, EmpireCraftHistory history) => WithCoTitles(text, CoTitleSystem.Names(history));
+
+    private static string WithCoTitles(string text, string names) =>
+        string.IsNullOrEmpty(names) ? text : text + LM.Get("co_title_separator") + names;
 }
