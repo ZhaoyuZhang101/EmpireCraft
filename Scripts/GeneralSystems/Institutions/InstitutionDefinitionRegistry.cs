@@ -288,13 +288,14 @@ public static class InstitutionDefinitionRegistry
             foreach (string required in GetAllPrerequisites(node))
             {
                 if (Definitions.TryGetValue(required, out InstitutionNodeConfig prerequisite) &&
-                    prerequisite.advancement >= node.advancement && node.advancement > 1)
+                    prerequisite.advancement > node.advancement)
                 {
-                    // 只是警告：树状图按等级分层布点，前置等级不低于自己会让连线往回画。
-                    // 等级 1 的节点排在顶上一行，按前后次序从左到右排(如华夏的母系→父系→部落联盟→家天下→宗法)，不算异常
+                    // 只是警告：树状图按等级分列，前置等级比自己高会让连线往回画。
+                    // 同一等级的不算：树状图在一个等级里按前后次序再分小列(见 ShellTree 的 Step)，
+                    // 如华夏的母系→父系→部落联盟→家天下→宗法、罗马的城邦共和→公民军团。以前同级也报，一开游戏就是十几条
                     LogService.LogWarning(
                         $"制度节点 {node.id}(等级 {node.advancement}) 的前置 {required}" +
-                        $"(等级 {prerequisite.advancement}) 等级不低于它，树状图分层会显示异常。");
+                        $"(等级 {prerequisite.advancement}) 等级比它高，树状图上连线会往回画。");
                 }
             }
 
