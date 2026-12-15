@@ -84,20 +84,34 @@ public static class GreatPowerDiplomacy
         double now = World.world.getCurWorldTime();
         if (_lastScan >= 0d && now >= _lastScan && Date.getYearsSince(_lastScan) < 1) return;
         _lastScan = now;
-        List<Empire> empires = ModClass.EMPIRE_MANAGER.Where(empire => empire?.data != null && !empire.isRekt() &&
-            !empire.IsArchived() && empire.CoreKingdom?.data != null && !empire.CoreKingdom.isRekt()).ToList();
-        for (int i = 0; i < empires.Count; i++)
-        for (int j = i + 1; j < empires.Count; j++)
+        // 逐对分帧做，次序照旧
+        Yearly.StartEach(Pairs, pair =>
         {
+            (Empire a, Empire b) = pair;
+            if (!Counts(a) || !Counts(b)) return;
             try
             {
-                Consider(empires[i], empires[j]);
+                Consider(a, b);
             }
             catch (Exception exception)
             {
-                LogService.LogWarning($"[EmpireCraft][通好] {empires[i].GetEmpireName()}、{empires[j].GetEmpireName()} 结算失败: {exception.Message}");
+                LogService.LogWarning($"[EmpireCraft][通好] {a.GetEmpireName()}、{b.GetEmpireName()} 结算失败: {exception.Message}");
             }
-        }
+        }, batch: 12);
+    }
+
+    private static readonly YearlySlices Yearly = new("年度扫描·大国通好·分帧");
+
+    private static bool Counts(Empire empire) => empire?.data != null && !empire.isRekt() && !empire.IsArchived() &&
+                                                 empire.CoreKingdom?.data != null && !empire.CoreKingdom.isRekt();
+
+    private static List<(Empire, Empire)> Pairs()
+    {
+        List<Empire> empires = ModClass.EMPIRE_MANAGER.Where(Counts).ToList();
+        var pairs = new List<(Empire, Empire)>();
+        for (int i = 0; i < empires.Count; i++)
+        for (int j = i + 1; j < empires.Count; j++) pairs.Add((empires[i], empires[j]));
+        return pairs;
     }
 
     private static void Consider(Empire a, Empire b)

@@ -96,6 +96,9 @@ public static class RoadNetwork
     private static readonly List<City> LanePicks = new();
     // 小径：规划路线经过的地块、跨过的交界、虚线落到的格(见类头、CollectTrails)
     // 地块、交界两张表只换不改(重收时另建一份换上)：战线的后台线程正拿着旧的那份读(见 FrontSystem.Parallel)
+    // 后台寻路拷一份用(见 FrontSystem.March)
+    internal static HashSet<int> RoadZonesCopy() => new(RoadZones);
+
     internal static HashSet<int> TrailZones { get; private set; } = new();
     internal static HashSet<long> TrailEdges { get; private set; } = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
     private static readonly HashSet<int> TrailTiles = new();

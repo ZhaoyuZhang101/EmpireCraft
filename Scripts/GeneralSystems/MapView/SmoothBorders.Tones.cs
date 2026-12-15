@@ -15,8 +15,6 @@ public static partial class SmoothBorders
     private static readonly float[] ToneSteps = { 0f, 0.1f, -0.09f, 0.18f };
     // 离国界(正交 2、斜 3 为一步)越远越淡；0 是界上没画线的那一侧
     private static readonly float[] GlowDepth = { 0.36f, 0.33f, 0.3f, 0.25f, 0.2f, 0.15f, 0.1f, 0.06f, 0.03f };
-    private static readonly byte[] GlowWindow = new byte[GlowSide * GlowSide];
-    private static readonly float[] GlowZone = new float[ZoneSize * ZoneSize];
 
     private static readonly Dictionary<IMetaObject, int> OwnerTones = new();
     private static readonly HashSet<long> TonePairs = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
@@ -133,7 +131,7 @@ public static partial class SmoothBorders
         return gap;
     }
 
-    // 这块地各格离国界多近(写进 GlowZone，0 = 不加深)；周围全归一方(大多数块)返回 false，不用算
+    // 这块地各格离国界多近(写进本线程的 Scratch.GlowZone，0 = 不加深)；周围全归一方(大多数块)返回 false，不用算
     private static bool MeasureGlow(int zx, int zy)
     {
         int x0 = zx * ZoneSize - GlowReach, y0 = zy * ZoneSize - GlowReach;
@@ -153,44 +151,47 @@ public static partial class SmoothBorders
         }
         if (!mixed) return false;
         const byte far = 100;
+        Scratch mine = Mine;
+        byte[] window = mine.GlowWindow;
+        float[] depths = mine.GlowZone;
         for (int j = 0; j < GlowSide; j++)
         for (int i = 0; i < GlowSide; i++)
         {
             int owner = GlowOwner(x0 + i, y0 + j);
-            GlowWindow[j * GlowSide + i] = owner > 0 && (GlowDiffers(owner, x0 + i + 1, y0 + j) || GlowDiffers(owner, x0 + i - 1, y0 + j) ||
+            window[j * GlowSide + i] = owner > 0 && (GlowDiffers(owner, x0 + i + 1, y0 + j) || GlowDiffers(owner, x0 + i - 1, y0 + j) ||
                                                          GlowDiffers(owner, x0 + i, y0 + j + 1) || GlowDiffers(owner, x0 + i, y0 + j - 1)) ? (byte)0 : far;
         }
         for (int j = 0; j < GlowSide; j++)
         for (int i = 0; i < GlowSide; i++)
         {
-            int at = j * GlowSide + i, value = GlowWindow[at];
-            if (i > 0) value = Math.Min(value, GlowWindow[at - 1] + 2);
+            int at = j * GlowSide + i, value = window[at];
+            if (i > 0) value = Math.Min(value, window[at - 1] + 2);
             if (j > 0)
             {
-                value = Math.Min(value, GlowWindow[at - GlowSide] + 2);
-                if (i > 0) value = Math.Min(value, GlowWindow[at - GlowSide - 1] + 3);
-                if (i + 1 < GlowSide) value = Math.Min(value, GlowWindow[at - GlowSide + 1] + 3);
+                value = Math.Min(value, window[at - GlowSide] + 2);
+                if (i > 0) value = Math.Min(value, window[at - GlowSide - 1] + 3);
+                if (i + 1 < GlowSide) value = Math.Min(value, window[at - GlowSide + 1] + 3);
             }
-            GlowWindow[at] = (byte)value;
+            window[at] = (byte)value;
         }
         for (int j = GlowSide - 1; j >= 0; j--)
         for (int i = GlowSide - 1; i >= 0; i--)
         {
-            int at = j * GlowSide + i, value = GlowWindow[at];
-            if (i + 1 < GlowSide) value = Math.Min(value, GlowWindow[at + 1] + 2);
+            int at = j * GlowSide + i, value = window[at];
+            if (i + 1 < GlowSide) value = Math.Min(value, window[at + 1] + 2);
             if (j + 1 < GlowSide)
             {
-                value = Math.Min(value, GlowWindow[at + GlowSide] + 2);
-                if (i > 0) value = Math.Min(value, GlowWindow[at + GlowSide - 1] + 3);
-                if (i + 1 < GlowSide) value = Math.Min(value, GlowWindow[at + GlowSide + 1] + 3);
+                value = Math.Min(value, window[at + GlowSide] + 2);
+                if (i > 0) value = Math.Min(value, window[at + GlowSide - 1] + 3);
+                if (i + 1 < GlowSide) value = Math.Min(value, window[at + GlowSide + 1] + 3);
             }
-            GlowWindow[at] = (byte)value;
+            window[at] = (byte)value;
         }
         for (int y = 0; y < ZoneSize; y++)
         for (int x = 0; x < ZoneSize; x++)
         {
-            int step = GlowWindow[(y + GlowReach) * GlowSide + x + GlowReach];
-            GlowZone[y * ZoneSize + x] = step < GlowDepth.Length ? GlowDepth[step] : 0f;
+            int step = window[(y + GlowReach) * GlowSide + x + GlowReach];
+            depths[y * ZoneSize + x] = step < GlowDepth.Length ? GlowDepth[step] : 0f;
         }
         return true;
     }

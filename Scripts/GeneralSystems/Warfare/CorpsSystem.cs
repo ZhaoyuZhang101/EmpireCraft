@@ -136,6 +136,8 @@ public static partial class CorpsSystem
         _stepMs = 0.5d;
         ResetMonthCycle();
         LastMonthTick.Clear();
+        Rested.Clear();
+        _calmStretch = 1;
         GeneralMoves.Clear();
         Paths.Clear();
         MarchRates.Clear();
@@ -191,6 +193,9 @@ public static partial class CorpsSystem
             if (_monthStartFrame >= 0 && frame > _monthStartFrame)
                 _framesPerMonth = Mathf.Lerp(_framesPerMonth, (frame - _monthStartFrame) / (float)months, 0.3f);
             _monthStartFrame = frame;
+            // 上一轮拖过了月界：太平的国隔 CalmStretchMonths 个月结一回；赶得上了逐轮放回每月
+            _calmStretch = SimulationFrameBudget.ServerMilliseconds.HasValue || first ? 1
+                : months > 1 ? CalmStretchMonths : Math.Max(1, _calmStretch - 1);
             BeginMonthCycle(now, first);
         }
         // 战线段多核算用的地形层(打仗时每帧滚动重建一点，见 FrontSystem.Parallel)
@@ -234,12 +239,12 @@ public static partial class CorpsSystem
     // 时间片随剩余工作适度放宽。
     // 下个月到了这一轮还没结完：游戏里世界照走，不停下来等(用户 2026-11-24：卡的时候世界一顿一顿地停，像被暂停了)，
     // 也不当场一口气结完(那是单帧卡两秒)。按欠账加码——拖过月界越久时间片越大，拖满一个月到 LateMonthSliceLimit；
-    // (用户 2026-12-15 "掉帧最多的就是这个军团"：以前加码到 20 毫秒，开快速时月月拖欠，每帧就都卡在 20 毫秒；现在至多 10)。
+    // (用户 2026-12-15 "掉帧最多的就是这个军团"：以前加码到 20 毫秒，开快速时月月拖欠，每帧就都卡在 20 毫秒；后来压到 10，仍是帧帧顶格。现在至多 7，太平的国另隔几个月结一回，见 _calmStretch)。
     // 这一轮结完紧接着开下一轮，各国按欠的月数补(见 DueMonths)，战线、海军一轮结一回。
     // 独立核心没有画面要顾，仍让世界在月界等这一轮结完(见 LimitMonthElapsed)。
     private enum MonthPhase { Idle, Kingdoms, Navy, NavyEnd, FrontBegin, FrontAssign, FrontEnd }
 
-    private const double MonthSliceMilliseconds = 3d, GameMonthSliceLimit = 8d, LateMonthSliceLimit = 10d, ServerMonthSliceLimit = 64d;
+    private const double MonthSliceMilliseconds = 3d, GameMonthSliceLimit = 6d, LateMonthSliceLimit = 7d, ServerMonthSliceLimit = 64d;
     // 每步(一国征召或分派)平均耗时、一个月有几帧：滑动平均
     private static double _stepMs = 0.5d;
     private static float _framesPerMonth = 30f;
@@ -295,6 +300,7 @@ public static partial class CorpsSystem
         try { MilitaryAccessSystem.Monthly(); }
         catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][借道] 年结失败: {exception}"); }
         MonthQueue.Clear();
+        Rested.Clear();
         // 帝国与天下的主要国家(连同所在帝国的成员、藩属)先征召(见 RealmPriority)
         RealmPriority.EnqueueByPriority(MonthQueue, World.world.kingdoms.ToList());
         _monthPhase = MonthPhase.Kingdoms;
@@ -370,6 +376,8 @@ public static partial class CorpsSystem
                     // 这国的战线段后台还没算好：不等，这一帧先到这里(见 FrontSystem.SectorsReady)
                     if (!FrontSystem.SectorsReady(MonthQueue.Peek(), MonthQueue)) return;
                     Kingdom assigned = MonthQueue.Dequeue();
+                    // 这一轮没结的太平国：军都在驻地待命，驻地照上回的，不重排
+                    if (assigned != null && Rested.Contains(assigned.id) && !FrontSystem.AtWar(assigned) && Calm(assigned)) break;
                     int prefetch = Math.Max(1, (int)((slice - watch.Elapsed.TotalMilliseconds) / Math.Max(0.1d, _stepMs)));
                     using (FrameProfiler.Measure("军团·战线月度"))
                     using (FrameProfiler.Measure("战线·分派"))
@@ -422,12 +430,29 @@ public static partial class CorpsSystem
     private static readonly Dictionary<long, (double at, bool war)> LastMonthTick = new();
     private const int MaxCatchUpMonths = 6;
 
+    // 太平的国(没在打仗、没在备战集结，军都在驻地待命、没有手令)：月结赶不上时(见 Update)隔几个月结一回，量照欠的月数补。
+    // 日志 12-15：两百来国一轮要四十多帧，一个月只有二十来帧，所以帧帧顶着限额跑；其中一半是太平国
+    private const int CalmStretchMonths = 3;
+    private static int _calmStretch = 1;
+    private static readonly HashSet<long> Rested = new();
+
+    private static bool Calm(Kingdom kingdom)
+    {
+        if (IsAtWar(kingdom) || CityPopulationSystem.IsMobilizing(kingdom) || WarMuster.Mustering(kingdom) || WarMuster.Following(kingdom) ||
+            kingdom.GetOrCreate().muster_target_id >= 0) return false;
+        foreach (CorpsData corps in Of(kingdom))
+            if (corps.task != "reserve" || corps.embarked || corps.pocket_months > 0 || CorpsDirectOrders.Has(corps)) return false;
+        return true;
+    }
+
     // 这个月该不该结、结几个月的量(0 = 这个月轮不到)
     private static int DueMonths(Kingdom kingdom, double now)
     {
         if (kingdom?.data == null) return 1;
         bool war = IsAtWar(kingdom);
         int stretch = Math.Max(1, HelperFunc.SimulationStretch.Months);
+        bool calm = _calmStretch > stretch && !war && Calm(kingdom);
+        if (calm) stretch = _calmStretch;
         int span = 1;
         double at = now;
         if (LastMonthTick.TryGetValue(kingdom.id, out var last) && now >= last.at)
@@ -436,7 +461,11 @@ public static partial class CorpsSystem
             if (stretch > 1 && last.war == war && since < stretch)
             {
                 long month = Date.getCurrentYear() * 12L + Date.getCurrentMonth();
-                if (since <= 0 || (month - Math.Abs(kingdom.id)) % stretch != 0) return 0;
+                if (since <= 0 || (month - Math.Abs(kingdom.id)) % stretch != 0)
+                {
+                    if (calm) Rested.Add(kingdom.id);
+                    return 0;
+                }
             }
             span = Mathf.Clamp(since, 1, MaxCatchUpMonths);
             // 记到结清的那个月为止，不足一个月的零头留给下回：月结拖过月界时(见 MonthSlice)两回隔一个多月，
@@ -2553,7 +2582,7 @@ public static partial class CorpsSystem
     // 游牧过沙漠冻土、阿拉伯过沙漠照旧不受限")：对本方过不去的无人区不进(终点除外)，就近挪也不进；隔着过不去、绕不过去的
     // 无人区的目标不寻路(不必搜满 MaxPathSearch)；缓存的路线下一步进了过不去的无人区(新划的区、路荒了)就重寻。
     // 已经站在过不去的无人区里的(区域刚划出来时)可以在无人区里走、每步加重八倍，就近走出去，出去了就不再进。飞机、海运不受限
-    private const int MaxPathSearch = 6000;
+    internal const int MaxPathSearch = 6000;
     private static readonly Dictionary<long, (int target, List<int> path)> Paths = new();
     // 各军这一拍的行军速度(块/秒)：兵牌按节拍里过了几成往前插值(见 DrawPosition)；停下的不记
     private static readonly Dictionary<long, float> MarchRates = new();
@@ -2603,15 +2632,26 @@ public static partial class CorpsSystem
             Paths.Remove(corps.id);
             return Nearer(current, target, side);
         }
-        if (!PathBudget())
+        CorpsArmSystem.Arm arm = CorpsArmSystem.Of(corps);
+        List<int> path = SharedPath(current, target, arm, side);
+        if (path == null)
         {
-            _pathDeferred = true;
-            return null;
+            // 交给后台寻(见 FrontSystem.March)：没寻好，这一步留到下一拍，进度不丢
+            FrontSystem.MarchReply reply = FrontSystem.AskMarch(corps.id, side, current, target, arm, out path, out _wallBlocked);
+            if (reply == FrontSystem.MarchReply.Waiting || reply == FrontSystem.MarchReply.Unavailable && !PathBudget())
+            {
+                _pathDeferred = true;
+                return null;
+            }
+            if (reply == FrontSystem.MarchReply.Ready) SharePath(path, target, arm, side);
+            else
+            {
+                long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
+                path = FindPath(current, target, arm, side);
+                _pathsThisTick++;
+                _pathTicksThisTick += global::System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            }
         }
-        long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
-        List<int> path = FindPath(current, target, CorpsArmSystem.Of(corps), side);
-        _pathsThisTick++;
-        _pathTicksThisTick += global::System.Diagnostics.Stopwatch.GetTimestamp() - started;
         if (_wallBlocked > 0) LogWallPath(corps, side, path, _wallBlocked);
         if (path == null || path.Count < 2)
         {
@@ -2651,7 +2691,7 @@ public static partial class CorpsSystem
     // 隔着城墙的两块地不走(关门对 side 开着的除外，进终点也一样，见 WallPassage)；不给 side(皇帝出行等借用)不看城墙。
     // 无人区同城墙只看给了 side 的：对 side 过不去的不进(终点除外)，困在里面的在无人区里每步加重 ForeignStep 倍走出去(见 WildBlocks)
     // 隔得太远绕不动时(搜满 MaxPathSearch 还没到)不加重再找一次，直接穿过去(见 FindPath)
-    private const float ForeignStep = 8f, EnemyStep = 3f;
+    internal const float ForeignStep = 8f, EnemyStep = 3f;
     // 上一次寻路被城墙挡掉的走法数(诊断日志用)
     private static int _wallBlocked;
     private static float _wallLoggedAt = -100f;
@@ -2659,7 +2699,7 @@ public static partial class CorpsSystem
     private static bool _pathExhausted;
     // 先从终点往回走几百块：城墙(连同高山、海面)把终点围在一小片里、走遍了也到不了出发地，就不必把外面几千块搜一遍
     // (围城：城被一圈城墙围着、关门在敌方手里，攻城的军每次寻路都要搜满 MaxPathSearch)
-    private const int EnclosureSearch = 512;
+    internal const int EnclosureSearch = 512;
     private static readonly HashSet<int> EnclosureSeen = new();
     private static readonly Queue<TileZone> EnclosureQueue = new();
 
@@ -2709,7 +2749,7 @@ public static partial class CorpsSystem
     // 只看地形、海面、交界(不分哪一家；城墙、无人区另有 Enclosed、WildernessPassage.Reachable)：找了 PocketCheckAfter 块还没到时，
     // 从终点往回走至多 PocketSearch 块；走遍了的记下这一小片，PathRetrySeconds 内同一终点不再重走
     // (同失败重寻的间隔：其间修了路线、筑了城的，到时候就知道)
-    private const int PocketCheckAfter = 256, PocketSearch = 128;
+    internal const int PocketCheckAfter = 256, PocketSearch = 128;
     private static readonly Dictionary<int, (double at, HashSet<int> zones)> Pockets = new();
     private static readonly HashSet<int> PocketSeen = new();
     private static readonly Queue<TileZone> PocketQueue = new();
@@ -2762,33 +2802,47 @@ public static partial class CorpsSystem
 
     private static List<int> FindPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side = null)
     {
-        var key = (to.id, (int)arm, side?.id ?? -1L);
+        List<int> path = SharedPath(from, to, arm, side);
+        if (path != null) return path;
+        path = SearchBoth(from, to, arm, side);
+        SharePath(path, to, arm, side);
+        return path;
+    }
+
+    private static List<int> SharedPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side)
+    {
         double now = World.world.getCurWorldTime();
-        if (SharedPaths.TryGetValue(key, out var shared) && now >= shared.at && now - shared.at < SharePathSeconds)
-        {
-            int at = shared.path.IndexOf(from.id);
-            if (at >= 0) return shared.path.GetRange(at, shared.path.Count - at);
-        }
+        if (!SharedPaths.TryGetValue((to.id, (int)arm, side?.id ?? -1L), out var shared) || now < shared.at || now - shared.at >= SharePathSeconds)
+            return null;
+        int at = shared.path.IndexOf(from.id);
+        return at >= 0 ? shared.path.GetRange(at, shared.path.Count - at) : null;
+    }
+
+    private static void SharePath(List<int> path, TileZone to, CorpsArmSystem.Arm arm, Kingdom side)
+    {
+        if (path == null || path.Count < 2) return;
+        if (SharedPaths.Count > 1024) SharedPaths.Clear();
+        SharedPaths[(to.id, (int)arm, side?.id ?? -1L)] = (World.world.getCurWorldTime(), new List<int>(path));
+    }
+
+    // 不看共用的路线，从头寻(后台那份照这个写，核对也拿它比，见 FrontSystem.March)
+    internal static List<int> SearchBoth(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side)
+    {
         List<int> path = SearchPath(from, to, arm, side, ForeignStep, EnemyStep, 1f);
         // 第三国、敌占区每步加重好几倍，估价跟不上，隔着四五十块就搜不到头。以前到这里就只剩朝目标方向贴着走，
         // 碰到湖、山就停在岸边(军队卡在飞地回不来)。绕不动就不绕：不加重，按路外的走法估价，直奔目标再找一次
         if (path == null && _pathExhausted)
             path = SearchPath(from, to, arm, side, 1f, 1f, 1f / Mathf.Max(0.1f, CorpsArmSystem.OffRoad(arm)));
-        if (path != null && path.Count >= 2)
-        {
-            if (SharedPaths.Count > 1024) SharedPaths.Clear();
-            SharedPaths[key] = (now, new List<int>(path));
-        }
         return path;
     }
 
     // 远路的估价加权(加权 A*)：估价按一块 1 算(全走官道)，路外、第三国、敌占区都比这贵，远路往四周摊得很开，
     // 常搜满 MaxPathSearch。隔 LongPathZones 块以上的估价乘 LongPathWeight，少搜许多块，路线可能稍绕、不一定最短
-    private const float LongPathZones = 16f, LongPathWeight = 1.4f;
+    internal const float LongPathZones = 16f, LongPathWeight = 1.4f;
 
     // 还要走多远的估价：一块至少 1，斜走 1.41(以前只算直走，斜着的路估低了，要多搜很多块)。
     // 略放大一点，一样远的路先走离目标近的，不把一大片等价的路线都搜一遍
-    private static float PathEstimate(TileZone a, TileZone b)
+    internal static float PathEstimate(TileZone a, TileZone b)
     {
         int dx = Mathf.Abs(a.x - b.x), dy = Mathf.Abs(a.y - b.y);
         return (Mathf.Max(dx, dy) + 0.41f * Mathf.Min(dx, dy)) * 1.001f;

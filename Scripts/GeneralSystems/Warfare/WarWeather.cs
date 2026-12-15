@@ -115,7 +115,9 @@ public static class WarWeather
             ground.DefenderOrg + hardship.ExtraOrg * 0.5f, advance, ground.SlowMarch);
     }
 
-    public static bool SlowsMarch(TileZone zone) => zone != null && HardshipOf(TerrainSystem.Of(zone)).Slow;
+    public static bool SlowsMarch(TileZone zone) => zone != null && SlowsMarch(TerrainSystem.Of(zone));
+
+    internal static bool SlowsMarch(FrontTerrain terrain) => HardshipOf(terrain).Slow;
 
     // 这种地形眼下有多难打(0~1)：AI 挑战线时打折
     public static float Harshness(FrontTerrain terrain) => Mathf.Clamp01((1f - HardshipOf(terrain).Attack) * 4f);

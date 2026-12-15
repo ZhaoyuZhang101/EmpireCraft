@@ -107,6 +107,62 @@ public static class WallPassage
         return false;
     }
 
+    // 交给后台寻路的一份(见 FrontSystem.March)：拷下来以后不再改
+    internal sealed class Copy
+    {
+        private readonly byte[] _pairs;
+        private readonly bool[] _walled;
+        private readonly Dictionary<int, TileZone[]> _keepers;
+        private readonly ZoneCalculator _zones;
+
+        internal Copy(byte[] pairs, bool[] walled, Dictionary<int, TileZone[]> keepers, ZoneCalculator zones)
+        {
+            _pairs = (byte[])pairs.Clone();
+            _walled = (bool[])walled.Clone();
+            _keepers = new Dictionary<int, TileZone[]>(keepers);
+            _zones = zones;
+        }
+
+        // 主线程：对 side 开着门的地块对
+        internal HashSet<int> OpenTo(Kingdom side)
+        {
+            var asked = new Dictionary<TileZone, bool>();
+            var open = new HashSet<int>();
+            foreach (KeyValuePair<int, TileZone[]> pair in _keepers)
+            foreach (TileZone keeper in pair.Value)
+            {
+                if (!asked.TryGetValue(keeper, out bool lets)) asked[keeper] = lets = WallGateSystem.LetsThrough(keeper, side);
+                if (!lets) continue;
+                open.Add(pair.Key);
+                break;
+            }
+            return open;
+        }
+
+        // 同 BlocksKnown；unknown：这对挨着城墙、主线程还没算过(后台不能替它算)
+        internal bool Blocks(TileZone from, TileZone to, HashSet<int> open, out bool unknown)
+        {
+            unknown = false;
+            int dx = to.x - from.x, dy = to.y - from.y;
+            int slot = from.id * 9 + (dx + 1) * 3 + dy + 1;
+            if (slot < 0 || slot >= _pairs.Length || to.id < 0 || to.id >= _walled.Length) return false;
+            switch (_pairs[slot])
+            {
+                case Open: return false;
+                case Walled: return true;
+                case Gated: return !open.Contains(slot);
+            }
+            unknown = _walled[from.id] || _walled[to.id] ||
+                      dx != 0 && dy != 0 && (Has(_zones.getZone(to.x, from.y)) || Has(_zones.getZone(from.x, to.y)));
+            return false;
+        }
+
+        private bool Has(TileZone zone) => zone != null && zone.id >= 0 && zone.id < _walled.Length && _walled[zone.id];
+    }
+
+    // 地图上没有城墙时为空
+    internal static Copy TakeCopy() => Ensure() ? new Copy(_pairs, _walled, Keepers, World.world.zone_calculator) : null;
+
     private static byte State(TileZone from, TileZone to, out int slot)
     {
         slot = -1;

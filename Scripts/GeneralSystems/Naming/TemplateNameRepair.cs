@@ -102,19 +102,35 @@ public static class TemplateNameRepair
     // 已经起坏的名字按文化重起(读档读完宗族、族谱之后)
     public static void RepairNames()
     {
-        if (World.world == null) return;
-        int cities = World.world.cities.Count(city => NameCity(city));
-        if (cities > 0) LogService.LogInfo($"[EmpireCraft][起名修复] 占位城名(City N)已按文化重起 {cities} 座");
-        int clans = RepairClans();
-        int specific = RepairSpecificClans();
-        int families = RepairFamilies();
-        int actors = RepairActors();
-        int people = RepairPeople();
-        int kingdoms = RepairKingdoms();
-        int talents = FamousTalentSystem.RefreshNames(IsRaw);
-        if (clans + specific + families + actors + people + kingdoms + talents > 0)
-            LogService.LogInfo($"[EmpireCraft][起名修复] 字表名当成的名字已按文化重起：氏族 {clans}、宗族 {specific}、" +
-                               $"家族 {families}、人物 {actors}、族谱 {people}、国名 {kingdoms}、名册 {talents}");
+        foreach (Action step in RepairSteps()) step();
+    }
+
+    // 按先后分好的几步(年度核对一帧做一步，见 NameCultureRepair)
+    public static List<Action> RepairSteps()
+    {
+        int clans = 0, specific = 0, families = 0, actors = 0, people = 0, kingdoms = 0;
+        if (World.world == null) return new List<Action>();
+        return new List<Action>
+        {
+            () =>
+            {
+                int cities = World.world.cities.Count(city => NameCity(city));
+                if (cities > 0) LogService.LogInfo($"[EmpireCraft][起名修复] 占位城名(City N)已按文化重起 {cities} 座");
+            },
+            () => clans = RepairClans(),
+            () => specific = RepairSpecificClans(),
+            () => families = RepairFamilies(),
+            () => actors = RepairActors(),
+            () => people = RepairPeople(),
+            () => kingdoms = RepairKingdoms(),
+            () =>
+            {
+                int talents = FamousTalentSystem.RefreshNames(IsRaw);
+                if (clans + specific + families + actors + people + kingdoms + talents > 0)
+                    LogService.LogInfo($"[EmpireCraft][起名修复] 字表名当成的名字已按文化重起：氏族 {clans}、宗族 {specific}、" +
+                                       $"家族 {families}、人物 {actors}、族谱 {people}、国名 {kingdoms}、名册 {talents}");
+            }
+        };
     }
 
     // 原版氏族名("Clannames 氏")：按族人的文化重起，宗族的姓跟着改

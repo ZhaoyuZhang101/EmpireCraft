@@ -627,6 +627,9 @@ public static partial class FrontSystem
         _frontsNext.Clear();
     }
 
+    // 这一轮分派算不算在打仗(见 BeginMonth)
+    internal static bool AtWar(Kingdom kingdom) => AtWarSet.Contains(kingdom);
+
     // upcoming：队里排在后面、这个月还要分派的国(多核时一起算陆上战线段，见 FrontSystem.Parallel)
     public static void AssignMonth(Kingdom kingdom, IEnumerable<Kingdom> upcoming = null, int maxBatch = int.MaxValue)
     {

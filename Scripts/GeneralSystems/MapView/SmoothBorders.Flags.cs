@@ -167,6 +167,7 @@ public static partial class SmoothBorders
         {
             int id = FlagRepaint.Dequeue();
             _flagQueued[id] = false;
+            PrepareColors(id % _zonesX, id / _zonesX);
             ColorZone(calc.pixels, id % _zonesX, id / _zonesX);
             // 正在翻的块：新样子换成眼下的，牌照旧翻(同 CanvasProcess)
             if (!Transitions.TryGetValue(id, out Transition running)) continue;

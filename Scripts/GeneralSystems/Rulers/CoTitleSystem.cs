@@ -189,18 +189,21 @@ public static class CoTitleSystem
         if (_lastScan >= 0d && now >= _lastScan && Date.getYearsSince(_lastScan) < 1) return;
         _lastScan = now;
         if (CoTitleRules.Titles.Count == 0) return;
-        foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
+        // 逐个帝国分帧做(以前到期那一帧做完，单次峰值两百多毫秒)
+        Yearly.StartEach(() => ModClass.EMPIRE_MANAGER.ToList(), empire =>
         {
             try
             {
-                if (Alive(empire)) Scan(empire, now);
+                if (Alive(empire)) Scan(empire, World.world.getCurWorldTime());
             }
             catch (Exception exception)
             {
                 LogService.LogWarning($"{Tag} 年度扫描出错：{exception.Message}");
             }
-        }
+        });
     }
+
+    private static readonly YearlySlices Yearly = new("年度扫描·兼领称号·分帧");
 
     private static bool Eligible(Empire empire, CoTitleRule rule)
     {

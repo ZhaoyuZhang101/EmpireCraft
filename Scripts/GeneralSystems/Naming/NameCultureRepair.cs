@@ -169,16 +169,21 @@ public static class NameCultureRepair
         double now = World.world.getCurWorldTime();
         if (_lastYear >= 0d && now >= _lastYear && Date.getYearsSince(_lastYear) < 1) return;
         _lastYear = now;
-        try
-        {
-            foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER?.ToList() ?? new List<KingdomTitle>()) RepairTitle(title, false);
-            foreach (Kingdom kingdom in World.world.kingdoms.list.ToList()) RepairKingdom(kingdom, false);
-            // 原版按物种起的英文姓名、氏族名按文明重起(见 TemplateNameRepair)
-            TemplateNameRepair.RepairNames();
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][国号文化] 年度核对失败: {exception.Message}");
-        }
+        // 逐个头衔、逐国分帧核对，次序照旧；中途出错照旧停下本年余下的(见 YearlySlices.RunOne)
+        Yearly.StartEach(YearlySteps, step => step(), batch: 4);
+    }
+
+    private static readonly YearlySlices Yearly = new("年度扫描·国号文化·分帧");
+
+    private static List<Action> YearlySteps()
+    {
+        var steps = new List<Action>();
+        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER?.ToList() ?? new List<KingdomTitle>())
+            steps.Add(() => { if (title != null && !title.isRekt()) RepairTitle(title, false); });
+        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
+            steps.Add(() => { if (kingdom != null && !kingdom.isRekt()) RepairKingdom(kingdom, false); });
+        // 原版按物种起的英文姓名、氏族名按文明重起(见 TemplateNameRepair)
+        steps.AddRange(TemplateNameRepair.RepairSteps());
+        return steps;
     }
 }

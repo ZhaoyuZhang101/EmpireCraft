@@ -108,9 +108,10 @@ public static class StateDebtSystem
         double now = World.world.getCurWorldTime();
         if (_lastScan >= 0d && now >= _lastScan && Date.getMonthsSince(_lastScan) < 1) return;
         _lastScan = now;
-        foreach (Kingdom kingdom in World.world.kingdoms)
+        // 逐国分帧做(以前月初那一帧做完，单次峰值近三百毫秒)；下个月到了还没做完的先补完(见 YearlySlices.Start)
+        Monthly.StartEach(() => new List<Kingdom>(World.world.kingdoms), kingdom =>
         {
-            if (kingdom == null || kingdom.isRekt() || !TreasurySystem.Enabled(kingdom)) continue;
+            if (kingdom == null || kingdom.isRekt() || !TreasurySystem.Enabled(kingdom)) return;
             try
             {
                 Service(kingdom);
@@ -120,8 +121,10 @@ public static class StateDebtSystem
             {
                 LogService.LogWarning($"[EmpireCraft][国债] {kingdom.name} 结算失败: {exception.Message}");
             }
-        }
+        }, batch: 12);
     }
+
+    private static readonly YearlySlices Monthly = new("年度扫描·国债·分帧");
 
     private static float RateFor(Kingdom kingdom) => StateDebtRules.AnnualRate(
         TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), "banking"),

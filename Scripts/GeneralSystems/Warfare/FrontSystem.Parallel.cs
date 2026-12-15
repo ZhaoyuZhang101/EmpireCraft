@@ -45,8 +45,8 @@ public static partial class FrontSystem
     #region 地形层
 
     // 当前可用的一份(重建完整才换上)与正在建的一份
-    private static byte[] _terrainFlags, _cross4, _cross8;
-    private static byte[] _nextFlags, _nextCross4, _nextCross8;
+    private static byte[] _terrainFlags, _cross4, _cross8, _terrainKind;
+    private static byte[] _nextFlags, _nextCross4, _nextCross8, _nextKind;
     private static int _layerCursor, _layerSize;
     private static object _layerWorld;
     private static int _layerZoneCount = -1;
@@ -61,8 +61,10 @@ public static partial class FrontSystem
 
     private static void ResetParallel()
     {
-        _terrainFlags = _cross4 = _cross8 = null;
-        _nextFlags = _nextCross4 = _nextCross8 = null;
+        _terrainFlags = _cross4 = _cross8 = _terrainKind = null;
+        _nextFlags = _nextCross4 = _nextCross8 = _nextKind = null;
+        _snap = new Snapshot();
+        ResetMarch();
         _layerCursor = 0;
         _layerWorld = null;
         _layerZoneCount = -1;
@@ -93,7 +95,7 @@ public static partial class FrontSystem
         if (!ReferenceEquals(_layerWorld, World.world) || _layerZoneCount != zones.Count ||
             _layerTouchedAt >= 0d && (now < _layerTouchedAt || now - _layerTouchedAt > LayerIdleSeconds))
         {
-            _terrainFlags = _cross4 = _cross8 = null;
+            _terrainFlags = _cross4 = _cross8 = _terrainKind = null;
             _nextFlags = null;
             _layerWorld = World.world;
             _layerZoneCount = zones.Count;
@@ -116,6 +118,7 @@ public static partial class FrontSystem
             _nextFlags = new byte[size];
             _nextCross4 = new byte[size];
             _nextCross8 = new byte[size];
+            _nextKind = new byte[size];
             _layerCursor = 0;
         }
         var watch = Stopwatch.StartNew();
@@ -130,6 +133,7 @@ public static partial class FrontSystem
                 if (TerrainSystem.ImpassableTerrain(zone)) flags |= FlagImpassable;
                 if (SeaRegionSystem.IsSea(zone)) flags |= FlagSea;
                 _nextFlags[id] = flags;
+                _nextKind[id] = (byte)TerrainSystem.Of(zone);
                 _nextCross4[id] = CrossMask(zone, zone.neighbours);
                 _nextCross8[id] = CrossMask(zone, zone.neighbours_all);
             }
@@ -149,7 +153,8 @@ public static partial class FrontSystem
         _terrainFlags = _nextFlags;
         _cross4 = _nextCross4;
         _cross8 = _nextCross8;
-        _nextFlags = _nextCross4 = _nextCross8 = null;
+        _terrainKind = _nextKind;
+        _nextFlags = _nextCross4 = _nextCross8 = _nextKind = null;
     }
 
     // 第 i 位：只看地形，邻块 i 走得过来(TerrainSystem.CrossableTerrain(邻块, 本块)，同 TargetZones、LandRoute 的问法)；城心每批另取(见 _seat)，路线现查；
@@ -216,7 +221,7 @@ public static partial class FrontSystem
         // 每块地眼下归谁控制(Slots 的下标，无主 -1)、是不是城心那块
         public int[] Owner;
         public bool[] Seat;
-        public byte[] Wild, Terrain, Cross4, Cross8;
+        public byte[] Wild, Terrain, Cross4, Cross8, Kind;
         public HashSet<int> Trails;
         public HashSet<long> Spans;
         public double Now;
@@ -509,7 +514,7 @@ public static partial class FrontSystem
         BuildWarring();
         _snap = new Snapshot
         {
-            Owner = _owner, Seat = _seat, Terrain = _terrainFlags, Cross4 = _cross4, Cross8 = _cross8,
+            Owner = _owner, Seat = _seat, Terrain = _terrainFlags, Cross4 = _cross4, Cross8 = _cross8, Kind = _terrainKind,
             Wild = wild,
             Trails = RoadNetwork.TrailZones, Spans = RoadNetwork.TrailEdges, Now = World.world.getCurWorldTime()
         };
@@ -614,6 +619,14 @@ public static partial class FrontSystem
         return relation;
     }
 
+    // 许本方(连同本方帝国核心)借道的主国：不在里头、帝国核心也不在里头的国不会许本方借道，不必逐个问(见 MilitaryAccessSystem.HostsOf)
+    private static void CollectGrantHosts(Kingdom side, Kingdom realm)
+    {
+        GrantHosts.Clear();
+        MilitaryAccessSystem.HostsOf(side, GrantHosts);
+        MilitaryAccessSystem.HostsOf(realm, GrantHosts);
+    }
+
     // 主线程：本方的敌友、本方的城、要看的敌城(顺序同 LandSectors 的 Collect)
     private static SideJob PrepareJob(Kingdom side, string signature)
     {
@@ -622,10 +635,7 @@ public static partial class FrontSystem
         job.Relation = new byte[Slots.Count];
         Kingdom realm = Realm(side);
         bool sideGone = side.data == null || side.isRekt();
-        // 许本方(连同本方帝国核心)借道的主国：不在里头、帝国核心也不在里头的国不会许本方借道，不必逐个问(见 MilitaryAccessSystem.HostsOf)
-        GrantHosts.Clear();
-        MilitaryAccessSystem.HostsOf(side, GrantHosts);
-        MilitaryAccessSystem.HostsOf(realm, GrantHosts);
+        CollectGrantHosts(side, realm);
         for (int i = 0; i < Slots.Count; i++)
         {
             job.Relation[i] = RelationOf(side, realm, sideGone, i, true);

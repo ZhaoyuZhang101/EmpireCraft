@@ -50,10 +50,29 @@ public sealed class YearlySlices
 #endif
     }
 
+    // 逐个做的一轮：开轮时点好名单，每段做 batch 个(半路没了的由 each 自己认)。
+    // 单个很轻的多给几个：别的扫描把共用预算用完时每帧只轮到一段，一段一个会拖上几百帧
+    public void StartEach<T>(Func<List<T>> list, Action<T> each, int batch = 1)
+    {
+        List<T> items = null;
+        int at = 0;
+        Start(() => items = list(), () =>
+        {
+            for (int i = 0; i < batch && at < items.Count; i++) each(items[at++]);
+            return at < items.Count;
+        });
+    }
+
     public void Cancel()
     {
         _step = null;
         _world = null;
+    }
+
+    // 读档、换世界：没做完的一律作废(世界对象可能还是同一个，单凭 _world 认不出来)
+    public static void CancelAll()
+    {
+        foreach (YearlySlices slices in All) slices.Cancel();
     }
 
     // 一口气做完

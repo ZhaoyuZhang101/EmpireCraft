@@ -39,6 +39,9 @@ public static partial class CorpsSystem
     private static int _namedPicks;
     // 一个世界秒至多补任几位(旧档读进来几百支军一齐空着，分几秒补完)
     private const int NamedPicksPerSecond = 6;
+    // 挑人要把旧将、宗室、世家翻一遍，人多的国一次就要几十毫秒：这一趟挑人已用掉这么多，余下的军留到下一秒(每趟至少挑一个)
+    private const double NamedPickMilliseconds = 5d;
+    private static long _namedPickTicks;
     // 一个月(世界秒)
     private const double NamedRetrySeconds = 5d;
     // 统领阵亡、被俘时组织度大挫(同统领实体)
@@ -202,9 +205,13 @@ public static partial class CorpsSystem
         if (!NeedsNamed(corps) || World.world == null) return;
         double now = World.world.getCurWorldTime();
         if (NamedRetryAt.TryGetValue(corps.id, out double at) && now < at && at - now <= NamedRetrySeconds * 2d) return;
-        if (_namedPicks >= NamedPicksPerSecond) return;
+        if (_namedPicks == 0) _namedPickTicks = 0L;
+        else if (_namedPicks >= NamedPicksPerSecond ||
+                 _namedPickTicks * 1000d / global::System.Diagnostics.Stopwatch.Frequency >= NamedPickMilliseconds) return;
         _namedPicks++;
+        long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
         PersonView pick = PickGeneral(kingdom, corps);
+        _namedPickTicks += global::System.Diagnostics.Stopwatch.GetTimestamp() - started;
         if (pick.Exists && AssignNamed(kingdom, corps, pick)) return;
         NamedRetryAt[corps.id] = now + NamedRetrySeconds;
     }
@@ -394,6 +401,8 @@ public static partial class CorpsSystem
                 continue;
             }
             veterans.Add(id);
+            // 没有实体的跟着所在城走(见 PersonView.Kingdom)：城不在本国的本来就不合格(见 Eligible)，先筛掉
+            if (person.is_virtual && World.world.cities.get(person.virtual_city_id)?.kingdom != kingdom) continue;
             Consider(PersonView.Of(person));
         }
         var clans = new List<SpecificClan>();

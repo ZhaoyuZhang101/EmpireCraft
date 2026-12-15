@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.Layer;
@@ -314,9 +315,7 @@ public static partial class SmoothBorders
         for (int id = 0; id < zones; id++) RefreshZone(calc, layer, option, id, out _, out _, out _);
         if (geometry)
         {
-            for (int zy = 0; zy < _zonesY; zy++)
-            for (int zx = 0; zx < _zonesX; zx++)
-                BuildCityShape(zx, zy);
+            ShapeAll(AllZones());
             _geometryReady = true;
         }
         else
@@ -335,16 +334,12 @@ public static partial class SmoothBorders
         // 挨着的两方太像的错开明暗(见 SmoothBorders.Tones)
         SeparateTones(false);
         BeginCanvasColors();
-        for (int zy = 0; zy < _zonesY; zy++)
-        for (int zx = 0; zx < _zonesX; zx++)
-            OwnZone(zx, zy);
+        OwnAll(AllZones());
         // 国旗图层：各方的范围、旗在整张上色前摆好
         FlagLayoutAll();
         // 显卡上色开着(且这一层还是按城池归属的，它接着画)时 CPU 不涂颜色(关掉时整张重画)
         if (!(GpuActive && _canvasCityKeyed))
-            for (int zy = 0; zy < _zonesY; zy++)
-            for (int zx = 0; zx < _zonesX; zx++)
-                ColorZone(calc.pixels, zx, zy);
+            ColorAll(calc.pixels, AllZones());
         _canvasReady = true;
         calc.setDirty();
         // 显卡上色：三张表整张重写(换了图层、归属编号表可能重排过)
@@ -397,9 +392,7 @@ public static partial class SmoothBorders
         _gpuOwnerAll = true;
         if (GpuActive) return;
         FlagLayoutAll();
-        for (int zy = 0; zy < _zonesY; zy++)
-        for (int zx = 0; zx < _zonesX; zx++)
-            ColorZone(calc.pixels, zx, zy);
+        ColorAll(calc.pixels, AllZones());
         // 正在翻的块：新样子换成眼下的，看到的那一面照旧
         if (Transitions.Count > 0)
             foreach (KeyValuePair<int, Transition> pair in Transitions)
@@ -579,6 +572,98 @@ public static partial class SmoothBorders
 
     #region 重画变了的块
 
+    #region 几个核一起画
+
+    // 一块地的轮廓、各格归属、颜色只写自己那 8×8 格，块多时分给几个核同时算，主线程也跟着算、收齐了才往下走
+    // (用户 2026-12-15 选把画布上色挪出主线程)。算的途中世界停着，不用抄快照，画出来的与逐块画一样；
+    // 要查世界、会往表里记的(各方颜色、敌友、斜纹、提亮)由主线程先备好，见 PrepareColors
+    private const int ParallelZones = 48, ZonesPerSlice = 16;
+    private static readonly ParallelOptions Cores = new() { MaxDegreeOfParallelism = Math.Max(1, Math.Min(8, Environment.ProcessorCount - 1)) };
+    private static int[] _work = Array.Empty<int>();
+
+    private static void EachZone(ICollection<int> zones, Action<int> body)
+    {
+        int count = zones.Count;
+        if (count < ParallelZones || Cores.MaxDegreeOfParallelism < 2)
+        {
+            foreach (int id in zones) body(id);
+            return;
+        }
+        if (_work.Length < count) _work = new int[Math.Max(count, _work.Length * 2)];
+        zones.CopyTo(_work, 0);
+        int[] work = _work;
+        Parallel.For(0, (count + ZonesPerSlice - 1) / ZonesPerSlice, Cores, slice =>
+        {
+            int end = Math.Min(count, (slice + 1) * ZonesPerSlice);
+            for (int i = slice * ZonesPerSlice; i < end; i++) body(work[i]);
+        });
+    }
+
+    private static int[] _allZones = Array.Empty<int>();
+
+    private static int[] AllZones()
+    {
+        int count = _zonesX * _zonesY;
+        if (_allZones.Length == count) return _allZones;
+        _allZones = new int[count];
+        for (int i = 0; i < count; i++) _allZones[i] = i;
+        return _allZones;
+    }
+
+    private static void ShapeAll(ICollection<int> zones) => EachZone(zones, id => BuildCityShape(id % _zonesX, id / _zonesX));
+
+    private static void OwnAll(ICollection<int> zones)
+    {
+        // 城市图层逐格现编归属的编号(见 IndexOf)，只能逐块来
+        if (_canvasCityKeyed && !ControlLayer(_canvasLayer))
+            foreach (int id in zones) OwnZone(id % _zonesX, id / _zonesX);
+        else EachZone(zones, id => OwnZone(id % _zonesX, id / _zonesX));
+    }
+
+    // 上色；调用前这一轮先 BeginCanvasColors()
+    private static void ColorAll(Color32[] pixels, ICollection<int> zones)
+    {
+        foreach (int id in zones) PrepareColors(id % _zonesX, id / _zonesX);
+        EachZone(zones, id => ColorZone(pixels, id % _zonesX, id / _zonesX));
+    }
+
+    // 一块地上色要用到的先备好：各方颜色(连同隔壁的)、边上两方的敌友、兼属斜纹；顺带记下这块要上传(块不跨上传用的 64×64 格)
+    private static void PrepareColors(int zx, int zy)
+    {
+        int zoneId = zy * _zonesX + zx, width = _canvasW, height = _canvasH, last = 0;
+        MarkPixel(zy * ZoneSize * width + zx * ZoneSize);
+        if (_canvasPure && _zoneCity[zoneId] != 0)
+        {
+            City city = CityTable[_zoneCity[zoneId]];
+            if (!CanvasStripes.ContainsKey(city)) CanvasStripes[city] = DeJureShareSystem.StripeColors(city);
+        }
+        for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
+        for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)
+        {
+            int t = y * width + x, owner = _owner[t];
+            if (owner == 0) continue;
+            if (owner != last)
+            {
+                Palette(owner);
+                last = owner;
+            }
+            if (x + 1 < width && Differs(t + 1, owner)) PrepareEdge(owner, t + 1);
+            if (x > 0 && Differs(t - 1, owner)) PrepareEdge(owner, t - 1);
+            if (y + 1 < height && Differs(t + width, owner)) PrepareEdge(owner, t + width);
+            if (y > 0 && Differs(t - width, owner)) PrepareEdge(owner, t - width);
+        }
+    }
+
+    private static void PrepareEdge(int owner, int next)
+    {
+        int other = _owner[next];
+        if (other == 0) return;
+        Palette(other);
+        if (_canvasFront) Hostile(owner, next);
+    }
+
+    #endregion
+
     private static readonly List<int> RefreshList = new();
     private static readonly HashSet<int> ShapeZones = new(), OwnerZones = new(), PaintZones = new(), LeadZones = new();
     private static readonly Dictionary<int, Color32[]> OldFaces = new();
@@ -642,8 +727,8 @@ public static partial class SmoothBorders
         // 不涂颜色、不翻牌(关掉时整张重画)
         if (GpuActive)
         {
-            using (FrameProfiler.Measure("画布·轮廓")) foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
-            using (FrameProfiler.Measure("画布·归属")) foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
+            using (FrameProfiler.Measure("画布·轮廓")) ShapeAll(ShapeZones);
+            using (FrameProfiler.Measure("画布·归属")) OwnAll(OwnerZones);
             foreach (int id in OwnerZones) GpuMark(id);
             if (WildernessShape.Active)
                 foreach (int id in PaintZones)
@@ -662,10 +747,10 @@ public static partial class SmoothBorders
                 if (face != null) OldFaces[id] = face;
             }
         // 分开计时(显卡上色只省得掉涂色、翻牌、上传，轮廓与归属照样在 CPU 上算；12-15 定要不要默认开显卡上色)
-        using (FrameProfiler.Measure("画布·轮廓")) foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
-        using (FrameProfiler.Measure("画布·归属")) foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
+        using (FrameProfiler.Measure("画布·轮廓")) ShapeAll(ShapeZones);
+        using (FrameProfiler.Measure("画布·归属")) OwnAll(OwnerZones);
         BeginCanvasColors();
-        using (FrameProfiler.Measure("画布·涂色")) foreach (int id in PaintZones) ColorZone(calc.pixels, id % _zonesX, id / _zonesX);
+        using (FrameProfiler.Measure("画布·涂色")) ColorAll(calc.pixels, PaintZones);
         // 正在翻的块又画了一遍：新样子换成眼下的，牌照旧翻
         foreach (int id in PaintZones)
         {
@@ -820,7 +905,17 @@ public static partial class SmoothBorders
     private static int ZoneCityAt(int zx, int zy) =>
         zx < 0 || zx >= _zonesX || zy < 0 || zy >= _zonesY ? 0 : _zoneCity[zy * _zonesX + zx];
 
-    private static readonly int[] CandidateIds = new int[9];
+    // 逐格平滑、加深用的临时数组：几个核一起算，每个线程各一份
+    private sealed class Scratch
+    {
+        public readonly int[] Ids = new int[9];
+        public readonly float[] Weights = new float[9];
+        public readonly byte[] GlowWindow = new byte[GlowSide * GlowSide];
+        public readonly float[] GlowZone = new float[ZoneSize * ZoneSize];
+    }
+
+    [ThreadStatic] private static Scratch _scratch;
+    private static Scratch Mine => _scratch ??= new Scratch();
 
     // B 样条加噪声：同 SmoothedOwnerAt，候选按城编号、噪声按城的散列。
     // 无人区的地块不当候选(那里的格归不归城由 WildernessShape 的轮廓定)：
@@ -833,6 +928,9 @@ public static partial class SmoothBorders
         float ay0 = 0.5f * (0.5f - ty) * (0.5f - ty), ay1 = 0.75f - ty * ty, ay2 = 0.5f * (0.5f + ty) * (0.5f + ty);
         bool wild = WildernessShape.Active;
         int count = 0;
+        Scratch mine = Mine;
+        int[] ids = mine.Ids;
+        float[] weights = mine.Weights;
         for (int j = -1; j <= 1; j++)
         {
             float wy = j < 0 ? ay0 : j == 0 ? ay1 : ay2;
@@ -842,26 +940,26 @@ public static partial class SmoothBorders
                 int candidate = ZoneCityAt(zx + i, zy + j);
                 float w = wy * (i < 0 ? ax0 : i == 0 ? ax1 : ax2);
                 int k = 0;
-                while (k < count && CandidateIds[k] != candidate) k++;
+                while (k < count && ids[k] != candidate) k++;
                 if (k == count)
                 {
-                    CandidateIds[count] = candidate;
-                    Weights[count] = 0f;
+                    ids[count] = candidate;
+                    weights[count] = 0f;
                     count++;
                 }
-                Weights[k] += w;
+                weights[k] += w;
             }
         }
         if (count == 0) return 0;
-        if (count == 1) return CandidateIds[0];
+        if (count == 1) return ids[0];
         int best = 0;
         float bestScore = float.MinValue;
         for (int k = 0; k < count; k++)
         {
-            float score = Weights[k] + NoiseAmplitude * (Noise(x, y, CityHash[CandidateIds[k]]) - 0.5f);
+            float score = weights[k] + NoiseAmplitude * (Noise(x, y, CityHash[ids[k]]) - 0.5f);
             if (score <= bestScore) continue;
             bestScore = score;
-            best = CandidateIds[k];
+            best = ids[k];
         }
         return best;
     }
@@ -936,6 +1034,9 @@ public static partial class SmoothBorders
         float ax0 = 0.5f * (0.5f - tx) * (0.5f - tx), ax1 = 0.75f - tx * tx, ax2 = 0.5f * (0.5f + tx) * (0.5f + tx);
         float ay0 = 0.5f * (0.5f - ty) * (0.5f - ty), ay1 = 0.75f - ty * ty, ay2 = 0.5f * (0.5f + ty) * (0.5f + ty);
         int count = 0;
+        Scratch mine = Mine;
+        int[] ids = mine.Ids;
+        float[] weights = mine.Weights;
         for (int j = -1; j <= 1; j++)
         {
             float wy = j < 0 ? ay0 : j == 0 ? ay1 : ay2;
@@ -948,26 +1049,26 @@ public static partial class SmoothBorders
                 int candidate = source[near];
                 float w = wy * (i < 0 ? ax0 : i == 0 ? ax1 : ax2);
                 int k = 0;
-                while (k < count && CandidateIds[k] != candidate) k++;
+                while (k < count && ids[k] != candidate) k++;
                 if (k == count)
                 {
-                    CandidateIds[count] = candidate;
-                    Weights[count] = 0f;
+                    ids[count] = candidate;
+                    weights[count] = 0f;
                     count++;
                 }
-                Weights[k] += w;
+                weights[k] += w;
             }
         }
         if (count == 0) return 0;
-        if (count == 1) return CandidateIds[0];
+        if (count == 1) return ids[0];
         int best = 0;
         float bestScore = float.MinValue;
         for (int k = 0; k < count; k++)
         {
-            float score = Weights[k] + NoiseAmplitude * (Noise(x, y, OwnerTable[CandidateIds[k]]?.GetHashCode() ?? 0) - 0.5f);
+            float score = weights[k] + NoiseAmplitude * (Noise(x, y, OwnerTable[ids[k]]?.GetHashCode() ?? 0) - 0.5f);
             if (score <= bestScore) continue;
             bestScore = score;
-            best = CandidateIds[k];
+            best = ids[k];
         }
         return best;
     }
@@ -1008,6 +1109,9 @@ public static partial class SmoothBorders
         float ay0 = 0.5f * (0.5f - ty) * (0.5f - ty), ay1 = 0.75f - ty * ty, ay2 = 0.5f * (0.5f + ty) * (0.5f + ty);
         bool wild = city == 0 && WildernessShape.Active;
         int count = 0;
+        Scratch mine = Mine;
+        int[] ids = mine.Ids;
+        float[] weights = mine.Weights;
         for (int j = -1; j <= 1; j++)
         {
             float wy = j < 0 ? ay0 : j == 0 ? ay1 : ay2;
@@ -1020,26 +1124,26 @@ public static partial class SmoothBorders
                 int candidate = inside ? _zoneShade[ny * _zonesX + nx] : 0;
                 float w = wy * (i < 0 ? ax0 : i == 0 ? ax1 : ax2);
                 int k = 0;
-                while (k < count && CandidateIds[k] != candidate) k++;
+                while (k < count && ids[k] != candidate) k++;
                 if (k == count)
                 {
-                    CandidateIds[count] = candidate;
-                    Weights[count] = 0f;
+                    ids[count] = candidate;
+                    weights[count] = 0f;
                     count++;
                 }
-                Weights[k] += w;
+                weights[k] += w;
             }
         }
         if (count == 0) return city == 0 ? 0 : _cityShade[city];
-        if (count == 1) return CandidateIds[0];
+        if (count == 1) return ids[0];
         int best = 0;
         float bestScore = float.MinValue;
         for (int k = 0; k < count; k++)
         {
-            float score = Weights[k] + NoiseAmplitude * (Noise(x, y, OwnerTable[CandidateIds[k]]?.GetHashCode() ?? 0) - 0.5f);
+            float score = weights[k] + NoiseAmplitude * (Noise(x, y, OwnerTable[ids[k]]?.GetHashCode() ?? 0) - 0.5f);
             if (score <= bestScore) continue;
             bestScore = score;
-            best = CandidateIds[k];
+            best = ids[k];
         }
         return best;
     }
@@ -1051,6 +1155,8 @@ public static partial class SmoothBorders
     // 各方的颜色(同原版 colorZone 与 ZonePaintBudget.BeforeSelectionColors 的选中变淡)、所属帝国(金边)：一轮里按编号记一次
     private static Color32[] _palIn = Array.Empty<Color32>(), _palOut = Array.Empty<Color32>(), _palEdge = Array.Empty<Color32>();
     private static Empire[] _palEmpire = Array.Empty<Empire>();
+    // 这一方眼下提不提亮(见 Lit)
+    private static bool[] _palLit = Array.Empty<bool>();
     private static int[] _palEpoch = Array.Empty<int>();
     private static int _canvasEpoch;
     private static readonly Dictionary<long, bool> CanvasHostility = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
@@ -1091,6 +1197,7 @@ public static partial class SmoothBorders
             Array.Resize(ref _palOut, size);
             Array.Resize(ref _palEdge, size);
             Array.Resize(ref _palEmpire, size);
+            Array.Resize(ref _palLit, size);
             Array.Resize(ref _palEpoch, size);
         }
         if (_palEpoch[owner] == _canvasEpoch) return;
@@ -1102,11 +1209,13 @@ public static partial class SmoothBorders
             CanvasColors(meta, out _palIn[owner], out _palOut[owner]);
             _palEdge[owner] = MapTone.Scale(_palOut[owner], 0.5f);
             _palEmpire[owner] = meta as Empire ?? EmpireOf(meta);
+            _palLit[owner] = Lit(meta);
         }
         catch (Exception)
         {
             _palIn[owner] = _palOut[owner] = _palEdge[owner] = new Color32(0, 0, 0, 0);
             _palEmpire[owner] = null;
+            _palLit[owner] = false;
         }
     }
 
@@ -1139,7 +1248,7 @@ public static partial class SmoothBorders
         if (calc._cached_should_be_clear_color) inside = calc._color_clear;
     }
 
-    // 一块地各格上色：边框、战线、金边、兼属斜纹，存底色后按高亮提亮
+    // 一块地各格上色：边框、战线、金边、兼属斜纹，存底色后按高亮提亮。几个核一起跑(见 ColorAll)：只写本块的格，要记表的都已备好
     private static void ColorZone(Color32[] pixels, int zx, int zy)
     {
         int zoneId = zy * _zonesX + zx;
@@ -1155,6 +1264,7 @@ public static partial class SmoothBorders
         bool flags = FlagFillShown;
         // 国界往里几格加深(见 SmoothBorders.Tones)；近看清空内部时没有底色可加深
         bool glow = !flags && MeasureGlow(zx, zy);
+        float[] depths = Mine.GlowZone;
         for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
         for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)
         {
@@ -1200,7 +1310,7 @@ public static partial class SmoothBorders
                     }
                     if (color.a != 0)
                     {
-                        float depth = glow ? GlowZone[(y - zy * ZoneSize) * ZoneSize + x - zx * ZoneSize] : 0f;
+                        float depth = glow ? depths[(y - zy * ZoneSize) * ZoneSize + x - zx * ZoneSize] : 0f;
                         if (_canvasSeams && CitySeam(t, x, y)) depth = Mathf.Max(depth, 0.24f);
                         if (depth > 0f) color = MapTone.Scale(color, 1f - depth);
                     }
@@ -1210,7 +1320,8 @@ public static partial class SmoothBorders
             _hasBase[t] = true;
             _outline[t] = edge;
             _foreign[t] = owner != native;
-            pixels[t] = Marked(t, owner == 0 ? color : Lifted(t));
+            pixels[t] = owner == 0 || edge || color.a == 0 || !_palLit[owner] ? color
+                : new Color32(LiftTable[color.r], LiftTable[color.g], LiftTable[color.b], color.a);
         }
     }
 

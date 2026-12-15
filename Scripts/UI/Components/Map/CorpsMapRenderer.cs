@@ -185,6 +185,12 @@ public static class CorpsMapRenderer
         public float ArmStrength = -1f;
         // 行军途中(还没滑到所在地块)：镜头近时不与别的兵牌折叠，不按地块错开
         public bool Moving;
+        // 途中的：领头那支军与它画的位置，两次重排之间逐帧照它挪(见 Follow)
+        public CorpsData Lead;
+        public Glider Course;
+        public bool Marching;
+        // 跟着统领、还在滑过去的：算到位(折叠、错开照旧)，但逐帧照样滑
+        public bool Drifting;
         public bool Located;
         public readonly List<int> Zones = new();
         // 并进来的各国(第一个是兵力最大、颜色所用的那国)
@@ -203,6 +209,8 @@ public static class CorpsMapRenderer
         public int Warships, Transports, Count;
         public float Org;
         public bool Sailing;
+        public Glider Course;
+        public bool Underway;
         public string Task;
     }
 
@@ -274,6 +282,13 @@ public static class CorpsMapRenderer
         double delta = _lastWorldTime < 0d || now < _lastWorldTime ? 0d : now - _lastWorldTime;
         _lastWorldTime = now;
         return (float)Math.Min(delta, 5d);
+    }
+
+    // 上次重排到现在过了多少世界时间(只看，不记)
+    private static float PeekWorldDelta()
+    {
+        double now = EmpireCraft.Scripts.GamePatches.SimStepMergePatch.RenderWorldTime();
+        return _lastWorldTime < 0d || now < _lastWorldTime ? 0f : (float)Math.Min(now - _lastWorldTime, 5d);
     }
 
     private static Glider Glide(Dictionary<long, Glider> gliders, long id, Vector3 target, float delta)
@@ -431,6 +446,10 @@ public static class CorpsMapRenderer
         Counters.Clear();
         Lines.Clear();
         Markers.Clear();
+        Followers.Clear();
+        _litFrame = null;
+        _shift = Vector2.zero;
+        _arrangedAt = float.NegativeInfinity;
         ClearHover();
         var rootObject = new GameObject("EmpireCraftCorps", typeof(RectTransform), typeof(CorpsMapRendererHost));
         _root = rootObject.GetComponent<RectTransform>();
@@ -682,6 +701,86 @@ public static class CorpsMapRenderer
         return Lines[index];
     }
 
+    // ───────── 两次重排之间 ─────────
+    // 归组、折叠、拼字、摆牌每 ArrangeSeconds(真实秒)做一次，以前每帧做，几百支军时一帧八九毫秒，暂停着也一样。中间各帧：
+    //   · 镜头只能平移，所有牌子挪的距离一样，整层一起挪(_shift)；
+    //   · 途中的军、航行的舰队逐帧照常走(见 Follow)；
+    //   · 悬停照常判断(见 UpdateHover)。
+    // 镜头缩放、平移超过 ArrangeShift 像素(重排时镜头外多留了这么多)、改分辨率、换世界、正定位着一支军的，当帧就重排
+    private const float ArrangeSeconds = 0.25f, ArrangeShift = 80f;
+    private static float _arrangedAt = float.NegativeInfinity, _arrangedSize, _arrangedScale;
+    private static int _arrangedWidth, _arrangedHeight;
+    private static Vector2 _arrangedOrigin, _shift;
+    private static Vector3 _pixelScale = Vector3.one;
+
+    private struct Follower
+    {
+        public CounterGroup Corps;
+        public FleetGroup Fleet;
+        public RectTransform Root;
+        public int Hit;
+        // 牌子离所画位置多少屏幕像素(同一地块错开的)
+        public Vector3 Offset;
+    }
+
+    private static readonly List<Follower> Followers = new();
+
+    private static bool NeedsArrange(Camera camera)
+    {
+        if (Time.unscaledTime - _arrangedAt >= ArrangeSeconds || Time.unscaledTime < _arrangedAt ||
+            _locatedCorps >= 0 && Time.unscaledTime < _locateUntil + ArrangeSeconds ||
+            !ReferenceEquals(_glideWorld, World.world) || camera.orthographicSize != _arrangedSize || _canvas.scaleFactor != _arrangedScale ||
+            Screen.width != _arrangedWidth || Screen.height != _arrangedHeight) return true;
+        Vector2 moved = (Vector2)camera.WorldToScreenPoint(Vector3.zero) - _arrangedOrigin;
+        return Mathf.Abs(moved.x) > ArrangeShift || Mathf.Abs(moved.y) > ArrangeShift;
+    }
+
+    private static void ShiftRoot(Vector2 shift)
+    {
+        if (_shift == shift) return;
+        _shift = shift;
+        _root.anchoredPosition = shift / Mathf.Max(0.01f, _canvas.scaleFactor);
+    }
+
+    private static void BeginArrange(Camera camera)
+    {
+        ShiftRoot(Vector2.zero);
+        Followers.Clear();
+        // 各块的框、大小这一轮都重摆，悬停改过的不用还原
+        _litFrame = null;
+        _arrangedAt = Time.unscaledTime;
+        _arrangedSize = camera.orthographicSize;
+        _arrangedScale = _canvas.scaleFactor;
+        _arrangedWidth = Screen.width;
+        _arrangedHeight = Screen.height;
+        _arrangedOrigin = camera.WorldToScreenPoint(Vector3.zero);
+    }
+
+    // 两次重排之间的一帧
+    private static void Follow(Camera camera)
+    {
+        ShiftRoot((Vector2)camera.WorldToScreenPoint(Vector3.zero) - _arrangedOrigin);
+        float elapsed = PeekWorldDelta();
+        foreach (Follower follower in Followers)
+        {
+            Vector3 world;
+            if (follower.Corps != null)
+                world = follower.Corps.Marching ? CorpsSystem.DrawPosition(follower.Corps.Lead) : Ahead(follower.Corps.Course, elapsed);
+            else
+                world = follower.Fleet.Underway ? NavySystem.DrawPosition(follower.Fleet.Lead, out _) : Ahead(follower.Fleet.Course, elapsed);
+            Vector3 screen = camera.WorldToScreenPoint(world) + follower.Offset;
+            follower.Root.position = screen;
+            Hit hit = Hits[follower.Hit];
+            // 命中范围按重排那时的镜头记(见 UpdateHover)
+            hit.Center = (Vector2)screen - _shift;
+            Hits[follower.Hit] = hit;
+        }
+        UpdateHover(_pixelScale);
+    }
+
+    private static Vector3 Ahead(Glider glider, float elapsed) =>
+        Vector3.MoveTowards(glider.At, glider.Target, glider.Speed * elapsed);
+
     internal static void HostLateUpdate()
     {
         int counters = 0, lines = 0, markers = 0;
@@ -692,6 +791,19 @@ public static class CorpsMapRenderer
                 !SmoothLoader.isLoading())
             {
                 MapOverlayCanvas.Sync();
+                Camera camera = World.world.camera;
+                if (!NeedsArrange(camera))
+                    try
+                    {
+                        Follow(camera);
+                        return;
+                    }
+                    catch (Exception error)
+                    {
+                        // 当帧改走重排
+                        ReportError("逐帧跟随", error);
+                    }
+                BeginArrange(camera);
                 Render(out counters, out lines, out markers);
                 rendered = true;
             }
@@ -700,8 +812,13 @@ public static class CorpsMapRenderer
         {
             // 各段自己兜住了错(见 Render)，到这里的是段外的；本帧不画，下一帧再试
             ReportError("整帧", error);
+            _arrangedAt = float.NegativeInfinity;
         }
-        if (!rendered) ClearHover();
+        if (!rendered)
+        {
+            _arrangedAt = float.NegativeInfinity;
+            ClearHover();
+        }
         for (int i = counters; i < Counters.Count; i++) Counters[i].Root.gameObject.SetActive(false);
         for (int i = lines; i < Lines.Count; i++) Lines[i].gameObject.SetActive(false);
         for (int i = markers; i < Markers.Count; i++) Markers[i].Root.gameObject.SetActive(false);
@@ -740,7 +857,7 @@ public static class CorpsMapRenderer
                     to = new Vector3((a.x + 1) * zoneSize - 0.5f, y);
                 }
                 Vector3 p1 = camera.WorldToScreenPoint(from), p2 = camera.WorldToScreenPoint(to);
-                if (!OnScreen(p1, 40f) && !OnScreen(p2, 40f)) continue;
+                if (!OnScreen(p1, 40f + ArrangeShift) && !OnScreen(p2, 40f + ArrangeShift)) continue;
                 Image line = GetLine(lineCount++);
                 line.gameObject.SetActive(true);
                 line.color = FrontColor;
@@ -794,7 +911,7 @@ public static class CorpsMapRenderer
 
         // 以屏幕像素定大小：抵消画布缩放，镜头拉远时最多缩到八成五、拉近时最多放大一成五
         float zoom = Mathf.Clamp(40f / Mathf.Max(1f, camera.orthographicSize), 0.85f, 1.15f);
-        Vector3 pixelScale = Vector3.one * (zoom / scale);
+        Vector3 pixelScale = _pixelScale = Vector3.one * (zoom / scale);
 
         // 兵牌：同一地块同一国、已经到位的军合并成一块，不同国并排；行军途中的按画的位置滑过去。
         // 拉近(一块地在屏幕上放得下两三块兵牌)：同一地块的军各画一块，上下错开，每支军都看得清
@@ -808,7 +925,7 @@ public static class CorpsMapRenderer
         Movers.Clear();
         _nextCorpsGliders.Clear();
         // 镜头外一大圈(远景折叠范围加兵牌的大小)以外的军不归组：折叠时本来就丢掉，几百支军时归组、并牌占了大半
-        Rect view = ViewRect(camera, 120f);
+        Rect view = ViewRect(camera, 120f + ArrangeShift);
         var groupTiming = FrameProfiler.Measure("军团牌子·归组");
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
         {
@@ -873,9 +990,17 @@ public static class CorpsMapRenderer
                         }
                     if (group == null)
                     {
-                        group = new CounterGroup { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task, Moving = true };
+                        group = new CounterGroup { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task, Moving = true,
+                            Lead = corps, Course = glider, Marching = marching };
                         Movers.Add(group);
                     }
+                }
+                // 这块牌子的第一支军还在往统领那里滑
+                if (group.Count == 0 && arrived && glider.At != glider.Target)
+                {
+                    group.Lead = corps;
+                    group.Course = glider;
+                    group.Drifting = true;
                 }
                 Add(group, corps, zone);
             }
@@ -903,7 +1028,7 @@ public static class CorpsMapRenderer
             foreach (CounterGroup group in candidates.OrderByDescending(group => group.Strength).ToList())
             {
                 group.Screen = camera.WorldToScreenPoint(group.World);
-                if (!OnScreen(group.Screen, 80f)) continue;
+                if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
                 CounterGroup into = null;
                 foreach (CounterGroup other in Folded)
                     if (!group.Located && !other.Located && other.Embarked == group.Embarked && Mergeable(other.Kingdom, group.Kingdom, mixRealms) &&
@@ -957,7 +1082,7 @@ public static class CorpsMapRenderer
                 foreach (CounterGroup group in Movers)
                 {
                     group.Screen = camera.WorldToScreenPoint(group.World);
-                    if (!OnScreen(group.Screen, 80f)) continue;
+                    if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
                     Folded.Add(group);
                     var key = (group.Zone.id, group.Kingdom.id);
                     if (!FoldedZones.ContainsKey(key)) FoldedZones[key] = group.Zones;
@@ -994,6 +1119,12 @@ public static class CorpsMapRenderer
                 }
                 Vector3 center = screen + new Vector3(offset * zoom, 0f);
                 counter.Root.position = center;
+                if (group.Moving || group.Drifting)
+                    Followers.Add(new Follower
+                    {
+                        Corps = group, Root = counter.Root, Hit = Hits.Count,
+                        Offset = group.Drifting ? center - camera.WorldToScreenPoint(group.Course.At) : Vector3.zero
+                    });
                 Hits.Add(new Hit
                 {
                     Kind = HoverCounter, Index = counterCount - 1, A = group.Zone.id, B = group.Kingdom.id,
@@ -1015,7 +1146,7 @@ public static class CorpsMapRenderer
                 TileZone zone = CorpsSystem.ZoneById(battle.zone_id);
                 if (zone?.centerTile == null) continue;
                 Vector3 screen = camera.WorldToScreenPoint(zone.centerTile.posV);
-                if (!OnScreen(screen, 80f)) continue;
+                if (!OnScreen(screen, 80f + ArrangeShift)) continue;
                 Marker marker = GetMarker(markerCount++);
                 marker.Root.gameObject.SetActive(true);
                 marker.Root.localScale = pixelScale;
@@ -1060,7 +1191,8 @@ public static class CorpsMapRenderer
                 FleetGroups.Add(new FleetGroup
                 {
                     Kingdom = kingdom, Zone = zone, Lead = fleet, World = glider.At, Warships = fleet.warships,
-                    Transports = fleet.transports, Count = 1, Org = fleet.org, Sailing = sailing || glider.At != glider.Target, Task = fleet.task
+                    Transports = fleet.transports, Count = 1, Org = fleet.org, Sailing = sailing || glider.At != glider.Target, Task = fleet.task,
+                    Course = glider, Underway = sailing
                 });
             }
             (_fleetGliders, _nextFleetGliders) = (_nextFleetGliders, _fleetGliders);
@@ -1069,7 +1201,7 @@ public static class CorpsMapRenderer
             foreach (FleetGroup group in FleetGroups.OrderByDescending(group => group.Warships + group.Transports))
             {
                 group.Screen = camera.WorldToScreenPoint(group.World);
-                if (!OnScreen(group.Screen, 80f)) continue;
+                if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
                 FleetGroup into = null;
                 if (foldMovers || !group.Sailing)
                     foreach (FleetGroup other in FoldedFleets)
@@ -1114,6 +1246,7 @@ public static class CorpsMapRenderer
                 }
                 Vector3 center = screen + new Vector3(offset * zoom, 0f);
                 counter.Root.position = center;
+                if (sailing) Followers.Add(new Follower { Fleet = group, Root = counter.Root, Hit = Hits.Count });
                 Hits.Add(new Hit
                 {
                     Kind = HoverFleet, Index = counterCount - 1, A = group.Lead.id, B = kingdom.id,
@@ -1134,7 +1267,7 @@ public static class CorpsMapRenderer
                 TileZone zone = CorpsSystem.ZoneById(battle.zone_id);
                 if (zone?.centerTile == null) continue;
                 Vector3 screen = camera.WorldToScreenPoint(zone.centerTile.posV);
-                if (!OnScreen(screen, 80f)) continue;
+                if (!OnScreen(screen, 80f + ArrangeShift)) continue;
                 Marker marker = GetMarker(markerCount++);
                 marker.Root.gameObject.SetActive(true);
                 marker.Root.localScale = pixelScale;
@@ -1219,14 +1352,34 @@ public static class CorpsMapRenderer
         return false;
     }
 
+    // 悬停那块换上的金框与原来的框(两次重排之间挪开时换回来)
+    private static Image _litFrame;
+    private static Sprite _litNormal;
+    private static RectTransform _litRoot;
+
+    private static void Light(Image frame, RectTransform root, string sprite)
+    {
+        _litFrame = frame;
+        _litNormal = frame.sprite;
+        _litRoot = root;
+        SetFrame(frame, Frame(sprite));
+    }
+
     private static void UpdateHover(Vector3 pixelScale)
     {
+        if (_litFrame != null)
+        {
+            SetFrame(_litFrame, _litNormal);
+            _litRoot.localScale = pixelScale;
+            _litFrame = null;
+        }
         int kind = HoverNone, index = -1;
         long a = -1L, b = -1L;
         if (CanHover())
         {
             bool held = MouseHeld;
-            Vector2 mouse = Input.mousePosition;
+            // 命中范围按重排那时的镜头记，镜头挪了多少就把鼠标挪回多少
+            Vector2 mouse = (Vector2)Input.mousePosition - _shift;
             // 兵牌优先；后画的在上面。已悬停的那块按放大后的范围算，免得边缘来回闪
             for (int pass = HoverCounter; pass <= HoverNaval && kind == HoverNone; pass++)
             {
@@ -1264,14 +1417,14 @@ public static class CorpsMapRenderer
         if (kind is HoverCounter or HoverFleet)
         {
             Counter counter = Counters[index];
-            SetFrame(counter.Frame, Frame("CorpsFrame_gold"));
             root = counter.Root;
+            Light(counter.Frame, root, "CorpsFrame_gold");
         }
         else
         {
             Marker marker = Markers[index];
-            SetFrame(marker.Frame, Frame("CorpsBattle_gold"));
             root = marker.Root;
+            Light(marker.Frame, root, "CorpsBattle_gold");
         }
         root.localScale = pixelScale * HoverScale;
         root.SetAsLastSibling();
