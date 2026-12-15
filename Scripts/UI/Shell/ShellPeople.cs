@@ -26,7 +26,7 @@ public static class ShellPeople
     public static string Peerage(PersonView person)
     {
         Actor body = person.Body;
-        if (body != null && (body.GetPeeragesLevel() != PeeragesLevel.peerages_6 || body.HasTitle()))
+        if (body != null && body.HasPeerageToShow())
         {
             string shown = body.GetPeerageDisplayName();
             if (!string.IsNullOrWhiteSpace(shown)) return shown;

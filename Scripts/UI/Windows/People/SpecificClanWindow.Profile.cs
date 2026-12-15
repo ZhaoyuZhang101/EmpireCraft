@@ -342,8 +342,8 @@ public partial class SpecificClanWindow
         Actor body = view.Body;
         if (body != null)
         {
-            if (body.GetPeeragesLevel() != PeeragesLevel.peerages_6 || body.HasTitle()) parts.Add(body.GetPeerageDisplayName());
-            string title = (body.GetOwnedTitle() ?? new List<long>())
+            if (body.HasPeerageToShow()) parts.Add(body.GetPeerageDisplayName());
+            string title = body.HoldsTitleAsOfficial() ? null : (body.GetOwnedTitle() ?? new List<long>())
                 .Select(id => ModClass.KINGDOM_TITLE_MANAGER?.get(id)?.data?.name)
                 .FirstOrDefault(titleName => !string.IsNullOrWhiteSpace(titleName));
             if (title != null && !parts.Any(part => part != null && part.Contains(title))) parts.Add(title);

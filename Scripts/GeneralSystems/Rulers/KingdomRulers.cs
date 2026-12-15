@@ -859,7 +859,8 @@ public static class KingdomRulers
                 pActor.SetPeeragesLevel(level);
             }
         }
-        else if (kingdom.HasMainTitle())
+        // 流官只领官职，不随所辖法理得爵
+        else if (kingdom.HasMainTitle() && !kingdom.IsOfficialSeat())
         {
             if (kingdom.IsInEmpire() && !kingdom.IsEmpire())
             {

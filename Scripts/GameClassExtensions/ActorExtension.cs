@@ -1908,6 +1908,14 @@ public static class ActorExtension
         data.peeragesLevel = lvl;
     }
 
+    // 名下的法理只是流官任上代管的(见 KingdomExtension.IsOfficialSeat)，不是封地
+    public static bool HoldsTitleAsOfficial(this Actor a) =>
+        a.HasTitle() && KingdomRulers.RealmOf(a).IsOfficialSeat();
+
+    // 有没有爵位、封号可写
+    public static bool HasPeerageToShow(this Actor a) =>
+        a != null && (a.GetPeeragesLevel() != PeeragesLevel.peerages_6 || a.HasTitle() && !a.HoldsTitleAsOfficial());
+
     public static string GetPeerageDisplayName(this Actor a)
     {
         if (a == null) return "";
@@ -1956,7 +1964,7 @@ public static class ActorExtension
             prefix = titleId > 0 ? ModClass.KINGDOM_TITLE_MANAGER.get(titleId)?.data?.name : null;
             prefix ??= a.city?.GetCityName() ?? "";
         }
-        else if (!honorary && a.HasTitle())
+        else if (!honorary && a.HasTitle() && (a.GetPeeragesLevel() != PeeragesLevel.peerages_6 || !a.HoldsTitleAsOfficial()))
         {
             prefix = a.GetTitle();
         }

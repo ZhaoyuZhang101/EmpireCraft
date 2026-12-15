@@ -92,6 +92,8 @@ public class EmpireBeaurauWindow : ShellWindow<EmpireBeaurauWindow>, IShellRealm
                 Actor body = empire.GetLegalPeerageHolder(title);
                 PersonView holder = body != null ? PersonView.Of(body)
                     : landed != null ? KingdomRulers.RulerPerson(landed) : default;
+                // 省、道这类派官治理的，法理在长官任上代管，没有人受封
+                if (landed.IsOfficialSeat() && holder.GetPeeragesLevel() != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_2) holder = default;
                 SpecificClan clan = holder.Identity?._specificClan;
                 bool royal = clan != null && SpecificClanManager.SameLineage(clan, empire.EmpireSpecificClan) ||
                              landed?.GetTakenAllianceEmpire() == empire;

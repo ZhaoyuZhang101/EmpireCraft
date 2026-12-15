@@ -425,6 +425,12 @@ public static class FactionPeople
                EmpireCraft.Scripts.GeneralSystems.TitleHolders.HasAny(person);
     }
 
+    // 真有爵位、封地(志向"封侯"算不算达成)：流官代管的法理不算，族谱快照记着"无爵"的也不算
+    public static bool HoldsPeerage(PersonView person) =>
+        person.GetPeeragesLevel() != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_6 ||
+        EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.LevelOf(person.Identity) != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_6 ||
+        HasFief(person) && !EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RealmOf(person).IsOfficialSeat();
+
     public static bool HasFief(PersonView person) =>
         person.Body != null ? (person.Body.GetOwnedTitle()?.Count ?? 0) > 0
             : (Extras(person)?.owned_title?.Count ?? 0) > 0 || EmpireCraft.Scripts.GeneralSystems.TitleHolders.HasAny(person);

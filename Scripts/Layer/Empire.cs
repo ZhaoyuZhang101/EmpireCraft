@@ -4002,6 +4002,9 @@ public class Empire : MetaObject<EmpireData>
             changed = true;
         }
 
+        // 派官治理的省、道：法理归在这一国名下，长官是流官，不因此得爵
+        if (kingdom.GetEmpire() == this && kingdom.IsOfficialSeat()) return RevokeOfficialPeerage(title, kingdom) || changed;
+
         var rulerData = ruler != null ? ruler.GetOrCreate() : PersonExtras.Get(rulerId);
         if (rulerData != null && rulerData.virtual_enfeoff && rulerData.virtual_enfeoff_empire_id == data.id &&
             rulerData.virtual_enfeoff_title_id == title.id)
@@ -4055,6 +4058,39 @@ public class Empire : MetaObject<EmpireData>
             data.powerful_minister_title_id = -1L;
             data.powerful_minister_stage = PowerfulMinisterStageDominant;
             data.powerful_minister_stage_timestamp = World.world.getCurWorldTime();
+        }
+        return changed;
+    }
+
+    // 流官名下的法理不立封君。以前长官也照封君授了国公(旧档)：名册上记着的那位(已离任的也算)收回，
+    // 另有世爵、食邑的退回那一等，权臣受封的公不动；名册随后销去，所以每人只收一次
+    private bool RevokeOfficialPeerage(KingdomTitle title, Kingdom kingdom)
+    {
+        string type = null;
+        long identityId = -1L, seatId = -1L;
+        data.legal_peerage_types?.TryGetValue(title.id, out type);
+        data.legal_peerage_holder_identities?.TryGetValue(title.id, out identityId);
+        data.legal_peerage_kingdoms?.TryGetValue(title.id, out seatId);
+        PersonalClanIdentity identity = identityId > 0 ? SpecificClanManager.getPerson(identityId) : null;
+        // 记在这一省名下才是任上得来的；权臣受封的公另记着封地
+        if (identity is { is_alive: true } && seatId == kingdom.id && type == DeJureTitleBindingRules.GetLandedPeerageKey(false) &&
+            PersonExtras.Get(PersonView.Of(identity).Id)?.virtual_enfeoff != true)
+        {
+            PeeragesLevel own = HeldPeerages.LevelOf(identity);
+            if (own < PeeragesLevel.peerages_3)
+            {
+                GentrySystem.SetLevel(identity, own, level => level == PeeragesLevel.peerages_3);
+                if (own == PeeragesLevel.peerages_6 && identity.ambition == AmbitionSystem.Peerage) identity.ambition_done = false;
+            }
+        }
+        bool changed = data.legal_peerage_holders?.Remove(title.id) == true;
+        changed |= data.legal_peerage_holder_identities?.Remove(title.id) == true;
+        changed |= data.legal_peerage_types?.Remove(title.id) == true;
+        data.legal_peerage_kingdoms ??= new Dictionary<long, long>();
+        if (!data.legal_peerage_kingdoms.TryGetValue(title.id, out long saved) || saved != kingdom.id)
+        {
+            data.legal_peerage_kingdoms[title.id] = kingdom.id;
+            changed = true;
         }
         return changed;
     }

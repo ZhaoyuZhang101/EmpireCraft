@@ -3424,6 +3424,16 @@ public static class KingdomExtension
                kingdomType == KingdomType.Transmigrant_region;
     }
 
+    // 朝廷派官治理的行政区(省、道、州……)：长官是流官，只领官职，不随所辖法理得爵。
+    // 世袭的行政区(传子的军府)不算，口径同 ActorExtension.HereditaryRealmRank
+    public static bool IsOfficialSeat(this Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || kingdom.IsEmpire() || !kingdom.IsInEmpire() ||
+            !kingdom.IsAdministrativeKingdomType()) return false;
+        LeaderSelectMethod? method = kingdom.GetRegime()?.GetLeaderSelectMethod();
+        return method.HasValue && method != LeaderSelectMethod.Succession && method != LeaderSelectMethod.Default;
+    }
+
     public static string GetAdministrativeProvinceName(this Kingdom kingdom)
     {
         KingdomTitle title = kingdom.GetAdministrativeTitle();

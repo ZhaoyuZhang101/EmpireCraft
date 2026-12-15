@@ -120,7 +120,7 @@ public static class AmbitionSystem
 
     private static bool Fulfilled(PersonView person, string ambition) => ambition switch
     {
-        Peerage => FactionPeople.Ennobled(person),
+        Peerage => FactionPeople.HoldsPeerage(person),
         Chancellor => FactionPeople.CabinetLeader(FactionPeople.EmpireOf(person)) is { Exists: true } leader && leader.Id == person.Id,
         Wealth => person.Money >= WealthGoal,
         Fame => FamousTalentSystem.IsFamous(person),
@@ -178,7 +178,7 @@ public static class AmbitionSystem
 
     private static bool Fulfilled(Actor actor, string ambition) => ambition switch
     {
-        Peerage => (actor.GetOwnedTitle()?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(actor.GetPersonalIdentity()?.PeeragesLevel),
+        Peerage => FactionPeople.HoldsPeerage(PersonView.Of(actor)),
         Chancellor => FactionPeople.CabinetLeader(actor.kingdom?.GetEmpire()).Id == actor.id,
         Wealth => actor.money >= WealthGoal,
         Fame => FamousTalentSystem.IsFamous(actor),

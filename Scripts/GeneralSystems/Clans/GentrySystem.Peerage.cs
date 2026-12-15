@@ -45,6 +45,10 @@ public static partial class GentrySystem
         return HoldsPeerage(clan) && HeadOf(clan)?.identity == person.id ? clan : null;
     }
 
+    // 这个人持的世爵的等级；没有为无爵
+    public static PeeragesLevel PeerageLevelOf(PersonalClanIdentity person) =>
+        PeeredHouse(person) is { } clan ? LevelOf(clan.house.peerage.step) : PeeragesLevel.peerages_6;
+
     private static Empire PeerageEmpire(SpecificClan clan) => ModClass.EMPIRE_MANAGER?.get(clan.house.peerage.empire_id);
 
     private static Kingdom PeerageKingdom(SpecificClan clan) =>
