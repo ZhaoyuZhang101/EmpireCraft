@@ -4,6 +4,35 @@ namespace EmpireCraft.Scripts.GameLibrary;
 
 public static class EmpireCraftLoyaltyLibrary
 {
+    // 同国各城共用的忠诚项：一个世界秒、半秒真实时间内有效(后一条管暂停时：世界时刻不走，神力改了也要跟上)；城数变了当场重算
+    private const double SharedWorldSeconds = 1d;
+    private const float SharedRealSeconds = 0.5f;
+
+    private static void ShareByKingdom(string id, bool capitalApart)
+    {
+#if !EC_SERVER
+        if (AssetManager.loyalty_library?.dict == null ||
+            !AssetManager.loyalty_library.dict.TryGetValue(id, out LoyaltyAsset asset) || asset?.calc == null) return;
+        LoyaltyDelegateCalc original = asset.calc;
+        // 键认国家对象本身：换了世界、国编号重用也不会串
+        var shared = new global::System.Collections.Generic.Dictionary<Kingdom, (double at, float real, int cities, int value)>();
+        asset.calc = city =>
+        {
+            Kingdom kingdom = city?.kingdom;
+            if (kingdom?.data == null || kingdom.cities == null || World.world == null || capitalApart && city.isCapitalCity()) return original(city);
+            double now = World.world.getCurWorldTime();
+            float real = UnityEngine.Time.unscaledTime;
+            int cities = kingdom.cities.Count;
+            if (shared.TryGetValue(kingdom, out var known) && known.cities == cities && now >= known.at &&
+                now - known.at < SharedWorldSeconds && real - known.real < SharedRealSeconds) return known.value;
+            int value = original(city);
+            if (shared.Count > 1024) shared.Clear();
+            shared[kingdom] = (now, real, cities, value);
+            return value;
+        };
+#endif
+    }
+
     public static void init()
     {
         var lib = AssetManager.loyalty_library;
@@ -14,6 +43,9 @@ public static class EmpireCraftLoyaltyLibrary
         // 城数上限、国的物种里君主的那份也在这时装上(见 KingdomRulerBonus)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.WrapVanillaLoyalty();
         EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.Install();
+        // 城数超限、敌强我弱：只看国家，同国各城(都城除外)算出来一样，一国算一遍共用
+        ShareByKingdom("cities", capitalApart: true);
+        ShareByKingdom("superior_enemies", capitalApart: false);
         lib.add(new LoyaltyAsset()
         {
             id = "low_mandate",
