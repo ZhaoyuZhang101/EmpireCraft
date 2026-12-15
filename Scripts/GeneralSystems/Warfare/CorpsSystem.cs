@@ -377,7 +377,7 @@ public static partial class CorpsSystem
                     if (!FrontSystem.SectorsReady(MonthQueue.Peek(), MonthQueue)) return;
                     Kingdom assigned = MonthQueue.Dequeue();
                     // 这一轮没结的太平国：军都在驻地待命，驻地照上回的，不重排
-                    if (assigned != null && Rested.Contains(assigned.id) && !FrontSystem.AtWar(assigned) && Calm(assigned)) break;
+                    if (assigned?.data != null && Rested.Contains(assigned.id) && !FrontSystem.AtWar(assigned) && Calm(assigned)) break;
                     int prefetch = Math.Max(1, (int)((slice - watch.Elapsed.TotalMilliseconds) / Math.Max(0.1d, _stepMs)));
                     using (FrameProfiler.Measure("军团·战线月度"))
                     using (FrameProfiler.Measure("战线·分派"))
