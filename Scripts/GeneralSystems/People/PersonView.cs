@@ -297,7 +297,10 @@ public readonly struct PersonView
         }
         if (Record == null) return;
         Record.traits ??= new List<string>();
-        if (!Record.traits.Contains(trait)) Record.traits.Add(trait);
+        if (Record.traits.Contains(trait)) return;
+        Record.traits.Add(trait);
+        // 中了科名：候补官员名册里挪到新的位置(见 OfficeCandidateRoster)
+        if (trait is "juren" or "gongshi" or "jingshi") EmpireCraft.Scripts.HelperFunc.OfficeCandidateRoster.Remember(this);
     }
 
     public void RemoveTrait(string trait)

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ai;
@@ -211,9 +212,8 @@ public static class OfficeSelector
         {
             City seat = (City)office.meta_object;
             using var swap = global::FrameProfiler.Measure("选官·换人");
-            pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
-                .Where(person => (!office.select_from_local || person.City == seat) && !SpokenFor(person) &&
-                                 Fits(person, office, kingdom)).ToList(), kingdom);
+            pick = BestData(new[] { kingdom }, person => (!office.select_from_local || person.City == seat) && !SpokenFor(person) &&
+                                                         Fits(person, office, kingdom), kingdom);
         }
         if (pick.Exists && !office.Accepts(pick)) pick = default;
         // 城主不由军人兼任(同有小人模式选中士兵换文官)：上面各挑法先看地图上现成的人，不筛统领与征召兵
@@ -288,8 +288,7 @@ public static class OfficeSelector
         if (pick.Exists && EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(pick)) pick = default;
         // 行省(行政区)的主政同城主：不挑剧本点名的人、名将名臣、在任统领(见 SpokenFor)，换一位，挑不出就记新人
         if (pick.Exists && kingdom.IsAdministrativeKingdomType() && SpokenFor(pick))
-            pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
-                .Where(person => !SpokenFor(person) && Fits(person, office, kingdom)).ToList(), kingdom);
+            pick = BestData(new[] { kingdom }, person => !SpokenFor(person) && Fits(person, office, kingdom), kingdom);
         // 华夏一系的君主国不立女主(同实体那条路换 MaleRuler)：换本国一位够格的男子，没有就记一位新人(新人都是男子)
         bool maleOnly = regime != null && RegimeManager.IsMonarchy(regime.type) &&
                         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(kingdom);
@@ -297,8 +296,7 @@ public static class OfficeSelector
         {
             pick = PersonView.Of(MaleRuler(office, kingdom));
             if (!pick.Exists)
-                pick = BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
-                    .Where(person => person.Male && Fits(person, office, kingdom)).ToList(), kingdom);
+                pick = BestData(new[] { kingdom }, person => person.Male && Fits(person, office, kingdom), kingdom);
         }
         // 前现代父系文化：选出的人不合择官偏好，先记一位合偏好的新人(同实体那条路换人、同 SelectPerson；新人都是男子，母系文化不补)。
         // 选帝侯预先选立的储君不换人
@@ -364,17 +362,19 @@ public static class OfficeSelector
     {
         if (office.meta_object.isRekt()) return default;
         City local = office.select_from_local ? office.meta_object as City : null;
-        var pool = new List<PersonView>();
-        foreach (PersonView person in OfficeCandidateRoster.DataPeople(Scope(office, kingdom)))
+        return BestData(Scope(office, kingdom), person =>
         {
-            if (local != null && person.City != local) continue;
-            if (!Fits(person, office, kingdom)) continue;
+            if (local != null && person.City != local || !Fits(person, office, kingdom)) return false;
             OfficeIdentity identity = person.GetIdentity();
-            if (identity == null) continue;
-            if (identity.honoraryOfficial <= office.honorary || office.require_traits?.Any(person.HasTrait) == true) pool.Add(person);
-        }
-        return BestPerson(pool, kingdom);
+            return identity != null &&
+                   (identity.honoraryOfficial <= office.honorary || office.require_traits?.Any(person.HasTrait) == true);
+        }, kingdom);
     }
+
+    // 没有实体的候补里挑最合适的一位：先后同 BestPerson，按排好的名册从高往低找(见 OfficeCandidateRoster.Best)
+    private static PersonView BestData(IEnumerable<Kingdom> scope, Func<PersonView, bool> fits, Kingdom kingdom) =>
+        OfficeCandidateRoster.Best(scope, fits, person => IsPreferredOfficeCandidate(person, kingdom),
+            () => EthnicRankSystem.FavorsUpper(kingdom), person => IsUpper(kingdom, person));
 
     // 科举从哪些国挑(同 TryGetExamOfficer)：本地选的看官职所在的城、国；在帝国里看全帝国；不然看本国
     private static IEnumerable<Kingdom> Scope(OfficeObject office, Kingdom kingdom)
@@ -425,8 +425,7 @@ public static class OfficeSelector
     {
         PersonView pick = PersonView.Of(TryGetProfessionOfficer(kingdom, office));
         if (pick.Exists) return pick;
-        return BestPerson(OfficeCandidateRoster.DataPeople(new[] { kingdom })
-            .Where(person => Fits(person, office, kingdom)).ToList(), kingdom);
+        return BestData(new[] { kingdom }, person => Fits(person, office, kingdom), kingdom);
     }
 
     // 挑最合适的一位(同 SelectBestCandidate)：合择官偏好的在先，族群等第按配额先尽上等，再按科名、才干(智谋+治事+外交)、年长

@@ -129,6 +129,7 @@ public static class ReligiousTension
             _cities.Clear();
             SyncretismSystem.AbortYearly();
             ReligionConversionSystem.AbortYearly();
+            SectUprisingSystem.AbortYearly();
             _cities.AddRange(World.world.cities.list);
         }, Step);
     }
@@ -139,7 +140,7 @@ public static class ReligiousTension
     private const int CitiesPerStep = 32;
 
     // 年结的各项，按原来的先后
-    // 两项全世界的大扫(教义融合、统治者皈依)自己分段：step 返回"还有没有"，出错时 abort 清掉做到一半的
+    // 几项全世界的大扫(教义融合、统治者皈依、民间教门)自己分段：step 返回"还有没有"，出错时 abort 清掉做到一半的
     private static (string label, string name, Func<bool> step, Action abort) Once(string label, string name, Action step) =>
         (label, name, () => { step(); return false; }, null);
 
@@ -156,7 +157,7 @@ public static class ReligiousTension
         ("宗教·统治者皈依", "统治者皈依", ReligionConversionSystem.StepYearly, ReligionConversionSystem.AbortYearly),
         Once("宗教·迫害与驱逐", "迫害与驱逐", ReligiousPersecution.YearlyPass),
         Once("宗教·宗教分裂", "宗教分裂", ReligionSchismSystem.YearlyPass),
-        Once("宗教·民间教门", "民间教门", SectUprisingSystem.YearlyPass),
+        ("宗教·民间教门", "民间教门", SectUprisingSystem.StepYearly, SectUprisingSystem.AbortYearly),
         Once("宗教·历代教首", "历代教首", ReligionHeads.YearlyPass),
         // [宗教诊断] 本年各渠道改宗计数(见 ReligionDiagnostics)
         Once("宗教·诊断", "宗教诊断", ReligionDiagnostics.Flush)

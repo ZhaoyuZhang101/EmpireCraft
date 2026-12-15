@@ -139,18 +139,46 @@ public static class LandmarkBookSystem
 
     public static void YearlyCheck(string culture, List<City> cities, CultureTechState state)
     {
-        state.landmark_books ??= new List<string>();
-        state.known_books ??= new List<string>();
-        state.ideology_book_outbreaks ??= new List<string>();
-        foreach (LandmarkBookConfig book in Books)
+        AbortYearly();
+        while (StepYearly(culture, cities, state)) { }
+    }
+
+    // 一个文化的一年分段做(见 TechnologySystem.StepSlicedYear)：先逐部名著，一段至多过 BooksPerStep 部到了年代的；
+    // 再士人著述，一段至多 ScholarCitiesPerStep 座城、写成一本就歇(请执笔人、写书都重)。还有剩下的返回 true
+    private const int BooksPerStep = 3, ScholarCitiesPerStep = 16;
+    private static readonly List<City> YearScholarCities = new();
+    private static int _yearBook, _yearScholar = -1, _yearBudget;
+
+    public static void AbortYearly()
+    {
+        YearScholarCities.Clear();
+        _yearBook = _yearBudget = 0;
+        _yearScholar = -1;
+    }
+
+    public static bool StepYearly(string culture, List<City> cities, CultureTechState state)
+    {
+        if (_yearBook < Books.Count)
         {
-            if (!IsTriggered(culture, book)) continue;
-            if (state.known_books.Contains(book.id))
-                TryApplyIdeologyEffect(culture, cities, state, book, 1f, GetTitle(book.id, culture));
-            if (state.landmark_books.Contains(book.id)) continue;
-            if (TryWrite(culture, cities, book)) state.landmark_books.Add(book.id);
+            state.landmark_books ??= new List<string>();
+            state.known_books ??= new List<string>();
+            state.ideology_book_outbreaks ??= new List<string>();
+            int done = 0;
+            while (_yearBook < Books.Count && done < BooksPerStep)
+            {
+                LandmarkBookConfig book = Books[_yearBook++];
+                if (!IsTriggered(culture, book)) continue;
+                done++;
+                if (state.known_books.Contains(book.id))
+                    TryApplyIdeologyEffect(culture, cities, state, book, 1f, GetTitle(book.id, culture));
+                if (state.landmark_books.Contains(book.id)) continue;
+                if (TryWrite(culture, cities, book)) state.landmark_books.Add(book.id);
+            }
+            return true;
         }
-        WriteScholarlyBooks(cities);
+        if (StepScholarlyBooks(cities)) return true;
+        AbortYearly();
+        return false;
     }
 
     #region 士人著述
@@ -164,14 +192,20 @@ public static class LandmarkBookSystem
     private const int ScholarLiterateCap = 5;
     private const float ScholarMaxChance = 0.3f;
 
-    private static void WriteScholarlyBooks(List<City> cities)
+    private static bool StepScholarlyBooks(List<City> cities)
     {
-        if (cities == null || World.world?.books == null) return;
-        using var timing = new PerfTimer("士人著述");
-        int budget = Math.Max(1, cities.Count / 4);
-        foreach (City city in cities.OrderBy(_ => UnityEngine.Random.value))
+        if (cities == null || World.world?.books == null) return false;
+        if (_yearScholar < 0)
         {
-            if (budget <= 0) return;
+            _yearScholar = 0;
+            _yearBudget = Math.Max(1, cities.Count / 4);
+            YearScholarCities.AddRange(cities.OrderBy(_ => UnityEngine.Random.value));
+        }
+        using var timing = FrameProfiler.Measure("科技·士人著述");
+        int end = Math.Min(YearScholarCities.Count, _yearScholar + ScholarCitiesPerStep);
+        while (_yearScholar < end)
+        {
+            City city = YearScholarCities[_yearScholar++];
             if (city == null || city.isRekt() || city.units == null || !city.hasBookSlots()) continue;
             // 先掷骰：概率最高 30%，掷不中就不必统计全城人口(概率分布与先算后掷相同)
             float roll = UnityEngine.Random.value;
@@ -193,13 +227,15 @@ public static class LandmarkBookSystem
             if (author == null) continue;
             try
             {
-                if (World.world.books.generateNewBook(author) != null) budget--;
+                if (World.world.books.generateNewBook(author) != null && --_yearBudget <= 0) return false;
             }
             catch (Exception exception)
             {
                 LogService.LogWarning($"[EmpireCraft] 士人著述失败: {exception.Message}");
             }
+            break;
         }
+        return _yearScholar < YearScholarCities.Count;
     }
 
     private static bool IsLiterate(Actor actor) =>

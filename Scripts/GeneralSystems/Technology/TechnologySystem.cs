@@ -1496,6 +1496,7 @@ public static partial class TechnologySystem
         SliceCultures.Clear();
         _sliceCulture = _slicePhase = _sliceCursor = 0;
         ClearAdopt();
+        LandmarkBookSystem.AbortYearly();
         EnsureLoaded();
         Dictionary<string, List<City>> citiesByCulture = GroupCitiesByCulture();
         using (FrameProfiler.Measure("科技·文化接触")) RebuildContacts(citiesByCulture);
@@ -1526,6 +1527,14 @@ public static partial class TechnologySystem
                 // 前几帧里灭亡的城不算(分好文化那一刻都是活的)
                 cities.RemoveAll(city => city == null || city.isRekt());
                 CultureYearHead(culture, cities, true);
+                _slicePhase = 3;
+                return true;
+            case 3:
+                // 名著与士人著述：接在前半之后、国家采纳之前，自己分段
+                cities.RemoveAll(city => city == null || city.isRekt());
+                bool writing;
+                using (FrameProfiler.Measure("科技·名著")) writing = LandmarkBookSystem.StepYearly(culture, cities, GetState(culture));
+                if (writing) return true;
                 _slicePhase = 1;
                 _sliceCursor = 0;
                 ClearAdopt();
@@ -1612,12 +1621,13 @@ public static partial class TechnologySystem
         foreach (KeyValuePair<string, List<City>> pair in citiesByCulture)
         {
             if (!CultureYearHead(pair.Key, pair.Value, addResearch)) continue;
+            using (FrameProfiler.Measure("科技·名著")) LandmarkBookSystem.YearlyCheck(pair.Key, pair.Value, GetState(pair.Key));
             using (FrameProfiler.Measure("科技·国家采纳")) AdoptRealms(pair.Key, pair.Value);
             CultureYearTail(pair.Key, pair.Value);
         }
     }
 
-    // 一个文化一年的前半(到名著为止)；返回 false 表示本年不发研究点(读档后第一次)，后面的不做
+    // 一个文化一年的前半(到时代为止，之后是名著)；返回 false 表示本年不发研究点(读档后第一次)，后面的不做
     private static bool CultureYearHead(string culture, List<City> cities, bool addResearch)
     {
         KeyValuePair<string, List<City>> pair = new(culture, cities);
@@ -1674,7 +1684,6 @@ public static partial class TechnologySystem
             float bankCap = points * CalendarBankYears;
             if (state.research_bank > bankCap && CalendarActive && GetResearchTargets(culture).Count == 0) state.research_bank = bankCap;
             using (FrameProfiler.Measure("科技·时代")) CheckEra(culture, pair.Value);
-            using (FrameProfiler.Measure("科技·名著")) LandmarkBookSystem.YearlyCheck(culture, pair.Value, state);
             return true;
         }
     }

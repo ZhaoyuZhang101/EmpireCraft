@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -22,10 +23,40 @@ public static class SectUprisingSystem
 
     public static void YearlyPass()
     {
-        if (World.world?.cities == null || ModClass.IS_CLEAR) return;
-        var risen = new HashSet<Kingdom>();
-        foreach (City city in World.world.cities.list.ToList())
+        AbortYearly();
+        while (StepYearly()) { }
+    }
+
+    // 分段做一年的(见 ReligiousTension)：一段查 CitiesPerStep 座城，有教门起事了这一段就到此为止(立国、开战本身就重)；还有剩下的返回 true
+    private const int CitiesPerStep = 24;
+    private static readonly List<City> YearCities = new();
+    private static readonly HashSet<Kingdom> YearRisen = new();
+    private static int _yearCursor = -1;
+
+    public static void AbortYearly()
+    {
+        YearCities.Clear();
+        YearRisen.Clear();
+        _yearCursor = -1;
+    }
+
+    public static bool StepYearly()
+    {
+        if (World.world?.cities == null || ModClass.IS_CLEAR)
         {
+            AbortYearly();
+            return false;
+        }
+        if (_yearCursor < 0)
+        {
+            YearCities.AddRange(World.world.cities.list);
+            _yearCursor = 0;
+        }
+        HashSet<Kingdom> risen = YearRisen;
+        int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep);
+        while (_yearCursor < end)
+        {
+            City city = YearCities[_yearCursor++];
             Kingdom kingdom = city?.kingdom;
             if (city?.data == null || city.isRekt() || kingdom?.data == null || kingdom.wild ||
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city)) continue;
@@ -40,7 +71,11 @@ public static class SectUprisingSystem
                     string.Format(LM.Get("sect_revolt_history"), cityName, sect))) continue;
             risen.Add(realm);
             LogService.LogInfo($"[EmpireCraft][宗教] {realm.GetKingdomName()} {cityName} {sect}起事");
+            break;
         }
+        if (_yearCursor < YearCities.Count) return true;
+        AbortYearly();
+        return false;
     }
 
     // 宗教图层提示用：华夏一线、末世饥荒苛政有其一、稳定低于起事线(教门可能趁乱起事)
