@@ -263,6 +263,8 @@ public class EmpireData : MetaObjectData
     public int tribal_war_merit { get; set; }
     // 禅让旧档清理做过了(见 ShanrangSystem.DropInterimReigns)
     public bool shanrang_cleaned { get; set; }
+    // 历任流官身上没来路的国公收回过了(见 GovernorPeerageCleanup)；旧档没有，读进来为 false
+    public bool governor_peerage_cleaned { get; set; }
     public double center_loss_timestamp { get; set; } = -1L;
     public bool is_center_lost { get; set; } = false;
 

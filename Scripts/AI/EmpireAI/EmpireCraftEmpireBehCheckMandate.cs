@@ -1,5 +1,6 @@
 using System;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.GeneralSystems.Succession;
 using System.Linq;
 using ai.behaviours;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -36,6 +37,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         empire.DropCourtNames();
         // 旧档的帝王纪、开国之君、王号序数、前朝遗老按单位编号补上族谱身份(定谥按族谱判先帝在不在世，见 Empire.ReignAlive)
         empire.BackfillPersonIdentities();
+        // 旧档里早已离任的省道长官身上还留着的国公
+        GovernorPeerageCleanup.Once(empire);
         // 今上为还没定谥的先帝定谥号、庙号(见 Empire.ConferPosthumousNames)；退位、被废后并回人口的还活着，不定谥
         // 定谥要今上本人出面(ConferPosthumousNames 只收实体)：纯数据的皇帝这时才落成，定完并回(见 KingdomRulerSummon)
         if (empire.HasEmperorPerson() && empire.IsNeedToSetPosthumous())
