@@ -58,9 +58,7 @@ public static class TitleImportanceSystem
             _cachedAt = now;
         }
         if (Cache.TryGetValue(title.id, out Parts parts)) return parts;
-        List<KingdomTitle> all = ModClass.KINGDOM_TITLE_MANAGER.list.Where(item => item?.data != null && !item.isRekt()).ToList();
-        float average = all.Count == 0 ? 1f : Mathf.Max(1f, all.Average(People));
-        parts.size = MaxSize * Mathf.Clamp01(People(title) / (average * 2f));
+        parts.size = MaxSize * Mathf.Clamp01(People(title) / (AveragePeople() * 2f));
         EmpireCore core = EmpireCoreManager.LawfulCoreOf(title);
         if (core != null && EmpireCoreManager.GetRepresentativeCity(core)?.GetTitle() == title) parts.seat = SeatScore;
         parts.centre = MaxCentre * Mathf.Clamp01(TitleAffinitySystem.Neighbours(title).Count(entry => entry.parts.total >= Kin) / 4f);
@@ -74,6 +72,20 @@ public static class TitleImportanceSystem
         else if (Fixed) parts.total = title.data.importance_frozen ??= parts.total;
         else title.data.importance_frozen = null;
         return Cache[title.id] = parts;
+    }
+
+    // 各块法理平均人口：一帧里只数一遍(年结一口气算几百块，以前每块都把全图的城重数一遍)
+    private static float _average;
+    private static int _averageFrame = -1;
+    private static object _averageWorld;
+
+    private static float AveragePeople()
+    {
+        if (_averageFrame == Time.frameCount && ReferenceEquals(_averageWorld, World.world)) return _average;
+        _averageFrame = Time.frameCount;
+        _averageWorld = World.world;
+        List<KingdomTitle> all = ModClass.KINGDOM_TITLE_MANAGER.list.Where(item => item?.data != null && !item.isRekt()).ToList();
+        return _average = all.Count == 0 ? 1f : Mathf.Max(1f, all.Average(People));
     }
 
     private static float People(KingdomTitle title) => title.city_list.Where(city => city?.data != null && !city.isRekt())

@@ -167,16 +167,17 @@ public static class FlagForge
         if (!Supports(s.Civ) || s.Stage != FlagStage.Ancient) return null;
         if (s.Civ == "华夏" && HuaxiaAncientKind(s) != 0) return new[] { "yaqi" + s.Virtue + HuaxiaAncientKind(s), s.Name, "", "" };
         FlagAncient.Design d = DesignOf(s);
-        bool keep = FlagArt.BadgeMode;
-        FlagArt.BadgeMode = true;   // 只为得出签名：不成图
+        // 只为得出签名：不落像素、不成图。新君即位、立国都要比对同文化各国的旗(至多试八面)，
+        // 以前每面都照 600×400 整幅画一遍再丢掉，立一国卡几十到几百毫秒
+        bool keep = FlagCanvas.Blank;
+        FlagCanvas.Blank = true;
         try
         {
             FlagAncient.Render(d);
         }
         finally
         {
-            FlagArt.BadgeMode = keep;
-            FlagFinish.Captured = null;
+            FlagCanvas.Blank = keep;
         }
         return d.Signature;
     }

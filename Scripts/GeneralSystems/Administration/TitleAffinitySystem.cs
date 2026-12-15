@@ -181,6 +181,9 @@ public static class TitleAffinitySystem
         foreach (KingdomTitle other in ModClass.KINGDOM_TITLE_MANAGER.list.ToList())
         {
             if (!Usable(other) || other == title) continue;
+            // 不挨着、也没固定过的不用算亲疏(相邻的必在交界表里)
+            (KingdomTitle keeper, long entry) = Keeper(title, other);
+            if (!Contacts.ContainsKey(Key(title.id, other.id)) && keeper.data.affinity_pins?.ContainsKey(entry) != true) continue;
             Parts parts = Explain(title, other);
             if (parts.adjacent || parts.pinned || Contacts.ContainsKey(Key(title.id, other.id))) result.Add((other, parts));
         }

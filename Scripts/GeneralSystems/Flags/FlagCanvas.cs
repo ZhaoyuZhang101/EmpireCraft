@@ -18,8 +18,11 @@ public sealed class FlagCanvas
 {
     public const int AW = 60, AH = 40, R = 10;
     public const int W = AW * R, H = AH * R;
-    public readonly int[] Rgb = new int[W * H];
-    public readonly bool[] Emblem = new bool[W * H];
+    // 空画：只走一遍抽签、不落像素(只要签名时用，见 FlagForge.Signature)。画布只写不读，抽出来的与真画一样
+    [ThreadStatic] public static bool Blank;
+    private readonly bool _blank = Blank;
+    public readonly int[] Rgb = Blank ? Array.Empty<int>() : new int[W * H];
+    public readonly bool[] Emblem = Blank ? Array.Empty<bool>() : new bool[W * H];
     // 徽章用：主纹落在哪(格)、多大一片；旗的方边框什么色(有边框的徽章用旧铜环)；成图套没套旧铜调
     public double FocusX = double.NaN, FocusY, FocusSpan;
     public int? BorderColor;
@@ -61,6 +64,7 @@ public sealed class FlagCanvas
     // ───────── 多边形(像素坐标；扫描线按像素中心，奇偶规则) ─────────
     public void Polygon(IList<(double x, double y)> pts, int color, FlagLayer layer)
     {
+        if (_blank) return;
         int n = pts.Count;
         if (n < 3) return;
         double minY = double.MaxValue, maxY = double.MinValue;
@@ -94,6 +98,7 @@ public sealed class FlagCanvas
     // ───────── 椭圆(外接框按 PIL：[x0, y0, x1, y1]) ─────────
     public void Ellipse(double x0, double y0, double x1, double y1, int color, FlagLayer layer)
     {
+        if (_blank) return;
         double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
         if (rx <= 0 || ry <= 0) return;
         int ya = Math.Max(0, (int)Math.Floor(y0)), yb = Math.Min(H - 1, (int)Math.Ceiling(y1));
@@ -111,6 +116,7 @@ public sealed class FlagCanvas
     // 椭圆描边：宽 width 像素，往里长
     public void EllipseOutline(double x0, double y0, double x1, double y1, double width, int color, FlagLayer layer)
     {
+        if (_blank) return;
         double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
         double irx = rx - width, iry = ry - width;
         if (rx <= 0 || ry <= 0) return;
@@ -133,6 +139,7 @@ public sealed class FlagCanvas
     // 扇形：角度照 PIL(度，从三点钟方向顺时针)
     public void PieSlice(double x0, double y0, double x1, double y1, double start, double end, int color, FlagLayer layer)
     {
+        if (_blank) return;
         double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
         if (rx <= 0 || ry <= 0) return;
         double span = end - start;
@@ -158,6 +165,7 @@ public sealed class FlagCanvas
     // ───────── 粗线：每段一块矩形，接头处补圆(PIL joint="curve")；两端平头 ─────────
     public void Line(IList<(double x, double y)> pts, double width, int color, FlagLayer layer, bool roundJoints)
     {
+        if (_blank) return;
         double hw = width / 2;
         for (int i = 0; i + 1 < pts.Count; i++)
         {
@@ -176,6 +184,7 @@ public sealed class FlagCanvas
     // ───────── 矩形(PIL rectangle：两端都含) ─────────
     public void Rect(double x0, double y0, double x1, double y1, int color, FlagLayer layer)
     {
+        if (_blank) return;
         int a = (int)Math.Round(Math.Min(x0, x1)), b = (int)Math.Round(Math.Max(x0, x1));
         int c = (int)Math.Round(Math.Min(y0, y1)), d = (int)Math.Round(Math.Max(y0, y1));
         for (int y = Math.Max(0, c); y <= Math.Min(H - 1, d); y++) Span(y, a, b, color, layer);
@@ -193,7 +202,7 @@ public sealed class FlagCanvas
     // ───────── 遮罩盖印：遮罩双线性缩到 w×h 像素，左上角 (x, y)，过半即上色 ─────────
     public void Stamp(bool[] mask, int mw, int mh, int x, int y, int w, int h, bool flip, int color, FlagLayer layer)
     {
-        if (mask == null || w <= 0 || h <= 0) return;
+        if (_blank || mask == null || w <= 0 || h <= 0) return;
         double sx = (double)mw / w, sy = (double)mh / h;
         for (int j = 0; j < h; j++)
         {

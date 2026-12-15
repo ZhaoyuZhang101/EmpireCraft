@@ -838,6 +838,7 @@ public static class FlagAncient
         }
         else if (d.Deco == "top_bar") f.Rect(0, 0, AW, 3, decoColor);
         d.Signature = new[] { d.Layout, sig.Count > 0 ? sig[0] : "", HueOf(d.A), HueOf(d.B) };
+        if (FlagCanvas.Blank) return null;
         switch (d.Shape)
         {
             case "yaqi": return FlagFinish.Shaped(f.Canvas, FlagFinish.Shape.Plain, new List<FlagFinish.Extra> { Streamers(decoColor) }, true);

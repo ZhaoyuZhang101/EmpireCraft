@@ -1508,12 +1508,21 @@ public static class CommodityMarketSystem
                 float displaceShare = DisplaceFactor(buyer.policy);
                 // 卖方：直接相连的，奢侈品另有转口来的(运费按一程程累加，每经一个中间市场另加 MiddlemanCut)
                 var offers = new List<(Market seller, List<Market> via, float freight, bool sea)>();
+                // 成不了交的先剔掉，不必算运费、报价再排队：没有余货的(一家卖方只出现一回，前面的成交不影响它的余货)；
+                // 买方自己够用、对方又没有技术差的(只留靠海路、港口被封的，下面要记它断了海运)
+                bool idle = need <= 0f;
+                bool Hopeless(Market seller, int edge, bool sea) => Surplus(seller, good.id) <= 0f ||
+                    idle && edge <= 0 && !(sea && Mathf.Min(buyer.seaOpen, seller.seaOpen) < 1f);
                 foreach (long id in buyer.linked)
-                    if (Markets.TryGetValue(id, out Market direct))
-                        offers.Add((direct, null, FreightOf(buyer, direct, good), !landLinks.Contains(Pair(buyer.leader.id, id))));
+                {
+                    if (!Markets.TryGetValue(id, out Market direct)) continue;
+                    bool sea = !landLinks.Contains(Pair(buyer.leader.id, id));
+                    if (!Hopeless(direct, TechEdge(direct, buyer), sea)) offers.Add((direct, null, FreightOf(buyer, direct, good), sea));
+                }
                 if (Transits(good))
                     foreach ((Market far, List<Market> via, bool sea) in TransitOf(buyer))
-                        offers.Add((far, via, PathFreight(buyer, via, far, good) + via.Count * MiddlemanCut, sea));
+                        if (!Hopeless(far, 0, sea))
+                            offers.Add((far, via, PathFreight(buyer, via, far, good) + via.Count * MiddlemanCut, sea));
                 foreach ((Market seller, List<Market> via, float freight, bool seaOnly) in offers
                              .OrderByDescending(offer => offer.via == null ? TechEdge(offer.seller, buyer) : 0)
                              .ThenBy(offer => Quote(offer.seller, good) * (1f + offer.freight)))

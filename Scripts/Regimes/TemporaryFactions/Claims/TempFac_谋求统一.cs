@@ -104,8 +104,9 @@ public class TempFac_谋求统一 : TemporaryFaction
         {
             // 统一只统一同一个天下的(用户 2026-10-15："有的甚至还跨文化跨地域打"；2026-10-19 选"统一按帝国核心")；
             // 光复旧土：占着本朝天下里的城的邻国也打(见 Occupiers)，它不是天下一家，照常看停战、同盟、岁币朝贡
-            if (!UnificationSystem.SameRealm(core, kingdom) &&
-                (!occupiers.Contains(kingdom) || !WarGate.CanDeclare(core, kingdom))) continue;
+            // 这一条要数两边天下的城，最费，留到别的条件都过了再问(以前全图每国都先问一遍)
+            bool InScope() => UnificationSystem.SameRealm(core, kingdom) ||
+                              occupiers.Contains(kingdom) && WarGate.CanDeclare(core, kingdom);
             if (empire.given_Kingdoms.Contains(kingdom)) continue;
             if (empire.taken_Kingdoms.Contains(kingdom)) continue;
             if (kingdom.IsLocalRebelling()) continue;
@@ -117,7 +118,7 @@ public class TempFac_谋求统一 : TemporaryFaction
                 {
                     Empire rival = kingdom.GetEmpire();
                     // 同争一个帝国核心的对手帝国也要与本帝国接壤(法理相连且走得通，见下)，不隔着别国远征
-                    if (rival != null && Allowed(rival.CoreKingdom) && ours >= WarSituation.Power(rival) &&
+                    if (rival != null && Allowed(rival.CoreKingdom) && ours >= WarSituation.Power(rival) && InScope() &&
                         rival.kingdoms_list.Any(member => member != null && !member.isRekt() && WarReach.WarNear(core, member)))
                     {
                         Add(rival.CoreKingdom);
@@ -128,7 +129,7 @@ public class TempFac_谋求统一 : TemporaryFaction
             if (memberNeighbours.Contains(kingdom))
             {
                 Empire theirs = kingdom.GetEmpire();
-                if (Allowed(theirs.CoreKingdom) && ours > WarSituation.Power(theirs))
+                if (Allowed(theirs.CoreKingdom) && ours > WarSituation.Power(theirs) && InScope())
                 {
                     Add(theirs.CoreKingdom);
                     continue;
@@ -137,8 +138,8 @@ public class TempFac_谋求统一 : TemporaryFaction
             if (kingdom.IsInEmpire()) continue;
             // 法理相连且走得通、或隔海相望(见 WarReach.WarNear，同开战谋划挑目标)。2026-11-07 群友"帝国不会主动出击统一天下"：
             // 以前只认原版邻城(地块相接，Empire.IsNeighbourWith)，隔着无人区的天下各家朝廷提不出统一；真接壤却走不通的开战闸本来也拦
-            if (WarReach.WarNear(core, kingdom) && kingdom.species_id == core.species_id &&
-                !kingdom.isInWarWith(core) && Allowed(kingdom) && ours > WarSituation.Power(kingdom))
+            if (kingdom.species_id == core.species_id && !kingdom.isInWarWith(core) && Allowed(kingdom) &&
+                ours > WarSituation.Power(kingdom) && InScope() && WarReach.WarNear(core, kingdom))
                 Add(kingdom);
         }
         foreach (var entry in found.OrderBy(entry => entry.tier).ThenBy(entry => entry.distance)) yield return entry.target;

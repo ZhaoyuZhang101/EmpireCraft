@@ -176,7 +176,24 @@ public static class WarScopeSystem
     // 接着算几国(预算用完为止，至少一国)；算完换上新范围
     private static void StepRebuild(double budgetMs)
     {
-        if (_pendingCursor < 0) return;
+        // 算某国的范围时会绕回来问 InScope：里层不再接着算，照上一轮的范围答
+        // (以前里层把这一轮算完、游标置成 -1，外层回来取第 -1 国就越界，那座城这一回的更新作废)
+        if (_pendingCursor < 0 || _stepping) return;
+        _stepping = true;
+        try
+        {
+            StepRebuildCore(budgetMs);
+        }
+        finally
+        {
+            _stepping = false;
+        }
+    }
+
+    private static bool _stepping;
+
+    private static void StepRebuildCore(double budgetMs)
+    {
         using var timing = FrameProfiler.Measure("就近动员·重算");
         long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
         HashSet<Kingdom> warring = Warring;
