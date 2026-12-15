@@ -55,6 +55,15 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     或打满三十年还没统一(玩家日志 2026-10-16：有的统一战争打了一百七十多年，一直处在开国气象里，不起事、不分裂)——
 //     打满三十年时地盘过半算统一了(能统一的都统一了)，不到一半就中辍。有统一倾向的(华夏)据有过半的满三十年不收束，
 //     接着打到九成或再也够不着别家，至多打满 PressOnYears 年才收束(用户 2026-11-08："华夏核心区还没统一呢"，选"满 30 年不收手")。
+// 半壁江山(用户 2026-12-15 "为什么现在永远都只有半壁江山"，选"五处一起改"，判定与数值都在 UnificationRules)：
+//   · 大势已成(有统一倾向、占三成以上、国力是别家最强者两倍以上)的不受上面两个年限，打到统一或二十年没有进展；
+//   · 大势已成的占到三成五，一两城的小国就开始不战而归附(以前要过半)；没有像样的对手了归附更快；
+//   · 叛军占不到本朝三分之一的城，不算死战，照开统一战争(见 WarGoalSystem.FightingForSurvival 的 seriousOnly)；
+//   · 一国跨着两个天下的，统一、开国气象记明是哪个天下的(unify_realm、unified_realm)：一时只争一个，都城所在的优先——
+//     以前两个天下共用一份，后算的盖掉先算的，对照局里燕在中原挂着统一之名，几十年只打草原的部落；
+//   · 接着修(用户 2026-12-15 选"接着修"，对照局查出的两个卡点)：没有战线的统一战争不占场数、拖久了罢兵(见 EndIdleWars)；
+//     久乱无主的门槛再降一程(见 StrongBars)，国库空也能问鼎、只是开不了仗(见 BlockOf)；
+//   · 统一后的开国气象到期后逐年消退(见 Unrest)，不再一夜之间撤光。
 // 游牧难一统(用户 2026-10-20："游牧应该很难大一统"，"只要出现雄主快速统一，只要一死就会开始动荡")：游牧政权
 // (游牧政体、汗国分封，且本国是游牧文化，帝国按核心，见 IsNomad)——
 //   · 只有开国雄主(或中兴雄主，见 RulerTraitSystem.FounderReigns)在位才能发动统一战争；发动时记下这位雄主(EmpireData.nomad_hero_id)，
@@ -88,7 +97,7 @@ public static class UnificationSystem
     // 同一文化圈的两座城领地接壤，或同在一块陆地上、城心相距不过这么多格，就连成一片
     private const int LinkTiles = 48;
     // 望风归附：只剩一两座城、正在交战、兵力被碾压(正规军不到统一者五分之一)、主力已垮(剩不到满编三成)
-    private const float CrushRatio = 0.2f, BrokenShare = 0.3f, SubmitChance = 0.1f, SubmitCap = 0.35f;
+    private const float CrushRatio = 0.2f, BrokenShare = 0.3f;
     private const int SubmitMaxCities = 2;
     // 战线推进：统一者打天下里的别家；有统一倾向的按倾向加到 DrivePushBonus/DriveLatePushBonus
     private const float PushBonus = 1.5f, LatePushBonus = 2f, DrivePushBonus = 2f, DriveLatePushBonus = 3f;
@@ -131,6 +140,11 @@ public static class UnificationSystem
         Stalled.Clear();
         Rivals.Clear();
         Shares.Clear();
+        Idle.Clear();
+        Ongoing.Clear();
+        FrontSeen.Clear();
+        LowWater.Clear();
+        ShunnedAt.Clear();
         Untracked.Clear();
         Pacifying.Clear();
         NoHeroLogged.Clear();
@@ -157,6 +171,33 @@ public static class UnificationSystem
         Kingdom sovereign = Sovereign(kingdom);
         return Alive(sovereign) && sovereign.GetOrCreate().unify_since >= 0d;
     }
+
+    // 统一后的人心散了几成：0 还在开国气象里，1 已散尽(或本来就没有)；气象到期后 FadeYears 年里逐年加回来。
+    // 游牧不渐退：雄主身后必乱(见文件头游牧难一统)
+    public static float Unrest(Kingdom kingdom)
+    {
+        if (InGrace(kingdom)) return 0f;
+        Kingdom sovereign = Sovereign(kingdom);
+        if (!Alive(sovereign) || World.world == null) return 1f;
+        double unified = sovereign.GetOrCreate().unified_at;
+        if (unified < 0d || World.world.getCurWorldTime() < unified) return 1f;
+        float unrest = UnificationRules.Unrest(Date.getYearsSince(unified) - GraceYearsOf(sovereign));
+        return unrest >= 1f || IsNomad(sovereign) || !KeepsMandate(sovereign) ? 1f : unrest;
+    }
+
+    // 这一年起不起得了事：开国气象里不起；气象渐退的几年，越往后起事的年份越多
+    public static bool Settled(Kingdom kingdom)
+    {
+        float unrest = Unrest(kingdom);
+        if (unrest >= 1f) return false;
+        return unrest <= 0f ||
+               UnificationRules.QuietYear(Sovereign(kingdom).id, Date.getYear(World.world.getCurWorldTime()), unrest);
+    }
+
+    // 统一后的开国气象就是受天命的治世开头(用户 2026-10-19 选"以天命为准")：天命丢了气象就散了——
+    // 以前统一"完成"却没受天命，天下显示乱世，开国气象却还在
+    private static bool KeepsMandate(Kingdom sovereign) =>
+        TianxiaSystem.LeadOf(sovereign.capital) == null || TianxiaSystem.MandateOf(sovereign) != null;
 
     // 统一战争打了几年
     private static int UnifyYears(Kingdom sovereign)
@@ -192,9 +233,7 @@ public static class UnificationSystem
         if (data.unify_since >= 0d) return true;
         if (World.world.getCurWorldTime() < data.unified_at ||
             Date.getYearsSince(data.unified_at) >= GraceYearsOf(sovereign)) return false;
-        // 统一后的开国气象就是受天命的治世开头(用户 2026-10-19 选"以天命为准")：天命丢了气象就散了——
-        // 以前统一"完成"却没受天命，天下显示乱世，开国气象却还在
-        return TianxiaSystem.LeadOf(sovereign.capital) == null || TianxiaSystem.MandateOf(sovereign) != null;
+        return KeepsMandate(sovereign);
     }
 
     // 统一者与天下里别家的仗，不论谁先动手(不受三十年强制停战、攻方议和；把对方正规军打光就举国吞并)。
@@ -326,6 +365,12 @@ public static class UnificationSystem
         float ease = drive * Mathf.Clamp01((ChaosYears(realm) - LongChaosYears) / ChaosEaseYears);
         return (Mathf.Lerp(ContenderShare, EasedContenderShare, ease), Mathf.Lerp(PowerLead, EasedPowerLead, ease));
     }
+
+    // 占地少、国力强那条路的门槛(平时占 PowerLeadMinShare 以上、国力够倍数)：久乱无主再降一程(见 UnificationRules.LeaderlessBars)
+    private static (float share, float lead) StrongBars(Realm realm, Kingdom top, float leadBar) =>
+        IsNomad(top) || realm.lead == null && TribalFissionService.IsTribal(top)
+            ? (PowerLeadMinShare, leadBar)
+            : UnificationRules.LeaderlessBars(ChaosYears(realm), UnificationDrive.Of(top), PowerLeadMinShare, leadBar);
 
     // 乱了几年：从上一位坐稳了的共主失命算起；从没有过坐稳的共主就从天下(帝国法理)立起算；天命有主时为 0。
     // 还没有帝国法理的天下从这片最老的城建起算：城的建造时间本来就随存档，不靠连片编号，读档、换主都不重置
@@ -578,6 +623,44 @@ public static class UnificationSystem
         public readonly Dictionary<Kingdom, int> vassalHeld = new();
         public readonly HashSet<City> cities = new();
         public readonly HashSet<Kingdom> members = new();
+        // 存档里记统一战争争的是哪个天下
+        public string Key => lead != null ? $"core:{lead.id}" : $"line:{line}";
+        public bool IsHome(Kingdom kingdom) => kingdom.capital != null && cities.Contains(kingdom.capital);
+        public bool UnifiedBy(Kingdom kingdom) => kingdom.GetOrCreate().unify_since >= 0d && kingdom.GetOrCreate().unify_realm == Key;
+    }
+
+    // 旧档、天下并分之后：统一战争记的天下不在了，改记都城所在的那个，都城不在哪个天下里就记占城最多的
+    private static void AdoptRealms(List<Realm> realms)
+    {
+        var keys = new HashSet<string>(realms.Select(realm => realm.Key));
+        foreach (Kingdom holder in realms.SelectMany(realm => realm.members).Distinct().ToList())
+        {
+            var data = holder.GetOrCreate();
+            if (data.unify_since < 0d || keys.Contains(data.unify_realm ?? "")) continue;
+            data.unify_realm = realms.Where(realm => realm.members.Contains(holder))
+                .OrderByDescending(realm => realm.IsHome(holder)).ThenByDescending(realm => realm.held[holder]).First().Key;
+        }
+    }
+
+    // 统一完成或收束：从这时起算开国气象
+    private static void Settle(Kingdom unifier, Realm realm, double now)
+    {
+        var data = unifier.GetOrCreate();
+        data.unify_since = -1d;
+        data.unified_at = now;
+        data.unified_realm = realm.Key;
+    }
+
+    // 占比涨了 ProgressStep 才算有进展，连着 StallYears 年没有就收场
+    private static bool Advancing(Kingdom unifier, float share, double now)
+    {
+        var data = unifier.GetOrCreate();
+        if (data.unify_mark_at < data.unify_since || data.unify_mark_at > now || UnificationRules.Progressed(share, data.unify_mark))
+        {
+            data.unify_mark = share;
+            data.unify_mark_at = now;
+        }
+        return Date.getYearsSince(data.unify_mark_at) < UnificationRules.StallYears;
     }
 
     // 天下(见 TianxiaSystem)：有帝国核心的城按核心所在的天下归拢(法理，不论文化、不论连不连片)；
@@ -895,12 +978,13 @@ public static class UnificationSystem
         using (FrameProfiler.Measure("天下大势·诊断")) Diagnose(realms);
         using var settle = FrameProfiler.Measure("天下大势·统一结算");
         var tracked = new HashSet<Kingdom>();
+        AdoptRealms(realms);
         foreach (Realm realm in realms)
         {
             // 天命：据有天下七成五受天命，跌破一半失天命(天下无主，朝廷不解体)
             if (realm.lead != null) TianxiaSystem.Settle(realm.lead, realm.held, realm.total, realm.line);
             List<Kingdom> powers = realm.members.ToList();
-            Kingdom unifier = powers.FirstOrDefault(holder => holder.GetOrCreate().unify_since >= 0d);
+            Kingdom unifier = powers.FirstOrDefault(realm.UnifiedBy);
             if (unifier != null)
             {
                 // 游牧统一者没了雄主：统一中辍(见文件头游牧难一统)
@@ -921,26 +1005,30 @@ public static class UnificationSystem
                 var data = unifier.GetOrCreate();
                 if (share >= UnifiedShare || alone)
                 {
-                    data.unify_since = -1d;
-                    data.unified_at = now;
+                    Settle(unifier, realm, now);
                     Record(unifier, "unify_done_history", unifier.GetKingdomName());
                     if (realm.lead != null) TianxiaSystem.Grant(realm.lead, unifier, realm.held[unifier], realm.total, realm.line);
                     continue;
                 }
                 double strongest = powers.Where(holder => holder != unifier)
                     .Select(holder => WarSituation.Power(holder)).DefaultIfEmpty(0d).Max();
-                bool pressOn = PressesOn(unifier, share);
+                bool commanding = UnificationRules.Commanding(UnificationDrive.Of(unifier), share, WarSituation.Power(unifier), strongest);
+                bool advancing = Advancing(unifier, share, now);
+                bool pressOn = PressesOn(unifier, share) || commanding && advancing;
                 if (UnifyYears(unifier) >= MaxUnifyYears && share >= LateUnifiedShare && !pressOn)
                 {
-                    data.unify_since = -1d;
-                    data.unified_at = now;
+                    Settle(unifier, realm, now);
                     // 打满期限据有过半：这一轮统一战争收束，不写成天下已归一家
                     Record(unifier, "unify_settled_history", unifier.GetKingdomName());
                     if (realm.lead != null) TianxiaSystem.Grant(realm.lead, unifier, realm.held[unifier], realm.total, realm.line);
                     continue;
                 }
-                bool overtaken = powers.Any(holder => holder != unifier && realm.held[holder] > realm.held[unifier]);
-                if (share < CollapsedShare || share < LostShare && WarSituation.Power(unifier) < strongest || overtaken ||
+                bool overtaken = UnificationRules.Overtaken(realm.held[unifier],
+                    powers.Where(holder => holder != unifier).Select(holder => realm.held[holder]).DefaultIfEmpty(0).Max());
+                (_, float leadBar) = Bars(realm, unifier);
+                (float floor, float strongLead) = StrongBars(realm, unifier, leadBar);
+                if (share < Mathf.Min(CollapsedShare, floor * 0.75f) ||
+                    share < LostShare && UnificationRules.Faltering(WarSituation.Power(unifier), strongest, strongLead) || overtaken ||
                     UnifyYears(unifier) >= MaxUnifyYears && !pressOn)
                 {
                     data.unify_since = -1d;
@@ -963,12 +1051,12 @@ public static class UnificationSystem
                         Record(unifier, "unify_stall_history", unifier.GetKingdomName());
                         continue;
                     }
-                    data.unified_at = now;
+                    Settle(unifier, realm, now);
                     Record(unifier, "unify_settled_history", unifier.GetKingdomName());
                     if (realm.lead != null) TianxiaSystem.Grant(realm.lead, unifier, realm.held[unifier], realm.total, realm.line);
                     continue;
                 }
-                Submissions(unifier, share);
+                Submissions(unifier, realm, share, commanding);
                 continue;
             }
             // 乱世(两家以上)：逐家看有没有天命所归的
@@ -981,6 +1069,11 @@ public static class UnificationSystem
             // 以前统一过(改朝换代会清掉，见 OnDynastyChanged)：这是同一家第二次统一
             topData.unify_repeat = topData.unified_at >= 0d;
             topData.unify_since = now;
+            // 正争着别的天下、都城所在的天下轮到它了：改争这一个(见 BlockOf)
+            topData.unify_realm = realm.Key;
+            topData.unify_mark = topShare;
+            topData.unify_mark_at = now;
+            Stalled.Remove(top.id);
             tracked.Add(top);
             Untracked.Remove(top.id);
             Shares[top.id] = topShare;
@@ -1026,7 +1119,7 @@ public static class UnificationSystem
     // 问鼎挡在哪一关(诊断照它写，见 DiagnoseContest)
     private enum ContestBlock
     {
-        None, FormerLocked, Grace, Mandate, Threshold, Barred, NoHero, CannotAct, NoRival, Western
+        None, FormerLocked, Grace, Mandate, Threshold, Barred, NoHero, CannotAct, NoRival, Western, Elsewhere
     }
 
     private static string ContestLabel(ContestBlock block) => block switch
@@ -1038,9 +1131,10 @@ public static class UnificationSystem
         ContestBlock.Threshold => "未到门槛",
         ContestBlock.Barred => "天命有主",
         ContestBlock.NoHero => "游牧无雄主",
-        ContestBlock.CannotAct => "打不起",
+        ContestBlock.CannotAct => "正在死战",
         ContestBlock.NoRival => "够不着别家",
         ContestBlock.Western => "西方不争天下",
+        ContestBlock.Elsewhere => "正争别的天下",
         _ => block.ToString()
     };
 
@@ -1075,7 +1169,13 @@ public static class UnificationSystem
         if (FormerLocked(realm, candidate)) return ContestBlock.FormerLocked;
         // 还在开国气象里的统一者不再起统一战；气象过了，旧王朝(崩了以后的残部)也能重新问鼎——以前"统一过"的标记永远不清，
         // 残部仍是最大一家时谁都发不起统一战，天下永远乱世
-        if (InGrace(candidate)) return ContestBlock.Grace;
+        // 统一的是别的天下(草原)，不妨碍它接着争这一个(中原)；正争着别的天下的，只有都城所在的天下才改争
+        var claim = candidate.GetOrCreate();
+        if (claim.unify_since >= 0d)
+        {
+            if (!realm.IsHome(candidate)) return ContestBlock.Elsewhere;
+        }
+        else if ((string.IsNullOrEmpty(claim.unified_realm) || claim.unified_realm == realm.Key) && InGrace(candidate)) return ContestBlock.Grace;
         // 已受这个天下天命的不再起统一战(它就是天下共主)
         if (TianxiaSystem.HoldsMandate(candidate, realm.lead)) return ContestBlock.Mandate;
         // 附庸的城在问鼎门槛里只算一半(见 VassalDiscount)；统一算不算完成照旧全算
@@ -1085,7 +1185,8 @@ public static class UnificationSystem
         foreach (Kingdom other in ranked)
             if (other != candidate && power[other] > strongest) strongest = power[other];
         (float shareBar, float leadBar) = Bars(realm, candidate);
-        if (share < shareBar && (share < PowerLeadMinShare || power[candidate] < strongest * leadBar)) return ContestBlock.Threshold;
+        (float strongShare, float strongLead) = StrongBars(realm, candidate, leadBar);
+        if (share < shareBar && (share < strongShare || power[candidate] < strongest * strongLead)) return ContestBlock.Threshold;
         // 天下有主(治世、动荡)：别家不能问鼎，只有乱世才有统一战争(见 TianxiaSystem 天命周期)
         if (realm.lead != null && TianxiaSystem.BarsContender(realm.lead, candidate)) return ContestBlock.Barred;
         if (IsNomad(candidate) && !RulerTraitSystem.FounderReigns(candidate))
@@ -1093,8 +1194,9 @@ public static class UnificationSystem
             LogNoHero(candidate, realm, share);
             return ContestBlock.NoHero;
         }
-        // 打不起、正在死战的这一年先不发动，缓过来再说；"想统一"不绕这道闸门
-        if (CorpsSystem.CannotFundWar(candidate) || WarGoalSystem.FightingForSurvival(candidate)) return ContestBlock.CannotAct;
+        // 正在死战的这一年先不发动。国库空、欠饷的照样问鼎，只是开不了仗(见 Declare)，缓过来再打——2026-12-15 对照局：
+        // 占两成、国力是第二名两倍的大国因国库空年年问不了鼎，得不到开国气象，民变四起，二十年里散得只剩半成
+        if (WarGoalSystem.FightingForSurvival(candidate, seriousOnly: true)) return ContestBlock.CannotAct;
         // 谁也够不着(隔着别的文化)就发动不了；据有过半的照旧走"统一了能统一的"(见 StallYears)
         if (share < StallUnifiedShare && !ranked.Any(other => other != candidate && Borders(candidate, other))) return ContestBlock.NoRival;
         return ContestBlock.None;
@@ -1114,10 +1216,11 @@ public static class UnificationSystem
         foreach ((Kingdom kingdom, ContestBlock block) in seen.Take(ContestLogTop))
         {
             (float shareBar, float leadBar) = Bars(realm, kingdom);
+            (float strongShare, float strongLead) = StrongBars(realm, kingdom, leadBar);
             double strongest = ranked.Where(other => other != kingdom).Select(other => power[other]).DefaultIfEmpty(0d).Max();
             string ratio = strongest > 0d ? $"{power[kingdom] / strongest:0.0}" : "-";
             string extra = block == ContestBlock.FormerLocked ? $"余{FormerYearsLeft(realm, kingdom)}年" : "";
-            parts.Add($"{kingdom.GetKingdomName()} 占{realm.held[kingdom] / (float)realm.total:P0}/{shareBar:P0} 国力比{ratio}/{leadBar:0.0} " +
+            parts.Add($"{kingdom.GetKingdomName()} 占{realm.held[kingdom] / (float)realm.total:P0}/{shareBar:P0} 国力比{ratio}/{strongLead:0.0}(占{strongShare:P0}起) " +
                       $"倾向{UnificationDrive.Of(kingdom):0.#} {ContestLabel(block)}{extra}");
         }
         LogService.LogInfo($"[EmpireCraft][天下诊断] {realm.line} {realm.total}城 {ranked.Count}家 乱世{ChaosYears(realm):0}年：{string.Join("；", parts)}");
@@ -1162,15 +1265,17 @@ public static class UnificationSystem
     }
 
     // 望风归附：只剩一两座城、正与统一者交战、兵力被碾压、主力确已被打垮的，每年有几率举国归附，统一十年后几率加倍
-    // (帝国不归附，要打)。有统一倾向的统一者据有过半(大势已去)：接壤的一两城小国，正规军不到它五分之一的，
-    // 不交战也照这个几率归附(用户 2026-11-08 选"大势已去的小国归附")
-    private static void Submissions(Kingdom unifier, float share)
+    // (帝国不归附，要打)。有统一倾向的统一者据有过半，或大势已成且占到三成五(用户 2026-12-15 选，见 UnificationRules.Sweeping)：
+    // 接壤的一两城小国，正规军不到它五分之一的，不交战也照这个几率归附(用户 2026-11-08 选"大势已去的小国归附")
+    private static void Submissions(Kingdom unifier, Realm realm, float share, bool commanding)
     {
         if (!Rivals.TryGetValue(unifier.id, out List<Kingdom> rivals)) return;
         float ours = Army(unifier).strength;
         if (ours <= 0f) return;
         bool late = UnifyYears(unifier) >= LateYears;
-        bool sweeping = UnificationDrive.Of(unifier) > 0f && share >= LateUnifiedShare;
+        bool sweeping = UnificationRules.Sweeping(UnificationDrive.Of(unifier), share, commanding);
+        float chance = UnificationRules.SubmitChance(late, realm.held[unifier],
+            realm.members.Where(holder => holder != unifier).Select(holder => realm.held[holder]).DefaultIfEmpty(0).Max());
         foreach (Kingdom rival in rivals.ToList())
         {
             if (!Alive(rival) || Sovereign(rival) != rival || rival.IsEmpire() || (rival.cities?.Count ?? 0) > SubmitMaxCities) continue;
@@ -1180,7 +1285,6 @@ public static class UnificationSystem
             (float strength, float full) = Army(rival);
             if (strength > ours * CrushRatio) continue;
             if (atWar && (full <= 0f || strength > full * BrokenShare)) continue;
-            float chance = Mathf.Min(SubmitCap, SubmitChance * (late ? 2f : 1f));
             if (UnityEngine.Random.value >= chance) continue;
             if (!atWar)
                 LogService.LogInfo($"[EmpireCraft][天下大势] {rival.GetKingdomName()} 见 {unifier.GetKingdomName()} 据有天下{share:P0}，不战而归附");
@@ -1376,6 +1480,9 @@ public static class UnificationSystem
             if (data.unify_since >= 0d && target.unify_since < 0d)
             {
                 target.unify_since = data.unify_since;
+                target.unify_realm = data.unify_realm;
+                target.unify_mark = data.unify_mark;
+                target.unify_mark_at = data.unify_mark_at;
                 target.unify_repeat = data.unify_repeat;
                 if (Rivals.TryGetValue(kingdom.id, out List<Kingdom> rivals)) Rivals[sovereign.id] = rivals;
                 if (Shares.TryGetValue(kingdom.id, out float share)) Shares[sovereign.id] = share;
@@ -1385,6 +1492,7 @@ public static class UnificationSystem
             else if (data.unify_since < 0d && data.unified_at >= 0d && target.unify_since < 0d && target.unified_at < 0d)
             {
                 target.unified_at = data.unified_at;
+                target.unified_realm = data.unified_realm;
                 target.unify_repeat = data.unify_repeat;
             }
             data.unify_since = -1d;
@@ -1459,7 +1567,63 @@ public static class UnificationSystem
                 if (!Alive(foe) || foe == unifier) continue;
                 FrontCollapse.Check(unifier, foe, war);
             }
+        EndIdleWars(unifier);
         using (FrameProfiler.Measure("天下大势·统一开战")) Declare(unifier);
+    }
+
+    // 没有战线的统一战争(战争 → 上次有战线的时间)：对方只剩够不着的城、借的道断了。两边军队碰不上，判和的规矩(见 WarReach)又只看
+    // 直线远近、当它够得着，一挂几十年。读档后从头数
+    private static readonly Dictionary<long, double> FrontSeen = new();
+    // 这样罢兵的，几年内不再伐(统一者, 对方)
+    private static readonly Dictionary<(long, long), double> ShunnedAt = new();
+
+    private static int IdleMonths(War war)
+    {
+        double now = World.world.getCurWorldTime();
+        Kingdom attacker = war.getMainAttacker(), defender = war.getMainDefender();
+        if (!CorpsSystem.Enabled || FrontSystem.HasFront(attacker, defender) ||
+            !FrontSeen.TryGetValue(war.data.id, out double at) || now < at)
+        {
+            FrontSeen[war.data.id] = now;
+            return 0;
+        }
+        return Date.getMonthsSince(at);
+    }
+
+    // 各场统一战争里对方最少时剩几座城、是哪年哪月的事(战争 id → )：再少一座才算有进展。读档后从头数
+    private static readonly Dictionary<long, (int cities, double at)> LowWater = new();
+
+    private static int StallMonths(Kingdom unifier, War war)
+    {
+        double now = World.world.getCurWorldTime();
+        int cities = WarSituation.SideCities(war.isAttacker(unifier) ? war.getMainDefender() : war.getMainAttacker());
+        if (!LowWater.TryGetValue(war.data.id, out var low) || now < low.at || cities < low.cities)
+        {
+            LowWater[war.data.id] = (cities, now);
+            return 0;
+        }
+        return Date.getMonthsSince(low.at);
+    }
+
+    private static bool Shunned(Kingdom unifier, Kingdom rival) =>
+        ShunnedAt.TryGetValue((unifier.id, rival.id), out double at) && World.world.getCurWorldTime() >= at &&
+        Date.getYearsSince(at) < UnificationRules.ShunYears;
+
+    private static void EndIdleWars(Kingdom unifier)
+    {
+        foreach (War war in unifier.getWars().ToList())
+        {
+            if (war?.data == null || war.hasEnded() || !IsUnificationWar(war)) continue;
+            int idle = IdleMonths(war), stalled = StallMonths(unifier, war);
+            if (!UnificationRules.Hopeless(idle, stalled)) continue;
+            Kingdom foe = war.isAttacker(unifier) ? war.getMainDefender() : war.getMainAttacker();
+            World.world.wars.endWar(war, WarWinner.Peace);
+            if (!war.hasEnded()) continue;
+            FrontSeen.Remove(war.data?.id ?? -1L);
+            LowWater.Remove(war.data?.id ?? -1L);
+            if (foe != null) ShunnedAt[(unifier.id, Sovereign(foe)?.id ?? foe.id)] = World.world.getCurWorldTime();
+            LogService.LogInfo($"[EmpireCraft][天下大势] {unifier.GetKingdomName()} 与 {foe?.GetKingdomName()} {(idle >= UnificationRules.IdleEndMonths ? $"连着{idle}个月没有战线" : $"打了{stalled}个月没再下一城")}，罢兵");
+        }
     }
 
     // 开战：手上的统一战争不到两场(有统一倾向的随占地加场，见 MaxWarsOf)、养得起兵，就挑接壤(或隔海相望)的一家开战(目标吞并)，
@@ -1467,11 +1631,27 @@ public static class UnificationSystem
     // 不看停战、朝贡：天下里自己的朝贡国本来就打(用户 2026-11-07 选「共主可以打朝贡国」时核对过，同共主平定)，开战即罢朝贡、不留半截
     private static void Declare(Kingdom unifier)
     {
-        if (!Rivals.TryGetValue(unifier.id, out List<Kingdom> rivals) || rivals.Count == 0) return;
-        int wars = unifier.getWars().Count(war => IsUnificationWar(war));
-        if (wars >= MaxWarsOf(unifier) || CorpsSystem.CannotFundWar(unifier) || WarGoalSystem.FightingForSurvival(unifier)) return;
+        if (!Rivals.TryGetValue(unifier.id, out List<Kingdom> rivals) || rivals.Count == 0)
+        {
+            CountIdle(unifier, "无对手");
+            return;
+        }
+        List<War> ongoing = unifier.getWars().Where(IsUnificationWar).ToList();
+        Ongoing[unifier.id] = ongoing;
+        // 没有战线、久攻不下的不占场数(见 EndIdleWars)
+        int wars = ongoing.Count(war => UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(unifier, war)));
+        string held = wars >= MaxWarsOf(unifier) ? "场数满"
+            : CorpsSystem.Unpaid(unifier) ? "欠饷"
+            : CorpsSystem.CannotFundWar(unifier) ? "国库空"
+            : WarGoalSystem.FightingForSurvival(unifier, seriousOnly: true) ? "死战"
+            : WarMuster.Mustering(unifier) ? "集结中" : null;
+        if (held != null)
+        {
+            CountIdle(unifier, held);
+            return;
+        }
         // 共事本部落联盟的部落不打(见 TribalFissionService.Bound)
-        List<Kingdom> open = rivals.Where(rival => Alive(rival) && Sovereign(rival) == rival && !unifier.isInWarWith(rival) &&
+        List<Kingdom> open = rivals.Where(rival => Alive(rival) && Sovereign(rival) == rival && !unifier.isInWarWith(rival) && !Shunned(unifier, rival) &&
                                                    !TribalFissionService.Bound(unifier, rival)).ToList();
         // 一家开不了仗(开战那一下被别的规矩挡回来)就试下一家，不每月卡在同一家上
         Empire own = unifier.GetEmpire();
@@ -1485,8 +1665,35 @@ public static class UnificationSystem
                 if (own != null && target.GetTakenAllianceEmpire() == own) TributaryRelations.Renounce(target, own);
             }
             if (!WarMuster.Declare(unifier, target, EmpireWarType.统一, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Law)) continue;
+            CountIdle(unifier, "定策");
             return;
         }
+        CountIdle(unifier, open.Any(rival => Borders(unifier, rival)) ? "宣战被拦" : "没有接壤的");
+    }
+
+    // 诊断：统一者这一年各月开战卡在哪(几个月)，跟着年度那一行记出来(见 Diagnose)
+    private static readonly Dictionary<long, Dictionary<string, int>> Idle = new();
+    // 上次月结时手上的统一战争(年结先清对手表，到写日志时已认不出哪几场是)
+    private static readonly Dictionary<long, List<War>> Ongoing = new();
+
+    private static void CountIdle(Kingdom unifier, string why)
+    {
+        if (!Idle.TryGetValue(unifier.id, out Dictionary<string, int> months)) Idle[unifier.id] = months = new Dictionary<string, int>();
+        months.TryGetValue(why, out int count);
+        months[why] = count + 1;
+    }
+
+    private static string IdleText(Kingdom unifier)
+    {
+        if (!Idle.TryGetValue(unifier.id, out Dictionary<string, int> months)) return "";
+        Idle.Remove(unifier.id);
+        // 手上这几场打了几年、对方还剩几城：一场僵住的仗会一直占着场数
+        string wars = !Ongoing.TryGetValue(unifier.id, out List<War> ongoing) ? "" : string.Join(" ", ongoing.Where(war => war?.data != null && !war.hasEnded()).Select(war =>
+        {
+            Kingdom foe = Sovereign(war.isAttacker(unifier) ? war.getMainDefender() : war.getMainAttacker());
+            return $"{(war.isAttacker(unifier) ? "伐" : "御")}{foe?.GetKingdomName()}{WarSituation.WarYears(war):0}年/{WarSituation.SideCities(foe)}城";
+        }));
+        return $"(各月开战：{string.Join(" ", months.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key}{pair.Value}"))}；{wars})";
     }
 
     // 举国并入统一者：结束两家的战争，对方(帝国连同各成员国)所有的城逐帧移交
@@ -1518,9 +1725,9 @@ public static class UnificationSystem
         {
             var top = realm.held.OrderByDescending(pair => pair.Value).Take(3)
                 .Select(pair => $"{pair.Key.GetKingdomName()} {pair.Value / (float)realm.total:P0}");
-            Kingdom unifier = realm.members.FirstOrDefault(holder => holder.GetOrCreate().unify_since >= 0d);
-            string phase = unifier != null ? $"统一战争 {unifier.GetKingdomName()} 第{UnifyYears(unifier)}年"
-                : realm.members.Any(InGrace) ? "治世(开国气象)" : "乱世/常态";
+            Kingdom unifier = realm.members.FirstOrDefault(realm.UnifiedBy);
+            string phase = unifier != null ? $"统一战争 {unifier.GetKingdomName()} 第{UnifyYears(unifier)}年{IdleText(unifier)}"
+                : realm.members.Any(holder => holder.GetOrCreate().unify_since < 0d && realm.IsHome(holder) && InGrace(holder)) ? "治世(开国气象)" : "乱世/常态";
             LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line} {realm.total}城 {realm.members.Count}家(另有外家{realm.held.Count - realm.members.Count})：{phase}；{string.Join("、", top)}");
         }
         var dynasties = World.world.kingdoms.list.Select(kingdom => kingdom?.GetEmpire()).Where(empire => empire != null &&

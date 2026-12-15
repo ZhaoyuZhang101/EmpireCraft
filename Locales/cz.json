@@ -11064,6 +11064,8 @@
   "city_market_embargo": "与敌国及其盟友禁运",
   "siege_famine_surrender": "{0}被围断粮，守将开城投降{1}。",
   "city_market_siege_famine": "被围断粮第 {0} 个月",
+  "city_siege_stores": "被围第 {0} 个月，存粮还够 {1} 个月",
+  "corps_log_siege_starve": "{0}被围日久，城中粮尽。",
   "city_market_prices": "市场价格",
   "city_market_prices_format": "粮 {0:0.0}  木 {1:0.0}  石 {2:0.0}  金属 {3:0.0}",
   "city_market_trade": "本月买卖",

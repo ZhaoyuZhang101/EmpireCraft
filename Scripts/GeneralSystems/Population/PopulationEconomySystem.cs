@@ -253,6 +253,8 @@ public static class PopulationEconomySystem
     // 分帧收割后立即入库，避免两步骤之间保存/占城导致已经收下的粮食丢失。
     public static float DepositFarmHarvest(City city, CityPopulationData data, float rawHarvest)
     {
+        // 被围的城，城外丢掉的地收不上来(见 FrontSystem.Siege)
+        rawHarvest *= FrontSystem.SiegeHarvest(city, data);
         if (rawHarvest <= 0f) return 0f;
         ResolveReflection();
         data.harvest_gross_pending += rawHarvest;

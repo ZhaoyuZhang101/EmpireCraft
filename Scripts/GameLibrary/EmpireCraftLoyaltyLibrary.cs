@@ -43,6 +43,12 @@ public static class EmpireCraftLoyaltyLibrary
         // 城数上限、国的物种里君主的那份也在这时装上(见 KingdomRulerBonus)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.WrapVanillaLoyalty();
         EmpireCraft.Scripts.GeneralSystems.KingdomRulerBonus.Install();
+        // 城数超限的惩罚封底：原版每多一座城 -25、没有底，大一统的帝国一城能到 -500(见 UnificationRules.CityCountPenalty)
+        if (lib.dict.TryGetValue("cities", out LoyaltyAsset count) && count?.calc != null)
+        {
+            LoyaltyDelegateCalc vanilla = count.calc;
+            count.calc = city => EmpireCraft.Scripts.GeneralSystems.UnificationRules.CityCountPenalty(vanilla(city));
+        }
         // 城数超限、敌强我弱：只看国家，同国各城(都城除外)算出来一样，一国算一遍共用
         ShareByKingdom("cities", capitalApart: true);
         ShareByKingdom("superior_enemies", capitalApart: false);

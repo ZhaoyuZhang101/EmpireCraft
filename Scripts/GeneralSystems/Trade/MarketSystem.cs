@@ -139,6 +139,8 @@ public static class MarketSystem
     public static void CheckSiegeSurrender(City city, CityPopulationData data)
     {
         if (!CityPopulationSystem.AbstractPopulationEnabled || city?.kingdom == null || data == null) return;
+        // 正有敌军攻打的城按月在战线里耗粮、断粮、开城(见 FrontSystem.Siege)，这里只管没有军团来攻的围困
+        if (FrontSystem.Besieged(data)) return;
         bool famine = data.last_food_shortage > 0f || CityPopulationSystem.GetGrowthFactors(city, data).Famine;
         if (!Blockaded(city) || !famine)
         {

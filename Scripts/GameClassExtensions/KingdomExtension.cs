@@ -650,6 +650,11 @@ public static class KingdomExtension
         // 天下大势(见 UnificationSystem)：开始统一战争的时间、统一完成的时间(-1 没有)
         public double unify_since = -1d;
         public double unified_at = -1d;
+        // 争的是哪个天下、统一的是哪个天下(空：旧档，见 UnificationSystem.AdoptRealms)；占比上回有进展时是多少、哪一年
+        public string unify_realm = "";
+        public string unified_realm = "";
+        public float unify_mark;
+        public double unify_mark_at = -1d;
         // 剧本定下的入主(世界地图后金入关称大清，见 CompositeEmpireService.ScriptedConquestName)：入主华夏时的国号、据有即算入关的城
         public string scripted_conquest_name = "";
         // 汉化的行政区名(剧本的都护府：安西、北庭……，"简体|英文|繁体"；用户 10-30 "把他作为一个汉化的行政区，独立后可以恢复

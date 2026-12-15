@@ -1142,6 +1142,7 @@ public static class ZhouEraSystem
         // 只据有汉正统 7%，也受了天命、得了开国气象，半年就失命，华夏的乱世从头算起)
         var unifiedData = core.GetOrCreate();
         unifiedData.unify_since = -1d;
+        unifiedData.unified_realm = "";
         if (TianxiaSystem.LeadOf(core.capital) is EmpireCore lead)
         {
             (Dictionary<Kingdom, int> held, int total) = TianxiaSystem.Holdings(lead);

@@ -279,7 +279,9 @@ public class CityWindowPatch : GamePatch
         if (data.last_workforce > 0f)
             window.showStatRow("city_pop_employment", $"{Mathf.Clamp01(data.last_jobs / data.last_workforce):P0}",
                 "#8FB8BC", pIconPath: "iconMoney");
-        if (MarketSystem.Blockaded(city))
+        if (FrontSystem.SiegeText(data) is string siege)
+            window.showStatRow("city_market_status", siege, "#E66B66", pIconPath: "iconWar");
+        else if (MarketSystem.Blockaded(city))
             window.showStatRow("city_market_status", data.siege_famine_months > 0
                 ? string.Format(LM.Get("city_market_siege_famine"), data.siege_famine_months)
                 : LM.Get("city_market_blockaded"), "#E66B66", pIconPath: "iconWar");

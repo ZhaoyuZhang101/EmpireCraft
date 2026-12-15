@@ -51,7 +51,9 @@ public static class MonarchyLegitimacy
         bool ruler = empire.EmperorPerson.Alive;
         // 君主在位：按资质(见 RulerQualitySystem)，中主 +10
         items.Add(ruler ? RulerQualitySystem.LegitimacyItem(empire.EmperorPerson) : ("mandate_interregnum", -20));
-        if (empire.InFoundingGrace) items.Add(("mandate_founding_order", 10));
+        // 统一后的开国气象到期后逐年消退，退到平常的 +5 为止(见 UnificationSystem.Unrest)
+        int founding = empire.InFoundingGrace ? 10 : Mathf.RoundToInt(10f * (1f - UnificationSystem.Unrest(empire.CoreKingdom)));
+        if (founding > 5) items.Add(("mandate_founding_order", founding));
         else if (DynasticCycleSystem.GetAge(empire) >= 10)
             items.Add(("mandate_established_order", 5));
         double debtSince = empire.data.constitutional_economy?.bankrupt_since ?? -1d;

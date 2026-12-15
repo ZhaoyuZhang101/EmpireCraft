@@ -26,11 +26,11 @@ public static class RebellionSystem
     public static bool RebellionsBanned() => SecessionGate.Forbids();
 
     // 只在自动起事入口、改动归属之前调用。已拆出的叛军没有原帝国信息，不能据它重新判断。
-    // 统一战争期间、统一天下后三十年(开国气象)不起事(见 UnificationSystem.InGrace)；
+    // 统一战争期间、统一天下后三十年(开国气象)不起事，气象到期后十五年里起事的年份逐年多起来(见 UnificationSystem.Settled)；
     // 神力拉入的成员十五年内不起事、不自立(见 MembershipCooldown.ManualJoinActive)；
     // 世界法则「禁止叛乱」开着时一律不起事
     public static bool CanAttempt(Kingdom kingdom) => kingdom != null && !kingdom.isRekt() && !RebellionsBanned() &&
-        GraceYearsRemaining(kingdom) == 0 && !RulerTraitSystem.FounderShield(kingdom) && !UnificationSystem.InGrace(kingdom) &&
+        GraceYearsRemaining(kingdom) == 0 && !RulerTraitSystem.FounderShield(kingdom) && !UnificationSystem.Settled(kingdom) &&
         !MembershipCooldown.ManualJoinActive(kingdom);
 
     // 拥兵自立的向背(用户 2026-10-20 定"拥兵自立失效要修")：对朝廷的好感里去掉"同帝国 +100""受封五十年内 +100"两项名分——

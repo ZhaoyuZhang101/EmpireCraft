@@ -1,0 +1,15 @@
+{
+  "base_months": 6,
+  "stock_months_max": 24,
+  "open_burn": 0.35,
+  "garrison_mouths_max": 1.0,
+  "port_tightness": 0.5,
+  "lift_months": 3,
+  "starve_org": 6,
+  "starve_desert": 0.04,
+  "weaken_per_month": 0.08,
+  "weaken_floor": 0.35,
+  "yield_from_month": 3,
+  "yield_step": 0.1,
+  "yield_max": 0.6
+}

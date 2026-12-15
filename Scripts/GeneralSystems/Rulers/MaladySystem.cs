@@ -186,7 +186,8 @@ public static class MaladySystem
     public static float Pace(Empire empire)
     {
         if (empire.InFoundingGrace) return 0f;
-        float pace = PaceAt(DynasticCycleSystem.GetAge(empire));
+        // 统一后的开国气象到期，积弊滋生也是逐年快起来(见 UnificationSystem.Unrest)
+        float pace = PaceAt(DynasticCycleSystem.GetAge(empire)) * UnificationSystem.Unrest(empire.CoreKingdom);
         // 天命动荡时积弊长得快一半(用户 2026-10-19 选"以天命为准")
         return TianxiaSystem.PhaseOf(empire.CoreKingdom) == TianxiaSystem.Unrest ? pace * 1.5f : pace;
     }

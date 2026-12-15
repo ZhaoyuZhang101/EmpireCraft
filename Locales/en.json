@@ -11056,6 +11056,8 @@
   "city_market_embargo": "Embargo on enemies and their allies",
   "siege_famine_surrender": "{0}, starved under siege, opens its gates to {1}.",
   "city_market_siege_famine": "Starving under siege, month {0}",
+  "city_siege_stores": "Besieged for {0} months, food for {1} more",
+  "corps_log_siege_starve": "{0}, long besieged, has run out of food.",
   "city_market_prices": "Market Prices",
   "city_market_prices_format": "Food {0:0.0}  Wood {1:0.0}  Stone {2:0.0}  Metal {3:0.0}",
   "city_market_trade": "Monthly Trade",

@@ -772,10 +772,12 @@ public static class WarGoalSystem
     }
 
     // 正被全面侵略：作为主守方的仗求不了和(对方条件过分，或是叛乱、独立、争位这类)，或在打全面战争，
-    // 或是本土帝国(连同成员)抵御异族入侵。欠饷也困兽犹斗
-    public static bool FightingForSurvival(Kingdom kingdom)
+    // 或是本土帝国(连同成员)抵御异族入侵。欠饷也困兽犹斗。
+    // seriousOnly：叛乱只算威胁大的，叛军合起来不到本朝三分之一的城就不算(统一战争开战用，见 UnificationRules.GraveRevolt)
+    public static bool FightingForSurvival(Kingdom kingdom, bool seriousOnly = false)
     {
         if (kingdom == null) return false;
+        int rebels = 0;
         foreach (War war in kingdom.getWars())
         {
             if (war?.data == null || war.hasEnded() || !war.isDefender(kingdom)) continue;
@@ -783,9 +785,28 @@ public static class WarGoalSystem
             // 本土帝国抵御异族入侵，倾国而战(见 NativeDefenseSystem)
             if (NativeDefenseSystem.Resisting(kingdom, war.main_attacker)) return true;
             if (war.main_defender != kingdom) continue;
+            if (seriousOnly && IsRevolt(war))
+            {
+                rebels += war._list_attackers?.Sum(side => side?.cities?.Count ?? 0) ?? 0;
+                continue;
+            }
             if (!Applies(war) && war.GetEmpireWarType() != EmpireWarType.劫掠 || Excessive(war, kingdom)) return true;
         }
-        return false;
+        return rebels > 0 && UnificationRules.GraveRevolt(RealmCities(kingdom), rebels);
+    }
+
+    // 各路叛乱、闹独立；清君侧、争位这类冲着朝廷本身来的不在内
+    private static bool IsRevolt(War war) =>
+        war.getAsset() == WarTypeLibrary.rebellion || war.GetEmpireWarType() is EmpireWarType.派系叛乱 or EmpireWarType.地方叛乱 or
+            EmpireWarType.民族叛乱 or EmpireWarType.宗教叛乱 or EmpireWarType.地方独立 or EmpireWarType.附庸独立;
+
+    // 连同帝国各成员国的城数
+    private static int RealmCities(Kingdom kingdom)
+    {
+        Empire empire = kingdom.GetEmpire();
+        return empire?.CoreKingdom == kingdom && empire.kingdoms_list != null
+            ? empire.kingdoms_list.Sum(member => member?.cities?.Count ?? 0)
+            : kingdom.cities?.Count ?? 0;
     }
 
     // 被迫现代化：败方是帝国中央或独立君主国，战胜方是立宪、共和或现代国家时，按败方丢城多少决定是否被强行改造

@@ -240,7 +240,7 @@ public partial class CityOverviewWindow
         const float half = 493f;
 
         // 物价与商路
-        (string text, Color32 color) road = MarketSystem.Blockaded(city)
+        (string text, Color32 color) road = FrontSystem.SiegeText(data) is string siege ? (siege, ShellColors.Red) : MarketSystem.Blockaded(city)
             ? (data != null && data.siege_famine_months > 0 ? string.Format(LM.Get("city_market_siege_famine"), data.siege_famine_months)
                 : LM.Get("city_market_blockaded"), ShellColors.Red)
             : city.kingdom != null && city.kingdom.hasEnemies() ? (LM.Get("city_market_embargo"), ShellColors.Orange) : (LM.Get("cityw_trade_open"), ShellColors.Green);

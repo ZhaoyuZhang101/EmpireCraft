@@ -260,6 +260,27 @@ public static partial class FrontSystem
         return result;
     }
 
+    // 没有登陆点的敌城(四面都是别家的城)：从本方走得进的外缘下手——借了道的第三国、交战敌国的别的城那一侧。
+    // 2026-12-15 查统一战争打不完：晋只剩河中、同州，四面是别国，陆路借道走得通却一块可下手的地也没有，不派军、也不判和，
+    // 一挂二十年，统一者的两场名额全叫这种仗占着
+    private static List<TileZone> ApproachZones(Kingdom side, City city)
+    {
+        List<TileZone> result = LandingZones(city);
+        if (result.Count > 0 || city?.zones == null) return result;
+        foreach (TileZone zone in city.zones)
+        {
+            if (zone == null || TerrainSystem.Impassable(zone)) continue;
+            foreach (TileZone neighbour in zone.neighbours ?? Array.Empty<TileZone>())
+            {
+                if (neighbour == null || neighbour.world_edge || neighbour.city == city || !TerrainSystem.Crossable(neighbour, zone) ||
+                    !Passable(side, neighbour)) continue;
+                result.Add(zone);
+                break;
+            }
+        }
+        return result;
+    }
+
     // 攻方在这座城能下手的地块：与己方控制的地块相邻的(TargetZones)；一块都没有——渡海来的、隔着无主地远征的，
     // 本方在城边上还没有地——就从城的外缘(LandingZones)下手；进攻军团脚下的敌控地块总算(军到了哪里才推哪里，见 Beside)。
     // 以前只有按登陆结算的仗(本月记了渡海战线，见 Assign)才许从外缘下手：攻方在那片陆地上已有立足点时，新开的渡海战线
@@ -269,7 +290,7 @@ public static partial class FrontSystem
     {
         List<TileZone> targets = TargetZones(attacker, city);
         if (targets.Count == 0)
-            foreach (TileZone zone in LandingZones(city))
+            foreach (TileZone zone in ApproachZones(attacker, city))
                 if (Hostile(attacker, Controller(zone))) targets.Add(zone);
         if (spearheads == null) return targets;
         foreach (CorpsData corps in spearheads)
@@ -540,7 +561,7 @@ public static partial class FrontSystem
                      .OrderBy(city => Toolbox.SquaredDistTile(city.getTile(), origin)).ToList())
         {
             if (!InReach(side, city, home)) continue;
-            List<TileZone> landing = LandingZones(city);
+            List<TileZone> landing = ApproachZones(side, city);
             if (landing.Count == 0) continue;
             bool sameIsland = city.getTile().isSameIsland(origin);
             bool overland = LandRoute(side, city);
@@ -1656,6 +1677,13 @@ public static partial class FrontSystem
             .OrderByDescending(entries => entries.Sum(entry => entry.corps.strength)).First().Key;
         // 集结完再打(见 WaitsForMass)：先到的兵少、守军多，等后面的军到齐
         if (!landing && WaitsForMass(city, attacker, attackers, holders, now)) return;
+        // 围城耗粮：粮尽的城可能就此开门(见 FrontSystem.Siege)
+        if (SiegeMonth(city, attacker, holders, now))
+        {
+            foreach (var entry in attackers) Engaged.Add(entry.corps.id);
+            WarMerit.OnCityTaken(city, city.kingdom, owner);
+            return;
+        }
         // 攻方各军(连同友邦的)：要推进的地、关城守御、隔城墙都看它们挨着的地
         List<CorpsData> spearheads = attackers.Select(entry => entry.corps).ToList();
         FlankZones.Clear();
@@ -1717,6 +1745,8 @@ public static partial class FrontSystem
         // 世家坞堡：郡望之城守势加成，破城时只剩一半(见 GentrySystem.Fortress)
         float manor = GentrySystem.FortressFactor(city);
         if (manor > 1f) defend *= breach ? 1f + (manor - 1f) * 0.5f : manor;
+        // 城中粮尽，守势逐月减弱(见 FrontSystem.Siege)
+        defend *= SiegeDefence(city);
         float ratio = attack + defend <= 0f ? 0.5f : attack / (attack + defend);
         if (walled) LogWall(city, attacker, owner, breach, fort, ratio);
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)

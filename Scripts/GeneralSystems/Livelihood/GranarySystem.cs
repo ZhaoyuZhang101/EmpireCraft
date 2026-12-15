@@ -88,14 +88,14 @@ public static class GranarySystem
         realm.GetOrCreate().granary += amount;
     }
 
-    // 赈灾：缺粮的城市从国家粮仓调粮，返回调到的数量
+    // 赈灾：缺粮的城市从国家粮仓调粮，返回调到的数量；被围的城围得越紧运进去的越少(见 FrontSystem.Siege)
     public static float Relieve(City city, float shortage)
     {
         Kingdom realm = Realm(city?.kingdom);
         if (shortage <= 0f || !Enabled(city?.kingdom)) return 0f;
         Spoil(realm);
         KingdomExtension.KingdomExtraData data = realm.GetOrCreate();
-        float relief = Mathf.Min(shortage * ReliefEfficiency(realm), data.granary);
+        float relief = Mathf.Min(shortage * ReliefEfficiency(realm) * FrontSystem.SiegeRelief(city), data.granary);
         if (relief < 1f) return 0f;
         data.granary -= relief;
         ReliefThisYear.TryGetValue(realm, out var total);
