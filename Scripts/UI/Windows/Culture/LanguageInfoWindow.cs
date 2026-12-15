@@ -102,6 +102,7 @@ public class LanguageInfoWindow : ShellWindow<LanguageInfoWindow>
             Name = known ? _language.data.name : LM.Get(All), Line = known ? string.Format(LM.Get("culture_nav_line"), own.Realms.Count, own.Cities) : null,
             Foot = new List<(Sprite, string, UnityAction, string)>()
         };
+        if (known) head.Foot.Add((ShellArt.Icon("seal"), LM.Get("EmblemWindow Title"), () => EmblemWindow.Open(_language), LM.Get("emblem_open_tip")));
         if (known) head.Foot.Add((ShellArt.Icon("keys"), LM.Get("religion_nav_vanilla"), () => LanguageWindowRedirectPatch.OpenVanilla(_language), null));
         RailNavItem Item(string id, string icon, int count = 0) => new()
         {

@@ -75,6 +75,7 @@ public class FamilyInfoWindow : ShellWindow<FamilyInfoWindow>
             Name = known ? _family.data.name : LM.Get("label_none"), Line = known ? string.Format(LM.Get("family_rail_line"), living.Count, _family.getFoundedYear()) : null,
             Foot = new List<(Sprite, string, UnityAction, string)>()
         };
+        if (known) head.Foot.Add((ShellArt.Icon("seal"), LM.Get("EmblemWindow Title"), () => EmblemWindow.Open(_family), LM.Get("emblem_open_tip")));
         if (known) head.Foot.Add((ShellArt.Icon("keys"), LM.Get("religion_nav_vanilla"), () => FamilyWindowRedirectPatch.OpenVanilla(_family), null));
         RailNavItem Item(string id, string icon, int count = 0) => new()
         {

@@ -123,6 +123,7 @@ public class SubspeciesInfoWindow : ShellWindow<SubspeciesInfoWindow>
             Line = known ? string.Format(LM.Get("subspecies_rail_line"), SpeciesName(_subspecies), _subspecies.getGeneration()) : null,
             Foot = new List<(Sprite, string, UnityAction, string)>()
         };
+        if (known) head.Foot.Add((ShellArt.Icon("seal"), LM.Get("EmblemWindow Title"), () => EmblemWindow.Open(_subspecies), LM.Get("emblem_open_tip")));
         if (known) head.Foot.Add((ShellArt.Icon("keys"), LM.Get("religion_nav_vanilla"), () => SubspeciesWindowRedirectPatch.OpenVanilla(_subspecies), null));
         RailNavItem Item(string id, string icon, int count = 0) => new()
         {

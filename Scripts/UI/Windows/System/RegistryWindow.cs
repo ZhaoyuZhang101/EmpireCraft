@@ -360,6 +360,8 @@ public class RegistryWindow : ShellWindow<RegistryWindow>
     // 卡片左边那一块：有国旗画国旗(城、军、同盟画所属之国的)，有小像画小像，否则一块本色
     private static void DrawBadge(Pane cell, Entry entry, float x, float y, float width, string icon)
     {
+        // 宗族、家族、文化、宗教、语言、同盟画各自的徽记(见 EmblemWindow)；族群、谋划有小像的仍画小像
+        if (entry.Picture == null && entry.Ref is NanoObject meta && EmblemWindow.Draw(cell, meta, x + (width - 48f) / 2f, y, 48f)) return;
         if (entry.Picture != null)
         {
             cell.Fill(x + (width - 48f) / 2f, y, 48f, 48f, ShellColors.Alpha(entry.Tint, 0.45f));
