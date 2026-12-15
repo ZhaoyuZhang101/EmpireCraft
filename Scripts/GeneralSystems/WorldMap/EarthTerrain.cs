@@ -84,11 +84,13 @@ public static class EarthTerrain
     };
 
     // 半幅(用户 10-30 "仅东亚还是仅欧非西亚，可以把预设的地图从中间对半砍")：从中间(约东经 63°)劈开，同样的区块数看半边，细一倍。
-    // 东亚：中亚东半、南亚、东亚、东南亚北半，北到贝加尔湖一线；欧非西亚：欧洲、全非洲、西亚到伊朗
+    // 东亚：中亚东半、南亚、东亚、东南亚北半，北到贝加尔湖北岸；欧非西亚：欧洲、全非洲、西亚到伊朗。
+    // 北界原在北纬 62 度，贝加尔湖以北那一条近代以前都是没人管的地(用户 2026-12-15 "把贝加尔湖以上的范围去掉""之前的
+    // 大面积无人区可以直接裁掉了")：收到 56 度，行数跟着减，南界不动
     public static readonly WorldMapFrame EastAsia = new()
     {
-        id = "eastasia", west = 62f, east = 152f, top = 62f,
-        sizes = new[] { new Vector2Int(14, 10), new Vector2Int(28, 20), new Vector2Int(32, 23) }
+        id = "eastasia", west = 62f, east = 152f, top = 56f,
+        sizes = new[] { new Vector2Int(14, 9), new Vector2Int(28, 18), new Vector2Int(32, 21) }
     };
 
     public static readonly WorldMapFrame WestWorld = new()
@@ -132,12 +134,12 @@ public static class EarthTerrain
         }
     };
 
-    // 纯东亚(用户 2026-12-14 按欧亚那局截图框的一块)：西起川滇、河套，东到日本，北过外兴安岭，南到吕宋；
-    // 西域、青藏大半、印度、中南半岛西边都在图外
+    // 纯东亚(用户 2026-12-14 按欧亚那局截图框的一块)：西起川滇、河套，东到日本，北到贝加尔湖北岸，南到吕宋；
+    // 西域、青藏大半、印度、中南半岛西边都在图外。北界原在北纬 71 度(过外兴安岭)，2026-12-15 同东亚半幅收到 56 度
     public static readonly WorldMapFrame EastCore = new()
     {
-        id = "eastcore", west = 95f, east = 150f, top = 71f,
-        sizes = new[] { new Vector2Int(10, 10), new Vector2Int(20, 20), new Vector2Int(24, 24) }
+        id = "eastcore", west = 95f, east = 150f, top = 56f,
+        sizes = new[] { new Vector2Int(10, 7), new Vector2Int(20, 15), new Vector2Int(24, 18) }
     };
 
     public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld, Steppe, Europe, Asia, FarEast, EastCore };
