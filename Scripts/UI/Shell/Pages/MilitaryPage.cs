@@ -32,6 +32,8 @@ public sealed class MilitaryPage
     private Kingdom _core;
     private Tab _tab;
     private Side _side;
+    // 调兵：点了「调兵」等着在布防图上点一座城(见 CorpsDirectOrders)
+    private bool _dispatch;
     private int _page;
     private long _corps = -1L, _battle = -1L;
     // 从地图点进来的军与城：同一批只定位一回，之后随人点
@@ -78,7 +80,7 @@ public sealed class MilitaryPage
     private static string TaskText(CorpsData corps, bool sector)
     {
         string text = LM.Get("corps_task_" + corps.task);
-        if (CorpsCommandSystem.Ordered(KingdomOf(corps.kingdom_id), corps)) text = LM.Get("corps_task_ordered") + text;
+        if (CorpsCommandSystem.Ordered(KingdomOf(corps.kingdom_id), corps) || CorpsDirectOrders.Has(corps)) text = LM.Get("corps_task_ordered") + text;
         return sector && CityOf(corps.sector_city_id) is City city ? text + " · " + city.GetCityName() : text;
     }
 
@@ -152,12 +154,14 @@ public sealed class MilitaryPage
     {
         _corps = corps.id;
         _side = Side.Corps;
+        _dispatch = false;
         _redraw();
     }
 
     private void Turn(Side side)
     {
         _side = _side == side ? Side.Corps : side;
+        _dispatch = false;
         _redraw();
     }
 
@@ -273,10 +277,17 @@ public sealed class MilitaryPage
                 }
             });
         }
+        // 选中的军奉着手令：在要去的城上插一面令旗
+        (Kingdom kingdom, CorpsData corps) chosen = all.FirstOrDefault(entry => entry.corps.id == _corps);
+        if (chosen.corps != null && CorpsDirectOrders.Target(chosen.kingdom, chosen.corps) is City goal && WarMap.TryTile(goal, out Vector2 flag))
+            marks.Add(new WarMap.Mark { Tile = flag, Picture = ShellArt.Icon("edict"), Size = 30f, Text = TextOf("mil_dispatch_mark", CorpsSystem.Name(chosen.corps), goal.GetCityName()) });
+        bool dispatching = _dispatch && chosen.corps != null;
         string season = WarWeather.SeasonLine();
         WarMap.Draw(card, 0f, 0f, card.W, card.H, "military", new WarMap.Look
         {
-            Focus = _realms, Flags = _realms, MoreFlags = 5, Marks = marks, Legend = season == null ? "" : TextOf("corps_season_line", season),
+            Focus = _realms, Flags = _realms, MoreFlags = 5, Marks = marks,
+            Legend = dispatching ? TextOf("mil_dispatch_hint", CorpsSystem.Name(chosen.corps)) : season == null ? "" : TextOf("corps_season_line", season),
+            PickCity = dispatching ? city => Dispatch(chosen.kingdom, chosen.corps, city) : null,
             Tone = kingdom => Ours(kingdom) ? ShellMap.Tone(kingdom, kingdom == _core) : Foe(kingdom) ? ShellColors.Shade(ShellColors.Against, 0.62f) : (Color32?)null,
             Ring = Ours, Tell = (kingdom, city) => kingdom.GetKingdomName() + (city == null ? "" : " · " + city.GetCityName())
         });
@@ -316,32 +327,45 @@ public sealed class MilitaryPage
         City home = CorpsSystem.Home(corps);
         card.IconText("city", home?.GetCityName() ?? LM.Get("label_none"), 0f, at, ShellColors.Text, 15f, 120f);
         card.Hit(0f, at, 156f, 28f, home == null ? null : () => OpenCity(home), LM.Get("corps_col_home"));
+        City ordered = CorpsDirectOrders.Target(kingdom, corps);
         if (corps.pocket_months > 0) card.IconText("heat_flag", TextOf("corps_tip_pocket_format", corps.pocket_months), 168f, at, ShellColors.Red, 15f, 130f);
+        else if (ordered != null)
+        {
+            card.IconText("edict", ordered.GetCityName(), 168f, at, ShellColors.Gold, 15f, 130f);
+            card.Hit(168f, at, card.W - 168f, 28f, null, LM.Get("mil_dispatch"), TextOf("mil_dispatch_mark", CorpsSystem.Name(corps), ordered.GetCityName()));
+        }
         else if (CityOf(corps.sector_city_id) is City sector)
         {
             card.IconText("swords", sector.GetCityName(), 168f, at, TaskColor(corps.task), 15f, 130f);
             card.Hit(168f, at, card.W - 168f, 28f, null, TaskText(corps, true));
         }
 
-        // 底下两排：换将、换装、定位 / 合并、解散、整编
+        // 底下两排：换将、调兵、换装、定位 / 合并、解散、整编、撤令
         const float tall = 34f, gap = 6f;
-        float third = (card.W - 2f * gap) / 3f, low = card.H - tall * 2f - gap;
-        void Put(int slot, string text, UnityAction action, bool enabled, string body) =>
-            card.Button(text, slot % 3 * (third + gap), low + slot / 3 * (tall + gap), third, tall, action, slot != 0, enabled, text, body, 15f);
-        Put(0, LM.Get("mil_change_general"), () => Turn(Side.General), true, LM.Get("mil_change_general_tip"));
+        float third = (card.W - 3f * gap) / 4f, low = card.H - tall * 2f - gap;
+        void Put(int slot, string text, UnityAction action, bool enabled, string body, bool lit = false) =>
+            card.Button(text, slot % 4 * (third + gap), low + slot / 4 * (tall + gap), third, tall, action, !lit, enabled, text, body, 15f);
+        Put(0, LM.Get("mil_change_general"), () => Turn(Side.General), true, LM.Get("mil_change_general_tip"), !_dispatch);
+        // 调兵：先点这里，再在布防图上点一座城；海上的、分遣出去的不接令
+        bool movable = !corps.embarked && corps.parent_id < 0 && corps.strength >= 1f;
+        Put(1, LM.Get("mil_dispatch"), () =>
+        {
+            _dispatch = !_dispatch;
+            _redraw();
+        }, movable, LM.Get(movable ? "mil_dispatch_tip" : "mil_dispatch_unavailable"), _dispatch);
         bool refit = CorpsArmSystem.CanRefit(corps);
-        Put(1, LM.Get("corps_refit"), () =>
+        Put(2, LM.Get("corps_refit"), () =>
         {
             if (CorpsArmSystem.Refit(kingdom, corps)) _redraw();
             else Say("mil_failed");
         }, refit, refit ? TextOf("corps_refit_tip", CorpsArmSystem.Name(CorpsArmSystem.UpgradeOf(corps)), MoneyDisplay.Format(CorpsArmSystem.RefitCost(corps)),
             MoneyDisplay.Format(kingdom.GetMoney())) : LM.Get("mil_refit_none"));
-        Put(2, LM.Get("corps_locate"), () =>
+        Put(3, LM.Get("corps_locate"), () =>
         {
             if (!CorpsMapRenderer.Locate(corps)) Say("corps_locate_unavailable");
         }, true, LM.Get("corps_locate_description"));
         CorpsData into = CorpsSystem.MergeTarget(kingdom, corps);
-        Put(3, LM.Get("corps_merge"), () =>
+        Put(4, LM.Get("corps_merge"), () =>
         {
             CorpsData merged = CorpsSystem.MergeManual(kingdom, corps);
             if (merged == null)
@@ -354,19 +378,40 @@ public sealed class MilitaryPage
             _redraw();
         }, into != null, into == null ? LM.Get("corps_merge_unavailable") : TextOf("corps_merge_tip", CorpsSystem.Name(into)));
         bool idle = corps.manual && corps.task is not ("attack" or "defend");
-        Put(4, LM.Get("corps_manual_disband"), () =>
+        Put(5, LM.Get("corps_manual_disband"), () =>
         {
             if (CorpsSystem.DisbandManual(kingdom, corps)) _redraw();
             else Say("mil_failed");
         }, idle, LM.Get(!corps.manual ? "mil_disband_standing" : idle ? "mil_disband_tip" : "mil_disband_fighting"));
         bool reorganize = FormationSystem.ReorganizeCandidates(kingdom).Contains(corps);
-        Put(5, LM.Get("corps_reorganize_title"), () =>
+        Put(6, LM.Get("corps_reorganize_title"), () =>
         {
             if (FormationSystem.Reorganize(kingdom, corps, FormationSystem.Fubo)) _redraw();
             else Say("mil_failed");
         }, reorganize, reorganize
             ? TextOf("corps_reorganize_button", CorpsSystem.Name(corps), FormationSystem.DisplayName(FormationSystem.Def(FormationSystem.Fubo))) + "\n" + LM.Get("corps_reorganize_tip")
             : LM.Get("mil_reorganize_none"));
+        Put(7, LM.Get("mil_recall"), () =>
+        {
+            CorpsDirectOrders.Clear(corps);
+            _dispatch = false;
+            _redraw();
+        }, ordered != null, LM.Get(ordered != null ? "mil_recall_tip" : "mil_recall_none"));
+    }
+
+    // 调兵：给这支军下手令。本国或同一帝国里的城去驻守，交战敌国的城去攻打；别国的城不接
+    private void Dispatch(Kingdom kingdom, CorpsData corps, City city)
+    {
+        if (city?.data == null || city.isRekt() || city.kingdom == null) return;
+        if (!CorpsDirectOrders.Ours(kingdom, city.kingdom) && !kingdom.isInWarWith(city.kingdom))
+        {
+            Say("mil_dispatch_invalid");
+            return;
+        }
+        CorpsDirectOrders.Set(corps, city);
+        _dispatch = false;
+        WorldTip.showNow(TextOf(kingdom.isInWarWith(city.kingdom) ? "mil_dispatch_attack" : "mil_dispatch_guard", CorpsSystem.Name(corps), city.GetCityName()), false, "top", 3f);
+        _redraw();
     }
 
     private static void Say(string key) => WorldTip.showNow(LM.Get(key), false, "top", 3f);
