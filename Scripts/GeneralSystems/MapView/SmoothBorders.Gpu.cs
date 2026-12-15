@@ -15,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 城表：城 → 归属编号(_cityShade)与兼属斜纹几道；斜纹表：每城至多 8 道斜纹的颜色；
 //   · 颜色表：归属编号 → 内色、外框色(_palIn、_palOut)；归属信息表：所属帝国(金边)、交战表里的位置、悬停提亮；
 //   · 交战表：本月真打起来的各方(FrontSystem.HasFront)两两交不交战(战线朱红)，
-// 着色器(.mapshader/Assets/Shaders/EmpireMapPalette.shader)每帧按编号查表上色，规则同 ColorZone、Lifted：四邻归属不同的画边框
+// 着色器(源码 Tools/MapShader/EmpireMapPalette.shader，打好的包 Assets/Shaders/empiremap.win64，随仓库和发布包走)每帧按编号查表上色，规则同 ColorZone、Lifted：四邻归属不同的画边框
 // (水面不算)，边框上挨着交战一方的画朱红、挨着帝国外面的描金，其余外框色；里面内色，兼属的按每两格换一道斜纹，悬停、选中的提亮。
 // 第 1 期：整座城换了归属(没被占)只改城表一格，不再逐格重算、重涂(见 ScanCity)；开着时 CPU 不再涂颜色、画布整图不传，关掉时整张重画一遍。
 // 还没有：换主翻牌(直接换)、文化宗教这类不按城的图层(照旧 CPU 画)。斜纹按这一格所属的城(CPU 按地块所属的城，城与城交界的几格可能不同)。
@@ -37,7 +37,11 @@ public static partial class SmoothBorders
     private static bool[] _gpuChunkDirty = Array.Empty<bool>();
     private static readonly List<int> GpuChunks = new();
     private static bool _gpuCityDirty, _gpuOwnerDirty, _gpuInfoDirty, _gpuWarDirty, _gpuStripeDirty;
-    private static int _gpuOwnerCursor, _gpuStripeCursor, _gpuW, _gpuH, _gpuCols, _gpuDrawnFrame = -10;
+    private static int _gpuOwnerCursor, _gpuStripeCursor, _gpuW, _gpuH, _gpuCols;
+    private static float _gpuDrawnAt = -100f;
+    // 画布多久没经显卡画就撤掉显卡那一层(换到原版画法的图层)。以前按"两帧没画"判：倍速高时原版图层隔一两帧才更新一次，
+    // 显卡上色一开就反复撤掉、重开，每次整张画布连同各表重建一两百毫秒(12-15 日志：开了 F6 画布每帧 3→35 毫秒)
+    private const float GpuIdleSeconds = 1.5f;
     private static readonly Color32[] GpuStagingPixels = new Color32[UploadChunk * UploadChunk];
     // 城表、斜纹表：本帧算过的城不再算(斜纹要查兼属)
     private static int[] _gpuCityFrame = Array.Empty<int>();
@@ -62,7 +66,7 @@ public static partial class SmoothBorders
 
     internal static bool GpuActive => _gpuShown;
 
-    // 每帧(FrameTick)：F6 开关；显卡那一层跟着原版色块层显示、隐藏、淡入淡出；画布两帧没画(换到原版画法的图层)就撤掉
+    // 每帧(FrameTick)：F6 开关；显卡那一层跟着原版色块层显示、隐藏、淡入淡出；画布一阵子没经显卡画(换到原版画法的图层)就撤掉
     private static void GpuFrame()
     {
         try
@@ -79,7 +83,7 @@ public static partial class SmoothBorders
         if (!_gpuShown) return;
         ZoneCalculator calc = World.world?.zone_calculator;
         SpriteRenderer source = calc?.sprRnd;
-        if (_gpuObject == null || source == null || Time.frameCount - _gpuDrawnFrame > 2)
+        if (_gpuObject == null || source == null || Time.unscaledTime - _gpuDrawnAt > GpuIdleSeconds)
         {
             GpuOff(calc);
             return;
@@ -99,6 +103,8 @@ public static partial class SmoothBorders
             : "显卡上色：关";
         if (_gpuWanted && _gpuShader == null) _gpuWanted = false;
         LogService.LogInfo("[EmpireCraft][显卡上色] " + text);
+        // 性能日志里也记一笔：按 F6 前后对照画布各步耗时
+        EmpireCraft.Scripts.Diagnostics.PerformanceTraceFile.Record("[EmpireCraft][显卡上色] " + text);
         try { WorldTip.showNow(text, false, "top", 3f); }
         catch (Exception) { }
     }
@@ -114,7 +120,9 @@ public static partial class SmoothBorders
                 LogService.LogInfo("[EmpireCraft][显卡上色] 这个平台还没有着色器包(只打了 Windows 的)");
                 return null;
             }
-            string path = Path.Combine(ModClass._declare.FolderPath, ".mapshader", "build", "empiremap.win64");
+            // 打好的包放在 Assets/Shaders(进仓库、进发布包)；本机打包工程 .mapshader 的输出留作后备
+            string path = Path.Combine(ModClass._declare.FolderPath, "Assets", "Shaders", "empiremap.win64");
+            if (!File.Exists(path)) path = Path.Combine(ModClass._declare.FolderPath, ".mapshader", "build", "empiremap.win64");
             if (!File.Exists(path))
             {
                 LogService.LogWarning($"[EmpireCraft][显卡上色] 找不到着色器包 {path}");
@@ -162,7 +170,7 @@ public static partial class SmoothBorders
         try
         {
             using var timing = FrameProfiler.Measure("显卡上色·同步");
-            _gpuDrawnFrame = Time.frameCount;
+            _gpuDrawnAt = Time.unscaledTime;
             if (!_gpuShown || _gpuObject == null || _gpuW != MapBox.width || _gpuH != MapBox.height) GpuStart(calc);
             else GpuSync();
             GpuUpload();

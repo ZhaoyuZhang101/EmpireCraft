@@ -80,6 +80,7 @@
 - `Regimes/Configs/**`、`Data/PerformanceData.json`、`GeneralSystems/EmpireLaw/*.json`：游戏和编辑器按路径读取。
 - `RegimeEditor` 会读一部分 `.cs` 里的枚举和默认值。路径变了也能按文件名在 `Scripts` 里找到，但改文件名会断。
 - `.server/EmpireCraft.Server.csproj` 点名编入了几个界面文件。
+- `Assets/Shaders/empiremap.win64`：显卡上色的着色器包，`SmoothBorders.Gpu` 按路径读。源码和打包办法在 `Tools/MapShader`。
 
 ## 这次搬动的对照
 

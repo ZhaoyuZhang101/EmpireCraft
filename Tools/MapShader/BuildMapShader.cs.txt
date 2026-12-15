@@ -1,0 +1,33 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// 把显卡上色的着色器打成资源包(见 Assets/Shaders/EmpireMapPalette.shader)。
+// 命令行：Unity.exe -batchmode -quit -projectPath <本目录> -executeMethod BuildMapShader.Build -logFile <日志>
+// 输出到本目录下 build/，模组按平台读(见 Scripts/GeneralSystems/SmoothBorders.Gpu.cs)。
+// 必须用同 WorldBox 一模一样的 Unity 2022.3.60f1 打(C:/Content/Unity/2022.3.60f1)：2022.3.10f1 打的包游戏里报
+// "not compatible with this newer version of the Unity runtime"，读不出来
+public static class BuildMapShader
+{
+    public static void Build()
+    {
+        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "build"));
+        Directory.CreateDirectory(output);
+        var bundle = new AssetBundleBuild
+        {
+            assetBundleName = "empiremap.win64",
+            assetNames = new[] { "Assets/Shaders/EmpireMapPalette.shader" }
+        };
+        AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(output, new[] { bundle },
+            // 强制重打：换了 Unity 版本时增量打包会以为没变、留着旧版本打的包
+            BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.StrictMode | BuildAssetBundleOptions.ForceRebuildAssetBundle,
+            BuildTarget.StandaloneWindows64);
+        if (manifest == null)
+        {
+            Debug.LogError("[MapShader] 打包失败");
+            EditorApplication.Exit(1);
+            return;
+        }
+        Debug.Log("[MapShader] 打包完成：" + output);
+    }
+}

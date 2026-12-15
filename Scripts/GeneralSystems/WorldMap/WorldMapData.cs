@@ -441,6 +441,13 @@ public sealed class WorldMapColony
     public string Name => WorldMapData.PickParts(name);
 }
 
+// 县级治所：经纬度、当年县名(简繁)
+public sealed class WorldMapCounty
+{
+    public float lon, lat;
+    public string zh = "", tw = "";
+}
+
 public sealed class WorldMapEra
 {
     // 自定剧本(剧本编辑器，见 Docs/plan-scenario-editor.md、WorldMapData.LoadCustom)：作者；另带的整套城表(架空地图，
@@ -661,6 +668,17 @@ public static class WorldMapData
     // 州府治所城名(WorldMaps/seat_names.json，由 Tools/WorldMap/seat_names_source.py 生成)：时代 id → "经度,纬度"(两位小数) → [简体, 繁体]。
     // 只收州、府、军、监、郡这一级；属县、边缘县没有名字，不建城(见 WorldMapScenario.AddSeatCities)
     private static readonly Dictionary<string, Dictionary<string, string[]>> _seatNames = new();
+
+    // 县级治所(WorldMaps/county_seats.json，由 Tools/WorldMap/county_seats_source.py 生成)：预设时代 id → 本时代的大县。
+    // 大图开局在州府城之外另建城(见 WorldMapScenario.AddCountyCities)；自定剧本照它复制的预设取(BaseOf)
+    private static readonly Dictionary<string, List<WorldMapCounty>> _counties = new();
+    private static readonly List<WorldMapCounty> NoCounties = new();
+
+    public static List<WorldMapCounty> Counties(WorldMapEra era)
+    {
+        string id = BaseOf(era);
+        return id != null && _counties.TryGetValue(id, out List<WorldMapCounty> list) ? list : NoCounties;
+    }
 
     public static bool SeatName(string era, float lon, float lat, out string zh, out string tw)
     {
@@ -970,6 +988,13 @@ public static class WorldMapData
                 foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(seatNamesPath)))
                     if (pair.Value is Newtonsoft.Json.Linq.JObject table)
                         _seatNames[pair.Key] = table.ToObject<Dictionary<string, string[]>>();
+            _counties.Clear();
+            string countyPath = Path.Combine(Folder, "county_seats.json");
+            if (File.Exists(countyPath))
+                foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(countyPath)))
+                    if (pair.Value is Newtonsoft.Json.Linq.JArray rows)
+                        _counties[pair.Key] = rows.OfType<Newtonsoft.Json.Linq.JArray>().Where(row => row.Count >= 4)
+                            .Select(row => new WorldMapCounty { lon = (float)row[0], lat = (float)row[1], zh = (string)row[2], tw = (string)row[3] }).ToList();
             var eras = new List<WorldMapEra>();
             string eraFolder = Path.Combine(Folder, "eras");
             if (Directory.Exists(eraFolder))

@@ -63,6 +63,8 @@ public static class WorldMapScenario
         // 州府治所建的城(见 AddSeatCities)：属本国哪个行政区(-1 都城直辖)；剧本城为 NotSeat，照 era 文件的城单
         public int seatDivision = NotSeat;
         public bool IsSeat => seatDivision != NotSeat;
+        // 县级治所建的城(见 AddCountyCities)：只在原位或贴邻一块地落脚，落不下就不建
+        public bool county;
     }
 
     private const int NotSeat = int.MinValue;
@@ -256,7 +258,8 @@ public static class WorldMapScenario
         _polities.RemoveAll(polity => polity.capital == null);
         MarkTitledRegions(era);
         int seats = AddSeatCities(era, frame, size, sizeIndex);
-        LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}：{_cities.Count} 城(州府治所 {seats})，{_polities.Count} 国");
+        int counties = AddCountyCities(era, frame, size, sizeIndex);
+        LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}：{_cities.Count} 城(州府治所 {seats}，县 {counties})，{_polities.Count} 国");
     }
 
     // 州府治所建城(用户 2026-12-11 "之前不是让你用详尽的历史地图和数据去一比一的刻画城市吗"，转群友"洛阳干到长江边上了""郑州干到晋阳去了"
@@ -330,6 +333,59 @@ public static class WorldMapScenario
             }
             Add(polity.data.seats, -1);
             for (int d = 0; d < (polity.data.divisions?.Count ?? 0); d++) Add(polity.data.divisions[d].seats, d);
+        }
+        return added;
+    }
+
+    // 县级治所建城(用户 2026-12-15 转群友"大幅的不应该更细节呢"：大图史实城和中图一样多，多出的只是补空小国；问答定"华夏各朝都补，只摆望县紧县")：
+    // WorldMaps/county_seats.json 里本时代的大县(见 Tools/WorldMap/county_seats_source.py)，只在大图建。离已有的城 CountyMergeDegrees 以内的不建，
+    // 和别的城同一块地、或原位连同贴邻一块都占了的也不建(不往外挤，挤开了就不在史实位置)。归最近那座剧本城或州府城的国家、行政区，文化、地区随它
+    private const int CountySizeIndex = 2;
+    private const float CountyMergeDegrees = 0.15f, CountyReachDegrees = 1.5f;
+    private static readonly HashSet<Vector2Int> _cityZones = new();
+
+    private static int AddCountyCities(WorldMapEra era, WorldMapFrame frame, Vector2Int size, int sizeIndex)
+    {
+        _cityZones.Clear();
+        if (sizeIndex < CountySizeIndex) return 0;
+        List<WorldMapCounty> counties = WorldMapData.Counties(era);
+        if (counties.Count == 0) return 0;
+        int width = size.x * 64, height = size.y * 64, added = 0;
+        foreach (PlannedCity city in _cities) _cityZones.Add(new Vector2Int(city.tile.x / 8, city.tile.y / 8));
+        float merge = CountyMergeDegrees * CountyMergeDegrees, reach = CountyReachDegrees * CountyReachDegrees;
+        List<PlannedCity> parents = _cities.Where(city => !city.random && city.owner?.data != null).ToList();
+        foreach (WorldMapCounty county in counties)
+        {
+            Vector2Int tile = EarthTerrain.TileOf(frame, size, county.lon, county.lat);
+            if (tile.x < 4 || tile.y < 4 || tile.x >= width - 4 || tile.y >= height - 4) continue;
+            var zone = new Vector2Int(tile.x / 8, tile.y / 8);
+            if (_cityZones.Contains(zone)) continue;
+            if (_cities.Any(city => Distance(city.data.lon, city.data.lat, county.lon, county.lat) < merge)) continue;
+            PlannedCity near = null;
+            float best = reach;
+            foreach (PlannedCity city in parents)
+            {
+                float d = Distance(city.data.lon, city.data.lat, county.lon, county.lat);
+                if (d >= best) continue;
+                best = d;
+                near = city;
+            }
+            if (near == null) continue;
+            PlannedPolity polity = near.owner;
+            WorldMapRegion local = UsesTitleAreas ? WorldMapData.Region(WorldMapTitleAreas.At(county.lon, county.lat) ?? "") : null;
+            if (local != null && _eraTitled.Contains(local.id)) local = null;
+            WorldMapRegion region = local ?? near.region;
+            string id = $"county:{county.lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)},{county.lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)}";
+            var data = new WorldMapCity { id = id, zh = county.zh, tw = county.tw, en = county.zh, lon = county.lon, lat = county.lat, region = region.id, rank = SeatRank };
+            var planned = new PlannedCity
+            {
+                data = data, region = region, rank = SeatRank, name = WorldMapData.Pick(county.zh, county.tw, county.zh), tile = tile,
+                culture = near.culture, species = near.species, owner = polity, seatDivision = DivisionOf(polity, near), county = true
+            };
+            _cities.Add(planned);
+            polity.cities.Add(planned);
+            _cityZones.Add(zone);
+            added++;
         }
         return added;
     }
@@ -424,7 +480,7 @@ public static class WorldMapScenario
             WorldMapPerson ruler = polity.data?.ruler;
             foreach (PlannedCity planned in polity.cities)
             {
-                TileZone zone = FindZone(planned.tile, planned.random && !polity.tribe, !planned.random, planned.IsSeat);
+                TileZone zone = planned.county ? CountyZone(planned.tile) : FindZone(planned.tile, planned.random && !polity.tribe, !planned.random, planned.IsSeat);
                 if (zone == null) continue;
                 _usedZones.Add(zone);
                 MakeOasis(zone);
@@ -1359,6 +1415,35 @@ public static class WorldMapScenario
             if (best != null) return best;
         }
         return null;
+    }
+
+    // 县城落脚：原位那块地，不行就贴邻一圈里陆地最多的一块；别的城计划落的地块(_cityZones 里不是自己的)、已用的都不占
+    private static TileZone CountyZone(Vector2Int tile)
+    {
+        int zx = tile.x / 8, zy = tile.y / 8;
+        TileZone best = null;
+        int bestScore = int.MinValue;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            TileZone zone = ZoneAt(zx + dx, zy + dy);
+            if (zone == null || zone.city != null || _usedZones.Contains(zone)) continue;
+            bool home = dx == 0 && dy == 0;
+            if (!home && (_cityZones.Contains(new Vector2Int(zx + dx, zy + dy)) || _reservedZones.Contains(new Vector2Int(zx + dx, zy + dy)))) continue;
+            int land = 0, flat = 0;
+            foreach (WorldTile t in zone.tiles)
+            {
+                if (!Buildable(t)) continue;
+                land++;
+                if (Flat(t)) flat++;
+            }
+            if (land < ScriptedMinLand) continue;
+            int score = flat + land - (home ? 0 : ScriptedStepCost);
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = zone;
+        }
+        return best;
     }
 
     // 平地：能建、不是丘陵雪丘碎石

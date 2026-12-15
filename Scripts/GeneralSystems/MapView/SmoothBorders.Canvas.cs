@@ -642,8 +642,8 @@ public static partial class SmoothBorders
         // 不涂颜色、不翻牌(关掉时整张重画)
         if (GpuActive)
         {
-            foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
-            foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
+            using (FrameProfiler.Measure("画布·轮廓")) foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
+            using (FrameProfiler.Measure("画布·归属")) foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
             foreach (int id in OwnerZones) GpuMark(id);
             if (WildernessShape.Active)
                 foreach (int id in PaintZones)
@@ -661,10 +661,11 @@ public static partial class SmoothBorders
                 Color32[] face = CanvasFace(zone);
                 if (face != null) OldFaces[id] = face;
             }
-        foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
-        foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
+        // 分开计时(显卡上色只省得掉涂色、翻牌、上传，轮廓与归属照样在 CPU 上算；12-15 定要不要默认开显卡上色)
+        using (FrameProfiler.Measure("画布·轮廓")) foreach (int id in ShapeZones) BuildCityShape(id % _zonesX, id / _zonesX);
+        using (FrameProfiler.Measure("画布·归属")) foreach (int id in OwnerZones) OwnZone(id % _zonesX, id / _zonesX);
         BeginCanvasColors();
-        foreach (int id in PaintZones) ColorZone(calc.pixels, id % _zonesX, id / _zonesX);
+        using (FrameProfiler.Measure("画布·涂色")) foreach (int id in PaintZones) ColorZone(calc.pixels, id % _zonesX, id / _zonesX);
         // 正在翻的块又画了一遍：新样子换成眼下的，牌照旧翻
         foreach (int id in PaintZones)
         {
@@ -675,7 +676,7 @@ public static partial class SmoothBorders
             running.phase = -1;
             WriteFlip(calc.pixels, zone, running, Time.unscaledTime);
         }
-        if (flips) PlanCanvasFlips(calc);
+        if (flips) using (FrameProfiler.Measure("画布·翻牌")) PlanCanvasFlips(calc);
         calc.setDirty();
         // 无人区图层看画布上各格归了谁：重画过的块里有无人区格的跟着重画(挨着的块有变时它们也在 PaintZones 里)
         if (WildernessShape.Active)
