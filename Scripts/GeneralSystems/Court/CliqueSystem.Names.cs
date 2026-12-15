@@ -68,6 +68,19 @@ public static partial class CliqueSystem
                 default(PersonView));
     }
 
+    // 新立的派按本朝当下的叫法起名(没配、或那个名字已被占用的为空，照旧按学说称号)
+    private static string EraName(Empire empire, Regime regime, PartyIdeology ideology)
+    {
+        string culture = CultureOf(empire);
+        Dictionary<string, List<string>> byEra = CliqueRules.EraLabels(SetOf(empire), ideology);
+        if (byEra == null || byEra.Count == 0) return null;
+        int tier = string.IsNullOrEmpty(culture) ? 0 : TechnologySystem.GetEraTier(culture);
+        List<string> labels = EraList(byEra, tier);
+        if (labels == null || labels.Count == 0) return null;
+        string name = LM.Get("clique_era_" + labels[DynastyPick(empire, tier, labels.Count)]);
+        return string.IsNullOrEmpty(name) || regime.GetPlayerFactions().Any(other => other?.Name == name) ? null : name;
+    }
+
     // 不到最低一档的按最低一档，中间缺的按低一档
     private static List<string> EraList(Dictionary<string, List<string>> byEra, int tier)
     {

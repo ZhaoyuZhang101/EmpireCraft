@@ -48,7 +48,7 @@ public static partial class CliqueSystem
 {
     public const string EunuchTrait = "eunuch";
     private const float FoundShare = 0.15f, SwitchChance = 0.35f, MergeRatio = 8f, MergeChance = 0.3f, MergeDistance = 70f,
-        SplitRatio = 30f, SplitChance = 0.25f, EunuchRiseChance = 0.2f, EunuchPurgeChance = 0.3f;
+        SplitRatio = 30f, SplitChance = 0.25f, EunuchRiseChance = 0.2f;
     private const int FoundMinMembers = 3, MinOfficials = 4, MinCliques = 2, FoundRecruits = 6,
         MaxSwitchesPerYear = 8, MaxEnrollPerYear = 400, MinYearsBeforeMerge = 3, FoundRatio = 10, SplitMinGroup = 3, SplitMinMembers = 6,
         EunuchFoundRatio = 8;
@@ -134,7 +134,7 @@ public static partial class CliqueSystem
     private static PartyIdeology HuaxiaSchool(Empire empire, PersonView person)
     {
         PartyIdeology own = FactionPeople.Ideology(person);
-        if (IdeologyFamilies.IsAncient(own) || ModernWording.Applies(empire)) return own;
+        if (ModernWording.Applies(empire) || IdeologyFamilies.IsAncient(own) && !IdeologyFamilies.IsIdentityStance(own)) return own;
         bool military = person.GetOffice()?.peerageType == PeerageType.Military || CorpsSystem.IsGeneral(person);
         PartyIdeology school = CliqueRules.CourtSchool(SetOf(empire), person.Id, person.HasTrait, military) ?? PartyIdeology.Confucianism;
         FactionPeople.SetIdeology(person, school);
@@ -413,7 +413,7 @@ public static partial class CliqueSystem
             Ideology = ideology,
             CliqueFoundedAt = World.world.getCurWorldTime()
         };
-        clique.Name = name ?? NameFor(regime, ideology, leader, CultureOf(empire));
+        clique.Name = name ?? EraName(empire, regime, ideology) ?? NameFor(regime, ideology, leader, CultureOf(empire));
         FactionClassSystem.EnsureProfile(clique);
         foreach (SocialClass socialClass in Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>())
             clique.ClassAffinities[socialClass] = PartySystem.GetAffinity(ideology, socialClass);
@@ -902,7 +902,15 @@ public static partial class CliqueSystem
 
     // 两派互为投靠关系(学说朋党与它投靠的阶级派系)
     public static bool Patronage(Empire empire, FixedFaction a, FixedFaction b) =>
-        a != null && b != null && (Patron(empire, a) == b || Patron(empire, b) == a);
+        a != null && b != null && (Patron(empire, a) == b || Patron(empire, b) == a || CrownAndEunuchs(a, b));
+
+    // 阉党与帝党同出一源(宦官本是天子家奴)，互相声援
+    private static bool CrownAndEunuchs(FixedFaction a, FixedFaction b) =>
+        a.IsClique && b.IsClique && (a.Ideology == PartyIdeology.Eunuchs && b.Ideology == PartyIdeology.ImperialPower ||
+                                     a.Ideology == PartyIdeology.ImperialPower && b.Ideology == PartyIdeology.Eunuchs);
+
+    // 阉党只收宦官、只由宦官领头(FixedFaction 挑首领时问这里)
+    public static bool EunuchOnly(FixedFaction faction) => faction != null && faction.IsClique && faction.Ideology == PartyIdeology.Eunuchs;
 
     // 手动改投(神力)：按 自动 → 各阶级派系 → 不投靠 → 自动 轮换
     public static void CyclePatron(Empire empire, FixedFaction school)
@@ -980,16 +988,18 @@ public static partial class CliqueSystem
         FixedFaction party = cliques.FirstOrDefault(clique => clique.Ideology == PartyIdeology.Eunuchs);
         if (party == null) return;
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(emperor);
+        // 宦官是皇权的延伸(用户 2026-12-15 "宦官很多时候就是皇权的象征""和皇帝对着干就怪怪的")：阉党得势了，
+        // 怨望年年减半，不和天子作对；以前明君亲政每年三成机会诛宦官，阉党首领又总被随手补上一个，几乎年年诛一回。
+        // 现在诛宦官只走外朝的"诛宦官"奏议(清流、世族、后党请诛，皇帝批红)
         if (party.HasLeader)
         {
-            // 明君亲政：诛宦官、散阉党
-            if (grade == RulerQualitySystem.Grade.Wise && emperor.Adult && !empire.data.is_been_controlled &&
-                Random.value < EunuchPurgeChance)
-                Purge(empire, regime, party, emperor);
+            CourtFactionState data = CourtSystem.FactionState(empire, party);
+            data.grievance *= 0.5f;
             return;
         }
-        if (grade is not (RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Dissolute) ||
-            Random.value >= EunuchRiseChance) return;
+        float rise = grade is RulerQualitySystem.Grade.Weak or RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Dissolute
+            ? EunuchRiseChance : grade == RulerQualitySystem.Grade.Tyrant ? EunuchRiseChance * 0.5f : 0f;
+        if (Random.value >= rise) return;
         City capital = empire.CoreKingdom.capital;
         PersonView eunuch = capital == null ? default : RecruitEunuch(capital, empire.CoreKingdom);
         if (!eunuch.Exists) return;

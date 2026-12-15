@@ -983,6 +983,9 @@ public class FixedFaction
 
     private bool IsEligibleLeader(Actor actor)
     {
+        // 阉党只由宦官领头(以前缺首领时随手拉一位在任官员顶上，明君见阉党"有人领头"就诛，几乎年年诛一回)
+        if (EmpireCraft.Scripts.GeneralSystems.CliqueSystem.EunuchOnly(this) && !EmpireCraft.Scripts.GeneralSystems.CliqueSystem.IsEunuch(actor))
+            return false;
         return actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                !actor.IsWarMachine() && actor != Empire?.Emperor &&
                !(KingdomRulers.Active && actor.IsEmperorPerson() && actor.kingdom == Empire?.CoreKingdom) &&
@@ -993,6 +996,8 @@ public class FixedFaction
     private bool IsEligibleLeader(PersonView person)
     {
         if (person.Body != null) return IsEligibleLeader(person.Body);
+        if (EmpireCraft.Scripts.GeneralSystems.CliqueSystem.EunuchOnly(this) && !EmpireCraft.Scripts.GeneralSystems.CliqueSystem.IsEunuch(person))
+            return false;
         return KinRoster.Virtual(person.Identity) && person.Adult && person.Id > 0 &&
                person.Id != (Empire == null ? -1L : Empire.EmperorPerson.Id) && FactionPeople.EmpireOf(person) == Empire;
     }
