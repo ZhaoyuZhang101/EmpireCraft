@@ -2821,8 +2821,10 @@ public static class CityPopulationSystem
 
     // 每座城至少保有这么多户背景人口：城里永远有人，可以随时补位城主、官员
     private const float MinimumHouseholds = 1f;
-    // 城主补位隔多久(世界时间秒)查一回，免得每帧都按人认一遍城主
-    private const double LeaderRetrySeconds = 1d;
+    // 城主补位隔多久(世界时间秒)查一回，免得每帧都按人认一遍城主。
+    // 以前一秒：二十倍速时世界一秒才两三帧，五百座城几乎每帧都按人认一遍(12-15 日志每帧 1.6 毫秒)；
+    // 现在一个月(五秒)，城主空缺至多一个月内补上；各城错开(见 EnsureLeader)
+    private const double LeaderRetrySeconds = 5d;
     // 选过一遍官还是没补上的(城里出不了人、起不出名……)：隔一个月再选。整套选官一次几百微秒，
     // 补不上的城以前每秒重选一遍(明清剧本几十座城，核心里城主补位九成多的开销是这样落空的)
     private const double LeaderFailedRetrySeconds = 5d;
@@ -2916,7 +2918,9 @@ public static class CityPopulationSystem
         // 每帧每城都调：纯净地图下"有没有城主"要按人认(官职表、扩展数据、人物表、族谱十来次查找，不像原版一个字段)，
         // 放在限频后面，一座城一秒查一次(空缺照样一秒内补上)
         if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return;
-        LeaderRetryAt[city] = now + LeaderRetrySeconds;
+        // 头一回按城号错开，各城不挤在同一帧
+        LeaderRetryAt[city] = now + (retry > 0d || LeaderRetryAt.ContainsKey(city) ? LeaderRetrySeconds
+            : LeaderRetrySeconds * ((city.data.id & 15) + 1) / 16d);
         if (data)
         {
             if (city.HasLeaderPerson()) return;

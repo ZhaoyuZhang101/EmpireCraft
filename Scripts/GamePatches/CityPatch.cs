@@ -1497,11 +1497,8 @@ public class CityPatch : GamePatch
 
         // 独立国按全国兵力；帝国成员按全帝国兵力，避免弱小诸侯在两支帝国军之间反复归附。
         Empire defendingEmpire = defenderKingdom.GetEmpire();
-        int kingdomWarriors = defendingEmpire != null && !defendingEmpire.IsArchived() && !defendingEmpire.isRekt()
-            ? GetEmpireLivingWarriorCount(defendingEmpire)
-            : GetKingdomLivingWarriorCount(defenderKingdom);
         // 无小人模式：太平时只留少数将领，还能按战时兵额动员的不算"兵败"
-        kingdomWarriors += CityPopulationSystem.MobilizableReserve(defenderKingdom);
+        int kingdomWarriors = SurrenderStrength(defenderKingdom, defendingEmpire);
         KingdomExtension.KingdomExtraData defenderData = defenderKingdom.GetOrCreate();
         if (kingdomWarriors > defenderData.peak_warriors) defenderData.peak_warriors = kingdomWarriors;
 
@@ -1575,6 +1572,23 @@ public class CityPatch : GamePatch
     /// </summary>
     // 全帝国兵力：同一帧内各城共用(随王国兵力缓存一起按帧清空)
     private static readonly Dictionary<long, int> _empireLivingWarriorCounts = new();
+
+    // 守方兵力(活着的兵连同还能动员的余量)：同一国一个世界秒内各城共用。以前按帧缓存，交战各国的城错开着查，
+    // 几乎每帧都把全国各城的兵额重算一遍(12-15 日志入城归降每帧 1.6 毫秒)；真要归降前另按当场的核对(见调用处)
+    private const double SurrenderStrengthSeconds = 1d;
+    private static readonly Dictionary<Kingdom, (double at, int strength)> _surrenderStrength = new();
+
+    private static int SurrenderStrength(Kingdom kingdom, Empire empire)
+    {
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        if (_surrenderStrength.TryGetValue(kingdom, out var cached) && now >= cached.at && now - cached.at < SurrenderStrengthSeconds)
+            return cached.strength;
+        int strength = (empire != null && !empire.IsArchived() && !empire.isRekt()
+            ? GetEmpireLivingWarriorCount(empire) : GetKingdomLivingWarriorCount(kingdom)) + CityPopulationSystem.MobilizableReserve(kingdom);
+        if (_surrenderStrength.Count > 1024) _surrenderStrength.Clear();
+        _surrenderStrength[kingdom] = (now, strength);
+        return strength;
+    }
 
     private static int GetEmpireLivingWarriorCount(Empire empire)
     {
