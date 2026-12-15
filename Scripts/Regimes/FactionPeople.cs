@@ -414,18 +414,11 @@ public static class FactionPeople
         return IdeologyPopulationSystem.GetDominant(city);
     }
 
-    // 爵位、封地(野心"封侯")：有实体的照实体；没有实体的看扩展数据的封地与族谱记的爵位
-    public static bool Ennobled(PersonView person)
-    {
-        if (person.Body != null)
-            return (person.Body.GetOwnedTitle()?.Count ?? 0) > 0 ||
-                   !string.IsNullOrWhiteSpace(person.Body.GetPersonalIdentity()?.PeeragesLevel);
-        // 没有实体的人名下的头衔按人认(纯数据君主，见 TitleHolders)
-        return (Extras(person)?.owned_title?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(person.Identity?.PeeragesLevel) ||
-               EmpireCraft.Scripts.GeneralSystems.TitleHolders.HasAny(person);
-    }
+    // 一国之君(诸侯)；省、道的长官是朝廷派的流官，不算
+    public static bool IsLord(PersonView person) =>
+        EmpireCraft.Scripts.GeneralSystems.KingdomRulers.RealmOf(person) is { } realm && !realm.IsOfficialSeat();
 
-    // 真有爵位、封地(志向"封侯"算不算达成)：流官代管的法理不算，族谱快照记着"无爵"的也不算
+    // 真有爵位、封地(志向"封侯"算不算达成、归不归诸侯派)：流官代管的法理不算，族谱快照记着"无爵"的也不算
     public static bool HoldsPeerage(PersonView person) =>
         person.GetPeeragesLevel() != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_6 ||
         EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.LevelOf(person.Identity) != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_6 ||

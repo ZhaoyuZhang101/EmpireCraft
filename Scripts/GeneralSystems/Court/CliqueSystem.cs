@@ -82,7 +82,7 @@ public static partial class CliqueSystem
         stance != null && CultureDoctrines.Has(SetOf(empire), stance.Value) ? stance : null;
 
     // 身份立场：寒门阁臣、宦官 → 天子派(皇权；阉党分出时宦官归阉党)；宗室 → 宗室派；
-    // 贵族(受封诸侯、世袭王族)、世家 → 诸侯派(门阀)；后党(外戚宗族)另有专门的归入规则(见 Consorts)。其余官员按自己信的学说归属
+    // 贵族(受封诸侯、世袭王族)、世家 → 诸侯派(门阀)，流官出任的省、道长官不算；后党(外戚宗族)另有专门的归入规则(见 Consorts)。其余官员按自己信的学说归属
     public static PartyIdeology? IdentityStance(Empire empire, Actor actor) => Allowed(empire, RawIdentityStance(empire, actor));
 
     private static PartyIdeology? RawIdentityStance(Empire empire, Actor actor)
@@ -92,7 +92,7 @@ public static partial class CliqueSystem
             ? PartyIdeology.Eunuchs : PartyIdeology.ImperialPower;
         if (empire.EmpireSpecificClan != null && SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan))
             return PartyIdeology.RoyalKin;
-        if (actor.IsRulerPerson() || GentrySystem.IsGentry(actor) || EmpireCraft.Scripts.AI.ActorAI.EmpireCaftActorJudgeClass.IsNoble(actor))
+        if (FactionPeople.IsLord(PersonView.Of(actor)) || GentrySystem.IsGentry(actor) || EmpireCraft.Scripts.AI.ActorAI.EmpireCaftActorJudgeClass.IsNoble(actor))
             return PartyIdeology.GreatClans;
         if (empire.GetCabinetMembers().Contains(actor)) return PartyIdeology.ImperialPower;
         if (IsMilitary(actor)) return PartyIdeology.MilitaryMerit;
@@ -111,7 +111,7 @@ public static partial class CliqueSystem
         SpecificClan clan = FactionPeople.ClanOf(person);
         if (empire.EmpireSpecificClan != null && SpecificClanManager.SameLineage(clan, empire.EmpireSpecificClan))
             return PartyIdeology.RoyalKin;
-        if (GentrySystem.OfHouse(clan) || FactionPeople.Ennobled(person)) return PartyIdeology.GreatClans;
+        if (FactionPeople.IsLord(person) || GentrySystem.OfHouse(clan) || FactionPeople.HoldsPeerage(person)) return PartyIdeology.GreatClans;
         if (empire.data?.CabinetMembers?.Contains(person.Id) == true) return PartyIdeology.ImperialPower;
         if (IsMilitary(person)) return PartyIdeology.MilitaryMerit;
         return null;
