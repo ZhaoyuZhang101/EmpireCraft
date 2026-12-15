@@ -76,24 +76,64 @@ public static class ReligionConversionSystem
     private static int Cities(Kingdom realm) => Members(realm).Sum(member => member.cities.Count);
 
     // 每年一次(挂在 ReligiousTension 的年度扫描上)
+    // 一口气做完(分帧推进见 StepYearly)
     public static void YearlyPass()
     {
-        if (World.world?.kingdoms == null || ModClass.IS_CLEAR) return;
-        List<Kingdom> realms = World.world.kingdoms.list.Where(kingdom => Alive(kingdom) && Realm(kingdom) == kingdom &&
-            !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)).ToList();
-        foreach (Kingdom realm in realms)
+        AbortYearly();
+        while (StepYearly()) { }
+    }
+
+    // 分帧推进(挂在 ReligiousTension 的年度分帧上)：以前一段把各政权的皈依一起算完(每国都要和全世界各政权比一遍)，
+    // 核心里一次十几毫秒、游戏里四五十毫秒，正落在一帧里(12-15 尖峰帧)。现在一段 RealmsPerStep 个政权，政权名单开轮时定，
+    // 途中亡了的跳过；最后一段做无小人之外的逐城改宗
+    private const int RealmsPerStep = 6;
+    private static readonly List<Kingdom> YearRealms = new();
+    private static int _yearCursor = -1;
+
+    public static void AbortYearly()
+    {
+        YearRealms.Clear();
+        _yearCursor = -1;
+    }
+
+    // 做一段，还有剩下的返回 true
+    public static bool StepYearly()
+    {
+        if (World.world?.kingdoms == null || ModClass.IS_CLEAR)
         {
-            try
-            {
-                if (!TryAdoptSubjectsFaith(realm) && !TryReturnToNative(realm)) TryConvert(realm, realms);
-                FollowRealm(realm);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][宗教] {realm.data?.name} 皈依结算失败: {exception.Message}");
-            }
+            AbortYearly();
+            return false;
         }
+        if (_yearCursor < 0)
+        {
+            YearRealms.Clear();
+            YearRealms.AddRange(World.world.kingdoms.list.Where(kingdom => Alive(kingdom) && Realm(kingdom) == kingdom &&
+                !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)));
+            _yearCursor = 0;
+        }
+        List<Kingdom> realms = YearRealms.Where(Alive).ToList();
+        if (_yearCursor < YearRealms.Count)
+        {
+            int end = Math.Min(YearRealms.Count, _yearCursor + RealmsPerStep);
+            for (; _yearCursor < end; _yearCursor++)
+            {
+                Kingdom realm = YearRealms[_yearCursor];
+                if (!Alive(realm)) continue;
+                try
+                {
+                    if (!TryAdoptSubjectsFaith(realm) && !TryReturnToNative(realm)) TryConvert(realm, realms);
+                    FollowRealm(realm);
+                }
+                catch (Exception exception)
+                {
+                    LogService.LogWarning($"[EmpireCraft][宗教] {realm.data?.name} 皈依结算失败: {exception.Message}");
+                }
+            }
+            return true;
+        }
+        AbortYearly();
         if (!BackgroundReligionSystem.Active) ManualCityConversion(realms);
+        return false;
     }
 
     private static void TryConvert(Kingdom realm, List<Kingdom> realms)

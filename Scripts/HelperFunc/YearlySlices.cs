@@ -70,6 +70,9 @@ public sealed class YearlySlices
             return;
         }
         bool more;
+#if !EC_SERVER
+        long started = Stopwatch.GetTimestamp();
+#endif
         try
         {
             more = _step();
@@ -79,8 +82,16 @@ public sealed class YearlySlices
             LogService.LogWarning($"[EmpireCraft] {_label} 分帧结算失败: {exception}");
             more = false;
         }
+#if !EC_SERVER
+        // 一段就超过 SlowStepMs：分帧切得太粗，这一帧必卡。开着性能诊断时记下是哪项(12-15 宗教两项、游牧劫掠一段四五十毫秒)
+        double took = Elapsed(started);
+        if (took >= SlowStepMs && FrameProfiler.Enabled)
+            EmpireCraft.Scripts.Diagnostics.PerformanceTraceFile.Record($"[EmpireCraft][年度分帧] {_label} 一段 {took:0.0} ms(超过 {SlowStepMs:0} ms，分段太粗)");
+#endif
         if (!more) Cancel();
     }
+
+    private const double SlowStepMs = 15d;
 
     private double Budget()
     {
