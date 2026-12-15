@@ -604,6 +604,7 @@ public class NoCommonersPatch : GamePatch
         CultureBackground.Clear();
         CultureMetaBackground.Clear();
         _worldBackground = 0L;
+        Witnesses.Clear();
         LegionStatisticsReadCache.Reset();
     }
 
@@ -708,6 +709,12 @@ public class NoCommonersPatch : GamePatch
     {
         if (!__result || !CityPopulationSystem.AbstractPopulationEnabled ||
             __instance is not (Culture or Religion or Language or Subspecies)) return;
+        // 上回作证的城还住着它的人：一定删不得，不用汇总全图
+        if (Witnesses.TryGetValue(__instance, out City witness) && Vouches(witness, __instance))
+        {
+            __result = false;
+            return;
+        }
         if (__instance is Culture culture)
         {
             RebuildCultureIndex();
@@ -719,6 +726,54 @@ public class NoCommonersPatch : GamePatch
             RebuildIndex();
             if (MetaBackground.TryGetValue(__instance, out int background) && background > 0) __result = false;
         }
+        if (__result) Witnesses.Remove(__instance);
+        else FindWitness(__instance);
+    }
+
+    // 各文化、宗教、语言、亚种的"证人"：一座有背景人口属于它的城。原版每遍模拟都问一回它们该不该删，纯净地图下没有实体，
+    // 答案全靠上面两份全图索引，等于每帧把几百座城的人口从头汇总一遍(12-16 日志每帧三四毫秒)。
+    // 证人在就够说明还有人，搬走、改宗了才重新汇总，所以删不删与逐帧汇总一致
+    private static readonly global::System.Collections.Generic.Dictionary<object, City> Witnesses = new();
+
+    // 这座城有没有背景人口属于它：口径同 RebuildIndex、RebuildCultureIndex(文化只认人口组，只靠军团撑着的照旧走汇总)
+    private static bool Vouches(City city, object meta)
+    {
+        if (city?.data == null || city.isRekt() || World.world.cities.get(city.data.id) != city) return false;
+        if (meta is Culture culture)
+        {
+            string key = CulturePatch.GetInjectedCultureName(culture);
+            var groups = CityPopulationSystem.Get(city)?.groups;
+            if (groups == null) return false;
+            foreach (PopGroup group in groups)
+                if (group != null && group.Background > 0f && (string.IsNullOrEmpty(group.culture)
+                        ? ReferenceEquals(city.culture, culture) && Mathf.RoundToInt(group.Background) > 0
+                        : group.culture == key)) return true;
+            return false;
+        }
+        if (meta is Subspecies)
+        {
+            try
+            {
+                if (!ReferenceEquals(city.getMainSubspecies(), meta)) return false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        else if (!ReferenceEquals(city.religion, meta) && !ReferenceEquals(city.language, meta)) return false;
+        return CityPopulationSystem.BackgroundCount(city) > 0;
+    }
+
+    private static void FindWitness(object meta)
+    {
+        foreach (City city in World.world.cities)
+            if (Vouches(city, meta))
+            {
+                Witnesses[meta] = city;
+                return;
+            }
+        Witnesses.Remove(meta);
     }
 
     public static void AfterCivWorldPopulation(ref int __result)

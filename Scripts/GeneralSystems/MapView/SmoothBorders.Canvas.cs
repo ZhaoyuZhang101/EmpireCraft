@@ -122,6 +122,7 @@ public static partial class SmoothBorders
         _geometryReady = false;
         _canvasWorld = null;
         CanvasDirty.Clear();
+        MovedZones.Clear();
         CanvasReshape.Clear();
         CanvasNoFlip.Clear();
         ForgetDeferred();
@@ -327,6 +328,7 @@ public static partial class SmoothBorders
             RepairCityShapes();
         }
         CanvasDirty.Clear();
+        MovedZones.Clear();
         CanvasReshape.Clear();
         // 整张画过：镜头外记着没画的块也画了
         ForgetDeferred();
@@ -423,14 +425,17 @@ public static partial class SmoothBorders
     // 找变动：各块的城(每帧全图比一遍，只比引用)、各城的归属与样子(几帧轮一遍)、悬停的省、逐格推进的块
     private static void CanvasScan(ZoneCalculator calc, MetaTypeAsset layer, int option)
     {
+        // 换了城的块由加地块、减地块、毁城三处当场记下(见 ZoneMoved)，这一帧就看到；
+        // 全图分几帧轮一遍兜底(城没走毁城就死了的、别的模组直接改归属的)。以前每帧三万块全比一遍，大图每帧两毫秒多
         List<TileZone> zones = calc.zones;
-        foreach (TileZone zone in zones)
+        foreach (int id in MovedZones)
+            if (id >= 0 && id < _zoneCity.Length) CompareZone(calc.getZone(id % _zonesX, id / _zonesX));
+        MovedZones.Clear();
+        int swept = Mathf.CeilToInt(zones.Count / (float)ZoneCityParts);
+        for (int i = 0; i < swept; i++)
         {
-            int id = zone.id;
-            City city = zone.city;
-            int known = _zoneCity[id];
-            if (known == 0 ? city == null || !city.isAlive() : ReferenceEquals(CityTable[known], city) && city.isAlive()) continue;
-            CanvasDirty.Add(id);
+            if (_zoneCityCursor >= zones.Count) _zoneCityCursor = 0;
+            CompareZone(zones[_zoneCityCursor++]);
         }
         // 悬停的省(帝国图层)：新旧两省的城当场重画，跟手
         Kingdom hover = HoveredProvince(layer, option);
@@ -504,6 +509,26 @@ public static partial class SmoothBorders
     }
 
     private static readonly List<int> PushIds = new();
+
+    // 上回巡检之后换过城的块
+    private static readonly HashSet<int> MovedZones = new();
+    private const int ZoneCityParts = 8;
+    private static int _zoneCityCursor;
+
+    // 地块换了城(见 CityExpansionPatch)：画布没建好时不用记，建的时候整张重取
+    public static void ZoneMoved(TileZone zone)
+    {
+        if (_canvasReady && zone != null) MovedZones.Add(zone.id);
+    }
+
+    private static void CompareZone(TileZone zone)
+    {
+        if (zone == null) return;
+        City city = zone.city;
+        int known = _zoneCity[zone.id];
+        if (known == 0 ? city == null || !city.isAlive() : ReferenceEquals(CityTable[known], city) && city.isAlive()) return;
+        CanvasDirty.Add(zone.id);
+    }
 
     private static void MarkKingdom(Kingdom kingdom)
     {

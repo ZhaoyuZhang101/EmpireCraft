@@ -38,6 +38,12 @@ public class CityExpansionPatch : GamePatch
         // 无人区：地块归了城就退出无人区；新城(移民、殖民、穿越者降临、原版建城)不选在无人区里
         harmony.Patch(AccessTools.Method(typeof(City), nameof(City.addZone)),
             postfix: new HarmonyMethod(typeof(CityExpansionPatch), nameof(AfterAddZone)));
+        // 平滑国界的画布：换了城的块当场记下(见 SmoothBorders.ZoneMoved)
+        foreach (string name in new[] { nameof(City.addZone), nameof(City.removeZone) })
+            harmony.Patch(AccessTools.Method(typeof(City), name),
+                postfix: new HarmonyMethod(typeof(CityExpansionPatch), nameof(AfterZoneMoved)));
+        harmony.Patch(AccessTools.Method(typeof(City), nameof(City.destroyCity)),
+            prefix: new HarmonyMethod(typeof(CityExpansionPatch), nameof(BeforeDestroyCity)));
         harmony.Patch(AccessTools.Method(typeof(TileZone), nameof(TileZone.canStartCityHere)),
             postfix: new HarmonyMethod(typeof(CityExpansionPatch), nameof(AfterCanStartCityHere)));
         // 原版边界画笔(神力 border_brush)：画的这一下算神力手动划地，不受每城地块上限(见 CanAddZone)
@@ -54,6 +60,14 @@ public class CityExpansionPatch : GamePatch
         if (founding != null)
             harmony.Patch(founding, prefix: new HarmonyMethod(typeof(CityTerritoryProtection), nameof(CityTerritoryProtection.BeginFounding)),
                 finalizer: new HarmonyMethod(typeof(CityTerritoryProtection), nameof(CityTerritoryProtection.EndFounding)));
+    }
+
+    public static void AfterZoneMoved(TileZone __0) => SmoothBorders.ZoneMoved(__0);
+
+    public static void BeforeDestroyCity(City __instance)
+    {
+        if (__instance?.zones == null) return;
+        foreach (TileZone zone in __instance.zones) SmoothBorders.ZoneMoved(zone);
     }
 
     public static bool AtLimit(City city)
