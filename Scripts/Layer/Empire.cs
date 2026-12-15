@@ -2450,7 +2450,8 @@ public class Empire : MetaObject<EmpireData>
             {
                 if (data.powerful_minister_id > 0) ClearPowerfulMinister();
             }
-            else UpdatePowerfulMinister(regime);
+            else
+                using (FrameProfiler.Measure("帝国·权臣")) UpdatePowerfulMinister(regime);
             ProcessTerritorialAcquisitionEnfeoff();
         }
         else
@@ -5600,9 +5601,15 @@ public class Empire : MetaObject<EmpireData>
             .Where(title => title != null && !title.isRekt())
             .Where(title =>
             {
-                List<City> cities = title.getCities()
-                    .Where(city => city != null && !city.isRekt()).Distinct().ToList();
-                return cities.Count > 0 && cities.All(city => city.kingdom?.GetEmpire() == this);
+                // 在世的城都归本帝国(至少一座)：碰到一座不归的就不用往下看(以前每个帝国每月给全图每块法理各建两张表)
+                bool any = false;
+                foreach (City city in title.getCities())
+                {
+                    if (city == null || city.isRekt()) continue;
+                    if (city.kingdom?.GetEmpire() != this) return false;
+                    any = true;
+                }
+                return any;
             }).ToList();
         HashSet<long> currentCompleteTitles = completeTitles.Select(title => title.id).ToHashSet();
 
@@ -5634,7 +5641,8 @@ public class Empire : MetaObject<EmpireData>
         data.auto_enfeoff_observed_title_ids = currentCompleteTitles.Where(id => !deferredTitles.Contains(id))
             .OrderBy(id => id).ToList();
         // 郡县制/中央集权/神权国家：核心王国除开国法理外还直辖别的法理时，一律划出行政区(同"普天之下")
-        if (data.territorial_enfeoff_pending || acquiredCity || completedTitle || HoldsExtraDirectTitles()) AutoEnfeoff();
+        if (data.territorial_enfeoff_pending || acquiredCity || completedTitle || HoldsExtraDirectTitles())
+            using (FrameProfiler.Measure("帝国·划分封授")) AutoEnfeoff();
     }
 
     public bool HasTerritorialWar() => kingdoms_list.Any(kingdom => kingdom != null && !kingdom.isRekt() && kingdom.hasEnemies());
@@ -5703,7 +5711,9 @@ public class Empire : MetaObject<EmpireData>
                 {
                     region = GeneralSystems.WorldMap.FrontierWalls.Split(region.OrderBy(city => city == title.title_capital ? 0 : 1)).First();
                     // 先归现成的省：跟这块法理最亲的那个；都不亲、或那个省满了才另设(见 ProvinceLayoutSystem)
-                    if (ProvinceLayoutSystem.HostFor(this, region, title, atWar) is Kingdom host)
+                    Kingdom host;
+                    using (FrameProfiler.Measure("帝国·划分·归省")) host = ProvinceLayoutSystem.HostFor(this, region, title, atWar);
+                    if (host != null)
                     {
                         JoinProvince(region, host, atWar);
                         continue;
@@ -5713,8 +5723,9 @@ public class Empire : MetaObject<EmpireData>
                 Kingdom created = null;
                 if ((existingPartitions.Count == 0 || partitionAsAdministration) && !region.Any(city => DeferPartition(city, atWar)))
                 {
-                    created = CreateTerritorialPartition(region, title, partitionRegime,
-                        partitionAsAdministration, grantee);
+                    using (FrameProfiler.Measure("帝国·划分·新设"))
+                        created = CreateTerritorialPartition(region, title, partitionRegime,
+                            partitionAsAdministration, grantee);
                     if (created != null) existingPartitions.Add(created);
                     if (created != null && grantee != null) PartialEnfeoffment.MarkGranted(this, created);
                 }

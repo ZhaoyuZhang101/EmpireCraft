@@ -3756,12 +3756,20 @@ public static class KingdomExtension
             !kingdom.isRekt() && kingdom.GetOrCreate().MainTitle == title.id);
     }
 
+    private static bool HoldsAnyCity(Kingdom kingdom, KingdomTitle title)
+    {
+        foreach (City city in title.getCities())
+            if (city != null && city.kingdom == kingdom) return true;
+        return false;
+    }
+
     public static bool CanAcquireDeJureTitleWithoutWar(this Kingdom kingdom,
         KingdomTitle title)
     {
-        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() ||
-            title?.data == null || title.isRekt() || title.FindMainTitleKingdom() != null)
-            return false;
+        if (kingdom == null || kingdom.isRekt() || title?.data == null || title.isRekt()) return false;
+        // 首府不在手里、一座城也不占的肯定取不了，先排除(君主取头衔时全图法理逐块问，别每块都数一遍地块)
+        if (title.title_capital?.kingdom != kingdom && !HoldsAnyCity(kingdom, title)) return false;
+        if (!kingdom.HasRulerPerson() || title.FindMainTitleKingdom() != null) return false;
 
         // An imperial title with no local main realm is still owned, not vacant.
         if (kingdom.IsDeJureTitleHeldBySovereign(title)) return false;
@@ -4395,10 +4403,16 @@ public static class KingdomExtension
     public static List<KingdomTitle> GetControlledTitle(this Kingdom kingdom)
     {
         List<KingdomTitle> controlledTitles = new List<KingdomTitle>();
+        // 本国的城收一份集合，逐块法理数(以前每块法理各拿全国的城建一张表求交集)
+        var own = new HashSet<City>(kingdom.cities);
+        var common = new HashSet<City>();
         foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
         {
             var titleCities = title.city_list;
-            int commonCount = titleCities.Intersect(kingdom.cities).Count();
+            common.Clear();
+            foreach (City city in titleCities)
+                if (own.Contains(city)) common.Add(city);
+            int commonCount = common.Count;
             if (commonCount >= Math.Ceiling(titleCities.Count * title.data.title_controlled_rate))
             {
                 controlledTitles.Add(title);
@@ -4472,6 +4486,30 @@ public static class KingdomExtension
         }
 
         return closestKingdom;
+    }
+
+    // IsNeighbourWith 为真的全部国家(口径同它：帝国核心看全帝国的城)：要逐国问的先收一遍，别每国扫一遍城
+    public static HashSet<Kingdom> NeighbourRealms(this Kingdom kingdom)
+    {
+        var result = new HashSet<Kingdom>();
+        void Collect(Kingdom realm)
+        {
+            if (realm?.cities == null) return;
+            foreach (City city in realm.cities)
+                if (city?.neighbours_kingdoms != null)
+                    foreach (Kingdom next in city.neighbours_kingdoms)
+                        if (next != null) result.Add(next);
+        }
+        if (kingdom == null) return result;
+        if (!kingdom.IsEmpire())
+        {
+            Collect(kingdom);
+            return result;
+        }
+        Empire empire = kingdom.GetEmpire();
+        if (empire == null || empire.isRekt() || empire.IsArchived()) return result;
+        foreach (Kingdom member in empire.kingdoms_list) Collect(member);
+        return result;
     }
 
     public static bool IsNeighbourWith(this Kingdom kingdom, Kingdom target)

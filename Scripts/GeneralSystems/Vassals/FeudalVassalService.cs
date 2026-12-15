@@ -293,12 +293,15 @@ public static class FeudalVassalService
     {
         if (lord == null || World.world?.kingdoms == null) return null;
         // 先用便宜的条件筛(接壤、好感)，国力等真有好感够的邻国才算，CanBind 里的路程与接壤判定放最后；取好感最高的
+        // 邻国先收一遍(以前全世界逐国问"接不接壤"，每问一回把本帝国的城扫一遍)
+        HashSet<Kingdom> neighbours = lord.NeighbourRealms();
+        if (neighbours.Count == 0) return null;
         double lordPower = double.NaN;
         Kingdom best = null;
         int bestOpinion = int.MinValue;
         foreach (Kingdom subject in World.world.kingdoms)
         {
-            if (subject == null || subject == lord || !subject.HasRulerPerson() || GetOverlord(subject) != null || !lord.IsNeighbourWith(subject)) continue;
+            if (subject == null || subject == lord || !neighbours.Contains(subject) || !subject.HasRulerPerson() || GetOverlord(subject) != null) continue;
             int opinion = World.world.diplomacy?.getOpinion(subject, lord)?.total ?? 0;
             if (opinion < 50 || opinion <= bestOpinion) continue;
             if (double.IsNaN(lordPower)) lordPower = GetWarPower(lord, false);

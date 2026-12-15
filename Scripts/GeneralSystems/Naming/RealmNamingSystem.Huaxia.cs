@@ -273,11 +273,13 @@ public static partial class RealmNamingSystem
         try
         {
             if (Enabled) YearlyHuaxia(empire);
-            if (Enabled) YearlyContest(empire);
-            if (Enabled) YearlyUniversal(empire);
-            YearlyModern(empire);
+            if (Enabled)
+                using (FrameProfiler.Measure("国名·同名相争")) YearlyContest(empire);
+            if (Enabled)
+                using (FrameProfiler.Measure("国名·普世之名")) YearlyUniversal(empire);
+            using (FrameProfiler.Measure("国名·天下之名")) YearlyModern(empire);
             DynastyNaming.YearlyMultiethnic(empire);
-            MultiCapitalSystem.Yearly(empire);
+            using (FrameProfiler.Measure("国名·多京")) MultiCapitalSystem.Yearly(empire);
             SyncCoercionClaim(empire);
         }
         catch (Exception exception)

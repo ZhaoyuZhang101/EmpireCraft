@@ -65,11 +65,12 @@ public static partial class DecisionSystem
 {
     public const string Group = "empirecraft_diplomacy";
     // 君主、城主半年想一回，只是族长的一年想一回
-    private const int ConsiderMonths = 6, ChiefConsiderMonths = 12, LapseMinMonths = 24, DispatchPerTick = 8, AdvancePerTick = 16;
+    private const int ConsiderMonths = 6, ChiefConsiderMonths = 12, LapseMinMonths = 24, AdvancePerTick = 16;
     private const float PaceBase = 6f, LapseFactor = 4f, StandingPerTier = 85f, MinEffort = 10f;
     // 每帧推进与发起合用的时限(毫秒)；到了就留到下一帧
     private const double TickMilliseconds = 0.35d;
-    private const int MustPerTick = 2;
+    // 发起每帧验条件的时限(毫秒)；排在最前的逾期半个月以上时放宽，免得越积越多
+    private const double DispatchMs = 3d, OverdueDispatchMs = 6d;
     // 想事勤的身份(半年想一回)；别的(只是族长)一年一回
     private const SchemeRole Frequent = SchemeRole.King | SchemeRole.CityLeader | SchemeRole.Minister | SchemeRole.FactionLeader | SchemeRole.Commander;
     // 君主、城主办的是公事：个人钱不够由国库出
@@ -113,6 +114,7 @@ public static partial class DecisionSystem
         Pool.Clear();
         Queue.Clear();
         ReadyList.Clear();
+        _deciding = null;
         LastCouncil.Clear();
         Unfit.Clear();
         LastDone.Clear();
@@ -762,38 +764,36 @@ public static partial class DecisionSystem
     // 平时每帧：到了时候的，按候选从高到低跑决议自己的条件(读活的世界，只能在主线程)，过了且付得起就发起
     private static void Dispatch()
     {
-        if (ReadyList.Count == 0) return;
+        if (ReadyList.Count == 0 && _deciding == null) return;
         double now = World.world.getCurWorldTime();
         double stale = now - 2d * Date.getMonthTime();
-        // 到了时候的有几个：每帧至少办掉四分之一、至多 MustPerTick 个(快进时一个月只有十来帧，光按时限会越积越多)，其余按时限。
-        // 2026-11-24 群友"11/5 那版更流畅，之后越来越卡"：以前这四分之一不封顶，月初到期几十上百人时头几帧不看时限连办几十件，
-        // 每件都在主线程跑决议自己的条件(开战类还要搜目标)；积着没轮到的过两个月自己作废(见下 stale)，不会越积越多
-        int due = 0;
-        for (int i = _readyCursor; i < ReadyList.Count && ReadyList[i].due <= now; i++) due++;
-        // 欠得久了才放开：排在最前的已经逾期半个月以上，照旧办四分之一、不封顶，免得一直卡着时到期的总办不上、两个月后成批作废
+        // 按时限办：一个人的候选有十几项，每项都在主线程跑决议自己的条件(开战类还要搜目标)，一项一项验，时限到了记下验到哪儿，下一帧接着
+        // (以前每帧不看时限至少办掉两个人、逾期时四分之一，候选又一口气验完，性能日志"决议·发起"每十秒就有一下五六十毫秒)。
+        // 每帧至少验一项；逾期半个月以上放宽；积着没轮到的过两个月自己作废(见 stale)，不会越积越多
         bool overdue = _readyCursor < ReadyList.Count && ReadyList[_readyCursor].due < now - 0.5d * Date.getMonthTime();
-        int must = overdue ? (due + 3) / 4 : Math.Min((due + 3) / 4, MustPerTick);
-        for (int n = 0; _readyCursor < ReadyList.Count; n++)
+        double limit = overdue ? OverdueDispatchMs : DispatchMs;
+        long started = Stopwatch.GetTimestamp();
+        bool Spent() => (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency >= limit;
+        while (true)
         {
-            if (n >= must && (n >= DispatchPerTick || Clock.Elapsed.TotalMilliseconds > TickMilliseconds)) break;
-            Ready ready = ReadyList[_readyCursor];
-            if (ready.due > now) break;
-            _readyCursor++;
-            // 积了两个月还没轮到的：不办了，下回到时候重新过秤
-            if (ready.due < stale) continue;
-            PersonView person = PersonView.Of(ready.actor, -1L);
-            if (!person.Alive || Schemes.Busy(person)) continue;
-            Kingdom realm = RealmOf(person);
-            if (realm == null) continue;
-            if (SteeredPerson != null ? SteeredPerson(person) : person.Body != null && Steered != null && Steered(person.Body)) continue;
+            if (_deciding == null)
+            {
+                if (_readyCursor >= ReadyList.Count || ReadyList[_readyCursor].due > now) break;
+                Ready ready = ReadyList[_readyCursor++];
+                // 积了两个月还没轮到的：不办了，下回到时候重新过秤
+                if (ready.due < stale) continue;
+                _deciding = new Deciding { ready = ready };
+            }
             try
             {
-                Decide(person, realm, ready.options);
+                if (DecideNext(_deciding)) _deciding = null;
             }
             catch (Exception exception)
             {
+                _deciding = null;
                 LogService.LogWarning($"[EmpireCraft][决议] 发起出错：{exception.GetType().Name}: {exception.Message}");
             }
+            if (Spent()) break;
         }
         if (_readyCursor >= ReadyList.Count)
         {
@@ -810,45 +810,79 @@ public static partial class DecisionSystem
     private const double SlowDecideMs = 30d;
     private static int _slowDecideLogged;
 
-    private static void Decide(PersonView person, Kingdom realm, List<DecisionScale.Option> options)
+    // 正议着的一个人：候选验到第几项、这一回的经过
+    private sealed class Deciding
     {
-        var council = new Council { actor = person.Id, name = person.Name, at = World.world.getCurWorldTime() };
-        bool done = false;
-        foreach (DecisionScale.Option option in options)
+        public Ready ready;
+        public int next;
+        public Council council;
+        public bool done;
+    }
+
+    private static Deciding _deciding;
+    // 各项决议验条件的计时段名(性能诊断看哪一项贵)
+    private static readonly Dictionary<string, string> CheckLabels = new();
+
+    private static string CheckLabel(string def)
+    {
+        if (!CheckLabels.TryGetValue(def, out string label)) CheckLabels[def] = label = "决议·验·" + def;
+        return label;
+    }
+
+    // 接着验一项；这个人议完了(或中途议不成了)返回 true
+    private static bool DecideNext(Deciding item)
+    {
+        PersonView person = PersonView.Of(item.ready.actor, -1L);
+        if (!person.Alive || Schemes.Busy(person)) return true;
+        Kingdom realm = RealmOf(person);
+        if (realm == null) return true;
+        if (SteeredPerson != null ? SteeredPerson(person) : person.Body != null && Steered != null && Steered(person.Body)) return true;
+        List<DecisionScale.Option> options = item.ready.options;
+        item.council ??= new Council { actor = person.Id, name = person.Name, at = World.world.getCurWorldTime() };
+        if (item.next < options.Count)
         {
+            DecisionScale.Option option = options[item.next++];
+            // 定义改过(政体编辑器换了名单)：序号对不上的不验
+            if (option.def < 0 || option.def >= Initiable.Count) return true;
             PlotAsset def = Initiable[option.def];
-            long started = FrameProfiler.Enabled ? global::System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             string outcome;
-            if (done) outcome = "decision_outcome_skipped";
-            else if (!Fits(person, def, out SchemeContext ctx))
-            {
-                outcome = "decision_outcome_unfit";
-                NoteUnfit(person.Id, option.def);
-            }
-            else if (!CanPay(person, def.money_cost)) outcome = "decision_outcome_cost";
-            else
-            {
-                DecisionCase item = Open(person, def, ctx, true);
-                if (item != null)
-                {
-                    Pay(person, def.money_cost);
-                    item.ratio = option.ratio;
-                    item.weights = option.weights;
-                    outcome = "decision_outcome_started";
-                    done = true;
-                }
-                else outcome = "decision_outcome_unfit";
-            }
-            council.options.Add((def.id, option.ratio, option.weights, outcome));
+            long started = FrameProfiler.Enabled ? Stopwatch.GetTimestamp() : 0L;
+            using (FrameProfiler.Measure(CheckLabel(def.id))) outcome = Decide(person, def, option);
+            item.done = outcome == "decision_outcome_started";
+            item.council.options.Add((def.id, option.ratio, option.weights, outcome));
             // 性能诊断开着时：一件决议的条件、立项一回超过 SlowDecideMs 的记下是哪一件(决议·发起偶有上秒的尖峰，查是谁)
             if (started != 0L)
             {
-                double ms = (global::System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000d / global::System.Diagnostics.Stopwatch.Frequency;
+                double ms = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
                 if (ms >= SlowDecideMs && _slowDecideLogged++ < 20)
                     LogService.LogInfo($"[EmpireCraft][决议·慢] {def.id} {outcome} 用了 {ms:F1} ms(国 {realm.data.name})");
             }
         }
-        LastCouncil[realm.data.id] = council;
+        // 发起了一件，余下的候选不再验
+        if (item.done)
+            for (; item.next < options.Count; item.next++)
+                if (options[item.next].def >= 0 && options[item.next].def < Initiable.Count)
+                    item.council.options.Add((Initiable[options[item.next].def].id, options[item.next].ratio, options[item.next].weights, "decision_outcome_skipped"));
+        if (item.next < options.Count) return false;
+        LastCouncil[realm.data.id] = item.council;
+        return true;
+    }
+
+    // 验一项、合适就立项；返回结果的文字键
+    private static string Decide(PersonView person, PlotAsset def, DecisionScale.Option option)
+    {
+        if (!Fits(person, def, out SchemeContext ctx))
+        {
+            NoteUnfit(person.Id, option.def);
+            return "decision_outcome_unfit";
+        }
+        if (!CanPay(person, def.money_cost)) return "decision_outcome_cost";
+        DecisionCase item = Open(person, def, ctx, true);
+        if (item == null) return "decision_outcome_unfit";
+        Pay(person, def.money_cost);
+        item.ratio = option.ratio;
+        item.weights = option.weights;
+        return "decision_outcome_started";
     }
 
     // 可否发起(身份、定义自己的条件)：ctx 带上 Possible 顺手挑好的目标，发起时沿用

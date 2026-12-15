@@ -248,71 +248,146 @@ public static class ConstitutionalEconomySystem
             state.last_economy_update = World.world.getCurWorldTime() - UnityEngine.Random.value * FirstYearSpreadSeconds;
         if (Date.getYearsSince(state.last_economy_update) < 1) return;
         state.last_economy_update = World.world.getCurWorldTime();
-        PruneTrade(state);
-        // 与别的帝国同色(分裂/延续出来的帝国沿用了原色)时换色；旧存档也在这里修正
-        EmpireManager.EnsureDistinctColor(empire);
-        // WarBox 罢工：怨气、正统(所有国家)，并为民意计算统计罢工占比
-        PublicOpinionSystem.ApplyStrikeEffects(empire, state);
-        // 市面兴衰(景气、崩盘、萧条与对策)与工会工潮：先于苛政、革命形势、民意(见 EconomicCycleSystem、LabourSystem)
-        EconomicCycleSystem.Update(empire, state);
-        LabourSystem.Update(empire, state);
-        // 度支按国库调税：连年亏空加赋一档、府库充盈而苛政重减赋一档(见 FiscalAdjustment)
-        FiscalAdjustment.Yearly(empire);
-        // 苛政：前现代官逼民反，现代街头抗争逐级升级(先于民意结算，抗争推高异见)
-        HarshRuleSystem.Update(empire);
-        // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)
-        RevolutionSystem.Update(empire, state);
-        if (empire.IsArchived() || empire.CoreKingdom == null) return;
-        PublicOpinionSystem.Update(empire, state);
-        // 国民教育：按宪法国体(立国理念)在国内扩散理念
-        IdeologyDynamicsSystem.Update(empire, state);
-        RestorationSystem.Update(empire, state);
-        IdeologyEducationSystem.Update(empire);
-        SpeechFreedomSystem.Update(empire);
-        RepublicSystem.UpdateAbolitionPressure(empire);
-        RepublicSystem.TryMandateCollapseCoalition(empire);
-        RebellionSnowballSystem.Update(empire);
-        // 内忧深重时一省首义；武官势大、正统低落时兵变
-        ProvincialCollapseSystem.Yearly(empire);
-        MilitaryCoupSystem.Yearly(empire);
-        // 西方：教权、加冕、叙任权、什一税
-        PapacySystem.Yearly(empire);
-        // 天下之名：同号方位、普世之名、唯一合法政府国号、多京与直隶(见 RealmNamingSystem)
-        RealmNamingSystem.Yearly(empire);
-        // 伪法理转正：正统帝国已亡而据有正规核心过半
-        ImperialLegitimacyChallengeService.TryLegitimizeFalseCore(empire);
-        // 派系失衡：一派独大按其极端方向引发乱局(先于朝政积弊，见 FactionBalanceSystem)
-        FactionBalanceSystem.Yearly(empire);
-        // 幕府：天皇起兵倒幕、公家新政、南北朝分立与合一、战国(按三派占比，见 ShogunateDramaSystem)
-        ShogunateDramaSystem.Yearly(empire);
-        // 科举：恩科错过、舞弊案久拖不办(见 KejuSystem)
-        KejuSystem.Yearly(empire);
-        // 朝政积弊滋生与后果
-        MaladySystem.Yearly(empire);
-        // 荒淫之君的宫廷开支；诛外戚
-        RulerQualitySystem.Yearly(empire);
-        ConsortKinSystem.Yearly(empire);
-        // 禁军宫廷政变；后宫争储
-        PalaceArmySystem.Yearly(empire);
-        HaremSuccessionSystem.Yearly(empire);
-        // 神圣罗马式选帝制：选立储君
-        HolyRomanSystem.Yearly(empire);
-        // 旧档修补：自治成员、军府税级为"无"(收不上税)的改回"低"；自由城市、主教领被误给的开战权收回
-        TreasurySystem.RepairExemptTaxLevels(empire);
-        CityStateService.RepairEstateAutonomy(empire);
-        EmpireBankruptcySystem.Update(empire, state);
-        ModernTitleCentralization.Update(empire);
-        // 近代国家成员的自主度：直辖、地方实力派、割据，离开(见 ModernAutonomySystem)
-        ModernAutonomySystem.Yearly(empire);
-        UpdateBudding(empire, state);
-        UpdateWelfare(empire, state);
-        ClaimPolicySystem.UpdateYear(empire, state);
-        // 国民教育拨款；财阀与政治世家(见 ModernPolicySystem、ConglomerateSystem)
-        ModernPolicySystem.UpdateYear(empire, state);
-        // 公司的账、行业里的并购与哄抬、外资、股市(见 CompanySystem、StockMarketSystem)，先于财阀
-        CompanySystem.Update(empire, state);
-        ConglomerateSystem.Update(empire, state);
+        BeginYear(empire);
+    }
 
+    // 年结：照这个先后一项一项做。以前一个帝国到期那一帧全做完(性能日志"帝国·立宪与经济"峰值三百多毫秒、常见四五十)，
+    // 现在排进队里分帧做(见 TickYears)，中途帝国亡了就不再往下做
+    private static readonly (string label, Action<Empire, ConstitutionalEconomyState> run)[] YearSteps =
+    {
+        ("帝国·年结·PruneTrade", (empire, state) => PruneTrade(state)),
+        // 与别的帝国同色(分裂/延续出来的帝国沿用了原色)时换色；旧存档也在这里修正
+        ("帝国·年结·EmpireManager·EnsureDistinctColor", (empire, state) => EmpireManager.EnsureDistinctColor(empire)),
+        // WarBox 罢工：怨气、正统(所有国家)，并为民意计算统计罢工占比
+        ("帝国·年结·PublicOpinion·ApplyStrikeEffects", (empire, state) => PublicOpinionSystem.ApplyStrikeEffects(empire, state)),
+        // 市面兴衰(景气、崩盘、萧条与对策)与工会工潮：先于苛政、革命形势、民意(见 EconomicCycleSystem、LabourSystem)
+        ("帝国·年结·EconomicCycle", (empire, state) => EconomicCycleSystem.Update(empire, state)),
+        ("帝国·年结·Labour", (empire, state) => LabourSystem.Update(empire, state)),
+        // 度支按国库调税：连年亏空加赋一档、府库充盈而苛政重减赋一档(见 FiscalAdjustment)
+        ("帝国·年结·FiscalAdjustment", (empire, state) => FiscalAdjustment.Yearly(empire)),
+        // 苛政：前现代官逼民反，现代街头抗争逐级升级(先于民意结算，抗争推高异见)
+        ("帝国·年结·HarshRule", (empire, state) => HarshRuleSystem.Update(empire)),
+        // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)
+        ("帝国·年结·Revolution", (empire, state) => RevolutionSystem.Update(empire, state)),
+        ("帝国·年结·PublicOpinion", (empire, state) => PublicOpinionSystem.Update(empire, state)),
+        // 国民教育：按宪法国体(立国理念)在国内扩散理念
+        ("帝国·年结·IdeologyDynamics", (empire, state) => IdeologyDynamicsSystem.Update(empire, state)),
+        ("帝国·年结·Restoration", (empire, state) => RestorationSystem.Update(empire, state)),
+        ("帝国·年结·IdeologyEducation", (empire, state) => IdeologyEducationSystem.Update(empire)),
+        ("帝国·年结·SpeechFreedom", (empire, state) => SpeechFreedomSystem.Update(empire)),
+        ("帝国·年结·Republic·UpdateAbolitionPressure", (empire, state) => RepublicSystem.UpdateAbolitionPressure(empire)),
+        ("帝国·年结·Republic·TryMandateCollapseCoalition", (empire, state) => RepublicSystem.TryMandateCollapseCoalition(empire)),
+        ("帝国·年结·RebellionSnowball", (empire, state) => RebellionSnowballSystem.Update(empire)),
+        // 内忧深重时一省首义；武官势大、正统低落时兵变
+        ("帝国·年结·ProvincialCollapse", (empire, state) => ProvincialCollapseSystem.Yearly(empire)),
+        ("帝国·年结·MilitaryCoup", (empire, state) => MilitaryCoupSystem.Yearly(empire)),
+        // 西方：教权、加冕、叙任权、什一税
+        ("帝国·年结·Papacy", (empire, state) => PapacySystem.Yearly(empire)),
+        // 天下之名：同号方位、普世之名、唯一合法政府国号、多京与直隶(见 RealmNamingSystem)
+        ("帝国·年结·RealmNaming", (empire, state) => RealmNamingSystem.Yearly(empire)),
+        // 伪法理转正：正统帝国已亡而据有正规核心过半
+        ("帝国·年结·ImperialLegitimacyChallenge·TryLegitimizeFalseCore", (empire, state) => ImperialLegitimacyChallengeService.TryLegitimizeFalseCore(empire)),
+        // 派系失衡：一派独大按其极端方向引发乱局(先于朝政积弊，见 FactionBalanceSystem)
+        ("帝国·年结·FactionBalance", (empire, state) => FactionBalanceSystem.Yearly(empire)),
+        // 幕府：天皇起兵倒幕、公家新政、南北朝分立与合一、战国(按三派占比，见 ShogunateDramaSystem)
+        ("帝国·年结·ShogunateDrama", (empire, state) => ShogunateDramaSystem.Yearly(empire)),
+        // 科举：恩科错过、舞弊案久拖不办(见 KejuSystem)
+        ("帝国·年结·Keju", (empire, state) => KejuSystem.Yearly(empire)),
+        // 朝政积弊滋生与后果
+        ("帝国·年结·Malady", (empire, state) => MaladySystem.Yearly(empire)),
+        // 荒淫之君的宫廷开支；诛外戚
+        ("帝国·年结·RulerQuality", (empire, state) => RulerQualitySystem.Yearly(empire)),
+        ("帝国·年结·ConsortKin", (empire, state) => ConsortKinSystem.Yearly(empire)),
+        // 禁军宫廷政变；后宫争储
+        ("帝国·年结·PalaceArmy", (empire, state) => PalaceArmySystem.Yearly(empire)),
+        ("帝国·年结·HaremSuccession", (empire, state) => HaremSuccessionSystem.Yearly(empire)),
+        // 神圣罗马式选帝制：选立储君
+        ("帝国·年结·HolyRoman", (empire, state) => HolyRomanSystem.Yearly(empire)),
+        // 旧档修补：自治成员、军府税级为"无"(收不上税)的改回"低"；自由城市、主教领被误给的开战权收回
+        ("帝国·年结·Treasury·RepairExemptTaxLevels", (empire, state) => TreasurySystem.RepairExemptTaxLevels(empire)),
+        ("帝国·年结·CityState·RepairEstateAutonomy", (empire, state) => CityStateService.RepairEstateAutonomy(empire)),
+        ("帝国·年结·EmpireBankruptcy", (empire, state) => EmpireBankruptcySystem.Update(empire, state)),
+        ("帝国·年结·ModernTitleCentralization", (empire, state) => ModernTitleCentralization.Update(empire)),
+        // 近代国家成员的自主度：直辖、地方实力派、割据，离开(见 ModernAutonomySystem)
+        ("帝国·年结·ModernAutonomy", (empire, state) => ModernAutonomySystem.Yearly(empire)),
+        ("帝国·年结·UpdateBudding", (empire, state) => UpdateBudding(empire, state)),
+        ("帝国·年结·UpdateWelfare", (empire, state) => UpdateWelfare(empire, state)),
+        ("帝国·年结·ClaimPolicy", (empire, state) => ClaimPolicySystem.UpdateYear(empire, state)),
+        // 国民教育拨款；财阀与政治世家(见 ModernPolicySystem、ConglomerateSystem)
+        ("帝国·年结·ModernPolicy", (empire, state) => ModernPolicySystem.UpdateYear(empire, state)),
+        // 公司的账、行业里的并购与哄抬、外资、股市(见 CompanySystem、StockMarketSystem)，先于财阀
+        ("帝国·年结·Company", (empire, state) => CompanySystem.Update(empire, state)),
+        ("帝国·年结·Conglomerate", (empire, state) => ConglomerateSystem.Update(empire, state)),
+        ("帝国·年结·立宪", (empire, state) => AdvanceConstitution(empire, state))
+    };
+
+    private sealed class YearWork
+    {
+        public Empire empire;
+        public int next;
+    }
+
+    private static readonly List<YearWork> YearQueue = new();
+    // 每帧做几毫秒；排着的帝国多了放宽
+    private const double YearMs = 3d, CrowdedYearMs = 6d;
+    private const int CrowdedYears = 12;
+
+    public static void ResetWorldState() => YearQueue.Clear();
+
+    private static void BeginYear(Empire empire)
+    {
+        // 上一年的还没做完(极少)：先补完，再排新的一年
+        int old = YearQueue.FindIndex(work => work.empire == empire);
+        if (old >= 0)
+        {
+            YearWork left = YearQueue[old];
+            YearQueue.RemoveAt(old);
+            while (StepYear(left)) { }
+        }
+        var fresh = new YearWork { empire = empire };
+#if EC_SERVER
+        while (StepYear(fresh)) { }
+#else
+        YearQueue.Add(fresh);
+#endif
+    }
+
+    // 每帧由战略调度调一次：按先来后到接着做，至少做一项
+    public static void TickYears()
+    {
+        if (YearQueue.Count == 0) return;
+        using var timing = FrameProfiler.Measure("帝国·年结");
+        double limit = YearQueue.Count > CrowdedYears ? CrowdedYearMs : YearMs;
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            YearWork work = YearQueue[0];
+            if (!StepYear(work)) YearQueue.Remove(work);
+        } while (YearQueue.Count > 0 && watch.Elapsed.TotalMilliseconds < limit);
+    }
+
+    // 做一项；这个帝国的年结还有剩下的返回 true
+    private static bool StepYear(YearWork work)
+    {
+        Empire empire = work.empire;
+        if (work.next >= YearSteps.Length || empire?.data == null || empire.isRekt() || empire.IsArchived() ||
+            empire.CoreKingdom == null || empire.CoreKingdom.isRekt()) return false;
+        (string label, Action<Empire, ConstitutionalEconomyState> run) = YearSteps[work.next++];
+        try
+        {
+            using (FrameProfiler.Measure(label)) run(empire, Ensure(empire));
+        }
+        catch (Exception exception)
+        {
+            // 一项出错不连累后面的
+            NeoModLoader.services.LogService.LogWarning($"[EmpireCraft] {label} {empire.GetEmpireName()} 结算失败: {exception}");
+        }
+        return work.next < YearSteps.Length;
+    }
+
+    // 立宪改革推进、议会僵局、君主国自行发起立宪
+    private static void AdvanceConstitution(Empire empire, ConstitutionalEconomyState state)
+    {
         if (state.constitutional_reform_active) AdvanceReform(empire, state);
         if (state.constitutional_monarchy && GetParliamentarySupport(empire) < Config.support_threshold &&
             (state.last_deadlock_notice < 0 ||

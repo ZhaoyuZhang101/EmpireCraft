@@ -173,6 +173,8 @@ public static class EmpireCraftStrategicScheduler
         bool empiresBehind = Behind(ref _empireSweepAt);
         int forcedEmpires = empiresBehind ? minimumEmpires : Math.Min(minimumEmpires, ForcedEmpiresPerFrame);
         int forcedKingdoms = _kingdomsBehind ? minimumKingdoms : Math.Min(minimumKingdoms, ForcedKingdomsPerFrame);
+        // 排着的帝国年结每帧做几项(见 ConstitutionalEconomySystem.TickYears)
+        ConstitutionalEconomySystem.TickYears();
         int processedEmpires = 0;
         do
         {
@@ -209,6 +211,7 @@ public static class EmpireCraftStrategicScheduler
     private static void Reset(MapBox world)
     {
         StateSettlementSystem.ResetWorldState();
+        ConstitutionalEconomySystem.ResetWorldState();
         CityStabilitySystem.ResetWorldState();
         AdministrationReorganizationSystem.ResetWorldState();
         _boundWorld = world;
