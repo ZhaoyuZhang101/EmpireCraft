@@ -30,8 +30,8 @@ public static class TitleAffinitySystem
     }
 
     // 两块法理交界几段、其中几段隔着大河山地；各法理与别的法理的交界共几段
-    private static readonly Dictionary<(long, long), (int edges, int blocked)> Contacts = new();
-    private static readonly Dictionary<long, int> Borders = new();
+    private static Dictionary<(long, long), (int edges, int blocked)> Contacts = new();
+    private static Dictionary<long, int> Borders = new();
     private static readonly Dictionary<(long, long), Parts> Cache = new();
     private static double _builtAt = -1d, _lastScan = -1d;
     // 法理的城、所属帝国法理、兼属、文化或暂停时的城界变过几回；算交界那时是几回、无人区是第几版
@@ -42,6 +42,7 @@ public static class TitleAffinitySystem
 
     public static void ResetWorldState()
     {
+        _cursor = -1;
         Contacts.Clear();
         Borders.Clear();
         Cache.Clear();
@@ -64,36 +65,88 @@ public static class TitleAffinitySystem
         if (Stale) _builtAt = -1d;
     }
 
+    // 交界表过期了：平时先照旧表答，新表在后台每帧摊一点重算(见 Tick)，算完整张换上——以前谁先问到谁当场把全图
+    // 两万来块地扫一遍，一次 16~33 毫秒，法理、无人区一有变动隔五秒就来一回。头一回建表、界面催着要、暂停着的当场算
     internal static void Ensure()
     {
         double now = World.world.getCurWorldTime();
-        if (_builtAt >= 0d && now >= _builtAt && Date.getYearsSince(_builtAt) < 1 &&
+        bool usable = _builtAt >= 0d && now >= _builtAt;
+        if (usable && Date.getYearsSince(_builtAt) < 1 &&
             !(Stale && Mathf.Abs(Time.realtimeSinceStartup - _builtReal) >= QuietSeconds)) return;
-        _builtAt = now;
-        _builtChanges = _changes;
-        _builtWild = WildernessSystem.Version;
-        _builtReal = Time.realtimeSinceStartup;
-        TitleImportanceSystem.Clear();
-        Contacts.Clear();
-        Borders.Clear();
-        Cache.Clear();
-        foreach (TileZone zone in World.world.zone_calculator.zones)
+        if (usable && !Config.paused)
         {
-            KingdomTitle own = TitleAt(zone);
-            if (own == null || zone.neighbours == null) continue;
-            foreach (TileZone next in zone.neighbours)
+            if (_cursor < 0) Begin();
+            return;
+        }
+        Begin();
+        Scan(double.PositiveInfinity);
+    }
+
+    private const double SliceMs = 1d;
+    private const int CheckEvery = 32;
+    private static Dictionary<(long, long), (int edges, int blocked)> _nextContacts = new();
+    private static Dictionary<long, int> _nextBorders = new();
+    // 扫到第几块地，-1 为没在重算
+    private static int _cursor = -1, _beginChanges, _beginWild;
+
+    public static bool Rebuilding => _cursor >= 0;
+
+    // 每帧一小片(见 ModClass.Update)
+    public static void Tick()
+    {
+        if (_cursor >= 0 && World.world?.zone_calculator?.zones != null) Scan(SliceMs);
+    }
+
+    private static void Begin()
+    {
+        _cursor = 0;
+        _beginChanges = _changes;
+        _beginWild = WildernessSystem.Version;
+        _nextContacts.Clear();
+        _nextBorders.Clear();
+    }
+
+    private static void Scan(double budget)
+    {
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        var zones = World.world.zone_calculator.zones;
+        for (; _cursor < zones.Count; _cursor++)
+        {
+            if (_cursor % CheckEvery == CheckEvery - 1 && watch.Elapsed.TotalMilliseconds >= budget)
             {
-                if (next == null || next.id <= zone.id) continue;
-                KingdomTitle other = TitleAt(next);
-                if (other == null || other == own) continue;
-                bool blocked = TerrainSystem.RiverZone(zone) || TerrainSystem.RiverZone(next) || TerrainSystem.Mountainous(zone) ||
-                               TerrainSystem.Mountainous(next) || !TerrainSystem.Crossable(zone, next);
-                (long, long) key = Key(own.id, other.id);
-                Contacts.TryGetValue(key, out (int edges, int blocked) contact);
-                Contacts[key] = (contact.edges + 1, contact.blocked + (blocked ? 1 : 0));
-                Borders[own.id] = (Borders.TryGetValue(own.id, out int mine) ? mine : 0) + 1;
-                Borders[other.id] = (Borders.TryGetValue(other.id, out int theirs) ? theirs : 0) + 1;
+                Count(zones[_cursor++]);
+                return;
             }
+            Count(zones[_cursor]);
+        }
+        _cursor = -1;
+        (Contacts, _nextContacts) = (_nextContacts, Contacts);
+        (Borders, _nextBorders) = (_nextBorders, Borders);
+        Cache.Clear();
+        TitleImportanceSystem.Clear();
+        _builtAt = World.world.getCurWorldTime();
+        _builtReal = Time.realtimeSinceStartup;
+        // 记开扫时的版本：扫的途中又变了的，过几秒再来一遍
+        _builtChanges = _beginChanges;
+        _builtWild = _beginWild;
+    }
+
+    private static void Count(TileZone zone)
+    {
+        KingdomTitle own = TitleAt(zone);
+        if (own == null || zone.neighbours == null) return;
+        foreach (TileZone next in zone.neighbours)
+        {
+            if (next == null || next.id <= zone.id) continue;
+            KingdomTitle other = TitleAt(next);
+            if (other == null || other == own) continue;
+            bool blocked = TerrainSystem.RiverZone(zone) || TerrainSystem.RiverZone(next) || TerrainSystem.Mountainous(zone) ||
+                           TerrainSystem.Mountainous(next) || !TerrainSystem.Crossable(zone, next);
+            (long, long) key = Key(own.id, other.id);
+            _nextContacts.TryGetValue(key, out (int edges, int blocked) contact);
+            _nextContacts[key] = (contact.edges + 1, contact.blocked + (blocked ? 1 : 0));
+            _nextBorders[own.id] = (_nextBorders.TryGetValue(own.id, out int mine) ? mine : 0) + 1;
+            _nextBorders[other.id] = (_nextBorders.TryGetValue(other.id, out int theirs) ? theirs : 0) + 1;
         }
     }
 

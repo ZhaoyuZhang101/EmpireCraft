@@ -197,6 +197,9 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
             EmpireCraft.Scripts.GeneralSystems.AnimalHusbandrySystem.Tick);
         EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·野生清理", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Low,
             EmpireCraft.Scripts.GamePatches.NoCommonersPatch.CullExcessWild);
+        if (EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Rebuilding)
+            EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·法理交界", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Low,
+                EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Tick);
         // 人口这一帧没轮上：月结照走(时间片在 TickFolds 里；以前战略调度一次就用光慢帧预算，人口五帧才轮一次，全图月结一遍要十三四年)
         if (!populationRan)
             using (FrameProfiler.Measure("后台·人口")) EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.TickFoldsOnly();
