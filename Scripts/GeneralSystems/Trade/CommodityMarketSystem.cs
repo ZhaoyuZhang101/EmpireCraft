@@ -170,8 +170,8 @@ public static class CommodityMarketSystem
 
     public static float BasePrice(string good) => Goods.TryGetValue(good ?? "", out CommodityConfig config) ? config.price : 1f;
 
-    private static readonly Dictionary<long, Market> Markets = new();
-    private static readonly Dictionary<long, long> MarketOfKingdom = new();
+    private static Dictionary<long, Market> Markets = new();
+    private static Dictionary<long, long> MarketOfKingdom = new();
     private static bool _ready;
 
     // 这个国家归哪个市场：宗主一系往上(帝国核心、封建宗主、殖民宗主)，朝贡国归宗主帝国，签了关税同盟的归同盟大国
@@ -619,6 +619,7 @@ public static class CommodityMarketSystem
     private static void ClearAll()
     {
         _ready = false;
+        _round = null;
         Markets.Clear();
         MarketOfKingdom.Clear();
         Pending.Clear();
@@ -637,6 +638,7 @@ public static class CommodityMarketSystem
         if (World.world?.cities == null) return;
         _world = World.world;
         _year = Date.getCurrentYear();
+        _round = null;
         Pending.Clear();
         Books = new Dictionary<long, CityBook>();
         CultureEras.Clear();
@@ -652,14 +654,8 @@ public static class CommodityMarketSystem
                 LogService.LogWarning($"[EmpireCraft][市场] {city.GetCityName()} 记账失败: {exception.Message}");
             }
         }
-        try
-        {
-            Settle();
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][市场] 开局结算失败: {exception.Message}");
-        }
+        _round = new Round();
+        StepRound(double.MaxValue);
     }
 
     public static void Tick()
@@ -670,6 +666,12 @@ public static class CommodityMarketSystem
             _world = World.world;
             _year = int.MinValue;
             ClearAll();
+        }
+        // 上一年的还没结完：接着结，结完再开新的一年
+        if (_round != null)
+        {
+            StepRound(SettleBudgetMs);
+            return;
         }
         int year = Date.getCurrentYear();
         if (year != _year && Pending.Count == 0)
@@ -696,14 +698,105 @@ public static class CommodityMarketSystem
                 LogService.LogWarning($"[EmpireCraft][市场] {city.GetCityName()} 记账失败: {exception.Message}");
             }
         }
-        if (Pending.Count > 0) return;
+        // 账记完了，下一帧起结算
+        if (Pending.Count == 0) _round = new Round();
+    }
+
+    // ───────── 年度结算分帧 ─────────
+    // 以前一帧里结完，三四百城、一百多个市场要卡五十到一百毫秒。现在每帧做 SettleBudgetMs：
+    //   · 记国家账、连商路、撮合买卖只往本轮自己的一套表里写，不动钱；这期间界面、工厂读到的还是上一年的市场；
+    //   · 撮合完，付款、定价、换上新市场在同一帧做完；国内货款、关税同盟、政策随后再分帧；
+    //   · 付款以前有哪国亡了，这一轮作废重算(至多 MaxRestarts 回，再有就一口气算完)
+    private const double SettleBudgetMs = 3d;
+    private const int MaxRestarts = 3;
+
+    private sealed class Round
+    {
+        public Dictionary<long, Market> markets;
+        public Dictionary<long, long> marketOf;
+        public Dictionary<(long, long), (float cost, int third)> routes;
+        public Dictionary<long, float> freight;
+        public bool routed, paid, published;
+        public int restarts;
+        public IEnumerator<bool> steps;
+
+        public Round() => Restart();
+
+        public void Restart()
+        {
+            markets = new Dictionary<long, Market>();
+            marketOf = new Dictionary<long, long>();
+            routes = new Dictionary<(long, long), (float cost, int third)>();
+            freight = new Dictionary<long, float>();
+            routed = false;
+            steps = SettleSteps(this).GetEnumerator();
+        }
+
+        // 换上本轮的表，或者换回对外的表(两次调用成对)
+        public void Swap()
+        {
+            (Markets, markets) = (markets, Markets);
+            (MarketOfKingdom, marketOf) = (marketOf, MarketOfKingdom);
+            (RouteCosts, routes) = (routes, RouteCosts);
+            (FreightFactors, freight) = (freight, FreightFactors);
+            (_routed, routed) = (routed, _routed);
+        }
+
+        public bool AnyFallen()
+        {
+            foreach (Market market in markets.Values)
+                foreach (Kingdom member in market.members)
+                    if (member?.data == null || member.isRekt() || market.leader?.data == null || market.leader.isRekt()) return true;
+            return false;
+        }
+    }
+
+    private static Round _round;
+    private static long _stepStarted;
+    private static double _stepBudget;
+
+    private static bool Due() =>
+        (global::System.Diagnostics.Stopwatch.GetTimestamp() - _stepStarted) * 1000d / global::System.Diagnostics.Stopwatch.Frequency >= _stepBudget;
+
+    private static void StepRound(double budgetMs)
+    {
+        Round round = _round;
+        if (!round.paid && round.AnyFallen())
+        {
+            if (++round.restarts >= MaxRestarts) budgetMs = double.MaxValue;
+            round.Restart();
+        }
+        _stepStarted = global::System.Diagnostics.Stopwatch.GetTimestamp();
+        _stepBudget = budgetMs;
+        bool swapped = !round.published, more = false;
+        if (swapped) round.Swap();
         try
         {
-            Settle();
+            more = round.steps.MoveNext();
         }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][市场] 年度结算失败: {exception}");
+        }
+        finally
+        {
+            // 这一步里换上了新市场的，不再换回旧的
+            if (swapped && !round.published) round.Swap();
+        }
+        if (!more && ReferenceEquals(_round, round)) _round = null;
+    }
+
+    // 往前走一段；走完或出错返回 false(出错记一次，不连累后面各步)
+    private static bool Advance(IEnumerator<bool> steps, string label)
+    {
+        try
+        {
+            return steps.MoveNext();
+        }
+        catch (Exception exception)
+        {
+            Warn(label, exception);
+            return false;
         }
     }
 
@@ -855,13 +948,12 @@ public static class CommodityMarketSystem
         if (WarnedSteps.Add(step)) LogService.LogWarning($"[EmpireCraft][市场] {step}出错(本局只记一次): {exception}");
     }
 
-    private static void Settle()
+    private static IEnumerable<bool> SettleSteps(Round round)
     {
-        Markets.Clear();
-        MarketOfKingdom.Clear();
         EraTiers.Clear();
-        foreach (Kingdom kingdom in World.world.kingdoms.list)
+        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
         {
+            if (Due()) yield return true;
             if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv()) continue;
             try
             {
@@ -874,22 +966,10 @@ public static class CommodityMarketSystem
         }
         foreach (Market market in Markets.Values.OrderByDescending(market => market.power).Take(Mathf.Max(1, Config.great_powers)))
             market.great = true;
-        try
-        {
-            Trade();
-        }
-        catch (Exception exception)
-        {
-            Warn("市场间贸易", exception);
-        }
-        try
-        {
-            DomesticPayments();
-        }
-        catch (Exception exception)
-        {
-            Warn("国内货款", exception);
-        }
+        IEnumerator<bool> trade = Trade(round).GetEnumerator();
+        while (Advance(trade, "市场间贸易")) yield return true;
+        // 从付款(见 Trade 末尾)到换上新市场不再分帧
+        round.paid = true;
         foreach (Market market in Markets.Values)
             foreach (CommodityConfig good in Goods.Values)
             {
@@ -912,6 +992,10 @@ public static class CommodityMarketSystem
         Revision++;
         _ready = true;
         CultureRealm.Clear();
+        round.published = true;
+        IEnumerator<bool> domestic = DomesticPayments().GetEnumerator();
+        while (Advance(domestic, "国内货款")) yield return true;
+        if (Due()) yield return true;
         try
         {
             Unions();
@@ -920,6 +1004,7 @@ public static class CommodityMarketSystem
         {
             Warn("关税同盟", exception);
         }
+        if (Due()) yield return true;
         try
         {
             Policies();
@@ -1104,8 +1189,8 @@ public static class CommodityMarketSystem
     //   · 运费：占货价 = 成本 × 档位系数(粮木石金属 0.03、原料 0.015、制成品 0.01、奢侈品 0.005) × 运输科技(工业化 0.4、摩托化 0.25，
     //     买卖两边取好的)，每过一个第三国另加过境税 transit_tax；丝路等伙伴没有记下路线的按 goods_max_cost 算(只有奢侈品走得动)；
     //   · 只走海路的照旧受港口封锁打折。通达层还没算好时照旧：接壤、商路、丝路连通，粮木石金属另加 0.5 的运费、别的不收。
-    private static readonly Dictionary<(long, long), (float cost, int third)> RouteCosts = new();
-    private static readonly Dictionary<long, float> FreightFactors = new();
+    private static Dictionary<(long, long), (float cost, int third)> RouteCosts = new();
+    private static Dictionary<long, float> FreightFactors = new();
     private static bool _routed;
 
     private static (long, long) RouteKey(long a, long b) => a < b ? (a, b) : (b, a);
@@ -1149,11 +1234,12 @@ public static class CommodityMarketSystem
     }
 
     // 按货物路线连通(见上)
-    private static void LinkByRoutes(Action<long, long, bool> link)
+    private static IEnumerable<bool> LinkByRoutes(Action<long, long, bool> link)
     {
         ConnectivityConfig config = ConnectivitySystem.Config;
         foreach (Market market in Markets.Values)
         {
+            if (Due()) yield return true;
             if (market.leader?.data == null || market.leader.isRekt()) continue;
             var realms = new HashSet<Kingdom>();
             foreach (Kingdom member in market.members)
@@ -1215,10 +1301,11 @@ public static class CommodityMarketSystem
         }
     }
 
-    private static void DomesticPayments()
+    private static IEnumerable<bool> DomesticPayments()
     {
         foreach (Market market in Markets.Values)
         {
+            if (Due()) yield return true;
             var buyers = new List<(City city, CityPopulationData data, float owe)>();
             var sellers = new List<(City city, CityPopulationData data, float weight)>();
             var makers = new List<(City city, CityPopulationData data, float weight)>();
@@ -1332,12 +1419,10 @@ public static class CommodityMarketSystem
         }
     }
 
-    private static void Trade()
+    private static IEnumerable<bool> Trade(Round round)
     {
         ExportIncome.Clear();
         _routed = ConnectivitySystem.Ready;
-        RouteCosts.Clear();
-        FreightFactors.Clear();
         var links = new Dictionary<long, HashSet<long>>();
         // 陆上相连的市场：不在这里的只靠海路(见下面的破交)
         var landLinks = new HashSet<(long, long)>();
@@ -1349,8 +1434,9 @@ public static class CommodityMarketSystem
             (links.TryGetValue(a, out var set) ? set : links[a] = new HashSet<long>()).Add(b);
             (links.TryGetValue(b, out set) ? set : links[b] = new HashSet<long>()).Add(a);
         }
-        foreach (City city in World.world.cities.list)
+        foreach (City city in World.world.cities.list.ToList())
         {
+            if (Due()) yield return true;
             if (city?.data == null || city.kingdom?.data == null || !MarketOfKingdom.TryGetValue(city.kingdom.id, out long own)) continue;
             try
             {
@@ -1382,14 +1468,10 @@ public static class CommodityMarketSystem
                     Link(home, other, sea: true);
         // 按货物路线连通(见 LinkByRoutes)
         if (_routed)
-            try
-            {
-                LinkByRoutes((x, y, bySea) => Link(x, y, bySea));
-            }
-            catch (Exception exception)
-            {
-                Warn("货物路线", exception);
-            }
+        {
+            IEnumerator<bool> routes = LinkByRoutes((x, y, bySea) => Link(x, y, bySea)).GetEnumerator();
+            while (Advance(routes, "货物路线")) yield return true;
+        }
         // 丝绸之路(见 WorldMap.SilkRoadSystem)：沿途相邻两站的城所属的国家不交战就互市，中间隔着沙漠、别国也连得上
         try
         {
@@ -1413,6 +1495,7 @@ public static class CommodityMarketSystem
         {
             market.policy = PolicyOf(market.leader);
             market.seaOpen = PortsOpen(market);
+            if (Due()) yield return true;
         }
         // 领衔国交战(连同盟友，同 MarketSystem.Embargoed)禁运、任一边闭关(和约通商的除外)的不通：
         // 以前只看接壤的那一对成员国，主战的两国之间仍照常买卖
@@ -1423,6 +1506,7 @@ public static class CommodityMarketSystem
         foreach (Market market in Markets.Values)
             if (market.leader != null && links.TryGetValue(market.leader.id, out HashSet<long> set))
                 market.linked.UnionWith(set);
+        if (Due()) yield return true;
         // 转口(见 Transits)：买方经一到 MaxTransitHops 个中间市场够得着、本身不直接相连的卖方，各取经过市场最少的一条路；
         // 与买方禁运的不经过，两头任一闭关(和约通商的除外)不买。用到时才算
         var transit = new Dictionary<Market, List<(Market seller, List<Market> via, bool sea)>>();
@@ -1491,6 +1575,8 @@ public static class CommodityMarketSystem
             purses[market] = privateTrade.Contains(market) ? purse : Mathf.Max(0f, market.leader?.GetMoney() ?? 0);
             payers[market] = list;
         }
+        // 各样物资各市场卖了多少：先记着，撮合完一起付(见下)
+        var earnings = new List<(Market seller, CommodityConfig good, float earned)>();
         var sales = new Dictionary<Market, float>();
         foreach (CommodityConfig good in Goods.Values)
         {
@@ -1500,6 +1586,7 @@ public static class CommodityMarketSystem
             foreach (Market buyer in Markets.Values.Where(market => market.leader?.data != null && !market.leader.isRekt() && market.linked.Count > 0 && market.demand.ContainsKey(good.id))
                          .OrderByDescending(market => Quote(market, good)).ThenByDescending(market => market.power))
             {
+                if (Due()) yield return true;
                 buyer.supply.TryGetValue(good.id, out float supply);
                 buyer.demand.TryGetValue(good.id, out float demand);
                 float need = Mathf.Max(0f, demand - supply);
@@ -1592,8 +1679,13 @@ public static class CommodityMarketSystem
                     displaced += amount - filled;
                 }
             }
-            foreach (KeyValuePair<Market, float> sale in sales) ReceiveExports(sale.Key, good, sale.Value);
+            foreach (KeyValuePair<Market, float> sale in sales) earnings.Add((sale.Key, good, sale.Value));
         }
+        // 以下动钱，不再分帧(见 Round)
+        round.paid = true;
+        // 撮合这几帧里没了的城不摊货款
+        foreach (var list in payers.Values) list.RemoveAll(entry => entry.city?.data == null || entry.city.isRekt());
+        foreach ((Market seller, CommodityConfig good, float earned) in earnings) ReceiveExports(seller, good, earned);
         foreach (KeyValuePair<Market, (float paid, float duty)> bill in bills)
         {
             Market buyer = bill.Key;
