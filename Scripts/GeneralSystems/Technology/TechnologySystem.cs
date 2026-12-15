@@ -1438,10 +1438,10 @@ public static partial class TechnologySystem
 
     #endregion
 
-    public static bool ModernModDetected => AccessTools.TypeByName("ModernMod.Code.Main") != null ||
+    public static bool ModernModDetected => EmpireCraft.Scripts.HelperFunc.LoadedType.Find("ModernMod.Code.Main") != null ||
         AssetManager.buildings?.list.Any(asset => asset?.id?.EndsWith("_modernmod",
             StringComparison.OrdinalIgnoreCase) == true) == true;
-    public static bool WarBoxDetected => AccessTools.TypeByName("WarBox.WarBox") != null ||
+    public static bool WarBoxDetected => EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.WarBox") != null ||
         AssetManager.buildings?.get("heavy_factory") != null ||
         AssetManager.actor_library?.get("warbox_tank") != null;
     public static bool ModernBoxDetected => Config.content_sources

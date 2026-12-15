@@ -115,7 +115,7 @@ public class TechnologyPatch : GamePatch
         // 日志里报"Coroutine couldn't be started"，这个保险就没了。进世界时替它补做一次。
         try
         {
-            AccessTools.TypeByName("ModernMod.Code.Buildings")?
+            EmpireCraft.Scripts.HelperFunc.LoadedType.Find("ModernMod.Code.Buildings")?
                 .GetMethod("SetBaseGameBuildingUpgrades", BindingFlags.Public | BindingFlags.Static)?
                 .Invoke(null, null);
         }
@@ -165,7 +165,7 @@ public class TechnologyPatch : GamePatch
     private static MethodBase FindMethod(string typeName, string methodName)
     {
         if (string.IsNullOrWhiteSpace(typeName) || string.IsNullOrWhiteSpace(methodName)) return null;
-        Type type = AccessTools.TypeByName(typeName);
+        Type type = EmpireCraft.Scripts.HelperFunc.LoadedType.Find(typeName);
         if (type == null) return null; // 没装对应模组
         return AccessTools.GetDeclaredMethods(type).FirstOrDefault(method => method.Name == methodName);
     }
@@ -284,11 +284,7 @@ public class TechnologyPatch : GamePatch
         if (!_warBoxPlayerSpawnResolved)
         {
             _warBoxPlayerSpawnResolved = true;
-            // 不用 AccessTools.TypeByName：它会枚举所有程序集的所有类型，第一次生成单位(放置种族)时会卡一下；
-            // 按全名逐个程序集查找只是字典查询
-            Type guard = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(assembly => assembly.GetType("WarBox.Content.VehicleSpawnGuard", false))
-                .FirstOrDefault(type => type != null);
+            Type guard = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.Content.VehicleSpawnGuard");
             _warBoxPlayerSpawn = guard?.GetProperty("IsPlayerSpawn",
                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
         }

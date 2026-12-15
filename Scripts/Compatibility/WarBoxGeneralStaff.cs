@@ -52,8 +52,8 @@ public static partial class WarBoxCompatibility
 
     private static void ApplyGeneralStaffPatches(Harmony harmony)
     {
-        _staffType = AccessTools.TypeByName("WarBox.Content.GeneralStaff");
-        _overlayType = AccessTools.TypeByName("WarBox.UI.GeneralStaffOverlay");
+        _staffType = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.Content.GeneralStaff");
+        _overlayType = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.UI.GeneralStaffOverlay");
         if (_staffType == null) return;
         _getAllKingdoms = AccessTools.Method(_staffType, "GetAllKingdoms");
         TryPatch(harmony, "WarBox.Content.GeneralStaff", "GetGeneralStaff", nameof(BeforeGetGeneralStaff));

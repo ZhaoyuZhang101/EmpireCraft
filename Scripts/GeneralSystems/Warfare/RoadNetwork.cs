@@ -189,6 +189,7 @@ public static class RoadNetwork
         _spare.Clear();
         _collecting = _checkMonth = false;
         _nextCollect = 0f;
+        ResetSearch();
         LaneZones.Clear();
         LaneTiles.Clear();
         MountainShares.Clear();
@@ -1030,36 +1031,74 @@ public static class RoadNetwork
     #region 寻路
 
     // 地块一级的 A*(八方向，斜走乘 1.41)；step 返回进入这块的代价，负数为不可走；minStep 是最低的单步代价(估价用)
+    // 寻路用的表按地块编号记在数组里反复用，印记不等于这一趟的就算没走过：以前每趟新建两张字典一个集合，
+    // 舰队一起改道时一拍分配近五十 MB。只在主线程寻(后台那份见 FrontSystem.March)，代价函数里不能再寻路
+    private static float[] _searchCost = new float[0];
+    private static TileZone[] _searchBack = new TileZone[0];
+    private static int[] _searchSeen = new int[0], _searchClosed = new int[0];
+    private static int _searchStamp;
+    private static readonly List<(float key, TileZone zone)> SearchOpen = new();
+
+    private static void GrowSearch(int id)
+    {
+        if (id < _searchCost.Length) return;
+        int size = Math.Max(id + 1, Math.Max(_searchCost.Length * 2, World.world?.zone_calculator?.zones?.Count ?? 0));
+        Array.Resize(ref _searchCost, size);
+        Array.Resize(ref _searchBack, size);
+        Array.Resize(ref _searchSeen, size);
+        Array.Resize(ref _searchClosed, size);
+    }
+
+    private static void ResetSearch()
+    {
+        _searchCost = new float[0];
+        _searchBack = new TileZone[0];
+        _searchSeen = new int[0];
+        _searchClosed = new int[0];
+        _searchStamp = 0;
+        SearchOpen.Clear();
+    }
+
     private static List<TileZone> FindZones(TileZone from, TileZone to, Func<TileZone, float> step, float minStep)
     {
         if (from == null || to == null) return null;
         if (from == to) return new List<TileZone> { from };
-        var cost = new Dictionary<int, float> { [from.id] = 0f };
-        var previous = new Dictionary<int, TileZone>();
-        var closed = new HashSet<int>();
-        var open = new List<(float key, TileZone zone)> { (0f, from) };
-        while (open.Count > 0 && closed.Count < MaxSearch)
+        GrowSearch(Math.Max(from.id, to.id));
+        int stamp = ++_searchStamp, closed = 0;
+        _searchCost[from.id] = 0f;
+        _searchBack[from.id] = null;
+        _searchSeen[from.id] = stamp;
+        List<(float key, TileZone zone)> open = SearchOpen;
+        open.Clear();
+        open.Add((0f, from));
+        while (open.Count > 0 && closed < MaxSearch)
         {
             TileZone zone = CorpsSystem.PopMin(open);
             if (zone == to) break;
-            if (!closed.Add(zone.id)) continue;
-            float here = cost[zone.id];
+            if (_searchClosed[zone.id] == stamp) continue;
+            _searchClosed[zone.id] = stamp;
+            closed++;
+            float here = _searchCost[zone.id];
             foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
             {
-                if (next == null || closed.Contains(next.id)) continue;
+                if (next == null) continue;
+                if (next.id >= _searchCost.Length) GrowSearch(next.id);
+                if (_searchClosed[next.id] == stamp) continue;
                 float enter = step(next);
                 if (enter < 0f) continue;
                 if (next.x != zone.x && next.y != zone.y) enter *= 1.41f;
                 float total = here + enter;
-                if (cost.TryGetValue(next.id, out float known) && known <= total) continue;
-                cost[next.id] = total;
-                previous[next.id] = zone;
+                if (_searchSeen[next.id] == stamp && _searchCost[next.id] <= total) continue;
+                _searchCost[next.id] = total;
+                _searchBack[next.id] = zone;
+                _searchSeen[next.id] = stamp;
                 CorpsSystem.PushHeap(open, (total + Distance(next, to) * minStep, next));
             }
         }
-        if (!previous.ContainsKey(to.id)) return null;
+        open.Clear();
+        if (_searchSeen[to.id] != stamp) return null;
         var path = new List<TileZone>();
-        for (TileZone zone = to; zone != null; zone = previous.TryGetValue(zone.id, out TileZone back) ? back : null)
+        for (TileZone zone = to; zone != null; zone = _searchBack[zone.id])
         {
             path.Add(zone);
             if (zone == from) break;

@@ -42,7 +42,7 @@ public class CompatLocalization : GamePatch
         if (string.IsNullOrEmpty(language)) return;
         foreach ((string folder, string probeType) in Mods)
         {
-            if (AccessTools.TypeByName(probeType) == null) continue;
+            if (EmpireCraft.Scripts.HelperFunc.LoadedType.Find(probeType) == null) continue;
             Dictionary<string, string> texts = Load(folder, language);
             if (texts == null) continue;
             foreach (KeyValuePair<string, string> pair in texts) LM.AddToCurrentLocale(pair.Key, pair.Value);

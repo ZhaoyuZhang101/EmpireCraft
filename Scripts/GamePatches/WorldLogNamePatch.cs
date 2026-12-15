@@ -134,17 +134,93 @@ public class WorldLogNamePatch : GamePatch
         return _sharedNames;
     }
 
+    // 各国的铭牌名与原始名称各留一份，平时每帧顺手重拼几国(见 NamesTick)，约 EntrySeconds(世界时间)轮完一遍；
+    // 提示来时只把现成的拼成名表。以前名表过期后下一条提示当场把几百国全拼一遍，单帧几十到两百多毫秒，
+    // 决议办成、帝位更替这些必写提示的事都跟着卡一下。国家本名变了的不等轮到，当场重拼
+    private sealed class NameEntry
+    {
+        public string BaseName, Display;
+        public string[] Raws;
+    }
+
+    private const double EntrySeconds = 5d, TickMilliseconds = 0.5d;
+    private static readonly Dictionary<long, NameEntry> Entries = new();
+    private static MapBox _entriesWorld;
+    private static double _tickedAt = -1d, _entriesDue;
+    private static int _entryCursor;
+
+    private static NameEntry Refresh(Kingdom kingdom)
+    {
+        string display = EmpireCraftNamePlateLibrary.GetDisplayName(kingdom);
+        return Entries[kingdom.id] = new NameEntry
+        {
+            BaseName = kingdom.data.name,
+            Display = display,
+            Raws = string.IsNullOrWhiteSpace(display) ? Array.Empty<string>() : new List<string>(RawNames(kingdom)).ToArray()
+        };
+    }
+
+    private static void AdoptWorld()
+    {
+        if (ReferenceEquals(_entriesWorld, World.world)) return;
+        _entriesWorld = World.world;
+        Entries.Clear();
+        _entryCursor = 0;
+        _entriesDue = 0d;
+        _tickedAt = -1d;
+    }
+
+    // 每帧(ModClass.Update)：还没来过提示、暂停着时不走
+    public static void NamesTick()
+    {
+        if (Entries.Count == 0 || World.world?.kingdoms == null || !Config.game_loaded || Config.paused || SmoothLoader.isLoading()) return;
+        AdoptWorld();
+        double now = World.world.getCurWorldTime();
+        List<Kingdom> kingdoms = World.world.kingdoms.list;
+        double passed = _tickedAt < 0d || now < _tickedAt ? 0d : now - _tickedAt;
+        _tickedAt = now;
+        _entriesDue = Math.Min(kingdoms.Count, _entriesDue + kingdoms.Count * passed / EntrySeconds);
+        if (_entriesDue < 1d) return;
+        using var timing = FrameProfiler.Measure("提示国名·轮换");
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        while (_entriesDue >= 1d && watch.Elapsed.TotalMilliseconds < TickMilliseconds)
+        {
+            _entriesDue -= 1d;
+            if (_entryCursor >= kingdoms.Count)
+            {
+                _entryCursor = 0;
+                DropGone();
+                if (kingdoms.Count == 0) return;
+            }
+            Kingdom kingdom = kingdoms[_entryCursor++];
+            if (kingdom?.data == null || kingdom.isRekt()) continue;
+            try { Refresh(kingdom); }
+            catch (Exception) { Entries.Remove(kingdom.id); } // 名字正拼不出来的，等提示来时再拼
+        }
+    }
+
+    private static void DropGone()
+    {
+        List<long> gone = null;
+        foreach (long id in Entries.Keys)
+            if (World.world.kingdoms.get(id)?.data == null) (gone ??= new List<long>()).Add(id);
+        if (gone == null) return;
+        foreach (long id in gone) Entries.Remove(id);
+    }
+
     // 原始名称 → 铭牌名称。各国若原始名称撞名(不同国家、或与城市同名)就不替换；提示所属的国家另算(见 OwnNames)
     private static Dictionary<string, string> BuildNameMap()
     {
+        AdoptWorld();
         var map = new Dictionary<string, string>();
         var ambiguous = new HashSet<string>();
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
             if (kingdom?.data == null || kingdom.isRekt()) continue;
-            string display = EmpireCraftNamePlateLibrary.GetDisplayName(kingdom);
+            if (!Entries.TryGetValue(kingdom.id, out NameEntry entry) || entry.BaseName != kingdom.data.name) entry = Refresh(kingdom);
+            string display = entry.Display;
             if (string.IsNullOrWhiteSpace(display)) continue;
-            foreach (string raw in RawNames(kingdom))
+            foreach (string raw in entry.Raws)
             {
                 if (ambiguous.Contains(raw)) continue;
                 if (map.TryGetValue(raw, out string existing) && existing != display)

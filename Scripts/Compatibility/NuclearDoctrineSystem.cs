@@ -57,7 +57,7 @@ public static class NuclearDoctrineSystem
         {
             if (_resolved) return _tryStrike;
             _resolved = true;
-            _tryStrike = AccessTools.TypeByName("WarMobilization.NuclearStrikeSystem")?
+            _tryStrike = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarMobilization.NuclearStrikeSystem")?
                 .GetMethod("TryPlayerNuclearStrike", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             return _tryStrike;
         }

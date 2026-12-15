@@ -71,7 +71,7 @@ public class WarBoxResourcePatch : GamePatch
     {
         try
         {
-            Type type = AccessTools.TypeByName(typeName);
+            Type type = EmpireCraft.Scripts.HelperFunc.LoadedType.Find(typeName);
             MethodInfo target = type == null ? null : AccessTools.Method(type, method);
             if (target == null) return;
             harmony.Patch(target,

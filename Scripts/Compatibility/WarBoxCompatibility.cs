@@ -56,7 +56,7 @@ public static partial class WarBoxCompatibility
     {
         if (_applied || harmony == null) return;
         _applied = true;
-        if (AccessTools.TypeByName("WarBox.Content.DiplomacyRelations") == null) return; // 没装 WarBox
+        if (EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.Content.DiplomacyRelations") == null) return; // 没装 WarBox
 
         TryPatch(harmony, "WarBox.Content.DiplomacyRelations", "Set", nameof(BeforeSetRelation));
         // 关闭军团统领实体时，工厂不再造实体载具，改为城里的账面数(见 WarBoxVehicles)
@@ -89,7 +89,7 @@ public static partial class WarBoxCompatibility
     {
         try
         {
-            Type type = AccessTools.TypeByName(typeName);
+            Type type = EmpireCraft.Scripts.HelperFunc.LoadedType.Find(typeName);
             MethodInfo method = type == null
                 ? null
                 : AccessTools.GetDeclaredMethods(type).FirstOrDefault(m => m.Name == methodName);
@@ -378,7 +378,7 @@ public static partial class WarBoxCompatibility
         if (!_financeLookupDone)
         {
             _financeLookupDone = true;
-            Type type = AccessTools.TypeByName("WarBox.Content.EconomyFinanceSystem");
+            Type type = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.Content.EconomyFinanceSystem");
             _financeSnapshot = type == null ? null : AccessTools.Method(type, "GetSnapshot", new[] { typeof(Kingdom) });
             Type snapshot = _financeSnapshot?.ReturnType;
             _crisisYearsLeft = snapshot == null ? null : AccessTools.Field(snapshot, "CrisisYearsLeft");
@@ -420,7 +420,7 @@ public static partial class WarBoxCompatibility
         if (!_protestLookupDone)
         {
             _protestLookupDone = true;
-            Type type = AccessTools.TypeByName("WarBox.Content.ProtestSystem");
+            Type type = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.Content.ProtestSystem");
             _isStrike = type == null ? null : AccessTools.Method(type, "IsStrike", new[] { typeof(City) });
             _isDemonstrating = type == null ? null : AccessTools.Method(type, "IsDemonstrating", new[] { typeof(City) });
         }

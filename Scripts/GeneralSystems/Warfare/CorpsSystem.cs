@@ -205,6 +205,9 @@ public static partial class CorpsSystem
         using (FrameProfiler.Measure("战线·逐格推进")) FrontSystem.SmoothTick();
         // 路网与航线(行军、航行据此寻路；自己按真实时间限频，见 RoadNetwork)
         using (FrameProfiler.Measure("路网")) RoadNetwork.Tick();
+        // 上一拍改道的舰队排队寻路(限时，见 NavySystem.RouteTick)
+        try { NavySystem.RouteTick(); }
+        catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][海军] 舰队寻路失败: {exception.Message}"); }
         // 节拍按整秒往前推，不按本帧时刻重置：以前每拍都拖长一帧的时间(开快速时一拍拖到 1.2 秒)，
         // 兵牌按一拍一秒插值，到位后干等，走起来一顿一顿。一步跨了几个世界秒就补几拍，落后太多(暂停、卡顿)才重新对齐(见 SecondBeats)
         int beats = SecondBeats.Due(ref _lastSecond, now);

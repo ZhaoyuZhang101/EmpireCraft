@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -61,6 +62,8 @@ public static class NavySystem
         FlagshipRetry.Clear();
         StuckSeconds.Clear();
         Courses.Clear();
+        Routing.Clear();
+        RoutingIds.Clear();
         FlagshipIndex.Clear();
         DesiredLanding.Clear();
         CoastCache.Clear();
@@ -832,6 +835,35 @@ public static class NavySystem
         return Vector3.Lerp(from.centerTile.posV, to.centerTile.posV, steps - index);
     }
 
+    // 改道的舰队排队寻路，每帧至多用这么久(至少寻一支)：派遣一轮下来几十支一起改道，以前在一拍里寻完，单帧近四百毫秒。
+    // 兵牌走到哪只管画，海战照所在海区算，晚几帧起航不影响胜负。独立核心没有画面要顾，仍当场寻
+    private const double RouteMilliseconds = 3d;
+    private static readonly Queue<FleetData> Routing = new();
+    private static readonly HashSet<long> RoutingIds = new();
+
+    public static void RouteTick()
+    {
+        if (Routing.Count == 0) return;
+        using var timing = FrameProfiler.Measure("军团·舰队寻路");
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            FleetData fleet = Routing.Dequeue();
+            RoutingIds.Remove(fleet.id);
+            TileZone current = CorpsSystem.ZoneById(fleet.zone_id), target = SeaRegionSystem.Get(fleet.region_id)?.Center;
+            if (current == null || target == null || current == target || HasCourse(fleet, current, target, out _)) continue;
+            FindCourse(fleet, current, target);
+        } while (Routing.Count > 0 && watch.Elapsed.TotalMilliseconds < RouteMilliseconds);
+    }
+
+    // 缓存的航线还用得上：去的还是那里、人还在线上(寻不到路的也算，照就近挪)
+    private static bool HasCourse(FleetData fleet, TileZone current, TileZone target, out (int target, List<int> path) course) =>
+        Courses.TryGetValue(fleet.id, out course) && course.target == target.id &&
+        (course.path == null || course.path.Count >= 2 && course.path[0] == current.id);
+
+    private static (int target, List<int> path) FindCourse(FleetData fleet, TileZone current, TileZone target) =>
+        Courses[fleet.id] = (target.id, RoadNetwork.SeaPath(current, target)?.Select(zone => zone.id).ToList());
+
     private static void StepZone(FleetData fleet)
     {
         SeaRegionSystem.Region region = SeaRegionSystem.Get(fleet.region_id);
@@ -845,11 +877,15 @@ public static class NavySystem
             return;
         }
         if (current == target) return;
-        if (!Courses.TryGetValue(fleet.id, out var course) || course.target != target.id ||
-            course.path != null && (course.path.Count < 2 || course.path[0] != current.id))
+        if (!HasCourse(fleet, current, target, out var course))
         {
-            course = (target.id, RoadNetwork.SeaPath(current, target)?.Select(zone => zone.id).ToList());
-            Courses[fleet.id] = course;
+            if (!SimulationFrameBudget.ServerMilliseconds.HasValue)
+            {
+                // 排队寻路，寻好了下一拍再走
+                if (RoutingIds.Add(fleet.id)) Routing.Enqueue(fleet);
+                return;
+            }
+            course = FindCourse(fleet, current, target);
         }
         if (course.path != null && course.path.Count >= 2)
         {

@@ -149,6 +149,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         // 上一帧网格超限的文字在这里删减(重建当中不能改字，见 TextOverflowGuardPatch)
         EmpireCraft.Scripts.GamePatches.TextOverflowGuardPatch.Tick();
         using (FrameProfiler.Measure("后台·图层诊断")) EmpireCraft.Scripts.GeneralSystems.LayerDiagnostics.Tick();
+        // 世界提示里换国名用的名表：每帧重拼几国(见 WorldLogNamePatch)
+        EmpireCraft.Scripts.GamePatches.WorldLogNamePatch.NamesTick();
         using (FrameProfiler.Measure("后台·飞地补洞")) EmpireCraft.Scripts.GeneralSystems.EnclaveFill.Tick();
         // 科技回退神力：超出科技的建筑逐城分帧降级、补盖(见 TechRollbackSystem)
         EmpireCraft.Scripts.GeneralSystems.TechRollbackSystem.Tick();

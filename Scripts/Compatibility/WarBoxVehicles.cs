@@ -44,8 +44,8 @@ public static partial class WarBoxCompatibility
         if (!CorpsSystem.NoMilitaryUnits || __instance?.data == null || __instance.isRekt()) return true;
         try
         {
-            _factoriesOn ??= AccessTools.Field(AccessTools.TypeByName("WarBox.WarBox"), "warbox_factories");
-            _perPop ??= AccessTools.Field(AccessTools.TypeByName("WarBox.WarBox"), "warbox_army_per_pop");
+            _factoriesOn ??= AccessTools.Field(EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.WarBox"), "warbox_factories");
+            _perPop ??= AccessTools.Field(EmpireCraft.Scripts.HelperFunc.LoadedType.Find("WarBox.WarBox"), "warbox_army_per_pop");
             if (_factoriesOn != null && !(bool)_factoriesOn.GetValue(null)) return false;
             if (World.world.isPaused()) return false;
             FactoryTimers.TryGetValue(__instance.id, out float timer);

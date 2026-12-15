@@ -14,7 +14,7 @@ public class ModSettingsPatch : GamePatch
 
     public void Initialize()
     {
-        Type window = AccessTools.TypeByName("NeoModLoader.ui.ModConfigureWindow");
+        Type window = EmpireCraft.Scripts.HelperFunc.LoadedType.Find("NeoModLoader.ui.ModConfigureWindow");
         var show = window == null ? null : AccessTools.Method(window, "ShowWindow", new[] { typeof(ModConfig) });
         if (show == null) return;
         new Harmony(nameof(ModSettingsPatch)).Patch(show,
