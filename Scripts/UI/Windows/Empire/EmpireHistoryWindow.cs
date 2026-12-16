@@ -24,6 +24,7 @@ public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBac
 
     private static Subject _pending;
     private static EmpireCraftHistory _pendingReign;
+    private static bool _pendingSummary;
     private Subject _subject;
     private RealmShell _shell;
     private AnnalsPage _page;
@@ -49,6 +50,13 @@ public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBac
     public static void Open(FallenEmpireRecord record, EmpireCraftHistory reign = null)
     {
         if (record != null) Show(new Subject { Fallen = record }, reign);
+    }
+
+    // 刚亡的帝国：直接翻到史书里的总论
+    public static void OpenSummary(long empireId)
+    {
+        _pendingSummary = true;
+        Show(new Subject { Fallen = RecordOf(empireId) }, null);
     }
 
     // 只知道帝国编号(帝国法理窗口里的历代帝国)
@@ -95,6 +103,8 @@ public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBac
         _page.Reset();
         if (_pendingReign != null) _page.Pick(_pendingReign);
         _pendingReign = null;
+        if (_pendingSummary) _page.PickSummary();
+        _pendingSummary = false;
         Draw();
     }
 

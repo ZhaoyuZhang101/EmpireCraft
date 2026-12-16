@@ -40,7 +40,8 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
     private string _shelf = "", _search = "";
     private int _page;
     private long _selected = -1L;
-    private bool _listed, _fresh, _choosing;
+    private bool _listed, _fresh, _choosing, _world;
+    private readonly ScribeDesk _desk = new();
     private List<Book> _books = new();
 
     // ───────── 入口 ─────────
@@ -83,7 +84,7 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
         _pending = null;
         _shelf = _search = "";
         _page = _volume = _leaf = 0;
-        _fresh = _choosing = false;
+        _fresh = _choosing = _world = false;
         _burning = -1L;
         _selected = _scope.Book;
         _reading = _scope.Reading;
@@ -154,22 +155,33 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
         if (!whole) foot.Add((ShellArt.Icon("open_book"), LM.Get("library_all"), () => Show(new Scope()), null));
         string name = _scope.Culture.Length > 0 ? string.Format(LM.Get("library_of"), _scope.Culture.GetCultureTranslate())
             : city != null ? string.Format(LM.Get("library_of"), city.GetCityName()) : author.Exists ? string.Format(LM.Get("library_of_person"), author.Name) : LM.Get("library_all");
-        Shell.DrawRail(new RealmShell.RailHead
-        {
-            Centered = true, Icon = ShellArt.Icon("open_book"), Nation = ShellArt.DefaultNation, Name = name, Line = string.Format(LM.Get("library_count"), _books.Count), Foot = foot
-        }, _reading ? null : _shelf, new[] { "" }.Concat(LibrarySystem.Shelves).Select(shelf => new RailNavItem
+        // 天下大势：史官照编年写的一篇，只在看全部藏书时有
+        var items = new[] { "" }.Concat(LibrarySystem.Shelves).Select(shelf => new RailNavItem
         {
             Id = shelf, Label = shelf == "" ? LM.Get("library_every") : ShelfName(shelf), Icon = ShellArt.Icon(shelf == "" ? "open_book" : IconOf(shelf)),
             Count = (shelf == "" ? _books.Count : _books.Count(book => LibrarySystem.ShelfOf(book) == shelf)).ToString(), Tip = shelf == "" ? null : LM.Get("library_shelf_" + shelf + "_tip"),
             Open = () => Pick(shelf)
-        }));
+        }).ToList();
+        items.Add(new RailNavItem
+        {
+            Id = ScribeSources.WorldKey, Label = LM.Get("scribe_world"), Icon = ShellArt.Icon("globe"), Tip = LM.Get("scribe_world_tip"), Visible = whole, Open = () =>
+            {
+                _world = true;
+                _reading = _choosing = false;
+                Refresh();
+            }
+        });
+        Shell.DrawRail(new RealmShell.RailHead
+        {
+            Centered = true, Icon = ShellArt.Icon("open_book"), Nation = ShellArt.DefaultNation, Name = name, Line = string.Format(LM.Get("library_count"), _books.Count), Foot = foot
+        }, _reading ? null : _world ? ScribeSources.WorldKey : _shelf, items);
     }
 
     private void Pick(string shelf)
     {
         _shelf = shelf;
         _page = 0;
-        _reading = _choosing = false;
+        _reading = _choosing = _world = false;
         Refresh();
     }
 
@@ -183,6 +195,11 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
             return;
         }
         _reading = false;
+        if (_world)
+        {
+            DrawWorld(page);
+            return;
+        }
         if (_choosing)
         {
             DrawCultures(page);
@@ -228,6 +245,21 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
         }
         if (_listed) DrawList(page, shown);
         else DrawScene(page, shown);
+    }
+
+    private void DrawWorld(Pane page)
+    {
+        ScribeSource source = ScribeSources.OfWorld();
+        Pane card = page.WholeCard(0f, 0f, page.W, page.H, source.Title, "globe", null, true);
+        if (ScribeArchive.Get(source.Key) != null) ScribeDesk.Mark(card, card.W - Pane.CardPadX, 8f);
+        _desk.Key = _desk.Subject = source.Key;
+        _desk.Title = _desk.Spine = source.Title;
+        _desk.Facts = source.Facts.Count;
+        _desk.Source = () => source;
+        _desk.Publish = ScribeSources.PublishWorld;
+        _desk.Fallback = LM.Get("scribe_unset_world");
+        _desk.Redraw = Refresh;
+        _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, card.H - 45f - Pane.CardPadY, "Desk"), 0f);
     }
 
     private void Turn(bool listed)
