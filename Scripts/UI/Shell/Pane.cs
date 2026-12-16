@@ -157,6 +157,7 @@ public sealed class Pane
         image.color = sprite == null ? Color.clear : dim && grey == null ? new Color(0.42f, 0.42f, 0.42f, 1f) : Color.white;
         image.preserveAspect = keepAspect;
         image.raycastTarget = false;
+        if (!dim) IconReel.Attach(image);
         return image;
     }
 

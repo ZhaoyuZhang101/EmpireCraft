@@ -33,6 +33,7 @@
 | 纯净地图城市平面图的建筑图块(3×3 像素，按时代分代) | 平涂像素图块，"." 透明露出街区底色 | `citymap_forge.py`(单独脚本) | `GameResources/ui/citymap/<名>.png` |
 | 图外场景(地图摆在案上)的桌面、裱边、陈设 | 四个时代各一套；陈设先画 256 画布再缩成 54~92 像素、1px 黑描边；桌面贴图四面接得上；裱边九宫格角 64×40、边 24；陈设的摆法在 `MapDeskComposer.Layouts` | `map_scene_forge.py`(单独脚本) | `GameResources/ui/mapscene/<时代>/` |
 | 纯净地图皇帝、教宗标记 | 两层叠画：骨白圆形印面(游戏里按帝国、教廷所在国颜色染色) + 旧铜环与冠(印面处透明)；冠按文化取(华夏冕 `marker`、西方帝冠 `marker_roma`)，教宗三重冕 `marker_pope`；十字、拱架这类一两像素宽的细部按 28 像素格子画 | `emperor_marker_forge.py`(单独脚本，`CROWNS` 表) | `GameResources/ui/icons/emperor/marker*.png` |
+| 外壳图标的动画(悬停、选中才播) | 在 `ui/shell` 成品像素上动部件，平时仍用原图；一帧 28×28 横排，首尾接得上；城墙、牌位这类不该动的不做 | `anim_forge.py`(单独脚本，同时改写 `IconReel.cs` 的速度表；改了原图要重跑) | `GameResources/ui/shell/anim/<名>.png` |
 
 **角标含义**：骨白 = 增加 / 转移 / 允许 / 互换；血红 = 取消 / 销毁 / 揭发 / 停止；旧铜 = 提升 / 新立；枪灰双剑 = 战争；红印 = 涉及法理；小冕 = 帝国。
 

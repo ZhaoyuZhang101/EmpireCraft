@@ -20,6 +20,7 @@ public static class ShellArt
     {
         if (string.IsNullOrEmpty(name)) return null;
         Sprite sprite = name.IndexOf('/') < 0 ? SpriteTextureLoader.getSprite("ui/shell/" + name) : null;
+        IconReel.Know(name, sprite);
         return sprite != null ? sprite : SpriteTextureLoader.getSprite(name);
     }
 
