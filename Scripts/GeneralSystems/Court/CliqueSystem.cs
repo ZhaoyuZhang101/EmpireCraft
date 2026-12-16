@@ -208,14 +208,33 @@ public static partial class CliqueSystem
     private static bool Settled(FixedFaction faction) =>
         faction.CliqueFoundedAt < 0d || Date.getYearsSince(faction.CliqueFoundedAt) >= MinYearsBeforeMerge;
 
-    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)：排队分帧做，大帝国一口气做完要十几毫秒
-    public static void Yearly(Empire empire) => YearQueue.Begin(empire);
+    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)：排队分帧做，大帝国一口气做完要十几毫秒。
+    // 例行检查一年要来好几回，这里按帝国记上回是哪年，满一年才再结；换了政体的(模板派系重建了)当回就结，不等满年。
+    // 以前没记，一年结十来回，立派、合并、改派的机会都跟着翻了十来倍(用户 2026-12-16 定"一年一次")
+    public static void Yearly(Empire empire)
+    {
+        if (empire?.data == null || World.world == null) return;
+        double now = World.world.getCurWorldTime();
+        Regime regime = empire.CoreKingdom?.GetRegime();
+        if (LastYear.TryGetValue(empire.data.id, out (double at, Regime regime) last) && ReferenceEquals(last.regime, regime) &&
+            now >= last.at && Date.getYearsSince(last.at) < 1)
+        {
+            // 补录自己也按满一年算：队尾那回差了几帧没满年的，下一回例行检查时补上，免得空过一年
+            AI.ActorAI.EmpireCraftActorCheckFaction.EnrollOfficials(empire);
+            return;
+        }
+        LastYear[empire.data.id] = (now, regime);
+        YearQueue.Begin(empire);
+    }
+
+    private static readonly Dictionary<long, (double at, Regime regime)> LastYear = new();
 
     public static void TickYears() => YearQueue.Tick();
 
     public static void ResetWorldState()
     {
         YearQueue.Clear();
+        LastYear.Clear();
         _roster = null;
         _rosterOf = null;
     }
