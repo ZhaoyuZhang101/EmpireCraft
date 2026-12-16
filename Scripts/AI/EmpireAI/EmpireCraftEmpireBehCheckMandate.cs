@@ -38,6 +38,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         empire.BackfillPersonIdentities();
         // 旧档里早已离任的省道长官身上还留着的国公
         GovernorPeerageCleanup.Once(empire);
+        // 旧档里同一国号有两位先帝谥号相同的，后一位改成双字(只理一次)
+        if (empire.AllowsPosthumousNames()) EmpireCraft.Scripts.HelperFunc.PosthumousNameGenerator.Distinguish(empire);
         // 今上为还没定谥的先帝定谥号、庙号(见 Empire.ConferPosthumousNames)；退位、被废后并回人口的还活着，不定谥
         // 定谥要今上本人出面(ConferPosthumousNames 只收实体)：纯数据的皇帝这时才落成，定完并回(见 KingdomRulerSummon)
         if (empire.HasEmperorPerson() && empire.IsNeedToSetPosthumous())

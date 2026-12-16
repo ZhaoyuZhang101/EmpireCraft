@@ -13,7 +13,7 @@ namespace EmpireCraft.Scripts.HelperFunc
     // 这里把帝王纪整理成一生的要点(Facts)、按类取字(Decide)、写回帝王纪(Assign)。
     // 朝臣拟谥与今上改动、追尊父祖、给先帝改谥见 PosthumousCourt。
     // 用字是本地化键(rule_miaohaoprefixes_* / rule_shihao_*，双字谥是 rule_shihao_<甲>_<乙>，见 Locales/Cultures 下的两个 csv)，
-    // 同一朝代内尽量不重复。
+    // 谥号、称宗的庙号在同一帝国同一国号的历代先帝里不重复(换了姓的前朝也算)；开国称祖、二世称太宗各朝各论。
     public static class PosthumousNameGenerator
     {
         public const string SuffixZu = "miaohaosuffixes_zu";
@@ -153,13 +153,14 @@ namespace EmpireCraft.Scripts.HelperFunc
         // lean：谥议时的偏向(见 PosthumousCourt)，0 为按功过直书
         public static Result Decide(Empire empire, EmpireCraftHistory reign, int lean = 0)
         {
-            List<EmpireCraftHistory> dynasty = (empire?.data?.history ?? new List<EmpireCraftHistory>())
-                .Where(other => other != null && other != reign && !other.is_republic &&
-                                other.dynasty_name == reign.dynasty_name && other.royal_surname == reign.royal_surname)
-                .ToList();
-            var usedMiao = new HashSet<string>(dynasty.Where(other => !string.IsNullOrEmpty(other.miaohao_name))
-                .Select(other => LM.Get(other.miaohao_name)));
-            var usedShi = new HashSet<string>(dynasty.Where(other => !string.IsNullOrEmpty(other.shihao_name))
+            // 国号没变只换了姓的前朝也要避开，不然一国会有两个"武帝"
+            List<EmpireCraftHistory> namesakes = (empire?.data?.history ?? new List<EmpireCraftHistory>())
+                .Where(other => other != null && other != reign && !SamePerson(other, reign) && SameRealm(other, reign)).ToList();
+            HashSet<string> Temples(IEnumerable<EmpireCraftHistory> list) =>
+                new(list.Where(other => !string.IsNullOrEmpty(other.miaohao_name)).Select(other => LM.Get(other.miaohao_name)));
+            // 称祖、二世称太宗只看本朝：新朝另立太庙，汉有太祖、后来的汉也可以有太祖
+            HashSet<string> houseMiao = Temples(namesakes.Where(other => SameHouse(other, reign))), usedMiao = Temples(namesakes);
+            var usedShi = new HashSet<string>(namesakes.Where(other => !string.IsNullOrEmpty(other.shihao_name))
                 .Select(other => LM.Get(other.shihao_name)));
 
             GeneralSystems.PosthumousRules rules = GeneralSystems.PosthumousRules.Config;
@@ -171,20 +172,83 @@ namespace EmpireCraft.Scripts.HelperFunc
             {
                 bool zu = verdict.Zu;
                 // 称祖的"高""太""世""烈"本朝只有一位：已经有了就改称宗
-                if (zu && temple.All(c => usedMiao.Contains(LM.Get("rule_miaohaoprefixes_" + MiaoKeys[c]))) && !empire.IsFoundingEmperorHistory(reign))
+                if (zu && temple.All(c => houseMiao.Contains(LM.Get("rule_miaohaoprefixes_" + MiaoKeys[c]))) && !empire.IsFoundingEmperorHistory(reign))
                 {
                     zu = false;
                     string[] lesser = rules.Category("conqueror").temple.Where(MiaoKeys.ContainsKey).ToArray();
                     if (lesser.Length > 0) temple = lesser;
                 }
-                result.miao = Pick("rule_miaohaoprefixes_", MiaoKeys, temple, usedMiao, zu ? null : MiaoFallback);
+                result.miao = Pick("rule_miaohaoprefixes_", MiaoKeys, temple,
+                    zu || verdict.Category == "second" ? houseMiao : usedMiao, zu ? null : MiaoFallback);
                 result.miao_suffix = zu ? SuffixZu : SuffixZong;
             }
             result.shi = PickShi(category, usedShi, verdict.Pair);
             return result;
         }
 
-        // 功德突出的先取双字；平常先取单字，这一类的单字本朝都用过了改取双字，再没有才从同一口气的字里递补
+        private static bool SamePerson(EmpireCraftHistory one, EmpireCraftHistory other) =>
+            one.identity_id > 0 && one.identity_id == other.identity_id;
+
+        private static bool SameHouse(EmpireCraftHistory one, EmpireCraftHistory other) =>
+            one.dynasty_name == other.dynasty_name && one.royal_surname == other.royal_surname;
+
+        private static bool SameRealm(EmpireCraftHistory one, EmpireCraftHistory other) => !one.is_republic && !other.is_republic &&
+            (SameHouse(one, other) || !string.IsNullOrEmpty(one.empire_name) && one.empire_name == other.empire_name);
+
+        // 旧档：同一国号下后来的先帝与前面的谥号相同，先定的不动，后面的改成双字(武→宣武)，原谥记在 shi_former。一个帝国只理一次
+        public static int Distinguish(Empire empire)
+        {
+            if (empire?.data?.history == null || empire.data.posthumous_distinguished) return 0;
+            empire.data.posthumous_distinguished = true;
+            List<EmpireCraftHistory> history = empire.data.history.Where(item => item != null && !string.IsNullOrEmpty(item.shihao_name)).ToList();
+            int changed = 0;
+            for (int index = 1; index < history.Count; index++)
+            {
+                EmpireCraftHistory reign = history[index];
+                // 剧本里的史实谥号不动
+                if (!reign.shihao_name.StartsWith("rule_shihao_", StringComparison.Ordinal)) continue;
+                string former = LM.Get(reign.shihao_name);
+                bool Rival(EmpireCraftHistory other) => other != reign && !SamePerson(other, reign) && SameRealm(other, reign);
+                if (!history.Take(index).Any(other => Rival(other) && LM.Get(other.shihao_name) == former)) continue;
+                var used = new HashSet<string>(history.Where(Rival).Select(other => LM.Get(other.shihao_name)));
+                string key = FreePair(ShiCharacters(reign.shihao_name), used, empire.IsFoundingEmperorHistory(reign));
+                if (key == null) continue;
+                foreach (EmpireCraftHistory part in history)
+                {
+                    if (part != reign && !SamePerson(part, reign)) continue;
+                    part.shihao_name = key;
+                    if (part.shihao_long is { Count: > 0 }) part.shihao_long = part.shihao_long.Take(part.shihao_long.Count - 1).Append(key).ToList();
+                    if (string.IsNullOrEmpty(part.shi_former)) part.shi_former = former;
+                }
+                changed++;
+            }
+            return changed;
+        }
+
+        // 谥号键还原成字("rule_shihao_xuan_wu" → "宣武")，与界面语言无关
+        private static string ShiCharacters(string key) => string.Concat(key.Substring("rule_shihao_".Length).Split('_')
+            .Select(part => ShiKeys.FirstOrDefault(item => item.Value == part).Key ?? ""));
+
+        // 没用过的双字谥：先找带着这个字的(武→宣武、孝武)，再找同一口气的；都用完了返回空。
+        // 开国之君先用开国的(神武、文武)，别的先帝不用开国的字
+        private static string FreePair(string shi, HashSet<string> used, bool founder = false)
+        {
+            if (string.IsNullOrEmpty(shi)) return null;
+            string last = shi.Substring(shi.Length - 1);
+            int tone = GeneralSystems.PosthumousRules.ToneOf(shi);
+            List<string> all = GeneralSystems.PosthumousRules.Config.categories
+                .Where(item => item.Value?.pairs != null && (founder ? item.Key is "founder_great" or "founder" : !item.Key.StartsWith("founder", StringComparison.Ordinal)))
+                .SelectMany(item => item.Value.pairs).Distinct()
+                .Where(pair => GeneralSystems.PosthumousRules.ToneOf(pair) == tone && PairKey(pair) is { } key && !used.Contains(LM.Get(key))).ToList();
+            List<string> pool = all.Where(pair => pair.EndsWith(last, StringComparison.Ordinal)).ToList();
+            if (pool.Count == 0) pool = all.Where(pair => pair.Contains(last)).ToList();
+            if (pool.Count == 0) pool = all;
+            if (pool.Count == 0 && founder) return FreePair(shi, used);
+            return pool.Count == 0 ? null : PairKey(pool[_rng.Next(pool.Count)]);
+        }
+
+        // 功德突出的先取双字；平常先取单字，想用的单字用过了就加一个字成双字(如武→孝武、宣武)，
+        // 这一类的单字双字都用完了才从同一口气的字里递补
         private static string PickShi(GeneralSystems.PosthumousCategory category, HashSet<string> used, bool pairFirst)
         {
             string[] single = category.shi.Where(ShiKeys.ContainsKey).ToArray();
@@ -192,6 +256,15 @@ namespace EmpireCraft.Scripts.HelperFunc
             List<string> pairs = category.pairs.Select(PairKey).Where(key => key != null && !used.Contains(LM.Get(key))).Take(3).ToList();
             bool spent = single.All(c => used.Contains(LM.Get("rule_shihao_" + ShiKeys[c])));
             if (pairs.Count > 0 && (pairFirst || spent)) return pairs[_rng.Next(pairs.Count)];
+            string want = single[_rng.Next(Math.Min(3, single.Length))];
+            if (used.Contains(LM.Get("rule_shihao_" + ShiKeys[want])))
+            {
+                List<string> widened = category.pairs.Where(pair => pair.Contains(want)).Select(PairKey)
+                    .Where(key => key != null && !used.Contains(LM.Get(key))).ToList();
+                if (widened.Count > 0) return widened[_rng.Next(widened.Count)];
+            }
+            if (spent && ShiFallback(single).All(c => used.Contains(LM.Get("rule_shihao_" + ShiKeys[c]))) &&
+                FreePair(single[0], used) is { } rare) return rare;
             return Pick("rule_shihao_", ShiKeys, single, used, ShiFallback(single));
         }
 
