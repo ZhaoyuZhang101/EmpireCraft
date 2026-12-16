@@ -184,8 +184,10 @@ public static class LifeEvents
         Empire empire = kingdom.GetEmpire();
         IEnumerable<PersonView> circle = empire != null && !empire.isRekt() ? Colleagues(empire)
             : kingdom.getCities().Select(city => city.LeaderPerson());
-        foreach (PersonView other in circle)
+        foreach (PersonView listed in circle)
         {
+            // 名单隔着帧用，落成过的人可能已经并回：按族谱身份重认
+            PersonView other = PersonView.Of(listed.Identity);
             if (!other.Alive || other.Identity == null || other.Identity == person.Identity) continue;
             int gap = other.Age - age;
             if (kind == "elder" ? gap >= 15 : kind == "younger" ? gap <= -8 && other.Age >= 18 : Math.Abs(gap) <= 10) near.Add(other);

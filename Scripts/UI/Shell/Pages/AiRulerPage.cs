@@ -18,31 +18,34 @@ public sealed class AiRulerWatch : MonoBehaviour
 {
     private Action _redraw;
     private PixelLabel _clock;
-    private int _book;
-    private bool _busy;
+    // 变了就重画的数、跳秒的字；不给就看 AI 执政的
+    private Func<int> _stamp;
+    private Func<string> _time;
+    private int _seen;
     private float _next;
 
-    public static void Attach(Pane pane, Action redraw, PixelLabel clock = null)
+    public static void Attach(Pane pane, Action redraw, PixelLabel clock = null, Func<int> stamp = null, Func<string> time = null)
     {
         var watch = pane.Object.AddComponent<AiRulerWatch>();
         watch._redraw = redraw;
         watch._clock = clock;
-        watch._book = AiRulerBook.Revision;
-        watch._busy = AiRuler.BalanceBusy;
+        watch._stamp = stamp ?? (() => AiRulerBook.Revision * 2 + (AiRuler.BalanceBusy ? 1 : 0));
+        watch._time = time ?? AiRulerPage.Seconds;
+        watch._seen = watch._stamp();
     }
 
     private void Update()
     {
-        if (_book != AiRulerBook.Revision || _busy != AiRuler.BalanceBusy)
+        if (_seen != _stamp())
         {
             // 重画会拆掉这块面板，只叫一次
             enabled = false;
             _redraw?.Invoke();
             return;
         }
-        if (_clock == null || AiRuler.Ask == null || Time.unscaledTime < _next) return;
+        if (_clock == null || Time.unscaledTime < _next) return;
         _next = Time.unscaledTime + 0.5f;
-        _clock.Text = AiRulerPage.Seconds();
+        _clock.Text = _time();
     }
 }
 

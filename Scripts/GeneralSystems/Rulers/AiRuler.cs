@@ -1,7 +1,6 @@
 #if !EC_SERVER
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -17,21 +16,10 @@ using Newtonsoft.Json.Linq;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 在问的一次
-public sealed class AiRulerAsk
+public sealed class AiRulerAsk : AiCall
 {
     public AiRulerSeat Seat;
-    public string Cause = "", Model = "";
-    internal int World;
-    internal HttpWebRequest Request;
-    // Posted：已经发出去了，断在半路也当花了钱算
-    internal volatile bool Cancelled, Done, Posted;
-    internal string Failed, Text = "";
-    internal int Status;
-    internal long Sent, Received, WorstSent, WorstReceived;
-    internal (double sent, double received)? Price;
-    internal AiBudgetKind Kind;
-    private readonly Stopwatch _watch = Stopwatch.StartNew();
-    public double Seconds => _watch.Elapsed.TotalSeconds;
+    public string Cause = "";
 }
 
 // AI 执政：把指定的国家交给自己填的接口来当君主(用户 2026-12-16)。
@@ -96,16 +84,7 @@ public static class AiRuler
     public static ScribeProvider ProviderOf(AiRulerSeat seat) =>
         ScribeArchive.Rules.providers.Find(item => item.id == seat?.provider) ?? ScribeSettings.Current.Provider;
 
-    public static AiBudgetKind KindOf(ScribeProvider provider) =>
-        provider.local ? AiBudgetKind.Free : ScribeSettings.Current.PriceOf(provider) != null ? AiBudgetKind.Money : AiBudgetKind.Tokens;
-
-    private static bool Affords(ScribeProvider provider, long sent)
-    {
-        ScribeSettings settings = ScribeSettings.Current;
-        (double sent, double received) price = settings.PriceOf(provider) ?? (0d, 0d);
-        return AiRulerRules.Affords(KindOf(provider), settings.ai_spent, settings.ai_budget, settings.ai_tokens, settings.ai_token_budget,
-            AiRulerRules.Cost(sent, Rules.max_tokens, price.sent, price.received), sent + Rules.max_tokens);
-    }
+    public static AiBudgetKind KindOf(ScribeProvider provider) => AiCall.KindOf(provider);
 
     public static void ResetUsage()
     {
@@ -189,19 +168,12 @@ public static class AiRuler
         seat.next_at = cause is "year" or "start" ? now + Math.Max(1, seat.interval) * Year
             : Math.Max(seat.next_at, now + Rules.extra_gap_months * Date.getMonthTime());
         seat.pending = seat.pending_name = "";
-        ScribeSettings settings = ScribeSettings.Current;
         ScribeProvider provider = ProviderOf(seat);
-        ScribeAccount account = settings.AccountOf(provider);
-        Uri address = ScribeRules.Endpoint(account.url);
-        if (!settings.ReadyOf(provider) || !ScribeRules.Safe(address))
-        {
-            Fail(seat, settings.ReadyOf(provider) ? "unsafe" : "unset", 0);
-            return;
-        }
-        string system = Rules.SystemText(seat.person, settings.Language),
+        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language),
             user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
-        long sent = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
-        if (!Affords(provider, sent))
+        var ask = new AiRulerAsk { Seat = seat, Cause = cause };
+        string refused = ask.Launch(provider, system, user, Rules.max_tokens, Rules.idle_seconds);
+        if (refused == "budget")
         {
             // 用完了：同样要花钱的这几国都收回
             AiBudgetKind kind = KindOf(provider);
@@ -209,16 +181,13 @@ public static class AiRuler
             EventRecorder.Record(null, LM.Get("ai_ruler_budget_out"), default(PersonView), realm);
             return;
         }
-        var ask = new AiRulerAsk
+        if (refused != null)
         {
-            Seat = seat, Cause = cause, Model = account.model.Trim(), World = ScribeArchive.World, WorstSent = sent, WorstReceived = Rules.max_tokens,
-            Price = settings.PriceOf(provider), Kind = KindOf(provider)
-        };
-        string key = account.key?.Trim() ?? "";
-        int limit = Rules.max_tokens, idle = Rules.idle_seconds;
+            Fail(seat, refused, 0);
+            return;
+        }
         Ask = ask;
         AiRulerBook.Touch();
-        ThreadPool.QueueUserWorkItem(_ => Run(ask, address, key, system, user, limit, idle));
     }
 
     // 停下：这回不办，到时再问
@@ -226,65 +195,9 @@ public static class AiRuler
     {
         AiRulerAsk ask = Ask;
         if (ask == null) return;
-        ask.Cancelled = true;
         Ask = null;
-        Charge(ask);
+        Charge(ask.Seat, ask.Abort());
         AiRulerBook.Touch();
-        ThreadPool.QueueUserWorkItem(_ =>
-        {
-            try
-            {
-                ask.Request?.Abort();
-            }
-            catch (Exception)
-            {
-                // 已经收完的中止不了，不要紧
-            }
-        });
-    }
-
-    private static void Run(AiRulerAsk ask, Uri address, string key, string system, string user, int limit, int idle)
-    {
-        try
-        {
-            try
-            {
-                Post(ask, address, key, AiRulerRules.Body(ask.Model, system, user, limit), idle);
-            }
-            catch (WebException refused) when (!ask.Cancelled && refused.Response is HttpWebResponse { StatusCode: HttpStatusCode.BadRequest })
-            {
-                refused.Response.Close();
-                Post(ask, address, key, AiRulerRules.Body(ask.Model, system, user, limit, "max_completion_tokens"), idle);
-            }
-        }
-        catch (Exception exception)
-        {
-            (ask.Failed, ask.Status) = HistoryScribe.Explain(exception, ask.Status);
-        }
-        finally
-        {
-            ask.Done = true;
-        }
-    }
-
-    private static void Post(AiRulerAsk ask, Uri address, string key, string body, int idle)
-    {
-        // 不是边写边收，等整段回话，所以等回应的时限也放长
-        HttpWebRequest request = HistoryScribe.Prepare(address, key, idle, idle);
-        ask.Request = request;
-        if (ask.Cancelled) return;
-        HistoryScribe.Send(request, body);
-        ask.Posted = true;
-        using var response = (HttpWebResponse)request.GetResponse();
-        ask.Status = (int)response.StatusCode;
-        if (ask.Status >= 300)
-        {
-            ask.Failed = "model";
-            return;
-        }
-        using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
-        (ask.Text, ask.Sent, ask.Received) = AiRulerRules.Read(reader.ReadToEnd());
-        if (ask.Text.Trim().Length == 0) ask.Failed = "empty";
     }
 
     // ───────── 收话 ─────────
@@ -298,8 +211,8 @@ public static class AiRuler
         }
         if (!ask.Done || BackgroundSave.Busy) return;
         Ask = null;
-        Charge(ask);
         AiRulerSeat seat = ask.Seat;
+        Charge(seat, ask.Charge());
         Kingdom realm = AiRulerBook.RealmOf(seat);
         if (realm == null || !seat.active) return;
         AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text) : null;
@@ -338,24 +251,12 @@ public static class AiRuler
         LogService.LogInfo($"[EmpireCraft][AI执政] {seat.name} 没有回话: {why} {status}");
     }
 
-    // 记账：接口报了用量的照报的记；发出去了没报的(停下、超时、断线)按最多的算；压根没办的(密钥错等)不记
-    private static void Charge(AiRulerAsk ask)
+    private static void Charge(AiRulerSeat seat, (long tokens, double cost) used)
     {
-        bool reported = ask.Sent + ask.Received > 0;
-        if (!reported && (!ask.Posted || ask.Failed is "key" or "money" or "model" or "busy" or "server" or "refused")) return;
-        long sent = reported ? ask.Sent : ask.WorstSent,
-            received = reported ? ask.Received : ask.Text.Length > 0 ? AiRulerRules.Tokens(ask.Text) : ask.WorstReceived;
-        ScribeSettings settings = ScribeSettings.Current;
-        double cost = ask.Price is { } price ? AiRulerRules.Cost(sent, received, price.sent, price.received) : 0d;
-        settings.ai_asks++;
-        settings.ai_sent += sent;
-        settings.ai_received += received;
-        if (ask.Kind == AiBudgetKind.Money) settings.ai_spent += cost;
-        else if (ask.Kind == AiBudgetKind.Tokens) settings.ai_tokens += sent + received;
-        ask.Seat.asks++;
-        ask.Seat.tokens += sent + received;
-        ask.Seat.cost += cost;
-        ScribeSettings.Save();
+        if (used.tokens == 0L) return;
+        seat.asks++;
+        seat.tokens += used.tokens;
+        seat.cost += used.cost;
     }
 
     // ───────── 余额 ─────────

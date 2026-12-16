@@ -59,10 +59,9 @@ public static class ScribeSources
             foreach (AnnalsReign ruler in annals.Reigns)
             {
                 source.Facts.Add(Line(ruler));
-                // 各朝按在位长短分史料，先取即位、疆域、战事
+                // 各朝按在位长短分史料，取最要紧的
                 int share = Math.Max(3, (int)Math.Round(ScribeArchive.Rules.max_facts * 0.8d * ruler.Years / Math.Max(1, annals.Years)));
-                source.Facts.AddRange(ruler.Events.Where(Told).Select((item, index) => (item, index)).OrderBy(pair => Rank(pair.item.Kind)).Take(share)
-                    .OrderBy(pair => pair.index).Select(pair => Line(pair.item)));
+                source.Facts.AddRange(Chosen(ruler.Events, share, ruler.Name).Select(Line));
             }
             return source;
         }
@@ -72,9 +71,30 @@ public static class ScribeSources
         if (at > 0) Fact(source, "scribe_fact_before", $"{annals.Reigns[at - 1].Title} {annals.Reigns[at - 1].Name}");
         if (at >= 0 && at + 1 < annals.Reigns.Count)
             Fact(source, "scribe_fact_after", $"{annals.Reigns[at + 1].Title} {annals.Reigns[at + 1].Name} {annals.Reigns[at + 1].Relation}");
-        source.Facts.AddRange(reign.Events.Where(Told).Select(Line));
+        Fact(source, "scribe_fact_merits", Merits(reign));
+        // 按事类归拢，每类之内按先后：好写成一事一段，不是逐月报账
+        List<AnnalsEvent> chosen = Chosen(reign.Events, ScribeArchive.Rules.reign_facts, reign.Name);
+        foreach (IGrouping<string, AnnalsEvent> group in chosen.GroupBy(item => item.Kind).OrderBy(group => Array.IndexOf(NationAnnals.Kinds, group.Key)))
+        {
+            source.Heads[source.Facts.Count] = group.Key;
+            source.Facts.AddRange(group.Select(Line));
+        }
         return source;
     }
+
+    // 最要紧的 most 件，仍按先后(见 ScribeRules.Weigh)
+    private static List<AnnalsEvent> Chosen(IEnumerable<AnnalsEvent> events, int most, string hero = null)
+    {
+        List<AnnalsEvent> told = events.Where(Told).ToList();
+        List<ScribeFact> facts = told.Select(item => new ScribeFact
+        {
+            Kind = item.Kind, Text = item.Text, Cities = item.Gained.Count + item.Lost.Count, Hero = !string.IsNullOrWhiteSpace(hero) && item.Text.Contains(hero)
+        }).ToList();
+        return ScribeRules.Pick(ScribeArchive.Rules.Weigh(facts), most).Select(i => told[i]).ToList();
+    }
+
+    private static string Merits(AnnalsReign reign) => string.Join("，", reign.Merits.Where(merit => merit.Points != 0).OrderByDescending(merit => Math.Abs(merit.Points)).Take(4)
+        .Select(merit => LM.Get(MeritKey(merit)) + " " + merit.Points.ToString("+0;-0")));
 
     // 一国的总论(用户 2026-12-16 "还有帝国总结什么的")：各朝起落与功过在前，再取牵动大局的事
     public static ScribeSource Summary(NationAnnals annals)
@@ -82,12 +102,11 @@ public static class ScribeSources
         var source = new ScribeSource { Kind = "summary", Key = SummaryKey(annals), Title = annals.Name };
         Realm(source, annals);
         int room = Math.Max(20, ScribeArchive.Rules.max_facts - 2 * annals.Reigns.Count);
-        var picked = new HashSet<AnnalsEvent>(annals.Reigns.SelectMany(reign => reign.Events).Where(Told).OrderByDescending(Moves).Take(room));
+        var picked = new HashSet<AnnalsEvent>(Chosen(annals.Reigns.SelectMany(reign => reign.Events), room));
         foreach (AnnalsReign reign in annals.Reigns)
         {
             source.Facts.Add(Line(reign));
-            string merits = string.Join("，", reign.Merits.Where(merit => merit.Points != 0).OrderByDescending(merit => Math.Abs(merit.Points)).Take(4)
-                .Select(merit => LM.Get(MeritKey(merit)) + " " + merit.Points.ToString("+0;-0")));
+            string merits = Merits(reign);
             if (merits.Length > 0) source.Facts.Add($"{LM.Get("scribe_fact_merits")}（{reign.Name}）：{merits}");
             source.Facts.AddRange(reign.Events.Where(picked.Contains).Select(Line));
         }
@@ -97,9 +116,6 @@ public static class ScribeSources
     // 功过一条的文字键，同国史页的秤
     public static string MeritKey(PosthumousMerit merit) =>
         "posthumous_merit_" + merit.Key + (merit.Points < 0 && merit.Key is "war" or "mandate" ? "_bad" : "");
-
-    // 一件事多牵动大局：得失城池最重，其次改朝换代、制度、战事
-    private static int Moves(AnnalsEvent item) => 4 * (item.Gained.Count + item.Lost.Count) + (5 - Rank(item.Kind)) + (item.Kind == NationAnnals.Institution ? 2 : 0);
 
     // 一国的基本：历年、君主数、极盛、亡于谁
     private static void Realm(ScribeSource source, NationAnnals annals)
@@ -157,13 +173,15 @@ public static class ScribeSources
         return LibrarySystem.Publish(LibrarySystem.Annals, WorldKey, title, new List<BookExtension.BookVolume> { new() { key = WorldKey, title = title, text = draft.text } }, true, null, "");
     }
 
+    // 历代还没有本传的各朝：在位的还没盖棺，不写；写过的、没有记录可写的跳过(用户 2026-12-16)
+    public static List<AnnalsReign> Unwritten(NationAnnals annals) =>
+        annals.Reigns.Where(reign => !reign.Current && ScribeArchive.Get(KeyOf(annals, reign)) == null && CountOf(annals, reign) > 0).ToList();
+
     // 史料有几条
     public static int CountOf(NationAnnals annals, AnnalsReign reign) =>
         reign == null ? annals.Reigns.Sum(ruler => ruler.Events.Count(Told)) : reign.Events.Count(Told);
 
     private static bool Told(AnnalsEvent item) => !string.IsNullOrWhiteSpace(item.Text) || item.Gained.Count + item.Lost.Count > 0;
-
-    private static int Rank(string kind) => kind switch { NationAnnals.Throne => 0, NationAnnals.Land => 1, NationAnnals.War => 2, NationAnnals.Person => 4, _ => 3 };
 
     private static string Line(AnnalsReign reign)
     {
@@ -188,13 +206,21 @@ public static class ScribeSources
     {
         var source = new ScribeSource { Kind = "life", Key = KeyOf(person), Title = person.name };
         Person(source, person);
-        foreach (PersonalHistoryRecord record in LifeChronicle.Of(person))
-            if (!string.IsNullOrWhiteSpace(record?.content))
-                source.Facts.Add($"[{HistoryDateFormatter.GetYear(record.timestamp, record.date)} {HistoryDateFormatter.GetMonthDay(record.timestamp, record.date)}] {TerminalIntel.Strip(record.content).Trim()}");
-        foreach (string told in new[] { PersonalTieSystem.Describe(person), AmbitionSystem.Describe(person) })
-            if (!string.IsNullOrWhiteSpace(told)) source.Facts.Add(TerminalIntel.Strip(told).Trim());
+        List<PersonalHistoryRecord> told = LifeChronicle.Of(person).Where(record => !string.IsNullOrWhiteSpace(record?.content)).ToList();
+        List<int> weights = ScribeArchive.Rules.Weigh(told.Select(record => new ScribeFact { Kind = LifeKind(record.event_key), Text = record.content, Major = record.major }).ToList());
+        foreach (PersonalHistoryRecord record in ScribeRules.Pick(weights, ScribeArchive.Rules.life_facts).Select(i => told[i]))
+            source.Facts.Add($"[{HistoryDateFormatter.GetYear(record.timestamp, record.date)} {HistoryDateFormatter.GetMonthDay(record.timestamp, record.date)}] {TerminalIntel.Strip(record.content).Trim()}");
+        foreach (string line in new[] { PersonalTieSystem.Describe(person), AmbitionSystem.Describe(person) })
+            if (!string.IsNullOrWhiteSpace(line)) source.Facts.Add(TerminalIntel.Strip(line).Trim());
         return source;
     }
+
+    // 他自己的经历是一类；在位时国史里的事照原来的类别
+    private static string LifeKind(string key) => key switch
+    {
+        "war_reign" => NationAnnals.War, "reign_throne" => NationAnnals.Throne, "reign_land" => NationAnnals.Land, "reign_dipl" => NationAnnals.Diplomacy,
+        "reign_inst" => NationAnnals.Institution, "reign_person" => NationAnnals.Person, _ => "own"
+    };
 
     private static void Person(ScribeSource source, PersonalClanIdentity person)
     {

@@ -400,6 +400,7 @@ public static class DataManager
         WorldChronicle.Load(saveData.world_chronicle);
         ScribeArchive.Load(saveData.scribe_drafts);
         AiRulerBook.Load(saveData.ai_rulers);
+        AudienceBook.Load(saveData.audiences);
         if (PlayerConfig.dict.TryGetValue("switch_real_num", out PlayerOptionData realNumOption))
         {
             realNumOption.boolVal = saveData.switch_real_num;
@@ -675,6 +676,7 @@ public static class DataManager
         saveData.world_chronicle = WorldChronicle.Save();
         saveData.scribe_drafts = ScribeArchive.Save();
         saveData.ai_rulers = AiRulerBook.Save();
+        saveData.audiences = AudienceBook.Save();
         saveData.specificClans = SpecificClanManager._specificClans;
         saveData.people = People.Save();
         saveData.switch_real_num = ModClass.REAL_NUM_SWITCH;

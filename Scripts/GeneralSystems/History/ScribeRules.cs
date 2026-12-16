@@ -29,6 +29,19 @@ public sealed class ScribeSource
     // 存稿用的编号(见 ScribeArchive)
     public string Key = "", Title = "";
     public readonly List<string> Basics = new(), Facts = new();
+    // 按事类归拢的：第几条史料前头冠个什么名目(见 ScribeRules.groups)
+    public readonly Dictionary<int, string> Heads = new();
+}
+
+// 一条史料的轻重从哪儿看
+public sealed class ScribeFact
+{
+    // 同 NationAnnals 的类别
+    public string Kind = "", Text = "";
+    // 得失几座城；生平里记作大事的 Major
+    public int Cities;
+    // 说的是传主、君主本人
+    public bool Major, Hero;
 }
 
 // 修史立传的规则(用户 2026-12-16 "能不能加一个ai朝代历史总结或者写传记的功能""尽量用文言文, 当然玩家可以选择传记风格")。
@@ -40,6 +53,15 @@ public sealed class ScribeRules
     public float annals_scale = 1.6f;
     // 帝国至少历这么多年，灭亡时才另报一条请史官论定
     public int fall_notice_years = 20;
+    // 本纪、列传至多用几条史料：多了只会逐条转述(用户 2026-12-16 "这怎么全是流水账")
+    public int reign_facts = 60, life_facts = 60;
+    // 各类事本来多重；要事、琐事的字眼各加减多少
+    public Dictionary<string, int> weights = new();
+    public Dictionary<string, string> groups = new();
+    public List<string> weighty = new(), trifles = new();
+    public int weighty_bonus = 3, trifle_cost = 6, hero_bonus = 3;
+    // 例行的句式(各地民变宣战之类)至多留几条，别把大事挤掉
+    public Dictionary<string, int> repeats = new();
     public Dictionary<string, int> lengths = new();
     public Dictionary<string, string> styles = new(), languages = new(), tasks = new();
     public string system = "", length_line = "{0}", basics_head = "", facts_head = "";
@@ -62,8 +84,48 @@ public sealed class ScribeRules
             text.Append('\n');
         }
         text.Append(facts_head).Append('\n');
-        foreach (string line in Thin(source.Facts, max_facts)) text.Append("· ").Append(Short(line)).Append('\n');
+        // 抽减过的对不上原来的条数，不冠名目
+        bool whole = source.Facts.Count <= max_facts;
+        List<string> facts = Thin(source.Facts, max_facts);
+        for (int i = 0; i < facts.Count; i++)
+        {
+            if (whole && source.Heads.TryGetValue(i, out string head)) text.Append("〔").Append(Of(groups, head)).Append("〕\n");
+            text.Append("· ").Append(Short(facts[i])).Append('\n');
+        }
         return text.ToString();
+    }
+
+    // ───────── 史料轻重 ─────────
+    // 改朝换代、君主亲为、得失城池的重；捐纳、占卜之类的琐事，翻来覆去同一个句式的例行公事，都往后排
+    public List<int> Weigh(IReadOnlyList<ScribeFact> facts)
+    {
+        List<int> found = facts.Select(fact => (weights.TryGetValue(fact.Kind ?? "", out int own) ? own : 1) + Math.Min(2, fact.Cities) + (fact.Major ? 2 : 0) +
+            (fact.Hero ? hero_bonus : 0) + (Has(fact.Text, weighty) ? weighty_bonus : 0) - (Has(fact.Text, trifles) ? trifle_cost : 0)).ToList();
+        foreach (KeyValuePair<string, int> repeat in repeats)
+        {
+            List<int> same = Enumerable.Range(0, facts.Count).Where(i => Has(facts[i].Text, new List<string> { repeat.Key })).ToList();
+            if (same.Count <= repeat.Value) continue;
+            var kept = new HashSet<int>(Pick(same.Select(i => found[i]).ToList(), repeat.Value, repeat.Value).Select(at => same[at]));
+            foreach (int i in same)
+                if (!kept.Contains(i)) found[i] -= trifle_cost;
+        }
+        return found;
+    }
+
+    private static bool Has(string text, List<string> words) => words.Any(word => (text ?? "").IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+
+    // 取最要紧的 most 条，仍按先后。一样重的取不完时前后匀着取；琐事只在史料实在少时才用
+    public static List<int> Pick(IReadOnlyList<int> weights, int most, int least = 12)
+    {
+        var picked = new List<int>();
+        foreach (IGrouping<int, int> level in Enumerable.Range(0, weights.Count).GroupBy(i => weights[i]).OrderByDescending(level => level.Key))
+        {
+            int room = (level.Key > 0 ? most : Math.Min(most, least)) - picked.Count;
+            if (room <= 0) break;
+            picked.AddRange(Thin(level.ToList(), room));
+        }
+        picked.Sort();
+        return picked;
     }
 
     private static string Of(Dictionary<string, string> table, string key) =>

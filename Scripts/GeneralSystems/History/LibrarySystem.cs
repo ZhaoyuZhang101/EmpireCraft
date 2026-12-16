@@ -109,14 +109,14 @@ public static class LibrarySystem
     }
 
     // ───────── 成书入藏 ─────────
-    // 把写好的各篇编成一部书。先在 realm 那国找藏书处，没有就找同文化的、再不然别处的；哪儿都放不下返回空
+    // 把写好的各篇编成一部书。找不到能执笔的人返回空
     public static Book Publish(string kind, string subject, string title, List<BookExtension.BookVolume> volumes, bool ai, Kingdom realm, string culture)
     {
         if (World.world == null || volumes == null || volumes.Count == 0) return null;
         Book book = About(subject);
         if (book == null)
         {
-            book = Make(Chronicler(realm, culture));
+            book = Compile(realm, culture);
             if (book == null) return null;
             // 史学的书种：原版的读书效果照史书
             if (AssetManager.book_types?.get("history_book") is { } type)
@@ -141,21 +141,58 @@ public static class LibrarySystem
         return book;
     }
 
-    private static Actor Chronicler(Kingdom realm, string culture)
+    // 编书的人与地方：先本国都城、本国别的城、同文化的城、天下任一城；有空架的优先，都满了就加一架，没有藏书楼的存在官府。
+    // 史书、传记是点了才编的，不能因为书架让别的书占满就编不成
+    private static Book Compile(Kingdom realm, string culture)
     {
-        List<City> rooms = World.world.cities.Where(city => Room(city) != null).ToList();
         if (realm?.data == null || realm.isRekt()) realm = null;
-        foreach (Func<City, bool> fits in new Func<City, bool>[]
-                 {
-                     city => realm != null && city == realm.capital, city => realm != null && city.kingdom == realm,
-                     city => CultureService.GetMainCulture(city, false) == culture, _ => true
-                 })
+        List<City> cities = World.world.cities.Where(city => city?.data != null && !city.isRekt()).ToList();
+        int Rank(City city) => realm != null && city == realm.capital ? 0 : realm != null && city.kingdom == realm ? 1
+            : CultureService.GetMainCulture(city, false) == culture ? 2 : 3;
+        foreach (City city in cities.OrderBy(city => Room(city) != null ? 0 : 1).ThenBy(Rank).Take(CompileTries))
         {
-            List<City> cities = rooms.Where(fits).ToList();
-            Actor author = cities.Count == 0 ? null : LandmarkBookSystem.PickAuthor(cities);
-            if (author?.city != null && author.language != null && author.culture != null) return author;
+            Actor author = Writer(city);
+            if (author == null) continue;
+            Book book = Room(city) != null ? Make(author) : Squeeze(author, city);
+            if (book != null) return book;
         }
         return null;
+    }
+
+    private const int CompileTries = 12;
+
+    // 城里最有学识的；没有实体的请一位读书人
+    private static Actor Writer(City city)
+    {
+        Actor best = city.units?.Where(actor => actor != null && actor.isAlive() && actor.isAdult() && actor.city == city && actor.language != null &&
+                                                actor.culture != null && !actor.IsWarMachine()).OrderByDescending(actor => actor.stats["intelligence"]).FirstOrDefault();
+        if (best != null) return best;
+        if (city.language == null || city.culture == null) return null;
+        Actor called = CityPopulationSystem.SpawnScholar(city);
+        return called?.city != null && called.language != null && called.culture != null ? called : null;
+    }
+
+    // 没有空架：原版 generateNewBook 会放弃，这里直接写成再塞进去
+    private static Book Squeeze(Actor author, City city)
+    {
+#if EC_SERVER
+        return null;
+#else
+        try
+        {
+            Book book = World.world.books.newBook(author);
+            if (book == null) return null;
+            city.buildings.FirstOrDefault(building => building?.asset != null && building.asset.book_slots > 0 && building.data?.books != null)?.addBook(book);
+            city.setStatusDirty();
+            TechnologyPatch.AfterBookWritten(author, book);
+            return book;
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][藏书] 书没写成: {exception.Message}");
+            return null;
+        }
+#endif
     }
 
     // 新书问世：屏上一条，点开就读(见 ScreenFeedPatch)

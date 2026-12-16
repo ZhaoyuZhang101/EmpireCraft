@@ -91,6 +91,8 @@ public class SaveData
     public List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft> scribe_drafts = new List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft>();
     // 交给 AI 执政的国家(见 AiRulerBook)；旧存档没有就是一国也没有
     public List<EmpireCraft.Scripts.GeneralSystems.AiRulerSeat> ai_rulers;
+    // 召见问对的旧录(见 AudienceBook)；旧存档没有就是空的
+    public EmpireCraft.Scripts.GeneralSystems.AudienceLedger audiences;
     // 编年：世界上发过的消息(见 WorldChronicle)
     public List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry> world_chronicle = new List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry>();
     public List<EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase> decisions = new List<EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionCase>();

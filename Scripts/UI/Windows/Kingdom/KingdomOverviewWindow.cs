@@ -63,6 +63,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
     private MilitaryPage _military;
     private AnnalsPage _annals;
     private AiRulerPage _ai;
+    private AudiencePage _audience;
 
     public Kingdom ShellRealm => Alive(_kingdom) ? _kingdom : null;
 
@@ -111,6 +112,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Claims => "kcl_page",
             Annals => "past_emperors",
             AiRule => AiRule,
+            AudiencePage.Id => AudiencePage.Id,
             _ => null
         };
         return there == null ? null : () => EmpireWindow.Open(empire, there);
@@ -133,6 +135,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _military = new MilitaryPage(() => OpenPage(Military));
         _annals = new AnnalsPage(() => OpenPage(Annals));
         _ai = new AiRulerPage(() => OpenPage(AiRule));
+        _audience = new AudiencePage(() => OpenPage(AudiencePage.Id));
     }
 
     private sealed class BackState
@@ -174,6 +177,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _military.Reset();
         _annals.Reset();
         _ai.Reset();
+        _audience.Reset();
         OpenPage(page);
     }
 
@@ -243,6 +247,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                 case Claims: _claims.Draw(_shell, kingdom); break;
                 case Annals: _annals.Draw(_shell, kingdom); break;
                 case AiRule: _ai.Draw(_shell, kingdom); break;
+                case AudiencePage.Id: _audience.Draw(_shell, kingdom); break;
                 case Scales: _scales.Draw(_shell, kingdom); break;
                 case Law: _law.Draw(_shell, kingdom); break;
                 case Military:
@@ -326,6 +331,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Page(Summary, "seal"),
             Link("kov_open_empire", "banners", () => empire.SelectAndInspect(), inEmpire, inEmpire ? empire.GetEmpireName() : ""),
             Page(Court, "palace"),
+            Page(AudiencePage.Id, "hu"),
             Page(Affairs, "governance"),
             Page(Schemes, "brush"),
             Page(Scales, "sentencing"),

@@ -32,7 +32,7 @@ public static class AiRulerActs
         return null;
     }
 
-    private static DiplomacyActions.Action Diplomacy(string id)
+    internal static DiplomacyActions.Action Diplomacy(string id)
     {
         foreach (DiplomacyActions.Group group in DiplomacyActions.Groups)
             foreach (DiplomacyActions.Action action in group.actions)

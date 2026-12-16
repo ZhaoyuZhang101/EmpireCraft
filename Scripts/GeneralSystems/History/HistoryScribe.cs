@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
@@ -170,6 +171,44 @@ public static class HistoryScribe
     public static bool Testing => Job is { Test: true };
     public static bool Writing(string key) => Job is { Test: false } && Job.Source.Key == key;
 
+    // ───────── 连着写几篇 ─────────
+    // 排着队的：一篇写完接着下一篇，仍是一次一篇；轮到时才备史料
+    private static readonly Queue<(string key, string title, Func<ScribeSource> source)> Waiting = new();
+    private static int _waitingWorld;
+    // 这一趟共几篇、轮到第几篇；没有成批在写是 0
+    public static int BatchTotal { get; private set; }
+    public static int BatchAt => BatchTotal == 0 ? 0 : BatchTotal - Waiting.Count;
+    public static bool Queued(string key) => Waiting.Any(item => item.key == key);
+
+    public static bool WriteAll(IEnumerable<(string key, string title, Func<ScribeSource> source)> chapters)
+    {
+        if (Busy || !ScribeSettings.Current.Ready) return false;
+        EndBatch();
+        foreach ((string key, string title, Func<ScribeSource> source) chapter in chapters) Waiting.Enqueue(chapter);
+        BatchTotal = Waiting.Count;
+        _waitingWorld = ScribeArchive.World;
+        Next();
+        return Busy;
+    }
+
+    private static void Next()
+    {
+        while (!Busy && Waiting.Count > 0 && _waitingWorld == ScribeArchive.World)
+        {
+            (string key, string title, Func<ScribeSource> make) = Waiting.Dequeue();
+            if (ScribeArchive.Get(key) != null) continue;
+            ScribeSource source = make();
+            if (source.Facts.Count > 0 && !Write(source, title)) break;
+        }
+        if (!Busy) EndBatch();
+    }
+
+    private static void EndBatch()
+    {
+        Waiting.Clear();
+        BatchTotal = 0;
+    }
+
     public static bool Write(ScribeSource source, string title)
     {
         ScribeSettings settings = ScribeSettings.Current;
@@ -230,6 +269,7 @@ public static class HistoryScribe
         if (job == null) return;
         job.Cancelled = true;
         Job = null;
+        EndBatch();
         Revision++;
         // 中止可能要等那头应声，不占主线程
         ThreadPool.QueueUserWorkItem(_ =>
@@ -349,6 +389,9 @@ public static class HistoryScribe
             FailedStatus = job.Status;
             // 只记缘由与状态码：回话、地址里可能带着密钥
             LogService.LogInfo($"[EmpireCraft][史官] 没写成: {job.Failed} {job.Status}");
+            // 只是这一篇不成的，接着写下一篇；密钥、余额、网络之类的，再写也是白费
+            if (job.Failed is "empty" or "refused") Next();
+            else EndBatch();
             return;
         }
         if (job.Test) return;
@@ -365,6 +408,7 @@ public static class HistoryScribe
         settings.received += text.Length;
         if (job.Price is { } price) settings.scribe_cost += AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
         ScribeSettings.Save();
+        Next();
     }
 }
 #endif

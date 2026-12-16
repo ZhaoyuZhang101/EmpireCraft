@@ -42,6 +42,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_ai_gift",
             calc = EmpireCraft.Scripts.GeneralSystems.AiRulerBook.GiftOpinion
         });
+        // 来使在殿上受的待遇(见 AudienceBook)，随年月淡去
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_audience",
+            translation_key = "opinion_audience",
+            translation_key_negative = "opinion_audience_cold",
+            calc = EmpireCraft.Scripts.GeneralSystems.AudienceBook.Opinion
+        });
         // 剧本开局的旧谊、宿怨(世界地图剧本按史实设，六十年内淡去)
         opl.add(new OpinionAsset
         {

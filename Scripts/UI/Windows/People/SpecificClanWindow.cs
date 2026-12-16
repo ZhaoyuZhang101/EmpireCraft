@@ -27,7 +27,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShellRealm
 {
     // 编号别处存着、传着：新页只往末尾加。Overview 是门第，Profile 是档案，Related 是记事，Dynasties 是历朝
-    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties, Grudge, Justice, Land }
+    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties, Grudge, Justice, Land, Audience }
 
     private const float Top = 38f, BodyH = 684f, Gap = 8f;
 
@@ -86,6 +86,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         // 没走 ShowFor 的旧入口：按选中的人
         if (identity == null && SelectedUnit.unit is Actor actor && actor.HasSpecificClan()) identity = actor.GetPersonalIdentity();
         _home = _identity = identity;
+        _talk?.Reset();
         _sc = identity?._specificClan;
         _page = _pendingPage ?? Page.Relatives;
         _pendingPage = null;
@@ -190,6 +191,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         }, _page.ToString(), new List<RailNavItem>
         {
             Nav("minister", "clanw_nav_profile", Page.Profile),
+            Nav("hu", "audience_nav", Page.Audience, visible: _identity.is_alive || AudienceBook.Of(person.id) != null),
             Nav("tablet", "clanw_nav_biography", Page.Biography, Count(person.personal_history?.Count)),
             Nav("phoenix", "clanw_nav_relatives", Page.Relatives),
             Nav("swords", "clanw_nav_grudge", Page.Grudge, Count(person.ties?.Count)),
@@ -298,6 +300,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             case Page.Grudge: DrawGrudge(page); break;
             case Page.Justice: DrawJustice(page); break;
             case Page.Land: DrawLand(page); break;
+            case Page.Audience: DrawAudience(page); break;
         }
     }
 

@@ -85,6 +85,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 case Claims: DrawShellPage(() => _claims.Draw(_shell, _empire.CoreKingdom)); break;
                 case Annals: DrawShellPage(() => _annals.Draw(_shell, _empire.CoreKingdom)); break;
                 case AiRule: DrawShellPage(() => _ai.Draw(_shell, _empire.CoreKingdom)); break;
+                case Shell.Pages.AudiencePage.Id: DrawShellPage(() => _audience.Draw(_shell, _empire.CoreKingdom)); break;
                 default:
                     ShownPage = _page = Overview;
                     DrawShellPage(() => _summary.Draw(_shell, _empire.CoreKingdom));
@@ -123,6 +124,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Page(Members, "empire_members", "banners"),
                 Page("empire_dependencies", "empire_dependencies", "envoy"),
                 Page("empire_bureau", "empire_page_bureau", "palace"),
+                // 召人上殿问话(用户 2026-12-16)
+                Page(Shell.Pages.AudiencePage.Id, Shell.Pages.AudiencePage.Id, "hu"),
                 Page(Affairs, "affairs_page", "governance"),
                 Page(Schemes, "scheme_page", "brush"),
                 Page("empire_scales", "empire_scales", "sentencing"),

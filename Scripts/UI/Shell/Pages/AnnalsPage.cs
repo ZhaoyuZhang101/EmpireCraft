@@ -132,7 +132,8 @@ public sealed class AnnalsPage
         const float side = 206f, row = 53f;
         int written = _annals.Reigns.Count(reign => ScribeArchive.Get(ScribeSources.KeyOf(_annals, reign)) != null);
         Pane toc = page.Card(0f, below, side, height, LM.Get("scribe_contents"), "bamboo", $"{written} / {_annals.Reigns.Count}");
-        Pane list = toc.Scroll(0f, 0f, toc.W, toc.H, 82f + _annals.Reigns.Count * row - 5f, "annals_book");
+        DrawBatch(toc, toc.H - 34f);
+        Pane list = toc.Scroll(0f, 0f, toc.W, toc.H - 42f, 82f + _annals.Reigns.Count * row - 5f, "annals_book");
         // 最上面两篇说整个国家：总论(兴衰得失)、全史
         foreach (bool sum in new[] { true, false })
         {
@@ -189,11 +190,30 @@ public sealed class AnnalsPage
         _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, height - 45f - Pane.CardPadY, "Desk"), 0f);
     }
 
+    // 一键写完历代本传：在位的不写、写过的跳过；写着时显示第几篇，可以停笔
+    private void DrawBatch(Pane toc, float y)
+    {
+        if (HistoryScribe.BatchTotal > 0)
+        {
+            toc.Text(string.Format(LM.Get("scribe_all_writing"), HistoryScribe.BatchAt, HistoryScribe.BatchTotal), 2f, y, toc.W - 76f, 34f, ShellColors.Cyan, 15f);
+            toc.Button(LM.Get("scribe_stop"), toc.W - 68f, y, 68f, 34f, HistoryScribe.Stop, true, true, LM.Get("scribe_stop"), LM.Get("scribe_all_stop_tip"));
+            return;
+        }
+        NationAnnals annals = _annals;
+        List<AnnalsReign> left = ScribeSources.Unwritten(annals);
+        bool ready = ScribeSettings.Current.Ready;
+        toc.Button(left.Count == 0 ? LM.Get("scribe_all_done") : string.Format(LM.Get("scribe_all"), left.Count), 0f, y, toc.W, 34f, () => HistoryScribe.WriteAll(left.Select(reign =>
+                (ScribeSources.KeyOf(annals, reign), ScribeSources.ChapterTitle(reign), (Func<ScribeSource>)(() => ScribeSources.Of(annals, reign))))), false,
+            ready && left.Count > 0 && !HistoryScribe.Busy, LM.Get("scribe_all_title"),
+            !ready ? LM.Get("scribe_unset") : HistoryScribe.Busy ? LM.Get("scribe_busy") : left.Count == 0 ? LM.Get("scribe_all_none") : string.Format(LM.Get("scribe_all_tip"), left.Count));
+    }
+
     private void Tick(Pane cell, string key)
     {
         bool writing = HistoryScribe.Writing(key), done = ScribeArchive.Get(key) != null;
         // 正在写的：一支走动的小笔
         if (writing) IconMotion.Attach(cell.Icon("brush", cell.W - 42f, (cell.H - 22f) / 2f, 22f), IconMotion.Kind.Write);
+        else if (!done && HistoryScribe.Queued(key)) cell.Text("…", cell.W - 30f, 0f, 22f, cell.H, ShellColors.Cyan, 16f, TextAnchor.MiddleCenter);
         else cell.Text(done ? "✓" : "—", cell.W - 30f, 0f, 22f, cell.H, done ? ShellColors.Green : ShellColors.Locked, 16f, TextAnchor.MiddleCenter);
     }
 

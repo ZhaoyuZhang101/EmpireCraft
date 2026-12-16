@@ -112,6 +112,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.GeneralSystems.HistoryScribe.Tick();
         // AI 执政：到时候发问，回话收进来照办(见 AiRuler)
         EmpireCraft.Scripts.GeneralSystems.AiRuler.Tick();
+        // 召见问对：回话收进来(见 Audience)
+        EmpireCraft.Scripts.GeneralSystems.Audience.Tick();
         // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头
         if (EmpireCraft.Scripts.Data.BackgroundSave.Tick())
         {
@@ -353,6 +355,9 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraftHotKeyLibrary.init();
         EmpireCraftLoyaltyLibrary.init();
         EmpireCraftBuildingLibrary.init();
+#if !EC_SERVER
+        EmpireCraft.Scripts.GeneralSystems.BookTypeRules.Register();
+#endif
         EmpireCraftWarshipLibrary.init();
         RegimeManager.init();
         // 政体的国家类别、官名文本(各政体目录下的 OfficialType.csv，如"侯国""公国""国")在 RegimeManager.init 里才读，

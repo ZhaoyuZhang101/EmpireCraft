@@ -109,15 +109,29 @@ public sealed class AiRulerRules
         }
     }
 
-    // 认不出来的返回空。只认清单里有、没重复的事；多出来的不要
-    public AiRulerReply Parse(string text)
+    // 回话里那个 JSON 对象(有的模型会先写一段思量、或包上代码框)；没有返回空
+    internal static JObject ObjectOf(string text)
     {
         text = Regex.Replace(text ?? "", "<think>.*?(</think>|$)", "", RegexOptions.Singleline);
         int from = text.IndexOf('{'), to = text.LastIndexOf('}');
         if (from < 0 || to <= from) return null;
         try
         {
-            JObject root = JObject.Parse(text.Substring(from, to - from + 1));
+            return JObject.Parse(text.Substring(from, to - from + 1));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // 认不出来的返回空。只认清单里有、没重复的事；多出来的不要
+    public AiRulerReply Parse(string text)
+    {
+        JObject root = ObjectOf(text);
+        if (root == null) return null;
+        try
+        {
             var reply = new AiRulerReply
             {
                 Strategy = Tidy(Word(root["strategy"]), strategy_chars), Title = Tidy(Word(root["title"]), title_chars), Reason = Tidy(Word(root["reason"]), reason_chars)
@@ -148,9 +162,9 @@ public sealed class AiRulerRules
         }
     }
 
-    private static string Word(JToken token) => token is JValue value ? Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? "" : "";
+    internal static string Word(JToken token) => token is JValue value ? Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? "" : "";
 
-    private static long Number(string text)
+    internal static long Number(string text)
     {
         Match found = Regex.Match(text ?? "", @"\d+");
         return found.Success && long.TryParse(found.Value, out long id) ? id : -1L;
