@@ -76,6 +76,7 @@ public static partial class PapacySystem
         state.last_tithe_at = now;
         state.tithe_paid = 0;
         if (seat == null || seat == core || seat.GetEmpire() == empire || seat.isInWarWith(core)) return;
+        if (Withheld(empire, state, core, seat)) return;
         long amount = (long)(StateDebtSystem.AnnualStableIncome(core) * TitheRate);
         amount = Math.Min(amount, Math.Max(0L, (long)core.GetMoney()));
         if (amount <= 0) return;

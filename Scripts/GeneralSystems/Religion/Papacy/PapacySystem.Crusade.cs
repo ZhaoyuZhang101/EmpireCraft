@@ -118,12 +118,13 @@ public static partial class PapacySystem
                                               kingdom.religion == religion && Realm(kingdom) == kingdom)
             .OrderByDescending(kingdom => kingdom.GetEmpire()?.countCities() ?? kingdom.cities.Count).FirstOrDefault();
 
-    private static void Declare(Religion religion, Kingdom caller, Kingdom target, int kind)
+    // 受理了(开战或开始集结)返回 true
+    private static bool Declare(Religion religion, Kingdom caller, Kingdom target, int kind)
     {
         // 远距离不开战：领兵的国(帝国按全体成员)与目标接壤或隔海相望才发；教廷够不着就由够得着的同教国领兵(见 CrusadeLeader)
         Kingdom summoner = caller;
         caller = CrusadeLeader(religion, summoner, target, out War standing);
-        if (caller == null) return;
+        if (caller == null) return false;
         // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
         void Begun(War war)
         {
@@ -159,36 +160,47 @@ public static partial class PapacySystem
         if (standing != null)
         {
             Begun(standing);
-            return;
+            return true;
         }
-        if (!WarMuster.Declare(caller, target, EmpireWarType.神圣, WarGoal.割地, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
+        return WarMuster.Declare(caller, target, EmpireWarType.神圣, WarGoal.割地, after: Begun, gate: WarMuster.Gate.Law, deter: false);
+    }
+
+    // 教宗正统高，响应的多(见 PopeLegitimacy)
+    private static float PopeBonus(Religion religion) => PopeLegitimacy.Applies(religion)
+        ? (PopeLegitimacy.Get(religion) - 50) * PopeLegitimacy.RallyPerPoint : 0f;
+
+    private static bool Barred(Kingdom kingdom) => kingdom.GetEmpire() is { } empire && IsExcommunicated(empire) || FollowsAntipope(kingdom);
+
+    private static float RallyChance(Religion religion, Kingdom kingdom, Kingdom caller, City seat, float popeBonus)
+    {
+        Empire empire = kingdom.GetEmpire();
+        float chance = 0.35f + popeBonus;
+        if (empire != null && IsCrowned(empire) && !State(empire).self_crowned) chance += 0.25f;
+        // 西方文化、阿拉伯一线(吉哈德)的集结机会多一成
+        if (empire != null ? IsWestern(empire) || IsCaliphal(empire)
+                : WagesHolyWar(CultureService.GetRealmCulture(kingdom))) chance += 0.1f;
+        chance += OrderHostBonus(kingdom, religion);
+        // 两位哈里发并立：对立哈里发本国不应圣地哈里发之召，奉对立哈里发的减半(见 IslamicSchismSystem)
+        chance *= IslamicSchismSystem.RallyFactor(kingdom, religion, caller);
+        if (seat != null && kingdom.capital != null)
+            chance -= Vector2.Distance(kingdom.capital.city_center, seat.city_center) / 8f / 20f * 0.05f;
+        return chance;
     }
 
     private static void Rally(Religion religion, War war, Kingdom caller, Kingdom target)
     {
         City seat = caller.capital;
         int joined = 0;
-        // 教宗正统高，响应的多(见 PopeLegitimacy)
-        float popeBonus = PopeLegitimacy.Applies(religion)
-            ? (PopeLegitimacy.Get(religion) - 50) * PopeLegitimacy.RallyPerPoint : 0f;
+        float popeBonus = PopeBonus(religion);
         foreach (Kingdom kingdom in World.world.kingdoms.ToList())
         {
             if (joined >= MaxResponders) break;
             if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || kingdom == caller || kingdom.religion != religion ||
                 Realm(kingdom) != kingdom || Realm(kingdom) == Realm(target) || war.hasKingdom(kingdom) ||
                 kingdom.isInWarWith(caller)) continue;
-            Empire empire = kingdom.GetEmpire();
-            if (empire != null && IsExcommunicated(empire) || FollowsAntipope(kingdom)) continue;
-            float chance = 0.35f + popeBonus;
-            if (empire != null && IsCrowned(empire) && !State(empire).self_crowned) chance += 0.25f;
-            // 西方文化、阿拉伯一线(吉哈德)的集结机会多一成
-            if (empire != null ? IsWestern(empire) || IsCaliphal(empire)
-                    : WagesHolyWar(CultureService.GetRealmCulture(kingdom))) chance += 0.1f;
-            chance += OrderHostBonus(kingdom, religion);
-            // 两位哈里发并立：对立哈里发本国不应圣地哈里发之召，奉对立哈里发的减半(见 IslamicSchismSystem)
-            chance *= IslamicSchismSystem.RallyFactor(kingdom, religion, caller);
-            if (seat != null && kingdom.capital != null)
-                chance -= Vector2.Distance(kingdom.capital.city_center, seat.city_center) / 8f / 20f * 0.05f;
+            // 手机上亲自理政的君主自己定出不出力(见 PapacySystem.Affairs)，不替他应
+            if (Barred(kingdom) || EmpireCraft.Scripts.Terminal.TerminalHost.Governs(kingdom)) continue;
+            float chance = RallyChance(religion, kingdom, caller, seat, popeBonus);
             // 骑士团国为圣战而立，必定响应
             if (!IsOrderState(kingdom) && UnityEngine.Random.value >= chance) continue;
             war.joinAttackers(kingdom);

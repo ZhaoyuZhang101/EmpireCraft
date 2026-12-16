@@ -322,7 +322,7 @@ public static class BackgroundReligionSystem
         var pressure = new Dictionary<Religion, float>();
         Religion state = city.kingdom.hasReligion() ? city.kingdom.religion : null;
         if (state != null)
-            Add(pressure, state, StateWeight * StateFactor(city.kingdom) * ReligionFaith.Mission(state) *
+            Add(pressure, state, StateWeight * StateFactor(city.kingdom) * ReligionFaith.Mission(state) * FaithAffairs.Mission(city.kingdom, state) *
                                  ReligionSphere.CrossFactor(state, sphere) * Mathf.Sqrt(people[city]) * ControlFactor(city) *
                                  Mathf.Max(ReligionReachRules.StateFloor, RangeFactor(state, city, sphere)));
         // 邻城连同图上那条边传过来的强度(通达层没算好、这座城不在图上时强度为 -1，照旧逐对查)
@@ -338,6 +338,7 @@ public static class BackgroundReligionSystem
             if (reach > 0f) reach *= RangeFactor(religion, city, sphere);
             if (reach <= 0f) continue;
             float weight = NeighbourWeight * ReligionFaith.Mission(religion) * ReligionSphere.CrossFactor(religion, sphere) *
+                           (religion == state ? 1f : FaithAffairs.Mission(city.kingdom, religion)) *
                            Mathf.Sqrt(people[neighbour]) * reach;
             if (religion.GetCity() == neighbour && (strength >= 0f ? strength >= HolyReachMin : HolyReach(neighbour, city)))
                 weight *= HolyCityFactor * ReligionTenets.HolyCityFactor(religion);

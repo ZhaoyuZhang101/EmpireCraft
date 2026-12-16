@@ -108,6 +108,16 @@ public static class ReligionSchismSystem
         }
     }
 
+    // 君主自立一教(见 FaithAffairs)：奉罗马的照另立国教会，其余从所奉之教分出本国一支
+    internal static bool FoundNational(Empire empire)
+    {
+        Religion old = empire?.CoreKingdom?.religion;
+        if (old?.data == null) return false;
+        if (PapacySystem.BreakWithRome(empire)) return true;
+        NationalChurch(empire, old, ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(empire.CoreKingdom)));
+        return empire.CoreKingdom.religion != old;
+    }
+
     // 从外来宗教分出本国教会：中心在帝都，天下记本文明，帝国各国各城当场改奉
     private static void NationalChurch(Empire empire, Religion old, string sphere)
     {

@@ -126,7 +126,7 @@ public static partial class PapacySystem
     {
         if (religion?.data == null || !CallsHolyWar(religion)) return "no_holy_war";
         if (IsCaptive(religion)) return "captive";
-        if (ActiveCrusade(religion) != null) return "crusade_on";
+        if (ActiveCrusade(religion) != null || CrusadeMuster(religion).target != null) return "crusade_on";
         if (World.world.getCurWorldTime() < religion.GetOrCreate().CrusadeCooldownUntil) return "cooldown";
         return null;
     }
@@ -139,8 +139,8 @@ public static partial class PapacySystem
         if (target == null || target == papacy) return "no_target";
         // 远距离不开战(同 Declare)；战端开不了(停战、法则)的也不成
         if (CrusadeLeader(religion, papacy, target, out _) == null) return "far";
-        Declare(religion, papacy, target, kind);
-        return ActiveCrusade(religion) != null ? SeatOk : "no_war";
+        // 接壤的先集结再开战(见 WarMuster)，受理了就算号召出去了
+        return Declare(religion, papacy, target, kind) ? SeatOk : "no_war";
     }
 
     public static string SeatOrderBlocker(Religion religion) =>

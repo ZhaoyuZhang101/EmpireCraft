@@ -103,6 +103,20 @@ function set(name,modern,huaxia){
   }else if(name==="alley"){
     base("#141a24","#1c1f22","#121416");[[0,52,104],[56,36,82],[146,55,116]].forEach(function(q){var x=q[0],w=q[1],h=q[2];r(x,140-h,x+w,140,"#222a35","#0d1118");for(var a=x+6;a<x+w-6;a+=12)for(var b=146-h;b<130;b+=16)r(a,b,a+5,b+7,(a*7+b)%5?"#121820":"#d8b45a")});
     oval(104,14,126,36,"#d9d6b8");r(117,50,118,141,"#3d444a");r(112,44,124,52,"#e8c860");poly([[112,52],[124,52],[144,142],[92,142]],"#2c3036");
+  // 宗教几屏的布景(见 faith.js)：寺庙、教堂、夜聚
+  }else if(name==="shrine"){
+    base(huaxia?"#33231c":"#35332e","#34302a","#28241e");r(0,0,W,11,huaxia?"#1f4a44":"#4a4d46");r(0,12,W,14,gild);r(56,20,146,124,huaxia?"#5c1f18":"#2f4038","#b08a3e");
+    [[36,"#c79a45"],[32,huaxia?"#7a2d20":"#3d5548"],[28,"#e8bc55"],[25,huaxia?"#7a2d20":"#3d5548"]].forEach(function(q){oval(101-q[0],62-q[0],101+q[0],62+q[0],q[1])});
+    [30,166].forEach(function(x){r(x,96,x+5,132,"#8a6a30");oval(x-5,88,x+10,98,"#b08a3e");poly([[x-1,88],[x+2,76],[x+6,88]],"#f2c55a")});[8,44,148,184].forEach(function(x){pillar(x,9,red,redHi)});
+    r(72,112,130,126,"#a5803a","#3a2510");r(64,122,138,134,"#6a4526","#2a180d");r(92,128,110,138,"#4b4a46","#1a1715");[96,101,106].forEach(function(x){r(x,112,x,128,"#d8cba4");r(x,111,x,111,"#ff9a4a")});
+  }else if(name==="nave"){
+    base("#3a3b3c","#37352f","#2b2924");[14,74,134].forEach(function(x){r(x,36,x+52,120,"#22262b");oval(x,10,x+52,62,"#22262b");r(x+16,44,x+36,104,"#4a6076");oval(x+16,32,x+36,56,"#4a6076");["#a83a2e","#d9a441","#4f7a68","#6f5a8a"].forEach(function(q,i){r(x+18,50+i*13,x+25,58+i*13,q);r(x+28,50+i*13,x+34,58+i*13,["#d9a441","#4f7a68","#a83a2e","#5a7fa0"][i])})});
+    [4,66,126,188].forEach(function(x){r(x,8,x+9,142,"#7c7868");r(x+1,8,x+3,142,"#9a9684");r(x-2,138,x+11,144,"#5f5b4e")});poly([[84,140],[118,140],[146,190],[56,190]],"#7a261d");
+    [52,146].forEach(function(x){r(x,104,x+3,140,"#a5803a");r(x,96,x+3,104,"#e9dfc0");poly([[x-1,96],[x+1,88],[x+4,96]],"#f2c55a")});
+  }else if(name==="night"){
+    base("#1a2028","#2a2a22","#201f1a");oval(150,14,174,38,"#d9d6b8");poly([[0,104],[44,70],[90,98],[140,64],[201,102],[201,140],[0,140]],"#131820");
+    [[6,48,40],[150,48,46]].forEach(function(q){var x=q[0],w=q[1],y=140-q[2];r(x,y,x+w,140,modern?"#3a3f42":"#3d3324","#120e0a");if(modern)r(x-2,y-4,x+w+2,y,"#23282b");else poly([[x-6,y],[x+(w>>1),y-22],[x+w+6,y]],"#2b2318");r(x+18,y+14,x+30,140,"#d8913a")});
+    [66,84,120,138].forEach(function(x){if(modern){r(x,104,x+1,140,"#3d444a");r(x-3,98,x+4,104,"#e8c860");return}line(x,112,x,140,"#5a3f28",2);poly([[x-3,112],[x+1,98],[x+5,112]],"#d9602c");poly([[x-1,112],[x+1,104],[x+3,112]],"#f2c55a")});
   // 制度与科技几屏的布景(见 reform.js)：匠作坊、乡里、码头
   }else if(name==="forge"&&modern){
     // 近代：研究所——长窗、仪器架、实验台
@@ -165,7 +179,7 @@ function set(name,modern,huaxia){
   return sets[key]=cv;
 }
 function scene(L,bg){
-  var fixed=bg==="office"||bg==="war"||bg==="alley"||bg==="forge"||bg==="village"||bg==="dock";
+  var fixed=bg==="office"||bg==="war"||bg==="alley"||bg==="forge"||bg==="village"||bg==="dock"||bg==="nave"||bg==="night";
   // 游牧之国没有宫殿：都在大帐里
   var line=L.line||"Huaxia";if(line==="Youmu"&&!L.modern&&!fixed)bg="tent";
   var d=el("div","ps-sc"),cv=document.createElement("canvas"),src=set(bg,L.modern,line==="Huaxia"||line==="Japan"||line==="Origins");cv.width=src.width;cv.height=src.height;cv.getContext("2d").drawImage(src,0,0);d.appendChild(cv);return d;

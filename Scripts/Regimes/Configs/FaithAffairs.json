@@ -1,0 +1,45 @@
+{
+  "switch_months": 60,
+  "temple": { "cost": 60, "mission": 0.2, "years": 10, "wait_months": 60 },
+  "ordain": { "mission": 0.15, "tax": 0.06 },
+  "audit": { "years_income": 0.35, "mission": -0.2, "years": 5, "mandate": -3, "wait_months": 120 },
+
+  "preach_cost": 30, "preach_gain": 4,
+  "shrine_cost": 140, "shrine_gain": 6,
+  "exempt_years": 3, "exempt_gain": 12, "exempt_floor": 60,
+  "force_odds": 0.3, "force_progress": 0.005, "force_share": 0.3, "force_revolt": 0.25, "force_wait": 24,
+  "expel_share": 0.3, "expel_goodwill": 12,
+  "policy_pace": { "Intolerant": 1.25, "PollTax": 1.1, "Tolerant": 1.0 },
+  "dual_pace": 0.5,
+
+  "translate_cost": 10, "translate_gain": 3,
+  "absorb_mandate": -3,
+  "denounce_mandate": 2, "denounce_goodwill": 14, "denounce_wait": 60,
+
+  "sect_spawn": 0.02, "sect_start": 12, "sect_rise": 80, "sect_stages": [30, 55, 80],
+  "sect_famine": 9, "sect_tax": 6, "sect_unrest": 5, "sect_intolerant": 3, "sect_decay": 6,
+  "sect_burden": 40, "sect_rise_min": 6, "sect_rise_max": 18, "sect_failed": 55,
+  "relief_cost": 40, "relief": 18, "relief_wait": 12,
+  "seal_mission": -0.1, "seal_years": 10, "seal_mandate": -2, "seal_quiet": 240,
+  "spy_cost": 12, "spy_odds": 0.58, "spy_wait": 6,
+  "arrest": 30, "arrest_revolt": 0.4, "arrest_revolt_known": 0.15, "arrest_wait": 12,
+
+  "debate_cost": 20, "debate_wait": 60, "debate_help": 0.15, "debate_goodwill": 8, "debate_swing": 0.25, "debate_mandate": 1,
+  "debate_mission": 0.2, "debate_years": 10, "debate_towns": 3, "debate_town_gain": 25,
+  "debate_rounds": ["way", "rule", "folk"],
+  "debate_edge": {
+    "way": { "Dharmic": 0.08, "Sanjiao": 0.05, "Church": 0.04, "Islam": 0.04, "Judaism": 0.04, "Folk": -0.06, "Tengri": -0.06 },
+    "rule": { "Sanjiao": 0.1, "Islam": 0.05, "Church": 0.03, "Dharmic": -0.05, "Folk": -0.03 },
+    "folk": { "Folk": 0.08, "Dharmic": 0.05, "Church": 0.05, "Tengri": 0.06, "Shinto": 0.05, "Sanjiao": -0.04 }
+  },
+
+  "yield_goodwill": 30, "yield_mandate": -6, "seize_goodwill": 20, "tithe_ban": 0.3, "tithe_goodwill": 6,
+  "antipope_odds": 0.2, "antipope_weak": 0.006, "antipope_banned": 0.15, "antipope_size": 0.01, "antipope_goodwill": 30, "antipope_wait": 120,
+
+  "call_cost": 40, "call_odds": 0.2, "call_authority": 0.005, "call_goodwill": 0.002, "call_wait": 36,
+  "lead_mandate": 5, "general_mandate": 2, "pay_cost": 60, "pay_goodwill": 8, "pay_wait": 24,
+
+  "convert_years": 10, "convert_mandate": 20, "convert_revolt": 0.3, "convert_goodwill": 15,
+  "prince_months": 60, "prince_ease": 0.5,
+  "dual_mandate": -3, "found_mandate": -5
+}

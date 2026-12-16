@@ -40,7 +40,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 40;
+    public const int Version = 41;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -124,6 +124,9 @@ public static partial class TerminalHost
         // 制度与科技(见 TerminalHost.Reform)：这个月跑过没有、变法走到哪(有变动才报)、角标数
         internal int ReformMonth = int.MinValue, ReformCount;
         internal string ReformStamp;
+        // 宗教(见 TerminalHost.Faith)：这个月跑过没有、角标数、圣战报过没有
+        internal int FaithMonth = int.MinValue, FaithCount;
+        internal bool FaithAsked;
         // 志向与青史(见 TerminalHost.Ambition)：在记的是哪位君主(族谱编号)
         internal long AmbKin = -1;
         // 扮演皇子(见 TerminalHost.Prince)：做的是哪位皇子(族谱编号)，上回发月入是哪个月
@@ -662,6 +665,7 @@ public static partial class TerminalHost
                     RunWrits(seat);
                     RunEnvoys(seat);
                     RunReforms(seat);
+                    RunFaith(seat);
                 }
                 bool watched = seat.Watched;
                 // 地图取样费些工夫：一秒里至多给一个席位算
@@ -692,6 +696,8 @@ public static partial class TerminalHost
                     if (seat.Held) built["envoys"] = CasesOf(seat).Count + (ModernOf(seat.Realm) is { } own && CrisisSystem.Involving(own) != null ? 1 : 0);
                     // 变法告急、民怨沸腾的有几处(见 TerminalHost.Reform)
                     if (seat.Held) built["reforms"] = seat.ReformCount;
+                    // 教门聚众、教义可融、辩经与圣战等着答话的有几处(见 TerminalHost.Faith)
+                    if (seat.Held) built["faiths"] = seat.FaithCount;
                     seat.StateJson = built.ToString(Newtonsoft.Json.Formatting.None);
                 }
             }
@@ -831,7 +837,7 @@ public static partial class TerminalHost
             Commands.Enqueue(() =>
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
-                if (!DipDecree(mine, id, target, choice) && !ReformDecree(mine, id, target, choice) && !LifeDecree(mine, id, target, choice) && !PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
+                if (!DipDecree(mine, id, target, choice) && !ReformDecree(mine, id, target, choice) && !FaithDecree(mine, id, target, choice) && !LifeDecree(mine, id, target, choice) && !PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
                     !GeneralDecree(mine, id, target, choice) && !OfficialDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice) && !RitesDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
@@ -861,6 +867,8 @@ public static partial class TerminalHost
         ["/diplomacy.js"] = "text/javascript",
         // 制度与科技各屏(见 TerminalHost.Reform)
         ["/reform.js"] = "text/javascript",
+        // 宗教各屏(见 TerminalHost.Faith)
+        ["/faith.js"] = "text/javascript",
         // 卡片的像素框(GameResources/ui 里那两张的副本，网页卡片用同一张图)
         ["/FactionFrame.png"] = "image/png", ["/FactionFrame_dominate.png"] = "image/png"
     };

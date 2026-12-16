@@ -84,7 +84,7 @@ public static class ReligiousPersecution
         }
     }
 
-    private static List<City> Cities(Kingdom realm)
+    internal static List<City> Cities(Kingdom realm)
     {
         Empire empire = realm.GetEmpire();
         IEnumerable<Kingdom> members = empire != null && empire.CoreKingdom == realm
@@ -162,7 +162,20 @@ public static class ReligiousPersecution
         LogService.LogInfo($"[EmpireCraft][宗教] {realm.GetKingdomName()} 驱逐{faith.name}信众：{cities.Count} 城");
     }
 
-    private static bool Emigrate(City city, Religion faith, Kingdom realm, Empire empire)
+    // 只逐一城(见 FaithAffairs)：share 人口出走，城改奉国教
+    internal static void ExpelTown(Kingdom realm, City city, float share)
+    {
+        Religion faith = city.religion, state = city.kingdom.religion;
+        if (faith == null || state == null) return;
+        if (CityPopulationSystem.AbstractPopulationEnabled && Emigrate(city, faith, realm, realm.GetEmpire(), share)) CityPopulationSystem.InvalidateHouseholdCaches();
+        BackgroundReligionSystem.Convert(city, state, faith);
+        ReligionDiagnostics.Add(ReligionDiagnostics.Expelled, 1);
+        string text = string.Format(LM.Get("expulsion_town_log"), realm.GetKingdomName(), city.GetCityName(), faith.name);
+        TranslateHelper.LogEventMessage(text, realm);
+        ReligionChronicle.Record(faith, state, ReligionChronicle.KindConversion, text);
+    }
+
+    private static bool Emigrate(City city, Religion faith, Kingdom realm, Empire empire, float share = ExpelShare)
     {
         CityPopulationData data = CityPopulationSystem.Get(city);
         if (data?.groups == null) return false;
@@ -176,7 +189,7 @@ public static class ReligiousPersecution
         foreach (PopGroup group in data.groups.Where(group => group != null && group.Background > 0f &&
                      group.social_class != SocialClass.Army && group.social_class != SocialClass.Officer).ToList())
         {
-            float removed = CityPopulationSystem.RemoveBackground(group, group.Background * ExpelShare);
+            float removed = CityPopulationSystem.RemoveBackground(group, group.Background * share);
             if (removed <= 0f) continue;
             moved = true;
             if (refuge != null)

@@ -61,21 +61,29 @@ public static class SectUprisingSystem
             if (city?.data == null || city.isRekt() || kingdom?.data == null || kingdom.wild ||
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city)) continue;
             Kingdom realm = Realm(kingdom);
-            if (risen.Contains(realm) || InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(realm)) != "Huaxia" ||
+            // 亲自理政的君主另记声势账(见 FaithAffairs)，不按几率
+            if (risen.Contains(realm) || FaithAffairs.KeepsSects(realm) || InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(realm)) != "Huaxia" ||
                 !Distressed(city, kingdom) || !ReligiousTension.CanRevolt(city) || UnityEngine.Random.value >= Chance) continue;
             string sect = LM.Get("sect_name_" + UnityEngine.Random.Range(1, SectNames + 1));
-            string cityName = city.GetCityName();
-            if (!ReligiousTension.StartRevolt(city, "rebellion_reason_sect", sect,
-                    string.Format(LM.Get("sect_revolt_kingdom_name"), cityName, sect),
-                    string.Format(LM.Get("sect_revolt_war_name"), cityName, sect),
-                    string.Format(LM.Get("sect_revolt_history"), cityName, sect))) continue;
+            if (!Rise(city, sect)) continue;
             risen.Add(realm);
-            LogService.LogInfo($"[EmpireCraft][宗教] {realm.GetKingdomName()} {cityName} {sect}起事");
             break;
         }
         if (_yearCursor < YearCities.Count) return true;
         AbortYearly();
         return false;
+    }
+
+    // 某城的教门起事立国
+    internal static bool Rise(City city, string sect)
+    {
+        string cityName = city.GetCityName(), realm = Realm(city.kingdom)?.GetKingdomName();
+        if (!ReligiousTension.StartRevolt(city, "rebellion_reason_sect", sect,
+                string.Format(LM.Get("sect_revolt_kingdom_name"), cityName, sect),
+                string.Format(LM.Get("sect_revolt_war_name"), cityName, sect),
+                string.Format(LM.Get("sect_revolt_history"), cityName, sect))) return false;
+        LogService.LogInfo($"[EmpireCraft][宗教] {realm} {cityName} {sect}起事");
+        return true;
     }
 
     // 宗教图层提示用：华夏一线、末世饥荒苛政有其一、稳定低于起事线(教门可能趁乱起事)

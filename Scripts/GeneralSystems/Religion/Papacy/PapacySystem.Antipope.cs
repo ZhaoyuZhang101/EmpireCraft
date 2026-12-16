@@ -43,7 +43,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     教廷与帝国页列本国服从与另一位教宗，天下宗教名册的宗教卡多一行对立教宗。
 public static partial class PapacySystem
 {
-    public const int SchismByCaptivity = 1, SchismByWeakPope = 2, SchismByLegacy = 3;
+    public const int SchismByCaptivity = 1, SchismByWeakPope = 2, SchismByLegacy = 3, SchismByPatron = 4;
     public const int SchismEndCouncil = 1, SchismEndCollapse = 2, SchismEndSeparated = 3, SchismEndExtinct = 4;
     public const int PapalObedienceNone = 0, PapalObedienceRome = 1, PapalObedienceAntipope = 2;
     public const int AntipopeCrownedLegitimacy = 4;
@@ -220,7 +220,8 @@ public static partial class PapacySystem
 
     // 大分裂起头(UpdateCaptivity 调用；旧档只有标记的也走这里补扶立)：扶立不成返回 false，不起分裂。
     // 只有本土的普世教会闹对立教宗：分出的教会(国教会、新教会、皇帝兼管的正教会)不闹
-    private static bool StartSchism(Religion religion, int cause)
+    // sponsor：指定由谁扶立(君主自己要另立教宗，见 PapacySystem.Affairs)，不给就照积怨挑
+    private static bool StartSchism(Religion religion, int cause, Kingdom sponsor = null)
     {
         if (!ReligionSphere.IsNative(religion) || religion.GetOrCreate().Caesaropapist) return false;
         var data = religion.GetOrCreate();
@@ -231,7 +232,7 @@ public static partial class PapacySystem
         Kingdom papacy = Papacy(religion);
         if (papacy == null) return false;
         Kingdom see = Realm(papacy);
-        Kingdom patron = PickPatron(religion, see);
+        Kingdom patron = sponsor ?? PickPatron(religion, see);
         if (patron?.capital == null) return false;
         var schism = new PapalSchismData
         {

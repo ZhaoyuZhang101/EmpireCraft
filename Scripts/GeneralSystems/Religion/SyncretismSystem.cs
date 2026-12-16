@@ -255,6 +255,43 @@ public static class SyncretismSystem
         LogService.LogInfo($"[EmpireCraft][宗教] {text}");
     }
 
+    // 当场融一条(见 FaithAffairs)：门槛与年结的一样，只是由人挑哪一条。能融返回 null，不能返回缘由
+    public static string AbsorbBlocker(Religion religion, Religion source)
+    {
+        ReligionSyncretismConfig config = ReligionTenets.Syncretism;
+        if (!config.enabled || !Alive(religion) || !Alive(source)) return "none";
+        if (ReligionTenets.Absorbed(religion).Count >= ReligionTenets.Slots(religion, ReligionTenets.Tolerant(religion))) return "slots";
+        if (ReligionTenets.Candidates(religion, source).Count == 0) return "nothing";
+        if (CooldownLeft(religion) > 0) return "cooldown";
+        ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
+        float exposure = 0f;
+        int years = 0;
+        data.Contact?.TryGetValue(source.data.id, out exposure);
+        data.ContactYears?.TryGetValue(source.data.id, out years);
+        return exposure < config.min_exposure || years < config.min_years ? "contact" : null;
+    }
+
+    public static int CooldownLeft(Religion religion)
+    {
+        double at = religion.GetOrCreate().LastSyncretismAt;
+        return at < 0d || World.world.getCurWorldTime() < at ? 0 : Math.Max(0, ReligionTenets.Syncretism.cooldown_years - Date.getYearsSince(at));
+    }
+
+    internal static bool AbsorbNow(Religion religion, Religion source, string tenet)
+    {
+        if (AbsorbBlocker(religion, source) != null) return false;
+        ReligionTenetDef def = ReligionTenets.Candidates(religion, source).FirstOrDefault(found => found.id == tenet);
+        if (def == null) return false;
+        Absorb(religion, source, def, World.world.getCurWorldTime());
+        return true;
+    }
+
+    internal static void Sever(Religion religion, Religion source)
+    {
+        ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
+        if (data.Contact != null) Forget(data, source.data.id);
+    }
+
     // 教义名：本地圣徒带上来源的天下
     public static string TenetName(string id, string sphere)
     {
@@ -282,7 +319,7 @@ public static class SyncretismSystem
     // 改奉之后：新教收旧教的本地圣徒、节庆
     public static void NoteConversion(Religion old, Religion faith) => Bump(faith, old, ReligionTenets.Syncretism.after_conversion);
 
-    private static void Bump(Religion learner, Religion source, float amount)
+    internal static void Bump(Religion learner, Religion source, float amount)
     {
         ReligionSyncretismConfig config = ReligionTenets.Syncretism;
         if (!config.enabled || amount <= 0f || !Alive(learner) || !Alive(source) || learner == source) return;

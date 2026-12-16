@@ -345,6 +345,17 @@ public readonly struct PersonView
         }
     }
 
+    // 没有实在其人的角色(教首、辩经的人…)按文化起一个全名：名照字表，姓照本文化的氏族名。同一个 seed 总是同一个名字
+    internal static string InventName(string culture, long seed, bool surnamed = true)
+    {
+        string given = CultureService.GenerateCulturalName(MetaType.Unit, seed, culture, ActorSex.Male) ?? "";
+        if (!surnamed || !OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture ?? "", out Setting rule)) return given;
+        string[] parts = given.SplitNameParts();
+        if (parts.Length > 1) return given;
+        string surname = TemplateNameRepair.SurnameOf(CultureService.GenerateCulturalName(MetaType.Clan, seed * 7 + 3, culture), culture);
+        return ComposeName(rule, ActorSex.Male, surname, given);
+    }
+
     // 按文化的起名规矩拼全名：姓名先后(is_invert)、姓带性别后缀(has_sex_post，按界面语言取，同 ModName.Initialize)
     private static string ComposeName(Setting rule, ActorSex sex, string surname, string given)
     {

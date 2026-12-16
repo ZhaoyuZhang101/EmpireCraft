@@ -47,7 +47,7 @@ public static class ReligiousTension
     public enum Policy { Intolerant, PollTax, Tolerant }
 
     // 中央(帝国按核心)的宗教选项是"有国教-自由信仰"或"无国教"
-    private static bool FreeBelief(Kingdom kingdom)
+    internal static bool FreeBelief(Kingdom kingdom)
     {
         Kingdom realm = kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
         Regime regime = realm?.data == null ? null : realm.GetRegime();
@@ -71,11 +71,13 @@ public static class ReligiousTension
     {
         if (city?.data == null || city.isRekt() || city.kingdom?.data == null || city.kingdom.wild) return false;
         Religion state = city.kingdom.religion, local = city.religion;
-        return state != null && local != null && state != local;
+        return state != null && local != null && state != local && !FaithAffairs.Honoured(city.kingdom, local);
     }
 
     public static Policy PolicyOf(Kingdom kingdom)
     {
+        // 君主亲自定下的宽严(见 FaithAffairs)；近代信仰自由的国家除外
+        if (FaithAffairs.PolicyOf(kingdom) is { } decreed && !FaithAffairs.Bound(kingdom)) return decreed;
         // 国教不排他(多神、萨满、三教、法教、神道，见 ReligionFaith)向来宽容；宗教选项在自由信仰及以下的也宽容(见 TempFac_自由信仰)
         if (kingdom?.data != null && kingdom.hasReligion() && !ReligionFaith.IsExclusive(kingdom.religion)) return Policy.Tolerant;
         if (FreeBelief(kingdom)) return Policy.Tolerant;
@@ -242,10 +244,15 @@ public static class ReligiousTension
     private static void CollectPollTax(City city)
     {
         if (!TreasurySystem.Enabled(city)) return;
-        double rate = city.kingdom.GetTaxRate();
-        if (rate <= 0d) return;
-        int tax = (int)(CityPopulationSystem.Households(city) / (double)HouseholdsPerCoin * rate / ReferenceTaxRate);
+        int tax = PollTaxOf(city);
         if (tax > 0) TreasurySystem.CollectResidentTax(city, tax, TreasuryCategory.ResidentTax);
+    }
+
+    // 一座异教之城一年的人头税
+    internal static int PollTaxOf(City city)
+    {
+        double rate = city.kingdom.GetTaxRate();
+        return rate <= 0d ? 0 : (int)(CityPopulationSystem.Households(city) / (double)HouseholdsPerCoin * rate / ReferenceTaxRate);
     }
 
     // 遭迫害的异教之城当年起事(见 ReligiousPersecution)：机会更大，其余条件同宗教叛乱

@@ -458,7 +458,7 @@ public static partial class PapacySystem
             InvestitureConcordat => 0.5f,
             _ => 0f
         };
-        if (share <= 0f || IsExcommunicated(empire)) return;
+        if (share <= 0f || IsExcommunicated(empire) || Withheld(empire, state, core, papacy)) return;
         long amount = (long)(StateDebtSystem.AnnualStableIncome(core) * TitheRate * share);
         amount = Math.Min(amount, Math.Max(0L, (long)core.GetMoney()));
         if (amount <= 0) return;
