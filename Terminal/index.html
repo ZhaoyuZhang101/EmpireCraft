@@ -9289,8 +9289,11 @@ function srvScenarioOptions(s){
       });
       box.appendChild(line);
     }
-    if(s.fixed){var fixed=el("div","sub",t("srv_scen_fixed"));fixed.style.marginBottom="12px";box.appendChild(fixed)}
-    else{row(t("srv_scen_frame"),frames,frame,function(v){frame=v});row(t("srv_scen_size"),sizes,size,function(v){size=v})}
+    if(s.fixed){var fixed=el("div","sub",(s.size?s.size+" · ":"")+t("srv_scen_fixed"));fixed.style.marginBottom="12px";box.appendChild(fixed)}
+    else{row(t("srv_scen_frame"),frames,frame,function(v){frame=v});
+      // 大小写区块数(28×18)，换了范围跟着换
+      var own=(frames.filter(function(f){return f.id===frame})[0]||{}).sizes||[];
+      row(t("srv_scen_size"),sizes.map(function(o,i){return{id:o.id,name:own[i]||o.name}}),size,function(v){size=v})}
     var go=el("button","pick "+(armed?"armed":"primary"));go.style.justifyContent="center";
     go.appendChild(el("span",null,armed?t("d_confirm",t("srv_scen_start")):t("srv_scen_start")));
     go.onclick=function(){

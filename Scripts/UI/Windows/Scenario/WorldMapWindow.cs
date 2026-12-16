@@ -163,7 +163,7 @@ public class WorldMapWindow : ShellWindow<WorldMapWindow>
             _ => Array.Empty<(string, bool, UnityAction)>()
         };
         Vector2Int size = ChosenSize();
-        float top = RealmShell.Head(page, chips, ("compass", FrameName, ShellColors.Text, _importNote), ("title", $"{size.x * 64} × {size.y * 64}", ShellColors.Text, LM.Get("world_map_rail_size")));
+        float top = RealmShell.Head(page, chips, ("compass", FrameName, ShellColors.Text, _importNote), ("title", EarthTerrain.SizeText(size), ShellColors.Text, LM.Get("world_map_rail_size")));
         if (_page != Frames)
             page.Search(chips.Sum(chip => Pane.TextWidth(chip.Item1, 15f) + 31f) + 4f, 0f, 180f, _search, LM.Get("world_map_search"), text => Select(() =>
             {
@@ -213,7 +213,7 @@ public class WorldMapWindow : ShellWindow<WorldMapWindow>
         {
             Vector2Int own = ChosenSize();
             DrawThumb(list, ScenarioThumbs.In(_selected, _map, own, 240), 0f, list.W, list.H - 40f);
-            list.Text(_importNote ?? string.Format(LM.Get("world_map_size_fixed"), own.x * 64, own.y * 64), 0f, list.H - 32f, list.W, 28f,
+            list.Text(_importNote ?? string.Format(LM.Get("world_map_size_fixed"), own.x, own.y), 0f, list.H - 32f, list.W, 28f,
                 _importBad ? ShellColors.Orange : ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
             return;
         }
@@ -229,7 +229,7 @@ public class WorldMapWindow : ShellWindow<WorldMapWindow>
             Pane cell = list.Cell(i % 3 * (width + gap), i / 3 * (height + gap), width, height, on);
             DrawThumb(cell, ScenarioThumbs.In(_selected, frame, size, 98), 7f, width - 14f, height - 56f);
             cell.Text(LM.Get("world_map_frame_" + frame.id), 4f, height - 48f, width - 8f, 22f, on ? ShellColors.Gold : ShellColors.Text, 16f, TextAnchor.MiddleCenter);
-            cell.Text($"{size.x * 64} × {size.y * 64}", 4f, height - 25f, width - 8f, 18f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
+            cell.Text(EarthTerrain.SizeText(size), 4f, height - 25f, width - 8f, 18f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
             cell.Hit(0f, 0f, width, height, () => Select(() => _frame = index));
         }
     }
@@ -271,11 +271,11 @@ public class WorldMapWindow : ShellWindow<WorldMapWindow>
         // 剧本定死了大小的不用选；别的大中小，东西、南北多少格写在页首
         card.Icon("compass", 0f, top + 1f);
         card.Text(LM.Get("world_map_rail_size"), 33f, top, 90f, 30f, ShellColors.Text, 15f);
-        if (selected.HasSize) card.Text($"{size.x * 64} × {size.y * 64}", card.W - 150f, top, 150f, 30f, ShellColors.Muted, 15f, TextAnchor.MiddleRight);
+        if (selected.HasSize) card.Text(EarthTerrain.SizeText(size), card.W - 150f, top, 150f, 30f, ShellColors.Muted, 15f, TextAnchor.MiddleRight);
         else
             card.Choice(card.W, top, Enumerable.Range(0, Mathf.Min(3, frame.sizes.Length)).Select(index =>
-                (LM.Get("world_map_size_" + index), index == _size, (UnityAction)(() => Select(() => _size = index)))).ToArray());
-        card.Hit(0f, top, 120f, 30f, null, LM.Get("world_map_rail_size"), string.Format(LM.Get("world_map_size_hint"), size.x * 64, size.y * 64,
+                (EarthTerrain.SizeText(frame.sizes[index]), index == _size, (UnityAction)(() => Select(() => _size = index)))).ToArray());
+        card.Hit(0f, top, 120f, 30f, null, LM.Get("world_map_rail_size"), string.Format(LM.Get("world_map_size_hint"), size.x, size.y,
             LM.Get(_size == 0 && !selected.HasSize ? "world_map_size_hint_small" : "world_map_size_hint_full")));
 
         // 选中自定剧本：编辑、删除它；选中预设：存为自定剧本

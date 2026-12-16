@@ -142,6 +142,9 @@ public static class EarthTerrain
         sizes = new[] { new Vector2Int(10, 7), new Vector2Int(20, 15), new Vector2Int(24, 18) }
     };
 
+    // 大小照原版的写法写区块数(一区块 64 格)：28×18，不写格数
+    public static string SizeText(Vector2Int size) => $"{size.x}×{size.y}";
+
     public static readonly WorldMapFrame[] Frames = { Eurasia, OldWorld, EastAsia, WestWorld, Steppe, Europe, Asia, FarEast, EastCore };
 
     private static int _cols, _rows;

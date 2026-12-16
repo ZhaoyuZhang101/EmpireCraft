@@ -525,7 +525,7 @@ internal static class ServerRoutes
         foreach (WorldMapEra era in WorldMapData.Eras.OrderBy(era => era.order).ThenBy(era => era.year))
             list.Add(new JObject
             {
-                ["key"] = era.id, ["name"] = era.Name, ["year"] = era.year, ["frame"] = era.frame ?? "", ["custom"] = false, ["fixed"] = era.HasSize || era.map != null
+                ["key"] = era.id, ["name"] = era.Name, ["year"] = era.year, ["frame"] = era.frame ?? "", ["custom"] = false, ["fixed"] = era.HasSize || era.map != null, ["size"] = era.HasSize ? EarthTerrain.SizeText(era.FixedSize) : ""
             });
         try
         {
@@ -540,7 +540,7 @@ internal static class ServerRoutes
                     list.Add(new JObject
                     {
                         ["key"] = key, ["name"] = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(folder) : name, ["year"] = header.year, ["frame"] = header.frame ?? "",
-                        ["custom"] = true, ["fixed"] = header.map != null || header.size is { Length: >= 2 }, ["author"] = header.author ?? ""
+                        ["custom"] = true, ["fixed"] = header.map != null || header.size is { Length: >= 2 }, ["size"] = header.size is { Length: >= 2 } ? header.size[0] + "×" + header.size[1] : "", ["author"] = header.author ?? ""
                     });
                 }
         }
@@ -550,7 +550,7 @@ internal static class ServerRoutes
         }
         var frames = new JArray();
         foreach (WorldMapFrame frame in EarthTerrain.Frames)
-            frames.Add(new JObject { ["id"] = frame.id, ["name"] = NeoModLoader.General.LM.Get("world_map_frame_" + frame.id) });
+            frames.Add(new JObject { ["id"] = frame.id, ["name"] = NeoModLoader.General.LM.Get("world_map_frame_" + frame.id), ["sizes"] = new JArray(frame.sizes.Select(size => (object)EarthTerrain.SizeText(size)).ToArray()) });
         var sizes = new JArray();
         for (int size = 0; size < 3; size++) sizes.Add(new JObject { ["id"] = size, ["name"] = NeoModLoader.General.LM.Get("world_map_size_" + size) });
         return Json(new JObject

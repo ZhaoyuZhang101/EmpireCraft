@@ -81,7 +81,7 @@ public class WorldMapLoadingScreen : MonoBehaviour
             if (font != null) text.font = font;
         _instance._title.text = $"<color={Gold}>{era.Name}</color>  {era.YearText}";
         _instance._subtitle.text = string.Format(LM.Get("world_map_loading_subtitle"), frameName, sizeName,
-            size.x * 64, size.y * 64);
+            size.x, size.y);
         _instance._description.text = era.Description;
         _instance.Refresh();
     }
