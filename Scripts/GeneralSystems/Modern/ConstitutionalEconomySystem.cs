@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
@@ -321,69 +322,16 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·立宪", (empire, state) => AdvanceConstitution(empire, state))
     };
 
-    private sealed class YearWork
-    {
-        public Empire empire;
-        public int next;
-    }
-
-    private static readonly List<YearWork> YearQueue = new();
-    // 每帧做几毫秒；排着的帝国多了放宽
-    private const double YearMs = 3d, CrowdedYearMs = 6d;
-    private const int CrowdedYears = 12;
+    // 每帧做 3 毫秒；排着的帝国多了放宽
+    private static readonly EmpireStepQueue YearQueue = new("帝国·年结",
+        YearSteps.Select(step => (step.label, (Action<Empire>)(empire => step.run(empire, Ensure(empire))))).ToArray(), 3d, 6d, 12);
 
     public static void ResetWorldState() => YearQueue.Clear();
 
-    private static void BeginYear(Empire empire)
-    {
-        // 上一年的还没做完(极少)：先补完，再排新的一年
-        int old = YearQueue.FindIndex(work => work.empire == empire);
-        if (old >= 0)
-        {
-            YearWork left = YearQueue[old];
-            YearQueue.RemoveAt(old);
-            while (StepYear(left)) { }
-        }
-        var fresh = new YearWork { empire = empire };
-#if EC_SERVER
-        while (StepYear(fresh)) { }
-#else
-        YearQueue.Add(fresh);
-#endif
-    }
+    private static void BeginYear(Empire empire) => YearQueue.Begin(empire);
 
-    // 每帧由战略调度调一次：按先来后到接着做，至少做一项
-    public static void TickYears()
-    {
-        if (YearQueue.Count == 0) return;
-        using var timing = FrameProfiler.Measure("帝国·年结");
-        double limit = YearQueue.Count > CrowdedYears ? CrowdedYearMs : YearMs;
-        var watch = global::System.Diagnostics.Stopwatch.StartNew();
-        do
-        {
-            YearWork work = YearQueue[0];
-            if (!StepYear(work)) YearQueue.Remove(work);
-        } while (YearQueue.Count > 0 && watch.Elapsed.TotalMilliseconds < limit);
-    }
-
-    // 做一项；这个帝国的年结还有剩下的返回 true
-    private static bool StepYear(YearWork work)
-    {
-        Empire empire = work.empire;
-        if (work.next >= YearSteps.Length || empire?.data == null || empire.isRekt() || empire.IsArchived() ||
-            empire.CoreKingdom == null || empire.CoreKingdom.isRekt()) return false;
-        (string label, Action<Empire, ConstitutionalEconomyState> run) = YearSteps[work.next++];
-        try
-        {
-            using (FrameProfiler.Measure(label)) run(empire, Ensure(empire));
-        }
-        catch (Exception exception)
-        {
-            // 一项出错不连累后面的
-            NeoModLoader.services.LogService.LogWarning($"[EmpireCraft] {label} {empire.GetEmpireName()} 结算失败: {exception}");
-        }
-        return work.next < YearSteps.Length;
-    }
+    // 每帧由战略调度调一次(见 EmpireStepQueue)
+    public static void TickYears() => YearQueue.Tick();
 
     // 立宪改革推进、议会僵局、君主国自行发起立宪
     private static void AdvanceConstitution(Empire empire, ConstitutionalEconomyState state)

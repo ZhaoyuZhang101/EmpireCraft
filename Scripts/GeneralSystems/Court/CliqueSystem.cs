@@ -208,37 +208,75 @@ public static partial class CliqueSystem
     private static bool Settled(FixedFaction faction) =>
         faction.CliqueFoundedAt < 0d || Date.getYearsSince(faction.CliqueFoundedAt) >= MinYearsBeforeMerge;
 
-    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)
-    public static void Yearly(Empire empire)
+    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)：排队分帧做，大帝国一口气做完要十几毫秒
+    public static void Yearly(Empire empire) => YearQueue.Begin(empire);
+
+    public static void TickYears() => YearQueue.Tick();
+
+    public static void ResetWorldState()
     {
-        if (!Applies(empire) || World.world == null) return;
-        Regime regime = empire.CoreKingdom.GetRegime();
-        try
+        YearQueue.Clear();
+        _roster = null;
+        _rosterOf = null;
+    }
+
+    private static readonly EmpireStepQueue YearQueue = new("朋党·年结", new (string, Action<Empire>)[]
+    {
+        ("朋党·起点", Step((empire, regime) =>
         {
             RenameSchoolLabels(regime);
             Convert(empire, regime);
             // 诛宦官、独尊官学、封禅这些朝堂议题按华夏写的，只给华夏
             if (IsHuaxia(empire)) EnsureIssues(regime);
-            List<PersonView> officials = Officials(empire);
+            List<PersonView> officials = Roster(empire, true);
             EnsureClassCliques(empire, regime, officials);
             Eunuchs(empire, regime);
             Consorts(empire, regime, officials);
+        })),
+        ("朋党·倡立", Step((empire, regime) =>
+        {
             TryMerge(empire, regime);
             TryDissolve(empire, regime);
-            TryFound(empire, regime, officials);
-            Drift(empire, regime, officials);
+            TryFound(empire, regime, Roster(empire));
+        })),
+        ("朋党·归属", Step((empire, regime) => Drift(empire, regime, Roster(empire)))),
+        ("朋党·转向", Step((empire, regime) =>
+        {
             TryTurn(empire, regime);
             AssignPatrons(empire, regime);
-            MandateCourt(empire, regime, officials);
+        })),
+        ("朋党·朝局", Step((empire, regime) =>
+        {
+            MandateCourt(empire, regime, Roster(empire));
             DrainDormant(empire, regime);
             TrySplit(empire, regime);
             TryLeaderName(empire, regime);
             EraNames(empire, regime);
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][朋党] {empire.GetEmpireFullName()} 结算失败: {exception}");
-        }
+        })),
+        // 还没入派的在任官员(城主、成员国君主等)按入派规矩补录，朋党归不进去的也在这里补
+        ("朋党·补录", empire => AI.ActorAI.EmpireCraftActorCheckFaction.EnrollOfficials(empire))
+    }, 1.5d, 4d, 8);
+
+    // 隔着帧做的，每步都再看一遍本朝还合不合、政体换没换
+    private static Action<Empire> Step(Action<Empire, Regime> run) => empire =>
+    {
+        if (World.world != null && Applies(empire)) run(empire, empire.CoreKingdom.GetRegime());
+    };
+
+    private static List<PersonView> _roster;
+    private static Empire _rosterOf;
+    private static int _rosterFrame;
+
+    // 这一回结算用的朝中名册：头一步收齐，后面几步接着用；隔了帧的按编号重取一遍，去掉途中身故、离开本朝的
+    private static List<PersonView> Roster(Empire empire, bool fresh = false)
+    {
+        if (fresh || _roster == null || _rosterOf != empire) _roster = Officials(empire);
+        else if (_rosterFrame != Time.frameCount)
+            _roster = _roster.Select(person => FactionPeople.Of(person.Id))
+                .Where(person => person.Exists && person.Alive && FactionPeople.EmpireOf(person) == empire).ToList();
+        _rosterOf = empire;
+        _rosterFrame = Time.frameCount;
+        return _roster;
     }
 
     // 朝中人物(皇帝除外)：在任官员(地图上的照旧；纯净地图下另加官职表上没有实体的任上者)，

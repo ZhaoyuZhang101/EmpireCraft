@@ -26,9 +26,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         EthnicRankSystem.Yearly(empire);
         LateImperialSystem.Yearly(empire);
         ImperialSealSystem.Yearly(empire);
+        // 朋党结算、补录还没入派的官员：排队分帧做
         CliqueSystem.Yearly(empire);
-        // 还没入派的在任官员(城主、成员国君主等)按入派规矩补录，朋党归不进去的也在这里补
-        ActorAI.EmpireCraftActorCheckFaction.EnrollOfficials(empire);
         AncientSchoolsSystem.Yearly(empire);
         JimiTributeSystem.Yearly(empire);
         // 建国时没年号、后来改制汉化到了该有年号的，补开年号并改元(见 Empire.AdoptCourtNames)

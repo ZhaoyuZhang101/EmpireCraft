@@ -175,6 +175,7 @@ public static class EmpireCraftStrategicScheduler
         int forcedKingdoms = _kingdomsBehind ? minimumKingdoms : Math.Min(minimumKingdoms, ForcedKingdomsPerFrame);
         // 排着的帝国年结每帧做几项(见 ConstitutionalEconomySystem.TickYears)
         ConstitutionalEconomySystem.TickYears();
+        CliqueSystem.TickYears();
         int processedEmpires = 0;
         do
         {
@@ -212,6 +213,7 @@ public static class EmpireCraftStrategicScheduler
     {
         StateSettlementSystem.ResetWorldState();
         ConstitutionalEconomySystem.ResetWorldState();
+        CliqueSystem.ResetWorldState();
         CityStabilitySystem.ResetWorldState();
         AdministrationReorganizationSystem.ResetWorldState();
         _boundWorld = world;
