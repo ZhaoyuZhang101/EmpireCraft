@@ -128,7 +128,7 @@ public static class Audience
         {
             ask.Facts = AudienceFacts.Of(ask.Guest, ask.Question, ask.Other);
             if (ask.Guest.Envoy) ask.Options = AudienceParley.Options(ask.Guest);
-            refused = ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options is { Count: > 0 }), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
+            refused = ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options != null), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
                 Rules.max_tokens, Rules.idle_seconds);
         }
         if (refused != null)
@@ -167,6 +167,7 @@ public static class Audience
     // ───────── 收话 ─────────
     public static void Tick()
     {
+        AudienceConsults.Tick();
         // 换了世界：旧世界的人不作数
         if (Trouble != null && Trouble.Ask.World != ScribeArchive.World) Trouble = null;
         AudienceAsk ask = Ask;
@@ -202,9 +203,16 @@ public static class Audience
             pressed = ask.Pressed, marks = reply.Marks, next = reply.Next, accuse = known && reply.Accuse != self.id ? reply.Accuse : -1L, face = ask.Other.Exists ? ask.Other.Name : ""
         };
         if (ask.Pressed && ask.Guest.Faction is { } faction) CourtSystem.AdjustFaction(ask.Guest.Host.GetEmpire(), faction, "favor", Rules.press_favor);
-        AudienceBook.Add(self.id, turn);
         // 等话的工夫里他已复命的，不再往下谈
-        if (reply.Terms.Count > 0 && !AudienceBook.SentHome(ask.Guest.Host, ask.Guest.From)) AudienceParley.Heard(ask.Guest, AudienceParley.Options(ask.Guest), reply.Terms);
+        List<AudienceOption> options = ask.Guest.Envoy && !AudienceBook.SentHome(ask.Guest.Host, ask.Guest.From) ? AudienceParley.Options(ask.Guest) : null;
+        // 问到了却谈不成的，不管他嘴上怎么说，缘由摆在前头
+        if (options != null)
+            turn.marks.InsertRange(0, AudienceParley.Press(ask.Guest, ask.Question, options, reply.Terms).Select(barred => new AudienceMark
+            {
+                icon = barred.kind.icon, says = string.Format(LM.Get("audience_barred"), LM.Get("audience_c_" + barred.kind.id)), real = LM.Get(barred.why), verdict = AudienceMark.Barred
+            }));
+        AudienceBook.Add(self.id, turn);
+        if (options != null && reply.Terms.Count > 0) AudienceParley.Heard(ask.Guest, options, reply.Terms);
     }
 }
 #endif

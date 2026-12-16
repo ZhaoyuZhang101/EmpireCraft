@@ -105,6 +105,8 @@ public static class AudienceParts
 
     public static void Verdict(Pane pane, float x, float y, int verdict)
     {
+        // 谈不成的同"不实"一样打叉
+        if (verdict == AudienceMark.Barred) verdict = AudienceMark.False;
         string[] shape = Shapes[Mathf.Clamp(verdict, 0, 2)];
         for (int row = 0; row < shape.Length; row++)
             for (int column = 0; column < shape[row].Length; column++)

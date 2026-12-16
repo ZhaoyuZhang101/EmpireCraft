@@ -86,6 +86,11 @@ public static class AudienceRoster
         if (guest.Envoy)
         {
             string name = guest.From.GetKingdomName();
+            if (AudienceBook.ConsultOf(guest.Host, guest.From) is { } consult)
+                topics.Add(new AudienceTopic
+                {
+                    Icon = "envoy", Weight = consult.state == AudienceConsult.Waiting ? 50 : 100, Tone = consult.state == AudienceConsult.No ? -1 : 1, Line = AudienceConsults.Line(consult), Ask = F("audience_q_consult", consult.what)
+                });
             Add("envoy_" + guest.Purpose, guest.Purpose switch { "peace" => "whiteflag", "aid" => "cash_coins", "access" => "road_connect", _ => "envoy" }, 100, 1,
                 AudienceActs.AidCost(guest.Host, guest.From));
             if (guest.From.hasEnemies()) Add("envoy_war", "swords", 30, 0, name);
@@ -138,16 +143,23 @@ public static class AudienceRoster
     private static List<AudienceGuest> Envoys(Kingdom host)
     {
         var guests = new List<AudienceGuest>();
+        // 回国请示的先列：等着回话，或回话到了
+        foreach (AudienceConsult consult in AudienceBook.Consults.Where(consult => consult.host == host.id))
+            if (World.world.kingdoms.get(consult.from) is { data: not null } asker && !asker.isRekt() && SpecificClanManager.getPerson(consult.person) is { is_alive: true } person)
+                guests.Add(new AudienceGuest { Who = PersonView.Of(person), Host = host, From = asker, Purpose = consult.purpose });
         foreach (Kingdom from in AiRulerBrief.Targets(host))
         {
             if (guests.Count >= Rules.envoys_most) break;
-            if (AudienceBook.SentHome(host, from) || PurposeOf(host, from) is not { } purpose) continue;
-            PersonView envoy = CourtSystem.CoreOfficeHolders(from).Where(person => person is { Identity: not null, Adult: true, IsKing: false })
-                .OrderByDescending(person => person.Stat("diplomacy")).ThenBy(person => person.Identity.id).FirstOrDefault();
+            if (guests.Exists(guest => guest.From == from) || AudienceBook.SentHome(host, from) || PurposeOf(host, from) is not { } purpose) continue;
+            PersonView envoy = EnvoyOf(from);
             if (envoy.Alive) guests.Add(new AudienceGuest { Who = envoy, Host = host, From = from, Purpose = purpose });
         }
         return guests;
     }
+
+    // 一国派谁出使：在任的官里最会说话的
+    public static PersonView EnvoyOf(Kingdom from) => CourtSystem.CoreOfficeHolders(from).Where(person => person is { Identity: not null, Adult: true, IsKing: false })
+        .OrderByDescending(person => person.Stat("diplomacy")).ThenBy(person => person.Identity.id).FirstOrDefault();
 
     private static string PurposeOf(Kingdom host, Kingdom from)
     {

@@ -26,7 +26,8 @@ public sealed class AudienceFact
 // 话里的一条，照实情核过：1 属实、0 不实、2 隐瞒
 public sealed class AudienceMark
 {
-    public const int False = 0, True = 1, Hidden = 2;
+    // Barred：问到了却谈不成的事
+    public const int False = 0, True = 1, Hidden = 2, Barred = 3;
     public string icon = "", says = "", real = "";
     public int verdict;
 }
@@ -41,6 +42,12 @@ public sealed class AudienceTermKind
     public List<float> sizes = new();
     // 没有明码标价的：值来使一国全境的百分之几
     public float worth;
+    // 一方屈居另一方之下的(称臣、内附)：肯不肯另看强弱与处境
+    public bool submit;
+    // 定了这一条，这几样就无从谈起；反过来也一样
+    public List<string> bars = new();
+    // 问话里提到这些字眼就是在问这一条(简、繁、英)
+    public List<string> words = new();
 
     private static T At<T>(List<T> list, int size) => list.Count == 0 ? default : list[Math.Max(0, Math.Min(list.Count - 1, size - 1))];
     public int YearsOf(int size) => At(years, size);
@@ -82,6 +89,11 @@ public sealed class AudienceRules
     // 成约：一方至多许几条、可割的城列几座、记几份约；意愿的几样比率；守约与背约的后果；恶到几分、强过几倍才敢背约
     public int terms_most = 4, clauses_most = 3, cities_most = 2, pacts_most = 60, unpaid_years = 2, power_bonus = 10, war_most = 60, pact_yearly = 3, pact_yearly_most = 30,
         breach_opinion = -40, breach_years = 10, trust_kept = 10, trust_broken = -25, wary_opinion = 25, renege_opinion = -60;
+    // 称臣与内附：强一倍添多少、至多多少，四面受敌、国库空、都城法理属对方、同文同种、本已臣属各添多少；强过几倍才谈内附
+    public int submit_power = 12, submit_power_most = 45, submit_beset = 15, submit_broke = 8, submit_core = 10, submit_kin = 6, submit_subject = 15;
+    public float submit_ratio = 2f;
+    // 回国请示：几个月回话、回话留几年、差多少以内肯还价、国主点过头的添多少
+    public int consult_months = 2, reply_years = 2, counter_most = 30, approve_bonus = 10;
     public float worth_scale = 2f, offer_rate = 0.6f, cede_rate = 2f, later_rate = 0.7f, opinion_share = 4f, renege_ratio = 2.5f;
     public List<AudienceTermKind> terms = new();
     // 来意 → 条款
@@ -162,9 +174,12 @@ public sealed class AudienceRules
             if (option == null || reply.Terms.Exists(old => old.key == option.Key)) continue;
             // 档位写坏了的按最低一档，不替他多许
             long size = AiRulerRules.Whole(term["size"], 1L);
+            string stance = AiRulerRules.Word(term["stance"]).Trim();
             reply.Terms.Add(new AudienceTermSay
             {
-                key = option.Key, refused = string.Equals(AiRulerRules.Word(term["stance"]).Trim(), "refuse", StringComparison.OrdinalIgnoreCase), size = (int)Math.Max(1L, Math.Min(option.Kind.Most, size))
+                key = option.Key, refused = string.Equals(stance, "refuse", StringComparison.OrdinalIgnoreCase),
+                // 对方白给的用不着请示
+                asks = string.Equals(stance, "consult", StringComparison.OrdinalIgnoreCase) && (!option.Ours || option.Kind.mutual), size = (int)Math.Max(1L, Math.Min(option.Kind.Most, size))
             });
         }
         return reply;
@@ -191,6 +206,23 @@ public sealed class AudienceRules
         }
         return merged;
     }
+
+    private static bool Clash(AudienceTermKind one, AudienceTermKind other) => one.bars.Contains(other.id) || other.bars.Contains(one.id);
+
+    // 定了 key 这一条，跟它不相容的都从约里拿下(还列着，点了可以换回来)
+    public static void Prefer(List<AudienceTermSay> draft, List<AudienceOption> options, string key)
+    {
+        if (options.Find(option => option.Key == key) is not { } picked || draft.Find(say => say.key == key) is not { on: true, refused: false }) return;
+        foreach (AudienceTermSay say in draft)
+            if (say.key != key && options.Find(option => option.Key == say.key) is { } option && Clash(picked.Kind, option.Kind)) say.on = false;
+    }
+
+    // 问话里点到了哪几条
+    public List<AudienceTermKind> Asked(string question) =>
+        terms.Where(kind => kind.words.Exists(word => (question ?? "").IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+
+    // 对方强过自己，一倍添一截，有封顶
+    public int Awe(double ratio) => (int)Math.Round(Math.Min(submit_power_most, submit_power * Math.Log(Math.Max(1d, ratio), 2d)));
 
     // 到期的这一笔付不付得出：付得出记一年，付不出记欠着
     public bool Pay(AudienceClause clause, long money)

@@ -16,6 +16,8 @@ public sealed class AudienceTermSay
     public bool refused, on = true;
     // 第几档，1 最少
     public int size = 1;
+    // 他说做不得主、要回国请示：只在收话那一刻用，不留在谈着的这一份里
+    [Newtonsoft.Json.JsonIgnore] public bool asks;
 }
 
 // 约里的一条。ours：受访国许的；两国都一样的也记在受访国名下

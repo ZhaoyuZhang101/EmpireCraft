@@ -36,6 +36,19 @@ public sealed class AudienceRecord
     public List<AudienceTurn> turns = new();
 }
 
+// 来使遣人回国请示的一件事(见 AudienceConsults)
+public sealed class AudienceConsult
+{
+    public const int Waiting = 0, Yes = 1, No = 2, More = 3;
+    public long host = -1L, from = -1L, person = -1L;
+    // what 是议的什么；note 是回话里的缘由，或另要的那一笔
+    public string purpose = "", what = "", note = "";
+    public List<string> asked = new();
+    public List<AudienceTermSay> terms = new();
+    public double at, due;
+    public int state;
+}
+
 // 两国之间因来使攒下的情面
 public sealed class AudienceTie
 {
@@ -52,6 +65,8 @@ public sealed class AudienceLedger
     public Dictionary<string, double> sent_home = new();
     // 历年之约，先立的在前(见 AudiencePacts)
     public List<AudiencePact> pacts = new();
+    // 回国请示、还没了结的
+    public List<AudienceConsult> consults = new();
 }
 
 // 召见问对的旧录，随存档。游戏与独立服务器都编：服务器那头没有人来问，原样带着。发问见 Audience
@@ -84,6 +99,10 @@ public static class AudienceBook
     public static void Touch() => Revision++;
 
     internal static List<AudiencePact> Pacts => _data.pacts;
+    internal static List<AudienceConsult> Consults => _data.consults;
+
+    public static AudienceConsult ConsultOf(Kingdom host, Kingdom from) =>
+        _data.consults.Count == 0 || host == null || from == null ? null : _data.consults.Find(consult => consult.host == host.id && consult.from == from.id);
 
     public static AudienceRecord Of(long person) => _data.people.Find(record => record.person == person);
 
@@ -143,6 +162,8 @@ public static class AudienceBook
         double now = World.world.getCurWorldTime();
         foreach (string old in _data.sent_home.Where(pair => now - pair.Value >= Rules.envoy_gap_years * Year).Select(pair => pair.Key).ToList()) _data.sent_home.Remove(old);
         _data.sent_home[Pair(host, from)] = now;
+        // 来使走了，请示的事也就了了
+        _data.consults.RemoveAll(consult => consult.host == host.id && consult.from == from.id);
         Touch();
     }
 
@@ -154,7 +175,7 @@ public static class AudienceBook
         Touch();
     }
 
-    public static AudienceLedger Save() => _data.people.Count + _data.ties.Count + _data.sent_home.Count + _data.pacts.Count == 0 ? null : _data;
+    public static AudienceLedger Save() => _data.people.Count + _data.ties.Count + _data.sent_home.Count + _data.pacts.Count + _data.consults.Count == 0 ? null : _data;
 
     public static void Load(AudienceLedger saved)
     {
@@ -163,6 +184,15 @@ public static class AudienceBook
         _data.ties = (_data.ties ?? new List<AudienceTie>()).Where(tie => tie != null).ToList();
         _data.sent_home ??= new Dictionary<string, double>();
         _data.pacts = (_data.pacts ?? new List<AudiencePact>()).Where(pact => pact != null).ToList();
+        _data.consults = (_data.consults ?? new List<AudienceConsult>()).Where(consult => consult is { asked: not null, terms: not null }).ToList();
+        foreach (AudienceConsult consult in _data.consults)
+        {
+            consult.terms = consult.terms.Where(say => say?.key != null).ToList();
+            consult.asked = consult.asked.Where(key => key != null).ToList();
+            consult.purpose ??= "";
+            consult.what ??= "";
+            consult.note ??= "";
+        }
         foreach (AudiencePact pact in _data.pacts) pact.clauses = (pact.clauses ?? new List<AudienceClause>()).Where(clause => clause != null).ToList();
         foreach (AudienceRecord record in _data.people)
         {

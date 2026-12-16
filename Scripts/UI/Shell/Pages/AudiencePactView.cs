@@ -48,8 +48,9 @@ public sealed class AudiencePactView
         string why = AudienceParley.SignWhy(guest, options, draft, will);
         bool open = Audience.Ask == null, failed = _failed != null && _failedAt == AudienceBook.Revision;
         float half = (card.W - Gap) / 2f, foot = 42f, bar = card.H - foot - 36f;
+        AudienceConsult consult = AudienceBook.ConsultOf(guest.Host, guest.From);
         List<string> refused = draft.Where(say => say.refused).Select(say => AudienceParley.Name(Of(say), say.size, guest)).ToList();
-        float room = bar - 22f - (failed || refused.Count > 0 ? 32f : 4f);
+        float room = bar - 22f - (failed || consult != null || refused.Count > 0 ? 32f : 4f);
         foreach (bool ours in new[] { false, true })
         {
             float x = ours ? half + Gap : 0f;
@@ -60,6 +61,13 @@ public sealed class AudiencePactView
             if (side.Count == 0) card.Text(LM.Get("audience_no_terms"), x, 22f, half, 40f, ShellColors.Muted, 14f);
         }
         if (failed) card.Text(LM.Get(_failed), 0f, bar - 30f, card.W, 28f, ShellColors.Red);
+        else if (consult != null)
+        {
+            string line = AudienceConsults.Line(consult);
+            card.Icon("envoy", 0f, bar - 30f);
+            card.Text(line, 34f, bar - 30f, card.W - 34f, 28f, consult.state switch { AudienceConsult.Waiting => ShellColors.Cyan, AudienceConsult.No => ShellColors.Red, AudienceConsult.More => ShellColors.Orange, _ => ShellColors.Green }, 15f);
+            card.Hit(0f, bar - 30f, card.W, 28f, null, line, LM.Get(consult.state == AudienceConsult.Waiting ? "audience_consult_tip" : "audience_reply_tip"));
+        }
         else if (refused.Count > 0)
         {
             string names = string.Join(LM.Get("audience_comma"), refused), no = LM.Get("audience_refused");
@@ -76,6 +84,13 @@ public sealed class AudiencePactView
         card.Fill(left + (card.W - left - right) / 2f - 1f, bar + 5f, 2f, 18f, ShellColors.Muted);
         card.Text(verdict, card.W - right, bar, right, 28f, will.Accepts ? ShellColors.Green : ShellColors.Red, 16f, TextAnchor.MiddleRight);
         card.Hit(0f, bar, card.W, 28f, null, label + " " + Signed(will.Value), string.Join("\n", will.Parts.Select(part => part.label + " " + Signed(part.value))));
+        // 来使自己不肯的，还可以请他国主定夺
+        if (why == "audience_why_unwilling" && AudienceParley.Consultable(guest, options, draft))
+        {
+            card.Button(LM.Get("audience_consult"), 0f, card.H - foot, card.W, foot, () => AudienceParley.Refer(guest), false, open, LM.Get("audience_consult"),
+                string.Format(LM.Get("audience_consult_about"), AudienceBook.Rules.consult_months), 18f);
+            return;
+        }
         card.Button(LM.Get("audience_sign"), 0f, card.H - foot, card.W, foot, () =>
         {
             // 点下去这一刻再算一遍；办不成的重画出新的缘由

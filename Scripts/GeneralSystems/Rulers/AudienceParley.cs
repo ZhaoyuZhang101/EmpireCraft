@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.Layer;
 using NeoModLoader.General;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -103,12 +104,55 @@ public static class AudienceParley
             case "ally": return DiplomacyLaws.AllianceBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(AiRulerActs.Diplomacy("ally"), host, from);
             case "marry": return DiplomacyLaws.MarriageBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(AiRulerActs.Diplomacy("marry"), host, from);
             case "access": return MilitaryAccessSystem.Find(giver, receiver) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(AiRulerActs.Diplomacy("access_short"), receiver, giver);
+            case "tribute":
+            case "incorporate": return SubmitWhy(option.Kind.id, giver, receiver, option.Ours);
             case "withdraw": return WarMuster.Against(giver, receiver) ? null : "diplomacy_reason_invalid";
             case "gift":
             case "yearly": return giver.GetMoney() >= MoneyOf(option, 1, host, from) ? null : option.Ours ? "statecraft_reason_no_money" : "audience_why_they_poor";
             default: return "diplomacy_reason_invalid";
         }
     }
+
+    private static Empire CourtOf(Kingdom realm) => realm.IsEmpire() ? realm.GetEmpire() : null;
+
+    // 称臣、举国内附办不成的缘由。规矩照已有的归附、朝贡两套(见 SubjectRules、TributaryRelations)；行封建的收作附庸
+    private static string SubmitWhy(string id, Kingdom giver, Kingdom receiver, bool ours)
+    {
+        bool whole = id == "incorporate";
+        // 受访国把自己整个交出去的不谈
+        if (whole && ours) return "diplomacy_reason_invalid";
+        Empire court = CourtOf(receiver);
+        bool feudal = !whole && FeudalVassalService.UsesFeudalVassals(receiver);
+        if (giver.isInWarWith(receiver)) return "audience_why_at_table";
+        if (whole || feudal ? DiplomacyLaws.VassalBlocked : DiplomacyLaws.TributeBlocked) return "ai_ruler_why_law";
+        if (giver.IsEmpire() && (whole || feudal || court == null || !JapanCourt.MaySubmit(giver, court))) return "audience_why_is_empire";
+        if (giver.IsInEmpire() && !giver.IsEmpire()) return "audience_why_bound";
+        Kingdom lord = FeudalVassalService.GetOverlord(giver) ?? PuppetStateSystem.Master(giver);
+        if (lord != null && lord != receiver || !RealmDiplomacySystem.CanChooseOverlord(giver) || ZhouEraSystem.IsDetachedVassal(giver)) return "audience_why_bound";
+        if (court != null && giver.HasRebelledAgainst(court)) return "audience_why_rebel";
+        if (court != null && MembershipCooldown.BlocksVoluntary(giver, court)) return "audience_why_recent";
+        bool near = court != null ? TributaryRelations.InReach(giver, court) : WarReach.TouchingFrom(new List<Kingdom> { receiver }, giver);
+        if (whole)
+        {
+            if (!near) return "diplomacy_reason_unreachable";
+            if (!WesternRealm.MayTakeRealm(receiver, giver)) return "audience_why_took_one";
+            return WarSituation.StrengthRatio(giver, receiver) < Rules.submit_ratio ? "audience_why_strong" : null;
+        }
+        if (lord == receiver || court != null && giver.GetTakenAllianceEmpire() == court) return "diplomacy_reason_already";
+        if (feudal) return FeudalVassalService.TooFar(receiver, giver) ? "diplomacy_reason_unreachable" : DiplomacyActions.Check(AiRulerActs.Diplomacy("vassalize"), receiver, giver);
+        if (court == null) return "audience_why_no_court";
+        if (!FeudalConquestService.HasTributeInstitution(court) || TributaryRelations.IsWestern(court) || RepublicSystem.IsRepublic(court)) return "audience_why_no_tribute";
+        if (!giver.CanVoluntarilyBecomeTributaryOf(court)) return "audience_why_homeland";
+        return near ? DiplomacyActions.Check(AiRulerActs.Diplomacy("tribute"), giver, receiver) : "diplomacy_reason_unreachable";
+    }
+
+    private static bool Submit(string id, Kingdom giver, Kingdom receiver) =>
+        id == "incorporate" ? SubjectRules.Incorporate(receiver, giver)
+        : FeudalVassalService.UsesFeudalVassals(receiver) ? FeudalVassalService.ForceBind(receiver, giver) : TributaryRelations.Submit(receiver, giver);
+
+    // 要来使一方许的这一条，眼下谈不成的缘由；空 = 谈得成
+    public static string TheirWhy(AudienceGuest guest, string id) =>
+        Rules.terms.Find(kind => kind.id == id) is not { } found ? "diplomacy_reason_failed" : Why(new AudienceOption { Kind = found, Ours = found.mutual }, guest.Host, guest.From);
 
     // ───────── 说法 ─────────
     public static int MoneyOf(AudienceOption option, int size, Kingdom host, Kingdom from) =>
@@ -127,6 +171,10 @@ public static class AudienceParley
     // 写给 AI 的清单：谁许谁、有几档、谈到哪儿了，末尾是它那一国眼下的心气
     public static IEnumerable<string> Lines(AudienceGuest guest, List<AudienceOption> options)
     {
+        // 称臣、内附谈不成的，说清缘由，免得他含糊其辞
+        foreach (AudienceTermKind kind in Rules.terms.Where(kind => kind.submit))
+            if (TheirWhy(guest, kind.id) is { } barred) yield return Rules.Say("term_barred", kind.note, LM.Get(barred));
+        if (AudienceBook.ConsultOf(guest.Host, guest.From) is { } consult) yield return AudienceConsults.Told(consult);
         if (options.Count == 0) yield break;
         List<AudienceTermSay> draft = Draft(guest, options);
         foreach (AudienceOption option in options)
@@ -166,7 +214,72 @@ public static class AudienceParley
     public static void Heard(AudienceGuest guest, List<AudienceOption> options, List<AudienceTermSay> said)
     {
         if (!guest.Envoy || said.Count == 0) return;
-        Keep(guest, Rules.Merge(Draft(guest, options), said, options, CoreOf(guest.Purpose)));
+        AudienceConsult consult = AudienceBook.ConsultOf(guest.Host, guest.From);
+        // 正等回话的那几条，他一个人再说什么都不算
+        bool waiting = consult is { state: AudienceConsult.Waiting };
+        List<AudienceTermSay> told = said.Where(say => !say.asks && !(waiting && consult.asked.Contains(say.key))).ToList(), asked = said.Where(say => say.asks).ToList();
+        List<AudienceTermSay> draft = Draft(guest, options);
+        if (told.Count > 0)
+        {
+            draft = Rules.Merge(draft, told, options, CoreOf(guest.Purpose));
+            foreach (AudienceTermSay say in told.Where(say => !say.refused)) AudienceRules.Prefer(draft, options, say.key);
+        }
+        if (asked.Count > 0 && consult == null)
+        {
+            draft.RemoveAll(say => asked.Exists(one => one.key == say.key));
+            List<AudienceTermSay> whole = draft.Concat(asked).Select(say => new AudienceTermSay { key = say.key, on = say.on, refused = say.refused, size = say.size }).ToList();
+            foreach (AudienceTermSay say in asked) AudienceRules.Prefer(whole, options, say.key);
+            AudienceConsults.Begin(guest, options, whole, asked.Select(say => say.key).Where(key => whole.Exists(say => say.key == key && say.on)).ToList());
+        }
+        Keep(guest, draft);
+    }
+
+    // 问话里点到了、他却没表态的：谈得成的当他要回国请示。返回谈不成的与缘由
+    public static List<(AudienceTermKind kind, string why)> Press(AudienceGuest guest, string question, List<AudienceOption> options, List<AudienceTermSay> said)
+    {
+        var barred = new List<(AudienceTermKind, string)>();
+        foreach (AudienceTermKind kind in Rules.Asked(question))
+        {
+            if (options.Find(option => option.Kind.id == kind.id && option.Ours == kind.mutual) is { } option)
+            {
+                if (!said.Exists(say => say.key == option.Key)) said.Add(new AudienceTermSay { key = option.Key, asks = true });
+            }
+            else if (TheirWhy(guest, kind.id) is { } why) barred.Add((kind, why));
+        }
+        return barred;
+    }
+
+    private static List<string> Theirs(List<AudienceOption> options, List<AudienceTermSay> draft) =>
+        Picks(options, draft).Where(pick => !pick.option.Ours || pick.option.Kind.mutual).Select(pick => pick.option.Key).ToList();
+
+    // 这一份他不肯签：可以请他国主定夺
+    public static bool Consultable(AudienceGuest guest, List<AudienceOption> options, List<AudienceTermSay> draft) =>
+        AudienceBook.ConsultOf(guest.Host, guest.From) == null && Theirs(options, draft).Count > 0;
+
+    public static void Refer(AudienceGuest guest)
+    {
+        List<AudienceOption> options = Options(guest);
+        List<AudienceTermSay> draft = Draft(guest, options);
+        AudienceConsults.Begin(guest, options, draft, Theirs(options, draft));
+        AudienceBook.Touch();
+    }
+
+    // 国主回了话：肯的、还价的照回话摆上；只问了一条又不肯的记作回绝，问了几条的是嫌这个价，各条照旧列着
+    public static void Replied(AudienceGuest guest, List<AudienceOption> options, AudienceConsult consult)
+    {
+        List<AudienceTermSay> draft = Draft(guest, options);
+        if (consult.state != AudienceConsult.No)
+        {
+            foreach (AudienceTermSay say in draft) say.on = false;
+            draft.RemoveAll(say => consult.terms.Exists(one => one.key == say.key));
+            draft.AddRange(consult.terms.Select(say => new AudienceTermSay { key = say.key, size = say.size }));
+        }
+        else if (consult.asked.Count == 1 && options.Exists(option => option.Key == consult.asked[0]))
+        {
+            draft.RemoveAll(say => say.key == consult.asked[0]);
+            draft.Add(new AudienceTermSay { key = consult.asked[0], refused = true });
+        }
+        Keep(guest, draft);
     }
 
     // 点一条：加上或去掉。罢兵那一条去不掉——不罢兵别的都无从谈起
@@ -177,6 +290,7 @@ public static class AudienceParley
         List<AudienceTermSay> draft = Draft(guest, options);
         if (draft.Find(item => item.key == key) is not { refused: false } say || options.Find(option => option.Key == key) is not { } picked || Locked(picked)) return;
         say.on = !say.on;
+        AudienceRules.Prefer(draft, options, key);
         Keep(guest, draft);
     }
 
@@ -210,6 +324,20 @@ public static class AudienceParley
             Part("audience_w_power", Math.Max(-Rules.power_bonus, Math.Min(Rules.power_bonus, (WarSituation.StrengthRatio(from, host) - 1d) * Rules.power_bonus)));
         }
         Part("audience_w_trust", AudiencePacts.Trust(host));
+        // 要他屈居人下：越是强弱悬殊、走投无路越肯
+        if (Picks(options, draft).Exists(pick => pick.option.Kind.submit && !pick.option.Ours))
+        {
+            Empire court = CourtOf(host);
+            Part("audience_w_awe", Rules.Awe(WarSituation.StrengthRatio(from, host)));
+            if (from.hasEnemies()) Part("audience_w_beset", Rules.submit_beset);
+            if (from.GetMoney() < AudienceActs.AidCost(host, from)) Part("audience_w_broke", Rules.submit_broke);
+            if (court?.ContainsKingdomCapitalInCore(from) == true) Part("audience_w_core", Rules.submit_core);
+            if (CultureService.SameKin(CultureService.GetRealmCulture(host), CultureService.GetRealmCulture(from))) Part("audience_w_kin", Rules.submit_kin);
+            if (court != null && from.GetTakenAllianceEmpire() == court || FeudalVassalService.GetOverlord(from) == host) Part("audience_w_subject", Rules.submit_subject);
+        }
+        // 国主点过头的：请示的那几条还在就算数，不因一时的起落反悔
+        if (AudienceBook.ConsultOf(host, from) is { state: AudienceConsult.Yes or AudienceConsult.More } agreed && agreed.asked.All(key => draft.Exists(say => say.key == key && say.on && !say.refused)))
+            Part("audience_w_approved", Rules.approve_bonus);
         double gain = 0d, loss = 0d;
         foreach (AudienceTermSay say in draft)
         {
@@ -275,10 +403,26 @@ public static class AudienceParley
         if (why != null) return why;
         Kingdom host = guest.Host, from = guest.From;
         List<(AudienceOption option, int size)> picks = Picks(options, draft);
-        // 结盟、和亲可能临到头办不成：先办，办不成就都不办
-        foreach ((AudienceOption option, _) in picks)
-            if (option.Kind.id is "ally" or "marry" && DiplomacyActions.Do(AiRulerActs.Diplomacy(option.Kind.id), host, from, WarGoal.None) is { } failed) return failed;
         War war = AiRulerActs.WarBetween(host, from);
+        double now = World.world.getCurWorldTime();
+        int years = Term(options, draft);
+        // 名目、数目先记下：内附一办，国号、城数都变了
+        var pact = new AudiencePact
+        {
+            host = host.id, from = from.id, host_name = Plain(host.GetKingdomName()), from_name = Plain(from.GetKingdomName()), at = now, era = AiRulerBrief.YearText(host), name = NameOf(picks, host)
+        };
+        foreach ((AudienceOption option, int size) in picks)
+            pact.clauses.Add(new AudienceClause
+            {
+                id = option.Kind.id, ours = option.Ours, what = Name(option, size, guest), years = YearsOf(option, size, years), money = option.Kind.sizes.Count > 0 ? MoneyOf(option, size, host, from) : 0,
+                paid = option.Kind.id == "yearly" ? 1 : 0, last = now
+            });
+        // 结盟、和亲、称臣、内附可能临到头办不成：先办，办不成就不往下办。最容易落空的和亲(无人可配)在归附之前
+        foreach ((AudienceOption option, _) in picks.OrderBy(pick => pick.option.Kind.submit))
+        {
+            if (option.Kind.id is "ally" or "marry" && DiplomacyActions.Do(AiRulerActs.Diplomacy(option.Kind.id), host, from, WarGoal.None) is { } failed) return failed;
+            if (option.Kind.submit && !Submit(option.Kind.id, option.Ours ? host : from, option.Ours ? from : host)) return "diplomacy_reason_failed";
+        }
         if (war != null)
         {
             // 割城、岁输、通商、弃权照议和台结算，战史里也记着
@@ -286,21 +430,7 @@ public static class AudienceParley
             deal.terms.AddRange(picks.Select(pick => TermOf(pick.option, (pick.option.Ours ? host : from) == war.main_attacker)).Where(term => term != null));
             if (!PeaceTable.SignDeal(war, deal, null)) return "diplomacy_reason_failed";
         }
-        double now = World.world.getCurWorldTime();
-        int years = Term(options, draft);
-        var pact = new AudiencePact
-        {
-            host = host.id, from = from.id, host_name = Plain(host.GetKingdomName()), from_name = Plain(from.GetKingdomName()), at = now, era = AiRulerBrief.YearText(host), name = NameOf(picks, host)
-        };
-        foreach ((AudienceOption option, int size) in picks)
-        {
-            Carry(option, size, host, from, war != null);
-            pact.clauses.Add(new AudienceClause
-            {
-                id = option.Kind.id, ours = option.Ours, what = Name(option, size, guest), years = YearsOf(option, size, years), money = option.Kind.sizes.Count > 0 ? MoneyOf(option, size, host, from) : 0,
-                paid = option.Kind.id == "yearly" ? 1 : 0, last = now
-            });
-        }
+        for (int i = 0; i < picks.Count; i++) Carry(picks[i].option, pact.clauses[i].money, picks[i].size, host, from, war != null);
         pact.until = now + years * 60d;
         // 一次办完、没有年限的：立下就了结
         if (years == 0) pact.over = now;
@@ -323,14 +453,13 @@ public static class AudienceParley
         return first.Kind.id == "truce" && host.capital != null ? F("audience_pact_name", Plain(host.capital.GetCityName())) : F("audience_pact_name", LM.Get("audience_cn_" + first.Kind.id));
     }
 
-    private static void Carry(AudienceOption option, int size, Kingdom host, Kingdom from, bool settled)
+    private static void Carry(AudienceOption option, int money, int size, Kingdom host, Kingdom from, bool settled)
     {
         Kingdom giver = option.Ours ? host : from, receiver = option.Ours ? from : host;
         switch (option.Kind.id)
         {
             case "gift":
             case "yearly":
-                int money = MoneyOf(option, size, host, from);
                 giver.SubMoney(money, TreasuryCategory.Diplomacy);
                 receiver.AddMoney(money, TreasuryCategory.Diplomacy);
                 if (option.Ours && option.Kind.id == "gift") AudienceBook.Shift(host, from, Rules.aid_opinion);
