@@ -400,7 +400,7 @@ body.main nav button{min-height:54px;background:#33352b;border:2px solid var(--e
 body.main nav button .ic{width:26px;height:26px;opacity:.9;filter:none}
 body.main nav button.on{background:#5a5230;border-color:#b08a3e;color:var(--gold);box-shadow:inset 0 2px 0 #8a7a3a}
 /* 窗口 */
-body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals{position:fixed;z-index:2;overflow:auto;-webkit-overflow-scrolling:touch;
+body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,body.main #p-life{position:fixed;z-index:2;overflow:auto;-webkit-overflow-scrolling:touch;
   left:6px;right:6px;top:calc(var(--barh) + 14px);bottom:calc(var(--navh) + 6px);background:var(--bg);
   border:12px solid transparent;border-image:url(FactionFrame_dominate.png) 12 / 12px stretch;padding:38px 2px 6px}
 #win-head{display:none}
@@ -446,7 +446,7 @@ body.main #toast,body.mapfull #toast{bottom:auto;top:calc(var(--barh) + 18px)}
   body.main #p-map{left:var(--navw);bottom:0}
   body.main #bar{left:calc(var(--navw) + 8px)}
   body.main.side #bar{left:calc(var(--navw) + var(--side) + 18px);max-width:calc(100vw - var(--navw) - var(--side) - 84px)}
-  body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals{left:calc(var(--navw) + 8px);right:auto;width:var(--side);top:8px;bottom:8px}
+  body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,body.main #p-life{left:calc(var(--navw) + 8px);right:auto;width:var(--side);top:8px;bottom:8px}
   body.main.side #win-head{left:calc(var(--navw) + 20px);right:auto;width:calc(var(--side) - 24px);top:20px}
   body.main #toast,body.mapfull #toast{top:10px}
 }
@@ -464,7 +464,7 @@ body.main #toast,body.mapfull #toast{bottom:auto;top:calc(var(--barh) + 18px)}
    管理员的页签只有 舆图 / 席位 / 房间 三个；席位、房间两页同别的办事页一样是浮在图上的窗口 */
 nav button[data-p=aseats],nav button[data-p=aroom],nav button[data-p=ahist]{display:none}
 body.admin nav button[data-p=aseats],body.admin nav button[data-p=aroom],body.admin nav button[data-p=ahist]{display:flex}
-body.admin nav button[data-p=reports],body.admin nav button[data-p=decrees],body.admin nav button[data-p=build],body.admin nav button[data-p=court],body.admin nav button[data-p=realm],body.admin nav button[data-p=annals]{display:none}
+body.admin nav button[data-p=life],body.admin nav button[data-p=reports],body.admin nav button[data-p=decrees],body.admin nav button[data-p=build],body.admin nav button[data-p=court],body.admin nav button[data-p=realm],body.admin nav button[data-p=annals]{display:none}
 body.admin nav div{grid-template-columns:repeat(4,1fr)}
 .tiles.two{grid-template-columns:repeat(2,1fr)}
 .tiles.three{grid-template-columns:repeat(3,1fr)}
@@ -779,11 +779,11 @@ h2 .ml-n{font-style:normal;color:var(--soft);margin-left:8px;font-size:12px;lett
   --hd:repeating-linear-gradient(45deg,#0000002b 0 2px,transparent 2px 12px),repeating-linear-gradient(-45deg,#0000002b 0 2px,transparent 2px 12px)}
 html,body{background-color:var(--page);background-image:none}
 /* 窗口：黑两道、铜一道 */
-body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,
+body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,body.main #p-life,
 body.main #p-aseats,body.main #p-aroom,body.main #p-ahist,.sheet-box{border:4px solid #0f0d0a;border-image:none;box-shadow:inset 0 0 0 2px #7a6132;
   background-color:var(--bg);background-image:none;padding:10px}
 /* 窗口顶上留出标题栏的位置(标题栏是另一个固定块，压在窗口上沿下 8px，高 46px) */
-body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,
+body.main #p-reports,body.main #p-decrees,body.main #p-realm,body.main #p-build,body.main #p-court,body.main #p-annals,body.main #p-life,
 body.main #p-aseats,body.main #p-aroom,body.main #p-ahist{padding:62px 8px 8px}
 /* 标题栏：国旗底色、菱格暗纹、铜内描 */
 #win-head,body.main.side #win-head,.v-top,.sh-hd{background-color:var(--n);background-image:var(--hd);border:2px solid #0f0d0a;
@@ -1124,6 +1124,7 @@ body.prmap #pr-find{display:flex;top:calc(8px + env(safe-area-inset-top))}
     <button class="act primary" id="vacant-gentry" hidden style="margin:6px 0 2px"></button>
     <button class="act primary" id="vacant-general" hidden style="margin:6px 0 2px"></button>
     <button class="act primary" id="vacant-official" hidden style="margin:6px 0 2px"></button>
+    <button class="act primary" id="vacant-life" style="margin:6px 0 2px" data-t="ps_pick"></button>
     <p class="sub" data-t="pick_hint"></p>
     <button class="act more" id="vacant-admin" style="margin:2px 0 0"><span id="vacant-admin-t" data-t="adm_entry"></span></button>
   </div>
@@ -1182,6 +1183,8 @@ body.prmap #pr-find{display:flex;top:calc(8px + env(safe-area-inset-top))}
 
   <div id="p-decrees" hidden><div id="decrees"></div></div>
 
+  <div id="p-life" hidden></div>
+
   <div id="p-annals" hidden><div id="annals"></div></div>
 
   <div id="p-realm" hidden>
@@ -1223,6 +1226,7 @@ body.prmap #pr-find{display:flex;top:calc(8px + env(safe-area-inset-top))}
 <div id="toast" role="status" hidden></div>
 <div id="win-head"><img class="ic" id="win-ic" width="20" height="20" alt=""><b id="win-title"></b><button id="win-close" class="act" aria-label="close"><img class="ic" data-ic="c_close" width="16" height="16" alt=""></button></div>
 <nav id="nav" hidden><div>
+  <button data-p="life"><img class="ic" width="24" height="24" alt="" src="shell/phoenix.png"><span data-t="tab_life"></span><i class="badge" id="nb-life" hidden></i></button>
   <button data-p="reports"><img class="ic" data-ic="tab_reports" width="24" height="24" alt=""><span data-t="tab_reports"></span><i class="badge" id="nb-reports" hidden></i></button>
   <button data-p="map" class="on"><img class="ic" data-ic="tab_map" width="24" height="24" alt=""><span data-t="tab_map"></span></button>
   <button data-p="decrees"><img class="ic" data-ic="tab_decrees" width="24" height="24" alt=""><span data-t="tab_decrees"></span><i class="badge" id="nb-decrees" hidden></i></button>
@@ -1646,7 +1650,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=35;
+var NEED=38;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1801,16 +1805,21 @@ function loadClock(){
   if(k!==loadTipAt){loadTipAt=k;var tip=$("load-tip");tip.textContent=tips[k];tip.classList.remove("in");void tip.offsetWidth;tip.classList.add("in")}
 }
 function render(){
+  if(window.PERSONA&&(!state.loaded||state.admin))PERSONA.reset();
   if(!state.loaded){show("s-wait");srvWait();waitLoad(state.loading);return}
   if(state.admin){renderAdmin();return}
   // 选人页也先过加载界面(用户 2026-11-13 "我的加载界面呢")：疆域、山川都到了再出图，不让人对着一张黑图
   // 做着皇子(见 renderPrince)：不走选人页
-  if(state.vacant&&(state.prince||state.gentry||state.general||state.official)){if(picking){picking=false;mapInto(false);resetMap()}renderPrince();return}
+  if(state.vacant&&(state.prince||state.gentry||state.general||state.official||state.life)){if(picking){picking=false;mapInto(false);resetMap()}
+    // 眼前、人物、前程几页归 persona.js；本职页照旧
+    if(window.PERSONA&&PERSONA.render())return;
+    if(!(state.prince||state.gentry||state.general||state.official)){show("s-wait");return}
+    renderPrince();if(window.PERSONA)PERSONA.after();return}
   if(prMapOn())prMapShow(false);
   if(state.vacant){
     if(!picking){picking=true;resetMap();mapInto(true)}
     if(syncing())return;
-    renderVacant();return;
+    renderVacant();if(window.PERSONA)PERSONA.vacant();return;
   }
   // 刚领了一位君主：地图挪回舆图页，按他的眼界从头取
   if(picking){picking=false;mapInto(false);resetMap()}
@@ -1838,7 +1847,7 @@ function render(){
   $("away").hidden=!state.away;
   if(state.away)$("away").textContent=state.away.kind==="campaign"?t("away_campaign"):t("away_tour",state.away.city,state.away.left);
   $("possess-bar").hidden=!possessing();
-  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();renderAmbition();renderPalace();renderRites();
+  renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();renderAmbition();renderPalace();renderRites();if(window.PERSONA)PERSONA.main();
   fit();
   if(map&&!map.win)drawMap();
 }
@@ -7623,7 +7632,7 @@ function drawCrowns(ctx,x,y,k,dpr,cv){
 // 做皇子、世家子弟、边将时身份页多一页舆图：图上站着本人的立绘小像，脚下一圈金环，头上名牌(官爵·名字)，脚下一行在做什么。
 // 边将跟着所统的军走：身旁一面帅旗(国色、姓字)，底下兵数；行军时金色虚线流向去处、尽头一面小旗；交战时刀兵相交、朱环一明一暗，
 // 战场上一块战牌(哪座城、攻守、胜算、两边兵力的对比条)。点小像看详情
-function prPersona(){return !!(state&&state.vacant&&(state.prince||state.gentry||state.general||state.official))}
+function prPersona(){return !!(state&&state.vacant&&(state.prince||state.gentry||state.general||state.official||state.life))}
 function prMapOn(){return document.body.classList.contains("prmap")}
 var prMapCentered=null;
 function prMapShow(on){
@@ -7632,11 +7641,11 @@ function prMapShow(on){
   document.body.classList.toggle("prmap",!!on);
   if(on){
     if(box.parentNode!==$("pr-map"))$("pr-map").appendChild(box);
-    var P=state&&(state.prince||state.gentry||state.general||state.official);
+    var P=state&&(state.prince||state.gentry||state.general||state.official||state.life);
     if(!$("pr-find")){
       var f=el("button","act pm-btn");f.id="pr-find";f.onclick=function(){prCenter(true)};box.appendChild(f);
       var b=el("button","act pm-btn");b.id="pr-back";b.appendChild(ic("c_close",16));b.appendChild(document.createTextNode(t("pm_back")));
-      b.onclick=function(){prTab="self";store("ec_pr_tab","self");if(ofTab==="map"){ofTab="post";store("ec_of_tab","post")}panel();renderPrince()};box.appendChild(b);
+      b.onclick=function(){prTab="self";store("ec_pr_tab","self");if(ofTab==="map"){ofTab="post";store("ec_of_tab","post")}panel();if(window.PERSONA&&state.life){PERSONA.home();return}renderPrince()};box.appendChild(b);
     }
     var fb=$("pr-find"),key=P?P.kin+"|"+P.name:"";
     if(fb._key!==key){fb._key=key;fb.textContent="";if(P){fb.appendChild(prFace(P.look,P.kin,26));fb.appendChild(document.createTextNode(P.name))}}
@@ -8431,7 +8440,7 @@ function mapRealmActs(r,acts){
   // 像素画法照世界盒子——每格原色、国色半透明罩在上面、城的平面图与修通的路(地貌里的城郭层，见 TerminalHost.Urban)，放大不抹平；记在这部手机上。
   // 按钮上写眼下是哪一种，点一下换
   // 像素画法也走显卡(同游戏里平滑国界之后的画法：国界是圆滑的曲线，地面一格一个原色点)，不是平面画法那种一大格一大格的国色
-  function pxLabel(){var b=$("map-px");b.lastChild.textContent=t(G3.pix?"ly_px":"ly_g3");b.firstChild.src=ICON[G3.pix?"tab_map":"l_terrain"];b.className=G3.pix?"on":"";$("map-3d").hidden=G3.pix||G3.bad}
+  function pxLabel(){var b=$("map-px");b.lastChild.textContent=t(G3.pix?"ly_px":"ly_g3");if(b.lastChild.setAttribute)b.lastChild.setAttribute("data-t",G3.pix?"ly_px":"ly_g3");b.firstChild.src=ICON[G3.pix?"tab_map":"l_terrain"];b.className=G3.pix?"on":"";$("map-3d").hidden=G3.pix||G3.bad}
   pxLabel();
   $("map-px").onclick=function(){G3.pix=!G3.pix;store("ec_px",G3.pix?"1":"0");pxLabel();G3.terr=null;if(map)map.off=null;drawMap()};
   // 地形开关：关了只画国色(见 G3)；像素画法里不用
@@ -9025,13 +9034,14 @@ function goPage(p){
   if(p===page&&p!=="map")p="map";
   page=p;
   $("win-title").textContent=page==="map"?"":t("tab_"+page);
-  if(ICON["tab_"+page])$("win-ic").src=ICON["tab_"+page];
+  if(page==="life")$("win-ic").src="shell/phoenix.png";else if(ICON["tab_"+page])$("win-ic").src=ICON["tab_"+page];
   for(var j=0;j<tabs.length;j++)tabs[j].className=tabs[j].getAttribute("data-p")===page?"on":"";
-  ["reports","map","realm","decrees","court","annals","aseats","aroom","ahist"].forEach(function(q){$("p-"+q).hidden=q!==page});
+  ["reports","map","realm","decrees","court","annals","life","aseats","aroom","ahist"].forEach(function(q){$("p-"+q).hidden=q!==page});
   document.body.classList.toggle("side",page!=="map");
   // 窗口开着时抬头只剩一行：重新量一回高矮，窗口跟着贴上去
   fit();
   if(page==="annals")openAnnals();
+  if(page==="life"&&window.PERSONA)PERSONA.main();
   if(page==="ahist")openHistory();
   window.scrollTo(0,0);
   if(page!=="map")$("p-"+page).scrollTop=0;
@@ -9402,6 +9412,11 @@ $("a2hs").hidden=!!(navigator.standalone||(window.matchMedia&&(window.matchMedia
   document.addEventListener("click",go,true);
 })();
 $("sheet-close").onclick=closeSheet;$("sheet-back").onclick=closeSheet;
+// 身份玩法的几页另成一个文件(persona.js)：把要用的几样露给它，它载入了再接着走
+window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSkin:yaqiSkin,show:show,toast:toast,api:api,poll:poll,prSend:prSend,prMapShow:prMapShow,
+  render:function(){if(state)render()},state:function(){return state},lang:function(){return lang}};
+$("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
+(function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render()};document.body.appendChild(s)})();
 applyLang();
 hashAdminGo();
 poll();

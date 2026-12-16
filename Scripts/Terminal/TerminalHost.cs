@@ -40,7 +40,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 35;
+    public const int Version = 38;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -128,6 +128,15 @@ public static partial class TerminalHost
         // 扮演帝国治下的官员(见 TerminalHost.Official)
         internal long OfficialKin = -1;
         internal int OfficialMonth = int.MinValue;
+        // 身份玩法(见 TerminalHost.Life)：后宫、城主、闲居之人用 LifeKin(族谱编号)；上一轮坐的是谁、是哪种席位(身后传给子嗣用)、
+        // 等新君从哪个月等起；身后那一屏功过；绝嗣后先列的同族；选人页的后宫、城主名单
+        internal long LifeKin = -1, LifeSeen = -1;
+        internal string LifeSeenSeat = "";
+        internal int LifeWait = int.MinValue;
+        internal JObject Elegy;
+        internal readonly List<long> LifeKindred = new();
+        internal JArray LifeRoster;
+        internal float NextLifeRoster;
         internal int GeneralMonth = int.MinValue;
         internal int GentryMonth = int.MinValue;
         internal int PrinceMonth = int.MinValue;
@@ -503,6 +512,7 @@ public static partial class TerminalHost
         seat.GentryKin = -1;
         seat.GeneralKin = -1;
         seat.OfficialKin = -1;
+        seat.LifeKin = -1;
         seat.RulerId = actorId;
         if (WorldReady()) Resolve(seat);
         return true;
@@ -520,6 +530,11 @@ public static partial class TerminalHost
             seat.GentryKin = -1;
             seat.GeneralKin = -1;
             seat.OfficialKin = -1;
+            seat.LifeKin = seat.LifeSeen = -1;
+            seat.LifeWait = int.MinValue;
+            seat.Elegy = null;
+            seat.LifeKindred.Clear();
+            seat.LifeRoster = null;
             seat.AmbKin = -1;
             seat.Event = null;
             seat.EventNext = int.MinValue;
@@ -614,6 +629,7 @@ public static partial class TerminalHost
                 RunGentry(seat);
                 RunGeneral(seat);
                 RunOfficial(seat);
+                RunLife(seat);
                 RunAmbition(seat);
                 if (seat.Held)
                 {
@@ -655,6 +671,8 @@ public static partial class TerminalHost
                     JObject built = BuildState(seat, now);
                     // 流速之议(见 TerminalHost.Speed)：各席位都看得到
                     AddSpeed(built, seat);
+                    // 身份玩法(见 TerminalHost.Life)：眼前的事、身边的人、前程、家业；选人页的后宫与城主
+                    AddLife(built, seat);
                     // 军情有没有新的(见 TerminalHost.Field)：手机见这个数变了才去取
                     built["armyStamp"] = seat.ArmyStamp;
                     // 总图有没有新的(见 BuildMap)：同上
@@ -797,7 +815,7 @@ public static partial class TerminalHost
             Commands.Enqueue(() =>
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
-                if (!PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
+                if (!LifeDecree(mine, id, target, choice) && !PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
                     !GeneralDecree(mine, id, target, choice) && !OfficialDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice) && !RitesDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
@@ -821,6 +839,8 @@ public static partial class TerminalHost
     {
         ["/manifest.json"] = "application/manifest+json", ["/icon-192.png"] = "image/png", ["/icon-512.png"] = "image/png",
         ["/apple-touch-icon.png"] = "image/png",
+        // 身份玩法的几页(见 TerminalHost.Life)
+        ["/persona.js"] = "text/javascript",
         // 卡片的像素框(GameResources/ui 里那两张的副本，网页卡片用同一张图)
         ["/FactionFrame.png"] = "image/png", ["/FactionFrame_dominate.png"] = "image/png"
     };

@@ -187,7 +187,7 @@ public static partial class TerminalHost
             : KinRoster.Children(father.Identity).Select(PersonView.Of).Where(child => child.Alive && child.Male).ToList();
 
     private static bool PrinceTaken(long kin, Seat except) =>
-        SeatByToken.Values.Any(seat => seat != except && (seat.PrinceKin == kin || seat.OfficialKin == kin || seat.Held && seat.Who.Identity?.id == kin));
+        SeatByToken.Values.Any(seat => seat != except && (seat.PrinceKin == kin || seat.OfficialKin == kin || seat.LifeKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     // 选人页的皇子名单：城多的国在前，各国君主在世的儿子
     private static JArray PrinceList(Seat seat)

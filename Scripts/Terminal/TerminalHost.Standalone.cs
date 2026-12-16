@@ -77,7 +77,12 @@ public static partial class TerminalHost
     {
         var rulers = new Dictionary<string, long>();
         foreach (Seat seat in SeatByToken.Values)
-            if (seat.RulerId >= 0 && seat.Possessor == null) rulers[seat.Token] = seat.RulerId;
+        {
+            if (seat.Possessor != null) continue;
+            if (seat.RulerId >= 0) rulers[seat.Token] = seat.RulerId;
+            // 不是君主的席位(后宫、皇子、世家、边将、官员、城主)：记族谱编号，写成负数好同君主的人物编号分开
+            else if (LifeKinOf(seat) is > 0 and var kin) rulers[seat.Token] = -kin;
+        }
         return rulers;
     }
 
@@ -87,7 +92,8 @@ public static partial class TerminalHost
         int restored = 0;
         if (rulers == null) return 0;
         foreach (KeyValuePair<string, long> saved in rulers)
-            if (SeatByToken.TryGetValue(saved.Key, out Seat seat) && seat.RulerId < 0 && Assign(seat, saved.Value)) restored++;
+            if (SeatByToken.TryGetValue(saved.Key, out Seat seat) && seat.RulerId < 0 && LifeKinOf(seat) <= 0 &&
+                (saved.Value < -1 ? LifeRoute(seat, LifeOf(-saved.Value)) : Assign(seat, saved.Value))) restored++;
         return restored;
     }
 }

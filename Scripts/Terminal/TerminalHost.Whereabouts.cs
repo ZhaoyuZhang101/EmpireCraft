@@ -24,7 +24,7 @@ public static partial class TerminalHost
 {
     private const float PersonaArmySeconds = 2f;
 
-    private static bool PersonaMode(Seat seat) => PrinceMode(seat) || GentryMode(seat) || GeneralMode(seat) || OfficialMode(seat);
+    private static bool PersonaMode(Seat seat) => PrinceMode(seat) || GentryMode(seat) || GeneralMode(seat) || OfficialMode(seat) || LifeMode(seat);
 
     private static void RunPersonaArmies(Seat seat, float now)
     {
@@ -88,6 +88,18 @@ public static partial class TerminalHost
             if (kind == "city") { what = "post"; at = seatCity; }
             else if (kind == "court") { what = "court"; at = court?.CoreKingdom?.capital ?? side?.capital ?? me.City; }
             else { what = "idle"; at = me.City ?? side?.capital; }
+        }
+        else if (LifeMode(seat))
+        {
+            // 后宫在京、城主在任、闲居在乡(见 TerminalHost.Life)
+            LifeScene scene = LifeSceneOf(seat);
+            if (scene == null) return null;
+            me = scene.Me;
+            role = scene.Role;
+            title = LifeTitle(scene);
+            side = scene.Realm;
+            what = role == "consort" ? "court" : role == "mayor" ? "post" : "idle";
+            at = role == "consort" ? side?.capital : scene.City;
         }
         else if (PrinceMode(seat))
         {

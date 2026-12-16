@@ -255,6 +255,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.Terminal.PrinceBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GentryBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.OfficialBook.ResetWorldState();
+        EmpireCraft.Scripts.Terminal.LifeBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GeneralBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.AmbitionBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.PalaceBook.ResetWorldState();

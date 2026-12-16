@@ -84,6 +84,8 @@ public class SaveData
     public List<EmpireCraft.Scripts.Terminal.GentryRecord> terminal_gentry = new List<EmpireCraft.Scripts.Terminal.GentryRecord>();
     // 手机终端扮演官员的进度(见 TerminalHost.Official)；旧存档没有这一项，读出来是空表
     public List<EmpireCraft.Scripts.Terminal.OfficialRecord> terminal_official = new List<EmpireCraft.Scripts.Terminal.OfficialRecord>();
+    // 手机终端的身份玩法：故事、人情、家底(见 TerminalHost.Life)；旧存档没有这一项，读出来是空表
+    public List<EmpireCraft.Scripts.Terminal.LifeRecord> terminal_lives = new List<EmpireCraft.Scripts.Terminal.LifeRecord>();
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 史官写成的史书、列传(见 ScribeArchive)；旧存档没有这一项，读出来是空表
     public List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft> scribe_drafts = new List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft>();

@@ -120,7 +120,7 @@ public static partial class TerminalHost
     private static bool OfficialMode(Seat seat) => !seat.Held && seat.OfficialKin > 0;
 
     private static bool OfficialTaken(long kin, Seat except) =>
-        SeatByToken.Values.Any(seat => seat != except && (seat.OfficialKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin ||
+        SeatByToken.Values.Any(seat => seat != except && (seat.OfficialKin == kin || seat.LifeKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin ||
                                                         seat.GeneralKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     // 他眼下的官：任着的官职、做长官的城(京官为空)、所在之国、哪一朝。都没有就是闲居

@@ -120,7 +120,7 @@ public static partial class TerminalHost
 
     private static bool GeneralTaken(long kin, Seat except) =>
         SeatByToken.Values.Any(seat => seat != except &&
-                                       (seat.GeneralKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.Held && seat.Who.Identity?.id == kin));
+                                       (seat.GeneralKin == kin || seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.LifeKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     private static Kingdom CorpsRealm(CorpsData corps) => corps == null ? null : World.world.kingdoms.get(corps.kingdom_id) is Kingdom kingdom &&
         kingdom.data != null && kingdom.isAlive() ? kingdom : null;
@@ -659,27 +659,12 @@ public static partial class TerminalHost
             record.crisis = "recall";
             return LM.Get("terminal_general_r_rebel_fail");
         }
-        Kingdom rebel = KingdomFounding.Found(home, me, rebellion: true);
+        Kingdom rebel = RaiseBanner(home, me, origin);
         if (rebel == null)
         {
             Notify(seat, LM.Get("terminal_general_rebel_forbidden"), "court");
             return null;
         }
-        if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
-        {
-            RebellionStartupService.RollbackCitySplit(home, origin, rebel);
-            Notify(seat, LM.Get("terminal_general_rebel_forbidden"), "court");
-            return null;
-        }
-        War war = World.world.diplomacy.startWar(rebel, origin, WarTypeLibrary.rebellion);
-        if (war == null)
-        {
-            RebellionStartupService.RollbackCitySplit(home, origin, rebel);
-            Notify(seat, LM.Get("terminal_general_rebel_forbidden"), "court");
-            return null;
-        }
-        war.SetEmpireWarType(EmpireWarType.地方叛乱);
-        war.data.name = string.Format(LM.Get("terminal_general_rebel_war"), home.GetCityName(), me.Name);
         CorpsSystem.Transfer(corps, origin, rebel, home);
         record.peerage = GeneralMaxPeerage;
         record.crisis = null;

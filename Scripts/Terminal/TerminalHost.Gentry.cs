@@ -128,7 +128,7 @@ public static partial class TerminalHost
     private static SpecificClan ClanOf(PersonView person) => person.Identity?._specificClan;
 
     private static bool GentryTaken(long kin, Seat except) =>
-        SeatByToken.Values.Any(seat => seat != except && (seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.Held && seat.Who.Identity?.id == kin));
+        SeatByToken.Values.Any(seat => seat != except && (seat.GentryKin == kin || seat.PrinceKin == kin || seat.OfficialKin == kin || seat.LifeKin == kin || seat.Held && seat.Who.Identity?.id == kin));
 
     // 选人页的世家子弟名单：门第高的世家在前，每家至多三位在世成年男丁(君主除外)
     private static JArray GentryList(Seat seat)
