@@ -25,7 +25,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 封锁：港口外的海区被敌方控制，港口的海上商路中断、跨海建城暂停，海外登陆部队断了补给。
 //   · 旗舰：开着「军团统领实体」时每支舰队一艘旗舰(原版运兵船，挂在母港码头)跟着兵牌走；关掉就只有兵牌；纯净地图下没有旗舰。
 //   · 澳宋(见 AosongNavyRules、TransmigrantSystem.NavalState)：全军一支海军，大区、殖民地都按澳洲人的海军科技算，按阶段定额造舰。
-public static class NavySystem
+public static partial class NavySystem
 {
     private const int MaxRegionsPerMonth = 3;
     private const int ControlMonths = 3;
@@ -384,7 +384,11 @@ public static class NavySystem
         try
         {
             using (FrameProfiler.Measure("海军·整编")) Organize(kingdom, ports, now);
-            using (FrameProfiler.Measure("海军·造船")) Build(kingdom, ports);
+            using (FrameProfiler.Measure("海军·造船"))
+            {
+                Build(kingdom, ports);
+                Launch(kingdom);
+            }
             using (FrameProfiler.Measure("海军·派遣")) Assign(kingdom);
             using (FrameProfiler.Measure("海军·出航")) Sail(kingdom);
             using (FrameProfiler.Measure("海军·休整")) Recover(kingdom);
@@ -426,7 +430,8 @@ public static class NavySystem
                 list.Remove(fleet);
                 fleet.kingdom_id = owner.id;
                 List<FleetData> theirs = Of(owner);
-                FleetData existing = theirs.FirstOrDefault(entry => entry.home_city_id == home.id);
+                // 另行组建的照旧单独成队，不并
+                FleetData existing = fleet.manual ? null : theirs.FirstOrDefault(entry => !entry.manual && entry.home_city_id == home.id);
                 if (existing != null)
                 {
                     existing.warships += fleet.warships;
@@ -452,8 +457,8 @@ public static class NavySystem
             fleet.task = "retreat";
             if (fleet.warships + fleet.transports <= 0) Disband(kingdom, fleet);
         }
-        // 同一港口多支舰队并成一支
-        foreach (var group in list.GroupBy(fleet => fleet.home_city_id).Where(group => group.Count() > 1).ToList())
+        // 同一港口多支舰队并成一支(另行组建的不并)
+        foreach (var group in list.Where(fleet => !fleet.manual).GroupBy(fleet => fleet.home_city_id).Where(group => group.Count() > 1).ToList())
         {
             FleetData keep = group.OrderByDescending(fleet => fleet.warships).First();
             foreach (FleetData extra in group.Where(fleet => fleet != keep).ToList())
@@ -465,7 +470,7 @@ public static class NavySystem
         }
         foreach (City port in ports)
         {
-            if (list.Any(fleet => fleet.home_city_id == port.id)) continue;
+            if (list.Any(fleet => !fleet.manual && fleet.home_city_id == port.id)) continue;
             SeaRegionSystem.Region water = SeaRegionSystem.RegionsAround(port).FirstOrDefault();
             if (water == null) continue;
             list.Add(new FleetData
@@ -533,6 +538,7 @@ public static class NavySystem
         }
         foreach (FleetData fleet in Of(kingdom))
         {
+            if (fleet.manual) continue;
             City home = Home(fleet);
             if (home == null || !IsPort(home) || fleet.task == "retreat" && fleet.region_id != HomeRegion(fleet)?.Id) continue;
             // 没有码头的沿海港口按最低一级
@@ -560,7 +566,7 @@ public static class NavySystem
                 // 定额以内的先造：国库空了，也不让定额以外的那一艘挡住后面不花钱的
                 if (freeWar != freeTransport) warship = freeWar;
                 bool free = warship ? freeWar : freeTransport;
-                int cost = Mathf.RoundToInt((warship ? 15f : 6f) * tier);
+                int cost = ShipCost(warship, tier);
                 // 战时造舰是军需，不先留安全储备(以前开战后可支配余款挤不出来，一艘也造不成)
                 if (!free && !TreasurySystem.TrySpend(kingdom, cost, TreasuryCategory.Military, discretionary: !war)) { fleet.build_progress = 0f; break; }
                 fleet.build_progress -= 1f;
@@ -589,7 +595,9 @@ public static class NavySystem
                 FrontSystem.Log(kingdom, string.Format(LM.Get("navy_log_retreat"), Name(fleet)));
             }
         bool war = kingdom.hasEnemies() || FrontSystem.Realm(kingdom)?.hasEnemies() == true;
-        var ready = list.Where(fleet => fleet.task != "retreat" && fleet.warships > 0).ToList();
+        // 奉着手令的先定下(见 Orders)，朝廷只派剩下的；回港休整的缓过来再接着奉令
+        HashSet<FleetData> ordered = ApplyOrders(kingdom);
+        var ready = list.Where(fleet => fleet.task != "retreat" && fleet.warships > 0 && !ordered.Contains(fleet)).ToList();
         foreach (FleetData fleet in list.Where(fleet => fleet.task == "retreat"))
         {
             fleet.target_region_id = HomeRegion(fleet)?.Id ?? fleet.region_id;
@@ -598,7 +606,7 @@ public static class NavySystem
         if (!war)
         {
             DesiredLanding.Remove(kingdom.id);
-            foreach (FleetData fleet in list.Where(fleet => fleet.task != "retreat"))
+            foreach (FleetData fleet in list.Where(fleet => fleet.task != "retreat" && !ordered.Contains(fleet)))
             {
                 fleet.task = "port";
                 fleet.target_region_id = HomeRegion(fleet)?.Id ?? fleet.region_id;
@@ -683,7 +691,8 @@ public static class NavySystem
     {
         foreach (FleetData fleet in Of(kingdom))
         {
-            bool inPort = fleet.region_id == HomeRegion(fleet)?.Id;
+            // 奉令驻防自家别的港口，到了也算在港
+            bool inPort = fleet.region_id == HomeRegion(fleet)?.Id || fleet.task == "guard" && fleet.region_id == fleet.target_region_id;
             fleet.org = Mathf.Min(100f, fleet.org + (inPort ? PortOrg : SeaOrg));
         }
     }
@@ -1008,7 +1017,8 @@ public static class NavySystem
         City city = Home(fleet);
         string format = LM.Get(TransmigrantSystem.NavalState(city?.kingdom) != null ? "navy_fleet_name_aosong" : "navy_fleet_name");
         string home = city?.GetCityName() ?? "";
-        return string.Format(format, home);
+        int number = Number(fleet, city);
+        return string.Format(format, number > 1 ? string.Format(LM.Get("navy_fleet_number"), home, number) : home);
     }
 
     #endregion

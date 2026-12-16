@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.UI.Components;
 using UnityEngine;
@@ -36,6 +37,17 @@ public static class WarMap
         public Func<Kingdom, City, string> Tell;
         public Action<Kingdom> Pick;
         public Action<City> PickCity;
+        // 标出来的城：给名字的颜色，空 = 不标。图标与名字按要紧的先摆，摆不下的不写名字，放大了再出来
+        public Func<City, Color32?> Town;
+        // 不管挤不挤都写名字的城(都城、手令要去的)
+        public Func<City, bool> KeyTown;
+        // 城用什么图标，空 = 小城
+        public Func<City, Sprite> TownIcon;
+        // 点海面、指着海面
+        public Action<TileZone> PickSea;
+        public Func<TileZone, string> TellSea;
+        // 国内各城之间画淡淡的界(要在图上点城的时候)
+        public bool CityLines;
     }
 
     public static bool TryTile(TileZone zone, out Vector2 at)
@@ -90,9 +102,11 @@ public static class WarMap
                 if (!stripes.TryGetValue(city, out Color32? stripe)) stripes[city] = stripe = look.Stripe(city);
                 if (stripe != null && (at % map.Width + at / map.Width) % 6 < 3) pixels[at] = stripe.Value;
             }
+            if (look.CityLines) DrawCityLines(map, pixels, tone);
             RealmMiniMap.Outline(map, pixels, cell, part => part >= 0 && part < kingdoms && ring[part], ShellColors.Gold);
 
             var frame = new ClaimTargetMap.Frame { Width = map.Width, Height = map.Height, Pixels = pixels };
+            if (look.Town != null) PlantTowns(frame, map, look, width);
             ShellMap.PlantFlags(frame, map, look.Flags, look.MoreFlags);
             var shown = new List<(float x, float y, Mark mark)>();
             foreach (Mark mark in look.Marks)
@@ -126,6 +140,7 @@ public static class WarMap
                     return;
                 }
                 int at = py * map.Width + px, owner = map.Owner[at];
+                if (owner == -2 && ZoneAt(map, px, py) is { } sea) look.PickSea?.Invoke(sea);
                 if (owner < 0) return;
                 if (look.PickCity != null && map.City[at] >= 0) look.PickCity(map.Cities[map.City[at]]);
                 else look.Pick?.Invoke(map.Kingdoms[owner]);
@@ -143,11 +158,73 @@ public static class WarMap
                     return;
                 }
                 int at = py * map.Width + px, owner = map.Owner[at];
+                if (owner == -2 && look.TellSea != null)
+                {
+                    say(look.TellSea(ZoneAt(map, px, py)));
+                    return;
+                }
                 say(owner < 0 ? null : look.Tell?.Invoke(map.Kingdoms[owner], map.City[at] >= 0 ? map.Cities[map.City[at]] : null));
             };
             return frame;
         });
     }
+
+    private static TileZone ZoneAt(RealmMiniMap.MapData map, int px, int py) =>
+        World.world.GetTile(map.X0 + px * map.Step + map.Step / 2, map.Y0 + py * map.Step + map.Step / 2)?.zone;
+
+    private static void DrawCityLines(RealmMiniMap.MapData map, Color32[] pixels, Color32?[] tone)
+    {
+        for (int y = 0; y < map.Height; y++)
+        for (int x = 0; x < map.Width; x++)
+        {
+            int at = y * map.Width + x, city = map.City[at];
+            if (city < 0 || map.Owner[at] < 0 || tone[map.Owner[at]] == null) continue;
+            if (x + 1 < map.Width && map.City[at + 1] >= 0 && map.City[at + 1] != city || y + 1 < map.Height && map.City[at + map.Width] >= 0 && map.City[at + map.Width] != city)
+                pixels[at] = ShellColors.Shade(pixels[at], 0.72f);
+        }
+    }
+
+    // 城：一枚小城图标，名字写在底下，底下被占了写上头；先摆要紧的、地大的，军团与交战处的图标先占住位置
+    private static void PlantTowns(ClaimTargetMap.Frame frame, RealmMiniMap.MapData map, Look look, float width)
+    {
+        // 图标按旗的宽高比摆(见 ClaimTargetMap.PutMark)：宽 28 的方图标实高 20
+        const float icon = 28f, tall = 20f, size = 13f;
+        float unit = width / map.Width;
+        var area = new int[map.Cities.Count];
+        foreach (int city in map.City)
+            if (city >= 0) area[city]++;
+        var taken = new List<Rect>();
+        foreach (Mark mark in look.Marks)
+            taken.Add(Around((mark.Tile.x - map.X0) / map.Step * unit, (mark.Tile.y - map.Y0) / map.Step * unit, mark.Size, mark.Size * 0.72f));
+        var towns = new List<Rect>();
+        Sprite plain = ShellArt.Icon("city");
+        foreach (int i in Enumerable.Range(0, map.Cities.Count).OrderByDescending(i => look.KeyTown?.Invoke(map.Cities[i]) == true).ThenByDescending(i => area[i]))
+        {
+            City city = map.Cities[i];
+            if (look.Town(city) is not { } color || !TryTile(city, out Vector2 tile)) continue;
+            float px = (tile.x - map.X0) / map.Step, py = (tile.y - map.Y0) / map.Step;
+            if (px < 0f || py < 0f || px >= map.Width || py >= map.Height) continue;
+            float x = px * unit, y = py * unit;
+            Rect spot = Around(x, y, tall, tall);
+            bool key = look.KeyTown?.Invoke(city) == true;
+            if (!key && towns.Any(other => other.Overlaps(spot))) continue;
+            frame.AddMark(px, py, look.TownIcon?.Invoke(city) ?? plain, icon * Pane.K);
+            towns.Add(spot);
+            string name = city.GetCityName();
+            Vector2 plate = ClaimTargetMap.LabelSize(name, size * Pane.K) / Pane.K;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float middle = y + side * (tall / 2f + plate.y / 2f + 1f);
+                Rect label = Around(x, middle, plate.x, plate.y);
+                if (taken.Any(other => other.Overlaps(label)) && !(key && side > 0f)) continue;
+                frame.AddLabel(px, middle / unit, name, color, size * Pane.K);
+                taken.Add(label);
+                break;
+            }
+        }
+    }
+
+    private static Rect Around(float x, float y, float width, float height) => new(x - width / 2f, y - height / 2f, width, height);
 
     // 两边对照一行(高 30)：数、条、图标、条、数；两条都从中间往外长
     public static void Versus(Pane pane, float x, float y, float width, string icon, string left, float leftShare, string right, float rightShare,

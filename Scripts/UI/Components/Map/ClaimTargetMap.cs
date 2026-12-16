@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.services;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -23,10 +24,10 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
         public Color32[] Pixels;
         // 点了哪一格、指着哪一格(移出去时两个数都是 -1)
         public Action<int, int> OnClick, OnHover;
-        public readonly List<(float x, float y, string text, Color color, int fontSize)> Labels = new();
+        public readonly List<(float x, float y, string text, Color color, float fontSize)> Labels = new();
 
         // 在图上某一格的位置叠一行字
-        public void AddLabel(float x, float y, string text, Color color, int fontSize) => Labels.Add((x, y, text, color, fontSize));
+        public void AddLabel(float x, float y, string text, Color color, float fontSize) => Labels.Add((x, y, text, color, fontSize));
 
         // 在图上某一格插一面旗(宽按界面单位)
         public readonly List<(float x, float y, Sprite sprite, float width)> Marks = new();
@@ -153,7 +154,7 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
         foreach (GameObject label in _labels)
             if (label != null) Destroy(label);
         _labels.Clear();
-        foreach ((float x, float y, string text, Color color, int fontSize) in frame.Labels) PutLabel(x, y, text, color, fontSize);
+        foreach ((float x, float y, string text, Color color, float fontSize) in frame.Labels) PutLabel(x, y, text, color, fontSize);
         foreach ((float x, float y, Sprite sprite, float width) in frame.Marks) PutMark(x, y, sprite, width);
         _hoverX = _hoverY = -1;
         if (!string.IsNullOrEmpty(_viewKey)) Views[_viewKey] = _tiles;
@@ -175,31 +176,30 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
         _labels.Add(mark);
     }
 
-    // 叠一行字(描黑边，不挡点击)
-    private void PutLabel(float x, float y, string text, Color color, int fontSize)
+    // 叠一行像素字，垫一块半透明的暗底(不挡点击)；字号按界面单位，垫底的宽高见 LabelSize
+    private void PutLabel(float x, float y, string text, Color color, float fontSize)
     {
-        var labelObject = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Outline));
-        var rect = labelObject.GetComponent<RectTransform>();
+        Vector2 size = LabelSize(text, fontSize);
+        var plate = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var rect = (RectTransform)plate.transform;
         rect.SetParent(_rect, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(80f, 12f);
+        rect.sizeDelta = size;
         Rect area = _rect.rect;
         rect.anchoredPosition = new Vector2(((x + 0.5f) / _frame.Width - 0.5f) * area.width, ((y + 0.5f) / _frame.Height - 0.5f) * area.height);
-        Text label = labelObject.GetComponent<Text>();
-        label.font = LocalizedTextManager.current_font;
-        label.fontSize = fontSize;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
-        label.supportRichText = false;
-        label.raycastTarget = false;
-        label.color = color;
-        label.text = text ?? "";
-        Outline outline = labelObject.GetComponent<Outline>();
-        outline.effectColor = new Color(0.05f, 0.06f, 0.04f, 0.9f);
-        outline.effectDistance = new Vector2(0.6f, -0.6f);
-        _labels.Add(labelObject);
+        Image back = plate.GetComponent<Image>();
+        back.color = new Color32(16, 18, 14, 165);
+        back.raycastTarget = false;
+        var textObject = new GameObject("Text", typeof(RectTransform), typeof(CanvasRenderer));
+        var inner = (RectTransform)textObject.transform;
+        inner.SetParent(rect, false);
+        inner.anchorMin = inner.anchorMax = inner.pivot = new Vector2(0.5f, 0.5f);
+        inner.sizeDelta = size;
+        textObject.AddComponent<PixelLabel>().Setup(text, fontSize, color, TextAnchor.MiddleCenter, false);
+        _labels.Add(plate);
     }
+
+    public static Vector2 LabelSize(string text, float fontSize) => new(PixelFont.Measure(text ?? "", fontSize) + 3f, fontSize * 1.25f);
 
     public void OnPointerClick(PointerEventData eventData)
     {

@@ -1,0 +1,9 @@
+{
+  "warship_cost": 15,
+  "transport_cost": 6,
+  "fleets_min": 2,
+  "fleets_per_port": 1.0,
+  "warships_max": 20,
+  "transports_max": 20,
+  "ships_per_month": 1.0
+}

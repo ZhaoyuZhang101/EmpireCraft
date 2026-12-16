@@ -18,9 +18,9 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 // 军事(见 CorpsSystem、FrontSystem、NavySystem)：帝国(算上成员国)、王国共用一页。
 //   · 军团：左上布防图(各军兵种图标、交战处刀剑)，右上选中的军(统领、读数、换将换装合并解散定位整编)，底下各军一格；
 //   · 战线：在打的、在结算的各场战争，各处交战；
-//   · 水师：各舰队、制海与被封锁的港口；
+//   · 水师：海图、选中的舰队(调遣、移港、并舰、分舰)、新建舰队(见 MilitaryPage.Navy)；
 //   · 纪事：军团大事
-public sealed class MilitaryPage
+public sealed partial class MilitaryPage
 {
     private enum Tab { Corps, Fronts, Navy, Log }
     private enum Side { Corps, General, Raise }
@@ -50,6 +50,7 @@ public sealed class MilitaryPage
         _corps = _battle = -1L;
         _focusCorps = null;
         _focusCity = -1L;
+        ResetNavy();
     }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
@@ -113,11 +114,14 @@ public sealed class MilitaryPage
                 Chip(Tab.Corps, "corps_kpi_count", all.Count), Chip(Tab.Fronts, "corps_front_title", battles.Count),
                 Chip(Tab.Navy, "navy_card_title", 0), Chip(Tab.Log, "corps_log_title", 0)
             },
-            ("helmet", CorpsSystem.ShortStrength(strength), ShellColors.Text,
-                LM.Get("corps_kpi_strength") + " " + CorpsSystem.ShortStrength(strength) + " / " + CorpsSystem.ShortStrength(full)),
-            ("sun", Mathf.RoundToInt(org).ToString(), OrgColor(org), LM.Get("corps_kpi_org")),
-            ("swords", battles.Count.ToString(), battles.Count > 0 ? ShellColors.Red : ShellColors.Muted, LM.Get("corps_kpi_battles")),
-            ("cash_coins", MoneyDisplay.Format(pay), ShellColors.Orange, LM.Get("corps_kpi_pay") + " " + MoneyDisplay.Format(pay * 12L)));
+            _tab == Tab.Navy ? NavyFacts() : new (string, string, Color32, string)[]
+            {
+                ("helmet", CorpsSystem.ShortStrength(strength), ShellColors.Text,
+                    LM.Get("corps_kpi_strength") + " " + CorpsSystem.ShortStrength(strength) + " / " + CorpsSystem.ShortStrength(full)),
+                ("sun", Mathf.RoundToInt(org).ToString(), OrgColor(org), LM.Get("corps_kpi_org")),
+                ("swords", battles.Count.ToString(), battles.Count > 0 ? ShellColors.Red : ShellColors.Muted, LM.Get("corps_kpi_battles")),
+                ("cash_coins", MoneyDisplay.Format(pay), ShellColors.Orange, LM.Get("corps_kpi_pay") + " " + MoneyDisplay.Format(pay * 12L))
+            });
         switch (_tab)
         {
             case Tab.Fronts: DrawFronts(page, top, battles); break;
@@ -252,6 +256,9 @@ public sealed class MilitaryPage
     // 布防图：各国的地按国旗色，交战的敌国压成暗红，其余归成一片灰；各军插兵种图标，交战处插刀剑
     private void DrawDeployment(Pane card, List<(Kingdom kingdom, CorpsData corps)> all, List<FrontSystem.BattleView> battles)
     {
+        (Kingdom kingdom, CorpsData corps) chosen = all.FirstOrDefault(entry => entry.corps.id == _corps);
+        // 正等着点城：军与交战处不接点，免得压在城上的图标把城挡住
+        bool dispatching = _dispatch && chosen.corps != null;
         var marks = new List<WarMap.Mark>();
         foreach ((Kingdom _, CorpsData corps) in all.OrderBy(entry => entry.corps.id == _corps ? 1 : 0))
         {
@@ -259,8 +266,8 @@ public sealed class MilitaryPage
             CorpsData pick = corps;
             marks.Add(new WarMap.Mark
             {
-                Tile = at, Picture = ArmIcon(corps), Size = corps.id == _corps ? 40f : 26f, Action = () => Pick(pick),
-                Text = CorpsSystem.Name(corps) + " · " + CorpsSystem.ShortStrength(corps.strength) + " · " + TaskText(corps, true)
+                Tile = at, Picture = ArmIcon(corps), Size = corps.id == _corps ? 40f : 26f, Action = dispatching ? null : () => Pick(pick),
+                Text = dispatching ? null : CorpsSystem.Name(corps) + " · " + CorpsSystem.ShortStrength(corps.strength) + " · " + TaskText(corps, true)
             });
         }
         foreach (FrontSystem.BattleView battle in battles)
@@ -270,7 +277,7 @@ public sealed class MilitaryPage
             long id = battle.city_id;
             marks.Add(new WarMap.Mark
             {
-                Tile = at, Picture = ShellArt.Icon("swords"), Size = 30f, Text = city.GetCityName() + " · " + Versus(battle), Action = () =>
+                Tile = at, Picture = ShellArt.Icon("swords"), Size = 30f, Text = dispatching ? null : city.GetCityName() + " · " + Versus(battle), Action = dispatching ? null : () =>
                 {
                     _battle = id;
                     Show(Tab.Fronts);
@@ -278,10 +285,9 @@ public sealed class MilitaryPage
             });
         }
         // 选中的军奉着手令：在要去的城上插一面令旗
-        (Kingdom kingdom, CorpsData corps) chosen = all.FirstOrDefault(entry => entry.corps.id == _corps);
-        if (chosen.corps != null && CorpsDirectOrders.Target(chosen.kingdom, chosen.corps) is City goal && WarMap.TryTile(goal, out Vector2 flag))
+        City goal = chosen.corps == null ? null : CorpsDirectOrders.Target(chosen.kingdom, chosen.corps);
+        if (goal != null && WarMap.TryTile(goal, out Vector2 flag))
             marks.Add(new WarMap.Mark { Tile = flag, Picture = ShellArt.Icon("edict"), Size = 30f, Text = TextOf("mil_dispatch_mark", CorpsSystem.Name(chosen.corps), goal.GetCityName()) });
-        bool dispatching = _dispatch && chosen.corps != null;
         string season = WarWeather.SeasonLine();
         WarMap.Draw(card, 0f, 0f, card.W, card.H, "military", new WarMap.Look
         {
@@ -289,6 +295,11 @@ public sealed class MilitaryPage
             Legend = dispatching ? TextOf("mil_dispatch_hint", CorpsSystem.Name(chosen.corps)) : season == null ? "" : TextOf("corps_season_line", season),
             PickCity = dispatching ? city => Dispatch(chosen.kingdom, chosen.corps, city) : null,
             Tone = kingdom => Ours(kingdom) ? ShellMap.Tone(kingdom, kingdom == _core) : Foe(kingdom) ? ShellColors.Shade(ShellColors.Against, 0.62f) : (Color32?)null,
+            CityLines = dispatching, KeyTown = city => city == goal || Ours(city.kingdom) && city.kingdom.capital == city,
+            // 等着点城时只标这支军去得了的：自家的、交战敌国的
+            Town = city => city.kingdom == null ? null
+                : (dispatching ? chosen.kingdom.isInWarWith(city.kingdom) : Foe(city.kingdom)) ? ShellColors.Orange
+                : (dispatching ? CorpsDirectOrders.Ours(chosen.kingdom, city.kingdom) : Ours(city.kingdom)) ? ShellColors.Cream : (Color32?)null,
             Ring = Ours, Tell = (kingdom, city) => kingdom.GetKingdomName() + (city == null ? "" : " · " + city.GetCityName())
         });
     }
@@ -617,79 +628,6 @@ public sealed class MilitaryPage
         if (battle.wall) tip.Add(LM.Get(battle.wall_breach ? "corps_tip_wall_breached" : "corps_tip_wall_across"));
         // 点这一处交战打开那场战争的战线页
         row.Hit(0f, 0f, list.W, height, war == null ? null : () => WarInfoWindow.Open(war, WarInfoWindow.Page.Fronts), city.GetCityName(), string.Join("\n", tip));
-    }
-
-    // ───────── 水师 ─────────
-    private void DrawNavy(Pane page, float top)
-    {
-        List<(Kingdom kingdom, FleetData fleet)> fleets = _realms.SelectMany(kingdom => NavySystem.Of(kingdom).Select(fleet => (kingdom, fleet)))
-            .Where(entry => entry.fleet.warships + entry.fleet.transports > 0).OrderByDescending(entry => entry.fleet.warships).ToList();
-        List<City> ports = _realms.SelectMany(kingdom => NavySystem.Ports(kingdom)).ToList();
-        int controlled = SeaRegionSystem.All.Count(region => Ours(NavySystem.Controller(region)));
-        float height = page.H - top, right = 300f, left = page.W - right - 8f;
-
-        Pane card = page.Card(0f, top, left, height, LM.Get("navy_card_title"), "sailboat", fleets.Count.ToString());
-        if (fleets.Count == 0) card.Empty("sailboat", LM.Get(ports.Count == 0 ? "mil_no_ports" : "mil_no_fleets"));
-        else
-        {
-            const int columns = 2;
-            const float step = 108f;
-            Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, Mathf.Ceil(fleets.Count / (float)columns) * step, "military_navy");
-            float width = (list.W - 8f) / columns;
-            for (int i = 0; i < fleets.Count; i++)
-                DrawFleet(list.Cell(i % columns * (width + 8f), i / columns * step, width, step - 8f), fleets[i].kingdom, fleets[i].fleet);
-        }
-
-        Pane side = page.Card(left + 8f, top, right, height, LM.Get("mil_sea_power"), "anchor");
-        float half = (side.W - 6f) / 2f;
-        side.Stat(0f, 0f, half, 50f, "anchor", LM.Get("mil_warships"), fleets.Sum(entry => entry.fleet.warships).ToString());
-        side.Stat(half + 6f, 0f, half, 50f, "sailboat", LM.Get("mil_transports"), fleets.Sum(entry => entry.fleet.transports).ToString());
-        side.Stat(0f, 56f, half, 50f, "flag", LM.Get("mil_sea_regions"), controlled.ToString(), ShellColors.Gold, LM.Get("navy_rules_hint"));
-        side.Stat(half + 6f, 56f, half, 50f, "compass", LM.Get("mil_sea_reach"),
-            _realms.Count > 0 ? Mathf.RoundToInt(StraitReach.Radius(_realms[0])).ToString() : "0", ShellColors.Cyan, LM.Get("navy_rules_hint"));
-        float at = 116f;
-        if (_realms.Any(realm => TransmigrantSystem.NavalState(realm) != null))
-        {
-            side.Line(0f, at, side.W, "factory", LM.Get("mil_navy_special"), "", null, LM.Get("navy_aosong_hint"));
-            at += 32f;
-        }
-        side.Text(LM.Get("mil_ports"), 0f, at, side.W - 60f, 26f, ShellColors.Gold);
-        side.Text(ports.Count.ToString(), side.W - 60f, at, 60f, 26f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
-        at += 30f;
-        Pane piers = side.Scroll(0f, at, side.W + 6f, side.H - at, ports.Count * 30f, "military_ports");
-        float y = 0f;
-        foreach ((City port, bool blocked) in ports.Select(city => (city, blocked: NavySystem.IsBlockaded(city))).OrderByDescending(entry => entry.blocked).ToList())
-        {
-            piers.Line(0f, y, piers.W, blocked ? "lock" : "anchor", port.GetCityName(), blocked ? LM.Get("navy_task_blockade") : "", ShellColors.Red,
-                blocked ? TextOf("navy_blockaded", port.GetCityName()) : null, () => OpenCity(port));
-            y += 30f;
-        }
-    }
-
-    private static void DrawFleet(Pane cell, Kingdom kingdom, FleetData fleet)
-    {
-        float width = cell.W;
-        cell.Flag(kingdom, 8f, 10f, 54f);
-        cell.Text(LM.Get(NavySystem.TierKey(kingdom)), 4f, 50f, 64f, 20f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
-        string task = LM.Get("navy_task_" + fleet.task);
-        float wide = Pane.TextWidth(task, 14f) + 4f;
-        cell.Text(NavySystem.Name(fleet), 74f, 6f, width - 86f - wide, 24f, ShellColors.Gold);
-        cell.Text(task, width - 8f - wide, 6f, wide, 24f, fleet.task switch
-        {
-            "escort" or "blockade" => ShellColors.Orange,
-            "patrol" => ShellColors.Cyan,
-            "retreat" => ShellColors.Red,
-            _ => ShellColors.Muted
-        }, 14f, TextAnchor.MiddleRight);
-        cell.IconText("anchor", fleet.warships.ToString(), 74f, 32f, ShellColors.Text, 16f, 50f);
-        cell.IconText("sailboat", fleet.transports.ToString(), 152f, 32f, ShellColors.Muted, 16f, 50f);
-        City home = CityOf(fleet.home_city_id);
-        if (home != null) cell.Text(home.GetCityName(), width - 98f, 32f, 90f, 28f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
-        cell.Bar(74f, 72f, width - 84f, 10f, (fleet.org / 100f, OrgColor(fleet.org)));
-        cell.Hit(0f, 0f, width, cell.H, home == null ? null : () => OpenCity(home), NavySystem.Name(fleet), string.Join("\n",
-            kingdom.GetKingdomName() + " · " + LM.Get(NavySystem.TierKey(kingdom)),
-            LM.Get("navy_col_ships") + " " + fleet.warships + " + " + fleet.transports,
-            LM.Get("corps_col_org") + " " + Mathf.RoundToInt(fleet.org)));
     }
 
     // ───────── 纪事 ─────────
