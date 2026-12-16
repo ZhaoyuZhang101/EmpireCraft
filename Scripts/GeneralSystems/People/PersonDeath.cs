@@ -228,6 +228,7 @@ public static class PersonDeath
             if (!string.IsNullOrEmpty(text))
             {
                 long killerActor = killer.Exists ? ActorIdOf(killer) : -1L, killerIdentity = killer.Identity?.id ?? -1L;
+                if (notable && !violent && !dispersed) Guard("遗言", name, () => LifeEvents.LastWords(dead, age));
                 Guard("生平", name, () => dead.Note(text, BiographySystem.DeathKey, killerActor, killerIdentity, major: true));
             }
             if (Falls.Count >= MaxFalls) Falls.Clear();

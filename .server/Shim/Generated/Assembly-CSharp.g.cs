@@ -563,6 +563,7 @@ public partial class AssetManager
     public static global::ActorAssetLibrary actor_library;
     public static global::ArchitectureLibrary architecture_library;
     public static global::BiomeLibrary biome_library;
+    public static global::BookTypeLibrary book_types;
     public static global::BuildingLibrary buildings;
     public static global::CitizenJobLibrary citizen_job_library;
     public static global::BuildOrderLibrary city_build_orders;
@@ -960,9 +961,17 @@ public partial class Book : global::CoreSystemObject<global::BookData>
 public partial class BookData : global::BaseSystemData
 {
     public global::System.Int64 author_city_id = -1L;
+    public global::System.String author_city_name;
+    public global::System.Int64 author_clan_id = -1L;
+    public global::System.String author_clan_name;
+    public global::System.Int64 author_id = -1L;
     public global::System.Int64 author_kingdom_id = -1L;
+    public global::System.String author_kingdom_name;
+    public global::System.String author_name;
     public global::System.String book_type;
     public global::System.Int64 building_id = -1L;
+    public global::System.String path_icon;
+    public global::System.Int32 times_read;
     public BookData() { }
 }
 public partial class BookManager : global::CoreSystemManager<global::Book, global::BookData>
@@ -972,6 +981,16 @@ public partial class BookManager : global::CoreSystemManager<global::Book, globa
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public global::Book generateNewBook(global::Actor pActor) { return global::EmpireCraft.Server.Shim.Miss<global::Book>("BookManager::generateNewBook"); }
     public BookManager() { }
+}
+public partial class BookTypeAsset : global::Asset
+{
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public global::System.String getNewIconPath() { return global::EmpireCraft.Server.Shim.Miss<global::System.String>("BookTypeAsset::getNewIconPath"); }
+    public BookTypeAsset() { }
+}
+public partial class BookTypeLibrary : global::AssetLibrary<global::BookTypeAsset>
+{
+    public BookTypeLibrary() { }
 }
 public partial class Brush
 {

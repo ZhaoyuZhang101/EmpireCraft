@@ -34,7 +34,9 @@ public class ScreenFeedPatch : GamePatch
     public static Kingdom PendingKingdom;
     // 眼下正在发的提示说的是哪一家大族(见 GentrySystem.Herald)：屏上那条点开就是这一家
     public static long PendingClan = -1L;
-    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<WorldLogMessage, object> ClanLinks = new();
+    // 眼下正在发的提示说的是哪一部新书(见 LibrarySystem)：点开就读
+    public static long PendingBook = -1L;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<WorldLogMessage, object> ClanLinks = new(), BookLinks = new();
     // 原版的宣战、议和提示不带国家(只有国名)：发之前在原版 WorldLog 里算好牵不牵涉帝国或大国
     private static bool? _warMajor;
 
@@ -76,9 +78,14 @@ public class ScreenFeedPatch : GamePatch
     }
 
 #if !EC_SERVER
-    // 点屏上说大族的那条提示：打开这一家，不跳地图
+    // 点屏上说大族的那条提示：打开这一家，不跳地图；说新书的打开那部书
     public static bool OpenClan(WorldLogMessage pMessage)
     {
+        if (pMessage != null && BookLinks.TryGetValue(pMessage, out object book))
+        {
+            EmpireCraft.Scripts.UI.Windows.CultureBooksWindow.Read((long)book);
+            return false;
+        }
         if (pMessage == null || !ClanLinks.TryGetValue(pMessage, out object id) ||
             EmpireCraft.Scripts.System.SpecificClanManager.Get((long)id) is not { } clan) return true;
         EmpireCraft.Scripts.UI.Windows.SpecificClanWindow.ShowClan(clan);
@@ -186,6 +193,7 @@ public class ScreenFeedPatch : GamePatch
         {
             if (!Show(pMessage)) return false;
             if (PendingClan >= 0 && !ClanLinks.TryGetValue(pMessage, out _)) ClanLinks.Add(pMessage, PendingClan);
+            if (PendingBook >= 0 && !BookLinks.TryGetValue(pMessage, out _)) BookLinks.Add(pMessage, PendingBook);
             // 同一种提示(模组通用提示按内容)两秒内只上一条
             string key = pMessage.asset_id == EmpireCraftWorldLogLibrary.empirecraft_event_log?.id
                 ? pMessage.special1 ?? ""

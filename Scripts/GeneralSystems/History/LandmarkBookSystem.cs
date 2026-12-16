@@ -301,7 +301,7 @@ public static class LandmarkBookSystem
     }
 
     // 本文化里最有学识的成年人，所在城市要有能放书的建筑
-    private static Actor PickAuthor(List<City> cities)
+    internal static Actor PickAuthor(List<City> cities)
     {
         Actor best = null;
         float bestScore = float.MinValue;

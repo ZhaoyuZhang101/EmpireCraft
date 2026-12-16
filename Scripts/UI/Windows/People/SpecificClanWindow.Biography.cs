@@ -22,6 +22,9 @@ public partial class SpecificClanWindow
 {
     // 生平只看哪一类(见 PeopleKit.EventLook)；空 = 全部
     private string _annalsGroup;
+    // 列传看史官写的(见 ScribeDesk)还是自动成文的
+    private bool _scribed;
+    private readonly ScribeDesk _desk = new();
     private static readonly (string group, string key)[] AnnalsGroups =
     {
         ("hu", "clanw_ev_office"), ("swords", "clanw_ev_war"), ("phoenix", "clanw_ev_family"), ("imperial_seal", "clanw_ev_peerage"),
@@ -40,8 +43,8 @@ public partial class SpecificClanWindow
         PersonalClanIdentity person = _identity;
         person.BackfillCurrentEraNameHistory();
         person.BackfillChildBirthHistoryNames();
-        List<PersonalHistoryRecord> all = (person.personal_history ?? new List<PersonalHistoryRecord>())
-            .Where(record => record != null).OrderBy(record => record.timestamp).ToList();
+        // 连同在位时国史里的大事(见 LifeChronicle)
+        List<PersonalHistoryRecord> all = LifeChronicle.Of(person);
         RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("clan_chronicle_all"), _annalsGroup == null, () => SetAnnalsGroup(null)) },
             ("calendar", Life(person), ShellColors.Text, person.name), ("tablet", all.Count.ToString(), ShellColors.Muted,
                 string.Format(LM.Get("clan_annals_count"), all.Count, all.Count(record => record.major))));
@@ -51,7 +54,7 @@ public partial class SpecificClanWindow
 
         List<PersonalHistoryRecord> records = _annalsGroup == null ? all
             : all.Where(record => PeopleKit.EventLook(record.event_key).group == _annalsGroup).ToList();
-        Pane card = page.Card(0f, Top, 606f, BodyH, LM.Get("clan_card_annals"), "tablet", records.Count.ToString());
+        Pane card = page.Card(0f, Top, _scribed ? 400f : 606f, BodyH, LM.Get("clan_card_annals"), "tablet", records.Count.ToString());
         if (records.Count == 0) card.Empty("tablet", LM.Get("personal_history_empty"));
         else
         {
@@ -75,19 +78,70 @@ public partial class SpecificClanWindow
             }
         }
 
+        if (_scribed)
+        {
+            DrawScribed(page, person, all.Count);
+            return;
+        }
         // 列传：长短不一，最多占到功业卡之上
         const float right = 614f, deedsHeight = 258f;
         float width = page.W - right;
         Pane story = page.Card(right, Top, width, BodyH - deedsHeight - Gap, LM.Get("biography_heading"), "calligraphy");
         string biography = BiographySystem.Compose(person);
+        float chips = LifeChips(story);
         if (string.IsNullOrEmpty(biography)) story.Empty("calligraphy", LM.Get("personal_history_empty"));
         else
         {
+            // 自动成文的列传也能成书
+            Book kept = LibrarySystem.About(ScribeSources.KeyOf(person));
+            if (chips + 112f <= story.W)
+                story.Button(LM.Get(kept == null ? "scribe_publish" : "library_open_book"), story.W - 104f, 0f, 104f, 30f, () =>
+                {
+                    if (kept != null) CultureBooksWindow.Read(kept.id);
+                    else if (ScribeSources.Publish(person, false) == null) WorldTip.showNow(LM.Get("scribe_publish_failed"), false, "top", 3f);
+                    else Refresh();
+                }, true, true, LM.Get("scribe_publish"), LM.Get("scribe_publish_tip"), 15f);
             float tall = ShellText.HeightOf(biography, story.W - 10f, 16f);
-            Pane text = story.Scroll(0f, 0f, story.W + 6f, story.H, tall, "clan_biography");
+            Pane text = story.Scroll(0f, 38f, story.W + 6f, story.H - 38f, tall, "clan_biography");
             text.Paragraph(0f, 0f, story.W - 10f, biography, ShellColors.Text, 16f);
         }
         DrawDeeds(page.Card(right, Top + BodyH - deedsHeight, width, deedsHeight, LM.Get("clanw_deeds"), "seal"), person);
+    }
+
+    // 「原传 | AI 立传」，返回占的宽
+    private float LifeChips(Pane pane) => pane.Chips(0f, 0f, (LM.Get("scribe_life_plain"), !_scribed, () => Scribe(false)), (LM.Get("scribe_life_ai"), _scribed, () => Scribe(true)));
+
+    private void Scribe(bool on)
+    {
+        if (_scribed == on) return;
+        _scribed = on;
+        Refresh();
+    }
+
+    // 史官立传(参考稿 w02)：年谱收窄，右边整块是史官的案头
+    private void DrawScribed(Pane page, PersonalClanIdentity person, int facts)
+    {
+        const float left = 408f;
+        string key = ScribeSources.KeyOf(person);
+        Pane card = page.WholeCard(left, Top, page.W - left, BodyH, LM.Get("biography_heading"), "brush", null, true);
+        if (ScribeArchive.Get(key) != null) ScribeDesk.Mark(card, card.W - Pane.CardPadX, 8f);
+        Pane body = card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, BodyH - 45f - Pane.CardPadY, "Desk");
+        LifeChips(body);
+        // 写好了的文体钮在上头(底下摆不开)，没写过的在底下
+        if (ScribeArchive.Get(key) != null)
+        {
+            float wide = ScribeDesk.Styles.Sum(style => Pane.TextWidth(ScribeDesk.StyleName(style), 15f) + 31f) - 5f;
+            ScribeDesk.StyleChips(body, body.W - wide, 0f, Refresh);
+        }
+        _desk.Key = key;
+        _desk.Title = ScribeSources.LifeTitle(person);
+        _desk.Facts = facts;
+        _desk.Source = () => ScribeSources.Of(person);
+        _desk.Publish = () => ScribeSources.Publish(person, true);
+        _desk.Subject = key;
+        _desk.Fallback = LM.Get("scribe_unset_life");
+        _desk.Redraw = Refresh;
+        _desk.Draw(body, 38f);
     }
 
     // 功业：几个数一格一格摆，名将名臣占最底下一条

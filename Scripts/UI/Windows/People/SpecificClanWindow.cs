@@ -181,6 +181,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             foot.Add((null, string.Format(LM.Get("clan_rail_back_home"), home.name), () => Focus(home), null));
         }
         AddRealmFoot(foot);
+        int books = LibrarySystem.By(_view).Count;
         Shell.DrawRail(new RealmShell.RailHead
         {
             Centered = true, Portrait = true, Person = _view, Faction = ShellPeople.Faction(_view, Realm),
@@ -195,6 +196,12 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             Nav("chain", "clanw_nav_justice", Page.Justice, Count(person.law_convictions?.Count)),
             Nav("houses", "clan_page_tree", Page.Tree),
             Nav("list", "clanw_nav_related", Page.Related, Count(person.related_history_records?.Count)),
+            // 写过的书、写他的传：去书库看
+            new RailNavItem
+            {
+                Id = "books", Label = LM.Get("library_works"), Icon = ShellArt.Icon("open_book"), Count = books.ToString(), Leaves = true, Visible = books > 0,
+                Open = () => CultureBooksWindow.Open(_view)
+            },
             Nav("gentry", "clanw_nav_clan", Page.Overview, tip: _sc?.GetDisplayName(), visible: _sc != null)
         });
     }

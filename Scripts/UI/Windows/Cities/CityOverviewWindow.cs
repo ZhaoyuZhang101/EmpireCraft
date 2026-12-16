@@ -138,6 +138,7 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
             Id = id, Label = LM.Get("cityw_" + id), Icon = ShellArt.Icon(icon), Count = count, Open = () => Turn(id)
         };
         int sites = RuralSettlementSystem.InCity(city).Count + FactorySystem.Count(city);
+        int books = LibrarySystem.In(city).Count;
         bool fief = WesternTitles.KindOf(city) != WesternTitles.FiefKind.None;
         var foot = new List<(Sprite, string, UnityAction, string)>();
         if (kingdom != null)
@@ -151,6 +152,11 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
         {
             Page(Overview, "city"), Page(People, "people"), Page(Fiscal, "cash_coins"), Page(Industry, "factory"), Page(Land, "farmland"),
             Page(Build, "wall"), Page(Villages, "houses", sites > 0 ? sites.ToString() : null), Page(Names, "tablet"),
+            new RailNavItem
+            {
+                Id = "books", Label = LM.Get("library_city"), Icon = ShellArt.Icon("open_book"), Leaves = true, Count = books.ToString(), Visible = books > 0,
+                Open = () => CultureBooksWindow.Open(city)
+            },
             new RailNavItem
             {
                 Id = "fief", Label = LM.Get("fief_tab"), Icon = ShellArt.Icon("token"), Leaves = true, Visible = fief, Open = () => FiefWindow.Open(city)

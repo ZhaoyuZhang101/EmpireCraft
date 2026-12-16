@@ -82,7 +82,11 @@ public static class BattleDrama
                 Announce(kingdom, general, string.Format(LM.Get("battle_breakout"), city.GetCityName()));
             else if (roll < (SlainChance + CapturedChance + BreakoutChance + wounded) * scale) Wounded(city, kingdom, general);
             // 大败又溃散而统领生还：按律追究败将(临阵脱逃、违抗军令，见 LawEvents)
-            else if (beaten && routed) LawEvents.Routed(kingdom, general, corps, attacking);
+            else
+            {
+                if (beaten) LifeEvents.Battle(general, city.GetCityName(), "defeat");
+                if (beaten && routed) LawEvents.Routed(kingdom, general, corps, attacking);
+            }
         }
     }
 

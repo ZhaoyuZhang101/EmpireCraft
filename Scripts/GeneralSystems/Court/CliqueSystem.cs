@@ -553,6 +553,7 @@ public static partial class CliqueSystem
             .ToDictionary(group => group.Key, group => group.OrderByDescending(clique => clique.Count).First());
         var leaders = new HashSet<long>(cliques.Select(clique => clique.Leader));
         int switches = 0, enrolled = 0;
+        SpecificClan consortClan = ConsortKinSystem.ConsortClan(empire);
         foreach (PersonView person in officials.OrderBy(_ => Random.value))
         {
             if (switches >= MaxSwitchesPerYear && enrolled >= MaxEnrollPerYear) break;
@@ -567,6 +568,8 @@ public static partial class CliqueSystem
                 continue;
             }
             if (switches >= MaxSwitchesPerYear) continue;
+            // 后党里的外戚不动：这里按学说调走，Consorts 来年又拉回来，年年来回换派
+            if (current?.Ideology == PartyIdeology.ConsortKin && IsConsortKin(empire, person, consortClan)) continue;
             if (current == home || current != null && current.Ideology == home.Ideology || Random.value > SwitchChance) continue;
             FactionPeople.Join(person, home);
             switches++;

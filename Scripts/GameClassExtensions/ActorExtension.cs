@@ -757,7 +757,7 @@ public static class ActorExtension
         if (lastFaction == faction) return;
         lastFaction?.RemoveMember(a);
         if (faction == null) return;
-        a.RecordPersonalHistory(string.Format(LM.Get("personal_history_joined_faction"), faction.Name));
+        EmpireCraft.Scripts.GeneralSystems.LifeEvents.JoinedFaction(PersonView.Of(a), faction.Name);
         faction.AddMember(a);
     }
 
@@ -1113,7 +1113,8 @@ public static class ActorExtension
             related_actor_id = relatedActorId,
             related_personal_identity_id = relatedPersonalIdentityId,
             owner_personal_identity_id = identity.id,
-            major = major || !BiographySystem.IsRoutine(content)
+            // 人生小事不算大事(见 LifeEvents)
+            major = major || !LifeEvents.IsMinor(eventKey) && !BiographySystem.IsRoutine(content)
         };
         identity.personal_history.Add(record);
         TrimPersonalHistory(identity);

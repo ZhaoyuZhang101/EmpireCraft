@@ -22,6 +22,8 @@ public sealed class AnnalsEvent
     public string Kind = NationAnnals.Person;
     public List<string> Gained = new(), Lost = new();
     public long ActorId = -1L;
+    // 世界时间；剧本前史没有
+    public double Time = -1d;
 }
 
 // 国史里的一位君主(共和国的一任元首)
@@ -179,7 +181,7 @@ public sealed class NationAnnals
             string text = lines[i].Item2;
             var entry = new AnnalsEvent
             {
-                Text = text, ActorId = item.actor_id, Era = TerminalIntel.Strip(item.time ?? "").Trim(), Month = MonthOf(item.timestamp),
+                Text = text, ActorId = item.actor_id, Time = item.timestamp, Era = TerminalIntel.Strip(item.time ?? "").Trim(), Month = MonthOf(item.timestamp),
                 // 有时刻的按时刻；剧本前史按条数匀开
                 At = Math.Min(reign.To, reign.From + (item.timestamp >= 0d
                     ? (float)((item.timestamp - start) / YearTime) : reign.Years * (float)i / Math.Max(1, told.Count)))
@@ -315,7 +317,7 @@ public sealed class NationAnnals
             AnnalsReign reign = annals.Reigns.LastOrDefault(found => found.From <= at + 0.001f);
             reign?.Events.Add(new AnnalsEvent
             {
-                At = at, Text = lines[i].Item2, Era = HistoryDateFormatter.GetYear(entry.t), Month = MonthOf(entry.t), Kind = FromChronicle(entry.kind)
+                At = at, Time = entry.t, Text = lines[i].Item2, Era = HistoryDateFormatter.GetYear(entry.t), Month = MonthOf(entry.t), Kind = FromChronicle(entry.kind)
             });
         }
         annals.HangFlags(Safe(() => KingdomFlagSystem.History(kingdom)), origin);

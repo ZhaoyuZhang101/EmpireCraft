@@ -21,7 +21,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   · 改动当场调设置回调并存盘(与加载器窗口关上时的效果一样)；纯净地图这类标"重启"。
 // 设置项仍是 default_config.json 的 Default 组，分类只在这里排：不改组名，免得已存的设置读不回来。
 // 新加设置项：default_config.json 加一项，再在下面 Categories 里挂到某张卡上(没挂上的不显示)。
-public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
+public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
 {
     private const string ConfigGroup = "Default";
 
@@ -271,6 +271,10 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     {
         _confirmReset = false;
         _search = "";
+        if (!_toScribe) return;
+        _toScribe = false;
+        Prepare();
+        _category = _categories.FindIndex(category => category.Key == ScribeCategory);
     }
 
     // 以后 default_config.json 新加了设置项却没排进上面的分类，也不能看不到：开关、整数两类归进"其他"，没有默认值可恢复
@@ -283,6 +287,8 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
             Key = HomeCategory, Icon = "palace", Cards = Array.Empty<Card>()
         });
         _categories.AddRange(Categories);
+        // 史官：不是加载器里的设置项，自成一页(见 .Scribe)
+        _categories.Add(new Category { Key = ScribeCategory, Icon = "brush", Cards = Array.Empty<Card>() });
         var known = new HashSet<string>(Categories.SelectMany(category => category.Cards)
             .SelectMany(card => card.Items).Select(setting => setting.Id));
         var others = new List<Setting>();
@@ -321,7 +327,7 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         }, _search.Length > 0 ? null : Current.Key, _categories.Select((category, index) => new RailNavItem
         {
             Id = category.Key, Label = LM.Get(category.Key), Icon = ShellArt.Icon(category.Icon), Open = () => Select(index),
-            Count = category.Key == HomeCategory ? null : Present(category).Count().ToString()
+            Count = category.Key is HomeCategory or ScribeCategory ? null : Present(category).Count().ToString()
         }));
     }
 
@@ -358,6 +364,11 @@ public class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         if (Current.Key == HomeCategory)
         {
             DrawHome(body);
+            return;
+        }
+        if (Current.Key == ScribeCategory)
+        {
+            DrawScribe(body);
             return;
         }
         if (shown.Count == 0)

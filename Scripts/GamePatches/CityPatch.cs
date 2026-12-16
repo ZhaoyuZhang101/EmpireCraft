@@ -1374,7 +1374,8 @@ public class CityPatch : GamePatch
         ("年度扫描·游牧劫掠", NomadRaidSystem.TryMonthlyScan),
         ("年度扫描·远战清理", WarReach.TryMonthlyScan),
         ("年度扫描·国号文化", NameCultureRepair.TryYearlyScan),
-        ("年度扫描·历年城数", NationAnnals.YearlyMarks)
+        ("年度扫描·历年城数", NationAnnals.YearlyMarks),
+        ("年度扫描·人生事件", LifeEvents.TryYearlyScan)
     };
     private static int _worldScanFrame = -1;
     private const int SurrenderCheckEvery = 10;

@@ -109,6 +109,9 @@ public static class BiographySystem
     public static void ResetWorldState()
     {
         PendingDeaths.Clear();
+        LifeEvents.ResetWorldState();
+        LifeChronicle.ResetWorldState();
+        ScribeArchive.ResetWorldState();
         PersonDeath.ResetWorldState();
         KingdomRulers.ResetWorldState();
         CourtBodies.ResetWorldState();
@@ -258,7 +261,8 @@ public static class BiographySystem
     public static string Compose(PersonalClanIdentity person)
     {
         if (person == null) return "";
-        List<PersonalHistoryRecord> history = person.personal_history ?? new List<PersonalHistoryRecord>();
+        // 连同在位时的大事(见 LifeChronicle)
+        List<PersonalHistoryRecord> history = LifeChronicle.Of(person);
         List<PersonalHistoryRecord> majors = history.Where(record => record != null && record.major).OrderBy(record => record.timestamp).ToList();
         TalentRecord talent = FamousTalentSystem.OfActorId(person.actor_id);
         bool titled = person.ownedTitleNames?.Count > 0 || !string.IsNullOrWhiteSpace(person.PeeragesLevel) ||
@@ -280,12 +284,15 @@ public static class BiographySystem
                 FamousTalentSystem.KindName(talent.kind), string.IsNullOrEmpty(title) ? "" : string.Format(LM.Get("biography_title"), title)));
         }
         List<PersonalHistoryRecord> deeds = majors.Where(record => !IsDeath(record)).ToList();
-        foreach (PersonalHistoryRecord record in deeds.Skip(Math.Max(0, deeds.Count - ListedMajor)))
-            text.Append(record.content.Trim());
+        // 少年、求学的一两件写在前头
+        foreach (PersonalHistoryRecord record in history.Where(record => record?.event_key != null && (record.event_key.StartsWith("life_study", StringComparison.Ordinal) ||
+                     record.event_key.StartsWith("life_youth", StringComparison.Ordinal))).OrderBy(record => record.timestamp).Take(2))
+            text.Append(Sentence(record.content));
+        foreach (PersonalHistoryRecord record in Highlights(deeds)) text.Append(Sentence(record.content));
         text.Append(PersonalTieSystem.Describe(person));
         text.Append(AmbitionSystem.Describe(person));
         PersonalHistoryRecord death = majors.LastOrDefault(IsDeath) ?? history.LastOrDefault(IsDeath);
-        if (death != null) text.Append(death.content.Trim());
+        if (death != null) text.Append(Sentence(death.content));
         if (!string.IsNullOrWhiteSpace(person.posthumous_name))
             text.Append(string.Format(LM.Get("biography_posthumous"), person.posthumous_name));
         int sons = 0, daughters = 0;
@@ -298,6 +305,25 @@ public static class BiographySystem
         }
         if (sons + daughters > 0) text.Append(string.Format(LM.Get("biography_children"), sons, daughters));
         return text.ToString();
+    }
+
+    // 大事太多时挑着写：即位改元、战事、疆域在前，其余按先后补；挑完仍按时序
+    private static IEnumerable<PersonalHistoryRecord> Highlights(List<PersonalHistoryRecord> deeds)
+    {
+        if (deeds.Count <= ListedMajor) return deeds;
+        int Weight(PersonalHistoryRecord record) => record.event_key switch
+        {
+            "reign_throne" => 5, "war_reign" or "war_capture" => 3, "reign_land" => 2, "reign_dipl" or "reign_inst" or "reign_person" => 1, _ => 4
+        };
+        return deeds.Select((record, index) => (record, index)).OrderByDescending(item => Weight(item.record)).ThenByDescending(item => item.index)
+            .Take(ListedMajor).OrderBy(item => item.index).Select(item => item.record);
+    }
+
+    // 史书条目多半没有句末标点：补上
+    private static string Sentence(string content)
+    {
+        string text = (content ?? "").Trim();
+        return text.Length == 0 || "。！？；.!?;".IndexOf(text[text.Length - 1]) >= 0 ? text : text + LM.Get("biography_period");
     }
 
     private static bool IsDeath(PersonalHistoryRecord record) => record?.event_key == DeathKey;

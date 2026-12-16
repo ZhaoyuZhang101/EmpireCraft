@@ -1,0 +1,37 @@
+{
+  "providers": [
+    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-chat" },
+    { "id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus" },
+    { "id": "kimi", "name": "Kimi", "url": "https://api.moonshot.cn/v1", "model": "moonshot-v1-32k" },
+    { "id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "model": "gpt-4o-mini" },
+    { "id": "ollama", "name": "Ollama", "url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "local": true },
+    { "id": "custom", "name": "", "url": "", "model": "" }
+  ],
+  "connect_seconds": 60,
+  "idle_seconds": 120,
+  "max_facts": 140,
+  "max_fact_chars": 140,
+  "max_reply_chars": 20000,
+  "lengths": { "short": 250, "middle": 600, "long": 1400 },
+  "annals_scale": 1.6,
+  "styles": {
+    "classical": "用文言文写，取法史汉本传：记事简净，年月在前，事在后，不用白话虚词，不堆砌典故。末尾另起一段，以“史臣曰：”开头作三四句论赞。",
+    "plain": "用通顺的现代白话写，像一篇写给普通读者的历史文章：按时间讲清前因后果，不用网络用语，不抒情。末尾一段作简短评价。",
+    "storyteller": "用说书人讲评书的口吻写：可以有“话说”“且说”这类串场话，节奏明快，但情节仍只限所给史料。末尾以一首四句的诗或几句评语收住。",
+    "encyclopedia": "用百科条目的写法：第一段概述，其后分段写出身、经历、身后，语气中立，不作评价，不用小标题。"
+  },
+  "languages": {
+    "cz": "全文用简体中文。",
+    "ch": "全文用繁體中文。",
+    "en": "Write the whole text in English. Where the instructions ask for Classical Chinese, use a restrained, dignified chronicle prose instead; the closing remark then begins with \"The historian says:\"."
+  },
+  "system": "你是一位史官，依据给定的史料修史立传。史料是全部事实：只能写史料里有的人、事、时、地、数目，不得添造人名、地名、官职、战役、对话、年份，也不得借用真实历史上的人和事；史料没说的就不写，宁可短。可以把零散的记录连成文、删去琐碎重复的、点明前后因果，但因果也须史料里看得出来。只输出正文：不要标题，不要小标题，不要列表、粗体、注释或任何说明，段落之间空一行。",
+  "tasks": {
+    "annals": "为“{0}”写一篇通史，讲清兴起、极盛、转折与现状（或灭亡），各朝轻重有别。",
+    "reign": "为“{0}”写一篇本纪，记此人在位一朝的大事。",
+    "life": "为“{0}”写一篇列传，记此人一生。"
+  },
+  "length_line": "篇幅约 {0} 字。",
+  "basics_head": "【基本】",
+  "facts_head": "【史料，按先后】"
+}

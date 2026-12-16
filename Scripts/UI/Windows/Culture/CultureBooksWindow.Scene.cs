@@ -1,45 +1,29 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
-using EmpireCraft.Scripts.UI.Components;
 using EmpireCraft.Scripts.UI.Shell;
 using NeoModLoader.General;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 文化典籍·藏书阁(参考稿 f06)：六格书架各放一类，一部书一道书脊，读的人越多越高越厚，名著烫金；右边是抽出来的那一部
+// 书库·书架(参考稿 w05)：六格各放一架，一部书一道书脊，读的人越多越高越厚，名著与有正文的烫金；新写成的一明一暗。
+// 左栏挑定了一架时六格都摆那一架的
 public partial class CultureBooksWindow
 {
-    private const int PerShelf = 6;
+    private const int PerCell = 6, Cells = 6;
 
-    private static readonly (string id, string icon, Color32 color)[] Shelves =
+    private static readonly Dictionary<string, (string icon, Color32 color)> Looks = new()
     {
-        ("politics", "governance", ShellColors.Hex(0x626A74)), ("economy", "market", ShellColors.Hex(0x8A7434)), ("military", "swords", ShellColors.Hex(0x8D3526)),
-        ("literature", "brush", ShellColors.Hex(0x3D5590)), ("science", "compass", ShellColors.Hex(0x8D5A3A)), ("history", "tablet", ShellColors.Hex(0x5B4A7A))
+        [LibrarySystem.Annals] = ("tablet", ShellColors.Hex(0x5B4A7A)), [LibrarySystem.Lives] = ("minister", ShellColors.Hex(0x8D3526)),
+        [LibrarySystem.Landmark] = ("seal", ShellColors.Hex(0x8A7434)), [LibrarySystem.State] = ("swords", ShellColors.Hex(0x626A74)),
+        [LibrarySystem.Letters] = ("brush", ShellColors.Hex(0x3D5590)), [LibrarySystem.Learning] = ("compass", ShellColors.Hex(0x8D5A3A))
     };
 
-    private bool _listed;
-    // 「禁毁」点过一下、等再点一次的那部
-    private long _burning = -1L;
-
-    private float Views(Pane page) => 14f + page.Chips(0f, 0f, (LM.Get("scene_library"), !_listed, () => Show(false)), (LM.Get("scene_catalog"), _listed, () => Show(true)));
-
-    private void Show(bool listed)
-    {
-        _listed = listed;
-        _page = 0;
-        Refresh();
-    }
-
-    private static int ShelfOf(Book book)
-    {
-        int at = Array.FindIndex(Shelves, shelf => shelf.id == GetCategory(book));
-        return at < 0 ? 3 : at;
-    }
+    private static string IconOf(string shelf) => Looks.TryGetValue(shelf, out (string icon, Color32 color) look) ? look.icon : "book";
+    private static Color32 ColorOf(string shelf) => Looks.TryGetValue(shelf, out (string icon, Color32 color) look) ? look.color : ShellColors.Hex(0x3D5590);
 
     // 书脊上写得下的名字：汉字竖写至多五个，别的文字不写
     private static string Spine(Book book)
@@ -49,34 +33,21 @@ public partial class CultureBooksWindow
         return name.Length <= 5 ? name : name.Substring(0, 4) + "…";
     }
 
-    private void DrawLibrary(Pane page, List<Book> books)
-    {
-        float left = Views(page);
-        page.Search(left, 0f, 180f, _search, LM.Get("culture_books_search"), text =>
-        {
-            _search = text;
-            _page = 0;
-            Refresh();
-        });
-        List<Book>[] shelves = Enumerable.Range(0, Shelves.Length).Select(shelf => books.Where(book => ShelfOf(book) == shelf)
-            .Where(book => _search == "" || Contains(book.name) || Contains(book.data.author_name))
-            .OrderByDescending(IsLandmark).ThenByDescending(book => book.data.times_read).ThenByDescending(book => book.data.created_time).ToList()).ToArray();
-        int pages = Mathf.Max(1, shelves.Max(shelf => (shelf.Count + PerShelf - 1) / PerShelf));
-        _page = Mathf.Clamp(_page, 0, pages - 1);
-        float edge = page.W - page.Pager(page.W, 0f, _page, pages, turn =>
-        {
-            _page = turn;
-            Refresh();
-        }) - 12f;
-        string total = string.Format(LM.Get("culture_books_made"), books.Count);
-        float wide = Pane.TextWidth(total) + 33f;
-        page.IconText("open_book", total, edge - wide, 1f);
-        page.Hit(edge - wide, 0f, wide, 30f, null, string.Format(LM.Get("culture_books_summary"), books.Count, books.Count(IsLandmark), books.Sum(book => book.data.times_read)));
+    private List<Book>[] ByShelf(List<Book> shown) => LibrarySystem.Shelves.Select(shelf => shown.Where(book => LibrarySystem.ShelfOf(book) == shelf).ToList()).ToArray();
 
-        const float top = 38f;
-        float tall = page.H - top, side = page.W - SceneParts.SideLeft;
-        List<(Book book, int shelf)> here = shelves.SelectMany((shelf, index) => shelf.Skip(_page * PerShelf).Take(PerShelf).Select(book => (book, index))).ToList();
-        if (here.Count > 0 && here.All(item => item.book.id != _selected)) _selected = here.OrderByDescending(item => IsLandmark(item.book)).First().book.id;
+    private int PagesOf(List<Book> shown) => Mathf.Max(1, _shelf == "" ? ByShelf(shown).Max(books => (books.Count + PerCell - 1) / PerCell)
+        : (shown.Count + PerCell * Cells - 1) / (PerCell * Cells));
+
+    private void DrawScene(Pane page, List<Book> shown)
+    {
+        float tall = page.H - Top;
+        List<Book>[] shelves = ByShelf(shown);
+        List<Book>[] cells = Enumerable.Range(0, Cells).Select(cell => _shelf == "" ? shelves[cell].Skip(_page * PerCell).Take(PerCell).ToList()
+            : shown.Skip(_page * PerCell * Cells + cell * PerCell).Take(PerCell).ToList()).ToArray();
+        List<Book> here = cells.SelectMany(books => books).ToList();
+        // 头一回打开先挑有正文的
+        Book picked = here.Find(book => book.id == _selected) ?? Sorted(here).FirstOrDefault();
+        _selected = picked?.id ?? -1L;
 
         var canvas = new SceneCanvas(SceneParts.StageWidth, tall, SceneCanvas.Rgb(38, 26, 18));
         int bottom = canvas.H - 1;
@@ -99,19 +70,20 @@ public partial class CultureBooksWindow
         }
 
         // 高矮厚薄按读过的次数(取根号，免得一部独高)
-        float most = Mathf.Sqrt(Mathf.Max(1, here.Count == 0 ? 1 : here.Max(item => item.book.data.times_read)));
+        float most = Mathf.Sqrt(Mathf.Max(1, here.Count == 0 ? 1 : here.Max(book => book.data.times_read)));
         var spines = new List<(Book book, float x, float y, float width, float height, string name)>();
-        for (int shelf = 0; shelf < Shelves.Length; shelf++)
+        for (int cell = 0; cell < Cells; cell++)
         {
-            int start = 15 + shelf % 2 * 160, board = boards[shelf / 2], x = start;
-            Color32 color = Shelves[shelf].color;
-            int index = 0;
-            foreach (Book book in here.Where(item => item.shelf == shelf).Select(item => item.book))
+            int start = 15 + cell % 2 * 160, board = boards[cell / 2], x = start, index = 0;
+            Color32 color = ColorOf(_shelf == "" ? LibrarySystem.Shelves[cell] : _shelf);
+            foreach (Book book in cells[cell])
             {
                 string name = Spine(book);
                 float share = Mathf.Sqrt(book.data.times_read) / most;
-                int width = 17 + Mathf.RoundToInt(share * 6f), height = Mathf.Max(name.Length * 9 + 26, 46 + Mathf.RoundToInt(share * 40f));
-                bool on = book.id == _selected, fine = IsLandmark(book);
+                // 卷数多的厚一分
+                int volumes = book.Peek()?.volumes?.Count ?? 0;
+                int width = 17 + Mathf.Max(Mathf.RoundToInt(share * 6f), Mathf.Min(6, volumes)), height = Mathf.Max(name.Length * 9 + 26, 46 + Mathf.RoundToInt(share * 40f));
+                bool on = book == picked, fine = IsLandmark(book) || volumes > 0;
                 int y = board - height + (on ? 5 : 0);
                 if (on) canvas.Glow(x + width / 2f, y + height / 2f, 46f, SceneCanvas.Picked, 150);
                 Color32 skin = SceneCanvas.Shade(color, 0.88f + index++ % 3 * 0.1f);
@@ -126,101 +98,38 @@ public partial class CultureBooksWindow
                 spines.Add((book, x * 2f, y * 2f, width * 2f, (board - y) * 2f, name));
                 x += width + 2;
             }
-            // 空处横着摞几册
-            for (int pile = 0; x < start + 118; pile++, x += 34)
-                for (int i = 0; i < 2 + (shelf + pile) % 2; i++)
+            // 空处横着摞几册；满架的才摞，空架就空着
+            for (int pile = 0; index > 0 && x < start + 118; pile++, x += 34)
+                for (int i = 0; i < 2 + (cell + pile) % 2; i++)
                 {
-                    int end = Mathf.Min(start + 144, x + 22 + (shelf * 5 + pile * 3 + i * 4) % 8);
+                    int end = Mathf.Min(start + 144, x + 22 + (cell * 5 + pile * 3 + i * 4) % 8);
                     canvas.Box(x + 2, board - 6 - i * 6, end, board - 1 - i * 6, SceneCanvas.Shade(color, 0.46f + 0.08f * i));
                     canvas.Across(x + 2, end, board - 6 - i * 6, SceneCanvas.Shade(color, 0.8f));
                 }
         }
 
-        Pane stage = canvas.Place(page, 0f, top, SceneParts.StageWidth, tall);
+        Pane stage = canvas.Place(page, 0f, Top, SceneParts.StageWidth, tall);
         foreach ((Book book, float x, float y, float width, float height, string name) in spines)
         {
             if (name.Length > 0) stage.Vertical(name, x + (width - 24f) / 2f + 1f, y + 24f, ShellColors.Hex(0x3A2416), 16f);
-            stage.Hit(x, y, width, height, () =>
+            // 新写成的：书脊上一圈金光一明一暗
+            if (LibrarySystem.IsNew(book))
             {
-                _selected = book.id;
-                _burning = -1L;
-                Refresh();
-            }, "《" + book.name + "》", $"{book.data.author_name}\n{LM.Get("culture_books_read")} {string.Format(LM.Get("culture_books_times"), book.data.times_read)}");
-        }
-        for (int shelf = 0; shelf < Shelves.Length; shelf++)
-        {
-            string id = Shelves[shelf].id;
-            stage.Label(30f + shelf % 2 * 320f, boards[shelf / 2] * 2f - 5f, LM.Get("culture_books_category_" + id) + " " + shelves[shelf].Count, Shelves[shelf].icon);
-            stage.Hit(30f + shelf % 2 * 320f, boards[shelf / 2] * 2f - 5f, 120f, 26f, () =>
-            {
-                _category = id;
-                Show(true);
-            }, LM.Get("scene_catalog"));
-        }
-
-        Book picked = here.FirstOrDefault(item => item.book.id == _selected).book;
-        if (picked == null) page.Card(SceneParts.SideLeft, top, side, tall).Empty("book", LM.Get("culture_books_empty"));
-        else DrawTome(page, top, tall, side, picked);
-    }
-
-    private void DrawTome(Pane page, float top, float tall, float wide, Book book)
-    {
-        bool landmark = IsLandmark(book);
-        string category = LM.Get($"culture_books_category_{GetCategory(book)}");
-        const float upper = 336f;
-        (Pane hero, float at) = page.Hero(SceneParts.SideLeft, top, wide, upper, new SceneParts.HeroHead
-        {
-            Ground = ShellColors.Shade(Shelves[ShelfOf(book)].color, 0.6f), Name = "《" + book.name + "》", NameColor = landmark ? ShellColors.Gold : ShellColors.Text,
-            Note = string.Format(LM.Get("culture_books_years"), Years(book)), Role = landmark ? LM.Get("culture_books_category_landmark") + " · " + category : category,
-            RoleColor = landmark ? ShellColors.Gold : ShellColors.Cyan, Line = $"{LM.Get("culture_books_author")} {book.data.author_name}"
-        });
-        Cover(hero, book, wide / 2f - 60f, 16f, 120f);
-        GameObject hover = hero.Sub(wide / 2f - 60f, 16f, 120f, 120f, "Hover").Object;
-        hover.AddComponent<UnityEngine.UI.Image>().color = Color.clear;
-        hover.AddComponent<TipButton>().hoverAction = () => Tooltip.show(hover, "book", new TooltipData { book = book });
-        int most = Mathf.Max(1, CultureBooks().Max(other => other.data.times_read));
-        hero.Meter(13f, at, wide - 26f, "people", LM.Get("culture_books_read"), book.data.times_read / (float)most, ShellColors.RingOn, string.Format(LM.Get("culture_books_times"), book.data.times_read), 60f, 66f);
-        PersonView author = PersonView.Of(book.data.author_id, -1L);
-        bool asked = _burning == book.id;
-        hero.Buttons(13f, upper - 43f, wide - 26f, 32f, (LM.Get("culture_books_author"), () => ShellPeople.Open(author), true, author.Exists, null),
-            (LM.Get(asked ? "scene_again" : "scene_book_burn"), () => Burn(book, asked), false, true, LM.Get("scene_book_burn_tip")));
-
-        Pane card = page.Card(SceneParts.SideLeft, top + upper + 8f, wide, tall - upper - 8f, LM.Get("culture_books_place"), "title", Place(book));
-        float y = 0f;
-        // 名著推动的科技；理念著作写宣扬哪家
-        if (book.TryGetLandmark(out BookExtension.BookExtraData data) && LandmarkBookSystem.TryGetBook(data.landmark_id, out LandmarkBookConfig config))
-            foreach (KeyValuePair<string, float> pair in config.techs.Take(4))
-            {
-                if (!TechnologySystem.TryGetTech(pair.Key, out TechNodeConfig tech)) continue;
-                card.Line(0f, y, card.W, NodeIcons.Tech(tech.id, tech.branch), TechnologySystem.GetTechName(tech.id, _culture), $"+{pair.Value * 100f:0}%", ShellColors.Green);
-                y += 30f;
+                Pane glow = stage.Sub(x - 2f, y - 2f, width + 4f, height + 2f, "New");
+                glow.Outline(0f, 0f, glow.W, glow.H, ShellColors.Gold);
+                IconMotion.Attach(glow.Paint, IconMotion.Kind.Glow);
             }
-        if (book.TryGetIdeologyTreatise(out BookExtension.BookExtraData treatise) && Enum.TryParse(treatise.ideology, out PartyIdeology ideology))
-        {
-            card.Line(0f, y, card.W, ShellArt.Emblem(ideology, _culture), PartySystem.GetIdeologyName(ideology, _culture), null, null, null, () => IdeologyInfoWindow.Open(ideology));
-            y += 32f;
+            stage.Hit(x, y, width, height, () => Choose(book), "《" + book.name + "》",
+                $"{book.data.author_name}\n{LM.Get("culture_books_read")} {string.Format(LM.Get("culture_books_times"), book.data.times_read)}");
         }
-        City city = World.world.cities.get(book.data.author_city_id);
-        if (city?.data == null || city.isRekt())
+        for (int cell = 0; cell < Cells; cell++)
         {
-            card.Text(Place(book), 0f, y, card.W, card.H - y, ShellColors.Muted, 16f, TextAnchor.MiddleCenter);
-            return;
+            if (_shelf != "" && cell > 0) break;
+            string id = _shelf == "" ? LibrarySystem.Shelves[cell] : _shelf;
+            float x = 30f + cell % 2 * 320f, y = boards[cell / 2] * 2f - 5f;
+            stage.Label(x, y, ShelfName(id) + " " + (_shelf == "" ? shelves[cell].Count : shown.Count), IconOf(id));
+            if (_shelf == "") stage.Hit(x, y, 120f, 26f, () => Pick(id), ShelfName(id));
         }
-        // 写在哪座城(金)、同一文化的城都读得到(黄)
-        ShellMap.Cities(card, 0f, y, card.W, card.H - y, "book:" + city.id, city.kingdom == null ? new List<Kingdom>() : new List<Kingdom> { city.kingdom }, city.GetCityName(),
-            other => other == city ? ShellColors.Gold : CultureService.GetMainCulture(other, false) == _culture ? ShellColors.Hex(0x7A6434) : (Color32?)null, null, other => other == city, null,
-            null, CultureNav.OpenCity);
-    }
-
-    // 烧掉：原版的焚书(各语言、文化、宗教的书目一并清)
-    private void Burn(Book book, bool sure)
-    {
-        if (!sure) _burning = book.id;
-        else
-        {
-            _burning = _selected = -1L;
-            if (book.data != null && !book.isRekt()) World.world.books.burnBook(book);
-        }
-        Refresh();
+        DrawPicked(page, picked);
     }
 }

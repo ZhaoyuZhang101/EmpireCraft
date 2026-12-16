@@ -2269,6 +2269,8 @@ GODPOWERS.update({
 GODPOWERS.update({
     "tech_rollback": (obj_open_book, "down"),
     "tech_rollback_world": (obj_totem, "down"),
+    # 书库窗口按钮
+    "world_library": (obj_open_book, None),
 })
 
 

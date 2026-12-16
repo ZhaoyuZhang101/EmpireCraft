@@ -16,6 +16,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 // 国史(用户 2026-12-13 "君主世系改成国家历史吧""现在我想看详细的国家历史还得去个人里面一个个点开看")：一页看完一国的来龙去脉。
 //   · 上：城数随年起落，各朝一色，大事标在曲线上，底下一段一位君主(宽窄按在位年数)；
 //   · 左：世系，分朝代铺底；君主大卡，后妃与没即位的子女画小像，去世的压黑；可拖、滚轮缩放；
+//   · 页首换到「史书」：左目录、右正文，史官(玩家自己填的写作接口)照史料写成，见 ScribeDesk；
 //   · 右：选中那一位的生平数字，底下两页：在位大事(按纪年分节)、一生功过(一杆秤，左功右过，末了是谥议)。
 // 帝国、王国、已亡的帝国同一页，内容由 NationAnnals 归纳
 public sealed class AnnalsPage
@@ -35,6 +36,10 @@ public sealed class AnnalsPage
     private GraphView _graph;
     // 点一下重画时世系图停在原处；换到图外的一位时挪过去
     private (float scale, Vector2 at)? _view;
+
+    // 看史书而不是世系；史书里看的是通史还是选中那一朝
+    private bool _book, _whole;
+    private readonly ScribeDesk _desk = new();
 
     public AnnalsPage(Action redraw) => _redraw = redraw;
 
@@ -75,12 +80,14 @@ public sealed class AnnalsPage
 
         Pane page = shell.OpenPage();
         int count = _annals?.Reigns.Count ?? 0;
-        float top = RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("annals_all"), _kind == null, () => Filter(null)) },
+        var views = new List<(string, bool, UnityAction)> { (LM.Get("annals_lineage"), !_book, () => Show(false)), (LM.Get("scribe_book"), _book, () => Show(true)) };
+        if (!_book) views.Add((LM.Get("annals_all"), _kind == null, () => Filter(null)));
+        float top = RealmShell.Head(page, views.ToArray(),
             ("calendar", string.Format(LM.Get("annals_years"), _annals?.Years ?? 0), ShellColors.Text, null),
             ("crown", count.ToString(), ShellColors.Text, LM.Get("annals_rulers")),
             ("city", string.Format(LM.Get("annals_peak"), _annals?.Peak ?? 0), ShellColors.Green, null));
-        float x = Pane.TextWidth(LM.Get("annals_all"), 15f) + 26f + 5f;
-        foreach (string kind in NationAnnals.Kinds)
+        float x = views.Sum(view => Pane.TextWidth(view.Item1, 15f) + 26f + 5f);
+        foreach (string kind in _book ? Array.Empty<string>() : NationAnnals.Kinds)
         {
             string id = kind;
             x += page.IconChip(IconOf(kind), x, 0f, _kind == kind, () => Filter(_kind == id ? null : id), LM.Get("annals_kind_" + kind)) + 5f;
@@ -94,11 +101,88 @@ public sealed class AnnalsPage
         _selected = Mathf.Clamp(_selected, 0, count - 1);
         DrawCurve(page.Sub(0f, top, page.W, 150f, "Curve").Style(ShellStyle.Card));
         float below = top + 158f, height = page.H - below;
+        if (_book)
+        {
+            DrawBook(page, below, height);
+            return;
+        }
         string sum = string.Format(LM.Get("annals_rulers_n"), count) +
                      (_annals.Dynasties > 1 ? " · " + string.Format(LM.Get("annals_dynasties_n"), _annals.Dynasties) : "");
         DrawTree(page.Card(0f, below, 545f, height, LM.Get("annals_lineage"), "gentry", sum));
         AnnalsReign reign = _annals.Reigns[_selected];
         DrawReign(page.Card(553f, below, page.W - 553f, height, FullTitle(reign), "bamboo", $"{_selected + 1} / {count}", true), reign);
+    }
+
+    private void Show(bool book)
+    {
+        if (_book == book) return;
+        _book = book;
+        if (_graph != null) _view = _graph.View;
+        _redraw();
+    }
+
+    // ───────── 史书 ─────────
+    // 左目录：通史与各朝，写过的打勾；右边是史官的案头
+    private void DrawBook(Pane page, float below, float height)
+    {
+        const float side = 206f, row = 53f;
+        int written = _annals.Reigns.Count(reign => ScribeArchive.Get(ScribeSources.KeyOf(_annals, reign)) != null);
+        Pane toc = page.Card(0f, below, side, height, LM.Get("scribe_contents"), "bamboo", $"{written} / {_annals.Reigns.Count}");
+        Pane list = toc.Scroll(0f, 0f, toc.W, toc.H, 41f + _annals.Reigns.Count * row - 5f, "annals_book");
+        Pane whole = list.Cell(0f, 0f, list.W, 36f, _whole);
+        whole.Icon("tablet", 8f, 4f);
+        whole.Text(LM.Get("scribe_whole"), 46f, 0f, list.W - 80f, 36f, _whole ? ShellColors.Gold : ShellColors.Text);
+        Tick(whole, null);
+        whole.Hit(0f, 0f, list.W, 36f, () =>
+        {
+            if (_whole) return;
+            _whole = true;
+            _redraw();
+        });
+        for (int i = 0; i < _annals.Reigns.Count; i++)
+        {
+            AnnalsReign reign = _annals.Reigns[i];
+            int index = i;
+            bool on = !_whole && i == _selected;
+            Pane cell = list.Cell(0f, 41f + i * row, list.W, 48f, on);
+            cell.Fill(2f, 2f, 4f, 44f, ColorOf(reign));
+            cell.Text(reign.Title, 56f, 3f, list.W - 84f, 22f, ShellColors.Gold);
+            cell.Text(reign.Name, 56f, 24f, list.W - 84f, 20f, ShellColors.Muted, 14f);
+            Tick(cell, reign);
+            cell.Hit(0f, 0f, list.W, 48f, () =>
+            {
+                if (on) return;
+                _whole = false;
+                _selected = index;
+                _page = -1;
+                _redraw();
+            }, $"{FullTitle(reign)} {reign.Name}", Brief(reign));
+            cell.Avatar(reign.Person, 10f, 4f, 40f);
+        }
+
+        AnnalsReign chosen = _whole ? null : _annals.Reigns[_selected];
+        string key = ScribeSources.KeyOf(_annals, chosen), book = ScribeSources.BookTitle(_annals), chapter = ScribeSources.ChapterTitle(chosen);
+        Pane card = page.WholeCard(side + 8f, below, page.W - side - 8f, height, $"{book} · {chapter}", "brush", null, true);
+        if (ScribeArchive.Get(key) != null) ScribeDesk.Mark(card, card.W - Pane.CardPadX, 8f);
+        _desk.Key = key;
+        _desk.Title = chapter;
+        _desk.Spine = book;
+        _desk.Facts = ScribeSources.CountOf(_annals, chosen);
+        _desk.Source = () => ScribeSources.Of(_annals, chosen);
+        _desk.Publish = () => ScribeSources.Publish(_annals);
+        _desk.Subject = ScribeSources.KeyOf(_annals);
+        _desk.Fallback = LM.Get("scribe_unset_annals");
+        _desk.Redraw = _redraw;
+        _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, height - 45f - Pane.CardPadY, "Desk"), 0f);
+    }
+
+    private void Tick(Pane cell, AnnalsReign reign)
+    {
+        string key = ScribeSources.KeyOf(_annals, reign);
+        bool writing = HistoryScribe.Writing(key), done = ScribeArchive.Get(key) != null;
+        // 正在写的：一支走动的小笔
+        if (writing) IconMotion.Attach(cell.Icon("brush", cell.W - 42f, (cell.H - 22f) / 2f, 22f), IconMotion.Kind.Write);
+        else cell.Text(done ? "✓" : "—", cell.W - 30f, 0f, 22f, cell.H, done ? ShellColors.Green : ShellColors.Locked, 16f, TextAnchor.MiddleCenter);
     }
 
     private void Filter(string kind)

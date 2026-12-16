@@ -108,6 +108,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.Diagnostics.FramePhaseProbe.MarkUpdate();
         // 一帧超过一秒时记一行停在哪(常开，见 StallWatch)
         EmpireCraft.Scripts.Diagnostics.StallWatch.FrameTick();
+        // 史官写完的稿子收进来(见 HistoryScribe)
+        EmpireCraft.Scripts.GeneralSystems.HistoryScribe.Tick();
         // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头
         if (EmpireCraft.Scripts.Data.BackgroundSave.Tick())
         {

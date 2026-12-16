@@ -247,6 +247,7 @@ internal static class MainTab
             [nameof(LawsWindow)] = "iconWorldLaws",
             [nameof(WorldAffairsWindow)] = "iconWorldInfo",
             [nameof(CollectionWindow)] = "iconFavoritesList",
+            [nameof(CultureBooksWindow)] = "iconBooks",
             [nameof(WorldReligionsWindow)] = "iconReligion",
             [nameof(WarInfoWindow)] = "iconWar",
             [nameof(WildernessWindow)] = "iconLand",
@@ -440,6 +441,9 @@ internal static class MainTab
         AddButton(CULTURE_GROUP, WindowButton("culture_list", nameof(CultureSpeciesPairWindow),
             SpriteTextureLoader.getSprite("ui/icons/iconCultureList") ?? SpriteTextureLoader.getSprite("ui/icons/iconCulture"),
             "show_culture_config"));
+        // 书库：天下所有的书(见 CultureBooksWindow)
+        AddButton(CULTURE_GROUP, WindowButton("world_library", nameof(CultureBooksWindow),
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/world_library"), "show_world_library"));
 
         // ---- 宗教：宗教图层(原版图层，铭牌换成模组文字铭牌，见 EmpireCraftNamePlateLibrary)、天下宗教名册、指定圣地 ----
         AddButton(RELIGION_GROUP, FixFunctions.CloneExistingLayerButton(MetaType.Religion,

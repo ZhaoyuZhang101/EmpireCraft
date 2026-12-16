@@ -146,13 +146,16 @@ internal static class PeopleKit
     {
         key ??= "";
         bool Any(params string[] words) => words.Any(word => key.IndexOf(word, global::System.StringComparison.Ordinal) >= 0);
+        // 在位大事并进生平的几类(见 LifeChronicle)
+        if (key == "reign_throne") return ("imperial_seal", "crown");
+        if (key is "reign_land" or "reign_dipl" or "reign_inst" or "reign_person") return ("hu", "imperial_seal");
         if (Any("became_emperor", "king_of_romans", "hostage_crowned", "installed_by", "became_puppet")) return ("imperial_seal", "crown");
         if (Any("peerage", "tributary_title", "elector", "new_year_name")) return ("imperial_seal", "imperial_seal");
         if (Any("law_convicted", "impeached", "imperial_ban", "excommunicated", "deposed")) return ("chain", "chain");
         if (Any("captive", "hostage")) return ("chain", "chain");
         if (Any("war_", "triumph", "coup")) return ("swords", "swords");
-        if (Any("exam", "culture_reform")) return ("open_book", "open_book");
-        if (Any("married", "concubine", "child_born", "born")) return ("phoenix", "phoenix");
+        if (Any("exam", "culture_reform", "life_study")) return ("open_book", "open_book");
+        if (Any("married", "concubine", "child_born", "born", "family")) return ("phoenix", "phoenix");
         if (Any("faction")) return ("hu", "banners");
         if (Any("office", "cabinet", "minister", "senator", "council")) return ("hu", "hu");
         return ("tablet", "tablet");

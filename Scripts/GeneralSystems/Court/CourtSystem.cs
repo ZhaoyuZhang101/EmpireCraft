@@ -949,6 +949,8 @@ public static partial class CourtSystem
     {
         CourtMemorial memorial = state?.memorial;
         if (memorial == null) return;
+        if (logKey is "court_log_completed" or "court_log_completed_outcome" or "court_log_rejected")
+            LifeEvents.Memorial(FindFaction(empire, memorial.proposer)?.GetLeaderPerson() ?? default, IssueName(memorial.claim, empire), logKey != "court_log_rejected");
         state.history ??= new List<CourtMemorialRecord>();
         var record = new CourtMemorialRecord
         {

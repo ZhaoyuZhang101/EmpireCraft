@@ -78,7 +78,7 @@ public static class FactionPeople
         if (last == faction) return;
         last?.RemoveMember(person.Id);
         if (faction == null) return;
-        person.Note(string.Format(LM.Get("personal_history_joined_faction"), faction.Name));
+        LifeEvents.JoinedFaction(person, faction.Name);
         faction.AddMember(person);
     }
 
