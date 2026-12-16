@@ -1,9 +1,7 @@
 #if !EC_SERVER
 using System;
 using System.Diagnostics;
-using System.IO;
 using System.Net;
-using System.Text;
 using System.Threading;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -14,7 +12,7 @@ public class AiCall
 {
     public string Model = "";
     internal int World;
-    internal HttpWebRequest Request;
+    internal ScribeWire Wire;
     // Posted：已经发出去了，断在半路也当花了钱算
     internal volatile bool Cancelled, Done, Posted;
     internal string Failed, Text = "";
@@ -64,15 +62,15 @@ public class AiCall
             {
                 Post(address, key, AiRulerRules.Body(Model, system, user, limit), idle);
             }
-            catch (WebException refused) when (!Cancelled && refused.Response is HttpWebResponse { StatusCode: HttpStatusCode.BadRequest })
+            catch (Exception refused) when (!Cancelled && ScribeWire.StatusOf(refused) == 400)
             {
-                refused.Response.Close();
+                (refused as WebException)?.Response?.Close();
                 Post(address, key, AiRulerRules.Body(Model, system, user, limit, "max_completion_tokens"), idle);
             }
         }
         catch (Exception exception)
         {
-            (Failed, Status) = HistoryScribe.Explain(exception, Status);
+            (Failed, Status) = ScribeWire.Explain(exception, Status);
             if (Kind == AiBudgetKind.Prepaid && !Cancelled) Failed = ScribeRelay.Reason(Failed, key, ScribeArchive.Rules.relay);
         }
         finally
@@ -84,20 +82,16 @@ public class AiCall
     private void Post(Uri address, string key, string body, int idle)
     {
         // 不是边写边收，等整段回话，所以等回应的时限也放长
-        HttpWebRequest request = HistoryScribe.Prepare(address, key, idle, idle);
-        Request = request;
+        Wire = new ScribeWire { Address = address, Key = key, Body = body, Connect = idle, Idle = idle, Posted = () => Posted = true };
         if (Cancelled) return;
-        HistoryScribe.Send(request, body);
-        Posted = true;
-        using var response = (HttpWebResponse)request.GetResponse();
-        Status = (int)response.StatusCode;
+        string reply = Wire.Run();
+        Status = Wire.Status;
         if (Status >= 300)
         {
             Failed = "model";
             return;
         }
-        using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
-        (Text, Sent, Received) = AiRulerRules.Read(reader.ReadToEnd());
+        (Text, Sent, Received) = AiRulerRules.Read(reply);
         if (Text.Trim().Length == 0) Failed = "empty";
     }
 
@@ -110,7 +104,7 @@ public class AiCall
         {
             try
             {
-                Request?.Abort();
+                Wire?.Abort();
             }
             catch (Exception)
             {

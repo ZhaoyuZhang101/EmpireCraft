@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text;
 using System.Threading;
 using NeoModLoader.services;
 using Newtonsoft.Json;
@@ -160,7 +159,7 @@ public static class ScribeRelay
             }
             catch (Exception exception)
             {
-                (work.Failed, work.Status) = HistoryScribe.Explain(exception);
+                (work.Failed, work.Status) = ScribeWire.Explain(exception);
                 if (work.Order.Length > 0 && work.Balance == null && work.Status is 400 or 404) work.Failed = "order";
             }
             finally
@@ -178,21 +177,13 @@ public static class ScribeRelay
 
     private static string Claim(RelayRules rules, string order, string key)
     {
-        HttpWebRequest request = HistoryScribe.Prepare(Address(rules.redeem), "", Timeout, Timeout);
-        HistoryScribe.Send(request, new JObject { ["order"] = order, ["key"] = key }.ToString(Formatting.None));
-        string made = RelayRules.Key(Receive(request));
+        string body = new JObject { ["order"] = order, ["key"] = key }.ToString(Formatting.None);
+        string made = RelayRules.Key(new ScribeWire { Address = Address(rules.redeem), Body = body, Connect = Timeout, Idle = Timeout }.Run());
         return made.Length > 0 ? made : throw new InvalidDataException("no key");
     }
 
     private static RelayBalance Ask(RelayRules rules, string key) =>
-        rules.Read(Receive(HistoryScribe.Prepare(Address(rules.usage), key, Timeout, Timeout)));
-
-    private static string Receive(HttpWebRequest request)
-    {
-        using var response = (HttpWebResponse)request.GetResponse();
-        using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
-        return reader.ReadToEnd();
-    }
+        rules.Read(new ScribeWire { Address = Address(rules.usage), Key = key, Connect = Timeout, Idle = Timeout }.Run());
 
     // 额度用尽时中转多半报"密钥不对"：再查一次余额，分清是用尽了还是真不对。在后台线程里叫
     internal static string Reason(string why, string key, RelayRules rules)

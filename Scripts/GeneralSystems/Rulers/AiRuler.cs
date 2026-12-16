@@ -1,10 +1,7 @@
 #if !EC_SERVER
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Net;
-using System.Text;
 using System.Threading;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -278,9 +275,7 @@ public static class AiRuler
             string found = "";
             try
             {
-                using var response = (HttpWebResponse)HistoryScribe.Prepare(address, key, 20, 20).GetResponse();
-                using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
-                if (JObject.Parse(reader.ReadToEnd())["balance_infos"] is JArray { Count: > 0 } infos)
+                if (JObject.Parse(new ScribeWire { Address = address, Key = key }.Run())["balance_infos"] is JArray { Count: > 0 } infos)
                     found = ((string)infos[0]["currency"] == "USD" ? "$ " : "¥ ") + AiRulerRules.Tidy((string)infos[0]["total_balance"], 16);
             }
             catch (Exception)

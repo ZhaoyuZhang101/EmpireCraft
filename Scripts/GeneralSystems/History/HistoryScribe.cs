@@ -4,10 +4,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Text;
 using System.Threading;
-using EmpireCraft.Scripts.Diagnostics;
 using NeoModLoader.services;
 using Newtonsoft.Json;
 
@@ -163,7 +161,7 @@ public sealed class ScribeJob
     public bool Test;
     internal int World;
     internal readonly StringBuilder Written = new();
-    internal HttpWebRequest Request;
+    internal ScribeWire Wire;
     internal volatile bool Cancelled, Done;
     internal string Failed;
     internal int Status;
@@ -314,7 +312,7 @@ public static class HistoryScribe
         {
             try
             {
-                job.Request?.Abort();
+                job.Wire?.Abort();
             }
             catch (Exception)
             {
@@ -324,77 +322,37 @@ public static class HistoryScribe
     }
 
     // ───────── 后台 ─────────
-    // 修史、AI 执政、查余额共用的发送规矩：不跟着跳转走(密钥只交给填的那个地址)、有时限
-    internal static HttpWebRequest Prepare(Uri address, string key, int connectSeconds, int idleSeconds, string accept = "application/json")
-    {
-        EmpireCraftUpdateService.EnableTls12();
-#pragma warning disable SYSLIB0014
-        var request = (HttpWebRequest)WebRequest.Create(address);
-#pragma warning restore SYSLIB0014
-        request.Accept = accept;
-        request.UserAgent = "EmpireCraft-Scribe/1.0";
-        request.Timeout = connectSeconds * 1000;
-        request.ReadWriteTimeout = idleSeconds * 1000;
-        request.AllowAutoRedirect = false;
-        request.KeepAlive = false;
-        if (key.Length > 0) request.Headers["Authorization"] = "Bearer " + key;
-        return request;
-    }
-
-    internal static void Send(HttpWebRequest request, string body)
-    {
-        request.Method = "POST";
-        request.ContentType = "application/json; charset=utf-8";
-        byte[] bytes = Encoding.UTF8.GetBytes(body);
-        request.ContentLength = bytes.Length;
-        using Stream output = request.GetRequestStream();
-        output.Write(bytes, 0, bytes.Length);
-    }
-
-    // 没办成的缘由(见 ScribeRules.Failure)与状态码
-    internal static (string why, int status) Explain(Exception exception, int status = 0)
-    {
-        if (exception is not WebException web) return ("network", status);
-        if (web.Response is not HttpWebResponse answer) return (web.Status == WebExceptionStatus.Timeout ? "timeout" : "network", status);
-        status = (int)answer.StatusCode;
-        answer.Close();
-        return (ScribeRules.Failure(status), status);
-    }
-
     private static void Run(ScribeJob job, Uri address, string key, string body, ScribeRules rules)
     {
         try
         {
-            HttpWebRequest request = Prepare(address, key, rules.connect_seconds, rules.idle_seconds, "text/event-stream, application/json");
-            job.Request = request;
-            Send(request, body);
+            job.Wire = new ScribeWire
+            {
+                Address = address, Key = key, Body = body, Connect = rules.connect_seconds, Idle = rules.idle_seconds, Accept = "text/event-stream, application/json", Line = line =>
+                {
+                    if (line.Trim() == "data: [DONE]") return true;
+                    string piece = ScribeRules.Delta(line);
+                    if (piece.Length == 0) return false;
+                    lock (job.Written)
+                    {
+                        job.Written.Append(piece);
+                        return job.Written.Length > rules.max_reply_chars;
+                    }
+                }
+            };
             if (job.Cancelled) return;
-            using var response = (HttpWebResponse)request.GetResponse();
-            job.Status = (int)response.StatusCode;
+            job.Wire.Run();
+            job.Status = job.Wire.Status;
             if (job.Status >= 300)
             {
                 job.Failed = "model";
                 return;
             }
-            using Stream input = response.GetResponseStream();
-            using var reader = new StreamReader(input, Encoding.UTF8);
-            string line;
-            while (!job.Cancelled && (line = reader.ReadLine()) != null)
-            {
-                if (line.Trim() == "data: [DONE]") break;
-                string piece = ScribeRules.Delta(line);
-                if (piece.Length == 0) continue;
-                lock (job.Written)
-                {
-                    job.Written.Append(piece);
-                    if (job.Written.Length > rules.max_reply_chars) break;
-                }
-            }
             if (!job.Test && ScribeRules.Clean(job.Text).Length == 0) job.Failed = "empty";
         }
         catch (Exception exception)
         {
-            (job.Failed, job.Status) = Explain(exception, job.Status);
+            (job.Failed, job.Status) = ScribeWire.Explain(exception, job.Status);
             if (job.Relay && !job.Cancelled) job.Failed = ScribeRelay.Reason(job.Failed, key, rules.relay);
         }
         finally
@@ -406,6 +364,7 @@ public static class HistoryScribe
     // ───────── 主线程收稿(见 ModClass.Update) ─────────
     public static void Tick()
     {
+        ScribePhone.Tick();
         ScribeRelay.Tick();
         ScribeJob job = Job;
         if (job == null) return;
