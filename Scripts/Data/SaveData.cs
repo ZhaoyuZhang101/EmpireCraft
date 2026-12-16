@@ -88,6 +88,8 @@ public class SaveData
     public List<EmpireCraft.Scripts.Terminal.LifeRecord> terminal_lives = new List<EmpireCraft.Scripts.Terminal.LifeRecord>();
     // 手机外交的来使与情面(见 TerminalHost.Envoys)；旧档没有就是空账
     public EmpireCraft.Scripts.Terminal.EnvoyLedger terminal_envoys;
+    // 手机制度与科技：排队的制度、观摩与求学的人(见 ReformBook)
+    public EmpireCraft.Scripts.Terminal.ReformLedger terminal_reform;
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 史官写成的史书、列传(见 ScribeArchive)；旧存档没有这一项，读出来是空表
     public List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft> scribe_drafts = new List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft>();

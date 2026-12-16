@@ -37,6 +37,8 @@ public sealed class CultureInstitutionState
     public Dictionary<string, float> exposure = new();
     public Dictionary<string, int> contact_years = new();
     public Dictionary<string, double> last_exposure_timestamp = new();
+    // 严守祖制、不再接触的外来制度(见 TerminalHost.Reform)
+    public List<string> shunned_node_ids = new();
     // 通过 unlock_succession_law 节点效果解锁的继承法；三种默认法(嫡长子/幼子/兄终弟及)
     // 不需要出现在这里，判定统一走 SuccessionLawSystem.IsSuccessionLawUnlocked。
     public List<SuccessionLawType> unlocked_succession_laws = new();
@@ -122,6 +124,12 @@ public sealed class InstitutionReformState
     public long resistance_war_id = -1L;
     // 回退：推完撤下 node_id 这项制度，而不是施行它(用户 2026-11-11 "派系可以有自己倾向的文化制度节点""或者回退，但是回退阻力应当巨大"，见 InstitutionSystem.FactionAgenda)
     public bool revert;
+    // 手机上应对反对者的办法(见 TerminalHost.Reform)：许下的让步压住多少反对、到几时为止；缓办到几时(推行、激进都停着)
+    public float concession;
+    public double concession_until = -1d;
+    public double paused_until = -1d;
+
+    public float ConcededAt(double now) => now < concession_until ? concession : 0f;
 }
 
 public static class InstitutionStateNormalizer
@@ -167,6 +175,7 @@ public static class InstitutionStateNormalizer
         state.exposure ??= new Dictionary<string, float>();
         state.contact_years ??= new Dictionary<string, int>();
         state.last_exposure_timestamp ??= new Dictionary<string, double>();
+        state.shunned_node_ids ??= new List<string>();
         state.unlocked_succession_laws ??= new List<SuccessionLawType>();
         state.ideology_exposure ??= new Dictionary<string, float>();
         state.seeded_ideologies ??= new List<string>();

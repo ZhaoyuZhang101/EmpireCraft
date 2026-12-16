@@ -41,7 +41,7 @@ public static partial class TerminalHost
             .Where(found => found.Alive && found.Adult && found.Identity != null && !found.IsKing).Take(12).OrderByDescending(Tongue).FirstOrDefault();
         return new JObject
         {
-            ["name"] = person.Exists ? person.Name : "", ["title"] = LM.Get(titleKey), ["kin"] = person.Identity?.id.ToString() ?? titleKey + realm.id,
+            ["name"] = person.Exists ? person.Name : "", ["title"] = EnvoyWords(titleKey, ModernCourt(realm)), ["kin"] = person.Identity?.id.ToString() ?? titleKey + realm.id,
             ["look"] = person.Exists ? Look(person, realm) : LookText(true, 44, "minister", realm)
         };
     }

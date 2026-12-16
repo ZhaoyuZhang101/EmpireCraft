@@ -1650,7 +1650,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=39;
+var NEED=40;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -5748,6 +5748,12 @@ function renderDecrees(){
     if(state.envoys)dt.appendChild(el("i","badge",String(state.envoys)));
     dt.onclick=function(){DIPLO.open(null,state.envoys);renderDecrees()};strip.appendChild(dt);
   }
+  // 制度、科技两块归 reform.js(见 TerminalHost.Reform)
+  if(window.REFORM)REFORM.tiles().forEach(function(q){
+    var rt=el("button","tile");rt.appendChild(sic(q.icon,28));rt.appendChild(el("span",null,q.name));
+    if(q.count)rt.appendChild(el("i","badge",String(q.count)));
+    rt.onclick=function(){DIPLO.open(q.open);renderDecrees()};strip.appendChild(rt);
+  });
   if(strip.children.length)box.appendChild(strip);
   box.appendChild(el("div","sub mc-maphint",t("dp_on_map")));
   if(gov&&openGroup==="policy"){var pbox=el("div");box.appendChild(pbox);xPanel(pbox,gov,"govern")}
@@ -8379,14 +8385,14 @@ function realmDiplo(g,r,mr){
       return{label:t("spy_tier",i+1,cost),why:sg.purse<cost?t("spy_poor"):"",payload:{id:"spy.hire",target:tg.id,choice:String(i+1)}}})});
   });
   // 这一国的外交页(见 diplomacy.js)
-  if(window.DIPLO){var db=el("button","pick primary");db.style.justifyContent="center";db.appendChild(el("span",null,t("dq_title")+" ›"));db.onclick=function(){openDiplo("realm:"+r.id)};body.appendChild(db)}
+  if(window.DIPLO){var db=el("button","pick primary");db.style.justifyContent="center";db.appendChild(el("span",null,t("dq_title")+" ›"));db.onclick=function(){toDiplo("realm:"+r.id)};body.appendChild(db)}
   Object.keys(r.cannot||{}).forEach(function(k){
     var label=g.names[k]||k;cell("d_"+k,label,true,function(){toast(label+"："+r.cannot[k],true)});
   });
   if(grid.children.length){var h=el("div","mc-dip-h",t("g_diplomacy"));body.appendChild(h);body.appendChild(grid)}
 }
 // 外交页：从地图、国卡进来的也落在施政页里
-function openDiplo(what){if(!window.DIPLO)return;DIPLO.open(what,state&&state.envoys);if(page!=="decrees")goPage("decrees");renderDecrees()}
+function toDiplo(what){if(!window.DIPLO)return;DIPLO.open(what,state&&state.envoys);if(page!=="decrees")goPage("decrees");renderDecrees()}
 // 往一国遣细作(外交页的「谋划」)：挑身价；已有细作、没有名额的说一声
 function spyOn(id){
   var sg=((state.decrees||{}).groups||[]).filter(function(o){return o.id==="spy"})[0],tg=sg&&spyTarget(sg,id);
@@ -9437,12 +9443,14 @@ $("a2hs").hidden=!!(navigator.standalone||(window.matchMedia&&(window.matchMedia
 $("sheet-close").onclick=closeSheet;$("sheet-back").onclick=closeSheet;
 // 身份玩法的几页另成一个文件(persona.js)：把要用的几样露给它，它载入了再接着走
 window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSkin:yaqiSkin,show:show,toast:toast,api:api,poll:poll,prSend:prSend,prMapShow:prMapShow,
-  spy:spyOn,openDiplo:openDiplo,
+  spy:spyOn,openDiplo:toDiplo,
   render:function(){if(state)render()},state:function(){return state},lang:function(){return lang}};
 $("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
 (function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render();
   // 外交各屏借 persona.js 的部件，等它好了再载
-  var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render()};document.body.appendChild(d)};document.body.appendChild(s)})();
+  var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render();
+  // 制度与科技挂在外交那一套上，最后载
+  var r=document.createElement("script");r.src=BASE+"/reform.js?v="+NEED;r.onload=function(){applyLang();if(state)render()};document.body.appendChild(r)};document.body.appendChild(d)};document.body.appendChild(s)})();
 applyLang();
 hashAdminGo();
 poll();

@@ -65,6 +65,11 @@ var TREATY=["whiteflag","shield","market","anchor","rocket"];
 var DEED={raise:"embassy",recall:"envoy",sever:"broken_chain",recognise:"seal",withdraw:"veto",challenge:"fire",sanction:"lock",lift:"keys",aid0:"cash_coins",aid1:"rifle_shells",aid2:"ingots",stop0:"veto",stop1:"veto",summit:"globe",hold:"swords",yield:"whiteflag",mediate:"hands",hotline:"phone"};
 var OPS=["keys","people","flag","phone","fire","rocket"];
 
+// 挂进来的别组页面：页名头一截(如 rf:node:x 的 rf) → {home,title,tabs,page,after,every}
+var EXT={};
+function ext(){var m=what.split(":");return m.length>1&&EXT[m[0]]||null}
+function home(){var x=ext();return x?x.home(what):"hub"}
+
 // on：外交开着；what：眼下哪一屏；back：来路；data：各屏上回取到的；pick：各屏上的挑选
 var on=false,what="hub",back=[],data={},at={},asking=null,armed=null,pick={},sig="",noteId=null,root=null;
 
@@ -101,7 +106,7 @@ function load(w,tries){
   },function(){asking=null});
 }
 function go(w,keep){if(w===what&&keep)return;if(keep)back.push(what);else back=[];what=w;armed=null;sig="";load(w);draw();var p=root&&root.parentNode&&root.parentNode.parentNode;if(p)p.scrollTop=0}
-function goBack(){if(back.length){what=back.pop();armed=null;sig="";load(what);draw()}else if(what!=="hub")go("hub");else{on=false;EC.render()}}
+function goBack(){if(back.length){what=back.pop();armed=null;sig="";load(what);draw()}else if(what!==home())go(home());else{on=false;EC.render()}}
 function send(id,target,choice,label){
   armed=null;var body={id:id};if(target!=null)body.target=String(target);if(choice!=null)body.choice=choice;
   EC.api("POST","/api/decree",body).then(function(r){
@@ -356,6 +361,7 @@ function pageIntel(box,d){
 // ───── 一屏 ─────
 var PAGES={hub:pageHub,"case":pageCase,pacts:pagePacts,realm:pageRealm,table:pageTable,treaty:pageTreaty,crisis:pageCrisis,league:pageLeague,past:pagePast,motion:pageMotion,intel:pageIntel};
 var modern=false,counts={};
+var TABS="case hub pacts treaty crisis league intel".split(" ");
 function title(d,kind){
   if(kind==="realm"&&d)return[d.name,t("dq_cities",d.cities),d];
   if(kind==="table"&&d)return[t("dq_bargain",d.name),d.title,d];
@@ -368,33 +374,40 @@ function title(d,kind){
 }
 function draw(){
   if(!root)return;
-  var d=what==="past"?data.league:get(),kind=what.split(":")[0],lang=EC.lang();
-  if(d&&d.ready){modern=d.modern;counts={"case":d.cases,crisis:d.crises}}
+  var d=what==="past"?data.league:get(),kind=what.split(":")[0],lang=EC.lang(),x=ext();
+  if(d&&d.ready&&!x){modern=d.modern;counts={"case":d.cases,crisis:d.crises}}
   var now=JSON.stringify([what,d&&Object.assign({},d,{note:0}),armed,pick[what],d&&d.id&&pick[d.id],d&&d.id&&pick["op"+d.id],lang]);
   if(now===sig&&root.firstChild)return;sig=now;
-  var box=el("div","dq"),tt=title(d,kind),h=el("div","ps-hd"),b=button("dq-b",goBack);b.textContent="‹";h.appendChild(b);
-  if(tt[2]&&tt[2].flag)h.appendChild(flag(tt[2]));else h.appendChild(sic("envoy",24));h.appendChild(el("span",null,tt[0]));h.appendChild(el("span","sub",tt[1]));box.appendChild(h);
-  if(!{realm:1,table:1,motion:1,past:1}[kind]){
-    var seg=el("div","ps-seg dq-seg");(modern?["hub","treaty","crisis","league","intel"]:["case","hub","pacts"]).concat(modern&&(counts["case"]||kind==="case")?["case"]:[]).forEach(function(k){
-      var s=button("act"+(k===kind?" on":""),function(){go(k)});s.textContent=t("dq_"+k);if(counts[k])s.appendChild(el("i",null,String(counts[k])));seg.appendChild(s)});box.appendChild(seg);
+  var box=el("div","dq"),tt=x?x.title(what,d):title(d,kind),h=el("div","ps-hd"),b=button("dq-b",goBack);b.textContent="‹";h.appendChild(b);
+  if(tt[2]&&tt[2].flag)h.appendChild(flag(tt[2]));else h.appendChild(sic(tt[3]||"envoy",24));h.appendChild(el("span",null,tt[0]));h.appendChild(el("span","sub",tt[1]));box.appendChild(h);
+  // 一组页签：[页名, 叫法, 角标]
+  var tabs=x?x.tabs(what,d):TABS.indexOf(kind)<0?null:(modern?["hub","treaty","crisis","league","intel"]:["case","hub","pacts"]).concat(modern&&(counts["case"]||kind==="case")?["case"]:[]).map(function(k){return[k,t("dq_"+k),counts[k],k===kind]});
+  if(tabs){
+    var seg=el("div","ps-seg dq-seg");tabs.forEach(function(q){
+      var s=button("act"+(q[3]?" on":""),function(){go(q[0])});s.textContent=q[1];if(q[2])s.appendChild(el("i",null,String(q[2])));seg.appendChild(s)});box.appendChild(seg);
   }
   if(!d)box.appendChild(sub(t("dq_loading"),"c"));
   else if(d.gone)box.appendChild(sub(t("dq_gone"),"c"));
+  else if(x)x.page(box,d,what);
   else PAGES[kind](box,d);
   // 原地换：留着滚到哪儿，横条也留着
-  var p=root.closest("#p-decrees"),y=p?p.scrollTop:0;root.textContent="";root.appendChild(box);if(p)p.scrollTop=y;
+  var p=root.closest("#p-decrees"),y=p?p.scrollTop:0;root.textContent="";root.appendChild(box);if(p)p.scrollTop=y;if(x&&x.after)x.after(box,what);
 }
 window.DIPLO={
   // 施政页每秒重画时先问这里：外交开着就由这里画
   on:function(box){
     if(!on)return false;
     if(root!==box.firstChild||!root){box.textContent="";root=el("div");box.appendChild(root);sig=""}
-    var w=what==="past"?"league":what;if(Date.now()-(at[w]||0)>3000)load(w);
+    var w=what==="past"?"league":what;var x=ext();if(Date.now()-(at[w]||0)>(x&&x.every?x.every(what):3000))load(w);
     draw();return true;
   },
   // 从别处进来(地图上的国卡、奏报)；不给哪一屏就是有来使先看来使、没有看列国
   open:function(w,count){on=true;back=[];what=w||(count?"case":"hub");armed=null;sig="";load(what)},
   close:function(){on=false},
+  extend:function(prefix,pages){EXT[prefix]=pages},
+  // 借给别组页面的部件与动作
+  kit:{css2:css2,sub:sub,signed:signed,tone:tone,flag:flag,head:head,row:row,parts:parts,foot:foot,stage:stage,speak:speak,go:go,send:send,twice:twice,draw:draw,
+    armed:function(k){return armed===k},pick:function(){return pick[what]||(pick[what]={})}},
   reset:function(){on=false;data={};at={};pick={};noteId=null;what="hub";back=[]}
 };
 })();

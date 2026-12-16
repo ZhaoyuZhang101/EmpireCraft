@@ -386,6 +386,7 @@ public static partial class InstitutionSystem
     {
         if (node == null || IsSameLine(node.line, targetLine) || node.absorb?.enabled != true ||
             IdeologyInstitutionPaths.TryGetIdeology(node.branch, out _)) return false;
+        if (target?.shunned_node_ids?.Contains(node.id) == true) return false;
         if (!InstitutionDefinitionRegistry.FitsCulture(node, targetCulture)) return false;
         if (TechnologySystem.ModernInstitutionBlocked(node) || OutdatedTier(node) <= TechnologySystem.GetEraTier(targetCulture)) return false;
         if (HasEquivalentEnacted(target, node)) return false;
@@ -1085,6 +1086,19 @@ public static partial class InstitutionSystem
         return true;
     }
 
+    // 一年推得动多少、最短几年(手机制度页估年数也用，见 TerminalHost.Reform)
+    public static float AnnualReformProgress(InstitutionRealm realm, InstitutionNodeConfig node, InstitutionPoliticalBalance balance, out int minimumYears)
+    {
+        string culture = realm.Culture;
+        // 时代落差越大，改革越快(最短年限每档减一年，最少一年)
+        minimumYears = Math.Max(1, GetReformEnvironment(realm, node).EffectiveMinimumYears - EraLag(culture, node));
+        // 技术爆炸推动相应的制度变革：掌握的相关技术越多，改革推进越快
+        float advance = InstitutionRules.CalculateDurationScaledAnnualProgress(node.reform.base_progress_per_year, balance.Support, balance.Opposition,
+            minimumYears) * (1f + TechnologySystem.GetInstitutionPush(culture, node));
+        // 澳洲人的改革不论支持反对，最多 MaxReformYears 年推完
+        return culture == TransmigrantSystem.Culture ? Math.Max(advance, 100f / TransmigrantSystem.MaxReformYears) : advance;
+    }
+
     // shares：已算好的本政权阶层构成(王国年度扫描里一并算过，免得再扫一遍人口)；
     // years：这次结算抵几年(帝国按年更新为 1；王国分帧扫描，一轮可能不止一年，按实际年数补，见 UpdateKingdom)
     private static void AdvanceReform(InstitutionRealm realm, Dictionary<SocialClass, float> shares = null,
@@ -1132,17 +1146,10 @@ public static partial class InstitutionSystem
         InstitutionPoliticalBalance balance = CalculatePoliticalBalance(realm, node, shares);
         reform.support = balance.Support;
         reform.opposition = balance.Opposition;
+        // 缓办的这些日子推行、激进都停着(见 TerminalHost.Reform)
+        if (World.world.getCurWorldTime() < reform.paused_until) return;
         bool replacesVestedInterest = node.replaces.Any(id => IsEnacted(culture, id));
-        InstitutionReformEnvironment environment = GetReformEnvironment(realm, node);
-        // 技术爆炸推动相应的制度变革：掌握的相关技术越多，改革推进越快
-        float techPush = TechnologySystem.GetInstitutionPush(culture, node);
-        // 时代落差越大，改革越快(最短年限每档减一年，最少一年)
-        int minimumYears = Math.Max(1, environment.EffectiveMinimumYears - EraLag(culture, node));
-        float advance = InstitutionRules.CalculateDurationScaledAnnualProgress(
-            node.reform.base_progress_per_year, balance.Support, balance.Opposition,
-            minimumYears) * (1f + techPush) * years;
-        // 澳洲人的改革不论支持反对，最多 MaxReformYears 年推完
-        if (culture == TransmigrantSystem.Culture) advance = Math.Max(advance, 100f / TransmigrantSystem.MaxReformYears * years);
+        float advance = AnnualReformProgress(realm, node, balance, out int minimumYears) * years;
         reform.progress = Math.Min(100f, reform.progress + advance);
         reform.radicalism = InstitutionRules.Clamp100(reform.radicalism +
             InstitutionRules.CalculateAnnualRadicalism(balance.Support, balance.Opposition,
@@ -2435,6 +2442,9 @@ public static partial class InstitutionSystem
         (float gentrySupport, float gentryOpposition) = GentrySystem.ReformLean(realm, node);
         result.Support += gentrySupport;
         result.Opposition += gentryOpposition;
+        // 正在推的这一项：对反对者许下的让步(见 TerminalHost.Reform)
+        if (realm.State?.active_reform is { } active && active.node_id == node.id && World.world != null)
+            result.Opposition -= active.ConcededAt(World.world.getCurWorldTime());
         result.Support = InstitutionRules.Clamp100(result.Support);
         result.Opposition = InstitutionRules.Clamp100(result.Opposition);
         return result;
@@ -2888,6 +2898,30 @@ public static partial class InstitutionSystem
         }
 
         return contacts;
+    }
+
+    // 延请客卿、遣使观摩添的接触度(见 TerminalHost.Reform)：同年度接触一个口径，够不够格、到没到顶照旧。添不进去返回 false
+    public static bool AddExposure(string culture, string nodeId, float amount)
+    {
+        CultureInstitutionState state = GetOrCreateCultureState(culture);
+        InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(nodeId);
+        if (state == null || amount <= 0f || !IsForeignCandidate(node, GetCultureLine(culture), state, culture)) return false;
+        state.exposure[nodeId] = Math.Min(100f, (state.exposure.TryGetValue(nodeId, out float value) ? value : 0f) + amount);
+        state.last_exposure_timestamp[nodeId] = World.world.getCurWorldTime();
+        return true;
+    }
+
+    // 严守祖制：这一项不再接触(已有的接触度作废)；open 为真是重新开门
+    public static void Shun(string culture, string nodeId, bool open)
+    {
+        CultureInstitutionState state = GetOrCreateCultureState(culture);
+        if (state == null || InstitutionDefinitionRegistry.Get(nodeId) == null) return;
+        state.shunned_node_ids.Remove(nodeId);
+        if (open) return;
+        state.shunned_node_ids.Add(nodeId);
+        state.exposure.Remove(nodeId);
+        state.contact_years.Remove(nodeId);
+        state.last_exposure_timestamp.Remove(nodeId);
     }
 
     private static void TryAbsorb(string culture, CultureInstitutionState state, int level,

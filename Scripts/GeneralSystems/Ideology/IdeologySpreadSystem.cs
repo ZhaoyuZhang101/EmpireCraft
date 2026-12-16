@@ -163,6 +163,12 @@ public static class IdeologySpreadSystem
         return strength < 0f ? 1f : strength;
     }
 
+    // 求学的人带回来的想法(见 TerminalHost.ReformTech)：照外来理念的接触算
+    public static void Carry(string culture, PartyIdeology ideology, float amount)
+    {
+        if (CultureService.IsValidCulture(culture) && amount > 0f) ApplyExposure(culture, ideology, amount);
+    }
+
     private static void ApplyExposure(string culture, PartyIdeology ideology, float gain)
     {
         // 基本理念随开放党禁而来，不单独播种。

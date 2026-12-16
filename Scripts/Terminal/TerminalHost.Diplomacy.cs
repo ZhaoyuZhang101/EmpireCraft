@@ -41,7 +41,7 @@ public static partial class TerminalHost
     private static TerminalServer.Reply DiploReply(Seat seat, string body)
     {
         string what = Field(body, "id") ?? "hub";
-        if (what.Length > 64) return TerminalServer.Reply.Error(400, "bad_request");
+        if (what.Length > 120) return TerminalServer.Reply.Error(400, "bad_request");
         string key = seat.Token + "|" + what;
         if (DiploReady.TryRemove(key, out string built)) return TerminalServer.Reply.Json(built);
         if (DiploWant.Count < 64) DiploWant[key] = what;
@@ -98,11 +98,15 @@ public static partial class TerminalHost
         return name.Any(letter => letter >= 0x2E80) ? name.Replace(" ", "") : name;
     }
 
-    private static bool ModernCourt(Kingdom kingdom) => kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern;
+    // 近代的说法与布景：政体是近代国家的，或朝廷已按近代国家行事的(君主立宪之国政体不叫近代)
+    private static bool ModernCourt(Kingdom kingdom) =>
+        kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern || kingdom != null && ModernOf(kingdom) != null;
 
     private static JObject DiploPage(Seat seat, string what)
     {
         string[] parts = what.Split(':');
+        // 制度与科技的几页(见 TerminalHost.Reform、TerminalHost.ReformTech)
+        if (parts[0] == "rf") return parts.Length < 2 ? null : ReformPage(seat, parts.Skip(1).ToArray());
         Kingdom other = parts.Length > 1 && long.TryParse(parts[1], out long id) ? World.world.kingdoms.get(id) : null;
         if (other != null && (!Standing(other) || other == seat.Realm || !seat.Known.Contains(other.id))) other = null;
         switch (parts[0])
