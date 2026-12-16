@@ -530,7 +530,16 @@ public static partial class SmoothBorders
         CanvasDirty.Add(zone.id);
     }
 
+    // 悬停的省；兼镇的主镇连同属镇一起(见 HoveredProvince)
     private static void MarkKingdom(Kingdom kingdom)
+    {
+        List<Kingdom> area = CommandAreaSystem.MapMembers(kingdom);
+        if (area == null) MarkOne(kingdom);
+        else
+            foreach (Kingdom member in area) MarkOne(member);
+    }
+
+    private static void MarkOne(Kingdom kingdom)
     {
         if (kingdom?.cities == null) return;
         foreach (City city in kingdom.cities)
@@ -590,6 +599,7 @@ public static partial class SmoothBorders
             {
                 key = key * 31 + (int)(ZhouEraSystem.SphereOf(kingdom)?.id ?? -1L);
             }
+        if (owner is Kingdom lord) key = unchecked(key * 31 + (int)(HegemonCourt.SphereOf(lord)?.id ?? -1L));
         return key;
     }
 

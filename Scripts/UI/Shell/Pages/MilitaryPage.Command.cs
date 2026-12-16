@@ -24,12 +24,14 @@ public sealed partial class MilitaryPage
     private CommandMode _command;
     // 正看着的那一区(认所在本镇)；加授时选中的人的本镇、点进来的镇
     private long _commandSeat = -1L, _grantSeat = -1L;
+    // 右边正看着哪一镇(-1 = 主镇)
+    private long _commandLook = -1L;
     private readonly List<long> _grantPick = new();
 
     private void ResetCommand()
     {
         _command = CommandMode.View;
-        _commandSeat = _grantSeat = -1L;
+        _commandSeat = _grantSeat = _commandLook = -1L;
         _grantPick.Clear();
     }
 
@@ -73,6 +75,7 @@ public sealed partial class MilitaryPage
             page.Pager(left - 11f, top + 7f, areas.IndexOf(area), areas.Count, turn =>
             {
                 _commandSeat = areas[turn].seat_kingdom_id;
+                _commandLook = -1L;
                 _command = CommandMode.View;
                 _redraw();
             });
@@ -85,6 +88,7 @@ public sealed partial class MilitaryPage
         {
             if (_command == CommandMode.Join && open.Contains(kingdom)) CommandAreaSystem.Join(empire, area, kingdom);
             else if (_command == CommandMode.Leave && CommandAreaSystem.CanLeave(area, kingdom)) CommandAreaSystem.Leave(empire, area, kingdom);
+            else if (_command == CommandMode.View && members.Contains(kingdom)) _commandLook = kingdom.id;
             else return;
             _command = CommandMode.View;
             _redraw();
@@ -92,6 +96,8 @@ public sealed partial class MilitaryPage
 
         float x = left + 8f, width = page.W - x;
         if (area == null || seat == null) page.Card(x, top, width, upper, LM.Get("command_tab"), "military").Empty("military", LM.Get("command_none"));
+        else if (members.FirstOrDefault(kingdom => kingdom.id == _commandLook && kingdom != seat) is Kingdom deputy)
+            DrawDeputy(page, x, top, width, upper, empire, area, deputy);
         else DrawCommander(page, x, top, width, upper, empire, area, seat, members);
 
         float y = top + upper + 8f, low = page.H - y;
@@ -170,10 +176,49 @@ public sealed partial class MilitaryPage
         }, false, true, LM.Get("command_relieve"), TextOf("command_relieve_tip", Percent(CommandAreaSystem.ResistChance(empire, area))), 15f);
     }
 
+    // 所统的别镇：那一镇的国君、兵力、军饷、肯不肯跟着反
+    private void DrawDeputy(Pane page, float x, float y, float width, float height, Empire empire, CommandAreaData area, Kingdom kingdom)
+    {
+        PersonView ruler = kingdom.RulerPerson();
+        string name = ruler.Exists ? ruler.Name : LM.Get("label_none");
+        Pane card = page.Card(x, y, width, height, name, "military", kingdom.GetKingdomName(), true);
+        card.Avatar(ruler, 0f, 0f, 84f, ShellPeople.Faction(ruler, empire), ruler.Exists ? () => ShellPeople.Open(ruler) : null, kingdom);
+        float left = 98f, room = card.W - left;
+        card.Text(name, left, 4f, room, 26f, ShellColors.Text, 18f);
+        card.Text(kingdom.GetKingdomName(), left, 32f, room, 20f, ShellColors.Gold, 14f);
+        card.Text(TextOf("command_deputy_of", CommandAreaSystem.HolderOf(area) is { Exists: true } holder ? holder.Name : LM.Get("label_none")),
+            left, 54f, room, 20f, ShellColors.Muted, 14f);
+
+        float at = 96f, follow = CommandRules.Config.Follow(area.defiance);
+        card.Line(0f, at, card.W, "sun", LM.Get("command_warfare"), (ruler.Exists ? ruler.Stat("warfare") : 0).ToString(), ShellColors.Green);
+        card.Line(0f, at += 32f, card.W, "crown", LM.Get("command_renown"), (ruler.Exists ? ruler.Renown : 0).ToString());
+        card.Line(0f, at += 32f, card.W, "helmet", LM.Get("corps_col_strength"),
+            CorpsSystem.ShortStrength(CommandAreaSystem.Troops(new[] { kingdom })) + " · " +
+            TextOf("corps_chip_count", CorpsSystem.Of(kingdom).Count(corps => !corps.militia && corps.strength >= 1f)));
+        float shortfall = Mathf.Clamp01(kingdom.GetOrCreate().corps_pay_shortfall);
+        card.Line(0f, at += 32f, card.W, "cash_coins", LM.Get("command_pay"), shortfall < 0.01f ? LM.Get("command_pay_full") : TextOf("command_pay_short", Percent(shortfall)),
+            shortfall < 0.01f ? ShellColors.Green : ShellColors.Red);
+        card.Meter(0f, at + 34f, card.W, "broken_chain", LM.Get("command_follow"), follow, ShellColors.Against, Percent(follow), 62f, 44f,
+            TextOf("command_follow_tip", Percent(follow)));
+
+        const float tall = 34f, gap = 6f;
+        float half = (card.W - gap) / 2f, low = card.H - tall;
+        CorpsData camp = CampOf(kingdom);
+        card.Button(LM.Get("corps_locate"), 0f, low, half, tall, () =>
+        {
+            if (!CorpsMapRenderer.Locate(camp)) Say("corps_locate_unavailable");
+        }, true, camp != null, LM.Get("corps_locate"), LM.Get("corps_locate_description"), 15f);
+        card.Button(LM.Get("command_back_seat"), half + gap, low, half, tall, () =>
+        {
+            _commandLook = -1L;
+            _redraw();
+        }, true, size: 15f);
+    }
+
     private void DrawMember(Pane card, float x, float width, CommandAreaData area, Kingdom kingdom)
     {
         bool camp = kingdom.id == area.seat_kingdom_id;
-        Pane cell = card.Cell(x, 0f, width, card.H, camp);
+        Pane cell = card.Cell(x, 0f, width, card.H, _commandLook < 0L || !area.members.Contains(_commandLook) ? camp : kingdom.id == _commandLook);
         PersonView ruler = kingdom.RulerPerson();
         List<CorpsData> corps = CorpsSystem.Of(kingdom).Where(entry => !entry.militia && entry.strength >= 1f).ToList();
         float men = CommandAreaSystem.Troops(new[] { kingdom });
@@ -191,7 +236,12 @@ public sealed partial class MilitaryPage
         float follow = CommandRules.Config.Follow(area.defiance);
         if (camp) cell.IconText("palace", LM.Get("command_camp"), 8f, low, ShellColors.Text, 14f, width - 50f);
         else cell.Meter(8f, low, width - 16f, "broken_chain", LM.Get("command_follow"), follow, ShellColors.Against, Percent(follow), 34f, 40f);
-        cell.Hit(0f, 0f, width, card.H, ruler.Exists ? () => ShellPeople.Open(ruler) : null, kingdom.GetKingdomName(), string.Join("\n", new[]
+        // 点哪一镇，右边就看哪一镇；本人的窗口从右边的头像进
+        cell.Hit(0f, 0f, width, card.H, () =>
+        {
+            _commandLook = camp ? -1L : kingdom.id;
+            _redraw();
+        }, kingdom.GetKingdomName(), string.Join("\n", new[]
         {
             LM.Get("corps_col_strength") + " " + CorpsSystem.ShortStrength(men) + " · " + TextOf("corps_chip_count", corps.Count),
             camp ? LM.Get("command_camp_tip") : TextOf("command_follow_tip", Percent(follow))
@@ -356,7 +406,7 @@ public sealed partial class MilitaryPage
         if (settled)
             marks.Add(new WarMap.Mark
             {
-                Tile = home, Picture = ShellArt.Icon("military"), Size = 34f, Label = seat.GetKingdomName() + LM.Get("command_camp"),
+                Tile = home, Picture = ShellArt.Icon("military"), Size = 34f, Action = () => pick(seat), Label = seat.GetKingdomName() + LM.Get("command_camp"),
                 Text = seat.GetKingdomName() + " · " + CorpsSystem.ShortStrength(CommandAreaSystem.Troops(new[] { seat }))
             });
         Empire empire = _core.GetEmpire();

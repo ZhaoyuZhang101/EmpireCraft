@@ -337,6 +337,9 @@ public static class EmpireCraftTooltipLibrary
 		if (SchismSystem.StatusText(kingdom) is string schismStatus)
 			pTooltip.addLineText("schism_member_status", schismStatus,
 				SchismSystem.IsBreakaway(kingdom) ? "#FF5555" : "#E9A85B");
+		// 霸府时局里的处境：挟制天子、受制于人、拥兵自守(见 HegemonCourt)
+		if (HegemonCourt.StatusText(kingdom) is string hegemonStatus)
+			pTooltip.addLineText("hegemon_status", hegemonStatus, HegemonCourt.IsHolder(kingdom) ? "#FF5555" : "#E9A85B");
 		// 近代国家成员的自主度：地方实力派、割据(见 ModernAutonomySystem)
 		if (ModernAutonomySystem.StatusText(kingdom) is string autonomyStatus)
 			pTooltip.addLineText("modern_autonomy_status", autonomyStatus,
@@ -508,7 +511,7 @@ public static class EmpireCraftTooltipLibrary
                 ? "republic_common_era_label" : "republic_era_label",
                 RepublicSystem.GetCalendarText(pEmpire), "#FE9900", false, true, 21);
         }
-        else if (regime?.HasEraName() == true && pEmpire.HasYearName())
+        else if ((regime?.HasEraName() == true || pEmpire.data.year_name_on_by_player) && pEmpire.HasYearName())
         {
             pTooltip.addLineText("year_name", pEmpire.GetYearNameWithTime(), "#FE9900", false, true, 21);
         }

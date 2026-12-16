@@ -53,12 +53,15 @@ public static class SouthernGarrisonSystem
         return capital?.kingdom == null || capital.isRekt() || capital.kingdom.GetEmpire() != empire;
     }
 
-    // 南明的藩镇：结成过南明的帝国里世袭的军府
+    // 朝廷只剩名义：南明，或末世的霸府时局(见 HegemonCourt)。诸镇互攻、配色、不奉诏这一套两边共用
+    private static bool Nominal(Empire empire) => Formed(empire) || HegemonCourt.Active(empire);
+
+    // 南明的藩镇：结成过南明的帝国里世袭的军府；霸府时局里的军府也算
     public static bool IsGarrison(Kingdom kingdom)
     {
         if (!Alive(kingdom)) return false;
         Empire empire = kingdom.GetEmpire();
-        return Formed(empire) && kingdom != empire.CoreKingdom &&
+        return Nominal(empire) && kingdom != empire.CoreKingdom &&
                EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(kingdom, kingdom.GetRegime());
     }
 
@@ -82,14 +85,15 @@ public static class SouthernGarrisonSystem
         if (Yearly.TryGetValue(empire.id, out double last) && now >= last && Date.getYearsSince(last) < 1) return;
         Yearly[empire.id] = now;
         Enfeoff(empire);
-        Feuds(empire);
+        // 霸府时局里的火并由 HegemonCourt 推
+        if (!HegemonCourt.Active(empire)) Feuds(empire);
         Surrender(empire);
     }
 
     // 核心以外的成员改为世袭藩镇；直隶(京畿)、羁縻、正在叛乱的、不是律令制的不动
     public static void Enfeoff(Empire empire)
     {
-        if (!Formed(empire)) return;
+        if (!Nominal(empire)) return;
         var converted = new List<string>();
         foreach (Kingdom member in empire.kingdoms_list.ToList())
         {
@@ -113,24 +117,32 @@ public static class SouthernGarrisonSystem
             EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
             converted.Add(member.GetKingdomName());
         }
-        List<Kingdom> garrisons = empire.kingdoms_list.Where(IsGarrison).ToList();
-        if (garrisons.Count > 0) KingdomColorService.ApplyGarrisonFamily(empire, garrisons);
+        Recolor(empire);
         if (converted.Count == 0) return;
         string text = string.Format(LM.Get("southern_garrison_history"), empire.GetEmpireName(), string.Join("、", converted));
         EventRecorder.Record(empire, text, empire.EmperorPerson, empire.CoreKingdom);
         LogService.LogInfo($"[EmpireCraft][南明诸镇] {empire.GetEmpireFullName()} 改藩镇 {converted.Count} 家：{string.Join("、", converted)}");
     }
 
+    // 诸镇与朝廷同一色系
+    public static void Recolor(Empire empire)
+    {
+        List<Kingdom> garrisons = empire.kingdoms_list.Where(IsGarrison).ToList();
+        if (garrisons.Count > 0) KingdomColorService.ApplyGarrisonFamily(empire, garrisons);
+    }
+
     // 诸镇火并
-    private static void Feuds(Empire empire)
+    public static void Feuds(Empire empire, float chance = FeudChance, int limit = FeudsPerYear)
     {
         List<Kingdom> garrisons = empire.kingdoms_list.Where(IsGarrison).ToList();
         int wars = 0;
         foreach (Kingdom attacker in garrisons.OrderByDescending(kingdom => kingdom.GetNationalPower()).ToList())
         {
-            if (wars >= FeudsPerYear) break;
+            if (wars >= limit) break;
+            // 挟制天子的另走奉诏讨伐(见 HegemonCourt)
+            if (HegemonCourt.IsHolder(attacker)) continue;
             if (!Alive(attacker) || !attacker.HasRulerPerson() || attacker.capital == null || Feuding(attacker) ||
-                UnityEngine.Random.value >= FeudChance) continue;
+                UnityEngine.Random.value >= chance) continue;
             Kingdom target = garrisons.Where(other => FeudTarget(attacker, other))
                 .OrderBy(other => other.GetNationalPower()).FirstOrDefault();
             if (target == null) continue;
@@ -147,6 +159,7 @@ public static class SouthernGarrisonSystem
             if (war?.data == null) continue;
             WarGoalSystem.Preset(war, WarGoal.夺城);
             WarObjective.Aim(war, target.capital);
+            HegemonCourt.RallyBlocs(empire, war, attacker, target);
             wars++;
             string text = string.Format(LM.Get("southern_garrison_feud_history"), attacker.GetKingdomName(), target.GetKingdomName(),
                 target.capital.GetCityName());
@@ -165,6 +178,8 @@ public static class SouthernGarrisonSystem
         if (!Alive(target) || target == attacker || target.capital == null || target.capital.isRekt() ||
             !attacker.IsNeighbourWith(target) || attacker.isInWarWith(target) || Feuding(target)) return false;
         if (attacker.HasRulerPerson() && RulerPersonText.SameRuler(attacker, target)) return false;
+        // 同一位节度使兼领的几镇不互攻；挟制天子的由争奉天子那一路去打
+        if (CommandAreaSystem.SameArea(attacker, target) || HegemonCourt.IsHolder(target)) return false;
         if (attacker.hasAlliance() && attacker.getAlliance() == target.getAlliance() || RoyalMarriageSystem.Allied(attacker, target))
             return false;
         double ended = World.world.diplomacy.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;

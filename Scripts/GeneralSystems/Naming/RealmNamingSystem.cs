@@ -48,7 +48,9 @@ public static partial class RealmNamingSystem
     // 年号、庙号、谥号只属于华夏、日本两条文化线(用户 10-29 "你这个西方的年号和庙号什么的就很出戏")：
     // 以前按政体给(郡县制、周制、幕府都有年号，凡君主制先帝都定谥)，西方文化的帝国用了郡县制也有"年号明宜""法兰西懿宗"
     public static bool UsesCourtNames(Kingdom kingdom) => LineOf(kingdom) is HuaxiaLine or "Japan";
-    public static bool UsesCourtNames(Empire empire) => empire?.data != null && UsesCourtNames(empire.CoreKingdom);
+    // 征服王朝朝廷行了中原制度的(兼用、从俗)也用：国家文化要到融完才改，以前那些年里年号、庙号年年被撤掉
+    public static bool UsesCourtNames(Empire empire) =>
+        empire?.data != null && (UsesCourtNames(empire.CoreKingdom) || CompositeEmpireService.KeepsCentralCourt(empire));
 
     // 西方：奉不奉教廷照风俗文化(同 PapacySystem.IsWestern)
     public static bool IsWestern(Empire empire) => empire?.data != null && PapacySystem.IsWestern(empire);

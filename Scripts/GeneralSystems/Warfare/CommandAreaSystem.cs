@@ -48,6 +48,42 @@ public static partial class CommandAreaSystem
 
     public static bool SameArea(Kingdom a, Kingdom b) => AreaOf(a) is CommandAreaData area && area == AreaOf(b);
 
+    // 国家图层上一个兼镇画成一家(同色、没有内界、共用一块写「某某军」的铭牌)：属镇都当作主镇；没有兼镇的就是它自己。
+    // 只管显示，点选、悬停、统计仍按各国。月中有谁脱离了帝国，名单要到下月才理，这里当场核对
+    public static Kingdom MapSeat(Kingdom kingdom)
+    {
+        if (kingdom == null || ByMember.Count == 0 || !ByMember.TryGetValue(kingdom.id, out CommandAreaData area) ||
+            kingdom.id == area.seat_kingdom_id) return kingdom;
+        Kingdom seat = World.world.kingdoms.get(area.seat_kingdom_id);
+        return Alive(seat) && Alive(kingdom) && seat.GetEmpire() is Empire empire && kingdom.GetEmpire() == empire &&
+               empire.CoreKingdom != kingdom && empire.CoreKingdom != seat
+            ? seat
+            : kingdom;
+    }
+
+    // 画成一家的各镇(主镇在前)；不是兼镇为空
+    public static List<Kingdom> MapMembers(Kingdom kingdom)
+    {
+        if (AreaOf(kingdom) is not CommandAreaData area) return null;
+        Kingdom seat = World.world.kingdoms.get(area.seat_kingdom_id);
+        if (!Alive(seat)) return null;
+        List<Kingdom> members = area.members.Select(id => World.world.kingdoms.get(id))
+            .Where(member => Alive(member) && member != seat && MapSeat(member) == seat).ToList();
+        if (members.Count == 0) return null;
+        members.Insert(0, seat);
+        return members.Contains(kingdom) ? members : null;
+    }
+
+    // 兼镇的军号：主镇本来就叫某某军的照写，别的按主镇之名加「军」
+    public static string MapName(Kingdom seat)
+    {
+        string name = seat?.GetKingdomName() ?? "";
+        // 封了王的是国，不加「军」
+        if (HegemonCourt.RankOf(seat) >= HegemonRules.StageKing) return name;
+        string suffix = LM.Get("command_area_suffix");
+        return name.Length == 0 || name.EndsWith(suffix, StringComparison.Ordinal) ? name : name + suffix;
+    }
+
     public static bool Refuses(Kingdom kingdom) => AreaOf(kingdom) is CommandAreaData area && area.defiance >= CommandRules.Config.refuse_from;
 
     // 兼镇都督的兵略加成(同战时统帅的算法)；没有为 1
@@ -187,8 +223,10 @@ public static partial class CommandAreaSystem
         {
             // 都督没了(死了、调走了)：跋扈够深的本镇自立留后
             // 边患没平的，朝廷叫新任接掌
-            bool usurped = area.defiance >= rules.defiance_inherit;
-            if (!Fit(ruler) || !usurped && FrontSystem.BorderDanger(seat) < rules.camp_threat)
+            // 霸府时局里(见 HegemonCourt)朝廷说了不算，本镇新君一律自为留后，年幼的也是
+            bool era = HegemonCourt.Active(empire) && ruler.Alive && ruler.Identity != null;
+            bool usurped = era || area.defiance >= rules.defiance_inherit;
+            if (!era && !Fit(ruler) || !usurped && FrontSystem.BorderDanger(seat) < rules.camp_threat)
             {
                 Dissolve(empire, area, holder, "command_lapsed_history");
                 return;
@@ -200,6 +238,7 @@ public static partial class CommandAreaSystem
                 TitleOf(empire, area)), ruler, seat);
             holder = ruler;
         }
+        if (HegemonCourt.Active(empire)) return;
         List<Kingdom> members = MembersOf(empire, area);
         float own = Troops(members), centre = Troops(new[] { empire.CoreKingdom });
         float all = Troops(empire.kingdoms_list.Where(Alive));
@@ -230,6 +269,7 @@ public static partial class CommandAreaSystem
     private static void TryGrant(Empire empire)
     {
         CommandRules rules = CommandRules.Config;
+        if (HegemonCourt.Active(empire)) return;
         List<Kingdom> free = Free(empire);
         if (free.Count < rules.area_min_members ||
             empire.data.command_areas.Count(area => !area.supreme) >= rules.AreaLimit(empire.kingdoms_list.Count) ||
@@ -258,7 +298,57 @@ public static partial class CommandAreaSystem
 
     private static float Merit(PersonView ruler, float danger) => ruler.Stat("warfare") * 2f + Mathf.Min(60f, ruler.Renown * 0.05f) + danger * 10f;
 
-    public static CommandAreaData Grant(Empire empire, Kingdom seat, PersonView holder, List<Kingdom> others)
+    // 强镇自领邻镇(霸府时局，见 HegemonCourt)：target 原来在别区的先划出来；满 limit 镇、君主年幼的不成
+    public static bool Enlist(Empire empire, Kingdom seat, Kingdom target, int limit)
+    {
+        if (!Alive(seat) || !Alive(target) || seat == target || seat.GetEmpire() != empire || target.GetEmpire() != empire ||
+            !Fit(seat.RulerPerson()) || !Eligible(empire)) return false;
+        List<CommandAreaData> areas = RegionalOf(empire);
+        CommandAreaData area = areas.FirstOrDefault(entry => entry.seat_kingdom_id == seat.id);
+        if (area != null && (area.members.Count >= limit || area.members.Contains(target.id)) ||
+            areas.Any(entry => entry != area && entry.seat_kingdom_id != target.id && entry.members.Contains(seat.id))) return false;
+        Detach(empire, target);
+        if (area == null) Grant(empire, seat, seat.RulerPerson(), new List<Kingdom> { target }, "hegemon_adopt_history");
+        else
+        {
+            area.members.Add(target.id);
+            EventRecorder.Record(empire, string.Format(LM.Get("hegemon_adopt_history"), seat.RulerPerson().Name, TitleOf(empire, area),
+                target.GetKingdomName()), seat.RulerPerson(), seat);
+        }
+        Refresh();
+        return true;
+    }
+
+    // 划出所在的兼镇；它是主镇、或余下不足两镇的，整区撤掉
+    public static void Detach(Empire empire, Kingdom target)
+    {
+        foreach (CommandAreaData area in RegionalOf(empire).Where(entry => entry.members.Contains(target.id)).ToList())
+        {
+            area.members.Remove(target.id);
+            if (area.seat_kingdom_id == target.id || area.members.Count < CommandRules.Config.area_min_members) empire.data.command_areas.Remove(area);
+        }
+        Refresh();
+    }
+
+    // 整国并入另一国：城和军都过去(归附而兼镇已满、受禅后并入旧京畿，见 HegemonCourt)
+    public static int Merge(Kingdom from, Kingdom to)
+    {
+        if (!Alive(from) || !Alive(to) || from == to) return 0;
+        // 军先记下：城走光了国就亡了，军的名单跟着没了
+        List<CorpsData> corps = CorpsSystem.Of(from).Where(entry => !entry.militia && entry.order_id < 0).ToList();
+        foreach (City city in from.cities.Where(city => city?.data != null && !city.isRekt()).ToList()) city.joinAnotherKingdom(to);
+        float men = 0f;
+        foreach (CorpsData entry in corps)
+        {
+            men += entry.strength;
+            City home = CorpsSystem.Home(entry);
+            CorpsSystem.Transfer(entry, from, to, home != null && home.kingdom == to ? home : to.capital);
+        }
+        return Mathf.RoundToInt(men);
+    }
+
+    public static CommandAreaData Grant(Empire empire, Kingdom seat, PersonView holder, List<Kingdom> others,
+        string text = "command_granted_history")
     {
         var area = new CommandAreaData
         {
@@ -269,7 +359,7 @@ public static partial class CommandAreaSystem
         Register(area);
         string title = TitleOf(empire, area), lands = string.Join(LM.Get("command_list_separator"),
             new[] { seat }.Concat(others).Select(kingdom => kingdom.GetKingdomName()));
-        EventRecorder.Record(empire, string.Format(LM.Get("command_granted_history"), holder.Name, title, lands), holder, seat);
+        EventRecorder.Record(empire, string.Format(LM.Get(text), holder.Name, title, lands), holder, seat);
         holder.Note(string.Format(LM.Get("bio_command_granted"), title, lands), major: true);
         LogService.LogInfo($"{Tag} {empire.GetEmpireName()} 以 {holder.Name} 为 {title}：{lands}");
         return area;

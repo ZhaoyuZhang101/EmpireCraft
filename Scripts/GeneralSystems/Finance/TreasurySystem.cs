@@ -200,7 +200,7 @@ public static class TreasurySystem
             // 古典共和帝国里自治的城邦(有外交权)不向盟主交税；元首制下没有外交权的行省照交(见 CityStateService.GrantAutonomy)
             if (type == RegimeType.ClassicalRepublic && local.GetRegime()?.IsAllowDiplomacy() == true) centralPercent = 0;
             // 军府(藩镇)自收自支、不上缴中央；撤销军府改回州郡后照交(见 TempFac_转军府、TempFac_撤销军府)
-            if (local.GetKingdomType() == KingdomType.LvLing_jiedushi) centralPercent = 0;
+            if (local.GetKingdomType() == KingdomType.LvLing_jiedushi || HegemonCourt.IsLord(local)) centralPercent = 0;
             // 周室衰微(见 ZhouEraSystem)：春秋诸侯只给天子象征性的贡赋(霸主另收一成)，战国诸侯不再向周室交税；郡照旧
             int era = ZhouEraSystem.Era(empire);
             if (era >= ZhouEraSystem.Spring && local.GetKingdomType() != KingdomType.ZhouFeudalism_jun)

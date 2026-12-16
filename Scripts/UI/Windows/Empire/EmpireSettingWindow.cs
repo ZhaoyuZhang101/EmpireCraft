@@ -198,6 +198,9 @@ public class EmpireSettingWindow : ShellWindow<EmpireSettingWindow>, IShellRealm
         }
         empire.data.has_year_name = !empire.data.has_year_name;
         empire.data.year_name_off_by_player = !empire.data.has_year_name;
+        empire.data.year_name_on_by_player = empire.data.has_year_name;
+        // 打开时还没有年号的当场起一个
+        if (empire.data.has_year_name && string.IsNullOrEmpty(empire.data.year_name) && empire.HasEmperorPerson()) empire.ChangeYearName();
     }
 
     private static void ToggleLongName()

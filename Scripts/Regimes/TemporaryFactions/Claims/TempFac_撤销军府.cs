@@ -59,7 +59,8 @@ public class TempFac_撤销军府 : TemporaryFaction
     {
         Empire empire = GetEmpire();
         // 南明诸镇割据期间朝廷只是名义上的天子，削不了藩(见 SouthernGarrisonSystem)
-        return empire?.kingdoms_list != null && !EmpireCraft.Scripts.GeneralSystems.SouthernGarrisonSystem.Active(empire);
+        return empire?.kingdoms_list != null && !EmpireCraft.Scripts.GeneralSystems.SouthernGarrisonSystem.Active(empire) &&
+               !EmpireCraft.Scripts.GeneralSystems.HegemonCourt.Active(empire);
     }
 
     private static bool Hereditary(Kingdom kingdom) =>

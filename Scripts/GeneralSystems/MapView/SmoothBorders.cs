@@ -96,6 +96,8 @@ public static partial class SmoothBorders
         if ((meta == null || !meta.isAlive()) && layer.map_mode == MetaTypeExtension.Empire &&
             zone.city?.kingdom is Kingdom kingdom && kingdom.isAlive() && !kingdom.wild)
             meta = kingdom;
+        // 兼镇在国家图层上画成一家(见 CommandAreaSystem.MapSeat)；帝国图层上各画各的镇也一样
+        if (ControlLayer(layer) && meta is Kingdom member) meta = CommandAreaSystem.MapSeat(member);
         return meta != null && meta.isAlive() ? meta : null;
     }
 
@@ -118,7 +120,7 @@ public static partial class SmoothBorders
         if (kingdom?.data == null || kingdom.isRekt()) return null;
         if (layer.map_mode == MetaTypeExtension.Empire && EmpireMembershipService.MapEmpire(kingdom) is Empire empire)
             return empire;
-        return kingdom;
+        return CommandAreaSystem.MapSeat(kingdom);
     }
 
     // 实际控制方：国家、帝国图层上被敌军占着的地算占领方的
@@ -173,9 +175,14 @@ public static partial class SmoothBorders
 
     private static Kingdom HoveredProvince(MetaTypeAsset layer, int option)
     {
+        // 国家图层：悬停在兼镇上，整个兼镇摊开成各镇(记主镇，在区内挪鼠标不用重画)
+        if (layer.map_mode == MetaType.Kingdom)
+            return CommandAreaSystem.MapMembers(WildernessTerritory.KingdomAt(World.world.getMouseTilePosCachedFrame()?.zone))?[0];
         if (layer.map_mode != MetaTypeExtension.Empire || option != 0) return null;
         Kingdom kingdom = WildernessTerritory.KingdomAt(World.world.getMouseTilePosCachedFrame()?.zone);
-        return kingdom != null && kingdom.isAlive() && EmpireMembershipService.MapEmpire(kingdom) != null ? kingdom : null;
+        return kingdom != null && kingdom.isAlive() && EmpireMembershipService.MapEmpire(kingdom) != null
+            ? kingdom
+            : CommandAreaSystem.MapMembers(kingdom)?[0];
     }
 
     // 悬停的省、刚移开的省：它们的地块(连同四周，平滑的边伸进邻块)上色优先，鼠标一动就跟上(见 ZonePaintBudget)
@@ -201,13 +208,23 @@ public static partial class SmoothBorders
         for (int dx = -ZoneReach; dx <= ZoneReach; dx++)
         {
             Kingdom kingdom = WildernessTerritory.KingdomAt(dx == 0 && dy == 0 ? zone : World.world.zone_calculator.getZone(zone.x + dx, zone.y + dy));
-            if (kingdom != null && (kingdom == _hoverNow || kingdom == _hoverBefore)) return true;
+            if (kingdom == null) continue;
+            if (kingdom == _hoverNow || kingdom == _hoverBefore) return true;
+            Kingdom seat = CommandAreaSystem.MapSeat(kingdom);
+            if (seat != kingdom && (seat == _hoverNow || seat == _hoverBefore)) return true;
         }
         return false;
     }
 
     private static IMetaObject ShadeOf(TileZone zone, IMetaObject real)
     {
+        // 悬停的兼镇：各镇还原成自己(只有悬停时 real 才会是悬停的主镇)
+        if (_hover != null && ReferenceEquals(real, _hover))
+        {
+            _hoverRealm = real;
+            Kingdom own = WildernessTerritory.KingdomAt(zone);
+            return own != null && CommandAreaSystem.MapSeat(own) == _hover ? own : real;
+        }
         IMetaObject shade = WildernessTerritory.ProvinceShade(zone, real, _hover);
         if (shade != real) _hoverRealm = real;
         return shade;
@@ -641,7 +658,9 @@ public static partial class SmoothBorders
             int x = tile.x, y = tile.y;
             IMetaObject owner = OwnerCached(x, y);
             bool foreign = !ReferenceEquals(owner, own) && !(ReferenceEquals(owner, _hover) && ReferenceEquals(Metas[12], _hoverRealm)) &&
-                           !(ReferenceEquals(own, _hover) && ReferenceEquals(owner, _hoverRealm));
+                           !(ReferenceEquals(own, _hover) && ReferenceEquals(owner, _hoverRealm)) &&
+                           !(_hover != null && own is Kingdom ours && owner is Kingdom theirs &&
+                             CommandAreaSystem.MapSeat(ours) == _hover && CommandAreaSystem.MapSeat(theirs) == _hover);
             bool edge = !uniform && owner != null &&
                         (Differs(owner, x + 1, y, width, height) || Differs(owner, x - 1, y, width, height) ||
                          Differs(owner, x, y + 1, width, height) || Differs(owner, x, y - 1, width, height));
@@ -2245,6 +2264,7 @@ public static partial class SmoothBorders
         if (meta is not Kingdom kingdom) return null;
         Empire sphere = ZhouEraSystem.SphereOf(kingdom);
         if (sphere != null && ZhouEraSystem.Era(sphere) >= ZhouEraSystem.Warring) return sphere;
+        if (HegemonCourt.SphereOf(kingdom) is Empire court) return court;
         return PureMapMode.Enabled ? EmpireMembershipService.MapEmpire(kingdom) : null;
     }
 
@@ -2287,6 +2307,8 @@ public static partial class SmoothBorders
         Kingdom hover = HoveredProvince(layer, option);
         if (meta is Empire empire && hover == zone.city?.kingdom && hover != null && EmpireMembershipService.MapEmpire(hover) == empire)
             meta = hover;
+        else if (hover != null && ReferenceEquals(meta, hover) && WildernessTerritory.KingdomAt(zone) is Kingdom town &&
+                 CommandAreaSystem.MapSeat(town) == hover) meta = town;
         return meta;
     }
 

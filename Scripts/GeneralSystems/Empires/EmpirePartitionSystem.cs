@@ -91,6 +91,8 @@ public static class EmpirePartitionSystem
         // 开国气象(统一战争期间、统一后三十年)不分治、不分立(见 UnificationSystem)
         if (UnificationSystem.InGrace(core)) return false;
         if (Twin(empire) != null) return false;
+        // 霸府时局里另立宗室由 HegemonCourt 定
+        if (HegemonCourt.Active(empire)) return false;
         double since = empire.data.partition_time;
         return since < 0d || Date.getYearsSince(since) >= CooldownYears;
     }
@@ -984,6 +986,36 @@ public static class EmpirePartitionSystem
         puppet.RecordPersonalHistory(text, relatedActorId: minister.Id);
         empire.RecordHistory(directContent: text, actorId: puppet.id);
         TranslateHelper.LogEventMessage(text, core);
+    }
+
+    // 霸府时局(见 HegemonCourt)：patron 在自己都城以外的大城立一位宗室为帝，members 随入那一朝；宗室取自 source 眼下的皇家。
+    // 另一朝还在、patron 只有一座城、宗室无人可立的返回空
+    public static Empire RaiseRoyal(Empire source, Kingdom patron, List<Kingdom> members, bool renameSource, out Actor royal)
+    {
+        royal = null;
+        if (BanEmpire || source?.CoreKingdom?.capital == null || Twin(source) != null || patron?.cities == null) return null;
+        City seat = patron.cities.Where(city => city?.data != null && !city.isRekt() && city != patron.capital)
+            .OrderByDescending(city => city.getPopulationPeople()).FirstOrDefault();
+        if (seat == null) return null;
+        royal = PickRoyal(source, source.EmperorPerson, preferYoung: true, out bool fresh);
+        if (royal == null) return null;
+        Empire twin = Split(source, royal, seat, new Plan { Members = members.Where(member => member != source.CoreKingdom).Distinct().ToList() },
+            KindMinister, PrinceStruggleSystem.NoteRaised, source.data.core_name, renameSource);
+        if (twin == null) PersonRef.Release(royal, fresh);
+        else EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.NoteDefiance(patron.RulerPerson(), true);
+        return twin;
+    }
+
+    // 谋诛当权军府事泄：废帝、另立幼主；宗室无人可立就作罢(天下不因此散伙，见 HegemonCourt)
+    public static bool DeposeFor(Empire empire, PersonView minister)
+    {
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.Identity == null) return false;
+        Actor puppet = PickRoyal(empire, emperor, preferYoung: true, out bool fresh);
+        if (puppet == null) return false;
+        PersonRef.Release(puppet, fresh);
+        Depose(empire, emperor, minister);
+        return true;
     }
 
     private static void AfterMinisterSplit(Empire source, Empire twin, PersonView strongman, Actor ruler, int control)

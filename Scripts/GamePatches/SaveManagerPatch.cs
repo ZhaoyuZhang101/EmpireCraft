@@ -249,6 +249,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.HolyRomanSystem.ResetWorldState();
         // 分裂进程的月度计时与声势日志(进程本身在帝国存档里，读档后续上)
         EmpireCraft.Scripts.GeneralSystems.SchismSystem.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.HegemonCourt.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.AdministrativeControlSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.ShuiTuSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.CourtActions.ResetWorldState();

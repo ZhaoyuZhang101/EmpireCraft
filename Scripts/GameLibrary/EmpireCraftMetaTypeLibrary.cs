@@ -438,6 +438,8 @@ public static class EmpireCraftMetaTypeLibrary
                   if (pEmpire == null || pEmpire.IsArchived()) continue;
                   foreach (City city in pEmpire.getCities())
                   {
+                    // 霸府时局的诸镇各画各的：留给后面按本国颜色补
+                    if (EmpireCraft.Scripts.GeneralSystems.HegemonCourt.IsLord(city?.kingdom)) continue;
                     covered.Add(city);
                     if (kingdomSelect == null)
                     {

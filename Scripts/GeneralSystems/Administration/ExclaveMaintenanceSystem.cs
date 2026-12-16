@@ -242,6 +242,8 @@ public static class ExclaveMaintenanceSystem
     {
         // 周室(西周、春秋)：礼崩乐坏、时代下移，诸侯不各自独立(见 ZhouEraSystem.DeclineInstead)
         if (ZhouEraSystem.DeclineInstead(empire)) return;
+        // 霸府时局里诸镇名义上仍奉天子，争的是挟天子(见 HegemonCourt)
+        if (HegemonCourt.Active(empire)) return;
         EmpireCore own = EmpireCoreManager.Get(empire);
         var gone = new List<Kingdom>();
         foreach (Kingdom member in empire.kingdoms_list.ToList())

@@ -827,6 +827,8 @@ public static partial class CompositeEmpireService
 
     // 朝廷用中原制度的外族王朝(用户 2026-10-27："明明使用了中原制度却又不改国号还顶着游牧名称")：复合帝国走兼用、从俗
     // (分治的朝廷照本族旧制，不算)、制度文化是华夏一系；或不是复合帝国，制度文化是华夏一系而统治文化不是
+    public static bool KeepsCentralCourt(Empire empire) => CentralPlainsCourt(empire, out _);
+
     private static bool CentralPlainsCourt(Empire empire, out string culture)
     {
         culture = null;

@@ -136,6 +136,8 @@ public class KingdomWindowPatch: GamePatch
         // 分裂进程里的处境：离心、割据、割据观望、举兵争位(见 SchismSystem；割据的不向中央缴税，下面的央地分成随之为 0)
         if (EmpireCraft.Scripts.GeneralSystems.SchismSystem.StatusText(metaObject) is string schismStatus)
             __instance.showStatRow("schism_member_status", schismStatus, "#FF5555", pIconPath: "iconKings");
+        if (EmpireCraft.Scripts.GeneralSystems.HegemonCourt.StatusText(metaObject) is string hegemonStatus)
+            __instance.showStatRow("hegemon_status", hegemonStatus, "#E9A85B", pIconPath: "iconKings");
         __instance.showStatRow("ruler_money", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(metaObject.GetTreasuryBalance()), "#43FF43", pIconPath: "iconMoney");
         // 本国(帝国成员算所在帝国)的商号、公司：几家、头号；点数值进公司窗口(见 CompanyWindow)
         if (EmpireCraft.Scripts.GeneralSystems.CompanySystem.RealmLine(EmpireCraft.Scripts.GeneralSystems.CompanyRealm.Of(metaObject)) is string companyLine)

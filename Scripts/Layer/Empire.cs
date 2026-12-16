@@ -1237,12 +1237,17 @@ public class Empire : MetaObject<EmpireData>
     public void DropCourtNames()
     {
         if (data == null || EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(this)) return;
-        data.has_year_name = false;
-        data.year_name = "";
+        // 帝国设置里亲手打开的年号留着：以前每年在这里又关掉，设置里怎么开都留不住
+        bool keepsEra = data.year_name_on_by_player;
+        if (!keepsEra)
+        {
+            data.has_year_name = false;
+            data.year_name = "";
+        }
         foreach (EmpireCraftHistory history in data.history ?? new List<EmpireCraftHistory>())
         {
             if (history == null) continue;
-            history.year_name = "";
+            if (!keepsEra) history.year_name = "";
             if (history.shihao_name == PosthumousNameGenerator.ScriptedTitle) continue;
             history.shihao_name = "";
             history.shihao_long = null;
@@ -2486,6 +2491,8 @@ public class Empire : MetaObject<EmpireData>
         }
         // 京师失守、朝廷另立都城：南渡偏安(要在积弊、民变结算之前，见 SouthernRetreatSystem)
         using (FrameProfiler.Measure("帝国·南渡")) SouthernRetreatSystem.Check(this);
+        // 末世诸镇割据、争奉天子(见 HegemonCourt)
+        using (FrameProfiler.Measure("帝国·霸府")) HegemonCourt.Update(this);
         using (FrameProfiler.Measure("帝国·立宪与经济")) ConstitutionalEconomySystem.Update(this);
         // 土崩瓦解收束时可能就此灭亡，后面的更新不再跑
         if (IsArchived()) return;
@@ -4251,6 +4258,7 @@ public class Empire : MetaObject<EmpireData>
 
     public string GetPowerfulMinisterStatusText()
     {
+        if (HegemonCourt.MinisterText(this) is string hegemon) return hegemon;
         // 按人物视图读(没有实体的权臣也显示进度)；封王封公的爵名要实体，虚拟族人只显示进度
         PersonView ministerPerson = GetPowerfulMinisterPerson();
         if (!ministerPerson.Alive) return "";
@@ -4615,6 +4623,8 @@ public class Empire : MetaObject<EmpireData>
 
     private void UpdatePowerfulMinister(Regime currentRegime)
     {
+        // 军府挟制着天子：权臣就是他，由霸府时局管(见 HegemonCourt.Sync)
+        if (HegemonCourt.Seized(this)) return;
         UpdatePowerfulMinisterProgress(currentRegime);
         // 纯净地图下权臣平时是纯数据；到了要图谋(废立、篡位、加九锡、封公)时才落成，交给原版谋划(见 PresentMinisterForPlot)
         if (PureMapMode.Enabled && currentRegime?.type == RegimeType.LvLing) PresentMinisterForPlot();
@@ -4846,7 +4856,8 @@ public class Empire : MetaObject<EmpireData>
     // (见 PresentMinisterForPlot)；有实体的照旧
     private bool CanAdvanceMinisterPlot(PersonView minister)
     {
-        if (ConstitutionalSuccessionSystem.ThroneBound(this)) return false;
+        // 军府挟制天子的，封公、九锡、篡位都走霸府时局(见 HegemonCourt)
+        if (ConstitutionalSuccessionSystem.ThroneBound(this) || HegemonCourt.Seized(this)) return false;
         Regime currentRegime = CoreKingdom?.GetRegime();
         if (!IsCurrentPowerfulMinister(minister) || !IsValidPowerfulMinister(minister) ||
             currentRegime?.type != RegimeType.LvLing || !HasEmperorPerson() ||

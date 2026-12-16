@@ -318,6 +318,7 @@ public static class EmpireCraftNamePlateLibrary
                 {
                     Kingdom kingdom = _render_kingdoms_no_back_buffer[i];
                     if (kingdom == null || kingdom.isRekt() || !kingdom.hasCapital()) continue;
+                    if (HiddenInArea(kingdom, HoveredArea(GetHoveredKingdom())) && EmpireMembershipService.MapEmpire(kingdom) == null) continue;
                     if (EmpireMembershipService.MapEmpire(kingdom) is Empire plateEmpire)
                     {
                         Kingdom hoveredPlate = GetHoveredKingdom();
@@ -481,12 +482,14 @@ public static class EmpireCraftNamePlateLibrary
                 TerritoryLabelRenderer.HideAll();
 
                 bool throttle = _shouldThrottle(MetaType.Kingdom);
+                Kingdom hoveredArea = HoveredArea(GetHoveredKingdom());
                 if (throttle)
                 {
                     for (int i = 0; i < _cached_kingdoms.Count; i++)
                     {
                         var kingdom = _cached_kingdoms[i];
                         if (kingdom == null || kingdom.isRekt() || !kingdom.hasCapital()) continue;
+                        if (HiddenInArea(kingdom, hoveredArea)) continue;
                         if (!isWithinCamera(kingdom.capital.city_center)) continue;
                         NameplateText nameplateText = pManager.prepareNext(pAsset, kingdom);
                         showTextKingdom(nameplateText, kingdom);
@@ -512,6 +515,7 @@ public static class EmpireCraftNamePlateLibrary
                         if (kingdom.hasCapital() && isWithinCamera(kingdom.capital.city_center))
                         {
                             _cached_kingdoms.Add(kingdom);
+                            if (HiddenInArea(kingdom, hoveredArea)) continue;
                             NameplateText  nameplateText = pManager.prepareNext(pAsset, kingdom);
                             showTextKingdom(nameplateText, kingdom);
                         }
@@ -1534,6 +1538,9 @@ public static class EmpireCraftNamePlateLibrary
                 bool belongsToHoveredAlliance = hoveredAlliance != null && kingdom.getAlliance() == hoveredAlliance;
                 if (showAlliances && !kingdom.IsInEmpire() && kingdom.hasAlliance() && !belongsToHoveredAlliance) continue;
                 belongsToHoveredEmpire |= belongsToHoveredAlliance;
+                // 各画各的兼镇：同国家图层，合挂一块「某某军」，鼠标放上去才摊开
+                Kingdom seat = mapEmpire == null ? AreaSeat(kingdom) : null;
+                if (seat != null && seat != HoveredArea(hoveredKingdom) && (seat != kingdom || SubmitArea(seat, plate))) continue;
                 // 展开的帝国里，中央直辖的那块写首都城名并带都城星标，不再重复一遍国号
                 City directSeat = belongsToHoveredEmpire && hoveredEmpire?.CoreKingdom == kingdom
                     ? kingdom.capital
@@ -1570,21 +1577,52 @@ public static class EmpireCraftNamePlateLibrary
         using var timing = FrameProfiler.Measure("铭牌·交国名");
         Kingdom hoveredKingdom = GetHoveredKingdom();
         TerritoryLabelRenderer.BeginFrame(MetaType.Kingdom);
+        Kingdom hoveredArea = HoveredArea(hoveredKingdom);
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
             if (!IsRenderableKingdom(kingdom)) continue;
             KingdomPlate plate = PlateOf(kingdom);
+            // 兼镇合挂一块「某某军」；鼠标放上去就换成各镇自己的
+            Kingdom seat = AreaSeat(kingdom);
+            if (seat != null && seat != hoveredArea)
+            {
+                if (seat != kingdom) continue;
+                if (SubmitArea(seat, plate)) continue;
+            }
             TerritoryLabelRenderer.SubmitCities(
                 plate.Id,
                 plate.EmpireName ?? plate.Name,
                 kingdom.cities,
                 plate.Imperial ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
-                kingdom == hoveredKingdom,
+                kingdom == hoveredKingdom || seat != null && seat == hoveredArea,
                 sealFont: plate.Seal,
                 withWilderness: true, realm: kingdom);
         }
         TerritoryLabelRenderer.EndFrame();
     }
+
+    // 兼镇合挂的那一块；凑不成兼镇返回 false
+    private static bool SubmitArea(Kingdom seat, KingdomPlate plate)
+    {
+        List<Kingdom> members = CommandAreaSystem.MapMembers(seat);
+        if (members == null) return false;
+        TerritoryLabelRenderer.SubmitCities($"command-area:{seat.id}", CommandAreaSystem.MapName(seat),
+            members.Where(IsRenderableKingdom).SelectMany(member => member.cities), plate.Style,
+            sealFont: plate.Seal, withWilderness: true, realm: seat);
+        return true;
+    }
+
+    // 画成一家的兼镇的主镇(平滑国界画的，见 CommandAreaSystem.MapSeat)；不在兼镇里、没开平滑国界为空
+    private static Kingdom AreaSeat(Kingdom kingdom) =>
+        SmoothBorders.Enabled && kingdom != null && CommandAreaSystem.AreaOf(kingdom) != null
+            ? CommandAreaSystem.MapMembers(kingdom)?[0]
+            : null;
+
+    private static Kingdom HoveredArea(Kingdom hovered) => AreaSeat(hovered);
+
+    // 横幅式铭牌：没悬停到的兼镇只留主镇那块
+    private static bool HiddenInArea(Kingdom kingdom, Kingdom hoveredArea) =>
+        AreaSeat(kingdom) is Kingdom seat && seat != kingdom && seat != hoveredArea;
 
     // 文化图层的“简化铭牌”渲染：按模组主流文化把全图城市分组（不看王国归属，
     // 一座城市只看它自己的 CultureService.GetMainCulture），每种文化提交一次
@@ -1658,7 +1696,7 @@ public static class EmpireCraftNamePlateLibrary
     private static Empire GetHoveredEmpire(Kingdom kingdom, int view)
     {
         if (kingdom == null) return null;
-        Empire empire = kingdom.IsInEmpire() ? kingdom.GetEmpire() : view switch
+        Empire empire = view != 0 && kingdom.IsInEmpire() ? kingdom.GetEmpire() : view switch
         {
             0 => EmpireMembershipService.MapEmpire(kingdom),
             1 when kingdom.HasTakenAlliance() => kingdom.GetTakenAllianceEmpire(),
@@ -1672,7 +1710,7 @@ public static class EmpireCraftNamePlateLibrary
     {
         HashSet<City> yieldedCities = new HashSet<City>();
         foreach (City city in EmpireMembershipService.EnumerateCities(empire))
-            if (yieldedCities.Add(city)) yield return city;
+            if ((view != 0 || !HegemonCourt.IsLord(city.kingdom)) && yieldedCities.Add(city)) yield return city;
         if (view == 0)
             foreach (Kingdom vassal in EmpireMembershipService.MapVassals(empire))
             {
@@ -1890,7 +1928,10 @@ public static class EmpireCraftNamePlateLibrary
         if (pMetaObject.data.banner_background_id < 0) pMetaObject.data.banner_background_id = 0;
         if (pMetaObject.data.banner_icon_id < 0) pMetaObject.data.banner_icon_id = 0;
         npt.setupMeta((MetaObjectData) pMetaObject.data, pMetaObject.getColor());
-        string displayName = GetSafeKingdomName(pMetaObject);
+        // 兼镇没悬停时只挂主镇这块，写军号
+        string displayName = AreaSeat(pMetaObject) == pMetaObject && HoveredArea(GetHoveredKingdom()) != pMetaObject
+            ? CommandAreaSystem.MapName(pMetaObject)
+            : GetSafeKingdomName(pMetaObject);
         string pNewText = $"{displayName}  {pMetaObject.getPopulationPeople().ToString()+additionNum}";
         int num;
         if (DebugConfig.isOn(DebugOption.ShowWarriorsCityText))

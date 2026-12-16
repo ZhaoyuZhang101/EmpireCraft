@@ -521,6 +521,9 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         if (ZhouEraSystem.SeniorPeerage(kingdom, regime) is KingdomType senior) return senior;
         // 军府(节度使、都护府)世袭之后仍是藩镇：照旧称"某某军"，不因父死子继改成封国
         if (IsHereditaryGarrison(kingdom, regime)) return kingdom.GetOrCreate().kingdomType;
+        // 篡位后脱离帝国的军府：没得过王爵、没有王国法理的仍称军(见 HegemonCourt.Found)
+        if (regime.type == RegimeType.LvLing && kingdom.GetOrCreate().hegemon_exile && !kingdom.IsInEmpire() && !kingdom.HasMainTitle())
+            return KingdomType.LvLing_jiedushi;
         // 穿越政体：本元老院国家底下的成员是大区(早期叫特区)；元老院自己(帝国核心、伪装成别国属国时)仍是元老院国家
         if (regime.type == RegimeType.Transmigrant)
             return TransmigrantSystem.IsRegion(kingdom) ? KingdomType.Transmigrant_region : KingdomType.Transmigrant_senate;
@@ -559,7 +562,10 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             !kingdom.IsInEmpire() || regime.GetLeaderSelectMethod() != LeaderSelectMethod.Succession ||
             !regime.IsAllowDiplomacy()) return false;
         KingdomType current = kingdom.GetOrCreate().kingdomType;
-        return current == KingdomType.LvLing_jiedushi || current == KingdomType.LvLing_duhufu;
+        // 霸府时局里受封为王的镇改称国，仍是自掌军政的一镇(见 HegemonCourt.Bestow)
+        return current == KingdomType.LvLing_jiedushi || current == KingdomType.LvLing_duhufu ||
+               current == KingdomType.LvLing_kingdom && kingdom.GetOrCreate().hegemon_rank >= HegemonRules.StageKing &&
+               HegemonCourt.Active(kingdom.GetEmpire());
     }
 
     private static int GetOption(Regime regime, ConditionType key)

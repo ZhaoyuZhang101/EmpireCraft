@@ -666,6 +666,14 @@ public static class SchismSystem
         ProvincialCollapseSystem.RisingStart start = ProvincialCollapseSystem.BeginRising(empire, members, out Kingdom first);
         // 近代革命战争还在打：下月再看
         if (start == ProvincialCollapseSystem.RisingStart.Wait) return;
+        // 成了霸府时局(见 HegemonCourt)：割据的照旧在帝国里当军府，这一轮进程到此为止
+        if (start == ProvincialCollapseSystem.RisingStart.Held)
+        {
+            Restore(empire, members);
+            UpheavalGuard.Mark(empire, "霸府时局");
+            Clear(empire);
+            return;
+        }
         if (start != ProvincialCollapseSystem.RisingStart.Started || first == null)
         {
             Resolve(empire, "割据之省无一能首义(或开国之君在位、已不再适用瓦解)");

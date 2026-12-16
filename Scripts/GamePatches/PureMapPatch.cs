@@ -434,7 +434,8 @@ public partial class PureMapPatch : GamePatch
         if (kingdom == null || !kingdomLayer && !empireLayer) return;
         Empire sphere = ZhouEraSystem.SphereOf(kingdom);
         bool bold = sphere != null && ZhouEraSystem.Era(sphere) >= ZhouEraSystem.Warring;
-        Empire empire = bold ? sphere : PureMapMode.Enabled && kingdomLayer ? EmpireMembershipService.MapEmpire(kingdom) : null;
+        Empire court = HegemonCourt.SphereOf(kingdom);
+        Empire empire = bold ? sphere : court != null ? court : PureMapMode.Enabled && kingdomLayer ? EmpireMembershipService.MapEmpire(kingdom) : null;
         if (empire == null) return;
         bool up = pUp && Outside(pZone.zone_up, empire), down = pDown && Outside(pZone.zone_down, empire);
         bool left = pLeft && Outside(pZone.zone_left, empire), right = pRight && Outside(pZone.zone_right, empire);
@@ -1696,7 +1697,7 @@ public partial class PureMapPatch : GamePatch
     {
         Kingdom other = zone?.city?.kingdom ?? UI.Components.WildernessTerritory.Owner(zone);
         if (other == null) return false;
-        return (ZhouEraSystem.SphereOf(other) ?? EmpireMembershipService.MapEmpire(other)) != empire;
+        return (ZhouEraSystem.SphereOf(other) ?? HegemonCourt.SphereOf(other) ?? EmpireMembershipService.MapEmpire(other)) != empire;
     }
 
     // 鼠标只认得船

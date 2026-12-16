@@ -114,6 +114,16 @@ public class EmpireData : MetaObjectData
     public long southern_retreat_seat = -1L;
     // 南明结成时的入侵者(核心王国)：期内新起的同族义军按它定方位来投(见 SouthernRetreatSystem)
     public long southern_ming_invader = -1L;
+    // 霸府时局(见 HegemonCourt)：哪年成局(-1 没有)；挟制天子的那一镇、它的君主(族谱编号)与名字、从哪天起、上次看到他在位；
+    // 争奉天子的那场仗；上次推时局的时间
+    public double warlord_era_at = -1d;
+    public long hegemon_kingdom_id = -1L;
+    public long hegemon_ruler_id = -1L;
+    public string hegemon_name = "";
+    public double hegemon_since = -1d;
+    public double hegemon_seen_at = -1d;
+    public long hegemon_war_id = -1L;
+    public double hegemon_year_at = -1d;
     public bool capital_loss_prefix_applied;
     public string capital_loss_previous_prefix = "";
     public string core_name = "";
@@ -241,6 +251,8 @@ public class EmpireData : MetaObjectData
     public bool has_year_name = false;
     // 帝国设置里亲手关掉了年号：每年补开年号(见 Empire.AdoptCourtNames)不再给它打开
     public bool year_name_off_by_player = false;
+    // 帝国设置里亲手打开了年号：本来不用年号的文化也留着(见 Empire.DropCourtNames)
+    public bool year_name_on_by_player = false;
 
     public long empire;
     public long last_core_kingdom_id { get; set; } = -1L;

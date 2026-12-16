@@ -250,6 +250,8 @@ public static class NomadCycleSystem
     public static bool DeclareIndependence(Kingdom kingdom, Empire empire, string reasonKey)
     {
         if (kingdom?.data == null || kingdom.isRekt() || empire?.CoreKingdom == null || kingdom.capital == null) return false;
+        // 霸府时局里诸镇名义上仍奉天子，争的是挟天子，不自立(见 HegemonCourt)
+        if (HegemonCourt.Active(empire)) return false;
         // 不许自立(见 SecessionGate)：先开战后离开，要在开战前问
         if (EmpireCraft.Scripts.GeneralSystems.SecessionGate.Forbids("据地自立", kingdom.GetKingdomName())) return false;
         RebellionCauseData cause = RebellionSystem.Capture(kingdom, kingdom.capital, reasonKey);
