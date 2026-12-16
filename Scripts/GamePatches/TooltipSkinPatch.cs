@@ -27,6 +27,7 @@ public class TooltipSkinPatch : GamePatch
         {
             var harmony = new Harmony(nameof(TooltipSkinPatch));
             harmony.Patch(AccessTools.Method(typeof(Tooltip), nameof(Tooltip.getTooltip)), postfix: new HarmonyMethod(typeof(TooltipSkinPatch), nameof(AfterGetTooltip)));
+            harmony.Patch(AccessTools.Method(typeof(Tooltip), nameof(Tooltip.showTooltip)), postfix: new HarmonyMethod(typeof(TooltipSkinPatch), nameof(AfterShowTooltip)));
             harmony.Patch(AccessTools.Method(typeof(HistoryHudItem), "Start"), postfix: new HarmonyMethod(typeof(TooltipSkinPatch), nameof(AfterFeedStart)));
         }
         catch (Exception error)
@@ -47,6 +48,15 @@ public class TooltipSkinPatch : GamePatch
         {
             LogService.LogWarning("[悬停提示] 换框出错：" + error.Message);
         }
+    }
+
+    // 只有标题、底下没有说明的提示不画分隔线
+    private static void AfterShowTooltip(Tooltip __instance, string pType)
+    {
+        Transform line = __instance?.topGraphics == null ? null : __instance.topGraphics.transform.Find(Rule);
+        if (line == null) return;
+        bool told = pType != "normal" || !string.IsNullOrEmpty(__instance.description?.text) || !string.IsNullOrEmpty(__instance.description_2?.text);
+        if (line.gameObject.activeSelf != told) line.gameObject.SetActive(told);
     }
 
     private static void Dress(Tooltip tip)

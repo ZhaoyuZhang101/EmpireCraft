@@ -54,7 +54,9 @@ public class OnlineUpdateWindow : ShellWindow<OnlineUpdateWindow>
     }
 
     // 更新、报错、设置三个窗口互相去得了
-    internal static RailNavItem[] Siblings() => new[]
+    internal static RailNavItem[] Siblings() => EmpireCraftUpdateService.Supported ? AllSiblings() : AllSiblings().Where(item => item.Id != nameof(OnlineUpdateWindow)).ToArray();
+
+    private static RailNavItem[] AllSiblings() => new[]
     {
         new RailNavItem
         {

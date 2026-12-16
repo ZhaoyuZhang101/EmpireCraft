@@ -114,7 +114,7 @@ public static class EmpireCraftUpdateService
 
     public static void Initialize()
     {
-        // 安卓等平台不自动换文件(没验证过)，转手动安装；在主线程取平台
+        // 手机上不做在线更新(用户 2026-12-16)：自动换文件没在手机上验证过，联网查清单也常失败。不查、不下，入口也收起；在主线程取平台
         UnityEngine.RuntimePlatform platform = UnityEngine.Application.platform;
         _autoInstallSupported = platform is UnityEngine.RuntimePlatform.WindowsPlayer or UnityEngine.RuntimePlatform.WindowsEditor or
             UnityEngine.RuntimePlatform.OSXPlayer or UnityEngine.RuntimePlatform.OSXEditor or UnityEngine.RuntimePlatform.LinuxPlayer or
@@ -130,8 +130,11 @@ public static class EmpireCraftUpdateService
             _snapshot.CurrentVersion = ReadInstalledVersion();
         }
 
-        if (!RestoreInstallState()) CheckForUpdates();
+        if (Supported && !RestoreInstallState()) CheckForUpdates();
     }
+
+    // 这台设备做不做在线更新(只有电脑做)；不做的入口都不显示
+    public static bool Supported => _autoInstallSupported;
 
     // 有新版本可更新(用于更新按钮上的小红点)
     public static bool HasUpdateAvailable
@@ -202,6 +205,7 @@ public static class EmpireCraftUpdateService
 
     public static void CheckForUpdates()
     {
+        if (!Supported) return;
         if (!TryBegin(EmpireCraftUpdateStatus.Checking)) return;
         ThreadPool.QueueUserWorkItem(_ => CheckWorker());
     }

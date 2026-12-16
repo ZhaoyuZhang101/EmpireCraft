@@ -373,9 +373,12 @@ internal static class MainTab
         AddButton(TOOL_GROUP, WindowButton("bug_report_button", nameof(BugReportWindow), GetOriginalBugIcon(), "bug_report_button"));
         Sprite updateIcon = SpriteTextureLoader.getSprite("ui/icons/iconArrowUP") ??
                             SpriteTextureLoader.getSprite("ui/icons/iconSteam");
-        PowerButton updateButton = WindowButton("online_update_button", nameof(OnlineUpdateWindow), updateIcon, "online_update_button");
-        AddButton(TOOL_GROUP, updateButton);
-        EmpireCraft.Scripts.UI.Components.UpdateBadge.Attach(updateButton);
+        if (EmpireCraft.Scripts.Diagnostics.EmpireCraftUpdateService.Supported)
+        {
+            PowerButton updateButton = WindowButton("online_update_button", nameof(OnlineUpdateWindow), updateIcon, "online_update_button");
+            AddButton(TOOL_GROUP, updateButton);
+            EmpireCraft.Scripts.UI.Components.UpdateBadge.Attach(updateButton);
+        }
         // 原版性能面板：打开原版自带的计时窗口
         VanillaBenchmarkButton.init();
         AddDebugButton(Power("vanilla_benchmark", "ui/icons/iconClock"));

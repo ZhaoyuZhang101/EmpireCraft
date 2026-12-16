@@ -319,7 +319,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         if (_search.Length == 0 && Present(Current).Any(setting => setting.HasDefault))
             foot.Add((null, LM.Get(_confirmReset ? "mod_settings_reset_confirm" : "mod_settings_reset"), ResetCategory, null));
         foot.Add((ShellArt.Icon("envoy"), LM.Get("terminal_open"), () => ScrollWindow.showWindow(nameof(TerminalWindow)), null));
-        foot.Add((ShellArt.Icon("edict"), LM.Get("online_update_button"), () => ScrollWindow.showWindow(nameof(OnlineUpdateWindow)), null));
+        if (EmpireCraft.Scripts.Diagnostics.EmpireCraftUpdateService.Supported)
+            foot.Add((ShellArt.Icon("edict"), LM.Get("online_update_button"), () => ScrollWindow.showWindow(nameof(OnlineUpdateWindow)), null));
         Shell.DrawRail(new RealmShell.RailHead
         {
             Centered = true, Icon = ShellArt.Icon("governance"), Nation = ShellArt.DefaultNation, Name = LM.Get("mod_settings_button"),

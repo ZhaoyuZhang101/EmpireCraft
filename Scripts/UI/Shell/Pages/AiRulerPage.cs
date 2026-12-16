@@ -304,14 +304,15 @@ public sealed class AiRulerPage
             y += 38f;
             float share = Mathf.Clamp01(money ? (float)(settings.ai_spent / Math.Max(0.01f, settings.ai_budget))
                 : settings.ai_tokens / (float)Math.Max(1L, settings.ai_token_budget));
-            const int radius = 62;
-            float left = card.W / 2f - radius;
+            const int radius = 31;
+            const float side = (2 * radius + 6) * 2f;
+            float left = (card.W - side) / 2f;
             card.Pie(new (float, Color32, Sprite)[] { (share, share > 0.8f ? ShellColors.Red : ShellColors.Gold, null), (1f - share, ShellColors.Trough, null) },
-                left, y + 6f, radius, 46);
-            card.Text(money ? Yuan(settings.ai_spent) : ScribeRules.Count(settings.ai_tokens, wan), left, y + 44f, radius * 2f, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
+                left, y + 4f, radius, 23);
+            card.Text(money ? Yuan(settings.ai_spent) : ScribeRules.Count(settings.ai_tokens, wan), left, y + 46f, side, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
             card.Text("/ " + (money ? string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#")) : ScribeRules.Count(settings.ai_token_budget, wan)),
-                left, y + 70f, radius * 2f, 20f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
-            y += radius * 2f + 18f;
+                left, y + 73f, side, 20f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
+            y += side + 10f;
             card.Text(LM.Get("ai_ruler_budget_end"), 0f, y, card.W, 22f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
         }
         y = card.H - 238f;
