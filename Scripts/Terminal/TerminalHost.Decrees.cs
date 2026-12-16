@@ -51,7 +51,10 @@ public static partial class TerminalHost
         ["declare"] = int.MinValue, ["peace"] = int.MinValue, ["ally"] = 30, ["leave_alliance"] = int.MinValue, ["marry"] = 0,
         ["pact"] = 10, ["opinion_up"] = int.MinValue,
         // 关税战(见 TradeWarSystem)：加征是单方面的事；议定关税要对方不太记恨才肯
-        ["trade_war"] = int.MinValue, ["trade_peace"] = -20
+        ["trade_war"] = int.MinValue, ["trade_peace"] = -20,
+        // 借道、保护约、称贡、附庸(用户 2026-12-16 认可的手机外交参考稿)：要对方点头的走天平(见 ScaleDeals)
+        ["access_short"] = 0, ["access_long"] = 10, ["access_end"] = int.MinValue, ["protect"] = 0,
+        ["tribute"] = int.MinValue, ["end_tribute"] = int.MinValue, ["vassalize"] = 30, ["release_vassal"] = int.MinValue
     };
 
     private static string Suffix(string key) => key != null && key.StartsWith("diplomacy_act_", StringComparison.Ordinal)
@@ -646,9 +649,9 @@ public static partial class TerminalHost
             made.Target = otherId;
             made.Due = MonthNow() + EnvoyMonths(seat, other);
             // 走天平的事(结盟、和亲、通好)带上摆在台上的条件
-            if (ScaleDeals.ContainsKey(made.Arg)) made.Extra = string.Join(",", ParseTerms(choice, realm, other).Select(term => term.Id));
+            if (ScaleDeals.ContainsKey(made.Arg)) made.Extra = string.Join(",", ParseTerms(choice, realm, other).Select(term => term.Id).Concat(SpeakerOf(choice)));
             string terms = made.Extra.Length > 0 ? Describe(ParseTerms(made.Extra, realm, other)) : "";
-            made.Text = string.Format(LM.Get("terminal_order_diplo"), NameOf(other), Words(trade ? "diplomacy_act_" + Trade : submit ? "diplomacy_act_" + Submit : action.key)) +
+            made.Text = string.Format(LM.Get("terminal_order_diplo"), NameOf(other), Words(trade ? "diplomacy_act_" + Trade : submit ? "diplomacy_act_" + Submit : Suffix(action.key) == "opinion_up" ? "tdip_a_opinion_up" : action.key)) +
                         (terms.Length > 0 ? "（" + terms + "）" : "");
         }
         else if (id == "vassal")

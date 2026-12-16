@@ -297,7 +297,7 @@ public static class DiplomacyLedger
     private static readonly Dictionary<(long, long), KingdomOpinion> OpinionCache = new();
     private static int _opinionFrame = -1;
 
-    private static KingdomOpinion OpinionOf(Kingdom a, Kingdom b)
+    internal static KingdomOpinion OpinionOf(Kingdom a, Kingdom b)
     {
         if (a?.data == null || b?.data == null || a == b || World.world?.diplomacy == null) return null;
         if (_opinionFrame != Time.frameCount)

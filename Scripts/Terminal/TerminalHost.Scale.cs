@@ -25,7 +25,8 @@ public static partial class TerminalHost
     // 走天平的事 → (对乙值乙全境的几成, 乙好感到多少就不要价)
     private static readonly Dictionary<string, (double share, int line)> ScaleDeals = new()
     {
-        ["ally"] = (0.08d, 40), ["marry"] = (0.04d, 20), ["pact"] = (0.03d, 20), [Trade] = (0d, 0)
+        ["ally"] = (0.08d, 40), ["marry"] = (0.04d, 20), ["pact"] = (0.03d, 20), [Trade] = (0d, 0),
+        ["access_short"] = (0.015d, 10), ["access_long"] = (0.03d, 25), ["protect"] = (0.02d, 30), ["vassalize"] = (0.55d, 60)
     };
 
     private const int MaxTermCities = 10;
@@ -62,6 +63,8 @@ public static partial class TerminalHost
     {
         (double share, int line) = ScaleDeals[action];
         double full = PeaceTermRules.RealmValue(to) * share;
+        // 称附庸看强弱：对方越弱越肯低头
+        if (action == "vassalize") full *= Mathf.Clamp(ArmyRatio(to, from), 0.3f, 1.5f);
         return (int)Math.Round(Math.Max(-full * 0.5d, full * (line - DiplomacyLedger.Opinion(to, from)) / 100d));
     }
 
@@ -92,6 +95,8 @@ public static partial class TerminalHost
                 });
             // 属国、法理、军队(见 TerminalHost.Trade.cs)
             AddTradeTerms(terms, payer, give ? to : from, give, side);
+            // 互不相犯、撤军、质子、借道(见 TerminalHost.Diplomacy)
+            AddDealTerms(terms, payer, give ? to : from, give, side);
         }
         return terms;
     }
@@ -190,7 +195,7 @@ public static partial class TerminalHost
                 City city = World.world.cities.get(term.CityId);
                 if (city?.data != null && !city.isRekt() && city.kingdom == payer) WarGoalSystem.QueueCession(city, taker);
             }
-            else SettleTrade(term, payer, taker);
+            else if (!SettleDeal(term, payer, taker)) SettleTrade(term, payer, taker);
         }
         return null;
     }
@@ -223,6 +228,8 @@ public static partial class TerminalHost
             if (host != null) Notify(host, string.Format(LM.Get("terminal_pact_broken"), NameOf(realm)));
             return null;
         }
+        // 修好：送礼，添两国情面
+        if (order.Arg == "opinion_up") return Greet(realm, other) is string cold ? Words(cold) : null;
         if (!ScaleDeals.ContainsKey(order.Arg))
         {
             // 单方面的事(宣战、退盟、遣使修好)：不用对方答应
@@ -235,9 +242,12 @@ public static partial class TerminalHost
             return Waiting;
         }
         List<Term> terms = ParseTerms(order.Extra, realm, other);
-        int total = terms.Where(term => term.Give).Sum(term => term.Value) - terms.Where(term => !term.Give).Sum(term => term.Value) -
-                    Need(order.Arg, realm, other);
-        return total < 0 ? string.Format(LM.Get("terminal_fail_scale"), NameOf(other), -total) : Settle(realm, other, action, terms);
+        int need = Need(order.Arg, realm, other);
+        int total = terms.Where(term => term.Give).Sum(term => term.Value) - terms.Where(term => !term.Give).Sum(term => term.Value) - need;
+        // 差一点的看使臣的本事(见 TerminalHost.Diplomacy 的 Persuaded)
+        if (!Persuaded(seat, order.Extra, other, terms, need, out string aside))
+            return string.Format(LM.Get("terminal_fail_scale"), NameOf(other), Math.Max(1, -total)) + aside;
+        return Settle(realm, other, action, terms);
     }
 
     // 归附：宗主是真人的递给他裁，电脑管的看交情(太差的不收)

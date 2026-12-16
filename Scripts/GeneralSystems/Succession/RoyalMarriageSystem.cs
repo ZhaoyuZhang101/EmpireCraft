@@ -252,6 +252,11 @@ public static class RoyalMarriageSystem
     }
 
     // 和亲(见 FrontierRelations)：本国君主的女儿或宗室女嫁给对方君主或储君；成了返回出嫁的人，没有合适的人返回 default(Exists 为假)
+    // 两家眼下有没有配得上的人：只看不定亲(遣使求亲、手机上的联姻先问一句)。按实体挑的那一路不先看，到时再说
+    public static bool HasMatch(Kingdom home, Kingdom other) =>
+        home?.data != null && other?.data != null && home.HasRulerPerson() && other.HasRulerPerson() && (!DiplomacyLaws.MarriageBlocked || DiplomacyLaws.Scenario) &&
+        (!PureMapMode.Enabled || ArrangeHeqinByPerson(home, other, look: true).Exists);
+
     public static PersonView ArrangeHeqin(Kingdom home, Kingdom other)
     {
         if (home?.data == null || other?.data == null || !home.HasRulerPerson() || !other.HasRulerPerson()) return default;
@@ -263,7 +268,7 @@ public static class RoyalMarriageSystem
 
     // 纯净地图：新郎(对方君主、储君)、新娘(本国君主的女儿、宗室女)都按人挑，按族谱成婚，谁都不落成(2026-12-03 第 7 期收尾；
     // 以前没有实体的君主当不了新郎，新娘、储君定了亲才落成)
-    private static PersonView ArrangeHeqinByPerson(Kingdom home, Kingdom other)
+    private static PersonView ArrangeHeqinByPerson(Kingdom home, Kingdom other, bool look = false)
     {
         PersonView groom = new[] { other.RulerPerson(), other.GetHeirPerson() }
             .FirstOrDefault(person => person.Alive && person.Male && Marriageable(person, other));
@@ -283,7 +288,7 @@ public static class RoyalMarriageSystem
         IEnumerable<PersonView> kin = RulerPersonText.Children(home.RulerPerson()).Concat(KinRoster.Lineage(royalClan))
             .Where(person => person != null).Select(PersonView.Of);
         PersonView bride = bodies.Concat(kin).FirstOrDefault(Fit);
-        if (!bride.Exists || !Wed(home, bride, other, groom, log: false)) return default;
+        if (!bride.Exists || !look && !Wed(home, bride, other, groom, log: false)) return default;
         return bride;
     }
 

@@ -116,6 +116,8 @@ public sealed class CrisisRules
     public float mutual_compromise = 0.6f;
     // 调停谈成的机会；有热线时每一步自行和缓的机会
     public float mediate_chance = 0.5f, hotline_chance = 0.15f;
+    // 自己出钱拉热线(倍数，同援助、条约加价的算法)
+    public float hotline_cost = 0.5f;
     // 得遂、退让的正统；退让的民情；记恨；赔款(倍数)
     public int win_mandate = 4, lose_mandate = -6, grudge = -20, grudge_years = 15;
     public float lose_unrest = 6f, indemnity = 1.5f;

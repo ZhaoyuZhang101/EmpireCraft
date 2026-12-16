@@ -48,6 +48,28 @@ public static class CrisisSystem
 
     public static bool Hotline(Empire a, Empire b) => a != null && b != null && Data.hotlines.Any(item => item.a == a.id && item.b == b.id || item.a == b.id && item.b == a.id);
 
+    public static int HotlineCost(Empire empire) => ModernRules.Cost(empire, R.hotline_cost);
+
+    // 自己出钱拉一条热线(有核两国各让一步时会自动设，见 Settle)：对方总得还肯通使
+    public static string CanHotline(Empire a, Empire b)
+    {
+        if (a == null || b == null || a == b) return "diplomacy_reason_invalid";
+        if (Hotline(a, b)) return "diplomacy_reason_already";
+        if (a.CoreKingdom.isInWarWith(b.CoreKingdom)) return "diplomacy_reason_at_war";
+        if (EnvoySystem.Level(a, b) <= EnvoySystem.Severed) return "treaty_reason_envoy";
+        return a.CoreKingdom.GetMoney() < HotlineCost(a) ? "statecraft_reason_no_money" : null;
+    }
+
+    public static string SetHotline(Empire a, Empire b)
+    {
+        string reason = CanHotline(a, b);
+        if (reason != null) return reason;
+        a.CoreKingdom.SubMoney(HotlineCost(a), TreasuryCategory.Diplomacy);
+        Data.hotlines.Add(new HotlineData { a = a.id, b = b.id });
+        ModernDiplomacySystem.Record("crisis_hotline_history", a, b, ModernDiplomacySystem.Name(a), ModernDiplomacySystem.Name(b));
+        return null;
+    }
+
     public static int MonthsLeft(CrisisData crisis) => crisis == null ? 0 : Mathf.Max(0, Mathf.CeilToInt((float)((crisis.due - ModernDiplomacySystem.Now) / Date.getMonthTime())));
 
     private static Empire A(CrisisData crisis) => ModernDiplomacySystem.Living(crisis.a);

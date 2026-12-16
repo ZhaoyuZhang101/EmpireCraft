@@ -83,6 +83,7 @@
     "mutual_compromise": 0.6,
     "mediate_chance": 0.5,
     "hotline_chance": 0.15,
+    "hotline_cost": 0.5,
     "win_mandate": 4,
     "lose_mandate": -6,
     "grudge": -20,

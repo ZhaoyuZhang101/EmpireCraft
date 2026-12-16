@@ -34,6 +34,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_god_disfavor",
             calc = EmpireCraft.Scripts.GeneralSystems.DiplomacyActions.GodOpinion
         });
+        // 使节往来的情面(手机外交：来使答话、遣使修好，见 EnvoyBook)，随年月淡去
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_envoy_ties",
+            translation_key = "opinion_envoy_ties",
+            translation_key_negative = "opinion_envoy_feud",
+            calc = EmpireCraft.Scripts.Terminal.EnvoyBook.Opinion
+        });
         // 交给 AI 执政的国遣使馈赠(见 AiRulerBook)，随年月淡去
         opl.add(new OpinionAsset
         {

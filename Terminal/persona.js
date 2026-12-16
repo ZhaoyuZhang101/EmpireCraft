@@ -87,7 +87,23 @@ function set(name,modern,huaxia){
   var red=huaxia?"#7d2a22":"#7c7868",redHi=huaxia?"#a33b2f":"#9a9684",gild=huaxia?"#a5803a":"#8d8a7c",seed=7;
   function rnd(n){seed=(seed*1103515245+12345)&0x7fffffff;return seed%n}
   function city(x0,y0,x1,y1,night){r(x0,y0,x1,y1,night?"#1b2a3e":"#7f97a8");for(var x=x0+2;x<x1-9;x+=9+rnd(5)){var h=16+rnd(Math.max(8,y1-y0-24)),w=7+rnd(5);w=Math.min(w,x1-x-1);r(x,y1-h,x+w,y1,night?"#121a26":"#5d7080");for(var a=x+2;a<x+w-1;a+=3)for(var b=y1-h+3;b<y1-3;b+=5)if(rnd(3))r(a,b,a,b+1,night?"#e8c568":"#b9cad2")}}
-  if(name==="tent"&&modern){
+  // 外交几屏的布景(见 diplomacy.js)：正殿受使、使馆、对峙、夜巷
+  if(name==="throne"){
+    base(huaxia?"#2b1d19":"#33352f",huaxia?"#3a2a22":"#33352c",huaxia?"#2c201a":"#282a22");r(0,0,W,12,huaxia?"#1f4a44":"#4a4d46");r(0,13,W,15,gild);for(i=6;i<W;i+=14)r(i,4,i+6,8,huaxia?"#2f6a60":"#5d6058");
+    r(62,26,140,118,red,"#b08a3e");[[30,"#c79a45"],[28,red],[22,"#c79a45"],[20,red],[14,"#c79a45"],[12,red]].forEach(function(q){oval(101-q[0],66-q[0],101+q[0],66+q[0],q[1])});
+    r(76,92,126,118,gild,"#3a2510");r(82,98,120,118,"#5c1f18");poly([[84,118],[118,118],[150,190],[52,190]],"#7a261d");line(84,118,52,189,"#c79a45");line(118,118,150,189,"#c79a45");[14,44,146,176].forEach(function(x){pillar(x,11,red,redHi)});
+  }else if(name==="office"){
+    base("#39332b","#2f2a24","#25211c");r(0,0,W,8,"#4c4337");
+    [22,126].forEach(function(x){r(x,20,x+52,104,"#241d16");r(x+3,23,x+49,101,"#6f8ea3");[30,46,24,38,52].forEach(function(h,i){r(x+4+i*9,104-h,x+11+i*9,101,"#44596a");for(var k=5;k<h-4;k+=6)r(x+6+i*9,104-h+k,x+6+i*9,104-h+k,"#e8d48a")});r(x+25,20,x+26,104,"#241d16");r(x-6,16,x+4,120,"#6b2a22");r(x+48,16,x+58,120,"#6b2a22")});
+    r(84,26,118,72,"#d8cba4","#7a5a2c");poly([[90,38],[102,34],[112,44],[106,58],[94,60]],"#7c9a6a");r(40,128,162,134,"#6a4526","#1a100b");r(46,135,156,150,"#4d301b","#1a100b");
+  }else if(name==="war"){
+    base("#1b242a","#20262a","#171c1f");r(18,16,184,108,"#46545a");r(21,19,181,105,"#10212b");for(i=30;i<180;i+=18)r(i,20,i,104,"#16303a");
+    poly([[30,40],[58,30],[82,42],[78,70],[52,84],[34,66]],"#2f5a5a");poly([[112,34],[150,28],[174,46],[168,78],[134,88],[116,62]],"#2f5a5a");line(80,56,114,52,"#d0604c",2);r(94,50,100,56,"#e8bc55");
+    r(0,0,W,8,"#2c363b");[60,100,140].forEach(function(x){poly([[x-5,9],[x+5,9],[x+16,30],[x-16,30]],"#2b3a3c");r(x-6,8,x+6,11,"#e8d48a")});
+  }else if(name==="alley"){
+    base("#141a24","#1c1f22","#121416");[[0,52,104],[56,36,82],[146,55,116]].forEach(function(q){var x=q[0],w=q[1],h=q[2];r(x,140-h,x+w,140,"#222a35","#0d1118");for(var a=x+6;a<x+w-6;a+=12)for(var b=146-h;b<130;b+=16)r(a,b,a+5,b+7,(a*7+b)%5?"#121820":"#d8b45a")});
+    oval(104,14,126,36,"#d9d6b8");r(117,50,118,141,"#3d444a");r(112,44,124,52,"#e8c860");poly([[112,52],[124,52],[144,142],[92,142]],"#2c3036");
+  }else if(name==="tent"&&modern){
     base("#3c4038","#33352c","#2a2c24");r(0,0,W,12,"#2a2d26");r(34,26,166,104,"#b9ad86","#4a3a24");poly([[46,92],[70,60],[92,74],[120,44],[154,88],[150,98],[50,98]],"#93a071");line(60,40,96,84,"#5f7f95",2);line(96,84,150,70,"#5f7f95",2);
     [[74,58,"#96281e"],[112,66,"#96281e"],[132,52,"#2f4f7a"],[92,88,"#2f4f7a"]].forEach(function(f){r(f[0],f[1],f[0],f[1]+8,"#2a2118");r(f[0]+1,f[1],f[0]+6,f[1]+4,f[2])});r(98,0,102,14,"#1c1e19");poly([[90,14],[110,14],[116,22],[84,22]],"#d9b45a");r(40,120,160,126,"#5a4a30","#1a1510");r(46,127,154,139,"#42361f");r(60,114,78,119,"#cfc6a4");
   }else if(name==="tent"){
@@ -124,8 +140,9 @@ function set(name,modern,huaxia){
   return sets[key]=cv;
 }
 function scene(L,bg){
+  var fixed=bg==="office"||bg==="war"||bg==="alley";
   // 游牧之国没有宫殿：都在大帐里
-  var line=L.line||"Huaxia";if(line==="Youmu"&&!L.modern)bg="tent";
+  var line=L.line||"Huaxia";if(line==="Youmu"&&!L.modern&&!fixed)bg="tent";
   var d=el("div","ps-sc"),cv=document.createElement("canvas"),src=set(bg,L.modern,line==="Huaxia"||line==="Japan"||line==="Origins");cv.width=src.width;cv.height=src.height;cv.getContext("2d").drawImage(src,0,0);d.appendChild(cv);return d;
 }
 function figure(box,look,id,x,w){
@@ -395,5 +412,5 @@ function pick(on){
   document.body.appendChild(o);o.scrollTop=scroll;
 }
 function vacant(){S=EC.state();shell(false);if(elegy())return;pick(!pickOff)}
-window.PERSONA={render:render,main:renderMain,after:afterDuty,vacant:vacant,open:function(){pickOff=false;vacant()},home:function(){go("now")},reset:function(){pick(false);shell(false)}};
+window.PERSONA={kit:{scene:scene,figure:figure,face:face,bar:bar,dots:dots,button:button},render:render,main:renderMain,after:afterDuty,vacant:vacant,open:function(){pickOff=false;vacant()},home:function(){go("now")},reset:function(){pick(false);shell(false)}};
 })();

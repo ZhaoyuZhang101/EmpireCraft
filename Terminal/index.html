@@ -1650,7 +1650,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=38;
+var NEED=39;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -5717,7 +5717,10 @@ function renderDecrees(){
   var d=state.decrees||{groups:[],pending:[],orders:[]},box=$("decrees");
   var banner=$("pending-banner");
   banner.hidden=!d.pending.length;banner.textContent=t("pending_banner",d.pending.length);banner.onclick=goCourt;badge("nb-decrees",0);
+  if(state.envoys)badge("nb-decrees",state.envoys);
   if(box.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;
+  // 外交各屏归 diplomacy.js(见 TerminalHost.Diplomacy)
+  if(window.DIPLO&&DIPLO.on(box))return;
   // 国策那一组里滑块、开关摆弄到一半：别重画，免得改到一半的没了
   if(openGroup==="policy"&&box.firstChild&&xBusy("govern"))return;
   box.textContent="";
@@ -5740,7 +5743,12 @@ function renderDecrees(){
     tile.onclick=function(){openGroup=g.id;store("ec_group",g.id);renderDecrees()};
     strip.appendChild(tile);
   });
-  if(groups.length||gov)box.appendChild(strip);
+  if(window.DIPLO&&d.groups.some(function(g){return g.id==="diplomacy"})){
+    var dt=el("button","tile");dt.appendChild(ic("g_diplomacy",28));dt.appendChild(el("span",null,t("g_diplomacy")));
+    if(state.envoys)dt.appendChild(el("i","badge",String(state.envoys)));
+    dt.onclick=function(){DIPLO.open(null,state.envoys);renderDecrees()};strip.appendChild(dt);
+  }
+  if(strip.children.length)box.appendChild(strip);
   box.appendChild(el("div","sub mc-maphint",t("dp_on_map")));
   if(gov&&openGroup==="policy"){var pbox=el("div");box.appendChild(pbox);xPanel(pbox,gov,"govern")}
   groups.forEach(function(g){
@@ -8370,10 +8378,22 @@ function realmDiplo(g,r,mr){
     openSheet({title:t("spy_pick",r.name),prefix:r.name+"：",note:t("spy_hire_note",sg.months),items:sg.costs.map(function(cost,i){
       return{label:t("spy_tier",i+1,cost),why:sg.purse<cost?t("spy_poor"):"",payload:{id:"spy.hire",target:tg.id,choice:String(i+1)}}})});
   });
+  // 这一国的外交页(见 diplomacy.js)
+  if(window.DIPLO){var db=el("button","pick primary");db.style.justifyContent="center";db.appendChild(el("span",null,t("dq_title")+" ›"));db.onclick=function(){openDiplo("realm:"+r.id)};body.appendChild(db)}
   Object.keys(r.cannot||{}).forEach(function(k){
     var label=g.names[k]||k;cell("d_"+k,label,true,function(){toast(label+"："+r.cannot[k],true)});
   });
   if(grid.children.length){var h=el("div","mc-dip-h",t("g_diplomacy"));body.appendChild(h);body.appendChild(grid)}
+}
+// 外交页：从地图、国卡进来的也落在施政页里
+function openDiplo(what){if(!window.DIPLO)return;DIPLO.open(what,state&&state.envoys);if(page!=="decrees")goPage("decrees");renderDecrees()}
+// 往一国遣细作(外交页的「谋划」)：挑身价；已有细作、没有名额的说一声
+function spyOn(id){
+  var sg=((state.decrees||{}).groups||[]).filter(function(o){return o.id==="spy"})[0],tg=sg&&spyTarget(sg,id);
+  if(!tg){toast(t("spy_none"),true);return}
+  if(tg.has||!sg.room){toast(tg.has?t("spy_has"):t("spy_full"));return}
+  openSheet({title:t("spy_pick",tg.name||""),note:t("spy_hire_note",sg.months),items:sg.costs.map(function(cost,i){
+    return{label:t("spy_tier",i+1,cost),why:sg.purse<cost?t("spy_poor"):"",payload:{id:"spy.hire",target:tg.id,choice:String(i+1)}}})});
 }
 // 暗探的目标单是分组的(天下、帝国底下各国)：摊平了找这一国
 function spyTarget(g,id){
@@ -9417,9 +9437,12 @@ $("a2hs").hidden=!!(navigator.standalone||(window.matchMedia&&(window.matchMedia
 $("sheet-close").onclick=closeSheet;$("sheet-back").onclick=closeSheet;
 // 身份玩法的几页另成一个文件(persona.js)：把要用的几样露给它，它载入了再接着走
 window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSkin:yaqiSkin,show:show,toast:toast,api:api,poll:poll,prSend:prSend,prMapShow:prMapShow,
+  spy:spyOn,openDiplo:openDiplo,
   render:function(){if(state)render()},state:function(){return state},lang:function(){return lang}};
 $("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
-(function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render()};document.body.appendChild(s)})();
+(function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render();
+  // 外交各屏借 persona.js 的部件，等它好了再载
+  var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render()};document.body.appendChild(d)};document.body.appendChild(s)})();
 applyLang();
 hashAdminGo();
 poll();

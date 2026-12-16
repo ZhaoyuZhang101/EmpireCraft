@@ -391,6 +391,7 @@ public static class DataManager
         EmpireCraft.Scripts.Terminal.GentryBook.Load(saveData.terminal_gentry);
         EmpireCraft.Scripts.Terminal.OfficialBook.Load(saveData.terminal_official);
         EmpireCraft.Scripts.Terminal.LifeBook.Load(saveData.terminal_lives);
+        EmpireCraft.Scripts.Terminal.EnvoyBook.Load(saveData.terminal_envoys);
         EmpireCraft.Scripts.Terminal.GeneralBook.Load(saveData.terminal_generals);
         EmpireCraft.Scripts.Terminal.AmbitionBook.Load(saveData.terminal_ambitions);
         EmpireCraft.Scripts.Terminal.PalaceBook.Load(saveData.terminal_palace);
@@ -668,6 +669,7 @@ public static class DataManager
         saveData.terminal_gentry = EmpireCraft.Scripts.Terminal.GentryBook.Save();
         saveData.terminal_official = EmpireCraft.Scripts.Terminal.OfficialBook.Save();
         saveData.terminal_lives = EmpireCraft.Scripts.Terminal.LifeBook.Save();
+        saveData.terminal_envoys = EmpireCraft.Scripts.Terminal.EnvoyBook.Save();
         saveData.terminal_generals = EmpireCraft.Scripts.Terminal.GeneralBook.Save();
         saveData.terminal_ambitions = EmpireCraft.Scripts.Terminal.AmbitionBook.Save();
         saveData.terminal_palace = EmpireCraft.Scripts.Terminal.PalaceBook.Save();

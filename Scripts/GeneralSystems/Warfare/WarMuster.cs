@@ -217,6 +217,22 @@ public static class WarMuster
         return best ?? attacker.capital;
     }
 
+    // 正冲着 target(或它的中央、它的成员)集结
+    public static bool Against(Kingdom kingdom, Kingdom target)
+    {
+        if (!Mustering(kingdom) || !Alive(target)) return false;
+        Kingdom aim = World.world.kingdoms.get(kingdom.GetOrCreate().muster_target_id);
+        return aim != null && (aim == target || FrontSystem.Realm(aim) == FrontSystem.Realm(target));
+    }
+
+    // 谈成撤军：冲着 target 的集结就此作罢，人马解散归镇
+    public static void StandDown(Kingdom kingdom, Kingdom target)
+    {
+        if (!Against(kingdom, target)) return;
+        LogService.LogInfo($"[EmpireCraft][集结] {kingdom.GetKingdomName()} 与 {target.GetKingdomName()} 谈成撤军，集结作罢");
+        Clear(kingdom);
+    }
+
     private static void Clear(Kingdom kingdom)
     {
         var data = kingdom.GetOrCreate();
