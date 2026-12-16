@@ -75,7 +75,7 @@ public static class EnclaveFill
             {
                 layer.full = full;
                 layer.fullHook = (zone, option) =>
-                    option == 0 && zone != null && layer.fill.TryGetValue(zone, out IMetaObject meta) ? meta : full(zone, option);
+                    option == 0 && Filled(layer, zone) is IMetaObject meta ? meta : full(zone, option);
                 LayerHooks.Add(layer.fullHook, full);
                 asset.tile_get_metaobject = layer.fullHook;
             }
@@ -83,7 +83,7 @@ public static class EnclaveFill
             if (simple != null && !LayerHooks.Contains(simple, layer.simpleHook))
             {
                 layer.simple = simple;
-                layer.simpleHook = zone => zone != null && layer.fill.TryGetValue(zone, out IMetaObject meta) ? meta : simple(zone);
+                layer.simpleHook = zone => Filled(layer, zone) ?? simple(zone);
                 LayerHooks.Add(layer.simpleHook, simple);
                 asset.tile_get_metaobject_0 = layer.simpleHook;
             }
@@ -100,6 +100,10 @@ public static class EnclaveFill
             }
         }
     }
+
+    // 这块补成了谁的。几秒才重算一次，那一家这当口亡了的不算：数据已经清掉，拿去取编号、颜色会出错
+    private static IMetaObject Filled(Layer layer, TileZone zone) =>
+        zone != null && layer.fill.TryGetValue(zone, out IMetaObject meta) && meta != null && meta.isAlive() ? meta : null;
 
     // 图层本来按城池归属取的(套在里面的那个)
     private static IMetaObject Original(Layer layer, TileZone zone) =>

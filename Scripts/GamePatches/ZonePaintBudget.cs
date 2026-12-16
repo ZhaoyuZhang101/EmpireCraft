@@ -109,12 +109,22 @@ public class ZonePaintBudget : GamePatch
 
     private static void AfterZoneReset(TileZone __instance) => SmoothBorders.Stamp(__instance);
 
-    // 原版巡检一轮里的延后、清块都只关眼下这一层，不算重画记号(见 BeforeRedraw)
+    // 原版巡检一轮里的延后、清块都只关眼下这一层，不算重画记号(见 BeforeRedraw)。
+    // 画图层排在一遍模拟的前头，异常抛出去，这一遍里城、人、国的步骤就全跳过了：记下来(至多十秒一条)，这一轮不画，世界照常走
     private static global::System.Exception RedrawFinally(global::System.Exception __exception)
     {
         if (SmoothBorders.QuietResets > 0) SmoothBorders.QuietResets--;
-        return __exception;
+        if (__exception == null) return null;
+        _drawFaults++;
+        if (Time.unscaledTime - _drawFaultAt < DrawFaultSeconds) return null;
+        _drawFaultAt = Time.unscaledTime;
+        LogService.LogWarning($"[EmpireCraft][地块上色] 这一轮没画成(累计 {_drawFaults} 次)：{__exception}");
+        return null;
     }
+
+    private const float DrawFaultSeconds = 10f;
+    private static float _drawFaultAt = -DrawFaultSeconds;
+    private static int _drawFaults;
 
     // 原版清空了一块地：平滑国界忘掉它记下的底色、渐变(见 SmoothBorders.Cleared)；它也不再排队等上色
     private static void AfterZoneClear(TileZone pZone)

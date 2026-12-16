@@ -42,9 +42,9 @@ public static partial class CommandAreaSystem
 
     #region 读
 
-    // 这国的兵归哪个兼镇的都督统；没有为空
+    // 这国的兵归哪个兼镇的都督统；没有为空。刚亡的国数据已经清掉，连编号都取不得，这几处都先核对(画地图的会拿着亡国来问)
     public static CommandAreaData AreaOf(Kingdom kingdom) =>
-        kingdom != null && ByMember.TryGetValue(kingdom.id, out CommandAreaData area) ? area : null;
+        kingdom?.data != null && ByMember.TryGetValue(kingdom.id, out CommandAreaData area) ? area : null;
 
     public static bool SameArea(Kingdom a, Kingdom b) => AreaOf(a) is CommandAreaData area && area == AreaOf(b);
 
@@ -52,7 +52,7 @@ public static partial class CommandAreaSystem
     // 只管显示，点选、悬停、统计仍按各国。月中有谁脱离了帝国，名单要到下月才理，这里当场核对
     public static Kingdom MapSeat(Kingdom kingdom)
     {
-        if (kingdom == null || ByMember.Count == 0 || !ByMember.TryGetValue(kingdom.id, out CommandAreaData area) ||
+        if (kingdom?.data == null || ByMember.Count == 0 || !ByMember.TryGetValue(kingdom.id, out CommandAreaData area) ||
             kingdom.id == area.seat_kingdom_id) return kingdom;
         Kingdom seat = World.world.kingdoms.get(area.seat_kingdom_id);
         return Alive(seat) && Alive(kingdom) && seat.GetEmpire() is Empire empire && kingdom.GetEmpire() == empire &&
@@ -87,7 +87,7 @@ public static partial class CommandAreaSystem
     public static bool Refuses(Kingdom kingdom) => AreaOf(kingdom) is CommandAreaData area && area.defiance >= CommandRules.Config.refuse_from;
 
     // 兼镇都督的兵略加成(同战时统帅的算法)；没有为 1
-    public static float Factor(Kingdom kingdom) => kingdom != null && Factors.TryGetValue(kingdom.id, out float factor) ? factor : 1f;
+    public static float Factor(Kingdom kingdom) => kingdom?.data != null && Factors.TryGetValue(kingdom.id, out float factor) ? factor : 1f;
 
     public static PersonView HolderOf(CommandAreaData area)
     {

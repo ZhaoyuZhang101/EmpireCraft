@@ -82,8 +82,13 @@ public static partial class SmoothBorders
     private const float UploadInterval = 0.05f;
     private static float _uploadAt = -10f;
     private static bool _uploadNow;
-    // 画布出过错：本局退回原版巡检(只记一次错)
+    // 画布出错多半是一时的(刚亡的国还挂在哪张表里)：地图留着原样歇一会儿，整张重画再试；
+    // 不久又出、连着攒够次数才退回原版巡检(慢)，读档、换世界后重新试
+    private const int MaxFailures = 4;
+    private const float RetrySeconds = 2f, ForgiveSeconds = 60f;
     private static bool _canvasBroken;
+    private static int _canvasFailures;
+    private static float _canvasFailedAt = -1000f;
 
     // 画布接手的图层：平滑国界接手的(原版按地块取归属的、城市、联盟)
     private static bool CanvasHandles(MetaTypeAsset layer, int option) =>
@@ -187,15 +192,24 @@ public static partial class SmoothBorders
     internal static bool CanvasDraw(ZoneCalculator calc)
     {
         if (_canvasBroken) return false;
+        if (_canvasFailures > 0 && Time.unscaledTime - _canvasFailedAt < RetrySeconds && CanvasHandles(calc?._mode_asset, 0)) return true;
         try
         {
             return DrawCanvas(calc);
         }
         catch (Exception exception)
         {
+            float now = Time.unscaledTime;
+            _canvasFailures = now - _canvasFailedAt > ForgiveSeconds ? 1 : _canvasFailures + 1;
+            _canvasFailedAt = now;
+            CanvasReset();
+            if (_canvasFailures < MaxFailures)
+            {
+                LogService.LogWarning($"[EmpireCraft][整图画布] 出错(第 {_canvasFailures} 次)，{RetrySeconds:0} 秒后整张重画：{exception}");
+                return true;
+            }
             _canvasBroken = true;
-            CanvasRelease();
-            LogService.LogError($"[EmpireCraft][整图画布] 出错，本局改回原版巡检上色：{exception}");
+            LogService.LogError($"[EmpireCraft][整图画布] 连着出错，改回原版巡检上色：{exception}");
             ZonePaintBudget.RepaintEverything();
             return false;
         }

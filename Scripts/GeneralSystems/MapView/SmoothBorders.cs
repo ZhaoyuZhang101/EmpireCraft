@@ -97,7 +97,7 @@ public static partial class SmoothBorders
             zone.city?.kingdom is Kingdom kingdom && kingdom.isAlive() && !kingdom.wild)
             meta = kingdom;
         // 兼镇在国家图层上画成一家(见 CommandAreaSystem.MapSeat)；帝国图层上各画各的镇也一样
-        if (ControlLayer(layer) && meta is Kingdom member) meta = CommandAreaSystem.MapSeat(member);
+        if (ControlLayer(layer) && meta is Kingdom member && member.isAlive()) meta = CommandAreaSystem.MapSeat(member);
         return meta != null && meta.isAlive() ? meta : null;
     }
 
@@ -911,6 +911,8 @@ public static partial class SmoothBorders
         Snapshots.Clear();
         DropLayerImages();
         CanvasReset();
+        _canvasBroken = false;
+        _canvasFailures = 0;
         Array.Clear(_hasBase, 0, _hasBase.Length);
         ResetOwners();
         Array.Clear(_outline, 0, _outline.Length);
