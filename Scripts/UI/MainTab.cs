@@ -175,6 +175,7 @@ internal static class MainTab
         LawsWindow.CreateAndInit(nameof(LawsWindow), new Vector2(590f, 380f));
         WorldAffairsWindow.CreateAndInit(nameof(WorldAffairsWindow), new Vector2(590f, 380f));
         CollectionWindow.CreateAndInit(nameof(CollectionWindow), new Vector2(590f, 380f));
+        TrendWindow.CreateAndInit(nameof(TrendWindow), new Vector2(590f, 380f));
         // 宗教窗口(点宗教图层、原版宗教链接时打开，见 ReligionWindowRedirectPatch)与天下宗教名册
         ReligionInfoWindow.CreateAndInit(nameof(ReligionInfoWindow), new Vector2(590f, 380f));
         WorldReligionsWindow.CreateAndInit(nameof(WorldReligionsWindow), new Vector2(590f, 380f));
@@ -248,6 +249,7 @@ internal static class MainTab
             [nameof(WorldAffairsWindow)] = "iconWorldInfo",
             [nameof(CollectionWindow)] = "iconFavoritesList",
             [nameof(CultureBooksWindow)] = "iconBooks",
+            [nameof(TrendWindow)] = "iconCompareStatistics",
             [nameof(WorldReligionsWindow)] = "iconReligion",
             [nameof(WarInfoWindow)] = "iconWar",
             [nameof(WildernessWindow)] = "iconLand",
