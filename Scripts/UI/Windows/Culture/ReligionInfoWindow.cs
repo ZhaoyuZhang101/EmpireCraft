@@ -132,6 +132,7 @@ public partial class ReligionInfoWindow : ShellWindow<ReligionInfoWindow>
         }
         Religion religion = _religion;
         Survey();
+        foot.Add((ShellArt.Icon("seal"), L("language_traits"), () => ReligionTraitWindow.Open(religion), L("trait_edit_tip")));
         foot.Add((ShellArt.Icon("keys"), L("religion_nav_vanilla"), () => ReligionWindowRedirectPatch.OpenVanilla(religion), L("religion_open_vanilla")));
         (string standing, _) = ReligionDisplay.Standing(religion);
         string branch = IslamicSchismSystem.BranchLabel(religion);

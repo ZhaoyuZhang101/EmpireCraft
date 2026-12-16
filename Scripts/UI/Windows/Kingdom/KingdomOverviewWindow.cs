@@ -340,7 +340,8 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Page(Annals, "tablet"),
             Link("nation_wiki_open", "open_book", () => NationWikiWindow.Open(kingdom)),
             Link("empire_page_technology", "compass", () => TechWindow.Open(kingdom)),
-            // 特质、原版统计只有原版界面有
+            Link("kov_open_traits", "seal", () => KingdomTraitWindow.Open(kingdom)),
+            // 原版统计只有原版界面有
             Link("kov_open_vanilla", "keys", () => KingdomWindowRedirectPatch.OpenVanilla(kingdom))
         };
     }

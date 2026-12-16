@@ -214,6 +214,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         AddRealmFoot(foot);
         // 对得上原版氏族的(有族人在地图上)留一个进原版窗口的口子(见 ClanWindowRedirectPatch)
         Clan vanilla = EmpireCraft.Scripts.GamePatches.ClanWindowRedirectPatch.VanillaOf(_sc);
+        if (vanilla != null) foot.Add((ShellArt.Icon("seal"), LM.Get("language_traits"), () => ClanTraitWindow.Open(vanilla), LM.Get("trait_edit_tip")));
         if (vanilla != null)
             foot.Add((ShellArt.Icon("keys"), LM.Get("religion_nav_vanilla"), () => EmpireCraft.Scripts.GamePatches.ClanWindowRedirectPatch.OpenVanilla(vanilla), null));
         Shell.DrawRail(new RealmShell.RailHead

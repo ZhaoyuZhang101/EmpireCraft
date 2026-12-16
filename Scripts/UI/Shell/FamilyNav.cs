@@ -159,6 +159,8 @@ public static class CultureNav
             Line = known ? string.Format(LM.Get("culture_nav_line"), entry.Realms.Count, entry.Cities) : null,
             Foot = new List<(Sprite, string, UnityAction, string)> { (ShellArt.Icon("list"), LM.Get("culture_nav_switch"), () => CultureInfoWindow.Open(culture, All), null) }
         };
+        if (known && CultureTraitWindow.CanEdit(culture))
+            head.Foot.Add((ShellArt.Icon("seal"), LM.Get("language_traits"), () => CultureTraitWindow.Open(culture), LM.Get("trait_edit_tip")));
         RailNavItem Item(string id, string icon, UnityAction open, int count = 0) => new()
         {
             Id = id, Label = LM.Get(id), Icon = ShellArt.Icon(icon), Open = open, Count = count > 0 ? count.ToString() : null, Visible = known || id == Species

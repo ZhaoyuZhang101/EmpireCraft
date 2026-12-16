@@ -130,10 +130,14 @@ internal static class MainTab
         SpecificClanListWindow.CreateAndInit(nameof(SpecificClanListWindow), new Vector2(590f, 380f));
         FactionDetailWindow.CreateAndInit(nameof(FactionDetailWindow), new Vector2(590f, 380f));
         TraitsSelectWindow.CreateAndInit(nameof(TraitsSelectWindow), new Vector2(590f, 380f));
-        // 人物、语言、物种增删特质(各自窗口「特质」卡的「编辑」)
+        // 增删特质：人物、语言、物种(各自窗口「特质」卡的「编辑」)，文化、宗教、氏族、王国(左栏的「特质」)
         PersonTraitWindow.CreateAndInit(nameof(PersonTraitWindow), new Vector2(590f, 380f));
         LanguageTraitWindow.CreateAndInit(nameof(LanguageTraitWindow), new Vector2(590f, 380f));
         SubspeciesTraitWindow.CreateAndInit(nameof(SubspeciesTraitWindow), new Vector2(590f, 380f));
+        CultureTraitWindow.CreateAndInit(nameof(CultureTraitWindow), new Vector2(590f, 380f));
+        ReligionTraitWindow.CreateAndInit(nameof(ReligionTraitWindow), new Vector2(590f, 380f));
+        ClanTraitWindow.CreateAndInit(nameof(ClanTraitWindow), new Vector2(590f, 380f));
+        KingdomTraitWindow.CreateAndInit(nameof(KingdomTraitWindow), new Vector2(590f, 380f));
         AddFactionMemberWindow.CreateAndInit(nameof(AddFactionMemberWindow), new Vector2(590f, 380f));
         AddFactionWindow.CreateAndInit(nameof(AddFactionWindow), new Vector2(590f, 380f));
         EmpireHistoryWindow.CreateAndInit(nameof(EmpireHistoryWindow), new Vector2(590f, 380f));
