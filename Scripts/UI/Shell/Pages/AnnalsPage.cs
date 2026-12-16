@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
 using EmpireCraft.Scripts.UI.Components;
@@ -15,7 +16,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 // 国史(用户 2026-12-13 "君主世系改成国家历史吧""现在我想看详细的国家历史还得去个人里面一个个点开看")：一页看完一国的来龙去脉。
 //   · 上：城数随年起落，各朝一色，大事标在曲线上，底下一段一位君主(宽窄按在位年数)；
 //   · 左：世系，分朝代铺底；君主大卡，后妃与没即位的子女画小像，去世的压黑；可拖、滚轮缩放；
-//   · 右：选中那一位的生平数字与在位大事，按纪年分节。
+//   · 右：选中那一位的生平数字，底下两页：在位大事(按纪年分节)、一生功过(一杆秤，左功右过，末了是谥议)。
 // 帝国、王国、已亡的帝国同一页，内容由 NationAnnals 归纳
 public sealed class AnnalsPage
 {
@@ -28,6 +29,8 @@ public sealed class AnnalsPage
     private object _subject;
     private int _selected = -1, _page;
     private string _kind;
+    // 右边看的是功过还是大事；换一位君主照旧
+    private bool _merits;
     private EmpireCraftHistory _pending;
     private GraphView _graph;
     // 点一下重画时世系图停在原处；换到图外的一位时挪过去
@@ -418,11 +421,22 @@ public sealed class AnnalsPage
         if (spouse != null && body.W - x > 80f) Fact("phoenix", spouse.name, ShellColors.Text, LM.Get("annals_consort"));
         body.Fill(0f, 92f, body.W, 2f, ShellColors.Rule);
 
+        float top = 98f;
+        // 没有功过可称的(王国、共和国、剧本前史)只有大事
+        if (reign.Merits.Count > 0 || !string.IsNullOrEmpty(reign.Record?.shi_reason))
+        {
+            body.Chips(0f, top, (LM.Get("annals_deeds"), !_merits, () => Turn(false)), (LM.Get("annals_merits"), _merits, () => Turn(true)));
+            if (_merits)
+            {
+                DrawMerits(body, top + 34f, reign);
+                return;
+            }
+        }
+
         List<AnnalsEvent> told = reign.Events.Where(item => _kind == null || item.Kind == _kind).ToList();
         int pages = Mathf.Max(1, (told.Count + EventsPerPage - 1) / EventsPerPage);
         if (_page < 0) _page = 0;
         _page = Mathf.Min(_page, pages - 1);
-        float top = 98f;
         if (pages > 1)
         {
             body.Button("‹", body.W - 110f, top, 30f, 26f, () => Turn(-1), true, _page > 0);
@@ -430,6 +444,7 @@ public sealed class AnnalsPage
             body.Button("›", body.W - 30f, top, 30f, 26f, () => Turn(1), true, _page + 1 < pages);
             top += 30f;
         }
+        else if (reign.Merits.Count > 0 || !string.IsNullOrEmpty(reign.Record?.shi_reason)) top += 34f;
         DrawEvents(body, top, told.Skip(_page * EventsPerPage).Take(EventsPerPage).ToList());
     }
 
@@ -437,6 +452,167 @@ public sealed class AnnalsPage
     {
         _page += by;
         _redraw();
+    }
+
+    private void Turn(bool merits)
+    {
+        if (_merits == merits) return;
+        _merits = merits;
+        _redraw();
+    }
+
+    // ───────── 功过 ─────────
+    private const float MeritRow = 30f, DebateH = 78f;
+
+    private void DrawMerits(Pane body, float top, AnnalsReign reign)
+    {
+        List<PosthumousMerit> good = reign.Merits.Where(merit => merit.Points > 0).OrderByDescending(merit => merit.Points).ToList(),
+            bad = reign.Merits.Where(merit => merit.Points < 0).OrderBy(merit => merit.Points).ToList();
+        int plus = good.Sum(merit => merit.Points), minus = -bad.Sum(merit => merit.Points);
+        bool debated = !string.IsNullOrEmpty(reign.Record?.shihao_name) && reign.Record.shihao_name != PosthumousNameGenerator.ScriptedTitle;
+        float bottom = body.H - (debated ? DebateH : 0f);
+
+        DrawScale(body.Sub((body.W - 408f) / 2f, top, 408f, 108f, "Scale"), plus, minus);
+        body.Text(plus.ToString(), 0f, top + 34f, 60f, 28f, ShellColors.Green, 22f);
+        body.Text(LM.Get("annals_merit_good"), 0f, top + 62f, 60f, 20f, ShellColors.Muted, 14f);
+        body.Text(minus.ToString(), body.W - 60f, top + 34f, 60f, 28f, ShellColors.Red, 22f, TextAnchor.MiddleRight);
+        body.Text(LM.Get("annals_merit_bad"), body.W - 60f, top + 62f, 60f, 20f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+        top += 110f;
+
+        float height = bottom - top - 4f;
+        Pane list = body.Scroll(0f, top, body.W, height, Mathf.Max(good.Count, bad.Count) * MeritRow);
+        float column = (list.W - 8f) / 2f, most = Mathf.Max(1, reign.Merits.Select(merit => Math.Abs(merit.Points)).DefaultIfEmpty(1).Max());
+        for (int i = 0; i < good.Count; i++) DrawMerit(list.Cell(0f, i * MeritRow, column, MeritRow - 3f), good[i], reign, most);
+        for (int i = 0; i < bad.Count; i++) DrawMerit(list.Cell(column + 8f, i * MeritRow, column, MeritRow - 3f), bad[i], reign, most);
+        if (debated) DrawDebate(body.Sub(0f, bottom, body.W, DebateH, "Debate"), reign);
+    }
+
+    private static void DrawMerit(Pane row, PosthumousMerit merit, AnnalsReign reign, float most)
+    {
+        bool good = merit.Points > 0;
+        string name = LM.Get(MeritKey(merit)), points = (good ? "+" : "-") + Math.Abs(merit.Points);
+        row.Fill(2f, row.H - 5f, (row.W - 4f) * Math.Abs(merit.Points) / most, 3f, ShellColors.Hex(good ? 0x37522C : 0x5A2A22));
+        row.Icon(MeritIcon(merit.Key), 4f, 0f, 26f);
+        float wide = Pane.TextWidth(points, 16f) + 4f;
+        row.Text(name, 36f, 0f, row.W - 44f - wide, row.H - 3f);
+        row.Text(points, row.W - wide - 7f, 0f, wide, row.H - 3f, good ? ShellColors.Green : ShellColors.Red, 16f, TextAnchor.MiddleRight);
+        row.Hit(0f, 0f, row.W, row.H, null, $"{name} {points}", MeritNote(merit.Key, reign.Facts));
+    }
+
+    // 一样事有功有过的，过另有说法(武功 / 败绩)
+    private static string MeritKey(PosthumousMerit merit) =>
+        "posthumous_merit_" + merit.Key + (merit.Points < 0 && (merit.Key == "war" || merit.Key == "mandate") ? "_bad" : "");
+
+    private static string MeritIcon(string key) => key switch
+    {
+        "founder" => "imperial_seal", "restorer" => "sun", "expand" or "loss" => "city", "war" => "swords",
+        "crushed" or "revolt_lost" => "heat_flag", "mandate" => "ding", "years" => "calendar", "controlled" => "chain", "fault" => "bamboo", _ => "crown"
+    };
+
+    // 这一条是怎么来的：只写数
+    private static string MeritNote(string key, ReignFacts facts) => key switch
+    {
+        "expand" => $"{LM.Get("annals_cities")} {facts.Start} › {Math.Max(facts.Max, facts.End)}",
+        "loss" => $"{LM.Get("annals_cities")} {(facts.KnownStart ? facts.Start : facts.Max)} › {facts.End}",
+        "war" => $"{LM.Get("annals_wars")}　{facts.Won} : {facts.Lost}",
+        "crushed" => $"{LM.Get("annals_rebellions")} {facts.Rebellions - facts.RebellionsLost} / {facts.Rebellions}",
+        "revolt_lost" => $"{LM.Get("annals_rebellions")} {facts.RebellionsLost} / {facts.Rebellions}",
+        "mandate" => $"{facts.StartMandate} › {facts.EndMandate}",
+        "years" => string.Format(LM.Get("annals_years"), facts.Years),
+        "fault" => string.Format(LM.Get("posthumous_merit_fault_note"), facts.Faults),
+        _ => ""
+    };
+
+    // 一杆秤：横梁往重的那头倾，两盘各堆砝码(六分一块，至多九块)。画在 204 × 54 的格子上，一格两个像素
+    private static void DrawScale(Pane area, int good, int bad)
+    {
+        const int middle = 102, arm = 66, high = 12, cord = 24;
+        Color32 brass = ShellColors.Hex(0xB08A3E), dark = ShellColors.Hex(0x6E5224), light = ShellColors.Hex(0xECC870);
+        void Dots(int x, int y, int width, int height, Color32 color) => area.Fill(x * 2f, y * 2f, width * 2f, height * 2f, color);
+        Dots(middle - 1, 7, 3, 43, brass);
+        Dots(middle + 1, 7, 1, 43, dark);
+        Dots(middle - 11, 50, 23, 2, brass);
+        Dots(middle - 15, 52, 31, 2, dark);
+
+        float tilt = Mathf.Clamp((good - bad) / 6f, -9f, 9f);
+        if (good != bad && Mathf.Abs(tilt) < 1f) tilt = Mathf.Sign(tilt);
+        int Level(int x) => high - Mathf.RoundToInt(tilt * x / arm);
+        // 横梁按高低一段一段画
+        for (int from = -arm; from <= arm;)
+        {
+            int to = from, y = Level(from);
+            while (to + 1 <= arm && Level(to + 1) == y) to++;
+            Dots(middle + from, y, to - from + 1, 1, light);
+            Dots(middle + from, y + 1, to - from + 1, 1, brass);
+            from = to + 1;
+        }
+        Dots(middle - 3, 9, 7, 7, light);
+        Dots(middle - 1, 11, 3, 3, dark);
+        Dots(middle - 1, 4, 3, 4, light);
+
+        void Plate(int side, int weight, Color32 color)
+        {
+            int x = middle + side * arm, y = Level(side * arm), plate = y + cord;
+            for (int i = 0; i < 22; i++)
+            {
+                int spread = i * 17 / 21;
+                Dots(x - spread, y + 2 + i, 1, 1, dark);
+                Dots(x + spread, y + 2 + i, 1, 1, dark);
+            }
+            Dots(x - 19, plate, 39, 1, light);
+            Dots(x - 16, plate + 1, 33, 2, brass);
+            Dots(x - 11, plate + 3, 23, 1, dark);
+            int blocks = weight <= 0 ? 0 : Mathf.Min(9, Mathf.CeilToInt(weight / 6f));
+            for (int row = 0; blocks > 0; row++)
+            {
+                int count = Mathf.Min(4 - row, blocks);
+                blocks -= count;
+                for (int i = 0; i < count; i++)
+                {
+                    int left = x - count * 4 + i * 8, floor = plate - 1 - row * 4;
+                    Dots(left, floor - 3, 7, 4, ShellColors.Shade(color, 0.55f));
+                    Dots(left, floor - 3, 6, 3, color);
+                }
+            }
+        }
+        Plate(-1, good, ShellColors.Green);
+        Plate(1, bad, ShellColors.Red);
+    }
+
+    // 谥议：朝臣所拟 → 嗣君(或权臣)定夺 → 定谥；后世改过的，画旧谥 → 改谥
+    private void DrawDebate(Pane area, AnnalsReign reign)
+    {
+        EmpireCraftHistory record = reign.Record;
+        bool revised = !string.IsNullOrEmpty(record.shi_former), overruled = !revised && !string.IsNullOrEmpty(record.shi_draft);
+        string settled = LM.Get(record.shihao_name), draft = revised ? record.shi_former.Split('·').Last().Trim() : overruled ? LM.Get(record.shi_draft) : settled;
+        string lean = revised ? "revised" : overruled ? record.shi_lean : "agreed";
+        area.Fill(0f, 0f, area.W, 2f, ShellColors.Rule);
+
+        float Tile(string text, string caption, bool final, float x, bool right)
+        {
+            float size = text.Length > 3 ? 18f : 25f, width = Mathf.Clamp(Pane.TextWidth(text, size) + 20f, 46f, 130f), left = right ? x - width : x;
+            Pane tile = area.Sub(left, 8f, width, 46f, "Shi").Style(final ? ShellStyle.CellOn : ShellStyle.Cell);
+            if (final) tile.Fill(2f, 2f, width - 4f, 42f, ShellColors.Hex(0x7D241B));
+            tile.Text(text, 2f, 0f, width - 4f, 46f, final ? ShellColors.Hex(0xFFEFC4) : ShellColors.Muted, size, TextAnchor.MiddleCenter);
+            area.Text(caption, left - 20f, 55f, width + 40f, 20f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
+            return width;
+        }
+        float first = Tile(draft, LM.Get(revised ? "posthumous_board_former" : "posthumous_board_draft"), false, 0f, false) + 10f;
+        float last = area.W - Tile(settled, LM.Get("posthumous_board_final"), true, area.W, true) - 10f, middle = (first + last) / 2f;
+        Color32 line = ShellColors.Hex(0x8D8468);
+        area.Fill(first, 31f, middle - 28f - first, 2f, line);
+        area.Fill(middle + 28f, 31f, last - 10f - middle - 28f, 2f, line);
+        area.Text("›", last - 10f, 20f, 12f, 24f, ShellColors.Gold, 16f, TextAnchor.MiddleCenter);
+        area.Text(LM.Get("posthumous_board_" + lean), middle - 60f, 55f, 120f, 20f,
+            lean == "agreed" || lean == "filial" ? ShellColors.Green : revised ? ShellColors.Gold : ShellColors.Red, 14f, TextAnchor.MiddleCenter);
+
+        string note = string.IsNullOrEmpty(record.shi_reason) ? "" : LM.Get(record.shi_reason);
+        if (revised) note += (note.Length > 0 ? "\n" : "") + LM.Get("posthumous_board_former") + " " + record.shi_former;
+        area.Hit(0f, 2f, area.W, area.H - 2f, null, $"{FullTitle(reign)} · {settled}", note);
+        // 点头像看人，放在悬停层上头
+        AnnalsReign heir = _annals.Reigns.SkipWhile(other => other != reign).Skip(1).FirstOrDefault();
+        if (revised || lean == "minister" || heir == null) area.Icon(lean == "minister" ? "minister" : "brush", middle - 18f, 10f, 36f);
+        else area.Avatar(heir.Person, middle - 21f, 9f, 42f);
     }
 
     private void DrawEvents(Pane body, float top, List<AnnalsEvent> told)

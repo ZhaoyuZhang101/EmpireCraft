@@ -466,18 +466,24 @@ public static partial class TerminalHost
             if (empire.data?.history != null)
                 for (int i = empire.data.history.Count - 1; i >= 0; i--)
                     if (empire.data.history[i] != null && !reigns.Contains(empire.data.history[i])) reigns.Add(empire.data.history[i]);
-            foreach (EmpireCraftHistory reign in reigns)
+            for (int at = 0; at < reigns.Count; at++)
             {
+                EmpireCraftHistory reign = reigns[at], before = at + 1 < reigns.Count ? reigns[at + 1] : null;
                 if (reign.descriptions == null) continue;
+                // 同一件事的几种说法并成一条(见 HistoryTwins)
+                bool Scripted(EmpireCraftHistory page) => page?.descriptions != null && page.descriptions.Any(item => item is { timestamp: < 0d });
+                var lines = reign.descriptions.Select(item => (item?.timestamp ?? -1d, TerminalIntel.Strip(item?.description ?? "").Trim())).ToList();
+                int[] into = NationAnnals.Twins.Fold(lines, Scripted(reign) || Scripted(before) && before.empire_name == reign.empire_name,
+                    NationAnnals.Enthroned(reign.descriptions));
                 for (int i = reign.descriptions.Count - 1; i >= 0 && items.Count < HistoryCap; i--)
                 {
                     HistoryDescription told = reign.descriptions[i];
-                    if (told == null || string.IsNullOrWhiteSpace(told.description)) continue;
+                    if (told == null || into[i] != i || string.IsNullOrWhiteSpace(told.description)) continue;
                     items.Add(new JObject
                     {
                         ["head"] = TerminalIntel.Strip(string.IsNullOrWhiteSpace(told.time) ? HistoryDateFormatter.GetYear(told.timestamp) : told.time),
                         ["when"] = told.timestamp >= 0 ? HistoryDateFormatter.GetMonthDay(told.timestamp) : "",
-                        ["text"] = TerminalIntel.Strip(told.description)
+                        ["text"] = lines[i].Item2
                     });
                 }
                 if (items.Count >= HistoryCap) break;

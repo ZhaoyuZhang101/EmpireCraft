@@ -321,19 +321,7 @@ public static partial class TerminalHost
         if (reign == null || !empire.AllowsPosthumousNames()) return;
         try
         {
-            PersonView ruler = seat.Realm.RulerPerson();
-            var draft = new EmpireCraftHistory
-            {
-                id = reign.id, identity_id = reign.identity_id, emperor = reign.emperor, dynasty_name = reign.dynasty_name,
-                royal_surname = reign.royal_surname, empire_name = reign.empire_name, is_first = reign.is_first,
-                total_time = Date.getYearsSince(empire.data.newEmperor_timestamp), start_cities = reign.start_cities,
-                max_cities = Math.Max(reign.max_cities, empire.countCities()), end_cities = empire.countCities(),
-                start_mandate = reign.start_mandate, end_mandate = empire.Mandate, wars_won = reign.wars_won,
-                wars_lost = reign.wars_lost, rebellions = reign.rebellions, rebellions_lost = reign.rebellions_lost,
-                age_at_end = ruler.Age, restorer = ruler.HasTrait(RulerTraitSystem.Restorer) || ruler.HasTrait(RulerTraitSystem.GreatRestorer),
-                ruler_grade = RulerQualitySystem.Of(ruler).ToString(), was_controlled = reign.was_controlled || empire.data.is_been_controlled
-            };
-            var names = PosthumousNameGenerator.Decide(empire, draft);
+            var names = PosthumousNameGenerator.Decide(empire, PosthumousNameGenerator.Living(empire));
             record.shi = (names.HasTemple ? LM.Get(names.miao) + LM.Get(names.miao_suffix) + " · " : "") + LM.Get(names.shi);
             record.shiReason = LM.Get(names.reason);
         }

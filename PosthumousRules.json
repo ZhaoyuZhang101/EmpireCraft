@@ -1,0 +1,267 @@
+{
+  "good_score": 20,
+  "bad_score": -20,
+  "great_score": 40,
+  "pair_score": 45,
+  "temple_era": 5,
+  "young_age": 16,
+  "youth_age": 20,
+  "youth_years": 5,
+  "short_years": 2,
+  "last_long_years": 15,
+  "expand_ratio": 1.5,
+  "great_expand_ratio": 2.0,
+  "second_growth": 1.2,
+  "founder": 30,
+  "restorer": 25,
+  "expand_per_double": 18,
+  "expand_max": 30,
+  "loss": 50,
+  "war": 5,
+  "war_max": 20,
+  "crushed": 2,
+  "crushed_max": 8,
+  "revolt_lost": -12,
+  "revolt_lost_max": -36,
+  "mandate_divisor": 4,
+  "mandate_max": 12,
+  "long_years": 25,
+  "long_merit": 8,
+  "reign_years": 40,
+  "reign_merit": 12,
+  "controlled": -8,
+  "fault": -4,
+  "fault_max": -20,
+  "fault_many": 4,
+  "grades": {
+    "Wise": 18,
+    "Weak": -6,
+    "Fatuous": -20,
+    "Dissolute": -24,
+    "Tyrant": -30
+  },
+  "lean_filial": 12,
+  "lean_hostile": -30,
+  "lean_minister_puppet": 8,
+  "lean_minister": -15,
+  "overrule_mandate": 1,
+  "collateral_mandate": 55,
+  "collateral_cost": 2,
+  "founder_honor_mandate": 1,
+  "revise_mandate": 40,
+  "restore_mandate": 2,
+  "strip_mandate": -1,
+  "honored_shi": ["宣", "景", "昭", "元", "懿", "献", "穆", "文"],
+  "categories": {
+    "founder_great": {
+      "policy": "always",
+      "zu": true,
+      "temple": ["高"],
+      "shi": ["武", "高"],
+      "pairs": ["神武", "圣武"]
+    },
+    "founder": {
+      "policy": "always",
+      "zu": true,
+      "temple": ["太"],
+      "shi": ["武", "文", "成"],
+      "pairs": ["文武", "圣文"]
+    },
+    "founder_poor": {
+      "policy": "always",
+      "zu": true,
+      "temple": ["太"],
+      "shi": ["成", "简", "恭"],
+      "pairs": ["安简"]
+    },
+    "founder_revived": {
+      "policy": "always",
+      "zu": true,
+      "temple": ["世", "烈"],
+      "shi": ["光", "昭"],
+      "pairs": ["光武", "昭烈"]
+    },
+    "abdicate": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["恭", "献", "顺"],
+      "pairs": ["恭愍", "恭惠"],
+      "zu": false
+    },
+    "fallen": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["哀", "愍", "怀", "末"],
+      "pairs": ["怀愍", "悼哀"],
+      "zu": false
+    },
+    "fallen_long": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["思", "愍", "哀"],
+      "pairs": ["愍思", "怀思"],
+      "zu": false
+    },
+    "fallen_bad": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["炀", "幽", "荒"],
+      "pairs": ["荒炀", "幽厉"],
+      "zu": false
+    },
+    "young": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["殇", "冲", "悼"],
+      "pairs": ["孝殇", "孝冲"],
+      "zu": false
+    },
+    "short": {
+      "policy": "late",
+      "temple": ["光", "顺", "宁", "睿"],
+      "shi": ["悼", "怀", "贞"],
+      "pairs": ["孝悼", "孝怀"],
+      "zu": false
+    },
+    "deposed_good": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["愍", "思", "怀"],
+      "pairs": ["孝愍", "恭愍"],
+      "zu": false
+    },
+    "deposed": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["哀", "怀", "悼"],
+      "pairs": ["孝哀", "悼哀"],
+      "zu": false
+    },
+    "deposed_bad": {
+      "policy": "none",
+      "temple": [],
+      "shi": ["荒", "戾", "幽", "厉"],
+      "pairs": ["荒戾", "幽厉"],
+      "zu": false
+    },
+    "slain": {
+      "policy": "late",
+      "temple": ["敬", "宪", "宁"],
+      "shi": ["愍", "庄", "哀"],
+      "pairs": ["庄愍", "孝愍"],
+      "zu": false
+    },
+    "tyrant": {
+      "policy": "late",
+      "temple": ["武", "肃", "敬"],
+      "shi": ["厉", "炀", "戾"],
+      "pairs": ["厉戾", "幽厉"],
+      "zu": false
+    },
+    "dissolute": {
+      "policy": "late",
+      "temple": ["徽", "敬", "武", "熹"],
+      "shi": ["炀", "荒", "灵"],
+      "pairs": ["荒灵", "荒炀"],
+      "zu": false
+    },
+    "fatuous": {
+      "policy": "late",
+      "temple": ["熹", "徽", "僖", "懿"],
+      "shi": ["灵", "幽", "荒"],
+      "pairs": ["荒灵"],
+      "zu": false
+    },
+    "puppet": {
+      "policy": "late",
+      "temple": ["顺", "安", "昭", "和"],
+      "shi": ["献", "哀", "顺"],
+      "pairs": ["恭献", "孝哀"],
+      "zu": false
+    },
+    "diary": {
+      "policy": "late",
+      "temple": ["熹", "敬", "徽"],
+      "shi": ["厉", "灵", "幽"],
+      "pairs": ["幽厉"],
+      "zu": false
+    },
+    "rebellion": {
+      "policy": "late",
+      "temple": ["僖", "懿", "昭"],
+      "shi": ["厉", "荒", "幽"],
+      "pairs": ["荒厉", "幽厉"],
+      "zu": false
+    },
+    "disaster": {
+      "policy": "late",
+      "temple": ["钦", "僖", "顺"],
+      "shi": ["灵", "幽", "哀"],
+      "pairs": ["幽哀"],
+      "zu": false
+    },
+    "restorer": {
+      "policy": "always",
+      "temple": ["中", "宣", "宪", "世", "肃"],
+      "shi": ["宣", "光", "昭", "明"],
+      "pairs": ["孝宣", "宣光", "昭明"],
+      "zu": false
+    },
+    "conqueror_great": {
+      "policy": "always",
+      "zu": true,
+      "temple": ["世"],
+      "shi": ["武", "桓"],
+      "pairs": ["孝武", "宣武"]
+    },
+    "conqueror": {
+      "policy": "always",
+      "temple": ["武", "世", "英", "神"],
+      "shi": ["武", "桓", "威", "烈"],
+      "pairs": ["孝武", "宣武", "武成", "桓武"],
+      "zu": false
+    },
+    "second": {
+      "policy": "always",
+      "temple": ["太"],
+      "shi": ["文", "武", "明"],
+      "pairs": ["孝文", "文成", "文武"],
+      "zu": false
+    },
+    "martial": {
+      "policy": "late",
+      "temple": ["武", "英", "宣", "宪"],
+      "shi": ["武", "烈", "威", "庄"],
+      "pairs": ["武烈", "昭武", "庄武", "宣武"],
+      "zu": false
+    },
+    "prosperous": {
+      "policy": "late",
+      "temple": ["仁", "圣", "文", "景", "孝", "宣"],
+      "shi": ["文", "景", "康", "仁", "明"],
+      "pairs": ["孝文", "孝景", "文景", "仁孝", "文宣"],
+      "zu": false
+    },
+    "worthy": {
+      "policy": "late",
+      "temple": ["孝", "宣", "仁", "理", "明", "真"],
+      "shi": ["昭", "明", "章", "宣", "德"],
+      "pairs": ["孝昭", "孝明", "孝章", "文昭", "昭德"],
+      "zu": false
+    },
+    "mediocre": {
+      "policy": "late",
+      "temple": ["穆", "懿", "敬", "德", "昭", "哲", "度"],
+      "shi": ["惠", "安", "僖", "简", "平", "顺"],
+      "pairs": ["孝惠", "孝安", "孝平", "安简"],
+      "zu": false
+    },
+    "steady": {
+      "policy": "late",
+      "temple": ["成", "穆", "懿", "德", "宁", "定", "庆", "嘉", "哲", "睿", "真", "理", "度"],
+      "shi": ["孝", "恭", "惠", "安", "穆", "简", "成", "和", "平"],
+      "pairs": ["孝惠", "孝安", "孝和", "孝成", "恭惠", "孝平", "安简"],
+      "zu": false
+    }
+  }
+}

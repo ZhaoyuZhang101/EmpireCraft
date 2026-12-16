@@ -314,6 +314,11 @@ public class EmpireData : MetaObjectData
     public bool posthumous_decided { get; set; }
     // 帝国设置"开启长谥号"：打开后本朝有庙号的先帝都显示长谥，关着(默认)显示短谥"国号某帝"
     public bool show_long_posthumous { get; set; }
+    // 追尊父祖办过的那位君主、改过前朝谥号的那位君主(族谱身份，见 PosthumousCourt)：每位君主各办一次
+    [DefaultValue(-1L)]
+    public long ancestors_honored_by { get; set; } = -1L;
+    [DefaultValue(-1L)]
+    public long posthumous_revised_by { get; set; } = -1L;
     // 帝国设置的国号前缀：false 为自动(迁都、复国、分裂时系统加的方位词)，true 为手选——prefix_choice 是方位词键
     // (Eastern/Western/Southern/Northern/Former/Later/great)、自己写的字，空为不加
     public bool prefix_manual { get; set; }
@@ -490,6 +495,19 @@ public class EmpireCraftHistory
     public bool ended_alive { get; set; }
     public bool ended_dynasty { get; set; }
     public bool restorer { get; set; }
+    // 在位时死于非命(战死、被诛、遇弑)
+    public bool ended_killed { get; set; }
+    public bool ShouldSerializeended_killed() => ended_killed;
+    // 谥议的结果(见 PosthumousCourt)：缘由(语言键)、朝臣原拟的谥字(今上照准的为空)、改动的由头(filial/hostile/minister)、
+    // 改谥之前的旧称(没改过为空)
+    public string shi_reason { get; set; }
+    public bool ShouldSerializeshi_reason() => !string.IsNullOrEmpty(shi_reason);
+    public string shi_draft { get; set; }
+    public bool ShouldSerializeshi_draft() => !string.IsNullOrEmpty(shi_draft);
+    public string shi_lean { get; set; }
+    public bool ShouldSerializeshi_lean() => !string.IsNullOrEmpty(shi_lean);
+    public string shi_former { get; set; }
+    public bool ShouldSerializeshi_former() => !string.IsNullOrEmpty(shi_former);
     // 君主资质(RulerQualitySystem.Grade 的名字)与在位期间是否被权臣、外戚挟制，谥号用
     public string ruler_grade { get; set; } = "";
     public bool was_controlled { get; set; }

@@ -208,7 +208,8 @@ public static class PrinceLineage
             if (!string.IsNullOrEmpty(later) && middle.StartsWith(later)) middle = middle.Substring(later.Length);
             used.Add(middle);
         }
-        int age = person.recordedAge > 0 ? person.recordedAge : person.age;
+        // 身故这一刻族谱还记着在世：享年按现算，recordedAge 还是并回人口那年的(以前百岁而终的藩王谥了"殇")
+        int age = person.is_alive || person.recordedAge <= 0 ? person.age : person.recordedAge;
         // 选字器会把本次选中的字加入集合；判定是否重谥要保留此前的集合。
         var decision = PosthumousNameGenerator.DecideVassal(-1, age, killed, 0, new HashSet<string>(used));
         string shi = LM.Get(decision.shi);

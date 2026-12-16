@@ -9,16 +9,11 @@ using System.Linq;
 
 namespace EmpireCraft.Scripts.HelperFunc
 {
-    // 谥法：按先帝在位生平(ReignRecordSystem 记在 EmpireCraftHistory 里的统计)定庙号、谥号，大体依历代惯例：
-    //   开国之君称"祖"(拓土开疆者高祖，否则太祖)，谥武或文；非开国而疆域倍增者称"世祖"；
-    //   二世有为者称"太宗"；中兴之主称中宗/宪宗/世宗，谥宣、光；
-    //   武功：武、桓(辟土服远)、威、烈、庄；治世久安：仁、文、景、康、孝、明；
-    //   守成平庸：成、穆、懿、宁、顺……谥恭、惠、安、简；
-    //   丧师失地、叛乱迭起：谥灵、幽、厉、炀、荒(恶谥)；
-    //   失位、早夭、享国日浅：不立庙号，谥哀、愍、殇、冲、悼、怀；
-    //   末代之君：不立庙号，逊位谥恭、献，殉国或亡于乱谥哀、愍，在位久者谥思。
-    // 旧档没有在位统计时，只按开国、二世、享国长短、享年、末代判断，其余按守成处理。
-    // 用字是本地化键(rule_miaohaoprefixes_* / rule_shihao_*，见 Locales/Cultures 下的两个 csv)，同一朝代内尽量不重复。
+    // 庙号、谥号的用字：先帝归哪一类、立不立庙由 PosthumousRules 按一生功过定(数值与字表在 PosthumousRules.json)，
+    // 这里把帝王纪整理成一生的要点(Facts)、按类取字(Decide)、写回帝王纪(Assign)。
+    // 朝臣拟谥与今上改动、追尊父祖、给先帝改谥见 PosthumousCourt。
+    // 用字是本地化键(rule_miaohaoprefixes_* / rule_shihao_*，双字谥是 rule_shihao_<甲>_<乙>，见 Locales/Cultures 下的两个 csv)，
+    // 同一朝代内尽量不重复。
     public static class PosthumousNameGenerator
     {
         public const string SuffixZu = "miaohaosuffixes_zu";
@@ -33,7 +28,8 @@ namespace EmpireCraft.Scripts.HelperFunc
             ["庆"] = "qing", ["嘉"] = "jia", ["孝"] = "xiao", ["明"] = "ming", ["徽"] = "hui", ["哲"] = "zhe",
             ["熙"] = "xi", ["章"] = "zhang", ["和"] = "he", ["平"] = "ping", ["显"] = "xian2", ["隆"] = "long",
             ["敬"] = "jing2", ["襄"] = "xiang", ["惠"] = "hui2", ["简"] = "jian", ["安"] = "an", ["光"] = "guang",
-            ["元"] = "yuan", ["贞"] = "zhen", ["永"] = "yong", ["恭"] = "gong"
+            ["元"] = "yuan", ["贞"] = "zhen", ["永"] = "yong", ["恭"] = "gong", ["熹"] = "xi3", ["理"] = "li",
+            ["真"] = "zhen2", ["度"] = "du", ["钦"] = "qin", ["僖"] = "xi4", ["烈"] = "lie"
         };
 
         private static readonly Dictionary<string, string> ShiKeys = new()
@@ -46,7 +42,7 @@ namespace EmpireCraft.Scripts.HelperFunc
             ["怀"] = "huai", ["炀"] = "yang", ["幽"] = "you", ["灵"] = "ling", ["厉"] = "li", ["荒"] = "huang",
             ["戾"] = "li2", ["章"] = "zhang", ["和"] = "he", ["平"] = "ping", ["襄"] = "xiang", ["定"] = "ding",
             ["贞"] = "zhen", ["敬"] = "jing2", ["德"] = "de", ["显"] = "xian2", ["元"] = "yuan", ["肃"] = "su",
-            ["宁"] = "ning", ["僖"] = "xi"
+            ["宁"] = "ning", ["僖"] = "xi", ["高"] = "gao", ["圣"] = "sheng", ["神"] = "shen"
         };
 
         // 递补用字：某一类的候选在本朝都用过了，就从同一基调里挑本朝没用过的字(一朝之内庙号、谥号尽量不重复)
@@ -81,10 +77,81 @@ namespace EmpireCraft.Scripts.HelperFunc
             public string miao_suffix = "";
             public string shi = "";
             public string reason = "";
+            public int tone;
+            // 朝臣原拟的谥、被改的由头(见 PosthumousCourt.Debate)；照准的为空
+            public string draft = "";
+            public string lean = "";
             public bool HasTemple => !string.IsNullOrEmpty(miao);
         }
 
-        public static Result Decide(Empire empire, EmpireCraftHistory reign)
+        // 把一页帝王纪整理成一生的要点。reign 也可以是没进史书的草稿(终端预拟)
+        public static GeneralSystems.ReignFacts Facts(Empire empire, EmpireCraftHistory reign)
+        {
+            List<EmpireCraftHistory> history = empire?.data?.history ?? new List<EmpireCraftHistory>();
+            int index = history.IndexOf(reign);
+            EmpireCraftHistory next = index < 0 ? null : index + 1 < history.Count ? history[index + 1] : empire.data.currentHistory;
+            bool newHouse = next != null && !next.is_republic && !string.IsNullOrEmpty(next.royal_surname) &&
+                            !string.IsNullOrEmpty(reign.royal_surname) && next.royal_surname != reign.royal_surname;
+            bool seized = next != null && GeneralSystems.PosthumousCourt.Seized(next.succession_note);
+            // 旧档里亡国那一页没收尾(没有身后城数)，接着的是别家：也是末代
+            bool last = reign.ended_dynasty || newHouse && reign.start_cities >= 0 && reign.end_cities < 0;
+            bool founder = empire != null && empire.IsFoundingEmperorHistory(reign);
+            return new GeneralSystems.ReignFacts
+            {
+                Years = reign.total_time, Age = reign.age_at_end,
+                Start = reign.start_cities, Max = reign.max_cities, End = reign.end_cities,
+                StartMandate = reign.start_mandate, EndMandate = reign.end_mandate,
+                Won = reign.wars_won, Lost = reign.wars_lost, Rebellions = reign.rebellions, RebellionsLost = reign.rebellions_lost,
+                Faults = reign.diary_faults, Grade = reign.ruler_grade ?? "", Controlled = reign.was_controlled,
+                Restorer = reign.restorer, Killed = reign.ended_killed, Founder = founder,
+                Revived = founder && Revives(history, index, reign), Second = IsSecondOfDynasty(empire, reign),
+                Last = last, Abdicated = last && reign.ended_alive && seized,
+                // 在世离位未必是失位(内禅)；旧档还把寿终的也记成了在世离位。看下一位是不是夺来的
+                Deposed = !last && reign.ended_alive && seized,
+                Era = empire?.CoreKingdom == null ? 0 : GeneralSystems.EmpireLaw.EmpireLawSystem.GetEraTier(empire.CoreKingdom)
+            };
+        }
+
+        // 在位之君照眼下的统计写一页草稿(预拟谥号、看功过用，不进史书)
+        public static EmpireCraftHistory Living(Empire empire)
+        {
+            EmpireCraftHistory reign = empire?.data?.currentHistory;
+            if (reign == null) return null;
+            GeneralSystems.PersonView ruler = empire.EmperorPerson;
+            int cities = empire.countCities();
+            return new EmpireCraftHistory
+            {
+                id = reign.id, identity_id = reign.identity_id, emperor = reign.emperor, dynasty_name = reign.dynasty_name,
+                royal_surname = reign.royal_surname, empire_name = reign.empire_name, is_first = reign.is_first, succession_note = reign.succession_note,
+                total_time = Date.getYearsSince(empire.data.newEmperor_timestamp), start_cities = reign.start_cities,
+                max_cities = Math.Max(reign.max_cities, cities), end_cities = cities,
+                start_mandate = reign.start_mandate, end_mandate = empire.Mandate, wars_won = reign.wars_won,
+                wars_lost = reign.wars_lost, rebellions = reign.rebellions, rebellions_lost = reign.rebellions_lost, diary_faults = reign.diary_faults,
+                age_at_end = ruler.Exists ? ruler.Age : -1,
+                restorer = ruler.Exists && (ruler.HasTrait(GeneralSystems.RulerTraitSystem.Restorer) || ruler.HasTrait(GeneralSystems.RulerTraitSystem.GreatRestorer)),
+                ruler_grade = ruler.Exists ? GeneralSystems.RulerQualitySystem.Of(ruler).ToString() : "",
+                was_controlled = reign.was_controlled || empire.data.is_been_controlled
+            };
+        }
+
+        // 开国之君是光复旧国号的：宗室起兵复国，或本家先前亡过、隔了别家又立起来
+        private static bool Revives(List<EmpireCraftHistory> history, int index, EmpireCraftHistory reign)
+        {
+            if (reign.succession_note == GeneralSystems.PrinceStruggleSystem.NoteRestoration) return true;
+            if (string.IsNullOrEmpty(reign.royal_surname)) return false;
+            bool other = false;
+            for (int i = (index < 0 ? history.Count : index) - 1; i >= 0; i--)
+            {
+                EmpireCraftHistory past = history[i];
+                if (past == null || past.is_republic) continue;
+                if (past.royal_surname != reign.royal_surname) other = true;
+                else if (other && past.empire_name == reign.empire_name) return true;
+            }
+            return false;
+        }
+
+        // lean：谥议时的偏向(见 PosthumousCourt)，0 为按功过直书
+        public static Result Decide(Empire empire, EmpireCraftHistory reign, int lean = 0)
         {
             List<EmpireCraftHistory> dynasty = (empire?.data?.history ?? new List<EmpireCraftHistory>())
                 .Where(other => other != null && other != reign && !other.is_republic &&
@@ -95,93 +162,58 @@ namespace EmpireCraft.Scripts.HelperFunc
             var usedShi = new HashSet<string>(dynasty.Where(other => !string.IsNullOrEmpty(other.shihao_name))
                 .Select(other => LM.Get(other.shihao_name)));
 
-            bool known = reign.start_cities > 0;
-            double growth = known ? Math.Max(reign.max_cities, reign.end_cities) / (double)reign.start_cities : 1d;
-            double kept = known && reign.end_cities >= 0 ? reign.end_cities / (double)reign.start_cities : 1d;
-            int years = reign.total_time;
-            bool young = reign.age_at_end >= 0 && reign.age_at_end < 20;
-            bool founder = empire != null && empire.IsFoundingEmperorHistory(reign);
-            bool martial = reign.wars_won >= 2 && reign.wars_won > reign.wars_lost;
-            bool conqueror = known && (growth >= 2d || growth >= 1.5d && reign.wars_won >= 2);
-            bool disaster = known && (kept < 0.6d || reign.rebellions_lost >= 2 ||
-                                      reign.wars_lost >= 3 && reign.wars_lost > reign.wars_won);
-            bool restorer = reign.restorer || known && kept >= 1.2d && reign.start_mandate >= 0 &&
-                reign.start_mandate < 40 && reign.end_mandate >= reign.start_mandate + 15;
-            bool prosperous = years >= 25 && kept >= 0.9d && reign.rebellions_lost == 0 && !disaster;
+            GeneralSystems.PosthumousRules rules = GeneralSystems.PosthumousRules.Config;
+            GeneralSystems.PosthumousVerdict verdict = rules.Judge(Facts(empire, reign), lean);
+            GeneralSystems.PosthumousCategory category = rules.Category(verdict.Category);
+            var result = new Result { reason = "posthumous_reason_" + verdict.Category, tone = verdict.Tone };
+            string[] temple = category.temple.Where(MiaoKeys.ContainsKey).ToArray();
+            if (verdict.Temple && temple.Length > 0)
+            {
+                bool zu = verdict.Zu;
+                // 称祖的"高""太""世""烈"本朝只有一位：已经有了就改称宗
+                if (zu && temple.All(c => usedMiao.Contains(LM.Get("rule_miaohaoprefixes_" + MiaoKeys[c]))) && !empire.IsFoundingEmperorHistory(reign))
+                {
+                    zu = false;
+                    string[] lesser = rules.Category("conqueror").temple.Where(MiaoKeys.ContainsKey).ToArray();
+                    if (lesser.Length > 0) temple = lesser;
+                }
+                result.miao = Pick("rule_miaohaoprefixes_", MiaoKeys, temple, usedMiao, zu ? null : MiaoFallback);
+                result.miao_suffix = zu ? SuffixZu : SuffixZong;
+            }
+            result.shi = PickShi(category, usedShi, verdict.Pair);
+            return result;
+        }
 
-            var result = new Result();
-            Result Temple(string suffix, string[] miao, string[] shi, string reason)
-            {
-                // 开国称祖的"高""太"不递补到别的字
-                string[] miaoFallback = miao.Any(c => c is "高" or "太") ? null : MiaoFallback;
-                result.miao = Pick("rule_miaohaoprefixes_", MiaoKeys, miao, usedMiao, miaoFallback);
-                result.miao_suffix = suffix;
-                result.shi = Pick("rule_shihao_", ShiKeys, shi, usedShi, ShiFallback(shi));
-                result.reason = reason;
-                return result;
-            }
-            Result NoTemple(string[] shi, string reason)
-            {
-                result.shi = Pick("rule_shihao_", ShiKeys, shi, usedShi, ShiFallback(shi));
-                result.reason = reason;
-                return result;
-            }
+        // 功德突出的先取双字；平常先取单字，这一类的单字本朝都用过了改取双字，再没有才从同一口气的字里递补
+        private static string PickShi(GeneralSystems.PosthumousCategory category, HashSet<string> used, bool pairFirst)
+        {
+            string[] single = category.shi.Where(ShiKeys.ContainsKey).ToArray();
+            if (single.Length == 0) single = new[] { "恭" };
+            List<string> pairs = category.pairs.Select(PairKey).Where(key => key != null && !used.Contains(LM.Get(key))).Take(3).ToList();
+            bool spent = single.All(c => used.Contains(LM.Get("rule_shihao_" + ShiKeys[c])));
+            if (pairs.Count > 0 && (pairFirst || spent)) return pairs[_rng.Next(pairs.Count)];
+            return Pick("rule_shihao_", ShiKeys, single, used, ShiFallback(single));
+        }
 
-            if (founder && !(reign.ended_alive && reign.ended_dynasty))
-                return conqueror || martial
-                    ? Temple(SuffixZu, new[] { "高" }, new[] { "武" }, "posthumous_reason_founder_conquer")
-                    : Temple(SuffixZu, new[] { "太" }, new[] { "文", "武" }, "posthumous_reason_founder");
-            if (reign.ended_dynasty)
-            {
-                if (reign.ended_alive) return NoTemple(new[] { "恭", "献" }, "posthumous_reason_last_abdicate");
-                if (years >= 15) return NoTemple(new[] { "思" }, "posthumous_reason_last");
-                return NoTemple(disaster ? new[] { "哀", "愍" } : new[] { "献", "末", "哀" }, "posthumous_reason_last");
-            }
-            if (young) return NoTemple(new[] { "殇", "冲" }, "posthumous_reason_young");
-            if (reign.ended_alive) return NoTemple(new[] { "哀", "愍", "怀" }, "posthumous_reason_deposed");
-            if (years < 2) return NoTemple(new[] { "悼", "怀" }, "posthumous_reason_short");
-            // 君主资质(见 RulerQualitySystem)：暴虐、荒淫、昏聩得恶谥；庸弱而被权臣外戚挟制的得献、哀
-            switch (reign.ruler_grade)
-            {
-                case "Tyrant":
-                    return NoTemple(new[] { "厉", "炀" }, "posthumous_reason_tyrant");
-                case "Dissolute":
-                    return NoTemple(new[] { "炀", "荒", "灵" }, "posthumous_reason_dissolute");
-                case "Fatuous":
-                    return NoTemple(new[] { "灵", "幽", "荒" }, "posthumous_reason_fatuous");
-                case "Weak" when reign.was_controlled:
-                    return NoTemple(new[] { "献", "哀", "愍" }, "posthumous_reason_puppet");
-            }
-            // 起居注里过失累累(见 QingyiSystem.Diary)
-            if (reign.diary_faults >= 4) return NoTemple(new[] { "厉", "灵", "幽" }, "posthumous_reason_diary");
-            if (restorer)
-                return Temple(SuffixZong, new[] { "中", "宪", "世", "宣", "肃" }, new[] { "宣", "光", "昭", "明" },
-                    "posthumous_reason_restorer");
-            if (conqueror && growth >= 2d && !usedMiao.Contains(LM.Get("rule_miaohaoprefixes_shi")))
-                return Temple(SuffixZu, new[] { "世" }, new[] { "武", "桓" }, "posthumous_reason_conqueror");
-            if (conqueror)
-                return Temple(SuffixZong, new[] { "武", "世", "英", "神" }, new[] { "武", "桓", "威", "烈" },
-                    "posthumous_reason_conqueror");
-            if (IsSecondOfDynasty(empire, reign) && (martial || prosperous || growth >= 1.2d))
-                return Temple(SuffixZong, new[] { "太" }, prosperous ? new[] { "文" } : new[] { "武", "文" },
-                    "posthumous_reason_second");
-            if (disaster)
-            {
-                string[] shi = reign.rebellions_lost >= 2 ? new[] { "厉", "炀", "荒" } : new[] { "灵", "幽", "哀" };
-                return kept < 0.4d
-                    ? NoTemple(shi, "posthumous_reason_disaster")
-                    : Temple(SuffixZong, new[] { "顺", "宁", "安", "穆" }, shi,
-                        reign.rebellions_lost >= 2 ? "posthumous_reason_rebellion" : "posthumous_reason_disaster");
-            }
-            if (prosperous)
-                return Temple(SuffixZong, new[] { "仁", "圣", "康", "文", "景", "昭", "熙" },
-                    new[] { "仁", "文", "景", "康", "孝", "明" }, "posthumous_reason_prosperous");
-            if (martial)
-                return Temple(SuffixZong, new[] { "武", "英", "宣", "昭" }, new[] { "武", "烈", "威", "庄" },
-                    "posthumous_reason_martial");
-            return Temple(SuffixZong,
-                new[] { "成", "穆", "懿", "德", "宁", "顺", "睿", "定", "庆", "嘉", "孝", "明", "徽", "哲" },
-                new[] { "孝", "恭", "惠", "顺", "安", "穆", "简", "懿", "成" }, "posthumous_reason_steady");
+        private static string PairKey(string pair) =>
+            pair is { Length: 2 } && ShiKeys.TryGetValue(pair.Substring(0, 1), out string first) && ShiKeys.TryGetValue(pair.Substring(1, 1), out string second) &&
+            LM.Has($"rule_shihao_{first}_{second}") ? $"rule_shihao_{first}_{second}" : null;
+
+        // 单个谥字的语言键(追尊父祖用)，字表里没有的返回空
+        public static string ShiKey(string character) =>
+            character != null && ShiKeys.TryGetValue(character, out string key) ? "rule_shihao_" + key : null;
+
+        // 定下的庙号谥号写进帝王纪。本朝施行"增广尊谥"后(或帝国设置开了长谥号)，有庙号的先帝得明式长谥
+        public static void Assign(Empire empire, EmpireCraftHistory reign, Result names)
+        {
+            reign.shihao_name = names.shi;
+            reign.miaohao_name = names.miao;
+            reign.miaohao_suffix = names.miao_suffix;
+            reign.shi_reason = names.reason;
+            reign.shi_draft = names.draft;
+            reign.shi_lean = names.lean;
+            reign.shihao_long = names.HasTemple && (empire.data.long_posthumous || empire.data.show_long_posthumous)
+                ? LongName(names.shi, reign.is_first) : null;
         }
 
         // 封国国君的单字谥(见 FeudalPosthumousSystem)：没有帝王那样的在位统计，只看享国年数、享年、
@@ -235,7 +267,7 @@ namespace EmpireCraft.Scripts.HelperFunc
             List<string> virtues = HonorVirtues.Where(c => c != head && c != way && c != shi).OrderBy(_ => _rng.Next())
                 .Take(founder ? 15 : 11).ToList();
             keys.AddRange(virtues.Select(Honor));
-            keys.Add(Honor("孝"));
+            if (!shi.StartsWith("孝", StringComparison.Ordinal)) keys.Add(Honor("孝"));
             keys.Add(shiKey);
             return keys;
         }
@@ -349,7 +381,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         }
 
         // 本朝(与最近一位君主同朝号、同姓)的历代君主
-        private static List<EmpireCraftHistory> CurrentDynasty(Empire empire)
+        public static List<EmpireCraftHistory> CurrentDynasty(Empire empire)
         {
             List<EmpireCraftHistory> histories = empire?.data?.history ?? new List<EmpireCraftHistory>();
             EmpireCraftHistory latest = histories.LastOrDefault(history => history != null && !history.is_republic);

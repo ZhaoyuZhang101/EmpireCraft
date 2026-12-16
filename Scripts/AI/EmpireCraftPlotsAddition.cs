@@ -1504,6 +1504,22 @@ namespace EmpireCraft.Scripts.AI
                 Continue = ctx => ctx.RulesRealm && PosthumousNameGenerator.CanSimplify(ctx.Realm),
                 Execute = ctx => ByRuler(ctx, king => PosthumousNameGenerator.Simplify(ctx.Realm?.GetEmpire(), king))
             });
+            // 为先帝改谥(皇帝个人的决议)：谥号与一生功过颠倒的，平反改谥，或追夺庙号(见 PosthumousCourt.Revise)
+            DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
+            {
+                id = "emperor_revise_posthumous",
+                path_icon = "ui/icons/plots/plot_emperor_revise_posthumous",
+                group_id = "empirecraft_diplomacy",
+                is_basic_plot = true,
+                min_level = 1,
+                progress_needed = 30f,
+                can_be_done_by_king = true
+            }), new SchemeDef
+            {
+                Possible = ctx => ctx.RulesRealm && PosthumousCourt.CanRevise(ctx.Realm),
+                Continue = ctx => ctx.RulesRealm && PosthumousCourt.CanRevise(ctx.Realm),
+                Execute = ctx => ByRuler(ctx, king => PosthumousCourt.Revise(ctx.Realm?.GetEmpire(), king))
+            });
             DecisionSystem.Define(AssetManager.plots_library.add(new PlotAsset
             {
                 id = "king_acquire_title",

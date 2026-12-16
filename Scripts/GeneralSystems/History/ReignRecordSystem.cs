@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
@@ -26,42 +27,30 @@ public static class ReignRecordSystem
     {
         EmpireCraftHistory reign = empire?.data?.currentHistory;
         if (reign == null || reign.start_cities < 0) return;
-        reign.max_cities = Math.Max(reign.max_cities, empire.countCities());
+        int cities = empire.countCities();
+        // 开国那一刻城还没归到帝国名下，记成了 0 座：头一回年结补上起家时的城数(不然开国之君的拓土、失地都算不出来)
+        if (reign.start_cities == 0) reign.start_cities = cities;
+        reign.max_cities = Math.Max(reign.max_cities, cities);
         if (empire.data.is_been_controlled) reign.was_controlled = true;
     }
 
-    public static void OnReignEnd(Empire empire, Actor emperor)
-    {
-        EmpireCraftHistory reign = empire?.data?.currentHistory;
-        if (reign == null || emperor?.data == null) return;
-        if (reign.start_cities >= 0) reign.max_cities = Math.Max(reign.max_cities, empire.countCities());
-        reign.end_cities = empire.countCities();
-        reign.end_mandate = empire.Mandate;
-        reign.ended_alive = emperor.isAlive();
-        reign.age_at_end = emperor.getAge();
-        reign.restorer = emperor.hasTrait(RulerTraitSystem.Restorer) || emperor.hasTrait(RulerTraitSystem.GreatRestorer);
-        reign.ruler_grade = RulerQualitySystem.Of(emperor).ToString();
-        if (empire.data.is_been_controlled) reign.was_controlled = true;
-    }
-
-    // 没有实体的先帝(见 Empire.EmperorLeftData)：年纪、中兴之号、资质照人物视图读；alive 由调用方给(身故那一刻族谱上可能还没记死)
+    // 先帝离位(身故、失位、亡国)，按人记(有没有实体都行)。alive 由调用方给：身故那一刻实体、族谱未必都已记死
     public static void OnReignEnd(Empire empire, PersonView emperor, bool alive)
     {
-        if (emperor.Body != null)
-        {
-            OnReignEnd(empire, emperor.Body);
-            return;
-        }
         EmpireCraftHistory reign = empire?.data?.currentHistory;
-        if (reign == null || !emperor.Exists) return;
-        if (reign.start_cities >= 0) reign.max_cities = Math.Max(reign.max_cities, empire.countCities());
-        reign.end_cities = empire.countCities();
+        if (reign == null) return;
+        int cities = empire.countCities();
+        if (reign.start_cities == 0) reign.start_cities = Math.Max(reign.max_cities, 0);
+        if (reign.start_cities >= 0) reign.max_cities = Math.Max(reign.max_cities, cities);
+        reign.end_cities = cities;
         reign.end_mandate = empire.Mandate;
         reign.ended_alive = alive;
+        if (empire.data.is_been_controlled) reign.was_controlled = true;
+        if (!emperor.Exists) return;
+        reign.ended_killed = !alive && (PersonDeath.FallOf(emperor.Identity) is TalentFall.Battle or TalentFall.Executed);
         reign.age_at_end = Math.Max(0, emperor.Age);
         reign.restorer = emperor.HasTrait(RulerTraitSystem.Restorer) || emperor.HasTrait(RulerTraitSystem.GreatRestorer);
         reign.ruler_grade = RulerQualitySystem.Of(emperor).ToString();
-        if (empire.data.is_been_controlled) reign.was_controlled = true;
     }
 
     // 旧档的在位年数校正(读档后头一回帝国月度结算，见 Empire.RepairUnregisteredEmperor；每个存档只做一次)。

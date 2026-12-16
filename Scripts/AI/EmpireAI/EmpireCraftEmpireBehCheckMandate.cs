@@ -50,6 +50,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
                 KingdomRulerSummon.Release(conferrer, freshConferrer);
             }
         }
+        // 开国之君、旁支入继之君追尊没做过皇帝的父祖
+        PosthumousCourt.HonorAncestors(empire);
         if (empire.HasEmperorPerson() && empire.IsNeedToIncreaseMandate())
         {
             empire.AddMandate(1);
