@@ -135,9 +135,11 @@ public partial class ModSettingsWindow
     }
 
     // 充进来的钱怎么分：用量、赞助模组开发者、爱发电抽成，各占多少、是多少钱；返回占的高
+    private const float SupportTall = 144f;
+
     private static float DrawSupport(Pane card, float y)
     {
-        const float line = 24f, tall = 66f + 3f * line + 6f;
+        const float line = 24f, tall = SupportTall;
         RelayRules rules = ScribeRelay.Rules;
         Pane cell = card.Cell(0f, y, card.W, tall);
         float wide = cell.W - 28f, support = Mathf.Clamp01(rules.support), channel = Mathf.Clamp(rules.channel, 0f, 1f - support), use = 1f - support - channel;
@@ -204,7 +206,10 @@ public partial class ModSettingsWindow
         card.Hit(0f, y, card.W, 26f, null, LM.Get("relay_can"), LM.Get("relay_can_tip"));
         y += 28f;
         const float gap = 8f;
-        float wide = (card.W - 2f * gap) / 3f, box = Mathf.Min(150f, foot - 46f - y);
+        float wide = (card.W - 2f * gap) / 3f, room = foot - 42f - y, box = Mathf.Min(150f, room - SupportTall - gap);
+        // 钱怎么分也写在这页；窗口矮了放不下就只留还能用多少
+        bool split = box >= 92f;
+        if (!split) box = Mathf.Min(150f, room);
         double left = spent ? 0d : settings.relay_left;
         void Can(int at, string icon, string key, double each, string unit)
         {
@@ -217,6 +222,7 @@ public partial class ModSettingsWindow
         Can(0, "tablet", "relay_use_scribe", rules.per_scribe, "relay_about_pieces");
         Can(1, "imperial_seal", "relay_use_ruler", rules.per_ruler, "relay_about_times");
         Can(2, "minister", "relay_use_audience", rules.per_audience, "relay_about_times");
+        if (split) DrawSupport(card, y + box + gap);
 
         string state = ScribeRelay.Busy ? LM.Get("relay_checking") : ScribeRelay.Failed != null ? LM.Get("scribe_failed_" + (ScribeRelay.Failed == "order" ? "server" : ScribeRelay.Failed))
             : expired ? LM.Get("relay_state_expired") : spent ? LM.Get("relay_state_spent") : "● " + LM.Get("relay_state_open");
@@ -257,7 +263,7 @@ public partial class ModSettingsWindow
         ticket.Text(LM.Get("relay_left"), 20f, 12f, 120f, 26f, ink);
         string until = ScribeRelay.Until(settings.relay_until);
         if (until.Length > 0) ticket.Text(string.Format(LM.Get("relay_until"), until), 20f, 12f, wide, 26f, ink, 14f, TextAnchor.MiddleRight);
-        string left = known ? Yuan(settings.relay_left) : "¥ …";
+        string left = known ? Yuan(RelayRules.Shown(settings.relay_left)) : "¥ …";
         float big = Pane.TextWidth(left, 38f) + 4f;
         ticket.Text(left, 20f, 56f, big, 50f, red, 38f);
         if (known && settings.relay_total > 0d) ticket.Text("/ " + AiRulerPage.Yuan(settings.relay_total), 28f + big, 68f, wide - big - 8f, 30f, ink, 17f);
@@ -289,7 +295,8 @@ public partial class ModSettingsWindow
             cell.Text(LM.Get(key), 24f + size, 0f, 130f, tall, ShellColors.Text, 17f);
             bool two = tall >= 50f;
             cell.Text(count, cell.W - 164f, two ? tall / 2f - 24f : 0f, two ? 152f : 78f, two ? 26f : tall, ShellColors.Text, 17f, TextAnchor.MiddleRight);
-            cell.Text(cost > 0d ? Yuan(cost) : "", cell.W - 84f, two ? tall / 2f + 2f : 0f, 72f, two ? 20f : tall, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            // 按单价估的；折扣时段、缓存命中时实际扣得更少
+            cell.Text(cost > 0d ? "~" + Yuan(cost) : "", cell.W - 84f, two ? tall / 2f + 2f : 0f, 72f, two ? 20f : tall, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
             if (tip != null) cell.Hit(0f, 0f, cell.W, tall, null, LM.Get(key), tip);
         }
         Use(0, "tablet", "relay_use_scribe", string.Format(LM.Get("relay_pieces"), settings.annals + settings.lives), settings.scribe_cost,

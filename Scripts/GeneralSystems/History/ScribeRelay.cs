@@ -63,6 +63,9 @@ public sealed class RelayRules
         }
     }
 
+    // 余额写到分：只舍不入，用掉半分也看得出少了
+    public static double Shown(double left) => Math.Floor(left * 100d + 1e-6) / 100d;
+
     // 还能做几次，往整里说
     public static int Times(double left, double each)
     {

@@ -298,7 +298,7 @@ public sealed class AiRulerPage
             card.Text(LM.Get("relay_left"), 0f, y, card.W, 26f);
             y += 38f;
             card.Pie(new (float, Color32, Sprite)[] { (share, share < 0.2f ? ShellColors.Red : ShellColors.Gold, null), (1f - share, ShellColors.Trough, null) }, left, y + 4f, radius, 23);
-            card.Text(settings.relay_left < 0d ? "…" : Yuan(rest), left, y + 46f, side, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
+            card.Text(settings.relay_left < 0d ? "…" : Yuan(RelayRules.Shown(rest)), left, y + 46f, side, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
             card.Text("/ " + string.Format(LM.Get("ai_ruler_yuan"), Yuan(settings.relay_total)), left, y + 73f, side, 20f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
             card.Text(LM.Get("ai_ruler_budget_end"), 0f, y + side + 10f, card.W, 22f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
         }
@@ -354,7 +354,7 @@ public sealed class AiRulerPage
         string cost = AiRuler.KindOf(provider) switch
         {
             AiBudgetKind.Free => LM.Get("ai_ruler_free"),
-            AiBudgetKind.Prepaid => string.Format(LM.Get("relay_confirm"), settings.relay_left < 0d ? "…" : Yuan(settings.relay_left)),
+            AiBudgetKind.Prepaid => string.Format(LM.Get("relay_confirm"), settings.relay_left < 0d ? "…" : Yuan(RelayRules.Shown(settings.relay_left))),
             AiBudgetKind.Money => string.Format(LM.Get("ai_ruler_confirm_money"), settings.ai_budget.ToString("0.#"), Yuan(settings.ai_spent)),
             _ => string.Format(LM.Get("ai_ruler_confirm_tokens"), ScribeRules.Count(settings.ai_token_budget, LM.Get("scribe_wan")))
         };

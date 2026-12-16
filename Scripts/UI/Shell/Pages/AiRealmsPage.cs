@@ -24,7 +24,7 @@ public static class AiRealmsPage
         float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityEngine.Events.UnityAction)>(),
             ("edict", string.Format(LM.Get("ai_ruler_times"), settings.ai_asks), ShellColors.Text, LM.Get("ai_ruler_asks_all")),
             settings.Provider.relay
-                ? ("cash_coins", settings.relay_left < 0d ? "…" : string.Format(LM.Get("ai_ruler_yuan"), AiRulerPage.Yuan(settings.relay_left)), ShellColors.Gold, LM.Get("relay_left"))
+                ? ("cash_coins", settings.relay_left < 0d ? "…" : string.Format(LM.Get("ai_ruler_yuan"), AiRulerPage.Yuan(RelayRules.Shown(settings.relay_left))), ShellColors.Gold, LM.Get("relay_left"))
                 : ("cash_coins", $"{AiRulerPage.Yuan(settings.ai_spent)} / {string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#"))}", ShellColors.Gold,
                     LM.Get("ai_ruler_budget")));
         const float side = 340f, gap = 8f, news = 250f;
