@@ -62,7 +62,15 @@ public static class Audience
     public static AudienceTrouble Trouble { get; private set; }
     private static AudienceRules Rules => AudienceBook.Rules;
 
-    public static ScribeProvider Provider => ScribeSettings.Current.Chosen;
+    public static ScribeProvider Provider => ScribeSettings.Current.ChosenForAudience;
+
+    // 单独挑一家，空 = 随设置。正在等的那一问不受影响；没答成的还留着，换了家可以再问
+    public static void Choose(string provider)
+    {
+        ScribeSettings.Current.audience_provider = provider;
+        ScribeSettings.Save();
+        AudienceBook.Touch();
+    }
 
     // ───────── 谁 ─────────
     private static Kingdom Usable(Kingdom realm) => realm?.data == null || realm.isRekt() ? null : realm;

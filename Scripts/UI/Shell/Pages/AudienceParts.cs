@@ -192,6 +192,29 @@ public static class AudienceParts
         }
     }
 
+    // ───────── 用哪一家 ─────────
+    // 殿左一竖排小徽：随设置、填好了的各家。点哪个，往后的答话就用哪个
+    public static void Providers(Pane stage)
+    {
+        const float size = 36f, step = 40f;
+        ScribeSettings settings = ScribeSettings.Current;
+        string Name(ScribeProvider provider) => provider.name.Length > 0 ? provider.name : LM.Get("scribe_provider_" + provider.id);
+        List<ScribeProvider> ready = ScribeArchive.Rules.providers.Where(settings.ReadyOf).ToList();
+        ScribeProvider own = ready.Find(provider => provider.id == settings.audience_provider), follow = settings.Chosen;
+        Pane first = stage.Cell(8f, 8f, size, size, own == null);
+        first.Icon("governance", 4f, 4f);
+        first.Hit(0f, 0f, size, size, () => Audience.Choose(""), LM.Get("audience_model_follow"),
+            follow == null ? LM.Get("scribe_unset") : string.Format(LM.Get("audience_model_follow_tip"), Name(follow)));
+        for (int i = 0; i < ready.Count; i++)
+        {
+            ScribeProvider provider = ready[i];
+            Pane cell = stage.Cell(8f, 8f + (i + 1) * step, size, size, provider == own);
+            cell.Picture(AiRulerBadge.Picture(provider.id, "on"), 4f, 4f, 28f, 28f);
+            cell.Hit(0f, 0f, size, size, () => Audience.Choose(provider.id), string.Format(LM.Get("audience_model_only"), Name(provider)),
+                settings.AccountOf(provider).model + (provider.local ? "\n" + LM.Get("scribe_provider_local") : ""));
+        }
+    }
+
     // ───────── 四样牌子 ─────────
     private static Pane Board(Pane stage, string title, bool on = false)
     {
@@ -245,7 +268,8 @@ public static class AudienceParts
         Lines(card, why, ShellColors.Red, LM.Get("audience_no_reply_tip"));
         card.Button(LM.Get("audience_drop"), 0f, card.H - 36f, 72f, 34f, Audience.Drop, true);
         if (setup) card.Button(LM.Get("ai_ruler_go_set"), card.W - 100f, card.H - 36f, 100f, 34f, ModSettingsWindow.OpenScribe);
-        else card.Button(LM.Get("audience_again"), card.W - 84f, card.H - 36f, 84f, 34f, Audience.Again);
+        // 没弄好的也能再问：换一家就成
+        card.Button(LM.Get("audience_again"), card.W - (setup ? 190f : 84f), card.H - 36f, 84f, 34f, Audience.Again, setup);
     }
 
     // 不肯说：换个问法，或严词追问(掉圣眷)；追问过了还不说的就只能换问法

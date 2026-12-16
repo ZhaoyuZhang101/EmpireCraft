@@ -93,6 +93,7 @@ public sealed class AudienceTalk
         AudienceTurn last = record?.turns.LastOrDefault();
         PixelLabel clock = null;
         Pane stage = AudienceParts.Hall(page, guest.Host, 0f, top, StageWidth, stageHeight);
+        AudienceParts.Providers(stage);
         bool mine = Audience.Ask?.Guest.Who.Identity.id == guest.Who.Identity.id, trouble = Audience.Trouble?.Ask.Guest.Who.Identity.id == guest.Who.Identity.id,
             silent = last is { refused: true } && _hushed != last.at;
         float feet = stageHeight - 148f;

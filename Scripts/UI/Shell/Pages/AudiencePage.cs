@@ -221,6 +221,7 @@ public sealed class AudiencePage
 
         const float stageHeight = 300f, cards = 200f;
         Pane stage = AudienceParts.Hall(page, realm, 0f, top, page.W, stageHeight);
+        AudienceParts.Providers(stage);
         // 站在话框上头
         void Stand(float feet)
         {

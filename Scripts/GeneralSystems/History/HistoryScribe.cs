@@ -27,6 +27,8 @@ public sealed class ScribeAccount
 public sealed class ScribeSettings
 {
     public string provider = "deepseek", style = "classical", length = "middle", language = "auto";
+    // 召见问对单独挑的那家；空 = 随上面选中的
+    public string audience_provider = "";
     public Dictionary<string, ScribeAccount> accounts = new();
     // 用量：修史、立传篇数，发出、写回的字数
     public int annals, lives;
@@ -105,6 +107,10 @@ public sealed class ScribeSettings
 
     // 该用哪一家：选中的；那家没填全就用填好了的头一家，都没有返回空。本机模型不用密钥，看着总是填好的，选中了才算
     [JsonIgnore] public ScribeProvider Chosen => Ready ? Provider : ScribeArchive.Rules.providers.Find(item => !item.local && ReadyOf(item));
+
+    // 召见问对用哪一家：单独挑了、又填好了的就用它，不然照旧
+    [JsonIgnore] public ScribeProvider ChosenForAudience =>
+        ScribeArchive.Rules.providers.Find(item => item.id == audience_provider && ReadyOf(item)) ?? Chosen;
 
     public bool ReadyOf(ScribeProvider preset)
     {
