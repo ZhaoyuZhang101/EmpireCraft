@@ -23,6 +23,7 @@ namespace EmpireCraft.Scripts.Terminal;
 //     换掉已立的储君各派怨望 +8；
 //   · 后宫：正室与妃嫔(族谱上的 lover、concubines)。宠幸：宠爱 +15，女子 16~45 岁、君主 60 岁以下、她一年内没生过，35% 添一位皇嗣
 //    (VirtualGenealogySystem.AddRoyalChild，族谱上记的真子嗣)；体魄 −4；
+//     求嗣：不指定是谁，没有配偶也成(RoyalHouseSystem.Beget)，机会同宠幸、膝下无子的加倍，体魄 −4；
 //   · 体魄：0~100，按年纪起算；50 岁以上每季 −0.5、50 岁以下体魄不到 60 每季 +1；延医调养(花国库)+8；服食丹药(花国库)五成 +20 并延寿两年、
 //     五成 −25；节欲修身(一年一回)+5。体魄 85 以上每年延寿一年(抬高真实年龄的君主保底 royal_anchor_floor，一生至多八年)；
 //     体魄 10 以下每季两成驾崩(积劳成疾，走族谱、实体同一套身故)。
@@ -248,10 +249,11 @@ public static partial class TerminalHost
                 text = string.Format(LM.Get(arms ? "terminal_palace_l_teach_wu" : "terminal_palace_l_teach_wen"), who.Name);
                 break;
             }
-            case "heir" when who.Alive && Brothers(ruler).Any(son => son.Identity?.id == kin) && realm.GetHeirPerson().Identity?.id != kin:
+            case "heir" when who.Alive && EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.DesignationPool(realm).Any(person => person.Identity?.id == kin) && realm.GetHeirPerson().Identity?.id != kin:
             {
                 bool replaced = realm.HasDesignatedHeir() && realm.DesignatedHeirPerson().Alive;
                 realm.DesignateHeir(who);
+                realm.SetHeir(who);
                 if (replaced) Factions(empire, "grievance", 8f);
                 text = string.Format(LM.Get(replaced ? "terminal_palace_l_heir_replace" : "terminal_palace_l_heir"), who.Name);
                 break;
@@ -271,6 +273,14 @@ public static partial class TerminalHost
                     text = string.Format(LM.Get("terminal_palace_l_birth"), who.Name);
                 }
                 else text = string.Format(LM.Get("terminal_palace_l_love"), who.Name);
+                break;
+            }
+            // 求嗣：不指定是谁，没有后宫也成；膝下无子的机会加倍
+            case "beget" when RoyalHouseSystem.CanBeget(ruler.Identity):
+            {
+                record.vigor = Mathf.Max(0f, record.vigor - 4f);
+                bool born = UnityEngine.Random.value < (Brothers(ruler).Any() ? BirthChance : BirthChance * 2f) && RoyalHouseSystem.Beget(ruler.Identity);
+                text = LM.Get(born ? "terminal_palace_l_beget" : "terminal_palace_l_beget_none");
                 break;
             }
             case "doctor":
@@ -323,7 +333,7 @@ public static partial class TerminalHost
             ["age"] = ruler.Age, ["extended"] = record.extended, ["log"] = new JArray(record.log.Cast<object>().ToArray()),
             ["banquetDone"] = record.banquetYear == Date.getCurrentYear(), ["restraintDone"] = record.restraintYear == Date.getCurrentYear(),
             ["cost"] = new JObject { ["banquet"] = PalaceCost(realm, "banquet"), ["doctor"] = PalaceCost(realm, "doctor"), ["elixir"] = PalaceCost(realm, "elixir") },
-            ["money"] = realm.GetMoney()
+            ["money"] = realm.GetMoney(), ["beget"] = RoyalHouseSystem.CanBeget(ruler.Identity)
         };
         if (RealisticAgeSystem.Enabled)
         {
@@ -356,6 +366,10 @@ public static partial class TerminalHost
                 ["stats"] = prince == null ? new JArray() : new JArray(prince.wen, prince.wu, prince.mou, prince.de)
             };
         }));
+        // 没有皇子：列可以册立的宗室诸王
+        if (!Brothers(ruler).Any())
+            json["kinsmen"] = new JArray(EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.DesignationPool(realm).Where(person => person.Identity != null).Take(8)
+                .Select(person => new JObject { ["kin"] = person.Identity.id.ToString(), ["name"] = person.Name, ["age"] = person.Age, ["look"] = Look(person, realm), ["heir"] = person.Identity.id == heir }));
         json["consorts"] = new JArray(Consorts(ruler).Select((consort, i) => new JObject
         {
             ["kin"] = consort.Identity.id.ToString(), ["name"] = consort.Name, ["age"] = consort.Age, ["look"] = Look(consort, realm),

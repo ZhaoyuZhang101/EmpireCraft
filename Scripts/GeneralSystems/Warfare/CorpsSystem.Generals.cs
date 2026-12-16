@@ -51,7 +51,7 @@ public static partial class CorpsSystem
     private static bool _fallingInBattle;
 
     // 生平里的记号：受命统领(带过兵的旧统领按它认)、起于行伍(兵出身的人家按它认)
-    private const string CommandKey = "corps_command", RecruitKey = "corps_recruit";
+    private const string CommandKey = "corps_command";
     // 本世界在世的旧统领(族谱身份)与各城兵出身的人家(城 → 宗族)：读档后头一回挑人时从族谱生平里扫一遍，之后随任命补记
     private static readonly HashSet<long> FormerGenerals = new();
     private static bool _formerScanned;
@@ -68,7 +68,6 @@ public static partial class CorpsSystem
         _fallingInBattle = false;
         FormerGenerals.Clear();
         // 补官、补宦官的新人入谱(见 PersonRecruit)：换世界时一并忘掉各城的人家
-        PersonRecruit.ResetWorldState();
         _formerScanned = false;
     }
 
@@ -303,7 +302,7 @@ public static partial class CorpsSystem
         return true;
     }
 
-    // 读档后头一回挑人：从族谱生平里认出在世的旧统领、各城兵出身的人家(族谱还没载入时不算扫过)
+    // 读档后头一回挑人：从族谱生平里认出在世的旧统领(族谱还没载入时不算扫过)
     private static void EnsureFormerScan()
     {
         if (_formerScanned || SpecificClanManager._globalPersonLookup.Count == 0) return;
@@ -311,15 +310,12 @@ public static partial class CorpsSystem
         foreach (PersonalClanIdentity person in SpecificClanManager._globalPersonLookup.Values.ToList())
         {
             if (person?.personal_history == null || person.personal_history.Count == 0) continue;
-            bool commanded = false, recruit = false;
+            bool commanded = false;
             foreach (PersonalHistoryRecord record in person.personal_history)
             {
                 if (record?.event_key == CommandKey) commanded = true;
-                else if (record?.event_key == RecruitKey) recruit = true;
             }
             if (commanded && person.is_alive) FormerGenerals.Add(person.id);
-            if (recruit && person._specificClan is SpecificClan clan && clan.ancestral_city_id > 0)
-                PersonRecruit.RememberHouse(PersonRecruit.Kind.Soldier, clan.ancestral_city_id, clan.id);
         }
     }
 

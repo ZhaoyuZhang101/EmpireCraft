@@ -105,6 +105,7 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("商品市场", FrameJobs.Priority.Low, CommodityMarketSystem.Tick);
         FrameJobs.Run("帝国改划", FrameJobs.Priority.Low, AdministrationReorganizationSystem.Tick);
         // 内帑：年例、皇庄收租(每月一回，只算有人亲自掌着的，见 PrivyPurse)
+        FrameJobs.Run("列国账", FrameJobs.Priority.Low, RealmLedger.Tick);
         FrameJobs.Run("内帑", FrameJobs.Priority.Low, PrivyPurse.Tick);
 
         float realtime = Time.realtimeSinceStartup;

@@ -468,7 +468,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         bool barred = actor != null ? BarredBySex(kingdom, actor) : person.Virtual && MaleOnlyThrone(kingdom) && !person.Male;
         bool fit = actor != null ? !Reigns(kingdom, actor) && FitBody(kingdom, actor, parent)
             : person.Virtual && FitPerson(kingdom, identity, parent);
-        bool valid = identity != null && fit && ChildrenOf(parent).Any(child => child.id == identity.id);
+        bool valid = identity != null && fit && (ChildrenOf(parent).Any(child => child.id == identity.id) || CollateralStands(kingdom, parent, identity));
         if (!valid) kingdom.ClearDesignatedHeir();
         if (barred)
             NeoModLoader.services.LogService.LogInfo(
@@ -513,6 +513,50 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             else if (KinRoster.Virtual(person) && VirtualHeirFit(person, parent, maleOnly) && !ForeignRuler(kingdom, person)) result.Add(PersonView.Of(person));
         }
         return result;
+    }
+
+    // 可以册立的人(群友 2026-12-16 "应该可以考虑立储了""没有直系就从诸王选")：有可继位的子嗣只列子嗣；一个都没有的列宗室——
+    // 孙辈、兄弟、诸王各支，藩王一系在前(见 CollateralPool)，按亲疏、年长排。手机立储、册立储君的廷议、AI 执政、人物窗口都照这份；
+    // 选帝、领兵、分封等只认亲生子嗣的仍用 HeirCandidatePeople
+    private const int MaxCollateralHeirs = 12;
+
+    private sealed class CollateralHeirs
+    {
+        public long Parent;
+        public int Month;
+        public List<PersonView> People;
+    }
+
+    // 宗室要把整个世系扫一遍，一个月算一回
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<Kingdom, CollateralHeirs> Collaterals = new();
+
+    public static List<PersonView> DesignationPool(Kingdom kingdom)
+    {
+        List<PersonView> children = HeirCandidatePeople(kingdom);
+        PersonalClanIdentity parent = children.Count > 0 ? null : PredecessorOf(kingdom);
+        if (parent == null) return children;
+        int month = (int)(World.world.getCurWorldTime() / Date.getMonthTime());
+        CollateralHeirs kept = Collaterals.GetOrCreateValue(kingdom);
+        if (kept.People == null || kept.Parent != parent.id || kept.Month != month)
+        {
+            kept.Parent = parent.id;
+            kept.Month = month;
+            kept.People = CollateralPool(kingdom, parent).OrderBy(item => item.kinship).ThenByDescending(item => item.person.age)
+                .ThenBy(item => item.person.id).Select(item => item.person)
+                .Where(person => KinRoster.OnMap(person) ? !Reigns(kingdom, person._actor) && FitBody(kingdom, person._actor, parent) : FitPerson(kingdom, person, parent))
+                .Take(MaxCollateralHeirs).Select(person => KinRoster.OnMap(person) ? PersonView.Of(person._actor) : PersonView.Of(person)).ToList();
+        }
+        return kept.People.Where(person => person.Alive).ToList();
+    }
+
+    // 钦定的是旁支：先君没有可继位的子嗣、他还在本族世系里就作数；后来有了子嗣，旁支让位
+    private static bool CollateralStands(Kingdom kingdom, PersonalClanIdentity parent, PersonalClanIdentity person)
+    {
+        bool maleOnly = MaleOnlyThrone(kingdom);
+        if (ChildrenOf(parent).Any(child => KinRoster.OnMap(child) ? CandidateFit(kingdom, child._actor, parent, maleOnly)
+                : KinRoster.Virtual(child) && VirtualHeirFit(child, parent, maleOnly) && !ForeignRuler(kingdom, child))) return false;
+        return person._specificClan != null && SpecificClanManager.LineageClans(parent._specificClan).Contains(person._specificClan) ||
+               Kinship(person, Ancestors(parent)) < 99;
     }
 
     // 储君候选里还没落成的虚拟皇子(只列不落成，筛法同 HeirCandidatePeople)：诉求挑目标列名单用，选中了才落成(见 ClaimTargetRules)

@@ -1321,6 +1321,7 @@ public class CityPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.StateModernization.MarkFounding(kingdom, pKingdom, pActor, pRebellion);
         // 城挂上了、出身记好了：这时才定都、就任(国官职与政体这一刻才建，读得到立国出身；新君搬到立国之城)
         EmpireCraft.Scripts.GeneralSystems.KingdomRulers.CompleteFounding(kingdom, __instance);
+        EmpireCraft.Scripts.GeneralSystems.RealmLedger.OnFounded(kingdom, pKingdom, pRebellion, pFellApart);
         if (pRebellion) kingdom.SetRebellionOriginCityValue(rebellionOriginValue);
         // 分封制的诸侯国里起事：一城一邑的小乱(见 PettyRebellion)
         if (pRebellion) EmpireCraft.Scripts.GeneralSystems.PettyRebellion.Mark(kingdom, pKingdom);

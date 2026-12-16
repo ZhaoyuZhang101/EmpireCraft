@@ -31,11 +31,12 @@ public static partial class VirtualGenealogySystem
     {
         VirtualIds.Clear();
         ClanHeads.Clear();
+        FamilyRoots.ResetWorldState();
         Prominent.Clear();
         Magnates.Clear();
         MagnatesByCity.Clear();
         HeadQueue.Cancel();
-        DeathQueue.Cancel();
+        ResetYear();
         _world = null;
         _lastDeathPass = -1d;
     }
@@ -170,7 +171,7 @@ public static partial class VirtualGenealogySystem
     }
 
     // 出生时间：在世有实体的看实体，虚拟族人按眼下年纪倒推，已故的看生日(没有就卒年减享年)；算不出为 NaN
-    private static double BornTime(PersonalClanIdentity person, double now)
+    internal static double BornTime(PersonalClanIdentity person, double now)
     {
         Actor actor = person.is_alive && !person.is_virtual ? person._actor : null;
         if (actor?.data != null && person.actor_id == actor.id) return now - actor.getAge() * 60d;
@@ -676,11 +677,11 @@ public static partial class VirtualGenealogySystem
     // 身故一线；这一帧做了事返回 true
     private static bool TickDeaths(double now)
     {
-        // 上一轮还没检查完：接着分帧做(以前一帧检查全部虚拟族人，族谱大时一次卡几百毫秒)
-        if (DeathQueue.Active)
+        // 上一轮还没办完：接着分帧做(见 VirtualGenealogySystem.Year)
+        if (_step != YearStep.Idle)
         {
-            // 身故检查做完就接着检查各宗族的族长；瘦身做到一半的先让它做完，族长今年不查
-            if (DeathQueue.Tick() && CityPopulationSystem.AbstractPopulationEnabled && !HeadQueue.Active && !PruneQueue.Active)
+            // 办完就接着检查各宗族的族长；瘦身做到一半的先让它做完，族长今年不查
+            if (TickYear() && CityPopulationSystem.AbstractPopulationEnabled && !HeadQueue.Active && !PruneQueue.Active)
             {
                 ComputeMagnates();
                 HeadQueue.Start(SpecificClanManager._specificClans.Where(clan => clan != null).Select(clan => clan.id).ToList());
@@ -691,13 +692,14 @@ public static partial class VirtualGenealogySystem
         if (SpecificClanManager._globalPersonLookup.Count > 0 &&
             (_lastDeathPass < 0d || now < _lastDeathPass || Date.getYearsSince(_lastDeathPass) >= 1))
         {
+            double last = _lastDeathPass;
             _lastDeathPass = now;
             // 名单每年按族谱重点一遍：读档时族谱还没进来、别处转成虚拟族人没登记的，以前一辈子不查身故
             RebuildVirtualIds();
             if (VirtualIds.Count > 0)
             {
-                DeathQueue.Start(VirtualIds.ToList());
-                DeathQueue.Tick();
+                StartYear(now, last);
+                TickYear();
                 return true;
             }
         }
@@ -900,7 +902,18 @@ public static partial class VirtualGenealogySystem
         var queue = new Queue<PersonalClanIdentity>();
         foreach (PersonalClanIdentity person in byId.Values)
             if ((recent.Contains(person.id) || Notable(person) || LinksOut(person, clan)) && keep.Add(person.id)) queue.Enqueue(person);
-        bool dynasty = clan.HasHistoryEmpire() || !string.IsNullOrEmpty(clan.empire_name) || ParentClans.Contains(clan.id);
+        bool dynasty = clan.HasHistoryEmpire() || !string.IsNullOrEmpty(clan.empire_name) || ParentClans.Contains(clan.id) ||
+                       FamilyRoots.Fallen(clan) || GentrySystem.IsLanded(clan);
+        // 世家历代宗子一代不缺地留着(世系表、千年家谱照着画)
+        foreach (HouseHead head in clan.house?.heads ?? new List<HouseHead>())
+            if (byId.TryGetValue(head.identity, out PersonalClanIdentity chief) && keep.Add(chief.id)) queue.Enqueue(chief);
+        // 旧族一个要人都没有的，留最近的一位，后人从他往下接
+        if (dynasty && keep.Count == 0 && byId.Count > 0)
+        {
+            PersonalClanIdentity last = byId.Values.OrderByDescending(person => person.generation).ThenByDescending(person => person.id).First();
+            keep.Add(last.id);
+            queue.Enqueue(last);
+        }
         if (keep.Count == 0 && !dynasty) return true;
         if (byId.TryGetValue(clan.founder, out PersonalClanIdentity founder) && keep.Add(founder.id)) queue.Enqueue(founder);
         while (queue.Count > 0)
@@ -996,6 +1009,8 @@ public static partial class VirtualGenealogySystem
     private static bool IsHistoricClan(SpecificClan clan, PersonalClanIdentity[] people)
     {
         if (clan.HasHistoryEmpire() || !string.IsNullOrEmpty(clan.empire_name)) return true;
+        // 列过世家豪族的旧族留着：后人还能再起(见 FamilyRoots)
+        if (FamilyRoots.Fallen(clan) || GentrySystem.IsLanded(clan)) return true;
         if (ModClass.EMPIRE_MANAGER != null)
             foreach (EmpireCraft.Scripts.Layer.Empire empire in ModClass.EMPIRE_MANAGER)
                 if (empire?.data != null && empire.data.empire_specific_clan == clan.id) return true;
@@ -1380,87 +1395,7 @@ public static partial class VirtualGenealogySystem
 
     #endregion
 
-    private static readonly EmpireCraft.Scripts.HelperFunc.FrameBudgetQueue<long> DeathQueue = new(1.5d, CheckDeath, "虚拟族谱年度身故");
-
-    private static void CheckDeath(long id)
-    {
-        PersonalClanIdentity person = SpecificClanManager.getPerson(id);
-        if (person == null || !person.is_alive || !person.is_virtual)
-        {
-            VirtualIds.Remove(id);
-            return;
-        }
-        if (RealisticAgeSystem.IsVirtualAgeDeathDue(person))
-        {
-            Die(person);
-            return;
-        }
-        TryBirth(person);
-    }
-
-    // ---- 虚拟族人生育 ----
-    // 虚拟族人也成家生子：宗族里继承一方性别(男系宗族看男子，女系看女子)的正支成年人，
-    // 18~40 岁每年有 BirthChance 的机会添一名虚拟子女(在世子女不超过 MaxChildren)，记入族谱；
-    // 孩子算在所在城的背景人口里(人口的生育已由人口数据层结算，这里只是给族谱记上名字)
-    private const int BirthMinAge = 18;
-    private const int BirthMaxAge = 40;
-    private const float BirthChance = 0.09f;
-    private const int MaxChildren = 4;
-    // 宗族在世人数(含虚拟族人)达到这个数就不再添丁，免得一代代按指数增长
-    private const int MaxClanAlive = 30;
-    // 统治世系的宗族(皇族本宗与诸王各支)上限放宽，支脉才能一代代传下去
-    private const int MaxRulingClanAlive = 80;
-    // 宗室(统治世系)多妻妾，生得多：每年机会、子女上限、生育年龄上限都放宽(各支再按 MaxRulingClanAlive 封顶，
-    // 人多了靠别子为祖、五服分支分出去，见 ClanBranchSystem)
-    private const float RoyalBirthChance = 0.16f;
-    private const int RoyalMaxChildren = 8, RoyalBirthMaxAge = 50;
-
-    // 世家与豪族(见 GentrySystem)：妻妾多、子嗣多，生育按宗室与平民之间(用户 2026-10-27："世家……经常绝嗣"——
-    // 平民的生法每代平均只留下约一个儿子，世家几代就断)
-    private const float GentryBirthChance = 0.14f;
-    private const int GentryMaxChildren = 6, GentryBirthMaxAge = 45, MaxGentryClanAlive = 50;
-
-    private static void TryBirth(PersonalClanIdentity parent)
-    {
-        if (!CityPopulationSystem.AbstractPopulationEnabled || !parent.is_main || !parent.IsHeirPriority()) return;
-        SpecificClan clan = parent._specificClan;
-        if (clan == null) return;
-        bool royal = IsRulingLineage(clan);
-        bool gentry = !royal && GentrySystem.IsLanded(clan);
-        int age = parent.age;
-        if (age < BirthMinAge || age > (royal ? RoyalBirthMaxAge : gentry ? GentryBirthMaxAge : BirthMaxAge) ||
-            UnityEngine.Random.value >= (royal ? RoyalBirthChance : gentry ? GentryBirthChance : BirthChance)) return;
-        int living = parent.children.Count(id => SpecificClanManager.getPerson(id)?.is_alive == true);
-        if (living >= (royal ? RoyalMaxChildren : gentry ? GentryMaxChildren : MaxChildren)) return;
-        int alive = clan.SnapshotPeople().Count(person => person.is_alive);
-        if (alive >= MaxRulingClanAlive || alive >= (gentry ? MaxGentryClanAlive : MaxClanAlive) && !royal) return;
-        double now = World.world.getCurWorldTime();
-        var child = new PersonalClanIdentity
-        {
-            id = OverallHelperFunc.IdGenerator.NextId(),
-            specific_clan_id = clan.id,
-            actor_id = -1L,
-            is_alive = true,
-            is_virtual = true,
-            virtual_since = now,
-            virtual_city_id = parent.virtual_city_id,
-            recordedAge = 0,
-            birthday = Date.getDate(now),
-            birth_time = BornAgo(now, 0),
-            sex = UnityEngine.Random.value < 0.5f ? ActorSex.Male : ActorSex.Female,
-            species = parent.species,
-            culture = parent.culture,
-            generation = parent.generation + 1,
-            is_main = true
-        };
-        if (parent.isMale()) child.father = parent.id;
-        else child.mother = parent.id;
-        child.name = ChildName(clan, child, parent);
-        clan.Upsert(child);
-        SpecificClanManager._globalPersonLookup[child.id] = child;
-        parent.children.Add(child.id);
-        VirtualIds.Add(child.id);
-    }
+    // 虚拟族人的寿终与添丁见 VirtualGenealogySystem.Year；各等人家怎么添丁见 GenealogyRules.json
 
     // 过继(世家无男丁可承，见 GentrySystem.TryAdopt)：有支脉、旁系里未成年或年轻的男丁(不是本支的继承人)就把他过继过来，
     // 记为养父之子(义父 father_in_law)；都没有就从族中远房记一位年轻的族子入谱。返回过继来的人
@@ -1508,6 +1443,8 @@ public static partial class VirtualGenealogySystem
             heir.name = ChildName(clan, heir, adopter);
             clan.Upsert(heir);
             SpecificClanManager._globalPersonLookup[heir.id] = heir;
+            // 远房族子也有生父：谱上有年纪合适的就认，没有就补记
+            FamilyRoots.Link(clan, heir);
             VirtualIds.Add(heir.id);
         }
         heir.father_in_law = adopter.id;
@@ -1548,6 +1485,7 @@ public static partial class VirtualGenealogySystem
         kinsman.name = ChildName(clan, kinsman, last);
         clan.Upsert(kinsman);
         SpecificClanManager._globalPersonLookup[kinsman.id] = kinsman;
+        FamilyRoots.Link(clan, kinsman);
         VirtualIds.Add(kinsman.id);
         return kinsman;
     }
@@ -1771,7 +1709,7 @@ public static partial class VirtualGenealogySystem
         return child;
     }
 
-    private static string ChildName(SpecificClan clan, PersonalClanIdentity child, PersonalClanIdentity parent)
+    internal static string ChildName(SpecificClan clan, PersonalClanIdentity child, PersonalClanIdentity parent)
     {
         // 字表偶尔起出空名(世系里只剩一个"曹")：换个种子再起几次
         string given = "";

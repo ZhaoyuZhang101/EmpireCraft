@@ -126,7 +126,7 @@ public static class AiRulerCourt
 
     // ───────── 立嗣 ─────────
     private static List<PersonView> Candidates(Kingdom self) =>
-        EmpireCraftKingdomBehCheckHeir.HeirCandidatePeople(self).Where(person => person.Identity != null).OrderByDescending(person => person.Age).Take(Rules.max_heirs).ToList();
+        EmpireCraftKingdomBehCheckHeir.DesignationPool(self).Where(person => person.Identity != null).OrderByDescending(person => person.Age).Take(Rules.max_heirs).ToList();
 
     public static string HeirWhy(Kingdom self, long target)
     {

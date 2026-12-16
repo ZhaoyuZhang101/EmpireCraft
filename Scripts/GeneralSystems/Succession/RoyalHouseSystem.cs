@@ -209,8 +209,11 @@ public static class RoyalHouseSystem
             PersonalClanIdentity spouse = FindVirtualConsort(kingdom, royal);
             if (spouse != null && VirtualGenealogySystem.Wed(royal, spouse)) lover = spouse;
         }
-        if (age < RoyalMarryAge || lover != null && lover.age < RoyalMarryAge) return;
         bool queen = royal.sex == ActorSex.Female;
+        // 没有实体的君主也有后宫(君主改纯数据以后这里只算正室，妃嫔再不生育，皇帝断后；群友 2026-12-16 "好多断代的皇帝")
+        if (!queen && age >= RoyalMarryAge) TendVirtualHarem(kingdom, royal, age);
+        if (age < RoyalMarryAge || lover != null && lover.age < RoyalMarryAge) return;
+        if (!queen && lover != null && lover.age > RoyalBirthAgeMax && LivingChildren(royal) == 0) lover = null;
         if (queen ? age > RoyalBirthAgeMax : lover != null ? lover.age > RoyalBirthAgeMax : age > RoyalFatherAgeMax) return;
         float chance = age >= HeirlessAge && LivingChildren(royal) == 0 ? RoyalBirthChance * 2f : RoyalBirthChance;
         if (!CanBirth(royal) || UnityEngine.Random.value >= chance) return;
@@ -261,6 +264,8 @@ public static class RoyalHouseSystem
         if (royal.data.sex != ActorSex.Female && age >= RoyalMarryAge) TendHarem(royal, age, lover);
         if (age < RoyalMarryAge || lover != null && lover.getAge() < RoyalMarryAge) return;
         bool queen = royal.data.sex == ActorSex.Female;
+        // 正室年老又膝下无子：按宫人所出
+        if (!queen && lover != null && lover.getAge() > RoyalBirthAgeMax && LivingChildren(royal) == 0) lover = null;
         if (queen ? age > RoyalBirthAgeMax : lover != null ? lover.getAge() > RoyalBirthAgeMax : age > RoyalFatherAgeMax) return;
         // 无子求嗣：三十岁以上还没有在世的子女，添丁的机会加倍
         float chance = age >= HeirlessAge && LivingChildren(royal) == 0 ? RoyalBirthChance * 2f : RoyalBirthChance;
@@ -317,6 +322,37 @@ public static class RoyalHouseSystem
             if (UnityEngine.Random.value < ChildDeathChance(royal)) continue;
             if (VirtualGenealogySystem.AddRoyalChild(royal, consort)) living++;
         }
+    }
+
+    // 没有实体的君主、储君的后宫：规矩同 TendHarem，双方都按族谱
+    private static void TendVirtualHarem(Kingdom kingdom, PersonalClanIdentity royal, int age)
+    {
+        if (!OfficeSelector.HaremAllowed || age > RoyalFatherAgeMax || royal.concubines == null || royal.concubines.Count == 0 || Infertile(royal)) return;
+        int living = LivingChildren(royal);
+        double now = World.world.getCurWorldTime();
+        foreach ((long _, long id) in royal.concubines.ToList())
+        {
+            if (living >= HaremMaxChildren) return;
+            PersonalClanIdentity consort = SpecificClanManager.getPerson(id);
+            if (consort?.is_alive == true && KinRoster.KingdomOf(consort) == kingdom && VirtualConsortConceives(kingdom, consort, now) &&
+                VirtualGenealogySystem.AddRoyalChild(royal, consort, KinRoster.CityOf(royal) ?? kingdom.capital)) living++;
+        }
+    }
+
+    // 指定添丁(群友 2026-12-16 "能不能加一个指定繁衍？现在有好多断代的皇帝")：手机上君主求嗣、人物家世页的添丁都走这里。
+    // 生母依次取在世适龄的正室、妃嫔，都没有的按宫人所出；女子自己要在适龄。不看不育、不看间隔，孩子记入族谱
+    public static bool CanBeget(PersonalClanIdentity person) =>
+        person is { is_alive: true } && person._specificClan != null && person.age >= RoyalMarryAge &&
+        person.age <= (person.sex == ActorSex.Female ? RoyalBirthAgeMax : RoyalFatherAgeMax) && LivingChildren(person) < HaremMaxChildren;
+
+    public static bool Beget(PersonalClanIdentity person)
+    {
+        if (!CanBeget(person)) return false;
+        bool Fit(PersonalClanIdentity mate) => mate?.is_alive == true && mate.sex != person.sex && mate.age >= RoyalMarryAge &&
+                                               mate.age <= (mate.sex == ActorSex.Female ? RoyalBirthAgeMax : RoyalFatherAgeMax);
+        PersonalClanIdentity partner = person.hasLover() ? SpecificClanManager.getPerson(person.lover.identity) : null;
+        if (!Fit(partner)) partner = person.concubines?.Select(pair => SpecificClanManager.getPerson(pair.Item2)).FirstOrDefault(Fit);
+        return VirtualGenealogySystem.AddRoyalChild(person, partner, KinRoster.CityOf(person) ?? KinRoster.KingdomOf(person)?.capital);
     }
 
     // 没有实体的妃嫔这一年怀没怀上(按族谱：女子、16~45 岁、能生育、一年半一胎、每年 HaremBirthChance，同 TendHarem)：
@@ -465,6 +501,8 @@ public static class RoyalHouseSystem
                     if (empire?.data == null || RepublicSystem.IsRepublic(empire)) continue;
                     Mishap(empire);
                     PrinceStruggleSystem.Yearly(empire);
+                    // 皇帝自己册立储君(见 HeirNamingSystem)
+                    HeirNamingSystem.Yearly(empire);
                     // 宠臣专权(见 FavouriteSystem)
                     FavouriteSystem.Yearly(empire);
                     EmpirePartitionSystem.Yearly(empire);

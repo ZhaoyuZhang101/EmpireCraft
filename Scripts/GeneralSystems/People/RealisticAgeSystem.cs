@@ -153,7 +153,7 @@ public static class RealisticAgeSystem
     // 剧本开局记下、还没查过：头一回查到在君位储位就算接着(开局时储君可能还没登记到国上)
     private const long ScenarioRealm = -2L;
 
-    // 君主、储君：实体照 RoyalHouseSystem.IsRoyal；族谱人当不上君主，看是不是哪国的储君(立储不落成，见 KingdomExtension.GetHeirPerson)
+    // 君主、储君：实体照 RoyalHouseSystem.IsRoyal；族谱人看是不是哪国的君主(见 KingdomRulers)、储君(立储不落成，见 KingdomExtension.GetHeirPerson)
     public static bool IsRoyal(PersonView person) => RoyalRealm(person) != NotRoyal;
 
     // 在哪一国的君位储位(锚定按国认接没接着)：实体是所在国(RoyalHouseSystem.IsRoyal 认的就是所在国的君主、储君)，族谱人是立他为储的国；
@@ -161,7 +161,8 @@ public static class RealisticAgeSystem
     private static long RoyalRealm(PersonView person)
     {
         if (person.Body != null) return RoyalHouseSystem.IsRoyal(person.Body) ? person.Body.kingdom?.id ?? 0L : NotRoyal;
-        return HeirKingdomOf(person.Identity)?.id ?? NotRoyal;
+        // 没有实体的君主(纯净地图，国官职的任上者)也在君位：即位时许下的保底才作数，不然老臣称帝当年就寿终
+        return KingdomRulers.RealmOf(person)?.id ?? HeirKingdomOf(person.Identity)?.id ?? NotRoyal;
     }
 
     // 族谱人是哪国的储君(不是为空)。储君记在国家的扩展数据里(heir_identity)，按族谱身份反查：索引每帧、或立储改储后(OnHeirChanged)
@@ -560,6 +561,13 @@ public static class RealisticAgeSystem
     // 族谱人：族谱年度身故检查一轮可能跨了几年(族谱大、游戏快时)，按距上回掷的年数复合 1-(1-p)^年数(p 每年至多 NativeYearlyCap)，
     // 同实体每年一掷；同一年里再查不再掷。还没过寿命的(p 为 0)不记年份，免得人人存一笔
     private const int NativeCompoundMaxYears = 10;
+
+    // 原版寿命曲线这一年的机会(族谱年结的快照用，见 VirtualGenealogySystem.Year)
+    public static float NativeYearly(PersonalClanIdentity identity)
+    {
+        if (!(identity.virtual_native_lifespan > 0f)) identity.virtual_native_lifespan = SpeciesLifespan(identity.species);
+        return Math.Min(NativeYearlyCap, NativeDeathChance(identity.age, identity.virtual_native_lifespan ?? 0f));
+    }
 
     private static bool NativeDue(PersonalClanIdentity identity)
     {

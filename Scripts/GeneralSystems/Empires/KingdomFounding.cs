@@ -166,6 +166,7 @@ public static class KingdomFounding
         if (kingdom.capital == null) kingdom.setCapital(seat);
         if (union) PersonalUnionService.CrownInUnion(kingdom, founder);
         else Crown(kingdom, founder, seat);
+        RealmLedger.OnFounded(kingdom, origin, rebellion, fellApart);
         return kingdom;
     }
 

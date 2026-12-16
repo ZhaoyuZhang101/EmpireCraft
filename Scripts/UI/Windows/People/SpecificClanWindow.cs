@@ -27,7 +27,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShellRealm
 {
     // 编号别处存着、传着：新页只往末尾加。Overview 是门第，Profile 是档案，Related 是记事，Dynasties 是历朝
-    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties, Grudge, Justice, Land, Audience }
+    public enum Page { Overview, Members, Branches, Chronicle, Relatives, Tree, Biography, Related, Profile, Dynasties, Grudge, Justice, Land, Audience, Descent }
 
     private const float Top = 38f, BodyH = 684f, Gap = 8f;
 
@@ -120,7 +120,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         foreach (string keep in new[]
                  {
                      "clan_annals", "clan_biography", "clan_related", "clan_relatives", "clan_grudge", "clan_standing", "clan_branches", "clan_line",
-                     "clan_land", "clan_chronicle", "clan_dynasties", "clan_crimes", "clan_divine", "clan_convictions", "clanw_regard", "clan_pick", "clan_links", "clan_spread"
+                     "clan_land", "clan_chronicle", "clan_dynasties", "clan_crimes", "clan_divine", "clan_descent", "clan_convictions", "clanw_regard", "clan_pick", "clan_links", "clan_spread"
                  }) Pane.ForgetScroll(keep);
     }
 
@@ -194,6 +194,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             Nav("hu", "audience_nav", Page.Audience, visible: _identity.is_alive || AudienceBook.Of(person.id) != null),
             Nav("tablet", "clanw_nav_biography", Page.Biography, Count(person.personal_history?.Count)),
             Nav("phoenix", "clanw_nav_relatives", Page.Relatives),
+            Nav("gentry", "clanw_nav_descent", Page.Descent, visible: _sc != null),
             Nav("swords", "clanw_nav_grudge", Page.Grudge, Count(person.ties?.Count)),
             Nav("chain", "clanw_nav_justice", Page.Justice, Count(person.law_convictions?.Count)),
             Nav("houses", "clan_page_tree", Page.Tree),
@@ -301,6 +302,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             case Page.Justice: DrawJustice(page); break;
             case Page.Land: DrawLand(page); break;
             case Page.Audience: DrawAudience(page); break;
+            case Page.Descent: DrawDescent(page); break;
         }
     }
 

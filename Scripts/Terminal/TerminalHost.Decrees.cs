@@ -278,7 +278,15 @@ public static partial class TerminalHost
                 ["pid"] = Pid(view)
             });
         }
-        var heirItem = new JObject { ["id"] = "heir", ["ok"] = heirs.Count > 0, ["targets"] = heirs };
+        // 立储：没有可继位的子嗣时列宗室诸王(见 DesignationPool)；禅让仍只给亲生子嗣
+        JArray named = heirs;
+        if (heirs.Count == 0)
+            named = new JArray(EmpireCraftKingdomBehCheckHeir.DesignationPool(realm).Select(person => new JObject
+            {
+                ["id"] = (person.Body != null ? person.Body.getID() : -person.Identity.id).ToString(), ["name"] = person.Name, ["age"] = person.Age,
+                ["now"] = heir.Identity != null && heir.Identity.id == person.Identity?.id, ["look"] = Look(person, realm), ["pid"] = Pid(person)
+            }));
+        var heirItem = new JObject { ["id"] = "heir", ["ok"] = named.Count > 0, ["targets"] = named };
         if (heir.Alive) heirItem["current"] = heir.Name;
         // 君位世袭的才谈得上立储、禅让；流官的位子是朝廷的。国号也只有一国之主改得了
         bool hereditary = Hereditary(realm);
@@ -934,9 +942,9 @@ public static partial class TerminalHost
             {
                 // 钦定并立为储君(只立不钦定，下一轮继承检查就照继承法改回去了)；没有实体的皇子只记族谱身份，
                 // 不落成(立储不落成，即位才落成)
-                PersonView heir = HeirTarget(realm, order.Target);
-                List<Actor> candidates = EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm);
-                if (!heir.Alive || heir.Body != null && (candidates == null || !candidates.Contains(heir.Body))) return LM.Get("terminal_fail_heir");
+                PersonView heir = EmpireCraftKingdomBehCheckHeir.DesignationPool(realm).FirstOrDefault(person =>
+                    order.Target >= 0L ? person.Body != null && person.Body.getID() == order.Target : person.Identity?.id == -order.Target);
+                if (!heir.Alive) return LM.Get("terminal_fail_heir");
                 realm.DesignateHeir(heir);
                 realm.SetHeir(heir);
                 return null;

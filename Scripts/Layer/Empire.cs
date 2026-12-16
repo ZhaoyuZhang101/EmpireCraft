@@ -6218,6 +6218,7 @@ public class Empire : MetaObject<EmpireData>
         kingdom.setCityMetas(capital);
         if (kingdom.capital == null) kingdom.setCapital(capital);
         KingdomFounding.Crown(kingdom, founder, capital);
+        RealmLedger.OnFounded(kingdom, pKingdom, enfeoffed: true);
         World.world.zone_calculator.dirtyAndClear();
         return kingdom;
     }
@@ -6254,6 +6255,7 @@ public class Empire : MetaObject<EmpireData>
         capital.switchedKingdom();
         kingdom.setCityMetas(capital);
         KingdomRulers.CompleteFounding(kingdom, capital);
+        RealmLedger.OnFounded(kingdom, pKingdom, enfeoffed: true);
         World.world.zone_calculator.dirtyAndClear();
         return kingdom;
     }

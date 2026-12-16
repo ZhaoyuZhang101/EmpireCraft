@@ -17,9 +17,10 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 //   · 上：城数随年起落，各朝一色，大事标在曲线上，底下一段一位君主(宽窄按在位年数)；
 //   · 左：世系，分朝代铺底；君主大卡，后妃与没即位的子女画小像，去世的压黑；可拖、滚轮缩放；
 //   · 页首换到「史书」：左目录、右正文，史官(玩家自己填的写作接口)照史料写成，见 ScribeDesk；
+//   · 页首换到「源流」「往来」：这一国从哪来、之后各国怎么来，与诸国历年的名分(见 AnnalsPage.Origins、AnnalsPage.Ties)；
 //   · 右：选中那一位的生平数字，底下两页：在位大事(按纪年分节)、一生功过(一杆秤，左功右过，末了是谥议)。
 // 帝国、王国、已亡的帝国同一页，内容由 NationAnnals 归纳
-public sealed class AnnalsPage
+public sealed partial class AnnalsPage
 {
     private const int EventsPerPage = 120;
     // 君主多于这个数就不画后妃、没即位的子女，免得主干散开
@@ -39,7 +40,11 @@ public sealed class AnnalsPage
 
     // 看史书而不是世系；史书里看的是通史还是选中那一朝
     // _whole 时 _sum 为真 = 总论，否则通史
-    private bool _book, _whole, _sum;
+    private bool _whole, _sum;
+    // 眼下看哪一页：世系、源流、往来、史书
+    private const int Lineage = 0, Origins = 1, Ties = 2, Book = 3;
+    private int _tab;
+    private bool _book => _tab == Book;
     private readonly ScribeDesk _desk = new();
 
     public AnnalsPage(Action redraw) => _redraw = redraw;
@@ -48,16 +53,22 @@ public sealed class AnnalsPage
     {
         _annals = null;
         _subject = null;
-        _kind = null;
+        _kind = _bond = null;
         _view = null;
         _graph = null;
+        _realm = _other = 0;
+        _storyPage = -1;
     }
 
     // 下一次画时选中史册里的这一朝
     public void Pick(EmpireCraftHistory record) => _pending = record;
 
     // 下一次画时翻到史书的总论(亡国提示点进来)
-    public void PickSummary() => _book = _whole = _sum = true;
+    public void PickSummary()
+    {
+        _tab = Book;
+        _whole = _sum = true;
+    }
 
     public void Draw(RealmShell shell, Kingdom realm) => Draw(shell, realm, () => NationAnnals.Of(realm));
 
@@ -84,18 +95,25 @@ public sealed class AnnalsPage
 
         Pane page = shell.OpenPage();
         int count = _annals?.Reigns.Count ?? 0;
-        var views = new List<(string, bool, UnityAction)> { (LM.Get("annals_lineage"), !_book, () => Show(false)), (LM.Get("scribe_book"), _book, () => Show(true)) };
-        if (!_book) views.Add((LM.Get("annals_all"), _kind == null, () => Filter(null)));
+        var views = new List<(string, bool, UnityAction)> { (LM.Get("annals_lineage"), _tab == Lineage, () => SetTab(Lineage)),
+            (LM.Get("annals_origins"), _tab == Origins, () => SetTab(Origins)), (LM.Get("annals_ties"), _tab == Ties, () => SetTab(Ties)), (LM.Get("scribe_book"), _book, () => SetTab(Book)) };
+        if (_tab == Lineage) views.Add((LM.Get("annals_all"), _kind == null, () => Filter(null)));
         float top = RealmShell.Head(page, views.ToArray(),
             ("calendar", string.Format(LM.Get("annals_years"), _annals?.Years ?? 0), ShellColors.Text, null),
             ("crown", count.ToString(), ShellColors.Text, LM.Get("annals_rulers")),
             ("city", string.Format(LM.Get("annals_peak"), _annals?.Peak ?? 0), ShellColors.Green, null));
         float x = views.Sum(view => Pane.TextWidth(view.Item1, 15f) + 26f + 5f);
-        foreach (string kind in _book ? Array.Empty<string>() : NationAnnals.Kinds)
+        foreach (string kind in _tab == Lineage ? NationAnnals.Kinds : Array.Empty<string>())
         {
             string id = kind;
             x += page.IconChip(IconOf(kind), x, 0f, _kind == kind, () => Filter(_kind == id ? null : id), LM.Get("annals_kind_" + kind)) + 5f;
         }
+        if (_tab == Ties)
+            foreach (string kind in RealmLedgerRules.Kinds)
+            {
+                string id = kind;
+                x += page.IconChip(BondOf(kind).icon, x, 0f, _bond == kind, () => SiftBond(id), LM.Get("realm_tie_" + kind)) + 5f;
+            }
         if (count == 0)
         {
             Pane empty = page.Card(0f, top, page.W, page.H - top);
@@ -103,6 +121,12 @@ public sealed class AnnalsPage
             return;
         }
         _selected = Mathf.Clamp(_selected, 0, count - 1);
+        if (_tab is Origins or Ties)
+        {
+            if (_tab == Origins) DrawOrigins(page, top);
+            else DrawTies(page, top);
+            return;
+        }
         DrawCurve(page.Sub(0f, top, page.W, 150f, "Curve").Style(ShellStyle.Card));
         float below = top + 158f, height = page.H - below;
         if (_book)
@@ -117,10 +141,10 @@ public sealed class AnnalsPage
         DrawReign(page.Card(553f, below, page.W - 553f, height, FullTitle(reign), "bamboo", $"{_selected + 1} / {count}", true), reign);
     }
 
-    private void Show(bool book)
+    private void SetTab(int tab)
     {
-        if (_book == book) return;
-        _book = book;
+        if (_tab == tab) return;
+        _tab = tab;
         if (_graph != null) _view = _graph.View;
         _redraw();
     }

@@ -8,7 +8,7 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 世家防绝嗣(用户 2026-10-27："世家几乎没什么存在感而且经常绝嗣"，问答选"防绝嗣：多子与过继")：
-//   · 多子：世家族人生育按宗室与平民之间(见 VirtualGenealogySystem.TryBirth 的 Gentry* 常量)；
+//   · 多子：世家族人生育按宗室与平民之间(见 GenealogyRules.json、VirtualGenealogySystem.Year)；
 //   · 过继：每年结算门第时，世家在世族人里没有能承嗣的男丁(承嗣一方、AdoptAge 岁以下)，族里还有成年人，
 //     就从同一世系的支脉过继一位年轻男丁为嗣(本支至少留一个)，没有支脉可过继就从族中远房记一位族子入谱
 //     (无小人模式；有实体小人时照原版生育)；

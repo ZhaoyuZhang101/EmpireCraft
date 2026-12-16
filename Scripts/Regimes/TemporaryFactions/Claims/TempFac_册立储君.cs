@@ -9,7 +9,7 @@ using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.Regimes.TemporaryFactions.Claims;
 
-// 册立储君(公共议题)：皇帝有两个以上可继位的子嗣时，派系请立本派属意的皇子为储君。
+// 册立储君(公共议题)：皇帝有两个以上可继位的子嗣时，派系请立本派属意的皇子为储君；一个都没有时从宗室诸王里请立。
 // 属意的皇子：本派的皇子；没有本派皇子而现储君属于别派时，改立没有派系的年长皇子。
 // 廷议时皇子所属派系支持、现储君所属派系反对(见 TargetStance)。立下后越过继承法次序(见 EmpireCraftKingdomBehCheckHeir)。
 public class TempFac_册立储君 : TemporaryFaction
@@ -46,7 +46,7 @@ public class TempFac_册立储君 : TemporaryFaction
     }
 
     private static bool IsCandidate(Kingdom core, PersonView person) =>
-        EmpireCraftKingdomBehCheckHeir.HeirCandidatePeople(core).Any(candidate =>
+        EmpireCraftKingdomBehCheckHeir.DesignationPool(core).Any(candidate =>
             person.Body != null ? candidate.Body == person.Body : candidate.Identity != null && candidate.Identity.id == person.Identity?.id);
 
     public override bool CheckCondition() => TargetReady() && PickRuleTarget();
@@ -63,7 +63,9 @@ public class TempFac_册立储君 : TemporaryFaction
         // 秘密立储：储君由皇帝暗定，朝臣无从议立(见 LateImperialSystem)
         if (LateImperialSystem.SecretSuccession(core)) return false;
         // 连虚拟皇子一起数(纯净地图下皇子多不在地图上)；挑目标时才落成(见 ClaimTargetRules heir_candidates)
-        return EmpireCraftKingdomBehCheckHeir.HeirCandidateCount(core) >= 2;
+        // 没有可继位的子嗣：从宗室诸王里议立，有人选就议(见 DesignationPool)；已经钦定了人的不重议
+        int children = EmpireCraftKingdomBehCheckHeir.HeirCandidateCount(core);
+        return children >= 2 || children == 0 && !core.HasDesignatedHeir() && EmpireCraftKingdomBehCheckHeir.DesignationPool(core).Count > 0;
     }
 
     // 立的是哪一派的皇子：皇子所属派系 +15，被换下的储君所属派系 -12。按人物视图认人：没有实体的皇子、储君不在派系里

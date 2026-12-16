@@ -60,8 +60,7 @@ public static partial class TerminalHost
                 json["heir"] = new JObject { ["name"] = heir.Name, ["age"] = Math.Max(0, heir.Age), ["look"] = Look(heir, realm), ["pid"] = Pid(heir), ["traits"] = TraitIds(heir) };
             else
             {
-                int can = (EmpireCraftKingdomBehCheckHeir.HeirCandidates(realm)?.Count(actor => actor != null && actor.isAlive()) ?? 0) +
-                          EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(realm).Count();
+                int can = EmpireCraftKingdomBehCheckHeir.DesignationPool(realm).Count;
                 json["heir"] = new JObject { ["none"] = true, ["can"] = can };
                 if (can > 0)
                     alerts.Add(OverviewAlert("i_heir", LM.Get("terminal_ov_heir_vacant"), string.Format(LM.Get("terminal_ov_heir_can"), can),

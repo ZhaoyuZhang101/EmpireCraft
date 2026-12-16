@@ -22,10 +22,11 @@ public static class RoleRecruit
 
     // 记一位新人入谱(同 OfficePeople.Recruit，只是不进候补官员名册)：人物表条目立刻建好、才干按所在城补上。
     // group：从哪组背景人口出(种族、文化、阶层照它)；不给照出身抽
-    public static PersonView Record(City city, PersonRecruit.Kind kind = PersonRecruit.Kind.Scholar, PopGroup group = null)
+    // alone：要一位没有家世的新人(编进别家的宗室远支用)
+    public static PersonView Record(City city, PersonRecruit.Kind kind = PersonRecruit.Kind.Scholar, PopGroup group = null, bool alone = false)
     {
         if (city?.data == null || city.isRekt()) return default;
-        PersonalClanIdentity identity = PersonRecruit.Record(city, kind, group);
+        PersonalClanIdentity identity = PersonRecruit.Record(city, kind, group, alone);
         if (identity == null) return default;
         EmpireCraft.Scripts.Data.Person record = People.Track(identity);
         if (record != null)
@@ -67,7 +68,7 @@ public static class RoleRecruit
     public static PersonView Cadet(Kingdom kingdom, SpecificClan clan)
     {
         if (kingdom?.capital == null || clan == null) return default;
-        PersonView person = Record(kingdom.capital);
+        PersonView person = Record(kingdom.capital, alone: true);
         PersonalClanIdentity identity = person.Identity;
         if (identity == null) return default;
         try
@@ -80,6 +81,8 @@ public static class RoleRecruit
             if (house != null && house != clan && house.LivingPeople.Count == 0 && house.SnapshotPeople().Length == 0)
                 SpecificClanManager.RemoveClan(house.id);
             SurnameInheritanceSystem.EnforceClanSurname(identity);
+            // 宗室远支也有生父：接上本族的谱
+            FamilyRoots.Link(clan, identity);
             person = PersonView.Of(identity);
             string text = string.Format(LM.Get("virtual_heir_cadet_history"), kingdom.GetKingdomName(), person.Name);
             Layer.Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;

@@ -788,9 +788,15 @@ public static class ClaimTargetRules
                 .Select(actor => (actor, (PersonalClanIdentity)null, (ClaimTargetOption)null)));
             pool.AddRange(EmpireCraftKingdomBehCheckHeir.VirtualHeirCandidates(c.Core)
                 .Select(identity => ((Actor)null, identity, (ClaimTargetOption)null)));
+            // 没有可继位的子嗣：列宗室诸王(见 DesignationPool)
+            if (pool.Count == 0)
+                pool.AddRange(EmpireCraftKingdomBehCheckHeir.DesignationPool(c.Core)
+                    .Select(person => (person.Body, person.Body == null ? person.Identity : null, (ClaimTargetOption)null)));
             // 落成后还在储君人选里(同 HeirCandidates 对地图上的人的判法)
             Kingdom core = c.Core;
-            poolFit = actor => EmpireCraftKingdomBehCheckHeir.HeirCandidates(core).Contains(actor);
+            poolFit = actor => EmpireCraftKingdomBehCheckHeir.HeirCandidates(core).Contains(actor) ||
+                               EmpireCraftKingdomBehCheckHeir.DesignationPool(core).Any(person => person.Body == actor ||
+                                   person.Identity != null && person.Identity.id == actor.GetPersonalIdentity()?.id);
         }
         var seen = new HashSet<long>();
         foreach ((Actor actor, PersonalClanIdentity person, ClaimTargetOption source) in pool)

@@ -14,7 +14,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // (他本来就算在这座城的人口里，同虚拟族人)。纯净地图下补官、补宦官、补兵都走这里，代替从人口生成实体(SpawnOfficial 一类)。
 // 写法同挂名统领的新兵(CorpsSystem.Generals.RecordRecruit)：
 //   · 种族文化照这座城的背景人口取样(读书人优先官僚、市民、商人、贵族、地主人家，见 CityPopulationSystem.DrawScholarGroup)；
-//   · 同城同出身的人家在世不到 HouseMax 人的记进那一家(同姓同辈)，不然自立一家；出仕前不添丁(is_main 为假)，免得族谱越滚越大；
+//   · 先从当地在谱的人家里找现成的人，找不到的多半记作某家没上谱的族人，再不然自立一户；都接上父祖(见 FamilyRoots)；
 //   · 人物编号从原版编号池取(People.NewId)，官身、名册、派系都按它认；生平记一笔出身(event_key = RecruitKey)。
 public static class PersonRecruit
 {
@@ -26,31 +26,23 @@ public static class PersonRecruit
     }
 
     public const string RecruitKey = "person_recruit";
-    private const int HouseMax = 4;
-
-    // 每种出身、每座城最近一户(城编号 → 宗族编号)
-    private static readonly Dictionary<(Kind, long), long> Houses = new();
-
-    public static void ResetWorldState() => Houses.Clear();
-
-    // 读档后认回的人家(挂名统领从族谱生平里认出兵出身的人家，见 CorpsSystem.EnsureFormerScan)
-    public static void RememberHouse(Kind kind, long cityId, long clanId)
-    {
-        if (cityId > 0 && clanId > 0) Houses[(kind, cityId)] = clanId;
-    }
 
     // group：指定从哪组背景人口出(科举照应考的那组，种族、文化与考分一致，见 ExamSystem)；不给、给的不够一人的照出身抽
-    public static PersonalClanIdentity Record(City home, Kind kind, PopGroup group = null)
+    // alone：不从现成人家里找、也不补先人(要编进别家的宗室远支)
+    public static PersonalClanIdentity Record(City home, Kind kind, PopGroup group = null, bool alone = false)
     {
         if (home?.data == null || home.isRekt() || World.world == null) return null;
         if (group == null || group.Background < 1f || string.IsNullOrEmpty(group.species)) group = Draw(home, kind);
         if (group == null || string.IsNullOrEmpty(group.species)) return null;
         string culture = group.culture ?? "";
+        (int min, int max) = Ages(kind);
+        if (!alone && FamilyRoots.Pick(home, kind, group, min, max) is PersonalClanIdentity kin) return Enlist(kin, home, kind, group);
         long id = OverallHelperFunc.IdGenerator.NextId();
-        SpecificClan house = Houses.TryGetValue((kind, home.data.id), out long houseId) ? SpecificClanManager.Get(houseId) : null;
-        PersonalClanIdentity elder = house?.SnapshotPeople().Where(member => member != null && member.culture == culture)
-            .OrderBy(member => member.generation).FirstOrDefault();
-        if (house == null || elder == null || house.LivingPeople.Count >= HouseMax) house = null;
+        SpecificClan house = alone ? null : FamilyRoots.Join(home, kind, group);
+        // 跟着谱上辈分最晚的一位取姓
+        PersonalClanIdentity elder = house?.SnapshotPeople().Where(member => member != null && member.is_main)
+            .OrderByDescending(member => member.generation).FirstOrDefault();
+        if (elder == null) house = null;
         long clanId = house?.id ?? OverallHelperFunc.IdGenerator.NextId();
         if (!Name(home, culture, id, clanId, out string given, out string surname)) return null;
         if (house != null)
@@ -59,7 +51,6 @@ public static class PersonRecruit
             surname = !string.IsNullOrWhiteSpace(kinName) ? kinName : house.name;
         }
         double now = World.world.getCurWorldTime();
-        (int min, int max) = Ages(kind);
         int years = UnityEngine.Random.Range(min, max + 1);
         // 出生时刻(族谱年纪按它算，见 PersonalClanIdentity.birth_time)
         double born = VirtualGenealogySystem.BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
@@ -79,8 +70,8 @@ public static class PersonRecruit
             sex = ActorSex.Male,
             species = group.species,
             culture = culture,
-            generation = house != null ? elder.generation : 1,
-            is_main = false,
+            generation = house != null ? elder.generation : 1 + GenealogyRules.Config.new_house_ancestors,
+            is_main = true,
             given_name = given,
             surname = surname ?? "",
             birthplace = home.GetCityName() ?? ""
@@ -102,18 +93,34 @@ public static class PersonRecruit
             };
             clan.RecordAncestralCity(home);
             SpecificClanManager.AddClan(clan);
-            Houses[(kind, home.data.id)] = clan.id;
         }
         clan.Upsert(person);
         SpecificClanManager._globalPersonLookup[person.id] = person;
+        if (!alone)
+        {
+            FamilyRoots.Link(clan, person, GenealogyRules.Config.new_house_ancestors);
+            // 新立的人家以补记的先人为始祖
+            if (house == null)
+                for (PersonalClanIdentity up = SpecificClanManager.getPerson(person.father); up != null; up = SpecificClanManager.getPerson(up.father))
+                    clan.founder = up.id;
+        }
+        return Enlist(person, home, kind, group);
+    }
+
+    // 出仕：给人物编号、人物表条目、阶层立场、心性特质，生平记一笔出身
+    private static PersonalClanIdentity Enlist(PersonalClanIdentity person, City home, Kind kind, PopGroup group)
+    {
+        // 谱上生的人没有人物编号(只有单位与在朝的人才有)
+        if (person.actor_id <= 0) person.actor_id = People.NewId();
         SpecificClanManager._actorToPersonLookup[person.actor_id] = person;
+        if (string.IsNullOrEmpty(person.birthplace)) person.birthplace = home.GetCityName() ?? "";
         // 出身的阶层、立场记进扩展数据(派系、政党按它认人，见 PartyPeople.ClassOf、FactionPeople.Ideology)；
         // 人物表条目立刻建好，按原版出生时的掷法记一两个心性特质(贪婪、野心……，宠臣、志向、入派看它)
         ActorExtension.ActorExtraData extra = PersonExtras.GetOrCreate(person.actor_id);
         extra.personal_identity = person.id;
         extra.socialClass = group.social_class;
         extra.personal_ideology = group.ideology.ToString();
-        if (People.Track(person) is EmpireCraft.Scripts.Data.Person record) RollTemper(record);
+        if (People.Track(person) is EmpireCraft.Scripts.Data.Person record && (record.traits == null || record.traits.Count == 0)) RollTemper(record);
         PersonView.Of(person).Note(string.Format(LM.Get(BioKey(kind)), home.GetCityName()), RecruitKey);
         return person;
     }
