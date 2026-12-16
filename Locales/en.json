@@ -20698,5 +20698,7 @@
   "descent_heir_tip": "Names this person heir of {0}, ahead of the normal order of succession",
   "emperor_names_heir_history": "{0} formally names {1} heir.",
   "emperor_names_kinsman_history": "Without a child to succeed, {0} names a kinsman, {1}, as heir.",
-  "bio_named_heir": "Named heir by {0}."
+  "bio_named_heir": "Named heir by {0}.",
+  "save_no_room": "Not enough disk space: {0} MB left, at least {1} MB needed",
+  "save_not_written": "Not saved; earlier saves are untouched: {0}"
 }

@@ -699,10 +699,19 @@ public static class DataManager
         // 自动存档：转后台写，画面不停(见 BackgroundSave)
         if (BackgroundSave.TryTake(savePath, saveData, writeMs => AfterWrite(savePath, saveData, collectMs, writeMs))) return;
         // 流式序列化直接写盘；独立核心上分给几个核同时转文字、主线程按序写盘(见 ParallelSaveWriter)
-        ParallelSaveWriter.Write(savePath, saveData);
-        AfterWrite(savePath, saveData, collectMs, saveTimer.Elapsed.TotalMilliseconds - collectMs);
+        bool written = false;
+        try
+        {
+            ParallelSaveWriter.Write(savePath, saveData);
+            written = true;
+        }
+        finally
+        {
+            AfterWrite(savePath, saveData, collectMs, written ? saveTimer.Elapsed.TotalMilliseconds - collectMs : -1d);
+        }
     }
 
+    // serializeMs 小于 0：没写成，只收尾
     private static void AfterWrite(string savePath, SaveData saveData, double collectMs, double serializeMs)
     {
         // 序列化完再清掉内存里的派系副本：政体已在内存中的王国不需要它，留着反而会在之后重建政体时被误用
@@ -712,7 +721,7 @@ public static class DataManager
                 extra.saved_factions = null;
                 extra.saved_regime_options = null;
             }
-        if (!File.Exists(savePath)) return;
+        if (serializeMs < 0d || !File.Exists(savePath)) return;
         LogService.LogInfo($"Save Data: actors={saveData.actorsExtraData.Count}, wars={saveData.warExtraData.Count}, kingdoms={saveData.kingdomExtraData.Count}, cities={saveData.cityExtraData.Count}, religions={saveData.religionExtraData.Count}");
         LogService.LogInfo($"[EmpireCraft][存档] 收集 {collectMs:0} ms / 序列化写盘 {serializeMs:0} ms，" +
                            $"共 {collectMs + serializeMs:0} ms，文件 {new FileInfo(savePath).Length / 1048576d:0.0} MB");

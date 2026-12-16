@@ -12,7 +12,7 @@ namespace EmpireCraft.Scripts.Data;
 // 现在自动存档时主线程只收集(几十毫秒)，转文字写盘交给后台；写完之前世界暂停(数据才不会边写边变)，镜头和界面照常动。
 // 只管原版的自动存档；手动存档、导出给核心仍当场写完(调用方紧接着就要用文件)。
 // 这几样一来就当场等写完：再存一次、清世界、读档、退出、有人解除暂停、拿着神力或开着窗口点击(可能改到正在写的数据)。
-// 后台写没成就在主线程照老办法重写一遍
+// 后台写没成就在主线程照老办法重写一遍；盘满了不重写，再不成就把这一份连文件夹删掉、屏幕上说一声(见 SaveGuard)
 public static class BackgroundSave
 {
     private static bool _armed;
@@ -24,6 +24,9 @@ public static class BackgroundSave
     private static global::System.Diagnostics.Stopwatch _clock;
 
     public static bool Busy => _data != null;
+
+    // 正在走原版的自动存档
+    public static bool Armed => _armed;
 
     // 存档收集完了：正在自动存档就接过去后台写，返回 true；after 在写完后由主线程调用(参数是写盘毫秒)
     public static bool TryTake(string path, SaveData data, Action<double> after)
@@ -39,7 +42,8 @@ public static class BackgroundSave
     public static void Finish()
     {
         if (_data == null) return;
-        string path = _path, temporary = path + ".tmp";
+        string path = _path;
+        bool failedToWrite = false;
         SaveData data = _data;
         Action<double> after = _after;
         Task task = _task;
@@ -52,13 +56,12 @@ public static class BackgroundSave
                 try
                 {
                     task.Wait();
-                    if (File.Exists(path)) File.Delete(path);
-                    File.Move(temporary, path);
                 }
                 catch (Exception exception)
                 {
                     failed = exception is AggregateException many ? many.GetBaseException() : exception;
                 }
+                if (SaveGuard.IsDiskFull(failed)) throw failed;
                 if (failed != null)
                 {
                     LogService.LogWarning($"[EmpireCraft][存档] 后台写没成，当场重写: {failed.Message}");
@@ -68,7 +71,10 @@ public static class BackgroundSave
         }
         catch (Exception exception)
         {
+            failedToWrite = true;
             LogService.LogError($"[EmpireCraft][存档] 写盘失败: {exception}");
+            SaveGuard.DropFolder(Path.GetDirectoryName(path));
+            SaveGuard.Tell(exception.Message);
         }
         finally
         {
@@ -81,7 +87,7 @@ public static class BackgroundSave
                 _pausedByUs = false;
                 Config.paused = false;
             }
-            after?.Invoke(_clock?.Elapsed.TotalMilliseconds ?? 0d);
+            after?.Invoke(failedToWrite ? -1d : _clock?.Elapsed.TotalMilliseconds ?? 0d);
         }
     }
 
@@ -118,10 +124,10 @@ public static class BackgroundSave
             // 这一帧主循环的暂停状态早先已经取过，自动存档之后紧接着就是模拟
             if (World.world != null) World.world._is_paused = true;
         }
-        string temporary = _path + ".tmp";
+        string path = _path;
         SaveData data = _data;
         _clock = global::System.Diagnostics.Stopwatch.StartNew();
-        _task = Task.Run(() => ParallelSaveWriter.Write(temporary, data));
+        _task = Task.Run(() => ParallelSaveWriter.Write(path, data));
         LogService.LogInfo($"[EmpireCraft][存档] 自动存档主线程用时 {_mainClock.Elapsed.TotalMilliseconds:0} ms，模组数据转后台写");
     }
 

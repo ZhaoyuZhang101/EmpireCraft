@@ -21472,5 +21472,7 @@
   "descent_heir_tip": "立為{0}的儲君，越過繼承次序",
   "emperor_names_heir_history": "{0}冊立{1}為儲君。",
   "emperor_names_kinsman_history": "{0}無子，擇宗室{1}立為儲君。",
-  "bio_named_heir": "{0}冊立為儲君。"
+  "bio_named_heir": "{0}冊立為儲君。",
+  "save_no_room": "磁碟空間不足，剩 {0} MB，至少要 {1} MB",
+  "save_not_written": "沒有存檔，原來的存檔未動：{0}"
 }

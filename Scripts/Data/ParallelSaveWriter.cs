@@ -37,7 +37,10 @@ public static class ParallelSaveWriter
         public string Before, After, Text;
     }
 
-    public static void Write(string path, SaveData data)
+    // 先写到旁边、写完整了才换上这个名字；没写成抛异常，原来那份不动(见 SaveGuard)
+    public static void Write(string path, SaveData data) => SaveGuard.Replace(path, temporary => WriteTo(temporary, data));
+
+    private static void WriteTo(string path, SaveData data)
     {
         var clock = global::System.Diagnostics.Stopwatch.StartNew();
         if (Enabled && ParallelWork.MaxWorkers > 1)
@@ -48,7 +51,7 @@ public static class ParallelSaveWriter
                 Written++;
                 LastMilliseconds = clock.Elapsed.TotalMilliseconds;
                 if (Verify) VerifyAgainstPlain(path, data);
-                else if (!SelfChecked)
+                else if (!SelfChecked && SaveGuard.HasRoom(Path.GetDirectoryName(path), new FileInfo(path).Length, out _))
                 {
                     SelfChecked = true;
                     int mismatched = Mismatched;
@@ -58,13 +61,14 @@ public static class ParallelSaveWriter
                         Enabled = false;
                         // 老办法那份才是对的：挪回存档名
                         File.Copy(path + ".verify", path, true);
+                        SaveGuard.TryDelete(path + ".verify");
                         LogService.LogWarning("[EmpireCraft][存档] 多核写与单核不一致，这一局改回一个核写");
                     }
                     else LogService.LogInfo($"[EmpireCraft][存档] 多核写自查一致({ParallelWork.MaxWorkers} 核)");
                 }
                 return;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!SaveGuard.IsDiskFull(exception))
             {
                 FellBack++;
                 LogService.LogWarning($"[EmpireCraft][存档] 多核写没成，改回一个核写: {exception.Message}");
@@ -192,6 +196,7 @@ public static class ParallelSaveWriter
         }
         catch (Exception exception)
         {
+            SaveGuard.TryDelete(plain);
             LogService.LogWarning($"[EmpireCraft][存档] 核对没做成: {exception.Message}");
         }
     }

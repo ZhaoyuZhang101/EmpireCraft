@@ -112,6 +112,14 @@ public class SaveManagerPatch : GamePatch
         }
         try
         {
+            SaveGuard.RequireRoom(pFolder, DataManager.CurrentSaveDataPath);
+        }
+        catch (IOException exception)
+        {
+            return GiveUp(exception);
+        }
+        try
+        {
             EmpireCraft.Scripts.GameClassExtensions.ActorExtension.TrimAllPersonalHistories();
         }
         catch (Exception exception)
@@ -120,9 +128,33 @@ public class SaveManagerPatch : GamePatch
         }
         EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.FlushPendingGrowth();
         EmpireCraft.Scripts.GeneralSystems.IdeologyPopulationSystem.FlushParallelContact();
-        DataManager.SaveAll(pFolder);
+        try
+        {
+            DataManager.SaveAll(pFolder);
+        }
+        catch (IOException exception)
+        {
+            return GiveUp(exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return GiveUp(exception);
+        }
         return true;
 
+    }
+
+    // 模组那份没写成：原版那份也不写，免得新地图配旧的模组数据。
+    // 自动存档照抛，原版接住后删掉刚建的文件夹、过五分钟再来；独立核心照抛，它那边报没存成
+    private static bool GiveUp(Exception exception)
+    {
+#if EC_SERVER
+        throw new IOException(exception.Message, exception);
+#else
+        SaveGuard.Tell(exception.Message);
+        if (BackgroundSave.Armed) throw new IOException(exception.Message, exception);
+        return false;
+#endif
     }    
     // 给别的模组打的兼容补丁(WarBox、modernmod、科技门槛，见 TechnologyPatch.EnsureModPatches)要一两秒：以前等进了世界、
     // 第一次科技年度扫描才打，读档后卡一下(性能日志"年度扫描·科技"单次 1.9 秒)；挪到建图、读档的加载阶段，藏在加载画面里
