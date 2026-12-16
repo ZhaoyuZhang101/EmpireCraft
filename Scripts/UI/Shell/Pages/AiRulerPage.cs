@@ -122,15 +122,14 @@ public sealed class AiRulerPage
     // ───────── 托付 ─────────
     private AiRulerSeat Terms(AiRulerSeat old)
     {
-        if (_terms != null) return _terms;
         ScribeSettings settings = ScribeSettings.Current;
-        _terms = new AiRulerSeat
+        _terms ??= new AiRulerSeat
         {
             person = old?.person ?? "hero", powers = old?.powers.ToList() ?? Rules.powers.ToList(), interval = old?.interval ?? Rules.interval_years,
             provider = old?.provider ?? settings.provider
         };
-        if (!settings.ReadyOf(AiRuler.ProviderOf(_terms)))
-            _terms.provider = ScribeArchive.Rules.providers.Find(settings.ReadyOf)?.id ?? settings.provider;
+        // 每回都看：中途去设置里填了别家，回来就用那家
+        if (!settings.ReadyOf(AiRuler.ProviderOf(_terms))) _terms.provider = settings.Chosen?.id ?? settings.provider;
         return _terms;
     }
 
@@ -138,7 +137,7 @@ public sealed class AiRulerPage
     {
         const float who = 262f, side = 258f, gap = 8f;
         AiRulerSeat terms = active ? seat : Terms(seat);
-        bool any = ScribeArchive.Rules.providers.Exists(ScribeSettings.Current.ReadyOf);
+        bool any = ScribeSettings.Current.Chosen != null || active && ScribeSettings.Current.ReadyOf(AiRuler.ProviderOf(seat));
         float tall = page.H - top, middle = page.W - who - side - 2f * gap;
         PixelLabel clock = DrawWho(page.Card(0f, top, who, tall, realm.GetKingdomName(), "crown", null, active), realm, seat, terms, active, any);
 

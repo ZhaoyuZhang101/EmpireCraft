@@ -62,9 +62,7 @@ public static class Audience
     public static AudienceTrouble Trouble { get; private set; }
     private static AudienceRules Rules => AudienceBook.Rules;
 
-    // 用哪一家：设置里选中的；那家没填全就用填好了的头一家。本机模型不用密钥，看着总是填好的，选中了才用
-    public static ScribeProvider Provider => ScribeSettings.Current.Ready ? ScribeSettings.Current.Provider
-        : ScribeArchive.Rules.providers.Find(item => !item.local && ScribeSettings.Current.ReadyOf(item));
+    public static ScribeProvider Provider => ScribeSettings.Current.Chosen;
 
     // ───────── 谁 ─────────
     private static Kingdom Usable(Kingdom realm) => realm?.data == null || realm.isRekt() ? null : realm;

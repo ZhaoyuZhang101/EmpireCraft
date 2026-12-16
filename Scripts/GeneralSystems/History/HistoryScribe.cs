@@ -103,6 +103,9 @@ public sealed class ScribeSettings
     // 填全了：地址、模型都有，联网的还要密钥(自填的可以不要)
     [JsonIgnore] public bool Ready => ReadyOf(Provider);
 
+    // 该用哪一家：选中的；那家没填全就用填好了的头一家，都没有返回空。本机模型不用密钥，看着总是填好的，选中了才算
+    [JsonIgnore] public ScribeProvider Chosen => Ready ? Provider : ScribeArchive.Rules.providers.Find(item => !item.local && ReadyOf(item));
+
     public bool ReadyOf(ScribeProvider preset)
     {
         ScribeAccount account = AccountOf(preset);
