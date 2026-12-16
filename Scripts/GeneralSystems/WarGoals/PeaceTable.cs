@@ -733,7 +733,7 @@ public static class PeaceTable
     private static bool TalksAllowed(War war)
     {
         WarExtension.WarExtraData data = war.GetOrCreate();
-        if (data.scripted_war || war.isTotalWar()) return false;
+        if (data.scripted_war || war.isTotalWar() || AiRulerBook.HoldsPeace(war)) return false;
         if (WarlordEraSystem.IsCivilWar(war) || RulerTraitSystem.IsFounderUnificationWar(war) || UnificationSystem.IsUnificationWar(war))
             return false;
         return WarSituation.WarYears(war) >= WarPeaceRules.MinWarYears;

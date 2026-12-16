@@ -102,6 +102,8 @@ public static class WarMuster
         bool locked = false, bool announce = true, Action<War> after = null, Gate gate = Gate.Full, bool deter = true)
     {
         if (!Alive(attacker) || !Alive(target) || attacker == target || attacker.isInWarWith(target)) return false;
+        // 交给 AI 执政的国：别处替它定的外战不集结(起兵内乱到开战那道闸放行，见 WarReach.LawForbids)
+        if (!CorpsSystem.Insurgent(attacker) && !attacker.IsInSameEmpire(target) && AiRulerBook.Refuses(attacker, target)) return false;
         var data = attacker.GetOrCreate();
         // 已经在为别的仗集结：不换目标
         if (data.muster_target_id >= 0 && Alive(World.world.kingdoms.get(data.muster_target_id))) return false;

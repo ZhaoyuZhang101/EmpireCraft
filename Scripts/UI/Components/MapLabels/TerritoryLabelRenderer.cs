@@ -302,15 +302,17 @@ public static class TerritoryLabelRenderer
     // icon：可选，画在名字前面的小图标(如理念图层的理念徽章)，随文字一起旋转、缩放
     // sealFont：这个铭牌用内置篆书(华夏国号，见 TerritoryFontSettings.SealHuaxiaNames)
     // withWilderness：国名、帝国名——这些城所属各国并进国土的无人区一起算进排版(见 WildernessTerritory.ZonesOf)
+    // realm：这是哪一国的国名，交给 AI 执政的在名字上方挂徽记(见 AiRulerBadge)
     // followWilderness：法理名、天下名——跟着这些城的无人区一起算进排版(见 WildernessTerritory.ZonesFollowing)
     public static void SubmitCities(string id, string text, IEnumerable<City> cities, TerritoryLabelStyle style,
         bool fullyOpaque = false, bool ignoreOverlap = false, bool showCultureLock = false, Sprite icon = null,
-        bool sealFont = false, bool withWilderness = false, bool followWilderness = false)
+        bool sealFont = false, bool withWilderness = false, bool followWilderness = false, Kingdom realm = null)
     {
         if (string.IsNullOrWhiteSpace(id) || cities == null || !EnsureHost()) return;
         MarkSubmissionFrame();
         RuntimeLabel label = GetOrCreateLabel(id);
         label.seal_font = sealFont;
+        label.realm = realm;
         label.with_wilderness = withWilderness;
         label.follow_wilderness = followWilderness;
         label.UpdateFromCities(text, cities, style ?? KingdomStyle, fullyOpaque, ignoreOverlap, showCultureLock, icon);
@@ -1040,6 +1042,8 @@ public static class TerritoryLabelRenderer
         private const float SubLineScale = 70f / 128f;
         private Image _culture_lock_badge;
         private Image _leading_icon;
+        public Kingdom realm;
+        private AiRulerBadge _ai_badge;
         private TerritoryLabelGoldGradient _gold_gradient;
         private TerritoryLabelOutline _outline;
         private int _source_signature;
@@ -1530,6 +1534,8 @@ public static class TerritoryLabelRenderer
                 (fullyOpaque ? 1f : 0.78f) * visibility * screenCoverageVisibility);
             UpdateLeadingIcon(displayIcon, icon, iconReferenceSize / _raster_factor,
                 (fullyOpaque ? 1f : 0.9f) * visibility * screenCoverageVisibility);
+            AiRulerBadge.OnLabel(ref _ai_badge, rect, realm, _reference_height / _raster_factor,
+                _placement.curvature * _reference_width * 0.5f / _raster_factor, scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
             if (ignoreOverlap) rect.SetAsLastSibling();
             if (!_text.gameObject.activeSelf) _text.gameObject.SetActive(true);
             _text.enabled = true;

@@ -49,6 +49,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private Shell.Pages.LawPage _law;
         private Shell.Pages.ScalesPage _scales;
         private Shell.Pages.AnnalsPage _annals;
+        private Shell.Pages.AiRulerPage _ai;
         private Shell.Pages.ClaimsPage _claims;
         private Shell.Pages.MilitaryPage _military;
         private Shell.Pages.EmpireSummaryPage _summary;
@@ -75,6 +76,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             _claims = new Shell.Pages.ClaimsPage(() => OpenPage(Claims));
             _military = new Shell.Pages.MilitaryPage(() => OpenPage(Military));
             _annals = new Shell.Pages.AnnalsPage(() => OpenPage(Annals));
+            _ai = new Shell.Pages.AiRulerPage(() => OpenPage(AiRule));
             _summary = new Shell.Pages.EmpireSummaryPage(() => OpenPage(Overview), OpenPage, OpenScalesPage, () => StartCompositeEmpireAdoption(_empire));
             _treasury = new Shell.Pages.TreasuryPage(() => OpenPage("empire_finance"), OpenPage);
             _members = new Shell.Pages.MembersPage(() => OpenPage(Members), person => OpenSchemes(person));
@@ -386,6 +388,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             _claims.Reset();
             _military.Reset();
             _annals.Reset();
+            _ai.Reset();
             if (_pendingReign != null) _annals.Pick(_pendingReign);
             _pendingReign = null;
             UIHelper.FixWideWindowScrollArea(BackgroundTransform);

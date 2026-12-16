@@ -230,6 +230,13 @@ public static class EmpireCraftTooltipLibrary
             prefab_id = "tooltips/tooltip_normal",
             callback = UI.Components.CorpsMapRenderer.ShowNavalTooltip
         });
+        // 地图国名、铭牌上 AI 执政徽记的提示(见 AiRulerBadge)
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.AiRulerBadge.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.AiRulerBadge.ShowTooltip
+        });
         // 窗口里"理念"一行的提示(见 IdeologyRowPatch)
         AddOrReplace(tl, new TooltipAsset
         {

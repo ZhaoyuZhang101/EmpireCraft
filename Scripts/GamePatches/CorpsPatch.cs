@@ -31,16 +31,17 @@ public class CorpsPatch : GamePatch
     // 判定照抄原版 checkClickTouchInspectSelect 的前半段：任何一条不满足就交还原版(原版也会就此返回)
     private static bool BeforeInspectClick(PlayerControl __instance, ref bool __result)
     {
-        // 兵牌优先；没指着兵牌时，纯净地图上点城市是选中(见 CityPick)
+        // AI 执政的徽记、兵牌优先；没指着兵牌时，纯净地图上点城市是选中(见 CityPick)
         bool corps = UI.Components.CorpsMapRenderer.Hovering;
-        if (!corps && !PickWants() || !__instance.canInspectWithMainTouch()) return true;
+        bool badge = BadgeWants();
+        if (!corps && !badge && !PickWants() || !__instance.canInspectWithMainTouch()) return true;
         if (!DebugConfig.isOn(DebugOption.InspectObjectsOnClick) || MoveCamera.camera_drag_activated ||
             __instance._over_ui_timeout > 0f || __instance.already_used_zoom || __instance.already_used_camera_drag ||
             __instance.isActionHappening() || __instance.inspect_timer_click > 0.15f || MoveCamera.inSpectatorMode() ||
             World.world.getCurSessionTime() - __instance._last_time_touched_ui < 0.2 ||
             Toolbox.DistVec2Float(__instance._origin_touch, __instance._current_touch) >= 20f)
             return true;
-        if (!(corps ? UI.Components.CorpsMapRenderer.TryClick() : PickClick())) return true;
+        if (!(badge ? BadgeClick() : corps ? UI.Components.CorpsMapRenderer.TryClick() : PickClick())) return true;
         __result = true;
         return false;
     }
@@ -48,13 +49,18 @@ public class CorpsPatch : GamePatch
 #if EC_SERVER
     private static bool PickWants() => false;
     private static bool PickClick() => false;
+    private static bool BadgeWants() => false;
+    private static bool BadgeClick() => false;
 #else
     private static bool PickWants() => UI.Components.CityPick.Wants();
     private static bool PickClick() => UI.Components.CityPick.TryClick();
+    // AI 执政的徽记(见 AiRulerBadge)
+    private static bool BadgeWants() => UI.Components.AiRulerBadge.Hovering;
+    private static bool BadgeClick() => UI.Components.AiRulerBadge.TryClick();
 #endif
 
     private static bool BeforeCursorTooltip() =>
-        !UI.Components.CorpsMapRenderer.Hovering && !UI.Components.EmperorMarkerRenderer.Hovering;
+        !UI.Components.CorpsMapRenderer.Hovering && !UI.Components.EmperorMarkerRenderer.Hovering && !BadgeWants();
 
     private static void AfterCountWarriors(City __instance, ref int __result)
     {

@@ -1494,7 +1494,7 @@ public static class EmpireCraftNamePlateLibrary
                 style,
                 view != 0 && empire == hoveredEmpire,
                 sealFont: plate.Seal,
-                withWilderness: true);
+                withWilderness: true, realm: empire.CoreKingdom);
         }
 
         // 帝国视图的补充：同盟标签覆盖其(不在帝国里的)成员国，悬停时淡出并显示成员国
@@ -1554,7 +1554,8 @@ public static class EmpireCraftNamePlateLibrary
                     belongsToHoveredEmpire,
                     icon: showDirectSeat ? DirectSeatIcon : null,
                     sealFont: plate.Seal,
-                    withWilderness: true);
+                    // 直辖那块的帝国名上已经挂过了
+                    withWilderness: true, realm: showDirectSeat ? null : kingdom);
             }
         }
         TerritoryLabelRenderer.EndFrame();
@@ -1580,7 +1581,7 @@ public static class EmpireCraftNamePlateLibrary
                 plate.Imperial ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
                 kingdom == hoveredKingdom,
                 sealFont: plate.Seal,
-                withWilderness: true);
+                withWilderness: true, realm: kingdom);
         }
         TerritoryLabelRenderer.EndFrame();
     }
@@ -1869,6 +1870,7 @@ public static class EmpireCraftNamePlateLibrary
     {
         Kingdom lord = FeudalVassalService.GetOverlord(subject);
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(plate._text_name.fontSize * 0.55f));
+        if (AiRulerBadge.PlateLine(subject) is string ruled) text = $"{text}\n<size={fontSize}>{ruled}</size>";
         if (lord == null)
             return ZhouVassalTag(subject) is string zhou
                 ? $"{text}\n<size={fontSize}><color=#E8B840>{zhou}</color></size>"
@@ -2583,6 +2585,8 @@ public static class EmpireCraftNamePlateLibrary
 
         }
 
+        if (AiRulerBadge.PlateLine(empire.CoreKingdom) is string ruled)
+            text += $"\n<size={Mathf.Max(1, Mathf.RoundToInt(plateText._text_name.fontSize * 0.55f))}>{ruled}</size>";
         setTextIfChanged(plateText, text, GetEmpireDisplayPosition(empire));
         plateText._text_name.supportRichText = true;
         plateText._text_name.fontStyle = FontStyle.Bold;

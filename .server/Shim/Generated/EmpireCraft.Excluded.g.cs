@@ -280,6 +280,14 @@ namespace EmpireCraft.Scripts.UI.Components
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static global::System.Boolean TryClick() { return global::EmpireCraft.Server.Shim.Miss<global::System.Boolean>("EmpireCraft.Scripts.UI.Components.CorpsMapRenderer::TryClick"); }
     }
+    public sealed partial class AiRulerBadge : global::UnityEngine.MonoBehaviour
+    {
+        public const global::System.String TooltipType = "empirecraft_ai_ruler";
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static global::System.String PlateLine(global::Kingdom realm) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.AiRulerBadge::PlateLine"); return default; }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void ShowTooltip(global::Tooltip tooltip, global::System.String type, global::TooltipData data) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.AiRulerBadge::ShowTooltip"); }
+    }
     public static partial class EmperorMarkerRenderer
     {
         public const global::System.Single BadgeInset = 0.13f;
@@ -411,7 +419,7 @@ namespace EmpireCraft.Scripts.UI.Components
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ResetWorldState() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TerritoryLabelRenderer::ResetWorldState"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static void SubmitCities(global::System.String id, global::System.String text, global::System.Collections.Generic.IEnumerable<global::City> cities, global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle style, global::System.Boolean fullyOpaque = false, global::System.Boolean ignoreOverlap = false, global::System.Boolean showCultureLock = false, global::UnityEngine.Sprite icon = null, global::System.Boolean sealFont = false, global::System.Boolean withWilderness = false, global::System.Boolean followWilderness = false) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TerritoryLabelRenderer::SubmitCities"); }
+        public static void SubmitCities(global::System.String id, global::System.String text, global::System.Collections.Generic.IEnumerable<global::City> cities, global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle style, global::System.Boolean fullyOpaque = false, global::System.Boolean ignoreOverlap = false, global::System.Boolean showCultureLock = false, global::UnityEngine.Sprite icon = null, global::System.Boolean sealFont = false, global::System.Boolean withWilderness = false, global::System.Boolean followWilderness = false, global::Kingdom realm = null) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.TerritoryLabelRenderer::SubmitCities"); }
     }
     public partial class TerritoryLabelStyle
     {

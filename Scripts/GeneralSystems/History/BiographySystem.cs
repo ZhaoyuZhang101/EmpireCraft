@@ -112,6 +112,7 @@ public static class BiographySystem
         LifeEvents.ResetWorldState();
         LifeChronicle.ResetWorldState();
         ScribeArchive.ResetWorldState();
+        AiRulerBook.ResetWorldState();
         PersonDeath.ResetWorldState();
         KingdomRulers.ResetWorldState();
         CourtBodies.ResetWorldState();

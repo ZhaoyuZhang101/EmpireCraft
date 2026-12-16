@@ -32,7 +32,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, IBackRestorable, IShellRealm
 {
     public const string Summary = "realm_summary", Court = "empire_page_bureau", Affairs = "affairs_page", Schemes = "scheme_page",
-        Scales = "empire_decision_scale", Law = "kov_open_law", Military = "kingdom_military", Claims = "kcl_page", Annals = "annals_title";
+        Scales = "empire_decision_scale", Law = "kov_open_law", Military = "kingdom_military", Claims = "kcl_page", Annals = "annals_title", AiRule = "ai_ruler_page";
 
     private const float PageWidth = RealmShell.LegacyWidth;
     private static long _pending = -1L;
@@ -62,6 +62,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
     private ClaimsPage _claims;
     private MilitaryPage _military;
     private AnnalsPage _annals;
+    private AiRulerPage _ai;
 
     public Kingdom ShellRealm => Alive(_kingdom) ? _kingdom : null;
 
@@ -109,6 +110,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Scales => "empire_scales",
             Claims => "kcl_page",
             Annals => "past_emperors",
+            AiRule => AiRule,
             _ => null
         };
         return there == null ? null : () => EmpireWindow.Open(empire, there);
@@ -130,6 +132,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _claims = new ClaimsPage(() => OpenPage(Claims));
         _military = new MilitaryPage(() => OpenPage(Military));
         _annals = new AnnalsPage(() => OpenPage(Annals));
+        _ai = new AiRulerPage(() => OpenPage(AiRule));
     }
 
     private sealed class BackState
@@ -170,6 +173,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _claims.Reset();
         _military.Reset();
         _annals.Reset();
+        _ai.Reset();
         OpenPage(page);
     }
 
@@ -238,6 +242,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                 case Schemes: _schemes.Draw(_shell, kingdom); break;
                 case Claims: _claims.Draw(_shell, kingdom); break;
                 case Annals: _annals.Draw(_shell, kingdom); break;
+                case AiRule: _ai.Draw(_shell, kingdom); break;
                 case Scales: _scales.Draw(_shell, kingdom); break;
                 case Law: _law.Draw(_shell, kingdom); break;
                 case Military:
@@ -338,6 +343,8 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             // 公司、商号(帝国成员看所在帝国的，见 CompanyWindow)
             Link("company_landscape_button", "factory", () => CompanyWindow.OpenRealm(kingdom), CompanySystem.RealmLine(CompanyRealm.Of(kingdom)) != null),
             Page(Annals, "tablet"),
+            // 交给 AI 执政的：托付与历年决策
+            Page(AiRule, "ai_mark"),
             Link("nation_wiki_open", "open_book", () => NationWikiWindow.Open(kingdom)),
             Link("empire_page_technology", "compass", () => TechWindow.Open(kingdom)),
             Link("kov_open_traits", "seal", () => KingdomTraitWindow.Open(kingdom)),

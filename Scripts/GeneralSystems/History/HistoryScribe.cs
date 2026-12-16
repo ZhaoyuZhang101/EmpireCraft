@@ -16,6 +16,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class ScribeAccount
 {
     public string url = "", model = "", key = "";
+    // 自己填的单价(每百万 token 多少元)；-1 = 没填，用预设的
+    public float price_in = -1f, price_out = -1f;
 }
 
 // 史官的设置，单独存在 mods_config/EmpireCraft.scribe.json：
@@ -28,6 +30,14 @@ public sealed class ScribeSettings
     // 用量：修史、立传篇数，发出、写回的字数
     public int annals, lives;
     public long sent, received;
+    // 修史立传大约花了多少元(知道单价才记)
+    public double scribe_cost;
+    // AI 执政(见 AiRuler)：各国共用的总额度与已用。知道单价的按元，不知道的按 token
+    public float ai_budget = 5f;
+    public double ai_spent;
+    public long ai_token_budget = 1000000, ai_tokens;
+    public int ai_asks;
+    public long ai_sent, ai_received;
 
     private static ScribeSettings _current;
     private static string FilePath => Path.Combine(ModClass.ModsConfigFolder(), "EmpireCraft.scribe.json");
@@ -71,19 +81,33 @@ public sealed class ScribeSettings
     [JsonIgnore] public ScribeProvider Provider => ScribeArchive.Rules.providers.Find(item => item.id == provider) ?? new ScribeProvider { id = "custom" };
 
     // 眼下选的这家；没改过的用预设
-    [JsonIgnore] public ScribeAccount Account
+    [JsonIgnore] public ScribeAccount Account => AccountOf(Provider);
+
+    public ScribeAccount AccountOf(ScribeProvider preset)
     {
-        get
-        {
-            ScribeProvider preset = Provider;
-            if (accounts.TryGetValue(preset.id, out ScribeAccount account) && account != null) return account;
-            return accounts[preset.id] = new ScribeAccount { url = preset.url, model = preset.model };
-        }
+        if (accounts.TryGetValue(preset.id, out ScribeAccount account) && account != null) return account;
+        return accounts[preset.id] = new ScribeAccount { url = preset.url, model = preset.model };
+    }
+
+    // 这家的单价；不知道的返回空。预设单价只认预设的那个模型，换了模型要自己填
+    public (double sent, double received)? PriceOf(ScribeProvider preset)
+    {
+        if (preset.local) return (0d, 0d);
+        ScribeAccount account = AccountOf(preset);
+        if (account.price_in >= 0f && account.price_out >= 0f) return (account.price_in, account.price_out);
+        return preset.price_out > 0f && string.Equals(account.model?.Trim(), preset.model, StringComparison.OrdinalIgnoreCase)
+            ? (preset.price_in, preset.price_out) : null;
     }
 
     // 填全了：地址、模型都有，联网的还要密钥(自填的可以不要)
-    [JsonIgnore] public bool Ready => ScribeRules.Endpoint(Account.url) != null && !string.IsNullOrWhiteSpace(Account.model) &&
-                                      (Provider.local || Provider.id == "custom" || !string.IsNullOrWhiteSpace(Account.key));
+    [JsonIgnore] public bool Ready => ReadyOf(Provider);
+
+    public bool ReadyOf(ScribeProvider preset)
+    {
+        ScribeAccount account = AccountOf(preset);
+        return ScribeRules.Endpoint(account.url) != null && !string.IsNullOrWhiteSpace(account.model) &&
+               (preset.local || preset.id == "custom" || !string.IsNullOrWhiteSpace(account.key));
+    }
 
     // 随游戏：简、繁之外都写英文
     [JsonIgnore] public string Language
@@ -109,7 +133,8 @@ public sealed class ScribeJob
     internal volatile bool Cancelled, Done;
     internal string Failed;
     internal int Status;
-    internal long Sent;
+    internal long Sent, SentTokens;
+    internal (double sent, double received)? Price;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
 
     public double Seconds => _watch.Elapsed.TotalSeconds;
@@ -181,6 +206,8 @@ public static class HistoryScribe
         ClearFailure();
         job.World = ScribeArchive.World;
         job.Sent = system.Length + user.Length;
+        job.SentTokens = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
+        job.Price = ScribeSettings.Current.PriceOf(ScribeSettings.Current.Provider);
         Job = job;
         Revision++;
         Uri address = ScribeRules.Endpoint(account.url);
@@ -219,27 +246,50 @@ public static class HistoryScribe
     }
 
     // ───────── 后台 ─────────
+    // 修史、AI 执政、查余额共用的发送规矩：不跟着跳转走(密钥只交给填的那个地址)、有时限
+    internal static HttpWebRequest Prepare(Uri address, string key, int connectSeconds, int idleSeconds, string accept = "application/json")
+    {
+        EmpireCraftUpdateService.EnableTls12();
+#pragma warning disable SYSLIB0014
+        var request = (HttpWebRequest)WebRequest.Create(address);
+#pragma warning restore SYSLIB0014
+        request.Accept = accept;
+        request.UserAgent = "EmpireCraft-Scribe/1.0";
+        request.Timeout = connectSeconds * 1000;
+        request.ReadWriteTimeout = idleSeconds * 1000;
+        request.AllowAutoRedirect = false;
+        request.KeepAlive = false;
+        if (key.Length > 0) request.Headers["Authorization"] = "Bearer " + key;
+        return request;
+    }
+
+    internal static void Send(HttpWebRequest request, string body)
+    {
+        request.Method = "POST";
+        request.ContentType = "application/json; charset=utf-8";
+        byte[] bytes = Encoding.UTF8.GetBytes(body);
+        request.ContentLength = bytes.Length;
+        using Stream output = request.GetRequestStream();
+        output.Write(bytes, 0, bytes.Length);
+    }
+
+    // 没办成的缘由(见 ScribeRules.Failure)与状态码
+    internal static (string why, int status) Explain(Exception exception, int status = 0)
+    {
+        if (exception is not WebException web) return ("network", status);
+        if (web.Response is not HttpWebResponse answer) return (web.Status == WebExceptionStatus.Timeout ? "timeout" : "network", status);
+        status = (int)answer.StatusCode;
+        answer.Close();
+        return (ScribeRules.Failure(status), status);
+    }
+
     private static void Run(ScribeJob job, Uri address, string key, string body, ScribeRules rules)
     {
         try
         {
-            EmpireCraftUpdateService.EnableTls12();
-#pragma warning disable SYSLIB0014
-            var request = (HttpWebRequest)WebRequest.Create(address);
-#pragma warning restore SYSLIB0014
+            HttpWebRequest request = Prepare(address, key, rules.connect_seconds, rules.idle_seconds, "text/event-stream, application/json");
             job.Request = request;
-            request.Method = "POST";
-            request.ContentType = "application/json; charset=utf-8";
-            request.Accept = "text/event-stream, application/json";
-            request.UserAgent = "EmpireCraft-Scribe/1.0";
-            request.Timeout = rules.connect_seconds * 1000;
-            request.ReadWriteTimeout = rules.idle_seconds * 1000;
-            request.AllowAutoRedirect = false;
-            request.KeepAlive = false;
-            if (key.Length > 0) request.Headers["Authorization"] = "Bearer " + key;
-            byte[] bytes = Encoding.UTF8.GetBytes(body);
-            request.ContentLength = bytes.Length;
-            using (Stream output = request.GetRequestStream()) output.Write(bytes, 0, bytes.Length);
+            Send(request, body);
             if (job.Cancelled) return;
             using var response = (HttpWebResponse)request.GetResponse();
             job.Status = (int)response.StatusCode;
@@ -264,19 +314,9 @@ public static class HistoryScribe
             }
             if (!job.Test && ScribeRules.Clean(job.Text).Length == 0) job.Failed = "empty";
         }
-        catch (WebException exception)
+        catch (Exception exception)
         {
-            if (exception.Response is HttpWebResponse answer)
-            {
-                job.Status = (int)answer.StatusCode;
-                job.Failed = ScribeRules.Failure(job.Status);
-                answer.Close();
-            }
-            else job.Failed = exception.Status == WebExceptionStatus.Timeout ? "timeout" : "network";
-        }
-        catch (Exception)
-        {
-            job.Failed = "network";
+            (job.Failed, job.Status) = Explain(exception, job.Status);
         }
         finally
         {
@@ -323,6 +363,7 @@ public static class HistoryScribe
         else settings.annals++;
         settings.sent += job.Sent;
         settings.received += text.Length;
+        if (job.Price is { } price) settings.scribe_cost += AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
         ScribeSettings.Save();
     }
 }

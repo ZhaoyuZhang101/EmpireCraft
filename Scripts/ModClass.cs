@@ -110,6 +110,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.Diagnostics.StallWatch.FrameTick();
         // 史官写完的稿子收进来(见 HistoryScribe)
         EmpireCraft.Scripts.GeneralSystems.HistoryScribe.Tick();
+        // AI 执政：到时候发问，回话收进来照办(见 AiRuler)
+        EmpireCraft.Scripts.GeneralSystems.AiRuler.Tick();
         // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头
         if (EmpireCraft.Scripts.Data.BackgroundSave.Tick())
         {

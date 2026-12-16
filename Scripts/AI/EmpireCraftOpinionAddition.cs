@@ -34,6 +34,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_god_disfavor",
             calc = EmpireCraft.Scripts.GeneralSystems.DiplomacyActions.GodOpinion
         });
+        // 交给 AI 执政的国遣使馈赠(见 AiRulerBook)，随年月淡去
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_ai_gift",
+            translation_key = "opinion_ai_gift",
+            translation_key_negative = "opinion_ai_gift",
+            calc = EmpireCraft.Scripts.GeneralSystems.AiRulerBook.GiftOpinion
+        });
         // 剧本开局的旧谊、宿怨(世界地图剧本按史实设，六十年内淡去)
         opl.add(new OpinionAsset
         {

@@ -83,9 +83,17 @@ public static class WarReach
     public static bool LawForbids(Kingdom attacker, Kingdom defender, WarTypeAsset type)
     {
         if (attacker?.data == null || defender?.data == null || attacker == defender) return false;
-        if (!DiplomacyLaws.WarBlocked) return false;
+        bool ai = AiRulerBook.Forbids(attacker, defender);
+        if (!ai && !DiplomacyLaws.WarBlocked) return false;
         if (ScenarioDeclaring || ExemptType(type) || ColonySystem.Rising || Uprising(attacker, defender)) return false;
         string caller = Caller();
+        // 交给 AI 执政的国：别的系统替它定的仗不打(见 AiRulerBook)
+        if (ai)
+        {
+            if (Reported.Count < 512 && Reported.Add($"ai|{caller}|{attacker.id}|{defender.id}"))
+                LogService.LogInfo($"{LogTag} 拦下 {attacker.GetKingdomName()} 对 {defender.GetKingdomName()} 宣战(来自 {caller})：此国由 AI 执政");
+            return true;
+        }
         if (Reported.Count < 512 && Reported.Add($"law|{caller}|{attacker.id}|{defender.id}"))
             LogService.LogInfo($"{LogTag} 拦下 {attacker.GetKingdomName()} 对 {defender.GetKingdomName()} 宣战(来自 {caller})：世界法则禁止AI宣战");
         return true;

@@ -1,0 +1,231 @@
+#if !EC_SERVER
+using System;
+using System.Globalization;
+using System.Linq;
+using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.Enums;
+using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.Layer;
+using NeoModLoader.services;
+
+namespace EmpireCraft.Scripts.GeneralSystems;
+
+// AI 君主能办的事：每件先照游戏现有规则核过(Why，空 = 办得成)，再走现成的入口去办(Do)。
+// 法则、停战年限、够不够得着、对方肯不肯，跟别国一样受约束，没有特权。朝议、立嗣见 AiRulerCourt
+public static class AiRulerActs
+{
+    private const double Year = 60d;
+
+    private static AiRulerRules Rules => AiRulerBook.Rules;
+    private static Empire Own(Kingdom self) => self.IsEmpire() ? self.GetEmpire() : null;
+
+    public static int TaxOf(Kingdom self) => (int)Math.Round(KingdomTax.BaseRate(self) * 100f);
+
+    // 管得着自己的税率：独立之国，或帝国的中央
+    private static bool TaxOwner(Kingdom self) => KingdomTax.Realm(self) == null || KingdomTax.Realm(self).CoreKingdom == self;
+
+    public static War WarBetween(Kingdom self, Kingdom other)
+    {
+        foreach (War war in self.getWars())
+            if (war?.data != null && !war.hasEnded() &&
+                (war.main_attacker == self && war.main_defender == other || war.main_attacker == other && war.main_defender == self)) return war;
+        return null;
+    }
+
+    private static DiplomacyActions.Action Diplomacy(string id)
+    {
+        foreach (DiplomacyActions.Group group in DiplomacyActions.Groups)
+            foreach (DiplomacyActions.Action action in group.actions)
+                if (action.key == "diplomacy_act_" + id) return action;
+        return null;
+    }
+
+    private static int GiftCost(Kingdom target) => Rules.gift_per_city * Math.Max(1, target.cities?.Count ?? 1);
+
+    // 办不成的缘由(本地化键)；value 为空时只看这件事眼下能不能办
+    public static string Why(AiRulerSeat seat, AiRulerAct act, Kingdom self, Kingdom target, string value, long person = -1L)
+    {
+        if (!seat.Holds(act.power)) return "ai_ruler_why_power";
+        if (act.target && (target?.data == null || target.isRekt() || target == self)) return "diplomacy_reason_invalid";
+        if (act.opinion is { } least && DiplomacyLedger.Opinion(target, self) < least) return "ai_ruler_why_cold";
+        switch (act.id)
+        {
+            case "declare":
+                if (DiplomacyLaws.WarBlocked) return "ai_ruler_why_law";
+                string reason = DiplomacyActions.Check(Diplomacy("declare"), self, target) ?? DiplomacyActions.Warn(Diplomacy("declare"), self, target);
+                if (reason != null) return reason;
+                if (WarSituation.TooBusyForWar(self)) return "ai_ruler_why_busy";
+                return AiRulerBook.Freely(() => WarGate.CanDeclare(self, target)) ? null : "diplomacy_reason_forbidden";
+            case "peace":
+                War war = WarBetween(self, target);
+                if (war == null) return "diplomacy_reason_not_at_war";
+                if (!PeaceTable.Usable(war)) return "ai_ruler_why_table";
+                return WarPeaceRules.MayNegotiate(war) ? null : "ai_ruler_why_soon";
+            case "ally": return DiplomacyLaws.AllianceBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "leave_alliance": return self.hasAlliance() ? null : "diplomacy_reason_no_alliance";
+            case "marry": return DiplomacyLaws.MarriageBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "pact": return DiplomacyLaws.PactBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "access_short":
+                return MilitaryAccessSystem.Find(target, self) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "gift":
+                if (self.isInWarWith(target)) return "diplomacy_reason_at_war";
+                if (seat.gifts.TryGetValue(target.id, out double at) && World.world.getCurWorldTime() - at < Rules.gift_gap_years * Year) return "ai_ruler_why_gifted";
+                return self.GetMoney() < GiftCost(target) * 2 ? "statecraft_reason_no_money" : null;
+            case "trade_war":
+            case "trade_peace": return DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "tax":
+                if (!TaxOwner(self) || !KingdomTax.Allowed(self)) return "fiscal_tax_locked";
+                if (string.IsNullOrEmpty(value)) return null;
+                if (!Rate(value, out int wanted)) return "diplomacy_reason_invalid";
+                return Rules.TaxTo(TaxOf(self), wanted) == TaxOf(self) ? "ai_ruler_why_same" : null;
+            case "rule":
+            case "affair":
+            case "propose": return AiRulerCourt.Why(act.id, self, value);
+            case "heir": return AiRulerCourt.HeirWhy(self, person);
+        }
+        return PolicyWhy(act.id, self, value);
+    }
+
+    private static bool Rate(string value, out int rate)
+    {
+        bool read = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double wanted) && wanted is >= 0d and <= 100d;
+        rate = read ? (int)Math.Round(wanted) : 0;
+        return read;
+    }
+
+    private static string PolicyWhy(string id, Kingdom self, string value)
+    {
+        if (id == "trade")
+        {
+            Kingdom leader = CommodityMarketSystem.MarketOf(self)?.leader;
+            if (leader != null && leader != self) return "ai_ruler_why_market";
+            if (string.IsNullOrEmpty(value)) return null;
+            if (!Enum.TryParse(value, true, out TradePolicy policy)) return "diplomacy_reason_invalid";
+            return CommodityMarketSystem.PolicyOf(self) == policy ? "ai_ruler_why_same" : CommodityMarketSystem.CanSetPolicy(self, policy);
+        }
+        Empire empire = Own(self);
+        ConstitutionalEconomyState state = empire?.data?.constitutional_economy;
+        if (state == null || id is not ("migration" or "finance") && !ModernPolicySystem.Industrial(empire)) return "ai_ruler_why_era";
+        // 劳动立法、国民教育只能一档档往上
+        bool ladder = id is "labour" or "education";
+        int now = Now(id, state);
+        if (ladder && now >= (id == "labour" ? LabourSystem.MaxLabourLaw : ModernPolicySystem.MaxEducation)) return "ai_ruler_why_same";
+        if (string.IsNullOrEmpty(value)) return null;
+        if (!int.TryParse(value, out int level)) return "diplomacy_reason_invalid";
+        return ladder && level <= now || level == now ? "ai_ruler_why_same" : null;
+    }
+
+    private static int Now(string id, ConstitutionalEconomyState state) => id switch
+    {
+        "migration" => state.migration_policy, "finance" => state.finance_policy, "own" => state.nationalization, "union" => state.union_status,
+        "labour" => state.labour_law, _ => state.education_level
+    };
+
+    // 税与国策眼下是哪一档，给人看的字；别的事为空
+    public static string Standing(AiRulerAct act, Kingdom self)
+    {
+        if (act.id == "tax") return TaxOf(self) + "%";
+        if (act.power != "policy") return "";
+        if (act.id == "trade") return CommodityMarketSystem.PolicyName(CommodityMarketSystem.PolicyOf(self));
+        return Own(self)?.data?.constitutional_economy is { } state ? Level(act.id, Now(act.id, state)) : "";
+    }
+
+    private static string Level(string id, int level) => id switch
+    {
+        "migration" => ClaimPolicySystem.MigrationPolicyText(level), "finance" => ClaimPolicySystem.FinancePolicyText(level),
+        "own" => ModernPolicySystem.NationalizationName(level), "union" => LabourSystem.UnionStatusName(level), _ => level.ToString()
+    };
+
+    // 照办，成没成、为什么都记下
+    public static AiRulerDeed Do(AiRulerSeat seat, AiRulerOrder order, Kingdom self)
+    {
+        AiRulerAct act = Rules.Find(order.Act);
+        Kingdom target = act.target ? World.world.kingdoms.get(order.Target) : null;
+        var deed = new AiRulerDeed
+        {
+            act = act.id, value = order.Value, target_id = order.Target,
+            target = target?.data != null ? target.GetKingdomName() : act.person ? AiRulerCourt.NameOf(order.Target) : AiRulerCourt.About(act.id, self, order.Value)
+        };
+        try
+        {
+            string before = act.target ? "" : Standing(act, self);
+            deed.from = before;
+            deed.why = Why(seat, act, self, target, order.Value, order.Target) ?? Run(seat, act, self, target, deed) ?? "";
+            deed.done = deed.why.Length == 0;
+            if (deed.done && before.Length > 0) deed.to = Standing(act, self);
+        }
+        catch (Exception exception)
+        {
+            deed.why = "diplomacy_reason_failed";
+            LogService.LogWarning($"[EmpireCraft][AI执政] {self.GetKingdomName()} 办 {act.id} 出错: {exception}");
+        }
+        return deed;
+    }
+
+    private static string Run(AiRulerSeat seat, AiRulerAct act, Kingdom self, Kingdom target, AiRulerDeed deed)
+    {
+        switch (act.id)
+        {
+            case "declare":
+                if (!Enum.TryParse(deed.value, out WarGoal goal)) goal = WarGoal.夺城;
+                // 集结要几个月，开战那一刻凭这个放行(见 AiRulerBook.Forbids)
+                AiRulerBook.Swear(seat, target);
+                if (WarMuster.Declare(self, target, EmpireWarType.None, goal, locked: true)) return null;
+                seat.sworn = -1L;
+                return "diplomacy_reason_failed";
+            case "peace":
+                War war = WarBetween(self, target);
+                var deal = new PeaceDeal();
+                if (!PeaceTable.MediateDeal(war, deal)) return "ai_ruler_why_refused";
+                string terms = PeaceTable.Summary(war, deal);
+                if (!PeaceTable.SignDeal(war, deal, target)) return "ai_ruler_why_refused";
+                deed.to = terms;
+                return null;
+            case "leave_alliance":
+                Kingdom ally = self.getAlliance().kingdoms_list.FirstOrDefault(member => member != self && member?.data != null && !member.isRekt());
+                return DiplomacyActions.Do(Diplomacy(act.id), self, ally, WarGoal.None);
+            case "gift":
+                int cost = GiftCost(target);
+                self.SubMoney(cost, TreasuryCategory.Diplomacy);
+                target.AddMoney(cost, TreasuryCategory.Diplomacy);
+                seat.gifts[target.id] = World.world.getCurWorldTime();
+                deed.to = cost.ToString();
+                return null;
+            case "tax":
+                int rate = TaxOf(self);
+                Rate(deed.value, out int wanted);
+                KingdomTax.Step(self, Rules.TaxTo(rate, wanted) - rate);
+                return TaxOf(self) == rate ? "fiscal_tax_locked" : null;
+            case "trade": return CommodityMarketSystem.SetPolicy(self, (TradePolicy)Enum.Parse(typeof(TradePolicy), deed.value, true));
+            case "rule":
+            case "affair":
+            case "propose": return AiRulerCourt.Run(act.id, self, deed);
+            case "heir": return AiRulerCourt.RunHeir(self, deed);
+        }
+        return act.power == "policy" ? Policy(act.id, Own(self), int.Parse(deed.value)) : DiplomacyActions.Do(Diplomacy(act.id), self, target, WarGoal.None);
+    }
+
+    private static string Policy(string id, Empire empire, int level)
+    {
+        ConstitutionalEconomyState state = empire.data.constitutional_economy;
+        int before = Now(id, state);
+        switch (id)
+        {
+            case "migration": ClaimPolicySystem.SetMigrationPolicy(empire, level); break;
+            case "finance": ClaimPolicySystem.SetFinancePolicy(empire, level); break;
+            case "own":
+                for (int guard = 0; guard < 2 && state.nationalization != level; guard++)
+                    ModernPolicySystem.ShiftOwnership(empire, level > state.nationalization ? 1 : -1);
+                break;
+            case "union": LabourSystem.SetUnionStatus(empire, level); break;
+            case "labour":
+                for (int guard = 0; guard < 3 && state.labour_law < level; guard++) LabourSystem.RaiseLabourLaw(empire);
+                break;
+            case "education":
+                for (int guard = 0; guard < 3 && state.education_level < level; guard++) ModernPolicySystem.RaiseEducation(empire);
+                break;
+        }
+        return Now(id, state) == before ? "diplomacy_reason_failed" : null;
+    }
+}
+#endif

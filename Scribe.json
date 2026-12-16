@@ -1,9 +1,10 @@
 {
   "providers": [
-    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-chat" },
-    { "id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus" },
+    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-flash", "price_in": 2, "price_out": 8, "balance": "https://api.deepseek.com/user/balance" },
+    { "id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "price_in": 0.8, "price_out": 2 },
     { "id": "kimi", "name": "Kimi", "url": "https://api.moonshot.cn/v1", "model": "moonshot-v1-32k" },
-    { "id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "model": "gpt-4o-mini" },
+    { "id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "price_in": 1.1, "price_out": 4.4 },
+    { "id": "gemini", "name": "Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.8-flash", "price_in": 10.8, "price_out": 54 },
     { "id": "ollama", "name": "Ollama", "url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "local": true },
     { "id": "custom", "name": "", "url": "", "model": "" }
   ],

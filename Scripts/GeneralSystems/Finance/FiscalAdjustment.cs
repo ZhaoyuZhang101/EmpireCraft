@@ -89,7 +89,7 @@ public static class FiscalAdjustment
     {
         Kingdom core = empire?.CoreKingdom;
         if (empire?.data == null || core == null || core.isRekt() || !TreasurySystem.Enabled(core) ||
-            !ConstitutionalEconomySystem.CanChangeTax(empire)) return;
+            !ConstitutionalEconomySystem.CanChangeTax(empire) || AiRulerBook.Reserves(core, "tax")) return;
         TreasuryReport report = TreasurySystem.Report(core);
         int step = Decide(empire.data.TaxRate, report.operating_balance, report.months, report.expense, empire.CurrentMoney,
             HarshRuleSystem.GetBurden(empire));

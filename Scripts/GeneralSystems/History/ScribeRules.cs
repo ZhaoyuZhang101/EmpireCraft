@@ -13,6 +13,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class ScribeProvider
 {
     public string id = "", name = "", url = "", model = "";
+    // 预设模型的单价(每百万 token 多少元，照官网高峰价)；0 = 不知道
+    public float price_in, price_out;
+    // 查余额的地址；没有的不显示
+    public string balance = "";
     // 本机跑的：不用密钥
     public bool local;
 }

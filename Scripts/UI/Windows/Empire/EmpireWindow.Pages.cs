@@ -84,6 +84,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 case "empire_papacy": DrawShellPage(() => _papacy.Draw(_shell, _empire.CoreKingdom)); break;
                 case Claims: DrawShellPage(() => _claims.Draw(_shell, _empire.CoreKingdom)); break;
                 case Annals: DrawShellPage(() => _annals.Draw(_shell, _empire.CoreKingdom)); break;
+                case AiRule: DrawShellPage(() => _ai.Draw(_shell, _empire.CoreKingdom)); break;
                 default:
                     ShownPage = _page = Overview;
                     DrawShellPage(() => _summary.Draw(_shell, _empire.CoreKingdom));
@@ -91,7 +92,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
         }
 
-        private const string Condition = "empire_condition", Schemes = "scheme_page", Affairs = "affairs_page", Annals = "past_emperors", Claims = "kcl_page";
+        private const string Condition = "empire_condition", Schemes = "scheme_page", Affairs = "affairs_page", Annals = "past_emperors", Claims = "kcl_page", AiRule = "ai_ruler_page";
 
         // 翻到谋划页，选好这个人(matter 不为空时连事也选好)
         private void OpenSchemes(PersonView person, string matter = null)
@@ -136,6 +137,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Page(Claims, "kcl_page", "title"),
                 Page("empire_papacy", "empire_papacy", "temple"),
                 Page(Annals, "annals_title", "tablet"),
+                // 交给 AI 执政的：托付与历年决策
+                Page(AiRule, AiRule, "ai_mark"),
                 Link("empire_technology", "empire_page_technology", "compass", () => TechWindow.Open(empire)),
                 Link("nation_wiki_open", "nation_wiki_open", "open_book", () => NationWikiWindow.Open(empire)),
                 Link("empire_setting", "empire_setting", "keys", () => ScrollWindow.showWindow(nameof(EmpireSettingWindow)))

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.UI.Shell;
+using EmpireCraft.Scripts.UI.Shell.Pages;
 using NeoModLoader.General;
 using UnityEngine;
 
@@ -54,8 +55,22 @@ public partial class ModSettingsWindow
         Row("minister", "scribe_used_lives", settings.lives.ToString());
         Row("envoy", "scribe_used_sent", ScribeRules.Count(settings.sent, wan));
         Row("brush", "scribe_used_received", ScribeRules.Count(settings.received, wan));
-        used.Paragraph(0f, at + 8f, used.W, LM.Get("scribe_used_tip"), ShellColors.Muted, 14f);
+        bool money = settings.PriceOf(settings.Provider) != null;
+        Row("cash_coins", "scribe_used_cost", string.Format(LM.Get("ai_ruler_yuan"), AiRulerPage.Yuan(settings.scribe_cost)));
+        Row("imperial_seal", "scribe_used_ai", money
+            ? $"{AiRulerPage.Yuan(settings.ai_spent)} / {string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#"))}"
+            : $"{ScribeRules.Count(settings.ai_tokens, wan)} / {ScribeRules.Count(settings.ai_token_budget, wan)}");
+        // 账上的真余额：只有给了查询地址的那几家有，点了才查
+        if (settings.Provider.balance.Length > 0)
+        {
+            used.IconText("money_bag", LM.Get("scribe_balance"), 0f, at + 4f);
+            string left = AiRuler.BalanceBusy ? "…" : AiRuler.Balance == null ? LM.Get("scribe_balance_ask") : AiRuler.Balance.Length == 0 ? LM.Get("scribe_balance_none") : AiRuler.Balance;
+            used.Button(left, used.W - 120f, at + 2f, 120f, 30f, AiRuler.CheckBalance, true, settings.Ready && !AiRuler.BalanceBusy);
+            at += 38f;
+        }
+        if (used.H - at > 40f) used.Paragraph(0f, at + 6f, used.W, LM.Get("scribe_used_tip"), ShellColors.Muted, 13f);
         ScribeWatch.Attach(body, Refresh);
+        AiRulerWatch.Attach(body, Refresh);
     }
 
     private void Choices(Pane pane, float y, string title, string[] options, string current, Action<string> set)
@@ -79,6 +94,7 @@ public partial class ModSettingsWindow
     private void ChangeAccount(Action action)
     {
         HistoryScribe.ForgetTest();
+        AiRuler.ForgetBalance();
         Change(action);
     }
 
@@ -117,6 +133,38 @@ public partial class ModSettingsWindow
         }
         Field("scribe_set_url", account.url, "https://", text => account.url = text);
         Field("scribe_set_model", account.model, LM.Get("scribe_set_model"), text => account.model = text);
+
+        // 单价：每百万 token 多少元，发出 / 写回。预设的有底数，改了模型、自填接口的自己填；不填就按 token 限
+        if (!settings.Provider.local)
+        {
+            (double sent, double received)? price = settings.PriceOf(settings.Provider);
+            card.Text(LM.Get("scribe_set_price"), 0f, y, label, 34f, ShellColors.Muted);
+            float half = (room - gap) / 2f;
+            void Price(float x, double? now, string hint, Action<float> set) => card.Input(x, y, half, 34f,
+                now is { } known ? known.ToString("0.###", global::System.Globalization.CultureInfo.InvariantCulture) : "", LM.Get(hint), text =>
+                {
+                    text = (text ?? "").Trim();
+                    bool read = float.TryParse(text, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out float value) &&
+                                value is >= 0f and < 100000f;
+                    if (!read && text.Length > 0) return;
+                    set(read ? value : -1f);
+                    ScribeSettings.Save();
+                    if (gameObject.activeInHierarchy) StartCoroutine(RefreshNextFrame());
+                }, 12);
+            // 只填了一头的先记着，两头都有了才算数
+            Price(left, account.price_in >= 0f ? account.price_in : price?.sent, "scribe_set_price_in", value =>
+            {
+                if (account.price_out < 0f && price != null) account.price_out = (float)price.Value.received;
+                account.price_in = value;
+            });
+            Price(left + half + gap, account.price_out >= 0f ? account.price_out : price?.received, "scribe_set_price_out", value =>
+            {
+                if (account.price_in < 0f && price != null) account.price_in = (float)price.Value.sent;
+                account.price_out = value;
+            });
+            card.Hit(0f, y, label, 34f, null, LM.Get("scribe_set_price"), LM.Get("scribe_set_price_tip"));
+            y += 44f;
+        }
 
         // 密钥：只显示头尾；没填过的可以打字，也可以从剪贴板贴
         card.Text(LM.Get("scribe_set_key"), 0f, y, label, 34f, ShellColors.Muted);

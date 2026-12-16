@@ -555,6 +555,8 @@ public static partial class CourtSystem
     private static void Decide(Empire empire, CourtState state, CourtMemorial memorial, TemporaryFaction claim,
         FixedFaction proposer, double now, string godDecision)
     {
+        // 朝议归 AI 管的国：等它看过再批(见 AiRulerBook)
+        if (godDecision == null && AiRulerBook.HoldsMemorial(empire, memorial)) return;
         (PersonView decider, string role) = DeciderPerson(empire);
         memorial.decider = role;
         // 已准奏、只是在等别的诉求办完的，不再重新裁决

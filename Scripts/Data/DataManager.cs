@@ -399,6 +399,7 @@ public static class DataManager
         if (!string.IsNullOrEmpty(saveData.core_game_id)) EmpireCraft.Scripts.Terminal.CoreGameId.Value = saveData.core_game_id;
         WorldChronicle.Load(saveData.world_chronicle);
         ScribeArchive.Load(saveData.scribe_drafts);
+        AiRulerBook.Load(saveData.ai_rulers);
         if (PlayerConfig.dict.TryGetValue("switch_real_num", out PlayerOptionData realNumOption))
         {
             realNumOption.boolVal = saveData.switch_real_num;
@@ -673,6 +674,7 @@ public static class DataManager
         saveData.core_game_id = EmpireCraft.Scripts.Terminal.CoreGameId.Value;
         saveData.world_chronicle = WorldChronicle.Save();
         saveData.scribe_drafts = ScribeArchive.Save();
+        saveData.ai_rulers = AiRulerBook.Save();
         saveData.specificClans = SpecificClanManager._specificClans;
         saveData.people = People.Save();
         saveData.switch_real_num = ModClass.REAL_NUM_SWITCH;

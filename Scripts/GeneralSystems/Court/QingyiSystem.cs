@@ -105,7 +105,7 @@ public static partial class QingyiSystem
         int months = Date.getMonthsSince(affair.since);
         string[] options = OptionsOf(affair);
         if (months >= AffairMonths) Resolve(empire, options[options.Length - 1], false);
-        else if (months >= 1 && !TerminalHost.HoldsAffair(empire)) Resolve(empire, AiChoice(empire, affair), false);
+        else if (months >= 1 && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.HoldsAffair(empire, affair)) Resolve(empire, AiChoice(empire, affair), false);
     }
 
     // 朝议的年度结算调(CourtSystem.YearlyIfDue)
