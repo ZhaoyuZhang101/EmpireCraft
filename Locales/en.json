@@ -21069,6 +21069,7 @@
   "audience_consult_wait": "{0}: answer in about {1} months",
   "audience_consult_yes": "{0}: approved",
   "audience_consult_more": "{0}: they also want {1}",
+  "audience_consult_left": "{0}: cleared by their ruler, but left out of this pact",
   "audience_consult_no": "{0}: refused, {1}",
   "audience_q_consult": "What does your ruler say on {0}?",
   "audience_log_reply_yes": "{0} answers on {1}: agreed, ready to sign",

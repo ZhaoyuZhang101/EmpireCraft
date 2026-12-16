@@ -177,6 +177,17 @@ public static class AudienceParley
         if (AudienceBook.ConsultOf(guest.Host, guest.From) is { } consult) yield return AudienceConsults.Told(consult);
         if (options.Count == 0) yield break;
         List<AudienceTermSay> draft = Draft(guest, options);
+        // 称臣、内附他国主眼下肯不肯，先告诉他：肯的、加笔钱就肯的当场就能应，不许推说回国请示
+        if (AudienceBook.ConsultOf(guest.Host, guest.From) == null)
+            foreach (AudienceOption option in options.Where(option => option.Kind.submit && !option.Ours))
+            {
+                List<AudienceTermSay> whole = Rules.Merge(draft, new List<AudienceTermSay> { new() { key = option.Key } }, options, CoreOf(guest.Purpose));
+                if (whole.Find(say => say.key == option.Key) is not { } picked) continue;
+                picked.on = true;
+                AudienceRules.Prefer(whole, options, option.Key);
+                (int state, string wanted, _) = AudienceConsults.Judge(guest, options, whole.Where(say => say.on && !say.refused).ToList(), new List<string> { option.Key });
+                yield return Rules.Say(state == AudienceConsult.Yes ? "mandate_yes" : state == AudienceConsult.More ? "mandate_more" : "mandate_no", option.Kind.note, wanted);
+            }
         foreach (AudienceOption option in options)
         {
             int sizes = Math.Max(option.Kind.years.Count, option.Kind.sizes.Count);
@@ -200,6 +211,10 @@ public static class AudienceParley
         draft = draft.Where(say => options.Exists(option => option.Key == say.key)).ToList();
         string core = CoreOf(guest.Purpose);
         if (options.Find(option => option.Ours && option.Kind.id == core) is { } first && !draft.Exists(say => say.key == first.Key)) draft.Insert(0, new AudienceTermSay { key = first.Key });
+        // 正请示着的也列着(旧档里撤掉了的补回来)
+        if (AudienceBook.ConsultOf(guest.Host, guest.From) is { state: AudienceConsult.Waiting } consult)
+            foreach (string key in consult.asked.Where(key => options.Exists(option => option.Key == key) && !draft.Exists(say => say.key == key)))
+                draft.Add(new AudienceTermSay { key = key, on = false, size = consult.terms.Find(say => say.key == key)?.size ?? 1 });
         return draft;
     }
 
@@ -215,21 +230,31 @@ public static class AudienceParley
     {
         if (!guest.Envoy || said.Count == 0) return;
         AudienceConsult consult = AudienceBook.ConsultOf(guest.Host, guest.From);
-        // 正等回话的那几条，他一个人再说什么都不算
-        bool waiting = consult is { state: AudienceConsult.Waiting };
-        List<AudienceTermSay> told = said.Where(say => !say.asks && !(waiting && consult.asked.Contains(say.key))).ToList(), asked = said.Where(say => say.asks).ToList();
+        // 正等回话的、国主已答应的那几条，他一个人再说什么都不算
+        List<string> settled = consult == null || consult.state == AudienceConsult.No ? new List<string>()
+            : consult.state == AudienceConsult.Waiting ? consult.asked : consult.terms.Select(say => say.key).ToList();
+        List<AudienceTermSay> told = said.Where(say => !say.asks && !settled.Contains(say.key)).ToList(), asked = said.Where(say => say.asks).ToList();
         List<AudienceTermSay> draft = Draft(guest, options);
         if (told.Count > 0)
         {
-            draft = Rules.Merge(draft, told, options, CoreOf(guest.Purpose));
+            // 人自己点下去的不再摆回来
+            List<string> kept = settled.Where(key => draft.Exists(say => say.key == key && say.on)).ToList();
+            draft = Rules.Merge(draft, told, options, CoreOf(guest.Purpose), kept);
             foreach (AudienceTermSay say in told.Where(say => !say.refused)) AudienceRules.Prefer(draft, options, say.key);
+            AudienceRules.Hold(draft, options, kept);
         }
         if (asked.Count > 0 && consult == null)
         {
-            draft.RemoveAll(say => asked.Exists(one => one.key == say.key));
-            List<AudienceTermSay> whole = draft.Concat(asked).Select(say => new AudienceTermSay { key = say.key, on = say.on, refused = say.refused, size = say.size }).ToList();
-            foreach (AudienceTermSay say in asked) AudienceRules.Prefer(whole, options, say.key);
-            AudienceConsults.Begin(guest, options, whole, asked.Select(say => say.key).Where(key => whole.Exists(say => say.key == key && say.on)).ToList());
+            // 请示的那几条照旧摆在约里，看得见还差多少
+            draft = Rules.Merge(draft, asked, options, CoreOf(guest.Purpose));
+            foreach (AudienceTermSay say in asked)
+            {
+                if (draft.Find(one => one.key == say.key) is { } kept) kept.on = true;
+                AudienceRules.Prefer(draft, options, say.key);
+            }
+            Keep(guest, draft);
+            AudienceConsults.Ask(guest, options, draft, asked.Select(say => say.key).Where(key => draft.Exists(say => say.key == key && say.on)).ToList());
+            return;
         }
         Keep(guest, draft);
     }
@@ -260,7 +285,7 @@ public static class AudienceParley
     {
         List<AudienceOption> options = Options(guest);
         List<AudienceTermSay> draft = Draft(guest, options);
-        AudienceConsults.Begin(guest, options, draft, Theirs(options, draft));
+        AudienceConsults.Ask(guest, options, draft, Theirs(options, draft));
         AudienceBook.Touch();
     }
 

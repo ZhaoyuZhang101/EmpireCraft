@@ -21843,6 +21843,7 @@
   "audience_consult_wait": "{0}：請示中，約 {1} 個月回話",
   "audience_consult_yes": "{0}：國主肯了",
   "audience_consult_more": "{0}：還要{1}",
+  "audience_consult_left": "{0}：國主點過頭，但沒列進此約",
   "audience_consult_no": "{0}：不肯，{1}",
   "audience_q_consult": "{0}一事，國主怎麼說？",
   "audience_log_reply_yes": "{0}回話：{1}，國主肯了，只等立約",

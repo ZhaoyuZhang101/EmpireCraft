@@ -39,6 +39,29 @@ public static class AudienceConsults
         return true;
     }
 
+    // 提出来当场先算一遍：他国主肯的、加笔钱就肯的，来使早有授意，不必等(用户 2026-12-17「又是这样」「内附没有吗」)；
+    // 眼下差得远的才真遣人回去，到期再照那时的情形算
+    public static void Ask(AudienceGuest guest, List<AudienceOption> options, List<AudienceTermSay> terms, List<string> asked)
+    {
+        if (!Begin(guest, options, terms, asked)) return;
+        AudienceConsult consult = AudienceBook.ConsultOf(guest.Host, guest.From);
+        if (Judge(guest, options, consult.terms, consult.asked).state == AudienceConsult.No) return;
+        consult.due = consult.at;
+        Answer(consult, guest);
+    }
+
+    // 照眼下的情形，他国主肯不肯：肯、另要一笔钱(写在 note，terms 里也添上)、不肯(note 是缘由)
+    public static (int state, string note, List<AudienceTermSay> terms) Judge(AudienceGuest guest, List<AudienceOption> options, List<AudienceTermSay> said, List<string> asked)
+    {
+        List<AudienceTermSay> terms = said.Where(say => options.Exists(option => option.Key == say.key)).Select(say => new AudienceTermSay { key = say.key, size = say.size }).ToList();
+        string lost = asked.Find(key => !terms.Exists(say => say.key == key));
+        if (lost != null) return (AudienceConsult.No, LM.Get(AudienceParley.TheirWhy(guest, lost.Split(':')[0]) ?? "diplomacy_reason_failed"), terms);
+        AudienceWill will = AudienceParley.Will(guest, options, terms);
+        if (will.Accepts) return (AudienceConsult.Yes, "", terms);
+        if (-will.Value <= Rules.counter_most && Counter(guest, options, terms) is { } wanted) return (AudienceConsult.More, wanted, terms);
+        return (AudienceConsult.No, LM.Get("audience_reply_far"), terms);
+    }
+
     // 每帧问一声；没有请示的事就不做
     public static void Tick()
     {
@@ -72,33 +95,15 @@ public static class AudienceConsults
             return;
         }
         consult.person = who.Identity.id;
-        var guest = new AudienceGuest { Who = who, Host = host, From = from, Purpose = consult.purpose };
+        Answer(consult, new AudienceGuest { Who = who, Host = host, From = from, Purpose = consult.purpose });
+    }
+
+    private static void Answer(AudienceConsult consult, AudienceGuest guest)
+    {
         List<AudienceOption> options = AudienceParley.Options(guest);
-        List<AudienceTermSay> terms = consult.terms.Where(say => options.Exists(option => option.Key == say.key)).ToList();
-        string lost = consult.asked.Find(key => !terms.Exists(say => say.key == key));
-        if (lost != null)
-        {
-            consult.state = AudienceConsult.No;
-            consult.note = LM.Get(AudienceParley.TheirWhy(guest, lost.Split(':')[0]) ?? "diplomacy_reason_failed");
-        }
-        else
-        {
-            AudienceWill will = AudienceParley.Will(guest, options, terms);
-            if (will.Accepts) consult.state = AudienceConsult.Yes;
-            else if (-will.Value <= Rules.counter_most && Counter(guest, options, terms) is { } wanted)
-            {
-                consult.state = AudienceConsult.More;
-                consult.note = wanted;
-            }
-            else
-            {
-                consult.state = AudienceConsult.No;
-                consult.note = LM.Get("audience_reply_far");
-            }
-        }
-        consult.terms = terms;
+        (consult.state, consult.note, consult.terms) = Judge(guest, options, consult.terms, consult.asked);
         AudienceParley.Replied(guest, options, consult);
-        TranslateHelper.LogEventMessage(F("audience_log_reply_" + Word(consult), from.GetKingdomName(), consult.what, consult.note), host);
+        TranslateHelper.LogEventMessage(F("audience_log_reply_" + Word(consult), guest.From.GetKingdomName(), consult.what, consult.note), guest.Host);
         AudienceBook.Touch();
     }
 

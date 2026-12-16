@@ -63,9 +63,11 @@ public sealed class AudiencePactView
         if (failed) card.Text(LM.Get(_failed), 0f, bar - 30f, card.W, 28f, ShellColors.Red);
         else if (consult != null)
         {
-            string line = AudienceConsults.Line(consult);
+            // 国主点过头的没列进这份约：立了约他就回去了，先提一句
+            bool missing = consult.state is AudienceConsult.Yes or AudienceConsult.More && !consult.asked.All(key => draft.Exists(say => say.key == key && say.on && !say.refused));
+            string line = missing ? string.Format(LM.Get("audience_consult_left"), consult.what) : AudienceConsults.Line(consult);
             card.Icon("envoy", 0f, bar - 30f);
-            card.Text(line, 34f, bar - 30f, card.W - 34f, 28f, consult.state switch { AudienceConsult.Waiting => ShellColors.Cyan, AudienceConsult.No => ShellColors.Red, AudienceConsult.More => ShellColors.Orange, _ => ShellColors.Green }, 15f);
+            card.Text(line, 34f, bar - 30f, card.W - 34f, 28f, missing ? ShellColors.Red : consult.state switch { AudienceConsult.Waiting => ShellColors.Cyan, AudienceConsult.No => ShellColors.Red, AudienceConsult.More => ShellColors.Orange, _ => ShellColors.Green }, 15f);
             card.Hit(0f, bar - 30f, card.W, 28f, null, line, LM.Get(consult.state == AudienceConsult.Waiting ? "audience_consult_tip" : "audience_reply_tip"));
         }
         else if (refused.Count > 0)

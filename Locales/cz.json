@@ -21850,6 +21850,7 @@
   "audience_consult_wait": "{0}：请示中，约 {1} 个月回话",
   "audience_consult_yes": "{0}：国主肯了",
   "audience_consult_more": "{0}：还要{1}",
+  "audience_consult_left": "{0}：国主点过头，但没列进此约",
   "audience_consult_no": "{0}：不肯，{1}",
   "audience_q_consult": "{0}一事，国主怎么说？",
   "audience_log_reply_yes": "{0}回话：{1}，国主肯了，只等立约",

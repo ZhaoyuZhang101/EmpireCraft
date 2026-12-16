@@ -187,7 +187,8 @@ public sealed class AudienceRules
 
     // ───────── 成约 ─────────
     // 他这一答表了态的并进谈着的这一份：改口的照新的；一方许的条数有限，多了去掉最早谈的(来意那一条留着)
-    public List<AudienceTermSay> Merge(List<AudienceTermSay> draft, List<AudienceTermSay> said, List<AudienceOption> options, string core)
+    // kept 是国主点过头的、正请示着的：列不下时先撤别的
+    public List<AudienceTermSay> Merge(List<AudienceTermSay> draft, List<AudienceTermSay> said, List<AudienceOption> options, string core, List<string> kept = null)
     {
         List<AudienceTermSay> merged = draft.Select(old => new AudienceTermSay { key = old.key, refused = old.refused, on = old.on, size = old.size }).ToList();
         foreach (AudienceTermSay say in said)
@@ -202,7 +203,7 @@ public sealed class AudienceRules
             // 0 彼方许、1 此方许、2 不肯的
             List<AudienceTermSay> group = merged.Where(say => Of(say) is { } option && (say.refused ? 2 : option.Ours ? 1 : 0) == side && !(option.Ours && option.Kind.id == core)).ToList();
             int room = clauses_most - (side == 1 && merged.Exists(say => !say.refused && Of(say) is { Ours: true } option && option.Kind.id == core) ? 1 : 0);
-            foreach (AudienceTermSay extra in group.Take(Math.Max(0, group.Count - room))) merged.Remove(extra);
+            foreach (AudienceTermSay extra in group.OrderBy(say => kept?.Contains(say.key) == true).Take(Math.Max(0, group.Count - room))) merged.Remove(extra);
         }
         return merged;
     }
@@ -215,6 +216,17 @@ public sealed class AudienceRules
         if (options.Find(option => option.Key == key) is not { } picked || draft.Find(say => say.key == key) is not { on: true, refused: false }) return;
         foreach (AudienceTermSay say in draft)
             if (say.key != key && options.Find(option => option.Key == say.key) is { } option && Clash(picked.Kind, option.Kind)) say.on = false;
+    }
+
+    // 国主点过头的、正请示着的：来使后来顺口许的别的条款挤不掉它，挤掉的是那些(用户 2026-12-17：内附已肯，被后许的借道挤出了约)
+    public static void Hold(List<AudienceTermSay> draft, List<AudienceOption> options, List<string> kept)
+    {
+        foreach (string key in kept)
+        {
+            if (draft.Find(say => say.key == key) is not { refused: false } held) continue;
+            held.on = true;
+            Prefer(draft, options, key);
+        }
     }
 
     // 问话里点到了哪几条
