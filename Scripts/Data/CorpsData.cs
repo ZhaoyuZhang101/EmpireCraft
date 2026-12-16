@@ -81,6 +81,11 @@ public sealed class CorpsData
     public string formation = "";
     // 建制番号(范围见配置)；0 是还没编。分遣队不占番号
     public int formation_serial;
+    // 收编过几支残军(见 CorpsSystem.MergeRemnants)：它们的兵额归这支军，军镇不再另征；别的军镇并来的记在 extra_posts
+    public int absorbed;
+    public List<long> extra_posts;
+    // 附编在哪支军里(见 CorpsAttachment)：帝国成员国的小军、都督区的军随大军行止，军籍军饷仍在本国；-1 = 没有
+    public long attached_to = -1L;
     // 改隶、整编前的旧称(履历)
     public List<string> former_names;
 }

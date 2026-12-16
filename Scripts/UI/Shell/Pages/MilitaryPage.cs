@@ -18,11 +18,12 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 // 军事(见 CorpsSystem、FrontSystem、NavySystem)：帝国(算上成员国)、王国共用一页。
 //   · 军团：左上布防图(各军兵种图标、交战处刀剑)，右上选中的军(统领、读数、换将换装合并解散定位整编)，底下各军一格；
 //   · 战线：在打的、在结算的各场战争，各处交战；
+//   · 都督：各都督区、都督诸军的任免(见 MilitaryPage.Command)；
 //   · 水师：海图、选中的舰队(调遣、移港、并舰、分舰)、新建舰队(见 MilitaryPage.Navy)；
 //   · 纪事：军团大事
 public sealed partial class MilitaryPage
 {
-    private enum Tab { Corps, Fronts, Navy, Log }
+    private enum Tab { Corps, Fronts, Command, Navy, Log }
     private enum Side { Corps, General, Raise }
 
     private const int Columns = 3, PerPage = 6, Seats = 5, MostCandidates = 40;
@@ -51,6 +52,7 @@ public sealed partial class MilitaryPage
         _focusCorps = null;
         _focusCity = -1L;
         ResetNavy();
+        ResetCommand();
     }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
@@ -109,11 +111,13 @@ public sealed partial class MilitaryPage
         float org = all.Count == 0 ? 0f : all.Average(entry => entry.corps.org);
         (string, bool, UnityAction) Chip(Tab tab, string key, int count) =>
             (LM.Get(key) + (count > 0 ? " " + count : ""), _tab == tab, () => Show(tab));
-        float top = RealmShell.Head(page, new[]
-            {
-                Chip(Tab.Corps, "corps_kpi_count", all.Count), Chip(Tab.Fronts, "corps_front_title", battles.Count),
-                Chip(Tab.Navy, "navy_card_title", 0), Chip(Tab.Log, "corps_log_title", 0)
-            },
+        if (_tab == Tab.Command && !HasCommand) _tab = Tab.Corps;
+        var tabs = new List<(string, bool, UnityAction)> { Chip(Tab.Corps, "corps_kpi_count", all.Count), Chip(Tab.Fronts, "corps_front_title", battles.Count) };
+        // 都督：设得了都督的帝国中央才有(见 MilitaryPage.Command)
+        if (HasCommand) tabs.Add(Chip(Tab.Command, "command_tab", CommandCount));
+        tabs.Add(Chip(Tab.Navy, "navy_card_title", 0));
+        tabs.Add(Chip(Tab.Log, "corps_log_title", 0));
+        float top = RealmShell.Head(page, tabs.ToArray(),
             _tab == Tab.Navy ? NavyFacts() : new (string, string, Color32, string)[]
             {
                 ("helmet", CorpsSystem.ShortStrength(strength), ShellColors.Text,
@@ -125,6 +129,7 @@ public sealed partial class MilitaryPage
         switch (_tab)
         {
             case Tab.Fronts: DrawFronts(page, top, battles); break;
+            case Tab.Command: DrawCommand(page, top); break;
             case Tab.Navy: DrawNavy(page, top); break;
             case Tab.Log: DrawLog(page, top); break;
             default: DrawCorps(page, top, all, battles); break;

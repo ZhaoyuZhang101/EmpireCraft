@@ -195,6 +195,8 @@ public static class CorpsMapRenderer
         public readonly List<int> Zones = new();
         // 并进来的各国(第一个是兵力最大、颜色所用的那国)
         public readonly List<Kingdom> Realms = new();
+        // 附编在这里的军各属哪国(见 CorpsAttachment)
+        public readonly List<Kingdom> Guests = new();
         // 最差的补给(断绝时灰边)；有军在船上(换船形图标)
         public float MinSupply = 1f;
         public bool Embarked;
@@ -933,6 +935,10 @@ public static class CorpsMapRenderer
             {
                 if (!ShowsCorps(kingdom, corps)) continue;
                 TileZone zone = CorpsSystem.Zone(corps);
+                // 附编的(见 CorpsAttachment)：到了大军所在的地块就画在大军那块牌子里，用大军的国色
+                var lead = CorpsAttachment.HostOf(corps);
+                bool joined = lead.corps != null && lead.corps.zone_id == corps.zone_id && !Located(corps) && !Located(lead.corps);
+                Kingdom shown = lead.corps != null && !Located(corps) ? lead.kingdom : kingdom;
                 if (zone?.centerTile == null) continue;
                 // 有统领实体时跟在统领头顶
                 // 行军途中按进度画在两块地之间，进度逐帧插值，匀速往前走(见 CorpsSystem.DrawPosition)
@@ -959,23 +965,24 @@ public static class CorpsMapRenderer
                         { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task, Located = true };
                     Groups[(zone.id, -corps.id - 1L)] = group;
                 }
+                else if (arrived && split && Groups.TryGetValue((zone.id, -(joined ? lead.corps.id : corps.id) - 1L), out group)) { }
                 else if (arrived && split)
                 {
                     // 拉近：各画一块，绕地块中心上下交替错开(间距大于折叠范围，不会再并回去)
-                    var zoneKey = (zone.id, kingdom.id);
+                    var zoneKey = (zone.id, shown.id);
                     stacked.TryGetValue(zoneKey, out int index);
                     stacked[zoneKey] = index + 1;
                     float offset = (index + 1) / 2 * (index % 2 == 1 ? 1f : -1f) * stepWorld;
                     group = new CounterGroup
-                        { Kingdom = kingdom, Zone = zone, World = glider.At + new Vector3(0f, offset), Task = corps.task };
-                    Groups[(zone.id, -corps.id - 1L)] = group;
+                        { Kingdom = shown, Zone = zone, World = glider.At + new Vector3(0f, offset), Task = corps.task };
+                    Groups[(zone.id, -(joined ? lead.corps.id : corps.id) - 1L)] = group;
                 }
                 else if (arrived)
                 {
-                    var key = (zone.id, kingdom.id);
+                    var key = (zone.id, joined ? shown.id : kingdom.id);
                     if (!Groups.TryGetValue(key, out group))
                     {
-                        group = new CounterGroup { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task };
+                        group = new CounterGroup { Kingdom = joined ? shown : kingdom, Zone = zone, World = glider.At, Task = corps.task };
                         Groups[key] = group;
                     }
                 }
@@ -983,14 +990,14 @@ public static class CorpsMapRenderer
                 {
                     group = null;
                     foreach (CounterGroup mover in Movers)
-                        if (mover.Kingdom == kingdom && (mover.World - glider.At).sqrMagnitude < MoverMerge * MoverMerge)
+                        if (mover.Kingdom == shown && (mover.World - glider.At).sqrMagnitude < MoverMerge * MoverMerge)
                         {
                             group = mover;
                             break;
                         }
                     if (group == null)
                     {
-                        group = new CounterGroup { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task, Moving = true,
+                        group = new CounterGroup { Kingdom = shown, Zone = zone, World = glider.At, Task = corps.task, Moving = true,
                             Lead = corps, Course = glider, Marching = marching };
                         Movers.Add(group);
                     }
@@ -1002,6 +1009,7 @@ public static class CorpsMapRenderer
                     group.Course = glider;
                     group.Drifting = true;
                 }
+                if (group.Kingdom != kingdom && !group.Guests.Contains(kingdom)) group.Guests.Add(kingdom);
                 Add(group, corps, zone);
             }
             catch (Exception error)
@@ -1048,6 +1056,7 @@ public static class CorpsMapRenderer
                     }
                     group.Realms.Clear();
                     group.Realms.Add(group.Kingdom);
+                    group.Realms.AddRange(group.Guests);
                     Folded.Add(group);
                     continue;
                 }
@@ -1069,8 +1078,17 @@ public static class CorpsMapRenderer
                 }
                 else if (!into.Zones.Contains(group.Zone.id)) into.Zones.Add(group.Zone.id);
                 if (!into.Realms.Contains(group.Kingdom)) into.Realms.Add(group.Kingdom);
+                foreach (Kingdom guest in group.Guests)
+                    if (!into.Realms.Contains(guest)) into.Realms.Add(guest);
                 into.MinSupply = Mathf.Min(into.MinSupply, group.MinSupply);
                 into.Embarked |= group.Embarked;
+            }
+            // 远看不画零星小军：眼前有大军时，太平驻着、走着的小股兵牌藏起来；交战的、出海的、定位的照画(见 CommandRules.Hides)
+            if (far > 0f && Folded.Count > 1)
+            {
+                float strongest = Folded.Max(group => group.Strength);
+                Folded.RemoveAll(group => !group.Located && !group.Embarked && group.Task is not ("attack" or "defend") &&
+                                          CommandRules.Config.Hides(group.Strength, strongest, far));
             }
             foreach (CounterGroup group in Folded)
             {

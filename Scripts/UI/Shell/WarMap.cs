@@ -18,6 +18,8 @@ public static class WarMap
         public Vector2 Tile;
         public Sprite Picture;
         public string Text;
+        // 写在图标底下的字，空 = 不写
+        public string Label;
         public Action Action;
         public float Size = 26f;
     }
@@ -34,6 +36,8 @@ public static class WarMap
         public int MoreFlags;
         public Func<City, Color32?> Stripe;
         public List<Mark> Marks = new();
+        // 两处之间的虚线(各镇到大营)
+        public List<(Vector2 from, Vector2 to)> Links = new();
         public Func<Kingdom, City, string> Tell;
         public Action<Kingdom> Pick;
         public Action<City> PickCity;
@@ -105,6 +109,7 @@ public static class WarMap
             if (look.CityLines) DrawCityLines(map, pixels, tone);
             RealmMiniMap.Outline(map, pixels, cell, part => part >= 0 && part < kingdoms && ring[part], ShellColors.Gold);
 
+            foreach ((Vector2 from, Vector2 to) in look.Links) DrawLink(map, pixels, from, to, width);
             var frame = new ClaimTargetMap.Frame { Width = map.Width, Height = map.Height, Pixels = pixels };
             if (look.Town != null) PlantTowns(frame, map, look, width);
             ShellMap.PlantFlags(frame, map, look.Flags, look.MoreFlags);
@@ -115,6 +120,8 @@ public static class WarMap
                 if (px < 0f || py < 0f || px >= map.Width || py >= map.Height) continue;
                 shown.Add((px, py, mark));
                 frame.AddMark(px, py, mark.Picture, mark.Size * Pane.K);
+                if (!string.IsNullOrEmpty(mark.Label))
+                    frame.AddLabel(px, LabelSpot(mark, px, py, width / map.Width).center.y * map.Width / width, mark.Label, ShellColors.Cream, LabelFont * Pane.K);
             }
             // 标记占多大一圈：按图上的格换算，点在这一圈里就算点中
             float reach = Mathf.Max(3f, 16f * map.Width / width);
@@ -195,7 +202,11 @@ public static class WarMap
             if (city >= 0) area[city]++;
         var taken = new List<Rect>();
         foreach (Mark mark in look.Marks)
-            taken.Add(Around((mark.Tile.x - map.X0) / map.Step * unit, (mark.Tile.y - map.Y0) / map.Step * unit, mark.Size, mark.Size * 0.72f));
+        {
+            float mx = (mark.Tile.x - map.X0) / map.Step, my = (mark.Tile.y - map.Y0) / map.Step;
+            taken.Add(Around(mx * unit, my * unit, mark.Size, mark.Size * 0.72f));
+            if (!string.IsNullOrEmpty(mark.Label)) taken.Add(LabelSpot(mark, mx, my, unit));
+        }
         var towns = new List<Rect>();
         Sprite plain = ShellArt.Icon("city");
         foreach (int i in Enumerable.Range(0, map.Cities.Count).OrderByDescending(i => look.KeyTown?.Invoke(map.Cities[i]) == true).ThenByDescending(i => area[i]))
@@ -220,6 +231,35 @@ public static class WarMap
                 frame.AddLabel(px, middle / unit, name, color, size * Pane.K);
                 taken.Add(label);
                 break;
+            }
+        }
+    }
+
+    private const float LabelFont = 13f;
+
+    // 标记底下那行字占的框(屏上尺寸，y 朝上)
+    private static Rect LabelSpot(Mark mark, float px, float py, float unit)
+    {
+        Vector2 plate = ClaimTargetMap.LabelSize(mark.Label, LabelFont * Pane.K) / Pane.K;
+        return Around(px * unit, py * unit - mark.Size * 0.36f - plate.y / 2f - 1f, plate.x, plate.y);
+    }
+
+    private static void DrawLink(RealmMiniMap.MapData map, Color32[] pixels, Vector2 from, Vector2 to, float width)
+    {
+        Vector2 a = new((from.x - map.X0) / map.Step, (from.y - map.Y0) / map.Step), b = new((to.x - map.X0) / map.Step, (to.y - map.Y0) / map.Step);
+        int steps = Mathf.CeilToInt((b - a).magnitude * 2f);
+        // 虚实各约 6 个屏上单位，拉近拉远一样密；线宽两个单位
+        float dash = Mathf.Max(2f, 12f * map.Width / width);
+        int thick = Mathf.Max(1, Mathf.RoundToInt(2f * map.Width / width));
+        for (int i = 0; i < steps; i++)
+        {
+            if (i / dash % 2f >= 1f) continue;
+            Vector2 at = Vector2.Lerp(a, b, i / (float)steps);
+            for (int dy = 0; dy < thick; dy++)
+            for (int dx = 0; dx < thick; dx++)
+            {
+                int x = Mathf.RoundToInt(at.x) + dx, y = Mathf.RoundToInt(at.y) + dy;
+                if (x >= 0 && y >= 0 && x < map.Width && y < map.Height) pixels[y * map.Width + x] = ShellColors.Gold;
             }
         }
     }

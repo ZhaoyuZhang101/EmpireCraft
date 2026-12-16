@@ -304,6 +304,8 @@ public class EmpireData : MetaObjectData
     [DefaultValue(-1L)]
     public long powerful_minister_title_id { get; set; } = -1L;
     public double last_powerful_minister_timestamp { get; set; } = -1L;
+    // 都督区：兼镇、都督诸军(见 CommandAreaSystem)
+    public List<CommandAreaData> command_areas { get; set; }
     public double powerful_minister_stage_timestamp { get; set; } = -1L;
     public double powerful_minister_regency_end_timestamp { get; set; } = -1L;
     public long powerful_minister_emperor_id { get; set; } = -1L;

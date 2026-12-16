@@ -61,7 +61,7 @@ public static partial class FrontSystem
     // 红夷大炮破城：攻方有重炮营时守方城池守势降到这么多，堑壕只剩一半、团练抵抗剩七成(见 CorpsArmSystem.Breaches)
     private const float BreachedDefenderBonus = 1.1f, BreachedEntrench = 0.5f, BreachedMilitia = 0.7f;
     private const float CasualtyRate = 0.16f;
-    private const float RetreatOrg = 10f;
+    internal const float RetreatOrg = 10f;
     private const float ReadyOrg = 25f;
     // 守城分兵(见 Assign ①)：守军照来敌的几成留；团练是来敌的几倍就不专门分军；缺口不到下一支军的几成就不再添；
     // 一支军是来敌的几倍就以攻代守；反击至多打离那座城几块地的一段
@@ -651,6 +651,12 @@ public static partial class FrontSystem
                 float distance = target == null ? 0f : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), target);
                 list.Add((attacker, corps.strength * (distance <= 4f ? 1f : distance <= 10f ? 0.5f : 0.25f)));
             }
+        // 附编在分派之前定(见 CorpsAttachment)：有城受攻的国，附编出去的军回来守
+        var threatened = new HashSet<Kingdom>();
+        foreach (KeyValuePair<long, List<(Kingdom attacker, float strength)>> pair in pressure)
+            if (World.world.cities.get(pair.Key)?.kingdom is Kingdom owner && pair.Value.Any(entry => Hostile(owner, entry.attacker)))
+                threatened.Add(owner);
+        CorpsAttachment.Plan(threatened);
         MonthLandingSectors.Clear();
         _frontsNext.Clear();
         AidGiven.Clear();
@@ -688,7 +694,8 @@ public static partial class FrontSystem
         // 没有交战提示、战线不结算，军团照旧推着上月的目标，国界来回翻(玩家日志 2026-10-17 连续三百多次)
         try
         {
-            Assign(kingdom, list, MonthPressure, MonthLandingSectors);
+            Assign(kingdom, list.Any(CorpsAttachment.Attached) ? list.Where(corps => !CorpsAttachment.Attached(corps)).ToList() : list,
+                MonthPressure, MonthLandingSectors);
             using (FrameProfiler.Measure("分派·被围驻守")) EncirclementSystem.Hold(kingdom, list);
         }
         catch (Exception exception)
@@ -700,6 +707,7 @@ public static partial class FrontSystem
     public static void EndMonth()
     {
         double now = _monthNow;
+        CorpsAttachment.Follow();
         DropSectors();
         SwapFronts();
         Engaged.Clear();
@@ -1225,8 +1233,7 @@ public static partial class FrontSystem
         return value;
     }
 
-    // 预备军分驻本国各城：都城与边境的城在前(邻国威胁大的先、人多的先)，各军按编号依次轮着分，
-    // 一城驻满一支才轮到下一城；义军留在本城。返回 军号 → 驻防地块
+    // 预备军屯在几座大营：都城与边境的城在前(邻国威胁大的先、人多的先)；义军留在本城。返回 军号 → 驻防地块
     private static Dictionary<long, int> Stations(Kingdom kingdom, List<CorpsData> corps)
     {
         var result = new Dictionary<long, int>();
@@ -1240,17 +1247,33 @@ public static partial class FrontSystem
         List<City> order = plan.Order;
         int main = kingdom.capital?.data != null && pieces.TryGetValue(kingdom.capital.data.id, out int capitalPiece)
             ? capitalPiece : pieces[order[0].data.id];
-        var turns = new Dictionary<int, int>();
+        // 屯大营(用户 2026-12-16 选"集中驻防")：每 camp_corps 支军开一座营，先都城、再边患最重的几座城，腹地没有边患不立营。
+        // 以前一城一支轮着放，兵再多也散在各城。已在营里的不挪窝(见 CommandRules.Place)
+        CommandRules rules = CommandRules.Config;
+        var byPiece = new Dictionary<int, List<CorpsData>>();
         using var placing = FrameProfiler.Measure("驻防·落点");
         foreach (CorpsData entry in corps.Where(entry => !entry.militia).OrderBy(entry => entry.id))
         {
             City home = CorpsSystem.Home(entry);
             int piece = home != null && pieces.TryGetValue(home.data.id, out int homePiece) ? homePiece : main;
-            turns.TryGetValue(piece, out int turn);
-            turns[piece] = turn + 1;
-            List<City> group = groups[piece];
-            TileZone station = group[turn % group.Count].getTile().zone;
-            result[entry.id] = Walkable(kingdom, entry, station) ? station.id : NearestStation(kingdom, entry, order);
+            if (!byPiece.TryGetValue(piece, out List<CorpsData> posted)) byPiece[piece] = posted = new List<CorpsData>();
+            posted.Add(entry);
+        }
+        foreach (KeyValuePair<int, List<CorpsData>> pair in byPiece)
+        {
+            List<City> group = groups[pair.Key];
+            List<City> sites = group.Where(city => city == kingdom.capital || plan.Threats.TryGetValue(city, out float threat) &&
+                                                   threat >= rules.camp_threat).ToList();
+            if (sites.Count == 0) sites.Add(group[0]);
+            int camps = rules.Camps(pair.Value.Count, sites.Count);
+            List<int> zones = sites.Take(camps).Select(city => city.getTile().zone.id).ToList();
+            int[] placed = CommandRules.Place(pair.Value.Select(entry => zones.IndexOf(entry.target_zone_id)).ToList(), camps);
+            for (int i = 0; i < placed.Length; i++)
+            {
+                CorpsData entry = pair.Value[i];
+                TileZone station = sites[placed[i]].getTile().zone;
+                result[entry.id] = Walkable(kingdom, entry, station) ? station.id : NearestStation(kingdom, entry, order);
+            }
         }
         Garrison(kingdom, corps, plan.Gravest, result);
         return result;
@@ -1266,6 +1289,7 @@ public static partial class FrontSystem
         public Dictionary<long, int> Pieces;
         public Dictionary<int, List<City>> Groups;
         public float Gravest;
+        public Dictionary<City, float> Threats;
     }
 
     private const double StationPlanSeconds = 10d;
@@ -1310,7 +1334,17 @@ public static partial class FrontSystem
         }
         if (StationPlans.Count > 2048) StationPlans.Clear();
         return StationPlans[kingdom.id] = new StationPlan
-            { At = now, Key = key, Order = order, Pieces = pieces, Groups = groups, Gravest = gravest };
+            { At = now, Key = key, Order = order, Pieces = pieces, Groups = groups, Gravest = gravest, Threats = threats };
+    }
+
+    // 一国边上最重的边患(见 BorderThreat)；不挨外国为 -1
+    internal static float BorderDanger(Kingdom kingdom)
+    {
+        float worst = -1f;
+        if (kingdom?.cities == null) return worst;
+        foreach (City city in kingdom.cities)
+            if (city?.data != null && !city.isRekt() && city.kingdom == kingdom) worst = Mathf.Max(worst, CityThreat(kingdom, city));
+        return worst;
     }
 
     // 这座城挨着的外国里威胁最大的那一家(见 BorderThreat)；不挨着外国为 -1

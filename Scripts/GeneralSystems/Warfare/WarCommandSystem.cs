@@ -111,8 +111,11 @@ public static class WarCommandSystem
     public static float Factor(Kingdom kingdom)
     {
         PersonView commander = CommanderPerson(kingdom);
-        return !commander.Alive ? 1f : 1f + Mathf.Min(MaxBonus, Mathf.Max(0, commander.Stat("warfare")) * PerWarfare);
+        // 兼镇的都督会打仗的，所统几镇按他的算(见 CommandAreaSystem)
+        return Mathf.Max(CommandAreaSystem.Factor(kingdom), !commander.Alive ? 1f : BonusOf(commander));
     }
+
+    internal static float BonusOf(PersonView person) => 1f + Mathf.Min(MaxBonus, Mathf.Max(0, person.Stat("warfare")) * PerWarfare);
 
     // 粮草官对补给的加成、对军粮的节省
     public static float QuartermasterSupply(Kingdom kingdom)
@@ -139,6 +142,16 @@ public static class WarCommandSystem
             return;
         }
         PersonView commander = CommanderPerson(kingdom);
+        // 有都督诸军的，挂帅的就是他(见 CommandAreaSystem)
+        PersonView supreme = CommandAreaSystem.SupremeHolder(kingdom);
+        if (supreme.Alive && supreme.Id > 0 && supreme.Id != data.war_commander_id &&
+            (supreme.Body != null ? supreme.Body.kingdom == kingdom : supreme.Kingdom == kingdom))
+        {
+            data.war_commander_id = supreme.Id;
+            data.war_commander_title = TitleKey(kingdom, MainWar(kingdom));
+            Announce(kingdom, supreme, LM.Get(data.war_commander_title), "war_commander_appointed");
+            commander = supreme;
+        }
         if (!commander.Alive || commander.Body != null && commander.Body.kingdom != kingdom) Appoint(kingdom);
         PersonView quartermaster = QuartermasterPerson(kingdom);
         if (!quartermaster.Alive || quartermaster.Kingdom != kingdom || quartermaster.Id == data.war_commander_id)
@@ -411,7 +424,7 @@ public static class WarCommandSystem
         "war_quartermaster_generic_ancient";
 
     // 本文化 → 制度线 → 通用，找第一个配了的官名
-    private static string Resolve(Kingdom kingdom, string prefix, string[] kinds)
+    internal static string Resolve(Kingdom kingdom, string prefix, string[] kinds)
     {
         string culture = CultureService.GetRealmCulture(kingdom);
         string line = CultureService.IsValidCulture(culture) ? culture.GetInstitutionLine() : "";

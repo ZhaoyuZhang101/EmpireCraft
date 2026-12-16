@@ -223,6 +223,8 @@ public class SaveManagerPatch : GamePatch
         // 读档时世界对象不换(MapBox 还是同一个)，军团、战线、海军的运行记录要在这里清
         // (群友 2026-10-16："换了好几个档这个交战居然还在追我")
         EmpireCraft.Scripts.GeneralSystems.CorpsSystem.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.CorpsAttachment.Reset();
+        EmpireCraft.Scripts.GeneralSystems.CommandAreaSystem.Reset();
         // 商品市场同理(市场图层、外交界面的市场页按国家编号取市场)
         EmpireCraft.Scripts.GeneralSystems.CommodityMarketSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.CultureRadiation.ResetWorldState();
@@ -257,6 +259,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.Terminal.OfficialBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.LifeBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.EnvoyBook.ResetWorldState();
+        EmpireCraft.Scripts.Terminal.ReformBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GeneralBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.AmbitionBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.PalaceBook.ResetWorldState();

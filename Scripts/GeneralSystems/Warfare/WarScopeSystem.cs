@@ -456,7 +456,7 @@ public static class WarScopeSystem
     private static bool Summonable(Empire empire, Kingdom member, HashSet<long> distant) =>
         member?.data != null && !member.isRekt() && !member.IsFactionRebelling() && !member.IsLocalRebelling() &&
         ZhouEraSystem.Era(empire) < ZhouEraSystem.Warring && EmpirePeacePatch.Obeys(empire, member) &&
-        distant?.Contains(member.id) != true;
+        !CommandAreaSystem.Refuses(member) && distant?.Contains(member.id) != true;
 
     // 攻不动(用户 2026-11-16 "大量的士兵都没有进攻欲望"：以前只有本国吃紧才扩大动员，打顺风仗、僵持着的时候后方的军永远不上来)：
     // 有军在进攻，战果(本国城数 ×1000 + 本国或宗主名下占着的敌方地块数)却连着 StallMonths 个月没再创新高

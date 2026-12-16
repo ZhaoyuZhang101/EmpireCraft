@@ -1092,6 +1092,7 @@ public static partial class CorpsSystem
             if (inlandFactor < 0.999f) limited = true;
         }
         float fullSize = legionSize;
+        FoldPosts(list, posts);
         // 各军镇的军、各军分出去的渡海先遣军兵力先按驻地、原军归好(以前每座军镇、每支军都把全国的军筛一遍)。
         // 下面只对各军镇自己的正规军补员、退伍、新编，不动先遣军，也不改驻地，归好的不会变
         var byHome = new Dictionary<long, List<CorpsData>>();
@@ -1153,6 +1154,15 @@ public static partial class CorpsSystem
                 int byMen = Mathf.Clamp(Mathf.FloorToInt((legions * legionSize + merged) / MinCorpsMen), 1, wanted);
                 fewer = byMen < wanted;
                 wanted = byMen;
+            }
+            // 收编了残军的：那几支的兵额归它，不再另征(见 MergeRemnants)
+            int absorbed = 0;
+            foreach (CorpsData corps in here) absorbed += corps.absorbed;
+            if (absorbed > 0 && wanted > 1)
+            {
+                int forces = CommandRules.Wanted(wanted, absorbed);
+                fewer |= forces < wanted;
+                wanted = forces;
             }
             // 正在攻守的、兵多的排前面分兵额，多出来的落到闲着、兵少的那几支上
             if (fewer && here.Count > 1)
@@ -1218,6 +1228,7 @@ public static partial class CorpsSystem
         }
         Lap("补员·编补");
         AutoMerge(kingdom, awayByParent, surplus);
+        MergeRemnants(kingdom, awayByParent, surplus);
         if (war) EnsureVanguard(kingdom);
         // 手动组建的军：只补员，不随兵额增减，但不超出人口养得出的数
         float manualScale = ManualScale(kingdom, background + levied, doctrine.LevyShare);
@@ -1874,6 +1885,79 @@ public static partial class CorpsSystem
         if (merged + dropped > 0) MergeStats = (MergeStats.merged + merged, MergeStats.dropped + dropped);
     }
 
+    // 别的军镇的残军并进来时，那座军镇的兵额也归这支军(见 MergeRemnants)：折进它的驻地一起分。
+    // 那座城丢了、不再是军镇了就不再记着；这支军没了，兵额自然回到原来的军镇
+    private static void FoldPosts(List<CorpsData> list, Dictionary<City, int> posts)
+    {
+        foreach (CorpsData corps in list)
+        {
+            if (corps.extra_posts == null || corps.extra_posts.Count == 0) continue;
+            City home = Home(corps);
+            if (home == null || !posts.ContainsKey(home))
+            {
+                corps.absorbed = Mathf.Max(0, corps.absorbed - corps.extra_posts.Count);
+                corps.extra_posts = null;
+                continue;
+            }
+            for (int i = corps.extra_posts.Count - 1; i >= 0; i--)
+            {
+                City city = World.world.cities.get(corps.extra_posts[i]);
+                if (city?.data != null && city != home && posts.TryGetValue(city, out int legions))
+                {
+                    posts[home] += legions;
+                    posts[city] = 0;
+                    continue;
+                }
+                corps.extra_posts.RemoveAt(i);
+                corps.absorbed = Mathf.Max(0, corps.absorbed - 1);
+            }
+        }
+    }
+
+    // 残军合并(用户 2026-12-16 "不会自己合并为大部队，人口很少而且散"，选四项一起做)：打残的正规军(见 CommandRules.Remnant)
+    // 并进本国近处同建制的友军。以前不并——并掉以后它的军镇下个月照兵额另征一支满编的，等于白送兵；
+    // 现在兵额随军转过去(absorbed、extra_posts)，原军镇不再另征，合并后的军按两份兵额逐月补员，总兵额不变。
+    //   · 都城唯一的一支军不并到别处；别的军镇还有别的军的也不并到外镇(兵额分不开)；
+    //   · 攻守中的只并进同一段战线的友军(见 MergeFits)；一支军至多收编 max_absorbed 支
+    private static void MergeRemnants(Kingdom kingdom, Dictionary<long, float> awayByParent, HashSet<long> surplus)
+    {
+        CommandRules rules = CommandRules.Config;
+        List<CorpsData> list = Of(kingdom);
+        if (list.Count < 2) return;
+        bool Regular(CorpsData corps) => MergeFree(corps, awayByParent) && !corps.manual && !corps.militia && !surplus.Contains(corps.id);
+        foreach (CorpsData small in list.Where(corps => Regular(corps) && rules.Remnant(corps.strength, corps.full))
+                     .OrderBy(corps => corps.strength).ToList())
+        {
+            TileZone at = Zone(small);
+            if (at == null || small.strength < 1f || !list.Contains(small)) continue;
+            bool alone = !list.Any(other => other != small && !other.manual && !other.militia && other.parent_id < 0 &&
+                                            other.order_id < 0 && other.home_city_id == small.home_city_id);
+            CorpsData best = null;
+            float nearest = float.MaxValue;
+            foreach (CorpsData other in list)
+            {
+                if (other == small || other.strength < small.strength || !Regular(other) || !MergeFits(small, other) ||
+                    other.formation != small.formation || other.absorbed + small.absorbed + 1 > rules.max_absorbed) continue;
+                bool sameHome = other.home_city_id == small.home_city_id;
+                if (!sameHome && (!alone || small.home_city_id == kingdom.capital?.id)) continue;
+                TileZone there = Zone(other);
+                if (there == null) continue;
+                float distance = ZoneDistance(there, at);
+                if (distance > MergeReach || distance + (sameHome ? 0f : 2f) >= nearest || !SameLand(at, there)) continue;
+                best = other;
+                nearest = distance + (sameHome ? 0f : 2f);
+            }
+            if (best == null) continue;
+            best.absorbed += small.absorbed + 1;
+            if (best.home_city_id != small.home_city_id) (best.extra_posts ??= new List<long>()).Add(small.home_city_id);
+            if (small.extra_posts != null)
+                foreach (long post in small.extra_posts)
+                    if (post != best.home_city_id) (best.extra_posts ??= new List<long>()).Add(post);
+            MergeInto(kingdom, best, small);
+            MergeStats = (MergeStats.merged + 1, MergeStats.dropped);
+        }
+    }
+
     public static void Disband(Kingdom kingdom, CorpsData corps)
     {
         if (corps == null) return;
@@ -2289,6 +2373,9 @@ public static partial class CorpsSystem
         string former = Name(corps);
         Of(from).Remove(corps);
         corps.kingdom_id = to.id;
+        corps.attached_to = -1L;
+        corps.absorbed = 0;
+        corps.extra_posts = null;
         if (home != null) corps.home_city_id = home.id;
         corps.task = "reserve";
         corps.sector_city_id = -1L;
