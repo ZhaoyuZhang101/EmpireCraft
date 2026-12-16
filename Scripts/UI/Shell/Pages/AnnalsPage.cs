@@ -38,7 +38,8 @@ public sealed class AnnalsPage
     private (float scale, Vector2 at)? _view;
 
     // 看史书而不是世系；史书里看的是通史还是选中那一朝
-    private bool _book, _whole;
+    // _whole 时 _sum 为真 = 总论，否则通史
+    private bool _book, _whole, _sum;
     private readonly ScribeDesk _desk = new();
 
     public AnnalsPage(Action redraw) => _redraw = redraw;
@@ -54,6 +55,9 @@ public sealed class AnnalsPage
 
     // 下一次画时选中史册里的这一朝
     public void Pick(EmpireCraftHistory record) => _pending = record;
+
+    // 下一次画时翻到史书的总论(亡国提示点进来)
+    public void PickSummary() => _book = _whole = _sum = true;
 
     public void Draw(RealmShell shell, Kingdom realm) => Draw(shell, realm, () => NationAnnals.Of(realm));
 
@@ -128,27 +132,33 @@ public sealed class AnnalsPage
         const float side = 206f, row = 53f;
         int written = _annals.Reigns.Count(reign => ScribeArchive.Get(ScribeSources.KeyOf(_annals, reign)) != null);
         Pane toc = page.Card(0f, below, side, height, LM.Get("scribe_contents"), "bamboo", $"{written} / {_annals.Reigns.Count}");
-        Pane list = toc.Scroll(0f, 0f, toc.W, toc.H, 41f + _annals.Reigns.Count * row - 5f, "annals_book");
-        Pane whole = list.Cell(0f, 0f, list.W, 36f, _whole);
-        whole.Icon("tablet", 8f, 4f);
-        whole.Text(LM.Get("scribe_whole"), 46f, 0f, list.W - 80f, 36f, _whole ? ShellColors.Gold : ShellColors.Text);
-        Tick(whole, null);
-        whole.Hit(0f, 0f, list.W, 36f, () =>
+        Pane list = toc.Scroll(0f, 0f, toc.W, toc.H, 82f + _annals.Reigns.Count * row - 5f, "annals_book");
+        // 最上面两篇说整个国家：总论(兴衰得失)、全史
+        foreach (bool sum in new[] { true, false })
         {
-            if (_whole) return;
-            _whole = true;
-            _redraw();
-        });
+            bool picked = sum, on = _whole && _sum == sum;
+            Pane cell = list.Cell(0f, sum ? 0f : 41f, list.W, 36f, on);
+            cell.Icon(sum ? "governance" : "tablet", 8f, 4f);
+            cell.Text(LM.Get(sum ? "scribe_summary" : "scribe_whole"), 46f, 0f, list.W - 80f, 36f, on ? ShellColors.Gold : ShellColors.Text);
+            Tick(cell, sum ? ScribeSources.SummaryKey(_annals) : ScribeSources.KeyOf(_annals, null));
+            cell.Hit(0f, 0f, list.W, 36f, () =>
+            {
+                if (on) return;
+                _whole = true;
+                _sum = picked;
+                _redraw();
+            }, LM.Get(sum ? "scribe_summary" : "scribe_whole"), LM.Get(sum ? "scribe_summary_tip" : "scribe_whole_tip"));
+        }
         for (int i = 0; i < _annals.Reigns.Count; i++)
         {
             AnnalsReign reign = _annals.Reigns[i];
             int index = i;
             bool on = !_whole && i == _selected;
-            Pane cell = list.Cell(0f, 41f + i * row, list.W, 48f, on);
+            Pane cell = list.Cell(0f, 82f + i * row, list.W, 48f, on);
             cell.Fill(2f, 2f, 4f, 44f, ColorOf(reign));
             cell.Text(reign.Title, 56f, 3f, list.W - 84f, 22f, ShellColors.Gold);
             cell.Text(reign.Name, 56f, 24f, list.W - 84f, 20f, ShellColors.Muted, 14f);
-            Tick(cell, reign);
+            Tick(cell, ScribeSources.KeyOf(_annals, reign));
             cell.Hit(0f, 0f, list.W, 48f, () =>
             {
                 if (on) return;
@@ -161,14 +171,17 @@ public sealed class AnnalsPage
         }
 
         AnnalsReign chosen = _whole ? null : _annals.Reigns[_selected];
-        string key = ScribeSources.KeyOf(_annals, chosen), book = ScribeSources.BookTitle(_annals), chapter = ScribeSources.ChapterTitle(chosen);
+        bool summary = _whole && _sum;
+        ScribeSource facts = summary ? ScribeSources.Summary(_annals) : null;
+        string key = summary ? facts.Key : ScribeSources.KeyOf(_annals, chosen), book = ScribeSources.BookTitle(_annals),
+            chapter = summary ? LM.Get("scribe_summary") : ScribeSources.ChapterTitle(chosen);
         Pane card = page.WholeCard(side + 8f, below, page.W - side - 8f, height, $"{book} · {chapter}", "brush", null, true);
         if (ScribeArchive.Get(key) != null) ScribeDesk.Mark(card, card.W - Pane.CardPadX, 8f);
         _desk.Key = key;
         _desk.Title = chapter;
         _desk.Spine = book;
-        _desk.Facts = ScribeSources.CountOf(_annals, chosen);
-        _desk.Source = () => ScribeSources.Of(_annals, chosen);
+        _desk.Facts = facts?.Facts.Count ?? ScribeSources.CountOf(_annals, chosen);
+        _desk.Source = () => facts ?? ScribeSources.Of(_annals, chosen);
         _desk.Publish = () => ScribeSources.Publish(_annals);
         _desk.Subject = ScribeSources.KeyOf(_annals);
         _desk.Fallback = LM.Get("scribe_unset_annals");
@@ -176,9 +189,8 @@ public sealed class AnnalsPage
         _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, height - 45f - Pane.CardPadY, "Desk"), 0f);
     }
 
-    private void Tick(Pane cell, AnnalsReign reign)
+    private void Tick(Pane cell, string key)
     {
-        string key = ScribeSources.KeyOf(_annals, reign);
         bool writing = HistoryScribe.Writing(key), done = ScribeArchive.Get(key) != null;
         // 正在写的：一支走动的小笔
         if (writing) IconMotion.Attach(cell.Icon("brush", cell.W - 42f, (cell.H - 22f) / 2f, 22f), IconMotion.Kind.Write);
@@ -574,7 +586,7 @@ public sealed class AnnalsPage
     private static void DrawMerit(Pane row, PosthumousMerit merit, AnnalsReign reign, float most)
     {
         bool good = merit.Points > 0;
-        string name = LM.Get(MeritKey(merit)), points = (good ? "+" : "-") + Math.Abs(merit.Points);
+        string name = LM.Get(ScribeSources.MeritKey(merit)), points = (good ? "+" : "-") + Math.Abs(merit.Points);
         row.Fill(2f, row.H - 5f, (row.W - 4f) * Math.Abs(merit.Points) / most, 3f, ShellColors.Hex(good ? 0x37522C : 0x5A2A22));
         row.Icon(MeritIcon(merit.Key), 4f, 0f, 26f);
         float wide = Pane.TextWidth(points, 16f) + 4f;
@@ -582,10 +594,6 @@ public sealed class AnnalsPage
         row.Text(points, row.W - wide - 7f, 0f, wide, row.H - 3f, good ? ShellColors.Green : ShellColors.Red, 16f, TextAnchor.MiddleRight);
         row.Hit(0f, 0f, row.W, row.H, null, $"{name} {points}", MeritNote(merit.Key, reign.Facts));
     }
-
-    // 一样事有功有过的，过另有说法(武功 / 败绩)
-    private static string MeritKey(PosthumousMerit merit) =>
-        "posthumous_merit_" + merit.Key + (merit.Points < 0 && (merit.Key == "war" || merit.Key == "mandate") ? "_bad" : "");
 
     private static string MeritIcon(string key) => key switch
     {

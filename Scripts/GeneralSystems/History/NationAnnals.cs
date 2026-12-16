@@ -63,6 +63,8 @@ public sealed class NationAnnals
     public string Name = "";
     public Kingdom Kingdom;
     public FallenEmpireRecord Fallen;
+    // 哪个帝国的；王国为 -1
+    public long EmpireId = -1L;
     public readonly List<AnnalsReign> Reigns = new();
     // 城数曲线(时间轴位置、城数)，按先后
     public readonly List<(float at, int cities)> Cities = new();
@@ -83,7 +85,7 @@ public sealed class NationAnnals
     public static NationAnnals Of(Empire empire)
     {
         if (empire?.data == null) return null;
-        var annals = new NationAnnals { Kingdom = empire.CoreKingdom, Name = empire.GetEmpireFullName() };
+        var annals = new NationAnnals { EmpireId = empire.data.id, Kingdom = empire.CoreKingdom, Name = empire.GetEmpireFullName() };
         var reigns = new List<EmpireCraftHistory>();
         foreach (EmpireCraftHistory reign in (empire.data.history ?? new List<EmpireCraftHistory>()).Concat(new[] { empire.data.currentHistory }))
             if (reign != null && !string.IsNullOrEmpty(reign.emperor) && !reigns.Contains(reign)) reigns.Add(reign);
@@ -97,7 +99,7 @@ public sealed class NationAnnals
         // 旧档里已亡的帝国还留在管理器里的，照帝国
         Empire legacy = ModClass.EMPIRE_MANAGER?.get(record.id);
         if (legacy?.data != null) return Of(legacy);
-        var annals = new NationAnnals { Fallen = record, Name = record.name ?? "" };
+        var annals = new NationAnnals { EmpireId = record.id, Fallen = record, Name = record.name ?? "" };
         annals.Fill(FallenEmpireRecords.Histories(record).Where(reign => !string.IsNullOrEmpty(reign.emperor)).ToList(), null);
         return annals;
     }

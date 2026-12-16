@@ -12,21 +12,23 @@ using NeoModLoader.General;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 史官的史料：把国史、个人生平里已记下的事排成一条条，交给写作接口。只取真实记录，没记的不补。
-// 编号：一国 E<帝国>/K<王国>，一朝 <国>/p<族谱身份>@<起年>，通史 <国>/all，一人 P<族谱身份>
+// 编号：一国 E<帝国>/K<王国>，一朝 <国>/p<族谱身份>@<起年>，通史 <国>/all，总论 <国>/sum，一人 P<族谱身份>，天下 W
 public static class ScribeSources
 {
     public static string KeyOf(NationAnnals annals)
     {
-        if (annals?.Fallen != null) return "E" + annals.Fallen.id;
-        Kingdom kingdom = annals?.Kingdom;
-        if (kingdom?.data == null) return "";
-        Empire empire = kingdom.GetEmpire();
-        return empire?.data != null && !empire.isRekt() && empire.CoreKingdom == kingdom ? "E" + empire.data.id : "K" + kingdom.getID();
+        if (annals == null) return "";
+        if (annals.EmpireId >= 0L) return "E" + annals.EmpireId;
+        return annals.Kingdom?.data == null ? "" : "K" + annals.Kingdom.getID();
     }
 
     // reign 为空 = 通史
     public static string KeyOf(NationAnnals annals, AnnalsReign reign) => reign == null ? KeyOf(annals) + "/all"
         : $"{KeyOf(annals)}/{(reign.Identity != null ? "p" + reign.Identity.id : "n" + reign.Name)}@{(int)Math.Round(reign.From)}";
+
+    public static string SummaryKey(NationAnnals annals) => KeyOf(annals) + "/sum";
+
+    public const string WorldKey = "W";
 
     public static string KeyOf(PersonalClanIdentity person) => "P" + person.id;
 
@@ -50,14 +52,10 @@ public static class ScribeSources
         {
             Kind = reign == null ? "annals" : "reign", Key = KeyOf(annals, reign), Title = reign == null ? annals.Name : $"{annals.Name} {reign.Title} {reign.Name}"
         };
-        Fact(source, "scribe_fact_realm", annals.Name);
-        if (reign == null)
+        if (reign != null) Fact(source, "scribe_fact_realm", annals.Name);
+        else
         {
-            Fact(source, "scribe_fact_years", annals.Years.ToString());
-            Fact(source, "scribe_fact_rulers", annals.Reigns.Count.ToString());
-            if (annals.Peak > 0) Fact(source, "scribe_fact_peak", annals.Peak.ToString());
-            if (annals.Fallen != null)
-                Fact(source, "scribe_fact_fallen", annals.Fallen.fallen_at >= 0d ? HistoryDateFormatter.GetYear(annals.Fallen.fallen_at) + " " + annals.Fallen.fallen_by : annals.Fallen.fallen_by);
+            Realm(source, annals);
             foreach (AnnalsReign ruler in annals.Reigns)
             {
                 source.Facts.Add(Line(ruler));
@@ -76,6 +74,87 @@ public static class ScribeSources
             Fact(source, "scribe_fact_after", $"{annals.Reigns[at + 1].Title} {annals.Reigns[at + 1].Name} {annals.Reigns[at + 1].Relation}");
         source.Facts.AddRange(reign.Events.Where(Told).Select(Line));
         return source;
+    }
+
+    // 一国的总论(用户 2026-12-16 "还有帝国总结什么的")：各朝起落与功过在前，再取牵动大局的事
+    public static ScribeSource Summary(NationAnnals annals)
+    {
+        var source = new ScribeSource { Kind = "summary", Key = SummaryKey(annals), Title = annals.Name };
+        Realm(source, annals);
+        int room = Math.Max(20, ScribeArchive.Rules.max_facts - 2 * annals.Reigns.Count);
+        var picked = new HashSet<AnnalsEvent>(annals.Reigns.SelectMany(reign => reign.Events).Where(Told).OrderByDescending(Moves).Take(room));
+        foreach (AnnalsReign reign in annals.Reigns)
+        {
+            source.Facts.Add(Line(reign));
+            string merits = string.Join("，", reign.Merits.Where(merit => merit.Points != 0).OrderByDescending(merit => Math.Abs(merit.Points)).Take(4)
+                .Select(merit => LM.Get(MeritKey(merit)) + " " + merit.Points.ToString("+0;-0")));
+            if (merits.Length > 0) source.Facts.Add($"{LM.Get("scribe_fact_merits")}（{reign.Name}）：{merits}");
+            source.Facts.AddRange(reign.Events.Where(picked.Contains).Select(Line));
+        }
+        return source;
+    }
+
+    // 功过一条的文字键，同国史页的秤
+    public static string MeritKey(PosthumousMerit merit) =>
+        "posthumous_merit_" + merit.Key + (merit.Points < 0 && merit.Key is "war" or "mandate" ? "_bad" : "");
+
+    // 一件事多牵动大局：得失城池最重，其次改朝换代、制度、战事
+    private static int Moves(AnnalsEvent item) => 4 * (item.Gained.Count + item.Lost.Count) + (5 - Rank(item.Kind)) + (item.Kind == NationAnnals.Institution ? 2 : 0);
+
+    // 一国的基本：历年、君主数、极盛、亡于谁
+    private static void Realm(ScribeSource source, NationAnnals annals)
+    {
+        Fact(source, "scribe_fact_realm", annals.Name);
+        Fact(source, "scribe_fact_years", annals.Years.ToString());
+        Fact(source, "scribe_fact_rulers", annals.Reigns.Count.ToString());
+        if (annals.Peak > 0) Fact(source, "scribe_fact_peak", annals.Peak.ToString());
+        if (annals.Fallen == null) return;
+        Fact(source, "scribe_fact_fallen", annals.Fallen.fallen_at >= 0d ? HistoryDateFormatter.GetYear(annals.Fallen.fallen_at) + " " + annals.Fallen.fallen_by : annals.Fallen.fallen_by);
+        Fact(source, "scribe_fact_remnant", annals.Fallen.remnant);
+    }
+
+    // ───────── 天下 ─────────
+    // 如今各国强弱、已亡的帝国在前；史料取编年里的兴亡、君位、战事，兴亡先占位子
+    public static ScribeSource OfWorld()
+    {
+        var source = new ScribeSource { Kind = "world", Key = WorldKey, Title = LM.Get("scribe_world") };
+        Fact(source, "scribe_fact_now", HistoryDateFormatter.GetYear(World.world.getCurWorldTime()));
+        List<Empire> empires = ModClass.EMPIRE_MANAGER.Where(empire => empire?.data != null && !empire.isRekt() && !empire.IsArchived()).OrderByDescending(empire => empire.cities_list.Count).ToList();
+        List<Kingdom> alone = World.world.kingdoms.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.isCiv() && kingdom.GetEmpire() == null)
+            .OrderByDescending(kingdom => kingdom.countCities()).ToList();
+        string Size(string name, int cities) => $"{name} {LM.Get("annals_cities")} {cities}";
+        // 一国一行，免得太长被截
+        foreach (Empire empire in empires.Take(8)) Fact(source, "scribe_fact_empires", Size(empire.GetEmpireFullName(), empire.cities_list.Count));
+        foreach (Kingdom kingdom in alone.Take(8)) Fact(source, "scribe_fact_kingdoms", Size(kingdom.GetKingdomFullName(), kingdom.countCities()));
+        foreach (FallenEmpireRecord record in FallenEmpireRecords.Records.Where(record => record != null && !string.IsNullOrWhiteSpace(record.name)).OrderByDescending(record => record.years).Take(16)
+                     .OrderBy(record => record.established_at))
+            Fact(source, "scribe_fact_fallen", $"{record.name}，{string.Format(LM.Get("annals_years"), record.years)}，" +
+                                               $"{(record.fallen_at >= 0d ? HistoryDateFormatter.GetYear(record.fallen_at) : "")} {record.fallen_by}".Trim());
+        List<ChronicleEntry> told = WorldStory();
+        foreach (ChronicleEntry entry in told) source.Facts.Add($"[{HistoryDateFormatter.GetYear(entry.t)}] {entry.text}");
+        return source;
+    }
+
+    private static List<ChronicleEntry> WorldStory()
+    {
+        int room = ScribeArchive.Rules.max_facts;
+        var picked = new List<ChronicleEntry>();
+        foreach (string kind in new[] { WorldChronicle.Realm, WorldChronicle.Throne, WorldChronicle.War })
+        {
+            // 每类至多占剩下的六成，隔几条取一条，头尾都有
+            int share = kind == WorldChronicle.War ? room - picked.Count : (int)((room - picked.Count) * 0.6f);
+            picked.AddRange(ScribeRules.Thin(WorldChronicle.Entries.Where(entry => entry.major && entry.kind == kind).ToList(), share));
+        }
+        return picked.OrderBy(entry => entry.t).ToList();
+    }
+
+    // 天下大势写成后编成一部
+    public static Book PublishWorld()
+    {
+        ScribeDraft draft = ScribeArchive.Get(WorldKey);
+        if (draft == null) return null;
+        string title = LM.Get("scribe_world");
+        return LibrarySystem.Publish(LibrarySystem.Annals, WorldKey, title, new List<BookExtension.BookVolume> { new() { key = WorldKey, title = title, text = draft.text } }, true, null, "");
     }
 
     // 史料有几条
@@ -144,12 +223,12 @@ public static class ScribeSources
     }
 
     // ───────── 成书 ─────────
-    // 一国写好的各篇编成一部：通史在前，各朝按先后
+    // 一国写好的各篇编成一部：总论、通史在前，各朝按先后
     public static Book Publish(NationAnnals annals)
     {
         var volumes = new List<BookExtension.BookVolume>();
-        foreach (AnnalsReign reign in new AnnalsReign[] { null }.Concat(annals.Reigns))
-            if (ScribeArchive.Get(KeyOf(annals, reign)) is { } draft)
+        foreach (string key in new[] { SummaryKey(annals), KeyOf(annals, null) }.Concat(annals.Reigns.Select(reign => KeyOf(annals, reign))))
+            if (ScribeArchive.Get(key) is { } draft)
                 volumes.Add(new BookExtension.BookVolume { key = draft.key, title = draft.title, text = draft.text });
         Kingdom realm = annals.Kingdom?.data != null && !annals.Kingdom.isRekt() ? annals.Kingdom : null;
         string culture = realm != null ? CultureService.GetRealmCulture(realm) : annals.Reigns.LastOrDefault(reign => reign.Identity != null)?.Identity.culture;

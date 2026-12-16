@@ -20,7 +20,7 @@ public sealed class ScribeProvider
 // 要写的一篇：写谁、史料有哪些。只有真实记录，不掺推测
 public sealed class ScribeSource
 {
-    // annals 一国通史、reign 一朝本纪、life 个人列传
+    // annals 一国通史、summary 一国总论、reign 一朝本纪、life 个人列传、world 天下大势
     public string Kind = "life";
     // 存稿用的编号(见 ScribeArchive)
     public string Key = "", Title = "";
@@ -34,6 +34,8 @@ public sealed class ScribeRules
     public List<ScribeProvider> providers = new();
     public int connect_seconds = 60, idle_seconds = 120, max_facts = 140, max_fact_chars = 140, max_reply_chars = 20000;
     public float annals_scale = 1.6f;
+    // 帝国至少历这么多年，灭亡时才另报一条请史官论定
+    public int fall_notice_years = 20;
     public Dictionary<string, int> lengths = new();
     public Dictionary<string, string> styles = new(), languages = new(), tasks = new();
     public string system = "", length_line = "{0}", basics_head = "", facts_head = "";
@@ -47,7 +49,7 @@ public sealed class ScribeRules
         var text = new StringBuilder();
         text.Append(string.Format(Of(tasks, source.Kind) ?? "{0}", source.Title));
         int target = lengths.TryGetValue(length ?? "", out int found) ? found : 600;
-        if (source.Kind == "annals") target = (int)(target * annals_scale);
+        if (source.Kind is "annals" or "world") target = (int)(target * annals_scale);
         text.Append(string.Format(length_line, target)).Append("\n\n");
         if (source.Basics.Count > 0)
         {
@@ -70,8 +72,9 @@ public sealed class ScribeRules
     }
 
     // 史料太多时隔几条去一条，头尾留着
-    public static List<string> Thin(IReadOnlyList<string> lines, int most)
+    public static List<T> Thin<T>(IReadOnlyList<T> lines, int most)
     {
+        if (most <= 0) return new List<T>();
         if (most < 2 || lines.Count <= most) return lines.ToList();
         return Enumerable.Range(0, most).Select(i => lines[(int)((long)i * (lines.Count - 1) / (most - 1))]).ToList();
     }
