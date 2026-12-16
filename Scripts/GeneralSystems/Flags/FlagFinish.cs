@@ -8,6 +8,7 @@ public sealed class FlagImage
 {
     public int Width, Height;
     public byte[] Rgba;
+    public bool Fine;   // 自制的旗：一格一像素(规则旗一格两像素)
 
     public FlagImage(int w, int h)
     {
@@ -106,7 +107,7 @@ public static class FlagFinish
     }
 
     // 按人眼的色差(红绿蓝加权)挑最近的一色
-    private static int Nearest(int c, int[] palette)
+    public static int Nearest(int c, int[] palette)
     {
         int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF, best = palette[0];
         double bestD = double.MaxValue;
@@ -160,10 +161,17 @@ public static class FlagFinish
         public int Color;
     }
 
-    public static FlagImage Finish(FlagCanvas f, bool grade, int colors = 16) => Build(f, grade, colors, null, null, true);
+    public static FlagImage Finish(FlagCanvas f, bool grade, int colors = 16)
+    {
+        CapturedShape = Shape.Plain;
+        return Build(f, grade, colors, null, null, true);
+    }
 
-    public static FlagImage Shaped(FlagCanvas f, Shape shape, List<Extra> extras, bool grade, int colors = 16) =>
-        Build(f, grade, colors, ShapeMask(shape), extras, false);
+    public static FlagImage Shaped(FlagCanvas f, Shape shape, List<Extra> extras, bool grade, int colors = 16)
+    {
+        CapturedShape = shape;
+        return Build(f, grade, colors, ShapeMask(shape), extras, false);
+    }
 
     // ───────── 旗形(60×40 格上，照 PIL 在 60×40 小图上画) ─────────
     public static bool[] ShapeMask(Shape kind)
@@ -271,6 +279,9 @@ public static class FlagFinish
     // ───────── 成图 ─────────
     // 排徽章时只要画好的画布，不成图
     [ThreadStatic] public static FlagCanvas Captured;
+    // 只取画布时一并记下旗形、该换成哪组颜色(自制旗起手用，见 FlagForge.Split)
+    [ThreadStatic] public static Shape CapturedShape;
+    [ThreadStatic] public static int[] CapturedRemap;
     // 挂宗主国旗时(见 FlagForge.Flag)：Grab 只取画布不成图(边框、云头照画，不同于 BadgeMode)；Replace 成图时换用这张画布
     [ThreadStatic] public static bool Grab;
     [ThreadStatic] public static FlagCanvas Replace;
@@ -300,6 +311,7 @@ public static class FlagFinish
         if (FlagArt.BadgeMode || Grab)
         {
             Captured = f;
+            CapturedRemap = Remap;
             return null;
         }
         if (Replace != null)

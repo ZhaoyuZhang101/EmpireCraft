@@ -22,6 +22,9 @@ public sealed class FlagState
     public bool ShouldSerializecolorB() => colorB >= 0;
     public bool ShouldSerializecolorC() => colorC >= 0;
     public bool ShouldSerializecolorD() => colorD >= 0;
+    // 自制的旗(见 FlagDesign)：有就挂它，上面几项规则参数先搁着；空 = 照规则
+    public FlagDesign custom;
+    public bool ShouldSerializecustom() => custom != null;
     // 旗帜沿革(国史条目里列)：每换一面旗记一条，至多留 FlagHistoryCap 条
     public List<FlagEntry> history;
 }
@@ -43,6 +46,11 @@ public sealed class FlagEntry
     public bool ShouldSerializecolorB() => colorB >= 0;
     public bool ShouldSerializecolorC() => colorC >= 0;
     public bool ShouldSerializecolorD() => colorD >= 0;
+    // 那时挂的是自制的旗
+    public FlagDesign custom;
+    public bool ShouldSerializecustom() => custom != null;
+
+    public FlagEntry Copy() => (FlagEntry)MemberwiseClone();
 }
 
 // 某年起有几座城(王国的历年城数，见 NationAnnals.YearlyMarks)

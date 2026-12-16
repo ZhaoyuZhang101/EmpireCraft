@@ -29,11 +29,13 @@ public sealed class FlagSpec
     public long Charge = -1;
     public int A = -1, B = -1, C = -1, D = -1;   // D 镶边
 
+    public Data.FlagDesign Custom;   // 自制的旗：有就照它画，文明、王朝、理念都不管
+
     public bool Tuned => Charge >= 0 || A >= 0 || B >= 0 || C >= 0 || D >= 0;
 
     public FlagSpec Copy() => (FlagSpec)MemberwiseClone();
 
-    public string Key => Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift +
+    public string Key => Custom != null ? "m|" + Custom.Signature() + (Custom.Live() ? "|" + Name : "") + (Canton == null ? "" : "|c:" + Canton.Key) : Civ + "|" + Stage + "|" + Realm + "|" + Dynasty + "|" + Name + "|" + Ideology + "|" + Virtue + "|" + Shift +
                          (Tuned ? "|t:" + Charge + "," + A + "," + B + "," + C + "," + D : "") + (Canton == null ? "" : "|c:" + Canton.Key);
 
     public long DesignSeed => ((Realm * 1000003L + Dynasty * 7919L) & 0x3FFFFFFFFFFFL) + Shift * 104729L;
@@ -56,7 +58,8 @@ public static class FlagForge
     {
         bool canton = s.Canton != null && !FlagArt.BadgeMode;
         if (!canton) return Draw(s);
-        FlagCanvas full = Grab(s, false), bare = Grab(s, true);
+        // 自制的旗主纹摆在哪由人定，不往右挪
+        FlagCanvas full = s.Custom != null ? null : Grab(s, false), bare = s.Custom != null ? null : Grab(s, true);
         FlagFinish.Replace = full != null && bare != null ? FlagFinish.Fly(full, bare) : null;
         FlagImage img;
         try
@@ -94,6 +97,7 @@ public static class FlagForge
 
     private static FlagImage Draw(FlagSpec s)
     {
+        if (s.Custom != null) return FlagMaker.Draw(s.Custom, s.Name);
         if (!Supports(s.Civ)) return null;
         switch (s.Stage)
         {
@@ -144,7 +148,7 @@ public static class FlagForge
     // 2 按五德定色的(五德牙旗、三辰旗、龙旗)
     public static int EditKind(FlagSpec s)
     {
-        if (s == null || !Supports(s.Civ) || s.Stage == FlagStage.Modern) return 0;
+        if (s?.Custom != null || s == null || !Supports(s.Civ) || s.Stage == FlagStage.Modern) return 0;
         if (s.Stage == FlagStage.Transition && s.Civ == "华夏") return new PyRandom(s.DesignSeed + 5).Random() < 0.62 ? 2 : 0;
         return s.Civ == "华夏" && HuaxiaAncientKind(s) != 0 ? 2 : 1;
     }
@@ -185,7 +189,7 @@ public static class FlagForge
     // 这面旗的高分辨率底稿(600×400，没缩成像素格、没画方边框；Graded 说明成图时套不套旧铜调)：地图铺旗用(见 KingdomFlagSystem.PixelsOf)
     public static FlagCanvas Sheet(FlagSpec s)
     {
-        if (!Supports(s.Civ)) return null;
+        if (s.Custom == null && !Supports(s.Civ)) return null;
         FlagArt.BadgeMode = true;
         FlagFinish.Captured = null;
         try
@@ -202,7 +206,7 @@ public static class FlagForge
 
     public static FlagImage Badge(FlagSpec s)
     {
-        if (!Supports(s.Civ)) return null;
+        if (s.Custom == null && !Supports(s.Civ)) return null;
         FlagArt.BadgeMode = true;
         FlagFinish.Captured = null;
         try
@@ -215,6 +219,33 @@ public static class FlagForge
             FlagArt.BadgeMode = false;
             FlagFinish.Captured = null;
         }
+    }
+
+    // 一面照规则生成的旗拆成两层(自制旗起手用)：照常画的、不画主纹的，连同旗形、配色换法
+    public static bool Split(FlagSpec s, out FlagCanvas full, out FlagCanvas bare, out FlagFinish.Shape shape, out int[] remap)
+    {
+        full = bare = null;
+        shape = FlagFinish.Shape.Plain;
+        remap = null;
+        if (s == null || s.Custom != null || !Supports(s.Civ)) return false;
+        bool grab = FlagFinish.Grab, plain = FlagArt.NoCharge;
+        FlagCanvas before = FlagFinish.Captured, swap = FlagFinish.Replace;
+        FlagFinish.Replace = null;
+        try
+        {
+            full = Grab(s, false);
+            shape = FlagFinish.CapturedShape;
+            remap = FlagFinish.CapturedRemap;
+            bare = Grab(s, true);
+        }
+        finally
+        {
+            FlagFinish.Grab = grab;
+            FlagArt.NoCharge = plain;
+            FlagFinish.Captured = before;
+            FlagFinish.Replace = swap;
+        }
+        return full != null && bare != null;
     }
 
     private static string Ideology(FlagSpec s) => FlagModern.Ideology.ContainsKey(s.Ideology) ? s.Ideology : "中间派";

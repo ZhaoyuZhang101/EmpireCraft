@@ -36,7 +36,9 @@ public static partial class TerminalHost
             if (pick == null || Date.getYearsSince(entry.at) >= startYearsAgo - 1) pick = entry;
         }
         if (pick == null) return null;
-        string key = pick.civ + "|" + pick.stage + "|" + pick.realm + "|" + pick.dynasty + "|" + pick.name + "|" + pick.ideology + "|" + pick.virtue + "|" + pick.shift;
+        string key = pick.civ + "|" + pick.stage + "|" + pick.realm + "|" + pick.dynasty + "|" + pick.name + "|" + pick.ideology + "|" + pick.virtue + "|" + pick.shift +
+                     (pick.custom != null ? "|m" + pick.custom.Signature() : pick.charge >= 0 || pick.colorA >= 0 || pick.colorB >= 0 || pick.colorC >= 0 || pick.colorD >= 0
+                         ? "|t" + pick.charge + "," + pick.colorA + "," + pick.colorB + "," + pick.colorC + "," + pick.colorD : "");
         if (EntryFlagTags.TryGetValue(key, out string known) && (known == null || FlagPngs.ContainsKey(known))) return known;
         // 一回备状态至多新画几面，其余下一回
         int frame = UnityEngine.Time.frameCount;

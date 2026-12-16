@@ -126,7 +126,8 @@ public static partial class TerminalHost
             int row = y * (ow * 4 + 1);
             raw[row] = 0;
             for (int x = 0; x < ow; x++)
-                Array.Copy(image.Rgba, ((y0 + y * 2) * w + x0 + x * 2) * 4, raw, row + 1 + x * 4, 4);
+                if (image.Fine) Blend(image, x0 + x * 2, y0 + y * 2, raw, row + 1 + x * 4);
+                else Array.Copy(image.Rgba, ((y0 + y * 2) * w + x0 + x * 2) * 4, raw, row + 1 + x * 4, 4);
         }
         using var png = new MemoryStream();
         png.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
@@ -139,6 +140,28 @@ public static partial class TerminalHost
         PngChunk(png, "IDAT", Zlib(raw));
         PngChunk(png, "IEND", Array.Empty<byte>());
         return png.ToArray();
+    }
+
+    // 自制的旗一格一像素，隔一取一会断笔画：四点并一点
+    private static void Blend(FlagImage image, int x, int y, byte[] to, int at)
+    {
+        int r = 0, g = 0, b = 0, a = 0, n = 0;
+        for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++)
+            {
+                if (x + dx >= image.Width || y + dy >= image.Height) continue;
+                int o = ((y + dy) * image.Width + x + dx) * 4, alpha = image.Rgba[o + 3];
+                r += image.Rgba[o] * alpha;
+                g += image.Rgba[o + 1] * alpha;
+                b += image.Rgba[o + 2] * alpha;
+                a += alpha;
+                n++;
+            }
+        if (a == 0) return;
+        to[at] = (byte)(r / a);
+        to[at + 1] = (byte)(g / a);
+        to[at + 2] = (byte)(b / a);
+        to[at + 3] = (byte)(a / n);
     }
 
     private static byte[] Zlib(byte[] data)

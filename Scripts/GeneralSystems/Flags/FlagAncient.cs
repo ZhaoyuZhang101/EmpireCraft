@@ -208,7 +208,7 @@ public static class FlagAncient
     }
 
     // ───────── 程序生成的纹样 ─────────
-    private static void Constellation(FlagArt f, double cx, double cy, double s, int color, PyRandom rnd)
+    internal static void Constellation(FlagArt f, double cx, double cy, double s, int color, PyRandom rnd)
     {
         int n = rnd.RandInt(4, 7);
         List<(double, double)> pts = new();
@@ -275,7 +275,7 @@ public static class FlagAncient
         return kind;
     }
 
-    private static void Ding(FlagArt f, double cx, double cy, double s, int color)
+    internal static void Ding(FlagArt f, double cx, double cy, double s, int color)
     {
         f.Poly(FlagArt.Pts(cx - s * 0.42, cy - s * 0.15, cx + s * 0.42, cy - s * 0.15, cx + s * 0.32, cy + s * 0.25, cx - s * 0.32, cy + s * 0.25), color);
         f.Rect(cx - s * 0.48, cy - s * 0.25, cx + s * 0.48, cy - s * 0.15, color, true);
@@ -283,7 +283,7 @@ public static class FlagAncient
         foreach (double dx in new[] { -0.25, 0, 0.25 }) f.Rect(cx + (dx - 0.04) * s, cy + s * 0.25, cx + (dx + 0.04) * s, cy + s * 0.48, color, true);
     }
 
-    private static void BiDisc(FlagArt f, double cx, double cy, double r, int color, int field)
+    internal static void BiDisc(FlagArt f, double cx, double cy, double r, int color, int field)
     {
         f.Ellipse(cx, cy, r, r, color);
         f.Ellipse(cx, cy, r * 0.35, r * 0.35, field, false);
@@ -294,7 +294,7 @@ public static class FlagAncient
         }
     }
 
-    private static void YueAxe(FlagArt f, double cx, double cy, double s, int color)
+    internal static void YueAxe(FlagArt f, double cx, double cy, double s, int color)
     {
         f.Rect(cx - s * 0.04, cy - s * 0.5, cx + s * 0.04, cy + s * 0.5, color, true);
         f.PieSlice(cx - s * 0.05, cy - s * 0.38, cx + s * 0.55, cy + s * 0.22, -90, 90, color, true);
@@ -307,7 +307,7 @@ public static class FlagAncient
         f.Rect(cx - s * 0.3, cy - s * 0.08, cx + s * 0.3, cy + s * 0.02, color, true);
     }
 
-    private static void Scarab(FlagArt f, double cx, double cy, double s, int color)
+    internal static void Scarab(FlagArt f, double cx, double cy, double s, int color)
     {
         f.Ellipse(cx, cy + s * 0.05, s * 0.2, s * 0.28, color);
         f.Ellipse(cx, cy - s * 0.27, s * 0.12, s * 0.09, color);
@@ -316,10 +316,10 @@ public static class FlagAncient
                                cx + sign * s * 0.15, cy + s * 0.12), color);
     }
 
-    private static void Pyramid(FlagArt f, double cx, double cy, double s, int color) =>
+    internal static void Pyramid(FlagArt f, double cx, double cy, double s, int color) =>
         f.Poly(FlagArt.Pts(cx - s * 0.5, cy + s * 0.35, cx, cy - s * 0.4, cx + s * 0.5, cy + s * 0.35), color);
 
-    private static void Lotus(FlagArt f, double cx, double cy, double s, int color)
+    internal static void Lotus(FlagArt f, double cx, double cy, double s, int color)
     {
         foreach (int a in new[] { -50, -25, 0, 25, 50 })
         {

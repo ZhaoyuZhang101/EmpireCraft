@@ -17,11 +17,12 @@ namespace EmpireCraft.Scripts.UI.Windows;
 
 // 旗帜与颜色(2026-12-13 照 Tasks/ui-mockups/full/e08)：左边大旗连三个小样，右边旗式、纹样、颜色三块格子，点哪个换哪个；
 // 国家另有「国号」一页(改国名，旗上的字跟着走)与「沿革」一页(列挂过的每一面旗)。
+// 国旗分「照规则」「自制」两档，自制一档见 MetaColorWindow.Maker.cs。
 // 旗是模组按国生成的那一面(KingdomFlagSystem)，不是原版的底纹加纹章：原版旗除了原始部落哪儿都不挂了，改它看不见。
 //   · 国家、帝国(OpenKingdom，原版"自定义王国"窗口改道到这里，见 KingdomCustomizeRedirectPatch)：
 //     整面换一式；古代本文化旗另可换纹样、旗面三色；五德牙旗、三辰旗、龙旗换五德；再加地图颜色。
 //   · 法理头衔等自己没有旗的(Open)：只改颜色，左边挂持有之国的旗看个样子。
-public class MetaColorWindow : ShellWindow<MetaColorWindow>
+public partial class MetaColorWindow : ShellWindow<MetaColorWindow>
 {
     private const int PerRow = 4, PerPage = 8, Columns = 10;
     // 颜色卡里改哪一处：旗面三色(底、辅、点缀)、镶边、地图颜色
@@ -36,7 +37,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
     private static Func<Kingdom> _shown;
     // 打开时的样子，「还原」回到这里
     private static int _firstColor;
-    private static (int shift, int virtue, long charge, int a, int b, int c, int d)? _firstFlag;
+    private static (int shift, int virtue, long charge, int a, int b, int c, int d, Data.FlagDesign custom)? _firstFlag;
 
     private int _stylePage, _chargePage, _part = PartMap;
     private string _tab = "flag";
@@ -81,6 +82,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                 if (KingdomFlagSystem.ChargeAt(spec, i) == spec.Charge) _chargePage = i / PerPage;
         _part = PartMap;
         _tab = "flag";
+        OpenMaker();
     }
 
     private static bool Ready => _library?.Invoke() != null && _get != null && _set != null;
@@ -158,12 +160,18 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
             return;
         }
         FlagSpec spec = Spec;
+        if (spec?.Custom != null)
+        {
+            DrawMaker(page, spec);
+            return;
+        }
         int kind = spec == null ? -1 : FlagForge.EditKind(spec);
         int[] now = kind == 1 ? FlagForge.DesignColours(spec) : null;
         bool trimmed = now != null && now[PartTrim] >= 0;
         if (now == null || _part == PartTrim && !trimmed) _part = PartMap;
         string hex = ShellColors.Tag(Cloth);
-        float top = RealmShell.Head(page, new (string, bool, UnityAction)[] { (LM.Get("color_random"), false, Randomize) },
+        (string, bool, UnityAction) random = (LM.Get("color_random"), false, Randomize);
+        float top = RealmShell.Head(page, spec == null ? new[] { random } : new[] { (LM.Get("flagmk_rule"), true, (UnityAction)null), (LM.Get("flagmk_own"), false, StartMaker), random },
             ("brush", hex, ShellColors.Text, LM.Get("metaw_color")));
 
         Kingdom flown = Flown;
@@ -459,6 +467,7 @@ public class MetaColorWindow : ShellWindow<MetaColorWindow>
                 state.colorB = first.b;
                 state.colorC = first.c;
                 state.colorD = first.d;
+                state.custom = first.custom;
             });
         }
         OnOpen();

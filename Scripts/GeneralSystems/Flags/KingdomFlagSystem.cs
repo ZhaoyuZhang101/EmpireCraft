@@ -112,6 +112,8 @@ public static partial class KingdomFlagSystem
             Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = GlyphName(realm), Virtue = state.virtue, Shift = state.shift,
             Charge = state.charge, A = state.colorA, B = state.colorB, C = state.colorC, D = state.colorD,
         };
+        // 自制的旗：换王朝、改理念都照挂；字跟着国号走的，国号换了补取字形
+        if (state.custom != null && EnsureKit()) spec.Custom = state.custom = FlagGlyphs.Fill(state.custom, spec.Name);
         if (ModernStability.IsModern(kingdom))
         {
             spec.Stage = FlagStage.Modern;
@@ -275,6 +277,8 @@ public static partial class KingdomFlagSystem
         Data.FlagEntry last = state.history.Count > 0 ? state.history[state.history.Count - 1] : null;
         if (last != null && Same(last, spec)) return;
         string reason = last == null ? "founded"
+            : spec.Custom != null ? last.name != spec.Name && spec.Custom.Live() ? "rename" : "changed"
+            : last.custom != null ? "restored"
             : last.stage != (int)spec.Stage ? (spec.Stage == FlagStage.Modern ? "modern" : spec.Stage == FlagStage.Transition ? "transition" : "restored")
             : spec.Stage == FlagStage.Modern && last.ideology != spec.Ideology ? "ideology"
             : last.dynasty != spec.Dynasty ? "dynasty"
@@ -286,7 +290,7 @@ public static partial class KingdomFlagSystem
         {
             at = now, reason = reason, civ = spec.Civ, stage = (int)spec.Stage, realm = spec.Realm, dynasty = spec.Dynasty, name = spec.Name,
             ideology = spec.Ideology, virtue = spec.Virtue, shift = spec.Shift,
-            charge = spec.Charge, colorA = spec.A, colorB = spec.B, colorC = spec.C, colorD = spec.D,
+            charge = spec.Charge, colorA = spec.A, colorB = spec.B, colorC = spec.C, colorD = spec.D, custom = spec.Custom,
         });
         if (state.history.Count > FlagHistoryCap) state.history.RemoveAt(1);   // 头一面(立国)留着
     }
@@ -294,6 +298,9 @@ public static partial class KingdomFlagSystem
     // 同一面旗：近代看理念不看王朝，古代、过渡看王朝与五德
     private static bool Same(Data.FlagEntry e, FlagSpec s)
     {
+        if (e.custom != null || s.Custom != null)
+            return e.custom != null && s.Custom != null && (e.custom == s.Custom || e.custom.Signature() == s.Custom.Signature()) &&
+                   (!s.Custom.Live() || e.name == s.Name);
         if (e.civ != s.Civ || e.stage != (int)s.Stage || e.shift != s.Shift) return false;
         if (e.charge != s.Charge || e.colorA != s.A || e.colorB != s.B || e.colorC != s.C || e.colorD != s.D) return false;
         if (s.Stage == FlagStage.Modern) return e.ideology == s.Ideology;
@@ -305,7 +312,7 @@ public static partial class KingdomFlagSystem
     private static FlagSpec SpecFrom(Data.FlagEntry e) => new()
     {
         Civ = e.civ, Stage = (FlagStage)e.stage, Realm = e.realm, Dynasty = e.dynasty, Name = e.name ?? "", Ideology = e.ideology ?? "中间派",
-        Virtue = e.virtue, Shift = e.shift, Charge = e.charge, A = e.colorA, B = e.colorB, C = e.colorC, D = e.colorD,
+        Virtue = e.virtue, Shift = e.shift, Charge = e.charge, A = e.colorA, B = e.colorB, C = e.colorC, D = e.colorD, Custom = e.custom,
     };
 
     // 共用的即位入口在宗族更新后调用，沿革按实际改朝年份记。
@@ -469,6 +476,7 @@ public static partial class KingdomFlagSystem
     // 一条沿革的说明：某年 · 因何 · 哪种旗
     public static string Describe(Data.FlagEntry e)
     {
+        if (e.custom != null) return NeoModLoader.General.LM.Get("flag_reason_" + e.reason) + " · " + NeoModLoader.General.LM.Get("flag_kind_custom");
         string kind = (FlagStage)e.stage switch
         {
             FlagStage.Modern => NeoModLoader.General.LM.Get("flag_kind_modern") + " · " + IdeologyLabel(e.ideology),

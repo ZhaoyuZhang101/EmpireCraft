@@ -296,7 +296,7 @@ public static class FlagModern
 
     // ───────── 文明的王徽、信仰纹与代表纹样 ─────────
     // 菊：十六瓣圆头瓣、金色(皇家菊纹)；不画成放射芒(放射白芒在青底上就成了青天白日)
-    private static void Chrysanthemum(FlagArt f, double cx, double cy, double r, int ink, int ground)
+    internal static void Chrysanthemum(FlagArt f, double cx, double cy, double r, int ink, int ground)
     {
         int gold = FlagColours["gold"];
         for (int i = 0; i < 16; i++)
@@ -309,7 +309,7 @@ public static class FlagModern
         f.Ellipse(cx, cy, r * 0.22, r * 0.22, gold);
     }
 
-    private static void Torii(FlagArt f, double cx, double cy, double s, int ink)
+    internal static void Torii(FlagArt f, double cx, double cy, double s, int ink)
     {
         f.Rect(cx - s * 0.5, cy - s * 0.42, cx + s * 0.5, cy - s * 0.32, ink, true);
         f.Rect(cx - s * 0.4, cy - s * 0.22, cx + s * 0.4, cy - s * 0.15, ink, true);
@@ -320,7 +320,7 @@ public static class FlagModern
         f.Poly(FlagArt.Pts(cx - s * 0.3, cy, cx - s * 0.3, cy - s * 0.18, cx - s * 0.15, cy - s * 0.08, cx, cy - s * 0.24,
                            cx + s * 0.15, cy - s * 0.08, cx + s * 0.3, cy - s * 0.18, cx + s * 0.3, cy), ink);
 
-    private static void NomadSun(FlagArt f, double cx, double cy, double r, int ink)
+    internal static void NomadSun(FlagArt f, double cx, double cy, double r, int ink)
     {
         for (int i = 0; i < 16; i++)
         {
@@ -362,7 +362,7 @@ public static class FlagModern
     }
 
     // 铁血星：深色多角星，角尖各一颗金点，中心一圈金点(角数随国，金点总数不取十八)
-    private static void IronStar(FlagArt f, double cx, double cy, double r, int star, int dot, int points)
+    internal static void IronStar(FlagArt f, double cx, double cy, double r, int star, int dot, int points)
     {
         f.Poly(FlagArt.StarPts(cx, cy, r, 0.55, points), star);
         for (int i = 0; i < points; i++)
@@ -373,7 +373,7 @@ public static class FlagModern
         f.Ellipse(cx, cy, r * 0.12, r * 0.12, dot);
     }
 
-    private static void WhiteSun(FlagArt f, double cx, double cy, double r, int color, int ground, int rays)
+    internal static void WhiteSun(FlagArt f, double cx, double cy, double r, int color, int ground, int rays)
     {
         for (int i = 0; i < rays; i++)
         {
@@ -405,7 +405,7 @@ public static class FlagModern
         f.Poly(FlagArt.Pts(mx, my, mx + side * s * 0.32, my - s * 0.08, mx + side * s * 0.42, my - s * 0.02, mx + side * 0.5, my + 0.9), color);
     }
 
-    private static void Jiahe(FlagArt f, double cx, double cy, double s, int color)
+    internal static void Jiahe(FlagArt f, double cx, double cy, double s, int color)
     {
         GrainEar(f, cx, cy, s, -1, color);
         GrainEar(f, cx, cy, s, 1, color);
@@ -614,7 +614,7 @@ public static class FlagModern
         return True(f);
     }
 
-    private static void WheatWreath(FlagArt f, double cx, double cy, double r, int ink)
+    internal static void WheatWreath(FlagArt f, double cx, double cy, double r, int ink)
     {
         foreach (int side in new[] { -1, 1 })
         {
@@ -754,7 +754,7 @@ public static class FlagModern
         return f;
     }
 
-    private static void DharmaWheel(FlagArt f, double cx, double cy, double r, int ink)
+    internal static void DharmaWheel(FlagArt f, double cx, double cy, double r, int ink)
     {
         f.Ring(cx, cy, r, 1.4, ink);
         for (int i = 0; i < 8; i++)
