@@ -44,31 +44,26 @@ public partial class ModSettingsWindow
         Choices(style, y + 66f, "scribe_set_language", new[] { "auto", "cz", "ch", "en" }, settings.language, value => settings.language = value);
 
         Pane used = body.Card(width + gap, 380f, side, body.H - 380f, LM.Get("scribe_set_used"), "cash_coins");
-        string wan = LM.Get("scribe_wan");
-        float at = 0f;
-        void Row(string icon, string key, string value)
+        // 自己配置的另有总额度与账上余额两行
+        ScribeProvider provider = settings.Provider;
+        float foot = provider.relay ? 0f : provider.balance.Length > 0 ? 72f : 36f;
+        DrawUses(used, 0f, used.H - foot, settings);
+        if (!provider.relay)
         {
-            used.Line(0f, at, used.W, icon, LM.Get(key), value, ShellColors.Text);
-            at += 32f;
+            string wan = LM.Get("scribe_wan");
+            float at = used.H - foot + 4f;
+            used.Line(0f, at, used.W, "imperial_seal", LM.Get("ai_ruler_budget"), settings.PriceOf(provider) != null
+                ? $"{AiRulerPage.Yuan(settings.ai_spent)} / {string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#"))}"
+                : $"{ScribeRules.Count(settings.ai_tokens, wan)} / {ScribeRules.Count(settings.ai_token_budget, wan)}", ShellColors.Text);
+            // 账上的真余额：只有给了查询地址的那几家有，点了才查
+            if (provider.balance.Length > 0)
+            {
+                at += 34f;
+                used.IconText("money_bag", LM.Get("scribe_balance"), 0f, at);
+                string left = AiRuler.BalanceBusy ? "…" : AiRuler.Balance == null ? LM.Get("scribe_balance_ask") : AiRuler.Balance.Length == 0 ? LM.Get("scribe_balance_none") : AiRuler.Balance;
+                used.Button(left, used.W - 120f, at - 1f, 120f, 30f, AiRuler.CheckBalance, true, settings.Ready && !AiRuler.BalanceBusy);
+            }
         }
-        Row("tablet", "scribe_used_annals", settings.annals.ToString());
-        Row("minister", "scribe_used_lives", settings.lives.ToString());
-        Row("envoy", "scribe_used_sent", ScribeRules.Count(settings.sent, wan));
-        Row("brush", "scribe_used_received", ScribeRules.Count(settings.received, wan));
-        bool money = settings.PriceOf(settings.Provider) != null;
-        Row("cash_coins", "scribe_used_cost", string.Format(LM.Get("ai_ruler_yuan"), AiRulerPage.Yuan(settings.scribe_cost)));
-        Row("imperial_seal", "scribe_used_ai", money
-            ? $"{AiRulerPage.Yuan(settings.ai_spent)} / {string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#"))}"
-            : $"{ScribeRules.Count(settings.ai_tokens, wan)} / {ScribeRules.Count(settings.ai_token_budget, wan)}");
-        // 账上的真余额：只有给了查询地址的那几家有，点了才查
-        if (settings.Provider.balance.Length > 0)
-        {
-            used.IconText("money_bag", LM.Get("scribe_balance"), 0f, at + 4f);
-            string left = AiRuler.BalanceBusy ? "…" : AiRuler.Balance == null ? LM.Get("scribe_balance_ask") : AiRuler.Balance.Length == 0 ? LM.Get("scribe_balance_none") : AiRuler.Balance;
-            used.Button(left, used.W - 120f, at + 2f, 120f, 30f, AiRuler.CheckBalance, true, settings.Ready && !AiRuler.BalanceBusy);
-            at += 38f;
-        }
-        if (used.H - at > 40f) used.Paragraph(0f, at + 6f, used.W, LM.Get("scribe_used_tip"), ShellColors.Muted, 13f);
         ScribeWatch.Attach(body, Refresh);
         AiRulerWatch.Attach(body, Refresh);
     }
@@ -100,13 +95,21 @@ public partial class ModSettingsWindow
 
     private void DrawScribeAccount(Pane card, ScribeSettings settings)
     {
-        const float row = 46f, gap = 6f, label = 70f;
-        float wide = (card.W - 2f * gap) / 3f;
+        float top = DrawWays(card, settings);
+        if (RelayShown(settings))
+        {
+            DrawRelay(card, top, settings);
+            return;
+        }
+        const int columns = 4;
+        const float row = 42f, gap = 6f, label = 70f;
+        float wide = (card.W - (columns - 1) * gap) / columns;
         int index = 0;
         foreach (ScribeProvider provider in ScribeArchive.Rules.providers)
         {
+            if (provider.relay) continue;
             bool on = settings.Provider.id == provider.id;
-            Pane cell = card.Cell(index % 3 * (wide + gap), index / 3 * (row + gap), wide, row, on);
+            Pane cell = card.Cell(index % columns * (wide + gap), top + index / columns * (row + gap), wide, row, on);
             cell.Text(provider.name.Length > 0 ? provider.name : LM.Get("scribe_provider_" + provider.id), 4f, 0f, wide - 8f, row, on ? ShellColors.Gold : ShellColors.Text, 16f,
                 TextAnchor.MiddleCenter);
             string id = provider.id;
@@ -114,7 +117,7 @@ public partial class ModSettingsWindow
             index++;
         }
         ScribeAccount account = settings.Account;
-        float y = Mathf.Ceil(index / 3f) * (row + gap) + 10f, left = label + 6f, room = card.W - left;
+        float y = top + Mathf.Ceil(index / (float)columns) * (row + gap) + 10f, left = label + 6f, room = card.W - left;
 
         // 输入框回车或失焦时改值，重画放到下一帧，不在输入框自己的事件里拆掉它
         void Field(string key, string value, string hint, Action<string> set)
@@ -170,9 +173,14 @@ public partial class ModSettingsWindow
         card.Text(LM.Get("scribe_set_key"), 0f, y, label, 34f, ShellColors.Muted);
         bool kept = !string.IsNullOrEmpty(account.key);
         const float button = 72f;
+        // 没填过的多一个按钮，直接打开这家申请密钥的网页
+        string keys = settings.Provider.keys;
+        float apply = !kept && keys.StartsWith("https://", StringComparison.Ordinal) ? button + gap : 0f;
+        if (apply > 0f)
+            card.Button(LM.Get("scribe_set_apply"), card.W - button - apply, y, button, 34f, () => Application.OpenURL(keys), false, true, LM.Get("scribe_set_apply"), LM.Get("scribe_set_apply_tip"));
         if (kept) card.Cell(left, y, room - button - gap, 34f).Text(ScribeRules.Mask(account.key), 10f, 0f, room - button - gap - 20f, 34f);
         else
-            card.Input(left, y, room - button - gap, 34f, "", LM.Get(settings.Provider.local ? "scribe_set_key_local" : "scribe_set_key_hint"), text =>
+            card.Input(left, y, room - button - gap - apply, 34f, "", LM.Get(settings.Provider.local ? "scribe_set_key_local" : "scribe_set_key_hint"), text =>
             {
                 text = (text ?? "").Trim();
                 if (text.Length == 0) return;

@@ -22,18 +22,20 @@ public class AiCall
     internal long Sent, Received, WorstSent, WorstReceived;
     internal (double sent, double received)? Price;
     internal AiBudgetKind Kind;
+    // 召见问对的花费另记一笔
+    internal virtual bool ForAudience => false;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
     public double Seconds => _watch.Elapsed.TotalSeconds;
 
     public static AiBudgetKind KindOf(ScribeProvider provider) =>
-        provider.local ? AiBudgetKind.Free : ScribeSettings.Current.PriceOf(provider) != null ? AiBudgetKind.Money : AiBudgetKind.Tokens;
+        provider.local ? AiBudgetKind.Free : provider.relay ? AiBudgetKind.Prepaid : ScribeSettings.Current.PriceOf(provider) != null ? AiBudgetKind.Money : AiBudgetKind.Tokens;
 
     // 剩下的额度够不够再问一次(照最多花的算)
     private static bool Affords(ScribeProvider provider, long sent, int limit)
     {
         ScribeSettings settings = ScribeSettings.Current;
         (double sent, double received) price = settings.PriceOf(provider) ?? (0d, 0d);
-        return AiRulerRules.Affords(KindOf(provider), settings.ai_spent, settings.ai_budget, settings.ai_tokens, settings.ai_token_budget,
+        return AiRulerRules.Affords(KindOf(provider), settings.ai_spent, provider.relay ? settings.relay_left : settings.ai_budget, settings.ai_tokens, settings.ai_token_budget,
             AiRulerRules.Cost(sent, limit, price.sent, price.received), sent + limit);
     }
 
@@ -71,6 +73,7 @@ public class AiCall
         catch (Exception exception)
         {
             (Failed, Status) = HistoryScribe.Explain(exception, Status);
+            if (Kind == AiBudgetKind.Prepaid && !Cancelled) Failed = ScribeRelay.Reason(Failed, key, ScribeArchive.Rules.relay);
         }
         finally
         {
@@ -120,6 +123,7 @@ public class AiCall
     // 记账：接口报了用量的照报的记；发出去了没报的(停下、超时、断线)按最多的算；压根没办的(密钥错等)不记
     internal (long tokens, double cost) Charge()
     {
+        if (Kind == AiBudgetKind.Prepaid && Failed == "money") ScribeRelay.Empty();
         bool reported = Sent + Received > 0;
         if (!reported && (!Posted || Failed is "key" or "money" or "model" or "busy" or "server" or "refused")) return (0L, 0d);
         long sent = reported ? Sent : WorstSent, received = reported ? Received : Text.Length > 0 ? AiRulerRules.Tokens(Text) : WorstReceived;
@@ -128,7 +132,14 @@ public class AiCall
         settings.ai_asks++;
         settings.ai_sent += sent;
         settings.ai_received += received;
+        settings.ai_cost += cost;
+        if (ForAudience)
+        {
+            settings.audience_asks++;
+            settings.audience_cost += cost;
+        }
         if (Kind == AiBudgetKind.Money) settings.ai_spent += cost;
+        else if (Kind == AiBudgetKind.Prepaid) ScribeRelay.Spend(cost);
         else if (Kind == AiBudgetKind.Tokens) settings.ai_tokens += sent + received;
         ScribeSettings.Save();
         return (sent + received, cost);

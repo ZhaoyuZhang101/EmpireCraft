@@ -42,7 +42,10 @@ public static class ScribeArchive
             {
                 LogService.LogWarning($"[EmpireCraft][史官] Scribe.json 读取失败：{exception.Message}");
             }
-            return _rules ??= new ScribeRules();
+            _rules ??= new ScribeRules();
+            // 手机上跑不了本机模型，不列
+            if (UnityEngine.Application.isMobilePlatform) _rules.providers.RemoveAll(item => item.local);
+            return _rules;
         }
     }
 

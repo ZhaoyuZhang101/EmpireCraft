@@ -36,6 +36,7 @@ public sealed class AudienceGuest
 // 在问的一次
 public sealed class AudienceAsk : AiCall
 {
+    internal override bool ForAudience => true;
     public AudienceGuest Guest;
     public PersonView Other;
     public string Question = "", Heard = "";

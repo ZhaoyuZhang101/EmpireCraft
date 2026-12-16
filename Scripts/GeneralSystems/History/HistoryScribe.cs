@@ -29,6 +29,8 @@ public sealed class ScribeSettings
     public string provider = "deepseek", style = "classical", length = "middle", language = "auto";
     // 召见问对单独挑的那家；空 = 随上面选中的
     public string audience_provider = "";
+    // 自己配置那一路选的是哪家：从充值换回来时还用它
+    public string own_provider = "";
     public Dictionary<string, ScribeAccount> accounts = new();
     // 用量：修史、立传篇数，发出、写回的字数
     public int annals, lives;
@@ -41,6 +43,13 @@ public sealed class ScribeSettings
     public long ai_token_budget = 1000000, ai_tokens;
     public int ai_asks;
     public long ai_sent, ai_received;
+    // 执政、问对一共花了多少元；其中问对的次数与花费。-1 = 旧设置里没记，从 ai_spent 接着算
+    public double ai_cost = -1d, audience_cost;
+    public int audience_asks;
+    // 充值那一路(见 ScribeRelay)：余额、总额(元)、到期(Unix 秒)、订单尾号。余额 -1 = 没查过
+    public double relay_left = -1d, relay_total;
+    public long relay_until;
+    public string relay_tail = "";
 
     private static ScribeSettings _current;
     private static string FilePath => Path.Combine(ModClass.ModsConfigFolder(), "EmpireCraft.scribe.json");
@@ -61,6 +70,7 @@ public sealed class ScribeSettings
             }
             _current ??= new ScribeSettings();
             _current.accounts ??= new Dictionary<string, ScribeAccount>();
+            if (_current.ai_cost < 0d) _current.ai_cost = _current.ai_spent;
             return _current;
         }
     }
@@ -81,14 +91,28 @@ public sealed class ScribeSettings
         }
     }
 
-    [JsonIgnore] public ScribeProvider Provider => ScribeArchive.Rules.providers.Find(item => item.id == provider) ?? new ScribeProvider { id = "custom" };
+    [JsonIgnore] public ScribeProvider Provider => Listed(provider) ?? Own;
+
+    // 单子上有、开着张的那家
+    // 充值的要开通过才算选上：没开通却记着它的，照旧用自己配置的那家
+    private ScribeProvider Listed(string id) => ScribeArchive.Rules.providers.Find(item => item.id == id &&
+        (!item.relay || ScribeRelay.Open && !string.IsNullOrWhiteSpace(AccountOf(item).key)));
+
+    // 自己配置那一路眼下的一家；那家没了(手机上不列本机的)用头一家
+    [JsonIgnore] public ScribeProvider Own => (Listed(provider) is { relay: false } now ? now : Listed(own_provider)) ??
+                                              ScribeArchive.Rules.providers.Find(item => !item.relay) ?? new ScribeProvider { id = "custom" };
 
     // 眼下选的这家；没改过的用预设
     [JsonIgnore] public ScribeAccount Account => AccountOf(Provider);
 
     public ScribeAccount AccountOf(ScribeProvider preset)
     {
-        if (accounts.TryGetValue(preset.id, out ScribeAccount account) && account != null) return account;
+        if (accounts.TryGetValue(preset.id, out ScribeAccount account) && account != null)
+        {
+            // 充值那一路的地址、模型随模组走，不留旧的
+            if (preset.relay) (account.url, account.model) = (preset.url, preset.model);
+            return account;
+        }
         return accounts[preset.id] = new ScribeAccount { url = preset.url, model = preset.model };
     }
 
@@ -145,6 +169,7 @@ public sealed class ScribeJob
     internal int Status;
     internal long Sent, SentTokens;
     internal (double sent, double received)? Price;
+    internal bool Relay;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
 
     public double Seconds => _watch.Elapsed.TotalSeconds;
@@ -241,6 +266,9 @@ public static class HistoryScribe
         ClearFailure();
     }
 
+    // 别处(充值)变了，叫盯着的界面重画
+    internal static void Touch() => Revision++;
+
     public static void ClearFailure()
     {
         FailedKey = FailedWhy = null;
@@ -256,6 +284,7 @@ public static class HistoryScribe
         job.Sent = system.Length + user.Length;
         job.SentTokens = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
         job.Price = ScribeSettings.Current.PriceOf(ScribeSettings.Current.Provider);
+        job.Relay = ScribeSettings.Current.Provider.relay;
         Job = job;
         Revision++;
         Uri address = ScribeRules.Endpoint(account.url);
@@ -366,6 +395,7 @@ public static class HistoryScribe
         catch (Exception exception)
         {
             (job.Failed, job.Status) = Explain(exception, job.Status);
+            if (job.Relay && !job.Cancelled) job.Failed = ScribeRelay.Reason(job.Failed, key, rules.relay);
         }
         finally
         {
@@ -376,6 +406,7 @@ public static class HistoryScribe
     // ───────── 主线程收稿(见 ModClass.Update) ─────────
     public static void Tick()
     {
+        ScribeRelay.Tick();
         ScribeJob job = Job;
         if (job == null) return;
         if (job.World != ScribeArchive.World)
@@ -396,6 +427,7 @@ public static class HistoryScribe
             FailedKey = job.Source.Key;
             FailedWhy = job.Failed;
             FailedStatus = job.Status;
+            if (job.Relay && job.Failed == "money") ScribeRelay.Empty();
             // 只记缘由与状态码：回话、地址里可能带着密钥
             LogService.LogInfo($"[EmpireCraft][史官] 没写成: {job.Failed} {job.Status}");
             // 只是这一篇不成的，接着写下一篇；密钥、余额、网络之类的，再写也是白费
@@ -415,7 +447,12 @@ public static class HistoryScribe
         else settings.annals++;
         settings.sent += job.Sent;
         settings.received += text.Length;
-        if (job.Price is { } price) settings.scribe_cost += AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
+        if (job.Price is { } price)
+        {
+            double cost = AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
+            settings.scribe_cost += cost;
+            if (job.Relay) ScribeRelay.Spend(cost);
+        }
         ScribeSettings.Save();
         Next();
     }

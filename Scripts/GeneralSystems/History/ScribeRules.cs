@@ -17,8 +17,12 @@ public sealed class ScribeProvider
     public float price_in, price_out;
     // 查余额的地址；没有的不显示
     public string balance = "";
+    // 申请密钥的网页；没有的不显示按钮
+    public string keys = "";
     // 本机跑的：不用密钥
     public bool local;
+    // 充值用的中转(见 ScribeRelay)
+    public bool relay;
 }
 
 // 要写的一篇：写谁、史料有哪些。只有真实记录，不掺推测
@@ -49,6 +53,7 @@ public sealed class ScribeFact
 public sealed class ScribeRules
 {
     public List<ScribeProvider> providers = new();
+    public RelayRules relay = new();
     public int connect_seconds = 60, idle_seconds = 120, max_facts = 140, max_fact_chars = 140, max_reply_chars = 20000;
     public float annals_scale = 1.6f;
     // 帝国至少历这么多年，灭亡时才另报一条请史官论定

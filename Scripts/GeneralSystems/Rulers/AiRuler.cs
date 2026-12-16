@@ -89,9 +89,9 @@ public static class AiRuler
     public static void ResetUsage()
     {
         ScribeSettings settings = ScribeSettings.Current;
-        settings.ai_spent = 0d;
+        settings.ai_spent = settings.ai_cost = settings.audience_cost = 0d;
         settings.ai_tokens = settings.ai_sent = settings.ai_received = 0L;
-        settings.ai_asks = 0;
+        settings.ai_asks = settings.audience_asks = 0;
         ScribeSettings.Save();
         AiRulerBook.Touch();
     }

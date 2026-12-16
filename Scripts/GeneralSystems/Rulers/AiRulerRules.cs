@@ -33,8 +33,8 @@ public sealed class AiRulerReply
     public readonly List<AiRulerOrder> Orders = new();
 }
 
-// 额度怎么算：本机的不花钱；知道单价的按元；不知道单价的按 token
-public enum AiBudgetKind { Free, Money, Tokens }
+// 额度怎么算：本机的不花钱；知道单价的按元；不知道单价的按 token；充值的按余额
+public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 
 // AI 执政的规则(用户 2026-12-16 "可不可以只让他操作指定的国家""为什么不直接限制credit呢")。
 // 数值、嘱咐、可办之事都在根目录 AiRuler.json；这里只管估花费、拼嘱咐、认回话，不碰世界对象，也不联网
@@ -78,6 +78,8 @@ public sealed class AiRulerRules
     {
         AiBudgetKind.Money => spent + worst <= budget + 1e-9,
         AiBudgetKind.Tokens => spentTokens + worstTokens <= tokenBudget,
+        // 余额没查过(负数)的先问着，中转自己会拦
+        AiBudgetKind.Prepaid => budget < 0d || worst <= budget + 1e-9,
         _ => true
     };
 

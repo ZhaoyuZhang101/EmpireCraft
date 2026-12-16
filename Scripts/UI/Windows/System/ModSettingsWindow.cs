@@ -269,6 +269,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
 
     protected override void OnOpen()
     {
+        _relayShown = null;
+        _reorder = false;
         _confirmReset = false;
         _search = "";
         if (!_toScribe) return;

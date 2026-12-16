@@ -288,6 +288,20 @@ public sealed class AiRulerPage
             terms.interval > 1 ? () => Do(() => terms.interval--) : null, terms.interval < Rules.interval_most ? () => Do(() => terms.interval++) : null);
         float y = 40f;
         if (kind == AiBudgetKind.Free) card.Empty("cash_coins", LM.Get("ai_ruler_free"));
+        else if (kind == AiBudgetKind.Prepaid)
+        {
+            // 充值的没有另设的额度，余额就是
+            double rest = Math.Max(0d, settings.relay_left);
+            const int radius = 31;
+            const float side = (2 * radius + 6) * 2f;
+            float share = settings.relay_total > 0d ? Mathf.Clamp01((float)(rest / settings.relay_total)) : 0f, left = (card.W - side) / 2f;
+            card.Text(LM.Get("relay_left"), 0f, y, card.W, 26f);
+            y += 38f;
+            card.Pie(new (float, Color32, Sprite)[] { (share, share < 0.2f ? ShellColors.Red : ShellColors.Gold, null), (1f - share, ShellColors.Trough, null) }, left, y + 4f, radius, 23);
+            card.Text(settings.relay_left < 0d ? "…" : Yuan(rest), left, y + 46f, side, 28f, ShellColors.Gold, 20f, TextAnchor.MiddleCenter);
+            card.Text("/ " + string.Format(LM.Get("ai_ruler_yuan"), Yuan(settings.relay_total)), left, y + 73f, side, 20f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
+            card.Text(LM.Get("ai_ruler_budget_end"), 0f, y + side + 10f, card.W, 22f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
+        }
         else
         {
             bool money = kind == AiBudgetKind.Money;
@@ -320,7 +334,7 @@ public sealed class AiRulerPage
         card.Line(0f, y, card.W, "edict", LM.Get("ai_ruler_asks_all"), string.Format(LM.Get("ai_ruler_times"), settings.ai_asks), ShellColors.Text);
         card.Line(0f, y + 32f, card.W, "envoy", LM.Get("ai_ruler_sent"), ScribeRules.Count(settings.ai_sent, wan), ShellColors.Text);
         card.Line(0f, y + 64f, card.W, "brush", LM.Get("ai_ruler_received"), ScribeRules.Count(settings.ai_received, wan), ShellColors.Text);
-        if (seat != null && kind == AiBudgetKind.Money)
+        if (seat != null && kind is (AiBudgetKind.Money or AiBudgetKind.Prepaid))
             card.Line(0f, y + 96f, card.W, "cash_coins", LM.Get("ai_ruler_cost_here"), string.Format(LM.Get("ai_ruler_yuan"), Yuan(seat.cost)), ShellColors.Text);
         card.Button(LM.Get("ai_ruler_reset"), 0f, card.H - 100f, card.W, 34f, AiRuler.ResetUsage, true, settings.ai_asks > 0, LM.Get("ai_ruler_reset"), LM.Get("ai_ruler_reset_tip"));
         card.Button(LM.Get("ai_ruler_go_set"), 0f, card.H - 60f, card.W, 34f, ModSettingsWindow.OpenScribe, true);
@@ -340,6 +354,7 @@ public sealed class AiRulerPage
         string cost = AiRuler.KindOf(provider) switch
         {
             AiBudgetKind.Free => LM.Get("ai_ruler_free"),
+            AiBudgetKind.Prepaid => string.Format(LM.Get("relay_confirm"), settings.relay_left < 0d ? "…" : Yuan(settings.relay_left)),
             AiBudgetKind.Money => string.Format(LM.Get("ai_ruler_confirm_money"), settings.ai_budget.ToString("0.#"), Yuan(settings.ai_spent)),
             _ => string.Format(LM.Get("ai_ruler_confirm_tokens"), ScribeRules.Count(settings.ai_token_budget, LM.Get("scribe_wan")))
         };

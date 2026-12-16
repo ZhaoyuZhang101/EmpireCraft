@@ -11,7 +11,7 @@ S = N * K
 C = S / 2
 RINGS = {'on': (79, 176, 164), 'think': (222, 168, 66), 'off': (116, 120, 108)}
 FACE = {'deepseek': (240, 243, 255), 'qwen': (244, 240, 255), 'kimi': (18, 20, 26), 'openai': (246, 246, 244), 'gemini': (248, 249, 255),
-        'ollama': (246, 246, 244), 'custom': (27, 38, 36)}
+        'ollama': (246, 246, 244), 'custom': (27, 38, 36), 'relay': (92, 30, 22)}
 
 
 def polar(r, a):
@@ -172,7 +172,19 @@ def custom(d, im):
     d.rectangle([*at(-2.4, -2.4), *at(2.4, 2.4)], fill=ink)
 
 
-DRAW = {'deepseek': deepseek, 'qwen': qwen, 'kimi': kimi, 'openai': openai, 'gemini': gemini, 'ollama': ollama, 'custom': custom}
+def relay(d, im):
+    # 充值：一枚方孔铜钱
+    rim, body, dark = (244, 208, 112), (206, 158, 66), (112, 74, 26)
+    d.ellipse([*at(-9.8, -9.8), *at(9.8, 9.8)], fill=dark)
+    d.ellipse([*at(-9.2, -9.2), *at(9.2, 9.2)], fill=rim)
+    d.ellipse([*at(-7.2, -7.2), *at(7.2, 7.2)], fill=body)
+    d.rectangle([*at(-3.6, -3.6), *at(3.6, 3.6)], fill=rim)
+    d.rectangle([*at(-2.2, -2.2), *at(2.2, 2.2)], fill=FACE['relay'])
+    for x, y in ((0, -5.4), (0, 5.4), (-5.4, 0), (5.4, 0)):
+        d.rectangle([*at(x - .8, y - .8), *at(x + .8, y + .8)], fill=dark)
+
+
+DRAW = {'deepseek': deepseek, 'qwen': qwen, 'kimi': kimi, 'openai': openai, 'gemini': gemini, 'ollama': ollama, 'custom': custom, 'relay': relay}
 
 
 def badge(kind, state):
