@@ -87,7 +87,8 @@ public static partial class NomadRaidSystem
     private static readonly HashSet<Kingdom> YearAssigned = new();
     private static int _yearStage, _yearCursor;
     private static double _yearNow;
-    private const int AssessPerStep = 8;
+    // 一段几国：一段做到底才看预算，批大了收不住(8 国一段时单次十几毫秒)
+    private const int AssessPerStep = 2;
 
     private static void ClearYear()
     {
@@ -115,7 +116,7 @@ public static partial class NomadRaidSystem
                     if (!IsRaider(kingdom)) continue;
                     try
                     {
-                        Assess(kingdom, _yearNow);
+                        using (FrameProfiler.Measure("游牧劫掠·草原压力")) Assess(kingdom, _yearNow);
                         YearRaiders.Add(kingdom);
                     }
                     catch (Exception exception)
@@ -127,14 +128,18 @@ public static partial class NomadRaidSystem
                 YearCandidates.Clear();
                 // 前几帧里亡了的不再往下算
                 YearRaiders.RemoveAll(kingdom => !Alive(kingdom));
+                // 各国并成一行写(以前一国一行，一帧连写二三十行)
+                var report = new global::System.Text.StringBuilder();
                 foreach (Kingdom kingdom in YearRaiders)
                 {
                     if (!IsRealm(kingdom)) continue;
                     SteppeState state = State(kingdom);
-                    LogService.LogInfo($"{LogTag} {kingdom.GetKingdomName()} 草原压力{state.pressure:0}(纪元{state.era:0} 牲畜{state.herd:0} " +
-                                       $"国库{state.treasury:0} 互市{state.market:0}){(IsNomad(kingdom) ? "" : "[非游牧]")}" +
-                                       (state.prestige > 0 ? $" 盟主威望{state.prestige}" : ""));
+                    report.Append(report.Length > 0 ? "；" : "")
+                        .Append($"{kingdom.GetKingdomName()} {state.pressure:0}(纪元{state.era:0} 牲畜{state.herd:0} " +
+                                $"国库{state.treasury:0} 互市{state.market:0}){(IsNomad(kingdom) ? "" : "[非游牧]")}" +
+                                (state.prestige > 0 ? $" 盟主威望{state.prestige}" : ""));
                 }
+                if (report.Length > 0) LogService.LogInfo($"{LogTag} 草原压力：{report}");
                 _yearStage = 1;
                 return true;
             }
@@ -166,7 +171,7 @@ public static partial class NomadRaidSystem
                 {
                     try
                     {
-                        Muster(leader, YearAssigned);
+                        using (FrameProfiler.Measure("游牧劫掠·召集")) Muster(leader, YearAssigned);
                     }
                     catch (Exception exception)
                     {

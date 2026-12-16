@@ -198,8 +198,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·野生清理", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Low,
             EmpireCraft.Scripts.GamePatches.NoCommonersPatch.CullExcessWild);
         if (EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Rebuilding)
-            EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·法理交界", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.Low,
-                EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Tick);
+            // 自带每帧 1 毫秒的切片，不进低档队列：打仗时低档几秒才轮到一回，几十片要拖上一两分钟，一直照旧表答
+            using (FrameProfiler.Measure("后台·法理交界")) EmpireCraft.Scripts.GeneralSystems.TitleAffinitySystem.Tick();
         // 人口这一帧没轮上：月结照走(时间片在 TickFolds 里；以前战略调度一次就用光慢帧预算，人口五帧才轮一次，全图月结一遍要十三四年)
         if (!populationRan)
             using (FrameProfiler.Measure("后台·人口")) EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.TickFoldsOnly();
