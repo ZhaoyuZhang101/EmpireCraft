@@ -140,8 +140,18 @@ public sealed class InstitutionAbsorptionRuleConfig
     public int max_tier_gap = 0;
     // 每年每条接触渠道累计的接触度（会乘上该渠道的权重）
     public float exposure_per_year = 10f;
-    public float minimum_exposure = 30f;
-    public int minimum_contact_years = 3;
+    public float minimum_exposure = 50f;
+    public int minimum_contact_years = 8;
+    // 接触够了只是学得到，采纳要当成一次变法来推(见 InstitutionSystem.Adoption)：
+    // 各国自己议时对方制度总分至少高出几分、同文化两次采纳至少隔几年、本线还有可推的时议外来制度的机会、议而不成搁置几年
+    public int adopt_lead = 3;
+    public int adopt_interval_years = 12;
+    public float adopt_chance = 0.3f;
+    public int shelve_years = 25;
+    // 异制的抵触：推外来制度时加在反对上的分
+    public float foreign_opposition = 8f;
+    // 学来的制度再传给别的文化
+    public bool spread_absorbed = false;
     // 四种接触渠道的权重
     public float same_empire_weight = 1.0f;            //同属一个帝国
     public float land_border_weight = 0.5f;            //陆地边境相邻
@@ -349,6 +359,10 @@ public static class InstitutionConfigNormalizer
         config.absorption.minimum_exposure = global::System.Math.Max(0f, config.absorption.minimum_exposure);
         config.absorption.minimum_contact_years =
             global::System.Math.Max(0, config.absorption.minimum_contact_years);
+        config.absorption.adopt_interval_years = global::System.Math.Max(0, config.absorption.adopt_interval_years);
+        config.absorption.adopt_chance = global::System.Math.Max(0f, global::System.Math.Min(1f, config.absorption.adopt_chance));
+        config.absorption.shelve_years = global::System.Math.Max(0, config.absorption.shelve_years);
+        config.absorption.foreign_opposition = global::System.Math.Max(0f, config.absorption.foreign_opposition);
         config.social_unrest.opposition_target_multiplier =
             global::System.Math.Max(0f, config.social_unrest.opposition_target_multiplier);
         config.social_unrest.support_relief_multiplier =

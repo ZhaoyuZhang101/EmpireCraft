@@ -355,12 +355,14 @@ public static partial class TerminalHost
         void Add(string text, bool ok, string right, string open = null) => checks.Add(new JObject { ["t"] = text, ["ok"] = ok, ["v"] = right, ["open"] = open });
         string Name(string id) => InstitutionSystem.GetNodeName(InstitutionDefinitionRegistry.Get(id), culture);
         string Held(bool held) => LM.Get(held ? "tref_held" : "tref_unheld");
-        foreach (string id in node.requires.Where(id => InstitutionDefinitionRegistry.Get(id) != null))
+        // 外来制度的前置在别的线上，不看；看的是往来够不够
+        bool foreign = InstitutionSystem.IsForeignNode(culture, node);
+        foreach (string id in node.requires.Where(id => !foreign && InstitutionDefinitionRegistry.Get(id) != null))
         {
             bool held = InstitutionSystem.IsPrerequisiteHeld(culture, id);
             Add(Name(id), held, Held(held), "node:" + id);
         }
-        List<string> any = node.requires_any.Where(id => InstitutionDefinitionRegistry.Get(id) != null).ToList();
+        List<string> any = node.requires_any.Where(id => !foreign && InstitutionDefinitionRegistry.Get(id) != null).ToList();
         if (any.Count > 0)
         {
             string got = any.FirstOrDefault(id => InstitutionSystem.IsPrerequisiteHeld(culture, id));
@@ -639,7 +641,7 @@ public static partial class TerminalHost
             case "soothe":
                 Soothe(seat, realm, target, choice);
                 break;
-            case "invite" or "observe" or "shun" or "open":
+            case "adopt" or "invite" or "observe" or "shun" or "open":
                 AlienAct(seat, realm, what, target);
                 break;
         }

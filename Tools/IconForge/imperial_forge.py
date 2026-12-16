@@ -496,6 +496,8 @@ PLOTS = {
     "emperor_extend_posthumous": (obj_tablet, "plus"),
     "emperor_simplify_posthumous": (obj_tablet, "minus"),
     "emperor_revise_posthumous": (obj_tablet, "swap"),
+    "seize_throne": (lambda i: (obj_swords(i), obj_crown(i)), "war"),
+    "name_heir": (obj_crown, "star"),
     "king_acquire_title": (lambda i: (obj_title(i), obj_swords(i)), None),
     "kingdom_destroy_title": (obj_title, "cross"),
     "kingdom_get_title": (obj_title, "plus"),

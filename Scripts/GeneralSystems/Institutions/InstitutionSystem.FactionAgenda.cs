@@ -112,7 +112,7 @@ public static partial class InstitutionSystem
 
     #region 回退
 
-    // 只退末端：别的已施行制度以它为前置的不退(要退得先退后面的)；定政体的、理念车道的、外线吸收来的不走这条路
+    // 只退末端：别的已施行制度以它为前置的不退(要退得先退后面的)；定政体的、理念车道的不走这条路；学来的外来制度也能退(用户 2026-12-17)，退了搁置多年
     public static bool IsRevertable(string culture, InstitutionNodeConfig node, out string reason)
     {
         reason = "";
@@ -122,17 +122,13 @@ public static partial class InstitutionSystem
             reason = "institution_revert_not_enacted";
             return false;
         }
-        if (!IsSameLine(node.line, GetCultureLine(culture)))
-        {
-            reason = "institution_revert_foreign";
-            return false;
-        }
         if (IdeologyInstitutionPaths.TryGetIdeology(node.branch, out _))
         {
             reason = "institution_revert_ideology";
             return false;
         }
-        if (InstitutionDefinitionRegistry.TryGetNodeRegime(node, out _))
+        // 外来的不定本国政体，照退
+        if (!IsForeignNode(culture, node) && InstitutionDefinitionRegistry.TryGetNodeRegime(node, out _))
         {
             reason = "institution_revert_regime";
             return false;
@@ -236,7 +232,8 @@ public static partial class InstitutionSystem
             stage = InstitutionReformStage.Debate,
             started_timestamp = World.world.getCurWorldTime(),
             forced = force,
-            revert = true
+            revert = true,
+            foreign = IsForeignNode(realm.Culture, node)
         };
         string content = string.Format(LM.Get("institution_revert_started_history"), realm.Name, GetNodeName(node, realm.Culture),
             sponsor?.Name ?? LM.Get("institution_reform_origin_ruler"));
@@ -299,6 +296,7 @@ public static partial class InstitutionSystem
         string culture = realm.Culture;
         state.active_reform = null;
         ForceRevokeNodes(culture, new[] { node.id }, false);
+        Shelve(culture, node);
         state.last_reform_completed_timestamp = World.world.getCurWorldTime();
         if (realm.IsEmpire)
         {

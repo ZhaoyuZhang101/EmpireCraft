@@ -36,14 +36,7 @@ public static class HeirNamingSystem
             List<PersonView> pool = EmpireCraftKingdomBehCheckHeir.DesignationPool(core).Where(person => person.Age >= rules.heir_youngest).ToList();
             PersonView pick = children ? Choose(core, emperor, pool, rules) : pool.FirstOrDefault();
             if (!pick.Alive) return;
-            core.DesignateHeir(pick);
-            core.SetHeir(pick);
-            string text = string.Format(LM.Get(children ? "emperor_names_heir_history" : "emperor_names_kinsman_history"), emperor.Name, pick.Name);
-            empire.RecordHistory(directContent: text, actorId: emperor.Id, kingdomId: core.id);
-            TranslateHelper.LogEventMessage(text, core);
-            if (pick.Identity != null)
-                pick.Note(string.Format(LM.Get("bio_named_heir"), emperor.Name), relatedActorId: emperor.Body?.id ?? -1L,
-                    relatedIdentityId: emperor.Identity?.id ?? -1L, major: true);
+            Name(core, emperor, pick);
         }
         catch (Exception exception)
         {
@@ -51,12 +44,41 @@ public static class HeirNamingSystem
         }
     }
 
-    private static bool Applies(Empire empire, Kingdom core)
+    // 册立(皇帝每年自己立的、谋划「立储」立的，见 PrinceStruggleSystem.Plots)：原先另有钦定的储君在世，算废储改立
+    public static void Name(Kingdom core, PersonView ruler, PersonView pick)
+    {
+        PersonView before = core.HasDesignatedHeir() ? core.DesignatedHeirPerson() : default;
+        bool deposes = before.Alive && before.Id != pick.Id;
+        string key = deposes ? "prince_deposed_history" : EmpireCraftKingdomBehCheckHeir.HeirCandidateCount(core) > 0 ? "emperor_names_heir_history" : "emperor_names_kinsman_history";
+        core.DesignateHeir(pick);
+        core.SetHeir(pick);
+        string text = deposes ? string.Format(LM.Get(key), ruler.Name, before.Name, pick.Name) : string.Format(LM.Get(key), ruler.Name, pick.Name);
+        Empire empire = core.GetEmpire();
+        if (empire?.CoreKingdom == core)
+        {
+            empire.RecordHistory(directContent: text, actorId: ruler.Id, kingdomId: core.id);
+            TranslateHelper.LogEventMessage(text, core);
+        }
+        else EventRecorder.Record(core, text, ruler);
+        void Note(PersonView who, string line)
+        {
+            if (who.Identity != null) who.Note(line, relatedActorId: ruler.Body?.id ?? -1L, relatedIdentityId: ruler.Identity?.id ?? -1L, major: true);
+        }
+        if (deposes) Note(before, string.Format(LM.Get("bio_heir_deposed"), ruler.Name, pick.Name));
+        Note(pick, string.Format(LM.Get("bio_named_heir"), ruler.Name));
+    }
+
+    private static bool Applies(Empire empire, Kingdom core) =>
+        MayName(core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Reserves(core, "heir");
+
+    // 这一国的储君能不能由国君册立：世袭的；秘密立储、选帝、强者继承的不行
+    public static bool MayName(Kingdom core)
     {
         Regime regime = core.GetRegime();
+        Empire empire = core.GetEmpire();
         return regime != null && regime.GetLeaderSelectMethod() == LeaderSelectMethod.Succession && core.GetSuccessionLaw() != SuccessionLawType.强者继承法 &&
-               !LateImperialSystem.SecretSuccession(core) && !HolyRomanSystem.HasDiet(empire) && !PapacySystem.ElectsRuler(core) &&
-               !TransmigrantSystem.IsTransmigrant(core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Reserves(core, "heir");
+               !LateImperialSystem.SecretSuccession(core) && !(empire?.CoreKingdom == core && HolyRomanSystem.HasDiet(empire)) && !PapacySystem.ElectsRuler(core) &&
+               !TransmigrantSystem.IsTransmigrant(core);
     }
 
     // 按继承法该立的那位；立贤的机会掷中时，成年皇子里才具最高的

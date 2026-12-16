@@ -112,7 +112,8 @@ public static class DiplomacyActions
                 Make("diplomacy_act_marry", (a, b) =>
                 {
                     if (RoyalMarriageSystem.Allied(a, b)) return "diplomacy_reason_already";
-                    return a.isInWarWith(b) ? "diplomacy_reason_at_war" : null;
+                    if (a.isInWarWith(b)) return "diplomacy_reason_at_war";
+                    return RoyalMarriageSystem.Nearby(a, b) ? null : "diplomacy_reason_unreachable";
                 }, (a, b, _) => RoyalMarriageSystem.ArrangeHeqin(a, b).Exists ? null : "diplomacy_reason_no_match"),
                 Make("diplomacy_act_pact", (a, b) =>
                 {

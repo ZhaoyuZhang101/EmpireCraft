@@ -74,6 +74,8 @@
     "circle_max_cost": 10.0, "resettle_max_cost": 40.0,
     "settle_budget": 16.0, "settle_min_cost": 5.0, "settle_min_cost_spontaneous": 2.0, "colony_min_cost": 20.0,
     "diplomacy_min_strength": 0.25, "marriage_bonus": 1.5,
+    "marriage_steps": 2, "marriage_steps_great": 3, "marriage_great_cities": 12,
+    "marriage_land_tiles": 90.0, "marriage_land_tiles_great": 160.0, "marriage_sea_tiles": 50.0, "marriage_sea_tiles_great": 80.0,
     "rivalry_far_isolation": 0.8, "rivalry_mid_isolation": 0.5, "rivalry_far": -5, "rivalry_mid": -20, "rivalry_near": -50,
     "pact_min_opinion": 25, "pact_min_opinion_common_enemy": 0,
     "pact_chance": 0.03, "pact_chance_per_opinion": 0.004, "pact_chance_common_enemy": 0.2, "pact_chance_max": 0.5,

@@ -207,7 +207,7 @@ public sealed partial class SchemePage
         card.Text(LM.Get("decision_scale_push"), side + 10f, 106f, 70f, 22f, ShellColors.Green, 13f);
         card.Text(LM.Get("decision_scale_pull"), card.W - 70f, 106f, 70f, 22f, ShellColors.Red, 13f, TextAnchor.MiddleRight);
 
-        // 要点一座城的大政：左右翻着挑
+        // 要点一座城、一个人的：左右翻着挑
         List<DecisionSystem.Advice> cities = same.Where(advice => advice.targetName != null).ToList();
         float at = side + 6f, until = card.H - 42f;
         if (cities.Count > 0)
@@ -220,7 +220,7 @@ public sealed partial class SchemePage
                 _redraw();
             }
             until -= 36f;
-            card.Icon("city", 0f, until + 2f);
+            card.Icon(matter.person ? "people" : "city", 0f, until + 2f);
             card.Stepper(34f, until + 3f, card.W - 34f, cities[index].targetName, () => Turn(-1), () => Turn(1), LM.Get("scheme_aim") + $" {index + 1} / {cities.Count}");
         }
         else if (home) _aim = -1L;

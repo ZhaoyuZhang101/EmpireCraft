@@ -54,8 +54,9 @@ public enum InstitutionNodeStatus
     Absorbed,           //本文化已掌握（从别的线吸收而来）
     ForeignLocked,      //外来节点，等级不够、还吸收不了
     ForeignContacting,  //外来节点，正在接触积累中
-    ForeignReady,       //外来节点，接触度已达标，下一次年度结算就会被吸收
-    Superseded          //本线节点，已被更新的制度取代(如两税法取代均田租庸)，不能再推行
+    ForeignReady,       //外来节点，接触度已达标，可以当成变法来推(见 InstitutionSystem.Adoption)
+    Superseded,         //本线节点，已被更新的制度取代(如两税法取代均田租庸)，不能再推行
+    ForeignShunned      //外来节点，拒了学，不再接触
 }
 
 public sealed class InstitutionNodeView
@@ -386,6 +387,10 @@ public static partial class InstitutionSystem
     {
         if (node == null || IsSameLine(node.line, targetLine) || node.absorb?.enabled != true ||
             IdeologyInstitutionPaths.TryGetIdeology(node.branch, out _)) return false;
+        // 别的线定政体的制度(幕府、哈里发国……)不学：只有本线的才改政体，学来也不起作用
+        if (InstitutionDefinitionRegistry.TryGetNodeRegime(node, out _)) return false;
+        // 称帝的尊号各有各的(见 EmpireFormationService.ImperialNode；本线没有这一项的不用它也能称帝)，不学别家的
+        if (node.features.ContainsKey(EmpireFormationService.ImperialFeature)) return false;
         if (target?.shunned_node_ids?.Contains(node.id) == true) return false;
         if (!InstitutionDefinitionRegistry.FitsCulture(node, targetCulture)) return false;
         if (TechnologySystem.ModernInstitutionBlocked(node) || OutdatedTier(node) <= TechnologySystem.GetEraTier(targetCulture)) return false;
@@ -769,7 +774,7 @@ public static partial class InstitutionSystem
         string line = GetCultureLine(culture);
         InstitutionEmpireState state = empire.data.institution_state;
         if (state?.active_reform != null && InstitutionDefinitionRegistry.Get(state.active_reform.node_id) is InstitutionNodeConfig node &&
-            InstitutionDefinitionRegistry.HasLine(line) && !IsSameLine(node.line, line))
+            InstitutionDefinitionRegistry.HasLine(line) && !ReformStillFits(culture, node, state.active_reform))
             state.active_reform = null;
         // 不属于本文化制度线的政体一律改回本线的(以前只管游牧、阿拉伯、律令、周制四种)；原始、共和、现代各有专管
         if (RegimeManager.IsPrimitive(regime.type) || regime.type is RegimeType.Modern or RegimeType.Republic) return;
@@ -789,9 +794,9 @@ public static partial class InstitutionSystem
     {
         InstitutionEmpireState state = empire?.data?.institution_state;
         if (state?.active_reform == null) return;
-        string line = GetCultureLine(GetPrimaryCulture(empire));
+        string culture = GetPrimaryCulture(empire);
         if (InstitutionDefinitionRegistry.Get(state.active_reform.node_id) is InstitutionNodeConfig node &&
-            InstitutionDefinitionRegistry.HasLine(line) && !IsSameLine(node.line, line))
+            InstitutionDefinitionRegistry.HasLine(GetCultureLine(culture)) && !ReformStillFits(culture, node, state.active_reform))
             state.active_reform = null;
     }
 
@@ -940,12 +945,9 @@ public static partial class InstitutionSystem
             reason = "institution_reform_invalid";
             return false;
         }
-        // 只能研究本文化所属线上的节点；别的线的制度只能靠接触吸收
-        if (!IsSameLine(node.line, GetCultureLine(culture)))
-        {
-            reason = "institution_reform_wrong_line";
-            return false;
-        }
+        // 别的线的制度要先往来够了才学得到(见 InstitutionSystem.Adoption)
+        bool foreign = IsForeignNode(culture, node);
+        if (foreign && !cultureState.enacted_node_ids.Contains(node.id) && !CanLearn(culture, cultureState, node, out reason)) return false;
         // 同线里只给部分文化的制度(见 InstitutionNodeConfig.cultures)
         if (!InstitutionDefinitionRegistry.FitsCulture(node, culture))
         {
@@ -989,7 +991,8 @@ public static partial class InstitutionSystem
             reason = "institution_reform_outdated";
             return false;
         }
-        if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(cultureState, id) || IsOutdated(culture, id)))
+        // 外来制度的前置在别的线上，本线永远长不到：不看
+        if (!foreign && !InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(cultureState, id) || IsOutdated(culture, id)))
         {
             reason = "institution_reform_missing_requirement";
             return false;
@@ -1075,12 +1078,15 @@ public static partial class InstitutionSystem
             radicalism = InstitutionRules.Clamp100(radicalism),
             stage = InstitutionReformStage.Debate,
             started_timestamp = World.world.getCurWorldTime(),
-            forced = force
+            forced = force,
+            foreign = IsForeignNode(culture, node)
         };
+        if (IsForeignNode(culture, node)) GetOrCreateCultureState(culture).last_adoption_timestamp = World.world.getCurWorldTime();
         ApplyOppositionFactionGrowth(realm, node);
         ApplyEffects(realm, node, node.effects_on_start, false);
-        string content = string.Format(LM.Get("institution_reform_started_history"), realm.Name,
-            GetNodeName(node, culture));
+        string content = IsForeignNode(culture, node)
+            ? string.Format(LM.Get("institution_adopt_started_history"), realm.Name, GetNodeName(node, culture), LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(node.line)))
+            : string.Format(LM.Get("institution_reform_started_history"), realm.Name, GetNodeName(node, culture));
         realm.Record(content, actorId: realm.RulerPerson.Id, kingdomId: realm.Core?.id ?? -1L);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, realm.Core);
         return true;
@@ -1114,7 +1120,7 @@ public static partial class InstitutionSystem
         }
         InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(reform.node_id);
         string culture = realm.Culture;
-        if (node == null || !IsSameLine(node.line, GetCultureLine(culture)) || IsSuperseded(culture, node.id))
+        if (node == null || !ReformStillFits(culture, node, reform) || IsSuperseded(culture, node.id))
         {
             // 节点被配置删掉了，或者这个政权的主文化在改革期间变了（征服/同化导致），
             // 或者同文化已经施行了取代它的新制度 → 本次改革作废
@@ -1329,6 +1335,7 @@ public static partial class InstitutionSystem
             cultureState.absorbed_node_ids.Remove(replaced);
         }
         if (!cultureState.enacted_node_ids.Contains(node.id)) cultureState.enacted_node_ids.Add(node.id);
+        if (IsForeignNode(culture, node)) NoteAdopted(cultureState, node);
         cultureState.enacted_timestamps ??= new Dictionary<string, double>();
         cultureState.enacted_timestamps[node.id] = World.world.getCurWorldTime();
         if (realm.IsEmpire) ApplyReformCompletionShock(empire, node);
@@ -1544,6 +1551,7 @@ public static partial class InstitutionSystem
         {
             InstitutionNodeConfig node = state?.active_reform == null ? null : InstitutionDefinitionRegistry.Get(state.active_reform.node_id);
             return node != null && (!TechnologySystem.AreInstitutionTechsMet(culture, node, out _) ||
+                                    !IsForeignNode(culture, node) &&
                                     !InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(cultureState, id)));
         }
         int dropped = 0;
@@ -1873,6 +1881,12 @@ public static partial class InstitutionSystem
         }
         // 派系倾向优先：占比大的派系先走本派倾向的节点，或回退本派反对的制度(用户 2026-11-11 "派系可以有自己倾向的文化制度节点""或者回退，但是回退阻力应当巨大"，见 InstitutionSystem.FactionAgenda)
         if (TryStartFactionPreference(realm, candidates, shares))
+        {
+            NoteAiStart(primaryCulture);
+            return;
+        }
+        // 本线推不动、或偶尔看上了强邻的制度
+        if (TryStartAdoption(realm, shares, takenElsewhere, candidates.Count > 0))
         {
             NoteAiStart(primaryCulture);
             return;
@@ -2442,6 +2456,8 @@ public static partial class InstitutionSystem
         (float gentrySupport, float gentryOpposition) = GentrySystem.ReformLean(realm, node);
         result.Support += gentrySupport;
         result.Opposition += gentryOpposition;
+        // 外来制度另有一份抵触
+        if (IsForeignNode(culture, node)) result.Opposition += Absorption?.foreign_opposition ?? 0f;
         // 正在推的这一项：对反对者许下的让步(见 TerminalHost.Reform)
         if (realm.State?.active_reform is { } active && active.node_id == node.id && World.world != null)
             result.Opposition -= active.ConcededAt(World.world.getCurWorldTime());
@@ -2647,7 +2663,11 @@ public static partial class InstitutionSystem
 
         if (rebelsWon)
         {
-            if (sameReform) empire.data.institution_state.active_reform = null;
+            if (sameReform)
+            {
+                Shelve(GetPrimaryCulture(empire), node);
+                empire.data.institution_state.active_reform = null;
+            }
             if (opposition != null) empire.CoreKingdom.TryIncreaseFactionRatio(opposition, 6);
             empire.AddMandate(-10);
         }
@@ -2687,7 +2707,7 @@ public static partial class InstitutionSystem
 
     #region 跨文化接触与吸收
 
-    // 一年一次的世界级结算：先统计文化之间的接触强度，再判定谁能吸收谁的制度。
+    // 一年一次的世界级结算：统计文化之间的接触强度，积累各外来制度的接触度；够了也只是学得到，采纳见 InstitutionSystem.Adoption。
     private static void ProcessWorldContactsAndAbsorption()
     {
         InstitutionAbsorptionRuleConfig rule = InstitutionDefinitionRegistry.Global.absorption;
@@ -2707,10 +2727,15 @@ public static partial class InstitutionSystem
             pair.Value.exposure.Clear();
             pair.Value.contact_years.Clear();
             pair.Value.last_exposure_timestamp.Clear();
+            pair.Value.exposure_sources.Clear();
         }
         Dictionary<string, Dictionary<string, float>> contacts;
         using (FrameProfiler.Measure("年度扫描·制度接触·接触表")) contacts = BuildCultureContacts(rule, presentCultures);
         double now = World.world.getCurWorldTime();
+        // 各文化的制度总分，这一轮里只算一次
+        var advancements = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Advancement(string culture) => culture == null ? -1
+            : advancements.TryGetValue(culture, out int known) ? known : advancements[culture] = GetCultureAdvancement(culture);
 
         using var settle = FrameProfiler.Measure("年度扫描·制度接触·积累吸收");
         foreach (KeyValuePair<string, Dictionary<string, float>> targetPair in contacts)
@@ -2733,8 +2758,16 @@ public static partial class InstitutionSystem
                 if (source == null || IsSameLine(GetCultureLine(sourcePair.Key), targetLine)) continue;
                 foreach (string nodeId in source.enacted_node_ids)
                 {
-                    // 今年已记过的节点必然够格(下面 Add 会直接跳过)，不必再判
-                    if (nodeId != null && touchedThisYear.Contains(nodeId)) continue;
+                    // 今年已记过的节点必然够格(下面 Add 会直接跳过)，不必再判；来路记最强的那一家
+                    if (nodeId != null && touchedThisYear.Contains(nodeId))
+                    {
+                        if (Advancement(target.exposure_sources.TryGetValue(nodeId, out string known) ? known : null) >= Advancement(sourcePair.Key) ||
+                            !rule.spread_absorbed && source.absorbed_node_ids.Contains(nodeId)) continue;
+                        target.exposure_sources[nodeId] = sourcePair.Key;
+                        continue;
+                    }
+                    // 学来的不转手教人
+                    if (!rule.spread_absorbed && source.absorbed_node_ids.Contains(nodeId)) continue;
                     InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(nodeId);
                     if (node == null) continue;
                     if (!eligible.TryGetValue(nodeId, out bool ok))
@@ -2753,10 +2786,11 @@ public static partial class InstitutionSystem
                     target.contact_years[nodeId] =
                         (target.contact_years.TryGetValue(nodeId, out int years) ? years : 0) + 1;
                     target.last_exposure_timestamp[nodeId] = now;
+                    target.exposure_sources[nodeId] = sourcePair.Key;
                 }
             }
 
-            TryAbsorb(targetCulture, target, targetLevel, rule);
+            PruneContacts(targetCulture, target);
         }
     }
 
@@ -2912,67 +2946,15 @@ public static partial class InstitutionSystem
     }
 
     // 严守祖制：这一项不再接触(已有的接触度作废)；open 为真是重新开门
-    public static void Shun(string culture, string nodeId, bool open)
+    public static bool Shun(string culture, string nodeId, bool open)
     {
         CultureInstitutionState state = GetOrCreateCultureState(culture);
-        if (state == null || InstitutionDefinitionRegistry.Get(nodeId) == null) return;
+        if (state == null || InstitutionDefinitionRegistry.Get(nodeId) == null) return false;
         state.shunned_node_ids.Remove(nodeId);
-        if (open) return;
+        if (open) return true;
         state.shunned_node_ids.Add(nodeId);
-        state.exposure.Remove(nodeId);
-        state.contact_years.Remove(nodeId);
-        state.last_exposure_timestamp.Remove(nodeId);
-    }
-
-    private static void TryAbsorb(string culture, CultureInstitutionState state, int level,
-        InstitutionAbsorptionRuleConfig rule)
-    {
-        string line = GetCultureLine(culture);
-        foreach (string nodeId in state.exposure.Keys.ToList())
-        {
-            InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(nodeId);
-            if (!IsForeignCandidate(node, line, state, culture))
-            {
-                state.exposure.Remove(nodeId);
-                state.contact_years.Remove(nodeId);
-                state.last_exposure_timestamp.Remove(nodeId);
-                continue;
-            }
-            // 外来制度也要本文化先研究出它要求的科技，否则接触度留着、暂不吸收
-            if (!TechnologySystem.AreInstitutionTechsMet(culture, node, out _)) continue;
-            if (!InstitutionRules.IsTierAbsorbable(node.advancement, level, rule.max_tier_gap)) continue;
-            float requiredExposure = node.absorb.minimum_exposure >= 0f
-                ? node.absorb.minimum_exposure
-                : rule.minimum_exposure;
-            int requiredYears = node.absorb.minimum_contact_years >= 0
-                ? node.absorb.minimum_contact_years
-                : rule.minimum_contact_years;
-            float exposure = state.exposure.TryGetValue(nodeId, out float value) ? value : 0f;
-            int years = state.contact_years.TryGetValue(nodeId, out int contact) ? contact : 0;
-            if (!InstitutionRules.IsExposureSatisfied(exposure, years, requiredExposure, requiredYears)) continue;
-
-            // 吸收即直接获得：不要求补它在原线上的前置（那些前置属于别的线，本线永远长不到）
-            state.enacted_node_ids.Add(nodeId);
-            if (!state.absorbed_node_ids.Contains(nodeId)) state.absorbed_node_ids.Add(nodeId);
-            state.exposure.Remove(nodeId);
-            state.contact_years.Remove(nodeId);
-            state.last_exposure_timestamp.Remove(nodeId);
-            string absorbed = string.Format(LM.Get("institution_absorbed_tip"),
-                culture.GetCultureTranslate(), GetNodeName(node, culture),
-                LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(node.line)));
-            // 吸收是文化层面的事件：发一条世界消息，并记入该文化所有帝国的史书
-            Kingdom messageKingdom = null;
-            foreach (Empire cultureEmpire in (ModClass.EMPIRE_MANAGER ?? Enumerable.Empty<Empire>()).ToList())
-            {
-                if (cultureEmpire?.data == null || cultureEmpire.IsArchived() || cultureEmpire.isRekt() ||
-                    !string.Equals(GetPrimaryCulture(cultureEmpire), culture, StringComparison.Ordinal)) continue;
-                cultureEmpire.RecordHistory(directContent: absorbed, kingdomId: cultureEmpire.CoreKingdom?.id ?? -1L);
-                messageKingdom ??= cultureEmpire.CoreKingdom;
-            }
-            EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(absorbed, messageKingdom);
-            // 吸收会抬高文明等级，同一年内不再连续吸收下一个，留到明年重算
-            break;
-        }
+        ForgetContact(state, nodeId);
+        return true;
     }
 
     #endregion
@@ -3430,7 +3412,8 @@ public static partial class InstitutionSystem
         return result;
     }
 
-    public static IReadOnlyList<InstitutionNodeView> BuildCultureForeignView(string culture)
+    // realm：看的是哪一国(本文化的)——学得到的几项按这一国的朝局分成能推、只能强推、推不动，正在采纳的那项算在推
+    public static IReadOnlyList<InstitutionNodeView> BuildCultureForeignView(string culture, InstitutionRealm realm = null)
     {
         var result = new List<InstitutionNodeView>();
         InstitutionAbsorptionRuleConfig rule = InstitutionDefinitionRegistry.Global.absorption;
@@ -3439,6 +3422,8 @@ public static partial class InstitutionSystem
         if (state == null) return result;
         string line = GetCultureLine(culture);
         int level = GetCultureLevel(culture);
+        string active = realm?.State?.active_reform?.node_id;
+        Dictionary<SocialClass, float> shares = null;
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string nodeId in state.enacted_node_ids.Where(state.absorbed_node_ids.Contains))
@@ -3453,13 +3438,9 @@ public static partial class InstitutionSystem
             if (node == null || IsSameLine(node.line, line) || !seen.Add(nodeId)) continue;
             float exposure = state.exposure.TryGetValue(nodeId, out float value) ? value : 0f;
             int years = state.contact_years.TryGetValue(nodeId, out int contact) ? contact : 0;
-            float requiredExposure = node.absorb.minimum_exposure >= 0f
-                ? node.absorb.minimum_exposure
-                : rule.minimum_exposure;
-            int requiredYears = node.absorb.minimum_contact_years >= 0
-                ? node.absorb.minimum_contact_years
-                : rule.minimum_contact_years;
-            result.Add(new InstitutionNodeView
+            float requiredExposure = NeededExposure(node);
+            int requiredYears = NeededContactYears(node);
+            var found = new InstitutionNodeView
             {
                 Node = node,
                 Culture = culture,
@@ -3472,8 +3453,24 @@ public static partial class InstitutionSystem
                     : InstitutionRules.IsExposureSatisfied(exposure, years, requiredExposure, requiredYears)
                         ? InstitutionNodeStatus.ForeignReady
                         : InstitutionNodeStatus.ForeignContacting
-            });
+            };
+            result.Add(found);
+            if (found.Status != InstitutionNodeStatus.ForeignReady || realm == null) continue;
+            shares ??= BuildClassShares(realm);
+            InstitutionPoliticalBalance balance = CalculatePoliticalBalance(realm, node, shares);
+            found.Support = balance.Support;
+            found.Opposition = balance.Opposition;
+            if (active == nodeId) found.Status = InstitutionNodeStatus.Reforming;
+            else if (CanStartReform(realm, node, out string reason, false, balance)) found.Status = InstitutionNodeStatus.Available;
+            else
+            {
+                found.Reason = reason;
+                if (CanStartReform(realm, node, out _, true, balance)) found.Status = InstitutionNodeStatus.Forceable;
+            }
         }
+        foreach (string nodeId in state.shunned_node_ids)
+            if (InstitutionDefinitionRegistry.Get(nodeId) is InstitutionNodeConfig node && seen.Add(nodeId))
+                result.Add(new InstitutionNodeView { Node = node, Culture = culture, Status = InstitutionNodeStatus.ForeignShunned });
         return result.OrderBy(view => view.Node.line, StringComparer.Ordinal).ThenBy(view => view.Node.advancement)
             .ThenBy(view => view.Node.id, StringComparer.Ordinal).ToList();
     }

@@ -156,7 +156,7 @@ public static class AiRulerWorks
     };
 
     // 平常的决议：大政归改制、迁都，入主那两件归改制
-    private static bool Common(string id) => !RulerDecrees.IsManual(id) && id != AdoptPlot && id != CultureReformSystem.Plot;
+    private static bool Common(string id) => !RulerDecrees.IsManual(id) && DecisionSystem.SchemeOf(id)?.People == null && id != AdoptPlot && id != CultureReformSystem.Plot;
 
     private static bool IsReform(string id) =>
         id is RulerDecrees.ReformCabinet or RulerDecrees.ReformEnfeoff or RulerDecrees.ReformPrefecture or RulerDecrees.ReformProvince or RulerDecrees.TennoRule;
@@ -205,6 +205,8 @@ public static class AiRulerWorks
             if (found.Count >= Rules.max_options || watch.Elapsed.TotalMilliseconds > ScanMilliseconds) break;
             if (InstitutionSystem.CanStartReform(realm, node, out _)) found.Add(node);
         }
+        foreach (InstitutionNodeConfig node in InstitutionSystem.Learnable(realm))
+            if (found.Count < Rules.max_options && InstitutionSystem.CanStartReform(realm, node, out _)) found.Add(node);
         return found;
     }
 

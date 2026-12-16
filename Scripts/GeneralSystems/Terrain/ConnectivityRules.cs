@@ -124,6 +124,11 @@ public sealed class ConnectivityConfig
     // 三档 · 外交：议婚、通好、结盟要的人员往来强度；议婚近便加分；两帝宿怨按隔绝度分三档(远、中、近)
     public float diplomacy_min_strength = 0.25f;
     public float marriage_bonus = 1.5f;
+    // 议婚的远近(见 RoyalMarriageSystem.Nearby)：接壤算一步、隔一国算两步；帝国或城数到 marriage_great_cities 的大国可以远一步。
+    // 不管几步，两国最近的两座城都不得远过 marriage_land_tiles；走不到的(隔着海)要近到 marriage_sea_tiles(大国各另一档)
+    public int marriage_steps = 2, marriage_steps_great = 3, marriage_great_cities = 12;
+    public float marriage_land_tiles = 90f, marriage_land_tiles_great = 160f;
+    public float marriage_sea_tiles = 50f, marriage_sea_tiles_great = 80f;
     public float rivalry_far_isolation = 0.8f, rivalry_mid_isolation = 0.5f;
     public int rivalry_far = -5, rivalry_mid = -20, rivalry_near = -50;
     // 通好是交情好出来的(见 GreatPowerDiplomacy)：两边好感都不低于 pact_min_opinion(亲善)才谈；有共同的敌人放宽到

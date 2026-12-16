@@ -95,7 +95,7 @@ public static partial class DecisionSystem
     private static readonly HashSet<string> FailedCalls = new();
     private static int _month = -1;
     // 各项定义允许的身份合起来(取快照时只查这几样)、权臣派系首领统帅里有定义收的(这几样的人进名单)
-    private static SchemeRole _defRoles = SchemeRole.All, _poolExtras;
+    private static SchemeRole _defRoles = SchemeRole.All, _askRoles = SchemeRole.All, _poolExtras;
 
     public static int Started, Finished, Lapsed, Dropped;
 
@@ -629,12 +629,15 @@ public static partial class DecisionSystem
     {
         DefInfos.Clear();
         _defInfosStale = false;
-        _defRoles = SchemeRole.None;
+        _defRoles = _askRoles = SchemeRole.None;
         for (int i = 0; i < Initiable.Count; i++)
         {
             PlotAsset def = Initiable[i];
             SchemeRole roles = AllowedRoles(def);
-            _defRoles |= roles;
+            // 只由人亲自发起的，不往天平的发起人名单里添身份
+            bool picksPerson = SchemeOf(def)?.People != null;
+            _askRoles |= roles;
+            if (!picksPerson) _defRoles |= roles;
             var info = new DecisionScale.DefInfo
             {
                 index = i, id = def.id, kind = DecisionScale.KindOf(def.id), minStanding = def.min_level, minRenown = def.min_renown_actor,
@@ -642,7 +645,7 @@ public static partial class DecisionSystem
                 minWarfare = def.min_warfare, minStewardship = def.min_stewardship, cost = def.money_cost,
                 byKing = def.can_be_done_by_king, byLeader = def.can_be_done_by_leader, byClan = def.can_be_done_by_clan_member,
                 roles = (int)roles,
-                manual = RulerDecrees.IsManual(def.id), minAuthority = RulerDecrees.MinAuthority(def.id), gravity = RulerDecrees.Gravity(def.id)
+                manual = picksPerson || RulerDecrees.IsManual(def.id), minAuthority = RulerDecrees.MinAuthority(def.id), gravity = RulerDecrees.Gravity(def.id)
             };
             DefInfos.Add(info);
         }
@@ -965,6 +968,8 @@ public static partial class DecisionSystem
         // 要点一座城的大政(迁都、设陪京……，见 RulerDecrees)：每座可选的城各列一条
         public long target = -1L;
         public string targetName;
+        // 点的是人(夺位、立储，见 SchemeDef.People)，target 是人物编号
+        public bool person;
     }
 
     // 亲自发起时点的那座城：决议立项时取(见 RulerDecrees)；天平自己过秤发起的没有
@@ -983,15 +988,17 @@ public static partial class DecisionSystem
         RefreshLaws();
         double now = World.world.getCurWorldTime();
         Actor body = person.Body;
-        SchemeRole roles = RolesOf(person, _defRoles);
+        SchemeRole roles = RolesOf(person, _askRoles);
         DecisionScale.Snapshot snapshot = Take(person, roles, realm, now, Date.getMonthTime(), new Dictionary<long, DecisionScale.Snapshot>(), BusyByRealm());
         foreach (DecisionScale.Option option in DecisionScale.Weigh(snapshot, DefInfos, all: true))
         {
             PlotAsset def = Initiable[option.def];
             var advice = new Advice { id = def.id, ratio = option.ratio, weights = option.weights, cost = def.money_cost };
             bool major = RulerDecrees.IsManual(def.id);
+            SchemeDef scheme = SchemeOf(def);
+            SchemeContext ctx = null;
             if (list.Count >= maxChecks) advice.blocked = "decision_outcome_skipped";
-            else if (!Fits(person, def, out _))
+            else if (!Fits(person, def, out ctx))
                 advice.blocked = major ? RulerDecrees.WhyNot(def.id, person) : "decision_outcome_unfit";
             else if (!CanPay(person, def.money_cost)) advice.blocked = "decision_outcome_cost";
             // 大政要天平压得过去才办得成(别的决议亲自发起不看读数)
@@ -1006,9 +1013,32 @@ public static partial class DecisionSystem
                     });
                 continue;
             }
+            if (advice.blocked == null && scheme?.People != null)
+            {
+                foreach (PersonView candidate in PeopleOf(scheme, ctx))
+                    list.Add(new Advice
+                    {
+                        id = def.id, ratio = option.ratio, weights = option.weights, cost = def.money_cost, person = true, target = candidate.Id,
+                        targetName = candidate.Name + (scheme.PersonNote == null ? "" : " " + scheme.PersonNote(ctx, candidate))
+                    });
+                continue;
+            }
             list.Add(advice);
         }
         return list;
+    }
+
+    private static List<PersonView> PeopleOf(SchemeDef scheme, SchemeContext ctx)
+    {
+        try
+        {
+            return scheme.People(ctx).Where(person => person.Alive).ToList();
+        }
+        catch (Exception exception)
+        {
+            NoteFailure(ctx?.Id, "People", exception);
+            return new List<PersonView>();
+        }
     }
 
     // 这件事能对哪几国办(亲自发起时从里头点)；对象由定义自己挑的返回空名单
@@ -1030,7 +1060,7 @@ public static partial class DecisionSystem
     }
 
     // 亲自发起：到了办的时候再验一遍条件与用度，过了就立项付钱；成了返回 null，否则返回缘由的文字键
-    // target：要点一座城的大政(见 RulerDecrees)点的那座城；能点对象国的(见 AimsOf)点的那一国
+    // target：要点一座城的大政(见 RulerDecrees)点的那座城；能点对象国的(见 AimsOf)点的那一国；要点人的点的那人(人物编号)
     public static string Launch(Actor actor, string id, long target = -1L) => Launch(PersonView.Of(actor), id, target);
 
     // 按人发起(君主改纯数据后亲自发起决议的君主多半没有实体，不用为点一下落成，见 KingdomRulers)
@@ -1044,6 +1074,11 @@ public static partial class DecisionSystem
         if (!Fits(person, def, out SchemeContext ctx, aim)) return major ? RulerDecrees.WhyNot(id, person) : "decision_outcome_unfit";
         // 点的那国已经不合适了(定义改挑了别国)：不替人换对象
         if (aim != null && ctx.TargetKingdom != null && ctx.TargetKingdom != aim) return "decision_outcome_aim";
+        if (SchemeOf(def)?.People != null)
+        {
+            ctx.TargetPerson = PeopleOf(SchemeOf(def), ctx).FirstOrDefault(candidate => candidate.Id == target);
+            if (!ctx.TargetPerson.Alive) return "decision_outcome_person";
+        }
         if (!CanPay(person, def.money_cost)) return "decision_outcome_cost";
         List<Advice> scale = null;
         City city = null;

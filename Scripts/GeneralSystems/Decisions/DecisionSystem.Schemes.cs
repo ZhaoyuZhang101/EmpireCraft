@@ -32,7 +32,9 @@ public enum SchemeRole
     FactionLeader = 64,
     // 统帅(军团统领，含挂名的，见 CorpsSystem.IsGeneral)
     Commander = 128,
-    All = King | CityLeader | ClanChief | ClanMember | Official | Minister | FactionLeader | Commander
+    // 宗室：本朝君主的族人(见 PrinceStruggleSystem.Plots)
+    Royal = 256,
+    All = King | CityLeader | ClanChief | ClanMember | Official | Minister | FactionLeader | Commander | Royal
 }
 
 // 上下文版的谋划定义(DecisionSystem.Define 挂到同名 PlotAsset 上)。
@@ -61,6 +63,11 @@ public sealed class SchemeDef
     // 能对哪几国办(可空 = 对象由定义自己挑)：亲自发起时可以从里头点一国，点的那国先写进 ctx.TargetKingdom，
     // Possible、Begin 见到它还合适就照用(见 SchemeContext.Aimed)，不合适再自己挑
     public Func<SchemeContext, IEnumerable<Kingdom>> Aims;
+
+    // 要点一个人的(夺位拥立谁、立谁为储，见 PrinceStruggleSystem.Plots)：有它的只由人亲自发起，天平自己过秤时不列；
+    // 可选的每人各列一条(见 AdviseFor)，点的那人写进 ctx.TargetPerson。PersonNote 是名字后头的一小截(胜算、年纪)
+    public Func<SchemeContext, IEnumerable<PersonView>> People;
+    public Func<SchemeContext, PersonView, string> PersonNote;
 
     // 上帝强令时可否(可空 = 同 Possible)；原版谋划窗口的强令走 PlotAsset.check_can_be_forced，已转到这里
     public Func<SchemeContext, bool> Forcible;
@@ -177,7 +184,7 @@ public static partial class DecisionSystem
     private static readonly SchemeRole[] RoleOrder =
     {
         SchemeRole.King, SchemeRole.CityLeader, SchemeRole.Minister, SchemeRole.FactionLeader, SchemeRole.Commander,
-        SchemeRole.Official, SchemeRole.ClanChief, SchemeRole.ClanMember
+        SchemeRole.Official, SchemeRole.Royal, SchemeRole.ClanChief, SchemeRole.ClanMember
     };
 
     // ───────── 定义 ─────────
@@ -299,6 +306,12 @@ public static partial class DecisionSystem
             if (faction != null && faction.Leader == id && faction.GetLeaderPerson().Id == id) roles |= SchemeRole.FactionLeader;
         }
         if ((wanted & SchemeRole.Commander) != 0 && CorpsSystem.IsGeneral(person)) roles |= SchemeRole.Commander;
+        if ((wanted & SchemeRole.Royal) != 0 && FactionPeople.ClanOf(person) is { } house)
+        {
+            Kingdom realm = FactionPeople.EmpireOf(person)?.CoreKingdom ?? RealmOf(person);
+            PersonView ruler = realm?.data == null ? default : realm.RulerPerson();
+            if (ruler.Alive && ruler.Id != id && FactionPeople.ClanOf(ruler) == house) roles |= SchemeRole.Royal;
+        }
         return roles;
     }
 

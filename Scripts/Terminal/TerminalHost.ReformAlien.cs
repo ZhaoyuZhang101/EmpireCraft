@@ -86,8 +86,8 @@ public static class ReformBook
     }
 }
 
-// 手机制度的外制一页(参考稿 ⑤)：与谁来往久了就学得到谁的制度。接触、吸收照制度系统原来的规则，
-// 这里添三样：延请客卿(当场添接触)、遣使观摩(逐年添)、严守祖制(不再接触，同文化里国力居首的说了算)
+// 手机制度的外制一页(参考稿 ⑤)：与谁来往久了就学得到谁的制度。接触、学得到与否照制度系统的规则，
+// 学得到了可以交朝议推行(同本线的变法，见 InstitutionSystem.Adoption)；这里另添三样：延请客卿(当场添接触)、遣使观摩(逐年添)、严守祖制(不再接触，同文化里国力居首的说了算)
 public static partial class TerminalHost
 {
     private static string CultureOf(Kingdom kingdom) => InstitutionRealm.Of(kingdom)?.Culture;
@@ -136,7 +136,7 @@ public static partial class TerminalHost
         // 知道的各国，来往密的在前：一项制度从头一个行着它的那国学
         var known = KnownRealms(seat).Where(other => !Province(other)).Select(other => (realm: other, culture: CultureOf(other), tie: TieOf(seat, other, near)))
             .Where(item => item.culture != null).OrderByDescending(item => item.tie.rank).ToList();
-        var rows = InstitutionSystem.BuildCultureForeignView(culture).Where(view => view.Status != InstitutionNodeStatus.Absorbed)
+        var rows = InstitutionSystem.BuildCultureForeignView(culture).Where(view => view.Status is not (InstitutionNodeStatus.Absorbed or InstitutionNodeStatus.ForeignShunned))
             .OrderBy(view => view.Status == InstitutionNodeStatus.ForeignLocked).ThenByDescending(view => view.Exposure).Take(12)
             .Select(view => (view, source: known.FirstOrDefault(item => InstitutionSystem.IsEnacted(item.culture, view.Node.id)))).ToList();
         var json = new JObject
@@ -180,6 +180,7 @@ public static partial class TerminalHost
             if (bar != null) return bar;
             if (id == "shun") return LeadsCulture(realm) ? null : "tref_off_culture";
             if (locked) return "tref_off_level";
+            if (id == "adopt") return Startable(realm, picked, false) is (false, string why) ? why : null;
             if (home == null) return "tref_off_source";
             if (seat.Realm.isInWarWith(home)) return "tref_off_foe";
             if (id == "invite" && ReformBook.WaitLeft(seat.Realm, "invite", month) > 0) return "tref_off_wait";
@@ -195,7 +196,9 @@ public static partial class TerminalHost
                 ["id"] = id, ["i"] = icon, ["n"] = RefName("x_" + id, modern), ["cost"] = cost, ["v"] = Mathf.RoundToInt(gain), ["off"] = off == null ? null : OffText(off, seat.Realm, id)
             };
         }
-        json["acts"] = new JArray(Act("invite", "minister", TerminalReformRules.Price(rules.invite_cost, cities), rules.invite_gain),
+        JObject adopt = Act("adopt", "edict", 0, 0f);
+        adopt["y"] = YearsFor(realm, picked, InstitutionSystem.CalculatePoliticalBalance(realm, picked));
+        json["acts"] = new JArray(adopt, Act("invite", "minister", TerminalReformRules.Price(rules.invite_cost, cities), rules.invite_gain),
             Act("observe", "envoy", TerminalReformRules.Price(rules.observe_cost, cities), rules.observe_gain), Act("shun", "lock", 0, realm.IsEmpire ? rules.shun_relief : 0f));
         return json;
     }
@@ -229,6 +232,14 @@ public static partial class TerminalHost
                 InstitutionSystem.Shun(culture, id, false);
                 ReformBook.Data.missions.RemoveAll(item => item.realm == seat.Realm.id && item.node == id);
                 if (realm.IsEmpire) Aggrieve(realm.State, SocialClass.Noble, -rules.shun_relief);
+                break;
+            case "adopt":
+                if (!InstitutionSystem.StartReform(realm, id))
+                {
+                    DipNote(seat, LM.Get("tref_off_none"), false);
+                    return;
+                }
+                ReformBook.Data.missions.RemoveAll(item => item.realm == seat.Realm.id && item.node == id);
                 break;
             case "invite":
                 Spend(seat.Realm, TerminalReformRules.Price(rules.invite_cost, cities), TreasuryCategory.Diplomacy);

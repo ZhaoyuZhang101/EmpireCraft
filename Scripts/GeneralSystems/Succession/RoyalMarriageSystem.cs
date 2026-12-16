@@ -19,6 +19,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //      只与够得着的国家议婚(用户 2026-11-04 "超远距离外交的bug"；以前全世界的王室都挑，隔半个地图也结亲)：
 //      通达层算好后(用户 2026-11-06 同意，见 ConnectivitySystem)按本国派使节过去的人员往来强度(本国的航海档、路，不要战舰)
 //      不低于 diplomacy_min_strength(0.25)；近便加分 marriage_bonus(1.5) × 强度(以前接壤或隔海相望一律 +1.5)。
+//      再收紧到邻近(用户 2026-12-17 "收紧到邻近国家"；群友"婚姻能结这么远")：接壤、隔一国，或隔着窄海相望；帝国与大国可以再远一步(见 Nearby)。
 //      没算好时照旧同宣战的远近(WarReach.Reachable：接壤、同一块陆地上相距不远且不隔着过不去的无人区，或隔海在水师辐射内)。
 //      一方是在位君主或储君的，另一方嫁(入赘)过去；两位在位君主联姻则各守其国，子女日后兼承两国；都不是的，
 //      女方嫁到男方的国家。两国结为姻亲：二十年内互不开战，一方遭外敌攻打另一方可能出兵相助。
@@ -248,7 +249,63 @@ public static class RoyalMarriageSystem
     {
         using var timing = FrameProfiler.Measure("联姻·量远近");
         contact = ConnectivitySystem.ContactStrength(kingdom, other);
-        return contact >= 0f ? contact >= ConnectivitySystem.Config.diplomacy_min_strength : WarReach.Reachable(kingdom, other);
+        return (contact >= 0f ? contact >= ConnectivitySystem.Config.diplomacy_min_strength : WarReach.Reachable(kingdom, other)) && Nearby(kingdom, other);
+    }
+
+    // 邻近的国家按几步走得到记一份，缓存两秒(真实时间)：议婚、外交页都要对各国逐个问
+    private const float NearSeconds = 2f;
+    private static readonly Dictionary<long, (float at, Dictionary<Kingdom, int> steps)> NearCache = new();
+
+    private static bool Great(Kingdom kingdom) =>
+        kingdom.IsEmpire() || (kingdom.cities?.Count ?? 0) >= ConnectivitySystem.Config.marriage_great_cities;
+
+    // 议婚的远近：两家里有一家是大国就按大国的步数
+    public static bool Nearby(Kingdom a, Kingdom b)
+    {
+        if (a?.data == null || b?.data == null || a.isRekt() || b.isRekt()) return false;
+        ConnectivityConfig config = ConnectivitySystem.Config;
+        bool great = Great(a) || Great(b);
+        bool overland = StepsFrom(a).TryGetValue(b, out int steps) && steps <= (great ? config.marriage_steps_great : config.marriage_steps);
+        // 接壤的不量
+        if (overland && steps == 1 && a.IsNeighbourWith(b)) return true;
+        // 大国幅员广，隔着一国也能远在天边：再按两国最近的两座城量一量
+        float limit = overland ? great ? config.marriage_land_tiles_great : config.marriage_land_tiles : great ? config.marriage_sea_tiles_great : config.marriage_sea_tiles;
+        limit *= limit;
+        foreach (City city in a.cities ?? new List<City>())
+            foreach (City other in b.cities ?? new List<City>())
+                if (city?.data != null && other?.data != null && (city.city_center - other.city_center).sqrMagnitude <= limit) return true;
+        return false;
+    }
+
+    private static Dictionary<Kingdom, int> StepsFrom(Kingdom kingdom)
+    {
+        float now = Time.unscaledTime;
+        if (NearCache.TryGetValue(kingdom.id, out var cached) && now >= cached.at && now - cached.at < NearSeconds) return cached.steps;
+        if (NearCache.Count > 256) NearCache.Clear();
+        ConnectivityConfig config = ConnectivitySystem.Config;
+        int most = Math.Max(config.marriage_steps, config.marriage_steps_great);
+        var steps = new Dictionary<Kingdom, int>();
+        var asked = new HashSet<long>();
+        var edge = new List<Kingdom> { kingdom };
+        for (int step = 1; step <= most && edge.Count > 0; step++)
+        {
+            var next = new List<Kingdom>();
+            foreach (Kingdom from in edge)
+            {
+                // 同一个帝国的成员问出来是同一圈邻国，只问一回
+                Empire empire = from.GetEmpire();
+                if (!asked.Add(empire != null && !empire.isRekt() && !empire.IsArchived() ? -empire.id - 1L : from.id)) continue;
+                foreach (Kingdom other in WarReach.WalkableNeighbourKingdoms(from))
+                    if (other?.data != null && other != kingdom && !steps.ContainsKey(other))
+                    {
+                        steps[other] = step;
+                        next.Add(other);
+                    }
+            }
+            edge = next;
+        }
+        NearCache[kingdom.id] = (now, steps);
+        return steps;
     }
 
     // 和亲(见 FrontierRelations)：本国君主的女儿或宗室女嫁给对方君主或储君；成了返回出嫁的人，没有合适的人返回 default(Exists 为假)

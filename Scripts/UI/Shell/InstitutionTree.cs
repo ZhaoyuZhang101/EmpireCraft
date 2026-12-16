@@ -25,7 +25,7 @@ public static class InstitutionTree
         InstitutionNodeStatus.Reforming => TreeState.Doing,
         InstitutionNodeStatus.Forceable => TreeState.Forceable,
         InstitutionNodeStatus.ForeignContacting or InstitutionNodeStatus.ForeignReady => TreeState.Foreign,
-        InstitutionNodeStatus.Superseded => TreeState.Retired,
+        InstitutionNodeStatus.Superseded or InstitutionNodeStatus.ForeignShunned => TreeState.Retired,
         _ => TreeState.Locked
     };
 
@@ -49,6 +49,7 @@ public static class InstitutionTree
         InstitutionNodeStatus.ForeignLocked => "institution_status_foreign_locked",
         InstitutionNodeStatus.ForeignContacting => "institution_status_foreign_contacting",
         InstitutionNodeStatus.ForeignReady => "institution_status_foreign_ready",
+        InstitutionNodeStatus.ForeignShunned => "institution_status_foreign_shunned",
         InstitutionNodeStatus.Superseded => "institution_status_superseded",
         _ => "institution_status_locked"
     });
@@ -73,7 +74,7 @@ public static class InstitutionTree
             : NodeIcons.Institution(view.Node.id, view.Node.branch);
 
     public static bool IsForeign(InstitutionNodeView view) => view.Status is InstitutionNodeStatus.ForeignLocked
-        or InstitutionNodeStatus.ForeignContacting or InstitutionNodeStatus.ForeignReady;
+        or InstitutionNodeStatus.ForeignContacting or InstitutionNodeStatus.ForeignReady or InstitutionNodeStatus.ForeignShunned;
 
     public static ShellTree Draw(Pane pane, float x, float y, float width, float height, IEnumerable<InstitutionNodeView> line, IEnumerable<InstitutionNodeView> foreign,
         string culture, int current, string selected, Action<string> pick, Func<InstitutionNodeView, (string title, string body)> tell, string keep,

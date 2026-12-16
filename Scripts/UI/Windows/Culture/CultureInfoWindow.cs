@@ -312,11 +312,28 @@ public class CultureInfoWindow : ShellWindow<CultureInfoWindow>
         }
         NodeDetail.Draw(_detail, InstitutionTree.IconOf(view), InstitutionSystem.GetNodeName(view.Node, _culture),
             InstitutionTree.BranchName(view.Node.branch, _culture) + " · " + InstitutionTree.StatusName(view.Status, true), InstitutionTree.ColorOf(view.Status),
-            Describe(view).body, null, new[]
+            Describe(view).body, null, InstitutionSystem.IsForeignNode(_culture, view.Node) ? ForeignActions(view) : new[]
             {
                 new NodeDetail.Action { Text = LM.Get("institution_force_enact"), Run = () => ForceEnact(false), Off = view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed },
                 new NodeDetail.Action { Text = LM.Get("institution_force_enact_all"), Run = () => ForceEnact(true), Quiet = true }
             });
+    }
+
+    // 外来的制度：直接施行、拒学、重新开门、退回(见 InstitutionSystem.Adoption)
+    private NodeDetail.Action[] ForeignActions(InstitutionNodeView view)
+    {
+        string id = view.Node.id;
+        NodeDetail.Action Make(string key, Func<bool> run, bool quiet, string tip = null) => new()
+            { Text = LM.Get(key), Run = () => { if (run()) Refresh(); }, Quiet = quiet, Tip = tip == null ? null : LM.Get(tip) };
+        if (view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed)
+            return new[] { Make("institution_return", () => InstitutionSystem.Return(_culture, id), true, "institution_return_tip") };
+        if (view.Status == InstitutionNodeStatus.ForeignShunned)
+            return new[] { Make("institution_unshun", () => InstitutionSystem.Shun(_culture, id, true), false) };
+        return new[]
+        {
+            Make("institution_adopt_now", () => InstitutionSystem.ForceAdopt(_culture, id), false),
+            Make("institution_shun", () => InstitutionSystem.Shun(_culture, id, false), true, "institution_shun_tip")
+        };
     }
 
     private void ForceEnact(bool all)

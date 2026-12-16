@@ -366,6 +366,7 @@ public static partial class InstitutionSystem
         if (opposition != null) kingdom.TryIncreaseFactionRatio(opposition, CollapseOppositionGain);
         AddRulerRenown(realm.RulerPerson, -CollapseRenownLoss);
         RealmAuthority.Invalidate(kingdom);
+        Shelve(realm.Culture, node);
         state.active_reform = null;
         string content = string.Format(LM.Get("institution_kingdom_reform_collapsed_history"), realm.Name,
             GetNodeName(node, realm.Culture), GetResistanceReason(node));

@@ -22,8 +22,7 @@ public partial class InstitutionWindow
     // 悬浮提示与右边详情卡同一份说明
     private (string title, string body) BuildNodeTooltip(InstitutionNodeView view)
     {
-        bool foreign = view.Status is InstitutionNodeStatus.ForeignLocked
-            or InstitutionNodeStatus.ForeignContacting or InstitutionNodeStatus.ForeignReady;
+        bool foreign = InstitutionSystem.IsForeignNode(_culture, view.Node);
 
         string title = $"{InstitutionSystem.GetNodeName(view.Node, _culture)}  " +
                         $"{LM.Get("institution_advancement")} {view.Node.advancement}  ·  " +
@@ -74,14 +73,20 @@ public partial class InstitutionWindow
                 string.Join("、", view.Node.politics.support_classes.Keys.Select(socialClass =>
                     LM.Get($"class_{socialClass}")))).ColorString("#7DB86A"));
 
-        if (foreign)
+        if (foreign && view.Status != InstitutionNodeStatus.Absorbed)
         {
             lines.Add(
                 $"{LM.Get("institution_absorbed_from").Replace("{0}", LM.Get(InstitutionDefinitionRegistry.GetLineNameKey(view.Node.line)))}  ·  " +
                 $"{LM.Get("institution_exposure")} {view.Exposure:0}/{view.RequiredExposure:0}  ·  " +
                 $"{LM.Get("institution_contact_years")} {view.ContactYears}/{view.RequiredContactYears}");
             lines.Add(LM.Get("institution_foreign_hint").ColorString("#B8C6CC"));
-            return (title, string.Join("\n", lines));
+            double shelved = InstitutionSystem.ShelvedUntil(_culture, view.Node.id);
+            if (shelved >= 0d)
+                lines.Add(string.Format(LM.Get("institution_shelved_years"), Mathf.Max(1, Mathf.CeilToInt((float)(shelved - World.world.getCurWorldTime()) / 60f))).ColorString("#D9934A"));
+            if (_realm != null && InstitutionSystem.AdoptionLocked(_realm.Core)) lines.Add(LM.Get("institution_adoption_locked").ColorString("#D9934A"));
+            // 还没学到手的到此为止；学得到的接着看这一国的朝局
+            if (_realm == null || _browsing || view.Status is InstitutionNodeStatus.ForeignLocked or InstitutionNodeStatus.ForeignContacting or InstitutionNodeStatus.ForeignShunned)
+                return (title, string.Join("\n", lines));
         }
 
         if (view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed)
@@ -151,7 +156,7 @@ public partial class InstitutionWindow
                 InstitutionSystem.GetResistanceReason(view.Node)).ColorString("#D98C8C"));
 
         // "任一满足"的一组显示成"A或B"
-        List<string> missing = InstitutionDefinitionRegistry
+        List<string> missing = foreign ? new List<string>() : InstitutionDefinitionRegistry
             .GetMissingPrerequisites(view.Node, required => InstitutionSystem.IsPrerequisiteHeld(_culture, required))
             .Select(group => string.Join(LM.Get("institution_requires_any_separator"), group.Select(required =>
                 InstitutionSystem.GetNodeName(InstitutionDefinitionRegistry.Get(required), _culture))))

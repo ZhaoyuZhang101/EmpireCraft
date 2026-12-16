@@ -161,6 +161,8 @@ public sealed partial class SchemePage
         if (_empire != null)
             foreach (Kingdom member in _empire.kingdoms_list)
                 if (member?.data != null && !member.isRekt() && member != _realm) Add(member.RulerPerson(), member.GetKingdomName());
+        // 宗室：没有官职的也能谋夺大位
+        foreach (PersonView royal in PrinceStruggleSystem.Royals(_realm)) Add(royal, LM.Get("claim_target_identity_royal"));
         foreach (City city in _realm.cities)
             if (city?.data != null && !city.isRekt()) Add(city.LeaderPerson(), city.GetCityName());
         // 从别处点进来、不在这些身份里的人排在最前
@@ -287,6 +289,7 @@ public sealed partial class SchemePage
 
         // 对象：大政点城、外交与开战点国
         var aims = new List<(long id, string name, Kingdom flag)>();
+        bool people = matter.person;
         foreach (DecisionSystem.Advice advice in same)
             if (advice.targetName != null) aims.Add((advice.target, advice.targetName, null));
         if (aims.Count == 0 && matter.blocked == null)
@@ -306,7 +309,7 @@ public sealed partial class SchemePage
                 (long id, string name, Kingdom flag) = aims[i];
                 Pane cell = list.Cell(i % 2 * (half + 6f), i / 2 * step, half, step - 4f, id == _aim);
                 if (flag != null) cell.Flag(flag, 4f, 6f, 30f);
-                else cell.Icon("city", 4f, 3f);
+                else cell.Icon(people ? "people" : "city", 4f, 3f);
                 cell.Text(name, 38f, 0f, half - 42f, cell.H, id == _aim ? ShellColors.Cream : ShellColors.Text, 14f);
                 cell.Hit(0f, 0f, half, cell.H, () =>
                 {

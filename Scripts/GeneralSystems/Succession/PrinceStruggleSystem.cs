@@ -28,7 +28,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 诸王之乱(用户举"八王之乱"，游戏里叫"诸王之乱")：诸王争位时，宗室里就藩为王(做着帝国成员国君主)的，实力不弱于新君六成的
 //   各自起兵(至多四家，各打一场"某王争位之战"，标"诸王之乱")——谁攻下京城谁即位(见 CityPatch 藩王索取皇位)，余下的接着打新君；
 //   没有就藩之王才照旧由最强的兄弟一掷定胜负。
-public static class PrinceStruggleSystem
+public static partial class PrinceStruggleSystem
 {
     private const float DeposeChance = 0.03f, CoupChance = 0.015f, ContestChance = 0.35f;
     private const int PendingMonths = 6;
@@ -202,7 +202,7 @@ public static class PrinceStruggleSystem
     private static void GateCoup(Empire empire, Kingdom core, Actor emperor, PersonView heir, Actor rival)
     {
         float rebels = PrinceForce(rival) * AmbushFactor, guards = GuardForce(core);
-        float odds = Mathf.Clamp(rebels / Mathf.Max(1f, rebels + guards), MinCoupOdds, MaxCoupOdds);
+        float odds = GateOdds(rebels / AmbushFactor, guards);
         string gate = string.Format(LM.Get("palace_gate_coup_name"), core.capital?.GetCityName() ?? core.GetKingdomName());
         if (UnityEngine.Random.value < odds)
         {
@@ -210,7 +210,7 @@ public static class PrinceStruggleSystem
                 CorpsSystem.ShortStrength(rebels / AmbushFactor), CorpsSystem.ShortStrength(guards)), rival);
             Bio(PersonView.Of(rival), BiographySystem.Format("bio_prince_coup_winner", heir.Name), heir);
             Kill(heir, BiographySystem.Format("death_cause_coup", rival.getName()), rival);
-            Install(empire, rival, NoteCoup);
+            Install(core, rival, NoteCoup);
         }
         else
         {
@@ -220,10 +220,20 @@ public static class PrinceStruggleSystem
             LawEvents.FailedUsurper(rival, core, "law_reason_failed_coup");
             BiographySystem.Kill(rival, BiographySystem.Format("death_cause_strife_lost", emperor.getName()), emperor, executed: true);
         }
-        foreach (City city in core.cities?.ToList() ?? new List<City>())
+        Shake(core, 4f);
+    }
+
+    // 宫门前的胜算：伏击者占先手
+    private static float GateOdds(float ours, float guards) =>
+        Mathf.Clamp(ours * AmbushFactor / Mathf.Max(1f, ours * AmbushFactor + guards), MinCoupOdds, MaxCoupOdds);
+
+    // 朝中流血，各城人心浮动
+    private static void Shake(Kingdom core, float loss)
+    {
+        foreach (City city in core?.cities?.ToList() ?? new List<City>())
         {
             CityStabilityData state = city?.data == null ? null : CityStabilitySystem.State(city);
-            if (state != null) state.stability = Mathf.Max(0f, state.stability - 4f);
+            if (state != null) state.stability = Mathf.Max(0f, state.stability - loss);
         }
     }
 
@@ -340,7 +350,7 @@ public static class PrinceStruggleSystem
         {
             Record(empire, string.Format(LM.Get("prince_strife_win_history"), rival.getName(), emperor.getName()), rival);
             BiographySystem.Note(rival, BiographySystem.Format("bio_strife_winner", emperor.getName()), emperor);
-            Install(empire, rival, NoteStrife);
+            Install(empire.CoreKingdom, rival, NoteStrife);
             if (emperor.isAlive()) BiographySystem.Kill(emperor, BiographySystem.Format("death_cause_strife", rival.getName()), rival);
         }
         else
@@ -351,17 +361,12 @@ public static class PrinceStruggleSystem
             LawEvents.FailedUsurper(rival, empire.CoreKingdom, "law_reason_failed_strife");
             BiographySystem.Kill(rival, BiographySystem.Format("death_cause_strife_lost", emperor.getName()), emperor, executed: true);
         }
-        foreach (City city in empire.CoreKingdom?.cities?.ToList() ?? new List<City>())
-        {
-            CityStabilityData state = city?.data == null ? null : CityStabilitySystem.State(city);
-            if (state != null) state.stability = Mathf.Max(0f, state.stability - 6f);
-        }
+        Shake(empire.CoreKingdom, 6f);
     }
 
     // 换上新君(照宫廷政变的做法：旧君离位，新君坐上君主官职)
-    private static void Install(Empire empire, Actor successor, string note)
+    private static void Install(Kingdom core, Actor successor, string note)
     {
-        Kingdom core = empire.CoreKingdom;
         Note(core, successor, note);
         KingdomRulers.Vacate(core);
         OfficeObject office = core.GetOffice();

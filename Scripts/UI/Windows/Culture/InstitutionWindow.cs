@@ -158,7 +158,7 @@ public partial class InstitutionWindow : ShellWindow<InstitutionWindow>, IShellR
             _culture = _realm.Culture;
             _lineViews = InstitutionSystem.BuildLineView(_realm);
         }
-        _foreignViews = InstitutionSystem.BuildCultureForeignView(_culture);
+        _foreignViews = InstitutionSystem.BuildCultureForeignView(_culture, _browsing ? null : _realm);
         if (FindView(_selectedId) == null) _selectedId = InstitutionTree.FirstOf(_lineViews);
         // 王国的简化朝堂、只看文化本身时没有朝廷那几页
         if (_empire == null && _page is Economy or Mood or Street) _page = Tree;
@@ -461,9 +461,12 @@ public partial class InstitutionWindow : ShellWindow<InstitutionWindow>, IShellR
         string body = BuildNodeTooltip(view).body;
         if (_browsing) body += "\n" + LM.Get("institution_culture_readonly").ColorString("#D9934A");
         bool held = view.Status is InstitutionNodeStatus.Enacted or InstitutionNodeStatus.Absorbed;
-        bool open = _realm != null && !held && !InstitutionTree.IsForeign(view) && view.Status != InstitutionNodeStatus.Superseded;
+        bool foreign = InstitutionSystem.IsForeignNode(_culture, view.Node);
+        // 外来的要学得到了才谈得上支持反对
+        bool open = _realm != null && !held && view.Status != InstitutionNodeStatus.Superseded &&
+                    (!InstitutionTree.IsForeign(view) || view.Status == InstitutionNodeStatus.ForeignReady && !_browsing);
         InstitutionReformState reform = view.Status == InstitutionNodeStatus.Reforming ? _realm?.State?.active_reform : null;
-        List<InstitutionNodeConfig> requires = held ? new List<InstitutionNodeConfig>() : InstitutionDefinitionRegistry.GetAllPrerequisites(view.Node)
+        List<InstitutionNodeConfig> requires = held || foreign ? new List<InstitutionNodeConfig>() : InstitutionDefinitionRegistry.GetAllPrerequisites(view.Node)
             .Select(id => InstitutionDefinitionRegistry.Get(id)).Where(node => node != null).Take(3).ToList();
         float middle = (open ? 176f : 0f) + (reform != null ? 50f : 0f) + requires.Count * 30f;
         NodeDetail.Draw(_detail, InstitutionTree.IconOf(view), InstitutionSystem.GetNodeName(view.Node, _culture),
@@ -517,12 +520,33 @@ public partial class InstitutionWindow : ShellWindow<InstitutionWindow>, IShellR
         return top + 176f;
     }
 
-    // 回退已掌握的、直接点亮(连同前置)都是神力，附庸也能用；推动改革要本国能推。浏览别的文化、外来的、已被取代的不给钮
+    // 回退已掌握的、直接点亮(连同前置)都是神力，附庸也能用；推动改革要本国能推。浏览别的文化、已被取代的不给钮。
+    // 外来制度：学得到了可以采纳(当一次变法来推)，也可以拒学、重新开门、直接施行；学来的能退回(连同拒学，见 InstitutionSystem.Adoption)
     private List<NodeDetail.Action> Actions(InstitutionNodeView view, bool held)
     {
         var actions = new List<NodeDetail.Action>();
-        if (_browsing || InstitutionTree.IsForeign(view) || view.Status == InstitutionNodeStatus.Superseded) return actions;
+        if (_browsing || view.Status == InstitutionNodeStatus.Superseded) return actions;
         string id = view.Node.id;
+        if (InstitutionSystem.IsForeignNode(_culture, view.Node))
+        {
+            void Add(string key, Func<bool> run, bool quiet = true, string tip = null) => actions.Add(new NodeDetail.Action
+                { Text = LM.Get(key), Run = () => Done(id, run()), Quiet = quiet, Tip = tip == null ? null : LM.Get(tip) });
+            if (held)
+            {
+                Add("institution_return", () => InstitutionSystem.Return(_culture, id), tip: "institution_return_tip");
+                return actions;
+            }
+            if (view.Status == InstitutionNodeStatus.ForeignShunned)
+            {
+                Add("institution_unshun", () => InstitutionSystem.Shun(_culture, id, true), false);
+                return actions;
+            }
+            if (!_readOnly && view.Status == InstitutionNodeStatus.Available) Add("institution_adopt", () => InstitutionSystem.StartReform(_realm, id), false);
+            if (!_readOnly && view.Status == InstitutionNodeStatus.Forceable) Add("institution_force_reform", () => InstitutionSystem.StartReform(_realm, id, true), false);
+            Add("institution_adopt_now", () => InstitutionSystem.ForceAdopt(_culture, id));
+            Add("institution_shun", () => InstitutionSystem.Shun(_culture, id, false), tip: "institution_shun_tip");
+            return actions;
+        }
         if (held)
         {
             actions.Add(new NodeDetail.Action { Text = LM.Get("institution_force_revoke"), Run = () => ForceRevoke(id), Quiet = true });
@@ -535,6 +559,13 @@ public partial class InstitutionWindow : ShellWindow<InstitutionWindow>, IShellR
         actions.Add(new NodeDetail.Action { Text = LM.Get("institution_force_enact"), Run = () => ForceEnact(id, false), Quiet = true });
         actions.Add(new NodeDetail.Action { Text = LM.Get("institution_force_enact_all"), Run = () => ForceEnact(id, true), Quiet = true });
         return actions;
+    }
+
+    private void Done(string nodeId, bool done)
+    {
+        if (!done) return;
+        _selectedId = nodeId;
+        Refresh();
     }
 
     private void ForceEnact(string nodeId, bool all)
