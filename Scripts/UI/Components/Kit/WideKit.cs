@@ -1426,6 +1426,7 @@ public static class WideKit
         if (go.TryGetComponent(out DraggableLayoutElement drag)) drag.enabled = false;
         var button = go.GetComponent<ActorTraitButton>();
         button.load(traitId);
+        EmpireCraft.Scripts.UI.Shell.IconReel.Follow(button.image, rect);
         button.unlockElement();
         button.fillTooltipData(asset);
     }

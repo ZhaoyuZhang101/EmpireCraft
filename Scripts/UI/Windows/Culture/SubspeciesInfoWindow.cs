@@ -176,7 +176,9 @@ public class SubspeciesInfoWindow : ShellWindow<SubspeciesInfoWindow>
             city => city.kingdom?.capital == city && own.Realms.Contains(city.kingdom) ? KingdomFlagSystem.FlagPicture(city.kingdom) : null,
             city => $"{city.kingdom?.GetKingdomName()} · {city.name}  {(Alive(city.getMainSubspecies()) ? city.getMainSubspecies().data.name : LM.Get("label_none"))}", CultureNav.OpenCity);
         DrawBody(page.Card(map + 8f, below, body, tall, LM.Get("subspecies_body"), "helmet"));
-        DrawTraits(page.Card(map + body + 16f, below, page.W - map - body - 16f, tall, LM.Get("language_traits"), "seal", _subspecies.getTraits().Count.ToString()));
+        DrawTraits(page.Card(map + body + 16f, below, page.W - map - body - 16f, tall, LM.Get("language_traits"), "seal"));
+        page.Button(LM.Get("trait_edit"), page.W - 11f - 64f, below + 6f, 64f, 26f, () => SubspeciesTraitWindow.Open(_subspecies), quiet: true, title: LM.Get("trait_edit"),
+            body: LM.Get("trait_edit_tip"), size: 14f);
     }
 
     // ───────── 演化谱系 ─────────

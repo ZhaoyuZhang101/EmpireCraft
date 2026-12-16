@@ -1261,14 +1261,14 @@ def obj_anchor(img):
 CITYDEV = {
     "house": obj_houses,
     "factory": obj_factory,
-    "market": lambda i: obj_market(i),
+    "market": lambda i: obj_stall(i),
     "port": obj_anchor,
     "barracks": obj_swords,
     "temple": obj_temple,
 }
 
 
-def obj_market(img):
+def obj_stall(img):
     """商业区：条纹遮阳篷(暗红/骨白)的货摊，台面上旧铜钱币一摞。"""
     over(img, shade(rrect([40, 96, 50, 214], 3), WOOD, bevel=4, grain=0.3))
     over(img, shade(rrect([206, 96, 216, 214], 3), WOOD, bevel=4, grain=0.3))
@@ -1768,7 +1768,7 @@ GODPOWERS.update({
 # 营建(城乡营建组)：立村、设镇、毁弃、改隶、迁城
 GODPOWERS.update({
     "place_village": (obj_houses, "plus"),
-    "place_town": (obj_market, "plus"),
+    "place_town": (obj_stall, "plus"),
     "raze_settlement": (obj_houses, "cross"),
     "assign_settlement": (obj_houses, "arrow"),
     "place_fort": (obj_wall, "plus"),

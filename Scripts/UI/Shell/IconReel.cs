@@ -7,6 +7,8 @@ namespace EmpireCraft.Scripts.UI.Shell;
 
 // 会动的图标：平时是原图，鼠标指着那一项(行、格、卡片标题)才播动画；选中的一项一直播。
 // 帧条在 ui/shell/anim(Tools/IconForge/anim_forge.py 导出，一帧 28×28 横排)，由 Pane.Picture 统一挂上，各窗口不用管。
+// 神力按钮、谋划、特质、理念徽章的帧在 ui/shell/anim/sheets(emblem_anim_forge.py 导出，一行一枚)，凭图认，不必经 ShellArt；
+// 不走 Pane 的原版按钮用 Follow 挂。
 // 不收射线：图标上多半盖着一块透明的可点区，是不是指着由 IconReelHost 按鼠标位置算，不挡点击和滚动
 public sealed class IconReel : MonoBehaviour
 {
@@ -18,12 +20,16 @@ public sealed class IconReel : MonoBehaviour
     private static readonly Dictionary<string, int> Speeds = ReadRates(Rates);
     private static readonly Dictionary<Sprite, string> Names = new();
     private static readonly Dictionary<string, Sprite[]> Strips = new();
+    // 大图里的：原图 → 哪张大图、第几行
+    private static Dictionary<Sprite, (IconReelSheets.Sheet sheet, int row)> _rows;
+    private static readonly Dictionary<Sprite, Sprite[]> Cut = new();
 
     private Image _image;
     private Sprite _rest;
     private Sprite[] _frames;
     private float _rate, _since = -1f;
-    private bool _placed, _always;
+    private bool _placed, _always, _whole;
+    private Func<bool> _picked;
     private RectTransform _zone;
     private Rect _area;
 
@@ -44,16 +50,76 @@ public sealed class IconReel : MonoBehaviour
         if (sprite != null && Speeds.ContainsKey(name)) Names[sprite] = name;
     }
 
-    public static void Attach(Image image)
+    public static void Attach(Image image) => Set(image);
+
+    // 原版的按钮(神力、特质)：zone 是按钮本身，picked 答是不是正选着
+    public static void Follow(Image image, RectTransform zone, Func<bool> picked = null)
     {
-        if (image.sprite == null || !Names.TryGetValue(image.sprite, out string name)) return;
-        Sprite[] frames = FramesOf(name, image.sprite);
-        if (frames.Length < 2) return;
+        IconReel reel = image == null ? null : Set(image);
+        if (reel == null) return;
+        reel._placed = true;
+        reel._always = false;
+        reel._zone = zone;
+        reel._whole = true;
+        reel._picked = picked;
+    }
+
+    private static IconReel Set(Image image)
+    {
+        Sprite sprite = image.sprite;
+        if (sprite == null) return null;
+        Sprite[] frames;
+        float rate;
+        if (Names.TryGetValue(sprite, out string name))
+        {
+            frames = FramesOf(name, sprite);
+            rate = Speeds[name];
+        }
+        else
+        {
+            frames = RowOf(sprite);
+            rate = IconReelSheets.Rate;
+        }
+        if (frames.Length < 2) return null;
         var reel = image.gameObject.AddComponent<IconReel>();
         reel._image = image;
-        reel._rest = image.sprite;
+        reel._rest = sprite;
         reel._frames = frames;
-        reel._rate = Speeds[name];
+        reel._rate = rate;
+        return reel;
+    }
+
+    private static Sprite[] RowOf(Sprite rest)
+    {
+        if (_rows == null)
+        {
+            _rows = new Dictionary<Sprite, (IconReelSheets.Sheet, int)>();
+            foreach (IconReelSheets.Sheet sheet in IconReelSheets.All)
+                for (int i = 0; i < sheet.Icons.Length; i++)
+                {
+                    // 有的地方取图带着扩展名，取到的未必是同一个对象
+                    foreach (string tail in new[] { "", ".png" })
+                    {
+                        Sprite sprite = SpriteTextureLoader.getSprite(sheet.Folder + sheet.Icons[i] + tail);
+                        if (sprite != null) _rows[sprite] = (sheet, i);
+                    }
+                }
+        }
+        if (!_rows.TryGetValue(rest, out (IconReelSheets.Sheet sheet, int row) at)) return Array.Empty<Sprite>();
+        if (Cut.TryGetValue(rest, out Sprite[] made)) return made;
+        Sprite whole = SpriteTextureLoader.getSprite("ui/shell/anim/sheets/" + at.sheet.Name);
+        if (whole == null) return Cut[rest] = Array.Empty<Sprite>();
+        // 贴图从下往上数，大图第一行在最上面
+        Rect area = whole.rect;
+        return Cut[rest] = Slice(whole, area.x, area.yMax - (at.row + 1) * Side, IconReelSheets.Frames, rest.pixelsPerUnit);
+    }
+
+    private static Sprite[] Slice(Sprite strip, float x, float y, int count, float unit)
+    {
+        var frames = new Sprite[count];
+        for (int i = 0; i < count; i++)
+            frames[i] = Sprite.Create(strip.texture, new Rect(x + i * Side, y, Side, Side), new Vector2(0.5f, 0.5f), unit);
+        return frames;
     }
 
     private static Sprite[] FramesOf(string name, Sprite rest)
@@ -62,10 +128,7 @@ public sealed class IconReel : MonoBehaviour
         Sprite strip = SpriteTextureLoader.getSprite("ui/shell/anim/" + name);
         if (strip == null) return Strips[name] = Array.Empty<Sprite>();
         Rect area = strip.rect;
-        var frames = new Sprite[(int)area.width / Side];
-        for (int i = 0; i < frames.Length; i++)
-            frames[i] = Sprite.Create(strip.texture, new Rect(area.x + i * Side, area.y, Side, Side), new Vector2(0.5f, 0.5f), rest.pixelsPerUnit);
-        return Strips[name] = frames;
+        return Strips[name] = Slice(strip, area.x, area.y, (int)area.width / Side, rest.pixelsPerUnit);
     }
 
     private void OnEnable() => IconReelHost.Add(this);
@@ -90,14 +153,15 @@ public sealed class IconReel : MonoBehaviour
     {
         if (_image == null) return;
         if (!_placed) Place();
-        if (!_always && !Pointed(pointer))
+        bool always = _always || _picked?.Invoke() == true;
+        if (!always && !Pointed(pointer))
         {
             Rest();
             return;
         }
         if (!Ours()) return;
         // 选中的按总时钟走，整页重画时不从头来
-        if (_since < 0f) _since = _always ? 0f : now;
+        if (_since < 0f) _since = always ? 0f : now;
         Sprite frame = _frames[(int)((now - _since) * _rate) % _frames.Length];
         if (_image.sprite != frame) _image.sprite = frame;
     }
@@ -107,7 +171,7 @@ public sealed class IconReel : MonoBehaviour
         if (_zone == null) return false;
         Canvas canvas = _image.canvas;
         Camera camera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-        return RectTransformUtility.ScreenPointToLocalPointInRectangle(_zone, pointer, camera, out Vector2 local) && _area.Contains(local);
+        return RectTransformUtility.ScreenPointToLocalPointInRectangle(_zone, pointer, camera, out Vector2 local) && (_whole ? _zone.rect : _area).Contains(local);
     }
 
     // 指着哪一片算指着它：盖在图标上的可点区 → 所在的行或格 → 卡片标题那一条 → 图标自己。

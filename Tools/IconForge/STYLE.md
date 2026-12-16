@@ -217,3 +217,5 @@ python Tools/IconForge/imperial_forge.py --preview
 平滑的 56×56 图标放进原版像素界面太突兀(玩家反馈"格格不入")，现在 `imperial_forge.py` 一律经 `pixelize()` 输出 **28×28 像素图**：
 256 画布写实绘制 → 冷峻调色(降饱和 25%、对比 1.3) → 缩到 28 → 透明度二值化 → 限 20 色 → 1px 深色描边 + 右下投影。
 页签不再套圆形徽章，改为独立器物(牌位、宫门、令牌、法典、竹简)，与原版页签一致。`HiResIconFilter` 对 28px 图自动跳过，保持最近邻清晰显示。
+
+神力、谋划、特质、理念徽章的动画由 `emblem_anim_forge.py` 出：这几类加了、改了图标后跑一遍，它重出 `ui/shell/anim/sheets/` 四张大图和 `IconReelSheets.cs`；动作按物件查 `MOVES`，没列的走一道斜光。

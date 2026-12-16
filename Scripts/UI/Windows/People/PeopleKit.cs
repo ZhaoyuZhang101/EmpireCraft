@@ -63,6 +63,7 @@ internal static class PeopleKit
         if (made.TryGetComponent(out DraggableLayoutElement drag)) drag.enabled = false;
         var button = made.GetComponent<ActorTraitButton>();
         button.load(id);
+        IconReel.Follow(button.image, rect);
         button.unlockElement();
         button.fillTooltipData(asset);
     }

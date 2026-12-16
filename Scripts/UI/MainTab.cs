@@ -130,6 +130,10 @@ internal static class MainTab
         SpecificClanListWindow.CreateAndInit(nameof(SpecificClanListWindow), new Vector2(590f, 380f));
         FactionDetailWindow.CreateAndInit(nameof(FactionDetailWindow), new Vector2(590f, 380f));
         TraitsSelectWindow.CreateAndInit(nameof(TraitsSelectWindow), new Vector2(590f, 380f));
+        // 人物、语言、物种增删特质(各自窗口「特质」卡的「编辑」)
+        PersonTraitWindow.CreateAndInit(nameof(PersonTraitWindow), new Vector2(590f, 380f));
+        LanguageTraitWindow.CreateAndInit(nameof(LanguageTraitWindow), new Vector2(590f, 380f));
+        SubspeciesTraitWindow.CreateAndInit(nameof(SubspeciesTraitWindow), new Vector2(590f, 380f));
         AddFactionMemberWindow.CreateAndInit(nameof(AddFactionMemberWindow), new Vector2(590f, 380f));
         AddFactionWindow.CreateAndInit(nameof(AddFactionWindow), new Vector2(590f, 380f));
         EmpireHistoryWindow.CreateAndInit(nameof(EmpireHistoryWindow), new Vector2(590f, 380f));
@@ -592,6 +596,7 @@ internal static class MainTab
             return;
         }
         _buttonsInOrder.Add(new KeyValuePair<string, PowerButton>(group, button));
+        EmpireCraft.Scripts.UI.Shell.IconReel.Follow(button.icon, (RectTransform)button.transform, () => PowerButtonSelector.instance?.selectedButton == button);
     }
 
     private static void Place(PowerButton button)

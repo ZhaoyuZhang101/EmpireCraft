@@ -161,7 +161,9 @@ public class LanguageInfoWindow : ShellWindow<LanguageInfoWindow>
         const float shelf = 330f, traits = 214f;
         DrawRealms(page.Card(0f, below, page.W - shelf - traits - 16f, tall, LM.Get("language_realms"), "banners", own.Realms.Count.ToString()), own);
         DrawShelf(page.Card(page.W - shelf - traits - 8f, below, shelf, tall, LM.Get(Books), "open_book", books.Count.ToString()), books);
-        DrawTraits(page.Card(page.W - traits, below, traits, tall, LM.Get("language_traits"), "seal", _language.getTraits().Count.ToString()));
+        DrawTraits(page.Card(page.W - traits, below, traits, tall, LM.Get("language_traits"), "seal"));
+        page.Button(LM.Get("trait_edit"), page.W - 11f - 64f, below + 6f, 64f, 26f, () => LanguageTraitWindow.Open(_language), quiet: true, title: LM.Get("trait_edit"),
+            body: LM.Get("trait_edit_tip"), size: 14f);
     }
 
     // 源流：创制者 → 其族 → 其国 → 其城，还在的都能点
