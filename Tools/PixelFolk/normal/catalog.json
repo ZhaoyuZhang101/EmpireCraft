@@ -13,6 +13,7 @@
     "nose",
     "mouth",
     "brows",
+    "makeup",
     "beard",
     "legs",
     "shoes",
@@ -44,10 +45,10 @@
       "slot": "eyes",
       "path": "items/eyes-common-soft.png",
       "bbox": [
-        459,
-        188,
-        566,
-        203
+        449,
+        185,
+        578,
+        211
       ],
       "name": "温和",
       "iris_mask": "masks/soft.png"
@@ -91,10 +92,10 @@
       "slot": "mouth",
       "path": "items/mouth-common-subtle_smile.png",
       "bbox": [
-        496,
-        246,
-        527,
-        250
+        487,
+        239,
+        538,
+        258
       ],
       "name": "柔和"
     },
@@ -114,9 +115,9 @@
       "path": "items/mouth-common-reserved.png",
       "bbox": [
         500,
-        246,
+        239,
         526,
-        250
+        258
       ],
       "name": "淡然"
     },
@@ -513,7 +514,8 @@
         806,
         935
       ],
-      "name": "唐 · 披帛前层"
+      "name": "唐 · 披帛前层",
+      "fit_profile": "female-shoulders-v2"
     },
     "back-tang-pibo": {
       "slot": "back",
@@ -550,7 +552,8 @@
       "name": "唐 · 绯色襦裙",
       "over_shoes": true,
       "waist_y": 556,
-      "waist_span": 192
+      "waist_span": 199,
+      "fit_profile": "female-shoulders-v2"
     },
     "robe-tang-ru-ivory-f": {
       "slot": "robe",
@@ -563,7 +566,8 @@
       ],
       "name": "唐 · 象牙白交领襦",
       "belt_anchor_y": 582,
-      "belt_span": 191
+      "belt_span": 202,
+      "fit_profile": "female-shoulders-v2"
     },
     "shoes-tang-embroidered": {
       "slot": "shoes",
@@ -582,25 +586,29 @@
       "path": "items/legs-ming-mamian-f.png",
       "bbox": [
         229,
-        741,
+        560,
         787,
         1452
       ],
       "name": "明 · 绛色马面裙",
-      "over_shoes": true
+      "over_shoes": true,
+      "waist_y": 560,
+      "waist_span": 167,
+      "fit_profile": "female-shoulders-v2"
     },
     "robe-ming-ao-teal-f": {
       "slot": "robe",
       "path": "items/robe-ming-ao-teal-f.png",
       "bbox": [
         221,
-        279,
+        275,
         798,
         888
       ],
       "name": "明 · 青袄",
       "belt_anchor_y": 648,
-      "belt_span": 218
+      "belt_span": 229,
+      "fit_profile": "female-shoulders-v2"
     },
     "shoes-ming-embroidered": {
       "slot": "shoes",
@@ -637,7 +645,8 @@
       ],
       "name": "清 · 紫色旗装",
       "belt_anchor_y": 650,
-      "belt_span": 257
+      "belt_span": 262,
+      "fit_profile": "female-shoulders-v2"
     },
     "shoes-qing-embroidered": {
       "slot": "shoes",
@@ -655,12 +664,13 @@
       "slot": "back",
       "path": "items/back-rome-palla.png",
       "bbox": [
-        232,
+        233,
         389,
-        780,
+        779,
         1319
       ],
-      "name": "罗马 · 披巾后层"
+      "name": "罗马 · 披巾后层",
+      "fit_profile": "female-shoulders-v2"
     },
     "outer-rome-palla-front": {
       "slot": "outer",
@@ -671,7 +681,8 @@
         689,
         923
       ],
-      "name": "罗马 · 披巾前层"
+      "name": "罗马 · 披巾前层",
+      "fit_profile": "female-shoulders-v2"
     },
     "belt-rome-gold": {
       "slot": "belt",
@@ -694,7 +705,8 @@
         557,
         375
       ],
-      "name": "罗马 · 铜项坠"
+      "name": "罗马 · 铜项坠",
+      "fit_profile": "female-shoulders-v2"
     },
     "robe-rome-stola-ivory-f": {
       "slot": "robe",
@@ -707,8 +719,9 @@
       ],
       "name": "罗马 · 斯托拉",
       "belt_anchor_y": 584,
-      "belt_span": 207,
-      "body_overlay": "bodies/rome-f-exposed.png"
+      "belt_span": 217,
+      "body_overlay": "bodies/rome-f-exposed.png",
+      "fit_profile": "female-shoulders-v2"
     },
     "hat-ming-mian": {
       "slot": "hat",
@@ -727,7 +740,7 @@
       "path": "items/robe-ming-gun-ink-m.png",
       "bbox": [
         197,
-        276,
+        275,
         821,
         1190
       ],
@@ -1653,25 +1666,27 @@
       "slot": "outer",
       "path": "items/outer-modern-female.png",
       "bbox": [
-        300,
+        303,
         288,
-        719,
+        716,
         779
       ],
-      "name": "现代 · 女式西装外套"
+      "name": "现代 · 女式西装外套",
+      "fit_profile": "female-shoulders-v2"
     },
     "robe-modern-female": {
       "slot": "robe",
       "path": "items/robe-modern-female.png",
       "bbox": [
-        363,
+        374,
         325,
-        652,
+        651,
         687
       ],
       "name": "现代 · 象牙色内搭",
       "belt_anchor_y": 675,
-      "belt_span": 247
+      "belt_span": 253,
+      "fit_profile": "female-shoulders-v2"
     },
     "legs-modern-female": {
       "slot": "legs",
@@ -1684,7 +1699,8 @@
       ],
       "name": "长裤",
       "hide_legs_from": 845,
-      "hide_legs_to": 1422
+      "hide_legs_to": 1422,
+      "fit_profile": "female-shoulders-v2"
     },
     "shoes-modern-female": {
       "slot": "shoes",
@@ -1696,12 +1712,227 @@
         1518
       ],
       "name": "鞋"
+    },
+    "eyes-common-cute": {
+      "slot": "eyes",
+      "path": "items/eyes-common-cute.png",
+      "bbox": [
+        449,
+        184,
+        578,
+        211
+      ],
+      "name": "圆杏眼",
+      "iris_mask": "masks/cute.png"
+    },
+    "mouth-common-cute": {
+      "slot": "mouth",
+      "path": "items/mouth-common-cute.png",
+      "bbox": [
+        487,
+        239,
+        538,
+        258
+      ],
+      "name": "甜笑"
+    },
+    "brows-common-elegant": {
+      "slot": "brows",
+      "path": "items/brows-common-elegant.png",
+      "bbox": [
+        459,
+        172,
+        567,
+        182
+      ],
+      "name": "端雅眉",
+      "palette_role": "brows"
+    },
+    "brows-common-cute": {
+      "slot": "brows",
+      "path": "items/brows-common-cute.png",
+      "bbox": [
+        461,
+        167,
+        578,
+        183
+      ],
+      "name": "柔弯眉",
+      "palette_role": "brows"
+    },
+    "makeup-common-soft": {
+      "slot": "makeup",
+      "path": "items/makeup-common-soft.png",
+      "bbox": [
+        455,
+        208,
+        568,
+        257
+      ],
+      "name": "淡桃妆"
+    },
+    "makeup-common-red": {
+      "slot": "makeup",
+      "path": "items/makeup-common-red.png",
+      "bbox": [
+        456,
+        211,
+        570,
+        257
+      ],
+      "name": "朱唇妆"
+    },
+    "makeup-common-eye": {
+      "slot": "makeup",
+      "path": "items/makeup-common-eye.png",
+      "bbox": [
+        454,
+        181,
+        577,
+        257
+      ],
+      "name": "暮色眼妆"
+    },
+    "outer-modern-cardigan": {
+      "slot": "outer",
+      "path": "items/outer-modern-cardigan.png",
+      "bbox": [
+        305,
+        319,
+        716,
+        814
+      ],
+      "name": "奶油色开衫",
+      "covers_attachments": [
+        "robe-modern-evening-sleeves"
+      ],
+      "fit_profile": "female-shoulders-v2"
+    },
+    "robe-modern-floral-f": {
+      "slot": "robe",
+      "path": "items/robe-modern-floral-f.png",
+      "bbox": [
+        289,
+        328,
+        732,
+        1249
+      ],
+      "name": "深蓝碎花连衣裙",
+      "body_overlay": "bodies/modern-floral-exposed.png",
+      "belt_anchor_y": 574,
+      "belt_span": 208,
+      "fit_profile": "female-shoulders-v2"
+    },
+    "shoes-modern-floral": {
+      "slot": "shoes",
+      "path": "items/shoes-modern-floral.png",
+      "bbox": [
+        370,
+        1454,
+        648,
+        1518
+      ],
+      "name": "蓝灰低跟鞋"
+    },
+    "legs-modern-pleated-f": {
+      "slot": "legs",
+      "path": "items/legs-modern-pleated-f.png",
+      "bbox": [
+        293,
+        566,
+        729,
+        1278
+      ],
+      "name": "雾蓝百褶裙",
+      "over_shoes": true,
+      "waist_y": 566,
+      "waist_span": 171,
+      "fit_profile": "female-shoulders-v2"
+    },
+    "robe-modern-bow-blouse-f": {
+      "slot": "robe",
+      "path": "items/robe-modern-bow-blouse-f.png",
+      "bbox": [
+        303,
+        283,
+        715,
+        813
+      ],
+      "name": "蝴蝶结衬衣",
+      "belt_anchor_y": 570,
+      "belt_span": 173,
+      "tuck_under_skirt": true,
+      "fit_profile": "female-shoulders-v2"
+    },
+    "shoes-modern-maryjane": {
+      "slot": "shoes",
+      "path": "items/shoes-modern-maryjane.png",
+      "bbox": [
+        384,
+        1430,
+        634,
+        1519
+      ],
+      "name": "雾蓝玛丽珍鞋"
+    },
+    "robe-modern-evening-f": {
+      "slot": "robe",
+      "path": "items/robe-modern-evening-f.png",
+      "bbox": [
+        282,
+        330,
+        739,
+        1455
+      ],
+      "name": "酒红缎面礼裙",
+      "body_overlay": "bodies/modern-evening-exposed.png",
+      "belt_anchor_y": 583,
+      "belt_span": 199,
+      "attached_layer": "robe-modern-evening-sleeves",
+      "fit_profile": "female-shoulders-v2"
+    },
+    "neck-modern-pendant": {
+      "slot": "neck",
+      "path": "items/neck-modern-pendant.png",
+      "bbox": [
+        484,
+        365,
+        542,
+        446
+      ],
+      "name": "小金吊坠",
+      "fit_profile": "female-shoulders-v2"
+    },
+    "shoes-modern-evening": {
+      "slot": "shoes",
+      "path": "items/shoes-modern-evening.png",
+      "bbox": [
+        381,
+        1467,
+        635,
+        1521
+      ],
+      "name": "酒红低跟鞋"
+    },
+    "robe-modern-evening-sleeves": {
+      "slot": "robe",
+      "path": "items/robe-modern-evening-sleeves.png",
+      "bbox": [
+        359,
+        331,
+        666,
+        440
+      ],
+      "name": "晚礼裙短袖",
+      "internal": true,
+      "fit_profile": "female-shoulders-v2"
     }
   },
   "bodies": {
     "male": "bodies/male.png",
     "female": "bodies/female.png",
-    "asante": "bodies/asante.png"
+    "asante": "bodies/asante.png",
+    "female_cute": "bodies/female_cute.png"
   },
   "anchors": {
     "axis_x": 512,
@@ -1724,5 +1955,11 @@
     0,
     925,
     1536
+  ],
+  "avatar_crop": [
+    293,
+    7,
+    731,
+    407
   ]
 }

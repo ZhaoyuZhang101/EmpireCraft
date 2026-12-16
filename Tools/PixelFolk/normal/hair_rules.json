@@ -2,6 +2,8 @@
   "version": 1,
   "natural": {
     "huaxia": ["ink"],
+    "manzhou": ["ink"],
+    "india": ["ink"],
     "western": ["blond", "copper", "ink"],
     "mongol": ["ink"],
     "arabic": ["ink"],
@@ -9,7 +11,8 @@
     "generic": ["ink"]
   },
   "alias": {
-    "Huaxia": "huaxia", "Origins": "huaxia", "hx": "huaxia",
+    "Huaxia": "huaxia", "China": "huaxia", "Shanhai": "huaxia", "hx": "huaxia",
+    "India": "india", "Manzhou": "manzhou", "Roma": "western",
     "west": "western", "Western": "western", "Youmu": "mongol",
     "nomad": "mongol", "Arabic": "arabic", "arab": "arabic"
   },

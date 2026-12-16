@@ -24,9 +24,9 @@
     },
     {
       "id": "gentle",
-      "name": "温和",
+      "name": "端雅",
       "eyes": "soft",
-      "brows": "soft_arc",
+      "brows": "elegant",
       "mouth": "subtle_smile"
     },
     {
@@ -42,6 +42,14 @@
       "eyes": "relaxed_narrow",
       "brows": "low_straight",
       "mouth": "reserved"
+    },
+    {
+      "id": "cute",
+      "name": "甜美",
+      "eyes": "cute",
+      "brows": "cute",
+      "mouth": "cute",
+      "body_variant": "female_cute"
     }
   ],
   "eyebrows": [
@@ -72,6 +80,14 @@
     {
       "id": "asante",
       "name": "自然眉"
+    },
+    {
+      "id": "elegant",
+      "name": "端雅眉"
+    },
+    {
+      "id": "cute",
+      "name": "柔弯眉"
     }
   ],
   "iris_palettes": [
@@ -135,10 +151,10 @@
       "id": "ink",
       "name": "墨黑",
       "ramp": [
-        "#242638",
-        "#3d4159",
-        "#60647e",
-        "#9495af"
+        "#0c0c0e",
+        "#161517",
+        "#262426",
+        "#413d3c"
       ]
     },
     {
@@ -189,6 +205,26 @@
         "#aca0a2",
         "#d9d1b9",
         "#f6eed2"
+      ]
+    },
+    {
+      "id": "blond",
+      "name": "金发",
+      "ramp": [
+        "#393148",
+        "#857048",
+        "#d5ac61",
+        "#f8e5b2"
+      ]
+    },
+    {
+      "id": "copper",
+      "name": "铜红",
+      "ramp": [
+        "#372539",
+        "#783f37",
+        "#b86643",
+        "#eca670"
       ]
     }
   ],
@@ -300,5 +336,88 @@
   "age_thresholds": {
     "middle": 40,
     "elder": 60
+  },
+  "makeup": [
+    {
+      "id": "none",
+      "name": "自然"
+    },
+    {
+      "id": "soft",
+      "name": "淡桃妆"
+    },
+    {
+      "id": "red",
+      "name": "朱唇妆"
+    },
+    {
+      "id": "eye",
+      "name": "暮色眼妆"
+    }
+  ],
+  "hair_rules": {
+    "version": 1,
+    "natural": {
+      "huaxia": [
+        "ink"
+      ],
+      "manzhou": [
+        "ink"
+      ],
+      "india": [
+        "ink"
+      ],
+      "western": [
+        "blond",
+        "copper",
+        "ink"
+      ],
+      "mongol": [
+        "ink"
+      ],
+      "arabic": [
+        "ink"
+      ],
+      "asante": [
+        "ink"
+      ],
+      "generic": [
+        "ink"
+      ]
+    },
+    "alias": {
+      "Huaxia": "huaxia",
+      "China": "huaxia",
+      "Shanhai": "huaxia",
+      "hx": "huaxia",
+      "India": "india",
+      "Manzhou": "manzhou",
+      "Roma": "western",
+      "west": "western",
+      "Western": "western",
+      "Youmu": "mongol",
+      "nomad": "mongol",
+      "Arabic": "arabic",
+      "arab": "arabic"
+    },
+    "age_colors": {
+      "elder": "silver"
+    },
+    "dye": {
+      "era": "modern",
+      "price": 24,
+      "custom_price": 36,
+      "demo_balance": 120,
+      "palettes": [
+        "ink",
+        "blond",
+        "copper",
+        "chestnut",
+        "navy",
+        "violet",
+        "silver",
+        "platinum"
+      ]
+    }
   }
 }

@@ -34,6 +34,7 @@ public static partial class TerminalHost
     private sealed class Garment
     {
         public string Slot, Id, Name, Civ, Kind, Sex;
+        public bool ChildFit;
         public int First, Last = 6;
         public Dictionary<string, int> Bonuses = new();
     }
@@ -41,7 +42,8 @@ public static partial class TerminalHost
     private sealed class WardrobeRules
     {
         public readonly Dictionary<string, Garment> Items = new();
-        public readonly Dictionary<string, string> Hair = new();
+        public readonly Dictionary<string, Garment> Hair = new();
+        public readonly Dictionary<string, Garment> Faces = new();
         public readonly Dictionary<string, double> KindPrice = new();
         public readonly Dictionary<string, double> SlotPrice = new();
         public readonly List<string> Dyes = new();
@@ -76,7 +78,8 @@ public static partial class TerminalHost
                     {
                         Slot = slot, Id = pair.Key, Name = item["name"]?.ToString() ?? pair.Key, Civ = item["civ"]?.ToString() ?? "any",
                         Kind = item["kind"]?.ToString() ?? "casual", Sex = item["sex"]?.ToString() ?? "any",
-                        First = item["first"]?.Value<int>() ?? 0, Last = item["last"]?.Value<int>() ?? 6
+                        First = item["first"]?.Value<int>() ?? 0, Last = item["last"]?.Value<int>() ?? 6,
+                        ChildFit = item["fit"]?.ToString() == "child"
                     };
                     if (item["bonuses"] is JObject bonuses)
                         foreach (KeyValuePair<string, JToken> bonus in bonuses) garment.Bonuses[bonus.Key] = bonus.Value.Value<int>();
@@ -84,7 +87,19 @@ public static partial class TerminalHost
                 }
             }
             if (root["hair"] is JObject hair)
-                foreach (KeyValuePair<string, JToken> pair in hair) loaded.Hair[pair.Key] = pair.Value["name"]?.ToString() ?? pair.Key;
+                foreach (KeyValuePair<string, JToken> pair in hair)
+                    loaded.Hair[pair.Key] = new Garment
+                    {
+                        Slot = "hair", Id = pair.Key, Name = pair.Value["name"]?.ToString() ?? pair.Key,
+                        Sex = pair.Value["sex"]?.ToString() ?? "any", ChildFit = pair.Value["fit"]?.ToString() == "child"
+                    };
+            if (root["faces"] is JObject faces)
+                foreach (KeyValuePair<string, JToken> pair in faces)
+                    loaded.Faces[pair.Key] = new Garment
+                    {
+                        Slot = "face", Id = pair.Key, Sex = pair.Value["sex"]?.ToString(),
+                        ChildFit = pair.Value["fit"]?.ToString() == "child"
+                    };
             if (root["price"] is JObject price)
             {
                 if (price["kind"] is JObject kinds)
@@ -118,7 +133,18 @@ public static partial class TerminalHost
     private static string WearCiv(Kingdom kingdom)
     {
         string line = RealmNamingSystem.LineOf(kingdom);
-        return line == "Youmu" ? "nomad" : line == "Arabic" ? "arab" : line == "Japan" ? "jp" : line == "Huaxia" || line == "Origins" || line == "" ? "hx" : "west";
+        string culture = CultureService.GetRealmCulture(kingdom);
+        if (string.Equals(culture, "China", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(culture, "Huaxia", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(culture, "Shanhai", StringComparison.OrdinalIgnoreCase)) return "hx";
+        return line switch
+        {
+            "Huaxia" or "Origins" or "" => "other",
+            "Youmu" => "nomad",
+            "Arabic" => "arab",
+            "Japan" => "jp",
+            _ => "west"
+        };
     }
 
     private static int WearPeriod(Kingdom kingdom)
@@ -131,8 +157,7 @@ public static partial class TerminalHost
     // 这位君主买这一件要多少私财；买不了给 -1
     private static int WearPrice(Seat seat, Garment garment, WardrobeRules rules)
     {
-        bool male = seat.Who.Male;
-        if (garment.Sex == "m" && !male || garment.Sex == "f" && male) return -1;
+        if (!FitsWardrobe(seat.Who, garment)) return -1;
         int period = WearPeriod(seat.Realm);
         if (garment.First > period) return -1;
         double price = (rules.KindPrice.TryGetValue(garment.Kind, out double kind) ? kind : 60d) *
@@ -143,6 +168,11 @@ public static partial class TerminalHost
         if (garment.Last < period) price *= 1.5d;
         return Math.Max(5, (int)Math.Round(price));
     }
+
+    private static bool ChildWardrobe(PersonView person) => person.Age >= 0 && !person.Adult;
+
+    private static bool FitsWardrobe(PersonView person, Garment item) =>
+        item.ChildFit == ChildWardrobe(person) && (item.Sex == "any" || item.Sex == (person.Male ? "m" : "f"));
 
     // 君主穿着的(给 Look 接在后头)：哪一样=哪一件，逗号隔开；"none" 是这一样空着，发式/染发/布料配色也在里头
     // 按人物编号认(君主改纯数据后多半没有实体；落成、并回换了编号席位会跟上，见 SeatPerson)
@@ -197,9 +227,10 @@ public static partial class TerminalHost
     private static Dictionary<string, int> WornBonus(Seat seat, WardrobeRules rules)
     {
         var bonus = new Dictionary<string, int>();
+        PersonView wearer = seat.Who;
         foreach (KeyValuePair<string, string> pair in seat.Wear.ToArray())
         {
-            if (!rules.Items.TryGetValue(pair.Key + ":" + pair.Value, out Garment garment)) continue;
+            if (!rules.Items.TryGetValue(pair.Key + ":" + pair.Value, out Garment garment) || !FitsWardrobe(wearer, garment)) continue;
             foreach (KeyValuePair<string, int> item in garment.Bonuses)
             {
                 if (!rules.StatMap.TryGetValue(item.Key, out string stat)) continue;
@@ -214,23 +245,37 @@ public static partial class TerminalHost
     private static JObject ShopJson(Seat seat)
     {
         WardrobeRules rules = Wardrobe();
+        PersonView wearer = seat.Who;
+        bool child = ChildWardrobe(wearer);
+        bool FitsKey(string key)
+        {
+            if (key.StartsWith("face:", StringComparison.Ordinal))
+                return rules.Faces.TryGetValue(key.Substring(5), out Garment face) && FitsWardrobe(wearer, face);
+            if (key.StartsWith("hair:", StringComparison.Ordinal))
+                return rules.Hair.TryGetValue(key.Substring(5), out Garment hair) && FitsWardrobe(wearer, hair);
+            if (child && !key.StartsWith("robe:", StringComparison.Ordinal) && !key.StartsWith("pin:", StringComparison.Ordinal))
+                return false;
+            return !rules.Items.TryGetValue(key, out Garment item) || FitsWardrobe(wearer, item);
+        }
         var price = new JObject();
         foreach (KeyValuePair<string, Garment> pair in rules.Items)
         {
             int cost = WearPrice(seat, pair.Value, rules);
             if (cost >= 0) price[pair.Key] = cost;
         }
-        foreach (string style in rules.Hair.Keys) price["hair:" + style] = rules.HairPrice;
+        foreach (Garment hair in rules.Hair.Values)
+            if (FitsWardrobe(wearer, hair)) price["hair:" + hair.Id] = rules.HairPrice;
         var wear = new JObject();
-        foreach (KeyValuePair<string, string> pair in seat.Wear) wear[pair.Key] = pair.Value;
+        foreach (KeyValuePair<string, string> pair in seat.Wear)
+            if (FitsKey(pair.Key + ":" + pair.Value)) wear[pair.Key] = pair.Value;
         var bonus = new JObject();
         foreach (KeyValuePair<string, int> pair in WornBonus(seat, rules)) bonus[pair.Key] = pair.Value;
         return new JObject
         {
-            ["money"] = seat.Who.Money, ["own"] = new JArray(seat.Wardrobe.ToArray()), ["wear"] = wear, ["price"] = price, ["bonus"] = bonus,
+            ["money"] = wearer.Money, ["own"] = new JArray(seat.Wardrobe.Where(FitsKey).ToArray()), ["wear"] = wear, ["price"] = price, ["bonus"] = bonus,
             ["dye"] = new JObject
             {
-                ["open"] = WearPeriod(seat.Realm) >= rules.DyeFrom, ["price"] = rules.DyePrice, ["custom"] = rules.DyeCustomPrice,
+                ["open"] = !child && WearPeriod(seat.Realm) >= rules.DyeFrom, ["price"] = rules.DyePrice, ["custom"] = rules.DyeCustomPrice,
                 ["palettes"] = new JArray(rules.Dyes.ToArray())
             },
             ["fabric"] = new JObject { ["price"] = rules.FabricPrice }
@@ -261,6 +306,19 @@ public static partial class TerminalHost
         string slot = parts[0], name = parts[1];
         WardrobeRules rules = Wardrobe();
         bool garment = WearSlots.Contains(slot);
+        PersonView wearer = seat.Who;
+        // 容貌随人物选择，不计入衣柜商品，也不扣私财。
+        if (slot == "face")
+        {
+            if (id != "wear_put") return true;
+            if (name.Length == 0) seat.Wear.Remove(slot);
+            else if (rules.Faces.TryGetValue(name, out Garment face) && FitsWardrobe(wearer, face))
+                seat.Wear[slot] = name;
+            return true;
+        }
+        if (ChildWardrobe(wearer) && slot != "robe" && slot != "pin" && slot != "hair") return true;
+        if (slot == "hair" && name.Length != 0 &&
+            (!rules.Hair.TryGetValue(name, out Garment hair) || !FitsWardrobe(wearer, hair))) return true;
         if (id == "wear_dye")
         {
             if (slot != "dye" || WearPeriod(seat.Realm) < rules.DyeFrom) return true;
@@ -284,7 +342,8 @@ public static partial class TerminalHost
         {
             if (name.Length == 0) seat.Wear.Remove(slot);
             else if (name == "none" && garment && slot != "robe") seat.Wear[slot] = "none";
-            else if (seat.Wardrobe.Contains(target)) seat.Wear[slot] = name;
+            else if (seat.Wardrobe.Contains(target) && (!garment ||
+                     rules.Items.TryGetValue(target, out Garment owned) && FitsWardrobe(wearer, owned))) seat.Wear[slot] = name;
             WornChanged();
             return true;
         }
@@ -292,7 +351,6 @@ public static partial class TerminalHost
         int cost;
         if (slot == "hair")
         {
-            if (!rules.Hair.ContainsKey(name)) return true;
             cost = rules.HairPrice;
         }
         else

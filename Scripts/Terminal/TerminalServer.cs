@@ -19,6 +19,9 @@ public sealed class TerminalServer
     internal static bool IsPortraitPage(string path) =>
         Regex.IsMatch(path, @"\A/portraits-hd-[0-9]{2}-[0-9a-f]{12}\.webp\z");
 
+    internal static bool IsCelPortrait(string path) =>
+        Regex.IsMatch(path, @"\A/portraits-cel/[a-z0-9]+(?:-[a-z0-9]+)*-(?:full|head)-[0-9a-f]{12}\.webp\z");
+
     public struct Reply
     {
         public int Status;

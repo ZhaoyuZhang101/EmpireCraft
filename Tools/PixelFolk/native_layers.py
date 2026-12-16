@@ -43,8 +43,8 @@ class PaperDoll:
         lo=np.floor(pos).astype(int);hi=np.minimum(lo+1,len(colors)-1);f=(pos-lo)[:,:,None]
         out=colors[lo]*(1-f)+colors[hi]*f
         if role=='hair':
-            dark=v<34;out[dark]=np.array([30,29,48])
-            bright=v>235;out[bright]=out[bright]*.65+np.array([244,237,247])*.35
+            dark=v<34;out[dark]=colors[0]
+            bright=v>235;out[bright]=out[bright]*.65+240*.35
         if mask is not None:
             m=np.asarray(mask)[:,:,3]>0;rgb[m]=out[m];a[:,:,:3]=np.clip(rgb,0,255).astype('uint8')
         else:a[:,:,:3]=np.clip(out,0,255).astype('uint8')
@@ -56,6 +56,9 @@ class PaperDoll:
         belt_center=anchors.get('belt_y',550)
         foot_bounds=anchors.get('foot_bounds',[500,760])
         keys=list(look.get('items',[]))
+        body_id=look.get('body','male')
+        if body_id=='female' and face.get('body_variant'):
+            body_id=face['body_variant']
         if self.options.get('ages'):
             years=look.get('age_years',0)
             thresholds=self.options['age_thresholds']
@@ -64,22 +67,30 @@ class PaperDoll:
             age_sex='female' if look.get('body')=='female' else 'male'
             if age!='adult':
                 keys.append(f'age-{age_sex}-{age}')
-            for field in ('beard','mark'):
+            for field in ('beard','mark','makeup'):
                 value=look.get(field,'none')
                 if value!='none':
                     keys.append(f'{field}-common-{value}')
-        if look.get('body')!='asante':
+        if look.get('body','male') not in ('asante','female'):
             keys+=['nose-common-small']
         keys+=['eyes-common-'+look.get('eyes',face['eyes']),
                'mouth-common-'+look.get('mouth',face['mouth']),
                'brows-common-'+look.get('brows',face['brows'])]
         hair=look.get('hair','short')
         if hair:
-            keys+=['hair-common-'+hair]
-            if hair=='long':keys+=['back-common-long-hair']
+            hair_key='hair-common-'+hair
+            keys.append(hair_key)
+            back=self.catalog['assets'].get(hair_key,{}).get('back_layer')
+            if back:
+                keys.append(back)
+            elif hair=='long':
+                keys.append('back-common-long-hair')
         # Render only supplied real assets; a typo is a build failure.
         for key in keys:
             if key not in self.catalog['assets']:raise KeyError(f'Missing asset: {key}')
+        covered={part for key in keys for part in self.catalog['assets'][key].get('covers_attachments',[])}
+        keys=[part for key in keys for part in (key,self.catalog['assets'][key].get('attached_layer'))
+              if part and part not in covered]
         keys=[k for k in keys if not self.catalog['assets'][k].get('requires_hat') or self.catalog['assets'][k]['requires_hat'] in keys]
         hatmode=next((self.catalog['assets'][k].get('hair_mode') for k in keys
                       if self.catalog['assets'][k]['slot']=='hat'),None)
@@ -92,17 +103,18 @@ class PaperDoll:
                     if self.catalog['assets'][k]['slot']=='robe'),belt_center)
         waistspan=next((self.catalog['assets'][k].get('belt_span') for k in keys
                       if self.catalog['assets'][k]['slot']=='robe'),None)
-        skirtkey=next((k for k in keys if self.catalog['assets'][k].get('over_shoes')),None)
+        skirtkey=next((k for k in keys if self.catalog['assets'][k].get('over_shoes')
+                       and self.catalog['assets'][k].get('waist_y') is not None),None)
         tuck=any(self.catalog['assets'][k].get('tuck_under_skirt') for k in keys)
         if skirtkey and tuck:
-            skirtrec=self.catalog['assets'][skirtkey];waist=skirtrec['waist_y'];waistspan=skirtrec['waist_span']
+            skirtrec=self.catalog['assets'][skirtkey];waist=skirtrec['waist_y'];waistspan=skirtrec.get('waist_span',waistspan)
         roman=any(k.startswith('robe-rome-') for k in keys)
         body_overlay=next((self.catalog['assets'][k].get('body_overlay') for k in keys
                           if self.catalog['assets'][k]['slot']=='robe'),None)
         feetcut=next((self.catalog['assets'][k].get('hide_feet_y') for k in keys
                       if self.catalog['assets'][k]['slot']=='shoes'),None)
         out=Image.new('RGBA',self.size)
-        body=Image.open(ROOT/self.catalog['bodies'][look.get('body','male')]).convert('RGBA')
+        body=Image.open(ROOT/self.catalog['bodies'][body_id]).convert('RGBA')
         arm_covers=[self.catalog['assets'][k]['body_arms_clip'] for k in keys
                     if self.catalog['assets'][k].get('body_arms_clip')]
         if arm_covers:
@@ -306,7 +318,7 @@ def editor():
     for sex,path in cat['bodies'].items():
         im=Image.open(ROOT/path).convert('RGBA');box=im.getbbox();bodies[sex]={'image':encode_png(im.crop(box)),'offset':[box[0],box[1]]}
     payload={'canvas':cat['canvas'],'order':cat['order'],'assets':assets,'bodies':bodies,
-             'anchors':cat.get('anchors',{}),'face_crop':cat.get('face_preview_crop',[465,0,795,330]),
+             'anchors':cat.get('anchors',{}),'face_crop':cat.get('avatar_crop',cat.get('face_preview_crop',[465,0,795,330])),
              'full_crop':cat.get('full_preview_crop',[300,0,955,1254]),
              'options':engine.options,'outfits':read('outfits.json')+(read('mixes.json') if (ROOT/'mixes.json').exists() else [])}
     payload['overlays']={}

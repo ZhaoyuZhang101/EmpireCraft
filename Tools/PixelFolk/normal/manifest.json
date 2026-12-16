@@ -132,5 +132,32 @@
   "production_prompt_set": "production_prompts.json",
   "integration": "INTEGRATION.md",
   "appearance_details": "preview_face_details.png",
-  "military_and_modern": "preview_uniforms.png"
+  "military_and_modern": "preview_uniforms.png",
+  "body_types": "body_types/body_types.json",
+  "body_type_preview": "preview_body_types.png",
+  "makeup_preview": "preview_makeup.png",
+  "culture_and_hair_rules": "hair_rules.json",
+  "modern_dresses": "preview_modern_dresses.png",
+  "female_shoulder_comparison": "preview_female_shoulders.png",
+  "female_fit_check": "preview_female_fit_check.png",
+  "mixed_clothing": "preview_mixed_clothing.png",
+  "repaired_ming_collars": "preview_ming_collars.png",
+  "cel_style_studies": "preview_cel_style_studies.png",
+  "reference_style": {
+    "figures": "reference_style/preview_figures.png",
+    "faces": "preview_terminal_faces.png",
+    "demo": "reference_style/wardrobe/wardrobe.html",
+    "parts": "reference_style/wardrobe/catalog.json",
+    "prompts": "reference_style/prompts.json",
+    "wardrobe": "reference_style/wardrobe/wardrobe.html",
+    "wardrobe_catalog": "reference_style/wardrobe/catalog.json",
+    "wardrobe_validation": "reference_style/wardrobe/validation.json",
+    "hair_styles": "reference_style/preview_hair_styles.png",
+    "hair_prompts": "reference_style/hair_prompts.json",
+    "hair_colors": "reference_style/preview_hair_colors.png",
+    "wardrobe_faces": "reference_style/preview_wardrobe_faces.png",
+    "han": "reference_style/preview_han.png",
+    "redraws": "reference_style/redraws/catalog.json",
+    "redraws_preview": "reference_style/preview_redraws.png"
+  }
 }

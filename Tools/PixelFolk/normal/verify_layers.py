@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 from build_layers import ROOT, SIZE, render
+from appearance_policy import dye_quote, eligible_outfits, natural_hair
 
 
 def verify_assets():
@@ -25,6 +26,7 @@ def verify_assets():
         'ming-emperor','pope-m','mongol-m','abbasid-m','viking-m','asante-m',
         'ming-dao','ming-casual','ming-dachang',
         'ming-army','modern-uniform','modern-suit','modern-casual','modern-female',
+        'modern-floral','modern-pleated','modern-evening',
     }
     with_pages=[Image.open(ROOT/'packed'/page['path']).convert('RGBA') for page in atlas['pages']]
     for key, rec in atlas['assets'].items():
@@ -37,6 +39,28 @@ def verify_assets():
     for look in outfits+variants:
         sprite=engine.compose(look)
         assert sprite.size==SIZE and sprite.getbbox(), look['id']
+    blouse_mix=next(look for look in outfits if look['id']=='modern-pleated')
+    blouse_mix=dict(blouse_mix,items=['robe-modern-bow-blouse-f','legs-ming-xunshang-m'])
+    belted=dict(blouse_mix,items=blouse_mix['items']+['belt-rome-gold'])
+    waist=(410,550,614,615)
+    assert not np.array_equal(engine.compose(blouse_mix).crop(waist),engine.compose(belted).crop(waist))
+    blends={look['id']:look for look in variants}
+    skirt=np.asarray(engine.compose(blends['mix-mamian-blouse']))[577:760,467:557].astype(np.int16)
+    assert np.all(skirt[:,:,3]==255) and np.all(skirt[:,:,0]>skirt[:,:,1]*1.38), 'Visible undershirt below the waistband'
+    sleeve_key='robe-modern-evening-sleeves'
+    sleeve,box=engine.image(sleeve_key)
+    cardigan,coat_box=engine.image('outer-modern-cardigan')
+    sleeve_frame=Image.new('RGBA',SIZE)
+    sleeve_frame.paste(sleeve,box[:2])
+    coat_frame=Image.new('RGBA',SIZE)
+    coat_frame.paste(cardigan,coat_box[:2])
+    sleeve_pixels=np.asarray(sleeve_frame)
+    exposed=(sleeve_pixels[:,:,3]>0)&(np.asarray(coat_frame)[:,:,3]==0)
+    assert exposed.sum()>50, 'Expected some cap sleeve to extend beyond the cardigan'
+    standalone=next(look for look in outfits if look['id']=='modern-evening')
+    assert np.array_equal(np.asarray(engine.compose(standalone))[exposed],sleeve_pixels[exposed])
+    covered=np.asarray(engine.compose(blends['mix-evening-cardigan']))
+    assert not np.all(covered[exposed]==sleeve_pixels[exposed],axis=1).any(), 'Cap sleeve pixels escape the cardigan'
     casual=next(look for look in outfits if look['id']=='ming-casual')
     original=np.asarray(engine.compose(casual))
     dyed=np.asarray(engine.compose(dict(casual,fabric_palette='indigo')))
@@ -57,6 +81,30 @@ def verify_assets():
     beard_delta=np.any(np.array(engine.compose(plain))!=np.array(engine.compose(dict(plain,beard='full'))),axis=2)
     assert age_delta.sum()>500 and not age_delta[285:].any()
     assert beard_delta.sum()>500 and not beard_delta[:193].any() and not beard_delta[330:].any()
+    look=dict(body='female',face_preset='cute',hair='long')
+    base=np.asarray(engine.compose(look))
+    dressed=np.asarray(engine.compose(dict(look,makeup='red')))
+    makeup=np.any(base!=dressed,axis=2)
+    assert makeup.sum()>60 and not makeup[:178].any() and not makeup[278:].any()
+    hairstyles=engine.options.get('anime_hairstyles',[])
+    for style in hairstyles:
+        hair=style['id']
+        portrait={'body':style['body'],'face_preset':'gentle' if style['body']=='female' else 'clear','hair':hair}
+        ink=np.asarray(engine.compose(dict(portrait,hair_palette='ink')))
+        violet=np.asarray(engine.compose(dict(portrait,hair_palette='violet')))
+        assert np.array_equal(ink[:,:,3],violet[:,:,3]) and np.any(ink!=violet), hair
+        record=engine.catalog['assets']['hair-common-'+hair]
+        if record.get('back_layer'):
+            assert record['back_layer'] in atlas['assets'], hair
+            with_hat=dict(portrait,items=['hat-ming-wusha'])
+            assert np.array_equal(engine.compose(with_hat),engine.compose(dict(with_hat,hair='short'))), hair
+    assert natural_hair('China',17)=='ink' and natural_hair('China',20,'elder')=='silver'
+    assert {natural_hair('Roma',i) for i in range(20)}=={'blond','copper','ink'}
+    assert dye_quote('modern','violet',120)==(24,96)
+    assert dye_quote('modern','#7551a8',120)==(36,84)
+    assert not eligible_outfits(outfits,'India','Origins')
+    assert not eligible_outfits(outfits,'','Origins')
+    assert all(look['culture']=='huaxia' for look in eligible_outfits(outfits,'China','Huaxia'))
     return {
         'outfits':len(outfits),'mixes':len(variants),'equipment':len(accessories),
         'independent_image_layers':len(engine.catalog['assets']),
@@ -66,6 +114,11 @@ def verify_assets():
         'fabric_deltas_confined_to_mask':True,
         'shoulders_dye_without_horizontal_cutoff':True,
         'age_and_beard_independent':True,
+        'makeup_and_cute_face_independent':True,
+        'culture_and_dye_rules_verified':True,
+        'unanchored_skirt_preserves_robe_belt_anchor':True,
+        'mamian_waist_and_evening_sleeve_mixes_verified':True,
+        'anime_hairstyles_verified':len(hairstyles),
     }
 
 

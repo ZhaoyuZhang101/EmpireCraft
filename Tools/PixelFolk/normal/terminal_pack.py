@@ -18,7 +18,12 @@ import re
 import statistics
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
+
+from reference_style.wardrobe_expansion import generate as wardrobe_expansion
+from reference_style.face_options import OPTIONS, child_patch, registry
 
 ROOT = Path(__file__).resolve().parent
 GAME = ROOT.parents[2]
@@ -36,10 +41,40 @@ def read(name):
     return json.loads((ROOT / name).read_text(encoding='utf-8'))
 
 
-def shrink(path, scale, mask=False):
+def separate_shoes(image):
+    """Discard the old garment hems caught between or next to the shoes."""
+    pixels = np.array(image)
+    visible = pixels[:, :, 3] > 0
+    visible[:, 480:538] = False
+    labels, _ = ndi.label(visible, structure=np.ones((3, 3)))
+    for side in (slice(0, 480), slice(538, None)):
+        foot = visible[:, side]
+        if not foot.any():
+            continue
+        last_row = np.flatnonzero(np.any(foot, axis=1))[-1]
+        sole_labels = np.unique(labels[max(0, last_row - 30):last_row + 1, side])
+        visible[:, side] &= np.isin(labels[:, side], sole_labels)
+    pixels[~visible] = 0
+    return Image.fromarray(pixels)
+
+
+def shrink(path, scale, mask=False, *, shoes=False, minimum_area=0):
     """Full-canvas layer -> (cropped small RGBA, [x, y]) or None when empty."""
     with Image.open(ROOT / path) as im:
         im = im.convert('RGBA')
+    if shoes:
+        im = separate_shoes(im)
+    elif minimum_area:
+        pixels = np.array(im)
+        labels, _ = ndi.label(pixels[:, :, 3] > 0, structure=np.ones((3, 3)))
+        counts = np.bincount(labels.ravel())
+        counts[0] = 0
+        pixels[counts[labels] < minimum_area] = 0
+        im = Image.fromarray(pixels)
+    return trim_sprite(im, scale, mask)
+
+
+def trim_sprite(im, scale, mask=False):
     w, h = im.size
     small = im.convert('RGBa').resize((w // scale, h // scale), Image.Resampling.BOX).convert('RGBA')
     if mask:
@@ -50,6 +85,82 @@ def shrink(path, scale, mask=False):
     if not box:
         return None
     return small.crop(box), [box[0], box[1]]
+
+
+def pack_cel_heads(scale, sprites, offsets, meta, styles):
+    """Register the cel heads with the existing collar and eye anchors."""
+    folder = ROOT / 'reference_style/wardrobe'
+    data = read('reference_style/wardrobe/catalog.json')
+    size = tuple(data['canvas'])
+    faces = {}
+
+    def layer(key):
+        record = data['items'][key]
+        canvas = Image.new('RGBA', size)
+        with Image.open(folder / record['path']) as file:
+            canvas.paste(file.convert('RGBA'), tuple(record['offset']))
+        return canvas
+
+    def put(key, source, slot, **options):
+        sprites[key], offsets[key] = trim_sprite(source, scale)
+        meta[key] = dict(slot=slot, **options)
+
+    # Both heads retain their aspect ratio. Chin at 280, eyes around 195.
+    for fit, sex, zoom, dy in [('female', 'f', 1.12, -4), ('male', 'm', 1.20, 0)]:
+        def align(source):
+            return source.transform(size, Image.Transform.AFFINE,
+                                    (1/zoom, 0, 512-512/zoom, 0, 1/zoom, -dy/zoom),
+                                    Image.Resampling.BICUBIC)
+
+        with Image.open(folder / data['bodies'][fit]) as file:
+            body = file.convert('RGBA')
+        faces[fit] = []
+        for index, (style, _) in enumerate(OPTIONS[fit]):
+            # These patches include skin around the eyes. Bake each expression
+            # before reduction so a skin tint never leaves pale rectangular edges.
+            source = body.copy()
+            for slot in ('eyes','brows','mouth'):
+                source.alpha_composite(layer(data['faces'][fit][index]['slots'][slot]))
+            head = align(source)
+            head.paste((0,0,0,0), (0, 288, size[0], size[1]))
+            face_key = 'cel-head-' + fit + '-' + style
+            put(face_key, head, 'body')
+            faces[fit].append(face_key)
+        for key, rec in data['items'].items():
+            if rec['fit'] != fit or rec['slot'] not in ('hair', 'back'):
+                continue
+            put(key, align(layer(key)), rec['slot'], palette_role='hair', cel=True)
+            if rec['slot'] == 'hair':
+                style = dict(name=rec['name'], sex=sex, sprite=key)
+                if rec.get('back_layer'):
+                    style['back'] = rec['back_layer']
+                styles[key.removeprefix('hair-')] = style
+
+        # Keep the Han outfit for hair-only changes. The original costume
+        # uses its own low collar, so align the neckline with the new head.
+        suit = next(o for o in data['outfits'] if o['id'] == 'han-' + sex)
+        robe = data['items']['robe-han-' + sex]
+        lo, hi = robe['hide_skin_band']
+        body.paste((0,0,0,0), (0,lo,size[0],hi))
+        body.paste((0,0,0,0), (0,data['items']['shoes-han-' + sex]['hide_feet_from'],size[0],size[1]))
+        for key in suit['items']:
+            if data['items'][key]['slot'] in ('robe','belt','shoes'):
+                piece = layer(key)
+                if key == 'robe-han-f':
+                    # Remove the two stray locks from the donor at the collar.
+                    piece.paste((0,0,0,0),(438,270,459,293))
+                    piece.paste((0,0,0,0),(565,270,585,293))
+                body.alpha_composite(piece)
+        top = 288
+        source_y = round((top-dy)/zoom)
+        lower = body.crop((0, source_y, size[0], size[1]))
+        costume = Image.new('RGBA', size)
+        costume.paste(lower.resize((size[0],size[1]-top),Image.Resampling.LANCZOS), (0,top))
+        costume.paste(align(body).crop((0,280,size[0],top)), (0,280))
+        put('cel-han-' + sex, costume, 'robe')
+        if sex == 'm':
+            put('cel-han-hat', align(layer('hat-han-m')), 'hat', hair_mode='topknot')
+    return faces
 
 
 def pack(sprites):
@@ -87,7 +198,8 @@ def main():
     tmap = read('terminal_map.json')
     outfits = {o['id']: o for o in read('outfits.json') + read('mixes.json')}
     scale = tmap['scale']
-    assets = catalog['assets']
+    child_bodies, new_items, child_looks, child_styles = wardrobe_expansion()
+    assets = {**catalog['assets'], **new_items}
 
     # 校验：规则里写到的部件、套装都得真有
     for key, tag in tmap['items'].items():
@@ -112,11 +224,13 @@ def main():
     for key, rec in assets.items():
         if SKIP.search(key):
             continue
-        got = shrink(rec['path'], scale)
+        remove_arm_outlines = key in ('robe-rome-stola-ivory-f', 'robe-rome-toga-purple-m')
+        got = shrink(rec['path'], scale, shoes=rec['slot'] == 'shoes', minimum_area=650 if remove_arm_outlines else 0)
         if got is None:
             continue
         sprites[key], offsets[key] = got
         info = {k: v for k, v in rec.items() if k not in ('path', 'bbox', 'name', 'iris_mask', 'fabric_mask', 'body_overlay')}
+        info.update(tmap.get('fit_rules', {}).get(key, {}))
         if rec.get('iris_mask'):
             mk = '$iris-' + key
             sprites[mk], offsets[mk] = shrink(rec['iris_mask'], scale)
@@ -134,16 +248,22 @@ def main():
             info['overlay'] = mk
         meta[key] = info
     bodies = {}
-    for sex, path in catalog['bodies'].items():
+    for sex, path in {**catalog['bodies'], **child_bodies}.items():
         if SKIP.search(sex):
             continue
         key = 'body-' + sex
         sprites[key], offsets[key] = shrink(path, scale)
         bodies[sex] = key
 
+    styles = {**tmap['hair_styles'], **child_styles}
+    for sex, model in child_looks.items():
+        with Image.open(ROOT / child_bodies[model['body']]) as image:
+            patch = child_patch(image.convert('RGBA'), sex)
+        key = 'child-face-' + sex
+        sprites[key], offsets[key] = trim_sprite(patch, scale)
+        model['facePatch'] = key
+    cel_faces = pack_cel_heads(scale, sprites, offsets, meta, styles)
     pages, where = pack(sprites)
-    for old in TERMINAL.glob('portraits-hd-*.webp'):
-        old.unlink()
     names = []
     for i, page in enumerate(pages):
         buffer = io.BytesIO()
@@ -180,15 +300,19 @@ def main():
         'ages': presets['age_thresholds'], 'natural': rules['natural'], 'ageColors': rules['age_colors'],
         'dye': dict(rules['dye'], fromPeriod=tmap['dye_from_period']),
         'outfits': looks, 'looks': tmap['looks'], 'pairs': tmap['pairs'], 'iris': tmap['iris'],
-        'civCulture': tmap['civ_culture'], 'hair': tmap['hair'], 'hairStyles': tmap['hair_styles'],
-        'slots': tmap['slots'], 'wardrobe': wardrobe,
+        'civCulture': tmap['civ_culture'], 'hair': tmap['hair'], 'hairStyles': styles, 'celFaces': cel_faces,
+        'slots': tmap['slots'], 'wardrobe': wardrobe, 'childLooks': child_looks, 'faceStyles': registry(),
+        'childFaceCrop': [343, 369, 681, 656],
         'statLabels': stats['labels'], 'statMap': tmap['stat_map'],
     }
     server = {
+        'faces': registry(),
         'items': {k: {'slot': v['slot'], 'name': v['name'], 'civ': v['civ'], 'kind': v['kind'], 'sex': v['sex'],
-                      'first': v['period'][0], 'last': v['period'][1], 'bonuses': v['bonuses']}
+                      'first': v['period'][0], 'last': v['period'][1], 'bonuses': v['bonuses'],
+                      **({'fit': v['fit']} if 'fit' in v else {})}
                   for k, v in wardrobe.items()},
-        'pairs': tmap['pairs'], 'hair': tmap['hair_styles'], 'price': tmap['price'],
+        'pairs': tmap['pairs'], 'hair': {k:{field:v[field] for field in ('name','sex','fit') if field in v}
+                                        for k,v in styles.items()}, 'price': tmap['price'],
         'dye': {'palettes': rules['dye']['palettes'], 'price': rules['dye']['price'],
                 'custom_price': rules['dye']['custom_price'], 'from_period': tmap['dye_from_period']},
         'fabric': [p['id'] for p in presets['fabric_palettes']], 'stat_map': tmap['stat_map'],
@@ -210,6 +334,9 @@ def main():
     staged = PAGE.with_name(PAGE.name + '.new')
     staged.write_bytes(text.encode('utf-8'))
     os.replace(staged, PAGE)
+    for old in TERMINAL.glob('portraits-hd-*.webp'):
+        if old.name not in names:
+            old.unlink()
     total = sum((TERMINAL / n).stat().st_size for n in names)
     print(f'{len(sprites)} sprites on {len(names)} pages ({total // 1024} KiB), '
           f'payload {len(block) // 1024} KiB, {len(wardrobe)} wardrobe items')

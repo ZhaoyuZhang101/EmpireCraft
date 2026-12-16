@@ -94,5 +94,38 @@
     "iris_palette": "blue",
     "hair_palette": "ink",
     "fabric_palette": "original"
+  },
+  {
+    "id": "mix-mamian-blouse",
+    "name": "衬衣配马面裙",
+    "body": "female",
+    "hair": "bun",
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "items": [
+      "shoes-modern-maryjane",
+      "legs-ming-mamian-f",
+      "robe-modern-bow-blouse-f"
+    ],
+    "era": "modern",
+    "culture": "generic",
+    "hair_palette": "ink"
+  },
+  {
+    "id": "mix-evening-cardigan",
+    "name": "晚礼裙配开衫",
+    "body": "female",
+    "hair": "bun",
+    "face_preset": "gentle",
+    "iris_palette": "blue",
+    "items": [
+      "shoes-modern-evening",
+      "robe-modern-evening-f",
+      "neck-modern-pendant",
+      "outer-modern-cardigan"
+    ],
+    "era": "modern",
+    "culture": "generic",
+    "hair_palette": "ink"
   }
 ]

@@ -772,11 +772,12 @@ public static partial class TerminalHost
             byte[] file = StaticFiles.GetOrAdd(path, _ => File.ReadAllBytes(ideoFile));
             return new TerminalServer.Reply { Status = 200, Type = "image/png", Body = file };
         }
-        if (method == "GET" && (StaticTypes.TryGetValue(path, out string staticType) || HostAsset(path, out staticType) || TerminalServer.IsPortraitPage(path)))
+        bool celPortrait = method == "GET" && TerminalServer.IsCelPortrait(path);
+        if (method == "GET" && (StaticTypes.TryGetValue(path, out string staticType) || HostAsset(path, out staticType) || TerminalServer.IsPortraitPage(path) || celPortrait))
         {
             byte[] file = StaticFile(path.Substring(1));
             return file == null ? TerminalServer.Reply.Error(404, "not_found")
-                : new TerminalServer.Reply { Status = 200, Type = staticType ?? "image/webp", Body = file };
+                : new TerminalServer.Reply { Status = 200, Type = staticType ?? "image/webp", Body = file, MaxAge = celPortrait ? 31536000 : 0 };
         }
         if (method == "POST" && path == "/api/pair")
         {
@@ -1651,7 +1652,7 @@ public static partial class TerminalHost
     }
 
     // 人物的外貌依据(用户 2026-11-12 "预制大概20来个人物立绘要求能换装，换发型胡子面部纹理肤色瞳色，用于表现客户端的各个人物")：
-    // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(君主自己买来换上的衣着;冠帽;发式，见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)。
+    // 性别|年岁|身份|文化线|是否近代|科技时代档|穿着(见 TerminalHost.Wardrobe)|肤色|是否清制(施行八旗)|国家文化|是否儿童。
     // 长什么样不在这里定——手机按这几样挑一套预制的立绘，再拿人物编号定细处(脸型、胡子…)，同一个人每回都是同一张脸(见网页的 lookParts)
     // 没有实体的人(虚拟族人)：照族谱的性别、岁数；身份只分储君、统领、城主、官员、平人；肤色照人物表记的长相(表型与深浅，
     // 同地图上的小人、游戏里的头像，见 People)，人物表还没定长相的给空(手机照文化配)。
@@ -1693,7 +1694,7 @@ public static partial class TerminalHost
                 : dataLeader ? "governor"
                 : actor.HasOfficeIdentity() ? "minister"
                 : actor.city != null && actor.city.leader == actor ? "governor" : "commoner";
-            return LookText(actor.isSexMale(), actor.getAge(), role, kingdom, WearOf(actor.data.id), SkinOf(actor));
+            return LookText(actor.isSexMale(), actor.getAge(), role, throne ?? kingdom, WearOf(actor.data.id), SkinOf(actor), !actor.isAdult());
         }
         catch (Exception)
         {
@@ -1712,10 +1713,15 @@ public static partial class TerminalHost
         return kingdom.IsAdministrativeKingdomType() ? "governor" : "king";
     }
 
-    internal static string LookText(bool male, int age, string role, Kingdom kingdom, string wear = "", string skin = "") =>
-        (male ? "m" : "f") + "|" + Math.Max(0, age) + "|" + role + "|" + RealmNamingSystem.LineOf(kingdom) + "|" +
-        (kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern ? 1 : 0) + "|" + EmpireLawSystem.GetEraTier(kingdom) + "|" +
-        wear + "|" + skin + "|" + (BannerSystem.Organized(kingdom) ? 1 : 0);
+    internal static string LookText(bool male, int age, string role, Kingdom kingdom, string wear = "", string skin = "", bool? child = null)
+    {
+        if (male && (role == "king" || role == "emperor") && kingdom?.GetKingdomType() == KingdomType.Feudalism_papal_state)
+            role = "pope";
+        bool childFit = child ?? (age >= 0 && age < KinRoster.AdultAge);
+        return (male ? "m" : "f") + "|" + Math.Max(0, age) + "|" + role + "|" + RealmNamingSystem.LineOf(kingdom) + "|" +
+            (kingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern ? 1 : 0) + "|" + EmpireLawSystem.GetEraTier(kingdom) + "|" +
+            wear + "|" + skin + "|" + (BannerSystem.Organized(kingdom) ? 1 : 0) + "|" + CultureService.GetRealmCulture(kingdom) + "|" + (childFit ? 1 : 0);
+    }
 
     // 这个人在地图上的肤色(原版按亚种的表型与深浅给小人上色，见 PhenotypeLibrary.createShades)，六位十六进制；取不到给空，手机照文化配
     private static string SkinOf(Actor actor) => SkinOf(actor.data.phenotype_index, actor.data.phenotype_shade);

@@ -8,6 +8,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
+from scipy.interpolate import PchipInterpolator
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
@@ -16,12 +17,74 @@ from appearance_policy import RULES, natural_hair
 
 WIDTH, HEIGHT = 1024, 1536
 SIZE = (WIDTH, HEIGHT)
+AVATAR_CROP = [293, 7, 731, 407]
 Y, X = np.indices((HEIGHT, WIDTH))
 ASSETS = {}
 SOURCES = ROOT / 'sources'
 STRUCTURE = np.ones((3, 3))
-ORDER = ['back', 'body', 'age', 'mark', 'eyes', 'nose', 'mouth', 'brows', 'beard', 'legs', 'shoes',
+ORDER = ['back', 'body', 'age', 'mark', 'eyes', 'nose', 'mouth', 'brows', 'makeup', 'beard', 'legs', 'shoes',
          'robe', 'outer', 'belt', 'neck', 'hair', 'hat', 'hand']
+
+# Standard female fitting. Distances are measured from the center line. The
+# shoulder study informed the narrower cap and the more gradual waist curve.
+FEMALE_FIT = 'female-shoulders-v2'
+FIT_TOP, FIT_BOTTOM = 300, 820
+FIT_DISTANCES = np.array([0, 36, 90, 115, 160, 210, 360, 512])
+FIT_LANDMARKS = np.array([
+    [300,  0,   0,   0,   0,  0],
+    [330, -9, -17, -19, -18, -8],
+    [370, -8, -15, -19, -19, -8],
+    [410, -5, -10, -16, -17, -7],
+    [475, -2,  -3, -13, -15, -6],
+    [530,  1,   0, -11, -13, -5],
+    [580,  6,   4,  -9, -12, -4],
+    [620,  8,   6,  -6, -10, -3],
+    [680,  4,   4,  -3,  -7, -2],
+    [740,  1,   1,  -1,  -5, -1],
+    [790,  0,   0,   0,  -2,  0],
+    [820,  0,   0,   0,   0,  0],
+])
+fit_rows = np.arange(FIT_TOP, FIT_BOTTOM)
+fit_offsets = PchipInterpolator(FIT_LANDMARKS[:, 0], FIT_LANDMARKS[:, 1:])(fit_rows)
+FIT_TARGETS = FIT_DISTANCES + np.pad(fit_offsets, ((0, 0), (2, 1)))
+FIT_AXIS = (WIDTH - 1) / 2
+fit_x = np.arange(WIDTH) - FIT_AXIS
+FIT_COLUMNS = np.array([
+    np.rint(FIT_AXIS + np.sign(fit_x) * np.interp(abs(fit_x), target, FIT_DISTANCES))
+    for target in FIT_TARGETS
+], dtype=np.intp)
+
+
+def fit_female_pixels(source):
+    """Register layers together using whole source pixels and fixed wrist anchors."""
+    result = source.copy()
+    result[FIT_TOP:FIT_BOTTOM] = source[fit_rows[:, None], FIT_COLUMNS]
+    return result
+
+
+def fit_female_items(outfits):
+    female_items = {item for look in outfits if look['body'] == 'female' for item in look['items']}
+    other_items = {item for look in outfits if look['body'] != 'female' for item in look['items']}
+    female_items.update(ASSETS[key]['attached_layer'] for key in tuple(female_items) if ASSETS[key].get('attached_layer'))
+    for key in sorted(female_items - other_items):
+        record = ASSETS[key]
+        if record['slot'] not in {'back', 'legs', 'robe', 'outer', 'neck'} or record.get('fit_profile') == FEMALE_FIT:
+            continue
+        if record['bbox'][3] <= FIT_TOP or record['bbox'][1] >= FIT_BOTTOM:
+            continue
+        for name in ('path', 'fabric_mask'):
+            if name in record:
+                path = ROOT / record[name]
+                with Image.open(path) as source:
+                    fitted = Image.fromarray(fit_female_pixels(np.asarray(source.convert('RGBA'))))
+                fitted.save(path)
+                if name == 'path':
+                    record['bbox'] = list(fitted.getbbox())
+        for height_key, width_key in (('belt_anchor_y', 'belt_span'), ('waist_y', 'waist_span')):
+            height, width = record.get(height_key), record.get(width_key)
+            if width and height is not None and FIT_TOP <= height < FIT_BOTTOM:
+                record[width_key] = round(2 * np.interp(width / 2, FIT_DISTANCES, FIT_TARGETS[height - FIT_TOP]))
+        record['fit_profile'] = FEMALE_FIT
 
 
 def region(x0, y0, x1, y1):
@@ -167,11 +230,14 @@ def body_profile(source, identifier, *, neckline=310, feet=1420, dark=False):
     path=Path('bodies')/(identifier+'-exposed.png')
     rr,gg,bb=rgb(source)
     shade=(rr>gg*1.14)&(gg>bb*1.07)&(rr>65) if dark else (rr-gg>23)&(gg-bb>13)&(rr>145)
-    arms=region(223,neckline,414,959)|region(601,neckline,804,959)
+    arms_end=820 if identifier in ('rome-f','modern-floral','modern-evening') else 959
+    arms=region(223,neckline,414,arms_end)|region(601,neckline,804,arms_end)
     torso=region(384,neckline,645,456)
     feet_area=region(358,feet,656,HEIGHT)
     mask=ndi.binary_fill_holes(components(shade&(arms|torso|feet_area)&(source[:,:,3]>0),80))
     result=select(source,mask)
+    if identifier in ('rome-f', 'modern-floral', 'modern-evening'):
+        result=fit_female_pixels(result)
     Image.fromarray(result).save(ROOT/path)
     return path.as_posix()
 
@@ -186,23 +252,41 @@ def make_bases(master):
         'mouth': region(493, 246, 532, 255),
     }
     features = {}
-    for sex, sid in [('male', 'base-m'), ('female', 'base-f')]:
-        source = load(sid+'-bald')
+    for sex, sid in [('male','base-m-bald'),('female','female-face-v3'),('female_cute','female-cute-v3')]:
+        source = load(sid)
+        if sex.startswith('female'):
+            source[Y>=290]=load('base-f-bald')[Y>=290]
+            if (SOURCES/'female-hands-v4.png').exists():
+                hands=region(268,812,365,989)|region(660,812,753,989)
+                source[hands]=load('female-hands-v4')[hands]
+            source=fit_female_pixels(source)
         body = source.copy()
 
         style_source = master if sex == 'male' else source
         er, eg, eb = rgb(style_source)
         eye_area = marks['eye-left'] | marks['eye-right']
         brow_area = marks['brow-left'] | marks['brow-right']
+        mouth_area=marks['mouth']
+        if sex.startswith('female'):
+            eye_area=region(449,184,507,211)|region(519,184,578,211)
+            brow_area=region(449,167,507,183)|region(518,167,578,183)
+            mouth_area=region(487,239,538,258)
         dark = (er < 143) & (eg < 129) & (eb > er * .51)
         eye_mask = eye_area & (dark | (eb > er * .95) | ((eg > er*.89) & (eb > er*.81))) & (style_source[:, :, 3]>0)
         brow_mask = brow_area & dark & ~eye_mask & (style_source[:, :, 3]>0)
-        mouth_mask = marks['mouth'] & ((er < 176) | (eg < er * .63)) & (style_source[:, :, 3]>0)
+        mouth_mask = mouth_area & ((er < 176) | (eg < er * (.74 if sex.startswith('female') else .63))) & (style_source[:, :, 3]>0)
+        if sex.startswith('female'):
+            mark_pixels=(er-eg>50)&(eg-eb<42)&(er>150)
+            mouth_mask |= mouth_area&components(mark_pixels,10)
         features[sex] = (select(style_source, eye_mask), select(style_source, brow_mask),
                          select(style_source, mouth_mask))
         # Erase the full registered feature band on the body, even when the
         # reference and base eyebrows have slightly different coverage.
-        removed = (eye_area | brow_area | marks['mouth']) & (body[:, :, 3] > 0) & region(456,173,567,256)
+        removed = (eye_area | brow_area | mouth_area) & (body[:, :, 3] > 0)
+        if sex=='male':
+            removed &= region(456,173,567,256)
+        else:
+            removed &= grow(eye_mask|brow_mask|mouth_mask,2)
         allowed = skin(body) & region(448, 146, 576, 275)
         body = erase(body, removed, allowed=allowed)
         body_path = ROOT / 'bodies' / (sex + '.png')
@@ -218,6 +302,7 @@ def face_layers(features):
     for key, name, sex, upper in [
         ('almond', '清秀', 'male', 0), ('soft', '温和', 'female', 0),
         ('focused', '专注', 'male', 2), ('relaxed_narrow', '半垂', 'male', 4),
+        ('cute','圆杏眼','female_cute',0),
     ]:
         eyes = features[sex][0].copy()
         if upper:
@@ -226,7 +311,7 @@ def face_layers(features):
             lids = (yy >= 188) & (yy < 188 + upper)
             eyes[lids] = 0
         r, g, b = rgb(eyes)
-        iris_pixels = ((b > r + 12) & (b > g) & (b > 57) &
+        iris_pixels = (((b > r + 12) | ((g > r+12)&(b>r+7))) & (b > 57) &
                        (eyes[:, :, 3] > 0) &
                        (region(474, 193, 495, 205) | region(529, 192, 551, 205)))
         mask = masks / (key + '.png')
@@ -234,7 +319,8 @@ def face_layers(features):
         save('eyes-common-'+key, eyes, 'eyes', name, iris_mask=mask.relative_to(ROOT).as_posix())
 
     for key, name, sex in [('neutral','平静','male'), ('subtle_smile','柔和','female'),
-                           ('neutral-firm','坚定','male'), ('reserved','淡然','female')]:
+                           ('neutral-firm','坚定','male'), ('reserved','淡然','female'),
+                           ('cute','甜笑','female_cute')]:
         raw = features[sex][2].copy()
         if key in ('neutral-firm', 'reserved'):
             raw[:, :500] = 0
@@ -258,6 +344,8 @@ def face_layers(features):
             draw.polygon([(1024-x,y) for x,y in points], fill=(84,84,84,255))
             shaped = np.array(canvas)
         save('brows-common-'+key, shaped, 'brows', name, palette_role='brows')
+    save('brows-common-elegant',gray(features['female'][1]),'brows','端雅眉',palette_role='brows')
+    save('brows-common-cute',gray(features['female_cute'][1]),'brows','柔弯眉',palette_role='brows')
 
     # The nose shading is already on the body. A small standalone nose accent
     # provides the common slot used by the wardrobe and CLI compositor.
@@ -344,6 +432,47 @@ def face_details():
     }
 
 
+def makeup_layers():
+    base=load('female-face-v3')
+    r0,g0,b0=rgb(base)
+    cheeks=polygon([(455,207),(484,208),(489,220),(469,233),(455,223)])|polygon(
+        [(569,207),(540,208),(535,220),(555,233),(569,223)])
+    lid=polygon([(448,184),(472,181),(497,185),(502,194),(464,195),(448,202)])|polygon(
+        [(576,184),(552,181),(527,185),(522,194),(560,195),(576,202)])
+    lips=polygon([(489,246),(501,241),(524,241),(536,246),(523,256),(505,256)])
+    styles=[('none','自然'),('soft','淡桃妆'),('red','朱唇妆'),('eye','暮色眼妆')]
+    for key, name in styles[1:]:
+        source=load('makeup-'+key)
+        r,g,b=rgb(source)
+        art=np.zeros_like(source)
+        blush=(r-g)-(r0-g0)
+        m=cheeks&(blush>6)&skin(base)&skin(source)
+        art[m,:3]=(214,93,99)
+        art[m,3]=np.clip(blush[m]*3,17,111)
+        mouth=lips&(source[:,:,3]>0)&((r-g)>18)&(((r-g)>(r0-g0)+6)|(g<132))
+        art[mouth,:3]=source[mouth,:3]
+        art[mouth,3]=215 if key=='red' else 140
+        if key=='eye':
+            ink=lid & (r<181)&(g<r*.87)&(b>g*.88)&(source[:,:,3]>0)
+            ink&=~region(467,193,499,207)&~region(525,193,557,207)
+            art[ink,:3]=source[ink,:3]
+            art[ink,3]=200
+        save('makeup-common-'+key,art,'makeup',name)
+    return [{'id':key,'name':name} for key,name in styles]
+
+
+def add_face_options(options):
+    options.update(face_details())
+    options['makeup']=makeup_layers()
+    for preset in options['face_presets']:
+        if preset['id']=='gentle':
+            preset.update(name='端雅',brows='elegant',mouth='subtle_smile')
+    options['face_presets']=[p for p in options['face_presets'] if p['id']!='cute']
+    options['face_presets'].append(dict(id='cute',name='甜美',eyes='cute',brows='cute',mouth='cute',body_variant='female_cute'))
+    options['eyebrows']=[p for p in options['eyebrows'] if p['id'] not in ('elegant','cute')]
+    options['eyebrows'] += [dict(id='elegant',name='端雅眉'),dict(id='cute',name='柔弯眉')]
+
+
 def hair_layers():
     for key, sid, title in [('short','base-m','短发'), ('tied','hair-tied','束发'),
                             ('bun','tang-f','发髻'), ('long','rome-f','长发')]:
@@ -365,6 +494,49 @@ def hair_layers():
             rear &= (r > g * 1.13) | ((b >= g) & (r > g*.91))
             rear = select(source, components(rear & (source[:, :, 3] > 0), 90))
             save('back-common-long-hair', gray(rear), 'back', '长发后层', palette_role='hair')
+
+
+
+def ming_mamian_skirt(garment):
+    r,g,b=rgb(garment)
+    seed=(r>g*1.38)&(r>b*1.12)&region(130,730,900,1452)&(garment[:,:,3]>0)
+    visible=grow(ndi.binary_fill_holes(components(seed,80)),2)&(garment[:,:,3]>0)
+    skirt=select(garment,components(visible,2000))
+    waist_y=560
+    join_y=790
+    # Continue the original front panel and pleats up to a separate skirt band.
+    # Sample from intact skirt rows below the long jacket's hem.
+    edge=np.flatnonzero(skirt[join_y,:,3])
+    widths=[(waist_y,431,591),(580,421,601),(628,405,617),
+            (690,382,638),(740,368,651),(join_y,edge[0],edge[-1])]
+    rows,lefts,rights=np.asarray(widths).T
+    for y in range(waist_y,join_y):
+        left=round(np.interp(y,rows,lefts))
+        right=round(np.interp(y,rows,rights))
+        source_y=join_y+round((join_y-y)*.16)
+        x_span=np.flatnonzero(skirt[source_y,:,3])
+        offsets=np.rint(np.linspace(x_span[0],x_span[-1],right-left+1)).astype(int)
+        cloth=skirt[source_y,offsets].copy()
+        seam={0:.55,1:.69,2:1.13,15:1.08,16:.58}.get(y-waist_y,.89 if y<waist_y+16 else 1)
+        cloth[:,:3]=(cloth[:,:3]*seam).clip(0,255).astype(np.uint8)
+        # The former top edge also includes the jacket's pale hem. Replace
+        # that whole row so only the new waistband has a horizontal seam.
+        skirt[y]=0
+        skirt[y,left:right+1]=cloth
+    for y in range(850,940):
+        left=round(np.interp(y,[850,940],[352,314]))
+        right=round(np.interp(y,[850,940],[668,701]))
+        donor=skirt[940+(940-y)//14]
+        span=np.flatnonzero(donor[:,3])
+        offsets=np.rint(np.linspace(span[0],span[-1],right-left+1)).astype(int)
+        skirt[y,:left]=0
+        skirt[y,right+1:]=0
+        edge=skirt[y,left:right+1]
+        missing=edge[:,3]==0
+        edge[missing]=donor[offsets[missing]]
+    key=save('legs-ming-mamian-f',skirt,'legs','明 · 绛色马面裙',over_shoes=True,
+             waist_y=waist_y,waist_span=160)
+    return key,visible
 
 
 def historical_layers():
@@ -506,10 +678,7 @@ def historical_layers():
 
     mf=load('ming-f')
     mf_gar=wear(mf,1452,start=279)
-    rr,gg,bb=rgb(mf_gar)
-    skirt_seed=(rr>gg*1.38)&(rr>bb*1.12)&region(130,730,900,1452)&(mf_gar[:,:,3]>0)
-    skirt_mask=grow(ndi.binary_fill_holes(components(skirt_seed,80)),2)&(mf_gar[:,:,3]>0)
-    mf_skirt=part(mf_gar,skirt_mask,'legs-ming-mamian-f','legs','明 · 绛色马面裙',over_shoes=True)
+    mf_skirt,skirt_mask=ming_mamian_skirt(mf_gar)
     mf_jacket=part(mf_gar,region(125,279,900,888)&~skirt_mask,
                    'robe-ming-ao-teal-f','robe','明 · 青袄',belt_anchor_y=648,belt_span=218)
     mf_shoes=shoe(mf,1444,'shoes-ming-embroidered','明 · 绣履')
@@ -567,6 +736,22 @@ def emperor_layers(outfits, look, part, shoe, belt):
     strap,_=belt(source,belt_polygon,'belt-ming-dadai','明 · 大带',676,raw=sash)
     shoes=shoe(source,1441,'shoes-ming-ritual','明 · 礼舄')
     look('ming-emperor','male','明 · 皇帝衮冕','tied',[skirt,shoes,robe,panel,strap,hat])
+
+
+def correct_collars():
+    for key,source,area in [
+        ('robe-ming-gun-ink-m','ming-emperor-closure',region(314,275,709,646)),
+        ('robe-ming-ao-teal-f','ming-f-closure',region(348,275,688,754)),
+    ]:
+        record=ASSETS[key]
+        garment=np.array(Image.open(ROOT/record['path']).convert('RGBA'))
+        donor=select(wear(load(source),754,start=275),area)
+        if record.get('fit_profile') == FEMALE_FIT:
+            donor=fit_female_pixels(donor)
+        visible=(donor[:,:,3]>0)&((garment[:,:,3]>0)|(Y<342))
+        garment[visible]=donor[visible]
+        save(key,garment,record['slot'],record['name'],
+             **{name:value for name,value in record.items() if name not in ('slot','name','path','bbox')})
 
 
 def asante_head(base, source):
@@ -907,7 +1092,7 @@ def apply_hair_policies(options, outfits):
         name=look['id']
         look['era']='modern' if name.startswith('modern-') else 'historical'
         prefix=name.split('-')[0]
-        culture={'ming':'huaxia','tang':'huaxia','qing':'huaxia','rome':'western',
+        culture={'ming':'huaxia','tang':'huaxia','qing':'manzhou','rome':'western',
                  'viking':'western','pope':'western','mongol':'mongol',
                  'abbasid':'arabic','asante':'asante'}.get(prefix,'generic')
         look['culture']=culture
@@ -938,8 +1123,12 @@ def modern_dresses():
                             (362,829),(245,829)])|polygon([(584,311),(744,324),(774,830),
                             (665,830),(606,720),(563,638),(588,594)])
     cardigan=grow(ndi.binary_fill_holes(components(ivory&cardigan_shape&(floral[:,:,3]>0),48)),2)
-    cardigan=select(wear(floral,814,start=304),cardigan)
-    cardigan_id=save('outer-modern-cardigan',cardigan,'outer','奶油色开衫')
+    wrist_skin=(r-g>29)&(g-b>13)&(r>168)&(Y>=790)
+    cardigan &= ~grow(components(wrist_skin,30),1)
+    cardigan_source=wear(floral,814,start=304)
+    cardigan=select(cardigan_source,components(cardigan&(cardigan_source[:,:,3]>0),2500))
+    cardigan_id=save('outer-modern-cardigan',cardigan,'outer','奶油色开衫',
+                     covers_attachments=['robe-modern-evening-sleeves'])
     rr,gg,bb=rgb(core)
     cloth=(bb>rr*1.12)&(gg>rr*1.04)&(core[:,:,3]>0)&region(238,320,787,1264)
     dress=select(core,grow(ndi.binary_fill_holes(components(cloth,66)),3)&(core[:,:,3]>0)&region(238,321,787,1264))
@@ -968,13 +1157,28 @@ def modern_dresses():
     pendant=source_accessory(evening,(484,365,542,470),'gold',12)
     robe=select(evening,gown&(evening[:,:,3]>0))
     robe=erase(robe,pendant&(robe[:,:,3]>0),allowed=wine)
-    robe_id=save('robe-modern-evening-f',robe,'robe','酒红缎面礼裙',
+    sleeve_shape=polygon([(320,320),(415,320),(415,401),(412,427),(400,441),(320,441)])
+    sleeve_shape|=polygon([(610,320),(704,320),(704,441),(625,441),(613,427),(610,401)])
+    skin_edge=(r-g>23)&(g-b>13)&(r>145)
+    sleeves=save('robe-modern-evening-sleeves',select(robe,sleeve_shape&~skin_edge),'robe','晚礼裙短袖',internal=True)
+    robe_id=save('robe-modern-evening-f',select(robe,~sleeve_shape),'robe','酒红缎面礼裙',
                  body_overlay=body_profile(evening,'modern-evening',neckline=287,feet=1415),
-                 belt_anchor_y=583,belt_span=187)
+                 belt_anchor_y=583,belt_span=187,attached_layer=sleeves)
     necklace=save('neck-modern-pendant',select(evening,pendant),'neck','小金吊坠')
     shoes=pumps(evening,'modern-evening','酒红低跟鞋',1468,wine)
     outfit('modern-evening','现代 · 酒红缎面晚礼裙','bun',[shoes,robe_id,necklace])
     return looks
+
+
+def clothing_mixes(outfits):
+    by_id={look['id']:look for look in outfits}
+    blouse=by_id['modern-pleated']
+    evening=by_id['modern-evening']
+    return [
+        dict(blouse,id='mix-mamian-blouse',name='衬衣配马面裙',items=[
+            'legs-ming-mamian-f' if key=='legs-modern-pleated-f' else key for key in blouse['items']]),
+        dict(evening,id='mix-evening-cardigan',name='晚礼裙配开衫',items=evening['items']+['outer-modern-cardigan']),
+    ]
 
 
 def assemble():
@@ -998,7 +1202,7 @@ def assemble():
     for key in ['art_status','replacement_master']:
         options.pop(key,None)
     options['status']='adult_layers'
-    options.update(face_details())
+    add_face_options(options)
     options['eyebrows'].append({'id':'asante','name':'自然眉'})
     options['fabric_palettes']=[
         {'id':'original','name':'本色','factor':[1,1,1]},
@@ -1009,6 +1213,9 @@ def assemble():
     ]
     outfits.extend(new_uniforms()+modern_dresses())
     apply_hair_policies(options,outfits)
+    correct_collars()
+    fit_female_items(outfits)
+    options.pop('anime_hairstyles',None)
     write_json('appearance_presets.json',options)
     write_json('outfits.json',outfits)
     write_json('catalog.json',{
@@ -1016,6 +1223,7 @@ def assemble():
         'assets':ASSETS,'bodies':bodies,'anchors':{
             'axis_x':512,'belt_y':651,'foot_bounds':[338,684],'hair_bottom':282,'liangbatou_start':93},
         'face_preview_crop':[335,0,692,339],'full_preview_crop':[103,0,925,1536],
+        'avatar_crop':AVATAR_CROP,
     })
     sample=outfits[0]
     casual=next(look for look in outfits if look['id']=='ming-casual')
@@ -1044,20 +1252,24 @@ def assemble():
 
 def extend_wardrobe(template):
     extra_fields=[
-        ('age','年龄外观'),('beard','胡须'),('beardColor','胡须颜色'),('faceMark','面部细节'),
+        ('age','年龄外观'),('beard','胡须'),('beardColor','胡须颜色'),('faceMark','面部细节'),('makeup','妆容'),
     ]
     fields=''.join(f'<div class="field"><label for="{key}">{label}</label><select id="{key}"></select></div>' for key,label in extra_fields)
     return (template
         .replace('<select id="browColor"></select></div>', '<select id="browColor"></select></div>'+fields)
         .replace('const color=rec.palette_role', "const color=rec.palette_role==='beard'&&state.beard_palette!=='follow_hair'?state.beard_palette:rec.palette_role")
-        .replace("state.body=o.body;state.hair", "state.body=o.body;state.age=o.age||state.age||'adult';state.beard=o.beard||state.beard||'none';state.mark=o.mark||state.mark||'none';state.beard_palette=o.beard_palette||state.beard_palette||'follow_hair';state.hair")
+        .replace("state.body=o.body;state.hair", "state.body=o.body;state.age=o.age||state.age||'adult';state.beard=o.beard||state.beard||'none';state.mark=o.mark||state.mark||'none';state.makeup=o.makeup||state.makeup||'none';state.beard_palette=o.beard_palette||state.beard_palette||'follow_hair';state.hair")
         .replace('return keys.filter(k=>!DATA.assets[k].requires_hat',
-                 "if(state.age&&state.age!=='adult')keys.push('age-'+(state.body==='female'?'female':'male')+'-'+state.age);if(state.beard&&state.beard!=='none')keys.push('beard-common-'+state.beard);if(state.mark&&state.mark!=='none')keys.push('mark-common-'+state.mark);return keys.filter(k=>!DATA.assets[k].requires_hat")
-        .replace("['browColor','brow_palette']]", "['browColor','brow_palette'],['age','age'],['beard','beard'],['beardColor','beard_palette'],['faceMark','mark']]")
+                 "if(state.age&&state.age!=='adult')keys.push('age-'+(state.body==='female'?'female':'male')+'-'+state.age);if(state.beard&&state.beard!=='none')keys.push('beard-common-'+state.beard);if(state.mark&&state.mark!=='none')keys.push('mark-common-'+state.mark);if(state.makeup&&state.makeup!=='none')keys.push('makeup-common-'+state.makeup);return keys.filter(k=>!DATA.assets[k].requires_hat")
+        .replace("['browColor','brow_palette']]", "['browColor','brow_palette'],['age','age'],['beard','beard'],['beardColor','beard_palette'],['faceMark','mark'],['makeup','makeup']]")
         .replace("setupSlots();addOptions($('fabricColor')",
-                 "setupSlots();addOptions($('age'),DATA.options.ages);addOptions($('beard'),DATA.options.beards);addOptions($('faceMark'),DATA.options.marks);addOptions($('beardColor'),[{id:'follow_hair',name:'跟随发色'},...DATA.options.hair_palettes]);addOptions($('fabricColor')")
+                 "setupSlots();addOptions($('age'),DATA.options.ages);addOptions($('beard'),DATA.options.beards);addOptions($('faceMark'),DATA.options.marks);addOptions($('makeup'),DATA.options.makeup);addOptions($('beardColor'),[{id:'follow_hair',name:'跟随发色'},...DATA.options.hair_palettes]);addOptions($('fabricColor')")
+        .replace("sex=state.body,robes=", "sex=state.body==='female'&&state.face_preset==='cute'?'female_cute':state.body,robes=")
+        .replace("{id:'asante',name:'柔和深棕眼'}","{id:'asante',name:'柔和深棕眼'},{id:'cute',name:'圆杏眼'}")
+        .replace("{id:'asante',name:'平静唇形'}","{id:'asante',name:'平静唇形'},{id:'cute',name:'甜笑'}")
+        .replace("state.body==='asante'?[]:['nose-common-small']","state.body==='male'?['nose-common-small']:[]")
         .replace("state.slots.charm='charm-ming-yapai'",
-                 "for(let age of DATA.options.ages){state.age=age.id;await render();variants++}for(let beard of DATA.options.beards){state.beard=beard.id;await render();variants++}state.beard_palette='silver';state.mark='mole';await render();variants++;state.slots.charm='charm-ming-yapai'"))
+                 "for(let age of DATA.options.ages){state.age=age.id;await render();variants++}for(let beard of DATA.options.beards){state.beard=beard.id;await render();variants++}state.beard_palette='silver';state.mark='mole';await render();variants++;applyOutfit('modern-floral',true);const cute=DATA.options.face_presets.find(p=>p.id==='cute');Object.assign(state,{face_preset:cute.id,eyes:cute.eyes,brows:cute.brows,mouth:cute.mouth});for(let makeup of DATA.options.makeup){state.makeup=makeup.id;await render();variants++}state.slots.charm='charm-ming-yapai'"))
 
 
 def add_hair_policy_controls(template):
@@ -1220,7 +1432,37 @@ let fit=null;if(rec.palette_role"""),
         if old not in template:
             raise RuntimeError('Wardrobe template has changed: '+old[:52])
         template=template.replace(old,new)
-    (ROOT/'editor_template.html').write_text(add_hair_policy_controls(extend_wardrobe(template)),encoding='utf-8')
+    template=add_hair_policy_controls(extend_wardrobe(template))
+    skirt_test="""async function testClothingMixes(){
+    applyOutfit('modern-pleated');
+    state.slots.legs='legs-ming-xunshang-m';
+    state.slots.belt='belt-rome-gold';
+    await render();
+    const withBelt=ctx.getImageData(410,550,204,65).data;
+    state.slots.belt='';
+    await render();
+    const withoutBelt=ctx.getImageData(410,550,204,65).data;
+    if(!withBelt.some((channel,i)=>channel!==withoutBelt[i]))throw Error('Belt lost its robe anchor with an unanchored skirt');
+    applyOutfit('mix-mamian-blouse',true);
+    await render();
+    for(const y of [577,599,650,695,758]){
+        const [r,g,b,a]=ctx.getImageData(512,y,1,1).data;
+        if(a!==255||r<=g*1.38||r<=b*1.12)throw Error('Mamian skirt leaves the underlayer exposed');
+    }
+    applyOutfit('modern-evening',true);
+    await render();
+    if(!currentItems().includes('robe-modern-evening-sleeves'))throw Error('Evening gown is missing its sleeves');
+    applyOutfit('mix-evening-cardigan',true);
+    await render();
+    if(currentItems().includes('robe-modern-evening-sleeves'))throw Error('Evening sleeves show under the cardigan');
+    if(DATA.face_crop[3]>430)throw Error('Avatar crop extends below the shoulders');
+    applyOutfit('ming-m');
+}
+"""
+    template=template.replace('async function selftest(){',skirt_test+'async function selftest(){')
+    template=template.replace("state.slots.charm='charm-ming-yapai';state.slots.brooch",
+                              "await testClothingMixes();variants+=3;state.slots.charm='charm-ming-yapai';state.slots.brooch")
+    (ROOT/'editor_template.html').write_text(template,encoding='utf-8')
     render.editor()
 
 
@@ -1260,6 +1502,27 @@ def finish(outfits):
     dresses=[look for look in outfits if look['id'] in dress_ids]
     if dresses:
         render.make_preview(engine,dresses,ROOT/'preview_modern_dresses.png',cols=3)
+    engine.catalog['face_preview_crop']=[405,28,618,319]
+    portraits=[dict(name=label+' · '+entry['name'],body='female',face_preset=preset,makeup=entry['id'],
+                    hair='long' if preset=='cute' else 'bun',iris_palette='blue')
+               for preset,label in [('gentle','端雅'),('cute','甜美')] for entry in engine.options['makeup']]
+    render.make_preview(engine,portraits,ROOT/'preview_makeup.png',cols=4,face=True)
+    engine.catalog['face_preview_crop']=[310,218,714,690]
+    collars=[look for look in outfits if look['id'] in ('ming-emperor','ming-f')]
+    render.make_preview(engine,collars,ROOT/'preview_ming_collars.png',cols=2,face=True)
+    by_id={look['id']:look for look in outfits}
+    blouse,evening=clothing_mixes(outfits)
+    render.make_preview(engine,[by_id['modern-pleated'],blouse,by_id['modern-evening'],evening],
+                        ROOT/'preview_mixed_clothing.png',cols=4)
+    ming=by_id['ming-f']
+    tang=by_id['tang-f']
+    mixed=[evening,blouse,
+           dict(ming,name='明袄配百褶裙',items=[
+               'legs-modern-pleated-f' if key=='legs-ming-mamian-f' else key for key in ming['items']]),
+           dict(tang,name='唐襦裙配玛丽珍鞋',items=[
+               'shoes-modern-maryjane' if key=='shoes-tang-embroidered' else key for key in tang['items']])]
+    render.make_preview(engine,[look for look in outfits if look['body']=='female']+mixed,
+                        ROOT/'preview_female_fit_check.png',cols=4)
 
 
 def main():
@@ -1274,12 +1537,21 @@ def main():
         catalog=render.read('catalog.json')
         ASSETS=catalog['assets']
         catalog['order']=ORDER+['charm','brooch','pin']
+        catalog['avatar_crop']=AVATAR_CROP
         options=render.read('appearance_presets.json')
-        options.update(face_details())
+        bodies,features=make_bases(load('ming-m'))
+        catalog['bodies'].update(bodies)
+        body_profile(load('rome-f-clean'),'rome-f',neckline=304)
+        face_layers(features)
+        add_face_options(options)
+        ming_mamian_skirt(wear(load('ming-f'),1452,start=279))
+        correct_collars()
         new_presets=new_uniforms()+modern_dresses()
         ids={look['id'] for look in new_presets}
         outfits=[look for look in render.read('outfits.json') if look['id'] not in ids]+new_presets
         apply_hair_policies(options,outfits)
+        fit_female_items(outfits)
+        options.pop('anime_hairstyles',None)
         write_json('appearance_presets.json',options)
         write_json('outfits.json',outfits)
         write_json('catalog.json',catalog)
@@ -1292,6 +1564,10 @@ def main():
         outfits=render.read('outfits.json')
     else:
         outfits=assemble()
+    new_mixes=clothing_mixes(outfits)
+    mix_ids={look['id'] for look in new_mixes}
+    old_mixes=[look for look in render.read('mixes.json') if look['id'] not in mix_ids]
+    write_json('mixes.json',old_mixes+new_mixes)
     if args.assets_only:
         return
     finish(outfits)
