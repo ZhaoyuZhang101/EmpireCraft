@@ -110,6 +110,13 @@ public static partial class CorpsSystem
         GeneralIndex.Clear();
         NamedIndex.Clear();
         _namedIndexReady = true;
+        // 平时不养军的小国：征得起来的兵照样算进都城的计兵数，开战比兵力不把它当成没兵(见 Dormant)
+        foreach (KeyValuePair<long, (float men, int legions)> pair in Reserves.ToList())
+        {
+            Kingdom idle = World.world?.kingdoms?.get(pair.Key);
+            if (idle?.data == null || idle.isRekt()) Reserves.Remove(pair.Key);
+            else if (idle.capital != null) EquivalentsByCity[idle.capital.id] = pair.Value.legions;
+        }
         foreach ((Kingdom kingdom, CorpsData corps) in All())
         {
             EquivalentsByCity.TryGetValue(corps.home_city_id, out int count);
@@ -145,6 +152,9 @@ public static partial class CorpsSystem
         PathFailures.Clear();
         Pockets.Clear();
         SharedPaths.Clear();
+        Riding.Clear();
+        Reserves.Clear();
+        LastArmed.Clear();
         EmbarkRetry.Clear();
         GrantRatio.Clear();
         MemberGaps.Clear();
@@ -424,7 +434,9 @@ public static partial class CorpsSystem
         // 一年记一回小股并了多少、现有几支军(核对军团数用)
         if (++_mergeLogMonths < 12) return;
         _mergeLogMonths = 0;
-        LogService.LogInfo($"[EmpireCraft][军团合并] 一年并掉 {MergeStats.merged} 支、解散 {MergeStats.dropped} 支小股，现有军团 {All().Count()} 支");
+        LogService.LogInfo($"[EmpireCraft][军团合并] 一年并掉 {MergeStats.merged} 支、解散 {MergeStats.dropped} 支小股，现有军团 {All().Count()} 支；" +
+                           $"寻路 {PathStats.searched} 次、沿用别军的路 {PathStats.shared} 次、随大军走 {PathStats.rode} 块；平时不养军的小国 {Reserves.Count} 个");
+        PathStats = default;
         MergeStats = default;
     }
 
@@ -946,6 +958,59 @@ public static partial class CorpsSystem
         return men > 0f ? weighted / men : banner;
     }
 
+    #region 小国平时不养军
+
+    // 用户 2026-12-16 "改成战时再征"：独立的小国(城数不过 levy_cities)平时只留城里的守兵(见 CityStabilitySystem)，
+    // 不编军，兵都在田里；自己要打、或察觉别国大军压境(见 CityPopulationSystem.IsMobilizing)才征。
+    // 募兵制是按文化走的，一个文化用上了，它的小国也养不起，照样不养；近代国家、穿越政权的照养。
+    // 仗打完留 levy_linger_months 个月再散。帝国成员、殖民地、傀儡、起义军、自备鞍马的外藩不在此列；手动组建的军照留。
+    // 征得起来的兵记在这里，比兵力、看对方虚实时照算(见 Strength)，不因为没编军就被当成一兵没有
+    private static readonly Dictionary<long, (float men, int legions)> Reserves = new();
+    private static readonly Dictionary<long, double> LastArmed = new();
+    private static bool _prefilling;
+
+    private static bool Dormant(Kingdom kingdom, bool war, double now)
+    {
+        if (war)
+        {
+            LastArmed[kingdom.id] = now;
+            return false;
+        }
+        // 剧本开局照常编军：开局国库按军饷发(见 Prefill)，头一个月结再散
+        if (_prefilling || kingdom.GetEmpire() != null || (FrontSystem.Realm(kingdom) ?? kingdom) != kingdom || Insurgent(kingdom) ||
+            BannerSystem.SelfSupplied(kingdom) || ColonySystem.IsColony(kingdom) || PuppetStateSystem.IsPuppet(kingdom)) return false;
+        int months = LastArmed.TryGetValue(kingdom.id, out double at) && now >= at ? Date.getMonthsSince(at) : int.MaxValue;
+        return CommandRules.Config.Dormant(kingdom.cities?.Count ?? 0,
+            ModernStability.IsModern(kingdom) || TransmigrantSystem.Mobilizes(kingdom), months);
+    }
+
+    // 散掉平时的军，人回各自的城；一支不剩的，下回征起来番号重头编
+    private static void StandDown(Kingdom kingdom)
+    {
+        foreach (CorpsData corps in Of(kingdom).Where(corps => !corps.militia && !corps.manual && corps.order_id < 0 && !corps.embarked &&
+                                                               corps.task is not ("attack" or "defend")).ToList())
+            Disband(kingdom, corps);
+        if (Of(kingdom).Count > 0) return;
+        var data = kingdom.GetOrCreate();
+        data.corps_serial = 0;
+        data.formation_serials?.Clear();
+    }
+
+    // 还没征起来(平时不养军，兵都在田里)
+    public static bool Uncalled(Kingdom kingdom) => kingdom != null && Reserves.ContainsKey(kingdom.id);
+
+    // 本国的兵：各军现有的人，平时不养军的小国加上征得起来的(比兵力用)
+    public static float Strength(Kingdom kingdom, bool militia = true)
+    {
+        if (kingdom == null) return 0f;
+        float total = Reserves.TryGetValue(kingdom.id, out var reserve) ? reserve.men : 0f;
+        foreach (CorpsData corps in Of(kingdom))
+            if (militia || !corps.militia) total += Mathf.Max(0f, corps.strength);
+        return total;
+    }
+
+    #endregion
+
     // 各军镇应有几支军、每支多少人；缺的当场征召，多的和平时退伍
     private static void Mobilize(Kingdom kingdom, double now)
     {
@@ -1092,6 +1157,13 @@ public static partial class CorpsSystem
             if (inlandFactor < 0.999f) limited = true;
         }
         float fullSize = legionSize;
+        Reserves.Remove(kingdom.id);
+        if (Dormant(kingdom, war, now))
+        {
+            if (totalSlots > 0) Reserves[kingdom.id] = (totalSlots * legionSize * Mathf.Clamp01(budget), totalSlots);
+            StandDown(kingdom);
+            foreach (City city in posts.Keys.ToList()) posts[city] = 0;
+        }
         FoldPosts(list, posts);
         // 各军镇的军、各军分出去的渡海先遣军兵力先按驻地、原军归好(以前每座军镇、每支军都把全国的军筛一遍)。
         // 下面只对各军镇自己的正规军补员、退伍、新编，不动先遣军，也不改驻地，归好的不会变
@@ -1505,7 +1577,9 @@ public static partial class CorpsSystem
                 pay.corps_unpaid_months = 0;
             }
         }
-        Mobilize(kingdom, World.world.getCurWorldTime());
+        _prefilling = true;
+        try { Mobilize(kingdom, World.world.getCurWorldTime()); }
+        finally { _prefilling = false; }
         foreach (CorpsData corps in Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0 && corps.strength < corps.full).ToList())
             Reinforce(kingdom, corps, corps.full - corps.strength);
         RebuildIndex();
@@ -2229,12 +2303,57 @@ public static partial class CorpsSystem
         return value;
     }
 
+    // 附编的军(见 CorpsAttachment)碰上大军就并成一股走：大军到哪它到哪，不再自己寻路、自己算行军(用户 2026-12-16 "寻路也合并")。
+    // 还没碰上的照旧自己走，路先借大军的(见 NextStep)。附编的军 → 它并进了哪支
+    private static readonly Dictionary<long, long> Riding = new();
+    private const float RideReach = 1f, RideLost = 12f;
+    // 一年里寻了几次路、沿用了几次、随大军走了几块(记日志用)
+    public static (int searched, int shared, int rode) PathStats;
+
+    private static bool RideAlong(CorpsData corps)
+    {
+        bool riding = Riding.TryGetValue(corps.id, out long with);
+        CorpsData host = corps.attached_to < 0 || corps.embarked || corps.pocket_months > 0 ? null : CorpsAttachment.HostOf(corps).corps;
+        TileZone at = host == null ? null : Zone(corps), there = host == null ? null : Zone(host);
+        if (riding && (at == null || there == null || with != host.id || ZoneDistance(at, there) > RideLost))
+        {
+            Riding.Remove(corps.id);
+            riding = false;
+        }
+        if (at == null || there == null) return false;
+        // 大军上了船：在岸上等月底改派(见 CorpsAttachment.Follow)
+        if (riding && host.embarked) return true;
+        if (!riding)
+        {
+            if (host.embarked || ZoneDistance(at, there) > RideReach ||
+                at != there && !StepOpen(at, there, World.world.kingdoms.get(corps.kingdom_id))) return false;
+            Riding[corps.id] = host.id;
+            Paths.Remove(corps.id);
+            MarchRates.Remove(corps.id);
+            MarchBlocked.Remove(corps.id);
+        }
+        corps.march_progress = 0f;
+        if (at == there) return true;
+        int zones = Mathf.Max(1, Mathf.RoundToInt(ZoneDistance(at, there)));
+        corps.zone_id = there.id;
+        // 行军费照走过的路收(见 PayUpkeep)
+        corps.march_zones += zones;
+        PathStats.rode += zones;
+        return true;
+    }
+
+    // 从 from 迈进相邻的 to 走不走得通(规矩同 SearchPath)
+    private static bool StepOpen(TileZone from, TileZone to, Kingdom side) =>
+        !TerrainSystem.Impassable(to) && !SeaRegionSystem.IsSea(to) && TerrainSystem.Crossable(from, to) &&
+        (side == null || !WallPassage.Blocks(from, to, side) && !WildBlocks(from, to, side));
+
     // 一个军团走 beats 拍(一拍一个世界秒)。几拍的路程并成一次算(2026-11-24 群友"11/5 那版更流畅，之后越来越卡")：
     // 以前欠几拍就把下面这一套(地形道路判速度、找目标地块、记插值)原样做几遍，快进时一帧八遍、几百支军就是几千遍；
     // 现在速度与目标一帧判一次，进度一次加足 beats 拍，该迈几块照样迈几块(迈进新地块后兵牌按新地块的速度插值，
     // 这一趟里剩下的路程仍按出发那块的速度算，差的那一点下一趟就按新地块算了)。船上的照旧一拍一步
     private static void MarchBeat(CorpsData corps, int beats = 1)
     {
+        if (RideAlong(corps)) return;
         if (corps.embarked)
         {
             // 在船上按船速走(见 Sail)
@@ -2729,7 +2848,10 @@ public static partial class CorpsSystem
             return Nearer(current, target, side);
         }
         CorpsArmSystem.Arm arm = CorpsArmSystem.Of(corps);
-        List<int> path = SharedPath(current, target, arm, side);
+        List<int> path = SharedPath(current, target, side);
+        // 附编的：大军多半已经寻过去同一处的路
+        if (path == null && CorpsAttachment.HostOf(corps).kingdom is Kingdom lead && lead != side) path = SharedPath(current, target, lead, side);
+        if (path != null) PathStats.shared++;
         if (path == null)
         {
             // 交给后台寻(见 FrontSystem.March)：没寻好，这一步留到下一拍，进度不丢
@@ -2739,7 +2861,8 @@ public static partial class CorpsSystem
                 _pathDeferred = true;
                 return null;
             }
-            if (reply == FrontSystem.MarchReply.Ready) SharePath(path, target, arm, side);
+            PathStats.searched++;
+            if (reply == FrontSystem.MarchReply.Ready) SharePath(path, target, side);
             else
             {
                 long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
@@ -2891,34 +3014,45 @@ public static partial class CorpsSystem
         return new HashSet<int>(PocketSeen);
     }
 
-    // 多军共用路线：同一国、同一兵种去同一块地的路记 SharePathSeconds(世界时间)；后来的军站在这条路上的，直接取它后半截，
-    // 不再从头寻一遍(月初一国几支军同去一处)。路上下一步走不通(城墙、无人区)照旧由各军自己重寻(见 NextStep)
+    // 多军共用路线：同一国去同一块地的路记 SharePathSeconds(世界时间)；后来的军站在这条路上、或一步能迈上去的，直接取它后半截，
+    // 不再从头寻一遍(月初一国几支军同去一处)。不分兵种：步骑走同一条路，才走得到一起(用户 2026-12-16 "寻路也合并")。路上下一步走不通(城墙、无人区)照旧由各军自己重寻(见 NextStep)
     private const double SharePathSeconds = 15d;
-    private static readonly Dictionary<(int to, int arm, long side), (double at, List<int> path)> SharedPaths = new();
+    private static readonly Dictionary<(int to, long side), (double at, List<int> path)> SharedPaths = new();
 
     private static List<int> FindPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side = null)
     {
-        List<int> path = SharedPath(from, to, arm, side);
+        List<int> path = SharedPath(from, to, side);
         if (path != null) return path;
         path = SearchBoth(from, to, arm, side);
-        SharePath(path, to, arm, side);
+        SharePath(path, to, side);
         return path;
     }
 
-    private static List<int> SharedPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side)
+    // walker：走的是哪一国的军(借大军的路时与 side 不同)，一步迈上去时看它过不过得去
+    private static List<int> SharedPath(TileZone from, TileZone to, Kingdom side, Kingdom walker = null)
     {
         double now = World.world.getCurWorldTime();
-        if (!SharedPaths.TryGetValue((to.id, (int)arm, side?.id ?? -1L), out var shared) || now < shared.at || now - shared.at >= SharePathSeconds)
+        if (!SharedPaths.TryGetValue((to.id, side?.id ?? -1L), out var shared) || now < shared.at || now - shared.at >= SharePathSeconds)
             return null;
         int at = shared.path.IndexOf(from.id);
-        return at >= 0 ? shared.path.GetRange(at, shared.path.Count - at) : null;
+        if (at >= 0) return shared.path.GetRange(at, shared.path.Count - at);
+        // 挨着这条路：迈上离终点最近的那一块
+        foreach (TileZone neighbour in from.neighbours_all ?? Array.Empty<TileZone>())
+        {
+            int spot = neighbour == null ? -1 : shared.path.IndexOf(neighbour.id);
+            if (spot > at && StepOpen(from, neighbour, walker ?? side)) at = spot;
+        }
+        if (at < 0) return null;
+        var joined = new List<int>(shared.path.Count - at + 1) { from.id };
+        joined.AddRange(shared.path.GetRange(at, shared.path.Count - at));
+        return joined;
     }
 
-    private static void SharePath(List<int> path, TileZone to, CorpsArmSystem.Arm arm, Kingdom side)
+    private static void SharePath(List<int> path, TileZone to, Kingdom side)
     {
         if (path == null || path.Count < 2) return;
         if (SharedPaths.Count > 1024) SharedPaths.Clear();
-        SharedPaths[(to.id, (int)arm, side?.id ?? -1L)] = (World.world.getCurWorldTime(), new List<int>(path));
+        SharedPaths[(to.id, side?.id ?? -1L)] = (World.world.getCurWorldTime(), new List<int>(path));
     }
 
     // 不看共用的路线，从头寻(后台那份照这个写，核对也拿它比，见 FrontSystem.March)

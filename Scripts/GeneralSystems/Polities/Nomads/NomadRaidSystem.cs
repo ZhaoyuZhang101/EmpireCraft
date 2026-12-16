@@ -255,7 +255,7 @@ public static partial class NomadRaidSystem
 
     // 本国(不连帝国成员)的兵：原版士兵 + 各军团
     private static float Troops(Kingdom kingdom) =>
-        kingdom.countTotalWarriors() + (CorpsSystem.Enabled ? CorpsSystem.Of(kingdom).Sum(corps => Mathf.Max(0f, corps.strength)) : 0f);
+        kingdom.countTotalWarriors() + (CorpsSystem.Enabled ? CorpsSystem.Strength(kingdom) : 0f);
 
     // 劫掠时拼的国力：帝国核心算整个帝国，帝国的边地成员只算它自己(中央不为劫掠出兵，见 MemberWarAid)
     private static double PowerOf(Kingdom kingdom) =>

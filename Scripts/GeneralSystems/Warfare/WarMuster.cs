@@ -264,8 +264,7 @@ public static class WarMuster
         foreach (Kingdom side in new[] { target, FrontSystem.Realm(target) }.Distinct())
         {
             if (!Alive(side)) continue;
-            foreach (CorpsData corps in CorpsSystem.Of(side))
-                if (!corps.militia) total += Mathf.Max(0f, corps.strength);
+            total += CorpsSystem.Strength(side, militia: false);
         }
         return total;
     }
@@ -306,7 +305,8 @@ public static class WarMuster
         RebuildFollowers();
         int months = data.muster_since < 0d || World.world.getCurWorldTime() < data.muster_since ? 0 : Date.getMonthsSince(data.muster_since);
         float host = Host(kingdom, followers), theirs = Strength(target);
-        bool ready = months >= 1 && WarReadinessSystem.Ready(new[] { kingdom }.Concat(followers), FilledShare);
+        // 平时不养军的小国：这个月才开始征，征起来再说
+        bool ready = months >= 1 && !CorpsSystem.Uncalled(kingdom) && WarReadinessSystem.Ready(new[] { kingdom }.Concat(followers), FilledShare);
         // 集结途中被别国打上门(已经在打仗，陈不了兵了)：不再等，当月照仓促出师的规矩办
         bool embattled = months >= 1 && kingdom.hasEnemies();
         if (!ready && !embattled && months < MaxWaitMonths)

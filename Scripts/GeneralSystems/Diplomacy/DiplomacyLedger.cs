@@ -331,7 +331,7 @@ public static class DiplomacyLedger
         {
             if (member?.data == null || member.isRekt()) continue;
             result.power += (float)member.GetNationalPower();
-            result.army += CorpsSystem.Of(member).Sum(corps => corps.strength);
+            result.army += CorpsSystem.Strength(member);
             result.navy += NavySystem.Of(member).Sum(fleet => fleet.warships);
             result.cities += member.cities.Count;
             result.population += CityPopulationSystem.AbstractPopulationEnabled

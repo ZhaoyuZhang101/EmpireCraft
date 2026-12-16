@@ -123,7 +123,8 @@ public static class WarReadinessSystem
         List<CorpsData> list = CorpsSystem.Of(kingdom)
             .Where(corps => !corps.militia && corps.order_id < 0 && corps.task != "retreat" &&
                             WarScopeSystem.InScope(CorpsSystem.Home(corps))).ToList();
-        if (list.Count == 0) return true;
+        // 平时不养军的小国还没征起来，不算备好了(见 CorpsSystem.Dormant)
+        if (list.Count == 0) return !CorpsSystem.Uncalled(kingdom);
         float full = list.Sum(corps => corps.full), strength = list.Sum(corps => corps.strength);
         if (strength <= 0f) return true;
         if (full > 0f && strength < full * FilledShare) return false;

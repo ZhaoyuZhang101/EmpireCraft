@@ -7,6 +7,8 @@
   "attach_men": 1000,
   "attach_ratio": 1.0,
   "attach_reach": 24,
+  "levy_cities": 3,
+  "levy_linger_months": 6,
   "counter_hide_men": 1000,
   "counter_hide_share": 0.15,
   "regimes": [ "LvLing", "Arabic", "YouMu", "Bakufu", "NomadFeudalism" ],

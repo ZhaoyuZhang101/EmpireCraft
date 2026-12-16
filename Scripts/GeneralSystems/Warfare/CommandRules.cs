@@ -7,7 +7,7 @@ using Newtonsoft.Json;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 军队归并与都督区的数值、算法(根目录 CommandRules.json)。算法只认数，不碰世界对象。
-// 残军合并见 CorpsSystem.MergeRemnants，驻防大营见 FrontSystem.Stations，附编见 CorpsAttachment，都督区见 CommandAreaSystem
+// 残军合并、小国平时不养军见 CorpsSystem，驻防大营见 FrontSystem.Stations，附编见 CorpsAttachment，都督区见 CommandAreaSystem
 public sealed class CommandRules
 {
     // 残军：不足这么多人，且不到满编的几成
@@ -19,6 +19,8 @@ public sealed class CommandRules
     public float camp_threat = 1f;
     // 帝国合营：成员国不足这么多人的军附编到大军；大军至少是它的几倍、至多隔多少地块
     public float attach_men = 1000f, attach_ratio = 1f, attach_reach = 24f;
+    // 平时不养军的小国：至多几座城；仗打完几个月才散
+    public int levy_cities = 3, levy_linger_months = 6;
     // 远景藏起的小兵牌：人数上限；且不到眼前最大一块的几成
     public float counter_hide_men = 1000f, counter_hide_share = 0.15f;
     // 都督区：哪些政体有；边患多大、每年多大机会加授；管几国；几个成员国容一区
@@ -76,6 +78,9 @@ public sealed class CommandRules
 
     public bool Attaches(float small, float host, float distance) =>
         small >= 1f && small < attach_men && host > small * attach_ratio && distance <= attach_reach;
+
+    // 独立小国平时养不养军：近代国家照养。months 距上回打仗(备战)几个月
+    public bool Dormant(int cities, bool standing, int months) => cities <= levy_cities && !standing && months >= levy_linger_months;
 
     // 兵牌远看藏不藏：far 镜头远近(0~1)，strongest 眼前最大一块的兵力
     public bool Hides(float strength, float strongest, float far) =>
