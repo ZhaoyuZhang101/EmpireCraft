@@ -24,7 +24,8 @@ public sealed class AffairsPage
     private static readonly string[] Decrees =
     {
         RulerDecrees.MoveCapital, RulerDecrees.AddJing, RulerDecrees.RemoveJing, RulerDecrees.SetZhili,
-        RulerDecrees.ReformCabinet, RulerDecrees.ReformEnfeoff, RulerDecrees.ReformPrefecture, RulerDecrees.ReformProvince
+        RulerDecrees.ReformCabinet, RulerDecrees.ReformEnfeoff, RulerDecrees.ReformPrefecture, RulerDecrees.ReformProvince,
+        RulerDecrees.TennoRule
     };
 
     private readonly Action _redraw;
@@ -125,6 +126,8 @@ public sealed class AffairsPage
         {
             // 帝国中央才有陪京、直隶
             if (_empire == null && id is RulerDecrees.AddJing or RulerDecrees.RemoveJing or RulerDecrees.SetZhili) continue;
+            // 只有日本的朝廷有天皇亲政，已经亲政的不列
+            if (id == RulerDecrees.TennoRule && (!JapanCourt.IsCourt(_empire) || JapanCourt.DirectRule(_empire))) continue;
             int need = RulerDecrees.MinAuthority(id);
             string decree = id;
             tiles.Add((SchemePage.IconOf(id), SchemePage.NameOf(id), need.ToString(), ruler.Alive && authority >= need,

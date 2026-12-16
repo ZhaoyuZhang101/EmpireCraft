@@ -402,7 +402,9 @@ public class WarPatch: GamePatch
                     {
                         Kingdom kingdom = pWar.getMainAttacker();
                         // 分封制王室失都不等于改朝(见 ZhouAllegiance)
-                        if (kingdom != null && !ZhouAllegiance.Survives(kingdom.GetEmpire(), kingdom))
+                        // 日本的朝廷被打下来只是换一家幕府(见 JapanCourt)
+                        if (kingdom != null && !JapanCourt.TakesOver(kingdom.GetEmpire(), kingdom) &&
+                            !ZhouAllegiance.Survives(kingdom.GetEmpire(), kingdom))
                         {
                             kingdom.GetEmpire().ReplaceEmpire(kingdom);
                             // 按人记(得国的君主多半没有实体)
@@ -427,7 +429,7 @@ public class WarPatch: GamePatch
                         // 以前直接取 attacker.GetEmpire() 为空，这里报空引用，后面响应者的临时国名也没改回(日志 WarPatch.cs:316)
                         Empire origin = attacker.GetEmpire() ?? attacker.RebellionOriginEmpire();
                         // 分封制：王室迁都、诸侯另推新王，诸侯不归攻下都城的人(见 ZhouAllegiance)
-                        if (!ZhouAllegiance.Survives(origin, attacker)) origin?.ReplaceEmpire(attacker);
+                        if (!JapanCourt.TakesOver(origin, attacker) && !ZhouAllegiance.Survives(origin, attacker)) origin?.ReplaceEmpire(attacker);
                     }
                     // 联省兵谏的响应者也有叛乱状态与临时国名，停战时一并清理。
                     foreach (Kingdom participant in pWar._list_attackers.ToList()) participant?.EndFactionRebelling();

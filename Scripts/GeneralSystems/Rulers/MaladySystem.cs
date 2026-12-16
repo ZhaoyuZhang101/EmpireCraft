@@ -120,7 +120,8 @@ public static class MaladySystem
     // 王朝积弊(见 DynasticCycleSystem.Update)与六弊同用这里
     public static (RulerQualitySystem.Grade grade, bool restorer, bool shogunate) Governance(Empire empire)
     {
-        bool shogunate = MilitaryRegency.KindOf(empire) == MilitaryRegency.Shogun;
+        // 日本没有幕府时由关白理政，同样看他
+        bool shogunate = MilitaryRegency.UnderTenno(empire);
         Actor regent = shogunate ? MilitaryRegency.Regent(empire) : null;
         PersonView ruler = regent != null ? PersonView.Of(regent) : empire.EmperorPerson;
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(ruler);

@@ -473,6 +473,8 @@ public class Empire : MetaObject<EmpireData>
 
             // 手选的后缀顶替政体给的那个(EmpireData.suffix_choice)
             if (!string.IsNullOrWhiteSpace(data.suffix_choice)) typeName = data.suffix_choice.Trim();
+            // 日本的朝廷没有后缀(见 JapanCourt)
+            else if (JapanCourt.IsCourt(this)) typeName = "";
             // 国名已带国体字样的不叠(见 OverallHelperFunc.MergeStateSuffix)
             OverallHelperFunc.MergeStateSuffix(ref coreName, ref typeName);
 
@@ -1617,7 +1619,10 @@ public class Empire : MetaObject<EmpireData>
         {
             NewEmperor(founder, !isSplit);
             if (!scripted) RecordFoundingNameHistory(foundingName, founder);
-            if (data.has_year_name)
+            if (JapanCourt.IsCourt(this))
+                this.RecordHistory(directContent: string.Format(LM.Get("history_new_empire_tenno"), founder.getName(),
+                    kingdom.capital.GetCityName(), GetEmpireName()), actorId: founder.id, kingdomId: kingdom.id, prepend: true);
+            else if (data.has_year_name)
             {
                 this.RecordHistory(EmpireHistoryType.new_empire_history, new Dictionary<string, string>()
                 {
@@ -1875,6 +1880,7 @@ public class Empire : MetaObject<EmpireData>
             name = extractedName;
         else
             name = OverallHelperFunc.StripLocalizedTypeSuffix(name, typeName);
+        if (JapanCourt.IsCourt(this)) typeName = "";
         string localizedPrefix = OverallHelperFunc.LocalizeDirectPrefix(data);
         // 西方封建帝国的第二、第三代：不用方位前缀，改称"某某第二帝国"；教宗授的"神圣"不是方位，照旧保留
         if (ShowsWesternOrdinal())
@@ -1976,6 +1982,8 @@ public class Empire : MetaObject<EmpireData>
             mainKingdom.EmpireLeave(false);
             recalculate();
         }
+        // 日本的朝廷不亡：天皇迁到接手的一国，换一家幕府(见 JapanCourt)
+        if (JapanCourt.TryRehouse(this)) return;
         Kingdom heirEmpire = null;
         if (EmpireSpecificClan != null)
         {
@@ -2047,24 +2055,7 @@ public class Empire : MetaObject<EmpireData>
         Kingdom old = CoreKingdom;
         if (newCore == null || newCore.isRekt() || newCore == old || !kingdoms_hashset.Contains(newCore) ||
             !newCore.hasCapital() || !newCore.HasRulerPerson()) return false;
-        LeaderSelectMethod method = old?.GetRegime()?.GetLeaderSelectMethod() ?? LeaderSelectMethod.Vote;
-        if (old != null && !old.isRekt())
-        {
-            old.GetOrCreate().isEmpire = false;
-            old.GetRegime()?.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
-            old.SetLevel(4);
-        }
-        newCore.GetOrCreate().isEmpire = true;
-        newCore.GetRegime()?.SetLeaderSelectMethod(method);
-        newCore.ai.setTask("do_mod_empire_beh");
-        newCore.SetLevel(0);
-        string imperial = InstitutionSystem.GetCustomsCulture(this);
-        string previousRealm = old != null && !old.isRekt() ? CultureService.GetRealmCulture(old) : null;
-        CoreKingdom = newCore;
-        SyncCoreKingdomReference();
-        AlignCoreCulture(imperial, previousRealm);
-        data.centerOffice?.Init(CoreKingdom);
-        recalculate();
+        SwitchCore(old, newCore, old?.GetRegime()?.GetLeaderSelectMethod() ?? LeaderSelectMethod.Vote);
         // 先定国号再登基：即位的史书、世界提示用的是照旧的国号
         if (keepName)
         {
@@ -2082,6 +2073,55 @@ public class Empire : MetaObject<EmpireData>
             KingdomRulerSummon.Release(crowned, freshCrowned);
         }
         return true;
+    }
+
+    // 朝廷迁到打下它的那一国(日本，见 JapanCourt)：国号、皇室、在位的天皇都不变，只换中央；那一国原来的君主退下来等着执政。
+    // keepRuler：那一国的君主本就是皇族，由他即位(同 TransferCoreTo)
+    public bool MoveCourtTo(Kingdom host, bool keepRuler)
+    {
+        Kingdom old = CoreKingdom;
+        if (host?.data == null || host.isRekt() || host == old || !host.hasCapital()) return false;
+        if (!kingdoms_hashset.Contains(host)) join(host, pForce: true, pLegitimacyTransfer: true);
+        if (!kingdoms_hashset.Contains(host)) return false;
+        if (keepRuler) return TransferCoreTo(host, keepName: true, settledContest: true);
+        PersonView emperor = EmperorPerson;
+        // 换中央以前让位：这时他还只是成员国的君主，不算皇帝离位
+        if (host.HasRulerPerson()) KingdomRulers.Vacate(host);
+        SwitchCore(old, host, LeaderSelectMethod.Succession);
+        OriginalCapital = host.capital;
+        CarryStateName(old);
+        KeepNameOnNewCore();
+        if (emperor.Alive)
+        {
+            KingdomRulers.Relocate(host, emperor);
+            PersonView seated = EmperorPerson;
+            if (seated.Body != null) MoveToEmpireCapital(seated.Body);
+            else if (seated.Exists) seated.MoveTo(host.capital);
+        }
+        if (!HasEmperorPerson()) ConstitutionalSuccessionSystem.TryHandleVacancy(host);
+        return true;
+    }
+
+    // 中央换成另一国：两国的身份、选君之法、文化、官署都跟着改
+    private void SwitchCore(Kingdom old, Kingdom newCore, LeaderSelectMethod method)
+    {
+        if (old != null && !old.isRekt())
+        {
+            old.GetOrCreate().isEmpire = false;
+            old.GetRegime()?.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
+            old.SetLevel(4);
+        }
+        newCore.GetOrCreate().isEmpire = true;
+        newCore.GetRegime()?.SetLeaderSelectMethod(method);
+        newCore.ai.setTask("do_mod_empire_beh");
+        newCore.SetLevel(0);
+        string imperial = InstitutionSystem.GetCustomsCulture(this);
+        string previousRealm = old != null && !old.isRekt() ? CultureService.GetRealmCulture(old) : null;
+        CoreKingdom = newCore;
+        SyncCoreKingdomReference();
+        AlignCoreCulture(imperial, previousRealm);
+        data.centerOffice?.Init(CoreKingdom);
+        recalculate();
     }
 
     // 换了中央(原中央丢光城池、选帝、争位……)：新中央的国家文化不是本帝国这一文化圈的，改从帝国的文化(imperial：换中央之前取下的)——
@@ -2453,14 +2493,19 @@ public class Empire : MetaObject<EmpireData>
         // 上面的制度更新可能在本帧直接完成改制。后续行为必须读取新政体，
         // 否则刚进入现代的国家还会按旧郡县制配置再册封一次。
         regime = coreKingdom.GetRegime();
+        // 日本的朝廷：天皇家不绝嗣、只称名，亲政守不守得住(见 JapanCourt)
+        using (FrameProfiler.Measure("帝国·天皇家")) JapanCourt.Tend(this);
         using (FrameProfiler.Measure("帝国·封授与权臣"))
         if (regime?.type == RegimeType.LvLing)
         {
             // 议会存续期间由议会选出的总理大臣执政，不再产生权臣
             if (ParliamentSystem.HasParliament(this) || ConstitutionalSuccessionSystem.IsProtected(this))
             {
+                if (MilitaryRegency.Active(this)) MilitaryRegency.Dissolve(this, null);
                 if (data.powerful_minister_id > 0) ClearPowerfulMinister();
             }
+            // 日本的朝廷没有幕府时由关白执政(见 MilitaryRegency)
+            else if (JapanCourt.IsCourt(this)) TendMilitaryRegency();
             else
                 using (FrameProfiler.Measure("帝国·权臣")) UpdatePowerfulMinister(regime);
             ProcessTerritorialAcquisitionEnfeoff();
@@ -3005,6 +3050,8 @@ public class Empire : MetaObject<EmpireData>
     {
         if (AncientWarfareCompatibility.Owns(CoreKingdom)) return true;
         if (IsArchived()) return false;
+        // 日本的朝廷丢光了城：先看迁到谁那里(见 JapanCourt)，接不上才另选中央
+        JapanCourt.TryRehouse(this);
         if (!TryRepairState("checkActive precheck"))
         {
             return false;
@@ -4412,6 +4459,17 @@ public class Empire : MetaObject<EmpireData>
 
     // 权臣人选按人认(2026-12-01 第 7 期)：纯净地图下中枢官员(官职表任上者)、太后、外戚首领、辅政大臣都可以没有实体，
     // 挑人不落成；有小人的模式同以前(太后临朝、外戚辅政时落成)
+    // 中枢大臣，首辅在前、声望高的在后(关白从这里选，见 MilitaryRegency)
+    public List<PersonView> CentralMinisters()
+    {
+        if (data?.centerOffice == null) return new List<PersonView>();
+        long leader = GetCabinetLeaderPerson().Id;
+        return DistinctPeople(data.centerOffice.CoreOffices.Concat(data.centerOffice.Divisions).Distinct()
+                .Select(id => OfficeManager.Offices.TryGetValue(id, out var office) ? CourtSystem.HolderOf(office) : default)
+                .Where(person => IsCentralMinister(person)))
+            .OrderByDescending(person => person.Id == leader).ThenByDescending(person => person.Renown).ToList();
+    }
+
     private PersonView FindPowerfulMinisterCandidate(Regime currentRegime, out bool isRegent,
         out bool isEmpressDowager, out bool isFormerEmpress)
     {

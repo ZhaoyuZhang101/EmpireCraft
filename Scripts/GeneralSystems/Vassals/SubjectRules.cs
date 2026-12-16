@@ -83,8 +83,7 @@ public static class SubjectRules
             if (subject.hasAlliance()) subject.getAlliance().leave(subject);
             empire.join(subject, pForce: true);
             if (subject.GetEmpire() != empire) continue;
-            empire.RecordHistory(directContent: string.Format(LM.Get(WesternTitles.KingKey("empire_formation_subject_joined",
-                    WesternTitles.StyledAsKingdom(empire))),
+            empire.RecordHistory(directContent: string.Format(LM.Get(JapanCourt.StyleKey("empire_formation_subject_joined", empire)),
                 subject.GetKingdomName(), empire.GetEmpireName()), kingdomId: subject.id);
         }
     }

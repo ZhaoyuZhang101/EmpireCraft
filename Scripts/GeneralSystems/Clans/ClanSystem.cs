@@ -93,6 +93,9 @@ public class SpecificClan
     // (用户 2026-12-11 问"亡国皇族要不要保留"答"当然要"：宋亡赵氏、明亡朱氏都还在，复国、拥立前朝宗室才有人)
     public bool royal_lineage { get; set; }
     public bool ShouldSerializeroyal_lineage() => royal_lineage;
+    // 天皇家(见 JapanCourt)：没有姓氏，族人只称名；不绝嗣
+    public bool tenno_house { get; set; }
+    public bool ShouldSerializetenno_house() => tenno_house;
     public long capital_city_id { get; set; }
     // 那个帝国绑的帝国法理(复国定方位用，见 RealmNamingSystem.AncestralCore)；-1 = 旧档没记
     public long history_empire_core_id { get; set; } = -1L;

@@ -20,7 +20,9 @@ public enum EmpireFoundingNameSource
     RebelBanner,
     // 攀附同姓前代(刘氏称汉、李氏称唐)、先受封为某王再称帝
     Ancestral,
-    Enfeoffed
+    Enfeoffed,
+    // 以天下之名为号(日本，见 JapanCourt)
+    Tianxia
 }
 
 public sealed class EmpireFoundingNameChoice
@@ -44,6 +46,7 @@ public sealed class EmpireFoundingNameChoice
         EmpireFoundingNameSource.RebelBanner => "empire_name_source_rebel_banner",
         EmpireFoundingNameSource.Ancestral => "empire_name_source_ancestral",
         EmpireFoundingNameSource.Enfeoffed => "empire_name_source_enfeoffed",
+        EmpireFoundingNameSource.Tianxia => "empire_name_source_tianxia",
         _ => "empire_name_source_kingdom_name"
     };
 

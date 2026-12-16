@@ -558,6 +558,8 @@ public static class EmpireFormationService
     // 傀儡照立国时定的(伪满称帝国，另有"傀儡政权"的类别)，流亡政府、宗主不在图上的剧本属地也不改
     public static bool StyledAsSubject(Kingdom core) =>
         core?.data != null && !core.isRekt() && core.IsEmpire() && !PuppetStateSystem.IsPuppet(core) &&
+        // 日本本就不称帝国，受册封、朝贡照旧奉天皇(见 JapanCourt)
+        !JapanCourt.IsCourt(core) &&
         (FeudalVassalService.GetOverlord(core) != null || core.HasTakenAlliance() || ColonySystem.MetropoleOf(core) != null);
 
     private static bool MeetsBaseRequirements(Kingdom kingdom, bool requireNonNegativeTreasury)
@@ -619,9 +621,8 @@ public static class EmpireFormationService
 
         // 华夏有别家怀着传国玉玺时称帝，开国天命 -10(见 ImperialSealSystem)
         empire.data.Mandate = Math.Max(40, GetInitialMandate(route) + ImperialSealSystem.FoundingMandateAdjustment(founder));
-        bool king = WesternTitles.StyledAsKingdom(empire);
-        string content = string.Format(LM.Get(WesternTitles.KingKey("empire_formation_route_history", king)), founder.RulerPerson().Name,
-            LM.Get(WesternTitles.KingKey($"empire_formation_route_{route}", king)), empire.GetEmpireName());
+        string content = string.Format(LM.Get(JapanCourt.StyleKey("empire_formation_route_history", empire)), founder.RulerPerson().Name,
+            LM.Get(JapanCourt.StyleKey($"empire_formation_route_{route}", empire)), empire.GetEmpireName());
         empire.RecordHistory(directContent: content, actorId: founder.RulerPerson().Id, kingdomId: founder.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, founder);
         // 阿拉伯帝国称帝就是哈里发国：国教不是伊斯兰的当场定教(见 CaliphateFaith)
@@ -696,7 +697,7 @@ public static class EmpireFormationService
                 dissenters.Add(member);
                 key = "empire_formation_ally_left";
             }
-            empire.RecordHistory(directContent: string.Format(LM.Get(WesternTitles.KingKey(key, WesternTitles.StyledAsKingdom(empire))),
+            empire.RecordHistory(directContent: string.Format(LM.Get(JapanCourt.StyleKey(key, empire)),
                 member.GetKingdomName(), empire.GetEmpireName()), kingdomId: member.id);
         }
     }
@@ -736,8 +737,7 @@ public static class EmpireFormationService
             ModAllianceService.Mark(alliance);
             alliance.setName(string.Format(LM.Get("empire_formation_anti_alliance_name"), empire.GetEmpireName()));
             foreach (Kingdom member in group.Skip(2)) alliance.join(member, true, true);
-            empire.RecordHistory(directContent: string.Format(LM.Get(WesternTitles.KingKey("empire_formation_anti_alliance",
-                    WesternTitles.StyledAsKingdom(empire))),
+            empire.RecordHistory(directContent: string.Format(LM.Get(JapanCourt.StyleKey("empire_formation_anti_alliance", empire)),
                 string.Join("、", group.Select(kingdom => kingdom.GetKingdomName())), empire.GetEmpireName()));
         }
     }

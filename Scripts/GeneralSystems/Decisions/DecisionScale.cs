@@ -80,7 +80,8 @@ public static class DecisionScale
         // 君主的大政(见 RulerDecrees)：迁都、多京、直隶算名分，改制算朝争
         [RulerDecrees.MoveCapital] = DecisionKind.Title, [RulerDecrees.AddJing] = DecisionKind.Title, [RulerDecrees.RemoveJing] = DecisionKind.Title,
         [RulerDecrees.SetZhili] = DecisionKind.Title, [RulerDecrees.ReformCabinet] = DecisionKind.Court, [RulerDecrees.ReformEnfeoff] = DecisionKind.Court,
-        [RulerDecrees.ReformPrefecture] = DecisionKind.Court, [RulerDecrees.ReformProvince] = DecisionKind.Court
+        [RulerDecrees.ReformPrefecture] = DecisionKind.Court, [RulerDecrees.ReformProvince] = DecisionKind.Court,
+        [RulerDecrees.TennoRule] = DecisionKind.Court
     };
 
     public static DecisionKind KindOf(string id) => id != null && Kinds.TryGetValue(id, out DecisionKind kind) ? kind : DecisionKind.Domestic;

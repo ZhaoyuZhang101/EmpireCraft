@@ -33,6 +33,8 @@ public static class BakufuSystem
                 // 旧档(将军坐在君位上)先请天皇家复位
                 if (empire.data.court_clan_id >= 0) Restore(empire);
                 MilitaryRegency.Dissolve(empire, "bakufu_restoration_history");
+                // 大政奉还以后天皇亲政(见 JapanCourt)
+                JapanCourt.StartRule(empire);
                 if (current == RegimeType.LvLing) AbolishHan(empire);
             }
         }

@@ -192,7 +192,7 @@ public sealed partial class EmpireSummaryPage
         }
         else if (Transmigrant)
             Add("diet", LM.Get("transmigrant_senate_window"), string.Format(LM.Get("transmigrant_senate_chip_seats"), TransmigrantSystem.Of(_realm)?.seats.Count ?? 0), ShellColors.Cyan);
-        else Add("gentry", LM.Get(DynastyNaming.Term(_empire, "empire_clan")), _empire.EmpireSpecificClan?.name ?? LM.Get("label_none"), ShellColors.Gold);
+        else Add("gentry", LM.Get(DynastyNaming.Term(_empire, "empire_clan")), JapanCourt.HouseText(_empire) ?? _empire.EmpireSpecificClan?.name ?? LM.Get("label_none"), ShellColors.Gold);
         // 武家执政：征夷大将军、苏丹(见 MilitaryRegency)
         if (MilitaryRegency.Regent(_empire) is Actor regent)
             Add("sword", LM.Get(DynastyNaming.CultureVariant(MilitaryRegency.TitleKey(_empire), CultureService.GetRealmCulture(_realm)) ?? MilitaryRegency.TitleKey(_empire)),

@@ -166,6 +166,9 @@ public class EmpireData : MetaObjectData
     public double shogunate_stage_at = -1d;
     public double shogunate_rising_at = -1d;
     public long shogunate_opened_clan_id = -1L;
+    // 天皇亲政(见 JapanCourt)：奉诏亲政、大政奉还之后；亲政的那位天皇的族谱编号(他身后正统低落，政事又归臣下)
+    public bool imperial_rule = false;
+    public long imperial_rule_emperor_id = -1L;
     // 跨文明通好(见 GreatPowerDiplomacy)：对方帝国编号 → 通好的时间
     public Dictionary<long, double> diplomatic_pacts = new();
     // 西方封建帝国的代数：同名封建帝国反复建立时称"第二帝国""第三帝国"(0/1 表示不加序数)

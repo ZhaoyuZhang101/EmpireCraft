@@ -242,6 +242,13 @@ public partial class ReligionInfoWindow : ShellWindow<ReligionInfoWindow>
             card.Meter(0f, y, card.W, "staff", L("papacy_authority"), authority / 100f, ShellColors.Purple, $"{authority:0}", 70f);
             y += 27f;
         }
+        else if (JapanCourt.HighPriest(religion, out Empire court) is { Exists: true } tenno)
+        {
+            // 神道：天皇主祭(见 JapanCourt)
+            card.Person(0f, 0f, card.W, 64f, tenno, tenno.Name, ReligionDisplay.HeadTitle(religion),
+                court != null ? court.GetEmpireFullName() : "", false, null, court?.CoreKingdom);
+            y = 68f;
+        }
         else
         {
             card.Paragraph(0f, 0f, card.W, L("religion_no_hierarchy_hint"), ShellColors.Muted, 14f);

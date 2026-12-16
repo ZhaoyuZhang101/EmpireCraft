@@ -324,7 +324,8 @@ namespace EmpireCraft.Scripts.AI
             foreach (Empire empire in ModClass.EMPIRE_MANAGER)
             {
                 // 接壤之外还要宗主直辖之地够得着(封国、附庸挨着的远国不来朝，见 TributaryRelations.InReach)
-                if (empire == null || empire.IsArchived() || !empire.IsNeighbourWith(kingdom) || !TributaryRelations.InReach(kingdom, empire))
+                if (empire == null || empire.IsArchived() || !empire.IsNeighbourWith(kingdom) || !TributaryRelations.InReach(kingdom, empire) ||
+                    kingdom.IsEmpire() && !JapanCourt.WillingToSubmit(kingdom, empire))
                 {
                     continue;
                 }
@@ -447,6 +448,7 @@ namespace EmpireCraft.Scripts.AI
                 Begin = ctx =>
                 {
                     if (WesternTitles.WouldFoundAsKingdom(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_king");
+                    else if (JapanCourt.FoundsCourt(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_tenno");
                     return true;
                 },
                 // 上帝强制也要本文化已推行称帝制度(见 EmpireFormationService.HasImperialRule)
@@ -464,6 +466,7 @@ namespace EmpireCraft.Scripts.AI
             {
                 Kingdom realm = plot?.getAuthor()?.kingdom ??
                                 (plot?.data != null ? World.world.kingdoms.get(plot.data.id_initiator_kingdom) : null);
+                if (JapanCourt.FoundsCourt(realm)) return LM.Get("plot_become_empire_info_tenno").Replace("$initiator_kingdom$", realm.name ?? "");
                 if (!WesternTitles.WouldFoundAsKingdom(realm)) return genericDescription?.Invoke(plot) ?? "";
                 return LM.Get("plot_become_empire_info_king").Replace("$initiator_kingdom$", realm.name ?? "");
             };
@@ -749,7 +752,7 @@ namespace EmpireCraft.Scripts.AI
                 {
                     Kingdom kingdom = ctx.Realm;
                     if (!ctx.RulesRealm) return false;
-                    if (kingdom.IsInEmpire()) return false;
+                    if (kingdom.IsInEmpire() && !JapanCourt.IsCourt(kingdom)) return false;
                     if (kingdom.HasTakenAlliance()) return false;
                     return FindTakenAllianceEmpireCandidate(kingdom, true) != null;
                 },

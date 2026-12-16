@@ -64,7 +64,9 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         public static string HierarchyName(Religion religion) => ReligionFaith.IsPapal(religion)
             ? LM.Get("religion_hierarchy_papacy")
-            : ReligionFaith.IsCaliphal(religion) ? LM.Get("religion_hierarchy_caliphate") : LM.Get("religion_hierarchy_none");
+            : ReligionFaith.IsCaliphal(religion) ? LM.Get("religion_hierarchy_caliphate")
+            // 神道由天皇主祭(见 JapanCourt)
+            : JapanCourt.HighPriest(religion).Exists ? LM.Get("religion_hierarchy_tenno") : LM.Get("religion_hierarchy_none");
 
         // 教阶一栏的值：有教廷的写教廷/哈里发座；教派写"号召在本宗"，地方教会写"号召在正教"(一个天下一处圣地、一位教宗)
         public static string HierarchyValue(Religion religion)
@@ -82,7 +84,8 @@ namespace EmpireCraft.Scripts.UI.Windows
         public static string HeadTitle(Religion religion) => religion?.data != null && religion.GetOrCreate().Caesaropapist
             ? LM.Get("religion_head_emperor")
             : ReligionFaith.IsPapal(religion) ? LM.Get("papacy_pope")
-            : ReligionFaith.IsCaliphal(religion) ? LM.Get("religion_head_caliph") : LM.Get("label_none");
+            : ReligionFaith.IsCaliphal(religion) ? LM.Get("religion_head_caliph")
+            : ReligionFaith.Of(religion) == FaithType.Shinto ? LM.Get("bakufu_emperor") : LM.Get("label_none");
 
         public static string HolyWarName(Religion religion) => ReligionFaith.Of(religion) switch
         {

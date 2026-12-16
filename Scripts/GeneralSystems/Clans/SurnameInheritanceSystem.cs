@@ -190,6 +190,7 @@ public static class SurnameInheritanceSystem
     public static bool EnforceClanSurname(PersonalClanIdentity person)
     {
         if (person == null || !person.is_alive || !person.is_main || person.is_concubine) return false;
+        if (JapanCourt.IsHouse(person._specificClan)) return false;
         string surname = ClanSurname(person._specificClan);
         if (surname == null) return false;
         Actor actor = person.is_virtual ? null : person._actor;

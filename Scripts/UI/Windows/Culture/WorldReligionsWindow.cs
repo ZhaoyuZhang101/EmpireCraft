@@ -180,7 +180,8 @@ public class WorldReligionsWindow : ShellWindow<WorldReligionsWindow>
         {
             string.Format(LM.Get("world_religions_caption"), ReligionDisplay.FaithName(religion),
                 holy != null ? holy.GetCityName() : LM.Get(ReligionSphere.IsLocalChurch(religion) ? "label_none" : "papacy_see_lost")),
-            leader.Exists ? $"{leader.Name} · {ReligionDisplay.HeadCaption(religion, leader)}" : ReligionDisplay.HierarchyValue(religion)
+            leader.Exists ? $"{leader.Name} · {ReligionDisplay.HeadCaption(religion, leader)}" : JapanCourt.HighPriest(religion) is { Exists: true } tenno ? $"{tenno.Name} · {ReligionDisplay.HeadTitle(religion)}"
+                : ReligionDisplay.HierarchyValue(religion)
         };
         var schism = PapacySystem.ActiveSchism(religion);
         if (schism != null)

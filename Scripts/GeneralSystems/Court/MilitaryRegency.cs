@@ -35,7 +35,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 以前将军、苏丹直接坐上君位、执政宗族换成他家，天皇、哈里发只记个名字——旧档读进来按新做法改回(见 Migrate)。
 public static class MilitaryRegency
 {
-    public const int None = 0, Shogun = 1, Sultan = 2;
+    // Kampaku：日本的朝廷没有幕府时，天皇主祭祀、关白执政(用户 2026-12-16，见 JapanCourt)；在关白家承袭，不判倒幕、应仁之乱
+    public const int None = 0, Shogun = 1, Sultan = 2, Kampaku = 3;
     // 幕府会倒：正统低于它、或积弊平均不低于它，将军另择一家
     private const int FallLegitimacy = 40;
     private const float FallMalady = 60f;
@@ -54,6 +55,9 @@ public static class MilitaryRegency
 
     public static int KindOf(Empire empire) => empire?.data?.military_regency ?? None;
 
+    // 天皇之下的执政(将军、关白)：挟制是常态，朝政看执政者
+    public static bool UnderTenno(Empire empire) => KindOf(empire) is Shogun or Kampaku;
+
     public static Actor Regent(Empire empire) => Active(empire) ? empire.GetPowerfulMinister() : null;
 
     // 该不该有将军/苏丹：幕府政体，或施行了苏丹官僚的阿拉伯政体
@@ -63,12 +67,18 @@ public static class MilitaryRegency
         // 剧本定下的近代君主国(伊朗沙阿、伊拉克、埃及……)：不立苏丹、将军(1937 剧本开局"哈里发礼萨·巴列维退为象征")
         if (empire?.CoreKingdom != null && empire.CoreKingdom.GetOrCreate().scenario_monarchy) return None;
         // 天皇倒幕成功、亲政期间不立将军(见 ShogunateDramaSystem)
-        if (regime == RegimeType.Bakufu) return ShogunateDramaSystem.CourtRules(empire) ? None : Shogun;
+        if (regime == RegimeType.Bakufu) return JapanCourt.DirectRule(empire) ? None : Shogun;
+        if (JapanCourt.WantsKampaku(empire)) return Kampaku;
         if (regime == RegimeType.Arabic && InstitutionSystem.HasFeature(empire, InstitutionFeatures.Sultanate)) return Sultan;
         return None;
     }
 
-    public static string TitleKey(Empire empire) => KindOf(empire) == Shogun ? "bakufu_shogun_title" : "sultanate_regent_title";
+    public static string TitleKey(Empire empire) => KindOf(empire) switch
+    {
+        Shogun => "bakufu_shogun_title",
+        Kampaku => "kampaku_title",
+        _ => "sultanate_regent_title"
+    };
 
     // 立即检查一次(开幕、施行苏丹官僚时)
     public static void Refresh(Empire empire)
@@ -99,10 +109,12 @@ public static class MilitaryRegency
             return;
         }
         if (empire.data.court_clan_id >= 0) Migrate(empire);
+        // 律令改幕府、幕府改律令：原来的执政退下，另立
+        if (Active(empire) && KindOf(empire) != wanted) Dissolve(empire, null);
         if (!Active(empire))
         {
-            // 开国之君在位不立幕府，等开国之后(见文件头)
-            if (wanted == Shogun && (RulerTraitSystem.FounderShield(empire.CoreKingdom) ||
+            // 开国之君在位不立幕府、关白，等开国之后(见文件头)
+            if (wanted != Sultan && (RulerTraitSystem.FounderShield(empire.CoreKingdom) ||
                                      UnificationSystem.InGrace(empire.CoreKingdom))) return;
             Establish(empire, wanted);
             return;
@@ -152,6 +164,21 @@ public static class MilitaryRegency
         data.powerful_minister_stage_timestamp = now;
         data.last_powerful_minister_timestamp = now;
         Assert(empire);
+        // 国号后面括着幕府之名(见 JapanCourt)
+        if (kind == Sultan) return;
+        PrehistoricClanSystem.RefreshShownSurname(regent);
+        JapanCourt.RefreshName(empire);
+    }
+
+    // 打下朝廷、或让位给天皇的君主执政(见 JapanCourt)。kind 不给的按政体定
+    public static bool InstallVictor(Empire empire, Actor lord, int kind = None)
+    {
+        if (empire?.data == null || empire.CoreKingdom == null || World.world == null) return false;
+        if (kind == None) kind = Wanted(empire);
+        if (kind == None || !Eligible(empire, lord)) return false;
+        Install(empire, lord, kind);
+        LastCheck[empire.id] = World.world.getCurWorldTime();
+        return true;
     }
 
     // 剧本开局就有的将军、苏丹(世界地图临高剧本的德川家光)：指定此人当场就任，不看开国之君在位(见 WorldMapScenario.Shogunate)
@@ -182,11 +209,18 @@ public static class MilitaryRegency
         // 先看有没有皇帝再挑人：Pick 会把人选(成员国君主)落成，帝位空着的月份白落成一回、等那国王位检查再并回
         PersonView emperor = empire.EmperorPerson;
         if (!emperor.Exists) return false;
+        // 朝中已有权臣的，关白就是他
+        if (kind == Kampaku && chosen == null && Eligible(empire, empire.GetPowerfulMinister())) chosen = empire.GetPowerfulMinister();
         Actor regent = chosen ?? Pick(empire, kind);
         if (regent == null) return false;
         Install(empire, regent, kind);
         string culture = CultureService.GetRealmCulture(empire.CoreKingdom);
-        string key = kind == Shogun ? "bakufu_established_history" : "sultanate_established_history";
+        string key = kind switch
+        {
+            Shogun => "bakufu_established_history",
+            Kampaku => "kampaku_established_history",
+            _ => "sultanate_established_history"
+        };
         Record(empire, string.Format(LM.Get(DynastyNaming.CultureVariant(key, culture) ?? key), empire.GetEmpireName(),
             regent.getName(), emperor.Name));
         return true;
@@ -333,9 +367,11 @@ public static class MilitaryRegency
     {
         if (!Active(empire)) return;
         Actor regent = Regent(empire);
+        bool tenno = UnderTenno(empire);
         empire.data.military_regency = None;
         empire.data.regent_clan_id = -1L;
         empire.ResetPowerfulMinister();
+        if (tenno) JapanCourt.RefreshName(empire);
         if (historyKey != null && regent != null && empire.HasEmperorPerson())
             Record(empire, string.Format(LM.Get(historyKey), empire.GetEmpireName(), regent.getName(), empire.EmperorPerson.Name));
     }
@@ -362,6 +398,14 @@ public static class MilitaryRegency
         bool Fresh(Actor actor) => formerHouse == null || !SpecificClanManager.SameLineage(actor.GetSpecificClan(), formerHouse);
         bool FreshHouse(PersonView person) =>
             formerHouse == null || !SpecificClanManager.SameLineage(EmpireCraft.Scripts.Regimes.FactionPeople.ClanOf(person), formerHouse);
+        // 关白出自公卿：先从中枢大臣里挑(多是纯数据，挑定了才落成)，朝中没有合适的才轮到诸藩
+        if (kind == Kampaku)
+            foreach (PersonView minister in empire.CentralMinisters().Where(FreshHouse).Take(5))
+            {
+                if (minister.Sex != ActorSex.Male) continue;
+                Actor noble = minister.Body ?? PersonRef.Take(minister.Identity, actor => Eligible(empire, actor), out _);
+                if (Eligible(empire, noble)) return noble;
+            }
         // 成员国君主按人挑(君主改纯数据后多半没有实体，见 KingdomRulers)；将军、苏丹记作权臣，要他本人在地图上
         // (权臣留在地图上，见 PersonRef.Keeps)——挑定了才请他出面
         Kingdom house = empire.kingdoms_list?

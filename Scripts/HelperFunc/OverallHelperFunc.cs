@@ -319,6 +319,11 @@ namespace EmpireCraft.Scripts.HelperFunc
                 EmpireCraft.Scripts.GeneralSystems.DynastyNaming.MultiethnicStyled(coreKingdom))
                 key = EmpireCraft.Scripts.GeneralSystems.DynastyNaming.MultiethnicEmpireKey;
 
+            // 日本立宪以后才称帝国(见 JapanCourt)
+            if (coreKingdom?.GetEmpire() is EmpireCraft.Scripts.Layer.Empire tenno && tenno.CoreKingdom == coreKingdom &&
+                EmpireCraft.Scripts.GeneralSystems.JapanCourt.HasTenno(tenno) &&
+                EmpireCraft.Scripts.GeneralSystems.ConstitutionalSuccessionSystem.IsProtected(tenno)) return "EmpireText";
+
             if (string.IsNullOrWhiteSpace(key)) return "EmpireText";
             string translated = LM.Get(key);
             if (string.IsNullOrWhiteSpace(translated) || string.Equals(translated, key, StringComparison.Ordinal))
@@ -371,9 +376,11 @@ namespace EmpireCraft.Scripts.HelperFunc
             return raw;
         }
 
-        // 国号后面的"(姓)"，没有为空
+        // 国号后面的"(姓)"，没有为空；日本有将军时是"(某某幕府)"(见 JapanCourt)
         public static string SurnameSuffix(EmpireData data)
         {
+            string shogunate = EmpireCraft.Scripts.GeneralSystems.JapanCourt.ShogunateSuffix(data);
+            if (shogunate.Length > 0) return shogunate;
             string surname = SurnameOf(data);
             return surname.Length == 0 ? "" : "(" + surname + ")";
         }

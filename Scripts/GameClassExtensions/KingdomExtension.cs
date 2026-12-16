@@ -1891,6 +1891,7 @@ public static class KingdomExtension
             ["kingdom"] = k.GetKingdomFullName(),
             ["empire"] = empire.GetEmpireFullName()
         }, kingdomId: k.id);
+        JapanCourt.OnInvested(k, empire);
     }
 
     public static bool CanVoluntarilyBecomeTributaryOf(this Kingdom kingdom, Empire empire)
@@ -1933,7 +1934,7 @@ public static class KingdomExtension
         if (!k.HasTakenAlliance()) return false;
         Empire empire = k.GetTakenAllianceEmpire();
         // 西方帝国名下的朝贡国解除(见 TributaryRelations.IsWestern)；与宗主直辖之地道远不通满十年的断了(见 TributaryRelations.DriftedAway)
-        return empire == null||k.IsInEmpire()||!RealmDiplomacySystem.CanChooseOverlord(k) || TributaryRelations.IsWestern(empire) ||
+        return empire == null || k.IsInEmpire() && !JapanCourt.MaySubmit(k, empire) || !RealmDiplomacySystem.CanChooseOverlord(k) || TributaryRelations.IsWestern(empire) ||
                TributaryRelations.DriftedAway(k, empire);
     }
 

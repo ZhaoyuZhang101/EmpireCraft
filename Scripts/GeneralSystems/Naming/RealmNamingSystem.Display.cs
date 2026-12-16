@@ -129,6 +129,8 @@ public static partial class RealmNamingSystem
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
             if (empire?.data == null || empire.isRekt() || empire.IsArchived()) continue;
+            // 日本的国号就是天下名
+            if (JapanCourt.RealmName(empire) == baseName) JapanCourt.RefreshName(empire);
             var papal = PapacySystem.State(empire);
             bool universal = papal != null && papal.universal_lead_id == lead.id && !papal.universal_suspended;
             bool modern = empire.data.constitutional_economy?.named_after_tianxia_lead_id == lead.id;

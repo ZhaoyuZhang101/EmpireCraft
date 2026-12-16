@@ -116,6 +116,8 @@ public static class RepublicSystem
     public static string CustomHeadTitle(Empire empire)
     {
         EmpireData data = empire?.data;
+        // 日本的君主称天皇，受人册封也不改(见 JapanCourt)
+        if (data != null && string.IsNullOrWhiteSpace(data.head_title) && JapanCourt.HasTenno(empire)) return LM.Get("bakufu_emperor");
         // 从属之国的君主不称皇帝，称国主(见 EmpireFormationService.StyledAsSubject)
         if (data != null && !IsRepublic(empire) && EmpireFormationService.StyledAsSubject(empire.CoreKingdom))
             return LM.Get("subject_ruler_title");

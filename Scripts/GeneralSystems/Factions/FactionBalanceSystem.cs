@@ -126,7 +126,7 @@ public static class FactionBalanceSystem
             _ => 1f
         };
         // 幕府将军执政：挟制是常态，不再加重失衡(用户 2026-10-21 选"积弊按将军算")
-        return empire.data.is_been_controlled && MilitaryRegency.KindOf(empire) != MilitaryRegency.Shogun ? factor * 1.3f : factor;
+        return empire.data.is_been_controlled && !MilitaryRegency.UnderTenno(empire) ? factor * 1.3f : factor;
     }
 
     // 制衡：扶植次大派系，独大的一派让出占比(派系占比此消彼长，见 KingdomExtension.TryIncreaseFactionRatio)
@@ -136,7 +136,7 @@ public static class FactionBalanceSystem
         // 批红者按人认(纯数据皇帝没有实体也照样制衡，见 KingdomRulers)
         (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
         // 幕府将军执政时由将军(权臣代批)制衡(用户 2026-10-21 选"积弊按将军算")
-        bool shogun = role == "minister" && MilitaryRegency.KindOf(empire) == MilitaryRegency.Shogun;
+        bool shogun = role == "minister" && MilitaryRegency.UnderTenno(empire);
         if ((role != "emperor" && !shogun) || !decider.Exists) return;
         float chance = RulerQualitySystem.Of(decider) switch
         {

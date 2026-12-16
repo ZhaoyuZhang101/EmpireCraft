@@ -1921,6 +1921,11 @@ public static class ActorExtension
     {
         if (a == null) return "";
         var data = GetOrCreate(a);
+        if (a.IsEmperorPerson() && EmpireCraft.Scripts.GeneralSystems.JapanCourt.HasTenno(KingdomRulers.RealmOf(a)?.GetEmpire()))
+        {
+            if (data.peeragesLevel != PeeragesLevel.peerages_0) a.SetPeeragesLevel(PeeragesLevel.peerages_0);
+            return LM.Get("bakufu_emperor");
+        }
         if (a.IsEmperorPerson() && !EmpireCraft.Scripts.GeneralSystems.WesternTitles.StyledKingPerson(a))
         {
             if (data.peeragesLevel != PeeragesLevel.peerages_0)

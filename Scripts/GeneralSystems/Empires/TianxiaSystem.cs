@@ -495,11 +495,13 @@ public static class TianxiaSystem
         double power = WarSituation.Power(empire);
         foreach (Kingdom neighbour in empire.GetKingdomNeighbours().ToList())
         {
-            if (neighbour?.data == null || neighbour.isRekt() || neighbour.wild || neighbour.IsInEmpire() ||
+            // 日本的朝廷可以受华夏册封(见 JapanCourt)
+            bool court = JapanCourt.WillingToSubmit(neighbour, empire);
+            if (neighbour?.data == null || neighbour.isRekt() || neighbour.wild || neighbour.IsInEmpire() && !court ||
                 neighbour.HasTakenAlliance() || EmpireCoreControl.Sovereign(neighbour) != neighbour) continue;
             if (neighbour.capital != null && LeadOf(neighbour.capital) == lead) continue;
             // 别的天下的共主不来朝(两个天下的共主互不称臣)
-            if (MandateOf(neighbour) != null) continue;
+            if (MandateOf(neighbour) != null && !court) continue;
             if (WarSituation.Power(neighbour) > power * TributePowerRatio || UnityEngine.Random.value >= TributeChance) continue;
             // 天下共主的直辖之地够不着的不来朝(见 TributaryRelations.InReach)
             if (!TributaryRelations.InReach(neighbour, empire)) continue;

@@ -344,7 +344,10 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             // Keep automatic empire naming alive beneath any temporary player-facing override.
             // 已改用帝国核心名作国号的(如统一中华核心后称中华民国)不再被本国法理名覆盖回去
             if (empire != null && (empire.data?.constitutional_economy?.named_after_core_id ?? -1L) <= 0)
-                empire.SetEmpireName(pKingdom.GetAutomaticKingdomName());
+            {
+                // 日本的国号用天下名，不跟本国法理名(见 JapanCourt)
+                if (!JapanCourt.SyncName(empire)) empire.SetEmpireName(pKingdom.GetAutomaticKingdomName());
+            }
         }
         //获取国家政体后同步国家官位
         var regime = pKingdom.GetRegime();

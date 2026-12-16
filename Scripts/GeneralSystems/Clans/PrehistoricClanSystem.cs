@@ -190,7 +190,11 @@ public static class PrehistoricClanSystem
 
     // 族谱修正用：名字上显示的不是族谱的姓，是不是姓氏演变造成的(称氏、无姓)，是就不算错
     public static bool ShownByEra(PersonalClanIdentity person, string shown) =>
-        person != null && (EraOf(person.culture) != SurnameEra.Merged || shown == ShiOf(person._specificClan));
+        person != null && (EraOf(person.culture) != SurnameEra.Merged || shown == ShiOf(person._specificClan) ||
+                           JapanCourt.IsHouse(person._specificClan));
+
+    // 一家的称呼：有氏(苗字)称氏，没有称姓
+    public static string HouseName(SpecificClan clan) => clan == null ? "" : ShiOf(clan) ?? clan.name?.Trim() ?? "";
 
     // 本人(或所在分支的上一层分支)的氏；没有返回 null
     private static string ShiOf(Actor actor) => ShiOf(actor?.GetPersonalIdentity()?._specificClan);
@@ -208,6 +212,8 @@ public static class PrehistoricClanSystem
     private static bool Noble(Actor actor, bool warriors = false)
     {
         if (actor.IsRulerPerson() || actor.IsCityLeaderPerson()) return true;
+        // 退了君位的将军、关白(见 MilitaryRegency)仍称苗字
+        if (actor.kingdom?.GetEmpire() is EmpireCraft.Scripts.Layer.Empire empire && MilitaryRegency.UnderTenno(empire) && empire.data.powerful_minister_id == actor.getID()) return true;
         SocialClass socialClass = actor.GetOrCreate().socialClass;
         return socialClass is SocialClass.Noble or SocialClass.Officer || warriors && socialClass == SocialClass.Army;
     }
@@ -216,6 +222,8 @@ public static class PrehistoricClanSystem
     public static string DisplaySurname(Actor actor, string surname)
     {
         if (actor?.data == null || string.IsNullOrEmpty(surname)) return surname;
+        // 天皇家没有姓氏(见 JapanCourt)
+        if (JapanCourt.IsHouse(actor.GetPersonalIdentity()?._specificClan)) return "";
         switch (EraOf(TechnologySystem.GetCultureOf(actor)))
         {
             case SurnameEra.None:

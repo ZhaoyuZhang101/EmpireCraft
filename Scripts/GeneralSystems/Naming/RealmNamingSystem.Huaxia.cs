@@ -111,6 +111,10 @@ public static partial class RealmNamingSystem
     {
         if (!Enabled || empire?.data == null || kingdom == null) return null;
         if (IsWestern(kingdom)) return route == EmpireFormationRoute.None ? null : SelectWesternName(empire, riseCore);
+        // 日本：国号就用天下名(见 JapanCourt)
+        if (JapanCourt.FoundsCourt(kingdom))
+            return JapanCourt.RealmName(riseCore, kingdom) is { Length: > 0 } sphere
+                ? new EmpireFoundingNameChoice(sphere, EmpireFoundingNameSource.Tianxia) : null;
         if (!IsHuaxia(kingdom)) return null;
         // 华夏的选号顺序见 RealmNamingSystem.Founding(称帝剧情以外的建国——绝嗣裂土、挑战称帝等——也走)
         return SelectHuaxiaName(empire, kingdom, riseCore, route);

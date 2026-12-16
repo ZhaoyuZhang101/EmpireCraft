@@ -445,11 +445,16 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
             LogService.LogWarning($"[EmpireManager] Failed to create empire for kingdom {pKingdom?.name}: no valid king candidate.");
             return null;
         }
+        // 日本再立朝廷仍奉原来的天皇家：天皇即位，立国的君主退下来执政(见 JapanCourt)
+        bool freshLord = false;
+        Actor lord = replacingEmpire == null && !isSplit && Empire.ScriptedFoundingName == null
+            ? JapanCourt.SeatHouse(pKingdom, out freshLord) : null;
         long id = OverallHelperFunc.IdGenerator.NextId();
         var empire = newObjectFromID(id);
         empire.CreateNewEmpire(pKingdom, isSplit, replacingEmpire);
         if (empire.CoreKingdom == null)
         {
+            KingdomRulerSummon.Release(lord, freshLord);
             LogService.LogWarning($"[EmpireManager] Failed to initialize empire core kingdom for {pKingdom?.name}.");
             return null;
         }
@@ -471,9 +476,13 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         EmpireFormationService.OnEmpireCreated(empire);
         // 称帝前王国在推的制度改革带进帝国(见 InstitutionSystem.Realm.cs)
         InstitutionSystem.OnEmpireProclaimed(empire);
+        JapanCourt.OnFounded(empire, lord, freshLord);
         // 草原称汗开国不再自动把开国大汗记为雄主：同日先记(用户 2026-10-21 选"游牧雄主死后真分裂")，玩家随即反馈"帝国容易突然碎一地"，
         // 用户选回调——每个汗国的开国之君身后都必乱，太频。袭掠成名、发动统一的雄主照旧记(见 NomadCycleSystem.RememberHero)
-        if (!suppressFoundingLog && empire.data.has_year_name)
+        if (!suppressFoundingLog && JapanCourt.IsCourt(empire))
+            TranslateHelper.LogEventMessage(string.Format(NeoModLoader.General.LM.Get("history_new_empire_tenno"),
+                empire.EmperorPerson.Name, pKingdom.capital?.GetCityName() ?? "", empire.GetEmpireName()), pKingdom);
+        else if (!suppressFoundingLog && empire.data.has_year_name)
         {
             new WorldLogMessage(EmpireCraftWorldLogLibrary.become_new_empire_log, pKingdom.RulerPerson().Name, empire.GetEmpireName())
             {

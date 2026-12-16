@@ -969,7 +969,7 @@ public static partial class VirtualGenealogySystem
             if (!old) return;
         }
         // 绝嗣满百年：只留要人(见 ThinCentury)，一个要人都没有的整族销户
-        if (Date.getYearsSince(clan.extinct_since) >= CenturyYears && !IsEmpireClan(clan))
+        if (Date.getYearsSince(clan.extinct_since) >= CenturyYears && !IsEmpireClan(clan) && !clan.tenno_house)
         {
             if (!ThinCentury(clan, people)) return;
             clan.dispose();
@@ -977,7 +977,7 @@ public static partial class VirtualGenealogySystem
             _prunedPeople += people.Length;
             return;
         }
-        if (Date.getYearsSince(clan.extinct_since) < ExtinctYears || people.Length > SmallClanSize) return;
+        if (clan.tenno_house || Date.getYearsSince(clan.extinct_since) < ExtinctYears || people.Length > SmallClanSize) return;
         if (IsHistoricClan(clan, people)) return;
         clan.dispose();
         PrunedClans.Add(clan.id);
@@ -1784,6 +1784,8 @@ public static partial class VirtualGenealogySystem
         child.given_name = given;
         child.surname = SurnameInheritanceSystem.SurnameOf(parent);
         if (string.IsNullOrWhiteSpace(child.surname)) child.surname = clan.name;
+        // 天皇家只称名(见 JapanCourt)
+        if (JapanCourt.IsHouse(clan)) return given;
         return string.IsNullOrWhiteSpace(child.surname) ? given
             : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(parent.culture ?? "", out var rule) &&
               rule?.Unit?.is_invert == true

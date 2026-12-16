@@ -207,10 +207,12 @@ public sealed partial class EmpireSummaryPage
             // 日本一系的君主称天皇
             : InstitutionSystem.GetCultureLine(culture) == "Japan" ? LM.Get("bakufu_emperor")
             : LM.Get(_empire.EmperorPerson is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B");
-        // 幕府：征夷大将军掌实权排在最上，天皇在他下面
-        Actor shogun = !Republic && !Transmigrant && MilitaryRegency.KindOf(_empire) == MilitaryRegency.Shogun ? MilitaryRegency.Regent(_empire) : null;
+        // 幕府、摄关：征夷大将军、关白掌实权排在最上，天皇在他下面
+        Actor shogun = !Republic && !Transmigrant && MilitaryRegency.UnderTenno(_empire) ? MilitaryRegency.Regent(_empire) : null;
         if (shogun != null) Add(PersonView.Of(shogun), LM.Get(MilitaryRegency.TitleKey(_empire)), "sword");
-        Add(_empire.EmperorPerson, ruler, "crown", _empire.data.is_been_controlled ? LM.Get("powerful_minister_status_puppet") : null, LM.Get("label_none"));
+        Add(_empire.EmperorPerson, ruler, "crown", _empire.data.is_been_controlled
+            // 天皇主祭祀，不问政事(见 JapanCourt)
+            ? LM.Get(JapanCourt.IsCourt(_empire) ? "tenno_rites_status" : "powerful_minister_status_puppet") : null, LM.Get("label_none"));
         if (Republic)
         {
             // 一党领导、统一战线、民主集中制没有反对党(其他党派参加政治协商)

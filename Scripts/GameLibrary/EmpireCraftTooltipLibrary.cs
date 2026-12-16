@@ -477,7 +477,8 @@ public static class EmpireCraftTooltipLibrary
         if (pEmpire.isRekt() || pEmpire.IsArchived()) return;
         pTooltip.setDescription(tKingdom.getMotto(), null);
         string tColorHex = tKingdom.getColor().color_text;
-        pTooltip.setTitle(pEmpire.GetEmpireFullName(), "EmpireText", tColorHex);
+        bool court = JapanCourt.IsCourt(pEmpire);
+        pTooltip.setTitle(pEmpire.GetEmpireFullName(), court ? "tenno_court" : "EmpireText", tColorHex);
         string pValue = "-";
         PersonView emperor = pEmpire.EmperorPerson;
         if (emperor.Alive)
@@ -489,7 +490,9 @@ public static class EmpireCraftTooltipLibrary
             pTooltip.addLineText(RepublicSystem.GetHeadOfStateTitle(pEmpire), pValue, "#FE9900", false, false, 21);
         else
             pTooltip.addLineText(DynastyNaming.Term(pEmpire, "emperor"), pValue, "#FE9900", false, true, 21);
-        if (!republic && pEmpire.EmpireClan != null)
+        if (JapanCourt.HouseText(pEmpire) is string house)
+            pTooltip.addLineText(DynastyNaming.Term(pEmpire, "empire_clan"), house, "#FFD34E", false, true, 21);
+        else if (!republic && pEmpire.EmpireClan != null)
         {
             if (pEmpire.EmpireClan.isAlive())
             {
@@ -518,11 +521,11 @@ public static class EmpireCraftTooltipLibrary
         EmpireCore lawfulCore = core?.warlord_parent_core_id > 0
             ? EmpireCoreManager.Get(core.warlord_parent_core_id) ?? core
             : core;
-        AddTooltipLine(pTooltip, modern ? "modern_tooltip_core" : "empire_tooltip_core",
+        AddTooltipLine(pTooltip, modern ? "modern_tooltip_core" : court ? "tenno_tooltip_core" : "empire_tooltip_core",
             EmpireCoreManager.GetStatusDisplayName(lawfulCore), "#74D7FF", true);
         AddTooltipLine(pTooltip, "empire_core_legitimate_empire",
             EmpireCoreManager.GetLegitimateEmpire(core)?.GetEmpireFullName(), "#FF6666");
-        AddTooltipLine(pTooltip, modern ? "modern_tooltip_founding_title" : "empire_tooltip_ascension_title",
+        AddTooltipLine(pTooltip, modern ? "modern_tooltip_founding_title" : court ? "tenno_tooltip_founding_title" : "empire_tooltip_ascension_title",
             GetAscensionTitleName(pEmpire, core), "#FFD34E", true);
         AddTooltipLine(pTooltip, "label_treasury", EmpireCraft.Scripts.HelperFunc.MoneyDisplay.Format(pEmpire.CoreKingdom?.GetTreasuryBalance() ?? 0L),
             pEmpire.CurrentMoney < 0 ? "#FF6666" : "#76E6C2", true);

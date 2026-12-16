@@ -183,6 +183,8 @@ public static class ReligionMap
                 target.kingdom?.religion == religion ? Plain : Bad);
         if (ReligionFaith.HasHierarchy(religion) && !PapacySystem.HasSee(religion))
             Line(tooltip, "religion_tip_head", ReligionDisplay.HierarchyValue(religion), Plain);
+        if (JapanCourt.HighPriest(religion) is { Exists: true } tenno)
+            Line(tooltip, "religion_tip_head", $"{tenno.Name} · {ReligionDisplay.HeadTitle(religion)}", Plain);
         if (PapacySystem.HasSee(religion))
         {
             PersonView head = PapacySystem.PopePerson(religion);

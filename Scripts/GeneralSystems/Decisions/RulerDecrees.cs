@@ -34,7 +34,8 @@ public static class RulerDecrees
 {
     public const string MoveCapital = "ruler_move_capital", AddJing = "ruler_add_jing", RemoveJing = "ruler_remove_jing",
         SetZhili = "ruler_set_zhili", ReformCabinet = "ruler_reform_cabinet", ReformEnfeoff = "ruler_reform_enfeoff",
-        ReformPrefecture = "ruler_reform_prefecture", ReformProvince = "ruler_reform_province";
+        ReformPrefecture = "ruler_reform_prefecture", ReformProvince = "ruler_reform_province",
+        TennoRule = "ruler_tenno_rule";
 
     // 权威的门槛(0~100)
     public const int MoveCapitalAuthority = 60, JingAuthority = 65, ZhiliAuthority = 70, ReformAuthority = 75;
@@ -49,7 +50,7 @@ public static class RulerDecrees
         [MoveCapital] = (MoveCapitalAuthority, 1.3f, true, 200), [AddJing] = (JingAuthority, 1.15f, true, 120), [RemoveJing] = (JingAuthority, 1f, true, 0),
         [SetZhili] = (ZhiliAuthority, 1.25f, true, 80), [ReformCabinet] = (ReformAuthority, 1.5f, false, 100),
         [ReformEnfeoff] = (ReformAuthority, 1.6f, false, 100), [ReformPrefecture] = (ReformAuthority, 1.6f, false, 100),
-        [ReformProvince] = (ReformAuthority, 1.4f, false, 100)
+        [ReformProvince] = (ReformAuthority, 1.4f, false, 100), [TennoRule] = (ReformAuthority, 1.5f, false, 100)
     };
 
     // 排查用(独立核心的 --try-decrees force，见 .server/Server/DecreeProbe.cs)：不看权威门槛，好让各项的施行在真的世界数据上走一遍。游戏里恒为 false
@@ -301,7 +302,10 @@ public static class RulerDecrees
         }
     }
 
-    // 在决议库里登记这八条(见 EmpireCraftPlotsAddition.init)
+    // 天皇亲政：日本的朝廷，天皇收回执政之权(见 JapanCourt)
+    private static bool CanTennoRule(SchemeContext ctx) => Enough(Ruled(ctx), TennoRule) && JapanCourt.CanProclaimRule(Court(Ruled(ctx)));
+
+    // 在决议库里登记这九条(见 EmpireCraftPlotsAddition.init)
     public static void Register()
     {
         Add(MoveCapital, "plot_empire_move_back_to_capital", 24f, ctx => CanMoveCapital(Ruled(ctx)),
@@ -323,5 +327,7 @@ public static class RulerDecrees
         Add(ReformEnfeoff, "plot_empire_take_back_title", 30f, CanEnfeoff, CanEnfeoff, DoEnfeoff);
         Add(ReformProvince, "plot_empire_take_back_title", 24f, CanReorganize, CanReorganize,
             ctx => CanReorganize(ctx) && AdministrationReorganizationSystem.Begin(Ruled(ctx)));
+        Add(TennoRule, "plot_empire_take_back_title", 30f, CanTennoRule, CanTennoRule,
+            ctx => CanTennoRule(ctx) && JapanCourt.ProclaimRule(Court(Ruled(ctx))));
     }
 }

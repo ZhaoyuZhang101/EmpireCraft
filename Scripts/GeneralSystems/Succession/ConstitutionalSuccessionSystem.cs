@@ -21,7 +21,9 @@ public static class ConstitutionalSuccessionSystem
         if (empire?.data == null || empire.data.empire_specific_clan <= 0 || empire.data.constitutional_economy?.is_republic == true) return false;
         Kingdom core = empire.CoreKingdom;
         if (core?.data == null || core.isRekt() || !RegimeManager.IsMonarchy(core.GetRegime()?.type)) return false;
-        return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(core)) == "Japan" && DynastyAlive(empire);
+        return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(core)) == "Japan" &&
+               // 天皇家不绝嗣(族人少了就从远支补，见 JapanCourt)，不必看在世与否
+               (JapanCourt.HasTenno(empire) || DynastyAlive(empire));
     }
 
     // 皇位只在原皇室一系里传：立宪保护或万世一系
@@ -49,6 +51,8 @@ public static class ConstitutionalSuccessionSystem
     private const float AliveCacheSeconds = 5f;
     private static readonly Dictionary<long, (float at, long clan, bool alive)> AliveCache = new();
 
+    public static void ForgetAlive(Empire empire) => AliveCache.Remove(empire?.id ?? -1L);
+
     private static bool DynastyAlive(Empire empire)
     {
         float now = UnityEngine.Time.realtimeSinceStartup;
@@ -70,20 +74,22 @@ public static class ConstitutionalSuccessionSystem
                 ParliamentSystem.HasParliament(empire));
     }
 
-    public static bool CanInherit(Empire empire, Actor actor) =>
+    public static bool CanInherit(Empire empire, Actor actor) => CanInherit(empire?.EmpireSpecificClan, actor);
+
+    private static bool CanInherit(SpecificClan royal, Actor actor) =>
         actor != null && !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule() &&
-        actor.GetPersonalIdentity() is { is_concubine: false } &&
-        empire?.EmpireSpecificClan != null &&
-        SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan);
+        actor.GetPersonalIdentity() is { is_concubine: false } && royal != null &&
+        SpecificClanManager.SameLineage(actor.GetSpecificClan(), royal);
 
     // 没有实体的族谱人(虚拟储君)按族谱判：在世、不是妾、与皇室同一世系；即位落成时再照实体复核
     public static bool CanInherit(Empire empire, PersonalClanIdentity person) =>
         person is { is_alive: true, is_concubine: false } && empire?.EmpireSpecificClan != null &&
         SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan);
 
-    private static List<Actor> LivingDynasty(Empire empire)
+    private static List<Actor> LivingDynasty(Empire empire) => LivingDynasty(empire?.EmpireSpecificClan);
+
+    private static List<Actor> LivingDynasty(SpecificClan royal)
     {
-        SpecificClan royal = empire?.EmpireSpecificClan;
         if (royal == null) return new List<Actor>();
         // 旁支也是皇室；未成年、暂不能执政的宗室仍然算在世，不能因此宣布绝嗣。
         return SpecificClanManager._specificClans
@@ -94,9 +100,10 @@ public static class ConstitutionalSuccessionSystem
     }
 
     // 皇室在世的虚拟族人(无小人模式下并入人口数据、需要时再落成实体的宗室)
-    private static List<PersonalClanIdentity> VirtualDynasty(Empire empire)
+    private static List<PersonalClanIdentity> VirtualDynasty(Empire empire) => VirtualDynasty(empire?.EmpireSpecificClan);
+
+    private static List<PersonalClanIdentity> VirtualDynasty(SpecificClan royal)
     {
-        SpecificClan royal = empire?.EmpireSpecificClan;
         if (royal == null) return new List<PersonalClanIdentity>();
         return SpecificClanManager._specificClans
             .Where(clan => clan != null && SpecificClanManager.SameLineage(clan, royal))
@@ -108,11 +115,14 @@ public static class ConstitutionalSuccessionSystem
     public static bool HasLivingDynasty(Empire empire) => LivingDynasty(empire).Count > 0 || VirtualDynasty(empire).Count > 0;
 
     // 有实体的宗室优先(按政绩、治理、声望)；都没有就从虚拟宗室里挑最年长的成年人落成实体
-    public static Actor SelectRoyalHeir(Empire empire)
+    public static Actor SelectRoyalHeir(Empire empire) => SelectHeir(empire.EmpireSpecificClan, empire.EmperorBody);
+
+    // 按皇室挑(还没有朝廷时也用，见 JapanCourt.SeatHouse)
+    public static Actor SelectHeir(SpecificClan royal, Actor reigning)
     {
-        Actor reigning = empire.EmperorBody;
-        Actor real = LivingDynasty(empire)
-            .Where(actor => actor != reigning && CanInherit(empire, actor))
+        if (royal == null) return null;
+        Actor real = LivingDynasty(royal)
+            .Where(actor => actor != reigning && CanInherit(royal, actor))
             .OrderByDescending(actor => actor.GetIdentity()?.TotalPerformance ?? 0d)
             .ThenByDescending(actor => actor.stewardship)
             .ThenByDescending(actor => actor.renown)
@@ -120,9 +130,9 @@ public static class ConstitutionalSuccessionSystem
         if (real != null) return real;
         // 按族谱先筛(在世、不是妾、同一世系、成年)，排在前头的落成，落成后照实体复核，不合格的当场并回人口、换下一位
         // (以前只落成头一位，不合格的留在地图上)
-        return KinRoster.RealizeFirst(VirtualDynasty(empire)
-            .Where(person => person.age >= 16 && KinRoster.Virtual(person) && CanInherit(empire, person))
-            .OrderBy(person => person.rank).ThenByDescending(person => person.age), actor => CanInherit(empire, actor), 2);
+        return KinRoster.RealizeFirst(VirtualDynasty(royal)
+            .Where(person => person.age >= 16 && KinRoster.Virtual(person) && !person.is_concubine)
+            .OrderBy(person => person.rank).ThenByDescending(person => person.age), actor => CanInherit(royal, actor), 2);
     }
 
     public static string SelectionRelation(Empire empire) => LM.Get(!IsProtected(empire) && Unbroken(empire)
@@ -137,6 +147,7 @@ public static class ConstitutionalSuccessionSystem
         if (!ThroneBound(empire)) return false;
         // 有没有皇帝按人认(纯数据皇帝原版 king 是空的，见 KingdomRulers)，不然每轮都当空位另立
         if (empire.HasEmperorPerson()) return true;
+        JapanCourt.EnsureLine(empire);
 
         // 皇位空着、这就要即位：挑中的虚拟族人当场落成复核(立储不落成，即位才落成)；原储君没有实体的同样这时落成
         Actor hereditary = EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.ResolveHeir(kingdom, false, realize: true).heir.Body;

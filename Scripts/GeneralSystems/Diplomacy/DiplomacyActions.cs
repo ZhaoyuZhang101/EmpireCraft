@@ -183,7 +183,7 @@ public static class DiplomacyActions
                     Empire eb = b.GetEmpire();
                     if (eb == null || eb.CoreKingdom != b) return "diplomacy_reason_not_empire";
                     if (a.GetTakenAllianceEmpire() == eb) return "diplomacy_reason_already";
-                    return a.IsInEmpire() ? "diplomacy_reason_in_empire" : null;
+                    return a.IsInEmpire() && !JapanCourt.MaySubmit(a, eb) ? "diplomacy_reason_in_empire" : null;
                 }, (a, b, _) => TributaryRelations.Submit(b, a) ? null : "diplomacy_reason_failed"),
                 Make("diplomacy_act_end_tribute", (a, b) =>
                     TributaryOf(a, b) || TributaryOf(b, a) ? null : "diplomacy_reason_no_tribute", (a, b, _) =>

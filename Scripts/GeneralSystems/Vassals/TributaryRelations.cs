@@ -153,7 +153,7 @@ public static class TributaryRelations
         // 世界法则「禁止AI朝贡」(见 DiplomacyLaws)：玩家在外交面板让其称臣不经这里
         if (DiplomacyLaws.TributeBlocked) return false;
         Empire empire = lord?.GetEmpire();
-        if (empire == null || subject?.data == null || subject.isRekt() || subject.IsEmpire() ||
+        if (empire == null || subject?.data == null || subject.isRekt() || subject.IsEmpire() && !JapanCourt.MaySubmit(subject, empire) ||
             !FeudalConquestService.HasTributeInstitution(empire)) return false;
         subject.JoinTakenAlliance(empire, pForce: true);
         return subject.GetTakenAllianceEmpire() == empire;
