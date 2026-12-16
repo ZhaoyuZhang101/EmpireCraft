@@ -1,7 +1,7 @@
 # 更新内容 (Update Features)
 
-2026-12-14 · 0.4.9
+2026-12-16 · 1.0.0
 
-全部窗口换成统一的像素界面，地图图层换配色，城市近景重画，纯净地图点城市先选中。近代国家加外交五级、条约、危机、公会与国情页，新增 1950 冷战、西周、春秋剧本和四种地图范围。法理照实际政区划界，行省按法理亲疏组成。附庸会离心，西方贵族按爵位，剧本加骑士团国。修拖图卡顿、新帝国没有年号、蒙古灭宋开局崩解。
+新增 AI 修史立传、AI 执政与召见问对，可自己配置接口，也可充值使用。国旗能自己设计。日本朝廷、周王室东迁、都督区、谥号庙号、族谱源流重做。手机终端补全外交、制度、宗教与九种身份。地图摆上案头，新增法理台与调兵。月结年结、寻路、画布大幅减卡，自动存档转后台。修天下总停在半壁江山。
 
-All windows share one pixel interface, with new map colours and redrawn city close-ups. Modern states gain treaties, crises, a world assembly and a national page. New 1950, Western Zhou and Spring-Autumn scenarios, plus four map frames. Titles now follow real regions. Vassals may drift away, and knightly orders hold states. Fixed map-drag stutter, missing era names and the Mongol opening collapse.
+AI can now write histories, rule realms and answer audiences, with your own key or a top-up. Design your own flags. Japan's court, the Zhou royal house, area commands, posthumous names and genealogies are reworked. The phone terminal gains diplomacy, institutions, religion and nine roles. New de jure desk and troop orders. Far less stutter, background autosave, and unification no longer stalls halfway.
