@@ -1086,6 +1086,7 @@
   "member_aid_center_history": "{0} rallied to the throne and sent troops to aid the court.",
   "corps_log_mobilize_wider": "The war goes badly: levies are raised over a wider area and the capital guard marches",
   "corps_log_mobilize_total": "The war is dire: the whole realm mobilizes",
+  "corps_log_court_order_rear": "The court orders {0} to send troops to relieve {1}",
   "corps_log_court_order": "Ordered {0} to send troops",
   "corps_log_obey_order": "Sends troops to aid the court by imperial order",
   "corps_chip_realms": "{0} and {1} realms",

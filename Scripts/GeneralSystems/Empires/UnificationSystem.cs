@@ -1626,7 +1626,22 @@ public static class UnificationSystem
         }
     }
 
-    // 开战：手上的统一战争不到两场(有统一倾向的随占地加场，见 MaxWarsOf)、养得起兵，就挑接壤(或隔海相望)的一家开战(目标吞并)，
+    // 正跟几家劲敌打着，合计几城(不论什么仗、谁先动的手；见 UnificationRules.TwoFronts)
+    private static int EngagedCities(Kingdom unifier, int ours)
+    {
+        int cities = 0;
+        var counted = new HashSet<Kingdom>();
+        foreach (War war in unifier.getWars())
+        {
+            if (war?.data == null || war.hasEnded()) continue;
+            Kingdom foe = Sovereign(war.isAttacker(unifier) ? war.getMainDefender() : war.getMainAttacker());
+            if (!Alive(foe) || foe == unifier || !UnificationRules.MajorFoe(ours, WarSituation.SideCities(foe))) continue;
+            if (UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(unifier, war)) && counted.Add(foe)) cities += WarSituation.SideCities(foe);
+        }
+        return cities;
+    }
+
+    // 开战：手上的统一战争不到两场(有统一倾向的随占地加场，见 MaxWarsOf)、养得起兵，就挑接壤(或隔海相望)的一家开战(目标吞并；两面作战吃不消的不挑，见 UnificationRules.TwoFronts)，
     // 每月至多一场；不隔着别国远征。战争名按目标起(某某灭某国之战)，"统一天下"只作标签(见 WarCatalog)。
     // 不看停战、朝贡：天下里自己的朝贡国本来就打(用户 2026-11-07 选「共主可以打朝贡国」时核对过，同共主平定)，开战即罢朝贡、不留半截
     private static void Declare(Kingdom unifier)
@@ -1653,6 +1668,8 @@ public static class UnificationSystem
         // 共事本部落联盟的部落不打(见 TribalFissionService.Bound)
         List<Kingdom> open = rivals.Where(rival => Alive(rival) && Sovereign(rival) == rival && !unifier.isInWarWith(rival) && !Shunned(unifier, rival) &&
                                                    !TribalFissionService.Bound(unifier, rival)).ToList();
+        int ours = WarSituation.SideCities(unifier), engaged = EngagedCities(unifier, ours);
+        bool waits = open.RemoveAll(rival => UnificationRules.TwoFronts(ours, engaged, WarSituation.SideCities(rival))) > 0;
         // 一家开不了仗(开战那一下被别的规矩挡回来)就试下一家，不每月卡在同一家上
         Empire own = unifier.GetEmpire();
         foreach (Kingdom target in open.Where(rival => Borders(unifier, rival)))
@@ -1668,7 +1685,7 @@ public static class UnificationSystem
             CountIdle(unifier, "定策");
             return;
         }
-        CountIdle(unifier, open.Any(rival => Borders(unifier, rival)) ? "宣战被拦" : "没有接壤的");
+        CountIdle(unifier, open.Any(rival => Borders(unifier, rival)) ? "宣战被拦" : waits ? "先打一家" : "没有接壤的");
     }
 
     // 诊断：统一者这一年各月开战卡在哪(几个月)，跟着年度那一行记出来(见 Diagnose)

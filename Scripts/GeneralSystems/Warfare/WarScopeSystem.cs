@@ -20,7 +20,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     远方的军开往前线)；
 //   · 攻不动也扩大(见 Stalled)：有军在进攻、战果却连着半年没再创新高，范围扩到一级(不往举国总动员上数)，后方的军上得来；
 //   · 远方的援军走决议或中央命令："出征"的国家(求援、驰援邻省、发兵勤王决议通过，或奉中央诏令)至少按一级动员，
-//     军队可以开往任何战线；中央吃紧(一级以上)时诏令听命于中央、随中央参战的成员出征。
+//     军队可以开往任何战线；中央吃紧(一级以上)时诏令听命于中央、随中央参战的成员出征；
+//   · 后方增援(用户 2026-12-16 选，起因是三国剧本魏国十五州各守各的，前线的州丢城、后方的州不动)：
+//     不等京师自己吃紧，哪个听命的成员在中央也参战的仗里连着吃紧 RearAidMonths 个月，中央就诏令离它最近、自己没吃紧的成员出征，
+//     每月每处至多 RearAidPerMonth 个，直到缓过来。奉诏的先去补各州守不满的城(见 FrontSystem.Unmet)，再上战线。
 public static class WarScopeSystem
 {
     private const float NearDistance = 75f;
@@ -29,6 +32,7 @@ public static class WarScopeSystem
     // 吃紧几个月扩大一级、几个月才举国总动员；总动员还要确实危急(三成以上的城有地块被占，或都城被占)
     private const int WiderMonths = 4, TotalMonths = 12;
     private const float SevereShare = 0.3f;
+    private const int RearAidMonths = 2, RearAidPerMonth = 2;
 
     private static readonly HashSet<long> Scope = new();
     // 分帧重算(12-15 尖峰帧：每月一次全世界重算，游戏里一帧二十来毫秒，落在逐城更新里)：
@@ -415,7 +419,44 @@ public static class WarScopeSystem
                 FrontSystem.Log(kingdom, LM.Get(data.war_mobilization_level >= Total ? "corps_log_mobilize_total" : "corps_log_mobilize_wider"));
         }
         if (data.war_mobilization_level >= Wider) OrderMembers(kingdom);
+        if (losing && data.war_pressure_months >= RearAidMonths) CallRear(kingdom);
     }
+
+    // 后方增援(见文件头)：member 吃紧，中央诏令最近的后方成员出征
+    private static void CallRear(Kingdom member)
+    {
+        Empire empire = member.GetEmpire();
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.data == null || core == member || core.isRekt() || !Summonable(empire, member, null)) return;
+        HashSet<long> distant = EmirateSystem.DistantProvinces(empire);
+        foreach (War war in core.getWars().ToList())
+        {
+            if (Alive(war) == null || !war.hasKingdom(member)) continue;
+            bool attacking = war.isAttacker(core);
+            if (attacking != war.isAttacker(member)) continue;
+            City front = member.capital;
+            if (front?.data == null || front.isRekt()) return;
+            foreach (Kingdom rear in empire.kingdoms_list
+                         .Where(other => other != member && other != core && Summonable(empire, other, distant) &&
+                                         other.capital?.data != null && !other.capital.isRekt() &&
+                                         (attacking ? war.isAttacker(other) : war.isDefender(other)) && !DispatchedFor(other, war) &&
+                                         other.GetOrCreate().war_pressure_months <= 0 && CorpsSystem.Of(other).Any(corps => corps.strength >= 1f))
+                         .OrderBy(other => (other.capital.city_center - front.city_center).sqrMagnitude)
+                         .Take(RearAidPerMonth).ToList())
+            {
+                if (!Dispatch(rear, war)) continue;
+                FrontSystem.Log(rear, string.Format(LM.Get("corps_log_court_order_rear"), rear.GetKingdomName(), member.GetKingdomName()));
+                NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][后方增援] {core.GetKingdomName()}：{member.GetKingdomName()} 连着吃紧，" +
+                                                         $"诏令 {rear.GetKingdomName()} 出兵");
+            }
+        }
+    }
+
+    // 中央调得动这个成员
+    private static bool Summonable(Empire empire, Kingdom member, HashSet<long> distant) =>
+        member?.data != null && !member.isRekt() && !member.IsFactionRebelling() && !member.IsLocalRebelling() &&
+        ZhouEraSystem.Era(empire) < ZhouEraSystem.Warring && EmpirePeacePatch.Obeys(empire, member) &&
+        distant?.Contains(member.id) != true;
 
     // 攻不动(用户 2026-11-16 "大量的士兵都没有进攻欲望"：以前只有本国吃紧才扩大动员，打顺风仗、僵持着的时候后方的军永远不上来)：
     // 有军在进攻，战果(本国城数 ×1000 + 本国或宗主名下占着的敌方地块数)却连着 StallMonths 个月没再创新高

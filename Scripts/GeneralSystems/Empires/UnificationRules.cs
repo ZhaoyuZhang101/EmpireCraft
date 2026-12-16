@@ -35,6 +35,16 @@ public static class UnificationRules
     // 有战线却久无进展(对方的城连着这么多个月一座没少)，也让出场数；拖到 StallEndMonths 个月罢兵
     public const int StallWarMonths = 48, StallEndMonths = 120;
 
+    // 先打一家(用户 2026-12-16 选，起因是三国剧本魏国伐汉没完又伐吴、两面受敌)：对方的城有本方一成就是劲敌(一两城的小国不算)；
+    // 手上的劲敌连同新目标合起来超过本方城数的 TwoFrontShare，就不另开统一战争。久攻不下、没有战线的(见 HoldsSlot)不算，免得僵仗挡住统一。
+    // 不能一有劲敌就不开：战国那样十来家并立，家家都有一成，对照局里七十五年最强一国平均只占到三成九(旧规矩五成九)
+    public const float MajorShare = 0.1f, TwoFrontShare = 0.5f;
+
+    public static bool MajorFoe(int ours, int theirs) => theirs > 0 && theirs >= ours * MajorShare;
+
+    // engaged：正打着的劲敌合计几城；target：新目标几城
+    public static bool TwoFronts(int ours, int engaged, int target) => engaged > 0 && engaged + target > ours * TwoFrontShare;
+
     public static bool HoldsSlot(int idleMonths, int stallMonths) => idleMonths < IdleWarMonths && stallMonths < StallWarMonths;
 
     public static bool Hopeless(int idleMonths, int stallMonths) => idleMonths >= IdleEndMonths || stallMonths >= StallEndMonths;

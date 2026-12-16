@@ -99,6 +99,8 @@ public static partial class FrontSystem
     public static void ResetWorldState()
     {
         Battles.Clear();
+        Unmet.Clear();
+        AidGiven.Clear();
         Engaged.Clear();
         MassSince.Clear();
         ThreatCache.Clear();
@@ -595,6 +597,11 @@ public static partial class FrontSystem
     private static readonly Dictionary<long, List<(Kingdom attacker, float strength)>> MonthPressure = new();
     private static readonly Dictionary<long, bool> MonthLandingSectors = new();
     private static double _monthNow;
+    // 各城守不满的缺口(城 → 还差多少兵、哪个月算的)：本国分派守军时记下，奉诏出征的同帝国成员照着去补(见 AidCities)；
+    // AidGiven：这个月各家已经答应补上的。分派逐国排着来，先后不定，缺口记两个月
+    private static readonly Dictionary<long, (float men, double at)> Unmet = new();
+    private static readonly Dictionary<long, float> AidGiven = new();
+    private const double UnmetSeconds = 10d;
     private static int _assignFrame = -1;
 
     // 一帧里结完整个月
@@ -646,6 +653,9 @@ public static partial class FrontSystem
             }
         MonthLandingSectors.Clear();
         _frontsNext.Clear();
+        AidGiven.Clear();
+        foreach (long id in Unmet.Where(pair => now < pair.Value.at || now - pair.Value.at > UnmetSeconds).Select(pair => pair.Key).ToList())
+            Unmet.Remove(id);
     }
 
     // 这一轮分派算不算在打仗(见 BeginMonth)
@@ -796,8 +806,12 @@ public static partial class FrontSystem
         {
             NoteLandingIdle(kingdom, sectors, "没有可上阵的军(在动员范围外或溃退休整)");
             // 没有能上阵的军(远处留守、都在溃退休整)：有城受攻就算吃紧(下月扩大动员)
-            if (kingdom.cities?.Any(city => city?.data != null && !city.isRekt() && Threat(city) > 0f) == true)
+            foreach (City city in kingdom.cities ?? new List<City>())
+            {
+                if (city?.data == null || city.isRekt() || Threat(city) <= 0f) continue;
                 WarScopeSystem.ReportShortfall(kingdom);
+                Unmet[city.data.id] = (Threat(city) * DefendShare, _monthNow);
+            }
             foreach (CorpsData corps in list)
             {
                 if (corps.task == "retreat") continue;
@@ -917,8 +931,35 @@ public static partial class FrontSystem
             }
             // 分不出足够的守军：打不过了，下个月扩大动员
             if (have < need && !closeEnough) WarScopeSystem.ReportShortfall(kingdom);
+            // 按比例分下来的数不算补满：缺口照来敌的八成算，等奉诏的后方来补
+            float gap = Threat(city) * DefendShare - have;
+            if (gap >= 1f && !closeEnough) Unmet[city.data.id] = (gap, _monthNow);
+            else Unmet.Remove(city.data.id);
             needTotal += need;
             haveTotal += Mathf.Min(have, need);
+        }
+        // 奉诏出征的先去补同帝国各州守不满的城(见 WarScopeSystem.CallRear)：自家受攻的城上面已经分过
+        foreach (City city in AidCities(kingdom))
+        {
+            TileZone anchor = DefenseZone(kingdom, city);
+            if (anchor == null) continue;
+            List<TileZone> line = DefenseLine(kingdom, city);
+            var lineLoad = new Dictionary<int, int>();
+            AidGiven.TryGetValue(city.data.id, out float given);
+            float gap = Unmet[city.data.id].men;
+            foreach (CorpsData corps in ready.Where(corps => !assigned.Contains(corps) && !orderedAttack.ContainsKey(corps) &&
+                                                             !counterOf.ContainsKey(corps) && !corps.militia && !corps.embarked &&
+                                                             !FormationSystem.LocalCommand(corps) && FormationSystem.WithinReach(corps, city) &&
+                                                             !PalaceArmySystem.Refuses(corps) && CorpsSystem.SameLand(CorpsSystem.Zone(corps), anchor) &&
+                                                             Walkable(kingdom, corps, anchor))
+                         .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.data.id ? -1f
+                             : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).ToList())
+            {
+                if (given >= gap || given > 0f && gap - given < corps.strength * SmallGap) break;
+                Garrison(corps, city, anchor, line, lineLoad);
+                given += corps.strength;
+            }
+            AidGiven[city.data.id] = given;
         }
         // 京畿留守：都城临外海、交战的敌国水师够得着都城外的海面，都城留一支军驻守(能上阵的军不止一支时)。
         // 以前全线推进有多少兵派多少，1937 剧本日本中央两千多兵全在大陆，东京守军 0 人，敌军百来人登陆就破了京师
@@ -1049,6 +1090,24 @@ public static partial class FrontSystem
             corps.target_zone_id = StationZone(corps, reserveStations);
         }
         Lap("分派·预备");
+    }
+
+    // 奉诏出征的成员该去补的城：同一帝国别的成员守不满、还没人补够的，离本国都城近的先
+    private static List<City> AidCities(Kingdom kingdom)
+    {
+        var result = new List<City>();
+        if (Unmet.Count == 0 || !WarScopeSystem.Dispatched(kingdom)) return result;
+        Kingdom realm = Realm(kingdom);
+        foreach (KeyValuePair<long, (float men, double at)> pair in Unmet)
+        {
+            City city = World.world.cities.get(pair.Key);
+            if (city?.data == null || city.isRekt() || city.kingdom?.data == null || city.kingdom == kingdom || Realm(city.kingdom) != realm ||
+                !Friendly(kingdom, city.kingdom) || city.getTile()?.zone == null) continue;
+            AidGiven.TryGetValue(pair.Key, out float given);
+            if (given < pair.Value.men) result.Add(city);
+        }
+        TileZone seat = kingdom.capital?.getTile()?.zone;
+        return seat == null ? result : result.OrderBy(city => CorpsSystem.ZoneDistance(city.getTile().zone, seat)).ToList();
     }
 
     // 交战的敌国里有谁的水师(连同宗主中央)有战舰、出得了海到这座城外的海面(见 SeaLanding.Reachable)

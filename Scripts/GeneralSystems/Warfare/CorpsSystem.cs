@@ -1142,13 +1142,15 @@ public static partial class CorpsSystem
             var here = byHome.TryGetValue(city.id, out List<CorpsData> stationed) ? stationed : new List<CorpsData>();
             // 这座军镇每个军团编多少人：留着的军镇、内地各按各的成数(养得起时都是足额)
             float factor = limited ? kept.Contains(city) ? keepFactor : inlandFactor : 1f;
-            legionSize = Mathf.Max(1f, fullSize * factor) + (city == seat && legions > 0 ? seatExtra / legions : 0f);
+            legionSize = Mathf.Max(1f, fullSize * factor);
+            // 并进都城的小军府兵额(见 LegionQuotaRules)
+            float merged = city == seat && legions > 0 ? seatExtra : 0f;
             // 军数按人数定：一支军至少 MinCorpsMen 人(整座军镇不够的只编一支)。以前军数只看兵额(每 LegionsPerCorps 个军团一支)，
             // 兵源少的国每个军团摊到几人到几十人，一座城编出五支各八人、十几支各几百人的军，挤在同一片地方
             bool fewer = false;
             if (wanted > 1)
             {
-                int byMen = Mathf.Clamp(Mathf.FloorToInt(legions * legionSize / MinCorpsMen), 1, wanted);
+                int byMen = Mathf.Clamp(Mathf.FloorToInt((legions * legionSize + merged) / MinCorpsMen), 1, wanted);
                 fewer = byMen < wanted;
                 wanted = byMen;
             }
@@ -1174,7 +1176,7 @@ public static partial class CorpsSystem
                 if (i >= here.Count)
                 {
                     if (share <= 0 || unpaid) break;
-                    CorpsData raised = Raise(kingdom, city, share, share * legionSize, now);
+                    CorpsData raised = Raise(kingdom, city, share, LegionQuotaRules.Planned(share, legionSize, merged, legions), now);
                     if (raised == null) break;
                     here.Add(raised);
                     continue;
@@ -1188,12 +1190,10 @@ public static partial class CorpsSystem
                     continue;
                 }
                 corps.legions = Mathf.Max(share, war ? corps.legions : 0);
-                float full = corps.legions * legionSize;
-                // 多出来的军还没并进来时，它们的兵先从分到兵额的几支里扣，免得两边各按全额补员
-                if (war && fewer && surplusMen > 0f) full = Mathf.Max(0f, full - surplusMen / wanted);
+                // 多出来的军还没并进来时，它们的兵先从分到兵额的几支里扣，免得两边各按全额补员。
                 // 战时满编只增不减，除非养不起了；兵额超出人口养得出的，旧满编按比例收回来
-                if (war && !cut) corps.full = Mathf.Max(corps.full * overScale, full);
-                else corps.full = full;
+                corps.full = LegionQuotaRules.Full(war, cut, corps.full, share, corps.legions, legionSize, merged, legions,
+                    fewer && surplusMen > 0f ? surplusMen / wanted : 0f, overScale);
                 if (corps.full <= 0f)
                 {
                     // 平时军数压下来多出的军先并进同军镇的军，并不了才解散(人回人口)

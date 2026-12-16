@@ -1089,6 +1089,7 @@
   "member_aid_center_history": "{0}发兵勤王，赴援朝廷。",
   "corps_log_mobilize_wider": "战事吃紧：征兵范围扩大，京师禁军出征",
   "corps_log_mobilize_total": "战事危急：举国总动员",
+  "corps_log_court_order_rear": "诏令{0}发兵赴援{1}",
   "corps_log_court_order": "诏令{0}发兵赴援",
   "corps_log_obey_order": "奉诏发兵赴援朝廷",
   "corps_chip_realms": "{0}等{1}国",
