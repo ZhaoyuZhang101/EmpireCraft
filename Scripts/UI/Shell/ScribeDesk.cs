@@ -64,8 +64,6 @@ public sealed class ScribeDesk
 
     private int _page;
     private string _shown;
-    // 没写成时点了「看旧稿」
-    private bool _old;
 
     // 在 pane 里从 top 起占满
     public void Draw(Pane pane, float top)
@@ -74,15 +72,15 @@ public sealed class ScribeDesk
         {
             _shown = Key;
             _page = 0;
-            _old = false;
         }
         ScribeDraft draft = ScribeArchive.Get(Key);
         float height = pane.H - top - Foot, y = pane.H - Bar;
         Action live = null;
         if (HistoryScribe.Writing(Key)) live = DrawWriting(pane, top, height, y);
-        else if (HistoryScribe.FailedKey == Key && !_old) DrawFailed(pane, top, height, y, draft != null);
+        else if (HistoryScribe.FailureOf(Key) is { } failure) DrawFailed(pane, top, height, y, failure.why, failure.status, draft != null);
         else if (draft != null) DrawDraft(pane, top, height, y, draft);
         else DrawEmpty(pane, top, height, y);
+        live?.Invoke();
         ScribeWatch.Attach(pane, Redraw, live);
     }
 
@@ -118,14 +116,12 @@ public sealed class ScribeDesk
         }
         Note(pane, top, height, "brush", Title, string.Format(LM.Get("scribe_facts"), Facts));
         StyleChips(pane, 0f, y + 1f, Redraw);
-        bool free = !HistoryScribe.Busy && Facts > 0;
-        pane.Button(LM.Get("scribe_write"), pane.W - 110f, y, 110f, Bar, Write, false, free, LM.Get("scribe_write"),
-            LM.Get(HistoryScribe.Busy ? "scribe_busy" : Facts > 0 ? "scribe_write_tip" : "scribe_no_facts"));
+        string why = Facts > 0 ? HistoryScribe.WhyNot(Key) : "scribe_no_facts";
+        pane.Button(LM.Get("scribe_write"), pane.W - 110f, y, 110f, Bar, Write, false, why == null, LM.Get("scribe_write"), LM.Get(why ?? "scribe_write_tip"));
     }
 
     private void Write()
     {
-        _old = false;
         _page = 0;
         HistoryScribe.Write(Source(), Title);
     }
@@ -146,11 +142,12 @@ public sealed class ScribeDesk
         dot.Object.AddComponent<UnityEngine.UI.Image>().color = ShellColors.Cyan;
         IconMotion.Attach(dot.Rect, IconMotion.Kind.Glow);
         PixelLabel clock = pane.Text("", 20f, y, pane.W - 150f, Bar, ShellColors.Cyan);
-        pane.Button(LM.Get("scribe_stop"), pane.W - 92f, y, 92f, Bar, HistoryScribe.Stop, true);
+        pane.Button(LM.Get("scribe_stop"), pane.W - 92f, y, 92f, Bar, () => HistoryScribe.Stop(Key), true);
         int length = -1;
+        string key = Key;
         return () =>
         {
-            ScribeJob job = HistoryScribe.Job;
+            ScribeJob job = HistoryScribe.JobOf(key);
             if (job == null || label == null) return;
             clock.Text = string.Format(LM.Get("scribe_writing"), (int)job.Seconds);
             string text = job.Text;
@@ -163,20 +160,20 @@ public sealed class ScribeDesk
         };
     }
 
-    private void DrawFailed(Pane pane, float top, float height, float y, bool draft)
+    private void DrawFailed(Pane pane, float top, float height, float y, string why, int status, bool draft)
     {
-        string why = HistoryScribe.FailedWhy, line = HistoryScribe.FailedStatus > 0 ? string.Format(LM.Get("scribe_failed_status"), HistoryScribe.FailedStatus) : LM.Get("scribe_failed_no_answer");
+        string line = status > 0 ? string.Format(LM.Get("scribe_failed_status"), status) : LM.Get("scribe_failed_no_answer");
         if (why is "empty" or "unsafe") line = LM.Get("scribe_failed_" + why + "_tip");
         if (draft) line += LM.Get("scribe_failed_kept");
         Note(pane, top, height, why == "key" ? "keys" : "broken_chain", LM.Get("scribe_failed_" + why), line, true);
         if (draft)
             pane.Button(LM.Get("scribe_see_old"), 0f, y, 92f, Bar, () =>
             {
-                _old = true;
+                HistoryScribe.ClearFailure(Key);
                 Redraw();
             }, true);
         pane.Button(LM.Get("scribe_go_settings"), pane.W - 196f, y, 92f, Bar, ModSettingsWindow.OpenScribe, true);
-        pane.Button(LM.Get("scribe_retry"), pane.W - 98f, y, 98f, Bar, Write, false, !HistoryScribe.Busy);
+        pane.Button(LM.Get("scribe_retry"), pane.W - 98f, y, 98f, Bar, Write, false, HistoryScribe.WhyNot(Key) == null);
     }
 
     private void DrawDraft(Pane pane, float top, float height, float y, ScribeDraft draft)
@@ -211,8 +208,8 @@ public sealed class ScribeDesk
                 Redraw();
             }, false, true, LM.Get("scribe_publish"), LM.Get("scribe_publish_tip"));
         pane.Button(LM.Get("scribe_export"), right - 74f, y, 68f, Bar, () => Export(Title, draft.text), true);
-        pane.Button(LM.Get("scribe_rewrite"), right - 148f, y, 68f, Bar, Write, true, !HistoryScribe.Busy && ScribeSettings.Current.Ready, LM.Get("scribe_rewrite"),
-            LM.Get(!ScribeSettings.Current.Ready ? "scribe_unset" : HistoryScribe.Busy ? "scribe_busy" : "scribe_rewrite_tip"));
+        string why = HistoryScribe.WhyNot(Key);
+        pane.Button(LM.Get("scribe_rewrite"), right - 148f, y, 68f, Bar, Write, true, why == null, LM.Get("scribe_rewrite"), LM.Get(why ?? "scribe_rewrite_tip"));
         string facts = string.Format(LM.Get("scribe_facts"), draft.facts);
         float space = right - 154f - x;
         if (space > Pane.TextWidth(facts, 14f) + 32f) pane.IconText("bamboo", facts, x, y + 2f, ShellColors.Muted, 14f);

@@ -1,5 +1,6 @@
 #if !EC_SERVER
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Threading;
@@ -17,29 +18,40 @@ public class AiCall
     internal volatile bool Cancelled, Done, Posted;
     internal string Failed, Text = "";
     internal int Status;
-    internal long Sent, Received, WorstSent, WorstReceived;
+    internal long Sent, Received, Cached, WorstSent, WorstReceived;
     internal (double sent, double received)? Price;
+    internal double CachedPrice;
     internal AiBudgetKind Kind;
     // 召见问对的花费另记一笔
     internal virtual bool ForAudience => false;
     // 思考选「自动」时先略想一想再答(见 ScribeProvider.Thinking)
     internal virtual bool Ponders => false;
+    // 几问可以同时在路上：额度只是被在途的占着时回 wait、等它们结了账再来，不当作用完
+    internal virtual bool Waits => false;
+    // 在途还没结账的(只在主线程碰)
+    private static readonly List<AiCall> Flying = new();
     private readonly Stopwatch _watch = Stopwatch.StartNew();
     public double Seconds => _watch.Elapsed.TotalSeconds;
 
     public static AiBudgetKind KindOf(ScribeProvider provider) =>
         provider.local ? AiBudgetKind.Free : provider.relay ? AiBudgetKind.Prepaid : ScribeSettings.Current.PriceOf(provider) != null ? AiBudgetKind.Money : AiBudgetKind.Tokens;
 
-    // 剩下的额度够不够再问一次(照最多花的算)
-    private static bool Affords(ScribeProvider provider, long sent, int limit)
+    // 剩下的额度够不够再问一次(照最多花的算)；同一份额度里在途的几问也照最多花的先占着
+    private static bool Affords(ScribeProvider provider, long sent, int limit, List<AiCall> flying)
     {
         ScribeSettings settings = ScribeSettings.Current;
         (double sent, double received) price = settings.PriceOf(provider) ?? (0d, 0d);
-        return AiRulerRules.Affords(KindOf(provider), settings.ai_spent, provider.relay ? settings.relay_left : settings.ai_budget, settings.ai_tokens, settings.ai_token_budget,
-            AiRulerRules.Cost(sent, limit, price.sent, price.received), sent + limit);
+        double cost = AiRulerRules.Cost(sent, limit, price.sent, price.received);
+        long tokens = sent + limit;
+        foreach (AiCall call in flying)
+        {
+            if (call.Price is { } paid) cost += AiRulerRules.Cost(call.WorstSent, call.WorstReceived, paid.sent, paid.received);
+            tokens += call.WorstSent + call.WorstReceived;
+        }
+        return AiRulerRules.Affords(KindOf(provider), settings.ai_spent, provider.relay ? settings.relay_left : settings.ai_budget, settings.ai_tokens, settings.ai_token_budget, cost, tokens);
     }
 
-    // 发出去；没发成的返回缘由：unset 没填全、unsafe 地址不加密、budget 额度不够
+    // 发出去；没发成的返回缘由：unset 没填全、unsafe 地址不加密、budget 额度不够、wait 等在途的结了账再来(见 Waits)
     internal string Launch(ScribeProvider provider, string system, string user, int limit, int idle)
     {
         ScribeSettings settings = ScribeSettings.Current;
@@ -51,9 +63,12 @@ public class AiCall
         // 想的也占回话的上限
         if (settings.think == "high" && extra != null && !ReferenceEquals(extra, plain)) limit = Math.Max(limit, ScribeArchive.Rules.deep_tokens);
         long sent = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
-        if (!Affords(provider, sent, limit)) return "budget";
+        AiBudgetKind kind = KindOf(provider);
+        List<AiCall> flying = Waits ? Flying.FindAll(call => call.Kind == kind) : new List<AiCall>();
+        if (!Affords(provider, sent, limit, flying)) return flying.Count > 0 ? "wait" : "budget";
         (Model, World, WorstSent, WorstReceived) = (account.model.Trim(), ScribeArchive.World, sent, limit);
-        (Price, Kind) = (settings.PriceOf(provider), KindOf(provider));
+        (Price, CachedPrice, Kind) = (settings.PriceOf(provider), settings.CachedPriceOf(provider), kind);
+        Flying.Add(this);
         string key = account.key?.Trim() ?? "";
         ThreadPool.QueueUserWorkItem(_ => Run(address, key, system, user, limit, idle, extra, plain));
         return null;
@@ -108,9 +123,9 @@ public class AiCall
             Failed = "model";
             return;
         }
-        (string text, long sent, long received) = AiRulerRules.Read(reply);
+        (string text, long sent, long received, long cached) = AiRulerRules.Read(reply);
         // 重问过的，两回都算钱
-        (Text, Sent, Received) = (text, Sent + sent, Received + received);
+        (Text, Sent, Received, Cached) = (text, Sent + sent, Received + received, Cached + cached);
         if (Text.Trim().Length == 0) Failed = "empty";
     }
 
@@ -136,12 +151,15 @@ public class AiCall
     // 记账：接口报了用量的照报的记；发出去了没报的(停下、超时、断线)按最多的算；压根没办的(密钥错等)不记
     internal (long tokens, double cost) Charge()
     {
+        Flying.Remove(this);
         if (Kind == AiBudgetKind.Prepaid && Failed == "money") ScribeRelay.Empty();
         bool reported = Sent + Received > 0;
         if (!reported && (!Posted || Failed is "key" or "money" or "model" or "busy" or "server" or "refused")) return (0L, 0d);
         long sent = reported ? Sent : WorstSent, received = reported ? Received : Text.Length > 0 ? AiRulerRules.Tokens(Text) : WorstReceived;
         ScribeSettings settings = ScribeSettings.Current;
-        double cost = Price is { } price ? AiRulerRules.Cost(sent, received, price.sent, price.received) : 0d;
+        // 命中缓存的那些照缓存价
+        double cost = Price is { } price ? AiRulerRules.Cost(sent - Cached, received, price.sent, price.received) + AiRulerRules.Cost(Cached, 0L, CachedPrice, 0d) : 0d;
+        settings.ai_cached += Cached;
         settings.ai_asks++;
         settings.ai_sent += sent;
         settings.ai_received += received;

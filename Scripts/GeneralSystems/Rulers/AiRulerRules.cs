@@ -82,16 +82,17 @@ public sealed class AiRulerRules
     public float refit_per_man = 0.1f, relief_per_grain = 0.5f, flourish_per_building = 1.5f, vassal_power = 3f, tribute_power = 2f, aim_score = 0.6f, guard_threat = 3.5f, guard_share = 0.3f;
     public float budget_step = 1f, budget_most = 500f;
     public long token_budget_step = 200000, token_budget_most = 50000000;
-    public List<string> powers = new(), powers_off = new(), propose_skip = new();
+    // ponder：思考选「自动」时，哪几种缘由才先想一遍；例行的直接答
+    public List<string> powers = new(), powers_off = new(), propose_skip = new(), ponder = new();
     public List<AiRulerAct> acts = new();
     public Dictionary<string, string> persons = new(), languages = new(), heads = new(), causes = new(), say = new();
     public string system = "";
 
     public AiRulerAct Find(string id) => acts.Find(act => act.id == id);
 
-    // system 里有 JSON 的花括号，不能走 string.Format
-    public string SystemText(string person, string language, int most = 0, string purse = "") => string.Join("\n",
-        system.Replace("{0}", (most > 0 ? most : max_acts).ToString(CultureInfo.InvariantCulture)).Replace("{1}", purse), Of(persons, person), Of(languages, language));
+    // 各国各年都一字不差：接口的缓存只认一样的开头，会变的数目全放到国情里去(见 AiRulerBrief)；各国不一样的性格放最后
+    public string SystemText(string person, string language, string more = "") => string.Join("\n",
+        new[] { system, Of(heads, "catalog") }.Concat(acts.Select(act => act.id + "：" + act.note)).Concat(new[] { more, Of(languages, language), Of(persons, person) }).Where(line => line.Length > 0));
 
     // 一回办几件、动用国库几成：旧档没记的照默认
     public int Most(int set) => set > 0 ? Math.Min(set, acts_most) : max_acts;
@@ -138,19 +139,20 @@ public sealed class AiRulerRules
         }
     }, extra).ToString(Newtonsoft.Json.Formatting.None);
 
-    // 整段回话：正文与接口自己报的用量(没报的是 0)
-    public static (string text, long sent, long received) Read(string body)
+    // 整段回话：正文与接口自己报的用量(没报的是 0)；cached 是发出去的里头命中缓存的
+    public static (string text, long sent, long received, long cached) Read(string body)
     {
         try
         {
             JObject root = JObject.Parse(body);
             string text = (string)(root["choices"] as JArray)?.FirstOrDefault()?["message"]?["content"] ?? "";
             JToken usage = root["usage"];
-            return (text, (long?)usage?["prompt_tokens"] ?? 0L, (long?)usage?["completion_tokens"] ?? 0L);
+            long sent = (long?)usage?["prompt_tokens"] ?? 0L, cached = (long?)usage?["prompt_cache_hit_tokens"] ?? (long?)(usage?["prompt_tokens_details"] as JObject)?["cached_tokens"] ?? 0L;
+            return (text, sent, (long?)usage?["completion_tokens"] ?? 0L, Math.Max(0L, Math.Min(sent, cached)));
         }
         catch (Exception)
         {
-            return ("", 0L, 0L);
+            return ("", 0L, 0L, 0L);
         }
     }
 

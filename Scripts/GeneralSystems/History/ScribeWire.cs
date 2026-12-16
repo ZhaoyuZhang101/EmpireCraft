@@ -40,6 +40,7 @@ public sealed class ScribeWire
     // 发出去了(断在半路也当花了钱算)
     internal Action Posted;
     internal volatile bool Cancelled;
+    private const int Lines = 16;
     private HttpWebRequest _request;
 
     public int Status { get; private set; }
@@ -71,6 +72,8 @@ public sealed class ScribeWire
 #pragma warning disable SYSLIB0014
         var request = (HttpWebRequest)WebRequest.Create(Address);
 #pragma warning restore SYSLIB0014
+        // 同一个地址默认只许两条连接：几篇一起写、几国一起问，后来的会堵着等到超时
+        if (request.ServicePoint.ConnectionLimit < Lines) request.ServicePoint.ConnectionLimit = Lines;
         request.Accept = Accept;
         request.UserAgent = "EmpireCraft-Scribe/1.0";
         request.Timeout = Connect * 1000;

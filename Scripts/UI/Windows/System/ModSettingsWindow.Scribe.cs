@@ -208,7 +208,7 @@ public partial class ModSettingsWindow
         y += 42f;
         y += card.Paragraph(left, y, room, LM.Get("scribe_set_key_tip"), ShellColors.Muted, 14f) + 12f;
 
-        bool ready = settings.Ready && !HistoryScribe.Busy;
+        bool ready = settings.Ready && !HistoryScribe.Testing;
         card.Button(LM.Get("scribe_set_test"), left, y, 110f, 36f, HistoryScribe.Test, false, ready, LM.Get("scribe_set_test"), LM.Get("scribe_set_test_tip"));
         string state = null;
         Color32 tone = ShellColors.Muted;
@@ -227,8 +227,9 @@ public partial class ModSettingsWindow
         else if (HistoryScribe.TestPassed == false)
         {
             card.Icon("broken_chain", left + 122f, y + 4f);
-            state = LM.Get("scribe_failed_" + (HistoryScribe.FailedWhy ?? "network"));
-            if (HistoryScribe.FailedStatus > 0) state += " " + HistoryScribe.FailedStatus;
+            (string why, int status) = HistoryScribe.FailureOf(HistoryScribe.TestKey) ?? ("network", 0);
+            state = LM.Get("scribe_failed_" + why);
+            if (status > 0) state += " " + status;
             tone = ShellColors.Red;
         }
         if (state != null) card.Text(state, left + 170f, y, card.W - left - 170f, 36f, tone);

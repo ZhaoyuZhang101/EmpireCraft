@@ -214,13 +214,13 @@ public sealed partial class AnnalsPage
         _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, height - 45f - Pane.CardPadY, "Desk"), 0f);
     }
 
-    // 一键写完历代本传：在位的不写、写过的跳过；写着时显示第几篇，可以停笔
+    // 一键写完历代本传：在位的不写、写过的跳过；写着时显示正写几篇、还剩几篇，可以停笔
     private void DrawBatch(Pane toc, float y)
     {
-        if (HistoryScribe.BatchTotal > 0)
+        if (HistoryScribe.Batching)
         {
-            toc.Text(string.Format(LM.Get("scribe_all_writing"), HistoryScribe.BatchAt, HistoryScribe.BatchTotal), 2f, y, toc.W - 76f, 34f, ShellColors.Cyan, 15f);
-            toc.Button(LM.Get("scribe_stop"), toc.W - 68f, y, 68f, 34f, HistoryScribe.Stop, true, true, LM.Get("scribe_stop"), LM.Get("scribe_all_stop_tip"));
+            toc.Text(string.Format(LM.Get("scribe_all_writing"), HistoryScribe.BatchNow, HistoryScribe.BatchLeft), 2f, y, toc.W - 76f, 34f, ShellColors.Cyan, 15f);
+            toc.Button(LM.Get("scribe_stop"), toc.W - 68f, y, 68f, 34f, HistoryScribe.StopBatch, true, true, LM.Get("scribe_stop"), LM.Get("scribe_all_stop_tip"));
             return;
         }
         NationAnnals annals = _annals;
@@ -228,8 +228,8 @@ public sealed partial class AnnalsPage
         bool ready = ScribeSettings.Current.Ready;
         toc.Button(left.Count == 0 ? LM.Get("scribe_all_done") : string.Format(LM.Get("scribe_all"), left.Count), 0f, y, toc.W, 34f, () => HistoryScribe.WriteAll(left.Select(reign =>
                 (ScribeSources.KeyOf(annals, reign), ScribeSources.ChapterTitle(reign), (Func<ScribeSource>)(() => ScribeSources.Of(annals, reign))))), false,
-            ready && left.Count > 0 && !HistoryScribe.Busy, LM.Get("scribe_all_title"),
-            !ready ? LM.Get("scribe_unset") : HistoryScribe.Busy ? LM.Get("scribe_busy") : left.Count == 0 ? LM.Get("scribe_all_none") : string.Format(LM.Get("scribe_all_tip"), left.Count) +
+            ready && left.Count > 0, LM.Get("scribe_all_title"),
+            !ready ? LM.Get("scribe_unset") : left.Count == 0 ? LM.Get("scribe_all_none") : string.Format(LM.Get("scribe_all_tip"), left.Count) +
             (ScribeSettings.Current.PieceCost is > 0d and var each ? "\n" + string.Format(LM.Get("scribe_all_cost"), "¥" + AiRulerPage.Yuan(each * left.Count)) : ""));
     }
 
@@ -239,6 +239,8 @@ public sealed partial class AnnalsPage
         // 正在写的：一支走动的小笔
         if (writing) IconMotion.Attach(cell.Icon("brush", cell.W - 42f, (cell.H - 22f) / 2f, 22f), IconMotion.Kind.Write);
         else if (!done && HistoryScribe.Queued(key)) cell.Text("…", cell.W - 30f, 0f, 22f, cell.H, ShellColors.Cyan, 16f, TextAnchor.MiddleCenter);
+        // 没写成的：点开看缘由
+        else if (HistoryScribe.FailureOf(key) != null) cell.Text("!", cell.W - 30f, 0f, 22f, cell.H, ShellColors.Red, 16f, TextAnchor.MiddleCenter);
         else cell.Text(done ? "✓" : "—", cell.W - 30f, 0f, 22f, cell.H, done ? ShellColors.Green : ShellColors.Locked, 16f, TextAnchor.MiddleCenter);
     }
 

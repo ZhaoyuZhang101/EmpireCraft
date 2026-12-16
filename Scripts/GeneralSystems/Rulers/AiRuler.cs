@@ -15,13 +15,19 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 在问的一次
 public sealed class AiRulerAsk : AiCall
 {
-    internal override bool Ponders => true;
+    // 大事才先想一遍：想的字也照写回的价算，比答的多出几倍
+    internal bool Grave;
+    internal override bool Ponders => Grave;
+    internal override bool Waits => true;
     public AiRulerSeat Seat;
-    public string Cause = "";
+    public string Cause = "", About = "", Provider = "";
+    // 在路上时，同一家接口还答着别国的
+    internal bool Shared;
 }
 
 // AI 执政：把指定的国家交给自己填的接口来当君主(用户 2026-12-16)。
-//   · 只管交给它的国；到了年头问一次，被宣战、换君主、丢都城、有奏议等批时加问，同一时候只问一国；
+//   · 只管交给它的国；到了年头问一次，被宣战、换君主、丢都城、有奏议等批时加问；
+//   · 各国各问各的，不等别国答完；本机跑的、同时问两国就嫌忙的接口，一次只问一国(见 Crowded)；
 //   · 只能从清单里挑(见 AiRuler.json)，办之前照游戏规则核过(见 AiRulerActs)；
 //   · 花费有总额度，再问一次可能超出的就不问、自动收回；
 //   · 联网在后台线程，回话落在主线程；没有回话的让回现有规则(见 AiRulerBook.Reserves)，明年再问；换了世界、停下的不照办。
@@ -29,9 +35,14 @@ public static class AiRuler
 {
     private const double Year = 60d;
     private static int _month = -1;
+    // 还有没有到了时候没问的：到了新的一月、有一国答完了，就再看一遍
+    private static bool _due;
+    // 在问的，一国至多一问
+    private static readonly List<AiRulerAsk> Asks = new();
 
-    public static AiRulerAsk Ask { get; private set; }
-    public static bool Thinking(AiRulerSeat seat) => Ask != null && Ask.Seat == seat;
+    public static bool Busy => Asks.Count > 0;
+    public static AiRulerAsk AskOf(AiRulerSeat seat) => Asks.Find(ask => ask.Seat == seat);
+    public static bool Thinking(AiRulerSeat seat) => AskOf(seat) != null;
     private static AiRulerRules Rules => AiRulerBook.Rules;
 
     // ───────── 交出与收回 ─────────
@@ -59,7 +70,7 @@ public static class AiRuler
     // 收回：往后照现有规则走，历年决策留着看
     public static void Recall(AiRulerSeat seat, string why = "")
     {
-        if (Thinking(seat)) Stop();
+        Stop(seat);
         seat.active = false;
         seat.stopped = why;
         seat.pending = seat.pending_name = "";
@@ -75,8 +86,22 @@ public static class AiRuler
     // 眼下就问(没有回话时再问一次)
     public static void AskNow(AiRulerSeat seat)
     {
-        if (seat.active && Ask == null) Begin(seat, "asked", "");
+        if (!seat.active || Thinking(seat)) return;
+        (string cause, string about) = seat.pending.Length > 0 ? (seat.pending, seat.pending_name) : ("asked", "");
+        if (Crowded(seat) || !Begin(seat, cause, about)) Queue(seat, cause, about);
     }
+
+    // 眼下问不了的排着，前头的答完了就轮到它
+    private static void Queue(AiRulerSeat seat, string cause, string about)
+    {
+        if (seat.pending.Length == 0) Pend(seat, cause, about);
+        seat.asked_at = -1d;
+        AiRulerBook.Touch();
+    }
+
+    // 它那家接口一次只答得了一问，眼下正答着别国的
+    private static bool Crowded(AiRulerSeat seat) =>
+        ProviderOf(seat) is var provider && HistoryScribe.OneByOne(provider) && Asks.Exists(ask => ask.Provider == provider.id);
 
     // ───────── 额度 ─────────
     public static ScribeProvider ProviderOf(AiRulerSeat seat) =>
@@ -97,17 +122,23 @@ public static class AiRuler
     // ───────── 每帧 ─────────
     public static void Tick()
     {
-        if (Ask != null) Collect();
+        Collect();
         if (AiRulerBook.Seats.Count == 0 || World.world?.kingdoms == null || BackgroundSave.Busy) return;
         int month = (int)(World.world.getCurWorldTime() / Date.getMonthTime());
-        if (month == _month) return;
+        if (month != _month) Month(month);
+        if (_due) Next();
+    }
+
+    private static void Month(int month)
+    {
         _month = month;
+        _due = true;
         foreach (AiRulerSeat seat in AiRulerBook.Seats.ToList())
         {
             Kingdom realm = AiRulerBook.RealmOf(seat);
             if (realm == null)
             {
-                if (Thinking(seat)) Stop();
+                Stop(seat);
                 AiRulerBook.Remove(seat);
                 continue;
             }
@@ -115,12 +146,24 @@ public static class AiRuler
             Watch(seat, realm);
             AiRulerCourse.Month(seat, realm);
         }
-        if (Ask != null) return;
-        // 加问的先问，再按到期先后
+    }
+
+    // 到了时候的各问各的，一帧发一国(写国情要把这一国走一遍)。加问的先问，再按到期先后
+    private static void Next()
+    {
         double now = World.world.getCurWorldTime();
-        AiRulerSeat next = AiRulerBook.Seats.Where(seat => seat.active && (Urgent(seat, now) || now >= seat.next_at))
+        AiRulerSeat next = AiRulerBook.Seats.Where(seat => seat.active && !Thinking(seat) && (Urgent(seat, now) || now >= seat.next_at) && !Crowded(seat) && AiRulerBook.RealmOf(seat) != null)
             .OrderByDescending(seat => seat.pending.Length > 0).ThenBy(seat => seat.next_at).FirstOrDefault();
-        if (next != null) Begin(next, next.pending.Length > 0 ? next.pending : "year", next.pending_name);
+        if (next == null)
+        {
+            _due = false;
+            return;
+        }
+        (string cause, string about) = next.pending.Length > 0 ? (next.pending, next.pending_name) : ("year", "");
+        if (Begin(next, cause, about)) return;
+        // 额度被在途的占着：等一国答完再看
+        Queue(next, cause, about);
+        _due = false;
     }
 
     private static bool Urgent(AiRulerSeat seat, double now) => seat.pending.Length > 0 && (seat.asked_at < 0d ||
@@ -159,63 +202,72 @@ public static class AiRuler
     }
 
     // ───────── 发问 ─────────
-    private static void Begin(AiRulerSeat seat, string cause, string about)
+    // 额度被在途的几问占着、要等等的返回假
+    private static bool Begin(AiRulerSeat seat, string cause, string about)
     {
         Kingdom realm = AiRulerBook.RealmOf(seat);
-        if (realm == null) return;
+        if (realm == null) return true;
         double now = World.world.getCurWorldTime();
         seat.asked_at = now;
         seat.next_at = cause is "year" or "start" ? now + Math.Max(1, seat.interval) * Year
             : Math.Max(seat.next_at, now + Rules.extra_gap_months * Date.getMonthTime());
         seat.pending = seat.pending_name = "";
         ScribeProvider provider = ProviderOf(seat);
-        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, Rules.Most(seat.most), PurseOf(seat, realm).ToString()),
+        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, AiRulerNames.FlagParts()),
             user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
-        var ask = new AiRulerAsk { Seat = seat, Cause = cause };
+        var ask = new AiRulerAsk { Seat = seat, Cause = cause, About = about, Provider = provider.id, Grave = Rules.ponder.Contains(cause) || !AiRulerCourse.Running(seat.plan) };
         string refused = ask.Launch(provider, system, user, Rules.max_tokens, Rules.idle_seconds);
+        if (refused == "wait") return false;
         if (refused == "budget")
         {
             // 用完了：同样要花钱的这几国都收回
             AiBudgetKind kind = KindOf(provider);
             foreach (AiRulerSeat other in AiRulerBook.Seats.Where(other => other.active && KindOf(ProviderOf(other)) == kind).ToList()) Recall(other, "budget");
             EventRecorder.Record(null, LM.Get("ai_ruler_budget_out"), default(PersonView), realm);
-            return;
+            return true;
         }
         if (refused != null)
         {
             Fail(seat, refused, 0);
-            return;
+            return true;
         }
-        Ask = ask;
+        foreach (AiRulerAsk other in Asks.Where(other => other.Provider == ask.Provider)) other.Shared = ask.Shared = true;
+        Asks.Add(ask);
         AiRulerBook.Touch();
+        return true;
     }
 
-    // 停下：这回不办，到时再问
-    public static void Stop()
+    // 停下这一国在问的：这回不办，到时再问
+    public static void Stop(AiRulerSeat seat)
     {
-        AiRulerAsk ask = Ask;
+        AiRulerAsk ask = AskOf(seat);
         if (ask == null) return;
-        Ask = null;
-        Charge(ask.Seat, ask.Abort());
+        Asks.Remove(ask);
+        _due = true;
+        Charge(seat, ask.Abort());
         AiRulerBook.Touch();
     }
 
     // 一回至多动用国库几成
-    private static long PurseOf(AiRulerSeat seat, Kingdom realm) => Math.Max(0L, (long)realm.GetMoney()) * Rules.Spend(seat.spend) / 10L;
+    internal static long PurseOf(AiRulerSeat seat, Kingdom realm) => Math.Max(0L, (long)realm.GetMoney()) * Rules.Spend(seat.spend) / 10L;
 
     // ───────── 收话 ─────────
     private static void Collect()
     {
-        AiRulerAsk ask = Ask;
-        if (ask.World != ScribeArchive.World)
-        {
-            Stop();
-            return;
-        }
-        if (!ask.Done || BackgroundSave.Busy) return;
-        Ask = null;
+        // 一帧收一国：照办要动世界
+        while (Asks.Find(ask => ask.World != ScribeArchive.World) is { } stale) Stop(stale.Seat);
+        if (Asks.Count == 0 || BackgroundSave.Busy || Asks.Find(one => one.Done) is not { } ask) return;
+        Asks.Remove(ask);
+        _due = true;
         AiRulerSeat seat = ask.Seat;
         Charge(seat, ask.Charge());
+        if (ask.Failed == "busy" && ask.Shared && seat.active)
+        {
+            // 不是它坏了，是同时问得多了：往后这家一次问一国，这一问重新排上
+            HistoryScribe.TakeTurns(ask.Provider);
+            Queue(seat, ask.Cause, ask.About);
+            return;
+        }
         Kingdom realm = AiRulerBook.RealmOf(seat);
         if (realm == null || !seat.active) return;
         AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text, seat.most) : null;

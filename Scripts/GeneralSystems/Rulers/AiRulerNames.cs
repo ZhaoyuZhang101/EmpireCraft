@@ -173,7 +173,10 @@ public static class AiRulerNames
         return text.Length == 7 && text[0] == '#' && int.TryParse(text.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb);
     }
 
-    public static string Options(string id, Kingdom self) => id == "surname" ? AiRulerBrief.Say("now", HouseOf(self)) : id != "flag" ? "" : AiRulerBrief.Say("flag", string.Join(" ", FlagArt.DivisionNames),
+    public static string Options(string id, Kingdom self) => id == "surname" ? AiRulerBrief.Say("now", HouseOf(self)) : "";
+
+    // 国旗有哪些分割、图案可填：从不变，随嘱咐发
+    public static string FlagParts() => "flag" + AiRulerBrief.Say("flag", string.Join(" ", FlagArt.DivisionNames),
         string.Join(" ", FlagCharges.All.Where(charge => !charge.Name.StartsWith("tamga_", StringComparison.Ordinal)).Select(charge => charge.Name)));
 }
 #endif

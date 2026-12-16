@@ -42,7 +42,7 @@ public sealed class ScribeSettings
     public double ai_spent;
     public long ai_token_budget = 1000000, ai_tokens;
     public int ai_asks;
-    public long ai_sent, ai_received;
+    public long ai_sent, ai_received, ai_cached;
     // 执政、问对一共花了多少元；其中问对的次数与花费。-1 = 旧设置里没记，从 ai_spent 接着算
     public double ai_cost = -1d, audience_cost;
     public int audience_asks;
@@ -126,6 +126,10 @@ public sealed class ScribeSettings
             ? (preset.price_in, preset.price_out) : null;
     }
 
+    // 命中缓存的单价：自己填了单价的、预设里没有的，都照发出的算
+    public double CachedPriceOf(ScribeProvider preset) =>
+        AccountOf(preset).price_in < 0f && preset.price_cached > 0f && PriceOf(preset) != null ? preset.price_cached : PriceOf(preset)?.sent ?? 0d;
+
     // 写一篇大约花多少元；不知道单价、要先思考的(想多少说不准)返回空
     [JsonIgnore] public double? PieceCost => think is "low" or "high" && Provider.plain != null || PriceOf(Provider) is not { } price ? null
         : AiRulerRules.Cost(ScribeArchive.Rules.piece_sent, ScribeArchive.Rules.piece_received, price.sent, price.received);
@@ -176,6 +180,9 @@ public sealed class ScribeJob
     internal long UsedSent, UsedReceived;
     internal (double sent, double received)? Price;
     internal bool Relay;
+    internal string Provider = "";
+    // 一键撰写里的；写着的时候同一家接口手上还有别的篇
+    internal bool Batch, Shared;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
 
     public double Seconds => _watch.Elapsed.TotalSeconds;
@@ -191,69 +198,90 @@ public sealed class ScribeJob
 }
 
 // 史官执笔：把史料发给玩家自己填的写作接口，边写边收。
-//   · 只在点了之后才发，一次一篇，绝不自己写；
+//   · 只在点了之后才发，绝不自己写；几篇可以同时写，各写各的、各收各的；
+//   · 本机跑的、同时写几篇就嫌忙(429)的接口，一篇写完再写下一篇；
 //   · 联网在后台线程，收稿落在主线程(Tick)；换了世界、停笔的不落稿；
 //   · 不跟着跳转走：密钥只交给填的那个地址。
 public static class HistoryScribe
 {
-    public static ScribeJob Job { get; private set; }
-    // 上一次没写成的：哪一篇、缘由(见 ScribeRules.Failure)、状态码
-    public static string FailedKey { get; private set; }
-    public static string FailedWhy { get; private set; }
-    public static int FailedStatus { get; private set; }
+    public const string TestKey = "test";
+    // 在写的
+    private static readonly List<ScribeJob> Jobs = new();
+    // 没写成的：哪一篇 → 缘由(见 ScribeRules.Failure)、状态码
+    private static readonly Dictionary<string, (string why, int status)> Failures = new();
+    // 同时写几篇就嫌忙的接口，这一局里改成一次一篇
+    private static readonly HashSet<string> Single = new();
     // 试接口的结果：null 没试过
     public static bool? TestPassed { get; private set; }
     public static double TestSeconds { get; private set; }
     // 开写、写完、没写成时加一，界面据此重画
     public static int Revision { get; private set; }
 
-    public static bool Busy => Job != null;
-    public static bool Testing => Job is { Test: true };
-    public static bool Writing(string key) => Job is { Test: false } && Job.Source.Key == key;
+    // 还有在写的、排着的
+    public static bool Busy => Jobs.Count + Waiting.Count > 0;
+    public static ScribeJob JobOf(string key) => Jobs.Find(job => job.Source.Key == key);
+    public static bool Writing(string key) => JobOf(key) != null;
+    public static bool Testing => Writing(TestKey);
+    public static (string why, int status)? FailureOf(string key) => Failures.TryGetValue(key, out var found) ? found : null;
 
-    // ───────── 连着写几篇 ─────────
-    // 排着队的：一篇写完接着下一篇，仍是一次一篇；轮到时才备史料
-    private static readonly Queue<(string key, string title, Func<ScribeSource> source)> Waiting = new();
+    // 这家接口一次只答得了一问
+    internal static bool OneByOne(ScribeProvider provider) => provider.local || Single.Contains(provider.id);
+
+    // 同时问几件它嫌忙：往后一件一件来
+    internal static void TakeTurns(string provider)
+    {
+        if (Single.Add(provider)) LogService.LogInfo($"[EmpireCraft][史官] {provider} 一次只答一问，改成轮着来");
+    }
+
+    private static bool Room(int lanes) => Jobs.Count < (OneByOne(ScribeSettings.Current.Provider) ? 1 : Math.Max(1, lanes));
+
+    // 这一篇眼下动不了笔的缘由(语言键)；能写的是 null
+    public static string WhyNot(string key) => !ScribeSettings.Current.Ready ? "scribe_unset" : Queued(key) ? "scribe_queued"
+        : Writing(key) || !Room(ScribeArchive.Rules.most_lanes) ? "scribe_busy" : null;
+
+    // ───────── 一键撰写 ─────────
+    // 排着的：手上空出来就接着写，轮到时才备史料
+    private static readonly LinkedList<(string key, string title, Func<ScribeSource> source, bool batch)> Waiting = new();
     private static int _waitingWorld;
-    // 这一趟共几篇、轮到第几篇；没有成批在写是 0
-    public static int BatchTotal { get; private set; }
-    public static int BatchAt => BatchTotal == 0 ? 0 : BatchTotal - Waiting.Count;
     public static bool Queued(string key) => Waiting.Any(item => item.key == key);
+    // 这一趟正写着几篇、还排着几篇
+    public static int BatchNow => Jobs.Count(job => job.Batch);
+    public static int BatchLeft => Waiting.Count(item => item.batch);
+    public static bool Batching => BatchNow + BatchLeft > 0;
 
     public static bool WriteAll(IEnumerable<(string key, string title, Func<ScribeSource> source)> chapters)
     {
-        if (Busy || !ScribeSettings.Current.Ready) return false;
-        EndBatch();
-        foreach ((string key, string title, Func<ScribeSource> source) chapter in chapters) Waiting.Enqueue(chapter);
-        BatchTotal = Waiting.Count;
+        if (Batching || !ScribeSettings.Current.Ready) return false;
+        foreach ((string key, string title, Func<ScribeSource> source) in chapters)
+            if (!Writing(key) && !Queued(key)) Waiting.AddLast((key, title, source, true));
         _waitingWorld = ScribeArchive.World;
         Next();
-        return Busy;
+        return Batching;
     }
 
+    // 一帧动笔一篇(备史料要翻一遍国史)
     private static void Next()
     {
-        while (!Busy && Waiting.Count > 0 && _waitingWorld == ScribeArchive.World)
+        while (Waiting.Count > 0 && Room(ScribeArchive.Rules.lanes))
         {
-            (string key, string title, Func<ScribeSource> make) = Waiting.Dequeue();
-            if (ScribeArchive.Get(key) != null) continue;
+            (string key, string title, Func<ScribeSource> make, bool batch) = Waiting.First.Value;
+            Waiting.RemoveFirst();
+            Revision++;
+            if (batch && ScribeArchive.Get(key) != null) continue;
             ScribeSource source = make();
-            if (source.Facts.Count > 0 && !Write(source, title)) break;
+            if (source.Facts.Count == 0) continue;
+            if (!Write(source, title, batch)) Waiting.Clear();
+            return;
         }
-        if (!Busy) EndBatch();
     }
 
-    private static void EndBatch()
-    {
-        Waiting.Clear();
-        BatchTotal = 0;
-    }
+    public static bool Write(ScribeSource source, string title) => WhyNot(source.Key) == null && Write(source, title, false);
 
-    public static bool Write(ScribeSource source, string title)
+    private static bool Write(ScribeSource source, string title, bool batch)
     {
         ScribeSettings settings = ScribeSettings.Current;
         ScribeRules rules = ScribeArchive.Rules;
-        return Begin(new ScribeJob { Source = source, Title = title, Style = settings.style },
+        return Begin(new ScribeJob { Source = source, Title = title, Style = settings.style, Batch = batch },
             rules.SystemText(settings.style, settings.Language), rules.UserText(source, settings.length));
     }
 
@@ -261,37 +289,35 @@ public static class HistoryScribe
     public static void Test()
     {
         TestPassed = null;
-        Begin(new ScribeJob { Test = true, Source = new ScribeSource { Key = "test" } }, "Reply with the single word OK.", "OK");
+        Begin(new ScribeJob { Test = true, Source = new ScribeSource { Key = TestKey } }, "Reply with the single word OK.", "OK");
     }
 
-    // 地址、密钥改过，上回试的不作数
+    // 地址、密钥改过，上回试的、没写成的都不作数
     public static void ForgetTest()
     {
-        if (Testing) Stop();
+        Stop(TestKey);
         TestPassed = null;
-        ClearFailure();
+        Failures.Clear();
     }
 
     // 别处(充值)变了，叫盯着的界面重画
     internal static void Touch() => Revision++;
 
-    public static void ClearFailure()
-    {
-        FailedKey = FailedWhy = null;
-        FailedStatus = 0;
-    }
+    public static void ClearFailure(string key) => Failures.Remove(key);
 
     private static bool Begin(ScribeJob job, string system, string user)
     {
-        if (Busy || !ScribeSettings.Current.Ready) return false;
+        if (Writing(job.Source.Key) || !ScribeSettings.Current.Ready) return false;
         ScribeAccount account = ScribeSettings.Current.Account;
-        ClearFailure();
+        ClearFailure(job.Source.Key);
         job.World = ScribeArchive.World;
         job.Sent = system.Length + user.Length;
         job.SentTokens = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
         job.Price = ScribeSettings.Current.PriceOf(ScribeSettings.Current.Provider);
         job.Relay = ScribeSettings.Current.Provider.relay;
-        Job = job;
+        job.Provider = ScribeSettings.Current.Provider.id;
+        foreach (ScribeJob other in Jobs.Where(other => other.Provider == job.Provider)) other.Shared = job.Shared = true;
+        Jobs.Add(job);
         Revision++;
         Uri address = ScribeRules.Endpoint(account.url);
         if (!ScribeRules.Safe(address))
@@ -306,14 +332,22 @@ public static class HistoryScribe
         return true;
     }
 
-    // 停笔：写了一半的不留，旧稿还在
-    public static void Stop()
+    // 停笔：只停这一篇。写了一半的不留，旧稿还在
+    public static void Stop(string key) => Stop(JobOf(key));
+
+    // 一键撰写的全停下，排着的也不写了
+    public static void StopBatch()
     {
-        ScribeJob job = Job;
+        Waiting.Clear();
+        foreach (ScribeJob job in Jobs.FindAll(job => job.Batch)) Stop(job);
+        Revision++;
+    }
+
+    private static void Stop(ScribeJob job)
+    {
         if (job == null) return;
         job.Cancelled = true;
-        Job = null;
-        EndBatch();
+        Jobs.Remove(job);
         Revision++;
         // 中止可能要等那头应声，不占主线程
         ThreadPool.QueueUserWorkItem(_ =>
@@ -375,15 +409,17 @@ public static class HistoryScribe
     {
         ScribePhone.Tick();
         ScribeRelay.Tick();
-        ScribeJob job = Job;
-        if (job == null) return;
-        if (job.World != ScribeArchive.World)
-        {
-            Stop();
-            return;
-        }
-        if (!job.Done) return;
-        Job = null;
+        if (!Busy) return;
+        // 换了世界的一概不要
+        if (_waitingWorld != ScribeArchive.World) Waiting.Clear();
+        foreach (ScribeJob job in Jobs.FindAll(job => job.World != ScribeArchive.World)) Stop(job);
+        foreach (ScribeJob job in Jobs.FindAll(job => job.Done)) Collect(job);
+        Next();
+    }
+
+    private static void Collect(ScribeJob job)
+    {
+        Jobs.Remove(job);
         Revision++;
         Charge(job);
         if (job.Test)
@@ -391,17 +427,22 @@ public static class HistoryScribe
             TestPassed = job.Failed == null;
             TestSeconds = job.Seconds;
         }
+        if (job.Failed == "busy" && job.Shared && !job.Test)
+        {
+            // 不是写不成，是同时写得多了：排回去，等手上的写完
+            TakeTurns(job.Provider);
+            Waiting.AddFirst((job.Source.Key, job.Title, () => job.Source, job.Batch));
+            _waitingWorld = job.World;
+            return;
+        }
         if (job.Failed != null)
         {
-            FailedKey = job.Source.Key;
-            FailedWhy = job.Failed;
-            FailedStatus = job.Status;
+            Failures[job.Source.Key] = (job.Failed, job.Status);
             if (job.Relay && job.Failed == "money") ScribeRelay.Empty();
             // 只记缘由与状态码：回话、地址里可能带着密钥
             LogService.LogInfo($"[EmpireCraft][史官] 没写成: {job.Failed} {job.Status}");
             // 只是这一篇不成的，接着写下一篇；密钥、余额、网络之类的，再写也是白费
-            if (job.Failed is "empty" or "refused") Next();
-            else EndBatch();
+            if (!job.Test && job.Failed is not ("empty" or "refused")) Waiting.Clear();
             return;
         }
         if (job.Test) return;
@@ -417,7 +458,6 @@ public static class HistoryScribe
         settings.sent += job.Sent;
         settings.received += text.Length;
         ScribeSettings.Save();
-        Next();
     }
 
     // 记账：照接口报的用量，没报的按字数估。没写成但接口报了用量的也花了钱

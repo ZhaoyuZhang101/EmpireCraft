@@ -40,7 +40,7 @@ public static class AiRulerBrief
             string body = string.Join("\n", lines);
             if (body.Length > 0) text.Append(AiRulerRules.Of(Rules.heads, key)).Append('\n').Append(body).Append("\n\n");
         }
-        Section("cause", new[] { cause });
+        Section("cause", new[] { cause, Say("limits", Rules.Most(seat.most), AiRuler.PurseOf(seat, self)) });
         PersonView ruler = self.RulerPerson();
         var own = new List<string>
         {
@@ -62,12 +62,14 @@ public static class AiRulerBrief
         Section("past", seat.decisions.Skip(Math.Max(0, seat.decisions.Count - 4)).Select(past =>
             Say("past", past.era, past.title, past.deeds.Count == 0 ? Say("none") : string.Join("；", past.deeds.Select(deed =>
                 Say("deed", deed.act, deed.target, deed.value, deed.gain.Length > 0 ? " " + deed.gain : "").Trim() + (deed.done ? Say("done") : Say("undone", deed.note.Length > 0 ? deed.note : Plain(LM.Get(deed.why)))))))));
-        Section("acts", Rules.acts.Where(act => seat.Holds(act.power) && (act.target || AiRulerActs.Why(seat, act, self, null, "") == null)).Select(act =>
+        // 各事的说明随嘱咐发过了，这里只说眼下办得了哪些；没有别的话要说的并成一行
+        var ready = Rules.acts.Where(act => !act.target && seat.Holds(act.power) && AiRulerActs.Why(seat, act, self, null, "") == null).Select(act =>
         {
-            string now = act.target ? "" : AiRulerActs.Standing(act, self);
-            string more = act.power == "name" ? AiRulerNames.Options(act.id, self) : AiRulerWorks.Options(act.id, self);
-            return act.id + "：" + act.note + (now.Length > 0 ? Say("now", now) : "") + more;
-        }));
+            string now = AiRulerActs.Standing(act, self);
+            return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self) : AiRulerWorks.Options(act.id, self)));
+        }).ToList();
+        Section("acts", new[] { string.Join("、", ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
+            .Concat(ready.Where(act => act.more.Length > 0).Select(act => act.id + act.more)));
         return text.ToString().Trim();
     }
 

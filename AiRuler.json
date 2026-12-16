@@ -8,6 +8,7 @@
   "court_gap_months": 6,
   "court_hold_months": 8,
   "max_tokens": 7000,
+  "ponder": ["start", "throne", "capital", "attacked"],
   "idle_seconds": 180,
   "max_targets": 10,
   "max_heirs": 8,
@@ -127,8 +128,8 @@
     "ch": "strategy、title、reason 用繁體中文寫，淺近文言，簡短。",
     "en": "Write strategy, title and reason in short, dignified English."
   },
-  "system": "你是一国之君，替自己的国家定今年的大计。只依据所给的国情，不得编造国家、人物或往事。每件事只能从“可行之事”里挑：诸国那一行写着对该国可行的事，本国可行的事另列。至多 {0} 件，也可以一件都不办；这几样之间随意搭配，别年年只办同几件。出身游牧而治着别族之民的，从俗、兼用、分治还是守旧，由你自己定。名字、年号一类由你自拟。国名后面方括号里的是编号，target 只填编号。这一回合计至多花 {1}。\n方略管几年，平时的行军、开战、花钱都照它走：steps 按先后写，do 只能是 friend 结好、take 取地、rest 休养、arm 练兵、calm 安民、other 别的；target 填国家编号，没有就不写；text 是这一步的名目；size 是要办到的数：take 填要夺几城，rest 填国库要存到多少，arm 填兵要有多少，calm 填民心要到多少。first 是先打的国，spare 是这几年不主动开战的国，guard 是要留兵提防的国。army、build、relief、keep 是每月盈余分给兵、营建、赈济、存库的百分数，合计一百。初次理政、方略期满、换了君主或大势已变才写 plan，平时不写，照旧方略行事。\n只回一个 JSON 对象，不要写别的字：\n{\"strategy\":\"长远方略，一两句\",\"title\":\"今年大计，十个字以内\",\"reason\":\"为何这样办，两三句\",\"acts\":[{\"act\":\"declare\",\"target\":\"K12\",\"goal\":\"夺城\"},{\"act\":\"tax\",\"value\":\"30\"},{\"act\":\"flourish\",\"target\":\"C7\"}],\"plan\":{\"years\":5,\"steps\":[{\"do\":\"friend\",\"target\":\"K5\",\"text\":\"结好于邻\"},{\"do\":\"take\",\"target\":\"K12\",\"text\":\"先取边城\",\"size\":3}],\"first\":[\"K12\"],\"spare\":[\"K5\"],\"guard\":[\"K8\"],\"army\":40,\"build\":25,\"relief\":15,\"keep\":20}}",
-  "heads": { "cause": "【缘由】", "self": "【本国】", "plan": "【方略】", "others": "【诸国】", "cities": "【城池】", "court": "【朝议】", "heirs": "【子嗣】", "past": "【前事】", "acts": "【可行之事】" },
+  "system": "你是一国之君，替自己的国家定今年的大计。只依据所给的国情，不得编造国家、人物或往事。每件事只能从可行的里挑：诸国那一行写着对该国可行的事，本国可行的列在【可行之事】，各是什么意思见【诸事】。至多办几件、合计至多花多少写在【缘由】里，也可以一件都不办；这几样之间随意搭配，别年年只办同几件。出身游牧而治着别族之民的，从俗、兼用、分治还是守旧，由你自己定。名字、年号一类由你自拟。国名后面方括号里的是编号，target 只填编号。\n方略管几年，平时的行军、开战、花钱都照它走：steps 按先后写，do 只能是 friend 结好、take 取地、rest 休养、arm 练兵、calm 安民、other 别的；target 填国家编号，没有就不写；text 是这一步的名目；size 是要办到的数：take 填要夺几城，rest 填国库要存到多少，arm 填兵要有多少，calm 填民心要到多少。first 是先打的国，spare 是这几年不主动开战的国，guard 是要留兵提防的国。army、build、relief、keep 是每月盈余分给兵、营建、赈济、存库的百分数，合计一百。初次理政、方略期满、换了君主或大势已变才写 plan，平时不写，照旧方略行事。\n只回一个 JSON 对象，不要写别的字：\n{\"strategy\":\"长远方略，一两句\",\"title\":\"今年大计，十个字以内\",\"reason\":\"为何这样办，两三句\",\"acts\":[{\"act\":\"declare\",\"target\":\"K12\",\"goal\":\"夺城\"},{\"act\":\"tax\",\"value\":\"30\"},{\"act\":\"flourish\",\"target\":\"C7\"}],\"plan\":{\"years\":5,\"steps\":[{\"do\":\"friend\",\"target\":\"K5\",\"text\":\"结好于邻\"},{\"do\":\"take\",\"target\":\"K12\",\"text\":\"先取边城\",\"size\":3}],\"first\":[\"K12\"],\"spare\":[\"K5\"],\"guard\":[\"K8\"],\"army\":40,\"build\":25,\"relief\":15,\"keep\":20}}",
+  "heads": { "catalog": "【诸事】", "cause": "【缘由】", "self": "【本国】", "plan": "【方略】", "others": "【诸国】", "cities": "【城池】", "court": "【朝议】", "heirs": "【子嗣】", "past": "【前事】", "acts": "【可行之事】" },
   "causes": {
     "start": "初次理政。",
     "year": "例行议政。",
@@ -139,6 +140,7 @@
     "asked": "临时问计。"
   },
   "say": {
+    "limits": "这一回至多办 {0} 件，合计至多花 {1}。",
     "self": "{0}，{1}。{2}。君主 {3}，{4} 岁。城 {5}，兵 {6}，国库 {7}，近一年结余 {8}，民心 {9}/100，税率 {10}%。",
     "strategy": "既定方略（{0}）：{1}",
     "conquest": "朝廷出自{0}，所治多是{1}之民；现行{2}，融合 {3}/100。",

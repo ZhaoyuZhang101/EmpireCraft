@@ -18,7 +18,7 @@ public sealed class AiRulerWatch : MonoBehaviour
 {
     private Action _redraw;
     private PixelLabel _clock;
-    // 变了就重画的数、跳秒的字；不给就看 AI 执政的
+    // 变了就重画的数(不给就看 AI 执政的)、跳秒的字
     private Func<int> _stamp;
     private Func<string> _time;
     private int _seen;
@@ -30,7 +30,7 @@ public sealed class AiRulerWatch : MonoBehaviour
         watch._redraw = redraw;
         watch._clock = clock;
         watch._stamp = stamp ?? (() => AiRulerBook.Revision * 2 + (AiRuler.BalanceBusy ? 1 : 0));
-        watch._time = time ?? AiRulerPage.Seconds;
+        watch._time = time;
         watch._seen = watch._stamp();
     }
 
@@ -43,7 +43,7 @@ public sealed class AiRulerWatch : MonoBehaviour
             _redraw?.Invoke();
             return;
         }
-        if (_clock == null || Time.unscaledTime < _next) return;
+        if (_clock == null || _time == null || Time.unscaledTime < _next) return;
         _next = Time.unscaledTime + 0.5f;
         _clock.Text = _time();
     }
@@ -89,7 +89,7 @@ public sealed class AiRulerPage
         _terms = null;
     }
 
-    public static string Seconds() => string.Format(LM.Get("ai_ruler_seconds"), (int)(AiRuler.Ask?.Seconds ?? 0d));
+    private static string Seconds(AiRulerSeat seat) => string.Format(LM.Get("ai_ruler_seconds"), (int)(AiRuler.AskOf(seat)?.Seconds ?? 0d));
     public static string PersonName(string id) => LM.Get("ai_ruler_person_" + id);
     public static string PersonIcon(string id) => id switch { "hero" => "sword", "keeper" => "wall", "schemer" => "brush", _ => "wine" };
 
@@ -123,7 +123,7 @@ public sealed class AiRulerPage
         else if (_face == Course) DrawCourse(page, top, realm, seat);
         else if (_asking && !active) DrawConfirm(page, top, realm);
         else clock = DrawEntrust(page, top, realm, seat, active);
-        AiRulerWatch.Attach(page, _redraw, clock);
+        AiRulerWatch.Attach(page, _redraw, clock, null, () => Seconds(seat));
     }
 
     private void Turn(int face)
@@ -264,8 +264,8 @@ public sealed class AiRulerPage
         {
             IconMotion.Attach(card.Icon("brush", card.W / 2f - 28f, middle, 56f), IconMotion.Kind.Write);
             card.Text(LM.Get("ai_ruler_thinking"), 0f, middle + 60f, card.W, 26f, ShellColors.Cyan, 16f, TextAnchor.MiddleCenter);
-            clock = card.Text(Seconds(), 0f, middle + 86f, card.W, 22f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
-            card.Button(LM.Get("ai_ruler_stop"), card.W / 2f - 55f, middle + 114f, 110f, 34f, () => AiRuler.Stop(), true);
+            clock = card.Text(Seconds(seat), 0f, middle + 86f, card.W, 22f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
+            card.Button(LM.Get("ai_ruler_stop"), card.W / 2f - 55f, middle + 114f, 110f, 34f, () => AiRuler.Stop(seat), true);
         }
         else if (seat.failed.Length > 0)
         {
@@ -275,10 +275,10 @@ public sealed class AiRulerPage
             card.Text(why, 0f, middle + 60f, card.W, 26f, ShellColors.Red, 15f, TextAnchor.MiddleCenter);
             card.Text(LM.Get("ai_ruler_failed_tip"), 0f, middle + 86f, card.W, 22f, ShellColors.Muted, 13f, TextAnchor.MiddleCenter);
             card.Button(LM.Get("ai_ruler_recall"), 0f, middle + 114f, half, 34f, () => Do(() => AiRuler.Recall(seat)), true);
-            card.Button(LM.Get("ai_ruler_again"), half + 6f, middle + 114f, half, 34f, () => AiRuler.AskNow(seat), false, AiRuler.Ask == null);
+            card.Button(LM.Get("ai_ruler_again"), half + 6f, middle + 114f, half, 34f, () => AiRuler.AskNow(seat));
         }
         else
-            card.Button(LM.Get("ai_ruler_ask_now"), card.W / 2f - 75f, foot - 52f, 150f, 36f, () => AiRuler.AskNow(seat), true, AiRuler.Ask == null,
+            card.Button(LM.Get("ai_ruler_ask_now"), card.W / 2f - 75f, foot - 52f, 150f, 36f, () => AiRuler.AskNow(seat), true, true,
                 LM.Get("ai_ruler_ask_now"), LM.Get("ai_ruler_ask_now_tip"));
         card.Line(0f, foot, card.W, "calendar", LM.Get("ai_ruler_next"), AiRulerBadge.NextText(seat), ShellColors.Gold);
         card.Line(0f, foot + 34f, card.W, "edict", LM.Get("ai_ruler_made"), string.Format(LM.Get("ai_ruler_times"), seat.decisions.Count), ShellColors.Text);
@@ -343,7 +343,7 @@ public sealed class AiRulerPage
             card.Hit(0f, y, card.W, 38f, null, label, LM.Get("ai_ruler_budget_end"));
         }
         card.Line(0f, y + 44f, card.W, "edict", LM.Get("ai_ruler_asks_all"), string.Format(LM.Get("ai_ruler_times"), settings.ai_asks), ShellColors.Text,
-            $"{LM.Get("ai_ruler_sent")} {ScribeRules.Count(settings.ai_sent, wan)}\n{LM.Get("ai_ruler_received")} {ScribeRules.Count(settings.ai_received, wan)}");
+            $"{LM.Get("ai_ruler_sent")} {ScribeRules.Count(settings.ai_sent, wan)}\n{LM.Get("ai_ruler_cached")} {ScribeRules.Count(settings.ai_cached, wan)}\n{LM.Get("ai_ruler_received")} {ScribeRules.Count(settings.ai_received, wan)}");
         if (kind is AiBudgetKind.Money or AiBudgetKind.Prepaid)
         {
             // 一年约花多少：照这一国问过的平均数与相隔几年算；加问的另算在问过的里头

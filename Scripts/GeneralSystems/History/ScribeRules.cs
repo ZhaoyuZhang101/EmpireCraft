@@ -15,6 +15,8 @@ public sealed class ScribeProvider
     public string id = "", name = "", url = "", model = "";
     // 预设模型的单价(每百万 token 多少元，照官网高峰价)；0 = 不知道
     public float price_in, price_out;
+    // 命中缓存的那些发出多少钱；0 = 不知道，照 price_in 算
+    public float price_cached;
     // 查余额的地址；没有的不显示
     public string balance = "";
     // 申请密钥的网页；没有的不显示按钮
@@ -64,6 +66,8 @@ public sealed class ScribeRules
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();
     public int connect_seconds = 60, idle_seconds = 120, max_facts = 140, max_fact_chars = 140, max_reply_chars = 20000;
+    // 一键撰写时几篇同时写；手上至多几篇(余出来的留给单独动笔的)
+    public int lanes = 4, most_lanes = 6;
     // 深想时回话的上限放宽到这么多 token；一篇大约发出、写回多少 token(估花费用)
     public int deep_tokens = 12000, piece_sent = 5000, piece_received = 1800;
     public float annals_scale = 1.6f;
