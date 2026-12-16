@@ -276,6 +276,8 @@ namespace EmpireCraft.Scripts.HelperFunc
             {
                 new WorldLogMessage(EmpireCraftWorldLogLibrary.empirecraft_event_log, content)
                 {
+                    // 记下是哪国的事：纪事页的「所在」图按它标
+                    kingdom = kingdom?.data != null && !kingdom.isRekt() ? kingdom : null,
                     color_special1 = kingdom != null && !kingdom.isRekt()
                         ? kingdom.getColor()._color_text
                         : Toolbox.color_log_good

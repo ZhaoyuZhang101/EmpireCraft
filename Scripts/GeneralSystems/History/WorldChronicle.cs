@@ -103,6 +103,21 @@ public static class WorldChronicle
         }
     }
 
+    // 世界日志里的一条说的是哪一国(日志自己没记国家的，旧档里都是)：照原话在编年里找，同一句话记过几回的取时候最近的。找不着给 -1
+    public static long RealmOf(string text, double time)
+    {
+        long realm = -1L;
+        double least = double.MaxValue;
+        if (string.IsNullOrEmpty(text)) return realm;
+        foreach (ChronicleEntry entry in _entries)
+        {
+            double gap = Math.Abs(entry.t - time);
+            if (entry.kingdom < 0 || gap >= least || entry.text != text) continue;
+            (least, realm) = (gap, entry.kingdom);
+        }
+        return realm;
+    }
+
     // ───────── 分类 ─────────
     public const string War = "war", Throne = "throne", Realm = "realm", Diplomacy = "dipl", Court = "court", Law = "law", Faith = "faith",
         Culture = "culture", Economy = "econ", Disaster = "disaster", Story = "story", Other = "other";

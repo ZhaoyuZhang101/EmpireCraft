@@ -365,14 +365,15 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
 
         const float map = 286f;
         float x = page.W - Side;
-        Kingdom realm = picked == null ? null : picked.Message.kingdom;
-        if (!Ok(realm)) realm = null;
+        Kingdom realm = picked == null ? null : RealmOf(picked);
         Vector3 spot = picked == null ? Vector3.zero : picked.Message.getLocation();
         City near = spot == Vector3.zero ? null : Nearest(spot);
-        Pane chart = page.Card(x, top, Side, map, LM.Get("registry_where"), "title", near != null ? near.GetCityName() : null);
+        Pane chart = page.Card(x, top, Side, map, LM.Get("registry_where"), "title", near != null ? near.GetCityName() : realm?.GetKingdomName());
         ShellMap.Cities(chart, 0f, 0f, chart.W, chart.H, $"world:log:{picked?.Message.timestamp ?? 0}:{_picked}", realm == null ? null : new[] { realm },
-            LM.Get("mini_map_zoom_hint"), city => !Ok(city.kingdom) ? (Color32?)null : city.kingdom == realm ? ShellColors.Gold : ShellColors.Locked,
-            null, city => city == near, null, city => $"{(Ok(city.kingdom) ? city.kingdom.GetKingdomName() : "")} · {city.GetCityName()}", CultureNav.OpenCity);
+            LM.Get("mini_map_zoom_hint"), city => !Ok(city.kingdom) ? (Color32?)null : realm == null ? ShellMap.Tone(city.kingdom, false)
+                : city.kingdom == realm ? ShellMap.Tone(realm, true) : RealmMiniMap.Mix(ShellMap.Tone(city.kingdom, false), RealmMiniMap.QuietColor, 0.6f),
+            // 有准地点的圈出那座城，没有的圈出那一国
+            null, city => near != null ? city == near : realm != null && city.kingdom == realm, null, city => $"{(Ok(city.kingdom) ? city.kingdom.GetKingdomName() : "")} · {city.GetCityName()}", CultureNav.OpenCity);
 
         Pane info = page.Card(x, top + map + 8f, Side, tall - map - 8f, picked == null ? LM.Get(Chronicle) : DateOf(picked.Message), "tablet", null, true);
         if (picked == null)
@@ -390,13 +391,33 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
         }
         WorldLogMessage message = picked.Message;
         bool placed = message.hasLocation() || message.hasFollowLocation();
+        // 没记地点的跳到那一国的都城
+        City seat = placed || realm == null ? null : realm.capital ?? realm.cities.FirstOrDefault();
         info.Button(LM.Get("world_log_locate"), 0f, info.H - button, half, button, () =>
         {
             ScrollWindow.hideAllEvent();
-            message.jumpToLocation();
-        }, false, placed);
+            if (seat != null) WorldLog.locationJump(seat.city_center);
+            else message.jumpToLocation();
+        }, false, placed || seat != null);
         Kingdom target = realm;
         info.Button(LM.Get("world_log_realm"), half + 6f, info.H - button, half, button, () => KingdomOverviewWindow.Open(target), true, target != null);
+    }
+
+    // 这条说的是哪一国：日志记了的照日志，没记的(旧档里模组的事都没记)照编年，再不行看话里提到了谁(名字两个字以上的，取最长的)
+    private static Kingdom RealmOf(Entry entry)
+    {
+        if (Ok(entry.Message.kingdom)) return entry.Message.kingdom;
+        Kingdom known = World.world.kingdoms.get(WorldChronicle.RealmOf(Terminal.TerminalIntel.Strip(entry.Text)?.Trim(), entry.Message.timestamp));
+        if (Ok(known)) return known;
+        Kingdom named = null;
+        int longest = 1;
+        foreach (Kingdom kingdom in World.world.kingdoms.list)
+        {
+            string name = Ok(kingdom) ? kingdom.GetKingdomName() : null;
+            if (string.IsNullOrEmpty(name) || name.Length <= longest || entry.Plain.IndexOf(name, StringComparison.Ordinal) < 0) continue;
+            (longest, named) = (name.Length, kingdom);
+        }
+        return named;
     }
 
     private static City Nearest(Vector3 spot)
