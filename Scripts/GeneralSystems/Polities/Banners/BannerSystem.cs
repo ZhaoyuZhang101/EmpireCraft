@@ -279,7 +279,8 @@ public static partial class BannerSystem
 
     #region 每年
 
-    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)
+    // 每年(帝国例行检查，见 EmpireCraftEmpireBehCheckMandate)。例行检查一年要来十来回：进出八旗制、各项按自己年限办的回回都看；
+    // 联姻、旗人生计、旗饷、逃人法的怨气、闯关东满一年才办一回(用户 2026-12-16 定"一年一次")
     public static void Yearly(Empire empire)
     {
         if (empire?.CoreKingdom?.data == null || empire.CoreKingdom.isRekt()) return;
@@ -290,20 +291,33 @@ public static partial class BannerSystem
         Kingdom core = empire.CoreKingdom;
         var extra = core.GetOrCreate();
         TickVigor(core);
-        LeagueYearly(empire);
+        bool due = YearDue(extra);
+        if (due) LeagueYearly(empire);
         if (!Practices(empire)) return;
-        float bannermen = Bannermen(empire);
-        LivelihoodYearly(empire, core, extra, bannermen);
-        PayStipend(empire, core, extra, bannermen);
+        if (due)
+        {
+            float bannermen = Bannermen(empire);
+            LivelihoodYearly(empire, core, extra, bannermen);
+            PayStipend(empire, core, extra, bannermen);
+        }
         if (extra.banner_fugitive_law)
         {
             ApplyFugitiveLaw(empire);
-            ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, LawGrievance);
+            if (due) ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, LawGrievance);
         }
         TryBuildGarrison(empire, core, extra);
         ConquestYearly(empire, core, extra);
-        SealYearly(empire, core, extra);
+        SealYearly(empire, core, extra, due);
         MilitiaYearly(empire, core, extra);
+    }
+
+    // 满一年没有；满了就记下这回
+    private static bool YearDue(KingdomExtension.KingdomExtraData extra)
+    {
+        double now = World.world.getCurWorldTime();
+        if (extra.banner_year_at >= 0d && now >= extra.banner_year_at && Date.getYearsSince(extra.banner_year_at) < 1) return false;
+        extra.banner_year_at = now;
+        return true;
     }
 
     // 旗饷按缺发(闲散不领，见 BannerSystem.Livelihood)

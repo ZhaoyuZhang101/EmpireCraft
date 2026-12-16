@@ -84,7 +84,7 @@ public static partial class BannerSystem
     // 迁徙(见 CityPopulationSystem.Migrate)：属地之民不许迁进封禁之城，旧地之间照常
     public static bool MigrationBarred(City from, City to) => Sealed(to) && !from.GetOrCreate().banner_home;
 
-    private static void SealYearly(Empire empire, Kingdom core, KingdomExtension.KingdomExtraData extra)
+    private static void SealYearly(Empire empire, Kingdom core, KingdomExtension.KingdomExtraData extra, bool due)
     {
         if (extra.banner_entered_at < 0d) return;
         float years = YearsSince(extra.banner_entered_at);
@@ -97,7 +97,7 @@ public static partial class BannerSystem
             }
             return;
         }
-        Migrate(empire);
+        if (due) Migrate(empire);
     }
 
     // 闯关东：属地之城里最挤的几座各迁一成之一到旧地里最空的城

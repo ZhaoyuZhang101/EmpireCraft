@@ -54,6 +54,8 @@ public class EmpireData : MetaObjectData
     public long imperial_seal_lesser_item_id = -1L;
     // 受命宝只记在账上(2026-12-02 君主改纯数据：皇帝没有实体时不造装备，见 ImperialSealSystem)
     public bool imperial_seal_lesser_held;
+    // 上回玉玺年结(加天命、刻玺、访求)的时间(见 ImperialSealSystem.Yearly)
+    public double imperial_seal_year_at = -1d;
     // 上次修氏族志、抑豪强的时间(见 GentrySystem)
     public double gentry_register_at = -1d;
     public double gentry_curbed_at = -1d;

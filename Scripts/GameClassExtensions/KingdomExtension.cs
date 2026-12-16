@@ -782,6 +782,8 @@ public static class KingdomExtension
         public double banner_city_at = -1d;
         public bool banner_fugitive_law;
         public int banner_stipend;
+        // 上回八旗年结(发旗饷、典卖旗地、怨气、联姻、闯关东)的时间
+        public double banner_year_at = -1d;
         public int banner_unpaid_years;
         // 入关三政(见 BannerSystem.Conquest)：入关(都城移进属地之城)的时间、圈了几次、永停圈地、剃发易服的时间、放宽逃人法
         public double banner_entered_at = -1d;
