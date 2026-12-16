@@ -43,6 +43,8 @@ public sealed class AudienceAsk : AiCall
     // Relay：对质，这人答完接着问对方
     public bool Pressed, Relay;
     internal AudienceFacts Facts;
+    // 来使：这一问给他看的可议之款
+    internal List<AudienceOption> Options;
 }
 
 // 没问成的一次，留着好再问
@@ -125,7 +127,8 @@ public static class Audience
         if (provider != null)
         {
             ask.Facts = AudienceFacts.Of(ask.Guest, ask.Question, ask.Other);
-            refused = ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed),
+            if (ask.Guest.Envoy) ask.Options = AudienceParley.Options(ask.Guest);
+            refused = ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options is { Count: > 0 }), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
                 Rules.max_tokens, Rules.idle_seconds);
         }
         if (refused != null)
@@ -176,7 +179,7 @@ public static class Audience
         if (!ask.Done || BackgroundSave.Busy) return;
         Ask = null;
         ask.Charge();
-        AudienceReply reply = ask.Failed == null ? Rules.Parse(ask.Text, ask.Facts.List, LM.Get("audience_unsaid")) : null;
+        AudienceReply reply = ask.Failed == null ? Rules.Parse(ask.Text, ask.Facts.List, LM.Get("audience_unsaid"), ask.Options) : null;
         if (reply == null)
         {
             Fail(ask, ask.Failed ?? "garbled", ask.Status);
@@ -200,6 +203,8 @@ public static class Audience
         };
         if (ask.Pressed && ask.Guest.Faction is { } faction) CourtSystem.AdjustFaction(ask.Guest.Host.GetEmpire(), faction, "favor", Rules.press_favor);
         AudienceBook.Add(self.id, turn);
+        // 等话的工夫里他已复命的，不再往下谈
+        if (reply.Terms.Count > 0 && !AudienceBook.SentHome(ask.Guest.Host, ask.Guest.From)) AudienceParley.Heard(ask.Guest, AudienceParley.Options(ask.Guest), reply.Terms);
     }
 }
 #endif

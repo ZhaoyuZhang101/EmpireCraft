@@ -104,22 +104,36 @@ public static partial class CompositeEmpireService
 
     #region 北归
 
-    private static bool TryNorthernRetreat(Empire empire, string ruling, string institutional, float controlledShare)
+    // 君主自己要北归(AI 执政，见 AiRulerWorks)：属地没丢也弃了它回本族旧地
+    public static bool CanRetreat(Empire empire) => Unmerged(empire) && RetreatSeat(empire, GetRulingCulture(empire), GetInstitutionalCulture(empire), false) != null;
+
+    public static bool Retreat(Empire empire) =>
+        CanRetreat(empire) && TryNorthernRetreat(empire, GetRulingCulture(empire), GetInstitutionalCulture(empire), 1f, true);
+
+    // 退得了的：有本族旧地可回、旧制还认得、入主满了年头、手里没有天命。返回回到哪座城
+    private static City RetreatSeat(Empire empire, string ruling, string institutional, bool homesick)
+    {
+        Kingdom core = empire.CoreKingdom;
+        if (core?.capital == null || World.world == null || FixedCourt(empire) ||
+            TianxiaSystem.MandateOf(core) != null || !IsNomadicCulture(ruling) || !CultureService.IsValidCulture(institutional) ||
+            empire.data.composite_identity_adopted_timestamp >= 0d &&
+            Date.getYearsSince(empire.data.composite_identity_adopted_timestamp) < RetreatGraceYears ||
+            !Enum.TryParse(empire.data.military_tradition, true, out RegimeType tradition) ||
+            RegimeManager.regimes == null || !RegimeManager.regimes.ContainsKey(tradition)) return null;
+        return HomelandSeat(empire, ruling, homesick);
+    }
+
+    private static bool TryNorthernRetreat(Empire empire, string ruling, string institutional, float controlledShare, bool chosen = false)
     {
         Kingdom core = empire.CoreKingdom;
         if (core?.capital == null || World.world == null || FixedCourt(empire)) return false;
         // 属地丢得差不多了；或离草到第二档以上(部众思归，每年三成机会)
         bool lost = controlledShare < RetreatControlShare;
-        bool homesick = !lost && ShuiTuSystem.OffGrassTier(core) >= ShuiTuSystem.RetreatTier &&
+        bool homesick = !lost && !chosen && ShuiTuSystem.OffGrassTier(core) >= ShuiTuSystem.RetreatTier &&
                         UnityEngine.Random.value < RetreatHomesickChance;
-        if ((!lost && !homesick) ||
-            TianxiaSystem.MandateOf(core) != null || !IsNomadicCulture(ruling) || !CultureService.IsValidCulture(institutional) ||
-            empire.data.composite_identity_adopted_timestamp >= 0d &&
-            Date.getYearsSince(empire.data.composite_identity_adopted_timestamp) < RetreatGraceYears ||
-            !Enum.TryParse(empire.data.military_tradition, true, out RegimeType tradition) ||
-            RegimeManager.regimes == null || !RegimeManager.regimes.ContainsKey(tradition)) return false;
-        City seat = HomelandSeat(empire, ruling, homesick);
-        if (seat == null) return false;
+        if (!lost && !homesick && !chosen) return false;
+        City seat = RetreatSeat(empire, ruling, institutional, homesick);
+        if (seat == null || !Enum.TryParse(empire.data.military_tradition, true, out RegimeType tradition)) return false;
 
         string before = empire.GetEmpireFullName();
         City oldSeat = EmpireCoreManager.EmpireCores.Values
@@ -163,7 +177,7 @@ public static partial class CompositeEmpireService
         empire.data.centerOffice ??= new CenterOffice();
         empire.data.centerOffice.Init(core);
 
-        string text = string.Format(LM.Get(homesick ? "composite_northern_retreat_shuitu_history" : "composite_northern_retreat_history"),
+        string text = string.Format(LM.Get(homesick ? "composite_northern_retreat_shuitu_history" : chosen ? "composite_northern_retreat_chosen_history" : "composite_northern_retreat_history"),
             before, institutional.GetCultureTranslate(), seat.GetCityName(), empire.GetEmpireFullName(), left);
         EventRecorder.Record(empire, text);
         // 离草从头计(见 ShuiTuSystem)

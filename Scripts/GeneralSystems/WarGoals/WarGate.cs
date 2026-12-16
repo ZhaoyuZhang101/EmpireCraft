@@ -70,6 +70,8 @@ public static class WarGate
         if (HolyRomanSystem.ProtectedBy(attacker, target) || HolyRomanSystem.ProtectedBy(target, attacker)) return true;
         // 神力放出的国十年内原帝国、原宗主不打它(它去打原主不拦，见 MembershipCooldown.TruceForbids)
         if (MembershipCooldown.TruceForbids(attacker, target)) return true;
+        // 来使面前立过约、还没到期的(见 AudiencePacts)
+        if (AudiencePacts.Binds(attacker, target)) return true;
         return attacker.HasRulerPerson() && RulerPersonText.SameRuler(attacker, target);
     }
 }

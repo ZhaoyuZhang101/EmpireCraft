@@ -75,9 +75,9 @@ public static class ShellMap
         }
     }
 
-    // 天下各国的图：focus 里的描金边，点一国 pick
+    // 天下各国的图：focus 里的描金边，striped 里的铺斜纹，点一国 pick
     public static void Realms(Pane pane, float x, float y, float width, float height, string key, ICollection<Kingdom> focus, string legend,
-        Func<Kingdom, string> tell, Action<Kingdom> pick)
+        Func<Kingdom, string> tell, Action<Kingdom> pick, ICollection<Kingdom> striped = null)
     {
         var tones = new Dictionary<Kingdom, Color32>();
         Place(pane, x, y, width, height, key, focus, legend, (map, say) =>
@@ -93,7 +93,8 @@ public static class ShellMap
                 }
                 Kingdom kingdom = map.Kingdoms[owner];
                 if (!tones.TryGetValue(kingdom, out Color32 tone)) tones[kingdom] = tone = Tone(kingdom, focus.Contains(kingdom));
-                pixels[at] = tone;
+                bool stripe = striped is { Count: > 0 } && (at % map.Width + at / map.Width) / 3 % 2 == 0 && striped.Contains(kingdom);
+                pixels[at] = stripe ? RealmMiniMap.Mix(tone, ShellColors.Gold, 0.7f) : tone;
             }
             RealmMiniMap.Outline(map, pixels, map.Owner, group => group >= 0 && focus.Contains(map.Kingdoms[group]), ShellColors.Gold);
             var frame = new ClaimTargetMap.Frame
@@ -110,7 +111,7 @@ public static class ShellMap
                     say(owner < 0 ? null : tell(map.Kingdoms[owner]));
                 }
             };
-            PlantFlags(frame, map, focus, 12);
+            PlantFlags(frame, map, striped is { Count: > 0 } ? focus.Concat(striped).ToList() : focus, 12);
             return frame;
         });
     }

@@ -16,6 +16,9 @@ public sealed class AiRulerDeed
     public string act = "", value = "", target = "", from = "", to = "", why = "";
     public long target_id = -1L;
     public bool done;
+    // 花了国库多少、得了什么；note 是没办成的细处(权威差多少)
+    public long spent;
+    public string gain = "", note = "";
 }
 
 // 一次决策：当时的国力一并记下，好看后来涨落
@@ -35,7 +38,8 @@ public sealed class AiRulerSeat
     public long kingdom = -1L;
     public string name = "", person = "hero", provider = "";
     public List<string> powers = new();
-    public int interval = 1;
+    // most：一回至多办几件；spend：一回至多动用国库几成。0 = 照默认(旧档)
+    public int interval = 1, most, spend;
     // 收回了的留着历年决策；stopped 是收回的缘由(budget 额度用完，空 = 自己收回)
     public bool active = true;
     public string stopped = "";
@@ -57,6 +61,13 @@ public sealed class AiRulerSeat
     public long sworn = -1L;
     public double sworn_until = -1d;
     public Dictionary<long, double> gifts = new();
+    // 管几年的方略，与照方略每月攒下的款子
+    public AiRulerPlan plan;
+    public Dictionary<string, double> pots = new();
+    // 各样名号、各城修治上回是哪天：隔得太近的不再办
+    public Dictionary<string, double> last = new();
+    // 入主之后它定的治理路线(见 CompositeEmpireService.UpdateRoute)；0 = 照局势
+    public int route;
     public List<AiRulerDecision> decisions = new();
     public int asks;
     public long tokens;
@@ -112,14 +123,16 @@ public static class AiRulerBook
 
     public static void Add(AiRulerSeat seat)
     {
-        _seats.RemoveAll(old => old.kingdom == seat.kingdom);
-        _seats.Add(seat);
+        // 整份换掉：军团分派在后台线程里也看名册
+        _seats = _seats.Where(old => old.kingdom != seat.kingdom).Append(seat).ToList();
         Touch();
     }
 
     public static void Remove(AiRulerSeat seat)
     {
-        if (_seats.Remove(seat)) Touch();
+        if (!_seats.Contains(seat)) return;
+        _seats = _seats.Where(old => old != seat).ToList();
+        Touch();
     }
 
     // 这一项由 AI 拿主意，现有规则让开。没有回话时让回现有规则
@@ -152,6 +165,8 @@ public static class AiRulerBook
         AiRulerSeat seat = Of(attacker);
         // 朝议也归它管的，准了的诉求正在施行，里头开的仗算数
         if (seat.Holds("court") && ClaimRunning(attacker)) return false;
+        // 方略里先打的那国：别的系统看准了时机就去打，不必等它再点头
+        if (target != null && Aims(attacker, target)) return false;
         return target == null || seat.sworn != target.id || World.world.getCurWorldTime() > seat.sworn_until;
     }
 
@@ -171,7 +186,63 @@ public static class AiRulerBook
     {
         seat.sworn = target.id;
         seat.sworn_until = World.world.getCurWorldTime() + 180d;
+        // 改了主意：原说不犯的不再算数
+        if (seat.plan?.spare?.Contains(target.id) == true) seat.plan.spare = seat.plan.spare.Where(id => id != target.id).ToList();
     }
+
+    // ───────── 方略：平时的开战、行军也照它走 ─────────
+    // 正在行的方略；满期的、收回了的、没有回话的不算
+    public static AiRulerPlan PlanOf(Kingdom kingdom)
+    {
+        if (_seats.Count == 0 || !Reserves(kingdom, "war")) return null;
+        AiRulerPlan plan = Of(kingdom)?.plan;
+        return plan != null && World.world.getCurWorldTime() < plan.until ? plan : null;
+    }
+
+    private static bool Listed(Kingdom kingdom, Kingdom other, Func<AiRulerPlan, List<long>> list) =>
+        _seats.Count > 0 && other?.data != null && PlanOf(kingdom) is { } plan && list(plan)?.Contains(other.id) == true;
+
+    // 先打的：开战先挑它，打起来先攻它
+    public static bool Aims(Kingdom kingdom, Kingdom other) => Listed(kingdom, other, plan => plan.first);
+    // 提防的：太平时往那边屯兵，别处开战时留几成兵不动
+    public static bool Guards(Kingdom kingdom, Kingdom other) => Listed(kingdom, other, plan => plan.guard);
+
+    // 方略里先打的、还在的那国
+    public static Kingdom Aim(Kingdom kingdom)
+    {
+        if (_seats.Count == 0 || PlanOf(kingdom) is not { first: { } first }) return null;
+        foreach (long id in first)
+            if (World.world.kingdoms.get(id) is { } other && other.data != null && !other.isRekt()) return other;
+        return null;
+    }
+
+    // 别处开战时，为提防之国留下几成兵：还没投入战线的军里，从小的起留，凑够为止。
+    // 正跟提防之国打的、没有这样的国的，一支也不留
+    public static HashSet<T> HoldBack<T>(Kingdom kingdom, IReadOnlyCollection<T> ready, Func<T, float> strength, Func<T, bool> engaged)
+    {
+        var held = new HashSet<T>();
+        if (_seats.Count == 0 || PlanOf(kingdom) is not { guard: { Count: > 0 } guard }) return held;
+        bool watch = false;
+        foreach (long id in guard)
+        {
+            Kingdom other = World.world.kingdoms.get(id);
+            if (other?.data == null || other.isRekt()) continue;
+            if (kingdom.isInWarWith(other)) return held;
+            watch = true;
+        }
+        if (!watch) return held;
+        float most = ready.Sum(strength) * Rules.guard_share, kept = 0f;
+        foreach (T corps in ready.Where(corps => !engaged(corps)).OrderBy(strength))
+        {
+            if (kept + strength(corps) > most) break;
+            kept += strength(corps);
+            held.Add(corps);
+        }
+        return held;
+    }
+
+    // AI 给征服王朝定的治理路线；没定、没交改制的是 0
+    public static int RouteOf(Empire empire) => _seats.Count > 0 && Reserves(empire?.CoreKingdom, "reform") ? Of(empire.CoreKingdom).route : 0;
 
     // 廷议已毕该批红了(CourtSystem.Decide)：朝议归 AI 管的先等它看过，过了 court_hold_months 没等到就由朝廷自决
     public static bool HoldsMemorial(Empire empire, CourtMemorial memorial)
@@ -256,6 +327,15 @@ public static class AiRulerBook
             seat.stopped ??= "";
             seat.pending ??= "";
             seat.pending_name ??= "";
+            seat.pots ??= new Dictionary<string, double>();
+            seat.last ??= new Dictionary<string, double>();
+            if (seat.plan is { } plan)
+            {
+                plan.steps = (plan.steps ?? new List<AiRulerStep>()).Where(step => step != null).ToList();
+                plan.first ??= new List<long>();
+                plan.spare ??= new List<long>();
+                plan.guard ??= new List<long>();
+            }
         }
         Touch();
     }

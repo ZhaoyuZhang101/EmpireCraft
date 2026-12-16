@@ -493,7 +493,7 @@ public partial class CityOverviewWindow
     }
 
     // 改城名：主流文化的叫法跟着记；原版窗口改名时会同步的几处旧账(宗教、文化、氏族、语言、家族、书籍里记的城名)一样同步
-    private static void Rename(City city, string name)
+    internal static void Rename(City city, string name)
     {
         name = name?.Trim();
         if (string.IsNullOrEmpty(name) || name == city.data.name) return;

@@ -117,6 +117,15 @@ public sealed class AudienceFacts
     public static int CrimesOf(PersonView person) =>
         EmpireLawSystem.Enabled && person.Kingdom is { } realm && EmpireLawSystem.RealmKingdom(realm) != null ? EmpireLawSystem.PendingCrimes(person).Count : 0;
 
+    // 犯的是什么罪：列出罪名，同一种只列一回，多了后头记个"等几件"
+    public static string CrimeNames(PersonView person)
+    {
+        List<string> names = EmpireLawSystem.PendingCrimes(person).Select(record => EmpireLawSystem.LocalizeCrimeName(((LawType)record.law_type).ToString())).ToList(),
+            listed = names.Distinct().Take(Rules.crimes_most).ToList();
+        string text = string.Join(LM.Get("audience_comma"), listed);
+        return names.Distinct().Count() > listed.Count ? F("audience_crimes_more", text, names.Count) : text;
+    }
+
     private void Person(PersonView person, AudienceGuest guest, bool mine)
     {
         string name = person.Name;
@@ -131,7 +140,7 @@ public sealed class AudienceFacts
         if (guest.Envoy) return;
         Add("wealth", Pick(new[] { "rich", "middling", "poor" }, person.Money, Rules.wealth_marks, true), F("audience_f_wealth", person.Money), name, mine);
         int crimes = CrimesOf(person);
-        if (EmpireLawSystem.Enabled && !guest.Scribe) Add("crime", crimes > 0 ? "guilty" : "none", crimes > 0 ? F("audience_f_crime", crimes) : LM.Get("audience_f_no_crime"), name, mine);
+        if (EmpireLawSystem.Enabled && !guest.Scribe) Add("crime", crimes > 0 ? "guilty" : "none", crimes > 0 ? F("audience_f_crime", CrimeNames(person)) : LM.Get("audience_f_no_crime"), name, mine);
         if (!mine || person.Identity is not { } self) return;
         foreach (PersonalTie tie in (self.ties ?? new List<PersonalTie>()).Where(tie => tie is { kind: PersonalTieSystem.Rival or PersonalTieSystem.Patron }).Take(3))
         {
@@ -161,7 +170,7 @@ public sealed class AudienceFacts
     }
 
     // ───────── 写成一段 ─────────
-    public string Text(AudienceGuest guest, string question, PersonView other, string heard, bool pressed)
+    public string Text(AudienceGuest guest, string question, PersonView other, string heard, bool pressed, List<AudienceOption> options = null)
     {
         var text = new StringBuilder();
         void Section(string key, IEnumerable<string> lines)
@@ -189,6 +198,7 @@ public sealed class AudienceFacts
             string.IsNullOrEmpty(clan) ? "" : Rules.Say("clan", Plain(clan)), faction == null ? "" : Rules.Say("faction", Plain(faction.Name), Math.Round(favor))
         });
         Section("facts", List.Select(Rules.FactLine));
+        if (options != null) Section("terms", AudienceParley.Lines(guest, options));
         Section("people", Named.Concat(other.Alive ? new[] { other } : Enumerable.Empty<PersonView>())
             .Select(person => Rules.Say("person", "P" + person.Identity.id, person.Name, Plain(AudienceGuest.PostOf(person)))));
         List<AudienceTurn> turns = AudienceBook.Of(who.Identity.id)?.turns ?? new List<AudienceTurn>();

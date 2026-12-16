@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.System;
+using NeoModLoader.General;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
@@ -108,6 +109,19 @@ public static class SurnameInheritanceSystem
             repaired++;
         }
         return repaired;
+    }
+
+    // 改族名：本族在世的人姓氏、原版氏族名一起改；虚拟族人改族谱里记的名字(见 PersonView.SetSurname)
+    public static void RenameClan(SpecificClan clan, string surname)
+    {
+        clan.name = surname;
+        foreach (PersonalClanIdentity member in clan.SnapshotPeople().Where(member => member != null && member.is_alive))
+        {
+            PersonView view = PersonView.Of(member);
+            view.SetSurname(surname);
+            if (view.Body != null && view.Body.hasClan())
+                view.Body.clan.data.name = OverallHelperFunc.JoinNameParts(surname, LM.Get("Clan"));
+        }
     }
 
     // 改姓：族谱记录和(有实体的)人物名字一起改，史书里的旧名不动

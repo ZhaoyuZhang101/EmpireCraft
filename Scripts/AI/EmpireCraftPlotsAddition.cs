@@ -2882,8 +2882,10 @@ namespace EmpireCraft.Scripts.AI
             using ListPool<Kingdom> neutral = DiplomacyHelpers.wars.getNeutralKingdoms(
                 pInitiatorKingdom, false, false);
             return neutral.Where(target => IsValidModWarTarget(pInitiatorKingdom, target))
+                // AI 执政的方略里先打的那国排最前(见 AiRulerBook.Aims)
+                .OrderByDescending(target => AiRulerBook.Aims(pInitiatorKingdom, target))
                 // 先收法理：占着本国法理城的邻国排在前面(见 DeJureAgenda)
-                .OrderByDescending(target => DeJureAgenda.HasClaimOn(pInitiatorKingdom, target))
+                .ThenByDescending(target => DeJureAgenda.HasClaimOn(pInitiatorKingdom, target))
                 // 其次占着本国所在帝国法理里城的
                 .ThenByDescending(target => DeJureAgenda.HoldsCoreOf(pInitiatorKingdom, target))
                 // 有统一倾向的文化先打同一天下的(见 UnificationDrive)

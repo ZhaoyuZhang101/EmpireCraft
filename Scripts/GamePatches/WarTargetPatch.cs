@@ -50,6 +50,13 @@ public class WarTargetPatch : GamePatch
             __result = null;
             return;
         }
+        // AI 执政的方略里先打的那国：够得着、打得过就打它(见 AiRulerBook.Aim)
+        if (GeneralSystems.AiRulerBook.Aim(pInitiatorKingdom) is { } aim && IsNeighbour(pInitiatorKingdom, aim) && !pInitiatorKingdom.isInWarWith(aim) &&
+            GeneralSystems.WarSituation.Power(pInitiatorKingdom) > GeneralSystems.WarSituation.Power(aim) && GeneralSystems.WarGate.CanDeclare(pInitiatorKingdom, aim))
+        {
+            __result = aim;
+            return;
+        }
         // 近邻里合条件的各国只筛一遍，四样挑法(占着本国法理城的、占着帝国法理里城的、同一天下的、照常就近)各记最近的一个。
         // 以前四样各筛一遍、每遍逐国重量一回"挨不挨着"(逐城翻邻城、量水师辐射)，独立王国的君主想一回开战要三五十毫秒
         // (性能诊断日志 [决议·慢] kingdom_declare_war 30~85 ms，2026-12-05)

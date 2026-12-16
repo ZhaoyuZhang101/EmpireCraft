@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 在问的一次
 public sealed class AiRulerAsk : AiCall
 {
+    internal override bool Ponders => true;
     public AiRulerSeat Seat;
     public string Cause = "";
 }
@@ -41,7 +42,7 @@ public static class AiRuler
         double now = World.world.getCurWorldTime();
         AiRulerSeat seat = AiRulerBook.Of(realm) ?? new AiRulerSeat { kingdom = realm.id, active = false };
         if (!seat.active && Serving >= Rules.most_realms) return null;
-        (seat.person, seat.provider, seat.powers, seat.interval) = (terms.person, terms.provider, terms.powers.ToList(), terms.interval);
+        (seat.person, seat.provider, seat.powers, seat.interval, seat.most, seat.spend) = (terms.person, terms.provider, terms.powers.ToList(), terms.interval, terms.most, terms.spend);
         seat.name = realm.GetKingdomName();
         seat.active = true;
         seat.stopped = seat.failed = "";
@@ -110,7 +111,9 @@ public static class AiRuler
                 AiRulerBook.Remove(seat);
                 continue;
             }
-            if (seat.active) Watch(seat, realm);
+            if (!seat.active) continue;
+            Watch(seat, realm);
+            AiRulerCourse.Month(seat, realm);
         }
         if (Ask != null) return;
         // 加问的先问，再按到期先后
@@ -166,7 +169,7 @@ public static class AiRuler
             : Math.Max(seat.next_at, now + Rules.extra_gap_months * Date.getMonthTime());
         seat.pending = seat.pending_name = "";
         ScribeProvider provider = ProviderOf(seat);
-        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language),
+        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, Rules.Most(seat.most), PurseOf(seat, realm).ToString()),
             user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
         var ask = new AiRulerAsk { Seat = seat, Cause = cause };
         string refused = ask.Launch(provider, system, user, Rules.max_tokens, Rules.idle_seconds);
@@ -197,6 +200,9 @@ public static class AiRuler
         AiRulerBook.Touch();
     }
 
+    // 一回至多动用国库几成
+    private static long PurseOf(AiRulerSeat seat, Kingdom realm) => Math.Max(0L, (long)realm.GetMoney()) * Rules.Spend(seat.spend) / 10L;
+
     // ───────── 收话 ─────────
     private static void Collect()
     {
@@ -212,7 +218,7 @@ public static class AiRuler
         Charge(seat, ask.Charge());
         Kingdom realm = AiRulerBook.RealmOf(seat);
         if (realm == null || !seat.active) return;
-        AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text) : null;
+        AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text, seat.most) : null;
         if (reply == null)
         {
             Fail(seat, ask.Failed ?? "garbled", ask.Status);
@@ -223,6 +229,7 @@ public static class AiRuler
         double now = World.world.getCurWorldTime();
         string era = AiRulerBrief.YearText(realm);
         if (reply.Strategy.Length > 0 && reply.Strategy != seat.strategy) (seat.strategy, seat.strategy_era, seat.strategy_at) = (reply.Strategy, era, now);
+        if (reply.Plan != null) AiRulerCourse.Adopt(seat, realm, reply.Plan);
         var made = new AiRulerDecision
         {
             at = now, year = Date.getCurrentYear(), era = era, cause = ask.Cause, title = reply.Title, reason = reply.Reason, model = ask.Model,
@@ -230,7 +237,9 @@ public static class AiRuler
         };
         // 眼下等批的这件它看过了：没批的交还朝廷自决
         AiRulerBook.Seen(seat, realm);
+        AiRulerActs.Purse = PurseOf(seat, realm);
         foreach (AiRulerOrder order in reply.Orders) made.deeds.Add(AiRulerActs.Do(seat, order, realm));
+        AiRulerActs.Purse = null;
         seat.decisions.Add(made);
         if (seat.decisions.Count > Rules.keep_decisions) seat.decisions.RemoveRange(0, seat.decisions.Count - Rules.keep_decisions);
         if (made.title.Length > 0 && made.deeds.Exists(deed => deed.done))

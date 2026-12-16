@@ -21,6 +21,8 @@ public sealed class RelayRules
     public double quota_per_yuan = 500000d;
     // 余额少于这么多元算将尽；密钥被拒时余额也少于它，就当是用尽了
     public double low = 1d;
+    // 用过之后隔多少秒才对一回账：中转那头限着次数，查得太勤一概不理(429)
+    public int recheck_seconds = 120;
     // 各做一次大约几元，用来估还能做多少
     public double per_scribe = 0.028d, per_ruler = 0.07d, per_audience = 0.02d;
 
@@ -94,6 +96,8 @@ public static class ScribeRelay
         public string Order = "", Key = "", Failed;
         public int Status;
         public RelayBalance Balance;
+        // 密钥领到手了：往后余额没查着，也算开通
+        public bool Claimed;
         public volatile bool Done;
     }
 
@@ -153,14 +157,18 @@ public static class ScribeRelay
         {
             try
             {
-                if (work.Order.Length > 0) work.Key = Claim(rules, work.Order, work.Key);
+                if (work.Order.Length > 0)
+                {
+                    work.Key = Claim(rules, work.Order, work.Key);
+                    work.Claimed = true;
+                }
                 work.Balance = Ask(rules, work.Key);
                 if (work.Balance == null && work.Order.Length == 0) work.Failed = "server";
             }
             catch (Exception exception)
             {
                 (work.Failed, work.Status) = ScribeWire.Explain(exception);
-                if (work.Order.Length > 0 && work.Balance == null && work.Status is 400 or 404) work.Failed = "order";
+                if (work.Order.Length > 0 && !work.Claimed && work.Status is 400 or 404) work.Failed = "order";
             }
             finally
             {
@@ -218,18 +226,20 @@ public static class ScribeRelay
 
     internal static void Tick()
     {
-        if (_stale && !Busy && Open)
+        if (_stale && !Busy && Open && (DateTime.UtcNow - _asked).TotalSeconds >= Rules.recheck_seconds)
         {
             _stale = false;
             Refresh();
         }
         if (_work is not { Done: true } work) return;
         _work = null;
-        Failed = work.Failed;
-        FailedStatus = work.Status;
         ScribeSettings settings = ScribeSettings.Current;
-        // 密钥领到了，余额没查着也算开通
-        if (work.Order.Length > 0 && work.Failed != "order" && work.Key.Length > 0 && (work.Failed == null || work.Key != (Account.key?.Trim() ?? "")))
+        // 只是查得勤了：余额照自己扣的算着，不当出错，过一阵再查
+        bool waits = work.Failed == "busy" && (work.Claimed || work.Order.Length == 0 && settings.relay_left >= 0d);
+        if (waits) _stale = true;
+        Failed = waits ? null : work.Failed;
+        FailedStatus = waits ? 0 : work.Status;
+        if (work.Claimed)
         {
             // 换回自己配置时还用原来那家
             if (!settings.Provider.relay) settings.own_provider = settings.Provider.id;

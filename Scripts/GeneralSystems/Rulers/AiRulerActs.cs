@@ -40,6 +40,17 @@ public static class AiRulerActs
         return null;
     }
 
+    // 这一回还能花多少；空 = 不限(不在办事的时候)
+    internal static long? Purse;
+
+    // 花得起：国库里有，且没超出这一回的限额
+    internal static string Short(Kingdom self, long cost) =>
+        self.GetMoney() < cost ? "statecraft_reason_no_money" : Purse is { } left && left < cost ? "ai_ruler_why_purse" : null;
+
+    // 练兵、赈济、营建、改制、迁都，与决议、科技、任免(见 AiRulerWorks)
+    private static bool IsWork(AiRulerAct act) =>
+        act.power is "drill" or "relief" or "build" or "reform" or "move" || act.id is "scheme" or "research" or "appoint" or "dismiss" or "chief";
+
     private static int GiftCost(Kingdom target) => Rules.gift_per_city * Math.Max(1, target.cities?.Count ?? 1);
 
     // 办不成的缘由(本地化键)；value 为空时只看这件事眼下能不能办
@@ -47,6 +58,7 @@ public static class AiRulerActs
     {
         if (!seat.Holds(act.power)) return "ai_ruler_why_power";
         if (act.target && (target?.data == null || target.isRekt() || target == self)) return "diplomacy_reason_invalid";
+        if (act.city && person >= 0L && AiRulerWorks.CityOf(self, person) == null) return "ai_ruler_why_city";
         if (act.opinion is { } least && DiplomacyLedger.Opinion(target, self) < least) return "ai_ruler_why_cold";
         switch (act.id)
         {
@@ -65,12 +77,27 @@ public static class AiRulerActs
             case "leave_alliance": return self.hasAlliance() ? null : "diplomacy_reason_no_alliance";
             case "marry": return DiplomacyLaws.MarriageBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "pact": return DiplomacyLaws.PactBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "access_long":
             case "access_short":
                 return MilitaryAccessSystem.Find(target, self) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "gift":
                 if (self.isInWarWith(target)) return "diplomacy_reason_at_war";
                 if (seat.gifts.TryGetValue(target.id, out double at) && World.world.getCurWorldTime() - at < Rules.gift_gap_years * Year) return "ai_ruler_why_gifted";
-                return self.GetMoney() < GiftCost(target) * 2 ? "statecraft_reason_no_money" : null;
+                return self.GetMoney() < GiftCost(target) * 2 ? "statecraft_reason_no_money" : Short(self, GiftCost(target));
+            case "tribute":
+                // 比对方还强的，没有称臣的道理
+                return WarSituation.Power(target) <= WarSituation.Power(self) ? "ai_ruler_why_strong" : DiplomacyActions.Check(Diplomacy("tribute"), self, target);
+            case "take_tribute":
+                if (Own(self) == null) return "diplomacy_reason_not_empire";
+                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.tribute_power) return "ai_ruler_why_weak";
+                return DiplomacyActions.Check(Diplomacy("tribute"), target, self);
+            case "vassalize":
+                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.vassal_power) return "ai_ruler_why_weak";
+                return DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "protect":
+            case "end_tribute":
+            case "release_vassal":
+            case "union_in":
             case "trade_war":
             case "trade_peace": return DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "tax":
@@ -83,6 +110,8 @@ public static class AiRulerActs
             case "propose": return AiRulerCourt.Why(act.id, self, value);
             case "heir": return AiRulerCourt.HeirWhy(self, person);
         }
+        if (act.power == "name") return AiRulerNames.Why(seat, act.id, self, value, person);
+        if (IsWork(act)) return AiRulerWorks.Why(seat, act.id, self, value, person);
         return PolicyWhy(act.id, self, value);
     }
 
@@ -144,8 +173,11 @@ public static class AiRulerActs
         var deed = new AiRulerDeed
         {
             act = act.id, value = order.Value, target_id = order.Target,
-            target = target?.data != null ? target.GetKingdomName() : act.person ? AiRulerCourt.NameOf(order.Target) : AiRulerCourt.About(act.id, self, order.Value)
+            target = target?.data != null ? target.GetKingdomName() : act.city ? AiRulerWorks.CityOf(self, order.Target)?.GetCityName() ?? ""
+                : act.id == "heir" ? AiRulerCourt.NameOf(order.Target) : act.person ? AiRulerWorks.PersonName(order.Target)
+                : IsWork(act) ? AiRulerWorks.Title(act.id, self, order.Value) : AiRulerCourt.About(act.id, self, order.Value)
         };
+        long money = self.GetMoney();
         try
         {
             string before = act.target ? "" : Standing(act, self);
@@ -157,8 +189,12 @@ public static class AiRulerActs
         catch (Exception exception)
         {
             deed.why = "diplomacy_reason_failed";
+            deed.done = false;
             LogService.LogWarning($"[EmpireCraft][AI执政] {self.GetKingdomName()} 办 {act.id} 出错: {exception}");
         }
+        deed.spent = Math.Max(0L, money - self.GetMoney());
+        if (Purse is { } left) Purse = Math.Max(0L, left - deed.spent);
+        if (!deed.done) deed.note = AiRulerWorks.Note(act.id, deed.why, self, order.Value);
         return deed;
     }
 
@@ -201,7 +237,11 @@ public static class AiRulerActs
             case "affair":
             case "propose": return AiRulerCourt.Run(act.id, self, deed);
             case "heir": return AiRulerCourt.RunHeir(self, deed);
+            // 责其朝贡：称臣的是对方
+            case "take_tribute": return DiplomacyActions.Do(Diplomacy("tribute"), target, self, WarGoal.None);
         }
+        if (act.power == "name") return AiRulerNames.Run(seat, act.id, self, deed);
+        if (IsWork(act)) return AiRulerWorks.Run(seat, act.id, self, deed);
         return act.power == "policy" ? Policy(act.id, Own(self), int.Parse(deed.value)) : DiplomacyActions.Do(Diplomacy(act.id), self, target, WarGoal.None);
     }
 

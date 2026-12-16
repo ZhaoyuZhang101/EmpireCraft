@@ -265,15 +265,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
     {
         string[] parts = (text ?? "").SplitNameParts();
         if (_sc == null || parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0]) || parts[0] == _sc.name) return;
-        _sc.name = parts[0];
-        // 在世的族人都改(虚拟族人改族谱里记的名字，见 PersonView.SetSurname)；在地图上的连原版氏族名一起改
-        foreach (PersonalClanIdentity member in _sc.SnapshotPeople().Where(member => member != null && member.is_alive))
-        {
-            PersonView view = PersonView.Of(member);
-            view.SetSurname(parts[0]);
-            if (view.Body != null && view.Body.hasClan())
-                view.Body.clan.data.name = OverallHelperFunc.JoinNameParts(parts[0], LM.Get("Clan"));
-        }
+        SurnameInheritanceSystem.RenameClan(_sc, parts[0]);
         LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + parts[0]);
         this.Later(Refresh);
     }

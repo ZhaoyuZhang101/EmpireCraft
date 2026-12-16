@@ -371,6 +371,7 @@ public static class DiplomacyActions
         if (TransmigrantSystem.DisguiseForbids(a, b)) return "diplomacy_reason_disguise";
         if (HolyRomanSystem.ProtectedBy(a, b) || HolyRomanSystem.ProtectedBy(b, a)) return "diplomacy_reason_protected";
         if (MembershipCooldown.TruceForbids(a, b)) return "diplomacy_reason_god_truce";
+        if (AudiencePacts.Binds(a, b)) return "diplomacy_reason_sworn";
         PersonView lord = a.RulerPerson();
         if (lord.Exists && KingdomRulers.IsRulerOf(lord, b)) return "diplomacy_reason_same_ruler";
         return WarGate.Forbidden(a, b) ? "diplomacy_reason_forbidden" : null;

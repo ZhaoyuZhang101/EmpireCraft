@@ -109,6 +109,23 @@ public static partial class CompositeEmpireService
         return route is RouteDual or RouteJoint or RouteAdopt ? route : RouteJoint;
     }
 
+    // 开局定下朝廷的(大清、大金)、行八旗多元制的：路线只有兼用
+    public static bool FixedRoute(Empire empire) => FixedCourt(empire) || BannerSystem.Practices(empire);
+
+    // 统治族群与属地不是一种文化的征服王朝，还没融完
+    public static bool Unmerged(Empire empire) =>
+        IsComposite(empire) && !string.Equals(GetRulingCulture(empire), GetInstitutionalCulture(empire), StringComparison.Ordinal);
+
+    // 当即重定路线，不等年结(AI 执政的定了路线时，见 AiRulerWorks)。返回是否到了那条路上
+    public static bool Reroute(Empire empire, int wanted)
+    {
+        if (!Unmerged(empire)) return false;
+        string ruling = GetRulingCulture(empire), institutional = GetInstitutionalCulture(empire);
+        PopulationShares(empire, ruling, institutional, out float share, out _);
+        UpdateRoute(empire, ruling, institutional, share);
+        return GetRoute(empire) == wanted;
+    }
+
     // 中央朝廷照哪种文化的制度：分治照本族旧制，兼用、从俗照属地制度
     public static string GetCourtCulture(Empire empire) =>
         GetRoute(empire) == RouteDual ? GetRulingCulture(empire) : GetInstitutionalCulture(empire);
@@ -136,10 +153,12 @@ public static partial class CompositeEmpireService
                  (DrawnToConquered(empire, ruling, institutional) || offGrass > 0 && !IsNomadicCulture(institutional)) &&
                  homeland < (current == RouteAdopt ? 0.20f : 0.15f) + push) next = RouteAdopt;
         else next = RouteJoint;
+        // AI 执政的自己定路线；重申本俗的那些年里仍不从俗
+        if (AiRulerBook.RouteOf(empire) is > 0 and var chosen && (chosen != RouteAdopt || !NativistActive(empire))) next = chosen;
         // 剧本定下入主国号的(世界地图后金)：入关就走兼用(金清兼用)，不行分治
         if (next == RouteDual && ScriptedConquestName(empire) != null) next = RouteJoint;
         // 开局定下朝廷的(大清、大金)、八旗多元制：路线就是兼用，不分治、不从俗(见 EstablishCourt、BannerSystem)——首崇满洲，旗民分治
-        if (FixedCourt(empire) || BannerSystem.Practices(empire)) next = RouteJoint;
+        if (FixedRoute(empire)) next = RouteJoint;
         if (next == current) return;
         empire.data.composite_route = next;
         empire.data.composite_route_since = World.world?.getCurWorldTime() ?? -1d;

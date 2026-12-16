@@ -759,6 +759,12 @@ public static partial class FrontSystem
                                           CorpsDirectOrders.Has(corps);
         var ready = list.Where(corps => (insurgent || corps.task != "retreat" && corps.org >= ReadyOrg) && corps.strength >= 1f &&
                                         corps.pocket_months <= 0 && Eligible(corps)).ToList();
+        // AI 执政的方略里有要提防的国：留几成兵不投进来(见 AiRulerBook.HoldBack)
+        if (war && AiRulerBook.Seats.Count > 0)
+        {
+            HashSet<CorpsData> watch = AiRulerBook.HoldBack(kingdom, ready, corps => corps.strength, corps => corps.task is "attack" or "defend" || CorpsDirectOrders.Has(corps));
+            if (watch.Count > 0) ready.RemoveAll(watch.Contains);
+        }
         if (!war)
         {
             NoteLandingWays(kingdom, null);
@@ -1164,7 +1170,9 @@ public static partial class FrontSystem
         // 解救被围的友军、收拾被围的敌军(见 EncirclementSystem)；避开正当严冬、雨季的地形(见 WarWeather)
         float pocket = EncirclementSystem.ScoreBonus(kingdom, sector.City);
         float weather = sector.Targets.Count == 0 ? 0f : WarWeather.Harshness(TerrainSystem.Of(sector.Targets[0])) * SeasonAvoid;
-        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket - weather - distance * 0.03f;
+        // AI 执政的方略里先打的那国：先攻它
+        float aimed = AiRulerBook.Aims(kingdom, sector.City.kingdom) ? AiRulerBook.Rules.aim_score : 0f;
+        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket + aimed - weather - distance * 0.03f;
     }
 
     private const float SeasonAvoid = 0.4f;
@@ -1228,6 +1236,8 @@ public static partial class FrontSystem
         else
             value = 1f + Mathf.Clamp(WarSituation.SideCities(other) / (float)Math.Max(1, WarSituation.SideCities(kingdom)), 0.25f, 2f) +
                     Mathf.Clamp(-DiplomacyLedger.Opinion(kingdom, other) / 50f, -0.5f, 1.5f);
+        // AI 执政的方略里要提防的：当成边患屯兵
+        if (value > 0f && AiRulerBook.Guards(kingdom, other)) value = Mathf.Max(value, AiRulerBook.Rules.guard_threat);
         if (ThreatCache.Count > 4096) ThreatCache.Clear();
         ThreatCache[key] = (now, value);
         return value;

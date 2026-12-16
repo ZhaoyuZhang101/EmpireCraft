@@ -31,6 +31,33 @@ public sealed class AudienceMark
     public int verdict;
 }
 
+// 一种条款(见 Audience.json 的 terms)：note 是写给 AI 的说法；war、peace 是交战时、平时谈不谈得；mutual 是两国都一样的
+public sealed class AudienceTermKind
+{
+    public string id = "", icon = "", note = "";
+    public bool war, peace, mutual;
+    // 各档几年，空 = 一次办完；各档多少钱，按接济一次的几倍
+    public List<int> years = new();
+    public List<float> sizes = new();
+    // 没有明码标价的：值来使一国全境的百分之几
+    public float worth;
+
+    private static T At<T>(List<T> list, int size) => list.Count == 0 ? default : list[Math.Max(0, Math.Min(list.Count - 1, size - 1))];
+    public int YearsOf(int size) => At(years, size);
+    public float SizeOf(int size) => At(sizes, size);
+    public int Most => Math.Max(1, Math.Max(years.Count, sizes.Count));
+}
+
+// 眼下能谈的一条。Ours 是受访国许的，两国都一样的也算在这边；Id 是给 AI 的编号
+public sealed class AudienceOption
+{
+    public AudienceTermKind Kind;
+    public string Id = "", Subject = "", Resource = "";
+    public bool Ours;
+    public long City = -1L;
+    public string Key => Kind.id + ":" + (Ours ? 1 : 0) + ":" + (City >= 0L ? City.ToString() : Resource);
+}
+
 public sealed class AudienceReply
 {
     public string Say = "", Mood = "";
@@ -38,6 +65,7 @@ public sealed class AudienceReply
     public long Accuse = -1L;
     public readonly List<AudienceMark> Marks = new();
     public readonly List<string> Next = new();
+    public readonly List<AudienceTermSay> Terms = new();
 }
 
 // 召见问对的规则(用户 2026-12-16)。数值、嘱咐、实情的说法都在根目录 Audience.json；
@@ -45,19 +73,26 @@ public sealed class AudienceReply
 public sealed class AudienceRules
 {
     public int max_tokens = 3000, idle_seconds = 120, ask_chars = 60, say_chars = 110, mood_chars = 6, said_chars = 14, next_chars = 14, next_most = 3, marks_most = 4,
-        keep_turns = 12, keep_people = 80, brief_turns = 4, named_most = 3, facts_most = 24, envoys_most = 4;
+        keep_turns = 12, keep_people = 80, brief_turns = 4, named_most = 3, facts_most = 24, envoys_most = 4, crimes_most = 2;
     public int praise_favor = 5, praise_renown = 5, rebuke_favor = -8, rebuke_renown = -5, judge_gap_years = 1, press_favor = -3, believe_renown = 5,
         doubt_favor = -12, doubt_grievance = 15, both_favor = -5;
     public int aid_per_city = 15, aid_opinion = 20, decline_opinion = -6, feast_per_city = 2, feast_opinion = 4, opinion_most = 40, opinion_years = 20,
         envoy_gap_years = 3, ally_opinion = 30, pact_opinion = 10, access_opinion = 10;
     public float power_mark = 0.35f;
+    // 成约：一方至多许几条、可割的城列几座、记几份约；意愿的几样比率；守约与背约的后果；恶到几分、强过几倍才敢背约
+    public int terms_most = 4, clauses_most = 3, cities_most = 2, pacts_most = 60, unpaid_years = 2, power_bonus = 10, war_most = 60, pact_yearly = 3, pact_yearly_most = 30,
+        breach_opinion = -40, breach_years = 10, trust_kept = 10, trust_broken = -25, wary_opinion = 25, renege_opinion = -60;
+    public float worth_scale = 2f, offer_rate = 0.6f, cede_rate = 2f, later_rate = 0.7f, opinion_share = 4f, renege_ratio = 2.5f;
+    public List<AudienceTermKind> terms = new();
+    // 来意 → 条款
+    public Dictionary<string, string> cores = new();
     // 各档的分界，从好到坏
     public List<float> money_years = new(), heart_marks = new(), corrupt_marks = new(), army_marks = new(), wealth_marks = new();
     public List<AudienceFactKind> facts = new();
     public Dictionary<string, string> languages = new(), heads = new(), scenes = new(), purposes = new(), candour = new(), say = new();
-    public string system = "";
+    public string system = "", system_terms = "";
 
-    public string SystemText(string language) => system + "\n" + AiRulerRules.Of(languages, language);
+    public string SystemText(string language, bool envoy = false) => system + "\n" + (envoy ? system_terms + "\n" : "") + AiRulerRules.Of(languages, language);
 
     public string Say(string key, params object[] args) => say.TryGetValue(key, out string line) ? string.Format(line, args) : string.Join(" ", args);
 
@@ -81,7 +116,7 @@ public sealed class AudienceRules
 
     // ───────── 认回话 ─────────
     // 认不出来的返回空。编号对不上、说法不在清单里的不要：查不到实据就不标真假
-    public AudienceReply Parse(string text, List<AudienceFact> known, string unsaid)
+    public AudienceReply Parse(string text, List<AudienceFact> known, string unsaid, List<AudienceOption> options = null)
     {
         JObject root = AiRulerRules.ObjectOf(text);
         if (root == null) return null;
@@ -119,6 +154,75 @@ public sealed class AudienceRules
             string next = AiRulerRules.Tidy(AiRulerRules.Word(item), next_chars);
             if (next.Length > 0 && reply.Next.Count < next_most && !reply.Next.Contains(next)) reply.Next.Add(next);
         }
+        foreach (JToken item in (options == null ? null : root["terms"]) as JArray ?? new JArray())
+        {
+            if (item is not JObject term || reply.Terms.Count >= terms_most) continue;
+            string id = AiRulerRules.Word(term["term"]).Trim();
+            AudienceOption option = options.Find(one => string.Equals(one.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (option == null || reply.Terms.Exists(old => old.key == option.Key)) continue;
+            // 档位写坏了的按最低一档，不替他多许
+            long size = AiRulerRules.Whole(term["size"], 1L);
+            reply.Terms.Add(new AudienceTermSay
+            {
+                key = option.Key, refused = string.Equals(AiRulerRules.Word(term["stance"]).Trim(), "refuse", StringComparison.OrdinalIgnoreCase), size = (int)Math.Max(1L, Math.Min(option.Kind.Most, size))
+            });
+        }
         return reply;
+    }
+
+    // ───────── 成约 ─────────
+    // 他这一答表了态的并进谈着的这一份：改口的照新的；一方许的条数有限，多了去掉最早谈的(来意那一条留着)
+    public List<AudienceTermSay> Merge(List<AudienceTermSay> draft, List<AudienceTermSay> said, List<AudienceOption> options, string core)
+    {
+        List<AudienceTermSay> merged = draft.Select(old => new AudienceTermSay { key = old.key, refused = old.refused, on = old.on, size = old.size }).ToList();
+        foreach (AudienceTermSay say in said)
+        {
+            AudienceTermSay old = merged.Find(item => item.key == say.key);
+            if (old == null) merged.Add(new AudienceTermSay { key = say.key, refused = say.refused, size = say.size, on = !say.refused });
+            else (old.on, old.refused, old.size) = (!say.refused && (old.on || old.refused), say.refused, say.refused ? old.size : say.size);
+        }
+        AudienceOption Of(AudienceTermSay say) => options.Find(option => option.Key == say.key);
+        foreach (int side in new[] { 0, 1, 2 })
+        {
+            // 0 彼方许、1 此方许、2 不肯的
+            List<AudienceTermSay> group = merged.Where(say => Of(say) is { } option && (say.refused ? 2 : option.Ours ? 1 : 0) == side && !(option.Ours && option.Kind.id == core)).ToList();
+            int room = clauses_most - (side == 1 && merged.Exists(say => !say.refused && Of(say) is { Ours: true } option && option.Kind.id == core) ? 1 : 0);
+            foreach (AudienceTermSay extra in group.Take(Math.Max(0, group.Count - room))) merged.Remove(extra);
+        }
+        return merged;
+    }
+
+    // 到期的这一笔付不付得出：付得出记一年，付不出记欠着
+    public bool Pay(AudienceClause clause, long money)
+    {
+        if (money < clause.money)
+        {
+            clause.missed++;
+            return false;
+        }
+        clause.paid++;
+        clause.missed = 0;
+        return true;
+    }
+
+    private const double Year = 60d;
+
+    // 一份约添的好感：在行的年年添、有封顶；背了的扣一大笔按年淡去；了结的不再算
+    public double PactOpinion(AudiencePact pact, double now)
+    {
+        if (pact.Active) return Math.Min(pact_yearly_most, pact_yearly * (1 + Math.Floor(Math.Max(0d, now - pact.at) / Year)));
+        return pact.breaker < 0L ? 0d : breach_opinion * Math.Max(0d, 1d - (now - pact.over) / Year / Math.Max(1, breach_years));
+    }
+
+    // 信用：近年背过约的扣；没背过、有守满的或守了一年以上的加
+    public int Trust(IEnumerable<AudiencePact> pacts, long realm, double now)
+    {
+        bool good = false;
+        foreach (AudiencePact pact in pacts)
+        {
+            if (pact.breaker == realm && now - pact.over < breach_years * Year) return trust_broken;
+            good |= pact.kept || pact.Active && now - pact.at >= Year;
+        }
+        return good ? trust_kept : 0;
     }
 }

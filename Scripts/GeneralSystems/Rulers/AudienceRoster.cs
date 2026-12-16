@@ -111,7 +111,7 @@ public static class AudienceRoster
             if (strength / full < Mark(Rules.army_marks, 1, 0.5f)) Add("hollow", "helmet", 70, -1);
         }
         int crimes = AudienceFacts.CrimesOf(who);
-        if (crimes > 0) Add("crime", "sentencing", 85, -1, crimes);
+        if (crimes > 0) Add("crime", "sentencing", 85, -1, AudienceFacts.CrimeNames(who));
         if (!self.ambition_done && self.ambition == AmbitionSystem.Throne) Add("throne", "sword", 75, -1);
         City city = CityLeaders.CityOf(who);
         if (city?.data != null && !city.isRekt())
@@ -154,7 +154,8 @@ public static class AudienceRoster
         War war = AiRulerActs.WarBetween(host, from);
         if (war != null) return PeaceTable.Usable(war) && WarPeaceRules.MayNegotiate(war) ? "peace" : null;
         if (host.isInWarWith(from)) return null;
-        int opinion = DiplomacyLedger.Opinion(from, host), aid = AudienceActs.AidCost(host, from);
+        // 近年背过约的，要更亲近的国才肯来谈
+        int opinion = DiplomacyLedger.Opinion(from, host) - (AudiencePacts.Faithless(host) ? Rules.wary_opinion : 0), aid = AudienceActs.AidCost(host, from);
         if (opinion >= 0 && from.GetMoney() < aid && host.GetMoney() > aid * 3) return "aid";
         if (opinion >= Rules.ally_opinion && Blocked("ally", host, from) == null) return "ally";
         if (opinion >= Rules.pact_opinion && Blocked("pact", host, from) == null) return "pact";
@@ -162,12 +163,6 @@ public static class AudienceRoster
     }
 
     // 这件事眼下办不成的缘由
-    public static string Blocked(string purpose, Kingdom host, Kingdom from) => purpose switch
-    {
-        "ally" => DiplomacyLaws.AllianceBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(AiRulerActs.Diplomacy("ally"), host, from),
-        "pact" => DiplomacyLaws.PactBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(AiRulerActs.Diplomacy("pact"), host, from),
-        "access" => MilitaryAccessSystem.Find(host, from) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(AiRulerActs.Diplomacy("access_short"), from, host),
-        _ => null
-    };
+    private static string Blocked(string purpose, Kingdom host, Kingdom from) => AudienceParley.CoreWhy(purpose, host, from);
 }
 #endif

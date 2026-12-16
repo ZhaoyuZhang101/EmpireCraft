@@ -1,13 +1,15 @@
 {
   "providers": [
-    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-flash", "keys": "https://platform.deepseek.com/api_keys", "price_in": 2, "price_out": 8, "balance": "https://api.deepseek.com/user/balance" },
+    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-flash", "keys": "https://platform.deepseek.com/api_keys", "price_in": 2, "price_out": 8, "balance": "https://api.deepseek.com/user/balance",
+      "plain": { "thinking": { "type": "disabled" } }, "ponder": { "reasoning_effort": "low" }, "deep": { "reasoning_effort": "high" } },
     { "id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "keys": "https://bailian.console.aliyun.com/?tab=model#/api-key", "price_in": 0.8, "price_out": 2 },
     { "id": "kimi", "name": "Kimi", "url": "https://api.moonshot.cn/v1", "model": "moonshot-v1-32k", "keys": "https://platform.moonshot.cn/console/api-keys" },
     { "id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "keys": "https://platform.openai.com/api-keys", "price_in": 1.1, "price_out": 4.4 },
     { "id": "gemini", "name": "Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.8-flash", "keys": "https://aistudio.google.com/apikey", "price_in": 10.8, "price_out": 54 },
     { "id": "ollama", "name": "Ollama", "url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "local": true },
     { "id": "custom", "name": "", "url": "", "model": "" },
-    { "id": "relay", "name": "", "url": "https://ai.cmhai.tech/v1", "model": "deepseek-flash", "price_in": 2, "price_out": 8, "relay": true }
+    { "id": "relay", "name": "", "url": "https://ai.cmhai.tech/v1", "model": "deepseek-flash", "price_in": 2, "price_out": 8, "relay": true,
+      "plain": { "thinking": { "type": "disabled" } }, "ponder": { "reasoning_effort": "low" }, "deep": { "reasoning_effort": "high" } }
   ],
   "relay": {
     "redeem": "https://ai.cmhai.tech/redeem", "usage": "https://ai.cmhai.tech/api/usage/token/", "shop": "https://afdian.com/a/EmpireCraft?tab=shop",
@@ -19,6 +21,7 @@
   "max_facts": 140,
   "max_fact_chars": 140,
   "max_reply_chars": 20000,
+  "deep_tokens": 12000, "piece_sent": 5000, "piece_received": 1800,
   "lengths": { "short": 250, "middle": 600, "long": 1400 },
   "annals_scale": 1.6,
   "fall_notice_years": 20,

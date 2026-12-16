@@ -23,6 +23,15 @@ public sealed class ScribeProvider
     public bool local;
     // 充值用的中转(见 ScribeRelay)
     public bool relay;
+    // 随请求附带的参数。有的模型默认先思考再答，思考的字看不见却照样算钱：
+    // plain 不想、ponder 略想、deep 深想；空 = 不附带，照接口的默认
+    public JObject plain, ponder, deep;
+
+    // 照设置里选的深浅(见 ScribeSettings.think)取附带的参数；自动：执政略想，修史、问对不想
+    public JObject Thinking(string depth, bool ruling) => (depth == "auto" ? ruling ? "low" : "off" : depth) switch
+    {
+        "low" => ponder ?? plain, "high" => deep ?? plain, _ => plain
+    };
 }
 
 // 要写的一篇：写谁、史料有哪些。只有真实记录，不掺推测
@@ -55,6 +64,8 @@ public sealed class ScribeRules
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();
     public int connect_seconds = 60, idle_seconds = 120, max_facts = 140, max_fact_chars = 140, max_reply_chars = 20000;
+    // 深想时回话的上限放宽到这么多 token；一篇大约发出、写回多少 token(估花费用)
+    public int deep_tokens = 12000, piece_sent = 5000, piece_received = 1800;
     public float annals_scale = 1.6f;
     // 帝国至少历这么多年，灭亡时才另报一条请史官论定
     public int fall_notice_years = 20;
@@ -150,15 +161,43 @@ public sealed class ScribeRules
         return Enumerable.Range(0, most).Select(i => lines[(int)((long)i * (lines.Count - 1) / (most - 1))]).ToList();
     }
 
-    public static string Body(string model, string system, string user) => new JObject
+    public static string Body(string model, string system, string user, JObject extra = null)
     {
-        ["model"] = model, ["stream"] = true,
-        ["messages"] = new JArray
+        var body = new JObject
         {
-            new JObject { ["role"] = "system", ["content"] = system },
-            new JObject { ["role"] = "user", ["content"] = user }
+            ["model"] = model, ["stream"] = true,
+            ["messages"] = new JArray
+            {
+                new JObject { ["role"] = "system", ["content"] = system },
+                new JObject { ["role"] = "user", ["content"] = user }
+            }
+        };
+        // 认得附带参数的接口，也叫它在末尾报真实用量
+        if (extra != null) body["stream_options"] = new JObject { ["include_usage"] = true };
+        return With(body, extra).ToString(Newtonsoft.Json.Formatting.None);
+    }
+
+    internal static JObject With(JObject body, JObject extra)
+    {
+        if (extra != null) body.Merge(extra);
+        return body;
+    }
+
+    // 流式回话里报的用量(多在最后一行)；这一行没报的是 0
+    public static (long sent, long received) Usage(string line)
+    {
+        line = (line ?? "").Trim();
+        if (line.IndexOf("\"usage\"", StringComparison.Ordinal) < 0) return (0L, 0L);
+        if (line.StartsWith("data:", StringComparison.Ordinal)) line = line.Substring(5).Trim();
+        try
+        {
+            return JObject.Parse(line)["usage"] is JObject usage ? ((long?)usage["prompt_tokens"] ?? 0L, (long?)usage["completion_tokens"] ?? 0L) : (0L, 0L);
         }
-    }.ToString(Newtonsoft.Json.Formatting.None);
+        catch (Exception)
+        {
+            return (0L, 0L);
+        }
+    }
 
     // ───────── 地址 ─────────
     // 填到哪一级都行：末尾没有 chat/completions 的补上。不是网址的返回空

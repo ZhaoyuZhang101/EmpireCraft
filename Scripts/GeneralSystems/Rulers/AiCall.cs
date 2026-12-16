@@ -22,6 +22,8 @@ public class AiCall
     internal AiBudgetKind Kind;
     // 召见问对的花费另记一笔
     internal virtual bool ForAudience => false;
+    // 思考选「自动」时先略想一想再答(见 ScribeProvider.Thinking)
+    internal virtual bool Ponders => false;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
     public double Seconds => _watch.Elapsed.TotalSeconds;
 
@@ -45,27 +47,29 @@ public class AiCall
         Uri address = ScribeRules.Endpoint(account.url);
         if (!settings.ReadyOf(provider)) return "unset";
         if (!ScribeRules.Safe(address)) return "unsafe";
+        Newtonsoft.Json.Linq.JObject plain = provider.plain, extra = provider.Thinking(settings.think, Ponders);
+        // 想的也占回话的上限
+        if (settings.think == "high" && extra != null && !ReferenceEquals(extra, plain)) limit = Math.Max(limit, ScribeArchive.Rules.deep_tokens);
         long sent = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
         if (!Affords(provider, sent, limit)) return "budget";
         (Model, World, WorstSent, WorstReceived) = (account.model.Trim(), ScribeArchive.World, sent, limit);
         (Price, Kind) = (settings.PriceOf(provider), KindOf(provider));
         string key = account.key?.Trim() ?? "";
-        ThreadPool.QueueUserWorkItem(_ => Run(address, key, system, user, limit, idle));
+        ThreadPool.QueueUserWorkItem(_ => Run(address, key, system, user, limit, idle, extra, plain));
         return null;
     }
 
-    private void Run(Uri address, string key, string system, string user, int limit, int idle)
+    private void Run(Uri address, string key, string system, string user, int limit, int idle,
+        Newtonsoft.Json.Linq.JObject extra, Newtonsoft.Json.Linq.JObject plain)
     {
         try
         {
-            try
+            Ask(address, key, system, user, limit, idle, extra);
+            // 光想没答，字数就用完了：不让它想，再问一次
+            if (Failed == "empty" && !Cancelled && plain != null && !ReferenceEquals(extra, plain))
             {
-                Post(address, key, AiRulerRules.Body(Model, system, user, limit), idle);
-            }
-            catch (Exception refused) when (!Cancelled && ScribeWire.StatusOf(refused) == 400)
-            {
-                (refused as WebException)?.Response?.Close();
-                Post(address, key, AiRulerRules.Body(Model, system, user, limit, "max_completion_tokens"), idle);
+                Failed = null;
+                Ask(address, key, system, user, limit, idle, plain);
             }
         }
         catch (Exception exception)
@@ -76,6 +80,19 @@ public class AiCall
         finally
         {
             Done = true;
+        }
+    }
+
+    private void Ask(Uri address, string key, string system, string user, int limit, int idle, Newtonsoft.Json.Linq.JObject extra)
+    {
+        try
+        {
+            Post(address, key, AiRulerRules.Body(Model, system, user, limit, "max_tokens", extra), idle);
+        }
+        catch (Exception refused) when (!Cancelled && ScribeWire.StatusOf(refused) == 400)
+        {
+            (refused as WebException)?.Response?.Close();
+            Post(address, key, AiRulerRules.Body(Model, system, user, limit, "max_completion_tokens", extra), idle);
         }
     }
 
@@ -91,7 +108,9 @@ public class AiCall
             Failed = "model";
             return;
         }
-        (Text, Sent, Received) = AiRulerRules.Read(reply);
+        (string text, long sent, long received) = AiRulerRules.Read(reply);
+        // 重问过的，两回都算钱
+        (Text, Sent, Received) = (text, Sent + sent, Received + received);
         if (Text.Trim().Length == 0) Failed = "empty";
     }
 

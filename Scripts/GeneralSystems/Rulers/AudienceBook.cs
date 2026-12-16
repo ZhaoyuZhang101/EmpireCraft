@@ -30,6 +30,9 @@ public sealed class AudienceRecord
     // 上回嘉许、申斥的时间
     public double judged = -1d;
     public double feasted = -1d;
+    // 奉使在谈的这一份：替谁来、为什么来，谈到哪几条(见 AudienceParley)
+    public string mission = "";
+    public List<AudienceTermSay> terms = new();
     public List<AudienceTurn> turns = new();
 }
 
@@ -47,6 +50,8 @@ public sealed class AudienceLedger
     public List<AudienceTie> ties = new();
     // 打发走的来使：受访国_来使国 → 时间
     public Dictionary<string, double> sent_home = new();
+    // 历年之约，先立的在前(见 AudiencePacts)
+    public List<AudiencePact> pacts = new();
 }
 
 // 召见问对的旧录，随存档。游戏与独立服务器都编：服务器那头没有人来问，原样带着。发问见 Audience
@@ -78,6 +83,8 @@ public static class AudienceBook
 
     public static void Touch() => Revision++;
 
+    internal static List<AudiencePact> Pacts => _data.pacts;
+
     public static AudienceRecord Of(long person) => _data.people.Find(record => record.person == person);
 
     public static AudienceRecord Open(long person)
@@ -103,12 +110,12 @@ public static class AudienceBook
     }
 
     // ───────── 来使 ─────────
-    // 好感项 opinion_audience：来使受了什么待遇，双方都记着，随年月淡去
+    // 好感项 opinion_audience：来使受了什么待遇、两国的约守没守，双方都记着，随年月淡去
     public static int Opinion(Kingdom main, Kingdom target)
     {
-        if (_data.ties.Count == 0 || main?.data == null || target?.data == null) return 0;
+        if (_data.ties.Count + _data.pacts.Count == 0 || main?.data == null || target?.data == null) return 0;
         AudienceTie tie = Tie(main.id, target.id);
-        return tie == null ? 0 : Value(tie);
+        return (tie == null ? 0 : Value(tie)) + AudiencePacts.Opinion(main.id, target.id);
     }
 
     private static AudienceTie Tie(long a, long b) => _data.ties.Find(tie => tie.a == a && tie.b == b || tie.a == b && tie.b == a);
@@ -143,10 +150,11 @@ public static class AudienceBook
     public static void ResetWorldState()
     {
         _data = new AudienceLedger();
+        AudiencePacts.Refresh();
         Touch();
     }
 
-    public static AudienceLedger Save() => _data.people.Count + _data.ties.Count + _data.sent_home.Count == 0 ? null : _data;
+    public static AudienceLedger Save() => _data.people.Count + _data.ties.Count + _data.sent_home.Count + _data.pacts.Count == 0 ? null : _data;
 
     public static void Load(AudienceLedger saved)
     {
@@ -154,8 +162,12 @@ public static class AudienceBook
         _data.people = (_data.people ?? new List<AudienceRecord>()).Where(record => record is { person: >= 0 }).ToList();
         _data.ties = (_data.ties ?? new List<AudienceTie>()).Where(tie => tie != null).ToList();
         _data.sent_home ??= new Dictionary<string, double>();
+        _data.pacts = (_data.pacts ?? new List<AudiencePact>()).Where(pact => pact != null).ToList();
+        foreach (AudiencePact pact in _data.pacts) pact.clauses = (pact.clauses ?? new List<AudienceClause>()).Where(clause => clause != null).ToList();
         foreach (AudienceRecord record in _data.people)
         {
+            record.mission ??= "";
+            record.terms = (record.terms ?? new List<AudienceTermSay>()).Where(say => say?.key != null).ToList();
             record.turns = (record.turns ?? new List<AudienceTurn>()).Where(turn => turn != null).ToList();
             foreach (AudienceTurn turn in record.turns)
             {
@@ -165,6 +177,7 @@ public static class AudienceBook
                 turn.face ??= "";
             }
         }
+        AudiencePacts.Refresh();
         Touch();
     }
 }

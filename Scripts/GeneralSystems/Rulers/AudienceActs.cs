@@ -97,7 +97,7 @@ public static class AudienceActs
             },
             new()
             {
-                Icon = "sentencing", Name = LM.Get("audience_trial"), Effect = F("audience_fx_crimes", crimes), Tone = crimes > 0 ? -1 : 0, Why = crimes == 0 ? "audience_why_no_crime" : null,
+                Icon = "sentencing", Name = LM.Get("audience_trial"), Effect = F("audience_fx_crimes", crimes > 0 ? AudienceFacts.CrimeNames(guest.Who) : ""), Tone = crimes > 0 ? -1 : 0, Why = crimes == 0 ? "audience_why_no_crime" : null,
                 Run = () => EmpireLawSystem.GodTrial(guest.Who)
             },
             new()
@@ -203,34 +203,23 @@ public static class AudienceActs
     {
         Kingdom host = guest.Host, from = guest.From;
         string gone = AudienceBook.SentHome(host, from) ? "audience_why_sent_home" : null;
+        // 答应他的来意、讨价还价都在成约卡上(见 AudienceParley)
         var deeds = new List<AudienceDeed>();
-        if (guest.Purpose != "peace")
+        int feast = Rules.feast_per_city * Cities(host);
+        deeds.Add(new AudienceDeed
         {
-            bool aid = guest.Purpose == "aid";
-            int cost = aid ? AidCost(host, from) : 0;
-            deeds.Add(new AudienceDeed
+            Icon = "wine", Name = LM.Get("audience_feast"), Effect = F("audience_fx_feast", -feast, Signed(Rules.feast_opinion)), Tone = 1,
+            Why = gone ?? (Feasted(guest) ? "audience_why_feasted" : host.GetMoney() < feast ? "statecraft_reason_no_money" : null), Run = () =>
             {
-                Icon = aid ? "cash_coins" : "hands", Name = LM.Get("audience_grant_" + guest.Purpose), Tone = aid ? -1 : 1,
-                Why = gone ?? (aid ? host.GetMoney() < cost ? "statecraft_reason_no_money" : null : AudienceRoster.Blocked(guest.Purpose, host, from)),
-                Effect = aid ? F("audience_fx_money", -cost) : LM.Get("audience_fx_grant"), Run = () =>
-                {
-                    if (aid)
-                    {
-                        host.SubMoney(cost, TreasuryCategory.Diplomacy);
-                        from.AddMoney(cost, TreasuryCategory.Diplomacy);
-                        AudienceBook.Shift(host, from, Rules.aid_opinion);
-                    }
-                    // 借道是来使一方借我们的道
-                    else if (guest.Purpose == "access") DiplomacyActions.Do(AiRulerActs.Diplomacy("access_short"), from, host, WarGoal.None);
-                    else DiplomacyActions.Do(AiRulerActs.Diplomacy(guest.Purpose), host, from, WarGoal.None);
-                    AudienceBook.SendHome(host, from);
-                }
-            });
-        }
+                host.SubMoney(feast, TreasuryCategory.Diplomacy);
+                AudienceBook.Shift(host, from, Rules.feast_opinion);
+                AudienceBook.Open(guest.Who.Identity.id).feasted = World.world.getCurWorldTime();
+            }
+        });
         War war = AiRulerActs.WarBetween(host, from);
         deeds.Add(new AudienceDeed
         {
-            Icon = "envoy", Name = LM.Get("audience_table"), Effect = LM.Get(war != null ? "audience_fx_table" : "audience_fx_diplomacy"), Keeps = false, Run = () =>
+            Icon = "envoy", Name = LM.Get(war != null ? "audience_table" : "audience_to_diplomacy"), Effect = LM.Get(war != null ? "audience_fx_table" : "audience_fx_diplomacy"), Keeps = false, Run = () =>
             {
                 if (war != null) WarInfoWindow.Open(war, WarInfoWindow.Page.Peace);
                 else DiplomacyWindow.Open(host, from);
@@ -242,17 +231,6 @@ public static class AudienceActs
             {
                 AudienceBook.Shift(host, from, Rules.decline_opinion);
                 AudienceBook.SendHome(host, from);
-            }
-        });
-        int feast = Rules.feast_per_city * Cities(host);
-        deeds.Add(new AudienceDeed
-        {
-            Icon = "wine", Name = LM.Get("audience_feast"), Effect = F("audience_fx_feast", -feast, Signed(Rules.feast_opinion)), Tone = 1,
-            Why = gone ?? (Feasted(guest) ? "audience_why_feasted" : host.GetMoney() < feast ? "statecraft_reason_no_money" : null), Run = () =>
-            {
-                host.SubMoney(feast, TreasuryCategory.Diplomacy);
-                AudienceBook.Shift(host, from, Rules.feast_opinion);
-                AudienceBook.Open(guest.Who.Identity.id).feasted = World.world.getCurWorldTime();
             }
         });
         return deeds;

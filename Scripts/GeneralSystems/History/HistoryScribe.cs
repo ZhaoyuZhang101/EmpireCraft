@@ -25,6 +25,8 @@ public sealed class ScribeAccount
 public sealed class ScribeSettings
 {
     public string provider = "deepseek", style = "classical", length = "middle", language = "auto";
+    // 先思考再答的深浅：auto 自动、off 不想、low 略想、high 深想(见 ScribeProvider.Thinking)。想得越深花得越多
+    public string think = "auto";
     // 召见问对单独挑的那家；空 = 随上面选中的
     public string audience_provider = "";
     // 自己配置那一路选的是哪家：从充值换回来时还用它
@@ -124,6 +126,10 @@ public sealed class ScribeSettings
             ? (preset.price_in, preset.price_out) : null;
     }
 
+    // 写一篇大约花多少元；不知道单价、要先思考的(想多少说不准)返回空
+    [JsonIgnore] public double? PieceCost => think is "low" or "high" && Provider.plain != null || PriceOf(Provider) is not { } price ? null
+        : AiRulerRules.Cost(ScribeArchive.Rules.piece_sent, ScribeArchive.Rules.piece_received, price.sent, price.received);
+
     // 填全了：地址、模型都有，联网的还要密钥(自填的可以不要)
     [JsonIgnore] public bool Ready => ReadyOf(Provider);
 
@@ -166,6 +172,8 @@ public sealed class ScribeJob
     internal string Failed;
     internal int Status;
     internal long Sent, SentTokens;
+    // 接口自己报的用量；没报的是 0
+    internal long UsedSent, UsedReceived;
     internal (double sent, double received)? Price;
     internal bool Relay;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
@@ -292,7 +300,7 @@ public static class HistoryScribe
             job.Done = true;
             return true;
         }
-        string key = account.key?.Trim() ?? "", body = ScribeRules.Body(account.model.Trim(), system, user);
+        string key = account.key?.Trim() ?? "", body = ScribeRules.Body(account.model.Trim(), system, user, ScribeSettings.Current.Provider.Thinking(ScribeSettings.Current.think, false));
         ScribeRules rules = ScribeArchive.Rules;
         ThreadPool.QueueUserWorkItem(_ => Run(job, address, key, body, rules));
         return true;
@@ -331,6 +339,7 @@ public static class HistoryScribe
                 Address = address, Key = key, Body = body, Connect = rules.connect_seconds, Idle = rules.idle_seconds, Accept = "text/event-stream, application/json", Line = line =>
                 {
                     if (line.Trim() == "data: [DONE]") return true;
+                    if (ScribeRules.Usage(line) is { received: > 0L } used) (job.UsedSent, job.UsedReceived) = used;
                     string piece = ScribeRules.Delta(line);
                     if (piece.Length == 0) return false;
                     lock (job.Written)
@@ -376,6 +385,7 @@ public static class HistoryScribe
         if (!job.Done) return;
         Job = null;
         Revision++;
+        Charge(job);
         if (job.Test)
         {
             TestPassed = job.Failed == null;
@@ -406,14 +416,20 @@ public static class HistoryScribe
         else settings.annals++;
         settings.sent += job.Sent;
         settings.received += text.Length;
-        if (job.Price is { } price)
-        {
-            double cost = AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
-            settings.scribe_cost += cost;
-            if (job.Relay) ScribeRelay.Spend(cost);
-        }
         ScribeSettings.Save();
         Next();
+    }
+
+    // 记账：照接口报的用量，没报的按字数估。没写成但接口报了用量的也花了钱
+    private static void Charge(ScribeJob job)
+    {
+        bool reported = job.UsedReceived > 0L;
+        if (job.Price is not { } price || !reported && (job.Test || job.Failed != null)) return;
+        double cost = reported ? AiRulerRules.Cost(job.UsedSent, job.UsedReceived, price.sent, price.received)
+            : AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
+        ScribeSettings.Current.scribe_cost += cost;
+        if (job.Relay) ScribeRelay.Spend(cost);
+        ScribeSettings.Save();
     }
 }
 #endif

@@ -13,8 +13,17 @@ public sealed class AiRulerAct
     public string id = "", power = "", note = "";
     // 要点名一国
     public bool target;
-    // 要点名一位子嗣(族谱编号)
+    // 要点名一人：子嗣(族谱编号)、官员(人物编号)
     public bool person;
+    // 要点一座城
+    public bool city;
+    // 能点一国，也能不点(决议里有的要对象国)
+    public bool aim;
+    // 一回能办几件：不同的城、不同的官职
+    public bool many;
+    // 自拟的名字：最多几个字，写的是 AiRulerRules 里那一项的名目；空 = 不是自拟的
+    public string free = "";
+    public bool Points => target || person || city;
     // 对方对本国的好感至少多少才答应；不写就是不问对方
     public int? opinion;
     public List<string> goals = new(), values = new();
@@ -31,6 +40,29 @@ public sealed class AiRulerReply
 {
     public string Strategy = "", Title = "", Reason = "";
     public readonly List<AiRulerOrder> Orders = new();
+    // 另立的方略；没写就是照旧
+    public AiRulerPlan Plan;
+}
+
+// 方略里的一步：结好、取地、休养、练兵、安民，或别的。size 是要办到的数，start 是立方略那天的数(见 AiRulerCourse)
+public sealed class AiRulerStep
+{
+    public string kind = "", text = "", name = "";
+    public long target = -1L, size, start;
+    public bool done;
+}
+
+// 管几年的方略(用户 2026-12-16 "感觉ai执政感觉影响力有限")：平时的行军、开战、花钱也照它走，见 AiRulerBook.Aims、Spares、Guards 与 AiRulerCourse
+public sealed class AiRulerPlan
+{
+    public double at, until;
+    public int years;
+    public string era = "";
+    public List<AiRulerStep> steps = new();
+    // 先打的、几年不主动开战的、留兵提防的
+    public List<long> first = new(), spare = new(), guard = new();
+    // 每月盈余怎么分，合计一百
+    public int army, build, relief, keep;
 }
 
 // 额度怎么算：本机的不花钱；知道单价的按元；不知道单价的按 token；充值的按余额
@@ -40,12 +72,17 @@ public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 // 数值、嘱咐、可办之事都在根目录 AiRuler.json；这里只管估花费、拼嘱咐、认回话，不碰世界对象，也不联网
 public sealed class AiRulerRules
 {
-    public int most_realms = 3, max_acts = 3, interval_years = 1, interval_most = 10, extra_gap_months = 3, court_gap_months = 6, court_hold_months = 8, max_tokens = 6000, idle_seconds = 180,
+    public int most_realms = 3, max_acts = 5, acts_most = 8, spend = 3, spend_most = 8, interval_years = 1, interval_most = 10, extra_gap_months = 3, court_gap_months = 6, court_hold_months = 8, max_tokens = 6000, idle_seconds = 180,
         max_targets = 10, max_heirs = 8, max_proposals = 8, keep_decisions = 80, peace_hold_years = 4, tax_least = 1, tax_most = 60, tax_change = 10, gift_per_city = 20, gift_gap_years = 5, gift_opinion = 20,
         strategy_chars = 90, title_chars = 24, reason_chars = 320;
+    // 城、可选之事、官职、人选一回至多列几条；立村筑关一回试几块地
+    public int max_cities = 12, max_options = 10, max_offices = 8, max_officials = 10, fort_tries = 16, flourish_base = 40, flourish_gap_years = 2, settle_cost = 60, road_cost = 15,
+        name_gap_years = 10, name_chars = 6, title_name_chars = 5, plan_years = 5, plan_most_years = 10, plan_steps = 5, step_chars = 8, friend_opinion = 40, pot_months = 36;
+    // 国力是对方几倍才收得附庸、责得朝贡；先打之国在挑战线时加的分；提防之国算几分边患、留几成兵
+    public float refit_per_man = 0.1f, relief_per_grain = 0.5f, flourish_per_building = 1.5f, vassal_power = 3f, tribute_power = 2f, aim_score = 0.6f, guard_threat = 3.5f, guard_share = 0.3f;
     public float budget_step = 1f, budget_most = 500f;
     public long token_budget_step = 200000, token_budget_most = 50000000;
-    public List<string> powers = new(), propose_skip = new();
+    public List<string> powers = new(), powers_off = new(), propose_skip = new();
     public List<AiRulerAct> acts = new();
     public Dictionary<string, string> persons = new(), languages = new(), heads = new(), causes = new(), say = new();
     public string system = "";
@@ -53,8 +90,14 @@ public sealed class AiRulerRules
     public AiRulerAct Find(string id) => acts.Find(act => act.id == id);
 
     // system 里有 JSON 的花括号，不能走 string.Format
-    public string SystemText(string person, string language) => string.Join("\n",
-        system.Replace("{0}", max_acts.ToString(CultureInfo.InvariantCulture)), Of(persons, person), Of(languages, language));
+    public string SystemText(string person, string language, int most = 0, string purse = "") => string.Join("\n",
+        system.Replace("{0}", (most > 0 ? most : max_acts).ToString(CultureInfo.InvariantCulture)).Replace("{1}", purse), Of(persons, person), Of(languages, language));
+
+    // 一回办几件、动用国库几成：旧档没记的照默认
+    public int Most(int set) => set > 0 ? Math.Min(set, acts_most) : max_acts;
+    public int Spend(int set) => set > 0 ? Math.Min(set, spend_most) : spend;
+
+    private int Chars(AiRulerAct act) => act.free switch { "name_chars" => name_chars, "title_name_chars" => title_name_chars, _ => 0 };
 
     public static string Of(Dictionary<string, string> table, string key) =>
         table.TryGetValue(key ?? "", out string found) ? found : table.Values.FirstOrDefault() ?? "";
@@ -85,7 +128,7 @@ public sealed class AiRulerRules
 
     // ───────── 发问与回话 ─────────
     // limitKey：多数接口叫 max_tokens，有的新模型只认 max_completion_tokens(回 400 时换一个再试)
-    public static string Body(string model, string system, string user, int limit, string limitKey = "max_tokens") => new JObject
+    public static string Body(string model, string system, string user, int limit, string limitKey = "max_tokens", JObject extra = null) => ScribeRules.With(new JObject
     {
         ["model"] = model, ["stream"] = false, [limitKey] = limit,
         ["messages"] = new JArray
@@ -93,7 +136,7 @@ public sealed class AiRulerRules
             new JObject { ["role"] = "system", ["content"] = system },
             new JObject { ["role"] = "user", ["content"] = user }
         }
-    }.ToString(Newtonsoft.Json.Formatting.None);
+    }, extra).ToString(Newtonsoft.Json.Formatting.None);
 
     // 整段回话：正文与接口自己报的用量(没报的是 0)
     public static (string text, long sent, long received) Read(string body)
@@ -128,7 +171,7 @@ public sealed class AiRulerRules
     }
 
     // 认不出来的返回空。只认清单里有、没重复的事；多出来的不要
-    public AiRulerReply Parse(string text)
+    public AiRulerReply Parse(string text, int most = 0)
     {
         JObject root = ObjectOf(text);
         if (root == null) return null;
@@ -141,10 +184,10 @@ public sealed class AiRulerRules
             if (reply.Strategy.Length + reply.Title.Length + reply.Reason.Length == 0) return null;
             foreach (JToken item in root["acts"] as JArray ?? new JArray())
             {
-                if (item is not JObject made || reply.Orders.Count >= max_acts) continue;
+                if (item is not JObject made || reply.Orders.Count >= Most(most)) continue;
                 AiRulerAct act = Find(Word(made["act"]).Trim());
                 if (act == null) continue;
-                var order = new AiRulerOrder { Act = act.id, Target = act.target || act.person ? Number(Word(made["target"])) : -1L };
+                var order = new AiRulerOrder { Act = act.id, Target = act.Points || act.aim ? Number(Word(made["target"])) : -1L };
                 order.Value = Word(act.goals.Count > 0 ? made["goal"] ?? made["value"] : made["value"]).Trim().TrimEnd('%');
                 if (act.goals.Count > 0 && !act.goals.Contains(order.Value)) order.Value = act.goals[0];
                 if (act.values.Count > 0)
@@ -153,15 +196,72 @@ public sealed class AiRulerRules
                     if (fit == null) continue;
                     order.Value = fit;
                 }
-                if ((act.target || act.person) && order.Target < 0 || reply.Orders.Exists(other => other.Act == order.Act && other.Target == order.Target)) continue;
+                if (act.free.Length > 0 && (order.Value = CleanName(order.Value, Chars(act))).Length == 0) continue;
+                if (act.Points && order.Target < 0 || reply.Orders.Exists(other => other.Act == order.Act && (!act.many && !act.target || other.Target == order.Target && (act.target || other.Value == order.Value)))) continue;
                 reply.Orders.Add(order);
             }
+            reply.Plan = PlanOf(root["plan"] as JObject);
             return reply;
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    private static readonly string[] StepKinds = { "friend", "take", "rest", "arm", "calm" };
+
+    // 方略：没有一步写得清楚的不算
+    public AiRulerPlan PlanOf(JObject made)
+    {
+        if (made == null) return null;
+        var plan = new AiRulerPlan { years = (int)Math.Max(1L, Math.Min(plan_most_years, Whole(made["years"], plan_years))) };
+        foreach (JToken item in made["steps"] as JArray ?? new JArray())
+        {
+            if (item is not JObject line || plan.steps.Count >= plan_steps) continue;
+            var step = new AiRulerStep { kind = Word(line["do"]).Trim(), text = Tidy(Word(line["text"]), step_chars), target = Number(Word(line["target"])), size = Math.Max(0L, Whole(line["size"], 0L)) };
+            if (!StepKinds.Contains(step.kind)) step.kind = "other";
+            // 结好、取地要有对象；别的至少要有名目
+            if (step.kind is "friend" or "take" && step.target < 0L || step.kind == "other" && step.text.Length == 0) continue;
+            plan.steps.Add(step);
+        }
+        if (plan.steps.Count == 0) return null;
+        plan.first = Ids(made["first"]);
+        plan.spare = Ids(made["spare"]).Where(id => !plan.first.Contains(id)).ToList();
+        plan.guard = Ids(made["guard"]).Where(id => !plan.first.Contains(id)).ToList();
+        int[] share = Shares(Whole(made["army"], 0L), Whole(made["build"], 0L), Whole(made["relief"], 0L), Whole(made["keep"], 0L));
+        (plan.army, plan.build, plan.relief, plan.keep) = (share[0], share[1], share[2], share[3]);
+        return plan;
+    }
+
+    private static List<long> Ids(JToken list) => (list as JArray ?? new JArray()).Select(item => Number(Word(item))).Where(id => id >= 0L).Distinct().Take(4).ToList();
+
+    internal static long Whole(JToken token, long otherwise) =>
+        double.TryParse(Word(token).Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && Math.Abs(value) < 1e12 ? (long)Math.Round(value) : otherwise;
+
+    // 凑成一百：没写的、写乱的不算，都没写就全存着
+    public static int[] Shares(params long[] parts)
+    {
+        double total = parts.Sum(part => (double)Math.Max(0L, part));
+        var share = new int[parts.Length];
+        if (total <= 0d)
+        {
+            share[parts.Length - 1] = 100;
+            return share;
+        }
+        for (int i = 0; i < parts.Length; i++) share[i] = (int)Math.Floor(Math.Max(0L, parts[i]) * 100d / total);
+        share[parts.Length - 1] += 100 - share.Sum();
+        return share;
+    }
+
+    // 自拟的名字：只留文字、数字与名字里常见的几个符号；太长的、没有字的不要
+    public static string CleanName(string text, int most)
+    {
+        text = Regex.Replace(Regex.Replace(text ?? "", "<[^>]*>", ""), @"[^\p{L}\p{M}\p{Nd} '’·\-]", "").Trim(' ', '-', '·', '\'', '’');
+        text = Regex.Replace(text, @"\s+", " ");
+        if (!text.Any(char.IsLetter)) return "";
+        if (text.Count(letter => letter >= 0x2E80) * 2 < text.Length) most *= 4;
+        return text.Length <= most ? text : "";
     }
 
     internal static string Word(JToken token) => token is JValue value ? Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? "" : "";

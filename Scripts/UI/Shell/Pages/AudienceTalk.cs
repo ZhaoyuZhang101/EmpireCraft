@@ -13,25 +13,33 @@ using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
-// 「问对」(参考稿 y01、y04)：人物窗口的一页。左边殿上一问一答、现成问句、自己写一句、处置；右边所问、言外(话里几句真几句假)、此前。
-// 另一面是旧录：历来的问答与处置
+// 「问对」(参考稿 y01、y04、pa01、pa02)：人物窗口的一页。左边殿上一问一答、现成问句、自己写一句、处置；右边所问、言外(话里几句真几句假)、此前，
+// 来使的右边是来意、言外、成约。另两面：旧约(历年之约)、旧录(历来的问答与处置)
 public sealed class AudienceTalk
 {
     private const float StageWidth = 640f, Gap = 8f;
 
     private readonly Action _redraw;
-    private bool _record;
+    private enum Face { Talk, Pacts, Record }
+
+    private readonly AudiencePactView _pacts;
+    private Face _face;
     private int _page;
     private long _person = -1L;
     private string _draft = "";
     // 不肯说的那块牌子收起来了(按那一问的时间认)
     private double _hushed = -1d;
 
-    public AudienceTalk(Action redraw) => _redraw = redraw;
+    public AudienceTalk(Action redraw)
+    {
+        _redraw = redraw;
+        _pacts = new AudiencePactView(redraw);
+    }
 
     public void Reset()
     {
-        _record = false;
+        _face = Face.Talk;
+        _pacts.Reset();
         _page = 0;
         _draft = "";
         _hushed = -1d;
@@ -52,21 +60,27 @@ public sealed class AudienceTalk
             Reset();
             _person = guest.Who.Identity.id;
         }
-        if (why != null && record != null) _record = true;
-        float top = RealmShell.Head(page, new (string, bool, UnityAction)[]
-        {
-            (LM.Get("audience_talk"), !_record, () => Turn(false)), (LM.Get("audience_record"), _record, () => Turn(true))
-        }, Facts(guest).ToArray());
+        if (why != null && record != null) _face = Face.Record;
+        // 旧约是国与国的事：来使、君主自己的页上才有
+        bool bound = guest.Envoy || guest.Scribe && AudiencePacts.Of(guest.Host).Count > 0;
+        if (!bound && _face == Face.Pacts) _face = Face.Talk;
+        (string, bool, UnityAction) Chip(Face face, string key) => (LM.Get(key), _face == face, () => Turn(face));
+        var chips = new List<(string, bool, UnityAction)> { Chip(Face.Talk, "audience_talk") };
+        if (bound) chips.Add(Chip(Face.Pacts, "audience_pacts"));
+        chips.Add(Chip(Face.Record, "audience_record"));
+        float top = RealmShell.Head(page, chips.ToArray(), _face == Face.Pacts
+            ? new[] { ("edict", string.Format(LM.Get("audience_pacts_on"), AudiencePactView.ActiveOf(guest.Host)), ShellColors.Cyan, (string)null) } : Facts(guest).ToArray());
         PixelLabel clock = null;
-        if (_record) DrawRecord(page, top, record);
+        if (_face == Face.Record) DrawRecord(page, top, record);
+        else if (_face == Face.Pacts) _pacts.DrawPacts(page, top, guest.Host, guest.From);
         else if (why != null) page.Empty("hu", LM.Get(why));
         else clock = DrawTalk(page, top, guest, record);
         AiRulerWatch.Attach(page, _redraw, clock, () => AudienceBook.Revision, AudienceParts.Seconds);
     }
 
-    private void Turn(bool record)
+    private void Turn(Face face)
     {
-        _record = record;
+        _face = face;
         _redraw();
     }
 
@@ -123,13 +137,17 @@ public sealed class AudienceTalk
         if (deeds.Count > 0) AudienceParts.Deeds(page, 0f, y + 38f + Gap, StageWidth, deeds, guest);
 
         float side = StageWidth + Gap, wide = page.W - side;
-        float asked = guest.Envoy ? 104f : 92f;
-        if (guest.Envoy) DrawPurpose(page.Card(side, top, wide, asked, LM.Get("audience_purpose"), "envoy"), guest);
-        else
+        if (guest.Envoy)
         {
-            Pane ask = page.Card(side, top, wide, asked, LM.Get("audience_asked"), "brush", last == null ? null : string.Format(LM.Get("audience_nth"), record.turns.Count));
-            ask.Text(last == null ? LM.Get("audience_not_yet") : last.ask, 0f, 0f, ask.W, 30f, last == null ? ShellColors.Muted : ShellColors.Text, 17f);
+            const float purpose = 104f, beyond = 186f;
+            DrawPurpose(page.Card(side, top, wide, purpose, LM.Get("audience_purpose"), "envoy"), guest);
+            DrawBeyond(page.Card(side, top + purpose + Gap, wide, beyond, LM.Get("audience_beyond"), "eye", LM.Get("audience_checked")), last);
+            _pacts.DrawDeal(page.Card(side, top + purpose + beyond + Gap * 2f, wide, height - purpose - beyond - Gap * 2f, LM.Get("audience_pact"), "edict", LM.Get("audience_pact_hint"), true), guest);
+            return clock;
         }
+        const float asked = 92f;
+        Pane ask = page.Card(side, top, wide, asked, LM.Get("audience_asked"), "brush", last == null ? null : string.Format(LM.Get("audience_nth"), record.turns.Count));
+        ask.Text(last == null ? LM.Get("audience_not_yet") : last.ask, 0f, 0f, ask.W, 30f, last == null ? ShellColors.Muted : ShellColors.Text, 17f);
         const float before = 92f;
         DrawMarks(page.Card(side, top + asked + Gap, wide, height - asked - before - Gap * 2f, LM.Get("audience_beyond"), "eye", LM.Get("audience_checked"), last is { marks.Count: > 0 }), record, last);
         Pane past = page.Card(side, top + height - before, wide, before, LM.Get("audience_before"), "tablet");
@@ -139,7 +157,7 @@ public sealed class AudienceTalk
         {
             Pane cell = past.Cell(0f, 0f, past.W, 34f);
             cell.Text(old.ask, 10f, 0f, past.W - 20f, 34f);
-            cell.Hit(0f, 0f, past.W, 34f, () => Turn(true), old.ask, old.say);
+            cell.Hit(0f, 0f, past.W, 34f, () => Turn(Face.Record), old.ask, old.say);
         }
         return clock;
     }
@@ -157,7 +175,17 @@ public sealed class AudienceTalk
     {
         card.Flag(guest.From, 0f, 0f, 62f);
         card.Text(AudienceRoster.Topics(guest)[0].Line, 74f, 0f, card.W - 74f, 24f, ShellColors.Text, 17f);
-        card.Text(string.Format(LM.Get("audience_f_ties"), DiplomacyLedger.Opinion(guest.From, guest.Host)), 74f, 24f, card.W - 74f, 20f, ShellColors.Muted, 14f);
+        War war = AiRulerActs.WarBetween(guest.Host, guest.From);
+        card.Text(string.Format(LM.Get("audience_f_ties"), DiplomacyLedger.Opinion(guest.From, guest.Host)) + (war == null ? "" : " · " + string.Format(LM.Get("audience_f_war_years"), (int)WarSituation.WarYears(war))),
+            74f, 24f, card.W - 74f, 20f, ShellColors.Muted, 14f);
+    }
+
+    // 来使的右栏窄：只摆两条，不实与隐瞒的在前；全的在旧录里
+    private static void DrawBeyond(Pane card, AudienceTurn last)
+    {
+        List<AudienceMark> marks = (last?.marks ?? new List<AudienceMark>()).OrderBy(mark => mark.verdict == AudienceMark.True).Take(2).ToList();
+        for (int i = 0; i < marks.Count; i++) AudienceParts.Mark(card, 0f, i * 68f, card.W, marks[i]);
+        if (marks.Count == 0) card.Text(LM.Get(last == null ? "audience_marks_none" : "audience_marks_empty"), 0f, (card.H - 24f) / 2f, card.W, 24f, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
     }
 
     private static void DrawMarks(Pane card, AudienceRecord record, AudienceTurn last)

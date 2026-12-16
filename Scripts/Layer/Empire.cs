@@ -1709,10 +1709,12 @@ public class Empire : MetaObject<EmpireData>
     public bool CanChangeYearName() => IsAllowToMakeYearName() && YearsUntilYearName() == 0;
 
     // 改元：只换年号、年号纪年从头数。即位时间不动——在位几年、各处按"新君即位多久"算的事都不受影响
-    public void ChangeYearName()
+    // name：自己拟好的年号，空 = 照字表取一个
+    public void ChangeYearName(string name = null)
     {
         string before = data.year_name;
-        for (int attempt = 0; attempt < 8; attempt++)
+        if (!string.IsNullOrEmpty(name)) data.year_name = name;
+        for (int attempt = 0; attempt < 8 && string.IsNullOrEmpty(name); attempt++)
         {
             data.year_name = YearNameHelper.generateName();
             if (data.year_name != before) break;

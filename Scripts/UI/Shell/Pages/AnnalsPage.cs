@@ -229,7 +229,8 @@ public sealed partial class AnnalsPage
         toc.Button(left.Count == 0 ? LM.Get("scribe_all_done") : string.Format(LM.Get("scribe_all"), left.Count), 0f, y, toc.W, 34f, () => HistoryScribe.WriteAll(left.Select(reign =>
                 (ScribeSources.KeyOf(annals, reign), ScribeSources.ChapterTitle(reign), (Func<ScribeSource>)(() => ScribeSources.Of(annals, reign))))), false,
             ready && left.Count > 0 && !HistoryScribe.Busy, LM.Get("scribe_all_title"),
-            !ready ? LM.Get("scribe_unset") : HistoryScribe.Busy ? LM.Get("scribe_busy") : left.Count == 0 ? LM.Get("scribe_all_none") : string.Format(LM.Get("scribe_all_tip"), left.Count));
+            !ready ? LM.Get("scribe_unset") : HistoryScribe.Busy ? LM.Get("scribe_busy") : left.Count == 0 ? LM.Get("scribe_all_none") : string.Format(LM.Get("scribe_all_tip"), left.Count) +
+            (ScribeSettings.Current.PieceCost is > 0d and var each ? "\n" + string.Format(LM.Get("scribe_all_cost"), "¥" + AiRulerPage.Yuan(each * left.Count)) : ""));
     }
 
     private void Tick(Pane cell, string key)

@@ -30,18 +30,25 @@ public partial class ModSettingsWindow
         float width = body.W - side - gap;
         DrawScribeAccount(body.Card(0f, 0f, width, body.H, LM.Get("scribe_set_account"), "keys", null, settings.Ready), settings);
         Pane style = body.Card(width + gap, 0f, side, 372f, LM.Get("scribe_set_writing"), "brush");
-        float y = 0f;
+        // 能调思考深浅的接口多一行，文风那几行收紧些
+        bool thinks = settings.Provider.plain != null;
+        float y = 0f, row = thinks ? 34f : 44f, step = thinks ? 55f : 62f;
         foreach (string id in ScribeDesk.Styles)
         {
             bool on = settings.style == id;
-            Pane cell = style.Cell(0f, y, style.W, 44f, on);
-            cell.Text(ScribeDesk.StyleName(id), 12f, 0f, 90f, 44f, on ? ShellColors.Gold : ShellColors.Text);
-            cell.Text(LM.Get("scribe_style_" + id + "_tip"), 104f, 0f, style.W - 112f, 44f, ShellColors.Muted, 14f);
-            cell.Hit(0f, 0f, style.W, 44f, () => Change(() => settings.style = id));
-            y += 49f;
+            Pane cell = style.Cell(0f, y, style.W, row, on);
+            cell.Text(ScribeDesk.StyleName(id), 12f, 0f, 90f, row, on ? ShellColors.Gold : ShellColors.Text);
+            cell.Text(LM.Get("scribe_style_" + id + "_tip"), 104f, 0f, style.W - 112f, row, ShellColors.Muted, 14f);
+            cell.Hit(0f, 0f, style.W, row, () => Change(() => settings.style = id));
+            y += row + (thinks ? 3f : 5f);
         }
         Choices(style, y + 4f, "scribe_set_length", new[] { "short", "middle", "long" }, settings.length, value => settings.length = value);
-        Choices(style, y + 66f, "scribe_set_language", new[] { "auto", "cz", "ch", "en" }, settings.language, value => settings.language = value);
+        Choices(style, y + 4f + step, "scribe_set_language", new[] { "auto", "cz", "ch", "en" }, settings.language, value => settings.language = value);
+        if (thinks)
+        {
+            Choices(style, y + 4f + 2f * step, "scribe_set_think", new[] { "auto", "off", "low", "high" }, settings.think, value => settings.think = value);
+            style.Hit(0f, y + 4f + 2f * step, style.W, 22f, null, LM.Get("scribe_set_think"), LM.Get("scribe_set_think_tip"));
+        }
 
         Pane used = body.Card(width + gap, 380f, side, body.H - 380f, LM.Get("scribe_set_used"), "cash_coins");
         // 自己配置的另有总额度与账上余额两行

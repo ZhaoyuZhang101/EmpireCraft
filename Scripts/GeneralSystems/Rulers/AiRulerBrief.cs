@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.Decisions;
 using EmpireCraft.Scripts.Layer;
 using NeoModLoader.General;
 using UnityEngine;
@@ -20,7 +21,7 @@ public static class AiRulerBrief
     public static string Say(string key, params object[] args) =>
         Rules.say.TryGetValue(key, out string line) ? string.Format(line, args) : string.Join(" ", args);
 
-    private static string Plain(string text) => Regex.Replace(text ?? "", "<[^>]*>", "").Replace('\n', ' ').Trim();
+    internal static string Plain(string text) => Regex.Replace(text ?? "", "<[^>]*>", "").Replace('\n', ' ').Trim();
 
     public static int Heart(Kingdom realm) => 100 - Mathf.RoundToInt(PopularGrievance.Index(realm));
 
@@ -47,20 +48,38 @@ public static class AiRulerBrief
                 WarSituation.SideCities(self), WarSituation.SideWarriors(self), self.GetMoney(), TreasurySystem.Report(self)?.operating_balance ?? 0, Heart(self),
                 AiRulerActs.TaxOf(self))
         };
+        if (AiRulerWorks.Origins(self) is { Length: > 0 } origins) own.Add(origins);
+        if (seat.Holds("reform") || seat.Holds("move"))
+            own.Add(Say("authority", RulerDecrees.Authority(self), RulerDecrees.MoveCapitalAuthority, RulerDecrees.JingAuthority, RulerDecrees.ReformAuthority));
         if (seat.strategy.Length > 0) own.Add(Say("strategy", seat.strategy_era, seat.strategy));
         Section("self", own);
+        Section("plan", new[] { AiRulerCourse.Brief(seat, self) });
         Section("others", Targets(self).Select(other => Line(seat, self, other)));
+        // 有一件事要点城才列
+        if (Rules.acts.Any(act => act.city && act.power != "move" && seat.Holds(act.power))) Section("cities", new[] { string.Join("；", Cities(self)) });
         Section("court", AiRulerCourt.Brief(seat, self).Select(Plain));
         Section("heirs", AiRulerCourt.BriefHeirs(seat, self));
         Section("past", seat.decisions.Skip(Math.Max(0, seat.decisions.Count - 4)).Select(past =>
             Say("past", past.era, past.title, past.deeds.Count == 0 ? Say("none") : string.Join("；", past.deeds.Select(deed =>
-                Say("deed", deed.act, deed.target, deed.value).Trim() + (deed.done ? Say("done") : Say("undone", Plain(LM.Get(deed.why)))))))));
+                Say("deed", deed.act, deed.target, deed.value, deed.gain.Length > 0 ? " " + deed.gain : "").Trim() + (deed.done ? Say("done") : Say("undone", deed.note.Length > 0 ? deed.note : Plain(LM.Get(deed.why)))))))));
         Section("acts", Rules.acts.Where(act => seat.Holds(act.power) && (act.target || AiRulerActs.Why(seat, act, self, null, "") == null)).Select(act =>
         {
             string now = act.target ? "" : AiRulerActs.Standing(act, self);
-            return act.id + "：" + act.note + (now.Length > 0 ? Say("now", now) : "");
+            string more = act.power == "name" ? AiRulerNames.Options(act.id, self) : AiRulerWorks.Options(act.id, self);
+            return act.id + "：" + act.note + (now.Length > 0 ? Say("now", now) : "") + more;
         }));
         return text.ToString().Trim();
+    }
+
+    // 可点的城：都城在前，再看边城、饥荒、人口
+    private static IEnumerable<string> Cities(Kingdom self)
+    {
+        bool Border(City city) => city.neighbours_cities?.Any(near => near?.kingdom != null && near.kingdom != self && !near.kingdom.IsInSameEmpire(self)) == true;
+        return (self.cities ?? new List<City>()).Where(city => city?.data != null && !city.isRekt())
+            .Select(city => (city, border: Border(city), famine: FamineUnrestSystem.InFamine(city), people: CityPopulationSystem.GetTotal(city)))
+            .OrderByDescending(item => item.city == self.capital).ThenByDescending(item => item.famine).ThenByDescending(item => item.people).Take(Rules.max_cities)
+            .Select(item => Say("city", Plain(item.city.GetCityName()), "C" + item.city.data.id, Say("city_people", item.people),
+                (item.city == self.capital ? Say("city_capital") : "") + (item.border ? Say("city_border") : "") + (item.famine ? Say("city_famine") : "")));
     }
 
     // 说得上话的国：在打的、接壤的、结盟的；四面无邻时取最强的几国

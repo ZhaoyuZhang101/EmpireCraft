@@ -383,7 +383,7 @@ public static class PeaceTable
             .Select(entry => entry.city).ToList();
     }
 
-    private static bool Borders(City city, Kingdom realm)
+    internal static bool Borders(City city, Kingdom realm)
     {
         foreach (City next in (IEnumerable<City>)city.neighbours_cities ?? Array.Empty<City>())
             if (next?.data != null && !next.isRekt() && next.kingdom != null && FrontSystem.Realm(next.kingdom) == realm) return true;

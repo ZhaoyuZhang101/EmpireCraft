@@ -230,6 +230,34 @@ public static class CultureReformSystem
         return royalSurname;
     }
 
+    // 游牧出身的王族(见 AiRulerNames)：始祖是游牧一系的；记不清始祖的看国家、征服王朝的统治族群
+    public static bool NomadHouse(Kingdom kingdom)
+    {
+        SpecificClan royal = kingdom?.RulerPerson().Identity?._specificClan;
+        if (royal == null) return false;
+        string origin = SpecificClanManager.getPerson(Root(royal).founder)?.culture;
+        if (!CultureService.IsValidCulture(origin))
+            origin = kingdom.IsEmpire() ? CompositeEmpireService.GetRulingCulture(kingdom.GetEmpire()) : CultureService.GetRealmCulture(kingdom);
+        return CompositeEmpireService.IsNomadicCulture(origin);
+    }
+
+    // 族人散在别国的不整支改姓(见类头)
+    public static bool RoyalAtHome(Kingdom kingdom) => kingdom?.RulerPerson().Identity?._specificClan is { } royal && !Spans(royal, ScopeOf(kingdom));
+
+    // 王族自己改姓，风俗不动：同一世系同姓、没有族人在别国的各支一起改。返回原来的姓，没改成为空
+    public static string RenameRoyal(Kingdom kingdom, string surname)
+    {
+        SpecificClan royal = kingdom?.RulerPerson().Identity?._specificClan;
+        if (royal == null || string.IsNullOrWhiteSpace(surname) || royal.name == surname || !RoyalAtHome(kingdom)) return null;
+        HashSet<Kingdom> scope = ScopeOf(kingdom);
+        string old = royal.name;
+        long root = Root(royal).id;
+        foreach (SpecificClan branch in SpecificClanManager._specificClans.ToList())
+            if (branch == royal || branch != null && string.Equals(branch.name, old, StringComparison.Ordinal) && Root(branch).id == root && Touches(branch, scope) && !Spans(branch, scope))
+                SurnameInheritanceSystem.RenameClan(branch, surname);
+        return old;
+    }
+
     // 宗族本非目标文化：看始祖记下的文化，没有记录就看这个人原来的文化。
     // 同一文化圈(制度线相同，如华夏、山海)里改俗只改风俗不改姓——以前只比文化名，汉朝改从山海之俗，
     // 刘氏皇族整支改姓"彤鱼"(玩家反馈 2026-10-16)。改姓只留给跨文化圈的(如鲜卑拓跋改从华夏之俗改姓元)
