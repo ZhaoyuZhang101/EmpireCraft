@@ -119,6 +119,7 @@ public static partial class TerminalHost
     private static void RunFaith(Seat seat)
     {
         int month = MonthNow();
+        AffairsMonthly(seat);
         if (seat.FaithMonth == month || !Standing(seat.Realm)) return;
         seat.FaithMonth = month;
         if (_faithPrune != month / 12)

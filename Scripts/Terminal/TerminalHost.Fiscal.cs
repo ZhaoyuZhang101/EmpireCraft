@@ -109,12 +109,15 @@ public static partial class TerminalHost
         long Shown(long truth, int bias, int salt) =>
             TerminalIntel.Reported(truth, seat.Corruption, bias, TerminalIntel.Hash(realm.getID(), 50 + salt, half), out _);
 
-        long tax = Half(Pick(book.income_sources, TaxKeys)), trade = Half(Pick(book.income_sources, TradeKeys)),
+        // 各城上缴在账上是央地拨款(book.income 不含)，同国库页一样算进收支，按原来的税种归到赋税
+        long shared = TreasuryRules.SplitTaxTransfers(book.income_sources, book.tax_transfer_sources)
+            .Where(pair => pair.Key.StartsWith(TreasuryRules.SharedTaxPrefix, StringComparison.Ordinal)).Sum(pair => pair.Value);
+        long tax = Half(Pick(book.income_sources, TaxKeys) + shared), trade = Half(Pick(book.income_sources, TradeKeys)),
             tribute = Half(Pick(book.income_sources, TributeKeys));
-        long otherIn = Math.Max(0L, Half(book.income) - tax - trade - tribute);
+        long otherIn = Math.Max(0L, Half(book.income + book.transfer_in) - tax - trade - tribute);
         long military = Half(Pick(book.expense_sources, MilitaryKeys)), admin = Half(Pick(book.expense_sources, AdminKeys)),
             build = Half(Pick(book.expense_sources, BuildKeys)), research = Half(Pick(book.expense_sources, ResearchKeys));
-        long otherOut = Math.Max(0L, Half(book.expense) - military - admin - build - research);
+        long otherOut = Math.Max(0L, Half(book.expense + book.transfer_out) - military - admin - build - research);
 
         var incomes = new JArray();
         var expenses = new JArray();

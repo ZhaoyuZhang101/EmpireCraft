@@ -109,6 +109,8 @@ public static partial class TerminalHost
         if (parts[0] == "rf") return parts.Length < 2 ? null : ReformPage(seat, parts.Skip(1).ToArray());
         // 宗教的几页(见 TerminalHost.Faith、TerminalHost.FaithSee)
         if (parts[0] == "fa") return parts.Length < 2 ? null : FaithPage(seat, parts.Skip(1).ToArray());
+        // 奏报、国势、朝局、施政各页(见 TerminalHost.Affairs)
+        if (parts[0] == "st") return parts.Length < 2 ? null : AffairsPage(seat, parts.Skip(1).ToArray());
         Kingdom other = parts.Length > 1 && long.TryParse(parts[1], out long id) ? World.world.kingdoms.get(id) : null;
         if (other != null && (!Standing(other) || other == seat.Realm || !seat.Known.Contains(other.id))) other = null;
         switch (parts[0])

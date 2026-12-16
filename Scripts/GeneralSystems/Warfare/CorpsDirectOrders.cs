@@ -16,7 +16,11 @@ public static class CorpsDirectOrders
 {
     private static readonly Dictionary<long, long> Orders = new();
 
-    public static void ResetWorldState() => Orders.Clear();
+    public static void ResetWorldState()
+    {
+        Orders.Clear();
+        CorpsTactics.ResetWorldState();
+    }
 
     public static bool Has(CorpsData corps) => corps != null && Orders.Count > 0 && Orders.ContainsKey(corps.id);
 

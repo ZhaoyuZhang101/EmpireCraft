@@ -909,6 +909,8 @@ public static partial class TerminalHost
             }
             case "fiscal":
                 return FiscalExecute(seat, order);
+            case "affairs":
+                return AffairsExecute(seat, order);
             case "modern":
                 return ModernExecute(seat, order);
             case "policy":

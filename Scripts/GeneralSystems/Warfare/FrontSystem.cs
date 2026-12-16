@@ -1796,7 +1796,8 @@ public static partial class FrontSystem
         // 穿越政权的新式操典与组织(见 TransmigrantSystem.CombatFactor)
         // 禁旅八旗随八旗锐气加成(见 BannerSystem.CombatFactor)
         // 终端模式里君主御驾亲征的加成(见 TerminalHost.CampaignFactor；没开终端、没人亲征时是 1)
-        float attack = attackers.Sum(entry => Effective(entry.corps) * Firepower(entry.kingdom, entry.corps) *
+        // 手令里定的打法(见 CorpsTactics)
+        float attack = attackers.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, true) * Firepower(entry.kingdom, entry.corps) *
                                               WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                               PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -1815,7 +1816,7 @@ public static partial class FrontSystem
         if (vanguard && walled) attack *= VanguardWall;
         // 困守一隅的守军战力打折(见 RemnantFactor)
         float remnant = RemnantFactor(city);
-        float defend = holders.Sum(entry => Effective(entry.corps) * Firepower(entry.kingdom, entry.corps) *
+        float defend = holders.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, false) * Firepower(entry.kingdom, entry.corps) *
                                             WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                             PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                             TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -1849,7 +1850,10 @@ public static partial class FrontSystem
         float attackStrength = attackers.Sum(entry => entry.corps.strength);
         float holdStrength = holders.Sum(entry => entry.corps.strength);
         // 账面载具按本月伤亡比例折损
-        float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f), holdLoss = CasualtyRate * ratio;
+        // 打法：各军自己的伤亡增减，对面的伤亡随这一边的打法增减；诱敌得手的另折对面的组织度
+        float byAttackers = CorpsTactics.FoeLoss(attackers.Select(entry => entry.corps)), byHolders = CorpsTactics.FoeLoss(holders.Select(entry => entry.corps));
+        float routHolders = CorpsTactics.Rout(attackers.Select(entry => entry.corps), ratio), routAttackers = CorpsTactics.Rout(holders.Select(entry => entry.corps), 1f - ratio);
+        float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) * byHolders, holdLoss = CasualtyRate * ratio * byAttackers;
         foreach (Kingdom side in attackers.Select(entry => entry.kingdom).Distinct())
             Compatibility.WarBoxCompatibility.LoseVehicles(side, attackLoss);
         foreach (Kingdom side in holders.Select(entry => entry.kingdom).Distinct())
@@ -1857,16 +1861,16 @@ public static partial class FrontSystem
         foreach (var entry in attackers)
         {
             // 先锋营是敢死之士，伤亡加倍
-            CorpsSystem.Casualties(entry.corps, entry.corps.strength * CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) *
+            CorpsSystem.Casualties(entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
                                                 (entry.corps.vanguard ? VanguardLoss : 1f));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg) * CorpsVeterancy.OrgLossFactor(entry.corps));
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
             Engaged.Add(entry.corps.id);
         }
         foreach (var entry in holders)
         {
-            CorpsSystem.Casualties(entry.corps, entry.corps.strength * CasualtyRate * ratio);
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f)) *
+            CorpsSystem.Casualties(entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps));
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) *
                                                 CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
             Engaged.Add(entry.corps.id);

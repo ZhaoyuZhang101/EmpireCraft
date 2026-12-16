@@ -1,0 +1,23 @@
+{
+  "tactics": {
+    "hold": { "attack": 0.85, "defend": 1.2, "own_loss": 0.65, "foe_loss": 0.85 },
+    "rush": { "attack": 1.08, "defend": 1.02, "own_loss": 1.1, "foe_loss": 1.0, "haste": 1 },
+    "lure": { "attack": 0.88, "defend": 0.88, "own_loss": 1.3, "foe_loss": 1.7, "rout": 0.55, "rout_org": 22 }
+  },
+  "recall": {
+    "base": 0.06, "control": 0.4, "loyalty": 0.35, "tenure": 0.012, "troops": 0.25, "authority": 0.3,
+    "corruption_cut": 0.25, "stability": 5, "refuse_stability": -8, "refuse_authority": -2, "wait_months": 24, "months": 2
+  },
+  "split": { "min_cities": 4, "cost": 45, "wait_months": 60, "months": 3 },
+  "refit": { "cost": 0.06, "wait_months": 6 },
+  "purse": { "shares": [ 0.5, 1.0 ], "renown": 4 },
+  "verdicts": {
+    "law": { "graft": -3, "grievance": 3 },
+    "mild": { "graft": 1, "grievance": 1, "renown_cut": 0.25 },
+    "death": { "graft": -6, "grievance": 12 },
+    "redeem": { "graft": 2, "grievance": -3 }
+  },
+  "ills": {
+    "war_share": 0.45, "control": 0.55, "vacant": 2, "faction": 55, "people": 50, "corruption": 0.3
+  }
+}

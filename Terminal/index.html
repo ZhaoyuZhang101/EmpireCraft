@@ -1650,7 +1650,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=41;
+var NEED=42;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1848,6 +1848,7 @@ function render(){
   if(state.away)$("away").textContent=state.away.kind==="campaign"?t("away_campaign"):t("away_tour",state.away.city,state.away.left);
   $("possess-bar").hidden=!possessing();
   renderReports();renderRealm();renderSight();renderDecrees();renderMapActs();renderAdminEntry();renderEvent();renderAmbition();renderPalace();renderRites();if(window.PERSONA)PERSONA.main();
+  if(window.AFFAIRS)AFFAIRS.badges();if(window.DIPLO&&DIPLO.tick)DIPLO.tick();
   fit();
   if(map&&!map.win)drawMap();
 }
@@ -2333,6 +2334,7 @@ function xCol(c){return XC[c]||c||XC.o}
 var xPend={},xDrag=false;
 function xBusy(key){if(xDrag)return true;var p=xPend[key];if(p)for(var k in p)return true;return false}
 function xGo(g){
+  if(window.AFFAIRS&&AFFAIRS.to(g))return;
   var a=String(g).split("/");
   if(a[1]){if(SECS[a[0]])SECS[a[0]].cur=a[1];else if(a[0]==="decrees")openGroup=a[1]}
   if(page!==a[0])goPage(a[0]);
@@ -3449,10 +3451,10 @@ function renderSecMenu(which){
   }
   for(var j=0;j<cards.length;j++)cards[j].classList.toggle("sec-off",cards[j].getAttribute("data-sec")!==S.cur);
   // 朝会在电脑横屏上铺开三栏(见 renderSession)
-  if(which==="court")root.classList.toggle("wide",S.cur==="session");
+  if(which==="court")root.classList.toggle("wide",S.cur==="session"&&!root.classList.contains("st-in"));
 }
 function renderRealmMenu(){renderSecMenu("realm");renderSecMenu("court")}
-function goCourt(){SECS.court.cur="power";if(page!=="court")goPage("court");renderSecMenu("court")}
+function goCourt(){if(window.AFFAIRS&&AFFAIRS.to("reports"))return;SECS.court.cur="power";if(page!=="court")goPage("court");renderSecMenu("court")}
 // 决议天平(用户 2026-11-14 "玩家页面也是""客户端")：本国在办的决议、可议之事、上回议决；文字由游戏按语言给好。
 // 只摆要紧的(用户 2026-11-15 "为什么要做成这么一长条列表""我下拉都费劲")：可议之事只列办得成的，办不成的收成一行；砝码点开才看
 function scaleWeights(x,d){
@@ -4359,7 +4361,7 @@ function renderEvent(){
   bar.textContent="";bar.hidden=!E&&!log.length;
   if(E){
     var key=E.kind+"|"+E.text;
-    if(evSeen!==key&&!sheet){evSeen=key;crisisSheet(E,"event:choose")}
+    if(evSeen!==key&&!sheet){evSeen=key;if(window.AFFAIRS&&AFFAIRS.ready())toast(t("ev_pending",E.title));else crisisSheet(E,"event:choose")}
     var c=el("div","card x-gold"),b=el("button","act primary",t("ev_pending",E.title));
     b.style.cssText="width:100%";b.insertBefore(ic("i_seal",16),b.firstChild);b.onclick=function(){crisisSheet(E,"event:choose")};
     c.appendChild(b);c.appendChild(el("div","sub",t("ev_left",E.left)));bar.appendChild(c);
@@ -8392,7 +8394,7 @@ function realmDiplo(g,r,mr){
   if(grid.children.length){var h=el("div","mc-dip-h",t("g_diplomacy"));body.appendChild(h);body.appendChild(grid)}
 }
 // 外交页：从地图、国卡进来的也落在施政页里
-function toDiplo(what){if(!window.DIPLO)return;DIPLO.open(what,state&&state.envoys);if(page!=="decrees")goPage("decrees");renderDecrees()}
+function toDiplo(what){if(!window.DIPLO)return;if(window.AFFAIRS&&AFFAIRS.ready()){DIPLO.open(what,state&&state.envoys);return}DIPLO.open(what,state&&state.envoys);if(page!=="decrees")goPage("decrees");renderDecrees()}
 // 往一国遣细作(外交页的「谋划」)：挑身价；已有细作、没有名额的说一声
 function spyOn(id){
   var sg=((state.decrees||{}).groups||[]).filter(function(o){return o.id==="spy"})[0],tg=sg&&spyTarget(sg,id);
@@ -9077,6 +9079,7 @@ function goPage(p){
     if(Date.now()-armyAt>5000)loadArmies();
   }
   if(page==="reports"&&state&&state.loaded&&!state.vacant)renderReports();
+  if(window.AFFAIRS)AFFAIRS.badges();if(window.DIPLO&&DIPLO.visit)DIPLO.visit(page);
 }
 for(var i=0;i<tabs.length;i++)tabs[i].onclick=function(){goPage(this.getAttribute("data-p"))};
 function badge(id,n){var b=$(id);b.hidden=!n;b.textContent=n>99?"99+":n}
@@ -9444,13 +9447,17 @@ $("sheet-close").onclick=closeSheet;$("sheet-back").onclick=closeSheet;
 // 身份玩法的几页另成一个文件(persona.js)：把要用的几样露给它，它载入了再接着走
 window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSkin:yaqiSkin,show:show,toast:toast,api:api,poll:poll,prSend:prSend,prMapShow:prMapShow,
   spy:spyOn,openDiplo:toDiplo,
-  render:function(){if(state)render()},state:function(){return state},lang:function(){return lang}};
+  render:function(){if(state)render()},state:function(){return state},lang:function(){return lang},
+  page:function(){return page},goPage:goPage,badge:badge,ic:ic,ideo:ideo,xCol:xCol,
+  // 料理国事的新页(affairs.js)点进旧的细页、弹窗
+  old:{audit:auditSheet,booksStart:booksStart,booksSheet:booksSheet,review:reviewSheet,war:openWar,peace:openPeace,ambition:ambSheet,palace:palSheet,rites:ritSheet,sides:sidesSheet,law:openLaw,
+    annals:function(k){annalsTab=k;store("ec_annals",k);goPage("annals")},group:function(g){if(openGroup!==g||!$("decrees").firstChild){openGroup=g;renderDecrees()}}}};
 $("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
 (function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render();
   // 外交各屏借 persona.js 的部件，等它好了再载
   var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render();
   // 制度与科技挂在外交那一套上，最后载
-  var r=document.createElement("script");r.src=BASE+"/reform.js?v="+NEED;r.onload=function(){var f=document.createElement("script");f.src=BASE+"/faith.js?v="+NEED;f.onload=function(){applyLang();if(state)render()};document.body.appendChild(f)};document.body.appendChild(r)};document.body.appendChild(d)};document.body.appendChild(s)})();
+  var r=document.createElement("script");r.src=BASE+"/reform.js?v="+NEED;r.onload=function(){var f=document.createElement("script");f.src=BASE+"/faith.js?v="+NEED;f.onload=function(){var a=document.createElement("script");a.src=BASE+"/affairs.js?v="+NEED;a.onload=function(){applyLang();if(state)render()};document.body.appendChild(a)};document.body.appendChild(f)};document.body.appendChild(r)};document.body.appendChild(d)};document.body.appendChild(s)})();
 applyLang();
 hashAdminGo();
 poll();

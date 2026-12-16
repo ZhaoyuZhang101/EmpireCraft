@@ -40,7 +40,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 41;
+    public const int Version = 42;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -837,7 +837,7 @@ public static partial class TerminalHost
             Commands.Enqueue(() =>
             {
                 // 皇子的命令(见 TerminalHost.Prince)：席位不领国，不走君主的谕令
-                if (!DipDecree(mine, id, target, choice) && !ReformDecree(mine, id, target, choice) && !FaithDecree(mine, id, target, choice) && !LifeDecree(mine, id, target, choice) && !PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
+                if (!DipDecree(mine, id, target, choice) && !ReformDecree(mine, id, target, choice) && !FaithDecree(mine, id, target, choice) && !AffairsDecree(mine, id, target, choice) && !LifeDecree(mine, id, target, choice) && !PrinceDecree(mine, id, target, choice) && !GentryDecree(mine, id, target, choice) &&
                     !GeneralDecree(mine, id, target, choice) && !OfficialDecree(mine, id, target, choice) && !EventDecree(mine, id, choice) && !AmbitionDecree(mine, id, choice) && !PalaceDecree(mine, id, target, choice) && !RitesDecree(mine, id, choice)) Issue(mine, id, target, choice);
             });
             return TerminalServer.Reply.Json("{\"ok\":true}");
@@ -869,6 +869,8 @@ public static partial class TerminalHost
         ["/reform.js"] = "text/javascript",
         // 宗教各屏(见 TerminalHost.Faith)
         ["/faith.js"] = "text/javascript",
+        // 奏报、国势、朝局、施政各页(见 TerminalHost.Affairs)
+        ["/affairs.js"] = "text/javascript",
         // 卡片的像素框(GameResources/ui 里那两张的副本，网页卡片用同一张图)
         ["/FactionFrame.png"] = "image/png", ["/FactionFrame_dominate.png"] = "image/png"
     };

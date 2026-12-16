@@ -76,6 +76,10 @@ public static partial class TerminalHost
         if (TraitInfos.ContainsKey(id)) return true;
         ActorTrait trait = AssetManager.traits?.get(id);
         if (trait == null) return false;
+#if EC_SERVER
+        // 独立核心没有原版的语言文件：叫不出名字的原版特质不显示，免得露出编号
+        if (!LM.Has("trait_" + id)) return false;
+#endif
         var info = new JObject
         {
 #if EC_SERVER

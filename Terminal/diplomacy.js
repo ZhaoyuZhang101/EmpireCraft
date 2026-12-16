@@ -52,6 +52,7 @@ var css=document.createElement("style");css.textContent=
 ".dq-pw{display:flex;height:12px;border:2px solid #0f0d0a;background:#12130f;flex:1}.dq-pw i{display:block;height:100%}.dq-row{display:flex;align-items:center;gap:7px;font-size:14px;margin-bottom:6px}.dq-fl{display:flex;gap:3px;align-items:center;font-size:13px;color:var(--mute)}.dq-fl .flag{width:24px}"+
 ".dq-seats{position:relative;aspect-ratio:400/170;background:#1d2019;border:2px solid #0f0d0a;outline:2px solid #7a6132;outline-offset:-4px;margin-bottom:8px}.dq-seats i{position:absolute;transform:translate(-50%,-50%);width:11px;height:11px;border:2px solid #0f0d0a}.dq-seats i.p{width:17px;height:17px;border-color:#ffefc4}.dq-seats i.m{outline:2px solid #8FB8BC}.dq-seats>span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:22px;color:#E8BC55}.dq-seats small{font-size:14px;color:var(--mute)}"+
 ".dq-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px}.dq-3 .ps-btn,.dq-2 .ps-btn{font-size:15px}.ps-btn.g{background:#3f6b36!important}.ps-btn.k{background:#3a3c34!important;box-shadow:inset 0 0 0 1px #6a6f5f!important}.dq-hint{min-height:40px;display:flex;align-items:center;background:#1d1f19;border:2px solid #0f0d0a;box-shadow:inset 0 0 0 1px #4d5243;padding:6px 11px;margin:8px 0;font-size:14px;color:var(--soft)}.dq-foot{position:sticky;bottom:-12px;z-index:2;margin-top:8px;padding:6px 0 12px;background:linear-gradient(rgba(38,41,33,0),#262921 25%)}.dq-foot>*{margin:0!important}.dq .sub.c{text-align:center;padding:16px 0}";
+css.textContent+=".st-in>*:not(.st-host){display:none!important}.st-in.st-old>.st-show:not([hidden]){display:block!important}.st-old #decrees>.tiles,.st-old .mc-maphint{display:none!important}body.main #s-main [id^=p-].st-in,body.main [id^=p-].st-in.st-in{padding-top:8px!important}body.main:has(#app [id^=p-].st-in:not([hidden])) #win-head,body.main.side:has([id^=p-].st-in:not([hidden])) #win-head{display:none}";
 document.head.appendChild(css);
 
 var HEX={war:"#D0604C",cold:"#D0604C",wary:"#E8BC55",warm:"#7DB86A",subject:"#8FB8BC"};
@@ -71,6 +72,23 @@ function ext(){var m=what.split(":");return m.length>1&&EXT[m[0]]||null}
 function home(){var x=ext();return x?x.home(what):"hub"}
 
 // on：外交开着；what：眼下哪一屏；back：来路；data：各屏上回取到的；pick：各屏上的挑选
+// 底下四个页签(奏报、国势、朝局、施政)都由这里画：tab 眼下是哪个，saved 各页签停在哪一屏，BASE 各自的头一屏(见 affairs.js)。
+// affairs.js 没载入、或没领着国时照老样子：只在施政页里、从别处点进来才画
+var BASE={decrees:"st:govern",reports:"st:memo",realm:"st:realm",court:"st:court"},tab="decrees",saved={},moving=false,holder=null;
+function full(){return!!window.AFFAIRS&&AFFAIRS.ready()}
+function isRoot(w){var x=EXT[w.split(":")[0]];return!!(x&&x.root&&x.root(w))}
+function owner(w){var x=EXT[w.split(":")[0]];return x&&x.owner?x.owner(w):null}
+function jump(p){if(p===tab&&EC.page()===p)return;saved[tab]=null;tab=p;sig="";if(EC.page()!==p){moving=true;EC.goPage(p);moving=false}}
+function mount(){
+  var p=document.getElementById("p-"+tab),h=p.querySelector(".st-host");
+  if(!h){h=el("div","st-host");p.insertBefore(h,p.firstChild)}
+  if(root!==h){root=h;sig=""}
+  var x=ext(),old=x&&x.old?x.old(what):null;
+  p.classList.add("st-in");p.classList.toggle("st-old",!!old);
+  for(var i=0;i<p.children.length;i++){var c=p.children[i];c.classList.toggle("st-show",!!old&&old.some(function(q){return c.id===q||!!c.querySelector("#"+q)}))}
+}
+function unmount(){for(var k in BASE){var p=document.getElementById("p-"+k),h=p.querySelector(".st-host");p.classList.remove("st-in","st-old");if(h)h.textContent=""}if(root&&root.className==="st-host")root=null}
+
 var on=false,what="hub",back=[],data={},at={},asking=null,armed=null,pick={},sig="",noteId=null,root=null;
 
 function css2(node,text){node.style.cssText=text;return node}
@@ -105,8 +123,20 @@ function load(w,tries){
     data[w]=r.json;if(on&&what===w)draw();
   },function(){asking=null});
 }
-function go(w,keep){if(w===what&&keep)return;if(keep)back.push(what);else back=[];what=w;armed=null;sig="";load(w);draw();var p=root&&root.parentNode&&root.parentNode.parentNode;if(p)p.scrollTop=0}
-function goBack(){if(back.length){what=back.pop();armed=null;sig="";load(what);draw()}else if(what!==home())go(home());else{on=false;EC.render()}}
+function top0(){var p=root&&root.closest("[id^=p-]");if(p)p.scrollTop=0}
+function go(w,keep){
+  if(w===what&&keep)return;if(keep)back.push([tab,what]);else back=[];
+  if(full()){var o=owner(w),b=back;if(o)jump(o);back=b}
+  what=w;armed=null;sig="";load(w);draw();top0();
+}
+// 同一屏里换一样来看(挑将、点道)：来路、滚动都不动，新的没到先照旧的画
+function turn(w){if(w===what)return;if(!data[w])data[w]=data[what];what=w;armed=null;load(w);draw()}
+function goBack(){
+  if(back.length){var q=back.pop(),b=back;if(full())jump(q[0]);back=b;what=q[1];armed=null;sig="";load(what);draw()}
+  else if(what!==home()&&!(full()&&what===BASE[tab]))go(home());
+  else if(full())go(BASE[tab]);
+  else{on=false;EC.render()}
+}
 function send(id,target,choice,label){
   armed=null;var body={id:id};if(target!=null)body.target=String(target);if(choice!=null)body.choice=choice;
   EC.api("POST","/api/decree",body).then(function(r){
@@ -121,7 +151,7 @@ function twice(key,fn){if(armed===key){armed=null;fn()}else{armed=key}draw()}
 // ───── 布景、人 ─────
 function stage(d,bg,half){var s=K.scene({line:d.line,modern:d.modernSet!=null?d.modernSet:d.modern},bg);if(half)s.className+=" dq-half";return s}
 function speak(s,who,title,mood,text){
-  s.appendChild(el("div","ps-sh"));var y=el("div","ps-say",text);y.appendChild(el("span","ps-who",[title,who].filter(Boolean).join(" ")));if(mood)y.appendChild(el("span","ps-mood",mood));s.appendChild(y);
+  s.appendChild(el("div","ps-sh"));var y=el("div","ps-say",text);y.appendChild(el("span","ps-who",[title,who].filter(Boolean).join(" ").replace(/([!-\u024f])\u200a+(?=[!-\u024f])/g,"$1 ")));if(mood)y.appendChild(el("span","ps-mood",mood));s.appendChild(y);
 }
 
 // ───── 列国 ─────
@@ -373,13 +403,13 @@ function title(d,kind){
   return[t(kind==="hub"?"dq_title":"dq_"+kind),"",null];
 }
 function draw(){
-  if(!root)return;
+  if(full())mount();if(!root)return;
   var d=what==="past"?data.league:get(),kind=what.split(":")[0],lang=EC.lang(),x=ext();
   if(d&&d.ready&&!x){modern=d.modern;counts={"case":d.cases,crisis:d.crises}}
-  var now=JSON.stringify([what,d&&Object.assign({},d,{note:0}),armed,pick[what],d&&d.id&&pick[d.id],d&&d.id&&pick["op"+d.id],lang]);
+  var now=JSON.stringify([what,d&&Object.assign({},d,{note:0}),armed,pick[what],d&&d.id&&pick[d.id],d&&d.id&&pick["op"+d.id],lang,x&&x.sig?x.sig(what):0]);
   if(now===sig&&root.firstChild)return;sig=now;
-  var box=el("div","dq"),tt=x?x.title(what,d):title(d,kind),h=el("div","ps-hd"),b=button("dq-b",goBack);b.textContent="‹";h.appendChild(b);
-  if(tt[2]&&tt[2].flag)h.appendChild(flag(tt[2]));else h.appendChild(sic(tt[3]||"envoy",24));h.appendChild(el("span",null,tt[0]));h.appendChild(el("span","sub",tt[1]));box.appendChild(h);
+  var box=el("div","dq"),tt=x?x.title(what,d):title(d,kind),h=el("div","ps-hd"),b=button("dq-b",goBack),at0=full()&&!back.length&&x&&x.root&&x.root(what);b.textContent="‹";if(!at0)h.appendChild(b);
+  if(tt[2]&&tt[2].flag)h.appendChild(flag(tt[2]));else if(!at0||tt[3])h.appendChild(sic(tt[3]||"envoy",24));h.appendChild(el("span",null,tt[0]));h.appendChild(el("span","sub",tt[1]));box.appendChild(h);
   // 一组页签：[页名, 叫法, 角标]
   var tabs=x?x.tabs(what,d):TABS.indexOf(kind)<0?null:(modern?["hub","treaty","crisis","league","intel"]:["case","hub","pacts"]).concat(modern&&(counts["case"]||kind==="case")?["case"]:[]).map(function(k){return[k,t("dq_"+k),counts[k],k===kind]});
   if(tabs){
@@ -391,23 +421,39 @@ function draw(){
   else if(x)x.page(box,d,what);
   else PAGES[kind](box,d);
   // 原地换：留着滚到哪儿，横条也留着
-  var p=root.closest("#p-decrees"),y=p?p.scrollTop:0;root.textContent="";root.appendChild(box);if(p)p.scrollTop=y;if(x&&x.after)x.after(box,what);
+  var p=root.closest("[id^=p-]"),y=p?p.scrollTop:0;root.textContent="";root.appendChild(box);if(p)p.scrollTop=y;if(x&&x.after)x.after(box,what);
 }
 window.DIPLO={
   // 施政页每秒重画时先问这里：外交开着就由这里画
   on:function(box){
+    if(full()){var e=ext();return tab==="decrees"&&!(e&&e.old&&e.old(what))}
     if(!on)return false;
     if(root!==box.firstChild||!root){box.textContent="";root=el("div");box.appendChild(root);sig=""}
     var w=what==="past"?"league":what;var x=ext();if(Date.now()-(at[w]||0)>(x&&x.every?x.every(what):3000))load(w);
     draw();return true;
   },
   // 从别处进来(地图上的国卡、奏报)；不给哪一屏就是有来使先看来使、没有看列国
-  open:function(w,count){on=true;back=[];what=w||(count?"case":"hub");armed=null;sig="";load(what)},
+  open:function(w,count){
+    if(full()){on=true;w=w||(count?"case":"hub");var q=EC.page(),o=owner(w)||"decrees";if(BASE[q]&&!isRoot(w))go(w,true);else{jump(o);back=w===BASE[o]||isRoot(w)?[]:[[o,BASE[o]]];what=w;armed=null;sig="";load(w);draw();top0()}return}
+    on=true;back=[];what=w||(count?"case":"hub");armed=null;sig="";load(what)},
   close:function(){on=false},
+  // 换到底下哪个页签：停在上回那一屏
+  visit:function(p){
+    if(moving||!BASE[p]||!full())return;
+    if(p!==tab||!on){saved[tab]=on?{w:what,b:back}:null;tab=p;var s=saved[p];what=s?s.w:BASE[p];back=s?s.b:[];armed=null;sig=""}
+    on=true;load(what);draw();
+  },
+  // 手机每回刷新都走这里：到时候就再取一回，有变化才重画
+  tick:function(){
+    if(!full()){if(root&&root.className==="st-host"){unmount();on=false}return}
+    var who=AFFAIRS.holder();if(holder!==who){holder=who;data={};at={};pick={};saved={};back=[];what=BASE[tab];sig="";on=false}
+    var p=EC.page();if(!BASE[p])return;if(p!==tab||!on){this.visit(p);return}
+    var x=ext();if(Date.now()-(at[what]||0)>(x&&x.every?x.every(what):3000))load(what);draw();
+  },
   extend:function(prefix,pages){EXT[prefix]=pages},
   // 借给别组页面的部件与动作
-  kit:{css2:css2,sub:sub,signed:signed,tone:tone,flag:flag,head:head,row:row,parts:parts,foot:foot,stage:stage,speak:speak,go:go,send:send,twice:twice,draw:draw,
+  kit:{css2:css2,sub:sub,signed:signed,tone:tone,flag:flag,head:head,row:row,parts:parts,foot:foot,stage:stage,speak:speak,go:go,turn:turn,send:send,twice:twice,draw:draw,
     armed:function(k){return armed===k},pick:function(){return pick[what]||(pick[what]={})}},
-  reset:function(){on=false;data={};at={};pick={};noteId=null;what="hub";back=[]}
+  reset:function(){on=false;data={};at={};pick={};noteId=null;what="hub";back=[];saved={};holder=null;tab="decrees"}
 };
 })();

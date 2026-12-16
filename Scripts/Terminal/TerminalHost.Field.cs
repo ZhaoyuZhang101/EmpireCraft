@@ -65,7 +65,8 @@ public static partial class TerminalHost
         public long Id, Corps, City, Kingdom;
         public bool Release, Quiet;
         public int Due;
-        public string Text;
+        // Tactic：临阵打法(见 CorpsTactics)，没定的是 null
+        public string Text, Tactic;
     }
 
     // 军情几个月一报
@@ -757,8 +758,11 @@ public static partial class TerminalHost
         }
         else
         {
-            City city = long.TryParse(choice, out long cityId) ? World.world.cities.get(cityId) : null;
+            // choice：城[:打法]
+            string[] wanted = (choice ?? "").Split(':');
+            City city = long.TryParse(wanted[0], out long cityId) ? World.world.cities.get(cityId) : null;
             if (city?.data == null || city.isRekt() || city.kingdom == null) return true;
+            TacticRule tactic = wanted.Length > 1 ? StateAffairsRules.Tactic(StateAffairsRules.Config, wanted[1]) : null;
             // 帝国之主还能把军调进本朝行政区、封国的城驻守
             bool foe = realm.isInWarWith(city.kingdom);
             bool own = !foe && (city.kingdom == realm || realm.GetEmpire() is { } court && court.CoreKingdom == realm && city.kingdom.GetEmpire() == court);
@@ -769,6 +773,13 @@ public static partial class TerminalHost
             }
             writ.City = cityId;
             writ.Text = string.Format(LM.Get(own ? "terminal_writ_post" : "terminal_writ_strike"), name, city.data.name);
+            if (tactic != null)
+            {
+                writ.Tactic = wanted[1];
+                writ.Text += " · " + TacticName(writ.Tactic, !own);
+                // 驰援的令走得急，早到；本来当月就到的照旧
+                if (tactic.haste > 0 && writ.Due > MonthNow()) writ.Due = Math.Max(MonthNow() + 1, writ.Due - tactic.haste);
+            }
         }
         // 新令顶旧令：还在路上的旧令作废
         seat.Writs.RemoveAll(found => found.Corps == corpsId);
@@ -865,6 +876,7 @@ public static partial class TerminalHost
             }
             if (writ.Release) CorpsDirectOrders.Clear(corps);
             else CorpsDirectOrders.Set(corps, city);
+            CorpsTactics.Set(corps, writ.Tactic);
             if (!writ.Quiet) Notify(seat, string.Format(LM.Get("terminal_writ_arrived"), writ.Text));
         }
     }
