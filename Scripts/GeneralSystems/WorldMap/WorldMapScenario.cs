@@ -3324,9 +3324,24 @@ public static class WorldMapScenario
         }
     }
 
+    private static void RefreshLists()
+    {
+        foreach (BaseSystemManager manager in new BaseSystemManager[]
+                 {
+                     World.world.kingdoms, World.world.cities, World.world.cultures, World.world.religions, World.world.clans,
+                     World.world.wars, World.world.alliances, World.world.armies
+                 })
+            manager?.checkLists();
+        ModClass.EMPIRE_MANAGER?.checkLists();
+        ModClass.KINGDOM_TITLE_MANAGER?.checkLists();
+    }
+
     private static void Finish()
     {
         Guard("开局流亡的国家", BuildExiles);
+        // 各类名册(cities.list、kingdoms.list……)原版要等世界跑起来的那一帧才重建，加载时还是空的：城、国都立好了，先照原版重建一遍，
+        // 下面各项开局安排才数得到城与国
+        Guard("重建名册", RefreshLists);
         Guard("法理更新", () => ModClass.KINGDOM_TITLE_MANAGER?.update(-1f));
         Guard("入主国号", ScriptConquests);
         Guard("城的帝国法理", () => { EmpireCoreManager.ReconcileCityCores(); });

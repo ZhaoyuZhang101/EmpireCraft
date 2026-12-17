@@ -763,9 +763,18 @@ public static partial class TechnologySystem
     {
         if (city == null) return true;
         string tech = GetRequiredTechForBuilding(buildingId);
-        return tech == null || (city.kingdom != null && !city.kingdom.isRekt()
-            ? CanUseIn(city.kingdom, tech) : CanUse(GetCultureOf(city), tech));
+        if (tech == null) return true;
+        bool realm = city.kingdom != null && !city.kingdom.isRekt();
+        string culture = realm ? GetCultureOf(city.kingdom) : GetCultureOf(city);
+        if (IsNewcomer(culture) && !Compatibility.AncientWarfareCompatibility.OwnsObject(city))
+            return !IsBeyondPremodern(tech) && HasTech(culture, tech);
+        return realm ? CanUseIn(city.kingdom, tech) : CanUse(culture, tech);
     }
+
+    // 世界扫过第一遍以后才冒头、还没轮到年度扫描的文化：建筑门槛照拦。以前这段时间什么都放行，
+    // 别的模组的重型飞机厂也盖得起来，到年度扫描又照着这些楼把科技一路补到战略航空
+    private static bool IsNewcomer(string culture) =>
+        IsEnabled && _lastScan >= 0d && CultureService.IsValidCulture(culture) && !IsActiveFor(culture);
 
     public static bool CanEquip(Actor actor, ItemAsset asset)
     {
@@ -1599,7 +1608,9 @@ public static partial class TechnologySystem
     private static Dictionary<string, List<City>> GroupCitiesByCulture()
     {
         var citiesByCulture = new Dictionary<string, List<City>>(StringComparer.Ordinal);
-        foreach (City city in World.world.cities.list)
+        // 直接数城池名册，不用 cities.list：那张表原版要等世界跑起来的那一帧才重建，开局加载时还是空的——
+        // 剧本开局的首扫就一座城也没看见，头一年科技门槛等于没有
+        foreach (City city in World.world.cities)
         {
             if (city == null || city.isRekt()) continue;
             if (Compatibility.AncientWarfareCompatibility.OwnsObject(city)) continue;
@@ -1625,6 +1636,13 @@ public static partial class TechnologySystem
             using (FrameProfiler.Measure("科技·国家采纳")) AdoptRealms(pair.Key, pair.Value);
             CultureYearTail(pair.Key, pair.Value);
         }
+        // 已经有科技、眼下没有城的文化(剧本给了科技、部落还没立起来的班图、祖鲁……)也在第一遍补齐：
+        // 留到有了城再补，就成了照着新盖的楼补科技
+        if (addResearch) return;
+        foreach (string culture in _states.Where(pair => pair.Value is { bootstrapped: false, researched_techs.Count: > 0 } &&
+                                                         CultureService.IsValidCulture(pair.Key) && !citiesByCulture.ContainsKey(pair.Key))
+                     .Select(pair => pair.Key).ToList())
+            CultureYearHead(culture, new List<City>(), false);
     }
 
     // 一个文化一年的前半(到时代为止，之后是名著)；返回 false 表示本年不发研究点(读档后第一次)，后面的不做
@@ -1852,7 +1870,7 @@ public static partial class TechnologySystem
         if (own.Points.Count > 0)
         {
             float limit = ArchipelagoStraitRadius * ArchipelagoStraitRadius;
-            foreach (City other in World.world.cities.list)
+            foreach (City other in World.world.cities)
             {
                 if (other?.data == null || other == city || other.isRekt()) continue;
                 SeaRegionSystem.Shore shore = SeaRegionSystem.ShoreOf(other);
@@ -1958,25 +1976,29 @@ public static partial class TechnologySystem
 
     #endregion
 
-    // 本文化的人已经拿在手里的装备、城里已经立着的建筑，说明这门手艺早就会了：直接记为已掌握(连同前置)
-    private static void BackfillBuildings(string culture, List<City> cities)
+    // 城里已经立着的建筑说明这门手艺早就会了：直接记为已掌握(连同前置)
+    private static void BackfillBuildings(string culture, List<City> cities) => Backfill(culture, BuildingTechs(cities));
+
+    // 城里的建筑(连同记在建筑台账里的，见 CityLedger)各要哪些科技
+    private static HashSet<string> BuildingTechs(List<City> cities)
     {
         var needed = new HashSet<string>(StringComparer.Ordinal);
         foreach (City city in cities)
         {
             foreach (Building building in city.buildings)
-            {
-                string tech = GetRequiredTechForBuilding(building?.asset?.id);
-                if (tech != null && !HasTech(culture, tech)) needed.Add(tech);
-            }
-            // 记在建筑台账里的(见 CityLedger)一样算
+                if (GetRequiredTechForBuilding(building?.asset?.id) is { } tech) needed.Add(tech);
             foreach (EmpireCraft.Scripts.Data.WorkLot lot in CityLedger.Lots(city))
-            {
-                string tech = lot == null || lot.n <= 0 ? null : GetRequiredTechForBuilding(lot.id);
-                if (tech != null && !HasTech(culture, tech)) needed.Add(tech);
-            }
+                if (lot is { n: > 0 } && GetRequiredTechForBuilding(lot.id) is { } tech) needed.Add(tech);
         }
-        foreach (string tech in needed) ForceResearch(culture, tech);
+        return needed;
+    }
+
+    // 剧本世界里年代没到的不补(见 BeyondCalendar)：西周的城里立着别的模组的飞机厂，不说明这个文明会造飞机
+    private static void Backfill(string culture, IEnumerable<string> techs)
+    {
+        foreach (string id in techs)
+            if (!HasTech(culture, id) && !(CalendarActive && TryGetTech(id, out TechNodeConfig tech) && BeyondCalendar(culture, tech)))
+                ForceResearch(culture, id);
     }
 
     // 开局补科技：只看城里的建筑与已推行的制度。人物身上的装备、兵种不算——打来的、捡来的精金兵器、
@@ -1984,27 +2006,14 @@ public static partial class TechnologySystem
     // 井田制还没废就有了立宪思想、工业化决议与共和革命)
     private static void Bootstrap(string culture, List<City> cities)
     {
-        var needed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (City city in cities)
-        {
-            foreach (Building building in city.buildings)
-            {
-                string tech = GetRequiredTechForBuilding(building?.asset?.id);
-                if (tech != null) needed.Add(tech);
-            }
-            foreach (EmpireCraft.Scripts.Data.WorkLot lot in CityLedger.Lots(city))
-            {
-                string tech = lot == null || lot.n <= 0 ? null : GetRequiredTechForBuilding(lot.id);
-                if (tech != null) needed.Add(tech);
-            }
-        }
+        HashSet<string> needed = BuildingTechs(cities);
         // 已经推行的制度说明对应的技术基础早就有了(旧存档里已经工业化的文化不会被打回原形)
         CultureInstitutionState institutions = InstitutionSystem.GetOrCreateCultureState(culture);
         if (institutions?.enacted_node_ids != null)
             foreach (string nodeId in institutions.enacted_node_ids)
                 foreach (string tech in GetInstitutionRequiredTechs(InstitutionDefinitionRegistry.Get(nodeId)))
                     needed.Add(tech);
-        foreach (string tech in needed) ForceResearch(culture, tech);
+        Backfill(culture, needed);
     }
 
     private static void DiscoverMaterials(string culture, List<City> cities)
