@@ -120,7 +120,7 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
             Filter.War => rows.Where(kingdom => _focus.isEnemy(kingdom)),
             _ => rows
         };
-        if (_search.Length > 0) rows = rows.Where(kingdom => kingdom.GetKingdomFullName().Contains(_search));
+        if (_search.Length > 0) rows = rows.Where(kingdom => kingdom.GetKingdomFullName().NameHas(_search));
         // 有关系的在前，再按态度
         return rows.OrderByDescending(kingdom => DiplomacyLedger.Ties(_focus, kingdom).Count > 0)
             .ThenByDescending(kingdom => DiplomacyLedger.Opinion(_focus, kingdom)).ToList();

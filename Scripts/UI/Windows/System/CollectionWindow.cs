@@ -156,7 +156,7 @@ public class CollectionWindow : ShellWindow<CollectionWindow>
             Refresh();
         });
 
-    private bool Matches(string name) => string.IsNullOrWhiteSpace(_word) || (name ?? "").IndexOf(_word, StringComparison.OrdinalIgnoreCase) >= 0;
+    private bool Matches(string name) => string.IsNullOrWhiteSpace(_word) || (name ?? "").NameHas(_word);
 
     protected override void DrawPage(Pane page)
     {

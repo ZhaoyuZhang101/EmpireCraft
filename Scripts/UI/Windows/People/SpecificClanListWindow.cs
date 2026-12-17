@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.HelperFunc;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,7 +118,7 @@ public partial class SpecificClanListWindow : ShellWindow<SpecificClanListWindow
 
     private static bool Matches(SpecificClan clan, string text)
     {
-        bool Has(string value) => !string.IsNullOrEmpty(value) && value.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+        bool Has(string value) => !string.IsNullOrEmpty(value) && value.NameHas(text);
         if (Has(clan.GetDisplayName()) || Has(clan.name) || Has(clan.branch_label) || Has(clan.empire_name) ||
             clan.gentry_assessed && Has(GentrySystem.JunWang(clan))) return true;
         return clan.SnapshotPeople().Any(person => person != null && (Has(person.name) || Has(person.cityName) || Has(person.kingdomName)));

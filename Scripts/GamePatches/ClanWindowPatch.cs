@@ -1,4 +1,5 @@
-﻿using EmpireCraft.Scripts.GameClassExtensions;
+﻿using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.UI.Components;
 using HarmonyLib;
@@ -34,22 +35,14 @@ public class ClanWindowPatch : GamePatch
             if (__instance.meta_object.meta_type==MetaType.Clan)
             {
                 Clan clan = __instance.meta_object;
-                string[] namePart;
-                if (pInput.Contains("\u200A"))
+                string surname = TypedName.Surname(pInput, LM.Get("Clan"));
+                if (surname.Length > 0)
                 {
-                    namePart = pInput.SplitNameParts();
-                }
-                else
-                {
-                    namePart = pInput.Split(' ');
-                }
-                if (namePart.Length >= 1)
-                {
-                    clan.data.name = OverallHelperFunc.JoinNameParts(namePart[0], LM.Get("Clan"));
+                    clan.data.name = OverallHelperFunc.JoinNameParts(surname, LM.Get("Clan"));
                     foreach (Actor actor in clan.units)
                     {
                         actor.initializeActorName();
-                        actor.SetFamilyName(namePart[0]);
+                        actor.SetFamilyName(surname);
                         actor.GetModName().SetName(actor);
                     }
                 }

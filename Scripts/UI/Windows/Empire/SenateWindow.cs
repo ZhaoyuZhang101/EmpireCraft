@@ -256,7 +256,7 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
     private void DrawRoster(Pane page, Kingdom realm, TransmigrantState state)
     {
         List<SenatorSeat> shown = Scope(state.seats, _scope).Where(seat => string.IsNullOrEmpty(_group) || TransmigrantSystem.GroupOf(seat) == _group)
-            .Where(seat => string.IsNullOrWhiteSpace(_search) || TransmigrantSystem.FullName(seat).IndexOf(_search.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+            .Where(seat => string.IsNullOrWhiteSpace(_search) || TransmigrantSystem.FullName(seat).NameHas(_search.Trim()))
             .OrderByDescending(seat => seat.seat == state.chairman_seat).ThenBy(seat => seat.seat).ToList();
         int pages = Mathf.Max(1, (shown.Count + PerPage - 1) / PerPage);
         _turn = Mathf.Clamp(_turn, 0, pages - 1);

@@ -115,7 +115,8 @@ public static class MapLabelOverlay
         {
             if (used >= MaxLabels) break;
             Label label = Take(used++, source, font);
-            string text = spec.Vertical ? string.Join("\n", spec.Text.Select(ch => ch.ToString())) : spec.Text;
+            string text = EmpireCraft.Scripts.HelperFunc.NameGap.Hide(spec.Text);
+            if (spec.Vertical) text = string.Join("\n", text.Select(ch => ch.ToString()));
             // 字没变不重设(重设会重建网格)
             if (label.Shown != text)
             {

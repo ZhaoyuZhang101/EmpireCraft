@@ -69,6 +69,7 @@ public readonly struct RichChar
     {
         var result = new List<RichChar>(text?.Length ?? 0);
         if (string.IsNullOrEmpty(text)) return result;
+        text = EmpireCraft.Scripts.HelperFunc.NameGap.Hide(text);
         var colors = new Stack<Color32?>();
         Color32? current = null;
         for (int i = 0; i < text.Length; i++)

@@ -545,7 +545,7 @@ public static class DeJureDeskScreen
     {
         List<(object group, string name, int count)> rows = DeJureEditing.Groups(_layer)
             .Select(group => (group, name: GroupName(group), count: DeJureEditing.Units(_layer, group).Count))
-            .Where(row => _filter.Length == 0 || row.name.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0)
+            .Where(row => _filter.Length == 0 || row.name.NameHas(_filter))
             .OrderByDescending(row => row.count).ThenBy(row => row.name, StringComparer.Ordinal).ToList();
         var key = new StringBuilder($"{_layer}|{_tool}|{_filter}|{Id(_selected)}");
         foreach ((object group, string name, int count) in rows)

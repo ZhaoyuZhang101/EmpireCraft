@@ -477,7 +477,7 @@ public class TrendWindow : ShellWindow<TrendWindow>
             Refresh();
         });
         List<NanoObject> shown = string.IsNullOrWhiteSpace(_word)
-            ? items : items.Where(item => (kind.Name(item) ?? "").IndexOf(_word, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            ? items : items.Where(item => (kind.Name(item) ?? "").NameHas(_word)).ToList();
         if (shown.Count == 0)
         {
             card.Text(LM.Get("label_none"), 0f, 40f, card.W, 24f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);

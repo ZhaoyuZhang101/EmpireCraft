@@ -263,10 +263,10 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
     // 改族名：本族在世的人姓氏、原版氏族名一起改
     private void Rename(string text)
     {
-        string[] parts = (text ?? "").SplitNameParts();
-        if (_sc == null || parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0]) || parts[0] == _sc.name) return;
-        SurnameInheritanceSystem.RenameClan(_sc, parts[0]);
-        LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + parts[0]);
+        string surname = TypedName.Surname(text, LM.Get("Clan"));
+        if (_sc == null || surname.Length == 0 || surname == _sc.name) return;
+        SurnameInheritanceSystem.RenameClan(_sc, surname);
+        LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + surname);
         this.Later(Refresh);
     }
 

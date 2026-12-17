@@ -254,7 +254,7 @@ public class RegistryWindow : ShellWindow<RegistryWindow>
         }
         IEnumerable<Entry> shown = _items;
         if (!string.IsNullOrWhiteSpace(_word))
-            shown = shown.Where(entry => (entry.Name ?? "").IndexOf(_word, StringComparison.OrdinalIgnoreCase) >= 0 || (entry.Sub ?? "").IndexOf(_word, StringComparison.OrdinalIgnoreCase) >= 0);
+            shown = shown.Where(entry => (entry.Name ?? "").NameHas(_word) || (entry.Sub ?? "").NameHas(_word));
         int sort = Mathf.Clamp(_sort, 0, Current.Sorts.Length - 1);
         return shown.OrderByDescending(entry => entry.Sort[sort]).ToList();
     }

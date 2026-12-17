@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.HelperFunc;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -140,7 +141,7 @@ public sealed partial class SchemePage
     private void DrawSeats(Pane stage, List<(PersonView person, string role)> people)
     {
         if (_search.Length > 0)
-            people = people.Where(item => item.person.Name.IndexOf(_search, global::System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+            people = people.Where(item => item.person.Name.NameHas(_search) ||
                 item.role != null && item.role.IndexOf(_search, global::System.StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         int pages = Mathf.Max(1, (people.Count + SeatCount - 1) / SeatCount);
         // 头一回画翻到选中的人那一页

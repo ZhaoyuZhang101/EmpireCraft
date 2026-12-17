@@ -431,6 +431,9 @@ namespace EmpireCraft.Scripts.UI.Windows
                 empire.CoreKingdom.SetCustomCountrySuffix("");
                 return true;
             }
+            string typeKey = OverallHelperFunc.ResolveEmpireTypeKey(empire.CoreKingdom.GetRegime(), empire.CoreKingdom);
+            name = TypedName.Realm(name, OverallHelperFunc.LocalizeDirectPrefix(empire.data), LM.Has(typeKey ?? "") ? LM.Get(typeKey) : "",
+                OverallHelperFunc.SurnameSuffix(empire.data));
             empire.SetEmpireName(name);
             return true;
         }

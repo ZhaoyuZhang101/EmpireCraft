@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.HelperFunc;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -318,7 +319,7 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
         _filter = Mathf.Clamp(_filter, 0, ChronicleFilters.Length - 1);
         string[] groups = ChronicleGroups[_filter];
         List<Entry> log = Log().Where(entry => (groups == null || groups.Contains(entry.Asset.group)) &&
-                                               (string.IsNullOrWhiteSpace(_word) || entry.Plain.IndexOf(_word, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                                               (string.IsNullOrWhiteSpace(_word) || entry.Plain.NameHas(_word))).ToList();
         (string, bool, UnityAction)[] chips = Chips(ChronicleFilters);
         float top = RealmShell.Head(page, chips, ("tablet", log.Count.ToString(), ShellColors.Gold, LM.Get(Chronicle)));
         page.Search(chips.Sum(chip => Pane.TextWidth(chip.Item1, 16f) + 32f) + 6f, 0f, 170f, _word, LM.Get("world_log_search"), word =>

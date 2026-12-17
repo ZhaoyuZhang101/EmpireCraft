@@ -94,7 +94,7 @@ public partial class SpecificClanWindow
         _treeSearch = text;
         if (text.Length > 0)
         {
-            bool Hit(PersonalClanIdentity person) => person?.name != null && person.name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+            bool Hit(PersonalClanIdentity person) => person?.name != null && person.name.NameHas(text);
             PersonalClanIdentity found = _people.Where(person => _spots.ContainsKey(person.id) && Hit(person)).OrderByDescending(person => person.is_alive).FirstOrDefault();
             if (found == null && _people.Where(Hit).OrderByDescending(person => person.is_alive).FirstOrDefault() is { } elsewhere)
             {

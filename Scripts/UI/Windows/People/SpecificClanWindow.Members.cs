@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.HelperFunc;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -106,7 +107,7 @@ public partial class SpecificClanWindow
 
     private static bool Matches(PersonalClanIdentity person, string text) =>
         new[] { person.name, person.officeName, person.fullOfficeName, person.posthumous_name, person.prince_title, CityName(person) }
-            .Any(value => !string.IsNullOrEmpty(value) && value.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
+            .Any(value => !string.IsNullOrEmpty(value) && value.NameHas(text));
 
     private IEnumerable<PersonalClanIdentity> SortedMembers(IEnumerable<PersonalClanIdentity> list) => _memberSort switch
     {

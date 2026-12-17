@@ -31,7 +31,7 @@ public sealed class TerminalServer
         public int MaxAge;
 
         public static Reply Json(string json, int status = 200) =>
-            new() { Status = status, Type = "application/json; charset=utf-8", Body = Encoding.UTF8.GetBytes(json ?? "{}") };
+            new() { Status = status, Type = "application/json; charset=utf-8", Body = Encoding.UTF8.GetBytes(EmpireCraft.Scripts.HelperFunc.NameGap.Hide(json) ?? "{}") };
 
         public static Reply Html(byte[] page) => new() { Status = 200, Type = "text/html; charset=utf-8", Body = page };
 

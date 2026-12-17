@@ -1,3 +1,4 @@
+using EmpireCraft.Scripts.HelperFunc;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -284,7 +285,7 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
         if (_search.Length > 0)
             rulers = rulers.Where(info => Has(info.Ruler) || Has(info.Realm) || Has(info.Empire) || Has(info.Tianxia));
         return rulers.ToList();
-        bool Has(string text) => text != null && text.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0;
+        bool Has(string text) => text != null && text.NameHas(_search);
     }
 
     // 名单已按 天下 → 帝国或王国 → 行政区 排好(见 TerminalHost.Rulers)，归属写在悬停里

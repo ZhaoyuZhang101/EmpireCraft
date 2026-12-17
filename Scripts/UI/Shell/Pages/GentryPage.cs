@@ -157,7 +157,7 @@ public sealed class GentryPage
 
         float below = top + upper + 8f, lower = height - upper - 8f;
         Pane list = page.Card(0f, below, width, lower, Term("gentry_table_title"), "list");
-        List<House> shown = houses.Where(house => _word.Length == 0 || house.Name.Contains(_word)).ToList();
+        List<House> shown = houses.Where(house => _word.Length == 0 || house.Name.NameHas(_word)).ToList();
         shown = (_sort switch
         {
             1 => shown.OrderByDescending(house => house.Office),

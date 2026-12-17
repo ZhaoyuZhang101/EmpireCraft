@@ -298,7 +298,7 @@ public class ClaimTargetWindow : ShellWindow<ClaimTargetWindow>, IShellRealm
             Refresh();
         });
         float height = page.H - top - FootHeight - 8f;
-        List<ClaimTargetOption> shown = listed.Where(option => string.IsNullOrWhiteSpace(_search) || NameAt(_level, option).IndexOf(_search.Trim(), StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        List<ClaimTargetOption> shown = listed.Where(option => string.IsNullOrWhiteSpace(_search) || NameAt(_level, option).NameHas(_search.Trim())).ToList();
         if (_level == Level.Actor) DrawActors(page, top, height, shown);
         else
         {

@@ -60,7 +60,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 .OrderByDescending(record => record.fallen_at).ThenByDescending(record => record.established_at).ToList();
         }
 
-        private bool Matches(string name) => _search == "" || name != null && name.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0;
+        private bool Matches(string name) => _search == "" || name != null && name.NameHas(_search);
 
         private void Set(Filter filter)
         {

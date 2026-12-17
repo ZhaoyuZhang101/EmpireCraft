@@ -612,6 +612,7 @@ public static class CorpsMapRenderer
     {
         Color plate = KingdomColor(kingdom);
         if (counter.PlateColor != plate) counter.Plate.color = counter.PlateColor = plate;
+        label = EmpireCraft.Scripts.HelperFunc.NameGap.Hide(label);
         if (counter.Label.text != label)
         {
             counter.Label.text = label;
@@ -687,6 +688,7 @@ public static class CorpsMapRenderer
 
     private static void SetTitle(Marker marker, string title)
     {
+        title = EmpireCraft.Scripts.HelperFunc.NameGap.Hide(title);
         if (marker.Title.text == title) return;
         marker.Title.text = title;
         marker.TitleWidth = marker.Title.preferredWidth;

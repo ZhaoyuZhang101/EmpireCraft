@@ -51,42 +51,14 @@ public class UnitWindowPatch: GamePatch
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(SelectedUnit._unit_main)) return true;
         if (!string.IsNullOrEmpty(pInput) && __instance.actor != null && __instance.actor.data != null)
         {
+            // 没改过的不动，免得关窗口时把本来没有姓的名字拆了
+            if (pInput.Trim() == __instance.actor.data.name?.Trim()) return false;
             __instance.actor.initializeActorName();
             Name name = __instance.actor.GetModName();
-            bool invert = name.is_invert;
-            string[] namePart;
-            if (pInput.Contains("\u200A"))
-            {
-                namePart = pInput.SplitNameParts();
-            } else
-            {
-                namePart = pInput.Split(' ');
-            }
-            string firstName;
-            string familyName;
-            if (namePart.Length <= 1)
-            {
-                familyName = "";
-                if (namePart.Length == 1)
-                {
-                    firstName = namePart[0];
-                } else
-                {
-                    firstName = "";
-                }
-            } else
-            {
-                if (invert)
-                {
-                    firstName = namePart[0].Split(' ').Last();
-                    familyName = namePart[1].Split(' ').First();
-                }
-                else
-                {
-                    firstName = namePart[1].Split(' ').First();
-                    familyName = namePart[0].Split(' ').Last();
-                }
-            }
+            ICollection<string> known = global::System.Array.Empty<string>();
+            if (!name.is_invert && !string.IsNullOrEmpty(name.cultureName) && OnomasticsRule.ALL_CULTURE_RULE.ContainsKey(name.cultureName))
+                known = PartySystem.GetCultureWordPool(name.cultureName, "FamilyNames");
+            (string familyName, string firstName) = TypedName.Split(pInput, name.familyName, name.is_invert, known);
             if (familyName != "")
             {
                 __instance.actor.SetFamilyName(familyName);

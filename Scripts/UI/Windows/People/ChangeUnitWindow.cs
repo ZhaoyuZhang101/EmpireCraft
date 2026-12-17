@@ -139,7 +139,7 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
             else
             {
                 string exam = string.Join("/", Exams.Where(person.HasTrait).Select(trait => LM.Get("trait_" + trait)));
-                if (!((person.Name ?? "").Contains(_search) || exam.Contains(_search) || (person.Kingdom?.GetKingdomFullName() ?? "").Contains(_search) ||
+                if (!(person.Name.NameHas(_search) || exam.Contains(_search) || (person.Kingdom?.GetKingdomFullName()).NameHas(_search) ||
                       int.TryParse(_search, out int most) && most >= person.Age)) continue;
             }
             result.Add(person);

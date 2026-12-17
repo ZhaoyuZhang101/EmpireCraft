@@ -39,7 +39,7 @@ public partial class FactionDetailWindow
         List<PersonView> all = _faction.MemberViews.Where(person => person.Alive).ToList();
         int serving = all.Count(person => person.IsOnOffice());
         IEnumerable<PersonView> shown = all.Where(person => _office == 0 || person.IsOnOffice() == (_office == 1));
-        if (!string.IsNullOrWhiteSpace(_search)) shown = shown.Where(person => person.Name.IndexOf(_search.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
+        if (!string.IsNullOrWhiteSpace(_search)) shown = shown.Where(person => person.Name.NameHas(_search.Trim()));
         double Order(PersonView person) => _order switch { 1 => person.Renown, 2 => person.Age, _ => FactionPeople.Performance(person) };
         List<PersonView> rows = shown.OrderByDescending(Leads).ThenByDescending(Order).ToList();
         int pages = Mathf.Max(1, (rows.Count + MembersPerPage - 1) / MembersPerPage);

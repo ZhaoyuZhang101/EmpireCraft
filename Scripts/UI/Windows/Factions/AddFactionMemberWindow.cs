@@ -78,7 +78,7 @@ public class AddFactionMemberWindow : ShellWindow<AddFactionMemberWindow>, IShel
     {
         double Order(PersonView person) => _order switch { 1 => person.Renown, 2 => person.Age, _ => FactionPeople.Performance(person) };
         List<PersonView> rows = _people.Where(person => person.Alive && _faction?.IsMember(person.Id) != true && Match(person, _filter) &&
-            (string.IsNullOrWhiteSpace(_search) || person.Name.IndexOf(_search.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)).OrderByDescending(Order).ToList();
+            (string.IsNullOrWhiteSpace(_search) || person.Name.NameHas(_search.Trim()))).OrderByDescending(Order).ToList();
         float top = RealmShell.Head(page, Array.Empty<(string, bool, UnityAction)>(), ("people", rows.Count.ToString(), ShellColors.Text, LM.Get("faction_recruit")));
         page.Search(0f, 0f, 200f, _search, LM.Get("faction_search_person"), value =>
         {
