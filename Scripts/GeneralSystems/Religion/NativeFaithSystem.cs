@@ -14,7 +14,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 方案 Docs/plan-religion-spread.md，问答全按推荐)。每年一次，挂在 ReligiousTension 的年度扫描上，有无小人都结算：
 //   · 立教：天下(文化配置的天下标识)里有文化研究出礼仪祭祀(二档)；
 //     本天下还没有本土大教(没有城奉本天下的本土宗教)时，在本天下人口最多的城立教，这座城就是圣地——不看城里奉着什么外来宗教。
-//     本天下以前立过、如今没人奉的本土宗教在那座城复兴，不另立；宗教类型、名字照创教者的文化(见 ReligionPatch、ReligionFaith)。
+//     本天下以前立过、如今没人奉的本土宗教在那座城复兴，不另立(还有教派能承统的不复兴，等 ChurchSuccession)；
+//     普世教会的圣地还在就不跟着挪(用户 2026-12-17"罗马是圣地，教皇只能在圣地")；宗教类型、名字照创教者的文化(见 ReligionPatch、ReligionFaith)。
 //     每年至多一处；科技树关着时按城满 FallbackCityAge 年算；
 //   · 回流：本天下的城奉着外来的民族宗教(三教、神道、腾格里、犹太、民间)，每年 ReturnChance 改回本天下的本土大教；
 //     外来普世宗教(教会、伊斯兰、法教)不回流，靠本土正教的势能拉锯(见 BackgroundReligionSystem)；别教的圣地不动。
@@ -122,7 +123,8 @@ public static class NativeFaithSystem
         Religion dormant = Dormant(sphere);
         if (dormant != null)
         {
-            dormant.SetCity(seat);
+            if (ChurchSuccession.HasHeir(dormant)) return false;
+            if (!ReligionFaith.IsPapal(dormant) || PapacySystem.OwnCity(dormant) == null) dormant.SetCity(seat);
             BackgroundReligionSystem.Convert(seat, dormant, old);
             Announce(dormant, seat, "religion_revived_log");
             return true;

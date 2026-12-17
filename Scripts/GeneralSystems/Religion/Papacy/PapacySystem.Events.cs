@@ -87,7 +87,7 @@ public static partial class PapacySystem
         PapalRelationState state = State(empire);
         Religion old = ReligionOf(empire);
         if (state == null || old == null || state.national_church_id >= 0 || IsReformedChurch(old)) return;
-        bool enacted = InstitutionSystem.IsEnacted(empire, NodeReformation);
+        bool enacted = !ReformedSee(old) && InstitutionSystem.IsEnacted(empire, NodeReformation);
         (Religion church, float share) = ReformedShare(empire, old);
         float chance = enacted ? RealmBreakChance + share * RealmShareFactor : share >= 0.5f ? PeopleBreakChance : 0f;
         if (chance <= 0f || UnityEngine.Random.value >= chance) return;

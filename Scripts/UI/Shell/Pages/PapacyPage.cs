@@ -46,8 +46,8 @@ public sealed class PapacyPage
             DrawCaliphate(page, own);
             return;
         }
-        // 奉教派的帝国：教派没有教廷，这页看号召力所在的本宗(见 ReligionSphere"教派与圣地")
-        Religion religion = ReligionSphere.Root(own);
+        // 奉教派的帝国：教派没有教廷，这页看号召力所在的本宗(见 ReligionSphere"教派与圣地")；据着圣地的教派看自家教廷
+        Religion religion = PapacySystem.HoldsHolySite(own) ? own : ReligionSphere.Root(own);
         if (!western || religion == null || PapacySystem.HolyCity(religion) == null)
         {
             float at = RealmShell.Head(page, null);
@@ -82,6 +82,7 @@ public sealed class PapacyPage
     private static string Status(Religion religion)
     {
         if (religion.GetOrCreate().Schism) return L("papacy_state_schism");
+        if (PapacySystem.ExileCity(religion) is { } exile) return F("papacy_state_exile", exile.GetCityName());
         if (PapacySystem.IsCaptive(religion)) return L("papacy_state_captive");
         return L(PapacySystem.Papacy(religion) == null ? "papacy_see_lost" : "papacy_state_free");
     }
@@ -243,7 +244,7 @@ public sealed class PapacyPage
             y += 84f;
         }
         PersonView pope = PapacySystem.PopePerson(religion);
-        string holy = PapacySystem.HolyCity(religion)?.GetCityName() ?? "";
+        string holy = PapacySystem.SeeCity(religion)?.GetCityName() ?? "";
         Pope(pope, pope.Exists ? pope.Name : L("label_none"), papacy, L("papacy_pope"), holy, !antipope);
         if (schism != null)
         {
@@ -321,8 +322,8 @@ public sealed class PapacyPage
         Pane card = page.Card(0f, top, left, height, L("papacy_crusade_title"), "swords", F("papacy_crusade_record", data.CrusadeCount, data.CrusadeLosses), war != null);
         if (war == null)
         {
-            double now = World.world.getCurWorldTime();
-            card.Empty("swords", now < data.CrusadeCooldownUntil ? F("papacy_crusade_cooldown", Mathf.CeilToInt((float)((data.CrusadeCooldownUntil - now) / 60d))) : L("papacy_crusade_idle"));
+            double wait = PapacySystem.CrusadeReadyAt(religion) - World.world.getCurWorldTime();
+            card.Empty("swords", wait > 0d ? F("papacy_crusade_cooldown", Mathf.CeilToInt((float)(wait / 60d))) : L("papacy_crusade_idle"));
         }
         else
         {

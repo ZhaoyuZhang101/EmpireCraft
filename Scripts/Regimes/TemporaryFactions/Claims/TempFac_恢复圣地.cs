@@ -81,7 +81,7 @@ public class TempFac_恢复圣地 : TemporaryFaction
         var religion = empire.Religion;
         // 教派、地方教会那座城只是中心，立不了教宗国(见 PapacySystem.HasSee)
         if (religion == null || religion.isRekt() || !PapacySystem.HasSee(religion)) return false;
-        var religionCity = religion.GetCity();
+        var religionCity = PapacySystem.HolyCity(religion);
         if (religionCity?.kingdom == null || religionCity.isRekt()) return false;
         Kingdom holder = religionCity.kingdom;
         // 只把本帝国里的圣城立为教宗国(以前任何帝国里的圣城都能分出来并进自己帝国，等于白拿别国的城)

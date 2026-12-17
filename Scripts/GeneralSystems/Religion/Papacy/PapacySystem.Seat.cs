@@ -28,7 +28,7 @@ public static partial class PapacySystem
     {
         Religion religion = realm?.religion;
         if (religion?.data == null || !realm.HasRulerPerson()) return null;
-        return Papacy(religion) == realm && PopePerson(religion).Exists && HolyCity(religion) != null ? religion : null;
+        return Papacy(religion) == realm && PopePerson(religion).Exists && SeeCity(religion) != null ? religion : null;
     }
 
     // 皇帝请冕
@@ -127,7 +127,7 @@ public static partial class PapacySystem
         if (religion?.data == null || !CallsHolyWar(religion)) return "no_holy_war";
         if (IsCaptive(religion)) return "captive";
         if (ActiveCrusade(religion) != null || CrusadeMuster(religion).target != null) return "crusade_on";
-        if (World.world.getCurWorldTime() < religion.GetOrCreate().CrusadeCooldownUntil) return "cooldown";
+        if (World.world.getCurWorldTime() < CrusadeReadyAt(religion)) return "cooldown";
         return null;
     }
 

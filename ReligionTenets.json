@@ -41,6 +41,13 @@
     "realm_pull": 0.5,
     "calendar_year": { "Church": 30, "Islam": 610 }
   },
+  "succession": {
+    "enabled": true,
+    "lapse_years": 5,
+    "remnant_cities": 3,
+    "remnant_share": 0.1,
+    "reclaim_cooldown_years": 5
+  },
   "tenets": [
     { "id": "one_true_god", "kind": "doctrine", "faiths": [ "Church", "Islam" ] },
     { "id": "church_hierarchy", "kind": "organization", "faiths": [ "Church" ], "inertia": 0.2, "organizes": true, "innate_effects": false },

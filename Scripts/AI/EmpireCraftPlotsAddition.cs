@@ -1080,7 +1080,8 @@ namespace EmpireCraft.Scripts.AI
                     }
                     if (regime.type != RegimeType.Feudalism || regime.GetReligionLevel() != ReligionLevel.High)
                         return false;
-                    if (kingdom.hasReligion() && kingdom.religion.GetCity() == kingdom.capital && !ReligionSphere.IsBranch(kingdom.religion))
+                    if (kingdom.hasReligion() && PapacySystem.HolyCity(kingdom.religion) == kingdom.capital &&
+                        (!ReligionSphere.IsBranch(kingdom.religion) || PapacySystem.HoldsHolySite(kingdom.religion)))
                     {
                         Religion religion = kingdom.religion;
 
@@ -1098,7 +1099,8 @@ namespace EmpireCraft.Scripts.AI
                     if (regime == null) return false;
                     if (regime.type != RegimeType.Feudalism || regime.GetReligionLevel() != ReligionLevel.High)
                         return false;
-                    if (kingdom.hasReligion() && kingdom.religion.GetCity() == kingdom.capital && !ReligionSphere.IsBranch(kingdom.religion))
+                    if (kingdom.hasReligion() && PapacySystem.HolyCity(kingdom.religion) == kingdom.capital &&
+                        (!ReligionSphere.IsBranch(kingdom.religion) || PapacySystem.HoldsHolySite(kingdom.religion)))
                     {
                         Religion religion = kingdom.religion;
 

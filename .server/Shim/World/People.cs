@@ -841,6 +841,7 @@ public partial class ReligionManager
     {
         Religion religion = newObject();
         religion.data.creator_species_id = pFounder?.asset?.id;
+        religion.data.creator_city_id = pFounder?.city?.id ?? -1;
         religion.data.creator_kingdom_id = pFounder?.kingdom?.id ?? -1;
         religion.data.name = pFounder?.culture?.name ?? pFounder?.getName();
         religion.generateColor();

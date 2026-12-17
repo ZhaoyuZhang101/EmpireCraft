@@ -184,7 +184,7 @@ public static partial class PapacySystem
         Kingdom caller = CrusadeCaller(religion);
         if (caller == null) return "captive";
         if (ActiveCrusade(religion) != null || CrusadeMuster(religion).target != null) return "crusade_on";
-        if (World.world.getCurWorldTime() < religion.GetOrCreate().CrusadeCooldownUntil) return "cooldown";
+        if (World.world.getCurWorldTime() < CrusadeReadyAt(religion)) return "cooldown";
         if (Barred(realm)) return "banned";
         (Kingdom target, int _) = CrusadeAim(religion);
         if (target == null || target == realm) return "no_target";

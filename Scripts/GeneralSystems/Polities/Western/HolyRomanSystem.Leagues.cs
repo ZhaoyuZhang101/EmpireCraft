@@ -105,7 +105,7 @@ public static partial class HolyRomanSystem
     private static void SeedReformation(Empire empire)
     {
         Religion old = empire.CoreKingdom.religion;
-        if (!KeepsOldFaith(empire) || !InstitutionSystem.IsEnacted(empire, PapacySystem.NodeReformation) ||
+        if (!KeepsOldFaith(empire) || PapacySystem.ReformedSee(old) || !InstitutionSystem.IsEnacted(empire, PapacySystem.NodeReformation) ||
             PapacySystem.Reformations(old).Count > 0 || UnityEngine.Random.value >= ReformationSeedChance) return;
         Kingdom founder = Members(empire)
             .Where(member => SecularPrince(member) && member.HasRulerPerson() && member.capital != null && member.religion == old &&
@@ -260,7 +260,7 @@ public static partial class HolyRomanSystem
         state.romzug_at = World.world.getCurWorldTime();
         state.romzug_emperor_id = RulerKeys.Of(empire);
         Record(empire, string.Format(LM.Get("hre_romzug_history"), empire.EmperorPerson.Name, papacy.GetKingdomName(),
-            PapacySystem.HolyCity(PapacySystem.ReligionOf(empire))?.GetCityName() ?? papacy.capital?.GetCityName() ?? ""));
+            PapacySystem.SeeCity(PapacySystem.ReligionOf(empire))?.GetCityName() ?? papacy.capital?.GetCityName() ?? ""));
         return true;
     }
 

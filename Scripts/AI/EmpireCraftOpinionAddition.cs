@@ -277,8 +277,9 @@ public static class EmpireCraftOpinionAddition
                 if (pMain.hasReligion()&&pMain.GetRegime()!=null)
                 {
                     Religion religion = pMain.religion;
-                    // 教派那座城只是中心，不算圣地(见 ReligionSphere"教派与圣地")
-                    if (religion.GetCity() == pTarget.capital && pTarget.religion == religion && !GeneralSystems.ReligionSphere.IsBranch(religion))
+                    // 教派那座城只是中心，不算圣地(见 ReligionSphere"教派与圣地")；教派占着圣地的算(见 PapacySystem.Seats)
+                    if (pTarget.religion == religion && GeneralSystems.PapacySystem.HolyCity(religion) == pTarget.capital &&
+                        (!GeneralSystems.ReligionSphere.IsBranch(religion) || GeneralSystems.PapacySystem.HoldsHolySite(religion)))
                     {
                         result = 100*(int)pMain.GetRegime().GetReligionLevel();
                     }

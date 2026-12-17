@@ -50,11 +50,13 @@ namespace EmpireCraft.Scripts.UI.Windows
                 : World.world.religions.Where(other => Alive(other) && other != religion &&
                                                         other.GetOrCreate().ParentReligionId == religion.data.id).ToList();
 
-        // 地位：分出的教会(分自某教)、正教、地方教会、本土
+        // 地位：承了某教之统的、分出的教会(分自某教)、正教、地方教会、本土
         public static (string text, string hex) Standing(Religion religion)
         {
             Religion parent = Parent(religion);
-            if (religion.GetOrCreate().ParentReligionId >= 0)
+            string succeeded = religion.GetOrCreate().SucceededFrom;
+            if (!string.IsNullOrEmpty(succeeded)) return (string.Format(LM.Get("religion_status_heir"), succeeded), WideKit.Green);
+            if (!ReligionSphere.IsNative(religion))
                 return (string.Format(LM.Get("religion_status_split"), parent?.name ?? LM.Get("label_none")), Purple);
             if (ReligionSphere.IsLocalChurch(religion)) return (LM.Get("religion_status_local"), WideKit.Orange);
             if (ReligionSphere.OrthodoxOf(ReligionSphere.SphereOf(religion)) == religion)
@@ -80,8 +82,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 : LM.Get("religion_hierarchy_none");
         }
 
-        // 教首的称呼：皇帝兼管的教会称皇帝，普世教会称教宗，伊斯兰称哈里发
-        public static string HeadTitle(Religion religion) => religion?.data != null && religion.GetOrCreate().Caesaropapist
+        // 教首的称呼：皇帝兼管的教会称皇帝(据着圣地的照样是教宗)，普世教会称教宗，伊斯兰称哈里发
+        public static string HeadTitle(Religion religion) => religion?.data != null && religion.GetOrCreate().Caesaropapist && !PapacySystem.HoldsHolySite(religion)
             ? LM.Get("religion_head_emperor")
             : ReligionFaith.IsPapal(religion) ? LM.Get("papacy_pope")
             : ReligionFaith.IsCaliphal(religion) ? LM.Get("religion_head_caliph")

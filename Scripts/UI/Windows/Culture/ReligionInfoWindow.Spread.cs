@@ -256,8 +256,9 @@ public partial class ReligionInfoWindow
         }
         else
         {
+            double ready = PapacySystem.CrusadeReadyAt(religion);
             card.Icon("swords", (card.W - 56f) / 2f, 4f, 56f, true);
-            card.Text(World.world.getCurWorldTime() < data.CrusadeCooldownUntil ? F("religion_crusade_cooldown", HistoryDateFormatter.GetYear(data.CrusadeCooldownUntil)) : L("papacy_crusade_idle"),
+            card.Text(World.world.getCurWorldTime() < ready ? F("religion_crusade_cooldown", HistoryDateFormatter.GetYear(ready)) : L("papacy_crusade_idle"),
                 0f, 66f, card.W, 26f, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
             focus.UnionWith(_states);
             y = 102f;

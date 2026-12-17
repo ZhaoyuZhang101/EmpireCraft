@@ -99,7 +99,7 @@ public static partial class PapacySystem
     }
 
     // 那个唯一的教会：奉普世教会、圣地还在、圣地属罗马系文化(或教会本就属罗马天下)的宗教里，罗马天下的优先，再是没有母宗教的，
-    // 再是立教最早的。别的天下自立的教会排在后面，分出去的教派没有教廷(见 HasSee)，不算
+    // 再是立教最早的。别的天下自立的教会排在后面，分出去的教派没有教廷(见 HasSee)，不算；教派占着圣地时，教会就是它(见 PapacySystem.Seats)
     public static Religion TheChurch()
     {
         Religion best = null;
@@ -112,7 +112,8 @@ public static partial class PapacySystem
             if (city == null) continue;
             bool romanSphere = ReligionSphere.SphereOf(religion) == Line;
             if (!romanSphere && InstitutionSystem.GetCultureLine(CultureService.GetMainCulture(city, initialize: false)) != Line) continue;
-            (int, int, double, long) mine = (romanSphere ? 0 : 1, religion.GetOrCreate().ParentReligionId >= 0 ? 1 : 0, religion.data.created_time, religion.id);
+            (int, int, double, long) mine = (romanSphere ? 0 : 1, HoldsHolySite(religion) ? -1 : ReligionSphere.IsNative(religion) ? 0 : 1,
+                religion.data.created_time, religion.id);
             if (best != null && mine.CompareTo(rank) >= 0) continue;
             best = religion;
             rank = mine;
@@ -130,12 +131,14 @@ public static partial class PapacySystem
     }
 
     // 已经称神圣的还算不算数(每年核对，见 RealmNamingSystem.YearlyUniversal)：不是那个教会的去掉；两家以上的留国力大的。
-    // 教廷一时不在不收回
+    // 教廷一时不在、圣地被教派占着都不收回
     public static bool HolyStays(Empire empire)
     {
-        if (ReligionOf(empire) != TheChurch()) return false;
+        Religion church = TheChurch(), root = ReligionSphere.Root(church);
+        bool Keeps(Religion religion) => religion == church || religion == root;
+        if (!Keeps(ReligionOf(empire))) return false;
         Empire other = OtherHolyEmpire(empire);
-        if (other == null || ReligionOf(other) != TheChurch()) return true;
+        if (other == null || !Keeps(ReligionOf(other))) return true;
         (double, long) mine = (WarSituation.Power(empire.CoreKingdom), -empire.id), theirs = (WarSituation.Power(other.CoreKingdom), -other.id);
         return mine.CompareTo(theirs) >= 0;
     }

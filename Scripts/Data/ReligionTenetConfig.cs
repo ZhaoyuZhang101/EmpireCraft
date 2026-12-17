@@ -9,6 +9,7 @@ public sealed class ReligionTenetFile
     public ReligionHomeConfig home = new();
     public ReligionSyncretismConfig syncretism = new();
     public ReligionRevelationConfig revelation = new();
+    public ReligionSuccessionConfig succession = new();
     public List<ReligionTenetDef> tenets = new();
 }
 
@@ -76,6 +77,18 @@ public sealed class ReligionRevelationConfig
     public float realm_pull = 0.5f;
     // 剧本(科技年历开着)：不早于这一年
     public Dictionary<string, int> calendar_year = new() { ["Church"] = 30, ["Islam"] = 610 };
+}
+
+// 教派承统(见 ChurchSuccession)：普世教会的本宗没有一国奉、只剩零星几城，连续 lapse_years 年就由最大的教派承统
+public sealed class ReligionSuccessionConfig
+{
+    public bool enabled = true;
+    public int lapse_years = 5;
+    // 零星：不多于 remnant_cities 城，或不到承统那支城数的 remnant_share
+    public int remnant_cities = 3;
+    public float remnant_share = 0.1f;
+    // 圣地不在手里时，前一场圣战打完几年就能再号召(平时 15 年)
+    public int reclaim_cooldown_years = 5;
 }
 
 // 一条教义。kind：doctrine 教理(不外传)、ethic 伦理(不排他的才能吸)、practice 仪轨(谁都能吸)、

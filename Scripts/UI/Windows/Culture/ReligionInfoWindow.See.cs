@@ -25,6 +25,7 @@ public partial class ReligionInfoWindow
         var data = religion.GetOrCreate();
         if (data.Caesaropapist) return L("religion_state_caesaropapist");
         if (data.Schism) return L("papacy_state_schism");
+        if (PapacySystem.ExileCity(religion) is { } exile) return F("papacy_state_exile", exile.GetCityName());
         if (PapacySystem.IsCaptive(religion)) return L("papacy_state_captive");
         return L(PapacySystem.Papacy(religion) == null ? "papacy_see_lost" : "papacy_state_free");
     }
@@ -292,7 +293,7 @@ public partial class ReligionInfoWindow
         float y = top + 100f, half = (page.W - Gap) / 2f, tall = page.H - y - foot - Gap;
         Kingdom patron = PapacySystem.AntipopeSee(religion);
         DrawObedience(page.Card(0f, y, half, tall, L("religion_schism_side_rome"), "staff", F("religion_schism_side_detail", rome.Count, $"{1f - share:P0}")),
-            PapacySystem.PopePerson(religion), L("papacy_pope"), PapacySystem.HolyCity(religion)?.GetCityName() ?? L("papacy_see_lost"), PapacySystem.Papacy(religion), rome, "religion:rome");
+            PapacySystem.PopePerson(religion), L("papacy_pope"), PapacySystem.SeeCity(religion)?.GetCityName() ?? L("papacy_see_lost"), PapacySystem.Papacy(religion), rome, "religion:rome");
         DrawObedience(page.Card(half + Gap, y, half, tall, L("religion_schism_side_antipope"), "broken_chain", F("religion_schism_side_detail", rival.Count, $"{share:P0}")),
             PapacySystem.AntipopePerson(religion), L("papacy_antipope"), F("religion_schism_see_detail", schism.see_city_name, patron?.GetKingdomName() ?? L("label_none")), patron, rival,
             "religion:rival");

@@ -3626,6 +3626,7 @@ public partial class ReligionBanner : global::BannerGeneric<global::Religion, gl
 }
 public partial class ReligionData : global::MetaObjectData
 {
+    public global::System.Int64 creator_city_id = -1L;
     public global::System.Int64 creator_kingdom_id = -1L;
     public global::System.String creator_species_id;
     public global::System.Collections.Generic.List<global::System.String> saved_traits = new();

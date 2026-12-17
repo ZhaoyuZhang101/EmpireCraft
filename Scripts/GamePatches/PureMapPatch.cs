@@ -1180,7 +1180,7 @@ public partial class PureMapPatch : GamePatch
         if (city?.data == null || World.world?.religions == null) return false;
         foreach (Religion religion in World.world.religions)
             if (religion?.data != null && !religion.isRekt() && ReligionFaith.IsPapal(religion) &&
-                PapacySystem.HolyCity(religion) == city && PapacySystem.Papacy(religion) != null)
+                PapacySystem.SeeCity(religion) == city && PapacySystem.Papacy(religion) != null)
                 return true;
         return false;
     }

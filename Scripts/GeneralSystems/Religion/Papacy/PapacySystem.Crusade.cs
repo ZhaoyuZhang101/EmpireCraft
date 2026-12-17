@@ -13,10 +13,12 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 圣战(每个宗教每年随教权结算检定一次；同一宗教同时只有一场，打完冷却 15 年)：
-//   · 号召者：教廷；圣地丢了没有教廷时，由本宗教最强的国家(帝国按中央)号召。分出去的教派、地方教会不号召(号召力在本宗，见 CallsHolyWar)。
+// 圣战(每个宗教每年随教权结算检定一次；同一宗教同时只有一场，打完冷却 15 年；
+// 圣地不在手里时只冷却几年，见 CrusadeReadyAt)：
+//   · 号召者：教廷(流亡的也算)；圣地丢了没有教廷时，由本宗教最强的国家(帝国按中央)号召。地方教会、不据圣地的教派不号召
+//     (号召力在本宗，见 CallsHolyWar、PapacySystem.Seats)。
 //   · 目标(依次检定，满足一项就有一半可能号召)：
-//       收复圣地——圣战目标(CrusadeCity：本宗另记的那处，如耶路撒冷；没记就是圣地)被异教国家占着(教权 30 以上)；
+//       收复圣地——圣地不在本教手里(不论教权，号召者在打别的仗也发)；再是另记的那处圣战目标(CrusadeCity，如耶路撒冷)被异教国家占着(教权 30 以上)；
 //       援救同教——同宗教国家被异教国家攻打、已经丢了城(教权 50 以上)，讨伐攻方；
 //       讨伐异端——被绝罚满两年、拒不悔罪的帝国(教权 50 以上)；
 //       东征异教——教权 80 以上、号召者太平无事时，打与本宗教国家接壤的异教国家里城最多的一个。
@@ -42,6 +44,14 @@ public static partial class PapacySystem
         return war != null && war.isAlive() && !war.hasEnded() ? war : null;
     }
 
+    // 几时能再号召圣战。圣地不在手里的等不了那么久：前一场打完 reclaim_cooldown_years 年就能为收复圣地再号召
+    public static double CrusadeReadyAt(Religion religion)
+    {
+        double until = religion.GetOrCreate().CrusadeCooldownUntil;
+        int years = Math.Min(ReligionTenets.Succession.reclaim_cooldown_years, CrusadeCooldownYears);
+        return until >= 0d && LostHolySite(religion) != null ? until - (CrusadeCooldownYears - years) * SecondsPerYear : until;
+    }
+
     // 圣战要收复的城：本宗另记了一处的取那处(真实地图天主教会是耶路撒冷，圣地仍是罗马——用户 2026-11-08 选
     // "罗马是圣地，耶城作圣战目标")，没记就是圣地。教派随本宗
     public static City CrusadeCity(Religion religion)
@@ -58,7 +68,7 @@ public static partial class PapacySystem
     {
         Kingdom holder = city?.kingdom;
         if (city?.data == null || city.isRekt() || holder?.data == null || holder.wild || holder.religion == religion) return false;
-        return city == religion.GetCity() || ReligionSphere.Root(holder.religion) != ReligionSphere.Root(religion);
+        return city == ReligionSphere.HolySite(religion) || ReligionSphere.Root(holder.religion) != ReligionSphere.Root(religion);
     }
 
     private static void TryCrusade(Religion religion)
@@ -66,11 +76,11 @@ public static partial class PapacySystem
         if (!CallsHolyWar(religion)) return;
         var data = religion.GetOrCreate();
         double now = World.world.getCurWorldTime();
-        if (ActiveCrusade(religion) != null || now < data.CrusadeCooldownUntil) return;
+        if (ActiveCrusade(religion) != null || now < CrusadeReadyAt(religion)) return;
         float authority = Authority(religion);
         Kingdom papacy = Papacy(religion);
         Kingdom caller = papacy != null && !IsCaptive(religion) ? papacy : Strongest(religion);
-        if (caller == null || caller.hasEnemies() && papacy != null) return;
+        if (caller == null || caller.hasEnemies() && papacy != null && LostHolySite(religion) == null) return;
         (Kingdom target, int kind) = FindTarget(religion, caller, authority);
         if (target == null || target == caller || UnityEngine.Random.value >= CrusadeChance) return;
         Declare(religion, caller, target, kind);
@@ -78,6 +88,8 @@ public static partial class PapacySystem
 
     private static (Kingdom target, int kind) FindTarget(Religion religion, Kingdom caller, float authority)
     {
+        // 圣地丢了先收复圣地，教权再低也号召得动；再轮到另记的那处
+        if (LostHolySite(religion) is { } site) return (Realm(site.kingdom), CrusadeHolyLand);
         City holy = CrusadeCity(religion);
         if (authority >= 30f && HolyLandLost(religion, holy)) return (Realm(holy.kingdom), CrusadeHolyLand);
         // 讨伐异端：宗教改革分出去的国教会
@@ -125,6 +137,8 @@ public static partial class PapacySystem
         Kingdom summoner = caller;
         caller = CrusadeLeader(religion, summoner, target, out War standing);
         if (caller == null) return false;
+        // 要收复哪一处，号召时就定下(集结期间圣地可能易手)
+        City holyLand = kind == CrusadeHolyLand ? HolyWarCity(religion) : CrusadeCity(religion);
         // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
         void Begun(War war)
         {
@@ -135,7 +149,6 @@ public static partial class PapacySystem
             WarExtension.WarExtraData snapshot = war.GetOrCreate();
             snapshot.crusade_religion_id = religion.data.id;
             snapshot.crusade_kind = kind;
-            City holyLand = CrusadeCity(religion);
             snapshot.crusade_city_id = holyLand?.data?.id ?? -1L;
             if (standing == null) WarGoalSystem.Preset(war, WarGoal.割地);
             war.data.name = string.Format(LM.Get("crusade_war_name"), data.CrusadeCount, religion.name);
@@ -246,10 +259,10 @@ public static partial class PapacySystem
                 AddAuthority(religion, 15f);
                 foreach (Kingdom kingdom in war._list_attackers.ToList())
                     if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsEmpire()) kingdom.GetEmpire()?.AddMandate(25);
-                // 收复圣地：圣地交给教廷；没有教廷时由骑士团在圣地立国，没有骑士团就交给号召者。
+                // 收复圣地：圣地交给教廷(流亡的就此还驻，见 PapacySystem.Seats)；没有教廷时由骑士团在圣地立国，没有骑士团就交给号召者。
                 // 收复的是圣地以外另记的那处(耶路撒冷)：不交教廷，骑士团立国，没有骑士团就归出力最多的同教国(十字军国家)
                 City holy = snapshot.crusade_kind == CrusadeHolyLand ? World.world.cities.get(snapshot.crusade_city_id) : null;
-                bool see = holy != null && holy == religion.GetCity();
+                bool see = holy != null && holy == ReligionSphere.HolySite(religion);
                 if (holy?.data != null && !holy.isRekt() && holy.kingdom?.religion != religion &&
                     !((!see || Papacy(religion) == null) && TryFoundOrderState(religion, holy)))
                 {

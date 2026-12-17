@@ -148,6 +148,10 @@ public static class ReligiousTension
 
     private static readonly (string label, string name, Func<bool> step, Action abort)[] LaterSteps =
     {
+        // 普世教会的本宗断绝，最大的教派承统(见 ChurchSuccession)：在本土立教之前，不然断了的又被复兴到一城
+        Once("宗教·教派承统", "教派承统", ChurchSuccession.YearlyPass),
+        // 圣地归了哪一派、落在异教手里的流亡教廷与收复圣地(见 PapacySystem.Seats)
+        Once("宗教·圣地归属", "圣地归属", PapacySystem.SeatsYearly),
         // 各文明按时代立本土大教、外来民族宗教回流(见 NativeFaithSystem)
         Once("宗教·本土立教", "本土立教", NativeFaithSystem.YearlyPass),
         // 同天下的地方教会并入正教(见 ReligionSphere)

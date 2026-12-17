@@ -76,6 +76,7 @@ public static class ReligionTenets
     public static ReligionHomeConfig Home => Config.home;
     public static ReligionSyncretismConfig Syncretism => Config.syncretism;
     public static ReligionRevelationConfig Revelation => Config.revelation;
+    public static ReligionSuccessionConfig Succession => Config.succession;
 
     private static void EnsureLoaded()
     {
@@ -97,6 +98,7 @@ public static class ReligionTenets
         file.home ??= new ReligionHomeConfig();
         file.syncretism ??= new ReligionSyncretismConfig();
         file.revelation ??= new ReligionRevelationConfig();
+        file.succession ??= new ReligionSuccessionConfig();
         file.tenets ??= new List<ReligionTenetDef>();
         file.syncretism.slots ??= new Dictionary<string, int>();
         file.syncretism.openness ??= new Dictionary<string, float>();

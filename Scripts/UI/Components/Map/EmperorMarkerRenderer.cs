@@ -250,7 +250,7 @@ public static class EmperorMarkerRenderer
             // 教宗按人认(没有实体的教宗也画标记，见 PapacySystem.PopePerson)
             PersonView pope = PapacySystem.PopePerson(religion);
             Kingdom papacy = PapacySystem.Papacy(religion);
-            City holy = PapacySystem.HolyCity(religion);
+            City holy = PapacySystem.SeeCity(religion);
             if (!pope.Exists || papacy == null || holy == null) continue;
             Empire throne = Throne(pope, papacy);
             if (throne != null) PopeThrones.Add(throne.data.id);
@@ -271,7 +271,7 @@ public static class EmperorMarkerRenderer
         {
             if (religion?.data == null || religion.isRekt()) continue;
             Kingdom papacy = PapacySystem.Papacy(religion);
-            City holy = PapacySystem.HolyCity(religion);
+            City holy = PapacySystem.SeeCity(religion);
             if (papacy == null || holy == null || !PapacySystem.PopePerson(religion).Exists || !WesternSee(holy, papacy)) continue;
             Sees.Add(religion);
         }
@@ -419,7 +419,7 @@ public static class EmperorMarkerRenderer
         if (religion?.data == null || religion.isRekt()) return;
         PersonView pope = PapacySystem.PopePerson(religion);
         Kingdom papacy = PapacySystem.Papacy(religion);
-        City holy = PapacySystem.HolyCity(religion);
+        City holy = PapacySystem.SeeCity(religion);
         if (!pope.Exists || papacy == null || holy == null) return;
         tooltip.clear();
         string colorHex = papacy.getColor()?.color_text ?? "#E8BC55";

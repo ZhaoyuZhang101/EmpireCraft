@@ -30,6 +30,15 @@ public static class ReligionExtension
         public long ParentReligionId = -1L;
         public double SplitAt = -1d;
         public double ReligiousPeaceUntil = -1d;
+        // 教派承统(见 ChurchSuccession)：本宗断绝从何时算起(-1 没断)；本教承了本宗之统的时间(-1 没有)与所承之教的名字；
+        // 本宗断了以后改随哪教为本宗(-1 就是母宗教)
+        public double LapsedSince = -1d;
+        public double SucceededAt = -1d;
+        public string SucceededFrom = "";
+        public long RootReligionId = -1L;
+        // 圣地归属(见 PapacySystem.Seats)：记在本宗上——圣地眼下归哪个教派(-1 本宗自己或异教)；流亡教廷驻在哪座城(-1 不在流亡)
+        public long SeatedBranchId = -1L;
+        public long ExileSeeId = -1L;
         // 所属天下(创教者文化的天下标识，见 ReligionSphere)；旧档空着，头一次查时补上
         public string Sphere = "";
         // 宗教类型(FaithType 的名字，见 ReligionFaith)；旧档空着，头一次查时补上

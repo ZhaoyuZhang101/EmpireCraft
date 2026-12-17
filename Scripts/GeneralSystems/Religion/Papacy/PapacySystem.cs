@@ -62,37 +62,35 @@ public static partial class PapacySystem
         empire?.data != null && InstitutionSystem.GetCultureLine(InstitutionSystem.GetCustomsCulture(empire)) == Line;
 
     // 有教廷可言：西方文化、君主制、奉一个有圣地的普世教会(同天下的地方教会没有教廷，见 ReligionSphere；
-    // 别的类型的宗教没有教廷，见 ReligionFaith——犹太文化走罗马制度线也没有)。奉教派的也算：教派没有教廷，只能自行加冕
+    // 别的类型的宗教没有教廷，见 ReligionFaith——犹太文化走罗马制度线也没有)。奉教派的也算：教派不据圣地就没有教廷，只能自行加冕
     public static bool Applies(Empire empire) =>
         empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom != null &&
         !empire.CoreKingdom.isRekt() && IsWestern(empire) && !RepublicSystem.IsRepublic(empire) &&
         RegimeManager.IsMonarchy(empire.CoreKingdom.GetRegime()?.type) && HolyCity(ReligionOf(empire)) != null &&
         ReligionFaith.IsPapal(ReligionOf(empire)) && !ReligionSphere.IsLocalChurch(ReligionOf(empire));
 
-    public static City HolyCity(Religion religion)
-    {
-        City city = religion?.GetCity();
-        return city?.data != null && !city.isRekt() && city.kingdom != null && !city.kingdom.wild ? city : null;
-    }
+    // 本教的圣城：据着圣地的教派取圣地(见 PapacySystem.Seats)，别的取自己那座城
+    public static City HolyCity(Religion religion) => HoldsHolySite(religion) ? ReligionSphere.HolySite(religion) : OwnCity(religion);
 
     // 有教廷(教宗、哈里发座)：普世教会、伊斯兰的本宗(见 ReligionFaith)。同天下的地方教会、分出去的教派都没有——
-    // 一个天下一处圣地、一位教宗，号召力在本宗(见 ReligionSphere"教派与圣地")。
+    // 一个天下一处圣地、一位教宗，号召力在本宗(见 ReligionSphere"教派与圣地")。教派的国占着圣地时教廷归这一教派(见 PapacySystem.Seats)。
     // 伊斯兰分出的分支(什叶派、伊斯玛仪派)例外：自有伊玛目、哈里发座(史上法蒂玛王朝就是什叶派哈里发)，对立哈里发、
     // 伊玛目断绝与复立都靠它(见 IslamicSchismSystem)；圣地仍随本宗，不另立
     public static bool HasSee(Religion religion) =>
         ReligionFaith.HasHierarchy(religion) && !ReligionSphere.IsLocalChurch(religion) &&
-        (!ReligionSphere.IsBranch(religion) || ReligionFaith.IsCaliphal(religion));
+        (!ReligionSphere.IsBranch(religion) || ReligionFaith.IsCaliphal(religion) || HoldsHolySite(religion));
 
-    // 能号召圣战：普世教会、伊斯兰，地方教会和教派不号召
+    // 能号召圣战：普世教会、伊斯兰，地方教会和不据圣地的教派不号召
     public static bool CallsHolyWar(Religion religion) =>
-        ReligionFaith.WagesHolyWar(religion) && !ReligionSphere.IsLocalChurch(religion) && !ReligionSphere.IsBranch(religion);
+        ReligionFaith.WagesHolyWar(religion) && !ReligionSphere.IsLocalChurch(religion) &&
+        (!ReligionSphere.IsBranch(religion) || HoldsHolySite(religion));
 
-    // 教廷：控制圣地的国家(须奉本宗教)
+    // 教廷：控制圣地的国家(须奉本宗教)；流亡的是驻地之国(见 PapacySystem.Seats)
     public static Kingdom Papacy(Religion religion)
     {
         if (!HasSee(religion)) return null;
         Kingdom holder = HolyCity(religion)?.kingdom;
-        return holder?.data != null && !holder.isRekt() && holder.religion == religion ? holder : null;
+        return holder?.data != null && !holder.isRekt() && holder.religion == religion ? holder : ExileCity(religion)?.kingdom;
     }
 
     // 教宗眼下的实体(君主改纯数据后多为空，见 KingdomRulers)；读名字、判身份用 PopePerson
@@ -106,9 +104,11 @@ public static partial class PapacySystem
     }
 
     // 教廷落在世俗强国手里：圣地所在国不是教皇国，而且是帝国的一部分；皇帝兼管的教会(正教会)不算。
-    // 帝都就在圣地的是皇帝即教宗(见 PopeIsEmperor)，不算——教宗不能是自己的囚徒；圣地在皇帝自家领内、帝都在别处的照旧算
+    // 帝都就在圣地的是皇帝即教宗(见 PopeIsEmperor)，不算——教宗不能是自己的囚徒；圣地在皇帝自家领内、帝都在别处的照旧算。
+    // 流亡在外的是投奔，不是囚徒
     public static bool IsCaptive(Religion religion)
     {
+        if (ExileCity(religion) != null) return false;
         Kingdom holder = Papacy(religion);
         Empire empire = holder?.GetEmpire();
         return holder != null && holder.GetKingdomType() != KingdomType.Feudalism_papal_state && empire != null &&
@@ -153,11 +153,12 @@ public static partial class PapacySystem
     // 脱离罗马(宗教改革)或世俗化：施行了世俗化；另立过国教会或君主率国改奉了新教会(national_church_id)；所奉就是宗教改革分出的新教会；
     // 本文化施行了宗教改革而所奉已不是有教廷的本土普世教会(剧本里的路德宗、正教会等)。
     // 以前本文化一施行宗教改革就算脱离——君主还奉着罗马也不交什一税、自行加冕；现在君主没改宗前照旧(见 PapacySystem.Reformation)。
-    // 选帝制帝国的皇帝不随宗教改革脱离罗马(由诸侯改宗，见 HolyRomanSystem.KeepsOldFaith)
+    // 选帝制帝国的皇帝不随宗教改革脱离罗马(由诸侯改宗，见 HolyRomanSystem.KeepsOldFaith)；
+    // 所奉教派据着圣地的，教宗就是自家的，不算脱离(见 PapacySystem.Seats)
     public static bool BrokeWithRome(Empire empire) =>
-        InstitutionSystem.IsEnacted(empire, NodeSecularization) ||
-        (State(empire)?.national_church_id ?? -1L) >= 0 || IsReformedChurch(ReligionOf(empire)) ||
-        InstitutionSystem.IsEnacted(empire, NodeReformation) && !HolyRomanSystem.KeepsOldFaith(empire) && !FollowsRomanSee(empire);
+        InstitutionSystem.IsEnacted(empire, NodeSecularization) || !HoldsHolySite(ReligionOf(empire)) &&
+        ((State(empire)?.national_church_id ?? -1L) >= 0 || IsReformedChurch(ReligionOf(empire)) ||
+         InstitutionSystem.IsEnacted(empire, NodeReformation) && !HolyRomanSystem.KeepsOldFaith(empire) && !FollowsRomanSee(empire));
 
     // 仍奉有教廷的本土普世教会
     private static bool FollowsRomanSee(Empire empire)
@@ -426,7 +427,7 @@ public static partial class PapacySystem
         state.crowned_at = World.world.getCurWorldTime();
         Religion religion = ReligionOf(empire);
         if (!self) AddAuthority(religion, 2f);
-        City holy = state.crowned_by_rival ? AntipopeSeeCity(religion) : HolyCity(religion);
+        City holy = state.crowned_by_rival ? AntipopeSeeCity(religion) : SeeCity(religion);
         // 对立教宗并回人口了也照样主持加冕(只取名字，不落成)
         string popeName = state.crowned_by_rival ? AntipopeName(religion) : RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none"));
         string text = self

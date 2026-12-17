@@ -136,7 +136,7 @@ public static partial class PapacySystem
 
     // 本帝国服从的教廷所在城(加冕、悔罪的地方)
     public static City ObeyedSeeCity(Empire empire, Religion religion) =>
-        FollowsAntipope(empire) ? AntipopeSeeCity(religion) : HolyCity(religion);
+        FollowsAntipope(empire) ? AntipopeSeeCity(religion) : SeeCity(religion);
 
     // 奉某教的国(独立王国与帝国中央)按服从分两边
     public static (List<Kingdom> rome, List<Kingdom> antipope) Obediences(Religion religion)
@@ -248,7 +248,7 @@ public static partial class PapacySystem
         data.Schism = true;
         SeatAntipope(religion, schism, pope, now);
         string text = string.Format(LM.Get("antipope_schism_log"), religion.name, LM.Get("antipope_cause_" + cause),
-            patron.GetKingdomName(), pope.getName(), schism.see_city_name, HolyCity(religion)?.GetCityName() ?? "",
+            patron.GetKingdomName(), pope.getName(), schism.see_city_name, SeeCity(religion)?.GetCityName() ?? "",
             RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none")));
         TranslateHelper.LogEventMessage(text, patron);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);
@@ -548,7 +548,7 @@ public static partial class PapacySystem
     private static void ObedienceChanged(Religion religion, PapalSchismData schism, Kingdom kingdom, bool rival)
     {
         string popeName = rival ? AntipopeName(religion) : RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none"));
-        string place = rival ? schism.see_city_name : HolyCity(religion)?.GetCityName() ?? "";
+        string place = rival ? schism.see_city_name : SeeCity(religion)?.GetCityName() ?? "";
         string text = string.Format(LM.Get("antipope_obedience_log"), kingdom.GetKingdomName(), popeName, place);
         TranslateHelper.LogEventMessage(text, kingdom);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, text);

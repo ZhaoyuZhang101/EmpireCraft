@@ -42,7 +42,7 @@ public static partial class TerminalHost
                 // 教宗、皇帝按人认(君主改纯数据后多半没有实体，见 KingdomRulers)
                 PersonView pope = PapacySystem.PopePerson(religion);
                 Kingdom papacy = PapacySystem.Papacy(religion);
-                City holy = PapacySystem.HolyCity(religion);
+                City holy = PapacySystem.SeeCity(religion);
                 if (!pope.Exists || papacy == null || holy == null || !WesternSee(holy, papacy)) continue;
                 Empire throne = Throne(pope, papacy);
                 if (throne != null) thrones.Add(throne.data.id);
@@ -220,6 +220,7 @@ public static partial class TerminalHost
 
     private static string SeeState(Religion religion, Kingdom papacy, bool captive)
     {
+        if (PapacySystem.ExileCity(religion) is { } exile) return string.Format(LM.Get("papacy_state_exile"), exile.GetCityName());
         if (!captive) return LM.Get("papacy_state_free");
         var data = religion.GetOrCreate();
         int years = data.CaptiveSince >= 0d ? Date.getYearsSince(data.CaptiveSince) : 0;
@@ -266,9 +267,9 @@ public static partial class TerminalHost
             bool emperor = empire?.data != null && empire.CoreKingdom == realm && PapacySystem.IsWestern(empire);
             Religion asPope = PapacySystem.PopeOf(realm);
             Religion religion = asPope ?? (emperor ? PapacySystem.ReligionOf(empire) : realm.religion);
-            if (religion?.data == null || PapacySystem.HolyCity(religion) == null) return;
+            if (religion?.data == null || PapacySystem.SeeCity(religion) == null) return;
             Kingdom papacy = PapacySystem.Papacy(religion);
-            if (asPope == null && !emperor && (papacy == null || !WesternSee(PapacySystem.HolyCity(religion), papacy))) return;
+            if (asPope == null && !emperor && (papacy == null || !WesternSee(PapacySystem.SeeCity(religion), papacy))) return;
             var page = new JObject { ["church"] = TerminalIntel.Strip(religion.name ?? "") };
             var rows = new JArray();
             float authority = PapacySystem.Authority(religion);

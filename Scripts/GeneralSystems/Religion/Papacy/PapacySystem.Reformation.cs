@@ -57,11 +57,29 @@ public static partial class PapacySystem
 
     #region 查询
 
-    // 宗教改革分出的新教会(改革者、诸侯、国教会)
+    // 宗教改革分出的新教会(改革者、诸侯、国教会)；承了本宗之统的不算(见 ChurchSuccession)
     public static bool IsReformedChurch(Religion religion)
     {
-        SplitOriginData origin = religion?.data == null ? null : religion.GetOrCreate().SplitOrigin;
+        SplitOriginData origin = religion?.data == null || Succeeded(religion) ? null : religion.GetOrCreate().SplitOrigin;
         return origin != null && origin.kind is OriginPriest or OriginPrince or OriginNational;
+    }
+
+    private static bool Succeeded(Religion religion) => religion?.data != null && religion.GetOrCreate().SucceededAt >= 0d;
+
+    // 承了统的新教会：本文化施行的宗教改革改的是旧教，不再推着它分(教权低落、圣战屡败、对立教宗之争照旧能分)
+    public static bool ReformedSee(Religion religion) =>
+        Succeeded(religion) && !religion.GetOrCreate().Caesaropapist && religion.GetOrCreate().SplitOrigin?.kind != OriginRivalLine;
+
+    // 教派承统之后：奉它的帝国不再算脱离罗马
+    public static void AcceptSee(Religion heir)
+    {
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER?.ToList() ?? new List<Empire>())
+        {
+            PapalRelationState state = empire?.data?.papal;
+            if (state == null || empire.isRekt() || state.national_church_id != heir.data.id && ReligionOf(empire) != heir) continue;
+            state.national_church_id = -1L;
+            MonarchyLegitimacy.Invalidate(empire);
+        }
     }
 
     public static SplitOriginData SplitOrigin(Religion religion) => religion?.data == null ? null : religion.GetOrCreate().SplitOrigin;
@@ -146,6 +164,7 @@ public static partial class PapacySystem
         PapalSchismData schism = ActiveSchism(religion);
         bool early = ReligionSchismSystem.EarlyReformation(religion) ||
                      schism != null && Date.getYearsSince(schism.started_at) >= SchismSparkYears;
+        bool settled = ReformedSee(religion);
         Kingdom see = Realm(Papacy(religion));
         City holy = HolyCity(religion);
         float mapSize = Mathf.Max(1f, Mathf.Max(MapBox.width, MapBox.height));
@@ -155,7 +174,7 @@ public static partial class PapacySystem
         foreach (Kingdom kingdom in World.world.kingdoms.list)
         {
             if (!SchismAlive(kingdom) || kingdom.religion != religion || Realm(kingdom) == see || !ReformableRealm(kingdom)) continue;
-            bool enacted = InstitutionSystem.IsEnacted(CultureService.GetInstitutionCulture(kingdom), NodeReformation);
+            bool enacted = !settled && InstitutionSystem.IsEnacted(CultureService.GetInstitutionCulture(kingdom), NodeReformation);
             if (!enacted && !early) continue;
             anyEnacted |= enacted;
             foreach (City city in kingdom.cities)

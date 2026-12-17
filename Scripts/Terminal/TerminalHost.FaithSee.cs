@@ -60,7 +60,7 @@ public static partial class TerminalHost
         var json = new JObject
         {
             ["who"] = who, ["say"] = FaithWords("say_see_" + mood, religion), ["mood"] = LM.Get("tfa_mood_see_" + mood),
-            ["own"] = own, ["gone"] = see == null, ["op"] = opinion, ["seat"] = PapacySystem.HolyCity(religion)?.GetCityName() ?? "",
+            ["own"] = own, ["gone"] = see == null, ["op"] = opinion, ["seat"] = PapacySystem.SeeCity(religion)?.GetCityName() ?? "",
             ["authority"] = Mathf.RoundToInt(PapacySystem.Authority(religion)), ["crown"] = empire == null ? -1 : Mathf.RoundToInt(empire.Legitimacy)
         };
         var cells = new JArray();
@@ -167,7 +167,7 @@ public static partial class TerminalHost
         (Kingdom leader, Kingdom target, War war) = CrusadeNow(religion);
         string bar = FaithBar(seat);
         int stage = war != null ? 2 : target != null ? 1 : 0, kind = war?.GetOrCreate().crusade_kind ?? 0;
-        double cooldown = religion.GetOrCreate().CrusadeCooldownUntil - World.world.getCurWorldTime();
+        double now = World.world.getCurWorldTime(), cooldown = religion.GetOrCreate().CrusadeCooldownUntil - now, wait = PapacySystem.CrusadeReadyAt(religion) - now;
         Kingdom caller = PapacySystem.CrusadeCaller(religion);
         // 打完头一年：分封
         int shown = stage == 0 && cooldown > 14d * 60d ? 3 : stage;
@@ -178,7 +178,7 @@ public static partial class TerminalHost
         PersonView marshal = front == null ? default : front.RulerPerson();
         var json = new JObject
         {
-            ["stages"] = new JArray(Enumerable.Range(0, 4).Select(i => FaithWords("war_" + i, religion))), ["stage"] = shown, ["rest"] = cooldown > 0d ? Mathf.CeilToInt((float)(cooldown / 60d)) : 0,
+            ["stages"] = new JArray(Enumerable.Range(0, 4).Select(i => FaithWords("war_" + i, religion))), ["stage"] = shown, ["rest"] = wait > 0d ? Mathf.CeilToInt((float)(wait / 60d)) : 0,
             ["who"] = front == null ? HeadJson(realm, religion) : WarFace(marshal, front, LM.Get(stage == 0 ? "tfa_war_caller" : "tfa_war_leader")),
             ["say"] = FaithWords("say_war_" + (shown == 0 && target == null ? "none" : shown.ToString()), religion), ["mood"] = LM.Get("tfa_mood_war_" + shown)
         };

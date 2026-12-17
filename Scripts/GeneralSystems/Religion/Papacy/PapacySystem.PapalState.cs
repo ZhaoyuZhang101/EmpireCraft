@@ -27,8 +27,7 @@ public static partial class PapacySystem
     public static bool HoldsHolyCity(Kingdom kingdom)
     {
         if (kingdom?.data == null || kingdom.isRekt() || !kingdom.hasReligion() || !HasSee(kingdom.religion)) return false;
-        City holy = kingdom.religion.GetCity();
-        return holy?.data != null && !holy.isRekt() && holy.kingdom == kingdom;
+        return HolyCity(kingdom.religion)?.kingdom == kingdom;
     }
 
     // 换政体前记下圣城之主的宗教等级，重建之后用 KeepTheocracy 还原政教合一
@@ -62,7 +61,7 @@ public static partial class PapacySystem
             {
                 // 只看有教廷的(教派、地方教会那座城只是中心，立不了教宗国)
                 if (religion?.data == null || religion.isRekt() || !HasSee(religion)) continue;
-                City holy = religion.GetCity();
+                City holy = HolyCity(religion) ?? religion.GetCity();
                 if (holy?.data == null || holy.isRekt()) continue;
                 Kingdom holder = holy.kingdom;
                 bool western = InstitutionSystem.GetCultureLine(CultureService.GetMainCulture(holy)) == Line ||

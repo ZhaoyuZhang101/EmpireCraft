@@ -85,7 +85,9 @@ public static class ReligionSphere
         if (religion?.data != null && sphere.Length > 0) religion.GetOrCreate().Sphere = sphere;
     }
 
-    public static bool IsNative(Religion religion) => religion?.data != null && religion.GetOrCreate().ParentReligionId < 0;
+    // 承了本宗之统的教派也算本土(见 ChurchSuccession)
+    public static bool IsNative(Religion religion) => religion?.data != null &&
+                                                      (religion.GetOrCreate().ParentReligionId < 0 || religion.GetOrCreate().SucceededAt >= 0d);
 
     #region 教派与圣地
 
@@ -93,14 +95,20 @@ public static class ReligionSphere
     // "圣地应该一个天下只能有一个""能冠以天下名的教宗就只能有一个")：
     //   · 教派：从普世教会、伊斯兰分出去的(母宗教还在、类型相同)——东正教会、新教各宗、国教会、什叶派。不另立圣地，没有教宗，
     //     不号召圣战；圣地随本宗，自己记的那座城(Religion.CityID)只是本宗的中心。伊斯兰的分支例外，自有伊玛目、哈里发座
-    //     (见 PapacySystem.HasSee、IslamicSchismSystem)，圣地照样随本宗；
+    //     (见 PapacySystem.HasSee、IslamicSchismSystem)，圣地照样随本宗。普世教会的教派占着圣地时，教廷归它、教宗在圣地(见 PapacySystem.Seats)；
     //   · 地方教会(同天下的本土小教)没有圣地，那座城也只是中心；
     //   · 别的类型(法教、腾格里等)照旧各有圣地，分出的也一样(佛教、萨满本是另一教，只是记了所出)。
-    // 母宗教绝了，教派才自立，自己那座城成圣地。
+    // 母宗教绝了，教派才自立：普世教会由最大的一支承统，其余改随它(RootReligionId，见 ChurchSuccession)。
     public static Religion BranchParent(Religion religion)
     {
         if (!Alive(religion) || !ReligionFaith.HasHierarchy(religion)) return null;
-        long id = religion.GetOrCreate().ParentReligionId;
+        ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
+        if (data.SucceededAt >= 0d) return null;
+        return SameFaith(religion, data.RootReligionId) ?? SameFaith(religion, data.ParentReligionId);
+    }
+
+    private static Religion SameFaith(Religion religion, long id)
+    {
         Religion parent = id >= 0 ? World.world.religions.get(id) : null;
         return Alive(parent) && parent != religion && ReligionFaith.Of(parent) == ReligionFaith.Of(religion) ? parent : null;
     }
@@ -125,14 +133,14 @@ public static class ReligionSphere
     {
         Religion root = Root(religion);
         if (!Alive(root) || IsLocalChurch(root)) return null;
-        return PapacySystem.HolyCity(root);
+        return PapacySystem.OwnCity(root);
     }
 
     // 本宗的中心：教派、地方教会自己记的那座城(不是圣地)；别的返回空
     public static City Center(Religion religion)
     {
         if (!Alive(religion) || !IsBranch(religion) && !IsLocalChurch(religion)) return null;
-        return PapacySystem.HolyCity(religion);
+        return PapacySystem.OwnCity(religion);
     }
 
     #endregion
@@ -306,7 +314,7 @@ public static class ReligionSphere
     }
 
     // 地方教会整体改奉正教：奉它的城(连城中实体)、以它为国教的国与君主、各处还信它的人
-    private static void Absorb(Religion local, Religion orthodox)
+    internal static void Absorb(Religion local, Religion orthodox)
     {
         if (!Alive(local) || !Alive(orthodox) || local == orthodox) return;
         Kingdom witness = null;

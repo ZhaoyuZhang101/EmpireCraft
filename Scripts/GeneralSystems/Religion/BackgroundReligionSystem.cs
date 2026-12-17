@@ -340,7 +340,7 @@ public static class BackgroundReligionSystem
             float weight = NeighbourWeight * ReligionFaith.Mission(religion) * ReligionSphere.CrossFactor(religion, sphere) *
                            (religion == state ? 1f : FaithAffairs.Mission(city.kingdom, religion)) *
                            Mathf.Sqrt(people[neighbour]) * reach;
-            if (religion.GetCity() == neighbour && (strength >= 0f ? strength >= HolyReachMin : HolyReach(neighbour, city)))
+            if ((religion.GetCity() == neighbour || PapacySystem.HolyCity(religion) == neighbour) && (strength >= 0f ? strength >= HolyReachMin : HolyReach(neighbour, city)))
                 weight *= HolyCityFactor * ReligionTenets.HolyCityFactor(religion);
             Add(pressure, religion, weight);
         }
@@ -409,7 +409,7 @@ public static class BackgroundReligionSystem
 
     // 圣地守本教；奉国教的都城随朝廷，不被邻城带走
     private static bool Anchored(City city, Religion current) =>
-        current.GetCity() == city || city.isCapitalCity() && city.kingdom.religion == current;
+        current.GetCity() == city || PapacySystem.HolyCity(current) == city || city.isCapitalCity() && city.kingdom.religion == current;
 
     // 城改信：城主等本城实体一并改信(君主除外，国教由他定)；没有国教的国家都城改信即立为国教
     public static void Convert(City city, Religion religion, Religion old)
@@ -482,7 +482,7 @@ public static class BackgroundReligionSystem
         {
             if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || !kingdom.hasReligion() || kingdom.capital == null) continue;
             Religion religion = kingdom.religion;
-            if (religion.GetCity() != kingdom.capital) continue;
+            if (religion.GetCity() != kingdom.capital && PapacySystem.HolyCity(religion) != kingdom.capital) continue;
             Regime regime = kingdom.GetRegime();
             if (regime == null || regime.type != RegimeType.Feudalism || regime.GetReligionLevel() != ReligionLevel.High) continue;
             if (households == null)
