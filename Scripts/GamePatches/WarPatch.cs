@@ -108,6 +108,12 @@ public class WarPatch: GamePatch
 #endif
     
     private static readonly HashSet<long> _brokenWarsLogged = new();
+    // 一方空了的战争头一回看到是什么时候
+    private static readonly Dictionary<long, double> _emptySince = new();
+
+    // 一方已经一国不剩。看存档里的名单：原版 removeFromWar 先从它里头摘人、再叫 endWar，运行时名单最后才重排
+    private static bool SideGone(War war) => war?.data?.list_attackers != null && war.data.list_defenders != null &&
+        !war.isTotalWar() && (war.data.list_attackers.Count == 0 || war.data.list_defenders.Count == 0);
 
     public static void BeforeLeaveWar(War __instance, Kingdom pKingdom)
     {
@@ -127,7 +133,20 @@ public class WarPatch: GamePatch
         if (__instance?.data == null || __instance.hasEnded()) return true;
         if (__instance.getMainAttacker() != null &&
             (__instance.isTotalWar() || __instance.getMainDefender() != null &&
-             __instance.getMainAttacker() != __instance.getMainDefender())) return true;
+             __instance.getMainAttacker() != __instance.getMainDefender()))
+        {
+            if (!SideGone(__instance))
+            {
+                if (_emptySince.Count > 0) _emptySince.Remove(__instance.data.id);
+                return true;
+            }
+            // 一方已经一国不剩：原版每次更新报一条"should never happen here"，仗永远不完。
+            // 隔一段世界时间还是这样才收场，免得抢在正结算到一半的前头(结算里会连带更新战争)
+            double now = World.world.getCurWorldTime();
+            if (!_emptySince.TryGetValue(__instance.data.id, out double since)) _emptySince[__instance.data.id] = since = now;
+            if (now == since) return false;
+            _emptySince.Remove(__instance.data.id);
+        }
         try
         {
             World.world.wars.endWar(__instance, WarWinner.Nobody);
@@ -139,7 +158,7 @@ public class WarPatch: GamePatch
             return false;
         }
         if (_brokenWarsLogged.Add(__instance.data.id))
-            LogService.LogInfo($"[EmpireCraft] 战争 {__instance.data.name} 主攻/主守方缺失或相同，已自动结束");
+            LogService.LogInfo($"[EmpireCraft] 战争 {__instance.data.name} 一方缺失、相同或全部退出，已自动结束");
         return false;
     }
 
@@ -243,6 +262,7 @@ public class WarPatch: GamePatch
 
         _warMobilizedKingdoms.Remove(__instance);
         _expandingFeudalWars.Remove(__instance);
+        if (__instance?.data != null) _emptySince.Remove(__instance.data.id);
         __instance.RemoveExtraData<War, WarExtraData>();
     }
 
@@ -294,16 +314,18 @@ public class WarPatch: GamePatch
     public static bool end_war(WarManager __instance, War pWar, WarWinner pWinner = WarWinner.Nobody)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pWar)) return true;
+        // 一方最后一国也退出了就没有仗可打，下面几条都不拦：拦下来人已经摘走，这场仗再也结束不了
+        bool gone = SideGone(pWar);
         // 最短战期：开战不满三年不得议和(见 WarPeaceRules)。只拦议和，分胜负、一方亡国照旧；玩家强制停战不受此限
-        if (pWinner == WarWinner.Peace && !EmpireCraft.Scripts.GeneralSystems.WarPeaceRules.MayNegotiate(pWar)) return false;
+        if (!gone && pWinner == WarWinner.Peace && !EmpireCraft.Scripts.GeneralSystems.WarPeaceRules.MayNegotiate(pWar)) return false;
         SmoothBorders.RefreshWar(pWar);
-        if (pWinner == WarWinner.Attackers && pWar.GetEmpireWarType() == EmpireWarType.索取法理 &&
+        if (!gone && pWinner == WarWinner.Attackers && pWar.GetEmpireWarType() == EmpireWarType.索取法理 &&
             !pWar.IsMainDefenderEliminated() &&
             !pWar.AreAllDeJureTitleZonesControlledByAttackers(pWar.GetTitleTarget()))
         {
             return false;
         }
-        if (pWinner == WarWinner.Attackers && pWar.GetEmpireWarType() == EmpireWarType.去帝号 &&
+        if (!gone && pWinner == WarWinner.Attackers && pWar.GetEmpireWarType() == EmpireWarType.去帝号 &&
             !pWar.IsMainDefenderEliminated() && !pWar.HasLegitimacyOccupationThreshold())
         {
             return false;
