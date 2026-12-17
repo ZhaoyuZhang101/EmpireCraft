@@ -5699,6 +5699,8 @@
   "empire_reign_duration": "Reign",
   "current_selected_province": "Currently Selected Province",
   "province_name": "Province Name",
+  "prefecture_name": "Prefecture Name",
+  "prefecture_name_tip": "Used by Han-style prefectures, independent of the realm name. Leave empty to use the first character of the seat city",
   "province_leader": "Local Official",
   "province_level": "Administrative Level",
   "adults": "Adult Population",

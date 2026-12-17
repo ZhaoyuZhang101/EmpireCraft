@@ -3465,11 +3465,11 @@ public static class KingdomExtension
         return ProvinceFront(kingdom, title);
     }
 
-    // 郡县制的"州"直接用王国法理的名(魏州、齐州)，不套省份名(用户 2026-12-13)；道、路、省照省份名
+    // 郡县制的"州"另有州名，取法理首府城名头一个字(见 PrefectureNaming)；道、路、省照省份名
     private static string ProvinceFront(Kingdom kingdom, KingdomTitle title) =>
-        kingdom.NamedByTitle() && !string.IsNullOrWhiteSpace(title.data?.name) ? title.data.name : GetProvinceName(title);
+        kingdom.IsPrefecture() && PrefectureNaming.NameOf(title) is { Length: > 0 } name ? name : GetProvinceName(title);
 
-    public static bool NamedByTitle(this Kingdom kingdom) =>
+    public static bool IsPrefecture(this Kingdom kingdom) =>
         kingdom.GetOrCreate().kingdomType == KingdomType.LvLing_province &&
         EmpireCraft.Scripts.GeneralSystems.DynastyNaming.KingdomTypeKey(kingdom, KingdomType.LvLing_province) == "dynasty_province_han";
 

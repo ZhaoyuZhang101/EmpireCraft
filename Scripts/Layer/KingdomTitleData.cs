@@ -37,6 +37,13 @@ public class KingdomTitleData: MetaObjectData
     public long owner_identity = -1L;
     public bool ShouldSerializeowner_identity() => owner_identity > 0;
     public string province_name { get; set; }
+    // 州名(见 PrefectureNaming)：手填的；自动起的、照哪个首府城名起的(自动的为空＝用法理名)
+    public string prefecture_name = "";
+    public bool ShouldSerializeprefecture_name() => !string.IsNullOrEmpty(prefecture_name);
+    public string prefecture_auto = "";
+    public bool ShouldSerializeprefecture_auto() => !string.IsNullOrEmpty(prefecture_auto);
+    public string prefecture_from = "";
+    public bool ShouldSerializeprefecture_from() => !string.IsNullOrEmpty(prefecture_from);
     // 名字照地名起的(城名、当时所属行政区的名字)：王国照旧可以这么叫，称帝时不拿它当帝国号(见 RealmNamingSystem.PlaceTitle)
     public bool place_name;
     // 法理名合不合法理文化已经核对过(见 NameCultureRepair)：只核对一次，以后法理文化变了名字也不改

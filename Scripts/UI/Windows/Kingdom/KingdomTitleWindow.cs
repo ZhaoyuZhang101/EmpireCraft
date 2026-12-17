@@ -770,7 +770,7 @@ namespace EmpireCraft.Scripts.UI.Windows
 
             const float x = left + 8f;
             float width = page.W - x;
-            Pane now = page.Card(x, top, width, 196f, LM.Get("title_name_now"), "brush", null, true);
+            Pane now = page.Card(x, top, width, 264f, LM.Get("title_name_now"), "brush", null, true);
             now.Text(LM.Get("title_name"), 0f, 0f, now.W, 22f, ShellColors.Muted, 14f);
             now.Input(0f, 24f, now.W, 34f, title.data.name, null, value =>
             {
@@ -783,8 +783,15 @@ namespace EmpireCraft.Scripts.UI.Windows
                 title.data.province_name = value;
                 title.RefreshAdministrativeDivisionNames();
             });
+            now.Text(LM.Get("prefecture_name"), 0f, 136f, now.W, 22f, ShellColors.Muted, 14f);
+            now.Input(0f, 160f, now.W, 34f, title.data.prefecture_name, PrefectureNaming.AutoName(title), value =>
+            {
+                PrefectureNaming.Set(title, value);
+                Refresh();
+            });
+            now.Hit(0f, 136f, now.W, 22f, null, LM.Get("prefecture_name"), LM.Get("prefecture_name_tip"));
             List<string> addable = CultureService.CultureKeys.Where(culture => !cultures.Contains(culture)).ToList();
-            Pane add = page.Card(x, top + 204f, width, page.H - top - 204f, LM.Get("kingdom_title_name_history_add_culture"), "open_book", addable.Count.ToString());
+            Pane add = page.Card(x, top + 272f, width, page.H - top - 272f, LM.Get("kingdom_title_name_history_add_culture"), "open_book", addable.Count.ToString());
             Pane grid = add.Scroll(0f, 0f, add.W, add.H, (addable.Count + 1) / 2 * 42f, "title_names_add");
             float half = (grid.W - 6f) / 2f;
             for (int i = 0; i < addable.Count; i++)

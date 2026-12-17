@@ -5790,6 +5790,8 @@
   "empire_reign_duration": "在位",
   "current_selected_province": "目前選擇的省份",
   "province_name": "省份名稱",
+  "prefecture_name": "州名",
+  "prefecture_name_tip": "漢制的州用這個名，與國號互不相干。空著則取首府城名的頭一個字",
   "province_leader": "地方官員",
   "province_level": "地方級別",
   "adults": "成年人口",

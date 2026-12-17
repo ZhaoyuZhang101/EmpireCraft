@@ -632,7 +632,7 @@ public static class DeJureDeskScreen
         List<KingdomTitle> rank = TitleImportanceSystem.Rank(title);
         int place = rank.IndexOf(title) + 1;
         bool centre = TitleImportanceSystem.IsCentre(title);
-        var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{place}/{rank.Count}|{centre}");
+        var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{title?.data.prefecture_name}|{PrefectureNaming.AutoName(title)}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{place}/{rank.Count}|{centre}");
         if (_selected != null) key.Append(ShellColors.Tag(ColorOf(_layer, _selected)));
         foreach (object unit in units.Concat(shared).Concat(Pending)) key.Append('|').Append(Id(unit)).Append(DeJureEditing.UnitName(unit));
         key.Append('#').Append(units.Count).Append('#').Append(shared.Count);
@@ -671,7 +671,7 @@ public static class DeJureDeskScreen
         const float inner = RightWidth - 22f;
         object group = _selected;
         DeJureLayer layer = _layer;
-        float height = title != null ? 262f : layer == DeJureLayer.Core ? 196f : 120f, y = 45f;
+        float height = title != null ? 295f : layer == DeJureLayer.Core ? 196f : 120f, y = 45f;
         Pane card = side.WholeCard(0f, 0f, RightWidth, height, T("selected", LayerName), Layers[(int)layer].icon);
         Pane swatch = card.Sub(RightWidth - 46f, 8f, 32f, 24f, "Color");
         Swatch(swatch, 0f, 0f, 32f, 24f, ColorOf(layer, group));
@@ -699,6 +699,13 @@ public static class DeJureDeskScreen
             card.Input(116f, y, inner - 105f, 30f, title.data.province_name, "", text =>
             {
                 DeJureEditing.RenameProvince(title, text);
+                if (_root != null) Changed();
+            });
+            y += 33f;
+            Caption("city", LM.Get("prefecture_name"));
+            card.Input(116f, y, inner - 105f, 30f, title.data.prefecture_name, PrefectureNaming.AutoName(title), text =>
+            {
+                DeJureEditing.RenamePrefecture(title, text);
                 if (_root != null) Changed();
             });
             y += 33f;

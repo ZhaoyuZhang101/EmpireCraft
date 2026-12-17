@@ -263,6 +263,13 @@ public static class DeJureEditing
         Record(() => SetProvince(title, name));
     }
 
+    // 州名：空着交还自动
+    public static void RenamePrefecture(KingdomTitle title, string name)
+    {
+        if (!Alive(title) || (name?.Trim() ?? "") == title.data.prefecture_name) return;
+        Record(() => PrefectureNaming.Set(title, name));
+    }
+
     // 名字同时记进法理文化的历代地名，以后文化换走又换回来还叫它
     private static void SetName(KingdomTitle title, string name)
     {
@@ -304,14 +311,14 @@ public static class DeJureEditing
     {
         // 动手前那份数据的浅拷贝：法理被撤销后照它复原
         public KingdomTitleData Data;
-        public string Name, Province;
+        public string Name, Province, Prefecture;
         public long Seat;
         public int Color;
         public float? Importance;
         public Dictionary<long, float> Pins;
         public List<long> Realms = new();
 
-        public string Key => $"{Name}|{Province}|{Seat}|{Color}|{Importance}|{(Pins == null ? "" : string.Join(",", Pins.OrderBy(pair => pair.Key)))}";
+        public string Key => $"{Name}|{Province}|{Prefecture}|{Seat}|{Color}|{Importance}|{(Pins == null ? "" : string.Join(",", Pins.OrderBy(pair => pair.Key)))}";
     }
 
     private sealed class CityState
@@ -369,6 +376,7 @@ public static class DeJureEditing
             shot.Titles[title.id] = new TitleState
             {
                 Data = (KingdomTitleData)CloneMethod.Invoke(title.data, null), Name = title.data.name, Province = title.data.province_name,
+                Prefecture = title.data.prefecture_name,
                 Seat = title.title_capital?.data?.id ?? -1L, Color = title.data.map_color, Importance = title.data.importance_pin,
                 Pins = title.data.affinity_pins == null ? null : new Dictionary<long, float>(title.data.affinity_pins)
             };
@@ -504,6 +512,7 @@ public static class DeJureEditing
             TitleState state = pair.Value;
             if (title.data.name != state.Name) SetName(title, state.Name);
             if (title.data.province_name != state.Province) SetProvince(title, state.Province);
+            if (title.data.prefecture_name != state.Prefecture) PrefectureNaming.Set(title, state.Prefecture);
             title.data.map_color = state.Color;
             title.data.importance_pin = state.Importance;
             title.data.affinity_pins = state.Pins == null ? null : new Dictionary<long, float>(state.Pins);

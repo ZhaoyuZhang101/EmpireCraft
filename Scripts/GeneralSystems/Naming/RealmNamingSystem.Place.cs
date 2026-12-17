@@ -36,8 +36,8 @@ public static partial class RealmNamingSystem
                 names.Add(EmpireCoreManager.NormalizeCoreName(city.GetCityName()));
         foreach (Kingdom kingdom in World.world.kingdoms?.list ?? Enumerable.Empty<Kingdom>())
             if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsAdministrativeKingdomType() &&
-                // 汉制的州名取自王国法理(见 KingdomExtension.ProvinceFront)，是州随国名，不是国随地名
-                !kingdom.NamedByTitle())
+                // 汉制的州名单起(见 PrefectureNaming)，撞了名的退回法理名，不能反过来把法理名算成地名
+                !kingdom.IsPrefecture())
                 names.Add(EmpireCoreManager.NormalizeCoreName(kingdom.EnsureKingdomCoreName()));
         names.Remove("");
         return names;
