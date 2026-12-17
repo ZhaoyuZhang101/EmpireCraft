@@ -166,11 +166,11 @@ public static class Audience
         AudienceBook.Touch();
     }
 
-    private static void Fail(AudienceAsk ask, string why, int status)
+    private static void Fail(AudienceAsk ask, string why, int status, string trouble = "")
     {
         Trouble = new AudienceTrouble { Ask = ask, Why = why, Status = status };
         // 只记缘由与状态码：回话、地址里可能带着密钥
-        LogService.LogInfo($"[EmpireCraft][召见] 没有回话: {why} {status}");
+        LogService.LogInfo($"[EmpireCraft][召见] 没有回话: {why} {status}{trouble}");
         AudienceBook.Touch();
     }
 
@@ -193,7 +193,7 @@ public static class Audience
         AudienceReply reply = Read(ask);
         if (reply == null)
         {
-            Fail(ask, ask.Failed ?? "garbled", ask.Status);
+            Fail(ask, ask.Failed ?? "garbled", ask.Status, ask.Trouble);
             return;
         }
         Keep(ask, reply);

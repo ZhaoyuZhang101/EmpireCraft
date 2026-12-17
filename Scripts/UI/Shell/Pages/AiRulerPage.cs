@@ -331,7 +331,7 @@ public sealed class AiRulerPage
 
     private static string Named(ScribeProvider provider) => provider.name.Length > 0 ? provider.name : LM.Get("scribe_provider_" + provider.id);
 
-    public static string Yuan(double value) => value.ToString(value < 10d ? "0.00" : "0.0", global::System.Globalization.CultureInfo.InvariantCulture);
+    public static string Yuan(double value) => AiRulerRules.Yuan(value);
 
     // 上头三行是这一国的：多久一问、一回几件、动用国库几成；底下的额度各国共用
     private void DrawBudget(Pane card, AiRulerSeat terms, AiRulerSeat seat)

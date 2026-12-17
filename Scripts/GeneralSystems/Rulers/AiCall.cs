@@ -16,7 +16,7 @@ public class AiCall
     internal ScribeWire Wire;
     // Posted：已经发出去了，断在半路也当花了钱算
     internal volatile bool Cancelled, Done, Posted;
-    internal string Failed, Text = "";
+    internal string Failed, Text = "", Finish = "";
     internal int Status;
     internal long Sent, Received, Cached, WorstSent, WorstReceived;
     internal (double sent, double received)? Price;
@@ -127,10 +127,14 @@ public class AiCall
             return;
         }
         (string text, long sent, long received, long cached) = AiRulerRules.Read(reply);
+        Finish = AiRulerRules.Finish(reply);
         // 重问过的，两回都算钱
         (Text, Sent, Received, Cached) = (text, Sent + sent, Received + received, Cached + cached);
         if (Text.Trim().Length == 0) Failed = "empty";
     }
+
+    // 回了话却认不出来：缘由记进日志。别的没办成的返回空
+    internal string Trouble => Failed == null ? " " + AiRulerRules.Trouble(Text, Finish, Received) : "";
 
     // 停下：发出去了的照样记账。返回这一次的用量
     internal (long tokens, double cost) Abort()

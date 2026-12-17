@@ -294,7 +294,7 @@ public static class AiRuler
         AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text, seat.most, seat.detail) : null;
         if (reply == null)
         {
-            Fail(seat, ask.Failed ?? "garbled", ask.Status);
+            Fail(seat, ask.Failed ?? "garbled", ask.Status, ask.Trouble);
             return;
         }
         seat.failed = "";
@@ -350,13 +350,13 @@ public static class AiRuler
         return (AiRulerRules.Cost(reads, writes, price.sent, price.received) + AiRulerRules.Cost(start, 0L, ScribeSettings.Current.CachedPriceOf(provider), 0d), start + reads + writes);
     }
 
-    private static void Fail(AiRulerSeat seat, string why, int status)
+    private static void Fail(AiRulerSeat seat, string why, int status, string trouble = "")
     {
         seat.failed = why;
         seat.failed_status = status;
         AiRulerBook.Touch();
         // 只记缘由与状态码：回话、地址里可能带着密钥
-        LogService.LogInfo($"[EmpireCraft][AI执政] {seat.name} 没有回话: {why} {status}");
+        LogService.LogInfo($"[EmpireCraft][AI执政] {seat.name} 没有回话: {why} {status}{trouble}");
     }
 
     private static void Charge(AiRulerSeat seat, (long tokens, double cost) used)

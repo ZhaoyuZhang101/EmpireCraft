@@ -222,10 +222,48 @@ public sealed class AiRulerRules
         }
     }
 
+    // 接口说的停笔缘由：stop 写完了、length 写到字数上限被截断；没说的是空
+    public static string Finish(string body)
+    {
+        try
+        {
+            return Tidy(Word((JObject.Parse(body)["choices"] as JArray)?.FirstOrDefault()?["finish_reason"]), 20);
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    // 回话认不出来的缘由，只进日志；原话不写进去，只写断在哪儿
+    public static string Trouble(string text, string finish, long received)
+    {
+        text = Thinking.Replace(text ?? "", "");
+        int from = text.IndexOf('{'), to = text.LastIndexOf('}');
+        string why = finish == "length" ? "写到字数上限被截断" : from < 0 ? "没有 JSON" : to <= from ? "JSON 没写完" : "";
+        if (why.Length == 0)
+            try
+            {
+                JObject.Parse(text.Substring(from, to - from + 1));
+                why = "JSON 里缺要紧的几项";
+            }
+            catch (Newtonsoft.Json.JsonReaderException broken)
+            {
+                why = $"JSON 格式不对(第 {broken.LineNumber} 行第 {broken.LinePosition} 字)";
+            }
+        return $"{why}，停笔 {(finish.Length > 0 ? finish : "没说")}，正文 {text.Length} 字，回 {received} token";
+    }
+
+    // 花费怎么写：到分为止；不足一分的写到厘，免得看着像没花钱
+    public static string Yuan(double value) =>
+        value is > 0d and < 0.0005d ? "<0.001" : value.ToString(value is > 0d and < 0.01d ? "0.000" : value < 10d ? "0.00" : "0.0", CultureInfo.InvariantCulture);
+
+    private static readonly Regex Thinking = new("<think>.*?(</think>|$)", RegexOptions.Singleline);
+
     // 回话里那个 JSON 对象(有的模型会先写一段思量、或包上代码框)；没有返回空
     internal static JObject ObjectOf(string text)
     {
-        text = Regex.Replace(text ?? "", "<think>.*?(</think>|$)", "", RegexOptions.Singleline);
+        text = Thinking.Replace(text ?? "", "");
         int from = text.IndexOf('{'), to = text.LastIndexOf('}');
         if (from < 0 || to <= from) return null;
         try
