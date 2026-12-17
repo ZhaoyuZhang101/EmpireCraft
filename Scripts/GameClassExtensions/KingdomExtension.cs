@@ -1912,7 +1912,9 @@ public static class KingdomExtension
             return EmpireSubmissionRules.CanVoluntarilyBecomeTributary(false, false);
         EmpireCore overlordCore = EmpireCoreManager.Get(empire);
         bool belongsToOverlordCore = overlordCore != null &&
-                                     EmpireCoreManager.ContainsTitle(overlordCore, mainTitle);
+                                     EmpireCoreManager.ContainsTitle(overlordCore, mainTitle) &&
+                                     // 高原之国法理在本帝国里的也只称臣(见 PlateauTributary)
+                                     !PlateauTributary.Applies(empire.CoreKingdom, kingdom);
         return EmpireSubmissionRules.CanVoluntarilyBecomeTributary(true, belongsToOverlordCore);
     }
 

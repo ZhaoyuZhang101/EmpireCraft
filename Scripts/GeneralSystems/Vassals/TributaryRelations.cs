@@ -34,7 +34,11 @@ public static class TributaryRelations
     // 朝贡国 → 上回量的时间、够不够得着、最早够不着的时间(不存档：读档后从头数)
     private static readonly Dictionary<long, (double at, long empire, bool reach, double farSince)> Reach = new();
 
-    public static void ResetWorldState() => Reach.Clear();
+    public static void ResetWorldState()
+    {
+        Reach.Clear();
+        PlateauTributary.ResetWorldState();
+    }
 
     // 够不着几年断朝贡(见类头)
     private static float DriftLimit(Kingdom tributary, Empire empire)
@@ -109,8 +113,14 @@ public static class TributaryRelations
     public static void AfterTribute(Kingdom tributary, Empire empire, int value)
     {
         Kingdom core = empire?.CoreKingdom;
-        if (tributary?.data == null || core?.data == null || value <= 0) return;
-        float share = SteppeOrderSystem.TributeGiftShare(tributary, empire) ?? ReturnGiftShare;
+        if (tributary?.data == null || core?.data == null) return;
+        if (value <= 0)
+        {
+            // 没有贡可纳也照看正统离心(见 PlateauTributary)
+            tributary.GetOrCreate().leave_taken_alliance_preference += PlateauTributary.Estrange(tributary, empire, false);
+            return;
+        }
+        float share = SteppeOrderSystem.TributeGiftShare(tributary, empire) ?? PlateauTributary.GiftShare(tributary, empire) ?? ReturnGiftShare;
         int gift = UnityEngine.Mathf.Min(UnityEngine.Mathf.RoundToInt(value * share), UnityEngine.Mathf.Max(0, core.GetMoney()));
         if (gift > 0)
         {
@@ -119,7 +129,8 @@ public static class TributaryRelations
         }
         SteppeOrderSystem.NoteGift(tributary, empire, gift);
         var extra = tributary.GetOrCreate();
-        extra.leave_taken_alliance_preference = UnityEngine.Mathf.Max(0f, extra.leave_taken_alliance_preference - GiftLoyalty);
+        extra.leave_taken_alliance_preference = UnityEngine.Mathf.Max(0f, extra.leave_taken_alliance_preference - GiftLoyalty) +
+                                                PlateauTributary.Estrange(tributary, empire, gift <= 0);
         empire.AddMandate(1);
     }
 

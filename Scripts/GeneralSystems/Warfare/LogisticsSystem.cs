@@ -340,6 +340,9 @@ public static class LogisticsSystem
                 exposed++;
                 if (CorpsSystem.Zone(corps) is TileZone at) worst = WarWeather.KindOf(TerrainSystem.Of(at));
             }
+            // 外来的军队在高寒高原上进攻(见 PlateauTributary)
+            if (war && corps.task == "attack" && !corps.embarked)
+                corps.org = Mathf.Max(0f, corps.org - PlateauTributary.OrgLoss(kingdom, CorpsSystem.Zone(corps)));
             float hunger = 1f - Mathf.Clamp01(corps.rations);
             float cut = corps.supply < 0.3f ? (0.3f - corps.supply) / 0.3f : 0f;
             float severity = Mathf.Max(hunger, cut);

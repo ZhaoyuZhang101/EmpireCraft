@@ -157,7 +157,7 @@ public static class WarObjective
     {
         Empire empire = attacker.GetEmpire();
         if (empire?.CoreKingdom == null || !JimiSystem.Enacted(empire) || strength < JimiStrength) return false;
-        if (defender.IsEmpire() || defender.IsInEmpire() || (defender.cities?.Count ?? 0) > JimiMaxCities) return false;
+        if (defender.IsEmpire() || defender.IsInEmpire() || (defender.cities?.Count ?? 0) > JimiMaxCities && !PlateauTributary.KeepsChiefs(attacker, defender)) return false;
         string ours = ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(empire.CoreKingdom));
         string theirs = ReligionSphere.SphereOfCulture(CultureService.GetRealmCulture(defender));
         return !string.IsNullOrEmpty(theirs) && !string.Equals(ours, theirs, StringComparison.Ordinal);
@@ -509,6 +509,12 @@ public static class WarObjective
         (data?.goal_city_ids ?? new List<long>()).Select(id => World.world.cities.get(id))
         .Where(city => city?.data != null && !city.isRekt() && city.kingdom != null && war._list_defenders.Contains(city.kingdom))
         .ToList();
+
+    // 排到下一帧设羁縻，设不成的另行处置
+    internal static void QueueJimi(Kingdom lord, Kingdom subject, Action otherwise) => Pending.Add(() =>
+    {
+        if (!Jimi(lord, subject)) otherwise();
+    });
 
     // 内附为羁縻州(同降部戍边，见 FrontierRelations.SettleSurrenderedTribe，不限游牧)
     private static bool Jimi(Kingdom lord, Kingdom subject)

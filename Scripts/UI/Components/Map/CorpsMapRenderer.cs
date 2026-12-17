@@ -1634,6 +1634,11 @@ public static class CorpsMapRenderer
         if (zone != null)
             tooltip.addLineText(LM.Get("corps_tip_terrain"), WarWeather.Tag(TerrainSystem.OfBattle(at, zone)), "#C9E6A8",
                 pPercent: false, pLocalize: false, pLimitValue: 40);
+        // 外来的军队在高寒高原上(见 PlateauTributary)
+        float thinAir = list.Max(corps => owners.TryGetValue(corps, out Kingdom owner) ? PlateauTributary.OrgLoss(owner, zone) : 0f);
+        if (thinAir > 0f)
+            tooltip.addLineText(LM.Get("corps_tip_plateau"), string.Format(LM.Get("corps_tip_plateau_format"), thinAir.ToString("0.#")), "#E8C35A",
+                pPercent: false, pLocalize: false, pLimitValue: 60);
         // 老兵(见 CorpsVeterancy)、被围(见 EncirclementSystem)
         CorpsData seasoned = list.OrderByDescending(item => item.veterancy).First();
         tooltip.addLineText(LM.Get("corps_tip_veterancy"), string.Format(LM.Get("corps_tip_veterancy_format"),

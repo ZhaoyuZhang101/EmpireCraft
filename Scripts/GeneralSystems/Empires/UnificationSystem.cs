@@ -1258,7 +1258,8 @@ public static class UnificationSystem
     private static List<Kingdom> Opponents(Kingdom unifier, Realm realm)
     {
         WorldTile home = unifier.capital?.getTile();
-        return realm.members.Where(holder => holder != unifier && !Exempt(holder))
+        // 已称臣的高原之国不打(见 PlateauTributary)
+        return realm.members.Where(holder => holder != unifier && !Exempt(holder) && !PlateauTributary.Spared(unifier, holder))
             .OrderBy(holder => home == null || holder.capital?.getTile() == null ? float.MaxValue
                 : Toolbox.SquaredDistTile(home, holder.capital.getTile()))
             .ToList();
@@ -1286,6 +1287,8 @@ public static class UnificationSystem
             if (strength > ours * CrushRatio) continue;
             if (atWar && (full <= 0f || strength > full * BrokenShare)) continue;
             if (UnityEngine.Random.value >= chance) continue;
+            // 高原之国不战只称臣，不举国并入
+            if (!atWar && PlateauTributary.SubmitsInstead(unifier, rival)) continue;
             if (!atWar)
                 LogService.LogInfo($"[EmpireCraft][天下大势] {rival.GetKingdomName()} 见 {unifier.GetKingdomName()} 据有天下{share:P0}，不战而归附");
             Annex(unifier, rival, null, "unify_submit_history");
@@ -1415,6 +1418,7 @@ public static class UnificationSystem
     private static string TributaryBlock(Kingdom holder, Kingdom member, Empire empire)
     {
         if (member.GetTakenAllianceEmpire() != empire) return null;
+        if (PlateauTributary.Spared(holder, member)) return "朝贡国(高原受封之国，不打)";
         double since = member.GetOrCreate().last_taken_alliance_timestamp;
         if (since >= 0d && World.world.getCurWorldTime() >= since && Date.getYearsSince(since) < TributaryTruceYears)
             return $"朝贡国(称臣未满{TributaryTruceYears}年)";

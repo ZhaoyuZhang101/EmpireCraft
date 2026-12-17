@@ -336,7 +336,8 @@ public static class WarMuster
         LogService.LogInfo($"[EmpireCraft][集结] {name} 向 {targetName} {(war == null ? "开战被拦下" : "开战")}：集结 {host:0} 对 {theirs:0}，等了 {months} 月{(ready ? "" : "(仓促)")}{(custom && after == null ? "(读档后善后已失)" : "")}");
     }
 
-    private static bool StillAllowed(Kingdom kingdom, Kingdom target, Gate gate) => gate switch
+    // 集结期间高原之国称了臣，仗不打了(见 PlateauTributary)
+    private static bool StillAllowed(Kingdom kingdom, Kingdom target, Gate gate) => !PlateauTributary.Spared(kingdom, target) && gate switch
     {
         Gate.Law => !DiplomacyLaws.WarBlocked,
         Gate.OwnTributary => WarGate.CanDeclare(kingdom, target, ownTributary: true),

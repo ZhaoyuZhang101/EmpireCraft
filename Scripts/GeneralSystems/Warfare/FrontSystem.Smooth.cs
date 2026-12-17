@@ -31,7 +31,7 @@ public static partial class FrontSystem
         // 收复(守方把被占的地块夺回)；Free：没有攻方来争、不打仗的收复(攻方看守着的地不收)
         public bool Retake, Free;
         public float Progress;
-        // 隔城墙攻坚时推进速度的倍数(见 FrontSystem.Wall)
+        // 隔城墙攻坚时推进速度的倍数(见 FrontSystem.Wall)，外来的军队上高寒高原也慢(见 PlateauTributary)
         public float Wall = 1f;
         // +1 推进 / -1 被推回 / 0 停住
         public int Direction;
@@ -179,7 +179,7 @@ public static partial class FrontSystem
         push.Defended = defended;
         push.Free = free;
         SetCorps(push, spearheads);
-        push.Wall = push.Retake ? 1f : WallPaceOf(side, zone, spearheads);
+        push.Wall = push.Retake ? 1f : WallPaceOf(side, zone, spearheads) * PlateauTributary.Pace(side, zone);
     }
 
     // 换推进方：进度、目标、方向几何不动；上色与最后的占领都改记新的一家
@@ -233,7 +233,7 @@ public static partial class FrontSystem
         {
             City = city.id, Side = side.id, Owner = city.kingdom?.id ?? -1L, Zone = zone.id, Retake = retake, Free = free, Direction = 1,
             Defended = defended, Confirmed = true, Last = World.world.getCurWorldTime(),
-            Wall = retake ? 1f : WallPaceOf(side, zone, spearheads)
+            Wall = retake ? 1f : WallPaceOf(side, zone, spearheads) * PlateauTributary.Pace(side, zone)
         };
         SetCorps(push, spearheads);
         Aim(push, zone, side);
@@ -436,7 +436,7 @@ public static partial class FrontSystem
         {
             City = push.City, Side = push.Side, Owner = push.Owner, Zone = next.id, Retake = push.Retake, Free = push.Free, Direction = 1,
             Defended = push.Defended, Confirmed = push.Confirmed, Last = push.Last,
-            Progress = Mathf.Clamp01(leftover), Wall = push.Retake ? 1f : WallPaceOf(side, next, corps)
+            Progress = Mathf.Clamp01(leftover), Wall = push.Retake ? 1f : WallPaceOf(side, next, corps) * PlateauTributary.Pace(side, next)
         };
         chained.Corps.AddRange(push.Corps);
         chained.Camp.UnionWith(push.Camp);

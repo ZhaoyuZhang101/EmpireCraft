@@ -1,0 +1,19 @@
+{
+  "window": 3,
+  "highland_share": 0.28,
+  "gate_share": 0.06,
+  "base_chance": 0.02,
+  "legitimacy_chance": 0.16,
+  "gate_chance": 0.08,
+  "gate_most": 2,
+  "legitimacy_floor": 40,
+  "power_lead": 2.0,
+  "estrange_low": 0.15,
+  "estrange_cut": 0.25,
+  "gate_hold": 0.05,
+  "jimi_cities": 12,
+  "outsider_org": 3.0,
+  "outsider_pace": 0.5,
+  "modern_tier": 8,
+  "modern_factor": 0.5
+}

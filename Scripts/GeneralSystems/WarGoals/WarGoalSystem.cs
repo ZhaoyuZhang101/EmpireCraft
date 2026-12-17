@@ -981,6 +981,14 @@ public static class WarGoalSystem
     // 整国并入(见 UnificationSystem)：把一国所有的城排进移交队列，逐帧易主；返回排了几座
     public static int QueueAnnex(Kingdom from, Kingdom to)
     {
+        // 高原之国设羁縻，不逐城并入(见 PlateauTributary)；设不成照旧并入
+        if (!PlateauTributary.KeepsChiefs(to, from)) return QueueCities(from, to);
+        WarObjective.QueueJimi(to, from, () => QueueCities(from, to));
+        return from.cities.Count;
+    }
+
+    private static int QueueCities(Kingdom from, Kingdom to)
+    {
         if (from?.cities == null || to?.data == null || to.isRekt() || from == to) return 0;
         int queued = 0;
         foreach (City city in from.cities.ToList())

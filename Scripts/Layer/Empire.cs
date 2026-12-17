@@ -3224,6 +3224,8 @@ public class Empire : MetaObject<EmpireData>
         if (pKingdom == null || pKingdom.isRekt()) return false;
         if (AncientWarfareCompatibility.Owns(CoreKingdom) || AncientWarfareCompatibility.Owns(pKingdom)) return false;
         if (!CanAcceptVoluntarySubmission() || pKingdom.HasRebelledAgainst(this)) return false;
+        // 高原之国只称臣受封，不自愿做成员国(见 PlateauTributary)
+        if (GeneralSystems.PlateauTributary.Applies(CoreKingdom, pKingdom)) return false;
         // 神力放出的保护期内、自己离开不到十年的，不自愿回来(危急除外，见 MembershipCooldown)
         if (MembershipCooldown.BlocksVoluntary(pKingdom, this)) return false;
         // 已有封建宗主的国家不能再自愿加入帝国：要么先独立，要么被宗主放还(避免双重从属)

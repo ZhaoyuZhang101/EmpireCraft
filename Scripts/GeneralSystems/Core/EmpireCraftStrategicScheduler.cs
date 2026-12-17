@@ -86,6 +86,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("游牧分帐", FrameJobs.Priority.Low, NomadAppanageSystem.Tick, measure: false);
         // 一两城的小国被大国包着、国力悬殊时称臣(每年，见 SmallStateSubmissionSystem)
         FrameJobs.Run("小国归附", FrameJobs.Priority.Low, SmallStateSubmissionSystem.Tick);
+        // 高寒高原之国看正统与门户来朝(每年，见 PlateauTributary)
+        FrameJobs.Run("高原来朝", FrameJobs.Priority.Low, PlateauTributary.Tick);
         FrameJobs.Run("飞地年度维护", FrameJobs.Priority.Low, ExclaveMaintenanceSystem.Tick);
         FrameJobs.Run("行政控制力", FrameJobs.Priority.Low, AdministrativeControlSystem.Tick, measure: false);
         // 水土：游牧离草、定居入草(每帧至多一个政权，一年一次，见 ShuiTuSystem)
