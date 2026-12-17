@@ -55,7 +55,7 @@
 | `direct_member_types` | 间接统治里按直辖算的国家类别 | 周制：郡；幕府：天领 |
 | `partition_conquests` | 打下的法理划成行政区或分封(律令另有自己的流程；游牧要施行行省制度、古典共和要施行元首制，按特性另判) | 封建、周制、阿拉伯、幕府、律令 |
 | `keep_member_roles` | 换成这个政体时成员保留原来的外交权与选任方式；成员君主入继大统时封国传给他的子女 | 律令、周制 |
-| `partition_chance_factor` | 遗诏分治的机会倍数 | 律令 0.5、游牧 1.25、封建 1.5，其余 1 |
+| `partition_chance_factor` | 遗诏分治的机会倍数(只有罗马一线文化的帝国会遗诏分治) | 律令 0.5、游牧 1.25、封建 1.5，其余 1 |
 
 政体编辑器的“成员与分封”页编辑这些开关，以及 `enfeoff_only_royal`、`enfeoff_virtual_only`、`enable_auto_honorary_peerages`、`virtual_honorary_peerages` 等分封字段。
 

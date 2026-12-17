@@ -170,7 +170,7 @@ public class Regime
     //   indirect_rule：成员算间接统治(不因鞭长莫及失稳)；direct_member_types：其中按直辖算的国家类别；
     //   partition_conquests：打下的法理划成行政区或分封(见 Empire.AutoEnfeoff)；
     //   keep_member_roles：换成这个政体时成员保留原来的外交权与选任方式，成员君主入继大统时封国传给他的子女；
-    //   partition_chance_factor：遗诏分治的机会倍数(见 EmpirePartitionSystem)
+    //   partition_chance_factor：遗诏分治的机会倍数(只有罗马一线的帝国会遗诏分治，见 EmpirePartitionSystem)
     public bool members_can_secede;
     public List<KingdomType> secede_member_types = new();
     public bool secede_ignores_central_army;

@@ -16,7 +16,8 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 帝国分裂为两朝(东西或南北，按两朝都城的相对方位)：
-//   ① 遗诏分治(东西罗马式)：疆域辽阔的大帝国，年过五十的皇帝有两个以上成年儿子时，可能诏分天下为二——
+//   ① 遗诏分治(东西罗马式)：只有罗马一线的帝国才有(用户 2026-12-17 "一般这是罗马才有的""怎么会出现在华夏，华夏只有
+//      东西魏那种分裂自立"；以前华夏、日本也照样诏分天下)。疆域辽阔的大帝国，年过五十的皇帝有两个以上成年儿子时，可能诏分天下为二——
 //      储君留守京城这一半，另一子在另一半的大城(受封的皇子优先用自己的封国)称帝。两朝同一国号加方位、同一宗室，
 //      起初是兄弟之国：互不征伐，一方遭外敌攻打另一方出兵相助；四十年后(或一方被外姓篡夺)情谊渐疏，互争正统，
 //      强的一方可以发动统一之战，胜者并吞另一朝；一方皇族绝嗣，群臣可以迎立另一朝的皇帝兼承大统，天下复归一统。
@@ -674,9 +675,12 @@ public static class EmpirePartitionSystem
 
     #region ① 遗诏分治
 
+    // 皇帝在世时诏分天下是罗马一线的做法；华夏等只有权臣分立、宗室另立(见 TryMinister、Restore)，游牧碎裂、哈里发并立另有自己的
+    private static bool PartitionsByWill(Empire empire) => RealmNamingSystem.IsWestern(empire.CoreKingdom);
+
     private static void TryWill(Empire empire)
     {
-        if (!Eligible(empire)) return;
+        if (!Eligible(empire) || !PartitionsByWill(empire)) return;
         // 皇帝按人认(纯数据皇帝没有实体，见 KingdomRulers)
         PersonView emperor = empire.EmperorPerson;
         Kingdom core = empire.CoreKingdom;
