@@ -61,6 +61,10 @@ public static class KinRoster
     public static bool Virtual(PersonalClanIdentity person) =>
         person != null && person.is_alive && person.is_virtual && (person._actor?.data == null || person._actor.isRekt() || !person._actor.isAlive());
 
+    // 能拿来挑的虚拟族人：早该寿终、族谱还没结到的不算(见 RealisticAgeSystem.Overdue)。选君、立储、迎立、封王从一批人里挑的用这个；
+    // 指名道姓要某一位的照旧看 Virtual
+    public static bool Available(PersonalClanIdentity person) => Virtual(person) && !RealisticAgeSystem.Overdue(person);
+
     // 算得上的人：地图上的按单位判(fitActor)，虚拟族人按族谱判(fitPerson)；两样都不是(族谱说在世、单位却没了)的不算
     public static bool Counts(PersonalClanIdentity person, Func<PersonalClanIdentity, bool> fitPerson, Func<Actor, bool> fitActor)
     {
@@ -86,8 +90,8 @@ public static class KinRoster
     // 改立、迎立宗亲：世系里在 inRealm 之内的成年虚拟族人，男子在先、年长的在前，落成第一个合格的(至多试 max 人)
     public static Actor RealizeAdultKin(SpecificClan clan, Func<Kingdom, bool> inRealm, Func<Actor, bool> fitActor, int max = 2) =>
         clan == null ? null
-            : RealizeFirst(Lineage(clan).Where(person => Virtual(person) && person.age >= AdultAge && !person.is_concubine &&
-                                                          !person.disinherited && inRealm(KingdomOf(person)))
+            : RealizeFirst(Lineage(clan).Where(person => person.age >= AdultAge && !person.is_concubine &&
+                                                          !person.disinherited && Available(person) && inRealm(KingdomOf(person)))
                 .OrderBy(person => person.sex == ActorSex.Male ? 0 : 1).ThenByDescending(person => person.age)
                 .ThenBy(person => person.id), fitActor, max);
 

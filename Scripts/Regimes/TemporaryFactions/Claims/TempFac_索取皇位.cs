@@ -77,7 +77,7 @@ public class TempFac_索取皇位 : TemporaryFaction
                             // 同等的地图上的在前、虚拟族人年长的在前(只算成年的)；这就即位，排头的是虚拟族人才落成他一位，
                             // 落成后复核不过的当场并回人口、换下一位(以前虚拟族人一律排 999，排在前头的随便哪一个都会被落成，落成后也不复核)
                             newEmperor = KinRoster.RealizeFirst(normalCandidate
-                                    .Where(person => KinRoster.OnMap(person) || KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
+                                    .Where(person => KinRoster.OnMap(person) || person.age >= KinRoster.AdultAge && KinRoster.Available(person))
                                     .OrderBy(HonoraryRank)
                                     .ThenBy(person => KinRoster.Virtual(person) ? 1 : 0)
                                     .ThenBy(person => KinRoster.Virtual(person) ? -person.age : 0),

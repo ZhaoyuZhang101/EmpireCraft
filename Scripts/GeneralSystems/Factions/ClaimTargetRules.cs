@@ -774,7 +774,7 @@ public static class ClaimTargetRules
                 pool.AddRange(siblings.Where(KinRoster.OnMap)
                     .Select(identity => (identity._actor, (PersonalClanIdentity)null, (ClaimTargetOption)null)));
                 // 纯净地图下兄弟多是虚拟族人：成年的按族谱列上、不落成(未成年的规则里也选不上，不列)
-                pool.AddRange(siblings.Where(identity => KinRoster.Virtual(identity) && KinRoster.Adult(identity))
+                pool.AddRange(siblings.Where(identity => KinRoster.Available(identity) && KinRoster.Adult(identity))
                     .Select(identity => ((Actor)null, identity, (ClaimTargetOption)null)));
             }
             poolFit = actor => actor.isAlive() && actor.isAdult();

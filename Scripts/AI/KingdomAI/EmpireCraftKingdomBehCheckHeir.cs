@@ -57,7 +57,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         bool fit = body != null
             ? IsFitCandidate(body, null) && !ForeignRuler(kingdom, body) && !BarredBySex(kingdom, body)
             : heir.Virtual && heir.Identity != null && !heir.Identity.disinherited && !(MaleOnlyThrone(kingdom) && !heir.Male) &&
-              !ForeignRuler(kingdom, heir.Identity);
+              !RealisticAgeSystem.Overdue(heir.Identity) && !ForeignRuler(kingdom, heir.Identity);
         if (!fit)
         {
             kingdom.RemoveHeir();
@@ -136,7 +136,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     private static Actor RealizeChecked(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent)
     {
         if (person == null) return null;
-        Actor body = KinRoster.RealizeFirst(new[] { person }, actor => FitBody(kingdom, actor, parent), 1);
+        // 早该寿终的(旧档里先前就立下的储君)不请出来即位
+        Actor body = RealisticAgeSystem.Overdue(person) ? null : KinRoster.RealizeFirst(new[] { person }, actor => FitBody(kingdom, actor, parent), 1);
         if (body == null) NoteRealizeFailed(person);
         return body;
     }
@@ -389,7 +390,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     private static bool IsEligibleRelative(PersonalClanIdentity person, PersonalClanIdentity parent, bool allowFemale,
         bool maleOnly) =>
         person != null && person.id != parent?.id && person.is_alive && !person.is_concubine &&
-        person._specificClan != null && SexEligible(person, parent, maleOnly, allowFemale);
+        person._specificClan != null && SexEligible(person, parent, maleOnly, allowFemale) && !RealisticAgeSystem.Overdue(person);
 
     // 按性别、主次能不能继位。不立女主的国(maleOnly，见 MaleOnlyThrone)只认男子，不看宗族是男子优先还是女子优先：
     // 宗族的偏好按始祖的文化定，国按本国文化定，两边对不上时(异族宗族入主、母系氏族阶段、旧档里女子优先的宗族)
@@ -429,7 +430,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             bool valid;
             if (KinRoster.Virtual(person))
             {
-                valid = !person.disinherited && !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) &&
+                valid = !person.disinherited && !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) && !RealisticAgeSystem.Overdue(person) &&
                         !ForeignRuler(kingdom, person) && InRealm(KinRoster.KingdomOf(person));
                 if (valid && (RecentlyFailed(person.id) || skip != null && (skip.Contains(person.id) || skip.Contains(SkipVirtual))))
                     continue;
@@ -585,7 +586,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     // 虚拟皇子按族谱能不能列为储君候选(同 IsFitCandidate：没被废储；不立女主的国只列皇子)
     private static bool VirtualHeirFit(PersonalClanIdentity person, PersonalClanIdentity parent, bool maleOnly) =>
         person != null && person.is_alive && person.id != parent?.id && !person.disinherited &&
-        !(maleOnly && person.sex != ActorSex.Male);
+        !(maleOnly && person.sex != ActorSex.Male) && !RealisticAgeSystem.Overdue(person);
 
     // 宗人府废了储的(见 EmpireLawSystem.ApplyRoyalCourt)不再入继承人之列
     private static bool IsFitCandidate(Actor actor, PersonalClanIdentity parent) =>
@@ -693,7 +694,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     private static bool FitPerson(Kingdom kingdom, PersonalClanIdentity person, PersonalClanIdentity parent) =>
         KinRoster.Virtual(person) && person.id != parent?.id && !person.disinherited && !RecentlyFailed(person.id) &&
         !(MaleOnlyThrone(kingdom) && person.sex != ActorSex.Male) && !ForeignRuler(kingdom, person) &&
-        !InJail(person) &&
+        !InJail(person) && !RealisticAgeSystem.Overdue(person) &&
         !ZhouSuccession.OutsideHouse(kingdom, person, parent) &&
         (!ThroneBoundRealm(kingdom) || ConstitutionalSuccessionSystem.CanInherit(kingdom.GetEmpire(), person));
 
@@ -744,7 +745,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                     PersonalClanIdentity first = ChildrenOf(parent).Where(person => Preferred(person) && !person.is_concubine)
                         .OrderByDescending(person => InLine(person, parent))
                         .ThenByDescending(person => IsBornOfPrimarySpouse(parent, person)).ThenBy(BirthKey).FirstOrDefault();
-                    if (first != null && !first.is_alive)
+                    // 早该寿终、族谱还没结到的嫡长子同已故
+                    if (first != null && (!first.is_alive || RealisticAgeSystem.Overdue(first)))
                     {
                         var grandsons = ChildrenOf(first).Where(person => IsEligibleRelative(person, first, allowFemale, maleOnly))
                             .OrderByDescending(Preferred)

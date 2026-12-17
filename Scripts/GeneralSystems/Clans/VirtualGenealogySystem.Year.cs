@@ -17,7 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 办：主线程分帧落实。只办真有事的人，落实前再核对一遍(算的时候他可能战死、即位、落成了实体)。
 // 以前是一条队列逐个在世的人查过去、掷一年份的生育，每帧只给一两毫秒：快进时一年只有三四十帧，一万多人要几十年才轮一遍。
 // 用户 2026-12-16："族谱貌似丢失的很严重很少能看到千年家族""多半都是虚空人"——那份 800 年的存档里，百岁以上的三千多人没人收，
-// 死亡年龄中位数从 64 涨到 109，生育也只剩几十分之一，世家全靠过继。一轮真跨了几年的，生育照补这几年(身故按年数复合)
+// 死亡年龄中位数从 64 涨到 109，生育也只剩几十分之一，世家全靠过继。一轮真跨了几年的，生育照补这几年(身故按年数复合)。
+// 一轮要在一年里办完：每帧给多少时间照余下的活与离期限还剩的帧数算(见 KeepPace、FrameGrantRules.LineagePace)
 public static partial class VirtualGenealogySystem
 {
     private enum YearStep
@@ -60,6 +61,51 @@ public static partial class VirtualGenealogySystem
     private static double _roundNow, _copyMs, _solveMs, _settleMs;
     private const double YearBudget = 1.5d;
 
+    #region 照期限走
+
+    // 单件耗时(毫秒)，边办边量(平滑)：抄一人、办一笔寿终、添一名丁；上一轮平均每年办生死花多少。拿它们估余下的活
+    private static double _copyCost = 0.01d, _deathCost = 0.3d, _birthCost = 0.1d, _settleYearly = 100d;
+    // 一帧过多少年(平滑)：上回量的世界时间与帧号
+    private static double _yearsPerFrame, _paceAt = -1d;
+    private static int _paceFrame = -1;
+    // 这一帧已经给了年结多少毫秒
+    private static int _yearFrame = -1;
+    private static double _yearSpent;
+
+    private static double Smooth(double old, double value, double weight) => old + (value - old) * weight;
+
+    // 这一轮余下的活(毫秒)
+    private static double WorkLeft => _step switch
+    {
+        YearStep.Copy => (_copyIds.Count - _copied) * _copyCost + _settleYearly * _elapsed,
+        YearStep.Settle => (Dying.Count - _deathAt) * _deathCost + (Births.Count - _birthAt) * _birthCost,
+        _ => 0d
+    };
+
+    // 年结照期限走(由 CityPopulationSystem.TickLineages 每帧在族谱、世家都轮过以后调)：这一帧轮到的不够赶上期限，就借时补足，
+    // 不同瘦身、世家分。够了(本来就有预算、活少)什么也不做
+    public static void KeepPace(double frameMilliseconds)
+    {
+        if (World.world == null) return;
+        double now = World.world.getCurWorldTime();
+        int frame = UnityEngine.Time.frameCount;
+        if (_paceAt >= 0d && now >= _paceAt && frame > _paceFrame)
+        {
+            double years = (now - _paceAt) / 60d / (frame - _paceFrame);
+            // 停着不走的帧不算；头一回直接取
+            if (years > 0d) _yearsPerFrame = _yearsPerFrame > 0d ? Smooth(_yearsPerFrame, years, 0.05d) : years;
+        }
+        _paceAt = now;
+        _paceFrame = frame;
+        if (_step == YearStep.Idle) return;
+        double pace = FrameGrantRules.LineagePace(WorkLeft, (now - _roundNow) / 60d, _elapsed, _yearsPerFrame, frameMilliseconds) -
+                      (_yearFrame == frame ? _yearSpent : 0d);
+        if (pace < 0.05d) return;
+        using (SimulationFrameBudget.Grant(pace)) TickRound(pace);
+    }
+
+    #endregion
+
     private static void ResetYear()
     {
         _step = YearStep.Idle;
@@ -82,22 +128,34 @@ public static partial class VirtualGenealogySystem
         _step = YearStep.Copy;
     }
 
-    // 走一段；这一轮办完时返回 true
-    private static bool TickYear()
+    // 走一段(至多 budget 毫秒)；这一轮办完时返回 true
+    private static bool TickYear(double budget)
     {
         if (_step == YearStep.Idle) return false;
         using var frameWork = SimulationFrameBudget.Measure();
         long started = Stopwatch.GetTimestamp();
         double Spent() => (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
+        bool done = TickYear(budget, Spent);
+        int frame = UnityEngine.Time.frameCount;
+        _yearSpent = (_yearFrame == frame ? _yearSpent : 0d) + Spent();
+        _yearFrame = frame;
+        return done;
+    }
+
+    private static bool TickYear(double budget, Func<double> spent)
+    {
         if (_step == YearStep.Copy)
         {
+            int from = _copied;
             while (_copied < _copyIds.Count && SimulationFrameBudget.HasTime)
             {
                 // 看钟本身也要时间，二十来个人看一回
                 for (int i = 0; i < 24 && _copied < _copyIds.Count; i++) Copy(_copyIds[_copied++]);
-                if (Spent() >= YearBudget) break;
+                if (spent() >= budget) break;
             }
-            _copyMs += Spent();
+            double copied = spent();
+            _copyMs += copied;
+            if (_copied > from) _copyCost = Smooth(_copyCost, copied / (_copied - from), 0.1d);
             if (_copied < _copyIds.Count) return false;
             long solving = Stopwatch.GetTimestamp();
             Solve();
@@ -106,17 +164,28 @@ public static partial class VirtualGenealogySystem
             _step = YearStep.Settle;
             return false;
         }
-        while (SimulationFrameBudget.HasTime && Spent() < YearBudget)
+        double at = spent();
+        while (SimulationFrameBudget.HasTime && at < budget)
         {
-            if (_deathAt < Dying.Count) Guarded(Dying[_deathAt++], id => SettleDeath(id));
+            if (_deathAt < Dying.Count)
+            {
+                Guarded(Dying[_deathAt++], id => SettleDeath(id));
+                double after = spent();
+                _deathCost = Smooth(_deathCost, after - at, 0.02d);
+                at = after;
+            }
             else if (_birthAt < Births.Count)
             {
                 GenealogyRules.Birth birth = Births[_birthAt++];
                 Guarded(birth.Parent, _ => SettleBirth(birth));
+                double after = spent();
+                _birthCost = Smooth(_birthCost, after - at, 0.02d);
+                at = after;
             }
             else
             {
-                _settleMs += Spent();
+                _settleMs += at;
+                _settleYearly = _settleMs / Math.Max(1, _elapsed);
                 if (_died + _born > 0)
                     LogService.LogInfo($"[EmpireCraft][族谱年结] 在世 {_copyIds.Count} 人、隔 {_elapsed} 年：寿终 {_died}、添丁 {_born}；" +
                                        $"抄 {_copyMs:0.0}、算 {_solveMs:0.0}、办 {_settleMs:0.0} 毫秒，历时 {(World.world.getCurWorldTime() - _roundNow) / 60d:0.00} 年");
@@ -124,7 +193,7 @@ public static partial class VirtualGenealogySystem
                 return true;
             }
         }
-        _settleMs += Spent();
+        _settleMs += spent();
         return false;
     }
 
@@ -226,8 +295,11 @@ public static partial class VirtualGenealogySystem
                 house.Born = rules.Births(house.Id, house.Rank, house.Parents, house.Alive, house.Heirs, now, elapsed, house.MaleLine, slack);
             }
         });
+        // 君主、储君先办：一轮要办好些帧，国君到了天年的别排在上千个族人后面
         for (int i = 0; i < rows.Length; i++)
-            if (dies[i]) Dying.Add(rows[i].Id);
+            if (dies[i] && rows[i].Special) Dying.Add(rows[i].Id);
+        for (int i = 0; i < rows.Length; i++)
+            if (dies[i] && !rows[i].Special) Dying.Add(rows[i].Id);
         foreach (HouseRow house in houses)
             if (house.Born != null) Births.AddRange(house.Born);
     }
@@ -240,11 +312,19 @@ public static partial class VirtualGenealogySystem
     {
         PersonalClanIdentity person = SpecificClanManager.getPerson(id);
         if (person == null || !person.is_alive || !person.is_virtual) return;
-        // 君主、储君(也许是算完之后才立的)按锚定再问一遍
-        if (RealisticAgeSystem.Enabled && RealisticAgeSystem.IsRoyal(PersonView.Of(person)) &&
-            !RealisticAgeSystem.IsVirtualAgeDeathDue(person)) return;
+        if (RealisticAgeSystem.Enabled && !Due(person)) return;
         Die(person);
         _died++;
+    }
+
+    // 办的时候再核对一遍：君主、储君(也许是算完之后才立的)按锚定问；算的时候在君位储位、这会儿已经不在的照常人的天年，没到的不收
+    private static bool Due(PersonalClanIdentity person)
+    {
+        PersonView view = PersonView.Of(person);
+        if (!RealisticAgeSystem.IsRoyal(view)) return person.age >= RealisticAgeSystem.NaturalDeathAge(person);
+        if (!RealisticAgeSystem.IsVirtualAgeDeathDue(person)) return false;
+        // 早过了锚定天年的(旧档里年结落后时攒下的)同常人一样按人错开，不在同一年里一下换掉好些国君
+        return GenealogyRules.Config.Dies(person.id, person.age, RealisticAgeSystem.RoyalLifespan(view), (int)Math.Floor(_roundNow / 60d), _elapsed);
     }
 
     private static void SettleBirth(GenealogyRules.Birth birth)

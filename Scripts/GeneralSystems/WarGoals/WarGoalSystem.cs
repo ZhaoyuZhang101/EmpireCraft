@@ -358,7 +358,7 @@ public static class WarGoalSystem
     // 对方宗室在本国的成年虚拟族人(纯净地图下宗室多不在地图上；以前只数地图上的，宗室在世也"无人可扶立")，年长的在前
     private static IEnumerable<PersonalClanIdentity> VirtualInstallCandidates(Kingdom defender, SpecificClan clan) =>
         clan == null ? Enumerable.Empty<PersonalClanIdentity>()
-            : clan.LivingPeople.Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge &&
+            : clan.LivingPeople.Where(person => person.age >= KinRoster.AdultAge && KinRoster.Available(person) &&
                                                 !person.is_concubine && !person.disinherited && KinRoster.KingdomOf(person) == defender)
                 .OrderByDescending(person => person.age).ThenBy(person => person.id);
 

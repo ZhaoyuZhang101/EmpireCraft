@@ -304,7 +304,7 @@ public static class GraceEdictService
                                          actor.isAdult() && !actor.IsRulerPerson() && actor.kingdom?.GetEmpire() == empire &&
                                          (identity == null || actor.GetPersonalIdentity() != identity);
         Actor Relative(IEnumerable<(ClanRelation, PersonalClanIdentity)> list) => VirtualGenealogySystem.RealizeFirst(
-            list.Select(item => item.Item2).Where(person => person != null && person.CanHeir())
+            list.Select(item => item.Item2).Where(person => person != null && person.CanHeir() && !RealisticAgeSystem.Overdue(person))
                 .OrderBy(person => person.rank), IsAvailable);
         if (identity != null)
         {

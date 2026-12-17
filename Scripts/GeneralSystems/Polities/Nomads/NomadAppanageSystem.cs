@@ -163,7 +163,8 @@ public static class NomadAppanageSystem
         if (identity == null) return new List<PersonView>();
         return KinRoster.Siblings(identity)
             .Where(person => KinRoster.Counts(person,
-                sibling => sibling.age >= KinRoster.AdultAge && !sibling.disinherited && KinRoster.KingdomOf(sibling) == kingdom,
+                sibling => sibling.age >= KinRoster.AdultAge && !sibling.disinherited && KinRoster.KingdomOf(sibling) == kingdom &&
+                           !RealisticAgeSystem.Overdue(sibling),
                 actor => FitBrother(kingdom, actor)))
             .Select(PersonView.Of).OrderByDescending(person => person.Age).ToList();
     }

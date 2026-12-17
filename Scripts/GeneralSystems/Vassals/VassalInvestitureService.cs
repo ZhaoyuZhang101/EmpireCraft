@@ -440,7 +440,7 @@ public static class VassalInvestitureService
         bool IsAvailable(PersonalClanIdentity identity)
         {
             if (KinRoster.Virtual(identity))
-                return identity.id != crownPrince && identity.CanHeir() && KinRoster.KingdomOf(identity)?.GetEmpire() == empire;
+                return identity.id != crownPrince && identity.CanHeir() && !RealisticAgeSystem.Overdue(identity) && KinRoster.KingdomOf(identity)?.GetEmpire() == empire;
             return ReplacementFit(empire, heir, identity?._actor);
         }
         IEnumerable<PersonalClanIdentity> Ordered(IEnumerable<(ClanRelation, PersonalClanIdentity)> relatives) => relatives

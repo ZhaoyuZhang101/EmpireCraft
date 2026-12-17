@@ -240,7 +240,8 @@ public static class FeudalConquestService
         long crownPrince = empire.CoreKingdom.GetHeirPerson().Identity?.id ?? -1L;
         Actor prince = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.getChildren(emperorIdentity)
                 .Select(item => item.Item2)
-                .Where(identity => identity != null && identity.id != crownPrince && identity.CanHeir())
+                .Where(identity => identity != null && identity.id != crownPrince && identity.CanHeir() &&
+                                   !RealisticAgeSystem.Overdue(identity))
                 .OrderBy(identity => identity.rank),
             actor => !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                      !actor.IsRulerPerson() && actor.id != crownPrinceId && actor.kingdom?.GetEmpire() == empire);

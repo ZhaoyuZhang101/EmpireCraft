@@ -181,9 +181,9 @@ public static class JapanCourt
         .Where(clan => clan != null && SpecificClanManager.SameLineage(clan, house))
         .SelectMany(clan => clan.SnapshotPeople())
         .Count(person => person != null && !person.is_concubine && person.is_main && person.sex == ActorSex.Male &&
-                         person.age >= KinRoster.AdultAge && (KinRoster.Virtual(person) || KinRoster.OnMap(person)));
+                         person.age >= KinRoster.AdultAge && (KinRoster.Available(person) || KinRoster.OnMap(person)));
 
-    // 不绝嗣：成年男子少了，族谱补记远支。返回补了没有
+    // 不绝嗣：成年男子少了，族谱补记远支(早该寿终的老人不算数，见 KinRoster.Available)。返回补了没有
     public static bool EnsureLine(SpecificClan house, City seat)
     {
         if (house == null || seat?.data == null || seat.isRekt()) return false;
@@ -237,7 +237,7 @@ public static class JapanCourt
                 (court == null || empire.countCities() > court.countCities())) court = empire;
         if (court != null) return court.EmperorPerson;
         PersonalClanIdentity elder = WaitingHouse()?.LivingPeople.Where(person => person is { is_main: true, is_concubine: false, sex: ActorSex.Male })
-            .OrderBy(person => person.generation).ThenByDescending(person => person.age).FirstOrDefault();
+            .OrderBy(person => RealisticAgeSystem.Overdue(person)).ThenBy(person => person.generation).ThenByDescending(person => person.age).FirstOrDefault();
         return elder == null ? default : PersonView.Of(elder);
     }
 

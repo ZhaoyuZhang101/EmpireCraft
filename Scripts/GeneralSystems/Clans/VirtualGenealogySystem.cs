@@ -37,6 +37,8 @@ public static partial class VirtualGenealogySystem
         MagnatesByCity.Clear();
         HeadQueue.Cancel();
         ResetYear();
+        _paceAt = -1d;
+        _yearsPerFrame = 0d;
         _world = null;
         _lastDeathPass = -1d;
     }
@@ -680,12 +682,7 @@ public static partial class VirtualGenealogySystem
         // 上一轮还没办完：接着分帧做(见 VirtualGenealogySystem.Year)
         if (_step != YearStep.Idle)
         {
-            // 办完就接着检查各宗族的族长；瘦身做到一半的先让它做完，族长今年不查
-            if (TickYear() && CityPopulationSystem.AbstractPopulationEnabled && !HeadQueue.Active && !PruneQueue.Active)
-            {
-                ComputeMagnates();
-                HeadQueue.Start(SpecificClanManager._specificClans.Where(clan => clan != null).Select(clan => clan.id).ToList());
-            }
+            TickRound(YearBudget);
             return true;
         }
         // 族谱还没载入(读档途中)不算一轮
@@ -699,11 +696,19 @@ public static partial class VirtualGenealogySystem
             if (VirtualIds.Count > 0)
             {
                 StartYear(now, last);
-                TickYear();
+                TickRound(YearBudget);
                 return true;
             }
         }
         return false;
+    }
+
+    // 年结走一段；办完就接着检查各宗族的族长(瘦身做到一半的先让它做完，族长今年不查)
+    private static void TickRound(double budget)
+    {
+        if (!TickYear(budget) || !CityPopulationSystem.AbstractPopulationEnabled || HeadQueue.Active || PruneQueue.Active) return;
+        ComputeMagnates();
+        HeadQueue.Start(SpecificClanManager._specificClans.Where(clan => clan != null).Select(clan => clan.id).ToList());
     }
 
     // 族长检查、族谱瘦身一线；这一帧做了事返回 true
@@ -1120,7 +1125,7 @@ public static partial class VirtualGenealogySystem
     }
 
     private static PersonalClanIdentity PickHeir(IEnumerable<PersonalClanIdentity> people, PersonalClanIdentity last, bool maleOnly) =>
-        people.Where(person => person != null && person.is_alive && person.is_virtual &&
+        people.Where(person => person != null && person.is_alive && person.is_virtual && !RealisticAgeSystem.Overdue(person) &&
                                EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.SexEligible(person, last, maleOnly, false))
             .OrderByDescending(person => person.age >= HeadMinAge)
             .ThenByDescending(person => person.age)
@@ -1463,7 +1468,6 @@ public static partial class VirtualGenealogySystem
         if (last == null) return null;
         double now = World.world.getCurWorldTime();
         int years = UnityEngine.Random.Range(22, 41);
-        double born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
         var kinsman = new PersonalClanIdentity
         {
             id = OverallHelperFunc.IdGenerator.NextId(),
@@ -1473,15 +1477,18 @@ public static partial class VirtualGenealogySystem
             is_virtual = true,
             virtual_since = now,
             virtual_city_id = city.data.id,
-            recordedAge = years,
-            birthday = Date.getDate(born),
-            birth_time = born,
             sex = sex ?? (clan.isMalePriority() ? ActorSex.Male : ActorSex.Female),
             species = last.species,
             culture = last.culture,
             generation = last.generation,
             is_main = true
         };
+        // 补进来的人总要有几年好活：天年短的取得年轻些，不补一个当年就寿终、挑人时又不算数的(见 RealisticAgeSystem.Overdue)
+        if (RealisticAgeSystem.Enabled) years = Math.Min(years, Math.Max(22, RealisticAgeSystem.NaturalDeathAge(kinsman) - 8));
+        double born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
+        kinsman.recordedAge = years;
+        kinsman.birthday = Date.getDate(born);
+        kinsman.birth_time = born;
         kinsman.name = ChildName(clan, kinsman, last);
         clan.Upsert(kinsman);
         SpecificClanManager._globalPersonLookup[kinsman.id] = kinsman;

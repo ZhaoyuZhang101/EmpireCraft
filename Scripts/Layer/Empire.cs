@@ -4897,7 +4897,7 @@ public class Empire : MetaObject<EmpireData>
     // 太后在族谱里的亲子(虚拟族人)：男子、在本帝国、不是今上
     private IEnumerable<PersonalClanIdentity> VirtualDowagerSons(PersonalClanIdentity dowager) =>
         dowager == null ? Enumerable.Empty<PersonalClanIdentity>()
-            : KinRoster.Children(dowager).Where(person => KinRoster.Virtual(person) && person.sex == ActorSex.Male &&
+            : KinRoster.Children(dowager).Where(person => KinRoster.Available(person) && person.sex == ActorSex.Male &&
                                                           person.mother == dowager.id &&
                                                           KinRoster.KingdomOf(person)?.GetEmpire() == this)
                 .OrderBy(person => person.rank).ThenBy(person => person.id);
@@ -4905,7 +4905,7 @@ public class Empire : MetaObject<EmpireData>
     // 宗室里在本帝国的成年男子(虚拟族人)，年长的在前
     private IEnumerable<PersonalClanIdentity> VirtualDynastMen(long excludeActor) =>
         KinRoster.Lineage(EmpireSpecificClan)
-            .Where(person => KinRoster.Virtual(person) && person.sex == ActorSex.Male && person.age >= 18 &&
+            .Where(person => person.sex == ActorSex.Male && person.age >= 18 && KinRoster.Available(person) &&
                              person.actor_id != excludeActor && KinRoster.KingdomOf(person)?.GetEmpire() == this)
             .OrderByDescending(person => person.age).ThenBy(person => person.id);
 
@@ -5075,7 +5075,7 @@ public class Empire : MetaObject<EmpireData>
         {
             heir = KinRoster.RealizeFirst(SpecificClanManager.LineageClans(EmpireSpecificClan)
                     .SelectMany(clan => clan.SnapshotPeople())
-                    .Where(person => KinRoster.Virtual(person) && person.sex == ActorSex.Male &&
+                    .Where(person => KinRoster.Available(person) && person.sex == ActorSex.Male &&
                                      person.age >= 18 && person.actor_id != deposed.id && person.virtual_city_id > 0 &&
                                      World.world.cities.get(person.virtual_city_id)?.kingdom?.GetEmpire() == this)
                     .OrderByDescending(person => person.age).ThenBy(person => person.id),
@@ -5484,7 +5484,7 @@ public class Empire : MetaObject<EmpireData>
         // 纯净地图下皇帝的兄弟、皇子多是虚拟族人(以前只认地图上的，王爵常年空着没人封)：
         // 照同样的先后(兄弟→皇子，长幼)挑成年的落成，不合格的并回人口
         bool VirtualDynast(PersonalClanIdentity identity, PersonalClanIdentity source) =>
-            KinRoster.Virtual(identity) && identity.id != crownPrince && identity._specificClan != null &&
+            KinRoster.Available(identity) && identity.id != crownPrince && identity._specificClan != null &&
             SpecificClanManager.SameLineage(identity._specificClan, EmpireSpecificClan) && identity.CanHeir(source) &&
             identity.age >= KinRoster.AdultAge && KinRoster.KingdomOf(identity)?.GetEmpire() == this;
         IEnumerable<PersonalClanIdentity> virtualKin = KinRoster.Siblings(emperorIdentity)
@@ -6047,7 +6047,7 @@ public class Empire : MetaObject<EmpireData>
             // 储君按人认(立储不落成，没有实体的储君上面按单位编号除不掉)：落成前按族谱身份除去(编号循环外取一次)
             long heirIdentity = CoreKingdom?.GetHeirPerson().Identity?.id ?? -1L;
             royal = KinRoster.RealizeFirst(KinRoster.Lineage(EmpireSpecificClan)
-                .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.disinherited &&
+                .Where(person => person.age >= KinRoster.AdultAge && !person.disinherited && KinRoster.Available(person) &&
                                  person.id != heirIdentity && core?.IsScriptedHeir(person) != true &&
                                  KinRoster.KingdomOf(person)?.GetEmpire() == this)
                 .OrderByDescending(person => near.Contains(person.id)).ThenByDescending(person => person.age)

@@ -181,7 +181,7 @@ public static class PartialEnfeoffment
         // 以前一次落成两位、调用方只用头一位，另一位和不合格的都留在地图上
         // 剧本继承名单上的族谱人(见 KingdomExtension.IsScriptedHeir)落成前就除去，免得落成了才被驳回
         Kingdom core = empire.CoreKingdom;
-        Actor realized = KinRoster.RealizeFirst(kin.Where(identity => KinRoster.Virtual(identity) &&
+        Actor realized = KinRoster.RealizeFirst(kin.Where(identity => KinRoster.Available(identity) &&
                                                                      identity.age >= KinRoster.AdultAge &&
                                                                      core?.IsScriptedHeir(identity) != true &&
                                                                      KinRoster.KingdomOf(identity)?.GetEmpire() == empire),

@@ -267,7 +267,7 @@ public static class ZhouSuccession
                 kin.AddRange(KinRoster.Lineage(empire.EmpireSpecificClan).Where(person => person != null && person.is_alive)
                     .OrderByDescending(person => person.age));
             foreach (PersonalClanIdentity person in kin.Where(person => person != null && person != old && person.is_alive &&
-                         KinRoster.Adult(person) && person.CanHeir() && !person.disinherited && !KingdomRulers.IsRuler(PersonView.Of(person)) &&
+                         !RealisticAgeSystem.Overdue(person) && KinRoster.Adult(person) && person.CanHeir() && !person.disinherited && !KingdomRulers.IsRuler(PersonView.Of(person)) &&
                          !IsExile(core, person) && (!maleOnly || KinRoster.Male(person))).Distinct().Take(3).ToList())
             {
                 PersonView.Of(person).MoveTo(seat);

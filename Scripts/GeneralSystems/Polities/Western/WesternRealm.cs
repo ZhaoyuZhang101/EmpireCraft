@@ -702,7 +702,7 @@ public static class WesternRealm
         Regime regime = kingdom.GetRegime();
         if (regime == null) return;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(late).Select(item => item.Item2)
-            .Where(son => son != null && son.id != heirKey && son.is_alive && son.CanHeir() &&
+            .Where(son => son != null && son.id != heirKey && son.is_alive && son.CanHeir() && !RealisticAgeSystem.Overdue(son) &&
                           !KingdomRulers.IsRuler(PersonView.Of(son)) &&
                           (empire != null ? KinRoster.KingdomOf(son)?.GetEmpire() == empire : KinRoster.KingdomOf(son) == kingdom))
             .Distinct().OrderBy(son => son.rank).ToList();

@@ -347,14 +347,15 @@ public static class OfficeSelector
                           EmpireCraft.Scripts.GeneralSystems.CorpsSystem.IsGeneral(person) ||
                           FamousTalentSystem.IsFamous(person));
 
-    // 能补这个官位的人：在世、成年、不是君主城主、不在任；地图上的照实体判(同原来各挑法)，没有实体的按族谱判
+    // 能补这个官位的人：在世、成年、不是君主城主、不在任；地图上的照实体判(同原来各挑法)，没有实体的按族谱判，
+    // 早该寿终、族谱还没结到的不补(选出来的君主、日后出面立国的城主都从这里来，见 RealisticAgeSystem.Overdue)
     private static bool Fits(PersonView person, OfficeObject office, Kingdom kingdom)
     {
         if (!person.Alive || !person.Adult || person.IsKing || person.IsCityLeader || person.InOffice) return false;
         if (person.Body != null)
             return person.Body.isUnitFitToRule() && person.Body.CanServeOffice(kingdom) && !person.Body.IsSkeleton() &&
                    office.Accepts(person.Body);
-        return office.Accepts(person);
+        return office.Accepts(person) && !RealisticAgeSystem.Overdue(person.Identity);
     }
 
     // 科举：候补的数据官员与有科名的人里，官阶够或有官职要的科名的(同 TryGetExamOfficer)

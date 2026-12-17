@@ -1408,6 +1408,13 @@ public static class CityPopulationSystem
     {
         if (_lineageFrame == Time.frameCount) return;
         _lineageFrame = Time.frameCount;
+        TickLineageTurns();
+        // 族谱年结一轮要在一年里办完：轮到的这点时间不够的，照余下的活补足(见 FrameGrantRules.LineagePace)
+        VirtualGenealogySystem.KeepPace(Time.unscaledDeltaTime * 1000d);
+    }
+
+    private static void TickLineageTurns()
+    {
         bool genealogy = false, gentry = false;
         if (SimulationFrameBudget.HasTime)
         {

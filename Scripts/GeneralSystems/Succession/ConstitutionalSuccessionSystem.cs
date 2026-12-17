@@ -84,7 +84,7 @@ public static class ConstitutionalSuccessionSystem
     // 没有实体的族谱人(虚拟储君)按族谱判：在世、不是妾、与皇室同一世系；即位落成时再照实体复核
     public static bool CanInherit(Empire empire, PersonalClanIdentity person) =>
         person is { is_alive: true, is_concubine: false } && empire?.EmpireSpecificClan != null &&
-        SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan);
+        SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan) && !RealisticAgeSystem.Overdue(person);
 
     private static List<Actor> LivingDynasty(Empire empire) => LivingDynasty(empire?.EmpireSpecificClan);
 
@@ -129,10 +129,22 @@ public static class ConstitutionalSuccessionSystem
             .ThenBy(actor => actor.id).FirstOrDefault();
         if (real != null) return real;
         // 按族谱先筛(在世、不是妾、同一世系、成年)，排在前头的落成，落成后照实体复核，不合格的当场并回人口、换下一位
-        // (以前只落成头一位，不合格的留在地图上)
+        // (以前只落成头一位，不合格的留在地图上)。早该寿终的不挑：同辈里年长在先，不拦的话头一个就是他们
         return KinRoster.RealizeFirst(VirtualDynasty(royal)
-            .Where(person => person.age >= 16 && KinRoster.Virtual(person) && !person.is_concubine)
+            .Where(person => person.age >= 16 && KinRoster.Available(person) && !person.is_concubine)
             .OrderBy(person => person.rank).ThenByDescending(person => person.age), actor => CanInherit(royal, actor), 2);
+    }
+
+    // 宗室只剩早该寿终、族谱还没结到的老人：不算绝嗣，照旧例记一位远支成年宗亲入谱(同 EmpireCraftKingdomBehCheckHeir.EnsureKinsman)。
+    // 真绝了的不补，照宪制改共和
+    private static bool RecordKinsman(Empire empire, Kingdom kingdom)
+    {
+        if (LivingDynasty(empire).Count > 0) return false;
+        List<PersonalClanIdentity> people = VirtualDynasty(empire);
+        if (people.Count == 0 || !people.All(RealisticAgeSystem.Overdue)) return false;
+        PersonalClanIdentity kinsman = VirtualGenealogySystem.RecordKinsman(empire.EmpireSpecificClan, kingdom.capital,
+            EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckHeir.MaleOnlyThrone(kingdom) ? ActorSex.Male : null);
+        return kinsman != null;
     }
 
     public static string SelectionRelation(Empire empire) => LM.Get(!IsProtected(empire) && Unbroken(empire)
@@ -158,6 +170,7 @@ public static class ConstitutionalSuccessionSystem
         {
             kingdom.RemoveHeir();
             heir = SelectRoyalHeir(empire);
+            if (heir == null && RecordKinsman(empire, kingdom)) heir = SelectRoyalHeir(empire);
         }
         if (heir != null)
         {
@@ -181,7 +194,7 @@ public static class ConstitutionalSuccessionSystem
                 .Where(actor => actor.GetPersonalIdentity() is { is_concubine: false })
                 .OrderByDescending(actor => actor.getAge()).ThenBy(actor => actor.id).FirstOrDefault();
             // 宗室只剩虚拟族人里的幼童(纯净地图下多是这样)：落成最年长的一位(以前只从地图上找，找不到皇位就一直空着)
-            minor ??= KinRoster.RealizeFirst(VirtualDynasty(empire).OrderByDescending(person => person.age)
+            minor ??= KinRoster.RealizeFirst(VirtualDynasty(empire).Where(KinRoster.Available).OrderByDescending(person => person.age)
                 .ThenBy(person => person.id), actor => actor.isAlive() && !actor.isRekt(), 2);
             if (minor != null && empire.InstallHeadOfState(minor))
                 EventRecorder.Record(empire, string.Format(LM.Get(IsProtected(empire)

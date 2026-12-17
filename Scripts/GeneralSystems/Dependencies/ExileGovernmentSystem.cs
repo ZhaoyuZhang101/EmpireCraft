@@ -241,7 +241,7 @@ public static class ExileGovernmentSystem
     private static IEnumerable<PersonView> VirtualKin(Kingdom exile, PersonalClanIdentity ruler) =>
         ruler == null ? Enumerable.Empty<PersonView>()
             : KinRoster.Children(ruler).Concat(KinRoster.Siblings(ruler))
-                .Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge && !person.is_concubine)
+                .Where(person => KinRoster.Available(person) && person.age >= KinRoster.AdultAge && !person.is_concubine)
                 .GroupBy(person => person.id).Select(group => PersonView.Of(group.First()))
                 .Where(person => Follows(exile, person));
 

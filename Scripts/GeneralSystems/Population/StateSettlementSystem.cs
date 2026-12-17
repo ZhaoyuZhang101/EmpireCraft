@@ -886,7 +886,7 @@ public static class StateSettlementSystem
     // 城主能出面立国(同原版 isUnitFitToRule，再要成年)：有实体的照实体判；纯数据城主按族谱判，他的国就是所在城的国
     private static bool CanFound(PersonView leader) =>
         leader.Exists && leader.Alive && leader.Adult &&
-        (leader.Body != null ? leader.Body.isUnitFitToRule() : leader.Kingdom?.isCiv() == true);
+        (leader.Body != null ? leader.Body.isUnitFitToRule() : leader.Kingdom?.isCiv() == true && !RealisticAgeSystem.Overdue(leader.Identity));
 
     private static bool FoundsRealm(Actor actor) => actor.isAdult() && actor.isUnitFitToRule();
 

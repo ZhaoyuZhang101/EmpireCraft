@@ -128,7 +128,7 @@ public static class BakufuSystem
     {
         var seen = new HashSet<long>();
         PersonalClanIdentity recorded = PersonRef.Person(empire.data.court_emperor_id, -1L);
-        if (KinRoster.OnMap(recorded) || KinRoster.Virtual(recorded))
+        if (KinRoster.OnMap(recorded) || KinRoster.Available(recorded))
         {
             seen.Add(recorded.id);
             yield return PersonView.Of(recorded);
@@ -141,10 +141,10 @@ public static class BakufuSystem
             .ThenBy(actor => actor.GetPersonalIdentity()?.generation ?? int.MaxValue)
             .ThenByDescending(actor => actor.getAge()).FirstOrDefault();
         if (heir != null && seen.Add(heir.GetPersonalIdentity()?.id ?? -heir.id)) yield return PersonView.Of(heir);
-        // 天皇家只剩虚拟族人(纯净地图下多是这样)：照同样的先后
+        // 天皇家只剩虚拟族人(纯净地图下多是这样)：照同样的先后，早该寿终的排最后
         foreach (PersonalClanIdentity person in court.LivingPeople
                      .Where(person => KinRoster.Virtual(person) && person.is_main)
-                     .OrderByDescending(person => person.sex == ActorSex.Male).ThenBy(person => person.generation)
+                     .OrderBy(RealisticAgeSystem.Overdue).ThenByDescending(person => person.sex == ActorSex.Male).ThenBy(person => person.generation)
                      .ThenByDescending(person => person.age).ToList())
             if (seen.Add(person.id)) yield return PersonView.Of(person);
     }

@@ -216,6 +216,27 @@ public static class RealisticAgeSystem
         age >= deathAge && (age - deathAge <= OverdueGraceYears || age - deathAge > OverdueCertainYears ||
                             UnityEngine.Random.value < OverdueChance);
 
+    // 族谱人本来的天年(同实体一个散列，不看君位储位的锚定)
+    public static int NaturalDeathAge(PersonalClanIdentity person) => NaturalDeathAge(person.id, MeanDeathAge(CultureOf(person)));
+
+    // 早该寿终、族谱还没结到他的人(只看没有实体的：地图上的人每年生日都查)。选君、立储、迎立、封王不挑这样的人——
+    // 2026-12-17 盛唐那局族谱年结越拖越久(见 FrameGrantRules.LineagePace)，一万七千多在世的族谱人里六千多过了九十，
+    // 各条择立的路子多半年长在先，专把这些人挑出来，每即位一次又照 AccessionMinYears 续寿，
+    // 好几国的君主一百多岁即位(日本的"清"151 岁又被迎立一回，174 岁还在位)。
+    //   · 在君位储位的照锚定(做储君、即位时许下的天年)，没锚定过的多给 OverdueCertainYears 年；许下的保底还在将来的不算；
+    //   · 关着真实年龄的，原版曲线已到每年封顶(NativeYearlyCap)才算
+    public static bool Overdue(PersonalClanIdentity person)
+    {
+        if (person == null || !person.is_alive || !person.is_virtual || person.virtual_immortal) return false;
+        if (!Enabled) return OldAgeEnabled && NativeYearly(person) >= NativeYearlyCap;
+        int age = person.age, natural = NaturalDeathAge(person);
+        if (age <= natural + OverdueGraceYears || age <= FloorOf(person)) return false;
+        if (!IsRoyal(PersonView.Of(person))) return true;
+        return person.royal_anchor_age < 0
+            ? age > natural + OverdueCertainYears
+            : age > Settle(person.id, MeanDeathAge(CultureOf(person)), natural, person.royal_anchor_age, FloorOf(person)) + OverdueGraceYears;
+    }
+
     #endregion
 
     // 生养子女的最低年纪(用户 2026-10-26 "会出现儿子比父亲大，以及3岁就有儿子")：原版几岁就算成年，模组的生育入口

@@ -35,7 +35,7 @@ public class TempFac_转周制 : TemporaryFaction
         PersonView emperor = empire.EmperorPerson;
         var princes = new Queue<PersonView>((emperor.Body?.getChildren() ?? Enumerable.Empty<Actor>())
             .Where(child => child != null && !child.isRekt() && child.isAlive() && !child.IsRulerPerson()).Select(PersonView.Of)
-            .Concat(KinRoster.Children(emperor.Identity, emperor.Body).Where(person => KinRoster.Virtual(person) && person.age >= KinRoster.AdultAge)
+            .Concat(KinRoster.Children(emperor.Identity, emperor.Body).Where(person => KinRoster.Available(person) && person.age >= KinRoster.AdultAge)
                 .OrderBy(person => person.rank).Select(PersonView.Of)));
         foreach (Kingdom kingdom in empire.kingdoms_list)
         {

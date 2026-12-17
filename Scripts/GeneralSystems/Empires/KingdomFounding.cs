@@ -72,12 +72,13 @@ public static class KingdomFounding
     }
 
     // 城主出面立国(以前各处 CityLeaderSummon.Take → makeOwnKingdom → 没成 Release)：城主这个人，纯数据的不落成。
-    // fit 照以前只对实体判；没有实体的城主按人筛：在世、成年、不是哪国之君(当上君主的人不再出来另立一国)
+    // fit 照以前只对实体判；没有实体的城主按人筛：在世、成年、不是哪国之君(当上君主的人不再出来另立一国)、
+    // 不是早该寿终而族谱还没结到的(见 RealisticAgeSystem.Overdue)
     public static PersonView Leader(City seat)
     {
         PersonView leader = seat?.data == null ? default : seat.LeaderPerson();
         if (!leader.Exists || !leader.Alive) return default;
-        if (leader.Body == null && (!leader.Adult || KingdomRulers.IsRuler(leader))) return default;
+        if (leader.Body == null && (!leader.Adult || KingdomRulers.IsRuler(leader) || RealisticAgeSystem.Overdue(leader.Identity))) return default;
         return leader;
     }
 
@@ -299,12 +300,14 @@ public static class KingdomFounding
         CultureService.SetRealmCulture(kingdom, culture, updatePoliticalSystem: true);
     }
 
-    // 立国者：给的人在世、有族谱身份就用他；否则本城城主(不是哪国之君的)；再没有，从本城人口里记一位新人入谱(同补官，见 PersonRecruit)
+    // 立国者：给的人在世、有族谱身份就用他；否则本城城主(不是哪国之君的)；再没有，从本城人口里记一位新人入谱(同补官，见 PersonRecruit)。
+    // 本城城主早该寿终、族谱还没结到的不出面(见 RealisticAgeSystem.Overdue)，换新人
     internal static PersonView PickFounder(City seat, PersonView founder)
     {
-        if (founder.Exists && founder.Alive && (founder.Body != null || founder.Identity != null)) return founder;
         PersonView leader = seat.LeaderPerson();
-        if (leader.Exists && leader.Alive && leader.Identity != null && !KingdomRulers.IsRuler(leader)) return leader;
+        bool overdue = leader.Exists && leader.Body == null && RealisticAgeSystem.Overdue(leader.Identity);
+        if (founder.Exists && founder.Alive && (founder.Body != null || founder.Identity != null) && !(overdue && founder.Id == leader.Id)) return founder;
+        if (leader.Exists && leader.Alive && leader.Identity != null && !overdue && !KingdomRulers.IsRuler(leader)) return leader;
         PersonalClanIdentity fresh = PersonRecruit.Record(seat, PersonRecruit.Kind.Scholar);
         return fresh == null ? default : PersonView.Of(fresh);
     }

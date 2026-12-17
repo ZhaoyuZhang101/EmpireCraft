@@ -18,6 +18,8 @@ public static class CityLeaderSummon
         if (!leader.Alive) return null;
         // 有实体的照 fit 判一下就完，不涉及落成
         if (leader.Body != null) return PartyPeople.Embody(leader, fit, out fresh);
+        // 请出来多是立国、受封、篡位：早该寿终、族谱还没结到的不请(见 RealisticAgeSystem.Overdue)
+        if (RealisticAgeSystem.Overdue(leader.Identity)) return null;
         long identityId = leader.Identity?.id ?? -1L;
         if (identityId > 0 && Rejected(identityId, fit)) return null;
         Actor actor = PartyPeople.Embody(leader, fit, out fresh);

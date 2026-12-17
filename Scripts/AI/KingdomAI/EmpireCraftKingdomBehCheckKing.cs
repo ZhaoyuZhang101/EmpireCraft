@@ -268,7 +268,7 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
             var children = heir.getChildren();
             Actor successor = children?.ToList().Find(a => a != null && !a.IsRulerPerson());
             // 纯净地图下子女多是虚拟族人：地图上没有就从族谱里按长幼落成一位(以前直接空着等另立)
-            successor ??= KinRoster.RealizeFirst(KinRoster.Children(heir).Where(KinRoster.Virtual)
+            successor ??= KinRoster.RealizeFirst(KinRoster.Children(heir).Where(KinRoster.Available)
                     .OrderByDescending(person => person.CanHeir(heir.GetPersonalIdentity()))
                     .ThenByDescending(person => person.age >= KinRoster.AdultAge).ThenBy(person => person.rank),
                 a => a != null && a.isAlive() && !a.IsRulerPerson(), 2);

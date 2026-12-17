@@ -183,7 +183,7 @@ public static class EnfeoffmentHelper
     private static bool VirtualSiblingFit(PersonalClanIdentity identity, Empire empire, PersonalClanIdentity emperorIdentity,
         long heirIdentity)
     {
-        if (!KinRoster.Virtual(identity) || emperorIdentity == null || !KinRoster.Adult(identity) ||
+        if (!KinRoster.Available(identity) || emperorIdentity == null || !KinRoster.Adult(identity) ||
             !identity.CanHeir(emperorIdentity) || identity.id == heirIdentity ||
             !SpecificClanManager.SameLineage(identity._specificClan, empire.EmpireSpecificClan)) return false;
         PersonView view = PersonView.Of(identity);

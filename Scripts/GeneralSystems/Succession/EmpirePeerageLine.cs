@@ -30,5 +30,5 @@ public class EmpirePeerageLine : HereditaryLine
     protected override bool CanInherit(PersonalClanIdentity person) =>
         !_rejected.Contains(person.id) && person.CanHeir(_predecessor) &&
         (!person.is_virtual && _isAvailable(person._actor) ||
-         KinRoster.Virtual(person) && KinRoster.KingdomOf(person)?.GetEmpire() == _empire);
+         KinRoster.Available(person) && KinRoster.KingdomOf(person)?.GetEmpire() == _empire);
 }

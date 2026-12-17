@@ -698,7 +698,8 @@ public static class EmpirePartitionSystem
             : SpecificClanManager.getChildren(emperorIdentity).Select(pair => pair.Item2)
                 .Where(person => person != null && person.is_alive && person.is_virtual &&
                                  (person._actor == null || person._actor.isRekt()) && person.age >= 18 &&
-                                 (allowFemale || person.sex == ActorSex.Male) && RealmOf(KinRoster.KingdomOf(person)) == empire)
+                                 (allowFemale || person.sex == ActorSex.Male) && !RealisticAgeSystem.Overdue(person) &&
+                                 RealmOf(KinRoster.KingdomOf(person)) == empire)
                 .Distinct().ToList();
         // 地图上的皇子：皇帝有实体的照原版亲子；没有实体的看族谱上有实体的子女
         IEnumerable<Actor> onMap = emperor.Body != null ? emperor.Body.getChildren(false) ?? Enumerable.Empty<Actor>()
@@ -1141,7 +1142,7 @@ public static class EmpirePartitionSystem
                 ? EmpireCraftKingdomBehCheckHeir.CollateralPool(core, last).OrderBy(item => item.kinship)
                     .ThenByDescending(item => item.person.age >= 18).ThenByDescending(item => item.person.age)
                     .Select(item => item.person)
-                : clan.SnapshotPeople().Where(person => person != null && person.is_alive)
+                : clan.SnapshotPeople().Where(person => person != null && person.is_alive && !RealisticAgeSystem.Overdue(person))
                     .OrderByDescending(person => person.age >= 18).ThenByDescending(person => person.age);
             claimant = seat == null ? null : RealizeTracked(pool,
                 actor => actor?.data != null && actor.isAlive() && !actor.IsRulerPerson() && actor.isAdult(), out fresh);

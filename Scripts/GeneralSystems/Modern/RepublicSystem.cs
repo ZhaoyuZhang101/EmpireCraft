@@ -868,7 +868,7 @@ public static class RepublicSystem
         {
             // 原皇族有在世的成年人就迎回，否则举兵者自己登基
             Actor monarch = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.Get(state.deposed_royal_clan_id)
-                                    ?.all_valid_members.OrderByDescending(identity => identity.age),
+                                    ?.all_valid_members.Where(identity => !RealisticAgeSystem.Overdue(identity)).OrderByDescending(identity => identity.age),
                                 actor => !actor.isRekt() && actor.isAdult())
                             ?? chief;
             RestoreByStrongman(empire, monarch);
@@ -1233,7 +1233,7 @@ public static class RepublicSystem
         empire.data.has_year_name = empire.CoreKingdom.GetRegime()?.HasEraName() == true && RealmNamingSystem.UsesCourtNames(empire);
         // 原皇族有能继承的在世者就迎回，否则由执政的保守党领袖登基
         Actor monarch = VirtualGenealogySystem.RealizeFirst(SpecificClanManager.Get(state.deposed_royal_clan_id)
-                                ?.all_valid_members.OrderByDescending(identity => identity.age),
+                                ?.all_valid_members.Where(identity => !RealisticAgeSystem.Overdue(identity)).OrderByDescending(identity => identity.age),
                             actor => !actor.isRekt() && actor.isAdult());
         bool fresh = false;
         if (monarch == null)

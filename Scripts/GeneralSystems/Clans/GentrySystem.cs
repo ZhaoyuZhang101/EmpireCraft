@@ -329,7 +329,7 @@ public static partial class GentrySystem
                 continue;
             }
             // 在任的纯数据官员(纯净地图)不挖来试落成：落成后官位跟走、没用上退回又得重来
-            if (person.age < 18 || !KinRoster.Virtual(person) || person.is_concubine ||
+            if (person.age < 18 || !KinRoster.Available(person) || person.is_concubine ||
                 EmpireLaw.EmpireLawSystem.IsImprisoned(person) || OfficeBans.Banned(person, empireId, kingdom: false) ||
                 PersonView.Of(person).InOffice) continue;
             Kingdom home = World.world.cities.get(person.virtual_city_id)?.kingdom;
@@ -486,7 +486,7 @@ public static partial class GentrySystem
         PersonView chief = head != null ? PersonView.Of(head) : default;
         if (!chief.Exists)
         {
-            PersonalClanIdentity kinsman = living.FirstOrDefault(person => KinRoster.Virtual(person) && person.age >= 18 &&
+            PersonalClanIdentity kinsman = living.FirstOrDefault(person => KinRoster.Available(person) && person.age >= 18 &&
                                                                            person.virtual_city_id == seat.data.id &&
                                                                            !KingdomRulers.IsRuler(PersonView.Of(person)));
             if (kinsman != null) chief = PersonView.Of(kinsman);
