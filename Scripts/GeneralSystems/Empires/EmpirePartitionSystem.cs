@@ -209,7 +209,7 @@ public static class EmpirePartitionSystem
         string dynastyName, bool renameSource, Kingdom ownKingdom = null)
     {
         Kingdom sourceCore = source.CoreKingdom;
-        City capital = sourceCore?.capital;
+        City capital = HegemonCourt.SeatOf(source);
         if (ruler?.data == null || ruler.isRekt() || !ruler.isAlive() || seat?.data == null || capital == null) return null;
         // 禁止帝国：兜底，各处发起前已先问过(见 BanEmpire)
         if (BanEmpire) return null;
@@ -298,7 +298,9 @@ public static class EmpirePartitionSystem
             float Distance(ColorAsset color)
             {
                 Color other = color.getColorMain();
-                return Mathf.Abs(other.r - main.r) + Mathf.Abs(other.g - main.g) + Mathf.Abs(other.b - main.b);
+                float gap = Mathf.Abs(other.r - main.r) + Mathf.Abs(other.g - main.g) + Mathf.Abs(other.b - main.b);
+                // 黑灰白没有色相，诸镇取不出同一色系(见 KingdomColorService.ApplyFamily)，排到最后
+                return KingdomColorService.Hued(other) ? gap : gap - 10f;
             }
             ColorAsset best = colors.Where(color => color != null && !taken.Contains(color)).OrderByDescending(Distance)
                 .FirstOrDefault() ?? colors.Where(color => color != null).OrderByDescending(Distance).First();
@@ -993,19 +995,21 @@ public static class EmpirePartitionSystem
         TranslateHelper.LogEventMessage(text, core);
     }
 
-    // 霸府时局(见 HegemonCourt)：patron 在自己都城以外的大城立一位宗室为帝，members 随入那一朝；宗室取自 source 眼下的皇家。
-    // 另一朝还在、patron 只有一座城、宗室无人可立的返回空
+    // 霸府时局(见 HegemonCourt)：patron 奉一位宗室为帝，members 随入那一朝；宗室取自 source 眼下的皇家。不割城给天子
+    // (用户 2026-12-18 "不分割城, 直接让天子坐镇自己的首都")：立国要有一座城，借一座(有别的城就不动都城)，立好当场还给 patron，
+    // 新天子坐镇他的都城(见 HegemonCourt.ReturnSeat)。另一朝还在、宗室无人可立的返回空
     public static Empire RaiseRoyal(Empire source, Kingdom patron, List<Kingdom> members, bool renameSource, out Actor royal)
     {
         royal = null;
-        if (BanEmpire || source?.CoreKingdom?.capital == null || Twin(source) != null || patron?.cities == null) return null;
-        City seat = patron.cities.Where(city => city?.data != null && !city.isRekt() && city != patron.capital)
-            .OrderByDescending(city => city.getPopulationPeople()).FirstOrDefault();
-        if (seat == null) return null;
+        if (BanEmpire || HegemonCourt.SeatOf(source) == null || Twin(source) != null || patron?.capital?.data == null) return null;
+        City throne = patron.capital;
+        City seat = patron.cities.Where(city => city?.data != null && !city.isRekt() && city != throne)
+            .OrderByDescending(city => city.getPopulationPeople()).FirstOrDefault() ?? throne;
         royal = PickRoyal(source, source.EmperorPerson, preferYoung: true, out bool fresh);
         if (royal == null) return null;
         Empire twin = Split(source, royal, seat, new Plan { Members = members.Where(member => member != source.CoreKingdom).Distinct().ToList() },
             KindMinister, PrinceStruggleSystem.NoteRaised, source.data.core_name, renameSource);
+        HegemonCourt.ReturnSeat(twin, patron, seat, throne);
         if (twin == null) PersonRef.Release(royal, fresh);
         else EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.NoteDefiance(patron.RulerPerson(), true);
         return twin;

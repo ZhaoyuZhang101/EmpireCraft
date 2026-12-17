@@ -125,6 +125,15 @@ public class EmpirePeacePatch : GamePatch
         EmpireWarType.对立国王, EmpireWarType.私战
     };
 
+    // 别国打上门来的仗：主守方是本帝国的、主攻方不是，不算叛乱争位劫掠这些(见 NotDefence)
+    public static bool IsForeignAttack(War war, Empire empire)
+    {
+        Kingdom attacker = war?.main_attacker, defender = war?.main_defender;
+        return empire != null && attacker?.data != null && !attacker.isRekt() && attacker.GetEmpire() != empire &&
+               defender?.data != null && !defender.isRekt() && defender.GetEmpire() == empire &&
+               war.getAsset() != WarTypeLibrary.rebellion && !NotDefence.Contains(war.GetEmpireWarType());
+    }
+
     private static void Cascade(Snapshot snapshot)
     {
         if (snapshot == null || _cascading || World.world == null) return;

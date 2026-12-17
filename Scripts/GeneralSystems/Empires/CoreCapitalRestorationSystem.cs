@@ -87,6 +87,8 @@ public static class CoreCapitalRestorationSystem
         if (owner != core && (owner.isInWarWith(core) || owner.IsFactionRebelling() || owner.IsLocalRebelling())) return;
         if (owner != core)
         {
+            // 霸府时局：诸镇手里的旧都朝廷要不回来，等权臣奉天子还都(见 HegemonCourt.Restore)
+            if (HegemonCourt.Active(empire)) return;
             // 旧都在成员手里：划归中央再迁。成员只剩这一座城就等于灭国，不拿
             if ((owner.cities?.Count ?? 0) <= 1) return;
             capital.joinAnotherKingdom(core);

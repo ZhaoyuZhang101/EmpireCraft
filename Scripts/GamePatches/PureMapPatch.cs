@@ -435,6 +435,8 @@ public partial class PureMapPatch : GamePatch
         Empire sphere = ZhouEraSystem.SphereOf(kingdom);
         bool bold = sphere != null && ZhouEraSystem.Era(sphere) >= ZhouEraSystem.Warring;
         Empire court = HegemonCourt.SphereOf(kingdom);
+        // 霸府时局的诸镇连同朝廷一圈粗金边，一眼看出谁还奉这个朝廷
+        bool ring = bold || court != null;
         Empire empire = bold ? sphere : court != null ? court : PureMapMode.Enabled && kingdomLayer ? EmpireMembershipService.MapEmpire(kingdom) : null;
         if (empire == null) return;
         bool up = pUp && Outside(pZone.zone_up, empire), down = pDown && Outside(pZone.zone_down, empire);
@@ -451,7 +453,7 @@ public partial class PureMapPatch : GamePatch
             bool onLeft = left && border.border_left, onRight = right && border.border_right;
             if (!onUp && !onDown && !onLeft && !onRight) continue;
             pixels[tile.data.tile_id] = EmpireGold;
-            if (!bold) continue;
+            if (!ring) continue;
             // 加粗：往里再涂一格
             Paint(pixels, onUp ? tile.tile_down : null, pZone);
             Paint(pixels, onDown ? tile.tile_up : null, pZone);

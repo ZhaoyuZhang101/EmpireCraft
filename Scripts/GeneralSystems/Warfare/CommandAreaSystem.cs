@@ -78,8 +78,8 @@ public static partial class CommandAreaSystem
     public static string MapName(Kingdom seat)
     {
         string name = seat?.GetKingdomName() ?? "";
-        // 封了王的是国，不加「军」
-        if (HegemonCourt.RankOf(seat) >= HegemonRules.StageKing) return name;
+        // 受了封的是国，不加「军」
+        if (HegemonCourt.RankOf(seat) >= HegemonRules.StageDuke) return name;
         string suffix = LM.Get("command_area_suffix");
         return name.Length == 0 || name.EndsWith(suffix, StringComparison.Ordinal) ? name : name + suffix;
     }

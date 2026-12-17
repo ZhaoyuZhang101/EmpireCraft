@@ -67,6 +67,8 @@ public static class RebellionSnowballSystem
             .SelectMany(city => (IEnumerable<City>)city.neighbours_cities ?? Enumerable.Empty<City>())
             .Where(city => city != null && !city.isRekt() && city.kingdom != null && city.kingdom.GetEmpire() == empire &&
                            city != core.capital && RebellionSystem.CanAttempt(city.kingdom) &&
+                           // 霸府时局里诸镇各守各的地、各养各的兵，朝廷正统垮了与他们无关(下面的官兵倒戈同)
+                           !HegemonCourt.IsLord(city.kingdom) &&
                            (unbound || CityStabilitySystem.CanRise(city)))
             .Distinct().OrderBy(_ => UnityEngine.Random.value).ToList();
         var defected = new List<string>();
@@ -101,7 +103,7 @@ public static class RebellionSnowballSystem
     private static void DefectSoldiers(Empire empire, Kingdom rebel, float intensity, HashSet<City> frontier)
     {
         if (rebel.capital == null || rebel.capital.isRekt()) return;
-        List<Actor> loyal = empire.kingdoms_list.Where(kingdom => kingdom != null && !kingdom.isRekt())
+        List<Actor> loyal = empire.kingdoms_list.Where(kingdom => kingdom != null && !kingdom.isRekt() && !HegemonCourt.IsLord(kingdom))
             .SelectMany(kingdom => kingdom.units ?? new List<Actor>())
             .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isWarrior() && !actor.IsRulerPerson())
             .ToList();

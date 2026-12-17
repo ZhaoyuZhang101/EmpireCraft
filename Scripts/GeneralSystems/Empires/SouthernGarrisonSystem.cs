@@ -84,9 +84,12 @@ public static class SouthernGarrisonSystem
         double now = World.world.getCurWorldTime();
         if (Yearly.TryGetValue(empire.id, out double last) && now >= last && Date.getYearsSince(last) < 1) return;
         Yearly[empire.id] = now;
-        Enfeoff(empire);
-        // 霸府时局里的火并由 HegemonCourt 推
-        if (!HegemonCourt.Active(empire)) Feuds(empire);
+        // 霸府时局里由 HegemonCourt 推：军府成局时改过了，朝廷后来收回的州郡不再改回去；火并也归它
+        if (!HegemonCourt.Active(empire))
+        {
+            Enfeoff(empire);
+            Feuds(empire);
+        }
         Surrender(empire);
     }
 

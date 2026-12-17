@@ -90,6 +90,9 @@ public static partial class KingdomFlagSystem
     {
         Kingdom core = kingdom?.GetEmpire()?.CoreKingdom;
         if (core == null || core == kingdom) return kingdom;
+        // 霸府时局里各镇名义上都奉天子(用户 2026-12-18 "名义上尊唐朝天子的话，铭牌上面依旧要挂唐的国旗")：封了王、改军为国的也挂朝廷的；
+        // 等他脱离朝廷或自己称帝，才换自己的
+        if (HegemonCourt.IsLord(kingdom)) return core;
         return kingdom.IsAdministrativeKingdomType() || kingdom.GetKingdomType() == KingdomType.Colonial_governorate ? core : kingdom;
     }
 

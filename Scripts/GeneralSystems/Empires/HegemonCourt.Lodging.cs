@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using EmpireCraft.Scripts.AI.KingdomAI;
+using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.Regimes;
+using NeoModLoader.services;
+
+namespace EmpireCraft.Scripts.GeneralSystems;
+
+// 霸府时局里天子住在哪(用户 2026-12-18 "不分割城, 直接让天子坐镇自己的首都")：
+//   · 有人挟制天子：不割城，天子搬进权臣的都城。那座城仍是权臣的军府，不算朝廷的版图；
+//   · 朝廷自己的城丢光了也不亡：天子寄居诸镇，中央不换人(见 Lodged)。当权的没了，由最强的一镇接走；
+//     同一个天下的别镇都没了才散伙，那时才是亡国；
+//   · 还都(同日 "天子权威高的时候权臣若有额外的城或者打回法理首都了还是可以让出去的")：天子威望够高，
+//     权臣手里有法理首都的让出它，没有的让出一座多余的城；朝廷本来就有城的直接回去。还都以后权臣照旧当权
+public static partial class HegemonCourt
+{
+    // 朝廷一座城都没有、寄在诸镇里。读档途中也问，只看城数与文化，不取政体
+    public static bool Lodged(Empire empire)
+    {
+        if (!Active(empire)) return false;
+        Kingdom core = empire.CoreKingdom;
+        if (!Alive(core) || core.cities?.Count > 0) return false;
+        foreach (Kingdom member in empire.kingdoms_list)
+            if (member != core && Hosts(empire, member)) return true;
+        return false;
+    }
+
+    // 接得了天子的：有城，又同在一个天下。海外、塞外的属国接不了(长跑里大唐皇帝出居过瓦朗加尔)
+    private static bool Hosts(Empire empire, Kingdom member)
+    {
+        if (!Alive(member) || !(member.cities?.Count > 0)) return false;
+        // 只看记着的文化，读档途中还没记上的不拦
+        string theirs = member.GetOrCreate().realm_culture, ours = empire.CoreKingdom.GetOrCreate().realm_culture;
+        return string.IsNullOrEmpty(theirs) || string.IsNullOrEmpty(ours) || CultureService.SameKin(theirs, ours);
+    }
+
+    public static bool IsLodgedCourt(Kingdom kingdom) =>
+        Alive(kingdom) && !(kingdom.cities?.Count > 0) && kingdom.GetEmpire() is Empire empire && empire.CoreKingdom == kingdom && Lodged(empire);
+
+    // 天子眼下该住的城：被挟制的住权臣都城；奉还旧都的、没人挟制的住自己的都城。不在时局里就是都城
+    public static City SeatOf(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        City own = Usable(core?.capital) && core.capital.kingdom == core ? core.capital : null;
+        if (!Active(empire)) return own ?? core?.capital;
+        if (Seized(empire) && !(empire.data.hegemon_restored && own != null))
+        {
+            Kingdom holder = World.world?.kingdoms?.get(empire.data.hegemon_kingdom_id);
+            if (Alive(holder) && holder.GetEmpire() == empire && Usable(holder.capital)) return holder.capital;
+        }
+        return own ?? empire.kingdoms_list.Where(member => Hosts(empire, member) && Usable(member.capital))
+            .OrderByDescending(member => member.cities.Count).FirstOrDefault()?.capital;
+    }
+
+    // 天子住在自己都城以外
+    public static bool Displaced(Empire empire) =>
+        Active(empire) && SeatOf(empire) is City seat && seat.kingdom != empire.CoreKingdom;
+
+    private static bool Usable(City city) => city?.data != null && !city.isRekt();
+
+    // 天子、储君搬到该住的城。没有实体的改族谱记的城；有实体的随下次并回人口再搬(见 KingdomRulers.FoldIdle)
+    internal static void Escort(Empire empire)
+    {
+        City seat = SeatOf(empire);
+        if (seat == null || !empire.HasEmperorPerson()) return;
+        PersonView emperor = empire.EmperorPerson;
+        if (emperor.City != seat) emperor.MoveTo(seat);
+        PersonView heir = empire.CoreKingdom.GetHeirPerson();
+        if (heir.Exists && heir.Alive && heir.Body == null && heir.City != seat && !KingdomRulers.IsRuler(heir)) heir.MoveTo(seat);
+    }
+
+    // 朝廷没了城又没人挟制：最强的一镇把天子接去。没有能接的返回 false
+    private static bool Shelter(Empire empire)
+    {
+        if (!Lodged(empire) || Held(empire)) return true;
+        var host = Blocs(empire).FirstOrDefault(entry => Hosts(empire, entry.seat));
+        if (host.seat == null) return false;
+        Seize(empire, host.seat, Rules.authority_enter);
+        PersonView ruler = host.seat.RulerPerson();
+        Say(empire, ruler, host.seat, "hegemon_shelter_history", true, empire.EmperorPerson.Name, host.seat.capital.GetCityName(), ruler.Name);
+        return true;
+    }
+
+    // 奉天子还都。一年问一回；权臣自己只剩一座城的不让
+    private static bool Restore(Empire empire, Kingdom holder)
+    {
+        EmpireData data = empire.data;
+        if (data.hegemon_restored || data.hegemon_throne < Rules.restore_throne || UnityEngine.Random.value >= Rules.restore_chance) return false;
+        Kingdom core = empire.CoreKingdom;
+        EmpireCore realm = EmpireCoreManager.Get(empire);
+        City lawful = realm?.GetCoreCapital(), seat;
+        List<Kingdom> ours = Bloc(empire, holder);
+        bool Spare(City city) => Usable(city) && city.kingdom != core && ours.Contains(city.kingdom) &&
+                                 city.kingdom.cities.Count > 1 && city != holder.capital && !(city.GetOrCreate().OccupiedStatus?.Count > 0);
+        if (Usable(lawful) && lawful.kingdom == core) seat = lawful;
+        else if (Spare(lawful)) seat = lawful;
+        else if (core.cities.Count > 0 && Usable(core.capital) && (realm == null || core.capital.GetEmpireCore() == realm)) seat = core.capital;
+        else
+            // 多余的城：属镇的都城不拿，离权臣都城近的先让
+            seat = ours.SelectMany(member => member.cities.Where(city => city != member.capital)).Where(Spare)
+                .OrderBy(city => (city.city_center - holder.capital.city_center).sqrMagnitude).FirstOrDefault()
+                   // 权臣让不出城、朝廷只剩法理以外的远地：也只好住那里
+                   ?? (core.cities.Count > 0 && Usable(core.capital) ? core.capital : null);
+        if (seat == null) return false;
+        bool ceded = seat.kingdom != core;
+        if (ceded) seat.joinAnotherKingdom(core);
+        if (seat.kingdom != core) return false;
+        if (core.capital != seat) core.setCapital(seat);
+        data.hegemon_restored = true;
+        AddAuthority(empire, Rules.restore_authority);
+        Escort(empire);
+        World.world.zone_calculator?.dirtyAndClear();
+        Say(empire, holder.RulerPerson(), holder, ceded ? "hegemon_restore_cede_history" : "hegemon_restore_history", true,
+            holder.RulerPerson().Name, empire.EmperorPerson.Name, seat.GetCityName());
+        return true;
+    }
+
+    // 朝廷没有城就打不了头阵：帝号之争由挟制天子的那一镇(没有就最强的一镇)出面
+    public static Kingdom Frontman(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (!Lodged(empire)) return core;
+        return SeatOf(empire)?.kingdom ?? core;
+    }
+
+    // 另立宗室的镇不割城(见 EmpirePartitionSystem.RaiseRoyal)：立国要借一座城，立好了当场还回去，新朝廷寄在拥立者都城。
+    // 还回去以后新朝廷没有城，先记成霸府时局，不然下一刻就当没了领土解散
+    internal static void ReturnSeat(Empire twin, Kingdom patron, City seat, City capital)
+    {
+        if (twin != null)
+        {
+            twin.data.warlord_era_at = twin.data.hegemon_year_at = World.world.getCurWorldTime();
+            twin.data.hegemon_kingdom_id = patron.id;
+        }
+        if (!Alive(patron)) return;
+        if (Usable(seat) && seat.kingdom != patron) seat.joinAnotherKingdom(patron);
+        if (Usable(capital) && capital.kingdom == patron && patron.capital != capital) patron.setCapital(capital);
+        // 没立成：城还回去就完了
+        if (twin == null) return;
+        if (twin.CoreKingdom.cities.Count == 0)
+        {
+            twin.CoreKingdom.setCapital(null);
+            // 立国时随那座借来的城带来的王国法理也还回去，不然那一镇以后无法理可封
+            if (twin.CoreKingdom.GetMainTitle() is { } borrowed && borrowed == seat.GetTitle()) twin.CoreKingdom.RemoveMainTitle();
+        }
+        Escort(twin);
+    }
+}

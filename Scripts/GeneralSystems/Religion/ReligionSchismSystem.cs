@@ -190,6 +190,7 @@ public static class ReligionSchismSystem
         {
             if (!EasternCandidate(empire, religion, papacy, patron)) continue;
             Kingdom core = empire.CoreKingdom;
+            if (core?.capital == null) continue;
             Vector2 toCapital = core.capital.city_center - holy.city_center;
             float distance = toCapital.magnitude;
             if (distance < floor) continue;

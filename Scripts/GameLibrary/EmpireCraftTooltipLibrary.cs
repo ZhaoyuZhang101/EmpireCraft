@@ -205,6 +205,12 @@ public static class EmpireCraftTooltipLibrary
             prefab_id = "tooltips/tooltip_normal",
             callback = UI.Components.EmperorMarkerRenderer.ShowPopeTooltip
         });
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.EmperorMarkerRenderer.HegemonTooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.EmperorMarkerRenderer.ShowHegemonTooltip
+        });
         // 地图兵牌与交战标记的悬停详情(见 CorpsMapRenderer)
         AddOrReplace(tl, new TooltipAsset
         {

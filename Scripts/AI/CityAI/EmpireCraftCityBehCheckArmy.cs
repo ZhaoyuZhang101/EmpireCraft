@@ -41,7 +41,8 @@ public class EmpireCraftCityBehCheckArmy:GameAICityBase
             return BehResult.Continue;
         };
         // 无小人模式下城里只剩官员、城主等名人，士兵由军制征召，不再把全城的人拉去当兵
-        if (pCity.kingdom.GetKingdomType() == KingdomType.LvLing_jiedushi &&
+        // 霸府时局里受封为国的藩镇一样
+        if ((pCity.kingdom.GetKingdomType() == KingdomType.LvLing_jiedushi || EmpireCraft.Scripts.GeneralSystems.HegemonCourt.IsLord(pCity.kingdom)) &&
             !EmpireCraft.Scripts.GeneralSystems.CityPopulationSystem.AbstractPopulationEnabled)
         {
             foreach (Actor a in pCity.units.ToList())

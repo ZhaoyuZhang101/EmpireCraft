@@ -294,6 +294,7 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Single CrownRefresh = 2f;
         public const global::System.String DefaultCrown = "ui/icons/emperor/marker";
         public const global::System.Single Gap = 2f;
+        public const global::System.String HegemonTooltipType = "empirecraft_hegemon_marker";
         public const global::System.Single HoverScale = 1.3f;
         public const global::System.Single Lift = 31f;
         public const global::System.String ModernRing = "ui/icons/emperor/marker_modern";
@@ -309,9 +310,16 @@ namespace EmpireCraft.Scripts.UI.Components
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void EnsureHost() { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.EmperorMarkerRenderer::EnsureHost"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void ShowHegemonTooltip(global::Tooltip tooltip, global::System.String type, global::TooltipData data) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.EmperorMarkerRenderer::ShowHegemonTooltip"); }
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ShowPopeTooltip(global::Tooltip tooltip, global::System.String type, global::TooltipData data) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.EmperorMarkerRenderer::ShowPopeTooltip"); }
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static void ShowTooltip(global::Tooltip tooltip, global::System.String type, global::TooltipData data) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.EmperorMarkerRenderer::ShowTooltip"); }
+    }
+    public partial class HolderPlateFrame
+    {
+        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static void Show(global::NameplateText plate, global::Kingdom kingdom) { global::EmpireCraft.Server.Shim.Miss("EmpireCraft.Scripts.UI.Components.HolderPlateFrame::Show"); }
     }
     public static partial class HiResIconFilter
     {
@@ -398,6 +406,7 @@ namespace EmpireCraft.Scripts.UI.Components
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedEmpireStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalRebellionStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalStyle;
+        public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle HolderStyle;
         public const global::System.Single GeometryRefreshInterval = 0.75f;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle KingdomStyle;
         public const global::System.Single LatinOutlineDistance = 8f;

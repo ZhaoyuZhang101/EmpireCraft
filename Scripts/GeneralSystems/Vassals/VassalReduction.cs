@@ -80,6 +80,8 @@ public static class VassalReduction
         if (other.GetEmpire() == empire)
         {
             if (JimiSystem.IsJimiAdministration(other)) return VassalReductionRules.Jimi;
+            // 霸府时局里诸镇不受朝廷裁抑，收兵权另有一套(见 HegemonCourt.Reclaim)
+            if (HegemonCourt.IsLord(other)) return -1;
             return other.IsAdministrativeKingdomType() ? -1 : VassalReductionRules.Member;
         }
         if (other.GetEmpire() != null) return -1;

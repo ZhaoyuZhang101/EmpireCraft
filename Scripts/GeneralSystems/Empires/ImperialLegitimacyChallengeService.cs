@@ -222,17 +222,18 @@ public static class ImperialLegitimacyChallengeService
     {
         if (!IsActiveEmpire(claimant) || !IsActiveEmpire(incumbent) || claimant == incumbent) return;
         MarkRivalry(claimant, incumbent, challengerIsClaimant: true);
-        Kingdom core = claimant.CoreKingdom;
-        Kingdom rivalCore = incumbent.CoreKingdom;
+        // 没有城的朝廷打不了头阵，由供着天子的那一镇出面(见 HegemonCourt.Frontman)
+        Kingdom core = HegemonCourt.Frontman(claimant);
+        Kingdom rivalCore = HegemonCourt.Frontman(incumbent);
         if (!war || core.isInWarWith(rivalCore)) return;
         War started = DiplomacyHelpers.wars.newWar(core, rivalCore, WarTypeLibrary.normal);
         if (started == null) return;
         started.SetEmpireWarType(EmpireWarType.去帝号, nanoObject: incumbent);
         started.InitializeLegitimacyChallenge(claimant, incumbent);
         foreach (Kingdom member in claimant.kingdoms_list.ToList())
-            if (member != null && member != core && !member.isRekt()) started.joinAttackers(member);
+            if (member != null && member != core && !member.isRekt() && !HegemonCourt.IsLodgedCourt(member)) started.joinAttackers(member);
         foreach (Kingdom member in incumbent.kingdoms_list.ToList())
-            if (member != null && member != rivalCore && !member.isRekt()) started.joinDefenders(member);
+            if (member != null && member != rivalCore && !member.isRekt() && !HegemonCourt.IsLodgedCourt(member)) started.joinDefenders(member);
     }
 
     public static bool AreRecognizedRivals(Empire first, Empire second)
@@ -422,7 +423,8 @@ public static class ImperialLegitimacyChallengeService
                     city.joinAnotherKingdom(newCore);
             if (retirementCity != null) formerCore.setCapital(retirementCity);
         }
-        else if (former.Exists)
+        // 寄居诸镇的天子本就没有城，失位后不从别镇手里割一座给他
+        else if (former.Exists && !HegemonCourt.Lodged(incumbent))
         {
             retirementCity = (warData.legitimacy_defender_city_ids ?? new List<long>())
                 .Select(id => World.world?.cities?.get(id))

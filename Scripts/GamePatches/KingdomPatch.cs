@@ -51,6 +51,11 @@ public class KingdomPatch : GamePatch
             AccessTools.Method(typeof(KingdomManager), nameof(KingdomManager.removeObject)),
             prefix: new HarmonyMethod(GetType(), nameof(RepairBeforeRemoval))
         );
+        // 天子寄居诸镇的朝廷没有城、没有人口，也不当亡国撤掉(见 HegemonCourt.Lodged)
+        new Harmony(nameof(KeepLodgedCourt)).Patch(
+            AccessTools.DeclaredMethod(typeof(Kingdom), "isReadyForRemoval"),
+            postfix: new HarmonyMethod(GetType(), nameof(KeepLodgedCourt))
+        );
         new Harmony(nameof(new_emperor)).Patch(
             AccessTools.Method(typeof(Kingdom), nameof(Kingdom.setKing)),
             prefix: new HarmonyMethod(GetType(), nameof(before_new_emperor)),
@@ -97,6 +102,11 @@ public class KingdomPatch : GamePatch
                 new global::System.Diagnostics.StackTrace(2, false));
         }
         catch { }
+    }
+
+    public static void KeepLodgedCourt(Kingdom __instance, ref bool __result)
+    {
+        if (__result && EmpireCraft.Scripts.GeneralSystems.HegemonCourt.IsLodgedCourt(__instance)) __result = false;
     }
 
     public static void RefreshCapitalCityNames(Kingdom __instance, City __state)

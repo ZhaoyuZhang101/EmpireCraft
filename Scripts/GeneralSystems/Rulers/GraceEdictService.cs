@@ -41,7 +41,9 @@ public static class GraceEdictService
 
         Empire empire = fief.GetEmpire();
         if (fief.IsEmpire() || empire == null || empire.isRekt() || empire.IsArchived() ||
-            empire.CoreKingdom == null || empire.CoreKingdom == fief || ZhouEraSystem.RoyalReclaimBlocked(empire))
+            empire.CoreKingdom == null || empire.CoreKingdom == fief || ZhouEraSystem.RoyalReclaimBlocked(empire) ||
+            // 霸府时局里受过封的镇也是世袭军府，朝廷分不动、收不回
+            HegemonCourt.IsLord(fief))
             return false;
         bool graceEdict = InstitutionSystem.HasFeature(empire, InstitutionFeatures.GraceEdict);
         bool commanderyKingdom = IsCommanderyKingdomActive(empire);

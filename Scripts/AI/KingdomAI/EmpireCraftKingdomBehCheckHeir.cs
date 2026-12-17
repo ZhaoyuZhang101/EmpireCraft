@@ -844,7 +844,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     public static void EnsureKinsman(Kingdom kingdom, PersonalClanIdentity parent, bool force = false)
     {
         SpecificClan clan = parent?._specificClan;
-        City capital = kingdom?.capital;
+        // 朝廷没有城的，记在天子住的那座城(见 HegemonCourt.SeatOf)
+        City capital = kingdom?.capital ?? (HegemonCourt.IsLodgedCourt(kingdom) ? HegemonCourt.SeatOf(kingdom.GetEmpire()) : null);
         if (clan == null || capital?.data == null || capital.isRekt() ||
             !EmpireCraft.Scripts.Regimes.RegimeManager.IsMonarchy(kingdom.GetRegime()?.type) ||
             (!force && (PapacySystem.ElectsRuler(kingdom) || CollateralPool(kingdom, parent).Count > 0))) return;

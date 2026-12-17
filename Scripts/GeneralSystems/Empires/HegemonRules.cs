@@ -14,8 +14,13 @@ public sealed class HegemonRules
     public int min_lords = 3;
     public float drift_share = 0.5f, drift_power = 1.5f;
     public int drift_legitimacy = 40;
-    // 无人挟制天子时入京：国力至少是朝廷的几倍、每年的机会
-    public float enter_power = 1.2f, enter_chance = 0.5f;
+    // 藩镇一步步坐大(自主外交→世袭→不养中央军)：正统不过多少才迈步、边镇的向背低于多少就算离心(内地的 0)、
+    // 每镇每年的机会、一年至多几镇、迈一步后歇几年
+    public int entrench_legitimacy = 60, frontier_allegiance = 50;
+    public float entrench_chance = 0.35f;
+    public int entrench_per_year = 3, step_years = 3;
+    // 无人挟制天子时入京：国力至少是朝廷的几倍、每年的机会；朝廷无主久了门槛逐年降，最低到几倍
+    public float enter_power = 1.2f, enter_chance = 0.5f, enter_ease = 0.1f, enter_floor = 0.7f;
     // 争奉天子：国力至少是当权者几成、每年的机会；当权者掌朝头几年没人来争
     public float contest_ratio = 0.8f, contest_chance = 0.2f;
     public int contest_grace_years = 3;
@@ -34,15 +39,48 @@ public sealed class HegemonRules
     // 自领邻镇：对方弱到几成、每年的机会、一人至多几镇
     public float adopt_ratio = 0.45f, adopt_chance = 0.15f;
     public int area_max_members = 6;
-    // 掌朝几年封国公、几年加九锡
-    public int duke_years = 6, king_years = 14;
-    // 受禅：占天下几成(且再无别镇)、每年的机会
-    public float unified_share = 0.9f, accept_chance = 0.5f;
-    // 没统一就称帝的：智谋不过多少、掌朝满几年、每年的机会
+    // 权臣的权威(0~100，用户 2026-12-18 "积攒自己的权威值, 满了就可以加九锡, 封王禅让")：入京、争到天子时的起点，
+    // 每年自涨，奉诏讨平一镇、招抚一镇、讨平僭越、讨僭越时诸镇每下一城、击退外敌各涨多少；
+    // 打输、一镇不奉诏各跌多少；新君承袭留几成
+    public float authority_enter = 12f, authority_contest = 25f, authority_year = 1f, authority_edict = 10f, authority_submit = 4f,
+        authority_crusade = 25f, authority_crusade_city = 3f, authority_guard = 6f, authority_loss = 15f, authority_defied = 3f,
+        authority_heir = 0.6f;
+    // 封国公、加九锡封王要多少权威；加九锡满几年才受禅
+    public float duke_authority = 35f, king_authority = 100f;
+    public int accept_years = 2;
+    // 受禅要压得住会起兵的别镇(合计国力的几倍)；占天下几成算归一；每年的机会
+    public float accept_power = 1.1f, unified_share = 0.9f, accept_chance = 0.5f;
+    // 等不及的：智谋不过多少、掌朝满几年、国力至少有别镇合计几成、每年的机会
     public int dull_intelligence = 3, rash_years = 5;
-    public float rash_chance = 0.15f;
-    // 拥立前朝幼主的一方至少是篡位者几成；别镇不到它几成的才肯归附、机会
-    public float patron_ratio = 0.25f, attach_ratio = 0.8f, attach_chance = 0.7f;
+    public float rash_power = 0.6f, rash_chance = 0.15f;
+    // 时局里谁称帝都先掂量别的节度使：国力不到别镇合计几成的不称
+    public float deter_ratio = 0.7f;
+    // 号召诸镇讨僭越：每年的机会；应召的机会 = 底数 + 权威每点加多少，交好的再加、接壤的再加；一次至多几镇
+    public float call_chance = 0.5f, call_base = 0.15f, call_authority = 0.006f, call_good = 0.2f, call_near = 0.15f;
+    public int call_max = 5;
+    // 同朝相救(外敌打任何一镇、打朝廷)：相邻的来援机会；不相邻的要有人挟制天子、凭他的号令；交恶的减多少；正与别镇火并的乘几成
+    public float guard_near = 0.65f, guard_far = 0.1f, guard_bad = 0.3f, guard_busy = 0.6f;
+    public int guard_max = 4;
+    // 天子的威望(0~100)：成局时按正统折几成、每年按资质涨跌；权臣打输、天子博弈得手各涨多少，权臣进爵跌多少
+    public float throne_start = 0.4f, throne_wise = 3f, throne_dull = -1.5f, throne_gain = 12f, throne_drop = 15f;
+    // 诸镇供奉朝廷(百分数，从各镇赋税里拨)：挟制天子的一方、别镇各几成；别镇一年定一回，
+    // 机会 = 底数 + 权威与威望里高的每点加多少，交好的、受过封的再加；过半的镇供奉，天子威望一年至多涨多少(都不供奉跌这么多)
+    public int tribute_holder = 8, tribute_lord = 4;
+    public float tribute_base = 0.15f, tribute_prestige = 0.006f, tribute_good = 0.2f, tribute_ranked = 0.15f, tribute_throne = 2f;
+    // 诸镇的向背(见 HegemonCourt.Friendly)，不低于 0 算亲附：当权者的权威(对朝廷看天子威望)离五十每点几分；他的国力是当权者的几成，比一半每多一成倍扣多少；
+    // 受过封的加多少；各家本来的亲疏上下浮动多少；平日恩怨至多算多少；没加九锡就称帝，名分不正，再扣多少
+    public float regard_weight = 0.5f, regard_strength = 60f, regard_ranked = 20f, regard_temper = 30f, regard_ties = 60f, regard_name = 30f;
+    // 奉天子还都：威望要多高、每年的机会、权臣因此得多少权威
+    public float restore_throne = 45f, restore_chance = 0.3f, restore_authority = 8f;
+    // 天子博弈：每年走一步的机会(庸主照此，明君加倍，昏君、弱主减半)；衣带诏泄密的机会、驳九锡扣的权威
+    public float gambit_chance = 0.12f, gambit_leak = 0.4f, gambit_refuse = 25f;
+    // 驳过一回九锡，隔几年才能再驳；天子威望每年往五十回落几成
+    public int refuse_years = 10;
+    public float throne_settle = 0.08f;
+    // 法理须请封：节度使没受封不得自取王国法理；脱离帝国的旧镇在时局头几年里也一样
+    public int grant_years = 20;
+    // 不奉新朝的几镇合计不到篡位者几成的，也都改奉新朝；够的推最强一家拥立前朝幼主
+    public float patron_ratio = 0.25f;
     // 还没篡位时另立宗室：至少是当权者几成、每年的机会、掌朝头几年不另立
     public float rival_ratio = 0.7f, rival_chance = 0.03f;
     public int rival_grace_years = 4;
@@ -58,7 +96,12 @@ public sealed class HegemonRules
         enabled && lords >= min_lords && lords >= members * drift_share && lordPower >= corePower * drift_power &&
         legitimacy < drift_legitimacy;
 
-    public bool MayEnter(double power, double corePower) => power >= corePower * enter_power;
+    // 向背(去掉名分，见 RebellionSystem.SecessionAllegiance)算不算离心：边镇握重兵，离心得早
+    public bool Estranged(int allegiance, bool frontier) => allegiance < (frontier ? frontier_allegiance : 0);
+
+    // years：成局几年了
+    public bool MayEnter(double power, double corePower, int years) =>
+        power >= corePower * Math.Max(enter_floor, enter_power - enter_ease * Math.Max(0, years));
 
     public bool MayContest(double power, double holder, int years) => years >= contest_grace_years && power >= holder * contest_ratio;
 
@@ -70,20 +113,54 @@ public sealed class HegemonRules
 
     public bool Defies(double power, double holder) => power >= holder * defy_ratio;
 
-    // 一年至多升一级
-    public int Stage(int current, int years)
+    // 凭权威进位，一年至多升一级；天下已归一的没有谁可忌惮，按满算
+    public int Stage(int current, float authority, bool unified)
     {
-        int due = years >= king_years ? StageKing : years >= duke_years ? StageDuke : StageDominant;
+        int due = unified || authority >= king_authority ? StageKing : authority >= duke_authority ? StageDuke : StageDominant;
         return Math.Max(current, Math.Min(due, Math.Max(StageDominant, current + 1)));
     }
 
+    // 新君承袭：旧威名留几成
+    public float Inherited(float authority) => Clamp(authority * authority_heir);
+
+    public static float Clamp(float value) => Math.Max(0f, Math.Min(100f, value));
+
+    // 归一：再无别镇、占天下九成或别无他国
+    public bool Unified(int rivals, float share, bool alone) => rivals == 0 && (share >= unified_share || alone);
+
     public enum Throne { Wait, Accept, Rash }
 
-    // 称不称帝：天下归一(再无别镇、占天下九成或别无他国)且加过九锡才受禅；没统一时只有智谋短浅的忍不住
-    public Throne WantsThrone(int rivals, float share, bool alone, int stage, int intelligence, int years) =>
-        rivals == 0 && (share >= unified_share || alone)
-            ? stage >= StageKing ? Throne.Accept : Throne.Wait
-            : intelligence <= dull_intelligence && years >= rash_years ? Throne.Rash : Throne.Wait;
+    // 称不称帝：忌惮的是别的节度使，不是天子。加过九锡、满了年头，权威仍满、压得住会起兵的别镇(或天下已归一)才受禅；
+    // 智谋短浅的等不到权威攒满，但也得有别镇合计的几成
+    public Throne WantsThrone(bool unified, int stage, float authority, int kingYears, double power, double foes, int intelligence, int years) =>
+        stage >= StageKing && kingYears >= accept_years && (unified || authority >= king_authority * 0.8f && power >= foes * accept_power)
+            ? Throne.Accept
+            : !unified && intelligence <= dull_intelligence && years >= rash_years && power >= foes * rash_power ? Throne.Rash : Throne.Wait;
+
+    // 时局里称帝：国力不到别的节度使合计几成的不敢
+    public bool Deters(double power, double others) => others > 0d && power < others * deter_ratio;
+
+    // 应不应号召：权臣的权威、与他的交情、是否挨着
+    public float AnswerChance(float authority, bool good, bool near) =>
+        Math.Max(0f, Math.Min(0.95f, call_base + authority * call_authority + (good ? call_good : 0f) + (near ? call_near : 0f)));
+
+    // 外敌打同朝的一镇，救不救。held：有人挟制天子、能下诏调兵
+    public float GuardChance(bool near, bool held, float authority, bool good) =>
+        Math.Max(0f, Math.Min(0.95f, (near ? guard_near : held ? guard_far + authority * call_authority : 0f) - (good ? 0f : guard_bad)));
+
+    // 别镇这一年供不供奉朝廷
+    public float TributeChance(float prestige, bool good, bool ranked) =>
+        Math.Max(0f, Math.Min(0.95f, tribute_base + prestige * tribute_prestige + (good ? tribute_good : 0f) + (ranked ? tribute_ranked : 0f)));
+
+    // ties 平日恩怨(已去掉同朝、受封这些名分)；weight 权威或威望；ratio 自己的国力是对方的几倍；temper 0~1 各家本来的亲疏
+    public float Regard(float ties, float weight, double ratio, bool ranked, float temper) =>
+        Math.Max(-regard_ties, Math.Min(regard_ties, ties)) + (weight - 50f) * regard_weight +
+        (0.5f - (float)Math.Max(0d, Math.Min(1.5d, ratio))) * regard_strength + (ranked ? regard_ranked : 0f) + (temper * 2f - 1f) * regard_temper;
+
+    public float TributeThrone(int paying, int lords) => lords <= 0 ? 0f : tribute_throne * (2f * paying / lords - 1f);
+
+    // 天子这一年走不走一步棋
+    public float GambitChance(int grade) => gambit_chance * (grade > 0 ? 2f : grade < 0 ? 0.5f : 1f);
 
     public const string FileName = "HegemonRules.json";
     private static HegemonRules _config;

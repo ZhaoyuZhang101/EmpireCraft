@@ -2890,7 +2890,9 @@ public class Empire : MetaObject<EmpireData>
         }
 
         Kingdom currentCore = CoreKingdom;
-        bool coreInvalid = currentCore == null || currentCore.isRekt() || !kingdoms_hashset.Contains(currentCore) || currentCore.cities.Count <= 0;
+        bool coreInvalid = currentCore == null || currentCore.isRekt() || !kingdoms_hashset.Contains(currentCore) ||
+                           // 霸府时局里天子寄居诸镇，朝廷没有城也不换中央(见 HegemonCourt.Lodged)
+                           currentCore.cities.Count <= 0 && !HegemonCourt.Lodged(this);
         bool coreChanged = false;
         if (coreInvalid)
         {
@@ -2989,8 +2991,9 @@ public class Empire : MetaObject<EmpireData>
 
         if (OriginalCapital == null || OriginalCapital.isRekt() || OriginalCapital.kingdom != CoreKingdom)
         {
+            // 朝廷寄居诸镇时本就没有都城，不算修复
+            if (OriginalCapital != CoreKingdom.capital) repaired = true;
             OriginalCapital = CoreKingdom.capital;
-            repaired = true;
         }
 
         if (OriginalCapital != null && !OriginalCapital.isRekt())
@@ -3074,7 +3077,7 @@ public class Empire : MetaObject<EmpireData>
         }
         if (CoreKingdom != null)
         {
-            if (CoreKingdom.cities.Count <= 0)
+            if (CoreKingdom.cities.Count <= 0 && !HegemonCourt.Lodged(this))
             {
                 // 皇帝按人认(没有实体的也随朝廷迁到新中央，见 KingdomRulers)
                 PersonView originalEmperor = EmperorPerson;

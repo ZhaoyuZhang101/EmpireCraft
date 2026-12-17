@@ -323,12 +323,14 @@ public static class HistoryRecordSystem
         if (carried != null) empire.data.currentHistory.descriptions.AddRange(carried);
         ReignRecordSystem.OnReignStart(empire);
         if (RepublicSystem.IsRepublic(empire)) return;
+        // 寄居诸镇的天子在那座城即位(见 HegemonCourt.SeatOf)
+        string place = HegemonCourt.SeatOf(empire)?.GetCityName() ?? "";
         if (empire.data.has_year_name)
         {
             empire.RecordHistory(EmpireHistoryType.new_emperor_history, new Dictionary<string, string>()
             {
                 ["actor"] = emperor.Name,
-                ["place"] = empire.CoreKingdom.capital.GetCityName(),
+                ["place"] = place,
                 ["year_name"] = empire.data.year_name,
             });
         }
@@ -338,7 +340,7 @@ public static class HistoryRecordSystem
                 ? EmpireHistoryType.new_king_history_west : EmpireHistoryType.new_emperor_history_west, new Dictionary<string, string>()
             {
                 ["actor"] = emperor.Name,
-                ["place"] = empire.CoreKingdom.capital.GetCityName()
+                ["place"] = place
             });
         }
         

@@ -700,6 +700,12 @@ public static partial class SmoothBorders
             if (x > 0 && Differs(t - 1, owner)) PrepareEdge(owner, t - 1);
             if (y + 1 < height && Differs(t + width, owner)) PrepareEdge(owner, t + width);
             if (y > 0 && Differs(t - width, owner)) PrepareEdge(owner, t - width);
+            // 两格宽的金边还要看隔一格的(见 BoldRing)
+            if (!_palBold[owner]) continue;
+            if (x + 2 < width && Differs(t + 2, owner)) PrepareEdge(owner, t + 2);
+            if (x > 1 && Differs(t - 2, owner)) PrepareEdge(owner, t - 2);
+            if (y + 2 < height && Differs(t + 2 * width, owner)) PrepareEdge(owner, t + 2 * width);
+            if (y > 1 && Differs(t - 2 * width, owner)) PrepareEdge(owner, t - 2 * width);
         }
     }
 
@@ -1204,6 +1210,8 @@ public static partial class SmoothBorders
     // 各方的颜色(同原版 colorZone 与 ZonePaintBudget.BeforeSelectionColors 的选中变淡)、所属帝国(金边)：一轮里按编号记一次
     private static Color32[] _palIn = Array.Empty<Color32>(), _palOut = Array.Empty<Color32>(), _palEdge = Array.Empty<Color32>();
     private static Empire[] _palEmpire = Array.Empty<Empire>();
+    // 霸府时局的诸镇与朝廷：外圈金边画两格宽(见 BoldRing)
+    private static bool[] _palBold = Array.Empty<bool>();
     // 这一方眼下提不提亮(见 Lit)
     private static bool[] _palLit = Array.Empty<bool>();
     private static int[] _palEpoch = Array.Empty<int>();
@@ -1246,6 +1254,7 @@ public static partial class SmoothBorders
             Array.Resize(ref _palOut, size);
             Array.Resize(ref _palEdge, size);
             Array.Resize(ref _palEmpire, size);
+            Array.Resize(ref _palBold, size);
             Array.Resize(ref _palLit, size);
             Array.Resize(ref _palEpoch, size);
         }
@@ -1258,12 +1267,14 @@ public static partial class SmoothBorders
             CanvasColors(meta, out _palIn[owner], out _palOut[owner]);
             _palEdge[owner] = MapTone.Scale(_palOut[owner], 0.5f);
             _palEmpire[owner] = meta as Empire ?? EmpireOf(meta);
+            _palBold[owner] = _canvasGold && meta is Kingdom lord && HegemonCourt.SphereOf(lord) != null;
             _palLit[owner] = Lit(meta);
         }
         catch (Exception)
         {
             _palIn[owner] = _palOut[owner] = _palEdge[owner] = new Color32(0, 0, 0, 0);
             _palEmpire[owner] = null;
+            _palBold[owner] = false;
             _palLit[owner] = false;
         }
     }
@@ -1344,6 +1355,11 @@ public static partial class SmoothBorders
                     color.a = 255;
                 }
                 else if (flags) color = FlagTexel(owner, x, y);
+                else if (_palBold[owner] && BoldRing(owner, x, y))
+                {
+                    color = MapTone.Brass;
+                    color.a = _palOut[owner].a;
+                }
                 else
                 {
                     color = _palIn[owner];

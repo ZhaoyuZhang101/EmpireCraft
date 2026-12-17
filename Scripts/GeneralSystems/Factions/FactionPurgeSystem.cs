@@ -74,7 +74,7 @@ public static class FactionPurgeSystem
         var data = war.GetOrCreate();
         data.purge_faction_id = rebels.GetID();
         data.purge_target_faction_id = top.GetID();
-        data.purge_capital_city_id = core.capital.data.id;
+        data.purge_capital_city_id = core.capital?.data?.id ?? -1L;
         foreach (Kingdom province in provinces.Skip(1))
         {
             province.StartFactionRebelling(rebels);

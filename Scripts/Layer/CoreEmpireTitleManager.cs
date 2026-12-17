@@ -198,7 +198,7 @@ public static class EmpireCoreManager
             create_timestamp = empire.data.created_time,
             titlesRecord = titles.Select(t=>(World.world.getCurWorldTime(), t.id)).ToList(),
             empire_history_ids = new List<long>(),
-            CoreCapital = empire.CoreKingdom.capital.id
+            CoreCapital = empire.CoreKingdom.capital?.id ?? -1L
         };
         EmpireCores[empireCore.id] = empireCore;
         empire.data.empire_core_id = empireCore.id;

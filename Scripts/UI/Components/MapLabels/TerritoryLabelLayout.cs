@@ -558,6 +558,8 @@ internal static class TerritoryLabelLayout
         float width = 0f;
         float maxWidth = 0f;
         int lineCount = 1;
+        // 小字行：平常在名字下面，以 <size= 开头的是写在名字上方(见 TerritoryLabelRenderer)
+        bool above = richText && value.TrimStart().StartsWith("<size=", global::System.StringComparison.Ordinal);
         for (int i = 0; i < value.Length; i++)
         {
             char character = value[i];
@@ -573,7 +575,7 @@ internal static class TerritoryLabelLayout
                 lineCount++;
                 continue;
             }
-            float glyphScale = richText && lineCount > 1 ? 0.55f : 1f;
+            float glyphScale = richText && (above ? lineCount == 1 : lineCount > 1) ? 0.55f : 1f;
             if (char.IsWhiteSpace(character)) width += 0.35f * glyphScale;
             else if (character >= '\u3400' && character <= '\u9fff') width += glyphScale;
             else if (char.IsUpper(character)) width += 0.72f * glyphScale;

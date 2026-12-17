@@ -1412,6 +1412,7 @@ public static class EmpireCraftNamePlateLibrary
         public Kingdom Kingdom;
         public float Until;
         public string Id, Name, EmpireName; // EmpireName：国家图层上帝国的中央国写帝国名，不是的为 null
+        public string AreaName; // 兼镇主镇合挂那块的军号(连同下面那行小字)；不在兼镇里为 null
         public TerritoryLabelStyle Style;
         public bool Seal, Imperial; // Imperial：帝国的中央国，国家图层上用帝国样式
         public Empire MapEmpire;
@@ -1444,6 +1445,7 @@ public static class EmpireCraftNamePlateLibrary
         Empire own = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
         plate.Kingdom = kingdom;
         plate.Name = GetTerritoryKingdomName(kingdom);
+        plate.AreaName = CommandAreaSystem.AreaOf(kingdom) != null ? Tagged(CommandAreaSystem.MapName(kingdom), kingdom) : null;
         plate.Imperial = own != null;
         plate.EmpireName = own != null && IsRenderableEmpire(own) ? GetSafeEmpireName(own) : null;
         plate.Style = GetTerritoryKingdomStyle(kingdom);
@@ -1606,7 +1608,7 @@ public static class EmpireCraftNamePlateLibrary
     {
         List<Kingdom> members = CommandAreaSystem.MapMembers(seat);
         if (members == null) return false;
-        TerritoryLabelRenderer.SubmitCities($"command-area:{seat.id}", CommandAreaSystem.MapName(seat),
+        TerritoryLabelRenderer.SubmitCities($"command-area:{seat.id}", plate.AreaName ?? Tagged(CommandAreaSystem.MapName(seat), seat),
             members.Where(IsRenderableKingdom).SelectMany(member => member.cities), plate.Style,
             sealFont: plate.Seal, withWilderness: true, realm: seat);
         return true;
@@ -1843,7 +1845,7 @@ public static class EmpireCraftNamePlateLibrary
             return $"{name}\n<size=70><color=#FF5555>{label}</color></size>";
         }
         // 战国离开帝国的周诸侯：名字下面一行金字"某诸侯国"(霸主、羁縻地区同理，见 ZhouVassalTag)
-        if (ZhouVassalTag(kingdom) is string zhou) return $"{name}\n<size=70><color=#E8B840>{zhou}</color></size>";
+        if (HegemonCourt.PlateTag(kingdom) != null || ZhouVassalTag(kingdom) != null) return Tagged(name, kingdom);
         if (!kingdom.HasTakenAlliance()) return name;
         Empire overlord = kingdom.GetTakenAllianceEmpire();
         if (!IsRenderableEmpire(overlord)) return name;
@@ -1851,11 +1853,18 @@ public static class EmpireCraftNamePlateLibrary
         return $"{name} {suffix.Replace("{0}", GetSafeEmpireName(overlord))}";
     }
 
+    // 名字下面带上那行金色小字(没有就是名字本身)。霸府时局里的军府反过来：所奉朝廷的国号写在名字上方(见 HegemonCourt.PlateTag)
+    private static string Tagged(string name, Kingdom kingdom) =>
+        HegemonCourt.PlateTag(kingdom) is string court ? $"<size=70><color=#E8B840>{court}</color></size>\n{name}"
+        : ZhouVassalTag(kingdom) is string tag ? $"{name}\n<size=70><color=#E8B840>{tag}</color></size>" : name;
+
     private static TerritoryLabelStyle GetTerritoryKingdomStyle(Kingdom kingdom)
     {
+        // 挟制天子的那一镇镶金边
+        if (HegemonCourt.IsHolder(kingdom)) return TerritoryLabelRenderer.HolderStyle;
         bool rebelling = kingdom != null && (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling());
         // 带第二行小字(附庸宗主、战国周诸侯金字)的要开富文本，否则 <size>/<color> 标签会原样显示
-        if (FeudalVassalService.GetOverlord(kingdom) != null || ZhouVassalTag(kingdom) != null)
+        if (FeudalVassalService.GetOverlord(kingdom) != null || HegemonCourt.PlateTag(kingdom) != null || ZhouVassalTag(kingdom) != null)
             return rebelling ? TerritoryLabelRenderer.FeudalVassalRebellionStyle
                 : TerritoryLabelRenderer.FeudalVassalStyle;
         return rebelling ? TerritoryLabelRenderer.RebellionKingdomStyle : TerritoryLabelRenderer.KingdomStyle;
@@ -1909,6 +1918,7 @@ public static class EmpireCraftNamePlateLibrary
         Kingdom lord = FeudalVassalService.GetOverlord(subject);
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(plate._text_name.fontSize * 0.55f));
         if (AiRulerBadge.PlateLine(subject) is string ruled) text = $"{text}\n<size={fontSize}>{ruled}</size>";
+        if (HegemonCourt.PlateTag(subject) is string court) return $"<size={fontSize}><color=#E8B840>{court}</color></size>\n{text}";
         if (lord == null)
             return ZhouVassalTag(subject) is string zhou
                 ? $"{text}\n<size={fontSize}><color=#E8B840>{zhou}</color></size>"
@@ -1989,6 +1999,7 @@ public static class EmpireCraftNamePlateLibrary
         }
         npt.transform.SetAsFirstSibling();
         npt.nano_object = (NanoObject) pMetaObject;
+        UI.Components.HolderPlateFrame.Show(npt, pMetaObject);
     }
 
     private static bool TryLoadKingdomBanner(NameplateText nameplate, Kingdom kingdom)

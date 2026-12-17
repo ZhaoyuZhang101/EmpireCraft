@@ -175,7 +175,7 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
                 core.SubMoney(warExpend, TreasuryCategory.Military);
             }
 
-            var jiedushis = empire.kingdoms_list.FindAll(k => k.GetKingdomType() == KingdomType.LvLing_jiedushi);
+            var jiedushis = empire.kingdoms_list.FindAll(k => k.GetKingdomType() == KingdomType.LvLing_jiedushi && !HegemonCourt.IsLord(k));
             if (jiedushis.Any())
             {
                 //军府维护金

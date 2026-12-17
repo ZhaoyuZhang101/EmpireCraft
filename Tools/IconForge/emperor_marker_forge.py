@@ -6,7 +6,10 @@
   · marker_roma.png：同一枚环，冠换成西方帝冠(金冠圈嵌宝石、冠圈上的尖饰、红绒冠顶、拱架、顶上宝球与十字)——
     罗马一线(西方各族)的皇帝；
   · marker_pope.png：同一枚环，冠换成教宗三重冕(骨白蜂巢形冠身、三道金冠、顶上宝球与十字、身后两条朱红垂带)——教宗；
-  · marker_modern.png：只有环——现代国家的领导人，印面上游戏里叠本国圆徽。
+  · marker_modern.png：只有环——现代国家的领导人，印面上游戏里叠本国圆徽；
+  · marker_minister.png：冠换成直脚官帽——霸府时局里挟制天子的权臣；
+  · marker_gauge.png / marker_gauge_fill.png(38×38，同一像素大小)：权臣印外面那圈暗槽与金环，游戏里按权威几成转着填；
+  · marker_edict.png：一卷诏书——权臣号召诸镇讨僭越时挂在应召那几镇上。
 
 游戏里按文化取冠(见 EmperorMarkerRenderer.Crowns)：以后加汗、哈里发等，在这里写一个冠函数、在 CROWNS 里加一行，
 游戏里的表再加一行即可。所有图用同一套像素化流水线(imperial_forge.pixelize)，几何完全对齐。
@@ -133,13 +136,65 @@ CROWNS = {
     "marker_pope.png": papal_tiara,
     # 现代国家：只有环，印面上游戏里叠本国圆徽(见 EmperorMarkerRenderer)
     "marker_modern.png": lambda img: None,
+    # 霸府时局里挟制天子的权臣
+    "marker_minister.png": imf.obj_minister,
 }
+
+
+def gauge(full):
+    """权威环。full：金的一圈(游戏里按几成填)；否则是底下的暗槽，带里外两道黑边。"""
+    n = 38
+    img = Image.new("RGBA", (n, n))
+    px = img.load()
+    for y in range(n):
+        for x in range(n):
+            dx, dy = x + 0.5 - n / 2, y + 0.5 - n / 2
+            r = (dx * dx + dy * dy) ** 0.5
+            if 15.2 <= r < 18.0:
+                if full:
+                    # 受光照左上：外沿亮、里沿暗
+                    lit = (-dx - dy) / (r * 1.414)
+                    px[x, y] = (255, 236, 150, 255) if r >= 16.9 and lit > 0.2 else (206, 146, 44, 255) if r < 16.0 or lit < -0.6 else (248, 200, 78, 255)
+                else:
+                    px[x, y] = (64, 46, 36, 255)
+            elif not full and 14.3 <= r < 19.0:
+                px[x, y] = (16, 10, 8, 255)
+    return img
+
+
+def plate_frame():
+    """原版样式国家铭牌(80×24，六角形)的金边，顺着底板的轮廓描：外一圈亮金、里一圈暗金。挟制天子的那一镇用。"""
+    w, h = 80, 24
+    # 底板上半各行左缘(第 1~11 行)，右缘、下半对称
+    left = [25, 24, 23, 18, 17, 16, 15, 14, 13, 12, 11]
+    rows = {y: (x, 78 - x) for k, x in enumerate(left) for y in (1 + k, 22 - k)}
+    solid = {(x, y) for y, (a, b) in rows.items() for x in range(a, b + 1)}
+    near = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+    img = Image.new("RGBA", (w, h))
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            touches = any((x + dx, y + dy) in solid for dx, dy in near)
+            if (x, y) not in solid and touches:
+                px[x, y] = (255, 222, 116, 255) if y < h // 2 else (238, 184, 66, 255)
+            elif (x, y) in solid and any((x + dx, y + dy) not in solid for dx, dy in near):
+                px[x, y] = (190, 128, 36, 255)
+    return img
+
+
+def edict():
+    img = imf.canvas()
+    imf.obj_edict(img)
+    return imf.pixelize(img)
 
 
 def build():
     icons = {"marker_field.png": field()}
     for name, crown in CROWNS.items():
         icons[name] = overlay(crown)
+    icons["marker_gauge.png"] = gauge(False)
+    icons["marker_gauge_fill.png"] = gauge(True)
+    icons["marker_edict.png"] = edict()
     return icons
 
 
@@ -179,5 +234,7 @@ if __name__ == "__main__":
     for name, im in icons.items():
         if not only or name in only:
             im.save(os.path.join(OUT, name))
+    if not only or "plate_holder_frame.png" in only:
+        plate_frame().save(os.path.join(imf.ROOT, "GameResources", "ui", "nameplates", "plate_holder_frame.png"))
     if "--preview" in sys.argv:
         preview(icons)

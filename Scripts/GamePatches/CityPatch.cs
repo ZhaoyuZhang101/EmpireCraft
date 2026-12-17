@@ -1153,7 +1153,9 @@ public class CityPatch : GamePatch
                 }
             }
         }
-        if (pNewSetKingdom.IsInEmpire()&&pCaptured&&!pKingdom.IsEmpire())
+        if (pCaptured) EmpireCraft.Scripts.GeneralSystems.HegemonCourt.OnCityTaken(pKingdom, pNewSetKingdom);
+        if (pNewSetKingdom.IsInEmpire()&&pCaptured&&!pKingdom.IsEmpire()&&
+            !EmpireCraft.Scripts.GeneralSystems.HegemonCourt.KeepsConquest(pNewSetKingdom))
         {
             Empire empire = pNewSetKingdom.GetEmpire();
             if (!empire.CoreKingdom.isInWarWith(pKingdom))

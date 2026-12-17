@@ -4026,7 +4026,10 @@ public static class WorldMapScenario
                     extra.admin_name = data.name;
                     extra.admin_back = "";
                     extra.admin_empire = empire.id;
-                    province.SetKingdomName(data.Name);
+                    // 律令制的道、路、省：地名加政区类型的后缀，同游戏里自己设的道(见 DynastyNaming.CircuitPlace)；别的政体照剧本写的全名
+                    if (province.AdministrativeFront(province.GetKingdomType(), out _, out _))
+                        EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(province);
+                    else province.SetKingdomName(data.Name);
                 }
             }
         }

@@ -33,7 +33,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   · 现代国家(近代政体、穿越政权，见 ModernStability.IsModern；用户 2026-12-08 "现代化国家好像也没有现代的领导人图标"
 //     "用国徽然后再做点处理""仅限现代")：不画冠，印面上叠本国的圆徽(KingdomFlagSystem.BadgePicture)，外面一圈旧铜环
 //     (marker_modern.png，只有环)；悬停说法换现代的(元首称号、执政、接班人，见 Say)。
-public static class EmperorMarkerRenderer
+public static partial class EmperorMarkerRenderer
 {
     private const float Size = 43f, Lift = 31f, HoverScale = 1.3f, TooltipRefresh = 1f, Gap = 2f;
     private const float CrownRefresh = 2f, SeeRefresh = 1f;
@@ -52,24 +52,31 @@ public static class EmperorMarkerRenderer
         [RomaSet] = "ui/icons/emperor/marker_roma"
     };
 
-    private enum Kind { Emperor, Pope }
+    private enum Kind { Emperor, Pope, Minister }
 
     private sealed class Mark
     {
         public RectTransform Root;
         public Image Field, Badge, Overlay;
+        // 权臣的权威金环(用到才建，见 DrawGauge)
+        public Image Gauge, GaugeFill;
     }
 
-    // 本帧要画的一枚：皇帝标记的 Id 是帝国 id，教宗标记的是宗教 id
+    // 本帧要画的一枚：皇帝、权臣标记的 Id 是帝国 id，教宗标记的是宗教 id
     private struct Entry
     {
         public Kind Kind;
         public long Id;
         public Vector2 Screen;
+        // 画在哪(世界坐标)，给国名让位用(见 CollectSpots)
+        public Vector3 At;
         public Color Color;
         public Sprite Crown;
         // 现代国家的国徽(其余为空)
         public Sprite Badge;
+        // 天子挨着权臣画时小一号、往左上挪；权臣的权威几成(0 不画环)
+        public float Shrink, Gauge;
+        public Vector2 Offset;
     }
 
     private static RectTransform _root;
@@ -90,7 +97,10 @@ public static class EmperorMarkerRenderer
     private static object _seesWorld;
     private static readonly List<Entry> Entries = new();
     // 本帧画出的标记：屏幕中心、哪一种、帝国或宗教(悬停判定)
-    private static readonly List<(Vector2 center, Kind kind, long id, Mark mark)> Hits = new();
+    private static readonly List<(Vector2 center, Kind kind, long id, Mark mark, float scale)> Hits = new();
+    // 标记占着的地方：世界坐标、离它多少像素、半径(像素)
+    private static readonly List<(Vector3 at, Vector2 offset, float radius)> Spots = new();
+    private static int _spotsFrame = -10;
     private static Kind _hoverKind;
     private static long _hover = -1L;
     private static float _tipAt = float.NegativeInfinity;
@@ -109,7 +119,7 @@ public static class EmperorMarkerRenderer
         if (_root != null && _root.parent == canvas.transform) return;
         if (_root != null) Object.Destroy(_root.gameObject);
         Marks.Clear();
-        var rootObject = new GameObject("EmpireCraftEmperors", typeof(RectTransform), typeof(EmperorMarkerHost));
+        var rootObject = new GameObject("EmpireCraftEmperors", typeof(RectTransform), typeof(Canvas), typeof(EmperorMarkerHost));
         _root = rootObject.GetComponent<RectTransform>();
         _root.SetParent(canvas.transform, false);
         _root.anchorMin = Vector2.zero;
@@ -117,6 +127,22 @@ public static class EmperorMarkerRenderer
         _root.offsetMin = Vector2.zero;
         _root.offsetMax = Vector2.zero;
         _root.SetAsLastSibling();
+        // 国名画在地名画布上，会压住标记(用户 2026-12-18 "这个文字会挡着图标")：标记单开一层，比地名高一层、比原版界面(2)低
+        var own = rootObject.GetComponent<Canvas>();
+        own.overrideSorting = true;
+        own.sortingOrder = canvas.sortingOrder + 1;
+    }
+
+    // 各标记眼下占着屏幕上哪一块(中心与半径)：国名排版时让开(见 TerritoryLabelDodge)。位置按世界坐标现算，拖镜头时不差一帧
+    internal static void CollectSpots(Camera camera, List<Vector3> result)
+    {
+        result.Clear();
+        if (Time.frameCount - _spotsFrame > 1) return;
+        foreach (var (at, offset, radius) in Spots)
+        {
+            Vector3 point = camera.WorldToScreenPoint(at);
+            if (point.z >= 0f) result.Add(new Vector3(point.x + offset.x, point.y + offset.y, radius));
+        }
     }
 
     internal static void HostLateUpdate()
@@ -128,6 +154,9 @@ public static class EmperorMarkerRenderer
         int used = 0;
         Hits.Clear();
         Entries.Clear();
+        Spots.Clear();
+        _spotsFrame = Time.frameCount;
+        EdictArrows.Clear();
         Canvas canvas = MapOverlayCanvas.Current;
         if (PureMapMode.Enabled && World.world?.camera != null && canvas != null && ModClass.EMPIRE_MANAGER != null)
         {
@@ -141,6 +170,8 @@ public static class EmperorMarkerRenderer
                 if (empire?.data == null || !empire.EmperorPerson.Alive || RepublicSystem.IsRepublic(empire)) continue;
                 // 教宗本人就是皇帝：只画三重冕那一枚
                 if (PopeThrones.Contains(empire.data.id)) continue;
+                // 被挟制的：先画权臣，天子住在他都城里的挨着他画
+                bool beside = AddMinister(camera, empire);
                 // 出行途中按进度画在两块地之间，每个游戏秒往前挪一点、滑过去(见 EmperorTourSystem.DrawPosition)
                 Vector3? away = EmperorTourSystem.DrawPosition(empire);
                 WorldTile home = away == null ? EmperorTourSystem.Home(empire)?.getTile() : null;
@@ -149,7 +180,8 @@ public static class EmperorMarkerRenderer
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = empire.getColor()?.getColorMain() ?? Color.white;
                 Sprite crown = CrownOf(empire, out Sprite badge);
-                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, Color = color, Crown = crown, Badge = badge });
+                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, At = at, Color = color, Crown = crown, Badge = badge,
+                    Shrink = beside && away == null ? BesideScale : 0f, Offset = beside && away == null ? Beside : default });
             }
             foreach (var (religion, papacy, holy, throne) in Popes)
             {
@@ -160,17 +192,22 @@ public static class EmperorMarkerRenderer
                 Vector3 at = Glide(DrawnPope, religion.data.id, away ?? seat.posV);
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = papacy.getColor()?.getColorMain() ?? Color.white;
-                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, Color = color, Crown = Load(PopeCrown) });
+                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, At = at, Color = color, Crown = Load(PopeCrown) });
             }
             Separate();
             foreach (Entry entry in Entries)
             {
                 Mark mark = Get(used++);
                 mark.Root.gameObject.SetActive(true);
-                mark.Root.position = new Vector3(entry.Screen.x, entry.Screen.y + Lift);
+                Vector2 center = new Vector2(entry.Screen.x, entry.Screen.y + Lift) + entry.Offset;
+                float size = entry.Shrink > 0f ? entry.Shrink : 1f;
+                mark.Root.position = center;
                 mark.Root.sizeDelta = new Vector2(Size, Size) / scale;
-                mark.Root.localScale = Vector3.one;
-                Hits.Add((new Vector2(entry.Screen.x, entry.Screen.y + Lift), entry.Kind, entry.Id, mark));
+                mark.Root.localScale = Vector3.one * size;
+                Hits.Add((center, entry.Kind, entry.Id, mark, size));
+                Vector3 ground = camera.WorldToScreenPoint(entry.At);
+                Spots.Add((entry.At, center - new Vector2(ground.x, ground.y), Size * 0.5f * size * (entry.Gauge > 0f ? GaugeScale : 1f)));
+                DrawGauge(mark, entry.Gauge);
                 Color color = entry.Color;
                 color.a = 1f;
                 mark.Field.color = color;
@@ -183,6 +220,7 @@ public static class EmperorMarkerRenderer
         }
         for (int i = used; i < Marks.Count; i++)
             if (Marks[i].Root.gameObject.activeSelf) Marks[i].Root.gameObject.SetActive(false);
+        EdictArrows.Flush(_root);
         UpdateHover();
     }
 
@@ -202,7 +240,7 @@ public static class EmperorMarkerRenderer
         for (int j = i + 1; j < Entries.Count; j++)
         {
             Entry a = Entries[i], b = Entries[j];
-            if (a.Kind == Kind.Emperor && b.Kind == Kind.Emperor) continue;
+            if (a.Kind != Kind.Pope && b.Kind != Kind.Pope) continue;
             Vector2 delta = b.Screen - a.Screen;
             float push = (Size + Gap - delta.magnitude) * 0.5f;
             if (push <= 0f) continue;
@@ -302,13 +340,13 @@ public static class EmperorMarkerRenderer
             for (int i = Hits.Count - 1; i >= 0 && _hover >= 0; i--)
             {
                 if (Hits[i].kind != _hoverKind || Hits[i].id != _hover) continue;
-                float radius = Size * 0.5f * HoverScale;
+                float radius = Size * 0.5f * HoverScale * Hits[i].scale;
                 if ((mouse - Hits[i].center).sqrMagnitude <= radius * radius) found = i;
                 break;
             }
             for (int i = Hits.Count - 1; i >= 0 && found < 0; i--)
             {
-                float radius = Size * 0.5f;
+                float radius = Size * 0.5f * Hits[i].scale;
                 if ((mouse - Hits[i].center).sqrMagnitude <= radius * radius) found = i;
             }
             if (found >= 0 && PointerOverPanels()) found = -1;
@@ -317,17 +355,19 @@ public static class EmperorMarkerRenderer
         {
             if (_hover < 0) return;
             _hover = -1L;
+            Reorder();
             Tooltip.hideTooltip(null, true, string.Empty);
             return;
         }
         var hit = Hits[found];
         if (hit.kind != _hoverKind || hit.id != _hover)
         {
+            if (_hover >= 0) Reorder();
             _hoverKind = hit.kind;
             _hover = hit.id;
             _tipAt = float.NegativeInfinity;
         }
-        hit.mark.Root.localScale = Vector3.one * HoverScale;
+        hit.mark.Root.localScale = Vector3.one * (HoverScale * hit.scale);
         hit.mark.Root.SetAsLastSibling();
         float now = Time.unscaledTime;
         if (now - _tipAt < TooltipRefresh) return;
@@ -343,7 +383,7 @@ public static class EmperorMarkerRenderer
             return;
         }
         Empire empire = ModClass.EMPIRE_MANAGER?.get(hit.id);
-        Tooltip.show(TipOwner, TooltipType, new TooltipData
+        Tooltip.show(TipOwner, hit.kind == Kind.Minister ? HegemonTooltipType : TooltipType, new TooltipData
         {
             kingdom = empire?.CoreKingdom, tooltip_scale = 0.7f, is_sim_tooltip = true, sound_allowed = false
         });
@@ -500,6 +540,9 @@ public static class EmperorMarkerRenderer
     private static string State(Empire empire, string culture, bool modern = false)
     {
         var data = empire.data;
+        // 寄居权臣的都城(见 HegemonCourt)
+        if (string.IsNullOrEmpty(data.tour_kind) && HegemonCourt.Displaced(empire) && HegemonCourt.HolderOf(empire) is Kingdom holder)
+            return string.Format(LM.Get("emperor_tip_state_held"), EmperorTourSystem.Home(empire)?.GetCityName() ?? "", holder.RulerPerson().Name);
         if (string.IsNullOrEmpty(data.tour_kind))
             return string.Format(Say("emperor_tip_state_palace", culture, modern), EmperorTourSystem.Home(empire)?.GetCityName() ?? "");
         if (data.tour_returning) return Say("emperor_tip_state_returning", culture, modern);

@@ -856,6 +856,8 @@ public static class KingdomExtension
         public int jimi_mode;
         // 霸府时局(见 HegemonCourt)：天子给的爵(2 国公、3 王)；篡位后脱离帝国、没封过王的仍称军
         public int hegemon_rank;
+        // 霸府时局里这一镇拿赋税的几成供奉朝廷(百分数，见 HegemonCourt.Upkeep)
+        public int hegemon_tribute;
         public bool hegemon_exile;
         // 读档查过"本朝法理里的羁縻改回直辖"没有(见 ShuiTuSystem.RestoreHomelandJimi)；神力、交当地首领设的羁縻一并记上，不再改回
         public bool jimi_homeland_checked;
@@ -1462,9 +1464,9 @@ public static class KingdomExtension
         KingdomExtraData data = kingdom.GetOrCreate();
         return $"{data.annual_power_population} / {data.annual_power_military} / {data.annual_power_economy}";
     }
-    public static void FinishedSelfPlot(this Kingdom kingdom)
+    public static void FinishedSelfPlot(this Kingdom kingdom, int years = 10)
     {
-        kingdom.GetOrCreate().selfChangeRegimePlotsCountDown = 10;
+        kingdom.GetOrCreate().selfChangeRegimePlotsCountDown = years;
     }
     public static void CountingFinishedSelfPlot(this Kingdom kingdom)
     {
@@ -3302,6 +3304,8 @@ public static class KingdomExtension
     public static void SetMainTitle(this Kingdom k, KingdomTitle title)
     {
         if (k == null || title == null || title.isRekt()) return;
+        // 霸府时局里的军府不得自取王国法理，等朝廷册封(见 HegemonCourt.TitleNeedsGrant)；受封的那块照常
+        if (k.GetOrCreate().MainTitle != title.id && HegemonCourt.TitleNeedsGrant(k)) return;
         // 现代国家的成员国不持有王国法理：改为受托管理，法理本身归中央元首
         if (ModernTitleCentralization.BlocksMemberMainTitle(k))
         {
@@ -3563,7 +3567,7 @@ public static class KingdomExtension
 
     public static bool IsDeJureTitleAcquisitionBlocked(this Kingdom kingdom, Empire titleEmpire = null)
     {
-        if (kingdom == null || kingdom.isRekt()) return true;
+        if (kingdom == null || kingdom.isRekt() || HegemonCourt.TitleNeedsGrant(kingdom)) return true;
         Empire empire = titleEmpire ?? kingdom.GetEmpire();
         if (empire == null || kingdom.GetEmpire() != empire) return false;
         KingdomType kingdomType = kingdom.GetKingdomType();
@@ -3606,7 +3610,7 @@ public static class KingdomExtension
         IEnumerable<KingdomTitle> newlyAcquiredTitles = null)
     {
         // 头衔按人(见 TitleHolders)：国君没有实体也核
-        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || !kingdom.hasCapital()) return false;
+        if (kingdom == null || kingdom.isRekt() || !kingdom.HasRulerPerson() || !kingdom.hasCapital() || HegemonCourt.TitleNeedsGrant(kingdom)) return false;
         KingdomExtraData kingdomData = kingdom.GetOrCreate();
         List<long> ownedTitleIds = TitleHolders.Titles(kingdom.RulerPerson());
         KingdomTitle storedTitle = ModClass.KINGDOM_TITLE_MANAGER.get(kingdomData.MainTitle);
@@ -3780,7 +3784,7 @@ public static class KingdomExtension
         if (kingdom == null || kingdom.isRekt() || title?.data == null || title.isRekt()) return false;
         // 首府不在手里、一座城也不占的肯定取不了，先排除(君主取头衔时全图法理逐块问，别每块都数一遍地块)
         if (title.title_capital?.kingdom != kingdom && !HoldsAnyCity(kingdom, title)) return false;
-        if (!kingdom.HasRulerPerson() || title.FindMainTitleKingdom() != null) return false;
+        if (!kingdom.HasRulerPerson() || title.FindMainTitleKingdom() != null || HegemonCourt.TitleNeedsGrant(kingdom)) return false;
 
         // An imperial title with no local main realm is still owned, not vacant.
         if (kingdom.IsDeJureTitleHeldBySovereign(title)) return false;
@@ -4233,6 +4237,8 @@ public static class KingdomExtension
     // 汉化的行政区名(见 KingdomExtraData.admin_name)：还是 admin_empire 这个帝国的律令制行政区(都护府、羁縻州、军府、道)时，
     // 名是 admin_name、类型后缀是 admin_back(为空照政区类型)；离了这个帝国、自己又没有王国法理时，名照都城所在的王国法理
     // (恢复自己的法理名字：安西都护府叛去成了龟兹国，不再是"安西都护府苏丹国")。不适用返回 false
+    // 还是军府、都护府的，换了朝廷、脱离了帝国也照原来的地名；改奉别的朝廷的道照法理的省份名。都不用王国法理名
+    // (用户 2026-12-18 截图江南西道改奉东唐后成了"赣军"："只要还是节度使就没办法用王国法理""只能用省份")
     public static bool AdministrativeFront(this Kingdom kingdom, KingdomType type, out string front, out string back)
     {
         front = back = null;
@@ -4240,16 +4246,18 @@ public static class KingdomExtension
         KingdomExtraData data = kingdom.GetOrCreate();
         if (string.IsNullOrWhiteSpace(data.admin_name)) return false;
         Empire empire = kingdom.GetEmpire();
-        if (empire != null && empire.id == data.admin_empire)
+        if (empire != null && empire.id == data.admin_empire || type is KingdomType.LvLing_jiedushi or KingdomType.LvLing_duhufu)
         {
             if (type is not (KingdomType.LvLing_duhufu or KingdomType.LvLing_jimizhou or KingdomType.LvLing_jiedushi or
                 KingdomType.LvLing_province)) return false;
-            front = EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapData.PickParts(data.admin_name);
+            // 剧本写的全名带着"道""路"(岭南道)，只取地名，类别照政区类型的后缀(见 DynastyNaming.CircuitPlace)；旧存档里记的也一样
+            front = EmpireCraft.Scripts.GeneralSystems.DynastyNaming.CircuitPlace(
+                EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapData.PickParts(data.admin_name));
             if (type == KingdomType.LvLing_duhufu && !string.IsNullOrWhiteSpace(data.admin_back))
                 back = EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapData.PickParts(data.admin_back);
             return !string.IsNullOrWhiteSpace(front);
         }
-        if (kingdom.HasMainTitle()) return false;
+        if (type == KingdomType.LvLing_province || kingdom.HasMainTitle()) return false;
         front = kingdom.capital != null && !kingdom.capital.isRekt() ? kingdom.capital.GetTitle()?.data?.name : null;
         return !string.IsNullOrWhiteSpace(front);
     }

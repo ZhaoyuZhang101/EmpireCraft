@@ -519,6 +519,8 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         if (ZhouEraSystem.IsDetachedVassal(kingdom)) return kingdom.GetOrCreate().kingdomType;
         // 部落进宗法分封时按共事年数定下的爵位(侯伯子)：照定下的，不按城数、族属改(见 ZhouEraSystem.SeniorPeerage)
         if (ZhouEraSystem.SeniorPeerage(kingdom, regime) is KingdomType senior) return senior;
+        // 霸府时局里受了封(国公、王)的镇改军为国(见 HegemonCourt.Bestow)
+        if (HegemonCourt.RankOf(kingdom) >= HegemonRules.StageDuke) return KingdomType.LvLing_kingdom;
         // 军府(节度使、都护府)世袭之后仍是藩镇：照旧称"某某军"，不因父死子继改成封国
         if (IsHereditaryGarrison(kingdom, regime)) return kingdom.GetOrCreate().kingdomType;
         // 篡位后脱离帝国的军府：没得过王爵、没有王国法理的仍称军(见 HegemonCourt.Found)
@@ -562,9 +564,9 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             !kingdom.IsInEmpire() || regime.GetLeaderSelectMethod() != LeaderSelectMethod.Succession ||
             !regime.IsAllowDiplomacy()) return false;
         KingdomType current = kingdom.GetOrCreate().kingdomType;
-        // 霸府时局里受封为王的镇改称国，仍是自掌军政的一镇(见 HegemonCourt.Bestow)
+        // 霸府时局里受封国公、王的镇改称国，仍是自掌军政的一镇(见 HegemonCourt.Bestow)
         return current == KingdomType.LvLing_jiedushi || current == KingdomType.LvLing_duhufu ||
-               current == KingdomType.LvLing_kingdom && kingdom.GetOrCreate().hegemon_rank >= HegemonRules.StageKing &&
+               current == KingdomType.LvLing_kingdom && kingdom.GetOrCreate().hegemon_rank >= HegemonRules.StageDuke &&
                HegemonCourt.Active(kingdom.GetEmpire());
     }
 

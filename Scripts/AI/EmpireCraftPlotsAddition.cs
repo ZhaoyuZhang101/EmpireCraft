@@ -1204,7 +1204,7 @@ namespace EmpireCraft.Scripts.AI
                     if (empire.Legitimacy > 60) return false;
                     if (regime == null) return false;
                     if (regime.IsAllowArmy()) return false;
-                    if (kingdom.isOpinionTowardsKingdomGood(empire.CoreKingdom)) return false;
+                    if (!HegemonCourt.Estranged(kingdom, empire)) return false;
                     return true;
                 },
                 Execute = ctx =>
@@ -1212,7 +1212,7 @@ namespace EmpireCraft.Scripts.AI
                     Kingdom kingdom = ctx.Realm;
                     Regime regime = kingdom?.GetRegime();
                     if (regime == null) return false;
-                    kingdom.FinishedSelfPlot();
+                    kingdom.FinishedSelfPlot(HegemonCourt.StepYears(kingdom.GetEmpire()));
                     regime.SetAllowArmy(true);
                     return true;
                 }
@@ -1241,11 +1241,8 @@ namespace EmpireCraft.Scripts.AI
                     if (regime == null) return false;
                     if (!regime.IsAllowArmy()) return false;
                     if (regime.IsAllowDiplomacy()) return false;
-                    // 律令制看去掉名分的向背(见 RebellionSystem.SecessionAllegiance)：同帝国、受封两项名分 +200 压着，
-                    // 以前藩镇这一步正统跌到 30 以下才迈得出去(用户 2026-10-21 选"华夏有真乱世")
-                    if (empire.CoreKingdom?.GetRegime()?.type == RegimeType.LvLing
-                            ? RebellionSystem.SecessionAllegiance(kingdom, empire) >= 0
-                            : kingdom.isOpinionTowardsKingdomGood(empire.CoreKingdom)) return false;
+                    // 律令制看去掉名分的向背，边镇早些(见 HegemonCourt.Estranged；用户 2026-10-21 选"华夏有真乱世")
+                    if (!HegemonCourt.Estranged(kingdom, empire)) return false;
                     return true;
                 },
                 Execute = ctx =>
@@ -1253,7 +1250,7 @@ namespace EmpireCraft.Scripts.AI
                     Kingdom kingdom = ctx.Realm;
                     Regime regime = kingdom?.GetRegime();
                     if (regime == null) return false;
-                    kingdom.FinishedSelfPlot();
+                    kingdom.FinishedSelfPlot(HegemonCourt.StepYears(kingdom.GetEmpire()));
                     regime.SetAllowDiplomacy(true);
                     return true;
                 }
@@ -1282,7 +1279,7 @@ namespace EmpireCraft.Scripts.AI
                     if (!regime.IsAllowArmy()) return false;
                     if (!regime.IsAllowDiplomacy()) return false;
                     if (regime.GetLeaderSelectMethod() == LeaderSelectMethod.Succession) return false;
-                    if (kingdom.isOpinionTowardsKingdomGood(empire.CoreKingdom)) return false;
+                    if (!HegemonCourt.Estranged(kingdom, empire)) return false;
                     return true;
                 },
                 Execute = ctx =>
@@ -1290,7 +1287,7 @@ namespace EmpireCraft.Scripts.AI
                     Kingdom kingdom = ctx.Realm;
                     Regime regime = kingdom?.GetRegime();
                     if (regime == null) return false;
-                    kingdom.FinishedSelfPlot();
+                    kingdom.FinishedSelfPlot(HegemonCourt.StepYears(kingdom.GetEmpire()));
                     regime.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
                     return true;
                 }
@@ -1320,7 +1317,7 @@ namespace EmpireCraft.Scripts.AI
                     if (!regime.IsAllowDiplomacy()) return false;
                     if (regime.GetLeaderSelectMethod() != LeaderSelectMethod.Succession) return false;
                     if (!regime.IsAllowSupportCenterArmy()) return false;
-                    if (kingdom.isOpinionTowardsKingdomGood(empire.CoreKingdom)) return false;
+                    if (!HegemonCourt.Estranged(kingdom, empire)) return false;
                     return true;
                 },
                 Execute = ctx =>
@@ -1328,7 +1325,7 @@ namespace EmpireCraft.Scripts.AI
                     Kingdom kingdom = ctx.Realm;
                     Regime regime = kingdom?.GetRegime();
                     if (regime == null) return false;
-                    kingdom.FinishedSelfPlot();
+                    kingdom.FinishedSelfPlot(HegemonCourt.StepYears(kingdom.GetEmpire()));
                     regime.SetAllowSupportCenterArmy(false);
                     return true;
                 }

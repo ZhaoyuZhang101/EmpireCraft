@@ -209,6 +209,24 @@ public static class DynastyNaming
         return core?.data != null && core.GetOrCreate().circuit_lu;
     }
 
+    // 行政区名里现成的类别字：剧本写的是全名("岭南道""两浙西路")，用时只取地名，类别交给政区类型的后缀
+    // (用户 2026-12-18 截图满图"岭南道军"："剧本里面为什么不用我的道一级的制度""明明有现成的后缀")：
+    // 设道时仍是"岭南道"，改了军府是"岭南军"，往后改了省是"岭南省"。"州"字不去：幽州军、凉州军本来就这么叫
+    private static readonly string[] CircuitKeys = { "dynasty_province_tang", "dynasty_province_song", "dynasty_province_ming" };
+
+    public static string CircuitPlace(string name)
+    {
+        name = name?.Trim();
+        if (string.IsNullOrEmpty(name)) return name;
+        foreach (string key in CircuitKeys)
+        {
+            string tail = LM.Get(key);
+            if (!string.IsNullOrEmpty(tail) && name.Length > tail.Length && name.EndsWith(tail, global::System.StringComparison.Ordinal))
+                return name.Substring(0, name.Length - tail.Length).TrimEnd();
+        }
+        return name;
+    }
+
     private static string StagedKey(string key, Kingdom kingdom)
     {
         HuaxiaCourtStage stageOf = StageOf(kingdom);
@@ -232,6 +250,9 @@ public static class DynastyNaming
     {
         string key = $"{regime}_officiallevel_{officeType}";
         Kingdom owner = meta switch { Kingdom k => k, City town => town.kingdom, Army army => army.getKingdom(), _ => null };
+        // 霸府时局里受封国公的镇：是国不是王爵(见 HegemonCourt.Bestow)
+        if (regime == RegimeType.LvLing && officeType == 5 && meta is Kingdom lord && HegemonCourt.RankOf(lord) == HegemonRules.StageDuke)
+            return "tang_peerage_guogong";
         // 八旗多元制的官名(议政王大臣、总督、都统……)，没配的照律令(见 BannerSystem)
         if (regime == RegimeType.LvLing && LM.Has($"Banner_officiallevel_{officeType}") && BannerSystem.Practices(owner))
             return $"Banner_officiallevel_{officeType}";

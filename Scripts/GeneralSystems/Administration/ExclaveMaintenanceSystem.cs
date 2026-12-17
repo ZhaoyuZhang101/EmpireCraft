@@ -242,8 +242,8 @@ public static class ExclaveMaintenanceSystem
     {
         // 周室(西周、春秋)：礼崩乐坏、时代下移，诸侯不各自独立(见 ZhouEraSystem.DeclineInstead)
         if (ZhouEraSystem.DeclineInstead(empire)) return;
-        // 霸府时局里诸镇名义上仍奉天子，争的是挟天子(见 HegemonCourt)
-        if (HegemonCourt.Active(empire)) return;
+        // 华夏王朝：各省改世袭军府、名义上仍奉天子，争的是挟天子(见 HegemonCourt)；只有鞭长莫及的羁縻之地照旧离开
+        bool warlords = HegemonCourt.HoldsTogether(empire);
         EmpireCore own = EmpireCoreManager.Get(empire);
         var gone = new List<Kingdom>();
         foreach (Kingdom member in empire.kingdoms_list.ToList())
@@ -252,6 +252,7 @@ public static class ExclaveMaintenanceSystem
                 MembershipCooldown.ManualJoinActive(member) || AncientWarfareCompatibility.Owns(member)) continue;
             // 剧本的地方实力派(川军、马家军……)：中央正与外族交战时不自立(1937 剧本开局两年民国正统跌破，十四个地方实力派全散了)
             if (member.GetOrCreate().scenario_autonomy && AtWarWithForeigners(core)) continue;
+            if (warlords && !JimiSystem.IsJimiAdministration(member) || HegemonCourt.IsLord(member)) continue;
             bool outside = own != null && member.capital.GetEmpireCore() != own;
             if (!outside && !AdministrativeControlSystem.OutOfReach(core, member.capital)) continue;
             member.FinishedSelfPlot();

@@ -643,6 +643,14 @@ public static class SchismSystem
         return empire.TransferCoreTo(claimant, keepName: true, settledContest: true) && empire.CoreKingdom == claimant;
     }
 
+    // 诸镇成了霸府时局(见 HegemonCourt.HoldsTogether)：割据的照旧在帝国里当军府，进程到此为止
+    public static void Absorb(Empire empire)
+    {
+        if (!Active(empire)) return;
+        Restore(empire, Members(empire));
+        Clear(empire);
+    }
+
     // 进程作罢(争位之战被别处移除之类)：割据的复奉号令；已打过争位之战，照样记冷却
     private static void Abandon(Empire empire, string reason)
     {

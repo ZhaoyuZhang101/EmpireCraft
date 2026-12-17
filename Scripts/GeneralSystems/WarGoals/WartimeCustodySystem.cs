@@ -31,6 +31,8 @@ public static class WartimeCustodySystem
         Kingdom core = empire?.CoreKingdom;
         if (core == null || core.isRekt() || core == capturer) return null;
         if (ZhouEraSystem.RoyalReclaimBlocked(empire)) return null;
+        // 霸府时局里诸镇打下的归自己(见 HegemonCourt)
+        if (HegemonCourt.KeepsConquest(capturer)) return null;
         if (capturer.IsInSameEmpire(oldKingdom)) return null;
         if (capturer.IsFactionRebelling() || capturer.IsLocalRebelling()) return null;
         if (FeudalVassalService.GetOverlord(capturer) != null) return null;

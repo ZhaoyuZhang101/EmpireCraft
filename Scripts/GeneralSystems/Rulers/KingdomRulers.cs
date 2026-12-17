@@ -294,6 +294,12 @@ public static class KingdomRulers
     public static void FoldIdle(Kingdom kingdom)
     {
         if (!DataMode(kingdom) || kingdom.king != null) return;
+        // 天子被挟制、寄居诸镇的，住在那一镇的都城，不搬回来(见 HegemonCourt.Escort)
+        if (kingdom.IsEmpire() && kingdom.GetEmpire() is Empire court && HegemonCourt.Displaced(court))
+        {
+            HegemonCourt.Escort(court);
+            return;
+        }
         PersonView ruler = kingdom.RulerPerson();
         City capital = kingdom.capital;
         bool home = capital?.data != null && !capital.isRekt() && capital.kingdom == kingdom;

@@ -81,8 +81,11 @@ public static class EmperorTourSystem
 
     public static City Home(Empire empire)
     {
+        // 霸府时局里天子坐镇权臣都城(见 HegemonCourt.SeatOf)
+        if (HegemonCourt.Active(empire)) return HegemonCourt.SeatOf(empire);
         City seat = empire == null ? null : empire.EmperorPerson.City;
-        return seat?.data != null && !seat.isRekt() ? seat : empire?.CoreKingdom?.capital;
+        // 住的那座城已经丢给别朝的，回本朝都城
+        return seat?.data != null && !seat.isRekt() && seat.kingdom?.GetEmpire() == empire ? seat : empire?.CoreKingdom?.capital;
     }
 
     private static void Update(Empire empire, bool month, bool second, double now)

@@ -219,6 +219,24 @@ public static partial class SmoothBorders
         bool Seam(int next) => _tileCity[next] != 0 && _tileCity[next] != city && _owner[next] == _owner[t];
     }
 
+    // 紧贴外圈金边里侧的一格(界线那一格自己不算，它在 BorderLine 里画)：往外两格是朝外的别家
+    private static bool BoldRing(int owner, int x, int y)
+    {
+        Empire empire = _palEmpire[owner];
+        for (int side = 0; side < 4; side++)
+        {
+            int nx = side == 0 ? x + 2 : side == 1 ? x - 2 : x, ny = side == 2 ? y + 2 : side == 3 ? y - 2 : y;
+            if (nx < 0 || ny < 0 || nx >= _canvasW || ny >= _canvasH) continue;
+            int next = ny * _canvasW + nx;
+            if (!Differs(next, owner)) continue;
+            int other = _owner[next];
+            if (other == 0) return true;
+            Palette(other);
+            if (_palEmpire[other] != empire) return true;
+        }
+        return false;
+    }
+
     // 这一格的界线颜色；返回 false = 界上但线画在对面那一侧
     private static bool BorderLine(int owner, int x, int y, int t, out Color32 color)
     {
@@ -248,7 +266,7 @@ public static partial class SmoothBorders
             else if (empire != null || theirs != null)
             {
                 outer = true;
-                outerLead |= empire != null && (theirs == null || owner < other);
+                outerLead |= empire != null && (theirs == null || owner < other || _palBold[owner]);
             }
             else if (other == 0 || owner < other || _canvasGold) plain = true;
         }

@@ -91,7 +91,7 @@
 | `faith` | 都城所奉之教(`religions.json` 的宗教 id，如 `catholic`)，国教随都城；不写就照宗教表当年的地方信仰 |
 | `era_name`、`era_year` | 年号 `"崇祯|Chongzhen"` 与开局是第几年 |
 | `old_capital` | 旧都(作留都、陪京) |
-| `divisions` | 行政区：`[{"name": "陕西|Shaanxi", "cities": ["xian", ...]}]`，核心直辖以外的各省(可省，省了按法理自动设) |
+| `divisions` | 行政区：`[{"name": "陕西|Shaanxi", "cities": ["xian", ...]}]`，核心直辖以外的各省(可省，省了按法理自动设)。名字末尾的"道""路""省"会去掉，类别照政体的政区后缀显示(道、军、都护府……) |
 | `seats` | 都城直辖区或没有行政区国家的治所坐标 `[[经度, 纬度], ...]`；`divisions[]` 内也可写本行政区的 `seats` |
 | `boundary` | 都城直辖区的 GeoJSON MultiPolygon 坐标数组；`divisions[]` 内可写本行政区的 `boundary`，外圈后的环表示孔洞 |
 | `decline` | 开局国祚与王朝积弊、六弊(只对 `emp` 的国生效，见下节「国祚与积弊」)。可不写 |

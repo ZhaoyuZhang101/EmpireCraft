@@ -92,8 +92,47 @@ public static class KingdomColorService
         ApplyFamily(sphere, ZhouEraSystem.Vassals(sphere));
     }
 
-    // 南明诸镇(见 SouthernGarrisonSystem)：以朝廷的颜色为基准取同一色系，国家图层看得出诸镇林立
-    public static void ApplyGarrisonFamily(Empire empire, IEnumerable<Kingdom> garrisons) => ApplyFamily(empire, garrisons);
+    // 南明、霸府的诸镇(见 SouthernGarrisonSystem)：以朝廷的颜色为基准取同一色系，国家图层看得出诸镇林立、又是一家。
+    // 朝廷自己是黑灰白的取不出色系，诸镇会散成一片互不相干的颜色(用户 2026-12-18 "我地图上看不出来唐朝的版图")：先给朝廷换一个有色相的
+    public static void ApplyGarrisonFamily(Empire empire, IEnumerable<Kingdom> garrisons)
+    {
+        EnsureHue(empire);
+        ApplyFamily(empire, garrisons);
+    }
+
+    public static bool Hued(Color color)
+    {
+        Color.RGBToHSV(color, out _, out float saturation, out float value);
+        return saturation >= GraySaturation && value >= DarkValue;
+    }
+
+    // 挑和现有各帝国、独立国都离得远的一个
+    private static void EnsureHue(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.data == null || core.isRekt() || AncientWarfareCompatibility.Owns(core)) return;
+        ColorAsset royal = empire.getColor() ?? core.getColor();
+        List<ColorAsset> colors = core.getColorLibrary()?.list;
+        if (royal == null || Hued(royal.getColorMain()) || colors == null) return;
+        List<Color> taken = World.world.kingdoms.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild &&
+                                                                  kingdom.GetEmpire() != empire && kingdom.cities?.Count > 0)
+            .Select(kingdom => kingdom.getColor()).Where(color => color != null).Select(color => color.getColorMain()).ToList();
+        float Gap(ColorAsset color)
+        {
+            Color mine = color.getColorMain();
+            float gap = 3f;
+            foreach (Color other in taken)
+                gap = Mathf.Min(gap, Mathf.Abs(other.r - mine.r) + Mathf.Abs(other.g - mine.g) + Mathf.Abs(other.b - mine.b));
+            return gap;
+        }
+        ColorAsset best = colors.Where(color => color != null && Hued(color.getColorMain())).OrderByDescending(Gap).FirstOrDefault();
+        if (best == null) return;
+        core._cached_color = null;
+        core.data.setColorID(colors.IndexOf(best));
+        core.updateColor(best);
+        empire.updateColor(best);
+        World.world.zone_calculator?.dirtyAndClear();
+    }
 
     // 每月(TribalFissionService.EnforceOneCity)：各有共事部落的部落联盟。换了色返回 true，由调用方重画
     // (每月整理的整图重画并到末尾一次，见 TribalFissionService.Redraw；以前每换一家就整图重画一遍)

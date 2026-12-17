@@ -84,7 +84,7 @@ public static class CapitalLossNamingSystem
             return;
         }
         if (data.capital_loss_prefix_applied || Date.getYearsSince(data.core_capital_lost_since) < LostYears) return;
-        if (core.capital == oldCapital) return;
+        if (core.capital == null || core.capital == oldCapital) return;
         // 教宗授的"神圣"不是方位，失都也不拿方位顶掉它
         if (OverallHelperFunc.IsHolyPrefix(data)) return;
         // 复国称帝时定下的方位是本朝国号的一部分，失都不改(只显示行在，见 RealmNamingSystem)

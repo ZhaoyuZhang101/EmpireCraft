@@ -87,6 +87,8 @@ public static class EmpireFormationService
             FeudalVassalService.GetOverlord(kingdom) != null || TribalFissionService.OverlordOf(kingdom) != null ||
             kingdom.HasTakenAlliance() || Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return false;
         if (kingdom.HasMainTitle()) return true;
+        // 没受封的旧镇还得向朝廷请封，不自立法理
+        if (HegemonCourt.TitleNeedsGrant(kingdom)) return false;
         // 同现代省州独立后的处理：已经没有宗主的国家恢复外交权，不能继续按旧直辖行省锁住法理谋划。
         kingdom.GetRegime()?.SetAllowDiplomacy(true);
         // 此方法的法理承接规则不限定现代政体：须控制法理首府且可以合法不战而得，不抢现存国家的主法理。
@@ -532,6 +534,7 @@ public static class EmpireFormationService
         if (IsInFailureCooldown(kingdom)) return "上次称帝失败，冷却中";
         if (!IsAllianceRepresentative(kingdom, culture)) return "同盟里轮不到它称帝";
         if (OutmatchedByEmpire(kingdom, culture)) return "比不过同文化已有的帝国";
+        if (HegemonCourt.DetersThrone(kingdom)) return "霸府时局：忌惮别的节度使合起来的兵力";
         EmpireFormationRoute route = GetBestRoute(kingdom);
         if (route == EmpireFormationRoute.None) return "没有称帝路线(不是本文化最强的候选)";
         if (Decisions.Schemes.Busy(kingdom.RulerPerson())) return $"君主正忙别的剧情({Decisions.Schemes.Doing(kingdom.RulerPerson())})，路线 {route}";
@@ -593,6 +596,8 @@ public static class EmpireFormationService
         // 孤立城邦通常先结盟；百年仍无同盟且实力足够时，允许自行开创帝国。
         if (CityStateService.IsCityState(kingdom) && bloc.Count < 2 && !overdue) return false;
         if (!established && !longUnrepresented && !overdue) return false;
+        // 同天下还有一朝霸府：压不住各家节度使合起来的兵力就不敢称帝
+        if (HegemonCourt.DetersThrone(kingdom)) return false;
         // 同文化已有帝国也可以称帝，能否称帝由正统路线决定。
         // 主法理(城邦为都城)已属于某个现存帝国的核心时，称帝即为"僭越"：与该帝国并立并互为正统对手
         return true;

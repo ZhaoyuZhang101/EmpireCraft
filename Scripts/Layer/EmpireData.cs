@@ -124,6 +124,14 @@ public class EmpireData : MetaObjectData
     public double hegemon_seen_at = -1d;
     public long hegemon_war_id = -1L;
     public double hegemon_year_at = -1d;
+    // 权臣的权威、天子的威望(0~100，-1 还没起算)；哪年加的九锡；天子奉还旧都了没有；正奉诏讨伐、号召诸镇讨僭越的仗，讨谁、应召的镇
+    public float hegemon_authority = -1f, hegemon_throne = -1f;
+    public double hegemon_king_at = -1d;
+    public bool hegemon_restored;
+    // 天子上回驳权臣加九锡是几时(隔几年才能再驳，见 HegemonRules.refuse_years)
+    public double hegemon_refused_at = -1d;
+    public long hegemon_edict_war_id = -1L, hegemon_call_war_id = -1L, hegemon_call_foe_id = -1L;
+    public List<long> hegemon_called;
     public bool capital_loss_prefix_applied;
     public string capital_loss_previous_prefix = "";
     public string core_name = "";
