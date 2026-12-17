@@ -11,7 +11,7 @@ namespace EmpireCraft.Scripts.GeneralSystems.Flags;
 public static partial class FlagMaker
 {
     private const int AW = FlagCanvas.AW, AH = FlagCanvas.AH, R = FlagCanvas.R, W = FlagCanvas.W, H = FlagCanvas.H;
-    public const float LeastSize = 3f, MostSize = 60f;
+    public const float LeastSize = 3f, MostSize = 60f, MostStretch = 16f;
     private const int None = -1, Ink = -2, Dark = -3;
 
     public static readonly string[] Trims = { "none", "border", "double", "meander", "clouds", "zigzag" };
@@ -107,11 +107,27 @@ public static partial class FlagMaker
     {
         Piece piece = PieceOf(design, item, name);
         if (piece == null) return null;
-        double k = Scale(item, piece), w = piece.Wide * k / R, h = piece.High * k / R, r = HolderSize(item.holder, w, h);
+        (double kx, double ky) = Scale(item, piece);
+        double w = piece.Wide * kx / R, h = piece.High * ky / R, r = HolderSize(item.holder, w, h);
         return r > 0 ? (r * 2, r * 2) : (w, h);
     }
 
-    private static double Scale(FlagItem item, Piece piece) => Math.Max(LeastSize, Math.Min(MostSize, item.size)) * R / piece.Unit;
+    // 横竖各放大多少：拉伸只加长一边，另一边照大小
+    private static (double x, double y) Scale(FlagItem item, Piece piece)
+    {
+        double k = Math.Max(LeastSize, Math.Min(MostSize, item.size)) * R / piece.Unit, s = Math.Max(1 / MostStretch, Math.Min(MostStretch, item.stretch));
+        return (k * Math.Max(1, s), k * Math.Max(1, 1 / s));
+    }
+
+    // 从 size、stretch 起，宽乘 x、高乘 y
+    public static void Pull(FlagItem item, float size, float stretch, float x, float y)
+    {
+        float wide = Math.Max(LeastSize, Math.Min(MostSize, size * Math.Max(1f, stretch) * x)), high = Math.Max(LeastSize, Math.Min(MostSize, size * Math.Max(1f, 1f / stretch) * y));
+        float ratio = Math.Max(1f / MostStretch, Math.Min(MostStretch, wide / high));
+        // 快到正方时吸住
+        item.stretch = Math.Abs(ratio - 1f) < 0.04f ? 1f : (float)Math.Round(ratio, 4);
+        item.size = (float)Math.Round(Math.Min(wide, high), 2);
+    }
 
     private static double HolderSize(string holder, double w, double h) => holder switch
     {
@@ -126,7 +142,8 @@ public static partial class FlagMaker
         Piece piece = PieceOf(design, item, name);
         if (piece == null) return null;
         int ink = item.color < 0 ? piece.Own : item.color;
-        double k = Scale(item, piece), w = piece.Wide * k / R, h = piece.High * k / R, r = HolderSize(item.holder, w, h);
+        (double kx, double ky) = Scale(item, piece);
+        double w = piece.Wide * kx / R, h = piece.High * ky / R, r = HolderSize(item.holder, w, h);
         switch (item.holder)
         {
             case "disc":
@@ -145,7 +162,7 @@ public static partial class FlagMaker
                 Flatten(f.Canvas, item, r * 1.3);
                 break;
         }
-        Stamp(f.Canvas, piece, item, k, ink);
+        Stamp(f.Canvas, piece, item, kx, ky, ink);
         return r > 0 ? (r * 2, r * 2) : (w, h);
     }
 
@@ -168,10 +185,10 @@ public static partial class FlagMaker
         f.Poly(pts, color, relief);
     }
 
-    private static void Stamp(FlagCanvas canvas, Piece piece, FlagItem item, double k, int ink)
+    private static void Stamp(FlagCanvas canvas, Piece piece, FlagItem item, double kx, double ky, int ink)
     {
         double turn = FlagArt.Rad(item.turn), cos = Math.Cos(turn), sin = Math.Sin(turn), cx = item.x * R, cy = item.y * R;
-        double halfW = piece.Wide * k / 2, halfH = piece.High * k / 2;
+        double halfW = piece.Wide * kx / 2, halfH = piece.High * ky / 2;
         double reachX = Math.Abs(halfW * cos) + Math.Abs(halfH * sin), reachY = Math.Abs(halfW * sin) + Math.Abs(halfH * cos);
         int dark = Shade(ink, 0.36);
         for (int y = Math.Max(0, (int)(cy - reachY)); y <= Math.Min(H - 1, (int)(cy + reachY)); y++)
@@ -180,8 +197,9 @@ public static partial class FlagMaker
             for (int x = Math.Max(0, (int)(cx - reachX)); x <= Math.Min(W - 1, (int)(cx + reachX)); x++)
             {
                 double dx = x + 0.5 - cx;
-                double u = (dx * cos + dy * sin) / k, v = (-dx * sin + dy * cos) / k;
+                double u = (dx * cos + dy * sin) / kx, v = (-dx * sin + dy * cos) / ky;
                 if (item.flip) u = -u;
+                if (item.flop) v = -v;
                 int px = (int)Math.Floor(u + piece.Wide / 2.0), py = (int)Math.Floor(v + piece.High / 2.0);
                 if ((uint)px >= piece.Wide || (uint)py >= piece.High) continue;
                 int at = py * piece.Wide + px;

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Components;
 
-// 自制国旗的大画布：点哪件选哪件，按住拖动移位，拖四角缩放，滚轮也缩放；拖的时候现画，松手才交出去(见 MetaColorWindow.Maker)
+// 自制国旗的大画布：点哪件选哪件，按住拖动移位，拖四角缩放、拖四边拉宽拉高，滚轮也缩放；拖的时候现画，松手才交出去(见 MetaColorWindow.Maker)
 internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IScrollHandler
 {
     public const float Zoom = 3.75f, Wide = 120f * Zoom, High = 86f * Zoom;
@@ -22,9 +22,11 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
     private Texture2D _texture;
     private Sprite _sprite;
     private RectTransform _frame;
-    private bool _pressed, _sizing, _changed;
+    private enum Grip { None, Corner, Side, Edge }   // 四角缩放、左右边拉宽、上下边拉高
+    private Grip _grip;
+    private bool _pressed, _changed;
     private Vector2 _from, _spot;
-    private float _size, _reach, _scrolled = -1f, _drawn;
+    private float _size, _stretch, _reach, _scrolled = -1f, _drawn;
     private static Sprite _dashAcross, _dashDown;
 
     // 放进 box 里(左上角 x、y)；done(改过的设计或 null、选中哪件)
@@ -75,7 +77,7 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
         _frame.localRotation = Quaternion.Euler(0f, 0f, -item.turn);
     }
 
-    // ───────── 选中框：虚线加四个角把手 ─────────
+    // ───────── 选中框：虚线加四角、四边的把手 ─────────
     private void BuildFrame()
     {
         _frame = Part(transform, "Frame");
@@ -89,6 +91,11 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
         {
             Handle(corner, 14f, ShellColors.Edge);
             Handle(corner, 10f, ShellColors.Gold);
+        }
+        foreach (Vector2 side in new[] { new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f) })
+        {
+            Handle(side, 12f, ShellColors.Edge);
+            Handle(side, 8f, ShellColors.Cream);
         }
     }
 
@@ -141,14 +148,17 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
     }
 
     // 点落在这一件的框里几格(转回正的)，框多大
-    private bool Inside(FlagItem item, Vector2 cell, out bool corner)
+    private bool Inside(FlagItem item, Vector2 cell, out Grip on)
     {
-        corner = false;
+        on = Grip.None;
         if (FlagMaker.Bounds(_design, item, _spec.Name) is not { } size) return false;
         float turn = item.turn * Mathf.Deg2Rad, cos = Mathf.Cos(turn), sin = Mathf.Sin(turn), dx = cell.x - item.x, dy = cell.y - item.y;
         float u = Mathf.Abs(dx * cos + dy * sin), v = Mathf.Abs(-dx * sin + dy * cos);
         float w = Mathf.Max(1.5f, (float)size.w / 2f + 0.5f), h = Mathf.Max(1.5f, (float)size.h / 2f + 0.5f), grip = Application.isMobilePlatform ? 2.6f : 1.5f;
-        corner = Mathf.Abs(u - w) < grip && Mathf.Abs(v - h) < grip;
+        // 太小的不给边把手，免得按哪儿都是拉伸、挪不动
+        if (Mathf.Abs(u - w) < grip && Mathf.Abs(v - h) < grip) on = Grip.Corner;
+        else if (Mathf.Abs(u - w) < grip && v < grip && w > grip * 2f) on = Grip.Side;
+        else if (Mathf.Abs(v - h) < grip && u < grip && h > grip * 2f) on = Grip.Edge;
         return u <= w && v <= h;
     }
 
@@ -156,8 +166,8 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
     {
         if (!Spot(data, out Vector2 cell)) return;
         Settle();
-        (_pressed, _sizing, _changed, _before, _pickedBefore) = (true, false, false, _design, _picked);
-        bool held = Picked != null && Inside(Picked, cell, out _sizing) || _sizing;
+        (_pressed, _grip, _changed, _before, _pickedBefore) = (true, Grip.None, false, _design, _picked);
+        bool held = Picked != null && Inside(Picked, cell, out _grip) || _grip != Grip.None;
         if (!held)
         {
             _picked = -1;
@@ -166,10 +176,19 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
         }
         if (Picked is { } item)
         {
-            (_from, _spot, _size) = (cell, new Vector2(item.x, item.y), item.size);
-            _reach = Mathf.Max(0.8f, Vector2.Distance(cell, _spot));
+            (_from, _spot, _size, _stretch) = (cell, new Vector2(item.x, item.y), item.size, item.stretch);
+            _reach = Mathf.Max(0.8f, Reach(item, cell));
         }
         if (_picked != _pickedBefore) Redraw();
+    }
+
+    // 指头离这一件正中多远：拉宽只看横的，拉高只看竖的(跟着图案转)
+    private float Reach(FlagItem item, Vector2 cell)
+    {
+        Vector2 away = cell - _spot;
+        if (_grip is Grip.None or Grip.Corner) return away.magnitude;
+        float turn = item.turn * Mathf.Deg2Rad, cos = Mathf.Cos(turn), sin = Mathf.Sin(turn);
+        return Mathf.Abs(_grip == Grip.Side ? away.x * cos + away.y * sin : -away.x * sin + away.y * cos);
     }
 
     public void OnDrag(PointerEventData data)
@@ -179,7 +198,9 @@ internal sealed class FlagBoard : MonoBehaviour, IPointerDownHandler, IDragHandl
         if (!_changed) _design = _design.Copy();
         _changed = true;
         FlagItem item = Picked;
-        if (_sizing) item.size = Mathf.Clamp(_size * Vector2.Distance(cell, _spot) / _reach, FlagMaker.LeastSize, FlagMaker.MostSize);
+        float times = Reach(item, cell) / _reach;
+        if (_grip == Grip.Corner) item.size = Mathf.Clamp(_size * times, FlagMaker.LeastSize, FlagMaker.MostSize);
+        else if (_grip != Grip.None) FlagMaker.Pull(item, _size, _stretch, _grip == Grip.Side ? times : 1f, _grip == Grip.Edge ? times : 1f);
         else
         {
             Vector2 to = _spot + cell - _from;

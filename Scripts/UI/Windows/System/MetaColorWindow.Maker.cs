@@ -374,14 +374,15 @@ public partial class MetaColorWindow
         DrawItemColour(page, 578f, 144f, spec, design, item);
     }
 
-    // ───────── 摆放：大小、左右、上下、转向、底托 ─────────
+    // ───────── 摆放：大小、拉伸、左右、上下、转向、底托 ─────────
     private void DrawPlacing(Pane page, float top, FlagDesign design, FlagItem item)
     {
         Pane card = page.WholeCard(560f, top, 438f, 206f, LM.Get("flagmk_place"), "compass");
-        card.Choice(427f, 2f, (LM.Get("flagmk_flip"), item.flip, () => AlterItem(changed => changed.flip = !changed.flip)));
+        card.Choice(427f, 2f, (LM.Get("flagmk_flip"), item.flip, () => AlterItem(changed => changed.flip = !changed.flip)),
+            (LM.Get("flagmk_flop"), item.flop, () => AlterItem(changed => changed.flop = !changed.flop)));
         void Row(int row, string key, float low, float high, float value, Func<float, string> tell, Action<FlagItem, float> set)
         {
-            float y = 45f + row * 29f;
+            float y = 43f + row * 24f;
             card.Text(LM.Get("flagmk_" + key), 11f, y, 56f, 26f, ShellColors.Muted, 15f);
             PixelLabel told = card.Text(tell(value), 373f, y, 54f, 26f, ShellColors.Gold, 15f, TextAnchor.MiddleRight);
             FlagDesign With(float share)
@@ -394,13 +395,17 @@ public partial class MetaColorWindow
         }
         string Number(float value) => value.ToString("0.#");
         Row(0, "size", FlagMaker.LeastSize, FlagMaker.MostSize, item.size, Number, (changed, value) => changed.size = value);
-        Row(1, "left", 0f, 60f, item.x, Number, (changed, value) => changed.x = value);
-        Row(2, "top", 0f, 40f, item.y, Number, (changed, value) => changed.y = value);
+        // 拉伸：往右拉宽、往左拉高，中间原样；一格是十六倍的百分之一
+        Row(1, "stretch", -100f, 100f, Mathf.Log(Mathf.Max(0.01f, item.stretch), FlagMaker.MostStretch) * 100f,
+            _ => item.stretch >= 1f ? Number(item.stretch) + ":1" : "1:" + Number(1f / item.stretch),
+            (changed, value) => changed.stretch = Mathf.Abs(value) < 4f ? 1f : Mathf.Pow(FlagMaker.MostStretch, value / 100f));
+        Row(2, "left", 0f, 60f, item.x, Number, (changed, value) => changed.x = value);
+        Row(3, "top", 0f, 40f, item.y, Number, (changed, value) => changed.y = value);
         // 转向贴近正着、横着时吸住
-        Row(3, "turn", -180f, 180f, item.turn, value => Mathf.RoundToInt(value) + "°",
+        Row(4, "turn", -180f, 180f, item.turn, value => Mathf.RoundToInt(value) + "°",
             (changed, value) => changed.turn = Mathf.Abs(value - Mathf.Round(value / 45f) * 45f) < 4f ? Mathf.Round(value / 45f) * 45f : Mathf.Round(value));
-        card.Text(LM.Get("flagmk_holder"), 11f, 165f, 56f, 30f, ShellColors.Muted, 15f);
-        card.Chips(70f, 165f, FlagMaker.Holders.Select(holder => (LM.Get("flagmk_holder_" + holder), item.holder == holder, (UnityAction)(() =>
+        card.Text(LM.Get("flagmk_holder"), 11f, 167f, 56f, 30f, ShellColors.Muted, 15f);
+        card.Chips(70f, 167f, FlagMaker.Holders.Select(holder => (LM.Get("flagmk_holder_" + holder), item.holder == holder, (UnityAction)(() =>
         {
             _backPart = _backPart && holder != "none";
             AlterItem(changed =>

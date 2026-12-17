@@ -75,7 +75,8 @@ public sealed class FlagItem
 
     public string kind = "";         // 图案名(见 FlagCharges)、"text" 文字、"origin" 起手那面旗的主纹
     public float x = 30f, y = 20f, size = 26f, turn;
-    public bool flip;
+    public bool flip, flop;         // 左右翻、上下翻
+    public float stretch = 1f;       // 宽高比：2 = 拉宽一倍，0.5 = 拉高一倍；size 管短的那边
     public int color;                // -1 = 原色(只有 origin 有)
     public string holder = "none";   // 底托：none disc ring square shield
     public int back;                 // 底托的颜色
@@ -86,6 +87,8 @@ public sealed class FlagItem
 
     public bool ShouldSerializeturn() => turn != 0f;
     public bool ShouldSerializeflip() => flip;
+    public bool ShouldSerializeflop() => flop;
+    public bool ShouldSerializestretch() => stretch != 1f;
     public bool ShouldSerializeback() => holder != "none";
     public bool ShouldSerializelive() => live;
     public bool ShouldSerializevertical() => vertical;
@@ -125,6 +128,9 @@ public sealed class FlagItem
         string F(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
         all.Append("|i").Append(kind).Append(',').Append(F(x)).Append(',').Append(F(y)).Append(',').Append(F(size)).Append(',').Append(F(turn)).Append(',')
             .Append(flip).Append(',').Append(color).Append(',').Append(holder).Append(',').Append(back);
+        // 没拉没翻的不写，从前的旗键不变
+        if (flop) all.Append(",v");
+        if (stretch != 1f) all.Append(",s").Append(stretch.ToString("0.####", CultureInfo.InvariantCulture));
         if (kind != Text) return;
         all.Append(',').Append(live).Append(',').Append(vertical).Append(',').Append(text).Append(',').Append(font);
         if (glyphs == null) return;

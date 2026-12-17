@@ -38,10 +38,12 @@ public static class FlagCharges
     {
         int red = C("#B8402A"), bone = C("#D6CFBC"), black = C("#1E1F24"), gold = C("#C8A04A");
         Cut("huaxia", "dragon");
+        Add("huaxia", "monkey", (f, x, y, s, ink, dark, hole) => Monkey(f, x, y, s, ink, hole));
         Add("huaxia", "sanchen", (f, x, y, s, ink, dark, hole) => f.Sanchen(x, y, s * 1.15, red, bone, ink, hole));
         Add("huaxia", "bagua", (f, x, y, s, ink, dark, hole) => f.Bagua(x, y, s * 0.42, ink));
         Add("huaxia", "taiji", (f, x, y, s, ink, dark, hole) => f.Taiji(x, y, s * 0.46, bone, black));
         Add("huaxia", "taiji_two", (f, x, y, s, ink, dark, hole) => f.Taiji(x, y, s * 0.46, hole, ink));
+        Add("huaxia", "manji", (f, x, y, s, ink, dark, hole) => Manji(f, x, y, s * 0.44, ink));
         Add("huaxia", "dipper", (f, x, y, s, ink, dark, hole) => f.Dipper(x, y, s * 1.1, ink));
         Add("huaxia", "stars_line", (f, x, y, s, ink, dark, hole) => FlagAncient.Constellation(f, x, y, s * 1.1, ink, new PyRandom(5)));
         Add("huaxia", "ding", (f, x, y, s, ink, dark, hole) => FlagAncient.Ding(f, x, y, s * 0.95, ink));
@@ -170,6 +172,45 @@ public static class FlagCharges
         Add("plain", "triangle", (f, x, y, s, ink, dark, hole) => f.Poly(FlagArt.Pts(x, y - s * 0.46, x + s * 0.5, y + s * 0.4, x - s * 0.5, y + s * 0.4), ink));
         Add("plain", "bar", (f, x, y, s, ink, dark, hole) => f.Rect(x - s * 0.75, y - s * 0.06, x + s * 0.75, y + s * 0.06, ink, true));
         Add("plain", "shield", (f, x, y, s, ink, dark, hole) => FlagMaker.Shield(f, x, y, s * 0.46, ink, true));
+    }
+
+    // 卍：佛家的吉祥字，上臂往左折；左右翻就是卐，两样佛家都用
+    private static void Manji(FlagArt f, double cx, double cy, double r, int ink)
+    {
+        double half = r * 0.17;
+        f.Rect(cx - half, cy - r, cx + half, cy + r, ink, true);
+        f.Rect(cx - r, cy - half, cx + r, cy + half, ink, true);
+        f.Rect(cx - r, cy - r, cx + half, cy - r + half * 2, ink, true);
+        f.Rect(cx - half, cy + r - half * 2, cx + r, cy + r, ink, true);
+        f.Rect(cx - r, cy - half, cx - r + half * 2, cy + r, ink, true);
+        f.Rect(cx + r - half * 2, cy - r, cx + r, cy + half, ink, true);
+    }
+
+    // 猴头：正脸，圆耳、桃形脸、头顶一撮毛
+    private static void Monkey(FlagArt f, double cx, double cy, double s, int ink, int hole)
+    {
+        void Round(double x, double y, double rx, double ry, int color, bool relief) => f.Ellipse(cx + x * s, cy + y * s, rx * s, ry * s, color, relief);
+        foreach (int side in new[] { -1, 1 })
+        {
+            Round(side * 0.39, -0.02, 0.135, 0.15, ink, true);
+            Round(side * 0.405, -0.02, 0.07, 0.085, hole, false);
+        }
+        f.Poly(FlagArt.Pts(cx - 0.16 * s, cy - 0.34 * s, cx - 0.1 * s, cy - 0.47 * s, cx - 0.03 * s, cy - 0.4 * s, cx + 0.04 * s, cy - 0.52 * s,
+            cx + 0.08 * s, cy - 0.4 * s, cx + 0.16 * s, cy - 0.44 * s, cx + 0.17 * s, cy - 0.32 * s), ink);
+        Round(0, -0.04, 0.35, 0.37, ink, true);
+        Round(0, 0.2, 0.28, 0.24, ink, true);
+        // 脸：两只眼窝连着嘴
+        foreach (int side in new[] { -1, 1 }) Round(side * 0.125, -0.08, 0.15, 0.16, hole, false);
+        Round(0, 0.19, 0.22, 0.175, hole, false);
+        f.Rect(cx - 0.13 * s, cy - 0.04 * s, cx + 0.13 * s, cy + 0.14 * s, hole);
+        foreach (int side in new[] { -1, 1 })
+        {
+            Round(side * 0.12, -0.06, 0.05, 0.062, ink, true);
+            Round(side * 0.04, 0.1, 0.022, 0.028, ink, false);
+        }
+        List<(double, double)> smile = new();
+        for (int a = 20; a <= 160; a += 20) smile.Add((cx + 0.13 * s * Math.Cos(FlagArt.Rad(a)), cy + (0.18 + 0.07 * Math.Sin(FlagArt.Rad(a))) * s));
+        f.Line(smile, s * 0.035, ink, false);
     }
 
     // 锤：锤头在左上，柄斜到右下

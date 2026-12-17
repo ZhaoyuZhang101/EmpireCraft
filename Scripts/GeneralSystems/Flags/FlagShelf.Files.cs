@@ -100,6 +100,7 @@ public static partial class FlagShelf
             item.x = Within(item.x, 0f, 60f);
             item.y = Within(item.y, 0f, 40f);
             item.size = Within(item.size, FlagMaker.LeastSize, FlagMaker.MostSize);
+            item.stretch = item.stretch > 0f ? Within(item.stretch, 1f / FlagMaker.MostStretch, FlagMaker.MostStretch) : 1f;
             item.turn = Within(item.turn, -360f, 360f);
             item.holder ??= "none";
             item.text ??= "";
