@@ -19412,6 +19412,7 @@
   "fiefw_holdings": "手中封地",
   "fiefw_holdings_value": "{0} 城",
   "metaw_flag": "旗",
+  "metaw_open_tip": "點國旗：設計國旗、改顏色與國號",
   "metaw_color": "顏色",
   "metaw_restore": "還原",
   "metaw_restore_tip": "回到打開時的樣子。",

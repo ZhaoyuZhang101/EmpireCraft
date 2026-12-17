@@ -18638,6 +18638,7 @@
   "fiefw_holdings": "Holdings",
   "fiefw_holdings_value": "{0} cities",
   "metaw_flag": "Flag",
+  "metaw_open_tip": "Click the flag to design it, or change colour and name",
   "metaw_color": "Colour",
   "metaw_restore": "Restore",
   "metaw_restore_tip": "Back to how it was when opened.",

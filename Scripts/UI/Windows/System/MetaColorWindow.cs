@@ -42,33 +42,36 @@ public partial class MetaColorWindow : ShellWindow<MetaColorWindow>
     private int _stylePage, _chargePage, _part = PartMap;
     private string _tab = "flag";
 
-    public static void Open(string titleKey, Func<ColorLibrary> library, Func<int> get, Action<int> set, Func<Kingdom> shown = null)
+    public static void Open(string titleKey, Func<ColorLibrary> library, Func<int> get, Action<int> set, Func<Kingdom> shown = null) => Show(titleKey, library, get, set, shown, null);
+
+    // 改的是哪一国要在开窗之前记好：没有别的窗口开着时，showWindow 当场就画，晚了就认不出国家，旗和「自制」都不出来
+    private static void Show(string titleKey, Func<ColorLibrary> library, Func<int> get, Action<int> set, Func<Kingdom> shown, Kingdom realm)
     {
         _titleKey = titleKey;
         _library = library;
         _get = get;
         _set = set;
-        _realm = null;
+        _realm = realm;
         _shown = shown;
         _firstColor = get?.Invoke() ?? -1;
-        _firstFlag = null;
+        _firstFlag = realm == null ? null : KingdomFlagSystem.EditState(realm);
         ScrollWindow.showWindow(nameof(MetaColorWindow));
     }
+
+    public static bool CanEdit(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && KingdomFlagSystem.EditSpec(kingdom) != null;
 
     // 国家的旗帜与颜色；不挂生成旗的(原始政体、部落、穿越政权)答 false，照旧用原版窗口
     public static bool OpenKingdom(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt() || KingdomFlagSystem.EditSpec(kingdom) == null) return false;
-        Open(null, () => AssetManager.kingdom_colors_library, () => kingdom.data.color_id, index =>
+        if (!CanEdit(kingdom)) return false;
+        Show(null, () => AssetManager.kingdom_colors_library, () => kingdom.data.color_id, index =>
         {
             if (kingdom.data == null || kingdom.isRekt()) return;
             kingdom.updateColor(AssetManager.kingdom_colors_library.list[index]);
             // 帝国的颜色就是核心王国的颜色
             Empire empire = kingdom.GetEmpire();
             if (empire != null && !empire.isRekt() && empire.CoreKingdom == kingdom) EmpireColorPatch.SyncFromCore(empire);
-        });
-        _realm = kingdom;
-        _firstFlag = KingdomFlagSystem.EditState(kingdom);
+        }, null, kingdom);
         return true;
     }
 

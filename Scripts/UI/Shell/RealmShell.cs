@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Windows;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -147,6 +148,7 @@ public sealed class RealmShell
         PersonView ruler = realm.RulerPerson();
         DrawRail(new RailHead
         {
+            Open = MetaColorWindow.CanEdit(realm) ? () => MetaColorWindow.OpenKingdom(realm) : null,
             Flag = KingdomFlagSystem.FlagPicture(realm) ?? KingdomFlagSystem.BadgePicture(realm), Nation = ShellArt.Nation(realm), Person = ruler,
             Title = title, Facts = facts, Name = ruler.Alive ? ruler.Name : LMText("office_vacant"), Line = year, Vacant = !ruler.Alive
         }, current, items);
@@ -192,7 +194,10 @@ public sealed class RealmShell
         const float flagWidth = 118f, flagHeight = flagWidth * 86f / 120f, identityHeight = 9f + flagHeight + 8f + 44f + 9f;
         Pane identity = rail.Sub(0f, 0f, RailWidth, identityHeight, "Identity").Style(ShellStyle.Card);
         identity.Picture(head.Flag, (RailWidth - flagWidth) / 2f, 9f, flagWidth, flagHeight);
-        identity.Hit(8f, 8f, RailWidth - 16f, flagHeight + 4f, null, head.Title, head.Facts);
+        // 点国旗就去设计国旗(用户 2026-12-17：原来的入口藏得太深)，角上一支笔示意
+        if (head.Open != null) identity.Icon("brush", (RailWidth + flagWidth) / 2f - 25f, 9f + flagHeight - 25f, 24f);
+        string facts = head.Open == null ? head.Facts : string.IsNullOrEmpty(head.Facts) ? LMText("metaw_open_tip") : head.Facts + "\n" + LMText("metaw_open_tip");
+        identity.Hit(8f, 8f, RailWidth - 16f, flagHeight + 4f, head.Open, head.Title, facts);
         float row = 9f + flagHeight + 8f;
         identity.Avatar(head.Person, 11f, row, 44f);
         identity.Text(head.Name, 62f, row + 1f, RailWidth - 70f, 21f, head.Vacant ? ShellColors.Orange : ShellColors.Gold, 14f);
