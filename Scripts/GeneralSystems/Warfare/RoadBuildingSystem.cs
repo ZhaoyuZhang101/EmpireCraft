@@ -265,6 +265,7 @@ public static class RoadBuildingSystem
             if (link == null) continue;
             link.grade = grade;
             link.payer = owner?.id ?? -1L;
+            RoadNetwork.Opened(pair.Key);
         }
         RoadNetwork.MarkDirty();
     }
@@ -369,6 +370,7 @@ public static class RoadBuildingSystem
         CorveeSystem.Add(kingdom, step * CorveeSystem.RoadPerTerrain, false);
         if (link.progress < plan.terrain - 0.01f) return true;
         link.grade = link.building;
+        RoadNetwork.Opened(key);
         link.building = 0;
         link.progress = 0f;
         link.condition = 1f;
@@ -555,6 +557,7 @@ public static class RoadBuildingSystem
                 link.progress = 0f;
             }
             link.condition = 1f;
+            RoadNetwork.Opened(key);
             built++;
         }
         RoadNetwork.RefreshNow();
@@ -579,6 +582,7 @@ public static class RoadBuildingSystem
         link.condition -= amount;
         if (link.condition > 0f) return false;
         link.grade--;
+        if (link.grade <= 0) RoadNetwork.TrailsStale();
         link.condition = 1f;
         return true;
     }

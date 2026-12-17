@@ -130,6 +130,16 @@ public static class RoadNetwork
 
     public static void MarkDirty() => _dirty = true;
 
+    // 高原外缘上关着的路线修通了：重收小径，整条放行
+    private static readonly HashSet<(long, long)> ShutPlans = new();
+    // 路荒了：外缘的口子跟着关
+    internal static void TrailsStale() => _trailsDirty = true;
+
+    public static void Opened((long, long) key)
+    {
+        if (ShutPlans.Contains(key)) _trailsDirty = true;
+    }
+
     // 神力修了、画了路(见 RoadBuildingSystem.ConnectByPower、RoadPaintSystem)：当场重收路格、换版本号，不等下一秒的结算
     public static void RefreshNow()
     {
@@ -301,17 +311,23 @@ public static class RoadNetwork
         }
     }
 
-    // 小径：所有规划得出来的路线(修没修都算)
+    // 小径：所有规划得出来的路线(修没修都算；没修的不开高原外缘的山脊)
     private static void CollectTrails()
     {
         TrailZones = new HashSet<int>();
         TrailEdges = new HashSet<long>(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
         TrailTiles.Clear();
+        ShutPlans.Clear();
         foreach (RoadPlan plan in Roads.Values)
         {
             if (plan.zones.Count == 0) continue;
-            TrailZones.UnionWith(plan.zones);
-            TrailEdges.UnionWith(plan.edges);
+            if (RoadBuildingSystem.Get(plan.cities) is { grade: > 0 })
+            {
+                TrailZones.UnionWith(plan.zones);
+                TrailEdges.UnionWith(plan.edges);
+            }
+            // 没修通的不在高原外缘的山脊上开口子(见 PlateauRim)
+            else if (PlateauRim.AddOpen(plan, TrailZones, TrailEdges)) ShutPlans.Add(plan.cities);
             for (int i = 0; i < plan.tiles.Count; i++)
                 if (i % (DashOn + DashOff) < DashOn) TrailTiles.Add(plan.tiles[i]);
         }
