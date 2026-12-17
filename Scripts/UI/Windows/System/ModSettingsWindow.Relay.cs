@@ -295,7 +295,7 @@ public partial class ModSettingsWindow
             cell.Text(LM.Get(key), 24f + size, 0f, 130f, tall, ShellColors.Text, 17f);
             bool two = tall >= 50f;
             cell.Text(count, cell.W - 164f, two ? tall / 2f - 24f : 0f, two ? 152f : 78f, two ? 26f : tall, ShellColors.Text, 17f, TextAnchor.MiddleRight);
-            // 按单价估的；折扣时段、缓存命中时实际扣得更少
+            // 先照单价记，隔一阵拿真余额改准(见 AiLedger)
             cell.Text(cost > 0d ? "~" + Yuan(cost) : "", cell.W - 84f, two ? tall / 2f + 2f : 0f, 72f, two ? 20f : tall, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
             if (tip != null) cell.Hit(0f, 0f, cell.W, tall, null, LM.Get(key), tip);
         }

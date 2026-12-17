@@ -109,12 +109,14 @@ public static class AiRuler
 
     public static AiBudgetKind KindOf(ScribeProvider provider) => AiCall.KindOf(provider);
 
+    // 修史、执政、问对一起从头数
     public static void ResetUsage()
     {
         ScribeSettings settings = ScribeSettings.Current;
-        settings.ai_spent = settings.ai_cost = settings.audience_cost = 0d;
-        settings.ai_tokens = settings.ai_sent = settings.ai_received = 0L;
-        settings.ai_asks = settings.audience_asks = 0;
+        settings.ai_spent = settings.ai_cost = settings.audience_cost = settings.scribe_cost = 0d;
+        settings.ai_tokens = settings.ai_sent = settings.ai_received = settings.ai_cached = settings.sent = settings.received = 0L;
+        settings.ai_asks = settings.audience_asks = settings.annals = settings.lives = 0;
+        AiLedger.Clear();
         ScribeSettings.Save();
         AiRulerBook.Touch();
     }
@@ -315,37 +317,6 @@ public static class AiRuler
         seat.asks++;
         seat.tokens += used.tokens;
         seat.cost += used.cost;
-    }
-
-    // ───────── 余额 ─────────
-    // 接口账上的真实余额：只有给了查询地址的才有，点了才查。null = 没查过，"" = 没查到
-    public static string Balance { get; private set; }
-    public static bool BalanceBusy { get; private set; }
-
-    public static void ForgetBalance() => Balance = null;
-
-    public static void CheckBalance()
-    {
-        ScribeProvider provider = ScribeSettings.Current.Provider;
-        string key = ScribeSettings.Current.AccountOf(provider).key?.Trim() ?? "";
-        if (BalanceBusy || provider.balance.Length == 0 || key.Length == 0 || !Uri.TryCreate(provider.balance, UriKind.Absolute, out Uri address) ||
-            !ScribeRules.Safe(address)) return;
-        BalanceBusy = true;
-        ThreadPool.QueueUserWorkItem(_ =>
-        {
-            string found = "";
-            try
-            {
-                if (JObject.Parse(new ScribeWire { Address = address, Key = key }.Run())["balance_infos"] is JArray { Count: > 0 } infos)
-                    found = ((string)infos[0]["currency"] == "USD" ? "$ " : "¥ ") + AiRulerRules.Tidy((string)infos[0]["total_balance"], 16);
-            }
-            catch (Exception)
-            {
-                // 查不到不要紧，界面写"没查到"
-            }
-            Balance = found;
-            BalanceBusy = false;
-        });
     }
 }
 #endif

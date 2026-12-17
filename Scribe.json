@@ -1,6 +1,6 @@
 {
   "providers": [
-    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-flash", "keys": "https://platform.deepseek.com/api_keys", "price_in": 2, "price_out": 8, "price_cached": 0.04, "balance": "https://api.deepseek.com/user/balance",
+    { "id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "model": "deepseek-flash", "keys": "https://platform.deepseek.com/api_keys", "price_in": 2, "price_out": 8, "price_cached": 0.04, "calm": 0.5, "balance": "https://api.deepseek.com/user/balance",
       "plain": { "thinking": { "type": "disabled" } }, "ponder": { "reasoning_effort": "low" }, "deep": { "reasoning_effort": "high" } },
     { "id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "keys": "https://bailian.console.aliyun.com/?tab=model#/api-key", "price_in": 0.8, "price_out": 2 },
     { "id": "kimi", "name": "Kimi", "url": "https://api.moonshot.cn/v1", "model": "moonshot-v1-32k", "keys": "https://platform.moonshot.cn/console/api-keys" },
@@ -8,7 +8,7 @@
     { "id": "gemini", "name": "Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.8-flash", "keys": "https://aistudio.google.com/apikey", "price_in": 10.8, "price_out": 54 },
     { "id": "ollama", "name": "Ollama", "url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "local": true },
     { "id": "custom", "name": "", "url": "", "model": "" },
-    { "id": "relay", "name": "", "url": "https://ai.cmhai.tech/v1", "model": "deepseek-flash", "price_in": 2, "price_out": 8, "price_cached": 0.04, "relay": true,
+    { "id": "relay", "name": "", "url": "https://ai.cmhai.tech/v1", "model": "deepseek-flash", "price_in": 2, "price_out": 8, "price_cached": 0.04, "calm": 0.5, "relay": true,
       "plain": { "thinking": { "type": "disabled" } }, "ponder": { "reasoning_effort": "low" }, "deep": { "reasoning_effort": "high" } }
   ],
   "relay": {
@@ -16,6 +16,8 @@
     "support": 0.01, "channel": 0.06, "sample": 10, "quota_per_yuan": 500000, "low": 1,
     "per_scribe": 0.028, "per_ruler": 0.07, "per_audience": 0.02
   },
+  "rush_zone": 8, "rush_hours": [[9, 12], [14, 18]],
+  "settle": { "from": 0.05, "low": 0.2, "high": 3, "seconds": 120, "quiet": 15 },
   "connect_seconds": 60,
   "idle_seconds": 120,
   "lanes": 4, "most_lanes": 6,

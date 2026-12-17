@@ -96,6 +96,7 @@ public static class ScribeRelay
         public string Order = "", Key = "", Failed;
         public int Status;
         public RelayBalance Balance;
+        public AiLedger.Mark Mark;
         // 密钥领到手了：往后余额没查着，也算开通
         public bool Claimed;
         public volatile bool Done;
@@ -153,6 +154,7 @@ public static class ScribeRelay
         _asked = DateTime.UtcNow;
         HistoryScribe.Touch();
         RelayRules rules = Rules;
+        work.Mark = AiLedger.Take(Provider);
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
@@ -223,9 +225,16 @@ public static class ScribeRelay
     }
 
     private static bool _stale;
+    // 旧账还没改准的，开了游戏就查一回
+    private static bool _mend = true;
 
     internal static void Tick()
     {
+        if (_mend && Open)
+        {
+            _mend = false;
+            if (!AiLedger.Mended && !string.IsNullOrWhiteSpace(Account.key)) _stale = true;
+        }
         if (_stale && !Busy && Open && (DateTime.UtcNow - _asked).TotalSeconds >= Rules.recheck_seconds)
         {
             _stale = false;
@@ -250,7 +259,11 @@ public static class ScribeRelay
         }
         // 查的工夫里换过密钥的不落
         if (work.Balance is { } balance && work.Key == Account.key?.Trim())
+        {
             (settings.relay_left, settings.relay_total, settings.relay_until) = (balance.Expired ? 0d : balance.Left, balance.Total, balance.Until);
+            if (balance.Total > 0d) AiLedger.Mend(balance.Total - balance.Left);
+            if (!balance.Expired) AiLedger.Settle(work.Mark, balance.Left);
+        }
         if (Failed != null) LogService.LogInfo($"[EmpireCraft][充值] 没办成: {Failed} {FailedStatus}");
         ScribeSettings.Save();
         HistoryScribe.Touch();

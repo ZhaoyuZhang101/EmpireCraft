@@ -29,7 +29,7 @@ public sealed class AiRulerWatch : MonoBehaviour
         var watch = pane.Object.AddComponent<AiRulerWatch>();
         watch._redraw = redraw;
         watch._clock = clock;
-        watch._stamp = stamp ?? (() => AiRulerBook.Revision * 2 + (AiRuler.BalanceBusy ? 1 : 0));
+        watch._stamp = stamp ?? (() => AiRulerBook.Revision * 2 + (AiLedger.Busy ? 1 : 0));
         watch._time = time;
         watch._seen = watch._stamp();
     }

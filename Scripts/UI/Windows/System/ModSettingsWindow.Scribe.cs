@@ -53,7 +53,8 @@ public partial class ModSettingsWindow
         Pane used = body.Card(width + gap, 380f, side, body.H - 380f, LM.Get("scribe_set_used"), "cash_coins");
         // 自己配置的另有总额度与账上余额两行
         ScribeProvider provider = settings.Provider;
-        float foot = provider.relay ? 0f : provider.balance.Length > 0 ? 72f : 36f;
+        bool tells = !provider.relay && AiLedger.Checks(provider);
+        float foot = provider.relay ? 0f : tells ? 72f : 36f;
         DrawUses(used, 0f, used.H - foot, settings);
         if (!provider.relay)
         {
@@ -62,13 +63,15 @@ public partial class ModSettingsWindow
             used.Line(0f, at, used.W, "imperial_seal", LM.Get("ai_ruler_budget"), settings.PriceOf(provider) != null
                 ? $"{AiRulerPage.Yuan(settings.ai_spent)} / {string.Format(LM.Get("ai_ruler_yuan"), settings.ai_budget.ToString("0.#"))}"
                 : $"{ScribeRules.Count(settings.ai_tokens, wan)} / {ScribeRules.Count(settings.ai_token_budget, wan)}", ShellColors.Text);
-            // 账上的真余额：只有给了查询地址的那几家有，点了才查
-            if (provider.balance.Length > 0)
+            // 账上的真余额：只有给了查询地址的那几家有。翻到这页查一回，一分钟里不重复；点了马上再查
+            if (tells)
             {
                 at += 34f;
+                if (settings.Ready) AiLedger.Refresh(provider, 60);
+                string found = AiLedger.Shown(provider);
                 used.IconText("money_bag", LM.Get("scribe_balance"), 0f, at);
-                string left = AiRuler.BalanceBusy ? "…" : AiRuler.Balance == null ? LM.Get("scribe_balance_ask") : AiRuler.Balance.Length == 0 ? LM.Get("scribe_balance_none") : AiRuler.Balance;
-                used.Button(left, used.W - 120f, at - 1f, 120f, 30f, AiRuler.CheckBalance, true, settings.Ready && !AiRuler.BalanceBusy);
+                string left = !string.IsNullOrEmpty(found) ? found : AiLedger.Busy ? "…" : LM.Get(found == null ? "scribe_balance_ask" : "scribe_balance_none");
+                used.Button(left, used.W - 120f, at - 1f, 120f, 30f, () => AiLedger.Refresh(provider), true, settings.Ready && !AiLedger.Busy);
             }
         }
         ScribeWatch.Attach(body, Refresh);
@@ -96,7 +99,7 @@ public partial class ModSettingsWindow
     private void ChangeAccount(Action action)
     {
         HistoryScribe.ForgetTest();
-        AiRuler.ForgetBalance();
+        AiLedger.Forget(ScribeSettings.Current.Provider);
         Change(action);
     }
 

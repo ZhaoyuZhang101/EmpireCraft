@@ -50,6 +50,10 @@ public sealed class ScribeSettings
     public double relay_left = -1d, relay_total;
     public long relay_until;
     public string relay_tail = "";
+    // 各家接口的账，拿真余额对(见 AiLedger)
+    public Dictionary<string, AiTab> tabs = new();
+    // 0 = 旧账，一律照高峰价记的(见 AiLedger.Mend)
+    public int ledger;
 
     private static ScribeSettings _current;
     private static string FilePath => Path.Combine(ModClass.ModsConfigFolder(), "EmpireCraft.scribe.json");
@@ -68,8 +72,9 @@ public sealed class ScribeSettings
                 // 内容里有密钥，出错信息可能带上原文，不写进日志
                 LogService.LogWarning("[EmpireCraft][史官] 设置读取失败，按没填过处理");
             }
-            _current ??= new ScribeSettings();
+            _current ??= new ScribeSettings { ledger = 1 };
             _current.accounts ??= new Dictionary<string, ScribeAccount>();
+            _current.tabs ??= new Dictionary<string, AiTab>();
             if (_current.ai_cost < 0d) _current.ai_cost = _current.ai_spent;
             return _current;
         }
@@ -116,19 +121,25 @@ public sealed class ScribeSettings
         return accounts[preset.id] = new ScribeAccount { url = preset.url, model = preset.model };
     }
 
-    // 这家的单价；不知道的返回空。预设单价只认预设的那个模型，换了模型要自己填
+    // 眼下的时刻(测试里换成定好的)
+    internal static Func<DateTime> Clock = () => DateTime.UtcNow;
+
+    // 分时计价的，这会儿照预设单价的几成
+    private static double Share(ScribeProvider preset) => preset.calm is > 0f and < 1f && !ScribeArchive.Rules.Rush(Clock()) ? preset.calm : 1d;
+
+    // 这家眼下的单价；不知道的返回空。预设单价只认预设的那个模型，换了模型要自己填；自己填了的不分时段
     public (double sent, double received)? PriceOf(ScribeProvider preset)
     {
         if (preset.local) return (0d, 0d);
         ScribeAccount account = AccountOf(preset);
         if (account.price_in >= 0f && account.price_out >= 0f) return (account.price_in, account.price_out);
         return preset.price_out > 0f && string.Equals(account.model?.Trim(), preset.model, StringComparison.OrdinalIgnoreCase)
-            ? (preset.price_in, preset.price_out) : null;
+            ? (preset.price_in * Share(preset), preset.price_out * Share(preset)) : null;
     }
 
     // 命中缓存的单价：自己填了单价的、预设里没有的，都照发出的算
     public double CachedPriceOf(ScribeProvider preset) =>
-        AccountOf(preset).price_in < 0f && preset.price_cached > 0f && PriceOf(preset) != null ? preset.price_cached : PriceOf(preset)?.sent ?? 0d;
+        AccountOf(preset).price_in < 0f && preset.price_cached > 0f && PriceOf(preset) != null ? preset.price_cached * Share(preset) : PriceOf(preset)?.sent ?? 0d;
 
     // 写一篇大约花多少元；不知道单价、要先思考的(想多少说不准)返回空
     [JsonIgnore] public double? PieceCost => think is "low" or "high" && Provider.plain != null || PriceOf(Provider) is not { } price ? null
@@ -177,8 +188,9 @@ public sealed class ScribeJob
     internal int Status;
     internal long Sent, SentTokens;
     // 接口自己报的用量；没报的是 0
-    internal long UsedSent, UsedReceived;
+    internal long UsedSent, UsedReceived, UsedCached;
     internal (double sent, double received)? Price;
+    internal double CachedPrice;
     internal bool Relay;
     internal string Provider = "";
     // 一键撰写里的；写着的时候同一家接口手上还有别的篇
@@ -313,7 +325,7 @@ public static class HistoryScribe
         job.World = ScribeArchive.World;
         job.Sent = system.Length + user.Length;
         job.SentTokens = AiRulerRules.Tokens(system) + AiRulerRules.Tokens(user);
-        job.Price = ScribeSettings.Current.PriceOf(ScribeSettings.Current.Provider);
+        (job.Price, job.CachedPrice) = (ScribeSettings.Current.PriceOf(ScribeSettings.Current.Provider), ScribeSettings.Current.CachedPriceOf(ScribeSettings.Current.Provider));
         job.Relay = ScribeSettings.Current.Provider.relay;
         job.Provider = ScribeSettings.Current.Provider.id;
         foreach (ScribeJob other in Jobs.Where(other => other.Provider == job.Provider)) other.Shared = job.Shared = true;
@@ -326,6 +338,7 @@ public static class HistoryScribe
             job.Done = true;
             return true;
         }
+        AiLedger.Opening(ScribeSettings.Current.Provider);
         string key = account.key?.Trim() ?? "", body = ScribeRules.Body(account.model.Trim(), system, user, ScribeSettings.Current.Provider.Thinking(ScribeSettings.Current.think, false));
         ScribeRules rules = ScribeArchive.Rules;
         ThreadPool.QueueUserWorkItem(_ => Run(job, address, key, body, rules));
@@ -373,7 +386,7 @@ public static class HistoryScribe
                 Address = address, Key = key, Body = body, Connect = rules.connect_seconds, Idle = rules.idle_seconds, Accept = "text/event-stream, application/json", Line = line =>
                 {
                     if (line.Trim() == "data: [DONE]") return true;
-                    if (ScribeRules.Usage(line) is { received: > 0L } used) (job.UsedSent, job.UsedReceived) = used;
+                    if (ScribeRules.Usage(line) is { received: > 0L } used) (job.UsedSent, job.UsedReceived, job.UsedCached) = used;
                     string piece = ScribeRules.Delta(line);
                     if (piece.Length == 0) return false;
                     lock (job.Written)
@@ -409,6 +422,7 @@ public static class HistoryScribe
     {
         ScribePhone.Tick();
         ScribeRelay.Tick();
+        AiLedger.Tick();
         if (!Busy) return;
         // 换了世界的一概不要
         if (_waitingWorld != ScribeArchive.World) Waiting.Clear();
@@ -465,10 +479,11 @@ public static class HistoryScribe
     {
         bool reported = job.UsedReceived > 0L;
         if (job.Price is not { } price || !reported && (job.Test || job.Failed != null)) return;
-        double cost = reported ? AiRulerRules.Cost(job.UsedSent, job.UsedReceived, price.sent, price.received)
+        double cost = reported ? AiRulerRules.Cost(job.UsedSent, job.UsedCached, job.UsedReceived, price, job.CachedPrice)
             : AiRulerRules.Cost(job.SentTokens, AiRulerRules.Tokens(job.Text), price.sent, price.received);
         ScribeSettings.Current.scribe_cost += cost;
         if (job.Relay) ScribeRelay.Spend(cost);
+        AiLedger.Note(ScribeArchive.Rules.providers.Find(item => item.id == job.Provider), scribe: cost);
         ScribeSettings.Save();
     }
 }

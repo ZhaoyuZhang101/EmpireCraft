@@ -13,8 +13,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class ScribeProvider
 {
     public string id = "", name = "", url = "", model = "";
-    // 预设模型的单价(每百万 token 多少元，照官网高峰价)；0 = 不知道
+    // 预设模型的单价(每百万 token 多少元，分时的照高峰价)；0 = 不知道
     public float price_in, price_out;
+    // 不在高峰时段的打几折(见 ScribeRules.Rush)；1 = 不分时段
+    public float calm = 1f;
     // 命中缓存的那些发出多少钱；0 = 不知道，照 price_in 算
     public float price_cached;
     // 查余额的地址；没有的不显示
@@ -65,6 +67,11 @@ public sealed class ScribeRules
 {
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();
+    public AiSettleRules settle = new();
+    // DeepSeek 分时计价：周一至周五这几段是高峰，其余半价。rush_zone 是那头的时区(北京)。
+    // 法定节假日也算空闲，日子年年不同，不列，由对账找平(见 AiLedger)
+    public int rush_zone = 8;
+    public List<int[]> rush_hours = new();
     public int connect_seconds = 60, idle_seconds = 120, max_facts = 140, max_fact_chars = 140, max_reply_chars = 20000;
     // 一键撰写时几篇同时写；手上至多几篇(余出来的留给单独动笔的)
     public int lanes = 4, most_lanes = 6;
@@ -187,19 +194,26 @@ public sealed class ScribeRules
         return body;
     }
 
+    public bool Rush(DateTime utc)
+    {
+        DateTime there = utc.AddHours(rush_zone);
+        double hour = there.TimeOfDay.TotalHours;
+        return there.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && rush_hours.Exists(part => part is { Length: 2 } && hour >= part[0] && hour < part[1]);
+    }
+
     // 流式回话里报的用量(多在最后一行)；这一行没报的是 0
-    public static (long sent, long received) Usage(string line)
+    public static (long sent, long received, long cached) Usage(string line)
     {
         line = (line ?? "").Trim();
-        if (line.IndexOf("\"usage\"", StringComparison.Ordinal) < 0) return (0L, 0L);
+        if (line.IndexOf("\"usage\"", StringComparison.Ordinal) < 0) return (0L, 0L, 0L);
         if (line.StartsWith("data:", StringComparison.Ordinal)) line = line.Substring(5).Trim();
         try
         {
-            return JObject.Parse(line)["usage"] is JObject usage ? ((long?)usage["prompt_tokens"] ?? 0L, (long?)usage["completion_tokens"] ?? 0L) : (0L, 0L);
+            return AiRulerRules.Used(JObject.Parse(line)["usage"]);
         }
         catch (Exception)
         {
-            return (0L, 0L);
+            return (0L, 0L, 0L);
         }
     }
 

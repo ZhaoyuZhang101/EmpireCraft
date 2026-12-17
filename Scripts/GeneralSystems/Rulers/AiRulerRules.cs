@@ -117,6 +117,18 @@ public sealed class AiRulerRules
     // 单价：每百万 token 多少元
     public static double Cost(long sent, long received, double priceIn, double priceOut) => (sent * priceIn + received * priceOut) / 1e6d;
 
+    // 发出的里头命中缓存的照缓存价
+    public static double Cost(long sent, long cached, long received, (double sent, double received) price, double cachedPrice) =>
+        Cost(sent - cached, received, price.sent, price.received) + Cost(cached, 0L, cachedPrice, 0d);
+
+    // 接口自己报的用量(没报的是 0)；cached 是发出去的里头命中缓存的
+    public static (long sent, long received, long cached) Used(JToken usage)
+    {
+        if (usage is not JObject) return (0L, 0L, 0L);
+        long sent = (long?)usage["prompt_tokens"] ?? 0L, cached = (long?)usage["prompt_cache_hit_tokens"] ?? (long?)(usage["prompt_tokens_details"] as JObject)?["cached_tokens"] ?? 0L;
+        return (sent, (long?)usage["completion_tokens"] ?? 0L, Math.Max(0L, Math.Min(sent, cached)));
+    }
+
     // 再问一次最多花这么多，够不够：剩下的要够最坏的情形，免得花过头
     public static bool Affords(AiBudgetKind kind, double spent, double budget, long spentTokens, long tokenBudget, double worst, long worstTokens) => kind switch
     {
@@ -139,16 +151,15 @@ public sealed class AiRulerRules
         }
     }, extra).ToString(Newtonsoft.Json.Formatting.None);
 
-    // 整段回话：正文与接口自己报的用量(没报的是 0)；cached 是发出去的里头命中缓存的
+    // 整段回话：正文与接口自己报的用量(见 Used)
     public static (string text, long sent, long received, long cached) Read(string body)
     {
         try
         {
             JObject root = JObject.Parse(body);
             string text = (string)(root["choices"] as JArray)?.FirstOrDefault()?["message"]?["content"] ?? "";
-            JToken usage = root["usage"];
-            long sent = (long?)usage?["prompt_tokens"] ?? 0L, cached = (long?)usage?["prompt_cache_hit_tokens"] ?? (long?)(usage?["prompt_tokens_details"] as JObject)?["cached_tokens"] ?? 0L;
-            return (text, sent, (long?)usage?["completion_tokens"] ?? 0L, Math.Max(0L, Math.Min(sent, cached)));
+            (long sent, long received, long cached) = Used(root["usage"]);
+            return (text, sent, received, cached);
         }
         catch (Exception)
         {

@@ -22,6 +22,7 @@ public class AiCall
     internal (double sent, double received)? Price;
     internal double CachedPrice;
     internal AiBudgetKind Kind;
+    private ScribeProvider _provider;
     // 召见问对的花费另记一笔
     internal virtual bool ForAudience => false;
     // 思考选「自动」时先略想一想再答(见 ScribeProvider.Thinking)
@@ -68,6 +69,8 @@ public class AiCall
         if (!Affords(provider, sent, limit, flying)) return flying.Count > 0 ? "wait" : "budget";
         (Model, World, WorstSent, WorstReceived) = (account.model.Trim(), ScribeArchive.World, sent, limit);
         (Price, CachedPrice, Kind) = (settings.PriceOf(provider), settings.CachedPriceOf(provider), kind);
+        _provider = provider;
+        AiLedger.Opening(provider);
         Flying.Add(this);
         string key = account.key?.Trim() ?? "";
         ThreadPool.QueueUserWorkItem(_ => Run(address, key, system, user, limit, idle, extra, plain));
@@ -157,8 +160,7 @@ public class AiCall
         if (!reported && (!Posted || Failed is "key" or "money" or "model" or "busy" or "server" or "refused")) return (0L, 0d);
         long sent = reported ? Sent : WorstSent, received = reported ? Received : Text.Length > 0 ? AiRulerRules.Tokens(Text) : WorstReceived;
         ScribeSettings settings = ScribeSettings.Current;
-        // 命中缓存的那些照缓存价
-        double cost = Price is { } price ? AiRulerRules.Cost(sent - Cached, received, price.sent, price.received) + AiRulerRules.Cost(Cached, 0L, CachedPrice, 0d) : 0d;
+        double cost = Price is { } price ? AiRulerRules.Cost(sent, Cached, received, price, CachedPrice) : 0d;
         settings.ai_cached += Cached;
         settings.ai_asks++;
         settings.ai_sent += sent;
@@ -172,6 +174,7 @@ public class AiCall
         if (Kind == AiBudgetKind.Money) settings.ai_spent += cost;
         else if (Kind == AiBudgetKind.Prepaid) ScribeRelay.Spend(cost);
         else if (Kind == AiBudgetKind.Tokens) settings.ai_tokens += sent + received;
+        AiLedger.Note(_provider, ruler: ForAudience ? 0d : cost, audience: ForAudience ? cost : 0d);
         ScribeSettings.Save();
         return (sent + received, cost);
     }
