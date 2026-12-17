@@ -913,7 +913,9 @@ public static partial class TechnologySystem
     {
         TechResearchConfig research = Config.research;
         if (research.pace_per_year <= 0f || !CalendarActive) return float.MaxValue;
-        int tier = GetEraTier(culture), open = CalendarMaxTier();
+        // 各时代全开以后没有上限(NoLimit)，落后几档照最后一档算：以前拿那个"不限"去减，落后二十亿档，费用几乎成了零，
+        // 1957 年以后近代文化几年就把科技研究完
+        int tier = GetEraTier(culture), open = Math.Min(CalendarMaxTier(), LastTier());
         if (tier < research.pace_from_tier || tech.tier < research.pace_from_tier || tech.tier > open) return float.MaxValue;
         float points = GetState(culture).last_yearly_points;
         if (points <= 0f) return float.MaxValue;
@@ -924,7 +926,8 @@ public static partial class TechnologySystem
             _paceLeader = _states.Values.Max(state => state.last_yearly_points);
         }
         float share = Math.Max(research.pace_min_share, (float)Math.Sqrt(points / Math.Max(points, _paceLeader)));
-        return points / (research.pace_per_year * share * (1f + Math.Max(0f, research.pace_per_lag) * Math.Max(0, open - tier)));
+        // 并行的几项各拿全额(见 AddResearch)：一年几项是合起来算的，每项的费用要乘上并行的条数
+        return points * GetResearchSlots(culture) / (research.pace_per_year * share * (1f + Math.Max(0f, research.pace_per_lag) * Math.Max(0, open - tier)));
     }
 
     private static double _paceAt;
@@ -1158,7 +1161,7 @@ public static partial class TechnologySystem
         {
             InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(nodeId);
             if (node?.requires_techs == null) continue;
-            foreach (string tech in node.requires_techs) ForceResearch(culture, tech);
+            Backfill(culture, node.requires_techs);
         }
     }
 
@@ -1181,8 +1184,7 @@ public static partial class TechnologySystem
         CultureInstitutionState institutions = InstitutionSystem.GetOrCreateCultureState(culture);
         if (institutions?.enacted_node_ids != null)
             foreach (string nodeId in institutions.enacted_node_ids.ToList())
-                foreach (string tech in GetInstitutionRequiredTechs(InstitutionDefinitionRegistry.Get(nodeId)))
-                    ForceResearch(culture, tech);
+                Backfill(culture, GetInstitutionRequiredTechs(InstitutionDefinitionRegistry.Get(nodeId)));
         int techs = Researched(culture).Count - before;
         // 各国的采纳记录可能在补记之前就建好了(只记了当时的科技)：旧档里这些国家本来就在用，直接算采纳
         foreach (Kingdom kingdom in World.world.kingdoms.list)
