@@ -157,7 +157,7 @@ public sealed partial class BodiesPage
             body.Legend.Add((colors[faction.GetID()], $"{faction.Name} {party.Seats}"));
             body.Rows.Add(new Row
             {
-                Icon = ShellArt.Emblem(party.Ideology, CultureDoctrines.CultureOf(faction)), Label = Join(faction.Name, mark == null ? null : LM.Get(mark)),
+                Icon = KingdomFlagSystem.PartyBadge(_core, party.Ideology) ?? ShellArt.Emblem(party.Ideology, CultureDoctrines.CultureOf(faction)), Label = Join(faction.Name, mark == null ? null : LM.Get(mark)),
                 Value = seats + (moved == 0 ? "" : $" {(moved > 0 ? "+" : "")}{moved}"), Share = party.Seats / (float)Mathf.Max(1, view.TotalSeats), Color = colors[faction.GetID()],
                 Tip = Join(IdeologyName(party), $"{party.Seats * 100 / Mathf.Max(1, view.TotalSeats)}%", party.VoteShare < 0f ? null
                     : string.Format(LM.Get("parliament_vote_share"), (party.VoteShare * 100f).ToString("0"))),

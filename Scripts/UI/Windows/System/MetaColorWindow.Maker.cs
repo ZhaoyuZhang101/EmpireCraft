@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 // 从照规则的那面旗起手：旗面照旧，主纹成了能拖能换的一件。改动立即挂上，存在 FlagState.custom
 public partial class MetaColorWindow
 {
-    private const int ChargesPerPage = 21, FontsPerPage = 6, FieldsPerPage = 24, RealmsPerPage = 24, UndoDepth = 60;
+    private const int ChargesPerPage = 21, ShelfPerPage = 16, FontsPerPage = 6, FieldsPerPage = 24, RealmsPerPage = 24, UndoDepth = 60;
     private static readonly int[] Swatches =
         { 0x8A1E1A, 0xB8402A, 0xA85A22, 0xC8A04A, 0xD6CFBC, 0xF0ECE0, 0x2E5546, 0x2E6A5E, 0x1F3A66, 0x4A8AB0, 0x4A2458, 0x1E1F24 };
     // 切回「照规则」时留一份底稿，再切过来接着改(只在这一局里)
@@ -28,13 +28,23 @@ public partial class MetaColorWindow
     private List<FlagDesign> _undo = new(), _redo = new();
     private int _picked = -1, _libraryPage, _fontPage, _fieldPage, _realmPage, _fieldPart;
     private string _group = "all";
-    private bool _backPart, _borrowing;
+    // 右边换成别的一页：抄他国、旗库
+    private enum Aside { None, Realms, Shelf }
+    private Aside _aside;
+    private bool _backPart;
+    private int _shelfPage;
+    // 点了删除、等着确认的那一面
+    private FlagShelf.Entry _dropping;
+    // 旗库里正在给这面旗挑文化、挑理念；只看哪个文化的(空引用 = 全部)
+    private enum Choice { None, Culture, Ideology }
+    private Choice _choice;
+    private string _shelfCulture;
     private FlagBoard _stage;
 
     private void OpenMaker()
     {
         (_undo, _redo) = (new List<FlagDesign>(), new List<FlagDesign>());
-        (_picked, _fieldPart, _backPart, _borrowing) = (-1, 0, false, false);
+        (_picked, _fieldPart, _backPart, _aside, _dropping) = (-1, 0, false, Aside.None, null);
     }
 
     private static FlagDesign Design => Spec?.Custom;
@@ -70,7 +80,7 @@ public partial class MetaColorWindow
 
     private void Hang(FlagDesign design)
     {
-        if (Realm != null) KingdomFlagSystem.Edit(Realm, state => state.custom = design);
+        if (Realm != null) KingdomFlagSystem.Edit(Realm, state => (state.custom, state.plain) = (design, design == null));
         Refresh();
     }
 
@@ -130,15 +140,15 @@ public partial class MetaColorWindow
         }
         if (_picked >= design.items.Count) _picked = -1;
         page.Chips(0f, 0f, (LM.Get("flagmk_rule"), false, LeaveMaker), (LM.Get("flagmk_own"), true, null));
-        page.Button(LM.Get("flagmk_borrow"), page.W - 110f, 0f, 110f, 30f, () =>
-        {
-            _borrowing = !_borrowing;
-            Refresh();
-        }, true, true, LM.Get("flagmk_borrow"), LM.Get("flagmk_borrow_tip"), 15f);
+        page.Button(LM.Get("flagmk_borrow"), page.W - 110f, 0f, 110f, 30f, () => Turn(Aside.Realms), _aside != Aside.Realms, true, LM.Get("flagmk_borrow"), LM.Get("flagmk_borrow_tip"), 15f);
         page.Button(LM.Get("color_random"), page.W - 200f, 0f, 84f, 30f, () => Alter(Scramble), true, true, null, null, 15f);
+        page.Button(LM.Get("flagmk_shelf"), page.W - 290f, 0f, 84f, 30f, () => Turn(Aside.Shelf), _aside != Aside.Shelf, true, LM.Get("flagmk_shelf"), LM.Get("flagmk_shelf_tip"), 15f);
+        page.Button(LM.Get("flagmk_keep"), page.W - 380f, 0f, 84f, 30f, () => Keep(FlagShelf.Find(Design)?.name ?? Realm.data.name), true, true, LM.Get("flagmk_keep"),
+            LM.Get("flagmk_keep_tip"), 15f);
         DrawStage(page.WholeCard(0f, 38f, 548f, 684f, LM.Get("metaw_flag"), "flag", null, true), spec, design);
         FlagItem item = _picked >= 0 ? design.items[_picked] : null;
-        if (_borrowing) DrawRealms(page);
+        if (_aside == Aside.Realms) DrawRealms(page);
+        else if (_aside == Aside.Shelf) DrawShelf(page, spec, design);
         else if (item == null) DrawField(page, design);
         else if (item.kind == FlagItem.Text) DrawWords(page, spec, design, item);
         else DrawCharge(page, spec, design, item);
@@ -149,7 +159,7 @@ public partial class MetaColorWindow
         Pane field = card.Cell(11f, 45f, 526f, 372f);
         _stage = FlagBoard.Place(field, 38f, 25f, spec, _picked, (changed, picked) =>
         {
-            (_picked, _borrowing, _backPart) = (picked, false, _backPart && picked == _picked);
+            (_picked, _aside, _backPart) = (picked, Aside.None, _backPart && picked == _picked);
             if (changed != null) Commit(changed);
             else Refresh();
         });
@@ -180,7 +190,7 @@ public partial class MetaColorWindow
             if (named) layer.Text(name, 2f, 50f, cell - 4f, 22f, index == _picked ? ShellColors.Gold : ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
             layer.Hit(0f, 0f, cell, 74f, () =>
             {
-                (_picked, _borrowing, _backPart) = (index, false, false);
+                (_picked, _aside, _backPart) = (index, Aside.None, false);
                 Refresh();
             }, named ? null : name);
         }
@@ -201,7 +211,7 @@ public partial class MetaColorWindow
         if (Design is not { } design) return;
         item.color = Contrast(design.a);
         item.back = design.b;
-        (_picked, _borrowing, _backPart) = (design.items.Count, false, false);
+        (_picked, _aside, _backPart) = (design.items.Count, Aside.None, false);
         Alter(changed => changed.items.Add(item));
     }
 
@@ -570,9 +580,212 @@ public partial class MetaColorWindow
             cell.Hit(0f, 0f, wide, tall, () =>
             {
                 FlagDesign design = FlagMaker.From(spec);
-                (_borrowing, _picked) = (false, design.items.Count - 1);
+                (_aside, _picked) = (Aside.None, design.items.Count - 1);
                 Commit(design);
             }, realm.data.name);
+        }
+    }
+
+    // ───────── 旗库(见 FlagShelf) ─────────
+    private void Turn(Aside aside)
+    {
+        (_aside, _dropping, _choice) = (_aside == aside ? Aside.None : aside, null, Choice.None);
+        Refresh();
+    }
+
+    private void Keep(string name)
+    {
+        if (Design is not { } design || Realm == null) return;
+        string failed = FlagShelf.Keep(design, string.IsNullOrWhiteSpace(name) ? Realm.data.name : name, CultureService.GetRealmCulture(Realm));
+        WorldTip.showNow(LM.Get(failed ?? "flagmk_kept"), false, "top", 3f);
+        (_aside, _dropping, _choice, _shelfCulture) = (Aside.Shelf, null, Choice.None, null);
+        if (FlagShelf.Find(design) is { } kept) _shelfPage = FlagShelf.All.ToList().IndexOf(kept) / ShelfPerPage;
+        Refresh();
+    }
+
+    private static string CultureName(string culture) =>
+        string.IsNullOrEmpty(culture) ? LM.Get("empire_list_all_cultures") : CultureService.IsValidCulture(culture) ? culture.GetCultureTranslate() : culture;
+
+    private static PartyIdeology? IdeologyOf(string name) => Enum.TryParse(name, out PartyIdeology ideology) ? ideology : null;
+
+    private static string IdeologyName(string name) => IdeologyOf(name) is { } ideology ? PartySystem.GetIdeologyName(ideology) : LM.Get("flagmk_shelf_any");
+
+    private static void Told(bool saved)
+    {
+        if (!saved) WorldTip.showNow(LM.Get("flagmk_shelf_failed"), false, "top", 3f);
+    }
+
+    private static void OpenFiles() => Application.OpenURL("file:///" + FlagShelf.FilesFolder.Replace('\\', '/'));
+
+    private static void Export(FlagShelf.Entry entry)
+    {
+        string path = FlagShelf.Export(entry);
+        WorldTip.showNow(path == null ? LM.Get("flagmk_export_failed") : string.Format(LM.Get("flagmk_exported"), path), false, "top", 5f);
+        if (path != null) OpenFiles();
+    }
+
+    // 目录里没有新的旗：打开目录，把文件放进去再点一回
+    private void Import()
+    {
+        int added = FlagShelf.Import(out int bad);
+        string told = added < 0 ? LM.Get("flagmk_shelf_failed") : added > 0 ? string.Format(LM.Get("flagmk_imported"), added)
+            : string.Format(LM.Get("flagmk_import_none"), FlagShelf.FilesFolder);
+        if (bad > 0) told += "\n" + string.Format(LM.Get("flagmk_import_bad"), bad);
+        WorldTip.showNow(told, false, "top", 5f);
+        if (added == 0) OpenFiles();
+        if (added > 0) (_shelfPage, _shelfCulture, _dropping) = (0, null, null);
+        Refresh();
+    }
+
+    private void DrawShelf(Pane page, FlagSpec spec, FlagDesign design)
+    {
+        FlagShelf.Entry now = FlagShelf.Find(design);
+        Pane card = page.WholeCard(560f, 38f, 438f, 684f, LM.Get("flagmk_shelf"), "flag");
+        float top = 45f;
+        // 眼下这面：没存过的存下，存过的改名、定归哪个文化哪个理念用
+        if (now == null)
+        {
+            _choice = Choice.None;
+            card.Button(LM.Get("flagmk_keep"), 11f, top, 205f, 34f, () => Keep(null), false, true, LM.Get("flagmk_keep"), LM.Get("flagmk_keep_tip"), 15f);
+            card.Button(LM.Get("flagmk_import"), 222f, top, 205f, 34f, Import, true, true, LM.Get("flagmk_import"), LM.Get("flagmk_import_tip"), 15f);
+            top += 44f;
+        }
+        else
+        {
+            card.Text(LM.Get("flagmk_shelf_name"), 11f, top, 46f, 32f, ShellColors.Muted, 15f);
+            card.Input(59f, top, 230f, 32f, now.name, null, text =>
+            {
+                if (string.IsNullOrWhiteSpace(text) || text == now.name) return;
+                Told(FlagShelf.Rename(now, text));
+                Refresh();
+            }, FlagShelf.NameLimit);
+            card.Text(LM.Get("flagmk_shelf_used"), 299f, top, 78f, 32f, ShellColors.Muted, 15f, TextAnchor.MiddleRight);
+            card.Toggle(383f, top + 5f, now.used, () =>
+            {
+                Told(FlagShelf.Change(now, entry => entry.used = !entry.used));
+                Refresh();
+            }, LM.Get("flagmk_shelf_used"), LM.Get("flagmk_shelf_used_tip"));
+            top += 40f;
+            void Choose(float x, Choice choice, string key, Sprite icon, string value)
+            {
+                Pane slot = card.Cell(x, top, 205f, 36f, _choice == choice);
+                slot.Text(LM.Get(key), 8f, 0f, 40f, 36f, ShellColors.Muted, 15f);
+                if (icon != null) slot.Picture(icon, 50f, 5f, 26f, 26f);
+                slot.Text(value, icon != null ? 81f : 52f, 0f, icon != null ? 120f : 149f, 36f, ShellColors.Text, 15f);
+                slot.Hit(0f, 0f, 205f, 36f, () =>
+                {
+                    (_choice, _dropping) = (_choice == choice ? Choice.None : choice, null);
+                    Refresh();
+                }, LM.Get(key), LM.Get(key + "_tip"));
+            }
+            Choose(11f, Choice.Culture, "flagmk_shelf_culture", now.culture.Length == 0 ? null : CultureIcons.Get(now.culture), CultureName(now.culture));
+            Choose(222f, Choice.Ideology, "flagmk_shelf_ideology", IdeologyOf(now.ideology) is { } held ? ShellArt.Emblem(held) : null, IdeologyName(now.ideology));
+            top += 46f;
+            if (_choice != Choice.None)
+            {
+                DrawChoice(card, top, now);
+                return;
+            }
+            card.Button(LM.Get("flagmk_export"), 11f, top, 205f, 30f, () => Export(now), true, true, LM.Get("flagmk_export"), LM.Get("flagmk_export_tip"), 15f);
+            card.Button(LM.Get("flagmk_import"), 222f, top, 205f, 30f, Import, true, true, LM.Get("flagmk_import"), LM.Get("flagmk_import_tip"), 15f);
+            top += 38f;
+        }
+        if (FlagShelf.All.Count == 0) return;
+
+        // 按文化筛：库里有哪些文化就有哪些，‹ › 换
+        List<string> cultures = FlagShelf.All.Select(entry => entry.culture).Distinct().OrderBy(culture => culture.Length == 0 ? 0 : 1).ThenBy(culture => culture, StringComparer.Ordinal).ToList();
+        if (_shelfCulture != null && !cultures.Contains(_shelfCulture)) _shelfCulture = null;
+        List<FlagShelf.Entry> shown = FlagShelf.All.Where(entry => _shelfCulture == null || entry.culture == _shelfCulture).ToList();
+        if (cultures.Count > 1)
+        {
+            List<string> steps = new() { null };
+            steps.AddRange(cultures);
+            void Step(int by)
+            {
+                (_shelfCulture, _shelfPage, _dropping) = (steps[(steps.IndexOf(_shelfCulture) + by + steps.Count) % steps.Count], 0, null);
+                Refresh();
+            }
+            card.Square(11f, top, "‹", () => Step(-1));
+            card.Square(401f, top, "›", () => Step(1));
+            string label = (_shelfCulture == null ? LM.Get("flagmk_group_all") : CultureName(_shelfCulture)) + " " + shown.Count;
+            float wideLabel = Pane.TextWidth(label, 16f);
+            if (!string.IsNullOrEmpty(_shelfCulture)) card.Picture(CultureIcons.Get(_shelfCulture), 219f - wideLabel / 2f - 32f, top, 26f, 26f);
+            card.Text(label, 60f, top, 318f, 26f, ShellColors.Gold, 16f, TextAnchor.MiddleCenter);
+            top += 34f;
+        }
+        int pages = Mathf.Max(1, (shown.Count + ShelfPerPage - 1) / ShelfPerPage);
+        _shelfPage = Mathf.Clamp(_shelfPage, 0, pages - 1);
+        card.Pager(427f, 8f, _shelfPage, pages, to =>
+        {
+            (_shelfPage, _dropping) = (to, null);
+            Refresh();
+        });
+        const float gap = 6f, wide = (416f - 3f * gap) / 4f, tall = 112f;
+        for (int i = 0; i < ShelfPerPage && _shelfPage * ShelfPerPage + i < shown.Count; i++)
+        {
+            FlagShelf.Entry entry = shown[_shelfPage * ShelfPerPage + i];
+            Pane cell = card.Cell(11f + i % 4 * (wide + gap), top + i / 4 * (tall + gap), wide, tall, entry == now);
+            if (entry == _dropping)
+            {
+                cell.Text(entry.name, 4f, 6f, wide - 8f, 22f, ShellColors.Text, 14f, TextAnchor.MiddleCenter);
+                cell.Button(LM.Get("flagmk_delete"), 8f, 34f, wide - 16f, 30f, () =>
+                {
+                    Told(FlagShelf.Drop(entry));
+                    _dropping = null;
+                    Refresh();
+                }, false, true, null, null, 15f);
+                cell.Button(LM.Get("flagmk_shelf_stay"), 8f, 70f, wide - 16f, 30f, () =>
+                {
+                    _dropping = null;
+                    Refresh();
+                }, true, true, null, null, 15f);
+                continue;
+            }
+            // 跟着国号走的字照这一国的国号写
+            Sprite picture = KingdomFlagSystem.Preview(new FlagSpec { Custom = FlagGlyphs.Fill(entry.design, spec.Name), Name = spec.Name }, false);
+            if (picture != null) cell.Picture(picture, 8f, 8f, wide - 16f, (wide - 16f) * 86f / 120f);
+            if (IdeologyOf(entry.ideology) is { } ideology) cell.Picture(ShellArt.Emblem(ideology), wide - 30f, 2f, 26f, 26f);
+            cell.Text(entry.name, 5f, tall - 30f, wide - 36f, 26f, entry == now ? ShellColors.Gold : entry.used ? ShellColors.Text : ShellColors.Muted, 14f);
+            cell.Hit(0f, 0f, wide, tall, () =>
+            {
+                (_dropping, _picked) = (null, -1);
+                Commit(entry.design.Copy());
+            }, entry.name, CultureName(entry.culture) + (entry.ideology.Length > 0 ? " · " + IdeologyName(entry.ideology) : ""));
+            cell.Square(wide - 29f, tall - 29f, "×", () =>
+            {
+                _dropping = entry;
+                Refresh();
+            }, LM.Get("flagmk_delete"));
+        }
+    }
+
+    // 挑文化、挑理念：一格一个，头一格是不限
+    private void DrawChoice(Pane card, float top, FlagShelf.Entry entry)
+    {
+        bool cultures = _choice == Choice.Culture;
+        List<string> all = new() { "" };
+        all.AddRange(cultures ? InstitutionCultureWindow.Ordered() : KingdomFlagSystem.PartyIdeologies);
+        string held = cultures ? entry.culture : entry.ideology;
+        const float gap = 6f, tall = 40f;
+        Pane list = card.Scroll(11f, top, 416f, 673f - top, (all.Count + 1) / 2 * (tall + gap), "flagmk:" + _choice);
+        float wide = (list.W - gap) / 2f;
+        for (int i = 0; i < all.Count; i++)
+        {
+            string value = all[i];
+            Pane cell = list.Cell(i % 2 * (wide + gap), i / 2 * (tall + gap), wide, tall, value == held);
+            Sprite icon = value.Length == 0 ? null : cultures ? CultureIcons.Get(value) : IdeologyOf(value) is { } ideology ? ShellArt.Emblem(ideology) : null;
+            if (icon != null) cell.Picture(icon, 7f, 6f, 28f, 28f);
+            cell.Text(cultures ? CultureName(value) : IdeologyName(value), 42f, 0f, wide - 48f, tall, value == held ? ShellColors.Gold : ShellColors.Text, 16f);
+            cell.Hit(0f, 0f, wide, tall, () =>
+            {
+                Told(FlagShelf.Change(entry, changed =>
+                {
+                    if (cultures) changed.culture = value;
+                    else changed.ideology = value;
+                }));
+                _choice = Choice.None;
+                Refresh();
+            });
         }
     }
 

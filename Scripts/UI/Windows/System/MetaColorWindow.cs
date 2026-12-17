@@ -37,7 +37,7 @@ public partial class MetaColorWindow : ShellWindow<MetaColorWindow>
     private static Func<Kingdom> _shown;
     // 打开时的样子，「还原」回到这里
     private static int _firstColor;
-    private static (int shift, int virtue, long charge, int a, int b, int c, int d, Data.FlagDesign custom)? _firstFlag;
+    private static (int shift, int virtue, long charge, int a, int b, int c, int d, Data.FlagDesign custom, bool plain)? _firstFlag;
 
     private int _stylePage, _chargePage, _part = PartMap;
     private string _tab = "flag";
@@ -471,6 +471,7 @@ public partial class MetaColorWindow : ShellWindow<MetaColorWindow>
                 state.colorC = first.c;
                 state.colorD = first.d;
                 state.custom = first.custom;
+                state.plain = first.plain;
             });
         }
         OnOpen();

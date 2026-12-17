@@ -27,7 +27,9 @@ public static class ShellArt
     public static Sprite Emblem(PartyIdeology ideology, string culture = null) =>
         SpriteTextureLoader.getSprite(IdeologyTraitIcons.Path(ideology, culture));
 
+    // 政党：旗库里有挂了这个理念的旗，党徽用它的圆徽(见 KingdomFlagSystem.PartyBadge)
     public static Sprite Emblem(FixedFaction faction, Kingdom realm = null) => faction == null ? null
+        : faction.IsParty && realm != null && KingdomFlagSystem.PartyBadge(realm, PartySystem.LeaningOf(faction)) is { } badge ? badge
         : Emblem(PartySystem.LeaningOf(faction), realm == null ? null : FactionEditor.CultureOf(realm));
 
     public static Color32 ColorOf(FixedFaction faction) =>

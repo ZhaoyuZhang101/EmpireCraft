@@ -25,6 +25,21 @@ public sealed class FlagState
     // 自制的旗(见 FlagDesign)：有就挂它，上面几项规则参数先搁着；空 = 照规则
     public FlagDesign custom;
     public bool ShouldSerializecustom() => custom != null;
+    // 从旗库里挂出来的(见 FlagShelf.Issue)：issued_ideology 空 = 按文化挂的，不空 = 这个理念执政才挂；issued_for 上回判时的执政理念，空引用 = 还没判过
+    public FlagDesign issued;
+    public string issued_ideology = "", issued_for;
+    // 给执政理念的旗让位的那面亲手做的旗，下台换回来
+    public FlagDesign kept;
+    // 亲手选了「照规则」：有 issued 也不挂
+    public bool plain;
+    public bool ShouldSerializeissued() => issued != null;
+    public bool ShouldSerializeissued_ideology() => !string.IsNullOrEmpty(issued_ideology);
+    public bool ShouldSerializeissued_for() => issued_for != null;
+    public bool ShouldSerializekept() => kept != null;
+    public bool ShouldSerializeplain() => plain;
+
+    // 眼下挂的自制旗：亲手做的在先，其次旗库挂出来的；空 = 照规则
+    [Newtonsoft.Json.JsonIgnore] public FlagDesign Own => custom ?? (plain ? null : issued);
     // 旗帜沿革(国史条目里列)：每换一面旗记一条，至多留 FlagHistoryCap 条
     public List<FlagEntry> history;
 }

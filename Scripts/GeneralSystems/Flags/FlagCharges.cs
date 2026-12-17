@@ -129,6 +129,14 @@ public static class FlagCharges
         Add("islam", "zulfiqar", (f, x, y, s, ink, dark, hole) => f.Zulfiqar(x, y, s, ink));
 
         Cut("modern", "cog_wheat");
+        Add("modern", "hammer_sickle", (f, x, y, s, ink, dark, hole) =>
+        {
+            Hammer(f, x, y, s, ink);
+            Sickle(f, x, y, s, hole, 0.035, false);   // 镰刀压在锤上，交叉处留一道缝
+            Sickle(f, x, y, s, ink, 0, true);
+        });
+        Add("modern", "sickle", (f, x, y, s, ink, dark, hole) => Sickle(f, x, y, s, ink, 0, true));
+        Add("modern", "hammer", (f, x, y, s, ink, dark, hole) => Hammer(f, x, y, s, ink));
         Cut("modern", "dove");
         Cut("modern", "torch");
         Cut("modern", "oak");
@@ -162,6 +170,38 @@ public static class FlagCharges
         Add("plain", "triangle", (f, x, y, s, ink, dark, hole) => f.Poly(FlagArt.Pts(x, y - s * 0.46, x + s * 0.5, y + s * 0.4, x - s * 0.5, y + s * 0.4), ink));
         Add("plain", "bar", (f, x, y, s, ink, dark, hole) => f.Rect(x - s * 0.75, y - s * 0.06, x + s * 0.75, y + s * 0.06, ink, true));
         Add("plain", "shield", (f, x, y, s, ink, dark, hole) => FlagMaker.Shield(f, x, y, s * 0.46, ink, true));
+    }
+
+    // 锤：锤头在左上，柄斜到右下
+    private static void Hammer(FlagArt f, double cx, double cy, double s, int ink)
+    {
+        // u 沿柄向右下，v 垂直于柄向右上
+        (double, double) At(double u, double v) => (cx + (u + v) * 0.7071 * s, cy + (u - v) * 0.7071 * s);
+        f.Poly(new[] { At(-0.3, -0.05), At(-0.3, 0.05), At(0.6, 0.05), At(0.6, -0.05) }, ink);
+        f.Poly(new[] { At(-0.46, -0.2), At(-0.46, 0.13), At(-0.34, 0.25), At(-0.24, 0.25), At(-0.24, -0.2) }, ink);
+    }
+
+    // 镰：刃从左上的尖绕过右边收到左下，接一截短柄；grow 往外放宽一圈(给压在别的东西上时留缝)
+    private static void Sickle(FlagArt f, double cx, double cy, double s, int ink, double grow, bool relief)
+    {
+        const int steps = 36;
+        const double from = -108, to = 128, radius = 0.45;
+        List<(double, double)> blade = new(), inner = new();
+        for (int i = 0; i <= steps; i++)
+        {
+            double t = i / (double)steps, a = FlagArt.Rad(from + (to - from) * t);
+            // 尖上收成一点，六成处最宽，到柄前收窄
+            double wide = 0.17 * Math.Pow(Math.Sin(Math.PI * Math.Pow(t, 1.25) * 0.86), 0.9);
+            double far = radius + grow, near = radius - wide - grow;
+            blade.Add((cx + (0.03 + far * Math.Cos(a)) * s, cy + (-0.04 + far * Math.Sin(a)) * s));
+            inner.Add((cx + (0.03 + near * Math.Cos(a)) * s, cy + (-0.04 + near * Math.Sin(a)) * s));
+        }
+        inner.Reverse();
+        blade.AddRange(inner);
+        f.Poly(blade, ink, relief);
+        (double, double) At(double u, double v) => (cx + (-0.22 + (-u + v) * 0.7071) * s, cy + (0.27 + (u + v) * 0.7071) * s);
+        double half = 0.055 + grow;
+        f.Poly(new[] { At(-0.02 - grow, -half), At(-0.02 - grow, half), At(0.25 + grow, half), At(0.25 + grow, -half) }, ink, relief);
     }
 
     // 菊：十六瓣(引擎里那一枚颜色写死是金的，这里随图案颜色)

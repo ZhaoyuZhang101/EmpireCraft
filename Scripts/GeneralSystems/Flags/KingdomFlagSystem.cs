@@ -112,8 +112,10 @@ public static partial class KingdomFlagSystem
             Civ = civ, Realm = realmSeed, Dynasty = state.dynasty, Name = GlyphName(realm), Virtue = state.virtue, Shift = state.shift,
             Charge = state.charge, A = state.colorA, B = state.colorB, C = state.colorC, D = state.colorD,
         };
-        // 自制的旗：换王朝、改理念都照挂；字跟着国号走的，国号换了补取字形
-        if (state.custom != null && EnsureKit()) spec.Custom = state.custom = FlagGlyphs.Fill(state.custom, spec.Name);
+        // 自制的旗：亲手给这一国做的，或旗库里按文化、执政理念挂出来的(见 KingdomFlagShelf)；字跟着国号走的，国号换了补取字形
+        Issue(realm, state, newDynasty);
+        if (state.custom != null) spec.Custom = state.custom = FlagGlyphs.Fill(state.custom, spec.Name);
+        else if (state.Own != null) spec.Custom = state.issued = FlagGlyphs.Fill(state.issued, spec.Name);
         if (ModernStability.IsModern(kingdom))
         {
             spec.Stage = FlagStage.Modern;
@@ -277,7 +279,7 @@ public static partial class KingdomFlagSystem
         Data.FlagEntry last = state.history.Count > 0 ? state.history[state.history.Count - 1] : null;
         if (last != null && Same(last, spec)) return;
         string reason = last == null ? "founded"
-            : spec.Custom != null ? last.name != spec.Name && spec.Custom.Live() ? "rename" : "changed"
+            : spec.Custom != null ? last.name != spec.Name && spec.Custom.Live() ? "rename" : state.custom == null && state.issued_ideology.Length > 0 ? "ideology" : "changed"
             : last.custom != null ? "restored"
             : last.stage != (int)spec.Stage ? (spec.Stage == FlagStage.Modern ? "modern" : spec.Stage == FlagStage.Transition ? "transition" : "restored")
             : spec.Stage == FlagStage.Modern && last.ideology != spec.Ideology ? "ideology"

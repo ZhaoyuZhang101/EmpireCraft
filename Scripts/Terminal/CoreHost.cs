@@ -1073,6 +1073,11 @@ internal static class CoreHost
             string from = Path.Combine(game, name);
             if (File.Exists(from)) File.Copy(from, Path.Combine(core, name), true);
         }
+        // 旗库：核心里新立的国、换了执政党的国也照着挂
+        string flags = Path.Combine(game, "EmpireCraft", "flags.json");
+        if (!File.Exists(flags)) return;
+        Directory.CreateDirectory(Path.Combine(core, "EmpireCraft"));
+        File.Copy(flags, Path.Combine(core, "EmpireCraft", "flags.json"), true);
     }
 
     private static string FindCore()

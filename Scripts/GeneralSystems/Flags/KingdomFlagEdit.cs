@@ -23,11 +23,11 @@ public static partial class KingdomFlagSystem
         index <= 0 || spec == null ? -1L : (spec.DesignSeed * 31L + index * 7919L) & 0x3FFFFFFFL;
 
     // 眼下的参数(「还原」用)
-    public static (int shift, int virtue, long charge, int a, int b, int c, int d, Data.FlagDesign custom)? EditState(Kingdom kingdom)
+    public static (int shift, int virtue, long charge, int a, int b, int c, int d, Data.FlagDesign custom, bool plain)? EditState(Kingdom kingdom)
     {
         if (SpecOf(kingdom) == null) return null;
         Data.FlagState state = FlagRealm(kingdom)?.GetOrCreate().flag_state;
-        return state == null ? null : (state.shift, state.virtue, state.charge, state.colorA, state.colorB, state.colorC, state.colorD, state.custom);
+        return state == null ? null : (state.shift, state.virtue, state.charge, state.colorA, state.colorB, state.colorC, state.colorD, state.custom, state.plain);
     }
 
     // 国号改了(旗上的字跟着国号走)：各处一秒一算的缓存、地图铺旗的像素清掉，下回照新国号画
