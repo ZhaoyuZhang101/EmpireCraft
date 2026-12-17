@@ -71,6 +71,8 @@ public static partial class DecisionSystem
     private const double TickMilliseconds = 0.35d;
     // 发起每帧验条件的时限(毫秒)；排在最前的逾期半个月以上时放宽，免得越积越多
     private const double DispatchMs = 3d, OverdueDispatchMs = 6d;
+    // 世界走得比 x20 还快时，发起的时限按倍数放宽，至多这么多倍(见 WorldPace)
+    private const double MaxDispatchRush = 3d;
     // 想事勤的身份(半年想一回)；别的(只是族长)一年一回
     private const SchemeRole Frequent = SchemeRole.King | SchemeRole.CityLeader | SchemeRole.Minister | SchemeRole.FactionLeader | SchemeRole.Commander;
     // 君主、城主办的是公事：个人钱不够由国库出
@@ -127,6 +129,9 @@ public static partial class DecisionSystem
         _nextId = 1;
         _month = -1;
         _queueCursor = _readyCursor = 0;
+        _decided = 0;
+        _decidedPerMonth = 0d;
+        _plannedAt = -1d;
     }
 
     public static bool Manages(PlotAsset asset) => asset != null && Adopt() && Defs.ContainsKey(asset.id);
@@ -359,10 +364,10 @@ public static partial class DecisionSystem
     private static void Advance()
     {
         if (Queue.Count == 0) return;
-        double now = World.world.getCurWorldTime();
-        for (int seen = 0, steps = 0, n = Queue.Count; seen < n && steps < AdvancePerTick && Queue.Count > 0; seen++)
+        double now = World.world.getCurWorldTime(), rush = WorldPace.Rush;
+        for (int seen = 0, steps = 0, n = Queue.Count; seen < n && steps < AdvancePerTick * rush && Queue.Count > 0; seen++)
         {
-            if (seen > 0 && Clock.Elapsed.TotalMilliseconds > TickMilliseconds) break;
+            if (seen > 0 && Clock.Elapsed.TotalMilliseconds > TickMilliseconds * rush) break;
             if (_queueCursor >= Queue.Count) _queueCursor = 0;
             DecisionCase item = Queue[_queueCursor];
             if (!Cases.TryGetValue(item.id, out DecisionCase live) || !ReferenceEquals(live, item))
@@ -376,13 +381,14 @@ public static partial class DecisionSystem
                 continue;
             }
             steps++;
-            item.next = now + Date.getMonthTime();
+            int months = DecisionPace.Months(now, item.next, Date.getMonthTime());
+            item.next = DecisionPace.Next(now, item.next, Date.getMonthTime(), months);
             bool closed;
             DecisionCase outer = _stepping;
             _stepping = item;
             try
             {
-                closed = Step(item, now);
+                closed = Step(item, now, months);
             }
             catch (Exception exception)
             {
@@ -400,8 +406,8 @@ public static partial class DecisionSystem
         }
     }
 
-    // 推进一件：返回 true = 已了结(办成或作罢)
-    private static bool Step(DecisionCase item, double now)
+    // 推进一件：返回 true = 已了结(办成或作罢)。months：这一回算几个月的进度(晚了的补上，见 DecisionPace.Months)
+    private static bool Step(DecisionCase item, double now, int months)
     {
         PlotAsset def = Def(item.def);
         SchemeDef scheme = SchemeOf(def);
@@ -427,7 +433,7 @@ public static partial class DecisionSystem
         ctx.Write(item);
         plot ??= Hang(item, person);
         if (plot != null) Push(item, plot);
-        item.progress = Math.Min(item.effort, item.progress + Pace(person));
+        item.progress = Math.Min(item.effort, item.progress + Pace(person) * months);
         Show(item, plot, now);
         if (item.progress < item.effort)
         {
@@ -580,6 +586,9 @@ public static partial class DecisionSystem
     private static readonly Dictionary<long, double[]> Unfit = new();
     private static int _readyCursor;
     public static int Planned, Weighed;
+    // 上回排名单以来议完几人、一个月议得完几人(见 DecisionPace)；君主在名单最前头的几个
+    private static int _decided, _poolRulers;
+    private static double _decidedPerMonth, _plannedAt = -1d;
 
     public static Council LastCouncilOf(Kingdom realm) => realm?.data != null && LastCouncil.TryGetValue(realm.data.id, out Council council) ? council : null;
 
@@ -601,6 +610,7 @@ public static partial class DecisionSystem
         // 君主按人认(君主改纯数据的国里是国官职的任上者，没有实体也进名单，真要办事时才落成，见 KingdomRulers)
         foreach (Kingdom kingdom in World.world.kingdoms)
             if (kingdom?.data != null) Add(kingdom.RulerPerson(), true);
+        _poolRulers = Pool.Count;
         // 城主按人认(纯净地图下多是纯数据人，城官职的任上者，见 CityLeaders)：没有实体的也进名单，真要办事时才落成
         foreach (City city in World.world.cities)
             if (city?.data != null) Add(city.LeaderPerson(), true);
@@ -674,15 +684,29 @@ public static partial class DecisionSystem
         double month = Date.getMonthTime();
         var snapshots = new List<DecisionScale.Snapshot>();
         var dues = new List<double>();
+        if (_plannedAt >= 0d && now > _plannedAt) _decidedPerMonth = DecisionPace.Rate(_decidedPerMonth, _decided, (now - _plannedAt) / month);
+        _plannedAt = now;
+        _decided = 0;
+        int backlog = ReadyList.Count - _readyCursor;
+        int intake = DecisionPace.Intake(backlog, backlog > 0 && ReadyList[_readyCursor].due < now - 0.5d * month, _decidedPerMonth);
         var realms = new Dictionary<long, DecisionScale.Snapshot>();
         Dictionary<long, int> busy = null;
         using (FrameProfiler.Measure("决议·取快照"))
         {
-            foreach ((long id, Actor entry, bool standard) in Pool)
+            // 没到想事的时候先跳过(身份、国要多查几张表)；到了的按先后排，收不下的(见 intake)不动它的时候，下个月先收
+            var ready = new List<(int index, double order)>();
+            for (int i = 0; i < Pool.Count; i++)
             {
-                // 没到想事的时候：先跳过(身份、国要多查几张表)
+                bool seen = NextConsider.TryGetValue(Pool[i].id, out double at);
+                if (seen && at >= now + month) continue;
+                ready.Add((i, (seen ? at : double.MinValue) - (i < _poolRulers ? DecisionPace.RulerLeadMonths * month : 0d)));
+            }
+            if (ready.Count > intake) ready.Sort((a, b) => a.order != b.order ? a.order.CompareTo(b.order) : a.index.CompareTo(b.index));
+            foreach ((int index, double _) in ready)
+            {
+                if (snapshots.Count >= intake) break;
+                (long id, Actor entry, bool standard) = Pool[index];
                 bool known = NextConsider.TryGetValue(id, out double due);
-                if (known && due >= now + month) continue;
                 PersonView person = entry != null ? PersonView.Of(entry) : PersonView.Of(id, -1L);
                 if (!person.Alive || person.Id != id || Schemes.Busy(person) || Isolated(person)) continue;
                 Actor body = person.Body;
@@ -769,12 +793,12 @@ public static partial class DecisionSystem
     {
         if (ReadyList.Count == 0 && _deciding == null) return;
         double now = World.world.getCurWorldTime();
-        double stale = now - 2d * Date.getMonthTime();
+        double stale = now - DecisionPace.StaleMonths * Date.getMonthTime();
         // 按时限办：一个人的候选有十几项，每项都在主线程跑决议自己的条件(开战类还要搜目标)，一项一项验，时限到了记下验到哪儿，下一帧接着
         // (以前每帧不看时限至少办掉两个人、逾期时四分之一，候选又一口气验完，性能日志"决议·发起"每十秒就有一下五六十毫秒)。
-        // 每帧至少验一项；逾期半个月以上放宽；积着没轮到的过两个月自己作废(见 stale)，不会越积越多
+        // 每帧至少验一项；逾期半个月以上、世界走得快时放宽；议不完时月初少收人(见 DecisionPace)，不会越积越多
         bool overdue = _readyCursor < ReadyList.Count && ReadyList[_readyCursor].due < now - 0.5d * Date.getMonthTime();
-        double limit = overdue ? OverdueDispatchMs : DispatchMs;
+        double limit = (overdue ? OverdueDispatchMs : DispatchMs) * Math.Min(MaxDispatchRush, WorldPace.Rush);
         long started = Stopwatch.GetTimestamp();
         bool Spent() => (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency >= limit;
         while (true)
@@ -783,13 +807,21 @@ public static partial class DecisionSystem
             {
                 if (_readyCursor >= ReadyList.Count || ReadyList[_readyCursor].due > now) break;
                 Ready ready = ReadyList[_readyCursor++];
-                // 积了两个月还没轮到的：不办了，下回到时候重新过秤
-                if (ready.due < stale) continue;
+                // 积得太久的：读数过时了，放回去重新过秤
+                if (ready.due < stale)
+                {
+                    NextConsider[ready.actor] = ready.due;
+                    continue;
+                }
                 _deciding = new Deciding { ready = ready };
             }
             try
             {
-                if (DecideNext(_deciding)) _deciding = null;
+                if (DecideNext(_deciding))
+                {
+                    _deciding = null;
+                    _decided++;
+                }
             }
             catch (Exception exception)
             {

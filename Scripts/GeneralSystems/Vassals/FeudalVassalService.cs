@@ -293,6 +293,8 @@ public static class FeudalVassalService
     {
         if (lord == null || World.world?.kingdoms == null) return null;
         // 先用便宜的条件筛(接壤、好感)，国力等真有好感够的邻国才算，CanBind 里的路程与接壤判定放最后；取好感最高的
+        // 自己就收不得附庸的(制度不行封建附庸、层级到底)先出局：每问一回好感都整个重算，以前这样的国家也把邻国问个遍
+        if (!CanHoldVassals(lord) || !UsesFeudalVassals(lord) || Depth(lord) >= MaxDepth - 1) return null;
         // 邻国先收一遍(以前全世界逐国问"接不接壤"，每问一回把本帝国的城扫一遍)
         HashSet<Kingdom> neighbours = lord.NeighbourRealms();
         if (neighbours.Count == 0) return null;

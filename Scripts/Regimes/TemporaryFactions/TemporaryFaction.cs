@@ -862,7 +862,8 @@ public abstract class TemporaryFaction
         kingdoms.Add(kingdom.id);
     }
     //更新：每年一次共计十年
-    private void Update()
+    // months：这一回算几个月的进度(见 CheckNeedToUpdate)
+    private void Update(int months)
     {
         if (!CheckContinue() || (IsLocallyPushed && !CheckLocalContinue(GetKingdom())))
         {
@@ -907,7 +908,7 @@ public abstract class TemporaryFaction
                     End();
                     return;
                 }
-                progress += progressRate;
+                progress += progressRate * months;
                 if (progress >= progressMax) RunExecute();
             }
         }
@@ -974,10 +975,14 @@ public abstract class TemporaryFaction
         };
         return exists && HasRequiredCrimeForCurrentTarget();
     }
+    private const int MaxCatchUpMonths = 6;
+
     public void CheckNeedToUpdate()
     {
-        if (Date.getMonthsSince(timestamp) < 1) return;
-        Update();
+        // 世界走得快时(调速模组 x50 以上)几个月才轮到一回：进度照隔的月数补，不然一件诉求要拖好几年。至多补 MaxCatchUpMonths 个月
+        int months = Date.getMonthsSince(timestamp);
+        if (months < 1) return;
+        Update(Math.Min(MaxCatchUpMonths, months));
         timestamp = World.world.getCurWorldTime();
     }
     /// <summary>

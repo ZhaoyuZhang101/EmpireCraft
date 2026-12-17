@@ -12,12 +12,15 @@ namespace EmpireCraft.Scripts.HelperFunc;
 // 帧一慢预算本来就按帧时长涨，再乘三倍，越卡后台干得越多。现在上一帧慢于目标(25 毫秒)时不放宽，照 1~4 毫秒；
 // 帧还有余量时快进按倍数放宽(至多两倍)，且不超过离目标帧长的余量的六成——流畅时后台跟得上快进，卡的时候不添乱。
 // 真算不过来时的追赶不靠这里，靠各系统自己"落后了才加码"(战略调度的 Behind、决议的逾期、人口收尾的积压)
+// 世界走得比原版最快一档还快时(x40、调速模组)另按倍数给，见 WorldPace：一年的活就那么多，摊到的帧少了，每帧不多给就干不完
 public static class SimulationFrameBudget
 {
     private static bool Enabled => true;
     // 快进至多放宽到两倍，而且只用余量的六成：帧长 15 毫秒时给 6 毫秒(以前 12)，20 毫秒时给 3 毫秒
     private const float MaxSpeedFactor = 2f;
     private const double HeadroomShare = 0.6d;
+    // 世界走得比 x20 还快时，每快一倍另加这么多毫秒(x50 约 8，x100 起约 20)，不看帧长；刚过 x20 时从零加起，不会一下跳上去
+    private const double RushMilliseconds = 4.5d;
     public static double BudgetMilliseconds => _budget;
     // 独立服务器(不带游戏的开服工具)：没有画面要画，每一步给后台的时间由它定(按世界流速放宽)；游戏里不设，照下面按帧算
     public static double? ServerMilliseconds;
@@ -47,6 +50,8 @@ public static class SimulationFrameBudget
             ? Math.Max(1d, Math.Min(4d, previousFrameMilliseconds * 0.04d))
             : Math.Max(1d, Math.Min(4d, (TargetFrameMilliseconds - previousFrameMilliseconds) * 0.5d));
 
+    public static double Paced(double milliseconds, double rush) => milliseconds + RushMilliseconds * Math.Max(0d, rush - 1d);
+
     public static void BeginFrame()
     {
         if (!Enabled) { Reset(); return; }
@@ -62,7 +67,8 @@ public static class SimulationFrameBudget
             float speed = Mathf.Clamp(Config.time_scale_asset?.multiplier ?? 1f, 1f, MaxSpeedFactor);
             basic = Math.Max(basic, Math.Min(basic * speed, (TargetFrameMilliseconds - frameMilliseconds) * HeadroomShare));
         }
-        _budget = ServerMilliseconds ?? basic;
+        WorldPace.Observe();
+        _budget = ServerMilliseconds ?? Paced(basic, WorldPace.Rush);
         double seconds = Math.Max(0d, Time.unscaledDeltaTime);
         _sampleSeconds += seconds;
         _sampleFrames++;

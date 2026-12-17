@@ -24,6 +24,7 @@ public static class EmpireCraftStrategicScheduler
         public double LastStrategicWorldTime = -1d;
         public float NextMembershipCheck;
         public float NextFactionTick;
+        public double LastFactionTick = -1d;
         public int MonthlyPhase = -1;
     }
 
@@ -170,38 +171,58 @@ public static class EmpireCraftStrategicScheduler
         // 三百国、一帧 100 毫秒就是 15 国，帧越慢硬干得越多(上限 64 国、32 个帝国)。现在不看预算的只留一两个，其余照旧看预算
         // 落后了才追：上一遍轮完已经是 SweepDeadlineMonths 个游戏月以前，这一帧就照 minimum 硬干(见 Behind)。
         // 没落后时帧再慢也不加码；只有真的积压了才加，赶上了又放回去——以前是帧一慢就加，不管欠没欠
+        // 落后时至少要过多少，另按世界走多快算(见 WorldPace.DuePerFrame)：minimum 是"两个真实秒过一遍"，
+        // 世界走得快时两个真实秒是好几个月、好几年(2026-12-17 x50 时寻常国家近二十年才轮完一遍)
         _kingdomsBehind = Behind(ref _kingdomSweepAt);
         bool empiresBehind = Behind(ref _empireSweepAt);
+        _majorsBehind = Behind(ref _majorSweepAt);
+        if (_kingdomsBehind) minimumKingdoms = Math.Max(minimumKingdoms, Math.Min(64, WorldPace.DuePerFrame(kingdomCount, CatchUpMonths)));
+        if (empiresBehind) minimumEmpires = Math.Max(minimumEmpires, Math.Min(32, WorldPace.DuePerFrame(empireCount, CatchUpMonths)));
+        // 独立核心没有画面要顾，硬干的不限时(照旧)
+        double behindMilliseconds = SimulationFrameBudget.ServerMilliseconds.HasValue ? double.PositiveInfinity : BehindMilliseconds * WorldPace.Rush;
         int forcedEmpires = empiresBehind ? minimumEmpires : Math.Min(minimumEmpires, ForcedEmpiresPerFrame);
         int forcedKingdoms = _kingdomsBehind ? minimumKingdoms : Math.Min(minimumKingdoms, ForcedKingdomsPerFrame);
         // 排着的帝国年结每帧做几项(见 ConstitutionalEconomySystem.TickYears)
         ConstitutionalEconomySystem.TickYears();
         CliqueSystem.TickYears();
         int processedEmpires = 0;
+        long sweepStarted = Stopwatch.GetTimestamp();
+        // 落后了硬干的也有个限：至少过 floor 个，过了这个数就不超过 behindMilliseconds
+        bool Forced(int done, int forced, int floor) =>
+            done < forced && (done < floor || ElapsedMilliseconds(sweepStarted) < behindMilliseconds);
         do
         {
-            if (processedEmpires >= forcedEmpires && !SimulationFrameBudget.HasTime || !ProcessNextEmpire(realtime, empires)) break;
+            if (!Forced(processedEmpires, forcedEmpires, ForcedEmpiresPerFrame) && !SimulationFrameBudget.HasTime ||
+                !ProcessNextEmpire(realtime, empires)) break;
             processedEmpires++;
         }
-        while ((processedEmpires < forcedEmpires || SimulationFrameBudget.HasTime) && EmpireCraftFrameSchedulingRules.CanContinue(
+        while ((Forced(processedEmpires, forcedEmpires, ForcedEmpiresPerFrame) || SimulationFrameBudget.HasTime) && EmpireCraftFrameSchedulingRules.CanContinue(
             processedEmpires, minimumEmpires, maximumEmpires, ElapsedMilliseconds(started), Math.Max(MinimumEmpireBudgetMilliseconds,
                 budgetMilliseconds * EmpireBudgetShare)));
 
         // 重要的国家先过一遍(见 RealmPriority)：每帧至少 MinMajorsPerFrame 国，有预算就接着，一帧至多把名单过一轮；下面轮转时跳过它们
         IReadOnlyList<Kingdom> majors = RealmPriority.Majors;
-        for (int done = 0; done < majors.Count && (done < MinMajorsPerFrame || SimulationFrameBudget.HasTime); done++)
+        int forcedMajors = _majorsBehind ? Math.Max(MinMajorsPerFrame, WorldPace.DuePerFrame(majors.Count, CatchUpMonths)) : MinMajorsPerFrame;
+        sweepStarted = Stopwatch.GetTimestamp();
+        for (int done = 0; done < majors.Count && (Forced(done, forcedMajors, MinMajorsPerFrame) || SimulationFrameBudget.HasTime); done++)
         {
-            if (_majorCursor >= majors.Count) _majorCursor = 0;
+            if (_majorCursor >= majors.Count)
+            {
+                _majorCursor = 0;
+                _majorSweepAt = World.world.getCurWorldTime();
+            }
             ProcessKingdom(realtime, majors[_majorCursor++], true);
         }
 
         int processed = 0;
+        sweepStarted = Stopwatch.GetTimestamp();
         do
         {
-            if (processed >= forcedKingdoms && !SimulationFrameBudget.HasTime || !ProcessNextKingdom(realtime, kingdoms)) break;
+            if (!Forced(processed, forcedKingdoms, ForcedKingdomsPerFrame) && !SimulationFrameBudget.HasTime ||
+                !ProcessNextKingdom(realtime, kingdoms)) break;
             processed++;
         }
-        while ((processed < forcedKingdoms || SimulationFrameBudget.HasTime) && EmpireCraftFrameSchedulingRules.CanContinue(
+        while ((Forced(processed, forcedKingdoms, ForcedKingdomsPerFrame) || SimulationFrameBudget.HasTime) && EmpireCraftFrameSchedulingRules.CanContinue(
             processed, minimumKingdoms, maximumKingdoms, ElapsedMilliseconds(started), budgetMilliseconds));
     }
 
@@ -220,8 +241,8 @@ public static class EmpireCraftStrategicScheduler
         _boundWorld = world;
         _kingdomCursor = 0;
         _empireCursor = 0;
-        _kingdomSweepAt = _empireSweepAt = -1d;
-        _kingdomsBehind = false;
+        _kingdomSweepAt = _empireSweepAt = _majorSweepAt = -1d;
+        _kingdomsBehind = _majorsBehind = false;
         _nextCompatibilityRefresh = 0f;
         _nextStatePrune = 0f;
         KingdomStates.Clear();
@@ -294,8 +315,14 @@ public static class EmpireCraftStrategicScheduler
     private static int _majorCursor;
     // 王国、帝国上一遍轮完的世界时间(游标绕回开头时记)；超过 SweepDeadlineMonths 个游戏月没轮完一遍算落后
     private const int SweepDeadlineMonths = 2;
-    private static double _kingdomSweepAt = -1d, _empireSweepAt = -1d;
-    private static bool _kingdomsBehind;
+    // 落后了的这一遍赶着在这么多个月里过完
+    private const double CatchUpMonths = 1d;
+    private static double _kingdomSweepAt = -1d, _empireSweepAt = -1d, _majorSweepAt = -1d;
+    private static bool _kingdomsBehind, _majorsBehind;
+    // 落后时王国、重要国家、帝国各自一帧至多硬干多久(按 WorldPace.Rush 放宽)
+    private const double BehindMilliseconds = 3d;
+    // 月度检查一共几步
+    private const int MonthlySteps = 8;
 
     private static bool Behind(ref double sweepAt)
     {
@@ -344,10 +371,12 @@ public static class EmpireCraftStrategicScheduler
             }
 
             // 重要的国家几乎每帧都过一遍(见上 majors)，诉求的倒计时却是过一遍减一(以前照轮转大约两秒一遍)：
-            // 帝国核心的诉求冷却因此快了几十倍。重要的国家按轮转原来的节奏、KingdomSweepTargetSeconds 秒才推一次
-            if (!major || realtime >= state.NextFactionTick)
+            // 帝国核心的诉求冷却因此快了几十倍。重要的国家按轮转原来的节奏、KingdomSweepTargetSeconds 秒才推一次；
+            // 世界走得快时两个真实秒不止一个月(x100 时两三年)，施行中的诉求按月推进(CheckNeedToUpdate)，满一个月也推
+            if (!major || realtime >= state.NextFactionTick || state.LastFactionTick < 0d || Date.getMonthsSince(state.LastFactionTick) >= 1)
             {
                 if (major) state.NextFactionTick = realtime + (float)EmpireCraftFrameSchedulingRules.KingdomSweepTargetSeconds;
+                state.LastFactionTick = World.world.getCurWorldTime();
                 ProcessTemporaryFactions(kingdom);
             }
             if (!CityPopulationSystem.AbstractPopulationEnabled) state.MonthlyPhase = -1;
@@ -374,9 +403,10 @@ public static class EmpireCraftStrategicScheduler
                     state.MonthlyPhase = 0;
                 }
                 // 各个检查分别续跑，不把正在执行的旧月度工作重置为下一月。重要的国家预算用完也至少推进一步；
-                // 全图落后了(见 Behind)别的国家也至少推进一步——以前预算一直被用光时，寻常国家轮到了也一步不走，月度检查一直欠着
-                int steps = 0;
-                while (state.MonthlyPhase >= 0 && (SimulationFrameBudget.HasTime || (major || _kingdomsBehind) && steps == 0))
+                // 全图落后了(见 Behind)轮到的这一国就把这个月的几步一口气走完——以前只走一步，八步要轮八遍，
+                // 预算一直被用光时 x5 近三年才走完一轮，x20 七八年，x50 近二十年
+                int steps = 0, forced = (major ? _majorsBehind : _kingdomsBehind) ? MonthlySteps : major ? 1 : 0;
+                while (state.MonthlyPhase >= 0 && (SimulationFrameBudget.HasTime || steps < forced))
                 {
                     steps++;
                     switch (state.MonthlyPhase++)
@@ -390,7 +420,7 @@ public static class EmpireCraftStrategicScheduler
                         case 6: StateSettlementSystem.Check(kingdom); break;
                         case 7: ExclaveMaintenanceSystem.Check(kingdom); break;
                     }
-                    if (state.MonthlyPhase >= 8) state.MonthlyPhase = -1;
+                    if (state.MonthlyPhase >= MonthlySteps) state.MonthlyPhase = -1;
                 }
             }
             FaultRetryTimes.Remove(kingdom.id);

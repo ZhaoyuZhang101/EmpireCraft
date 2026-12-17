@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 using UnityEngine;
 
@@ -12,6 +13,9 @@ namespace EmpireCraft.Scripts.HelperFunc;
 // 一帧至多硬跑一项，其余再让一帧(等过了兜底时间两倍的不让)。2026-11-24 群友"11/5 那版更流畅，之后越来越卡"：
 // 以前兜底是 0.1 / 0.5 / 3 秒，帧率掉到十帧以下时高档每帧都硬跑；卡过半秒的一帧之后，所有中档又挤在下一帧一起硬跑——
 // 越卡硬跑越多，正好把本来要拆开的"同一帧整批结算"又凑了回来。
+// 另按游戏时间兜底(高档四分之一、中档半个、低档一个月)：到期按游戏月份算，顺延只看帧数和真实秒的话，世界走得快时差出去很远——
+// 预算一直被军团用光时，x50 低档五年才轮到一回，月结一年不到一回(2026-12-17 实测，见 WorldPace)。
+// 这一条硬跑的一帧里不限一项、只限总时间(ForcedFrameMilliseconds，按 Rush 放宽)，等过了两倍的不限
 // 以前月初、年初几个子系统撞在同一帧整批结算，战略调度一帧几十毫秒(11-05 日志峰值 57 毫秒)；现在各子系统还是整批结，但撞上了就一帧一个往后排。
 // 被顺延的子系统只是晚几帧才查"到期没有"——它们都按游戏日月或真实时间判断，不靠每帧累加时间，晚几帧不丢东西
 public static class FrameJobs
@@ -26,13 +30,19 @@ public static class FrameJobs
     private static readonly double[] Share = { 1d, 0.85d, 0.6d };
     private static readonly int[] MaxSkipFrames = { 4, 20, 90 };
     private static readonly float[] MaxSkipSeconds = { 0.5f, 2f, 6f };
-    // 这一帧已经硬跑过一项
-    private static int _forcedFrame = -1;
+    private static readonly double[] MaxSkipMonths = { 0.25d, 0.5d, 1d };
+    private const double ForcedFrameMilliseconds = 3d;
+    // 拖过游戏时间硬跑的：里头自己分帧的活(见 HasTime)至少给这么多，不然排到了也只挪一小步
+    private const double OverdueGrantMilliseconds = 1.5d;
+    // 这一帧已经硬跑过一项；硬跑一共用了多少毫秒(高档里面套着别的作业，不记)
+    private static int _forcedFrame = -1, _forcedMsFrame = -1;
+    private static double _forcedMs;
 
     private sealed class State
     {
         public int Frame;
         public float At;
+        public double WorldAt;
         public int Deferred, Forced;
     }
 
@@ -45,14 +55,16 @@ public static class FrameJobs
         int frame = Time.frameCount;
         float now = Time.realtimeSinceStartup;
         if (!States.TryGetValue(key, out State state))
-            States[key] = state = new State { Frame = frame - 1, At = now };
+            States[key] = state = new State { Frame = frame - 1, At = now, WorldAt = WorldNow };
         if (state.Frame == frame) return false;
         int level = (int)priority;
+        bool overdue = false;
         if (!SimulationFrameBudget.HasShare(Share[level]))
         {
             float waited = now - state.At;
-            if (frame - state.Frame < MaxSkipFrames[level] && waited < MaxSkipSeconds[level] ||
-                _forcedFrame == frame && waited < MaxSkipSeconds[level] * 2f)
+            overdue = Overdue(state, level, frame);
+            if (!overdue && (frame - state.Frame < MaxSkipFrames[level] && waited < MaxSkipSeconds[level] ||
+                             _forcedFrame == frame && waited < MaxSkipSeconds[level] * 2f))
             {
                 state.Deferred++;
                 return false;
@@ -62,15 +74,39 @@ public static class FrameJobs
         }
         state.Frame = frame;
         state.At = now;
+        state.WorldAt = WorldNow;
+        long started = overdue && priority != Priority.High ? Stopwatch.GetTimestamp() : 0L;
         using (SimulationFrameBudget.Measure())
+        using (SimulationFrameBudget.Grant(overdue ? OverdueGrantMilliseconds : 0d))
         {
             if (measure)
                 using (FrameProfiler.Measure(key))
                     tick();
             else tick();
         }
+        if (started != 0L) _forcedMs += (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
         return true;
     }
+
+    private static double WorldNow => World.world?.getCurWorldTime() ?? 0d;
+
+    // 按游戏时间顺延到头了(独立核心每步给的时间本来就按世界流速放宽，不用)
+    private static bool Overdue(State state, int level, int frame)
+    {
+        if (SimulationFrameBudget.ServerMilliseconds.HasValue) return false;
+        if (_forcedMsFrame != frame)
+        {
+            _forcedMsFrame = frame;
+            _forcedMs = 0d;
+        }
+        return OverdueBy(WorldNow - state.WorldAt, MaxSkipMonths[level] * Date.getMonthTime(), _forcedMs,
+            ForcedFrameMilliseconds * WorldPace.Rush);
+    }
+
+    // waited 等了多少世界秒，limit 至多等多少，spent 这一帧硬跑已用多少毫秒，cap 一帧至多硬跑多少毫秒(等过两倍的不限)。
+    // 读了更早的存档(waited 为负)照没等算
+    public static bool OverdueBy(double waited, double limit, double spent, double cap) =>
+        waited >= limit && (spent < cap || waited >= limit * 2d);
 
     // 性能诊断日志一个窗口一行：预算多大、顺延与硬跑各几次、顺延最多的几项；报完清零(没有顺延过返回 null)
     public static string BuildReport()
@@ -99,6 +135,6 @@ public static class FrameJobs
     public static void Reset()
     {
         States.Clear();
-        _forcedFrame = -1;
+        _forcedFrame = _forcedMsFrame = -1;
     }
 }
