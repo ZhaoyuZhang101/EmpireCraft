@@ -331,10 +331,27 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         }
     }
 
+    // 国号以帝国记的为准；只有中央的国名在别处被改过、还没认下时才跟着改，改了要记史、出提示
+    private static void SyncRealmName(Empire empire, Kingdom core)
+    {
+        string kept = empire.data.core_name ?? "", known = core.GetOrCreate().core_name_source ?? "";
+        bool renamed = known.Length > 0 && known != (core.data.name ?? "");
+        string own = core.GetAutomaticKingdomName(), name = RealmNameRules.RealmName(kept, own, renamed), before = empire.GetEmpireFullName();
+        if (kept.Length > 0 && own != name) LogService.LogInfo($"[EmpireCraft][国号] {before} 的中央记着别的国名 {own}，国号照旧");
+        empire.SetEmpireName(name);
+        if (kept.Length == 0 || name == kept || empire.GetEmpireFullName() == before) return;
+        string text = string.Format(LM.Get("ai_ruler_log_name"), before, empire.GetEmpireFullName());
+        EventRecorder.Record(empire, text);
+        TranslateHelper.LogEventMessage(text, core);
+    }
+
     public static void SyncKingdomStatus(Kingdom pKingdom, bool afterIndependence = false)
     {
         var originalKingdomType = pKingdom.GetKingdomType();
         string nameBefore = pKingdom.data?.name;
+        // 帝国的中央：标记一时掉了的(换中央、读档接上中央之前有人问过 IsEmpire)先补上，
+        // 不然按本国主法理、直隶的叫法起名，下个月又拿这个名字顶掉国号(2026-12-18 齐朝无声无息成了魏朝)
+        if (pKingdom.GetEmpire() is { } seat && !seat.isRekt() && !seat.IsArchived() && seat.CoreKingdom == pKingdom) pKingdom.GetOrCreate().isEmpire = true;
         //计算当前国家类别
         KingdomType newkingdomType = CalcKingdomType(pKingdom);
         pKingdom.SetKingdomType(newkingdomType);
@@ -346,7 +363,7 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             if (empire != null && (empire.data?.constitutional_economy?.named_after_core_id ?? -1L) <= 0)
             {
                 // 日本的国号用天下名，不跟本国法理名(见 JapanCourt)
-                if (!JapanCourt.SyncName(empire)) empire.SetEmpireName(pKingdom.GetAutomaticKingdomName());
+                if (!JapanCourt.SyncName(empire)) SyncRealmName(empire, pKingdom);
             }
         }
         //获取国家政体后同步国家官位

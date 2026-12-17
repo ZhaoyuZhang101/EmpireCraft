@@ -46,6 +46,10 @@ public static class RealmNameRules
         return Direction4(ancestralX, ancestralY, newX, newY) ?? Later;
     }
 
+    // 每月核国号：帝国记着的为准；中央的国名在别处改过、还没认下的跟着改；帝国还没有国号的用中央的
+    public static string RealmName(string kept, string own, bool renamed) =>
+        string.IsNullOrWhiteSpace(kept) || renamed && !string.IsNullOrWhiteSpace(own) ? own : kept;
+
     // 多京：各陪京相对主京的方位，东南西北各用一次(角度离得最近的先挑)；排不下或与主京重合的给 null
     public static string[] AssignDirections(IList<float> dx, IList<float> dy)
     {

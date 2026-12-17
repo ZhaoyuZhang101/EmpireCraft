@@ -188,6 +188,14 @@ public static class AiRuler
             City lost = World.world.cities.get(oldCapital);
             if (lost?.data == null || lost.isRekt() || lost.kingdom != realm) Pend(seat, "capital", lost?.data != null ? lost.GetCityName() : "");
         }
+        // 建号称帝(以前称的、还没议过的也算)：当下议定国号，先前改过名号的年限不作数；没问成的隔一年再议
+        if (seat.pending.Length == 0 && seat.Holds("name") && realm.IsEmpire() && realm.GetEmpire().data.id is var founded && founded != seat.named &&
+            !(seat.last.TryGetValue("founded", out double asked) && World.world.getCurWorldTime() - asked < Year))
+        {
+            seat.last["founded"] = World.world.getCurWorldTime();
+            seat.last.Remove("realm_name");
+            Pend(seat, "founded", realm.GetKingdomFullName());
+        }
         foreach (War war in realm.getWars())
             if (war?.data != null && !war.hasEnded() && war.main_defender == realm && war.main_attacker?.data != null && !oldWars.Contains(war.data.id))
                 Pend(seat, "attacked", war.main_attacker.GetKingdomName());
@@ -291,6 +299,7 @@ public static class AiRuler
         }
         seat.failed = "";
         seat.failed_status = 0;
+        if (ask.Cause == "founded" && realm.IsEmpire()) seat.named = realm.GetEmpire().data.id;
         double now = World.world.getCurWorldTime();
         string era = AiRulerBrief.YearText(realm);
         if (reply.Strategy.Length > 0 && reply.Strategy != seat.strategy) (seat.strategy, seat.strategy_era, seat.strategy_at) = (reply.Strategy, era, now);

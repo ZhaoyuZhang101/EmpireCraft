@@ -725,7 +725,7 @@ public sealed class AiRulerPage
         "protect" => "shield", "take_tribute" or "tribute" => "envoy", "end_tribute" or "release_vassal" => "broken_chain", "vassalize" => "chain",
         "trade_war" or "trade_peace" or "trade" or "union_in" => "market", "tax" => "cash_coins", "rule" or "propose" => "hu", "affair" or "appoint" or "dismiss" or "chief" => "minister", "heir" => "crown",
         "refit" or "raise" => "shield", "arm" => "sword", "relief" or "lighten" => "wheat", "cleanse" => "sentencing", "summon" => "envoy", "stand" => "wall", "yield" => "hands", "aid" => "embassy", "flourish" => "houses", "road" => "road_connect", "settle" => "wall",
-        "realm_name" or "realm_suffix" or "flag" => "flag", "era_name" => "calendar", "city_name" or "move_capital" or "add_jing" or "remove_jing" or "set_zhili" => "city",
+        "realm_name" or "realm_suffix" or "main_title" or "flag" => "flag", "era_name" => "calendar", "city_name" or "move_capital" or "add_jing" or "remove_jing" or "set_zhili" => "city",
         "scheme" => "brush", "research" => "compass", "decree" or "institute" or "sinicize" => "bamboo", "retreat" => "city", "surname" => "gentry", _ => "edict"
     };
 
@@ -750,7 +750,7 @@ public sealed class AiRulerPage
             "dismiss" => With(deed.target, deed.from),
             "heir" => deed.from.Length > 0 ? $"{deed.from} › {deed.target}" : deed.target,
             // 没改成的写想改成什么
-            "realm_name" or "realm_suffix" or "era_name" or "city_name" or "surname" => deed.to.Length > 0 && deed.from.Length > 0 ? arrow : deed.value,
+            "realm_name" or "realm_suffix" or "main_title" or "era_name" or "city_name" or "surname" => deed.to.Length > 0 && deed.from.Length > 0 ? arrow : deed.value,
             "flag" => "",
             _ => arrow
         };

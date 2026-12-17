@@ -66,6 +66,8 @@ public sealed class AiRulerSeat
     public int failed_status;
     // 看出换君主、丢都城、被宣战用的底账
     public long ruler = -1L, capital = -1L;
+    // 议过国号的是哪个帝国：称了帝、还没议过的，专门议一回
+    public long named = -1L;
     public List<long> wars = new();
     // 许它开战的对象与到哪天为止(集结要几个月，开战时凭此放行)
     public long sworn = -1L;

@@ -517,18 +517,6 @@ public static partial class TerminalHost
 
     private static bool MayRename(Seat seat) => OwnEmpire(seat) != null || seat.Realm.GetEmpire() == null && Hereditary(seat.Realm);
 
-    private static bool CanTakeCore(Empire empire, EmpireCore core, out int held, out int total, out City capital, out bool seated)
-    {
-        List<City> mine = EmpireCoreControl.HeldCities(empire, core);
-        held = mine.Count;
-        total = EmpireCoreControl.GetHolders(core).total;
-        capital = core.CoreCapital > 0 ? World.world.cities.get(core.CoreCapital) : null;
-        seated = capital != null && mine.Contains(capital);
-        Empire bound = core.empire_id > 0 && core.empire_id != empire.id ? ModClass.EMPIRE_MANAGER.get(core.empire_id) : null;
-        bool free = bound == null || bound.isRekt();
-        return free && core.false_core_against_empire_id <= 0 && total > 0 && (seated || held * 2 > total);
-    }
-
     private static JObject DejureJson(Seat seat, Empire empire)
     {
         Kingdom realm = seat.Realm;
@@ -543,7 +531,7 @@ public static partial class TerminalHost
             foreach (EmpireCore core in EmpireCoreManager.EmpireCores.Values.ToList())
             {
                 if (core == null) continue;
-                bool can = CanTakeCore(empire, core, out int held, out int total, out City capital, out bool seated);
+                bool can = RealmNamingSystem.CanFollowCore(empire, core, out int held, out int total, out City capital, out bool seated);
                 if (held == 0 && core != current) continue;
                 var row = new JObject
                 {
@@ -694,29 +682,14 @@ public static partial class TerminalHost
                 if (order.Arg[0] == 'c')
                 {
                     if (empire == null || !EmpireCoreManager.EmpireCores.TryGetValue(id, out EmpireCore core) || core == null ||
-                        !CanTakeCore(empire, core, out _, out _, out _, out _)) return LM.Get("terminal_an_need_seat");
+                        !RealmNamingSystem.CanFollowCore(empire, core, out _, out _, out _, out _)) return LM.Get("terminal_an_need_seat");
                     if (EmpireCoreManager.Get(empire) == core) return null;
-                    // 改奉这一处为主：帝国绑到它名下，国号用它的名字(同称帝定号的写法)
-                    EmpireCoreManager.RebindEmpire(empire, core);
-                    empire.data.name_source = RealmNamingSystem.SourceEmpireTitle;
-                    empire.data.named_core_id = core.id;
-                    string coreName = EmpireCoreNamingSystem.GetCoreBaseName(core);
-                    if (!string.IsNullOrWhiteSpace(coreName)) empire.SetEmpireName(coreName, true);
+                    RealmNamingSystem.FollowCore(empire, core);
                     return null;
                 }
                 KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER.get(id);
-                if (empire != null || title == null || title.isRekt() || title.title_capital == null || title.title_capital.isRekt() ||
-                    title.title_capital.kingdom != realm || !realm.HasRulerPerson()) return LM.Get("terminal_an_need_capital");
-                // 君主按人认：有实体的头衔照旧挂到本人名下；没有实体的君主按人记(见 TitleHolders)，主头衔跟着本国的走
-                PersonView lord = realm.RulerPerson();
-                if (lord.Body != null)
-                {
-                    lord.Body.AddOwnedTitle(title);
-                    lord.Body.SetMainTitle(title);
-                }
-                else TitleHolders.Grant(lord, title);
-                realm.SetMainTitle(title);
-                EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(realm);
+                if (empire != null || !RealmNamingSystem.CanFollowTitle(realm, title)) return LM.Get("terminal_an_need_capital");
+                RealmNamingSystem.FollowTitle(realm, title);
                 return null;
             }
             case "name_prefix":
