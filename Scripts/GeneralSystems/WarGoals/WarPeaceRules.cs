@@ -22,6 +22,8 @@ public static class WarPeaceRules
         if (war?.data == null || war.hasEnded()) return true;
         // 玩家强制的一律放行
         if (MembershipCooldown.GodActing) return true;
+        // 打不下去了请降的，不必等满三年(见 SurrenderSystem)
+        if (SurrenderSystem.Yielding) return true;
         if (war.GetOrCreate().scripted_war) return true;
         if (war.GetEmpireWarType() == EmpireWarType.劫掠) return true;
         Kingdom attacker = war.main_attacker, defender = war.main_defender;

@@ -53,7 +53,9 @@ public static class AiRuler
         double now = World.world.getCurWorldTime();
         AiRulerSeat seat = AiRulerBook.Of(realm) ?? new AiRulerSeat { kingdom = realm.id, active = false };
         if (!seat.active && Serving >= Rules.most_realms) return null;
-        (seat.person, seat.provider, seat.powers, seat.interval, seat.most, seat.spend) = (terms.person, terms.provider, terms.powers.ToList(), terms.interval, terms.most, terms.spend);
+        (seat.person, seat.provider, seat.powers, seat.interval, seat.most, seat.spend, seat.freedom, seat.detail) =
+            (terms.person, terms.provider, terms.powers.ToList(), terms.interval, terms.most, terms.spend, terms.freedom, terms.detail);
+        (seat.mark_asks, seat.mark_cost, seat.mark_tokens) = (seat.asks, seat.cost, seat.tokens);
         seat.name = realm.GetKingdomName();
         seat.active = true;
         seat.stopped = seat.failed = "";
@@ -125,6 +127,7 @@ public static class AiRuler
     public static void Tick()
     {
         Collect();
+        AiRulerAudience.Tick();
         if (AiRulerBook.Seats.Count == 0 || World.world?.kingdoms == null || BackgroundSave.Busy) return;
         int month = (int)(World.world.getCurWorldTime() / Date.getMonthTime());
         if (month != _month) Month(month);
@@ -147,6 +150,7 @@ public static class AiRuler
             if (!seat.active) continue;
             Watch(seat, realm);
             AiRulerCourse.Month(seat, realm);
+            AiRulerTally.Month(seat, realm);
         }
     }
 
@@ -187,6 +191,13 @@ public static class AiRuler
         foreach (War war in realm.getWars())
             if (war?.data != null && !war.hasEnded() && war.main_defender == realm && war.main_attacker?.data != null && !oldWars.Contains(war.data.id))
                 Pend(seat, "attacked", war.main_attacker.GetKingdomName());
+        // 存亡关头：死战、求和还是归附，当下就问；同一场仗隔几年才再问
+        if ((seat.Holds("war") || seat.Holds("diplomacy")) && SurrenderSystem.Peril(realm) is { } peril &&
+            !(seat.last.TryGetValue("peril" + peril.data.id, out double at) && World.world.getCurWorldTime() - at < Rules.peril_gap_years * Year))
+        {
+            seat.last["peril" + peril.data.id] = World.world.getCurWorldTime();
+            Pend(seat, "peril", (peril.main_attacker == realm ? peril.main_defender : peril.main_attacker).GetKingdomName());
+        }
     }
 
     private static void Pend(AiRulerSeat seat, string cause, string name)
@@ -218,7 +229,7 @@ public static class AiRuler
         string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, AiRulerNames.FlagParts()),
             user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
         var ask = new AiRulerAsk { Seat = seat, Cause = cause, About = about, Provider = provider.id, Grave = Rules.ponder.Contains(cause) || !AiRulerCourse.Running(seat.plan) };
-        string refused = ask.Launch(provider, system, user, Rules.max_tokens, Rules.idle_seconds);
+        string refused = ask.Launch(provider, system, user, Rules.Detail(seat.detail).tokens, Rules.idle_seconds);
         if (refused == "wait") return false;
         if (refused == "budget")
         {
@@ -272,7 +283,7 @@ public static class AiRuler
         }
         Kingdom realm = AiRulerBook.RealmOf(seat);
         if (realm == null || !seat.active) return;
-        AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text, seat.most) : null;
+        AiRulerReply reply = ask.Failed == null ? Rules.Parse(ask.Text, seat.most, seat.detail) : null;
         if (reply == null)
         {
             Fail(seat, ask.Failed ?? "garbled", ask.Status);
@@ -287,19 +298,47 @@ public static class AiRuler
         var made = new AiRulerDecision
         {
             at = now, year = Date.getCurrentYear(), era = era, cause = ask.Cause, title = reply.Title, reason = reply.Reason, model = ask.Model,
-            cities = WarSituation.SideCities(realm), army = WarSituation.SideWarriors(realm), money = realm.GetMoney(), heart = AiRulerBrief.Heart(realm)
+            situation = AiRulerBrief.Situation(realm), cities = WarSituation.SideCities(realm), army = WarSituation.SideWarriors(realm), money = realm.GetMoney(), heart = AiRulerBrief.Heart(realm)
         };
         // 眼下等批的这件它看过了：没批的交还朝廷自决
         AiRulerBook.Seen(seat, realm);
         AiRulerActs.Purse = PurseOf(seat, realm);
-        foreach (AiRulerOrder order in reply.Orders) made.deeds.Add(AiRulerActs.Do(seat, order, realm));
+        // 办不成的不占件数，由后头备着的补上；举国归附了就到此为止
+        foreach (AiRulerOrder order in reply.Orders)
+        {
+            if (made.deeds.Count(deed => deed.done) >= Rules.Most(seat.most) || AiRulerBook.RealmOf(seat) == null) break;
+            made.deeds.Add(AiRulerActs.Do(seat, order, realm));
+        }
         AiRulerActs.Purse = null;
+        AiRulerWorks.TellPosts(realm, made.deeds);
         seat.decisions.Add(made);
         if (seat.decisions.Count > Rules.keep_decisions) seat.decisions.RemoveRange(0, seat.decisions.Count - Rules.keep_decisions);
         if (made.title.Length > 0 && made.deeds.Exists(deed => deed.done))
             EventRecorder.Record(realm.IsEmpire() ? realm.GetEmpire() : null, string.Format(LM.Get("ai_ruler_history"), realm.GetKingdomFullName(), made.title),
                 default(PersonView), realm);
         AiRulerBook.Touch();
+    }
+
+    // 换挡：一回几件、动用几成跟着放权走，之后仍可单独调
+    public static void Regear(AiRulerSeat seat, int freedom, int detail)
+    {
+        if (freedom != AiRulerRules.Level(seat.freedom, Rules.freedoms.Count)) (seat.most, seat.spend) = (Rules.Freedom(freedom).acts, Rules.Freedom(freedom).spend);
+        (seat.freedom, seat.detail) = (freedom, detail);
+        (seat.mark_asks, seat.mark_cost, seat.mark_tokens) = (seat.asks, seat.cost, seat.tokens);
+    }
+
+    // 一问约花多少：问过几回的照它自己的平均，刚换挡、没问过的照这一挡大约的收发量估。不花钱的两样都是 0
+    public static (double cost, long tokens) Each(AiRulerSeat seat)
+    {
+        ScribeProvider provider = ProviderOf(seat);
+        int asks = seat.asks - seat.mark_asks;
+        if (KindOf(provider) == AiBudgetKind.Free) return (0d, 0L);
+        if (asks >= 3) return ((seat.cost - seat.mark_cost) / asks, (seat.tokens - seat.mark_tokens) / asks);
+        AiRulerDetail detail = Rules.Detail(seat.detail);
+        int summon = Rules.Freedom(seat.freedom).summon;
+        long start = AiRulerRules.Tokens(Rules.SystemText(seat.person, ScribeSettings.Current.Language, "")), reads = detail.reads + summon * Rules.summon_reads, writes = detail.writes + summon * Rules.summon_writes;
+        (double sent, double received) price = ScribeSettings.Current.PriceOf(provider) ?? (0d, 0d);
+        return (AiRulerRules.Cost(reads, writes, price.sent, price.received) + AiRulerRules.Cost(start, 0L, ScribeSettings.Current.CachedPriceOf(provider), 0d), start + reads + writes);
     }
 
     private static void Fail(AiRulerSeat seat, string why, int status)

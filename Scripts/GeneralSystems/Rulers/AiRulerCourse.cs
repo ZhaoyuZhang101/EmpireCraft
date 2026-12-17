@@ -33,19 +33,34 @@ public static class AiRulerCourse
         (plan.at, plan.until, plan.era) = (now, now + plan.years * Year, AiRulerBrief.YearText(self));
         plan.steps.RemoveAll(step => step.kind is "friend" or "take" && (Find(step.target) == null || step.target == self.id));
         if (plan.steps.Count == 0) return;
+        if (seat.plan is { } old)
+        {
+            // 另立方略：接着办的那几步不算作罢，取地的接着原先的数；别的没办到头的就此作罢，留着看
+            foreach (AiRulerStep step in plan.steps)
+                if (old.steps.Find(was => was.kind == step.kind && was.target == step.target && was.state is (AiRulerTrack.Going or AiRulerTrack.Stalled)) is { } same)
+                {
+                    if (step.kind == "take" && (step.size <= 0L || step.size == same.size)) (step.start, step.size) = (same.start, same.size);
+                    old.steps.Remove(same);
+                }
+            foreach (AiRulerStep step in old.steps.Where(step => step.kind != "other" && step.state is (AiRulerTrack.Going or AiRulerTrack.Stalled))) End(self, step, false);
+            if (old.steps.Count > 0) seat.plans_past.Add(old);
+            if (seat.plans_past.Count > Rules.plans_kept) seat.plans_past.RemoveRange(0, seat.plans_past.Count - Rules.plans_kept);
+        }
         foreach (AiRulerStep step in plan.steps)
         {
             Kingdom other = Find(step.target);
             step.name = other?.GetKingdomName() ?? "";
-            step.start = Standing(self, step);
+            bool carried = step.start > 0L;
+            if (!carried) step.start = Standing(self, step);
             step.size = step.kind switch
             {
                 "take" => Math.Max(1L, Math.Min(step.size > 0L ? step.size : 2L, step.start)),
                 "rest" => step.size > step.start ? step.size : Math.Max(200L, step.start * 2L),
                 "arm" => step.size > step.start ? step.size : Math.Max(100L, step.start * 5L / 4L),
                 "calm" => step.size > 0L ? Math.Min(95L, step.size) : 60L,
-                _ => 0L
+                "friend" => Rules.friend_opinion, _ => 0L
             };
+            (step.state, step.moved, step.until, step.now) = (AiRulerTrack.Going, now, plan.until, Reached(self, step));
         }
         List<long> Alive(List<long> ids) => ids.Where(id => id != self.id && Find(id) != null).ToList();
         (plan.first, plan.spare, plan.guard) = (Alive(plan.first), Alive(plan.spare), Alive(plan.guard));
@@ -58,6 +73,24 @@ public static class AiRulerCourse
         "take" => Find(step.target) is { } foe ? WarSituation.SideCities(foe) : 0L, "rest" => self.GetMoney(), "arm" => WarSituation.SideWarriors(self),
         "calm" => AiRulerBrief.Heart(self), _ => 0L
     };
+
+    // 往「要办到的数」走到了多少：取地数夺来的城，结好数好感，别的就是眼下的数
+    private static long Reached(Kingdom self, AiRulerStep step) => step.kind switch
+    {
+        "take" => Math.Max(0L, Math.Min(step.size, step.start - Standing(self, step))), "friend" => Find(step.target) is { } friend ? DiplomacyLedger.Opinion(friend, self) : 0L, _ => Standing(self, step)
+    };
+
+    // 成效页：几成、眼下多少、要多少
+    public static (float share, string now, string want) Figures(Kingdom self, AiRulerStep step) =>
+        (Progress(self, step).share, string.Format(LM.Get("ai_ruler_now_" + step.kind), Reached(self, step)), string.Format(LM.Get("ai_ruler_want_" + step.kind), step.kind == "friend" ? Rules.friend_opinion : step.size));
+
+    private static void End(Kingdom self, AiRulerStep step, bool good)
+    {
+        (step.reached, step.later) = Progress(self, step);
+        step.state = good ? AiRulerTrack.Done : AiRulerTrack.Failed;
+        step.closed = World.world.getCurWorldTime();
+        step.closed_era = AiRulerBrief.YearText(self);
+    }
 
     // 办到了几成，与给人看的字
     public static (float share, string text) Progress(Kingdom self, AiRulerStep step)
@@ -94,14 +127,23 @@ public static class AiRulerCourse
     public static void Month(AiRulerSeat seat, Kingdom self)
     {
         AiRulerPlan plan = seat.plan;
-        if (!Running(plan)) return;
+        if (plan == null) return;
         bool moved = false;
-        foreach (AiRulerStep step in plan.steps.Where(step => !step.done && step.kind != "other"))
-            if (Progress(self, step).share >= 1f) step.done = moved = true;
+        foreach (AiRulerStep step in plan.steps.Where(step => !step.done && step.kind != "other" && step.state != AiRulerTrack.Failed))
+        {
+            // 结好不止看好感：结了盟、通了婚也算
+            int before = step.state;
+            step.done = Progress(self, step).share >= 1f;
+            if (!step.done) Rules.Track(step, Math.Min(Reached(self, step), step.size - 1L), World.world.getCurWorldTime());
+            if (step.done || step.state == AiRulerTrack.Failed) End(self, step, step.done);
+            moved |= step.state != before;
+        }
+        if (moved) AiRulerBook.Touch();
+        if (!Running(plan)) return;
         // 先打之国亡了、成了一家，不再挂着
         int count = plan.first.Count;
         plan.first = plan.first.Where(id => Find(id) is { } foe && !self.IsInSameEmpire(foe)).ToList();
-        if (moved || plan.first.Count != count) AiRulerBook.Touch();
+        if (plan.first.Count != count) AiRulerBook.Touch();
         // 没有回话的时候照旧例，钱也不替它花
         if (seat.failed.Length > 0) return;
         double income = (TreasurySystem.Report(self)?.operating_balance ?? 0L) / 12d;

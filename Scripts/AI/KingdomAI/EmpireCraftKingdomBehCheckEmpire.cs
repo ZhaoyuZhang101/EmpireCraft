@@ -212,8 +212,8 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
             }
             PersonView adopter = pKingdom == empire.CoreKingdom ? pKingdom.RulerPerson() : default;
             // 没有实体的皇帝：同 CanAdoptCentralInstitutions(本国之主、帝国、够格)，按国判
-            // 改制归 AI 管的由它定(见 AiRulerWorks)
-            if (adopter.Exists && !AiRulerBook.Reserves(pKingdom, "reform") && (adopter.Body != null
+            // 改制归 AI 管的，它近年定过就不来改(见 AiRulerWorks)
+            if (adopter.Exists && !AiRulerBook.Settled(pKingdom, "reform") && (adopter.Body != null
                     ? CompositeEmpireService.CanAdoptCentralInstitutions(adopter.Body)
                     : pKingdom.IsEmpire() && CompositeEmpireService.GetAdoptionStatus(empire).IsEligible))
             {

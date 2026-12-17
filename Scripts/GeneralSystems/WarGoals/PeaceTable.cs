@@ -711,6 +711,8 @@ public static class PeaceTable
         if (data.peace_talks_at >= 0d && now >= data.peace_talks_at && Date.getYearsSince(data.peace_talks_at) < 1) return;
         bool first = data.peace_talks_at < 0d;
         PeaceTermRules.Leverage attacker = PeaceTermRules.LeverageOf(war, true), defender = PeaceTermRules.LeverageOf(war, false);
+        // 存亡关头：誓死一战，或者请降了结(见 SurrenderSystem)
+        if (!first && SurrenderSystem.Yearly(war)) return;
         if (!first && TalksAllowed(war))
         {
             PeaceDeal deal = Offer(war);

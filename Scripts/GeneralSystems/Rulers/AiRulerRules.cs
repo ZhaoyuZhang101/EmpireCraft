@@ -32,7 +32,7 @@ public sealed class AiRulerAct
 // 回话里要办的一件事
 public sealed class AiRulerOrder
 {
-    public string Act = "", Value = "";
+    public string Act = "", Value = "", Why = "";
     public long Target = -1L;
 }
 
@@ -44,12 +44,27 @@ public sealed class AiRulerReply
     public AiRulerPlan Plan;
 }
 
-// 方略里的一步：结好、取地、休养、练兵、安民，或别的。size 是要办到的数，start 是立方略那天的数(见 AiRulerCourse)
-public sealed class AiRulerStep
+// 说过要办的一件：方略里的一步、每回办的一件事都是。办到哪儿了每月核一遍(见 AiRulerTally)
+public class AiRulerTrack
+{
+    public const int Going = 1, Done = 2, Stalled = 3, Failed = 4;
+    // 0 是还没记过的(旧档)，读档时照 done 补上
+    public int state;
+    // size 是要办到的数，start 是开头的数，now 是上回核的数
+    public long target_id = -1L, size, start, now;
+    public bool done;
+    // 上回有进展、了结的时间；到哪天为止(小于 0 不限)
+    public double moved = -1d, closed = -1d, until = -1d;
+    // 了结时办到了几成、是哪一年、后来怎样
+    public float reached;
+    public string closed_era = "", later = "";
+}
+
+// 方略里的一步：结好、取地、休养、练兵、安民，或别的(见 AiRulerCourse)
+public sealed class AiRulerStep : AiRulerTrack
 {
     public string kind = "", text = "", name = "";
-    public long target = -1L, size, start;
-    public bool done;
+    public long target = -1L;
 }
 
 // 管几年的方略(用户 2026-12-16 "感觉ai执政感觉影响力有限")：平时的行军、开战、花钱也照它走，见 AiRulerBook.Aims、Spares、Guards 与 AiRulerCourse
@@ -65,6 +80,21 @@ public sealed class AiRulerPlan
     public int army, build, relief, keep;
 }
 
+// 放权的一挡(用户 2026-12-17 "ai操控国家可以再自由一点""玩家可以调挡位")：一回几件、动用国库几成；
+// opinion 加在要对方的好感上，power 乘在要强过对方的倍数上；tax 一次至多挪几个百分点；summon 一回能召见几人，多问一次多花钱
+public sealed class AiRulerFreedom
+{
+    public int acts = 5, spend = 3, opinion, tax = 10, name_years = 10, summon;
+    public float power = 1f;
+}
+
+// 详略的一挡：国情里列几国、几城、前几回，每件事的缘由、理由、方略写几个字，回话上限；reads、writes 是估花费用的字数；note 写在国情里
+public sealed class AiRulerDetail
+{
+    public int targets = 10, cities = 12, past = 4, why = 16, reason = 320, strategy = 90, tokens = 7000, reads = 4000, writes = 800;
+    public string note = "";
+}
+
 // 额度怎么算：本机的不花钱；知道单价的按元；不知道单价的按 token；充值的按余额
 public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 
@@ -73,11 +103,22 @@ public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 public sealed class AiRulerRules
 {
     public int most_realms = 3, max_acts = 5, acts_most = 8, spend = 3, spend_most = 8, interval_years = 1, interval_most = 10, extra_gap_months = 3, court_gap_months = 6, court_hold_months = 8, max_tokens = 6000, idle_seconds = 180,
-        max_targets = 10, max_heirs = 8, max_proposals = 8, keep_decisions = 80, peace_hold_years = 4, tax_least = 1, tax_most = 60, tax_change = 10, gift_per_city = 20, gift_gap_years = 5, gift_opinion = 20,
-        strategy_chars = 90, title_chars = 24, reason_chars = 320;
+        max_targets = 10, max_heirs = 8, max_proposals = 8, keep_decisions = 80, peace_hold_years = 4, tax_least = 1, tax_most = 60, gift_per_city = 20, gift_gap_years = 5, gift_opinion = 20,
+        title_chars = 24;
+    // 定过的几年内现有规则不来改；没办成、没效果的几年内不再列；几年没进展算停滞；一件事最多核几年；同一人、同一官几年内不再挪
+    public int hold_years = 5, dud_years = 3, stall_years = 2, track_years = 5, post_years = 5, cleanse_gap_years = 5, lighten_gap_years = 3, lighten_least = 40, content_heart = 75, plans_kept = 3, peril_gap_years = 2, summon_ministers = 4;
+    // 兵额缺到几成才整训；蠲免花年入的几成
+    public float refit_least = 0.08f, lighten_share = 0.15f;
+    // 召见一回约收发多少(估花费用)；来使一方肯签的，本国许出去的钱一回至多占限额几成
+    public int summon_reads = 2500, summon_writes = 450;
+    public float summon_share = 0.5f;
+    // 自己看准了时机也会开战的性格；召见时能由 AI 一方许出去的条款
+    public List<string> warlike = new(), summon_gives = new();
+    public List<AiRulerFreedom> freedoms = new();
+    public List<AiRulerDetail> details = new();
     // 城、可选之事、官职、人选一回至多列几条；立村筑关一回试几块地
     public int max_cities = 12, max_options = 10, max_offices = 8, max_officials = 10, fort_tries = 16, flourish_base = 40, flourish_gap_years = 2, settle_cost = 60, road_cost = 15,
-        name_gap_years = 10, name_chars = 6, title_name_chars = 5, plan_years = 5, plan_most_years = 10, plan_steps = 5, step_chars = 8, friend_opinion = 40, pot_months = 36;
+        name_chars = 6, title_name_chars = 5, plan_years = 5, plan_most_years = 10, plan_steps = 5, step_chars = 8, friend_opinion = 40, pot_months = 36;
     // 国力是对方几倍才收得附庸、责得朝贡；先打之国在挑战线时加的分；提防之国算几分边患、留几成兵
     public float refit_per_man = 0.1f, relief_per_grain = 0.5f, flourish_per_building = 1.5f, vassal_power = 3f, tribute_power = 2f, aim_score = 0.6f, guard_threat = 3.5f, guard_share = 0.3f;
     public float budget_step = 1f, budget_most = 500f;
@@ -97,6 +138,20 @@ public sealed class AiRulerRules
     // 一回办几件、动用国库几成：旧档没记的照默认
     public int Most(int set) => set > 0 ? Math.Min(set, acts_most) : max_acts;
     public int Spend(int set) => set > 0 ? Math.Min(set, spend_most) : spend;
+
+    // 在行的一件，眼下的数是 value：够了就成，过了期落空，几年没再往前算停滞
+    public void Track(AiRulerTrack track, long value, double now)
+    {
+        if (track.state is AiRulerTrack.Done or AiRulerTrack.Failed) return;
+        if (value > track.now || track.moved < 0d) (track.now, track.moved) = (Math.Max(value, track.now), now);
+        track.state = value >= track.size ? AiRulerTrack.Done : track.until >= 0d && now >= track.until ? AiRulerTrack.Failed
+            : now - track.moved > stall_years * 60d ? AiRulerTrack.Stalled : AiRulerTrack.Going;
+    }
+
+    // 没记的(旧档)是第二挡「寻常」
+    public static int Level(int set, int count) => Math.Max(1, Math.Min(count, set > 0 ? set : 2));
+    public AiRulerFreedom Freedom(int set) => freedoms.Count == 0 ? new AiRulerFreedom() : freedoms[Level(set, freedoms.Count) - 1];
+    public AiRulerDetail Detail(int set) => details.Count == 0 ? new AiRulerDetail() : details[Level(set, details.Count) - 1];
 
     private int Chars(AiRulerAct act) => act.free switch { "name_chars" => name_chars, "title_name_chars" => title_name_chars, _ => 0 };
 
@@ -183,24 +238,25 @@ public sealed class AiRulerRules
         }
     }
 
-    // 认不出来的返回空。只认清单里有、没重复的事；多出来的不要
-    public AiRulerReply Parse(string text, int most = 0)
+    // 认不出来的返回空。只认清单里有、没重复的事；多收一倍备着，前头办不成的由后头的补上(见 AiRuler.Collect)
+    public AiRulerReply Parse(string text, int most = 0, int detail = 0)
     {
+        AiRulerDetail set = Detail(detail);
         JObject root = ObjectOf(text);
         if (root == null) return null;
         try
         {
             var reply = new AiRulerReply
             {
-                Strategy = Tidy(Word(root["strategy"]), strategy_chars), Title = Tidy(Word(root["title"]), title_chars), Reason = Tidy(Word(root["reason"]), reason_chars)
+                Strategy = Tidy(Word(root["strategy"]), set.strategy), Title = Tidy(Word(root["title"]), title_chars), Reason = Tidy(Word(root["reason"]), set.reason)
             };
             if (reply.Strategy.Length + reply.Title.Length + reply.Reason.Length == 0) return null;
             foreach (JToken item in root["acts"] as JArray ?? new JArray())
             {
-                if (item is not JObject made || reply.Orders.Count >= Most(most)) continue;
+                if (item is not JObject made || reply.Orders.Count >= Most(most) * 2) continue;
                 AiRulerAct act = Find(Word(made["act"]).Trim());
                 if (act == null) continue;
-                var order = new AiRulerOrder { Act = act.id, Target = act.Points || act.aim ? Number(Word(made["target"])) : -1L };
+                var order = new AiRulerOrder { Act = act.id, Target = act.Points || act.aim ? Number(Word(made["target"])) : -1L, Why = set.why > 0 ? Tidy(Word(made["why"]), set.why) : "" };
                 order.Value = Word(act.goals.Count > 0 ? made["goal"] ?? made["value"] : made["value"]).Trim().TrimEnd('%');
                 if (act.goals.Count > 0 && !act.goals.Contains(order.Value)) order.Value = act.goals[0];
                 if (act.values.Count > 0)
@@ -296,6 +352,6 @@ public sealed class AiRulerRules
     }
 
     // 税率一次至多挪几个百分点，不出上下限
-    public int TaxTo(int now, int wanted) =>
-        Math.Max(tax_least, Math.Min(tax_most, Math.Max(now - tax_change, Math.Min(now + tax_change, wanted))));
+    public int TaxTo(int now, int wanted, int change) =>
+        Math.Max(tax_least, Math.Min(tax_most, Math.Max(now - change, Math.Min(now + change, wanted))));
 }

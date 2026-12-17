@@ -120,6 +120,7 @@ public static partial class DecisionSystem
         LastCouncil.Clear();
         Unfit.Clear();
         LastDone.Clear();
+        DoneDefs.Clear();
         ByPlot.Clear();
         ByInitiator.Clear();
         ByTarget = new Dictionary<long, List<DecisionCase>>();
@@ -582,6 +583,8 @@ public static partial class DecisionSystem
     private static readonly Dictionary<long, Council> LastCouncil = new();
     // 各国各项决议上回办成的世界时刻(按 DefInfo.index)、各类上回办成的时刻(按 DecisionKind)；不存档，读档后从头记
     private static readonly Dictionary<long, (double[] byDef, double[] byKind)> LastDone = new();
+    // 各国各项上回办成的时间，亲自发起的大政也在内
+    private static readonly Dictionary<(long realm, string def), double> DoneDefs = new();
     // 各人各项决议上回验条件不合的时刻(见 DecisionScale.UnfitMonths)；不存档
     private static readonly Dictionary<long, double[]> Unfit = new();
     private static int _readyCursor;
@@ -947,6 +950,7 @@ public static partial class DecisionSystem
     private static void NoteDone(DecisionCase item)
     {
         if (item.realm < 0) return;
+        DoneDefs[(item.realm, item.def ?? "")] = World.world.getCurWorldTime();
         int index = Initiable.FindIndex(def => def.id == item.def);
         if (!LastDone.TryGetValue(item.realm, out var done))
         {
@@ -959,6 +963,9 @@ public static partial class DecisionSystem
         if (index >= 0 && index < done.byDef.Length) done.byDef[index] = now;
         done.byKind[(int)DecisionScale.KindOf(item.def)] = now;
     }
+
+    // 这一国上回办成这一项是哪天；没办成过的(或读档之后没记着的)小于 0
+    public static double DoneAt(Kingdom realm, string def) => realm != null && DoneDefs.TryGetValue((realm.id, def ?? ""), out double at) ? at : -1d;
 
     // 花费：先出个人钱袋；君主、城主办的是公事，个人不够的由国库(可支配的部分)出
     private static bool Public(PersonView person) => RolesOf(person, PublicRoles) != SchemeRole.None;

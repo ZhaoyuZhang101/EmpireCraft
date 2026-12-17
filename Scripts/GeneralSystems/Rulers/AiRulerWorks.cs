@@ -49,13 +49,41 @@ public static class AiRulerWorks
     // ───────── 用度 ─────────
     private static IEnumerable<CorpsData> Corps(Kingdom self) => CorpsSystem.Of(self).Where(corps => !corps.militia && corps.order_id < 0);
 
-    private static int RefitCost(Kingdom self) => Mathf.CeilToInt(Corps(self).Sum(corps => Mathf.Max(0f, corps.full - corps.strength)) * Rules.refit_per_man);
+    private static float Lacking(Kingdom self) => Corps(self).Sum(corps => Mathf.Max(0f, corps.full - corps.strength));
+
+    private static int RefitCost(Kingdom self) => Mathf.CeilToInt(Lacking(self) * Rules.refit_per_man);
 
     private static int Grain(City city) => Mathf.Clamp(Mathf.CeilToInt(CityPopulationSystem.Households(city) * 0.5f), 10, 500);
 
     private static List<City> Hungry(Kingdom self) => CitiesOf(self).Where(FamineUnrestSystem.InFamine).ToList();
 
     private static int FlourishCost(City city) => Rules.flourish_base + Mathf.CeilToInt((city.buildings?.Count ?? 0) * Rules.flourish_per_building);
+
+    // 没办成、没效果的记在哪
+    internal static string DudKey(string act, long city) => "dud:" + act + (city >= 0L ? city.ToString() : "");
+
+    private static bool Dud(AiRulerSeat seat, string act, long city) => Lately(seat, DudKey(act, city), Rules.dud_years);
+
+    // 列得出来的几座城里，这件事办得成的
+    private static List<City> Open(AiRulerSeat seat, string act, Kingdom self) =>
+        AiRulerBrief.Listed(self, Rules.Detail(seat.detail).cities).Where(city => CityWhy(seat, act, self, city) == null).ToList();
+
+    private static string CityWhy(AiRulerSeat seat, string act, Kingdom self, City city)
+    {
+        if (Dud(seat, act, city.data.id)) return "ai_ruler_why_lately";
+        switch (act)
+        {
+            case "raise": return CorpsSystem.ManualBlocker(self, city, true);
+            case "flourish": return Lately(seat, "flourish" + city.data.id, Rules.flourish_gap_years) ? "ai_ruler_why_lately" : null;
+            case "road":
+                if (self.capital == null || city == self.capital) return "ai_ruler_why_city";
+                return CityLeaderBonus.ConnectedToCapital(self, city) ? "ai_ruler_why_road" : null;
+            default: return null;
+        }
+    }
+
+    // 蠲免花多少：近一年岁入的一份
+    private static int LightenCost(Kingdom self) => Mathf.Max(Rules.lighten_least, Mathf.CeilToInt((TreasurySystem.Report(self)?.income ?? 0L) * Rules.lighten_share));
 
     // ───────── 办不办得成 ─────────
     public static string Why(AiRulerSeat seat, string id, Kingdom self, string value, long target)
@@ -65,24 +93,31 @@ public static class AiRulerWorks
         switch (id)
         {
             case "refit":
-                // 兵员八九不离十、士气足的不必整训
-                if (!Corps(self).Any(corps => corps.strength < corps.full * 0.95f || corps.org < 80f)) return "ai_ruler_why_drilled";
+                // 缺得不多、士气足的不必整训；上回没补上几个人的，等兵源养起来再说
+                if (Lacking(self) < Corps(self).Sum(corps => corps.full) * Rules.refit_least && !Corps(self).Any(corps => corps.org < 60f)) return "ai_ruler_why_drilled";
+                if (Dud(seat, id, -1L)) return "ai_ruler_why_recruits";
                 return AiRulerActs.Short(self, RefitCost(self));
             case "arm":
                 List<CorpsData> old = Corps(self).Where(CorpsArmSystem.CanRefit).ToList();
                 return old.Count == 0 ? "ai_ruler_why_armed" : AiRulerActs.Short(self, old.Min(CorpsArmSystem.RefitCost));
             case "raise":
-                City camp = city ?? CorpsSystem.ManualSeats(self, 1).FirstOrDefault();
-                return camp == null ? "corps_manual_unavailable" : CorpsSystem.ManualBlocker(self, camp, true) ?? AiRulerActs.Short(self, CorpsSystem.ManualCost(self, camp));
+                City camp = city ?? Open(seat, id, self).FirstOrDefault() ?? CorpsSystem.ManualSeats(self, 1).FirstOrDefault();
+                return camp == null ? "corps_manual_unavailable" : Dud(seat, id, camp.data.id) ? "ai_ruler_why_lately" : CorpsSystem.ManualBlocker(self, camp, true) ?? AiRulerActs.Short(self, CorpsSystem.ManualCost(self, camp));
             case "relief":
                 List<City> hungry = Hungry(self);
                 return hungry.Count == 0 ? "ai_ruler_why_fed" : AiRulerActs.Short(self, Mathf.CeilToInt(hungry.Min(Grain) * Rules.relief_per_grain));
             case "flourish":
-                if (city != null && Lately(seat, "flourish" + city.data.id, Rules.flourish_gap_years)) return "ai_ruler_why_lately";
-                return AiRulerActs.Short(self, city == null ? Rules.flourish_base : FlourishCost(city));
             case "road":
-                return self.capital == null || city == self.capital ? "ai_ruler_why_city" : AiRulerActs.Short(self, Rules.road_cost);
-            case "settle": return PureMapMode.Enabled ? AiRulerActs.Short(self, Rules.settle_cost) : "ai_ruler_why_pure";
+                if (city != null ? CityWhy(seat, id, self, city) is { } barred : (barred = Open(seat, id, self).Count > 0 ? null : "ai_ruler_why_built") != null) return barred;
+                return AiRulerActs.Short(self, id == "road" ? Rules.road_cost : city == null ? Rules.flourish_base : FlourishCost(city));
+            case "settle": return !PureMapMode.Enabled ? "ai_ruler_why_pure" : city != null && Dud(seat, id, target) ? "ai_ruler_why_land" : AiRulerActs.Short(self, Rules.settle_cost);
+            case "lighten":
+                if (AiRulerBrief.Heart(self) >= Rules.content_heart) return "ai_ruler_why_content";
+                return Lately(seat, "lighten", Rules.lighten_gap_years) ? "ai_ruler_why_lately" : AiRulerActs.Short(self, LightenCost(self));
+            case "cleanse":
+                if (Court(self) is { } rotten) return CorruptionSystem.CanCampaign(rotten, self) ? null : "ai_ruler_why_clean";
+                if (Lately(seat, "cleanse", Rules.cleanse_gap_years)) return "ai_ruler_why_lately";
+                return self.IsInEmpire() || CorruptionSystem.GetRate(self) < 0.25d ? "ai_ruler_why_clean" : null;
             case "decree":
                 if (asked) return DecreeWhy(self, Decrees.TryGetValue(value, out string decree) ? decree : "", -1L);
                 return Ready(self).Any(advice => IsReform(advice.id)) ? null : "ai_ruler_why_decree";
@@ -114,9 +149,11 @@ public static class AiRulerWorks
             case "chief":
                 if (Court(self) is not { } court || CourtSystem.DeciderPerson(court).role != "emperor") return "ai_ruler_why_regent";
                 if (id == "chief") return target < 0L || Fit(target).Exists ? null : "ai_ruler_why_person";
-                if (!asked) return Offices(court).Count > 0 ? null : "ai_ruler_why_office";
+                if (!asked) return Offices(seat, court).Count > 0 && (id != "appoint" || Officials(seat, court).Count > 0) ? null : "ai_ruler_why_office";
                 if (OfficeOf(court, value) is not { } office) return "ai_ruler_why_office";
                 if (id == "dismiss") return office.GetHolder().Alive ? null : "ai_ruler_why_vacant";
+                // 空缺随时补；在任的、刚挪过的人，几年内不再动
+                if (office.GetHolder().Alive && Lately(seat, "office" + AiRulerRules.Number(value), Rules.post_years) || Lately(seat, "post" + target, Rules.post_years)) return "ai_ruler_why_post";
                 return Fit(target).Exists && office.Accepts(Fit(target)) ? null : "ai_ruler_why_person";
         }
         return "diplomacy_reason_invalid";
@@ -148,6 +185,16 @@ public static class AiRulerWorks
 
     private static int RouteOf(string custom) =>
         custom switch { "dual" => CompositeEmpireService.RouteDual, "joint" => CompositeEmpireService.RouteJoint, _ => CompositeEmpireService.RouteAdopt };
+
+    // 这件事立的是哪项决议；不是决议的为空
+    internal static string PlotOf(AiRulerDeed deed) => deed.act switch
+    {
+        "decree" => Decrees.TryGetValue(deed.value, out string decree) ? decree : null, "move_capital" or "add_jing" or "remove_jing" or "set_zhili" => Decrees[deed.act],
+        "scheme" => deed.value, "sinicize" => deed.value == "institutions" ? AdoptPlot : deed.value == "customs" ? CultureReformSystem.Plot : null, _ => null
+    };
+
+    // 任的那一官，眼下还是不是他
+    internal static bool Holds(Empire empire, AiRulerDeed deed) => OfficeOf(empire, deed.value)?.GetHolder() is { Alive: true } holder && holder.Id == deed.target_id;
 
     private static string CustomName(string custom) => custom switch
     {
@@ -224,9 +271,13 @@ public static class AiRulerWorks
 
     private static List<OfficeObject> AllOffices(Empire empire) => empire.data.centerOffice?.GetAllOffices(empire) ?? new List<OfficeObject>();
 
-    // 空缺的在前
-    private static List<(int slot, OfficeObject office)> Offices(Empire empire) => AllOffices(empire).Select((office, slot) => (slot, office)).Where(item => item.office != null)
+    // 空缺的在前，近年动过的不列
+    private static List<(int slot, OfficeObject office)> Offices(AiRulerSeat seat, Empire empire) => AllOffices(empire).Select((office, slot) => (slot, office))
+        .Where(item => item.office != null && !(item.office.GetHolder().Alive && Lately(seat, "office" + item.slot, Rules.post_years)))
         .OrderBy(item => item.office.GetHolder().Alive).Take(Rules.max_offices).ToList();
+
+    private static List<PersonView> Officials(AiRulerSeat seat, Empire empire) =>
+        CourtSystem.CabinetCandidatePeople(empire).Where(person => !Lately(seat, "post" + person.Id, Rules.post_years)).Take(Rules.max_officials).ToList();
 
     private static OfficeObject OfficeOf(Empire empire, string value)
     {
@@ -261,18 +312,21 @@ public static class AiRulerWorks
     };
 
     // 附在可行之事后头：可填什么、要花多少
-    public static string Options(string act, Kingdom self)
+    public static string Options(AiRulerSeat seat, string act, Kingdom self)
     {
         string List(string key, IEnumerable<string> items) => AiRulerBrief.Say(key, string.Join("、", items));
         string Cost(long cost) => AiRulerBrief.Say("cost", cost);
+        string At() => AiRulerBrief.Say("cities_ok", string.Join(" ", Open(seat, act, self).Select(city => "C" + city.data.id)));
         switch (act)
         {
             case "refit": return Cost(RefitCost(self));
             case "arm": return Cost(Corps(self).Where(CorpsArmSystem.CanRefit).Sum(corps => (long)CorpsArmSystem.RefitCost(corps)));
-            case "raise": return Cost(CorpsSystem.ManualCost(self, CorpsSystem.ManualSeats(self, 1).FirstOrDefault()));
+            case "raise": return Cost(CorpsSystem.ManualCost(self, CorpsSystem.ManualSeats(self, 1).FirstOrDefault())) + At();
             case "relief": return Cost(Mathf.CeilToInt(Hungry(self).Sum(Grain) * Rules.relief_per_grain));
-            case "flourish": return Cost(FlourishCost(self.capital ?? CitiesOf(self).First()));
-            case "road": return Cost(Rules.road_cost);
+            case "flourish": return Cost(FlourishCost(self.capital ?? CitiesOf(self).First())) + At();
+            case "road": return Cost(Rules.road_cost) + At();
+            case "lighten": return Cost(LightenCost(self));
+            case "summon": return AiRulerAudience.Options(self);
             case "settle": return Cost(Rules.settle_cost);
             case "decree":
                 return List("options", Decrees.Where(pair => IsReform(pair.Value) && Ready(self).Any(advice => advice.id == pair.Value))
@@ -303,12 +357,12 @@ public static class AiRulerWorks
                 }));
             case "appoint":
                 Empire court = Court(self);
-                return "；" + List("offices", Offices(court).Select(item =>
+                return "；" + List("offices", Offices(seat, court).Select(item =>
                        {
                            PersonView holder = item.office.GetHolder();
                            return AiRulerBrief.Say("office", "O" + item.slot, OfficeName(item.office), holder.Alive ? holder.Name : AiRulerBrief.Say("office_vacant"));
                        })) + "；" +
-                       List("officials", CourtSystem.CabinetCandidatePeople(court).Take(Rules.max_officials).Select(person => AiRulerBrief.Say("official", "P" + person.Id, person.Name, person.Age)));
+                       List("officials", Officials(seat, court).Select(person => AiRulerBrief.Say("official", "P" + person.Id, person.Name, person.Age)));
         }
         return "";
     }
@@ -321,7 +375,9 @@ public static class AiRulerWorks
         PersonView ruler = self.RulerPerson();
         switch (id)
         {
-            case "refit": return Refit(self, deed);
+            case "refit": return Refit(seat, self, deed);
+            case "lighten": return Lighten(seat, self, deed);
+            case "cleanse": return Cleanse(seat, self, deed);
             case "arm": return Arm(self, deed);
             case "raise":
                 if (CorpsSystem.RaiseManual(self, city, true) is not { } raised) return CorpsSystem.LastManualFailure ?? "diplomacy_reason_failed";
@@ -378,16 +434,21 @@ public static class AiRulerWorks
                 deed.from = before.Alive ? before.Name : "";
                 deed.to = OfficeName(office);
                 office.SetPerson(person);
-                return office.actor_id == person.Id ? null : "ai_ruler_why_person";
+                if (office.actor_id != person.Id) return "ai_ruler_why_person";
+                seat.last["post" + person.Id] = seat.last["office" + AiRulerRules.Number(deed.value)] = World.world.getCurWorldTime();
+                return null;
             }
             case "dismiss":
             {
                 OfficeObject office = OfficeOf(empire, deed.value);
                 deed.from = office.GetHolder().Name;
+                deed.to = OfficeName(office);
                 office.RemoveActor();
                 return null;
             }
-            case "chief": return empire.SetCabinetLeader(Fit(deed.target_id)) ? null : "ai_ruler_why_person";
+            case "chief":
+                deed.from = empire.GetCabinetLeaderPerson() is { Alive: true } old ? old.Name : "";
+                return empire.SetCabinetLeader(Fit(deed.target_id)) ? null : "ai_ruler_why_person";
         }
         return "diplomacy_reason_failed";
     }
@@ -401,15 +462,75 @@ public static class AiRulerWorks
         return refused;
     }
 
-    private static string Refit(Kingdom self, AiRulerDeed deed)
+    private static string Refit(AiRulerSeat seat, Kingdom self, AiRulerDeed deed)
     {
-        float before = Corps(self).Sum(corps => corps.strength);
+        float lacking = Lacking(self), before = Corps(self).Sum(corps => corps.strength);
         if (CorpsSystem.Refit(self) == 0) return "diplomacy_reason_failed";
         int men = Mathf.Max(0, Mathf.RoundToInt(Corps(self).Sum(corps => corps.strength) - before));
         // 兵源不够补不满的，只算补上的人
         self.SubMoney(Mathf.CeilToInt(men * Rules.refit_per_man), TreasuryCategory.Military);
         deed.gain = string.Format(LM.Get("ai_ruler_gain_men"), men);
+        // 兵源跟不上：缺的补不上一成，几年内不必再提
+        if (men >= lacking * 0.1f) return null;
+        seat.last[DudKey("refit", -1L)] = World.world.getCurWorldTime();
+        return "ai_ruler_why_recruits";
+    }
+
+    // 蠲免：替百姓免一年杂派，国库的钱还给各城
+    private static string Lighten(AiRulerSeat seat, Kingdom self, AiRulerDeed deed)
+    {
+        int heart = AiRulerBrief.Heart(self), cost = LightenCost(self);
+        self.SubMoney(cost, TreasuryCategory.Welfare);
+        List<City> cities = CitiesOf(self).ToList();
+        foreach (City city in cities) EnterpriseSystem.ReturnToLocal(city, cost / Mathf.Max(1, cities.Count));
+        if (Court(self) is { } empire)
+        {
+            foreach (SocialClass folk in (SocialClass[])Enum.GetValues(typeof(SocialClass)))
+                if (PopularGrievance.IsCommoner(folk)) ClaimPolicySystem.AddGrievance(empire, folk, -8f);
+            MaladySystem.Relieve(empire, MaladySystem.Levies, 10f);
+            if (empire.data.constitutional_economy is { } state) state.harsh_burden = Mathf.Max(0f, state.harsh_burden - 6f);
+        }
+        else if (!self.IsInEmpire()) self.GetOrCreate().harsh_burden = Mathf.Max(0f, self.GetOrCreate().harsh_burden - 8f);
+        seat.last["lighten"] = World.world.getCurWorldTime();
+        int rise = AiRulerBrief.Heart(self) - heart;
+        if (rise > 0) deed.gain = string.Format(LM.Get("ai_ruler_gain_heart"), rise);
+        Tell(self, string.Format(LM.Get("ai_ruler_log_lighten"), self.GetKingdomFullName()));
         return null;
+    }
+
+    // 整顿吏治：帝国走现成的那一套，独立之国照样办最重的三城
+    private static string Cleanse(AiRulerSeat seat, Kingdom self, AiRulerDeed deed)
+    {
+        int Rate() => Mathf.RoundToInt((float)((Court(self) is { } court ? CorruptionSystem.GetRate(court) : CorruptionSystem.GetRate(self)) * 100d));
+        deed.from = Rate() + "%";
+        if (Court(self) is { } empire)
+        {
+            if (!CorruptionSystem.TryCampaign(empire, self)) return "ai_ruler_why_clean";
+            Tell(self, string.Format(LM.Get("anticorruption_campaign_history"), empire.GetEmpireFullName()));
+        }
+        else
+        {
+            self.AddCorruptionRate(-0.05d);
+            foreach (City city in CitiesOf(self).OrderByDescending(city => city.GetCorruptionRate()).Take(3)) city.AddCorruptionRate(-0.1d);
+            seat.last["cleanse"] = World.world.getCurWorldTime();
+            Tell(self, string.Format(LM.Get("anticorruption_campaign_history"), self.GetKingdomFullName()));
+        }
+        deed.to = Rate() + "%";
+        return null;
+    }
+
+    private static void Tell(Kingdom self, string text) => EventRecorder.Record(Court(self), text, default(PersonView), self);
+
+    // 一回里的任免并成一句记进国史，逐条记太碎
+    public static void TellPosts(Kingdom self, List<AiRulerDeed> deeds)
+    {
+        List<AiRulerDeed> done = deeds.Where(deed => deed.done && deed.act is ("appoint" or "dismiss" or "chief")).ToList();
+        if (done.Count == 0) return;
+        Tell(self, string.Format(LM.Get("ai_ruler_log_posts"), self.GetKingdomFullName(), string.Join("、", done.Select(deed => deed.act switch
+        {
+            "appoint" => string.Format(LM.Get("ai_ruler_log_appoint"), deed.target, deed.to), "dismiss" => string.Format(LM.Get("ai_ruler_log_dismiss"), deed.from, deed.to),
+            _ => string.Format(LM.Get("ai_ruler_log_chief"), deed.target)
+        }))));
     }
 
     // 兵多的先换，钱不够了就停
@@ -465,9 +586,10 @@ public static class AiRulerWorks
     {
         int cost = FlourishCost(city);
         (int built, int upgraded) = CityConstructionSystem.Flourish(city);
+        // 没有可修的也记一笔，免得月月都看它
+        seat.last["flourish" + city.data.id] = World.world.getCurWorldTime();
         if (built + upgraded == 0) return "ai_ruler_why_built";
         self.SubMoney(cost, TreasuryCategory.Construction);
-        seat.last["flourish" + city.data.id] = World.world.getCurWorldTime();
         deed.gain = string.Format(LM.Get("ai_ruler_gain_built"), built, upgraded);
         return null;
     }
@@ -506,7 +628,7 @@ public static class AiRulerWorks
             switch (pot)
             {
                 case "army":
-                    if (Why(seat, "refit", self, "", -1L) == null) Refit(self, deed);
+                    if (Why(seat, "refit", self, "", -1L) == null) Refit(seat, self, deed);
                     else if (Why(seat, "arm", self, "", -1L) == null) Arm(self, deed);
                     break;
                 case "relief":
@@ -516,8 +638,7 @@ public static class AiRulerWorks
                     City city = CitiesOf(self).Where(item => !Lately(seat, "flourish" + item.data.id, Rules.flourish_gap_years * 3))
                         .OrderByDescending(CityPopulationSystem.GetTotal).FirstOrDefault();
                     if (city == null || FlourishCost(city) > AiRulerActs.Purse) break;
-                    // 没有可修的也记一笔，免得月月都看它
-                    if (Flourish(seat, self, city, deed) != null) seat.last["flourish" + city.data.id] = World.world.getCurWorldTime();
+                    Flourish(seat, self, city, deed);
                     break;
             }
         }

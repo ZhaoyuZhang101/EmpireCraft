@@ -17,7 +17,7 @@ using NeoModLoader.General;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // AI 君主定名号(用户 2026-12-17 "可以允许ai改国号什么的")：国号、国体称呼、年号、城名、国旗，都由它自己起。
-// 落地照各处亲手改名的办法；各样名号隔 name_gap_years 年才改一回，免得年年换
+// 落地照各处亲手改名的办法；各样名号隔几年才改一回(见 AiRuler.json 的 freedoms)，免得年年换
 public static class AiRulerNames
 {
     private const double Year = 60d;
@@ -46,7 +46,7 @@ public static class AiRulerNames
             if (!empire.CanChangeYearName()) return "ai_ruler_why_lately";
             return asked && value == empire.data.year_name ? "ai_ruler_why_same" : null;
         }
-        if ((id != "city_name" || city >= 0L) && seat.last.TryGetValue(Key(id, city), out double at) && World.world.getCurWorldTime() - at < Rules.name_gap_years * Year)
+        if ((id != "city_name" || city >= 0L) && seat.last.TryGetValue(Key(id, city), out double at) && World.world.getCurWorldTime() - at < Rules.Freedom(seat.freedom).name_years * Year)
             return "ai_ruler_why_lately";
         // 天皇的朝廷国号只写天下的名字(见 JapanCourt)
         if (id is "realm_name" or "realm_suffix" && empire != null && JapanCourt.IsCourt(empire)) return "ai_ruler_why_era";

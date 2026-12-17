@@ -145,8 +145,13 @@ public static class AiRulerCourt
     {
         PersonView heir = Candidates(self).Find(person => person.Identity.id == deed.target_id), old = self.GetHeirPerson();
         deed.from = old.Alive ? old.Name : "";
-        self.DesignateHeir(heir);
-        self.SetHeir(heir);
+        // 同皇帝自己立储一样记国史、上提示、入本人生平；秘密立储的不张扬
+        if (HeirNamingSystem.MayName(self)) HeirNamingSystem.Name(self, self.RulerPerson(), heir);
+        else
+        {
+            self.DesignateHeir(heir);
+            self.SetHeir(heir);
+        }
         // 行秘密立储的：从今年起算，十年内不另定(见 LateImperialSystem.Designate)
         self.GetOrCreate().secret_heir_at = World.world.getCurWorldTime();
         deed.target = deed.to = heir.Name;

@@ -11,11 +11,13 @@ using Newtonsoft.Json;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 办的一件事与结果。why 是没办成的缘由(本地化键)
-public sealed class AiRulerDeed
+public sealed class AiRulerDeed : AiRulerTrack
 {
     public string act = "", value = "", target = "", from = "", to = "", why = "";
-    public long target_id = -1L;
-    public bool done;
+    // AI 自己说的为什么办这一件
+    public string reason = "";
+    // 宣的那场仗；-1 是还没打起来
+    public long war = -1L;
     // 花了国库多少、得了什么；note 是没办成的细处(权威差多少)
     public long spent;
     public string gain = "", note = "";
@@ -27,6 +29,8 @@ public sealed class AiRulerDecision
     public double at;
     public int year;
     public string era = "", cause = "", title = "", reason = "", model = "";
+    // 当时的形势(见 AiRulerBrief.Situation)
+    public string situation = "";
     public List<AiRulerDeed> deeds = new();
     public int cities, army, heart;
     public long money;
@@ -40,6 +44,12 @@ public sealed class AiRulerSeat
     public List<string> powers = new();
     // most：一回至多办几件；spend：一回至多动用国库几成。0 = 照默认(旧档)
     public int interval = 1, most, spend;
+    // 放权、详略各在第几挡，1 起；0 是旧档，照「寻常」
+    public int freedom, detail;
+    // 换挡、换性格、换接口时的问数与花费：往后的平均从这里算起
+    public int mark_asks;
+    public long mark_tokens;
+    public double mark_cost;
     // 收回了的留着历年决策；stopped 是收回的缘由(budget 额度用完，空 = 自己收回)
     public bool active = true;
     public string stopped = "";
@@ -63,8 +73,10 @@ public sealed class AiRulerSeat
     public Dictionary<long, double> gifts = new();
     // 管几年的方略，与照方略每月攒下的款子
     public AiRulerPlan plan;
+    // 先前的几份，成没成留着看
+    public List<AiRulerPlan> plans_past = new();
     public Dictionary<string, double> pots = new();
-    // 各样名号、各城修治上回是哪天：隔得太近的不再办
+    // 各样名号、各城修治上回是哪天：隔得太近的不再办。did: 哪项职权上回定过，dud: 哪件事没办成、没效果，post、office 哪人哪官动过
     public Dictionary<string, double> last = new();
     // 入主之后它定的治理路线(见 CompositeEmpireService.UpdateRoute)；0 = 照局势
     public int route;
@@ -146,6 +158,10 @@ public static class AiRulerBook
 #endif
     }
 
+    // 这一项是它定的，还没过几年：现有规则不来改。没定过、定了多年的照现有规则自动办，免得没人管
+    public static bool Settled(Kingdom kingdom, string power) => _seats.Count > 0 && Reserves(kingdom, power) &&
+        Of(kingdom).last.TryGetValue("did:" + power, out double at) && World.world.getCurWorldTime() - at < Rules.hold_years * 60d;
+
     // AI 自己问"能不能打"时，不拿下面那道闸拦自己
     [ThreadStatic] private static int _free;
 
@@ -156,7 +172,7 @@ public static class AiRulerBook
         finally { _free--; }
     }
 
-    // AI 管着战争的国，别的系统替它定的外战不算数，只打它自己点过头的。
+    // AI 管着战争的国：雄主、权谋照常由现有规则抓时机开战，只避开方略里说了不犯的；守成、昏君只打自己点过头的。
     // 起兵内乱由开战总入口先行放行(见 WarReach.LawForbids)；剧本、神力照旧
     public static bool Forbids(Kingdom attacker, Kingdom target)
     {
@@ -167,7 +183,9 @@ public static class AiRulerBook
         if (seat.Holds("court") && ClaimRunning(attacker)) return false;
         // 方略里先打的那国：别的系统看准了时机就去打，不必等它再点头
         if (target != null && Aims(attacker, target)) return false;
-        return target == null || seat.sworn != target.id || World.world.getCurWorldTime() > seat.sworn_until;
+        if (target != null && seat.sworn == target.id && World.world.getCurWorldTime() <= seat.sworn_until) return false;
+        if (Rules.warlike.Contains(seat.person)) return target != null && Listed(attacker, target, plan => plan.spare);
+        return true;
     }
 
     private static bool ClaimRunning(Kingdom kingdom) =>
@@ -329,12 +347,22 @@ public static class AiRulerBook
             seat.pending_name ??= "";
             seat.pots ??= new Dictionary<string, double>();
             seat.last ??= new Dictionary<string, double>();
-            if (seat.plan is { } plan)
+            seat.plans_past = (seat.plans_past ?? new List<AiRulerPlan>()).Where(past => past != null).ToList();
+            foreach (AiRulerDecision made in seat.decisions)
+            {
+                made.deeds ??= new List<AiRulerDeed>();
+                made.situation ??= "";
+                foreach (AiRulerDeed deed in made.deeds)
+                    if (deed.state == 0) deed.state = deed.done ? AiRulerTrack.Done : AiRulerTrack.Failed;
+            }
+            foreach (AiRulerPlan plan in seat.plans_past.Append(seat.plan).Where(plan => plan != null))
             {
                 plan.steps = (plan.steps ?? new List<AiRulerStep>()).Where(step => step != null).ToList();
                 plan.first ??= new List<long>();
                 plan.spare ??= new List<long>();
                 plan.guard ??= new List<long>();
+                foreach (AiRulerStep step in plan.steps)
+                    if (step.state == 0) step.state = step.done ? AiRulerTrack.Done : AiRulerTrack.Going;
             }
         }
         Touch();

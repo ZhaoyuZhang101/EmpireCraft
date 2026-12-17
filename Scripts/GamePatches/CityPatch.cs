@@ -814,6 +814,9 @@ public class CityPatch : GamePatch
         // 开战时的城还握着过半就不降，丢了都城也只是迁都再战(见 CapitalRetreat)
         if (HoldsMajority(attackerKingdom, defenderEmpire.CoreKingdom, defenderKingdom, totalCities, totalCities - occupiedCities)) return false;
 
+        // 立誓死战的，逼降不从
+        if (SurrenderSystem.Standing(defenderEmpire.CoreKingdom)) return false;
+
         int surrenderChance = CalculateEmpirePressureSurrenderChance(defenderEmpire, hitEmpireCapital, reachedThird);
         if (surrenderChance <= 0) return false;
         if (surrenderChance < 70 && UnityEngine.Random.Range(0, 100) >= surrenderChance) return false;
@@ -922,6 +925,14 @@ public class CityPatch : GamePatch
 
             targetCity.joinAnotherKingdom(occupier, true);
         }
+    }
+
+    // 帝国举国归附(见 SurrenderSystem)：中央连同没有外交自主的各州一并交出
+    internal static bool SurrenderEmpire(Empire empire, Kingdom lord)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        ForceEmpirePressureSurrenderTo(empire, lord, null);
+        return core == null || core.isRekt() || core.cities.Count == 0;
     }
 
     private static void ForceEmpirePressureSurrenderTo(Empire defenderEmpire, Kingdom occupier, City capturedCity)

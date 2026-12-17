@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 平常的皇帝一辈子不立，储君全按继承法算，身后还当"没有册立储君"闹诸王争位：
 //   · 有皇子：皇帝到了年纪，每年有机会册立——多半就是按继承法该立的那位，明君更肯舍长立贤；
 //   · 没有可继位的子嗣：年纪再大些，从宗室诸王里择亲近的立，日后有了子嗣再让位(见 EmpireCraftKingdomBehCheckHeir.DesignationPool)。
-// 立过的不再重立，改立走废太子那几条。秘密立储、选帝、强者继承的不立；席位亲自领着的、把立嗣交给 AI 的由他们自己定。
+// 立过的不再重立，改立走废太子那几条。秘密立储、选帝、强者继承的不立；席位亲自领着的由他自己定；交给 AI 的，它没立就照常册立，立过的几年内不改。
 // 年纪与机会在 GenealogyRules.json
 public static class HeirNamingSystem
 {
@@ -69,7 +69,7 @@ public static class HeirNamingSystem
     }
 
     private static bool Applies(Empire empire, Kingdom core) =>
-        MayName(core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Reserves(core, "heir");
+        MayName(core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Settled(core, "heir");
 
     // 这一国的储君能不能由国君册立：世袭的；秘密立储、选帝、强者继承的不行
     public static bool MayName(Kingdom core)

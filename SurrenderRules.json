@@ -1,0 +1,23 @@
+{
+  "lost_share": 0.34,
+  "deep_share": 0.5,
+  "annex_share": 0.7,
+  "power_ratio": 2.0,
+  "stand_years": 3,
+  "stand_cities": 12,
+  "stand_levy": 0.04,
+  "base": 0.1,
+  "per_lost": 0.6,
+  "capital": 0.15,
+  "per_ratio": 0.06,
+  "ratio_most": 0.3,
+  "legitimacy": 0.25,
+  "alien": 0.15,
+  "hero": 0.25,
+  "weak": 0.15,
+  "minor": 0.1,
+  "price_cede": 0.25,
+  "price_submit": 0.15,
+  "cede_most": 0.34,
+  "stand_below": 0.3
+}

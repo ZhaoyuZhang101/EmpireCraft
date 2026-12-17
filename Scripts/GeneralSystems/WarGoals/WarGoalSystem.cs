@@ -593,7 +593,7 @@ public static class WarGoalSystem
     }
 
     // owners 的城里被 occupiers 一方占了一半以上地块的：城 → 占得最多的那国
-    private static List<(City city, Kingdom holder)> HeldCities(War war, IEnumerable<Kingdom> owners, IEnumerable<Kingdom> occupiers)
+    internal static List<(City city, Kingdom holder)> HeldCities(War war, IEnumerable<Kingdom> owners, IEnumerable<Kingdom> occupiers)
     {
         var result = new List<(City, Kingdom)>();
         List<Kingdom> side = occupiers.Where(kingdom => kingdom?.data != null && !kingdom.isRekt()).ToList();

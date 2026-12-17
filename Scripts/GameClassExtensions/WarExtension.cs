@@ -32,6 +32,8 @@ public static class WarExtension
         public double peace_talks_at = -1d;
         public int peace_momentum_attacker;
         public int peace_momentum_defender;
+        // 立誓死战的国到哪一天为止不请降(见 SurrenderSystem)；没有为空
+        public Dictionary<long, double> last_stand;
         public long war_goal_capital_id = -1L;
         // 战功(见 WarMerit)：各参战国歼敌(人)、会战得胜记的点数；这场仗里易过手的城
         public Dictionary<long, float> merit_kills;

@@ -126,10 +126,7 @@ public static class Audience
         string refused = "unset";
         if (provider != null)
         {
-            ask.Facts = AudienceFacts.Of(ask.Guest, ask.Question, ask.Other);
-            if (ask.Guest.Envoy) ask.Options = AudienceParley.Options(ask.Guest);
-            refused = ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options != null), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
-                Rules.max_tokens, Rules.idle_seconds);
+            refused = Send(ask, provider);
         }
         if (refused != null)
         {
@@ -139,6 +136,19 @@ public static class Audience
         Ask = ask;
         AudienceBook.Touch();
     }
+
+    // 把实情、可议之款附上，发给这一家(AI 君主自己召见也走这里，见 AiRulerAudience)；没发成的返回缘由
+    internal static string Send(AudienceAsk ask, ScribeProvider provider)
+    {
+        ask.World = ScribeArchive.World;
+        ask.Facts = AudienceFacts.Of(ask.Guest, ask.Question, ask.Other);
+        if (ask.Guest.Envoy) ask.Options = AudienceParley.Options(ask.Guest);
+        return ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options != null), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
+            Rules.max_tokens, Rules.idle_seconds);
+    }
+
+    // 收到的话；认不出来的返回空
+    internal static AudienceReply Read(AudienceAsk ask) => ask.Failed == null ? Rules.Parse(ask.Text, ask.Facts.List, LM.Get("audience_unsaid"), ask.Options) : null;
 
     public static void Again()
     {
@@ -180,7 +190,7 @@ public static class Audience
         if (!ask.Done || BackgroundSave.Busy) return;
         Ask = null;
         ask.Charge();
-        AudienceReply reply = ask.Failed == null ? Rules.Parse(ask.Text, ask.Facts.List, LM.Get("audience_unsaid"), ask.Options) : null;
+        AudienceReply reply = Read(ask);
         if (reply == null)
         {
             Fail(ask, ask.Failed ?? "garbled", ask.Status);
@@ -192,7 +202,7 @@ public static class Audience
         Begin(new AudienceAsk { Guest = second, Question = ask.Question, Other = PersonView.Of(ask.Guest.Who.Identity), Heard = reply.Say });
     }
 
-    private static void Keep(AudienceAsk ask, AudienceReply reply)
+    internal static void Keep(AudienceAsk ask, AudienceReply reply)
     {
         PersonalClanIdentity self = ask.Guest.Who.Identity;
         // 推到谁头上：只认给过它的那几个人

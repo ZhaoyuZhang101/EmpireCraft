@@ -6,6 +6,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
+using NeoModLoader.General;
 using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -49,7 +50,7 @@ public static class AiRulerActs
 
     // 练兵、赈济、营建、改制、迁都，与决议、科技、任免(见 AiRulerWorks)
     private static bool IsWork(AiRulerAct act) =>
-        act.power is "drill" or "relief" or "build" or "reform" or "move" || act.id is "scheme" or "research" or "appoint" or "dismiss" or "chief";
+        act.power is "drill" or "relief" or "build" or "reform" or "move" || act.id is "cleanse" or "scheme" or "research" or "appoint" or "dismiss" or "chief";
 
     private static int GiftCost(Kingdom target) => Rules.gift_per_city * Math.Max(1, target.cities?.Count ?? 1);
 
@@ -59,7 +60,8 @@ public static class AiRulerActs
         if (!seat.Holds(act.power)) return "ai_ruler_why_power";
         if (act.target && (target?.data == null || target.isRekt() || target == self)) return "diplomacy_reason_invalid";
         if (act.city && person >= 0L && AiRulerWorks.CityOf(self, person) == null) return "ai_ruler_why_city";
-        if (act.opinion is { } least && DiplomacyLedger.Opinion(target, self) < least) return "ai_ruler_why_cold";
+        AiRulerFreedom free = Rules.Freedom(seat.freedom);
+        if (act.opinion is { } least && DiplomacyLedger.Opinion(target, self) < least + free.opinion) return "ai_ruler_why_cold";
         switch (act.id)
         {
             case "declare":
@@ -74,6 +76,13 @@ public static class AiRulerActs
                 if (!PeaceTable.Usable(war)) return "ai_ruler_why_table";
                 return WarPeaceRules.MayNegotiate(war) ? null : "ai_ruler_why_soon";
             case "ally": return DiplomacyLaws.AllianceBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+            case "stand":
+                return SurrenderSystem.Peril(self) is { } last ? SurrenderSystem.Why(last, self, SurrenderRules.Stand) : "surrender_why_firm";
+            case "yield":
+                if (WarBetween(self, target) is not { } lost) return "diplomacy_reason_not_at_war";
+                if (!string.IsNullOrEmpty(value)) return SurrenderSystem.Why(lost, self, value);
+                return act.values.Select(way => SurrenderSystem.Why(lost, self, way)).OrderBy(barred => barred != null).First();
+            case "aid": return SurrenderSystem.AidWhy(self, target);
             case "leave_alliance": return self.hasAlliance() ? null : "diplomacy_reason_no_alliance";
             case "marry": return DiplomacyLaws.MarriageBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "pact": return DiplomacyLaws.PactBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
@@ -89,10 +98,10 @@ public static class AiRulerActs
                 return WarSituation.Power(target) <= WarSituation.Power(self) ? "ai_ruler_why_strong" : DiplomacyActions.Check(Diplomacy("tribute"), self, target);
             case "take_tribute":
                 if (Own(self) == null) return "diplomacy_reason_not_empire";
-                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.tribute_power) return "ai_ruler_why_weak";
+                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.tribute_power * free.power) return "ai_ruler_why_weak";
                 return DiplomacyActions.Check(Diplomacy("tribute"), target, self);
             case "vassalize":
-                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.vassal_power) return "ai_ruler_why_weak";
+                if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.vassal_power * free.power) return "ai_ruler_why_weak";
                 return DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "protect":
             case "end_tribute":
@@ -104,11 +113,12 @@ public static class AiRulerActs
                 if (!TaxOwner(self) || !KingdomTax.Allowed(self)) return "fiscal_tax_locked";
                 if (string.IsNullOrEmpty(value)) return null;
                 if (!Rate(value, out int wanted)) return "diplomacy_reason_invalid";
-                return Rules.TaxTo(TaxOf(self), wanted) == TaxOf(self) ? "ai_ruler_why_same" : null;
+                return Rules.TaxTo(TaxOf(self), wanted, free.tax) == TaxOf(self) ? "ai_ruler_why_same" : null;
             case "rule":
             case "affair":
             case "propose": return AiRulerCourt.Why(act.id, self, value);
             case "heir": return AiRulerCourt.HeirWhy(self, person);
+            case "summon": return AiRulerAudience.Why(seat, self, person);
         }
         if (act.power == "name") return AiRulerNames.Why(seat, act.id, self, value, person);
         if (IsWork(act)) return AiRulerWorks.Why(seat, act.id, self, value, person);
@@ -172,9 +182,9 @@ public static class AiRulerActs
         Kingdom target = act.target ? World.world.kingdoms.get(order.Target) : null;
         var deed = new AiRulerDeed
         {
-            act = act.id, value = order.Value, target_id = order.Target,
+            act = act.id, value = order.Value, target_id = order.Target, reason = order.Why,
             target = target?.data != null ? target.GetKingdomName() : act.city ? AiRulerWorks.CityOf(self, order.Target)?.GetCityName() ?? ""
-                : act.id == "heir" ? AiRulerCourt.NameOf(order.Target) : act.person ? AiRulerWorks.PersonName(order.Target)
+                : act.id is "heir" or "summon" ? AiRulerCourt.NameOf(order.Target) : act.person ? AiRulerWorks.PersonName(order.Target)
                 : IsWork(act) ? AiRulerWorks.Title(act.id, self, order.Value) : AiRulerCourt.About(act.id, self, order.Value)
         };
         long money = self.GetMoney();
@@ -194,7 +204,16 @@ public static class AiRulerActs
         }
         deed.spent = Math.Max(0L, money - self.GetMoney());
         if (Purse is { } left) Purse = Math.Max(0L, left - deed.spent);
-        if (!deed.done) deed.note = AiRulerWorks.Note(act.id, deed.why, self, order.Value);
+        double now = World.world.getCurWorldTime();
+        if (deed.done) seat.last["did:" + act.power] = now;
+        else
+        {
+            deed.note = AiRulerWorks.Note(act.id, deed.why, self, order.Value);
+            // 花得起却没办成的，几年内不再列给它，免得年年空跑
+            if (act.power is "drill" or "relief" or "build" && deed.why is not ("ai_ruler_why_purse" or "statecraft_reason_no_money" or "ai_ruler_why_lately"))
+                seat.last[AiRulerWorks.DudKey(act.id, order.Target)] = now;
+        }
+        AiRulerTally.Open(deed, self);
         return deed;
     }
 
@@ -217,6 +236,14 @@ public static class AiRulerActs
                 if (!PeaceTable.SignDeal(war, deal, target)) return "ai_ruler_why_refused";
                 deed.to = terms;
                 return null;
+            case "stand":
+                deed.gain = string.Format(LM.Get("ai_ruler_gain_levy"), SurrenderSystem.MakeStand(SurrenderSystem.Peril(self), self));
+                return null;
+            case "yield":
+                string refused = SurrenderSystem.Offer(WarBetween(self, target), self, deed.value, out string given);
+                deed.to = given;
+                return refused;
+            case "aid": return SurrenderSystem.CallAid(self, target) ? null : "diplomacy_reason_failed";
             case "leave_alliance":
                 Kingdom ally = self.getAlliance().kingdoms_list.FirstOrDefault(member => member != self && member?.data != null && !member.isRekt());
                 return DiplomacyActions.Do(Diplomacy(act.id), self, ally, WarGoal.None);
@@ -230,13 +257,14 @@ public static class AiRulerActs
             case "tax":
                 int rate = TaxOf(self);
                 Rate(deed.value, out int wanted);
-                KingdomTax.Step(self, Rules.TaxTo(rate, wanted) - rate);
+                KingdomTax.Step(self, Rules.TaxTo(rate, wanted, Rules.Freedom(seat.freedom).tax) - rate);
                 return TaxOf(self) == rate ? "fiscal_tax_locked" : null;
             case "trade": return CommodityMarketSystem.SetPolicy(self, (TradePolicy)Enum.Parse(typeof(TradePolicy), deed.value, true));
             case "rule":
             case "affair":
             case "propose": return AiRulerCourt.Run(act.id, self, deed);
             case "heir": return AiRulerCourt.RunHeir(self, deed);
+            case "summon": return AiRulerAudience.Summon(seat, self, deed);
             // 责其朝贡：称臣的是对方
             case "take_tribute": return DiplomacyActions.Do(Diplomacy("tribute"), target, self, WarGoal.None);
         }

@@ -44,7 +44,7 @@
 | `Administration` | 行政区划、控制力、飞地、异族之地 |
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
-| `WarGoals` | 开战理由、目标、战局、议和、战后 |
+| `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |
 | `Warfare` | 军团、战线、都督区与附编、后勤、海军、空袭、屠戮 |
 | `Rebellion` | 叛乱、自立、革命、复辟、军阀 |
 | `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal` |
