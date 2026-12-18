@@ -1,0 +1,14 @@
+{
+  "strong_cities": 4,
+  "garrison_burden": 0.4,
+  "weak_burden": 0.8,
+  "garrison_bias": 40,
+  "weak_bias": 15,
+  "suppress_strong": 0.6,
+  "suppress_weak": 0.25,
+  "pacify_share": 0.5,
+  "merge_tiles": 90,
+  "fade_years": 3,
+  "petty_cities": 2,
+  "tidy_most": 6
+}

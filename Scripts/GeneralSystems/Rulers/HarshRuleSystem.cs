@@ -180,6 +180,8 @@ public static class HarshRuleSystem
             ResetStreet(state);
             TryUprising(empire.kingdoms_list, state.harsh_burden, state.harsh_main_cause, empire, false);
         }
+        // 久不成事的小股民变归附或溃散(见 LateUprisings)
+        LateUprisings.Tidy(empire);
     }
 
     // 独立王国：每年随城市年度更新扫一次(见 CityPatch)
@@ -261,7 +263,8 @@ public static class HarshRuleSystem
         {
             Empire empire = kingdom.GetEmpire();
             if (empire == null || ModernLegitimacy.Applies(empire)) return 0;
-            burden = GetBurden(empire);
+            // 割据的军府只吃帝国苛政的几成(见 LateUprisings)
+            burden = GetBurden(empire) * LateUprisings.BurdenShare(kingdom, empire);
         }
         else burden = GetBurden(kingdom);
         return burden <= 20f ? 0 : -Mathf.RoundToInt(Mathf.Min(30f, (burden - 20f) * 0.5f));
@@ -303,7 +306,8 @@ public static class HarshRuleSystem
                                                              (c != kingdom.capital || DynasticCycleRules.CapitalMayRise(unbound,
                                                                  kingdom == empire?.CoreKingdom, kingdom.cities.Count))))
             .Where(c => DynasticCycleRules.MayRise(unbound, crisis, c.getLoyalty(), CityStabilitySystem.CanRise(c), CanRiseAgain(c)))
-            .OrderBy(c => c.getLoyalty()).Take(waves).ToList();
+            // 偏向朝廷直辖与弱镇：军府的城忠诚另加一截再排(见 LateUprisings)
+            .OrderBy(c => c.getLoyalty() + LateUprisings.Bias(c.kingdom, empire)).Take(waves).ToList();
         int risen = 0;
         foreach (City city in cities)
         {
@@ -313,6 +317,8 @@ public static class HarshRuleSystem
                     city.kingdom == empire?.CoreKingdom, city.kingdom.cities.Count) ||
                 !CanRiseAgain(city) || (empire != null && city.kingdom.GetEmpire() != empire)) continue;
             if (!RebellionSystem.CanAttempt(city.kingdom)) continue;
+            // 藩镇拥兵自保：军府境内的当场镇压或招安(见 LateUprisings)
+            if (LateUprisings.Suppressed(empire, city)) continue;
             // 土地兼并严重的城市：民变打出均田的旗号，成为农民土地起义
             if (LandEconomySystem.GetLandlessRatio(city) >= LandEconomySystem.EffectiveRebellionThreshold(city) &&
                 LandEconomySystem.TryStartPeasantLandRebellion(city))
@@ -337,6 +343,8 @@ public static class HarshRuleSystem
     // 起事成了返回真(满额民变要据此记下第一场的时间)
     private static bool StartUprising(Empire empire, City city, float burden, string causeKey)
     {
+        // 合流：附近已有民变军的投过去，不另立(见 LateUprisings)
+        if (LateUprisings.TryMerge(empire, city, burden)) return true;
         Kingdom origin = city.kingdom;
         PersonView leader = PersonView.Of(city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() &&
                                                   actor.isAdult() && !actor.IsRulerPerson() && actor.CanFoundCivKingdom())
