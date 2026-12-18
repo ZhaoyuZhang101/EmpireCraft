@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 # EmpireCraft AI 充值：凭爱发电订单号发放 New API 的限额密钥(游戏端见 Scripts/GeneralSystems/History/ScribeRelay.cs)。
 #   POST /redeem  {"order": "订单号", "key": "已有的密钥，可空"}  →  {"key": "sk-..."}
-#     404 没有这笔(没付成、不在范围里)；429 试得太勤；502 爱发电或 New API 没应声，可以重试
+#     404 不办，error 写明缘由(游戏照它提示)：order 不是订单号、early 早于 SINCE、no such order 爱发电查不到、
+#         unpaid 还没付成、pending 刚下的单爱发电还没入账(游戏隔一阵自动再贴)、other plan 不是认的方案(AFDIAN_PLAN_IDS，自选发电看 AFDIAN_CUSTOM)、nothing paid / too little 没有实付；
+#   --lookup 单号…  只查不办：爱发电上这笔是什么、认不认、换过没有；
+#     429 试得太勤；502 爱发电或 New API 没应声，可以重试
 #   · 订单以向爱发电查到的为准，不信别人推来的通知；
 #   · 一笔订单只加一次额度。重贴发回同一把；带着已有的密钥来，新额度并进那一把；
 #   · 半路断了的重试接着办完，不会加两次(见 grant)；
 #   · 只监听本机，外面由 Caddy 转进来。订单号、密钥、Token 都不写日志。
 # 配置在环境变量里，由 install.sh 写进 /etc/empirecraft-relay.env。只用标准库，Python 3.6 以上。
 import argparse
+import calendar
 import hashlib
 import json
 import os
@@ -61,6 +65,8 @@ class Config:
         self.model = (env.get('MODEL') or 'deepseek-flash').strip()
         # 只认这些方案(商品)的订单；空 = 都认
         self.plans = {p for p in re.split(r'[,\s]+', env.get('AFDIAN_PLAN_IDS') or '') if p}
+        # 自选发电(不挑方案、自填金额，订单里没有方案编号)也认；只在上面限了方案时才用得着
+        self.custom = (env.get('AFDIAN_CUSTOM') or '1').strip().lower() not in ('0', 'n', 'no', 'false')
         # 只认这天起的订单(单号开头八位是日期)，免得从前的赞助也拿来换
         self.since = (env.get('SINCE') or '').strip()
         if not re.match(r'^\d{8}$', self.since):
@@ -71,6 +77,10 @@ class Config:
         if not (0 <= self.support < 1 and 0 <= self.channel and self.support + self.channel < 1 and self.per_yuan > 0):
             raise SystemExit('SUPPORT、CHANNEL、QUOTA_PER_YUAN 不对')
         self.days, self.pages = int(env.get('VALID_DAYS') or 0), int(env.get('AFDIAN_PAGES') or 5)
+        # 刚付的款爱发电常要一两分钟才入账(2026-12-18 支付宝付完近一分钟还查不到)：下单这么多分钟内的单查不到、没付成，
+        # 隔这几秒再查，还不行就回 pending，不说查不到
+        self.fresh = int(env.get('FRESH_MINUTES') or 30) * 60
+        self.waits = [float(w) for w in re.split(r'[,\s]+', env.get('AFDIAN_WAITS') or '3,5') if w]
 
     def quota(self, paid):
         return int(paid * (1 - self.support - self.channel) * self.per_yuan)
@@ -108,7 +118,25 @@ class Afdian:
         return found.get('data') or {}
 
     def paid(self, order):
-        """这笔付了多少元；不认的抛 404"""
+        """这笔付了多少元；不认的抛 404。刚下的单查不到、没付成的，等几回再查，还不行回 pending"""
+        found = self.find(order)
+        fresh = self.fresh(order)
+        for wait in (self.config.waits if fresh else ()):
+            if settled(found):
+                break
+            time.sleep(wait)
+            found = self.find(order)
+        if fresh and not settled(found):
+            raise Refused(404, 'pending')
+        return self.accept(found)
+
+    def fresh(self, order):
+        """是不是刚下的单：单号开头十四位是下单时刻(北京时间)"""
+        at = placed(order)
+        return at is not None and -300 <= time.time() - at <= self.config.fresh
+
+    def find(self, order):
+        """向爱发电查这一笔，查不到返回空"""
         # 先指名查；不认这个参数的会照常回第一页，再往后翻几页
         found, page, pages = None, 0, 1
         while found is None and page < min(pages, self.config.pages):
@@ -121,9 +149,16 @@ class Afdian:
                 data = self.query({'page': 1})
                 found = next((row for row in data.get('list') or [] if isinstance(row, dict) and str(row.get('out_trade_no')) == order), None)
             pages = int(data.get('total_page') or 1)
-        if found is None or int(found.get('status') or 0) != 2:
+        return found
+
+    def accept(self, found):
+        """查到的这笔认不认、付了多少元；不认的抛 404"""
+        if found is None:
             raise Refused(404, 'no such order')
-        if self.config.plans and str(found.get('plan_id') or '') not in self.config.plans:
+        if int(found.get('status') or 0) != 2:
+            raise Refused(404, 'unpaid')
+        custom = not found.get('plan_id') and self.config.custom
+        if self.config.plans and not custom and str(found.get('plan_id') or '') not in self.config.plans:
             raise Refused(404, 'other plan')
         try:
             paid = Decimal(str(found.get('total_amount')))
@@ -180,8 +215,26 @@ def total(row):
     return int(row['remain_quota']) + int(row['used_quota'])
 
 
+def placed(order):
+    """单号里的下单时刻(Unix 秒)；读不出返回空"""
+    try:
+        return calendar.timegm(time.strptime(order[:14], '%Y%m%d%H%M%S')) - 8 * 3600
+    except ValueError:
+        return None
+
+
+def settled(found):
+    """爱发电查得到、已付成"""
+    return found is not None and int(found.get('status') or 0) == 2
+
+
 def digest(key):
     return hashlib.sha256(key.encode('utf-8')).hexdigest()
+
+
+def shape(order):
+    """拒掉的单号长什么样，好分清贴错了哪种：只记位数与开头两位(爱发电的以下单日期开头，微信支付的 42 开头)，不记单号"""
+    return '%d位 %s开头' % (len(order), order[:2]) if re.match(r'^[0-9]+$', order) else '%d字 不全是数字' % len(order)
 
 
 class Relay:
@@ -197,13 +250,18 @@ class Relay:
         self.db.execute('CREATE TABLE IF NOT EXISTS keys(digest TEXT PRIMARY KEY, token INTEGER)')
 
     def redeem(self, order, key):
-        if not ORDER.match(order) or order[:8] < self.config.since:
+        if not ORDER.match(order):
             raise Refused(404, 'order')
+        if order[:8] < self.config.since:
+            raise Refused(404, 'early')
+        with self.lock:
+            row = self.row(order)
+        # 向爱发电核实不占着锁：刚下的单要等几秒，别人不必跟着等
+        paid = self.afdian.paid(order) if row is None else None
         # 一次办一笔：同一笔、同一把密钥不会撞上
         with self.lock:
             row = self.row(order)
             if row is None:
-                paid = self.afdian.paid(order)
                 quota = self.config.quota(paid)
                 if quota <= 0:
                     raise Refused(404, 'too little')
@@ -264,7 +322,7 @@ class Relay:
 
 class Gate:
     """试得太勤的拦下：每个地址十分钟 tries 次，全站每分钟 most 次"""
-    def __init__(self, tries=12, most=60):
+    def __init__(self, tries=20, most=60):
         self.tries, self.most, self.seen, self.lock = tries, most, {}, threading.Lock()
 
     def passes(self, address):
@@ -302,6 +360,25 @@ def handler(relay, gate):
             self.end_headers()
             self.wfile.write(data)
 
+        def body(self, most=2048):
+            """请求正文，至多 most 字节，超了返回空。不写 Content-Length、分块发来的也认：
+            手机上的 Unity 可能这样发，从前一概回 400，旧版游戏显示成「查不到这笔订单」"""
+            if 'chunked' not in (self.headers.get('Transfer-Encoding') or '').lower():
+                size = int(self.headers.get('Content-Length') or 0)
+                return self.rfile.read(size) if 0 < size <= most else None
+            data = b''
+            while True:
+                size = int(self.rfile.readline(80).split(b';')[0].strip(), 16)
+                if size == 0:
+                    # 末尾的空行(前面可能还夹着几行尾部头)
+                    while self.rfile.readline(1024).strip():
+                        pass
+                    return data
+                if len(data) + size > most:
+                    return None
+                data += self.rfile.read(size)
+                self.rfile.readline(8)
+
         def do_GET(self):
             self.reply(200, {'ok': True}) if self.path == '/healthz' else self.reply(404, {'error': 'path'})
 
@@ -311,17 +388,20 @@ def handler(relay, gate):
             # 只有本机的 Caddy 连得进来；它把来客地址接在最后一个
             address = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
             if not gate.passes(address):
+                log('没办成', 429, 'busy')
                 return self.reply(429, {'error': 'busy'})
             try:
-                size = int(self.headers.get('Content-Length') or 0)
-                asked = json.loads(self.rfile.read(size).decode('utf-8')) if 0 < size <= 2048 else None
+                raw = self.body()
+                asked = json.loads(raw.decode('utf-8')) if raw else None
                 order, key = str(asked['order']).strip(), str(asked.get('key') or '').strip()
             except (ValueError, TypeError, KeyError, AttributeError, OSError):
+                # 记下怎么发来的：分块、长度，不记正文
+                log('没办成', 400, 'body', 'Transfer-Encoding=%s Content-Length=%s' % (self.headers.get('Transfer-Encoding'), self.headers.get('Content-Length')))
                 return self.reply(400, {'error': 'body'})
             try:
                 self.reply(200, {'key': relay.redeem(order, key)})
             except Refused as refused:
-                log('没办成', refused.status, refused.why)
+                log('没办成', refused.status, refused.why, shape(order) if refused.status == 404 else '')
                 self.reply(refused.status, {'error': refused.why})
             except Exception as error:
                 log('出错', type(error).__name__)
@@ -342,15 +422,57 @@ def check(config):
     return good
 
 
+def lookup(config, data, orders):
+    """只查不办(--lookup 单号…)：爱发电上这笔是什么、这里认不认、换过没有。不开密钥、不动额度，也不显示密钥"""
+    path = os.path.join(data, 'relay.db')
+    book = sqlite3.connect('file:%s?mode=ro' % urllib.parse.quote(path), uri=True) if os.path.exists(path) else None
+    afdian = Afdian(config)
+    for order in orders:
+        print(order)
+        if not ORDER.match(order):
+            print('  不是订单号(要 16~40 位数字)')
+            continue
+        try:
+            found = afdian.find(order)
+        except Refused as refused:
+            print('  爱发电没应声：%s' % refused.why)
+            continue
+        if not settled(found) and afdian.fresh(order):
+            print('  刚下的单(%d 分钟前)，爱发电可能还没入账，过一两分钟再查' % ((time.time() - placed(order)) // 60))
+        if found is None:
+            print('  爱发电查不到这笔(不是本创作者的订单，或贴成了支付宝、微信的单号)')
+        else:
+            print('  爱发电：状态 %s%s，方案 %s，实付 %s 元，%s' % (
+                found.get('status'), '(成功)' if int(found.get('status') or 0) == 2 else '(没付成)', found.get('plan_id') or '无(自选发电)',
+                found.get('total_amount'), '售卖商品' if str(found.get('product_type')) == '1' else '常规方案'))
+        if order[:8] < config.since:
+            print('  这里不认：early，早于 SINCE=%s' % config.since)
+        else:
+            try:
+                quota = config.quota(afdian.accept(found))
+                print('  这里认：能换额度 %d(合 %.2f 元)' % (quota, quota / config.per_yuan))
+            except Refused as refused:
+                extra = '，只认方案 %s%s' % (','.join(sorted(config.plans)), '与自选发电' if config.custom else '') if refused.why == 'other plan' else ''
+                print('  这里不认：%s%s' % (refused.why, extra))
+        row = book.execute('SELECT paid, quota, token, done, at FROM orders WHERE code=?', (order,)).fetchone() if book else None
+        if row is None:
+            print('  还没换过')
+        else:
+            print('  %s：%s 元，额度 %d，令牌 #%d，%s' % ('换过' if row[3] else '办到一半(下回再贴会接着办完)', row[0], row[1], row[2], time.strftime('%Y-%m-%d %H:%M', time.localtime(row[4]))))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8790)
     parser.add_argument('--data', default='/var/lib/empirecraft-relay')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--lookup', nargs='+', metavar='订单号')
     args = parser.parse_args()
     config = Config(os.environ)
     if args.check:
         sys.exit(0 if check(config) else 1)
+    if args.lookup:
+        return lookup(config, args.data, args.lookup)
     log('充值服务在本机', args.port)
     Server(('127.0.0.1', args.port), handler(Relay(config, args.data), Gate())).serve_forever()
 

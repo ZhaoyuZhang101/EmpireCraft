@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading;
 using NeoModLoader.services;
 using Newtonsoft.Json;
@@ -23,14 +24,57 @@ public sealed class RelayRules
     public double low = 1d;
     // 用过之后隔多少秒才对一回账：中转那头限着次数，查得太勤一概不理(429)
     public int recheck_seconds = 120;
+    // 刚付的款爱发电要一阵才入账(中转回 pending)：隔多少秒自动再贴、连头一回至多贴几回
+    public int pending_seconds = 30, pending_tries = 10;
     // 各做一次大约几元，用来估还能做多少
     public double per_scribe = 0.028d, per_ruler = 0.07d, per_audience = 0.02d;
 
-    // 订单号全是数字；夹着的空格、横线去掉，别的返回空
+    // 订单号全是数字。全角数字当半角，看不见的格式字符去掉；整段去掉空格、横线就是一串数字的照收，
+    // 夹着别的字(「订单号：」、连下单时间几行一起复制)的取头一串够长的数字；找不到的返回空
     public static string Order(string text)
     {
-        string order = new((text ?? "").Where(letter => !char.IsWhiteSpace(letter) && letter != '-').ToArray());
-        return order.Length is >= 16 and <= 40 && order.All(letter => letter is >= '0' and <= '9') ? order : "";
+        var plain = new StringBuilder();
+        foreach (char letter in text ?? "")
+        {
+            if (letter is >= '０' and <= '９') plain.Append((char)('0' + (letter - '０')));
+            else if (char.GetUnicodeCategory(letter) != UnicodeCategory.Format) plain.Append(letter);
+        }
+        string all = plain.ToString(), order = new(all.Where(letter => !char.IsWhiteSpace(letter) && letter != '-').ToArray());
+        if (IsOrder(order)) return order;
+        for (int at = 0; at < all.Length;)
+        {
+            int end = at;
+            while (end < all.Length && all[end] is >= '0' and <= '9') end++;
+            if (end > at && IsOrder(all.Substring(at, end - at))) return all.Substring(at, end - at);
+            at = Math.Max(end, at + 1);
+        }
+        return "";
+    }
+
+    private static bool IsOrder(string order) => order.Length is >= 16 and <= 40 && order.All(letter => letter is >= '0' and <= '9');
+
+    // 中转查过不办时说的缘由(relay_service.py 回的 error) → 界面上的说法，即 relay_failed_ 后面那截
+    public static string Refusal(string said)
+    {
+        string error;
+        try
+        {
+            error = (string)JObject.Parse(said ?? "")["error"] ?? "";
+        }
+        catch (Exception)
+        {
+            error = "";
+        }
+        return error switch
+        {
+            // 早先的中转把早于开通的也叫 order：这头已核过是一串数字，那头还说不是，就是太早
+            "order" or "early" => "order_early",
+            "unpaid" => "order_unpaid",
+            "pending" => "order_pending",
+            "other plan" => "order_plan",
+            "nothing paid" or "too little" => "order_free",
+            _ => "order"
+        };
     }
 
     // 余额回话；认不出的返回空
@@ -112,9 +156,17 @@ public static class ScribeRelay
     public static bool Open => Provider != null;
     public static bool Busy => _work != null;
     public static bool Redeeming => _work is { Order.Length: > 0 };
-    // 没办成的缘由：order 没有这笔订单，其余见 ScribeRules.Failure
+    // 没办成的缘由：order 开头的是订单号不对(说法见 relay_failed_*，order_format 是这头就认不出)，其余见 ScribeRules.Failure
     public static string Failed { get; private set; }
     public static int FailedStatus { get; private set; }
+    public static bool OrderFailed => Failed != null && Failed.StartsWith("order", StringComparison.Ordinal);
+    // 开通(领到密钥)过几回：界面凭它知道核对办成了，翻到余额那一面
+    public static int Claims { get; private set; }
+    // 爱发电还没入账、等着到点自动再贴的单号；空 = 没有。重新贴单号就作罢
+    private static string _pending = "";
+    private static int _pendingTries;
+    private static DateTime _pendingAt;
+    public static bool Waiting => _pending.Length > 0;
 
     public static ScribeAccount Account => ScribeSettings.Current.AccountOf(Provider);
 
@@ -129,10 +181,11 @@ public static class ScribeRelay
     {
         if (Busy || !Open) return false;
         Forget();
+        _pending = "";
         string order = RelayRules.Order(text);
         if (order.Length == 0)
         {
-            Failed = "order";
+            Failed = "order_format";
             HistoryScribe.Touch();
             return false;
         }
@@ -170,7 +223,6 @@ public static class ScribeRelay
             catch (Exception exception)
             {
                 (work.Failed, work.Status) = ScribeWire.Explain(exception);
-                if (work.Order.Length > 0 && !work.Claimed && work.Status is 400 or 404) work.Failed = "order";
             }
             finally
             {
@@ -188,7 +240,19 @@ public static class ScribeRelay
     private static string Claim(RelayRules rules, string order, string key)
     {
         string body = new JObject { ["order"] = order, ["key"] = key }.ToString(Formatting.None);
-        string made = RelayRules.Key(new ScribeWire { Address = Address(rules.redeem), Body = body, Connect = Timeout, Idle = Timeout }.Run());
+        var wire = new ScribeWire { Address = Address(rules.redeem), Body = body, Connect = Timeout, Idle = Timeout };
+        string made;
+        try
+        {
+            made = RelayRules.Key(wire.Run());
+        }
+        catch (Exception exception) when (ScribeWire.StatusOf(exception) is 400 or 404)
+        {
+            // 404 是中转查过不办，照它说的缘由；400 是这头发得不对，不怪订单号
+            int status = ScribeWire.StatusOf(exception);
+            (exception as WebException)?.Response?.Close();
+            throw new ScribeWireException(status == 404 ? RelayRules.Refusal(wire.Said) : "server", status);
+        }
         return made.Length > 0 ? made : throw new InvalidDataException("no key");
     }
 
@@ -240,8 +304,18 @@ public static class ScribeRelay
             _stale = false;
             Refresh();
         }
+        if (_pending.Length > 0 && !Busy && Open && DateTime.UtcNow >= _pendingAt)
+            Start(new Work { Order = _pending, Key = Account.key?.Trim() ?? "" });
         if (_work is not { Done: true } work) return;
         _work = null;
+        // 爱发电还没入账：过一阵自动再贴；贴了这么多回还没有，多半号码不对。等着的时候查得太勤也接着等
+        if (work.Order.Length > 0 && !work.Claimed && (work.Failed == "order_pending" || work.Failed == "busy" && work.Order == _pending))
+        {
+            if (work.Order != _pending) (_pending, _pendingTries) = (work.Order, 0);
+            if (++_pendingTries >= Rules.pending_tries) (_pending, work.Failed) = ("", "order");
+            else (_pendingAt, work.Failed) = (DateTime.UtcNow.AddSeconds(Math.Max(0, Rules.pending_seconds)), "order_pending");
+        }
+        else if (work.Order.Length > 0) _pending = "";
         ScribeSettings settings = ScribeSettings.Current;
         // 只是查得勤了：余额照自己扣的算着，不当出错，过一阵再查
         bool waits = work.Failed == "busy" && (work.Claimed || work.Order.Length == 0 && settings.relay_left >= 0d);
@@ -256,6 +330,7 @@ public static class ScribeRelay
             settings.relay_tail = work.Order.Substring(work.Order.Length - 4);
             settings.relay_left = -1d;
             settings.provider = Provider.id;
+            Claims++;
         }
         // 查的工夫里换过密钥的不落
         if (work.Balance is { } balance && work.Key == Account.key?.Trim())

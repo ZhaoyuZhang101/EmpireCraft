@@ -1,6 +1,6 @@
 #!/bin/bash
 # EmpireCraft AI 充值服务一键安装：逐项问配置(密钥输入时不显示)，装成开机自启的服务。
-# 用法：sudo bash install.sh          重复运行 = 更新程序；直接回车保留原来的配置
+# 用法：sudo bash install.sh          重复运行 = 更新程序；直接回车保留原来的配置，可留空的项填 - 清空
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 APP=/opt/empirecraft-relay
@@ -20,9 +20,10 @@ ask() {
         if [ "$4" = "secret" ]; then
             read -r -s -p "$2$([ -n "$now" ] && echo '(已填过，回车保留)')：" value; echo
         else
-            read -r -p "$2$([ -n "$now" ] && echo " [$now]")：" value
+            read -r -p "$2$([ -n "$now" ] && echo " [$now]")$([ -n "$now" ] && [ "$4" = "optional" ] && echo "(填 - 清空)")：" value
         fi
         value="$(printf '%s' "$value" | tr -d '[:space:]')"
+        if [ "$value" = "-" ] && [ "$4" = "optional" ]; then value=""; break; fi
         [ -n "$value" ] || value="$now"
         case "$value" in *[!A-Za-z0-9_.,:/+=-]*) echo "有不该出现的字符，再填一次"; continue;; esac
         if [ -n "$value" ] || [ "$4" = "optional" ]; then break; fi
@@ -36,6 +37,8 @@ ask AFDIAN_USER_ID "user_id" ""
 ask AFDIAN_TOKEN "API Token，输入时不显示" "" secret
 echo "只认哪个商品的订单。留空 = 所有订单都能换额度"
 ask AFDIAN_PLAN_IDS "商品的 plan_id" "" optional
+echo "限了商品时，自选发电(不挑商品、自填金额，订单里没有 plan_id)也能换额度吗"
+ask AFDIAN_CUSTOM "1 = 能，0 = 不能" "1"
 echo "—— New API(个人设置里生成访问令牌，权限勾 api_key 的 read、write、reveal) ——"
 ask NEWAPI_URL "地址" "http://127.0.0.1:3000"
 ask NEWAPI_USER_ID "用户编号" "1"
@@ -56,7 +59,7 @@ chown ecrelay: "$DATA"; chmod 700 "$DATA"
 umask 077
 TMP="$(mktemp "$ENV.XXXXXX")"
 trap 'rm -f "$TMP"' EXIT
-for name in AFDIAN_USER_ID AFDIAN_TOKEN AFDIAN_PLAN_IDS NEWAPI_URL NEWAPI_USER_ID NEWAPI_TOKEN MODEL CHANNEL SUPPORT VALID_DAYS SINCE; do
+for name in AFDIAN_USER_ID AFDIAN_TOKEN AFDIAN_PLAN_IDS AFDIAN_CUSTOM NEWAPI_URL NEWAPI_USER_ID NEWAPI_TOKEN MODEL CHANNEL SUPPORT VALID_DAYS SINCE; do
     printf '%s=%s\n' "$name" "${!name}" >> "$TMP"
 done
 mv "$TMP" "$ENV"; chmod 600 "$ENV"

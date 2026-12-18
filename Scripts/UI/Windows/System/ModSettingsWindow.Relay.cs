@@ -15,6 +15,8 @@ public partial class ModSettingsWindow
     private const float WaysHeight = 82f;
     // 已开通，点了「换订单号」
     private bool _reorder;
+    // 贴单号那会儿开通过几回(ScribeRelay.Claims)：变了就是办成了
+    private int _claims;
     // 眼下翻在哪一路；空 = 正用着的那一路。没开通过就是自己配置，点了才翻到充值
     private bool? _relayShown;
 
@@ -61,6 +63,7 @@ public partial class ModSettingsWindow
     private void DrawRelay(Pane card, float top, ScribeSettings settings)
     {
         bool opened = !string.IsNullOrWhiteSpace(ScribeRelay.Account.key);
+        if (_reorder && ScribeRelay.Claims != _claims) _reorder = false;
         if (opened && !_reorder)
         {
             // 翻到这页就对一次账，一分钟里不重复
@@ -91,6 +94,8 @@ public partial class ModSettingsWindow
             Pane cell = card.Cell(x, y, wide, step);
             cell.Icon(steps[i].icon, wide / 2f - 22f, 9f, 44f);
             cell.Text(LM.Get(steps[i].key), 2f, 56f, wide - 4f, 28f, ShellColors.Text, 18f, TextAnchor.MiddleCenter);
+            // 哪个号码才是订单号，悬停说明
+            if (steps[i].key == "relay_step_copy") cell.Hit(0f, 0f, wide, step, null, LM.Get("relay_step_copy"), LM.Get("relay_step_copy_tip"));
             if (i > 0) card.Text("›", x - gap, y, gap, step, ShellColors.Gold, 22f, TextAnchor.MiddleCenter);
         }
         y += step + 10f;
@@ -115,10 +120,15 @@ public partial class ModSettingsWindow
             card.Button(LM.Get("scribe_set_paste"), card.W - button, y, button, 36f, () => Redeem(Clipboard()), true, !ScribeRelay.Busy);
         }
         y += 46f;
-        if (ScribeRelay.Failed != null)
+        if (ScribeRelay.Failed != null || ScribeRelay.Waiting)
         {
-            card.Icon("broken_chain", 0f, y);
-            card.Text(LM.Get(ScribeRelay.Failed == "order" ? "relay_failed_order" : "scribe_failed_" + ScribeRelay.Failed), 34f, y, card.W - 34f, 28f, ShellColors.Red);
+            string failed = FailedWords();
+            // 爱发电还没入账、等着自动再查的不算出错
+            if (ScribeRelay.Waiting) IconMotion.Attach(card.Icon("brush", 0f, y), IconMotion.Kind.Write);
+            else card.Icon("broken_chain", 0f, y);
+            card.Text(LM.Get(failed), 34f, y, card.W - 34f, 28f, ScribeRelay.Waiting ? ShellColors.Cyan : ShellColors.Red);
+            // 订单号不对的：悬停说该贴哪个号码、怎么办
+            if (ScribeRelay.OrderFailed || ScribeRelay.Waiting) card.Hit(0f, y, card.W, 28f, null, LM.Get(failed), LM.Get(failed + "_tip"));
         }
 
         float foot = card.H - 38f;
@@ -186,11 +196,15 @@ public partial class ModSettingsWindow
 
     private void Redeem(string text)
     {
-        // 办成了自然翻到余额那一面
-        _reorder = false;
-        if (!ScribeRelay.Redeem(text) && !string.IsNullOrWhiteSpace(ScribeRelay.Account.key)) _reorder = true;
+        // 核对时留在这一面，没办成的缘由写在输入框下；办成了(Claims 变了)才翻到余额那一面
+        _claims = ScribeRelay.Claims;
+        _reorder = !string.IsNullOrWhiteSpace(ScribeRelay.Account.key);
+        ScribeRelay.Redeem(text);
         Refresh();
     }
+
+    // 没办成的说法：订单号不对的各有一句(relay_failed_*)，其余与自己配置的同一套
+    private static string FailedWords() => ScribeRelay.Waiting ? "relay_failed_order_pending" : (ScribeRelay.OrderFailed ? "relay_failed_" : "scribe_failed_") + ScribeRelay.Failed;
 
     // ───────── 已开通 ─────────
     private void DrawBalance(Pane card, float top, ScribeSettings settings)
@@ -224,9 +238,9 @@ public partial class ModSettingsWindow
         Can(2, "minister", "relay_use_audience", rules.per_audience, "relay_about_times");
         if (split) DrawSupport(card, y + box + gap);
 
-        string state = ScribeRelay.Busy ? LM.Get("relay_checking") : ScribeRelay.Failed != null ? LM.Get("scribe_failed_" + (ScribeRelay.Failed == "order" ? "server" : ScribeRelay.Failed))
+        string state = ScribeRelay.Busy ? LM.Get("relay_checking") : ScribeRelay.Failed != null || ScribeRelay.Waiting ? LM.Get(FailedWords())
             : expired ? LM.Get("relay_state_expired") : spent ? LM.Get("relay_state_spent") : "● " + LM.Get("relay_state_open");
-        Color32 tone = ScribeRelay.Busy ? ShellColors.Cyan : ScribeRelay.Failed != null || spent ? ShellColors.Red : ShellColors.Green;
+        Color32 tone = ScribeRelay.Busy || ScribeRelay.Waiting ? ShellColors.Cyan : ScribeRelay.Failed != null || spent ? ShellColors.Red : ShellColors.Green;
         card.Text(state, 0f, foot - 36f, card.W, 28f, tone, 15f);
         float third = (card.W - 2f * gap) / 3f;
         card.Button(LM.Get("relay_refresh"), 0f, foot, third, 36f, () => ScribeRelay.Refresh(), true, !ScribeRelay.Busy);

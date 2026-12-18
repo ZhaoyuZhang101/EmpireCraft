@@ -13,7 +13,7 @@
   ],
   "relay": {
     "redeem": "https://ai.cmhai.tech/redeem", "usage": "https://ai.cmhai.tech/api/usage/token/", "shop": "https://afdian.com/a/EmpireCraft?tab=shop",
-    "support": 0.01, "channel": 0.06, "sample": 10, "quota_per_yuan": 500000, "low": 1,
+    "support": 0.01, "channel": 0.06, "sample": 10, "quota_per_yuan": 500000, "low": 1, "pending_seconds": 30, "pending_tries": 10,
     "per_scribe": 0.028, "per_ruler": 0.07, "per_audience": 0.02
   },
   "rush_zone": 8, "rush_hours": [[9, 12], [14, 18]],

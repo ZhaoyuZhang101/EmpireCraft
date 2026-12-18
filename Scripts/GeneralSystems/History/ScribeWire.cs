@@ -44,6 +44,11 @@ public sealed class ScribeWire
     private HttpWebRequest _request;
 
     public int Status { get; private set; }
+    // 那头拒了(四百几、五百几)时回的话，至多 SaidMost 字；充值凭它说清为什么不办
+    public string Said { get; private set; } = "";
+    private const int SaidMost = 2048;
+
+    private static string Cut(string text) => text.Length > SaidMost ? text.Substring(0, SaidMost) : text;
 
     // 收完返回全文；边收边看的返回空。三百几的也照收，Status 里是什么由叫的人看
     public string Run()
@@ -94,7 +99,26 @@ public sealed class ScribeWire
         }
         Posted?.Invoke();
         if (Cancelled) return "";
-        using var response = (HttpWebResponse)request.GetResponse();
+        HttpWebResponse answered;
+        try
+        {
+            answered = (HttpWebResponse)request.GetResponse();
+        }
+        catch (WebException web) when (web.Response is HttpWebResponse refused)
+        {
+            try
+            {
+                using var said = new StreamReader(refused.GetResponseStream(), Encoding.UTF8);
+                var buffer = new char[SaidMost];
+                Said = new string(buffer, 0, said.ReadBlock(buffer, 0, SaidMost));
+            }
+            catch (Exception)
+            {
+                // 读不出来就只凭状态码
+            }
+            throw;
+        }
+        using var response = answered;
         Status = (int)response.StatusCode;
         using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
         if (Line == null || Status >= 300) return reader.ReadToEnd();
@@ -127,7 +151,11 @@ public sealed class ScribeWire
         if (call.Unusable) throw new ScribePhone.Unusable();
         if (enough) return "";
         if (call.Failed != null) throw new ScribeWireException(call.Failed);
-        if (Status >= 400) throw new ScribeWireException(ScribeRules.Failure(Status), Status);
+        if (Status >= 400)
+        {
+            Said = Cut(Encoding.UTF8.GetString(call.Bytes));
+            throw new ScribeWireException(ScribeRules.Failure(Status), Status);
+        }
         return Line == null ? Encoding.UTF8.GetString(call.Bytes) : "";
     }
 
