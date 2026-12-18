@@ -29,11 +29,13 @@ public static class RoadOverlay
         Trail = new(163, 148, 108, 165);
     private static readonly Color32[] Grades =
     {
-        new(0, 0, 0, 0), new(141, 132, 104, 210), new(163, 148, 108, 235), new(205, 179, 122, 250),
-        new(218, 184, 116, 255), new(214, 160, 88, 255)
+        new(0, 0, 0, 0), new(141, 132, 104, 210), new(222, 200, 146, 248), new(250, 226, 168, 255),
+        new(250, 206, 120, 255), new(232, 160, 84, 255)
     };
-    // 干线：官道及以上
-    private const int MajorGrade = 3;
+    // 干线：驿道及以上(用户 2026-12-19 "拉近看路还是一节一节断开的"：城与城之间多半只修到驿道，以前驿道归支线、近景才出，
+    // 城市平面图的出城大路又只画到本城地界，中景城间就空着一截)。颜色向平面图的大路色(255,231,174)靠，出城那段与城间那段接得上；
+    // 官道最亮、驿道略暗，土路仍是近景的支线
+    private const int MajorGrade = 2;
     // 描边(驿道以上)
     private static readonly Color32 Casing = new(26, 22, 17, 150);
     // 丝绸之路(见 WorldMap.SilkRoadSystem)：绛红，任何远近都显示(画在干线那张图上)
