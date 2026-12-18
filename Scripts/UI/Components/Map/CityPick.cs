@@ -21,6 +21,8 @@ public static class CityPick
     private const float RefWidth = 1600f, RefHeight = 900f;
     // 牌面按面板单位画(见 Pane.K)，整块放大到参考分辨率下约 280 宽
     private const float Wide = 330f, Tall = 322f, Zoom = 1.7f;
+    // 一格占这么多屏幕像素以上才点得中城
+    private const float PickFrom = 3.5f;
     private const float RefreshSeconds = 1.5f;
     // 四角框：一收一放一秒一个来回，离城边 GapMin~GapMax 个屏幕像素；框至少 MinBox 见方
     private const float PulseSeconds = 1f, GapMin = 4f, GapMax = 12f, MinBox = 30f, Arm = 14f, Thick = 3f;
@@ -47,6 +49,8 @@ public static class CityPick
     // 光标下的城：城名牌；拉近时城里的格，拉远时建成的地块
     private static City Under()
     {
+        // 拉远看全图时不点城(用户 2026-12-19 "缩小到看全部的地图了怎么还是能选中城市")：点下去照原版看国家
+        if (MapZoomTier.Current < PickFrom) return null;
         if (World.world?.nameplate_manager?.cursor_over_text is NameplateText plate && plate.nano_object is City named) return named;
         WorldTile tile = World.world?.getMouseTilePosCachedFrame();
         City city = tile?.zone?.city;

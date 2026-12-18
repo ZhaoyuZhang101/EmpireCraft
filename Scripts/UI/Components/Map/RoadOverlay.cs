@@ -22,9 +22,12 @@ public static class RoadOverlay
     // 远景一张(用户 2026-12-19 "道路看起来像是断开的一节节的""没有层次感")：一格一像素、点采样的路网图拉远到一格不到一两个
     // 屏幕像素时隔格漏画，线断成一截截。另画一张半分辨率、平滑采样的干线图(一条两格宽)，远看是连续的一条淡线；
     // 拉近(一格 SwapFrom~SwapTo 像素)换回逐格的那张(按等级配色、带描边)，再近才出支线——远中近三档，层次分明
-    private const float SwapFrom = 2f, SwapTo = 3.5f, TrunkAlpha = 0.62f;
+    // 远景配色随新版地图(见 MapTone：墨底、铜线、压暗国色)——用暗一些的铜色，像旧舆图上的细线，不是浮在上面的白网
+    // (用户 2026-12-19 王国图层截图 "这个图层怎么不适配新版的风格")。远景只画官道以上：驿道把每座城都连上，远看织成一张网盖住城界
+    // (同日 "完全看不清行政区")，驿道中景起才出
+    private const float SwapFrom = 2f, SwapTo = 3.5f, TrunkAlpha = 0.55f;
     private const int TrunkScale = 2;
-    private static readonly Color32 TrunkColor = new(226, 206, 158, 255), TrunkSilk = new(214, 112, 90, 255);
+    private static readonly Color32 TrunkColor = new(178, 146, 86, 255), TrunkSilk = new(196, 98, 78, 255);
     private static readonly Color32 Lane = new(138, 127, 100, 190), Building = new(96, 92, 78, 170), Clear = new(0, 0, 0, 0),
         Trail = new(163, 148, 108, 165);
     private static readonly Color32[] Grades =
@@ -213,10 +216,11 @@ public static class RoadOverlay
         foreach (var pair in roads)
         {
             bool silk = RoadPaintSystem.IsSilk(pair.Key);
-            if (pair.Value < MajorGrade && !silk) continue;
+            if (pair.Value < 3 && !silk) continue;
             WorldTile tile = tiles[pair.Key];
             int cell = tile.y / TrunkScale * trunkWidth + tile.x / TrunkScale;
-            if (silk || _trunk.Pixels[cell].a == 0) Paint(_trunk, cell, silk ? TrunkSilk : TrunkColor);
+            Color32 color = silk ? TrunkSilk : TrunkColor;
+            if (silk || _trunk.Pixels[cell].a < color.a) Paint(_trunk, cell, color);
         }
         _uploads = 3;
     }
