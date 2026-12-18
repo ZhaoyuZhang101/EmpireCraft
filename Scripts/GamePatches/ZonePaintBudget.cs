@@ -137,6 +137,7 @@ public class ZonePaintBudget : GamePatch
     // (原版画完一轮计时设 0.01 秒、下一帧减掉帧时长就跳过，实际隔一帧才画一轮；一帧里模拟跑几次的也只多补这一次)
     private static bool BeforeRedraw(ZoneCalculator __instance)
     {
+        _lastCallFrame = Time.frameCount;
         SmoothBorders.QuietResets++;
         Round++;
         _roundChecks = 0;
@@ -164,6 +165,18 @@ public class ZonePaintBudget : GamePatch
         SmoothBorders.LayerRoundEnd(Round, ReferenceEquals(__instance._mode_asset, World.world?.getCachedMapMetaAsset()),
             _roundDeferredView, _layerPendingCount);
     }
+
+    // 国界图层隔了一帧以上没画：补画一轮(每帧，见 SmoothBorders.FrameTick)。
+    // Optime 接管了原版图层绘制，国界层只在奇数帧画；模拟合并两帧并一遍时，图层只在跑模拟的那一帧画，
+    // 两边节拍一对上(跑模拟的总是偶数帧)，国界层一帧都画不上，打起仗来地图颜色不变，暂停时才偶尔画一下(用户 2026-12-18)
+    public static void CatchUp()
+    {
+        ZoneCalculator calc = World.world?.zone_calculator;
+        if (calc == null || !Config.game_loaded || SmoothLoader.isLoading() || Time.frameCount - _lastCallFrame < 2) return;
+        calc.redrawZones();
+    }
+
+    private static int _lastCallFrame = -1;
 
     // 全图换色算色期间这一帧原版还没巡检(原版巡检跟着模拟步走，不一定每帧一轮)：补跑一轮，每帧都有进展
     public static void ForceRound(ZoneCalculator calc)

@@ -386,6 +386,8 @@ public static partial class SmoothBorders
     // 每帧(ModClass.Update)：上一帧以来没有高亮调用就熄灭
     public static void FrameTick()
     {
+        // 国界图层叫别的模组跳着画、正好一帧都没轮上时补画(见 ZonePaintBudget.CatchUp)
+        EmpireCraft.Scripts.GamePatches.ZonePaintBudget.CatchUp();
         // 初次进图：读档完、地图画得出来时来一遍全图换色(读档时分帧画上的颜色可能还不全、不对)
         if (_entryPending && Enabled && Config.game_loaded && !SmoothLoader.isLoading() &&
             World.world?.getCachedMapMetaAsset() != null && World.world.zone_calculator?._mode_asset != null)
