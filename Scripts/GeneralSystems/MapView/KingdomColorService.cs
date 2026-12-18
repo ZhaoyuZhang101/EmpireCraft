@@ -196,23 +196,61 @@ public static class KingdomColorService
             excluded.Add(other.CoreKingdom.getColor());
             foreach (Kingdom kingdom in otherMembers) excluded.Add(kingdom?.getColor());
         }
-        List<ColorAsset> family = colors.Where(color => color != null && !excluded.Contains(color))
-            .OrderBy(color => Distance(color, hue, grayBase)).Take(vassals.Count).ToList();
+        // 色系：色相离基准 FamilyHue 以内的全拿来挑(至少够每家一色)。以前只取最近的几色、按编号发，
+        // 挨着的几镇常拿到几乎一样的蓝，地界分不清(用户 2026-12-19 "节度使割据也分不清地界")
+        List<ColorAsset> ordered = colors.Where(color => color != null && !excluded.Contains(color))
+            .OrderBy(color => Distance(color, hue, grayBase)).ToList();
+        int window = ordered.TakeWhile(color => Distance(color, hue, grayBase) <= FamilyHue).Count();
+        List<ColorAsset> family = ordered.Take(Mathf.Max(window, vassals.Count)).ToList();
         var palette = new HashSet<ColorAsset>(family);
         var kept = new HashSet<ColorAsset>();
+        // 各家此刻(或本轮刚定)的颜色，邻居比色用
+        var chosen = new Dictionary<Kingdom, ColorAsset>();
+        foreach (Kingdom vassal in vassals) chosen[vassal] = vassal.getColor();
+        Color royalMain = royal.getColorMain();
+        var neighbours = new Dictionary<Kingdom, List<Kingdom>>();
+        foreach (Kingdom vassal in vassals) neighbours[vassal] = Bordering(vassal);
+        // 与挨着的各国(含朝廷、色系外的邻国)最近的那一个差多少；挨着朝廷的直辖地也要分得开
+        float Gap(Kingdom vassal, ColorAsset color)
+        {
+            Color mine = color.getColorMain();
+            float gap = 3f;
+            foreach (Kingdom next in neighbours[vassal])
+            {
+                ColorAsset theirs = chosen.TryGetValue(next, out ColorAsset set) ? set : next.getColor();
+                if (theirs == null) continue;
+                gap = Mathf.Min(gap, ColorGap(mine, theirs.getColorMain()));
+            }
+            return neighbours[vassal].Contains(core) ? Mathf.Min(gap, ColorGap(mine, royalMain)) : gap;
+        }
         var pending = new List<Kingdom>();
-        foreach (Kingdom vassal in vassals)
+        // 大的先定：地盘大的显眼，先占好颜色
+        foreach (Kingdom vassal in vassals.OrderByDescending(kingdom => kingdom.cities?.Count ?? 0).ThenBy(kingdom => kingdom.id))
         {
             ColorAsset current = vassal.getColor();
-            if (current != null && palette.Contains(current) && kept.Add(current)) continue;
+            if (current != null && palette.Contains(current) && !kept.Contains(current))
+            {
+                float now = Gap(vassal, current);
+                // 和邻居够分得开就不动；不够时只有换得明显更好才换(不然每月来回闪色)
+                ColorAsset better = now >= NeighbourGap ? null : family.Where(color => !kept.Contains(color) && color != current)
+                    .OrderByDescending(color => Gap(vassal, color)).FirstOrDefault();
+                if (better == null || Gap(vassal, better) < now + SwitchGain)
+                {
+                    kept.Add(current);
+                    continue;
+                }
+            }
             pending.Add(vassal);
         }
         bool changed = false;
         foreach (Kingdom vassal in pending)
         {
-            ColorAsset next = family.FirstOrDefault(color => !kept.Contains(color));
+            // 剩下的颜色里挑和邻居差得最远的；差不多远时取色相近基准的(仍像一家)
+            ColorAsset next = family.Where(color => !kept.Contains(color))
+                .OrderByDescending(color => Mathf.Min(Gap(vassal, color), NeighbourGap * 1.5f)).ThenBy(color => Distance(color, hue, grayBase)).FirstOrDefault();
             if (next == null) break;
             kept.Add(next);
+            chosen[vassal] = next;
             vassal._cached_color = null;
             vassal.data.setColorID(colors.IndexOf(next));
             vassal.updateColor(next);
@@ -220,6 +258,23 @@ public static class KingdomColorService
         }
         if (changed && redraw) World.world?.zone_calculator?.dirtyAndClear();
         return changed;
+    }
+
+    // 色系宽度(色环上离基准多远以内算一家)；挨着的两家主色至少差这么多(RGB 三分量差之和)才算分得开；不够时换色要好过这么多才换
+    private const float FamilyHue = 0.09f, NeighbourGap = 0.32f, SwitchGain = 0.1f;
+
+    private static float ColorGap(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
+
+    // 自己的城挨着的国家(不按帝国合并，同 NeighbourRealms 的单国口径)
+    private static List<Kingdom> Bordering(Kingdom kingdom)
+    {
+        var result = new HashSet<Kingdom>();
+        if (kingdom?.cities != null)
+            foreach (City city in kingdom.cities)
+                if (city?.neighbours_kingdoms != null)
+                    foreach (Kingdom next in city.neighbours_kingdoms)
+                        if (next?.data != null && next != kingdom && !next.isRekt()) result.Add(next);
+        return result.ToList();
     }
 
     // 与基准色相的距离(0~0.5，按色环取近的一侧)；灰白黑排在最后(天子是灰色系时反过来)

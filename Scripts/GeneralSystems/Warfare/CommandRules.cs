@@ -23,6 +23,9 @@ public sealed class CommandRules
     public int levy_cities = 3, levy_linger_months = 6;
     // 远景藏起的小兵牌：人数上限；且不到眼前最大一块的几成
     public float counter_hide_men = 1000f, counter_hide_share = 0.15f;
+    // 远看(用户 2026-12-19 嫌打仗时满屏兵牌)：交战中的兵牌不到眼前最大一块的几成也藏；拉到最远屏上至多留几块(大的先留)
+    public float counter_war_hide_share = 0.06f;
+    public int counter_far_most = 16;
     // 都督区：哪些政体有；边患多大、每年多大机会加授；管几国；几个成员国容一区
     public List<string> regimes = new();
     public float grant_threat = 1.5f, grant_chance = 0.12f;
@@ -85,6 +88,18 @@ public sealed class CommandRules
     // 兵牌远看藏不藏：far 镜头远近(0~1)，strongest 眼前最大一块的兵力
     public bool Hides(float strength, float strongest, float far) =>
         far > 0f && strength < Math.Min(counter_hide_men, strongest * counter_hide_share) * Math.Min(1f, far * 2f);
+
+    // 交战中的兵牌远看藏不藏：门槛比太平的低(只藏零头)，拉到一半远才开始
+    public bool HidesAtWar(float strength, float strongest, float far) =>
+        far > 0.5f && strength < Math.Min(counter_hide_men, strongest * counter_war_hide_share) * Math.Min(1f, (far - 0.5f) * 2f);
+
+    // 屏上至多几块兵牌：far 0.5 以内不限；过了一半从四倍 counter_far_most 收到最远的一倍
+    public int FarMost(float far)
+    {
+        if (far <= 0.5f || counter_far_most <= 0) return int.MaxValue;
+        float t = Math.Min(1f, (far - 0.5f) * 2f);
+        return (int)Math.Round(counter_far_most * (4f - 3f * t));
+    }
 
     public int AreaLimit(int kingdoms) => Math.Max(1, kingdoms / Math.Max(1, kingdoms_per_area));
 

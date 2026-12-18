@@ -171,6 +171,9 @@ public static class CorpsMapRenderer
     // 悬停兵牌时原版地图提示让路(见 CorpsPatch)
     public static bool Hovering => _hoverKind != HoverNone;
 
+    // 远看留哪几块(按兵力排)：表复用
+    private static readonly List<CounterGroup> FarKeep = new();
+
     private sealed class CounterGroup
     {
         public Kingdom Kingdom;
@@ -1091,6 +1094,17 @@ public static class CorpsMapRenderer
                 float strongest = Folded.Max(group => group.Strength);
                 Folded.RemoveAll(group => !group.Located && !group.Embarked && group.Task is not ("attack" or "defend") &&
                                           CommandRules.Config.Hides(group.Strength, strongest, far));
+                // 交战中的零头也藏；再远屏上只留最大的几块(定位的照留)。用户 2026-12-19 "地图看着好乱"
+                Folded.RemoveAll(group => !group.Located && group.Task is ("attack" or "defend") && CommandRules.Config.HidesAtWar(group.Strength, strongest, far));
+                int most = CommandRules.Config.FarMost(far);
+                if (Folded.Count > most)
+                {
+                    FarKeep.Clear();
+                    FarKeep.AddRange(Folded);
+                    FarKeep.Sort((a, b) => b.Strength.CompareTo(a.Strength));
+                    for (int i = most; i < FarKeep.Count; i++)
+                        if (!FarKeep[i].Located) Folded.Remove(FarKeep[i]);
+                }
             }
             foreach (CounterGroup group in Folded)
             {

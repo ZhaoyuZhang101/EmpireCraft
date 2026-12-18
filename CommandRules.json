@@ -11,6 +11,8 @@
   "levy_linger_months": 6,
   "counter_hide_men": 1000,
   "counter_hide_share": 0.15,
+  "counter_war_hide_share": 0.06,
+  "counter_far_most": 16,
   "regimes": [ "LvLing", "Arabic", "YouMu", "Bakufu", "NomadFeudalism" ],
   "grant_threat": 1.5,
   "grant_chance": 0.12,

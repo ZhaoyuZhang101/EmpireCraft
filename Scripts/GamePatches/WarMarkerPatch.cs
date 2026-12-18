@@ -17,6 +17,12 @@ public class WarMarkerPatch : GamePatch
     public ModDeclare declare { get; set; }
 
     private const float RefreshSeconds = 2f;
+    // 没指着哪国时(用户 2026-12-19 嫌满屏刀盾)：只画两边城最多的这么几场，刀盾也小一号；指着一国时它的仗全画
+    private const int QuietWars = 6;
+    private const float QuietScale = 0.36f;
+    private static readonly HashSet<War> Shown = new();
+    private static readonly List<War> Ranked = new();
+    private static readonly Dictionary<War, int> Sizes = new();
     private static readonly Dictionary<long, (City from, City to, float at)> Ends = new();
     private static bool _failed;
 
@@ -56,10 +62,25 @@ public class WarMarkerPatch : GamePatch
                 hovered = kingdom;
                 break;
             }
+        Shown.Clear();
+        if (hovered == null)
+        {
+            Ranked.Clear();
+            Sizes.Clear();
+            foreach (War war in World.world.wars)
+                if (!war.hasEnded() && !war.isTotalWar() && war.main_attacker?.data != null && war.main_defender?.data != null)
+                {
+                    Ranked.Add(war);
+                    Sizes[war] = Size(war);
+                }
+            Ranked.Sort((a, b) => Sizes[b].CompareTo(Sizes[a]));
+            for (int i = 0; i < Ranked.Count && i < QuietWars; i++) Shown.Add(Ranked[i]);
+        }
         foreach (War war in World.world.wars)
         {
             // 两边够不着的不画(见 WarReach，久不接触自会判和)
             if (war.hasEnded() || war.isTotalWar() || EmpireCraft.Scripts.GeneralSystems.WarReach.IsFar(war)) continue;
+            if (hovered == null && !Shown.Contains(war)) continue;
             float alpha = 1f;
             if (hovered != null)
             {
@@ -67,7 +88,7 @@ public class WarMarkerPatch : GamePatch
                 pAsset.base_scale = involved ? 1f : 0.2f;
                 alpha = involved ? 1f : 0.1f;
             }
-            else pAsset.base_scale = 0.5f;
+            else pAsset.base_scale = QuietScale;
             Kingdom attacker = war.main_attacker, defender = war.main_defender;
             if (attacker.isRekt() || defender.isRekt() || !attacker.hasCapital() || !defender.hasCapital()) continue;
             (City from, City to) = Endpoints(war, attacker, defender);
@@ -89,6 +110,19 @@ public class WarMarkerPatch : GamePatch
                 arrows.spriteArrowMiddle.sortingOrder = -1;
             }
         }
+    }
+
+    // 一场仗多大：两边(连同帝国成员)的城数
+    private static int Size(War war) => Count(war.main_attacker) + Count(war.main_defender);
+
+    private static int Count(Kingdom kingdom)
+    {
+        Empire empire = kingdom.GetEmpire();
+        if (empire?.CoreKingdom != kingdom) return kingdom.cities?.Count ?? 0;
+        int count = 0;
+        foreach (Kingdom member in empire.kingdoms_list)
+            if (member?.cities != null && !member.isRekt()) count += member.cities.Count;
+        return count;
     }
 
     private static (City from, City to) Endpoints(War war, Kingdom attacker, Kingdom defender)

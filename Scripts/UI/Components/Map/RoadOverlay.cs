@@ -19,6 +19,12 @@ namespace EmpireCraft.Scripts.UI.Components;
 public static class RoadOverlay
 {
     private const float RedrawSeconds = 20f, MinRedrawSeconds = 10f;
+    // 远景一张(用户 2026-12-19 "道路看起来像是断开的一节节的""没有层次感")：一格一像素、点采样的路网图拉远到一格不到一两个
+    // 屏幕像素时隔格漏画，线断成一截截。另画一张半分辨率、平滑采样的干线图(一条两格宽)，远看是连续的一条淡线；
+    // 拉近(一格 SwapFrom~SwapTo 像素)换回逐格的那张(按等级配色、带描边)，再近才出支线——远中近三档，层次分明
+    private const float SwapFrom = 2f, SwapTo = 3.5f, TrunkAlpha = 0.62f;
+    private const int TrunkScale = 2;
+    private static readonly Color32 TrunkColor = new(226, 206, 158, 255), TrunkSilk = new(214, 112, 90, 255);
     private static readonly Color32 Lane = new(138, 127, 100, 190), Building = new(96, 92, 78, 170), Clear = new(0, 0, 0, 0),
         Trail = new(163, 148, 108, 165);
     private static readonly Color32[] Grades =
@@ -45,12 +51,14 @@ public static class RoadOverlay
         public SpriteRenderer Renderer;
         public Texture2D Texture;
         public Color32[] Pixels;
+        // 空白处的颜色：平滑采样的那张用路色透明(黑色透明会在线边混出一圈暗边)
+        public Color32 Empty;
         public readonly List<int> Painted = new();
         // 上次上传时画了的格与指纹：这回画出来一样就不上传(整张与地图等大的贴图上传是大头，空地图、路没变时每 20 秒白传两张)
         public int UploadedCount = -1, UploadedHash;
     }
 
-    private static Sheet _major, _minor;
+    private static Sheet _major, _minor, _trunk;
     private static int _drawnVersion = -1;
     private static float _drawnAt = -1000f;
     // 画好了还没上传的张数(先干线后支线)
@@ -65,6 +73,7 @@ public static class RoadOverlay
         {
             if (_major?.Renderer != null) _major.Renderer.enabled = false;
             if (_minor?.Renderer != null) _minor.Renderer.enabled = false;
+            if (_trunk?.Renderer != null) _trunk.Renderer.enabled = false;
             return;
         }
         if (!Ensure(zones, source)) return;
@@ -76,7 +85,10 @@ public static class RoadOverlay
         // 拉远到原版小地图模式时色块不透明，路放到色块之上、城市平面图之下
         // 国旗图层的色块远近都不透明(见 FlagMapPatch)：同小地图模式，放到色块之上
         int order = MapInkWash.PlansAbove ? 1 : -2;
-        Show(_major, source, shown, order);
+        // 远看换成淡而连续的干线图(用户 2026-12-19 "这个大路会使得地图看着好乱")，不全藏(用户 2026-10-27 嫌拉远主干道没了)。城市图层不分级
+        float near = tiered ? Mathf.InverseLerp(SwapFrom, SwapTo, MapZoomTier.Current) : 1f;
+        Show(_major, source, shown * near, order);
+        Show(_trunk, source, shown * (1f - near) * TrunkAlpha, order);
         Show(_minor, source, shown * (tiered ? MapZoomTier.Past(MapZoomTier.Near) : 1f), order);
         float now = Time.unscaledTime;
         // 换了地图图层：底色全变，半秒后(色块重画完)重画路
@@ -96,7 +108,7 @@ public static class RoadOverlay
         // 分三帧：画、传干线那张、传支线那张(以前一帧做完，二三十毫秒一下)
         if (_uploads > 0)
         {
-            using (FrameProfiler.Measure("路网·贴图上传")) Upload(_uploads-- == 2 ? _major : _minor);
+            using (FrameProfiler.Measure("路网·贴图上传")) Upload(_uploads-- switch { 3 => _major, 2 => _minor, _ => _trunk });
             return;
         }
         if (!due) return;
@@ -117,9 +129,11 @@ public static class RoadOverlay
     {
         int width = MapBox.width, height = MapBox.height;
         if (width <= 0 || height <= 0) return false;
-        if (Valid(_major, zones, width, height) && Valid(_minor, zones, width, height)) return true;
+        int trunkWidth = (width + TrunkScale - 1) / TrunkScale, trunkHeight = (height + TrunkScale - 1) / TrunkScale;
+        if (Valid(_major, zones, width, height) && Valid(_minor, zones, width, height) && Valid(_trunk, zones, trunkWidth, trunkHeight)) return true;
         _major = Create("EmpireCraftRoadsMajor", _major, zones, source, width, height);
         _minor = Create("EmpireCraftRoadsMinor", _minor, zones, source, width, height);
+        _trunk = Create("EmpireCraftRoadsTrunk", _trunk, zones, source, trunkWidth, trunkHeight, TrunkScale);
         _drawnAt = -1000f;
         _uploads = 0;
         return true;
@@ -129,24 +143,28 @@ public static class RoadOverlay
         sheet?.Object != null && sheet.Texture != null && sheet.Texture.width == width && sheet.Texture.height == height &&
         sheet.Object.transform.parent == zones.transform;
 
-    private static Sheet Create(string name, Sheet old, ZoneCalculator zones, SpriteRenderer source, int width, int height)
+    private static Sheet Create(string name, Sheet old, ZoneCalculator zones, SpriteRenderer source, int width, int height, int scale = 1)
     {
         if (old?.Object != null) Object.Destroy(old.Object);
         var sheet = new Sheet
         {
             Texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
-                name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
+                name = name, filterMode = scale > 1 ? FilterMode.Bilinear : FilterMode.Point, wrapMode = TextureWrapMode.Clamp
             },
-            Pixels = new Color32[width * height]
+            Pixels = new Color32[width * height],
+            Empty = scale > 1 ? new Color32(TrunkColor.r, TrunkColor.g, TrunkColor.b, 0) : Clear
         };
+        if (scale > 1)
+            for (int i = 0; i < sheet.Pixels.Length; i++) sheet.Pixels[i] = sheet.Empty;
         // 与色块图层同一锚点、同一比例，叠在它的正上方
         Sprite reference = source.sprite;
         var pivot = new Vector2(reference.pivot.x / reference.rect.width, reference.pivot.y / reference.rect.height);
         sheet.Object = new GameObject(name);
         sheet.Object.transform.SetParent(zones.transform, false);
         sheet.Renderer = sheet.Object.AddComponent<SpriteRenderer>();
-        sheet.Renderer.sprite = Sprite.Create(sheet.Texture, new Rect(0f, 0f, width, height), pivot, reference.pixelsPerUnit);
+        // 缩小 scale 倍的图：每单位像素也少 scale 倍，铺出来与色块一样大
+        sheet.Renderer.sprite = Sprite.Create(sheet.Texture, new Rect(0f, 0f, width, height), pivot, reference.pixelsPerUnit / scale);
         return sheet;
     }
 
@@ -154,6 +172,7 @@ public static class RoadOverlay
     {
         Clean(_major);
         Clean(_minor);
+        Clean(_trunk);
         WorldTile[] tiles = World.world.tiles_list;
         foreach (int id in RoadNetwork.LaneTileIds) Paint(_minor, id, Lane);
         // 小径只画在无人区里(城的地上是村镇、田野，路线没修不画)
@@ -187,12 +206,22 @@ public static class RoadOverlay
             // 土路画成断续的
             else if (grade > 1 || (tiles[pair.Key].x + tiles[pair.Key].y) % 4 != 0) Paint(grade >= MajorGrade ? _major : _minor, pair.Key, Grades[grade]);
         }
-        _uploads = 2;
+        // 远景干线图：官道以上与丝路，每格落到半分辨率的那一格(穿城也画，远看城只是一个点，路不该在城下断开)
+        int trunkWidth = _trunk.Texture.width;
+        foreach (var pair in roads)
+        {
+            bool silk = RoadPaintSystem.IsSilk(pair.Key);
+            if (pair.Value < MajorGrade && !silk) continue;
+            WorldTile tile = tiles[pair.Key];
+            int cell = tile.y / TrunkScale * trunkWidth + tile.x / TrunkScale;
+            if (silk || _trunk.Pixels[cell].a == 0) Paint(_trunk, cell, silk ? TrunkSilk : TrunkColor);
+        }
+        _uploads = 3;
     }
 
     private static void Clean(Sheet sheet)
     {
-        foreach (int id in sheet.Painted) sheet.Pixels[id] = Clear;
+        foreach (int id in sheet.Painted) sheet.Pixels[id] = sheet.Empty;
         sheet.Painted.Clear();
     }
 
