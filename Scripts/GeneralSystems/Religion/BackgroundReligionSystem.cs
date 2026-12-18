@@ -327,23 +327,16 @@ public static class BackgroundReligionSystem
                                  Mathf.Max(ReligionReachRules.StateFloor, RangeFactor(state, city, sphere)));
         // 邻城连同图上那条边传过来的强度(通达层没算好、这座城不在图上时强度为 -1，照旧逐对查)
         List<ConnectivityLink> links = ConnectivitySystem.Links(city, ConnectivityMode.Ideas, inbound: true);
-        IEnumerable<(City neighbour, float strength)> contacts = links != null
-            ? links.Select(link => (link.City, link.Strength))
-            : Contacts(city).Select(other => (other, -1f));
-        foreach ((City neighbour, float strength) in contacts)
-        {
-            if (!faith.TryGetValue(neighbour, out Religion religion) || religion == null) continue;
-            float reach = strength >= 0f ? Scale(strength, religion, sphere) : Reach(neighbour, city, religion, sphere);
-            // 出了本天下的城按离圣地远近打折，辐射圈外传不过去(见 RangeFactor)
-            if (reach > 0f) reach *= RangeFactor(religion, city, sphere);
-            if (reach <= 0f) continue;
-            float weight = NeighbourWeight * ReligionFaith.Mission(religion) * ReligionSphere.CrossFactor(religion, sphere) *
-                           (religion == state ? 1f : FaithAffairs.Mission(city.kingdom, religion)) *
-                           Mathf.Sqrt(people[neighbour]) * reach;
-            if ((religion.GetCity() == neighbour || PapacySystem.HolyCity(religion) == neighbour) && (strength >= 0f ? strength >= HolyReachMin : HolyReach(neighbour, city)))
-                weight *= HolyCityFactor * ReligionTenets.HolyCityFactor(religion);
-            Add(pressure, religion, weight);
-        }
+        // 一座城平均三十几条边、邻城的宗教只有两三种：只看宗教的几样系数每教算一回(乘的先后同以前，结果一位不差；
+        // 用户 2026-12-18 帧数不稳，逐城传教一块二十几座城八毫秒多)
+        foreach (Coefficient used in Coefficients.Values) SpareCoefficients.Push(used);
+        Coefficients.Clear();
+        if (links != null)
+            foreach (ConnectivityLink link in links)
+                AddContact(pressure, city, link.City, link.Strength, faith, people, sphere, state);
+        else
+            foreach (City other in Contacts(city))
+                AddContact(pressure, city, other, -1f, faith, people, sphere, state);
         // 本天下的正教：无教之城、奉地方教会的城、被外来宗教占着的城势能加倍；无教之城不挨着也有一份(分出去的教会不加)
         faith.TryGetValue(city, out Religion current);
         Religion orthodox = ReligionSphere.OrthodoxOf(sphere);
@@ -359,6 +352,45 @@ public static class BackgroundReligionSystem
             foreach (Religion rival in pressure.Keys.ToList())
                 if (rival != current) pressure[rival] *= ReligionTenets.Pull(current, rival);
         return pressure;
+    }
+
+    // 一座城收各教邻城势能时只看宗教的系数(见 Pressure)：权重前几项之积、辐射圈折扣(用到才算)、圣地城、圣地加成
+    private sealed class Coefficient
+    {
+        public float Prefix, Range = float.NaN, Holy;
+        public City Seat, HolySeat;
+    }
+
+    private static readonly Dictionary<Religion, Coefficient> Coefficients = new();
+    private static readonly Stack<Coefficient> SpareCoefficients = new();
+
+    private static void AddContact(Dictionary<Religion, float> pressure, City city, City neighbour, float strength,
+        Dictionary<City, Religion> faith, Dictionary<City, float> people, string sphere, Religion state)
+    {
+        if (!faith.TryGetValue(neighbour, out Religion religion) || religion == null) return;
+        if (!Coefficients.TryGetValue(religion, out Coefficient c))
+        {
+            c = SpareCoefficients.Count > 0 ? SpareCoefficients.Pop() : new Coefficient();
+            c.Prefix = NeighbourWeight * ReligionFaith.Mission(religion) * ReligionSphere.CrossFactor(religion, sphere) *
+                       (religion == state ? 1f : FaithAffairs.Mission(city.kingdom, religion));
+            c.Range = float.NaN;
+            c.Seat = religion.GetCity();
+            c.HolySeat = PapacySystem.HolyCity(religion);
+            c.Holy = HolyCityFactor * ReligionTenets.HolyCityFactor(religion);
+            Coefficients[religion] = c;
+        }
+        float reach = strength >= 0f ? Scale(strength, religion, sphere) : Reach(neighbour, city, religion, sphere);
+        // 出了本天下的城按离圣地远近打折，辐射圈外传不过去(见 RangeFactor)
+        if (reach > 0f)
+        {
+            if (float.IsNaN(c.Range)) c.Range = RangeFactor(religion, city, sphere);
+            reach *= c.Range;
+        }
+        if (reach <= 0f) return;
+        float weight = c.Prefix * Mathf.Sqrt(people[neighbour]) * reach;
+        if ((c.Seat == neighbour || c.HolySeat == neighbour) && (strength >= 0f ? strength >= HolyReachMin : HolyReach(neighbour, city)))
+            weight *= c.Holy;
+        Add(pressure, religion, weight);
     }
 
     // 各教的圣地所在与辐射半径(格)，年度结算开头清空

@@ -65,6 +65,27 @@ public static class ReligionConversionSystem
                Within(realm.GetOrCreate().religion_converted_at, ConversionPushYears);
     }
 
+    // 与 realm.IsNeighbourWith 同一口径的邻国全表：帝国中央按全体成员(连已亡的)的城，其余按本国的城
+    private static HashSet<Kingdom> BorderKingdoms(Kingdom realm)
+    {
+        var result = new HashSet<Kingdom>();
+        if (realm == null) return result;
+        if (realm.IsEmpire())
+        {
+            Empire empire = realm.GetEmpire();
+            if (empire == null || empire.isRekt() || empire.IsArchived()) return result;
+            foreach (Kingdom member in empire.kingdoms_list)
+                if (member?.cities != null)
+                    foreach (City city in member.cities)
+                        if (city?.neighbours_kingdoms != null) result.UnionWith(city.neighbours_kingdoms);
+            return result;
+        }
+        if (realm.cities == null) return result;
+        foreach (City city in realm.cities)
+            if (city?.neighbours_kingdoms != null) result.UnionWith(city.neighbours_kingdoms);
+        return result;
+    }
+
     private static List<Kingdom> Members(Kingdom realm)
     {
         Empire empire = realm.GetEmpire();
@@ -147,27 +168,30 @@ public static class ReligionConversionSystem
         int own = Mathf.Max(1, members.Sum(member => member.cities.Count));
         var weights = new Dictionary<Religion, float>();
         bool weighted = ConnectivitySystem.Ready;
+        // 本国(帝国按全体成员)的邻国先收齐一回，再逐国比(以前每对国都把本国全部城的邻国过一遍，大帝国一年几万回；
+        // 用户 2026-12-18 帧数不稳)；接壤只在用得着时才查
+        HashSet<Kingdom> borders = BorderKingdoms(realm);
         foreach (Kingdom other in realms)
         {
             if (other == realm || !other.hasReligion() || other.religion == current || !Candidate(other.religion, sphere) ||
                 realm.isInWarWith(other)) continue;
             // 帝国中央的 IsNeighbourWith 已按全体成员的城算
-            bool adjacent = Members(other).Any(realm.IsNeighbourWith);
+            bool Adjacent() => Members(other).Any(borders.Contains);
             float reach = 1f;
             if (weighted)
             {
                 float strength = ConnectivitySystem.LearnStrength(realm, other, telecom: false);
                 if (strength < 0f)
                 {
-                    if (!adjacent) continue;
+                    if (!Adjacent()) continue;
                 }
                 else
                 {
-                    if (!adjacent && strength < ConnectivitySystem.Config.contact_strength) continue;
+                    if (strength < ConnectivitySystem.Config.contact_strength && !Adjacent()) continue;
                     reach = Mathf.Clamp01(strength / Mathf.Max(0.05f, ConnectivitySystem.Config.close_strength));
                 }
             }
-            else if (!adjacent) continue;
+            else if (!Adjacent()) continue;
             if (reach <= 0f) continue;
             Add(weights, other.religion, Mathf.Min(MaxStrengthRatio, Cities(other) / (float)own) * reach);
         }
