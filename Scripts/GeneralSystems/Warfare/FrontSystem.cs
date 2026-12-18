@@ -29,6 +29,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //      双方按战况伤亡、掉组织度；攻方占优就占领一块紧挨着进攻军团的地块，离它最近的进攻军团随即进驻
 //      (一格一格推进，部队没到的地方战线不动；沿用地块占领模式，满城即陷落)，守方占优就夺回守军身边的一块；
 //      守军还在时城中最后一块地不会丢；组织度归零的军溃退。
+//      两边的军碰上就是一场会战(见 FrontSystem.Engagements)：参战的站定、近处的赶来，打着时战线不动，分出胜负才推进、收复；
+//      打到城池跟前攻方每月定强攻还是围困。
 //      主城池(城心那块地)陷落即整城投降(用户 2026-10-17 "军队推进攻下主城池那么城市会直接投降")：守军还在时据城死守、
 //      城池放到最后打；守军溃散后先取城池，城池一破，余下的地块一并归攻方(见 Surrender)。
 //      不论怎么破的(军团推进、平滑战线、小人占领、高正统扩散、转交)，主城池那片一落入敌手整个行政区都投降
@@ -85,10 +87,15 @@ public static partial class FrontSystem
         public bool wall, wall_breach;
         // 渡海登陆(还没在那座城站住脚，攻方 ×LandingAttack，见 FrontSystem.Landing)
         public bool landing;
+        // 会战打了几个月(见 FrontSystem.Engagements)；打到城下时是强攻还是围困
+        public int months;
+        public bool storm, invest;
     }
 
     public static readonly Dictionary<long, BattleView> Battles = new();
     private static readonly HashSet<long> Engaged = new();
+    // 这一轮月末结算里打过的；结算分几帧做，全部结完才换上去，免得牌子中途一闪
+    private static readonly HashSet<long> EngagedNow = new();
     private static readonly Dictionary<long, List<(double time, string text)>> Logs = new();
 
     public static bool EngagedLastMonth(CorpsData corps) => corps != null && Engaged.Contains(corps.id);
@@ -125,6 +132,7 @@ public static partial class FrontSystem
         SectorSignatures.Clear();
         _assignFrame = -1;
         ResetLandings();
+        ResetEngagements();
         ResetParallel();
     }
 
@@ -573,7 +581,7 @@ public static partial class FrontSystem
                 if (++tries > MaxLandingTries) break;
                 var (shore, path) = SeaLanding.Beachhead(side, city.getTile().zone);
                 if (shore == null) continue;
-                List<TileZone> coastal = landing.Where(zone => SeaLanding.Waters(zone).Count > 0).ToList();
+                List<TileZone> coastal = landing.Where(SeaLanding.HasWaters).ToList();
                 if (coastal.Count > 0) landing = coastal;
                 else if (sameIsland) continue;
                 route = path.Count;
@@ -638,6 +646,9 @@ public static partial class FrontSystem
             DefenseByCity.TryGetValue(city.id, out float value);
             DefenseByCity[city.id] = value + Effective(corps);
         }
+        ResetResolve();
+        PruneEngagements(now);
+        IndexJoin();
         // 上月各城受到的攻势(哪国、多少兵力)：守方只按敌军的攻势分兵
         Dictionary<long, List<(Kingdom attacker, float strength)>> pressure = MonthPressure;
         pressure.Clear();
@@ -694,7 +705,10 @@ public static partial class FrontSystem
         // 没有交战提示、战线不结算，军团照旧推着上月的目标，国界来回翻(玩家日志 2026-10-17 连续三百多次)
         try
         {
-            Assign(kingdom, list.Any(CorpsAttachment.Attached) ? list.Where(corps => !CorpsAttachment.Attached(corps)).ToList() : list,
+            // 近处的会战先去(见 FrontSystem.Engagements)；在会战里的、附编的不另分派
+            JoinEngagements(kingdom, list);
+            Assign(kingdom, list.Any(corps => CorpsAttachment.Attached(corps) || InEngagement(corps))
+                    ? list.Where(corps => !CorpsAttachment.Attached(corps) && !InEngagement(corps)).ToList() : list,
                 MonthPressure, MonthLandingSectors);
             using (FrameProfiler.Measure("分派·被围驻守")) EncirclementSystem.Hold(kingdom, list);
         }
@@ -706,18 +720,52 @@ public static partial class FrontSystem
 
     public static void EndMonth()
     {
+        while (!EndMonthStep())
+        {
+        }
+    }
+
+    // 月末结算分帧：以前全图的仗挤在一帧里结，仗一多那一帧就卡(日志 12-18 单帧 83 毫秒)。先排好队，一步结一座城，全结完返回 true
+    private static readonly Queue<(long city, List<(Kingdom kingdom, CorpsData corps)> group)> Resolving = new();
+    private static bool _resolving;
+    internal static int PendingBattles => Resolving.Count;
+
+    public static bool EndMonthStep()
+    {
         double now = _monthNow;
-        CorpsAttachment.Follow();
-        DropSectors();
-        SwapFronts();
+        if (!_resolving)
+        {
+            CorpsAttachment.Follow();
+            DropSectors();
+            SwapFronts();
+            EngagedNow.Clear();
+            using (FrameProfiler.Measure("战线·交战结算")) BeginResolve();
+            _resolving = true;
+            return false;
+        }
+        if (Resolving.Count > 0)
+        {
+            using (FrameProfiler.Measure("战线·交战结算")) ResolveNext(now, MonthLandingSectors);
+            return false;
+        }
+        _resolving = false;
+        EndMonthPushes();
         Engaged.Clear();
-        using (FrameProfiler.Measure("战线·交战结算")) Resolve(now, MonthLandingSectors);
+        Engaged.UnionWith(EngagedNow);
         if (Engaged.Count > 0) TerritoryStamp++;
         // 孤块归位：战线后方断了后路的占领区、被围住的残片各归其主，国界保持一条线(见 FrontLineCleanup)
         using (FrameProfiler.Measure("战线·孤块归位")) FrontLineCleanup.Monthly();
         PruneBattles(now);
         MonthPressure.Clear();
         MonthLandingSectors.Clear();
+        return true;
+    }
+
+    private static void ResetResolve()
+    {
+        _resolving = false;
+        Resolving.Clear();
+        EngagedNow.Clear();
     }
 
     // 过期的交战：一个多月没再打、时间倒退(读了更早的存档)、城已不在了
@@ -907,6 +955,7 @@ public static partial class FrontSystem
             // 铺满防线：本城贴着敌占区的地块每块先放一支，放满了再叠
             corps.target_zone_id = (line.Count > 0 ? Spread(corps, line, load)?.id : anchor?.id) ?? HomeZone(corps);
             assigned.Add(corps);
+            PostedAt[corps.id] = _monthNow;
         }
         // 守军不够分：按各城攻势比例分，不让攻势最大的一座城把军全拿走
         float totalThreat = threatened.Where(city => city != hold).Sum(Threat) * DefendShare, rest = Mathf.Max(0f, available - holdNeed);
@@ -915,18 +964,21 @@ public static partial class FrontSystem
         float needTotal = 0f, haveTotal = 0f;
         foreach (City city in threatened)
         {
-            float need = city == hold ? holdNeed : Threat(city) * DefendShare * shareOfNeed, have = 0f;
+            float need = city == hold ? holdNeed : Threat(city) * DefendShare * shareOfNeed, have = EngagedDefenders(kingdom, city);
             TileZone anchor = DefenseZone(kingdom, city);
             List<TileZone> line = DefenseLine(kingdom, city);
             var lineLoad = new Dictionary<int, int>();
             bool surprised = Surprised(city), closeEnough = false;
             bool mayCounter = city != hold && !surprised && sectors.Count > 0;
+            // 刚派出去进攻的不拉回来(都城、奉命固守的城除外，见 Committed)
+            bool vital = city == hold || city.isCapitalCity();
             foreach (CorpsData corps in ready.Where(corps => !assigned.Contains(corps) && !orderedAttack.ContainsKey(corps) &&
                                                              !counterOf.ContainsKey(corps) && Walkable(kingdom, corps, anchor) &&
+                                                             (vital || !Committed(corps)) &&
                                                              (!surprised || corps.task == "defend" && corps.sector_city_id == city.id ||
                                                               CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) <= MusterSystem.LocalZones))
                          .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.id ? -1f
-                             : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).ToList())
+                             : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) + CommittedPenalty(corps)).ToList())
             {
                 if (have >= need) break;
                 if (have > 0f && need - have < corps.strength * SmallGap)
@@ -934,7 +986,7 @@ public static partial class FrontSystem
                     closeEnough = true;
                     break;
                 }
-                if (mayCounter && !PalaceArmySystem.Refuses(corps) && corps.strength >= Threat(city) * CounterOvermatch)
+                if (mayCounter && !Lingers(kingdom, corps) && !PalaceArmySystem.Refuses(corps) && corps.strength >= Threat(city) * CounterOvermatch)
                 {
                     counterOf[corps] = city;
                     have += corps.strength;
@@ -1021,6 +1073,10 @@ public static partial class FrontSystem
         }
         FocusSectors[kingdom.id] = focus?.City?.data?.id ?? -1L;
         var attackOn = new Dictionary<Sector, float>();
+        // 已在会战里打着的兵力先算上
+        if (Engagements.Count > 0)
+            foreach (Sector sector in sectors)
+                if (EngagedStrength(kingdom, sector.City, true) is > 0f and float engaged) attackOn[sector] = engaged;
         var attackLoad = new Dictionary<int, int>();
         // 渡海登陆先抽兵(守城不吃紧、有航线与运力时，见 FrontSystem.Landing)，余下的再按胜算挑陆上攻势
         // 守备军不渡海(见 FormationSystem.MayEmbark)
@@ -1030,7 +1086,8 @@ public static partial class FrontSystem
             needTotal > 0f && haveTotal < needTotal * DefenseShortfall, ref shipping);
         // 不奉诏的禁军只守城、不出征(见 PalaceArmySystem)
         // 野战军先走，守备军最后，且只打驻地附近的(见 FormationSystem)；受攻的城上面已经分过守军，守城不受这道限制
-        foreach (CorpsData whole in ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps))
+        foreach (CorpsData whole in ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps) &&
+                                                         (orderedAttack.ContainsKey(corps) || counterOf.ContainsKey(corps) || !Lingers(kingdom, corps)))
                      .OrderBy(FormationSystem.AttackRank).ThenByDescending(corps => corps.strength))
         {
             if (sectors.Count == 0) break;
@@ -1041,6 +1098,9 @@ public static partial class FrontSystem
             bool Boardable(Sector sector)
             {
                 if (!FormationSystem.WithinReach(corps, sector.City)) return false;
+                // 隔着海、刚试过渡不过去的：战线在海外属地那头挨着的也一样
+                if (!corps.embarked && !orderedAttack.ContainsKey(whole) && CorpsSystem.NoPassage(kingdom, sector.City) &&
+                    !CorpsSystem.SameLand(CorpsSystem.Zone(corps), sector.City.getTile()?.zone)) return false;
                 if (!sector.Landing || Ashore(corps, sector))
                     return Walkable(kingdom, corps, sector.Targets.Count > 0 ? sector.Targets[0] : sector.City.getTile()?.zone);
                 return corps.embarked || FormationSystem.MayEmbark(corps) && Shippable(corps, shipping) > 0f && EmbarkPoint(kingdom, corps) != null;
@@ -1081,6 +1141,7 @@ public static partial class FrontSystem
             attackOn.TryGetValue(choice, out float strength);
             attackOn[choice] = strength + corps.strength;
             ForgetBeach(corps, choice.City);
+            if (corps.task != "attack" || corps.sector_city_id != choice.City.id) AttackSince[corps.id] = _monthNow;
             corps.task = "attack";
             corps.sector_city_id = choice.City.id;
             // 在这一段的目标地块之间平均分(不挤在离自己最近的同一块)
@@ -1089,6 +1150,7 @@ public static partial class FrontSystem
             corps.target_zone_id = target?.id ?? HomeZone(corps);
             corps.entrench = 0f;
             assigned.Add(corps);
+            PostedAt[corps.id] = _monthNow;
         }
         // 以攻代守没打成的(没有够得着的一段、不奉诏、船不够)：回它护着的那座城守着
         foreach (KeyValuePair<CorpsData, City> pair in counterOf)
@@ -1099,6 +1161,9 @@ public static partial class FrontSystem
         Dictionary<long, int> reserveStations = Stations(kingdom, list.Where(corps => !assigned.Contains(corps)).ToList());
         foreach (CorpsData corps in list.Where(corps => !assigned.Contains(corps) && corps.task != "retreat"))
         {
+            if (Lingers(kingdom, corps)) continue;
+            // 刚打完、眼下没处可攻的：就地待命几个月，不急着回驻地又赶回来
+            if (Waits(kingdom, corps)) continue;
             corps.task = "reserve";
             corps.sector_city_id = -1L;
             corps.target_zone_id = StationZone(corps, reserveStations);
@@ -1548,6 +1613,13 @@ public static partial class FrontSystem
         TileZone current = CorpsSystem.Zone(corps);
         TileZone best = null;
         float bestScore = float.MaxValue;
+        // 原来要去的那块还在、没被先排的军占了，就还是它：以前每月按兵力先后重挑一遍，几支军的位置来回互换
+        foreach (TileZone zone in candidates)
+            if (zone != null && zone.id == corps.target_zone_id && !load.ContainsKey(zone.id))
+            {
+                load[zone.id] = 1;
+                return zone;
+            }
         foreach (TileZone zone in candidates)
         {
             if (zone == null) continue;
@@ -1682,8 +1754,9 @@ public static partial class FrontSystem
         return false;
     }
 
-    private static void Resolve(double now, Dictionary<long, bool> landingSectors)
+    private static void BeginResolve()
     {
+        Resolving.Clear();
         FirepowerCache.Clear();
         BeginMonthPushes();
         var bySector = new Dictionary<long, List<(Kingdom kingdom, CorpsData corps)>>();
@@ -1695,22 +1768,27 @@ public static partial class FrontSystem
                 bySector[corps.sector_city_id] = group = new List<(Kingdom, CorpsData)>();
             group.Add((kingdom, corps));
         }
-        foreach (var pair in bySector)
-        {
-            City city = World.world.cities.get(pair.Key);
-            if (city?.data == null || city.isRekt() || city.kingdom == null) continue;
-            try { ResolveCity(city, pair.Value, now, landingSectors.ContainsKey(city.id)); }
-            catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][战线] {city.data.name} 结算失败: {exception.Message}"); }
-        }
-        EndMonthPushes();
+        foreach (var pair in bySector) Resolving.Enqueue((pair.Key, pair.Value));
+    }
+
+    private static void ResolveNext(double now, Dictionary<long, bool> landingSectors)
+    {
+        (long id, List<(Kingdom kingdom, CorpsData corps)> group) = Resolving.Dequeue();
+        City city = World.world.cities.get(id);
+        if (city?.data == null || city.isRekt() || city.kingdom == null) return;
+        // 排队的几帧里解散的、换了东家的、改派走的不算
+        group.RemoveAll(entry => entry.kingdom?.data == null || entry.kingdom.isRekt() || entry.corps.kingdom_id != entry.kingdom.id ||
+                                 entry.corps.sector_city_id != id || entry.corps.embarked || CorpsSystem.Find(entry.kingdom, entry.corps.id) != entry.corps);
+        if (group.Count == 0) return;
+        try { ResolveCity(city, group, now, landingSectors.ContainsKey(city.id)); }
+        catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][战线] {city.data.name} 结算失败: {exception.Message}"); }
     }
 
     // 集结完再打(群友 2026-11-22 "集结完毕方可进攻""大国军队还在赶路呢")：以前各军走到战线两块地以内就各自开打，
     // 大国的军从各地陆续赶到，先到的一支撞上守方集结好的大军，一支一支送。现在攻方派到这一段的军(连在路上的)
-    // 到了的不足 MassShare、守军又比到了的多，先到的原地等后面的，至多等 MassWaitMonths 个月；
+    // 到了的不足 MassShare、守军又比到了的多，先到的原地等后面的，至多等 mass_months 个月(见 BattleRules)；
     // 起义军、跨海登陆(运力有限，本来就分批)不等
     private const float MassShare = 0.6f;
-    private const int MassWaitMonths = 4;
     private static readonly Dictionary<(long city, long attacker), double> MassSince = new();
 
     private static bool WaitsForMass(City city, Kingdom attacker, List<(Kingdom kingdom, CorpsData corps)> attackers,
@@ -1735,7 +1813,7 @@ public static partial class FrontSystem
             return true;
         }
         // 等够了就打，记录留着(后面的军到齐了才清)，免得下个月又从头等
-        return Date.getMonthsSince(since) < MassWaitMonths;
+        return Date.getMonthsSince(since) < BattleRules.Config.mass_months;
     }
 
     // 严加防范(群友"听闻邻国大军集结，严加防范，沿边境修筑防御工事")：察觉对方集结而预先动员的(见 CityPopulationSystem.Alert)，
@@ -1765,7 +1843,7 @@ public static partial class FrontSystem
             var retakers = holders.Where(entry => entry.corps.task == "attack").ToList();
             if (retakers.Count == 0) return;
             Kingdom lead = retakers.OrderByDescending(entry => entry.corps.strength).First().kingdom;
-            foreach (var entry in retakers) Engaged.Add(entry.corps.id);
+            foreach (var entry in retakers) EngagedNow.Add(entry.corps.id);
             // 平滑国界：逐格收复(见 FrontSystem.Smooth)
             if (SmoothActive)
             {
@@ -1779,11 +1857,12 @@ public static partial class FrontSystem
         Kingdom attacker = attackers.GroupBy(entry => entry.kingdom)
             .OrderByDescending(entries => entries.Sum(entry => entry.corps.strength)).First().Key;
         // 集结完再打(见 WaitsForMass)：先到的兵少、守军多，等后面的军到齐
-        if (!landing && WaitsForMass(city, attacker, attackers, holders, now)) return;
+        if (!landing && !Engagements.ContainsKey(city.id) && WaitsForMass(city, attacker, attackers, holders, now)) return;
         // 围城耗粮：粮尽的城可能就此开门(见 FrontSystem.Siege)
         if (SiegeMonth(city, attacker, holders, now))
         {
-            foreach (var entry in attackers) Engaged.Add(entry.corps.id);
+            foreach (var entry in attackers) EngagedNow.Add(entry.corps.id);
+            if (Engagements.TryGetValue(city.id, out Engagement done)) Close(done);
             WarMerit.OnCityTaken(city, city.kingdom, owner);
             return;
         }
@@ -1807,7 +1886,8 @@ public static partial class FrontSystem
         // 禁旅八旗随八旗锐气加成(见 BannerSystem.CombatFactor)
         // 终端模式里君主御驾亲征的加成(见 TerminalHost.CampaignFactor；没开终端、没人亲征时是 1)
         // 手令里定的打法(见 CorpsTactics)
-        float attack = attackers.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, true) * Firepower(entry.kingdom, entry.corps) *
+        // 各军统领的才能(见 GeneralFactor)
+        float attack = attackers.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, true) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                               WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                               PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -1826,7 +1906,7 @@ public static partial class FrontSystem
         if (vanguard && walled) attack *= VanguardWall;
         // 困守一隅的守军战力打折(见 RemnantFactor)
         float remnant = RemnantFactor(city);
-        float defend = holders.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, false) * Firepower(entry.kingdom, entry.corps) *
+        float defend = holders.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, false) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                             WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                             PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                             TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -1852,6 +1932,27 @@ public static partial class FrontSystem
         // 城中粮尽，守势逐月减弱(见 FrontSystem.Siege)
         defend *= SiegeDefence(city);
         float ratio = attack + defend <= 0f ? 0.5f : attack / (attack + defend);
+        // 两边都有站得住的军就是一场会战，打完再推进(见 FrontSystem.Engagements)
+        Engagement battle = Engage(city, battleZone, attackers, holders, now);
+        if (holders.Count == 0) Undefended.Add(city.id);
+        else Undefended.Remove(city.id);
+        // 下一块就是城池：守方有城防；攻方强攻还是围困每月定。守军占着上风时出城来战，不讲城防
+        TileZone aim = AdvanceTarget(city, attacker, spearheads, battle != null);
+        bool core = aim != null && CityDistricts.SameDistrict(city, aim, city.getTile()?.zone), storm = false, invest = false;
+        float field = ratio;
+        if (core)
+        {
+            float walls = defend * SiegeRules.Config.storm_defence;
+            float stormRatio = attack + walls <= 0f ? 0.5f : attack / (attack + walls);
+            invest = Invests(city, attacker, stormRatio, field, breach, spearheads, holders);
+            storm = !invest && (battle == null || field > 1f - BattleRules.Config.decisive);
+            if (storm)
+            {
+                defend = walls;
+                ratio = stormRatio;
+            }
+        }
+        else Investing.Remove(city.id);
         if (walled) LogWall(city, attacker, owner, breach, fort, ratio);
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)
         WarBalanceDiagnostics.Battle(city, attacker, owner, attackers, holders, terrain, ground.Attack, landing, breach, remnant,
@@ -1864,6 +1965,14 @@ public static partial class FrontSystem
         float byAttackers = CorpsTactics.FoeLoss(attackers.Select(entry => entry.corps)), byHolders = CorpsTactics.FoeLoss(holders.Select(entry => entry.corps));
         float routHolders = CorpsTactics.Rout(attackers.Select(entry => entry.corps), ratio), routAttackers = CorpsTactics.Rout(holders.Select(entry => entry.corps), 1f - ratio);
         float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) * byHolders, holdLoss = CasualtyRate * ratio * byAttackers;
+        // 围而不攻：伤亡、组织度都耗得慢
+        float orgPace = 1f;
+        if (invest)
+        {
+            attackLoss *= SiegeRules.Config.invest_loss;
+            holdLoss *= SiegeRules.Config.invest_loss;
+            orgPace = SiegeRules.Config.invest_org;
+        }
         foreach (Kingdom side in attackers.Select(entry => entry.kingdom).Distinct())
             Compatibility.WarBoxCompatibility.LoseVehicles(side, attackLoss);
         foreach (Kingdom side in holders.Select(entry => entry.kingdom).Distinct())
@@ -1873,35 +1982,55 @@ public static partial class FrontSystem
             // 先锋营是敢死之士，伤亡加倍
             CorpsSystem.Casualties(entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
                                                 (entry.corps.vanguard ? VanguardLoss : 1f));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * CorpsVeterancy.OrgLossFactor(entry.corps));
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
-            Engaged.Add(entry.corps.id);
+            EngagedNow.Add(entry.corps.id);
         }
         foreach (var entry in holders)
         {
             CorpsSystem.Casualties(entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) *
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) * orgPace *
                                                 CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
-            Engaged.Add(entry.corps.id);
+            EngagedNow.Add(entry.corps.id);
         }
-        bool standing = holders.Any(entry => entry.corps.org > RetreatOrg && entry.corps.strength >= 1f);
+        bool standing = holders.Any(entry => Stands(entry.corps));
+        // 这个月的结果：1 攻方胜、-1 守方胜、0 相持。会战没分出胜负前都算相持；围困着的不判，只在一边撑不住时了结
+        int verdict;
+        if (battle != null)
+        {
+            bool attackersStand = attackers.Any(entry => Stands(entry.corps));
+            verdict = invest && attackersStand && standing && battle.Months < BattleRules.Config.max_months ? 0 : BattleRules.Config.Verdict(ratio, attackersStand, standing, battle.Months);
+        }
+        else verdict = ratio >= 0.55f ? 1 : ratio <= 0.4f && standing ? -1 : 0;
+        // 围着城、城外已没有地可拿：只是耗着，不算得胜
+        if (battle == null && invest && verdict > 0 && AdvanceTarget(city, attacker, spearheads, true) == null) verdict = 0;
+        int months = battle?.Months ?? 0;
+        if (battle != null && verdict != 0)
+        {
+            Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders);
+            standing = verdict < 0;
+        }
+        // 记功、统领下场按结果算：相持的月份不算谁得胜
+        float outcome = battle == null ? ratio : verdict > 0 ? Mathf.Max(ratio, 0.55f) : verdict < 0 ? Mathf.Min(ratio, 0.4f) : 0.5f;
+        // 城池只有强攻打赢了才进得去；在这之前只拿城外的地
+        bool outskirts = !storm;
         // 战功：两边的伤亡记成对方的歼敌，赢的一边记会战得胜(见 WarMerit)
-        WarMerit.OnBattle(attacker, owner, attackers, holders, attackStrength * attackLoss, holdStrength * holdLoss, ratio, standing);
+        WarMerit.OnBattle(attacker, owner, attackers, holders, attackStrength * attackLoss, holdStrength * holdLoss, outcome, standing);
         int taken = 0;
-        if (ratio >= 0.55f && SmoothActive)
+        if (verdict > 0 && SmoothActive)
         {
             // 平滑国界：逐格推进，每月两块地(见 FrontSystem.Smooth)
             if (ground.MaxAdvance > 0)
-                SmoothWon(city, attacker, attackers, standing, retake: false);
+                SmoothWon(city, attacker, attackers, outskirts, retake: false);
         }
-        else if (ratio >= 0.55f)
+        else if (verdict > 0)
         {
             // 开国雄主、正统高的帝国打一般国家，一月可多下几块地(见 PushFactor)；隔城墙攻坚推得慢、最多少下一块(见 FrontSystem.Wall)
-            float pace = PushFactor(attacker, owner) * (walled ? WallPaceFactor(breach) : 1f);
+            float pace = PushFactor(attacker, owner) * PursuitPace(city.id, attacker) * (walled ? WallPaceFactor(breach) : 1f);
             int maxAdvance = walled ? WallMaxAdvance(ground.MaxAdvance, breach) : ground.MaxAdvance;
             int zones = Mathf.Min(maxAdvance, Mathf.FloorToInt(pace) + (UnityEngine.Random.value < pace - Mathf.Floor(pace) ? 1 : 0));
-            taken = Advance(city, attacker, zones, standing,
+            taken = Advance(city, attacker, zones, outskirts,
                 attackers.Where(entry => entry.kingdom == attacker).Select(entry => entry.corps).ToList());
             if (city.kingdom != owner)
             {
@@ -1909,7 +2038,7 @@ public static partial class FrontSystem
                 Log(owner, string.Format(LM.Get("corps_log_city_lost"), city.GetCityName(), attacker.GetKingdomName()));
             }
         }
-        else if (ratio <= 0.4f && standing)
+        else if (verdict < 0)
         {
             Kingdom lead = holders.OrderByDescending(entry => entry.corps.strength).First().kingdom;
             if (SmoothActive)
@@ -1921,13 +2050,19 @@ public static partial class FrontSystem
         if (city.kingdom != owner && city.kingdom != null) WarMerit.OnCityTaken(city, city.kingdom, owner);
         Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, now, terrain, walled, breach, landing,
             battleZone);
+        if (Battles.TryGetValue(city.id, out BattleView view))
+        {
+            view.months = months;
+            view.storm = storm;
+            view.invest = invest;
+        }
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)
-        BattleDrama.AfterBattle(city, attackers, holders, ratio);
+        BattleDrama.AfterBattle(city, attackers, holders, outcome);
         // 名将名臣：赢的一方的军团统领、战争统帅记战功(见 FamousTalentSystem)
-        if (ratio >= 0.55f)
+        if (verdict > 0)
             FamousTalentSystem.OnBattle(attackers.Where(entry => entry.kingdom == attacker), city.GetCityName(),
                 attackStrength, holdStrength + militia, city.kingdom != owner, false);
-        else if (ratio <= 0.4f && standing)
+        else if (verdict < 0)
             FamousTalentSystem.OnBattle(holders, city.GetCityName(), holdStrength, attackStrength, false, true);
     }
 

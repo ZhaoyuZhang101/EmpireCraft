@@ -11,5 +11,14 @@
   "weaken_floor": 0.35,
   "yield_from_month": 3,
   "yield_step": 0.1,
-  "yield_max": 0.6
+  "yield_max": 0.6,
+  "storm_defence": 1.25,
+  "storm_sure": 0.7,
+  "storm_min": 0.5,
+  "invest_min": 0.4,
+  "patience_months": 4,
+  "hungry_supply": 0.5,
+  "invest_loss": 0.2,
+  "invest_org": 0.15,
+  "invest_tightness": 0.7
 }

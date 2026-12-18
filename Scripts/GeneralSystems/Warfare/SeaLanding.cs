@@ -33,6 +33,15 @@ public static class SeaLanding
         return result;
     }
 
+    // 临海(外面挨着海区)：同 Waters(zone).Count > 0，不建表。找海滩沿陆路一展开就是上千块，每块都问一遍
+    public static bool HasWaters(TileZone zone)
+    {
+        if (zone == null || SeaRegionSystem.IsSea(zone)) return false;
+        foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
+            if (SeaRegionSystem.Of(next) != null) return true;
+        return false;
+    }
+
     // 本方(连同宗主中央)的船从本国港口出发、不经敌方制海能到的海区 → 航线经过几个海区(含首尾)。
     // 敌方制海的海区能驶入(登陆点、卸粮点)但不能穿过，与 NavySystem.LandingRoute 的规矩一致
     public static Dictionary<int, int> Reachable(Kingdom side)
@@ -74,7 +83,7 @@ public static class SeaLanding
         while (queue.Count > 0)
         {
             TileZone zone = queue.Dequeue();
-            if ((zone == from || !TerrainSystem.Impassable(zone)) && Waters(zone).Count > 0) yield return zone;
+            if ((zone == from || !TerrainSystem.Impassable(zone)) && HasWaters(zone)) yield return zone;
             if (seen.Count >= MaxSearchZones) continue;
             foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
             {

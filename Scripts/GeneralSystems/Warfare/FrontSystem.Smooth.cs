@@ -363,7 +363,8 @@ public static partial class FrontSystem
         }
         if (months <= 0f || push.Direction == 0) return;
         // 开国雄主、正统高的帝国打一般国家推得更快(见 PushFactor)，隔城墙攻坚推得慢(见 FrontSystem.Wall)；被推回时按原速
-        float pace = push.Direction > 0 ? PushFactor(side, push.Retake ? Controller(zone) : city.kingdom) * push.Wall : 1f;
+        float pace = push.Direction > 0 ? PushFactor(side, push.Retake ? Controller(zone) : city.kingdom) * push.Wall *
+            (push.Retake ? 1f : PursuitPace(push.City, side)) : 1f;
         push.Progress += push.Direction * SmoothZonesPerMonth * months * pace;
         if (push.Progress <= 0f && push.Direction < 0)
         {

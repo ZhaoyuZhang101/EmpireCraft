@@ -45,6 +45,7 @@ public static partial class FrontSystem
         public MarchSide Side;
         public TileZone From, To;
         public int Way, Frame, WallBlocked;
+        public long Owner;
         public float OffRoad, Rough;
         public bool Exhausted, NeedsMain;
         public List<int> Path, Expected;
@@ -95,10 +96,15 @@ public static partial class FrontSystem
         if (from != to && WildernessPassage.Active && WildernessPassage.Open(from, way) && !WildernessPassage.Reachable(from, to, side))
             return MarchReply.Ready;
         Prune(frame);
+        // 身旁的友军正往同一处寻：等它寻好了沿用(见 CorpsSystem.SharedPath)，不各寻一份
+        foreach (MarchJob other in Marches.Values)
+            if (other.Owner == side.id && frame - other.Frame < MarchPatience && frame >= other.Frame &&
+                CorpsSystem.PathEstimate(other.To, to) <= CorpsSystem.NearGoal && CorpsSystem.PathEstimate(other.From, from) <= CorpsSystem.NearGoal)
+                return MarchReply.Waiting;
         if (Marches.Values.Count(other => !other.Task.IsCompleted) >= MarchJobs) return MarchReply.Waiting;
         job = new MarchJob
         {
-            Map = map, Side = SideForMarch(map, side), From = from, To = to, Way = way, Frame = frame,
+            Map = map, Owner = side.id, Side = SideForMarch(map, side), From = from, To = to, Way = way, Frame = frame,
             OffRoad = 1f / Mathf.Max(0.1f, CorpsArmSystem.OffRoad(arm)), Rough = 1f / Mathf.Max(0.1f, CorpsArmSystem.Rough(arm))
         };
         if (VerifyParallelSectors) job.Expected = CorpsSystem.SearchBoth(from, to, arm, side);

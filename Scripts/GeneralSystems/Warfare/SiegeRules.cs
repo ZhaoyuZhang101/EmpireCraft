@@ -29,6 +29,30 @@ public sealed class SiegeRules
     public float yield_step = 0.1f;
     public float yield_max = 0.6f;
 
+    // 强攻：守方靠城防战力乘多少
+    public float storm_defence = 1.25f;
+    // 强攻的胜算(攻方占几成)到这里就强攻；不到 storm_min 不强攻。两者之间看存粮
+    public float storm_sure = 0.7f;
+    public float storm_min = 0.5f;
+    // 野战的胜算不到这里围不住城
+    public float invest_min = 0.4f;
+    // 城里的粮还够吃这么多个月以上就不等了；攻方自己的补给低于几成也等不起
+    public float patience_months = 4f;
+    public float hungry_supply = 0.5f;
+    // 围困时伤亡、掉组织度是强攻的几成，城外的路断了几成
+    public float invest_loss = 0.2f;
+    public float invest_org = 0.15f;
+    public float invest_tightness = 0.7f;
+
+    // 打到城下围不围(真 = 围困，假 = 强攻)。storm/field 强攻与野战时攻方占几成；foodMonths 照围困的耗法城里还能吃几个月；
+    // supply 攻方补给；guns 有破城的火炮；storming 上个月已在强攻
+    public bool Choose(float storm, float field, float foodMonths, float supply, bool guns, bool storming)
+    {
+        if (storm >= storm_sure || field < invest_min) return false;
+        if (storm < storm_min) return true;
+        return !storming && !guns && supply >= hungry_supply && foodMonths <= patience_months;
+    }
+
     // 被围之初存粮够吃几个月：need 是全城一个月的口粮
     public float Stores(float stock, float need) =>
         base_months + (need <= 0f ? 0f : Math.Max(0f, Math.Min(stock_months_max, stock / need)));

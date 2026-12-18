@@ -629,28 +629,44 @@ public static partial class NavySystem
                 }
             }
         }
-        // ② 封锁：其余舰队去最近的敌港外
-        List<SeaRegionSystem.Region> enemyWaters = World.world.kingdoms
-            .Where(other => other?.data != null && !other.isRekt() && FrontSystem.Hostile(kingdom, other))
+        // ② 封锁：其余舰队去最近的敌港外。船少、士气低的一律回港，不必找航线；同一海区出发的几支只找一回
+        var free = new List<FleetData>();
+        foreach (FleetData fleet in ready.Where(fleet => !assigned.Contains(fleet)))
+        {
+            if (fleet.warships >= 3 && fleet.org >= 50f)
+            {
+                free.Add(fleet);
+                continue;
+            }
+            fleet.task = "port";
+            fleet.target_region_id = HomeRegion(fleet)?.Id ?? fleet.region_id;
+        }
+        if (free.Count == 0) return;
+        List<Kingdom> foes = World.world.kingdoms
+            .Where(other => other?.data != null && !other.isRekt() && FrontSystem.Hostile(kingdom, other)).ToList();
+        List<SeaRegionSystem.Region> enemyWaters = foes
             .SelectMany(Ports).SelectMany(SeaRegionSystem.RegionsAround).Distinct().ToList();
         // 破交：有海上商路、或连着殖民地的敌港更值得封，不比最近的敌港远出 RaidDetour 个海区就先去那里(见 CommodityMarketSystem.LaneCut)
-        List<SeaRegionSystem.Region> raidWaters = World.world.kingdoms
-            .Where(other => other?.data != null && !other.isRekt() && FrontSystem.Hostile(kingdom, other))
+        List<SeaRegionSystem.Region> raidWaters = foes
             .SelectMany(other =>
             {
                 bool colonial = ColonySystem.IsColony(other) || ColonySystem.ColoniesOf(other).Any();
                 return Ports(other).Where(port => colonial || TradeRouteSystem.PartnerOf(port) >= 0L);
             })
             .SelectMany(SeaRegionSystem.RegionsAround).Distinct().ToList();
-        foreach (FleetData fleet in ready.Where(fleet => !assigned.Contains(fleet)))
+        var found = new Dictionary<int, List<SeaRegionSystem.Region>>();
+        foreach (FleetData fleet in free)
         {
-            SeaRegionSystem.Region current = SeaRegionSystem.Get(fleet.region_id);
-            List<SeaRegionSystem.Region> path = enemyWaters.Count == 0 || current == null ? null
-                : SeaRegionSystem.Route(new[] { current }, enemyWaters);
-            if (path != null && raidWaters.Count > 0 && current != null &&
-                SeaRegionSystem.Route(new[] { current }, raidWaters) is { } raid && raid.Count <= path.Count + RaidDetour)
-                path = raid;
-            if (path == null || path.Count == 0 || fleet.warships < 3 || fleet.org < 50f)
+            if (!found.TryGetValue(fleet.region_id, out List<SeaRegionSystem.Region> path))
+            {
+                SeaRegionSystem.Region current = SeaRegionSystem.Get(fleet.region_id);
+                path = enemyWaters.Count == 0 || current == null ? null : SeaRegionSystem.Route(new[] { current }, enemyWaters);
+                if (path != null && raidWaters.Count > 0 &&
+                    SeaRegionSystem.Route(new[] { current }, raidWaters) is { } raid && raid.Count <= path.Count + RaidDetour)
+                    path = raid;
+                found[fleet.region_id] = path;
+            }
+            if (path == null || path.Count == 0)
             {
                 fleet.task = "port";
                 fleet.target_region_id = HomeRegion(fleet)?.Id ?? fleet.region_id;

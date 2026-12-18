@@ -41,7 +41,9 @@ public static partial class FrontSystem
     {
         bool linked = city.neighbours_cities != null && city.neighbours_cities.Any(next =>
             next?.data != null && next != city && !next.isRekt() && next.kingdom != null && Friendly(city.kingdom, next.kingdom));
-        return SiegeRules.Config.Tightness(1f - HeldShare(city), !linked, NavySystem.IsPort(city) && !NavySystem.IsBlockaded(city));
+        float tight = SiegeRules.Config.Tightness(1f - HeldShare(city), !linked, NavySystem.IsPort(city) && !NavySystem.IsBlockaded(city));
+        // 攻方围困着(见 FrontSystem.Engagements)：城外的路大半断了
+        return Investing.TryGetValue(city.id, out bool invest) && invest ? Mathf.Max(tight, SiegeRules.Config.invest_tightness) : tight;
     }
 
     private static float SiegeDefence(City city)

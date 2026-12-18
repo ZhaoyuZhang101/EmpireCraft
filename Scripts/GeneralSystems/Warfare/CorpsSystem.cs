@@ -30,7 +30,7 @@ public static partial class CorpsSystem
     // 统领开往军团所在地块的间隔(秒)
     private const float GeneralMoveInterval = 3f;
     // 陆上行军每个世界秒走几块地块：一个月 5 秒，步兵每月 0.5 块(各兵种再乘倍数，见 CorpsArmSystem.Speed)
-    private const float MarchZonesPerSecond = 0.1f;
+    private static float MarchZonesPerSecond => 0.1f * BattleRules.Config.march_pace;
 
     public static bool Enabled => CityPopulationSystem.AbstractPopulationEnabled &&
                                   EmpireCraftWorldLawLibrary.empirecraft_law_switch_occupy_mode?.isEnabled() == true;
@@ -152,6 +152,8 @@ public static partial class CorpsSystem
         PathFailures.Clear();
         Pockets.Clear();
         SharedPaths.Clear();
+        SharedGoals.Clear();
+        NoPassages.Clear();
         Riding.Clear();
         Reserves.Clear();
         LastArmed.Clear();
@@ -276,6 +278,7 @@ public static partial class CorpsSystem
             MonthPhase.Navy => MonthQueue.Count + (World.world?.kingdoms?.Count ?? 0) + 3,
             MonthPhase.NavyEnd or MonthPhase.FrontBegin => (World.world?.kingdoms?.Count ?? 0) + 2,
             MonthPhase.FrontAssign => MonthQueue.Count + 1,
+            MonthPhase.FrontEnd => FrontSystem.PendingBattles + 1,
             _ => 1
         };
         int elapsed = _monthStartFrame < 0 ? 0 : Time.frameCount - _monthStartFrame;
@@ -403,7 +406,8 @@ public static partial class CorpsSystem
                         FrontSystem.AssignMonth(assigned, MonthQueue, prefetch);
                     break;
                 case MonthPhase.FrontEnd:
-                    if (MonthStep("军团·战线月度", FrontSystem.EndMonth)) FinishMonth();
+                    bool settled = false;
+                    if (MonthStep("军团·战线月度", () => settled = FrontSystem.EndMonthStep()) && settled) FinishMonth();
                     break;
             }
         }
@@ -625,10 +629,14 @@ public static partial class CorpsSystem
         // 骑士团的军由骑士团自己付饷(见 PapacySystem.Orders)
         List<CorpsData> list = Of(kingdom).Where(corps => corps.order_id < 0).ToList();
         float soldiers = 0f, marching = 0f, engaged = 0f;
-        foreach (CorpsData corps in list)
+        // 各军按装备的饷(发到驻地时还要用，算一次)
+        var arms = new float[list.Count];
+        for (int i = 0; i < list.Count; i++)
         {
+            CorpsData corps = list[i];
             // 装备越先进军饷越贵(见 CorpsArmSystem.Upkeep)
-            float weighted = Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * FormationSystem.UpkeepFactor(corps);
+            arms[i] = Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps));
+            float weighted = arms[i] * FormationSystem.UpkeepFactor(corps);
             soldiers += weighted;
             marching += Mathf.Max(0f, corps.strength) * corps.march_zones;
             corps.march_zones = 0;
@@ -681,11 +689,10 @@ public static partial class CorpsSystem
         }
         int paid = paidBase + paidWar;
         using (FrameProfiler.Measure("军饷·入城"))
-        foreach (CorpsData corps in list)
+        for (int i = 0; i < list.Count; i++)
         {
-            int share = (int)(paid * (double)(Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps))) /
-                              soldiers);
-            if (share > 0 && Home(corps) is City home) EnterpriseSystem.ReturnToLocal(home, share);
+            int share = (int)(paid * (double)arms[i] / soldiers);
+            if (share > 0 && Home(list[i]) is City home) EnterpriseSystem.ReturnToLocal(home, share);
         }
         float shortfall = Mathf.Max(0f, 1f - paid / (float)bill);
         data.corps_pay_shortfall = shortfall;
@@ -2491,6 +2498,7 @@ public static partial class CorpsSystem
         if (corps == null || from == null || to == null || from == to) return;
         string former = Name(corps);
         Of(from).Remove(corps);
+        FrontSystem.LeaveEngagement(corps);
         corps.kingdom_id = to.id;
         corps.attached_to = -1L;
         corps.absorbed = 0;
@@ -2593,7 +2601,11 @@ public static partial class CorpsSystem
             }
             else
             {
-                if (SameLand(current, Home(corps)?.getTile()?.zone)) return;
+                if (SameLand(current, Home(corps)?.getTile()?.zone))
+                {
+                    NotePassage(corps);
+                    return;
+                }
                 TileZone shore = SeaLanding.Shores(current).FirstOrDefault();
                 if (shore == null) return;
                 if (current == shore)
@@ -2656,6 +2668,20 @@ public static partial class CorpsSystem
 
     // 上船失败(没有能靠岸的海滩、航线被截断)后隔几秒(真实时间)再试
     private const float EmbarkRetrySeconds = 5f;
+    // 求不出航线的渡海：一年里这一国不再派军去那座城(见 FrontSystem 的 Boardable)。以前整支军在港口干等，照样占着攻势
+    private const int NoPassageMonths = 12;
+    private static readonly Dictionary<(long kingdom, long city), double> NoPassages = new();
+
+    private static void NotePassage(CorpsData corps)
+    {
+        if (corps.task != "attack" || corps.sector_city_id < 0) return;
+        if (NoPassages.Count > 4096) NoPassages.Clear();
+        NoPassages[(corps.kingdom_id, corps.sector_city_id)] = World.world.getCurWorldTime();
+    }
+
+    internal static bool NoPassage(Kingdom kingdom, City city) =>
+        NoPassages.TryGetValue((kingdom.id, city.id), out double at) && World.world.getCurWorldTime() >= at && Date.getMonthsSince(at) < NoPassageMonths;
+
     private static readonly Dictionary<long, float> EmbarkRetry = new();
 
     // 在港口(或岸边)上船：船开往目标所在那片陆地上沿陆路离目标最近、能靠岸的海滩(见 SeaLanding.Beachhead)，
@@ -2673,6 +2699,7 @@ public static partial class CorpsSystem
         if (shore == null || route == null || route.Count == 0)
         {
             EmbarkRetry[corps.id] = clock + EmbarkRetrySeconds;
+            NotePassage(corps);
             return;
         }
         EmbarkRetry.Remove(corps.id);
@@ -2809,8 +2836,13 @@ public static partial class CorpsSystem
     // 寻路失败(多是够不着，要搜满 6000 块)的军：同一目标隔 PathRetrySeconds(世界时间)再寻，其间就近挪。
     // 每秒行军结算里寻路至少 PathsPerTick 次，再多只在本秒寻路累计不到 PathTickMilliseconds 时寻，其余的军这一步等到下一秒
     // (月初改派一大批军时不再一秒里全寻一遍)
-    private const double PathRetrySeconds = 10d;
+    private const double PathRetrySeconds = 15d;
+#if EC_SERVER
     private const int PathsPerTick = 4;
+#else
+    // 游戏里路多半在后台寻，退回主线程的一拍只保一次：远路一次要二十来毫秒，保四次就是一下明显的卡顿
+    private const int PathsPerTick = 1;
+#endif
     private const double PathTickMilliseconds = 3d;
     private static readonly Dictionary<long, (int target, double retryAt)> PathFailures = new();
     private static int _pathsThisTick;
@@ -2824,12 +2856,20 @@ public static partial class CorpsSystem
         _pathsThisTick < PathsPerTick * _pathScale ||
         _pathTicksThisTick * 1000d / global::System.Diagnostics.Stopwatch.Frequency < PathTickMilliseconds * _pathScale;
 
+    // 终点挪了这么多块以内算同一处：远路照原来的走，走到头再补末尾一小段，不整条重寻
+    internal const float NearGoal = 3f;
+
+    // 这条路还有一大截，尽头就在 target 近旁
+    private static bool StillLeads(List<int> path, TileZone current, TileZone target) =>
+        PathEstimate(current, target) > NearGoal * 2f && ZoneById(path[path.Count - 1]) is { } end && PathEstimate(end, target) <= NearGoal;
+
     private static TileZone NextStep(CorpsData corps, TileZone current, TileZone target)
     {
         Kingdom side = World.world.kingdoms.get(corps.kingdom_id);
-        if (Paths.TryGetValue(corps.id, out var cached) && cached.target == target.id && cached.path.Count >= 2 &&
-            cached.path[0] == current.id)
+        if (Paths.TryGetValue(corps.id, out var cached) && cached.path.Count >= 2 &&
+            cached.path[0] == current.id && (cached.target == target.id || StillLeads(cached.path, current, target)))
         {
+            if (cached.target != target.id) Paths[corps.id] = (target.id, cached.path);
             TileZone next = ZoneById(cached.path[1]);
             // 下一步隔着城墙走不过去了(关门不再放行、新画了城墙)、进了过不去的无人区(新划的区、路荒了)：重寻
             if (next != null && (side == null || !WallPassage.Blocks(current, next, side) &&
@@ -2839,6 +2879,13 @@ public static partial class CorpsSystem
                 return next;
             }
             Paths.Remove(corps.id);
+        }
+        // 走到半路改了目标：先把脚下这一步走完再重寻。以前一到点就按新路跳去另一块，兵牌先往前走、再闪到别处
+        else if (cached.path != null && cached.path.Count >= 2 && cached.path[0] == current.id && ZoneById(cached.path[1]) is { } committed &&
+                 (side == null || !WallPassage.Blocks(current, committed, side) && !WildBlocks(current, committed, side)))
+        {
+            Paths.Remove(corps.id);
+            return committed;
         }
         double now = World.world.getCurWorldTime();
         if (PathFailures.TryGetValue(corps.id, out var failed) && failed.target == target.id &&
@@ -3016,8 +3063,12 @@ public static partial class CorpsSystem
 
     // 多军共用路线：同一国去同一块地的路记 SharePathSeconds(世界时间)；后来的军站在这条路上、或一步能迈上去的，直接取它后半截，
     // 不再从头寻一遍(月初一国几支军同去一处)。不分兵种：步骑走同一条路，才走得到一起(用户 2026-12-16 "寻路也合并")。路上下一步走不通(城墙、无人区)照旧由各军自己重寻(见 NextStep)
-    private const double SharePathSeconds = 15d;
+    // 没有去那块地的，去它近旁(NearGoal 块以内)的也行：一座城下各军分头去几块相邻的地，大路是同一条，末尾各走各的
+    private const double SharePathSeconds = 30d;
+    private const int GoalCell = 4;
     private static readonly Dictionary<(int to, long side), (double at, List<int> path)> SharedPaths = new();
+    // 按终点所在的小方格(GoalCell 块见方)记最近寻过的终点
+    private static readonly Dictionary<(int x, int y, long side), int> SharedGoals = new();
 
     private static List<int> FindPath(TileZone from, TileZone to, CorpsArmSystem.Arm arm, Kingdom side = null)
     {
@@ -3031,8 +3082,25 @@ public static partial class CorpsSystem
     // walker：走的是哪一国的军(借大军的路时与 side 不同)，一步迈上去时看它过不过得去
     private static List<int> SharedPath(TileZone from, TileZone to, Kingdom side, Kingdom walker = null)
     {
+        List<int> path = SharedTo(from, to.id, side, walker);
+        if (path != null || PathEstimate(from, to) <= NearGoal * 2f) return path;
+        int cellX = to.x / GoalCell, cellY = to.y / GoalCell;
+        for (int x = cellX - 1; x <= cellX + 1; x++)
+        for (int y = cellY - 1; y <= cellY + 1; y++)
+        {
+            if (!SharedGoals.TryGetValue((x, y, side?.id ?? -1L), out int goal) || goal == to.id ||
+                ZoneById(goal) is not { } end || PathEstimate(end, to) > NearGoal) continue;
+            path = SharedTo(from, goal, side, walker);
+            // 路太短的不划算，直接寻
+            if (path != null && path.Count > NearGoal) return path;
+        }
+        return null;
+    }
+
+    private static List<int> SharedTo(TileZone from, int to, Kingdom side, Kingdom walker)
+    {
         double now = World.world.getCurWorldTime();
-        if (!SharedPaths.TryGetValue((to.id, side?.id ?? -1L), out var shared) || now < shared.at || now - shared.at >= SharePathSeconds)
+        if (!SharedPaths.TryGetValue((to, side?.id ?? -1L), out var shared) || now < shared.at || now - shared.at >= SharePathSeconds)
             return null;
         int at = shared.path.IndexOf(from.id);
         if (at >= 0) return shared.path.GetRange(at, shared.path.Count - at);
@@ -3051,8 +3119,13 @@ public static partial class CorpsSystem
     private static void SharePath(List<int> path, TileZone to, Kingdom side)
     {
         if (path == null || path.Count < 2) return;
-        if (SharedPaths.Count > 1024) SharedPaths.Clear();
+        if (SharedPaths.Count > 1024)
+        {
+            SharedPaths.Clear();
+            SharedGoals.Clear();
+        }
         SharedPaths[(to.id, side?.id ?? -1L)] = (World.world.getCurWorldTime(), new List<int>(path));
+        SharedGoals[(to.x / GoalCell, to.y / GoalCell, side?.id ?? -1L)] = to.id;
     }
 
     // 不看共用的路线，从头寻(后台那份照这个写，核对也拿它比，见 FrontSystem.March)

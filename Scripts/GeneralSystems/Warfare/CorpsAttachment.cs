@@ -79,7 +79,15 @@ public static class CorpsAttachment
                      .ThenByDescending(entry => entry.corps.strength).ToList())
         {
             long before = corps.attached_to;
+            // 大军正在会战里(见 FrontSystem.Engagements)：随营的不拆，跟着打完
+            if (before >= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && HostOf(corps) is { corps: not null } kept &&
+                FrontSystem.InEngagement(kept.corps) && Follows(kingdom, kept.kingdom))
+            {
+                hosting.Add(before);
+                continue;
+            }
             corps.attached_to = -1L;
+            if (FrontSystem.InEngagement(corps)) continue;
             if (hosting.Contains(corps.id) || threatened.Contains(kingdom) || !Movable(kingdom, corps)) continue;
             CommandAreaData area = CommandAreaSystem.AreaOf(kingdom);
             bool war = FrontSystem.AtWar(kingdom), small = corps.strength < rules.attach_men;

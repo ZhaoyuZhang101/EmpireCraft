@@ -1,0 +1,15 @@
+{
+  "march_pace": 3.0,
+  "mass_months": 1,
+  "join_zones": 8,
+  "max_months": 6,
+  "decisive": 0.65,
+  "post_months": 2,
+  "pursuit_months": 3,
+  "pursuit_pace": 3.0,
+  "open_pace": 2.0,
+  "committed_zones": 16,
+  "win_org": 35,
+  "general_per_warfare": 0.012,
+  "general_max": 0.25
+}
