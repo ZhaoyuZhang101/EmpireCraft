@@ -8,14 +8,19 @@ public static class EmpireCraftLoyaltyLibrary
     private const double SharedWorldSeconds = 1d;
     private const float SharedRealSeconds = 0.5f;
 
-    private static void ShareByKingdom(string id, bool capitalApart)
+    // 敌强我弱：原版每回把全世界的国挨个问是不是敌人，战事一变原版的敌对缓存整个清空，清空后每问一回又把全部战争过一遍，
+    // 大图后期一回近一毫秒(用户 2026-12-18 帧数不稳，日志里每帧 1.8 ms)。世界开得快时一帧就过了一个世界秒，同国共用形同虚设：
+    // 这一项世界时间放宽到 SuperiorWorldSeconds，真实时间仍是半秒；战争数一变当场重算
+    private const double SuperiorWorldSeconds = 10d;
+
+    private static void ShareByKingdom(string id, bool capitalApart, double worldSeconds = SharedWorldSeconds, bool byWars = false)
     {
 #if !EC_SERVER
         if (AssetManager.loyalty_library?.dict == null ||
             !AssetManager.loyalty_library.dict.TryGetValue(id, out LoyaltyAsset asset) || asset?.calc == null) return;
         LoyaltyDelegateCalc original = asset.calc;
         // 键认国家对象本身：换了世界、国编号重用也不会串
-        var shared = new global::System.Collections.Generic.Dictionary<Kingdom, (double at, float real, int cities, int value)>();
+        var shared = new global::System.Collections.Generic.Dictionary<Kingdom, (double at, float real, int cities, int wars, int value)>();
         asset.calc = city =>
         {
             Kingdom kingdom = city?.kingdom;
@@ -23,11 +28,12 @@ public static class EmpireCraftLoyaltyLibrary
             double now = World.world.getCurWorldTime();
             float real = UnityEngine.Time.unscaledTime;
             int cities = kingdom.cities.Count;
-            if (shared.TryGetValue(kingdom, out var known) && known.cities == cities && now >= known.at &&
-                now - known.at < SharedWorldSeconds && real - known.real < SharedRealSeconds) return known.value;
+            int wars = byWars ? World.world.wars?.Count ?? 0 : 0;
+            if (shared.TryGetValue(kingdom, out var known) && known.cities == cities && known.wars == wars && now >= known.at &&
+                now - known.at < worldSeconds && real - known.real < SharedRealSeconds) return known.value;
             int value = original(city);
             if (shared.Count > 1024) shared.Clear();
-            shared[kingdom] = (now, real, cities, value);
+            shared[kingdom] = (now, real, cities, wars, value);
             return value;
         };
 #endif
@@ -51,7 +57,7 @@ public static class EmpireCraftLoyaltyLibrary
         }
         // 城数超限、敌强我弱：只看国家，同国各城(都城除外)算出来一样，一国算一遍共用
         ShareByKingdom("cities", capitalApart: true);
-        ShareByKingdom("superior_enemies", capitalApart: false);
+        ShareByKingdom("superior_enemies", capitalApart: false, SuperiorWorldSeconds, byWars: true);
         lib.add(new LoyaltyAsset()
         {
             id = "low_mandate",

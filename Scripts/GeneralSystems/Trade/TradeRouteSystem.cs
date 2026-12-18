@@ -33,6 +33,7 @@ public static class TradeRouteSystem
     private static readonly Dictionary<long, (float cost, float freight)> RouteFreight = new();
     private static readonly HashSet<(long, long)> SettledTreaties = new();
     private static readonly List<long> StaleRoutes = new();
+    private static readonly HashSet<long> RePair = new();
     private static MapBox _world;
 
     public static long PartnerOf(City city) =>
@@ -89,10 +90,14 @@ public static class TradeRouteSystem
         city.getBuildingOfType("type_docks", pCountOnlyFinished: true, pRandom: false) != null;
 
     // 每城找最近的外国港口城(直线距离近似海程；每年一次，港口城数量有限)
-    private static void Pair()
+    // only：只给这几座港口重新配对(别的商路照旧)；不给时全部重配
+    private static void Pair(HashSet<long> only = null)
     {
-        Routes.Clear();
-        RouteFreight.Clear();
+        if (only == null)
+        {
+            Routes.Clear();
+            RouteFreight.Clear();
+        }
         bool reach = ConnectivitySystem.Config.enabled;
         ConnectivityConfig config = ConnectivitySystem.Config;
         var bands = new Dictionary<long, int>();
@@ -106,6 +111,7 @@ public static class TradeRouteSystem
             }
         foreach (City city in ports)
         {
+            if (only != null && !only.Contains(city.data.id)) continue;
             City best = null;
             float bestDistance = MaxRouteDistance * MaxRouteDistance;
             int band = 0;
@@ -244,8 +250,16 @@ public static class TradeRouteSystem
             }
         }
         if (StaleRoutes.Count == 0) return;
-        foreach (long id in StaleRoutes) Routes.Remove(id);
-        _lastPairing = -1d;
+        // 撤掉的商路：只给这几座港口当场另找(用户 2026-12-18 大图打仗时商路结算一回二十多毫秒——以前一撤就把全世界的港口
+        // 下个月两两重配一遍，打仗时城月月易主，等于月月全配；别的港口仍按每年一次重配)
+        RePair.Clear();
+        foreach (long id in StaleRoutes)
+        {
+            Routes.Remove(id);
+            RouteFreight.Remove(id);
+            RePair.Add(id);
+        }
+        Pair(RePair);
     }
 
     // 贸易利得记进民间资产(与生产估值同口径)；关税按商业税率从民间现金征，入城市国库

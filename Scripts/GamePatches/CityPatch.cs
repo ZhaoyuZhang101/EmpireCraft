@@ -1512,7 +1512,7 @@ public class CityPatch : GamePatch
         // 本国与所在帝国的中央都没有敌国的城不查(以前每座城每十帧都把全国兵力、动员余量算一遍，性能日志里每帧 7 毫秒)
         Kingdom defenderKingdom = city.kingdom;
         Kingdom realmCore = FrontSystem.Realm(defenderKingdom);
-        if (!defenderKingdom.hasEnemies() && (realmCore == null || !realmCore.hasEnemies())) return;
+        if (!HasEnemies(defenderKingdom) && (realmCore == null || !HasEnemies(realmCore))) return;
 
         // 独立国按全国兵力；帝国成员按全帝国兵力，避免弱小诸侯在两支帝国军之间反复归附。
         Empire defendingEmpire = defenderKingdom.GetEmpire();
@@ -1596,6 +1596,25 @@ public class CityPatch : GamePatch
     // 几乎每帧都把全国各城的兵额重算一遍(12-15 日志入城归降每帧 1.6 毫秒)；真要归降前另按当场的核对(见调用处)
     private const double SurrenderStrengthSeconds = 1d;
     private static readonly Dictionary<Kingdom, (double at, int strength)> _surrenderStrength = new();
+
+    // 有没有敌国，同一遍(虚拟帧)里每国只问一次(用户 2026-12-18 大图后期入城归降每帧近两毫秒：原版 hasEnemies 每问一次
+    // 都把全世界的战争过一遍，太平的城也每十帧问两回)
+    private static readonly Dictionary<Kingdom, bool> EnemiesThisTick = new();
+    private static int _enemiesTick = -1;
+
+    private static bool HasEnemies(Kingdom kingdom)
+    {
+        int tick = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame;
+        if (tick != _enemiesTick)
+        {
+            _enemiesTick = tick;
+            EnemiesThisTick.Clear();
+        }
+        if (EnemiesThisTick.TryGetValue(kingdom, out bool cached)) return cached;
+        bool enemies = kingdom.hasEnemies();
+        EnemiesThisTick[kingdom] = enemies;
+        return enemies;
+    }
 
     private static int SurrenderStrength(Kingdom kingdom, Empire empire)
     {
