@@ -171,11 +171,20 @@ public static class CorpsMapRenderer
     // 悬停兵牌时原版地图提示让路(见 CorpsPatch)
     public static bool Hovering => _hoverKind != HoverNone;
 
+    // 折叠的先后(兵力大的先放)：表复用，不每次重排新建
+    private static readonly List<CounterGroup> FoldOrder = new();
+    private static readonly Comparison<CounterGroup> ByStrength = (a, b) =>
+    {
+        int order = b.Strength.CompareTo(a.Strength);
+        return order != 0 ? order : a.SortIndex.CompareTo(b.SortIndex);
+    };
+
     // 远看留哪几块(按兵力排)：表复用
     private static readonly List<CounterGroup> FarKeep = new();
 
     private sealed class CounterGroup
     {
+        public int SortIndex;
         public Kingdom Kingdom;
         public TileZone Zone;
         public Vector3 World;
@@ -933,6 +942,10 @@ public static class CorpsMapRenderer
         _nextCorpsGliders.Clear();
         // 镜头外一大圈(远景折叠范围加兵牌的大小)以外的军不归组：折叠时本来就丢掉，几百支军时归组、并牌占了大半
         Rect view = ViewRect(camera, 120f + ArrangeShift);
+        // 粗筛：所在地块离镜头还有这么远的，兵牌(跟着统领至多偏 FollowReleaseZones 块、行军至多偏一两块)不可能进镜头，
+        // 不必算统领、行军插值的位置(用户 2026-12-18 大图打仗时每次重排都把全世界几千支军算一遍)
+        float reach = (FollowReleaseZones + 2f) * Config.CITY_ZONE_SIZE;
+        Rect coarse = new Rect(view.xMin - reach, view.yMin - reach, view.width + reach * 2f, view.height + reach * 2f);
         var groupTiming = FrameProfiler.Measure("军团牌子·归组");
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
         {
@@ -940,6 +953,7 @@ public static class CorpsMapRenderer
             {
                 if (!ShowsCorps(kingdom, corps)) continue;
                 TileZone zone = CorpsSystem.Zone(corps);
+                if (zone?.centerTile != null && !corps.embarked && !coarse.Contains(zone.centerTile.posV) && !Located(corps)) continue;
                 // 附编的(见 CorpsAttachment)：到了大军所在的地块就画在大军那块牌子里，用大军的国色
                 var lead = CorpsAttachment.HostOf(corps);
                 bool joined = lead.corps != null && lead.corps.zone_id == corps.zone_id && !Located(corps) && !Located(lead.corps);
@@ -1037,8 +1051,13 @@ public static class CorpsMapRenderer
             Folded.Clear();
             FoldedZones.Clear();
             FoldedRealms.Clear();
-            IEnumerable<CounterGroup> candidates = foldMovers ? Groups.Values.Concat(Movers) : Groups.Values;
-            foreach (CounterGroup group in candidates.OrderByDescending(group => group.Strength).ToList())
+            FoldOrder.Clear();
+            FoldOrder.AddRange(Groups.Values);
+            if (foldMovers) FoldOrder.AddRange(Movers);
+            // 稳定排序(同 OrderByDescending)：兵力相同的照原来的先后
+            for (int i = 0; i < FoldOrder.Count; i++) FoldOrder[i].SortIndex = i;
+            FoldOrder.Sort(ByStrength);
+            foreach (CounterGroup group in FoldOrder)
             {
                 group.Screen = camera.WorldToScreenPoint(group.World);
                 if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;

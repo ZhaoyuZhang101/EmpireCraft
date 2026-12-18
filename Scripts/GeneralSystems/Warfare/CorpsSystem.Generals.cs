@@ -35,6 +35,10 @@ public static partial class CorpsSystem
     private static readonly Dictionary<long, (long kingdom, long corps)> NamedIndex = new();
     // 军 → 什么时候再挑统领(世界时间)：阵亡、被俘的下个月补任；挑不出人的过一个月再挑
     private static readonly Dictionary<long, double> NamedRetryAt = new();
+    // 军 → 接连几回挑不出人：再挑的间隔逐回加倍，至多 NamedRetryMaxSteps 回(一月、两月……十六月)；挑上了、卸任了清零。
+    // (用户 2026-12-18 大图打仗时行军每拍挑人占一两毫秒：挑不出人的军每个月都把旧将、宗室、世家翻一遍)
+    private static readonly Dictionary<long, int> NamedMisses = new();
+    private const int NamedRetryMaxSteps = 4;
     private static bool _namedIndexReady;
     private static int _namedPicks;
     // 一个世界秒至多补任几位(旧档读进来几百支军一齐空着，分几秒补完)
@@ -63,6 +67,7 @@ public static partial class CorpsSystem
     {
         NamedIndex.Clear();
         NamedRetryAt.Clear();
+        NamedMisses.Clear();
         _namedIndexReady = false;
         _namedPicks = 0;
         _fallingInBattle = false;
@@ -203,7 +208,8 @@ public static partial class CorpsSystem
         }
         if (!NeedsNamed(corps) || World.world == null) return;
         double now = World.world.getCurWorldTime();
-        if (NamedRetryAt.TryGetValue(corps.id, out double at) && now < at && at - now <= NamedRetrySeconds * 2d) return;
+        if (NamedRetryAt.TryGetValue(corps.id, out double at) && now < at &&
+            at - now <= NamedRetrySeconds * (2 << NamedRetryMaxSteps)) return;
         if (_namedPicks == 0) _namedPickTicks = 0L;
         else if (_namedPicks >= NamedPicksPerSecond ||
                  _namedPickTicks * 1000d / global::System.Diagnostics.Stopwatch.Frequency >= NamedPickMilliseconds) return;
@@ -211,8 +217,14 @@ public static partial class CorpsSystem
         long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
         PersonView pick = PickGeneral(kingdom, corps);
         _namedPickTicks += global::System.Diagnostics.Stopwatch.GetTimestamp() - started;
-        if (pick.Exists && AssignNamed(kingdom, corps, pick)) return;
-        NamedRetryAt[corps.id] = now + NamedRetrySeconds;
+        if (pick.Exists && AssignNamed(kingdom, corps, pick))
+        {
+            NamedMisses.Remove(corps.id);
+            return;
+        }
+        NamedMisses.TryGetValue(corps.id, out int misses);
+        NamedMisses[corps.id] = Math.Min(misses + 1, NamedRetryMaxSteps);
+        NamedRetryAt[corps.id] = now + NamedRetrySeconds * (1 << misses);
     }
 
     // 还统着这支军：在世；不是君主、城主；没下狱；人在本国或本帝国(没有实体的看所在城现在的主人)
@@ -230,6 +242,7 @@ public static partial class CorpsSystem
         if (corps == null) return;
         // 军解散、合并、转让、换了统领：补任的等待一并清掉
         NamedRetryAt.Remove(corps.id);
+        NamedMisses.Remove(corps.id);
         if (corps.general_identity_id <= 0) return;
         long id = corps.general_identity_id;
         corps.general_identity_id = -1L;

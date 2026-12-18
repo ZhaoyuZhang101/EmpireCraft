@@ -103,7 +103,7 @@ public static class CityPopulationSystem
     public static ArmyDoctrine DoctrineOf(Kingdom kingdom)
     {
         if (kingdom == null) return ComputeDoctrine(null);
-        EnsureFrameCache();
+        EnsureDoctrineCache();
         if (DoctrineCache.TryGetValue(kingdom, out ArmyDoctrine cached)) return cached;
         ArmyDoctrine doctrine = ComputeDoctrine(kingdom);
         DoctrineCache[kingdom] = doctrine;
@@ -3112,8 +3112,21 @@ public static class CityPopulationSystem
         _frameCacheFrame = frame;
         CityHouseholdsCache.Clear();
         KingdomHouseholdsCache.Clear();
-        DoctrineCache.Clear();
         MobilizableReserveCache.Clear();
+    }
+
+    // 军制(制度文化、是否近代)难得一变：一个世界秒算一回，不再每帧每国重算(用户 2026-12-18 动员重算分帧，
+    // 每帧换一批国家，军制缓存几乎回回落空)
+    private static double _doctrineAt = -1d;
+    private static object _doctrineWorld;
+
+    private static void EnsureDoctrineCache()
+    {
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        if (ReferenceEquals(_doctrineWorld, World.world) && now >= _doctrineAt && now - _doctrineAt < 1d) return;
+        _doctrineWorld = World.world;
+        _doctrineAt = now;
+        DoctrineCache.Clear();
     }
 
     public static int Households(City city)

@@ -2360,6 +2360,16 @@ public static partial class CorpsSystem
     // 这一趟里剩下的路程仍按出发那块的速度算，差的那一点下一趟就按新地块算了)。船上的照旧一拍一步
     private static void MarchBeat(CorpsData corps, int beats = 1)
     {
+        // 已在目标地块、不附编、不在船上的(驻着、守着的军，大图上占大半)：同下面走一遍的结果一样——
+        // 停下、不攒进度、兵牌不插值、记下走不动的目标——不再每拍算一遍行军速度、问一遍下一步
+        if (!corps.embarked && corps.attached_to < 0 && corps.zone_id >= 0 && corps.zone_id == corps.target_zone_id &&
+            !Riding.ContainsKey(corps.id))
+        {
+            corps.march_progress = 0f;
+            MarchRates.Remove(corps.id);
+            MarchBlocked[corps.id] = corps.target_zone_id;
+            return;
+        }
         if (RideAlong(corps)) return;
         if (corps.embarked)
         {
