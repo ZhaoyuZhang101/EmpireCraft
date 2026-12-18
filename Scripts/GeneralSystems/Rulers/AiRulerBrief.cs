@@ -65,6 +65,7 @@ public static class AiRulerBrief
             own.Add(Say("authority", RulerDecrees.Authority(self), RulerDecrees.MoveCapitalAuthority, RulerDecrees.JingAuthority, RulerDecrees.ReformAuthority));
         if (seat.strategy.Length > 0) own.Add(Say("strategy", seat.strategy_era, seat.strategy));
         Section("self", own);
+        foreach ((string key, IEnumerable<string> lines) in AiRulerLife.Sections(seat, self)) Section(key, lines);
         Section("plan", new[] { AiRulerCourse.Brief(seat, self) });
         Section("others", Targets(self, detail.targets).Select(other => Line(seat, self, other)));
         // 有一件事要点城才列
@@ -133,6 +134,27 @@ public static class AiRulerBrief
                 (item.city == self.capital ? Say("city_capital") : "") + (item.border ? Say("city_border") : "") + (item.famine ? Say("city_famine") : "")));
     }
 
+    // 远近与方位：接壤、隔海、隔无人区、不接壤但够得着、够不着；方位按两国都城(以前国情里没有，AI 不知谁挨着谁，隔着几国也要收附庸)
+    public static string Where(Kingdom self, Kingdom other)
+    {
+        var ours = new List<Kingdom> { self };
+        string how = self.IsNeighbourWith(other) ? "near_border"
+            : StraitReach.Across(self, other) || StraitReach.Across(other, self) ? "near_sea"
+            : WarReach.TouchingFrom(ours, other) ? "near_wild"
+            : WarReach.Reachable(self, other) ? "near_reach" : "near_far";
+        return Say(how) + Bearing(self.capital?.getTile(), other.capital?.getTile());
+    }
+
+    // 对方都城在本国都城的哪一面(地图上方为北)
+    private static string Bearing(WorldTile from, WorldTile to)
+    {
+        if (from == null || to == null) return "";
+        int dx = to.x - from.x, dy = to.y - from.y;
+        if (Math.Abs(dx) + Math.Abs(dy) < 8) return "";
+        string ns = Math.Abs(dy) * 2 < Math.Abs(dx) ? "" : dy > 0 ? "n" : "s", ew = Math.Abs(dx) * 2 < Math.Abs(dy) ? "" : dx > 0 ? "e" : "w";
+        return Say("bearing", Say("dir_" + ns + ew));
+    }
+
     // 说得上话的国：在打的、接壤的、结盟的；四面无邻时取最强的几国
     public static List<Kingdom> Targets(Kingdom self, int most = 0)
     {
@@ -160,7 +182,7 @@ public static class AiRulerBrief
             can = string.Join("、", Rules.acts.Where(act => act.target && AiRulerActs.Why(seat, act, self, other, "") == null).Select(act => act.id));
         return Say("other", Plain(other.GetKingdomFullName()), "K" + other.id, Plain(DiplomacyLedger.Standing(other)), WarSituation.SideCities(other),
                    WarSituation.SideWarriors(other), (WarSituation.Power(other) / own).ToString("0.0", CultureInfo.InvariantCulture), DiplomacyLedger.Opinion(other, self),
-                   ties.Length == 0 ? Say("none") : ties, can.Length == 0 ? Say("none") : can) +
+                   ties.Length == 0 ? Say("none") : ties, can.Length == 0 ? Say("none") : can, Where(self, other)) +
                (war == null ? "" : Say("war", WarSituation.WarYears(war).ToString("0.#", CultureInfo.InvariantCulture)));
     }
 }

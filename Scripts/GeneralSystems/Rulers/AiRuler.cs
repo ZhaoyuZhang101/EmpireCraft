@@ -56,6 +56,7 @@ public static class AiRuler
         (seat.person, seat.provider, seat.powers, seat.interval, seat.most, seat.spend, seat.freedom, seat.detail) =
             (terms.person, terms.provider, terms.powers.ToList(), terms.interval, terms.most, terms.spend, terms.freedom, terms.detail);
         (seat.mark_asks, seat.mark_cost, seat.mark_tokens) = (seat.asks, seat.cost, seat.tokens);
+        (seat.mind, seat.council, seat.omens, seat.edicts, seat.story, seat.retinue) = (terms.mind, terms.council, terms.omens, terms.edicts, terms.story, terms.retinue);
         seat.name = realm.GetKingdomName();
         seat.active = true;
         seat.stopped = seat.failed = "";
@@ -126,6 +127,8 @@ public static class AiRuler
     // ───────── 每帧 ─────────
     public static void Tick()
     {
+        UI.Components.EdictHerald.Update();
+        AiRulerOmens.Hook();
         Collect();
         AiRulerAudience.Tick();
         if (AiRulerBook.Seats.Count == 0 || World.world?.kingdoms == null || BackgroundSave.Busy) return;
@@ -148,6 +151,8 @@ public static class AiRuler
                 continue;
             }
             if (!seat.active) continue;
+            // 生气：先记这一月的事(要看上月的战事、城池，在 Watch 记新的之前)
+            AiRulerLife.Month(seat, realm);
             Watch(seat, realm);
             AiRulerCourse.Month(seat, realm);
             AiRulerTally.Month(seat, realm);
@@ -208,7 +213,7 @@ public static class AiRuler
         }
     }
 
-    private static void Pend(AiRulerSeat seat, string cause, string name)
+    internal static void Pend(AiRulerSeat seat, string cause, string name)
     {
         seat.pending = cause;
         seat.pending_name = name ?? "";
@@ -234,7 +239,8 @@ public static class AiRuler
             : Math.Max(seat.next_at, now + Rules.extra_gap_months * Date.getMonthTime());
         seat.pending = seat.pending_name = "";
         ScribeProvider provider = ProviderOf(seat);
-        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, AiRulerNames.FlagParts()),
+        AiRulerLife.Prepare(seat, realm);
+        string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, AiRulerNames.FlagParts() + "\n" + AiRulerLife.System),
             user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
         var ask = new AiRulerAsk { Seat = seat, Cause = cause, About = about, Provider = provider.id, Grave = Rules.ponder.Contains(cause) || !AiRulerCourse.Running(seat.plan) };
         string refused = ask.Launch(provider, system, user, Rules.Detail(seat.detail).tokens, Rules.idle_seconds);
@@ -320,6 +326,7 @@ public static class AiRuler
         }
         AiRulerActs.Purse = null;
         AiRulerWorks.TellPosts(realm, made.deeds);
+        AiRulerLife.Apply(seat, realm, ask.Cause, reply, made);
         seat.decisions.Add(made);
         if (seat.decisions.Count > Rules.keep_decisions) seat.decisions.RemoveRange(0, seat.decisions.Count - Rules.keep_decisions);
         if (made.title.Length > 0 && made.deeds.Exists(deed => deed.done))

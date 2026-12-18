@@ -49,6 +49,8 @@ public sealed class ScribeSettings
     public double ai_cost = -1d, audience_cost;
     public int audience_asks;
     // 充值那一路(见 ScribeRelay)：余额、总额(元)、到期(Unix 秒)、订单尾号。余额 -1 = 没查过
+    // AI 执政的生气七样总开关、诏书与故事卡弹窗开关(用户 2026-12-19"需要给玩家一个开关""弹窗加个开关让他不显示")
+    public bool ai_lively = true, ai_popups = true;
     public double relay_left = -1d, relay_total;
     public long relay_until;
     public string relay_tail = "";

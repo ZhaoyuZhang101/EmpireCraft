@@ -54,9 +54,9 @@ public sealed class AiRulerWatch : MonoBehaviour
 //   · 方略：几年之略走到哪一步、图上所图之地、平日照它行军开战、每月怎么分钱；
 //   · 成效：说过要办的每一件，眼下多少、要多少，是成了、停滞还是落空，卡在哪；
 //   · 决策：历年办了什么、当时什么形势、每件事为什么办、后来怎样，历年国力走势
-public sealed class AiRulerPage
+public sealed partial class AiRulerPage
 {
-    private static readonly string[] Persons = { "hero", "keeper", "schemer", "fool" };
+    private static readonly string[] Persons = { "self", "hero", "keeper", "schemer", "fool" };
     private static readonly (string id, string icon)[] Powers =
     {
         ("diplomacy", "envoy"), ("war", "swords"), ("drill", "shield"), ("court", "hu"), ("heir", "crown"), ("policy", "governance"),
@@ -66,8 +66,8 @@ public sealed class AiRulerPage
     {
         ("army", "drill", "shield", ShellColors.Red), ("build", "build", "houses", ShellColors.Gold), ("relief", "relief", "wheat", ShellColors.Green), ("keep", "", "cash_coins", ShellColors.Cyan)
     };
-    private static readonly string[] Freedoms = { "strict", "usual", "free", "sole" }, Details = { "brief", "usual", "full" }, Filters = { "all", "war", "pact", "rule" }, Views = { "reason", "then", "later" };
-    private const int Rows = 8, Entrust = 0, Course = 1, Result = 2, Record = 3;
+    private static readonly string[] Freedoms = { "strict", "usual", "free", "sole" }, Details = { "brief", "usual", "full" }, Filters = { "all", "war", "pact", "rule" }, Views = { "reason", "then", "later", "court" };
+    private const int Rows = 8, Entrust = 0, Course = 1, Result = 2, Record = 3, Mind = 4, Oracle = 5, Aides = 6, Letters = 7;
     private const float Gap = 10f;
 
     private readonly Action _redraw;
@@ -93,7 +93,7 @@ public sealed class AiRulerPage
 
     private static string Seconds(AiRulerSeat seat) => string.Format(LM.Get("ai_ruler_seconds"), (int)(AiRuler.AskOf(seat)?.Seconds ?? 0d));
     public static string PersonName(string id) => LM.Get("ai_ruler_person_" + id);
-    public static string PersonIcon(string id) => id switch { "hero" => "sword", "keeper" => "wall", "schemer" => "brush", _ => "wine" };
+    public static string PersonIcon(string id) => id switch { "self" => "people", "hero" => "sword", "keeper" => "wall", "schemer" => "brush", _ => "wine" };
 
     private void Do(Action action)
     {
@@ -117,13 +117,27 @@ public sealed class AiRulerPage
         List<AiRulerGoal> goals = _face == Result && seat != null ? AiRulerTally.Goals(seat, realm) : null;
         if (goals != null) facts.Add(("crown", string.Format(LM.Get("ai_ruler_goal_sum"), goals.Count(goal => goal.Track.state == AiRulerTrack.Done), goals.Count), ShellColors.Green, null));
         if (_face == Record && seat != null) facts.Add(("edict", string.Format(LM.Get("ai_ruler_times"), seat.decisions.Count), ShellColors.Text, LM.Get("ai_ruler_record")));
-        float top = RealmShell.Head(page, new (string, bool, UnityEngine.Events.UnityAction)[]
+        // 生气几页：有过托付、总开关开着才摆
+        bool lively = seat != null && AiRulerLife.On;
+        if (!lively && _face >= Mind) _face = Entrust;
+        LivelyFacts(facts, seat, realm);
+        var tabs = new List<(string, bool, UnityEngine.Events.UnityAction)> { (LM.Get("ai_ruler_entrust"), _face == Entrust, () => Turn(Entrust)) };
+        if (lively) tabs.AddRange(new (string, bool, UnityEngine.Events.UnityAction)[]
         {
-            (LM.Get("ai_ruler_entrust"), _face == Entrust, () => Turn(Entrust)), (LM.Get("ai_ruler_strategy"), _face == Course, () => Turn(Course)),
-            (LM.Get("ai_ruler_result"), _face == Result, () => Turn(Result)), (LM.Get("ai_ruler_record"), _face == Record, () => Turn(Record))
-        }, facts.ToArray());
+            (LM.Get("ai_ruler_mind"), _face == Mind, () => Turn(Mind)), (LM.Get("ai_ruler_oracle"), _face == Oracle, () => Turn(Oracle)), (LM.Get("ai_ruler_aides"), _face == Aides, () => Turn(Aides))
+        });
+        tabs.AddRange(new (string, bool, UnityEngine.Events.UnityAction)[]
+        {
+            (LM.Get("ai_ruler_strategy"), _face == Course, () => Turn(Course)), (LM.Get("ai_ruler_result"), _face == Result, () => Turn(Result)), (LM.Get("ai_ruler_record"), _face == Record, () => Turn(Record))
+        });
+        if (lively) tabs.Add((LM.Get("ai_ruler_letters"), _face == Letters, () => Turn(Letters)));
+        float top = RealmShell.Head(page, tabs.ToArray(), facts.ToArray());
         PixelLabel clock = null;
-        if (_face == Record) DrawRecord(page, top, realm, seat);
+        if (_face == Mind) DrawMind(page, top, realm, seat);
+        else if (_face == Oracle) DrawOracle(page, top, realm, seat);
+        else if (_face == Aides) DrawAides(page, top, realm, seat);
+        else if (_face == Letters) DrawLetters(page, top, realm, seat);
+        else if (_face == Record) DrawRecord(page, top, realm, seat);
         else if (_face == Result) DrawResult(page, top, realm, seat, goals);
         else if (_face == Course) DrawCourse(page, top, realm, seat);
         else if (_asking && !active) DrawConfirm(page, top, realm);
@@ -144,7 +158,8 @@ public sealed class AiRulerPage
         ScribeSettings settings = ScribeSettings.Current;
         _terms ??= new AiRulerSeat
         {
-            person = old?.person ?? "hero", powers = old?.powers.ToList() ?? Rules.powers.Except(Rules.powers_off).ToList(), interval = old?.interval ?? Rules.interval_years,
+            person = old?.person ?? "self", mind = old?.mind ?? true, council = old?.council ?? true, omens = old?.omens ?? true, edicts = old?.edicts ?? true,
+            story = old?.story ?? true, retinue = old?.retinue ?? true, powers = old?.powers.ToList() ?? Rules.powers.Except(Rules.powers_off).ToList(), interval = old?.interval ?? Rules.interval_years,
             provider = old?.provider ?? settings.provider, most = Rules.Most(old?.most ?? 0), spend = Rules.Spend(old?.spend ?? 0),
             freedom = old?.freedom ?? 0, detail = old?.detail ?? 0
         };
@@ -163,7 +178,7 @@ public sealed class AiRulerPage
 
         const float nature = 146f, gear = 178f;
         Pane card = page.Card(left, top, middle, nature, LM.Get("ai_ruler_person"), "people");
-        float wide = (card.W - 3f * 6f) / 4f;
+        float wide = (card.W - (Persons.Length - 1) * 6f) / Persons.Length;
         for (int i = 0; i < Persons.Length; i++)
         {
             string id = Persons[i];
@@ -368,6 +383,8 @@ public sealed class AiRulerPage
             Step("cash_coins", LM.Get("ai_ruler_budget"), ScribeRules.Count(settings.ai_token_budget, wan), settings.ai_token_budget > Rules.token_budget_step, settings.ai_token_budget < Rules.token_budget_most,
                 by => Save(() => settings.ai_token_budget += by * Rules.token_budget_step), "token\n" + LM.Get("ai_ruler_budget_tip"));
 
+        // 生气开关摆在设定与余额之间的空处(中间一栏已被职权占满)
+        DrawLively(card, y + 2f, card.H - 222f, terms);
         y = card.H - 214f;
         if (kind == AiBudgetKind.Free) card.Text(LM.Get("ai_ruler_free"), 0f, y, card.W, 24f, ShellColors.Muted, 14f);
         else
@@ -668,7 +685,7 @@ public sealed class AiRulerPage
             _view = i;
             _redraw();
         }))).ToArray());
-        string words = _view switch { 1 => made.situation, 2 => Looked(realm, made), _ => made.reason };
+        string words = _view switch { 1 => made.situation, 2 => Looked(realm, made), 3 => CourtText(made), _ => made.reason };
         if (words.Length == 0) words = LM.Get("ai_ruler_view_none");
         reason.Avatar(realm.RulerPerson(), 0f, 2f, 66f, null, null, realm);
         reason.Picture(AiRulerBadge.Picture(seat), 44f, 44f, 28f, 28f);
@@ -722,7 +739,7 @@ public sealed class AiRulerPage
     private static string DeedIcon(string act) => act switch
     {
         "declare" => "swords", "peace" => "hands", "ally" or "leave_alliance" or "pact" => "embassy", "marry" => "phoenix", "access_short" or "access_long" => "token", "gift" => "money_bag",
-        "protect" => "shield", "take_tribute" or "tribute" => "envoy", "end_tribute" or "release_vassal" => "broken_chain", "vassalize" => "chain",
+        "protect" => "shield", "take_tribute" or "tribute" => "envoy", "end_tribute" or "release_vassal" => "broken_chain", "vassalize" or "control_vassal" => "chain", "annex_vassal" => "imperial_seal",
         "trade_war" or "trade_peace" or "trade" or "union_in" => "market", "tax" => "cash_coins", "rule" or "propose" => "hu", "affair" or "appoint" or "dismiss" or "chief" => "minister", "heir" => "crown",
         "refit" or "raise" => "shield", "arm" => "sword", "relief" or "lighten" => "wheat", "cleanse" => "sentencing", "summon" => "envoy", "stand" => "wall", "yield" => "hands", "aid" => "embassy", "flourish" => "houses", "road" => "road_connect", "settle" => "wall",
         "realm_name" or "realm_suffix" or "main_title" or "flag" => "flag", "era_name" => "calendar", "city_name" or "move_capital" or "add_jing" or "remove_jing" or "set_zhili" => "city",

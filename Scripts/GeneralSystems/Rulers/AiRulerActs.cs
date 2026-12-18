@@ -88,22 +88,29 @@ public static class AiRulerActs
             case "pact": return DiplomacyLaws.PactBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "access_long":
             case "access_short":
-                return MilitaryAccessSystem.Find(target, self) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
+                return MilitaryAccessSystem.Find(target, self) != null ? "diplomacy_reason_already" : DiplomacyActions.Check(Diplomacy(act.id), self, target) ?? Afar(act.id, self, target);
             case "gift":
                 if (self.isInWarWith(target)) return "diplomacy_reason_at_war";
                 if (seat.gifts.TryGetValue(target.id, out double at) && World.world.getCurWorldTime() - at < Rules.gift_gap_years * Year) return "ai_ruler_why_gifted";
                 return self.GetMoney() < GiftCost(target) * 2 ? "statecraft_reason_no_money" : Short(self, GiftCost(target));
             case "tribute":
                 // 比对方还强的，没有称臣的道理
-                return WarSituation.Power(target) <= WarSituation.Power(self) ? "ai_ruler_why_strong" : DiplomacyActions.Check(Diplomacy("tribute"), self, target);
+                return WarSituation.Power(target) <= WarSituation.Power(self) ? "ai_ruler_why_strong" : DiplomacyActions.Check(Diplomacy("tribute"), self, target) ?? Afar(act.id, self, target);
             case "take_tribute":
                 if (Own(self) == null) return "diplomacy_reason_not_empire";
                 if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.tribute_power * free.power) return "ai_ruler_why_weak";
-                return DiplomacyActions.Check(Diplomacy("tribute"), target, self);
+                return DiplomacyActions.Check(Diplomacy("tribute"), target, self) ?? Afar(act.id, self, target);
             case "vassalize":
                 if (WarSituation.Power(self) < WarSituation.Power(target) * Rules.vassal_power * free.power) return "ai_ruler_why_weak";
-                return DiplomacyActions.Check(Diplomacy(act.id), self, target);
-            case "protect":
+                return DiplomacyActions.Check(Diplomacy(act.id), self, target) ?? Afar(act.id, self, target);
+            case "protect": return DiplomacyActions.Check(Diplomacy(act.id), self, target) ?? Afar(act.id, self, target);
+            // 附庸的控制与吞并照封建附庸原有的条件(名望、年限、国力、控制度)
+            case "control_vassal":
+                if (FeudalVassalService.GetOverlord(target) != self) return "diplomacy_reason_no_vassal";
+                return FeudalVassalService.CanIncreaseControl(self, target) ? null : "ai_ruler_why_not_yet";
+            case "annex_vassal":
+                if (FeudalVassalService.GetOverlord(target) != self) return "diplomacy_reason_no_vassal";
+                return FeudalVassalService.CanAnnex(self, target) ? null : "ai_ruler_why_not_yet";
             case "end_tribute":
             case "release_vassal":
             case "union_in":
@@ -123,6 +130,25 @@ public static class AiRulerActs
         if (act.power == "name") return AiRulerNames.Why(seat, act.id, self, value, person);
         if (IsWork(act)) return AiRulerWorks.Why(seat, act.id, self, value, person);
         return PolicyWhy(act.id, self, value);
+    }
+
+    // 远近：收附庸、责其朝贡、称臣、保护、借道要够得着对方，照各自原有的规则(神力外交不拦，AI 执政要守)
+    //   附庸照和平归附(FeudalVassalService.CanBind：行封建附庸、陆上挨着宗主一系、在控制范围内)；
+    //   朝贡要宗主直辖之地挨着(TributaryRelations.InReach)；保护、借道要两边够得着(WarReach.Reachable)
+    internal static string Afar(string id, Kingdom self, Kingdom target)
+    {
+        switch (id)
+        {
+            case "vassalize":
+                if (FeudalVassalService.UsesFeudalVassals(self) && FeudalVassalService.TooFar(self, target)) return "ai_ruler_why_far";
+                return FeudalVassalService.CanBind(self, target) ? null : "ai_ruler_why_vassal_rule";
+            case "take_tribute": return TributaryRelations.InReach(target, Own(self)) ? null : "ai_ruler_why_far";
+            case "tribute": return TributaryRelations.InReach(self, target.GetEmpire()) ? null : "ai_ruler_why_far";
+            case "protect":
+            case "access_long":
+            case "access_short": return WarReach.Reachable(self, target) ? null : "ai_ruler_why_far";
+        }
+        return null;
     }
 
     private static bool Rate(string value, out int rate)
@@ -267,6 +293,8 @@ public static class AiRulerActs
             case "summon": return AiRulerAudience.Summon(seat, self, deed);
             // 责其朝贡：称臣的是对方
             case "take_tribute": return DiplomacyActions.Do(Diplomacy("tribute"), target, self, WarGoal.None);
+            case "control_vassal": return FeudalVassalService.IncreaseControl(self, target) ? null : "diplomacy_reason_failed";
+            case "annex_vassal": return FeudalVassalService.Annex(self, target) ? null : "ai_ruler_why_annex_failed";
         }
         if (act.power == "name") return AiRulerNames.Run(seat, act.id, self, deed);
         if (IsWork(act)) return AiRulerWorks.Run(seat, act.id, self, deed);

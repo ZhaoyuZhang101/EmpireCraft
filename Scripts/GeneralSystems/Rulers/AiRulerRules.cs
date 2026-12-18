@@ -39,6 +39,14 @@ public sealed class AiRulerOrder
 public sealed class AiRulerReply
 {
     public string Strategy = "", Title = "", Reason = "";
+    // 生气七样(见 AiRulerLively)：诏书原话、心绪、批红、立誓、国书、回书、对神谕的回话、关口上的一句话、对身边人的答复
+    public string Edict = "", Heart = "", Belief = "", Answer = "";
+    public readonly List<(int memo, string how, string say)> Rulings = new();
+    public readonly List<(long target, string how, string text)> Vows = new();
+    public readonly List<(long to, string kind, string text)> Letters = new();
+    public readonly List<(int letter, string text)> Replies = new();
+    public readonly Dictionary<int, string> Lines = new();
+    public readonly List<(int aide, string grant, string say)> Grants = new();
     public readonly List<AiRulerOrder> Orders = new();
     // 另立的方略；没写就是照旧
     public AiRulerPlan Plan;
@@ -100,6 +108,23 @@ public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 
 // AI 执政的规则(用户 2026-12-16 "可不可以只让他操作指定的国家""为什么不直接限制credit呢")。
 // 数值、嘱咐、可办之事都在根目录 AiRuler.json；这里只管估花费、拼嘱咐、认回话，不碰世界对象，也不联网
+// 生气七样的数目与说法(用户 2026-12-19"让别人感觉到这个国家是活的")：人格与记忆、朝议、天意、诏书国书、神谕、一生关口、左右。
+// 数目、特质的说法、身边人所图都在 AiRuler.json 的 lively 里
+public sealed class AiRulerLively
+{
+    public int memories = 12, brief_memories = 6, fade_years = 8, elder_fade_years = 15, vow_years = 10, vows = 3, memo_most = 3, aides = 4,
+        omen_least = 6, omen_good_least = 4, omen_gap_years = 3, oracle_gap_months = 1, oracles_kept = 12, moments_kept = 40, letters_kept = 30, letters = 2;
+    public int edict_chars = 60, heart_chars = 30, say_chars = 40, answer_chars = 90, letter_chars = 90, vow_chars = 30, line_chars = 40, oracle_chars = 40;
+    public int faith_obey = 6, faith_half = 2, faith_reject = -8, lean_grant = 12, lean_part = 4, lean_deny = -14, lean_sore = 25, lean_drift = 2,
+        favor_adopt = 8, favor_half = 3, grievance_reject = 6, grievance_shelve = 2, renown_grant = 5;
+    // 好战、守成的特质(随本人时)；坏的、好的神力；上屏要大诏的事
+    public List<string> warlike_traits = new(), meek_traits = new(), omen_bad = new(), omen_good = new(), grave_acts = new(), grave_causes = new(), letter_kinds = new();
+    // 特质的说法、神力的叫法、身边人的身份与所图、所图的话、奏章的说法
+    public Dictionary<string, string> traits = new(), omens = new(), roles = new(), aims = new(), whispers = new(), memos = new();
+    // 生气开着时添在嘱咐末尾(各国一样，命中缓存)
+    public string system = "";
+}
+
 public sealed class AiRulerRules
 {
     public int most_realms = 3, max_acts = 5, acts_most = 8, spend = 3, spend_most = 8, interval_years = 1, interval_most = 10, extra_gap_months = 3, court_gap_months = 6, court_hold_months = 8, max_tokens = 6000, idle_seconds = 180,
@@ -126,6 +151,7 @@ public sealed class AiRulerRules
     // ponder：思考选「自动」时，哪几种缘由才先想一遍；例行的直接答
     public List<string> powers = new(), powers_off = new(), propose_skip = new(), ponder = new();
     public List<AiRulerAct> acts = new();
+    public AiRulerLively lively = new();
     public Dictionary<string, string> persons = new(), languages = new(), heads = new(), causes = new(), say = new();
     public string system = "";
 
@@ -308,6 +334,7 @@ public sealed class AiRulerRules
                 reply.Orders.Add(order);
             }
             reply.Plan = PlanOf(root["plan"] as JObject);
+            Lively(root, reply);
             return reply;
         }
         catch (Exception)
@@ -315,6 +342,73 @@ public sealed class AiRulerRules
             return null;
         }
     }
+
+    private static readonly string[] Rulings = { "adopt", "half", "shelve", "reject" }, Beliefs = { "obey", "half", "reject" }, Grants = { "yes", "part", "no" }, VowWays = { "take", "peace", "other" };
+
+    // 生气七样的字段：认不出的略过，不连累大计
+    private void Lively(JObject root, AiRulerReply reply)
+    {
+        AiRulerLively set = lively;
+        reply.Edict = Tidy(Word(root["edict"]), set.edict_chars);
+        reply.Heart = Tidy(Word(root["heart"]), set.heart_chars);
+        foreach (JObject item in (root["rulings"] as JArray ?? new JArray()).OfType<JObject>())
+            if (Pick(Rulings, item["how"]) is { } how && Number(Word(item["memo"])) is var memo and > 0 && !reply.Rulings.Exists(one => one.memo == memo))
+                reply.Rulings.Add(((int)memo, how, Tidy(Word(item["say"]), set.say_chars)));
+        foreach (JObject item in (root["vows"] as JArray ?? new JArray()).OfType<JObject>())
+            if (reply.Vows.Count < set.vows && Number(Word(item["target"])) is var target and > 0 && Tidy(Word(item["text"]), set.vow_chars) is { Length: > 0 } text)
+                reply.Vows.Add((target, Pick(VowWays, item["how"]) ?? "other", text));
+        foreach (JObject item in (root["letters"] as JArray ?? new JArray()).OfType<JObject>())
+            if (reply.Letters.Count < set.letters && Number(Word(item["to"])) is var to and > 0 && Tidy(Word(item["text"]), set.letter_chars) is { Length: > 0 } text &&
+                !reply.Letters.Exists(one => one.to == to))
+                reply.Letters.Add((to, set.letter_kinds.Contains(Word(item["kind"]).Trim()) ? Word(item["kind"]).Trim() : "other", text));
+        foreach (JObject item in (root["replies"] as JArray ?? new JArray()).OfType<JObject>())
+            if (Number(Word(item["letter"])) is var letter and > 0 && Tidy(Word(item["text"]), set.letter_chars) is { Length: > 0 } text)
+                reply.Replies.Add(((int)letter, text));
+        if (root["oracle"] is JObject oracle && Pick(Beliefs, oracle["belief"]) is { } belief)
+            (reply.Belief, reply.Answer) = (belief, Tidy(Word(oracle["answer"]), set.answer_chars));
+        if (root["lines"] is JObject lines)
+            foreach (JProperty line in lines.Properties())
+                if (Number(line.Name) is var at and > 0 && Tidy(Word(line.Value), set.line_chars) is { Length: > 0 } said) reply.Lines[(int)at] = said;
+        foreach (JObject item in (root["aides"] as JArray ?? new JArray()).OfType<JObject>())
+            if (Pick(Grants, item["grant"]) is { } grant && Number(Word(item["who"])) is var who and > 0 && !reply.Grants.Exists(one => one.aide == who))
+                reply.Grants.Add(((int)who, grant, Tidy(Word(item["say"]), set.say_chars)));
+    }
+
+    private static string Pick(string[] words, JToken token) => words.FirstOrDefault(word => string.Equals(word, Word(token).Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // 记着的事日久淡去：每过 fadeYears 年轻一分，誓言不淡
+    public static int Fade(int weight, double years, int fadeYears) => fadeYears <= 0 ? weight : Math.Max(0, weight - (int)Math.Floor(Math.Max(0d, years) / fadeYears));
+
+    // 信神：照办的多信几分，斥为妖言的少信几分
+    public int Faith(int faith, string belief) => Math.Max(0, Math.Min(100, faith + belief switch
+    {
+        "obey" => lively.faith_obey, "half" => lively.faith_half, "reject" => lively.faith_reject, _ => 0
+    }));
+
+    // 身边人的亲疏：准了的近、驳了的远
+    public int Lean(int lean, string grant) => Math.Max(0, Math.Min(100, lean + grant switch
+    {
+        "yes" => lively.lean_grant, "part" => lively.lean_part, "no" => lively.lean_deny, _ => 0
+    }));
+
+    // 心绪三样(0~100)：旧恨越重越愤懑，誓言偿了、恩义在身越自得，存亡关头、失城越多越忧惧
+    public static (int anger, int pride, int fear) Mood(IEnumerable<(string kind, int weight, int state)> memories, bool peril, float lostShare)
+    {
+        int anger = 0, pride = 0;
+        foreach ((string kind, int weight, int state) memory in memories)
+            switch (memory.kind)
+            {
+                case "grudge": anger += memory.weight * 14; break;
+                case "elder": anger += memory.weight * 8; break;
+                case "shame": anger += memory.weight * 6; pride -= memory.weight * 10; break;
+                case "favor": pride += memory.weight * 6; break;
+                case "vow": pride += memory.state == AiRulerTrack.Done ? 22 : memory.state == AiRulerTrack.Failed ? -16 : 0; break;
+            }
+        int fear = (peril ? 55 : 0) + (int)Math.Round(Math.Max(0f, Math.Min(1f, lostShare)) * 60f);
+        return (Clamp(anger), Clamp(pride + 20), Clamp(fear));
+    }
+
+    private static int Clamp(int value) => Math.Max(0, Math.Min(100, value));
 
     private static readonly string[] StepKinds = { "friend", "take", "rest", "arm", "calm" };
 

@@ -49,6 +49,23 @@ public static class AiRealmsPage
             cell.Hit(0f, 0f, list.W, part - gap, () => Open(realm));
         }
         list.Button(LM.Get("ai_ruler_recall_all"), list.W - 130f, list.H - 36f, 130f, 34f, AiRuler.RecallAll, true, all.Count > 0);
+        // 生气总开关、诏书弹窗开关(用户 2026-12-19)
+        list.Icon("sun", 0f, list.H - 32f, 24f);
+        list.Toggle(28f, list.H - 31f, settings.ai_lively, () =>
+        {
+            settings.ai_lively = !settings.ai_lively;
+            ScribeSettings.Save();
+            AiRulerBook.Touch();
+            redraw();
+        }, LM.Get("ai_ruler_lively_all"), LM.Get("ai_ruler_lively_all_tip"));
+        list.Icon("tablet", 84f, list.H - 32f, 24f);
+        list.Toggle(112f, list.H - 31f, settings.ai_popups, () =>
+        {
+            settings.ai_popups = !settings.ai_popups;
+            ScribeSettings.Save();
+            if (!settings.ai_popups) EdictHerald.Clear();
+            redraw();
+        }, LM.Get("ai_ruler_popups"), LM.Get("ai_ruler_popups_tip"));
 
         Pane map = page.Card(left, top, wide, tall - news - gap, LM.Get("world_map"), "globe", LM.Get("ai_ruler_map_tip"));
         ShellMap.Realms(map, 0f, 0f, map.W, map.H, "world:ai", all.Select(pair => pair.realm).ToList(), LM.Get("mini_map_zoom_hint"),

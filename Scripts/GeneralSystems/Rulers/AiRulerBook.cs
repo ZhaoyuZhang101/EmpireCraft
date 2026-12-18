@@ -34,6 +34,77 @@ public sealed class AiRulerDecision
     public List<AiRulerDeed> deeds = new();
     public int cities, army, heart;
     public long money;
+    // 这一回下的诏(AI 自己的话)、廷上递来的奏章与批红(见 AiRulerCouncil)
+    public string edict = "";
+    public List<AiRulerMemo> memos = new();
+}
+
+// 君主记着的一件事(见 AiRulerMind)：kind 是 grudge 旧恨、favor 恩义、vow 誓言、elder 先君遗恨、shame 愧；
+// weight 一到三，久了会淡(誓言不淡)；lord 为真是今上亲历，假的是先君留下的
+public sealed class AiRulerMemory
+{
+    public string kind = "", text = "", era = "";
+    // 誓言的办法：take 夺地、peace 不与之和、other 别的
+    public string how = "";
+    public long target = -1L, city = -1L;
+    public double at;
+    public int weight = 1;
+    // 誓言：1 在行、2 已偿、4 落空(同 AiRulerTrack)
+    public int state;
+    public double closed = -1d;
+    public bool lord = true;
+    // 立誓时对方握着的城：夺回其一就算偿了
+    public List<long> cities = new();
+}
+
+// 一道奏章(见 AiRulerCouncil)：谁、为哪件事、怎么说的，批红怎么批
+public sealed class AiRulerMemo
+{
+    public long person = -1L, target = -1L;
+    public string name = "", post = "", faction = "", issue = "", stance = "", text = "";
+    // adopt 采纳、half 半从、shelve 留中、reject 驳回；空是没批到
+    public string ruling = "", say = "";
+}
+
+// 一回神谕(见 AiRulerOracles)：托梦、天书、异象降下的一句话，君主怎么回、信不信、后来办了什么
+public sealed class AiRulerOracle
+{
+    public string form = "", text = "", era = "";
+    public double at, answered_at = -1d;
+    // obey 奉行、half 半信、reject 以为妖言；空是还没回
+    public string belief = "", answer = "", then = "";
+}
+
+// 君主一生的一个关口(见 AiRulerMind)：即位、大婚、得子、兴兵、崩；line 是本人的一句话，由下一回问 AI 时补上
+public sealed class AiRulerMoment
+{
+    public int no;
+    public string kind = "", text = "", line = "", era = "";
+    public long person = -1L, other = -1L;
+    public string other_name = "";
+    public double at;
+    // 上过屏没有
+    public bool shown;
+}
+
+// 君主身边的一个人(见 AiRulerRetinue)：所图、对君主的亲疏(0~100)、递来的话、君主怎么回
+public sealed class AiRulerAide
+{
+    public long person = -1L;
+    public string role = "", name = "", aim = "", say = "", grant = "", reply = "", era = "";
+    public int lean = 60;
+}
+
+// 一封国书(见 AiRulerLetters)：发的一方记着，回书写在同一封上
+public sealed class AiRulerLetter
+{
+    // 各国国书统一编号(回书按号认)
+    public int no;
+    public long from = -1L, to = -1L;
+    public string from_name = "", to_name = "", kind = "", text = "", era = "";
+    public double at;
+    public string answer = "", answer_kind = "", answer_era = "";
+    public double answered_at = -1d;
 }
 
 // 一国交给 AI 的账，随存档
@@ -83,6 +154,37 @@ public sealed class AiRulerSeat
     // 入主之后它定的治理路线(见 CompositeEmpireService.UpdateRoute)；0 = 照局势
     public int route;
     public List<AiRulerDecision> decisions = new();
+    // 生气四样(用户 2026-12-19 "让别人感觉到这个国家是活的""需要给玩家一个开关")：人格与记忆、朝议、天意回应、诏书国书上屏；
+    // 各国各开各的，AI 设置里另有总开关(见 AiRulerLively)
+    public bool mind = true, council = true, omens = true, edicts = true;
+    public List<AiRulerMemory> memories = new();
+    // 上月握着的城、结着的盟：看出失城、新盟
+    public List<long> held = new(), allies = new();
+    // 本国发出的国书
+    public List<AiRulerLetter> letters = new();
+    // AI 自述的心绪与哪一年说的；记忆是哪位君主的
+    public string heart = "", heart_era = "";
+    public long mind_ruler = -1L;
+    // 一生关口、左右记事两样的开关(神谕由人降下，不设开关)
+    public bool story = true, retinue = true;
+    public List<AiRulerOracle> oracles = new();
+    // 信神 0~100：信得多往后更肯照办
+    public int faith = 50;
+    public List<AiRulerMoment> moments = new();
+    public List<AiRulerAide> aides = new();
+    // 身边人对君主的亲疏，按人记(换了人选也留着)
+    public Dictionary<long, int> leans = new();
+    // 配偶、子女数：看出大婚、得子
+    public long spouse = -1L;
+    public int kids = -1;
+    // 「随本人」时按特质算出的好战与否(见 AiRulerMind.Persona)
+    public bool self_warlike;
+    // 天意：这几月落在本国的神力(好、坏)，与上回为天意问的时候
+    public int omen_bad, omen_good;
+    public string omen_names = "";
+    public double omen_at = -1d;
+    // 发问时递上的奏章，回话到了再记进决策
+    public List<AiRulerMemo> memos = new();
     public int asks;
     public long tokens;
     public double cost;
@@ -186,7 +288,7 @@ public static class AiRulerBook
         // 方略里先打的那国：别的系统看准了时机就去打，不必等它再点头
         if (target != null && Aims(attacker, target)) return false;
         if (target != null && seat.sworn == target.id && World.world.getCurWorldTime() <= seat.sworn_until) return false;
-        if (Rules.warlike.Contains(seat.person)) return target != null && Listed(attacker, target, plan => plan.spare);
+        if (Rules.warlike.Contains(seat.person) || seat.person == "self" && seat.self_warlike) return target != null && Listed(attacker, target, plan => plan.spare);
         return true;
     }
 
