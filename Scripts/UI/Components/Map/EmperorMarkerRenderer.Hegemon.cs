@@ -34,7 +34,7 @@ public static partial class EmperorMarkerRenderer
         if (OnScreen(camera, at, out Vector2 screen))
             Entries.Add(new Entry
             {
-                Kind = Kind.Minister, Id = empire.data.id, Screen = screen, At = at, Color = MinisterField,
+                Kind = Kind.Minister, Id = empire.data.id, Screen = screen, Color = MinisterField,
                 Crown = Load(MinisterCrown), Gauge = Mathf.Max(0.001f, HegemonCourt.AuthorityShare(empire))
             });
         EdictArrows.Collect(camera, holder, HegemonCourt.Called(empire));

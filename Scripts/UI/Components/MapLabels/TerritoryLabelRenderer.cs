@@ -64,9 +64,6 @@ public static class TerritoryLabelRenderer
     private static readonly Dictionary<string, RuntimeLabel> _labels = new Dictionary<string, RuntimeLabel>();
     private static readonly List<RuntimeLabel> _render_order = new List<RuntimeLabel>();
     private static readonly List<ScreenLabelBounds> _occupied_label_bounds = new List<ScreenLabelBounds>();
-    // 这一帧皇帝、权臣、教宗标记占着的地方(屏幕像素，z 是半径)，国名让开(见 TerritoryLabelDodge)
-    private static readonly List<Vector3> _marker_spots = new();
-    private static readonly List<TerritoryLabelDodge.Spot> _near_spots = new();
     private static TerritoryLabelRendererHost _host;
     private static RectTransform _root;
     private static Text _text_template;
@@ -722,8 +719,6 @@ public static class TerritoryLabelRenderer
         _render_order.Sort((left, right) => right.RenderPriority.CompareTo(left.RenderPriority));
         CountGlyphDemand();
         _occupied_label_bounds.Clear();
-        _marker_spots.Clear();
-        if (World.world?.camera != null) EmperorMarkerRenderer.CollectSpots(World.world.camera, _marker_spots);
         foreach (RuntimeLabel label in _render_order) label.RenderSubmitted(_submission_frame);
     }
 
@@ -1072,12 +1067,6 @@ public static class TerritoryLabelRenderer
         private bool _placement_bridges_gaps;
         private float _next_geometry_refresh;
         private bool _has_geometry_result;
-        // 自己国土的地块编号；眼下让开了多少(像素，沿字的长轴、横过长轴)、缩到几成、上一帧的去处(见 Dodge)
-        private readonly HashSet<int> _own = new();
-        private TerritoryLabelDodge.Move _dodge = TerritoryLabelDodge.Move.None, _dodge_to = TerritoryLabelDodge.Move.None;
-        private int _dodge_frame = -10;
-        private Vector2 _pixels_per_unit;
-        private Func<float, float, float, float, float> _inside;
         private string _render_text;
         private TerritoryLabelStyle _render_style;
         private bool _render_fully_opaque;
@@ -1323,8 +1312,6 @@ public static class TerritoryLabelRenderer
                 // Never join exclaves. Only the dominant connected territory is allowed to host its label.
                 using (FrameProfiler.Measure("铭牌·重排"))
                     _placement = TerritoryLabelLayout.BuildZonePlacement(_zones, text, style);
-                _own.Clear();
-                _own.UnionWith(_zone_ids);
                 _source_signature = signature;
                 RememberPlacementInputs(text, style);
                 _has_geometry_result = true;
@@ -1469,8 +1456,6 @@ public static class TerritoryLabelRenderer
             float scale = TerritoryLabelProjection.FitScale(availableWidth, availableHeight,
                 _reference_width, _reference_height, style.size_multiplier, style.max_font_size,
                 outlineDistance);
-            Vector2 moved = Dodge(centerScreen, alongDelta, acrossDelta, icon != null, canvasScale, ref scale);
-            centerScreen = new Vector3(moved.x, moved.y, centerScreen.z);
             float visibility = TerritoryLabelProjection.Visibility(scale, style.min_font_size);
             if (visibility <= 0f) { Hide(); return; }
             float renderedFontPixels = scale * TerritoryLabelProjection.ReferenceFontSize * canvasScale;
@@ -1582,55 +1567,6 @@ public static class TerritoryLabelRenderer
             if (ignoreOverlap) rect.SetAsLastSibling();
             if (!_text.gameObject.activeSelf) _text.gameObject.SetActive(true);
             _text.enabled = true;
-        }
-
-        // 撞上皇帝、权臣、教宗标记的让开(见 TerritoryLabelDodge)。慢慢滑过去，刚显出来的直接到位
-        private Vector2 Dodge(Vector3 center, Vector2 along, Vector2 across, bool icon, float canvasScale, ref float scale)
-        {
-            Vector2 at = center;
-            bool fresh = Time.frameCount - _dodge_frame > 1;
-            _dodge_frame = Time.frameCount;
-            if (along.sqrMagnitude <= 0f || across.sqrMagnitude <= 0f) return at;
-            Vector2 x = along.normalized, y = across.normalized;
-            // 字连同名字前的图标、弯起来的高度
-            float halfHeight = (_reference_height + Mathf.Abs(_placement.curvature) * _reference_width) * scale * canvasScale * 0.5f,
-                halfWidth = (_reference_width + (icon ? _reference_height * 1.1f : 0f)) * scale * canvasScale * 0.5f;
-            _near_spots.Clear();
-            float range = 2f * (halfWidth + halfHeight);
-            foreach (Vector3 spot in _marker_spots)
-            {
-                Vector2 gap = (Vector2)spot - at;
-                if (gap.sqrMagnitude <= (range + spot.z * 3f) * (range + spot.z * 3f))
-                    _near_spots.Add(new TerritoryLabelDodge.Spot(Vector2.Dot(gap, x), Vector2.Dot(gap, y), spot.z));
-            }
-            _pixels_per_unit = new Vector2(along.magnitude / _placement.half_width, across.magnitude / _placement.half_height);
-            _dodge_to = _near_spots.Count == 0
-                ? TerritoryLabelDodge.Move.None
-                : TerritoryLabelDodge.Find(halfWidth, halfHeight, _near_spots, _inside ??= ShareInside, fresh ? TerritoryLabelDodge.Move.None : _dodge_to);
-            float step = fresh ? 1f : 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
-            _dodge = Near(_dodge, _dodge_to) ? _dodge_to : new TerritoryLabelDodge.Move(Mathf.Lerp(_dodge.X, _dodge_to.X, step),
-                Mathf.Lerp(_dodge.Y, _dodge_to.Y, step), Mathf.Lerp(_dodge.Scale, _dodge_to.Scale, step));
-            scale *= _dodge.Scale;
-            return at + x * _dodge.X + y * _dodge.Y;
-        }
-
-        private static bool Near(TerritoryLabelDodge.Move a, TerritoryLabelDodge.Move b) =>
-            Mathf.Abs(a.X - b.X) < 0.5f && Mathf.Abs(a.Y - b.Y) < 0.5f && Mathf.Abs(a.Scale - b.Scale) < 0.005f;
-
-        // 字挪开这些像素以后，有几成落在自己国土里。按点排版的没有地块可查，都算在内
-        private float ShareInside(float offsetX, float offsetY, float halfWidth, float halfHeight)
-        {
-            if (_own.Count == 0) return 1f;
-            int inside = 0;
-            for (int i = -3; i <= 3; i++)
-                for (int j = -1; j <= 1; j++)
-                {
-                    Vector3 point = _placement.center + _placement.axis * ((offsetX + halfWidth * i / 3f) / _pixels_per_unit.x) +
-                                    _placement.normal * ((offsetY + halfHeight * j) / _pixels_per_unit.y);
-                    TileZone zone = point.x < 0f || point.y < 0f ? null : World.world.GetTile((int)point.x, (int)point.y)?.zone;
-                    if (zone != null && _own.Contains(zone.id)) inside++;
-                }
-            return inside / 21f;
         }
 
         private static bool OverlapsSubmittedLabel(ScreenLabelBounds bounds)

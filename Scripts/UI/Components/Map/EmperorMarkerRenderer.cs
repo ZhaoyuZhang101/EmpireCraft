@@ -68,8 +68,6 @@ public static partial class EmperorMarkerRenderer
         public Kind Kind;
         public long Id;
         public Vector2 Screen;
-        // 画在哪(世界坐标)，给国名让位用(见 CollectSpots)
-        public Vector3 At;
         public Color Color;
         public Sprite Crown;
         // 现代国家的国徽(其余为空)
@@ -98,9 +96,6 @@ public static partial class EmperorMarkerRenderer
     private static readonly List<Entry> Entries = new();
     // 本帧画出的标记：屏幕中心、哪一种、帝国或宗教(悬停判定)
     private static readonly List<(Vector2 center, Kind kind, long id, Mark mark, float scale)> Hits = new();
-    // 标记占着的地方：世界坐标、离它多少像素、半径(像素)
-    private static readonly List<(Vector3 at, Vector2 offset, float radius)> Spots = new();
-    private static int _spotsFrame = -10;
     private static Kind _hoverKind;
     private static long _hover = -1L;
     private static float _tipAt = float.NegativeInfinity;
@@ -133,18 +128,6 @@ public static partial class EmperorMarkerRenderer
         own.sortingOrder = canvas.sortingOrder + 1;
     }
 
-    // 各标记眼下占着屏幕上哪一块(中心与半径)：国名排版时让开(见 TerritoryLabelDodge)。位置按世界坐标现算，拖镜头时不差一帧
-    internal static void CollectSpots(Camera camera, List<Vector3> result)
-    {
-        result.Clear();
-        if (Time.frameCount - _spotsFrame > 1) return;
-        foreach (var (at, offset, radius) in Spots)
-        {
-            Vector3 point = camera.WorldToScreenPoint(at);
-            if (point.z >= 0f) result.Add(new Vector3(point.x + offset.x, point.y + offset.y, radius));
-        }
-    }
-
     internal static void HostLateUpdate()
     {
         using var timing = FrameProfiler.Measure("纯净地图·皇帝标记");
@@ -154,8 +137,6 @@ public static partial class EmperorMarkerRenderer
         int used = 0;
         Hits.Clear();
         Entries.Clear();
-        Spots.Clear();
-        _spotsFrame = Time.frameCount;
         EdictArrows.Clear();
         Canvas canvas = MapOverlayCanvas.Current;
         if (PureMapMode.Enabled && World.world?.camera != null && canvas != null && ModClass.EMPIRE_MANAGER != null)
@@ -180,7 +161,7 @@ public static partial class EmperorMarkerRenderer
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = empire.getColor()?.getColorMain() ?? Color.white;
                 Sprite crown = CrownOf(empire, out Sprite badge);
-                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, At = at, Color = color, Crown = crown, Badge = badge,
+                Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, Color = color, Crown = crown, Badge = badge,
                     Shrink = beside && away == null ? BesideScale : 0f, Offset = beside && away == null ? Beside : default });
             }
             foreach (var (religion, papacy, holy, throne) in Popes)
@@ -192,7 +173,7 @@ public static partial class EmperorMarkerRenderer
                 Vector3 at = Glide(DrawnPope, religion.data.id, away ?? seat.posV);
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = papacy.getColor()?.getColorMain() ?? Color.white;
-                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, At = at, Color = color, Crown = Load(PopeCrown) });
+                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, Color = color, Crown = Load(PopeCrown) });
             }
             Separate();
             foreach (Entry entry in Entries)
@@ -205,8 +186,6 @@ public static partial class EmperorMarkerRenderer
                 mark.Root.sizeDelta = new Vector2(Size, Size) / scale;
                 mark.Root.localScale = Vector3.one * size;
                 Hits.Add((center, entry.Kind, entry.Id, mark, size));
-                Vector3 ground = camera.WorldToScreenPoint(entry.At);
-                Spots.Add((entry.At, center - new Vector2(ground.x, ground.y), Size * 0.5f * size * (entry.Gauge > 0f ? GaugeScale : 1f)));
                 DrawGauge(mark, entry.Gauge);
                 Color color = entry.Color;
                 color.a = 1f;
