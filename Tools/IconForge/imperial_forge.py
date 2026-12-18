@@ -863,6 +863,16 @@ def obj_list(img):
     over(img, shade(ellipse([160, 72, 190, 102]), RED, bevel=5))
 
 
+def obj_list_rows(img):
+    """横排的一页：同 obj_list 的框与纸，墨字改成从左往右一行一行，朱印挪到左上(起笔处)。"""
+    over(img, shade(rrect([40, 40, 216, 216], 6), BRASS, bevel=8))
+    over(img, shade(rrect([56, 56, 200, 200], 4), RED, bevel=6))
+    over(img, shade(rrect([66, 66, 190, 190], 3), PARCH, bevel=6, grain=0.35))
+    for y in range(86, 186, 18):
+        over(img, shade(lines([[(86, y), (176 if y < 176 else 136, y)]], 6), LACQ, bevel=2, flat=True))
+    over(img, shade(ellipse([66, 72, 96, 102]), RED, bevel=5))
+
+
 def obj_staff(img):
     over(img, shade(rotate(rrect([120, 40, 136, 236], 8), -12, 128, 236), WOOD, bevel=7, grain=0.35))
     bird = union(ellipse([96, 34, 176, 80]), ellipse([156, 22, 196, 58]), poly([(100, 60), (52, 46), (66, 80)]))

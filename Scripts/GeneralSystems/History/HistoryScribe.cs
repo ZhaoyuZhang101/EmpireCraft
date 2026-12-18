@@ -27,6 +27,8 @@ public sealed class ScribeSettings
     public string provider = "deepseek", style = "classical", length = "middle", language = "auto";
     // 先思考再答的深浅：auto 自动、off 不想、low 略想、high 深想(见 ScribeProvider.Thinking)。想得越深花得越多
     public string think = "auto";
+    // 汉字多的书怎么排：vertical 竖排(从右往左一列一列)，horizontal 横排(从左往右一行一行)。旧设置没有这一项，照竖排
+    public string layout = "vertical";
     // 召见问对单独挑的那家；空 = 随上面选中的
     public string audience_provider = "";
     // 自己配置那一路选的是哪家：从充值换回来时还用它

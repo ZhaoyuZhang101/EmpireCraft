@@ -213,6 +213,28 @@ public sealed class LineageTree
         }
     }
 
+    // ───────── 添上家人 ─────────
+    // 帝王不多(至多 rulers 位)时，每位添上正配与至多 sons 个儿子(按出生)，谱上已有的不重复；返回各位的正配(画在旁边，不进树)。
+    // 史书页的世系图、书册的世系表共用
+    public Dictionary<Node, PersonalClanIdentity> AddKin(int rulers, int sons)
+    {
+        var consorts = new Dictionary<Node, PersonalClanIdentity>();
+        if (Rulers.Distinct().Count() > rulers) return consorts;
+        var known = new HashSet<long>(All.Where(node => node.Identity != null).Select(node => node.Identity.id));
+        foreach (Node node in Rulers.Distinct().Where(node => node.Identity != null).ToList())
+        {
+            PersonalClanIdentity spouse = node.Identity.lover.identity > 0 ? SpecificClanManager.getPerson(node.Identity.lover.identity) : null;
+            if (spouse != null && !known.Contains(spouse.id)) consorts[node] = spouse;
+            foreach (PersonalClanIdentity child in SpecificClanManager.getChildren(node.Identity).Select(pair => pair.Item2)
+                         .Where(child => child != null && child.sex == ActorSex.Male && !known.Contains(child.id)).OrderBy(Birth).Take(sons))
+            {
+                known.Add(child.id);
+                node.Children.Add(new Node { Identity = child, Parent = node });
+            }
+        }
+        return consorts;
+    }
+
     // ───────── 排位置 ─────────
     // 各格先由 measure 定宽，叶子挨着排，父亲居子女正中，一代一行；gap 为同行两格的空，treeGap 为两棵树之间的空。
     // 排完 X 是中心、Width 是总宽、Rows 是几代

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.EmpireLaw;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
@@ -236,10 +237,34 @@ public static class ScribeSources
         Fact(source, "scribe_fact_age", person.age.ToString());
         Fact(source, "scribe_fact_state", LM.Get(person.is_alive ? "scribe_fact_alive" : "scribe_fact_dead"));
         Fact(source, "scribe_fact_office", person.fullOfficeName);
-        Fact(source, "scribe_fact_peerage", person.PeeragesLevel);
+        // 爵位、散官记的是语言键(文化_peerages_N 等)：换成叫法，无爵(peerages_6)不写
+        if (!(person.PeeragesLevel ?? "").EndsWith("peerages_6", StringComparison.Ordinal)) Fact(source, "scribe_fact_peerage", TranslateHelper.PeerageName(person.PeeragesLevel));
+        Fact(source, "scribe_fact_honorary", LM.Has(person.honoraryOfficial ?? "") ? LM.Get(person.honoraryOfficial) : "");
+        Fact(source, "scribe_fact_prince", person.prince_title);
+        if (person.ownedTitleNames?.Count > 0) Fact(source, "scribe_fact_titles", string.Join(" ", person.ownedTitleNames.Take(8)));
         Fact(source, "scribe_fact_posthumous", person.posthumous_name);
         TalentRecord talent = person.actor_id > 0 ? FamousTalentSystem.OfActorId(person.actor_id) : null;
         if (talent != null) Fact(source, "scribe_fact_fame", $"{FamousTalentSystem.RankName(talent.rank)} {FamousTalentSystem.KindName(talent.kind)} {FamousTalentSystem.TitleText(talent)}");
+        // 用户 2026-12-18 转群友"个人立传调用的信息范围小了点，应该把人物的特质性格也搞上去"：特质、才干、出身、党派、名望、前科
+        Character(source, person);
+    }
+
+    // 为人：特质(性格、天赋、病残)、四项才干、科举出身、所属党派、名望、前科
+    private static void Character(ScribeSource source, PersonalClanIdentity person)
+    {
+        PersonView view = PersonView.Of(person);
+        List<string> traits = view.Traits().Where(trait => LM.Has("trait_" + trait)).Select(trait => LM.Get("trait_" + trait)).Distinct().ToList();
+        if (traits.Count > 0) Fact(source, "scribe_fact_traits", string.Join("、", traits.Take(ScribeArchive.Rules.life_traits)));
+        int[] stats = { view.Stat("stewardship"), view.Stat("warfare"), view.Stat("intelligence"), view.Stat("diplomacy") };
+        if (stats.Any(value => value > 0)) Fact(source, "scribe_fact_ability", string.Format(LM.Get("scribe_ability"), stats[0], stats[1], stats[2], stats[3]));
+        string degree = (person.educationLevel ?? "").Split('/').Reverse().FirstOrDefault(key => key.Length > 0 && LM.Has(key));
+        if (degree != null) Fact(source, "scribe_fact_degree", LM.Get(degree));
+        Fact(source, "scribe_fact_faction", person.factionName);
+        int renown = view.Renown;
+        if (renown > 0) Fact(source, "scribe_fact_renown", renown.ToString());
+        List<string> crimes = (person.law_convictions ?? new List<LawConvictionRecord>()).Where(record => record.Crime != null)
+            .Select(record => $"{record.date} {EmpireLawSystem.GetLawName(record.Crime.Value)}".Trim()).ToList();
+        if (crimes.Count > 0) Fact(source, "scribe_fact_convictions", string.Join("；", crimes.Take(6)));
     }
 
     private static void Fact(ScribeSource source, string label, string value)

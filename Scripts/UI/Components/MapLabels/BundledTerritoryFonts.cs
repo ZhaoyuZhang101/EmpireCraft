@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using EmpireCraft.Scripts.HelperFunc;
 using NeoModLoader.services;
 using UnityEngine;
 
@@ -251,54 +252,11 @@ public static class BundledTerritoryFonts
     public static string DisplayName(string name) => Find(name)?.Name ?? name;
 
     // ---- 简繁对照(OpenCC STCharacters.txt) ----
-    private static Dictionary<char, char[]> _traditional;
-    private static Dictionary<char, char> _simplified;
 
-    // 繁体字对应的简体字(同一张表反查)；不是繁体字返回 '\0'
-    public static char Simplified(char character)
-    {
-        if (_simplified == null)
-        {
-            if (_traditional == null) LoadTraditional();
-            _simplified = new Dictionary<char, char>();
-            foreach (KeyValuePair<char, char[]> pair in _traditional)
-                foreach (char traditional in pair.Value)
-                    if (traditional != pair.Key && !_simplified.ContainsKey(traditional)) _simplified[traditional] = pair.Key;
-        }
-        return _simplified.TryGetValue(character, out char simple) ? simple : '\0';
-    }
+    // 繁体字对应的简体字；不是繁体字返回 '\0'(表见 ChineseVariants)
+    public static char Simplified(char character) => ChineseVariants.Simplified(character);
 
-    public static IEnumerable<char> Traditionals(char character)
-    {
-        if (_traditional == null) LoadTraditional();
-        return _traditional.TryGetValue(character, out char[] values) ? values : Array.Empty<char>();
-    }
-
-    private static void LoadTraditional()
-    {
-        _traditional = new Dictionary<char, char[]>();
-        string path = Path.Combine(ModClass._declare.FolderPath, "Assets", "Fonts", "OpenCC", "STCharacters.txt");
-        try
-        {
-            if (!File.Exists(path))
-            {
-                LogService.LogWarning($"[EmpireCraft] 简繁对照表不存在: {path}");
-                return;
-            }
-            foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
-            {
-                if (line.Length < 3 || line[0] == '#') continue;
-                string[] parts = line.Split('\t');
-                if (parts.Length < 2 || parts[0].Length != 1) continue;
-                char[] values = parts[1].Split(' ').Where(value => value.Length == 1).Select(value => value[0]).ToArray();
-                if (values.Length > 0) _traditional[parts[0][0]] = values;
-            }
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 读取简繁对照表失败: {exception.Message}");
-        }
-    }
+    public static IEnumerable<char> Traditionals(char character) => ChineseVariants.Traditionals(character);
 
     // 读 TrueType 的 cmap 表：优先 Windows Unicode 全集(3,10，格式 12)，其次 Windows BMP(3,1，格式 4)或 Unicode 平台(0,*)
     public static HashSet<int> ReadCodepoints(string path)

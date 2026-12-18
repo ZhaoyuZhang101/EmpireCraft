@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.UI.Components;
+using NeoModLoader.General;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Shell;
 
-// 竖排的字怎么分列：段首空两格，标点不落在列首(悬在上一列末尾)，前引号前书名号不留在列尾。纯计算
+// 竖排的字怎么分列：段首空两格，标点不落在列首(悬在上一列末尾)，前引号前书名号不留在列尾。纯计算。
+// 横排照同一套分行，一列换成一行(见 BookPage.Across)
 public static class VerticalLayout
 {
     private const string NoStart = "，。、；：！？」』》〉）】”’…—·,.;:!?)";
@@ -205,16 +208,38 @@ public sealed class IconMotion : MonoBehaviour
     }
 }
 
-// 摊开的书：木壳、黄纸、朱栏。汉字多的竖排(宽的两页、窄的一页)，西文横排可滚
+// 摊开的书：木壳、黄纸、朱栏。汉字多的竖排(宽的两页、窄的一页)，也可换成横排分页(见 Across)；西文横排可滚
 public static class BookPage
 {
     public static readonly Color32 Paper = ShellColors.Hex(0xCFBD90), Ink = ShellColors.Hex(0x2B2016), Red = ShellColors.Hex(0x8A2A1C), Faint = ShellColors.Hex(0x6B5536);
     private static readonly Color32 Shell = ShellColors.Hex(0x3A2417), Rim = ShellColors.Hex(0x8A3A28), Edge = ShellColors.Hex(0xA8935F), Line = ShellColors.Hex(0xA8805A);
-    private static readonly string[] Remarks = { "史臣曰", "史官曰", "太史公曰", "贊曰", "赞曰" };
     private const float Pitch = 30f, Size = 17f, Step = 18.6f, PadX = 20f, PadY = 18f, Spine = 30f;
 
     // 翻了一页、等着演：-1 往前、1 往后
     private static int _turned;
+
+    // 汉字多的书换成横排(用户 2026-12-18 "竖式排版有人不喜欢")：从左往右一行一行，左页在前
+    public static bool Across => ScribeSettings.Current.layout == "horizontal";
+
+    // 竖排、横排两枚图标签，返回占的宽
+    public static float LayoutChips(Pane pane, float x, float y, Action redraw)
+    {
+        float at = x;
+        foreach ((string id, string icon) in new[] { ("vertical", "list"), ("horizontal", "list_rows") })
+        {
+            string layout = id;
+            bool on = ScribeSettings.Current.layout == layout || layout == "vertical" && !Across;
+            at += pane.IconChip(icon, at, y, on, () =>
+            {
+                if (on) return;
+                ScribeSettings.Current.layout = layout;
+                ScribeSettings.Save();
+                _turned = 0;
+                redraw();
+            }, LM.Get("book_layout_" + layout)) + 5f;
+        }
+        return at - x - 5f;
+    }
 
     // 空白的一页(放提示、写到一半的稿子)，返回纸面上能写的那块
     public static Pane Blank(this Pane pane, float x, float y, float width, float height)
@@ -258,35 +283,32 @@ public static class BookPage
             return 1;
         }
 
+        // 竖排一列 rows 字、一页 per 列，右页在前；横排一行 rows 字、一页 per 行，左页在前
+        bool across = Across;
         float textW = leaf - 2f * PadX, textH = inner - 2f * PadY;
-        int rows = Mathf.FloorToInt(textH / Step), per = Mathf.Max(3, Mathf.FloorToInt(textW / Pitch)), leaves = two ? 2 : 1;
+        int rows = across ? Mathf.FloorToInt(textW / Cell) : Mathf.FloorToInt(textH / Step);
+        int per = Mathf.Max(3, Mathf.FloorToInt((across ? textH : textW) / Pitch)), leaves = two ? 2 : 1;
         List<string> columns = VerticalLayout.Columns(text, rows);
-        // 题目占头两列
+        // 题目占头两列(横排占头两行)
         int lead = string.IsNullOrEmpty(title) ? 0 : 2, spread = per * leaves, pages = Mathf.Max(1, Mathf.CeilToInt((columns.Count + lead) / (float)spread));
         page = Mathf.Clamp(page, 0, pages - 1);
         var sheets = new List<Pane>();
         for (int i = 0; i < leaves; i++)
         {
-            // 右页在前
-            float at = two && i == 0 ? left + leaf + Spine : left;
+            float at = two && i == 0 != across ? left + leaf + Spine : left;
             Pane sheet = Sheet(pane, at, y + 9f, leaf, inner);
             sheets.Add(sheet);
             int from = page * spread + i * per - lead, skip = Mathf.Max(0, -from);
-            float right = sheet.W;
-            for (int c = 1; c <= per; c++) sheet.Fill(right - c * Pitch, 0f, 2f, sheet.H, Line);
-            if (skip > 0 && title.Length <= 12)
-                for (int r = 0; r < title.Length; r++)
-                    sheet.Text(title[r].ToString(), right - 2f * Pitch + 4f, 2f + r * 25f, 2f * Pitch - 6f, 26f, Red, 22f, TextAnchor.MiddleCenter);
             List<string> here = columns.Skip(Mathf.Max(0, from)).Take(per - skip).ToList();
             var red = new Dictionary<int, int>();
             for (int c = 0; c < here.Count; c++)
             {
                 string start = here[c].TrimStart('　');
-                string remark = Remarks.FirstOrDefault(word => start.StartsWith(word, StringComparison.Ordinal));
+                string remark = ScribeRules.Remarks.FirstOrDefault(word => start.StartsWith(word, StringComparison.Ordinal));
                 if (remark != null && start.Length < here[c].Length) red[c] = here[c].Length - start.Length + remark.Length;
             }
-            Pane block = sheet.Sub(0f, 0f, sheet.W - skip * Pitch, sheet.H, "Columns");
-            block.Object.AddComponent<VerticalText>().Setup(here, Size * Pane.K, Pitch * Pane.K, Step * Pane.K, Ink, red, Red);
+            if (across) DrawRows(sheet, here, skip, title, red, per);
+            else DrawColumns(sheet, here, skip, title, red, per);
         }
         if (two)
         {
@@ -308,19 +330,53 @@ public static class BookPage
         }
         if (_turned != 0)
         {
-            if (two) PageTurn.Play(_turned > 0 ? sheets[1] : sheets[0], _turned > 0 ? sheets[0] : sheets[1], _turned > 0);
+            // 往后翻：竖排左页翻到右边，横排右页翻到左边
+            if (two) PageTurn.Play(_turned > 0 ? sheets[1] : sheets[0], _turned > 0 ? sheets[0] : sheets[1], across ? _turned < 0 : _turned > 0);
             else PageTurn.Play(sheets[0], null, _turned < 0);
             _turned = 0;
         }
         if (turn == null || pages < 2) return pages;
-        // 点左半往后翻、点右半往前翻
+        // 竖排点左半往后翻、点右半往前翻；横排反过来
         void Go(int by)
         {
             _turned = by;
             turn(page + by);
         }
-        if (page < pages - 1) pane.Hit(left, y + 9f, whole / 2f, inner, () => Go(1));
-        if (page > 0) pane.Hit(left + whole / 2f, y + 9f, whole / 2f, inner, () => Go(-1));
+        if (page < pages - 1) pane.Hit(across ? left + whole / 2f : left, y + 9f, whole / 2f, inner, () => Go(1));
+        if (page > 0) pane.Hit(across ? left : left + whole / 2f, y + 9f, whole / 2f, inner, () => Go(-1));
         return pages;
+    }
+
+    // 竖排的一页：从右往左一列一列，题目竖写在头两列
+    private static void DrawColumns(Pane sheet, List<string> here, int skip, string title, Dictionary<int, int> red, int per)
+    {
+        float right = sheet.W;
+        for (int c = 1; c <= per; c++) sheet.Fill(right - c * Pitch, 0f, 2f, sheet.H, Line);
+        if (skip > 0 && title.Length <= 12)
+            for (int r = 0; r < title.Length; r++)
+                sheet.Text(title[r].ToString(), right - 2f * Pitch + 4f, 2f + r * 25f, 2f * Pitch - 6f, 26f, Red, 22f, TextAnchor.MiddleCenter);
+        Pane block = sheet.Sub(0f, 0f, sheet.W - skip * Pitch, sheet.H, "Columns");
+        block.Object.AddComponent<VerticalText>().Setup(here, Size * Pane.K, Pitch * Pane.K, Step * Pane.K, Ink, red, Red);
+    }
+
+    // 横排一个字格的宽
+    private static float Cell => Mathf.Max(Size, Pane.TextWidth("国", Size));
+
+    // 横排的一页：从上往下一行一行，朱栏画在每行下沿；题目居中占头两行
+    private static void DrawRows(Pane sheet, List<string> here, int skip, string title, Dictionary<int, int> red, int per)
+    {
+        for (int r = 1; r <= per; r++) sheet.Fill(0f, r * Pitch - 2f, sheet.W, 2f, Line);
+        if (skip > 0) sheet.Text(title, 0f, 0f, sheet.W, skip * Pitch - 2f, Red, 22f, TextAnchor.MiddleCenter);
+        string redInk = "#" + ColorUtility.ToHtmlStringRGB(Red);
+        for (int r = 0; r < here.Count; r++)
+        {
+            // 段首空两格按字格挪，不靠字库里全角空格的宽
+            string body = here[r].TrimStart('　');
+            int indent = here[r].Length - body.Length;
+            if (red.TryGetValue(r, out int count) && count > indent)
+                body = $"<color={redInk}>{body.Substring(0, count - indent)}</color>{body.Substring(count - indent)}";
+            // 宽出一个字：行末悬着的标点不截
+            sheet.Text(body, indent * Cell, (r + skip) * Pitch, sheet.W - indent * Cell + Size, Pitch - 2f, Ink, Size);
+        }
     }
 }

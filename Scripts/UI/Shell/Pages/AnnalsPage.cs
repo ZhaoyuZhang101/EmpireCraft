@@ -399,23 +399,7 @@ public sealed partial class AnnalsPage
     {
         List<AnnalsReign> reigns = _annals.Reigns;
         var tree = new LineageTree(reigns.Select(reign => reign.Identity).ToList(), true);
-        bool kin = tree.Rulers.Distinct().Count() <= KinRulers;
-        var consorts = new Dictionary<LineageTree.Node, PersonalClanIdentity>();
-        if (kin)
-        {
-            var known = new HashSet<long>(tree.All.Where(node => node.Identity != null).Select(node => node.Identity.id));
-            foreach (LineageTree.Node node in tree.Rulers.Distinct().Where(node => node.Identity != null).ToList())
-            {
-                PersonalClanIdentity spouse = node.Identity.lover.identity > 0 ? SpecificClanManager.getPerson(node.Identity.lover.identity) : null;
-                if (spouse != null && !known.Contains(spouse.id)) consorts[node] = spouse;
-                foreach (PersonalClanIdentity child in SpecificClanManager.getChildren(node.Identity).Select(pair => pair.Item2)
-                             .Where(child => child != null && child.sex == ActorSex.Male && !known.Contains(child.id)).OrderBy(LineageTree.Birth).Take(2))
-                {
-                    known.Add(child.id);
-                    node.Children.Add(new LineageTree.Node { Identity = child, Parent = node });
-                }
-            }
-        }
+        Dictionary<LineageTree.Node, PersonalClanIdentity> consorts = tree.AddKin(KinRulers, 2);
         tree.Arrange(node =>
         {
             node.Left = (node.Ruler ? CardW : MiniW) / 2f;

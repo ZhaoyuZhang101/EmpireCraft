@@ -65,6 +65,11 @@ public sealed class ScribeFact
 // 接口预设、文体、篇幅、嘱咐都在根目录 Scribe.json；这里只管拼嘱咐、认回话，不碰世界对象，也不联网
 public sealed class ScribeRules
 {
+    // 篇末论赞的开头：书页用朱笔、书册另起一段标红
+    public static readonly string[] Remarks = { "史臣曰", "史官曰", "太史公曰", "贊曰", "赞曰" };
+    // 书册收几篇世家、几篇列传
+    public int epub_houses = 30, epub_lives = 60;
+
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();
     public AiSettleRules settle = new();
@@ -82,6 +87,8 @@ public sealed class ScribeRules
     public int fall_notice_years = 20;
     // 本纪、列传至多用几条史料：多了只会逐条转述(用户 2026-12-16 "这怎么全是流水账")
     public int reign_facts = 60, life_facts = 60;
+    // 立传写进去的特质至多几个
+    public int life_traits = 12;
     // 各类事本来多重；要事、琐事的字眼各加减多少
     public Dictionary<string, int> weights = new();
     public Dictionary<string, string> groups = new();

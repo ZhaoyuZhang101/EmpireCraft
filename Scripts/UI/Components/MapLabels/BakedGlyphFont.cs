@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
+using EmpireCraft.Scripts.HelperFunc;
 using NeoModLoader.services;
 using UnityEngine;
 
@@ -19,15 +19,8 @@ public sealed class BakedGlyphFont
     private const int Padding = 2;
     public const int ReferenceSize = TerritoryLabelProjection.ReferenceFontSize;
 
-    private struct Entry
-    {
-        public short advance, left, top, width, height;
-        public int offset, length;
-    }
-
-    private readonly Dictionary<int, Entry> _index = new();
-    private readonly byte[] _data;
-    private readonly int _dataStart;
+    // 读文件、解点阵见 GlyphPack
+    private readonly GlyphPack _pack;
     private readonly int _cell;
     private readonly int _ascent;
     private readonly int _descent;
@@ -38,7 +31,7 @@ public sealed class BakedGlyphFont
     private bool _full;
 
     public Font Font { get; }
-    public int Count => _index.Count;
+    public int Count => _pack.Count;
     private float Scale => (float)ReferenceSize / _cell;
     // 一行的高度(参考字号下)
     public float LineHeight => (_ascent + _descent) * Scale;
@@ -46,28 +39,10 @@ public sealed class BakedGlyphFont
     private BakedGlyphFont(string name, byte[] data, int atlasSize)
     {
         AtlasSize = atlasSize;
-        _data = data;
-        if (data.Length < 24 || data[0] != 'E' || data[1] != 'C' || data[2] != 'S' || data[3] != 'G')
-            throw new InvalidDataException("不是字形包");
-        _cell = BitConverter.ToInt32(data, 8);
-        _ascent = BitConverter.ToInt32(data, 12);
-        _descent = BitConverter.ToInt32(data, 16);
-        int count = BitConverter.ToInt32(data, 20);
-        int at = 24;
-        for (int i = 0; i < count; i++, at += 22)
-        {
-            _index[BitConverter.ToInt32(data, at)] = new Entry
-            {
-                advance = BitConverter.ToInt16(data, at + 4),
-                left = BitConverter.ToInt16(data, at + 6),
-                top = BitConverter.ToInt16(data, at + 8),
-                width = BitConverter.ToInt16(data, at + 10),
-                height = BitConverter.ToInt16(data, at + 12),
-                offset = BitConverter.ToInt32(data, at + 14),
-                length = BitConverter.ToInt32(data, at + 18)
-            };
-        }
-        _dataStart = at;
+        _pack = GlyphPack.Read(data);
+        _cell = _pack.Cell;
+        _ascent = _pack.Ascent;
+        _descent = _pack.Descent;
         _atlas = new Texture2D(AtlasSize, AtlasSize, TextureFormat.Alpha8, false)
         {
             name = name + "_atlas", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp
@@ -111,13 +86,13 @@ public sealed class BakedGlyphFont
     public float Ascent => (float)_ascent / _cell;
     public float Descent => (float)_descent / _cell;
 
-    public float Advance(char character) => _index.TryGetValue(character, out Entry entry) ? (float)entry.advance / _cell : 0f;
+    public float Advance(char character) => _pack.TryGet(character, out GlyphPack.Entry entry) ? (float)entry.advance / _cell : 0f;
 
     // 取一个字；没拼进贴图的先拼，一批取完调 Flush 上传
     public bool TryGlyph(char character, out Glyph glyph)
     {
         if (_glyphs.TryGetValue(character, out glyph)) return true;
-        if (!_index.TryGetValue(character, out Entry entry)) return false;
+        if (!_pack.TryGet(character, out GlyphPack.Entry entry)) return false;
         if (!_placed.Contains(character))
         {
             if (!Place(character, entry)) return false;
@@ -142,7 +117,7 @@ public sealed class BakedGlyphFont
         _atlas.Apply(false);
     }
 
-    public bool Supports(int codepoint) => _index.ContainsKey(codepoint);
+    public bool Supports(int codepoint) => _pack.Has(codepoint);
 
     // 一行字的宽(参考字号下，按各字的步进相加)：Unity 量不准字形包字体的宽，铭牌避让要用这个
     public float Width(string text)
@@ -150,7 +125,7 @@ public sealed class BakedGlyphFont
         float width = 0f;
         foreach (char character in text ?? "")
         {
-            if (_index.TryGetValue(character, out Entry entry)) width += entry.advance * Scale;
+            if (_pack.TryGet(character, out GlyphPack.Entry entry)) width += entry.advance * Scale;
             else if (char.IsWhiteSpace(character)) width += ReferenceSize * 0.3f;
         }
         return width;
@@ -164,7 +139,7 @@ public sealed class BakedGlyphFont
         foreach (char character in text ?? "")
         {
             if (char.IsWhiteSpace(character) || _placed.Contains(character)) continue;
-            if (!_index.TryGetValue(character, out Entry entry) || !Place(character, entry))
+            if (!_pack.TryGet(character, out GlyphPack.Entry entry) || !Place(character, entry))
             {
                 ok = false;
                 break;
@@ -179,7 +154,7 @@ public sealed class BakedGlyphFont
         return ok;
     }
 
-    private bool Place(int codepoint, Entry entry)
+    private bool Place(int codepoint, GlyphPack.Entry entry)
     {
         if (_full) return false;
         int width = entry.width, height = entry.height;
@@ -195,7 +170,7 @@ public sealed class BakedGlyphFont
             LogService.LogWarning("[EmpireCraft] 字形包贴图已满，新出现的字改用兜底字体");
             return false;
         }
-        byte[] pixels = Inflate(entry);
+        byte[] pixels = _pack.Pixels(entry);
         if (pixels == null || pixels.Length < width * height) return false;
         // 字形数据从上到下逐行，贴图从下往上：翻过来写进贴图的原始数据(一个字节一个像素)
         var raw = _atlas.GetRawTextureData<byte>();
@@ -228,28 +203,5 @@ public sealed class BakedGlyphFont
         _penX += width + Padding;
         _rowHeight = Mathf.Max(_rowHeight, height);
         return true;
-    }
-
-    private byte[] Inflate(Entry entry)
-    {
-        try
-        {
-            using var input = new MemoryStream(_data, _dataStart + entry.offset, entry.length, false);
-            using var deflate = new DeflateStream(input, CompressionMode.Decompress);
-            var output = new byte[entry.width * entry.height];
-            int read = 0;
-            while (read < output.Length)
-            {
-                int n = deflate.Read(output, read, output.Length - read);
-                if (n <= 0) break;
-                read += n;
-            }
-            return output;
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 字形解压失败: {exception.Message}");
-            return null;
-        }
     }
 }

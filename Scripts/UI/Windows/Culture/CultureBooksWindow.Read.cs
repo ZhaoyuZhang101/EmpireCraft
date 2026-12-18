@@ -53,9 +53,13 @@ public partial class CultureBooksWindow
         page.Pager(left + width / 2f + 50f, y + 3f, _leaf, pages, Leaf);
         if (_volume > 0) page.Button("‹ " + LM.Get("library_previous"), left, y, 100f, 32f, () => Volume(-1), true);
         if (_volume < volumes.Count - 1) page.Button(LM.Get("library_next") + " ›", left + 108f, y, 100f, 32f, () => Volume(1), true);
-        if (book.Peek()?.volumes != null)
+        bool export = book.Peek()?.volumes != null;
+        if (export)
             page.Button(LM.Get("scribe_export"), page.W - 92f, y, 92f, 32f, () => ScribeDesk.Export(book.name,
-                string.Join("\n\n", volumes.ConvertAll(item => item.title + "\n\n" + item.text))), true);
+                string.Join("\n\n", volumes.ConvertAll(item => item.title + "\n\n" + item.text)),
+                () => BookEpub.Build(book, !BookPage.Across && VerticalLayout.Suits(volume.text))), true, true, LM.Get("scribe_export"), LM.Get("scribe_export_tip"));
+        // 汉字多的书可换竖排、横排
+        if (VerticalLayout.Suits(volume.text)) BookPage.LayoutChips(page, page.W - (export ? 100f : 0f) - 93f, y + 1f, Refresh);
     }
 
     private void Leaf(int to)

@@ -186,6 +186,8 @@ public sealed class ScribeDesk
         _page = Mathf.Clamp(_page, 0, pages - 1);
         bool wide = pane.W >= 640f;
         float x = wide ? StyleChips(pane, 0f, y + 1f, Redraw) + 10f : 0f;
+        // 汉字多的稿子可换竖排、横排(放不下就略去，书库里也能换)
+        if (VerticalLayout.Suits(draft.text) && x + 93f <= pane.W - 260f) x += BookPage.LayoutChips(pane, x, y + 1f, Redraw) + 10f;
         if (pages > 1)
         {
             float width = Pane.TextWidth($"{_page + 1} / {pages}", 14f) + 64f;
@@ -207,7 +209,12 @@ public sealed class ScribeDesk
                 if (Publish() == null) WorldTip.showNow(LM.Get("scribe_publish_failed"), false, "top", 3f);
                 Redraw();
             }, false, true, LM.Get("scribe_publish"), LM.Get("scribe_publish_tip"));
-        pane.Button(LM.Get("scribe_export"), right - 74f, y, 68f, Bar, () => Export(Title, draft.text), true);
+        // 入藏过的导出整部书册，没入藏的只这一篇
+        pane.Button(LM.Get("scribe_export"), right - 74f, y, 68f, Bar, () => Export(Title, draft.text, () =>
+        {
+            bool vertical = !BookPage.Across && VerticalLayout.Suits(draft.text);
+            return kept != null ? BookEpub.Build(kept, vertical) : BookEpub.Draft(Title, draft.text, vertical);
+        }), true, true, LM.Get("scribe_export"), LM.Get("scribe_export_tip"));
         string why = HistoryScribe.WhyNot(Key);
         pane.Button(LM.Get("scribe_rewrite"), right - 148f, y, 68f, Bar, Write, true, why == null, LM.Get("scribe_rewrite"), LM.Get(why ?? "scribe_rewrite_tip"));
         string facts = string.Format(LM.Get("scribe_facts"), draft.facts);
@@ -226,14 +233,28 @@ public sealed class ScribeDesk
     }
 
     // 存成文本文件，打开所在的文件夹
-    public static void Export(string title, string text)
+    // epub：再装订一份书册(用户 2026-12-18)；装订失败只存文本
+    public static void Export(string title, string text, Func<byte[]> epub = null)
     {
         try
         {
             string folder = Path.Combine(Application.persistentDataPath, "EmpireCraft_Books");
             Directory.CreateDirectory(folder);
             string name = new string(title.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character).ToArray()).Trim();
-            File.WriteAllText(Path.Combine(folder, (name.Length == 0 ? "book" : name) + ".txt"), title + "\n\n" + text + "\n\n" + LM.Get("scribe_mark"));
+            if (name.Length == 0) name = "book";
+            File.WriteAllText(Path.Combine(folder, name + ".txt"), title + "\n\n" + text + "\n\n" + LM.Get("scribe_mark"));
+            if (epub != null)
+            {
+                try
+                {
+                    byte[] bytes = epub();
+                    if (bytes != null) File.WriteAllBytes(Path.Combine(folder, name + ".epub"), bytes);
+                }
+                catch (Exception exception)
+                {
+                    LogService.LogWarning($"[EmpireCraft][史官] 书册没装订成: {exception}");
+                }
+            }
             WorldTip.showNow(string.Format(LM.Get("scribe_exported"), folder), false, "top", 4f);
             Application.OpenURL("file:///" + folder.Replace('\\', '/'));
         }
