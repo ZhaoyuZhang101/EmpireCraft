@@ -2267,10 +2267,23 @@ def obj_road_connect(img):
         over(img, shade(rrect([x + 38, y + 66, x + 74, y + 114], 16), LACQ, bevel=5))
 
 
+def obj_road_layer(img):
+    """路网开关：展开的地图卷(同国旗图层的卷轴)，图面正中一段透视石板大道(同街道、道路笔刷)，缩到 28 像素也认得出是路。"""
+    for x in (34, 222):
+        over(img, shade(rrect([x - 14, 40, x + 14, 208], 12), WOOD, bevel=10, grain=0.3))
+        over(img, shade(ellipse([x - 16, 30, x + 16, 50]), BRASS, bevel=6))
+        over(img, shade(ellipse([x - 16, 198, x + 16, 218]), BRASS, bevel=6))
+    over(img, shade(rrect([46, 52, 214, 196], 4), PARCH, bevel=14, gloss=0.4, grain=0.35))
+    road = canvas()
+    obj_street(road)
+    over(img, inset(road, 0.6, 128, 124))
+
+
 GODPOWERS.update({
     "road_paint": (obj_road_paint, None),
     "road_erase": (obj_street, "cross"),
     "road_connect": (obj_road_connect, None),
+    "road_layer": (obj_road_layer, None),
 })
 # 制度窗口左栏的两枚文化按钮：浏览别的文化(法典 + 放大镜)、改从文化(旗帜 + 互换)
 GODPOWERS.update({

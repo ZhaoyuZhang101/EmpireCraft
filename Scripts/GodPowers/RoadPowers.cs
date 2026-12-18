@@ -45,6 +45,16 @@ public static class RoadPowers
             });
     }
 
+    // 正选着这三样之一(路网开关关着时照样画路，见 SwitchRoadLayerButton)
+    public static bool Selected
+    {
+        get
+        {
+            string id = PowerButtonSelector.instance?.selectedButton?.godPower?.id;
+            return id == Paint || id == Erase || id == Connect;
+        }
+    }
+
     private static bool Brush(WorldTile tile, GodPower power) =>
         power?.id == Erase ? RoadPaintSystem.Erase(tile) : RoadPaintSystem.Paint(tile);
 

@@ -5222,6 +5222,8 @@
   "battle_sound_description": "Plays the sounds of battle when the camera is zoomed in near a fight.\n· Melee: clashing blades, war cries, arrows and hooves\n· Gunpowder: musket volleys and cannon\n· Modern: rifles, machine guns and shelling\n· Naval: ship guns and waves\nFollows the sound effects volume and goes quiet while paused.",
   "civ_music": "Civilization Music",
   "civ_music_description": "When the camera is zoomed in over the lands of a civilization family, its own music fades in and the game's music fades out. Zoom out or move away and the game's music returns.\nFamilies: Huaxia, Japanese, Western, Norse, Arabic, Steppe, Indian and American. Follows the music volume.",
+  "road_layer": "Road Network",
+  "road_layer_description": "Draws highways, post roads and other roads on the map. Roads fade as the camera zooms out and disappear when fully zoomed out.\nWhen off, no roads are drawn, except while a road tool is selected.",
   "mineral_layer_description": "Shows each city's mineral deposits. Their icons are lined up above the city, and cities with deposits are lightly tinted. Depleted deposits turn grey, with the years left until they recover shown below.\nSwitch between: all deposits / being mined / depleted",
   "ui_zone_mode_mineral_0": "All deposits",
   "ui_zone_mode_mineral_1": "Being mined",

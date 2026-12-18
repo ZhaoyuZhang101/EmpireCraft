@@ -16,6 +16,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 // 小径(用户 2026-11-04 问答定"把小径画出来"，见 RoadNetwork.IsTrail)：无人区里军队能走的路线画成土色细虚线，同支线近景起出现；修通了路面盖上去。
 // 分级显示(见 MapZoomTier)：干线(官道、公路、柏油公路)一张图，任何远近都显示(用户 2026-10-27 "主干道在拉远后不见了"，
 // 以前中景起才出现)；支线(土路、驿道)与城外的巷子、零散房屋另一张图，近景起出现。城市图层不分级，一直全显示。
+// 2026-12-19 起再拉远越来越淡、拉到最远不画(门槛在 MapViewRules.json)；显示组的「路网」开关关掉就不画(见 SwitchRoadLayerButton)。
 public static class RoadOverlay
 {
     private const float RedrawSeconds = 20f, MinRedrawSeconds = 10f;
@@ -73,8 +74,9 @@ public static class RoadOverlay
     {
         ZoneCalculator zones = World.world?.zone_calculator;
         SpriteRenderer source = zones?.sprRnd;
-        // 纯净地图，或城市图层(不论纯净地图开没开)
-        if (!PureMapMode.Enabled && !EmpireCraft.Scripts.Layer.CityViewMap.Active || source?.sprite == null)
+        // 纯净地图，或城市图层(不论纯净地图开没开)；「路网」开关关着时不画(选着道路工具照画，见 SwitchRoadLayerButton)
+        if (!PureMapMode.Enabled && !EmpireCraft.Scripts.Layer.CityViewMap.Active || source?.sprite == null ||
+            !EmpireCraft.Scripts.GodPowers.SwitchRoadLayerButton.Shown)
         {
             if (_major?.Renderer != null) _major.Renderer.enabled = false;
             if (_minor?.Renderer != null) _minor.Renderer.enabled = false;
@@ -92,9 +94,13 @@ public static class RoadOverlay
         int order = MapInkWash.PlansAbove ? 1 : -2;
         // 远看换成淡而连续的干线图(用户 2026-12-19 "这个大路会使得地图看着好乱")，不全藏(用户 2026-10-27 嫌拉远主干道没了)。城市图层不分级
         float near = tiered ? Mathf.InverseLerp(SwapFrom, SwapTo, MapZoomTier.Current) : 1f;
+        // 再拉远越来越淡，拉到最远不画(用户 2026-12-19 "缩放得越广道路越淡"，问答定"拉到最远完全消失")；近看不变。门槛见 MapViewRules.json
+        if (tiered) shown *= MapViewRules.Config.RoadFade(MapZoomTier.Current);
         Show(_major, source, shown * near, order);
         Show(_trunk, source, shown * (1f - near) * TrunkAlpha, order);
         Show(_minor, source, shown * (tiered ? MapZoomTier.Past(MapZoomTier.Near) : 1f), order);
+        // 三张都看不见(淡没了、色块没显示)：先不重画，再显示时到期照常重画
+        if (!_major.Renderer.enabled && !_trunk.Renderer.enabled && !_minor.Renderer.enabled) return;
         float now = Time.unscaledTime;
         // 换了地图图层：底色全变，半秒后(色块重画完)重画路
         MetaTypeAsset layer = World.world.getCachedMapMetaAsset();

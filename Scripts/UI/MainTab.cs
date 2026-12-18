@@ -350,7 +350,7 @@ internal static class MainTab
         JimiPolicyPower.Init();
         AddButton(PROVINCE_GROUP, Power("jimi_policy", "ui/icons/godpowers/jimi_policy"));
 
-        // ---- 显示：人口数字、铭牌、声音 ----
+        // ---- 显示：人口数字、铭牌、声音、路网 ----
         SwitchRealNumButton.init();
         AddButton(DISPLAY_GROUP, PowerButtonCreator.CreateToggleButton("real_num",
             SpriteTextureLoader.getSprite("ui/realNumToggle")));
@@ -368,6 +368,10 @@ internal static class MainTab
         SwitchCivMusicButton.init();
         AddButton(DISPLAY_GROUP, PowerButtonCreator.CreateToggleButton("civ_music",
             SpriteTextureLoader.getSprite("ui/icons/godpowers/civ_music")));
+        // 路网：关掉后地图上不画道路，选用道路工具时照画(见 RoadOverlay)
+        SwitchRoadLayerButton.init();
+        AddButton(DISPLAY_GROUP, PowerButtonCreator.CreateToggleButton(SwitchRoadLayerButton.PowerId,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/road_layer")));
 
         // ---- 工具：入门、反馈与更新；性能面板、战线调试只在开着「性能诊断日志」时显示 ----
         AddButton(TOOL_GROUP, WindowButton("guide_button", nameof(GuideWindow),
