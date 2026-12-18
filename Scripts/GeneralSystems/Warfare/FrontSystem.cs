@@ -90,6 +90,8 @@ public static partial class FrontSystem
         // 会战打了几个月(见 FrontSystem.Engagements)；打到城下时是强攻还是围困
         public int months;
         public bool storm, invest;
+        // 上回结算时到了城下、算进兵力的军(攻方连同友邦)：提示框的军数与兵力是同一批
+        public int attack_corps, defend_corps;
     }
 
     public static readonly Dictionary<long, BattleView> Battles = new();
@@ -1852,6 +1854,7 @@ public static partial class FrontSystem
             }
             int retaken = Retake(city, lead, 1, retakers.Select(entry => entry.corps), free: true);
             if (retaken > 0) Record(city, lead, owner, 1f, retakers.Sum(entry => entry.corps.strength), 0f, retaken, now);
+            if (retaken > 0 && Battles.TryGetValue(city.id, out BattleView retook)) retook.attack_corps = retakers.Count;
             return;
         }
         Kingdom attacker = attackers.GroupBy(entry => entry.kingdom)
@@ -2052,6 +2055,8 @@ public static partial class FrontSystem
             battleZone);
         if (Battles.TryGetValue(city.id, out BattleView view))
         {
+            view.attack_corps = attackers.Count;
+            view.defend_corps = holders.Count;
             view.months = months;
             view.storm = storm;
             view.invest = invest;

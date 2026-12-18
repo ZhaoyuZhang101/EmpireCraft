@@ -984,6 +984,8 @@
   "corps_tip_odds": "攻方勝算",
   "corps_tip_versus": "{0} 對 {1}",
   "corps_tip_engaged": "參戰軍數",
+  "corps_tip_en_route": "在途援軍",
+  "corps_tip_corps_men": "{0}支 {1}",
   "corps_tip_occupied": "已佔地塊",
   "corps_tip_battle_hint": "每月結算一次：攻方勝過守方就沿戰線佔領地塊，佔滿全城即陷落",
   "KingdomMilitaryWindow Title": "軍事",

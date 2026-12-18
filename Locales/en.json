@@ -982,6 +982,8 @@
   "corps_tip_odds": "Attack odds",
   "corps_tip_versus": "{0} vs {1}",
   "corps_tip_engaged": "Corps engaged",
+  "corps_tip_en_route": "Reinforcements en route",
+  "corps_tip_corps_men": "{0} corps, {1}",
   "corps_tip_occupied": "Tiles taken",
   "corps_tip_battle_hint": "Resolved monthly: if the attacker prevails it takes tiles along the front; the city falls once all are taken",
   "KingdomMilitaryWindow Title": "Military",

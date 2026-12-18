@@ -1756,12 +1756,18 @@ public static class CorpsMapRenderer
         tooltip.addLineText(LM.Get("corps_col_strength"),
             string.Format(LM.Get("corps_tip_versus"), CorpsSystem.ShortStrength(battle.attack),
                 CorpsSystem.ShortStrength(battle.defend)), "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
-        int attacking = attacker == null ? 0
-            : CorpsSystem.Of(attacker).Count(corps => corps.sector_city_id == city.id && corps.task == "attack");
-        int defending = defender == null ? 0
-            : CorpsSystem.Of(defender).Count(corps => corps.sector_city_id == city.id && corps.task == "defend");
-        tooltip.addLineText(LM.Get("corps_tip_engaged"), string.Format(LM.Get("corps_tip_versus"), attacking, defending),
+        // 军数与上面的兵力是同一批：上回结算时到了城下的(攻方连同友邦)。以前数的是眼下派到这座城的、只数领头那一国，
+        // 与兵力对不上(群友 2026-12-19 截图：兵力 1071 对 74，参战军数 0 对 2，旁边几块兵牌都不算)
+        tooltip.addLineText(LM.Get("corps_tip_engaged"),
+            string.Format(LM.Get("corps_tip_versus"), battle.attack_corps, battle.defend_corps),
             "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
+        // 派来了、还没到城下的：下回结算才算进去
+        FrontSystem.EnRouteView route = FrontSystem.EnRoute(city);
+        if (route.AttackCorps + route.DefendCorps > 0)
+            tooltip.addLineText(LM.Get("corps_tip_en_route"), string.Format(LM.Get("corps_tip_versus"),
+                    route.AttackCorps > 0 ? string.Format(LM.Get("corps_tip_corps_men"), route.AttackCorps, CorpsSystem.ShortStrength(route.AttackMen)) : "0",
+                    route.DefendCorps > 0 ? string.Format(LM.Get("corps_tip_corps_men"), route.DefendCorps, CorpsSystem.ShortStrength(route.DefendMen)) : "0"),
+                "#C8C2B4", pPercent: false, pLocalize: false, pLimitValue: 40);
         int occupied = city.zones?.Count(zone => FrontSystem.Hostile(city.kingdom, FrontSystem.Controller(zone))) ?? 0;
         tooltip.addLineText(LM.Get("corps_tip_occupied"), $"{occupied}/{city.zones?.Count ?? 0}", "#C8C2B4",
             pPercent: false, pLocalize: false);

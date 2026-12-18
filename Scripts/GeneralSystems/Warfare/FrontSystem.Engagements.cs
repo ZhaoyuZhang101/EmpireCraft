@@ -70,6 +70,45 @@ public static partial class FrontSystem
         if (corps != null) Leave(corps.id);
     }
 
+    // 派到这座城、还没到城下的军(提示框列"在途")：上回结算没算进兵力，就是地图上围在附近的那些兵牌。
+    // 会战里赶来的也算；攻守按会战里记的，没记的按与城主敌友。提示框每帧都问，半秒(真实时间)重算一次
+    private static (long city, float at, EnRouteView view) _enRoute = (-1L, -1f, default);
+
+    public struct EnRouteView
+    {
+        public int AttackCorps, DefendCorps;
+        public float AttackMen, DefendMen;
+    }
+
+    public static EnRouteView EnRoute(City city)
+    {
+        if (city?.data == null || city.kingdom == null) return default;
+        float now = Time.unscaledTime;
+        if (_enRoute.city == city.id && now >= _enRoute.at && now - _enRoute.at < 0.5f) return _enRoute.view;
+        var view = new EnRouteView();
+        Engagements.TryGetValue(city.id, out Engagement battle);
+        foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
+        {
+            bool member = false, attacking = false;
+            if (battle != null && battle.Members.TryGetValue(corps.id, out attacking)) member = true;
+            else if (corps.sector_city_id == city.id && corps.task is "attack" or "defend") attacking = Hostile(kingdom, city.kingdom);
+            else continue;
+            if (corps.strength < 1f || !corps.embarked && Arrived(corps) && (member || corps.sector_city_id == city.id)) continue;
+            if (attacking)
+            {
+                view.AttackCorps++;
+                view.AttackMen += corps.strength;
+            }
+            else
+            {
+                view.DefendCorps++;
+                view.DefendMen += corps.strength;
+            }
+        }
+        _enRoute = (city.id, now, view);
+        return view;
+    }
+
     private static void Close(Engagement battle)
     {
         foreach (long id in battle.Members.Keys.ToList()) EngagementOf.Remove(id);
