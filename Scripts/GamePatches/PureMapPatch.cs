@@ -345,8 +345,8 @@ public partial class PureMapPatch : GamePatch
             if (!needed || city?.data == null || city.isRekt() || city.zones == null) continue;
             // 镜头外、或拉远了看不清街巷的城，平面图 FarCycleSeconds 才重建一回(轮到了也跳过，不占预算)；
             // 换格局等当场要重画的照旧当场丢掉重算(见 Redraw)
-            if (!headless && CachedPlan(city) is { } old && now - old.at < FarCycleSeconds && now >= old.at &&
-                World.world.getCurWorldTime() >= old.worldAt && Date.getMonthsSince(old.worldAt) < FarCycleMonths &&
+            if (!headless && CachedPlan(city) is { } old && now - old.at < FarCycleSeconds * CalmStretch(old) && now >= old.at &&
+                World.world.getCurWorldTime() >= old.worldAt && Date.getMonthsSince(old.worldAt) < FarCycleMonths * CalmStretch(old) &&
                 !(close && city.getTile()?.zone?.visible == true)) continue;
             CityPlan plan;
             using (FrameProfiler.Measure("城乡·平面图重建")) plan = RebuildPlan(city);
@@ -656,6 +656,8 @@ public partial class PureMapPatch : GamePatch
         public bool winter;
         // 平面图的指纹(见 Stamp；平滑国界的上色缓存用)
         public int stamp = int.MinValue;
+        // 连着几回重算指纹都没变(见 RebuildPlan、RefreshUrbanSlice)
+        public int calm;
         // 手动规划(见 ApplyManual)：手动并入城区的地块(整块画成城区)、坊市疏密(0 照常，1 密，2 疏，见 PureMapPatch.Detail 的 Subdivide)
         public readonly HashSet<int> forced = new();
         public int blocks;
@@ -834,11 +836,21 @@ public partial class PureMapPatch : GamePatch
     // 按轮重建(见 RefreshUrbanSlice)：丢掉旧的现算一份，顺带记下指纹
     private static CityPlan RebuildPlan(City city)
     {
+        Plans.TryGetValue(city.data.id, out CityPlan previous);
         Plans.Remove(city.data.id);
         CityPlan plan = PlanFor(city);
         plan.stamp = Stamp(city, plan);
+        if (previous != null && ReferenceEquals(previous.city, city) && previous.stamp == plan.stamp) plan.calm = previous.calm + 1;
         return plan;
     }
+
+    // 镜头外的城隔几倍 FarCycleSeconds、FarCycleMonths 才重算(用户 2026-12-18 帧数不稳：核心里量过，按轮重算的平面图
+    // 八成五与上一回一模一样)：连着两回没变、城郊镇村都够数、城郊档位不等着升降的，隔两倍，再不变隔三倍；
+    // 一变就回到一倍。村镇是重算时生出来的，还能添村镇的城照旧按一倍，不耽误扩张
+    private const int CalmStretchMax = 3;
+
+    private static int CalmStretch(CityPlan plan) =>
+        plan.calm >= 2 && plan.fabric is { Settled: true, TierPending: false } ? Mathf.Min(plan.calm, CalmStretchMax) : 1;
 
     // 本城的平面图：有就直接用(不论多久以前算的)，按轮更新见 RefreshUrbanSlice；读档后换了城对象的不算
     private static CityPlan PlanFor(City city)

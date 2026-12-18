@@ -73,6 +73,9 @@ public static class UrbanFabric
         // 关城(中心、等级，见 RuralSettlementSystem；方城一律 5×5，等级只改画法)
         public readonly List<(int x, int y, int level)> Forts = new();
         public int SettlementHash;
+        // 这回重算时城郊的镇、村都已够数(能添的都添了；打仗、没地方而不够数的不算)、城郊档位也不等着升降：
+        // 再算一回多半还是这样，镜头外的城可以隔得久些再算(见 PureMapPatch.RefreshUrbanSlice)
+        public bool Settled, TierPending;
         // 各地块上有哪些城郊景物(按地块算一次，逐格上色时只查这几样)
         internal readonly Dictionary<int, Rural> Rurals = new();
         public City City;
@@ -303,6 +306,7 @@ public static class UrbanFabric
             extra.urban_tier_at = World.world.getCurWorldTime();
         }
         g.Tier = Mathf.Clamp(extra.urban_tier, 0, 4);
+        g.TierPending = wanted != extra.urban_tier;
         g.GateX = gateX == int.MinValue ? g.Cx : gateX;
         g.GateY = gateY == int.MinValue ? g.Cy : gateY;
         PlaceCountryside(g);
@@ -590,6 +594,7 @@ public static class UrbanFabric
                 RuralSettlementSystem.Found(g.City, founded, g.GateX, g.GateY, far);
                 break;
             }
+        g.Settled = grow && townCount >= towns && villageCount >= villages;
         // 画出来的路：两城之间的官道(见 Links)；通往邻城有官道的方向不再另画出城大路，出城大路、岔路走到本城地界以前收住
         List<(Road road, City other)> links = Links(g);
         var drawn = new List<float>(linked);
@@ -1093,6 +1098,7 @@ public static class UrbanFabric
         _linksWorld = World.world;
         _linksCities = cityCount;
         var centers = new List<(City city, int x, int y)>();
+        var roadless = new List<bool>();
         long key = 17;
         unchecked
         {
@@ -1102,7 +1108,9 @@ public static class UrbanFabric
                 WorldTile tile = city.getTile();
                 if (tile == null) continue;
                 centers.Add((city, tile.x, tile.y));
-                key = key * 7 + (CityStyleSystem.Roadless(city) ? 1 : 0);
+                bool noRoad = CityStyleSystem.Roadless(city);
+                roadless.Add(noRoad);
+                key = key * 7 + (noRoad ? 1 : 0);
                 key = key * 31 + city.data.id * 7 + tile.x * 3 + tile.y;
             }
         }
@@ -1121,40 +1129,70 @@ public static class UrbanFabric
             if (!buckets.TryGetValue(cell, out List<int> list)) buckets[cell] = list = new List<int>();
             list.Add(i);
         }
-        IEnumerable<int> Around(int x, int y)
+        // 每座城四周九格里的城(顺序同以前逐格取)：两两比和"夹在中间的城"都要用，先拼好，免得每对城都重新逐格找
+        // (用户 2026-12-18 帧数不稳：大图七百多座城时官道表重建一回二十多毫秒，六成花在这里)
+        var around = new List<int>[centers.Count];
+        var near = new Dictionary<(int, int), List<int>>();
+        for (int i = 0; i < centers.Count; i++)
         {
-            int cx = Mathf.FloorToInt(x / (float)LinkReach), cy = Mathf.FloorToInt(y / (float)LinkReach);
-            for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-                if (buckets.TryGetValue((cx + dx, cy + dy), out List<int> list))
-                    foreach (int index in list) yield return index;
+            var cell = (Mathf.FloorToInt(centers[i].x / (float)LinkReach), Mathf.FloorToInt(centers[i].y / (float)LinkReach));
+            if (!near.TryGetValue(cell, out List<int> list))
+            {
+                near[cell] = list = new List<int>();
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (buckets.TryGetValue((cell.Item1 + dx, cell.Item2 + dy), out List<int> bucket))
+                        list.AddRange(bucket);
+            }
+            around[i] = list;
         }
+        var byDistance = new int[centers.Count][];
+        var distances = new int[centers.Count][];
         var result = new List<CachedLink>();
         // 寻路贵：开图头一回一次找齐，往后每回至多找这么多条，剩下的一秒后接着找
         int searches = _links == null ? int.MaxValue : DetourSearches;
         for (int i = 0; i < centers.Count; i++)
-        foreach (int j in Around(centers[i].x, centers[i].y))
+        foreach (int j in around[i])
         {
             if (j <= i) continue;
             var (ca, ax, ay) = centers[i];
             var (cb, bx, by) = centers[j];
+            int ia = i;
             if (ca.data.id > cb.data.id)
             {
                 (ca, cb) = (cb, ca);
                 (ax, ay, bx, by) = (bx, by, ax, ay);
+                ia = j;
             }
             float dx = bx - ax, dy = by - ay, d2 = dx * dx + dy * dy;
             if (d2 > LinkReach * LinkReach || d2 < 36f || networked.Contains(PairKey(ca.data.id, cb.data.id))) continue;
             // 不修路的城(游牧、林地、阿兹特克)不通官道
-            if (CityStyleSystem.Roadless(ca) || CityStyleSystem.Roadless(cb)) continue;
+            if (roadless[i] || roadless[j]) continue;
             // 相对邻近：有第三座城离两头都更近，两城就经由它相连
+            // 四周的城按离 A 远近排好，离 A 不比 B 近的就不必再看
             bool between = false;
-            foreach (int k in Around(ax, ay))
+            if (byDistance[ia] == null)
             {
-                var (cx, xx, xy) = centers[k];
+                List<int> list = around[ia];
+                var order = new int[list.Count];
+                var dist = new int[list.Count];
+                for (int n = 0; n < list.Count; n++)
+                {
+                    order[n] = list[n];
+                    int ox = centers[list[n]].x - centers[ia].x, oy = centers[list[n]].y - centers[ia].y;
+                    dist[n] = ox * ox + oy * oy;
+                }
+                global::System.Array.Sort(dist, order);
+                byDistance[ia] = order;
+                distances[ia] = dist;
+            }
+            int[] nearest = byDistance[ia], spans = distances[ia];
+            for (int n = 0; n < nearest.Length && spans[n] < d2; n++)
+            {
+                var (cx, xx, xy) = centers[nearest[n]];
                 if (cx == ca || cx == cb) continue;
-                float da = (xx - ax) * (xx - ax) + (xy - ay) * (xy - ay), db = (xx - bx) * (xx - bx) + (xy - by) * (xy - by);
-                if (da < d2 && db < d2)
+                float db = (xx - bx) * (xx - bx) + (xy - by) * (xy - by);
+                if (db < d2)
                 {
                     between = true;
                     break;
