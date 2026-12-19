@@ -558,6 +558,8 @@ public class RegnalRecord
     public string given_name = "";
 }
 
+// 旧档里一条是"纪年_内容"的字符串，读时拆回来(见 HistoryDescriptionConverter)
+[JsonConverter(typeof(HistoryDescriptionConverter))]
 public class HistoryDescription
 {
     public string time;
