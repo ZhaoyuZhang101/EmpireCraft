@@ -93,18 +93,21 @@ public static class DataManager
         LastLoadUnreadable = false;
         // 文件截断、格式坏了时 JsonConvert 抛异常而不是返回空：接住，当作读不出来(下面按文化给各国定政体)
         // 边读边解析(以前先把整个文件读成一个字符串，上百兆的存档要多占两三百兆内存，读完还要回收)
+        // 旧版存的字段跟现在对不上的只丢那一处，其余照读(见 TolerantSaveReader)
+        var dropped = new List<string>();
         try
         {
             using var stream = new FileStream(loadPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
             using var reader = new StreamReader(stream, global::System.Text.Encoding.UTF8, true, 1 << 16);
-            using var json = new JsonTextReader(reader);
-            saveData = JsonSerializer.CreateDefault().Deserialize<SaveData>(json);
+            saveData = TolerantSaveReader.Read<SaveData>(reader, dropped);
         }
         catch (Exception e)
         {
             LastLoadUnreadable = true;
             LogService.LogError($"模组存档读不出来(文件损坏？)，各国按文化重定政体: {e}");
         }
+        if (dropped.Count > 0)
+            LogService.LogWarning($"[EmpireCraft][读档] 旧版存的格式对不上、跳过 {TolerantSaveReader.Summary(dropped)}；其余照读");
         Lap("解析");
         NormalizeSaveData(saveData);
         InstitutionSystem.ImportCultureStates(saveData?.cultureInstitutionStates);
