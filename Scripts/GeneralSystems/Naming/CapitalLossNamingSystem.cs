@@ -15,9 +15,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   国号前加方位——按现今都城在旧都的哪个方向：在南称"南"、在东称"东"……；
 //   原来的前缀(如"大")先记下，日后收复旧都就去掉方位、恢复原称。每年检查一次(见 CityPatch 的年度扫描)。
 // 西方封建帝国不加方位，按现都城所在的法理称呼(用户 2026-12-08 "西方封建丢失了法理土地就只能按照当前首都的法理来称呼"，
-//   取代 12-07 的"失称帝法理首府满十年降为王国")：都城不在称帝法理里，国号改用都城所在的帝国法理名；那个名已有别国在用、
-//   或都城不在任何正式帝国法理里，用都城所在的王国法理名。只改国号，称帝法理不改绑。都城搬回称帝法理就改回原号。
-//   持普世之名的(名号随天下，见 RealmNamingSystem.Universal)、玩家自定国名的不动。
+//   取代 12-07 的"失称帝法理首府满十年降为王国")：丢了称帝法理(本土)——都城不在里面(兼属的城也算里面)、也没占着过半的城
+//   (见 RealmNameRules.HomelandLost)——国号改用都城所在的帝国法理名；那个名已有别国在用、或都城不在任何正式帝国法理里，
+//   用都城所在的王国法理名。只改国号，称帝法理不改绑。都城搬回称帝法理、或又据有本土，就改回原号。
+//   以前只看都城在不在称帝法理里，迁了都就改，查理曼都亚琛开局即成德意志帝国(用户 2026-12-19 转群友反馈)。
+//   持普世之名的(名号随天下，见 RealmNamingSystem.Universal)、剧本定的、玩家自定国名的不动。
 public static class CapitalLossNamingSystem
 {
     private const int LostYears = 50;
@@ -110,16 +112,30 @@ public static class CapitalLossNamingSystem
         EmpireCore bound = EmpireCoreManager.Get(empire);
         City capital = core.capital;
         if (bound == null || capital == null || capital.isRekt()) return;
-        EmpireCore capitalCore = capital.GetEmpireCore();
-        bool home = capitalCore == bound;
         string current = empire.GetEmpireName();
-        if (home)
+        // 剧本定的国号不按都城改；旧档里照旧规矩改掉了的，悄悄改回剧本的号
+        if (data.name_source == RealmNamingSystem.SourceScenario)
+        {
+            if (string.IsNullOrWhiteSpace(data.capital_named_before)) return;
+            string scripted = data.capital_named_before;
+            data.capital_named_before = "";
+            if (string.Equals(scripted, current, StringComparison.Ordinal)) return;
+            string before = empire.GetEmpireFullName();
+            empire.SetEmpireName(scripted, preserveEmpireType: true);
+            LogService.LogInfo($"[EmpireCraft][都城改号] 剧本国号不随都城改，{before} 复称 {empire.GetEmpireFullName()}");
+            return;
+        }
+        EmpireCore capitalCore = capital.GetEmpireCore();
+        // 兼属进本土的城也算本土(查理曼的亚琛本属德意志，兼属纽斯特里亚，见 DeJureShareSystem)
+        bool inside = capitalCore == bound || EmpireCoreManager.EnumerateCities(bound).Any(city => city == capital);
+        (int held, int total) = RealmNamingSystem.Holding(bound, core);
+        if (!RealmNameRules.HomelandLost(inside, held, total))
         {
             if (string.IsNullOrWhiteSpace(data.capital_named_before)) return;
             string restore = data.capital_named_before;
             data.capital_named_before = "";
             if (string.Equals(restore, current, StringComparison.Ordinal)) return;
-            Rename(empire, core, restore, "western_capital_name_restored", capital);
+            Rename(empire, core, restore, inside ? "western_capital_name_restored" : "western_capital_name_homeland", capital);
             return;
         }
         string target = null;

@@ -33,6 +33,12 @@ public static class RealmNameRules
     // 占着过半的城(帝国法理名能不能当国号，见 RealmNamingSystem.NameCores)；不到三城的帝国法理不算
     public static bool HoldsMajority(int held, int total) => total >= CoreNameMinCities && held * 2 > total;
 
+    // 西方封建帝国丢了称帝法理(本土)，才按都城所在之地改称(见 CapitalLossNamingSystem)：都城不在里面(兼属进来的城也算里面)、
+    // 也没占着过半的城。只是迁了都、本土还在的照旧号(用户 2026-12-19 转群友"迁都以后会把自己的国号改成帝国法理"：
+    // 查理曼都亚琛，开局就成了德意志帝国)。法理首府不另算：迁都时京师记录跟着改，首府就是自己的都城
+    public static bool HomelandLost(bool capitalInside, int held, int total) =>
+        !capitalInside && held * 2 <= total;
+
     // 后者在前者的哪个方向(地图 y 轴朝北)：偏差大的那一轴定东西或南北；重合返回 null
     public static string Direction4(float fromX, float fromY, float toX, float toY)
     {
