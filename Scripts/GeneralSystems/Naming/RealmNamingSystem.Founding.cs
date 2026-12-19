@@ -15,10 +15,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 选定国号(华夏，用户 2026-10-20 定，见方案"选定国号"一章)。帝国法理是大一号的王国法理(如晋之于韩赵魏)：
 // 一片更大的地域名，由下面的王国法理组成；有人已用着它时，境内挑战的各家各用自家的王国法理名称帝。称帝时选号顺序——
 //   ① 中兴沿用旧号(皇族接续，见 Empire.ReplaceEmpire)、复国用祖号(方位或"后"，见 SelectRestorationName)；
-//   ② 帝国法理：据有它三分之二、占着它的首府(旧都)、它眼下无主且这个名字没人在用 → 用帝国法理名；几个都够格取主法理所在的那个；
-//      名字已有人用、或它还归现存帝国 → 算挑战、僭越(建伪法理)，转③；挑战、去帝号战争、绝嗣裂土等非称帝剧情的不走这一步；
-//   ③ 自家王国法理名：手里跟起家法理同系的各块里最重要的那块(用户 2026-12-13，见 TitleImportanceSystem)，
-//      没有合用的照旧主法理、都城所在的王国法理(据点)；起义军打了前朝旗号的用前朝号；
+//   ② 帝国法理：握着它的首府、或占着它过半的城，名字眼下没有别的帝国在用 → 用帝国法理名，它名义上还归正统王朝也一样
+//      (用户 2026-12-19 选"先帝国法理再起家法理"：以前要它无主，正统王朝在位时占着整个楚也叫荆、都城洪州的称会稽)；
+//      几个都够格时主法理所在的优先，其次握首府的、据城多的；它还归现存帝国的照旧算僭越(建伪法理)；挑战称帝、裂土称帝也走这一步；
+//   ③ 自家王国法理名：起家的那块(主法理，没有就都城所在，即"称帝法理")；那块是地名、或名字已有人用，才轮到手里跟它同系的各块里
+//      最重要的那块(见 TitleImportanceSystem)；再没有合用的照旧主法理、都城所在的王国法理(据点)；起义军打了前朝旗号的用前朝号；
 //   ③' 先封王再受禅(用户 2026-11-10 "每次莫名其妙篡位的用的都是美号, 美号尽量留给游牧吧, 华夏有自己的规则"，问答选"先封王再受禅")：
 //      自家的法理都是地名，或篡位的权臣手里没有封国，以籍贯(宗族郡望)、驻地为本，就近取一块不是地名的王国法理封为某王，
 //      以封国为国号(曹魏、司马晋、刘宋、杨隋)。地名照旧不当国号(见 PlaceTitle)，找不到才用美号(见 EnfeoffedName)；
@@ -45,7 +46,7 @@ public static partial class RealmNamingSystem
     // 以前打的是本天下最近亡的那一朝，不论远近，关中起事打出江南吴国的旗号(用户 2026-12-12 转群友"这么远""这个姓从没称帝过")
     private const int RebelBannerMaxYears = 200;
 
-    // 挑战称帝(去帝号战争，见 ImperialLegitimacyChallengeService.StartChallenge)：以自家王国法理名称帝，不走复国、帝国法理
+    // 挑战称帝(去帝号战争，见 ImperialLegitimacyChallengeService.StartChallenge)：不走复国、攀附同姓；帝国法理照②，够格就用它的名
     private static int _challengeFounding;
 
     public static void BeginChallengeFounding() => _challengeFounding++;
@@ -231,9 +232,9 @@ public static partial class RealmNamingSystem
         }
         empire.data.name_blocked_core = "";
         empire.data.name_place_title = "";
-        // ② 帝国法理：握着它的首府就用它的名字(用户 2026-11-08 "拿到帝国核心就能称帝"，不必据三分之二，也不论走哪条称帝路线)；
-        //    别国已用这个名字为国号、它还归现存的帝国，就用自家发家的王国法理名(③)
-        if (proclaim)
+        // ② 帝国法理：握着它的首府(用户 2026-11-08 "拿到帝国核心就能称帝")或占着它过半的城就用它的名字，不论走哪条称帝路线，
+        //    挑战称帝也一样(用户 2026-12-19)；别国已用这个名字为国号，就用自家发家的王国法理名(③)
+        if (proclaim || _challengeFounding > 0)
         {
             EmpireCore core = TitleNameCore(kingdom, empire);
             if (core != null)
@@ -244,7 +245,7 @@ public static partial class RealmNamingSystem
                 MarkReuse(empire, kingdom, coreName, lead);
                 return new EmpireFoundingNameChoice(coreName, EmpireFoundingNameSource.DominionCore);
             }
-            empire.data.name_blocked_core = CoreName(SeatCore(kingdom, empire));
+            empire.data.name_blocked_core = CoreName(NameCores(kingdom).FirstOrDefault());
         }
         // ②' 攀附同姓前代
         if (proclaim && SelectAncestralName(empire, kingdom, lead) is EmpireFoundingNameChoice ancestral) return ancestral;
@@ -277,14 +278,29 @@ public static partial class RealmNamingSystem
         return new EmpireFoundingNameChoice(grand, EmpireFoundingNameSource.GrandName);
     }
 
-    // ② 够格的帝国法理：握着首府、无主、名字没别国在用、不是地名
-    private static EmpireCore TitleNameCore(Kingdom kingdom, Empire founding)
+    // ② 够格的帝国法理：握着首府或占着过半的城、名字没别国在用、不是地名。眼下归不归别的帝国不管(用户 2026-12-19
+    // "先帝国法理再起家法理"：以前要它无主，正统王朝在位时谁都够不上，占着整个楚的称帝叫了荆)
+    private static EmpireCore TitleNameCore(Kingdom kingdom, Empire founding) =>
+        NameCores(kingdom).FirstOrDefault(core => !NameInUse(CoreName(core), founding) && !IsPlaceName(CoreName(core)));
+
+    // 本国(连同附庸)握着首府、或占着过半城的正式帝国法理(至少三城)：主法理所在的在前，其次握首府的、据城多的
+    public static List<EmpireCore> NameCores(Kingdom kingdom)
     {
-        EmpireCore core = SeatCore(kingdom, founding);
-        return core != null && HolderOf(core, founding) == null && !EmpireCoreManager.IsClaimedByContest(core, founding) &&
-               !NameInUse(CoreName(core), founding) && !IsPlaceName(CoreName(core))
-            ? core
-            : null;
+        var found = new List<(EmpireCore core, bool main, bool seat, int held)>();
+        if (kingdom?.data == null || kingdom.isRekt() || EmpireCoreControl.Sovereign(kingdom) != kingdom) return new List<EmpireCore>();
+        EmpireCore main = MainTitleCore(kingdom);
+        foreach (EmpireCore core in EmpireCoreManager.EmpireCores.Values.ToList())
+        {
+            if (!IsFormalCore(core)) continue;
+            (int held, int total) = Holding(core, kingdom);
+            if (total < RealmNameRules.CoreNameMinCities || held <= 0) continue;
+            City seat = EmpireCoreManager.GetRepresentativeCity(core);
+            bool seated = seat?.kingdom != null && EmpireCoreControl.Sovereign(seat.kingdom) == kingdom;
+            if (!seated && !RealmNameRules.HoldsMajority(held, total)) continue;
+            found.Add((core, core == main, seated, held));
+        }
+        return found.OrderByDescending(item => item.main).ThenByDescending(item => item.seat).ThenByDescending(item => item.held)
+            .ThenBy(item => item.core.id).Select(item => item.core).ToList();
     }
 
     // 这块王国法理上面够格当国号的帝国法理(韩赵魏之上的晋)：据有它首府的称帝就用它的名字，同系打头的那块是退路。
@@ -334,12 +350,14 @@ public static partial class RealmNamingSystem
                                                                                other.CoreKingdom != null &&
                                                                                string.Equals(other.GetEmpireName(), name, StringComparison.Ordinal)) == true;
 
-    // ③ 自家王国法理名：发家的主法理，其次都城所在的王国法理(据点)；照地名起的跳过，place 带回第一个跳过的
-    // 同系里最重要的那块别国已用作国号的轮到下一块
+    // ③ 自家王国法理名：起家的那块(称帝法理：主法理，没有就都城所在)；它是地名、名字别国已在用的，轮到手里同系各块按重要度排的下一块
+    // (用户 2026-12-19：以前直接取同系最重要的，都城洪州、起家于赣的称了会稽)。都不合用再看主法理、都城所在的王国法理(据点)，
+    // 照地名起的跳过，place 带回第一个跳过的
     private static string OwnTitleName(Kingdom kingdom, Empire founding, out string place)
     {
         place = null;
-        foreach (KingdomTitle title in TitleImportanceSystem.HeldKin(kingdom))
+        KingdomTitle origin = TitleImportanceSystem.Origin(kingdom);
+        foreach (KingdomTitle title in TitleImportanceSystem.HeldKin(kingdom).OrderByDescending(title => title == origin))
         {
             string name = EmpireCoreManager.NormalizeCoreName(title.data.name);
             if (!string.IsNullOrWhiteSpace(name) && !PlaceTitle(title) && !FractureRegionName(name) && !NameInUse(name, founding)) return name;

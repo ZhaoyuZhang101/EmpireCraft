@@ -30,6 +30,9 @@ public static class RealmNameRules
 
     public static bool HoldsShare(int held, int total) => held > 0 && held >= RequiredCities(total);
 
+    // 占着过半的城(帝国法理名能不能当国号，见 RealmNamingSystem.NameCores)；不到三城的帝国法理不算
+    public static bool HoldsMajority(int held, int total) => total >= CoreNameMinCities && held * 2 > total;
+
     // 后者在前者的哪个方向(地图 y 轴朝北)：偏差大的那一轴定东西或南北；重合返回 null
     public static string Direction4(float fromX, float fromY, float toX, float toY)
     {

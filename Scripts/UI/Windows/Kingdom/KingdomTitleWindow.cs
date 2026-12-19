@@ -497,15 +497,16 @@ namespace EmpireCraft.Scripts.UI.Windows
         private void DrawRank(Pane card)
         {
             List<KingdomTitle> rank = TitleImportanceSystem.Rank(title);
-            // 右边写明省名、国号各取哪个：上面有帝国法理的，国号先取它
+            // 右边写明省名、国号各取哪个：上面有帝国法理的，国号先取它；没有的取起家这块，这块是地名才取同系第 1(见 RealmNamingSystem.Founding)
             EmpireCore core = RealmNamingSystem.NameCore(title);
             string none = LM.Get("label_none"), first = LM.Get("title_rank_first"), seat = EmpireCoreManager.GetRepresentativeCity(core)?.GetCityName();
             string empireName = core != null ? RealmNamingSystem.CoreName(core)
-                : rank.Select(item => item.data.name).FirstOrDefault(name => !RealmNamingSystem.IsPlaceName(name)) ?? none;
+                : rank.Prepend(title).Where(item => !RealmNamingSystem.PlaceTitle(item)).Select(item => item.data.name).FirstOrDefault() ?? none;
             float end = card.W;
             foreach ((string icon, string label, string name, string tip) in new[]
                      {
-                         ("imperial_seal", LM.Get("title_rank_empire"), empireName, core == null ? first : string.Format(LM.Get("title_rank_core"), seat ?? none)),
+                         ("imperial_seal", LM.Get("title_rank_empire"), empireName,
+                             core == null ? LM.Get("title_rank_own") : string.Format(LM.Get("title_rank_core"), seat ?? none)),
                          ("tablet", LM.Get("title_rank_province"), rank[0].GetTitleProvinceName() ?? none, first)
                      })
             {

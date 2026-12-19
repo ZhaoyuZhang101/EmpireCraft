@@ -126,6 +126,7 @@ public static class WorldMapScenario
         step(AbsorbEnclosedFillers, "World Map: Fill", false);
         step(AlignTitleAreas, "World Map: Fill", false);
         step(ConformSharedBorders, "World Map: Fill", false);
+        step(MendFragments, "World Map: Fill", false);
         step(BuildTitles, "World Map: De Jure", false);
         step(BuildEmpires, "World Map: Empires", false);
         step(Finish, "World Map: Tianxia", false);
@@ -2637,6 +2638,67 @@ public static class WorldMapScenario
         LogService.LogInfo($"[EmpireCraft][世界地图] 共用省界：{bounds.Count} 块，{areaOf.Count} 城落在界内，地块归位 {moved} 块，按省设行政区 {divisions} 个");
     }
 
+    // 收拢城的零碎地块(规则见 ScenarioFragments)：几道铺地工序都做完、立法理之前。照原图分地的剧本不动
+    private static void MendFragments()
+    {
+        if (_era?.exact == true || WorldMapZones.Width <= 0) return;
+        int w = WorldMapZones.Width, h = WorldMapZones.Height;
+        var owner = new int[w * h];
+        var cities = new List<City>();
+        var index = new Dictionary<City, int>();
+        for (int i = 0; i < owner.Length; i++)
+        {
+            TileZone zone = WorldMapZones.Zone(i);
+            City city = zone?.city;
+            if (city?.data == null || city.isRekt())
+            {
+                owner[i] = zone != null && zone.tiles_with_ground > 0 ? ScenarioFragments.Unowned : ScenarioFragments.Water;
+                continue;
+            }
+            if (!index.TryGetValue(city, out int at))
+            {
+                index[city] = at = cities.Count;
+                cities.Add(city);
+            }
+            owner[i] = at;
+        }
+        var planned = new Dictionary<City, PlannedCity>();
+        foreach (PlannedCity city in _cities)
+            if (city.city != null && !planned.ContainsKey(city.city)) planned[city.city] = city;
+        int Seat(int at) => WorldMapZones.IndexOf(cities[at].getTile()?.zone);
+        bool Locked(int i) => WorldMapZones.Zone(i) is TileZone zone && (_paintedZones.Contains(zone.id) || PaintedCityZones.Contains(zone.id));
+        // 同国 100、同国同行政区再 50、同一地区(王国法理) 20：都压过挨着的边数
+        int Bonus(int from, int to)
+        {
+            if (!planned.TryGetValue(cities[from], out PlannedCity a) || !planned.TryGetValue(cities[to], out PlannedCity b)) return 0;
+            int score = a.region != null && a.region == b.region ? 20 : 0;
+            if (a.owner == null || a.owner != b.owner) return score;
+            return score + 100 + (DivisionOf(a.owner, a) == DivisionOf(b.owner, b) ? 50 : 0);
+        }
+        List<(int zone, int from)> changed = ScenarioFragments.Mend(owner, w, h, Seat, Locked, Bonus);
+        if (changed.Count == 0) return;
+        int given = 0, released = 0, refused = 0;
+        using (CityExpansionPatch.Manual())
+            foreach ((int i, int from) in changed)
+            {
+                TileZone zone = WorldMapZones.Zone(i);
+                if (zone == null) continue;
+                if (owner[i] >= 0)
+                {
+                    cities[owner[i]].addZone(zone);
+                    if (zone.city == cities[owner[i]]) given++;
+                    else if (refused++ < 5) LogService.LogInfo($"[EmpireCraft][世界地图] 收拢零碎地块 ({zone.x},{zone.y}) {zone.city?.GetCityName()} → {cities[owner[i]].GetCityName()} 没交出去");
+                }
+                else if (zone.city != null)
+                {
+                    zone.city.removeZone(zone);
+                    if (zone.city == null) released++;
+                }
+            }
+        World.world.zone_calculator?.setDrawnZonesDirty();
+        LogService.LogInfo($"[EmpireCraft][世界地图] 收拢城的零碎地块：改动 {changed.Count} 块，并给邻城 {given} 块，放回无主 {released} 块，没交出去 {refused} 块");
+    }
+
     // 城在哪儿(判它落在哪一省)：剧本城照经纬度(港澳的城心在图上挪到了旁边的陆地，也还算港澳)，补空的城照城心那格
     private static (float lon, float lat) LonLatOf(PlannedCity planned, float bottom, float degrees)
     {
@@ -4033,6 +4095,76 @@ public static class WorldMapScenario
                 }
             }
         }
+        if (_divided) FoldExclaves(empire);
+    }
+
+    // 剧本列明的行政区里跟本区隔开的城(用户 2026-12-19 "很影响版图观感")：
+    //   · 京畿里跟都城隔开的(各行政区都没列上的：宋金开局金的归德孤悬在河南路中间)：并进四周挨得最多的那个行政区；
+    //     京畿该留的(多京、京畿法理，见 Empire.GetProtectedDirectCityIds)不动；
+    //   · 别的行政区里整片被同一个行政区围住、不靠海的(南雄州孤悬在江南西路里)：并进围住它的那个；
+    //   · 小图上只分到一两块地、被几个行政区夹着的(滁州夹在淮南西路、江南东路之间)：并进挨得最多的那个；
+    //     再大的、靠海的照剧本列的行政区不动。
+    // 四周没有本国行政区的(海岛)不动。直隶不收也不拆
+    private const int TinyExclaveZones = 2;
+
+    private static void FoldExclaves(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.capital == null || core.capital.isRekt()) return;
+        RefreshCityLists();
+        static HashSet<City> Touching(City city)
+        {
+            var found = new HashSet<City>();
+            foreach (TileZone zone in city.zones)
+                foreach (TileZone next in zone.neighbours ?? global::System.Array.Empty<TileZone>())
+                    if (next?.city != null && next.city != city && !next.city.isRekt()) found.Add(next.city);
+            return found;
+        }
+        static bool Coastal(List<City> part) => part.Any(city => city.zones.Any(zone =>
+            (zone.neighbours ?? global::System.Array.Empty<TileZone>()).Any(next => next != null && next.city == null && next.tiles_with_ground == 0)));
+        bool Member(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && kingdom.GetEmpire() == empire &&
+                                        (kingdom == core || kingdom.IsAdministrativeKingdomType() && !MultiCapitalSystem.IsZhili(kingdom));
+        HashSet<long> kept = empire.GetProtectedDirectCityIds();
+        int moved = 0;
+        foreach (Kingdom realm in World.world.kingdoms.list.Where(Member).ToList())
+        {
+            var own = new HashSet<City>(World.world.cities.list.Where(city => city?.data != null && !city.isRekt() && city.kingdom == realm));
+            if (own.Count < 2) continue;
+            List<City> Part(City from)
+            {
+                var part = new List<City> { from };
+                own.Remove(from);
+                for (int i = 0; i < part.Count; i++)
+                    foreach (City next in Touching(part[i]))
+                        if (own.Remove(next)) part.Add(next);
+                return part;
+            }
+            var parts = new List<List<City>>();
+            while (own.Count > 0) parts.Add(Part(own.Contains(realm.capital) ? realm.capital : own.First()));
+            List<City> main = parts.FirstOrDefault(part => part.Contains(realm.capital)) ?? parts.OrderByDescending(part => part.Count).First();
+            foreach (List<City> part in parts)
+            {
+                if (part == main) continue;
+                // 四周别家的地块按家数(挨得多的在前)
+                List<Kingdom> around = part.SelectMany(city => city.zones).SelectMany(zone => zone.neighbours ?? global::System.Array.Empty<TileZone>())
+                    .Where(next => next?.city != null && !next.city.isRekt() && next.city.kingdom != realm).GroupBy(next => next.city.kingdom)
+                    .OrderByDescending(group => group.Count()).ThenBy(group => group.Key.id).Select(group => group.Key).ToList();
+                Kingdom target;
+                if (realm == core)
+                {
+                    if (part.Any(city => kept.Contains(city.id))) continue;
+                    target = around.FirstOrDefault(kingdom => kingdom != core && Member(kingdom));
+                }
+                else if (Coastal(part)) continue;
+                else if (around.Count == 1) target = Member(around[0]) ? around[0] : null;
+                else target = part.Sum(city => city.zones.Count) <= TinyExclaveZones ? around.FirstOrDefault(Member) : null;
+                if (target == null) continue;
+                foreach (City city in part) city.joinAnotherKingdom(target);
+                moved += part.Count(city => city.kingdom == target);
+                LogService.LogInfo($"[EmpireCraft][世界地图] {empire.GetEmpireName()} {realm.data.name} 孤悬的 {string.Join("、", part.Select(city => city.GetCityName()))} 并进 {target.data.name}");
+            }
+        }
+        if (moved > 0) RefreshCityLists();
     }
 
     // 山西本有大同，明确的历史辖境不能因为一道边墙自动另立“大同省”。

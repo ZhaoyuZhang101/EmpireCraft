@@ -19,7 +19,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 两个中心不拼进同一个省(见 ProvinceLayoutSystem.Clash)；省界等下次改划才变。
 // 固定：单独一块(importance_pin，只剩地区中心在用，旧存档里手动定的别的数照旧算)，或整个世界(世界法则「法理亲疏固定」：开着时各块停在开的那一刻，同省之谊也不再增减)。
 // 同系：亲疏到 Kin 的两块。一国起家的那块(主法理，没有就看国都所在)同系的各块，它可以宣称(见 ClaimsKin)；
-// 称帝取号用手里同系法理中最重要的那块(见 LeadTitle)；几块法理拼成的省也由最重要的打头(见 AdministrationReorganizationSystem)
+// 称帝取号先帝国法理、再起家那块，起家那块是地名或撞名才轮到手里同系法理中最重要的(见 RealmNamingSystem.OwnTitleName)；几块法理拼成的省也由最重要的打头(见 AdministrationReorganizationSystem)
 public static class TitleImportanceSystem
 {
     public const float Kin = 55f;

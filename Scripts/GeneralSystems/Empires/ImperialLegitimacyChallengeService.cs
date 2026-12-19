@@ -123,7 +123,7 @@ public static class ImperialLegitimacyChallengeService
             return false;
 
         bool contestsIncumbentCore = EmpireFormationService.GetSeatCoreEmpire(kingdom) == incumbent;
-        // 挑战称帝以自家王国法理名为号，不拿那个帝国法理名(见 RealmNamingSystem.Founding)
+        // 挑战称帝不走复国、攀附同姓；握着哪个帝国法理的首府或过半城、名字又没人在用的，以它为号(见 RealmNamingSystem.Founding)
         Empire challenger;
         RealmNamingSystem.BeginChallengeFounding();
         try
