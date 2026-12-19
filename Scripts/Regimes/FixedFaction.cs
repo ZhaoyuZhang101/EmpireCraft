@@ -344,6 +344,13 @@ public class FixedFaction
     public int ZeroSeatElections { get; set; }
     // —— 党产、民调、党内与党际(用户 2026-11-10 "政党总感觉是空壳"，见 PartyFinanceSystem、PartyInnerSystem、PartyRelations)。旧档 0 / 空 / -1 ——
     public float PartyFunds { get; set; }
+    // 这一回连续执政从哪年起(执政磨损，见 PartyFinanceSystem.UpdateApproval)；旧档 -1，头一回结算时补成当年
+    public double GoverningSince { get; set; } = -1d;
+    // 这一回执政的施政纲领记进史书的时间(见 GovernmentProgramSystem)；旧档 -1
+    public double ProgramAnnouncedAt { get; set; } = -1d;
+    // 纲领偏离本理念坐标的偏移(见 PartyPlatformSystem)；旧档 0
+    public float PlatformX { get; set; }
+    public float PlatformY { get; set; }
     public float PartyIncome { get; set; }
     public Dictionary<string, float> PartyIncomeParts { get; set; } = new();
     public float CampaignSpend { get; set; }

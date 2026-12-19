@@ -16,7 +16,9 @@ public enum SocialClass
     SlaveOwner, //奴隶主
     Guoren,     //国人(见 GuoyeSystem)
     Yeren,      //野人
-    Banner      //旗人(见 BannerSystem)
+    Banner,     //旗人(见 BannerSystem)
+    Capitalist, //资本家(工业化以后从商人里分出来，见 CityPopulationSystem.TargetClassShares)
+    Intellectual //知识分子(印刷、学校、报刊养出来的读书人)
 }
 public static class ClassSystem
 {

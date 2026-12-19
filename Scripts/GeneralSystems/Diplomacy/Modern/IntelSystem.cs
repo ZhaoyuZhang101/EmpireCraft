@@ -123,7 +123,7 @@ public static class IntelSystem
                 TechnologySystem.AddTechProgressFraction(culture, tech.id, R.steal_progress);
                 return TechnologySystem.GetTechName(tech.id, culture);
             case Fund:
-                RevolutionSystem.ForeignSupport(target, R.fund_organisation);
+                RevolutionSystem.ForeignSupport(target, R.fund_organisation, IdeologyFamilies.PolicyIdeology(owner));
                 return RevolutionSystem.MovementName(target);
             case Subvert:
                 if (Wavering(target) is not { } province) return "";

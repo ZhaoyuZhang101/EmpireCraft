@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 中：每年每城转化 5%，到 55% 为止，交给自然传播；外部侵蚀与反弹都照常；
 //   · 低：不推广立国理念；外部思潮压力 ×1.5，容易被侵蚀；但负面事件的反弹只有 ×0.6。
 // 先教化年轻人；其他政党的党员与各级统治者不在此列，免得党籍与理念对不上。
+// 有竞争性选举的国家(多党议会)力度只剩四分之一、到三成五为止，见 Update。
 // 每年由 ConstitutionalEconomySystem 的年度结算调用；没有宪法的国家不推行。
 public static class IdeologyEducationSystem
 {
@@ -29,6 +30,13 @@ public static class IdeologyEducationSystem
         // 意识形态疲劳(见 IdeologyDynamicsSystem)：宣传越空洞越没人听，满疲劳时只剩三成效果
         push *= 1f - 0.7f * IdeologyDynamicsSystem.GetFatigue(empire) / 100f;
         float consolidated = intensity == ConstitutionIdeologyIntensity.High ? 0.75f : 0.55f;
+        // 竞争性选举之下学校教的是公民课，不替哪个党拉票：力度只剩四分之一、到三成五为止
+        // (以前一直把人往立国理念推到过半，等于年年给建国时那个党输送选民，实测某国一党独占议会五十年)
+        if (PublicOpinionSystem.HasCompetitiveElections(empire))
+        {
+            push *= 0.25f;
+            consolidated = Mathf.Min(consolidated, 0.35f);
+        }
         PartyIdeology ideology = clauses.founding_ideology;
         foreach (Kingdom kingdom in empire.kingdoms_list.ToList())
         {

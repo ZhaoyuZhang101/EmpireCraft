@@ -96,8 +96,9 @@ public static class RevolutionSystem
 
         float target = Target(empire, state, out string cause);
         state.revolution_cause = cause;
+        // 书报电讯越发达，形势涨得越快(见 MediaSystem.MobilizationFactor)
         state.revolution_tension = target > state.revolution_tension
-            ? Mathf.Min(target, state.revolution_tension + RiseStep)
+            ? Mathf.Min(target, state.revolution_tension + RiseStep * MediaSystem.MobilizationFactor(empire.CoreKingdom))
             : Mathf.Max(target, state.revolution_tension - FallStep);
 
         FixedFaction party = Movement(empire, state, out PartyIdeology ideology);
@@ -125,17 +126,23 @@ public static class RevolutionSystem
         }
         if (stage < Ripe) return;
 
-        // 当局应对：两年里亲自应对过的不再由 AI 重复
+        // 先看今年有没有事点火：火已经烧起来，当局再应对就晚了(以前先应对，让步、镇压都把形势压到成熟线以下，
+        // 实测某国形势满格、组织七成七，地下转了一百五十年也没点着)
+        string spark = FindSpark(empire, state);
+        if (spark != null)
+        {
+            state.revolution_spark = spark;
+            state.revolution_spark_at = now;
+            EventRecorder.Record(empire, string.Format(LM.Get("revolution_spark_" + spark + "_history"), country, movement));
+            Ignite(empire, state, ideology);
+            // 这把火用过了：别的入口今年不再凭它起事
+            state.revolution_spark = "";
+            state.revolution_spark_at = -1d;
+            return;
+        }
+        // 没有火星：当局应对(两年里亲自应对过的不再由 AI 重复)
         if (state.revolution_response_at < 0d || Date.getYearsSince(state.revolution_response_at) >= ResponseCooldownYears)
             Respond(empire, state, AiRepresses(empire, state), false);
-        if (state.revolution_stage < Ripe) return;
-
-        string spark = FindSpark(empire, state);
-        if (spark == null) return;
-        state.revolution_spark = spark;
-        state.revolution_spark_at = now;
-        EventRecorder.Record(empire, string.Format(LM.Get("revolution_spark_" + spark + "_history"), country, movement));
-        Ignite(empire, state, ideology);
     }
 
     // 形势该到多高(0~100)，连同最大的那条成因(界面显示)
@@ -144,9 +151,16 @@ public static class RevolutionSystem
         var parts = new List<(string key, float value)>();
         parts.Add(("legitimacy", Mathf.Clamp01((55f - empire.Legitimacy) / 55f) * 30f));
         Dictionary<SocialClass, float> shares = InstitutionSystem.BuildClassShares(empire);
+        // 阶层怨气按人数折算：占到 5% 的照算，更少的按比例打折(以前不到 5% 的一概不算，农业国两三成工人都进不来)；
+        // 工人聚在大厂里好组织，工业化越深分量越重(见 IndustrializationSystem)
+        float industry = IndustrializationSystem.Empire(empire);
         float grievance = 0f;
         foreach (var pair in InstitutionSystem.GetClassGrievances(empire))
-            if (shares.TryGetValue(pair.Key, out float share) && share >= 0.05f) grievance = Mathf.Max(grievance, pair.Value);
+        {
+            if (!shares.TryGetValue(pair.Key, out float share) || share <= 0f) continue;
+            if (pair.Key == SocialClass.Labour) share *= 1f + industry;
+            grievance = Mathf.Max(grievance, pair.Value * Mathf.Clamp01(share / 0.05f));
+        }
         parts.Add(("grievance", Mathf.Clamp01(grievance / 100f) * 25f));
         parts.Add(("dissent", Mathf.Clamp01(state.opinion_dissent) * 15f));
         parts.Add(("street", Mathf.Clamp(state.street_unrest_stage, 0, 3) / 3f * 10f));
@@ -182,10 +196,14 @@ public static class RevolutionSystem
         bool republic = RepublicSystem.IsRepublic(empire);
         PartyIdeology ruling = IdeologyFamilies.StateIdeology(empire);
         FixedFaction governing = PartySystem.GetGovernmentParty(empire);
+        // 君主国里领头的是主张共和的党；右翼威权的党只在有议会时能领头(进军夺权，见 RevolutionSeizure)。
+        // 以前凡不是保守派都能领导"共和革命"，法西斯也推翻君主建共和
+        bool parliament = ParliamentSystem.HasParliament(empire);
         FixedFaction best = PartySystem.GetParties(empire)
             .Where(party => party != null && party.IsParty && !party.Ban && (republic
                 ? party != governing && PartySystem.IdeologyDistance(party.Ideology, ruling) >= CloseIdeology
-                : party.Ideology != PartyIdeology.Conservatism))
+                : ModernizationRules.Republican(party.Ideology) ||
+                  parliament && party.Ideology is PartyIdeology.Fascism or PartyIdeology.Authoritarianism))
             .OrderByDescending(party => IdeologyPopulationSystem.GetEmpireShare(empire, party.Ideology))
             .ThenByDescending(party => party.HasLeader).FirstOrDefault();
         if (best != null)
@@ -204,7 +222,8 @@ public static class RevolutionSystem
             ? Enum.GetValues(typeof(PartyIdeology)).Cast<PartyIdeology>()
                 .Where(candidate => PartySystem.IdeologyDistance(candidate, ruling) >= CloseIdeology)
                 .OrderByDescending(candidate => IdeologyPopulationSystem.GetEmpireShare(empire, candidate)).First()
-            : RepublicSystem.ReformIdeology(empire);
+            : Enum.GetValues(typeof(PartyIdeology)).Cast<PartyIdeology>().Where(ModernizationRules.Republican)
+                .OrderByDescending(candidate => IdeologyPopulationSystem.GetEmpireShare(empire, candidate)).First();
         return null;
     }
 
@@ -234,11 +253,23 @@ public static class RevolutionSystem
                        (party?.HasLeader == true ? 8f : 0f);
         if (state.revolution_tension < UndercurrentAt) target *= 0.5f;
         target = Mathf.Clamp(target, 0f, 100f);
-        // 没有合法的党，只能在地下串联，长得慢
-        float rise = party != null ? OrgRise : OrgRise * 0.5f;
+        // 没有合法的党，只能在地下串联，长得慢；书报电讯越发达长得越快，严格审查压掉一部分(见 MediaSystem)
+        float rise = (party != null ? OrgRise : OrgRise * 0.5f) * MediaSystem.MobilizationFactor(empire.CoreKingdom) *
+                     (1f - Censorship(empire));
         state.revolution_org = target > state.revolution_org
             ? Mathf.Min(target, state.revolution_org + rise)
             : Mathf.Max(target, state.revolution_org - OrgFall);
+    }
+
+    // 严格审查压得住几成动员；当年付不起审查的开销就只压得住一半(见 MediaSystem.CensorshipCost)
+    private static float Censorship(Empire empire)
+    {
+        float efficacy = MediaSystem.CensorshipEfficacy(empire);
+        if (efficacy <= 0f) return 0f;
+        int cost = MediaSystem.CensorshipCost(empire);
+        if (cost <= 0 || empire.CoreKingdom.GetMoney() < cost) return efficacy * 0.5f;
+        empire.CoreKingdom.SubMoney(cost, TreasuryCategory.Policy);
+        return efficacy;
     }
 
     // 民意的革命浪潮攒够了年头(PublicOpinionSystem)：不再直接起事，给形势再添一把火；形势没成熟时只是一场骚乱
@@ -260,11 +291,13 @@ public static class RevolutionSystem
         state.revolution_tension = Mathf.Clamp(state.revolution_tension + amount, 0f, 100f);
     }
 
-    // 外国扶持(见"扶持革命党"诉求)
-    public static void ForeignSupport(Empire target, float amount)
+    // 外国扶持(见"扶持革命党"诉求)。sponsor：资助一方的理念——与这里的革命不同道的打折或不给(见 RevolutionSeizure.SupportFactor；
+    // 以前不分理念，法西斯国家也给社会主义革命添组织)
+    public static void ForeignSupport(Empire target, float amount, PartyIdeology? sponsor = null)
     {
         ConstitutionalEconomyState state = State(target);
         if (state == null || !Applies(target)) return;
+        if (sponsor.HasValue) amount *= RevolutionSeizure.SupportFactor(target, sponsor.Value);
         state.revolution_org = Mathf.Clamp(state.revolution_org + amount, 0f, 100f);
     }
 
@@ -399,6 +432,8 @@ public static class RevolutionSystem
     // 点着了：君主国走建立共和(够票的先谈判，不然起兵)，共和国走夺权、垮台、提前大选或现代革命(见 PublicOpinionSystem.Revolt)
     private static void Ignite(Empire empire, ConstitutionalEconomyState state, PartyIdeology ideology)
     {
+        // 君主国：首都起义、右翼进军夺权(见 RevolutionSeizure)；了结了就不再起兵、谈判
+        if (RevolutionSeizure.TrySeize(empire, state, ideology, state.revolution_spark)) return;
         PublicOpinionSystem.Revolt(empire, state, ideology);
         if (RepublicSystem.HasActiveRevolutionWar(empire))
         {
@@ -551,11 +586,12 @@ public static class RevolutionSystem
     #region 逊位谈判
 
     // 和平改制(群众政治转型 route = "mass"、议会三分之二且握有军队 route = "coup")：先谈一年。
-    // 已经在谈的返回 false(免得各个入口年年重提)
+    // 已经在谈的、君主五年里拒绝过的返回 false(免得各个入口年年重提；群众政治转型那一路以前绕过了拒绝的冷却，
+    // 实测某国"拒不逊位—再谈—再拒"转了几十回)
     public static bool BeginTalks(Empire empire, FixedFaction party, string route)
     {
         ConstitutionalEconomyState state = State(empire);
-        if (state == null || party == null || state.abdication_talks_since >= 0d) return false;
+        if (state == null || party == null || state.abdication_talks_since >= 0d || RefusedRecently(empire)) return false;
         state.abdication_talks_since = World.world.getCurWorldTime();
         state.abdication_party_id = party.GetID();
         state.abdication_route = route;
@@ -593,9 +629,26 @@ public static class RevolutionSystem
         }
         state.revolution_tension = Mathf.Min(100f, state.revolution_tension + 30f);
         state.revolution_org = Mathf.Min(100f, state.revolution_org + 15f);
+        state.abdication_refused_at = now;
         empire.AddMandate(-5);
         EventRecorder.Record(empire, string.Format(LM.Get("republic_abdication_refused_history"), monarch, party.Name),
             empire.EmperorPerson);
+    }
+
+    // 君主五年里拒绝过逊位：不再谈判，组织够了就起兵(以前拒了又谈、谈了又拒，实测某国谈了五十多回)
+    public const int RefusalYears = 5;
+
+    public static bool RefusedRecently(Empire empire) =>
+        State(empire) is { abdication_refused_at: >= 0d } state && Date.getYearsSince(state.abdication_refused_at) < RefusalYears;
+
+    // 各地共和同盟另立(见 RepublicSystem.ResolveRegionalRepublicCoalition)：几省独立出去，原国这一场革命算是过去了
+    public static void OnBreakaway(Empire empire)
+    {
+        ConstitutionalEconomyState state = State(empire);
+        if (state == null) return;
+        state.revolution_stage = Calm;
+        state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 15f);
+        state.revolution_org *= 0.5f;
     }
 
     #endregion
@@ -621,6 +674,8 @@ public static class RevolutionSystem
         state.revolution_underground = false;
         state.revolution_spark = "";
         state.revolution_interventions = 0;
+        // 邻国与各国同一理念的革命运动受鼓舞(见 RevolutionSeizure.Spread)
+        RevolutionSeizure.Spread(empire, ideology);
     }
 
     public static string AftermathPhaseName(Empire empire) =>

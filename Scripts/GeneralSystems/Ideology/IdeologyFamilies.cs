@@ -29,6 +29,41 @@ public static class IdeologyFamilies
     public static bool IsLiberal(PartyIdeology ideology) => ideology is PartyIdeology.SocialLiberalism or
         PartyIdeology.ConservativeLiberalism or PartyIdeology.Libertarianism or PartyIdeology.Capitalism;
 
+    // 外交上的阵营(用户 2026-12-20 "现代外交还是有问题")：以前外交按理念坐标的距离定亲疏，
+    // 社民对保守自由、资本主义对中间派算"敌"，共产对社会主义够不上"亲"，实测出现"自由阵营对自由阵营"的冷战。
+    // 现在按三家分：自由民主一家(社民、社会自由、自由意志、资本主义、保守自由、中间派、教派民主、保守主义)，
+    // 社会主义一家(社会主义、共产主义)，右翼威权一家(法西斯、权威主义)；无政府主义不入阵营
+    public const int CampNone = 0, CampLiberal = 1, CampSocialist = 2, CampNationalist = 3;
+
+    public static int DiplomaticCamp(PartyIdeology ideology) => ideology switch
+    {
+        PartyIdeology.Socialism or PartyIdeology.Communism => CampSocialist,
+        PartyIdeology.Fascism or PartyIdeology.Authoritarianism => CampNationalist,
+        PartyIdeology.SocialDemocracy or PartyIdeology.SocialLiberalism or PartyIdeology.Libertarianism or
+            PartyIdeology.Capitalism or PartyIdeology.ConservativeLiberalism or PartyIdeology.Centrism or
+            PartyIdeology.ReligiousDemocracy or PartyIdeology.Conservatism => CampLiberal,
+        _ => CampNone
+    };
+
+    // 外交上的理念远近(0~100，口径同 PartySystem.IdeologyDistance：≤30 同道、≥60 相左、≥90 敌对)：
+    // 同一家 15；社会主义对另外两家 100；法西斯对自由民主 90，权威主义对自由民主 50(冷战里多半站在西方一边)；
+    // 无政府主义对社会主义 40、对自由民主 65、对右翼威权 100；古代理念照坐标距离
+    public static float DiplomaticDistance(PartyIdeology a, PartyIdeology b)
+    {
+        if (a == b) return 0f;
+        int ca = DiplomaticCamp(a), cb = DiplomaticCamp(b);
+        if (IsAncient(a) || IsAncient(b)) return PartySystem.IdeologyDistance(a, b);
+        if (ca == cb && ca != CampNone) return 15f;
+        if (ca == CampNone || cb == CampNone)
+        {
+            int other = ca == CampNone ? cb : ca;
+            return other switch { CampSocialist => 40f, CampLiberal => 65f, CampNationalist => 100f, _ => 15f };
+        }
+        if (ca == CampSocialist || cb == CampSocialist) return 100f;
+        PartyIdeology nationalist = ca == CampNationalist ? a : b;
+        return nationalist == PartyIdeology.Fascism ? 90f : 50f;
+    }
+
     // 古代理念(诸子百家与古代政治立场，见 PartySystem.PartyIdeology)
     public static bool IsAncient(PartyIdeology ideology) => ideology >= PartyIdeology.Confucianism;
 
@@ -102,4 +137,13 @@ public static class IdeologyFamilies
     }
 
     public static PartyIdeology StateIdeology(Empire empire) => StateIdeology(empire?.CoreKingdom);
+
+    // 施政理念(用户 2026-12-20 "理念和政党还是政府的融合性不够好")：多党竞争的国家看执政党，换届就换；
+    // 别的(一党制、君主专制、军管)看政府的立国理念(见 WarlordEraSystem.GovernmentIdeology)
+    public static PartyIdeology PolicyIdeology(Empire empire)
+    {
+        if (empire != null && PublicOpinionSystem.HasCompetitiveElections(empire) &&
+            PartySystem.GetGovernmentParty(empire) is { } governing) return governing.Ideology;
+        return WarlordEraSystem.GovernmentIdeology(empire);
+    }
 }

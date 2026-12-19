@@ -207,6 +207,9 @@ public sealed class TechIndustryConfig
     public Dictionary<string, float> employment_cap_bonus = new();
     // 资本主义萌芽需要的技术
     public List<string> capitalist_budding_techs = new();
+    // 工业化进度(见 IndustrializationSystem)：时代档次 → 进度上限(没列到的档次为 0)；厂里的岗位占成年户数达到这个比例算走满
+    public Dictionary<int, float> industrial_gates = new();
+    public float full_factory_share = 0.3f;
 }
 
 public sealed class TechTreeConfig
@@ -357,6 +360,12 @@ public static partial class TechnologySystem
         _config.industry.factory_types ??= new List<string>();
         _config.industry.employment_cap_bonus ??= new Dictionary<string, float>();
         _config.industry.capitalist_budding_techs ??= new List<string>();
+        _config.industry.industrial_gates ??= new Dictionary<int, float>();
+        if (_config.industry.industrial_gates.Count == 0)
+        {
+            _config.industry.industrial_gates[7] = 0.6f;
+            _config.industry.industrial_gates[8] = 1f;
+        }
         _config.building_swap_guards ??= new List<TechSwapGuardConfig>();
         _config.connectivity ??= new ConnectivityConfig();
         _config.connectivity.Normalize();

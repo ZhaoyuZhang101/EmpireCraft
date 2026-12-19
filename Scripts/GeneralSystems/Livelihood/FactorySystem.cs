@@ -478,7 +478,8 @@ public static class FactorySystem
         {
             if (city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.wild || city.kingdom.hasEnemies() ||
                 EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city)) continue;
-            if (UnityEngine.Random.value >= 1f / 12f) continue;
+            // 国家主导的工业化(五年计划、殖产兴业)添厂更勤，见 IndustrializationSystem.BuildPace
+            if (UnityEngine.Random.value >= IndustrializationSystem.BuildPace(city.kingdom) / 12f) continue;
             try
             {
                 Grow(city);

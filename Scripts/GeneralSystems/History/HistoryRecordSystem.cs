@@ -59,6 +59,18 @@ public static class HistoryRecordSystem
         return new List<string>();
     }
 
+    // 废了君主制的国家(共和国或近代政体，同 FeudalVassalService.IsPostMonarchy)、没有复辟帝制：
+    // 建政、元首就任照现代写法(以前史书里"某某在某地加冕为某某人民共和国的皇帝")
+    public static bool WritesAsHeadOfState(Empire empire) =>
+        empire?.data != null && !RestorationSystem.IsProclaimed(empire) &&
+        (RepublicSystem.IsRepublic(empire) || empire.CoreKingdom?.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern);
+
+    public static string HeadOfStateTitle(Empire empire)
+    {
+        string title = RepublicSystem.GetHeadOfStateTitle(empire);
+        return string.IsNullOrWhiteSpace(title) ? LM.Get("head_of_state") : title;
+    }
+
     public static void RecordHistory(this Empire empire, EmpireHistoryType type = default, Dictionary<string, string> recordInfo = null,
         string directContent = null, long actorId = -1L, long kingdomId = -1L, bool prepend = false)
     {
@@ -122,10 +134,20 @@ public static class HistoryRecordSystem
             return;
         }
         string id = "";
-        switch (type) 
+        // 现代国家(共和国或近代政体、未复辟帝制，见 WritesAsHeadOfState)建政：不写"称帝""加冕为某国皇帝""即位为国王"
+        bool modernFounding = (type is EmpireHistoryType.new_empire_history_west or EmpireHistoryType.new_empire_history or
+                                  EmpireHistoryType.new_kingdom_history_west) &&
+                              WritesAsHeadOfState(empire);
+        // 换元首也一样：写"就任某某"，不写"加冕为皇帝"(以前只排除了共和国，近代政体的国家换人照写加冕)
+        bool modernAccession = !modernFounding &&
+                               (type is EmpireHistoryType.new_emperor_history_west or EmpireHistoryType.new_emperor_history or
+                                   EmpireHistoryType.new_king_history_west) &&
+                               WritesAsHeadOfState(empire);
+        if ((modernFounding || modernAccession) && recordInfo != null) recordInfo["office"] = HeadOfStateTitle(empire);
+        switch (modernFounding ? EmpireHistoryType.new_empire_history_west : type)
         {
             case EmpireHistoryType.new_empire_history_west:
-                id = "history_new_empire_west";
+                id = modernFounding ? "history_new_government" : "history_new_empire_west";
                 break;
             case EmpireHistoryType.new_empire_history:
                 id = "history_new_empire";
@@ -187,6 +209,7 @@ public static class HistoryRecordSystem
             default:
                 return;
         }
+        if (modernAccession) id = "history_new_head_of_state";
         if (!string.IsNullOrEmpty(id))
         {
             string template = LM.Get(id) ?? "";

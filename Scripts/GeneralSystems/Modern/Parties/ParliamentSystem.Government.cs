@@ -115,7 +115,9 @@ public static partial class ParliamentSystem
     {
         if (a == null || b == null) return float.MaxValue;
         if (a == b) return 0f;
-        float distance = PartySystem.IdeologyDistance(PartySystem.LeaningOf(a), PartySystem.LeaningOf(b));
+        // 两个都是政党：按纲领位置(会随选民漂移，见 PartyPlatformSystem)
+        float distance = a.IsParty && b.IsParty ? PartyPlatformSystem.Distance(a, b)
+            : PartySystem.IdeologyDistance(PartySystem.LeaningOf(a), PartySystem.LeaningOf(b));
         if (!(a.IsParty && b.IsParty) && ConstitutionalEconomySystem.IsConstitutionalist(a, budding) !=
             ConstitutionalEconomySystem.IsConstitutionalist(b, budding))
             distance += ConstitutionalRift;

@@ -70,7 +70,8 @@ public static class LabourSystem
 
     private static float Target(Empire empire, ConstitutionalEconomyState state, float labour)
     {
-        float target = Mathf.Min(45f, labour * 200f);
+        // 工人越多、工业化越深(大厂里的工人好组织)声势越大(以前只看工人占比、封顶 45)
+        float target = Mathf.Min(60f, labour * 150f + IndustrializationSystem.Empire(empire) * 25f);
         target += ConstitutionSystem.GetSpeech(empire) switch
         {
             ConstitutionSpeech.Free => 15f,
@@ -114,8 +115,20 @@ public static class LabourSystem
         state.strike_response_by_player = false;
         MarkStrike(state);
         string text = string.Format(LM.Get(general ? "labour_general_strike_history" : "labour_strike_wave_history"), empire.GetEmpireFullName());
+        // 总罢工：厂停、车停、关卡没人收税，国库当年少进一截；工业化越深越瘫(用户 2026-12-20 "工人暴动造成的实质影响")
+        if (general) Paralyse(empire);
         if (general) EventRecorder.Record(empire, text);
         else EventRecorder.RecordRoutine(empire, text);
+    }
+
+    public const float GeneralStrikeTreasuryLoss = 0.08f;
+
+    private static void Paralyse(Empire empire)
+    {
+        Kingdom core = empire.CoreKingdom;
+        long money = core?.GetMoney() ?? 0;
+        int loss = (int)(money * GeneralStrikeTreasuryLoss * (0.5f + IndustrializationSystem.Empire(empire)));
+        if (loss > 0) core.SubMoney(loss, TreasuryCategory.Other);
     }
 
     // 民意、革命形势读的那两个数(见 PublicOpinionSystem、RevolutionSystem.FindSpark)

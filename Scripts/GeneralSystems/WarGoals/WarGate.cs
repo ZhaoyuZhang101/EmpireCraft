@@ -33,10 +33,25 @@ public static class WarGate
         if (ColonySystem.AbsentMetropole(target) && !WorldOrderSystem.IsGreatPower(attacker.GetEmpire())) return false;
         // 两国正闹着外交危机：打不打等危机走到头(见 CrisisSystem)
         if (ModernDiplomacySystem.InCrisis(attacker, target)) return false;
+        // 现代开战要过舆论这一关(见 ModernWarRestraint)
+        if (ModernWarRestraint(attacker, target)) return false;
         if (Forbidden(attacker, target, ownTributary)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
         return FeudalVassalService.CanDeclareExternalWar(attacker, target, includeImperialMembers: attacker.IsEmpire());
+    }
+
+    // 现代开战的约束(用户 2026-12-20 "现代外交还是有问题"；以前现代 AI 只挑比自己弱的近邻打)：
+    //   · 两个都是多党竞选的国家互不开战(民主和平)；
+    //   · 多党竞选的政府支持率不到 MinWarApproval，不敢再开新仗
+    public const float MinWarApproval = 35f;
+
+    public static bool ModernWarRestraint(Kingdom attacker, Kingdom target)
+    {
+        Empire own = attacker?.GetEmpire(), theirs = target?.GetEmpire();
+        if (own?.CoreKingdom != attacker || !PublicOpinionSystem.HasCompetitiveElections(own)) return false;
+        if (theirs?.CoreKingdom == target && PublicOpinionSystem.HasCompetitiveElections(theirs)) return true;
+        return PartyFinanceSystem.Approval(own) < MinWarApproval;
     }
 
     // 不论强弱都不打的关系：统一战线、兄弟之国、共主与共事部落、跨文明通好、扶立、同一帝国、岁币与朝贡、同盟、

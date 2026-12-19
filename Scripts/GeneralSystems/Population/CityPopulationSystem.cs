@@ -1163,27 +1163,29 @@ public static class CityPopulationSystem
         bool landMarket = LandEconomySystem.IsLandMarketOpen(kingdom);
         bool landlords = landMarket && RegimeManager.AllowsLandlordClass(type);
         float landless = Get(city)?.background_landless ?? 0f;
-        if (ModernStability.IsModern(kingdom))
-        {
-            shares[SocialClass.Noble] = RegimeManager.IsMonarchy(type) ? 0.005f : 0f;
-            shares[SocialClass.Officer] = 0.03f;
-            shares[SocialClass.Landlord] = landlords ? Mathf.Min(0.03f, landless * 0.05f) : 0f;
-            shares[SocialClass.Merchant] = 0.02f + trade + 0.02f * size;
-            // 矿场、伐木场的体力活：和古代一样每座多 1% 工人
-            shares[SocialClass.Labour] = Mathf.Clamp(urban + 0.05f + 0.01f * mines, 0.05f, 0.45f);
-            shares[SocialClass.Citizen] = advancedHousing ? 0.25f : 0.1f;
-        }
-        else
-        {
-            bool feudal = type is RegimeType.Feudalism or RegimeType.ZhouFeudalism or RegimeType.YouMu or RegimeType.NomadFeudalism;
-            bool bureaucratic = GranarySystem.Enabled(kingdom);
-            shares[SocialClass.Noble] = feudal ? 0.02f : 0.008f;
-            shares[SocialClass.Officer] = bureaucratic ? 0.02f : 0.01f;
-            shares[SocialClass.Landlord] = landlords ? Mathf.Clamp(landless * 0.08f, 0.005f, 0.05f) : 0f;
-            shares[SocialClass.Merchant] = trade > 0f || town ? trade + 0.02f * size : 0f;
-            shares[SocialClass.Labour] = Mathf.Min(0.4f, urban + 0.02f + 0.01f * mines);
-            shares[SocialClass.Citizen] = advancedHousing ? 0.05f : 0.01f * size;
-        }
+        // 阶层构成跟着工业化进度(见 IndustrializationSystem)从古代公式渐变到近代公式；以前只看核心政体是不是近代，
+        // 君主立宪国工厂再多也按古代算，近代农业国又一下子全是工人市民
+        float industry = IndustrializationSystem.Compute(city, households, factories);
+        CityPopulationData record = Get(city);
+        if (record != null) record.industrialization = industry;
+        // 废了君主制(近代政体、共和国)：没有爵位贵族了，官僚按近代政府的规模
+        bool postMonarchy = ModernStability.IsModern(kingdom) || RepublicSystem.IsRepublic(kingdom?.GetEmpire());
+        bool feudal = type is RegimeType.Feudalism or RegimeType.ZhouFeudalism or RegimeType.YouMu or RegimeType.NomadFeudalism;
+        bool bureaucratic = GranarySystem.Enabled(kingdom);
+        shares[SocialClass.Noble] = postMonarchy ? 0f : Mathf.Lerp(feudal ? 0.02f : 0.008f, RegimeManager.IsMonarchy(type) ? 0.005f : 0f, industry);
+        shares[SocialClass.Officer] = postMonarchy ? 0.03f : Mathf.Lerp(bureaucratic ? 0.02f : 0.01f, 0.03f, industry);
+        shares[SocialClass.Landlord] = landlords
+            ? Mathf.Lerp(Mathf.Clamp(landless * 0.08f, 0.005f, 0.05f), Mathf.Min(0.03f, landless * 0.05f), industry) : 0f;
+        float ancientMerchant = trade > 0f || town ? trade + 0.02f * size : 0f;
+        shares[SocialClass.Merchant] = Mathf.Lerp(ancientMerchant, 0.02f + trade + 0.02f * size, industry);
+        // 矿场、伐木场的体力活：每座多 1% 工人
+        shares[SocialClass.Labour] = Mathf.Lerp(Mathf.Min(0.4f, urban + 0.02f + 0.01f * mines),
+            Mathf.Clamp(urban + 0.05f + 0.01f * mines, 0.05f, 0.45f), industry);
+        shares[SocialClass.Citizen] = Mathf.Lerp(advancedHousing ? 0.05f : 0.01f * size, advancedHousing ? 0.25f : 0.1f, industry);
+        // 资本家：开厂的那些人，跟着工业化从商人里分出来
+        shares[SocialClass.Capitalist] = industry > 0f ? Mathf.Min(0.03f, industry * 0.015f + 0.002f * Mathf.Min(factories, 5)) : 0f;
+        // 知识分子：机械印刷、报刊、学校养出来的读书人(活字印刷时只有零星几个)；小乡城少
+        shares[SocialClass.Intellectual] = IntellectualShare(city, kingdom, industry, town);
         // 城市自身的发展：首都、首府是官府与朝廷所在，官僚、贵族、商人更多；城市国库越充裕，商人、市民越多
         float seat = CityConstructionSystem.SeatBonus(city);
         float treasury = Mathf.Clamp01(city.GetMoney() / 1000f);
@@ -1205,6 +1207,16 @@ public static class CityPopulationSystem
             shares[SocialClass.Peasant] = 0f;
         }
         return shares;
+    }
+
+    private static float IntellectualShare(City city, Kingdom kingdom, float industry, bool town)
+    {
+        int print = MediaSystem.PrintLevel(kingdom);
+        float media = print >= MediaSystem.PrintPress ? 1f : print == MediaSystem.PrintMovable ? 0.4f : 0f;
+        if (media <= 0f) return 0f;
+        float schools = (city.hasBuildingType("type_university") ? 0.008f : 0f) + (city.hasBuildingType("type_library") ? 0.003f : 0f);
+        float share = media * (0.004f + schools + 0.012f * industry + 0.003f * MediaSystem.CommLevel(kingdom));
+        return town ? share : share * 0.3f;
     }
 
     private static void DriftClasses(City city, CityPopulationData data, float years)

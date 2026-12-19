@@ -131,6 +131,7 @@ public class ScreenFeedPatch : GamePatch
         foreach (WorldLogAsset asset in new[]
                  {
                      EmpireCraftWorldLogLibrary.history_new_emperor, EmpireCraftWorldLogLibrary.history_new_emperor_west,
+                     EmpireCraftWorldLogLibrary.history_new_head_of_state,
                      EmpireCraftWorldLogLibrary.powerful_minister_controls_court_log,
                      EmpireCraftWorldLogLibrary.powerful_minister_usurpation_log,
                      EmpireCraftWorldLogLibrary.empress_dowager_installs_son_log, EmpireCraftWorldLogLibrary.restore_historcial_empire,

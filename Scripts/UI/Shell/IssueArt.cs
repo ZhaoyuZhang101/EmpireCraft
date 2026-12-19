@@ -67,6 +67,8 @@ public static class IssueArt
         SocialClass.Guoren => "shield",
         SocialClass.Yeren => "peaks",
         SocialClass.Banner => "banners",
+        SocialClass.Capitalist => "money_bag",
+        SocialClass.Intellectual => "open_book",
         _ => "people"
     };
 }

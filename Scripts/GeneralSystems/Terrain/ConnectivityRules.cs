@@ -131,6 +131,9 @@ public sealed class ConnectivityConfig
     public float marriage_sea_tiles = 50f, marriage_sea_tiles_great = 80f;
     public float rivalry_far_isolation = 0.8f, rivalry_mid_isolation = 0.5f;
     public int rivalry_far = -5, rivalry_mid = -20, rivalry_near = -50;
+    // 两边都是近代国家(见 StateModernization.IsModernPower)：不再"同一文明两个皇帝势不两立"，只按远近略有相忌(上面三档 × modern_rivalry_scale)，
+    // 亲疏交给理念、阵营、邦交这些近代的账；两个近代国家之间也不再结古式的通好(改走近代条约)
+    public float modern_rivalry_scale = 0.3f;
     // 通好是交情好出来的(见 GreatPowerDiplomacy)：两边好感都不低于 pact_min_opinion(亲善)才谈；有共同的敌人放宽到
     // pact_min_opinion_common_enemy。每年机会 = pact_chance + 超出门槛的好感(取低的一边) × pact_chance_per_opinion，
     // 有共同的敌人另加 pact_chance_common_enemy，封顶 pact_chance_max。

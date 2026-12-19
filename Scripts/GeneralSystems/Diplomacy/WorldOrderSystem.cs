@@ -125,8 +125,7 @@ public static partial class WorldOrderSystem
     public static BlocData Bloc(int id) => _data.blocs.FirstOrDefault(bloc => bloc.id == id);
 
     public static string BlocName(BlocData bloc) => bloc == null ? "" :
-        (PartyIdeology)bloc.ideology is PartyIdeology.Centrism or PartyIdeology.SocialLiberalism or PartyIdeology.ConservativeLiberalism
-            or PartyIdeology.Capitalism or PartyIdeology.Libertarianism or PartyIdeology.SocialDemocracy ? LM.Get("world_bloc_name_free") : string.Format(LM.Get("world_bloc_name"),
+        IdeologyFamilies.DiplomaticCamp((PartyIdeology)bloc.ideology) == IdeologyFamilies.CampLiberal ? LM.Get("world_bloc_name_free") : string.Format(LM.Get("world_bloc_name"),
         PartySystem.GetIdeologyName(Enum.IsDefined(typeof(PartyIdeology), bloc.ideology) ? (PartyIdeology)bloc.ideology : PartyIdeology.Centrism));
 
     private static void Reindex()
@@ -268,7 +267,7 @@ public static partial class WorldOrderSystem
         if (main?.data == null || target?.data == null || main == target || main.IsInSameEmpire(target)) return 0;
         Profile a = ProfileOf(main), b = ProfileOf(target);
         if (!a.modern || !b.modern) return 0;
-        float distance = PartySystem.IdeologyDistance(a.ideology, b.ideology);
+        float distance = IdeologyFamilies.DiplomaticDistance(a.ideology, b.ideology);
         int value = distance <= CloseIdeology ? KinOpinion : distance >= OpposedIdeology ? FoeOpinion
             : distance >= FarIdeology ? WaryOpinion : 0;
         if (a.monarchy && b.radical || b.monarchy && a.radical) value += RevolutionaryOpinion;
@@ -318,21 +317,28 @@ public static partial class WorldOrderSystem
     private static int Cities(Empire empire) =>
         empire.kingdoms_list?.Where(kingdom => kingdom?.cities != null && !kingdom.isRekt()).Sum(kingdom => kingdom.cities.Count) ?? 0;
 
-    // 近代的主权国家：组建了政府、够得上近代国家，不是别国的附从与封臣
+    // 近代的主权国家：组建了政府、够得上近代国家，不是别国的附从与封臣。
+    // 不看眼下有没有元首：以前要求有，元首出缺的那一年被当成亡国，踢出阵营，条约、邦交、情报站全删
     private static List<Empire> States() => ModClass.EMPIRE_MANAGER.Where(empire =>
         empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom?.data != null &&
-        !empire.CoreKingdom.isRekt() && empire.CoreKingdom.HasRulerPerson() && StateModernization.IsModernPower(empire.CoreKingdom) &&
+        !empire.CoreKingdom.isRekt() && StateModernization.IsModernPower(empire.CoreKingdom) &&
         !WarlordEraSystem.Dependent(empire.CoreKingdom) && FeudalVassalService.GetOverlord(empire.CoreKingdom) == null &&
         Cities(empire) > 0).ToList();
 
     // 一国的旗号看立国理念(宪法定的、共和国建国时的，没有才看执政理念，见 WarlordEraSystem.GovernmentIdeology)：
     // 以前看执政理念，一换届阵营就跟着变色、盟主"改旗易帜"阵营瓦解
-    private static PartyIdeology Ideology(Empire empire) => WarlordEraSystem.GovernmentIdeology(empire);
+    // 用户 2026-12-20：多党竞争的国家看执政党(执政党换了外交倾向跟着换)；亲疏按理念家族算(见 IdeologyFamilies.DiplomaticDistance)，
+    // 自由民主一家里的换届不会让阵营变色
+    private static PartyIdeology Ideology(Empire empire) => IdeologyFamilies.PolicyIdeology(empire);
 
-    private static float Distance(Empire a, Empire b) => PartySystem.IdeologyDistance(Ideology(a), Ideology(b));
+    // 外交上的远近按理念家族(见 IdeologyFamilies.DiplomaticDistance)，不按坐标距离
+    private static float Distance(Empire a, Empire b) => IdeologyFamilies.DiplomaticDistance(Ideology(a), Ideology(b));
 
     private static float Distance(Empire empire, BlocData bloc) =>
-        PartySystem.IdeologyDistance(Ideology(empire), (PartyIdeology)bloc.ideology);
+        IdeologyFamilies.DiplomaticDistance(Ideology(empire), (PartyIdeology)bloc.ideology);
+
+    private static float Distance(BlocData x, BlocData y) =>
+        IdeologyFamilies.DiplomaticDistance((PartyIdeology)x.ideology, (PartyIdeology)y.ideology);
 
     private static bool Contact(Empire a, Empire b)
     {
@@ -426,7 +432,7 @@ public static partial class WorldOrderSystem
         for (int j = i + 1; j < _data.blocs.Count && era.cold_war > 0f; j++)
         {
             BlocData x = _data.blocs[i], y = _data.blocs[j];
-            if (PartySystem.IdeologyDistance((PartyIdeology)x.ideology, (PartyIdeology)y.ideology) < FarIdeology || ColdWarBetween(x, y) != null) continue;
+            if (Distance(x, y) < FarIdeology || ColdWarBetween(x, y) != null) continue;
             _data.cold_wars.Add(new ColdWarData
             {
                 a = x.id, b = y.id, since = now, tension = Mathf.Clamp(era.cold_war, 10f, 95f),
@@ -465,7 +471,7 @@ public static partial class WorldOrderSystem
             bloc.wartime.RemoveAll(id => !bloc.members.Contains(id));
             Empire leader = Living(bloc.leader_id);
             bool leaderFit = Keeps(leader) &&
-                             PartySystem.IdeologyDistance(Ideology(leader), (PartyIdeology)bloc.ideology) < FarIdeology;
+                             Distance(leader, bloc) < FarIdeology;
             if (!leaderFit)
             {
                 // 盟主倒了、衰了、改旗易帜了：同道的大国接手，没人接就散
@@ -702,7 +708,7 @@ public static partial class WorldOrderSystem
             BlocData x = _data.blocs[i], y = _data.blocs[j];
             Empire lx = LeaderOf(x), ly = LeaderOf(y);
             if (lx == null || ly == null) continue;
-            bool hostile = PartySystem.IdeologyDistance((PartyIdeology)x.ideology, (PartyIdeology)y.ideology) >= FarIdeology;
+            bool hostile = Distance(x, y) >= FarIdeology;
             ColdWarData war = ColdWarBetween(x, y);
             bool fighting = lx.CoreKingdom.isInWarWith(ly.CoreKingdom);
             // 同在对抗第三个阵营的，彼此不另开冷战(真打起来的除外)

@@ -507,7 +507,8 @@ public static partial class TerminalHost
     private static string ClassGroup(SocialClass social) => social switch
     {
         SocialClass.Army or SocialClass.Banner => "army", SocialClass.Noble or SocialClass.Landlord or SocialClass.SlaveOwner => "noble",
-        SocialClass.Merchant or SocialClass.Citizen => "merchant", SocialClass.Labour => "labour", SocialClass.Officer => "officer", SocialClass.Slave => "slave", _ => "peasant"
+        SocialClass.Merchant or SocialClass.Citizen or SocialClass.Capitalist => "merchant", SocialClass.Labour => "labour",
+        SocialClass.Officer or SocialClass.Intellectual => "officer", SocialClass.Slave => "slave", _ => "peasant"
     };
 
     // 怨从哪来：制度的写制度名，日子难过的写缘由

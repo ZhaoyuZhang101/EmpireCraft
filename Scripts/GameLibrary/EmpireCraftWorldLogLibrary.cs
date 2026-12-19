@@ -15,6 +15,8 @@ public static class EmpireCraftWorldLogLibrary
     public static WorldLogAsset history_emperor_new_year_name;
     public static WorldLogAsset history_new_emperor_west;
     public static WorldLogAsset history_new_king_west;
+    // 现代国家(废了君主制)的元首就任，见 HistoryRecordSystem.WritesAsHeadOfState
+    public static WorldLogAsset history_new_head_of_state;
     public static WorldLogAsset empire_powerful_minister_aquire_title;
     public static WorldLogAsset powerful_minister_controls_court_log;
     public static WorldLogAsset powerful_minister_nine_bestowments_log;
@@ -419,6 +421,19 @@ public static class EmpireCraftWorldLogLibrary
             {
                 wl.updateText(ref pText, pMessage, "$actor$", 1);
                 wl.updateText(ref pText, pMessage, "$place$", 2);
+            }
+        });
+        history_new_head_of_state = wl.add(new WorldLogAsset
+        {
+            id = nameof(history_new_head_of_state),
+            group = "emperors",
+            path_icon = "ui/icons/plots/plot_become_empire",
+            color = Toolbox.color_log_good,
+            text_replacer = delegate (WorldLogMessage pMessage, ref string pText)
+            {
+                wl.updateText(ref pText, pMessage, "$actor$", 1);
+                wl.updateText(ref pText, pMessage, "$place$", 2);
+                wl.updateText(ref pText, pMessage, "$office$", 3);
             }
         });
         royal_king_become_emperor_log = wl.add(new WorldLogAsset

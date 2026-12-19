@@ -214,19 +214,32 @@ public static class RepublicSystem
     private static FixedFaction LeadingReformParty(Empire empire, out float share)
     {
         share = 0f;
-        List<FixedFaction> reformers = PartySystem.GetParties(empire)
-            .Where(party => party.Ideology != PartyIdeology.Conservatism).ToList();
-        if (reformers.Count == 0) return null;
         ConstitutionalEconomyState state = State(empire);
+        bool constitutional = state?.constitutional_monarchy == true;
+        List<FixedFaction> reformers = PartySystem.GetParties(empire)
+            .Where(party => AbolitionistWeight(party.Ideology, constitutional) > 0f).ToList();
+        if (reformers.Count == 0) return null;
         int total = state?.parliament_seats?.Count ?? 0;
         Func<FixedFaction, float> weight = ParliamentSystem.HasParliament(empire) && total > 0
-            ? party => state.parliament_seats.Count(seat => seat.faction_id == party.GetID()) / (float)total
-            : party => party.CentralRatio / 100f;
+            ? party => state.parliament_seats.Count(seat => seat.faction_id == party.GetID()) / (float)total *
+                       AbolitionistWeight(party.Ideology, constitutional)
+            : party => party.CentralRatio / 100f * AbolitionistWeight(party.Ideology, constitutional);
         share = reformers.Sum(weight);
         return reformers.OrderByDescending(weight).First();
     }
 
     public static float GetAbolitionPressure(Empire empire) => State(empire)?.abolition_pressure ?? 0f;
+
+    // 一个党有几分想废君(以前凡不是保守派的都算废君派，英国式的君主立宪怎么也维持不住)：
+    //   社会主义、共产主义、无政府主义一心共和；社会民主、社会自由、自由意志一路在专制君主下要共和，君主立宪了只剩四成；
+    //   别的(中间派、保守自由、宗教民主……)专制之下三成想废，立了宪就不想了；保守派拥护君主
+    private static float AbolitionistWeight(PartyIdeology ideology, bool constitutional) => ideology switch
+    {
+        PartyIdeology.Socialism or PartyIdeology.Communism or PartyIdeology.Anarchism => 1f,
+        PartyIdeology.Conservatism => 0f,
+        _ when ModernizationRules.Republican(ideology) => constitutional ? 0.4f : 1f,
+        _ => constitutional ? 0f : 0.3f
+    };
 
     #endregion
 
@@ -299,6 +312,21 @@ public static class RepublicSystem
         state.republic_ideology = ideology;
         empire.CoreKingdom.GetOrCreate().ideology_country_suffix = PartySystem.PickCountrySuffix(empire, ideology);
         EnsureIdeologyBureau(empire);
+    }
+
+    // 首都起义得手(见 RevolutionSeizure)：君主当场被推翻，起事的党组建临时政府，君主与王室的处置同内战胜利。返回是否建成
+    public static bool SeizeCapital(Empire empire, FixedFaction party, PartyIdeology ideology)
+    {
+        if (empire?.data == null || IsRepublic(empire) || State(empire) == null || empire.CoreKingdom == null) return false;
+        Actor formerMonarch = KingdomRulerSummon.Take(empire, null, out _);
+        List<PersonView> royalFamily = SnapshotImmediateRoyalFamily(formerMonarch);
+        float grievance = party == null ? RevolutionGrievance : GetCoreGrievance(empire, party);
+        Actor head = Establish(empire, party, ideology, LeaderOf(party), OnePartyIdeologies.Contains(ideology) && party != null,
+            "republic_capital_uprising_history");
+        if (!IsRepublic(empire)) return false;
+        ResolveRevolutionaryRoyalFate(empire, formerMonarch, royalFamily, ideology, grievance, head);
+        RevolutionSystem.OnVictory(empire, ideology, head, null);
+        return true;
     }
 
     public static bool TryModernizeLateMonarchy(Empire empire)
@@ -456,6 +484,13 @@ public static class RepublicSystem
     {
         // 和平的两条路不再当年就换：先谈判一年(见 RevolutionSystem.BeginTalks)；已经在谈的不重提
         if (RevolutionSystem.InTalks(empire)) return false;
+        // 君主新近拒绝过逊位：不再谈，够条件就起兵
+        if (RevolutionSystem.RefusedRecently(empire))
+        {
+            if (!CanRevolt(empire, party)) return false;
+            beforeAct?.Invoke();
+            return StartRevolutionWar(empire, party);
+        }
         if (CanMassPoliticsTransition(empire, party))
         {
             beforeAct?.Invoke();
@@ -934,6 +969,8 @@ public static class RepublicSystem
             if (!leader.Exists) leader = leaderRealm.RulerPerson();
             Establish(origin, party, snapshot.republic_revolution_ideology, leader, false,
                 "regional_republic_abdication_history");
+            // 进入革命之后的激进期(以前同盟这一路不经过这里，打赢了也没有清洗、回摆)
+            RevolutionSystem.OnVictory(origin, snapshot.republic_revolution_ideology, leader.Body, war);
         }
         // 各省陆续独立(见 ProvincialCollapseSystem)：议和收场、三省以上的，联合建立共和国
         else if ((winner == WarWinner.Attackers ||
@@ -964,6 +1001,7 @@ public static class RepublicSystem
                     kingdomId: leaderRealm.id);
                 TranslateHelper.LogEventMessage(text, leaderRealm);
             }
+            if (origin != null && !origin.IsArchived()) RevolutionSystem.OnBreakaway(origin);
         }
         else if (origin != null && !origin.IsArchived())
         {
@@ -978,6 +1016,8 @@ public static class RepublicSystem
             string text = string.Format(LM.Get("regional_republic_failed_history"),
                 snapshot.republic_revolution_party_name, origin.GetEmpireFullName());
             Record(origin, text, PartyPeople.Person(snapshot.republic_revolution_leader_id));
+            // 余党转入地下(以前同盟兵败不经过这里，形势、组织原样留着)
+            RevolutionSystem.OnDefeat(origin, snapshot.republic_revolution_ideology);
         }
         if (alliance != null && alliance.isAlive()) World.world.alliances.dissolveAlliance(alliance);
     }
@@ -1049,12 +1089,42 @@ public static class RepublicSystem
             foreach (PersonView victim in victims) ExecuteRevolutionaryVictim(victim, text, revolutionaryLeader);
             return;
         }
-        if (UnityEngine.Random.value >= executeChance) return;
+        if (UnityEngine.Random.value >= executeChance)
+        {
+            // 没被处决的：温和一路多半放逐出境，激进一路软禁看管(以前只记处决，其余什么也没发生)
+            bool exile = UnityEngine.Random.value < ideology switch
+            {
+                PartyIdeology.Communism or PartyIdeology.Anarchism or PartyIdeology.Fascism => 0.3f,
+                PartyIdeology.Socialism or PartyIdeology.Authoritarianism => 0.5f,
+                _ => 0.75f
+            };
+            Kingdom refuge = exile ? Refuge(republic) : null;
+            string fate = refuge != null
+                ? string.Format(LM.Get("republic_monarch_exiled_history"), formerMonarch.getName(), republic.GetEmpireFullName(),
+                    refuge.GetKingdomFullName())
+                : string.Format(LM.Get("republic_monarch_confined_history"), formerMonarch.getName(), republic.GetEmpireFullName());
+            RecordRevolutionaryFate(republic, fate, formerMonarch);
+            ConstitutionalEconomyState fallen = State(republic);
+            if (fallen != null && refuge != null)
+            {
+                fallen.exiled_monarch_id = formerMonarch.id;
+                fallen.exiled_monarch_refuge = refuge.id;
+            }
+            return;
+        }
         string execution = string.Format(LM.Get("republic_monarch_executed_history"),
             formerMonarch.getName(), republic.GetEmpireFullName(), PartySystem.GetIdeologyName(ideology));
         RecordRevolutionaryFate(republic, execution, formerMonarch);
         ExecuteRevolutionaryVictim(PersonView.Of(formerMonarch), execution, revolutionaryLeader);
     }
+
+    // 流亡去处：邻近的君主国里最大的一个
+    private static Kingdom Refuge(Empire republic) => World.world.kingdoms.list
+        .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild && kingdom.GetEmpire() != republic &&
+                          RegimeManager.IsMonarchy(kingdom.GetRegime()?.type) && (kingdom.cities?.Count ?? 0) > 0 &&
+                          (kingdom.GetEmpire() == null || !IsRepublic(kingdom.GetEmpire())))
+        .OrderByDescending(kingdom => republic.IsNeighbourWith(kingdom) ? 1 : 0)
+        .ThenByDescending(kingdom => kingdom.cities.Count).FirstOrDefault();
 
     private static void RecordRevolutionaryFate(Empire republic, string history, Actor subject)
     {
@@ -1520,6 +1590,13 @@ public static class RepublicSystem
         TributaryAbolitionService.OnMonarchyAbolished(empire);
     }
 
+    // 立国即一党专政的理念(社会主义、共产主义、法西斯……)
+    public static bool FoundsOneParty(PartyIdeology ideology) => OnePartyIdeologies.Contains(ideology);
+
+    // 社会主义一党制的统一战线里能留下的友党
+    public static bool UnitedFrontAlly(PartyIdeology ruling, PartyIdeology ally) => IdeologyFamilies.IsSocialist(ruling) &&
+        ally is PartyIdeology.Centrism or PartyIdeology.Socialism or PartyIdeology.Communism;
+
     public static void ApplyFoundingPartyRule(Empire empire)
     {
         ConstitutionalEconomyState state = State(empire);
@@ -1528,10 +1605,8 @@ public static class RepublicSystem
         FixedFaction ruling = PartySystem.GetParties(empire)
             .FirstOrDefault(party => party.Ideology == state.republic_ideology);
         if (ruling == null) return;
-        List<FixedFaction> allies = IdeologyFamilies.IsSocialist(ruling.Ideology)
-            ? PartySystem.GetParties(empire).Where(party => party != ruling &&
-                party.Ideology is PartyIdeology.Centrism or PartyIdeology.Socialism or PartyIdeology.Communism).ToList()
-            : new List<FixedFaction>();
+        List<FixedFaction> allies = PartySystem.GetParties(empire)
+            .Where(party => party != ruling && UnitedFrontAlly(ruling.Ideology, party.Ideology)).ToList();
         PartyBanSystem.Close(empire, ruling, allies, "party_ban_founding_history");
     }
 

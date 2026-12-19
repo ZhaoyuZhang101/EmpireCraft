@@ -92,6 +92,7 @@ public static class PartySystem
     internal static float FoundingShare(int parties) =>
         IdeologyPopulationSystem.PartyFoundingShare + FoundSharePerParty * Mathf.Max(0, parties);
     private const int FoundRecruits = 6;
+    internal const float OppositionShare = 0.05f;
     private const float SwitchMargin = 25f;
     private const int MaxSwitchesPerYear = 5;
     private const float SwitchChance = 0.35f;
@@ -155,7 +156,10 @@ public static class PartySystem
         { SocialClass.SlaveOwner, new Vector2(70f, -60f) },
         { SocialClass.Guoren, new Vector2(-20f, -20f) },
         { SocialClass.Yeren, new Vector2(-50f, -15f) },
-        { SocialClass.Banner, new Vector2(35f, -60f) }
+        { SocialClass.Banner, new Vector2(35f, -60f) },
+        // 资本家要市场、要宪政保产权；知识分子偏进步、要言论自由
+        { SocialClass.Capitalist, new Vector2(80f, 45f) },
+        { SocialClass.Intellectual, new Vector2(-20f, 60f) }
     };
 
     // 政党沿用派系类型(制度立场、立宪态度按类型算)，理念 → 最接近的派系类型
@@ -327,6 +331,23 @@ public static class PartySystem
     // 理念在光谱上的坐标：x 经济(-100 左 ~ 100 右)，y 权力(100 自由 ~ -100 极权)
     public static Vector2 GetPosition(PartyIdeology ideology) => IdeologyPositions[ideology];
 
+    public static Vector2 GetClassPosition(SocialClass socialClass) =>
+        ClassPositions.TryGetValue(socialClass, out Vector2 position) ? position : Vector2.zero;
+
+    // 限制选举下有选举权的阶层
+    public static bool Enfranchised(SocialClass socialClass) => RestrictedFranchise.Contains(socialClass);
+
+    // 纲领漂移得转向了另一种理念(见 PartyPlatformSystem)：党名不改，理念、派系类型、阶层亲近、诉求换成新理念的
+    public static void Realign(Empire empire, FixedFaction party, PartyIdeology ideology)
+    {
+        // 有诉求正在走的等它走完再转(换诉求表会把进行中的那一条丢掉)
+        if (party == null || !party.IsParty || party.Ideology == ideology || party.GetAnyTFactionRuns() != null) return;
+        string name = party.Name;
+        double founded = party.PartyFoundedAt;
+        ConvertToParty(empire, party, ideology, name);
+        party.PartyFoundedAt = founded;
+    }
+
     public static string GetRouteName(IdeologyRoute route) => LM.Get($"ideology_route_{route}");
 
     // 开放党禁带来保守、中间理念；两种自由主义由启蒙与宪政科技带来。
@@ -431,15 +452,14 @@ public static class PartySystem
 
     private static SocialClass ClassOf(Actor actor) => actor.GetOrCreate().socialClass;
 
+    // 一个人对一个党的亲近：按党的纲领位置(会随选民漂移)，理念六成、阶层利益四成(见 PartyPlatformSystem)
     private static float MemberAffinity(Actor actor, FixedFaction party) =>
-        (100f - Distance(IdeologyPopulationSystem.Get(actor), party.Ideology) * 0.9f) * 0.75f +
-        GetAffinity(party.Ideology, ClassOf(actor)) * 0.25f;
+        PartyPlatformSystem.VoterAffinity(IdeologyPopulationSystem.Get(actor), ClassOf(actor), party);
 
     // 同上，按人认(纯净地图下没有实体的党员、数据官员：立场、阶层见 PartyPeople)
     private static float MemberAffinity(PersonView person, FixedFaction party) =>
         person.Body != null ? MemberAffinity(person.Body, party)
-            : (100f - Distance(PartyPeople.IdeologyOf(person), party.Ideology) * 0.9f) * 0.75f +
-              GetAffinity(party.Ideology, PartyPeople.ClassOf(person)) * 0.25f;
+            : PartyPlatformSystem.VoterAffinity(PartyPeople.IdeologyOf(person), PartyPeople.ClassOf(person), party);
 
     #endregion
 
@@ -484,6 +504,8 @@ public static class PartySystem
         TryFoundParty(empire, regime, citizens);
         DriftMembers(empire, citizens);
         TrySplit(empire, regime, state);
+        // 纲领往选民挪(见 PartyPlatformSystem)
+        if (PublicOpinionSystem.HasCompetitiveElections(empire)) PartyPlatformSystem.Yearly(empire, GetParties(empire), citizens);
         // 各地另立(互保同盟)要等矛盾攒到成熟(见 RevolutionSystem)：以前平时每年也按一点机会凭空另立
         if (!RepublicSystem.TryMassPoliticsTransition(empire) && !RevolutionSystem.InTalks(empire) &&
             RevolutionSystem.Tension(empire) >= RevolutionSystem.RipeAt)
@@ -505,19 +527,34 @@ public static class PartySystem
             supported.Add(population.Where(pair => available.Contains(pair.Key))
                 .OrderByDescending(pair => pair.Value).Select(pair => pair.Key)
                 .DefaultIfEmpty(PartyIdeology.Conservatism).First());
-        foreach (FixedFaction faction in regime.GetPlayerFactions().Where(faction => faction != null && !faction.Ban && !faction.IsParty).ToList())
+        List<FixedFaction> factions = regime.GetPlayerFactions()
+            .Where(faction => faction != null && !faction.Ban && !faction.IsParty).ToList();
+        // 立国即一党专政的共和国(剧本开局的社会主义国家等)：旧派系不各自改组成政党。与立国理念最近的派系就是执政党，
+        // 社会主义的统一战线另留中间派、社会主义、共产主义一路的友党，其余并入执政党
+        // (以前照样各自改组，实测某社会主义国家开局改出了"保皇党→民政党""军国主义者→保守党"五个党)
+        ConstitutionalEconomyState founding = empire.data.constitutional_economy;
+        FixedFaction ruling = null;
+        if (founding?.is_republic == true && string.IsNullOrWhiteSpace(founding.one_party_id) &&
+            RepublicSystem.FoundsOneParty(founding.republic_ideology) && factions.Count > 0)
         {
-            FactionClassSystem.EnsureProfile(faction);
-            // 派系原来偏向哪些阶层，就落到光谱上这些阶层立场的加权中心附近
-            Vector2 weighted = Vector2.zero;
-            float total = 0f;
-            foreach (KeyValuePair<SocialClass, float> pair in faction.ClassAffinities.Where(pair => pair.Value > 0f))
+            Vector2 target = GetPosition(founding.republic_ideology);
+            ruling = factions.OrderBy(faction => Vector2.Distance(ReorganizePosition(faction), target))
+                .ThenByDescending(faction => faction.CentralRatio).First();
+            available.Add(founding.republic_ideology);
+            supported.Add(founding.republic_ideology);
+            factions.Remove(ruling);
+            factions.Insert(0, ruling);
+        }
+        foreach (FixedFaction faction in factions)
+        {
+            PartyIdeology ideology = faction == ruling ? founding.republic_ideology
+                : NearestIdeology(ReorganizePosition(faction), candidate => available.Contains(candidate) && supported.Contains(candidate));
+            if (ruling != null && faction != ruling &&
+                (ideology == founding.republic_ideology || !RepublicSystem.UnitedFrontAlly(founding.republic_ideology, ideology)))
             {
-                weighted += ClassPositions[pair.Key] * pair.Value;
-                total += pair.Value;
+                Absorb(empire, regime, ruling, faction);
+                continue;
             }
-            PartyIdeology ideology = NearestIdeology(total > 0f ? weighted / total : Vector2.zero,
-                candidate => available.Contains(candidate) && supported.Contains(candidate));
             string originName = faction.Name;
             ConvertToParty(empire, faction, ideology, NewPartyName(empire, ideology));
             faction.OriginFactionName = originName;
@@ -526,6 +563,13 @@ public static class PartySystem
         }
         if (lines.Count == 0) return;
         Record(empire, string.Format(LM.Get("party_reorganized_history"), string.Join(LM.Get("list_separator"), lines)), null);
+    }
+
+    // 改组时派系落在光谱上的位置：原来偏向哪些阶层，就落到这些阶层立场的加权中心附近
+    private static Vector2 ReorganizePosition(FixedFaction faction)
+    {
+        FactionClassSystem.EnsureProfile(faction);
+        return ClassCenter(faction) ?? Vector2.zero;
     }
 
     // 派系/政党代表的理念：政党就是它的理念；党禁前的派系按它偏向的阶层落到光谱上最近的理念(与开放党禁时改组的算法一致)
@@ -586,14 +630,17 @@ public static class PartySystem
     private static void TryFoundParty(Empire empire, Regime regime, List<PersonView> citizens)
     {
         List<FixedFaction> parties = GetParties(empire);
-        if (parties.Count >= MaxParties || Random.value > FoundChance) return;
+        // 有议会、没有党禁，却只有一个党：反对派很快结成，门槛只要 OppositionShare、不看冷却
+        // (以前照样要等那个理念攒到一成三，实测某国一党独占议会五十年、届届 35/35 席)
+        bool lonely = parties.Count == 1 && ParliamentSystem.HasParliament(empire) && !RepublicSystem.IsOneParty(empire);
+        if (parties.Count >= MaxParties || !lonely && Random.value > FoundChance) return;
         ConstitutionalEconomyState state = empire.data?.constitutional_economy;
-        if (state != null && state.party_founded_at >= 0d && Date.getYearsSince(state.party_founded_at) < FoundCooldownYears) return;
+        if (!lonely && state != null && state.party_founded_at >= 0d && Date.getYearsSince(state.party_founded_at) < FoundCooldownYears) return;
         var represented = new HashSet<PartyIdeology>(parties.Select(party => party.Ideology));
         Dictionary<PartyIdeology, int> counts = IdeologyPopulationSystem.GetEmpireCounts(empire);
         int population = counts.Values.Sum();
         if (population == 0) return;
-        float share = FoundingShare(parties.Count);
+        float share = lonely ? OppositionShare : FoundingShare(parties.Count);
         PersonView founder = citizens
             .Where(person => !PartyPeople.LeadsFaction(person))
             .Where(person => !represented.Contains(PartyPeople.IdeologyOf(person)) &&
@@ -1014,14 +1061,15 @@ public static class PartySystem
         var votes = parties.ToDictionary(party => party, _ => 0f);
         if (parties.Count == 0) return votes;
         AddBackgroundVotes(votes, parties, cities, universal);
+        // 一票主投最近的党(见 PartyPlatformSystem.SplitVote)
+        var affinity = new float[parties.Count];
+        var share = new float[parties.Count];
         foreach (Actor citizen in citizens)
         {
             if (!universal && !RestrictedFranchise.Contains(ClassOf(citizen))) continue;
-            Dictionary<FixedFaction, float> weights = parties.ToDictionary(party => party,
-                party => Mathf.Max(0f, MemberAffinity(citizen, party)) + 1f);
-            float sum = weights.Values.Sum();
-            foreach (KeyValuePair<FixedFaction, float> pair in weights)
-                votes[pair.Key] += pair.Value / sum;
+            for (int i = 0; i < parties.Count; i++) affinity[i] = MemberAffinity(citizen, parties[i]);
+            PartyPlatformSystem.SplitVote(affinity, share, parties.Count);
+            for (int i = 0; i < parties.Count; i++) votes[parties[i]] += share[i];
         }
         var voterIds = new HashSet<long>(citizens.Select(actor => actor.id));
         foreach (FixedFaction party in parties)
@@ -1044,6 +1092,7 @@ public static class PartySystem
     {
         if (cities == null || !CityPopulationSystem.AbstractPopulationEnabled) return;
         var weights = new float[parties.Count];
+        var affinity = new float[parties.Count];
         foreach (City city in cities)
         {
             Data.CityPopulationData data = CityPopulationSystem.Get(city);
@@ -1052,16 +1101,10 @@ public static class PartySystem
             {
                 float adults = group.Background * BackgroundAdultShare;
                 if (adults <= 0f || !universal && !RestrictedFranchise.Contains(group.social_class)) continue;
-                float sum = 0f;
                 for (int i = 0; i < parties.Count; i++)
-                {
-                    FixedFaction party = parties[i];
-                    float affinity = (100f - Distance(group.ideology, party.Ideology) * 0.9f) * 0.75f +
-                                     GetAffinity(party.Ideology, group.social_class) * 0.25f;
-                    weights[i] = Mathf.Max(0f, affinity) + 1f;
-                    sum += weights[i];
-                }
-                for (int i = 0; i < parties.Count; i++) votes[parties[i]] += adults * weights[i] / sum;
+                    affinity[i] = PartyPlatformSystem.VoterAffinity(group.ideology, group.social_class, parties[i]);
+                PartyPlatformSystem.SplitVote(affinity, weights, parties.Count);
+                for (int i = 0; i < parties.Count; i++) votes[parties[i]] += adults * weights[i];
             }
         }
     }

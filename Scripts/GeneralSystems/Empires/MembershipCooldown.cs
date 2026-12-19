@@ -254,6 +254,8 @@ public static class MembershipCooldown
         double joinedAt = data.TimestampEmpire;
         data.left_empire_id = empire.id;
         data.left_empire_at = Now;
+        // 离开近代国家的成员不再是公国、伯爵领(见 StateModernization.OnLeftEmpire)
+        StateModernization.OnLeftEmpire(kingdom, empire);
         if (GodActing)
         {
             MarkRelease(kingdom, empire, null);

@@ -60,7 +60,7 @@ public class EmpireCraftActorCheckTax: GameAIActorBase
             TreasuryCategory category = pActor.GetOrCreate().socialClass switch
             {
                 SocialClass.Peasant or SocialClass.Landlord => TreasuryCategory.LandTax,
-                SocialClass.Labour => TreasuryCategory.IndustrialTax,
+                SocialClass.Labour or SocialClass.Capitalist => TreasuryCategory.IndustrialTax,
                 SocialClass.Merchant => TreasuryCategory.CommercialTax,
                 _ => TreasuryCategory.ResidentTax
             };

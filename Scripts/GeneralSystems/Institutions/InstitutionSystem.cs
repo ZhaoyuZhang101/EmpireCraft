@@ -2120,6 +2120,8 @@ public static partial class InstitutionSystem
                 float modern = EconomicCycleSystem.GrievanceShift(empire, socialClass) + LabourSystem.GrievanceShift(empire, socialClass) +
                                ModernPolicySystem.GrievanceShift(empire, socialClass) + ConglomerateSystem.GrievanceShift(empire, socialClass) +
                                CompanySystem.GrievanceShift(empire, socialClass) +
+                               // 工业化的阴暗面与赢家输家(见 IndustrializationSystem.GrievanceShift)
+                               IndustrializationSystem.GrievanceShift(empire, socialClass) +
                                // 汽车、电器这些消费品买不买得到(见 CommodityMarketSystem.ConsumerSatisfaction)
                                (socialClass is SocialClass.Citizen or SocialClass.Labour
                                    ? CommodityMarketSystem.ConsumerGrievanceShift(empire.CoreKingdom) : 0f) -

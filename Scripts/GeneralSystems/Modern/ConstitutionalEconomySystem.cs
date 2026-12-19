@@ -350,8 +350,8 @@ public static class ConstitutionalEconomySystem
              Date.getYearsSince(state.last_ai_constitution_attempt) >= Config.ai_attempt_interval_years))
         {
             state.last_ai_constitution_attempt = World.world.getCurWorldTime();
-            // 示范效应：同文化已有国家立宪、邻国立宪或共和，发起立宪要的议会支持随之降低
-            if (GetParliamentarySupport(empire) >= Config.ai_start_support - StateModernization.ConstitutionSupportBonus(empire))
+            // 示范效应与工业化都算进立宪的声势(见 ReformSupport)
+            if (ReformSupport(empire) >= Config.ai_start_support)
                 StartReform(empire);
         }
     }
@@ -733,11 +733,30 @@ public static class ConstitutionalEconomySystem
         if (InstitutionDefinitionRegistry.IsConstitutionRequiringCompositeEmpire(line) &&
             !CompositeEmpireService.IsMultiethnic(empire))
         { reason = "constitution_requires_composite"; return false; }
-        if (GetParliamentarySupport(empire) < Config.support_threshold)
+        if (ReformSupport(empire) < Config.support_threshold)
         { reason = "constitution_requires_support"; return false; }
         reason = "";
         return true;
     }
+
+    // 立宪的声势：议会(或朝中)站在宪制一边的占比，加上示范效应(同文化、邻国已立宪或共和，至多 20)，
+    // 再加上工业化(工业化满格 +15：资本家、知识分子、工人都要宪政)。
+    // 以前示范效应只从 AI 发起门槛 55 里扣，发起时又硬要求实际支持 50，示范最多省 5 分；工业化与立宪无关
+    public const float IndustrialReformSupport = 15f;
+
+    public static float ReformSupport(Empire empire) => Math.Min(100f, GetParliamentarySupport(empire) +
+        StateModernization.ConstitutionSupportBonus(empire) + IndustrializationSystem.Empire(empire) * IndustrialReformSupport +
+        MonarchStance(empire));
+
+    // 君主自己的态度(开明专制、自上而下的改革)：明君 +10，暴君 -15
+    public const float WiseMonarchReform = 10f, TyrantMonarchReform = -15f;
+
+    public static float MonarchStance(Empire empire) => !IsMonarchy(empire) ? 0f : RulerQualitySystem.Of(empire) switch
+    {
+        RulerQualitySystem.Grade.Wise => WiseMonarchReform,
+        RulerQualitySystem.Grade.Tyrant => TyrantMonarchReform,
+        _ => 0f
+    };
 
     #endregion
 
@@ -808,7 +827,7 @@ public static class ConstitutionalEconomySystem
             CancelReform(state);
             return;
         }
-        if (!state.capitalist_budding || GetParliamentarySupport(empire) < config.support_threshold) return;
+        if (!state.capitalist_budding || ReformSupport(empire) < config.support_threshold) return;
         // 时代锁在工业时代以前：进行中的制宪停在原处，解锁后接着走
         if (TechnologySystem.EraLockBlocksModern) return;
         int minimumYears = InstitutionSystem.GetReformEnvironment(empire).EffectiveMinimumYears;

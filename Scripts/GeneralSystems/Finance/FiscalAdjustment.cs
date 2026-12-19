@@ -24,18 +24,24 @@ public static class FiscalAdjustment
     public const int MinMonths = 12;
     public const float RaiseReserveMonths = 6f, CutReserveMonths = 24f, CutBurden = 60f;
 
+    // 执政党的税赋取向(见 GovernmentProgramSystem.TaxLean)：左翼加赋的上限高一成、减赋要苛政 80；右翼库银够一年半、苛政四成就减
+    public const float LeftCeilingBonus = 0.1f, LeftCutBurden = 80f, RightCutReserveMonths = 18f, RightCutBurden = 40f;
+
     // 纯判定(回归测这一段)：正数加几档，负数减几档，0 不动；不越过 AutoCeiling、Empire.AutoMinimumTaxRate
-    public static int Decide(float baseRate, long operatingBalance, int months, long expense, long money, float burden)
+    public static int Decide(float baseRate, long operatingBalance, int months, long expense, long money, float burden, int lean = 0)
     {
         if (months < MinMonths || expense <= 0) return 0;
         float monthly = expense / (float)months;
-        if (operatingBalance < 0 && money < monthly * RaiseReserveMonths && baseRate < AutoCeiling - 0.001f)
+        float ceiling = AutoCeiling + (lean > 0 ? LeftCeilingBonus : 0f);
+        float cutReserve = lean < 0 ? RightCutReserveMonths : CutReserveMonths;
+        float cutBurden = lean > 0 ? LeftCutBurden : lean < 0 ? RightCutBurden : CutBurden;
+        if (operatingBalance < 0 && money < monthly * RaiseReserveMonths && baseRate < ceiling - 0.001f)
         {
             float deficit = -operatingBalance / (float)expense;
             int steps = deficit >= LargeDeficit ? RaiseLarge : deficit >= MiddleDeficit ? RaiseMiddle : RaiseSmall;
-            return Math.Max(1, Math.Min(steps, (int)Math.Round((AutoCeiling - baseRate) / Empire.TaxStep)));
+            return Math.Max(1, Math.Min(steps, (int)Math.Round((ceiling - baseRate) / Empire.TaxStep)));
         }
-        if (operatingBalance > 0 && money > monthly * CutReserveMonths && burden >= CutBurden &&
+        if (operatingBalance > 0 && money > monthly * cutReserve && burden >= cutBurden &&
             baseRate > Empire.AutoMinimumTaxRate + 0.001f)
         {
             int steps = money > monthly * CutLargeReserveMonths && burden >= CutLargeBurden ? CutLarge : CutSmall;
@@ -92,7 +98,7 @@ public static class FiscalAdjustment
             !ConstitutionalEconomySystem.CanChangeTax(empire) || AiRulerBook.Settled(core, "tax")) return;
         TreasuryReport report = TreasurySystem.Report(core);
         int step = Decide(empire.data.TaxRate, report.operating_balance, report.months, report.expense, empire.CurrentMoney,
-            HarshRuleSystem.GetBurden(empire));
+            HarshRuleSystem.GetBurden(empire), GovernmentProgramSystem.TaxLean(empire));
         if (step == 0) return;
         if (step > 0) empire.AddTaxRate(step * Empire.TaxStep);
         else empire.SubTaxRate(-step * Empire.TaxStep, Empire.AutoMinimumTaxRate);

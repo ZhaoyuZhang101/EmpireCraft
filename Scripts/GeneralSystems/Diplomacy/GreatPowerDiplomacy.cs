@@ -58,7 +58,15 @@ public static class GreatPowerDiplomacy
     public static int EmperorRivalry(Kingdom a, Kingdom b)
     {
         if (Bound(a, b)) return 0;
-        if (SameCivilization(a, b)) return SameCivilizationRivalry;
+        // 两个近代国家：没有"天下只容一个皇帝"这回事(以前同文明的英法、两德也互相 -200，压过理念与阵营)，只按远近略有相忌
+        bool modern = BothModern(a, b);
+        if (SameCivilization(a, b) && !modern) return SameCivilizationRivalry;
+        int proximity = Proximity(a, b);
+        return modern ? Mathf.RoundToInt(proximity * ConnectivitySystem.Config.modern_rivalry_scale) : proximity;
+    }
+
+    private static int Proximity(Kingdom a, Kingdom b)
+    {
         if (a.capital == null || b.capital == null) return -20;
         float isolation = ConnectivitySystem.Isolation(a, b, ConnectivityMode.People);
         if (isolation >= 0f)
@@ -71,6 +79,8 @@ public static class GreatPowerDiplomacy
         float distance = Vector2.Distance(a.capital.city_center, b.capital.city_center);
         return distance > 300f ? -5 : distance > 150f ? -20 : -50;
     }
+
+    private static bool BothModern(Kingdom a, Kingdom b) => StateModernization.IsModernPower(a) && StateModernization.IsModernPower(b);
 
     // 通好之国的好感
     public static int PactOpinionOf(Kingdom main, Kingdom target) =>
@@ -118,6 +128,8 @@ public static class GreatPowerDiplomacy
     {
         Kingdom ca = a.CoreKingdom, cb = b.CoreKingdom;
         if (Active(a, b) || SameCivilization(ca, cb) || ca.isInWarWith(cb) || BarredByConquest(ca, cb)) return;
+        // 两个近代国家改走近代条约(互不侵犯、同盟，见 Diplomacy/Modern)，不再结古式的通好；已结的约照旧到期
+        if (BothModern(ca, cb)) return;
         ConnectivityConfig config = ConnectivitySystem.Config;
         // 约满不久的不续；手上的约已经够数的不再添
         if (Pacts(a).TryGetValue(b.id, out double last) && last >= 0d &&

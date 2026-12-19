@@ -1072,6 +1072,7 @@ namespace EmpireCraft.Scripts.HelperFunc
             if (emperor == null || emperor.data == null || emperor.kingdom == null || city == null) return;
             var empire = emperor.GetEmpire();
             if (empire?.data == null) return;
+            if (LogNewHeadOfState(emperor, city, empire, isNew)) return;
             new WorldLogMessage(EmpireCraftWorldLogLibrary.history_new_emperor,
                 emperor.data.name,
                 city.GetCityName(),
@@ -1134,11 +1135,32 @@ namespace EmpireCraft.Scripts.HelperFunc
             emperor.RecordPersonalHistory(string.Format(LM.Get("personal_history_new_year_name"), empire.data.year_name),
                 "personal_history_new_year_name");
         }
+        // 废了君主制的国家换元首：写"就任总统/主席……"，不写登基、加冕为皇帝
+        private static bool LogNewHeadOfState(Actor leader, City city, Empire empire, bool isNew)
+        {
+            if (!HistoryRecordSystem.WritesAsHeadOfState(empire)) return false;
+            string cityName = city?.data != null && !city.isRekt()
+                ? city.GetCityName()
+                : leader.kingdom.capital?.GetCityName() ?? "";
+            new WorldLogMessage(EmpireCraftWorldLogLibrary.history_new_head_of_state,
+                leader.data.name,
+                cityName,
+                HistoryRecordSystem.HeadOfStateTitle(empire))
+            {
+                color_special1 = leader.kingdom.getColor()._color_text,
+                color_special2 = leader.kingdom.getColor()._color_text,
+                color_special3 = leader.kingdom.getColor()._color_text
+            }.RecordIntoEmpire(empire);
+            if (empire.data.currentHistory != null) empire.data.currentHistory.is_first = isNew;
+            return true;
+        }
+
         public static void LogNewEmperorWest(Actor emperor, City city, bool isNew = false)
         {
             if (emperor?.data == null || emperor.isRekt() || emperor.kingdom?.data == null) return;
             var empire = emperor.GetEmpire();
             if (empire == null || empire.data == null || empire.IsArchived()) return;
+            if (LogNewHeadOfState(emperor, city, empire, isNew)) return;
             string cityName = city?.data != null && !city.isRekt()
                 ? city.GetCityName()
                 : emperor.kingdom.capital?.GetCityName() ?? "";

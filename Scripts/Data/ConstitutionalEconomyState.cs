@@ -217,6 +217,11 @@ public sealed class ConstitutionalEconomyState
     public double abdication_talks_since = -1d;
     public string abdication_party_id = "";
     public string abdication_route = "";
+    // 君主上一次拒绝逊位的时间(见 RevolutionSystem.ResolveTalks)：五年里不再谈，组织够了就起兵；旧档 -1
+    public double abdication_refused_at = -1d;
+    // 革命后流亡在外的废君与他投奔的国家(见 RepublicSystem.ResolveRevolutionaryRoyalFate)；旧档 -1
+    public long exiled_monarch_id = -1L;
+    public long exiled_monarch_refuge = -1L;
     // 革命之后：成功的时间；阶段 1 激进 2 回摆 4 落幕；激进程度(0~100)；清洗过几回；领着革命的人；上一次旧党反扑
     public double post_revolution_since = -1d;
     public int post_revolution_phase;

@@ -72,6 +72,8 @@ public static class DataManager
         FamousTalentSystem.ResetWorldState();
         PersonalTieSystem.ResetAvengers();
         CityPopulationSystem.ResetWorldState();
+        IndustrializationSystem.Clear();
+        PartyFinanceSystem.ResetWorldState();
         MapWallSystem.ResetWorldState();
         RoadPaintSystem.ResetWorldState();
         string loadPath = Path.Combine(loadRootPath, EmpireCraftSaveFileName);

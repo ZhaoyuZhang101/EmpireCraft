@@ -77,4 +77,32 @@ public static class MediaSystem
 
     public static float CrossBorderExposurePerYear(int link) => CrossBorderExposure[link];
     public static float CrossBorderPressureFactor(int link) => CrossBorderPressure[link];
+
+    // ───────── 传媒与革命(用户 2026-12-20 "书籍和通讯方式的进步也没能影响革命") ─────────
+    // 动员：书报印得多、电讯通得快，革命组织长得快(见 RevolutionSystem)。机械印刷 + 广播约是手抄本时代的两倍半
+    private static readonly float[] MobilizationPrint = { 0.4f, 0.5f, 0.65f, 0.8f, 1f };
+    private static readonly float[] MobilizationComm = { 0f, 0.15f, 0.3f, 0.4f };
+    // 跨国传染：邻国的革命多快传过来(0 级只靠接壤往来)
+    private static readonly float[] Contagion = { 0.35f, 0.6f, 0.85f, 1f };
+
+    public static float MobilizationFactor(Kingdom kingdom) =>
+        MobilizationPrint[PrintLevel(kingdom)] + MobilizationComm[CommLevel(kingdom)];
+
+    public static float ContagionFactor(Kingdom source, Kingdom target) => Contagion[LinkLevel(source, target)];
+
+    // 审查压得住几成动员：严格审查在驿传时代压掉一半，电讯越发达越难管(广播时代只剩两成)；宽松的言论不压
+    public static float CensorshipEfficacy(Empire empire)
+    {
+        if (empire?.CoreKingdom == null || ConstitutionSystem.GetSpeech(empire) != ConstitutionSpeech.Strict) return 0f;
+        return UnityEngine.Mathf.Max(0.15f, 0.5f - 0.1f * CommLevel(empire.CoreKingdom));
+    }
+
+    // 严格审查每年的开销(每百户一枚起，报刊、电讯越发达要管的越多；付不起就只压得住一半，见 RevolutionSystem)
+    public static int CensorshipCost(Empire empire)
+    {
+        if (empire?.CoreKingdom == null || ConstitutionSystem.GetSpeech(empire) != ConstitutionSpeech.Strict) return 0;
+        int households = CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.FiscalHouseholds(empire) : empire.CountPopulation();
+        int scale = 1 + CommLevel(empire.CoreKingdom) + (PrintLevel(empire.CoreKingdom) >= PrintPress ? 1 : 0);
+        return global::System.Math.Max(3, households / 100) * scale;
+    }
 }

@@ -203,8 +203,8 @@ public static class FactionClassSystem
     {
         SocialClass.Peasant or SocialClass.Labour or SocialClass.Slave or SocialClass.Guoren or SocialClass.Yeren =>
             "faction_class_group_common",
-        SocialClass.Merchant or SocialClass.Officer or SocialClass.Citizen => "faction_class_group_middle",
-        SocialClass.Noble or SocialClass.Landlord or SocialClass.SlaveOwner => "faction_class_group_elite",
+        SocialClass.Merchant or SocialClass.Officer or SocialClass.Citizen or SocialClass.Intellectual => "faction_class_group_middle",
+        SocialClass.Noble or SocialClass.Landlord or SocialClass.SlaveOwner or SocialClass.Capitalist => "faction_class_group_elite",
         SocialClass.Army => "faction_class_group_military",
         _ => "faction_class_group_common"
     };

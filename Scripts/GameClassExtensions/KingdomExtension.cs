@@ -403,6 +403,13 @@ public static class KingdomExtension
         // 立国出身(见 StateModernization)：1 从共和国分出、共和派起事或剧本按文化立(本文化已废君就能一立国即现代政体)；
         // 2 从君主国割据自立；0 旧档或别的途径立的(照本文化的君主政体)
         public int modern_origin;
+        // 近代立国(见 StateModernization.MarkFounding/OnLeftEmpire)：从现代政体分出，或起事、离开时母国已是近代国家——
+        // 不照本文化的君主政体立成公国、伯爵领、苏丹国，立成现代国家。剧本搭局不记；旧档为 false
+        public bool modern_founding;
+        // 明君开明新政(见 StateModernization.TryRevolution)：推行新政的君主编号，一朝只推一次；旧档为 0
+        public long enlightened_reform_ruler;
+        // 独立君主国的立宪阶梯(见 StateModernization.TryRevolution)：0 专制、1 钦定宪法(君主仍握大权)、2 责任内阁；旧档 0
+        public int kingdom_constitution;
         // 独立君主国的共和风潮(见 StateModernization.TryRevolution)：逐年积累 0~100；风潮已起、提示过了
         public float revolution_tension;
         public bool revolution_warned;

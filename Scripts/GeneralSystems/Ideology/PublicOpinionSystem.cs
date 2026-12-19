@@ -34,6 +34,9 @@ public static class PublicOpinionSystem
 
     private const float SupportDistance = 45f;
     private const float FarDistance = 90f;
+    // 忠诚反对派：有合法政党替自己说话、能靠选票换掉政府的，不认同执政党只算这么多成异见
+    // (以前多党制里谁上台都有一大半人"抵制"，冷却期一满就倒阁改选，日本两年一次大选、两党轮流下台)
+    private const float LoyalOppositionWeight = 0.3f;
     private const float BasePressure = 10f;
     private const int WaveYearsToRevolt = 2;
     // 罢工城市占比达到这个值即为全国总罢工：记入史书，革命浪潮中革命提前一年爆发
@@ -68,6 +71,18 @@ public static class PublicOpinionSystem
 
     private static ConstitutionalEconomyState State(Empire empire) => empire?.data?.constitutional_economy;
 
+    // 议会里有竞争性选举：有议会、不是一党制、不走民主集中制
+    public static bool HasCompetitiveElections(Empire empire) =>
+        ParliamentSystem.HasParliament(empire) && !RepublicSystem.IsOneParty(empire) && !PartyBanSystem.UsesDemocraticCentralism(empire);
+
+    // 能替民众说话的合法政党理念：只有竞争性选举之下才算；一党制、党禁之下反对派无处发声
+    private static List<PartyIdeology> LegalVoices(Empire empire)
+    {
+        if (!HasCompetitiveElections(empire)) return new List<PartyIdeology>();
+        return PartySystem.GetParties(empire).Where(party => party != null && !party.Ban)
+            .Select(party => party.Ideology).Distinct().ToList();
+    }
+
     private static PartyIdeology? GetGoverning(Empire empire)
     {
         FixedFaction party = PartySystem.GetGovernmentParty(empire);
@@ -99,12 +114,18 @@ public static class PublicOpinionSystem
             return;
         }
         float support = 0f, far = 0f, middle = 0f;
+        List<PartyIdeology> voices = LegalVoices(empire);
         foreach (KeyValuePair<PartyIdeology, int> pair in counts)
         {
             float share = (float)pair.Value / total;
             float distance = PartySystem.IdeologyDistance(pair.Key, governing);
-            if (distance <= SupportDistance) support += share;
-            else if (distance > FarDistance) far += share;
+            if (distance <= SupportDistance)
+            {
+                support += share;
+                continue;
+            }
+            if (voices.Any(voice => PartySystem.IdeologyDistance(pair.Key, voice) <= SupportDistance)) share *= LoyalOppositionWeight;
+            if (distance > FarDistance) far += share;
             else middle += share;
         }
         float hostilePressure = state.ideology_pressure
@@ -123,7 +144,9 @@ public static class PublicOpinionSystem
         // 顺应民意的让步：异见减免，每年消退三个百分点(见 AcceptPreferred)
         float concession = Mathf.Max(0f, state.opinion_concession);
         state.opinion_concession = Mathf.Max(0f, concession - ConcessionDecay);
-        float dissent = Mathf.Clamp01(-concession + far + middle * 0.5f + cynicism + Mathf.Min(0.25f, hostilePressure / 200f) +
+        // 政绩(见 PartyFinanceSystem.UpdateApproval)：做得差不论理念都有人骂，做得好压掉一些异见，±0.2
+        float performance = (50f - PartyFinanceSystem.Approval(empire)) / 250f;
+        float dissent = Mathf.Clamp01(-concession + far + middle * 0.5f + cynicism + performance + Mathf.Min(0.25f, hostilePressure / 200f) +
                                       HarshRuleSystem.DissentBonus(empire) -
                                       (PartyBanSystem.HasConsultation(empire) ? PartyBanSystem.ConsultationDissent : 0f) +
                                       (grievance * 0.15f + strikeShare * 0.5f + demonstrationShare * 0.15f) * backlash);
@@ -366,9 +389,14 @@ public static class PublicOpinionSystem
         {
             // 君主国：建立共和(够票就和平退位，不够就革命战争)；保守主义本身拥护君主，不走这条路
             if (preferred == PartyIdeology.Conservatism) return;
-            Announce(empire, string.Format(LM.Get("public_opinion_revolution_log"), empire.GetEmpireName(),
-                ideologyName));
-            RepublicSystem.PushRepublic(empire, party);
+            // 真起事了(谈判、起兵)才写"君主制摇摇欲坠"；找不到起事的地方只是一场骚乱
+            bool acted = false;
+            RepublicSystem.PushRepublic(empire, party, () =>
+            {
+                acted = true;
+                Announce(empire, string.Format(LM.Get("public_opinion_revolution_log"), empire.GetEmpireName(), ideologyName));
+            });
+            if (!acted) Announce(empire, string.Format(LM.Get("public_opinion_riot_log"), empire.GetEmpireName(), ideologyName));
             return;
         }
 

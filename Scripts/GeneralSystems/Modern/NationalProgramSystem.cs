@@ -134,6 +134,8 @@ public static class NationalProgramSystem
             Air => great ? tense || core.hasEnemies() ? 2 : 1 : core.hasEnemies() || tense ? 1 : 0,
             _ => tense ? great ? 2 : 1 : great && war != null || core.hasEnemies() ? 1 : 0
         };
-        return Mathf.Max(0, slump ? wanted - 1 : wanted);
+        // 执政党的施政纲领：威权一路多要一档军备，自由一路少要一档(见 GovernmentProgramSystem)
+        if (kind == Arms) wanted += GovernmentProgramSystem.ArmsBias(empire);
+        return Mathf.Clamp(slump ? wanted - 1 : wanted, 0, MaxLevel);
     }
 }

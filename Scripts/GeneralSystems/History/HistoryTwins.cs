@@ -42,14 +42,14 @@ public sealed class HistoryTwins
     }
 
     private static readonly string[] Founded =
-        { "history_new_empire", "history_new_empire_west", "history_new_kingdom_west", "become_new_empire_log", "become_new_empire_west_log", "become_new_kingdom_west_log" };
+        { "history_new_empire", "history_new_empire_west", "history_new_kingdom_west", "history_new_government", "become_new_empire_log", "become_new_empire_west_log", "become_new_kingdom_west_log" };
     private static readonly string[] Named =
     {
         "history_empire_name_selected", "empire_name_reason_dominion", "empire_name_reason_own", "empire_name_reason_enfeoffed", "empire_name_reason_grand",
         "empire_name_reason_grand_meaning", "empire_name_reason_restored", "empire_name_reason_banner", "empire_name_reason_ancestral"
     };
     private static readonly string[] Routed = { "empire_formation_route_history", "empire_formation_route_history_king" };
-    private static readonly string[] Enthroned = { "history_new_emperor", "history_new_emperor_west", "history_new_king_west" };
+    private static readonly string[] Enthroned = { "history_new_emperor", "history_new_emperor_west", "history_new_king_west", "history_new_head_of_state" };
     private static readonly string[] Accession =
     {
         "accession_history_deposed", "accession_history_coup", "accession_history_strife", "accession_history_palace_coup", "accession_history_usurp",
@@ -69,7 +69,7 @@ public sealed class HistoryTwins
         foreach (string keep in Accession.Concat(new[] { "history_powerful_minister_usurpation" }))
         {
             if (keep != "history_powerful_minister_usurpation") Add(keep, "history_powerful_minister_usurpation", 1);
-            foreach (string drop in Founded.Take(3)) Add(keep, drop, 1, "annals_join_state");
+            foreach (string drop in Founded.Take(4)) Add(keep, drop, 1, "annals_join_state");
             Add(keep, "become_new_empire_log", 1, "annals_join_name");
             Add(keep, "become_new_empire_west_log", 1, "annals_join_name");
             Add(keep, "become_new_kingdom_west_log", 1, "annals_join_name");
@@ -79,6 +79,7 @@ public sealed class HistoryTwins
             Add(keep, "history_new_emperor", 1, "annals_join_era");
             Add(keep, "history_new_emperor_west", 1);
             Add(keep, "history_new_king_west", 1);
+            Add(keep, "history_new_head_of_state", 1);
             foreach (string drop in Routed) Add(keep, drop, 1, "annals_join_right");
             foreach (string drop in Named) Add(keep, drop, 1);
         }
