@@ -3658,6 +3658,8 @@ public static class WorldMapScenario
                 {
                     Divide(p.empire, divisions);
                     if (!_divided) Reorganize(p.empire);
+                    // 剧本写的分道一个没设成(城已被别处划走)也照样并孤城：以前只在设成了才并，满图单城小圈留着
+                    FoldExclaves(p.empire);
                 }));
             foreach (WorldMapColony colony in p.data.colonies)
             {
@@ -4095,7 +4097,6 @@ public static class WorldMapScenario
                 }
             }
         }
-        if (_divided) FoldExclaves(empire);
     }
 
     // 剧本列明的行政区里跟本区隔开的城(用户 2026-12-19 "很影响版图观感")：

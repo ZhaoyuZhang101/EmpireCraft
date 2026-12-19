@@ -55,6 +55,9 @@ public static class EmpireCraftStrategicScheduler
         // 世界地图剧本进世界后的安排(行政区、多京、殖民地、兵力、名人……)，等各国的城表就绪再做(见 WorldMapScenario.TickAfterLoad)；
         // 加载界面等它做完才揭开，暂停着也照做
         using (FrameProfiler.Measure("剧本·进世界安排")) EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapScenario.TickAfterLoad();
+        // 进世界安排做完以前(盖房补粮要走几百帧，见 WorldMapScenario.AfterLoadPending，有上限不会一直等)各国不动：以前这几百帧里
+        // 帝国按王国法理自己先划了省(用户 2026-12-20 盛唐开局图上是"巴蜀道""广西道")，剧本写的分道一个没设成，孤城并省也没跑
+        if (EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapScenario.AfterLoadPending) return;
         if (Config.paused) return;
         // 自定剧本的剧情事件(每年查一次，见 ScenarioEventSystem)
         using (FrameProfiler.Measure("剧情事件")) EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.Tick();
