@@ -17,6 +17,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   留待"按法理整合行政区"决议整体重划。首都、王畿等受保护的直辖城、战时代管的城不动。
 //   战时只动不在前线的城(见 EnfeoffmentHelper.DeferCity；以前帝国一有战事就整年不做，常年打仗的帝国从不划界)，
 //   每个帝国每年最多改隶两座城，免得版图一夜大变。
+// 按法理理不到的孤悬城(本省法理里却被隔开、省拼了几块法理后没人管的、平叛收回后散在别省里的；用户 2026-12-20 图上满是单城小圈)：
+//   照开局并孤城的规矩(见 ProvinceExclaves)每年另并几片，前线、战时代管、受保护的直辖城不动；并进中央的只并按法理本就归中央的，
+//   不然来年又按法理改隶出去，来回倒手。世界地图预设剧本不按法理改隶，孤悬的城照样并。
 public static class InternalBoundarySystem
 {
     private const int MovesPerYear = 2;
@@ -50,8 +53,9 @@ public static class InternalBoundarySystem
     private static void FixOne(Empire empire)
     {
         if (empire?.data == null || empire.isRekt() || empire.IsArchived() ||
-            WorldMap.WorldMapWilderness.FixedLayout ||
             AdministrationReorganizationSystem.IsRunning(empire) || ZhouEraSystem.RoyalReclaimBlocked(empire)) return;
+        // 世界地图预设剧本照史实的行政区，不按法理改隶；孤悬的城照样并(开局原样没动过的城不并，见 PreservesAdministration)
+        bool byTitle = !WorldMap.WorldMapWilderness.FixedLayout;
         Kingdom core = empire.CoreKingdom;
         if (core == null || core.isRekt()) return;
         bool atWar = empire.HasTerritorialWar();
@@ -75,8 +79,9 @@ public static class InternalBoundarySystem
 
         HashSet<long> protectedCities = empire.GetProtectedDirectCityIds();
         int moves = 0;
-        foreach (Kingdom source in empire.kingdoms_list.ToArray())
+        foreach (Kingdom source in byTitle ? empire.kingdoms_list.ToArray() : Array.Empty<Kingdom>())
         {
+            if (moves >= MovesPerYear) break;
             if (source == null || source.isRekt() || source.cities == null) continue;
             if (source != core && !source.IsAdministrativeKingdomType()) continue;
             KingdomTitle own = source == core ? null : RegionTitle(source);
@@ -102,8 +107,23 @@ public static class InternalBoundarySystem
                 FiscalDiagnostics.Count("行政区划界");
                 TranslateHelper.LogEventMessage(string.Format(LM.Get("internal_boundary_dejure"),
                     city.GetCityName(), title.data.name, source.GetKingdomName(), target.GetKingdomName()), core);
-                if (++moves >= MovesPerYear) return;
+                if (++moves >= MovesPerYear) break;
             }
         }
+
+        // 并孤悬的城
+        bool Rebelling(Kingdom kingdom) => kingdom == null || kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling();
+        bool StaysWithCore(City city) => city.GetTitle() is not { } title || !Usable(title) || title == coreMain || title == coreCapital ||
+                                         !holders.ContainsKey(title);
+        ProvinceExclaves.Fold(empire, protectedCities, ProvinceRules.Config.yearly_folds,
+            skip: city => city == core.capital || Rebelling(city.kingdom) || WartimeCustodySystem.InCustody(city) ||
+                          WorldMap.WorldMapWilderness.PreservesAdministration(city) || EnfeoffmentHelper.DeferCity(city, core, atWar),
+            allow: (part, target) => !Rebelling(target) && (target != core || part.All(StaysWithCore)),
+            moved: (from, part, to) =>
+            {
+                FiscalDiagnostics.Count("行政区划界");
+                TranslateHelper.LogEventMessage(string.Format(LM.Get("internal_boundary_enclave"),
+                    string.Join(LM.Get("list_separator"), part.Select(city => city.GetCityName())), from.GetKingdomName(), to.GetKingdomName()), core);
+            });
     }
 }

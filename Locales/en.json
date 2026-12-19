@@ -238,6 +238,7 @@
   "faction_strength_breakdown": "Strength share {0}%: offices {1:0}% · renown {2:0}% · classes {3:0}% of the court · favor ×{4:0.00}. Actual share moves a quarter of the way toward it each year.",
   "faction_required_traits": "Required traits",
   "internal_boundary_dejure": "Internal boundaries: {0} lies in the {1} de jure title and moves from {2} to {3}",
+  "internal_boundary_enclave": "Internal boundaries: {0}, cut off inside {2}, moves from {1} to {2}",
   "empire_category_culture": "Culture & Religion",
   "empire_category_culture_description": "Culture, nation and edification layers with culture setup; religions and holy cities; tech rollback; culture brushes.",
   "empire_category_ideology": "Ideology Seeds",

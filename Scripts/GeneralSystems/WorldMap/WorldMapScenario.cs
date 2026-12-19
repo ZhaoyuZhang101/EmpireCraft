@@ -4099,72 +4099,13 @@ public static class WorldMapScenario
         }
     }
 
-    // 剧本列明的行政区里跟本区隔开的城(用户 2026-12-19 "很影响版图观感")：
-    //   · 京畿里跟都城隔开的(各行政区都没列上的：宋金开局金的归德孤悬在河南路中间)：并进四周挨得最多的那个行政区；
-    //     京畿该留的(多京、京畿法理，见 Empire.GetProtectedDirectCityIds)不动；
-    //   · 别的行政区里整片被同一个行政区围住、不靠海的(南雄州孤悬在江南西路里)：并进围住它的那个；
-    //   · 小图上只分到一两块地、被几个行政区夹着的(滁州夹在淮南西路、江南东路之间)：并进挨得最多的那个；
-    //     再大的、靠海的照剧本列的行政区不动。
-    // 四周没有本国行政区的(海岛)不动。直隶不收也不拆
-    private const int TinyExclaveZones = 2;
-
+    // 剧本列明的行政区里跟本区隔开的城(用户 2026-12-19 "很影响版图观感")：开局并一遍，规矩见 ProvinceExclaves(之后每年还有 InternalBoundarySystem 接着并)
     private static void FoldExclaves(Empire empire)
     {
-        Kingdom core = empire?.CoreKingdom;
-        if (core?.capital == null || core.capital.isRekt()) return;
+        if (empire?.CoreKingdom?.capital == null || empire.CoreKingdom.capital.isRekt()) return;
         RefreshCityLists();
-        static HashSet<City> Touching(City city)
-        {
-            var found = new HashSet<City>();
-            foreach (TileZone zone in city.zones)
-                foreach (TileZone next in zone.neighbours ?? global::System.Array.Empty<TileZone>())
-                    if (next?.city != null && next.city != city && !next.city.isRekt()) found.Add(next.city);
-            return found;
-        }
-        static bool Coastal(List<City> part) => part.Any(city => city.zones.Any(zone =>
-            (zone.neighbours ?? global::System.Array.Empty<TileZone>()).Any(next => next != null && next.city == null && next.tiles_with_ground == 0)));
-        bool Member(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && kingdom.GetEmpire() == empire &&
-                                        (kingdom == core || kingdom.IsAdministrativeKingdomType() && !MultiCapitalSystem.IsZhili(kingdom));
-        HashSet<long> kept = empire.GetProtectedDirectCityIds();
-        int moved = 0;
-        foreach (Kingdom realm in World.world.kingdoms.list.Where(Member).ToList())
-        {
-            var own = new HashSet<City>(World.world.cities.list.Where(city => city?.data != null && !city.isRekt() && city.kingdom == realm));
-            if (own.Count < 2) continue;
-            List<City> Part(City from)
-            {
-                var part = new List<City> { from };
-                own.Remove(from);
-                for (int i = 0; i < part.Count; i++)
-                    foreach (City next in Touching(part[i]))
-                        if (own.Remove(next)) part.Add(next);
-                return part;
-            }
-            var parts = new List<List<City>>();
-            while (own.Count > 0) parts.Add(Part(own.Contains(realm.capital) ? realm.capital : own.First()));
-            List<City> main = parts.FirstOrDefault(part => part.Contains(realm.capital)) ?? parts.OrderByDescending(part => part.Count).First();
-            foreach (List<City> part in parts)
-            {
-                if (part == main) continue;
-                // 四周别家的地块按家数(挨得多的在前)
-                List<Kingdom> around = part.SelectMany(city => city.zones).SelectMany(zone => zone.neighbours ?? global::System.Array.Empty<TileZone>())
-                    .Where(next => next?.city != null && !next.city.isRekt() && next.city.kingdom != realm).GroupBy(next => next.city.kingdom)
-                    .OrderByDescending(group => group.Count()).ThenBy(group => group.Key.id).Select(group => group.Key).ToList();
-                Kingdom target;
-                if (realm == core)
-                {
-                    if (part.Any(city => kept.Contains(city.id))) continue;
-                    target = around.FirstOrDefault(kingdom => kingdom != core && Member(kingdom));
-                }
-                else if (Coastal(part)) continue;
-                else if (around.Count == 1) target = Member(around[0]) ? around[0] : null;
-                else target = part.Sum(city => city.zones.Count) <= TinyExclaveZones ? around.FirstOrDefault(Member) : null;
-                if (target == null) continue;
-                foreach (City city in part) city.joinAnotherKingdom(target);
-                moved += part.Count(city => city.kingdom == target);
-                LogService.LogInfo($"[EmpireCraft][世界地图] {empire.GetEmpireName()} {realm.data.name} 孤悬的 {string.Join("、", part.Select(city => city.GetCityName()))} 并进 {target.data.name}");
-            }
-        }
+        int moved = ProvinceExclaves.Fold(empire, empire.GetProtectedDirectCityIds(), moved: (from, part, to) =>
+            LogService.LogInfo($"[EmpireCraft][世界地图] {empire.GetEmpireName()} {from.data.name} 孤悬的 {string.Join("、", part.Select(city => city.GetCityName()))} 并进 {to.data.name}"));
         if (moved > 0) RefreshCityLists();
     }
 

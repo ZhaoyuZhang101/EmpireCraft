@@ -241,6 +241,7 @@
   "faction_strength_breakdown": "实力应得 {0}%：官职占本朝 {1:0}% · 名望 {2:0}% · 阶层 {3:0}% · 圣眷 ×{4:0.00}。实际占比每年向应得靠拢四分之一。",
   "faction_required_traits": "所需特质",
   "internal_boundary_dejure": "行政区划界：{0}属{1}法理，由{2}改隶{3}",
+  "internal_boundary_enclave": "行政区划界：{0}孤悬在{2}境内，由{1}改隶{2}",
   "empire_category_culture": "文化与宗教",
   "empire_category_culture_description": "文化、民族、教化图层与文化配置，宗教与圣地，科技回退，以及易俗笔刷。",
   "empire_category_ideology": "理念种子",
