@@ -816,6 +816,41 @@ public static class EmpireCraftNamePlateLibrary
         AssetManager.nameplates_library.map_modes_nameplates[assetRelation.map_mode] = assetRelation;
         AssetManager.nameplates_library.dict["plate_relation"] = assetRelation;
 
+        // AI 势力图层：各国挂国名，名字前标对所看之国是哪一档(见 AiRealmMap.Plates)
+        NameplateAsset assetAiRealm = new NameplateAsset
+        {
+            id = "plate_ai_realm",
+            path_sprite = "ui/nameplates/nameplate_kingdom",
+            map_mode = MetaTypeExtension.AiRealm,
+            padding_left = 26,
+            padding_right = 8,
+            padding_top = -2,
+            banner_only_mode_scale = 2.5f,
+            action_main = (manager, asset) =>
+            {
+                if (!IsNameplateReady) return;
+                TerritoryLabelRenderer.HideAll();
+                int shown = 0;
+                foreach ((Kingdom kingdom, EmpireCraft.Scripts.Layer.RadianceMapColor color, string text, int priority) in
+                         EmpireCraft.Scripts.Layer.AiRealmMap.Plates().OrderByDescending(plate => plate.priority))
+                {
+                    if (!isWithinCamera(kingdom.capital.city_center)) continue;
+                    if (shown++ >= asset.max_nameplate_count) break;
+                    NameplateText plate = manager.prepareNext(asset, kingdom);
+                    ShowTextForCity(plate, kingdom.capital, text, color.getColor(), null, priority);
+                    plate.nano_object = kingdom;
+                    plate._show_banner_kingdom = true;
+                    if (plate._banner_kingdoms != null)
+                    {
+                        plate._banner_kingdoms.gameObject.SetActive(true);
+                        plate._banner_kingdoms.load(kingdom);
+                    }
+                }
+            }
+        };
+        AssetManager.nameplates_library.map_modes_nameplates[assetAiRealm.map_mode] = assetAiRealm;
+        AssetManager.nameplates_library.dict["plate_ai_realm"] = assetAiRealm;
+
         // 财富图层不画任何铭牌(用户要求，只看色块；城市富庶度与国库见悬停提示，见 WealthMap.ShowTooltip)
         NameplateAsset assetWealth = new NameplateAsset
         {

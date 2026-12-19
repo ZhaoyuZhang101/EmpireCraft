@@ -223,8 +223,13 @@ public static class EdictHerald
         Pane head = card.Sub(2f, 2f, Wide - 4f, 38f, "Head").Style(ShellStyle.Header, ShellArt.Nation(entry.Realm));
         head.Flag(entry.Realm, 6f, 5f, 34f);
         head.Icon(Icon(entry.Kind), 44f, 7f, 24f);
-        head.Text(entry.Title, 72f, 0f, Wide - 190f, 38f, ShellColors.Cream, 17f);
-        head.Text(entry.Era, Wide - 150f, 0f, 112f, 38f, ShellColors.Hex(0xD8C9A0), 13f, TextAnchor.MiddleRight);
+        head.Text(entry.Title, 72f, 0f, Wide - 232f, 38f, ShellColors.Cream, 17f);
+        head.Text(entry.Era, Wide - 158f, 0f, 86f, 38f, ShellColors.Hex(0xD8C9A0), 13f, TextAnchor.MiddleRight);
+        // 定位：镜头飞到这一国近来办事的城(见 AiRulerMap.Focus)，没有就飞到都城
+        Kingdom realm = entry.Realm;
+        Pane locate = head.Sub(Wide - 66f, 6f, 26f, 26f, "Locate").Style(ShellStyle.ChipOn);
+        locate.Icon("compass", 2f, 2f, 22f);
+        locate.Hit(0f, 0f, 26f, 26f, () => Locate(realm), LM.Get("ai_ruler_herald_locate"));
         head.Square(Wide - 36f, 6f, "–", Fold, LM.Get("ai_ruler_herald_fold"));
         float x = 10f;
         card.Avatar(entry.Who, x, 48f, 56f, null, entry.Who.Alive ? () => ShellPeople.Open(entry.Who) : null, entry.Realm);
@@ -278,6 +283,11 @@ public static class EdictHerald
         RectTransform rect = pane.Rect;
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
         rect.anchoredPosition = new Vector2(0f, y * Pane.K);
+    }
+
+    private static void Locate(Kingdom realm)
+    {
+        if (AiRulerMap.Focus(realm) is { } city) World.world.locatePosition(city.city_center);
     }
 
     private static string Icon(string kind) => kind switch { "oracle" => "sun", "story" => "open_book", _ => "tablet" };

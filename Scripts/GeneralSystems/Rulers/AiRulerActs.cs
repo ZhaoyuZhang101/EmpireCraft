@@ -62,6 +62,8 @@ public static class AiRulerActs
         if (act.city && person >= 0L && AiRulerWorks.CityOf(self, person) == null) return "ai_ruler_why_city";
         AiRulerFreedom free = Rules.Freedom(seat.freedom);
         if (act.opinion is { } least && DiplomacyLedger.Opinion(target, self) < least + free.opinion) return "ai_ruler_why_cold";
+        // 打着仗：不花在兵上的先停、不减税、没用的不办(见 AiRulerWar)
+        if (AiRulerWar.Guard(act, self, value) is { } wartime) return wartime;
         switch (act.id)
         {
             case "declare":
@@ -74,7 +76,9 @@ public static class AiRulerActs
                 War war = WarBetween(self, target);
                 if (war == null) return "diplomacy_reason_not_at_war";
                 if (!PeaceTable.Usable(war)) return "ai_ruler_why_table";
-                return WarPeaceRules.MayNegotiate(war) ? null : "ai_ruler_why_soon";
+                if (!WarPeaceRules.MayNegotiate(war)) return "ai_ruler_why_soon";
+                // 刚被拒过的不再去求，等局势变了(又丢了城)或过了一阵
+                return AiRulerWar.PeaceWhy(seat, self, target);
             case "ally": return DiplomacyLaws.AllianceBlocked ? "ai_ruler_why_law" : DiplomacyActions.Check(Diplomacy(act.id), self, target);
             case "stand":
                 return SurrenderSystem.Peril(self) is { } last ? SurrenderSystem.Why(last, self, SurrenderRules.Stand) : "surrender_why_firm";
@@ -129,6 +133,8 @@ public static class AiRulerActs
         }
         if (act.power == "name") return AiRulerNames.Why(seat, act.id, self, value, person);
         if (AiRulerHands.Owns(act.id)) return AiRulerHands.Why(seat, act.id, self, value, person);
+        // 调兵、纵横、不战而取(见 AiRulerReach)
+        if (AiRulerReach.Owns(act.id)) return AiRulerReach.Why(seat, act, self, target, value, person);
         if (IsWork(act)) return AiRulerWorks.Why(seat, act.id, self, value, person);
         return PolicyWhy(act.id, self, value);
     }
@@ -259,9 +265,14 @@ public static class AiRulerActs
             case "peace":
                 War war = WarBetween(self, target);
                 var deal = new PeaceDeal();
-                if (!PeaceTable.MediateDeal(war, deal)) return "ai_ruler_why_refused";
-                string terms = PeaceTable.Summary(war, deal);
-                if (!PeaceTable.SignDeal(war, deal, target)) return "ai_ruler_why_refused";
+                // 签了仗就没了：条件先记下
+                string terms = PeaceTable.MediateDeal(war, deal) ? PeaceTable.Summary(war, deal) : null;
+                if (terms == null || !PeaceTable.SignDeal(war, deal, target))
+                {
+                    AiRulerWar.Refused(seat, self, target);
+                    return "ai_ruler_why_refused";
+                }
+                AiRulerWar.Made(seat, target);
                 deed.to = terms;
                 return null;
             case "stand":
@@ -300,6 +311,7 @@ public static class AiRulerActs
         }
         if (act.power == "name") return AiRulerNames.Run(seat, act.id, self, deed);
         if (AiRulerHands.Owns(act.id)) return AiRulerHands.Run(seat, act.id, self, deed);
+        if (AiRulerReach.Owns(act.id)) return AiRulerReach.Run(seat, act, self, target, deed);
         if (IsWork(act)) return AiRulerWorks.Run(seat, act.id, self, deed);
         return act.power == "policy" ? Policy(act.id, Own(self), int.Parse(deed.value)) : DiplomacyActions.Do(Diplomacy(act.id), self, target, WarGoal.None);
     }

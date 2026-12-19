@@ -1374,7 +1374,25 @@ def obj_market(img):
         over(img, shade(ellipse([186, y, 234, y + 16]), BRASS, bevel=4, gloss=0.9))
 
 
+def obj_ai_realm(img):
+    """AI 势力图层：展开的地图卷，中间一块朱红本国，外面一圈金线圈出的势力范围(淡金藩属)，一支朱箭指向右上的先打之国。"""
+    for x in (34, 222):
+        over(img, shade(rrect([x - 14, 40, x + 14, 208], 12), WOOD, bevel=10, grain=0.3))
+        over(img, shade(ellipse([x - 16, 30, x + 16, 50]), BRASS, bevel=6))
+        over(img, shade(ellipse([x - 16, 198, x + 16, 218]), BRASS, bevel=6))
+    over(img, shade(rrect([46, 52, 214, 196], 4), PARCH, bevel=14, gloss=0.4, grain=0.35))
+    rim = [(62, 112), (84, 74), (132, 70), (156, 98), (150, 150), (122, 182), (76, 178), (58, 148)]
+    over(img, shade(poly(rim), GOLD, bevel=8, gloss=0.8, grain=0.1))
+    over(img, shade(lines([rim + [rim[0]]], 9), LACQ, bevel=2))
+    core = poly([(82, 110), (98, 90), (126, 92), (136, 118), (124, 152), (92, 156), (78, 136)])
+    over(img, shade(core, RED, bevel=6, gloss=0.5, grain=0.3))
+    over(img, shade(poly([(166, 58), (208, 58), (208, 112), (174, 104)]), IRON, bevel=5, grain=0.2))
+    over(img, shade(lines([[(128, 118), (172, 88)]], 14), LACQ, bevel=3))
+    over(img, shade(poly([(160, 72), (200, 62), (184, 102)]), LACQ, bevel=3))
+
+
 GODPOWERS = {
+    "ai_realm_layer": (obj_ai_realm, None),
     "edification_layer": (obj_edification, None),
     "market_layer": (obj_market, None),
     "governance_layer": (obj_governance, None),

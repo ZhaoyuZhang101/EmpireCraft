@@ -128,6 +128,8 @@ public static class AiRuler
     public static void Tick()
     {
         UI.Components.EdictHerald.Update();
+        UI.Components.AiRulerMap.Tick();
+        UI.Components.AiRealmPanel.Tick();
         AiRulerOmens.Hook();
         Collect();
         AiRulerAudience.Tick();
@@ -154,6 +156,8 @@ public static class AiRuler
             // 生气：先记这一月的事(要看上月的战事、城池，在 Watch 记新的之前)
             AiRulerLife.Month(seat, realm);
             Watch(seat, realm);
+            // 失城、得城、罢兵、盟国被攻也另议，放手那挡半年一议；AI 下的军令读档后照旧挂上(见 AiRulerReach)
+            AiRulerReach.Month(seat, realm);
             AiRulerCourse.Month(seat, realm);
             AiRulerTally.Month(seat, realm);
         }
@@ -241,7 +245,7 @@ public static class AiRuler
         ScribeProvider provider = ProviderOf(seat);
         AiRulerLife.Prepare(seat, realm);
         string system = Rules.SystemText(seat.person, ScribeSettings.Current.Language, AiRulerNames.FlagParts() + "\n" + AiRulerLife.System),
-            user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about));
+            user = AiRulerBrief.Text(seat, realm, string.Format(AiRulerRules.Of(Rules.causes, cause), about), cause);
         var ask = new AiRulerAsk { Seat = seat, Cause = cause, About = about, Provider = provider.id, Grave = Rules.ponder.Contains(cause) || !AiRulerCourse.Running(seat.plan) };
         string refused = ask.Launch(provider, system, user, Rules.Detail(seat.detail).tokens, Rules.idle_seconds);
         if (refused == "wait") return false;
@@ -287,7 +291,8 @@ public static class AiRuler
         Asks.Remove(ask);
         _due = true;
         AiRulerSeat seat = ask.Seat;
-        Charge(seat, ask.Charge());
+        (long tokens, double cost) used = ask.Charge();
+        Charge(seat, used);
         if (ask.Failed == "busy" && ask.Shared && seat.active)
         {
             // 不是它坏了，是同时问得多了：往后这家一次问一国，这一问重新排上
@@ -313,7 +318,8 @@ public static class AiRuler
         var made = new AiRulerDecision
         {
             at = now, year = Date.getCurrentYear(), era = era, cause = ask.Cause, title = reply.Title, reason = reply.Reason, model = ask.Model,
-            situation = AiRulerBrief.Situation(realm), cities = WarSituation.SideCities(realm), army = WarSituation.SideWarriors(realm), money = realm.GetMoney(), heart = AiRulerBrief.Heart(realm)
+            situation = AiRulerBrief.Situation(realm), cities = WarSituation.SideCities(realm), army = WarSituation.SideWarriors(realm), money = realm.GetMoney(), heart = AiRulerBrief.Heart(realm),
+            sent = ask.Sent, cached = ask.Cached, received = ask.Received, cost = used.cost
         };
         // 眼下等批的这件它看过了：没批的交还朝廷自决
         AiRulerBook.Seen(seat, realm);
@@ -328,6 +334,7 @@ public static class AiRuler
         AiRulerWorks.TellPosts(realm, made.deeds);
         AiRulerLife.Apply(seat, realm, ask.Cause, reply, made);
         seat.decisions.Add(made);
+        seat.made = Math.Max(seat.made + 1, seat.decisions.Count);
         if (seat.decisions.Count > Rules.keep_decisions) seat.decisions.RemoveRange(0, seat.decisions.Count - Rules.keep_decisions);
         if (made.title.Length > 0 && made.deeds.Exists(deed => deed.done))
             EventRecorder.Record(realm.IsEmpire() ? realm.GetEmpire() : null, string.Format(LM.Get("ai_ruler_history"), realm.GetKingdomFullName(), made.title),

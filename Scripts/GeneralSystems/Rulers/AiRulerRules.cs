@@ -23,7 +23,9 @@ public sealed class AiRulerAct
     public bool many;
     // 自拟的名字：最多几个字，写的是 AiRulerRules 里那一项的名目；空 = 不是自拟的
     public string free = "";
-    public bool Points => target || person || city;
+    // 点的是别的编号(敌城、军)：由 AiRulerReach 自己认，见各事的说明
+    public bool pick;
+    public bool Points => target || person || city || pick;
     // 对方对本国的好感至少多少才答应；不写就是不问对方
     public int? opinion;
     public List<string> goals = new(), values = new();
@@ -96,6 +98,8 @@ public sealed class AiRulerFreedom
 {
     public int acts = 5, spend = 3, opinion, tax = 10, name_years = 10, summon;
     public float power = 1f;
+    // 一年例行议政几回(放手那挡半年一议，见 AiRulerReach.Month)
+    public int councils = 1;
 }
 
 // 详略的一挡：国情里列几国、几城、前几回，每件事的缘由、理由、方略写几个字，回话上限；reads、writes 是估花费用的字数；note 写在国情里
@@ -136,6 +140,97 @@ public sealed class AiRulerLively
     public string system = "";
 }
 
+// 左右天下大势的几样的数目(见 AiRulerReach，用户 2026-12-20"ai能影响世界格局还是太有限了")，都在 AiRuler.json 的 reach 里
+// 战时(群友 2026-12-20"战期间基本就直接躺地上睡着""太喜欢做无用操作了，所以打不过原生 AI"，用户选了战时财政护栏、求和学乖、
+// 打不过就放手、战时简报四样)
+public sealed class AiRulerWarRules
+{
+    // 打着仗时这几件不花在兵上的先停，国库留够 reserve_months 个月的开销(至少 reserve_least)才放开
+    public List<string> purse_acts = new() { "gift", "flourish", "road", "settle", "frontier", "migrate", "relief", "lighten", "back", "buy", "invest" };
+    public int reserve_months = 6, reserve_least = 100;
+    // 打着仗时不办、也不列的：改名、修路拓边、平时的政令(查 12-17 存档：打着仗连改四回同一样财政)
+    public List<string> idle_acts = new() { "realm_name", "main_title", "realm_suffix", "surname", "city_name", "flag", "road", "settle", "frontier", "migrate",
+        "cleanse", "trade", "migration", "finance", "own", "union", "labour", "education", "seize_firm", "take_firm", "seize_clan", "invest" };
+    // 打着仗不减税，民心低过这个数的除外
+    public int tax_heart = 30;
+    // 求和被拒：同一国要过这么多个月、或又丢了城才再求
+    public int peace_gap_months = 12;
+    // 丢城到这几成或都城失守：原生的议和、请降照常走，不再等它
+    public float let_go_share = 0.3f;
+    // 打着仗时这几样起因的临时加议只讲战事(诸国、城池少列，前事、朝议、子嗣不列，只列下面这些事)
+    public List<string> causes = new() { "city_lost", "city_won", "ally_attacked", "attacked", "peril", "war_over" };
+    public List<string> acts = new() { "attack", "hold", "order", "declare", "stand", "peace", "yield", "aid", "ally", "league", "back", "refit", "arm", "raise", "tax" };
+    public int targets = 6, cities = 6, past = 1;
+
+    // 国库要留多少：近来每月开销 × 几个月
+    public long Reserve(long expense, int months) => Math.Max(reserve_least, expense / Math.Max(1, months) * reserve_months);
+
+    // 打着仗时这件事办不成的缘由(本地化键)；wanted = 要改到的税率，没给为空
+    public string Blocks(string act, long money, long reserve, int tax, int? wanted, int heart)
+    {
+        if (idle_acts.Contains(act)) return "ai_ruler_why_war_idle";
+        if (purse_acts.Contains(act) && money < reserve) return "ai_ruler_why_war_purse";
+        return act == "tax" && wanted < tax && heart >= tax_heart ? "ai_ruler_why_war_tax" : null;
+    }
+
+    // 求和被拒：记下何时、那时本国几城(记在座位的 last 里)
+    public static void Refused(Dictionary<string, double> last, long foe, double now, int cities)
+    {
+        last["peace_no:" + foe] = now;
+        last["peace_cities:" + foe] = cities;
+    }
+
+    public static void Made(Dictionary<string, double> last, long foe)
+    {
+        last.Remove("peace_no:" + foe);
+        last.Remove("peace_cities:" + foe);
+    }
+
+    // 还不该再求：被拒没过多久，城也没再丢
+    public bool Barred(Dictionary<string, double> last, long foe, double now, double month, int cities) =>
+        last.TryGetValue("peace_no:" + foe, out double at) && now - at < peace_gap_months * month &&
+        !(last.TryGetValue("peace_cities:" + foe, out double then) && cities < then);
+
+    // 打到存亡关头：丢城到几成或都城失守
+    public bool LetsGo(float lost, bool capital) => capital || lost >= let_go_share;
+}
+
+public sealed class AiRulerReachRules
+{
+    // 守成、昏君在方略哪几步不开战；军务里列几座敌城、几支军；军令、手令下了几年没了结就作罢
+    public List<string> rest_steps = new();
+    public int front_cities = 8, corps_listed = 10, order_years = 2;
+    // 一月里得几城另议；放手那挡半年一议时，距上回至少几月
+    public int won_least = 2, midyear_months = 5;
+    // 离间：花费按两国城数、好感降多少、管几年、同一对几年一回；结着盟的几成当即解盟
+    public int sow_per_city = 12, sow_opinion = 40, sow_years = 5, sow_gap_years = 5;
+    public float sow_break = 0.35f;
+    // 煽动：花费按对方城数、那城安定降多少、被看破后好感降多少、同一国几年一回；几成被看破
+    public int incite_per_city = 15, incite_drop = 25, incite_caught_opinion = 30, incite_gap_years = 3;
+    public float incite_caught = 0.3f;
+    // 资助：动用国库几成、至少多少、同一国几年一回、受资助的好感加多少
+    public float back_share = 0.1f;
+    public int back_least = 60, back_gap_years = 2, back_opinion = 15;
+    // 合纵：至多约几国、对方好感至少多少
+    public int league_most = 3, league_opinion = 30;
+    // 调停：名望、双方好感各加多少、几年一回
+    public int mediate_renown = 6, mediate_opinion = 15, mediate_gap_years = 2;
+    // 索地：国力是对方几倍才索得、同一国几年一回、拒了好感降多少
+    public float demand_power = 2f;
+    public int demand_gap_years = 3, demand_refused_opinion = 15;
+    // 买城：每口人几钱、至少多少、赎回旧城打几折、对方好感至少多少、同一国几年一回
+    public float buy_per_people = 0.5f, redeem_share = 0.6f;
+    public int buy_least = 150, buy_opinion = 0, buy_gap_years = 2;
+    // 册封：国力是对方几倍、对方好感至少多少、每城花费、君主名望
+    public float invest_power = 1.2f;
+    public int invest_opinion = 20, invest_per_city = 30, invest_renown = 10;
+    // 拓边：一回并几块无人区地、花费、同一城几年一回
+    public int frontier_tiles = 8, frontier_cost = 40, frontier_gap_years = 2;
+    // 移民：迁腹地几成人口、至少迁多少人、每百人花费、同一城几年一回
+    public float migrate_share = 0.08f;
+    public int migrate_least = 300, migrate_cost = 30, migrate_gap_years = 2;
+}
+
 public sealed class AiRulerRules
 {
     public int most_realms = 3, max_acts = 5, acts_most = 8, spend = 3, spend_most = 8, interval_years = 1, interval_most = 10, extra_gap_months = 3, court_gap_months = 6, court_hold_months = 8, max_tokens = 6000, idle_seconds = 180,
@@ -152,6 +247,8 @@ public sealed class AiRulerRules
     public List<string> warlike = new(), summon_gives = new();
     public List<AiRulerFreedom> freedoms = new();
     public List<AiRulerDetail> details = new();
+    public AiRulerReachRules reach = new();
+    public AiRulerWarRules war = new();
     // 城、可选之事、官职、人选一回至多列几条；立村筑关一回试几块地
     public int max_cities = 12, max_options = 10, max_offices = 8, max_officials = 10, fort_tries = 16, flourish_base = 40, flourish_gap_years = 2, settle_cost = 60, road_cost = 15,
         name_chars = 6, title_name_chars = 5, plan_years = 5, plan_most_years = 10, plan_steps = 5, step_chars = 8, friend_opinion = 40, pot_months = 36;
@@ -188,6 +285,15 @@ public sealed class AiRulerRules
     }
 
     // 没记的(旧档)是第二挡「寻常」
+    // 前事从第几条起(made = 一共议过几回，count = 留着的几条)：按半段取整，往后几回开头都是同几条，接口那头的缓存才命中
+    public static int PastFrom(int made, int count, int most)
+    {
+        if (most <= 0) return count;
+        int step = Math.Max(1, most / 2), before = Math.Max(0, Math.Max(made, count) - count);
+        int first = Math.Max(0, before + count - most) / step * step;
+        return Math.Max(0, Math.Min(count, first - before));
+    }
+
     public static int Level(int set, int count) => Math.Max(1, Math.Min(count, set > 0 ? set : 2));
     public AiRulerFreedom Freedom(int set) => freedoms.Count == 0 ? new AiRulerFreedom() : freedoms[Level(set, freedoms.Count) - 1];
     public AiRulerDetail Detail(int set) => details.Count == 0 ? new AiRulerDetail() : details[Level(set, details.Count) - 1];

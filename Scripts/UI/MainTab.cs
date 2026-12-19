@@ -401,6 +401,9 @@ internal static class MainTab
         VassalPowerButtons.init();
         AddButton(DIPLOMACY_GROUP, Power("force_vassal", "ui/icons/godpowers/force_vassal"));
         AddButton(DIPLOMACY_GROUP, Power("release_vassal", "ui/icons/godpowers/release_vassal"));
+        // AI 势力图层：看一个 AI 执政之国的本国、藩属、朝贡、盟国与方略所指(见 AiRealmMap)
+        AddButton(DIPLOMACY_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.AiRealm,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/ai_realm_layer"), maxOption: 2));
 
         // ---- 征伐：太平时期的驻军兵牌；军令(先点一国的城，再点目标城：本国的城固守，交战敌国的城集中攻打，见 CorpsCommandSystem) ----
         SwitchGarrisonButton.init();

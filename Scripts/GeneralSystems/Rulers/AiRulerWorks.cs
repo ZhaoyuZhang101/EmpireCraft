@@ -314,6 +314,8 @@ public static class AiRulerWorks
     // 附在可行之事后头：可填什么、要花多少
     public static string Options(AiRulerSeat seat, string act, Kingdom self)
     {
+        // 调兵、拓边、移民列的是自己那几样(见 AiRulerReach)
+        if (AiRulerReach.Owns(act)) return AiRulerReach.Options(seat, act, self);
         string List(string key, IEnumerable<string> items) => AiRulerBrief.Say(key, string.Join(LM.Get("list_separator"), items));
         string Cost(long cost) => AiRulerBrief.Say("cost", cost);
         string At() => AiRulerBrief.Say("cities_ok", string.Join(" ", Open(seat, act, self).Select(city => "C" + city.data.id)));

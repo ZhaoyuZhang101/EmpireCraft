@@ -25,6 +25,8 @@ public static class MetaTypeExtension
     public const MetaType Fief = (MetaType)111;
     // 世家图层(见 Layer/GentryMap.cs)
     public const MetaType Gentry = (MetaType)112;
+    // AI 势力图层(见 Layer/AiRealmMap.cs)
+    public const MetaType AiRealm = (MetaType)113;
     
     public static string ToMetaString(this MetaType type)
     {
@@ -56,6 +58,8 @@ public static class MetaTypeExtension
                 return "Fief";
             case (MetaType)112:
                 return "Gentry";
+            case (MetaType)113:
+                return "AiRealm";
             default:
                 return type.ToString();
         }

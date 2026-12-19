@@ -26,6 +26,9 @@ public class KingdomOverviewPatch : GamePatch
         // 邦交图层的铭牌：换视角或打开这一家(见 RelationMap.ClickPlate)
         if (pFromNameplate && pNewNanoObject is Kingdom plate && EmpireCraft.Scripts.Layer.RelationMap.Active)
             return !EmpireCraft.Scripts.Layer.RelationMap.ClickPlate(plate);
+        // AI 势力图层的铭牌：点别的 AI 执政之国换着看，点所看之国打开执政页(见 AiRealmMap.Click)
+        if (pFromNameplate && pNewNanoObject is Kingdom realm && EmpireCraft.Scripts.Layer.AiRealmMap.Active)
+            return !EmpireCraft.Scripts.Layer.AiRealmMap.ClickPlate(realm);
         if (!pFromNameplate || __instance.map_mode != MetaType.Kingdom || pNewNanoObject is not Kingdom kingdom) return true;
         if (World.world?.getCachedMapMetaAsset()?.map_mode != MetaTypeExtension.Empire) return true;
         if (!EmpireCraftMetaTypeLibrary.ShowsAsKingdom(kingdom)) return true;

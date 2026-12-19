@@ -31,7 +31,7 @@ public static class AiRealmsPage
         float tall = page.H - top, left = side + gap, wide = page.W - left;
         int most = AiRulerBook.Rules.most_realms;
         Pane list = page.Card(0f, top, side, tall, LM.Get("ai_ruler_realms"), "imperial_seal", $"{all.Count} / {most}");
-        float part = (list.H - 48f) / most;
+        float part = (list.H - 82f) / most;
         if (all.Count == 0) list.Empty("imperial_seal", LM.Get("ai_ruler_realms_none"));
         for (int i = 0; i < all.Count; i++)
         {
@@ -66,6 +66,22 @@ public static class AiRealmsPage
             if (!settings.ai_popups) EdictHerald.Clear();
             redraw();
         }, LM.Get("ai_ruler_popups"), LM.Get("ai_ruler_popups_tip"));
+        // 地图上画什么(见 AiRulerMap，用户 2026-12-20)：方略箭头、军令箭头、落点标记、国书往来
+        void MapToggle(float x, string icon, string key, bool on, global::System.Action flip)
+        {
+            list.Icon(icon, x, list.H - 66f, 24f);
+            list.Toggle(x + 28f, list.H - 65f, on, () =>
+            {
+                flip();
+                ScribeSettings.Save();
+                AiRulerMap.Dirty();
+                redraw();
+            }, LM.Get("ai_map_show_" + key), LM.Get("ai_map_show_" + key + "_tip"));
+        }
+        MapToggle(0f, "compass", "plan", settings.ai_map_plan, () => settings.ai_map_plan = !settings.ai_map_plan);
+        MapToggle(78f, "flag", "orders", settings.ai_map_orders, () => settings.ai_map_orders = !settings.ai_map_orders);
+        MapToggle(156f, "city", "marks", settings.ai_map_marks, () => settings.ai_map_marks = !settings.ai_map_marks);
+        MapToggle(234f, "envoy", "letters", settings.ai_map_letters, () => settings.ai_map_letters = !settings.ai_map_letters);
 
         Pane map = page.Card(left, top, wide, tall - news - gap, LM.Get("world_map"), "globe", LM.Get("ai_ruler_map_tip"));
         ShellMap.Realms(map, 0f, 0f, map.W, map.H, "world:ai", all.Select(pair => pair.realm).ToList(), LM.Get("mini_map_zoom_hint"),

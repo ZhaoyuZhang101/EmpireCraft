@@ -51,6 +51,8 @@ public sealed class ScribeSettings
     // 充值那一路(见 ScribeRelay)：余额、总额(元)、到期(Unix 秒)、订单尾号。余额 -1 = 没查过
     // AI 执政的生气七样总开关、诏书与故事卡弹窗开关(用户 2026-12-19"需要给玩家一个开关""弹窗加个开关让他不显示")
     public bool ai_lively = true, ai_popups = true;
+    // 地图上画 AI 执政之国的方略箭头、军令箭头、落点标记、国书往来(见 AiRulerMap，用户 2026-12-20"在地图上也显示不出来")
+    public bool ai_map_plan = true, ai_map_orders = true, ai_map_marks = true, ai_map_letters;
     public double relay_left = -1d, relay_total;
     public long relay_until;
     public string relay_tail = "";

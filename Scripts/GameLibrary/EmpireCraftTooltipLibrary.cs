@@ -182,6 +182,12 @@ public static class EmpireCraftTooltipLibrary
         });
         AddOrReplace(tl, new TooltipAsset
         {
+            id = EmpireCraft.Scripts.Layer.AiRealmMap.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = EmpireCraft.Scripts.Layer.AiRealmMap.ShowTooltip
+        });
+        AddOrReplace(tl, new TooltipAsset
+        {
             id = EmpireCraft.Scripts.Layer.RelationMap.TooltipType,
             prefab_id = "tooltips/tooltip_normal",
             callback = EmpireCraft.Scripts.Layer.RelationMap.ShowTooltip
@@ -243,6 +249,15 @@ public static class EmpireCraftTooltipLibrary
             prefab_id = "tooltips/tooltip_normal",
             callback = UI.Components.AiRulerBadge.ShowTooltip
         });
+#if !EC_SERVER
+        // 地图上 AI 执政之国的方略、军令、落点牌子(见 AiRulerMap)
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.AiRulerMap.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.AiRulerMap.ShowTooltip
+        });
+#endif
         // 窗口里"理念"一行的提示(见 IdeologyRowPatch)
         AddOrReplace(tl, new TooltipAsset
         {

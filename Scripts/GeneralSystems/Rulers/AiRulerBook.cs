@@ -21,6 +21,8 @@ public sealed class AiRulerDeed : AiRulerTrack
     // 花了国库多少、得了什么；note 是没办成的细处(权威差多少)
     public long spent;
     public string gain = "", note = "";
+    // 落在哪座城(地图上的落点标记用，见 AiRulerMap)：点城的事是 target_id，主攻、煽动、索地这些另记在这；-1 是没有
+    public long city = -1L;
 }
 
 // 一次决策：当时的国力一并记下，好看后来涨落
@@ -34,6 +36,9 @@ public sealed class AiRulerDecision
     public List<AiRulerDeed> deeds = new();
     public int cities, army, heart;
     public long money;
+    // 这一问发出、命中缓存、写回多少 token，约花多少元(执政页用度卡看，用户 2026-12-20 选「用量看板」)。旧档为 0
+    public long sent, cached, received;
+    public double cost;
     // 这一回下的诏(AI 自己的话)、廷上递来的奏章与批红(见 AiRulerCouncil)
     public string edict = "";
     public List<AiRulerMemo> memos = new();
@@ -113,6 +118,16 @@ public sealed class AiRulerLetter
 }
 
 // 一国交给 AI 的账，随存档
+// 离间(见 AiRulerReach)：两国之间到哪天为止好感减多少
+// 离间、资助、调停、煽动被看破(见 AiRulerReach)：两国之间的好感从 at 到 until 由 amount 渐渐淡到零，负的是交恶
+public sealed class AiRulerRift
+{
+    public long a = -1L, b = -1L;
+    public double at, until;
+    public int amount;
+    public string kind = "";
+}
+
 public sealed class AiRulerSeat
 {
     public long kingdom = -1L;
@@ -159,6 +174,8 @@ public sealed class AiRulerSeat
     // 入主之后它定的治理路线(见 CompositeEmpireService.UpdateRoute)；0 = 照局势
     public int route;
     public List<AiRulerDecision> decisions = new();
+    // 一共议过几回(decisions 只留最近若干回)：国情里的前事照这个按整段取，开头几回不变，接口那头的缓存才命中(见 AiRulerBrief.PastFrom)。旧档为 0，第一回补上
+    public int made;
     // 生气四样(用户 2026-12-19 "让别人感觉到这个国家是活的""需要给玩家一个开关")：人格与记忆、朝议、天意回应、诏书国书上屏；
     // 各国各开各的，AI 设置里另有总开关(见 AiRulerLively)
     public bool mind = true, council = true, omens = true, edicts = true;
@@ -190,6 +207,13 @@ public sealed class AiRulerSeat
     public double omen_at = -1d;
     // 发问时递上的奏章，回话到了再记进决策
     public List<AiRulerMemo> memos = new();
+    // 影响格局(用户 2026-12-20"ai能影响世界格局还是太有限了")：AI 下的军令(主攻、固守之城)、手令(军 → 城)，读档后照旧挂上，
+    // 下于哪天(久了作罢)；离间的两国；上月握着的城、在打的仗、盟国在打的仗(看出失城、得城、罢兵、盟国被攻就另议)
+    public long attack_city = -1L, hold_city = -1L;
+    public double orders_at = -1d;
+    public Dictionary<long, long> corps_orders = new();
+    public List<AiRulerRift> rifts = new();
+    public List<long> reach_cities = new(), reach_wars = new(), reach_ally_wars = new();
     public int asks;
     public long tokens;
     public double cost;
@@ -281,7 +305,7 @@ public static class AiRulerBook
         finally { _free--; }
     }
 
-    // AI 管着战争的国：雄主、权谋照常由现有规则抓时机开战，只避开方略里说了不犯的；守成、昏君只打自己点过头的。
+    // AI 管着战争的国：照常由现有规则抓时机开战，只避开方略里说了不犯的；守成、昏君在休养、安民那几步不开战。
     // 起兵内乱由开战总入口先行放行(见 WarReach.LawForbids)；剧本、神力照旧
     public static bool Forbids(Kingdom attacker, Kingdom target)
     {
@@ -293,9 +317,16 @@ public static class AiRulerBook
         // 方略里先打的那国：别的系统看准了时机就去打，不必等它再点头
         if (target != null && Aims(attacker, target)) return false;
         if (target != null && seat.sworn == target.id && World.world.getCurWorldTime() <= seat.sworn_until) return false;
-        if (Rules.warlike.Contains(seat.person) || seat.person == "self" && seat.self_warlike) return target != null && Listed(attacker, target, plan => plan.spare);
-        return true;
+        // 方略里说了不犯的不打；守成、昏君只在方略休养、安民那几步按兵不动，别的时候也照现有规则抓时机开战
+        // (以前守成、昏君只打自己点过头的，比照旧例的国还少打仗。用户 2026-12-20 选「守成性格不再拦普通 AI 会开的仗」)
+        if (target != null && Listed(attacker, target, plan => plan.spare)) return true;
+        if (Rules.warlike.Contains(seat.person) || seat.person == "self" && seat.self_warlike) return false;
+        return Resting(attacker);
     }
+
+    // 方略眼下这一步是休养、安民之类(AiRuler.json reach.rest_steps)
+    public static bool Resting(Kingdom kingdom) =>
+        PlanOf(kingdom)?.steps.Find(step => !step.done) is { } now && Rules.reach.rest_steps.Contains(now.kind);
 
     private static bool ClaimRunning(Kingdom kingdom) =>
         kingdom.IsEmpire() && kingdom.GetEmpire()?.RunningTemporaryFaction?.IsStarted() == true;
@@ -412,11 +443,36 @@ public static class AiRulerBook
     }
 
     // AI 管着外交的国，开战头几年的和谈由它提；过了年限照旧按局势议和，免得仗打不完
+    // 打到存亡关头的那一方不再等它(见 LetsGo)：原生议和台照常替两边谈
     public static bool HoldsPeace(War war) => _seats.Count > 0 && war?.data != null &&
-        (Reserves(war.main_attacker, "diplomacy") || Reserves(war.main_defender, "diplomacy")) &&
+        (Reserves(war.main_attacker, "diplomacy") && !LetsGo(war, war.main_attacker) || Reserves(war.main_defender, "diplomacy") && !LetsGo(war, war.main_defender)) &&
         WarSituation.WarYears(war) < Rules.peace_hold_years;
 
+    // 原生的"打不过就降"(SurrenderSystem.Consider)：它管着战争时先等它，打到存亡关头放手
+    public static bool HoldsSurrender(War war, Kingdom self) => _seats.Count > 0 && Reserves(self, "war") && !LetsGo(war, self);
+
+    // 丢城到几成或都城失守：放手让原生的议和、请降照常走(用户 2026-12-20 选「打不过就放手」)
+    public static bool LetsGo(War war, Kingdom self)
+    {
+        if (war?.data == null || self == null) return false;
+        (bool _, float lost, bool capital, float _) = SurrenderSystem.Plight(war, self);
+        return Rules.war.LetsGo(lost, capital);
+    }
+
     // 遣使馈赠攒下的好感，双方都有，随年月淡去(好感项 opinion_ai_gift)
+    // 离间、资助、调停留下的好恶，各国 AI 记的都算(登记在 EmpireCraftOpinionAddition)
+    public static int RiftOpinion(Kingdom main, Kingdom target)
+    {
+        if (_seats.Count == 0 || main?.data == null || target?.data == null) return 0;
+        double now = World.world.getCurWorldTime();
+        int sum = 0;
+        foreach (AiRulerSeat seat in _seats)
+            foreach (AiRulerRift rift in seat.rifts)
+                if ((rift.a == main.id && rift.b == target.id || rift.a == target.id && rift.b == main.id) && now < rift.until && rift.until > rift.at)
+                    sum += (int)Math.Round(rift.amount * (rift.until - now) / (rift.until - rift.at));
+        return sum;
+    }
+
     public static int GiftOpinion(Kingdom main, Kingdom target)
     {
         if (_seats.Count == 0) return 0;

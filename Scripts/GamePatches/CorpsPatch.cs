@@ -55,8 +55,8 @@ public class CorpsPatch : GamePatch
     private static bool PickWants() => UI.Components.CityPick.Wants();
     private static bool PickClick() => UI.Components.CityPick.TryClick();
     // AI 执政的徽记(见 AiRulerBadge)
-    private static bool BadgeWants() => UI.Components.AiRulerBadge.Hovering;
-    private static bool BadgeClick() => UI.Components.AiRulerBadge.TryClick();
+    private static bool BadgeWants() => UI.Components.AiRulerBadge.Hovering || UI.Components.AiRulerMap.Hovering;
+    private static bool BadgeClick() => UI.Components.AiRulerBadge.TryClick() || UI.Components.AiRulerMap.TryClick();
 #endif
 
     private static bool BeforeCursorTooltip() =>

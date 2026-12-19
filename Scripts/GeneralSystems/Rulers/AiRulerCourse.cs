@@ -147,11 +147,20 @@ public static class AiRulerCourse
         // 没有回话的时候照旧例，钱也不替它花
         if (seat.failed.Length > 0) return;
         double income = (TreasurySystem.Report(self)?.operating_balance ?? 0L) / 12d;
+        // 打着仗：营建、赈济的钱都去养兵，攒着的也挪过去(用户 2026-12-20 选「战时财政护栏」)
+        bool war = AiRulerWar.Footing(self);
+        if (war)
+            foreach (string pot in new[] { "build", "relief" })
+                if (seat.pots.TryGetValue(pot, out double idle) && idle > 0d)
+                {
+                    seat.pots.TryGetValue("army", out double army);
+                    (seat.pots["army"], seat.pots[pot]) = (army + idle, 0d);
+                }
         if (income > 0d)
             foreach ((string pot, string _) in Pots)
             {
                 seat.pots.TryGetValue(pot, out double held);
-                double monthly = income * Share(plan, pot) / 100d;
+                double monthly = income * (war ? WarShare(plan, pot) : Share(plan, pot)) / 100d;
                 // 攒到头就不再攒，留在库里
                 seat.pots[pot] = Math.Min(held + monthly, Math.Max(held, monthly * Rules.pot_months));
             }
@@ -164,6 +173,9 @@ public static class AiRulerCourse
     }
 
     public static int Share(AiRulerPlan plan, string pot) => pot switch { "army" => plan.army, "build" => plan.build, "relief" => plan.relief, _ => plan.keep };
+
+    // 打着仗时的分法：营建、赈济的并进养兵(存库的本来就不分出来)
+    public static int WarShare(AiRulerPlan plan, string pot) => pot == "army" ? plan.army + plan.build + plan.relief : 0;
 
     // 附在国情里的方略：走到哪一步、每月怎么分钱
     public static string Brief(AiRulerSeat seat, Kingdom self)

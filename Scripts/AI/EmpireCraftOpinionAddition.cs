@@ -50,6 +50,14 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_ai_gift",
             calc = EmpireCraft.Scripts.GeneralSystems.AiRulerBook.GiftOpinion
         });
+        // 交给 AI 执政的国离间、资助、调停留下的好恶(见 AiRulerReach)，随年月淡去
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_ai_rift",
+            translation_key = "opinion_ai_favor",
+            translation_key_negative = "opinion_ai_rift",
+            calc = EmpireCraft.Scripts.GeneralSystems.AiRulerBook.RiftOpinion
+        });
         // 来使在殿上受的待遇(见 AudienceBook)，随年月淡去
         opl.add(new OpinionAsset
         {

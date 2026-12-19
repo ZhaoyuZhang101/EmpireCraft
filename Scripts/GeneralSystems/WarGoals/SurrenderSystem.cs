@@ -186,7 +186,7 @@ public static class SurrenderSystem
     {
         try
         {
-            if (Standing(self) || AiRulerBook.Reserves(self, "war")) return false;
+            if (Standing(self) || AiRulerBook.HoldsSurrender(war, self)) return false;
             (bool dire, float lost, bool capital, float ratio) = Plight(war, self);
             if (!dire) return false;
             Kingdom foe = FoeOf(war, self);

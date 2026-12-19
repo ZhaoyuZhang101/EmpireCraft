@@ -348,6 +348,8 @@ public sealed partial class AiRulerPage
 
     public static string Yuan(double value) => AiRulerRules.Yuan(value);
 
+    private static int Percent(long part, long whole) => whole <= 0L ? 0 : Mathf.RoundToInt(100f * part / whole);
+
     // 上头三行是这一国的：多久一问、一回几件、动用国库几成；底下的额度各国共用
     private void DrawBudget(Pane card, AiRulerSeat terms, AiRulerSeat seat)
     {
@@ -384,8 +386,8 @@ public sealed partial class AiRulerPage
                 by => Save(() => settings.ai_token_budget += by * Rules.token_budget_step), "token\n" + LM.Get("ai_ruler_budget_tip"));
 
         // 生气开关摆在设定与余额之间的空处(中间一栏已被职权占满)
-        DrawLively(card, y + 2f, card.H - 222f, terms);
-        y = card.H - 214f;
+        DrawLively(card, y + 2f, card.H - 254f, terms);
+        y = card.H - 246f;
         if (kind == AiBudgetKind.Free) card.Text(LM.Get("ai_ruler_free"), 0f, y, card.W, 24f, ShellColors.Muted, 14f);
         else
         {
@@ -403,14 +405,26 @@ public sealed partial class AiRulerPage
             card.Bar(0f, y + 28f, card.W, 8f, (share, (kind == AiBudgetKind.Prepaid ? share < 0.2f : share > 0.8f) ? ShellColors.Red : ShellColors.Gold));
             card.Hit(0f, y, card.W, 38f, null, label, LM.Get("ai_ruler_budget_end"));
         }
+        // 用度看板(用户 2026-12-20 选「用量看板」)：共问几次(悬停看每回平均与上一回)、命中缓存几成、一年约花多少(悬停分执政、问对、修史)
+        long asks = Math.Max(1, settings.ai_asks);
+        AiRulerDecision last = seat?.decisions.LastOrDefault(made => made.sent > 0L);
+        string lastAsk = last == null ? "" : "\n" + string.Format(LM.Get("ai_ruler_last_ask"), ScribeRules.Count(last.sent, wan), Percent(last.cached, last.sent),
+            ScribeRules.Count(last.received, wan), last.cost > 0d ? "¥" + Yuan(last.cost) : "—");
         card.Line(0f, y + 44f, card.W, "edict", LM.Get("ai_ruler_asks_all"), string.Format(LM.Get("ai_ruler_times"), settings.ai_asks), ShellColors.Text,
-            $"{LM.Get("ai_ruler_sent")} {ScribeRules.Count(settings.ai_sent, wan)}\n{LM.Get("ai_ruler_cached")} {ScribeRules.Count(settings.ai_cached, wan)}\n{LM.Get("ai_ruler_received")} {ScribeRules.Count(settings.ai_received, wan)}");
+            $"{LM.Get("ai_ruler_sent")} {ScribeRules.Count(settings.ai_sent, wan)}\n{LM.Get("ai_ruler_cached")} {ScribeRules.Count(settings.ai_cached, wan)}\n{LM.Get("ai_ruler_received")} {ScribeRules.Count(settings.ai_received, wan)}\n" +
+            string.Format(LM.Get("ai_ruler_each_ask"), ScribeRules.Count(settings.ai_sent / asks, wan), ScribeRules.Count(settings.ai_received / asks, wan)) + lastAsk);
+        float hit = settings.ai_sent > 0L ? Mathf.Clamp01(settings.ai_cached / (float)settings.ai_sent) : 0f;
+        card.Meter(0f, y + 76f, card.W, "eye", LM.Get("ai_ruler_hit"), hit, hit >= 0.6f ? ShellColors.Green : ShellColors.Gold,
+            settings.ai_sent > 0L ? Percent(settings.ai_cached, settings.ai_sent) + "%" : "—", tip: LM.Get("ai_ruler_hit_tip"));
         if (kind is AiBudgetKind.Money or AiBudgetKind.Prepaid)
         {
             // 一年约花多少：照这一国问过的平均数与相隔几年算；加问的另算在问过的里头
             string each = seat is { asks: > 0 } ? "¥" + Yuan(seat.cost / seat.asks / Math.Max(1, terms.interval)) : "—";
-            card.Line(0f, y + 76f, card.W, "brush", LM.Get("ai_ruler_a_year"), each, ShellColors.Text,
-                seat == null ? null : $"{LM.Get("ai_ruler_cost_here")} ¥{Yuan(seat.cost)}\n{LM.Get("ai_ruler_asks")} {string.Format(LM.Get("ai_ruler_times"), seat.asks)}");
+            double ruled = Math.Max(0d, settings.ai_cost - settings.audience_cost);
+            string split = string.Format(LM.Get("ai_ruler_split_rule"), Yuan(ruled)) + "\n" + string.Format(LM.Get("ai_ruler_split_audience"), Yuan(settings.audience_cost), settings.audience_asks) +
+                           "\n" + string.Format(LM.Get("ai_ruler_split_scribe"), Yuan(settings.scribe_cost));
+            card.Line(0f, y + 108f, card.W, "brush", LM.Get("ai_ruler_a_year"), each, ShellColors.Text,
+                (seat == null ? "" : $"{LM.Get("ai_ruler_cost_here")} ¥{Yuan(seat.cost)}\n{LM.Get("ai_ruler_asks")} {string.Format(LM.Get("ai_ruler_times"), seat.asks)}\n\n") + split);
         }
         float half = (card.W - 6f) / 2f;
         card.Button(LM.Get("ai_ruler_reset"), 0f, card.H - 96f, half, 34f, AiRuler.ResetUsage, true, settings.ai_asks > 0, LM.Get("ai_ruler_reset"), LM.Get("ai_ruler_reset_tip"));
@@ -736,7 +750,7 @@ public sealed partial class AiRulerPage
 
     private static string Short(long value) => Math.Abs(value) < 10000 ? value.ToString() : ScribeRules.Count(value, LM.Get("scribe_wan"));
 
-    private static string DeedIcon(string act) => act switch
+    internal static string DeedIcon(string act) => AiRulerReach.Icon(act) ?? act switch
     {
         "declare" => "swords", "peace" => "hands", "ally" or "leave_alliance" or "pact" => "embassy", "marry" => "phoenix", "access_short" or "access_long" => "token", "gift" => "money_bag",
         "protect" => "shield", "take_tribute" or "tribute" => "envoy", "end_tribute" or "release_vassal" => "broken_chain", "vassalize" or "control_vassal" => "chain", "annex_vassal" => "imperial_seal",
@@ -753,7 +767,7 @@ public sealed partial class AiRulerPage
     {
         string arrow = deed.to.Length > 0 ? $"{deed.from} › {deed.to}" : deed.value.Length > 0 && deed.from.Length > 0 ? $"{deed.from} › {deed.value}" : deed.from;
         string With(string text, string more) => more.Length == 0 ? text : text + " · " + more;
-        return deed.act switch
+        return AiRulerReach.Text(deed) ?? deed.act switch
         {
             "declare" => Enum.TryParse(deed.value, out WarGoal goal) ? WarGoalSystem.Name(goal) : "",
             "gift" or "peace" => deed.to,

@@ -32,7 +32,11 @@ public static class AiRulerBrief
         return string.Format(LM.Get("ai_ruler_year"), Date.getCurrentYear());
     }
 
-    public static string Text(AiRulerSeat seat, Kingdom self, string cause)
+    // 排法(用户 2026-12-20 选「形势段重排提缓存」「战时简报」)：
+    //   · 不常变的在前(国号、君主、方略一句、按整段取的前事)，每回都变的数目、缘由、可行之事在后：前后两回发的开头一样，接口那头的缓存才命中；
+    //   · 打着仗先讲战局；失城得城这几样起因的临时加议只讲战事(诸国、城池少列，朝议子嗣等不列，只列和战调兵的事)
+    // cause = 缘由那一句，why = 起因(city_lost 等)
+    public static string Text(AiRulerSeat seat, Kingdom self, string cause, string why = null)
     {
         var text = new StringBuilder();
         void Section(string key, IEnumerable<string> lines)
@@ -41,51 +45,65 @@ public static class AiRulerBrief
             if (body.Length > 0) text.Append(AiRulerRules.Of(Rules.heads, key)).Append('\n').Append(body).Append("\n\n");
         }
         AiRulerDetail detail = Rules.Detail(seat.detail);
-        Section("cause", new[] { cause, Say("limits", Rules.Most(seat.most), AiRuler.PurseOf(seat, self)) + detail.note });
+        AiRulerWarRules wartime = Rules.war;
+        bool war = AiRulerWar.Footing(self), brief = AiRulerWar.Short(self, why);
+        bool Listed(AiRulerAct act) => !brief || wartime.acts.Contains(act.id);
         PersonView ruler = self.RulerPerson();
-        var own = new List<string>
+        var who = new List<string> { Say("self_id", Plain(self.GetKingdomFullName()), Plain(DiplomacyLedger.Standing(self)), ruler.Alive ? ruler.Name : "—") };
+        if (seat.strategy.Length > 0) who.Add(Say("strategy", seat.strategy_era, seat.strategy));
+        Section("self", who);
+        // 前事按整段取(以前每回往后挪一条，开头回回不同)
+        int from = AiRulerRules.PastFrom(seat.made, seat.decisions.Count, brief ? wartime.past : detail.past);
+        Section("past", seat.decisions.Skip(from).Select(past =>
+            Say("past", past.era, past.title, past.deeds.Count == 0 ? Say("none") : string.Join("；", past.deeds.Select(deed =>
+                Say("deed", deed.act, deed.target, deed.value, deed.gain.Length > 0 ? " " + deed.gain : "").Trim() + (deed.done ? Say("done") + (deed.later.Length > 0 ? Say("track", deed.later) : "") : Say("undone", deed.note.Length > 0 ? deed.note : Plain(LM.Get(deed.why)))))))));
+        if (!brief)
         {
-            Say("self", Plain(self.GetKingdomFullName()), YearText(self), Plain(DiplomacyLedger.Standing(self)), ruler.Alive ? ruler.Name : "—", ruler.Alive ? ruler.Age : 0,
-                WarSituation.SideCities(self), WarSituation.SideWarriors(self), self.GetMoney(), TreasurySystem.Report(self)?.operating_balance ?? 0, Heart(self),
-                AiRulerActs.TaxOf(self))
-        };
+            Section("heirs", AiRulerCourt.BriefHeirs(seat, self));
+            Section("people", AiRulerHands.Brief(seat, self));
+            Section("court", AiRulerCourt.Brief(seat, self).Select(Plain));
+            foreach ((string key, IEnumerable<string> lines) in AiRulerLife.Sections(seat, self)) Section(key, lines);
+        }
+        Section("plan", new[] { AiRulerCourse.Brief(seat, self) });
+        if (war) Section("war", AiRulerWar.Brief(seat, self));
+        Section("others", Targets(self, brief ? wartime.targets : detail.targets).Select(other => Line(seat, self, other, Listed)));
+        // 有一件事要点城才列
+        if (Rules.acts.Any(act => act.city && act.power != "move" && seat.Holds(act.power) && Listed(act)))
+            Section("cities", new[] { string.Join("；", Cities(self, brief ? wartime.cities : detail.cities)) });
+        Section("now", Now(seat, self, ruler));
+        Section("cause", new[] { cause, Say("limits", Rules.Most(seat.most), AiRuler.PurseOf(seat, self)) + detail.note });
+        // 各事的说明随嘱咐发过了，这里只说眼下办得了哪些；没有别的话要说的并成一行。打着仗和战调兵的在前
+        var ready = Rules.acts.Where(act => !act.target && seat.Holds(act.power) && Listed(act) && AiRulerActs.Why(seat, act, self, null, "") == null)
+            .OrderByDescending(act => war && wartime.acts.Contains(act.id)).Select(act =>
+            {
+                string now = AiRulerActs.Standing(act, self);
+                return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self)
+                    : AiRulerHands.Owns(act.id) ? AiRulerHands.Options(seat, act.id, self) : AiRulerWorks.Options(seat, act.id, self)));
+            }).ToList();
+        Section("acts", new[] { string.Join(LM.Get("list_separator"), ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
+            .Concat(ready.Where(act => act.more.Length > 0).Select(act => act.id + act.more)));
+        return text.ToString().Trim();
+    }
+
+    // 每回都变的：年月、城兵钱粮、民心税率、病因、账目、存亡、威权
+    private static IEnumerable<string> Now(AiRulerSeat seat, Kingdom self, PersonView ruler)
+    {
+        yield return Say("self_now", YearText(self), ruler.Alive ? ruler.Age : 0, WarSituation.SideCities(self), WarSituation.SideWarriors(self), self.GetMoney(),
+            TreasurySystem.Report(self)?.operating_balance ?? 0, Heart(self), AiRulerActs.TaxOf(self));
         // 病因：民心、国库为什么往下走，好对症下药
         List<(string name, int weight)> ills = Ills(self);
-        if (ills.Count > 0) own.Add(Say("ills", string.Join(LM.Get("list_separator"), ills.Select(ill => Say("ill", ill.name, ill.weight)))));
-        if (TreasurySystem.Report(self) is { } books) own.Add(Say("books", books.income, books.expense, TopExpense(self).name, Graft(self)));
+        if (ills.Count > 0) yield return Say("ills", string.Join(LM.Get("list_separator"), ills.Select(ill => Say("ill", ill.name, ill.weight))));
+        if (TreasurySystem.Report(self) is { } books) yield return Say("books", books.income, books.expense, TopExpense(self).name, Graft(self));
         if (SurrenderSystem.Peril(self) is { } last)
         {
             (bool _, float lost, bool seized, float ratio) = SurrenderSystem.Plight(last, self);
             Kingdom foe = last.main_attacker == self ? last.main_defender : last.main_attacker;
-            own.Add(Say("peril", Plain(foe.GetKingdomFullName()), foe.id, Mathf.RoundToInt(lost * 100f), seized ? Say("peril_capital") : "", ratio.ToString("0.#", CultureInfo.InvariantCulture),
-                string.Join(LM.Get("list_separator"), (Rules.Find("yield")?.values ?? new List<string>()).Where(way => SurrenderSystem.Why(last, self, way) == null).DefaultIfEmpty(Say("none")))));
+            yield return Say("peril", Plain(foe.GetKingdomFullName()), foe.id, Mathf.RoundToInt(lost * 100f), seized ? Say("peril_capital") : "", ratio.ToString("0.#", CultureInfo.InvariantCulture),
+                string.Join(LM.Get("list_separator"), (Rules.Find("yield")?.values ?? new List<string>()).Where(way => SurrenderSystem.Why(last, self, way) == null).DefaultIfEmpty(Say("none"))));
         }
-        if (AiRulerWorks.Origins(self) is { Length: > 0 } origins) own.Add(origins);
+        if (AiRulerWorks.Origins(self) is { Length: > 0 } origins) yield return origins;
         if (seat.Holds("reform") || seat.Holds("move"))
-            own.Add(Say("authority", RulerDecrees.Authority(self), RulerDecrees.MoveCapitalAuthority, RulerDecrees.JingAuthority, RulerDecrees.ReformAuthority));
-        if (seat.strategy.Length > 0) own.Add(Say("strategy", seat.strategy_era, seat.strategy));
-        Section("self", own);
-        foreach ((string key, IEnumerable<string> lines) in AiRulerLife.Sections(seat, self)) Section(key, lines);
-        Section("plan", new[] { AiRulerCourse.Brief(seat, self) });
-        Section("others", Targets(self, detail.targets).Select(other => Line(seat, self, other)));
-        // 有一件事要点城才列
-        if (Rules.acts.Any(act => act.city && act.power != "move" && seat.Holds(act.power))) Section("cities", new[] { string.Join("；", Cities(self, detail.cities)) });
-        Section("court", AiRulerCourt.Brief(seat, self).Select(Plain));
-        Section("heirs", AiRulerCourt.BriefHeirs(seat, self));
-        Section("people", AiRulerHands.Brief(seat, self));
-        Section("past", seat.decisions.Skip(Math.Max(0, seat.decisions.Count - detail.past)).Select(past =>
-            Say("past", past.era, past.title, past.deeds.Count == 0 ? Say("none") : string.Join("；", past.deeds.Select(deed =>
-                Say("deed", deed.act, deed.target, deed.value, deed.gain.Length > 0 ? " " + deed.gain : "").Trim() + (deed.done ? Say("done") + (deed.later.Length > 0 ? Say("track", deed.later) : "") : Say("undone", deed.note.Length > 0 ? deed.note : Plain(LM.Get(deed.why)))))))));
-        // 各事的说明随嘱咐发过了，这里只说眼下办得了哪些；没有别的话要说的并成一行
-        var ready = Rules.acts.Where(act => !act.target && seat.Holds(act.power) && AiRulerActs.Why(seat, act, self, null, "") == null).Select(act =>
-        {
-            string now = AiRulerActs.Standing(act, self);
-            return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self)
-                : AiRulerHands.Owns(act.id) ? AiRulerHands.Options(seat, act.id, self) : AiRulerWorks.Options(seat, act.id, self)));
-        }).ToList();
-        Section("acts", new[] { string.Join(LM.Get("list_separator"), ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
-            .Concat(ready.Where(act => act.more.Length > 0).Select(act => act.id + act.more)));
-        return text.ToString().Trim();
+            yield return Say("authority", RulerDecrees.Authority(self), RulerDecrees.MoveCapitalAuthority, RulerDecrees.JingAuthority, RulerDecrees.ReformAuthority);
     }
 
     // 民心低因哪几样，最重的在前
@@ -176,12 +194,12 @@ public static class AiRulerBrief
         return found.Where(Fits).OrderByDescending(foes.Contains).ThenByDescending(WarSituation.Power).Take(most > 0 ? most : Rules.max_targets).ToList();
     }
 
-    private static string Line(AiRulerSeat seat, Kingdom self, Kingdom other)
+    private static string Line(AiRulerSeat seat, Kingdom self, Kingdom other, Func<AiRulerAct, bool> listed)
     {
         double own = Math.Max(1d, WarSituation.Power(self));
         War war = AiRulerActs.WarBetween(self, other);
         string ties = string.Join(LM.Get("list_separator"), DiplomacyLedger.Ties(self, other).Take(4).Select(tie => Plain(tie.text))),
-            can = string.Join(LM.Get("list_separator"), Rules.acts.Where(act => act.target && AiRulerActs.Why(seat, act, self, other, "") == null).Select(act => act.id));
+            can = string.Join(LM.Get("list_separator"), Rules.acts.Where(act => act.target && listed(act) && AiRulerActs.Why(seat, act, self, other, "") == null).Select(act => act.id));
         return Say("other", Plain(other.GetKingdomFullName()), "K" + other.id, Plain(DiplomacyLedger.Standing(other)), WarSituation.SideCities(other),
                    WarSituation.SideWarriors(other), (WarSituation.Power(other) / own).ToString("0.0", CultureInfo.InvariantCulture), DiplomacyLedger.Opinion(other, self),
                    ties.Length == 0 ? Say("none") : ties, can.Length == 0 ? Say("none") : can, Where(self, other)) +
