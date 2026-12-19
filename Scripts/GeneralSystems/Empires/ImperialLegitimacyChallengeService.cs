@@ -467,13 +467,18 @@ public static class ImperialLegitimacyChallengeService
             EmpireCoreManager.DestroyEmpireCore(inheritedCore);
         }
 
+        // 失位之君那一朝做没做过天下共主：没做过的(割据称帝)不封安乐公、不记作安乐公人选(见 MandateLedger)；趁帝国解散前看
+        bool sovereign = former.Exists && TianxiaSystem.WasSovereign(new[]
+        {
+            incumbent?.CoreKingdom?.id ?? -1L, incumbent?.data?.last_core_kingdom_id ?? -1L, warData.legitimacy_defender_core_kingdom_id
+        }, formerEmperor?.GetSpecificClan() ?? former.Identity?._specificClan);
         if (incumbent != null && !incumbent.IsArchived()) ModClass.EMPIRE_MANAGER.dissolveEmpire(incumbent);
         if (retirementKingdom != null && !retirementKingdom.isRekt())
             challenger.join(retirementKingdom, pRecalc: false, pForce: true, pLegitimacyTransfer: true);
         challenger.recalculate();
         ClearRivalry(challenger);
 
-        if (former.Exists)
+        if (sovereign)
         {
             challenger.RememberDefeatedEmpireHouse(new DefeatedEmpireHouse
             {

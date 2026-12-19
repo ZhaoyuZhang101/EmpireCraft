@@ -783,10 +783,19 @@ public class WarPatch: GamePatch
                 !winningSide.Contains(empire.CoreKingdom)) continue;
             foreach (DefeatedEmpireHouse house in defeated)
             {
-                if (house != null && !winningIds.Contains(house.empire_id))
+                if (house != null && !winningIds.Contains(house.empire_id) && WasSovereign(house))
                     empire.RememberDefeatedEmpireHouse(house);
             }
         }
+    }
+
+    // 打败的那一朝做过天下共主才记作安乐公人选：割据称帝、叛乱自立的不封(见 MandateLedger)
+    private static bool WasSovereign(DefeatedEmpireHouse house)
+    {
+        Empire fallen = ModClass.EMPIRE_MANAGER.get(house.empire_id);
+        return EmpireCraft.Scripts.GeneralSystems.TianxiaSystem.WasSovereign(
+            new[] { fallen?.CoreKingdom?.id ?? -1L, fallen?.data?.last_core_kingdom_id ?? -1L },
+            house.royal_clan_id > 0 ? SpecificClanManager.Get(house.royal_clan_id) : fallen?.EmpireSpecificClan);
     }
 
     private static void DetachHostileTributaries(War war)

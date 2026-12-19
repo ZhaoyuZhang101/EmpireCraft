@@ -111,4 +111,8 @@ public class MandateRecord
     public string dynasty { get; set; } = "";
     public double claimed_at { get; set; } = -1d;
     public double lost_at { get; set; } = -1d;
+    // 坐着这一代天命的各姓(始祖宗族 id)：受命那一姓，坐着天命篡位、承统的后来各姓(见 TianxiaSystem.NoteHouse)。
+    // 旧存档没有，按 dynasty 同名认(见 MandateLedger)
+    public List<long> house_ids { get; set; }
+    public bool ShouldSerializehouse_ids() => house_ids != null && house_ids.Count > 0;
 }

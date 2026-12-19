@@ -18,6 +18,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 异族打下来的：封号带羞辱、宗室多被掳(金封宋徽宗昏德公、钦宗重昏侯，元封宋恭帝瀛国公)，四成清除(蒙古灭金尽诛完颜)；
 //   · 清除时本朝境内的男丁见诛，每人约一成五逃脱；在别国为君的、流落境外的不受牵连，复国、拥立前朝宗室照旧有人；
 //   · 留下来的前朝宗室不整族销户(见 SpecificClan.royal_lineage)。
+// 只给做过天下共主的(受过天命，见 MandateLedger；用户 2026-12-20 "凭什么封安乐公""就是个割据叛乱的""都没有成为天下共主过")：
+// 割据称帝、叛乱自立的亡了、被篡了都不封爵奉祀，也不记作安乐公人选。
 // 封爵复用现成的：宗子按宗族分支认(ClanBranchSystem.GetChief)，有恩赏爵位的帝国真封安乐公(ForceGrantAnlePeerage)，
 // 异族按 CultureService.SameKin 判；上面那些历代封号只在不施行恩赏爵位时记名，单字国名照 JoinRealmRank 补"国"。
 public static class FallenDynastySystem
@@ -32,6 +34,7 @@ public static class FallenDynastySystem
     {
         if (empire?.data == null || fallen == null || World.world == null || usurper?.data == null) return;
         if (SpecificClanManager.SameLineage(fallen, usurper.GetSpecificClan())) return;
+        if (!Sovereign(empire, fallen)) return;
         Settle(fallen, empire.CoreKingdom, empire, PersonView.Of(usurper), empire.GetEmpireName(), Fate.Usurped, CultureOf(empire));
     }
 
@@ -46,6 +49,7 @@ public static class FallenDynastySystem
         Kingdom victor = victorEmpire?.CoreKingdom ?? conqueror;
         PersonView ruler = victor.RulerPerson();
         if (SpecificClanManager.SameLineage(fallen, ruler.Identity?._specificClan)) return;
+        if (!Sovereign(empire, fallen)) return;
         string fallenCulture = CultureOf(empire);
         Fate fate = Foreign(fallenCulture, victor, victorEmpire) ? Fate.ConqueredForeign : Fate.ConqueredKin;
         // 记下灭掉的皇族：宗子日后落成、或封爵没当场落下的，年结时照旧按安乐公人选排上(见 Empire.GetAnlePeeragePriority)
@@ -54,6 +58,14 @@ public static class FallenDynastySystem
             empire_id = empire.id, emperor_id = empire.EmperorPerson.Id, royal_clan_id = fallen.id
         });
         Settle(fallen, victor, victorEmpire, ruler, empire.GetEmpireName(), fate, fallenCulture);
+    }
+
+    // 做过天下共主才存亡继绝；没做过的记一笔日志(查"凭什么封"、"怎么没封")
+    private static bool Sovereign(Empire empire, SpecificClan fallen)
+    {
+        if (TianxiaSystem.WasSovereign(empire, fallen)) return true;
+        LogService.LogInfo($"[EmpireCraft][前朝宗室] {empire.GetEmpireName()}({fallen.GetRootClan()?.name ?? fallen.name})未曾为天下共主，宗室不封爵奉祀");
+        return false;
     }
 
     // 前朝的文化：帝国解散时核心国多已残破，取不到的看帝国法理记的文化(核心实测"完颜亮灭宋"被当成同族、封号成了"宋公")

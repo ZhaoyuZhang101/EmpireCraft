@@ -4,6 +4,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -401,6 +402,7 @@ public static class TianxiaSystem
             bool keeps = holder != null && ours >= total * KeepShare && !held.Any(pair => pair.Key != holder && pair.Value > ours);
             if (keeps)
             {
+                NoteHouse(lead, holder);
                 SetPhase(lead, Shaken(holder, ours / (float)total) ? Unrest : Peace, name, holder);
                 Tribute(lead, holder, name);
                 return;
@@ -437,6 +439,7 @@ public static class TianxiaSystem
             kingdom_id = kingdom.id, kingdom_name = lead.mandate_holder_name,
             dynasty = kingdom.GetEmpire()?.EmpireSpecificClan?.name ?? "", claimed_at = now
         });
+        NoteHouse(lead, kingdom);
         Announce(kingdom, string.Format(LM.Get(Term(lead, "tianxia_mandate_claim_history")), lead.mandate_holder_name, name,
             $"{count / (float)total:P0}"));
         lead.tianxia_phase = Peace;
@@ -450,6 +453,45 @@ public static class TianxiaSystem
         if (lead == null || unifier?.data == null || unifier.isRekt() || unifier.wild || total <= 0 ||
             lead.mandate_kingdom_id >= 0 || World.world == null) return;
         Claim(lead, unifier, count, total, name, World.world.getCurWorldTime());
+    }
+
+    // 坐着天命的这一姓记进这一代共主(年度守住天命时也记：坐着天命篡位、承统的后来各姓，亡了也算做过共主，见 MandateLedger)
+    private static void NoteHouse(EmpireCore lead, Kingdom holder)
+    {
+        MandateRecord open = lead?.mandate_history?.LastOrDefault(record => record.lost_at < 0d);
+        long house = HouseOf(holder);
+        if (open == null || house <= 0) return;
+        open.house_ids ??= new List<long>();
+        if (!open.house_ids.Contains(house)) open.house_ids.Add(house);
+    }
+
+    // 一国的君主那一姓(始祖宗族)：帝国核心看帝国皇族，别的看君主本人的宗族
+    private static long HouseOf(Kingdom kingdom)
+    {
+        if (kingdom?.data == null) return -1L;
+        Empire empire = kingdom.GetEmpire();
+        SpecificClan clan = empire?.CoreKingdom == kingdom ? empire.EmpireSpecificClan : null;
+        clan ??= kingdom.RulerPerson().Identity?._specificClan;
+        return (clan?.GetRootClan() ?? clan)?.id ?? -1L;
+    }
+
+    // 这一朝这一姓做没做过天下共主(存亡继绝只给受过天命的，见 MandateLedger、FallenDynastySystem)：
+    // empire 亡了、被篡的那一朝(核心国连同记下的旧核心)，house 那一姓
+    public static bool WasSovereign(Empire empire, SpecificClan house) =>
+        WasSovereign(new[] { empire?.CoreKingdom?.id ?? -1L, empire?.data?.last_core_kingdom_id ?? -1L }, house);
+
+    public static bool WasSovereign(IEnumerable<long> kingdoms, SpecificClan house)
+    {
+        if (EmpireCoreManager.EmpireCores == null) return false;
+        var ids = new HashSet<long>(kingdoms.Where(id => id > 0));
+        SpecificClan root = house?.GetRootClan() ?? house;
+        var names = new HashSet<string>(new[] { house?.name, root?.name }.Where(name => !string.IsNullOrEmpty(name)));
+        List<EmpireCore> cores = EmpireCoreManager.EmpireCores.Values.Where(core => core != null).ToList();
+        return MandateLedger.Held(cores.Where(core => core.tianxia_lead_id < 0).Select(core => core.mandate_kingdom_id),
+            cores.SelectMany(core => core.mandate_history ?? new List<MandateRecord>())
+                .Where(record => record != null)
+                .Select(record => (record.kingdom_id, record.dynasty, (ICollection<long>)record.house_ids)),
+            ids, root?.id ?? -1L, names);
     }
 
     // 这一国受没受着这个天下的天命。一国可以同时受两个天下的天命(如据有天竺又据有中华)，MandateOf 只给头一个，
