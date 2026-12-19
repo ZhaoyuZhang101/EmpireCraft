@@ -72,6 +72,7 @@ public static class AiRulerBrief
         if (Rules.acts.Any(act => act.city && act.power != "move" && seat.Holds(act.power))) Section("cities", new[] { string.Join("；", Cities(self, detail.cities)) });
         Section("court", AiRulerCourt.Brief(seat, self).Select(Plain));
         Section("heirs", AiRulerCourt.BriefHeirs(seat, self));
+        Section("people", AiRulerHands.Brief(seat, self));
         Section("past", seat.decisions.Skip(Math.Max(0, seat.decisions.Count - detail.past)).Select(past =>
             Say("past", past.era, past.title, past.deeds.Count == 0 ? Say("none") : string.Join("；", past.deeds.Select(deed =>
                 Say("deed", deed.act, deed.target, deed.value, deed.gain.Length > 0 ? " " + deed.gain : "").Trim() + (deed.done ? Say("done") + (deed.later.Length > 0 ? Say("track", deed.later) : "") : Say("undone", deed.note.Length > 0 ? deed.note : Plain(LM.Get(deed.why)))))))));
@@ -79,7 +80,8 @@ public static class AiRulerBrief
         var ready = Rules.acts.Where(act => !act.target && seat.Holds(act.power) && AiRulerActs.Why(seat, act, self, null, "") == null).Select(act =>
         {
             string now = AiRulerActs.Standing(act, self);
-            return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self) : AiRulerWorks.Options(seat, act.id, self)));
+            return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self)
+                : AiRulerHands.Owns(act.id) ? AiRulerHands.Options(seat, act.id, self) : AiRulerWorks.Options(seat, act.id, self)));
         }).ToList();
         Section("acts", new[] { string.Join(LM.Get("list_separator"), ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
             .Concat(ready.Where(act => act.more.Length > 0).Select(act => act.id + act.more)));

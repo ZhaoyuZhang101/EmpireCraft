@@ -62,7 +62,7 @@ public sealed class AudienceTalk
         }
         if (why != null && record != null) _face = Face.Record;
         // 旧约是国与国的事：来使、君主自己的页上才有
-        bool bound = guest.Envoy || guest.Scribe && AudiencePacts.Of(guest.Host).Count > 0;
+        bool bound = guest.Envoy || guest.Heaven && AudiencePacts.Of(guest.Host).Count > 0;
         if (!bound && _face == Face.Pacts) _face = Face.Talk;
         (string, bool, UnityAction) Chip(Face face, string key) => (LM.Get(key), _face == face, () => Turn(face));
         var chips = new List<(string, bool, UnityAction)> { Chip(Face.Talk, "audience_talk") };
@@ -112,7 +112,7 @@ public sealed class AudienceTalk
             silent = last is { refused: true } && _hushed != last.at;
         float feet = stageHeight - 148f;
         // 人站在话框上头：话长框高就往里站
-        void Stand() { if (!guest.Scribe) stage.Figure(guest.Who, StageWidth / 2f, feet, 10f, null, null, guest.From ?? guest.Host); }
+        void Stand() { if (!guest.Heaven) stage.Figure(guest.Who, StageWidth / 2f, feet, 10f, null, null, guest.From ?? guest.Host); }
         bool plain = Audience.Provider != null && !mine && !trouble && !silent && last != null;
         if (!plain) Stand();
         if (Audience.Provider == null) AudienceParts.Unset(stage);
@@ -148,6 +148,8 @@ public sealed class AudienceTalk
         const float asked = 92f;
         Pane ask = page.Card(side, top, wide, asked, LM.Get("audience_asked"), "brush", last == null ? null : string.Format(LM.Get("audience_nth"), record.turns.Count));
         ask.Text(last == null ? LM.Get("audience_not_yet") : last.ask, 0f, 0f, ask.W, 30f, last == null ? ShellColors.Muted : ShellColors.Text, 17f);
+        // 上天问交给 AI 执政的君主：他表的态与应允的事(记进天命，随后照办)
+        if (last is { heed.Length: > 0 }) ask.Text(HeedLine(last), 0f, 30f, ask.W, 24f, HeedTone(last.heed), 14f);
         const float before = 92f;
         DrawMarks(page.Card(side, top + asked + Gap, wide, height - asked - before - Gap * 2f, LM.Get("audience_beyond"), "eye", LM.Get("audience_checked"), last is { marks.Count: > 0 }), record, last);
         Pane past = page.Card(side, top + height - before, wide, before, LM.Get("audience_before"), "tablet");
@@ -161,6 +163,10 @@ public sealed class AudienceTalk
         }
         return clock;
     }
+
+    public static string HeedLine(AudienceTurn turn) => LM.Get("audience_heed_" + turn.heed) + (turn.charge.Length > 0 ? LM.Get("punct_colon") + turn.charge : "");
+
+    private static Color32 HeedTone(string heed) => heed switch { "obey" => ShellColors.Green, "half" => ShellColors.Cyan, _ => ShellColors.Red };
 
     // 上回答话带出来的追问；没有就按他眼下的处境
     public static List<(string icon, string text)> Suggestions(AudienceGuest guest, AudienceTurn last)
@@ -226,7 +232,8 @@ public sealed class AudienceTalk
             cell.Text(turn.era, 12f, 8f, 110f, 22f, ShellColors.Cyan, 14f);
             cell.Text(turn.ask, 126f, 8f, cell.W - marks - 146f, 22f, ShellColors.Gold);
             cell.Text(string.Format(LM.Get("audience_quote"), turn.say), 12f, 36f, cell.W - marks - 32f, tall - 74f, ShellColors.Text, 15f, TextAnchor.UpperLeft, true);
-            string tail = string.Join(" · ", new[] { turn.mood, turn.face.Length > 0 ? string.Format(LM.Get("audience_face_with"), turn.face) : "", turn.deal }.Where(text => text.Length > 0));
+            string tail = string.Join(" · ", new[] { turn.mood, turn.face.Length > 0 ? string.Format(LM.Get("audience_face_with"), turn.face) : "", turn.heed.Length > 0 ? HeedLine(turn) : "", turn.deal }
+                .Where(text => text.Length > 0));
             cell.Text(tail, 12f, tall - 34f, cell.W - marks - 32f, 22f, ShellColors.Muted, 14f);
             cell.Fill(cell.W - marks - 10f, 8f, 2f, tall - 22f, ShellColors.Rule);
             for (int at = 0; at < turn.marks.Count; at++)

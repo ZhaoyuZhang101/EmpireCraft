@@ -73,7 +73,7 @@ public static class AudienceActs
     public static List<AudienceDeed> Of(AudienceGuest guest)
     {
         if (guest.Envoy) return OfEnvoy(guest);
-        if (guest.Scribe) return new List<AudienceDeed>();
+        if (guest.Heaven) return new List<AudienceDeed>();
         string judged = Judged(guest.Who) ? "audience_why_judged" : null;
         int crimes = AudienceFacts.CrimesOf(guest.Who);
         PersonView against = Against(guest);
@@ -114,7 +114,7 @@ public static class AudienceActs
         long accused = AudienceBook.Of(guest.Who.Identity.id)?.turns.LastOrDefault()?.accuse ?? -1L;
         IEnumerable<long> rivals = (guest.Who.Identity.ties ?? new List<PersonalTie>()).Where(tie => tie is { kind: PersonalTieSystem.Rival }).Select(tie => tie.other);
         foreach (long id in new[] { accused }.Concat(rivals))
-            if (id >= 0 && id != guest.Who.Identity.id && Audience.GuestOf(SpecificClanManager.getPerson(id)) is { Envoy: false, Scribe: false } other && other.Host == guest.Host &&
+            if (id >= 0 && id != guest.Who.Identity.id && Audience.GuestOf(SpecificClanManager.getPerson(id)) is { Envoy: false, Heaven: false } other && other.Host == guest.Host &&
                 Audience.Why(other) == null) return other.Who;
         return default;
     }

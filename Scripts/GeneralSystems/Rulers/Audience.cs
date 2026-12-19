@@ -21,8 +21,8 @@ public sealed class AudienceGuest
     public string Purpose = "";
 
     public bool Envoy => From != null;
-    // 问的是本国君主自己：没有人召得动，史官入内请教
-    public bool Scribe => !Envoy && Host.RulerPerson() is { Alive: true, Identity: { } lord } && lord.id == Who.Identity.id;
+    // 问的是本国君主自己：没有人召得动，是上天在跟他说话(用户 2026-12-19 "不是史官，是天意")
+    public bool Heaven => !Envoy && Host.RulerPerson() is { Alive: true, Identity: { } lord } && lord.id == Who.Identity.id;
 
     public string Post => Envoy ? string.Format(LM.Get("audience_envoy_post"), From.GetKingdomName()) : PostOf(Who);
 
@@ -30,7 +30,7 @@ public sealed class AudienceGuest
         ? string.Format(LM.Get("audience_ruler_post"), realm.GetKingdomName()) : person.Identity == null ? "" : SpecificClanWindow.Post(person.Identity);
 
     // 来使、君主自己不论派系
-    public FixedFaction Faction => !Envoy && !Scribe && Host.IsEmpire() && CourtSystem.Applies(Host.GetEmpire()) ? CourtSystem.FactionOf(Host.GetEmpire(), Who) : null;
+    public FixedFaction Faction => !Envoy && !Heaven && Host.IsEmpire() && CourtSystem.Applies(Host.GetEmpire()) ? CourtSystem.FactionOf(Host.GetEmpire(), Who) : null;
 }
 
 // 在问的一次
@@ -42,6 +42,8 @@ public sealed class AudienceAsk : AiCall
     public string Question = "", Heard = "";
     // Relay：对质，这人答完接着问对方
     public bool Pressed, Relay;
+    // 问的是交给 AI 执政的君主本人：上天的话他会表态、应允，随后照办(见 AiRulerOmens.Heard)
+    public bool Heaven;
     internal AudienceFacts Facts;
     // 来使：这一问给他看的可议之款
     internal List<AudienceOption> Options;
@@ -143,7 +145,8 @@ public static class Audience
         ask.World = ScribeArchive.World;
         ask.Facts = AudienceFacts.Of(ask.Guest, ask.Question, ask.Other);
         if (ask.Guest.Envoy) ask.Options = AudienceParley.Options(ask.Guest);
-        return ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options != null), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
+        ask.Heaven = ask.Guest.Heaven && AiRulerOmens.Listens(ask.Guest.Host);
+        return ask.Launch(provider, Rules.SystemText(ScribeSettings.Current.Language, ask.Options != null, ask.Heaven), ask.Facts.Text(ask.Guest, ask.Question, ask.Other, ask.Heard, ask.Pressed, ask.Options),
             Rules.max_tokens, Rules.idle_seconds);
     }
 
@@ -210,7 +213,8 @@ public static class Audience
         var turn = new AudienceTurn
         {
             at = World.world.getCurWorldTime(), era = AiRulerBrief.YearText(ask.Guest.Host), ask = ask.Question, say = reply.Say, mood = reply.Mood, refused = reply.Refused,
-            pressed = ask.Pressed, marks = reply.Marks, next = reply.Next, accuse = known && reply.Accuse != self.id ? reply.Accuse : -1L, face = ask.Other.Exists ? ask.Other.Name : ""
+            pressed = ask.Pressed, marks = reply.Marks, next = reply.Next, accuse = known && reply.Accuse != self.id ? reply.Accuse : -1L, face = ask.Other.Exists ? ask.Other.Name : "",
+            heed = ask.Heaven ? reply.Heed : "", charge = ask.Heaven ? reply.Charge : ""
         };
         if (ask.Pressed && ask.Guest.Faction is { } faction) CourtSystem.AdjustFaction(ask.Guest.Host.GetEmpire(), faction, "favor", Rules.press_favor);
         // 等话的工夫里他已复命的，不再往下谈
@@ -222,6 +226,8 @@ public static class Audience
                 icon = barred.kind.icon, says = string.Format(LM.Get("audience_barred"), LM.Get("audience_c_" + barred.kind.id)), real = LM.Get(barred.why), verdict = AudienceMark.Barred
             }));
         AudienceBook.Add(self.id, turn);
+        // 上天的话：表了态的记进天命，应允的随后照办
+        if (ask.Heaven && turn.heed.Length > 0) AiRulerOmens.Heard(ask.Guest.Host, ask.Question, reply.Say, turn.heed, turn.charge);
         if (options != null && reply.Terms.Count > 0) AudienceParley.Heard(ask.Guest, options, reply.Terms);
     }
 }

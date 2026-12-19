@@ -134,13 +134,13 @@ public sealed class AudienceFacts
         {
             Add("army", Pick(new[] { "full", "thin", "hollow" }, strength / full, Rules.army_marks, true), F("audience_f_army", Math.Round(full), Math.Round(strength)), name, mine);
             float share = strength / Math.Max(1f, AllArmy(guest.Host));
-            if (!guest.Scribe) Add("power", share >= Rules.power_mark ? "heavy" : "common", F("audience_f_power", Math.Round(share * 100f)), name, mine);
+            if (!guest.Heaven) Add("power", share >= Rules.power_mark ? "heavy" : "common", F("audience_f_power", Math.Round(share * 100f)), name, mine);
             Pay(realm);
         }
         if (guest.Envoy) return;
         Add("wealth", Pick(new[] { "rich", "middling", "poor" }, person.Money, Rules.wealth_marks, true), F("audience_f_wealth", person.Money), name, mine);
         int crimes = CrimesOf(person);
-        if (EmpireLawSystem.Enabled && !guest.Scribe) Add("crime", crimes > 0 ? "guilty" : "none", crimes > 0 ? F("audience_f_crime", CrimeNames(person)) : LM.Get("audience_f_no_crime"), name, mine);
+        if (EmpireLawSystem.Enabled && !guest.Heaven) Add("crime", crimes > 0 ? "guilty" : "none", crimes > 0 ? F("audience_f_crime", CrimeNames(person)) : LM.Get("audience_f_no_crime"), name, mine);
         if (!mine || person.Identity is not { } self) return;
         foreach (PersonalTie tie in (self.ties ?? new List<PersonalTie>()).Where(tie => tie is { kind: PersonalTieSystem.Rival or PersonalTieSystem.Patron }).Take(3))
         {
@@ -169,6 +169,14 @@ public sealed class AudienceFacts
         Take(people.OrderByDescending(person => ArmyOf(person).strength).FirstOrDefault());
     }
 
+    private static IEnumerable<string> Neighbours(Kingdom self)
+    {
+        double own = Math.Max(1d, WarSituation.Power(self));
+        return AiRulerBrief.Targets(self, Rules.world_most).Select(other => Rules.Say("realm", Plain(other.GetKingdomFullName()), other.id, AiRulerBrief.Where(self, other),
+            Rules.Say(AiRulerActs.WarBetween(self, other) != null ? "near_war" : self.hasAlliance() && self.getAlliance().kingdoms_list.Contains(other) ? "near_ally" : "near_calm"),
+            (WarSituation.Power(other) / own).ToString("0.0", CultureInfo.InvariantCulture), DiplomacyLedger.Opinion(other, self)));
+    }
+
     // ───────── 写成一段 ─────────
     public string Text(AudienceGuest guest, string question, PersonView other, string heard, bool pressed, List<AudienceOption> options = null)
     {
@@ -184,7 +192,7 @@ public sealed class AudienceFacts
         Section("scene", new[]
         {
             guest.Envoy ? Scene("envoy", host, lord, era, Plain(guest.From.GetKingdomFullName()), AiRulerRules.Of(Rules.purposes, guest.Purpose))
-                : guest.Scribe ? Scene("scribe", host, lord, era) : other.Alive ? Scene("face", host, lord, era, other.Name) : Scene("court", host, lord, era),
+                : guest.Heaven ? Scene("heaven", host, lord, era) : other.Alive ? Scene("face", host, lord, era, other.Name) : Scene("court", host, lord, era),
             string.IsNullOrEmpty(heard) ? "" : Scene("heard", host, lord, era, other.Name, heard), pressed ? Scene("pressed") : "",
             EmpireLawSystem.IsImprisoned(who.Identity) ? Scene("jailed") : "", guest.Envoy && AudienceActs.Feasted(guest) ? Scene("feast") : ""
         });
@@ -195,9 +203,12 @@ public sealed class AudienceFacts
         Section("self", new[]
         {
             Rules.Say("self", who.Name, Plain(guest.Post), who.Age, AiRulerRules.Of(Rules.candour, candour)), traits.Length > 0 ? Rules.Say("traits", traits) : "",
-            string.IsNullOrEmpty(clan) ? "" : Rules.Say("clan", Plain(clan)), faction == null ? "" : Rules.Say("faction", Plain(faction.Name), Math.Round(favor))
+            string.IsNullOrEmpty(clan) ? "" : Rules.Say("clan", Plain(clan)), faction == null ? "" : Rules.Say("faction", Plain(faction.Name), Math.Round(favor)),
+            guest.Heaven && AiRulerBook.Of(guest.Host) is { active: true } seat ? Rules.Say("faith", seat.faith) : ""
         });
         Section("facts", List.Select(Rules.FactLine));
+        // 上天问君主：四邻的远近、强弱、交情，好谈开战结盟
+        if (guest.Heaven) Section("world", Neighbours(guest.Host));
         if (options != null) Section("terms", AudienceParley.Lines(guest, options));
         Section("people", Named.Concat(other.Alive ? new[] { other } : Enumerable.Empty<PersonView>())
             .Select(person => Rules.Say("person", "P" + person.Identity.id, person.Name, Plain(AudienceGuest.PostOf(person)))));

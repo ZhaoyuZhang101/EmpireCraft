@@ -213,6 +213,14 @@ public static partial class EmpireLawSystem
         if (state != null && !state.prisoners.Contains(identity.id)) state.prisoners.Add(identity.id);
     }
 
+    // 诏狱(AI 君主下狱，见 AiRulerHands)：不经审讯，按"过于强大"收押几年，记进本国狱中名册；已在押的不再收
+    public static bool Jail(PersonalClanIdentity identity, Kingdom kingdom, int years)
+    {
+        if (identity == null || kingdom == null || World.world == null || IsImprisoned(identity)) return false;
+        Lockup(new LawEnforcementContext { Kingdom = kingdom, Identity = identity, LawType = LawType.过于强大, PrisonYears = Math.Max(1, years) }, identity);
+        return true;
+    }
+
     private static bool ServedOut(LawImprisonment imprisonment) =>
         imprisonment == null || imprisonment.since < 0d || World.world == null ||
         World.world.getCurWorldTime() < imprisonment.since || Date.getYearsSince(imprisonment.since) >= imprisonment.years;

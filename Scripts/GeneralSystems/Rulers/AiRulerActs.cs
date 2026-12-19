@@ -128,6 +128,7 @@ public static class AiRulerActs
             case "summon": return AiRulerAudience.Why(seat, self, person);
         }
         if (act.power == "name") return AiRulerNames.Why(seat, act.id, self, value, person);
+        if (AiRulerHands.Owns(act.id)) return AiRulerHands.Why(seat, act.id, self, value, person);
         if (IsWork(act)) return AiRulerWorks.Why(seat, act.id, self, value, person);
         return PolicyWhy(act.id, self, value);
     }
@@ -209,7 +210,8 @@ public static class AiRulerActs
         var deed = new AiRulerDeed
         {
             act = act.id, value = order.Value, target_id = order.Target, reason = order.Why,
-            target = target?.data != null ? target.GetKingdomName() : act.city ? AiRulerWorks.CityOf(self, order.Target)?.GetCityName() ?? ""
+            target = target?.data != null ? target.GetKingdomName() : AiRulerHands.Owns(act.id) ? AiRulerHands.Title(act.id, self, order.Value, order.Target)
+                : act.city ? AiRulerWorks.CityOf(self, order.Target)?.GetCityName() ?? ""
                 : act.id is "heir" or "summon" ? AiRulerCourt.NameOf(order.Target) : act.person ? AiRulerWorks.PersonName(order.Target)
                 : IsWork(act) ? AiRulerWorks.Title(act.id, self, order.Value) : AiRulerCourt.About(act.id, self, order.Value)
         };
@@ -297,6 +299,7 @@ public static class AiRulerActs
             case "annex_vassal": return FeudalVassalService.Annex(self, target) ? null : "ai_ruler_why_annex_failed";
         }
         if (act.power == "name") return AiRulerNames.Run(seat, act.id, self, deed);
+        if (AiRulerHands.Owns(act.id)) return AiRulerHands.Run(seat, act.id, self, deed);
         if (IsWork(act)) return AiRulerWorks.Run(seat, act.id, self, deed);
         return act.power == "policy" ? Policy(act.id, Own(self), int.Parse(deed.value)) : DiplomacyActions.Do(Diplomacy(act.id), self, target, WarGoal.None);
     }

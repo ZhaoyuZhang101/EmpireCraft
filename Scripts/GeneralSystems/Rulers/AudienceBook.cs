@@ -14,6 +14,8 @@ public sealed class AudienceTurn
     public double at;
     // deal 是问完之后的处置(写给人看的字)；face 是当面对质的另一方
     public string era = "", ask = "", say = "", mood = "", deal = "", face = "";
+    // 上天问交给 AI 执政的君主：他表的态与应允要办的事(见 AiRulerOmens.Heard)；别的问答为空
+    public string heed = "", charge = "";
     public bool refused, pressed;
     public List<AudienceMark> marks = new();
     public List<string> next = new();

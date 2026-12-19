@@ -40,7 +40,9 @@ public sealed class AiRulerReply
 {
     public string Strategy = "", Title = "", Reason = "";
     // 生气七样(见 AiRulerLively)：诏书原话、心绪、批红、立誓、国书、回书、对神谕的回话、关口上的一句话、对身边人的答复
-    public string Edict = "", Heart = "", Belief = "", Answer = "";
+    public string Edict = "", Heart = "", Belief = "", Answer = "", Charge = "";
+    // 【天命】里这回办妥的几条(H 编号)
+    public readonly List<int> Kept = new();
     public readonly List<(int memo, string how, string say)> Rulings = new();
     public readonly List<(long target, string how, string text)> Vows = new();
     public readonly List<(long to, string kind, string text)> Letters = new();
@@ -103,6 +105,14 @@ public sealed class AiRulerDetail
     public string note = "";
 }
 
+// 对人物下手的数目(见 AiRulerHands)：妃嫔至多几位、纳几岁以下的、几年求嗣一回、同一家豪族几年才再打压、下狱几年、
+// 下狱、赐死、贬黜、赐爵时他那一派的圣眷与怨望各动多少(赐死另给别派添怨)、赐死后几位亲族记血仇
+public sealed class AiRulerHandRules
+{
+    public int consorts_most = 12, bride_age = 25, beget_gap_years = 1, clan_gap_years = 3, jail_years = 5, avengers = 2;
+    public float jail_favor = -6f, jail_grievance = 8f, death_favor = -20f, death_grievance = 25f, death_others = 3f, demote_favor = -6f, demote_grievance = 10f, ennoble_favor = 4f;
+}
+
 // 额度怎么算：本机的不花钱；知道单价的按元；不知道单价的按 token；充值的按余额
 public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 
@@ -113,8 +123,9 @@ public enum AiBudgetKind { Free, Money, Tokens, Prepaid }
 public sealed class AiRulerLively
 {
     public int memories = 12, brief_memories = 6, fade_years = 8, elder_fade_years = 15, vow_years = 10, vows = 3, memo_most = 3, aides = 4,
-        omen_least = 6, omen_good_least = 4, omen_gap_years = 3, oracle_gap_months = 1, oracles_kept = 12, moments_kept = 40, letters_kept = 30, letters = 2;
-    public int edict_chars = 60, heart_chars = 30, say_chars = 40, answer_chars = 90, letter_chars = 90, vow_chars = 30, line_chars = 40, oracle_chars = 40;
+        omen_least = 6, omen_good_least = 4, omen_gap_years = 3, oracle_gap_months = 1, oracles_kept = 12, moments_kept = 40, letters_kept = 30, letters = 2,
+        charge_years = 5, charges_most = 6, talk_gap_months = 1;
+    public int edict_chars = 60, heart_chars = 30, say_chars = 40, answer_chars = 90, letter_chars = 90, vow_chars = 30, line_chars = 40, oracle_chars = 40, charge_chars = 30;
     public int faith_obey = 6, faith_half = 2, faith_reject = -8, lean_grant = 12, lean_part = 4, lean_deny = -14, lean_sore = 25, lean_drift = 2,
         favor_adopt = 8, favor_half = 3, grievance_reject = 6, grievance_shelve = 2, renown_grant = 5;
     // 好战、守成的特质(随本人时)；坏的、好的神力；上屏要大诏的事
@@ -152,8 +163,10 @@ public sealed class AiRulerRules
     public List<string> powers = new(), powers_off = new(), propose_skip = new(), ponder = new();
     public List<AiRulerAct> acts = new();
     public AiRulerLively lively = new();
+    public AiRulerHandRules hands = new();
     public Dictionary<string, string> persons = new(), languages = new(), heads = new(), causes = new(), say = new();
-    public string system = "";
+    // heaven_system：神谕与天命的说明，不随生气开关(人降下的话总要回)，添在嘱咐末尾
+    public string system = "", heaven_system = "";
 
     public AiRulerAct Find(string id) => acts.Find(act => act.id == id);
 
@@ -365,7 +378,9 @@ public sealed class AiRulerRules
             if (Number(Word(item["letter"])) is var letter and > 0 && Tidy(Word(item["text"]), set.letter_chars) is { Length: > 0 } text)
                 reply.Replies.Add(((int)letter, text));
         if (root["oracle"] is JObject oracle && Pick(Beliefs, oracle["belief"]) is { } belief)
-            (reply.Belief, reply.Answer) = (belief, Tidy(Word(oracle["answer"]), set.answer_chars));
+            (reply.Belief, reply.Answer, reply.Charge) = (belief, Tidy(Word(oracle["answer"]), set.answer_chars), belief == "reject" ? "" : Tidy(Word(oracle["charge"]), set.charge_chars));
+        foreach (JToken item in root["charges"] as JArray ?? new JArray())
+            if (Number(Word(item)) is var kept and > 0 && !reply.Kept.Contains((int)kept)) reply.Kept.Add((int)kept);
         if (root["lines"] is JObject lines)
             foreach (JProperty line in lines.Properties())
                 if (Number(line.Name) is var at and > 0 && Tidy(Word(line.Value), set.line_chars) is { Length: > 0 } said) reply.Lines[(int)at] = said;

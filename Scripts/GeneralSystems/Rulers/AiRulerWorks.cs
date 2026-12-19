@@ -36,7 +36,7 @@ public static class AiRulerWorks
 
     private static AiRulerRules Rules => AiRulerBook.Rules;
 
-    private static Empire Court(Kingdom self) => self.IsEmpire() ? self.GetEmpire() : null;
+    internal static Empire Court(Kingdom self) => self.IsEmpire() ? self.GetEmpire() : null;
 
     public static City CityOf(Kingdom self, long id)
     {
@@ -159,7 +159,7 @@ public static class AiRulerWorks
         return "diplomacy_reason_invalid";
     }
 
-    private static bool Lately(AiRulerSeat seat, string key, int years) =>
+    internal static bool Lately(AiRulerSeat seat, string key, int years) =>
         seat.last.TryGetValue(key, out double at) && World.world.getCurWorldTime() - at < years * Year;
 
     // 迁都、改制：能不能发起由决议那头说，用度与这一回的限额先看一眼
@@ -272,14 +272,14 @@ public static class AiRulerWorks
     private static List<OfficeObject> AllOffices(Empire empire) => empire.data.centerOffice?.GetAllOffices(empire) ?? new List<OfficeObject>();
 
     // 空缺的在前，近年动过的不列
-    private static List<(int slot, OfficeObject office)> Offices(AiRulerSeat seat, Empire empire) => AllOffices(empire).Select((office, slot) => (slot, office))
+    internal static List<(int slot, OfficeObject office)> Offices(AiRulerSeat seat, Empire empire) => AllOffices(empire).Select((office, slot) => (slot, office))
         .Where(item => item.office != null && !(item.office.GetHolder().Alive && Lately(seat, "office" + item.slot, Rules.post_years)))
         .OrderBy(item => item.office.GetHolder().Alive).Take(Rules.max_offices).ToList();
 
     private static List<PersonView> Officials(AiRulerSeat seat, Empire empire) =>
         CourtSystem.CabinetCandidatePeople(empire).Where(person => !Lately(seat, "post" + person.Id, Rules.post_years)).Take(Rules.max_officials).ToList();
 
-    private static OfficeObject OfficeOf(Empire empire, string value)
+    internal static OfficeObject OfficeOf(Empire empire, string value)
     {
         List<OfficeObject> all = AllOffices(empire);
         long slot = AiRulerRules.Number(value);
@@ -298,7 +298,7 @@ public static class AiRulerWorks
         return person.Exists ? person.Name : "";
     }
 
-    private static string OfficeName(OfficeObject office) => AiRulerBrief.Plain(office.GetOfficeName(office.meta_object));
+    internal static string OfficeName(OfficeObject office) => AiRulerBrief.Plain(office.GetOfficeName(office.meta_object));
 
     // 说的是哪一件：决议、科技、制度、官职的名字
     public static string Title(string act, Kingdom self, string value) => act switch

@@ -30,7 +30,7 @@ public static class AiRulerAudience
     // ───────── 召谁 ─────────
     private static List<AudienceEntry> Guests(Kingdom self)
     {
-        List<AudienceEntry> all = AudienceRoster.Of(self).Where(entry => entry.Topics.Count > 0 && !entry.Guest.Scribe && Audience.Why(entry.Guest) == null).ToList();
+        List<AudienceEntry> all = AudienceRoster.Of(self).Where(entry => entry.Topics.Count > 0 && !entry.Guest.Heaven && Audience.Why(entry.Guest) == null).ToList();
         return all.Where(entry => entry.Guest.Envoy && !AudienceBook.SentHome(self, entry.Guest.From)).Concat(all.Where(entry => !entry.Guest.Envoy).Take(Rules.summon_ministers)).ToList();
     }
 

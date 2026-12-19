@@ -178,7 +178,7 @@ public static class AiRuler
     }
 
     private static bool Urgent(AiRulerSeat seat, double now) => seat.pending.Length > 0 && (seat.asked_at < 0d ||
-        now - seat.asked_at >= (seat.pending == "court" ? Rules.court_gap_months : Rules.extra_gap_months) * Date.getMonthTime());
+        now - seat.asked_at >= (seat.pending switch { "court" => Rules.court_gap_months, "charge" => Rules.lively.talk_gap_months, _ => Rules.extra_gap_months }) * Date.getMonthTime());
 
     // 换君主、丢都城、被宣战；奏议等批由朝议那头记(见 AiRulerBook.HoldsMemorial)
     private static void Watch(AiRulerSeat seat, Kingdom realm)

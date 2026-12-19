@@ -66,13 +66,18 @@ public sealed class AiRulerMemo
     public string ruling = "", say = "";
 }
 
-// 一回神谕(见 AiRulerOracles)：托梦、天书、异象降下的一句话，君主怎么回、信不信、后来办了什么
+// 一回神谕(见 AiRulerOmens)：托梦、天书、异象降下的一句话，或召见时上天当面说的(form 为 talk)；君主怎么回、信不信、后来办了什么
 public sealed class AiRulerOracle
 {
     public string form = "", text = "", era = "";
     public double at, answered_at = -1d;
     // obey 奉行、half 半信、reject 以为妖言；空是还没回
     public string belief = "", answer = "", then = "";
+    // 天命(用户 2026-12-19"可以对话影响他的决策")：应允要办的事、编号(议政时写作 H 编号)、到哪天为止、
+    // 1 在行、2 已办(同 AiRulerTrack)；没应允的 state 为 0
+    public string charge = "";
+    public int no, state;
+    public double until = -1d, closed = -1d;
 }
 
 // 君主一生的一个关口(见 AiRulerMind)：即位、大婚、得子、兴兵、崩；line 是本人的一句话，由下一回问 AI 时补上

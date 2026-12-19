@@ -679,6 +679,33 @@ public static partial class CompanySystem
         if (target != null) Confiscate(realm, target, ruler, own);
     }
 
+    // 收归宗族(AI 执政用，2026-12-20 群友"夺民间的商号…壮大宗族")：家资不动，东家换成君主本家一人；条件同抄没。
+    // 原东家家道受挫、记仇，别的商号人人自危，跟抄没一样；只是钱不进国库，落在宗室手里
+    public static string Annex(CompanyData company, SpecificClan clan, PersonalClanIdentity owner, PersonView ruler)
+    {
+        CompanyRealm realm = HostOf(company);
+        if (company == null || clan == null || owner == null || realm?.Core == null || company.state || IsCharter(company) || company.foreign_empire_id >= 0 || company.clan_id == clan.id)
+            return "diplomacy_reason_invalid";
+        if (!CompanyRules.FormOf(company).guild) return "company_confiscate_era";
+        if (Protected(company)) return "company_confiscate_patron";
+        PersonalClanIdentity former = Owner(company);
+        string who = former?.name ?? company.owner_name;
+        GentrySystem.OnFortuneSeized(company.clan_id, company.name, Mathf.FloorToInt(Mathf.Max(0f, company.capital)));
+        Bio(former, "company_bio_annexed", company.name, owner.name);
+        if (LivingActor(former) is { } victim && ruler.Alive) PersonalTieSystem.MakeRivals(PersonView.Of(victim), ruler, "confiscated");
+        company.clan_id = clan.id;
+        company.group_clan_id = -1L;
+        company.owner = Surname(clan);
+        company.owner_person_id = owner.id;
+        company.owner_name = owner.name;
+        string text = string.Format(LM.Get("company_annexed_history"), realm.Name, company.name, who, owner.name);
+        Note(company, text);
+        realm.Record(text);
+        foreach (CompanyData other in _book.companies.Where(other => other != company && !other.state && !IsCharter(other) && HostOf(other) == realm))
+            other.reputation = Mathf.Max(5f, other.reputation - K.confiscate_fear);
+        return null;
+    }
+
     // 抄没(界面按钮也走这里)：只有商号的年代、本国的私家商号；有靠山的抄不得
     public static string Confiscate(CompanyData company)
     {

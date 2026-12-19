@@ -3,6 +3,7 @@ using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.UI.Components;
+using EmpireCraft.Scripts.UI.Windows;
 using NeoModLoader.General;
 using UnityEngine;
 
@@ -219,7 +220,15 @@ public sealed partial class AiRulerPage
         }
         else sky.Text(LM.Get("ai_ruler_oracle_hint"), 20f, 14f, scene.W - 40f, 30f, ShellColors.Muted, 15f, TextAnchor.MiddleCenter);
 
-        float y = sceneTall + 8f, wide = (scene.W - 2f * 6f) / 3f;
+        // 三种降神谕的法子，再加面谕：召见君主本人，就是上天当面跟他说话，可以连着谈
+        float y = sceneTall + 8f, wide = (scene.W - Forms.Length * 6f) / (Forms.Length + 1);
+        PersonView lord = realm.RulerPerson();
+        Pane talk = scene.Cell(Forms.Length * (wide + 6f), y, wide, 38f);
+        talk.IconText("hu", LM.Get("ai_ruler_oracle_talk"), wide / 2f - 34f, 5f);
+        talk.Hit(0f, 0f, wide, 38f, () =>
+        {
+            if (lord is { Alive: true, Identity: not null }) SpecificClanWindow.ShowFor(lord.Identity, SpecificClanWindow.Page.Audience);
+        }, LM.Get("ai_ruler_oracle_talk"), LM.Get("ai_ruler_oracle_talk_tip"));
         for (int i = 0; i < Forms.Length; i++)
         {
             int at = i;
@@ -250,10 +259,12 @@ public sealed partial class AiRulerPage
         {
             AiRulerOracle one = shown[i];
             Pane cell = past.Cell(0f, i * row, past.W, row - 5f, i == 0);
-            cell.Icon(FormIcons[Mathf.Max(0, global::System.Array.IndexOf(Forms, one.form))], 8f, 14f, 26f);
+            cell.Icon(one.form == AiRulerOmens.Talk ? "hu" : FormIcons[Mathf.Max(0, global::System.Array.IndexOf(Forms, one.form))], 8f, 14f, 26f);
             cell.Text($"{one.era} · {one.text}", 42f, 3f, past.W - 50f, 22f, ShellColors.Text, 14f);
             Color32 tone = one.belief switch { "obey" => ShellColors.Green, "reject" => ShellColors.Red, "half" => ShellColors.Cyan, _ => ShellColors.Muted };
-            string then = one.then.Length > 0 ? " · " + one.then : "";
+            // 应允了的是天命：写应允的事与办到哪儿(在行、已办、过期)
+            string then = one.charge.Length > 0 ? " · " + string.Format(LM.Get("ai_ruler_charge_line"), one.charge, LM.Get(ChargeState(one)))
+                : one.then.Length > 0 ? " · " + one.then : "";
             cell.Text((one.belief.Length > 0 ? LM.Get("ai_ruler_belief_" + one.belief) : LM.Get("ai_ruler_oracle_waiting")) + then, 42f, 27f, past.W - 50f, 22f, tone, 13f);
             if (one.answer.Length > 0) cell.Hit(0f, 0f, past.W, row - 5f, null, one.text, one.answer);
         }
@@ -261,6 +272,9 @@ public sealed partial class AiRulerPage
         past.Line(0f, past.H - 74f, past.W, "cash_coins", LM.Get("ai_ruler_oracle_cost"), AiRulerPage.Yuan(AiRuler.Each(seat).cost));
         past.Paragraph(0f, past.H - 40f, past.W, LM.Get("ai_ruler_faith_tip"), ShellColors.Muted, 13f);
     }
+
+    private static string ChargeState(AiRulerOracle oracle) =>
+        oracle.state == AiRulerTrack.Done ? "ai_ruler_charge_done" : AiRulerOmens.Lapsed(oracle) ? "ai_ruler_charge_lapsed" : "ai_ruler_charge_going";
 
     // ───────── 左右 ─────────
     private void DrawAides(Pane page, float top, Kingdom realm, AiRulerSeat seat)

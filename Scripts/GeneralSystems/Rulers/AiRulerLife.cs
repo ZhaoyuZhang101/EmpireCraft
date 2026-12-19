@@ -54,31 +54,38 @@ public static class AiRulerLife
         }
     }
 
-    // 嘱咐末尾添的说明(各国一样)
-    public static string System => On ? Set.system : "";
+    // 嘱咐末尾添的说明(各国一样)：神谕与天命不随生气开关，人降下的话总要回
+    public static string System => (On ? Set.system + "\n" : "") + AiRulerBook.Rules.heaven_system;
 
     // 国情里添的几节
     public static IEnumerable<(string key, IEnumerable<string> lines)> Sections(AiRulerSeat seat, Kingdom realm)
     {
-        if (!On) yield break;
-        if (seat.mind) yield return ("mind", AiRulerMind.Brief(seat, realm).ToList());
-        if (seat.story)
-            yield return ("moments", AiRulerMind.Waiting(seat).Select(moment => AiRulerBrief.Say("moment", moment.no, moment.text, moment.era)).ToList());
-        yield return ("aides", AiRulerRetinue.Brief(seat).ToList());
-        yield return ("memos", AiRulerCouncil.Brief(seat).ToList());
-        if (seat.edicts) yield return ("letters", AiRulerLetters.Brief(realm).ToList());
+        if (On)
+        {
+            if (seat.mind) yield return ("mind", AiRulerMind.Brief(seat, realm).ToList());
+            if (seat.story)
+                yield return ("moments", AiRulerMind.Waiting(seat).Select(moment => AiRulerBrief.Say("moment", moment.no, moment.text, moment.era)).ToList());
+            yield return ("aides", AiRulerRetinue.Brief(seat).ToList());
+            yield return ("memos", AiRulerCouncil.Brief(seat).ToList());
+            if (seat.edicts) yield return ("letters", AiRulerLetters.Brief(realm).ToList());
+        }
+        yield return ("charges", AiRulerOmens.ChargeBrief(seat).ToList());
         yield return ("oracle", AiRulerOmens.Brief(seat).ToList());
     }
 
     // 回话到了：逐项照办，再上屏
     public static void Apply(AiRulerSeat seat, Kingdom realm, string cause, AiRulerReply reply, AiRulerDecision made)
     {
+        PersonView ruler = realm.RulerPerson();
+        // 神谕、天命先记：不随生气开关
+        AiRulerOracle oracle = AiRulerOmens.Answer(seat, realm, reply.Belief, reply.Answer, made.title, reply.Charge);
+        AiRulerOmens.Fulfil(seat, reply.Kept);
         if (!On)
         {
             seat.memos.Clear();
+            if (oracle != null && Popups) EdictHerald.Card("oracle", realm, ruler, LM.Get("ai_ruler_oracle_" + oracle.form), made.era, oracle.answer, LM.Get("ai_ruler_belief_" + oracle.belief));
             return;
         }
-        PersonView ruler = realm.RulerPerson();
         string era = made.era;
         if (seat.edicts) made.edict = reply.Edict;
         if (reply.Heart.Length > 0) (seat.heart, seat.heart_era) = (reply.Heart, era);
@@ -92,7 +99,6 @@ public static class AiRulerLife
             if (seat.moments.Find(moment => moment.no == no && moment.line.Length == 0) is { } moment) moment.line = line;
         List<AiRulerLetter> sent = AiRulerLetters.Send(seat, realm, reply.Letters);
         List<AiRulerLetter> answered = AiRulerLetters.Answer(realm, reply.Replies);
-        AiRulerOracle oracle = AiRulerOmens.Answer(seat, realm, reply.Belief, reply.Answer, made.title);
 
         // ── 上屏 ──
         if (!Popups) return;

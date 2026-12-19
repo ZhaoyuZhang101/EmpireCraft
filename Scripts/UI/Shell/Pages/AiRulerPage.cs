@@ -743,7 +743,9 @@ public sealed partial class AiRulerPage
         "trade_war" or "trade_peace" or "trade" or "union_in" => "market", "tax" => "cash_coins", "rule" or "propose" => "hu", "affair" or "appoint" or "dismiss" or "chief" => "minister", "heir" => "crown",
         "refit" or "raise" => "shield", "arm" => "sword", "relief" or "lighten" => "wheat", "cleanse" => "sentencing", "summon" => "envoy", "stand" => "wall", "yield" => "hands", "aid" => "embassy", "flourish" => "houses", "road" => "road_connect", "settle" => "wall",
         "realm_name" or "realm_suffix" or "main_title" or "flag" => "flag", "era_name" => "calendar", "city_name" or "move_capital" or "add_jing" or "remove_jing" or "set_zhili" => "city",
-        "scheme" => "brush", "research" => "compass", "decree" or "institute" or "sinicize" => "bamboo", "retreat" => "city", "surname" => "gentry", _ => "edict"
+        "scheme" => "brush", "research" => "compass", "decree" or "institute" or "sinicize" => "bamboo", "retreat" => "city", "surname" => "gentry",
+        "consort" => "phoenix", "beget" => "people", "kin_post" => "minister", "ennoble" => "title", "jail" or "execute" => "sentencing", "demote" => "veto",
+        "seize_firm" or "take_firm" => "market", "seize_clan" => "gentry", _ => "edict"
     };
 
     // 这件事说的是什么：战争目标、换到哪档、怎么批的、改成什么名字
@@ -763,7 +765,9 @@ public sealed partial class AiRulerPage
             "settle" => With(deed.target, LM.Get("ai_ruler_settle_" + deed.value)),
             "decree" => LM.Get("ai_ruler_decree_" + deed.value),
             "scheme" => With(deed.target, deed.to),
-            "appoint" => With(deed.target, deed.to),
+            "appoint" or "kin_post" => With(deed.target, deed.to),
+            // 对人物下手：哪家、哪个人(抄得多少、押几年写在右边成果里)
+            "seize_firm" or "take_firm" or "seize_clan" or "consort" or "beget" or "ennoble" or "jail" or "execute" or "demote" => deed.target,
             "dismiss" => With(deed.target, deed.from),
             "heir" => deed.from.Length > 0 ? $"{deed.from} › {deed.target}" : deed.target,
             // 没改成的写想改成什么

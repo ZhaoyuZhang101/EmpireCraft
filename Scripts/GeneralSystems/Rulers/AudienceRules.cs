@@ -68,6 +68,8 @@ public sealed class AudienceOption
 public sealed class AudienceReply
 {
     public string Say = "", Mood = "";
+    // 上天问话时君主表的态(obey 奉行、half 半从、reject 不从，空是没要他办事)与应允要办的事(见 AiRulerOmens.Heard)
+    public string Heed = "", Charge = "";
     public bool Refused;
     public long Accuse = -1L;
     public readonly List<AudienceMark> Marks = new();
@@ -79,7 +81,7 @@ public sealed class AudienceReply
 // 真假在这里照游戏给的实情核，不听 AI 自己说真说假；不碰世界对象，也不联网
 public sealed class AudienceRules
 {
-    public int max_tokens = 3000, idle_seconds = 120, ask_chars = 60, say_chars = 110, mood_chars = 6, said_chars = 14, next_chars = 14, next_most = 3, marks_most = 4,
+    public int max_tokens = 3000, idle_seconds = 120, ask_chars = 60, say_chars = 110, mood_chars = 6, said_chars = 14, next_chars = 14, next_most = 3, marks_most = 4, charge_chars = 30, world_most = 6,
         keep_turns = 12, keep_people = 80, brief_turns = 4, named_most = 3, facts_most = 24, envoys_most = 4, crimes_most = 2;
     public int praise_favor = 5, praise_renown = 5, rebuke_favor = -8, rebuke_renown = -5, judge_gap_years = 1, press_favor = -3, believe_renown = 5,
         doubt_favor = -12, doubt_grievance = 15, both_favor = -5;
@@ -102,9 +104,13 @@ public sealed class AudienceRules
     public List<float> money_years = new(), heart_marks = new(), corrupt_marks = new(), army_marks = new(), wealth_marks = new();
     public List<AudienceFactKind> facts = new();
     public Dictionary<string, string> languages = new(), heads = new(), scenes = new(), purposes = new(), candour = new(), say = new();
-    public string system = "", system_terms = "";
+    // system_heaven：问的是交给 AI 执政的君主本人时添的(上天要他办事，他表态、应允，随后照办)
+    public string system = "", system_terms = "", system_heaven = "";
 
-    public string SystemText(string language, bool envoy = false) => system + "\n" + (envoy ? system_terms + "\n" : "") + AiRulerRules.Of(languages, language);
+    public string SystemText(string language, bool envoy = false, bool heaven = false) =>
+        system + "\n" + (envoy ? system_terms + "\n" : "") + (heaven ? system_heaven + "\n" : "") + AiRulerRules.Of(languages, language);
+
+    private static readonly string[] Heeds = { "obey", "half", "reject" };
 
     public string Say(string key, params object[] args) => say.TryGetValue(key, out string line) ? string.Format(line, args) : string.Join(" ", args);
 
@@ -138,6 +144,11 @@ public sealed class AudienceRules
             Refused = string.Equals(AiRulerRules.Word(root["refuse"]), "true", StringComparison.OrdinalIgnoreCase), Accuse = AiRulerRules.Number(AiRulerRules.Word(root["accuse"]))
         };
         if (reply.Say.Length == 0) return null;
+        string heed = AiRulerRules.Word(root["heed"]).Trim();
+        reply.Heed = Heeds.FirstOrDefault(word => string.Equals(word, heed, StringComparison.OrdinalIgnoreCase)) ?? "";
+        // 不从的没有应允；奉行、半从却没写办什么的，算没要他办事
+        reply.Charge = reply.Heed is "obey" or "half" ? AiRulerRules.Tidy(AiRulerRules.Word(root["charge"]), charge_chars) : "";
+        if (reply.Heed != "reject" && reply.Charge.Length == 0) reply.Heed = "";
         AudienceFact Find(JToken token)
         {
             string id = AiRulerRules.Word(token).Trim();

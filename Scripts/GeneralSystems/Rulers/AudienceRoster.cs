@@ -99,7 +99,7 @@ public static class AudienceRoster
             return topics;
         }
         PersonView who = guest.Who;
-        if (guest.Scribe)
+        if (guest.Heaven)
         {
             Add("own_worry", "brush", 30, 0);
             Add("own_heir", "crown", 20, 0);

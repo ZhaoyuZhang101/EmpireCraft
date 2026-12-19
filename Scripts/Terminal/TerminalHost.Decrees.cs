@@ -770,7 +770,7 @@ public static partial class TerminalHost
     // 授一个虚衔(筹码"封官")：有实体的照 GrantHonoraryPeerage，取本朝恩赏爵位里头一个没人占的；
     // 没有实体的(纯净地图下的数据官员)照失位之君封安乐公的写法只记在他名下，落成时爵位接回他身上(见 Empire.ReattachHonoraryPeerages)——
     // 本朝得有人管这一爵的承袭(KeepsHonoraryPeerage)，安乐公留给失位之君，已持一爵的不再给
-    private static bool GrantTitle(Empire empire, PersonView person)
+    internal static bool GrantTitle(Empire empire, PersonView person)
     {
         Regime regime = empire?.CoreKingdom?.GetRegime();
         List<string> titles = regime?.virtual_honorary_peerages;
@@ -790,7 +790,7 @@ public static partial class TerminalHost
     }
 
     // 没有实体的人已持恩赏爵位：扩展数据里记着，或哪个帝国的持爵名单记着他的族谱身份
-    private static bool HoldsTitle(PersonView person)
+    internal static bool HoldsTitle(PersonView person)
     {
         if (!string.IsNullOrEmpty(PersonExtras.Get(person.Id)?.honorary_peerage_key)) return true;
         long identity = person.Identity?.id ?? -1L;
