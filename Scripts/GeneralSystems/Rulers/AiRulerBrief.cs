@@ -51,14 +51,14 @@ public static class AiRulerBrief
         };
         // 病因：民心、国库为什么往下走，好对症下药
         List<(string name, int weight)> ills = Ills(self);
-        if (ills.Count > 0) own.Add(Say("ills", string.Join("、", ills.Select(ill => Say("ill", ill.name, ill.weight)))));
+        if (ills.Count > 0) own.Add(Say("ills", string.Join(LM.Get("list_separator"), ills.Select(ill => Say("ill", ill.name, ill.weight)))));
         if (TreasurySystem.Report(self) is { } books) own.Add(Say("books", books.income, books.expense, TopExpense(self).name, Graft(self)));
         if (SurrenderSystem.Peril(self) is { } last)
         {
             (bool _, float lost, bool seized, float ratio) = SurrenderSystem.Plight(last, self);
             Kingdom foe = last.main_attacker == self ? last.main_defender : last.main_attacker;
             own.Add(Say("peril", Plain(foe.GetKingdomFullName()), foe.id, Mathf.RoundToInt(lost * 100f), seized ? Say("peril_capital") : "", ratio.ToString("0.#", CultureInfo.InvariantCulture),
-                string.Join("、", (Rules.Find("yield")?.values ?? new List<string>()).Where(way => SurrenderSystem.Why(last, self, way) == null).DefaultIfEmpty(Say("none")))));
+                string.Join(LM.Get("list_separator"), (Rules.Find("yield")?.values ?? new List<string>()).Where(way => SurrenderSystem.Why(last, self, way) == null).DefaultIfEmpty(Say("none")))));
         }
         if (AiRulerWorks.Origins(self) is { Length: > 0 } origins) own.Add(origins);
         if (seat.Holds("reform") || seat.Holds("move"))
@@ -81,7 +81,7 @@ public static class AiRulerBrief
             string now = AiRulerActs.Standing(act, self);
             return (act.id, more: (now.Length > 0 ? Say("now", now) : "") + (act.power == "name" ? AiRulerNames.Options(act.id, self) : AiRulerWorks.Options(seat, act.id, self)));
         }).ToList();
-        Section("acts", new[] { string.Join("、", ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
+        Section("acts", new[] { string.Join(LM.Get("list_separator"), ready.Where(act => act.more.Length == 0).Select(act => act.id)) }.Where(line => line.Length > 0)
             .Concat(ready.Where(act => act.more.Length > 0).Select(act => act.id + act.more)));
         return text.ToString().Trim();
     }
@@ -112,7 +112,7 @@ public static class AiRulerBrief
             if (foe?.data != null) Add("war", foe.GetKingdomName(), WarSituation.WarYears(war).ToString("0.#", CultureInfo.InvariantCulture));
         }
         List<(string name, int weight)> ills = Ills(self);
-        Add("heart", Heart(self), ills.Count == 0 ? "—" : string.Join("、", ills.Select(ill => ill.name)));
+        Add("heart", Heart(self), ills.Count == 0 ? "—" : string.Join(LM.Get("list_separator"), ills.Select(ill => ill.name)));
         if (TreasurySystem.Report(self) is { } books) Add(books.operating_balance < 0L ? "poor" : "rich", self.GetMoney(), Math.Abs(books.operating_balance));
         Add("rule", AiRulerActs.TaxOf(self), Graft(self));
         if (Targets(self, 4).OrderByDescending(WarSituation.Power).FirstOrDefault() is { } near)
@@ -178,8 +178,8 @@ public static class AiRulerBrief
     {
         double own = Math.Max(1d, WarSituation.Power(self));
         War war = AiRulerActs.WarBetween(self, other);
-        string ties = string.Join("、", DiplomacyLedger.Ties(self, other).Take(4).Select(tie => Plain(tie.text))),
-            can = string.Join("、", Rules.acts.Where(act => act.target && AiRulerActs.Why(seat, act, self, other, "") == null).Select(act => act.id));
+        string ties = string.Join(LM.Get("list_separator"), DiplomacyLedger.Ties(self, other).Take(4).Select(tie => Plain(tie.text))),
+            can = string.Join(LM.Get("list_separator"), Rules.acts.Where(act => act.target && AiRulerActs.Why(seat, act, self, other, "") == null).Select(act => act.id));
         return Say("other", Plain(other.GetKingdomFullName()), "K" + other.id, Plain(DiplomacyLedger.Standing(other)), WarSituation.SideCities(other),
                    WarSituation.SideWarriors(other), (WarSituation.Power(other) / own).ToString("0.0", CultureInfo.InvariantCulture), DiplomacyLedger.Opinion(other, self),
                    ties.Length == 0 ? Say("none") : ties, can.Length == 0 ? Say("none") : can, Where(self, other)) +

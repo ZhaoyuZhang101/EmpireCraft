@@ -25,7 +25,7 @@ public static class ClaimScalePanel
     internal static string DealTerms(CourtDeal deal)
     {
         if (deal.kind is "repay" or "reneged" or "divine") return L("claim_scale_deal_kind_" + deal.kind);
-        return deal.terms.Count == 0 ? L("claim_scale_deal_free") : string.Join("、", deal.terms.Select(TermLabel));
+        return deal.terms.Count == 0 ? L("claim_scale_deal_free") : string.Join(LM.Get("list_separator"), deal.terms.Select(TermLabel));
     }
 
     // 一派表态的主因与全部来由

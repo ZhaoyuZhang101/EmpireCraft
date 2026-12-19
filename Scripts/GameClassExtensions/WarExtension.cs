@@ -180,17 +180,24 @@ public static class WarExtension
         return string.IsNullOrWhiteSpace(name) ? fallback : name;
     }
 
+    // 默认战争名：中文照旧"某某+类型+战争"(叛乱不带"战争")；别的语言用 war_kind_type_<类型> 拼，WarCatalog.DefaultName 按这个结尾认出来
+    public static string DefaultWarName(string who, EmpireWarType type, bool isRebelling)
+    {
+        if (!EmpireCraft.Scripts.HelperFunc.OverallHelperFunc.IsEnglishLanguage()) return who + type + (!isRebelling ? "战争" : "");
+        return string.Format(NeoModLoader.General.LM.Get("war_name_default"), who, NeoModLoader.General.LM.Get("war_kind_type_" + type));
+    }
+
     public static void SetEmpireWarType(this War w, EmpireWarType type, string pre="", NanoObject nanoObject = null, bool isRebelling = false, FixedFaction belongingFaction = null)
     {
         GetOrCreate(w).empireWarType = type;
         Empire empire = w.main_attacker.GetEmpire();
         if (empire != null)
         {
-            w.data.name = DisplayName(empire.CoreKingdom, empire.name) + type + (!isRebelling?"战争":"");
+            w.data.name = DefaultWarName(DisplayName(empire.CoreKingdom, empire.name), type, isRebelling);
         }
         else
         {
-            w.data.name = (string.IsNullOrEmpty(pre)?DisplayName(w.main_attacker, w.main_attacker?.name):pre) + type + (!isRebelling?"战争":"");
+            w.data.name = DefaultWarName(string.IsNullOrEmpty(pre)?DisplayName(w.main_attacker, w.main_attacker?.name):pre, type, isRebelling);
         }
         if (belongingFaction != null)
         {
@@ -205,7 +212,7 @@ public static class WarExtension
         {
             case EmpireWarType.索取法理:
                 var title = (KingdomTitle)nanoObject;
-                w.data.name = $"{DisplayName(w.getMainAttacker(), w.getMainAttacker()?.name)}索取{title?.name}法理战争";
+                w.data.name = string.Format(NeoModLoader.General.LM.Get("war_name_press_title"), DisplayName(w.getMainAttacker(), w.getMainAttacker()?.name), title?.name);
                 Kingdom defender = w.getMainDefender();
                 defender?.SyncRealmTitlesFromRuler();
                 w.GetOrCreate().defender_realm_title_ids = defender?.GetRealmTitleIds()

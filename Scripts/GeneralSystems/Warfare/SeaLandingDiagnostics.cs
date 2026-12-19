@@ -155,7 +155,7 @@ public static class SeaLandingDiagnostics
                     ? $"{pair.Wanted}无可靠岸的海滩({pair.NoRoute ?? "原因不明"}，航程{pair.Range}海区)"
                     : $"没有够得着的城(水师辐射{Mathf.RoundToInt(StraitReach.Radius(side))}格)";
             string why = pair.Why.Count == 0 ? ""
-                : "；没派：" + string.Join("、", pair.Why.Values.OrderByDescending(item => item.months).Take(3)
+                : "；没派：" + string.Join(NeoModLoader.General.LM.Get("list_separator"), pair.Why.Values.OrderByDescending(item => item.months).Take(3)
                     .Select(item => $"{item.text}{item.months}月"));
             LogService.LogInfo($"[EmpireCraft][渡海诊断] {pair.Side}→{pair.Hostile}：{goal}；可战军{state?.Ready ?? 0}支，" +
                                $"运力{Mathf.RoundToInt(state?.Shipping ?? 0f)}人/最小军{Mathf.RoundToInt(state?.Smallest ?? 0f)}人，" +

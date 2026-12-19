@@ -173,11 +173,11 @@ public static class NativeDefenseSystem
         }
         if (joined.Count == 0) return;
         string text = string.Format(LM.Get("native_rally_log"), empire.GetEmpireFullName(), invader.GetKingdomName(),
-            string.Join("、", joined.Select(kin => kin.GetKingdomName())));
+            string.Join(LM.Get("list_separator"), joined.Select(kin => kin.GetKingdomName())));
         EventRecorder.Record(empire, text, empire.EmperorPerson);
         TranslateHelper.LogEventMessage(text, native);
         LogService.LogInfo($"[EmpireCraft][御侮] {empire.GetEmpireName()} 抗 {invader.GetKingdomName()}，来援：" +
-                           string.Join("、", joined.Select(kin => kin.GetKingdomName())));
+                           string.Join(LM.Get("list_separator"), joined.Select(kin => kin.GetKingdomName())));
     }
 
     // 应召的同族本土政权，国力大的在前。向入侵者称臣纳贡、做附庸的不应召(以前明清鼎革开局，刚降清的朝鲜头一个月就举兵抗清)

@@ -286,7 +286,7 @@ public static partial class HolyRomanSystem
             items.Add(LM.Get("hre_auth_drift_sovereign"));
         }
         state.year_turmoil = false;
-        if (delta != 0) ChangeAuthority(empire, delta, "hre_auth_drift", string.Join("、", items));
+        if (delta != 0) ChangeAuthority(empire, delta, "hre_auth_drift", string.Join(LM.Get("list_separator"), items));
     }
 
     // 太平：本年没有禁令战、宗教战，没有成员叛乱，也没失城

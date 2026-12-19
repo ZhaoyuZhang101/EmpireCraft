@@ -324,7 +324,7 @@ public partial class MarketWindow
         var lines = new List<(string icon, string text)>();
         void Line(string icon, string key, IEnumerable<string> names)
         {
-            string joined = string.Join("、", names.Distinct());
+            string joined = string.Join(LM.Get("list_separator"), names.Distinct());
             if (joined.Length > 0) lines.Add((icon, string.Format(LM.Get(key), joined)));
         }
         CommodityFileConfig table = CommodityMarketSystem.Table;

@@ -582,7 +582,7 @@ public static class SchismSystem
                 }
                 if (distant.Count > 0)
                 {
-                    string text = string.Format(LM.Get("schism_far_breakaway_history"), person, string.Join("、",
+                    string text = string.Format(LM.Get("schism_far_breakaway_history"), person, string.Join(LM.Get("list_separator"),
                         distant.Select(member => member.GetKingdomName())), name);
                     empire.RecordHistory(directContent: text);
                     LogService.LogInfo($"{Tag} {name} {KindName(kind)}·争位兵败，离汗廷远的 {LogNames(distant)} 不复奉令，各自为汗");
@@ -773,7 +773,7 @@ public static class SchismSystem
         if (!InRising(empire)) return;
         int count = watchers?.Count ?? 0;
         LogService.LogInfo($"{Tag} {empire.GetEmpireName()} 土崩瓦解收束：{(fell ? "帝国灭亡" : "帝国存续")}，观望的 " +
-                           $"{(count > 0 ? string.Join("、", watchers) : "无")}{(count > 0 ? fell ? " 照直辖规则并入或独立" : " 复奉号令" : "")}");
+                           $"{(count > 0 ? string.Join(LM.Get("list_separator"), watchers) : "无")}{(count > 0 ? fell ? " 照直辖规则并入或独立" : " 复奉号令" : "")}");
         if (!fell && count > 0 && !empire.isRekt() && !empire.IsArchived())
             Chronicle(empire, Collapse, "settled", empire.GetEmpireName(), count);
         Clear(empire);
@@ -979,7 +979,7 @@ public static class SchismSystem
         string.Join(LM.Get("schism_name_separator"), kingdoms.Take(NamesShown).Select(kingdom => kingdom.GetKingdomName()));
 
     private static string LogNames(List<Kingdom> kingdoms) =>
-        kingdoms.Count == 0 ? "无" : string.Join("、", kingdoms.Select(kingdom => kingdom.GetKingdomName()));
+        kingdoms.Count == 0 ? "无" : string.Join(LM.Get("list_separator"), kingdoms.Select(kingdom => kingdom.GetKingdomName()));
 
     private static Kingdom LiveKingdom(long id)
     {

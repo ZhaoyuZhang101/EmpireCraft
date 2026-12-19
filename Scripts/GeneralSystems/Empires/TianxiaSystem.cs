@@ -524,7 +524,7 @@ public static class TianxiaSystem
             left.Add(kingdom.GetKingdomName());
         }
         if (left.Count > 0)
-            Record(holder, string.Format(LM.Get("tianxia_tribute_leave_history"), string.Join("、", left), name));
+            Record(holder, string.Format(LM.Get("tianxia_tribute_leave_history"), string.Join(LM.Get("list_separator"), left), name));
     }
 
     // 天命动摇：地盘跌到七成五以下、正统低于三十、积弊六十以上

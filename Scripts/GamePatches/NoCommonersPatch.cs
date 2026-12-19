@@ -503,7 +503,7 @@ public class NoCommonersPatch : GamePatch
         var names = new global::System.Collections.Generic.List<string>();
         foreach (EmpireCraft.Scripts.System.SpecificClan clan in magnates) names.Add(clan.GetDisplayName());
         string text = __instance._text_name.text + "  " + string.Format(NeoModLoader.General.LM.Get("clan_layer_magnates"),
-            string.Join("、", names));
+            string.Join(NeoModLoader.General.LM.Get("list_separator"), names));
         __instance.setText(text, pCity.city_center);
     }
 

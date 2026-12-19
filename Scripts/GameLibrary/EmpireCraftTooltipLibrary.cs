@@ -337,7 +337,7 @@ public static class EmpireCraftTooltipLibrary
 		List<Kingdom> colonyList = ColonySystem.ColoniesOf(kingdom).ToList();
 		if (colonyList.Count > 0)
 			pTooltip.addLineText("kov_colonies",
-				string.Join("、", colonyList.Take(3).Select(colony => colony.GetKingdomName())) +
+				string.Join(LM.Get("list_separator"), colonyList.Take(3).Select(colony => colony.GetKingdomName())) +
 				(colonyList.Count > 3 ? string.Format(LM.Get("kov_colony_more"), colonyList.Count) : ""), "#7FD8EA");
 		// 分裂进程里的处境：离心、割据、割据观望、举兵争位(见 SchismSystem)
 		if (SchismSystem.StatusText(kingdom) is string schismStatus)
@@ -943,7 +943,7 @@ public static class EmpireCraftTooltipLibrary
         List<LandmarkBookSystem.CityIdeologyBook> books = LandmarkBookSystem.GetCityIdeologyBooks(city);
         if (books.Count > 0)
             tooltip.addBottomDescription(string.Format(LM.Get("ideology_window_city_books"),
-                string.Join("、", books.Select(book => book.Ideology).Distinct().Select(PartySystem.GetIdeologyName))));
+                string.Join(LM.Get("list_separator"), books.Select(book => book.Ideology).Distinct().Select(PartySystem.GetIdeologyName))));
     }
 
     private sealed class IdeologyRegionSummary
@@ -1024,7 +1024,7 @@ public static class EmpireCraftTooltipLibrary
                 string.Format(LM.Get("ideology_tooltip_more_books"), region.Books.Count - 3), "#9FB7D9");
         if (region.RulingKingdoms.Count > 0)
             tooltip.addLineText("ideology_tooltip_driver_state",
-                string.Join("、", region.RulingKingdoms.Take(3).Select(kingdom => kingdom.name)) +
+                string.Join(LM.Get("list_separator"), region.RulingKingdoms.Take(3).Select(kingdom => kingdom.name)) +
                 (region.RulingKingdoms.Count > 3 ? "…" : ""), "#65E572");
         if (region.Books.Count == 0 && region.RulingKingdoms.Count == 0)
             tooltip.addBottomDescription(LM.Get("ideology_tooltip_natural"));

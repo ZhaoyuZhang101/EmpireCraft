@@ -135,7 +135,7 @@ public static class GraceEdictService
         Crown(fief, eldest);
 
         string content = string.Format(LM.Get("hre_partible_history"), lastKing.name, eldest.getName(),
-            fief.GetKingdomName(), string.Join("、", granted));
+            fief.GetKingdomName(), string.Join(LM.Get("list_separator"), granted));
         empire.RecordHistory(directContent: content, actorId: eldest.id, kingdomId: fief.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(content, fief);
         return true;
@@ -183,7 +183,7 @@ public static class GraceEdictService
         // 诸子感恩朝廷，承国的嫡长失了地，心里记着
         VassalInvestitureService.RaiseCourtFaction(empire, 1);
         VassalReduction.Resent(empire, fief, VassalReductionRules.AlarmPeace);
-        Record(empire, fief, "grace_edict_partition_history", lastKingName, eldest.getName(), fiefName, string.Join("、", granted));
+        Record(empire, fief, "grace_edict_partition_history", lastKingName, eldest.getName(), fiefName, string.Join(LM.Get("list_separator"), granted));
         return true;
     }
 

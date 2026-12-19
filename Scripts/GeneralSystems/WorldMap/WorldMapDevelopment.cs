@@ -313,7 +313,7 @@ public static class WorldMapDevelopment
             if (wildCount[i] > 0) summary.Add($"{_areas[i].zh} {wildCount[i]} 块均 {devSum[i] / wildCount[i]:0}");
         if (paintedWild > 0) summary.Add($"剧本刷的 {paintedWild} 块");
         LogService.LogInfo($"[EmpireCraft][世界地图] {era.id}(按 {table} 的表) 雨林大泽开发度：{plots.Count} 块地改了 {changed.Count} 格，" +
-                           $"{wild} 块划进无人区({string.Join("、", summary)})，{restored} 块没成片改回，用时 {watch.Elapsed.TotalMilliseconds:0} ms");
+                           $"{wild} 块划进无人区({string.Join(NeoModLoader.General.LM.Get("list_separator"), summary)})，{restored} 块没成片改回，用时 {watch.Elapsed.TotalMilliseconds:0} ms");
     }
 
     // 无人区只从无城地块划出，提前跳过城地，省去临时改地形再还原。

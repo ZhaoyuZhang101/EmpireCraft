@@ -27,19 +27,19 @@ public static partial class CoreSaveExport
         MapBox world = World.world;
         if (world == null || !Config.game_loaded || SmoothLoader.isLoading())
         {
-            error = "游戏还在加载，稍后再带回";
+            error = NeoModLoader.General.LM.Get("core_import_err_loading");
             return false;
         }
         if (!EmpireCraft.Scripts.GeneralSystems.PureMapMode.Enabled)
         {
-            error = "要先开纯净地图";
+            error = NeoModLoader.General.LM.Get("core_import_err_pure_map");
             return false;
         }
         string folder = Path.Combine(stateFolder, "save");
         string worldPath = Path.Combine(folder, "world.json"), tilesPath = Path.Combine(folder, "tiles.bin");
         if (!File.Exists(worldPath) || !File.Exists(tilesPath) || !File.Exists(Path.Combine(folder, Data.DataManager.EmpireCraftSaveFileName)))
         {
-            error = "状态目录里没有完整的核心存档";
+            error = NeoModLoader.General.LM.Get("core_import_err_no_save");
             return false;
         }
         try
@@ -50,7 +50,7 @@ public static partial class CoreSaveExport
             string gameId = (string)root["game_id"];
             if (!string.IsNullOrEmpty(CoreGameId.Value) && !string.IsNullOrEmpty(gameId) && gameId != CoreGameId.Value)
             {
-                error = "核心那份存档不是这一局的";
+                error = NeoModLoader.General.LM.Get("core_import_err_other_game");
                 return false;
             }
             if (!ApplyTiles(world, tilesPath, out error)) return false;
@@ -79,13 +79,13 @@ public static partial class CoreSaveExport
         using var reader = new BinaryReader(new BufferedStream(packed, 1 << 16), Encoding.UTF8);
         if (reader.ReadUInt32() != TilesMagic)
         {
-            error = "核心的地形文件认不出";
+            error = NeoModLoader.General.LM.Get("core_import_err_tiles");
             return false;
         }
         int width = reader.ReadInt32(), height = reader.ReadInt32();
         if (width != MapBox.width || height != MapBox.height)
         {
-            error = $"核心的地图({width}×{height})和游戏里的({MapBox.width}×{MapBox.height})不一样大";
+            error = string.Format(NeoModLoader.General.LM.Get("core_import_err_map_size"), width, height, MapBox.width, MapBox.height);
             return false;
         }
         int count = reader.ReadInt32();

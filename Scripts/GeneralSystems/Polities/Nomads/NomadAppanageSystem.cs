@@ -147,7 +147,7 @@ public static class NomadAppanageSystem
         EventRecorder.Record(kingdom, text, khan);
         TranslateHelper.LogEventMessage(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][诸子分帐] {kingdom.GetKingdomName()} 新汗 {khan.getName()} 即位，分出 " +
-                           $"{string.Join("、", made.Select(tent => $"{tent.GetKingdomName()}({tent.cities?.Count ?? 0}城)"))}，汗帐剩 {kingdom.cities.Count}/{total} 城");
+                           $"{string.Join(LM.Get("list_separator"), made.Select(tent => $"{tent.GetKingdomName()}({tent.cities?.Count ?? 0}城)"))}，汗帐剩 {kingdom.cities.Count}/{total} 城");
     }
 
     private static bool FitBrother(Kingdom kingdom, Actor actor) =>

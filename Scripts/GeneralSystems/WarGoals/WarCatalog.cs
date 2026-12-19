@@ -176,7 +176,11 @@ public static class WarCatalog
         string name = war.data.name ?? "";
         if (type == EmpireWarType.None) return true;
         string raw = type.ToString();
-        return name.EndsWith(raw + "战争", StringComparison.Ordinal) || name.EndsWith(raw, StringComparison.Ordinal);
+        if (name.EndsWith(raw + "战争", StringComparison.Ordinal) || name.EndsWith(raw, StringComparison.Ordinal)) return true;
+        // 非中文界面的默认名以类型译名结尾(见 WarExtension.DefaultWarName)；中文照旧只认上面两种
+        if (!EmpireCraft.Scripts.HelperFunc.OverallHelperFunc.IsEnglishLanguage()) return false;
+        string key = "war_kind_type_" + raw;
+        return LocalizedTextManager.stringExists(key) && name.EndsWith(LM.Get(key), StringComparison.Ordinal);
     }
 
     private static string Compose(War war)

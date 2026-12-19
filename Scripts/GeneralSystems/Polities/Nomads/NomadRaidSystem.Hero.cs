@@ -140,7 +140,7 @@ public static partial class NomadRaidSystem
             ? string.Format(LM.Get("nomad_raid_hero_khanate_history"), leader.GetKingdomName(), khan.Name,
                 empire.GetEmpireName())
             : string.Format(LM.Get("nomad_raid_hero_history"), khan.Name, empire.GetEmpireName());
-        if (joined.Count > 0) text += string.Format(LM.Get("nomad_raid_hero_followers"), string.Join("、", joined));
+        if (joined.Count > 0) text += string.Format(LM.Get("nomad_raid_hero_followers"), string.Join(LM.Get("list_separator"), joined));
         Chronicle(text, new[] { leader });
         LogService.LogInfo($"{LogTag} 雄主出：{khan.Name}({leader.GetKingdomName()}){(founded ? "称汗建国" : "得雄主之号")}" +
                            $"{empire.GetEmpireName()}，并入{joined.Count}部");

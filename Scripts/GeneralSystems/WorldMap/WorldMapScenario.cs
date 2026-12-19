@@ -4040,7 +4040,7 @@ public static class WorldMapScenario
             List<List<City>> parts = DivisionParts(polity, data, all);
             if (parts.Count > 1)
                 LogService.LogInfo($"[EmpireCraft][世界地图] {empire.GetEmpireName()} {data.Name} 隔着长城分设 {parts.Count} 区：" +
-                                   string.Join("；", parts.Select(part => string.Join("、", part.Select(city => city.GetCityName())))));
+                                   string.Join("；", parts.Select(part => string.Join(NeoModLoader.General.LM.Get("list_separator"), part.Select(city => city.GetCityName())))));
             KingdomTitle shared = null;
             for (int part = 0; part < parts.Count; part++)
             {

@@ -1318,5 +1318,5 @@ public static partial class DecisionSystem
 
     public static string Summary() =>
         $"决议：在办 {Cases.Count}，发起 {Started}、办成 {Finished}、作罢 {Lapsed}、失主 {Dropped}" +
-        (FinishedBy.Count == 0 ? "" : "(办成的：" + string.Join("、", FinishedBy.OrderByDescending(pair => pair.Value).Take(12).Select(pair => pair.Key + "×" + pair.Value)) + ")");
+        (FinishedBy.Count == 0 ? "" : "(办成的：" + string.Join(NeoModLoader.General.LM.Get("list_separator"), FinishedBy.OrderByDescending(pair => pair.Value).Take(12).Select(pair => pair.Key + "×" + pair.Value)) + ")");
 }

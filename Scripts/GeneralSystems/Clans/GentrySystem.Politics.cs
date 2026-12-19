@@ -117,7 +117,7 @@ public static partial class GentrySystem
         return GentryRules.GripPull(grip, interest);
     }
 
-    private static string Leaders(Empire empire) => string.Join("、", InCourt(empire).Take(2).Select(JunWang));
+    private static string Leaders(Empire empire) => string.Join(LM.Get("list_separator"), InCourt(empire).Take(2).Select(JunWang));
 
     // 票拟：议程官出身大家族、议题伤及大家族(利害 -5 以下)时，按把持度压下的机会(见 CourtSystem.Draft)
     public static float DraftBlockChance(Empire empire, Actor setter, TemporaryFactionType issue)
@@ -235,7 +235,7 @@ public static partial class GentrySystem
             Jolt(clan, "gentry_cause_enthroned", EnthroneJolt, council.candidates[backed].name);
         }
         Herald(backers[0], empire.CoreKingdom, string.Format(LM.Get("gentry_enthroned_history"),
-            string.Join("、", backers.Select(JunWang)), council.candidates[backed].name));
+            string.Join(LM.Get("list_separator"), backers.Select(JunWang)), council.candidates[backed].name));
     }
 
     #endregion

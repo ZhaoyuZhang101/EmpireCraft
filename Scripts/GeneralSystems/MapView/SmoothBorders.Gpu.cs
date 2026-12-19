@@ -98,9 +98,9 @@ public static partial class SmoothBorders
     {
         if (!Input.GetKeyDown(KeyCode.F6)) return;
         _gpuWanted = !_gpuWanted;
-        string text = _gpuWanted
-            ? GpuShader() != null ? "显卡上色：开(试验，国家、帝国这类按城的图层；换主翻牌还没有)" : "显卡上色：这个平台没有着色器包或读不出来，没开(见日志)"
-            : "显卡上色：关";
+        string text = NeoModLoader.General.LM.Get(_gpuWanted
+            ? GpuShader() != null ? "gpu_tint_on" : "gpu_tint_unavailable"
+            : "gpu_tint_off");
         if (_gpuWanted && _gpuShader == null) _gpuWanted = false;
         LogService.LogInfo("[EmpireCraft][显卡上色] " + text);
         // 性能日志里也记一笔：按 F6 前后对照画布各步耗时

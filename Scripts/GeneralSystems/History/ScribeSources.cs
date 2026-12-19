@@ -254,7 +254,7 @@ public static class ScribeSources
     {
         PersonView view = PersonView.Of(person);
         List<string> traits = view.Traits().Where(trait => LM.Has("trait_" + trait)).Select(trait => LM.Get("trait_" + trait)).Distinct().ToList();
-        if (traits.Count > 0) Fact(source, "scribe_fact_traits", string.Join("、", traits.Take(ScribeArchive.Rules.life_traits)));
+        if (traits.Count > 0) Fact(source, "scribe_fact_traits", string.Join(LM.Get("list_separator"), traits.Take(ScribeArchive.Rules.life_traits)));
         int[] stats = { view.Stat("stewardship"), view.Stat("warfare"), view.Stat("intelligence"), view.Stat("diplomacy") };
         if (stats.Any(value => value > 0)) Fact(source, "scribe_fact_ability", string.Format(LM.Get("scribe_ability"), stats[0], stats[1], stats[2], stats[3]));
         string degree = (person.educationLevel ?? "").Split('/').Reverse().FirstOrDefault(key => key.Length > 0 && LM.Has(key));

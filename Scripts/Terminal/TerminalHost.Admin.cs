@@ -310,7 +310,7 @@ public static partial class TerminalHost
     {
         var state = new JObject
         {
-            ["loaded"] = true, ["admin"] = true, ["v"] = Version, ["lang"] = LocalizedTextManager.instance?.language ?? "en",
+            ["loaded"] = true, ["admin"] = true, ["v"] = Version, ["lang"] = LocalizedTextManager.instance?.language is "cz" or "ch" ? LocalizedTextManager.instance.language : "en",
             ["year"] = Date.getCurrentYear(), ["month"] = Date.getCurrentMonth(), ["speed"] = SpeedPercent, ["slowed"] = Slowed,
             ["paused"] = global::Config.paused, ["page"] = PageVersion(), ["mapStamp"] = god.MapStamp, ["armyStamp"] = god.ArmyStamp,
             ["monthNo"] = MonthNow(), ["code"] = Code, ["limit"] = TerminalPairing.Limit, ["maxLimit"] = TerminalPairing.MaxLimit,

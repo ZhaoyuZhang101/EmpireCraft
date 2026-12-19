@@ -266,7 +266,7 @@ public static partial class HolyRomanSystem
         int church = ChurchElectorPeople(empire).Count;
         string vacancy = state.elector_vacant_at >= 0d ? $"，出缺已{Date.getYearsSince(state.elector_vacant_at)}年" : "";
         return $"在座{seats.Count(seat => seat.status == 0) + church}/7(教会{church}，世俗：" +
-               string.Join("、", seats.Select(seat => seat.realm == null ? "出缺" : seat.realm.GetKingdomName() +
+               string.Join(LM.Get("list_separator"), seats.Select(seat => seat.realm == null ? "出缺" : seat.realm.GetKingdomName() +
                                                                               (seat.status == 1 ? "(停权)" : ""))) + $"){vacancy}";
     }
 }

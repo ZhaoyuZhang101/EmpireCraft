@@ -38,12 +38,12 @@ public static partial class CoreSaveExport
         MapBox world = World.world;
         if (world == null || !Config.game_loaded || SmoothLoader.isLoading() || world.cities.Count == 0)
         {
-            error = "还没有世界(或正在读档)，没什么可导出";
+            error = NeoModLoader.General.LM.Get("core_export_err_no_world");
             return false;
         }
         if (!EmpireCraft.Scripts.GeneralSystems.PureMapMode.Enabled)
         {
-            error = "要先开纯净地图(核心只按纯净地图跑，带回时建筑实体会没)";
+            error = NeoModLoader.General.LM.Get("core_export_err_pure_map");
             return false;
         }
         // 这一局的编号：头一回交给核心时生成，之后沿用(随模组数据存档；先定下再写模组数据)
@@ -58,7 +58,7 @@ public static partial class CoreSaveExport
             DataManager.SaveAll(fresh);
             if (!File.Exists(Path.Combine(fresh, DataManager.EmpireCraftSaveFileName)))
             {
-                error = "模组的数据没写出来";
+                error = NeoModLoader.General.LM.Get("core_export_err_mod_data");
                 return false;
             }
             WriteTiles(world, Path.Combine(fresh, "tiles.bin"));

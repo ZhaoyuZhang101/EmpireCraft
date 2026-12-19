@@ -41,7 +41,7 @@ public static class EntitySpawnStats
     public static string Flush()
     {
         if (_total == 0) return "0";
-        string top = string.Join("、", Counts.OrderByDescending(pair => pair.Value).Take(5)
+        string top = string.Join(NeoModLoader.General.LM.Get("list_separator"), Counts.OrderByDescending(pair => pair.Value).Take(5)
             .Select(pair => $"{pair.Key}×{pair.Value}"));
         string text = $"{_total}({top})";
         Counts.Clear();

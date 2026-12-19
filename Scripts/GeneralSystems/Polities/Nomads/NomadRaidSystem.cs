@@ -552,7 +552,7 @@ public static partial class NomadRaidSystem
             steppe.raid_war_id = war.data.id;
         }
         bool league = joined.Count > 1;
-        string others = string.Join("、", joined.Skip(1).Select(member => member.GetKingdomName()));
+        string others = string.Join(LM.Get("list_separator"), joined.Skip(1).Select(member => member.GetKingdomName()));
         war.data.name = string.Format(LM.Get(league ? "nomad_raid_league_war_name" : "nomad_raid_war_name"),
             state.leader_name, state.target_name);
         string text = league

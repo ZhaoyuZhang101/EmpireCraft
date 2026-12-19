@@ -122,7 +122,7 @@ public static class SouthernGarrisonSystem
         }
         Recolor(empire);
         if (converted.Count == 0) return;
-        string text = string.Format(LM.Get("southern_garrison_history"), empire.GetEmpireName(), string.Join("、", converted));
+        string text = string.Format(LM.Get("southern_garrison_history"), empire.GetEmpireName(), string.Join(LM.Get("list_separator"), converted));
         EventRecorder.Record(empire, text, empire.EmperorPerson, empire.CoreKingdom);
         LogService.LogInfo($"[EmpireCraft][南明诸镇] {empire.GetEmpireFullName()} 改藩镇 {converted.Count} 家：{string.Join("、", converted)}");
     }

@@ -67,7 +67,7 @@ public static partial class RealmNamingSystem
         for (int up = 0; person != null && up < CouncilElders && seen.Add(person.id); up++, person = person.father > 0 ? SpecificClanManager.getPerson(person.father) : null)
         {
             List<string> fiefs = (person.ownedTitleNames ?? new List<string>()).Prepend(person.prince_title).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
-            Add("elder", SourceEnfeoffed, fiefs.SelectMany(name => new[] { name, FiefName(name) }), up, person.name ?? "", string.Join("、", fiefs), person.posthumous_name ?? "");
+            Add("elder", SourceEnfeoffed, fiefs.SelectMany(name => new[] { name, FiefName(name) }), up, person.name ?? "", string.Join(NeoModLoader.General.LM.Get("list_separator"), fiefs), person.posthumous_name ?? "");
         }
         // 族中建过的旧朝(分家的往上找)
         SpecificClan clan = RulerPersonText.ClanOf(ruler);
@@ -83,19 +83,19 @@ public static partial class RealmNamingSystem
         Dictionary<string, (string surname, City capital)> fallen = FallenDynasties(lead);
         List<string> kin = fallen.Where(pair => surname.Length > 0 && EmpireCoreManager.NormalizeCoreName(pair.Value.surname) == surname).Select(pair => pair.Key)
             .Concat(HistoricAncestralNames(surname)).Distinct().ToList();
-        Add("kin", SourceAncestral, kin, surname, string.Join("、", kin));
+        Add("kin", SourceAncestral, kin, surname, string.Join(NeoModLoader.General.LM.Get("list_separator"), kin));
         if (found.LastOrDefault() is { Kind: "kin" } same) same.Surname = surname;
         // 起家之地：郡望、驻地、都城所在的王国法理
         List<string> bases = BaseCities(ruler, kingdom).Distinct().Where(city => city?.data != null && !city.isRekt()).Select(city => city.GetTitle()?.data?.name)
             .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
-        Add("base", SourceEnfeoffed, bases, string.Join("、", bases));
+        Add("base", SourceEnfeoffed, bases, string.Join(NeoModLoader.General.LM.Get("list_separator"), bases));
         Add("banner", SourceRebelBanner, new[] { kingdom.GetOrCreate().rebel_banner_name }, kingdom.GetOrCreate().rebel_banner_name);
         // 以下只是要避让、要知道的，不算来历
         List<string> gone = fallen.Take(CouncilRows).Select(pair => pair.Key + (string.IsNullOrWhiteSpace(pair.Value.surname) ? "" : "(" + pair.Value.surname + ")")).ToList();
-        if (gone.Count > 0) found.Add(new NameGround { Kind = "fallen", Args = new object[] { string.Join("、", gone) } });
+        if (gone.Count > 0) found.Add(new NameGround { Kind = "fallen", Args = new object[] { string.Join(NeoModLoader.General.LM.Get("list_separator"), gone) } });
         List<string> used = ModClass.EMPIRE_MANAGER.Where(other => other?.data != null && other != empire && !other.isRekt() && !other.IsArchived() && other.CoreKingdom != null)
             .Select(other => other.GetEmpireName()).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().Take(CouncilRows * 2).ToList();
-        if (used.Count > 0) found.Add(new NameGround { Kind = "used", Args = new object[] { string.Join("、", used) } });
+        if (used.Count > 0) found.Add(new NameGround { Kind = "used", Args = new object[] { string.Join(NeoModLoader.General.LM.Get("list_separator"), used) } });
         return found;
     }
 

@@ -34,7 +34,7 @@ public static class AiRulerAudience
         return all.Where(entry => entry.Guest.Envoy && !AudienceBook.SentHome(self, entry.Guest.From)).Concat(all.Where(entry => !entry.Guest.Envoy).Take(Rules.summon_ministers)).ToList();
     }
 
-    public static string Options(Kingdom self) => AiRulerBrief.Say("guests", string.Join("、", Guests(self).Select(entry => entry.Guest.Envoy
+    public static string Options(Kingdom self) => AiRulerBrief.Say("guests", string.Join(LM.Get("list_separator"), Guests(self).Select(entry => entry.Guest.Envoy
         ? AiRulerBrief.Say("envoy", entry.Guest.Who.Name, entry.Guest.Who.Identity.id, entry.Guest.From.GetKingdomName(), entry.Topics[0].Line)
         : AiRulerBrief.Say("minister", entry.Guest.Who.Name, entry.Guest.Who.Identity.id, AiRulerBrief.Plain(entry.Guest.Post), entry.Topics[0].Line))));
 

@@ -426,7 +426,7 @@ public partial class TechWindow : ShellWindow<TechWindow>, IShellRealm
         TechNodeStatus status = TechnologySystem.GetMaterialStatus(_culture, material);
         List<TechNodeConfig> users = TechnologySystem.Techs.Where(tech => tech.requires_materials.Contains(id)).OrderBy(tech => tech.tier).ToList();
         string body = $"{LM.Get($"tech_mat_{id}_desc")}\n{TechnologySystem.DescribeMaterialCondition(material)}" +
-                      (users.Count > 0 ? "\n" + string.Format(LM.Get("tech_material_used_by"), string.Join("、", users.Select(tech => TechnologySystem.GetTechName(tech.id)))) : "");
+                      (users.Count > 0 ? "\n" + string.Format(LM.Get("tech_material_used_by"), string.Join(LM.Get("list_separator"), users.Select(tech => TechnologySystem.GetTechName(tech.id)))) : "");
         var actions = new List<NodeDetail.Action>();
         if (!TechnologySystem.HasMaterial(_culture, id))
             actions.Add(new NodeDetail.Action
@@ -540,7 +540,7 @@ public partial class TechWindow : ShellWindow<TechWindow>, IShellRealm
             MediaSystem.IsOpen(realm) ? ShellColors.Green : ShellColors.Red, effects);
         // 直辖容量(治理科技、政体、君主决定，见 AdministrativeControlSystem)
         if (AdministrativeControlSystem.DescribeCapacity(realm) is { } capacity)
-            card.Paragraph(left, 94f, room, LM.Get("admin_capacity") + "：" + capacity, ShellColors.Muted, 13f);
+            card.Paragraph(left, 94f, room, LM.Get("admin_capacity") + LM.Get("punct_colon") + capacity, ShellColors.Muted, 13f);
         float y = side + 30f;
         if (pending.Count == 0)
         {
@@ -602,7 +602,7 @@ public partial class TechWindow : ShellWindow<TechWindow>, IShellRealm
             row.Text($"+{ahead.Count}", row.W - 104f, 0f, 48f, 34f, ShellColors.Green, 15f, TextAnchor.MiddleRight);
             row.Text($"−{behind}", row.W - 52f, 0f, 48f, 34f, ShellColors.Muted, 15f, TextAnchor.MiddleRight);
             row.Hit(0f, 0f, row.W, 34f, () => Open(culture), culture.GetCultureTranslate(), string.Format(LM.Get("tech_contact_tip"), ahead.Count, behind) +
-                (ahead.Count == 0 ? "" : "\n" + string.Join("、", ahead.Take(8).Select(TechnologySystem.GetTechName))));
+                (ahead.Count == 0 ? "" : "\n" + string.Join(LM.Get("list_separator"), ahead.Take(8).Select(TechnologySystem.GetTechName))));
         }
     }
 }

@@ -446,7 +446,7 @@ public static partial class TerminalHost
         List<FactorySite> sites = FactorySystem.InCity(city);
         if (sites.Count > 0) rows.Add(new JObject { ["head"] = LM.Get("terminal_build_existing") });
         foreach (FactorySite site in sites.Take(8))
-            rows.Add(ModLine(TerminalIntel.Strip(FactorySystem.Label(site)), string.Join("、", site.units.GroupBy(unit => unit.type)
+            rows.Add(ModLine(TerminalIntel.Strip(FactorySystem.Label(site)), string.Join(LM.Get("list_separator"), site.units.GroupBy(unit => unit.type)
                 .Select(group => FactorySystem.TypeName(group.Key, city) + (group.Count() > 1 ? "×" + group.Count() : ""))),
                 LM.Get(site.state ? "terminal_build_state_run" : "terminal_build_private_run"), site.state ? "i" : ""));
         return page;

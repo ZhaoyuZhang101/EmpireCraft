@@ -314,7 +314,7 @@ public static class AiRulerWorks
     // 附在可行之事后头：可填什么、要花多少
     public static string Options(AiRulerSeat seat, string act, Kingdom self)
     {
-        string List(string key, IEnumerable<string> items) => AiRulerBrief.Say(key, string.Join("、", items));
+        string List(string key, IEnumerable<string> items) => AiRulerBrief.Say(key, string.Join(LM.Get("list_separator"), items));
         string Cost(long cost) => AiRulerBrief.Say("cost", cost);
         string At() => AiRulerBrief.Say("cities_ok", string.Join(" ", Open(seat, act, self).Select(city => "C" + city.data.id)));
         switch (act)
@@ -526,7 +526,7 @@ public static class AiRulerWorks
     {
         List<AiRulerDeed> done = deeds.Where(deed => deed.done && deed.act is ("appoint" or "dismiss" or "chief")).ToList();
         if (done.Count == 0) return;
-        Tell(self, string.Format(LM.Get("ai_ruler_log_posts"), self.GetKingdomFullName(), string.Join("、", done.Select(deed => deed.act switch
+        Tell(self, string.Format(LM.Get("ai_ruler_log_posts"), self.GetKingdomFullName(), string.Join(LM.Get("list_separator"), done.Select(deed => deed.act switch
         {
             "appoint" => string.Format(LM.Get("ai_ruler_log_appoint"), deed.target, deed.to), "dismiss" => string.Format(LM.Get("ai_ruler_log_dismiss"), deed.from, deed.to),
             _ => string.Format(LM.Get("ai_ruler_log_chief"), deed.target)
@@ -575,7 +575,7 @@ public static class AiRulerWorks
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, -6f * efficiency);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Labour, -3f * efficiency);
         }
-        deed.target = string.Join("、", fed.Take(2).Select(city => city.GetCityName()));
+        deed.target = string.Join(LM.Get("list_separator"), fed.Take(2).Select(city => city.GetCityName()));
         if (fed.Count > 2) deed.target = string.Format(LM.Get("ai_ruler_cities_more"), deed.target, fed.Count);
         int rise = AiRulerBrief.Heart(self) - heart;
         deed.gain = rise > 0 ? string.Format(LM.Get("ai_ruler_gain_heart"), rise) : string.Format(LM.Get("ai_ruler_gain_grain"), grain);

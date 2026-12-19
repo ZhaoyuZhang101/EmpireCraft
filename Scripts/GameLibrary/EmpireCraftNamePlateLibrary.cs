@@ -2090,7 +2090,7 @@ public static class EmpireCraftNamePlateLibrary
             case 1:
                 if (pMetaObject.HasTakenAlliance())
                 {
-                    pNewText += $"\n朝贡金额{(CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.Households(pMetaObject) : pMetaObject.countUnits())/2} | 退出朝贡倾向:{pMetaObject.GetLeaveTakenAlliancePreference() * 100}%";
+                    pNewText += "\n" + string.Format(LM.Get("nameplate_tribute_amount"), (CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.Households(pMetaObject) : pMetaObject.countUnits())/2, pMetaObject.GetLeaveTakenAlliancePreference() * 100);
                 }
                 break;
             case 2:
@@ -2626,12 +2626,12 @@ public static class EmpireCraftNamePlateLibrary
                 }
                 break;
             case 1:
-                text += "\n朝贡同盟".ColorString(pColor:new Color(0.5f, 0.9f, 0.5f)) + moneyText;
+                text += ("\n" + LM.Get("nameplate_tributary_alliance")).ColorString(pColor:new Color(0.5f, 0.9f, 0.5f)) + moneyText;
                 break;
             case 2:
                 if (!empire.CoreKingdom.HasGivenAlliance())
                 {
-                    text += "\n岁币同盟".ColorString(pColor: new Color(0.9f, 0.2f, 0.8f)) + moneyText;
+                    text += ("\n" + LM.Get("nameplate_annual_payment_alliance")).ColorString(pColor: new Color(0.9f, 0.2f, 0.8f)) + moneyText;
                 } 
                 break;
 

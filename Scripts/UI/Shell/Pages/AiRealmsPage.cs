@@ -81,8 +81,8 @@ public static class AiRealmsPage
             float y = i * 34f;
             recent.Flag(realm, 0f, y + 3f, 36f);
             recent.Text(made.era, 46f, y, 130f, 32f, ShellColors.Cyan, 13f);
-            string deeds = string.Join("，", made.deeds.Where(deed => deed.done).Select(AiRulerPage.DeedLine));
-            recent.Text(made.title + (deeds.Length > 0 ? "：" + deeds : ""), 180f, y, recent.W - 184f, 32f, ShellColors.Text, 15f);
+            string deeds = string.Join(LM.Get("punct_comma"), made.deeds.Where(deed => deed.done).Select(AiRulerPage.DeedLine));
+            recent.Text(made.title + (deeds.Length > 0 ? LM.Get("punct_colon") + deeds : ""), 180f, y, recent.W - 184f, 32f, ShellColors.Text, 15f);
             recent.Hit(0f, y, recent.W, 32f, () => Open(realm), made.title, made.reason);
         }
         AiRulerWatch.Attach(page, redraw);

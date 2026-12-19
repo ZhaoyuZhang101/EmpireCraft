@@ -256,7 +256,7 @@ public static partial class GentrySystem
             if (fled.Count == 0) return;
             if (brought > 0) court.AddMoney(brought, TreasuryCategory.Other);
             home?.AddMandate(GentryRules.ExileMandate(fled.Count));
-            string names = string.Join("、", fled.Take(3).Select(JunWang));
+            string names = string.Join(LM.Get("list_separator"), fled.Take(3).Select(JunWang));
             Record(refuge, string.Format(Term("gentry_exile_history", seatLine), names, fled.Count, home?.GetEmpireFullName() ?? court.GetKingdomFullName(),
                 refuge.GetCityName(), brought), force: true, clan: fled[0]);
         }

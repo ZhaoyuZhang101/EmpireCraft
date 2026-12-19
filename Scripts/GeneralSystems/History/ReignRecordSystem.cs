@@ -165,7 +165,7 @@ public static class ReignRecordSystem
             }
             if (repaired > 0 || current.Length > 0)
                 NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][寿数] 旧档在位年数校正 {empire.GetEmpireName()}：" +
-                                                        $"先君 {repaired} 位({string.Join("、", samples)}){current}");
+                                                        $"先君 {repaired} 位({string.Join(NeoModLoader.General.LM.Get("list_separator"), samples)}){current}");
         }
         catch (Exception exception)
         {

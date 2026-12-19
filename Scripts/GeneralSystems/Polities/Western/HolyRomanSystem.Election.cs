@@ -233,9 +233,9 @@ public static partial class HolyRomanSystem
         if (pool.Count == 0) return inInterregnum;
         if (!inInterregnum)
         {
-            string reason = electors.Count < MinElectors ? $"在座选帝侯只有{electors.Count}位"
+            string reason = electors.Count < MinElectors ? string.Format(LM.Get("hre_interregnum_few_electors"), electors.Count)
                 : Authority(empire) < RefuseToConveneAuthority && UnityEngine.Random.value < RefuseToConveneChance
-                    ? $"权威{Authority(empire)}，选帝侯不肯会选" : null;
+                    ? string.Format(LM.Get("hre_interregnum_electors_refuse"), Authority(empire)) : null;
             if (reason != null)
             {
                 StartInterregnum(empire, state, reason, pool);
@@ -621,7 +621,7 @@ public static partial class HolyRomanSystem
         string anti = state.anti_king_id >= 0 ? $"对立国王{state.anti_king_name}在争位；" : "";
         List<(Prince candidate, int votes)> standing = CampaignStandingPeople(empire);
         string campaign = standing.Count > 0
-            ? "拉票中：" + string.Join("、", standing.Select(item => $"{item.candidate.Name}{item.votes}票"))
+            ? "拉票中：" + string.Join(LM.Get("list_separator"), standing.Select(item => $"{item.candidate.Name}{item.votes}票"))
             : "未拉票";
         ElectionRecord last = state.elections?.LastOrDefault();
         return anti + campaign + (last == null ? "" : $"；上次{Date.getYearsSince(last.at)}年前 {last.winner}({last.tally}，{last.outcome})");

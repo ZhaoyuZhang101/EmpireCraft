@@ -359,10 +359,10 @@ public class CultureInfoWindow : ShellWindow<CultureInfoWindow>
                       $"{LM.Get("institution_contact_years")} {view.ContactYears}/{view.RequiredContactYears}");
         if (view.Node.politics.support_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_benefits"),
-                string.Join("、", view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#7DB86A"));
+                string.Join(LM.Get("list_separator"), view.Node.politics.support_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#7DB86A"));
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
-                string.Join("、", view.Node.politics.oppose_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#D98C8C"));
+                string.Join(LM.Get("list_separator"), view.Node.politics.oppose_classes.Keys.Select(item => LM.Get($"class_{item}")))).ColorString("#D98C8C"));
         return (title, string.Join("\n", lines));
     }
 }

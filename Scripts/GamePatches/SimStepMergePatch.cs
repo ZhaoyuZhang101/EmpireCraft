@@ -242,9 +242,7 @@ public class SimStepMergePatch : GamePatch
     {
         if (!Input.GetKeyDown(KeyCode.F5)) return;
         _wanted = !_wanted;
-        string text = _wanted
-            ? "原版模拟合并：开(纯净地图下模拟慢时几帧跑一遍原版模拟，世界时间照走，画面照常刷新)"
-            : "原版模拟合并：关(原版模拟每帧跑一遍)";
+        string text = NeoModLoader.General.LM.Get(_wanted ? "sim_merge_tip_on" : "sim_merge_tip_off");
         LogService.LogInfo("[EmpireCraft][模拟合并] " + text);
         try { WorldTip.showNow(text, false, "top", 3f); }
         catch (Exception) { }

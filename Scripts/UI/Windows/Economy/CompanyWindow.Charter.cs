@@ -194,7 +194,7 @@ public partial class CompanyWindow
                 .Where(item => item.made > 0f).OrderByDescending(item => item.made).Take(2).Select(item => item.good).ToList();
             for (int g = 0; g < made.Count; g++) cell.Picture(MarketWindow.GoodIcon(made[g].id), list.W - 72f + g * 32f, 14f, 28f, 28f);
             cell.Hit(0f, 0f, list.W, tall, () => OpenCityWindow(city), city.GetCityName() + (seat ? " " + LM.Get("company_charter_seat") : ""),
-                $"{LM.Get("company_col_goods")} {string.Join("、", made.Select(DiplomacyLedger.GoodName))}");
+                $"{LM.Get("company_col_goods")} {string.Join(LM.Get("list_separator"), made.Select(DiplomacyLedger.GoodName))}");
         }
     }
 }

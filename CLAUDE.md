@@ -29,6 +29,8 @@ WorldBox 模组（NML + Harmony，C#）。`Scripts/` 的源码同时编进两处
 - 三份语言文件一起加：`Locales/ch.json` 繁体、`cz.json` 简体、`en.json` 英文。
 - 不提玩家，也不写“你”“神之手”；按钮直接写效果。
 - 不写死历史专名，用游戏里实际的城、国、头衔名来拼。
+- 游戏选中文以外的任何语言都退回 `en.json`：判断"按英文排版"用 `OverallHelperFunc.IsEnglishLanguage()`(= 不是 cz/ch)，不要写 `language == "en"`。
+- 上界面的字不写死中文和全角标点：名单连接用 `LM.Get("list_separator")`，冒号、括号用 `punct_colon`、`paren_wrap` 等键。只进日志的不管。改完跑 `python tests/LocaleEnglish/run.py`。
 
 ### 5. 验证
 两个工程都要编译，0 错误：

@@ -249,7 +249,14 @@ public static class BundledTerritoryFonts
         return bundled != null ? bundled.TryAdapt(character.ToString(), false, out _) : font != null && font.HasCharacter(character);
     }
 
-    public static string DisplayName(string name) => Find(name)?.Name ?? name;
+    // 界面上的字体名按语言取(font_name_<Id>)，Name 只留给日志
+    public static string DisplayName(string name)
+    {
+        BundledFont font = Find(name);
+        if (font == null) return name;
+        string key = "font_name_" + font.Id;
+        return LocalizedTextManager.stringExists(key) ? NeoModLoader.General.LM.Get(key) : font.Name;
+    }
 
     // ---- 简繁对照(OpenCC STCharacters.txt) ----
 

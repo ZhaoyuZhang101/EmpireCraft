@@ -265,12 +265,12 @@ public static class ExclaveMaintenanceSystem
         }
         if (gone.Count == 0) return;
         UpheavalGuard.Mark(empire, "正统崩坏，远方诸侯自立", detail: $"走 {gone.Count} 国");
-        string names = string.Join("、", gone.Take(6).Select(member => member.GetKingdomName())) + (gone.Count > 6 ? $"等{gone.Count}国" : "");
+        string names = string.Join(LM.Get("list_separator"), gone.Take(6).Select(member => member.GetKingdomName())) + (gone.Count > 6 ? string.Format(LM.Get("realm_list_more"), gone.Count) : "");
         string text = string.Format(LM.Get("faltering_members_history"), empire.GetEmpireName(), empire.Legitimacy, names);
         empire.RecordHistory(directContent: text);
         TranslateHelper.LogMajor(text, core);
         LogService.LogInfo($"[EmpireCraft][正统崩坏] {empire.GetEmpireName()}(正统{empire.Legitimacy}) 法理之外、鞭长莫及的成员自立：" +
-                           string.Join("、", gone.Select(member => member.GetKingdomName())));
+                           string.Join(LM.Get("list_separator"), gone.Select(member => member.GetKingdomName())));
     }
 
     private static bool Front(City city, Kingdom realm)
@@ -316,9 +316,9 @@ public static class ExclaveMaintenanceSystem
             if (local != null) gone.Add(local.GetKingdomName());
         }
         if (gone.Count == 0) return false;
-        string names = string.Join("、", cities.Select(city => city.data.name));
+        string names = string.Join(LM.Get("list_separator"), cities.Select(city => city.data.name));
         EventRecorder.Record(work.realm.GetEmpire(), logKingdom: work.realm, text: string.Format(
-            LM.Get("exclave_independence_history"), work.realm.GetKingdomName(), names, string.Join("、", gone)));
+            LM.Get("exclave_independence_history"), work.realm.GetKingdomName(), names, string.Join(LM.Get("list_separator"), gone)));
         LogService.LogInfo($"[EmpireCraft][飞地独立] {work.realm.GetKingdomName()} 的飞地 {names} 自立为 {string.Join("、", gone)}");
         return true;
     }

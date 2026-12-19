@@ -126,7 +126,7 @@ public sealed partial class BodiesPage
             body.Legend = Legend(senators);
             body.Caption = string.Format(LM.Get("cabinet_seats"), senators.Count);
             body.Tip = string.Join("\n", senators.GroupBy(HomeOf).Where(group => group.Key != null)
-                .Select(group => $"{group.Key.GetKingdomName()}：{string.Join(LM.Get("list_separator"), group.Select(person => person.Name))}")) + "\n" + LM.Get("senate_chamber_legend");
+                .Select(group => $"{group.Key.GetKingdomName()}{LM.Get("punct_colon")}{string.Join(LM.Get("list_separator"), group.Select(person => person.Name))}")) + "\n" + LM.Get("senate_chamber_legend");
         }
         else
         {
@@ -189,7 +189,7 @@ public sealed partial class BodiesPage
         foreach (var group in blocs) body.Middle.AddRange(group.Select(_ => new Seat(ColorOf(group.Key), group.Key == _core)));
         if (body.Middle.Count == 0) body.Middle = tribes.Select(_ => new Seat(ShellColors.Blank)).ToList();
         body.Legend = blocs.Select(group => (ColorOf(group.Key), $"{group.Key.GetKingdomName()} {group.Count()}")).ToList();
-        body.Tip = string.Join("\n", blocs.Select(group => $"{group.Key.GetKingdomName()}：{string.Join(LM.Get("list_separator"), group.Select(person => person.Name))}")) +
+        body.Tip = string.Join("\n", blocs.Select(group => $"{group.Key.GetKingdomName()}{LM.Get("punct_colon")}{string.Join(LM.Get("list_separator"), group.Select(person => person.Name))}")) +
                    "\n" + LM.Get("tribal_council_chamber_legend");
         body.People.AddRange(blocs.SelectMany(group => group).Where(person => !ruler.Exists || person.Id != ruler.Id)
             .Select(person => Of(person, HomeOf(person)?.GetKingdomName() ?? "", null, HomeOf(person))));

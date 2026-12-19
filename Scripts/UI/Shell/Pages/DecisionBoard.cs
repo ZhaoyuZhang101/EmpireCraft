@@ -125,7 +125,7 @@ public sealed class DecisionBoard
             for (int n = 0; n < Mathf.Min(6, cases.Count); n++) list.Picture(SchemePage.IconOf(cases[n].def), 168f + n * 34f, at + 1f, 28f, 28f);
             if (cases.Count == 0) list.Text(LM.Get("label_none"), 168f, at, 80f, 30f, ShellColors.Locked, 14f);
             list.Hit(0f, at, list.W, 32f, () => KingdomOverviewWindow.Open(member), member.GetKingdomName(),
-                string.Join("、", cases.Select(item => SchemePage.NameOf(item.def))) +
+                string.Join(LM.Get("list_separator"), cases.Select(item => SchemePage.NameOf(item.def))) +
                 (council == null ? "" : "\n" + string.Format(LM.Get("decision_scale_member_last"), tried ?? LM.Get("decision_scale_member_none"))));
         }
     }

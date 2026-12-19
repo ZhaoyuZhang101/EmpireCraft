@@ -73,7 +73,7 @@ public class EmpireCraftCityBehCheckArmy:GameAICityBase
                             {
                                 army._captain?.setKingdom(empire.CoreKingdom);
                                 army.units.ForEach(a => a.setKingdom(empire.CoreKingdom));
-                                army.name = $"{k.GetEmpire().GetEmpireName()}-{k.GetKingdomName()}驻军";
+                                army.name = string.Format(NeoModLoader.General.LM.Get("army_name_imperial_garrison"), k.GetEmpire().GetEmpireName(), k.GetKingdomName());
                                 CreateNewArmy(pCity);
                                 if (ced != null) ced.last_army_check_ts = World.world.getCurWorldTime();
                                 return BehResult.Continue;

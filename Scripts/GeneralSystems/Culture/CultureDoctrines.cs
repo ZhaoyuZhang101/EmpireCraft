@@ -193,7 +193,7 @@ public static class CultureDoctrines
             if (!LM.Has(key)) continue;
             parts.Add($"{LM.Get("doctrine_set_" + set)}·{LM.Get(key)}");
         }
-        return string.Join("、", parts);
+        return string.Join(LM.Get("list_separator"), parts);
     }
 
     // 制度树里开放党禁后生成的古代理念节点(IdeologyInstitutionPaths)：名字按这棵树的文化叫；不是这类节点返回空。

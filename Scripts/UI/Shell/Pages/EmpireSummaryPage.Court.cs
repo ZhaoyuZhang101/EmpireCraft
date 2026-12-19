@@ -466,7 +466,7 @@ public sealed partial class EmpireSummaryPage
                 string.Format(L("court_retiree_item"), retiree.name, retiree.office, CourtSystem.FindFaction(_empire, retiree.faction)?.Name ?? "—")))));
         if (state.mourners is { Count: > 0 })
         {
-            string names = string.Join("、", state.mourners.Where(mourner => mourner != null).Take(6).Select(mourner =>
+            string names = string.Join(LM.Get("list_separator"), state.mourners.Where(mourner => mourner != null).Take(6).Select(mourner =>
                 string.Format(L("court_mourner_item"), mourner.name, Mathf.Max(0, Mathf.CeilToInt((float)((mourner.until - now) / 5d))))));
             lines.Add(("temple", string.Format(L("court_mourners"), names), ShellColors.Text, null));
         }

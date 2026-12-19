@@ -534,7 +534,7 @@ public static class WesternRealm
             }
             if (existing.Count == 0)
             {
-                string names = string.Join("、", joiners.Take(3).Select(member => member.GetKingdomName()));
+                string names = string.Join(LM.Get("list_separator"), joiners.Take(3).Select(member => member.GetKingdomName()));
                 string text = string.Format(LM.Get("west_coalition_formed"), names, joiners.Count, foe.GetKingdomName());
                 TranslateHelper.LogEventMessage(text, foe);
             }
@@ -764,7 +764,7 @@ public static class WesternRealm
         }
         if (granted.Count == 0) return;
         PersonView heir = kingdom.RulerPerson();
-        string text = string.Format(LM.Get("west_partition_history"), late.name, heir.Name, string.Join("、", granted));
+        string text = string.Format(LM.Get("west_partition_history"), late.name, heir.Name, string.Join(LM.Get("list_separator"), granted));
         empire?.RecordHistory(directContent: text, kingdomId: kingdom.id);
         TranslateHelper.LogEventMessage(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分封：{string.Join("、", granted)}");
@@ -854,7 +854,7 @@ public static class WesternRealm
         if (parts.Count == 0) return false;
         PersonView heir = kingdom.RulerPerson();
         string text = string.Format(LM.Get("west_division_history"), late.name, parts.Count + 1, heir.Name,
-            string.Join("、", parts.Select(part => part.Substring(0, part.IndexOf('(')))));
+            string.Join(LM.Get("list_separator"), parts.Select(part => part.Substring(0, part.IndexOf('(')))));
         empire?.RecordHistory(directContent: text, kingdomId: kingdom.id);
         TranslateHelper.LogMajor(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][西方] {kingdom.GetKingdomName()} {late.name} 身后分国：{string.Join("；", parts)}");

@@ -84,7 +84,7 @@ public static class FactionPurgeSystem
         foreach (Kingdom province in provinces) RebellionStartupService.RaiseUprisingMilitia(province, grievance / 100f);
         RebellionSystem.Record(leader, war, cause);
         string text = string.Format(LM.Get("history_purge_raised"), rebels.Name, villainName,
-            string.Join("、", provinces.Select(province => province.GetKingdomName())));
+            string.Join(LM.Get("list_separator"), provinces.Select(province => province.GetKingdomName())));
         empire.RecordHistory(directContent: text, actorId: leader.RulerPerson().Id, kingdomId: core.id);
         TranslateHelper.LogEventMessage(text, core);
     }

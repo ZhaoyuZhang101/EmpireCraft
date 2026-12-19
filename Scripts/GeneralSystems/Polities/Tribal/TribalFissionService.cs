@@ -903,8 +903,8 @@ public static class TribalFissionService
         string settled = string.Format(LM.Get("tribal_royal_settled_history"), seatName, royal.followers.Count,
             realm.data.tribal_war_merit);
         LogService.LogInfo("[EmpireCraft][部落分迁] " + settled +
-                           $"(候选 {candidates.Count}，分 {royal.score}；并入 {joined.Count} 个联盟：{string.Join("、", joined)}；" +
-                           $"不服王化 {defiant.Count} 个：{string.Join("、", defiant)}；王畿 {domain} 郡)");
+                           $"(候选 {candidates.Count}，分 {royal.score}；并入 {joined.Count} 个联盟：{string.Join(LM.Get("list_separator"), joined)}；" +
+                           $"不服王化 {defiant.Count} 个：{string.Join(LM.Get("list_separator"), defiant)}；王畿 {domain} 郡)");
         EventRecorder.Record(realm, settled, logKingdom: seat);
         Redraw();
     }

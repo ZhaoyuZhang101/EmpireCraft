@@ -1919,7 +1919,7 @@ public static class CommodityMarketSystem
     {
         foreach (Market market in Markets.Values.OrderByDescending(market => market.power).Take(5))
         {
-            string shortages = string.Join("、", market.shortage.Where(pair => pair.Value >= 0.3f && Goods[pair.Key].tier != "basic")
+            string shortages = string.Join(LM.Get("list_separator"), market.shortage.Where(pair => pair.Value >= 0.3f && Goods[pair.Key].tier != "basic")
                 .OrderByDescending(pair => pair.Value).Take(5).Select(pair => $"{pair.Key}{Mathf.RoundToInt(pair.Value * 100f)}%"));
             LogService.LogInfo($"[EmpireCraft][市场] {market.leader.GetKingdomFullName()}{(market.great ? "(大国)" : "")} " +
                                $"成员 {market.members.Count} 国，{market.policy}，外贸 {Mathf.RoundToInt(market.trade_value)}，缺：{(shortages.Length == 0 ? "无" : shortages)}");

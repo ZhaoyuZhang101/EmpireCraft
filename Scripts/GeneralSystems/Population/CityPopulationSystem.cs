@@ -789,7 +789,7 @@ public static class CityPopulationSystem
             var wildParts = new List<string>();
             foreach (KeyValuePair<string, int> pair in wild.OrderByDescending(pair => pair.Value).Take(6))
                 wildParts.Add($"{pair.Key} {pair.Value}");
-            parts.Add("非文明生物前几位：" + string.Join("、", wildParts));
+            parts.Add("非文明生物前几位：" + string.Join(NeoModLoader.General.LM.Get("list_separator"), wildParts));
             int wheat = 0;
             foreach (Building building in World.world.buildings)
                 if (building?.asset != null && building.asset.wheat) wheat++;

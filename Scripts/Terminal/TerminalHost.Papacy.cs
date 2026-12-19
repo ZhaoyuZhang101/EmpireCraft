@@ -282,7 +282,7 @@ public static partial class TerminalHost
             War crusade = PapacySystem.ActiveCrusade(religion);
             rows.Add(Row(LM.Get("papacy_crusade_title"), crusade?.data != null ? crusade.data.name : LM.Get("label_none"), crusade?.data != null ? "b" : "n"));
             List<KnightOrderData> orders = PapacySystem.Orders(religion).ToList();
-            rows.Add(Row(LM.Get("papacy_orders_title"), orders.Count == 0 ? LM.Get("label_none") : string.Join("、", orders.Select(order => order.name))));
+            rows.Add(Row(LM.Get("papacy_orders_title"), orders.Count == 0 ? LM.Get("label_none") : string.Join(LM.Get("list_separator"), orders.Select(order => order.name))));
             var acts = new JArray();
             if (emperor && PapacySystem.Applies(empire))
             {

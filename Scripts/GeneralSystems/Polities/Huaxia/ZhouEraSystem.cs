@@ -529,7 +529,7 @@ public static class ZhouEraSystem
                 if (!before && (war.isAttacker(loyal) || war.isDefender(loyal))) rallied.Add(loyal.GetKingdomName());
             }
             if (rallied.Count > 0)
-                Announce(empire, string.Format(LM.Get("zhou_log_rally"), foe.GetKingdomName(), string.Join("、", rallied)), core,
+                Announce(empire, string.Format(LM.Get("zhou_log_rally"), foe.GetKingdomName(), string.Join(LM.Get("list_separator"), rallied)), core,
                     history: true);
         }
         // 攘夷：夷狄攻打诸侯，天子与霸主出兵来援(只在春秋；战国不再尊王攘夷)
@@ -923,8 +923,8 @@ public static class ZhouEraSystem
         }
         if (heirs.Count == 0) return false;
         state.partitioned = true;
-        Announce(empire, string.Format(LM.Get("zhou_log_partition"), name, string.Join("、", heirs)), vassal);
-        empire.RecordHistory(directContent: string.Format(LM.Get("zhou_history_partition"), name, string.Join("、", heirs)),
+        Announce(empire, string.Format(LM.Get("zhou_log_partition"), name, string.Join(LM.Get("list_separator"), heirs)), vassal);
+        empire.RecordHistory(directContent: string.Format(LM.Get("zhou_history_partition"), name, string.Join(LM.Get("list_separator"), heirs)),
             kingdomId: vassal.id);
         return true;
     }
@@ -1215,7 +1215,7 @@ public static class ZhouEraSystem
             names.Add(vassal.GetKingdomName());
         }
         if (names.Count == 0) return;
-        Announce(empire, string.Format(LM.Get("zhou_log_founding_zuo"), empire.CoreKingdom.GetKingdomName(), string.Join("、", names)),
+        Announce(empire, string.Format(LM.Get("zhou_log_founding_zuo"), empire.CoreKingdom.GetKingdomName(), string.Join(LM.Get("list_separator"), names)),
             history: true);
     }
 
@@ -1293,7 +1293,7 @@ public static class ZhouEraSystem
             }
             empire.AddMandate(2);
             Announce(empire, string.Format(LM.Get("zhou_log_call_repel"), core.GetKingdomName(), Helpers(helpers),
-                string.Join("、", victims.Distinct()), barbarian.GetKingdomName()), core, history: true);
+                string.Join(LM.Get("list_separator"), victims.Distinct()), barbarian.GetKingdomName()), core, history: true);
             return true;
         }
         if (RepelCooldown(empire) > 0 || core.isInWarWith(barbarian) || !empire.IsNeighbourWith(barbarian)) return false;
@@ -1313,7 +1313,7 @@ public static class ZhouEraSystem
     }
 
     private static string Helpers(List<Kingdom> helpers) =>
-        helpers.Count == 0 ? LM.Get("zhou_helpers_none") : string.Join("、", helpers.Select(kingdom => kingdom.GetKingdomName()));
+        helpers.Count == 0 ? LM.Get("zhou_helpers_none") : string.Join(LM.Get("list_separator"), helpers.Select(kingdom => kingdom.GetKingdomName()));
 
     #endregion
 

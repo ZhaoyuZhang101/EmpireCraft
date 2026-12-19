@@ -167,7 +167,7 @@ public static partial class HolyRomanSystem
         if (war?.data == null) return;
         war.SetEmpireWarType(EmpireWarType.私战);
         string first = cities[0].GetCityName();
-        string names = string.Join("、", cities.Select(city => city.GetCityName()));
+        string names = string.Join(LM.Get("list_separator"), cities.Select(city => city.GetCityName()));
         war.data.name = string.Format(LM.Get(cities.Count > 1 ? "hre_feud_war_name_many" : "hre_feud_war_name"),
             attacker.GetKingdomName(), first);
         state.private_wars.Add(new PrivateWarRecord
@@ -259,7 +259,7 @@ public static partial class HolyRomanSystem
         }
         else
             text = taken.Count > 0
-                ? string.Format(LM.Get("hre_feud_won_log"), record.attacker_name, record.defender_name, string.Join("、", taken))
+                ? string.Format(LM.Get("hre_feud_won_log"), record.attacker_name, record.defender_name, string.Join(LM.Get("list_separator"), taken))
                 : string.Format(LM.Get("hre_feud_draw_log"), record.attacker_name, record.defender_name);
         CourtLog(state, text);
         Record(empire, text);

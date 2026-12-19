@@ -72,7 +72,7 @@ public static partial class CourtSystem
         {
             Kingdom leader = provinces[0];
             var cause = RebellionSystem.Capture(leader, leader.capital, "rebellion_reason_court",
-                string.Join("、", coalition.Select(faction => faction.Name)));
+                string.Join(LM.Get("list_separator"), coalition.Select(faction => faction.Name)));
             leader.StartFactionRebelling(RulerFaction(empire, leader));
             War war = World.world.diplomacy.startWar(leader, core, WarTypeLibrary.normal);
             if (war == null) { leader.EndFactionRebelling(); return false; }
@@ -91,10 +91,10 @@ public static partial class CourtSystem
             foreach (Kingdom province in risen) RebellionStartupService.RaiseUprisingMilitia(province, power / 100f);
             (state.crisis_rebels ??= new List<long>()).AddRange(risen.Select(province => province.id));
             RebellionSystem.Record(leader, war, cause);
-            string places = string.Join("、", risen.Select(province => province.GetKingdomName()));
+            string places = string.Join(LM.Get("list_separator"), risen.Select(province => province.GetKingdomName()));
             Log(state, "court_log_coalition", places);
             empire.RecordHistory(directContent: string.Format(CourtCustoms.Text("court_history_coalition", empire),
-                string.Join("、", coalition.Select(faction => faction.Name)), places), kingdomId: core.id);
+                string.Join(LM.Get("list_separator"), coalition.Select(faction => faction.Name)), places), kingdomId: core.id);
             SettleCoalition(state, coalition, "mutiny", places, now);
             return true;
         }
@@ -118,7 +118,7 @@ public static partial class CourtSystem
         Actor installed = empire.CompleteFactionDeposition(coalition[0]);
         if (installed == null) return false;
         if (economy != null) economy.last_coup_at = now;
-        Log(state, "court_log_palace_coup", string.Join("、", coalition.Select(faction => faction.Name)));
+        Log(state, "court_log_palace_coup", string.Join(LM.Get("list_separator"), coalition.Select(faction => faction.Name)));
         SettleCoalition(state, coalition, "palace_coup", installed.getName(), now);
         return true;
     }

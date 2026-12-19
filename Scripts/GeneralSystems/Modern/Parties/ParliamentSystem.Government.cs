@@ -376,7 +376,7 @@ public static partial class ParliamentSystem
     private static void AnnounceGovernment(Empire empire, ConstitutionalEconomyState state, GovernmentPlan plan,
         PersonView primeMinister, int total, string reason)
     {
-        string partners = string.Join("、", plan.Members.Skip(1).Select(item => item.faction.Name));
+        string partners = string.Join(LM.Get("list_separator"), plan.Members.Skip(1).Select(item => item.faction.Name));
         string formation = string.Format(LM.Get($"parliament_formed_{plan.Type}"), primeMinister.Name,
             plan.Formateur.Name, plan.Seats, total, partners);
         string key = reason == "election" ? "parliament_election_result_history" : "parliament_new_government_history";
@@ -520,7 +520,7 @@ public static partial class ParliamentSystem
 
     private static void RecordCabinet(Empire empire, List<OfficeObject> offices)
     {
-        string lineup = string.Join("、", offices.Select(office => FactionPeople.FactionOf(Holder(office)))
+        string lineup = string.Join(LM.Get("list_separator"), offices.Select(office => FactionPeople.FactionOf(Holder(office)))
             .Where(party => party != null).GroupBy(party => party.Name)
             .Select(group => string.Format(LM.Get("parliament_cabinet_party_entry"), group.Key, group.Count())));
         if (!string.IsNullOrEmpty(lineup))
@@ -633,11 +633,11 @@ public static partial class ParliamentSystem
         if (yes * 2 <= total)
         {
             PartyPeople.RecordRoutine(empire, string.Format(LM.Get("parliament_no_confidence_failed_history"), country,
-                primeMinister.Name, yes, total, string.Join("、", reasons)), primeMinister);
+                primeMinister.Name, yes, total, string.Join(LM.Get("list_separator"), reasons)), primeMinister);
             return false;
         }
         PartyPeople.RecordRoutine(empire, string.Format(LM.Get("parliament_no_confidence_passed_history"), country,
-            primeMinister.Name, yes, total, string.Join("、", reasons)), primeMinister);
+            primeMinister.Name, yes, total, string.Join(LM.Get("list_separator"), reasons)), primeMinister);
         primeMinister.Note(string.Format(LM.Get("parliament_no_confidence_personal_history"), country));
 
         // 能凑出新的过半政府就重新组阁，否则解散议会、提前大选

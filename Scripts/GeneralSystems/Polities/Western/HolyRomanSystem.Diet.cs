@@ -488,7 +488,7 @@ public static partial class HolyRomanSystem
         return UnityEngine.Random.value < chance;
     }
 
-    private static string Names(List<string> names) => names.Count == 0 ? LM.Get("label_none") : string.Join("、", names);
+    private static string Names(List<string> names) => names.Count == 0 ? LM.Get("label_none") : string.Join(LM.Get("list_separator"), names);
 
     // 执行禁令：施行帝国改革后由被禁者所在大区最强的诸侯；否则与它接壤的最强诸侯；都没有时皇帝自己出兵
     private static Kingdom Executor(Empire empire, Kingdom target)

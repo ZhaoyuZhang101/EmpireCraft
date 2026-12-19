@@ -2080,8 +2080,7 @@ public static class KingdomExtension
                 kingdom.GetRegime().SetAllowSupportCenterArmy(false);
                 kingdom.GetRegime().SetLeaderSelectMethod(LeaderSelectMethod.Succession);
                 kingdom.getWars().ForEach(w=>DiplomacyHelpers.wars.endWar(w));
-                var language = PlayerConfig.dict["language"].stringVal;
-                if (language == "en")
+                if (OverallHelperFunc.IsEnglishLanguage())
                 {
                     kingdom.data.name = $"The Regime of {kingdom.GetMainTitle().name}'s {LM.Get("default_" + kingdom.RulerPerson().GetPeeragesLevel())}";
                 }

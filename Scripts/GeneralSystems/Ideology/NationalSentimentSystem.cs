@@ -291,7 +291,7 @@ public static class NationalSentimentSystem
             string enemy = foreignWars[0]._list_attackers.Concat(foreignWars[0]._list_defenders)
                 .FirstOrDefault(kingdom => kingdom != null && !camp.Contains(kingdom))?.GetKingdomFullName() ?? "";
             EventRecorder.Record(governments[0], string.Format(LM.Get("nation_front_formed_history"),
-                string.Join("、", governments.Select(government => government.GetEmpireFullName())), enemy));
+                string.Join(LM.Get("list_separator"), governments.Select(government => government.GetEmpireFullName())), enemy));
         }
     }
 

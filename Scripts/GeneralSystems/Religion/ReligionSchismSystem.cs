@@ -344,7 +344,7 @@ public static class ReligionSchismSystem
         empire.RecordHistory(directContent: text, actorId: head.id, kingdomId: core.id);
         if (followers.Count > 0)
         {
-            string names = string.Join("、", followers.Take(4).Select(kingdom => kingdom.GetKingdomName()));
+            string names = string.Join(LM.Get("list_separator"), followers.Take(4).Select(kingdom => kingdom.GetKingdomName()));
             string follow = string.Format(LM.Get("great_schism_followers_log"), names, followers.Count, church.name);
             TranslateHelper.LogEventMessage(follow, followers[0]);
             ReligionChronicle.Record(old, church, ReligionChronicle.KindSchism, follow);

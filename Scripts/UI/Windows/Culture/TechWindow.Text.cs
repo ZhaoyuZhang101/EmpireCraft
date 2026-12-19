@@ -83,7 +83,7 @@ public partial class TechWindow
             .GroupBy(node => node.equivalence_key).Select(group => InstitutionSystem.GetNodeName(group.First(), _culture))
             .Distinct().ToList();
         if (institutions.Count > 0)
-            unlocks.Add(string.Format(LM.Get("tech_enables_institution"), string.Join("、", institutions)).ColorString("#C9A7E8"));
+            unlocks.Add(string.Format(LM.Get("tech_enables_institution"), string.Join(LM.Get("list_separator"), institutions)).ColorString("#C9A7E8"));
         foreach ((TechInstitutionLink link, bool gate, float push) in TechnologySystem.GetInstitutionEffects(tech.id))
         {
             string feature = TechnologySystem.DescribeFeature(link, _culture);
@@ -104,7 +104,7 @@ public partial class TechWindow
             unlocks.Add(string.Format(LM.Get("tech_research_slots"), tech.research_slots));
         unlocks.AddRange(TechnologySystem.DescribeNaval(tech).Select(line => line.ColorString("#8FB8BC")));
         // 解锁内容并成一两行，详情框放得下(以前一项一行，长的科技溢出框外)
-        if (unlocks.Count > 0) lines.Add(LM.Get("tech_unlocks") + string.Join("；", unlocks));
+        if (unlocks.Count > 0) lines.Add(LM.Get("tech_unlocks") + string.Join(LM.Get("punct_semicolon"), unlocks));
         return (title, string.Join("\n", lines));
     }
 
@@ -140,7 +140,7 @@ public partial class TechWindow
         }
         var parts = new List<string>();
         if (researchable.Count > 0)
-            parts.Add(string.Format(LM.Get("tech_chain_researchable"), string.Join("、", researchable.Take(6))).ColorString("#9EF29E"));
+            parts.Add(string.Format(LM.Get("tech_chain_researchable"), string.Join(LM.Get("list_separator"), researchable.Take(6))).ColorString("#9EF29E"));
         foreach (string id in materials.Take(3))
         {
             string condition = TechnologySystem.TryGetMaterial(id, out TechMaterialConfig material)
@@ -150,9 +150,9 @@ public partial class TechWindow
                 .ColorString("#D9934A"));
         }
         if (blocked.Count > 0)
-            parts.Add(string.Format(LM.Get("tech_chain_blocked"), string.Join("、", blocked.Take(4))).ColorString("#FF8A7A"));
+            parts.Add(string.Format(LM.Get("tech_chain_blocked"), string.Join(LM.Get("list_separator"), blocked.Take(4))).ColorString("#FF8A7A"));
         if (dated.Count > 0)
-            parts.Add(string.Format(LM.Get("tech_chain_calendar"), string.Join("、", dated.Take(4))).ColorString("#D9934A"));
+            parts.Add(string.Format(LM.Get("tech_chain_calendar"), string.Join(LM.Get("list_separator"), dated.Take(4))).ColorString("#D9934A"));
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 

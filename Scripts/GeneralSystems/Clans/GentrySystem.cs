@@ -554,7 +554,7 @@ public static partial class GentrySystem
             foreach (SpecificClan clan in clans) clan.gentry_patron_empire_id = realm.data.id;
             int bonus = Mathf.Min(SidesMandateMax, Mathf.RoundToInt(Influence(clans) / SidesMandatePer));
             if (bonus > 0) realm.AddMandate(bonus);
-            string names = string.Join("、", clans.Take(2).Select(JunWang));
+            string names = string.Join(LM.Get("list_separator"), clans.Take(2).Select(JunWang));
             string content = string.Format(Term("gentry_sides_history", realm), names, clans.Count, realm.GetEmpireFullName());
             LogService.LogInfo("[EmpireCraft][世家] " + content);
             realm.RecordHistory(directContent: content);
@@ -659,7 +659,7 @@ public static partial class GentrySystem
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, -4f);
         if (targets.Count > 0)
             empire.RecordHistory(directContent: string.Format(LM.Get("gentry_curb_history"), empire.GetEmpireFullName(),
-                string.Join("、", targets.Select(JunWang))));
+                string.Join(LM.Get("list_separator"), targets.Select(JunWang))));
         return (targets.Count, money);
     }
 

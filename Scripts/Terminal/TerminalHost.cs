@@ -1372,7 +1372,7 @@ public static partial class TerminalHost
     {
         var state = new JObject
         {
-            ["loaded"] = true, ["v"] = Version, ["lang"] = LocalizedTextManager.instance?.language ?? "en", ["seat"] = SeatLabel(seat),
+            ["loaded"] = true, ["v"] = Version, ["lang"] = LocalizedTextManager.instance?.language is "cz" or "ch" ? LocalizedTextManager.instance.language : "en", ["seat"] = SeatLabel(seat),
             ["year"] = Date.getCurrentYear(), ["month"] = Date.getCurrentMonth(), ["speed"] = SpeedPercent,
             ["paused"] = global::Config.paused, ["page"] = PageVersion(), ["clock"] = WorldClock(now)
         };

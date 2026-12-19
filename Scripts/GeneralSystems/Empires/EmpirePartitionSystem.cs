@@ -535,7 +535,7 @@ public static class EmpirePartitionSystem
         empire.RecordHistory(directContent: content);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogMajor(content, core);
         LogService.LogInfo($"[EmpireCraft][汗国四分五裂] {realm} 新汗{khan.Name}即位，{far}/{total} 城在汗庭控制范围之外，" +
-                           $"{string.Join("、", gone.Select(kingdom => $"{kingdom.GetKingdomName()}({kingdom.cities?.Count ?? 0}城)"))}各自为汗，汗庭剩 {remaining} 城");
+                           $"{string.Join(LM.Get("list_separator"), gone.Select(kingdom => $"{kingdom.GetKingdomName()}({kingdom.cities?.Count ?? 0}城)"))}各自为汗，汗庭剩 {remaining} 城");
         return true;
     }
 

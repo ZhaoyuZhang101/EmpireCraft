@@ -935,6 +935,6 @@ public class WarPatch: GamePatch
             return type.ToString();
         }
 
-        return string.IsNullOrWhiteSpace(war.data?.name) ? "战争" : war.data.name;
+        return string.IsNullOrWhiteSpace(war.data?.name) ? LM.Get("war_kind_plain") : war.data.name;
     }
 }

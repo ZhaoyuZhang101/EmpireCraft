@@ -136,7 +136,7 @@ public static partial class TerminalHost
                 if (name.Length > 0 && !met.Contains(name) && met.Count < 4) met.Add(name);
             }
             string where = LM.Get("terminal_dir_" + from[2]);
-            Notify(seat, met.Count > 0 ? string.Format(LM.Get("terminal_explore_found"), where, string.Join("、", met))
+            Notify(seat, met.Count > 0 ? string.Format(LM.Get("terminal_explore_found"), where, string.Join(LM.Get("list_separator"), met))
                 : string.Format(LM.Get("terminal_explore_empty"), where));
             seat.NextSight = 0f;
             return null;

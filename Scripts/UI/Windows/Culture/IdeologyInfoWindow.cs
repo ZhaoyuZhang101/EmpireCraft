@@ -155,7 +155,7 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
         if (IdeologyFamilies.IsIdentityStance(ideology)) return L("ideology_scope_court");
         if (!IdeologyFamilies.IsSchool(ideology)) return L("ideology_scope_stance");
         List<string> techs = AncientSchoolsSystem.Requirements(ideology);
-        return techs.Count == 0 ? L("ideology_scope_school") : F("ideology_scope_school_techs", string.Join("、", techs));
+        return techs.Count == 0 ? L("ideology_scope_school") : F("ideology_scope_school_techs", string.Join(LM.Get("list_separator"), techs));
     }
 
     private static string EconomicLabel(float x) =>
@@ -286,7 +286,7 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
             return;
         }
         float step = Mathf.Min(36f, card.H / shown.Count);
-        string tip = $"{L("ideology_window_attracts")}：{Names(all.Where(item => item.affinity >= 30f))}\n{L("ideology_window_repels")}：{Names(all.Where(item => item.affinity <= 0f).Reverse())}";
+        string tip = $"{L("ideology_window_attracts")}{L("punct_colon")}{Names(all.Where(item => item.affinity >= 30f))}\n{L("ideology_window_repels")}{L("punct_colon")}{Names(all.Where(item => item.affinity <= 0f).Reverse())}";
         for (int i = 0; i < shown.Count; i++)
         {
             (SocialClass social, float affinity) = shown[i];
@@ -301,7 +301,7 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
 
     private static string Names(IEnumerable<(SocialClass social, float affinity)> classes)
     {
-        string text = string.Join("、", classes.Select(item => $"{item.social.ToTranslate()} {item.affinity:+0;-0;0}"));
+        string text = string.Join(LM.Get("list_separator"), classes.Select(item => $"{item.social.ToTranslate()} {item.affinity:+0;-0;0}"));
         return text.Length > 0 ? text : L("label_none");
     }
 
@@ -468,7 +468,7 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
         }
         float most = Mathf.Max(0.01f, books.Values.Max()), y = 0f;
         Pane list = shelf.Scroll(0f, 0f, shelf.W, shelf.H, books.Count * 34f, "ideology:books");
-        string tip = F("ideology_window_city_books", string.Join("、", books.Keys.Select(PartySystem.GetIdeologyName)));
+        string tip = F("ideology_window_city_books", string.Join(LM.Get("list_separator"), books.Keys.Select(PartySystem.GetIdeologyName)));
         foreach (KeyValuePair<PartyIdeology, float> pair in books.OrderByDescending(pair => pair.Value))
         {
             PartyIdeology ideology = pair.Key;

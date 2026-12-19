@@ -291,10 +291,10 @@ public static partial class GentrySystem
             }
             if (picks.Count == 0) continue;
             string content = string.Format(LM.Get("gentry_seed_history"), empire.GetEmpireFullName(),
-                string.Join("、", picks.Take(3).Select(entry => JunWang(entry.clan))), picks.Count);
+                string.Join(LM.Get("list_separator"), picks.Take(3).Select(entry => JunWang(entry.clan))), picks.Count);
             foreach (var entry in picks) NoteClan(entry.clan, "clan_history_gentry_rise", content);
             LogService.LogInfo("[EmpireCraft][世家] 剧本开局 " + content + "：" +
-                               string.Join("、", picks.Select(entry => $"{JunWang(entry.clan)} 门第 {entry.clan.gentry_pedigree:0} 族众 {entry.clan.gentry_kin:0}")));
+                               string.Join(LM.Get("list_separator"), picks.Select(entry => $"{JunWang(entry.clan)} 门第 {entry.clan.gentry_pedigree:0} 族众 {entry.clan.gentry_kin:0}")));
             empire.RecordHistory(directContent: content);
         }
     }

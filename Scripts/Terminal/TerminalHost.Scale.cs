@@ -166,8 +166,8 @@ public static partial class TerminalHost
     // theirs：给对面(乙)看的说法(彼出、彼索)
     private static string Describe(List<Term> terms, bool theirs = false)
     {
-        string gives = string.Join("、", terms.Where(term => term.Give).Select(term => term.Label));
-        string asks = string.Join("、", terms.Where(term => !term.Give).Select(term => term.Label));
+        string gives = string.Join(LM.Get("list_separator"), terms.Where(term => term.Give).Select(term => term.Label));
+        string asks = string.Join(LM.Get("list_separator"), terms.Where(term => !term.Give).Select(term => term.Label));
         if (gives.Length == 0 && asks.Length == 0) return "";
         return string.Format(LM.Get(theirs ? "terminal_terms_theirs" : "terminal_terms"), gives.Length > 0 ? gives : LM.Get("terminal_terms_none"),
             asks.Length > 0 ? asks : LM.Get("terminal_terms_none"));
@@ -344,9 +344,9 @@ public static partial class TerminalHost
         bool done = accept && failure == null;
         if (fromThere)
             Notify(offer.From, string.Format(LM.Get(done ? "terminal_offer_accepted" : "terminal_offer_refused"), NameOf(seat.Realm), what) +
-                               (failure != null ? "（" + failure + "）" : ""));
+                               (failure != null ? string.Format(LM.Get("paren_wrap"), failure) : ""));
         Notify(seat, string.Format(LM.Get(done ? "terminal_offer_did_accept" : "terminal_offer_did_refuse"), offer.FromName, what) +
-                     (failure != null ? "（" + failure + "）" : ""));
+                     (failure != null ? string.Format(LM.Get("paren_wrap"), failure) : ""));
     }
 
     // ───────── 君主之间的盟约 ─────────

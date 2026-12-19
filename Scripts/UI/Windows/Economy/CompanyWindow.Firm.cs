@@ -335,7 +335,7 @@ public partial class CompanyWindow
         {
             City city = FactorySystem.CityOf(site);
             float value = site.units.Sum(FactorySystem.ValueOf);
-            string units = string.Join("、", site.units.GroupBy(unit => unit.type)
+            string units = string.Join(LM.Get("list_separator"), site.units.GroupBy(unit => unit.type)
                 .Select(group => FactorySystem.TypeName(group.Key, city) + (group.Count() > 1 ? "×" + group.Count() : "")));
             Pane cell = card.Cell(index % 2 * (wide + gap), index / 2 * (tall + gap), wide, tall);
             index++;

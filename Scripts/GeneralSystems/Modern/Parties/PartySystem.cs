@@ -525,7 +525,7 @@ public static class PartySystem
                 GetIdeologyName(ideology)));
         }
         if (lines.Count == 0) return;
-        Record(empire, string.Format(LM.Get("party_reorganized_history"), string.Join("、", lines)), null);
+        Record(empire, string.Format(LM.Get("party_reorganized_history"), string.Join(LM.Get("list_separator"), lines)), null);
     }
 
     // 派系/政党代表的理念：政党就是它的理念；党禁前的派系按它偏向的阶层落到光谱上最近的理念(与开放党禁时改组的算法一致)

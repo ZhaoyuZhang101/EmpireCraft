@@ -29,7 +29,7 @@ public static class AiRulerMind
         List<string> traits = ruler.Traits().ToList();
         int warlike = traits.Count(Set.warlike_traits.Contains) - traits.Count(Set.meek_traits.Contains);
         seat.self_warlike = warlike > 0;
-        string words = string.Join("、", traits.Where(Set.traits.ContainsKey).Select(trait => Set.traits[trait]).Distinct().Take(6));
+        string words = string.Join(NeoModLoader.General.LM.Get("list_separator"), traits.Where(Set.traits.ContainsKey).Select(trait => Set.traits[trait]).Distinct().Take(6));
         string age = ruler.Age < 25 ? Say("young") : ruler.Age < 55 ? Say("prime") : Say("old");
         return Say("mind_self", ruler.Name, ruler.Age, age, words.Length == 0 ? Say("trait_none") : words);
     }

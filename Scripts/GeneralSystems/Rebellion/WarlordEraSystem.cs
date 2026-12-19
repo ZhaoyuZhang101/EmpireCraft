@@ -1063,7 +1063,7 @@ public static partial class WarlordEraSystem
         EventRecorder.Record(leaderKingdom, members.Count >= 2
             ? string.Format(LM.Get(strongUnification
                     ? "warlord_era_strong_coalition_history" : "warlord_era_coalition_history"),
-                string.Join("、", members.Select(member => memberNames[member.id])), ideology,
+                string.Join(LM.Get("list_separator"), members.Select(member => memberNames[member.id])), ideology,
                 central.GetBaseEmpireFullName())
             : string.Format(LM.Get(strongUnification
                     ? "warlord_era_strong_solo_rival_history" : "warlord_era_solo_rival_history"),

@@ -276,7 +276,7 @@ public static class NuclearDoctrineSystem
                                                               Power(other) >= power * PressureShare &&
                                                               (Power(other) >= power * HegemonShare || Borders(realm, other)))
                 .ToList();
-            string names = string.Join("、", pressurers.Take(3).Select(other => other.GetKingdomFullName()));
+            string names = string.Join(LM.Get("list_separator"), pressurers.Take(3).Select(other => other.GetKingdomFullName()));
             if (renounced)
             {
                 if (pressurers.Count == 0 && UnityEngine.Random.value < RestartChance)

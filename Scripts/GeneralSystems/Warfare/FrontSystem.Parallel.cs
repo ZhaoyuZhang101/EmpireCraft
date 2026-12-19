@@ -1002,7 +1002,7 @@ public static partial class FrontSystem
         if (same) return;
         VerifyMismatches++;
         if (_mismatchLogged++ >= 10) return;
-        string Describe(List<Sector> list) => string.Join("、", list.ConvertAll(sector => sector.City.name + "×" + sector.Targets.Count));
+        string Describe(List<Sector> list) => string.Join(NeoModLoader.General.LM.Get("list_separator"), list.ConvertAll(sector => sector.City.name + "×" + sector.Targets.Count));
         LogService.LogWarning($"[EmpireCraft][战线段核对] {job.Side.GetKingdomName()} 逐国算 {serial.Count} 段：{Describe(serial)}；多核算 {parallel.Count} 段：{Describe(parallel)}");
     }
 

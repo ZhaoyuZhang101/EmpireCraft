@@ -201,7 +201,7 @@ public static partial class HolyRomanSystem
         Kingdom head = imperialProtector ? departing.OrderByDescending(member => member.GetNationalPower()).First() : protector;
         string league = string.Format(LM.Get("hre_league_name"), head.capital?.GetCityName() ?? head.GetKingdomName());
         FormProtectedLeague(league, imperialProtector ? departing : new[] { protector }.Concat(departing).ToList());
-        string names = string.Join("、", departing.Select(member => member.GetKingdomName()));
+        string names = string.Join(LM.Get("list_separator"), departing.Select(member => member.GetKingdomName()));
         string text = string.Format(LM.Get(imperialProtector ? "hre_protector_pact_history" : "hre_protector_league_history"),
             league, protector.GetKingdomName(), empire.GetEmpireFullName(), names);
         ChangeAuthority(empire, AuthProtectorLeague, "hre_auth_protector_league", league, protector.GetKingdomName());

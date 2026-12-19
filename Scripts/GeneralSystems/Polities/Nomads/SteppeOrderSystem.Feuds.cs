@@ -139,7 +139,7 @@ public static partial class SteppeOrderSystem
             Declaring = false;
         }
         if (war?.data == null) return false;
-        string names = string.Join("、", cities.Select(city => city.GetCityName()));
+        string names = string.Join(LM.Get("list_separator"), cities.Select(city => city.GetCityName()));
         war.data.name = string.Format(LM.Get("steppe_feud_war_name"), attacker.GetKingdomName(), cities[0].GetCityName());
         war.GetOrCreate().pasture = new PastureFeudState
         {
@@ -233,7 +233,7 @@ public static partial class SteppeOrderSystem
             }
             else
                 text = taken.Count > 0
-                    ? string.Format(LM.Get("steppe_feud_won_history"), record.attacker_name, record.defender_name, string.Join("、", taken))
+                    ? string.Format(LM.Get("steppe_feud_won_history"), record.attacker_name, record.defender_name, string.Join(LM.Get("list_separator"), taken))
                     : string.Format(LM.Get("steppe_feud_draw_history"), record.attacker_name, record.defender_name);
             Chronicle(text, attacker, defender);
             LogService.LogInfo($"{LogTag} 争草场收场({winner})：{text}");

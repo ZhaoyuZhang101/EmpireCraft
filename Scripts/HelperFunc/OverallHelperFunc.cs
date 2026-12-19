@@ -64,12 +64,9 @@ namespace EmpireCraft.Scripts.HelperFunc
             }
         }
 
-        public static bool IsEnglishLanguage()
-        {
-            string language = PlayerConfig.dict["language"].stringVal;
-            return !string.IsNullOrWhiteSpace(language) &&
-                   language == "en";
-        }
+        // 模组只带简体(cz)、繁体(ch)、英文三份语言文件，别的语言(俄、德、日……)加载器一律退回英文，
+        // 所以"按英文排版"要看的是"不是中文"，不能只认 en
+        public static bool IsEnglishLanguage() => !global::EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapData.ChineseUi;
 
         // 国名本身已带的国体字样(长的在前)：剧本国名多是整名(法兰西共和国、意大利王国)。"民国"不拆(中华民国拆成"中华"不成话)
         private static readonly string[] StateWords =

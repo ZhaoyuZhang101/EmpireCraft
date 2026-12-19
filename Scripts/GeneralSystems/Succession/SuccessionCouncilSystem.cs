@@ -209,7 +209,7 @@ public static class SuccessionCouncilSystem
         PersonView setter = CourtSystem.AgendaSetterPerson(empire);
         if (!setter.Alive) setter = CourtSystem.MinisterPerson(empire);
         string convener = setter.Alive ? setter.Name : CourtCustoms.Text("court_succession_convener", empire);
-        string names = string.Join("、", council.candidates.Select(Describe));
+        string names = string.Join(LM.Get("list_separator"), council.candidates.Select(Describe));
         string text = string.Format(CourtCustoms.Text(council.outsider ? "court_succession_open_acclaim" : "court_succession_open", empire),
             convener, names);
         Publish(empire, state, text);

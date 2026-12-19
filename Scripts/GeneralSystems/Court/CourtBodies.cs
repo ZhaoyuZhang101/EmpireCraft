@@ -337,7 +337,7 @@ public static class CourtBodies
     private static void Count(Dictionary<string, int> into, string kind) => into[kind] = into.TryGetValue(kind, out int n) ? n + 1 : 1;
 
     private static string Describe(Dictionary<string, int> counts) =>
-        counts.Count == 0 ? "无" : string.Join("、", counts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}"));
+        counts.Count == 0 ? "无" : string.Join(NeoModLoader.General.LM.Get("list_separator"), counts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}"));
 
     #endregion
 }

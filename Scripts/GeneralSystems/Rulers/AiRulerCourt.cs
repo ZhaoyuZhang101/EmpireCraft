@@ -102,13 +102,13 @@ public static class AiRulerCourt
         CourtState state = CourtSystem.State(empire);
         if (state.memorial is { } memorial && Why("rule", self, "") == null)
         {
-            string stances = string.Join("、", memorial.stances.Select(pair =>
+            string stances = string.Join(NeoModLoader.General.LM.Get("list_separator"), memorial.stances.Select(pair =>
                 (CourtSystem.FindFaction(empire, pair.Key)?.Name ?? "") + CourtSystem.StanceName(pair.Value)));
             lines.Add(AiRulerBrief.Say("memorial", CourtSystem.FindFaction(empire, memorial.proposer)?.Name ?? "", CourtSystem.IssueName(memorial.claim, empire),
                 memorial.support < 0f ? "—" : memorial.support.ToString("0") + "%", stances.Length == 0 ? AiRulerBrief.Say("none") : stances));
         }
         if (QingyiSystem.Pending(empire) is { } affair)
-            lines.Add(AiRulerBrief.Say("affair", QingyiSystem.Describe(empire, affair), string.Join("、", QingyiSystem.OptionsOf(affair))));
+            lines.Add(AiRulerBrief.Say("affair", QingyiSystem.Describe(empire, affair), string.Join(NeoModLoader.General.LM.Get("list_separator"), QingyiSystem.OptionsOf(affair))));
         if (state.memorial == null && Why("propose", self, "") == null)
         {
             var open = new List<string>();
@@ -119,7 +119,7 @@ public static class AiRulerCourt
                     if (open.Count >= Rules.max_proposals || watch.Elapsed.TotalMilliseconds > ScanMilliseconds) break;
                     if (claim != null && Open(empire, faction, claim)) open.Add(AiRulerBrief.Say("propose", claim.type, CourtSystem.IssueName(claim.type, empire), faction.Name));
                 }
-            if (open.Count > 0) lines.Add(AiRulerBrief.Say("proposals", string.Join("、", open)));
+            if (open.Count > 0) lines.Add(AiRulerBrief.Say("proposals", string.Join(NeoModLoader.General.LM.Get("list_separator"), open)));
         }
         return lines;
     }

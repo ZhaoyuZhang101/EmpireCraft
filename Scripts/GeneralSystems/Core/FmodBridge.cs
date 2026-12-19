@@ -180,7 +180,7 @@ internal static class FmodBridge
             if (!bound)
             {
                 _state = -1;
-                FailReason = $"找不到 FMOD 接口({string.Join("、", missing)})";
+                FailReason = $"找不到 FMOD 接口({string.Join(NeoModLoader.General.LM.Get("list_separator"), missing)})";
                 return false;
             }
             _state = 1;

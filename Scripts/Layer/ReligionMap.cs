@@ -204,7 +204,7 @@ public static class ReligionMap
         if (PapacySystem.ActiveCrusade(religion) is War crusade) Line(tooltip, "religion_row_crusade", crusade.data.name, Bad);
         List<Religion> children = ReligionDisplay.Children(religion);
         if (children.Count > 0)
-            Line(tooltip, "religion_tip_children", string.Join("、", children.Select(child => child.name)), ReligionDisplay.Purple);
+            Line(tooltip, "religion_tip_children", string.Join(LM.Get("list_separator"), children.Select(child => child.name)), ReligionDisplay.Purple);
         tooltip.addBottomDescription(string.Format(LM.Get("religion_tip_footer"), ReligionDisplay.ExclusiveName(religion),
             ReligionDisplay.MissionName(religion), religion.getAge()));
     }

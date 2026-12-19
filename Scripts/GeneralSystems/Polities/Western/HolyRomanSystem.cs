@@ -457,7 +457,7 @@ public static partial class HolyRomanSystem
             };
             if (IsElective(empire)) parts.Add("储君：" + KingOfRomansStatus(empire));
             List<Kingdom> free = members.Where(IsFreeCity).ToList();
-            parts.Add($"自由城市{free.Count}座" + (free.Count == 0 ? "" : "(" + string.Join("、", free.Take(4).Select(city =>
+            parts.Add($"自由城市{free.Count}座" + (free.Count == 0 ? "" : "(" + string.Join(LM.Get("list_separator"), free.Take(4).Select(city =>
                 $"{city.GetKingdomName()} 年收{StateDebtSystem.AnnualStableIncome(city)}/债{StateDebtSystem.Outstanding(city)}")) + ")"));
             parts.Add($"主教领{members.Count(IsChurchEstate)}家：" + (ChurchBlocker(empire) ?? "条件已齐，每年一成可能"));
             parts.Add("帝国改革：" + ReformStatus(empire, state));
@@ -509,7 +509,7 @@ public static partial class HolyRomanSystem
         string text = LM.Get(reason);
         if (reason == "institution_reform_missing_tech" &&
             !TechnologySystem.AreRealmInstitutionTechsMet(empire.CoreKingdom, node, out List<string> missing))
-            text += "：" + string.Join("、", missing);
+            text += "：" + string.Join(LM.Get("list_separator"), missing);
         return reason == "institution_reform_low_mandate" ? $"{text}(正统{empire.Legitimacy}，要{node.research.mandate_required})" : text;
     }
 

@@ -1317,9 +1317,8 @@ namespace EmpireCraft.Scripts.HelperFunc
 
         public static void LogRoyalKingBecomeEmperor(Empire empire,KingdomTitle title, Actor actor)
         {
-            var language = PlayerConfig.dict["language"].stringVal;
             var text = "";
-            if (language == "en")
+            if (OverallHelperFunc.IsEnglishLanguage())
             {
                 text = $"{LM.Get("default_" + actor.GetPeeragesLevel())} of {title?.name??actor.kingdom.capital.GetCityName()}" + " " + actor.name;
             }

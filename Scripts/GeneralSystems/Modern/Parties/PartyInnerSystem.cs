@@ -94,7 +94,7 @@ public static class PartyInnerSystem
             .OrderBy(person => person.Renown).Take(ExpelPerYear).ToList();
         foreach (PersonView person in expelled) FactionPeople.Leave(person);
         if (expelled.Count > 0)
-            Record(empire, string.Format(LM.Get("party_expel_history"), party.Name, string.Join("、", expelled.Select(person => person.Name))),
+            Record(empire, string.Format(LM.Get("party_expel_history"), party.Name, string.Join(LM.Get("list_separator"), expelled.Select(person => person.Name))),
                 expelled[0]);
     }
 

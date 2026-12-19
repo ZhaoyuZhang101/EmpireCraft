@@ -28,7 +28,7 @@ public static class ReligionDiagnostics
     {
         if (Counts.Count == 0) return;
         LogService.LogInfo("[EmpireCraft][宗教诊断] 本年改宗渠道：" +
-                           string.Join("、", Counts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}")));
+                           string.Join(NeoModLoader.General.LM.Get("list_separator"), Counts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}")));
         Counts.Clear();
     }
 }

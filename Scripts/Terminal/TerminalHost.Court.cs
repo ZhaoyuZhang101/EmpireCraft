@@ -103,7 +103,7 @@ public static partial class TerminalHost
                         appeaseWait > 0 ? string.Format(CW(empire, "court_act_wait"), appeaseWait) : null, "g"),
                     XChip("minister:curb", CW(empire, "court_act_curb"), "g_law",
                         string.Format(CW(empire, ratio >= CourtActions.CurbHigh ? "court_curb_dismiss" : ratio >= 1f ? "court_curb_ok" : "court_curb_fail"), ratio) +
-                        " " + string.Join("、", WeightsJson(weights, true).Concat(WeightsJson(weights, false)).Select(token => token.ToString())),
+                        " " + string.Join(LM.Get("list_separator"), WeightsJson(weights, true).Concat(WeightsJson(weights, false)).Select(token => token.ToString())),
                         curbWait > 0 ? string.Format(CW(empire, "court_act_wait"), curbWait) : null, "b"))
             });
             cards.Add(card);

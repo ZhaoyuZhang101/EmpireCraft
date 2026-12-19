@@ -88,7 +88,7 @@ public static class RebellionSnowballSystem
         if (defected.Count > 0)
         {
             RebellionStartupService.RaiseUprisingMilitia(rebel, intensity, joined);
-            EventRecorder.Record(empire, person: rebel.RulerPerson(), logKingdom: rebel, text: string.Format(LM.Get("rebellion_snowball_history"), string.Join("、", defected),
+            EventRecorder.Record(empire, person: rebel.RulerPerson(), logKingdom: rebel, text: string.Format(LM.Get("rebellion_snowball_history"), string.Join(LM.Get("list_separator"), defected),
                 rebel.GetKingdomFullName(), empire.GetEmpireFullName()));
         }
         DefectSoldiers(empire, rebel, intensity, new HashSet<City>(frontier));

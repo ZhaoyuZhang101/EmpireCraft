@@ -237,7 +237,7 @@ public static class ProvincialPoliticsSystem
         string summary = string.Format(LM.Get("local_election_history"), country, won, total, total - won);
         if (oppositionHeld.Count > 0)
             summary += string.Format(LM.Get("local_election_opposition_list"),
-                string.Join("、", oppositionHeld.Take(4)) + (oppositionHeld.Count > 4 ? "…" : ""));
+                string.Join(LM.Get("list_separator"), oppositionHeld.Take(4)) + (oppositionHeld.Count > 4 ? "…" : ""));
         EventRecorder.RecordRoutine(empire, summary);
         CheckFederalPressure(empire, state);
     }

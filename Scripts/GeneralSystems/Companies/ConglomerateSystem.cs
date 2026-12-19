@@ -253,7 +253,7 @@ public static class ConglomerateSystem
     {
         ConstitutionalEconomyState state = State(empire);
         if (state?.conglomerates == null || state.conglomerates.Count == 0) return;
-        string names = string.Join("、", state.conglomerates.Select(house => house.name));
+        string names = string.Join(LM.Get("list_separator"), state.conglomerates.Select(house => house.name));
         foreach (ConglomerateData house in state.conglomerates) CompanySystem.ReleaseGroup(empire, house.clan_id, house.name);
         state.conglomerates.Clear();
         EventRecorder.RecordRoutine(empire, string.Format(LM.Get("conglomerate_nationalized_history"), empire.GetEmpireFullName(), names));

@@ -242,7 +242,7 @@ public partial class CompanyWindow
 
     // ───────── 外国资本 ─────────
     // 某国在本国各关键行业里各控几成："造船 52%、钢铁 21%"
-    private string ForeignSectors(long empireId) => string.Join("、", _trades.Where(trade => CompanySystem.Strategic.Contains(trade.sector))
+    private string ForeignSectors(long empireId) => string.Join(LM.Get("list_separator"), _trades.Where(trade => CompanySystem.Strategic.Contains(trade.sector))
         .Select(trade => (trade.sector, share: trade.firms.Where(company => company.foreign_empire_id == empireId).Sum(company => company.scale) /
                                                (float)trade.total))
         .Where(item => item.share > 0f).OrderByDescending(item => item.share).Take(3)

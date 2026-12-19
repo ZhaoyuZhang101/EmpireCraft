@@ -51,7 +51,7 @@ public partial class InstitutionWindow
             .ToList();
         if (unlockedSuccessionLaws.Count > 0)
             lines.Add(string.Format(LM.Get("institution_unlocks_succession_law"),
-                string.Join("、", unlockedSuccessionLaws)).ColorString("#C9A7E8"));
+                string.Join(LM.Get("list_separator"), unlockedSuccessionLaws)).ColorString("#C9A7E8"));
 
         // 这个节点给士兵发什么特质、特质具体加了多少属性——跟继承法解锁一样，不写在脸上
         // 玩家根本不知道研究这个到底换来了什么实际战斗力。
@@ -62,15 +62,15 @@ public partial class InstitutionWindow
             .ToList();
         if (grantedTraitLines.Count > 0)
             lines.Add(string.Format(LM.Get("institution_grants_trait"),
-                string.Join("、", grantedTraitLines)).ColorString("#D9934A"));
+                string.Join(LM.Get("list_separator"), grantedTraitLines)).ColorString("#D9934A"));
 
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
-                string.Join("、", view.Node.politics.oppose_classes.Keys.Select(socialClass =>
+                string.Join(LM.Get("list_separator"), view.Node.politics.oppose_classes.Keys.Select(socialClass =>
                     LM.Get($"class_{socialClass}")))).ColorString("#D98C8C"));
         if (view.Node.politics.support_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_benefits"),
-                string.Join("、", view.Node.politics.support_classes.Keys.Select(socialClass =>
+                string.Join(LM.Get("list_separator"), view.Node.politics.support_classes.Keys.Select(socialClass =>
                     LM.Get($"class_{socialClass}")))).ColorString("#7DB86A"));
 
         if (foreign && view.Status != InstitutionNodeStatus.Absorbed)
@@ -163,7 +163,7 @@ public partial class InstitutionWindow
             .ToList();
         if (missing.Count > 0)
             lines.Add(string.Format(LM.Get("institution_missing_requires"),
-                string.Join("、", missing)).ColorString("#D98C8C"));
+                string.Join(LM.Get("list_separator"), missing)).ColorString("#D98C8C"));
 
         switch (view.Status)
         {
@@ -196,7 +196,7 @@ public partial class InstitutionWindow
             .ToList();
         return missing.Count == 0
             ? null
-            : string.Format(LM.Get("institution_missing_requires"), string.Join("、", missing)).ColorString("#D98C8C");
+            : string.Format(LM.Get("institution_missing_requires"), string.Join(LM.Get("list_separator"), missing)).ColorString("#D98C8C");
     }
 
     // 把特质 id 换成"特质名(+伤害10 · +速度10)"这样能看懂的样子，直接读特质自己的
@@ -307,7 +307,7 @@ public partial class InstitutionWindow
             // 还没有议会时，把"哪些派系算支持制宪"摊开：数字是按这些派系的中央占比加出来的
             List<FixedFaction> factions = _realm.Core?.GetRegime()?.GetPlayerFactions()
                 ?.Where(faction => faction != null && !faction.Ban).ToList() ?? new List<FixedFaction>();
-            string Names(bool pro) => string.Join("、", factions
+            string Names(bool pro) => string.Join(LM.Get("list_separator"), factions
                 .Where(faction => ConstitutionalEconomySystem.IsConstitutionalist(faction, view.budding) == pro)
                 .Select(faction => $"{faction.Name}{faction.CentralRatio:0}%"));
             string pro = Names(true), anti = Names(false);

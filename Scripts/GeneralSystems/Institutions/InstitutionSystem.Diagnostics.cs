@@ -188,7 +188,7 @@ public static partial class InstitutionSystem
             if (TechnologySystem.AreInstitutionTechsMet(culture, node, out List<string> missing)) continue;
             lackingCount++;
             if (lacking.Count < 3)
-                lacking.Add(GetNodeName(node, culture) + "缺" + string.Join("、", missing.Select(TechnologySystem.GetTechName)));
+                lacking.Add(GetNodeName(node, culture) + "缺" + string.Join(NeoModLoader.General.LM.Get("list_separator"), missing.Select(TechnologySystem.GetTechName)));
         }
 
         var text = new StringBuilder();
@@ -225,15 +225,15 @@ public static partial class InstitutionSystem
             if (diagnostics.Stagger > 0) skips.Add("错开年份" + diagnostics.Stagger);
             if (diagnostics.Rebellion > 0) skips.Add("叛乱未平" + diagnostics.Rebellion);
             if (diagnostics.Busy > 0) skips.Add("同推名额已满" + diagnostics.Busy);
-            text.Append("；未动手：").Append(string.Join("、", skips));
+            text.Append("；未动手：").Append(string.Join(NeoModLoader.General.LM.Get("list_separator"), skips));
         }
         if (diagnostics != null && diagnostics.Blocks.Count > 0)
         {
-            text.Append("；候选受阻：").Append(string.Join("、", diagnostics.Blocks.OrderByDescending(pair => pair.Value)
+            text.Append("；候选受阻：").Append(string.Join(NeoModLoader.General.LM.Get("list_separator"), diagnostics.Blocks.OrderByDescending(pair => pair.Value)
                 .Select(pair => (ReasonLabels.TryGetValue(pair.Key, out string label) ? label : pair.Key) + "×" + pair.Value +
                                 (diagnostics.Samples.TryGetValue(pair.Key, out string sample) ? "(如" + sample + ")" : ""))));
             if (diagnostics.UnadoptedTechs.Count > 0)
-                text.Append("；未采纳：").Append(string.Join("、", diagnostics.UnadoptedTechs.OrderByDescending(pair => pair.Value)
+                text.Append("；未采纳：").Append(string.Join(NeoModLoader.General.LM.Get("list_separator"), diagnostics.UnadoptedTechs.OrderByDescending(pair => pair.Value)
                     .Take(4).Select(pair => TechnologySystem.GetTechName(pair.Key))));
         }
         text.Append("｜潮流：");

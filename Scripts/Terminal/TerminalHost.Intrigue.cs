@@ -184,7 +184,7 @@ public static partial class TerminalHost
             if (context == null) Notify(seat, string.Format(LM.Get("terminal_charge_fail"), name, law));
             else
             {
-                string sentence = string.Join("、", context.AppliedPunishments.Select(level => EmpireLawSystem.GetPunishmentName(level)));
+                string sentence = string.Join(LM.Get("list_separator"), context.AppliedPunishments.Select(level => EmpireLawSystem.GetPunishmentName(level)));
                 Notify(seat, string.Format(LM.Get("terminal_charge_done"), name, law, sentence.Length > 0 ? sentence : LM.Get("terminal_charge_none")));
             }
             return true;

@@ -302,7 +302,7 @@ public static class PartyBanSystem
         foreach (FixedFaction ally in allowed) ally.Ban = false;
         if (dissolved.Count > 0)
             EventRecorder.Record(empire, string.Format(LM.Get("party_ban_dissolved_history"),
-                empire.GetEmpireFullName(), string.Join("、", dissolved)));
+                empire.GetEmpireFullName(), string.Join(LM.Get("list_separator"), dissolved)));
         return allowed;
     }
 
@@ -322,7 +322,7 @@ public static class PartyBanSystem
         state.last_parliament_election = -1d;
         // 党禁由政变、独裁等途径改变：宪法里手定的政党制度随之失效(宪法页修改时会重新手定)
         ConstitutionSystem.ReleaseLock(empire, ConstitutionSystem.ClausePartySystem);
-        string allyNames = allowed.Count == 0 ? LM.Get("label_none") : string.Join("、", allowed.Select(ally => ally.Name));
+        string allyNames = allowed.Count == 0 ? LM.Get("label_none") : string.Join(LM.Get("list_separator"), allowed.Select(ally => ally.Name));
         PartyPeople.Record(empire, string.Format(LM.Get(historyKey), empire.GetEmpireFullName(), leader.Name, allyNames),
             leader.GetLeaderPerson());
     }

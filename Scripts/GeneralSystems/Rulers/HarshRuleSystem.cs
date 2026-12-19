@@ -502,7 +502,7 @@ public static class HarshRuleSystem
         if (cities.Count == 0) return;
         foreach (City city in cities) LandEconomySystem.RedistributeLand(city);
         EventRecorder.Record(empire, string.Format(LM.Get("street_land_reform_log"), empire.GetEmpireFullName(),
-            string.Join("、", cities.Take(5).Select(city => city.GetCityName())) + (cities.Count > 5 ? "…" : "")));
+            string.Join(LM.Get("list_separator"), cities.Take(5).Select(city => city.GetCityName())) + (cities.Count > 5 ? "…" : "")));
     }
 
     // 让步：减税、整顿腐败(街头压力下绕过议会的征税同意权)

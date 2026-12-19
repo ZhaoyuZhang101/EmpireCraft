@@ -1245,7 +1245,7 @@ public static partial class TechnologySystem
             string name = asset != null ? asset.getTranslatedName() : r.id;
             return $"{name}×{r.amount}";
         }));
-        string techs = string.Join("、", material.requires_techs.Select(GetTechName));
+        string techs = string.Join(LM.Get("list_separator"), material.requires_techs.Select(GetTechName));
         return string.IsNullOrEmpty(techs)
             ? string.Format(LM.Get("tech_material_condition"), resources)
             : string.Format(LM.Get("tech_material_condition_tech"), resources, techs);
@@ -1333,7 +1333,7 @@ public static partial class TechnologySystem
         }
         foreach (var group in missing)
             result.Add(string.Format(LM.Get("tech_optional_source_unavailable"), group.Key, group.Value.Count,
-                string.Join("、", group.Value)));
+                string.Join(LM.Get("list_separator"), group.Value)));
         return result;
     }
 

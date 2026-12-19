@@ -190,7 +190,7 @@ public sealed class AudienceFacts
         });
         FixedFaction faction = guest.Faction;
         float favor = faction == null ? 50f : CourtSystem.FactionState(guest.Host.GetEmpire(), faction).favor;
-        string traits = string.Join("、", who.Traits().Where(trait => LM.Has("trait_" + trait)).Take(6).Select(trait => LM.Get("trait_" + trait))),
+        string traits = string.Join(LM.Get("list_separator"), who.Traits().Where(trait => LM.Has("trait_" + trait)).Take(6).Select(trait => LM.Get("trait_" + trait))),
             candour = who.HasTrait("honest") ? "open" : who.HasTrait("deceitful") ? "sly" : favor < 25f ? "cold" : "plain", clan = who.Identity._specificClan?.GetDisplayName();
         Section("self", new[]
         {

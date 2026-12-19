@@ -193,7 +193,7 @@ public static class AiRulerNames
     public static string Options(string id, Kingdom self) => id switch
     {
         "surname" => AiRulerBrief.Say("now", HouseOf(self)),
-        "main_title" => AiRulerBrief.Say("now", MainTitle(self)) + AiRulerBrief.Say("options", string.Join("、", Choices(self).Take(Rules.max_options).Select(choice => AiRulerBrief.Say("option", choice.id, choice.name + choice.note)))),
+        "main_title" => AiRulerBrief.Say("now", MainTitle(self)) + AiRulerBrief.Say("options", string.Join(LM.Get("list_separator"), Choices(self).Take(Rules.max_options).Select(choice => AiRulerBrief.Say("option", choice.id, choice.name + choice.note)))),
         "realm_name" => Grounds(self),
         _ => ""
     };

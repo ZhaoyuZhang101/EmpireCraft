@@ -629,7 +629,7 @@ public static class ConnectivitySystem
             var barriers = new List<string>();
             for (int i = 0; i < r.BarrierCounts.Length; i++)
                 if (r.BarrierCounts[i] > 0) barriers.Add($"{BarrierText((ConnectivityBarrier)i)} {r.BarrierCounts[i]}");
-            string levels = string.Join("、", new[]
+            string levels = string.Join(LM.Get("list_separator"), new[]
             {
                 $"{LM.Get("connectivity_level_close")} {r.LevelCounts[(int)ConnectivityLevel.Close]}",
                 $"{LM.Get("connectivity_level_contact")} {r.LevelCounts[(int)ConnectivityLevel.Contact]}",

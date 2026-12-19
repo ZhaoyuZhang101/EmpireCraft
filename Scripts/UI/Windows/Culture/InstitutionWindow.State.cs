@@ -256,8 +256,8 @@ public partial class InstitutionWindow
         if (abolition > 0f) y = Gauge(card, y, "crown", string.Format(LM.Get("republic_abolition_pressure"), abolition.ToString("0")), abolition);
         List<FixedFaction> consultative = PartyBanSystem.GetConsultativeParties(_empire);
         if (consultative.Count > 0)
-            card.Line(0f, y, card.W, "hall_seat", LM.Get("consultation_title"), string.Join("、", consultative.Select(party => party.Name)), ShellColors.Cyan,
-                string.Format(LM.Get("consultation_body"), string.Join("、", consultative.Select(party => $"{party.Name}[{PartySystem.GetIdeologyName(party.Ideology)}]")),
+            card.Line(0f, y, card.W, "hall_seat", LM.Get("consultation_title"), string.Join(LM.Get("list_separator"), consultative.Select(party => party.Name)), ShellColors.Cyan,
+                string.Format(LM.Get("consultation_body"), string.Join(LM.Get("list_separator"), consultative.Select(party => $"{party.Name}[{PartySystem.GetIdeologyName(party.Ideology)}]")),
                     PartyBanSystem.ConsultationLegitimacy, Mathf.RoundToInt(PartyBanSystem.ConsultationDissent * 100f)));
 
         var buttons = new List<(string, string, bool, UnityAction)>();

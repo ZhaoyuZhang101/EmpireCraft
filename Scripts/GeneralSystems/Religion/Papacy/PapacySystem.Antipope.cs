@@ -498,9 +498,9 @@ public static partial class PapacySystem
         schism.obedience = next;
         if (!initial) return;
         string summary = string.Format(LM.Get("antipope_obedience_summary"), RulerPersonText.NameOr(PopePerson(religion), LM.Get("label_none")),
-            romeMajors.Count == 0 ? LM.Get("label_none") : string.Join("、", romeMajors.Take(8)),
+            romeMajors.Count == 0 ? LM.Get("label_none") : string.Join(LM.Get("list_separator"), romeMajors.Take(8)),
             AntipopeName(religion),
-            rivalMajors.Count == 0 ? LM.Get("label_none") : string.Join("、", rivalMajors.Take(8)));
+            rivalMajors.Count == 0 ? LM.Get("label_none") : string.Join(LM.Get("list_separator"), rivalMajors.Take(8)));
         TranslateHelper.LogEventMessage(summary, patron);
         ReligionChronicle.Record(religion, ReligionChronicle.KindPapacy, summary);
     }
@@ -625,7 +625,7 @@ public static partial class PapacySystem
         if (founder.religion != church) founder.setReligion(church);
         AddAuthority(religion, -10f);
         string names = converted.Count == 0 ? patron.GetKingdomName()
-            : string.Join("、", converted.OrderByDescending(SchismCities).Take(4).Select(kingdom => kingdom.GetKingdomName()));
+            : string.Join(LM.Get("list_separator"), converted.OrderByDescending(SchismCities).Take(4).Select(kingdom => kingdom.GetKingdomName()));
         string text = string.Format(LM.Get("antipope_separated_log"), SchismAge(schism), patron.GetKingdomName(), church.name,
             see.GetCityName(), names, Math.Max(1, converted.Count));
         ReligionChronicle.Clear(church);

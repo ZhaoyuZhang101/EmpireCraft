@@ -716,11 +716,11 @@ public abstract class TemporaryFaction
                 RebellionSystem.Record(kingdom, war, cause);
                 if (targetFaction != null)
                 {
-                    war.data.name = targetFaction.Name + "\u200A" + "叛乱";
+                    war.data.name = string.Format(NeoModLoader.General.LM.Get("temp_faction_rebellion_war_name"), targetFaction.Name);
                 }
                 else
                 {
-                    war.data.name = (kingdom.GetOffice()?.GetName() ?? kingdom.GetKingdomName()) + "\u200A" + "叛乱";
+                    war.data.name = string.Format(NeoModLoader.General.LM.Get("temp_faction_rebellion_war_name"), kingdom.GetOffice()?.GetName() ?? kingdom.GetKingdomName());
                 }
                 return true;
             }

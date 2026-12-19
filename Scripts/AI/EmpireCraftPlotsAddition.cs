@@ -820,7 +820,7 @@ namespace EmpireCraft.Scripts.AI
                     Kingdom target = ctx.Aimed(k => CanFactionLeaderInfluenceLocalKingdom(ctx.Person, k),
                         () => FindFactionLeaderLocalInfluenceTarget(ctx.Person));
                     if (target == null) return false;
-                    ctx.Label = $"{ctx.Person.Name}正在扩大派系对{target.name}的影响";
+                    ctx.Label = string.Format(LM.Get("scheme_label_faction_influence"), ctx.Person.Name, target.name);
                     return true;
                 },
                 Continue = ctx => CanFactionLeaderInfluenceLocalKingdom(ctx.Person, ctx.TargetKingdom),
@@ -1566,7 +1566,7 @@ namespace EmpireCraft.Scripts.AI
                         if (ctx.TargetKingdom != null ? targetKingdom != ctx.TargetKingdom
                                 : kingdom.isOpinionTowardsKingdomGood(targetKingdom)) continue;
                         ctx.TargetKingdom = targetKingdom;
-                        ctx.Label = $"{kingdom.name}试图索取{targetKingdom.name}的{title.name}法理";
+                        ctx.Label = string.Format(LM.Get("scheme_label_claim_title"), kingdom.name, targetKingdom.name, title.name);
                         return true;
                     }
                     return false;

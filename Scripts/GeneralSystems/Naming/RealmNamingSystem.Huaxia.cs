@@ -74,7 +74,7 @@ public static partial class RealmNamingSystem
         EmpireCore core = DominionCore(kingdom);
         if (core == null) return "";
         (int held, int total) = Holding(core, kingdom);
-        return $"，据有 {CoreName(core)} {held}/{total} 城{(SeatCore(kingdom) == core ? "(握首府)" : "")}";
+        return string.Format(LM.Get("empire_formation_dominion_note"), CoreName(core), held, total, SeatCore(kingdom) == core ? LM.Get("empire_formation_dominion_seat") : "");
     }
 
     // 称帝绑哪个帝国法理(BecomeEmpireAndStartEnfeoff 调用)；返回要按僭越与之并立的帝国(没有为 null)

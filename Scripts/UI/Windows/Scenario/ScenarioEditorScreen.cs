@@ -3475,7 +3475,7 @@ public static class ScenarioEditorScreen
         _exactInfo.gameObject.SetActive(canExact);
         _exactBtn.Set(LM.Get(era.exact ? "scenario_editor_exact_on" : "scenario_editor_exact_off"), era.exact ? Skin.On : Skin.Tool);
         _exactInfo.text = LM.Get(era.exact ? "scenario_editor_exact_note_on" : "scenario_editor_exact_note_off");
-        _scenarioWildBtn.Set(LM.Get("scenario_editor_wild_own") + "：" + LM.Get(era.own_wilderness ? "scenario_editor_wild_own_on" : "scenario_editor_wild_own_follow"),
+        _scenarioWildBtn.Set(LM.Get("scenario_editor_wild_own") + LM.Get("punct_colon") + LM.Get(era.own_wilderness ? "scenario_editor_wild_own_on" : "scenario_editor_wild_own_follow"),
             era.own_wilderness ? Skin.On : Skin.Tool);
         _clearCitiesBtn.Set(LM.Get(Armed("cities") ? "scenario_editor_clear_armed" : "scenario_editor_clear_cities"), Skin.Danger,
             ScenarioEditing.Cities.Count > 0);

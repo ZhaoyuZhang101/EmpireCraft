@@ -505,40 +505,39 @@ public static class EmpireFormationService
     // 诊断(见 FormationDiagnostics)：这个国家卡在称帝的哪一关，按称帝检查的先后逐条说
     public static string Diagnose(Kingdom kingdom)
     {
-        if (kingdom?.data == null || kingdom.isRekt()) return "国家已灭";
-        if (!kingdom.HasRulerPerson()) return "没有君主";
-        if (kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return "现代政体(不称帝，走组建政府)";
-        if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return "周制：本文化已有周王朝";
-        if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return "万世一系：同一天下已有天皇在位(只能当将军)";
-        if (PapacySystem.ScenarioSeeBarred(kingdom)) return "剧本里教宗国不称帝";
-        if (!RulesAtHome(kingdom)) return "君主兼领、本国另在别处";
-        if (Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return "古战兼容不许称帝";
-        if (ZhouEraSystem.IsDetachedVassal(kingdom)) return "战国周诸侯(只称王)";
-        if (TribalFissionService.IsTribal(kingdom)) return "原始政体的部落(只能打赢收部结成部落联盟)";
-        if (EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return "世界法则禁止称帝";
+        if (kingdom?.data == null || kingdom.isRekt()) return LM.Get("empire_why_gone");
+        if (!kingdom.HasRulerPerson()) return LM.Get("empire_why_no_ruler");
+        if (kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return LM.Get("empire_why_modern");
+        if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return LM.Get("empire_why_zhou");
+        if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return LM.Get("empire_why_unbroken_line");
+        if (PapacySystem.ScenarioSeeBarred(kingdom)) return LM.Get("empire_why_papal_scenario");
+        if (!RulesAtHome(kingdom)) return LM.Get("empire_why_ruler_abroad");
+        if (Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return LM.Get("empire_why_ancient_warfare");
+        if (ZhouEraSystem.IsDetachedVassal(kingdom)) return LM.Get("empire_why_warring_vassal");
+        if (TribalFissionService.IsTribal(kingdom)) return LM.Get("empire_why_tribal");
+        if (EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return LM.Get("empire_why_law_ban");
         if (!HasImperialRule(kingdom))
             return string.Format(LM.Get("empire_need_imperial_institution"),
                 InstitutionSystem.GetNodeName(ImperialNode(CultureService.GetInstitutionCulture(kingdom))));
-        if (kingdom.GetMoney() < 0) return $"国库为负({kingdom.GetMoney()})";
-        if (FeudalVassalService.GetOverlord(kingdom) != null) return "是别国的附庸";
-        if (kingdom.HasTakenAlliance()) return "向别国称臣纳贡";
-        if (WarlordEraSystem.Dependent(kingdom)) return "是别国的属地、傀儡或流亡政府";
+        if (kingdom.GetMoney() < 0) return string.Format(LM.Get("empire_why_debt"), kingdom.GetMoney());
+        if (FeudalVassalService.GetOverlord(kingdom) != null) return LM.Get("empire_why_vassal");
+        if (kingdom.HasTakenAlliance()) return LM.Get("empire_why_tributary");
+        if (WarlordEraSystem.Dependent(kingdom)) return LM.Get("empire_why_dependent");
         string culture = CultureService.GetRealmCulture(kingdom);
-        if (!kingdom.HasMainTitle() && !CityStateService.IsCityState(kingdom)) return "没有主法理";
+        if (!kingdom.HasMainTitle() && !CityStateService.IsCityState(kingdom)) return LM.Get("empire_why_no_title");
         List<Kingdom> bloc = GetBlocMembers(kingdom).ToList();
         int population = bloc.Sum(Population), cities = bloc.Sum(member => member.cities?.Count ?? 0);
         float years = GetYearsWithoutEmpire(culture);
         if (!MeetsBaseRequirements(kingdom))
-            return $"人口 {population}、城 {cities} 不够(要人口 {MinimumPopulation}、城 {MinimumCities}；无帝国满 {FallbackYears} 年后人口 160、城 2；" +
-                   $"满 {FallbackYears * 2} 年后人口 250、城 1；孤立城邦要先结盟)";
-        if (IsInFailureCooldown(kingdom)) return "上次称帝失败，冷却中";
-        if (!IsAllianceRepresentative(kingdom, culture)) return "同盟里轮不到它称帝";
-        if (OutmatchedByEmpire(kingdom, culture)) return "比不过同文化已有的帝国";
-        if (HegemonCourt.DetersThrone(kingdom)) return "霸府时局：忌惮别的节度使合起来的兵力";
+            return string.Format(LM.Get("empire_why_too_small"), population, cities, MinimumPopulation, MinimumCities, FallbackYears, FallbackYears * 2);
+        if (IsInFailureCooldown(kingdom)) return LM.Get("empire_why_cooldown");
+        if (!IsAllianceRepresentative(kingdom, culture)) return LM.Get("empire_why_not_bloc_lead");
+        if (OutmatchedByEmpire(kingdom, culture)) return LM.Get("empire_why_outmatched");
+        if (HegemonCourt.DetersThrone(kingdom)) return LM.Get("empire_why_hegemon");
         EmpireFormationRoute route = GetBestRoute(kingdom);
-        if (route == EmpireFormationRoute.None) return "没有称帝路线(不是本文化最强的候选)";
-        if (Decisions.Schemes.Busy(kingdom.RulerPerson())) return $"君主正忙别的剧情({Decisions.Schemes.Doing(kingdom.RulerPerson())})，路线 {route}";
-        return $"条件都满足(路线 {route}{RealmNamingSystem.DominionNote(kingdom)})，等称帝剧情";
+        if (route == EmpireFormationRoute.None) return LM.Get("empire_why_no_route");
+        if (Decisions.Schemes.Busy(kingdom.RulerPerson())) return string.Format(LM.Get("empire_why_ruler_busy"), Decisions.Schemes.Doing(kingdom.RulerPerson()), route);
+        return string.Format(LM.Get("empire_why_ready"), route, RealmNamingSystem.DominionNote(kingdom));
     }
 
     // 别国的从属不称帝(用户 2026-11-13 转群友"现在好多附庸国都能称帝")：封建附庸、向帝国称臣纳贡的、傀儡、
@@ -653,7 +652,7 @@ public static class EmpireFormationService
         }
         if (dissenters.Count > 0)
             LogService.LogInfo($"[EmpireCraft][称帝不服] {empire.GetEmpireName()} 称帝，{dissenters.Count} 家不服(怨恨 {strength}，{GrudgeYears} 年)：" +
-                               string.Join("、", dissenters.Select(kingdom => kingdom.GetKingdomName())));
+                               string.Join(LM.Get("list_separator"), dissenters.Select(kingdom => kingdom.GetKingdomName())));
         FormAntiEmpireAlliances(empire, dissenters.Where(kingdom =>
             string.Equals(CultureService.GetRealmCulture(kingdom), culture, StringComparison.Ordinal)).ToList());
     }
@@ -743,7 +742,7 @@ public static class EmpireFormationService
             alliance.setName(string.Format(LM.Get("empire_formation_anti_alliance_name"), empire.GetEmpireName()));
             foreach (Kingdom member in group.Skip(2)) alliance.join(member, true, true);
             empire.RecordHistory(directContent: string.Format(LM.Get(JapanCourt.StyleKey("empire_formation_anti_alliance", empire)),
-                string.Join("、", group.Select(kingdom => kingdom.GetKingdomName())), empire.GetEmpireName()));
+                string.Join(LM.Get("list_separator"), group.Select(kingdom => kingdom.GetKingdomName())), empire.GetEmpireName()));
         }
     }
 

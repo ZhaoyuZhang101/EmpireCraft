@@ -6,8 +6,8 @@ namespace EmpireCraft.Scripts.HelperFunc;
 
 public static class MoneyDisplay
 {
-    public static string Format(double amount) => Format(amount,
-        PlayerConfig.dict.TryGetValue("language", out var language) && language.stringVal == "en");
+    // 非中文一律按英文(别的语言加载器退回英文文字)
+    public static string Format(double amount) => Format(amount, OverallHelperFunc.IsEnglishLanguage());
 
     public static string Format(double amount, bool english)
     {

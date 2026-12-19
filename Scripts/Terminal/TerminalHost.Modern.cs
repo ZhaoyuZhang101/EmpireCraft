@@ -163,7 +163,7 @@ public static partial class TerminalHost
             card.XAdd(XRow(LM.Get("terminal_modern_education"), string.Format(LM.Get("terminal_modern_education_value"), state.education_level,
                 LM.Get(state.education_funded ? "agenda_welfare_funded" : "agenda_welfare_unfunded")), state.education_funded ? null : "b", null, "x_edify"));
         if (dynasties.Count > 0)
-            card.XAdd(XRow(LM.Get("political_house_label"), "", null, string.Join("、", dynasties.Select(house =>
+            card.XAdd(XRow(LM.Get("political_house_label"), "", null, string.Join(LM.Get("list_separator"), dynasties.Select(house =>
                 string.Format(LM.Get("political_house_entry"), house.name, house.terms))), "a_clan"));
         if (state.price_gouging >= 0.05f)
             card.XAdd(XRow(LM.Get("terminal_modern_gouging"), "+" + ModPct(state.price_gouging), "b"));
@@ -208,7 +208,7 @@ public static partial class TerminalHost
             Mathf.RoundToInt(state.revolution_org).ToString(), "a", null, RevolutionSystem.OrgNeeded, LM.Get("terminal_modern_org_line")));
         card.XAdd(XRow(LM.Get("terminal_modern_movement"), TerminalIntel.Strip(RevolutionSystem.MovementName(empire)), null,
             string.IsNullOrEmpty(state.revolution_cause) ? null
-                : LM.Get("terminal_modern_cause") + "：" + LM.Get("revolution_cause_" + state.revolution_cause)));
+                : LM.Get("terminal_modern_cause") + LM.Get("punct_colon") + LM.Get("revolution_cause_" + state.revolution_cause)));
         card.XAdd(XNote(RevolutionSystem.InTalks(empire) ? LM.Get("revolution_talks_line")
             : stage == RevolutionSystem.Ripe ? LM.Get("revolution_waiting_spark") : ""));
         if (stage is >= RevolutionSystem.Undercurrent and < RevolutionSystem.Uprising)
@@ -511,7 +511,7 @@ public static partial class TerminalHost
                 sites.Sum(site => site.units.Sum(FactorySystem.JobsOf)), Mathf.RoundToInt(company.value))
         });
         foreach (FactorySite site in sites.OrderByDescending(site => site.units.Sum(FactorySystem.ValueOf)).Take(12))
-            rows.Add(ModLine(FactorySystem.CityOf(site)?.GetCityName() ?? "", string.Join("、", site.units.GroupBy(unit => unit.type)
+            rows.Add(ModLine(FactorySystem.CityOf(site)?.GetCityName() ?? "", string.Join(LM.Get("list_separator"), site.units.GroupBy(unit => unit.type)
                 .Select(group => FactorySystem.TypeName(group.Key, FactorySystem.CityOf(site)) + (group.Count() > 1 ? "×" + group.Count() : ""))), ""));
         if (company.notes != null && company.notes.Count > 0)
         {

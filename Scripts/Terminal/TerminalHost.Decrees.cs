@@ -660,7 +660,7 @@ public static partial class TerminalHost
             if (ScaleDeals.ContainsKey(made.Arg)) made.Extra = string.Join(",", ParseTerms(choice, realm, other).Select(term => term.Id).Concat(SpeakerOf(choice)));
             string terms = made.Extra.Length > 0 ? Describe(ParseTerms(made.Extra, realm, other)) : "";
             made.Text = string.Format(LM.Get("terminal_order_diplo"), NameOf(other), Words(trade ? "diplomacy_act_" + Trade : submit ? "diplomacy_act_" + Submit : Suffix(action.key) == "opinion_up" ? "tdip_a_opinion_up" : action.key)) +
-                        (terms.Length > 0 ? "（" + terms + "）" : "");
+                        (terms.Length > 0 ? string.Format(LM.Get("paren_wrap"), terms) : "");
         }
         else if (id == "vassal")
         {
@@ -737,7 +737,7 @@ public static partial class TerminalHost
             // 办成时办理的一方可以留一句附注(买官的是谁、挪用有没有被察觉……)，奏报里带上
             order.Note = failure ?? order.Note ?? "";
             Notify(seat, failure == null
-                ? string.Format(LM.Get("terminal_order_done"), order.Text) + (string.IsNullOrEmpty(order.Note) ? "" : "：" + order.Note)
+                ? string.Format(LM.Get("terminal_order_done"), order.Text) + (string.IsNullOrEmpty(order.Note) ? "" : LM.Get("punct_colon") + order.Note)
                 : string.Format(LM.Get("terminal_order_failed"), order.Text, failure));
         }
         // 禅让办成了：这位已不在位，席位空出来等着再挑(用户："跟君主本人，可以立嗣或者禅让")

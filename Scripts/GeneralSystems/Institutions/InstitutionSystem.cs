@@ -1576,7 +1576,7 @@ public static partial class InstitutionSystem
     {
         if (removed.Count == 0 || ModClass.EMPIRE_MANAGER == null) return;
         string content = !announce ? null : string.Format(LM.Get("institution_force_revoked_history"), culture.GetCultureTranslate(),
-            string.Join("、", removed.Select(node => GetNodeName(node, culture))));
+            string.Join(LM.Get("list_separator"), removed.Select(node => GetNodeName(node, culture))));
         Kingdom messageKingdom = null;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
@@ -1598,7 +1598,7 @@ public static partial class InstitutionSystem
     {
         if (added.Count == 0 || ModClass.EMPIRE_MANAGER == null) return;
         string content = string.Format(LM.Get(historyKey), culture.GetCultureTranslate(),
-            string.Join("、", added.Select(GetNodeName)));
+            string.Join(LM.Get("list_separator"), added.Select(GetNodeName)));
         Kingdom messageKingdom = null;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {

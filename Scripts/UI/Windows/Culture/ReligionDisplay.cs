@@ -182,7 +182,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         // 国名列表：至多 count 个，多的记"等 N 国"
         public static string RealmNames(List<Kingdom> kingdoms, int count = 8) =>
             kingdoms.Count == 0 ? LM.Get("label_none")
-                : string.Join("、", kingdoms.Take(count).Select(kingdom => kingdom.GetKingdomName())) +
+                : string.Join(LM.Get("list_separator"), kingdoms.Take(count).Select(kingdom => kingdom.GetKingdomName())) +
                   (kingdoms.Count > count ? string.Format(LM.Get("religion_realms_more"), kingdoms.Count) : "");
 
         public static string KindName(int kind) => LM.Get("religion_event_kind_" + kind);

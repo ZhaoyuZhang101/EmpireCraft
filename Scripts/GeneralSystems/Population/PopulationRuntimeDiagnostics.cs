@@ -65,7 +65,7 @@ public static class PopulationRuntimeDiagnostics
         }
         int corps = 0;
         foreach (var _ in CorpsSystem.All()) corps++;
-        string why = string.Join("、", reasons.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}"));
+        string why = string.Join(NeoModLoader.General.LM.Get("list_separator"), reasons.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}"));
         string composition = $"[EmpireCraft][实体构成] 士兵 {soldiers}；军团统领 {generals}；载具 {vehicles}；" +
                              $"君主城主 {rulers}；孩童 {children}；其余成人 {adults}；野生 {wild}；军团 {corps} 支" +
                              $"(军团模式{(CorpsSystem.Enabled ? "开" : "关")})；孩童与其余成人按留存原因：{why}；" +

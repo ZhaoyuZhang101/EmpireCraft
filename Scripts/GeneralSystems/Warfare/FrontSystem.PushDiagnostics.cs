@@ -137,7 +137,7 @@ public static partial class FrontSystem
         if (_pushDiagYear == year) return;
         if (_pushDiagYear != int.MinValue && (PushEndCounts.Count > 0 || _pushHandOvers > 0))
         {
-            string counts = string.Join("、", PushEndCounts.OrderByDescending(pair => pair.Value)
+            string counts = string.Join(NeoModLoader.General.LM.Get("list_separator"), PushEndCounts.OrderByDescending(pair => pair.Value)
                 .Select(pair => $"{PushEndLabel(pair.Key)} {pair.Value}"));
             LogService.LogInfo($"[EmpireCraft][战线诊断] {_pushDiagYear} 年推进线结束：{counts}；友军接手 {_pushHandOvers} 次");
         }

@@ -83,7 +83,7 @@ public static partial class TerminalHost
         if (force) return true;
         List<VassalReduction.Extra> extras = VassalReduction.Pick(realm, other, Math.Max(1, PeaceTermRules.RealmValue(other)), choice);
         made.Extra = string.Join(",", extras.Select(extra => extra.Id));
-        if (extras.Count > 0) made.Text += "（" + string.Join("、", extras.Select(ExtraLabel)) + "）";
+        if (extras.Count > 0) made.Text += string.Format(LM.Get("paren_wrap"), string.Join(LM.Get("list_separator"), extras.Select(ExtraLabel)));
         return true;
     }
 
@@ -128,7 +128,7 @@ public static partial class TerminalHost
     {
         if (from?.data == null || from.isRekt()) return "";
         List<VassalReduction.Extra> extras = VassalReduction.Pick(from, seat.Realm, Math.Max(1, PeaceTermRules.RealmValue(seat.Realm)), offer.Terms);
-        string promised = extras.Count > 0 ? string.Join("、", extras.Select(ExtraLabel)) : LM.Get("terminal_terms_none");
+        string promised = extras.Count > 0 ? string.Join(LM.Get("list_separator"), extras.Select(ExtraLabel)) : LM.Get("terminal_terms_none");
         return string.Format(LM.Get("terminal_vassal_offer_detail"), promised);
     }
 
@@ -155,9 +155,9 @@ public static partial class TerminalHost
         bool done = accept && failure == null;
         if (fromThere)
             Notify(offer.From, string.Format(LM.Get(done ? "terminal_offer_accepted" : "terminal_offer_refused"), mine, what) +
-                               (failure != null ? "（" + failure + "）" : !done && kind >= 0 && kind != VassalReductionRules.Rebel
-                                   ? "（" + LM.Get("terminal_vassal_may_force") + "）" : ""));
+                               (failure != null ? string.Format(LM.Get("paren_wrap"), failure) : !done && kind >= 0 && kind != VassalReductionRules.Rebel
+                                   ? string.Format(LM.Get("paren_wrap"), LM.Get("terminal_vassal_may_force")) : ""));
         Notify(seat, string.Format(LM.Get(done ? "terminal_offer_did_accept" : "terminal_offer_did_refuse"), offer.FromName, what) +
-                     (failure != null ? "（" + failure + "）" : ""));
+                     (failure != null ? string.Format(LM.Get("paren_wrap"), failure) : ""));
     }
 }

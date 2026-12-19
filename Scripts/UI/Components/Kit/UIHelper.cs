@@ -660,7 +660,7 @@ public static class UIHelper
     // 人口这类大数：万/亿取整(英文 K/M)，窄栏里不折行
     public static string ShortCount(double value)
     {
-        bool english = PlayerConfig.dict.TryGetValue("language", out var language) && language.stringVal == "en";
+        bool english = OverallHelperFunc.IsEnglishLanguage();
         double absolute = Math.Abs(value);
         if (english)
             return absolute >= 1e6 ? $"{value / 1e6:0.#}M" : absolute >= 1e3 ? $"{value / 1e3:0}K" : $"{value:0}";
@@ -786,7 +786,7 @@ public static class UIHelper
 
         if (inputComp.input.placeholder == null)
         {
-            inputComp.input.SetupPlaceholder(inputComp.text.font,"请输入您的内容", Color.yellow);
+            inputComp.input.SetupPlaceholder(inputComp.text.font, LM.Get("text_input_placeholder"), Color.yellow);
         }
         inputComp.transform.SetAsLastSibling();
         return inputComp;
@@ -1824,14 +1824,14 @@ public static class UIHelper
         if (includeBasicInfo)
         {
             lines.Add($"{LM.Get("label_central_ratio")}: {faction.CentralRatio}%".ColorString("#8FB8BC") +
-                      "  ·  " + $"人数: {faction.Count}".ColorString("#8FB8BC"));
+                      "  ·  " + $"{LM.Get("registry_sort_members")}: {faction.Count}".ColorString("#8FB8BC"));
         }
         if (supports.Count > 0)
-            lines.Add(($"{LM.Get("institution_support")}: " + string.Join("、", supports.Select(node =>
+            lines.Add(($"{LM.Get("institution_support")}: " + string.Join(LM.Get("list_separator"), supports.Select(node =>
                 $"{InstitutionSystem.GetNodeName(empire, node)}({FormatClassContributions(node.politics.support_classes, empire, classShares)}){MarkIfActive(node)}")))
                 .ColorString("#7DB86A"));
         if (opposes.Count > 0)
-            lines.Add(($"{LM.Get("institution_opposition")}: " + string.Join("、", opposes.Select(node =>
+            lines.Add(($"{LM.Get("institution_opposition")}: " + string.Join(LM.Get("list_separator"), opposes.Select(node =>
                 $"{InstitutionSystem.GetNodeName(empire, node)}({FormatClassContributions(node.politics.oppose_classes, empire, classShares)}){MarkIfActive(node)}")))
                 .ColorString("#D98C8C"));
         if (supports.Count > 0 || opposes.Count > 0)
@@ -1855,7 +1855,7 @@ public static class UIHelper
             }
             else if (!tempFac.Active || tempFac.CountDown > 0)
             {
-                claimLines.Add((label + (!tempFac.Active ? "(未激活)" : "(冷却中)")).ColorString("#8D9690"));
+                claimLines.Add((label + ("(" + LM.Get(!tempFac.Active ? "empire_faction_inactive_short" : "agenda_status_cooldown") + ")")).ColorString("#8D9690"));
             }
             else
             {
@@ -1871,7 +1871,7 @@ public static class UIHelper
                     : label.ColorString("#B8B8B8"));
             }
         }
-        if (claimLines.Count > 0) lines.Add($"<核心诉求>\n{string.Join("\n", claimLines)}");
+        if (claimLines.Count > 0) lines.Add($"{LM.Get("faction_tip_core_claims")}\n{string.Join("\n", claimLines)}");
 
         if (lines.Count == 0) return (null, null);
         // faction._id 是个带连字符的 GUID——LM.Get 查不到 key 时会把连字符也当非法字符处理掉

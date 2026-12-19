@@ -400,11 +400,11 @@ public static partial class TerminalHost
                 result = LM.Get("terminal_event_r_dismiss");
                 break;
         }
-        string text = (lapsed ? LM.Get("terminal_event_lapsed") : "") + EventTitle(seat, ev) + "：" + result;
+        string text = (lapsed ? LM.Get("terminal_event_lapsed") : "") + EventTitle(seat, ev) + LM.Get("punct_colon") + result;
         seat.EventLog.Insert(0, Date.getCurrentYear() + "·" + Date.getCurrentMonth() + " " + text);
         if (seat.EventLog.Count > 8) seat.EventLog.RemoveRange(8, seat.EventLog.Count - 8);
         Notify(seat, text, "court");
-        EventMerit(seat, option, ev.Kind, EventTitle(seat, ev) + "：" + EvText(seat, "terminal_event_o_" + (option == "leave" && ev.Kind == "annex" ? "annex_leave" : option)));
+        EventMerit(seat, option, ev.Kind, EventTitle(seat, ev) + LM.Get("punct_colon") + EvText(seat, "terminal_event_o_" + (option == "leave" && ev.Kind == "annex" ? "annex_leave" : option)));
     }
 
     private static void Stab(City city, float delta)
