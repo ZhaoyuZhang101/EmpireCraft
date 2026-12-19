@@ -42,7 +42,39 @@ public class ForeignSaveRepairPatch : GamePatch
         {
             LogService.LogWarning($"[EmpireCraft] 旧存档战争类型修复失败: {exception.Message}");
         }
+#if !EC_SERVER
+        try
+        {
+            RepairBooks(pData);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft] 存档里写了一半的书剔除失败: {exception.Message}");
+        }
+#endif
     }
+
+#if !EC_SERVER
+    // 写了一半的书(见 BookIntegrityPatch，2026-12-20)：没有书种或书种找不到的，原版读书时取书种资产就崩，
+    // 读档停在"读书"这一步，后面的国家、城市都读不进来。读档前剔掉，书架上记着的编号一并去掉
+    private static void RepairBooks(SavedMap data)
+    {
+        Dictionary<string, BookTypeAsset> types = AssetManager.book_types?.dict;
+        if (data?.books == null || types == null) return;
+        var dropped = new HashSet<long>();
+        int blank = data.books.RemoveAll(book =>
+        {
+            if (book != null && !string.IsNullOrEmpty(book.book_type) && types.ContainsKey(book.book_type)) return false;
+            if (book != null) dropped.Add(book.id);
+            return true;
+        });
+        if (blank == 0) return;
+        if (dropped.Count > 0)
+            foreach (BuildingData building in data.buildings ?? new List<BuildingData>())
+                building?.books?.list_books?.RemoveAll(dropped.Contains);
+        LogService.LogWarning($"[EmpireCraft][存档修复] 剔除写了一半(没有书种)的书 {blank} 本，书架上的编号一并去掉");
+    }
+#endif
 
     private static void RepairWars(SavedMap data)
     {

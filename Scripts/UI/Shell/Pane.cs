@@ -285,9 +285,10 @@ public sealed class Pane
         if (enabled && action != null || !string.IsNullOrEmpty(title)) holder.Hit(0f, 0f, width, height, enabled ? action : null, title, body);
     }
 
-    // 小签一排，返回占的宽
+    // 小签一排，返回占的宽；没有小签(页首只有右边几个数，见 RealmShell.Head)时传 null
     public float Chips(float x, float y, params (string text, bool on, UnityAction action)[] chips)
     {
+        if (chips == null || chips.Length == 0) return 0f;
         float at = x;
         foreach ((string text, bool on, UnityAction action) in chips)
         {
