@@ -39,7 +39,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     和君主(雄主、正统高管得远，昏君、正统低收缩)；
 //   · 硬限：30 年内新打下(含割让)的城，控制力不到三成(过度扩张时门槛更高)且没在打仗的，由当地首领自立，
 //     按政体文化转为间接统治——施行羁縻的帝国设羁縻州(仍在帝国内，自治、少纳税)；封建、分封或不是帝国的立为附庸诸侯；
-//     其余帝国收为朝贡国(如朝鲜之于明)。每国每年至多放出一片(最多 6 城)；
+//     其余帝国收为朝贡国(如朝鲜之于明)。每国每年至多放出一片(最多 6 城)；出版图的(朝贡国、附庸、自立)只放挨着国境外的一片，
+//     被本国连同本帝国、本国从属整片围住的腹地不放(见 EnclosedSubjects)；
 //   · 早期生产力只够这样统治(用户 2026-10-16："早期之所以是周朝制度是因为生产力只能允许这么统治")：
 //     直辖容量起点很低，青铜时代只能直辖十几城，再大就只能分封——周制、封建帝国里的诸侯(周制的郡除外)
 //     不算直辖，也不因路远失稳；青铜时代及以前，或周制天下，管不到的新征服之地封为诸侯(帝国成员)；
@@ -727,15 +728,36 @@ public static class AdministrativeControlSystem
                (!data.recaptured_from_rebels || RootCauseResolved(realm, city));
     }
 
-    // 管不到的新征服之地：由当地首领自立，按政体文化转为羁縻州、附庸诸侯或朝贡国
+    // 管不到的新征服之地：由当地首领自立，按政体文化转为羁縻州、附庸诸侯或朝贡国。
+    // 出版图的(朝贡国、附庸、自立)只放挨着国境外的一片(见 EnclosedSubjects)：以前只看控制力，被本国行政区整片围住的腹地新征服城
+    // 也放出去，在版图正中留个洞(用户 2026-12-19 截图金的朝贡国速不台津嵌在漠北正中)；围住的留作直辖(照旧失稳、少收)，改放下一片
     private static void ReleaseOverreach(Kingdom realm, List<City> cities)
     {
         float limit = (NomadRegime(realm) ? NomadHardLimit : HardLimit) + OverextendedHardLimit * realm.GetOrCreate().admin_overextension;
-        City seed = cities.Where(city => Overreached(realm, city, limit))
-            .OrderBy(city => city.GetOrCreate().admin_control).ThenBy(city => city.id).FirstOrDefault();
-        if (seed == null) return;
+        bool leaves = LeavesRealm(realm);
+        List<City> cluster = null;
+        foreach (City candidate in cities.Where(city => Overreached(realm, city, limit))
+                     .OrderBy(city => city.GetOrCreate().admin_control).ThenBy(city => city.id))
+        {
+            List<City> part = OverreachCluster(realm, candidate, limit);
+            if (leaves && EnclosedSubjects.Enclosed(part, realm)) continue;
+            cluster = part;
+            break;
+        }
+        if (cluster == null) return;
+        City seed = cluster[0];
+        string seedName = seed.data.name;
+        Kingdom local = ReleaseToLocal(realm, cluster, null, out string form);
+        if (local == null) return;
+        EventRecorder.Record(realm, string.Format(LM.Get("admin_overreach_" + form + "_history"),
+            realm.GetKingdomName(), local.GetKingdomName(), cluster.Count));
+        LogService.LogInfo($"[EmpireCraft][扩张上限] {realm.GetKingdomName()} 管不到 {seedName} 等 {cluster.Count} 城，转为 {form}");
+    }
+
+    // 连成一片的同属一国的新征服城一起放出(从 seed 起，至多 ReleaseClusterMax 座)
+    private static List<City> OverreachCluster(Kingdom realm, City seed, float limit)
+    {
         Kingdom former = seed.kingdom;
-        // 连成一片的同属一国的新征服城一起放出
         var cluster = new List<City> { seed };
         var seen = new HashSet<City> { seed };
         for (int i = 0; i < cluster.Count && cluster.Count < ReleaseClusterMax; i++)
@@ -745,12 +767,7 @@ public static class AdministrativeControlSystem
                 if (next == null || !seen.Add(next) || next.kingdom != former || !Overreached(realm, next, limit)) continue;
                 cluster.Add(next);
             }
-        string seedName = seed.data.name;
-        Kingdom local = ReleaseToLocal(realm, cluster, null, out string form);
-        if (local == null) return;
-        EventRecorder.Record(realm, string.Format(LM.Get("admin_overreach_" + form + "_history"),
-            realm.GetKingdomName(), local.GetKingdomName(), cluster.Count));
-        LogService.LogInfo($"[EmpireCraft][扩张上限] {realm.GetKingdomName()} 管不到 {seedName} 等 {cluster.Count} 城，转为 {form}");
+        return cluster;
     }
 
     // 交给当地首领：cluster 的头一座城由当地首领自立为国，其余仍属原国的城并入，再按 place 安置
@@ -807,13 +824,24 @@ public static class AdministrativeControlSystem
                                                  !actor.IsRulerPerson() && actor.isUnitFitToRule();
 
 
+    // 安置为分封诸侯、附从的部落(帝国成员)：周制天下、部落联盟、幕府，或青铜时代及以前的帝国
+    private static bool Enfeoffs(Kingdom realm) =>
+        realm.GetRegime()?.type is RegimeType.ZhouFeudalism or RegimeType.Origin or RegimeType.HuaxiaOrigin or RegimeType.Bakufu ||
+        TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(realm)) <= EarlyEraTier;
+
+    // 放给当地首领后出版图(朝贡国、附庸、自立)，不是仍在帝国里的分封诸侯、羁縻州(同 Subordinate 的头两条)
+    public static bool LeavesRealm(Kingdom realm)
+    {
+        Empire empire = realm?.data != null && realm.IsEmpire() ? realm.GetEmpire() : null;
+        return empire == null || !Enfeoffs(realm) && !JimiSystem.Enacted(empire);
+    }
+
     // 周制天下、部落联盟或青铜时代及以前的帝国 → 分封诸侯、附从的部落(帝国成员)；施行羁縻的帝国 → 羁縻州；
     // 封建政体或不是帝国 → 附庸诸侯；其余帝国 → 朝贡国
     private static string Subordinate(Kingdom realm, Kingdom local)
     {
         Empire empire = realm.IsEmpire() ? realm.GetEmpire() : null;
-        if (empire != null && (realm.GetRegime()?.type is RegimeType.ZhouFeudalism or RegimeType.Origin or RegimeType.HuaxiaOrigin or RegimeType.Bakufu ||
-                               TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(realm)) <= EarlyEraTier))
+        if (empire != null && Enfeoffs(realm))
         {
             if (local.hasAlliance()) local.getAlliance().leave(local);
             empire.join(local, pForce: true);

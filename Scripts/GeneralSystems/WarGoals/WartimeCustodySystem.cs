@@ -118,7 +118,8 @@ public static class WartimeCustodySystem
         return enemy == null || enemy.isRekt() || !core.isInWarWith(enemy);
     }
 
-    private static Kingdom Allocate(City city, Empire empire, Kingdom capturer)
+    // 这座城该归帝国哪一家(capturer 可空)。被围的从属国纳土也照这个分(见 EnclosedSubjects)
+    public static Kingdom Allocate(City city, Empire empire, Kingdom capturer)
     {
         Kingdom core = empire.CoreKingdom;
         // 春秋战国：谁打下的归谁

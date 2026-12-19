@@ -347,18 +347,25 @@ public static partial class ShuiTuSystem
         return cluster;
     }
 
-    private static List<City> UnfitCluster(List<City> unfit)
+    // 到档最高的那片(从到档最高的城起)。放出去出版图的(leaves)只放挨着国境外的一片(同扩张上限，见 EnclosedSubjects)：
+    // 被宗主一家整片围住的跳过，挑下一片；都围住了返回 null
+    private static List<City> UnfitCluster(List<City> unfit, Kingdom realm, bool leaves)
     {
-        City seed = unfit.OrderByDescending(UnfitTier).ThenBy(city => city.id).First();
         var set = new HashSet<City>(unfit);
-        return Cluster(seed, city => set.Contains(city) && city.kingdom == seed.kingdom);
+        foreach (City seed in unfit.OrderByDescending(UnfitTier).ThenBy(city => city.id))
+        {
+            List<City> cluster = Cluster(seed, city => set.Contains(city) && city.kingdom == seed.kingdom);
+            if (!leaves || !EnclosedSubjects.Enclosed(cluster, realm)) return cluster;
+        }
+        return null;
     }
 
     // 羁縻、交当地首领：到档最高的那片旱地城按政体文化转为羁縻州、朝贡国、附庸(同扩张上限)
     private static bool Release(Kingdom unit, List<City> unfit)
     {
-        List<City> cluster = UnfitCluster(unfit);
         Kingdom realm = unit.GetEmpire()?.CoreKingdom ?? unit;
+        List<City> cluster = UnfitCluster(unfit, realm, AdministrativeControlSystem.LeavesRealm(realm));
+        if (cluster == null) return false;
         string name = realm.GetKingdomName();
         Kingdom local = AdministrativeControlSystem.ReleaseToLocal(realm, cluster, null, out string form);
         if (local == null) return false;
@@ -373,10 +380,12 @@ public static partial class ShuiTuSystem
         // 锁定官方文化的城不走改从异俗这条路，仍可羁縻、分封或整国改政体。
         List<City> candidates = unfit.Where(city => !CultureService.IsCityMainCultureLocked(city)).ToList();
         if (candidates.Count == 0) return false;
-        List<City> cluster = UnfitCluster(candidates);
+        Kingdom realm = unit.GetEmpire()?.CoreKingdom ?? unit;
+        // 帝国里的留作成员，不出版图；不是帝国的做附庸或自立(见 PlaceNomads)
+        List<City> cluster = UnfitCluster(candidates, realm, unit.GetEmpire() == null);
+        if (cluster == null) return false;
         string nomad = NomadCultureNear(cluster);
         if (nomad == null) return false;
-        Kingdom realm = unit.GetEmpire()?.CoreKingdom ?? unit;
         string name = realm.GetKingdomName();
         Kingdom local = AdministrativeControlSystem.ReleaseToLocal(realm, cluster, created => PlaceNomads(created, unit, nomad),
             out string form);
