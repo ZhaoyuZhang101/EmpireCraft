@@ -48,8 +48,8 @@ public static partial class EmperorMarkerRenderer
         if (!shown && mark.Gauge == null) return;
         if (mark.Gauge == null)
         {
-            mark.Gauge = Wide(Layer(mark.Root, "Gauge", Load(GaugeBack)));
-            mark.GaugeFill = Wide(Layer(mark.Root, "GaugeFill", Load(GaugeFill)));
+            mark.Gauge = Wide(Layer(mark.Body, "Gauge", Load(GaugeBack)));
+            mark.GaugeFill = Wide(Layer(mark.Body, "GaugeFill", Load(GaugeFill)));
             mark.GaugeFill.type = Image.Type.Filled;
             mark.GaugeFill.fillMethod = Image.FillMethod.Radial360;
             mark.GaugeFill.fillOrigin = (int)Image.Origin360.Top;

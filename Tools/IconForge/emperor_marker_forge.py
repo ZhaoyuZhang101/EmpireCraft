@@ -10,6 +10,9 @@
   · marker_minister.png：冠换成直脚官帽——霸府时局里挟制天子的权臣；
   · marker_gauge.png / marker_gauge_fill.png(38×38，同一像素大小)：权臣印外面那圈暗槽与金环，游戏里按权威几成转着填；
   · marker_edict.png：一卷诏书——权臣号召诸镇讨僭越时挂在应召那几镇上。
+  · marker_youmu/arabic/india/japan/aztec/ojibwe.png：各文化谱系的冠(汗冠、缠头巾与新月、印度王冠、十六瓣菊纹、羽冠、鹰羽)；
+  · 动画：marker_glint.png(铜环反光，24 帧×28)、marker_tip.png / marker_shadow.png(指城小尖、地上影子，56×56)、
+    marker_swords.png(御驾亲征的交叉双剑，24 帧×56)、marker_dust.png(出行落尘，24 帧×56)。
 
 游戏里按文化取冠(见 EmperorMarkerRenderer.Crowns)：以后加汗、哈里发等，在这里写一个冠函数、在 CROWNS 里加一行，
 游戏里的表再加一行即可。所有图用同一套像素化流水线(imperial_forge.pixelize)，几何完全对齐。
@@ -121,6 +124,97 @@ def papal_tiara(img):
     over(img, shade(ellipse(cells(12, top + 9, 12, top + 10, pad=1)), imf.RED, bevel=5, gloss=1.0))
 
 
+# 各文化谱系的冠(用户 2026-12-20：游牧和不少文化都画的华夏冕)。照帝冠按格子画，几种颜色补在这里
+FEATHER = ((96, 190, 120), (30, 110, 66), (6, 34, 18))        # 绿咬鹃尾羽
+SKY = ((110, 170, 220), (40, 90, 150), (8, 20, 40))           # 青蓝
+FELT = ((196, 64, 48), (128, 26, 20), (36, 6, 4))             # 红毡
+FUR = ((116, 80, 54), (58, 36, 22), (14, 8, 4))               # 貂皮
+
+
+def khan_cap(img):
+    """汗冠：金锦圆顶(红毡在红色国家的印面上看不见)、红箍、宽宽一圈翻毛边(毛尖骨白)、顶上金珠垂一缕红缨。"""
+    shade, over, rrect, ellipse = imf.shade, imf.over, imf.rrect, imf.ellipse
+    over(img, shade(ellipse(cells(7, 8, 17, 20, pad=0)), imf.GILT, bevel=22, gloss=0.9, grain=0.15))   # 锦顶
+    over(img, shade(rrect(cells(8, 13, 16, 13, pad=0.5), 3), FELT, bevel=4, gloss=0.8))               # 红箍
+    over(img, shade(rrect(cells(5, 15, 19, 18, pad=0), 14), FUR, bevel=14, gloss=0.3, grain=0.35))     # 毛边
+    for c in range(6, 19, 2):
+        over(img, shade(rrect(cells(c, 15, c, 15, pad=2), 2), imf.BONE, bevel=2))
+    over(img, shade(ellipse(cells(11, 5, 13, 7, pad=0.5)), imf.BRASS, bevel=8, gloss=1.0))            # 顶珠
+    over(img, shade(rrect(cells(14, 7, 14, 10, pad=1.5), 3), imf.RED, bevel=3, grain=0.2))            # 红缨
+
+
+def turban(img):
+    """哈里发：骨白缠头巾(一道道斜褶)、前额一枚红宝石、顶上一弯金新月。"""
+    shade, over, rrect, ellipse, sub, lines = imf.shade, imf.over, imf.rrect, imf.ellipse, imf.sub, imf.lines
+    over(img, shade(ellipse(cells(9, 9, 15, 13, pad=0)), FELT, bevel=10, gloss=0.6))                    # 顶上红帽
+    over(img, shade(ellipse(cells(5, 11, 19, 19, pad=0)), imf.BONE, bevel=24, gloss=0.7, grain=0.1))
+    for k in range(3):                                                                                 # 斜褶
+        y = gy(13 + k * 2)
+        over(img, shade(lines([[(gx(6), y + 22), (gx(18), y - 10)]], 9), imf.SLATE, bevel=2, flat=True))
+    over(img, shade(ellipse(cells(12, 15, 12, 16, pad=0.5)), imf.RED, bevel=5, gloss=1.0))
+    moon = sub(ellipse(cells(9, 2, 15, 8, pad=0)), ellipse([gx(10) + 16, gy(2) - 8, gx(16) + 16, gy(8) - 8]))
+    over(img, shade(moon, imf.GOLD, bevel=6, gloss=1.0))
+
+
+def mukut(img):
+    """印度王冠(穆库特)：层层收尖的金冠身、正中红宝石、两侧绿宝、顶上斜插一根孔雀翎。"""
+    shade, over, poly, rrect, ellipse = imf.shade, imf.over, imf.poly, imf.rrect, imf.ellipse
+    over(img, shade(rrect(cells(13, 3, 14, 9, pad=1), 3), FEATHER, bevel=3))                            # 翎杆
+    over(img, shade(ellipse(cells(13, 2, 16, 5, pad=0)), FEATHER, bevel=6, gloss=0.8))                  # 翎眼
+    over(img, shade(ellipse(cells(14, 3, 15, 4, pad=0.5)), SKY, bevel=4, gloss=1.0))
+    body = poly([(gx(12.5), gy(6)), (gx(16), gy(11)), (gx(18), gy(19)), (gx(7), gy(19)), (gx(9), gy(11))])
+    over(img, shade(body, imf.GOLD, bevel=20, gloss=1.0, grain=0.1))
+    for row in (11, 15):
+        over(img, shade(rrect(cells(8, row, 17, row, pad=0.5), 3), imf.BRASS, bevel=4, gloss=1.0))
+    over(img, shade(ellipse(cells(12, 12, 13, 14, pad=0.5)), imf.RED, bevel=6, gloss=1.0))
+    for c in (9, 16):
+        over(img, shade(ellipse(cells(c, 16, c, 17, pad=1)), FEATHER, bevel=4, gloss=1.0))
+
+
+def japan_kan(img):
+    """日本天皇：十六瓣金菊(菊纹)。立缨冠缩到二十来个像素只剩一团黑影，菊纹一眼认得出"""
+    shade, over, ellipse, lines = imf.shade, imf.over, imf.ellipse, imf.lines
+    import math
+    cx, cy = gx(12.5), gy(12.5)
+    for k in range(16):                                                                                # 外圈花瓣
+        a = k * math.pi / 8
+        over(img, shade(lines([[(cx + math.cos(a) * 40, cy + math.sin(a) * 40), (cx + math.cos(a) * 92, cy + math.sin(a) * 92)]], 26),
+                        imf.GOLD, bevel=6, gloss=1.0))
+    for k in range(16):                                                                                # 瓣间暗缝
+        a = (k + 0.5) * math.pi / 8
+        over(img, shade(lines([[(cx + math.cos(a) * 50, cy + math.sin(a) * 50), (cx + math.cos(a) * 96, cy + math.sin(a) * 96)]], 5),
+                        imf.AMBER, bevel=1, flat=True))
+    over(img, shade(ellipse([cx - 40, cy - 40, cx + 40, cy + 40]), imf.BRASS, bevel=14, gloss=1.0))      # 花心
+
+
+def feather_crown(img):
+    """阿兹特克羽冠：一圈扇开的绿咬鹃尾羽(羽尖青蓝)、金额箍、箍上三枚红玉。"""
+    shade, over, rrect, ellipse, lines = imf.shade, imf.over, imf.rrect, imf.ellipse, imf.lines
+    import math
+    cx, cy = gx(12.5), gy(17)
+    for k in range(7):                                                                                 # 尾羽，从左到右扇开
+        a = math.radians(155 - k * 21.7)
+        tip = (cx + math.cos(a) * 150, cy - math.sin(a) * 150)
+        mid = (cx + math.cos(a) * 95, cy - math.sin(a) * 95)
+        over(img, shade(lines([[(cx, cy), mid]], 22), FEATHER, bevel=6, gloss=0.6))
+        over(img, shade(lines([[mid, tip]], 20), SKY if k % 2 else FEATHER, bevel=6, gloss=0.8))
+    over(img, shade(rrect(cells(6, 16, 18, 19, pad=0), 10), imf.GOLD, bevel=12, gloss=1.0, grain=0.1))  # 额箍
+    for c in (8, 12, 16):
+        over(img, shade(ellipse(cells(c, 17, c, 18, pad=1)), imf.RED, bevel=5, gloss=1.0))
+
+
+def eagle_feathers(img):
+    """奥吉布瓦：珠串头带(朱红、青蓝、骨白相间)，上插五根白底黑尖的鹰羽，中间那根最高。"""
+    shade, over, rrect, ellipse, lines = imf.shade, imf.over, imf.rrect, imf.ellipse, imf.lines
+    for c, top, lean in ((7, 9, -14), (10, 6, -6), (12.5, 3, 0), (15, 6, 6), (18, 9, 14)):           # 鹰羽
+        x = gx(c) + 4
+        over(img, shade(lines([[(x, gy(16)), (x + lean, gy(top + 3))]], 22), imf.BONE, bevel=6, gloss=0.8))
+        over(img, shade(lines([[(x + lean * 0.85, gy(top + 3) + 6), (x + lean, gy(top))]], 22), imf.LACQ, bevel=4, gloss=0.6))
+    over(img, shade(rrect(cells(5, 16, 19, 19, pad=0), 8), imf.BONE, bevel=8))                         # 头带
+    for i, c in enumerate(range(6, 19, 2)):
+        over(img, shade(rrect(cells(c, 17, c, 18, pad=0.5), 2), (imf.RED, SKY, imf.RED, FEATHER)[i % 4], bevel=3, gloss=0.8))
+
+
 def overlay(crown):
     img = imf.canvas()
     imf.over(img, ef.shade(ef.ring(124, 104), ef.GOLD, bevel=9))
@@ -138,6 +232,13 @@ CROWNS = {
     "marker_modern.png": lambda img: None,
     # 霸府时局里挟制天子的权臣
     "marker_minister.png": imf.obj_minister,
+    # 各文化谱系(见 EmperorMarkerRenderer.Crowns)
+    "marker_youmu.png": khan_cap,
+    "marker_arabic.png": turban,
+    "marker_india.png": mukut,
+    "marker_japan.png": japan_kan,
+    "marker_aztec.png": feather_crown,
+    "marker_ojibwe.png": eagle_feathers,
 }
 
 
@@ -188,6 +289,130 @@ def edict():
     return imf.pixelize(img)
 
 
+
+# ───── 标记的动画(用户 2026-12-20 "动画灵动一点")：游戏里叠在标记上逐帧换(见 EmperorMarkerRenderer.Motion) ─────
+# 都与 28 像素的标记同心：反光一帧 28 像素；小尖、影子、双剑、落尘画在 56 像素的框里(标记占正中 14~42)
+FRAMES = 24          # 一圈 2 秒，每秒 12 帧
+WIDE, AT = 56, 14    # 大框边长、标记在大框里的左上角
+
+
+def _put(img, x, y, rgb, a=255):
+    """像素图上叠一点(超出就不画)"""
+    w, h = img.size
+    if 0 <= x < w and 0 <= y < h:
+        base = img.getpixel((x, y))
+        k = a / 255.0
+        out = tuple(round(rgb[i] * k + base[i] * (1 - k)) for i in range(3)) + (max(base[3], a),)
+        img.putpixel((x, y), out)
+
+
+def _strip(frames):
+    w, h = frames[0].size
+    sheet = Image.new("RGBA", (w * len(frames), h))
+    for i, f in enumerate(frames):
+        sheet.paste(f, (i * w, 0))
+    return sheet
+
+
+def glint():
+    """铜环上一道反光：前四成多的时间沿环从左上扫到右下，其余时间歇着"""
+    import math
+    frames = []
+    for f in range(FRAMES):
+        img = Image.new("RGBA", (28, 28))
+        p = f / FRAMES
+        if p < 0.45:
+            ang = -math.pi * 0.75 + p / 0.45 * math.pi * 1.6
+            for k, (c, a) in enumerate((((255, 248, 214), 255), ((255, 248, 214), 230), ((255, 214, 96), 200),
+                                        ((255, 214, 96), 140), ((255, 214, 96), 80))):
+                b = ang - k * 0.13
+                for r in (12.0, 13.0):
+                    _put(img, round(13.5 + r * math.cos(b)), round(13.5 + r * math.sin(b)), c, a)
+        frames.append(img)
+    return _strip(frames)
+
+
+def tip():
+    """标记下面指着所在城的小尖(跟着标记浮)"""
+    img = Image.new("RGBA", (WIDE, WIDE))
+    for k, w in enumerate((3, 2, 1)):
+        for dx in range(-w + 1, w):
+            _put(img, AT + 14 + dx, AT + 28 + k, (60, 40, 24) if abs(dx) == w - 1 else (150, 104, 52))
+    return img
+
+
+def shadow():
+    """地上的影子(不跟着浮)"""
+    img = Image.new("RGBA", (WIDE, WIDE))
+    for dx in range(-5, 6):
+        _put(img, AT + 14 + dx, AT + 32, (40, 20, 16), 95 if abs(dx) < 5 else 50)
+    return img
+
+
+def swords():
+    """御驾亲征：两把剑在印面后面交叉，剑尖伸出上方，剑柄露在下方，一道寒光沿剑身走"""
+    import math
+    outline, steel, edge, dark = (30, 26, 30), (196, 204, 216), (246, 248, 255), (128, 136, 152)
+    guard, guard_dark, grip = (232, 180, 64), (150, 100, 30), (110, 56, 36)
+    length = 44
+    frames = []
+    for f in range(FRAMES):
+        t = f / FRAMES
+        img = Image.new("RGBA", (WIDE, WIDE))
+        for hx, hy, side, phase in ((AT - 3, AT + 31, 1, 0.0), (AT + 30, AT + 31, -1, 0.5)):
+            ux, uy = side / math.sqrt(2), -1 / math.sqrt(2)
+            nx, ny = -uy, ux
+            shine = ((t * 2 + phase) % 1.0) * 1.6 * length
+            cells = {}
+
+            def put(s, w, c, z):
+                key = (round(hx + ux * s + nx * w), round(hy + uy * s + ny * w))
+                if key not in cells or cells[key][1] <= z:
+                    cells[key] = (c, z)
+            for s10 in range(0, length * 10, 4):
+                s = s10 / 10
+                if s < 1.5:                                                    # 剑首
+                    put(s, 0, guard, 3); put(s, 0.7, guard_dark, 2)
+                elif s < 6:                                                    # 剑柄
+                    put(s, 0, grip, 3); put(s, 0.8, grip, 2)
+                elif s < 7.6:                                                  # 护手
+                    for w10 in range(-35, 40, 5):
+                        put(s, w10 / 10, guard if w10 < 15 else guard_dark, 4)
+                else:                                                          # 剑身，近尖处收窄
+                    half = 1.0 if s < length - 3 else 0.4
+                    lit = abs(s - shine) < 2.2
+                    w = -half
+                    while w <= half + 0.01:
+                        c = edge if (w < 0 or lit) else steel
+                        if w > 0.6 and not lit:
+                            c = dark
+                        put(s, w, c, 3)
+                        w += 0.5
+            for (x, y) in list(cells):
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, y + dy) not in cells:
+                        _put(img, x + dx, y + dy, outline, 200)
+            for (x, y), (c, _) in cells.items():
+                _put(img, x, y, c)
+        frames.append(img)
+    return _strip(frames)
+
+
+def dust():
+    """出行：标记身后左下落下的尘土，一阵阵往后飘、淡去"""
+    frames = []
+    for f in range(FRAMES):
+        t = f / FRAMES
+        img = Image.new("RGBA", (WIDE, WIDE))
+        for i in range(3):
+            q = (t * 2 + i / 3) % 1
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    _put(img, round(AT + 6 - q * 9) + dx, round(AT + 29 - q * 3) + dy, (236, 214, 180), int(230 * (1 - q)))
+        frames.append(img)
+    return _strip(frames)
+
+
 def build():
     icons = {"marker_field.png": field()}
     for name, crown in CROWNS.items():
@@ -195,6 +420,11 @@ def build():
     icons["marker_gauge.png"] = gauge(False)
     icons["marker_gauge_fill.png"] = gauge(True)
     icons["marker_edict.png"] = edict()
+    icons["marker_glint.png"] = glint()
+    icons["marker_tip.png"] = tip()
+    icons["marker_shadow.png"] = shadow()
+    icons["marker_swords.png"] = swords()
+    icons["marker_dust.png"] = dust()
     return icons
 
 

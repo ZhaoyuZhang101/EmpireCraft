@@ -46,10 +46,17 @@ public static partial class EmperorMarkerRenderer
     private const float BadgeInset = 0.13f;
     private const string RomaSet = "roma";
 
-    // 按文化取冠：谱系(CultureDoctrines.SetOf) → 冠图；没列的用华夏冕(DefaultCrown)
+    // 按文化取冠：谱系(CultureDoctrines.SetOf) → 冠图；没列的用华夏冕(DefaultCrown)。
+    // 游牧汗冠、阿拉伯缠头巾与新月、印度王冠、日本菊纹、阿兹特克羽冠、奥吉布瓦鹰羽(用户 2026-12-20 "用的都是华夏的")
     private static readonly Dictionary<string, string> Crowns = new(StringComparer.Ordinal)
     {
-        [RomaSet] = "ui/icons/emperor/marker_roma"
+        [RomaSet] = "ui/icons/emperor/marker_roma",
+        ["youmu"] = "ui/icons/emperor/marker_youmu",
+        ["arabic"] = "ui/icons/emperor/marker_arabic",
+        ["india"] = "ui/icons/emperor/marker_india",
+        ["japan"] = "ui/icons/emperor/marker_japan",
+        ["aztec"] = "ui/icons/emperor/marker_aztec",
+        ["ojibwe"] = "ui/icons/emperor/marker_ojibwe"
     };
 
     private enum Kind { Emperor, Pope, Minister }
@@ -57,7 +64,10 @@ public static partial class EmperorMarkerRenderer
     private sealed class Mark
     {
         public RectTransform Root;
+        // 印面、冠、反光、小尖、双剑都在 Body 里，跟着浮；影子、落尘在 Root 里不动(见 Motion)
+        public RectTransform Body;
         public Image Field, Badge, Overlay;
+        public Image Glint, Tip, Shadow, Swords, Dust;
         // 权臣的权威金环(用到才建，见 DrawGauge)
         public Image Gauge, GaugeFill;
     }
@@ -75,6 +85,8 @@ public static partial class EmperorMarkerRenderer
         // 天子挨着权臣画时小一号、往左上挪；权臣的权威几成(0 不画环)
         public float Shrink, Gauge;
         public Vector2 Offset;
+        // 御驾亲征中(画交叉双剑)、正在路上走(画落尘)
+        public bool Campaign, Moving;
     }
 
     private static RectTransform _root;
@@ -162,7 +174,8 @@ public static partial class EmperorMarkerRenderer
                 Color color = empire.getColor()?.getColorMain() ?? Color.white;
                 Sprite crown = CrownOf(empire, out Sprite badge);
                 Entries.Add(new Entry { Kind = Kind.Emperor, Id = empire.data.id, Screen = screen, Color = color, Crown = crown, Badge = badge,
-                    Shrink = beside && away == null ? BesideScale : 0f, Offset = beside && away == null ? Beside : default });
+                    Shrink = beside && away == null ? BesideScale : 0f, Offset = beside && away == null ? Beside : default,
+                    Campaign = OnCampaign(empire), Moving = Moving(Drawn, empire.data.id) });
             }
             foreach (var (religion, papacy, holy, throne) in Popes)
             {
@@ -173,7 +186,8 @@ public static partial class EmperorMarkerRenderer
                 Vector3 at = Glide(DrawnPope, religion.data.id, away ?? seat.posV);
                 if (!OnScreen(camera, at, out Vector2 screen)) continue;
                 Color color = papacy.getColor()?.getColorMain() ?? Color.white;
-                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, Color = color, Crown = Load(PopeCrown) });
+                Entries.Add(new Entry { Kind = Kind.Pope, Id = religion.data.id, Screen = screen, Color = color, Crown = Load(PopeCrown),
+                    Campaign = throne != null && OnCampaign(throne), Moving = Moving(DrawnPope, religion.data.id) });
             }
             Separate();
             foreach (Entry entry in Entries)
@@ -195,6 +209,7 @@ public static partial class EmperorMarkerRenderer
                 bool badged = entry.Badge != null;
                 if (mark.Badge.gameObject.activeSelf != badged) mark.Badge.gameObject.SetActive(badged);
                 if (badged && mark.Badge.sprite != entry.Badge) mark.Badge.sprite = entry.Badge;
+                Animate(mark, entry, scale);
             }
         }
         for (int i = used; i < Marks.Count; i++)
@@ -558,13 +573,33 @@ public static partial class EmperorMarkerRenderer
             var root = rootObject.GetComponent<RectTransform>();
             root.SetParent(_root, false);
             root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0.5f);
-            Marks.Add(new Mark
+            // 先后即叠放次序：影子、落尘垫在最底下；本体里双剑在印面后面，反光、小尖在冠上面
+            Image shadow = Doubled(Layer(root, "Shadow", Load(ShadowPicture)));
+            Image dust = Doubled(Layer(root, "Dust", null));
+            var bodyObject = new GameObject("Body", typeof(RectTransform));
+            var body = bodyObject.GetComponent<RectTransform>();
+            body.SetParent(root, false);
+            body.anchorMin = Vector2.zero;
+            body.anchorMax = Vector2.one;
+            body.offsetMin = body.offsetMax = Vector2.zero;
+            Image swords = Doubled(Layer(body, "Swords", null));
+            var mark = new Mark
             {
                 Root = root,
-                Field = Layer(root, "Field", _field ??= Load("ui/icons/emperor/marker_field")),
-                Badge = Inset(Layer(root, "Badge", null), BadgeInset),
-                Overlay = Layer(root, "Overlay", Load(DefaultCrown))
-            });
+                Body = body,
+                Shadow = shadow,
+                Dust = dust,
+                Swords = swords,
+                Field = Layer(body, "Field", _field ??= Load("ui/icons/emperor/marker_field")),
+                Badge = Inset(Layer(body, "Badge", null), BadgeInset),
+                Overlay = Layer(body, "Overlay", Load(DefaultCrown))
+            };
+            mark.Glint = Layer(body, "Glint", null);
+            mark.Tip = Doubled(Layer(body, "Tip", Load(TipPicture)));
+            dust.gameObject.SetActive(false);
+            swords.gameObject.SetActive(false);
+            mark.Glint.gameObject.SetActive(false);
+            Marks.Add(mark);
         }
         return Marks[index];
     }
