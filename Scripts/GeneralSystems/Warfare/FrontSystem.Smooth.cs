@@ -211,7 +211,7 @@ public static partial class FrontSystem
             TileZone target = zone;
             List<CorpsData> corps = CorpsSystem.Of(heir)
                 .Where(entry => entry.strength >= 1f && entry.sector_city_id == push.City &&
-                                CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry), target) <= 1f).ToList();
+                                Reaches(CorpsSystem.Zone(entry), target)).ToList();
             if (corps.Count == 0) continue;
             HandOver(push, heir);
             SetCorps(push, corps);
@@ -320,6 +320,8 @@ public static partial class FrontSystem
     public static void SmoothTick()
     {
         PushDiagnosticsTick();
+        // 停了战的交战牌子当时撤下(见 DropEndedBattles)；不管开没开平滑国界，每帧都经过这里
+        DropEndedBattles();
         if (Pushes.Count == 0) return;
         if (!SmoothActive)
         {
@@ -421,7 +423,7 @@ public static partial class FrontSystem
                 Log(owner, string.Format(LM.Get("corps_log_city_lost"), city.GetCityName(), side.GetKingdomName()));
             }
         }
-        CorpsData lead = corps.Where(entry => CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry), zone) <= 1f)
+        CorpsData lead = corps.Where(entry => Reaches(CorpsSystem.Zone(entry), zone))
             .OrderBy(entry => CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry), zone))
             .ThenByDescending(entry => entry.strength).FirstOrDefault();
         if (lead != null)

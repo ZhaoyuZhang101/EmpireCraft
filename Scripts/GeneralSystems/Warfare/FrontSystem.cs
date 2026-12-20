@@ -770,14 +770,57 @@ public static partial class FrontSystem
         EngagedNow.Clear();
     }
 
-    // 过期的交战：一个多月没再打、时间倒退(读了更早的存档)、城已不在了
+    // 过期的交战：一个多月没再打、时间倒退(读了更早的存档)、城已不在了、两边不打了
     private static void PruneBattles(double now)
     {
         foreach (long id in Battles.Where(pair => now < pair.Value.time || Date.getMonthsSince(pair.Value.time) > 1 ||
-                                                  World.world.cities.get(pair.Key) is not City city || city.isRekt())
+                                                  World.world.cities.get(pair.Key) is not City city || city.isRekt() ||
+                                                  !StillFighting(pair.Value))
                      .Select(pair => pair.Key).ToList())
             Battles.Remove(id);
     }
+
+    // 两边还在打这一仗：攻守两国仍交战；收复战(记的是收复的一方与城主，见 ResolveCity)看城里还有没有它的敌人占着的地
+    internal static bool StillFighting(BattleView battle)
+    {
+        if (battle == null || World.world == null) return false;
+        Kingdom attacker = World.world.kingdoms.get(battle.attacker_id), defender = World.world.kingdoms.get(battle.defender_id);
+        if (Hostile(attacker, defender)) return true;
+        return Friendly(attacker, defender) && World.world.cities.get(battle.city_id) is City city && city.data != null && !city.isRekt() &&
+               city.kingdom == defender && HeldByEnemy(city, attacker);
+    }
+
+    private static bool HeldByEnemy(City city, Kingdom side)
+    {
+        if (city.zones == null || !city.HasOccupiedZones()) return false;
+        foreach (TileZone zone in city.zones)
+            if (zone != null && Hostile(side, city.GetTileZoneOccupier(zone))) return true;
+        return false;
+    }
+
+    // 议和、亡国、并进同一个帝国的当时就撤下那几处交战(地图上的交战牌子、军事页、手机舆图都读这份)，海战一样。
+    // 以前只在月末清掉一个多月没再打的，停战以后牌子还在地图上挂一两个月(群友 2026-12-20 "战争结束后战役框仍然在地图上")。
+    // 每帧问一回(见 SmoothTick)，半秒(真实时间)才真查一遍：暂停时在议和台上议和的也撤得掉
+    private static float _endedCheckAt = float.NegativeInfinity;
+
+    private static void DropEndedBattles()
+    {
+        if (Battles.Count == 0 && NavySystem.Battles.Count == 0 || World.world == null) return;
+        float time = Time.unscaledTime;
+        if (time >= _endedCheckAt && time - _endedCheckAt < EndedCheckSeconds) return;
+        _endedCheckAt = time;
+        List<long> ended = null;
+        foreach (KeyValuePair<long, BattleView> pair in Battles)
+            if (!StillFighting(pair.Value)) (ended ??= new List<long>()).Add(pair.Key);
+        if (ended != null) foreach (long id in ended) Battles.Remove(id);
+        List<int> endedAtSea = null;
+        foreach (KeyValuePair<int, NavySystem.BattleView> pair in NavySystem.Battles)
+            if (!Hostile(World.world.kingdoms.get(pair.Value.attacker_id), World.world.kingdoms.get(pair.Value.defender_id)))
+                (endedAtSea ??= new List<int>()).Add(pair.Key);
+        if (endedAtSea != null) foreach (int id in endedAtSea) NavySystem.Battles.Remove(id);
+    }
+
+    private const float EndedCheckSeconds = 0.5f;
 
     private static void Assign(Kingdom kingdom, List<CorpsData> list,
         Dictionary<long, List<(Kingdom attacker, float strength)>> pressure, Dictionary<long, bool> landingSectors)
@@ -1749,11 +1792,11 @@ public static partial class FrontSystem
         return share >= RemnantShare ? 1f : Mathf.Lerp(RemnantFloor, 1f, share / RemnantShare);
     }
 
-    // 攻方(与 side 交战的一方)有军团在这块地上或紧挨着看守：不打赢收不回来
+    // 攻方(与 side 交战的一方)有军团在这块地上或紧挨着看守(隔着山脊的不算，见 Reaches)：不打赢收不回来
     private static bool Guarded(Kingdom side, TileZone zone)
     {
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
-            if (corps.strength >= 1f && Hostile(side, kingdom) && CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), zone) <= 1f)
+            if (corps.strength >= 1f && Hostile(side, kingdom) && Reaches(CorpsSystem.Zone(corps), zone))
                 return true;
         return false;
     }
@@ -2135,7 +2178,7 @@ public static partial class FrontSystem
             taken++;
             // 这一片(村镇四周或城区)一并到手
             OccupyDistrict(city, attacker, owner, zone);
-            CorpsData lead = spearheads.Where(corps => CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), zone) <= 1f)
+            CorpsData lead = spearheads.Where(corps => Reaches(CorpsSystem.Zone(corps), zone))
                 .OrderBy(corps => CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), zone))
                 .ThenByDescending(corps => corps.strength).FirstOrDefault();
             if (lead != null)
@@ -2148,9 +2191,15 @@ public static partial class FrontSystem
         return taken;
     }
 
-    // 地块紧挨着(或就是)其中一支军团的所在地
+    // 地块紧挨着(或就是)其中一支军团的所在地，而且从那里翻得过去(见 Reaches)
     private static bool Beside(IEnumerable<CorpsData> corps, TileZone zone) =>
-        zone != null && corps != null && corps.Any(entry => CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry), zone) <= 1f);
+        zone != null && corps != null && corps.Any(entry => Reaches(CorpsSystem.Zone(entry), zone));
+
+    // 军团从脚下这块地够得着 zone：就是这一块，或紧挨着(斜邻也算)而且两块的交界翻得过去。以前只量远近，
+    // 隔着一道山脊的军团也算"挨着"，对面的地照样占下、军团还直接挪过去(群友 2026-12-20 "军团在山脉对面也能占领版图")。
+    // 交界怎么算翻得过去同行军寻路(见 TerrainSystem.Crossable：城心那一块、路线跨过的交界总能进)
+    internal static bool Reaches(TileZone at, TileZone zone) =>
+        at != null && zone != null && CorpsSystem.ZoneDistance(at, zone) <= 1f && TerrainSystem.Crossable(at, zone);
 
     // 挑推进的地块：守军还在时城池(城区那片)放到最后，守军溃散后先取城池
     private static int CenterOrder(City city, TileZone candidate, TileZone center, bool defended) =>
