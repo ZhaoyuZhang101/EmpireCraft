@@ -1124,7 +1124,11 @@ public static class TerritoryLabelRenderer
                 using (FrameProfiler.Measure("铭牌·收地块"))
                 {
                     CollectCityZones(cities, _zones, _zone_ids);
-                    if (with_wilderness) CollectWildernessZones(_zones, _zone_ids);
+                    if (with_wilderness)
+                    {
+                        CollectWildernessZones(_zones, _zone_ids);
+                        CollectPaintedHoles(_zones, _zone_ids);
+                    }
                     if (follow_wilderness) CollectFollowingZones(_zones, _zone_ids);
                 }
                 RefreshZonePlacement(text, style, inputsChanged, started);
@@ -1752,6 +1756,54 @@ public static class TerritoryLabelRenderer
                 if (zone != null && zoneIds.Add(zone.id)) zones.Add(zone);
         }
         _wild_owners.Clear();
+    }
+
+    // 自家围住、图层上已经补成自家颜色的无主地(山、湖，见 EnclaveFill)也算国土：看着是一整片，字却绕着走，
+    // 被挤到窄处(用户 2026-12-21 截图：蜀国当中三块山地，国名挤在南边角上)。挨着别家的不算(帝国图层上两省之间的洞)
+    private static readonly List<TileZone> _hole = new();
+    private static readonly HashSet<int> _hole_seen = new();
+
+    private static void CollectPaintedHoles(List<TileZone> zones, HashSet<int> zoneIds)
+    {
+        if (!EnclaveFill.PaintsAny) return;
+        _hole_seen.Clear();
+        int count = zones.Count;
+        for (int i = 0; i < count; i++)
+        {
+            TileZone[] neighbours = zones[i].neighbours;
+            if (neighbours == null) continue;
+            foreach (TileZone start in neighbours)
+            {
+                if (start == null || start.city != null || zoneIds.Contains(start.id) || _hole_seen.Contains(start.id) ||
+                    !EnclaveFill.Paints(start)) continue;
+                if (!WalkHole(start, zoneIds)) continue;
+                foreach (TileZone zone in _hole)
+                    if (zoneIds.Add(zone.id)) zones.Add(zone);
+            }
+        }
+        _hole.Clear();
+        _hole_seen.Clear();
+    }
+
+    // 从 start 走遍这个洞；四面全是已收的国土才算
+    private static bool WalkHole(TileZone start, HashSet<int> zoneIds)
+    {
+        bool closed = true;
+        _hole.Clear();
+        _hole.Add(start);
+        _hole_seen.Add(start.id);
+        for (int i = 0; i < _hole.Count; i++)
+        {
+            TileZone[] neighbours = _hole[i].neighbours;
+            if (neighbours == null) return false;
+            foreach (TileZone next in neighbours)
+            {
+                if (next == null || zoneIds.Contains(next.id)) continue;
+                if (next.city != null || !EnclaveFill.Paints(next)) closed = false;
+                else if (_hole_seen.Add(next.id)) _hole.Add(next);
+            }
+        }
+        return closed;
     }
 
     // 已收的城各自跟着的无人区(正显示的图层上并进了的，见 WildernessTerritory.ZonesFollowing)

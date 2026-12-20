@@ -105,6 +105,22 @@ public static class EnclaveFill
     private static IMetaObject Filled(Layer layer, TileZone zone) =>
         zone != null && layer.fill.TryGetValue(zone, out IMetaObject meta) && meta != null && meta.isAlive() ? meta : null;
 
+    // 正显示的图层上把这块无主地补成某一家的颜色了没有；PaintsAny：这个图层眼下补没补过(没补过的不必逐块问)。
+    // 国名铭牌把自家围住的补洞一起算进国土排版(见 TerritoryLabelRenderer.CollectPaintedHoles)
+    internal static bool PaintsAny => ShownLayer()?.fill.Count > 0;
+
+    internal static bool Paints(TileZone zone) =>
+        zone != null && zone.city == null && ShownLayer() is Layer layer && Filled(layer, zone) != null;
+
+    // 只在按城池归属那一档补洞
+    private static Layer ShownLayer()
+    {
+        if (_shown == null || _shown.getZoneOptionState() != 0) return null;
+        foreach (Layer layer in Layers)
+            if (ReferenceEquals(layer.asset, _shown)) return layer;
+        return null;
+    }
+
     // 图层本来按城池归属取的(套在里面的那个)
     private static IMetaObject Original(Layer layer, TileZone zone) =>
         layer.simple != null ? layer.simple(zone) : layer.full?.Invoke(zone, 0);

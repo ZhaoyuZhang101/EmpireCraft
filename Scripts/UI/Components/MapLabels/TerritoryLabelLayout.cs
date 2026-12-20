@@ -33,13 +33,17 @@ internal struct TerritoryPlacement
 // 领土铭牌的排版：在一片国土里找一个角度、一个位置，让名字放得最大。只认地块，不碰界面(见 TerritoryLabelRenderer)。
 // 打起仗来国土一直在变，排版一直在重算，这里是铭牌最重的一块(用户 2026-12-15 诊断日志：每 0.75 秒一次、一次一两百毫秒)：
 //   · 归属查表：先把国土铺成一张格子表(每格一块地，连同允许跨过的小空地)，试位置时按坐标取格，不逐点查散列表；
-//   · 二分找一个位置能放多大时，上界一低过眼下最好的就停；
+//   · 每个位置先试比眼下最好的大一点点的，放不下就换下一个，放得下才二分找能放多大；
 //   · 连片判断用按地块编号的标记表。
+// 试大小时粗细两道都要过(见 Fits)：以前粗查选好了再细查，粗查的五行之间漏掉一小块别国飞地，选中压着它的大位置，
+// 只好原地越缩越小，缩够次数还压着就整个不画(用户 2026-12-21 截图：交国一千多块地、腹地一块唐的飞地，国名没了)。
 // 几张表共用，只在主线程用。
 internal static class TerritoryLabelLayout
 {
-    private const int MaxCandidateCenters = 48;
+    private const int MaxCandidateCenters = 400;
     private const int SearchIterations = 7;
+    // 换个位置至少要大出这么多才值得
+    private const float WorthwhileGain = 1.01f;
     private const int ZoneSize = 8;
     private const float SampleSpacing = 3.25f;
     // 两三个区块大小的无主缺口也允许文字跨过(160 格)：缺口总是整块整块的，一块 64 格，所以至多两块
@@ -47,6 +51,8 @@ internal static class TerritoryLabelLayout
 
     // 国土格子表：以国土外框左下角那块地为原点，一格一块地，真为文字可以压在上面
     private static bool[] _cells = new bool[0];
+    // 各格离国土边有几格(见 BuildCandidateCenters)
+    private static int[] _depth = new int[0];
     private static int _cellsX, _cellsY, _cellsWidth, _cellsHeight;
     // 按地块编号的标记：等于当前批号才算
     private static int[] _member = new int[0], _visited = new int[0], _bridge = new int[0];
@@ -77,7 +83,8 @@ internal static class TerritoryLabelLayout
         Vector3 centroid = CalculateZoneCentroid(component);
         float principalAngle = CalculatePrincipalAngle(component, centroid);
         List<float> angles = BuildCandidateAngles(principalAngle, style.orientation);
-        List<Vector3> centers = BuildCandidateCenters(component, centroid);
+        List<Vector3> centers = BuildCandidateCenters(centroid);
+        float padding = Mathf.Clamp(style.territory_padding, 0.5f, 0.98f);
         float bestHalfHeight = 0f;
         Vector3 bestCenter = default;
         Vector3 bestAxis = Vector3.right;
@@ -97,13 +104,14 @@ internal static class TerritoryLabelLayout
                 float high = Mathf.Min(
                     Mathf.Min(centerAlong - minAlong, maxAlong - centerAlong) / textAspect,
                     Mathf.Min(centerAcross - minAcross, maxAcross - centerAcross));
-                if (high <= bestHalfHeight) continue;
-                float low = 0f;
-                // 上界已经不比眼下最好的大，再找也不会更好
-                for (int iteration = 0; iteration < SearchIterations && high > bestHalfHeight; iteration++)
+                float low = bestHalfHeight * WorthwhileGain;
+                if (high <= low) continue;
+                // 比眼下最好的大一点点都放不下，这里就不用找了
+                if (low > 0f && !Fits(center, axis, normal, low, textAspect, padding)) continue;
+                for (int iteration = 0; iteration < SearchIterations; iteration++)
                 {
                     float candidate = (low + high) * 0.5f;
-                    if (FitsInsideSparse(center, axis, normal, candidate * textAspect, candidate)) low = candidate;
+                    if (Fits(center, axis, normal, candidate, textAspect, padding)) low = candidate;
                     else high = candidate;
                 }
                 if (low <= bestHalfHeight) continue;
@@ -114,19 +122,19 @@ internal static class TerritoryLabelLayout
         }
 
         if (bestHalfHeight <= 0.2f) return default;
-        float halfHeight = bestHalfHeight * Mathf.Clamp(style.territory_padding, 0.5f, 0.98f);
+        float halfHeight = bestHalfHeight * padding;
         float halfWidth = halfHeight * textAspect;
-        Vector3 bestNormal = new Vector3(-bestAxis.y, bestAxis.x);
-        for (int attempt = 0; attempt < 12 &&
-             !FitsInsideDense(bestCenter, bestAxis, bestNormal, halfWidth, halfHeight); attempt++)
-        {
-            halfWidth *= 0.9f;
-            halfHeight *= 0.9f;
-        }
-        if (!FitsInsideDense(bestCenter, bestAxis, bestNormal, halfWidth, halfHeight)) return default;
         float curvature = CalculateTerritoryCurvature(component, bestCenter, bestAxis, halfWidth,
             halfHeight, style.arc_curvature);
         return TerritoryPlacement.Create(bestCenter, bestAxis, halfWidth, halfHeight, curvature);
+    }
+
+    // 这么大放不放得下：外框粗查五行，留出边距后真正画字的那块再密查一遍(一块地也漏不掉)
+    private static bool Fits(Vector3 center, Vector3 axis, Vector3 normal, float halfHeight, float textAspect, float padding)
+    {
+        float inner = halfHeight * padding;
+        return FitsInsideSparse(center, axis, normal, halfHeight * textAspect, halfHeight) &&
+               FitsInsideDense(center, axis, normal, inner * textAspect, inner);
     }
 
     private static bool FitsInsideSparse(Vector3 center, Vector3 axis, Vector3 normal, float halfWidth, float halfHeight)
@@ -292,10 +300,18 @@ internal static class TerritoryLabelLayout
                     BridgeQueue.Enqueue((neighbour, nextGap));
                 }
             }
-            if (Walk.Count <= Largest.Count) continue;
+            // 两片一样大取编号靠前的：不然换个城序名字就跳到另一片上
+            if (Walk.Count < Largest.Count || Walk.Count == Largest.Count && LowestId(Walk) > LowestId(Largest)) continue;
             Largest.Clear();
             Largest.AddRange(Walk);
         }
+    }
+
+    private static int LowestId(List<TileZone> zones)
+    {
+        int lowest = int.MaxValue;
+        for (int i = 0; i < zones.Count; i++) lowest = Mathf.Min(lowest, zones[i].id);
+        return lowest;
     }
 
     private static int NextStamp()
@@ -386,29 +402,89 @@ internal static class TerritoryLabelLayout
         return angle;
     }
 
-    private static List<Vector3> BuildCandidateCenters(List<TileZone> component, Vector3 centroid)
+    // 试哪些位置：离国土重心最近的一块，再把国土外框划成大小一样的方格，每格取离边最远的一块。
+    // 以前照地块在表里的顺序隔几块抽一块(城的先后)，抽不到宽敞处字就小，同一片国土换个城序字的大小、位置也跟着变。
+    // 只看格子表(见 FillCells)，与地块的先后无关
+    private static List<Vector3> BuildCandidateCenters(Vector3 centroid)
     {
-        List<Vector3> result = new List<Vector3>(Mathf.Min(component.Count, MaxCandidateCenters) + 1);
-        Vector3 nearest = ZoneCenter(component[0]);
-        float nearestDistance = (nearest - centroid).sqrMagnitude;
-        for (int i = 1; i < component.Count; i++)
+        int count = MeasureDepth(), nearest = -1;
+        float nearestDistance = float.MaxValue;
+        for (int cell = 0; cell < _cellsWidth * _cellsHeight; cell++)
         {
-            Vector3 point = ZoneCenter(component[i]);
-            float distance = (point - centroid).sqrMagnitude;
+            if (!_cells[cell]) continue;
+            float distance = (CellCenter(cell) - centroid).sqrMagnitude;
             if (distance >= nearestDistance) continue;
             nearestDistance = distance;
-            nearest = point;
+            nearest = cell;
         }
-        result.Add(nearest);
-        int count = Mathf.Min(component.Count, MaxCandidateCenters);
-        for (int i = 0; i < count; i++)
-        {
-            int index = count == 1 ? 0 : Mathf.RoundToInt(i * (component.Count - 1f) / (count - 1f));
-            Vector3 point = ZoneCenter(component[index]);
-            if ((point - nearest).sqrMagnitude > 0.1f) result.Add(point);
-        }
+        // 弯弯绕绕的国土占的方格多，放大方格到不超过 MaxCandidateCenters 个
+        int stride = Mathf.Max(1, Mathf.FloorToInt(Mathf.Sqrt(count / (float)MaxCandidateCenters)));
+        Picked.Clear();
+        while (!PickDeepest(stride)) stride++;
+        // 宽敞的先试：早些找到大的，后面的多半一试就过
+        Picked.Sort((left, right) => _depth[left] != _depth[right] ? _depth[right].CompareTo(_depth[left]) : left.CompareTo(right));
+        List<Vector3> result = new List<Vector3>(Picked.Count + 1);
+        if (nearest >= 0) result.Add(CellCenter(nearest));
+        for (int i = 0; i < Picked.Count; i++)
+            if (Picked[i] != nearest) result.Add(CellCenter(Picked[i]));
+        Picked.Clear();
         return result;
     }
+
+    private static readonly List<int> Picked = new();
+
+    // 按 stride 见方划格，每格取离边最远的一块(一样远取靠格子中间的)；取出来太多返回 false
+    private static bool PickDeepest(int stride)
+    {
+        Picked.Clear();
+        for (int top = 0; top < _cellsHeight; top += stride)
+        for (int left = 0; left < _cellsWidth; left += stride)
+        {
+            int best = -1, bestOffset = 0;
+            for (int y = top; y < top + stride && y < _cellsHeight; y++)
+            for (int x = left; x < left + stride && x < _cellsWidth; x++)
+            {
+                int cell = y * _cellsWidth + x;
+                if (!_cells[cell]) continue;
+                int dx = 2 * (x - left) + 1 - stride, dy = 2 * (y - top) + 1 - stride, offset = dx * dx + dy * dy;
+                if (best >= 0 && (_depth[cell] < _depth[best] || _depth[cell] == _depth[best] && offset >= bestOffset)) continue;
+                best = cell;
+                bestOffset = offset;
+            }
+            if (best < 0) continue;
+            if (Picked.Count >= MaxCandidateCenters) return false;
+            Picked.Add(best);
+        }
+        return true;
+    }
+
+    // 各格离国土边几格(斜着也算一格)：从左下、右上各扫一遍。返回国土格数
+    private static int MeasureDepth()
+    {
+        int width = _cellsWidth, height = _cellsHeight, count = 0;
+        if (_depth.Length < width * height) _depth = new int[width * height];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int cell = y * width + x;
+            if (!_cells[cell]) { _depth[cell] = 0; continue; }
+            count++;
+            _depth[cell] = x == 0 || y == 0 || x == width - 1 ? 1 : 1 + Mathf.Min(
+                Mathf.Min(_depth[cell - 1], _depth[cell - width - 1]), Mathf.Min(_depth[cell - width], _depth[cell - width + 1]));
+        }
+        for (int y = height - 1; y >= 0; y--)
+        for (int x = width - 1; x >= 0; x--)
+        {
+            int cell = y * width + x;
+            if (!_cells[cell]) continue;
+            _depth[cell] = x == 0 || y == height - 1 || x == width - 1 ? 1 : Mathf.Min(_depth[cell], 1 + Mathf.Min(
+                Mathf.Min(_depth[cell + 1], _depth[cell + width + 1]), Mathf.Min(_depth[cell + width], _depth[cell + width - 1])));
+        }
+        return count;
+    }
+
+    private static Vector3 CellCenter(int cell) => new Vector3(
+        (_cellsX + cell % _cellsWidth) * ZoneSize + ZoneSize * 0.5f, (_cellsY + cell / _cellsWidth) * ZoneSize + ZoneSize * 0.5f);
 
     private static float CalculatePrincipalAngle(List<TileZone> zones, Vector3 centroid)
     {
