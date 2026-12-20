@@ -5314,6 +5314,8 @@ public class Empire : MetaObject<EmpireData>
             Kingdom rebels = leaderRealm != null && leaderRealm != CoreKingdom ? leaderRealm : null;
             if (rebels != null && (rebels.IsLocalRebelling() || rebels.IsFactionRebelling() ||
                 rebels.isInWarWith(CoreKingdom))) continue;
+            bool lord = rebels != null;
+            string official = lord ? null : FactionRebelNaming.CityOfficialName(seat, PersonView.Of(leader));
             if (rebels == null)
             {
                 leader.joinCity(seat);
@@ -5326,8 +5328,10 @@ public class Empire : MetaObject<EmpireData>
             if (war == null) continue;
             war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: CoreKingdom.name,
                 nanoObject: this, belongingFaction: leader.GetFaction());
+            // 成员国君主起兵的先起事再离开：名号照在朝时的官爵定(见 FactionRebelNaming)
+            if (lord) rebels.StartLocalRebelling(EmpireWarType.地方叛乱);
             if (rebels.GetEmpire() == this) leave(rebels, true, true);
-            rebels.StartLocalRebelling(EmpireWarType.地方叛乱);
+            if (!lord) rebels.StartLocalRebelling(EmpireWarType.地方叛乱, official: official);
             string content = string.Format(LM.Get("history_minister_opposition_rebellion"),
                 leader.getName(), minister.getName());
             this.RecordHistory(directContent: content, actorId: leader.id);
@@ -5362,8 +5366,8 @@ public class Empire : MetaObject<EmpireData>
             if (war == null) continue;
             war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: CoreKingdom.name,
                 nanoObject: this, belongingFaction: FactionPeople.FactionOf(lord, this));
-            if (rebels.GetEmpire() == this) leave(rebels, true, true);
             rebels.StartLocalRebelling(EmpireWarType.地方叛乱);
+            if (rebels.GetEmpire() == this) leave(rebels, true, true);
             string content = string.Format(LM.Get("history_minister_opposition_rebellion"),
                 lord.Name, minister.getName());
             this.RecordHistory(directContent: content, actorId: lord.Id);

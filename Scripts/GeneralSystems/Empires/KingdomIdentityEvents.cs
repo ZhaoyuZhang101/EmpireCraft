@@ -710,7 +710,7 @@ public static class KingdomIdentityEvents
         string cityName = city.GetCityName();
         string history = string.Format(LM.Get("rite_revolt_history"), cityName, kingdom.GetKingdomName(), RiteName("cause_rebellion"));
         return ReligiousTension.StartRevolt(city, "rebellion_reason_rite", history,
-            string.Format(LM.Get("rite_revolt_kingdom_name"), cityName),
+            FactionRebelNaming.CommonerName(cityName),
             string.Format(LM.Get("rite_revolt_war_name"), cityName), history);
     }
 

@@ -154,7 +154,7 @@ public static class AiRulerStatecraft
                 if (ReligiousTension.CanRevolt(city))
                 {
                     string history = string.Format(LM.Get("ai_ruler_incite_history"), name, self.GetKingdomName());
-                    if (ReligiousTension.StartRevolt(city, "rebellion_reason_incite", history, string.Format(LM.Get("rite_revolt_kingdom_name"), name),
+                    if (ReligiousTension.StartRevolt(city, "rebellion_reason_incite", history, FactionRebelNaming.CommonerName(name),
                             string.Format(LM.Get("rite_revolt_war_name"), name), history))
                         gains.Add(string.Format(LM.Get("ai_ruler_gain_incite_rose"), name));
                 }

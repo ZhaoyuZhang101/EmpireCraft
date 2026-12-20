@@ -388,9 +388,10 @@ public static partial class TerminalHost
     // 据一座城自成一国、与旧主开战(城主、边将的自立都走这里)：任一步不成就退回原样、返回空。不许自立的闸在 Found 里
     private static Kingdom RaiseBanner(City home, PersonView me, Kingdom origin)
     {
+        string official = FactionRebelNaming.CityOfficialName(home, me);
         Kingdom rebel = KingdomFounding.Found(home, me, rebellion: true);
         if (rebel == null) return null;
-        War war = rebel.StartLocalRebelling(EmpireWarType.地方叛乱) ? World.world.diplomacy.startWar(rebel, origin, WarTypeLibrary.rebellion) : null;
+        War war = rebel.StartLocalRebelling(EmpireWarType.地方叛乱, official: official) ? World.world.diplomacy.startWar(rebel, origin, WarTypeLibrary.rebellion) : null;
         if (war == null)
         {
             RebellionStartupService.RollbackCitySplit(home, origin, rebel);

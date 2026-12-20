@@ -540,6 +540,8 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         if (HegemonCourt.RankOf(kingdom) >= HegemonRules.StageDuke) return KingdomType.LvLing_kingdom;
         // 军府(节度使、都护府)世袭之后仍是藩镇：照旧称"某某军"，不因父死子继改成封国
         if (IsHereditaryGarrison(kingdom, regime)) return kingdom.GetOrCreate().kingdomType;
+        // 起兵脱离了帝国的军府、道：仗没打完仍是节度使、都护、观察使，打完还在外头的才立国(见 KingdomExtension.SettleAfterRising)
+        if (IsRisenOffice(kingdom, regime)) return kingdom.GetOrCreate().kingdomType;
         // 篡位后脱离帝国的军府：没得过王爵、没有王国法理的仍称军(见 HegemonCourt.Found)
         if (regime.type == RegimeType.LvLing && kingdom.GetOrCreate().hegemon_exile && !kingdom.IsInEmpire() && !kingdom.HasMainTitle())
             return KingdomType.LvLing_jiedushi;
@@ -586,6 +588,12 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                current == KingdomType.LvLing_kingdom && kingdom.GetOrCreate().hegemon_rank >= HegemonRules.StageDuke &&
                HegemonCourt.Active(kingdom.GetEmpire());
     }
+
+    // 正在起兵、已离开帝国的军府和道。读存下的类别，理由同上
+    public static bool IsRisenOffice(Kingdom kingdom, Regime regime) =>
+        kingdom != null && regime?.type == RegimeType.LvLing && !kingdom.IsInEmpire() &&
+        (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling()) &&
+        kingdom.GetOrCreate().kingdomType is KingdomType.LvLing_jiedushi or KingdomType.LvLing_duhufu or KingdomType.LvLing_province;
 
     private static int GetOption(Regime regime, ConditionType key)
     {

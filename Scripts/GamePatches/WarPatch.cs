@@ -450,7 +450,7 @@ public class WarPatch: GamePatch
                     else if (pWinner == WarWinner.Attackers && attacker != null)
                     {
                         // 先改回原名再接管帝国：接管时的迁都、换法理日志写真名，接管后起的国号也不被停战改回去
-                        attacker.EndFactionRebelling();
+                        attacker.EndFactionRebelling(settle: false);
                         // 起兵的行省多半已因"反过本帝国"被请出帝国(见 KingdomExtension.CheckEmpire)，按起兵时记下的帝国接管；
                         // 以前直接取 attacker.GetEmpire() 为空，这里报空引用，后面响应者的临时国名也没改回(日志 WarPatch.cs:316)
                         Empire origin = attacker.GetEmpire() ?? attacker.RebellionOriginEmpire();

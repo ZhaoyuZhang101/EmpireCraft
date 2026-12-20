@@ -363,7 +363,7 @@ public static class HarshRuleSystem
             return false;
         }
         string cityName = city.GetCityName();
-        rebel.data.name = string.Format(LM.Get("harsh_uprising_kingdom_name"), cityName);
+        rebel.data.name = FactionRebelNaming.CommonerName(cityName);
         War war = World.world.diplomacy.startWar(rebel, origin, WarTypeLibrary.rebellion);
         if (war == null)
         {

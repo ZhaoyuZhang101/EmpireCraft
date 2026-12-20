@@ -2405,8 +2405,9 @@ namespace EmpireCraft.Scripts.AI
                 var war = DiplomacyHelpers.wars.newWar(target, kingdom, WarTypeLibrary.normal);
                 if (war == null) return false;
                 war.SetEmpireWarType(EmpireWarType.地方叛乱, pre: kingdom.name, nanoObject:empire, belongingFaction:targetKing.GetFaction());
-                empire.leave(target, true, true);
+                // 先起事再离开：名号照在朝时的官爵定(见 FactionRebelNaming)
                 target.StartLocalRebelling(EmpireWarType.地方叛乱);
+                empire.leave(target, true, true);
                 RebellionSystem.Record(target, war, cause);
                 // 郡县多不许养兵，起兵时就地武装义军(见 RebellionStartupService)
                 RebellionStartupService.RaiseUprisingMilitia(target, 0.4f);
@@ -2677,6 +2678,8 @@ namespace EmpireCraft.Scripts.AI
                 originCity.isHappy() ? "rebellion_reason_exclave" : "rebellion_reason_city_loyalty",
                 RebellionSystem.CityLoyaltyCauses(originCity));
             bool pCheckForHappiness = !forced;
+            // 带头的是本城长官：以官称相称(立国时城主要让位，先取)
+            string official = FactionRebelNaming.CityOfficialName(originCity, PersonView.Of(pActor));
             DiplomacyHelpersRebellion.startRebellion(pActor, plot, pCheckForHappiness);
             if (pActor.kingdom == null || pActor.kingdom == origin) return false;
             Kingdom target = ctx.TargetKingdom;
@@ -2710,7 +2713,7 @@ namespace EmpireCraft.Scripts.AI
                 // 原版开的这场仗原国在攻、起事的城在守，对调成叛军攻(以前平叛一方反被叫成"某某自立之战")
                 RebellionStartupService.PutRebelsOnAttack(war, pActor.kingdom);
                 war.SetEmpireWarType(EmpireWarType.地方独立);
-                pActor.kingdom.StartLocalRebelling(EmpireWarType.地方独立, pre: pActor.city.GetCityName());
+                pActor.kingdom.StartLocalRebelling(EmpireWarType.地方独立, pre: pActor.city.GetCityName(), official: official);
                 RebellionSystem.Record(pActor.kingdom, war, cause);
                 // 就地武装义军：以前城市起事走原版起义流程，无小人模式下城里几乎没有实体兵，
                 // 叛军一冒头手里没兵，集结期一过本省军府开到就收复了。民心越背离(忠诚越低)武装越多

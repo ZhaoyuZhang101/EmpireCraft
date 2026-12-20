@@ -2012,12 +2012,16 @@ public static class KingdomExtension
     {
         if (k?.data == null) return;
         var extra = k.GetOrCreate();
+        if (extra.isLocalRebelling) k.data.name = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.Renew(k.data.name);
         string original = extra.faction_rebel_original_name;
         if (string.IsNullOrWhiteSpace(original)) return;
         if (extra.isFactionRebelling)
         {
             if (string.IsNullOrWhiteSpace(extra.faction_rebel_display))
                 extra.faction_rebel_display = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.RebelName(k);
+            // 脱离帝国时被按法理改了名的(岭南节度使成了"交国")：核心名也照起兵前的改回，史书、战报里才不再称"交"
+            else if (k.data.name != extra.faction_rebel_display)
+                k.SetKingdomCoreName(ExtractKingdomFront(k, original));
             k.data.name = extra.faction_rebel_display;
             return;
         }
@@ -2026,8 +2030,10 @@ public static class KingdomExtension
         extra.faction_rebel_display = "";
     }
 
-    public static void EndFactionRebelling(this Kingdom k)
+    // settle：打完还在帝国外头的当场按自己的法理立国；要接管帝国的不必(国号由接管那一步定，见 WarPatch)
+    public static void EndFactionRebelling(this Kingdom k, bool settle = true)
     {
+        bool risen = k.GetOrCreate().isFactionRebelling;
         k.GetOrCreate().isFactionRebelling = false;
         if (!string.IsNullOrWhiteSpace(k.GetOrCreate().faction_rebel_original_name) && k.data != null)
         {
@@ -2035,6 +2041,14 @@ public static class KingdomExtension
         }
         k.GetOrCreate().faction_rebel_original_name = "";
         k.GetOrCreate().faction_rebel_display = "";
+        if (risen && settle) SettleAfterRising(k);
+    }
+
+    // 起事了结：起事的名号只管到打完仗(见 SetKingdomName)，还在帝国外头的这时按法理定国号、类别；在帝国里的照平时定期改名
+    private static void SettleAfterRising(Kingdom k)
+    {
+        if (k?.data == null || k.isRekt() || k.IsInEmpire() || k.IsFactionRebelling() || k.IsLocalRebelling()) return;
+        RenameAfterLeaving(k);
     }
 
     public static void ClearRebellionStatus(this Kingdom k)
@@ -2048,7 +2062,8 @@ public static class KingdomExtension
         return k.GetOrCreate().isFactionRebelling;
     }
 
-    public static bool StartLocalRebelling(this Kingdom kingdom, EmpireWarType warType, string pre = "")
+    // official：据城自立的州县长官的官称(见 FactionRebelNaming.CityOfficialName)；成员国君长不用传，照本国官爵
+    public static bool StartLocalRebelling(this Kingdom kingdom, EmpireWarType warType, string pre = "", string official = null)
     {
         if (kingdom?.data == null) return false;
         // 世界法则「禁止叛乱」：兜底，没走 RebellionSystem.CanAttempt 的调用方也挡住
@@ -2094,26 +2109,27 @@ public static class KingdomExtension
                 kingdom.GetRegime().SetAllowSupportCenterArmy(false);
                 kingdom.GetRegime().SetLeaderSelectMethod(LeaderSelectMethod.Succession);
                 kingdom.getWars().ForEach(w=>DiplomacyHelpers.wars.endWar(w));
-                if (OverallHelperFunc.IsEnglishLanguage())
-                {
-                    kingdom.data.name = $"The Regime of {kingdom.GetMainTitle().name}'s {LM.Get("default_" + kingdom.RulerPerson().GetPeeragesLevel())}";
-                }
-                else
-                {
-                    kingdom.data.name = kingdom.GetMainTitle().name+""+LM.Get("King")+LM.Get("regime");
-                }
+                kingdom.data.name = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.PrinceName(kingdom.GetMainTitle().name);
                 break;
             default:
-                // 新起事的叛军(由城市另立、没有自己的法理)：原版建国时给的是随机国名，改用起事城市的名字，
-                // 并记为核心名——之后改称"某城民变""某城农民军"、或打赢后转为地方武装，前缀都是这座城
-                string front = pre;
-                if (string.IsNullOrEmpty(front) && !kingdom.HasMainTitle() && kingdom.capital != null)
+                // 成员国君长带着官爵起兵：以本国官爵相称(同派系起兵，见 FactionRebelNaming)，核心名照旧。要在离开帝国之前调
+                if (string.IsNullOrWhiteSpace(official) && kingdom.IsInEmpire() && !kingdom.IsEmpire())
                 {
-                    front = kingdom.capital.GetCityName();
-                    if (!string.IsNullOrWhiteSpace(front)) kingdom.SetKingdomCoreName(front);
+                    kingdom.data.name = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.RebelName(kingdom);
+                    break;
                 }
+                // 新起事的叛军(由城市另立、没有自己的法理)：原版建国时给的是随机国名，改用起事城市的名字，
+                // 并记为核心名——之后改称"某城农民军"、或打赢后转为地方武装，前缀都是这座城
+                string front = pre;
+                if (string.IsNullOrEmpty(front) && !kingdom.HasMainTitle()) front = kingdom.capital?.GetCityName();
+                if (!string.IsNullOrWhiteSpace(front) && !kingdom.HasMainTitle()) kingdom.SetKingdomCoreName(front);
                 if (string.IsNullOrEmpty(front)) front = kingdom.GetKingdomName();
-                kingdom.data.name = front + '\u200A' + '\u200A' + LM.Get("rebelling");
+                if (!string.IsNullOrWhiteSpace(official))
+                {
+                    kingdom.data.name = official;
+                    break;
+                }
+                kingdom.data.name = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.CommonerName(front);
                 // 华夏地方起事：三成打前朝旗号，号称"复某军"(见 RealmNamingSystem.Founding)
                 if (warType == EmpireWarType.地方叛乱) EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.TryRaiseBanner(kingdom, kingdom.GetEmpire());
                 break;
@@ -2139,6 +2155,7 @@ public static class KingdomExtension
     public static void EndLocalRebelling(this Kingdom k)
     {
         var extraData = k.GetOrCreate();
+        bool settle = extraData.isLocalRebelling && k.data != null && k.HasMainTitle();
         // 无主法理的叛军起义结束：都城在法理内就用城名，否则恢复随机国名。
         if (extraData.isLocalRebelling && k.data != null && !k.HasMainTitle())
         {
@@ -2151,6 +2168,7 @@ public static class KingdomExtension
         extraData.rebellion_origin_city_value = -1;
         extraData.rebellion_origin_city_isolated = false;
         extraData.last_rebellion_exclave_disengagement_roll = -1L;
+        if (settle) SettleAfterRising(k);
     }
 
     public static bool IsLocalRebelling(this Kingdom k)
@@ -2208,8 +2226,10 @@ public static class KingdomExtension
     {
         // 战争中不改名只针对独立国家(防止叛军/交战方名号乱跳)；帝国内的行政区常被动卷入帝国战争，
         // 军阀加入政府后若恰在战时，旧名"某系军阀"会因此永远洗不掉(类别已是省、铭牌还是军阀)
-        if (afterIndependence ||
-            !k.IsFactionRebelling() && !k.IsLocalRebelling() && (k.getWars().Count() <= 0 || k.IsInEmpire()))
+        // 起事的名号(岭南节度使、某城起义军)从起兵管到打完仗，脱离帝国那一刻也不换(用户 2026-12-21 截图岭南节度使起兵后铭牌成了"交国"：
+        // 一起兵就被请出帝国，当场按法理改了名)；打完仗再定国号(见 SettleAfterRising)
+        if (k.IsFactionRebelling() || k.IsLocalRebelling()) return;
+        if (afterIndependence || k.getWars().Count() <= 0 || k.IsInEmpire())
         {
             k.RememberInitialRandomKingdomName();
             k.data.name = kindomName.UseLocalizedNameSeparator();
@@ -4301,6 +4321,10 @@ public static class KingdomExtension
     {
         try
         {
+            // 起兵的军府、道还是原来的官职，只是朝廷不再派人来接任：传子
+            Regime regime = kingdom.GetRegime();
+            if (EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.IsRisenOffice(kingdom, regime))
+                regime.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
             EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom, afterIndependence: true);
         }
         catch (Exception exception)

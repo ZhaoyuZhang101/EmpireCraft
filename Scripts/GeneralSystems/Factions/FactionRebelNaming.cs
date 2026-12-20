@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
@@ -12,6 +13,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     行省称官衔(山东巡抚)、州郡称官(某州刺史)；起兵那一刻取，停战改回原名；没有官职的称"地名+军"；
 //   · 战争：一家起兵，宗室王称"某王之乱"，余称首领姓名(王敦之乱、侯景之乱式)；两家合称，王取封号首字(燕赵)、余取两人之姓(安史)；
 //     三家以上按数称(七国、八王、三藩式)，字按多数人的官称：王、镇、省、州，余称国。
+// 地方起事也照这个分法(用户 2026-12-21 "打仗起义的国家名称要不就用官职要不就用起义军")：有官身的以官爵相称——
+// 成员国君长照本国官爵，州县长官据城自立照本城官称(某州刺史)，藩王争位称王号(燕王)；没有官身的称"某城起义军"
+// (饥民军、农民军、教军、复某军各有来由的照旧)。名号从起兵管到打完仗，脱离帝国、读档都不换(见 KingdomExtension.SetKingdomName)
 public static class FactionRebelNaming
 {
     private enum Kind { Prince, Garrison, Province, Prefecture, Realm }
@@ -26,6 +30,46 @@ public static class FactionRebelNaming
         string front = kingdom.GetKingdomName();
         if (string.IsNullOrWhiteSpace(front)) front = kingdom.capital?.GetCityName() ?? kingdom.data?.name ?? "";
         return string.Format(LM.Get("faction_rebel_army_name"), front);
+    }
+
+    // 州县长官据城自立的称呼：本城官称(某州刺史)。立国前调，立国时城主要让位。带头的不是本城长官、没有官称、官称拼不了的语言给空
+    public static string CityOfficialName(City city, PersonView leader)
+    {
+        if (!Chinese() || city?.data == null || !leader.Exists) return null;
+        PersonView holder = city.LeaderPerson();
+        if (!holder.Exists || holder.Id != leader.Id) return null;
+        string title = city.GetOffice()?.GetName(city);
+        return string.IsNullOrWhiteSpace(title) ? null : title;
+    }
+
+    // 藩王争位的称呼：王号(燕王)；别的语言称"某地军"
+    public static string PrinceName(string fief) =>
+        Chinese() ? fief + LM.Get("King") : string.Format(LM.Get("faction_rebel_army_name"), fief);
+
+    // 没有官身的：某城起义军
+    public static string CommonerName(string place) => string.Format(LM.Get("institution_social_rebel_kingdom_name"), place);
+
+    // 读档：以前的"某城叛乱""某城民变""某城乱军""燕王政体"换成现在的称呼；别的名号原样给回
+    public static string Renew(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return name;
+        string prince = LM.Get("King") + LM.Get("regime");
+        if (Chinese() && name.Length > prince.Length && name.EndsWith(prince, StringComparison.Ordinal))
+            return PrinceName(name.Substring(0, name.Length - prince.Length));
+        foreach (string format in new[] { "{0}\u200A\u200A" + LM.Get("rebelling"), LM.Get("harsh_uprising_kingdom_name"), LM.Get("rite_revolt_kingdom_name") })
+            if (Place(name, format) is { Length: > 0 } place) return CommonerName(place);
+        return name;
+    }
+
+    // 照 format("{0}民变")拼出来的名字里的地名；对不上给空
+    private static string Place(string name, string format)
+    {
+        int slot = format?.IndexOf("{0}", StringComparison.Ordinal) ?? -1;
+        if (slot < 0) return null;
+        string head = format.Substring(0, slot), tail = format.Substring(slot + 3);
+        return head.Length + tail.Length > 0 && name.Length > head.Length + tail.Length &&
+               name.StartsWith(head, StringComparison.Ordinal) && name.EndsWith(tail, StringComparison.Ordinal)
+            ? name.Substring(head.Length, name.Length - head.Length - tail.Length).Trim() : null;
     }
 
     // 这场派系起兵的战争名

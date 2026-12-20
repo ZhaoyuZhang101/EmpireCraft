@@ -33,8 +33,14 @@ public static class DynastyNaming
         return stage;
     }
 
-    public static HuaxiaCourtStage StageOf(Kingdom kingdom) =>
-        kingdom?.data == null || !kingdom.IsInEmpire() ? HuaxiaCourtStage.None : StageOf(kingdom.GetEmpire());
+    public static HuaxiaCourtStage StageOf(Kingdom kingdom)
+    {
+        if (kingdom?.data == null) return HuaxiaCourtStage.None;
+        if (kingdom.IsInEmpire()) return StageOf(kingdom.GetEmpire());
+        // 起兵脱离了帝国的军府、道，仗没打完还顶着原来的官职：官名照所反的那一朝
+        return EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.IsRisenOffice(kingdom, kingdom.GetRegime())
+            ? StageOf(kingdom.RebellionOriginEmpire()) : HuaxiaCourtStage.None;
+    }
 
     // 国家类别后缀的文本键：律令制的直隶(京畿)与行政区按阶段改称
     // 华夏原始阶段(母系氏族至家天下，用原始政体)：称谓换成本土的部落联盟、邦、方国、共主、方伯、巫祝、族长，城称邑
