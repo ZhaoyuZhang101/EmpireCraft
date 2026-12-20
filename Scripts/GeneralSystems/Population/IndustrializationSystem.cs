@@ -94,7 +94,8 @@ public static class IndustrializationSystem
 
     // 厂区 AI 自建的勤快程度(1 = 平均一年一件，见 FactorySystem.Tick)：
     //   · 统制经济(五年计划)×2；威权、法西斯、共产主义这类当局主导工业化 ×1.5；
-    //   · 后发追赶：进了电气时代、自家工业化还不到三成的，照搬现成的技术 +0.3
+    //   · 后发追赶：进了电气时代、自家工业化还不到三成的，照搬现成的技术 +0.3；
+    //   · 国家预算的实业投资、五年计划(见 NationalBudgetSystem.BuildPaceFactor)
     public static float BuildPace(Kingdom kingdom)
     {
         if (kingdom?.data == null || Gate(kingdom) <= 0f) return 1f;
@@ -105,7 +106,7 @@ public static class IndustrializationSystem
                  IdeologyFamilies.StateIdeology(empire) is PartyIdeology.Communism or PartyIdeology.Socialism or PartyIdeology.Fascism or
                      PartyIdeology.Authoritarianism) pace = 1.5f;
         if (Gate(kingdom) >= 1f && Kingdom(kingdom) < 0.3f) pace += 0.3f;
-        return pace;
+        return pace * NationalBudgetSystem.BuildPaceFactor(kingdom);
     }
 
     // 工业化的阴暗面与赢家输家(InstitutionSystem 年度阶层怨气的近代那一项)：

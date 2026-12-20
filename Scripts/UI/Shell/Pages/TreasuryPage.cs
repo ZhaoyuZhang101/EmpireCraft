@@ -14,7 +14,8 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
 // 国库：收支(近十二月、收支两张饼、税率、各国上供)、征税(应征实收与流失、全境合计、对账)、国债、工商(物资、市场、公司)、
-// 市场(近代主权国家：经济制度、景气、制裁，见 TreasuryPage.Market.cs)
+// 市场(近代主权国家：经济制度、景气、制裁，见 TreasuryPage.Market.cs)、币制(央行、通胀、外债、银行，见 TreasuryPage.Currency.cs)、
+// 预算(工业时代起：三份比重、五年计划、战后、军需，见 TreasuryPage.Budget.cs)
 public sealed partial class TreasuryPage
 {
     private const int Flow = 0, Tax = 1, Debt = 2, Trade = 3;
@@ -59,6 +60,7 @@ public sealed partial class TreasuryPage
         }
         PersonView ruler = realm.RulerPerson();
         if (_tab == Market && !HasMarket) _tab = Flow;
+        if (_tab == Currency && !HasMarket || _tab == Budget && !HasBudget) _tab = Flow;
         var tabs = new List<(string, bool, UnityEngine.Events.UnityAction)>
         {
             (LM.Get("treasury_tab_flow"), _tab == Flow, () => Turn(Flow)),
@@ -67,6 +69,8 @@ public sealed partial class TreasuryPage
             (LM.Get("empire_company_card"), _tab == Trade, () => Turn(Trade))
         };
         if (HasMarket) tabs.Add((LM.Get("treasury_tab_market"), _tab == Market, () => Turn(Market)));
+        if (HasMarket) tabs.Add((LM.Get("treasury_tab_currency"), _tab == Currency, () => Turn(Currency)));
+        if (HasBudget) tabs.Add((LM.Get("treasury_tab_budget"), _tab == Budget, () => Turn(Budget)));
         float top = RealmShell.Head(page, tabs.ToArray(),
             ("cash_coins", MoneyDisplay.Format(_core.GetTreasuryBalance()), ShellColors.Gold, $"{LM.Get("label_national_treasury")}\n" +
                 $"{LM.Get("fiscal_available")} {MoneyDisplay.Format(StateSettlementSystem.DiscretionaryBalance(_core))}\n" +
@@ -76,6 +80,8 @@ public sealed partial class TreasuryPage
         else if (_tab == Debt) DrawDebt(page, top);
         else if (_tab == Trade) DrawTrade(page, top);
         else if (_tab == Market) DrawMarket(page, top);
+        else if (_tab == Currency) DrawCurrency(page, top);
+        else if (_tab == Budget) DrawBudget(page, top);
         else DrawFlow(page, top);
     }
 
@@ -377,7 +383,8 @@ public sealed partial class TreasuryPage
         {
             StateBond bond = bonds[_bondPage * size + i];
             CompanyData company = bond.company_id > 0 ? CompanySystem.All.FirstOrDefault(item => item.id == bond.company_id) : null;
-            string lender = company?.name ?? World.world.cities.get(bond.city_id)?.GetCityName() ?? LM.Get("label_none");
+            string lender = company?.name ?? (bond.lender_kingdom_id >= 0L ? World.world.kingdoms.get(bond.lender_kingdom_id)?.name : null) ??
+                World.world.cities.get(bond.city_id)?.GetCityName() ?? LM.Get("label_none");
             Pane line = list.Cell(0f, i * (row + 4f), list.W, row);
             line.Icon(bond.company_id > 0 ? "factory" : "city", 8f, 6f);
             line.Text(lender, 44f, 0f, 170f, row);

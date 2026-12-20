@@ -12,7 +12,9 @@ ICONS = ('seal cash_coins banners envoy palace sentencing gentry edict bamboo mi
          'temple calendar shield lock swords chain axe houses wall rifle_shells factory imperial_seal sword title phoenix keys party_affairs city '
          'anchor tower flag edification governance furnace loom locomotive factories bulb flask wine staff sun envoy list list_rows calligraphy '
          # 政制页、外交·革命页、国库·市场页(2026-12-20)
-         'scales stamp heavy_works res_oil coins flag_map').split()
+         'scales stamp heavy_works res_oil coins flag_map '
+         # 国库·币制、预算页(2026-12-20)
+         'paper_sheet powder_barrel').split()
 
 
 def hall(theme, w=370, h=341):
@@ -93,6 +95,7 @@ def main():
         jf.make_tab(obj).convert('RGBA').save(OUT / f'{name}.png')
     jf.make_tab(lambda i: jf.obj_helmet(i, jf.IRON, jf.RED)).convert('RGBA').save(OUT / 'helmet.png')
     jf.make_tab(cf.obj_money_bag).convert('RGBA').save(OUT / 'money_bag.png')
+    jf.make_tab(cf.obj_stock_chart).convert('RGBA').save(OUT / 'stock_chart.png')
     modern_icons.export(OUT)
     for theme in ('huaxia', 'stone'):
         base, tint, seat = hall(theme); base.save(OUT / f'hall_{theme}.png')

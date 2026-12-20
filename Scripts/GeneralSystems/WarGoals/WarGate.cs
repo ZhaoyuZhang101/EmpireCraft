@@ -43,11 +43,13 @@ public static class WarGate
 
     // 现代开战的约束(用户 2026-12-20 "现代外交还是有问题"；以前现代 AI 只挑比自己弱的近邻打)：
     //   · 两个都是多党竞选的国家互不开战(民主和平)；
-    //   · 多党竞选的政府支持率不到 MinWarApproval，不敢再开新仗
+    //   · 多党竞选的政府支持率不到 MinWarApproval，不敢再开新仗；
+    //   · 举国厌战(见 PostwarSystem.TooWeary)
     public const float MinWarApproval = 35f;
 
     public static bool ModernWarRestraint(Kingdom attacker, Kingdom target)
     {
+        if (PostwarSystem.TooWeary(attacker)) return true;
         Empire own = attacker?.GetEmpire(), theirs = target?.GetEmpire();
         if (own?.CoreKingdom != attacker || !PublicOpinionSystem.HasCompetitiveElections(own)) return false;
         if (theirs?.CoreKingdom == target && PublicOpinionSystem.HasCompetitiveElections(theirs)) return true;

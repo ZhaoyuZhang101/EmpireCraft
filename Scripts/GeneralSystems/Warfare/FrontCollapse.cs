@@ -186,6 +186,8 @@ public static class FrontCollapse
             }
         // 部众思归：游牧汗国一场仗打满两年，各城自然稳定度每年少 5(至多 20，见 NomadCycleSystem)
         loss = Mathf.Max(loss, NomadCycleSystem.StabilityLoss(realm));
+        // 近代国家举国厌战(见 PostwarSystem)
+        loss = Mathf.Max(loss, PostwarSystem.StabilityLoss(realm));
         if (Weariness.Count > 512) Weariness.Clear();
         Weariness[realm.id] = (loss, now);
         return loss;

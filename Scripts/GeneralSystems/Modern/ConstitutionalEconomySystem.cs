@@ -259,6 +259,8 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·PruneTrade", (empire, state) => PruneTrade(state)),
         // 与别的帝国同色(分裂/延续出来的帝国沿用了原色)时换色；旧存档也在这里修正
         ("帝国·年结·EmpireManager·EnsureDistinctColor", (empire, state) => EmpireManager.EnsureDistinctColor(empire)),
+        // 央行利率、币制、通胀、信用、银行挤兑：先于景气(利率给景气加热降温，见 MonetarySystem)
+        ("帝国·年结·Monetary", (empire, state) => MonetarySystem.Yearly(empire, state)),
         // WarBox 罢工：怨气、正统(所有国家)，并为民意计算统计罢工占比
         ("帝国·年结·PublicOpinion·ApplyStrikeEffects", (empire, state) => PublicOpinionSystem.ApplyStrikeEffects(empire, state)),
         // 市场机制：经济制度与产业归属对齐、战时统制起止、计划经济配给；先于景气(统制的不随行情，见 MarketRegimeSystem)
@@ -272,6 +274,8 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·Sanctions", (empire, state) => SanctionEffects.Yearly(empire)),
         // 苛政：前现代官逼民反，现代街头抗争逐级升级(先于民意结算，抗争推高异见)
         ("帝国·年结·HarshRule", (empire, state) => HarshRuleSystem.Update(empire)),
+        // 厌战、复员与抚恤、战债、重建：先于革命形势与民意(见 PostwarSystem)
+        ("帝国·年结·Postwar", (empire, state) => PostwarSystem.Yearly(empire, state)),
         // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)
         ("帝国·年结·Revolution", (empire, state) => RevolutionSystem.Update(empire, state)),
         ("帝国·年结·PublicOpinion", (empire, state) => PublicOpinionSystem.Update(empire, state)),
@@ -323,6 +327,8 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·ClaimPolicy", (empire, state) => ClaimPolicySystem.UpdateYear(empire, state)),
         // 国民教育拨款；财阀与政治世家(见 ModernPolicySystem、ConglomerateSystem)
         ("帝国·年结·ModernPolicy", (empire, state) => ModernPolicySystem.UpdateYear(empire, state)),
+        // 国家预算：军备、民生、实业三份，五年计划(见 NationalBudgetSystem)
+        ("帝国·年结·NationalBudget", (empire, state) => NationalBudgetSystem.Yearly(empire, state)),
         // 公司的账、行业里的并购与哄抬、外资、股市(见 CompanySystem、StockMarketSystem)，先于财阀
         ("帝国·年结·Company", (empire, state) => CompanySystem.Update(empire, state)),
         ("帝国·年结·Conglomerate", (empire, state) => ConglomerateSystem.Update(empire, state)),

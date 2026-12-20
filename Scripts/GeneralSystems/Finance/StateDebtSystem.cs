@@ -25,6 +25,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   公司也借(用户 2026-11-29 公司"交税与借贷")：本国私企资本的几成同百姓的闲钱一起算、一起借，利息本金还进公司；
 //   公司没了的那笔作废、记违约；废债时一起按比例折(见 CompanySystem.Lenders)。
 //   正统：债务超过年经常收入、或一年内违约过，都损正统(见 MonarchyLegitimacy)。
+//   近代金融(用户 2026-12-20 "金融体系央行")：帝国本国的年息另加信用、金本位、央行利率那一截；百姓借不够时向外国借(外债，
+//   利息还给对方国库)；还差的，信用货币的央行垫钱(印钞，推高通胀)；废债、拖欠利息扣信用(见 MonetarySystem)。
 public static class StateDebtSystem
 {
     private const int CashReservePerHousehold = 2;
@@ -126,9 +128,9 @@ public static class StateDebtSystem
 
     private static readonly YearlySlices Monthly = new("年度扫描·国债·分帧");
 
-    private static float RateFor(Kingdom kingdom) => StateDebtRules.AnnualRate(
+    private static float RateFor(Kingdom kingdom) => Mathf.Clamp(StateDebtRules.AnnualRate(
         TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), "banking"),
-        kingdom.GetEmpire()?.Legitimacy ?? 50, CityStabilitySystem.HasArrears(kingdom));
+        kingdom.GetEmpire()?.Legitimacy ?? 50, CityStabilitySystem.HasArrears(kingdom)) + MonetarySystem.BondPremium(kingdom), 0.01f, 0.25f);
 
     private static bool CanBorrow(Kingdom kingdom) =>
         TechnologySystem.HasTech(TechnologySystem.GetCultureOf(kingdom), "mathematics") && !DefaultedRecently(kingdom) &&
@@ -213,18 +215,60 @@ public static class StateDebtSystem
 
     private static void TryBorrow(Kingdom kingdom)
     {
-        if (!CanBorrow(kingdom)) return;
+        bool can = CanBorrow(kingdom);
+        if (!can && !MonetarySystem.CanPrint(kingdom)) return;
         long need = StateDebtRules.BorrowNeed(kingdom.GetTreasuryBalance(), TreasurySystem.SafetyReserve(kingdom),
             FiscalBudgetPlanner.NormalRatio(kingdom) < 0.999d);
         // 战时公债：总体战中每月按军费里摊的那份借(见 WarBondBudget)，额度、借主按全帝国算
-        double bond = InTotalWar(kingdom) ? WarBondBudget(kingdom) : 0d;
+        double bond = can && InTotalWar(kingdom) ? WarBondBudget(kingdom) : 0d;
         if (bond > 0d) need = Math.Max(need, (long)(bond / 12d));
         if (need <= 0L) return;
-        List<Kingdom> realm = bond > 0d ? BondRealm(kingdom) : new List<Kingdom> { kingdom };
-        long room = bond > 0d ? WarBondRoom(kingdom) : StateDebtRules.BorrowRoom(BorrowingIncome(kingdom), Outstanding(kingdom));
-        long target = Math.Min(need, room);
-        if (target < MinimumLoan) return;
+        long borrowed = 0L;
+        if (can)
+        {
+            List<Kingdom> realm = bond > 0d ? BondRealm(kingdom) : new List<Kingdom> { kingdom };
+            long room = bond > 0d ? WarBondRoom(kingdom) : StateDebtRules.BorrowRoom(BorrowingIncome(kingdom), Outstanding(kingdom));
+            long target = Math.Min(need, room);
+            if (target >= MinimumLoan)
+            {
+                borrowed = BorrowFromPeople(kingdom, realm, target);
+                if (borrowed < target) borrowed += BorrowAbroad(kingdom, target - borrowed);
+            }
+        }
+        // 还差的：信用货币的央行垫钱(印钞，见 MonetarySystem.Print)
+        long rest = need - borrowed;
+        if (rest < MinimumLoan) return;
+        long printed = MonetarySystem.Print(kingdom, rest);
+        if (printed <= 0L) return;
+        AddKingdomMoney(kingdom, printed, TreasuryCategory.Seigniorage);
+        FiscalDiagnostics.Count("央行垫款");
+    }
 
+    // 外债：百姓借不够时向外国借(见 MonetarySystem.ForeignLender)，利息、本金还进对方国库
+    private static long BorrowAbroad(Kingdom kingdom, long want)
+    {
+        if (want < MinimumLoan) return 0L;
+        (Kingdom lender, long amount) = MonetarySystem.ForeignLender(kingdom, want);
+        if (lender == null || amount < MinimumLoan) return 0L;
+        int take = (int)Math.Min(int.MaxValue, amount);
+        lender.SubMoney(take, TreasuryCategory.Lending);
+        var bonds = kingdom.GetOrCreate().state_bonds ??= new List<StateBond>();
+        float rate = MonetarySystem.ForeignRate(RateFor(kingdom));
+        StateBond existing = bonds.Find(bond => bond.lender_kingdom_id == lender.id);
+        if (existing != null)
+        {
+            existing.rate = StateDebtRules.MergedRate(existing.principal, existing.rate, take, rate);
+            existing.principal += take;
+        }
+        else bonds.Add(new StateBond { lender_kingdom_id = lender.id, principal = take, rate = rate, since = World.world.getCurWorldTime() });
+        AddKingdomMoney(kingdom, take, TreasuryCategory.Borrowing);
+        FiscalDiagnostics.Count("借外债");
+        return take;
+    }
+
+    // 向本国百姓与公司借，返回借到多少
+    private static long BorrowFromPeople(Kingdom kingdom, List<Kingdom> realm, long target)
+    {
         // 各城可借：民间现金超出每户底线部分的一半
         var lenders = new List<(City city, long amount)>();
         long lendable = 0L;
@@ -240,7 +284,7 @@ public static class StateDebtSystem
         // 本国的公司(资本的几成，见 CompanySystem.Lenders)
         List<(CompanyData company, long amount)> firms = CompanySystem.Lenders(realm);
         foreach (var (_, amount) in firms) lendable += amount;
-        if (lendable < MinimumLoan) return;
+        if (lendable < MinimumLoan) return 0L;
         double share = Math.Min(1d, target / (double)lendable);
         float rate = RateFor(kingdom);
         long borrowed = 0L;
@@ -282,10 +326,11 @@ public static class StateDebtSystem
                 since = World.world.getCurWorldTime() });
             borrowed += take;
         }
-        if (borrowed <= 0L) return;
+        if (borrowed <= 0L) return 0L;
         AddKingdomMoney(kingdom, borrowed, TreasuryCategory.Borrowing);
         // 向百姓举债是例行的事，不报世界提示(国债见国家窗口)
         FiscalDiagnostics.Count("国家举债");
+        return borrowed;
     }
 
     private static void Service(Kingdom kingdom)
@@ -293,11 +338,38 @@ public static class StateDebtSystem
         List<StateBond> bonds = Bonds(kingdom);
         if (bonds == null || bonds.Count == 0) return;
         bool defaulted = Restructure(kingdom, bonds);
+        bool missed = false;
         for (int i = bonds.Count - 1; i >= 0; i--)
         {
             StateBond bond = bonds[i];
             City creditor = World.world.cities.get(bond.city_id);
             if (bond.principal <= 0L) { bonds.RemoveAt(i); continue; }
+            // 外债：债主国亡了，没人来讨，作废(不算违约)；利息付进对方国库
+            if (bond.lender_kingdom_id >= 0L)
+            {
+                Kingdom abroad = World.world.kingdoms.get(bond.lender_kingdom_id);
+                if (abroad?.data == null || abroad.isRekt())
+                {
+                    bonds.RemoveAt(i);
+                    continue;
+                }
+                double accrued = bond.interest_carry;
+                int owe = StateDebtRules.MonthlyInterest(bond.principal, bond.rate, ref accrued);
+                bond.interest_carry = accrued;
+                if (owe <= 0) continue;
+                int sent = (int)Math.Min(owe, Math.Max(0L, kingdom.GetTreasuryBalance()));
+                if (sent > 0)
+                {
+                    kingdom.SubMoney(sent, TreasuryCategory.DebtInterest);
+                    abroad.AddMoney(sent, TreasuryCategory.LoanReturns);
+                }
+                if (sent < owe)
+                {
+                    bond.principal += owe - sent;
+                    defaulted = missed = true;
+                }
+                continue;
+            }
             // 借主是公司：公司没了作废，利息还进公司
             CompanyData lender = bond.company_id > 0 ? CompanySystem.ById(bond.company_id) : null;
             if (bond.company_id > 0)
@@ -321,7 +393,7 @@ public static class StateDebtSystem
                 if (given < interest)
                 {
                     bond.principal += interest - given;
-                    defaulted = true;
+                    defaulted = missed = true;
                 }
                 continue;
             }
@@ -345,9 +417,10 @@ public static class StateDebtSystem
             if (paid < due)
             {
                 bond.principal += due - paid;
-                defaulted = true;
+                defaulted = missed = true;
             }
         }
+        if (missed) MonetarySystem.OnMissedPayment(kingdom);
         if (defaulted)
         {
             FiscalDiagnostics.Count("国债违约");
@@ -356,22 +429,41 @@ public static class StateDebtSystem
         }
         // 宽裕时还本：最早的一笔先还，最多拿出可用资金的一半。总体战期间不还(战时公债，见 WarBondBudget)
         if (FiscalBudgetPlanner.NormalRatio(kingdom) < 0.999d || InTotalWar(kingdom)) return;
-        long spare = StateSettlementSystem.DiscretionaryBalance(kingdom) / 2;
+        Repay(kingdom, bonds, StateSettlementSystem.DiscretionaryBalance(kingdom) / 2);
+    }
+
+    // 战后紧缩还债(见 PostwarSystem)：从国库拿出至多 amount 还最早的几笔，返回还了多少
+    public static long PayDown(Kingdom kingdom, long amount)
+    {
+        List<StateBond> bonds = Bonds(kingdom);
+        if (bonds == null || bonds.Count == 0 || amount <= 0L) return 0L;
+        return Repay(kingdom, bonds, Math.Min(amount, Math.Max(0L, kingdom.GetTreasuryBalance())));
+    }
+
+    // 最早的一笔先还
+    private static long Repay(Kingdom kingdom, List<StateBond> bonds, long spare)
+    {
+        long repaid = 0L;
         for (int i = 0; i < bonds.Count && spare > 0L; i++)
         {
             StateBond bond = bonds[i];
             City creditor = World.world.cities.get(bond.city_id);
             CompanyData lender = bond.company_id > 0 ? CompanySystem.ById(bond.company_id) : null;
-            if (bond.company_id > 0 ? lender == null : creditor?.data == null || creditor.isRekt()) continue;
+            Kingdom abroad = bond.lender_kingdom_id >= 0L ? World.world.kingdoms.get(bond.lender_kingdom_id) : null;
+            if (bond.lender_kingdom_id >= 0L ? abroad?.data == null || abroad.isRekt()
+                : bond.company_id > 0 ? lender == null : creditor?.data == null || creditor.isRekt()) continue;
             int repay = (int)Math.Min(int.MaxValue, Math.Min(spare, bond.principal));
             if (repay <= 0) break;
             kingdom.SubMoney(repay, TreasuryCategory.DebtPrincipal);
-            if (lender != null) lender.capital += repay;
+            if (abroad != null) abroad.AddMoney(repay, TreasuryCategory.RecoveredFunds);
+            else if (lender != null) lender.capital += repay;
             else EnterpriseSystem.CashIn(CityPopulationSystem.Get(creditor), repay);
             bond.principal -= repay;
             spare -= repay;
+            repaid += repay;
         }
         bonds.RemoveAll(bond => bond.principal <= 0L);
+        return repaid;
     }
 
     private static bool Restructure(Kingdom kingdom, List<StateBond> bonds)
@@ -383,14 +475,17 @@ public static class StateDebtSystem
         foreach (Kingdom member in BondRealm(kingdom)) income += AnnualStableIncome(member);
         double keep = StateDebtRules.RestructureKeep(income, outstanding);
         if (keep >= 1d) return false;
+        var foreign = new List<(long lender, long cut)>();
         foreach (StateBond bond in bonds)
         {
             long before = bond.principal;
             bond.principal = (long)Math.Floor(bond.principal * keep);
             bond.interest_carry = 0d;
             if (bond.company_id > 0) CompanySystem.OnBondCut(bond.company_id, kingdom, before - bond.principal);
+            if (bond.lender_kingdom_id >= 0L) foreign.Add((bond.lender_kingdom_id, before - bond.principal));
         }
         bonds.RemoveAll(bond => bond.principal <= 0L);
+        MonetarySystem.OnRestructure(kingdom, outstanding, Outstanding(kingdom), foreign);
         FiscalDiagnostics.Count("国债废债重组");
         LogService.LogInfo($"[EmpireCraft][国债] {kingdom.name} 债务 {outstanding} 超过年经常收入 {income} 的 " +
                            $"{StateDebtRules.MaxDebtYears} 倍，废债重组为 {Outstanding(kingdom)}");

@@ -117,6 +117,8 @@ public static class WarChronicle
         if (dead <= 0f || kingdomId < 0 || World.world?.kingdoms == null) return;
         Kingdom kingdom = World.world.kingdoms.get(kingdomId);
         if (kingdom?.data == null || kingdom.isRekt()) return;
+        // 一国一年的阵亡，算厌战(见 PostwarSystem)
+        PostwarSystem.OnCasualties(kingdom, dead);
         List<War> wars = (kingdom.getWars() ?? Enumerable.Empty<War>()).Where(war => war?.data != null && !war.hasEnded()).ToList();
         if (wars.Count == 0) return;
         float share = dead / wars.Count;

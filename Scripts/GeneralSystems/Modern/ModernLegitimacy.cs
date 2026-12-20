@@ -112,6 +112,9 @@ public static class ModernLegitimacy
         }
         if (PartyBanSystem.HasConsultation(empire))
             items.Add(("legitimacy_consultation", PartyBanSystem.ConsultationLegitimacy));
+        // 恶性通胀、两年内废过债、厌战深(见 MonetarySystem、PostwarSystem)
+        MonetarySystem.LegitimacyItems(empire, items);
+        PostwarSystem.LegitimacyItems(empire, items);
         int street = HarshRuleSystem.LegitimacyPenalty(empire);
         if (street != 0) items.Add(("legitimacy_street_unrest", street));
         if (HarshRuleSystem.RecentlyRepressed(empire)) items.Add(("legitimacy_repression", Repression));

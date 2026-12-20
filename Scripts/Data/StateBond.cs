@@ -6,6 +6,8 @@ public sealed class StateBond
     public long city_id = -1L;
     // 借主是一家公司(CompanyData.id；0 = 那座城的百姓)：利息、本金还进公司的资本(见 StateDebtSystem、CompanySystem.Lenders)
     public int company_id;
+    // 借主是外国(放债国的国家编号；-1 = 本国)：利息、本金还进那一国的国库(见 StateDebtSystem.BorrowAbroad)
+    public long lender_kingdom_id = -1L;
     public long principal;
     public float rate;
     public double since = -1d;

@@ -141,8 +141,10 @@ public static class ForeignAidSystem
     // 受援国(main)对援助国(target)的好感；债主(main)对赖账的(target)
     public static int OpinionOf(Empire main, Empire target)
     {
-        if (main == null || target == null || Book.Count == 0) return 0;
-        int value = 0;
+        if (main == null || target == null) return 0;
+        // 赖过本国国债的外国(见 MonetarySystem.CreditorGrudge)
+        int value = MonetarySystem.CreditorGrudge(main, target);
+        if (Book.Count == 0) return value;
         foreach (ForeignAidData aid in Book)
         {
             if (aid.to == main.id && aid.from == target.id && aid.defaulted_at < 0d)

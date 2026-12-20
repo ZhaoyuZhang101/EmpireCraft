@@ -48,8 +48,9 @@ public static class NationalProgramSystem
     private static Empire Realm(Kingdom kingdom) => kingdom?.GetEmpire();
 
     public static float ArmsPool(Kingdom kingdom) => Funded(Realm(kingdom), Arms) * R.arms_pool;
-    public static float ArmsBudget(Kingdom kingdom) => Funded(Realm(kingdom), Arms) * R.arms_budget;
-    public static float FireFactor(Kingdom kingdom) => 1f + Funded(Realm(kingdom), Arms) * R.arms_fire;
+    // 国家预算的军备比重另加减(见 NationalBudgetSystem.ArmsShift)；机械化部队缺油打折(见 NationalBudgetSystem.FuelFactor)
+    public static float ArmsBudget(Kingdom kingdom) => Funded(Realm(kingdom), Arms) * R.arms_budget + NationalBudgetSystem.ArmsShift(kingdom);
+    public static float FireFactor(Kingdom kingdom) => (1f + Funded(Realm(kingdom), Arms) * R.arms_fire) * NationalBudgetSystem.FuelFactor(kingdom);
     public static float AirFactor(Kingdom kingdom) => 1f + Funded(Realm(kingdom), Air) * R.air_power;
     public static float SpaceProgress(Empire empire) => ModernRules.At(R.space_progress, Funded(empire, Space));
 

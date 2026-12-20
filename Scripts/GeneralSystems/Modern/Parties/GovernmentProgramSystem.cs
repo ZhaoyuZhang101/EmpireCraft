@@ -25,7 +25,7 @@ public static class GovernmentProgramSystem
     private static FixedFaction Governing(Empire empire) =>
         empire?.data != null && PartySystem.IsActive(empire) ? PartySystem.GetGovernmentParty(empire) : null;
 
-    private static Vector2? Position(Empire empire) =>
+    internal static Vector2? Position(Empire empire) =>
         Governing(empire) is { } party ? party.IsParty ? PartyPlatformSystem.Platform(party) : PartySystem.GetPosition(PartySystem.LeaningOf(party)) : null;
 
     // 福利想要几档(没有执政党为 -1：不管)

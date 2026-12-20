@@ -27,7 +27,9 @@ public enum TreasuryCategory
     // 关税：外国货物进口，进口国按货价抽的税(见 CommodityMarketSystem.Trade)
     Customs,
     // 流通券：国库不够发饷时从民间存款筹的钱，不用还(见 TransmigrantSystem.Fiscal)
-    Scrip
+    Scrip,
+    // 央行垫款(印钞)；借给外国的本金；外国付来的利息(见 MonetarySystem、StateDebtSystem.BorrowAbroad)
+    Seigniorage, Lending, LoanReturns
 }
 
 public sealed class TreasuryReport
@@ -220,7 +222,8 @@ public static class TreasuryRules
                 pair.Key != nameof(TreasuryCategory.Diplomacy) && pair.Key != nameof(TreasuryCategory.Policy) && !repayment &&
                 // 借款本金和还本是资金往来，不是经常收支(利息才是)
                 pair.Key != nameof(TreasuryCategory.Borrowing) && pair.Key != nameof(TreasuryCategory.DebtPrincipal) &&
-                pair.Key != nameof(TreasuryCategory.Scrip))
+                pair.Key != nameof(TreasuryCategory.Scrip) && pair.Key != nameof(TreasuryCategory.Seigniorage) &&
+                pair.Key != nameof(TreasuryCategory.Lending))
                 report.operating_balance += expense ? -value : value;
         }
     }

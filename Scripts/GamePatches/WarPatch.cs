@@ -360,6 +360,8 @@ public class WarPatch: GamePatch
             // 游牧争草场收场：割争城或赔款(见 SteppeOrderSystem)
             EmpireCraft.Scripts.GeneralSystems.SteppeOrderSystem.OnWarEnded(pWar, pWinner);
             ReignRecordSystem.OnWarEnded(pWar, pWinner);
+            // 战后：败方的代价、复员、战债、重建(见 PostwarSystem)
+            PostwarSystem.OnWarEnded(pWar, pWinner);
             WorldWarSystem.Resolve(pWar, pWinner);
             World.world.game_stats.data.peacesMade++;
             World.world.map_stats.peacesMade++;

@@ -98,6 +98,9 @@ public sealed class ConglomerateData
 
 public sealed class ConstitutionalEconomyState
 {
+    // —— 央行币制、战后、国家预算(见 MacroEconomyState) ——
+    public MacroEconomyState macro = new();
+
     // —— 民意与理念压力(见 PublicOpinionSystem) ——
     // 0 满意 / 1 异见 / 2 抵制 / 3 革命浪潮
     public int opinion_level;
