@@ -46,6 +46,9 @@ public sealed class ClaimTargetMap : MonoBehaviour, IPointerClickHandler, IPoint
     // 窗口打开时清掉记着的视野
     public static void ForgetViews() => Views.Clear();
 
+    // 只忘掉这一张图的：下回画从 home 那一片看起
+    public static void ForgetView(string viewKey) => Views.Remove(viewKey);
+
     private RectTransform _viewport, _rect;
     private RawImage _image;
     private Texture2D _texture;

@@ -27,6 +27,8 @@ public sealed partial class MilitaryPage
     private enum Side { Corps, General, Raise }
 
     private const int Columns = 3, PerPage = 6, Seats = 5, MostCandidates = 40;
+    // 调兵时布防图横着看多少格地：城的图标与名字都摆得开
+    private const int DispatchSpan = 220;
 
     private readonly Action _redraw;
     private List<Kingdom> _realms = new();
@@ -258,20 +260,24 @@ public sealed partial class MilitaryPage
         corps.pocket_months > 0 ? TextOf("corps_tip_pocket_format", corps.pocket_months).ColorString("#E8584F") : null
     }.Where(line => line != null));
 
-    // 布防图：各国的地按国旗色，交战的敌国压成暗红，其余归成一片灰；各军插兵种图标，交战处插刀剑
+    // 布防图：各国的地按国旗色，交战的敌国压成暗红，其余归成一片灰；各军插兵种图标，交战处插刀剑。
+    // 等着点城(调兵)时只看这支军四周，别的军与国旗都收起来：大国几十支军、几十面旗全压在城上，全境四百多座城只露得出三四十个城名
+    // (用户 2026-12-21 "军团的界面里面我想操作军团但是却不显示城市")
     private void DrawDeployment(Pane card, List<(Kingdom kingdom, CorpsData corps)> all, List<FrontSystem.BattleView> battles)
     {
         (Kingdom kingdom, CorpsData corps) chosen = all.FirstOrDefault(entry => entry.corps.id == _corps);
-        // 正等着点城：军与交战处不接点，免得压在城上的图标把城挡住
+        // 正等着点城：军与交战处不接点，点到的是底下的城
         bool dispatching = _dispatch && chosen.corps != null;
+        Vector2? near = null;
         var marks = new List<WarMap.Mark>();
         foreach ((Kingdom _, CorpsData corps) in all.OrderBy(entry => entry.corps.id == _corps ? 1 : 0))
         {
-            if (!WarMap.TryTile(CorpsSystem.Zone(corps), out Vector2 at) && !WarMap.TryTile(CorpsSystem.Home(corps), out at)) continue;
+            if (dispatching && corps != chosen.corps || !WarMap.TryTile(CorpsSystem.Zone(corps), out Vector2 at) && !WarMap.TryTile(CorpsSystem.Home(corps), out at)) continue;
+            if (dispatching) near = at;
             CorpsData pick = corps;
             marks.Add(new WarMap.Mark
             {
-                Tile = at, Picture = ArmIcon(corps), Size = corps.id == _corps ? 40f : 26f, Action = dispatching ? null : () => Pick(pick),
+                Tile = at, Picture = ArmIcon(corps), Size = corps.id == _corps && !dispatching ? 40f : 26f, Action = dispatching ? null : () => Pick(pick),
                 Text = dispatching ? null : CorpsSystem.Name(corps) + " · " + CorpsSystem.ShortStrength(corps.strength) + " · " + TaskText(corps, true)
             });
         }
@@ -294,20 +300,22 @@ public sealed partial class MilitaryPage
         if (goal != null && WarMap.TryTile(goal, out Vector2 flag))
             marks.Add(new WarMap.Mark { Tile = flag, Picture = ShellArt.Icon("edict"), Size = 30f, Text = TextOf("mil_dispatch_mark", CorpsSystem.Name(chosen.corps), goal.GetCityName()) });
         string season = WarWeather.SeasonLine();
-        WarMap.Draw(card, 0f, 0f, card.W, card.H, "military", new WarMap.Look
+        WarMap.Draw(card, 0f, 0f, card.W, card.H, dispatching ? DispatchView(chosen.corps) : "military", new WarMap.Look
         {
-            Focus = _realms, Flags = _realms, MoreFlags = 5, Marks = marks,
+            Focus = _realms, Near = near, Span = DispatchSpan, Flags = dispatching ? new List<Kingdom>() : _realms, MoreFlags = dispatching ? 0 : 5, Marks = marks,
             Legend = dispatching ? TextOf("mil_dispatch_hint", CorpsSystem.Name(chosen.corps)) : season == null ? "" : TextOf("corps_season_line", season),
             PickCity = dispatching ? city => Dispatch(chosen.kingdom, chosen.corps, city) : null,
             Tone = kingdom => Ours(kingdom) ? ShellMap.Tone(kingdom, kingdom == _core) : Foe(kingdom) ? ShellColors.Shade(ShellColors.Against, 0.62f) : (Color32?)null,
             CityLines = dispatching, KeyTown = city => city == goal || Ours(city.kingdom) && city.kingdom.capital == city,
-            // 等着点城时只标这支军去得了的：自家的、交战敌国的
+            // 等着点城时只标这支军去得了的：自家的、交战敌国的(帝国的仗成员国的军也算，见 FrontSystem.Hostile)
             Town = city => city.kingdom == null ? null
-                : (dispatching ? chosen.kingdom.isInWarWith(city.kingdom) : Foe(city.kingdom)) ? ShellColors.Orange
+                : (dispatching ? FrontSystem.Hostile(chosen.kingdom, city.kingdom) : Foe(city.kingdom)) ? ShellColors.Orange
                 : (dispatching ? CorpsDirectOrders.Ours(chosen.kingdom, city.kingdom) : Ours(city.kingdom)) ? ShellColors.Cream : (Color32?)null,
             Ring = Ours, Tell = (kingdom, city) => kingdom.GetKingdomName() + (city == null ? "" : " · " + city.GetCityName())
         });
     }
+
+    private static string DispatchView(CorpsData corps) => "military_dispatch:" + corps.id;
 
     private bool Foe(Kingdom kingdom) => _realms.Any(realm => FrontSystem.Hostile(realm, kingdom));
 
@@ -367,6 +375,8 @@ public sealed partial class MilitaryPage
         Put(1, LM.Get("mil_dispatch"), () =>
         {
             _dispatch = !_dispatch;
+            // 每回调兵都从这支军四周看起；点城之前自己拖开、缩放的不动
+            if (_dispatch) ClaimTargetMap.ForgetView(DispatchView(corps));
             _redraw();
         }, movable, LM.Get(movable ? "mil_dispatch_tip" : "mil_dispatch_unavailable"), _dispatch);
         bool refit = CorpsArmSystem.CanRefit(corps);
@@ -419,14 +429,15 @@ public sealed partial class MilitaryPage
     private void Dispatch(Kingdom kingdom, CorpsData corps, City city)
     {
         if (city?.data == null || city.isRekt() || city.kingdom == null) return;
-        if (!CorpsDirectOrders.Ours(kingdom, city.kingdom) && !kingdom.isInWarWith(city.kingdom))
+        bool foe = FrontSystem.Hostile(kingdom, city.kingdom);
+        if (!foe && !CorpsDirectOrders.Ours(kingdom, city.kingdom))
         {
             Say("mil_dispatch_invalid");
             return;
         }
         CorpsDirectOrders.Set(corps, city);
         _dispatch = false;
-        WorldTip.showNow(TextOf(kingdom.isInWarWith(city.kingdom) ? "mil_dispatch_attack" : "mil_dispatch_guard", CorpsSystem.Name(corps), city.GetCityName()), false, "top", 3f);
+        WorldTip.showNow(TextOf(foe ? "mil_dispatch_attack" : "mil_dispatch_guard", CorpsSystem.Name(corps), city.GetCityName()), false, "top", 3f);
         _redraw();
     }
 

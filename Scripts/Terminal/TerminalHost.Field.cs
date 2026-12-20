@@ -764,7 +764,7 @@ public static partial class TerminalHost
             if (city?.data == null || city.isRekt() || city.kingdom == null) return true;
             TacticRule tactic = wanted.Length > 1 ? StateAffairsRules.Tactic(StateAffairsRules.Config, wanted[1]) : null;
             // 帝国之主还能把军调进本朝行政区、封国的城驻守
-            bool foe = realm.isInWarWith(city.kingdom);
+            bool foe = FrontSystem.Hostile(realm, city.kingdom);
             bool own = !foe && (city.kingdom == realm || realm.GetEmpire() is { } court && court.CoreKingdom == realm && city.kingdom.GetEmpire() == court);
             if (!own && !foe)
             {
@@ -817,7 +817,7 @@ public static partial class TerminalHost
             if (host?.data == null || host.isRekt() || !Mine(host)) return true;
             hostName = NameOf(host);
         }
-        bool foe = realm.isInWarWith(goal.kingdom) || host.isInWarWith(goal.kingdom);
+        bool foe = FrontSystem.Hostile(realm, goal.kingdom) || FrontSystem.Hostile(host, goal.kingdom);
         bool own = !foe && Mine(goal.kingdom);
         if (!own && !foe)
         {

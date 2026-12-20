@@ -27,6 +27,9 @@ public static class WarMap
     public sealed class Look
     {
         public IEnumerable<Kingdom> Focus = Enumerable.Empty<Kingdom>();
+        // 开头只看这一处四周、横着 Span 格地(空 = 看 Focus 的全境)
+        public Vector2? Near;
+        public int Span;
         public string Legend = "";
         // 空 = 不相干
         public Func<Kingdom, Color32?> Tone;
@@ -173,7 +176,7 @@ public static class WarMap
                 say(owner < 0 ? null : look.Tell?.Invoke(map.Kingdoms[owner], map.City[at] >= 0 ? map.Cities[map.City[at]] : null));
             };
             return frame;
-        });
+        }, look.Near, look.Span);
     }
 
     private static TileZone ZoneAt(RealmMiniMap.MapData map, int px, int py) =>

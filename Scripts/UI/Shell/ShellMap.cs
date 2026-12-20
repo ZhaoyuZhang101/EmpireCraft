@@ -15,9 +15,10 @@ public static class ShellMap
 {
     private const float CaptionHeight = 24f;
 
-    // paint：按取好的一片画一帧；第二个参数改底下那行字(空 = 回到 legend)
+    // paint：按取好的一片画一帧；第二个参数改底下那行字(空 = 回到 legend)。
+    // center：开头(与「对准」)只看这一处四周、横着 span 格地；focus 本来就占得比这小的照旧看全
     public static void Place(Pane pane, float x, float y, float width, float height, string key, IEnumerable<Kingdom> focus, string legend,
-        Func<RealmMiniMap.MapData, Action<string>, ClaimTargetMap.Frame> paint)
+        Func<RealmMiniMap.MapData, Action<string>, ClaimTargetMap.Frame> paint, Vector2? center = null, int span = 0)
     {
         float tall = height - CaptionHeight;
         Pane holder = pane.Sub(x, y, width, tall, "Map");
@@ -26,6 +27,7 @@ public static class ShellMap
         try
         {
             home = RealmMiniMap.Region(RealmMiniMap.Snapshot(), focus, width / tall);
+            if (center is { } at && span > 0 && home.width > span) home = Around(at, span, width / tall);
         }
         catch (Exception exception)
         {
@@ -45,6 +47,13 @@ public static class ShellMap
         string near = LM.Get("mini_map_home"), whole = LM.Get("mini_map_whole");
         float right = width - Pane.TextWidth(near, 15f) - Pane.TextWidth(whole, 15f) - 52f - 5f - 6f;
         tools.Chips(right, 6f, (near, false, map.Home), (whole, false, map.Whole));
+    }
+
+    // 以 at 为中心、横着 span 格的一片；伸出地图的由 ClaimTargetMap.Fit 收回来
+    internal static RectInt Around(Vector2 at, int span, float aspect)
+    {
+        int height = Mathf.Max(1, Mathf.RoundToInt(span / aspect));
+        return new RectInt(Mathf.RoundToInt(at.x - span / 2f), Mathf.RoundToInt(at.y - height / 2f), span, height);
     }
 
     // 各国的底色：国旗色压暗，本国提亮
